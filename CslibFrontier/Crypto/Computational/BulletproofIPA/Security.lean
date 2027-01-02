@@ -59,9 +59,19 @@ protocol to the discrete-logarithm assumption `Cslib.Crypto.PrimeOrderGroupFamil
 ## Scope
 
 The reductions proved here cover arbitrary-dimension **single-step** 4-transcript soundness
-(`2 ^ (k + 1) → 2 ^ k`) and **1-round** (`2 → 1`, `k = 1`) interactive tree-forking knowledge
+(`2 ^ (k + 1) → 2 ^ k`) and **1-round** (`2 → 1`, `k = 1`) interactive tree-forking target-coupled
 extraction with polynomial witness length `2 ^ (k n)`. Multi-round recursive tree-forking
 extraction across multiple interactive challenge rounds is outside this module (tracked in #12979).
+
+An `IPARound1Prover` takes only `(n, (d, gensWord))` with no external statement or auxiliary input,
+so `targetWord` is chosen adaptively by `P.commit`. Accordingly, the 1-round extraction theorems
+establish **target-predicated** 4th-power extraction (`ipaRound1AcceptGameOn` /
+`ipaExtractSuccGame`) for arbitrary (including non-PPT or typed-target-induced) predicates `Q`,
+rather than full witness-extended emulation (WEE). The unpredicated specializations
+(`ipaRound1AcceptGame` / `ipaTreeExtractSuccGame`, at `Q := fun _ _ _ => True`) only bound
+extraction of some `P.commit`-supported target; on a prover mixing `encode 0` with a nontrivial
+target, isolating extraction on the nontrivial branch requires `ipaRound1AcceptGameOn` and
+`ipaExtractSuccGame` with an appropriate `Q`.
 
 ## Main definitions
 
@@ -82,6 +92,8 @@ extraction across multiple interactive challenge rounds is outside this module (
   `Cslib.Crypto.PrimeOrderGroupFamily.ipaRound1AcceptGame_eq_ipaVerifyWord`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaTreeExtract`,
   `Cslib.Crypto.PrimeOrderGroupFamily.exists_commit_of_mem_support_ipaTreeExtract`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ipaRound1AcceptGameOn_eq_zero_of_not_Q`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.ipaExtractSuccGame_eq_zero_of_not_Q`,
   `isPPTOn_proverToStepAdversary`,
   `DiscreteLog.negligible_ipaTreeExtractFailGame`,
   `ipaTreeExtractFailGame_eq_zero_of_respond_foldWitness`,
@@ -89,10 +101,11 @@ extraction across multiple interactive challenge rounds is outside this module (
   `pow_four_succProbability_ipaRound1AcceptGame_le`,
   `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`,
   `DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le`,
+  `honestRound1Prover_commit_target_eq`,
   `honestRound1Prover_completeness`: raw-word verifier equivalence for `ipaRound1AcceptGame`,
-  1-round (`2 → 1`) tree-forking extractor efficiency, `P.commit`-support coupling, failure
-  negligibility under `DiscreteLog`, target-predicated and unpredicated 4th-power
-  knowledge-soundness bounds, and honest completeness.
+  1-round (`2 → 1`) tree-forking extractor efficiency, `P.commit`-support coupling, excluded-target
+  zero-probability lemmas, failure negligibility under `DiscreteLog`, uniform-in-`Q`
+  target-predicated and unpredicated 4th-power extraction bounds, and honest completeness.
 -/
 
 public section
@@ -686,6 +699,37 @@ lies in the committed-target support of `P.commit` and `wWord` encodes a valid o
 @[expose] noncomputable def ipaTreeExtractSuccGame (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n : ℕ) : Game :=
   F.ipaExtractSuccGame setup (fun _ _ _ => True) P (F.ipaTreeExtract P) n
+
+/-- If no commitment emitted by `P.commit n (d, gw)` satisfies `Q d gw targetWord`, then
+`ipaRound1AcceptGameOn setup Q P n` succeeds with probability `0`. -/
+theorem ipaRound1AcceptGameOn_eq_zero_of_not_Q (setup : ℕ → PMF F.Desc)
+    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover) (n : ℕ)
+    (hQ : ∀ d ∈ (setup n).support,
+      ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
+      ∀ tw rw st, (tw, rw, st) ∈ (ProbComp.eval (P.commit n (d, gw))).support →
+        ¬ Q d gw tw) :
+    Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) = 0 := by
+  classical
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [ipaRound1AcceptGameOn] with ⟨d, hd, gw, hgw, ⟨tw, rw, st⟩, hcom, _, _, _, _, rfl⟩
+  exact decide_eq_false fun h => hQ d hd gw hgw tw rw st hcom h.1
+
+/-- If no commitment emitted by `P.commit n (d, gw)` satisfies `Q d gw targetWord`, then
+`ipaExtractSuccGame setup Q P E n` succeeds with probability `0` for every extractor `E`. -/
+theorem ipaExtractSuccGame_eq_zero_of_not_Q (setup : ℕ → PMF F.Desc)
+    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover)
+    (E : ℕ → F.Desc × IPAGensWord → ProbComp (Option (List Bool × IPAWitnessWord))) (n : ℕ)
+    (hQ : ∀ d ∈ (setup n).support,
+      ∀ gw ∈ (ProbComp.eval (F.ipaSampleGensWord n d 2)).support,
+      ∀ tw rw st, (tw, rw, st) ∈ (ProbComp.eval (P.commit n (d, gw))).support →
+        ¬ Q d gw tw) :
+    Game.succProbability (F.ipaExtractSuccGame setup Q P E n) = 0 := by
+  classical
+  refine Game.succProbability_eq_zero_of_support fun b hb => ?_
+  supp_cases hb [ipaExtractSuccGame] with ⟨d, hd, gw, hgw, _, _, rfl⟩
+  refine decide_eq_false ?_
+  rintro ⟨_, _, tw, _, _, hQt, ⟨rw, st, hcom⟩, _⟩
+  exact hQ d hd gw hgw tw rw st hcom hQt
 
 /-- Tree-extraction failure game for `ipaTreeExtract`: runs `proverToStepAdversary P` on fresh
 length-`2` generators and accepts when all four forked transcripts pass verification with valid
@@ -1295,11 +1339,13 @@ private theorem forkProb_le_succ_add_fail (setup : ℕ → PMF F.Desc)
       F.exists_commit_of_mem_support_proverToStep P n (d, gw) htr_supp, target, w, hT, hW, hC⟩
   · exact Or.inr hrel
 
-/-- **Target-predicated 1-round (`2 → 1`) tree-forking knowledge-soundness inequality**: for any
-target predicate `Q`, 1-round prover `P`, and lower bound `1 < m ≤ F.order d` across
-`(setup n).support`, single-run acceptance `ε` on targets satisfying `Q` and coupled 4-fork
-extraction satisfy `ε^4 ≤ succProb(ipaExtractSuccGame) + succProb(ipaTreeExtractFailGame) +
-12 / (m - 1) + 4 / 2 ^ n`. -/
+/-- **Target-predicated 1-round (`2 → 1`) tree-forking extraction inequality**: for any target
+predicate `Q` (including non-PPT or typed-target-induced predicates), 1-round prover `P`, and lower
+bound `1 < m ≤ F.order d` across `(setup n).support`, single-run acceptance `ε` on targets
+satisfying `Q` and coupled 4-fork extraction satisfy `ε^4 ≤ succProb(ipaExtractSuccGame) +
+succProb(ipaTreeExtractFailGame) + 12 / (m - 1) + 4 / 2 ^ n`. Because `IPARound1Prover` takes no
+external statement or auxiliary input and emits `targetWord` adaptively in `P.commit`, this is
+target-predicated extraction rather than full witness-extended emulation (WEE). -/
 theorem pow_four_succProbability_ipaRound1AcceptGameOn_le (setup : ℕ → PMF F.Desc)
     (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover) (n m : ℕ) (hm1 : 1 < m)
     (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
@@ -1317,10 +1363,11 @@ theorem pow_four_succProbability_ipaRound1AcceptGameOn_le (setup : ℕ → PMF F
       NNReal.coe_le_coe.mpr (F.forkProb_le_succ_add_fail setup Q P n)
   linarith
 
-/-- **1-round (`2 → 1`) tree-forking knowledge-soundness inequality**: for any 1-round prover `P`
-and any lower bound `1 < m ≤ F.order d` across `(setup n).support`, single-run acceptance `ε` and
-coupled 4-fork extraction satisfy `ε^4 ≤ succProb(ipaTreeExtractSuccGame) +
-succProb(ipaTreeExtractFailGame) + 12 / (m - 1) + 4 / 2 ^ n`. -/
+/-- **Unpredicated 1-round (`2 → 1`) tree-forking extraction inequality**: `Q := fun _ _ _ => True`
+specialization of `pow_four_succProbability_ipaRound1AcceptGameOn_le`, bounding extraction of some
+`P.commit`-supported target. Because `IPARound1Prover` has no external statement or auxiliary input
+and this is not full WEE, isolating extraction on a specific target branch of a mixed prover
+requires `pow_four_succProbability_ipaRound1AcceptGameOn_le` with an appropriate `Q`. -/
 theorem pow_four_succProbability_ipaRound1AcceptGame_le (setup : ℕ → PMF F.Desc)
     (P : F.IPARound1Prover) (n m : ℕ) (hm1 : 1 < m)
     (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
@@ -1330,16 +1377,19 @@ theorem pow_four_succProbability_ipaRound1AcceptGame_le (setup : ℕ → PMF F.D
         12 / ((m : ℝ) - 1) + 4 / 2 ^ n :=
   F.pow_four_succProbability_ipaRound1AcceptGameOn_le setup (fun _ _ _ => True) P n m hm1 hm
 
-/-- **Asymptotic target-predicated 1-round (`2 → 1`) knowledge extraction under `DiscreteLog`**:
-there exists a negligible function `ν` such that `(ε_accept n) ^ 4 ≤ succProb(ipaExtractSuccGame)
-+ ν n` for every target predicate `Q` and uniform strict PPT 1-round prover `P`. -/
-theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le {F : PrimeOrderGroupFamily}
-    {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop)
+/-- **Uniform target-predicated asymptotic 1-round (`2 → 1`) extraction under `DiscreteLog`**:
+for any uniform strict PPT 1-round prover `P`, there exists a single negligible slack `ν`
+(independent of the target predicate `Q`) such that `(ε_accept(Q, n)) ^ 4 ≤
+succProb(ipaExtractSuccGame setup Q P (ipaTreeExtract P) n) + ν n` simultaneously for every target
+predicate `Q` and every `n`. Because `IPARound1Prover` takes no external statement or auxiliary
+input, this is target-predicated extraction rather than full witness-extended emulation (WEE). -/
+theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le
+    {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
-    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
-      (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) + ν n := by
+    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+      ∀ (Q : F.Desc → IPAGensWord → List Bool → Prop) (n : ℕ),
+        (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
+          Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) + ν n := by
   have hfail := hDL.negligible_ipaTreeExtractFailGame hP
   have htriv := hDL _ F.isPPTOn_dlogZeroGuesser
   let err (n : ℕ) : ℝ≥0 :=
@@ -1347,7 +1397,7 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le {F : Prime
       (4 : ℝ≥0) / 2 ^ n
   have herr : Negligible err := by dsimp only [err]; negligible
   refine ⟨fun n => Game.succProbability (F.ipaTreeExtractFailGame setup P n) + err n,
-    hfail.add herr, fun n => ?_⟩
+    hfail.add herr, fun Q n => ?_⟩
   have h1 := F.pow_four_ipaRound1AcceptGame_le_forkAll setup Q P n
   have h2_enn : F.forkAllAcceptGame setup Q P n true ≤
       F.forkIdealGame setup Q P n true +
@@ -1394,16 +1444,19 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le {F : Prime
   rw [NNReal.coe_add, herr_coe]
   linarith
 
-/-- **Asymptotic 1-round (`2 → 1`) knowledge extraction under `DiscreteLog`**: there exists a
-negligible function `ν` such that `(ε_accept n) ^ 4 ≤ succProb(ipaTreeExtractSuccGame n) + ν n`
-for every uniform strict PPT 1-round prover `P`. -/
+/-- **Asymptotic unpredicated 1-round (`2 → 1`) extraction under `DiscreteLog`**: `Q := True`
+specialization of `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`, bounding
+extraction of some `P.commit`-supported target. Because `IPARound1Prover` has no external statement
+or auxiliary input and this is not full WEE, isolating extraction on a specific target branch of a
+mixed prover requires `DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le`. -/
 theorem DiscreteLog.succProbability_ipaRound1AcceptGame_pow_four_le {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
     ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
       (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n :=
-  hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le (fun _ _ _ => True) hP
+        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n := by
+  obtain ⟨ν, hν, hle⟩ := hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le hP
+  exact ⟨ν, hν, fun n => hle (fun _ _ _ => True) n⟩
 
 /-- Specialized word-level commitment for length-`2` generator and witness vectors `gens` and
 `w`. -/
@@ -1557,6 +1610,20 @@ private lemma honestRound1Prover_round1Accept_succ (setup : ℕ → PMF F.Desc)
     by rw [hfw]; simp [IPAWitness.toWord], by rw [hfw]; simp [IPAWitness.toWord], ?_⟩
   rw [hw1]
   exact ipaCommit_fold (k := 0) gens w x
+
+/-- Every commitment triple `(tw, rw, st)` emitted by `(F.honestRound1Prover witness).commit`
+on encoded generators `gens.toWord F d` with `witness n (d, gens.toWord F d) = w.toWord` has
+target word `tw = F.encode d (ipaCommit gens w)`. -/
+theorem honestRound1Prover_commit_target_eq (witness : ℕ → F.Desc × IPAGensWord → IPAWitnessWord)
+    (n : ℕ) (d : F.Desc) (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2)
+    (w : IPAWitness (ZMod (F.order d)) 2) (hw : witness n (d, gens.toWord F d) = w.toWord)
+    {tw : List Bool} {rw : IPARoundWord} {st : List Bool}
+    (hcom : (tw, rw, st) ∈
+      (ProbComp.eval ((F.honestRound1Prover witness).commit n (d, gens.toWord F d))).support) :
+    tw = F.encode d (ipaCommit gens w) := by
+  simp only [honestRound1Prover, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+    Prod.mk.injEq] at hcom
+  rw [hcom.1, hw, F.honestCommit2Word_toWord]
 
 /-- On an honest length-`2` witness oracle over groups of order `≥ m ≥ 7`, `ipaRound1AcceptGame`
 succeeds with probability `1` and `ipaTreeExtractFailGame` succeeds with probability `0`, so

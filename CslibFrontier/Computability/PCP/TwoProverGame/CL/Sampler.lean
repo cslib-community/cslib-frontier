@@ -15,9 +15,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import Cslib.Probability.PMF
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.TriFactored
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.Tactic.Ring
 
 /-!
 # Conditionally linear samplers and degree-tracked `MultiTapeTM` bounds
@@ -373,15 +373,8 @@ theorem exists_desc_of_computableInTimeAndSpace_factored {f : ℕ × List Bool �
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   let d := Universal.desc eS Universal.eBit tm
   have hrun : ∀ n x, Universal.runWord d (encIndexedBits (n, x))
-      (T n * (x.length + 1) ^ deg) = some (f (n, x)) := by
-    intro n x
-    obtain ⟨p, hp_head, hp_halt, hp_out, hp_len, -⟩ :=
-      (tm.computesInTimeAndSpace_iff_exists_runPath).mp (htm (n, x))
-    have hlast : p.last = tm.runFrom (tm.initCfg (encIndexedBits (n, x))) p.length :=
-      (tm.runPath_last_eq_runFrom p).trans (congrArg (fun c => tm.runFrom c p.length) hp_head)
-    rw [hlast] at hp_halt hp_out
-    have h := Universal.runWord_desc_of_halted eS tm hp_halt hp_len
-    simpa only [hp_out, encBits_apply] using h
+      (T n * (x.length + 1) ^ deg) = some (f (n, x)) :=
+    fun n x => Universal.runWord_desc_of_computesInTimeAndSpace eS (htm (n, x))
   exact ⟨d, hrun, fun n x => Option.isSome_iff_exists.mpr ⟨f (n, x), hrun n x⟩⟩
 
 /-- Realize any `ComputableInOWithOutput` function with a factored index/auxiliary-length time
@@ -395,16 +388,17 @@ theorem exists_desc_of_computableInO_factored {f : ℕ × List Bool → List Boo
       (∀ n x, Universal.runWord d (encIndexedBits (n, x))
           (c * (T n + 1) * (x.length + 1) ^ deg) = some (f (n, x))) ∧
       (∀ n, DescTimeBoundAt d n (c * (T n + 1)) deg) := by
-  obtain ⟨c, hcomp, -⟩ := hf
-  have hmono : ComputableInTimeAndSpace f encIndexedBits encBits
-      (fun p => (c * (T p.1 + 1)) * (p.2.length + 1) ^ deg)
-      (fun p => c * (s p + 1)) :=
-    hcomp.mono (fun p => by
-      have hpow : 1 ≤ (p.2.length + 1) ^ deg := Nat.one_le_pow _ _ (Nat.succ_pos _)
-      nlinarith) (fun _ => le_rfl)
-  obtain ⟨d, hrun, hbd⟩ :=
-    exists_desc_of_computableInTimeAndSpace_factored (T := fun n => c * (T n + 1)) hmono
-  exact ⟨d, c, hrun, hbd⟩
+  have hf' : ComputableInOWithOutput f encIndexedBits encBits
+      (fun p => 1 * (T p.1 + 1) ^ 1 * (p.2.length + 1) ^ deg) s :=
+    hf.mono_le (fun p => by
+      rw [one_mul, pow_one]
+      exact Nat.mul_le_mul_right _ (Nat.le_succ _)) (fun _ => le_rfl)
+  obtain ⟨d, c, hrun⟩ := Universal.exists_desc_of_tri (fun _ => Nat.succ_pos _)
+    (fun _ => Nat.succ_pos _) hf'
+  have hrun' (n : ℕ) (x : List Bool) : Universal.runWord d (encIndexedBits (n, x))
+      (c * (T n + 1) * (x.length + 1) ^ deg) = some (f (n, x)) := by
+    simpa only [pow_one] using hrun (n, x)
+  exact ⟨d, c, hrun', fun n x => Option.isSome_iff_exists.mpr ⟨f (n, x), hrun' n x⟩⟩
 
 /-- Realize any `ComputableInPolyTime` function `ℕ × List Bool → List Bool` as a `Universal.Desc`
 with explicit `DescTimeBoundAt` whose index factor grows polynomially in `(encNat n).length`. -/
@@ -472,13 +466,6 @@ private theorem polyClock_add_le {a b C₁ C₂ K₁ K₂ M : ℕ} (hM : 1 ≤ M
   rw [Nat.add_mul]
   exact Nat.add_le_add h1 h2
 
-private theorem polyClock_succ_mul_le {a c C K M : ℕ} (hM : 1 ≤ M) (ha : a ≤ C * M ^ K) :
-    c * (a + 1) ≤ c * (C + 1) * M ^ K := by
-  have h1 : 1 ≤ M ^ K := Nat.one_le_pow K M hM
-  have h2 : a + 1 ≤ (C + 1) * M ^ K := by nlinarith
-  rw [Nat.mul_assoc]
-  exact Nat.mul_le_mul_left c h2
-
 /-- Pairing two factored `ComputableInOWithOutput` computations preserves factored bounds. -/
 theorem computableInO_factored_pair {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : ℕ × List Bool → α} {g : ℕ × List Bool → β} {T₁ T₂ : ℕ → ℕ} {d₁ d₂ : ℕ}
@@ -508,32 +495,6 @@ private theorem factored_pow_deg_bound {A K X d e : ℕ} (hA : A ≤ K * X ^ d) 
     _ = K ^ e * (X ^ d) ^ e := Nat.mul_pow _ _ e
     _ = K ^ e * X ^ (d * e) := by rw [← Nat.pow_mul]
 
-private theorem factored_tri_pow_le {A C K X d e M : ℕ} (hA : A ≤ C * M ^ K * X ^ d) :
-    A ^ e ≤ C ^ e * M ^ (K * e) * X ^ (d * e) := by
-  calc A ^ e ≤ (C * M ^ K * X ^ d) ^ e := Nat.pow_le_pow_left hA e
-    _ = C ^ e * (M ^ K) ^ e * (X ^ d) ^ e := by rw [Nat.mul_pow, Nat.mul_pow]
-    _ = C ^ e * M ^ (K * e) * X ^ (d * e) := by rw [← Nat.pow_mul, ← Nat.pow_mul]
-
-private theorem factored_tri_add_le {a b C₁ C₂ K₁ K₂ d₁ d₂ M X : ℕ} (hM : 1 ≤ M) (hX : 1 ≤ X)
-    (ha : a ≤ C₁ * M ^ K₁ * X ^ d₁) (hb : b ≤ C₂ * M ^ K₂ * X ^ d₂) :
-    a + b ≤ (C₁ + C₂) * M ^ max K₁ K₂ * X ^ max d₁ d₂ := by
-  have h1 := ha.trans (Nat.mul_le_mul
-    (Nat.mul_le_mul_left C₁ (Nat.pow_le_pow_right hM (le_max_left K₁ K₂)))
-    (Nat.pow_le_pow_right hX (le_max_left d₁ d₂)))
-  have h2 := hb.trans (Nat.mul_le_mul
-    (Nat.mul_le_mul_left C₂ (Nat.pow_le_pow_right hM (le_max_right K₁ K₂)))
-    (Nat.pow_le_pow_right hX (le_max_right d₁ d₂)))
-  rw [Nat.add_mul, Nat.add_mul]
-  exact Nat.add_le_add h1 h2
-
-private theorem factored_tri_mul_le {a b C₁ C₂ K₁ K₂ d₁ d₂ M X : ℕ}
-    (ha : a ≤ C₁ * M ^ K₁ * X ^ d₁) (hb : b ≤ C₂ * M ^ K₂ * X ^ d₂) :
-    a * b ≤ (C₁ * C₂) * M ^ (K₁ + K₂) * X ^ (d₁ + d₂) := by
-  calc a * b ≤ (C₁ * M ^ K₁ * X ^ d₁) * (C₂ * M ^ K₂ * X ^ d₂) := Nat.mul_le_mul ha hb
-    _ = (C₁ * C₂) * M ^ (K₁ + K₂) * X ^ (d₁ + d₂) := by
-        rw [Nat.pow_add, Nat.pow_add]
-        ring
-
 private theorem length_encIndexedBits_le_tri {p : ℕ × List Bool} {M : ℕ}
     (hL : (encNat p.1).length + 1 ≤ M) :
     (encIndexedBits p).length ≤ 2 * M ^ 1 * (p.2.length + 1) ^ 1 := by
@@ -542,6 +503,16 @@ private theorem length_encIndexedBits_le_tri {p : ℕ × List Bool} {M : ℕ}
   have h2 := Nat.mul_le_mul_right (p.2.length + 1) hB
   rw [pow_one, pow_one]
   omega
+
+private theorem length_encIndexedBits_succ_le_tri (T : ℕ → ℕ) (p : ℕ × List Bool) :
+    (encIndexedBits p).length + 1 ≤ 2 * (T p.1 + (encNat p.1).length + 1) * (p.2.length + 1) :=
+  (length_encIndexedBits_succ_le p).trans (Nat.mul_le_mul_right _ (by omega))
+
+private theorem factored_clock_le_tri (T : ℕ → ℕ) (deg : ℕ) (p : ℕ × List Bool) :
+    T p.1 * (p.2.length + 1) ^ deg ≤
+      1 * (T p.1 + (encNat p.1).length + 1) ^ 1 * (p.2.length + 1) ^ deg := by
+  rw [one_mul, pow_one]
+  exact Nat.mul_le_mul_right _ (by omega)
 
 /-- Post-composing a factored `ComputableInOWithOutput` computation `f` with a
 `ComputableInPolyTime` function `g (p, f p)` preserves factored bounds with an explicit polynomial
@@ -556,51 +527,9 @@ theorem computableInO_factored_comp_polyTime {α β : Type} {encA : α ↪ List 
     ∃ (C K deg' : ℕ),
       ComputableInOWithOutput (fun p => g (p, f p)) encIndexedBits encB
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg')
-        (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg') := by
-  obtain ⟨dg, _, hdg⟩ := hg.exists_degree
-  obtain ⟨c_f, hc_f⟩ := hf.length_le
-  have hcomp := hdg.inO.comp ((ComputableInOWithOutput.id' (encMid := encIndexedBits)).prod hf)
-  let d0 : ℕ := max 1 deg
-  refine ⟨3 + (c_f + 7) ^ dg, max 1 dg, max d0 (d0 * dg), ?_⟩
-  have hbound : ∀ p : ℕ × List Bool,
-      (encIndexedBits p).length + T p.1 * (p.2.length + 1) ^ deg +
-        ((encProd encIndexedBits encA (p, f p)).length + 1) ^ dg ≤
-        (3 + (c_f + 7) ^ dg) * (T p.1 + (encNat p.1).length + 1) ^ max 1 dg *
-          (p.2.length + 1) ^ max d0 (d0 * dg) := by
-    intro p
-    set X := p.2.length + 1
-    set B := 2 * (encNat p.1).length + 2
-    set M := T p.1 + (encNat p.1).length + 1
-    have hX : 1 ≤ X := Nat.succ_pos _
-    have hM : 1 ≤ M := Nat.succ_pos _
-    have h1X : 1 ≤ X ^ d0 := Nat.one_le_pow _ _ hX
-    have hX1 : X ≤ X ^ d0 := by
-      simpa only [pow_one] using Nat.pow_le_pow_right hX (le_max_left 1 deg)
-    have hXd : X ^ deg ≤ X ^ d0 := Nat.pow_le_pow_right hX (le_max_right 1 deg)
-    have hAB : (encIndexedBits p).length + T p.1 * X ^ deg ≤ 3 * M ^ 1 * X ^ d0 := by
-      have hA := length_encIndexedBits_le_tri (p := p) (M := M) (by omega)
-      have hB : T p.1 * X ^ deg ≤ 1 * M ^ 1 * X ^ deg := by
-        rw [one_mul, pow_one]
-        exact Nat.mul_le_mul_right _ (by omega)
-      simpa only [max_self] using factored_tri_add_le hM hX hA hB
-    have hprod_len : (encProd encIndexedBits encA (p, f p)).length + 1 ≤
-        (c_f + 7) * M ^ 1 * X ^ d0 := by
-      have hf_len : (encA (f p)).length ≤ c_f * (T p.1 * X ^ deg + 1) := hc_f p
-      have hlen : (encIndexedBits p).length + 1 ≤ B * X := length_encIndexedBits_succ_le p
-      rw [length_encProd, pow_one]
-      have hBX : B * X ≤ B * X ^ d0 := Nat.mul_le_mul_left B hX1
-      have hTX : c_f * (T p.1 * X ^ deg) ≤ c_f * T p.1 * X ^ d0 := by
-        rw [← Nat.mul_assoc]
-        exact Nat.mul_le_mul_left (c_f * T p.1) hXd
-      have hcoef : 2 * B + c_f * T p.1 + c_f + 3 ≤ (c_f + 7) * M := by
-        dsimp only [B, M]
-        nlinarith
-      exact (by nlinarith : _ ≤ (2 * B + c_f * T p.1 + c_f + 3) * X ^ d0).trans
-        (Nat.mul_le_mul_right _ hcoef)
-    have hpow_g := factored_tri_pow_le (e := dg) hprod_len
-    rw [one_mul] at hpow_g
-    exact factored_tri_add_le hM hX hAB hpow_g
-  exact hcomp.mono_le hbound hbound
+        (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg') :=
+  Universal.computableInO_tri_comp_polyTime (length_encIndexedBits_succ_le_tri T)
+    (hf.mono_le (factored_clock_le_tri T deg) (factored_clock_le_tri T deg)) hg
 
 private theorem computableInPolyTime_rawClock {T : ℕ → ℕ}
     (hT : ComputableInPolyTime T encNat encNat) (deg : ℕ) :
@@ -610,44 +539,6 @@ private theorem computableInPolyTime_rawClock {T : ℕ → ℕ}
       encIndexedBits encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by polytime)
   polytime
-
-private theorem computableInPolyTime_decodeRunWordOut :
-    ComputableInPolyTime
-      (fun r : List ℕ × Bool => if r.2 then some (r.1.map (· != 0)) else none)
-      Universal.eOut (encSilentOption encBits) := by
-  polytime
-
-private theorem factored_raw_base_bound {d : Universal.Desc} {idx T : ℕ → ℕ}
-    {deg d_in e_in c_in : ℕ}
-    (hc_in : ∀ p : ℕ × List Bool,
-      (Universal.eIn (d, (encIndexedBits (idx p.1, p.2)).map Universal.eBit,
-        T p.1 * (p.2.length + 1) ^ deg)).length ≤ c_in * ((encIndexedBits p).length + 1) ^ e_in)
-    (p : ℕ × List Bool) :
-    let M := T p.1 + (encNat p.1).length + 1
-    let sim := (d, (encIndexedBits (idx p.1, p.2)).map Universal.eBit,
-      T p.1 * (p.2.length + 1) ^ deg)
-    ((encIndexedBits p).length + 1) ^ d_in +
-      ((Universal.eIn sim).length + 1) ^ 4 * (sim.2.2 + 1) ^ 2 ≤
-      (2 ^ d_in + (c_in * 2 ^ e_in + 1) ^ 4) * M ^ max d_in (4 * e_in + 2) *
-        (p.2.length + 1) ^ max d_in (4 * e_in + 2 * deg) := by
-  intro M sim
-  set X := p.2.length + 1
-  have hpow (k : ℕ) : ((encIndexedBits p).length + 1) ^ k ≤ 2 ^ k * M ^ k * X ^ k := by
-    have h : (encIndexedBits p).length + 1 ≤ 2 * M ^ 1 * X ^ 1 := by
-      simpa only [pow_one] using (length_encIndexedBits_succ_le p).trans
-        (Nat.mul_le_mul_right X (by omega : _ ≤ 2 * M))
-    simpa only [one_mul] using factored_tri_pow_le (e := k) h
-  have hIn : (Universal.eIn sim).length + 1 ≤ (c_in * 2 ^ e_in + 1) * M ^ e_in * X ^ e_in := by
-    have hle := (hc_in p).trans (Nat.mul_le_mul_left c_in (hpow e_in))
-    nlinarith [Nat.mul_pos (Nat.one_le_pow e_in M (Nat.succ_pos _))
-      (Nat.one_le_pow e_in X (Nat.succ_pos _))]
-  have hclk : sim.2.2 + 1 ≤ 1 * M ^ 1 * X ^ deg := by
-    simpa only [one_mul, pow_one] using show T p.1 * X ^ deg + 1 ≤ M * X ^ deg by
-      nlinarith [Nat.one_le_pow deg X (Nat.succ_pos _),
-        Nat.mul_le_mul_right (X ^ deg) (by omega : T p.1 + 1 ≤ M)]
-  exact factored_tri_add_le (Nat.succ_pos _) (Nat.succ_pos _) (hpow d_in) (by
-    simpa only [mul_one, one_pow, one_mul, Nat.mul_comm e_in 4, Nat.mul_comm deg 2] using
-      factored_tri_mul_le (factored_tri_pow_le (e := 4) hIn) (factored_tri_pow_le (e := 2) hclk))
 
 /-- **Universal simulation degree closure (raw inputs with index remapping):** simulating a fixed
 description `d` via `Universal.runWord` on `(idx n, x)` with binary-computable clock
@@ -662,63 +553,10 @@ theorem computableInO_runWord_raw (d : Universal.Desc) (deg : ℕ) {idx T : ℕ 
           Universal.runWord d (encIndexedBits (idx p.1, p.2)) (T p.1 * (p.2.length + 1) ^ deg))
         encIndexedBits (encSilentOption encBits)
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out)
-        (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out) := by
-  let simIn : ℕ × List Bool → Universal.Desc × List ℕ × ℕ := fun p =>
-    (d, (encIndexedBits (idx p.1, p.2)).map Universal.eBit, T p.1 * (p.2.length + 1) ^ deg)
-  have hsimIn : ComputableInPolyTime simIn encIndexedBits Universal.eIn := by
-    have hclk := computableInPolyTime_rawClock hT deg
-    have hbits : ComputableInPolyTime
-        (fun p : ℕ × List Bool => (encIndexedBits (idx p.1, p.2)).map Universal.eBit)
-        encIndexedBits (encList encUnary) :=
-      Universal.computableInPolyTime_map_eBit.comp
-        (ComputableInPolyTime.encoding_comp (by polytime))
-    polytime
-  obtain ⟨d_in, e_in, hdeg_in⟩ := hsimIn.exists_degree
-  obtain ⟨d_dec, _, hdeg_dec⟩ := computableInPolyTime_decodeRunWordOut.exists_degree
-  obtain ⟨c_in, hc_in⟩ := hdeg_in.2
-  obtain ⟨c_out, hc_out⟩ := Universal.computableInO_universal_polynomialBound.length_le
-  have hcomp := hdeg_dec.inO.comp
-    (Universal.computableInO_universal_polynomialBound.comp hdeg_in.inO)
-  let baseDeg : ℕ := max d_in (4 * e_in + 2 * deg)
-  let C₀ : ℕ := 2 ^ d_in + (c_in * 2 ^ e_in + 1) ^ 4
-  let K₀ : ℕ := max d_in (4 * e_in + 2)
-  let deg_out : ℕ := max baseDeg (baseDeg * d_dec)
-  let C : ℕ := C₀ + (c_out * (C₀ + 1) + 1) ^ d_dec
-  let K : ℕ := max K₀ (K₀ * d_dec)
-  refine ⟨C, K, deg_out, ?_⟩
-  have hsq : ∀ p : ℕ × List Bool,
-      ((Universal.eIn (simIn p)).length + 1) ^ 2 * ((simIn p).2.2 + 1) ≤
-        ((Universal.eIn (simIn p)).length + 1) ^ 4 * ((simIn p).2.2 + 1) ^ 2 := fun p =>
-    Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (by omega))
-      (Nat.le_self_pow (by omega) _)
-  have hstep : ∀ p : ℕ × List Bool,
-      ((encIndexedBits p).length + 1) ^ d_in +
-        ((Universal.eIn (simIn p)).length + 1) ^ 4 * ((simIn p).2.2 + 1) ^ 2 +
-        ((Universal.eOut ((Universal.universal ∘ simIn) p)).length + 1) ^ d_dec ≤
-        C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out := by
-    intro p
-    set X := p.2.length + 1
-    set M := T p.1 + (encNat p.1).length + 1
-    have hX : 1 ≤ X := Nat.succ_pos _
-    have hM : 1 ≤ M := Nat.succ_pos _
-    have hbase := factored_raw_base_bound (d_in := d_in) hc_in p
-    have hout1 : (Universal.eOut (Universal.universal (simIn p))).length + 1 ≤
-        (c_out * (C₀ + 1) + 1) * M ^ K₀ * X ^ baseDeg := by
-      have hS : ((Universal.eIn (simIn p)).length + 1) ^ 2 * ((simIn p).2.2 + 1) + 1 ≤
-          (C₀ * M ^ K₀ + 1) * X ^ baseDeg := by
-        rw [Nat.add_mul, one_mul]
-        exact Nat.add_le_add ((hsq p).trans ((Nat.le_add_left _ _).trans hbase))
-          (Nat.one_le_pow baseDeg X hX)
-      have hC1 : c_out * (C₀ * M ^ K₀ + 1) + 1 ≤ (c_out * (C₀ + 1) + 1) * M ^ K₀ := by
-        have := polyClock_succ_mul_le (c := c_out) hM (le_refl (C₀ * M ^ K₀))
-        have := Nat.one_le_pow K₀ M hM
-        nlinarith
-      have h1 := (hc_out (simIn p)).trans (Nat.mul_le_mul_left c_out hS)
-      nlinarith [Nat.one_le_pow baseDeg X hX]
-    exact factored_tri_add_le hM hX hbase (factored_tri_pow_le (e := d_dec) hout1)
-  exact (hcomp.mono 2 (fun p => (hstep p).trans (by omega)) fun p =>
-    (Nat.add_le_add_right (Nat.add_le_add_left (hsq p) _) _).trans
-      ((hstep p).trans (by omega))).of_enc_eq (fun _ => rfl)
+        (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out) :=
+  Universal.computableInO_runWord_dynamic (length_encIndexedBits_succ_le_tri T)
+    (ComputableInPolyTime.const d) (ComputableInPolyTime.encoding_comp (by polytime))
+    (computableInPolyTime_rawClock hT deg) (factored_clock_le_tri T deg)
 
 /-- **Chained universal simulation closure:** simulating `d` on a sub-query `q (n, x)` that is
 itself factored-`ComputableInOWithOutput` (e.g., depending on an earlier `dimension` query)
@@ -763,7 +601,7 @@ theorem computableInO_runWord_of_factored (d : Universal.Desc) (deg : ℕ) {idx 
       have hB : Tq p.1 * X ^ dq ≤ 1 * M ^ 1 * X ^ dq := by
         rw [one_mul, pow_one]
         exact Nat.mul_le_mul_right _ (by omega)
-      simpa only [max_self] using factored_tri_add_le hM hX hA hB
+      simpa only [max_self] using Universal.tri_bound_add hM hX hA hB
     have hqlen : (q p).length + 1 ≤ (c_q + 1) * M ^ 1 * X ^ dq := by
       have h0 : (q p).length ≤ c_q * (Tq p.1 * X ^ dq + 1) := hc_q p
       have h1X : 1 ≤ X ^ dq := Nat.one_le_pow _ _ hX
@@ -778,10 +616,10 @@ theorem computableInO_runWord_of_factored (d : Universal.Desc) (deg : ℕ) {idx 
       have hTr : C_raw * (T p.1 + (encNat p.1).length + 1) ^ K_raw ≤ C_raw * M ^ K_raw * X ^ 0 := by
         simpa only [pow_zero, mul_one] using
           Nat.mul_le_mul_left C_raw (Nat.pow_le_pow_left (by omega) K_raw)
-      have hpow_q := factored_tri_pow_le (e := deg_raw) hqlen
+      have hpow_q := Universal.tri_bound_pow (e := deg_raw) hqlen
       rw [one_mul] at hpow_q
-      simpa only [Nat.zero_add] using factored_tri_mul_le hTr hpow_q
-    exact factored_tri_add_le hM hX hAB hC
+      simpa only [Nat.zero_add] using Universal.tri_bound_mul hTr hpow_q
+    exact Universal.tri_bound_add hM hX hAB hC
   have hfun : (fun p : ℕ × List Bool =>
       Universal.runWord d (encIndexedBits (idx p.1, q p)) (T p.1 * ((q p).length + 1) ^ deg)) =
       (fun p : ℕ × List Bool =>

@@ -8,9 +8,8 @@ module
 -- upstream: local-only (tests)
 
 meta import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.RNSHybrid
+meta import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic.Native
 import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete Witnesses and Regression Tests for BEHZ '16 / HPS '19 RNS Arithmetic
@@ -36,6 +35,12 @@ External-module concrete witnesses for `CslibFrontier.Crypto.Computational.RLWE.
    chains (`16`-step `rnsHybridAutomorphKeySwitch` with `g = 5`, `16`-step repeated
    multiplication, and `16`-step repeated squaring), with `P = 13` on the five noisy fixtures and
    `P = 1` on the exact repeated-squaring fixture `relSqN`.
+5. **Hoisted-CRT `rnsDecodePoly` Compiled `#guard` Checks (`section RNSNativeDecode`)**:
+   zero-stdout compiled `#guard` regression tests verifying exact agreement between `rnsDecodePoly`
+   and the scalar reference across edge cases (`d = 0`, `qs = []`, `limbs = []`, mismatched
+   `qs.length` vs `limbs.length`, ragged limbs, non-coprime/unit/zero moduli, unreduced residues),
+   plus a `d = 4,096`, `k = 6` (32-to-59-bit primes, 287-bit modulus `Q`) round-trip and RNS
+   polynomial addition scaling check.
 -/
 
 set_option linter.privateModule false
@@ -315,5 +320,70 @@ private meta def runMaterializedRNSHybrid (steps : ℕ) :
 #eval runMaterializedRNSHybrid 16
 
 end RNSHybrid
+
+section RNSNativeDecode
+
+set_option linter.hashCommand false
+
+private meta def rnsDecodePolyRef (d : ℕ) (qs : List ℕ) (limbs : List (List ℕ)) : List ℕ :=
+  (List.range d).map fun j =>
+    rnsDecodeScalar qs (limbs.map fun limb => limb.getD j 0)
+
+private meta def rnsDecodeEdgeCases : List (ℕ × List ℕ × List (List ℕ)) :=
+  [ (0, [5, 7, 11], [[1, 2], [3, 4], [5, 6]]),
+    (0, [], []),
+    (0, [0, 5], [[1], [2]]),
+    (5, [], [[1, 2, 3], [4, 5]]),
+    (5, [5, 7, 11], []),
+    (5, [5, 7], [[1, 2, 3, 4, 5], [2, 3, 4, 5, 6], [9, 8, 7, 6, 5]]),
+    (5, [5, 7, 11], [[1, 2, 3], [4, 5, 6, 7]]),
+    (6, [5, 7, 11], [[], [1, 2], [3, 4, 5, 6, 7, 8, 9]]),
+    (4, [6, 10], [[1, 3, 5, 0], [3, 7, 9, 2]]),
+    (4, [4, 6, 9], [[3, 2, 1, 0], [5, 4, 3, 2], [8, 7, 6, 5]]),
+    (4, [0, 5], [[1, 2, 3], [4, 5, 6, 7]]),
+    (4, [5, 0], [[1, 2, 3, 4], [5, 6]]),
+    (3, [0], [[1, 2, 3]]),
+    (4, [1, 5], [[0, 7, 2, 3], [4, 1, 0, 2]]),
+    (3, [1, 1], [[2, 3, 4], [5, 6, 7]]),
+    (4, [5, 7, 11], [[17, 120, 300, 42], [9, 250, 14, 199], [400, 0, 384, 77]]) ]
+
+#guard rnsDecodeEdgeCases.all fun (d, qs, limbs) =>
+  rnsDecodePoly d qs limbs == rnsDecodePolyRef d qs limbs
+
+private meta def rnsScalingPrimes : List ℕ :=
+  [4294967291, 1099511627689, 281474976710597,
+   4503599627370449, 72057594037927931, 576460752303423433]
+
+private meta def mkScalingPoly (d Q seed step : ℕ) : List ℕ :=
+  (List.range d).map fun j =>
+    if j = 0 then 0
+    else if j = 1 then Q - 1
+    else if j = 2 then Q / 2
+    else (seed + j * step + j * j * 1000000007) % Q
+
+private meta def checkRnsDecodeScaling : Bool :=
+  let d := 4096
+  let qs := rnsScalingPrimes
+  let Q := qs.prod
+  let stepA := Q / 4097 + 12345678901234567890123456789
+  let stepB := Q / 2053 + 98765432109876543210987654321
+  let polyA := mkScalingPoly d Q 17 stepA
+  let polyB := mkScalingPoly d Q 31 stepB
+  let limbsA := rnsEncodePoly qs polyA
+  let limbsB := rnsEncodePoly qs polyB
+  let decA := rnsDecodePoly d qs limbsA
+  let decSum := rnsDecodePoly d qs (rnsPolyAddResidues qs limbsA limbsB)
+  let expSum := List.zipWith (fun x y => (x + y) % Q) polyA polyB
+  let raggedLimbs := match limbsA with
+    | l0 :: rest => l0.take 2048 :: rest
+    | [] => []
+  let decRagged := rnsDecodePoly d qs raggedLimbs
+  let raggedCheck := [0, 1, 2047, 2048, 4095].all fun j =>
+    decRagged.getD j 0 == rnsDecodeScalar qs (raggedLimbs.map fun limb => limb.getD j 0)
+  decA == polyA && decSum == expSum && raggedCheck
+
+#guard checkRnsDecodeScaling
+
+end RNSNativeDecode
 
 end CslibFrontierTests.Crypto.RNSArithmetic

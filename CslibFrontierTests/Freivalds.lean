@@ -13,6 +13,8 @@ import CslibFrontier.Algorithms.Lean.Freivalds.Powering
 meta import CslibFrontier.Algorithms.Lean.Freivalds.Powering
 import CslibFrontier.Algorithms.WordRAM.Freivalds
 meta import CslibFrontier.Algorithms.WordRAM.Freivalds
+import CslibFrontier.Algorithms.WordRAM.FreivaldsSmallBias
+meta import CslibFrontier.Algorithms.WordRAM.FreivaldsSmallBias
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Algebra.Field.ZMod
 meta import Mathlib.Algebra.Field.ZMod
@@ -295,5 +297,85 @@ example {h : ℕ} (hh : 0 < h) :
   convert eval_verifySeeded_poweringProbes_true_le 2 hh (n := 1)
     (1 : Matrix (Fin 1) (Fin 1) (ZMod 2)) 1 0 using 1
   norm_num
+
+/-! ## Derandomized small-bias Word-RAM verifier checks (O'Donnell Ex. 6.25(b)) -/
+
+section SmallBiasWordRAM
+
+open Cslib.Algorithms.WordRAM Cslib.Algorithms.WordRAM.FreivaldsSmallBias
+
+#guard trinomialExp 0 = 0
+#guard trinomialExp 1 = 0
+#guard trinomialExp 2 = 1
+#guard degree 0 = 2
+#guard degree 1 = 2
+#guard degree 2 = 6
+#guard randomBits 0 = 4
+#guard randomBits 1 = 4
+#guard randomBits 2 = 12
+#guard FreivaldsSmallBias.encode zero00 zero00 zero00 = [0]
+#guard FreivaldsSmallBias.encode A2 B2 C2_ok = [2, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0]
+#guard decide (Fits 8 (FreivaldsSmallBias.wordBound 0))
+#guard decide (Fits 8 (FreivaldsSmallBias.wordBound 1))
+#guard decide (Fits 8 (FreivaldsSmallBias.wordBound 2))
+#guard decide (InputFits 8 (FreivaldsSmallBias.encode A2 B2 C2_ok))
+#guard FreivaldsSmallBias.verifyTime 2 ≤ 102 * 2 ^ 2 + 295 * 2 + 300
+
+/-- `0 × 0` boundary instance: halts within `FreivaldsSmallBias.verifyTime 0` with `4` random bits
+and probability `1` acceptance. -/
+theorem smallBias_zero00_spec_check :
+    let T := FreivaldsSmallBias.verifyTime 0
+    let inp := FreivaldsSmallBias.encode zero00 zero00 zero00
+    RandHaltsWithin 8 FreivaldsSmallBias.verifyProgram (State.init inp) T ∧
+      RandCallsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inp) T 4 ∧
+      RandBitsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inp) T 4 ∧
+      (evalRand 8 FreivaldsSmallBias.verifyProgram T (State.init inp)).map RandCfg.accepts =
+        PMF.pure true := by
+  intro T inp
+  have hw : Fits 8 (FreivaldsSmallBias.wordBound 0) := by decide
+  obtain ⟨hhalt, hcalls, hbits, hcomp, _⟩ :=
+    FreivaldsSmallBias.verifyProgram_spec zero00 zero00 zero00 hw (T := T) le_rfl
+  exact ⟨hhalt, hcalls, hbits, hcomp (Subsingleton.elim _ _)⟩
+
+/-- `1 × 1` incorrect instance `1 * 1 ≠ 0`: halts within `FreivaldsSmallBias.verifyTime 1` with `4`
+random bits and accepts with probability at most `2 / 3`. -/
+theorem smallBias_one11_soundness_check :
+    let one1 : Matrix (Fin 1) (Fin 1) (ZMod 2) := 1
+    let zero1 : Matrix (Fin 1) (Fin 1) (ZMod 2) := 0
+    let T := FreivaldsSmallBias.verifyTime 1
+    let inp := FreivaldsSmallBias.encode one1 one1 zero1
+    RandHaltsWithin 8 FreivaldsSmallBias.verifyProgram (State.init inp) T ∧
+      RandCallsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inp) T 4 ∧
+      RandBitsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inp) T 4 ∧
+      ((evalRand 8 FreivaldsSmallBias.verifyProgram T (State.init inp)).map RandCfg.accepts)
+        true ≤ 2 / 3 := by
+  intro one1 zero1 T inp
+  have hw : Fits 8 (FreivaldsSmallBias.wordBound 1) := by decide
+  obtain ⟨hhalt, hcalls, hbits, _, hsound⟩ :=
+    FreivaldsSmallBias.verifyProgram_spec one1 one1 zero1 hw (T := T) le_rfl
+  exact ⟨hhalt, hcalls, hbits, hsound (by decide)⟩
+
+/-- `2 × 2` completeness and `2 / 3` soundness at width `w = 8` within
+`FreivaldsSmallBias.verifyTime 2` instructions and `12` random bit draws. -/
+theorem smallBias_two22_spec_checks :
+    let T := FreivaldsSmallBias.verifyTime 2
+    let inpOk := FreivaldsSmallBias.encode A2 B2 C2_ok
+    let inpBad := FreivaldsSmallBias.encode A2 B2 C2_bad
+    RandHaltsWithin 8 FreivaldsSmallBias.verifyProgram (State.init inpOk) T ∧
+      RandCallsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inpOk) T 12 ∧
+      RandBitsBounded 8 FreivaldsSmallBias.verifyProgram (State.init inpOk) T 12 ∧
+      (evalRand 8 FreivaldsSmallBias.verifyProgram T (State.init inpOk)).map RandCfg.accepts =
+        PMF.pure true ∧
+      ((evalRand 8 FreivaldsSmallBias.verifyProgram T (State.init inpBad)).map RandCfg.accepts)
+        true ≤ 2 / 3 := by
+  intro T inpOk inpBad
+  have hw : Fits 8 (FreivaldsSmallBias.wordBound 2) := by decide
+  obtain ⟨hhalt, hcalls, hbits, hcomp, _⟩ :=
+    FreivaldsSmallBias.verifyProgram_spec A2 B2 C2_ok hw (T := T) le_rfl
+  obtain ⟨_, _, _, _, hsound⟩ :=
+    FreivaldsSmallBias.verifyProgram_spec A2 B2 C2_bad hw (T := T) le_rfl
+  exact ⟨hhalt, hcalls, hbits, hcomp (by decide), hsound (by decide)⟩
+
+end SmallBiasWordRAM
 
 end CslibFrontierTests.Freivalds

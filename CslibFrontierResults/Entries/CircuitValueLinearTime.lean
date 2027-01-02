@@ -30,6 +30,10 @@ register_result "circuit-value-linear-time" where
     Cslib.Algorithms.WordRAM.CircuitValue.isRandFree_program,
     Cslib.Algorithms.WordRAM.CircuitValue.not_readsWidth_program
   ]
+  review := .agentReviewed
+  reviewNote := "Non-author Copilot agent pt-ram-final3-source checked commit 65cbfc0b54 against \
+    Immerman (1999), author recompile of February 25, 2015. Relayed by davegolland: \
+    https://github.com/cslib-community/cslib-frontier/pull/25580#issuecomment-8282368373"
   scope := "One deterministic program returns the bit at the given root of an acyclic \
     Boolean circuit on N vertices and M wires. The vertices may be numbered in any order. \
     Supply lists of distinct incoming neighbors with offsets, gate labels and the root, \

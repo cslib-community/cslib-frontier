@@ -511,6 +511,360 @@ theorem faultDetected_of_checkLRATKernel {cert : Array Std.Tactic.BVDecide.LRAT.
   faultDetected_of_not_satisfiable
     (CNF.not_satisfiable_of_checkLRATRat ((CNF.checkLRATKernel_eq_checkLRATRat _ _) ▸ h))
 
+/-! ### Pre-indexed compiler implementation of `faultCNF` -/
+
+private def litFast (S sigBase t j : ℕ) : ℕ :=
+  if j < S then sigBase + (j + t * S) else 0
+
+private def bucketFaultsLoop (m : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ))) :
+    List (Fault × ℕ) → Std.HashMap (ℕ × ℕ) (List (Fault × ℕ))
+  | [] => m
+  | p :: ps =>
+    let key := (p.1.cycle, p.1.loc)
+    bucketFaultsLoop (m.insert key (p :: m.getD key [])) ps
+
+private def nodeArr (N : Netlist) (sigBase regs S : ℕ) (hregs : regs = N.regs)
+    (us : ℕ → BitString N.inputs) (x : BitString N.regs)
+    (nextArr : Array ℕ) (gatesArr : Array (Op × List ℕ))
+    (t j : ℕ) : List ℕ × (List Bool → Bool) :=
+  if hj : j < N.inputs then ([], fun _ => us t ⟨j, hj⟩)
+  else if hjr : j < N.inputs + regs then
+    if t = 0 then ([], fun _ => x ⟨j - N.inputs, by omega⟩)
+    else ([litFast S sigBase (t - 1) (nextArr.getD (j - N.inputs) 0)], fun bs => bs.getD 0 false)
+  else
+    let g := gatesArr.getD (j - (N.inputs + regs)) (.not, [])
+    ((List.finRange (signature.Arity g.1)).map fun a =>
+        g.2[a.val]?.elim 0 fun w => if w < j then sigBase + (w + t * S) else 0,
+      fun bs => interpretation g.1 fun a => bs.getD a false)
+
+private def pushFaultClauses (horizon sv : ℕ) (mm : Clause ℕ) (v : Bool) :
+    List (Fault × ℕ) → Array (Clause ℕ) → Array (Clause ℕ)
+  | [], acc => acc
+  | p :: ps, acc =>
+    pushFaultClauses horizon sv mm v ps
+      (acc.push (mm ++ [(1 + horizon + p.2, false), (sv, p.1.effect.apply v)]))
+
+private def pushNodeRows (horizon sv : ℕ) (ops : List ℕ) (fn : List Bool → Bool)
+    (G : List (Fault × ℕ)) (selPos : Clause ℕ) :
+    List (List Bool) → Array (Clause ℕ) → Array (Clause ℕ)
+  | [], acc => acc
+  | α :: αs, acc =>
+    let mm := mismatch ops α
+    let v := fn α
+    let acc₁ := acc.push (mm ++ (selPos ++ [(sv, v)]))
+    let acc₂ := pushFaultClauses horizon sv mm v G acc₁
+    pushNodeRows horizon sv ops fn G selPos αs acc₂
+
+private def pushCycleNodes (N : Netlist) (horizon sigBase regs S : ℕ) (hregs : regs = N.regs)
+    (us : ℕ → BitString N.inputs) (x : BitString N.regs) (nextArr : Array ℕ)
+    (gatesArr : Array (Op × List ℕ)) (buckets : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ))) (t : ℕ) :
+    ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, j, acc =>
+    let n := nodeArr N sigBase regs S hregs us x nextArr gatesArr t j
+    let G := buckets.getD (t, j) []
+    let selPos := G.map fun p => (1 + horizon + p.2, true)
+    let sv := sigBase + (j + t * S)
+    let acc' := pushNodeRows horizon sv n.1 n.2 G selPos (BitString.enumList n.1.length) acc
+    pushCycleNodes N horizon sigBase regs S hregs us x nextArr gatesArr buckets t rem (j + 1) acc'
+
+private def pushAllNodes (N : Netlist) (horizon sigBase regs S : ℕ) (hregs : regs = N.regs)
+    (us : ℕ → BitString N.inputs) (x : BitString N.regs) (nextArr : Array ℕ)
+    (gatesArr : Array (Op × List ℕ)) (buckets : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ))) :
+    ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, t, acc =>
+    let acc' :=
+      pushCycleNodes N horizon sigBase regs S hregs us x nextArr gatesArr buckets t S 0 acc
+    pushAllNodes N horizon sigBase regs S hregs us x nextArr gatesArr buckets rem (t + 1) acc'
+
+private def pushAlertClauses (S sigBase alert t : ℕ) :
+    ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, s, acc =>
+    pushAlertClauses S sigBase alert t rem (s + 1)
+      (acc.push [(1 + t, false), (litFast S sigBase s alert, false)])
+
+private def pushSilenceLoop (N : Netlist) (P : FaultSpec) (S sigBase : ℕ)
+    (us : ℕ → BitString N.inputs) (nextVec : Vector ℕ N.regs) :
+    ℕ → ℕ → Vector Bool N.regs → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, _, acc => acc
+  | rem + 1, t, st, acc =>
+    let sigs := (N.signals (us t) st.get).toArray
+    let obsCl := (1 + t, false) :: P.obs.map fun j => (litFast S sigBase t j, !sigs.getD j false)
+    let acc₁ := pushAlertClauses S sigBase P.alert t (t + 1) 0 (acc.push obsCl)
+    let st' : Vector Bool N.regs :=
+      Vector.ofFn fun i : Fin N.regs => sigs.getD nextVec[i] false
+    pushSilenceLoop N P S sigBase us nextVec rem (t + 1) st' acc₁
+
+private def pushCounterInit (cntBase : ℕ) : ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, c, acc => pushCounterInit cntBase rem (c + 1) (acc.push [(cntBase + c, false)])
+
+private def pushCounterInner (horizon cntBase k i : ℕ) :
+    ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, c, acc =>
+    let cl₁ := [(cntBase + (c + i * k), false), (cntBase + (c + (i + 1) * k), true)]
+    let cl₂ := (1 + horizon + i, false) ::
+      match c with
+      | 0 => [(cntBase + (c + (i + 1) * k), true)]
+      | c' + 1 => [(cntBase + (c' + i * k), false), (cntBase + (c + (i + 1) * k), true)]
+    pushCounterInner horizon cntBase k i rem (c + 1) ((acc.push cl₁).push cl₂)
+
+private def pushCounterOuter (horizon cntBase k : ℕ) :
+    ℕ → ℕ → Array (Clause ℕ) → Array (Clause ℕ)
+  | 0, _, acc => acc
+  | rem + 1, i, acc =>
+    let cl₀ := (1 + horizon + i, false) ::
+      match k with | 0 => [] | k' + 1 => [(cntBase + (k' + i * k), false)]
+    let acc₁ := pushCounterInner horizon cntBase k i k 0 (acc.push cl₀)
+    pushCounterOuter horizon cntBase k rem (i + 1) acc₁
+
+/-- Pre-indexed linear-time compiler implementation of `Cslib.Digital.Netlist.faultCNF` bucketing
+`P.allowed` once into a `Std.HashMap`, indexing `N.gates` and `N.next` via `Array`, stepping the
+fault-free state once across `0 .. P.horizon - 1`, and emitting all clauses into a single `Array`.
+-/
+@[no_expose] def faultCNFImpl (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (k : ℕ) : CNF ℕ :=
+  let nextArr := N.next.toArray
+  let gatesArr := N.gates.toArray
+  let regs := nextArr.size
+  let S := N.inputs + regs + gatesArr.size
+  let H := P.horizon
+  let A := P.allowed.length
+  let sigBase := 1 + H + A
+  let cntBase := sigBase + H * S
+  let buckets :=
+    bucketFaultsLoop (Std.HashMap.emptyWithCapacity A) P.allowed.zipIdx.reverse
+  let acc₀ : Array (Clause ℕ) := #[[(0, false)]]
+  let acc₁ :=
+    pushAllNodes N H sigBase regs S (by simp [regs, nextArr, Netlist.regs])
+      us x nextArr gatesArr buckets H 0 acc₀
+  let acc₂ := acc₁.push ((List.range H).map fun t => (1 + t, true))
+  let nextVec : Vector ℕ N.regs := ⟨nextArr, by simp [nextArr]⟩
+  let acc₃ := pushSilenceLoop N P S sigBase us nextVec H 0 (Vector.ofFn x) acc₂
+  let acc₄ := pushCounterInit cntBase k 0 acc₃
+  let acc₅ := pushCounterOuter H cntBase k A 0 acc₄
+  acc₅.toList
+
+private theorem bucketFaultsLoop_getD (m : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ)))
+    (xs : List (Fault × ℕ)) (t j : ℕ) :
+    (bucketFaultsLoop m xs).getD (t, j) [] =
+      (xs.reverse.filter fun p => p.1.loc == j && p.1.cycle == t) ++ m.getD (t, j) [] := by
+  induction xs generalizing m with
+  | nil => simp [bucketFaultsLoop]
+  | cons p ps ih =>
+    simp only [bucketFaultsLoop, ih, List.reverse_cons, List.filter_append, List.filter_cons,
+      List.filter_nil, Std.HashMap.getD_insert]
+    by_cases h : p.1.cycle = t ∧ p.1.loc = j
+    · obtain ⟨hc, hl⟩ := h
+      simp [hc, hl]
+    · have hbeq : ((p.1.cycle, p.1.loc) == (t, j)) = false := by
+        simp only [beq_eq_false_iff_ne, ne_eq, Prod.mk.injEq]
+        exact h
+      have hfilt : (p.1.loc == j && p.1.cycle == t) = false := by
+        simp only [Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+        tauto
+      simp [hbeq, hfilt]
+
+private theorem nodeArr_eq_node (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (hregs : N.next.toArray.size = N.regs) (t j : ℕ) :
+    nodeArr N (1 + P.horizon + P.allowed.length) N.next.toArray.size N.signalCount hregs us x
+      N.next.toArray N.gates.toArray t j = N.node P us x t j := by
+  have hnext : ∀ i, N.next.toArray.getD i 0 = N.next.getD i 0 := fun i => by
+    simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+  have hgates : ∀ i, N.gates.toArray.getD i (.not, []) = N.gates.getD i (.not, []) := fun i => by
+    simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray]
+  unfold nodeArr node nodeWith
+  by_cases hj : j < N.inputs
+  · simp only [hj, ↓reduceDIte, ↓reduceIte, Prod.mk.injEq, true_and]
+    funext _
+    rw [List.getD_eq_getElem _ _ (by simpa using hj), List.getElem_ofFn]
+  · simp only [hj, ↓reduceDIte, ↓reduceIte]
+    by_cases hjr : j < N.inputs + N.regs
+    · have hjr' : j < N.inputs + N.next.toArray.size := by omega
+      simp only [hjr, hjr', ↓reduceDIte, ↓reduceIte]
+      split_ifs with ht
+      · simp only [Prod.mk.injEq, true_and]
+        funext _
+        rw [List.getD_eq_getElem _ _ (by simp; omega), List.getElem_ofFn]
+      · simp only [litFast, lit, sigVar, hnext]
+    · have hjr' : ¬j < N.inputs + N.next.toArray.size := by omega
+      simp only [hjr, hjr', ↓reduceDIte, ↓reduceIte]
+      rw [hregs, hgates]
+      rfl
+
+private theorem toList_pushFaultClauses (horizon sv : ℕ) (mm : Clause ℕ) (v : Bool) :
+    ∀ (G : List (Fault × ℕ)) (acc : Array (Clause ℕ)),
+      (pushFaultClauses horizon sv mm v G acc).toList =
+        acc.toList ++ G.map fun p => mm ++ [(1 + horizon + p.2, false), (sv, p.1.effect.apply v)]
+  | [], acc => by simp [pushFaultClauses]
+  | p :: ps, acc => by
+    rw [pushFaultClauses, toList_pushFaultClauses, Array.toList_push, List.append_assoc,
+      List.singleton_append, List.map_cons]
+
+private theorem toList_pushNodeRows (horizon sv : ℕ) (ops : List ℕ) (fn : List Bool → Bool)
+    (G : List (Fault × ℕ)) :
+    ∀ (rows : List (List Bool)) (acc : Array (Clause ℕ)),
+      (pushNodeRows horizon sv ops fn G (G.map fun p => (1 + horizon + p.2, true))
+          rows acc).toList =
+        acc.toList ++ rows.flatMap fun α =>
+          (mismatch ops α ++ G.map (fun p => (1 + horizon + p.2, true)) ++ [(sv, fn α)]) ::
+            G.map fun p => mismatch ops α ++
+              [(1 + horizon + p.2, false), (sv, p.1.effect.apply (fn α))]
+  | [], acc => by simp [pushNodeRows]
+  | α :: αs, acc => by
+    rw [pushNodeRows, toList_pushNodeRows, toList_pushFaultClauses, Array.toList_push,
+      List.flatMap_cons]
+    simp only [List.append_assoc, List.singleton_append]
+
+private theorem toList_pushCycleNodes (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (hregs : N.next.toArray.size = N.regs)
+    (buckets : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ)))
+    (hb : ∀ t j, buckets.getD (t, j) [] =
+      P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t) (t : ℕ) :
+    ∀ (rem j : ℕ) (acc : Array (Clause ℕ)),
+      (pushCycleNodes N P.horizon (1 + P.horizon + P.allowed.length) N.next.toArray.size
+        N.signalCount hregs us x N.next.toArray N.gates.toArray buckets t rem j acc).toList =
+        acc.toList ++ (List.range' j rem).flatMap fun j' => N.nodeClauses P us x t j'
+  | 0, _, acc => (List.append_nil acc.toList).symm
+  | rem + 1, j, acc => by
+    dsimp only [pushCycleNodes]
+    rw [toList_pushCycleNodes N P us x hregs buckets hb t, toList_pushNodeRows, List.range'_succ,
+      List.flatMap_cons, List.append_assoc, nodeArr_eq_node N P us x hregs t j, hb t j]
+    rfl
+
+private theorem toList_pushAllNodes (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (hregs : N.next.toArray.size = N.regs)
+    (buckets : Std.HashMap (ℕ × ℕ) (List (Fault × ℕ)))
+    (hb : ∀ t j, buckets.getD (t, j) [] =
+      P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t) :
+    ∀ (rem t : ℕ) (acc : Array (Clause ℕ)),
+      (pushAllNodes N P.horizon (1 + P.horizon + P.allowed.length) N.next.toArray.size
+        N.signalCount hregs us x N.next.toArray N.gates.toArray buckets rem t acc).toList =
+        acc.toList ++ (List.range' t rem).flatMap fun t' =>
+          (List.range N.signalCount).flatMap fun j => N.nodeClauses P us x t' j
+  | 0, _, acc => (List.append_nil acc.toList).symm
+  | rem + 1, t, acc => by
+    dsimp only [pushAllNodes]
+    rw [toList_pushAllNodes N P us x hregs buckets hb,
+      toList_pushCycleNodes N P us x hregs buckets hb t, List.range'_succ, List.flatMap_cons,
+      List.append_assoc, List.range_eq_range']
+
+private theorem toList_pushAlertClauses (N : Netlist) (P : FaultSpec) (t : ℕ) :
+    ∀ (rem s : ℕ) (acc : Array (Clause ℕ)),
+      (pushAlertClauses N.signalCount (1 + P.horizon + P.allowed.length) P.alert t rem s
+          acc).toList =
+        acc.toList ++
+          (List.range' s rem).map fun s' => [(1 + t, false), (N.lit P s' P.alert, false)]
+  | 0, _, acc => by simp [pushAlertClauses]
+  | rem + 1, s, acc => by
+    rw [pushAlertClauses, toList_pushAlertClauses, Array.toList_push, List.range'_succ,
+      List.map_cons, List.append_assoc, List.singleton_append]
+    rfl
+
+private theorem toList_pushSilenceLoop (N : Netlist) (P : FaultSpec) (us : ℕ → BitString N.inputs)
+    (x : BitString N.regs) (hnext : N.next.toArray.size = N.regs) :
+    ∀ (rem t : ℕ) (st : Vector Bool N.regs) (acc : Array (Clause ℕ)),
+      st.get = N.run us x t →
+      (pushSilenceLoop N P N.signalCount (1 + P.horizon + P.allowed.length) us
+          ⟨N.next.toArray, hnext⟩ rem t st acc).toList =
+        acc.toList ++ (List.range' t rem).flatMap fun t' =>
+          ((1 + t', false) :: P.obs.map fun j => (N.lit P t' j, !N.value us x t' j)) ::
+            (List.range (t' + 1)).map fun s => [(1 + t', false), (N.lit P s P.alert, false)]
+  | 0, _, _, acc, _ => by simp [pushSilenceLoop]
+  | rem + 1, t, st, acc, hst => by
+    have hget : ∀ j, (N.signals (us t) st.get).toArray.getD j false = N.value us x t j := fun j =>
+      by simp only [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD, List.getElem?_toArray,
+        hst, value]
+    have hst' :
+        (Vector.ofFn fun i : Fin N.regs =>
+          (N.signals (us t) st.get).toArray.getD
+            (⟨N.next.toArray, hnext⟩ : Vector ℕ N.regs)[i] false).get =
+          N.run us x (t + 1) := by
+      funext i
+      change (Vector.ofFn _)[i.val] = N.value us x t (N.next.getD i 0)
+      rw [Vector.getElem_ofFn i.isLt, hget, List.getD_eq_getElem _ _ i.isLt]
+      rfl
+    dsimp only [pushSilenceLoop]
+    rw [toList_pushSilenceLoop N P us x hnext rem (t + 1) _ _ hst',
+      toList_pushAlertClauses, Array.toList_push, List.range'_succ (s := t) (n := rem),
+      List.flatMap_cons]
+    simp only [List.append_assoc, List.singleton_append, List.range_eq_range', hget]
+    rfl
+
+private theorem toList_pushCounterInit (N : Netlist) (P : FaultSpec) (k : ℕ) :
+    ∀ (rem c : ℕ) (acc : Array (Clause ℕ)),
+      (pushCounterInit (1 + P.horizon + P.allowed.length + P.horizon * N.signalCount) rem c
+          acc).toList =
+        acc.toList ++ (List.range' c rem).map fun c' => [(N.cntVar P k 0 c', false)]
+  | 0, _, acc => by simp [pushCounterInit]
+  | rem + 1, c, acc => by
+    dsimp only [pushCounterInit]
+    rw [toList_pushCounterInit N P k, Array.toList_push, List.range'_succ,
+      List.map_cons, List.append_assoc, List.singleton_append]
+    simp [cntVar]
+
+private theorem toList_pushCounterInner (N : Netlist) (P : FaultSpec) (k i : ℕ) :
+    ∀ (rem c : ℕ) (acc : Array (Clause ℕ)),
+      (pushCounterInner P.horizon (1 + P.horizon + P.allowed.length + P.horizon * N.signalCount)
+          k i rem c acc).toList =
+        acc.toList ++ (List.range' c rem).flatMap fun c' =>
+          [[(N.cntVar P k i c', false), (N.cntVar P k (i + 1) c', true)],
+            (1 + P.horizon + i, false) ::
+              ((match c' with | 0 => [] | c'' + 1 => [(N.cntVar P k i c'', false)]) ++
+                [(N.cntVar P k (i + 1) c', true)])]
+  | 0, _, acc => by simp [pushCounterInner]
+  | rem + 1, c, acc => by
+    dsimp only [pushCounterInner]
+    rw [toList_pushCounterInner N P k i, Array.toList_push, Array.toList_push,
+      List.range'_succ, List.flatMap_cons, List.append_assoc, List.append_assoc]
+    cases c <;> simp [cntVar]
+
+private theorem toList_pushCounterOuter (N : Netlist) (P : FaultSpec) (k : ℕ) :
+    ∀ (rem i : ℕ) (acc : Array (Clause ℕ)),
+      (pushCounterOuter P.horizon (1 + P.horizon + P.allowed.length + P.horizon * N.signalCount)
+          k rem i acc).toList =
+        acc.toList ++ (List.range' i rem).flatMap fun i' =>
+          ((1 + P.horizon + i', false) ::
+              (match k with | 0 => [] | k' + 1 => [(N.cntVar P k i' k', false)])) ::
+            (List.range k).flatMap fun c =>
+              [[(N.cntVar P k i' c, false), (N.cntVar P k (i' + 1) c, true)],
+                (1 + P.horizon + i', false) ::
+                  ((match c with | 0 => [] | c' + 1 => [(N.cntVar P k i' c', false)]) ++
+                    [(N.cntVar P k (i' + 1) c, true)])]
+  | 0, _, acc => by simp [pushCounterOuter]
+  | rem + 1, i, acc => by
+    dsimp only [pushCounterOuter]
+    rw [toList_pushCounterOuter N P k, toList_pushCounterInner N P k i, Array.toList_push,
+      List.range'_succ, List.flatMap_cons, List.append_assoc, List.append_assoc,
+      List.singleton_append, List.range_eq_range']
+    cases k <;> simp [cntVar]
+
+/-- Proved compiler replacement of `Cslib.Digital.Netlist.faultCNF` by
+`Cslib.Digital.Netlist.faultCNFImpl`. -/
+@[csimp] theorem faultCNF_eq_faultCNFImpl : @Netlist.faultCNF = @Netlist.faultCNFImpl := by
+  funext N P us x k
+  have hS : N.inputs + N.next.toArray.size + N.gates.toArray.size = N.signalCount := by
+    simp [signalCount, regs]
+  have hb : ∀ t j,
+      (bucketFaultsLoop (Std.HashMap.emptyWithCapacity P.allowed.length)
+          P.allowed.zipIdx.reverse).getD (t, j) [] =
+        P.allowed.zipIdx.filter fun p => p.1.loc == j && p.1.cycle == t := fun t j => by
+    simpa [Std.HashMap.getD_emptyWithCapacity] using
+      bucketFaultsLoop_getD (Std.HashMap.emptyWithCapacity P.allowed.length)
+        P.allowed.zipIdx.reverse t j
+  have hx : (Vector.ofFn x).get = x := funext fun i => by
+    simp only [Vector.get, Vector.toArray_ofFn, Array.getElem_ofFn]
+    rfl
+  simp only [faultCNFImpl, hS]
+  rw [toList_pushCounterOuter N P k, toList_pushCounterInit N P k,
+    toList_pushSilenceLoop N P us x (by simp) P.horizon 0 (Vector.ofFn x) _ hx,
+    Array.toList_push, toList_pushAllNodes N P us x (by simp) _ hb]
+  simp only [faultCNF, silenceClauses, silenceClausesWith, counterClauses, counterClausesUpTo,
+    List.range_eq_range', List.cons_append, List.nil_append, List.append_assoc]
+
 /-! ### Client: pairs of faults in a triplicated register -/
 
 /-- The majority of the operands `I0`, `I1`, `I2` of a lookup table. -/

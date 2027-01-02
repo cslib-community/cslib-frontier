@@ -984,22 +984,13 @@ private theorem computesTidily_of_card {k : ℕ} {State : Type*} [Fintype State]
     (h : tm.ComputesTidilyInTimeAndSpace input output t s) :
     tm.ComputesTidilyInTimeAndSpace input output
       ((input.length + 2) * storageBound Bool State k s) s := by
-  have hinit : wordsCfg input (some tm.q₀) (fun _ => []) [] = tm.initCfg input :=
-    Cfg.ext rfl rfl (funext fun _ => funext fun z => by
-      cases z <;> simp [wordsCfg, MultiTapeNTM.initCfg]) rfl rfl
-  rw [computesTidily_iff_runFrom, hinit] at h ⊢
+  rw [computesTidily_iff_runFrom, ← initCfg_eq_wordsCfg] at h ⊢
   obtain ⟨hrun, hsp⟩ := h
   have hhalt_t : (tm.runFrom (tm.initCfg input) t).Halted := hrun ▸ rfl
-  have hsp_le (r : ℕ) : (MultiTapeNTM.RunPath.ofDeterministic tm (tm.initCfg input) r).space ≤ s :=
-    le_trans (Finset.sum_le_sum fun i _ => Finset.card_le_card fun z hz => by
-      rw [MultiTapeNTM.RunPath.mem_visitedByTapeHead_ofDeterministic] at hz ⊢
-      obtain ⟨j, _, rfl⟩ := hz
-      exact (le_or_gt j t).elim (fun hjt => ⟨j, hjt, rfl⟩) fun hgt =>
-        ⟨t, le_rfl, congrArg (·.workTapePos i)
-          (runFrom_eq_of_halt tm (tm.initCfg input) (τ := t) (t := j) hgt.le hhalt_t).symm⟩) hsp
+  have hspace := runsInSpace_of_halted hhalt_t hsp
   obtain ⟨u, hu_le, hu⟩ := exists_haltsAt hhalt_t
-  exact ⟨by rw [hu.runFrom_eq (haltsAt_le_card (fun p => p.eq_ofDeterministic ▸ hsp_le p.time) hu),
-    ← hu.runFrom_eq hu_le, hrun], hsp_le _⟩
+  refine ⟨?_, space_le_of_runsInSpace hspace _⟩
+  rw [hu.runFrom_eq (haltsAt_le_card hspace hu), ← hu.runFrom_eq hu_le, hrun]
 
 /-- Compile a linear-space `ComputableInSpaceWithOutput` function into a word-level `MultiTapeTM`
 with an explicit configuration-counting time bound and linear output length bound. -/

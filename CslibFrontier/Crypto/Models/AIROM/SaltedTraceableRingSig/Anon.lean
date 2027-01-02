@@ -1,0 +1,310 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
+public import CslibFrontier.Crypto.Negligible
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonDDHCouple
+import CslibFrontier.Tactic.Negligible
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# Adaptive Signer Anonymity of Salted Traceable Ring Signatures in `BF-ROM` and `AI-ROM`
+
+This module proves concrete `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` adaptive `qSign`-signing-query
+distinct-issue signer-anonymity reduction steps for the salted Fujisaki-Suzuki traceable ring
+signature:
+
+* `saltedTrsAnonDDHGame`: transparently exposed (`@[expose]`) trapdoor-free DDH game indexed by
+  `real side : Bool` (returning `PMF.pure false` when `n = 0`). Samples a fresh salt `a`, a
+  challenge signer slot `jStar : Fin n`, a challenge tag-query slot
+  `idxStar : Fin ((qSign + 1) * (T + 1))`, and scalars `x, y, z` in `ZMod q`, embeds
+  `pkStar = x * g` at `ring jStar`, answers the `idxStar`-th distinct `H_1` query with `Y = y * g`
+  (never revealing `x`, `y`, or `z`), simulates all non-challenge signing queries via special-HVZK,
+  and on the challenge query for `jStar` at slot `idxStar` uses `Z = (x * y) * g` (`real = true`) or
+  `Z = z * g` (`real = false`).
+* `bfrom_saltedTrsAnon_le`: for cyclic prime-order `(G, g)` (`Bijective (w => w * g)`) with `n < q`,
+  `Adv(saltedTrsAnonExperiment false, saltedTrsAnonExperiment true) <=`
+  `  (1 + 2 * loss) * (P / |Salt|) + 2 * (qSign + 1) * (qSign + 1 + (qSign + 2) * T) / q +`
+  `  loss * (Adv(DDH true false, DDH false false) + Adv(DDH true true, DDH false true))`
+  where `loss = n * (qSign + 1) * (T + 1)` (with `0` loss when `n = 0`).
+* `airom_saltedTrsAnon_le_of_ddh_le`, `airom_saltedTrsAnon_zero_le_of_ddh_le`,
+  `negligible_airom_saltedTrsAnon_of_ddh_le`: concrete `(S, T)`-`AI-ROM` reduction step (`1 <= P`,
+  `0 < slack`), junk-free `S = 0` pure-ROM corollary, and sharp `Filter.Eventually` `Negligible`
+  lift via `Cslib.Crypto.AIROM.negligible_of_airom_poly` over the polynomial-factor budget family
+  `P_d(k) = (k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))`.
+
+## Scope disclosure (intermediate reduction steps)
+
+These conditional `AI-ROM` and asymptotic bounds are reduction steps, not standalone computational
+DDH security theorems: `AIROMAdversary` is computationally unbounded (query-bounded only, without an
+adversary efficiency class or reduction efficiency certificate), and each conditional theorem
+assumes a uniform bound directly on the proof-built `saltedTrsAnonDDHGame`. Standalone
+computational DDH anonymity for salted TRS in `AI-ROM` remains open (tracked in #25914).
+Moreover, for general `T >= 1` online adversaries, a non-trivial `hDDH` bound requires `P < q`.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal Probability
+
+/-! ### Trapdoor-Free DDH Game -/
+
+/-- Transparently exposed (`@[expose]`), trapdoor-free DDH game for adaptive distinct-issue signer
+anonymity of salted TRS over the shared `Reductions` body `anonDDHOfSalt`. For `n > 0`, samples
+`a`, `jStar : Fin n`, `idxStar : Fin ((qSign + 1) * (T + 1))`, and `x, y, z <- ZMod q`, embeds
+`pkStar = x * g` at `ring jStar`, passes only
+`(ring, Y = y * g, Z = if real then (x * y) * g else z * g)` (never `x`, `y`, or `z`) to
+`anonDDHPreLoop` for challenge bit `side`. Returns `PMF.pure false` when `n = 0`.
+Carries no adversary or distinguisher efficiency certificate (#25914). -/
+@[expose] public noncomputable def saltedTrsAnonDDHGame {Salt Issue M G State : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype Issue] [DecidableEq Issue]
+    [Fintype M] [DecidableEq M] [AddCommGroup G] [Fintype G] [DecidableEq G] {P : ℕ}
+    (q n : ℕ) [Module (ZMod q) G] [Fact q.Prime] (g : G) (qSign T : ℕ) (real side : Bool)
+    (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
+    (B : SaltedTRSAnonOnline Salt Issue M G State q n) : Game :=
+  if hn : 0 < n then
+    letI : NeZero n := ⟨Nat.ne_of_gt hn⟩
+    (PMF.uniformOfFintype Salt).bind (anonDDHOfSalt g qSign T real side O B)
+  else PMF.pure false
+
+/-! ### Anonymity Reduction Theorems -/
+
+section AnonBounds
+
+variable {Salt Issue M G State : Type} {q n : ℕ}
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype Issue] [DecidableEq Issue] [Fintype M] [DecidableEq M]
+  [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
+
+private theorem saltedTrsAnonDDHGame_eq_bind {P : ℕ} (hn : 0 < n) (g : G) (qSign T : ℕ)
+    (real side : Bool)
+    (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
+    (B : SaltedTRSAnonOnline Salt Issue M G State q n) :
+    letI : NeZero n := ⟨Nat.ne_of_gt hn⟩
+    saltedTrsAnonDDHGame q n g qSign T real side O B =
+      (PMF.uniformOfFintype Salt).bind (anonDDHOfSalt g qSign T real side O B) :=
+  dite_eq_left hn
+
+/-- **Concrete `(P, T)`-`BF-ROM` adaptive distinct-issue signer-anonymity reduction.** -/
+public theorem bfrom_saltedTrsAnon_le {P T : ℕ} (hnq : n < q) {g : G}
+    (hg : Function.Bijective fun w : ZMod q => w • g) (qSign : ℕ)
+    (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
+    (B : SaltedTRSAnonOnline Salt Issue M G State q n) (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.advantage (bfromGame O (saltedTrsAnonExperiment q n g false qSign) B)
+      (bfromGame O (saltedTrsAnonExperiment q n g true qSign) B) : ℝ) ≤
+      ((1 + 2 * (n * ((qSign + 1) * (T + 1))) : ℕ) : ℝ) * ((P : ℝ) / (Fintype.card Salt : ℝ)) +
+        ((2 * ((qSign + 1) * (qSign + 1 + (qSign + 2) * T)) : ℕ) : ℝ) / (q : ℝ) +
+        ((n * ((qSign + 1) * (T + 1)) : ℕ) : ℝ) *
+          ((Game.advantage (saltedTrsAnonDDHGame q n g qSign T true false O B)
+            (saltedTrsAnonDDHGame q n g qSign T false false O B) : ℝ) +
+          (Game.advantage (saltedTrsAnonDDHGame q n g qSign T true true O B)
+            (saltedTrsAnonDDHGame q n g qSign T false true O B) : ℝ)) := by
+  by_cases hn : 0 < n
+  · have : NeZero n := ⟨Nat.ne_of_gt hn⟩
+    have hprob (s : Bool) : bfromGame O (saltedTrsAnonExperiment q n g s qSign) B =
+        (PMF.uniformOfFintype Salt).bind fun a =>
+          evalAgainstOracle O.toPMF (saltedTrsAnonBody g s qSign B a) := by
+      simp only [bfromGame, saltedTrsAnonExperiment, evalAgainstOracle, run_bind, run_sample,
+        ProbComp.eval_bind, ProbComp.eval_uniform]
+      exact PMF.bind_comm _ _ _
+    rw [hprob false, hprob true,
+      saltedTrsAnonDDHGame_eq_bind hn g qSign T true false O B,
+      saltedTrsAnonDDHGame_eq_bind hn g qSign T false false O B,
+      saltedTrsAnonDDHGame_eq_bind hn g qSign T true true O B,
+      saltedTrsAnonDDHGame_eq_bind hn g qSign T false true O B]
+    have hbd := bfrom_trs_dist_pair_le O
+      (fun s a => evalAgainstOracle O.toPMF (saltedTrsAnonBody g s qSign B a))
+      (fun r s a => anonDDHOfSalt g qSign T r s O B a)
+      (L := ((n * anonTagSlots qSign T : ℕ) : ℝ))
+      (ε := 2 * ((((qSign + 1) * (qSign + 1 + (qSign + 2) * T) : ℕ) : ℝ) / (q : ℝ)))
+      (Nat.cast_nonneg _) (by positivity) fun a ha =>
+        anon_fresh_salt_diff_le hnq hg qSign O hB ha
+    simpa only [anonTagSlots, Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat,
+      mul_div_assoc] using hbd
+  · obtain rfl : n = 0 := Nat.eq_zero_of_not_pos hn
+    have hzero : ∀ (B' : SaltedTRSAnonOnline Salt Issue M G State q 0) (a : Salt)
+        (sk : Fin 0 → ZMod q) r seen st,
+        saltedTrsAnonPreLoop g false a sk B' r seen st =
+          saltedTrsAnonPreLoop g true a sk B' r seen st := fun B' a sk r seen st => by
+      rw [saltedTrsAnonPreLoop, saltedTrsAnonPreLoop]
+      refine congrArg (B' ⟨a, fun j => sk j • g, st⟩ >>= ·) (funext fun act => ?_)
+      cases act with
+      | guess => rfl
+      | challenge _ j₀ => exact Fin.elim0 j₀
+      | sign _ j => exact Fin.elim0 j
+    rw [show bfromGame O (saltedTrsAnonExperiment q 0 g false qSign) B =
+        bfromGame O (saltedTrsAnonExperiment q 0 g true qSign) B from
+      congrArg (bfromGame O · B) (funext fun B' => by
+        simp only [saltedTrsAnonExperiment]
+        refine congrArg _ (funext fun a => ?_)
+        simp only [saltedTrsAnonBody]
+        exact congrArg _ (funext fun sk => hzero B' a sk _ _ _)),
+      Game.advantage_self, NNReal.coe_zero]
+    positivity
+
+/-- **Concrete `(S, T)`-`AI-ROM` adaptive distinct-issue signer-anonymity reduction step** for any
+`1 <= P` and `0 < slack`. Intermediate reduction step, not a standalone DDH theorem (#25914). -/
+public theorem airom_saltedTrsAnon_le_of_ddh_le {S T P : ℕ} (hnq : n < q) {g : G}
+    (hg : Function.Bijective fun w : ZMod q => w • g) (qSign : ℕ)
+    (A : SaltedTRSAnonAdversary Salt Issue M G State q n S) (hA : A.IsQueryBounded T)
+    (hP : 1 ≤ P) {slack epsDDH : ℝ} (hslack : 0 < slack)
+    (hDDH : ∀ (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
+      (σ : BitString S) (side : Bool),
+      (Game.advantage (saltedTrsAnonDDHGame q n g qSign T true side O (A.online σ))
+        (saltedTrsAnonDDHGame q n g qSign T false side O (A.online σ)) : ℝ) ≤ epsDDH) :
+    let T_exp := (qSign + 2) * T + 3 * (qSign + 1)
+    let M := n * ((qSign + 1) * (T + 1))
+    (Game.advantage (saltedTrsAnonGame q n g false qSign A)
+      (saltedTrsAnonGame q n g true qSign A) : ℝ) ≤
+      (((1 + 2 * M : ℕ) : ℝ)) * ((P : ℝ) / (Fintype.card Salt : ℝ)) +
+        ((2 * ((qSign + 1) * (qSign + 1 + (qSign + 2) * T)) : ℕ) : ℝ) / (q : ℝ) +
+        ((2 * M : ℕ) : ℝ) * epsDDH +
+        2 * Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_of_le (saltedTrsAnonExperiment q n g false qSign)
+    (saltedTrsAnonExperiment q n g true qSign)
+    (fun _ hB => isQueryBounded_saltedTrsAnonExperiment g false hB)
+    (fun _ hB => isQueryBounded_saltedTrsAnonExperiment g true hB) A hA hP hslack fun O σ => by
+      have h := bfrom_saltedTrsAnon_le hnq hg qSign O (A.online σ) (hA.online_bounded σ)
+      have hd0 := hDDH O σ false
+      have hd1 := hDDH O σ true
+      have hM : (0 : ℝ) ≤ ((n * ((qSign + 1) * (T + 1)) : ℕ) : ℝ) := Nat.cast_nonneg _
+      simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] at h hM ⊢
+      nlinarith
+
+/-- **Pure-ROM (`S = 0`) adaptive distinct-issue signer-anonymity reduction step.** Junk-free bound
+without `P` or `slack`. Intermediate reduction step (#25914). -/
+public theorem airom_saltedTrsAnon_zero_le_of_ddh_le {T : ℕ} (hnq : n < q) {g : G}
+    (hg : Function.Bijective fun w : ZMod q => w • g) (qSign : ℕ)
+    (A : SaltedTRSAnonAdversary Salt Issue M G State q n 0) (hA : A.IsQueryBounded T)
+    {epsDDH : ℝ}
+    (hDDH : ∀ (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) 0)
+      (side : Bool),
+      (Game.advantage (saltedTrsAnonDDHGame q n g qSign T true side O (A.online Fin.elim0))
+        (saltedTrsAnonDDHGame q n g qSign T false side O (A.online Fin.elim0)) : ℝ) ≤ epsDDH) :
+    let M := n * ((qSign + 1) * (T + 1))
+    (Game.advantage (saltedTrsAnonGame q n g false qSign A)
+      (saltedTrsAnonGame q n g true qSign A) : ℝ) ≤
+      ((2 * ((qSign + 1) * (qSign + 1 + (qSign + 2) * T)) : ℕ) : ℝ) / (q : ℝ) +
+        ((2 * M : ℕ) : ℝ) * epsDDH := by
+  let v₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q := fun _ => (0, 0)
+  rw [saltedTrsAnonGame, saltedTrsAnonGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0]
+  have h := bfrom_saltedTrsAnon_le (P := 0) hnq hg qSign ⟨∅, le_rfl, v₀⟩
+    (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
+  have hd0 := hDDH ⟨∅, le_rfl, v₀⟩ false
+  have hd1 := hDDH ⟨∅, le_rfl, v₀⟩ true
+  simp only [Nat.cast_zero, zero_div, zero_add, mul_zero] at h
+  have hM : (0 : ℝ) ≤ ((n * ((qSign + 1) * (T + 1)) : ℕ) : ℝ) := Nat.cast_nonneg _
+  simp only [Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat] at h hM ⊢
+  nlinarith
+
+private theorem anon_zero_advice_lift {s T P : ℕ} (hs : s = 0) (hnq : n < q) {g : G}
+    (hg : Function.Bijective fun w : ZMod q => w • g) (qSign : ℕ)
+    (A : SaltedTRSAnonAdversary Salt Issue M G State q n s) (hA : A.IsQueryBounded T) {b : ℝ≥0}
+    (hd : ∀ (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
+      (σ : BitString s) (side : Bool),
+      Game.advantage (saltedTrsAnonDDHGame q n g qSign T true side O (A.online σ))
+        (saltedTrsAnonDDHGame q n g qSign T false side O (A.online σ)) ≤ b) :
+    (Game.advantage (saltedTrsAnonGame q n g false qSign A)
+      (saltedTrsAnonGame q n g true qSign A) : ℝ) ≤
+      ((2 * ((qSign + 1) * (qSign + 1 + (qSign + 2) * T)) : ℕ) : ℝ) / (q : ℝ) +
+        ((2 * (n * ((qSign + 1) * (T + 1))) : ℕ) : ℝ) * (b : ℝ) := by
+  subst hs
+  refine airom_saltedTrsAnon_zero_le_of_ddh_le hnq hg qSign A hA fun O₀ side => ?_
+  have hgeq (real : Bool) : saltedTrsAnonDDHGame q n g qSign T real side O₀ (A.online Fin.elim0) =
+      saltedTrsAnonDDHGame q n g qSign T real side
+        ⟨O₀.fixed, O₀.card_le.trans (Nat.zero_le P), fun _ => (0, 0)⟩ (A.online Fin.elim0) := by
+    by_cases hn : 0 < n
+    · simp only [saltedTrsAnonDDHGame, hn, ↓reduceDIte]
+      exact congrArg _ (funext fun _ => by
+        simp only [anonDDHOfSalt, widenEmptyOracle_toPMF (P := P) O₀ (fun _ => (0, 0))])
+    · simp [saltedTrsAnonDDHGame, hn]
+  rw [hgeq true, hgeq false]
+  exact_mod_cast hd _ Fin.elim0 side
+
+end AnonBounds
+
+/-- **Asymptotic `AI-ROM` adaptive distinct-issue signer-anonymity reduction step** via
+`Cslib.Crypto.AIROM.negligible_of_airom_poly` over the polynomial-factor bit-fixing budget family
+`P_d(k) = (k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))`.
+Intermediate reduction step, not a standalone computational DDH theorem (#25914). -/
+public theorem negligible_airom_saltedTrsAnon_of_ddh_le
+    {Salt Issue M G State : ℕ → Type} {q n S T qSign : ℕ → ℕ}
+    [∀ k, Fintype (Salt k)] [∀ k, Nonempty (Salt k)] [∀ k, DecidableEq (Salt k)]
+    [∀ k, Fintype (Issue k)] [∀ k, DecidableEq (Issue k)]
+    [∀ k, Fintype (M k)] [∀ k, DecidableEq (M k)]
+    [∀ k, AddCommGroup (G k)] [∀ k, Fintype (G k)] [∀ k, DecidableEq (G k)]
+    [∀ k, Module (ZMod (q k)) (G k)] [∀ k, Fact (q k).Prime]
+    (g : ∀ k, G k) (hnq : ∀ᶠ k in Filter.atTop, n k < q k)
+    (hg : ∀ᶠ k in Filter.atTop, Function.Bijective fun w : ZMod (q k) => w • g k)
+    (hn : PolynomiallyBounded n) (hqSign : PolynomiallyBounded qSign) (hT : PolynomiallyBounded T)
+    (hSalt : Negligible fun k => (S k : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0))
+    (hq : Negligible fun k => (1 : ℝ≥0) / (q k : ℝ≥0))
+    (A : ∀ k, SaltedTRSAnonAdversary (Salt k) (Issue k) (M k) (G k) (State k) (q k) (n k) (S k))
+    (hA : ∀ᶠ k in Filter.atTop, (A k).IsQueryBounded (T k))
+    {ddhBound : ℕ → ℕ → ℝ≥0} (hddhNeg : ∀ d, Negligible (ddhBound d))
+    (hDDH : ∀ d : ℕ, ∀ᶠ k in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedTRSDomain (Salt k) (Issue k) (M k) (G k) (n k))
+          (SaltedTRSOut (G k) (q k))
+          ((k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))))
+        (σ : BitString (S k)) (side : Bool),
+        Game.advantage (saltedTrsAnonDDHGame (q k) (n k) (g k) (qSign k) (T k) true side O
+          ((A k).online σ))
+          (saltedTrsAnonDDHGame (q k) (n k) (g k) (qSign k) (T k) false side O
+            ((A k).online σ)) ≤ ddhBound d k) :
+    Negligible fun k =>
+      Game.advantage (saltedTrsAnonGame (q k) (n k) (g k) false (qSign k) (A k))
+        (saltedTrsAnonGame (q k) (n k) (g k) true (qSign k) (A k)) := by
+  let T_exp : ℕ → ℕ := fun k => (qSign k + 2) * T k + 3 * (qSign k + 1)
+  let loss : ℕ → ℕ := fun k => n k * ((qSign k + 1) * (T k + 1))
+  let polyQ : ℕ → ℕ := fun k => 2 * ((qSign k + 1) * (qSign k + 1 + (qSign k + 2) * T k))
+  let denom : ℕ → ℝ≥0 := fun k => (Fintype.card (Salt k) : ℝ≥0) / ((1 + 2 * loss k : ℕ) : ℝ≥0)
+  have hT_exp : PolynomiallyBounded T_exp := by fun_prop
+  have hloss : PolynomiallyBounded loss := by fun_prop
+  have hpolyQ : PolynomiallyBounded polyQ := by fun_prop
+  have hSD : Negligible fun k => (S k : ℝ≥0) / denom k := by
+    have h1 : PolynomiallyBounded fun k => 1 + 2 * loss k := by fun_prop
+    have hmul : Negligible fun k =>
+        ((1 + 2 * loss k : ℕ) : ℝ≥0) * ((S k : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0)) := by
+      negligible
+    exact hmul.congr fun k => by
+      dsimp only [denom]
+      rw [div_div_eq_mul_div, mul_comm ((S k : ℝ≥0)), mul_div_assoc]
+  refine negligible_of_airom_poly (S := S) (T_exp := T_exp) (denom := denom) (c := 1)
+    (ε := fun d k => (polyQ k : ℝ≥0) * ((1 : ℝ≥0) / (q k : ℝ≥0)) +
+      ((2 * loss k : ℕ) : ℝ≥0) * ddhBound d k)
+    hT_exp (fun k => by dsimp only [T_exp]; omega) hSD
+    (fun d => by have := hddhNeg d; negligible)
+    (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hnq, hg, hA, hDDH d] with k hnqk hgk hAk hdk hS0
+    simpa only [polyQ, loss, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul,
+      NNReal.coe_div, NNReal.coe_natCast, mul_one_div] using
+      anon_zero_advice_lift hS0 hnqk hgk (qSign k) (A k) hAk hdk
+  · filter_upwards [hnq, hg, hA, hDDH d] with k hnqk hgk hAk hdk _
+    set P : ℕ := (k + 1) ^ (d + 1) * (S k + k + 1) * T_exp k
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by dsimp only [P, T_exp]; positivity)
+    have h := airom_saltedTrsAnon_le_of_ddh_le (P := P) hnqk hgk (qSign k) (A k) hAk hP
+      (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) (epsDDH := (ddhBound d k : ℝ))
+      fun O σ side => by exact_mod_cast hdk O σ side
+    have hden : (P : ℝ) / (denom k : ℝ) =
+        ((1 + 2 * loss k : ℕ) : ℝ) * ((P : ℝ) / (Fintype.card (Salt k) : ℝ)) := by
+      simp only [denom, NNReal.coe_div, NNReal.coe_natCast]
+      rw [div_div_eq_mul_div, mul_comm (P : ℝ), mul_div_assoc]
+    dsimp only at h ⊢
+    rw [hden]
+    simp only [polyQ, loss, T_exp, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul,
+      NNReal.coe_div, NNReal.coe_natCast, mul_one_div] at h ⊢
+    linarith
+
+end Cslib.Crypto.AIROM.SaltedTraceableRingSig

@@ -1091,19 +1091,19 @@ theorem twoTreeExtract_min_spec {C : List Bool → List Bool} {N : ℕ} (hN : 1 
   · cases hf2 : D₂.isFailed
     · simp only [Bool.false_eq_true, ↓reduceIte]
       have hleaf_ind {D : HistreeDesc} (hf : D.isFailed = false)
-          {val target : List Bool → Bool} {lb : List Bool → HistreeDesc → Bool}
+          {val : List Bool → Bool} {target : List Bool → Prop} {lb : List Bool → HistreeDesc → Bool}
           (heval : ∀ j, j.length = 4 * N →
             ggmEval C N D.rootSeed j = (lb j D :: List.replicate (N - 1) false).take N)
           (hstep : ∀ j, j.length = 4 * N →
             (∀ j', j'.length = 4 * N → val j' = true →
               BitString.binaryValue j' < BitString.binaryValue j →
-              ((evalDesc C N D j').getD []).getD 0 false = target j') →
-            lb j D = if val j then target j else false) :
+              (((evalDesc C N D j').getD []).getD 0 false = true ↔ target j')) →
+            (lb j D = true ↔ val j = true ∧ target j)) :
           ∀ j, j.length = 4 * N → val j = true →
-            (ggmEval C N D.rootSeed j).getD 0 false = target j :=
+            ((ggmEval C N D.rootSeed j).getD 0 false = true ↔ target j) :=
         fun j => Nat.strong_induction_on
           (motive := fun v => ∀ j, BitString.binaryValue j = v → j.length = 4 * N →
-            val j = true → (ggmEval C N D.rootSeed j).getD 0 false = target j)
+            val j = true → ((ggmEval C N D.rootSeed j).getD 0 false = true ↔ target j))
           (BitString.binaryValue j) (fun _ ih j hbv hj hval => by
             rw [heval j hj, List.take_of_length_le (by grind), List.getD_cons_zero,
               hstep j hj fun j' hj' hv' hlt' => by

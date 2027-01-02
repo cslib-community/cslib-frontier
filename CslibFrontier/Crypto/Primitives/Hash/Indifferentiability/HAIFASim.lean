@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.HAIFABasic
 
+import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Tactic.SuppCases
@@ -574,16 +575,6 @@ private theorem haifaPhase1_P_grow_bucket {H B S : Type} {K : ℕ}
   · exact ⟨(hcons a).le, rfl⟩
   · exact ⟨(hcons a).le, rfl⟩
 
-private theorem choose_two_step (t n : ℕ) :
-    t + ((t + 1 + n).choose 2 - (t + 1).choose 2) = (t + (n + 1)).choose 2 - t.choose 2 := by
-  have h1 : (t + 1).choose 2 = t.choose 2 + t := by
-    simpa [Nat.choose_one_right, add_comm] using Nat.choose_succ_succ t 1
-  have h2 : t.choose 2 ≤ (t + 1).choose 2 := Nat.choose_le_choose 2 (Nat.le_succ t)
-  have h3 : (t + 1).choose 2 ≤ (t + 1 + n).choose 2 := Nat.choose_le_choose 2 (Nat.le_add_right _ _)
-  have h4 : t + 1 + n = t + (n + 1) := by omega
-  rw [h4] at h3 ⊢
-  omega
-
 private theorem choose_two_sub_mono {a b : ℕ} (m : ℕ) (hab : a ≤ b) :
     (a + m).choose 2 - a.choose 2 ≤ (b + m).choose 2 - b.choose 2 := by
   induction m with
@@ -648,7 +639,8 @@ private theorem haifaPhase2Steps_bad_bucket {H B S : Type} {K : ℕ}
     rw [← add_mul, ← Nat.cast_add]
     cases hsb : inBucket s
     · simp
-    · simp only [↓reduceIte, List.length_cons, ← Nat.add_assoc, choose_two_step]; exact le_rfl
+    · simp only [↓reduceIte, List.length_cons, ← Nat.add_assoc,
+        Cslib.ForMathlib.Nat.choose_two_step]; exact le_rfl
 
 private theorem haifaPhase2All_bad_bucket {H B S : Type} {K : ℕ}
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B] [DecidableEq S]
@@ -741,7 +733,8 @@ private theorem haifaCoupled_bad_bucket_le {H B S : Type} {K : ℕ}
         · simp [k, haifaBucketCost, hps]
         · simp only [k, Sum.elim_inr, haifaBucketCost, hps, ↓reduceIte]
           rw [show t + 1 + a + L = t + 1 + (a + L) by omega,
-            show t + (a + 1) + L = t + (a + L + 1) by omega, choose_two_step t (a + L)]
+            show t + (a + 1) + L = t + (a + L + 1) by omega,
+            Cslib.ForMathlib.Nat.choose_two_step t (a + L)]
 
 /-- Global birthday bad-event bound `Q.choose 2 / |H|` for `haifaCoupledRun`. -/
 -- game-spelling: exempt[ennreal-in-signature] (internal helper; privately imported by HAIFA.lean)

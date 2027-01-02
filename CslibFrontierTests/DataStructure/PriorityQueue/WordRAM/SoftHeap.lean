@@ -27,7 +27,12 @@ These kernel-checked tests exercise `Cslib.DataStructure.PriorityQueue.WordRAM.S
 5. Non-vacuous concrete `w = 16` instantiations of
    `exists_singleSoftHeap_batch_standard_program` and
    `exists_singleSoftHeap_batch_standard_program_eps` (`ε = 1 / 4`) verifying `Runs`, `.halt`,
-   exact memory output arrays via `SHBatchExtract.readFrom`, corruption bounds, and step bounds.
+   exact `shBatchProg` `clientState`/`clientResult` realization, exact memory output arrays via
+   `SHBatchExtract.readFrom`, corruption bounds, and step bounds.
+6. Regression tests for step-by-step `SHBatchTrace.extractedEntries` coupling (rejecting a
+   swapped/mis-attributed `extractedEntries` witness and accepting the coupled witness) and online
+   prefix-consistency (`shBatchProg_prefix_consistent` and native `Program .standard`
+   prefix-consistency).
 -/
 
 public section
@@ -484,10 +489,10 @@ theorem softHeap_standard_concrete :
         SHBatchExtract.readFrom (memoryState frontier y).mem res.extBase 1 = ⟨1, 42, 100⟩ ∧
         SHBatchExtract.readFrom (memoryState frontier y).mem res.extBase 2 = ⟨0, 0, 0⟩ ∧
         n + 1 ≤ C * 16 := by
-  obtain ⟨r, C, pc, prog, hnw, hrf, frontier, out, hmain⟩ :=
+  obtain ⟨r, C, pc, prog, hnw, hrf, frontier, out, hmain, _⟩ :=
     exists_singleSoftHeap_batch_standard_program
   have hw : Fits 16 batchEx1.wordBound := by decide
-  obtain ⟨y, n, hruns, hhalt, hwf, _, _,
+  obtain ⟨y, n, hruns, hhalt, _, _, hwf, _, _,
       ⟨trace, hexts, _, hcor_len, hcor_bnd⟩, hsteps⟩ := hmain batchEx1 hw
   let res : SHBatchResult := ⟨y.regs (out 0), y.regs (out 1), y.regs (out 2)⟩
   have hcor0 : res.corCount = 0 := by
@@ -551,7 +556,7 @@ theorem softHeap_standard_concrete :
   rw [hop2] at hsp2
   rcases hsp2 with ⟨ex0, hex0, _, hne2⟩
   have hst2_ne : st2 ≠ [] := List.ne_nil_of_mem he7_mem
-  obtain ⟨e0, st2_rest, st3_perm, hst2_perm, hex0_eq, _, hmin0, hst3_perm, hf2_3⟩ :=
+  obtain ⟨e0, st2_rest, st3_perm, _, hst2_perm, hex0_eq, _, hmin0, hst3_perm, hf2_3⟩ :=
     hne2 hst2_ne
   have he0_in : e0 ∈ st2 := hst2_perm.mem_iff.mpr List.mem_cons_self
   have he0_eq : e0 = ⟨7, 50, 50⟩ := by
@@ -589,7 +594,7 @@ theorem softHeap_standard_concrete :
   rw [hop3] at hsp3
   rcases hsp3 with ⟨ex1, hex1, _, hne3⟩
   have hst3_ne : st3 ≠ [] := by intro h; rw [h, List.length_nil] at hlen3; omega
-  obtain ⟨e1, st3_rest, st4_perm, hst3_perm2, hex1_eq, _, _, hst4_perm, hf2_4⟩ :=
+  obtain ⟨e1, st3_rest, st4_perm, _, hst3_perm2, hex1_eq, _, _, hst4_perm, hf2_4⟩ :=
     hne3 hst3_ne
   have he1_in : e1 ∈ st3 := hst3_perm2.mem_iff.mpr List.mem_cons_self
   have he1_eq : e1 = ⟨42, 100, 100⟩ := by
@@ -668,7 +673,7 @@ theorem softHeap_standard_eps_concrete :
         res.corCount = 0 ∧
         SHBatchExtract.readFrom (memoryState frontier y).mem res.extBase 0 = ⟨1, 22, 10⟩ ∧
         n + 1 ≤ C * 23 := by
-  obtain ⟨r, C, pc, prog, hnw, hrf, frontier, out, hmain⟩ :=
+  obtain ⟨r, C, pc, prog, hnw, hrf, frontier, out, hmain, _⟩ :=
     exists_singleSoftHeap_batch_standard_program_eps
   have hrt6 : rankThresholdForEps (1 / 4 : ℚ) = 6 := by
     have hceil : Nat.ceil (12 / (1 / 4 : ℚ)) = 48 := by
@@ -679,7 +684,7 @@ theorem softHeap_standard_eps_concrete :
     rw [hrt6]
     decide
   have hw : Fits 16 batchExEps.wordBound := by rw [hwb]; decide
-  obtain ⟨y, n, hruns, hhalt, hwf, _, _,
+  obtain ⟨y, n, hruns, hhalt, _, _, hwf, _, _,
       ⟨trace, hexts, _, _, hcor_eps, hper_step⟩, hsteps⟩ :=
     hmain (1 / 4 : ℚ) (by norm_num) batchExEps rfl hw
   let res : SHBatchResult := ⟨y.regs (out 0), y.regs (out 1), y.regs (out 2)⟩
@@ -754,7 +759,7 @@ theorem softHeap_standard_eps_concrete :
   rw [hop3] at hsp3
   rcases hsp3 with ⟨ex0, hex0, _, hne3⟩
   have hst3_ne : st3 ≠ [] := List.ne_nil_of_mem he22_mem
-  obtain ⟨e0, _, _, hst3_perm, hex0_eq, _, hmin0, _, _⟩ := hne3 hst3_ne
+  obtain ⟨e0, _, _, _, hst3_perm, hex0_eq, _, hmin0, _, _⟩ := hne3 hst3_ne
   have he0_in : e0 ∈ st3 := hst3_perm.mem_iff.mpr List.mem_cons_self
   have he0_eq : e0 = ⟨22, 10, 10⟩ := by
     have hle10 : e0.ckey ≤ 10 := hmin0 ⟨22, 10, 10⟩ he22_mem
@@ -787,5 +792,160 @@ theorem softHeap_standard_eps_concrete :
   refine ⟨r, C, pc, prog, hnw, hrf, frontier, out, y, n, hruns, hhalt, hwf,
     hcor_eps', hcor0, ?_, hsteps'⟩
   rw [hr0, hex0_eq, he0_eq]
+
+/-- Concrete batch soft-heap input (`r = 0`) with two non-empty extractions carrying the same
+payload `7` and distinct original keys `10` and `20`: used to test that `SHBatchTrace` rejects
+swapped/mis-attributed `extractedEntries` across extractions while accepting a step-coupled
+trace. -/
+@[expose] def batchExCoupling : SHBatchInput :=
+  ⟨0, [.insert 7 10, .extractMin, .insert 7 20, .extractMin]⟩
+
+/-- Regression test: `SHBatchTrace` rejects a trace whose `extractedEntries` swaps the two
+non-empty extractions `[⟨7, 20, 20⟩, ⟨7, 10, 20⟩]`, even though both records share `(val, key) =
+(7, 20)`, satisfy `origKey ≤ ckey`, and permute `batchExCoupling.insertedItems`. -/
+theorem batchTrace_rejects_swapped_extractedEntries :
+    ¬ ∃ t : SHBatchTrace batchExCoupling,
+      t.extractedEntries = [⟨7, 20, 20⟩, ⟨7, 10, 20⟩] := by
+  rintro ⟨t, hswap⟩
+  obtain ⟨st0, st1, hst0, hst1, hsp0⟩ := t.step_spec 0 (by decide)
+  have hst0_nil : st0 = [] := by
+    have hh := t.states_head
+    rw [List.head?_eq_getElem?] at hh
+    rw [hh] at hst0
+    exact (Option.some.inj hst0).symm
+  dsimp only [SHBatchStepRel] at hsp0
+  simp only [batchExCoupling, List.getElem?_cons_zero] at hsp0
+  rcases hsp0 with ⟨e0, st1_r, _, hk0, hperm1, hf2_1, _⟩
+  rw [hst0_nil] at hf2_1
+  cases hf2_1
+  have hst1_eq : st1 = [e0] := List.perm_singleton.mp hperm1
+  obtain ⟨st1', _, hst1', _, hsp1⟩ := t.step_spec 1 (by decide)
+  rw [hst1] at hst1'
+  cases Option.some.inj hst1'
+  dsimp only [SHBatchStepRel] at hsp1
+  have hop1 : batchExCoupling.ops[1]? = some .extractMin := rfl
+  rw [hop1] at hsp1
+  rcases hsp1 with ⟨_, _, _, hne1⟩
+  have hst1_ne : st1 ≠ [] := by
+    rw [hst1_eq]
+    exact List.cons_ne_nil _ _
+  obtain ⟨e, _, _, hcoupled, hst1_perm, _, _, _, _, _⟩ := hne1 hst1_ne
+  have hcnt : (batchExCoupling.ops.take 1).countP SHOp.isExtract = 0 := by decide
+  rw [hcnt, List.take_zero, List.countP_nil, hswap, List.getElem?_cons_zero] at hcoupled
+  have he_eq : e = ⟨7, 20, 20⟩ := (Option.some.inj hcoupled).symm
+  have he_mem : e ∈ st1 := hst1_perm.mem_iff.mpr List.mem_cons_self
+  rw [hst1_eq, List.mem_singleton] at he_mem
+  have h10 : e.origKey = 10 := he_mem ▸ hk0
+  rw [he_eq] at h10
+  exact absurd h10 (by decide)
+
+/-- Positive counterpart to `batchTrace_rejects_swapped_extractedEntries`: the step-coupled
+extraction order `[⟨7, 10, 20⟩, ⟨7, 20, 20⟩]` is accepted by `SHBatchTrace batchExCoupling`. -/
+theorem batchTrace_accepts_coupled_extractedEntries :
+    ∃ t : SHBatchTrace batchExCoupling,
+      t.extractedEntries = [⟨7, 10, 20⟩, ⟨7, 20, 20⟩] := by
+  refine ⟨{
+    extracts := [⟨1, 7, 20⟩, ⟨1, 7, 20⟩]
+    extractedEntries := [⟨7, 10, 20⟩, ⟨7, 20, 20⟩]
+    remaining := []
+    corrupted := []
+    states := [[], [⟨7, 10, 20⟩], [], [⟨7, 20, 20⟩], []]
+    extracts_length := rfl
+    extracts_found := rfl
+    extracted_origKey_le := by decide
+    remaining_origKey_le := by decide
+    corrupted_eq := rfl
+    items_perm := List.Perm.refl _
+    corrupted_bound := by decide
+    states_length := rfl
+    states_head := rfl
+    states_last := rfl
+    states_origKey_le := fun j hj st hst => by
+      match j with
+      | 0 | 1 | 2 | 3 | 4 =>
+        cases Option.some.inj hst
+        decide
+      | j + 5 =>
+        change j + 5 ≤ 4 at hj
+        omega
+    states_corrupted_bound := fun j hj st hst => by
+      match j with
+      | 0 | 1 | 2 | 3 | 4 =>
+        cases Option.some.inj hst
+        decide
+      | j + 5 =>
+        change j + 5 ≤ 4 at hj
+        omega
+    step_spec := fun j hj => by
+      match j with
+      | 0 =>
+        refine ⟨[], [⟨7, 10, 20⟩], rfl, rfl, ⟨7, 10, 20⟩, [], rfl, rfl,
+          .refl _, .nil, by decide⟩
+      | 1 =>
+        refine ⟨[⟨7, 10, 20⟩], [], rfl, rfl, ⟨1, 7, 20⟩, rfl,
+          fun h => (List.cons_ne_nil _ _ h).elim, fun _ =>
+            ⟨⟨7, 10, 20⟩, [], [], rfl, .refl _, rfl, by decide, by decide, .refl _, .nil⟩⟩
+      | 2 =>
+        refine ⟨[], [⟨7, 20, 20⟩], rfl, rfl, ⟨7, 20, 20⟩, [], rfl, rfl,
+          .refl _, .nil, by decide⟩
+      | 3 =>
+        refine ⟨[⟨7, 20, 20⟩], [], rfl, rfl, ⟨1, 7, 20⟩, rfl,
+          fun h => (List.cons_ne_nil _ _ h).elim, fun _ =>
+            ⟨⟨7, 20, 20⟩, [], [], rfl, .refl _, rfl, by decide, by decide, .refl _, .nil⟩⟩
+      | j + 4 =>
+        change j + 4 < 4 at hj
+        omega
+  }, rfl⟩
+
+/-- Prefix of `batchEx1` (`r = 5`, 2 inserts, 1 extract-min) used to test online
+prefix-consistency. -/
+@[expose] def batchEx1Prefix : SHBatchInput :=
+  ⟨5, [.insert 42 100, .insert 7 50, .extractMin]⟩
+
+/-- Concrete regression test for `shBatchProg_prefix_consistent`: running `shBatchProg` on
+`batchEx1Prefix` agrees at extraction `0` with running `shBatchProg` on the extended batch
+`batchEx1`. -/
+theorem softHeap_batchProg_prefix_consistent_concrete :
+    let s₁ := (Memory.spec 0).clientState (Memory.State.init batchEx1Prefix.encode)
+      (shBatchProg (batchEx1Prefix.rankThreshold, batchEx1Prefix.ops.length))
+    let r₁ := (Memory.spec 0).clientResult (Memory.State.init batchEx1Prefix.encode)
+      (shBatchProg (batchEx1Prefix.rankThreshold, batchEx1Prefix.ops.length))
+    let s₂ := (Memory.spec 0).clientState (Memory.State.init batchEx1.encode)
+      (shBatchProg (batchEx1.rankThreshold, batchEx1.ops.length))
+    let r₂ := (Memory.spec 0).clientResult (Memory.State.init batchEx1.encode)
+      (shBatchProg (batchEx1.rankThreshold, batchEx1.ops.length))
+    SHBatchExtract.readFrom s₁.mem r₁.extBase 0 =
+      SHBatchExtract.readFrom s₂.mem r₂.extBase 0 :=
+  shBatchProg_prefix_consistent batchEx1Prefix batchEx1 rfl
+    ⟨[.extractMin, .extractMin], rfl⟩ 0 (by decide)
+
+/-- Concrete `w = 16` regression test for the strengthened
+`exists_singleSoftHeap_batch_standard_program`: verifies exact `shBatchProg`
+`clientState`/`clientResult` realization on both `batchEx1Prefix` and `batchEx1`, and exercises
+the native online prefix-consistency guarantee directly on the lowered `Program .standard r`. -/
+theorem softHeap_standard_prefix_consistent_concrete :
+    ∃ r pc : ℕ, ∃ prog : Program .standard r, ∃ frontier : Fin r, ∃ out : Fin 3 → Fin r,
+      ∃ y₁ n₁ y₂ n₂,
+        Runs 16 prog (State.init batchEx1Prefix.encode) ⟨pc, y₁⟩ n₁ ∧
+        step 16 prog ⟨pc, y₁⟩ = .halt (y₁.regs (out 0)) ∧
+        Runs 16 prog (State.init batchEx1.encode) ⟨pc, y₂⟩ n₂ ∧
+        step 16 prog ⟨pc, y₂⟩ = .halt (y₂.regs (out 0)) ∧
+        memoryState frontier y₁ =
+          (Memory.spec 0).clientState (Memory.State.init batchEx1Prefix.encode)
+            (shBatchProg (batchEx1Prefix.rankThreshold, batchEx1Prefix.ops.length)) ∧
+        memoryState frontier y₂ =
+          (Memory.spec 0).clientState (Memory.State.init batchEx1.encode)
+            (shBatchProg (batchEx1.rankThreshold, batchEx1.ops.length)) ∧
+        SHBatchExtract.readFrom (memoryState frontier y₁).mem (y₁.regs (out 0)) 0 =
+          SHBatchExtract.readFrom (memoryState frontier y₂).mem (y₂.regs (out 0)) 0 := by
+  obtain ⟨r, _, pc, prog, _, _, frontier, out, hmain, hpre⟩ :=
+    exists_singleSoftHeap_batch_standard_program
+  have hw₁ : Fits 16 batchEx1Prefix.wordBound := by decide
+  have hw₂ : Fits 16 batchEx1.wordBound := by decide
+  obtain ⟨y₁, n₁, hr₁, hh₁, hmem₁, _, _⟩ := hmain batchEx1Prefix hw₁
+  obtain ⟨y₂, n₂, hr₂, hh₂, hmem₂, _, _⟩ := hmain batchEx1 hw₂
+  exact ⟨r, pc, prog, frontier, out, y₁, n₁, y₂, n₂, hr₁, hh₁, hr₂, hh₂, hmem₁, hmem₂,
+    hpre batchEx1Prefix batchEx1 rfl ⟨[.extractMin, .extractMin], rfl⟩ hw₁ hw₂ hr₁ hh₁ hr₂ hh₂
+      0 (by decide)⟩
 
 end CslibFrontierTests.SoftHeap

@@ -817,10 +817,14 @@ private theorem spongeUniformRC_bad_bind_le {M R C : Type} [Fintype R] [Nonempty
     (PMF.uniformOfFintype R)
     (fun yr => (PMF.uniformOfFintype C).map fun yc => ((yr, yc), F (yr, yc)))
     ∅ {x | x.2.bad = true} ((2 * T.length + 1 : ℕ) * (Fintype.card C : ℝ≥0∞)⁻¹)
-    fun yr _ _ => toOuterMeasure_uniformOfFintype_touched_le (0 : C)
-      (fun p : (R × C) × (R × C) => p.1.2) (fun p : (R × C) × (R × C) => p.2.2) T (yr, ·)
-      (fun yc => F (yr, yc)) (fun s : SpongeCoupledState M R C k => s.bad = true)
-      fun yc hy => (spongeTouchedCapBool_eq_true_iff T yc).mp (hF (yr, yc) ▸ hy)
+    fun yr _ _ => by
+      simpa only [Finset.card_singleton] using
+        toOuterMeasure_uniformOfFintype_touched_le {(0 : C)}
+          (fun p : (R × C) × (R × C) => p.1.2) (fun p : (R × C) × (R × C) => p.2.2) T (yr, ·)
+          (fun yc => F (yr, yc)) (fun s : SpongeCoupledState M R C k => s.bad = true)
+          fun yc hy => by
+            rw [Finset.mem_singleton]
+            exact (spongeTouchedCapBool_eq_true_iff T yc).mp (hF (yr, yc) ▸ hy)
 
 private theorem spongeFwdStep_bad_le {M R C : Type} [DecidableEq M]
     [AddGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
@@ -837,11 +841,14 @@ private theorem spongeFwdStep_bad_le {M R C : Type} [DecidableEq M]
     · dsimp only
       split
       · split
-        · exact toOuterMeasure_uniformOfFintype_touched_le (0 : C)
-            (fun p : (R × C) × (R × C) => p.1.2) (fun p : (R × C) × (R × C) => p.2.2)
-            st.table (_, ·) _ (fun s : SpongeCoupledState M R C k => s.bad = true)
-            fun yc hy => (spongeTouchedCapBool_eq_true_iff st.table yc).mp
-              (by simpa only [spongeStepFwdOnTree, hs, Bool.false_or] using hy)
+        · simpa only [Finset.card_singleton] using
+            toOuterMeasure_uniformOfFintype_touched_le {(0 : C)}
+              (fun p : (R × C) × (R × C) => p.1.2) (fun p : (R × C) × (R × C) => p.2.2)
+              st.table (_, ·) _ (fun s : SpongeCoupledState M R C k => s.bad = true)
+              fun yc hy => by
+                rw [Finset.mem_singleton]
+                exact (spongeTouchedCapBool_eq_true_iff st.table yc).mp
+                  (by simpa only [spongeStepFwdOnTree, hs, Bool.false_or] using hy)
         · exact spongeUniformRC_bad_bind_le st.table _ fun _ => by
             simp only [spongeStepFwdDecodeMiss, hs, Bool.false_or]
       · exact spongeUniformRC_bad_bind_le st.table _ fun _ => by
@@ -935,7 +942,7 @@ private theorem spongePhase2All_bad_le {M R C : Type} [DecidableEq M]
   refine Cslib.OracleComp.foldlM_toOuterMeasure_bad_quad_le
     (step := fun (_ : Unit) m => (fun _ : R × C => ()) <$>
       spongePhase2Blocks k padInv ((0 : R), (0 : C)) (pad m ++ List.replicate k 0))
-    (bad := fun s => s.bad = true) (fun m => (pad m).length + k) (fun s => s.table.length)
+    (bad := fun s => s.bad = true) (fun m => (pad m).length + k) (fun s => s.table.length) 0
     (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ m s hs' => ?_) (fun _ m s _ x hx _ => ?_)
     ms () st (Bool.eq_false_iff.mp hs)
   · change (((spongePhase2Blocks k padInv (0, 0) (pad m ++ List.replicate k 0)).run s).map
@@ -943,7 +950,7 @@ private theorem spongePhase2All_bad_le {M R C : Type} [DecidableEq M]
     rw [PMF.toOuterMeasure_map_apply, spongePhase2Blocks_eq_foldlM]
     have hblks := Cslib.OracleComp.foldlM_toOuterMeasure_bad_quad_le
       (fun acc b => spongeCoupledFwdStep k padInv (acc.1 + b, acc.2))
-      (fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length) (Fintype.card C : ℝ≥0∞)⁻¹
+      (fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length) 0 (Fintype.card C : ℝ≥0∞)⁻¹
       (fun acc b s hs'' => by
         simpa only [Nat.one_mul] using spongeFwdStep_bad_le k padInv (acc.1 + b, acc.2) s
           (Bool.eq_false_iff.mpr hs''))
@@ -988,7 +995,7 @@ theorem spongeCoupledRun_bad_le {M R C : Type} [DecidableEq M]
       ((Q ^ 2 : ℕ) : ℝ≥0∞) * (Fintype.card C : ℝ≥0∞)⁻¹ := by
   have h := indiffCoupled_bad_le (fun m => (pad m).length + k) (spongePhase1Handler k padInv)
     (spongePhase2All pad k padInv) (fun s => s.bad) (fun s => s.table.length)
-    (fun s => s.hQueries) (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_ ?_ ?_
+    (fun s => s.hQueries) 0 (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ => rfl) ?_ ?_ ?_ ?_
     (fun ms st hs => spongePhase2All_bad_le pad k padInv ms st hs) (D := D) (Q := Q) ?_
     spongeCoupledInit rfl
   · simpa only [spongeCoupledRun, spongeCoupledFrom, spongeCoupledInit, List.map_nil, List.sum_nil,

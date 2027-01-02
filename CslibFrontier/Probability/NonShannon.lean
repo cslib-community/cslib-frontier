@@ -12,7 +12,6 @@ public import Mathlib.Topology.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PMFSwap
-import Mathlib.Topology.Instances.Real.Lemmas
 
 /-!
 # Copy Lemma and non-Shannon information inequalities
@@ -219,7 +218,8 @@ entropy vector `h`. -/
 
 /-- Conditional mutual information `I_h(A; B | C) = h(A ∪ C) + h(B ∪ C) - h(C) - h(A ∪ B ∪ C)`
 under an entropy vector `h`. -/
-@[expose] def vecCondMutualInfo {n : ℕ} (h : Finset (Fin n) → ℝ) (A B C : Finset (Fin n)) : ℝ :=
+@[expose] def vecCondMutualInfo {ι : Type*} [DecidableEq ι] (h : Finset ι → ℝ)
+    (A B C : Finset ι) : ℝ :=
   h (A ∪ C) + h (B ∪ C) - h C - h (A ∪ B ∪ C)
 
 private theorem vecCondMutualInfo_comm {n : ℕ} (h : Finset (Fin n) → ℝ)

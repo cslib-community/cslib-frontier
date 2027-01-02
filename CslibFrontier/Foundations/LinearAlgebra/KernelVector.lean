@@ -48,6 +48,8 @@ elimination organized for straight-line evaluation, as needed to count its gates
   vectors.
 * `Cslib.LinearAlgebra.kernelBasis`: process all rows, starting from the unit vectors.
 * `Cslib.LinearAlgebra.kernelVec`: the first nonzero vector of the final family.
+* `Cslib.LinearAlgebra.kernelBasisVec`, `Cslib.LinearAlgebra.kernelVecVec`: `@[noinline]`
+  materialized `Vector` builders backing `kernelBasis` and `kernelVec` without LCNF arity lifting.
 
 ## Main results
 
@@ -60,6 +62,8 @@ elimination organized for straight-line evaluation, as needed to count its gates
   span of `A` iff it is orthogonal to every member of `kernelBasis A`.
 * `Cslib.LinearAlgebra.mulVec_kernelVec`: the output lies in the kernel.
 * `Cslib.LinearAlgebra.kernelVec_ne_zero`: the output is nonzero when the kernel is nontrivial.
+* `Cslib.LinearAlgebra.kernelBasisVec_getElem`, `Cslib.LinearAlgebra.kernelVecVec_getElem`:
+  entrywise agreement of `kernelBasisVec` and `kernelVecVec` with `kernelBasis` and `kernelVec`.
 
 ## References
 
@@ -479,31 +483,42 @@ def kernelBasisUpToImpl (A : Matrix (Fin r) (Fin n) F) (k : ℕ) : Fin n → Fin
   funext F _ _ n r A k i l
   exact (kernelBasisUpToVec_get A k i l).symm
 
-/-- Compiler implementation of `kernelBasis`, materializing each elimination round. -/
-def kernelBasisImpl (A : Matrix (Fin r) (Fin n) F) : Fin n → Fin n → F :=
-  let out := kernelBasisUpToVec A r
-  fun i l => (out.get i).get l
+/-- Materialized flat-vector kernel basis of `A`: computes `kernelBasis A` once in `O(r * n ^ 2)`
+field operations into a `Vector (Vector F n) n`. -/
+@[noinline] def kernelBasisVec (A : Matrix (Fin r) (Fin n) F) : Vector (Vector F n) n :=
+  kernelBasisUpToVec A r
+
+/-- Entrywise agreement of `kernelBasisVec` with `kernelBasis`. -/
+@[simp] theorem kernelBasisVec_getElem (A : Matrix (Fin r) (Fin n) F) (i l : Fin n) :
+    (kernelBasisVec A)[i.val][l.val] = kernelBasis A i l :=
+  kernelBasisUpToVec_get A r i l
+
+/-- Compiler implementation of `kernelBasis`, materializing each elimination round once via
+`kernelBasisVec` without LCNF arity lifting. -/
+@[expose, macro_inline] def kernelBasisImpl (A : Matrix (Fin r) (Fin n) F) : Fin n → Fin n → F :=
+  have out := kernelBasisVec A
+  fun i l => out[i.val][l.val]
 
 /-- Proved compiler replacement of `kernelBasis` by `kernelBasisImpl`. -/
 @[csimp] theorem kernelBasis_eq_kernelBasisImpl : @kernelBasis = @kernelBasisImpl := by
   funext F _ _ n r A i l
-  exact (kernelBasisUpToVec_get A r i l).symm
+  exact (kernelBasisVec_getElem A i l).symm
 
-/-- Compiler implementation of `kernelVec`, computing the materialized kernel basis once and
-selecting its first nonzero vector. -/
-def kernelVecImpl (A : Matrix (Fin r) (Fin n) F) : Fin n → F :=
-  let basis := kernelBasisUpToVec A r
+/-- Materialized flat-vector kernel vector of `A`: computes `kernelBasisVec A` once and selects
+its first nonzero vector, or `Vector.replicate n 0` when the kernel is trivial. -/
+@[noinline] def kernelVecVec (A : Matrix (Fin r) (Fin n) F) : Vector F n :=
+  let basis := kernelBasisVec A
   let flags : Vector F n := Vector.ofFn fun i =>
     if (findFirstNonzeroAux (basis.get i) 0).isSome then 1 else 0
   match findFirstNonzeroAux flags 0 with
-  | none => 0
-  | some j => fun l => (basis.get j).get l
+  | none => Vector.replicate n 0
+  | some j => basis.get j
 
-/-- Proved compiler replacement of `kernelVec` by `kernelVecImpl`. -/
-@[csimp] theorem kernelVec_eq_kernelVecImpl : @kernelVec = @kernelVecImpl := by
-  funext F _ _ n r A
-  dsimp only [kernelVecImpl]
-  set basis := kernelBasisUpToVec A r
+/-- Entrywise agreement of `kernelVecVec` with `kernelVec`. -/
+@[simp] theorem kernelVecVec_getElem (A : Matrix (Fin r) (Fin n) F) (l : Fin n) :
+    (kernelVecVec A)[l.val] = kernelVec A l := by
+  dsimp only [kernelVecVec]
+  set basis := kernelBasisVec A
   set flags : Vector F n := Vector.ofFn fun i =>
     if (findFirstNonzeroAux (basis.get i) 0).isSome then 1 else 0
   let target : Fin n → F := fun i => if kernelBasis A i = 0 then (0 : F) else 1
@@ -514,23 +529,33 @@ def kernelVecImpl (A : Matrix (Fin r) (Fin n) F) : Fin n → F :=
     | none =>
       rw [hf] at hs
       simp [show kernelBasis A i = 0 from
-        funext fun l => (kernelBasisUpToVec_get A r i l).symm.trans (hs l (Nat.zero_le _))]
-    | some l =>
+        funext fun c => (kernelBasisVec_getElem A i c).symm.trans (hs c (Nat.zero_le _))]
+    | some c =>
       rw [hf] at hs
       have hnz : kernelBasis A i ≠ 0 :=
-        fun hz => hs.2.1 ((kernelBasisUpToVec_get A r i l).trans (congrFun hz l))
+        fun hz => hs.2.1 ((kernelBasisVec_getElem A i c).trans (congrFun hz c))
       simp [hnz]
   have hff := firstFlags_of_findFirstNonzeroAux flags hflags
   cases hf : findFirstNonzeroAux flags 0 with
   | none =>
     rw [hf] at hff
-    change ∑ i, firstFlags target i • kernelBasis A i = 0
+    change (Vector.replicate n (0 : F))[l.val] = (∑ i, firstFlags target i • kernelBasis A i) l
     simp [hff]
   | some j =>
     rw [hf] at hff
-    funext l
-    change (∑ i, firstFlags target i • kernelBasis A i) l = (basis.get j).get l
+    change (basis.get j)[l.val] = (∑ i, firstFlags target i • kernelBasis A i) l
     simp only [hff.2, Pi.single_apply, ite_smul, one_smul, zero_smul, sum_ite_eq', mem_univ,
-      ↓reduceIte, kernelBasis, ← kernelBasisUpToVec_get A r j l, basis]
+      ↓reduceIte, Vector.get_eq_getElem, kernelBasisVec_getElem, basis]
+
+/-- Compiler implementation of `kernelVec`, computing the materialized kernel vector once via
+`kernelVecVec` and serving coordinate lookups in `O(1)` without LCNF arity lifting. -/
+@[expose, macro_inline] def kernelVecImpl (A : Matrix (Fin r) (Fin n) F) : Fin n → F :=
+  have v := kernelVecVec A
+  fun l => v[l.val]
+
+/-- Proved compiler replacement of `kernelVec` by `kernelVecImpl`. -/
+@[csimp] theorem kernelVec_eq_kernelVecImpl : @kernelVec = @kernelVecImpl := by
+  funext F _ _ n r A l
+  exact (kernelVecVec_getElem A l).symm
 
 end Cslib.LinearAlgebra

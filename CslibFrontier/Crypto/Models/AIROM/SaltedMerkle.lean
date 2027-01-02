@@ -92,7 +92,7 @@ probability-`1` unsalted opening-binding break, while a direct product-sum compu
 
 ## References
 
-* [R. C. Merkle, *A Certified Digital Signature*][Merkle1989], Section 6.
+* [R. C. Merkle, *A Certified Digital Signature*][Merkle1989], Section 6 (locator not verified).
 * [S. Coretti, Y. Dodis, S. Guo, J. P. Steinberger, *Random Oracles and
   Non-Uniformity*][CorettiDodisGuoSteinberger2018] (bit-fixing presampling and salted collision
   resistance).

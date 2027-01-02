@@ -63,6 +63,7 @@ place of `3 ^ k`; the hypercontractive version (Exercise 11.47) is not formalize
 public section
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped Nat ENNReal
 
 namespace ProbabilityTheory

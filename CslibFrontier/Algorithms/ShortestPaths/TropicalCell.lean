@@ -56,6 +56,53 @@ theorem IsShortestDistanceMatrix.isFeasiblePotential_iff_mem_hull
     have hz : d j j = 0 := WithTop.coe_injective (by rw [hd.self, WithTop.coe_zero])
     rwa [hz, sub_zero, sub_le_iff_le_add'] at hc
 
+/-- A family generates all and only feasible potentials exactly when its members are
+feasible and it contains a translate of each row. Even an infinite presentation must
+cover row `i` at coordinate `i`, where feasibility forces contact everywhere. -/
+theorem IsShortestDistanceMatrix.hull_eq_iff
+    (hd : IsShortestDistanceMatrix D (fun i j => (d i j : WithTop G))) {S : Set (ι → G)} :
+    hull S = {x | (distanceGraph D).IsFeasiblePotential (fun _ => True) x} ↔
+      (∀ x ∈ S, (distanceGraph D).IsFeasiblePotential (fun _ => True) x) ∧
+      ∀ i, ∃ x ∈ S, ∀ j, x j - x i = d i j := by
+  have he : {x | (distanceGraph D).IsFeasiblePotential (fun _ => True) x} =
+      hull (Set.range d) := Set.ext fun _ => hd.isFeasiblePotential_iff_mem_hull
+  rw [he]
+  constructor
+  · intro h
+    have hs : S ⊆ hull (Set.range d) := h ▸ subset_hull (V := S)
+    refine ⟨fun _ hx => hd.isFeasiblePotential_iff_mem_hull.mpr (hs hx), fun i => ?_⟩
+    obtain ⟨x, hx, hc⟩ := exists_cover (show d i ∈ hull S by
+      rw [h]; exact subset_hull (Set.mem_range_self i)) i
+    obtain ⟨_, ⟨r, rfl⟩, hr⟩ := exists_cover (hs hx) i
+    have hz : d i i = 0 := WithTop.coe_injective (by rw [hd.self, WithTop.coe_zero])
+    refine ⟨x, hx, fun j => ?_⟩
+    simpa only [hz, sub_zero] using
+      ((row_covers hd.toIsDistanceMatrix r i).trans hr j).antisymm (hc j)
+  · rintro ⟨hs, h⟩
+    refine Set.Subset.antisymm (fun x hx => hx _ (fun y hy =>
+      hd.isFeasiblePotential_iff_mem_hull.mp (hs y hy)) convex_hull)
+      (fun x hx => hx _ (Set.range_subset_iff.mpr fun i => ?_) convex_hull)
+    obtain ⟨y, hy, heq⟩ := h i
+    rw [← funext heq]
+    simpa only [sub_eq_add_neg, add_comm] using
+      (translate_mem_hull_iff (-y i)).mpr (subset_hull hy)
+
+omit [Finite ι] [Nonempty ι] in
+/-- Two finite distance rows agree after translation exactly for a fixed-distance pair. -/
+theorem IsDistanceMatrix.atFixedDistance_iff_row_sub_eq
+    (hd : IsDistanceMatrix (fun i j => (d i j : WithTop G))) {i j : ι} :
+    AtFixedDistance (fun i j => (d i j : WithTop G)) i j ↔
+      ∀ k, d i k - d i j = d j k := by
+  constructor
+  · intro h k
+    rw [sub_eq_iff_eq_add', eq_comm]
+    exact WithTop.coe_injective (by rw [WithTop.coe_add]; exact h.add_eq hd.tri k)
+  · intro h
+    have he := (sub_eq_iff_eq_add'.mp (h i)).symm
+    unfold AtFixedDistance
+    rw [← WithTop.coe_add, he]
+    exact hd.self i
+
 section Field
 
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]

@@ -163,6 +163,11 @@ theorem isMixedStrategy_behaviorToMixed {i : ι} [Fintype (H i)] [DecidableEq (H
 @[expose] def MatchesSeq {i : ι} (s : PureStrategy H Act i) (σ : Seq H Act i) : Prop :=
   ∀ p ∈ σ, s p.1 = p.2
 
+/-- Decidability of `MatchesSeq` from decidable equality on actions. -/
+instance {i : ι} [∀ h, DecidableEq (Act i h)] (s : PureStrategy H Act i) (σ : Seq H Act i) :
+    Decidable (MatchesSeq s σ) :=
+  inferInstanceAs (Decidable (∀ p ∈ σ, s p.1 = p.2))
+
 @[simp]
 theorem matchesSeq_nil {i : ι} (s : PureStrategy H Act i) : MatchesSeq s [] :=
   fun _ hp => False.elim (List.not_mem_nil hp)
@@ -237,7 +242,6 @@ theorem realizationProbMixed_nil {i : ι} [Fintype (H i)] [DecidableEq (H i)]
   classical
   simpa [realizationProbMixed] using hμ.sum_eq_one
 
-open Classical in
 theorem realizationProbBehavior_pureToBehavior_eq {i : ι} [∀ h, DecidableEq (Act i h)]
     (s : PureStrategy H Act i) (σ : Seq H Act i) :
     realizationProbBehavior (pureToBehavior s) σ = if MatchesSeq s σ then 1 else 0 := by
@@ -248,14 +252,14 @@ theorem realizationProbBehavior_pureToBehavior_eq {i : ι} [∀ h, DecidableEq (
     simp only [matchesSeq_cons]
     by_cases hp : s p.1 = p.2 <;> simp [pureToBehavior, hp]
 
-open Classical in
 theorem realizationProbMixed_single_eq {i : ι} [Fintype (H i)] [DecidableEq (H i)]
     [∀ h, Fintype (Act i h)] [∀ h, DecidableEq (Act i h)]
     (s : PureStrategy H Act i) (σ : Seq H Act i) :
     realizationProbMixed (Pi.single s (1 : ℝ)) σ = if MatchesSeq s σ then 1 else 0 := by
+  classical
   rw [realizationProbMixed, sum_eq_single s (fun t _ ht => by simp [Pi.single_eq_of_ne ht])
     (by simp)]
-  simp
+  by_cases h : MatchesSeq s σ <;> simp [h]
 
 private theorem sum_pi_ite_eq {ι' : Type*} [Fintype ι'] [DecidableEq ι'] {α : ι' → Type*}
     [∀ k, Fintype (α k)] (f : ∀ k, α k → ℝ) (P : ∀ k, α k → Prop)
@@ -571,7 +575,6 @@ theorem terminalProbMixed_def [Fintype ι] [DecidableEq ι] [∀ i, Fintype (H i
       ∑ s : (∀ i, PureStrategy H Act i), (∏ i, μ i (s i)) * terminalProbPure s z := by
   rw [terminalProbMixed]
 
-open Classical in
 /-- Sequence-factor decomposition of `terminalProbPure`. -/
 theorem terminalProbPure_eq [Fintype ι] [DecidableEq ι] [∀ i h, DecidableEq (Act i h)]
     (s : ∀ i, PureStrategy H Act i) :
@@ -841,7 +844,9 @@ theorem terminalProbWithFactor_realizationProbMixed [Fintype ι] [DecidableEq ι
   rw [terminalProbMixed_eq, terminalProbWithFactor,
     prod_apply_update_of_mem (mem_univ i) (fun j μ => realizationProbMixed μ (z.seq j)),
     ← mul_assoc]
-  simp only [realizationProbMixed_single_eq]
+  congr 1
+  refine prod_congr rfl fun j _ => ?_
+  rw [realizationProbMixed_single_eq]
 
 theorem terminalProbWithFactor_realizationProbBehavior [Fintype ι] [DecidableEq ι]
     [∀ j h, DecidableEq (Act j h)] (i : ι) (β : ∀ h : H i, Act i h → ℝ)
@@ -852,7 +857,10 @@ theorem terminalProbWithFactor_realizationProbBehavior [Fintype ι] [DecidableEq
   rw [terminalProbBehavior_eq, terminalProbWithFactor,
     prod_apply_update_of_mem (mem_univ i) (fun j β => realizationProbBehavior β (z.seq j)),
     ← mul_assoc]
-  simp only [realizationProbBehavior_pureToBehavior_eq]
+  congr 1
+  refine prod_congr rfl fun j _ => ?_
+  rw [realizationProbBehavior_pureToBehavior_eq]
+  by_cases h : MatchesSeq (s j) (z.seq j) <;> simp [h]
 
 namespace ExtensiveTree
 

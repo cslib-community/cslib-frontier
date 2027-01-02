@@ -18,7 +18,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BitListSynthesis
 
 This module lays the foundation for the `Synthesis`-based `B₂` Schönhage–Strassen
 Fermat-negacyclic multiplication circuit-size bounds in
-`CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2`:
+`Cslib.Circuits.Boolean.FermatNegacyclicB2`:
 
 1. Dyadic stage parameters (`FermatStageParams`, `FermatStageParams.ofExp`) and the sharp
    multiplier-free Garner CRT congruence `(2 ^ m + 1) % 2 ^ (k + 2) = 1` for all `N ≥ 2`.

@@ -23,7 +23,6 @@ these two values. One error at `i` gives `s₁ = α i` and `s₃ = s₁ ^ 3`. Tw
 
 ## Main definitions
 
-* `Cslib.Code.powerSyndrome`: the check of a binary word at one exponent.
 * `Cslib.Code.doubleErrorDecode`: the decoder. It returns an error word or signals a failure.
 
 ## Main results
@@ -46,10 +45,6 @@ public section
 namespace Cslib.Code
 
 variable {E ι : Type*} [Field E] [Algebra (ZMod 2) E] [Fintype ι]
-
-/-- The check `∑ i, y i * α i ^ k` of a binary word `y` with locators `α`. -/
-@[expose] def powerSyndrome (α : ι → E) (y : ι → ZMod 2) (k : ℕ) : E :=
-  ∑ i, algebraMap (ZMod 2) E (y i) * α i ^ k
 
 /-- The binary word with ones at the locations that satisfy `p`, if there are exactly `k`. -/
 @[expose] def locateErrors (p : ι → Prop) [DecidablePred p] (k : ℕ) : Option (ι → ZMod 2) :=
@@ -102,11 +97,11 @@ private theorem powerSyndrome_sub (k : ℕ) :
     powerSyndrome α (y - e) k = powerSyndrome α y k - powerSyndrome α e k := by
   simp [powerSyndrome, sub_mul]
 
-private theorem powerSyndrome_zero (k : ℕ) : powerSyndrome α 0 k = 0 := by
+private theorem powerSyndrome_zero (k : ℕ) : powerSyndrome (F := ZMod 2) α 0 k = 0 := by
   simp [powerSyndrome]
 
 private theorem powerSyndrome_indicator (p : ι → Prop) [DecidablePred p] (k : ℕ) :
-    powerSyndrome α (fun i => if p i then 1 else 0) k = ∑ i with p i, α i ^ k := by
+    powerSyndrome (F := ZMod 2) α (fun i => if p i then 1 else 0) k = ∑ i with p i, α i ^ k := by
   simp [powerSyndrome, Finset.sum_filter, apply_ite (algebraMap (ZMod 2) E)]
 
 /-- The code of designed distance five has the checks at exponents one and three. -/
@@ -183,7 +178,8 @@ private theorem complete (hα : Function.Injective α) (hα0 : ∀ i, e i ≠ 0 
   have hα0' : ∀ i ∈ Finset.univ.filter (e · ≠ 0), α i ≠ 0 := by simpa using hα0
   clear hα0
   generalize Finset.univ.filter (e · ≠ 0) = S at he hα0'
-  have hsum (k : ℕ) : powerSyndrome α (fun i => if i ∈ S then 1 else 0) k = ∑ i ∈ S, α i ^ k := by
+  have hsum (k : ℕ) : powerSyndrome (F := ZMod 2) α (fun i => if i ∈ S then 1 else 0) k =
+      ∑ i ∈ S, α i ^ k := by
     rw [powerSyndrome_indicator, Finset.filter_univ_mem]
   simp only [hsum]
   obtain hc | hc | hc : S.card = 0 ∨ S.card = 1 ∨ S.card = 2 := by omega

@@ -8,43 +8,33 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Probabilistic.Parameter
-public import CslibFrontier.Crypto.Computational.LWE.PrimeModulus
 public import CslibFrontier.Crypto.Computational.Lattice.GapSVPHard
 public import CslibFrontier.Crypto.Computational.Lattice.RegevParams
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Crypto.Computational.Lattice.QuantumDGSFromLWE
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
-import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Foundations.Data.Nat.ClogReal
-import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
-# Hybrid-QPT Worst-Case `SIVP` and `GapSVP` to Average-Case Rounded Search-LWE Reductions
+# Finite-Parameter Hybrid-QPT `SIVP`, Primal `BDD`, and `GapSVP` from Rounded Search-LWE
 
-Independent, unregistered intermediate step toward the worst-case to average-case LWE landmark
-(`#1213`, `ROADMAP.md`, `roadmap/cryptography.md`), after [Regev2009], using the smoothing
-parameter of [MicciancioRegev2007], the repository's `SIVPFromDGS` and fine-grid `GapSVPFromBDD`
-reductions, `3/4`-LLL preprocessing of [LenstraLenstraLovasz1982], and the Klein–GPV initial
-sampler of [GentryPeikertVaikuntanathan2008]. This module is **not** registered in
-`CslibFrontierResults/` and claims no exact theorem-level correspondence with [Regev2009].
+Finite-parameter classical interval-width building block toward `#23186` (background: [Regev2009]),
+using the smoothing parameter of [MicciancioRegev2007], the repository's `SIVPFromDGS` and
+fine-grid `GapSVPFromBDD` reductions, `3/4`-LLL preprocessing of [LenstraLenstraLovasz1982], and
+the Klein-GPV initial sampler of [GentryPeikertVaikuntanathan2008]. This module is **not**
+registered in `CslibFrontierResults/` as a `[Regev2009]` endpoint: its superseded asymptotic
+interval-width stand-ins have been removed in favor of the single-width post-quantum reductions in
+`RegevSingleWidth`, `RegevQuantumOracleReduction`, `RegevDecisionLWE`, `RegevQuantumDecisionLWE`,
+and the rank-indexed `[Regev2009]` headlines in `Regev2009Headlines`.
 
 It composes the iterative quantum discrete Gaussian sampler (`quantumDGSFromLWE`,
 `quantumDGSCoordsFromLWE`), the `PMF`-general unknown-`λ_n` dyadic grid reduction
 (`sivpGridPMFOfDGS`), the `PMF`-general fine-grid `GapSVP` test (`gapSVPOfBDDPMF`), the pool-fed
 dual-lattice `BDD` solver (`bddFromPoolAndLWE`), the shared LLL-reduced scaled-dual bridge
-(`PrimalBDDFromDual`), and the secret-rerandomization and prime-modulus word-level wrappers
-(`rerandomizeLWESolver`, `wordSolverToListSolver`).
+(`PrimalBDDFromDual`), and secret rerandomization (`rerandomizeLWESolver`).
 
 ## Construction and basis-independent error accounting
 
@@ -52,13 +42,11 @@ dual-lattice `BDD` solver (`bddFromPoolAndLWE`), the shared LLL-reduced scaled-d
    `quantumDGSFromLWE` or `quantumDGSCoordsFromLWE` on `M' = lllColsMatrix M` preserves
    `intLattice M' = intLattice M` while bounding `dualLiftRounds` at `maxDualDistSq` by
    `K = 2 * n - 1` (via dual transference and `two_mul_scaledDualRadius_lt_minimum`) and bounding
-   the schedule halving count `stepCount` by `S = 4 * n + Nat.clog 2 (precBits + 1) + 1` (since
-   `intTableMaxColSqNorm M' ≤ 4 * 2 ^ (n - 1) * n ^ 2 * η_ε(L) ^ 2` for `0 < ε ≤ 1 / 2` and
-   `preFinalWidthSq ≥ 2 * q ^ 2 * η_ε(L) ^ 2`, canceling `q ^ 2` and `η_ε(L) ^ 2`). The resulting
-   bound `regevLLLDGSError` is completely independent of `‖M‖`, `|det M|`, `q`, `alphaSq`, and
-   `targetWidthSq`, so the worst-case guarantees hold for **all** nonsingular integer bases `B`
-   with no entry-size restriction.
-2. **Worst-case `SIVP_{Õ(n / α)}` (`regevSIVPFromLWE`).** Preprocesses `B` with `lllIntTableCols`,
+   the schedule halving count `stepCount` by `S = 4 * n + Nat.clog 2 (precBits + 1) + 1`. The
+   resulting bound `regevLLLDGSError` is completely independent of `‖M‖`, `|det M|`, `q`,
+   `alphaSq`, and `targetWidthSq`, so the worst-case guarantees hold for **all** nonsingular
+   integer bases `B` with no entry-size restriction.
+2. **Finite-parameter `SIVP` (`regevSIVPFromLWE`).** Preprocesses `B` with `lllIntTableCols`,
    sets `scaleSq = ⌈4 * n / alphaSq⌉₊`, and runs `sivpGridPMFOfDGS` with `quantumDGSFromLWE` and
    grid length `sivpGridLen scaleSq invEps B'`. Because `sivpGridPMFOfDGS` verifies every candidate
    basis and incurs no union-bound loss in `gridLen`, only the single bracketed width counts. The
@@ -66,63 +54,35 @@ dual-lattice `BDD` solver (`bddFromPoolAndLWE`), the shared LLL-reduced scaled-d
    values such as `invEps = 10` are admitted, while in `QuantumDGSInput.stepError` the smoothing
    parameter `ε ≥ 1 / invEps` enters under `√(2 * K * (δ_lwe + m * (3 * ε + 2 ^ (-noiseBits))))`
    (so `ε = 1 / 10` already gives `regevLLLDGSError > 1` at `n = 2, m = 1`, witnessed below).
-   Choosing `invEps = 2 ^ 34 * (n * (m + 1)) ^ 8` in the asymptotic theorems drives the smoothing
-   error down while keeping `√(log (2 * n * (1 + invEps)) / π) = O(√(log (n * (m + 1) + 1)))`,
-   yielding the explicit factor `8 * n * √(log (n * (m + 1) + 1)) ≤ √alphaSq * γ`.
-3. **Worst-case `GapSVP_{O(n / α)}` (`regevPrimalBDDFromLWE`, `regevGapSVPFromLWE`).** Maps a primal
+3. **Finite-parameter `GapSVP` (`regevPrimalBDDFromLWE`, `regevGapSVPFromLWE`).** Maps a primal
    `BDD` query `(κ, B, t, d'²)` to `D' = LLL(scaledDualBasis B)` at radius-matched squared width
    `r² = (det B)² * alphaSq * q² / (2 * d'²)`, draws `bddPoolSize` independent coordinate samples
-   from `quantumDGSCoordsFromLWE` (rather than reusing `quantumDGSPoolFromLWE`, whose internal
-   `maxDualDistSq` can be smaller than `d'² / (det B)²`), feeds them to `bddFromPoolAndLWE`, and
-   pulls coordinates back to `intLattice B`. Under `2 * √n ≤ √alphaSq * q`, the `BDD` smoothing
-   condition `√2 * q * η_ε(intLattice D') ≤ r` automatically implies the `DGS` smoothing condition
-   `2 * √n / √alphaSq * η_ε(intLattice D') ≤ r`. Taking `ε = (1 / 2) ^ n` gives
-   `16 * n ≤ √alphaSq * γ` with no logarithmic factor and no exponential-modulus requirement.
-4. **Asymptotic constructive reductions.** With `U = n * (m + 1)`, the four asymptotic theorems
-   allow any binary-polytime modulus `q` (including polynomial-size `q`), `alphaSq ≤ 1` (strictly
-   covering `α ≤ 1 / 2`), `2 * √n ≤ √alphaSq * q`, and super-logarithmic rank `n = ω(log κ)`.
-   Because `WorstCaseSIVPHard` and `GapSVP.WorstCaseHard` quantify over classical `IsPPTOn` rather
-   than `IsHybridQPTOn`, the asymptotic theorems are stated constructively as
-   `∃ A, IsHybridQPTOn ... A ∧ ∀ᶠ κ in atTop, (hW κ → ∀ B hB ..., 2 / 3 ≤ ...)` (implying both
-   `∀ᶠ → ∀ᶠ` and `∃ᶠ → ∃ᶠ` forms without introducing an unregistered hardness assumption).
+   from `quantumDGSCoordsFromLWE`, feeds them to `bddFromPoolAndLWE`, and pulls coordinates back to
+   `intLattice B`. Under `2 * √n ≤ √alphaSq * q`, the `BDD` smoothing condition
+   `√2 * q * η_ε(intLattice D') ≤ r` automatically implies the `DGS` smoothing condition
+   `2 * √n / √alphaSq * η_ε(intLattice D') ≤ r`.
 
 ## Scope and model boundaries
 
-* **Noncomputable `PMF` laws with machine certificates:** `regevSIVPFromLWE`,
-  `regevPrimalBDDFromLWE`, and `regevGapSVPFromLWE` are `noncomputable` `PMF` laws (not executable
-  Lean programs); their `IsHybridQPTOn` theorems witness uniform strict oracle-PPT multi-tape
-  Turing machines querying a stateless fresh-register, full computational-basis measurement oracle
-  over the finite gate set `GateCode` (`{H, NOT, CNOT, Toffoli}`).
-* **Classical strict-PPT solver `W`:** The assumed search-LWE solver `W` is a classical strict-PPT
-  algorithm (`IsPPTOn` / `IsPPT encBits`), not a quantum solver, because `QuantumDGSFromLWE`
-  compiles a saved-coin classical `BDD` evaluator reversibly into `GateCode`.
-* **Search-LWE, not decision-LWE:** Only search-LWE (all-secret, uniform-secret via
-  `rerandomizeLWESolver`, and word-level `PrimeLWE.searchGame` via `wordSolverToListSolver`) is
-  treated here. Composing with search-to-decision across the noise interval is left out because
-  the existing decision-LWE assumption fixes a single noise law.
-* **Interval-noise, high-success, rounded-Gaussian premise:** `W` must succeed across every noise
-  width `β ∈ [√alphaSq / √2, √alphaSq]` for `roundedGaussian q β` (rather than a single width or
-  continuous torus Gaussian `Ψ_α`) with failure probability at most `1 / (2 ^ 32 * U ^ 7)` in the
-  asymptotic theorems; amplifying an inverse-polynomial-success solver to `1 - 1 / poly(n, m)` is
-  not formalized here.
-* **Integer bases, unary `κ`, and rank growth:** Instances are nonsingular integer bases in
-  `ℤ^{n × n}` with unary security parameter `κ` and (for `GapSVP`) positive rational squared
-  thresholds `dSq`. The asymptotic theorems assume `∀ c, ∀ᶠ κ, c * Nat.log 2 (κ + 1) ≤ n κ` (in
-  particular satisfied by `n = id`) so that `2 ^ 34 * (n κ * (m κ + 1)) ^ 8 ≤ 2 ^ (n κ)` holds
-  eventually. Note also that the `SIVP` factor carries `√(log (n * (m + 1) + 1))` (which is
-  `O(√(log n))` when `m = poly(n)`).
-* **Finite-parameter non-vacuity:** Inline witnesses below cover `IsHybridQPTOn`, `n = 0`, the
-  `ε = 1 / 10` error boundary, and polynomial-modulus prime asymptotic parameter satisfiability;
-  an unconditional `n = 9` concrete-solver witness achieving `> 9 / 10` for `SIVP` and `GapSVP` NO
-  and `≥ 3 / 4` for `GapSVP` YES lives in `CslibFrontierTests.Crypto.BDDFromLWE`.
+* **Finite-parameter classical interval-width step:** `regevSIVPFromLWE`, `regevPrimalBDDFromLWE`,
+  and `regevGapSVPFromLWE` are `noncomputable` `PMF` laws certified by `IsHybridQPTOn`, assuming a
+  classical strict-PPT (`IsPPTOn`) rounded-Gaussian search-LWE solver succeeding across the width
+  interval `β ∈ [√alphaSq / √2, √alphaSq]`. For the single-width, `1 / poly`-success, post-quantum
+  search and decision LWE reductions and `[Regev2009]` headlines, see `RegevSingleWidth`,
+  `RegevQuantumOracleReduction`, `RegevQuantumDecisionLWE`, and `Regev2009Headlines`.
+* **Finite-parameter non-vacuity:** Inline witnesses below cover `IsHybridQPTOn`, `n = 0`, and the
+  `ε = 1 / 10` error boundary; an unconditional `n = 9` concrete-solver witness achieving `> 9 / 10`
+  for `SIVP` and `GapSVP` NO and `≥ 3 / 4` for `GapSVP` YES lives in
+  `CslibFrontierTests.Crypto.BDDFromLWE`.
 
 ## Main definitions
 
-* `Cslib.Crypto.regevSIVPFromLWE`: hybrid-QPT `SIVP` reduction from rounded search-LWE.
-* `Cslib.Crypto.regevPrimalBDDFromLWE`: hybrid-QPT primal-lattice `BDD` reduction from rounded
-  search-LWE via the LLL-reduced scaled dual basis.
-* `Cslib.Crypto.regevGapSVPFromLWE`: hybrid-QPT `GapSVP` reduction composing `gapSVPOfBDDPMF` with
-  `regevPrimalBDDFromLWE`.
+* `Cslib.Crypto.regevSIVPFromLWE`: finite-parameter hybrid-QPT `SIVP` reduction from rounded
+  search-LWE.
+* `Cslib.Crypto.regevPrimalBDDFromLWE`: finite-parameter hybrid-QPT primal-lattice `BDD` reduction
+  from rounded search-LWE via the LLL-reduced scaled dual basis.
+* `Cslib.Crypto.regevGapSVPFromLWE`: finite-parameter hybrid-QPT `GapSVP` reduction composing
+  `gapSVPOfBDDPMF` with `regevPrimalBDDFromLWE`.
 
 ## Main results
 
@@ -139,12 +99,6 @@ dual-lattice `BDD` solver (`bddFromPoolAndLWE`), the shared LLL-reduced scaled-d
   `Cslib.Crypto.regevGapSVPFromLWE_no_prob_ge`,
   `Cslib.Crypto.regevGapSVPFromLWE_no_prob_ge_avgLWE`: `IsHybridQPTOn` certificate, unconditional
   YES soundness, and finite-parameter all-secret / uniform-secret NO completeness.
-* `Cslib.Crypto.exists_hybridQPT_sivp_of_avgSearchLWE`,
-  `Cslib.Crypto.exists_hybridQPT_sivp_of_primeSearchLWE`: asymptotic worst-case `SIVP_{Õ(n / α)}`
-  reductions from uniform-secret rounded search-LWE and `PrimeLWE.searchGame`.
-* `Cslib.Crypto.exists_hybridQPT_gapSVP_of_avgSearchLWE`,
-  `Cslib.Crypto.exists_hybridQPT_gapSVP_of_primeSearchLWE`: asymptotic worst-case
-  `GapSVP_{O(n / α)}` reductions from uniform-secret rounded search-LWE and `PrimeLWE.searchGame`.
 
 ## References
 
@@ -159,6 +113,11 @@ audited against the primary PDFs and are omitted):
   Measures*][MicciancioRegev2007]
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
   Cryptography*][Regev2009]
+
+Builds on in-repo modules by Phillipp Schoppmann (`RegevParams`, `PrimalBDDFromDual`,
+`QuantumDGSFromLWE`), Abdulrahman Diaa (`GapSVPHard`), and Josha Dekker, Devon Tuma, Kexing Ying,
+and Renfei Zhou (`Probability/PMF/Event`, adapted in part from the cslib `crypto` branch at
+`5ff69ca93402e7c947208dc56396d6d86203ccd8`).
 -/
 
 public section
@@ -167,7 +126,7 @@ namespace Cslib.Crypto
 
 open Cslib Cslib.Algorithms.LatticeReduction Cslib.Crypto.LLL Cslib.Crypto.SIS.MR07
 open Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp Cslib.Quantum
-open Filter Module ProbabilityTheory ZLattice
+open Module ProbabilityTheory ZLattice
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 open scoped BigOperators ENNReal NNReal Real _root_.Matrix RealInnerProductSpace
 open scoped BDDInput DGSInput GapSVPInput GIVPInput IntTable QuantumDGSInput
@@ -175,8 +134,9 @@ open scoped BDDInput DGSInput GapSVPInput GIVPInput IntTable QuantumDGSInput
 /-! ### 1. Finite-Parameter Hybrid-QPT `SIVP` from Rounded Search-LWE -/
 
 /-- Finite-parameter hybrid-QPT `SIVP` reduction from a classical strict-PPT rounded search-LWE
-solver `W` (intermediate step toward `#1213`, not registered in `CslibFrontierResults/`). Applies
-`3/4`-LLL column reduction `basisRed = lllIntTableCols inp.basisB`, sets
+solver `W` (finite-parameter building block; see `Regev2009Headlines` for the asymptotic
+single-width post-quantum headlines). Applies `3/4`-LLL column reduction
+`basisRed = lllIntTableCols inp.basisB`, sets
 `scaleSq = ⌈4 * basisRed.numRows / P.alphaSq inp.secParam⌉₊`, and runs `sivpGridPMFOfDGS` with
 `quantumDGSFromLWE` over the dyadic grid of length `sivpGridLen scaleSq invEps basisRed` and
 `blockCount` blocks of `n` samples per width. -/
@@ -263,8 +223,9 @@ private theorem regevSIVP_lhs_nonpos_of_gt_tenth {n m noiseBits precBits invStep
       (pow_nonneg (div_nonneg (by linarith) (Real.sqrt_nonneg (scaleSq : ℝ))) _)
   nlinarith [show (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * (1 / 4 : ℝ) ^ n by positivity]
 
-/-- Concrete finite-parameter `SIVP` success-probability bound for `regevSIVPFromLWE` (intermediate
-step toward `#1213`) from an all-secret rounded search-LWE solver `W κ` across
+/-- Concrete finite-parameter `SIVP` success-probability bound for `regevSIVPFromLWE`
+(finite-parameter building block; see `Regev2009Headlines` for the asymptotic single-width
+post-quantum headlines) from an all-secret rounded search-LWE solver `W κ` across
 `β ∈ [√(P.alphaSq κ) / √2, √(P.alphaSq κ)]`. Holds for every nonsingular `B ∈ ℤ^{n × n}`
 (including `n = 0`) with no entry-size bound on `B`. Here `invEps` is a general binary parameter
 satisfying `1 ≤ invEps * ε`; at `scaleSq = ⌈4 * n / P.alphaSq κ⌉₊`, the
@@ -351,7 +312,7 @@ theorem regevSIVPFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.PolyTim
         show (0 : ℝ) ≤ ((blockCount * n : ℕ) : ℝ) * δ by positivity]).trans ENNReal.toReal_nonneg
 
 /-- Average-case (uniform-secret) finite-parameter `SIVP` success bound for `regevSIVPFromLWE`
-(intermediate step toward `#1213`), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
+(finite-parameter building block), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
 at an additive `n κ * P.q κ / 2 ^ width κ` increase in `δ_lwe`. -/
 theorem regevSIVPFromLWE_isSolution_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.PolyTime)
     {n width : ℕ → ℕ} (hn_pt : ComputableInPolyTime n encUnary encUnary)
@@ -388,10 +349,10 @@ theorem regevSIVPFromLWE_isSolution_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.
     invEps blockCount κ B hB hαq hinv hα_lt fun s β hβ =>
       succProb_rerandomizeLWESolver_ge s (roundedGaussian (P.q κ) β) (W κ) (hW_succ β hβ)
 
-/-! ### 3. Finite-Parameter Hybrid-QPT Primal `BDD` and `GapSVP` from Rounded Search-LWE -/
+/-! ### 2. Finite-Parameter Hybrid-QPT Primal `BDD` and `GapSVP` from Rounded Search-LWE -/
 
 /-- Finite-parameter hybrid-QPT primal-lattice `BDD` reduction from a classical strict-PPT rounded
-search-LWE solver `W` (intermediate step toward `#1213`). Maps `inp` to the `3/4`-LLL-reduced
+search-LWE solver `W` (finite-parameter building block). Maps `inp` to the `3/4`-LLL-reduced
 scaled dual basis `D' = LLL(B.adjugateᵀ)`, draws `bddPoolSize` independent basis-coordinate samples
 from `quantumDGSCoordsFromLWE` at the radius-matched squared width
 `r² = (det B)² * alphaSq * q² / (2 * distSq)`, runs `bddFromPoolAndLWE`, and pulls the recovered
@@ -485,8 +446,8 @@ theorem regevPrimalBDDFromLWE_isSolution_prob_ge (P : RegevDGSParams) (hP : P.Po
       (regevLLLDGSError_nonneg _ _ _ _ _ _ _) hη_ok hdist_ok hsq_ok _ hμ (W κ) hW_succ
 
 /-- Finite-parameter hybrid-QPT `GapSVP` reduction composing `gapSVPOfBDDPMF` with
-`regevPrimalBDDFromLWE` over `k` independent fine-grid Gaussian distance trials (intermediate step
-toward `#1213`, not registered in `CslibFrontierResults/`). Outputs `true` (`YES`) or `false`
+`regevPrimalBDDFromLWE` over `k` independent fine-grid Gaussian distance trials (finite-parameter
+building block, not registered in `CslibFrontierResults/`). Outputs `true` (`YES`) or `false`
 (`NO`). -/
 noncomputable def regevGapSVPFromLWE (P : RegevDGSParams) (hP : P.PolyTime)
     {W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ)}
@@ -516,8 +477,8 @@ theorem regevGapSVPFromLWE_yes_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
       (regevGapSVPFromLWE P hP hW k ⟨κ, RowTable.ofMatrix B, dSq⟩ true).toReal :=
   gapSVPOfBDDPMF_yes_prob_ge _ hn k κ B hB hdSq hyes
 
-/-- Concrete finite-parameter NO-instance completeness for `regevGapSVPFromLWE` (intermediate step
-toward `#1213`) from an all-secret rounded search-LWE solver `W κ` across
+/-- Concrete finite-parameter NO-instance completeness for `regevGapSVPFromLWE` (finite-parameter
+building block) from an all-secret rounded search-LWE solver `W κ` across
 `β ∈ [√(P.alphaSq κ) / √2, √(P.alphaSq κ)]`, with no exponential-modulus condition and no
 entry-size bound on `B`. Under `n ≤ smoothBits`,
 `16 * √n * √smoothBits ≤ √(P.alphaSq κ) * γ` (giving `γ = O(n / α)` at `smoothBits = n`),
@@ -577,7 +538,7 @@ theorem regevGapSVPFromLWE_no_prob_ge (P : RegevDGSParams) (hP : P.PolyTime)
     hlen (64 * (n : ℚ) * dSq) hd'_pos hαq hα_lt hsmooth (hd'_sqrt.symm ▸ hval) hW_succ
 
 /-- Average-case (uniform-secret) finite-parameter NO-instance completeness for `regevGapSVPFromLWE`
-(intermediate step toward `#1213`), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
+(finite-parameter building block), wrapping `W j` in `rerandomizeLWESolver (n j) (P.q j) (width j)`
 at an additive `n κ * P.q κ / 2 ^ width κ` increase in `δ_lwe`. -/
 theorem regevGapSVPFromLWE_no_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.PolyTime)
     {n width : ℕ → ℕ} (hn_pt : ComputableInPolyTime n encUnary encUnary)
@@ -613,308 +574,18 @@ theorem regevGapSVPFromLWE_no_prob_ge_avgLWE (P : RegevDGSParams) (hP : P.PolyTi
     k κ hsm hq B hB hdSq hαq hα_lt hγ_smooth hno fun s β hβ =>
       succProb_rerandomizeLWESolver_ge s (roundedGaussian (P.q κ) β) (W κ) (hW_succ β hβ)
 
-/-! ### 4. Unified Asymptotic Schedule and Worst-Case-to-Average-Case Reductions -/
-
-private def regevAsympParams (n q m : ℕ → ℕ) (alphaSq : ℕ → ℚ) : RegevDGSParams where
-  q := q
-  m := m
-  alphaSq := alphaSq
-  noiseBits κ := 32 + 8 * Nat.clog 2 (n κ * (m κ + 1))
-  precBits κ := 11 + 2 * Nat.clog 2 (n κ * (m κ + 1))
-  invStepEps κ :=
-    let U := n κ * (m κ + 1)
-    2 ^ 14 * (U * U * U)
-
-private theorem regevAsympParams_polyTime {n q m : ℕ → ℕ} {alphaSq : ℕ → ℚ}
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hq : ComputableInPolyTime q encUnary encNat)
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hα : ComputableInPolyTime alphaSq encUnary encRat) :
-    (regevAsympParams n q m alphaSq).PolyTime ∧
-      ComputableInPolyTime
-        (fun κ => Nat.log 2 (q κ) + 1 + (32 + 8 * Nat.clog 2 (n κ * (m κ + 1))))
-        encUnary encUnary := by
-  have hU := unary_mul' hn (unary_add' hm (const 1))
-  have hc := binary_clog_two.comp (unary_to_binary.comp hU)
-  have hnoise := unary_add' (const 32) (unary_mul' (const 8) hc)
-  have hprec := unary_add' (const 11) (unary_mul' (const 2) hc)
-  have hinv := unary_mul' (const (2 ^ 14)) (unary_mul' (unary_mul' hU hU) hU)
-  exact ⟨⟨hq, hm, hα, hnoise, hprec, hinv⟩,
-    unary_add' (unary_add' (binary_log_two.comp hq) (const 1)) hnoise⟩
-
-private theorem regevAsymp_eff_le {n q m : ℕ} (hn : 1 ≤ n) :
-    let U : ℕ := n * (m + 1)
-    let noiseBits : ℕ := 32 + 8 * Nat.clog 2 U
-    1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) +
-        (n : ℝ) * (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1 + noiseBits) ≤
-      2 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) := by
-  intro U noiseBits
-  have hnU : n ≤ U := Nat.le_mul_of_pos_right n (Nat.succ_pos m)
-  have hU1 : 1 ≤ U := hn.trans hnU
-  have hUpos : (0 : ℝ) < (U : ℝ) := Nat.cast_pos.mpr hU1
-  have hq1 : (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1) ≤ 1 := (div_le_one (by positivity)).mpr
-    (by exact_mod_cast (Nat.lt_pow_succ_log_self Nat.one_lt_two q).le)
-  have hrerand : (n : ℝ) * (q : ℝ) / (2 : ℝ) ^ (Nat.log 2 q + 1 + noiseBits) ≤
-      1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) := by
-    rw [mul_comm (n : ℝ), pow_add, ← div_mul_div_comm, div_eq_mul_one_div (n : ℝ), ← one_div_pow]
-    exact (mul_le_mul hq1 (mul_le_mul (Nat.cast_le.mpr hnU)
-      (Cslib.ForMathlib.Real.half_pow_add_mul_clog_le hU1 32 8)
-      (by positivity) (Nat.cast_nonneg _)) (by positivity) zero_le_one).trans_eq
-      (by field_simp [hUpos.ne'])
-  linarith only [hrerand, show 1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) + 1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) =
-    2 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) by ring]
-
-private theorem regevAsymp_sivp_arg_le {n m : ℕ} (hn : 34 ≤ n) :
-    let U : ℕ := n * (m + 1)
-    2 * (n : ℝ) * (1 + 1 / (1 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 8))) ≤ ((U + 1 : ℕ) : ℝ) ^ (17 : ℕ) := by
-  intro U
-  rw [one_div_one_div]
-  have hnU : n ≤ U := Nat.le_mul_of_pos_right n (Nat.succ_pos m)
-  have h36 : 2 ^ 36 ≤ (U + 1) ^ 8 :=
-    (by norm_num : 2 ^ 36 ≤ 35 ^ 8).trans (Nat.pow_le_pow_left (by omega) 8)
-  have h1 : 1 ≤ 2 ^ 34 * U ^ 8 := Nat.mul_pos (by norm_num) (Nat.pow_pos (by omega))
-  have hm : 2 * n * (1 + 2 ^ 34 * U ^ 8) ≤ 2 ^ 36 * U ^ 9 :=
-    (Nat.mul_le_mul (Nat.mul_le_mul_left 2 hnU) (Nat.add_le_add_right h1 _)).trans_eq (by ring)
-  exact_mod_cast (hm.trans (Nat.mul_le_mul h36 (Nat.pow_le_pow_left (Nat.le_succ U) 9))).trans_eq
-    (pow_add _ 8 9).symm
-
-/-- **Asymptotic worst-case `SIVP_{Õ(n / α)}` to average-case rounded search-LWE reduction**
-(intermediate step toward `#1213`, not registered in `CslibFrontierResults/`). Given unary-polytime
-`n, m`, binary-polytime `q` (including polynomial-size `q`) and `alphaSq`, super-logarithmic rank
-`∀ c, ∀ᶠ κ, c * Nat.log 2 (κ + 1) ≤ n κ`, and eventually `alphaSq κ ≤ 1` (covering `α ≤ 1 / 2`),
-`2 * √(n κ) ≤ √(alphaSq κ) * q κ`, and
-`8 * n κ * √(log (n κ * (m κ + 1) + 1)) ≤ √(alphaSq κ) * γ κ`, any classical strict-PPT solver `W`
-yields a single uniform `IsHybridQPTOn` algorithm `A` that, for all sufficiently large `κ` at which
-`W κ` recovers a uniform secret with probability at least `1 - 1 / (2 ^ 32 * (n κ * (m κ + 1)) ^ 7)`
-across all `β ∈ [√(alphaSq κ) / √2, √(alphaSq κ)]`, solves `SIVP_{γ κ}` with probability at least
-`2 / 3` on every nonsingular `B ∈ ℤ^{n κ × n κ}`. -/
-theorem exists_hybridQPT_sivp_of_avgSearchLWE
-    {n q m : ℕ → ℕ} [∀ κ, NeZero (q κ)] {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
-    (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hm_pt : ComputableInPolyTime m encUnary encUnary)
-    (halphaSq_pt : ComputableInPolyTime alphaSq encUnary encRat)
-    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
-    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
-    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
-    (hγ : ∀ᶠ κ in atTop,
-      8 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) + 1 : ℕ) : ℝ)) ≤ √(alphaSq κ : ℝ) * γ κ)
-    (W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ))
-    (hW_pt : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W p.1 p.2)) :
-    ∃ A : GIVPInput → PMF IntTable, IsHybridQPTOn GIVPInput.enc IntTable.enc A ∧
-      ∀ᶠ κ in atTop,
-        (∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
-          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
-            (((PMF.uniformOfFintype (Fin (n κ) → ZMod (q κ))).bind fun s' =>
-              (PMF.pi fun _ : Fin (m κ) =>
-                discreteLWESample (q κ) s' (roundedGaussian (q κ) β)).bind fun X =>
-                (ProbComp.eval (W κ (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
-                  decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s' j)) true).toReal) →
-        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
-          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B⟩).toOuterMeasure
-            {T | ∃ U : Matrix (Fin (n κ)) (Fin (n κ)) ℤ, T = RowTable.ofMatrix U ∧
-              SIVP.IsSolution (γ κ) (intLattice B) (intColCast B U hB)}).toReal := by
-  let P := regevAsympParams n q m alphaSq
-  obtain ⟨hP, hwidth_pt⟩ := regevAsympParams_polyTime hn_pt hq_pt hm_pt halphaSq_pt
-  let invEps : ℕ → ℕ := fun κ => 2 ^ 34 * (n κ * (m κ + 1)) ^ 8
-  have hU_pt : ComputableInPolyTime (fun κ => n κ * (m κ + 1)) encUnary encUnary := by realize_ppt
-  have _ := unary_to_binary.comp hU_pt
-  have hinv_pt : ComputableInPolyTime invEps encUnary encNat := by realize_ppt [invEps]
-  let W' := fun j => rerandomizeLWESolver (n j) (P.q j) (Nat.log 2 (q j) + 1 + P.noiseBits j) (W j)
-  have hW' : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W' p.1 p.2) :=
-    isPPTOn_rerandomizeLWESolver hn_pt hP.q hwidth_pt hW_pt
-  refine ⟨fun inp => regevSIVPFromLWE P hP hW' (invEps inp.secParam) 4 inp,
-    isHybridQPTOn_regevSIVPFromLWE P hP hW' hinv_pt (const 4), ?_⟩
-  filter_upwards [eventually_budget_le_two_pow 34 hU_pt hn_grow, hα, hαq, hγ]
-    with κ ⟨hn34, hbud⟩ hα1 hαqκ hγκ hWκ B hB
-  have : NeZero (P.q κ) := inferInstanceAs (NeZero (q κ))
-  set U : ℕ := n κ * (m κ + 1)
-  have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr (Nat.mul_pos (by omega) (Nat.succ_pos _))
-  set ε : ℝ := 1 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 8)
-  have hε0 : 0 < ε := by positivity
-  have hε32 : ε ≤ 1 / 32 :=
-    one_div_le_one_div_of_le (by norm_num) (by nlinarith [one_le_pow₀ hU1 (n := 8)])
-  have hinv_ok : 1 ≤ (invEps κ : ℝ) * ε := by
-    rw [show (invEps κ : ℝ) = (2 : ℝ) ^ 34 * (U : ℝ) ^ 8 by
-      simp only [invEps, U, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]]
-    exact (mul_one_div_cancel (by positivity)).ge
-  have hα0 : 0 < alphaSq κ := alphaSq_pos_of_alpha_mul_q_ge (by omega) hαqκ
-  have hdgs := regevAsymp_dgsError_le 0 (M := m κ) (U := U) (by omega) le_rfl hbud le_rfl
-    (regevAsymp_eff_le (q := q κ) (m := m κ) (by omega))
-  have h4nδ : ((4 * n κ : ℕ) : ℝ) * regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ)
-      (P.invStepEps κ) ε (1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) +
-        (n κ : ℝ) * (q κ : ℝ) / (2 : ℝ) ^ (Nat.log 2 (q κ) + 1 + P.noiseBits κ)) ≤ 1 / 32 := by
-    have h4nU : ((4 * n κ : ℕ) : ℝ) ≤ 4 * (U : ℝ) := by
-      exact_mod_cast Nat.mul_le_mul_left 4 (Nat.le_mul_of_pos_right (n κ) (Nat.succ_pos _))
-    refine (mul_le_mul h4nU hdgs (regevLLLDGSError_nonneg _ _ _ _ _ _ _) (by positivity)).trans ?_
-    field_simp [show (U : ℝ) ≠ 0 by positivity]
-    norm_num
-  have hprob_ge := sivp_prob_ge_of_dgsError (by omega) hα0 hα1 hε0.le (by linarith) h4nδ
-  have hbase := regevSIVPFromLWE_isSolution_prob_ge_avgLWE P hP hn_pt hwidth_pt hW_pt
-    (invEps κ) 4 κ B hB hαqκ hinv_ok (alphaSq_lt_log_of_le_one hε0 hε32 hα1) hWκ
-  exact (hprob_ge.trans hbase).trans
-    (Cslib.Probability.PMF.toOuterMeasure_toReal_mono _ fun _ ⟨V, hV, hsol⟩ =>
-      ⟨V, hV, hsol.mono (sivp_factor_le_of_log_arg_le (by omega) hα1 hε0
-        (regevAsymp_sivp_arg_le hn34) (by norm_num) (by norm_num) hγκ)⟩)
-
-/-- Specialization of `exists_hybridQPT_sivp_of_avgSearchLWE` to word-level prime-modulus
-`PrimeLWE.searchGame` solvers (`IsPPT encBits`) via `wordSolverToListSolver` (intermediate step
-toward `#1213`). -/
-theorem exists_hybridQPT_sivp_of_primeSearchLWE
-    {n q m : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (q κ))] {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
-    (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hm_pt : ComputableInPolyTime m encUnary encUnary)
-    (halphaSq_pt : ComputableInPolyTime alphaSq encUnary encRat)
-    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
-    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
-    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
-    (hγ : ∀ᶠ κ in atTop,
-      8 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) + 1 : ℕ) : ℝ)) ≤ √(alphaSq κ : ℝ) * γ κ)
-    (W : ℕ → List Bool → ProbComp (List Bool)) (hW_pt : IsPPT encBits W) :
-    ∃ A : GIVPInput → PMF IntTable, IsHybridQPTOn GIVPInput.enc IntTable.enc A ∧
-      ∀ᶠ κ in atTop,
-        (∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
-          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
-            (Game.succProbability
-              (PrimeLWE.searchGame (n κ) (m κ) (q κ) (roundedGaussian (q κ) β) (W κ)) : ℝ)) →
-        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ) (hB : B.det ≠ 0),
-          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B⟩).toOuterMeasure
-            {T | ∃ U : Matrix (Fin (n κ)) (Fin (n κ)) ℤ, T = RowTable.ofMatrix U ∧
-              SIVP.IsSolution (γ κ) (intLattice B) (intColCast B U hB)}).toReal := by
-  obtain ⟨A, hA, hev⟩ := exists_hybridQPT_sivp_of_avgSearchLWE hn_pt hq_pt hm_pt halphaSq_pt hn_grow
-    hα hαq hγ (fun κ => wordSolverToListSolver (q κ) (W κ))
-    (isPPTOn_wordSolverToListSolver hq_pt hW_pt.on)
-  exact ⟨A, hA, hev.mono fun κ hκ hWκ => hκ fun β hβ =>
-    (hWκ β hβ).trans
-      (succProb_wordSolverToListSolver_ge_primeSearchGame (roundedGaussian (q κ) β) (W κ))⟩
-
-/-- **Asymptotic worst-case `GapSVP_{O(n / α)}` to average-case rounded search-LWE reduction**
-(intermediate step toward `#1213`, not registered in `CslibFrontierResults/`). Under the same
-parameter conditions as `exists_hybridQPT_sivp_of_avgSearchLWE` (any binary-polytime modulus `q`,
-including polynomial-size `q`, `alphaSq κ ≤ 1`, `2 * √(n κ) ≤ √(alphaSq κ) * q κ`, and
-`n = ω(log κ)`) with `16 * n κ ≤ √(alphaSq κ) * γ κ`, any classical strict-PPT solver `W` yields a
-single uniform `IsHybridQPTOn` algorithm `A` deciding `GapSVP_{γ κ}` correctly with probability at
-least `2 / 3` on every nonsingular `B ∈ ℤ^{n κ × n κ}` and every `dSq > 0` at all sufficiently
-large `κ` where `W κ` succeeds with probability at least
-`1 - 1 / (2 ^ 32 * (n κ * (m κ + 1)) ^ 7)` across `β ∈ [√(alphaSq κ) / √2, √(alphaSq κ)]`. -/
-theorem exists_hybridQPT_gapSVP_of_avgSearchLWE
-    {n q m : ℕ → ℕ} [∀ κ, NeZero (q κ)] {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
-    (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hm_pt : ComputableInPolyTime m encUnary encUnary)
-    (halphaSq_pt : ComputableInPolyTime alphaSq encUnary encRat)
-    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
-    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
-    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
-    (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
-    (W : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ))
-    (hW_pt : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W p.1 p.2)) :
-    ∃ A : GapSVPInput → PMF Bool, IsHybridQPTOn GapSVPInput.enc encBool A ∧
-      ∀ᶠ κ in atTop,
-        (∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
-          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
-            (((PMF.uniformOfFintype (Fin (n κ) → ZMod (q κ))).bind fun s' =>
-              (PMF.pi fun _ : Fin (m κ) =>
-                discreteLWESample (q κ) s' (roundedGaussian (q κ) β)).bind fun X =>
-                (ProbComp.eval (W κ (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
-                  decide (∀ j : Fin (n κ), (raw.getD j.val 0 : ZMod (q κ)) = s' j)) true).toReal) →
-        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ dSq : ℚ, 0 < dSq →
-          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B, dSq⟩).toOuterMeasure
-            {b | GapSVP.IsCorrect (γ κ) (intLattice B) √(dSq : ℝ) b}).toReal := by
-  let P := regevAsympParams n q m alphaSq
-  obtain ⟨hP, hwidth_pt⟩ := regevAsympParams_polyTime hn_pt hq_pt hm_pt halphaSq_pt
-  let W' := fun j => rerandomizeLWESolver (n j) (P.q j) (Nat.log 2 (q j) + 1 + P.noiseBits j) (W j)
-  have hW' : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin) (fun p => W' p.1 p.2) :=
-    isPPTOn_rerandomizeLWESolver hn_pt hP.q hwidth_pt hW_pt
-  refine ⟨regevGapSVPFromLWE P hP hW' 4,
-    isHybridQPTOn_regevGapSVPFromLWE P hP hW' (k := fun _ => 4) (const 4), ?_⟩
-  have hU_pt := unary_mul' hn_pt (unary_add' hm_pt (const 1))
-  filter_upwards [eventually_budget_le_two_pow 34 hU_pt hn_grow, hα, hαq, hγ]
-    with κ ⟨hn34, hbud⟩ hα1 hαqκ hγκ hWκ B hB dSq hdSq
-  obtain ⟨-, hγ1, hγ_sm⟩ := gapSVP_factor_bounds (by omega) hα1 hγκ
-  refine GapSVP.isCorrect_prob_ge_of_yes_no hγ1 (by norm_num) (fun hyes => ?_) (fun hno => ?_)
-  · have hy := regevGapSVPFromLWE_yes_prob_ge P hP hW' 4 κ (by omega) B hB hdSq hyes
-    linarith [show (2 / 3 : ℝ) ≤ 1 - (2 / 3 : ℝ) ^ (4 : ℕ) by norm_num]
-  · have hq2 : 2 ≤ q κ := two_le_q_of_alpha_mul_q_ge (by omega) hα1 hαqκ
-    set U : ℕ := n κ * (m κ + 1)
-    have hε_le : (1 / 2 : ℝ) ^ n κ ≤ 1 / ((2 : ℝ) ^ 34 * (U : ℝ) ^ 8) := by
-      rw [one_div_pow]
-      exact one_div_le_one_div_of_le (by positivity) (by exact_mod_cast hbud)
-    have hε32 : (1 / 2 : ℝ) ^ n κ ≤ 1 / 32 :=
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 5 ≤ n κ)).trans (by norm_num)
-    have hU1 : (1 : ℝ) ≤ (U : ℝ) := Nat.one_le_cast.mpr (by dsimp [U]; nlinarith)
-    have heff := regevAsymp_eff_le (q := q κ) (m := m κ) (by omega : 1 ≤ n κ)
-    have hinner := (regevAsymp_bddInner_le 0 (M := m κ) (U := U) le_rfl hε_le heff).trans
-      (one_div_le_one_div_of_le (by norm_num : (0 : ℝ) < 32)
-        (by
-          have h32 : (32 : ℝ) ≤ (2 : ℝ) ^ (29 + 2 * 0) := by norm_num
-          nlinarith [one_le_pow₀ hU1 (n := 6)]))
-    have hdgs := regevAsymp_dgsError_le 0 (M := m κ) (U := U) (by omega) le_rfl hbud hε_le heff
-    have : NeZero (P.q κ) := inferInstanceAs (NeZero (q κ))
-    have hbase := regevGapSVPFromLWE_no_prob_ge_avgLWE P hP hn_pt hwidth_pt hW_pt 4 κ le_rfl hq2
-      B hB hdSq hαqκ (alphaSq_lt_log_of_le_one (by positivity) hε32 hα1) hγ_sm hno hWκ
-    have hKm : ((2 * n κ - 1 : ℕ) : ℝ) * (m κ : ℝ) ≤ 4 * (U : ℝ) := by
-      exact_mod_cast (show (2 * n κ - 1) * m κ ≤ 4 * (n κ * (m κ + 1)) by
-        nlinarith [Nat.sub_le (2 * n κ) 1])
-    have hKm_dgs : ((2 * n κ - 1 : ℕ) : ℝ) * (m κ : ℝ) *
-        regevLLLDGSError (n κ) (P.m κ) (P.noiseBits κ) (P.precBits κ) (P.invStepEps κ)
-          ((1 / 2 : ℝ) ^ n κ) (1 / ((2 : ℝ) ^ 32 * (U : ℝ) ^ 7) +
-            (n κ : ℝ) * (q κ : ℝ) / (2 : ℝ) ^ (Nat.log 2 (q κ) + 1 + P.noiseBits κ)) ≤ 1 / 32 := by
-      refine (mul_le_mul hKm hdgs (regevLLLDGSError_nonneg ..) (by positivity)).trans ?_
-      field_simp [show (U : ℝ) ≠ 0 by positivity]
-      norm_num
-    have h4 : (1 / 4 : ℝ) ^ n κ ≤ 1 / 256 :=
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) (by omega : 4 ≤ n κ)).trans (by norm_num)
-    refine le_trans ?_ hbase
-    dsimp only [P, regevAsympParams] at hKm_dgs ⊢
-    rw [Nat.cast_ofNat]
-    linarith only [hinner, hKm_dgs, h4]
-
-/-- Specialization of `exists_hybridQPT_gapSVP_of_avgSearchLWE` to word-level prime-modulus
-`PrimeLWE.searchGame` solvers (`IsPPT encBits`) via `wordSolverToListSolver` (intermediate step
-toward `#1213`). -/
-theorem exists_hybridQPT_gapSVP_of_primeSearchLWE
-    {n q m : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (q κ))] {alphaSq : ℕ → ℚ} {γ : ℕ → ℝ}
-    (hn_pt : ComputableInPolyTime n encUnary encUnary)
-    (hq_pt : ComputableInPolyTime q encUnary encNat)
-    (hm_pt : ComputableInPolyTime m encUnary encUnary)
-    (halphaSq_pt : ComputableInPolyTime alphaSq encUnary encRat)
-    (hn_grow : ∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ)
-    (hα : ∀ᶠ κ in atTop, alphaSq κ ≤ 1)
-    (hαq : ∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ))
-    (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
-    (W : ℕ → List Bool → ProbComp (List Bool)) (hW_pt : IsPPT encBits W) :
-    ∃ A : GapSVPInput → PMF Bool, IsHybridQPTOn GapSVPInput.enc encBool A ∧
-      ∀ᶠ κ in atTop,
-        (∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
-          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
-            (Game.succProbability
-              (PrimeLWE.searchGame (n κ) (m κ) (q κ) (roundedGaussian (q κ) β) (W κ)) : ℝ)) →
-        ∀ (B : Matrix (Fin (n κ)) (Fin (n κ)) ℤ), B.det ≠ 0 → ∀ dSq : ℚ, 0 < dSq →
-          (2 / 3 : ℝ) ≤ ((A ⟨κ, RowTable.ofMatrix B, dSq⟩).toOuterMeasure
-            {b | GapSVP.IsCorrect (γ κ) (intLattice B) √(dSq : ℝ) b}).toReal := by
-  obtain ⟨A, hA, hev⟩ := exists_hybridQPT_gapSVP_of_avgSearchLWE hn_pt hq_pt hm_pt halphaSq_pt
-    hn_grow hα hαq hγ (fun κ => wordSolverToListSolver (q κ) (W κ))
-    (isPPTOn_wordSolverToListSolver hq_pt hW_pt.on)
-  exact ⟨A, hA, hev.mono fun κ hκ hWκ => hκ fun β hβ =>
-    (hWκ β hβ).trans
-      (succProb_wordSolverToListSolver_ge_primeSearchGame (roundedGaussian (q κ) β) (W κ))⟩
-
 end Cslib.Crypto
 
 end
 
-/-! ### 5. Checked Non-Vacuity and Boundary Witnesses -/
+/-! ### 3. Checked Finite-Parameter Non-Vacuity and Boundary Witnesses -/
 
 section Witnesses
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
-open Cslib.Quantum Filter ProbabilityTheory Turing.MultiTapeTM
-open Cslib.ForMathlib.ProbabilityTheory
-  (roundedGaussian_apply_le roundedGaussian_tail_le uniformMatrix_mulVec_add_val_le)
+open Cslib.Quantum ProbabilityTheory Turing.MultiTapeTM
 open Turing.MultiTapeTM.ComputableInPolyTime ZLattice
-open scoped BigOperators ENNReal Real _root_.Matrix
+open scoped Real _root_.Matrix
 
 /-- Unconditional `IsHybridQPTOn` witnesses for `regevSIVPFromLWE` (including `invEps = 10`) and
 `regevGapSVPFromLWE` with an input-reading `wordSolverToListSolver` wrapped in
@@ -992,388 +663,5 @@ private example :
     (h1.trans_le hsq).trans_le (le_add_of_nonneg_left (by positivity))
   have hinit : (0 : ℝ) ≤ (((2 * 2 - 1) * 1 : ℕ) : ℝ) * (1 / 2 : ℝ) ^ 100 := by positivity
   nlinarith
-
-private noncomputable def unboundedWordDecoder (n m q rad : ℕ)
-    (word : List Bool) : ProbComp (List Bool) :=
-  open Classical in
-  if h : ∃ p : (Fin n → ZMod q) × Matrix (Fin m) (Fin n) (ZMod q) × (Fin m → ZMod q),
-      word = PrimeLWE.encMatrix m (n + 1) q (LWE.augmentedMatrix p.2.1 p.2.2) ∧
-      ∀ i, (p.2.2 i - (p.2.1 *ᵥ p.1) i + (rad : ZMod q)).val ≤ 2 * rad then
-    pure (PrimeLWE.encZModVec n q h.choose.1)
-  else
-    pure []
-
-private lemma unboundedWordDecoder_eq_pure {n m q rad : ℕ} [NeZero q] (hrad : 4 * rad < q)
-    (A : Matrix (Fin m) (Fin n) (ZMod q)) (s : Fin n → ZMod q) (e : Fin m → ZMod q)
-    (he : ∀ i, (e i + (rad : ZMod q)).val ≤ 2 * rad)
-    (hsep : ∀ s' : Fin n → ZMod q, s' ≠ s →
-      ¬ ∀ i, ((A *ᵥ (s - s')) i + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad) :
-    unboundedWordDecoder n m q rad
-      (PrimeLWE.encMatrix m (n + 1) q (LWE.publicMatrix A s e)) =
-      pure (PrimeLWE.encZModVec n q s) := by
-  unfold unboundedWordDecoder
-  split_ifs with hex
-  · obtain ⟨hA', hb'⟩ := LWE.augmentedMatrix_inj.mp
-      ((PrimeLWE.encMatrix m (n + 1) q).injective hex.choose_spec.1).symm
-    refine congrArg (pure ∘ PrimeLWE.encZModVec n q)
-      (Classical.byContradiction fun hne => hsep _ hne fun i => ?_)
-    have hu := he i
-    have hv : ((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val ≤ 2 * rad :=
-      by simpa only [hA', hb', Pi.add_apply] using hex.choose_spec.2 i
-    rw [show (A *ᵥ (s - hex.choose.1)) i + ((2 * rad : ℕ) : ZMod q) =
-        ((((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val + 2 * rad -
-          (e i + (rad : ZMod q)).val : ℕ) : ZMod q) by
-      rw [Nat.cast_sub (by omega), Nat.cast_add, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val,
-        Matrix.mulVec_sub, Pi.sub_apply]
-      ring, ZMod.val_natCast_of_lt (by omega)]
-    omega
-  · exact (hex ⟨⟨s, A, A *ᵥ s + e⟩, rfl, fun i => by simpa [add_sub_cancel_left] using he i⟩).elim
-
-private lemma unboundedWordDecoder_succProb_ge {n m q rad : ℕ} [Fact q.Prime]
-    (hrad : 4 * rad < q) (β : ℝ) :
-    1 - (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
-        (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) ≤
-      (Game.succProbability
-        (PrimeLWE.searchGame n m q (roundedGaussian q β)
-          (unboundedWordDecoder n m q rad)) : ℝ) := by
-  set err : ℝ := 2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
-    (q : ℝ) ^ n * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m
-  refine (ENNReal.ofReal_le_iff_le_toReal (PMF.apply_ne_top _ _)).mp ?_
-  rw [PrimeLWE.searchGame, PMF.monad_bind_eq_bind, PMF.bind_apply, ← one_mul (ENNReal.ofReal _),
-    ← PMF.tsum_coe (PMF.uniformOfFintype (Fin n → ZMod q)), ← ENNReal.tsum_mul_right]
-  refine tsum_le_tsum fun s => mul_le_mul_of_nonneg_left ?_ zero_le
-  let μA := PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))
-  let res : PMF Bool := μA.bind fun A => (PMF.pi fun _ : Fin m => roundedGaussian q β).bind fun e =>
-    (ProbComp.eval (unboundedWordDecoder n m q rad (PrimeLWE.encMatrix m (n + 1) q
-      (LWE.publicMatrix A s e)))).bind fun g => PMF.pure (decide (g = PrimeLWE.encZModVec n q s))
-  have hfail : res false ≤ ENNReal.ofReal err := by
-    rw [← PMF.toOuterMeasure_apply_singleton]
-    refine (Probability.PMF.toOuterMeasure_bind_le_add μA _ (⋃ s' ∈ Finset.univ.erase s,
-          {A | ∀ i, ((A *ᵥ (s - s')) i + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad}) {false}
-        (ENNReal.ofReal (2 * (m : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2)))
-        fun A _ hAn => ?_).trans ((add_le_add (b := ENNReal.ofReal ((q : ℝ) ^ n *
-          (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m)) ?_ le_rfl).trans_eq
-          (by rw [← ENNReal.ofReal_add (by positivity) (by positivity), add_comm]))
-    · refine (Probability.PMF.toOuterMeasure_bind_le_add (PMF.pi fun _ => roundedGaussian q β)
-          _ {e | ∃ i, 2 * rad < (e i + (rad : ZMod q)).val} {false} 0 fun e _ hEn => ?_).trans
-        ((add_zero _).trans_le ((Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans
-          ((Finset.sum_le_sum fun _ _ => (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _))
-            |>.symm.trans_le (ENNReal.ofReal_le_ofReal (roundedGaussian_tail_le q rad β)))
-            |>.trans_eq ?_)))
-      · simp only [unboundedWordDecoder_eq_pure hrad A s e (fun i => not_lt.mp fun h => hEn ⟨i, h⟩)
-          (fun s' hne h => hAn (Set.mem_biUnion (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩) h)),
-          ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.toOuterMeasure_pure_apply,
-          Set.mem_singleton_iff, Bool.true_eq_false, ↓reduceIte, le_rfl]
-      · simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-          ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg m)] using
-          congrArg ENNReal.ofReal (by ring : (m : ℝ) * (2 * Real.exp _) = 2 * (m : ℝ) * Real.exp _)
-    · refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
-          uniformMatrix_mulVec_add_val_le (sub_ne_zero.mpr (Finset.ne_of_mem_erase hs').symm)
-            ((2 * rad : ℕ) : ZMod q) (4 * rad)).trans ?_)
-      simpa only [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
-        ← ENNReal.ofReal_mul (Nat.cast_nonneg _)] using ENNReal.ofReal_le_ofReal <|
-          mul_le_mul_of_nonneg_right
-            (by exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (by positivity)
-  change ENNReal.ofReal (1 - err) ≤ res true
-  refine (ENNReal.ofReal_le_ofReal ?_).trans_eq (ENNReal.ofReal_toReal (res.apply_ne_top _))
-  linarith [ENNReal.toReal_le_of_le_ofReal (by positivity) hfail,
-    Probability.PMF.toReal_false_eq_one_sub res]
-
-private lemma bertrand_asymp_lwe_err_le {κ L q : ℕ}
-    (hL17 : 17 ≤ L) (h2L : 2 ^ L ≤ κ + 2) (hlt2L : κ + 2 < 2 ^ (L + 1))
-    (hlo : 2 * (κ + 2) ^ 2 < q) (hhi : q ≤ 4 * (κ + 2) ^ 2)
-    {β : ℝ} (hβ : β ∈ Set.Icc (1 / ((κ : ℝ) + 2) / √2) (1 / ((κ : ℝ) + 2))) :
-    let rad := 4 * (κ + 2) * L
-    4 * rad < q ∧
-    2 * ((4 * (κ + 2) : ℕ) : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) +
-      (q : ℝ) ^ κ * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ (4 * (κ + 2)) ≤
-      1 / ((2 : ℝ) ^ 32 * ((κ * (4 * (κ + 2) + 1) : ℕ) : ℝ) ^ 7) := by
-  intro rad
-  have h256 : 256 * L ^ 2 ≤ 2 ^ L := Nat.le_induction (by norm_num)
-    (fun r _ ih => (pow_succ' 2 r).symm ▸ by nlinarith) L hL17
-  have hrad_lt : 4 * (4 * (κ + 2) * L) < q := by nlinarith only [hlo, h256, h2L, hL17]
-  set U : ℕ := 2 ^ 32 * (κ * (4 * (κ + 2) + 1)) ^ 7
-  have hU0 : 0 < U := Nat.mul_pos (by positivity)
-    (Nat.pow_pos (Nat.mul_pos (by nlinarith only [h256, h2L, hL17]) (Nat.succ_pos _)))
-  have hU7 : U ≤ 2 ^ (32 + (3 + (L + 1) * 2) * 7) :=
-    (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ((show κ * (4 * (κ + 2) + 1) ≤ 2 ^ 3 * (κ + 2) ^ 2
-      by nlinarith only []).trans <| (Nat.mul_le_mul_left _
-        (Nat.pow_le_pow_left hlt2L.le 2)).trans_eq (by rw [← pow_mul, ← pow_add])) 7)).trans_eq
-      (by rw [← pow_mul, ← pow_add])
-  have hβ0 : 0 < β := lt_of_lt_of_le (by positivity) hβ.1
-  have hq0 : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : 0 < q)
-  have hbq : β * (q : ℝ) ≤ 4 * ((κ : ℝ) + 2) := ((mul_le_mul_of_nonneg_right hβ.2 hq0.le).trans
-    (mul_le_mul_of_nonneg_left (show (q : ℝ) ≤ 4 * ((κ : ℝ) + 2) ^ 2 by exact_mod_cast hhi)
-      (by positivity))).trans_eq (by field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity])
-  have htail : 2 * ((4 * (κ + 2) : ℕ) : ℝ) * Real.exp (-π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2) ≤
-      1 / (2 * (U : ℝ)) := by
-    have hdiv : -π * (rad : ℝ) ^ 2 / (β * (q : ℝ)) ^ 2 ≤ -((3 * L ^ 2 : ℕ) : ℝ) := by
-      rw [div_le_iff₀ (by positivity), neg_mul, neg_mul, neg_le_neg_iff]
-      refine ((mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hbq 2)
-        (by positivity)).trans_eq (by
-          simp only [rad, Nat.cast_mul, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]
-          ring)).trans (mul_le_mul_of_nonneg_right Real.pi_gt_three.le (by positivity))
-    refine (mul_le_mul_of_nonneg_left (Real.exp_le_half_pow (3 * L ^ 2) hdiv)
-      (by positivity)).trans ?_
-    rw [one_div_pow, mul_one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
-    have hR : (4 : ℝ) * ((4 * (κ + 2) : ℕ) : ℝ) * (U : ℝ) ≤ (2 : ℝ) ^ (3 * L ^ 2) := by
-      exact_mod_cast (Nat.mul_le_mul ((show 4 * (4 * (κ + 2)) ≤ 2 ^ 4 * 2 ^ (L + 1) by
-        nlinarith only [hlt2L]).trans_eq (pow_add 2 4 (L + 1)).symm) hU7).trans
-        ((pow_add 2 _ _).symm.trans_le (Nat.pow_le_pow_right (by omega) (by nlinarith only [hL17])))
-    linarith only [hR]
-  have hwrong : (q : ℝ) ^ κ * (((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ (4 * (κ + 2)) ≤
-      1 / (2 * (U : ℝ)) := by
-    set r : ℝ := ((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)
-    have hqr4 : (q : ℝ) * r ^ 4 ≤ 1 / 2 := by
-      rw [div_pow, mul_div_left_comm, show (q : ℝ) / (q : ℝ) ^ 4 = 1 / (q : ℝ) ^ 3 by field_simp,
-        mul_one_div, div_le_div_iff₀ (by positivity) two_pos, mul_comm _ (2 : ℝ), one_mul]
-      exact_mod_cast (Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left
-        (show 4 * (4 * (κ + 2) * L) + 1 ≤ 17 * (κ + 2) * L by nlinarith only [hL17]) 4)).trans <|
-        ((show 2 * (17 * (κ + 2) * L) ^ 4 = 167042 * (L ^ 4 * (κ + 2) ^ 4) by ring).trans_le <|
-          (Nat.mul_le_mul_right _ (by norm_num : 167042 ≤ 524288)).trans_eq
-            (by ring : 524288 * (L ^ 4 * (κ + 2) ^ 4) = 8 * (256 * L ^ 2) ^ 2 * (κ + 2) ^ 4)).trans
-          (((Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8
-            (Nat.pow_le_pow_left (h256.trans h2L) 2))).trans_eq
-              (by ring : 8 * (κ + 2) ^ 2 * (κ + 2) ^ 4 = (2 * (κ + 2) ^ 2) ^ 3)).trans
-            (Nat.pow_le_pow_left hlo.le 3))
-    refine ((show (q : ℝ) ^ κ * r ^ (4 * (κ + 2)) = ((q : ℝ) * r ^ 4) ^ κ * r ^ 8 by
-      rw [mul_pow, ← pow_mul, mul_assoc, ← pow_add, show 4 * (κ + 2) = 4 * κ + 8 by omega]).trans_le
-      ((mul_le_mul (pow_le_pow_left₀ (by positivity) hqr4 κ) (pow_le_one₀ (by positivity)
-        ((div_le_one hq0).mpr (by exact_mod_cast hrad_lt))) (by positivity) (by positivity))
-        |>.trans_eq (mul_one _))).trans ?_
-    rw [one_div_pow, one_div_le_one_div (by positivity) (by positivity)]
-    exact_mod_cast (Nat.mul_le_mul_left 2 hU7).trans
-      ((pow_succ' 2 _).symm.trans_le
-        (Nat.pow_le_pow_right (by omega) (by nlinarith only [h256, h2L, hL17])))
-  refine ⟨hrad_lt, (add_le_add htail hwrong).trans_eq ?_⟩
-  simp only [U, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  ring
-
-private lemma sqrt_inv_add_two_sq (κ : ℕ) :
-    √(((1 / ((κ + 2 : ℕ) : ℚ) ^ 2 : ℚ) : ℝ)) = 1 / ((κ : ℝ) + 2) := by
-  rw [Rat.cast_div, Rat.cast_one, Rat.cast_pow, Rat.cast_natCast, Nat.cast_add, Nat.cast_ofNat,
-    Real.sqrt_div zero_le_one, Real.sqrt_one, Real.sqrt_sq (by positivity)]
-
-/-- Simultaneous satisfiability of every asymptotic parameter hypothesis of
-`exists_hybridQPT_sivp_of_primeSearchLWE` and `exists_hybridQPT_gapSVP_of_primeSearchLWE` in the
-**polynomial-modulus prime** regime with `α ≤ 1 / 2` and non-vacuous sample count
-`m κ = 4 * (κ + 2)`: `n = id`, `q κ = bertrandPrime (2 * (κ + 2) ^ 2) ≤ 4 * (κ + 2) ^ 2`,
-`alphaSq κ = 1 / (κ + 2) ^ 2 ≤ 1 / 4`, `γ_sivp κ = 16 * κ * (κ + 2) * √(log (κ + 3))`,
-`γ_gap κ = 16 * κ * (κ + 2)`, together with an unbounded decoder achieving the search-LWE
-recovery premise eventually for all `β ∈ [√(alphaSq κ) / √2, √(alphaSq κ)]`. -/
-private example :
-    let n : ℕ → ℕ := id
-    let m : ℕ → ℕ := fun κ => 4 * (κ + 2)
-    let q : ℕ → ℕ := fun κ => Cslib.bertrandPrime (2 * ((κ + 2) * (κ + 2)))
-    let alphaSq : ℕ → ℚ := fun κ => 1 / ((κ + 2 : ℕ) : ℚ) ^ 2
-    let γ_sivp : ℕ → ℝ := fun κ => 16 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 3))
-    let γ_gap : ℕ → ℝ := fun κ => 16 * (κ : ℝ) * ((κ : ℝ) + 2)
-    (∀ κ, (q κ).Prime ∧ q κ ≤ 4 * (κ + 2) ^ 2) ∧
-    (∀ κ, alphaSq κ ≤ 1 / 4) ∧
-    ComputableInPolyTime n encUnary encUnary ∧
-    ComputableInPolyTime m encUnary encUnary ∧
-    ComputableInPolyTime q encUnary encNat ∧
-    ComputableInPolyTime alphaSq encUnary encRat ∧
-    (∀ c : ℕ, ∀ᶠ κ in atTop, c * Nat.log 2 (κ + 1) ≤ n κ) ∧
-    (∀ᶠ κ in atTop, alphaSq κ ≤ 1) ∧
-    (∀ᶠ κ in atTop, 2 * √(n κ : ℝ) ≤ √(alphaSq κ : ℝ) * (q κ : ℝ)) ∧
-    (∀ᶠ κ in atTop,
-      8 * (n κ : ℝ) * √(Real.log ((n κ * (m κ + 1) + 1 : ℕ) : ℝ)) ≤
-        √(alphaSq κ : ℝ) * γ_sivp κ) ∧
-    (∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ_gap κ) ∧
-    (∃ W : ℕ → List Bool → ProbComp (List Bool),
-      ∀ᶠ κ in atTop,
-        ∀ β ∈ Set.Icc (√(alphaSq κ : ℝ) / √2) √(alphaSq κ : ℝ),
-          have : Fact (q κ).Prime :=
-            ⟨(Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).1⟩
-          1 - 1 / ((2 : ℝ) ^ 32 * ((n κ * (m κ + 1) : ℕ) : ℝ) ^ 7) ≤
-            (Game.succProbability
-              (PrimeLWE.searchGame (n κ) (m κ) (q κ) (roundedGaussian (q κ) β) (W κ)) : ℝ)) := by
-  intro n m q alphaSq γ_sivp γ_gap
-  have hk2_pt : ComputableInPolyTime (fun κ => κ + 2) encUnary encUnary := unary_add' id' (const 2)
-  have hα_qtr (κ : ℕ) : alphaSq κ ≤ 1 / 4 :=
-    one_div_le_one_div_of_le (by norm_num) (by
-      have h2 : (2 : ℚ) ≤ ((κ + 2 : ℕ) : ℚ) := by exact_mod_cast (by omega : 2 ≤ κ + 2)
-      nlinarith)
-  refine ⟨fun κ => ?_, hα_qtr, id', unary_mul' (const 4) hk2_pt,
-    unary_to_binary.comp (unary_bertrandPrime (unary_mul' (const 2) (unary_mul' hk2_pt hk2_pt))),
-    rat_div' (const 1) (rat_pow' (rat_natCast.comp (unary_to_binary.comp hk2_pt)) (const 2)),
-    fun c => (Nat.eventually_add_mul_log_add_le 0 c 1 Nat.one_lt_two).mono fun _ h => by
-      simpa only [zero_add, n, id_eq] using h,
-    Eventually.of_forall fun κ => (hα_qtr κ).trans (by norm_num),
-    Eventually.of_forall fun κ => ?_, Eventually.of_forall fun κ => ?_,
-    Eventually.of_forall fun κ => ?_,
-    ⟨fun κ => unboundedWordDecoder (n κ) (m κ) (q κ) (4 * (κ + 2) * Nat.log 2 (κ + 2)),
-      (eventually_ge_atTop (2 ^ 17)).mono fun κ hκ β hβ => ?_⟩⟩
-  · obtain ⟨hp, -, hhi⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
-    exact ⟨hp, by nlinarith⟩
-  · have hlo : 2 * ((κ : ℝ) + 2) ^ 2 < (q κ : ℝ) := by
-      have h := (Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).2.1
-      exact_mod_cast (by nlinarith : 2 * (κ + 2) ^ 2 < q κ)
-    have hsk : √(κ : ℝ) ≤ (κ : ℝ) + 2 := Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith⟩
-    rw [sqrt_inv_add_two_sq, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
-    simp only [n, id_eq]
-    nlinarith
-  · have hlog : Real.log ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ) ≤ 4 * Real.log ((κ : ℝ) + 3) := by
-      have hle : ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ) ≤ ((κ : ℝ) + 3) ^ (4 : ℕ) := by
-        exact_mod_cast (show κ * (4 * (κ + 2) + 1) + 1 ≤ (κ + 3) ^ 4 by
-          have h9 : 9 ≤ (κ + 3) ^ 2 := Nat.pow_le_pow_left (by omega : 3 ≤ κ + 3) 2
-          have h4 : (κ + 3) ^ 4 = (κ + 3) ^ 2 * (κ + 3) ^ 2 := by ring
-          nlinarith)
-      simpa only [Real.log_pow, Nat.cast_ofNat] using Real.log_le_log (by positivity) hle
-    have hsr : √(Real.log ((κ * (4 * (κ + 2) + 1) + 1 : ℕ) : ℝ)) ≤
-        2 * √(Real.log ((κ : ℝ) + 3)) :=
-      (Real.sqrt_le_sqrt hlog).trans_eq <| by
-        rw [Real.sqrt_mul (by norm_num), show (4 : ℝ) = 2 ^ 2 by norm_num,
-          Real.sqrt_sq (by norm_num)]
-    rw [sqrt_inv_add_two_sq]
-    simp only [n, m, id_eq, γ_sivp]
-    rw [show 1 / ((κ : ℝ) + 2) * (16 * (κ : ℝ) * ((κ : ℝ) + 2) * √(Real.log ((κ : ℝ) + 3))) =
-        16 * (κ : ℝ) * √(Real.log ((κ : ℝ) + 3)) by
-      field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity]]
-    nlinarith only [hsr, Nat.cast_nonneg (α := ℝ) κ]
-  · rw [sqrt_inv_add_two_sq]
-    simp only [n, id_eq, γ_gap]
-    exact le_of_eq (by field_simp [show (κ : ℝ) + 2 ≠ 0 by positivity])
-  · obtain ⟨hp, hlo, hhi⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
-    have : Fact (q κ).Prime := ⟨hp⟩
-    obtain ⟨hrad, herr⟩ := bertrand_asymp_lwe_err_le
-      (Nat.le_log_of_pow_le Nat.one_lt_two (by omega))
-      (Nat.pow_log_le_self 2 (by omega)) (Nat.lt_pow_succ_log_self Nat.one_lt_two (κ + 2))
-      (by nlinarith) (by nlinarith) (by simpa only [alphaSq, sqrt_inv_add_two_sq] using hβ)
-    have hdec := unboundedWordDecoder_succProb_ge (n := κ) (m := 4 * (κ + 2)) (q := q κ)
-      (rad := 4 * (κ + 2) * Nat.log 2 (κ + 2)) hrad β
-    dsimp only [n, m, id_eq]
-    linarith only [herr, hdec]
-
-private lemma lwe_eq_dim_succProb_le {n q : ℕ} [NeZero q] (χ : PMF (ZMod q)) {M : ℝ≥0∞}
-    (hM : ∀ z, χ z ≤ M) (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
-    (((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun s' =>
-      (PMF.pi fun _ : Fin n => discreteLWESample q s' χ).bind fun X =>
-        (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
-          decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) true) ≤ M ^ n := by
-  have hpi (s' : Fin n → ZMod q) :
-      (PMF.pi fun _ : Fin n => discreteLWESample q s' χ) =
-        (PMF.uniformOfFintype (Matrix (Fin n) (Fin n) (ZMod q))).bind fun A =>
-          (PMF.pi fun _ : Fin n => χ).bind fun e =>
-            PMF.pure fun i => (A i, (A *ᵥ s' + e) i) := by
-    simp only [discreteLWESample, PMF.pi_bind, PMF.pi_uniformOfFintype]
-    refine congrArg _ (funext fun A => ?_)
-    exact (PMF.pi_map (fun _ : Fin n => χ) fun i e => (A i, (A *ᵥ s') i + e)).trans rfl
-  simp_rw [hpi, PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm, PMF.bind_apply]
-  refine (tsum_le_tsum fun A => mul_le_mul_of_nonneg_left ?_ zero_le).trans_eq
-    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
-  let P (b : Fin n → ZMod q) : PMF (Fin n → ZMod q) :=
-    (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (A i, b i)))).map
-      fun raw j => (raw.getD j.val 0 : ZMod q)
-  have hdec (s' b : Fin n → ZMod q) :
-      ((ProbComp.eval (W (List.ofFn fun i => lweSampleToList (A i, b i)))).map fun raw =>
-        decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) true = P b s' := by
-    simp only [P, PMF.map_apply]
-    refine tsum_congr fun raw => ?_
-    have hiff : (true = decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)) ↔
-        (s' = fun j => (raw.getD j.val 0 : ZMod q)) := by
-      rw [eq_comm, decide_eq_true_eq, funext_iff]
-      exact forall_congr' fun _ => eq_comm
-    by_cases h1 : true = decide (∀ j : Fin n, (raw.getD j.val 0 : ZMod q) = s' j)
-    · simp only [h1, hiff.mp h1, ↓reduceIte]
-    · simp only [h1, mt hiff.mpr h1, ↓reduceIte]
-  simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, tsum_fintype, Fintype.card_fun,
-    Fintype.card_fin, ZMod.card, Nat.cast_pow, hdec]
-  calc ∑ s' : Fin n → ZMod q, ((q : ℝ≥0∞) ^ n)⁻¹ *
-        ∑ e : Fin n → ZMod q, (PMF.pi fun _ : Fin n => χ) e * P (A *ᵥ s' + e) s'
-      = ((q : ℝ≥0∞) ^ n)⁻¹ * ∑ s' : Fin n → ZMod q,
-          ∑ b : Fin n → ZMod q, (PMF.pi fun _ : Fin n => χ) (b - A *ᵥ s') * P b s' := by
-        rw [← Finset.mul_sum]
-        congr 1
-        refine Finset.sum_congr rfl fun s' _ =>
-          Fintype.sum_equiv (Equiv.addLeft (A *ᵥ s')) _ _ fun e => by
-            change (PMF.pi fun _ : Fin n => χ) e * P (A *ᵥ s' + e) s' =
-              (PMF.pi fun _ : Fin n => χ) (A *ᵥ s' + e - A *ᵥ s') * P (A *ᵥ s' + e) s'
-            rw [add_sub_cancel_left]
-    _ ≤ ((q : ℝ≥0∞) ^ n)⁻¹ * ∑ s' : Fin n → ZMod q, ∑ b : Fin n → ZMod q, M ^ n * P b s' := by
-        refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s' _ =>
-          Finset.sum_le_sum fun b _ => mul_le_mul_of_nonneg_right ?_ zero_le) zero_le
-        rw [PMF.pi_apply]
-        exact (Finset.prod_le_prod fun _ _ => hM _).trans_eq
-          (by rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin])
-    _ = ((q : ℝ≥0∞) ^ n)⁻¹ * (M ^ n * ∑ b : Fin n → ZMod q, ∑ s' : Fin n → ZMod q, P b s') := by
-        rw [Finset.sum_comm]
-        simp_rw [← Finset.mul_sum]
-    _ = M ^ n := by
-        have hP1 (b : Fin n → ZMod q) : ∑ s' : Fin n → ZMod q, P b s' = 1 := by
-          simpa only [tsum_fintype] using (P b).tsum_coe
-        simp only [hP1, Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-          ZMod.card, nsmul_eq_mul, mul_one, Nat.cast_pow]
-        rw [← mul_assoc, mul_comm (((q : ℝ≥0∞) ^ n)⁻¹), mul_assoc, mul_comm (M ^ n),
-          ENNReal.inv_mul_cancel (pow_ne_zero n (Nat.cast_ne_zero.mpr (NeZero.ne q)))
-            (ENNReal.pow_ne_top (ENNReal.natCast_ne_top q)), one_mul]
-
-/-- Negative witness demonstrating why `m = n` is information-theoretically vacuous on the
-polynomial-modulus prime schedule (`q κ = bertrandPrime (2 * (κ + 2) ^ 2)`,
-`alphaSq κ = 1 / (κ + 2) ^ 2`): for every `κ ≥ 1`, at `β = √(alphaSq κ) = 1 / (κ + 2)`, every
-(even computationally unbounded) list- or word-level search-LWE solver achieves recovery
-probability at most `(5 / 9) ^ κ < 1 - 1 / (2 ^ 32 * (κ * (κ + 1)) ^ 7)`. -/
-private example (κ : ℕ) (hκ : 1 ≤ κ) :
-    let q : ℕ := Cslib.bertrandPrime (2 * ((κ + 2) * (κ + 2)))
-    let alphaSq : ℚ := 1 / ((κ + 2 : ℕ) : ℚ) ^ 2
-    let β : ℝ := √(alphaSq : ℝ)
-    have : Fact q.Prime :=
-      ⟨(Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)).1⟩
-    β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) ∧
-    (∀ W : List (List ℕ × ℕ) → ProbComp (List ℤ),
-      (((PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun s' =>
-        (PMF.pi fun _ : Fin κ =>
-          discreteLWESample q s' (roundedGaussian q β)).bind fun X =>
-          (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
-            decide (∀ j : Fin κ, (raw.getD j.val 0 : ZMod q) = s' j)) true).toReal <
-        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7)) ∧
-    (∀ W : List Bool → ProbComp (List Bool),
-      (Game.succProbability (PrimeLWE.searchGame κ κ q (roundedGaussian q β) W) : ℝ) <
-        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7)) := by
-  intro q alphaSq β
-  obtain ⟨hp, hlo, -⟩ := Cslib.bertrandPrime_spec (B := 2 * ((κ + 2) * (κ + 2))) (by positivity)
-  have : Fact q.Prime := ⟨hp⟩
-  have hβ_eq : β = 1 / ((κ : ℝ) + 2) := sqrt_inv_add_two_sq κ
-  have hβ_pos : 0 < β := hβ_eq ▸ by positivity
-  have hmem : β ∈ Set.Icc (√(alphaSq : ℝ) / √2) √(alphaSq : ℝ) :=
-    ⟨div_le_self hβ_pos.le (Real.one_le_sqrt.mpr (by norm_num)), le_rfl⟩
-  have hmax : ∀ z : ZMod q, roundedGaussian q β z ≤ ENNReal.ofReal (5 / 9) := fun z => by
-    refine (roundedGaussian_apply_le hβ_pos z).trans (ENNReal.ofReal_le_ofReal ?_)
-    have hq_loR : 2 * ((κ : ℝ) + 2) ^ 2 < (q : ℝ) := by
-      have hR : ((2 * ((κ + 2) * (κ + 2)) : ℕ) : ℝ) < (q : ℝ) := Nat.cast_lt.mpr hlo
-      push_cast at hR
-      linarith
-    have hk3 : (3 : ℝ) ≤ (κ : ℝ) + 2 := by exact_mod_cast (by omega : 3 ≤ κ + 2)
-    have h1q : 1 / (q : ℝ) ≤ 1 / 18 :=
-      one_div_le_one_div_of_le (by norm_num) (by nlinarith)
-    have hbq : 6 ≤ β * (q : ℝ) := by
-      rw [hβ_eq, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
-      nlinarith
-    have h3bq : 3 / (β * (q : ℝ)) ≤ 1 / 2 := by
-      rw [div_le_div_iff₀ (by positivity) two_pos]
-      linarith
-    linarith
-  have hlist (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
-      (((PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun s' =>
-        (PMF.pi fun _ : Fin κ =>
-          discreteLWESample q s' (roundedGaussian q β)).bind fun X =>
-          (ProbComp.eval (W (List.ofFn fun i => lweSampleToList (X i)))).map fun raw =>
-            decide (∀ j : Fin κ, (raw.getD j.val 0 : ZMod q) = s' j)) true).toReal <
-        1 - 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7) := by
-    have hle := lwe_eq_dim_succProb_le (n := κ) (roundedGaussian q β) hmax W
-    rw [← ENNReal.ofReal_pow (by norm_num)] at hle
-    have htr := ENNReal.toReal_le_of_le_ofReal (by positivity) hle
-    have hpow : (5 / 9 : ℝ) ^ κ ≤ 5 / 9 :=
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) hκ).trans_eq (pow_one _)
-    have hden : (1 : ℝ) ≤ ((κ * (κ + 1) : ℕ) : ℝ) ^ 7 :=
-      one_le_pow₀ (Nat.one_le_cast.mpr (Nat.mul_pos hκ (Nat.succ_pos _)))
-    have hinv : 1 / ((2 : ℝ) ^ 32 * ((κ * (κ + 1) : ℕ) : ℝ) ^ 7) ≤ 1 / (2 : ℝ) ^ 32 :=
-      one_div_le_one_div_of_le (by positivity) (by nlinarith)
-    linarith [show (5 / 9 : ℝ) < 1 - 1 / (2 : ℝ) ^ 32 by norm_num]
-  exact ⟨hmem, hlist, fun W =>
-    lt_of_le_of_lt (succProb_wordSolverToListSolver_ge_primeSearchGame (roundedGaussian q β) W)
-      (hlist (wordSolverToListSolver q W))⟩
 
 end Witnesses

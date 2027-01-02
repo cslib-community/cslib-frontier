@@ -15,6 +15,11 @@ It routes local edges along private tracks between incidence ports in their endp
 Distinct lifted edges meet only at shared endpoints or proper perpendicular crossings, and every triple contact is a shared endpoint.
 The integer period is at most `16 * (|V| + |E| + 1)`, and the vertex fans are orthogonal at degree at most four.
 
+[PeriodicSubdivisionLocality.lean](../../CslibFrontier/Foundations/Geometry/Orthogonal/PeriodicSubdivisionLocality.lean) adapts the cubic refinement called Theorem 2.2 in the [Lean companion](https://github.com/edemaine/lean-trominoes/blob/96661a4d0aec857da619478f5f6ac0e3b4011f9c/LeanTrominoes/Graphs/Drawings/Grid/PeriodicGridDrawingCubicRefinementTheorem.lean#L17-L28).
+The corresponding result in arXiv v1 is Lemma 2.2, which states a quadratic bound.
+It refines a planar local polygonal drawing of a graph of maximum degree four to a planar local orthogonal drawing with period at most `84480 * M^3`.
+It preserves the graph, lattice offsets, and rational vertex placements, including for routes with loops or bends on cell seams.
+
 [DegreeThreeFan.lean](../../CslibFrontier/Foundations/Geometry/Orthogonal/DegreeThreeFan.lean) verifies the local square routes used in Lemma 2.3.
 It checks each choice of an unused side and a selected incidence against the full real segments.
 

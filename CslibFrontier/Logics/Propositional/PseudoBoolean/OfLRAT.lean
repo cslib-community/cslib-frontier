@@ -84,10 +84,16 @@ by step (`Cslib.Logic.PL.CNF.checkLRUP_iff_check_toVeriPB`). The back-translatio
   literals left.
 * `Cslib.Logic.PL.VeriPB.hintCount`: the number of hints of kernel steps.
 * `Cslib.Logic.PL.CNF.toVeriPB`: the translation of RUP-only (LRUP) certificates.
+* `Cslib.Logic.PL.CNF.toVeriPBAuxImpl`, `Cslib.Logic.PL.CNF.toVeriPBImpl`: tail-recursive
+  hash-indexed compiled backends for `toVeriPBAux` and `toVeriPB`.
 * `Cslib.Logic.PL.VeriPB.asserting`, `Cslib.Logic.PL.VeriPB.hintTight`: asserting constraints,
   and kernel runs that skip no hint.
 
 ## Main results
+
+* `Cslib.Logic.PL.CNF.toVeriPBAux_eq_toVeriPBAuxImpl`,
+  `Cslib.Logic.PL.CNF.toVeriPB_eq_toVeriPBImpl`: unconditional `@[csimp]` equivalences for
+  compiled hash-indexed backends for LRUP-to-VeriPB translation.
 
 * `Cslib.Logic.PL.VeriPB.propagate_eq_unitStep`, `Cslib.Logic.PL.VeriPB.propagate_toPB`: on a
   constraint of degree `1` on distinct variables, and on every clause on a consistent trail,
@@ -836,6 +842,416 @@ theorem exists_checkRed_iff (φ : CNF ℕ) (obj : Option VeriPB.Objective) :
   refine ⟨fun ⟨_, _, hq, h⟩ => VeriPB.not_satisfiable_cnf_of_checkRed h hq, fun h => ?_⟩
   obtain ⟨cert, hc⟩ := (Cslib.Algorithms.Lean.DPLL.exists_checkLRUP_iff φ).2 h
   exact ⟨_, _, rfl, checkRed_toVeriPB hc obj⟩
+
+/-! ### Compiled hash-indexed backend for `toVeriPBAux` and `toVeriPB` -/
+
+private abbrev RenMap := Std.HashMap ℕ (List (ℤ × ℕ))
+
+private def renameHintsMap (m : RenMap) (hs : List ℕ) : List VeriPB.Hint :=
+  hs.map fun h =>
+    VeriPB.Hint.id (match m.getD h [] with
+      | (_, v) :: _ => v
+      | [] => 0)
+
+private def delKeys : List ℕ → RenMap → List (ℤ × ℕ) → RenMap × List (ℤ × ℕ)
+  | [], m, acc => (m, acc)
+  | k :: ks, m, acc =>
+    match m[k]? with
+    | none => delKeys ks m acc
+    | some xs => delKeys ks (m.erase k) (xs.reverseAux acc)
+
+private def initRenMapLoop : ℤ → List (ℕ × ℕ) → RenMap → RenMap
+  | _, [], m => m
+  | idx, (k, v) :: rest, m =>
+    initRenMapLoop (idx - 1) rest (m.alter k fun
+      | some xs => some ((idx, v) :: xs)
+      | none => some [(idx, v)])
+
+private def initRenIdMapLoop : ℕ → RenMap → RenMap
+  | 0, m => m
+  | i + 1, m => initRenIdMapLoop i (m.insert (i + 1) [((i : ℤ), i + 1)])
+
+private def toVeriPBAuxLoop (m : RenMap) (nextRank : ℤ) (n : ℕ) :
+    List LRAT.IntAction → List VeriPB.Step → VeriPB.Proof
+  | [], acc => ⟨acc.reverse, 0⟩
+  | .addEmpty _ hints :: _, acc =>
+    ⟨acc.reverseAux [.rup (Clause.toPB []) (renameHintsMap m hints.toList)], n⟩
+  | .addRup i c hints :: rest, acc =>
+    let step := VeriPB.Step.rup (Clause.ofDIMACS c.toList).toPB
+      (.neg :: renameHintsMap m hints.toList)
+    let m' := m.alter i fun
+      | some xs => some ((nextRank, n) :: xs)
+      | none => some [(nextRank, n)]
+    toVeriPBAuxLoop m' (nextRank - 1) (n + 1) rest (step :: acc)
+  | .addRat .. :: _, acc => ⟨acc.reverse, 0⟩
+  | .del ids :: rest, acc =>
+    let (m', collected) := delKeys ids.toList m []
+    let deleted := (collected.mergeSort fun a b => decide (a.1 ≤ b.1)).map Prod.snd
+    toVeriPBAuxLoop m' nextRank n rest (.del deleted :: acc)
+
+/-- Tail-recursive `Std.HashMap`-backed compiled backend for `Cslib.Logic.PL.CNF.toVeriPBAux`. -/
+def toVeriPBAuxImpl (ren : List (ℕ × ℕ)) (n : ℕ) (cert : List LRAT.IntAction) : VeriPB.Proof :=
+  let m := initRenMapLoop ((ren.length : ℤ) - 1) ren.reverse
+    (Std.HashMap.emptyWithCapacity ren.length)
+  toVeriPBAuxLoop m (-1) n cert []
+
+/-- Tail-recursive `Std.HashMap`-backed compiled backend for `Cslib.Logic.PL.CNF.toVeriPB`. -/
+def toVeriPBImpl (φ : CNF ℕ) (cert : Array LRAT.IntAction) : VeriPB.Proof :=
+  let len := φ.length
+  let m := initRenIdMapLoop len (Std.HashMap.emptyWithCapacity len)
+  toVeriPBAuxLoop m (-1) (len + 1) cert.toList []
+
+private def RenRep (m : RenMap) (nextRank : ℤ) (ren : List (ℕ × ℕ)) : Prop :=
+  ∃ R : List (ℤ × ℕ × ℕ),
+    R.map (fun e => (e.2.1, e.2.2)) = ren ∧
+    R.Pairwise (fun a b => a.1 < b.1) ∧
+    (∀ e ∈ R, nextRank < e.1) ∧
+    ∀ k, m.getD k [] = (R.filter fun e => e.2.1 == k).map fun e => (e.1, e.2.2)
+
+private theorem renameHintsMap_eq {m : RenMap} {nextRank : ℤ} {ren : List (ℕ × ℕ)}
+    (hrep : RenRep m nextRank ren) (hs : List ℕ) :
+    renameHintsMap m hs = renameHints ren hs := by
+  obtain ⟨R, rfl, -, -, hm⟩ := hrep
+  have hhead : ∀ (R : List (ℤ × ℕ × ℕ)) (h : ℕ),
+      (match (R.filter fun e => e.2.1 == h).map fun e => (e.1, e.2.2) with
+        | (_, v) :: _ => v
+        | [] => 0) = ((R.map fun e => (e.2.1, e.2.2)).lookup h).getD 0 := by
+    intro R h
+    induction R with
+    | nil => rfl
+    | cons e R ih =>
+      obtain ⟨r, k, v⟩ := e
+      by_cases hkh : k = h
+      · subst hkh
+        simp
+      · simp [hkh, List.lookup_cons, beq_false_of_ne (Ne.symm hkh), ih]
+  refine List.map_congr_left fun h _ => ?_
+  rw [hm h]
+  exact congrArg VeriPB.Hint.id (hhead R h)
+
+private theorem alter_renMap_getD {m : RenMap} {R : List (ℤ × ℕ × ℕ)}
+    (hm : ∀ j, m.getD j [] = (R.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2))
+    (idx : ℤ) (k v j : ℕ) :
+    (m.alter k fun
+      | some xs => some ((idx, v) :: xs)
+      | none => some [(idx, v)]).getD j [] =
+      (((idx, k, v) :: R).filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2) := by
+  rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_alter]
+  by_cases hkj : k = j
+  · subst hkj
+    cases hmk : m[k]? with
+    | none =>
+      have hnil : (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) = [] := by
+        simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using (hm k).symm
+      simp [hnil]
+    | some xs =>
+      have hxs : xs = (R.filter fun e => e.2.1 == k).map (fun e => (e.1, e.2.2)) := by
+        simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using hm k
+      simp [hxs]
+  · simp [hkj, ← Std.HashMap.getD_eq_getD_getElem?, hm j]
+
+private theorem renRep_cons {m : RenMap} {nextRank : ℤ} {ren : List (ℕ × ℕ)}
+    (hrep : RenRep m nextRank ren) (i n : ℕ) :
+    RenRep (m.alter i fun
+      | some xs => some ((nextRank, n) :: xs)
+      | none => some [(nextRank, n)]) (nextRank - 1) ((i, n) :: ren) := by
+  obtain ⟨R, rfl, hpw, hlt, hm⟩ := hrep
+  refine ⟨(nextRank, i, n) :: R, rfl, List.pairwise_cons.2 ⟨fun e he => hlt e he, hpw⟩,
+    fun e he => ?_, alter_renMap_getD hm nextRank i n⟩
+  rcases List.mem_cons.1 he with rfl | he
+  · omega
+  · have := hlt e he
+    omega
+
+private theorem perm_filter_cons_contains (R : List (ℤ × ℕ × ℕ)) (k : ℕ) (ks : List ℕ) :
+    (((R.filter fun e => e.2.1 != k).filter fun e => ks.contains e.2.1) ++
+      (R.filter fun e => e.2.1 == k)).Perm
+      (R.filter fun e => (k :: ks).contains e.2.1) := by
+  induction R with
+  | nil => simp
+  | cons e R ih =>
+    by_cases he : e.2.1 = k
+    · have h1 : (e.2.1 != k) = false := by simp [he]
+      have h2 : (e.2.1 == k) = true := by simp [he]
+      have h3 : (k :: ks).contains e.2.1 = true := by simp [he]
+      simp only [List.filter_cons, h1, h2, h3, Bool.false_eq_true, ↓reduceIte]
+      exact (List.perm_middle (l₁ := _) (l₂ := _) (a := e)).trans (ih.cons e)
+    · have h1 : (e.2.1 != k) = true := bne_iff_ne.2 he
+      have h2 : (e.2.1 == k) = false := beq_false_of_ne he
+      have h3 : (k :: ks).contains e.2.1 = ks.contains e.2.1 := by
+        simp [he]
+      simp only [List.filter_cons, h1, h2, h3, Bool.false_eq_true, ↓reduceIte]
+      by_cases hc : ks.contains e.2.1 = true
+      · simp only [hc, ↓reduceIte, List.cons_append]
+        exact ih.cons e
+      · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+        exact ih
+
+private theorem delKeys_spec :
+    ∀ (ks : List ℕ) (R : List (ℤ × ℕ × ℕ)) (m : RenMap) (acc : List (ℤ × ℕ)),
+      (∀ j, m.getD j [] = (R.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)) →
+      let res := delKeys ks m acc
+      let R' := R.filter fun e => !ks.contains e.2.1
+      (∀ j, res.1.getD j [] = (R'.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)) ∧
+        res.2.Perm (((R.filter fun e => ks.contains e.2.1).map fun e => (e.1, e.2.2)) ++ acc)
+  | [], R, m, acc, hm => by
+    simp [delKeys, hm]
+  | k :: ks, R, m, acc, hm => by
+    dsimp only [delKeys]
+    set R₁ := R.filter fun e => e.2.1 != k
+    have hR' : (R.filter fun e => !(k :: ks).contains e.2.1) =
+        R₁.filter fun e => !ks.contains e.2.1 := by
+      simp only [R₁, List.filter_filter]
+      exact List.filter_congr fun e _ => by
+        simp only [List.contains_cons, Bool.not_or, bne]
+        exact Bool.and_comm _ _
+    cases hmk : m[k]? with
+    | none =>
+      have hRk : R.filter (fun e => e.2.1 == k) = [] := by
+        have hnil := hm k
+        rw [Std.HashMap.getD_eq_getD_getElem?, hmk] at hnil
+        exact List.map_eq_nil_iff.1 hnil.symm
+      have hR₁ : R₁ = R :=
+        List.filter_eq_self.2 fun e he => by
+          have := List.filter_eq_nil_iff.1 hRk e he
+          simpa [bne] using this
+      obtain ⟨hm', hp'⟩ := delKeys_spec ks R₁ m acc (by rwa [hR₁])
+      refine ⟨hR' ▸ hm', hp'.trans ?_⟩
+      have hperm := perm_filter_cons_contains R k ks
+      rw [hRk, List.append_nil] at hperm
+      exact (hperm.map _).append_right acc
+    | some xs =>
+      have hxs : xs = (R.filter fun e => e.2.1 == k).map fun e => (e.1, e.2.2) := by
+        simpa [Std.HashMap.getD_eq_getD_getElem?, hmk] using hm k
+      have hm₁ : ∀ j, (m.erase k).getD j [] =
+          (R₁.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2) := by
+        intro j
+        rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_erase]
+        by_cases hkj : k = j
+        · subst hkj
+          have hnil : R₁.filter (fun e => e.2.1 == k) = [] :=
+            List.filter_eq_nil_iff.2 fun e he => by
+              have := (List.mem_filter.1 he).2
+              simpa [bne] using this
+          simp [hnil]
+        · have hflt : R₁.filter (fun e => e.2.1 == j) = R.filter fun e => e.2.1 == j := by
+            simp only [R₁, List.filter_filter]
+            exact List.filter_congr fun e _ => by
+              by_cases hej : e.2.1 = j
+              · subst hej
+                simp [Ne.symm hkj]
+              · simp [beq_false_of_ne hej]
+          simp [hkj, ← Std.HashMap.getD_eq_getD_getElem?, hm j, hflt]
+      obtain ⟨hm', hp'⟩ := delKeys_spec ks R₁ (m.erase k) (xs.reverseAux acc) hm₁
+      refine ⟨hR' ▸ hm', ?_⟩
+      have hrev : (xs.reverseAux acc).Perm (xs ++ acc) := by
+        rw [List.reverseAux_eq]
+        exact (List.reverse_perm xs).append_right acc
+      have h1 := hp'.trans (hrev.append_left _)
+      have h2 :
+          ((R₁.filter fun e => ks.contains e.2.1).map fun e => (e.1, e.2.2)) ++ (xs ++ acc) =
+          (((R₁.filter fun e => ks.contains e.2.1) ++ (R.filter fun e => e.2.1 == k)).map
+            fun e => (e.1, e.2.2)) ++ acc := by
+        rw [hxs, ← List.append_assoc, ← List.map_append]
+      exact h1.trans (h2 ▸ ((perm_filter_cons_contains R k ks).map _).append_right acc)
+
+private theorem eq_of_perm_pairwise_le_lt :
+    ∀ {as bs : List (ℤ × ℕ)}, as.Perm bs →
+      as.Pairwise (fun a b => a.1 ≤ b.1) → bs.Pairwise (fun a b => a.1 < b.1) → as = bs
+  | [], [], _, _, _ => rfl
+  | [], _ :: _, hp, _, _ => by cases hp.length_eq
+  | _ :: _, [], hp, _, _ => by cases hp.length_eq
+  | a :: as, b :: bs, hp, ha, hb => by
+    rw [List.pairwise_cons] at ha hb
+    have hab : a = b := by
+      rcases List.mem_cons.1 (hp.subset List.mem_cons_self) with rfl | ham
+      · rfl
+      · rcases List.mem_cons.1 (hp.symm.subset List.mem_cons_self) with rfl | hbm
+        · rfl
+        · have h1 := hb.1 a ham
+          have h2 := ha.1 b hbm
+          omega
+    subst hab
+    exact congrArg (a :: ·) (eq_of_perm_pairwise_le_lt hp.cons_inv ha.2 hb.2)
+
+private theorem mergeSort_eq_of_perm_pairwise_lt {xs ys : List (ℤ × ℕ)}
+    (hperm : xs.Perm ys) (hys : ys.Pairwise (fun a b => a.1 < b.1)) :
+    xs.mergeSort (fun a b => decide (a.1 ≤ b.1)) = ys := by
+  have hle : (xs.mergeSort fun a b => decide (a.1 ≤ b.1)).Pairwise (fun a b => a.1 ≤ b.1) := by
+    have hpw := List.pairwise_mergeSort (le := fun a b : ℤ × ℕ => decide (a.1 ≤ b.1))
+      (fun a b c h1 h2 => by
+        simp only [decide_eq_true_eq] at h1 h2 ⊢
+        omega)
+      (fun a b => by
+        simp only [Bool.or_eq_true, decide_eq_true_eq]
+        omega) xs
+    exact hpw.imp fun h => of_decide_eq_true h
+  exact eq_of_perm_pairwise_le_lt ((List.mergeSort_perm xs _).trans hperm) hle hys
+
+private theorem toVeriPBAuxLoop_eq :
+    ∀ (cert : List LRAT.IntAction) (m : RenMap) (nextRank : ℤ) (ren : List (ℕ × ℕ)) (n : ℕ)
+      (acc : List VeriPB.Step),
+      RenRep m nextRank ren →
+      toVeriPBAuxLoop m nextRank n cert acc =
+        ⟨acc.reverse ++ (toVeriPBAux ren n cert).steps, (toVeriPBAux ren n cert).conclusion⟩
+  | [], _, _, _, _, acc, _ => by simp [toVeriPBAuxLoop, toVeriPBAux]
+  | .addEmpty _ hints :: _, m, nextRank, ren, n, acc, hrep => by
+    simp [toVeriPBAuxLoop, toVeriPBAux, List.reverseAux_eq, renameHintsMap_eq hrep]
+  | .addRup i c hints :: rest, m, nextRank, ren, n, acc, hrep => by
+    rw [toVeriPBAuxLoop, toVeriPBAuxLoop_eq rest _ _ _ _ _ (renRep_cons hrep i n)]
+    simp [toVeriPBAux, renameHintsMap_eq hrep]
+  | .addRat .. :: _, _, _, _, _, acc, _ => by simp [toVeriPBAuxLoop, toVeriPBAux]
+  | .del ids :: rest, m, nextRank, ren, n, acc, hrep => by
+    obtain ⟨R, rfl, hpw, hlt, hm⟩ := hrep
+    have hd := delKeys_spec ids.toList R m [] hm
+    dsimp only [toVeriPBAuxLoop]
+    set res := delKeys ids.toList m []
+    set R' := R.filter fun e => !ids.toList.contains e.2.1
+    have hrep' : RenRep res.1 nextRank
+        ((R.map fun e => (e.2.1, e.2.2)).filter fun e => !ids.toList.contains e.1) :=
+      ⟨R', by simp [R', List.filter_map, Function.comp_def],
+        hpw.sublist List.filter_sublist, fun e he => hlt e (List.mem_of_mem_filter he), hd.1⟩
+    have hsort : (res.2.mergeSort fun a b => decide (a.1 ≤ b.1)) =
+        (R.filter fun e => ids.toList.contains e.2.1).map fun e => (e.1, e.2.2) := by
+      refine mergeSort_eq_of_perm_pairwise_lt (by simpa using hd.2) ?_
+      exact List.pairwise_map.2 (hpw.sublist List.filter_sublist)
+    rw [hsort, toVeriPBAuxLoop_eq rest res.1 nextRank _ n _ hrep']
+    simp [toVeriPBAux, List.filter_map, Function.comp_def]
+
+private def rankedAcc : ℤ → List (ℕ × ℕ) → List (ℤ × ℕ × ℕ) → List (ℤ × ℕ × ℕ)
+  | _, [], R => R
+  | idx, (k, v) :: rest, R => rankedAcc (idx - 1) rest ((idx, k, v) :: R)
+
+private theorem initRenMapLoop_spec :
+    ∀ (rs : List (ℕ × ℕ)) (idx : ℤ) (R : List (ℤ × ℕ × ℕ)) (m : RenMap),
+      R.Pairwise (fun a b => a.1 < b.1) →
+      (∀ e ∈ R, idx < e.1) →
+      (∀ j, m.getD j [] = (R.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)) →
+      let R' := rankedAcc idx rs R
+      R'.map (fun e => (e.2.1, e.2.2)) = rs.reverse ++ R.map (fun e => (e.2.1, e.2.2)) ∧
+      R'.Pairwise (fun a b => a.1 < b.1) ∧
+      (∀ e ∈ R', idx - rs.length < e.1) ∧
+      ∀ j, (initRenMapLoop idx rs m).getD j [] =
+        (R'.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)
+  | [], idx, R, m, hpw, hlt, hm => by
+    simp only [rankedAcc, initRenMapLoop, List.reverse_nil, List.nil_append, List.length_nil,
+      Nat.cast_zero, sub_zero]
+    exact ⟨trivial, hpw, hlt, hm⟩
+  | (k, v) :: rest, idx, R, m, hpw, hlt, hm => by
+    have hspec := initRenMapLoop_spec rest (idx - 1) ((idx, k, v) :: R) _
+      (List.pairwise_cons.2 ⟨fun e he => hlt e he, hpw⟩)
+      (fun e he => by
+        rcases List.mem_cons.1 he with rfl | he
+        · omega
+        · have := hlt e he
+          omega)
+      (alter_renMap_getD hm idx k v)
+    refine ⟨?_, hspec.2.1, fun e he => ?_, hspec.2.2.2⟩
+    · simpa [rankedAcc] using hspec.1
+    · have := hspec.2.2.1 e he
+      simp only [List.length_cons, Nat.cast_add, Nat.cast_one]
+      omega
+
+/-- Unconditional `@[csimp]` equivalence between `Cslib.Logic.PL.CNF.toVeriPBAux` and its
+tail-recursive `Std.HashMap`-backed backend `Cslib.Logic.PL.CNF.toVeriPBAuxImpl`. -/
+@[csimp] theorem toVeriPBAux_eq_toVeriPBAuxImpl : @toVeriPBAux = @toVeriPBAuxImpl := by
+  funext ren n cert
+  unfold toVeriPBAuxImpl
+  have hspec := initRenMapLoop_spec ren.reverse ((ren.length : ℤ) - 1) []
+    (Std.HashMap.emptyWithCapacity ren.length) List.Pairwise.nil (fun _ h => by cases h)
+    (fun _ => by simp)
+  have hrep : RenRep (initRenMapLoop ((ren.length : ℤ) - 1) ren.reverse
+      (Std.HashMap.emptyWithCapacity ren.length)) (-1) ren := by
+    refine ⟨rankedAcc ((ren.length : ℤ) - 1) ren.reverse [], by simpa using hspec.1,
+      hspec.2.1, fun e he => ?_, hspec.2.2.2⟩
+    have := hspec.2.2.1 e he
+    simp only [List.length_reverse] at this
+    omega
+  rw [toVeriPBAuxLoop_eq cert _ _ _ n [] hrep]
+  simp
+
+private def rankedIdAcc : ℕ → List (ℤ × ℕ × ℕ) → List (ℤ × ℕ × ℕ)
+  | 0, R => R
+  | i + 1, R => rankedIdAcc i (((i : ℤ), i + 1, i + 1) :: R)
+
+private theorem initRenIdMapLoop_spec :
+    ∀ (len : ℕ) (R : List (ℤ × ℕ × ℕ)) (m : RenMap),
+      R.Pairwise (fun a b => a.1 < b.1) →
+      (∀ e ∈ R, (len : ℤ) ≤ e.1) →
+      (∀ e ∈ R, len < e.2.1) →
+      (∀ j, m.getD j [] = (R.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)) →
+      let R' := rankedIdAcc len R
+      R'.map (fun e => (e.2.1, e.2.2)) =
+        ((List.range len).map fun i => (i + 1, i + 1)) ++ R.map (fun e => (e.2.1, e.2.2)) ∧
+      R'.Pairwise (fun a b => a.1 < b.1) ∧
+      (∀ e ∈ R', (-1 : ℤ) < e.1) ∧
+      ∀ j, (initRenIdMapLoop len m).getD j [] =
+        (R'.filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2)
+  | 0, R, m, hpw, hle, _, hm => by
+    refine ⟨by simp [rankedIdAcc], hpw, fun e he => ?_, hm⟩
+    have := hle e he
+    omega
+  | i + 1, R, m, hpw, hle, hkey, hm => by
+    have hm' : ∀ j, (m.insert (i + 1) [((i : ℤ), i + 1)]).getD j [] =
+        ((((i : ℤ), i + 1, i + 1) :: R).filter fun e => e.2.1 == j).map fun e => (e.1, e.2.2) := by
+      intro j
+      rw [Std.HashMap.getD_eq_getD_getElem?, Std.HashMap.getElem?_insert]
+      by_cases hij : i + 1 = j
+      · subst hij
+        have hnil : R.filter (fun e => e.2.1 == i + 1) = [] :=
+          List.filter_eq_nil_iff.2 fun e he => by
+            have := hkey e he
+            simp only [beq_iff_eq]
+            omega
+        simp [hnil]
+      · simp [hij, ← Std.HashMap.getD_eq_getD_getElem?, hm j]
+    have hspec := initRenIdMapLoop_spec i (((i : ℤ), i + 1, i + 1) :: R) _
+      (List.pairwise_cons.2 ⟨fun e he => by
+        have := hle e he
+        omega, hpw⟩)
+      (fun e he => by
+        rcases List.mem_cons.1 he with rfl | he
+        · omega
+        · have := hle e he
+          omega)
+      (fun e he => by
+        rcases List.mem_cons.1 he with rfl | he
+        · dsimp only
+          omega
+        · have := hkey e he
+          omega)
+      hm'
+    refine ⟨?_, hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
+    simpa [rankedIdAcc, List.range_succ] using hspec.1
+
+private theorem lratDB_map_fst_eq_range (φ : CNF ℕ) :
+    (φ.lratDB.map fun e => (e.1, e.1)) = (List.range φ.length).map fun i => (i + 1, i + 1) := by
+  let rec go : ∀ (k : ℕ) (cs : List (Clause ℕ)),
+      ((cs.zipIdx k).map fun e => (e.2 + 1, e.2 + 1)) =
+        (List.range cs.length).map fun i => (i + k + 1, i + k + 1)
+    | _, [] => rfl
+    | k, _ :: cs => by
+      simp only [List.zipIdx_cons, List.map_cons, List.length_cons, List.range_succ_eq_map,
+        List.map_map, Function.comp_def, Nat.zero_add, go (k + 1) cs]
+      congr 1
+      exact List.map_congr_left fun i _ => by
+        simp only [Prod.mk.injEq]
+        omega
+  simpa [lratDB, List.map_map, Function.comp_def] using go 0 φ
+
+/-- Unconditional `@[csimp]` equivalence between `Cslib.Logic.PL.CNF.toVeriPB` and its
+tail-recursive `Std.HashMap`-backed backend `Cslib.Logic.PL.CNF.toVeriPBImpl`. -/
+@[csimp] theorem toVeriPB_eq_toVeriPBImpl : @toVeriPB = @toVeriPBImpl := by
+  funext φ cert
+  unfold toVeriPB toVeriPBImpl
+  have hspec := initRenIdMapLoop_spec φ.length [] (Std.HashMap.emptyWithCapacity φ.length)
+    List.Pairwise.nil (fun _ h => by cases h) (fun _ h => by cases h) (fun _ => by simp)
+  have hrep : RenRep (initRenIdMapLoop φ.length (Std.HashMap.emptyWithCapacity φ.length)) (-1)
+      (φ.lratDB.map fun e => (e.1, e.1)) :=
+    ⟨rankedIdAcc φ.length [], by simpa [lratDB_map_fst_eq_range] using hspec.1,
+      hspec.2.1, hspec.2.2.1, hspec.2.2.2⟩
+  rw [toVeriPBAuxLoop_eq cert.toList _ _ _ (φ.length + 1) [] hrep]
+  simp
 
 end CNF
 

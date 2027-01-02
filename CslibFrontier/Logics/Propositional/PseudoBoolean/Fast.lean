@@ -34,12 +34,12 @@ applies to it unchanged.
   materializes the represented state, runs the reference step `Cslib.Logic.PL.VeriPB.stepTop`
   and converts back, so its semantics is that of the reference by construction. That costs time
   linear in the database, as the reference step does anyway.
-* **The cutting-planes rules** normalize in linear time: the private `toLinearFast` merges the
-  terms on a variable through a hash map of positions instead of
-  `Cslib.Logic.PL.PBConstr.insertCoeff`'s scan, and produces the same list. Saturation, division
-  and weakening renormalize a constraint already in normal form, whose variables are distinct
-  (`Cslib.Logic.PL.PBConstr.nodup_termVar_normalize`): there no terms merge, and the hash map
-  is skipped.
+* **The cutting-planes rules** (`Cslib.Logic.PL.PBConstr.normalize`, `Cslib.Logic.PL.PBConstr.add`,
+  `Cslib.Logic.PL.PBConstr.mul`, `Cslib.Logic.PL.PBConstr.div`,
+  `Cslib.Logic.PL.PBConstr.saturate`, `Cslib.Logic.PL.PBConstr.weaken`, and
+  `Cslib.Logic.PL.PBConstr.negate`) are called directly: their compiled `@[csimp]` backends in
+  `CslibFrontier.Logics.Propositional.PseudoBoolean` merge terms through a hash map in linear time
+  and avoid redundant re-normalization passes in division, saturation, and weakening.
 * **Unit propagation** keeps its trail in a hash set and computes the slack once per
   constraint. Distinct deletion numbers are checked with a hash set.
 
@@ -79,92 +79,6 @@ public section
 
 namespace Cslib.Logic.PL
 
-namespace PBConstr
-
-/-! ### Fast cutting-planes operations -/
-
-/-- `Cslib.Logic.PL.PBConstr.toLinear` with the positions of the variables hashed: linear time
-instead of quadratic. -/
-private def toLinearFast (ts : List (ℕ × Literal ℕ)) : List (ℕ × ℤ) :=
-  (ts.foldr linStep
-    ⟨Std.HashMap.emptyWithCapacity ts.length, Array.emptyWithCapacity ts.length⟩).entries.toList
-
-private theorem toLinearFast_eq (ts : List (ℕ × Literal ℕ)) : toLinearFast ts = toLinear ts := by
-  suffices ∀ init : LinAcc, init.Rep [] → (ts.foldr linStep init).Rep (toLinear ts) from
-    (this _ (LinAcc.Rep.emptyWithCapacity ts.length)).entries_toList
-  induction ts with
-  | nil => exact fun _ h => h
-  | cons t _ ih => exact fun _ h => (ih _ h).linStep t
-
-/-- `Cslib.Logic.PL.PBConstr.normalize` in linear time. -/
-private def normalizeFast (c : PBConstr) : PBConstr :=
-  fromLinear (toLinearFast c.terms) ((c.degree : ℤ) - negSum c.terms)
-
-@[simp] private theorem normalizeFast_eq (c : PBConstr) : c.normalizeFast = c.normalize := by
-  simp [normalizeFast, normalize, toLinearFast_eq]
-
-/-- `Cslib.Logic.PL.PBConstr.normalize` of terms on distinct variables, without merging. -/
-private def normalizeDistinct (c : PBConstr) : PBConstr :=
-  fromLinear (c.terms.map fun t => (termVar t, termCoeff t)).reverse
-    ((c.degree : ℤ) - negSum c.terms)
-
-private theorem normalizeDistinct_eq {c : PBConstr} (h : (c.terms.map termVar).Nodup) :
-    c.normalizeDistinct = c.normalize := by
-  simp [normalizeDistinct, normalize, toLinear_of_nodup h]
-
-/-- `Cslib.Logic.PL.PBConstr.add` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def addFast (c d : PBConstr) : PBConstr :=
-  normalizeFast ⟨c.terms ++ d.terms, c.degree + d.degree⟩
-
-/-- `Cslib.Logic.PL.PBConstr.mul` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def mulFast (k : ℕ) (c : PBConstr) : PBConstr :=
-  normalizeFast ⟨c.terms.map fun t => (k * t.1, t.2), k * c.degree⟩
-
-/-- `Cslib.Logic.PL.PBConstr.div` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def divFast (k : ℕ) (c : PBConstr) : PBConstr :=
-  let n := c.normalizeFast
-  normalizeDistinct ⟨n.terms.map fun t => (ceilDiv t.1 k, t.2), ceilDiv n.degree k⟩
-
-/-- `Cslib.Logic.PL.PBConstr.saturate` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def saturateFast (c : PBConstr) : PBConstr :=
-  let n := c.normalizeFast
-  normalizeDistinct ⟨n.terms.map fun t => (min t.1 n.degree, t.2), n.degree⟩
-
-/-- `Cslib.Logic.PL.PBConstr.weaken` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def weakenFast (v : ℕ) (c : PBConstr) : PBConstr :=
-  let n := c.normalizeFast
-  normalizeDistinct ⟨n.terms.filter (termVar · != v),
-    n.degree - coeffSum (n.terms.filter (termVar · == v))⟩
-
-/-- `Cslib.Logic.PL.PBConstr.negate` through `Cslib.Logic.PL.PBConstr.normalizeFast`. -/
-private def negateFast (c : PBConstr) : PBConstr :=
-  let n := c.normalizeFast
-  ⟨n.terms.map fun t => (t.1, Std.Internal.Sat.Literal.negate t.2), coeffSum n.terms + 1 - n.degree⟩
-
-@[simp] private theorem addFast_eq (c d : PBConstr) : c.addFast d = c.add d := by
-  simp [addFast, add]
-
-@[simp] private theorem mulFast_eq (k : ℕ) (c : PBConstr) : c.mulFast k = c.mul k := by
-  simp [mulFast, mul]
-
-@[simp] private theorem divFast_eq (k : ℕ) (c : PBConstr) : c.divFast k = c.div k := by
-  simp only [divFast, div, normalizeFast_eq]
-  refine normalizeDistinct_eq ?_
-  rw [List.map_map]
-  exact nodup_termVar_normalize c
-
-@[simp] private theorem saturateFast_eq (c : PBConstr) : c.saturateFast = c.saturate := by
-  simp only [saturateFast, saturate, normalizeFast_eq]
-  refine normalizeDistinct_eq ?_
-  rw [List.map_map]
-  exact nodup_termVar_normalize c
-
-@[simp] private theorem weakenFast_eq (v : ℕ) (c : PBConstr) : c.weakenFast v = c.weaken v := by
-  simp only [weakenFast, weaken, normalizeFast_eq]
-  exact normalizeDistinct_eq ((nodup_termVar_normalize c).sublist ((List.filter_sublist).map _))
-
-end PBConstr
-
 namespace VeriPB
 
 open PBConstr
@@ -178,11 +92,11 @@ private def polEvalFast (look : ℕ → Option PBConstr) :
   | [], st => some st
   | .id n :: ops, st => (look n).bind fun c => polEvalFast look ops (c :: st)
   | .lit l :: ops, st => polEvalFast look ops (litAxiom l :: st)
-  | .add :: ops, c₂ :: c₁ :: st => polEvalFast look ops (c₁.addFast c₂ :: st)
-  | .mul (k + 1) :: ops, c :: st => polEvalFast look ops (c.mulFast (k + 1) :: st)
-  | .div (k + 1) :: ops, c :: st => polEvalFast look ops (c.divFast (k + 1) :: st)
-  | .sat :: ops, c :: st => polEvalFast look ops (c.saturateFast :: st)
-  | .weaken v :: ops, c :: st => polEvalFast look ops (c.weakenFast v :: st)
+  | .add :: ops, c₂ :: c₁ :: st => polEvalFast look ops (c₁.add c₂ :: st)
+  | .mul (k + 1) :: ops, c :: st => polEvalFast look ops (c.mul (k + 1) :: st)
+  | .div (k + 1) :: ops, c :: st => polEvalFast look ops (c.div (k + 1) :: st)
+  | .sat :: ops, c :: st => polEvalFast look ops (c.saturate :: st)
+  | .weaken v :: ops, c :: st => polEvalFast look ops (c.weaken v :: st)
   | _, _ => none
 
 private theorem polEvalFast_eq {look : ℕ → Option PBConstr} {db : List (ℕ × PBConstr)}
@@ -267,13 +181,12 @@ private theorem rupHintsFast_eq {look : ℕ → Option PBConstr} {db : List (ℕ
 
 /-- `Cslib.Logic.PL.VeriPB.rup` with the constraint numbers resolved by `look`. -/
 private def rupFast (look : ℕ → Option PBConstr) (c : PBConstr) (hs : List Hint) : Bool :=
-  rupHintsFast look c.negateFast hs ∅
+  rupHintsFast look c.negate hs ∅
 
 private theorem rupFast_eq {look : ℕ → Option PBConstr} {db : List (ℕ × PBConstr)}
     (hl : ∀ n, look n = lookup db n) (c : PBConstr) (hs : List Hint) :
     rupFast look c hs = rup db c hs := by
-  simpa [rupFast, rup, negateFast, negate] using
-    rupHintsFast_eq hl c.negate hs ∅ [] fun _ => by simp
+  simpa [rupFast, rup] using rupHintsFast_eq hl c.negate hs ∅ [] fun _ => by simp
 
 /-! ### Distinct numbers -/
 
@@ -487,7 +400,7 @@ private def stepTopFast (F : List PBConstr) (obj : Option Objective) (f : FState
     | _ => none
   | .step (.rup c hs) =>
     if rupFast f.db.get c hs then
-      some ⟨f.db.push f.s.next c.normalizeFast, f.core, { f.s with next := f.s.next + 1 }⟩
+      some ⟨f.db.push f.s.next c.normalize, f.core, { f.s with next := f.s.next + 1 }⟩
     else none
   | .step (.del ids) =>
     if nodupFast ids && ids.all (fun i => (f.db.get i).isSome) then

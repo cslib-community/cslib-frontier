@@ -37,6 +37,7 @@ public section
 namespace CslibFrontierTests.InvarianceSums
 
 open MeasureTheory ProbabilityTheory Finset Cslib.BitString
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open CslibFrontierTests.InvarianceLipschitz (linearForm linearForm_eq_zero
   multilinearInfluence_linearForm sum_ne_empty_linearForm_sq_le multilinearEval_linearForm signs
   gaussians lipschitzWith_clamp)

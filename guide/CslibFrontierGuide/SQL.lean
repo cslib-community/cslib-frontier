@@ -156,6 +156,11 @@ Counting with `NULL` equal to `NULL` would pair `cy` with the `tmp` department. 
 correct when one input has no `NULL` key
 ({name}`Cslib.SQL.Query.eval_join_eqCols_length_eq_joinSize`); here both inputs have one.
 
+For queries with more than two relations, see
+{ref "relational-gyo-recognition"}[acyclic query recognition] in Finite Relational Queries.
+That development proves the evaluator correct for join-tree queries under set semantics,
+not the SQL bag semantics and nullable keys used here.
+
 # Equivalence
 %%%
 tag := "sql-equivalence"

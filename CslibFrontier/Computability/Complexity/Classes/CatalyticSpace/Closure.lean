@@ -1179,7 +1179,7 @@ private theorem reduceSim_cfgF_bound {kF : ℕ} {StateF : Type} [Fintype StateF]
   have h1L : 1 ≤ Nat.log2 w.length + 1 := Nat.succ_pos _
   have hle := length_eCfg_le_space dF (w.map eBit) r
   have hsim : simSpace dF (w.map eBit) r ≤ cF * (Nat.log2 w.length + 1) := by
-    simpa [dF] using (simSpace_desc eSF eBit tmF w r).le.trans (RunsInSpace.space_le hsp r)
+    simpa [dF] using (simSpace_desc eSF eBit tmF w r).le.trans (space_le_of_runsInSpace hsp r)
   have hlenN : (encNat ((w.map eBit).length + 1)).length ≤ Nat.log2 w.length + 2 := by
     simpa using length_encNat_le_log2_add_two (j := w.length + 1) (N := w.length) le_rfl
   dsimp only [cF_const]

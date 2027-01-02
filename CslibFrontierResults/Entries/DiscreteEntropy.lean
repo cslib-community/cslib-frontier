@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Probability.BinaryEntropy
 import CslibFrontier.Probability.AdditiveChannel.Reverse
+import CslibFrontier.Probability.DifferentialEntropy.Addition
 import CslibFrontier.Probability.DifferentialEntropy.Affine
 import CslibFrontier.Probability.DifferentialEntropy.Extended
 import CslibFrontier.Probability.DifferentialEntropy.Gaussian
@@ -37,6 +38,7 @@ import CslibFrontier.Probability.Entropy.Kernel
 import CslibFrontier.Probability.Entropy.Submodularity
 import CslibFrontier.Probability.Entropy.SubsetCoupling
 import CslibFrontier.Probability.LoomisWhitney
+import CslibFrontier.Probability.MutualInformation.BinaryGaussian
 import CslibFrontier.Probability.MutualInformation.Conditional
 import CslibFrontier.Probability.MutualInformation.Entropy
 import CslibFrontier.Probability.MutualInformation.Prefix
@@ -599,6 +601,64 @@ register_result "relative-entropy-lower-semicontinuity" where
   scope := "Arbitrary filters. Weak convergence on normal Borel spaces when the sum of the \
     limiting laws is weakly regular. Setwise convergence on any measurable space."
 
+register_result "differential-entropy-addition" where
+  title := "Infinite and undefined entropy of sums"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Warning after Example 2.4, addition",
+      locator := "CUP prepublication 2024-08-16, p. 27 (PDF p. 52)" }
+  ]
+  theorems := [
+    Cslib.Probability.exists_extendedDiffEntropy_conv_eq_top,
+    Cslib.Probability.exists_extendedDiffEntropy_sum_eq_none,
+    Cslib.Probability.extendedDiffEntropy_conv_ne_none
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    a8f86a68246023064e7a7c56a649d831bb16acc9 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25762#independent-source-check)."
+  scope := "Independent addition for infinite entropy. Dependence is necessary for undefined sums."
+
+register_result "antipodal-information" where
+  title := "Information and equivocation of antipodal binary signals"
+  topic := "probability"
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 3.4",
+      locator := "CUP prepublication 2024-08-16, pp. 48–49 (PDF pp. 73–74)" }
+  ]
+  theorems := [
+    Cslib.Probability.measureMutualInfo_binaryAntipodal,
+    Cslib.Probability.kernelConditionalEntropy_binaryAntipodal
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    241c64c066b4c98b190c97e2d7b5b855a285d2bd \
+    (https://github.com/cslib-community/cslib-frontier/pull/26185#independent-source-check)."
+  scope := "Fair input and positive variance for the integral. Corrected reading in standard \
+    deviations for every finite prior, H_antipodal(2σ) = H_zero–one(σ). The affine map \
+    y ↦ 2y − 1 doubles the zero–one noise scale, including at zero."
+
+register_result "antipodal-capacity-gap" where
+  title := "Antipodal input losses from binary signalling and a change of prior"
+  topic := "probability"
+  original := true
+  sources := [
+    { paper := PolyanskiyWu2025, theorem := "Example 3.4 and Figure 3.2",
+      locator := "CUP prepublication 2024-08-16, pp. 48–49 (PDF pp. 73–74)" }
+  ]
+  theorems := [
+    Cslib.Probability.log_le_measureMutualInfo_binaryAntipodal_add,
+    Cslib.Probability.measureMutualInfo_binaryAntipodal_lt,
+    Cslib.Probability.measureMutualInfo_binaryAntipodal_add_klDiv
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent AI agent codex-pw-source2 checked commit \
+    241c64c066b4c98b190c97e2d7b5b855a285d2bd \
+    (https://github.com/cslib-community/cslib-frontier/pull/26185#independent-source-check)."
+  scope := "Original refinements of Figure 3.2. At positive noise the Gaussian gap is strict \
+    for every prior and at most half the squared SNR in nats for a fair sign. The output KL loss \
+    holds even at zero noise."
+
 register_result "geometric-entropy" where
   title := "Entropy of the number of failures before a success"
   topic := "probability"
@@ -668,9 +728,9 @@ register_result "binary-gaussian-equivocation" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 checked commit \
-    c6a4ff0ce6dd83abe962701c2d323a8a7570b398 \
-    (https://github.com/cslib-community/cslib-frontier/pull/25487#independent-source-check)."
-  scope := "Monotonicity for finite priors. Posterior almost everywhere and limits for a fair bit."
+    241c64c066b4c98b190c97e2d7b5b855a285d2bd \
+    (https://github.com/cslib-community/cslib-frontier/pull/26185#independent-source-check)."
+  scope := "Two-level posterior for a fair bit. Zero-one monotonicity for finite priors."
 
 
 register_result "mixture-divergence-derivatives" where

@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -118,7 +117,7 @@ structure LHSSignedWordEntry where
 /-- Framed binary encoding of `LHSSignedWordEntry`. -/
 private enc_structure encLHSSignedWordEntry : LHSSignedWordEntry where
   fid : encBits,
-  basis : (encList (encList encNat)),
+  basis : encLHSBasis,
   sigs : (encList encBits)
 
 /-- Oracle state maintained by the word-level co-CDH simulator. -/
@@ -180,7 +179,7 @@ private theorem length_encLHSHashWordEntry (e : LHSHashWordEntry) :
 
 private theorem length_encLHSSignedWordEntry (e : LHSSignedWordEntry) :
     (encLHSSignedWordEntry e).length = 2 * e.fid.length + 1 +
-      (2 * (encList (encList encNat) e.basis).length + 1 + (encList encBits e.sigs).length) := by
+      (2 * (encLHSBasis e.basis).length + 1 + (encList encBits e.sigs).length) := by
   enc_len [encLHSSignedWordEntry_apply]
 
 private theorem length_encLHSSimState (st : LHSSimState) :
@@ -276,7 +275,7 @@ theorem lhsNegWord₀_encode (P : DecodablePairingGroupFamily) (desc : P.G₀.De
     {c : α → LHSSimCaller P} {fid : α → List Bool} {basis : α → List (List ℕ)} {μs : α → List ℕ}
     (hc : ComputableInPolyTime c enc (encLHSSimCaller P))
     (hfid : ComputableInPolyTime fid enc encBits)
-    (hbasis : ComputableInPolyTime basis enc (encList (encList encNat)))
+    (hbasis : ComputableInPolyTime basis enc encLHSBasis)
     (hμs : ComputableInPolyTime μs enc (encList encNat)) :
     ComputableInPolyTime (fun x => lhsSimSignEntries P (c x) (fid x) (basis x) (μs x)) enc
       (encProd (encList encLHSHashWordEntry) (encList encBits)) := by
@@ -311,7 +310,7 @@ insertions (`rev = true`) for permutation equivalence in the simulation proof. -
       else ([], st)
   else
     (lhsSignReqDecoder.decode req.2).elim ([], st) fun basis =>
-      if isValidBasis c.gensEnc.length m basis then
+      if isValidBasis q c.gensEnc.length m basis then
         if st.seenIds.any (· == fid) then
           ([], { st with collided := true })
         else
@@ -361,14 +360,6 @@ private enc_structure encLHSSimSample : LHSSimSample where
     (c : LHSSimCaller P) (req : Bool × List Bool) : StateT LHSSimState ProbComp (List Bool) :=
   fun st => (fun r => lhsSimStep tagDim P c req st r.r1 r.r2 r.fid r.mus) <$>
     lhsSimSample tagDim idLen P c
-
-@[fun_prop] private theorem computableInPolyTime_isValidBasis {α : Type} {enc : α ↪ List Bool}
-    {d m : α → ℕ} {basis : α → List (List ℕ)}
-    (hd : ComputableInPolyTime d enc encUnary)
-    (hm : ComputableInPolyTime m enc encUnary)
-    (hb : ComputableInPolyTime basis enc (encList (encList encNat))) :
-    ComputableInPolyTime (fun x => isValidBasis (d x) (m x) (basis x)) enc encBool := by
-  realize_ppt [isValidBasis]
 
 @[fun_prop] private theorem computableInPolyTime_lhsLookupSimHash {α : Type}
     {enc : α ↪ List Bool} {table : α → List LHSHashWordEntry}
@@ -662,7 +653,7 @@ private theorem lhsSimOracle_preserves_sign_ok (P : DecodablePairingGroupFamily)
     (fid : List Bool) (μs : List ℕ) (basis : List (List ℕ))
     (hfid : fid.length = idLen c.secParam) (hμs : μs.length = tagDim c.secParam)
     (hdec : lhsSignReqDecoder.decode reqB = some basis)
-    (hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true) :
+    (hval : isValidBasis (P.G₀.order c.desc) c.gensEnc.length (tagDim c.secParam) basis = true) :
     LHSSimStepBound P tagDim idLen c₀ k₀ c reqB st
       (encLHSWordBasisSig ⟨fid, (lhsSimSignEntries P c fid basis μs).2⟩,
         { st with
@@ -675,7 +666,7 @@ private theorem lhsSimOracle_preserves_sign_ok (P : DecodablePairingGroupFamily)
   have hspec := lhsSimSignEntries_spec P c fid basis μs c₀ k₀ (hlen c.desc) hblen
   obtain ⟨hHlen, hSigsLen⟩ :=
     lhsSimSignEntries_enc_len_le P tagDim c₀ k₀ hlen c fid basis μs hblen hμs
-  have hencReq : (encList (encList encNat) basis).length = reqB.length :=
+  have hencReq : (encLHSBasis basis).length = reqB.length :=
     congrArg List.length ((lhsSignReqDecoder.decode_eq_some_iff reqB basis).mp hdec)
   let B := encBound₀Fn P c₀ k₀ c.desc
   let M := tagDim c.secParam
@@ -726,7 +717,8 @@ private theorem lhsSimOracle_preserves_sign (P : DecodablePairingGroupFamily)
   | none => exact LHSSimStepBound.refl hinv
   | some basis =>
     simp only [Option.elim_some]
-    by_cases hval : isValidBasis c.gensEnc.length (tagDim c.secParam) basis = true
+    by_cases hval :
+        isValidBasis (P.G₀.order c.desc) c.gensEnc.length (tagDim c.secParam) basis = true
     · simp only [hval, ↓reduceIte]
       by_cases hseen : st.seenIds.any (· == fid) = true
       · simp only [hseen, ↓reduceIte]
@@ -780,14 +772,19 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
 @[expose] def vecSubMod (q : ℕ) (ws sub : List ℕ) : List ℕ :=
   (ws.zip sub).map fun p => if q = 0 then 0 else (p.1 + q - p.2 % q) % q
 
-/-- Deterministic verification check inside the simulator extraction postprocessor. -/
-@[expose] def lhsVerifySim (P : DecodablePairingGroupFamily) (c : LHSSimCaller P)
+/-- Deterministic verification check inside the simulator extraction postprocessor, enforcing the
+same canonical public-key (`LHSWordPublicKey.isValid`), `< q` tagged-vector (`isValid` and
+`isNonzero`), and `P.isElem₀` signature checks as `lhsVerifyPred`. -/
+@[expose] def lhsVerifySim (P : BiDecodablePairingGroupFamily)
+    (c : LHSSimCaller P.toDecodablePairingGroupFamily)
     (hWords : List (List Bool)) (forgery : LHSWordForgery) : Bool :=
-  let hVec := P.G₀.add (c.desc, wordLinearComb₀ P c.desc forgery.vec.data c.gensEnc,
-    wordLinearComb₀ P c.desc forgery.vec.coeff hWords)
+  let hVec := P.G₀.add (c.desc,
+    wordLinearComb₀ P.toDecodablePairingGroupFamily c.desc forgery.vec.data c.gensEnc,
+    wordLinearComb₀ P.toDecodablePairingGroupFamily c.desc forgery.vec.coeff hWords)
   let g₁Word := P.G₁.encode c.desc (P.G₁.generator c.desc)
-  c.gensEnc.all (fun w => P.isElem₀ (c.desc, w)) &&
-    forgery.vec.isValid c.gensEnc.length hWords.length &&
+  LHSWordPublicKey.isValid P c.desc c.gensEnc.length ⟨c.desc, c.gensEnc, c.u₁Word⟩ &&
+    forgery.vec.isValid (P.G₀.order c.desc) c.gensEnc.length hWords.length &&
+    forgery.vec.isNonzero &&
     P.isElem₀ (c.desc, forgery.signature) &&
     decide (P.pairEncoded (c.desc, forgery.signature, g₁Word) =
       P.pairEncoded (c.desc, hVec, c.u₁Word))
@@ -829,23 +826,24 @@ private enc_structure encLHSResolvedTag : LHSResolvedTag where
 
 /-- Combined co-CDH extraction postprocessor mapping `(caller, (forgery, st), cs, es)` to an
 encoded `P.G₀.Carrier caller.desc` word. -/
-@[expose] def lhsExtractFromSim (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
-    (c : LHSSimCaller P) (out : LHSWordForgery × LHSSimState) (cs es : List ℕ) : List Bool :=
+@[expose] def lhsExtractFromSim (P : BiDecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
+    (c : LHSSimCaller P.toDecodablePairingGroupFamily) (out : LHSWordForgery × LHSSimState)
+    (cs es : List ℕ) : List Bool :=
   let m := tagDim c.secParam
   let resolved := (List.range m).map fun j =>
-    lhsResolveTag P c out.2.hashTable out.1.id j cs es
+    lhsResolveTag P.toDecodablePairingGroupFamily c out.2.hashTable out.1.id j cs es
   let hWords := resolved.map LHSResolvedTag.elemWord
   if !(lhsVerifySim P c hWords out.1) || out.2.collided then
     P.G₀.encode c.desc 0
   else
     let signedHits := out.2.signedTable.filter fun e => decide (e.fid = out.1.id)
     let raw :=
-      if signedHits.isEmpty then lhsExtractType1 P c resolved out.1
-      else lhsExtractType2 P c (signedHits.headD ⟨[], [], []⟩) out.1
+      if signedHits.isEmpty then lhsExtractType1 P.toDecodablePairingGroupFamily c resolved out.1
+      else lhsExtractType2 P.toDecodablePairingGroupFamily c (signedHits.headD ⟨[], [], []⟩) out.1
     P.elem₀OrZero c.desc raw
 
 /-- Uniform strict-PPT `CoCDHAdversary` reducing `LHSSecure` to `PrimeOrderGroupFamily.CoCDH`. -/
-@[expose] noncomputable def lhsToCoCDHAdversary (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def lhsToCoCDHAdversary (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) :
     P.G₀.CoCDHAdversary P.G₁ :=
   fun n desc u₀ u₁ v₀ => do
@@ -857,11 +855,11 @@ encoded `P.G₀.Carrier caller.desc` word. -/
     let g₀Word := P.G₀.encode desc (P.G₀.generator desc)
     let gensEnc := (aList.zip bList).map fun ⟨a, b⟩ =>
       P.G₀.add (desc, P.G₀.smul (desc, a, v₀Word), P.G₀.smul (desc, b, g₀Word))
-    let caller : LHSSimCaller P :=
+    let caller : LHSSimCaller P.toDecodablePairingGroupFamily :=
       ⟨n, desc, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩
     let pkWord := encLHSWordPublicKey P.G₀ ⟨desc, gensEnc, u₁Word⟩
-    let out ← ProbOracleComp.runState (adversary n pkWord) (lhsSimOracle tagDim idLen P caller)
-      |>.run ⟨[], [], [], false⟩
+    let out ← ProbOracleComp.runState (adversary n pkWord)
+      (lhsSimOracle tagDim idLen P.toDecodablePairingGroupFamily caller) |>.run ⟨[], [], [], false⟩
     let cs ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
     let es ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
     return (P.decode₀ desc (lhsExtractFromSim P tagDim caller out cs es)).getD 0
@@ -908,9 +906,10 @@ encoded `P.G₀.Carrier caller.desc` word. -/
   realize_ppt [vecSubMod]
 
 @[fun_prop] private theorem computableInPolyTime_lhsVerifySim
-    (P : DecodablePairingGroupFamily) {α : Type} {enc : α ↪ List Bool}
-    {c : α → LHSSimCaller P} {hw : α → List (List Bool)} {fg : α → LHSWordForgery}
-    (hc : ComputableInPolyTime c enc (encLHSSimCaller P))
+    (P : BiDecodablePairingGroupFamily) {α : Type} {enc : α ↪ List Bool}
+    {c : α → LHSSimCaller P.toDecodablePairingGroupFamily} {hw : α → List (List Bool)}
+    {fg : α → LHSWordForgery}
+    (hc : ComputableInPolyTime c enc (encLHSSimCaller P.toDecodablePairingGroupFamily))
     (hhw : ComputableInPolyTime hw enc (encList encBits))
     (hfg : ComputableInPolyTime fg enc encLHSWordForgery) :
     ComputableInPolyTime (fun x => lhsVerifySim P (c x) (hw x) (fg x)) enc encBool := by
@@ -918,7 +917,7 @@ encoded `P.G₀.Carrier caller.desc` word. -/
   have := P.computableInPolyTime_pairEncoded
   have := P.G₁.computableInPolyTime_encode_generator
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
-  realize_ppt [lhsVerifySim, LHSTaggedWord.isValid]
+  realize_ppt [lhsVerifySim]
 
 @[fun_prop] private theorem computableInPolyTime_lhsExtractType1
     (P : DecodablePairingGroupFamily) {α : Type} {enc : α ↪ List Bool}
@@ -942,14 +941,15 @@ encoded `P.G₀.Carrier caller.desc` word. -/
     (ComputableInPolyTime.id' (encIn := P.G₀.encDesc))
   realize_ppt [lhsExtractType2]
 
-private theorem computableInPolyTime_lhsExtractFromSim (P : DecodablePairingGroupFamily)
+private theorem computableInPolyTime_lhsExtractFromSim (P : BiDecodablePairingGroupFamily)
     (tagDim : ℕ → ℕ)
     (hm : ComputableInPolyTime tagDim encUnary encUnary) :
     ComputableInPolyTime
-      (fun p : LHSSimCaller P × ((LHSWordForgery × LHSSimState) × (List ℕ × List ℕ)) =>
+      (fun p : LHSSimCaller P.toDecodablePairingGroupFamily ×
+          ((LHSWordForgery × LHSSimState) × (List ℕ × List ℕ)) =>
         let (c, out, cs, es) := p
         P.elem₀OrZero c.desc (lhsExtractFromSim P tagDim c out cs es))
-      (encProd (encLHSSimCaller P)
+      (encProd (encLHSSimCaller P.toDecodablePairingGroupFamily)
         (encProd (encProd encLHSWordForgery encLHSSimState)
           (encProd (encList encNat) (encList encNat))))
       encBits := by
@@ -1040,7 +1040,7 @@ private theorem isPPTOn_lhsSimCallerRun (P : DecodablePairingGroupFamily) {tagDi
 
 /-- **Word-level uniform strict-PPT certificate** for the simulator and extraction pipeline
 underlying `lhsToCoCDHAdversary` before wrapping output words through `P.decode₀`. -/
-theorem isPPTOn_lhsToCoCDHWord (P : DecodablePairingGroupFamily)
+theorem isPPTOn_lhsToCoCDHWord (P : BiDecodablePairingGroupFamily)
     {dataDim tagDim idLen : ℕ → ℕ}
     (hd : ComputableInPolyTime dataDim encUnary encUnary)
     (hm : ComputableInPolyTime tagDim encUnary encUnary)
@@ -1058,15 +1058,17 @@ theorem isPPTOn_lhsToCoCDHWord (P : DecodablePairingGroupFamily)
         let g₀Word := P.G₀.encode desc (P.G₀.generator desc)
         let gensEnc := (aList.zip bList).map fun ⟨a, b⟩ =>
           P.G₀.add (desc, P.G₀.smul (desc, a, v₀Word), P.G₀.smul (desc, b, g₀Word))
-        let caller : LHSSimCaller P := ⟨n, desc, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩
+        let caller : LHSSimCaller P.toDecodablePairingGroupFamily :=
+          ⟨n, desc, u₀Word, u₁Word, v₀Word, aList, bList, gensEnc⟩
         let pkWord := encLHSWordPublicKey P.G₀ ⟨desc, gensEnc, u₁Word⟩
-        let out ← ProbOracleComp.runState (adversary n pkWord) (lhsSimOracle tagDim idLen P caller)
+        let out ← ProbOracleComp.runState (adversary n pkWord)
+          (lhsSimOracle tagDim idLen P.toDecodablePairingGroupFamily caller)
           |>.run ⟨[], [], [], false⟩
         let cs ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
         let es ← OracleComp.replicate (tagDim n) (P.G₀.sampleExp n desc)
         return P.elem₀OrZero desc (lhsExtractFromSim P tagDim caller out cs es) := by
-  refine (((isPPTOn_lhsSimCaller P dataDim hd).bind
-    (isPPTOn_lhsSimCallerRun P hm hidLen hadv).keep_input).map
+  refine (((isPPTOn_lhsSimCaller P.toDecodablePairingGroupFamily dataDim hd).bind
+    (isPPTOn_lhsSimCallerRun P.toDecodablePairingGroupFamily hm hidLen hadv).keep_input).map
     (computableInPolyTime_lhsExtractFromSim P tagDim hm)).congr fun x => ?_
   dsimp only [lhsSimCallerGen, lhsSimCallerRun]
   simp only [pmf_norm]

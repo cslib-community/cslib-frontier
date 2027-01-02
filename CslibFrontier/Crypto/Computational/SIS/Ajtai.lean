@@ -688,8 +688,7 @@ private theorem eval_replicate_replicate_sampleModNat (n m width q : ℕ) [NeZer
 /-- Exact strict-PPT key generator for `ajtaiSetup P` when every modulus is a power of two
 `P.q κ = 2 ^ w κ`: draws `P.n κ × P.m κ` independent `w κ`-bit unsigned integers and wraps them
 into `P.Input`. -/
-noncomputable def ajtaiSetupPowTwo (w : ℕ → ℕ) (_hq : ∀ κ, P.q κ = 2 ^ w κ) (κ : ℕ) :
-    ProbComp P.Input :=
+noncomputable def ajtaiSetupPowTwo (w : ℕ → ℕ) (κ : ℕ) : ProbComp P.Input :=
   inputOfRows P κ <$>
     OracleComp.replicate (P.n κ) (OracleComp.replicate (P.m κ) (ProbComp.sampleBinaryNat (w κ)))
 
@@ -706,7 +705,7 @@ variable {P}
 /-- For power-of-two moduli `P.q κ = 2 ^ w κ`, `ajtaiSetupPowTwo` samples `ajtaiSetup P κ`
 exactly. -/
 theorem eval_ajtaiSetupPowTwo {w : ℕ → ℕ} (hq : ∀ κ, P.q κ = 2 ^ w κ) (κ : ℕ) :
-    ProbComp.eval (ajtaiSetupPowTwo P w hq κ) = ajtaiSetup P κ := by
+    ProbComp.eval (ajtaiSetupPowTwo P w κ) = ajtaiSetup P κ := by
   rw [ajtaiSetupPowTwo, ajtaiSetup, ProbComp.eval_map,
     eval_replicate_replicate_sampleBinaryNat_eq (hq κ), PMF.map_comp, ProbComp.eval_uniform]
   congr 1 with A : 1
@@ -718,7 +717,7 @@ theorem isPPTOn_ajtaiSetupPowTwo {w : ℕ → ℕ} (hq : ∀ κ, P.q κ = 2 ^ w 
     (hn : ComputableInPolyTime P.n encUnary encUnary)
     (hm : ComputableInPolyTime P.m encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary) :
-    IsPPTOn encUnary P.encInput (ajtaiSetupPowTwo P w hq) := by
+    IsPPTOn encUnary P.encInput (ajtaiSetupPowTwo P w) := by
   rw [isPPTOn_iff_encoded]
   refine ((((isPPTOn_sampleBinaryNat.preprocess hw).replicate hm).replicate hn).map_with
       (f := fun κ rows => delimit (encUnary κ) ++ encList (encList encNat) rows)
@@ -739,7 +738,7 @@ theorem isPPTOn_collisionGame_ajtaiWordHash_powTwo {w : ℕ → ℕ} (hq : ∀ �
     {F : CollisionFinderFor P.Input}
     (hF : IsPPTOn (encProd encUnary P.encInput) (encProd encBits encBits) fun p => F p.1 p.2) :
     IsPPTOn encUnary encBool (fun κ => do
-      let d ← ajtaiSetupPowTwo P w hq κ
+      let d ← ajtaiSetupPowTwo P w κ
       collisionExperiment (ajtaiWordHash P)
         (fun _ d s => s.length == P.m d.secParam) F κ d) :=
   (isPPTOn_ajtaiSetupPowTwo hq hn hm hw).bind_with <|

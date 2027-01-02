@@ -547,7 +547,7 @@ structure CSIFiShCommitInput where
 /-- Encoding of `CSIFiShCommitInput` (`encCSIFiShCommitInput_apply`). -/
 enc_structure encCSIFiShCommitInput (F : GroupActionFamily) : CSIFiShCommitInput F where
   secParam : encUnary, params : F.encDesc,
-  publicKey : (F.encElem params) using ((F.encElem params).injective)
+  publicKey : (F.encElem params)
 
 /-- Commitment-stage output for a CSI-FiSh impersonator: a list of commitments in `F.Elem d` and a
 private bit-string state. -/
@@ -617,9 +617,8 @@ structure CSIFiShEavesdropInput where
 /-- Encoding of `CSIFiShEavesdropInput` (`encCSIFiShEavesdropInput_apply`). -/
 enc_structure encCSIFiShEavesdropInput (F : GroupActionFamily) : CSIFiShEavesdropInput F where
   secParam : encUnary, params : F.encDesc,
-  publicKey : (F.encElem params) using ((F.encElem params).injective),
-  transcripts : (encList (F.encCSIFiShTranscript params)) using
-    ((encList (F.encCSIFiShTranscript params)).injective)
+  publicKey : (F.encElem params),
+  transcripts : (encList (F.encCSIFiShTranscript params))
 
 /-! #### List-encoded parallel verifier, extractor, and Sigma protocol -/
 

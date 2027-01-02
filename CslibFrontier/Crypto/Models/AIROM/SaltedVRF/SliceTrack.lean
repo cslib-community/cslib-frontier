@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+public import CslibFrontier.Crypto.Models.AIROM.SliceTrack
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -22,8 +23,8 @@ This internal module provides generic `ProbOracleComp` slice-forwarding, query-t
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedVRF.bindTrack`: run an oracle program while recording queried slice
-  coordinates in a list.
+* `Cslib.Crypto.AIROM.bindTrack`: re-exported from
+  `CslibFrontier.Crypto.Models.AIROM.SliceTrack`.
 * `Cslib.Crypto.AIROM.SaltedVRF.sliceHandler`: forward queries on slice `(a, pk)` to `X → Out`
   and answer all other queries from a fixed base oracle `H₀`.
 
@@ -52,26 +53,7 @@ section CylinderTrack
 
 variable {D Out : Type}
 
-/-- Run `p` while prepending each queried coordinate to `seen`, then invoke `k`. -/
-@[expose] public def bindTrack {α β : Type} (p : ProbOracleComp (fun _ : D => Out) α)
-    (seen : List D) (k : α → List D → ProbOracleComp (fun _ : D => Out) β) :
-    ProbOracleComp (fun _ : D => Out) β :=
-  match p with
-  | .pure a => k a seen
-  | .liftBind (.inl m) cont =>
-    OracleComp.query (Sum.inl m) >>= fun c => bindTrack (cont c) seen k
-  | .liftBind (.inr q) cont =>
-    OracleComp.query (Sum.inr q) >>= fun r => bindTrack (cont r) (q :: seen) k
-
-private theorem bindTrack_query_bind {α β : Type} (p : D)
-    (cont : Out → ProbOracleComp (fun _ : D => Out) α) (seen : List D)
-    (k : α → List D → ProbOracleComp (fun _ : D => Out) β) :
-    bindTrack (ProbOracleComp.query p >>= cont) seen k =
-      ProbOracleComp.query p >>= fun r => bindTrack (cont r) (p :: seen) k := by
-  change bindTrack (PFunctor.FreeM.liftBind (Sum.inr p)
-    (fun r => PFunctor.FreeM.pure r >>= cont)) seen k = _
-  simp only [bindTrack]
-  rfl
+export Cslib.Crypto.AIROM (bindTrack)
 
 private theorem eval_run_bindTrack_mem {α : Type} [DecidableEq D] (pStar : D)
     (prog : ProbOracleComp (fun _ : D => Out) α) (f : D → Out) :
@@ -316,44 +298,15 @@ public theorem run_bindTrack_simulate_eq_runState {α β : Type}
           (fun q => pure (f q)) =
         ((p.runState fun d l =>
             pure (plantOracle a pk H₀ f d, l ++ [(d, plantOracle a pk H₀ f d)])).run pre) >>=
-          fun z => k₂ z.1 z.2 := by
-  induction p with
-  | pure v =>
-    intro seen pre hseen hk
-    change (k₁ v seen).run (fun q => pure (f q)) =
-      ((ProbOracleComp.runState (pure v) _).run pre) >>= _
-    simpa [runState_pure, StateT.run_pure] using hk v seen pre hseen
-  | liftBind q cont ih =>
-    intro seen pre hseen hk
-    cases q with
-    | inl m =>
-      change ProbComp.unifFin m >>= (fun c => ProbOracleComp.run
-        (bindTrack (ProbOracleComp.simulate (sliceHandler a pk H₀) (cont c)) seen k₁) _) =
-        (ProbComp.unifFin m >>= fun c => (ProbOracleComp.runState (cont c) _).run pre) >>= _
-      rw [bind_assoc]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun c => ih c seen pre hseen hk)
-    | inr d =>
+          fun z => k₂ z.1 z.2 :=
+  AIROM.run_bindTrack_simulate_eq_runState (fun x : X => (a, pk, x))
+    (fun _ _ h => by simpa using h) (sliceHandler a pk H₀) (plantOracle a pk H₀ f) f
+    (fun x => by simp [sliceHandler, plantOracle])
+    (fun d hne => by
       rcases d with ⟨a', pk', x⟩
-      change ProbOracleComp.run (bindTrack (sliceHandler a pk H₀ (a', pk', x) >>= fun r =>
-          ProbOracleComp.simulate (sliceHandler a pk H₀) (cont r)) seen k₁) _ =
-        ((ProbOracleComp.runState (cont (plantOracle a pk H₀ f (a', pk', x))) _).run
-          (pre ++ [((a', pk', x), plantOracle a pk H₀ f (a', pk', x))])) >>= _
-      by_cases h : a' = a ∧ pk' = pk
-      · have hseen' (pStar : X) : decide (pStar ∈ x :: seen) =
-            (pre ++ [((a', pk', x), f x)]).any fun q => decide (q.1 = (a, pk, pStar)) := by
-          simp only [List.mem_cons, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-            Prod.mk.injEq, h.1, h.2, true_and, ← hseen pStar]
-          by_cases hx : pStar = x <;> simp [hx, Ne.symm]
-        simpa [sliceHandler, plantOracle, h, bindTrack_query_bind, run_bind, run_query] using
-          ih (f x) (x :: seen) (pre ++ [((a', pk', x), f x)]) hseen' hk
-      · have hne (pStar : X) : (a', pk', x) ≠ (a, pk, pStar) := fun heq => by
-          obtain ⟨ha, hrest⟩ := Prod.mk.inj heq
-          exact h ⟨ha, (Prod.mk.inj hrest).1⟩
-        have hseen' (pStar : X) : decide (pStar ∈ seen) =
-            (pre ++ [((a', pk', x), H₀ (a', pk', x))]).any fun q =>
-              decide (q.1 = (a, pk, pStar)) := by simp [List.any_append, hne pStar, hseen pStar]
-        simpa [sliceHandler, plantOracle, h, pure_bind, run_bind, run_pure] using
-          ih (H₀ (a', pk', x)) seen (pre ++ [((a', pk', x), H₀ (a', pk', x))]) hseen' hk
+      have h : ¬ (a' = a ∧ pk' = pk) := fun ⟨ha, hpk⟩ => hne x (by simp [ha, hpk])
+      simp [sliceHandler, plantOracle, h])
+    p k₁ k₂
 
 end SliceBridge
 

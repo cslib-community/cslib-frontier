@@ -457,8 +457,7 @@ enc_structure encSingleSecretMultiDDHInput (F : PrimeOrderGroupFamily) :
     SingleSecretMultiDDHInput F where
   secParam : encUnary, groupParameters : F.encDesc,
   leftPublic : (F.encode groupParameters) using (F.encode_injective groupParameters),
-  pairs : (encList (F.encCarrierPair groupParameters)) using
-    ((encList (F.encCarrierPair groupParameters)).injective)
+  pairs : (encList (F.encCarrierPair groupParameters))
 
 /-- A single-secret ($n = 1$) Multi-DDH (I) distinguisher over the family: given the security
 parameter, public group parameters `d`, the shared element `u : F.Carrier d`, and a list of
@@ -990,8 +989,7 @@ structure MultiDDHInput where
 list of encoded secret blocks, each framed except the last (`encMultiDDHInput_apply`). -/
 enc_structure encMultiDDHInput (F : PrimeOrderGroupFamily) : MultiDDHInput F where
   secParam : encUnary, groupParameters : F.encDesc,
-  blocks : (encList (F.encMultiDDHBlock groupParameters)) using
-    ((encList (F.encMultiDDHBlock groupParameters)).injective)
+  blocks : (encList (F.encMultiDDHBlock groupParameters))
 
 /-- Sampling `secretCount` rerandomized Multi-DDH blocks from a `F.DDHInput` runs in uniform
 strict PPT into `F.encMultiDDHInput`. -/

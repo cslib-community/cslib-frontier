@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.LpNorm
 public import CslibFrontier.Foundations.Probability.FinDist
+public import CslibFrontier.Foundations.Probability.FinDistLpMean
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.ConjExponents
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import CslibFrontier.Foundations.Probability.FinDistMeasure
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.MeasureTheory.Integral.Bochner.Set
-import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -43,8 +44,8 @@ Mathlib's `Real.conjExponent` (`p / (p - 1)`, with `0' = 0`), supplemented here 
 
 * `Cslib.Probability.ReverseHypercontractivity.lpMean`: generalized `L^p` mean over a measure `μ`,
   with geometric mean at `p = 0` [MosselOleszkiewiczSen2013, Definition 1.1, p. 3].
-* `Cslib.Probability.ReverseHypercontractivity.finLpMean`: finite-distribution specialization of
-  `lpMean` over `Cslib.Probability.FinDist ℝ α`.
+* `Cslib.Probability.finLpMean`: finite-distribution specialization of `lpMean` over
+  `Cslib.Probability.FinDist ℝ α` (re-exported from `FinDistLpMean.lean`).
 
 ## Main results
 
@@ -607,37 +608,16 @@ theorem lpMean_mul_lpMean_le_integral_mul (μ : Measure α) [IsProbabilityMeasur
 
 end MeasureLpMean
 
-/-! ### Finite-distribution `L^p` mean (`finLpMean`) -/
+/-! ### Finite-distribution `L^p` mean (`finLpMean`) bridges and analysis -/
+
+export Cslib.Probability (finLpMean finLpMean_zero finLpMean_of_ne_zero finLpMean_of_nonneg
+  finLpMean_nonneg finLpMean_pos finLpMean_const finLpMean_one finLpMean_two finLpMean_two_sq
+  finLpMean_rpow finLpMean_indicator_one finLpMean_const_mul_of_pos finLpMean_const_mul
+  finLpMean_neg_inv finLpMean_mono finLpMean_prod finLpMean_rpow_apply expect_mul_le_finLpMean_two)
 
 section FinLpMean
 
 variable {α β : Type*} [Fintype α] [Fintype β]
-
-/-- Generalized **`L^p` mean** on a finite probability space `(α, μ)`
-[MosselOleszkiewiczSen2013, Definition 1.1, p. 3]: `(E_μ[|f|^p]) ^ p⁻¹` for `p ≠ 0`, and the
-geometric mean `exp (E_μ[log f])` for `p = 0`. -/
-noncomputable def finLpMean (μ : FinDist ℝ α) (p : ℝ) (f : α → ℝ) : ℝ :=
-  if p = 0 then Real.exp (μ.expect fun x => Real.log (f x))
-  else (μ.expect fun x => |f x| ^ p) ^ p⁻¹
-
-/-- At `p = 0`, `finLpMean` is the geometric mean `exp (E_μ[log f])`. -/
-@[simp, scoped grind =]
-theorem finLpMean_zero (μ : FinDist ℝ α) (f : α → ℝ) :
-    finLpMean μ 0 f = Real.exp (μ.expect fun x => Real.log (f x)) := by simp [finLpMean]
-
-/-- For `p ≠ 0`, `finLpMean` is `(E_μ[|f|^p]) ^ (1 / p)`. -/
-@[scoped grind =]
-theorem finLpMean_of_ne_zero (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) (f : α → ℝ) :
-    finLpMean μ p f = (μ.expect fun x => |f x| ^ p) ^ p⁻¹ := by simp [finLpMean, hp]
-
-/-- Bridge between Bochner integration against `μ.toPMF.toMeasure` and `FinDist.expect`. -/
-private theorem integral_toPMF_toMeasure [MeasurableSpace α] [MeasurableSingletonClass α]
-    (μ : FinDist ℝ α) (g : α → ℝ) :
-    ∫ x, g x ∂μ.toPMF.toMeasure = μ.expect g := by
-  rw [integral_fintype Integrable.of_finite]
-  refine Finset.sum_congr rfl fun x _ => ?_
-  rw [Measure.real_def, PMF.toMeasure_apply_singleton _ x (measurableSet_singleton x), smul_eq_mul,
-    FinDist.toPMF_apply_toReal]
 
 /-- `lpMean` under `μ.toPMF.toMeasure` coincides with `finLpMean μ`. -/
 theorem lpMean_toPMF_toMeasure_eq_finLpMean [MeasurableSpace α] [MeasurableSingletonClass α]
@@ -645,117 +625,14 @@ theorem lpMean_toPMF_toMeasure_eq_finLpMean [MeasurableSpace α] [MeasurableSing
     lpMean μ.toPMF.toMeasure p f = finLpMean μ p f := by
   by_cases hp : p = 0
   · subst hp
-    rw [lpMean_zero, finLpMean_zero, integral_toPMF_toMeasure]
-  · rw [lpMean_of_ne_zero _ hp, finLpMean_of_ne_zero _ hp, integral_toPMF_toMeasure]
+    rw [lpMean_zero, finLpMean_zero, FinDist.integral_toPMF_toMeasure]
+  · rw [lpMean_of_ne_zero _ hp, finLpMean_of_ne_zero _ hp, FinDist.integral_toPMF_toMeasure]
 
 /-- On the uniform finite distribution and `p ≠ 0`, `finLpMean` agrees with `Cslib.lpNorm`. -/
 theorem finLpMean_uniform_eq_lpNorm [Nonempty α] {p : ℝ} (hp : p ≠ 0) (f : α → ℝ) :
     finLpMean (FinDist.uniform ℝ α) p f = Cslib.lpNorm p f := by
   rw [finLpMean_of_ne_zero _ hp, FinDist.expect_uniform, Cslib.lpNorm,
     Fintype.expect_eq_sum_div_card]
-
-/-- For a nonnegative function and `p ≠ 0`, `finLpMean` needs no absolute values. -/
-theorem finLpMean_of_nonneg (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) {f : α → ℝ}
-    (hf : ∀ x, 0 ≤ f x) : finLpMean μ p f = (μ.expect fun x => f x ^ p) ^ p⁻¹ := by
-  simp only [finLpMean_of_ne_zero μ hp, abs_of_nonneg (hf _)]
-
-/-- `finLpMean` is always nonnegative. -/
-theorem finLpMean_nonneg (μ : FinDist ℝ α) (p : ℝ) (f : α → ℝ) : 0 ≤ finLpMean μ p f := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_nonneg _ p f
-
-scoped grind_pattern finLpMean_nonneg => finLpMean μ p f
-
-/-- Expectation of a strictly positive function under any `FinDist ℝ α` is strictly positive. -/
-private theorem expect_pos_of_pos (μ : FinDist ℝ α) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
-    0 < μ.expect f := by
-  have hex : ∃ x, 0 < μ.pmf x := by
-    by_contra hall
-    push Not at hall
-    have h0 : ∑ x, μ.pmf x = 0 := Finset.sum_eq_zero fun x _ => le_antisymm (hall x) (μ.nonneg x)
-    linarith [μ.sum_eq_one]
-  obtain ⟨x₀, hx₀⟩ := hex
-  exact Finset.sum_pos' (fun x _ => mul_nonneg (μ.nonneg x) (hf x).le)
-    ⟨x₀, Finset.mem_univ x₀, mul_pos hx₀ (hf x₀)⟩
-
-/-- `finLpMean` of a strictly positive function is strictly positive for every `p ∈ ℝ`. -/
-theorem finLpMean_pos (μ : FinDist ℝ α) (p : ℝ) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
-    0 < finLpMean μ p f := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_pos_of_pos _ p hf (fun _ => Integrable.of_finite) (fun _ => Integrable.of_finite)
-
-/-- `finLpMean` of a positive constant is that constant. -/
-@[simp]
-theorem finLpMean_const (μ : FinDist ℝ α) (p : ℝ) {c : ℝ} (hc : 0 < c) :
-    finLpMean μ p (fun _ => c) = c := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_const _ p hc
-
-/-- At `p = 1`, `finLpMean` is `E_μ[|f|]`. -/
-@[simp, scoped grind =]
-theorem finLpMean_one (μ : FinDist ℝ α) (f : α → ℝ) :
-    finLpMean μ 1 f = μ.expect fun x => |f x| := by
-  simp [finLpMean_of_ne_zero μ one_ne_zero]
-
-/-- Raising `finLpMean μ p f` to the `p`-th power recovers `E_μ[|f|^p]` for `p ≠ 0`. -/
-theorem finLpMean_rpow (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) (f : α → ℝ) :
-    finLpMean μ p f ^ p = μ.expect fun x => |f x| ^ p := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean, lpMean_rpow _ hp, integral_toPMF_toMeasure]
-
-/-- For `0 < p`, `finLpMean` of a set indicator is its probability to the power `p⁻¹`. -/
-theorem finLpMean_indicator_one (μ : FinDist ℝ α) {p : ℝ} (hp : 0 < p) (A : Set α) :
-    finLpMean μ p (A.indicator 1) = (μ.prob (· ∈ A)) ^ p⁻¹ := by
-  classical
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean,
-    lpMean_indicator_one _ hp (show MeasurableSet A from trivial) (measure_ne_top _ A)]
-  congr 1
-  rw [← integral_indicator_one (show MeasurableSet A from trivial), integral_toPMF_toMeasure,
-    μ.prob_eq_expect_ite (· ∈ A)]
-  exact μ.expect_congr fun x => by by_cases hx : x ∈ A <;> simp [hx]
-
-/-- Positive homogeneity `finLpMean μ p (c * f) = c * finLpMean μ p f` for `c > 0`, `f > 0`. -/
-theorem finLpMean_const_mul_of_pos (μ : FinDist ℝ α) (p : ℝ) {c : ℝ} (hc : 0 < c) {f : α → ℝ}
-    (hf : ∀ x, 0 < f x) : finLpMean μ p (fun x => c * f x) = c * finLpMean μ p f := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_const_mul_of_pos _ p hc fun _ => ⟨hf, Integrable.of_finite⟩
-
-/-- Absolute homogeneity `finLpMean μ p (c * f) = |c| * finLpMean μ p f` for `p ≠ 0`. -/
-theorem finLpMean_const_mul (μ : FinDist ℝ α) {p : ℝ} (hp : p ≠ 0) (c : ℝ) (f : α → ℝ) :
-    finLpMean μ p (fun x => c * f x) = |c| * finLpMean μ p f := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_const_mul _ hp c f
-
-/-- Reciprocal identity `finLpMean μ (-p) (f⁻¹) = (finLpMean μ p f)⁻¹` for positive `f`. -/
-theorem finLpMean_neg_inv (μ : FinDist ℝ α) (p : ℝ) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
-    finLpMean μ (-p) (fun x => (f x)⁻¹) = (finLpMean μ p f)⁻¹ := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_neg_inv _ p hf
-
-/-- Pointwise monotonicity of `finLpMean` for positive functions and any real exponent `p`. -/
-theorem finLpMean_mono (μ : FinDist ℝ α) (p : ℝ) {f g : α → ℝ} (hf : ∀ x, 0 < f x)
-    (hfg : ∀ x, f x ≤ g x) : finLpMean μ p f ≤ finLpMean μ p g := by
-  let _ : MeasurableSpace α := ⊤
-  rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean]
-  exact lpMean_mono _ p hf hfg (by split_ifs <;> exact ⟨Integrable.of_finite, Integrable.of_finite⟩)
-
-/-- On a product distribution `μ.prod ν`, `finLpMean` equals the iterated `finLpMean`. -/
-theorem finLpMean_prod (μ : FinDist ℝ α) (ν : FinDist ℝ β) (p : ℝ) (f : α × β → ℝ) :
-    finLpMean (μ.prod ν) p f = finLpMean μ p (fun a => finLpMean ν p (fun b => f (a, b))) := by
-  by_cases hp : p = 0
-  · subst hp
-    simp only [finLpMean_zero, Real.log_exp, FinDist.expect_prod]
-  · rw [finLpMean_of_ne_zero _ hp, finLpMean_of_ne_zero _ hp, FinDist.expect_prod]
-    congr 1
-    refine μ.expect_congr fun a => ?_
-    rw [abs_of_nonneg (finLpMean_nonneg ν p _), finLpMean_rpow ν hp]
 
 /-- Monotonicity of `finLpMean` in the exponent `p ≤ q` for positive functions
 [MosselOleszkiewiczSen2013, Section 1.2, p. 3]. -/
@@ -793,7 +670,7 @@ theorem tendsto_finLpMean_zero (μ : FinDist ℝ α) {f : α → ℝ} (hf : ∀ 
     refine hexp.congr' ?_
     filter_upwards [self_mem_nhdsWithin] with p hp
     have hp0 : p ≠ 0 := hp
-    have hMp : 0 < M p := expect_pos_of_pos μ fun x => Real.rpow_pos_of_pos (hf x) p
+    have hMp : 0 < M p := μ.expect_pos_of_pos fun x => Real.rpow_pos_of_pos (hf x) p
     rw [finLpMean_of_nonneg μ hp0 fun x => (hf x).le, Real.rpow_def_of_pos hMp, div_eq_mul_inv]
   exact continuousAt_iff_punctured_nhds.mpr hne
 
@@ -810,7 +687,7 @@ theorem continuous_finLpMean (μ : FinDist ℝ α) {f : α → ℝ} (hf : ∀ x,
       continuous_finsetSum Finset.univ fun x _ =>
         continuous_const.mul (continuous_const.rpow continuous_id fun _ => Or.inl (hf x).ne')
     have hMpos : 0 < μ.expect (fun x => f x ^ p₀) :=
-      expect_pos_of_pos μ fun x => Real.rpow_pos_of_pos (hf x) p₀
+      μ.expect_pos_of_pos fun x => Real.rpow_pos_of_pos (hf x) p₀
     have hcont : ContinuousAt (fun p => (μ.expect fun x => f x ^ p) ^ p⁻¹) p₀ :=
       hM.continuousAt.rpow (continuousAt_inv₀ hp₀) (Or.inl hMpos.ne')
     refine hcont.congr ?_
@@ -826,7 +703,7 @@ theorem finLpMean_mul_finLpMean_le_expect_mul_of_pos (μ : FinDist ℝ α) {p : 
     finLpMean μ p f * finLpMean μ (Real.conjExponent p) g ≤ μ.expect fun x => f x * g x := by
   let _ : MeasurableSpace α := ⊤
   rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean,
-    ← integral_toPMF_toMeasure]
+    ← FinDist.integral_toPMF_toMeasure]
   exact lpMean_mul_lpMean_le_integral_mul_of_pos _ hp0 hp1 hf hg Integrable.of_finite
     Integrable.of_finite Integrable.of_finite
 
@@ -837,7 +714,7 @@ theorem finLpMean_mul_finLpMean_le_expect_mul (μ : FinDist ℝ α) {p : ℝ} (h
     finLpMean μ p f * finLpMean μ (Real.conjExponent p) g ≤ μ.expect fun x => f x * g x := by
   let _ : MeasurableSpace α := ⊤
   rw [← lpMean_toPMF_toMeasure_eq_finLpMean, ← lpMean_toPMF_toMeasure_eq_finLpMean,
-    ← integral_toPMF_toMeasure]
+    ← FinDist.integral_toPMF_toMeasure]
   exact lpMean_mul_lpMean_le_integral_mul _ hp1 hf hg Integrable.of_finite
     (by split_ifs <;> exact Integrable.of_finite) (by split_ifs <;> exact Integrable.of_finite)
 
@@ -917,7 +794,7 @@ theorem expect_finLpMean_le_finLpMean_expect (μ : FinDist ℝ α) (ν : FinDist
     (hp1 : p ≤ 1) {F : α → β → ℝ} (hF : ∀ x y, 0 < F x y) :
     ν.expect (fun y => finLpMean μ p (fun x => F x y)) ≤
       finLpMean μ p (fun x => ν.expect fun y => F x y) := by
-  have havg : ∀ x, 0 < ν.expect fun y => F x y := fun x => expect_pos_of_pos ν (hF x)
+  have havg : ∀ x, 0 < ν.expect fun y => F x y := fun x => ν.expect_pos_of_pos (hF x)
   rcases hp1.eq_or_lt with rfl | hlt
   · simp only [finLpMean_one, abs_of_pos (hF _ _), abs_of_pos (havg _)]
     simp only [FinDist.expect, Finset.mul_sum]
@@ -959,29 +836,6 @@ theorem finLpMean_add_ge (μ : FinDist ℝ α) {p : ℝ} (hp1 : p ≤ 1) {f g : 
     simp only [F, ↓reduceIte, Bool.false_eq_true, Fintype.card_bool, Nat.cast_ofNat]
     ring
   rwa [hlhs, hrhs] at h
-
-/-- Power-scaling identity for `finLpMean`: for any `p, r ∈ ℝ` (including `p = 0` or `r = 0`) and
-positive `f`, `‖f ^ p‖_r = ‖f‖_{p * r} ^ p`. -/
-theorem finLpMean_rpow_apply (μ : FinDist ℝ α) (p r : ℝ) {f : α → ℝ} (hf : ∀ x, 0 < f x) :
-    finLpMean μ r (fun x => f x ^ p) = finLpMean μ (p * r) f ^ p := by
-  by_cases hp : p = 0
-  · subst hp
-    simp [finLpMean_const μ r one_pos]
-  by_cases hr : r = 0
-  · subst hr
-    rw [mul_zero, finLpMean_zero, finLpMean_zero, Real.rpow_def_of_pos (Real.exp_pos _),
-      Real.log_exp]
-    simp only [Real.log_rpow (hf _)]
-    rw [μ.expect_const_mul, mul_comm]
-  · have hpr : p * r ≠ 0 := mul_ne_zero hp hr
-    rw [finLpMean_of_nonneg μ hr fun x => (Real.rpow_pos_of_pos (hf x) p).le,
-      finLpMean_of_nonneg μ hpr fun x => (hf x).le,
-      ← Real.rpow_mul (expect_pos_of_pos μ fun x => Real.rpow_pos_of_pos (hf x) (p * r)).le]
-    have hpow : (fun x => (f x ^ p) ^ r) = fun x => f x ^ (p * r) :=
-      funext fun x => (Real.rpow_mul (hf x).le p r).symm
-    rw [hpow]
-    congr 1
-    field_simp [hp, hr]
 
 /-- **Mixed-norm reverse Minkowski swap inequality** for all `q ≤ p` in `ℝ` and positive
 `F : α → β → ℝ` [MosselOleszkiewiczSen2013, Section 5, p. 14; used in Lemma 5.4]:

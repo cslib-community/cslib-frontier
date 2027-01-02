@@ -32,8 +32,8 @@ and [CookNguyen2010] (Sept. 3, 2008 draft).
   `t2RelTheory`, `t2Theory`, `lindRelTheory`, `lmaxRelTheory`, `natLS2RelStructure`,
   `natLS2Structure`.
 * `isUniversal_basicRelTheory`, `nat_models_basicTheory`, `nat_models_s2Theory`,
-  `nat_models_t2Theory`, `s2Rel_models_lind`, `lindRel_models_pind`, `pind_iff_lind`,
-  `t2Rel_models_s2Rel`, `s2Rel_succ_models_t2Rel`, `t2Rel_models_piB_ind`,
+  `nat_models_t2Theory`, `s2RelTheory_mono`, `s2Rel_models_lind`, `lindRel_models_pind`,
+  `pind_iff_lind`, `t2Rel_models_s2Rel`, `s2Rel_succ_models_t2Rel`, `t2Rel_models_piB_ind`,
   `s2Rel_models_lmax`.
 
 ## References
@@ -113,9 +113,11 @@ abbrev ls2SBEx {n : ℕ} (t : (ls2RelLang R).Term (α ⊕ Fin n))
     (φ : (ls2RelLang R).BoundedFormula α (n + 1)) := ls2BEx (ls2Len t) φ
 end TermCombinators
 
-private lemma snoc_zero {α : Type*} {n} (xs : Fin (n + 1) → α) (a : α) :
+/-- Reading index `0` of `Fin.snoc xs a` returns `xs 0`. -/
+theorem snoc_zero {α : Type*} {n} (xs : Fin (n + 1) → α) (a : α) :
     Fin.snoc (α := fun _ => α) xs a 0 = xs 0 := by rw [← Fin.castSucc_zero, Fin.snoc_castSucc]
-private lemma snoc_one {α : Type*} {n} (xs : Fin (n + 2) → α) (a : α) :
+/-- Reading index `1` of `Fin.snoc xs a` returns `xs 1`. -/
+theorem snoc_one {α : Type*} {n} (xs : Fin (n + 2) → α) (a : α) :
     Fin.snoc (α := fun _ => α) xs a 1 = xs 1 := by rw [← Fin.castSucc_one, Fin.snoc_castSucc]
 
 section StructureOps
@@ -745,20 +747,31 @@ theorem basic_not_le_iff_lt (x y : M) : ¬ (x ≤ₘ y) ↔ y <ₘ x :=
   ⟨fun h => (basic_le_total (R := R) x y).elim
      (fun hyx => ⟨hyx, fun e => h (e ▸ basic_le_refl _)⟩) (absurd · h),
    fun ⟨hyx, hne⟩ hxy => hne (basic_le_antisymm hyx hxy)⟩
-private lemma basic_len_double {x : M} (hx : x ≠ z₀) :
+/-- For `x ≠ 0`, `|2x| = S(|x|)` and `|S(2x)| = S(|x|)` in every model of `BASIC`. -/
+theorem basic_len_double {x : M} (hx : x ≠ z₀) :
     lenₘ (t₀ *ₘ x) = Sₘ (lenₘ x) ∧ lenₘ (Sₘ (t₀ *ₘ x)) = Sₘ (lenₘ x) := by
   simpa [hx] using bx (R := R) 9 rfl ![x]
 private lemma basic_one_smash_double {a : M} (ha : a ≠ z₀) :
     o₀ #ₘ (t₀ *ₘ a) = t₀ *ₘ (o₀ #ₘ a) ∧ o₀ #ₘ Sₘ (t₀ *ₘ a) = t₀ *ₘ (o₀ #ₘ a) := by
   simpa [ha] using bx (R := R) 14 rfl ![a]
-private lemma basic_smash_congr_len {a b c : M} (h : lenₘ a = lenₘ b) : a #ₘ c = b #ₘ c := by
+/-- Smash depends only on binary length in its first argument (`BASIC` axiom 15). -/
+theorem basic_smash_congr_len {a b c : M} (h : lenₘ a = lenₘ b) : a #ₘ c = b #ₘ c := by
   simpa [h, Matrix.cons_val_two] using bx (R := R) 15 rfl ![a, b, c]
-private lemma basic_add_le_add_iff_right (a b c : M) : a ≤ₘ b ↔ a +ₘ c ≤ₘ b +ₘ c := by
+/-- Multiplicativity of smash in binary length (`BASIC` axiom 16). -/
+theorem basic_smash_add_len {a b c d : M} (h : lenₘ a = lenₘ b +ₘ lenₘ c) :
+    a #ₘ d = (b #ₘ d) *ₘ (c #ₘ d) := by
+  simpa [h, Matrix.cons_val_two, Matrix.cons_val_three] using bx (R := R) 16 rfl ![a, b, c, d]
+/-- Bidirectional right-addition monotonicity (`BASIC` axiom 25). -/
+theorem basic_add_le_add_iff_right (a b c : M) : a ≤ₘ b ↔ a +ₘ c ≤ₘ b +ₘ c := by
   simpa [Matrix.cons_val_two] using bx (R := R) 25 rfl ![a, b, c]
+/-- Left distributivity of multiplication over addition (`BASIC` axiom 29). -/
+theorem basic_mul_add (a b c : M) : a *ₘ (b +ₘ c) = a *ₘ b +ₘ a *ₘ c := by
+  simpa [Matrix.cons_val_two] using bx (R := R) 29 rfl ![a, b, c]
 private lemma basic_mul_le_mul_iff_left {a : M} (ha : o₀ ≤ₘ a) (b c : M) :
     a *ₘ b ≤ₘ a *ₘ c ↔ b ≤ₘ c := by
   simpa [ha, Matrix.cons_val_two] using bx (R := R) 30 rfl ![a, b, c]
-private lemma basic_succ_add (a b : M) : Sₘ a +ₘ b = Sₘ (a +ₘ b) := by
+/-- `S(a) + b = S(a + b)` in every model of `BASIC`. -/
+theorem basic_succ_add (a b : M) : Sₘ a +ₘ b = Sₘ (a +ₘ b) := by
   rw [basic_add_comm, basic_add_succ, basic_add_comm]
 /-- `a ≤ a + b` in every model of `BASIC`. -/
 theorem basic_le_add_right (a b : M) : a ≤ₘ a +ₘ b := by
@@ -766,9 +779,44 @@ theorem basic_le_add_right (a b : M) : a ≤ₘ a +ₘ b := by
   rwa [basic_zero_add, basic_add_comm b a] at h
 private lemma basic_le_of_eq {x y : M} (h : x = y) : x ≤ₘ y :=
   Eq.subst (motive := (x ≤ₘ ·)) h (basic_le_refl x)
-private lemma basic_add_right_cancel {a b c : M} (h : a +ₘ c = b +ₘ c) : a = b :=
+/-- Right cancellation for `+` in every model of `BASIC`. -/
+theorem basic_add_right_cancel {a b c : M} (h : a +ₘ c = b +ₘ c) : a = b :=
   basic_le_antisymm ((basic_add_le_add_iff_right a b c).mpr (basic_le_of_eq h))
     ((basic_add_le_add_iff_right b a c).mpr (basic_le_of_eq h.symm))
+/-- Injectivity of successor `S` in every model of `BASIC`. -/
+theorem basic_succ_inj {a b : M} (h : Sₘ a = Sₘ b) : a = b :=
+  basic_add_right_cancel (R := R) (by rwa [basic_add_one, basic_add_one])
+/-- `|S(2x)| = S(|x|)` for every `x` in every model of `BASIC`. -/
+@[simp, scoped grind =]
+theorem basic_len_succ_two_mul (x : M) : lenₘ (Sₘ (t₀ *ₘ x)) = Sₘ (lenₘ x) := by
+  by_cases hx : x = z₀
+  · rw [hx, basic_mul_zero, basic_len_one, basic_len_zero]
+  · exact (basic_len_double (R := R) hx).2
+/-- `|x| < |y| → x ≤ y` in every model of `BASIC`. -/
+theorem basic_le_of_len_lt {x y : M} (h : lenₘ x <ₘ lenₘ y) : x ≤ₘ y :=
+  (basic_le_total (R := R) x y).elim
+    (fun hyx => absurd (basic_len_mono (R := R) hyx)
+      ((basic_not_le_iff_lt (R := R) _ _).mpr h)) id
+/-- Transitivity `a < b → b ≤ c → a < c` in every model of `BASIC`. -/
+theorem basic_lt_of_lt_of_le {a b c : M} (h1 : a <ₘ b) (h2 : b ≤ₘ c) : a <ₘ c :=
+  ⟨basic_le_trans h1.1 h2, fun e => h1.2 (basic_le_antisymm h1.1 (e ▸ h2))⟩
+/-- Transitivity `a ≤ b → b < c → a < c` in every model of `BASIC`. -/
+theorem basic_lt_of_le_of_lt {a b c : M} (h1 : a ≤ₘ b) (h2 : b <ₘ c) : a <ₘ c :=
+  ⟨basic_le_trans h1 h2.1, fun e => h2.2 (basic_le_antisymm h2.1 (e ▸ h1))⟩
+/-- `a < S(b) → a ≤ b` in every model of `BASIC`. -/
+theorem basic_le_of_lt_succ {a b : M} (h : a <ₘ Sₘ b) : a ≤ₘ b :=
+  (basic_le_total (R := R) a b).elim (fun hba => by
+    by_cases hab : b = a
+    · exact hab ▸ basic_le_refl b
+    · exact absurd ((basic_lt_iff_succ_le (R := R) b a).mp ⟨hba, hab⟩)
+        ((basic_not_le_iff_lt (R := R) _ _).mpr h)) id
+/-- `a < S(a)` in every model of `BASIC`. -/
+theorem basic_lt_succ_self (a : M) : a <ₘ Sₘ a :=
+  (basic_lt_iff_succ_le (R := R) a (Sₘ a)).mpr (basic_le_refl _)
+/-- `1 ≤ 1 # w` in every model of `BASIC`. -/
+theorem basic_one_le_one_smash (w : M) : o₀ ≤ₘ o₀ #ₘ w :=
+  (basic_one_le_iff_ne_zero _).mpr fun h0 =>
+    basic_succ_ne_zero _ (by simpa only [basic_len_smash, basic_len_zero] using congrArg lenₘ h0)
 private lemma symm_mono {op : M → M → M} (hcomm : ∀ a b, op a b = op b a)
     (hL : ∀ a b c, a ≤ₘ b → op a c ≤ₘ op b c) {a₁ a₂ b₁ b₂ : M}
     (ha : a₁ ≤ₘ a₂) (hb : b₁ ≤ₘ b₂) : op a₁ b₁ ≤ₘ op a₂ b₂ :=
@@ -797,11 +845,9 @@ private lemma basic_one_smash_one : (o₀ : M) #ₘ o₀ = t₀ := by
   have h2eq : (t₀ : M) = t₀ *ₘ o₀ := (basic_mul_one _).symm
   have hlen : lenₘ (t₀ : M) = lenₘ (o₀ : M) +ₘ lenₘ (o₀ : M) := by
     rw [h2eq, (basic_len_double h1ne).1, basic_len_one, basic_add_one]
-  have h17 : (t₀ : M) #ₘ o₀ = ((o₀ : M) #ₘ o₀) *ₘ (o₀ #ₘ o₀) := by
-    simpa [hlen, Matrix.cons_val_two] using bx (R := R) 16 rfl ![(t₀ : M), o₀, o₀, o₀]
+  have h17 : (t₀ : M) #ₘ o₀ = ((o₀ : M) #ₘ o₀) *ₘ (o₀ #ₘ o₀) := basic_smash_add_len (R := R) hlen
   rw [basic_smash_comm t₀ o₀, h2eq, (basic_one_smash_double h1ne).1, basic_mul_comm t₀] at h17
-  have h1le : o₀ ≤ₘ (o₀ : M) #ₘ o₀ := (basic_one_le_iff_ne_zero _).mpr fun h0 =>
-    basic_succ_ne_zero _ (by simpa only [basic_len_smash, basic_len_zero] using congrArg lenₘ h0)
+  have h1le : o₀ ≤ₘ (o₀ : M) #ₘ o₀ := basic_one_le_one_smash o₀
   exact basic_le_antisymm ((basic_mul_le_mul_iff_left h1le _ _).mp (basic_le_of_eq h17.symm))
     ((basic_mul_le_mul_iff_left h1le _ _).mp (basic_le_of_eq h17))
 private lemma basic_half_cases {x : M} (hx : x ≠ z₀) {P : Prop}
@@ -852,17 +898,74 @@ theorem basic_smash_le_smash {a₁ a₂ b₁ b₂ : M} (ha : a₁ ≤ₘ a₂) (
           ← basic_add_one (R := R) (lenₘ x *ₘ lenₘ c)] at hlen
         have hmul := (basic_add_le_add_iff_right _ _ _).mpr hlen
         rwa [basic_mul_comm (lenₘ y), basic_mul_comm (lenₘ x)] at hmul) ha hb
-private lemma basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
+/-- Halving `z` when `S(m) ≤ |a|` and `|z| + m = |a|` shifts the length sum and halves `1 # z`. -/
+theorem basic_half_len_step {a m z : M} (hsm : Sₘ m ≤ₘ lenₘ a) (hlen : lenₘ z +ₘ m = lenₘ a) :
     lenₘ (halfₘ z) +ₘ Sₘ m = lenₘ a ∧ o₀ #ₘ z = t₀ *ₘ (o₀ #ₘ halfₘ z) := by
   have hz0 : z ≠ z₀ := fun hz => by
     rw [hz, basic_len_zero, basic_zero_add] at hlen
     exact ((basic_lt_iff_succ_le _ _).mpr (hlen ▸ hsm)).2 rfl
   exact ⟨by rw [basic_add_succ, ← basic_succ_add, ← basic_len_eq_succ_len_half hz0, hlen],
     basic_one_smash_eq_two_mul_half hz0⟩
-private lemma basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
+/-- If `|z| + |a| = |a|`, then `1 # z = 1` in every model of `BASIC`. -/
+theorem basic_one_smash_eq_one_of_add_len {a z : M} (hlen : lenₘ z +ₘ lenₘ a = lenₘ a) :
     o₀ #ₘ z = o₀ := by
   have hlenz : lenₘ z = z₀ := basic_add_right_cancel (hlen.trans (basic_zero_add _).symm)
   rw [basic_smash_comm, basic_smash_congr_len (hlenz.trans basic_len_zero.symm), basic_zero_smash]
+/-- `|a| ≤ |b| → 1 # a ≤ 1 # b` in every model of `BASIC`. -/
+theorem basic_one_smash_le_of_len_le {a b : M} (h : lenₘ a ≤ₘ lenₘ b) :
+    o₀ #ₘ a ≤ₘ o₀ #ₘ b := by
+  rw [basic_smash_comm o₀ a, basic_smash_comm o₀ b]
+  by_cases heq : lenₘ a = lenₘ b
+  · exact basic_smash_congr_len (R := R) heq ▸ basic_le_refl _
+  · exact basic_le_of_len_lt (R := R) (by
+      rw [basic_len_smash, basic_len_smash, basic_len_one, basic_mul_one, basic_mul_one]
+      exact ⟨basic_add_one (R := R) (lenₘ a) ▸
+        basic_add_one (R := R) (lenₘ b) ▸
+        basic_add_le_add h (basic_le_refl o₀), fun e => heq (basic_succ_inj (R := R) e)⟩)
+/-- Left strict addition monotonicity `a < b → c + a < c + b` in every model of `BASIC`. -/
+theorem basic_add_lt_add_left {a b c : M} (h : a <ₘ b) : c +ₘ a <ₘ c +ₘ b :=
+  ⟨basic_add_le_add (basic_le_refl c) h.1, fun e => h.2 (basic_add_right_cancel (R := R)
+    (by rwa [basic_add_comm a c, basic_add_comm b c]))⟩
+/-- Uniqueness of Euclidean division in every model of `BASIC`. -/
+theorem basic_divMod_unique {p q₁ q₂ r₁ r₂ : M} (hr₁ : r₁ <ₘ p) (hr₂ : r₂ <ₘ p)
+    (heq : q₁ *ₘ p +ₘ r₁ = q₂ *ₘ p +ₘ r₂) : q₁ = q₂ ∧ r₁ = r₂ := by
+  have hle : ∀ a b ra rb : M, ra <ₘ p → rb <ₘ p → a *ₘ p +ₘ ra = b *ₘ p +ₘ rb → a ≤ₘ b :=
+    fun a b ra rb _ hrb h => Classical.byContradiction fun hna => by
+      have hba : Sₘ b ≤ₘ a := (basic_lt_iff_succ_le (R := R) b a).mp
+        ((basic_not_le_iff_lt (R := R) a b).mp hna)
+      have h2 : b *ₘ p +ₘ p ≤ₘ a *ₘ p +ₘ ra := by
+        have hm := basic_mul_le_mul (R := R) hba (basic_le_refl p)
+        rw [basic_mul_comm (Sₘ b), basic_mul_succ, basic_mul_comm p b] at hm
+        exact basic_le_trans hm (basic_le_add_right (a *ₘ p) ra)
+      exact (basic_lt_of_lt_of_le (basic_add_lt_add_left hrb) h2).2 h.symm
+  have hq : q₁ = q₂ := basic_le_antisymm (hle q₁ q₂ r₁ r₂ hr₁ hr₂ heq)
+    (hle q₂ q₁ r₂ r₁ hr₂ hr₁ heq.symm)
+  refine ⟨hq, basic_add_right_cancel (R := R) (c := q₁ *ₘ p) ?_⟩
+  rw [basic_add_comm r₁, basic_add_comm r₂, heq, hq]
+/-- Doubling the divisor in Euclidean division halves the quotient (`BASIC`). -/
+theorem basic_divMod_double {X p q r : M} (hr : r <ₘ p) (hX : X = q *ₘ p +ₘ r) :
+    ∃ r' : M, r' <ₘ t₀ *ₘ p ∧ X = halfₘ q *ₘ (t₀ *ₘ p) +ₘ r' := by
+  set hq := halfₘ q
+  rcases (basic_half_eq_iff (R := R) q hq).mp rfl with hev | hod
+  · refine ⟨r, basic_lt_of_lt_of_le hr (basic_two_mul (R := R) p ▸
+      basic_le_add_right p p), ?_⟩
+    rw [basic_mul_assoc, basic_mul_comm hq t₀, hev, hX]
+  · refine ⟨p +ₘ r, basic_two_mul (R := R) p ▸ basic_add_lt_add_left hr, ?_⟩
+    rw [hX, ← hod, basic_mul_comm (Sₘ (t₀ *ₘ hq)), basic_mul_succ, basic_mul_comm p (t₀ *ₘ hq),
+      ← basic_add_assoc, basic_mul_assoc hq t₀ p, basic_mul_comm hq t₀]
+/-- `⌊(a + 2b) / 2⌋ = ⌊a / 2⌋ + b` and parity preservation in every model of `BASIC`. -/
+theorem basic_half_add_two_mul (a b : M) :
+    halfₘ (a +ₘ t₀ *ₘ b) = halfₘ a +ₘ b ∧
+      ((a +ₘ t₀ *ₘ b = Sₘ (t₀ *ₘ halfₘ (a +ₘ t₀ *ₘ b))) ↔ a = Sₘ (t₀ *ₘ halfₘ a)) := by
+  have hh : halfₘ (a +ₘ t₀ *ₘ b) = halfₘ a +ₘ b :=
+    (basic_half_eq_iff (R := R) (a +ₘ t₀ *ₘ b) (halfₘ a +ₘ b)).mpr (by
+      rw [basic_mul_add]
+      rcases (basic_half_eq_iff (R := R) a (halfₘ a)).mp rfl with h | h
+      · exact Or.inl (by rw [h])
+      · exact Or.inr (by rw [← basic_succ_add, h]))
+  refine ⟨hh, ?_⟩
+  rw [hh, basic_mul_add, ← basic_succ_add]
+  exact ⟨fun h => basic_add_right_cancel (R := R) h, fun h => congrArg (· +ₘ t₀ *ₘ b) h⟩
 end BasicModelProps
 
 private abbrev kVar {k n} : (ls2RelLang R).Term ((Unit ⊕ Fin (k + 1)) ⊕ Fin n) :=
@@ -894,6 +997,12 @@ private lemma lind_le_len {i k} {M : Type*} [(ls2RelLang R).Structure M]
     (fun m hm => (hreal _).mpr fun hsm => hstep m hsm
       ((hreal m).mp hm (basic_le_trans (basic_le_succ_of_le (basic_le_refl m)) hsm))) a)
     (basic_le_refl _)
+/-- Monotonicity of `s2RelTheory R`: every model of `S^j_2(R)` models `S^i_2(R)` for `i ≤ j`. -/
+theorem s2RelTheory_mono {i j : ℕ} (hij : i ≤ j) {M : Type*} [(ls2RelLang R).Structure M]
+    [hM : M ⊨ s2RelTheory R j] : M ⊨ s2RelTheory R i :=
+  Theory.Model.union (Theory.Model.mono hM Set.subset_union_left)
+    ⟨fun _ ⟨k, φ, hφ, h⟩ => (Theory.model_iff _).mp hM _
+      (Set.mem_union_right _ ⟨k, φ, hφ.mono hij, h⟩)⟩
 /-- **Buss (1986) §2.4 Theorem 6 (forward)**: `S^i_2(R) ⊨ Σ^b_i(R)-LIND` for every `i ≥ 0`. -/
 theorem s2Rel_models_lind {i} {M : Type*} [(ls2RelLang R).Structure M] [hM : M ⊨ s2RelTheory R i] :
     M ⊨ lindRelTheory R i := by
@@ -936,9 +1045,8 @@ private lemma lindToPind_step {M : Type*} [(ls2RelLang R).Structure M] [M ⊨ ba
   let w := o₀ #ₘ z'
   have hz'a : z' ≤ₘ a := basic_le_trans (basic_half_le z) hza
   have hleW (u : M) : u ≤ₘ u *ₘ w := by
-    have hw1 : o₀ ≤ₘ w := (basic_one_le_iff_ne_zero w).mpr fun hw0 => basic_succ_ne_zero _
-      (by simpa only [w, basic_len_smash, basic_len_zero] using congrArg lenₘ hw0)
-    simpa only [basic_mul_one] using basic_mul_le_mul (R := R) (basic_le_refl u) hw1
+    simpa only [basic_mul_one] using
+      basic_mul_le_mul (R := R) (basic_le_refl u) (basic_one_le_one_smash z')
   have hlo2 : (t₀ *ₘ y) *ₘ w ≤ₘ a := by rwa [hsmz, basic_mul_assoc, basic_mul_comm y t₀] at hlo
   have hhi2 : a <ₘ Sₘ (Sₘ (t₀ *ₘ y)) *ₘ w := by
     rwa [hsmz, basic_mul_assoc, basic_mul_comm (Sₘ y) t₀, basic_two_mul,

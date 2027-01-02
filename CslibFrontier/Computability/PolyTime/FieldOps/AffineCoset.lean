@@ -53,6 +53,8 @@ coset unchanged), all encoded intermediate states remain bounded uniformly in `c
 
 ## Main results
 
+* `Cslib.FieldOps.decodeVec_diff_range`: elementwise `ops.sub` over `List.range` decodes as vector
+  subtraction.
 * `Cslib.FieldOps.Lawful.affineCosetOfEquations_spec`: exact solution-set correctness of solving
   a finite list of linear equations starting from the full space.
 * `Cslib.FieldOps.Lawful.affineCosetIntersect_spec`: well-formedness preservation and exact set
@@ -680,6 +682,15 @@ namespace Cslib.FieldOps
 
 open Turing.MultiTapeTM
 open scoped Matrix
+
+/-- Decode an elementwise `ops.sub` difference list as vector subtraction. -/
+theorem decodeVec_diff_range {α : Type} {R : Type*} [CommRing R] {ops : FieldOps α}
+    {toRing : α → R} (h : ops.RingLawful toRing) (n : ℕ) (u v : List α) :
+    decodeVec ops toRing n
+      ((List.range n).map fun j => ops.sub (u.getD j ops.zero) (v.getD j ops.zero)) =
+    decodeVec ops toRing n u - decodeVec ops toRing n v := funext fun j => by
+  simp only [decodeVec, Pi.sub_apply, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_range j.isLt, Option.map_some, Option.getD_some, h.toRing_sub]
 
 /-- Every coset returned by `ops.affineCosetOfEquations cols eqs` is well-formed in dimension
 `cols`. -/

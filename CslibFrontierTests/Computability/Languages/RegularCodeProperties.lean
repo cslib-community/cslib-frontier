@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Languages.Code.RegularCircular
 import CslibFrontier.Computability.Languages.Code.RegularDecipheringDelay
 import CslibFrontier.Computability.Languages.Code.RegularFinite
 import CslibFrontier.Computability.Languages.Code.RegularIntercode
+import CslibFrontier.Computability.Languages.Code.RegularIntercodeSomeIndex
 import CslibFrontier.Computability.Languages.Code.RegularLeftDecodable
 import CslibFrontier.Computability.Languages.Code.RegularSemaphore
 import CslibFrontier.Computability.Languages.Code.RegularSyntacticMonoid
@@ -25,6 +26,7 @@ meta import CslibFrontier.Computability.Languages.Code.RegularCircular
 meta import CslibFrontier.Computability.Languages.Code.RegularDecipheringDelay
 meta import CslibFrontier.Computability.Languages.Code.RegularFinite
 meta import CslibFrontier.Computability.Languages.Code.RegularIntercode
+meta import CslibFrontier.Computability.Languages.Code.RegularIntercodeSomeIndex
 meta import CslibFrontier.Computability.Languages.Code.RegularLeftDecodable
 meta import CslibFrontier.Computability.Languages.Code.RegularOutfix
 meta import CslibFrontier.Computability.Languages.Code.RegularPSCodes
@@ -95,6 +97,11 @@ The uniformly synchronous code procedure for regular languages
 infinite codes `0*1` and `10*`, the code `{1}` and the empty language. It rejects the infinite
 prefix code `{1} ∪ 01*0` (the product `1ⁿ` of codewords occurs inside the codeword `01ⁿ0`),
 `{0, 01, 10}` (not a code) and `{ε, 1}` (contains the empty word).
+
+The procedure for intercodes of some index (`decidableExistsIsIntercodeAccepts`, in
+`RegularIntercodeSomeIndex`) accepts `{1}` and the empty language. It rejects `{01, 10}` and
+`{1} ∪ 01*0` (bifix codes that are not uniformly synchronous), `0*1` (not suffix-free) and
+`{ε, 1}` (contains the empty word).
 -/
 
 set_option linter.privateModule false
@@ -652,5 +659,12 @@ instance : DecidablePred (· ∈ oneOrZeroOnesZero.accept) :=
 #guard !(decidableUniformlySynchronousCodeAccepts oneOrZeroOnesZero).decide
 #guard !(decidableUniformlySynchronousCodeAccepts zeroOneTen).decide
 #guard !(decidableUniformlySynchronousCodeAccepts emptyOrOne).decide
+
+#guard (decidableExistsIsIntercodeAccepts single).decide
+#guard (decidableExistsIsIntercodeAccepts emptyLang).decide
+#guard !(decidableExistsIsIntercodeAccepts oneTen).decide
+#guard !(decidableExistsIsIntercodeAccepts oneOrZeroOnesZero).decide
+#guard !(decidableExistsIsIntercodeAccepts zeroStarOne).decide
+#guard !(decidableExistsIsIntercodeAccepts emptyOrOne).decide
 
 end CslibFrontierTests.RegularCodeProperties

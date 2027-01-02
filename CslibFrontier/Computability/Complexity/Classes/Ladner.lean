@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Reduction
 public import Mathlib.Data.Set.Finite.List
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -104,14 +103,13 @@ theorem SAT_notMem_P {α : Type} {enc : α ↪ List Bool} (h : P enc ≠ NP enc)
 `n` is at most `n`. -/
 private theorem eventually_clock_le (i : ℕ) :
     ∀ᶠ n in Filter.atTop, ∀ j < n, clock i (word j).length ≤ n := by
-  obtain ⟨L, hL⟩ := Filter.eventually_atTop.mp
-    (PolynomiallyBounded.eventually_lt_two_pow (f := fun l => (2 * l + 2) ^ i) (by fun_prop))
-  filter_upwards [Filter.eventually_ge_atTop (2 ^ L)] with n hn j hj
-  have hlog : (word j).length ≤ Nat.log 2 n :=
-    Nat.le_log_of_pow_le one_lt_two ((two_pow_length_word_le j).trans hj)
-  calc clock i (word j).length ≤ (2 * Nat.log 2 n + 2) ^ i := Nat.pow_le_pow_left (by omega) i
-    _ ≤ 2 ^ Nat.log 2 n := (hL _ (Nat.le_log_of_pow_le one_lt_two hn)).le
-    _ ≤ n := Nat.pow_log_le_self 2 (by have := Nat.one_le_two_pow (n := L); omega)
+  filter_upwards [Nat.eventually_mul_pow_clog_le (4 ^ i) i Nat.one_lt_two,
+    Filter.eventually_ge_atTop 2] with n hn hn2 j hj
+  have hlog := (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp
+    (((two_pow_length_word_le j).trans hj).trans (Nat.le_pow_clog Nat.one_lt_two n))
+  have hc := Nat.clog_pos Nat.one_lt_two hn2
+  calc clock i (word j).length ≤ (4 * Nat.clog 2 n) ^ i := Nat.pow_le_pow_left (by omega) i
+    _ ≤ n := by rwa [mul_pow]
 
 /-- **If `SATH` is in `P`, then `H` is bounded**: some index of a machine deciding `SATH` has a
 clock exceeding its polynomial time bound, and from some point on `H` is at most that index. -/

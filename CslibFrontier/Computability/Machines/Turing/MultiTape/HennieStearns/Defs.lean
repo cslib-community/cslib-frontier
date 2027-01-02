@@ -23,10 +23,10 @@ import Mathlib.Basic.Finite.Sum
 tapes, keeping `tm`'s input and output tapes as its own. Its alphabet is `Symbol ⊕ ACell ⊕ BCell`
 (`HSym`).
 
-**Deviation from [HennieStearns1966].** The source enlarges only the alphabet of the storage tape:
-a column of its `k` two-level tracks "may be regarded as a single symbol in an expanded tape
-alphabet" (Section 3, p. 535), and the input-output convention is set aside as irrelevant to
-the simulation (Section 2, pp. 534–535). A `MultiTapeTM` has one alphabet for all its tapes, so
+**Deviation from [HennieStearns1966].** A column of the storage tape's `k` two-level tracks
+"may be regarded as a single symbol in an expanded tape alphabet" (Section 3, printed p. 535).
+The paper also describes marks on the copy tape (printed p. 540) and sets the input-output
+convention aside (Section 2, pp. 534–535). A `MultiTapeTM` has one alphabet for all its tapes, so
 here every tape, the input and output tapes included, is over `HSym`: the plain symbols of `tm`
 are `Sum.inl`, the cells of work tape `0` are `ACell`, and those of work tape `1` are `BCell`.
 Hence the simulator reads its input, and writes its output, mapped by `Sum.inl`.
@@ -40,12 +40,13 @@ Hence the simulator reads its input, and writes its output, mapped by `Sum.inl`.
   gathers, or the ruler that measures a new zone.
 
 A simulated step reads cell `0` and the input, looks up the action of `tm`, writes cell `0`, moves
-the input head and emits the output symbol in one step. Then each moving track takes its move
-(`ZTrack.move`). A move to side `s` scans for the first cell holding a symbol on side `s` (the
-start of the level `j` of the move) and marks it, gathers the symbols of the other side up to
-zone `j` with the center, gathers those of side `s`, and writes both back spread over the zones,
-each in one sweep out from cell `0` and back. If no zone holds a symbol on side `s`, the next zone
-is first created half full of blanks, measured with a ruler on work tape `1`.
+the input head as directed, and emits any output symbol, all in one simulator step. If the
+successor is live, the simulator then rearranges each moving track (`ZTrack.move`). Otherwise it
+halts immediately without shifting tracks. A move to side `s` scans for and marks the first cell
+holding a symbol on side `s` (the start of the level `j` of the move). It gathers the symbols of the
+other side up to zone `j` with the center, gathers those of side `s`, and writes both back spread
+over the zones, each in one sweep out from cell `0` and back. If no zone holds a symbol on side `s`,
+the next zone is first created half full of blanks, measured with a ruler on work tape `1`.
 
 ## Main definitions
 

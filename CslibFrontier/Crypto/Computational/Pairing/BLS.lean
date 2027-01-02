@@ -7,12 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.CanonicalMembership
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
-public import CslibFrontier.Crypto.Game.CloseTo
-public import CslibFrontier.Probability.IID.Marked
+public import CslibFrontier.Probability.IID.Marked -- shake: keep
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.SortedAssoc
@@ -45,11 +46,14 @@ Section 15.5.1, pp. 627–629) in the random-oracle model, together with:
   `sufCmaGame_blsTypedROMScheme_eq_eufCmaGame`), and bounded in the random-oracle EUF-CMA game via
   Coron's biased-coin co-CDH reduction (`succProbability_eufCmaGame_blsTypedROMScheme_le`, matching
   [BonehShoup2023], Theorem 15.1, eq. (15.9), `2.72 · (Q_s + 1)`).
-* **Native word BLS (`DecodablePairingGroupFamily.blsNativeROMScheme`, `blsWordSign`,
-  `blsWordVerify`)**: native strict-PPT key generation (`P.G₁.toFamily.schnorrSigKeyGen n d`),
-  word-level signing and verification, canonical uniqueness
-  (`blsNativeROMScheme_unique_of_canonical`), and equality of `wordSufCmaGame` and `wordEufCmaGame`
-  (`wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`).
+* **Native word BLS (`DecodablePairingGroupFamily.blsWordSign`,
+  `BiDecodablePairingGroupFamily.blsWordVerify`,
+  `BiDecodablePairingGroupFamily.blsNativeROMScheme`)**: native strict-PPT nonzero key generation
+  (`P.G₁.toFamily.nonzeroSigKeyGen n d`), strictly validated word-level signing and verification
+  (enforcing `0 < limit`, over-limit reply rejection, canonical nonzero scalar secret keys,
+  canonical `G₀` digest and signature membership, and canonical non-identity `G₁` public keys),
+  canonical uniqueness (`blsNativeROMScheme_unique_of_canonical`), and equality of
+  `wordSufCmaGame` and `wordEufCmaGame` (`wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`).
 
 Notice that `succProbability_eufCmaGame_blsTypedROMScheme_le` bounds a distribution-level reduction
 for an explicit typed call-bounded forger with ideal key generation, while
@@ -71,10 +75,10 @@ strict-PPT co-CDH reductions and exact law equality are proved in
   uniform on `ZMod q`).
 * `Cslib.Crypto.PairingGroupFamily.blsLoggedWordHandler`: logged BLS word-channel handler matching
   `ROMSignature.runLoggedForger` over `blsNativeROMScheme`.
-* `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.blsWordSign`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.blsWordVerify`: native word-level BLS scheme and
-  strict oracle-PPT algorithms.
+* `Cslib.Crypto.DecodablePairingGroupFamily.blsWordSign`,
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.blsWordVerify`,
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.blsNativeROMScheme`: native word-level BLS algorithms
+  and scheme with nonzero key generation and canonical input validation.
 
 ## Main results
 
@@ -92,10 +96,10 @@ strict-PPT co-CDH reductions and exact law equality are proved in
   `succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` within statistical distance `δ` of
   uniform (`(Qs + Qro + 1) * δ` loss; library infrastructure, not a source inequality).
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.runWith_runLogged_routeWord_blsNativeROMScheme`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
-  `Cslib.Crypto.DecodablePairingGroupFamily.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`:
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.runWith_runLogged_routeWord_blsNativeROMScheme`,
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.blsNativeROMScheme_correct`,
+  `Cslib.Crypto.BiDecodablePairingGroupFamily.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`:
   efficiency, correctness, and strong/existential equivalence for native word BLS.
 
 ## References
@@ -1044,7 +1048,7 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le
     Nat.cast_succ]
 
 /-- Logged BLS word-channel handler on `(pairs, cache)` matching `ROMSignature.runLoggedForger`
-over `DecodablePairingGroupFamily.blsNativeROMScheme` at secret scalar `α`: `(false, m)` signs `m`
+over `BiDecodablePairingGroupFamily.blsNativeROMScheme` at secret scalar `α`: `(false, m)` signs `m`
 with `α` and logs `(m, σ)` in `pairs`, while `(true, m)` queries the `G₀` random oracle and
 encodes the digest. -/
 @[expose] noncomputable def blsLoggedWordHandler (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
@@ -1064,32 +1068,78 @@ namespace DecodablePairingGroupFamily
 
 variable (P : DecodablePairingGroupFamily)
 
-/-! ### Native word-level BLS algorithms and scheme -/
+/-! ### Native word-level BLS signing and canonical uniqueness -/
 
-/-- Native BLS signing on encoded hash digests: query `msg`, reading at most `limit` reply
-bits, then scalar-multiply the encoded digest in `G₀` by `ofBits sk`. -/
+/-- Native BLS signing on encoded hash digests: checks `0 < limit` and that `sk` is a canonical
+nonzero scalar (`P.G₀.isScalarWord d sk && (sk != [])`), queries `msg` reading at most `limit + 1`
+reply bits (rejecting over-limit replies), checks canonical `G₀` subgroup membership
+`P.isElem₀ (d, hBits)`, and returns `some (P.G₀.smul (d, ofBits sk, hBits))` (or `none` on any
+invalid input or oracle reply). -/
 @[expose] def blsWordSign (d : P.G₀.Desc) (limit : ℕ) (sk msg : List Bool) :
-    FunctionOracleComp Unit (List Bool) := do
-  let hBits ← List.take limit <$> ProbOracleComp.query ((), msg)
-  return P.G₀.smul (d, ofBits sk, hBits)
-
-/-- Native BLS verification on bit-string signatures: query `msg`, reading at most `limit` reply
-bits, test `P.isElem₀ (d, sig)`, and check
-`P.pairEncoded (d, hBits, pk) = P.pairEncoded (d, sig, encode g₁)`. -/
-@[expose] def blsWordVerify (d : P.G₀.Desc) (limit : ℕ) (pk msg sig : List Bool) :
-    FunctionOracleComp Unit Bool := do
-  let hBits ← List.take limit <$> ProbOracleComp.query ((), msg)
-  return P.isElem₀ (d, sig) &&
-    decide (P.pairEncoded (d, hBits, pk) =
-      P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)))
+    FunctionOracleComp Unit (Option (List Bool)) := do
+  if decide (0 < limit) && P.G₀.isScalarWord d sk && (sk != []) then
+    let hBits ← List.take (limit + 1) <$> ProbOracleComp.query ((), msg)
+    if decide (hBits.length ≤ limit) && P.isElem₀ (d, hBits) then
+      return some (P.G₀.smul (d, ofBits sk, hBits))
+    else
+      return none
+  else
+    return none
 
 /-- `blsWordSign` is uniformly strict oracle-PPT in the description, unary reply limit, secret key
 and message. -/
 theorem isOraclePPTOn_blsWordSign :
-    IsOraclePPTOn (encProd P.G₀.encDesc (encProd encUnary (encProd encBits encBits))) encBits
+    IsOraclePPTOn (encProd P.G₀.encDesc (encProd encUnary (encProd encBits encBits)))
+      (encOption encBits)
       (fun p : P.G₀.Desc × ℕ × List Bool × List Bool =>
         P.blsWordSign p.1 p.2.1 p.2.2.1 p.2.2.2) := by
   ppt [DecodablePairingGroupFamily.blsWordSign]
+
+/-- **Canonical unique signatures** for native BLS verification under a canonical `G₁` public key
+`P.G₁.encode d u`: checking `P.isElem₀` and the pairing equation determines `sig : List Bool`
+uniquely. -/
+theorem blsNativeROMScheme_unique_of_canonical (d : P.G₀.Desc) (u : P.G₁.Carrier d)
+    (h : P.G₀.Carrier d) (sig₁ sig₂ : List Bool)
+    (h₁ : P.isElem₀ (d, sig₁) = true ∧
+      P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d u) =
+        P.pairEncoded (d, sig₁, P.G₁.encode d (P.G₁.generator d)))
+    (h₂ : P.isElem₀ (d, sig₂) = true ∧
+      P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d u) =
+        P.pairEncoded (d, sig₂, P.G₁.encode d (P.G₁.generator d))) :
+    sig₁ = sig₂ := by
+  obtain ⟨σ₁, _, hσ₁⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem h₁.1
+  obtain ⟨σ₂, _, hσ₂⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem h₂.1
+  change P.G₀.Carrier d at σ₁ σ₂
+  dsimp only [toDecodableG₀] at hσ₁ hσ₂
+  rw [← hσ₁] at h₁ ⊢
+  rw [← hσ₂] at h₂ ⊢
+  simp only [P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at h₁ h₂
+  exact congrArg _ (P.blsTypedROMScheme_unique d u h σ₁ σ₂ h₁.2 h₂.2)
+
+end DecodablePairingGroupFamily
+
+namespace BiDecodablePairingGroupFamily
+
+variable (P : BiDecodablePairingGroupFamily)
+
+/-! ### Native word-level BLS verification and ROM scheme -/
+
+/-- Native BLS verification on bit-string signatures: enforces `0 < limit`, queries `msg` reading
+at most `limit + 1` reply bits (rejecting over-limit replies), checks canonical non-identity `G₁`
+public key `P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0)`, canonical `G₀` digest
+`P.isElem₀ (d, hBits)` and signature `P.isElem₀ (d, sig)`, and verifies
+`P.pairEncoded (d, hBits, pk) = P.pairEncoded (d, sig, encode g₁)`. -/
+@[expose] def blsWordVerify (d : P.G₀.Desc) (limit : ℕ) (pk msg sig : List Bool) :
+    FunctionOracleComp Unit Bool := do
+  if decide (0 < limit) then
+    let hBits ← List.take (limit + 1) <$> ProbOracleComp.query ((), msg)
+    return decide (hBits.length ≤ limit) &&
+      P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0) &&
+      P.isElem₀ (d, hBits) && P.isElem₀ (d, sig) &&
+      decide (P.pairEncoded (d, hBits, pk) =
+        P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)))
+  else
+    return false
 
 /-- `blsWordVerify` is uniformly strict oracle-PPT in the description, unary reply limit, public
 key, message and signature. -/
@@ -1099,39 +1149,54 @@ theorem isOraclePPTOn_blsWordVerify :
       encBool
       (fun p : P.G₀.Desc × ℕ × List Bool × List Bool × List Bool =>
         P.blsWordVerify p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  ppt [DecodablePairingGroupFamily.blsWordVerify]
+  ppt [BiDecodablePairingGroupFamily.blsWordVerify]
 
 /-- **The native word-level BLS signature scheme in the random-oracle model**
-([BonehShoup2023], Section 15.5.1, pp. 627–628) at security parameter `n` and group parameters
-`d`. Key generation samples `sk ← P.G₁.toFamily.sampleExp n d` and sets `pk := encode (sk • g₁)`
-via `P.G₁.toFamily.schnorrSigKeyGen n d`. Verification rejects non-canonical signature words via
-`P.isElem₀`. -/
+([BonehShoup2023], Section 15.5.1, pp. 627-628) at security parameter `n` and group parameters
+`d`. Key generation samples a nonzero secret exponent via `P.G₁.toFamily.nonzeroSigKeyGen n d`
+(excluding the zero keypair `(P.G₁.encode d 0, [])`). Verification rejects non-canonical or
+identity `G₁` public keys via `P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0)` and non-canonical
+`G₀` signature words via `P.isElem₀ (d, sig)`. -/
 @[expose] noncomputable def blsNativeROMScheme (n : ℕ) (d : P.G₀.Desc) :
     ROMSignature.Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)
       (P.G₀.Carrier d) where
-  keyGen := ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)
+  keyGen := ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
   SignCoins := Unit
   signCoins _ _ := PMF.pure ()
   sign sk msg _ :=
     (fun h => P.G₀.smul (d, ofBits sk, P.G₀.encode d h)) <$> OracleComp.query msg
   verify pk msg sig :=
-    (fun h => P.isElem₀ (d, sig) &&
+    (fun h => P.isElem₁ (d, pk) && (pk != P.G₁.encode d 0) && P.isElem₀ (d, sig) &&
       decide (P.pairEncoded (d, P.G₀.encode d h, pk) =
         P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d)))) <$>
       OracleComp.query msg
 
+private theorem limit_pos_of_length_encode_le (d : P.G₀.Desc) {limit : ℕ}
+    (hlim : ∀ h : P.G₀.Carrier d, (P.G₀.encode d h).length ≤ limit) : 0 < limit :=
+  Nat.pos_of_ne_zero fun h0 => P.G₀.generator_ne_zero d <| P.G₀.encode_injective d <|
+    (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim _))).trans
+      (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim 0))).symm
+
 /-- Exact joint realization of `blsWordSign` against any stateful `G₀` oracle whenever every
-canonical digest encoding has length at most `limit`. -/
+canonical digest encoding has length at most `limit` and `sk` is a canonical nonzero scalar. -/
 theorem runWith_blsWordSign (n : ℕ) (d : P.G₀.Desc) {limit : ℕ}
     (hlim : ∀ h : P.G₀.Carrier d, (P.G₀.encode d h).length ≤ limit)
     {Store : Type} (reply : List Bool → StateT Store PMF (P.G₀.Carrier d))
-    (sk msg : List Bool) (state : Store) :
+    {sk : List Bool} (hsk : P.G₀.isScalarWord d sk = true) (hskNe : sk ≠ [])
+    (msg : List Bool) (state : Store) :
     ProbOracleComp.runWith
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map (P.G₀.encode d) id))
         (P.blsWordSign d limit sk msg) state =
-      OracleComp.runWith reply ((P.blsNativeROMScheme n d).sign sk msg ()) state := by
-  simp only [blsWordSign, blsNativeROMScheme, runWith_norm, pmf_norm]
-  exact PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => by simp [List.take_of_length_le (hlim h)]
+      (OracleComp.runWith reply ((P.blsNativeROMScheme n d).sign sk msg ()) state).map
+        (Prod.map some id) := by
+  have hpos := P.limit_pos_of_length_encode_le d hlim
+  have hskBne : (sk != []) = true := bne_iff_ne.mpr hskNe
+  simp only [DecodablePairingGroupFamily.blsWordSign, blsNativeROMScheme, hpos, decide_true, hsk,
+    hskBne, Bool.and_self, ↓reduceIte, runWith_norm, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => ?_
+  have hle : (P.G₀.encode d h).length ≤ limit + 1 := (hlim h).trans (Nat.le_succ limit)
+  have his : P.isElem₀ (d, P.G₀.encode d h) = true := P.toDecodableG₀.isElem_encode d h
+  simp [List.take_of_length_le hle, hlim h, his]
 
 /-- Exact joint realization of `blsWordVerify` against any stateful `G₀` oracle whenever every
 canonical digest encoding has length at most `limit`. -/
@@ -1143,8 +1208,13 @@ theorem runWith_blsWordVerify (n : ℕ) (d : P.G₀.Desc) {limit : ℕ}
         (fun (q : Unit × List Bool) st => (reply q.2 st).map (Prod.map (P.G₀.encode d) id))
         (P.blsWordVerify d limit pk msg sig) state =
       OracleComp.runWith reply ((P.blsNativeROMScheme n d).verify pk msg sig) state := by
-  simp only [blsWordVerify, blsNativeROMScheme, runWith_norm, pmf_norm]
-  exact PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => by simp [List.take_of_length_le (hlim h)]
+  have hpos := P.limit_pos_of_length_encode_le d hlim
+  simp only [blsWordVerify, blsNativeROMScheme, hpos, decide_true, ↓reduceIte, runWith_norm,
+    pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨h, _⟩ _ => ?_
+  have hle : (P.G₀.encode d h).length ≤ limit + 1 := (hlim h).trans (Nat.le_succ limit)
+  have his : P.isElem₀ (d, P.G₀.encode d h) = true := P.toDecodableG₀.isElem_encode d h
+  simp [List.take_of_length_le hle, hlim h, his]
 
 private theorem ofBits_encScalar_eq (d : P.G₀.Desc) (α : ZMod (P.G₀.order d)) :
     (ofBits (P.G₁.toFamily.encScalar d α) : ZMod (P.G₀.order d)) = α :=
@@ -1178,52 +1248,42 @@ theorem runWith_runLogged_routeWord_blsNativeROMScheme (n : ℕ) (d : P.G₀.Des
     rfl)
 
 private theorem blsNativeROMScheme_sign_verifies (n : ℕ) (d : P.G₀.Desc)
-    [Fintype (P.G₀.Carrier d)] (α : ZMod (P.G₀.order d)) (m : List Bool)
+    [Fintype (P.G₀.Carrier d)] {α : ZMod (P.G₀.order d)} (hα : α ≠ 0) (m : List Bool)
     (cache : List (List Bool × P.G₀.Carrier d))
     (res : List Bool × List (List Bool × P.G₀.Carrier d))
     (hres : res ∈ ((interpret (oracle (P.G₀.Carrier d))
       ((P.blsNativeROMScheme n d).sign (P.G₁.toFamily.encScalar d α) m ())).run cache).support) :
     ∃ h, @List.lookup _ _ instBEqOfDecidableEq m res.2 = some h ∧
-      (P.isElem₀ (d, res.1) &&
+      (P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) &&
+        (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) &&
+        P.isElem₀ (d, res.1) &&
         decide (P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d (α • P.G₁.generator d)) =
           P.pairEncoded (d, res.1, P.G₁.encode d (P.G₁.generator d)))) = true := by
   supp_cases hres [blsNativeROMScheme, interp_norm, oracle] with ⟨⟨h, cache₁⟩, hr, rfl⟩
+  have hpkNe : P.G₁.encode d (α • P.G₁.generator d) ≠ P.G₁.encode d 0 := fun h0 =>
+    hα (P.G₁.toFamily.smul_generator_injective d (by
+      simpa only [zero_smul] using P.G₁.encode_injective d h0))
+  have his1 : P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) = true :=
+    P.G₁Dec.isElem_encode d (α • P.G₁.generator d)
+  have hpkBne : (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+    bne_iff_ne.mpr hpkNe
   refine ⟨h,
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hr).1, ?_⟩
-  simp only [isElem₀, P.G₀.smul_encode, P.ofBits_encScalar_eq, P.pairEncoded_encode, map_smul,
-    LinearMap.smul_apply, decide_true, Bool.and_true]
+  simp only [his1, hpkBne, Bool.true_and,
+    DecodablePairingGroupFamily.isElem₀, P.G₀.smul_encode, P.ofBits_encScalar_eq,
+    P.pairEncoded_encode, map_smul, LinearMap.smul_apply, decide_true, Bool.and_true]
   exact DecodablePrimeOrderGroupFamily.isElem_encode P.toDecodableG₀ d (α • h)
 
-/-- **Correctness** of `blsNativeROMScheme`: every generated key pair and signature verifies. -/
+/-- **Correctness** of `blsNativeROMScheme`: every generated nonzero key pair and signature
+verifies. -/
 theorem blsNativeROMScheme_correct (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
     (P.blsNativeROMScheme n d).Correct := by
   intro keys hkeys m _ _ cache signed hsigned verified hverified
-  supp_cases hkeys [blsNativeROMScheme, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
-    ⟨α, -, rfl⟩
-  obtain ⟨h, hlookup, hver⟩ := P.blsNativeROMScheme_sign_verifies n d α m cache signed hsigned
+  obtain ⟨α, hα, hpk, hsk⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
+  obtain ⟨h, hlookup, hver⟩ :=
+    P.blsNativeROMScheme_sign_verifies n d hα m cache signed (hsk ▸ hsigned)
   supp_cases hverified [blsNativeROMScheme, interp_norm, run_oracle_of_lookup_eq_some hlookup]
-  exact hver
-
-/-- **Canonical unique signatures** for native BLS verification under a canonical `G₁` public key
-`P.G₁.encode d u`: checking `P.isElem₀` and the pairing equation determines `sig : List Bool`
-uniquely. -/
-theorem blsNativeROMScheme_unique_of_canonical (d : P.G₀.Desc) (u : P.G₁.Carrier d)
-    (h : P.G₀.Carrier d) (sig₁ sig₂ : List Bool)
-    (h₁ : P.isElem₀ (d, sig₁) = true ∧
-      P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d u) =
-        P.pairEncoded (d, sig₁, P.G₁.encode d (P.G₁.generator d)))
-    (h₂ : P.isElem₀ (d, sig₂) = true ∧
-      P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d u) =
-        P.pairEncoded (d, sig₂, P.G₁.encode d (P.G₁.generator d))) :
-    sig₁ = sig₂ := by
-  obtain ⟨σ₁, _, hσ₁⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem h₁.1
-  obtain ⟨σ₂, _, hσ₂⟩ := P.toDecodableG₀.exists_decode_eq_some_of_isElem h₂.1
-  change P.G₀.Carrier d at σ₁ σ₂
-  dsimp only [toDecodableG₀] at hσ₁ hσ₂
-  rw [← hσ₁] at h₁ ⊢
-  rw [← hσ₂] at h₂ ⊢
-  simp only [P.pairEncoded_encode, (P.GT.encode_injective d).eq_iff] at h₁ h₂
-  exact congrArg _ (P.blsTypedROMScheme_unique d u h σ₁ σ₂ h₁.2 h₂.2)
+  simpa only [hpk] using hver
 
 /-- **Strong = existential unforgeability for native BLS**: for every word forger, `wordSufCmaGame`
 and `wordEufCmaGame` coincide. -/
@@ -1235,23 +1295,26 @@ theorem wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame (n : ℕ) (d : P.G�
         forger := by
   unfold wordSufCmaGame wordEufCmaGame worldGame
   peel_binds keys
-  supp_cases keys_mem [blsNativeROMScheme, PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with
-    ⟨α, -, rfl⟩
+  obtain ⟨α, hα, hpk, hsk⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d keys_mem
   change ZMod (P.G₀.order d) at α
   have hcontains := @List.contains_beq_congr (List Bool × List Bool)
     (@instBEqProd _ _ List.instBEq List.instBEq) _
     (@instBEqProd _ _ instBEqOfDecidableEq instBEqOfDecidableEq) _
   have hcontainsMsg := @List.contains_beq_congr (List Bool) List.instBEq _ instBEqOfDecidableEq _
+  rw [hpk, hsk]
   simpa only [hcontains, hcontainsMsg] using sufCma_worldRealize_eq_eufCma_of_unique
     (P.blsNativeROMScheme n d) (P.G₁.encode d (α • P.G₁.generator d)) (P.G₁.toFamily.encScalar d α)
-    (fun h sig => P.isElem₀ (d, sig) &&
+    (fun h sig => P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) &&
+      (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) &&
+      P.isElem₀ (d, sig) &&
       decide (P.pairEncoded (d, P.G₀.encode d h, P.G₁.encode d (α • P.G₁.generator d)) =
         P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d))))
     (fun _ _ => rfl)
-    (fun m _ cache res _ hres => P.blsNativeROMScheme_sign_verifies n d α m cache res hres)
+    (fun m _ cache res _ hres => P.blsNativeROMScheme_sign_verifies n d hα m cache res hres)
     (fun h sig₁ sig₂ h₁ h₂ => by
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h₁ h₂
-      exact P.blsNativeROMScheme_unique_of_canonical d (α • P.G₁.generator d) h sig₁ sig₂ h₁ h₂)
+      exact P.blsNativeROMScheme_unique_of_canonical d (α • P.G₁.generator d) h sig₁ sig₂
+        ⟨h₁.1.2, h₁.2⟩ ⟨h₂.1.2, h₂.2⟩)
     (routeWordProgram ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
       (forger (P.G₁.encode d (α • P.G₁.generator d))))
 
@@ -1267,6 +1330,6 @@ theorem sufCma_iff_eufCma_blsNativeROMScheme (description : ℕ → P.G₀.Desc)
     simpa only [wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame] using
       hEuf.negligible prog hprog⟩
 
-end DecodablePairingGroupFamily
+end BiDecodablePairingGroupFamily
 
 end Cslib.Crypto

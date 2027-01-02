@@ -161,14 +161,6 @@ private theorem foDefinable_nonemptySimpleGraphs : FO.Definable NonemptySimpleGr
     · exact h1
     · exact h2
 
-private theorem graphVocabulary_table_adj (a : EncodedStructure) :
-    graphVocabulary.table a ⟨2, Language.adj⟩ = a.tables.headD [] := by
-  change a.tables.getD 0 [] = a.tables.headD []
-  cases a.tables <;> rfl
-
-private theorem tupleIndex_pair {n : ℕ} (u v : Fin n) : tupleIndex ![u, v] = v.val * n + u.val := by
-  simp [tupleIndex_apply, Fin.sum_univ_two, Nat.add_comm]
-
 private def mkUGraphOfSimpleGraph (a : EncodedStructure)
     (hs : graphVocabulary.decoded a ⊨ Theory.simpleGraph) : UGraphInstance :=
   let tab := a.tables.headD []
@@ -176,9 +168,8 @@ private def mkUGraphOfSimpleGraph (a : EncodedStructure)
   letI : Language.graph.Structure (Fin a.card) := graphVocabulary.decode a
   have : Fin a.card ⊨ Theory.simpleGraph := hs
   let Gs : SimpleGraph (Fin a.card) := Language.simpleGraphOfStructure (Fin a.card)
-  have hrel (u v : Fin a.card) : Gs.Adj u v ↔ adj v u = true := by
-    change (graphVocabulary.decode a).RelMap Language.adj ![u, v] ↔ adj v u = true
-    rw [Vocabulary.relMap_decode, graphVocabulary_table_adj, tupleIndex_pair]
+  have hrel (u v : Fin a.card) : Gs.Adj u v ↔ adj v u = true :=
+    relMap_decode_graphVocabulary a u v
   have hsymm : ∀ u v : Fin a.card, adj u v = adj v u := fun u v => by
     have h1 : adj u v = true ↔ adj v u = true := by
       rw [← hrel v u, ← hrel u v, Gs.adj_comm]
@@ -234,8 +225,7 @@ private theorem decode_eq_mkUGraphOfSimpleGraph_structure {a : EncodedStructure}
   ext u v
   change (graphVocabulary.decode a).RelMap Language.adj ![u, v] ↔
     (mkUGraphOfSimpleGraph a hs).adj u v = true
-  rw [Vocabulary.relMap_decode, graphVocabulary_table_adj, tupleIndex_pair,
-    (mkUGraphOfSimpleGraph a hs).symm u v]
+  rw [relMap_decode_graphVocabulary, (mkUGraphOfSimpleGraph a hs).symm u v]
   rfl
 
 private theorem computableInLogSpace_toUGraph {dec : EncodedStructure → Bool}

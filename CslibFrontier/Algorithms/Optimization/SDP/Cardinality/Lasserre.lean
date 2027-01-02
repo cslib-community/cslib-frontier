@@ -613,6 +613,18 @@ theorem exists_euclidean_same_localDist [Finite V] [Finite D] :
         rw [PiLp.inner_apply, Fintype.sum_equiv e.symm (fun k => ⟪(wFin _) k, (wFin _) k⟫)
           (fun i => ⟪(w _) i, (w _) i⟫) fun _ => rfl, ← PiLp.inner_apply, ← hw]
         exact sol.inner_vec_eq hST α β⟩, fun _ _ => rfl⟩
+/-- Transfer an `r`-round `LasserreSolution` into finite-dimensional Euclidean space preserving
+`SatisfiesCardinality` and `obj`. -/
+theorem exists_euclidean_preserving [Fintype V] [Fintype D] {k : ℕ} (hk : k ≤ r)
+    (spec : CardinalitySpec V D) (hcard : sol.SatisfiesCardinality spec)
+    (I : WeightedGCSP V D k) :
+    ∃ (n : ℕ) (solE : LasserreSolution V D r (EuclideanSpace ℝ (Fin n))),
+      solE.SatisfiesCardinality spec ∧ solE.obj I hk = sol.obj I hk := by
+  obtain ⟨n, solE, hdist⟩ := sol.exists_euclidean_same_localDist
+  refine ⟨n, solE, (solE.satisfiesCardinality_iff spec).mpr fun S hS β a => ?_, ?_⟩
+  · simpa only [jointAssignProb_def, LasserreSolution.assignProb_def, hdist] using
+      (sol.satisfiesCardinality_iff spec).mp hcard S hS β a
+  · simp only [LasserreSolution.obj_def, LasserreSolution.constraintDist_def, hdist]
 end Basic
 /-- Embed an integral assignment `σ : V → D` into an `r`-round Lasserre solution. -/
 noncomputable def ofIntegral (r : ℕ) {u : E} (hu : ‖u‖ = 1) (σ : V → D) :
@@ -702,25 +714,17 @@ private theorem abs_obj_le_bound (I : CardinalityGCSP V D k) (hk : k ≤ r)
       (abs_nonneg _)
     rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     exact mul_le_of_le_one_left (abs_nonneg _) (toReal_apply_le_one _ _)
-private theorem mem_lasserreObjSet (I : CardinalityGCSP V D k) (hk : k ≤ r)
-    (sol : LasserreSolution V D r E) (hcard : sol.SatisfiesCardinality I.cardSpec) :
-    sol.obj I.gcsp hk ∈ {v : ℝ | ∃ (n : ℕ) (s : LasserreSolution V D r (EuclideanSpace ℝ (Fin n))),
-      s.SatisfiesCardinality I.cardSpec ∧ s.obj I.gcsp hk = v} := by
-  obtain ⟨n, sol', hdist⟩ := sol.exists_euclidean_same_localDist
-  exact ⟨n, sol', fun S hS α a => by
-    simpa only [jointAssignProb_def, LasserreSolution.assignProb_def, hdist] using hcard S hS α a,
-    by simp only [LasserreSolution.obj_def, LasserreSolution.constraintDist_def, hdist]⟩
 theorem obj_le_lasserreOpt (I : CardinalityGCSP V D k) (hk : k ≤ r)
     (sol : LasserreSolution V D r E) (hcard : sol.SatisfiesCardinality I.cardSpec) :
     sol.obj I.gcsp hk ≤ I.lasserreOpt r hk :=
   le_csSup ⟨_, fun _ ⟨_, s, _, h⟩ => h ▸ (le_abs_self _).trans (abs_obj_le_bound I hk s)⟩
-    (mem_lasserreObjSet I hk sol hcard)
+    (sol.exists_euclidean_preserving hk I.cardSpec hcard I.gcsp)
 theorem lasserreMinOpt_le_obj (I : CardinalityGCSP V D k) (hk : k ≤ r)
     (sol : LasserreSolution V D r E) (hcard : sol.SatisfiesCardinality I.cardSpec) :
     I.lasserreMinOpt r hk ≤ sol.obj I.gcsp hk :=
   csInf_le ⟨_, fun _ ⟨_, s, _, h⟩ =>
       h ▸ neg_le_of_neg_le ((neg_le_abs _).trans (abs_obj_le_bound I hk s))⟩
-    (mem_lasserreObjSet I hk sol hcard)
+    (sol.exists_euclidean_preserving hk I.cardSpec hcard I.gcsp)
 end LasserreOpt
 private theorem exists_ofIntegral_balanced (I : CardinalityGCSP V D k) (r : ℕ) (hk : k ≤ r)
     {σ : V → D} (hσ : I.cardSpec.IsBalanced σ) :

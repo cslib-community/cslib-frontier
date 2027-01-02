@@ -37,9 +37,11 @@ register_result "kaltofen-single-factor-hensel-bound" where
     Burgisser2004 Theorem 1.2 (which attributes the bound to Kaltofen1987 and Burgisser2000 \
     Theorem 8.14; those paywalled primary texts were not directly inspected): (a) strictly \
     generalizes characteristic zero to any infinite field with (e : F) ≠ 0; (b) arithCircuitSize \
-    counts used inputs and constants alongside addition/multiplication gates (constant-factor \
-    equivalent to nonscalar/total straight-line complexity); (c) includes the additive ambient \
-    variable count + n alongside arithCircuitSize f; (d) assumes no superadditivity of \
+    counts input, constant, addition and multiplication nodes. Bürgisser's L counts arithmetic \
+    operations in a division-free straight-line program (§1.1, p. 2). Nonscalar multiplication \
+    count is a different measure. A sum of n distinct variables needs no multiplications but \
+    has arithCircuitSize at least n by card_vars_le_arithCircuitSize. (c) The bound includes \
+    + n for the ambient variable count. (d) It assumes no superadditivity of \
     polyMulComplexity F, with nested bivariate multiplication and the K ≤ M(d) doubling tally \
     yielding M(d)^2 * M(d * e) (larger than Burgisser2004's M(d^3 * e) by Θ((log d)^2) when \
     M(m) = Θ(m log m), and matching it for schoolbook M(m) = Θ(m^2))."

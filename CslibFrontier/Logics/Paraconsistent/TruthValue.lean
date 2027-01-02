@@ -157,207 +157,6 @@ def iff [DecidableEq ι] (a b : TruthValue ι) : TruthValue ι :=
   else if b = .det false then neg a
   else .det false
 
-section Operations
-
-variable [DecidableEq ι]
-
-@[simp] theorem conj_self (a : TruthValue ι) : conj a a = a := by
-  simp [conj]
-
-@[simp] theorem true_conj (a : TruthValue ι) : conj (det true) a = a := by
-  by_cases h : det true = a
-  · simp [conj, h]
-  · simp [conj, h]
-
-@[simp] theorem conj_true (a : TruthValue ι) : conj a (det true) = a := by
-  by_cases h : a = det true
-  · simp [conj, h]
-  · simp [conj, h]
-
-@[simp] theorem false_conj (a : TruthValue ι) : conj (det false) a = det false := by
-  unfold conj
-  split_ifs with h1 h2 h3
-  · rfl
-  · cases h2
-  · rfl
-  · rfl
-
-@[simp] theorem conj_false (a : TruthValue ι) : conj a (det false) = det false := by
-  unfold conj
-  split_ifs with h1 h2 h3
-  · exact h1
-  · rfl
-  · cases h3
-  · rfl
-
-theorem conj_comm (a b : TruthValue ι) : conj a b = conj b a := by
-  unfold conj
-  by_cases hab : a = b
-  · subst hab; simp
-  · have hba : b ≠ a := Ne.symm hab
-    by_cases ha : a = det true
-    · subst ha; simp [hab, hba]
-    · by_cases hb : b = det true
-      · subst hb; simp [hab, hba]
-      · simp [hab, hba, ha, hb]
-
-theorem conj_assoc (a b c : TruthValue ι) : conj (conj a b) c = conj a (conj b c) := by
-  cases a with
-  | det ba =>
-    cases ba <;> simp
-  | indet xa =>
-    cases b with
-    | det bb =>
-      cases bb <;> simp
-    | indet xb =>
-      cases c with
-      | det bc =>
-        cases bc <;> simp
-      | indet xc =>
-        by_cases hab : xa = xb <;> by_cases hbc : xb = xc
-        · subst hab; subst hbc; simp
-        · subst hab
-          have hne : (indet xa : TruthValue ι) ≠ indet xc := by simp [hbc]
-          simp [conj, hne]
-        · subst hbc
-          have hne : (indet xa : TruthValue ι) ≠ indet xb := by simp [hab]
-          simp [conj, hne]
-        · have hne1 : (indet xa : TruthValue ι) ≠ indet xb := by simp [hab]
-          have hne2 : (indet xb : TruthValue ι) ≠ indet xc := by simp [hbc]
-          simp [conj, hne1, hne2]
-
-@[simp] theorem conj_eq_true_iff {a b : TruthValue ι} :
-    conj a b = det true ↔ a = det true ∧ b = det true := by
-  unfold conj
-  split_ifs with h1 h2 h3
-  · subst h1; simp
-  · subst h2; simp
-  · subst h3; simp
-  · simp [h2]
-
-theorem disj_eq_ite (a b : TruthValue ι) :
-    disj a b =
-      if a = b then a
-      else if a = .det false then b
-      else if b = .det false then a
-      else .det true := by
-  by_cases hab : a = b
-  · subst hab; simp [disj]
-  · by_cases ha : a = det false
-    · subst ha; simp [disj, hab]
-    · by_cases hb : b = det false
-      · subst hb; simp [disj, hab]
-      · have hneg_ne : neg a ≠ neg b := fun h => hab (neg_injective h)
-        have hna : neg a ≠ det true := by simpa using ha
-        have hnb : neg b ≠ det true := by simpa using hb
-        simp [disj, conj, hab, ha, hb, hneg_ne, hna, hnb]
-
-@[simp] theorem disj_self (a : TruthValue ι) : disj a a = a := by
-  simp [disj]
-
-@[simp] theorem false_disj (a : TruthValue ι) : disj (det false) a = a := by
-  simp [disj]
-
-@[simp] theorem disj_false (a : TruthValue ι) : disj a (det false) = a := by
-  simp [disj]
-
-@[simp] theorem true_disj (a : TruthValue ι) : disj (det true) a = det true := by
-  simp [disj]
-
-@[simp] theorem disj_true (a : TruthValue ι) : disj a (det true) = det true := by
-  simp [disj]
-
-theorem disj_comm (a b : TruthValue ι) : disj a b = disj b a := by
-  simp [disj, conj_comm]
-
-theorem disj_assoc (a b c : TruthValue ι) : disj (disj a b) c = disj a (disj b c) := by
-  simp [disj, conj_assoc]
-
-@[simp] theorem disj_eq_false_iff {a b : TruthValue ι} :
-    disj a b = det false ↔ a = det false ∧ b = det false := by
-  simp [disj]
-
-/-- De Morgan law for conjunction. -/
-theorem neg_conj (a b : TruthValue ι) : neg (conj a b) = disj (neg a) (neg b) := by
-  simp [disj]
-
-/-- De Morgan law for disjunction. -/
-theorem neg_disj (a b : TruthValue ι) : neg (disj a b) = conj (neg a) (neg b) := by
-  simp [disj]
-
-@[simp] theorem eqv_self (a : TruthValue ι) : eqv a a = det true := by
-  simp [eqv]
-
-theorem eqv_comm (a b : TruthValue ι) : eqv a b = eqv b a := by
-  simp [eqv, eq_comm]
-
-@[simp] theorem isDet_eqv (a b : TruthValue ι) : (eqv a b).isDet = true := rfl
-
-@[simp] theorem eqv_eq_true_iff {a b : TruthValue ι} : eqv a b = det true ↔ a = b := by
-  simp [eqv]
-
-@[simp] theorem iff_self (a : TruthValue ι) : iff a a = det true := by
-  simp [iff]
-
-@[simp] theorem true_iff (a : TruthValue ι) : iff (det true) a = a := by
-  by_cases h : det true = a
-  · simp [iff, h]
-  · simp [iff, h]
-
-@[simp] theorem iff_true (a : TruthValue ι) : iff a (det true) = a := by
-  by_cases h : a = det true
-  · simp [iff, h]
-  · simp [iff, h]
-
-@[simp] theorem false_iff (a : TruthValue ι) : iff (det false) a = neg a := by
-  by_cases h1 : det false = a
-  · subst h1; simp [iff]
-  · by_cases h2 : a = det true
-    · subst h2; simp [iff]
-    · simp [iff, h1, h2]
-
-@[simp] theorem iff_false (a : TruthValue ι) : iff a (det false) = neg a := by
-  by_cases h1 : a = det false
-  · subst h1; simp [iff]
-  · by_cases h2 : a = det true
-    · subst h2; simp [iff]
-    · simp [iff, h1, h2]
-
-theorem iff_comm (a b : TruthValue ι) : iff a b = iff b a := by
-  unfold iff
-  by_cases hab : a = b
-  · subst hab; simp
-  · have hba : b ≠ a := Ne.symm hab
-    by_cases ha1 : a = det true
-    · subst ha1; simp [hab, hba]
-    · by_cases hb1 : b = det true
-      · subst hb1; simp [hab, hba]
-      · by_cases ha0 : a = det false
-        · subst ha0; simp [hab, hba, hb1]
-        · by_cases hb0 : b = det false
-          · subst hb0; simp [hab, hba, ha1]
-          · simp [hab, hba, ha1, hb1, ha0, hb0]
-
-/-! ### Embedding of `Bool` -/
-
-@[simp] theorem conj_det (a b : Bool) :
-    conj (det a : TruthValue ι) (det b) = det (a && b) := by
-  cases a <;> cases b <;> simp
-
-@[simp] theorem disj_det (a b : Bool) :
-    disj (det a : TruthValue ι) (det b) = det (a || b) := by
-  cases a <;> cases b <;> simp
-
-@[simp] theorem eqv_det (a b : Bool) :
-    eqv (det a : TruthValue ι) (det b) = det (a == b) := by
-  cases a <;> cases b <;> simp [eqv]
-
-@[simp] theorem iff_det (a b : Bool) :
-    iff (det a : TruthValue ι) (det b) = det (a == b) := by
-  cases a <;> cases b <;> simp
-
-end Operations
-
 /-! ### Bounded lattice structure -/
 
 /-- The truth order on `TruthValue ι`: `det false` is least, `det true` is greatest, and
@@ -410,54 +209,166 @@ theorem neg_antitone : Antitone (neg : TruthValue ι → TruthValue ι) := by
   · exact Or.inr (Or.inr rfl)
   · exact Or.inr (Or.inl rfl)
 
+private theorem le_conj_iff [DecidableEq ι] {a b c : TruthValue ι} :
+    a ≤ conj b c ↔ a ≤ b ∧ a ≤ c := by
+  unfold conj
+  split_ifs with h hb hc
+  · simp [h]
+  · simp [hb, ← top_eq_det_true]
+  · simp [hc, ← top_eq_det_true]
+  · refine ⟨fun ha => ⟨ha.trans bot_le, ha.trans bot_le⟩, ?_⟩
+    rintro ⟨rfl | rfl | he, ha⟩
+    · rcases ha with he | he | he
+      · exact (h he).elim
+      · exact he.le
+      · exact (hc he).elim
+    · exact le_rfl
+    · exact (hb he).elim
+
+private theorem neg_le_iff {a b : TruthValue ι} : neg a ≤ b ↔ neg b ≤ a :=
+  ⟨fun h => (neg_antitone h).trans_eq (neg_neg a),
+    fun h => (neg_antitone h).trans_eq (neg_neg b)⟩
+
 instance [DecidableEq ι] : Lattice (TruthValue ι) where
   inf := conj
   sup := disj
-  inf_le_left a b := by
-    unfold conj
-    split_ifs with h1 h2 h3
-    · exact le_rfl
-    · subst h2; exact Or.inr (Or.inr rfl)
-    · exact le_rfl
-    · exact Or.inr (Or.inl rfl)
-  inf_le_right a b := by
-    rw [conj_comm]
-    unfold conj
-    split_ifs with h1 h2 h3
-    · exact le_rfl
-    · subst h2; exact Or.inr (Or.inr rfl)
-    · exact le_rfl
-    · exact Or.inr (Or.inl rfl)
-  le_inf a b c hab hac := by
-    rcases hab with rfl | rfl | rfl
-    · rcases hac with rfl | rfl | rfl <;> simp
-    · exact Or.inr (Or.inl rfl)
-    · simpa using hac
+  inf_le_left _ _ := by exact (le_conj_iff.mp le_rfl).1
+  inf_le_right _ _ := by exact (le_conj_iff.mp le_rfl).2
+  le_inf _ _ _ hab hac := by exact le_conj_iff.mpr ⟨hab, hac⟩
   le_sup_left a b := by
-    rw [disj_eq_ite]
-    split_ifs with h1 h2 h3
-    · exact le_rfl
-    · subst h2; exact Or.inr (Or.inl rfl)
-    · exact le_rfl
-    · exact Or.inr (Or.inr rfl)
+    exact (neg_neg a).symm.le.trans (neg_antitone (le_conj_iff.mp le_rfl).1)
   le_sup_right a b := by
-    rw [disj_comm, disj_eq_ite]
-    split_ifs with h1 h2 h3
-    · exact le_rfl
-    · subst h2; exact Or.inr (Or.inl rfl)
-    · exact le_rfl
-    · exact Or.inr (Or.inr rfl)
-  sup_le a b c hac hbc := by
-    rcases hac with rfl | rfl | rfl
-    · rcases hbc with rfl | rfl | rfl
-      · simp
-      · simp
-      · exact Or.inr (Or.inr rfl)
-    · simpa using hbc
-    · exact Or.inr (Or.inr rfl)
+    exact (neg_neg b).symm.le.trans (neg_antitone (le_conj_iff.mp le_rfl).2)
+  sup_le _ _ _ hac hbc := by
+    exact neg_le_iff.mpr (le_conj_iff.mpr ⟨neg_antitone hac, neg_antitone hbc⟩)
 
 theorem inf_eq_conj [DecidableEq ι] (a b : TruthValue ι) : a ⊓ b = conj a b := rfl
 theorem sup_eq_disj [DecidableEq ι] (a b : TruthValue ι) : a ⊔ b = disj a b := rfl
+
+section Operations
+
+variable [DecidableEq ι]
+
+@[simp] theorem conj_self (a : TruthValue ι) : conj a a = a :=
+  inf_idem a
+
+@[simp] theorem true_conj (a : TruthValue ι) : conj (det true) a = a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem conj_true (a : TruthValue ι) : conj a (det true) = a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem false_conj (a : TruthValue ι) : conj (det false) a = det false := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem conj_false (a : TruthValue ι) : conj a (det false) = det false := by
+  rcases a with (_ | _) | _ <;> rfl
+
+theorem conj_comm (a b : TruthValue ι) : conj a b = conj b a :=
+  inf_comm a b
+
+theorem conj_assoc (a b c : TruthValue ι) : conj (conj a b) c = conj a (conj b c) :=
+  inf_assoc a b c
+
+@[simp] theorem conj_eq_true_iff {a b : TruthValue ι} :
+    conj a b = det true ↔ a = det true ∧ b = det true :=
+  inf_eq_top_iff
+
+theorem disj_eq_ite (a b : TruthValue ι) :
+    disj a b =
+      if a = b then a
+      else if a = .det false then b
+      else if b = .det false then a
+      else .det true := by
+  simp [disj, conj, neg_injective.eq_iff, apply_ite neg]
+
+@[simp] theorem disj_self (a : TruthValue ι) : disj a a = a :=
+  sup_idem a
+
+@[simp] theorem false_disj (a : TruthValue ι) : disj (det false) a = a := by
+  simp [disj]
+
+@[simp] theorem disj_false (a : TruthValue ι) : disj a (det false) = a := by
+  simp [disj]
+
+@[simp] theorem true_disj (a : TruthValue ι) : disj (det true) a = det true := by
+  simp [disj]
+
+@[simp] theorem disj_true (a : TruthValue ι) : disj a (det true) = det true := by
+  simp [disj]
+
+theorem disj_comm (a b : TruthValue ι) : disj a b = disj b a :=
+  sup_comm a b
+
+theorem disj_assoc (a b c : TruthValue ι) : disj (disj a b) c = disj a (disj b c) :=
+  sup_assoc a b c
+
+@[simp] theorem disj_eq_false_iff {a b : TruthValue ι} :
+    disj a b = det false ↔ a = det false ∧ b = det false := by
+  simp [disj]
+
+/-- De Morgan law for conjunction. -/
+theorem neg_conj (a b : TruthValue ι) : neg (conj a b) = disj (neg a) (neg b) := by
+  simp [disj]
+
+/-- De Morgan law for disjunction. -/
+theorem neg_disj (a b : TruthValue ι) : neg (disj a b) = conj (neg a) (neg b) := by
+  simp [disj]
+
+@[simp] theorem eqv_self (a : TruthValue ι) : eqv a a = det true := by
+  simp [eqv]
+
+theorem eqv_comm (a b : TruthValue ι) : eqv a b = eqv b a := by
+  simp [eqv, eq_comm]
+
+@[simp] theorem isDet_eqv (a b : TruthValue ι) : (eqv a b).isDet = true := rfl
+
+@[simp] theorem eqv_eq_true_iff {a b : TruthValue ι} : eqv a b = det true ↔ a = b := by
+  simp [eqv]
+
+@[simp] theorem iff_self (a : TruthValue ι) : iff a a = det true := by
+  simp [iff]
+
+@[simp] theorem true_iff (a : TruthValue ι) : iff (det true) a = a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem iff_true (a : TruthValue ι) : iff a (det true) = a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem false_iff (a : TruthValue ι) : iff (det false) a = neg a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+@[simp] theorem iff_false (a : TruthValue ι) : iff a (det false) = neg a := by
+  rcases a with (_ | _) | _ <;> rfl
+
+theorem iff_comm (a b : TruthValue ι) : iff a b = iff b a := by
+  rcases a with (_ | _) | x
+  · exact (false_iff _).trans (iff_false _).symm
+  · exact (true_iff _).trans (iff_true _).symm
+  · rcases b with (_ | _) | y
+    · rfl
+    · rfl
+    · simp [iff, eq_comm]
+
+/-! ### Embedding of `Bool` -/
+
+@[simp] theorem conj_det (a b : Bool) :
+    conj (det a : TruthValue ι) (det b) = det (a && b) := by
+  cases a <;> cases b <;> simp
+
+@[simp] theorem disj_det (a b : Bool) :
+    disj (det a : TruthValue ι) (det b) = det (a || b) := by
+  cases a <;> cases b <;> simp
+
+@[simp] theorem eqv_det (a b : Bool) :
+    eqv (det a : TruthValue ι) (det b) = det (a == b) := by
+  cases a <;> cases b <;> simp [eqv]
+
+@[simp] theorem iff_det (a b : Bool) :
+    iff (det a : TruthValue ι) (det b) = det (a == b) := by
+  cases a <;> cases b <;> simp
+
+end Operations
 
 /-- The height-2 flat lattice `TruthValue ι` is modular for every index type `ι`. -/
 instance [DecidableEq ι] : IsModularLattice (TruthValue ι) where
@@ -554,10 +465,7 @@ theorem map_injective {f : ι → κ} (hf : Function.Injective f) :
 theorem map_conj_of_injective [DecidableEq ι] [DecidableEq κ] {f : ι → κ}
     (hf : Function.Injective f) (a b : TruthValue ι) :
     map f (conj a b) = conj (map f a) (map f b) := by
-  have hinj := map_injective hf
-  unfold conj
-  simp only [hinj.eq_iff, map_eq_det_iff]
-  split_ifs <;> rfl
+  simp only [conj, apply_ite (map f), (map_injective hf).eq_iff, map_eq_det_iff, map_det]
 
 /-- Injective maps preserve disjunction. -/
 theorem map_disj_of_injective [DecidableEq ι] [DecidableEq κ] {f : ι → κ}
@@ -576,10 +484,7 @@ theorem map_eqv_of_injective [DecidableEq ι] [DecidableEq κ] {f : ι → κ}
 theorem map_iff_of_injective [DecidableEq ι] [DecidableEq κ] {f : ι → κ}
     (hf : Function.Injective f) (a b : TruthValue ι) :
     map f (iff a b) = iff (map f a) (map f b) := by
-  have hinj := map_injective hf
-  unfold iff
-  simp only [hinj.eq_iff, map_eq_det_iff]
-  split_ifs <;> simp [map_neg]
+  simp only [iff, apply_ite (map f), (map_injective hf).eq_iff, map_eq_det_iff, map_det, map_neg]
 
 /-! ### Restricted subdomains -/
 
@@ -619,12 +524,7 @@ theorem neg_mem_domain {U : Set ι} {v : TruthValue ι} (hv : v ∈ domain U) :
 
 theorem conj_mem_domain [DecidableEq ι] {U : Set ι} {a b : TruthValue ι}
     (ha : a ∈ domain U) (hb : b ∈ domain U) : conj a b ∈ domain U := by
-  unfold conj
-  split_ifs
-  · exact ha
-  · exact hb
-  · exact ha
-  · exact det_mem_domain U false
+  simp [conj, ite_mem, ha, hb]
 
 theorem disj_mem_domain [DecidableEq ι] {U : Set ι} {a b : TruthValue ι}
     (ha : a ∈ domain U) (hb : b ∈ domain U) : disj a b ∈ domain U :=
@@ -636,14 +536,7 @@ theorem eqv_mem_domain [DecidableEq ι] {U : Set ι} (a b : TruthValue ι) :
 
 theorem iff_mem_domain [DecidableEq ι] {U : Set ι} {a b : TruthValue ι}
     (ha : a ∈ domain U) (hb : b ∈ domain U) : iff a b ∈ domain U := by
-  unfold iff
-  split_ifs
-  · exact det_mem_domain U true
-  · exact hb
-  · exact ha
-  · exact neg_mem_domain hb
-  · exact neg_mem_domain ha
-  · exact det_mem_domain U false
+  simp [iff, ite_mem, ha, hb, neg_mem_domain ha, neg_mem_domain hb]
 
 end TruthValue
 

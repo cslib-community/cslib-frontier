@@ -289,11 +289,6 @@ structure VoleActSpendCircuit {PK SK Sig : Type}
   /-- Quadratic `is_init · t_i = 0` constraint on all `64` bits of `t`. -/
   init_zero : initZeroConstraints (aux.flagByte 0) (fixedBytesToBits (natToFixedBytesLE 8 wit.t))
 
-private lemma bitsToNat_u64 {n : ℕ} (hn : n ≤ u64Max) :
-    bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 n)) = n :=
-  bitsToNat_fixedBytesToBits_natToFixedBytesLE (k := 8)
-    (Nat.lt_of_le_of_lt hn (Nat.sub_lt (Nat.two_pow_pos 64) Nat.one_pos))
-
 /-- Exact circuit-to-relation equivalence at `keccakP800Perm rc` (for arbitrary
 `rc : Fin 12 → Fin 32 → Bool`): `∃ aux, VoleActSpendCircuit rc sig stmt wit aux` iff `ActSpendRel`
 holds for `keccakP800Perm rc`. Wires live directly in `ZMod 2` (no extension-field bit constraints

@@ -24,15 +24,20 @@ import CslibFrontier.Probability.StatisticalDistance.Product
 /-!
 # Quantum-Oracle Single-Width `DGS`, `SIVP`, and `GapSVP` Reductions from Search-LWE
 
-Independent, unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]), wiring the
-deferred-measurement unknown-width search-LWE sweep and discretization (`RegevQuantumOracleSweep`)
-through iterative quantum `DGS` (`RegevQuantumOracleDGS`), `RegevParams`, `SIVPFromDGS`, and
-`GapSVPFromBDD` to prove constructive asymptotic `IsHybridQPTOn` reductions for `DGS`,
-`SIVP_{ω((n / α) √(log κ))}` (explicitly at factor
-`16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`), and `GapSVP_{O(n / α)}` from single-width
-`1 / poly`-success fixed-width `UniformCircuitFamily` and `UniformChannelCircuitFamily` multi-bit
-search-LWE oracles. This module is **not** registered in `CslibFrontierResults/` and claims no
-exact theorem-level correspondence with [Regev2009].
+Wires the deferred-measurement unknown-width search-LWE sweep and discretization
+(`RegevQuantumOracleSweep`) through iterative quantum `DGS` (`RegevQuantumOracleDGS`),
+`RegevParams`, `SIVPFromDGS`, and `GapSVPFromBDD` to prove general-schedule (`n = ω(log κ)`)
+constructive asymptotic `IsHybridQPTOn` reductions for `DGS`, `SIVP_{ω((n / α) √(log κ))}`
+(explicitly at factor `16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`), and `GapSVP_{O(n / α)}`
+from single-width `1 / poly`-success fixed-width `UniformCircuitFamily` and
+`UniformChannelCircuitFamily` multi-bit search-LWE oracles ([Regev2009], Theorem 1.1 p. 2,
+Theorem 3.1 p. 18, §3.3 pp. 28-30, and Lemma 4.3 p. 31, in the May 2, 2009 author PDF). The
+unitary-oracle reductions back the rank-indexed (`n = id`) headlines in `Regev2009Headlines`, and
+the mid-circuit channel corollaries `exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE`,
+`exists_hybridQPT_sivp_of_singleWidth_channelAvgSearchLWE`, and
+`exists_hybridQPT_gapSVP_of_singleWidth_channelAvgSearchLWE` are registered in
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`).
 
 ## Scope and model boundaries
 
@@ -88,15 +93,16 @@ exact theorem-level correspondence with [Regev2009].
 
 ## References
 
-Cited only as general background (internal section, theorem, and page locators were not separately
-audited against the primary PDFs and are omitted):
-
-* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
-  coefficients*][LenstraLenstraLovasz1982], via `LLLPolyTime` and `PrimalBDDFromDual`.
-* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
-  Measures*][MicciancioRegev2007], via `SIVPFromDGS` and `PrimalBDDFromDual`.
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Theorem 1.1 (p. 2), §2
+  (pp. 13-17), Theorem 3.1 (p. 18), Lemmas 3.6-3.7 (pp. 20-21), Lemma 3.14 (pp. 24-28), §3.3
+  (pp. 28-30), and Lemma 4.3 (p. 31).
+* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
+  coefficients*][LenstraLenstraLovasz1982] (background via `LLLPolyTime` and `PrimalBDDFromDual`).
+* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
+  Measures*][MicciancioRegev2007] (background via `SIVPFromDGS` and `PrimalBDDFromDual`).
 -/
 
 namespace Cslib.Crypto
@@ -608,10 +614,10 @@ private theorem lift_unitary_avg {A : Type*} {Cert : A → Prop} {Q : A → ℕ 
 
 include hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow hp_pos hα hαq
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
-single-width `1 / poly`-success unitary `UniformCircuitFamily` discrete fine-grid torus
-search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18; `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs.
+`√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a single-width
+`1 / poly`-success unitary `UniformCircuitFamily` discrete fine-grid torus search-LWE solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (q κ)] {g invErr : ℕ → ℕ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
@@ -638,8 +644,9 @@ theorem exists_hybridQPT_dgs_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (q �
   lift_unitary_torus hn_pt hq_pt hg_pt hm_pt F fun O =>
     qsw_dgs_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hinvErr_pt hn_grow hp_pos hα hαq hg_ge
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and Lemma 4.3 p. 31; `IsHybridQPTOn` vs.
+`BQP`, `2 * √n` vs. `√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a
 single-width `1 / poly`-success unitary `UniformCircuitFamily` discrete rounded-Gaussian
 search-LWE solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
@@ -665,8 +672,9 @@ theorem exists_hybridQPT_dgs_of_singleWidth_quantumAvgSearchLWE [∀ κ, NeZero 
   lift_unitary_avg hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow hp_pos hαq F fun _ hg_pt hg_ge O =>
     qsw_dgs_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hinvErr_pt hn_grow hp_pos hα hαq hg_ge
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction (explicitly at factor
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and
+Lemma 3.17 p. 29; `IsHybridQPTOn` vs. `BQP`, explicitly at factor
 `16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
 unitary `UniformCircuitFamily` discrete fine-grid torus search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ}
@@ -693,9 +701,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (q 
   lift_unitary_torus hn_pt hq_pt hg_pt hm_pt F fun O =>
     qsw_sivp_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hn_grow hp_pos hα hαq hg_ge hγ
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction (explicitly at factor
-`16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2,
+Theorem 3.1 p. 18, Lemma 3.17 p. 29, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, explicitly at
+factor `16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
 unitary `UniformCircuitFamily` discrete rounded-Gaussian search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_quantumAvgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop,
@@ -718,9 +727,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_quantumAvgSearchLWE [∀ κ, NeZero
   lift_unitary_avg hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow hp_pos hαq F fun _ hg_pt hg_ge O =>
     qsw_sivp_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hn_grow hp_pos hα hαq hg_ge hγ
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a single-width `1 / poly`-success
-unitary `UniformCircuitFamily` discrete fine-grid torus search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and §3.3 pp. 28-30;
+`IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal `BDD`) from a single-width
+`1 / poly`-success unitary `UniformCircuitFamily` discrete fine-grid torus search-LWE solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ}
     {γ : ℕ → ℝ} (hg_pt : ComputableInPolyTime g encUnary encUnary)
     (hg_ge : ∀ᶠ κ in atTop, sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ)
@@ -742,9 +752,11 @@ theorem exists_hybridQPT_gapSVP_of_singleWidth_quantumTorusLWE [∀ κ, NeZero (
   lift_unitary_torus hn_pt hq_pt hg_pt hm_pt F fun O =>
     qsw_gapSVP_core hn_pt hq_pt hg_pt hm_pt hp_pt hα_pt O hn_grow hp_pos hα hαq hg_ge hγ
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a single-width `1 / poly`-success
-unitary `UniformCircuitFamily` discrete rounded-Gaussian search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem 3.1 p. 18, §3.3
+pp. 28-30, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal `BDD`) from
+a single-width `1 / poly`-success unitary `UniformCircuitFamily` discrete rounded-Gaussian
+search-LWE solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_quantumAvgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
     (F : UniformCircuitFamily) :
@@ -765,10 +777,11 @@ theorem exists_hybridQPT_gapSVP_of_singleWidth_quantumAvgSearchLWE [∀ κ, NeZe
 
 /-! #### General `UniformChannelCircuitFamily` Reductions -/
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
-single-width `1 / poly`-success general `UniformChannelCircuitFamily` discrete fine-grid torus
-search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18; `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs.
+`√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a single-width
+`1 / poly`-success general `UniformChannelCircuitFamily` discrete fine-grid torus search-LWE
+solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE [∀ κ, NeZero (q κ)] {g invErr : ℕ → ℕ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
@@ -789,8 +802,9 @@ theorem exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE [∀ κ, NeZero (q �
   exact exists_hybridQPT_dgs_of_singleWidth_quantumTorusLWE hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow
     hp_pos hα hαq hg_pt hinvErr_pt hg_ge F.toCircuitFamily
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and Lemma 4.3 p. 31; `IsHybridQPTOn` vs.
+`BQP`, `2 * √n` vs. `√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹` distance) from a
 single-width `1 / poly`-success general `UniformChannelCircuitFamily` discrete rounded-Gaussian
 search-LWE solver. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
@@ -811,8 +825,9 @@ theorem exists_hybridQPT_dgs_of_singleWidth_channelAvgSearchLWE [∀ κ, NeZero 
   exact exists_hybridQPT_dgs_of_singleWidth_quantumAvgSearchLWE hn_pt hq_pt hm_pt hp_pt hα_pt
     hn_grow hp_pos hα hαq hinvErr_pt F.toCircuitFamily
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction (explicitly at factor
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and
+Lemma 3.17 p. 29; `IsHybridQPTOn` vs. `BQP`, explicitly at factor
 `16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
 general `UniformChannelCircuitFamily` discrete fine-grid torus search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_channelTorusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ}
@@ -833,9 +848,10 @@ theorem exists_hybridQPT_sivp_of_singleWidth_channelTorusLWE [∀ κ, NeZero (q 
   exact exists_hybridQPT_sivp_of_singleWidth_quantumTorusLWE hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow
     hp_pos hα hαq hg_pt hg_ge hγ F.toCircuitFamily
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction (explicitly at factor
-`16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2,
+Theorem 3.1 p. 18, Lemma 3.17 p. 29, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, explicitly at
+factor `16 * (n / α) * √(log (n * (m + 1) * (p + 1) + 2))`) from a single-width `1 / poly`-success
 general `UniformChannelCircuitFamily` discrete rounded-Gaussian search-LWE solver. -/
 theorem exists_hybridQPT_sivp_of_singleWidth_channelAvgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop,
@@ -853,9 +869,11 @@ theorem exists_hybridQPT_sivp_of_singleWidth_channelAvgSearchLWE [∀ κ, NeZero
   exact exists_hybridQPT_sivp_of_singleWidth_quantumAvgSearchLWE hn_pt hq_pt hm_pt hp_pt hα_pt
     hn_grow hp_pos hα hαq hγ F.toCircuitFamily
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a single-width `1 / poly`-success
-general `UniformChannelCircuitFamily` discrete fine-grid torus search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and §3.3 pp. 28-30;
+`IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal `BDD`) from a single-width
+`1 / poly`-success general `UniformChannelCircuitFamily` discrete fine-grid torus search-LWE
+solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_channelTorusLWE [∀ κ, NeZero (q κ)] {g : ℕ → ℕ}
     {γ : ℕ → ℝ} (hg_pt : ComputableInPolyTime g encUnary encUnary)
     (hg_ge : ∀ᶠ κ in atTop, sweepGridDepth (m κ) (p κ) (alphaSq κ) ≤ g κ)
@@ -871,9 +889,11 @@ theorem exists_hybridQPT_gapSVP_of_singleWidth_channelTorusLWE [∀ κ, NeZero (
   exact exists_hybridQPT_gapSVP_of_singleWidth_quantumTorusLWE hn_pt hq_pt hm_pt hp_pt hα_pt hn_grow
     hp_pos hα hαq hg_pt hg_ge hγ F.toCircuitFamily
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction from a single-width `1 / poly`-success
-general `UniformChannelCircuitFamily` discrete rounded-Gaussian search-LWE solver. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem 3.1 p. 18, §3.3
+pp. 28-30, and Lemma 4.3 p. 31; `IsHybridQPTOn` vs. `BQP`, routed via fine-grid primal `BDD`) from
+a single-width `1 / poly`-success general `UniformChannelCircuitFamily` discrete rounded-Gaussian
+search-LWE solver. -/
 theorem exists_hybridQPT_gapSVP_of_singleWidth_channelAvgSearchLWE [∀ κ, NeZero (q κ)] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
     (F : UniformChannelCircuitFamily) :

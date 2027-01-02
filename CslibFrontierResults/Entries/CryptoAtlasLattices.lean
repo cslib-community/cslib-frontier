@@ -114,27 +114,20 @@ register_result "gentry-leveled-homomorphic-bootstrapping" where
     Cslib.Crypto.Homomorphic.Leveled.exists_scheme_of_polynomiallyBounded,
     Cslib.Crypto.Homomorphic.Leveled.schemeFamily_spec
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Gentry2009 \
-    (https://www.cs.cmu.edu/~odonnell/hits09/gentry-homomorphic-encryption.pdf, STOC '09, pp. \
-    169-178, 10 pp., SHA-256 \
-    ac2bf30d3c26c34fbae072080dd17db5f8c931d364703ad8a27a02b54b3b78a8; Section 1.1 Definition 3 \
-    p. 170 / PDF p. 2, Section 2 Definitions 4-5 and Theorems 3-4 p. 171 / PDF p. 3, and Theorem \
-    5 p. 172 / PDF p. 4): verified all 4 theorems and opened definitions in \
-    Homomorphic/Leveled/Bootstrapping.lean and Leveled/Basic.lean; updated sources to cite \
-    Definition 3, Definitions 4-5, and Theorems 3-5 with STOC '09 page locators and noted the \
-    1-bit fresh-vs-evaluated tag widths and 2 * budget n key-chain length in scope."
+  review := .recorded
   scope := "Given any correct, fixed-width, bootstrappable, IND-CPA homomorphic scheme E with \
     polynomial-time-generated decryption circuits D, constructs the acyclic leveled scheme using \
     a 2 * budget n key chain (from De Morgan-to-NAND compilation and padding) and a 1-bit \
     fresh-vs-evaluated ciphertext tag (yielding budget-independent secret width 3 * secretWidth n \
-    + 1 and ciphertext width ciphertextWidth n + 1): proves budget-independent uniformly \
-    generated polynomial-size decryption circuits (exists_uniform_decrypt_circuits, when \
-    secretWidth is unary poly-time computable), correctness and budget-independent polynomial \
-    widths with IND-CPA security via acyclic key chains (correct_fixedWidth_indCPA), coverage of \
-    every polynomially bounded depth family (exists_scheme_of_polynomiallyBounded), and joint \
-    (n, d) uniform polynomial efficiency across depths (schemeFamily_spec)."
+    + 1 and ciphertext width ciphertextWidth n + 1), with fail-closed canonical framing, chain \
+    shape, endpoint and payload width, and input-tag checks (validPublicArtifact, \
+    validSecretArtifact, and validTaggedCiphertext) in encrypt, decrypt, evaluateHop, and \
+    evaluate: proves budget-independent uniformly generated polynomial-size decryption circuits \
+    (exists_uniform_decrypt_circuits, when secretWidth is unary poly-time computable), \
+    correctness and budget-independent polynomial widths with IND-CPA security via acyclic key \
+    chains (correct_fixedWidth_indCPA), coverage of every polynomially bounded depth family \
+    (exists_scheme_of_polynomiallyBounded), and joint (n, d) uniform polynomial efficiency across \
+    depths (schemeFamily_spec, assuming unary poly-time computable secretWidth)."
 
 register_result "gentry-fixed-key-circular-fhe-bootstrapping" where
   title := "Fixed-key fully homomorphic encryption from a circular-secure bootstrappable scheme"

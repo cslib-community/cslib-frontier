@@ -18,6 +18,8 @@ Small pure-`ℕ` identities for the binomial coefficient `n.choose 2` without im
 ## Main results
 
 * `Cslib.ForMathlib.Nat.two_mul_choose_two_le`: `2 * n.choose 2 ≤ n ^ 2`.
+* `Cslib.ForMathlib.Nat.choose_two_step`:
+  `t + ((t + 1 + n).choose 2 - (t + 1).choose 2) = (t + (n + 1)).choose 2 - t.choose 2`.
 * `Nat.choose_two_succ`: `(n + 1).choose 2 = n.choose 2 + n`.
 -/
 
@@ -38,5 +40,16 @@ of the number of elements. -/
 theorem two_mul_choose_two_le (n : ℕ) : 2 * n.choose 2 ≤ n ^ 2 := by
   rw [Nat.two_mul_choose_two, Nat.pow_succ, Nat.pow_one]
   exact Nat.mul_le_mul_left n (Nat.sub_le n 1)
+
+/-- Step identity for differences of consecutive `n.choose 2` values:
+`t + ((t + 1 + n).choose 2 - (t + 1).choose 2) = (t + (n + 1)).choose 2 - t.choose 2`. -/
+theorem choose_two_step (t n : ℕ) :
+    t + ((t + 1 + n).choose 2 - (t + 1).choose 2) = (t + (n + 1)).choose 2 - t.choose 2 := by
+  have h1 : (t + 1).choose 2 = t.choose 2 + t := Nat.choose_two_succ t
+  have h2 : t + 1 + n = t + (n + 1) := by omega
+  have h3 : (t + 1).choose 2 ≤ (t + (n + 1)).choose 2 := Nat.choose_le_choose 2 (by omega)
+  have h4 : t.choose 2 ≤ (t + 1).choose 2 := Nat.choose_le_choose 2 (by omega)
+  rw [h2]
+  omega
 
 end Cslib.ForMathlib.Nat

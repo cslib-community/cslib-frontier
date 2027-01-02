@@ -38,7 +38,7 @@ intentionally omitted here pending a general concrete time/query tracking mechan
   (`(qG + qH + 1) * δ n + qD * 2 ^ (-γ n)`) under `WithinROFullQueries`.
 * `indistinguishableWithin_salted_realHandler_simHandler` and
   `indistinguishable_salted_realHandler_simHandler_of_negligible`: concrete salted-FO `CORR` hop
-  (`(qRO + qD) * δ n`) and growing-family asymptotic recovery.
+  (`(qRO + qD + 1) * δ n`) and growing-family asymptotic recovery.
 * `not_indistinguishableWithin_unspreadScheme_bot`: concrete refutation of the `FO^⊥`
   real-vs-simulator hop without `γ`-spreadness via `probeDecapsAdv` at `(0, 0, 1)`.
 * `not_indistinguishableWithin_leakyPKE_noCheck`: concrete refutation of `FO-notbot` without the
@@ -120,7 +120,8 @@ variable {PK SK M R CT JointPrefix Salt RejectPrefix Sigma K : ℕ → Type}
 
 /-- **Concrete salted-FO `CORR` hop (`Game.IndistinguishableWithin`)**: for any growing `δ`-correct
 family of salted FO schemes ([GlabushHoevelmannsStebila2025], Theorem 11 / Fig. 11), the real and
-keyless randomized handlers are within `(qRO + qD) * δ n` under `WithinSaltedQueries`. -/
+keyless randomized handlers with challenge-seeded initial oracle cache are within
+`(qRO + qD + 1) * δ n` under `WithinSaltedQueries`. -/
 theorem indistinguishableWithin_salted_realHandler_simHandler
     [∀ n, Finite (JointPrefix n)] [∀ n, Fintype (M n)] [∀ n, Nonempty (M n)]
     [∀ n, Finite (Salt n)] [∀ n, Finite (RejectPrefix n)] [∀ n, Finite (Sigma n)]
@@ -130,7 +131,7 @@ theorem indistinguishableWithin_salted_realHandler_simHandler
     [∀ n, DecidableEq (Salted.Ciphertext (CT n) (Salt n))]
     (S : ∀ n, Salted.Scheme (PK n) (SK n) (M n) (R n) (CT n)
       (JointPrefix n) (Salt n) (RejectPrefix n) (Sigma n) (K n))
-    (challengeSetup : ∀ n, PK n → ProbComp (Salted.Ciphertext (CT n) (Salt n) × K n))
+    (challengeSetup : ∀ n, PK n → ProbComp (M n × Salt n))
     {δ : ℕ → ℝ≥0} (hδ : ∀ n, (S n).pke.DeltaCorrect (δ n)) :
     Game.IndistinguishableWithin
       (fun (A : ∀ k, Salted.RandomizedAdversary (PK k) (JointPrefix k) (M k) (Salt k)
@@ -138,7 +139,7 @@ theorem indistinguishableWithin_salted_realHandler_simHandler
         (S n).randomizedRealHandlerGame (challengeSetup n) (A n))
       (fun A n => (S n).randomizedSimHandlerGame (challengeSetup n) (A n))
       WithinSaltedQueries
-      (fun n (qRO, qD) => ((qRO + qD : ℕ) : ℝ≥0) * δ n) := by
+      (fun n (qRO, qD) => ((qRO + qD + 1 : ℕ) : ℝ≥0) * δ n) := by
   intro n ⟨qRO, qD⟩ A hq
   rw [← NNReal.coe_le_coe]
   simpa using (S n).advantage_randomizedRealHandler_simHandler_le (challengeSetup n) (A n) hq (hδ n)
@@ -156,7 +157,7 @@ theorem indistinguishable_salted_realHandler_simHandler_of_negligible
     [∀ n, DecidableEq (Salted.Ciphertext (CT n) (Salt n))]
     (S : ∀ n, Salted.Scheme (PK n) (SK n) (M n) (R n) (CT n)
       (JointPrefix n) (Salt n) (RejectPrefix n) (Sigma n) (K n))
-    (challengeSetup : ∀ n, PK n → ProbComp (Salted.Ciphertext (CT n) (Salt n) × K n))
+    (challengeSetup : ∀ n, PK n → ProbComp (M n × Salt n))
     {δ : ℕ → ℝ≥0} (hδ : ∀ n, (S n).pke.DeltaCorrect (δ n)) (hδneg : Negligible δ) :
     Game.Indistinguishable
       (fun (A : ∀ k, Salted.RandomizedAdversary (PK k) (JointPrefix k) (M k) (Salt k)
@@ -171,7 +172,8 @@ theorem indistinguishable_salted_realHandler_simHandler_of_negligible
       PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
     (fun A ⟨qRO, qD, hqRO, hqD, hbounds⟩ =>
       ⟨fun n => (qRO n, qD n), ⟨hqRO, hqD⟩, hbounds⟩)
-    (fun r ⟨hqRO, hqD⟩ => hδneg.polynomiallyBounded_mul (hqRO.add hqD))
+    (fun r ⟨hqRO, hqD⟩ =>
+      hδneg.polynomiallyBounded_mul ((hqRO.add hqD).add (PolynomiallyBounded.const 1)))
 
 end SaltedConcrete
 

@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Eras
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingExecCut.FsmtPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingSamplingRealize
-import CslibFrontier.Probability.PMF.Option.Compare
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
@@ -611,28 +610,6 @@ theorem eval_run_plugSystem_bhOTPChannelSampled_honest_complete
   · exact (eval_run_plugSystem_adaptiveRouter_eq_adaptiveExec .adaptive (fsmtGroupAdaptive F d)
       S _ κ z hZ (isExtQueryBounded_bhOTPSimSampled F d _ κ) hfuel₂).trans
       (by rw [eval_adaptiveExec_fsmt_bhOTPSimSampled_honest_complete, PMF.pure_map])
-
-private theorem eval_run_threshold_of_prefix {Node : Type} [DecidableEq Node] [FinEnum Node]
-    {eSig : PortSig} {nSig : Node → PortSig} (S : TypedSystem eSig nSig) (z : List Bool)
-    {st₀ : SystemState S} {k : ℕ} {b : Bool} (hinit : (initSystem S).eval = PMF.pure st₀)
-    (hpre : ∀ f, ∃ ts st d e', ts.output = none ∧ ts.token = .env d ∧
-      S.env.handle d st.env = pure (.decide b, e') ∧
-      TypedPush.runFrom S (f + k) (SchedulerState.initial z) st₀ = TypedPush.runFrom S f ts st) :
-    (∀ fuel ≤ k, (TypedPush.run S z fuel).eval = PMF.pure none) ∧
-      (∀ fuel, k + 1 ≤ fuel → (TypedPush.run S z fuel).eval = PMF.pure (some b)) := by
-  have hk : (TypedPush.run S z k).eval = PMF.pure none := by
-    obtain ⟨ts, st, _, _, ho, _, _, hr⟩ := hpre 0
-    rw [eval_run, hinit, PMF.pure_bind, ← Nat.zero_add k, hr, TypedPush.runFrom_zero,
-      ProbComp.eval_pure, PMF.pure_map, ho]
-  have hk1 : (TypedPush.run S z (k + 1)).eval = PMF.pure (some b) := by
-    obtain ⟨ts, st, _, _, ho, ht, he, hr⟩ := hpre 1
-    rw [eval_run, hinit, PMF.pure_bind, Nat.add_comm k 1, hr,
-      runFrom_succ_env_of_pure S 0 ho ht he, TypedPush.runFrom_zero, ProbComp.eval_pure,
-      PMF.pure_map]
-    rfl
-  exact ⟨fun fuel hf => PMF.ext_of_apply_some fun c => le_antisymm
-      ((eval_run_some_mono S z hf c).trans (by simp [hk])) (by simp),
-    fun fuel hf => (eval_run_eq_of_none_eq_zero S z (by simp [hk1]) hf).trans hk1⟩
 
 private theorem eval_run_real_corruptProbe (mode : CorruptionMode)
     (F : DecodablePrimeOrderGroupFamily) (d : ℕ → F.Desc) (C₀ : ℕ → Finset (Fin 2))

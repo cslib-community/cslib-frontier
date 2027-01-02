@@ -85,6 +85,8 @@ No `CslibFrontierResults/` entry is claimed.
 
 ## Main results
 
+* `Cslib.Crypto.RLWE.bsgsDiagResidues_length`:
+  length-`d` preservation for `bsgsDiagResidues` (including `q = 0`).
 * `Cslib.Crypto.RLWE.rotStepResidues_eq`, `Cslib.Crypto.RLWE.bsgsDiagResidues_eq`,
   `Cslib.Crypto.RLWE.totalSumsCtResidues_eq`: exact agreement with `rotStep`, `bsgsDiag`, and
   `totalSumsCt` on canonical residue projections under zero-collapse guards (`r ≠ 0 → 0 < q`,
@@ -239,6 +241,43 @@ theorem rotStepResidues_eq {m q ℓ : ℕ} (b r : ℕ) (hq : r ≠ 0 → 0 < q)
     have hm : 2 * 2 ^ m ≠ 0 := by positivity
     simp only [rotStepResidues, rotStep, hr, ↓reduceIte, powMod_of_ne_zero hm, ← Nat.powMod_def]
     exact automorphKeySwitchResidues_eq b _ (odd_powMod_five m r) ksk ct
+
+private theorem rotStepResidues_length (d q b ℓ r : ℕ) (ksk : List (List ℕ × List ℕ))
+    (ct : List ℕ × List ℕ) (h1 : ct.1.length = d) (h2 : ct.2.length = d) :
+    (rotStepResidues d q b ℓ r ksk ct).1.length = d ∧
+      (rotStepResidues d q b ℓ r ksk ct).2.length = d := by
+  by_cases h0 : r = 0 <;> simp [rotStepResidues, h0, h1, h2, automorphKeySwitchResidues,
+    keySwitchResidues, keySwitchWithResidues, negacyclicInnerResidues, subResidues, padResidues]
+
+/-- Both output polynomial lists of `bsgsDiagResidues` have length `d` for all `d, q, b, ℓ : ℕ`
+(including `q = 0` and arbitrary `ct`). -/
+theorem bsgsDiagResidues_length (d q b ℓ : ℕ)
+    (babyKeys giantKeys : List (List (List ℕ × List ℕ))) (diagPts : List (List (List ℤ)))
+    (ct : List ℕ × List ℕ) :
+    (bsgsDiagResidues d q b ℓ babyKeys giantKeys diagPts ct).1.length = d ∧
+      (bsgsDiagResidues d q b ℓ babyKeys giantKeys diagPts ct).2.length = d := by
+  have hm (n : ℕ) (f : ℕ → List ℕ × List ℕ) (g : List ℕ × List ℕ → List ℕ)
+      (hg : ∀ i, (g (f i)).length = d) :
+      ((((List.range n).map f).map g).foldl (addResidues q) (List.replicate d 0)).length = d :=
+    length_foldl_addResidues q d _ (List.replicate d 0) (by simp) fun _ h => by
+      rcases List.mem_map.mp h with ⟨_, hq, rfl⟩
+      rcases List.mem_map.mp hq with ⟨i, _, rfl⟩
+      exact hg i
+  have h (i : ℕ) := rotStepResidues_length d q b ℓ (i * babyKeys.length) (giantKeys.getD i [])
+    (((List.range babyKeys.length).map (fun j => ctMulConstResidues d q
+        (((diagPts.getD i []).getD j []).map fun c => (c % (q : ℤ)).toNat)
+        (((List.range babyKeys.length).map fun k =>
+          rotStepResidues d q b ℓ k (babyKeys.getD k []) ct).getD j ([], [])))).map Prod.fst
+        |>.foldl (addResidues q) (List.replicate d 0),
+     ((List.range babyKeys.length).map (fun j => ctMulConstResidues d q
+        (((diagPts.getD i []).getD j []).map fun c => (c % (q : ℤ)).toNat)
+        (((List.range babyKeys.length).map fun k =>
+          rotStepResidues d q b ℓ k (babyKeys.getD k []) ct).getD j ([], [])))).map Prod.snd
+        |>.foldl (addResidues q) (List.replicate d 0))
+    (hm babyKeys.length _ Prod.fst fun _ => by simp [ctMulConstResidues, negacyclicMulResidues])
+    (hm babyKeys.length _ Prod.snd fun _ => by simp [ctMulConstResidues, negacyclicMulResidues])
+  exact ⟨hm giantKeys.length _ Prod.fst fun i => (h i).1,
+    hm giantKeys.length _ Prod.snd fun i => (h i).2⟩
 
 /-- Left-folding `addResidues q` over canonical residue lists computes the canonical residues of
 `init + l.sum` under `d ≠ 0 → l ≠ [] → 0 < q` (holding unconditionally when `d = 0` or `l = []`,
@@ -765,26 +804,23 @@ private theorem galoisAutomorphResidues_4_17_one (p : Negacyclic (ZMod 17) (2 ^ 
 
 private theorem eq_polyResidues_4_17 (l : List ℕ) (hl : l.length = 4)
     (hbd : ∀ i : Fin 4, l.getD i.val 0 < 17) :
-    l = polyResidues (Negacyclic.ofCoeffs fun i : Fin (2 ^ 2) =>
-      (l.getD i.val 0 : ZMod 17)).coeffs := by
-  apply List.ext_getElem (by simp [polyResidues, hl]) fun i hi _ => ?_
-  have hi4 : i < 4 := by simpa [hl] using hi
-  simp only [polyResidues, List.getElem_ofFn, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hi, Option.getD_some]
-  exact (ZMod.val_natCast_of_lt (by
-    simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some] using
-      hbd ⟨i, hi4⟩)).symm
+    l = polyResidues (decodePolyResidues (2 ^ 2) 17 l).coeffs :=
+  (polyResidues_decodePolyResidues_eq_self hl fun r hr => by
+    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hr
+    exact Nat.mod_eq_of_lt (by simpa [List.getD_eq_getElem?_getD, hi] using hbd ⟨i, hl ▸ hi⟩)).symm
 
 private theorem galoisAutomorphResidues_4_17_one_list (l : List ℕ) (hl : l.length = 4)
     (hbd : ∀ i : Fin 4, l.getD i.val 0 < 17) : galoisAutomorphResidues 4 17 1 l = l := by
-  conv_lhs => rw [eq_polyResidues_4_17 l hl hbd]
-  rw [galoisAutomorphResidues_4_17_one, ← eq_polyResidues_4_17 l hl hbd]
+  have heq := eq_polyResidues_4_17 l hl hbd
+  conv_lhs => rw [heq]
+  rw [galoisAutomorphResidues_4_17_one, ← heq]
 
 private theorem galoisAutomorphResidues_4_17_five_list (l : List ℕ) (hl : l.length = 4)
     (hbd : ∀ i : Fin 4, l.getD i.val 0 < 17) :
     galoisAutomorphResidues 4 17 5 l =
       [l.getD 0 0, (17 - l.getD 1 0) % 17, l.getD 2 0, (17 - l.getD 3 0) % 17] := by
-  conv_lhs => rw [eq_polyResidues_4_17 l hl hbd]
+  have heq := eq_polyResidues_4_17 l hl hbd
+  conv_lhs => rw [heq]
   rw [galoisAutomorphResidues_4_17_five]
   have hneg (i : Fin 4) : (-(l.getD i.val 0 : ZMod 17)).val = (17 - l.getD i.val 0) % 17 := by
     rw [ZMod.neg_val]
@@ -796,7 +832,7 @@ private theorem galoisAutomorphResidues_4_17_five_list (l : List ℕ) (hl : l.le
       rw [ZMod.val_natCast_of_lt (hbd i), Nat.mod_eq_of_lt (by
         have := hbd i
         omega)]
-  simp only [ZMod.val_natCast_of_lt (hbd _), hneg]
+  simp only [decodePolyResidues, Negacyclic.coeffs_ofCoeffs, ZMod.val_natCast_of_lt (hbd _), hneg]
   rfl
 
 -- W1a: non-degenerate `bsgsDiag` (`m = 2, d = 4, q = 17, n₁ = 2, n₂ = 2, b = 3, ℓ = 2`).

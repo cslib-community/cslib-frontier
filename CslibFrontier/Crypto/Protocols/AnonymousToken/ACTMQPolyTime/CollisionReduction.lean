@@ -18,7 +18,8 @@ import CslibFrontier.Tactic.RealizePPT
 
 Certifies the uniform strict-PPT commitment-tail `G`-collision extractors
 `gCollisionReductionWord` and `gCollisionFinderWord` (`#7068`) and equates their `PMF` laws with
-`ACTMQ.gCollisionReduction` and `collisionExperiment` (`CollisionResistantFor`).
+`ACTMQ.gCollisionReduction` and `collisionExperiment` (`CollisionResistantForOn` and
+`CollisionResistantFor`).
 
 ## Main results
 
@@ -28,9 +29,11 @@ Certifies the uniform strict-PPT commitment-tail `G`-collision extractors
 * `Cslib.Crypto.AnonymousToken.ACTMQ.eval_gCollisionReductionWord_eq` and
   `eval_gCollisionExperiment_gCollisionReductionWord_eq`: exact `PMF` law equalities against
   `ACTMQ.gCollisionReduction` on `targetScheme S encT n`.
-* `Cslib.Crypto.AnonymousToken.ACTMQ.gCollisionFinderWord`, `isPPTOn_gCollisionFinderWord`, and
+* `Cslib.Crypto.AnonymousToken.ACTMQ.gCollisionFinderWord`, `isPPTOn_gCollisionFinderWord`,
+  `eval_collisionExperiment_gCollisionFinderWord_on_eq`, and
   `eval_collisionExperiment_gCollisionFinderWord_eq`: `CollisionFinderFor Param` adapter bridging
-  `gCollisionExperiment` into `CollisionResistantFor`.
+  `gCollisionReductionWord` into domain-restricted `CollisionResistantForOn` and unrestricted
+  `CollisionResistantFor`.
 
 ## Implementation notes
 
@@ -179,6 +182,28 @@ theorem isPPTOn_gCollisionFinderWord {Param : Type} {encParam : Param ↪ List B
   have := isPPTOn_gCollisionReductionWord S htarget D hB
   realize_ppt [gCollisionFinderWord]
 
+/-- Running domain-restricted `collisionExperiment G valid` on `gCollisionFinderWord` has the exact
+`PMF` law of testing `isCollisionFor G valid n d` on `gCollisionReductionWord`: the
+`none ↦ ([], [])` fallback never forms a collision. -/
+theorem eval_collisionExperiment_gCollisionFinderWord_on_eq {Param : Type}
+    (encParam : Param ↪ List Bool) {Tail : Param → Type} [∀ d, DecidableEq (Tail d)]
+    (G : ∀ d, List Bool → Tail d) (valid : ℕ → Param → List Bool → Bool)
+    {Message : Type} {encM : Message ↪ List Bool}
+    (S : WordSignatureScheme) (targetWord : ℕ → List Bool → Message → List Bool → List Bool)
+    (D : Decoder encM) (B : WordExtractedForgerOf Message) (n : ℕ) (d : Param) :
+    ProbComp.eval (collisionExperiment G valid
+      (gCollisionFinderWord encParam S targetWord D B) n d) =
+      (ProbComp.eval (gCollisionReductionWord S targetWord D B n (encParam d))).map
+        fun opt => opt.any fun p => isCollisionFor G valid n d p.1 p.2 := by
+  unfold collisionExperiment gCollisionFinderWord
+  simp only [pmf_norm]
+  rw [← PMF.bind_pure_comp]
+  congr 1
+  funext opt
+  cases opt with
+  | none => simp [isCollisionFor]
+  | some p => rfl
+
 /-- Running `collisionExperiment` on `gCollisionFinderWord` has the exact `PMF` law of
 `gCollisionExperiment` on `gCollisionReductionWord`: the `none ↦ ([], [])` fallback never forms a
 collision. -/
@@ -191,16 +216,14 @@ theorem eval_collisionExperiment_gCollisionFinderWord_eq {Param : Type}
       (gCollisionFinderWord encParam S targetWord D B) n d) =
       ProbComp.eval (gCollisionExperiment (G d)
         (gCollisionReductionWord S targetWord D B n (encParam d))) := by
-  unfold collisionExperiment gCollisionFinderWord gCollisionExperiment
-  simp only [pmf_norm]
-  rw [← PMF.bind_pure_comp]
-  congr 1
-  funext opt
+  rw [eval_collisionExperiment_gCollisionFinderWord_on_eq]
+  unfold gCollisionExperiment
+  simp only [ProbComp.eval_map]
+  refine congrArg (PMF.map · _) (funext fun opt => ?_)
   cases opt with
-  | none => simp [isCollisionFor, gCollisionAccept]
+  | none => rfl
   | some p =>
-    dsimp only [Function.comp_def, Option.getD_some]
-    refine congrArg PMF.pure ?_
+    simp only [Option.any_some]
     rw [Bool.eq_iff_iff]
     simp [isCollisionFor_eq_true_iff, gCollisionAccept]
 

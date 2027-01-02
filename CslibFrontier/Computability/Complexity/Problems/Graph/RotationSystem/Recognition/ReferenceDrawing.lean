@@ -76,14 +76,8 @@ private theorem rankPoint_inj {order : List ℕ} {u v : ℕ} (hu : u ∈ order)
 /-- Twice subdivision removes original loops by giving every occurrence two fresh points. -/
 theorem subdivide_source_ne_target {I : FixedRotationInput} (hI : Valid I)
     {s : Segment} (hs : s ∈ subdivide I) : s.source ≠ s.target := by
-  obtain ⟨entry, he, hs⟩ := List.mem_flatMap.mp hs
-  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp (List.mem_zipIdx_iff_getElem?.mp he)
-  have hb := hI.edge_endpoints_lt (hv ▸ List.getElem_mem hi)
-  change s ∈ [⟨(entry.1.1, I.graph.vertices.length + 2 * entry.2), _⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2, I.graph.vertices.length + 2 * entry.2 + 1), false⟩,
-    ⟨(I.graph.vertices.length + 2 * entry.2 + 1, entry.1.2), _⟩] at hs
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl <;>
+  obtain ⟨i, rfl | rfl | rfl⟩ := exists_edge_of_mem_subdivide hs <;>
+    have hb := hI.edge_endpoints_lt (List.getElem_mem i.isLt) <;>
     dsimp only [Segment.source, Segment.target] <;> omega
 
 /-- Every incidence of a valid input's twice subdivision has a declared vertex. -/

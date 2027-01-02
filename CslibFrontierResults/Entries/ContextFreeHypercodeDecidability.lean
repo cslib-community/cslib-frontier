@@ -40,13 +40,12 @@ register_result "context-free-hypercode-uniform-decidability" where
     by lists of rules, in particular the linear grammars of the table's other rows. The regular \
     case is covered by instDecidableIsHypercodeAccepts and decidableExistsForallLengthEqAccepts, \
     which agree with these on languages without ε. The source's unrestricted 'always' (any \
-    effectively given language) is not formalized; read literally, it cannot hold for every \
-    effectively given language: by Rice's theorem the property is undecidable for recursively \
-    enumerable presentations, since ∅ is a hypercode and a uniform code and X⁺ is neither (|X| > \
-    1). IsHypercode (pre-existing) has no L ⊆ X⁺ condition, so {ε} is decided to be a hypercode, \
-    while the source defines L_h only for subsets of X⁺, where the two agree; IsUniformCode \
-    requires a positive common length and so excludes ε. The procedure is not taken from the \
-    source, which gives none: such a language is finite (Theorem 6.2(e), IsHypercode.finite; \
+    effectively given language) is false: for recursively enumerable languages both properties are \
+    undecidable, which is the source-corrected entry re-hypercode-uniform-undecidability. \
+    IsHypercode (pre-existing) has no L ⊆ X⁺ condition, so {ε} is decided to be a hypercode, while \
+    the source defines L_h only for subsets of X⁺, where the two agree; IsUniformCode requires a \
+    positive common length and so excludes ε. The procedure is not taken from the source, which \
+    gives none: such a language is finite (Theorem 6.2(e), IsHypercode.finite; \
     IsUniformCode.finite), so isHypercode_language_iff and isUniformCode_language_iff reduce the \
     question to finiteness and to the finite set shortLanguage g (pumpingBound g) of words shorter \
     than an explicit pumping length. Finiteness is decided as in the entry \

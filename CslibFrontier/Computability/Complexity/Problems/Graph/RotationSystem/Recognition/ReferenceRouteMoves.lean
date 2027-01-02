@@ -227,8 +227,7 @@ theorem exists_reference_drawing_with_move_rayParity {I : FixedRotationInput} (h
       (¬ frozen e → ∃ middle : Route, middle.start = c ∧ middle.finish = d ∧ 2 ≤ middle.segments ∧
         r = ((Route.line a c).concat middle).concat (Route.line d b) ∧
         ∀ v : V, point v ∉ middle.support) := by
-    have heIdx : e.val < F.segments.length := by
-      simpa only [G, F, subdivisionGraph, frame, List.length_map] using e.isLt
+    have heIdx : e.val < F.segments.length := subdivision_edge_lt I e
     let idx : Fin F.segments.length := ⟨e.val, heIdx⟩
     have hread (v : V) : readMove F moves e.val v.val = moves idx v := by
       simp only [readMove, heIdx, v.isLt, dite_true, idx]; rfl

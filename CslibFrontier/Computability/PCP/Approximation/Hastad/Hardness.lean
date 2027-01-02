@@ -85,6 +85,12 @@ completeness `1` and permits repeated literals in a clause). For Håstad's stron
   inapproximability of MAX-E3LIN-2 beyond `1 / 2` (factor `2 - ε`).
 * `Cslib.Complexity.P_eq_NP_of_maxExactThreeSAT_approx`: `[Hastad2001]` Theorem 6.1,
   inapproximability of MAX-E3SAT beyond `7 / 8` (factor `8 / 7 - ε`).
+* `Cslib.Complexity.maxExactThreeLin_approx_of_maxExactThreeSAT_approx`,
+  `Cslib.Complexity.exists_polyTime_maxExactThreeLin_approx_of_maxExactThreeSAT_approx`,
+  `Cslib.Complexity.gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT`,
+  `Cslib.Complexity.gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin`,
+  `Cslib.Complexity.gapMaxExactThreeSAT_npHard_of_gapExactThreeLin_npHard`: `[ODonnell2014]`
+  Exercise 7.28(b), black-box deduction of Max-E3-Sat hardness from Max-E3-Lin hardness.
 
 ## References
 
@@ -93,6 +99,7 @@ completeness `1` and permits repeated literals in a clause). For Håstad's stron
   and Theorem 6.1 (author PDF pp. 38-39: statement p. 38, proof pp. 38-39 / JACM p. 831).
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*, draft of April 2007,
   Theorem 10.9 (r5.pdf PDF p. 80 / printed p. 462)][Goldreich2007DraftR5].
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Exercise 7.28(b) (pp. 200–201).
 -/
 
 public section
@@ -457,5 +464,120 @@ theorem P_eq_NP_of_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ} {ρ : ℝ}
       (by polytime) (unary_to_binary.comp (by polytime))
       (fun φ _ => CNF.unsatVal_le φ _)
       (fun _ _ hpos => CNF.length_pos_of_unsatVal_pos hpos) happrox) enc
+
+/-! ### Exercise 7.28(b): Deducing Max-E3-Sat hardness from Max-E3-Lin hardness -/
+
+/-- **Exercise 7.28(b) (search approximation, fixed `δ`)**
+[O'Donnell, Exercise 7.28(b), p. 201][ODonnell2014]: composing any polynomial-time
+`(7 / 8 + δ / 4, 1 - δ / 4)`-approximation algorithm `A` for Max-E3-Sat on
+`CNF.IsExactThreeDistinct` instances with `CSP.toCNFBounded 3 CSP.paritySem` gives a
+polynomial-time `(1 / 2 + δ, 1 - δ)`-approximation algorithm for Max-E3-Lin on systems of
+three-variable parity equations over distinct variables. -/
+theorem maxExactThreeLin_approx_of_maxExactThreeSAT_approx {A : CNF ℕ → List ℕ} {δ : ℝ}
+    (hA : ComputableInPolyTime A encCNF (encList encNat))
+    (happrox : ∀ φ : CNF ℕ, φ.IsExactThreeDistinct → 1 - δ / 4 ≤ 1 - φ.unsatVal →
+      (7 / 8 + δ / 4) * φ.length ≤ (φ.length : ℝ) - φ.countUnsat (fun v => decide (v ∈ A φ))) :
+    ComputableInPolyTime (fun F => A (F.toCNFBounded 3 CSP.paritySem))
+      (encCSP encBool encNat) (encList encNat) ∧
+    ∀ F : CSP Bool ℕ, (∀ e ∈ F, e.scope.length = 3 ∧ e.scope.Nodup) →
+      1 - δ ≤ 1 - F.unsatVal CSP.paritySem →
+      (1 / 2 + δ) * F.length ≤
+        (F.length : ℝ) - F.countP (fun e => !Constraint.eval CSP.paritySem
+          (fun v => decide (v ∈ A (F.toCNFBounded 3 CSP.paritySem))) e) := by
+  refine ⟨hA.comp (CSP.computableInPolyTime_toCNFBounded_parity encNat), fun F hF hval => ?_⟩
+  have hlen3 : ∀ e ∈ F, e.scope.length = 3 := fun e he => (hF e he).1
+  have hsat := happrox (F.toCNFBounded 3 CSP.paritySem)
+    (CSP.isExactThreeDistinct_toCNFBounded_parity hF)
+    (by linarith [CSP.unsatVal_toCNFBounded_parity hlen3])
+  rw [CSP.length_toCNFBounded_parity hlen3,
+    CSP.countUnsat_toCNFBounded CSP.paritySem (fun e he => (hlen3 e he).le),
+    Nat.cast_mul, Nat.cast_ofNat] at hsat
+  linarith
+
+/-- **Exercise 7.28(b) (search approximation, all nontrivial `δ`)**
+[O'Donnell, Exercise 7.28(b), p. 201][ODonnell2014]: if for every `0 < δ < 1 / 16` (the nontrivial
+range `7 / 8 + δ < 1 - δ`) there is a polynomial-time `(7 / 8 + δ, 1 - δ)`-approximation algorithm
+for Max-E3-Sat, then for every `0 < δ < 1 / 4` (the nontrivial range `1 / 2 + δ < 1 - δ`) there is
+a polynomial-time `(1 / 2 + δ, 1 - δ)`-approximation algorithm for Max-E3-Lin. -/
+theorem exists_polyTime_maxExactThreeLin_approx_of_maxExactThreeSAT_approx
+    (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 → ∃ A : CNF ℕ → List ℕ,
+      ComputableInPolyTime A encCNF (encList encNat) ∧
+      ∀ φ : CNF ℕ, φ.IsExactThreeDistinct → 1 - δ ≤ 1 - φ.unsatVal →
+        (7 / 8 + δ) * φ.length ≤ (φ.length : ℝ) - φ.countUnsat (fun v => decide (v ∈ A φ))) :
+    ∀ δ : ℝ, 0 < δ → δ < 1 / 4 → ∃ B : CSP Bool ℕ → List ℕ,
+      ComputableInPolyTime B (encCSP encBool encNat) (encList encNat) ∧
+      ∀ F : CSP Bool ℕ, (∀ e ∈ F, e.scope.length = 3 ∧ e.scope.Nodup) →
+        1 - δ ≤ 1 - F.unsatVal CSP.paritySem →
+        (1 / 2 + δ) * F.length ≤
+          (F.length : ℝ) - F.countP (fun e => !Constraint.eval CSP.paritySem
+            (fun v => decide (v ∈ B F)) e) := by
+  intro δ hδ hδ4
+  obtain ⟨A, hA, happrox⟩ := hSAT (δ / 4) (by linarith) (by linarith)
+  exact ⟨fun F => A (F.toCNFBounded 3 CSP.paritySem),
+    maxExactThreeLin_approx_of_maxExactThreeSAT_approx hA happrox⟩
+
+/-- **Exercise 7.28(b) (distinguishing / `PromiseP` form)**
+[O'Donnell, Exercise 7.28(b), p. 201][ODonnell2014]: if for every `0 < δ < 1 / 16`,
+`(7 / 8 + δ, 1 - δ)`-distinguishing Max-E3-Sat is in `PromiseP`, then for every `δ > 0`,
+`(1 / 2 + δ, 1 - δ)`-distinguishing Max-E3-Lin is in `PromiseP`. -/
+theorem gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT
+    (hSAT : ∀ δ : ℝ, 0 < δ → δ < 1 / 16 →
+      GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ) ∈ PromiseP encCNF) :
+    ∀ δ : ℝ, 0 < δ → GapExactThreeLin (1 - δ) (1 / 2 + δ) ∈ PromiseP (encCSP encBool encNat) := by
+  intro δ hδ
+  by_cases hgap : 1 / 2 + δ < 1 - δ
+  · have hred := polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT hgap
+    rw [show (3 + (1 - δ)) / 4 = 1 - δ / 4 by ring,
+      show (3 + (1 / 2 + δ)) / 4 = 7 / 8 + δ / 4 by ring] at hred
+    exact hred.mem_PromiseP (hSAT (δ / 4) (by linarith) (by linarith))
+  · refine mem_PromiseP_iff.2 ⟨fun _ => true, ComputableInPolyTime.const true,
+      fun _ _ => rfl, fun F hF => False.elim ?_⟩
+    simp only [GapExactThreeLin, PromiseProblem.no_restrict, Set.mem_inter_iff,
+      PromiseProblem.mem_no_gapMax] at hF
+    exact hgap hF.1.2
+
+/-- **Exercise 7.28(b) (black-box promise-problem / UG-hardness transfer)**
+[O'Donnell, Exercise 7.28(b), p. 201][ODonnell2014]: for any source promise problem `Q` (in
+particular, `GapUniqueGames (Fin L) (1 - ε) γ` for UG-hardness) and any `δ : ℝ`, a
+polynomial-time reduction from `Q` to `GapExactThreeLin (1 - 4 * δ) (1 / 2 + 4 * δ)` composes with
+`CSP.toCNFBounded 3 CSP.paritySem` to give a polynomial-time reduction from `Q` to
+`GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)`. -/
+theorem gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin {α : Type}
+    {encQ : α ↪ List Bool} {Q : PromiseProblem α} {δ : ℝ}
+    (hred : PromiseProblem.PolyTimeReducible encQ (encCSP encBool encNat) Q
+      (GapExactThreeLin (1 - 4 * δ) (1 / 2 + 4 * δ))) :
+    PromiseProblem.PolyTimeReducible encQ encCNF Q
+      (GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)) := by
+  by_cases hδ : δ < 1 / 16
+  · have h4 := polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT
+      (c := 1 - 4 * δ) (s := 1 / 2 + 4 * δ) (by linarith)
+    rw [show (3 + (1 - 4 * δ)) / 4 = 1 - δ by ring,
+      show (3 + (1 / 2 + 4 * δ)) / 4 = 7 / 8 + δ by ring] at h4
+    exact hred.trans h4
+  · refine hred.trans ⟨CSP.toCNFBounded 3 CSP.paritySem,
+      CSP.computableInPolyTime_toCNFBounded_parity encNat, fun F hF => ?_, fun F hF => ?_⟩
+    · obtain ⟨h1, h2⟩ := mem_yes_GapExactThreeLin.1 hF
+      exact mem_yes_GapMaxExactThreeSAT.2 ⟨CSP.isExactThreeDistinct_toCNFBounded_parity h1,
+        by linarith [CSP.unsatVal_toCNFBounded_parity fun e he => (h1 e he).1]⟩
+    · simp only [GapExactThreeLin, PromiseProblem.no_restrict, Set.mem_inter_iff,
+        PromiseProblem.mem_no_gapMax] at hF
+      exact absurd hF.1.2 (by linarith)
+
+/-- **Exercise 7.28(b) (deducing Corollary 7.43 from Corollary 7.44)**
+[O'Donnell, Exercise 7.28(b), pp. 200–201][ODonnell2014]: any black-box proof (for instance,
+assuming `UniqueGamesConjecture`) that `GapExactThreeLin (1 - δ) (1 / 2 + δ)` is NP-hard for every
+`0 < δ < 1 / 4` directly implies that `GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)` is NP-hard for
+every `0 < δ < 1 / 16`. -/
+theorem gapMaxExactThreeSAT_npHard_of_gapExactThreeLin_npHard
+    (hLin : ∀ δ : ℝ, 0 < δ → δ < 1 / 4 →
+      PromiseProblem.NPHard (encCSP encBool encNat) (GapExactThreeLin (1 - δ) (1 / 2 + δ))) :
+    ∀ δ : ℝ, 0 < δ → δ < 1 / 16 →
+      PromiseProblem.NPHard encCNF (GapMaxExactThreeSAT (1 - δ) (7 / 8 + δ)) := by
+  intro δ hδ hδ16
+  have h4 := polyTimeReducible_GapExactThreeLin_GapMaxExactThreeSAT
+    (c := 1 - 4 * δ) (s := 1 / 2 + 4 * δ) (by linarith)
+  rw [show (3 + (1 - 4 * δ)) / 4 = 1 - δ by ring,
+    show (3 + (1 / 2 + 4 * δ)) / 4 = 7 / 8 + δ by ring] at h4
+  exact (hLin (4 * δ) (by linarith) (by linarith)).trans h4
 
 end Cslib.Complexity

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Analysis.DifferentialEntropy
 public import Mathlib.MeasureTheory.Measure.Decomposition.RadonNikodym
 public import Mathlib.MeasureTheory.Measure.Prod
 public import Mathlib.Probability.Kernel.Disintegration.StandardBorel
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdDensity
 import Mathlib.Probability.Kernel.Disintegration.Integral
 import Mathlib.MeasureTheory.SetAlgebra
 
@@ -32,6 +33,7 @@ public section
 
 namespace Cslib.Probability
 
+open Cslib.ForMathlib.MeasureTheory.Measure
 open MeasureTheory Cslib.ForMathlib.Analysis
 open scoped ENNReal
 
@@ -62,6 +64,12 @@ measure `μ` applies to the first coordinate only. -/
 theorem extendedDiffEntropy_of_not_ac {P μ : Measure α} (h : ¬ P ≪ μ) :
     extendedDiffEntropy P μ = some ⊥ := by
   simp [extendedDiffEntropy, h]
+
+/-- A defined entropy above negative infinity implies absolute continuity. -/
+theorem absolutelyContinuous_of_extendedDiffEntropy {P μ : Measure α} {z : EReal}
+    (hz : extendedDiffEntropy P μ = some z) (hz' : z ≠ ⊥) : P ≪ μ := by
+  by_contra hn
+  exact hz' (Option.some.inj (hz.symm.trans (extendedDiffEntropy_of_not_ac hn)))
 
 /-- Differential entropy of a density as the integral of negative log density under
 its law. The real integrals have the Bochner default outside the integrable case. -/
@@ -144,12 +152,7 @@ theorem conditionalDiffEntropy_prod (P : Measure α) (Q : Measure β)
   simp only [conditionalDiffEntropy, Measure.snd_prod]
   by_cases h : P ≪ μ
   · have hac := h.prod (Measure.AbsolutelyContinuous.rfl (μ := Q))
-    have he : (P.prod Q).rnDeriv (μ.prod Q) =ᵐ[μ.prod Q] fun z => P.rnDeriv μ z.1 := by
-      have hd : P.prod Q = (μ.prod Q).withDensity (fun z => P.rnDeriv μ z.1) := by
-        rw [← prod_withDensity_left (Measure.measurable_rnDeriv _ _),
-          Measure.withDensity_rnDeriv_eq _ _ h]
-      rw [hd]
-      exact Measure.rnDeriv_withDensity _ (by fun_prop)
+    have he := rnDeriv_prod_left P μ Q
     have aux (g : ℝ≥0∞ → ℝ≥0∞) (hg : Measurable g) :
         ∫⁻ z, g ((P.prod Q).rnDeriv (μ.prod Q) z) ∂μ.prod Q =
           ∫⁻ x, g (P.rnDeriv μ x) ∂μ := by

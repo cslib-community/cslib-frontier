@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Communication.NOF.Discrepancy
+public import CslibFrontier.Computability.Communication.NOF.Protocol
+public import CslibFrontier.Computability.Communication.ViewProtocol.Discrepancy
 public import Mathlib.Order.Partition.Finpartition
 import CslibFrontier.Computability.Communication.ViewProtocol.RunCost
 import CslibFrontier.Foundations.Data.ENat.IInf

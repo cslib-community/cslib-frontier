@@ -40,13 +40,16 @@ Gupta-Kamath-Kayal-Saptharishi depth-three chasm over arbitrary characteristic-z
    `DepthFivePoweringCircuit` of size `≤ 5 * s₁ ^ 2 * 2 ^ (a + b)` (with explicit `outerFanIn`,
    `innerFanIn`, and wire bounds).
 4. **Homogeneous ABP block splitting to depth-four and depth-five powering**:
-   GKKS §4.1 Theorem 4.1 & Corollary 4.2 (p. 8) and §4.2 Corollary 4.5 (p. 9) on `MatrixABP` via
-   Neumann expansion `P.poly = ∑ k, (P.adjPolyMatrix ^ k) 0 (Fin.last m)` and matrix-power block
-   splitting `A ^ d = A ^ b₀ * ... * A ^ b_{a-1}`.
+   GKKS §4.1 Theorem 4.1 (p. 8) together with its square-root block depth-four variant and
+   parameterized block ABP-to-depth-five variant (combining Theorem 4.1 with Lemma 4.4, pp. 8-9;
+   asymptotic Corollaries 4.2 and 4.5 with `a = sqrt(d log n / log s)` are not stated here) on
+   `MatrixABP` via Neumann expansion `P.poly = ∑ k, (P.adjPolyMatrix ^ k) 0 (Fin.last m)` and
+   matrix-power block splitting `A ^ d = A ^ b₀ * ... * A ^ b_{a-1}`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit`: layered `Σ-^-Σ-^-Σ` circuit.
+* `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit`: layered `Σ-^-Σ-^-Σ` circuit,
+  with finite disjoint-union summation `DepthFivePoweringCircuit.sumFin`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit.toPoweringCircuit`:
   exact embedding into `PoweringCircuit K (Fin n)` of `prodDepth ≤ 2`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit.HasUnitSignWeights`,
@@ -66,15 +69,16 @@ Gupta-Kamath-Kayal-Saptharishi depth-three chasm over arbitrary characteristic-z
   GKKS §4.2 Lemma 4.4 compiling `HomogDepthFourCircuit` to `DepthFivePoweringCircuit`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.exists_homogDepthFourCircuit_of_homogMatrixABP`,
   `Cslib.Circuits.Arithmetic.DepthReduction.exists_homogDepthFourCircuit_sqrt_of_homogMatrixABP`:
-  GKKS §4.1 Theorem 4.1 and Corollary 4.2.
+  GKKS §4.1 Theorem 4.1 and its square-root block (`t = Nat.sqrt d + 1`) variant.
 * `Cslib.Circuits.Arithmetic.DepthReduction.exists_depthFivePoweringCircuit_of_homogMatrixABP`:
-  GKKS §4.2 Corollary 4.5.
+  parameterized block (`t ≥ 1`, `a = (d + t - 1) / t`) ABP-to-depth-five variant combining
+  GKKS §4.1 Theorem 4.1 and §4.2 Lemma 4.4.
 
 ## References
 
 * [A. Gupta, P. Kamath, N. Kayal, R. Saptharishi, *Arithmetic Circuits: A Chasm at Depth
   Three*][GuptaKamathKayalSaptharishi2013], ECCC TR13-026 Revision 1, §2 (p. 5), §4.1 Theorem 4.1
-  and Corollary 4.2 (p. 8), §4.2 Lemmas 4.3-4.4 and Corollary 4.5 (p. 9).
+  (p. 8), and §4.2 Lemmas 4.3-4.4 (p. 9).
 * [I. Fischer, *Sums of like powers of multivariate linear forms*][Fischer1994].
 * [S. Tavenas, *Improved bounds for reduction to depth 4 and depth 3*][Tavenas2015].
 * Reuses `exists_waring_prod_X_two_pow` from
@@ -257,6 +261,88 @@ theorem HasUniformDeg.outerDeg_le {C : DepthFivePoweringCircuit K n} {a b : ℕ}
 theorem HasUniformDeg.innerDeg_le {C : DepthFivePoweringCircuit K n} {a b : ℕ}
     (h : C.HasUniformDeg a b) : C.innerDeg ≤ b :=
   C.innerDeg_le_iff.mpr fun j => (h.2 j).le
+
+/-- Disjoint-union sum of a finite family of `DepthFivePoweringCircuit`s. -/
+def sumFin {N : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n) : DepthFivePoweringCircuit K n where
+  numInner := ∑ i : Fin N, (Cs i).numInner
+  linearConst idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearConst p.2)
+    (finSigmaFinEquiv.symm idx)
+  linearCoeff idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearCoeff p.2)
+    (finSigmaFinEquiv.symm idx)
+  innerExp idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).innerExp p.2)
+    (finSigmaFinEquiv.symm idx)
+  outerFanIn := ∑ i : Fin N, (Cs i).outerFanIn
+  middleTerms idx := (fun p : Σ i, Fin (Cs i).outerFanIn =>
+    ((Cs p.1).middleTerms p.2).map fun t =>
+      (t.1, finSigmaFinEquiv (n := fun i => (Cs i).numInner) ⟨p.1, t.2⟩))
+    (finSigmaFinEquiv.symm idx)
+  outerExp idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerExp p.2)
+    (finSigmaFinEquiv.symm idx)
+  outerCoeff idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerCoeff p.2)
+    (finSigmaFinEquiv.symm idx)
+
+/-- Number of inner gates of `sumFin Cs`. -/
+@[simp, scoped grind =] theorem numInner_sumFin {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).numInner = ∑ i : Fin N, (Cs i).numInner := by
+  simp [sumFin]
+
+/-- Outer fan-in of `sumFin Cs`. -/
+@[simp, scoped grind =] theorem outerFanIn_sumFin {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).outerFanIn = ∑ i : Fin N, (Cs i).outerFanIn := by
+  simp [sumFin]
+
+/-- `sumFin Cs` computes the sum of polynomials `∑ i, (Cs i).polynomial`. -/
+@[simp, scoped grind =] theorem polynomial_sumFin [CommSemiring K] {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).polynomial = ∑ i : Fin N, (Cs i).polynomial := by
+  have hinner (i : Fin N) (j : Fin (Cs i).numInner) :
+      (sumFin Cs).innerPowPoly (finSigmaFinEquiv ⟨i, j⟩) = (Cs i).innerPowPoly j := by
+    dsimp only [innerPowPoly, linearPoly, sumFin]
+    generalize hp : finSigmaFinEquiv.symm
+      (finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, j⟩) = p
+    rw [Equiv.symm_apply_apply] at hp
+    exact hp ▸ rfl
+  have hmid (i : Fin N) (r : Fin (Cs i).outerFanIn) :
+      (sumFin Cs).middlePoly (finSigmaFinEquiv ⟨i, r⟩) = (Cs i).middlePoly r := by
+    have hmt : (sumFin Cs).middleTerms (finSigmaFinEquiv ⟨i, r⟩) =
+        ((Cs i).middleTerms r).map (β := K × Fin (sumFin Cs).numInner)
+          fun t => (t.1, finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, t.2⟩) := by
+      dsimp only [sumFin]
+      generalize hp : finSigmaFinEquiv.symm
+        (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
+      rw [Equiv.symm_apply_apply] at hp
+      exact hp ▸ rfl
+    dsimp only [middlePoly]
+    rw [hmt, List.map_map]
+    exact congrArg List.sum (List.map_congr_left fun t _ => by simp [hinner])
+  let e : Fin (sumFin Cs).outerFanIn ≃ Σ i : Fin N, Fin (Cs i).outerFanIn :=
+    finSigmaFinEquiv.symm
+  rw [polynomial, Fintype.sum_equiv e _
+    fun p => MvPolynomial.C ((Cs p.1).outerCoeff p.2) * (Cs p.1).outerPowPoly p.2]
+  · exact Fintype.sum_sigma _
+  · intro idx
+    rcases he : e idx with ⟨i, r⟩
+    rw [← Equiv.apply_symm_apply finSigmaFinEquiv idx,
+      show finSigmaFinEquiv.symm idx = ⟨i, r⟩ from he]
+    dsimp only [outerPowPoly]
+    rw [hmid i r]
+    dsimp only [sumFin]
+    generalize hp : finSigmaFinEquiv.symm
+      (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
+    rw [Equiv.symm_apply_apply] at hp
+    exact hp ▸ rfl
+
+/-- Outer degree bound on `sumFin Cs`. -/
+theorem outerDeg_sumFin_le {N d : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n)
+    (h : ∀ i, (Cs i).outerDeg ≤ d) : (sumFin Cs).outerDeg ≤ d :=
+  (sumFin Cs).outerDeg_le_iff.mpr fun _ => ((Cs _).outerExp_le_outerDeg _).trans (h _)
+
+/-- Inner degree bound on `sumFin Cs`. -/
+theorem innerDeg_sumFin_le {N d : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n)
+    (h : ∀ i, (Cs i).innerDeg ≤ d) : (sumFin Cs).innerDeg ≤ d :=
+  (sumFin Cs).innerDeg_le_iff.mpr fun _ => ((Cs _).innerExp_le_innerDeg _).trans (h _)
 
 /-! #### Exact compilation to `PoweringCircuit K (Fin n)` -/
 
@@ -768,8 +854,7 @@ theorem exists_depthFivePoweringCircuit_of_homogDepthFour [CharZero K] {n a b : 
 
 end Lemma44
 
-/-! ### 4. Homogeneous `MatrixABP` to depth-four (GKKS Thm 4.1 / Cor 4.2) and depth-five (Cor 4.5)
--/
+/-! ### 4. Homogeneous `MatrixABP` block splitting (GKKS Thm 4.1, sqrt/parameterized variants) -/
 
 section HomogeneousABP
 
@@ -868,7 +953,7 @@ theorem homogeneousComponent_matrixABP_poly {R : Type u} [CommRing R] {n m : ℕ
 
 /-- Block-product expansion of a matrix power `M ^ (∑ k, b k)` into a sum over `a`
 intermediate vertices. -/
-private theorem matrix_pow_sum_eq_sum_paths {R : Type*} [CommSemiring R] {N : ℕ}
+theorem matrix_pow_sum_eq_sum_paths {R : Type*} [CommSemiring R] {N : ℕ}
     (M : Matrix (Fin N) (Fin N) R) :
     ∀ (a : ℕ) (b : Fin (a + 1) → ℕ) (u v : Fin N),
       (M ^ (∑ k : Fin (a + 1), b k)) u v =
@@ -1054,11 +1139,14 @@ theorem exists_homogDepthFourCircuit_of_homogMatrixABP {R : Type u} [CommRing R]
       MvPolynomial.homogeneousComponent_eq_self hdeg]
   simpa only [heq] using exists_homogDepthFourCircuit_of_matrixABP_pow (d := d) P hlin ht
 
-/-- **GKKS Corollary 4.2** ([GuptaKamathKayalSaptharishi2013, §4.1 Corollary 4.2, p. 8]): setting
-`t = Nat.sqrt d + 1` in Theorem 4.1 compiles a homogeneous degree-`d` `MatrixABP R n m` into a
-homogeneous depth-four circuit with both `topProdFanIn ≤ Nat.sqrt d + 1` and
-`bottomDeg ≤ Nat.sqrt d + 1` and size
-`≤ 1 + (m + 1) ^ Nat.sqrt d + 2 * (m + 1) ^ 2 + (n + Nat.sqrt d + 1).choose (Nat.sqrt d + 1)`. -/
+/-- **Square-root block variant of GKKS Theorem 4.1**
+([GuptaKamathKayalSaptharishi2013, §4.1 Theorem 4.1, p. 8]): setting `t = Nat.sqrt d + 1` in
+Theorem 4.1 compiles a homogeneous degree-`d` `MatrixABP R n m` into a homogeneous depth-four
+circuit with both `topProdFanIn ≤ Nat.sqrt d + 1` and `bottomDeg ≤ Nat.sqrt d + 1` and size
+`≤ 1 + (m + 1) ^ Nat.sqrt d + 2 * (m + 1) ^ 2 + (n + Nat.sqrt d + 1).choose (Nat.sqrt d + 1)`.
+(Unlike GKKS §4.1 Corollary 4.2, which chooses `a = sqrt(d log n / log s)` for the asymptotic
+`exp(O(sqrt(d log n log s)))` wire-size bound, this theorem fixes the square-root block parameter
+`t = Nat.sqrt d + 1` with explicit internal-gate bounds.) -/
 theorem exists_homogDepthFourCircuit_sqrt_of_homogMatrixABP {R : Type u} [CommRing R] {n m d : ℕ}
     (P : MatrixABP R n m) (hlin : IsHomogLinearABP P) (hdeg : P.poly.IsHomogeneous d) :
     let t := Nat.sqrt d + 1
@@ -1082,10 +1170,13 @@ theorem exists_homogDepthFourCircuit_sqrt_of_homogMatrixABP {R : Type u} [CommRi
   have hsize : D.size = 1 + D.topFanIn + D.numBottomSum + D.numBottomProd := rfl
   omega
 
-/-- **GKKS Corollary 4.5** ([GuptaKamathKayalSaptharishi2013, §4.2 Corollary 4.5, p. 9]): combining
-Theorem 4.1 with Lemma 4.4 compiles any homogeneous degree-`d` `MatrixABP K n m` over
-`[Field K] [CharZero K]` (with `t ≥ 1` and `a = (d + t - 1) / t`) into an equivalent uniform
-unit-sign `DepthFivePoweringCircuit` with explicit fan-in and size bounds. -/
+/-- **Parameterized block ABP-to-depth-five variant** (combining GKKS §4.1 Theorem 4.1 and §4.2
+Lemma 4.4, [GuptaKamathKayalSaptharishi2013, pp. 8-9]): compiles any homogeneous degree-`d`
+`MatrixABP K n m` over `[Field K] [CharZero K]` (for any block parameter `t ≥ 1` with
+`a = (d + t - 1) / t`) into an equivalent uniform unit-sign `DepthFivePoweringCircuit` with
+explicit fan-in and internal-gate size bounds. (Unlike GKKS §4.2 Corollary 4.5, which chooses
+`a = sqrt(d log n / log s)` for the asymptotic `exp(O(sqrt(d log n log s)))` wire-size bound,
+this theorem keeps the arbitrary block parameter `t ≥ 1`.) -/
 theorem exists_depthFivePoweringCircuit_of_homogMatrixABP {K : Type u} [Field K] [CharZero K]
     {n m d t : ℕ} (P : MatrixABP K n m) (hlin : IsHomogLinearABP P) (hdeg : P.poly.IsHomogeneous d)
     (ht : 1 ≤ t) :
@@ -1170,8 +1261,8 @@ private example :
   exact ⟨C, hpoly.trans hD, hunit, hunif, C.polynomial_toPoweringCircuit.trans (hpoly.trans hD),
     C.prodDepth_toPoweringCircuit_le⟩
 
-/-- Concrete homogeneous-ABP witness exercising GKKS Theorem 4.1 (`a = 2, t = 1`) and
-GKKS Corollary 4.5 on a 2-step ABP computing `X 0 * X 1` over `ℚ`. -/
+/-- Concrete homogeneous-ABP witness exercising GKKS Theorem 4.1 (`a = 2, t = 1`) and the
+parameterized block ABP-to-depth-five variant on a 2-step ABP computing `X 0 * X 1` over `ℚ`. -/
 private example :
     (∃ D : HomogDepthFourCircuit ℚ 2,
       D.polynomial = (X 0 : MvPolynomial (Fin 2) ℚ) * X 1 ∧

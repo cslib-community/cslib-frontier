@@ -24,6 +24,11 @@ register_result "goos-pitassi-watson-which-eq" where
     Cslib.Communication.WhichEq.parity_lower,
     Cslib.Communication.WhichEq.parity_upper
   ]
+  review := .agentReviewed
+  reviewNote := "Agent check by coordinator-codex-source-25190 of commit \
+    5e8c586f17ea948d5b7f364f3f694742b1130946 against the NSF-hosted 2018 copy, Observation 7.3. \
+    The same statements landed in commit b61b7d3eba74. \
+    https://github.com/cslib-community/cslib-frontier/pull/25190#pullrequestreview-6580368478"
   scope := "Finite bounds for Which-Eq with two m-bit blocks per party and exactly one matching \
     block. The public-coin depth is at most six, with no wrong answers and failure probability \
     at most one quarter on the promise. The parity witness length is at least m−1 and \

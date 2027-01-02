@@ -1343,10 +1343,10 @@ cited result: if `family` is a `PseudorandomFunction` and `(seed n, hash n)` is 
 `Negligible ε`, then `carterWegmanNonceMAC` satisfies `NonceMACScheme.SUFCMA`.
 
 The hash is assumed to be an `ε n`-DUF with negligible `ε`, that is, a statistical DUF
-([BonehShoup2023], Definition 7.5, p. 269), whose bound holds against every adversary, efficient or
-not. Theorem 7.10 is stated with the notation of Theorem 7.9 (p. 270) and assumes only a
-computational DUF: negligible advantage in Attack Game 7.3 (p. 268) for every efficient adversary.
-The theorem for a computational DUF in the fixed-width word model is
+([BonehShoup2023], Definition 7.5, pp. 268-269), whose bound holds against every adversary,
+efficient or not. Theorem 7.10 is stated with the notation of Theorem 7.9 (p. 270) and assumes
+only a computational DUF: negligible advantage in Attack Game 7.3 (p. 268) for every efficient
+adversary. The theorem for a computational DUF in the fixed-width word model is
 `PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_computationalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanNonceMAC_of_statisticalDUF
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}

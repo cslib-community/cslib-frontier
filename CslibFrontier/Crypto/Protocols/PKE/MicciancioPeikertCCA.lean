@@ -28,8 +28,8 @@ This module formalizes concrete intermediate steps toward a Dual-Regev-style, Ga
 of the Micciancio–Peikert trapdoor chosen-ciphertext secure public-key encryption scheme
 ([MicciancioPeikert2012], Section 6.3, p. 34 CCA2 remark, Lemma 6.2 on p. 35, and Theorem 6.3 on
 p. 36, proof pp. 36–37, numbering following IACR ePrint 2011/501) over the power-of-two modulus
-`q = 2 ^ w`, built on top of `CslibFrontier.Crypto.Computational.LWE.Trapdoor` (`taggedMatrix`,
-`trapdoorLWE`, `invertLWE`), the unit-difference (FRD) tag encoding
+`q = 2 ^ w`, built on top of `CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic`
+(`taggedMatrix`, `trapdoorLWE`, `invertLWE`), the unit-difference (FRD) tag encoding
 `Cslib.Crypto.LWE.Trapdoor.frdMatrix`, interval smudging (`sampleBox` / `sampleDyadicBox`
 via `BoxSmudging`),
 and the Canetti–Halevi–Katz / Kiltz transform `TagPKE.cca2Advantage_le` (tracked in #13172). All

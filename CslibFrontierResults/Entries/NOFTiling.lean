@@ -23,7 +23,12 @@ register_result "jukna-nof-tiling-lower-bound" where
         (PDF p. 147); model and cost on printed pp. 138–140 (PDF pp. 145–147)" }
   ]
   theorems := [Cslib.Communication.NOF.tilingNumber_le_two_pow_of_ecomplexityFun_le]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Agent check by tiling-exact-source of commit \
+    c0a64c2cd97b7c3fb24d67c752ee11ea1c2c3e05 against Jukna's author draft bool-V7.pdf, \
+    §5.4, Lemma 5.9, printed p. 140 (PDF p. 147). \
+    The same statement landed in commit 7980881c8a43. \
+    https://github.com/cslib-community/cslib-frontier/pull/25697#issuecomment-8289638281"
   scope := "For arbitrary coordinate and output types, bounds the minimum size of a finite \
     partition into monochromatic cylinder intersections by two to the power of any feasible \
     deterministic NOF bit budget. On the book's nonempty finite input product with at least \

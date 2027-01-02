@@ -190,3 +190,13 @@ theorem isVertexSeparator_of_forall_adj {u v : V} {S T : Finset V} (hu : u ∈ S
   · exact (ha (Finset.mem_coe.mpr (hST b hbS a hab.symm haS))).elim
 
 end SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
+
+/-- A vertex separator separates its terminals in either order. -/
+theorem IsVertexSeparator.symm {V : Type*} {G : SimpleGraph V} {u v : V} {T : Finset V}
+    (h : G.IsVertexSeparator u v T) : G.IsVertexSeparator v u T :=
+  let ⟨hu, hv, hnr⟩ := SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mp h
+  SimpleGraph.isVertexSeparator_iff_not_reachable_induce.mpr ⟨hv, hu, fun hr => hnr hr.symm⟩
+
+end Cslib.ForMathlib.SimpleGraph

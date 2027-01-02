@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Automata.NA.OmegaHierarchy
+public import CslibFrontier.Foundations.Data.OmegaSequence.Stuttering
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Basic
 public import Mathlib.Data.Finset.Card
@@ -846,32 +847,6 @@ theorem KripkeStructure.decideModels_eq_true_iff {S AP : Type*} [Fintype S] [Dec
 
 /-! ### Part 4: `X`-free stuttering invariance and Wolper's (1983) expressiveness hierarchy -/
 
-/-- Symmetric block-matching stuttering equivalence between infinite traces `w₁` and `w₂`. -/
-@[expose] def StutterEquiv {AP : Type*} (w₁ w₂ : ωSequence (AP → Bool)) : Prop :=
-  ∃ g₁ g₂ : ℕ → ℕ, StrictMono g₁ ∧ StrictMono g₂ ∧ g₁ 0 = 0 ∧ g₂ 0 = 0 ∧
-    ∀ (m k₁ k₂ : ℕ), g₁ m ≤ k₁ → k₁ < g₁ (m + 1) → g₂ m ≤ k₂ → k₂ < g₂ (m + 1) → w₁ k₁ = w₂ k₂
-
-private theorem strictMono_block_of_zero {g : ℕ → ℕ} (hg : StrictMono g) (hg0 : g 0 = 0)
-    (k : ℕ) : ∃ m : ℕ, g m ≤ k ∧ k < g (m + 1) := by
-  classical
-  have hge : ∀ m, m ≤ g m := by
-    intro m
-    induction m with
-    | zero => omega
-    | succ m ih =>
-      have := hg (show m < m + 1 from Nat.lt_succ_self m)
-      omega
-  have hex : ∃ m, k < g (m + 1) := ⟨k, by have := hge (k + 1); omega⟩
-  have hm : k < g (Nat.find hex + 1) := Nat.find_spec hex
-  cases hm_eq : Nat.find hex with
-  | zero =>
-    rw [hm_eq] at hm
-    exact ⟨0, by omega, hm⟩
-  | succ m =>
-    rw [hm_eq] at hm
-    have hnot : ¬ k < g (m + 1) := Nat.find_min hex (by rw [hm_eq]; exact Nat.lt_succ_self m)
-    exact ⟨m + 1, not_lt.mp hnot, hm⟩
-
 private theorem models_until_of_stutter_blocks {AP : Type*}
     {w₁ w₂ : ωSequence (AP → Bool)} {g₁ g₂ : ℕ → ℕ}
     (hg₁ : StrictMono g₁) (hg₂ : StrictMono g₂) (hg₁0 : g₁ 0 = 0) (hg₂0 : g₂ 0 = 0)
@@ -884,7 +859,7 @@ private theorem models_until_of_stutter_blocks {AP : Type*}
     (h2a : g₂ m ≤ k₂) (h2b : k₂ < g₂ (m + 1))
     (hu : (ψ.until χ).Models w₁ k₁) : (ψ.until χ).Models w₂ k₂ := by
   obtain ⟨j₁, hj₁, hχj₁, hψall⟩ := hu
-  obtain ⟨m', hm'a, hm'b⟩ := strictMono_block_of_zero hg₁ hg₁0 j₁
+  obtain ⟨m', hm'a, hm'b⟩ := ωSequence.strictMono_block_of_zero hg₁ hg₁0 j₁
   have hmm' : m ≤ m' := by
     by_contra hlt
     have h1 : m' + 1 ≤ m := by omega
@@ -898,7 +873,7 @@ private theorem models_until_of_stutter_blocks {AP : Type*}
     refine ⟨g₂ m', le_of_lt hk₂_lt,
       (ihχ m' j₁ (g₂ m') hm'a hm'b le_rfl (hg₂ (Nat.lt_succ_self m'))).mp hχj₁,
       fun t₂ ht₂a ht₂b => ?_⟩
-    obtain ⟨r, hra, hrb⟩ := strictMono_block_of_zero hg₂ hg₂0 t₂
+    obtain ⟨r, hra, hrb⟩ := ωSequence.strictMono_block_of_zero hg₂ hg₂0 t₂
     have hmr : m ≤ r := by
       by_contra hlt'
       have h1 : g₂ (r + 1) ≤ g₂ m := hg₂.monotone (by omega)
@@ -918,7 +893,8 @@ private theorem models_until_of_stutter_blocks {AP : Type*}
 
 /-- Lamport (1983) / Peled–Wilke stuttering invariance of `X`-free `LTL` formulas. -/
 theorem Formula.models_iff_of_stutterEquiv {AP : Type*} {φ : Formula AP}
-    (hX : φ.isNextFree = true) {w₁ w₂ : ωSequence (AP → Bool)} (hst : StutterEquiv w₁ w₂) :
+    (hX : φ.isNextFree = true) {w₁ w₂ : ωSequence (AP → Bool)}
+    (hst : ωSequence.StutterEquiv w₁ w₂) :
     φ.Models w₁ 0 ↔ φ.Models w₂ 0 := by
   obtain ⟨g₁, g₂, hg₁, hg₂, hg₁0, hg₂0, hmatch⟩ := hst
   have hmain : ∀ (θ : Formula AP), θ.isNextFree = true →
@@ -1006,7 +982,7 @@ theorem strictlyAlternating_separates_nextFree {AP : Type*} (p : AP) :
   · rintro ⟨φ, hX, hlang⟩
     let w₁ : ωSequence (AP → Bool) := ⟨fun k q => decide (q = p ∧ k % 2 = 0)⟩
     let w₂ : ωSequence (AP → Bool) := ⟨fun k q => decide (q = p ∧ k % 3 ≠ 2)⟩
-    have hst : StutterEquiv w₁ w₂ := by
+    have hst : ωSequence.StutterEquiv w₁ w₂ := by
       refine ⟨id, fun m => m + (m + 1) / 2, strictMono_id, ?_, rfl, rfl,
         fun m k₁ k₂ h1a h1b h2a h2b => ?_⟩
       · intro a b hab

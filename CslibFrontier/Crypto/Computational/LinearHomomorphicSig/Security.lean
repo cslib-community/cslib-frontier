@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.G
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Reduction
 import CslibFrontier.Computability.Probabilistic.Oracle.QueryBounds
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Security.Closeness
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Tactic.EncLen
@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.SuppCases
 # Adaptive ROM unforgeability of BFKW09 linearly homomorphic signatures from co-CDH
 
 Formalizes adaptive random-oracle unforgeability (`LHSSecure`) for the word-level BFKW09 `NCS_1`
-linearly homomorphic signature scheme (`Scheme.lean`) over a `DecodablePairingGroupFamily` and
+linearly homomorphic signature scheme (`Scheme.lean`) over a `BiDecodablePairingGroupFamily` and
 reduces it tightly via a uniform strict-PPT co-CDH adversary (`lhsToCoCDHAdversary`) to the
 existing `PrimeOrderGroupFamily.CoCDH` assumption ([BonehShoup2023]) without introducing new
 hardness assumptions.
@@ -35,9 +35,12 @@ hardness assumptions.
 * `succProbability_lhsUnforgeabilityGame_le`, `CoCDH.lhsSecure`,
   `CoCDH.lhsSecure_of_description`: [BonehFreemanKatzWaters2009] (`netcode.pdf`, §4 `NCS_1`,
   Theorem 6, p. 11; registered in `CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS`)
-  adapted to explicit finite-precision `DecodablePairingGroupFamily` and uniform strict-PPT
-  `CoCDH`, adding explicit `(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n`
-  simulation/sampling and `2 * Q.choose 2 / 2 ^ idLen n` identifier-collision statistical losses.
+  adapted to explicit finite-precision `BiDecodablePairingGroupFamily` and uniform strict-PPT
+  `CoCDH`, adding explicit `(1 + dataDim n) * E[(P.G₀.order desc)⁻¹]` nonzero-keygen,
+  `(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n` simulation/sampling, and
+  `2 * Q.choose 2 / 2 ^ idLen n` identifier-collision statistical losses. The expected inverse
+  group-order term is discharged asymptotically by `CDH.negligible_expected_inv_order` from
+  `CoCDH.cdh`.
   The internal game-hop, extraction, and PPT simulation lemmas in the companion submodules are
   local proof decomposition for this result rather than separately numbered source statements.
 
@@ -92,7 +95,7 @@ open Probability OracleComp Turing.MultiTapeTM
 open scoped BigOperators ENNReal NNReal
 
 /-- **Uniform strict-PPT certificate for `lhsToCoCDHAdversary`**. -/
-theorem isPPT_lhsToCoCDHAdversary (P : DecodablePairingGroupFamily)
+theorem isPPT_lhsToCoCDHAdversary (P : BiDecodablePairingGroupFamily)
     {dataDim tagDim idLen : ℕ → ℕ}
     (hd : ComputableInPolyTime dataDim encUnary encUnary)
     (hm : ComputableInPolyTime tagDim encUnary encUnary)
@@ -127,7 +130,7 @@ private theorem succProbability_bind_le_mul_add {α : Type*} (μ : PMF α) (g₁
     ← ENNReal.coe_natCast, ← ENNReal.coe_mul, ← ENNReal.coe_add] at he
   exact_mod_cast ENNReal.coe_le_coe.mp he
 
-private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGroupFamily)
+private theorem succProbability_lhsUnforgeabilityDesc_le (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n Q : ℕ) (desc : P.G₀.Desc)
     (hQ : ∀ pk : LHSWordPublicKey P.G₀,
       pk.groupParameters = desc →
@@ -140,11 +143,13 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
       2 * Game.succProbability (ProbComp.eval (coCdhExperiment (P.G₀.order desc)
         (P.G₀.generator desc) (P.G₁.generator desc)
         (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc))) +
+      ((1 + dataDim n : ℕ) : ℝ) * (P.G₀.order desc : ℝ)⁻¹ +
       ((1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ) / 2 ^ n +
       2 * ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen n := by
   let d := dataDim n
   let m := tagDim n
-  -- Combine Hops 1–4: uniform keygen, collision elimination, factor-2 extraction, sample closeness.
+  let Pd := P.toDecodablePairingGroupFamily
+  -- Combine Hops 1-4: uniform keygen, collision elimination, factor-2 extraction, sample closeness.
   have h1 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
     (advantage_lhsUnforgeabilityDescGame_uniform_le P dataDim tagDim idLen adversary n desc))
   let ε2 : ℝ≥0 := 2 * ((Q.choose 2 : ℕ) : ℝ≥0) / 2 ^ idLen n
@@ -162,34 +167,32 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
             simpa only [Nat.cast_one, one_mul, ε2, NNReal.coe_div, NNReal.coe_mul,
               NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow] using
               succProbability_lhsRealBody_le_clean P desc m (idLen n) adversary n ys
-                (hQ (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk) rfl
+                (hQ (lhsUniformPK Pd desc d (fun i => ys i • P.G₀.generator desc) sk) rfl
                   (by simp [d, lhsUniformPK]) (fun g hg => by
-                    simp only [lhsUniformPK, List.mem_ofFn] at hg
-                    rcases hg with ⟨i, rfl⟩
+                    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
                     exact ⟨_, rfl⟩)
                   ⟨_, rfl⟩)
-  have h3 := succProbability_lhsClean_le_twice_coCdhExact P dataDim tagDim idLen adversary n desc
-  have h4 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-    (advantage_lhsCoCDHExactDesc_coCdhExperiment_le P dataDim tagDim idLen adversary n desc
-      fun α β aVec bVec =>
-        hQ ⟨desc, (lhsExactCaller P n desc (dataDim n) α β aVec bVec).gensEnc,
-            (lhsExactCaller P n desc (dataDim n) α β aVec bVec).u₁Word⟩
-          rfl (by simp [lhsExactCaller])
-          (fun g hg => by
-            simp only [lhsExactCaller, List.mem_ofFn] at hg
-            rcases hg with ⟨i, rfl⟩
-            exact ⟨_, rfl⟩)
-          ⟨_, rfl⟩))
   have h3' : (Game.succProbability ((PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun sk =>
       (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) d).bind fun ys =>
         lhsCleanBody P desc d m (idLen n) adversary n sk ys) : ℝ) ≤
       2 * Game.succProbability (lhsCoCDHExactDesc P dataDim tagDim idLen adversary n desc) := by
-    exact_mod_cast h3
+    exact_mod_cast succProbability_lhsClean_le_twice_coCdhExact P dataDim tagDim idLen adversary n
+      desc
+  have h4 := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
+    (advantage_lhsCoCDHExactDesc_coCdhExperiment_le P dataDim tagDim idLen adversary n desc
+      fun α β aVec bVec =>
+        let c := lhsExactCaller Pd n desc (dataDim n) α β aVec bVec
+        hQ ⟨desc, c.gensEnc, c.u₁Word⟩ rfl (by simp [c, lhsExactCaller])
+          (fun g hg => by
+            obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hg
+            exact ⟨_, rfl⟩)
+          ⟨_, rfl⟩))
   dsimp only [d, m, ε2] at h2 h3'
-  simp only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat,
-    NNReal.coe_mul, Game.coe_succProbability] at h1 h2 h3' h4 ⊢
-  have hsum : ((1 + dataDim n : ℕ) : ℝ) / 2 ^ n +
+  simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_natCast, NNReal.coe_pow,
+    NNReal.coe_ofNat, NNReal.coe_mul, NNReal.coe_one, Game.coe_succProbability] at h1 h2 h3' h4 ⊢
+  have hsum : ((1 + dataDim n : ℕ) : ℝ) * ((P.G₀.order desc : ℝ)⁻¹ + 1 / 2 ^ n) +
       2 * (((2 * dataDim n + Q * (2 + tagDim n) + 2 * tagDim n : ℕ) : ℝ) / 2 ^ n) =
+      ((1 + dataDim n : ℕ) : ℝ) * (P.G₀.order desc : ℝ)⁻¹ +
       ((1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ) / 2 ^ n := by
     push_cast
     ring
@@ -197,14 +200,16 @@ private theorem succProbability_lhsUnforgeabilityDesc_le (P : DecodablePairingGr
 
 /-- Concrete adaptive ROM unforgeability bound for the word-level `NCS_1` scheme
 ([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p. 11) over an explicit
-finite-precision `DecodablePairingGroupFamily` and uniform strict-PPT
+finite-precision `BiDecodablePairingGroupFamily` and uniform strict-PPT
 `PrimeOrderGroupFamily.CoCDH` ([BonehShoup2023]): given a query budget `Q` valid on every
 well-formed encoded public key for every description `desc` in `(setup n).support`, the word-level
 `NCS_1` unforgeability success probability at security parameter `n` is bounded by twice the
 co-CDH success probability of `lhsToCoCDHAdversary` plus
-`(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n` simulation/sampling and
-`2 * Q.choose 2 / 2 ^ idLen n` birthday-collision losses. -/
-theorem succProbability_lhsUnforgeabilityGame_le (P : DecodablePairingGroupFamily)
+`(1 + dataDim n) * E[(P.G₀.order desc)⁻¹]` nonzero-keygen loss,
+`(1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2 ^ n` simulation/sampling loss,
+and `2 * Q.choose 2 / 2 ^ idLen n` birthday-collision loss. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
+theorem succProbability_lhsUnforgeabilityGame_le (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (dataDim tagDim idLen : ℕ → ℕ)
     (adversary : LHSAdversary) (n Q : ℕ)
     (hQ : ∀ desc ∈ (setup n).support, ∀ pk : LHSWordPublicKey P.G₀,
@@ -216,23 +221,60 @@ theorem succProbability_lhsUnforgeabilityGame_le (P : DecodablePairingGroupFamil
     (Game.succProbability (lhsUnforgeabilityGame P setup dataDim tagDim idLen adversary n) : ℝ) ≤
       2 * Game.succProbability (P.G₀.coCdhGame P.G₁ setup
         (lhsToCoCDHAdversary P dataDim tagDim idLen adversary) n) +
+      ((1 + dataDim n : ℕ) : ℝ) *
+        ((∑' desc, setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal : ℝ) +
       ((1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ) / 2 ^ n +
       2 * ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen n := by
   let err : ℝ≥0 :=
     ((1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n : ℕ) : ℝ≥0) / 2 ^ n +
     2 * ((Q.choose 2 : ℕ) : ℝ≥0) / 2 ^ idLen n
-  have hbind := succProbability_bind_le_mul_add (setup n)
-    (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n)
-    (fun desc => ProbComp.eval (coCdhExperiment (P.G₀.order desc) (P.G₀.generator desc)
-      (P.G₁.generator desc) (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc)))
-    2 err fun desc hdesc => by
-      have hdesc' := succProbability_lhsUnforgeabilityDesc_le P dataDim tagDim idLen adversary n Q
-        desc (hQ desc hdesc)
-      simpa only [err, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast,
-        NNReal.coe_pow, NNReal.coe_ofNat, Nat.cast_ofNat, ← add_assoc] using hdesc'
-  simpa only [lhsUnforgeabilityGame, PrimeOrderGroupFamily.coCdhGame, Game.withSetup, err,
-    NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_pow,
-    NNReal.coe_ofNat, Nat.cast_ofNat, ← add_assoc] using hbind
+  let k : ℝ≥0 := ((1 + dataDim n : ℕ) : ℝ≥0)
+  have hnn :
+      Game.succProbability (lhsUnforgeabilityGame P setup dataDim tagDim idLen adversary n) ≤
+        2 * Game.succProbability (P.G₀.coCdhGame P.G₁ setup
+          (lhsToCoCDHAdversary P dataDim tagDim idLen adversary) n) +
+        k * (∑' desc, setup n desc * (P.G₀.order desc : ℝ≥0∞)⁻¹).toNNReal + err := by
+    rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_mul,
+      ENNReal.coe_ofNat, ENNReal.coe_toNNReal (P.G₀.expected_inv_order_ne_top (setup n)),
+      Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
+    simp only [lhsUnforgeabilityGame, PrimeOrderGroupFamily.coCdhGame, Game.withSetup,
+      PMF.bind_apply]
+    refine (tsum_le_tsum (g := fun desc => setup n desc * (
+        2 * ProbComp.eval (coCdhExperiment (P.G₀.order desc) (P.G₀.generator desc)
+          (P.G₁.generator desc)
+          (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc)) true +
+        (k : ℝ≥0∞) * (P.G₀.order desc : ℝ≥0∞)⁻¹ + (err : ℝ≥0∞))) fun desc => ?_).trans_eq ?_
+    · by_cases hdesc : desc ∈ (setup n).support
+      · refine mul_le_mul_of_nonneg_left ?_ zero_le
+        have hd := succProbability_lhsUnforgeabilityDesc_le P dataDim tagDim idLen adversary n Q
+          desc (hQ desc hdesc)
+        have hq0 : (P.G₀.order desc : ℝ≥0) ≠ 0 :=
+          Nat.cast_ne_zero.mpr (P.G₀.prime_order desc).ne_zero
+        have hdn : Game.succProbability
+              (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n desc) ≤
+            2 * Game.succProbability (ProbComp.eval (coCdhExperiment (P.G₀.order desc)
+              (P.G₀.generator desc) (P.G₁.generator desc)
+              (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc))) +
+            k * (P.G₀.order desc : ℝ≥0)⁻¹ + err := by
+          have hd' : (Game.succProbability
+                (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n desc) : ℝ) ≤
+              ((2 * Game.succProbability (ProbComp.eval (coCdhExperiment (P.G₀.order desc)
+                (P.G₀.generator desc) (P.G₁.generator desc)
+                (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc))) +
+                k * (P.G₀.order desc : ℝ≥0)⁻¹ + err : ℝ≥0) : ℝ) := by
+            simpa only [k, err, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_inv,
+              NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat, ← add_assoc] using hd
+          exact_mod_cast hd'
+        have hde := ENNReal.coe_le_coe.mpr hdn
+        simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_ofNat, ENNReal.coe_inv hq0,
+          ENNReal.coe_natCast, Game.coe_succProbability_ennreal] using hde
+      · simp [(PMF.apply_eq_zero_iff (setup n) desc).mpr hdesc]
+    · simp_rw [mul_add, tsum_add, ← mul_assoc,
+        mul_comm (setup n _) (2 : ℝ≥0∞), mul_comm (setup n _) (k : ℝ≥0∞),
+        mul_assoc, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  have hreal := NNReal.coe_le_coe.mpr hnn
+  simpa only [k, err, NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast,
+    NNReal.coe_pow, NNReal.coe_ofNat, ← add_assoc] using hreal
 
 end Cslib.Crypto.LinearHomomorphicSig
 
@@ -303,7 +345,7 @@ signature scheme ([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p
 co-CDH assumption `P.G₀.CoCDH P.G₁ setup` ([BonehShoup2023]): holds for polynomial-time parameter
 schedules where `1 / 2 ^ idLen n` is negligible and every description in `(setup n).support` has
 encoding length bounded by a fixed polynomial in `n`. -/
-theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+theorem CoCDH.lhsSecure (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     {dataDim tagDim idLen : ℕ → ℕ}
     (hcoCDH : P.G₀.CoCDH P.G₁ setup)
     (hsetup : ∃ p : ℕ → ℕ, PolynomiallyBounded p ∧
@@ -314,9 +356,10 @@ theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P
     (hidNeg : Negligible fun n => (1 / 2 ^ idLen n : ℝ≥0)) :
     LHSSecure P setup dataDim tagDim idLen := by
   intro adversary hadv
-  obtain ⟨Q, hQPoly, hQ⟩ := exists_queryBound_lhsPK P setup dataDim adversary hadv hsetup
-    hd.polynomiallyBounded
+  obtain ⟨Q, hQPoly, hQ⟩ := exists_queryBound_lhsPK P.toDecodablePairingGroupFamily setup dataDim
+    adversary hadv hsetup hd.polynomiallyBounded
   have hco := hcoCDH _ (isPPT_lhsToCoCDHAdversary P hd hm hidLen hadv)
+  have hord := hcoCDH.cdh.negligible_expected_inv_order
   negligible using fun n =>
     succProbability_lhsUnforgeabilityGame_le P setup dataDim tagDim idLen adversary n (Q n) (hQ n)
 
@@ -324,7 +367,7 @@ theorem CoCDH.lhsSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P
 ([BonehFreemanKatzWaters2009], `netcode.pdf`, §4, Theorem 6, p. 11; [BonehShoup2023]) for a
 deterministic family of group descriptions `description : ℕ → P.G₀.Desc` whose encoded length is
 polynomially bounded in `n`. -/
-theorem CoCDH.lhsSecure_of_description (P : DecodablePairingGroupFamily)
+theorem CoCDH.lhsSecure_of_description (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) {dataDim tagDim idLen : ℕ → ℕ}
     (hcoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length)

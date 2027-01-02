@@ -291,27 +291,6 @@ end UnsaltedAttack
 
 /-! ### Concrete Salted-vs-Unsalted Separation and Non-Vacuity Witnesses -/
 
-private theorem sep_cpa_arith {adv : ℝ}
-    (h : adv ≤ (4096 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (Fintype.card (BitString 2) : ℝ)) +
-      0 + 2 * Real.log 2 * ((8 : ℝ) + 4) * ((0 + 1 : ℕ) : ℝ) / (4096 : ℝ) +
-      (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hX : Fintype.card (BitString 2) = 4 := by norm_num [BitString.card]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, hX, h2pow] at h
-  linarith
-
-private theorem sep_cca_arith {adv : ℝ}
-    (h : adv ≤ (4096 : ℝ) / (Fintype.card (BitString 20) : ℝ) + 2 * (1 : ℝ) / (2 : ℝ) ^ 8 +
-      2 * 0 + 2 * Real.log 2 * ((8 : ℝ) + 4) * (((1 + 1) * (0 + 2) : ℕ) : ℝ) / (4096 : ℝ) +
-      (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, h2pow] at h
-  linarith
-
 /-- **Salted vs. Unsalted KEM Separation Witness.** On `PK = Bool`, `X = BitString 2`, keyed flip
 bijection, `kLen = 8`, `S = 8`, `T = 0`, and `q = 1`: the unsalted (`Salt = Unit`) KEMs break with
 exact advantage `1 / 2` in both IND-CPA and IND-CCA, whereas every `(8, 0)`-`AI-ROM` adversary
@@ -351,19 +330,20 @@ public theorem salted_vs_unsalted_kem_separation :
     isQueryBounded_unsaltedKEMCCATableAdversary f hS,
     advantage_unsaltedKEMCPATableAdversary_realIdeal_eq ($ᵗ Bool) f hS,
     advantage_unsaltedKEMCCATableAdversary_realIdeal_eq ($ᵗ Bool) f 1 hS⟩,
-    fun A hA => sep_cpa_arith <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedKEMCPARealIdeal_le_of_owf_le (P := 4096)
-        (ε := 0) ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+    fun A hA => salted_sep_arith
+      (airom_saltedKEMCPARealIdeal_le_of_owf_le (P := 4096) (ε := 0) ($ᵗ Bool) f A hA
+        (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedKEMCPAOWF_eq_zero_of_zero_queries O ($ᵗ Bool) _
             (hA.online_bounded σ)]
-          simp,
-    fun A hA => sep_cca_arith <| by
-      simpa only [Nat.cast_ofNat, Nat.cast_one] using
-        airom_saltedKEMCCARealIdeal_le_of_owf_le (q := 1) (P := 4096) (ε := 0) ($ᵗ Bool) f A hA
-          (by norm_num) (slack := 4) (by norm_num) fun O σ => by
-            rw [succProbability_saltedKEMCCAOWF_eq_zero_of_zero_queries O ($ᵗ Bool) _
-              (hA.online_bounded σ)]
-            simp⟩
+          simp)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card]),
+    fun A hA => salted_sep_arith
+      (airom_saltedKEMCCARealIdeal_le_of_owf_le (q := 1) (P := 4096) (ε := 0) ($ᵗ Bool) f A hA
+        (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+          rw [succProbability_saltedKEMCCAOWF_eq_zero_of_zero_queries O ($ᵗ Bool) _
+            (hA.online_bounded σ)]
+          simp)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])⟩
 
 /-! ### Closed Non-Vacuity Witnesses (`T = 0`, `T = 1`, Concrete and Asymptotic) -/
 
@@ -542,29 +522,22 @@ private example :
   have hA₂ : A₂.IsQueryBounded 1 := AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [A₂]
     cases c.prev <;> exact isQueryBounded_kemQuery_const _ _
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
   have hX : Fintype.card (BitString 8) = 256 := by norm_num [BitString.card]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
   refine ⟨?_, ?_⟩
-  · have h := airom_saltedKEMCPARealIdeal_le_of_owf_le (P := 4096) (ε := 1 / 256)
-      (pure ()) (fun _ => Equiv.refl _) A₁ hA₁ (by norm_num) (slack := 4) (by norm_num)
-      fun O _ => by
-        have h0 := succProb_constQuery_cpa_owf_le O (fun _ => false)
-        rw [hX] at h0
-        exact h0
-    rw [hSalt, hX, h2pow] at h
-    simp only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one] at h
-    linarith
-  · have h := airom_saltedKEMCCARealIdeal_le_of_owf_le (q := 1) (P := 4096) (ε := 1 / 256)
-      (pure ()) (fun _ => Equiv.refl _) A₂ hA₂ (by norm_num) (slack := 4) (by norm_num)
-      fun O _ => by
-        have h0 := succProb_constQuery_cca_owf_le O (fun _ => false)
-        rw [hX] at h0
-        exact h0
-    rw [hSalt, h2pow] at h
-    simp only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, Nat.cast_one, Nat.cast_mul] at h
-    linarith
+  · exact salted_sep_arith
+      (airom_saltedKEMCPARealIdeal_le_of_owf_le (P := 4096) (ε := 1 / 256)
+        (pure ()) (fun _ => Equiv.refl _) A₁ hA₁ (by norm_num) (slack := 4) (by norm_num)
+        fun O _ => by
+          have h0 := succProb_constQuery_cpa_owf_le O (fun _ => false)
+          rwa [hX] at h0)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])
+  · exact salted_sep_arith
+      (airom_saltedKEMCCARealIdeal_le_of_owf_le (q := 1) (P := 4096) (ε := 1 / 256)
+        (pure ()) (fun _ => Equiv.refl _) A₂ hA₂ (by norm_num) (slack := 4) (by norm_num)
+        fun O _ => by
+          have h0 := succProb_constQuery_cca_owf_le O (fun _ => false)
+          rwa [hX] at h0)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])
 
 /-- Non-vacuity check: closed asymptotic `AI-ROM` instantiation at `T = 1`, `q = 1`, `S = n`,
 `Salt = X = BitString n`, `kLen = n` for both IND-CPA and explicit-rejection IND-CCA. -/

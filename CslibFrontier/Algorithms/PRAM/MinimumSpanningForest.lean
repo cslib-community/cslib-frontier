@@ -26,9 +26,24 @@ variant of the overlapping stages in [ChongHanLam2001], §§3–5, and both
 output transfers. The live bound includes shared memory and the maximum
 simultaneous register use.
 
-For simple graphs the time and processor orders match Corollary 6.1
-(p. 318). This implementation uses bounded words and its own schedule.
-The linear-processor EREW result of Theorem 6.1 (p. 320) is separate.
+For simple graphs the `O(L)` time and `O(S L)` processor orders match
+Corollary 6.1 (p. 318) of [ChongHanLam2001], but this formalization differs
+from Corollary 6.1 in four material ways:
+* **CREW vs EREW:** Both Corollary 6.1 (p. 318) and the linear-processor
+  Theorem 6.1 (p. 320) are EREW PRAM results, whereas `program_spec` runs
+  under `.crew` (`Cslib.PRAM.WriteRule` enforces exclusive writes and does
+  not check exclusive reads).
+* **Bounded unsigned words vs comparison model:** Edge weights are bounded
+  unsigned integer words (`bits n m ≤ 9 * logSize n m`) sorted by digit
+  sorting, rather than arbitrary real weights in a comparison model.
+* **Non-uniform lane code:** `program n m : Program (workers n m)` is a
+  separate static lane program per `(n, m)` pair (excluding code generation
+  and instruction storage from `Costs`), rather than a uniform PRAM
+  algorithm.
+* **Schedule and input class:** The implementation uses its own dyadic
+  overlapping schedule and accepts arbitrary multigraphs (loops, parallel
+  edges, and isolated vertices). The linear-processor EREW result of
+  Theorem 6.1 (p. 320) is separate.
 
 * `encode_input` allows every unsigned word as a weight, including the maximum.
 * `program_spec` applies to every memory containing the records. It charges

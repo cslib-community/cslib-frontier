@@ -22,7 +22,7 @@ import CslibFrontier.Tactic.SuppCases
 This module proves fixed-output-length (`k + 1` rate blocks) indifferentiability upper bounds for
 the sponge construction with any non-empty injective padding whose last block is nonzero
 (`IsSpongePadding`, instantiated with `Cslib.BitString.pad10star`, which is *not* prefix-free)
-after [BertoniDaemenPeetersVanAssche2008] (#5293):
+after [BertoniDaemenPeetersVanAssche2008]:
 
 * **Random Transformation (`spongeRF_indifferentiable`)**: distinguishing advantage at most
   `Q² / |C|` for total primitive-call budget `Q` and fixed `k + 1` rate-block output.
@@ -46,9 +46,9 @@ and `SpongeInv` (imported privately so internal coupling invariants are not re-e
 * **Simulator efficiency witness:** `simSpongeRF_queryBounded` and `simSpongeRP_queryBounded`
   certify `IndiffSimulator.QueryBounded 1` (at most `1` ideal-functionality `F`-query **per
   `P`-call**, ignoring private uniform draws).
-* **Citation status (unregistered steps):** Tracked under `#5293`;
-  `[BertoniDaemenPeetersVanAssche2008]` is cited as background from bibliographic metadata in
-  `references.bib` only, without primary PDF inspection, internal theorem/page locators, or
+* **Citation status (unregistered steps):** `[BertoniDaemenPeetersVanAssche2008]` is cited as
+  background from bibliographic metadata in `references.bib` only, without primary PDF inspection,
+  internal theorem/page locators, or
   `CslibFrontierResults/` entries.
 
 ## Main results
@@ -92,23 +92,6 @@ private theorem spongeCard_inv_mul_rc {R C : Type} [Fintype R] [Nonempty R]
     ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
     mul_one,
     ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
-
-private theorem spongeFilter_length_flip_one {α β : Type}
-    {l : List (α × β)} (hnd : l.Pairwise (fun a b => a.1 ≠ b.1))
-    {P Q : α × β → Bool} {p : α × β} (hp : p ∈ l) (hP : P p = true) (hQ : Q p = false)
-    (hother : ∀ q ∈ l, q.1 ≠ p.1 → Q q = P q) :
-    (l.filter Q).length + 1 = (l.filter P).length := by
-  induction l with
-  | nil => exact absurd hp List.not_mem_nil
-  | cons a rest ih =>
-    rcases List.pairwise_cons.mp hnd with ⟨ha, hrest⟩
-    rcases List.mem_cons.mp hp with rfl | hr
-    · have hflt := List.filter_congr fun q hq =>
-        hother q (List.mem_cons_of_mem _ hq) (Ne.symm (ha q hq))
-      simp [hP, hQ, hflt]
-    · have hih := ih hrest hr (fun q hq => hother q (List.mem_cons_of_mem _ hq))
-      simp only [List.filter_cons, hother a List.mem_cons_self (ha p hr)]
-      cases P a <;> simp <;> omega
 
 private theorem spongeWalk_cons_fwd_isNone_of_ne {M R C : Type} [DecidableEq M]
     [AddGroup R] [Zero C] [DecidableEq R] [DecidableEq C] {k : ℕ} {pad : M → List R}
@@ -317,7 +300,7 @@ private theorem spongeFwdStep_weighted {M R C : Type} [DecidableEq M]
             (eval (.forward x)).2 _ (fun _ hne hq => hne (congrArg Prod.snd hq.2)) fun hq => ?_
           have hp : spongePending pad (spongeStepFwdOnTree st x blks (yr, (eval (.forward x)).2)) +
               1 = spongePending pad st :=
-            spongeFilter_length_flip_one hc.2.1.cacheF_nodup (List.mem_of_lookup_eq_some hcm)
+            indiffFilter_length_flip_one hc.2.1.cacheF_nodup (List.mem_of_lookup_eq_some hcm)
               (by simp [hblks, blks, spongeWalk_concat, hc.2.1.capTree_walk x.2 pair.1 pair.2 hct,
                 add_neg_cancel_left, hl])
               (by simp [spongeStepFwdOnTree, hblks, hnew]) fun _ _ hne =>
@@ -718,7 +701,7 @@ private theorem spongeCoupled_weighted_init {M R C : Type} [DecidableEq M]
 
 open scoped Classical in
 /-- Fixed-output-length random-transformation sponge indifferentiability upper bound
-(unregistered step after [BertoniDaemenPeetersVanAssche2008], `#5293`): the fixed-output (`k + 1`
+(unregistered step after [BertoniDaemenPeetersVanAssche2008]): the fixed-output (`k + 1`
 rate blocks) sponge construction over a random transformation `f : R × C → R × C` with any
 non-empty injective last-nonzero padding `pad` (not required to be prefix-free) is indifferentiable
 from a random oracle `M → (Fin (k + 1) → R)` via `simSpongeRF`, with advantage at most `Q² / |C|`
@@ -761,7 +744,7 @@ theorem spongeRF_indifferentiable {M R C : Type} [DecidableEq M]
 
 open scoped Classical in
 /-- Fixed-output-length random-permutation sponge indifferentiability upper bound
-(unregistered step after [BertoniDaemenPeetersVanAssche2008], `#5293`): the fixed-output (`k + 1`
+(unregistered step after [BertoniDaemenPeetersVanAssche2008]): the fixed-output (`k + 1`
 rate blocks) sponge construction over an invertible random permutation `(P, P⁻¹)` on `R × C` with
 any non-empty injective last-nonzero padding `pad` is indifferentiable from a random oracle
 `M → (Fin (k + 1) → R)` via `simSpongeRP`, with advantage at most
@@ -814,8 +797,8 @@ theorem spongeRP_indifferentiable {M R C : Type} [DecidableEq M]
 /-! ### Instantiation with `pad10star` (non-prefix-free standard sponge padding) -/
 
 /-- Fixed-output-length random-transformation sponge indifferentiability upper bound instantiated
-with `Cslib.BitString.pad10star` (unregistered step after [BertoniDaemenPeetersVanAssche2008],
-`#5293`): the fixed-output (`k + 1` rate blocks) sponge over a random transformation on
+with `Cslib.BitString.pad10star` (unregistered step after [BertoniDaemenPeetersVanAssche2008]):
+the fixed-output (`k + 1` rate blocks) sponge over a random transformation on
 `BitString r × BitString c` with `r > 0` has indifferentiability advantage at most `Q² / 2^c`. -/
 theorem spongeRF_pad10star_indifferentiable {r c : ℕ} (hr : 0 < r) (k : ℕ)
     (D : IndiffDistinguisher (List Bool) (Fin (k + 1) → BitString r)
@@ -830,7 +813,7 @@ theorem spongeRF_pad10star_indifferentiable {r c : ℕ} (hr : 0 < r) (k : ℕ)
     (spongeUnpad10Star r) (spongeUnpad10Star_eq_some_iff hr) D Q hQ
 
 /-- Fixed-output-length random-permutation sponge indifferentiability upper bound instantiated with
-`Cslib.BitString.pad10star` (unregistered step after [BertoniDaemenPeetersVanAssche2008], `#5293`):
+`Cslib.BitString.pad10star` (unregistered step after [BertoniDaemenPeetersVanAssche2008]):
 the fixed-output (`k + 1` rate blocks) sponge over an invertible random permutation `(P, P⁻¹)` on
 `BitString r × BitString c` with `r > 0` has indifferentiability advantage at most
 `Q² / 2^c + Q (Q - 1) / (2 · 2^r · 2^c)`. -/

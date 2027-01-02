@@ -464,36 +464,42 @@ private theorem lhsExtract_resolved_exps (P : DecodablePairingGroupFamily)
     simp only [lhsResolveTag, hne, Bool.false_eq_true, ↓reduceIte, lhsFillTagsMap, hluR]
     exact ⟨helem ▸ hsm (hFH eR₀ heR₀ (hfid₀.trans hsfid)), hcv⟩
 
-private theorem lhsVerifySim_of_lhsVerifyPred (P : DecodablePairingGroupFamily)
+private theorem lhsVerifySim_of_lhsVerifyPred (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ) (α β : ZMod (P.G₀.order desc))
     (ys aVec : Fin d → ZMod (P.G₀.order desc)) (H : List Bool → Fin m → P.G₀.Carrier desc)
     (fid : List Bool) (hWords : List (List Bool)) (hhLen : hWords.length = m)
     (hh : ∀ j : Fin m, hWords.getD j.val [] = P.G₀.encode desc (H fid j))
     (fg : LHSWordForgery) (hfid : fg.id = fid) :
-    lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec) hWords fg =
+    lhsVerifySim P
+        (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec) hWords fg =
       lhsVerifyPred P desc d m
-        (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) α) H fg := by
+        (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+          (fun i => ys i • P.G₀.generator desc) α) H fg := by
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let c := lhsReindexedCaller P n desc d α β ys aVec
+  let c := lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec
   have hge : c.gensEnc = List.ofFn fun i : Fin d => P.G₀.encode desc (gs i) :=
-    lhsReindexedCaller_gensEnc P n desc α β aVec ys
+    lhsReindexedCaller_gensEnc P.toDecodablePairingGroupFamily n desc α β aVec ys
   have hglen : c.gensEnc.length = d := by simp [hge]
-  have hdecG : decode₀Fin P desc c.gensEnc d = gs := by
+  have hdecG : decode₀Fin P.toDecodablePairingGroupFamily desc c.gensEnc d = gs := by
     ext i
     simp [decode₀Fin, hge, List.getD_eq_getElem?_getD, P.decode₀_encode]
   have hcDesc : c.desc = desc := rfl
   have hcU₁ : c.u₁Word = P.G₁.encode desc (α • P.G₁.generator desc) := rfl
-  change lhsVerifySim P c hWords fg = lhsVerifyPred P desc d m (lhsUniformPK P desc d gs α) H fg
+  change lhsVerifySim P c hWords fg =
+    lhsVerifyPred P desc d m (lhsUniformPK P.toDecodablePairingGroupFamily desc d gs α) H fg
   dsimp only [lhsVerifySim, lhsVerifyPred, lhsUniformPK]
-  rw [hcDesc, hcU₁, ← hge, hglen, beq_self_eq_true, Bool.true_and, hhLen]
+  rw [hcDesc, hcU₁, ← hge, hglen, hhLen]
   -- Split on the common well-formedness prefix before comparing pairing equations.
-  by_cases hval : ((c.gensEnc.all fun w => P.isElem₀ (desc, w)) &&
-      fg.vec.isValid d m && P.isElem₀ (desc, fg.signature)) = true
+  by_cases hval :
+      (LHSWordPublicKey.isValid P desc d
+          ⟨desc, c.gensEnc, P.G₁.encode desc (α • P.G₁.generator desc)⟩ &&
+        fg.vec.isValid (P.G₀.order desc) d m && fg.vec.isNonzero &&
+        P.isElem₀ (desc, fg.signature)) = true
   · have hval' : fg.vec.data.length = d ∧ fg.vec.coeff.length = m := by
       have hv := hval
-      simp only [Bool.and_eq_true, LHSTaggedWord.isValid, beq_iff_eq] at hv
-      exact hv.1.2
-    have hD : wordLinearComb₀ P desc fg.vec.data c.gensEnc =
+      simp only [Bool.and_eq_true, LHSTaggedWord.isValid_eq_true_iff] at hv
+      exact ⟨hv.1.1.2.1, hv.1.1.2.2.1⟩
+    have hD : wordLinearComb₀ P.toDecodablePairingGroupFamily desc fg.vec.data c.gensEnc =
         P.G₀.encode desc
           (∑ i : Fin d, (fg.vec.data.getD i.val 0 : ZMod (P.G₀.order desc)) • gs i) :=
       wordLinearComb₀_row_eq c gs hglen
@@ -501,15 +507,16 @@ private theorem lhsVerifySim_of_lhsVerifyPred (P : DecodablePairingGroupFamily)
           rw [hge, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp), Option.getD_some,
             List.getElem_ofFn]
           rfl) hval'.1
-    have hC : wordLinearComb₀ P desc fg.vec.coeff hWords =
+    have hC : wordLinearComb₀ P.toDecodablePairingGroupFamily desc fg.vec.coeff hWords =
         P.G₀.encode desc (∑ j : Fin m, (fg.vec.coeff.getD j.val 0 : ZMod (P.G₀.order desc)) •
           H fg.id j) := by
-      rw [wordLinearComb₀_eq P desc hval'.2 hhLen]
+      rw [wordLinearComb₀_eq P.toDecodablePairingGroupFamily desc hval'.2 hhLen]
       exact congrArg (P.G₀.encode desc) (Finset.sum_congr rfl fun j _ => by
         rw [hh j, hfid, P.decode₀_encode, Option.getD_some])
-    have hH : P.G₀.add (desc, wordLinearComb₀ P desc fg.vec.data c.gensEnc,
-        wordLinearComb₀ P desc fg.vec.coeff hWords) =
-        P.G₀.encode desc (hashVec (lhsParams P desc gs H) fg.id
+    have hH : P.G₀.add (desc,
+        wordLinearComb₀ P.toDecodablePairingGroupFamily desc fg.vec.data c.gensEnc,
+        wordLinearComb₀ P.toDecodablePairingGroupFamily desc fg.vec.coeff hWords) =
+        P.G₀.encode desc (hashVec (lhsParams P.toDecodablePairingGroupFamily desc gs H) fg.id
           (fg.vec.toTaggedVec (P.G₀.order desc) d m)) := by
       rw [hD, hC, P.G₀.add_encode]
       rfl
@@ -519,7 +526,7 @@ private theorem lhsVerifySim_of_lhsVerifyPred (P : DecodablePairingGroupFamily)
 private theorem lhsExtractType1_dot_cast (P : DecodablePairingGroupFamily)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ)
     (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
-    (fg : LHSWordForgery) (hval : fg.vec.isValid d m = true)
+    (fg : LHSWordForgery) (hval : fg.vec.isValid (P.G₀.order desc) d m = true)
     (resolved : List LHSResolvedTag) (hrLen : resolved.length = m) :
     ((modOrder (P.G₀.order desc)
         (dotMod (P.G₀.order desc) fg.vec.data (lhsReindexedCaller P n desc d α β ys aVec).aList +
@@ -538,7 +545,8 @@ private theorem lhsExtractType1_dot_cast (P : DecodablePairingGroupFamily)
   have hq : 0 < P.G₀.order desc := (P.G₀.prime_order desc).pos
   let q := P.G₀.order desc
   have hval' : fg.vec.data.length = d ∧ fg.vec.coeff.length = m := by
-    simpa [LHSTaggedWord.isValid, Bool.and_eq_true, beq_iff_eq] using hval
+    obtain ⟨h1, h2, -, -⟩ := LHSTaggedWord.isValid_eq_true_iff.mp hval
+    exact ⟨h1, h2⟩
   let c := lhsReindexedCaller P n desc d α β ys aVec
   have hrCoeff (proj : LHSResolvedTag → ℕ) :
       ((dotMod q fg.vec.coeff (resolved.map proj) : ℕ) : ZMod q) =
@@ -572,43 +580,53 @@ private theorem lhsExtractType1_dot_cast (P : DecodablePairingGroupFamily)
     dsimp only [modOrder]
     rw [ite_eq_right hq.ne', ZMod.natCast_mod, Nat.cast_add, hcB, hrCoeff LHSResolvedTag.coeffG]
 
-private theorem lhsExtract_sim_verify (P : DecodablePairingGroupFamily)
+private theorem lhsExtract_sim_verify (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ)
     (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
-    (fg : LHSWordForgery) (stR : LHSRealState P desc) {simHT : List LHSHashWordEntry}
-    (hsim : simHT ∈ (lhsRealHTToSim P desc β stR.hashTable).support)
+    (fg : LHSWordForgery) (stR : LHSRealState P.toDecodablePairingGroupFamily desc)
+    {simHT : List LHSHashWordEntry}
+    (hsim : simHT ∈ (lhsRealHTToSim P.toDecodablePairingGroupFamily desc β stR.hashTable).support)
     (yMiss cs : Fin m → ZMod (P.G₀.order desc))
     (hforg : lhsIsForgery P desc d m
-      (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) α)
-      (lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss) stR.signedTable fg =
-      true) :
-    lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec)
-        ((lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss).map
-          LHSResolvedTag.elemWord) fg = true ∧
-      ∃ σ, fg.vec.isValid d m = true ∧ P.decode₀ desc fg.signature = some σ ∧
-        Verify (lhsParams P desc (fun i => ys i • P.G₀.generator desc)
-            (lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss))
+      (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+        (fun i => ys i • P.G₀.generator desc) α)
+      (lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+        (List.range m) yMiss) stR.signedTable fg = true) :
+    lhsVerifySim P
+        (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
+        ((lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec simHT
+          fg.id cs yMiss).map LHSResolvedTag.elemWord) fg = true ∧
+      ∃ σ, fg.vec.isValid (P.G₀.order desc) d m = true ∧ P.decode₀ desc fg.signature = some σ ∧
+        Verify (lhsParams P.toDecodablePairingGroupFamily desc
+            (fun i => ys i • P.G₀.generator desc)
+            (lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+              (List.range m) yMiss))
           (α • P.G₁.generator desc) fg.id (fg.vec.toTaggedVec (P.G₀.order desc) d m) σ := by
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let H := lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss
-  let resolved := lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss
+  let H := lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+    (List.range m) yMiss
+  let resolved := lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec
+    simHT fg.id cs yMiss
   have hrLen : resolved.length = m := by simp [resolved, lhsReindexedResolved]
   have hWords' : ∀ j : Fin m,
       ((resolved.map LHSResolvedTag.elemWord).getD j.val []) = P.G₀.encode desc (H fg.id j) :=
     fun j => by
       have hjm : j.val < resolved.length := hrLen.symm ▸ j.isLt
       simpa [resolved, List.getD_eq_getElem?_getD, hjm] using
-        lhsExtract_resolved_hWords P n desc d m α β ys aVec stR hsim fg.id cs yMiss j
-  have hvpTrue : lhsVerifyPred P desc d m (lhsUniformPK P desc d gs α) H fg = true := by
+        lhsExtract_resolved_hWords P.toDecodablePairingGroupFamily n desc d m α β ys aVec stR hsim
+          fg.id cs yMiss j
+  have hvpTrue : lhsVerifyPred P desc d m
+      (lhsUniformPK P.toDecodablePairingGroupFamily desc d gs α) H fg = true := by
     have hforg' := hforg
     simp only [lhsIsForgery, Bool.and_eq_true] at hforg'
     exact hforg'.1.1
-  have hvis : lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec)
+  have hvis : lhsVerifySim P
+      (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
       (resolved.map LHSResolvedTag.elemWord) fg = true :=
     (lhsVerifySim_of_lhsVerifyPred P n desc d m α β ys aVec H fg.id
       (resolved.map LHSResolvedTag.elemWord) (by rw [List.length_map, hrLen]) hWords' fg rfl).trans
       hvpTrue
-  obtain ⟨hval, σ, hdecσ, hVer⟩ :=
+  obtain ⟨_, _, hval, _, σ, hdecσ, hVer⟩ :=
     (lhsVerifyPred_eq_true_iff P desc gs (α • P.G₁.generator desc) H fg).mp hvpTrue
   exact ⟨hvis, σ, hval, hdecσ, hVer⟩
 
@@ -676,31 +694,38 @@ private theorem decode₀_lhsExtractTail_eq (P : DecodablePairingGroupFamily) (d
     P.decode₀_encode, Option.getD_some, ← sub_eq_add_neg, hdiff]
   exact modInv_smul_cancel hA _
 
-private theorem lhsExtractFromSim_reindexed (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
+private theorem lhsExtractFromSim_reindexed (P : BiDecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ) (hm : tagDim n = m)
     (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
-    (fg : LHSWordForgery) (stR : LHSRealState P desc) (simHT : List LHSHashWordEntry)
+    (fg : LHSWordForgery) (stR : LHSRealState P.toDecodablePairingGroupFamily desc)
+    (simHT : List LHSHashWordEntry)
     (yMiss cs : Fin m → ZMod (P.G₀.order desc)) (hc : stR.collided = false)
-    (hvis : lhsVerifySim P (lhsReindexedCaller P n desc d α β ys aVec)
-      ((lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss).map
-        LHSResolvedTag.elemWord) fg = true) :
-    lhsExtractFromSim P tagDim (lhsReindexedCaller P n desc d α β ys aVec)
-        (fg, lhsSimStateOfReal P desc d m (fun i => ys i • P.G₀.generator desc) α stR simHT)
+    (hvis : lhsVerifySim P
+      (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
+      ((lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec simHT
+        fg.id cs yMiss).map LHSResolvedTag.elemWord) fg = true) :
+    lhsExtractFromSim P tagDim
+        (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
+        (fg, lhsSimStateOfReal P.toDecodablePairingGroupFamily desc d m
+          (fun i => ys i • P.G₀.generator desc) α stR simHT)
         (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val) =
-      let c := lhsReindexedCaller P n desc d α β ys aVec
-      let resolved := lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss
-      let hits := (stR.signedTable.map (lhsRealSignedEntryOf P desc d m
-        (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
+      let c := lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec
+      let resolved := lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec
+        simHT fg.id cs yMiss
+      let hits := (stR.signedTable.map (lhsRealSignedEntryOf P.toDecodablePairingGroupFamily
+        desc d m (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
         fun e => decide (e.fid = fg.id)
       P.elem₀OrZero desc
-        (if hits.isEmpty then lhsExtractType1 P c resolved fg
-         else lhsExtractType2 P c (hits.headD ⟨[], [], []⟩) fg) := by
-  let c := lhsReindexedCaller P n desc d α β ys aVec
+        (if hits.isEmpty then lhsExtractType1 P.toDecodablePairingGroupFamily c resolved fg
+         else lhsExtractType2 P.toDecodablePairingGroupFamily c (hits.headD ⟨[], [], []⟩) fg) := by
+  let c := lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec
   have hsec : c.secParam = n := rfl
   have hdesc : c.desc = desc := rfl
-  have hres : ((List.range m).map fun j => lhsResolveTag P c simHT fg.id j
-        (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val)) =
-      lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss := rfl
+  have hres : ((List.range m).map fun j =>
+        lhsResolveTag P.toDecodablePairingGroupFamily c simHT fg.id j
+          (List.ofFn fun k => (cs k).val) (List.ofFn fun k => (yMiss k - cs k * β).val)) =
+      lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec simHT fg.id cs
+        yMiss := rfl
   change lhsExtractFromSim P tagDim c _ _ _ = _
   dsimp only [lhsExtractFromSim, lhsSimStateOfReal]
   rw [hsec, hm, hdesc, hres]
@@ -709,43 +734,50 @@ private theorem lhsExtractFromSim_reindexed (P : DecodablePairingGroupFamily) (t
 /-- **Algebraic Type-1 extraction correctness:** when `fg.id` was never signed and the hidden
 `v₀`-exponent combination `A₁` is nonzero modulo `q`, `lhsExtractFromSim` decodes to
 `(α * β) • g₀`. -/
-theorem decode₀_lhsExtractFromSim_type1 {P : DecodablePairingGroupFamily} (tagDim : ℕ → ℕ)
+theorem decode₀_lhsExtractFromSim_type1 {P : BiDecodablePairingGroupFamily} (tagDim : ℕ → ℕ)
     {n : ℕ} {desc : P.G₀.Desc} {d m : ℕ} (hm : tagDim n = m)
     {α β : ZMod (P.G₀.order desc)} {ys aVec : Fin d → ZMod (P.G₀.order desc)}
-    {fg : LHSWordForgery} {stR : LHSRealState P desc} {simHT : List LHSHashWordEntry}
-    (hsim : simHT ∈ (lhsRealHTToSim P desc β stR.hashTable).support)
-    (hc : stR.collided = false) (hinv : LHSRealInv P desc d m stR)
+    {fg : LHSWordForgery} {stR : LHSRealState P.toDecodablePairingGroupFamily desc}
+    {simHT : List LHSHashWordEntry}
+    (hsim : simHT ∈ (lhsRealHTToSim P.toDecodablePairingGroupFamily desc β stR.hashTable).support)
+    (hc : stR.collided = false)
+    (hinv : LHSRealInv P.toDecodablePairingGroupFamily desc d m stR)
     {yMiss cs : Fin m → ZMod (P.G₀.order desc)}
     (hforg : lhsIsForgery P desc d m
-      (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) α)
-      (lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss) stR.signedTable fg =
-      true)
+      (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+        (fun i => ys i • P.G₀.generator desc) α)
+      (lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+        (List.range m) yMiss) stR.signedTable fg = true)
     (hnone : (stR.signedTable.filter fun p => decide (p.1 = fg.id)).isEmpty = true)
     (hA₁ : (∑ i : Fin d, (fg.vec.toTaggedVec (P.G₀.order desc) d m).data i * aVec i +
         ∑ j : Fin m, (fg.vec.toTaggedVec (P.G₀.order desc) d m).coeff j *
-          (((lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss).getD
-            j.val ⟨0, 0, []⟩).coeffV : ZMod (P.G₀.order desc))) ≠ 0) :
-    (P.decode₀ desc (lhsExtractFromSim P tagDim (lhsReindexedCaller P n desc d α β ys aVec)
-        (fg, lhsSimStateOfReal P desc d m (fun i => ys i • P.G₀.generator desc) α stR simHT)
+          (((lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec simHT
+            fg.id cs yMiss).getD j.val ⟨0, 0, []⟩).coeffV : ZMod (P.G₀.order desc))) ≠ 0) :
+    (P.decode₀ desc (lhsExtractFromSim P tagDim
+        (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
+        (fg, lhsSimStateOfReal P.toDecodablePairingGroupFamily desc d m
+          (fun i => ys i • P.G₀.generator desc) α stR simHT)
         (List.ofFn fun k => (cs k).val)
         (List.ofFn fun k => (yMiss k - cs k * β).val))).getD 0 =
       (α * β) • P.G₀.generator desc := by
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
   let q := P.G₀.order desc
-  let c := lhsReindexedCaller P n desc d α β ys aVec
-  let resolved := lhsReindexedResolved P n desc d m α β ys aVec simHT fg.id cs yMiss
+  let c := lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec
+  let resolved := lhsReindexedResolved P.toDecodablePairingGroupFamily n desc d m α β ys aVec
+    simHT fg.id cs yMiss
   let tv := fg.vec.toTaggedVec q d m
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let H := lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss
+  let H := lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+    (List.range m) yMiss
   -- Since `fg.id` is unsigned, all existing hash entries for `fg.id` came from `Hash` queries.
-  have hExps := lhsExtract_resolved_exps P n desc d m α β ys aVec stR hsim fg.id cs yMiss
-    (hinv.fromHash_of_not_signed hnone)
+  have hExps := lhsExtract_resolved_exps P.toDecodablePairingGroupFamily n desc d m α β ys aVec
+    stR hsim fg.id cs yMiss (hinv.fromHash_of_not_signed hnone)
   obtain ⟨hvis, σ, hval, hdecσ, hVer⟩ :=
     lhsExtract_sim_verify P n desc d m α β ys aVec fg stR hsim yMiss cs hforg
-  have hσEq : σ = α • hashVec (lhsParams P desc gs H) fg.id tv :=
-    (eq_sign_of_verify (leftNondegenerate_lhsParams P desc)).mp hVer
-  obtain ⟨hACast, hBCast⟩ := lhsExtractType1_dot_cast P n desc d m α β ys aVec fg hval
-    resolved (by simp [resolved, lhsReindexedResolved])
+  have hσEq : σ = α • hashVec (lhsParams P.toDecodablePairingGroupFamily desc gs H) fg.id tv :=
+    (eq_sign_of_verify (leftNondegenerate_lhsParams P.toDecodablePairingGroupFamily desc)).mp hVer
+  obtain ⟨hACast, hBCast⟩ := lhsExtractType1_dot_cast P.toDecodablePairingGroupFamily n desc d m α β
+    ys aVec fg hval resolved (by simp [resolved, lhsReindexedResolved])
   let A := modOrder q (dotMod q fg.vec.data c.aList +
     dotMod q fg.vec.coeff (resolved.map LHSResolvedTag.coeffV))
   let B := modOrder q (dotMod q fg.vec.data c.bList +
@@ -753,11 +785,11 @@ theorem decode₀_lhsExtractFromSim_type1 {P : DecodablePairingGroupFamily} (tag
   have hAne : A ≠ 0 := fun h0 => by
     dsimp only [A] at h0
     exact hA₁ (by rw [← hACast, h0, Nat.cast_zero])
-  have hhv := lhsExtractType1_hashVec_eq P n desc d m α β ys aVec fg stR fg.id yMiss cs
-    (fun j => (hExps j).1)
+  have hhv := lhsExtractType1_hashVec_eq P.toDecodablePairingGroupFamily n desc d m α β ys aVec fg
+    stR fg.id yMiss cs (fun j => (hExps j).1)
   have hencσ : P.G₀.encode desc σ = fg.signature := (P.encode_eq_of_decode₀_eq_some hdecσ).symm
-  have hshEmpty : ((stR.signedTable.map (lhsRealSignedEntryOf P desc d m
-      (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
+  have hshEmpty : ((stR.signedTable.map (lhsRealSignedEntryOf P.toDecodablePairingGroupFamily
+      desc d m (fun i => ys i • P.G₀.generator desc) α stR.hashTable)).filter
         fun e => decide (e.fid = fg.id)).isEmpty = true := by
     rw [List.isEmpty_iff, List.filter_eq_nil_iff]
     rintro e he hd
@@ -770,7 +802,7 @@ theorem decode₀_lhsExtractFromSim_type1 {P : DecodablePairingGroupFamily} (tag
   have hcDesc : c.desc = desc := rfl
   have hcU₀ : c.u₀Word = P.G₀.encode desc (α • P.G₀.generator desc) := rfl
   rw [hcDesc, hcU₀, ite_eq_right hAne, ← hencσ, DecodablePairingGroupFamily.elem₀OrZero_encode]
-  refine decode₀_lhsExtractTail_eq P desc (hACast ▸ hA₁) ?_
+  refine decode₀_lhsExtractTail_eq P.toDecodablePairingGroupFamily desc (hACast ▸ hA₁) ?_
   rw [hσEq, hhv, smul_smul, hACast, hBCast, smul_smul, ← sub_smul, smul_smul]
   congr 1
   ring
@@ -778,7 +810,8 @@ theorem decode₀_lhsExtractFromSim_type1 {P : DecodablePairingGroupFamily} (tag
 private theorem lhsExtractType2_sigs_diff (P : DecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m : ℕ) (α : ZMod (P.G₀.order desc))
     (gs : Fin d → P.G₀.Carrier desc) (H : List Bool → Fin m → P.G₀.Carrier desc)
-    (stR : LHSRealState P desc) (fg : LHSWordForgery) (hval : fg.vec.isValid d m = true)
+    (stR : LHSRealState P desc) (fg : LHSWordForgery)
+    (hval : fg.vec.isValid (P.G₀.order desc) d m = true)
     {σ : P.G₀.Carrier desc}
     (hVer : Verify (lhsParams P desc gs H) (α • P.G₁.generator desc) fg.id
       (fg.vec.toTaggedVec (P.G₀.order desc) d m) σ)
@@ -799,7 +832,8 @@ private theorem lhsExtractType2_sigs_diff (P : DecodablePairingGroupFamily)
             toBasis (q := P.G₀.order desc) d m p.2 j i) • gs i := by
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
   have hval' : fg.vec.data.length = d ∧ fg.vec.coeff.length = m := by
-    simpa [LHSTaggedWord.isValid, Bool.and_eq_true, beq_iff_eq] using hval
+    obtain ⟨h1, h2, -, -⟩ := LHSTaggedWord.isValid_eq_true_iff.mp hval
+    exact ⟨h1, h2⟩
   let q := P.G₀.order desc
   let tv := fg.vec.toTaggedVec q d m
   let se := lhsRealSignedEntryOf P desc d m gs α stR.hashTable p
@@ -870,8 +904,8 @@ private theorem lhsExtractType2_hits_head (P : DecodablePairingGroupFamily)
 private theorem lhsExtractType2_dot_cast (P : DecodablePairingGroupFamily)
     (n : ℕ) (desc : P.G₀.Desc) (d m : ℕ)
     (α β : ZMod (P.G₀.order desc)) (ys aVec : Fin d → ZMod (P.G₀.order desc))
-    (fg : LHSWordForgery) (hval : fg.vec.isValid d m = true)
-    (p : List Bool × List (List ℕ)) (hbas : isValidBasis d m p.2 = true) :
+    (fg : LHSWordForgery) (hval : fg.vec.isValid (P.G₀.order desc) d m = true)
+    (p : List Bool × List (List ℕ)) (hbas : isValidBasis (P.G₀.order desc) d m p.2 = true) :
     ((dotMod (P.G₀.order desc)
         (vecSubMod (P.G₀.order desc) fg.vec.data
           (wordVecLinComb (P.G₀.order desc) d fg.vec.coeff p.2))
@@ -891,9 +925,11 @@ private theorem lhsExtractType2_dot_cast (P : DecodablePairingGroupFamily)
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
   have hq : 0 < P.G₀.order desc := (P.G₀.prime_order desc).pos
   have hval' : fg.vec.data.length = d ∧ fg.vec.coeff.length = m := by
-    simpa [LHSTaggedWord.isValid, Bool.and_eq_true, beq_iff_eq] using hval
+    obtain ⟨h1, h2, -, -⟩ := LHSTaggedWord.isValid_eq_true_iff.mp hval
+    exact ⟨h1, h2⟩
   have hbasValid : p.2.length = m ∧ ∀ row ∈ p.2, row.length = d := by
-    simpa [isValidBasis, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] using hbas
+    simp only [isValidBasis, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hbas
+    exact ⟨hbas.1, fun row hr => (hbas.2 row hr).1⟩
   let q := P.G₀.order desc
   let Δs := vecSubMod q fg.vec.data (wordVecLinComb q d fg.vec.coeff p.2)
   have hcombLen : (wordVecLinComb q d fg.vec.coeff p.2).length = d :=
@@ -915,46 +951,53 @@ private theorem lhsExtractType2_dot_cast (P : DecodablePairingGroupFamily)
 /-- **Algebraic Type-2 extraction correctness:** when `fg.id` matches a signed record `p` and the
 hidden `v₀`-exponent combination `A₂` is nonzero modulo `q`, `lhsExtractFromSim` decodes to
 `(α * β) • g₀`. -/
-theorem decode₀_lhsExtractFromSim_type2 (P : DecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
+theorem decode₀_lhsExtractFromSim_type2 (P : BiDecodablePairingGroupFamily) (tagDim : ℕ → ℕ)
     (n : ℕ) (desc : P.G₀.Desc) {d m : ℕ} (hm : tagDim n = m)
     {α β : ZMod (P.G₀.order desc)} (ys : Fin d → ZMod (P.G₀.order desc))
     {aVec : Fin d → ZMod (P.G₀.order desc)}
-    {fg : LHSWordForgery} {stR : LHSRealState P desc} {simHT : List LHSHashWordEntry}
-    (hsim : simHT ∈ (lhsRealHTToSim P desc β stR.hashTable).support)
-    (hc : stR.collided = false) (hinv : LHSRealInv P desc d m stR)
+    {fg : LHSWordForgery} {stR : LHSRealState P.toDecodablePairingGroupFamily desc}
+    {simHT : List LHSHashWordEntry}
+    (hsim : simHT ∈ (lhsRealHTToSim P.toDecodablePairingGroupFamily desc β stR.hashTable).support)
+    (hc : stR.collided = false)
+    (hinv : LHSRealInv P.toDecodablePairingGroupFamily desc d m stR)
     {yMiss : Fin m → ZMod (P.G₀.order desc)} (cs : Fin m → ZMod (P.G₀.order desc))
     {p : List Bool × List (List ℕ)} (hp : p ∈ stR.signedTable) (hpfid : p.1 = fg.id)
     (hforg : lhsIsForgery P desc d m
-      (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) α)
-      (lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss) stR.signedTable fg =
-      true)
+      (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+        (fun i => ys i • P.G₀.generator desc) α)
+      (lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+        (List.range m) yMiss) stR.signedTable fg = true)
     (hA₂ : (∑ i : Fin d,
         ((fg.vec.toTaggedVec (P.G₀.order desc) d m).data i -
           ∑ j : Fin m, (fg.vec.toTaggedVec (P.G₀.order desc) d m).coeff j *
             toBasis (q := P.G₀.order desc) d m p.2 j i) * aVec i) ≠ 0) :
-    (P.decode₀ desc (lhsExtractFromSim P tagDim (lhsReindexedCaller P n desc d α β ys aVec)
-        (fg, lhsSimStateOfReal P desc d m (fun i => ys i • P.G₀.generator desc) α stR simHT)
+    (P.decode₀ desc (lhsExtractFromSim P tagDim
+        (lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec)
+        (fg, lhsSimStateOfReal P.toDecodablePairingGroupFamily desc d m
+          (fun i => ys i • P.G₀.generator desc) α stR simHT)
         (List.ofFn fun k => (cs k).val)
         (List.ofFn fun k => (yMiss k - cs k * β).val))).getD 0 =
       (α * β) • P.G₀.generator desc := by
   have : Fact (P.G₀.order desc).Prime := ⟨P.G₀.prime_order desc⟩
   let q := P.G₀.order desc
-  let c := lhsReindexedCaller P n desc d α β ys aVec
+  let c := lhsReindexedCaller P.toDecodablePairingGroupFamily n desc d α β ys aVec
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let H := lhsFillTagsMap P desc m stR.hashTable fg.id (List.range m) yMiss
+  let H := lhsFillTagsMap P.toDecodablePairingGroupFamily desc m stR.hashTable fg.id
+    (List.range m) yMiss
   obtain ⟨hvis, σ, hval, hdecσ, hVer⟩ :=
     lhsExtract_sim_verify P n desc d m α β ys aVec fg stR hsim yMiss cs hforg
   have hglen : c.gensEnc.length = d := by simp [c, lhsReindexedCaller_gensEnc]
-  obtain ⟨hne, huniq⟩ := lhsExtractType2_hits_head P desc d m α gs fg stR hinv.signedNodup
-    p hp hpfid
+  obtain ⟨hne, huniq⟩ := lhsExtractType2_hits_head P.toDecodablePairingGroupFamily desc d m α gs fg
+    stR hinv.signedNodup p hp hpfid
   have hseInv := hinv.signedSpec p hp
   -- Subtract the combined honest basis signatures to cancel `H(fg.id, ·)` and isolate `Δs`.
   let Δs := vecSubMod q fg.vec.data (wordVecLinComb q d fg.vec.coeff p.2)
-  obtain ⟨hencσC, hdiff⟩ := lhsExtractType2_sigs_diff P desc d m α gs H stR fg hval hVer p
+  obtain ⟨hencσC, hdiff⟩ := lhsExtractType2_sigs_diff P.toDecodablePairingGroupFamily desc d m α gs
+    H stR fg hval hVer p
     (fun j hj => match hseInv.hasTag j hj with | ⟨e, he, h1, h2, _⟩ => ⟨e, he, h1, h2⟩)
     hpfid fun j e hlu => by simp [H, lhsFillTagsMap, ← hpfid, hlu]
-  obtain ⟨hACast, hBCast⟩ := lhsExtractType2_dot_cast P n desc d m α β ys aVec fg hval p
-    hseInv.validBasis
+  obtain ⟨hACast, hBCast⟩ := lhsExtractType2_dot_cast P.toDecodablePairingGroupFamily n desc d m α β
+    ys aVec fg hval p hseInv.validBasis
   have hAne : dotMod q Δs c.aList ≠ 0 := fun h0 =>
     hA₂ (by rw [← hACast, h0, Nat.cast_zero])
   have hencσ : P.G₀.encode desc σ = fg.signature := (P.encode_eq_of_decode₀_eq_some hdecσ).symm
@@ -963,13 +1006,15 @@ theorem decode₀_lhsExtractFromSim_type2 (P : DecodablePairingGroupFamily) (tag
   dsimp only [gs] at hne huniq
   simp only [hne, Bool.false_eq_true, ↓reduceIte, huniq]
   dsimp only [lhsExtractType2]
-  have hseBasis : (lhsRealSignedEntryOf P desc d m gs α stR.hashTable p).basis = p.2 := rfl
+  have hseBasis :
+      (lhsRealSignedEntryOf P.toDecodablePairingGroupFamily desc d m gs α stR.hashTable p).basis =
+        p.2 := rfl
   have hcDesc : c.desc = desc := rfl
   have hcU₀ : c.u₀Word = P.G₀.encode desc (α • P.G₀.generator desc) := rfl
   rw [hseBasis, hcDesc, hcU₀, hglen, ite_eq_right hAne, ← hencσ,
     DecodablePairingGroupFamily.elem₀OrZero_encode, hencσC, lhsNegWord₀_encode, P.G₀.add_encode,
     ← sub_eq_add_neg]
-  refine decode₀_lhsExtractTail_eq P desc (hACast ▸ hA₂) ?_
+  refine decode₀_lhsExtractTail_eq P.toDecodablePairingGroupFamily desc (hACast ▸ hA₂) ?_
   rw [hdiff, hACast, hBCast]
   have hgs : ∀ (w : ZMod q) (i : Fin d), w • gs i =
       (w * aVec i * β + w * (ys i - aVec i * β)) • P.G₀.generator desc := fun w i => by

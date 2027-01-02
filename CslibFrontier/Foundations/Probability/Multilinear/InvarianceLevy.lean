@@ -46,6 +46,7 @@ formalized, since the Invariance Principle of Remark 11.66 is not.
 public section
 
 open MeasureTheory Finset Real
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 
 namespace ProbabilityTheory
 

@@ -52,9 +52,10 @@ client blinding key `α : (ZMod q)ˣ`, and server blinding key `β : (ZMod q)ˣ`
 * **Computational vs. secret random-function invariance:** Against a polynomial-time adversary,
   privacy of `DH-PSI` requires computational assumptions (DDH / One-More-Gap-DH) both for fixed
   public `H` and in the public random-oracle model (ROM), where the adversary may query `H` on
-  arbitrary points. Full adaptive-ROM semi-honest `DH-PSI` security under `DDH` is proved in
-  `CslibFrontier.Crypto.Protocols.DHPSI.Security` (`dhpsiClient2Secure`, `dhpsiClient3Secure`,
-  `dhpsiServer2Secure`, `dhpsiServer3Secure`). The `PMF` laws in this module are instead exact
+  arbitrary points. Full adaptive-ROM static semi-honest `DH-PSI` security under `DDH` is proved in
+  `CslibFrontier.Crypto.Protocols.DHPSI.Security` (`dhpsiClient2StaticSemiHonestSecure`,
+  `dhpsiClient3StaticSemiHonestSecure`, `dhpsiServer2StaticSemiHonestSecure`,
+  `dhpsiServer3StaticSemiHonestSecure`). The `PMF` laws in this module are instead exact
   distribution-invariance identities for a secret (unqueried or `A`-restricted) uniform random
   function `H : X → G` or uniform random injection `H : X ↪ G` (not ROM privacy): (i) for any fixed
   key `α` (including `α = 1`), the Round 1 message alone (without oracle access to `H`) has

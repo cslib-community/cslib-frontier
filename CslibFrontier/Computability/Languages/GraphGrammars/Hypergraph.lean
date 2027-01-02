@@ -586,22 +586,23 @@ noncomputable def replaceHandleLeftIso (a : L) (R : Hypergraph rank (rank a)) :
   let vFun : Fin (rank a) ⊕ R.Internal → R.V
     | .inl i => R.ext i
     | .inr v => v.val
-  { vertexEquiv :=
-      { toFun := vFun
-        invFun := (handle rank a).glueMap (handleEdge rank a) R
-        left_inv := fun
-          | .inl i =>
-            ((handle rank a).glueMap_ext (handleEdge rank a) R i).trans
-              (congrArg Sum.inl (attAt_handle rank a i))
-          | .inr v => (handle rank a).glueMap_internal (handleEdge rank a) R v
-        right_inv v := by
-          by_cases h : v ∈ Set.range R.ext
-          · obtain ⟨i, rfl⟩ := h
-            have hg := (handle rank a).glueMap_ext (handleEdge rank a) R i
-            rw [attAt_handle] at hg
-            exact (congrArg vFun hg).trans rfl
-          · exact (congrArg vFun ((handle rank a).glueMap_internal (handleEdge rank a) R
-              ⟨v, h⟩)).trans rfl }
+  let vEq : Fin (rank a) ⊕ R.Internal ≃ R.V :=
+    { toFun := vFun
+      invFun := (handle rank a).glueMap (handleEdge rank a) R
+      left_inv := fun
+        | .inl i =>
+          ((handle rank a).glueMap_ext (handleEdge rank a) R i).trans
+            (congrArg Sum.inl (attAt_handle rank a i))
+        | .inr v => (handle rank a).glueMap_internal (handleEdge rank a) R v
+      right_inv v := by
+        by_cases h : v ∈ Set.range R.ext
+        · obtain ⟨i, rfl⟩ := h
+          have hg := (handle rank a).glueMap_ext (handleEdge rank a) R i
+          rw [attAt_handle] at hg
+          exact (congrArg vFun hg).trans rfl
+        · exact (congrArg vFun ((handle rank a).glueMap_internal (handleEdge rank a) R
+            ⟨v, h⟩)).trans rfl }
+  { vertexEquiv := vEq
     edgeEquiv :=
       { toFun := fun
           | .inl e => False.elim (e.property rfl)
@@ -617,16 +618,7 @@ noncomputable def replaceHandleLeftIso (a : L) (R : Hypergraph rank (rank a)) :
     map_att := fun
       | .inl e => False.elim (e.property rfl)
       | .inr e' => by
-        refine (List.map_id (R.att e')).symm.trans ?_
-        refine (List.map_congr_left fun v _ => ?_).trans List.map_map.symm
-        change v = vFun ((handle rank a).glueMap (handleEdge rank a) R v)
-        by_cases h : v ∈ Set.range R.ext
-        · obtain ⟨i, rfl⟩ := h
-          have hg := (handle rank a).glueMap_ext (handleEdge rank a) R i
-          rw [attAt_handle] at hg
-          exact (congrArg vFun hg).symm
-        · exact (congrArg vFun ((handle rank a).glueMap_internal (handleEdge rank a) R
-            ⟨v, h⟩)).symm
+        exact (vEq.symm.left_inv.list_map (R.att e')).symm
     map_ext _ := rfl }
 
 /-- Replacement respects hypergraph isomorphism in both arguments. -/
@@ -686,24 +678,12 @@ noncomputable def replaceCommIso (H : Hypergraph rank k) {e₁ e₂ : H.E} (hne 
     (R₂ : Hypergraph rank (rank (H.label e₂))) :
     (H.replace e₁ R₁).replace (H.replaceEdgeOld e₁ R₁ e₂ hne.symm) R₂ ≃ₕ
       (H.replace e₂ R₂).replace (H.replaceEdgeOld e₂ R₂ e₁ hne) R₁ :=
-  let vFun : (H.V ⊕ R₁.Internal) ⊕ R₂.Internal → (H.V ⊕ R₂.Internal) ⊕ R₁.Internal
-    | .inl (.inl v) => .inl (.inl v)
-    | .inl (.inr v₁) => .inr v₁
-    | .inr v₂ => .inl (.inr v₂)
-  { vertexEquiv :=
-      { toFun := vFun
-        invFun := fun
-          | .inl (.inl v) => .inl (.inl v)
-          | .inl (.inr v₂) => .inr v₂
-          | .inr v₁ => .inl (.inr v₁)
-        left_inv := fun
-          | .inl (.inl _) => rfl
-          | .inl (.inr _) => rfl
-          | .inr _ => rfl
-        right_inv := fun
-          | .inl (.inl _) => rfl
-          | .inl (.inr _) => rfl
-          | .inr _ => rfl }
+  let vEq : (H.V ⊕ R₁.Internal) ⊕ R₂.Internal ≃ (H.V ⊕ R₂.Internal) ⊕ R₁.Internal :=
+    calc
+      _ ≃ H.V ⊕ (R₁.Internal ⊕ R₂.Internal) := Equiv.sumAssoc _ _ _
+      _ ≃ H.V ⊕ (R₂.Internal ⊕ R₁.Internal) := Equiv.sumCongr (.refl _) (Equiv.sumComm _ _)
+      _ ≃ _ := (Equiv.sumAssoc _ _ _).symm
+  { vertexEquiv := vEq
     edgeEquiv :=
       { toFun := fun
           | .inl ⟨.inl ⟨e, he₁⟩, he₂⟩ =>
@@ -736,31 +716,31 @@ noncomputable def replaceCommIso (H : Hypergraph rank k) {e₁ e₂ : H.E} (hne 
         refine (List.map_congr_left fun v _ => ?_).trans
           (List.map_map.trans List.map_map).symm
         change (H.replace e₂ R₂).glueMap (H.replaceEdgeOld e₂ R₂ e₁ hne) R₁ v =
-          vFun (Sum.inl (H.glueMap e₁ R₁ v))
+          vEq (Sum.inl (H.glueMap e₁ R₁ v))
         by_cases h : v ∈ Set.range R₁.ext
         · obtain ⟨i, rfl⟩ := h
           have h1 := H.glueMap_ext e₁ R₁ i
           have h2 := (H.replace e₂ R₂).glueMap_ext (H.replaceEdgeOld e₂ R₂ e₁ hne) R₁ i
           rw [attAt_replace_old] at h2
-          exact h2.trans (congrArg (fun x => vFun (Sum.inl x)) h1).symm
+          exact h2.trans (congrArg (fun x => vEq (Sum.inl x)) h1).symm
         · have h1 := H.glueMap_internal e₁ R₁ ⟨v, h⟩
           have h2 := (H.replace e₂ R₂).glueMap_internal (H.replaceEdgeOld e₂ R₂ e₁ hne) R₁ ⟨v, h⟩
-          exact h2.trans (congrArg (fun x => vFun (Sum.inl x)) h1).symm
+          exact h2.trans (congrArg (fun x => vEq (Sum.inl x)) h1).symm
       | .inr e'' => by
         refine List.map_map.trans ?_
         refine (List.map_congr_left fun v _ => ?_).trans List.map_map.symm
         change Sum.inl (H.glueMap e₂ R₂ v) =
-          vFun ((H.replace e₁ R₁).glueMap (H.replaceEdgeOld e₁ R₁ e₂ hne.symm) R₂ v)
+          vEq ((H.replace e₁ R₁).glueMap (H.replaceEdgeOld e₁ R₁ e₂ hne.symm) R₂ v)
         by_cases h : v ∈ Set.range R₂.ext
         · obtain ⟨i, rfl⟩ := h
           have h1 := (H.replace e₁ R₁).glueMap_ext (H.replaceEdgeOld e₁ R₁ e₂ hne.symm) R₂ i
           rw [attAt_replace_old] at h1
           have h2 := H.glueMap_ext e₂ R₂ i
-          exact (congrArg Sum.inl h2).trans (congrArg vFun h1).symm
+          exact (congrArg Sum.inl h2).trans (congrArg vEq h1).symm
         · have h1 := (H.replace e₁ R₁).glueMap_internal (H.replaceEdgeOld e₁ R₁ e₂ hne.symm)
             R₂ ⟨v, h⟩
           have h2 := H.glueMap_internal e₂ R₂ ⟨v, h⟩
-          exact (congrArg Sum.inl h2).trans (congrArg vFun h1).symm
+          exact (congrArg Sum.inl h2).trans (congrArg vEq h1).symm
     map_ext _ := rfl }
 
 /-- The internal vertices of `R₁.replace e₂ R₂` decompose canonically as

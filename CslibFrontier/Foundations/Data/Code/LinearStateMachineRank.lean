@@ -27,7 +27,8 @@ and labels, by delaying the input between repeated states.
 
 * `LinearStateMachine.lossless_iff_rank` characterizes losslessness of the tagged encoder
   by full row rank over rational functions. The power series version is
-  `LinearStateMachine.lossless_iff_linearIndependent`.
+  `LinearStateMachine.lossless_iff_linearIndependent`, of which one direction holds over every
+  commutative ring, `LinearStateMachine.lossless_of_linearIndependent`.
 * `LinearStateMachine.deterministic_iff_rank` tests the constant term over the base field.
 
 ## References
@@ -52,6 +53,34 @@ variable [Semiring F]
 /-- Outgoing edges at each state have distinct labels. -/
 @[expose] def Deterministic : Prop :=
   ∀ s : Fin m → F, Function.Injective (G.encoder.label s)
+
+end
+
+section
+
+variable [CommRing F]
+
+/-- Independent rows over formal power series make a machine lossless, over every commutative
+ring. -/
+theorem lossless_of_linearIndependent (h : LinearIndependent (PowerSeries F) G.response.row) :
+    G.encoder.Lossless := by
+  rw [← vecMul_injective_iff] at h
+  apply G.encoder_lossless_iff.mpr
+  intro s u v l hs ho t ht
+  let w := fun i => if i < l then u i else v i
+  have before (i : ℕ) (hi : i ≤ l) : G.state s w i = G.state s u i :=
+    G.state_congr fun _ ht => ite_eq_left (ht.trans_le hi)
+  have after (i : ℕ) (hi : l ≤ i) : G.state s w i = G.state s v i :=
+    G.state_congr_of_le hi ((before l le_rfl).trans hs) fun _ ht _ => ite_eq_right ht.not_gt
+  have out : G.output s w = G.output s v := by
+    funext i
+    rcases lt_or_ge i l with hi | hi
+    · rw [← ho i hi, output, output, before i hi.le, show w i = u i from ite_eq_left hi]
+    rw [output, output, after i hi, show w i = v i from ite_eq_right hi.not_gt]
+  have he := congrArg series out
+  rw [series_output, series_output] at he
+  exact (show u t = w t from (ite_eq_left ht).symm).trans
+    (congrFun (series_injective (h (add_right_cancel he))) t)
 
 end
 
@@ -148,32 +177,13 @@ private theorem zero_of_delay [Finite F] (h : G.encoder.Lossless) {u : ℕ → F
     · exact ite_eq_left ht
     exact (ite_eq_right ht).trans (ih _ (by omega))
 
-private theorem lossless_of_injective
-    (h : Function.Injective (fun v => v ᵥ* G.response)) : G.encoder.Lossless := by
-  apply G.encoder_lossless_iff.mpr
-  intro s u v l hs ho t ht
-  let w := fun i => if i < l then u i else v i
-  have before (i : ℕ) (hi : i ≤ l) : G.state s w i = G.state s u i :=
-    G.state_congr fun _ ht => ite_eq_left (ht.trans_le hi)
-  have after (i : ℕ) (hi : l ≤ i) : G.state s w i = G.state s v i :=
-    G.state_congr_of_le hi ((before l le_rfl).trans hs) fun _ ht _ => ite_eq_right ht.not_gt
-  have out : G.output s w = G.output s v := by
-    funext i
-    rcases lt_or_ge i l with hi | hi
-    · rw [← ho i hi, output, output, before i hi.le, show w i = u i from ite_eq_left hi]
-    rw [output, output, after i hi, show w i = v i from ite_eq_right hi.not_gt]
-  have he := congrArg series out
-  rw [series_output, series_output] at he
-  exact (show u t = w t from (ite_eq_left ht).symm).trans
-    (congrFun (series_injective (h (add_right_cancel he))) t)
-
 /-- The rows are independent over formal power series exactly when the machine
 is lossless. See [Roth2006], p. 477 for the forward implication from losslessness. -/
 theorem lossless_iff_linearIndependent [Finite F] :
     G.encoder.Lossless ↔ LinearIndependent (PowerSeries F) G.response.row := by
+  refine ⟨fun h => ?_, G.lossless_of_linearIndependent⟩
   rw [← vecMul_injective_iff]
-  refine ⟨?_, G.lossless_of_injective⟩
-  intro h x y he
+  intro x y he
   obtain ⟨u, hu⟩ := series_surjective (x - y)
   have hz : series (G.output 0 u) = 0 := by
     rw [G.series_output_zero, hu, sub_vecMul]

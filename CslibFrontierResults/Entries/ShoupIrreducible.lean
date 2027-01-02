@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2027 David Golland. All rights reserved.
+Copyright (c) 2027 Dave Golland. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: David Golland
+Authors: Dave Golland
 -/
 
 module
@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 
 register_result "shoup-binary-odd-prime-power-irreducible" where
   title := "Shoup: deterministic binary irreducibles of odd prime-power degree"
-  topic := "finite fields"
+  topic := "algorithms"
   sources := [
     { paper := Shoup1990,
       theorem := "Theorem 2.1 (Step 1, Case 1), Lemma 2.2, and the setup in Theorem 3.1",
@@ -22,7 +22,10 @@ register_result "shoup-binary-odd-prime-power-irreducible" where
   ]
   theorems := [Cslib.AffineDisperser.Li.shoupPrimePowerIrreducibleBits_spec]
   corollaries := [Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent six-point source check of the January 31, 1989 author manuscript \
+    by edemaine-codex-shoup-25608 at bee93800c024fda7a80c2605e1b6209f6ef1f78b: \
+    https://github.com/cslib-community/cslib-frontier/pull/25608#issuecomment-8284229343"
   scope := "Only the binary odd-prime-power case is covered. For q odd prime and e natural, \
     the output is a normalized coefficient word for an irreducible polynomial of degree \
     q^(e+1). The coefficient field is constructed by the existing binary factoring algorithm. \
