@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -347,16 +348,6 @@ public theorem prob_run_simulateState_sample (a : Salt)
 
 /-! ### Case-2b Pointwise Reduction to 1-Query `SaltedFDH` -/
 
-omit [AddCommGroup R] [Fintype R] [DecidableEq Salt] [DecidableEq FixMsg]
-  [DecidableEq MutMsg] [DecidableEq R] in
-private theorem pmf_bind_tsum_le_of_support {α : Type} (μ : PMF α) (F G : α → ENNReal)
-    (h : ∀ x ∈ μ.support, F x ≤ G x) : (∑' x, μ x * F x) ≤ ∑' x, μ x * G x := by
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ μ.support
-  · exact mul_le_mul_of_nonneg_left (h x hx) zero_le
-  · simp only [PMF.mem_support_iff, not_not] at hx
-    simp [hx]
-
 private theorem eval_freshColl_le_progLoop_good (fwdSig : SigPK → R → R)
     (fwdSan : SanPK → R → R) (pkSan : SanPK) (a : Salt)
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
@@ -373,7 +364,7 @@ private theorem eval_freshColl_le_progLoop_good (fwdSig : SigPK → R → R)
   | rem, sanLog, st, pst, hinv => by
     rw [sigAccProgModeLoop, sigAccProgLoop, run_bind, run_bind, ProbComp.eval_bind,
       ProbComp.eval_bind, PMF.bind_bind, PMF.bind_apply, PMF.bind_apply]
-    refine pmf_bind_tsum_le_of_support _ _ _ fun ⟨resp, pst'⟩ hsupp => ?_
+    refine Probability.PMF.tsum_mul_mono_support _ fun ⟨resp, pst'⟩ hsupp => ?_
     have hprogEq := run_simulateState_prog_const a H _ pst _ hsupp
     cases resp with
     | frame pkSig m sig proof =>
@@ -415,7 +406,7 @@ private theorem eval_freshColl_le_progLoop_good (fwdSig : SigPK → R → R)
       | succ rem' =>
         rw [run_bind, run_bind, ProbComp.eval_bind, ProbComp.eval_bind, PMF.bind_bind,
           PMF.bind_apply, PMF.bind_apply]
-        refine pmf_bind_tsum_le_of_support _ _ _ fun ⟨⟨h, ver⟩, pst''⟩ hsupp2 => ?_
+        refine Probability.PMF.tsum_mul_mono_support _ fun ⟨⟨h, ver⟩, pst''⟩ hsupp2 => ?_
         have hprogEq2 := run_simulateState_prog_const a H _ pst' _ hsupp2
         by_cases hv : ver
         · simp only [hv, ↓reduceIte, run_bind, run_sample, ProbComp.eval_bind,

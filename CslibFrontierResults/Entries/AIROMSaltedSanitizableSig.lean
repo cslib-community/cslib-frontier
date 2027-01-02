@@ -32,7 +32,8 @@ register_result "airom-salted-sanitizable-sig-correctness" where
   review := .recorded
   scope := "Library-original formalization of salted random-oracle sanitizable signatures \
     inspired by Ateniese-Chou-de Medeiros-Tsudik (ESORICS 2005) and Brzuska et al. (PKC 2009), \
-    instantiating Cslib.Crypto.ChameleonHash (saltedRoChameleonHash) over an abstract keyed \
+    proving its chameleon-hash algebra and trapdoor elimination via a private \
+    Cslib.Crypto.ChameleonHash instantiation over an abstract keyed \
     trapdoor permutation family fSig : SigPK -> Equiv R R and additive homomorphic sanitizer \
     permutation family fSan : SanPK -> AddEquiv R R. Proves exact verification correctness for \
     freshly signed and validly sanitized messages (including block-indexed admissible \

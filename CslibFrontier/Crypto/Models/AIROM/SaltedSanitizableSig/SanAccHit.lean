@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SanAccEngine
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.NonceSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -147,7 +149,7 @@ private noncomputable def sanAccHitLoop [DecidableEq Salt] [DecidableEq Nonce]
     (B : MalSanOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State) :
     ℕ → Option (State × SanitSig Salt R) → ProbComp Bool
   | r, st =>
-    evalNonceFlag H a x false (B ⟨pkSig, a, st⟩) fun
+    evalFlagOf queryNonce H a x false (B ⟨pkSig, a, st⟩) fun
       | .forge _ _ _ => pure false
       | .sign pkSan m st' =>
         match r with
@@ -157,11 +159,11 @@ private noncomputable def sanAccHitLoop [DecidableEq Salt] [DecidableEq Nonce]
             (sanAccBlindOracle fSig fSan pkSig pkSan a
               (f (Sum.inl ())) (f (Sum.inr (m.fixed, m.mutable))) m).run
               (fun q => pure (H q)) >>= fun sig =>
-              evalNonceFlag H a x false (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig)))
-                fun _ => pure false
+              evalFlagOf queryNonce H a x false
+                (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig))) fun _ => pure false
           else
-            evalNonceFlag H a x false (saltedSanitSignOracle fSig fSan pkSig pkSan a m) fun res =>
-              sanAccHitLoop fSig fSan pkSig a H k f x B r' (some (st', res.1))
+            evalFlagOf queryNonce H a x false (saltedSanitSignOracle fSig fSan pkSig pkSan a m)
+              fun res => sanAccHitLoop fSig fSan pkSig a H k f x B r' (some (st', res.1))
 
 private theorem isQueryBounded_sanAccForgeComp {T : ℕ}
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSig : SigPK) (a : Salt)
@@ -284,7 +286,8 @@ private theorem abs_sanAccStep_sub_blind_le
       Pr[sanAccHitLoop fSig fSan pkSig a H k f x B r st]
   | r, st => by
     rw [sanAccStepLoop, sanAccBlindLoop, sanAccHitLoop]
-    refine abs_plantNonce_step_le H f a x _ _ _ fun resp => ?_
+    refine abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+      (plantNonce_eq_of_not_hit a x H f) _ _ _ fun resp => ?_
     cases resp with
     | forge _ _ _ => simp [run_pure]
     | sign pkSan m st' =>
@@ -299,16 +302,43 @@ private theorem abs_sanAccStep_sub_blind_le
                 (f (Sum.inl ())) (f (Sum.inr (m.fixed, m.mutable))) m).run
                 (fun q => pure (H q)) := by
             simp [sanAccStepOracle, sanAccBlindOracle, plantNonce]
-          simp only [↓reduceIte, run_bind, horacle]
-          refine abs_bind_sub_le_prob _ _ _ _ fun sig => ?_
-          rw [sanAccTargetLoop_eq_forgeComp_bind]
-          simpa only [run_bind, run_pure] using abs_plantNonce_step_le H f a x
-            (p := sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig)))
-            (fun out => pure (checkTagHit f m.fixed m.mutable out))
-            (fun out => pure (checkTagHit f m.fixed m.mutable out))
-            (fun _ => pure false) (fun _ => by simp)
+          simp only [↓reduceIte, run_bind, horacle, ProbComp.eval_bind]
+          have hpt (sig : SanitSig Salt R) :
+              (Game.advantage
+                (ProbComp.eval ((sanAccTargetLoop fSig fSan pkSig a x m.fixed m.mutable B r'
+                  (some (st', sig))).run fun q => pure (plantNonce a x H f q)))
+                (ProbComp.eval ((sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig))).run
+                  (fun q => pure (H q)) >>= fun out => pure (checkTagHit f m.fixed m.mutable out)))
+                : ENNReal) ≤
+                ProbComp.eval (evalFlagOf queryNonce H a x false
+                  (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig)))
+                  fun _ => pure false) true := by
+            rw [sanAccTargetLoop_eq_forgeComp_bind]
+            have hr := abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+              (plantNonce_eq_of_not_hit a x H f)
+              (p := sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig)))
+              (fun out => pure (checkTagHit f m.fixed m.mutable out))
+              (fun out => pure (checkTagHit f m.fixed m.mutable out))
+              (fun _ => pure false) (fun _ => by simp)
+            rw [← Game.coe_succProbability, ← Game.coe_succProbability, ← Game.coe_advantage] at hr
+            simpa only [run_bind, run_pure, ← ENNReal.ofReal_coe_nnreal,
+              ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)] using ENNReal.ofReal_le_ofReal hr
+          let μ := ProbComp.eval ((sanAccBlindOracle fSig fSan pkSig pkSan a
+            (f (Sum.inl ())) (f (Sum.inr (m.fixed, m.mutable))) m).run fun q => pure (H q))
+          have hbound := (Game.coe_advantage_bind_le_tsum μ
+            (fun sig => ProbComp.eval ((sanAccTargetLoop fSig fSan pkSig a x m.fixed m.mutable B r'
+              (some (st', sig))).run fun q => pure (plantNonce a x H f q)))
+            (fun sig => ProbComp.eval ((sanAccForgeComp fSig fSan pkSig a B r'
+              (some (st', sig))).run (fun q => pure (H q)) >>=
+              fun out => pure (checkTagHit f m.fixed m.mutable out)))).trans
+            (Probability.PMF.tsum_mul_mono_support μ fun sig _ => hpt sig)
+          have hreal := ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top
+            (Probability.PMF.tsum_mul_le_of_support μ fun _ _ => PMF.coe_le_one _ _)) hbound
+          simpa only [μ, ProbComp.eval_bind, run_pure, PMF.bind_apply, ENNReal.coe_toReal,
+            Game.coe_advantage, Game.coe_succProbability] using hreal
         · simp only [hrk, ↓reduceIte]
-          exact abs_plantNonce_step_le H f a x _ _ _ fun res =>
+          exact abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+            (plantNonce_eq_of_not_hit a x H f) _ _ _ fun res =>
             abs_sanAccStep_sub_blind_le fSig fSan pkSig a H f k x B r' (some (st', res.1))
 
 private theorem sum_sanAccHitLoop_le [DecidableEq Salt] [DecidableEq Nonce] {T : ℕ}
@@ -325,7 +355,7 @@ private theorem sum_sanAccHitLoop_le [DecidableEq Salt] [DecidableEq Nonce] {T :
     conv_lhs =>
       enter [2, x]
       rw [sanAccHitLoop]
-    refine (sum_evalNonceFlag_le H a (hB ⟨pkSig, a, st⟩) _
+    refine (sum_evalFlagOf_le queryNonce H a (hB ⟨pkSig, a, st⟩) _
       (C := (((r' + 1) * T + 4 * r' : ℕ) : ℝ)) fun resp => ?_).trans (by
         push_cast
         ring_nf
@@ -339,13 +369,33 @@ private theorem sum_sanAccHitLoop_le [DecidableEq Salt] [DecidableEq Nonce] {T :
       by_cases hrk : r' = k
       · subst hrk
         simp only [↓reduceIte]
-        refine sum_prob_bind_le _ _ fun sig => ?_
-        simpa using sum_evalNonceFlag_le H a
-          (isQueryBounded_sanAccForgeComp fSig fSan pkSig a hB r' (some (st', sig))) _
-          (C := 0) (fun _ => by simp)
+        have hstep (sig : SanitSig Salt R) : ∑ x : Nonce, ProbComp.eval (evalFlagOf queryNonce H a x
+            false (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig))) fun _ => pure false)
+            true ≤ ENNReal.ofReal (((r' + 1) * T + 4 * r' : ℕ) : ℝ) := by
+          have hr : ∑ x : Nonce, Pr[evalFlagOf queryNonce H a x false
+              (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig))) fun _ => pure false] ≤
+              (((r' + 1) * T + 4 * r' : ℕ) : ℝ) := by
+            simpa using sum_evalFlagOf_le queryNonce H a
+              (isQueryBounded_sanAccForgeComp fSig fSan pkSig a hB r' (some (st', sig))) _
+              (C := 0) (fun _ => by simp)
+          rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _] at hr
+          exact (ENNReal.ofReal_toReal (ne_of_lt (ENNReal.sum_lt_top.mpr fun _ _ =>
+            lt_top_iff_ne_top.mpr (PMF.apply_ne_top _ _)))) ▸ ENNReal.ofReal_le_ofReal hr
+        have henn : ∑ x : Nonce, ProbComp.eval ((sanAccBlindOracle fSig fSan pkSig pkSan a
+            (f (Sum.inl ())) (f (Sum.inr (m.fixed, m.mutable))) m).run (fun q => pure (H q)) >>=
+            fun sig => evalFlagOf queryNonce H a x false
+              (sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig))) fun _ => pure false) true ≤
+            ENNReal.ofReal (((r' + 1) * T + 4 * r' : ℕ) : ℝ) := by
+          simp_rw [ProbComp.eval_bind, PMF.bind_apply]
+          rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+          exact (tsum_congr fun _ => (Finset.mul_sum _ _ _).symm).trans_le
+            (Probability.PMF.tsum_mul_le_of_support _ fun sig _ => hstep sig)
+        rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+        exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top henn).trans_eq
+          (ENNReal.toReal_ofReal (by positivity))
       · have hkr' : k < r' := by omega
         simp only [hrk, ↓reduceIte]
-        refine (sum_evalNonceFlag_le H a
+        refine (sum_evalFlagOf_le queryNonce H a
           (isQueryBounded_saltedSanitSignOracle (Nonce := Nonce) fSig fSan pkSig pkSan a m) _
           (C := (((r' + 1) * T + 4 * (r' - 1) : ℕ) : ℝ)) fun res =>
             sum_sanAccHitLoop_le fSig fSan pkSig a H k f hB r' (some (st', res.1)) hkr').trans ?_
@@ -411,27 +461,21 @@ private theorem sum_sanAccBlindStep_hit_le
     subst hu2
     exact ⟨by simp, fun heq => hm.2 (Prod.mk.inj (Sum.inr.inj heq)).2⟩
 
-private theorem sum_sanAccBlindLoop_le
+private theorem bind_sanAccBlindLoop_le
     [Fintype FixMsg] [Fintype MutMsg] [DecidableEq FixMsg] [DecidableEq MutMsg] [DecidableEq R]
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSig : SigPK) (a : Salt)
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (k : ℕ)
     (B : MalSanOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State) :
     ∀ (r : ℕ) (st : Option (State × SanitSig Salt R)),
-      ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
-          Pr[(sanAccBlindLoop fSig fSan pkSig a k f B r st).run fun q => pure (H q)] ≤
-        1 / (Fintype.card R : ℝ)
+      ((uniformOracle (NonceSliceDom FixMsg MutMsg) R).bind fun f =>
+        ProbComp.eval ((sanAccBlindLoop fSig fSan pkSig a k f B r st).run
+          fun q => pure (H q))) true ≤ (Fintype.card R : ENNReal)⁻¹
   | r, st => by
     conv_lhs =>
-      enter [2, f]
-      rw [sanAccBlindLoop, run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
-    rw [sum_uniform_tsum_comm _ _ _ (fun _ _ => ⟨ENNReal.toReal_nonneg,
-      Probability.PMF.toReal_apply_le_one _ _⟩)]
-    refine (Summable.tsum_le_tsum (fun resp => mul_le_mul_of_nonneg_left ?_
-      ENNReal.toReal_nonneg)
-      (summable_pmf_mul_uniform _ _ fun _ _ => ⟨ENNReal.toReal_nonneg,
-        Probability.PMF.toReal_apply_le_one _ _⟩)
-      ((Probability.PMF.summable_toReal _).mul_right _)).trans_eq (by
-        rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul])
+      arg 1; arg 2; ext f
+      rw [sanAccBlindLoop, run_bind, ProbComp.eval_bind]
+    rw [PMF.bind_comm, PMF.bind_apply]
+    refine Probability.PMF.tsum_mul_le_of_support _ fun resp _ => ?_
     cases resp with
     | forge _ _ _ => simp [run_pure, ProbComp.eval_pure]
     | sign pkSan m st' =>
@@ -441,22 +485,36 @@ private theorem sum_sanAccBlindLoop_le
         by_cases hrk : r' = k
         · subst hrk
           simp only [↓reduceIte]
-          exact sum_sanAccBlindStep_hit_le fSig fSan pkSig pkSan a H m B r' st'
-        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind,
-            Probability.PMF.bind_apply_toReal_tsum]
-          rw [sum_uniform_tsum_comm _ _ _ (fun _ _ => ⟨ENNReal.toReal_nonneg,
-            Probability.PMF.toReal_apply_le_one _ _⟩)]
-          refine (Summable.tsum_le_tsum (fun ⟨sig, _⟩ => mul_le_mul_of_nonneg_left
-            (sum_sanAccBlindLoop_le fSig fSan pkSig a H k B r' (some (st', sig)))
-            ENNReal.toReal_nonneg)
-            (summable_pmf_mul_uniform
-              (ProbComp.eval ((saltedSanitSignOracle fSig fSan pkSig pkSan a m).run
-                fun q => pure (H q)))
-              (fun f ⟨sig, _⟩ => Pr[(sanAccBlindLoop fSig fSan pkSig a k f B r'
-                (some (st', sig))).run fun q => pure (H q)])
-              fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
-            ((Probability.PMF.summable_toReal _).mul_right _)).trans_eq
-            (by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul])
+          have hr := sum_sanAccBlindStep_hit_le fSig fSan pkSig pkSan a H m B r' st'
+          rw [one_div, ← ENNReal.toReal_natCast, ← ENNReal.toReal_inv,
+            ← Probability.PMF.bind_apply_toReal] at hr
+          have hfin : ((uniformOracle (NonceSliceDom FixMsg MutMsg) R).bind fun f =>
+              ProbComp.eval ((sanAccBlindOracle fSig fSan pkSig pkSan a (f (Sum.inl ()))
+                (f (Sum.inr (m.fixed, m.mutable))) m >>= fun sig =>
+                sanAccForgeComp fSig fSan pkSig a B r' (some (st', sig)) >>= fun out =>
+                pure (checkTagHit f m.fixed m.mutable out)).run fun q => pure (H q))) true ≠ ⊤ :=
+            PMF.apply_ne_top _ _
+          exact (ENNReal.toReal_le_toReal hfin
+            (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))).mp hr
+        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind]
+          rw [PMF.bind_comm, PMF.bind_apply]
+          exact Probability.PMF.tsum_mul_le_of_support _ fun ⟨sig, _⟩ _ =>
+            bind_sanAccBlindLoop_le fSig fSan pkSig a H k B r' (some (st', sig))
+
+private theorem sum_sanAccBlindLoop_le
+    [Fintype FixMsg] [Fintype MutMsg] [DecidableEq FixMsg] [DecidableEq MutMsg] [DecidableEq R]
+    (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSig : SigPK) (a : Salt)
+    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (k : ℕ)
+    (B : MalSanOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
+    (r : ℕ) (st : Option (State × SanitSig Salt R)) :
+    ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
+        Pr[(sanAccBlindLoop fSig fSan pkSig a k f B r st).run fun q => pure (H q)] ≤
+      1 / (Fintype.card R : ℝ) := by
+  rw [← Probability.PMF.bind_apply_toReal, one_div, ← ENNReal.toReal_natCast,
+    ← ENNReal.toReal_inv]
+  exact ENNReal.toReal_mono
+    (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+    (bind_sanAccBlindLoop_le fSig fSan pkSig a H k B r st)
 
 /-- Single-round `BF-ROM` bound for `sanAccRoundHitLoop` (for any `k < q`):
 `P / (|Salt| * |Nonce|) + ((q + 1) * T + 4 * (q - 1)) / |Nonce| + 1 / |R|`. -/

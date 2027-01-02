@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -17,8 +16,11 @@ import Mathlib.Tactic.Positivity
 Internal proof scaffolding shared by `SigAccCham.lean` and `SigAccTagHit.lean` (not re-exported by
 the umbrella module). Provides cylinder averages `sliceCyl` over a uniform random function
 `g : U -> R` conditioned on agreement with a reference function `g0` on a list `seen : List U`,
-together with linearity, fresh-coordinate splitting, coordinate-shift independence, and finite
-indicator-sum bounds.
+together with linearity, fresh-coordinate splitting, and coordinate-shift independence.
+
+Note: on branch bases predating `SaltedSlice.cylSum`, this minimal internal helper module avoids
+duplicating `cylSum` inside `SaltedSlice.lean`; it can be replaced directly by
+`SaltedSlice.cylSum` once rebased onto a newer `main`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
@@ -78,7 +80,7 @@ public theorem sliceCyl_le_one [Nonempty R] (seen : List U) (g0 : U → R) {F : 
   sliceCyl_le_of_forall seen g0 fun g _ => hF g
 
 /-- Pulls a scalar factor and finite sum out of `sliceCyl`. -/
-public theorem sliceCyl_mul_sum [Nonempty R] {ι : Type} (s : Finset ι) (seen : List U)
+private theorem sliceCyl_mul_sum [Nonempty R] {ι : Type} (s : Finset ι) (seen : List U)
     (g0 : U → R) (c : ℝ) (F : ι → (U → R) → ℝ) :
     sliceCyl seen g0 (fun g => c * ∑ i ∈ s, F i g) = c * ∑ i ∈ s, sliceCyl seen g0 (F i) := by
   unfold sliceCyl
@@ -176,9 +178,9 @@ public theorem sliceCyl_split_fresh [Nonempty R] {seen : List U} {u : U} (hu : u
   · intro hm
     exact absurd (Finset.mem_univ _) hm
 
-/-- Fresh-coordinate shift independence: if `F` ignores coordinate `u` not in `seen`, then
+/-- Fresh-coordinate swap independence: if `F` ignores coordinate `u` not in `seen`, then
 restricting to `g u = v` scales `sliceCyl` by `1 / |R|`. -/
-public theorem sliceCyl_indep_fresh [AddCommGroup R] {seen : List U} {u : U} (hu : u ∉ seen)
+public theorem sliceCyl_indep_fresh [Nonempty R] {seen : List U} {u : U} (hu : u ∉ seen)
     (g0 : U → R) (v : R) (F : (U → R) → ℝ) (hF : ∀ g y, F (Function.update g u y) = F g) :
     sliceCyl (u :: seen) (Function.update g0 u v) F =
       (Fintype.card R : ℝ)⁻¹ * sliceCyl seen g0 F := by
@@ -186,43 +188,27 @@ public theorem sliceCyl_indep_fresh [AddCommGroup R] {seen : List U} {u : U} (hu
       sliceCyl (u :: seen) (Function.update g0 u y) F =
         sliceCyl (u :: seen) (Function.update g0 u v) F := by
     let e : (U → R) ≃ (U → R) :=
-      { toFun := fun g => Function.update g u (g u + (v - y))
-        invFun := fun g => Function.update g u (g u - (v - y))
-        left_inv := fun g => by
-          funext w
-          by_cases hw : w = u
-          · subst hw
-            simp
-          · simp [hw]
-        right_inv := fun g => by
-          funext w
-          by_cases hw : w = u
-          · subst hw
-            simp
-          · simp [hw] }
+      Equiv.piCongrRight fun w => if w = u then Equiv.swap y v else Equiv.refl R
     unfold sliceCyl
     refine Fintype.sum_equiv e _ _ fun g => ?_
     have hunif : (uniformOracle U R g).toReal = (uniformOracle U R (e g)).toReal := by
       simp [uniformOracle, PMF.uniformOfFintype_apply]
     have hiff : (∀ w ∈ u :: seen, g w = Function.update g0 u y w) ↔
-        ∀ w ∈ u :: seen, e g w = Function.update g0 u v w := by
-      constructor <;> intro h w hw
-      · rcases List.mem_cons.mp hw with rfl | hws
-        · have hgu : g w = y := by simpa using h w List.mem_cons_self
-          simp [e, hgu]
+        ∀ w ∈ u :: seen, e g w = Function.update g0 u v w :=
+      forall₂_congr fun w hw => by
+        rcases List.mem_cons.mp hw with rfl | hws
+        · simp [e, Equiv.swap_apply_eq_iff]
         · have hne : w ≠ u := fun he => hu (he ▸ hws : u ∈ seen)
-          simpa [e, hne] using h w (List.mem_cons_of_mem u hws)
-      · rcases List.mem_cons.mp hw with rfl | hws
-        · have hgu : g w + (v - y) = v := by simpa [e] using h w List.mem_cons_self
-          simp only [Function.update_self]
-          exact add_right_cancel (b := v - y) (by simpa [sub_add_cancel] using hgu)
-        · have hne : w ≠ u := fun he => hu (he ▸ hws : u ∈ seen)
-          simpa [e, hne] using h w (List.mem_cons_of_mem u hws)
-    have hFe : F (e g) = F g := hF g (g u + (v - y))
+          simp [e, hne]
+    have he_upd (g : U → R) : e g = Function.update g u (e g u) := by
+      funext w
+      by_cases hw : w = u
+      · subst hw
+        simp
+      · simp [e, hw]
+    have hFe : F (e g) = F g := by rw [he_upd g, hF g (e g u)]
     rw [hunif, hFe]
-    by_cases hc : ∀ w ∈ u :: seen, g w = Function.update g0 u y w
-    · rw [ite_eq_left hc, ite_eq_left (hiff.mp hc)]
-    · rw [ite_eq_right hc, ite_eq_right (mt hiff.mpr hc)]
+    exact congrArg (_ * ·) (if_congr hiff rfl rfl)
   have hsum : sliceCyl seen g0 F =
       (Fintype.card R : ℝ) * sliceCyl (u :: seen) (Function.update g0 u v) F := by
     rw [sliceCyl_split_fresh hu g0 (fun _ g => F g)]
@@ -231,35 +217,11 @@ public theorem sliceCyl_indep_fresh [AddCommGroup R] {seen : List U} {u : U} (hu
   rw [hsum, ← mul_assoc, inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
 
 /-- Specializes `sliceCyl_indep_fresh` to cylinder mass `F = fun _ => 1`. -/
-public theorem sliceCyl_coord_uniform [AddCommGroup R] {seen : List U} {u : U} (hu : u ∉ seen)
+public theorem sliceCyl_coord_uniform [Nonempty R] {seen : List U} {u : U} (hu : u ∉ seen)
     (g0 : U → R) (v : R) :
     sliceCyl (u :: seen) (Function.update g0 u v) (fun _ => 1) =
       (Fintype.card R : ℝ)⁻¹ * sliceCyl seen g0 (fun _ => 1) :=
   sliceCyl_indep_fresh hu g0 v (fun _ => 1) fun _ _ => rfl
-
-/-- Support congruence for `PMF.bind`. -/
-public theorem pmf_bind_congr_support {α β : Type} (μ : PMF α) {f g : α → PMF β}
-    (h : ∀ x ∈ μ.support, f x = g x) : μ.bind f = μ.bind g := by
-  ext b
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun x => ?_
-  by_cases hx : x ∈ μ.support
-  · rw [h x hx]
-  · rw [PMF.mem_support_iff, not_not] at hx
-    simp [hx]
-
-/-- Indicator-vs-fallback finite sum bound: if at most `k` elements satisfy `P`, then
-`sum_x (if P x then 1 else c) <= k + |A| * c` for `0 <= c`. -/
-public theorem sum_ite_one_else_le {α : Type} [Fintype α] (P : α → Prop) [DecidablePred P]
-    {c : ℝ} (hc : 0 ≤ c) {k : ℝ} (hk : ((Finset.univ.filter P).card : ℝ) ≤ k) :
-    ∑ x : α, (if P x then (1 : ℝ) else c) ≤ k + (Fintype.card α : ℝ) * c := by
-  calc ∑ x : α, (if P x then (1 : ℝ) else c)
-      ≤ ∑ x : α, ((if P x then (1 : ℝ) else 0) + c) :=
-        Finset.sum_le_sum fun x _ => by split_ifs <;> linarith
-    _ = ((Finset.univ.filter P).card : ℝ) + (Fintype.card α : ℝ) * c := by
-        rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.sum_const, Finset.card_univ,
-          nsmul_eq_mul]
-    _ ≤ k + (Fintype.card α : ℝ) * c := by linarith
 
 /-- Averages a cylinder inequality across a uniform `Fin (d + 1)` sample. -/
 public theorem sliceCyl_unifFin_avg_le [Nonempty R] {d : ℕ} (seen : List U) (g0 : U → R)

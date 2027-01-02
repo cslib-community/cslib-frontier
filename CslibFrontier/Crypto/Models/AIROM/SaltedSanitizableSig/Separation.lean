@@ -90,6 +90,16 @@ public noncomputable def unsaltedImmutForgeAdversary
       hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
+private theorem pmf_bind3_eq_pure_true {α β γ : Type}
+    (μ₁ : PMF α) (μ₂ : PMF β) (μ₃ : PMF γ) (f : α → β → γ → PMF Bool)
+    (h : ∀ a ∈ μ₁.support, ∀ b ∈ μ₂.support, ∀ c ∈ μ₃.support, f a b c = PMF.pure true) :
+    μ₁.bind (fun a => μ₂.bind fun b => μ₃.bind fun c => f a b c) = PMF.pure true :=
+  (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun a ha =>
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun b hb =>
+      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun c hc =>
+        h a ha b hb c hc).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
+    (PMF.bind_const _ _)
+
 /-- **Unsalted Immutability Break.** Without salt (`Salt = Unit`), whenever `|SigPK -> R| <= 2 ^ S`,
 `unsaltedImmutForgeAdversary` breaks Immutability with exact probability `1` using zero online
 random-oracle queries. -/
@@ -109,13 +119,8 @@ public theorem succProbability_unsaltedImmutForgeAdversary_eq_one
       (unsaltedImmutForgeAdversary (Nonce := Nonce) (State := State) fSig fSan pkSan0 m0 hS) =
       PMF.pure true := by
     unfold immutGame airomGame immutExp unsaltedImmutForgeAdversary
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun pk _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_).trans
-      (PMF.bind_const _ _)
+    simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine pmf_bind3_eq_pure_true _ _ _ _ fun H _ pk _ _ _ => ?_
     rw [immutLoop]
     simp only [run_bind, run_pure, pure_bind, saltedSanitVerifyOracle, run_query, sigChamInput,
       ProbComp.eval_pure]
@@ -142,13 +147,8 @@ public theorem succProbability_unsaltedSanAccForgeAdversary_eq_one
       (unsaltedImmutForgeAdversary (Nonce := Nonce) (State := State) fSig fSan pkSan0 m0 hS) =
       PMF.pure true := by
     unfold sanAccGame airomGame sanAccExp unsaltedImmutForgeAdversary
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun pk _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_).trans
-      (PMF.bind_const _ _)
+    simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine pmf_bind3_eq_pure_true _ _ _ _ fun H _ pk _ _ _ => ?_
     rw [sanAccLoop]
     simp only [run_bind, run_pure, pure_bind, saltedSanitVerifyOracle, saltedSanitProof,
       saltedSanitJudgeGivenVerOracle, run_query, sigChamInput]
@@ -167,7 +167,7 @@ private noncomputable def frameTuple {SigPK SanPK FixMsg MutMsg Nonce R : Type} 
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
     (pkSig0 : SigPK) (mFix0 : FixMsg) (mMut0 mMut1 : MutMsg) (x0 : Nonce) (d : R)
     (H : Unit × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (pkSan : SanPK) :
-    R × R × R × R × R :=
+    Fin 5 → R :=
   let tc := H ((), .com x0)
   let t0 := H ((), .tag x0 mFix0 mMut0)
   let t1 := H ((), .tag x0 mFix0 mMut1) + d
@@ -175,23 +175,23 @@ private noncomputable def frameTuple {SigPK SanPK FixMsg MutMsg Nonce R : Type} 
   let c1 := H ((), .cham ⟨mFix0, tc, mMut1, t1⟩)
   let r1 := (fSan pkSan).symm (c0 - c1)
   let s := (fSig pkSig0).symm (H ((), .sig pkSan mFix0 tc c0))
-  (tc, t0, t1, r1, s)
+  ![tc, t0, t1, r1, s]
 
 /-- Zero-RO-query preprocessing adversary against unsalted (`Salt = Unit`) Signer-Accountability:
 precomputes a valid chameleon collision framing the sanitizer for every `pkSan` whenever
-`|SanPK -> R^5| <= 2 ^ S`. -/
+`|SanPK -> (Fin 5 -> R)| <= 2 ^ S`. -/
 public noncomputable def unsaltedSigAccFrameAdversary
     {SigPK SanPK FixMsg MutMsg Nonce R State : Type}
     [AddCommGroup R] [Fintype SanPK] [DecidableEq SanPK] [Fintype R]
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
     (pkSig0 : SigPK) (mFix0 : FixMsg) (mMut0 mMut1 : MutMsg) (x0 : Nonce) (d : R) {S : ℕ}
-    (hS : Fintype.card (SanPK → R × R × R × R × R) ≤ 2 ^ S) :
+    (hS : Fintype.card (SanPK → Fin 5 → R) ≤ 2 ^ S) :
     MalSigAdversary SigPK SanPK Unit FixMsg MutMsg Nonce R State S where
   preprocess H :=
     BitString.fintypeEncodingOfCardLe _ hS (frameTuple fSig fSan pkSig0 mFix0 mMut0 mMut1 x0 d H)
   online σ c :=
-    let (tc, t0, t1, r1, s) := Function.invFun (BitString.fintypeEncodingOfCardLe _ hS) σ c.pkSan
-    pure (.frame pkSig0 ⟨mFix0, mMut1⟩ ⟨(), tc, t1, r1, s⟩ (some ⟨x0, mMut0, t0, 0⟩))
+    let v := Function.invFun (BitString.fintypeEncodingOfCardLe _ hS) σ c.pkSan
+    pure (.frame pkSig0 ⟨mFix0, mMut1⟩ ⟨(), v 0, v 2, v 3, v 4⟩ (some ⟨x0, mMut0, v 1, 0⟩))
 
 /-- `unsaltedSigAccFrameAdversary` makes zero online random-oracle queries. -/
 @[simp] public theorem isQueryBounded_unsaltedSigAccFrameAdversary
@@ -199,14 +199,14 @@ public noncomputable def unsaltedSigAccFrameAdversary
     [AddCommGroup R] [Fintype SanPK] [DecidableEq SanPK] [Fintype R]
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
     (pkSig0 : SigPK) (mFix0 : FixMsg) (mMut0 mMut1 : MutMsg) (x0 : Nonce) (d : R) {S : ℕ}
-    (hS : Fintype.card (SanPK → R × R × R × R × R) ≤ 2 ^ S) :
+    (hS : Fintype.card (SanPK → Fin 5 → R) ≤ 2 ^ S) :
     (unsaltedSigAccFrameAdversary (State := State) fSig fSan pkSig0 mFix0 mMut0 mMut1 x0 d
       hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted Signer-Accountability Break.** Without salt (`Salt = Unit`), for any `mMut0 != mMut1`
-and `d != 0`, whenever `|SanPK -> R^5| <= 2 ^ S`, `unsaltedSigAccFrameAdversary` frames the honest
-sanitizer with exact probability `1` using zero online random-oracle queries. -/
+and `d != 0`, whenever `|SanPK -> (Fin 5 -> R)| <= 2 ^ S`, `unsaltedSigAccFrameAdversary` frames the
+honest sanitizer with exact probability `1` using zero online random-oracle queries. -/
 public theorem succProbability_unsaltedSigAccFrameAdversary_eq_one
     {SigPK SanPK FixMsg MutMsg Nonce R State : Type}
     [AddCommGroup R] [Fintype SanPK] [Nonempty SanPK] [DecidableEq SanPK]
@@ -215,7 +215,7 @@ public theorem succProbability_unsaltedSigAccFrameAdversary_eq_one
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (q : ℕ)
     (pkSig0 : SigPK) (mFix0 : FixMsg) {mMut0 mMut1 : MutMsg} (hm : mMut0 ≠ mMut1)
     (x0 : Nonce) {d : R} (hd : d ≠ 0) {S : ℕ}
-    (hS : Fintype.card (SanPK → R × R × R × R × R) ≤ 2 ^ S) :
+    (hS : Fintype.card (SanPK → Fin 5 → R) ≤ 2 ^ S) :
     Game.succProbability (sigAccGame (Salt := Unit) fSig fSan q
       (unsaltedSigAccFrameAdversary (State := State) fSig fSan pkSig0 mFix0 mMut0 mMut1 x0 d
         hS)) = 1 := by
@@ -223,18 +223,13 @@ public theorem succProbability_unsaltedSigAccFrameAdversary_eq_one
       (unsaltedSigAccFrameAdversary (State := State) fSig fSan pkSig0 mFix0 mMut0 mMut1 x0 d
         hS) = PMF.pure true := by
     unfold sigAccGame airomGame sigAccExp unsaltedSigAccFrameAdversary
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun pk _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_).trans
-      (PMF.bind_const _ _)
+    simp_rw [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine pmf_bind3_eq_pure_true _ _ _ _ fun H _ pk _ _ _ => ?_
     rw [sigAccLoop]
     simp only [run_bind, run_pure, pure_bind, saltedSanitVerifyOracle,
       saltedSanitJudgeGivenVerOracle, run_query, sigChamInput]
     rw [Function.leftInverse_invFun
-      (BitString.fintypeEncodingOfCardLe (SanPK → R × R × R × R × R) hS).injective]
+      (BitString.fintypeEncodingOfCardLe (SanPK → Fin 5 → R) hS).injective]
     have hne : H ((), .tag x0 mFix0 mMut1) ≠ H ((), .tag x0 mFix0 mMut1) + d := fun h =>
       hd (add_left_cancel (a := H ((), .tag x0 mFix0 mMut1)) (by simpa using h))
     simp [frameTuple, hm, hne]
@@ -343,7 +338,7 @@ private theorem prob_unsaltedTransp_true
         ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
       refine congrArg (PMF.bind _) (funext fun x => ?_)
       simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-        saltedSanitSignDet, saltedSanitSanitDet, sigChamInput, saltedRoChameleonHash,
+        saltedSanitSignDet, saltedSanitSanitDet, sigChamInput,
         show ∀ c0 c1 r0 : Fin 4 → ZMod 2, c0 + fSan () r0 - c1 = c0 - c1 + fSan () r0 from
           fun _ _ _ => by abel] using
           eval_sanit_sign_eq_signFreshTag fSig fSan H () () () () () () x
@@ -503,8 +498,7 @@ public theorem salted_vs_unsalted_sanAcc_separation
 public theorem salted_vs_unsalted_sigAcc_separation
     (fSig : Unit → (Fin 8 → ZMod 2) ≃ (Fin 8 → ZMod 2))
     (fSan : Unit → (Fin 8 → ZMod 2) ≃+ (Fin 8 → ZMod 2)) :
-    (∃ (hS : Fintype.card (Unit → (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2) ×
-        (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2)) ≤ 2 ^ 40),
+    (∃ (hS : Fintype.card (Unit → Fin 5 → (Fin 8 → ZMod 2)) ≤ 2 ^ 40),
       (unsaltedSigAccFrameAdversary (State := Unit) fSig fSan () () false true ()
         (fun _ => 1) hS).IsQueryBounded 0 ∧
       Game.succProbability (sigAccGame (Salt := Unit) fSig fSan 0
@@ -515,8 +509,7 @@ public theorem salted_vs_unsalted_sigAcc_separation
       A.IsQueryBounded 0 →
       (Game.succProbability (sigAccGame fSig fSan 0 A) : ℝ) < 1 / 8) := by
   constructor
-  · have hS : Fintype.card (Unit → (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2) ×
-        (Fin 8 → ZMod 2) × (Fin 8 → ZMod 2)) ≤ 2 ^ 40 := by
+  · have hS : Fintype.card (Unit → Fin 5 → (Fin 8 → ZMod 2)) ≤ 2 ^ 40 := by
       simp [ZMod.card]
     have hd : (fun _ : Fin 8 => (1 : ZMod 2)) ≠ 0 := fun h => by
       have := congrFun h 0

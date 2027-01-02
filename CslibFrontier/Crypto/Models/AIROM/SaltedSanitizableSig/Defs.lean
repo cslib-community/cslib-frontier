@@ -7,7 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.ChameleonHash
+public import CslibFrontier.Languages.Probabilistic.Basic
+public import Mathlib.Algebra.Group.Defs
+public import Mathlib.Algebra.Group.Equiv.Defs
+public import Mathlib.Data.Finset.Defs
+public import Mathlib.Data.Fintype.Defs
+import CslibFrontier.Crypto.Primitives.ChameleonHash
 import Mathlib.Tactic.Abel
 
 /-!
@@ -24,18 +29,17 @@ additive-homomorphic sanitizer trapdoor permutation family `fSan : SanPK -> AddE
 finite additive abelian group `R`, a public salt `a : Salt`, and a domain-separated random oracle
 `H : Salt x SanitRoQuery SanPK FixMsg MutMsg Nonce R -> R`:
 
-* **Salted-RO Chameleon Hash (`saltedRoChameleonHash`)**: instantiates `Cslib.Crypto.ChameleonHash`
-  directly with `hash pkSan u r = H (a, .cham u) + fSan pkSan r` and trapdoor collision finder
+* **Salted-RO Chameleon Hash (`saltedRoChameleonHash`, private)**: instantiates
+  `Cslib.Crypto.ChameleonHash` privately with `hash pkSan u r = H (a, .cham u) + fSan pkSan r` and
+  trapdoor collision finder
   `forge pkSan u r u' = (fSan pkSan).symm (H (a, .cham u) - H (a, .cham u') + fSan pkSan r)`.
-* **Signing (`saltedSanitSignDet`, `saltedSanitSign`)**: samples uniform `x : Nonce` and `r : R`,
-  computes commitment `tagCom = H (a, .com x)`, signer accountability tag
-  `tag = H (a, .tag x m.fixed m.mutable)`, chameleon digest
-  `h = H (a, .cham { fixed := m.fixed, tagCom, mutable := m.mutable, tag }) + fSan pkSan r`, and
+* **Signing (`saltedSanitSignDet`)**: given coins `(x, r)`, computes commitment
+  `tagCom = H (a, .com x)`, signer accountability tag `tag = H (a, .tag x m.fixed m.mutable)`,
+  chameleon digest `h = H (a, .cham ⟨m.fixed, tagCom, m.mutable, tag⟩) + fSan pkSan r`, and
   salted-FDH signature `fdhPreimage = (fSig pkSig).symm (H (a, .sig pkSan m.fixed tagCom h))`.
-* **Sanitizing (`saltedSanitSanitDet`, `saltedSanitSanit`)**: verifies `(m, sig)`, samples a fresh
-  uniform accountability tag `t' : R`, adapts `r'` via `saltedRoChameleonHash.forge` to replace
-  `m.mutable` with any admissible `mMut' : MutMsg` while preserving `m.fixed`, `tagCom`, and
-  `fdhPreimage`.
+* **Sanitizing (`saltedSanitSanitDet`)**: given a fresh accountability tag `t' : R`, adapts `r'`
+  via the trapdoor `fSan pkSan` to replace `m.mutable` with any admissible `mMut' : MutMsg` while
+  preserving `m.fixed`, `tagCom`, and `fdhPreimage`.
 * **Verification (`saltedSanitVerify`)**: uses only forward maps `fwdSig` and `fwdSan`.
 * **Accountability (`saltedSanitProof`, `saltedSanitJudge`)**: `Proof` locates the matching signer
   log entry and outputs `(x, origMutable, origTag, origRand)`; `Judge` verifies `sig`, a nontrivial
@@ -52,16 +56,13 @@ finite additive abelian group `R`, a public salt `a : Salt`, and a domain-separa
   admissible mutable-block modifications.
 * `Cslib.Crypto.AIROM.SaltedSanitizableSig.ChamInput`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.SanitRoQuery`: domain-separated RO query types.
-* `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedRoChameleonHash`: `ChameleonHash` instantiation.
 * `Cslib.Crypto.AIROM.SaltedSanitizableSig.SanitSig`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.SanitProof`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.AccountabilityVerdict`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.SanitLogEntry`: signature, proof, verdict, and log
   records.
 * `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitSignDet`,
-  `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitSign`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitSanitDet`,
-  `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitSanit`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitVerify`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitProof`,
   `Cslib.Crypto.AIROM.SaltedSanitizableSig.saltedSanitJudge`: scheme algorithms.
@@ -98,17 +99,13 @@ public structure SanitMsg (FixMsg MutMsg : Type) where
   mutable : MutMsg
   deriving DecidableEq
 
-/-- Equivalence between `SanitMsg FixMsg MutMsg` and `FixMsg x MutMsg`. -/
-@[expose] public def sanitMsgEquiv (FixMsg MutMsg : Type) :
-    SanitMsg FixMsg MutMsg ≃ FixMsg × MutMsg where
-  toFun m := (m.fixed, m.mutable)
-  invFun | (f, mu) => ⟨f, mu⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 public instance instFintypeSanitMsg {FixMsg MutMsg : Type} [Fintype FixMsg] [Fintype MutMsg] :
     Fintype (SanitMsg FixMsg MutMsg) :=
-  Fintype.ofEquiv (FixMsg × MutMsg) (sanitMsgEquiv FixMsg MutMsg).symm
+  Fintype.ofEquiv (FixMsg × MutMsg)
+    { toFun := fun (f, mu) => ⟨f, mu⟩
+      invFun := fun m => (m.fixed, m.mutable)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- Fixed part of a block-indexed message: binds the admissibility subset `adm` and every
 inadmissible block `i not in adm`. -/
@@ -188,17 +185,13 @@ public structure ChamInput (FixMsg MutMsg R : Type) where
   tag : R
   deriving DecidableEq
 
-/-- Equivalence between `ChamInput FixMsg MutMsg R` and `FixMsg x R x MutMsg x R`. -/
-@[expose] public def chamInputEquiv (FixMsg MutMsg R : Type) :
-    ChamInput FixMsg MutMsg R ≃ FixMsg × R × MutMsg × R where
-  toFun u := (u.fixed, u.tagCom, u.mutable, u.tag)
-  invFun | (fm, tc, mm, t) => ⟨fm, tc, mm, t⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
-
 public instance instFintypeChamInput {FixMsg MutMsg R : Type}
     [Fintype FixMsg] [Fintype MutMsg] [Fintype R] : Fintype (ChamInput FixMsg MutMsg R) :=
-  Fintype.ofEquiv (FixMsg × R × MutMsg × R) (chamInputEquiv FixMsg MutMsg R).symm
+  Fintype.ofEquiv (FixMsg × R × MutMsg × R)
+    { toFun := fun (fm, tc, mm, t) => ⟨fm, tc, mm, t⟩
+      invFun := fun u => (u.fixed, u.tagCom, u.mutable, u.tag)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 /-- Domain-separated query type for the salted random oracle `H : Salt x SanitRoQuery -> R`. -/
 public inductive SanitRoQuery (SanPK FixMsg MutMsg Nonce R : Type) where
@@ -213,27 +206,23 @@ public inductive SanitRoQuery (SanPK FixMsg MutMsg Nonce R : Type) where
   | tag (nonce : Nonce) (fixed : FixMsg) (mutable : MutMsg)
   deriving DecidableEq
 
-/-- Equivalence between `SanitRoQuery` and a disjoint sum of finite product types. -/
-@[expose] public def sanitRoQueryEquiv (SanPK FixMsg MutMsg Nonce R : Type) :
-    SanitRoQuery SanPK FixMsg MutMsg Nonce R ≃
-      (SanPK × FixMsg × R × R) ⊕ ChamInput FixMsg MutMsg R ⊕ Nonce ⊕ (Nonce × FixMsg × MutMsg) where
-  toFun
-    | .sig pkSan fm tc h => Sum.inl (pkSan, fm, tc, h)
-    | .cham u => Sum.inr (Sum.inl u)
-    | .com x => Sum.inr (Sum.inr (Sum.inl x))
-    | .tag x fm mm => Sum.inr (Sum.inr (Sum.inr (x, fm, mm)))
-  invFun
-    | Sum.inl (pkSan, fm, tc, h) => .sig pkSan fm tc h
-    | Sum.inr (Sum.inl u) => .cham u
-    | Sum.inr (Sum.inr (Sum.inl x)) => .com x
-    | Sum.inr (Sum.inr (Sum.inr (x, fm, mm))) => .tag x fm mm
-  left_inv q := by cases q <;> rfl
-  right_inv q := by rcases q with _ | _ | _ | _ <;> rfl
-
 public instance instFintypeSanitRoQuery {SanPK FixMsg MutMsg Nonce R : Type}
     [Fintype SanPK] [Fintype FixMsg] [Fintype MutMsg] [Fintype Nonce] [Fintype R] :
     Fintype (SanitRoQuery SanPK FixMsg MutMsg Nonce R) :=
-  Fintype.ofEquiv _ (sanitRoQueryEquiv SanPK FixMsg MutMsg Nonce R).symm
+  Fintype.ofEquiv
+    ((SanPK × FixMsg × R × R) ⊕ ChamInput FixMsg MutMsg R ⊕ Nonce ⊕ (Nonce × FixMsg × MutMsg))
+    { toFun := fun
+        | Sum.inl (pkSan, fm, tc, h) => .sig pkSan fm tc h
+        | Sum.inr (Sum.inl u) => .cham u
+        | Sum.inr (Sum.inr (Sum.inl x)) => .com x
+        | Sum.inr (Sum.inr (Sum.inr (x, fm, mm))) => .tag x fm mm
+      invFun := fun
+        | .sig pkSan fm tc h => Sum.inl (pkSan, fm, tc, h)
+        | .cham u => Sum.inr (Sum.inl u)
+        | .com x => Sum.inr (Sum.inr (Sum.inl x))
+        | .tag x fm mm => Sum.inr (Sum.inr (Sum.inr (x, fm, mm)))
+      left_inv := fun q => by rcases q with _ | _ | _ | _ <;> rfl
+      right_inv := fun q => by cases q <;> rfl }
 
 /-- A salted sanitizable signature carrying the public salt, signer nonce commitment `tagCom`,
 accountability tag `tag`, chameleon randomness `rand`, and salted-FDH preimage `fdhPreimage`. -/
@@ -296,7 +285,7 @@ public structure SanitLogEntry (SanPK FixMsg MutMsg Nonce R : Type) where
 additive-homomorphic trapdoor permutation family `fSan : SanPK -> AddEquiv R R`:
 `hash pkSan u r = H (a, .cham u) + fSan pkSan r` and
 `forge pkSan u r u' = (fSan pkSan).symm (H (a, .cham u) - H (a, .cham u') + fSan pkSan r)`. -/
-@[expose] public def saltedRoChameleonHash {SanPK Salt FixMsg MutMsg Nonce R : Type}
+private def saltedRoChameleonHash {SanPK Salt FixMsg MutMsg Nonce R : Type}
     [AddCommGroup R] (fSan : SanPK → R ≃+ R)
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (a : Salt) :
     ChameleonHash SanPK SanPK (ChamInput FixMsg MutMsg R) R R where
@@ -338,7 +327,7 @@ variable {SigPK SanPK Salt FixMsg MutMsg Nonce R : Type}
     (x : Nonce) (r : R) : SanitSig Salt R :=
   let tagCom := H (a, .com x)
   let tag := H (a, .tag x m.fixed m.mutable)
-  let h := (saltedRoChameleonHash fSan H a).hash pkSan ⟨m.fixed, tagCom, m.mutable, tag⟩ r
+  let h := H (a, .cham ⟨m.fixed, tagCom, m.mutable, tag⟩) + fSan pkSan r
   let pre := (fSig pkSig).symm (H (a, .sig pkSan m.fixed tagCom h))
   ⟨a, tagCom, tag, r, pre⟩
 
@@ -350,20 +339,8 @@ variable {SigPK SanPK Salt FixMsg MutMsg Nonce R : Type}
     (x : Nonce) (r : R) : SanitLogEntry SanPK FixMsg MutMsg Nonce R :=
   let tagCom := H (a, .com x)
   let tag := H (a, .tag x m.fixed m.mutable)
-  let h := (saltedRoChameleonHash fSan H a).hash pkSan ⟨m.fixed, tagCom, m.mutable, tag⟩ r
+  let h := H (a, .cham ⟨m.fixed, tagCom, m.mutable, tag⟩) + fSan pkSan r
   ⟨pkSan, m, x, tagCom, tag, r, h⟩
-
-/-- Randomized salted sanitizable signing: samples uniform `x <- Nonce` and `r <- R` and returns
-the signature paired with its signer log entry. -/
-@[expose] public noncomputable def saltedSanitSign [AddCommGroup R] [Fintype Nonce] [Nonempty Nonce]
-    [Fintype R] (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
-    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (pkSig : SigPK) (pkSan : SanPK) (a : Salt) (m : SanitMsg FixMsg MutMsg) :
-    ProbComp (SanitSig Salt R × SanitLogEntry SanPK FixMsg MutMsg Nonce R) := do
-  let x ← $ᵗ Nonce
-  let r ← $ᵗ R
-  return (saltedSanitSignDet fSig fSan H pkSig pkSan a m x r,
-    saltedSanitLogEntry fSan H pkSan a m x r)
 
 /-- Deterministic sanitization given a fresh accountability tag `t' : R`: adapts `sig.rand` using
 the sanitizer's chameleon trapdoor `fSan pkSan` to replace `m.mutable` with `mMut'` while leaving
@@ -373,8 +350,9 @@ the sanitizer's chameleon trapdoor `fSan pkSan` to replace `m.mutable` with `mMu
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
     (pkSan : SanPK) (a : Salt) (m : SanitMsg FixMsg MutMsg) (sig : SanitSig Salt R)
     (mMut' : MutMsg) (t' : R) : SanitSig Salt R :=
-  let r' := (saltedRoChameleonHash fSan H a).forge pkSan
-    (sigChamInput m sig) sig.rand ⟨m.fixed, sig.tagCom, mMut', t'⟩
+  let r' := (fSan pkSan).symm
+    (H (a, .cham (sigChamInput m sig)) - H (a, .cham ⟨m.fixed, sig.tagCom, mMut', t'⟩) +
+      fSan pkSan sig.rand)
   ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩
 
 /-- Verification of a salted sanitizable signature using only the forward maps `fwdSig` and
@@ -386,20 +364,6 @@ the sanitizer's chameleon trapdoor `fSan pkSan` to replace `m.mutable` with `mMu
     (sig : SanitSig Salt R) : Bool :=
   let h := H (a, .cham (sigChamInput m sig)) + fwdSan pkSan sig.rand
   decide (sig.salt = a ∧ fwdSig pkSig sig.fdhPreimage = H (a, .sig pkSan m.fixed sig.tagCom h))
-
-/-- Randomized sanitization: verifies `sig` on `m`, samples a uniform tag `t' <- R`, and returns
-`some (saltedSanitSanitDet ...)` when valid (or `none` on invalid input). -/
-@[expose] public noncomputable def saltedSanitSanit [AddCommGroup R] [Fintype R]
-    [DecidableEq Salt] [DecidableEq R]
-    (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
-    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (pkSig : SigPK) (pkSan : SanPK) (a : Salt) (m : SanitMsg FixMsg MutMsg)
-    (sig : SanitSig Salt R) (mMut' : MutMsg) : ProbComp (Option (SanitSig Salt R)) :=
-  if saltedSanitVerify (fun pk => fSig pk) (fun pk => fSan pk) H pkSig pkSan a m sig then do
-    let t' ← $ᵗ R
-    return some (saltedSanitSanitDet fSan H pkSan a m sig mMut' t')
-  else
-    return none
 
 /-- Signer accountability `Proof` algorithm: searches `log` for a signing record matching
 `(pkSan, m.fixed, sig.tagCom, chDigest)` and returns the opening proof
@@ -450,7 +414,7 @@ with `sigChamInput m sig`, opens `sig.tagCom = H (a, .com p.nonce)`, confirms
     (x : Nonce) (r : R) :
     saltedSanitVerify (fun pk => fSig pk) (fun pk => fSan pk) H pkSig pkSan a m
       (saltedSanitSignDet fSig fSan H pkSig pkSan a m x r) = true := by
-  simp [saltedSanitVerify, saltedSanitSignDet, sigChamInput, saltedRoChameleonHash]
+  simp [saltedSanitVerify, saltedSanitSignDet, sigChamInput]
 
 /-- **Exact Sanitization Verification Correctness.** Sanitizing any verifying signature `(m, sig)`
 to any admissible mutable block `mMut' : MutMsg` preserves `saltedSanitVerify = true`. -/

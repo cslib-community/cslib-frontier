@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccProg
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SliceCyl
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -158,7 +159,7 @@ private theorem run_simulateState_update_cham_of_mem_prog (a : Salt)
 
 /-- Once `u` is programmed in `pst.prog`, `sigAccProgModeLoop` never reads the underlying
 `(a, .cham u)` coordinate of `g`. -/
-public theorem run_sigAccProgModeLoop_update_cham_of_mem_prog
+private theorem run_sigAccProgModeLoop_update_cham_of_mem_prog
     (mode : SigAccMode) (fwdSig : SigPK → R → R) (fwdSan : SanPK → R → R)
     (pkSan : SanPK) (a : Salt)
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
@@ -176,7 +177,7 @@ public theorem run_sigAccProgModeLoop_update_cham_of_mem_prog
     conv_rhs => rw [sigAccProgModeLoop]
     rw [run_bind, run_bind, run_simulateState_update_cham_of_mem_prog a H u g y _ pst hmem,
       ProbComp.eval_bind, ProbComp.eval_bind]
-    refine pmf_bind_congr_support _ fun ⟨resp, pst'⟩ hsupp => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨resp, pst'⟩ hsupp => ?_
     have hmem' : (lookupProg u pst'.prog).isSome := by
       rw [run_simulateState_prog_const a (plantCham a H g) _ pst _ hsupp]
       exact hmem
@@ -184,12 +185,12 @@ public theorem run_sigAccProgModeLoop_update_cham_of_mem_prog
     | frame pkSig m sig proof =>
       simp only [run_bind, run_simulateState_update_cham_of_mem_prog a H u g y _ pst' hmem',
         ProbComp.eval_bind]
-      refine pmf_bind_congr_support _ fun ⟨⟨h1, ver⟩, pst1⟩ hsupp1 => ?_
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨h1, ver⟩, pst1⟩ hsupp1 => ?_
       have hmem1 : (lookupProg u pst1.prog).isSome := by
         rw [run_simulateState_prog_const a (plantCham a H g) _ pst' _ hsupp1]
         exact hmem'
       simp only [run_simulateState_update_cham_of_mem_prog a H u g y _ pst1 hmem1]
-      refine pmf_bind_congr_support _ fun _ _ => ?_
+      refine Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
       cases mode <;> cases proof <;> simp [run_pure]
     | sanit pkSig m sig mMut' st' =>
       cases rem with
@@ -197,7 +198,7 @@ public theorem run_sigAccProgModeLoop_update_cham_of_mem_prog
       | succ rem' =>
         simp only [run_bind, run_simulateState_update_cham_of_mem_prog a H u g y _ pst' hmem',
           ProbComp.eval_bind]
-        refine pmf_bind_congr_support _ fun ⟨⟨h, ver⟩, pst''⟩ hsupp2 => ?_
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨h, ver⟩, pst''⟩ hsupp2 => ?_
         have hmem'' : (lookupProg u pst''.prog).isSome := by
           rw [run_simulateState_prog_const a (plantCham a H g) _ pst' _ hsupp2]
           exact hmem'

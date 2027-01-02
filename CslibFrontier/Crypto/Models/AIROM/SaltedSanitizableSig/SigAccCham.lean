@@ -249,12 +249,22 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
     rw [Finset.sum_add_distrib, mul_add, ← Finset.sum_mul, ← mul_assoc]
     refine add_le_add le_rfl (mul_le_mul_of_nonneg_right ?_
       (sliceCyl_nonneg _ _ fun _ => zero_le_one))
-    refine (mul_le_mul_of_nonneg_left (sum_ite_one_else_le _ (by positivity) (k := M) (by
+    let P (t' : R) := (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
+    let c : ℝ := ((rem' * M : ℕ) : ℝ) / (Fintype.card R : ℝ)
+    have hcard : ((Finset.univ.filter P).card : ℝ) ≤ (M : ℝ) := by
       exact_mod_cast ((Finset.card_le_card_of_injOn (t := pst''.seen.toFinset)
         (fun t' => ⟨m.fixed, sig.tagCom, mMut', t'⟩)
         (fun _ ht' => List.mem_toFinset.mpr (Finset.mem_filter.mp ht').2)
         fun _ _ _ _ h => congrArg ChamInput.tag h).trans (List.toFinset_card_le _)).trans
-        (by nlinarith))) (by positivity)).trans_eq ?_
+        (by nlinarith)
+    have hsum : ∑ t' : R, (if P t' then (1 : ℝ) else c) ≤ (M : ℝ) + (Fintype.card R : ℝ) * c :=
+      (Finset.sum_le_sum fun t' _ => by
+        change (if P t' then (1 : ℝ) else c) ≤ (if P t' then (1 : ℝ) else 0) + c
+        split_ifs <;> linarith [show 0 ≤ c by positivity]).trans <| by
+        rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+        linarith
+    refine (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_
     rw [mul_add, inv_mul_cancel_left₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
       ← div_eq_inv_mul, ← add_div]
     push_cast

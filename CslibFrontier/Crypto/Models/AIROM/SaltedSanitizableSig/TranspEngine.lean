@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Games
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.NonceSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -356,7 +358,7 @@ private noncomputable def transpHitLoop [DecidableEq Nonce]
     (B : TranspOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State) :
     ℕ → Option (State × Option (SanitSig Salt R)) → ProbComp Bool
   | r, st =>
-    evalNonceFlag H a x false (B ⟨pkSig, pkSan, a, st⟩) fun
+    evalFlagOf queryNonce H a x false (B ⟨pkSig, pkSan, a, st⟩) fun
       | .guess _ => pure false
       | .lor mFix mMut0 mMut1 st' =>
         match r with
@@ -365,11 +367,11 @@ private noncomputable def transpHitLoop [DecidableEq Nonce]
           if r' = k then
             (transpBlindOracle fSig fSan pkSig pkSan a side f mFix mMut1).run
                 (fun q => pure (H q)) >>= fun sig =>
-              evalNonceFlag H a x false
+              evalFlagOf queryNonce H a x false
                 (transpHybridLoop fSig fSan pkSig pkSan a k B r' (some (st', some sig)))
                 fun _ => pure false
           else
-            evalNonceFlag H a x false
+            evalFlagOf queryNonce H a x false
               (transpLorOracle fSig fSan pkSig pkSan a (decide (r' + 1 ≤ k)) mFix mMut0 mMut1)
               fun sig => transpHitLoop fSig fSan pkSig pkSan a H k side f x B r'
                 (some (st', some sig))
@@ -379,7 +381,7 @@ private noncomputable def transpHitLoop [DecidableEq Nonce]
         | r' + 1 =>
           if r' = k then pure false
           else
-            evalNonceFlag H a x false (saltedSanitSignOracle fSig fSan pkSig pkSan a m)
+            evalFlagOf queryNonce H a x false (saltedSanitSignOracle fSig fSan pkSig pkSan a m)
               fun res => transpHitLoop fSig fSan pkSig pkSan a H k side f x B r'
                 (some (st', some res.1))
       | .sanit m sig mMut' st' =>
@@ -388,7 +390,7 @@ private noncomputable def transpHitLoop [DecidableEq Nonce]
         | r' + 1 =>
           if r' = k then pure false
           else
-            evalNonceFlag H a x false
+            evalFlagOf queryNonce H a x false
               (saltedSanitSanitOracle fSig fSan pkSig pkSan a m sig mMut')
               fun res => transpHitLoop fSig fSan pkSig pkSan a H k side f x B r'
                 (some (st', res))
@@ -416,8 +418,7 @@ private theorem eval_transpLor_eq_sample_step
     have hft := eval_sanit_sign_eq_signFreshTag fSig fSan H pkSig pkSan a mFix mMut0 mMut1 x
     conv_rhs => rw [PMF.bind_comm (PMF.uniformOfFintype R) (PMF.uniformOfFintype R)]
     simpa only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      saltedSanitSignDet, saltedSanitSanitDet, sigChamInput, saltedRoChameleonHash,
-      saltedSanitFreshTag,
+      saltedSanitSignDet, saltedSanitSanitDet, sigChamInput, saltedSanitFreshTag,
       show ∀ c0 c1 r0 : R, c0 + fSan pkSan r0 - c1 = c0 - c1 + fSan pkSan r0 from
         fun _ _ _ => by abel] using hft
 
@@ -502,47 +503,57 @@ private theorem abs_transpStep_sub_blind_le [DecidableEq Nonce]
       Pr[transpHitLoop fSig fSan pkSig pkSan a H k side f x B r st]
   | r, st => by
     rw [transpStepLoop, transpBlindLoop, transpHitLoop]
-    refine abs_plantNonce_step_le H f a x _ _ _ fun resp => ?_
-    cases resp with
-    | guess bit =>
-      cases r with
-      | zero => simp [run_pure]
-      | succ r' => by_cases hrk : r' = k <;> simp [hrk, run_pure]
-    | lor mFix mMut0 mMut1 st' =>
-      cases r with
-      | zero => simp [run_pure]
-      | succ r' =>
+    refine abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+      (plantNonce_eq_of_not_hit a x H f) _ _ _ fun resp => ?_
+    cases r with
+    | zero => cases resp <;> simp [run_pure]
+    | succ r' =>
+      cases resp with
+      | guess _ => by_cases hrk : r' = k <;> simp [hrk, run_pure]
+      | lor mFix mMut0 mMut1 st' =>
         by_cases hrk : r' = k
         · subst hrk
-          simp only [↓reduceIte, run_bind, eval_transpStepOracle_plant]
-          exact abs_bind_sub_le_prob _ _ _ _ fun sig => by
-            simpa only [bind_pure] using abs_plantNonce_step_le H f a x
-              (p := transpHybridLoop fSig fSan pkSig pkSan a r' B r' (some (st', some sig)))
-              pure pure (fun _ => pure false) (fun _ => by simp [run_pure])
+          simp only [↓reduceIte, run_bind, eval_transpStepOracle_plant, ProbComp.eval_bind]
+          have hbound := (Game.coe_advantage_bind_le_tsum _ _ _).trans
+            (Probability.PMF.tsum_mul_mono_support
+              (ProbComp.eval ((transpBlindOracle fSig fSan pkSig pkSan a side f
+                mFix mMut1).run fun q => pure (H q)))
+              (g := fun sig => ProbComp.eval (evalFlagOf queryNonce H a x false
+                (transpHybridLoop fSig fSan pkSig pkSan a r' B r' (some (st', some sig)))
+                fun _ => pure false) true) fun sig _ => by
+              have hr := abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+                (plantNonce_eq_of_not_hit a x H f)
+                (p := transpHybridLoop fSig fSan pkSig pkSan a r' B r' (some (st', some sig)))
+                pure pure (fun _ => pure false) (fun _ => by simp [run_pure])
+              rw [← Game.coe_succProbability, ← Game.coe_succProbability,
+                ← Game.coe_advantage] at hr
+              rw [← ENNReal.ofReal_coe_nnreal, ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+              exact ENNReal.ofReal_le_ofReal
+                (by simpa only [run_bind, run_pure, bind_pure] using hr))
+          have hreal := ENNReal.toReal_mono (ne_top_of_le_ne_top ENNReal.one_ne_top
+            (Probability.PMF.tsum_mul_le_of_support _ fun _ _ => PMF.coe_le_one _ _)) hbound
+          simpa only [PMF.bind_apply, ENNReal.coe_toReal, Game.coe_advantage,
+            Game.coe_succProbability] using hreal
         · simp only [hrk, ↓reduceIte]
-          exact abs_plantNonce_step_le H f a x _ _ _ fun sig =>
+          exact abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+            (plantNonce_eq_of_not_hit a x H f) _ _ _ fun sig =>
             abs_transpStep_sub_blind_le fSig fSan pkSig pkSan a H f k side x B r'
               (some (st', some sig))
-    | sign m st' =>
-      cases r with
-      | zero => simp [run_pure]
-      | succ r' =>
+      | sign _ st' =>
         by_cases hrk : r' = k
         · simp [hrk, run_pure]
         · simp only [hrk, ↓reduceIte]
-          exact abs_plantNonce_step_le H f a x _ _ _ fun res =>
+          exact abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+            (plantNonce_eq_of_not_hit a x H f) _ _ _ fun res =>
             abs_transpStep_sub_blind_le fSig fSan pkSig pkSan a H f k side x B r'
               (some (st', some res.1))
-    | sanit m sig mMut' st' =>
-      cases r with
-      | zero => simp [run_pure]
-      | succ r' =>
+      | sanit _ _ _ st' =>
         by_cases hrk : r' = k
         · simp [hrk, run_pure]
         · simp only [hrk, ↓reduceIte]
-          exact abs_plantNonce_step_le H f a x _ _ _ fun res =>
-            abs_transpStep_sub_blind_le fSig fSan pkSig pkSan a H f k side x B r'
-              (some (st', res))
+          exact abs_plantOf_step_le queryNonce H (plantNonce a x H f) a x
+            (plantNonce_eq_of_not_hit a x H f) _ _ _ fun res =>
+            abs_transpStep_sub_blind_le fSig fSan pkSig pkSan a H f k side x B r' (some (st', res))
 
 omit [AddCommGroup R] [Nonempty Nonce] [Fintype R] [DecidableEq R] in
 private theorem sum_transpHitLoop_step_le [DecidableEq Nonce] {α : Type} {T m r' : ℕ}
@@ -550,9 +561,9 @@ private theorem sum_transpHitLoop_step_le [DecidableEq Nonce] {α : Type} {T m r
     {p : ProbOracleComp (fun _ : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R => R) α}
     (hp : p.IsQueryBounded m) (hm : m ≤ 5) (next : α → Nonce → ProbComp Bool)
     (hnext : ∀ v, ∑ x : Nonce, Pr[next v x] ≤ (((r' + 1) * T + 5 * (r' - 1) : ℕ) : ℝ)) :
-    ∑ x : Nonce, Pr[evalNonceFlag H a x false p (fun v => next v x)] ≤
+    ∑ x : Nonce, Pr[evalFlagOf queryNonce H a x false p (fun v => next v x)] ≤
       (((r' + 1) * T + 5 * r' : ℕ) : ℝ) := by
-  refine (sum_evalNonceFlag_le H a (hp.mono hm) (fun x v => next v x) hnext).trans ?_
+  refine (sum_evalFlagOf_le queryNonce H a (hp.mono hm) (fun x v => next v x) hnext).trans ?_
   have hcast : (((r' + 1) * T + 5 * (r' - 1) : ℕ) : ℝ) + ((5 : ℕ) : ℝ) =
       (((r' + 1) * T + 5 * r' : ℕ) : ℝ) := by exact_mod_cast (by omega : _ = _)
   linarith
@@ -571,7 +582,7 @@ private theorem sum_transpHitLoop_le [DecidableEq Nonce] {T : ℕ}
     conv_lhs =>
       enter [2, x]
       rw [transpHitLoop]
-    refine (sum_evalNonceFlag_le H a (hB ⟨pkSig, pkSan, a, st⟩) _
+    refine (sum_evalFlagOf_le queryNonce H a (hB ⟨pkSig, pkSan, a, st⟩) _
       (C := (((r' + 1) * T + 5 * r' : ℕ) : ℝ)) fun resp => ?_).trans (by
         push_cast
         ring_nf
@@ -585,11 +596,23 @@ private theorem sum_transpHitLoop_le [DecidableEq Nonce] {T : ℕ}
       by_cases hrk : r' = k
       · subst hrk
         simp only [↓reduceIte]
-        refine sum_prob_bind_le _ _ fun sig => ?_
+        rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+        refine (ENNReal.toReal_mono ENNReal.ofReal_ne_top ?_).trans_eq
+          (ENNReal.toReal_ofReal (by positivity))
+        simp_rw [ProbComp.eval_bind, PMF.bind_apply]
+        rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+        refine (tsum_congr fun _ => (Finset.mul_sum _ _ _).symm).trans_le
+          (Probability.PMF.tsum_mul_le_of_support _ fun sig _ => ?_)
         have hqb := isQueryBounded_transpLoop fSig fSan pkSig pkSan a true hB r'
           (some (st', some sig))
         rw [← transpHybridLoop_of_le _ _ _ _ _ _ r' r' _ le_rfl] at hqb
-        simpa using sum_evalNonceFlag_le H a hqb _ (C := 0) (fun _ => by simp)
+        have hr : ∑ x : Nonce, Pr[evalFlagOf queryNonce H a x false
+            (transpHybridLoop fSig fSan pkSig pkSan a r' B r' (some (st', some sig)))
+            fun _ => pure false] ≤ (((r' + 1) * T + 5 * r' : ℕ) : ℝ) := by
+          simpa using sum_evalFlagOf_le queryNonce H a hqb _ (C := 0) (fun _ => by simp)
+        rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _] at hr
+        exact (ENNReal.ofReal_toReal (ne_of_lt (ENNReal.sum_lt_top.mpr fun _ _ =>
+          lt_top_iff_ne_top.mpr (PMF.apply_ne_top _ _)))) ▸ ENNReal.ofReal_le_ofReal hr
       · simp only [hrk, ↓reduceIte]
         exact sum_transpHitLoop_step_le H a (by omega) (isQueryBounded_transpLorOracle
           (Nonce := Nonce) fSig fSan pkSig pkSan a _ mFix mMut0 mMut1) le_rfl _ fun sig =>
@@ -642,27 +665,28 @@ private theorem sum_transpBlindOracle_false_eq_true [Fintype FixMsg]
   exact (Finset.sum_congr rfl fun _ _ => by ring).trans (hmul.trans
     (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring))
 
-private theorem sum_transpBlindLoop_false_eq_true
+private theorem bind_transpBlindLoop_false_eq_true
     [Fintype FixMsg] [DecidableEq FixMsg] [Fintype MutMsg] [DecidableEq MutMsg]
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSig : SigPK) (pkSan : SanPK) (a : Salt)
     (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (k : ℕ)
     (B : TranspOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State) :
     ∀ (r : ℕ) (st : Option (State × Option (SanitSig Salt R))),
-      ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
-          Pr[(transpBlindLoop fSig fSan pkSig pkSan a k false f B r st).run fun q => pure (H q)] =
-        ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
-          Pr[(transpBlindLoop fSig fSan pkSig pkSan a k true f B r st).run fun q => pure (H q)]
+      ((uniformOracle (NonceSliceDom FixMsg MutMsg) R).bind fun f =>
+        ProbComp.eval ((transpBlindLoop fSig fSan pkSig pkSan a k false f B r st).run
+          fun q => pure (H q))) true =
+      ((uniformOracle (NonceSliceDom FixMsg MutMsg) R).bind fun f =>
+        ProbComp.eval ((transpBlindLoop fSig fSan pkSig pkSan a k true f B r st).run
+          fun q => pure (H q))) true
   | r, st => by
-    have hbd {α : Type} (g : (NonceSliceDom FixMsg MutMsg → R) → α → ProbComp Bool) :
-        ∀ f v, 0 ≤ Pr[g f v] ∧ Pr[g f v] ≤ 1 :=
-      fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩
     conv_lhs =>
-      enter [2, f]
-      rw [transpBlindLoop, run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
+      enter [1, 2, f]
+      rw [transpBlindLoop, run_bind, ProbComp.eval_bind]
     conv_rhs =>
-      enter [2, f]
-      rw [transpBlindLoop, run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
-    rw [sum_uniform_tsum_comm _ _ _ (hbd _), sum_uniform_tsum_comm _ _ _ (hbd _)]
+      enter [1, 2, f]
+      rw [transpBlindLoop, run_bind, ProbComp.eval_bind]
+    rw [PMF.bind_comm (uniformOracle _ R)]
+    conv_rhs => rw [PMF.bind_comm (uniformOracle _ R)]
+    rw [PMF.bind_apply, PMF.bind_apply]
     refine tsum_congr fun resp => congrArg (_ * ·) ?_
     cases resp with
     | guess _ => cases r <;> simp [run_pure]
@@ -672,15 +696,18 @@ private theorem sum_transpBlindLoop_false_eq_true
       | succ r' =>
         by_cases hrk : r' = k
         · subst hrk
-          simpa only [↓reduceIte, run_bind] using
-            sum_transpBlindOracle_false_eq_true fSig fSan pkSig pkSan a H mFix mMut1 fun sig =>
-              (transpHybridLoop fSig fSan pkSig pkSan a r' B r' (some (st', some sig))).run
-                fun q => pure (H q)
-        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind,
-            Probability.PMF.bind_apply_toReal_tsum]
-          rw [sum_uniform_tsum_comm _ _ _ (hbd _), sum_uniform_tsum_comm _ _ _ (hbd _)]
+          have hr := sum_transpBlindOracle_false_eq_true fSig fSan pkSig pkSan a H mFix mMut1
+            fun sig => (transpHybridLoop fSig fSan pkSig pkSan a r' B r'
+              (some (st', some sig))).run fun q => pure (H q)
+          simp only [ProbComp.eval_bind, ← Probability.PMF.bind_apply_toReal] at hr
+          exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+            (by simpa only [↓reduceIte, run_bind, ProbComp.eval_bind] using hr)
+        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind]
+          rw [PMF.bind_comm (uniformOracle _ R)]
+          conv_rhs => rw [PMF.bind_comm (uniformOracle _ R)]
+          rw [PMF.bind_apply, PMF.bind_apply]
           exact tsum_congr fun sig => congrArg (_ * ·)
-            (sum_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r'
+            (bind_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r'
               (some (st', some sig)))
     | sign m st' =>
       cases r with
@@ -688,11 +715,12 @@ private theorem sum_transpBlindLoop_false_eq_true
       | succ r' =>
         by_cases hrk : r' = k
         · simp [hrk]
-        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind,
-            Probability.PMF.bind_apply_toReal_tsum]
-          rw [sum_uniform_tsum_comm _ _ _ (hbd _), sum_uniform_tsum_comm _ _ _ (hbd _)]
+        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind]
+          rw [PMF.bind_comm (uniformOracle _ R)]
+          conv_rhs => rw [PMF.bind_comm (uniformOracle _ R)]
+          rw [PMF.bind_apply, PMF.bind_apply]
           exact tsum_congr fun res => congrArg (_ * ·)
-            (sum_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r'
+            (bind_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r'
               (some (st', some res.1)))
     | sanit m sig mMut' st' =>
       cases r with
@@ -700,11 +728,27 @@ private theorem sum_transpBlindLoop_false_eq_true
       | succ r' =>
         by_cases hrk : r' = k
         · simp [hrk]
-        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind,
-            Probability.PMF.bind_apply_toReal_tsum]
-          rw [sum_uniform_tsum_comm _ _ _ (hbd _), sum_uniform_tsum_comm _ _ _ (hbd _)]
+        · simp only [hrk, ↓reduceIte, run_bind, ProbComp.eval_bind]
+          rw [PMF.bind_comm (uniformOracle _ R)]
+          conv_rhs => rw [PMF.bind_comm (uniformOracle _ R)]
+          rw [PMF.bind_apply, PMF.bind_apply]
           exact tsum_congr fun res => congrArg (_ * ·)
-            (sum_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r' (some (st', res)))
+            (bind_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r'
+              (some (st', res)))
+
+private theorem sum_transpBlindLoop_false_eq_true
+    [Fintype FixMsg] [DecidableEq FixMsg] [Fintype MutMsg] [DecidableEq MutMsg]
+    (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSig : SigPK) (pkSan : SanPK) (a : Salt)
+    (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) (k : ℕ)
+    (B : TranspOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
+    (r : ℕ) (st : Option (State × Option (SanitSig Salt R))) :
+    ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
+        Pr[(transpBlindLoop fSig fSan pkSig pkSan a k false f B r st).run fun q => pure (H q)] =
+      ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
+        Pr[(transpBlindLoop fSig fSan pkSig pkSan a k true f B r st).run fun q => pure (H q)] := by
+  rw [← Probability.PMF.bind_apply_toReal, ← Probability.PMF.bind_apply_toReal]
+  exact congrArg ENNReal.toReal
+    (bind_transpBlindLoop_false_eq_true fSig fSan pkSig pkSan a H k B r st)
 
 private theorem bfrom_transp_side_sub_ideal_le
     [Fintype SanPK] [DecidableEq SanPK] [Fintype Salt] [Nonempty Salt]

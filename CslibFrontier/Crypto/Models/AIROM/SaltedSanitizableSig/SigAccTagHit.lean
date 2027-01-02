@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccProg
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccTagCyl
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
@@ -134,24 +135,29 @@ private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Finty
   rw [sliceCyl_sum_mul]
   by_cases hhit : t' ∈ seen'.map h0'
   · simp only [hhit, ↓reduceIte, one_mul]
-    exact inv_card_sum_le_of_forall _ fun _ =>
-      sliceCyl_le_one _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _
+    rw [Finset.mul_sum]
+    simpa only [Probability.PMF.uniformOfFintype_apply_toReal] using
+      Probability.PMF.sum_mul_le (PMF.uniformOfFintype R) _ _ fun _ =>
+        sliceCyl_le_one _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _
   · simp only [hhit, ↓reduceIte]
     have hnh'' : TagNoHit seen' h0' (t' :: sanTags) := fun u hu hmem =>
       (List.mem_cons.mp hmem).elim (fun h => hhit (List.mem_map.mpr ⟨u, hu, h⟩))
         (hnh' u hu)
-    refine inv_card_sum_le_of_forall _ fun r' => ?_
-    by_cases hseen : (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
-    · simp only [hseen, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
-        Bool.true_eq_false, ENNReal.toReal_zero, sliceCyl_zero]
-      exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
-    · simp only [hseen, ↓reduceIte]
-      refine ih _ _ _ (t' :: sanTags) (fun u v hlu => ?_) hnh''
-      unfold lookupProg at hlu
-      split_ifs at hlu with hu
-      · subst hu
-        exact List.mem_cons_self
-      · exact List.mem_cons_of_mem t' (hpinv'' u v hlu)
+    rw [Finset.mul_sum]
+    simpa only [Probability.PMF.uniformOfFintype_apply_toReal] using
+      Probability.PMF.sum_mul_le (PMF.uniformOfFintype R) _ _ fun r' => by
+        by_cases hseen : (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈
+            pst''.seen
+        · simp only [hseen, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
+            Bool.true_eq_false, ENNReal.toReal_zero, sliceCyl_zero]
+          exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
+        · simp only [hseen, ↓reduceIte]
+          refine ih _ _ _ (t' :: sanTags) (fun u v hlu => ?_) hnh''
+          unfold lookupProg at hlu
+          split_ifs at hlu with hu
+          · subst hu
+            exact List.mem_cons_self
+          · exact List.mem_cons_of_mem t' (hpinv'' u v hlu)
 
 private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Fintype Nonce] {T : ℕ}
     (fwdSig : SigPK → R → R) (fwdSan : SanPK → R → R) (pkSan : SanPK) (a : Salt)

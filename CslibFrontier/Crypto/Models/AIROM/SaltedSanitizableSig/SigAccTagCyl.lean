@@ -25,14 +25,6 @@ namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
-/-- Uniform `1 / |R|` average bound from a pointwise upper bound `B`. -/
-public theorem inv_card_sum_le_of_forall {R : Type} [Fintype R] [Nonempty R]
-    (f : R → ℝ) {B : ℝ} (hf : ∀ r : R, f r ≤ B) :
-    (Fintype.card R : ℝ)⁻¹ * ∑ r : R, f r ≤ B := by
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => hf r) (by positivity)).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-    inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
-
 section TagCyl
 
 variable {SigPK SanPK Salt FixMsg MutMsg Nonce R : Type}
@@ -157,9 +149,17 @@ public theorem sum_ite_mem_list_div_le [Nonempty R] (l : List R) {c : ℝ} (hc :
     exact_mod_cast (Finset.card_le_card (s := Finset.univ.filter fun y : R => y ∈ l)
       (t := l.toFinset) fun y hy => List.mem_toFinset.mpr (Finset.mem_filter.mp hy).2).trans
       (List.toFinset_card_le _)
-  have h := sum_ite_one_else_le (fun y : R => y ∈ l) (c := c / (Fintype.card R : ℝ))
-    (div_nonneg hc (Nat.cast_nonneg _)) hcard
-  rwa [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at h
+  calc ∑ y : R, (if y ∈ l then (1 : ℝ) else c / (Fintype.card R : ℝ))
+      ≤ ∑ y : R, ((if y ∈ l then (1 : ℝ) else 0) + c / (Fintype.card R : ℝ)) :=
+        Finset.sum_le_sum fun _ _ => by
+          split_ifs <;> linarith [div_nonneg hc (Nat.cast_nonneg (α := ℝ) (Fintype.card R))]
+    _ = ((Finset.univ.filter fun y : R => y ∈ l).card : ℝ) +
+          (Fintype.card R : ℝ) * (c / (Fintype.card R : ℝ)) := by
+        rw [Finset.sum_add_distrib, Finset.sum_boole, Finset.sum_const, Finset.card_univ,
+          nsmul_eq_mul]
+    _ = ((Finset.univ.filter fun y : R => y ∈ l).card : ℝ) + c := by
+        rw [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+    _ ≤ (l.length : ℝ) + c := by linarith
 
 omit [Fintype R] [DecidableEq Nonce] in
 /-- `saltedSanitVerifyOracle` makes no `.tag` queries, so it ignores `plantTag`. -/

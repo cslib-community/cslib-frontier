@@ -24,10 +24,10 @@ Public API umbrella for the modular formalization of salted random-oracle saniti
 following Ateniese-Chou-de Medeiros-Tsudik (ESORICS 2005) and Brzuska et al. (PKC 2009):
 
 * `Defs`: message and block-admissibility model (`SanitMsg`, `BlockFixedPart`,
-  `AdmissibleBlockMod`), domain-separated salted RO chameleon hash (`saltedRoChameleonHash`
-  instantiating `Cslib.Crypto.ChameleonHash`), deterministic and randomized algorithms (`Sign`,
-  `Sanit`, `Verify`, `Proof`, `Judge`), exact verification and accountability correctness, and
-  fresh-vs.-sanitized distribution identity `eval_sanit_sign_eq_signFreshTag`.
+  `AdmissibleBlockMod`), deterministic algorithms (`Sign`, `Sanit`, `Verify`, `Proof`, `Judge`),
+  exact verification and accountability correctness (proved via a private
+  `Cslib.Crypto.ChameleonHash` instantiation), and fresh-vs.-sanitized distribution identity
+  `eval_sanit_sign_eq_signFreshTag`.
 * `Oracles` and `Games`: stateful oracle subroutines and adaptive `BF-ROM` / `AI-ROM` security
   games for Immutability, Sanitizer-Accountability, Signer-Accountability, and Transparency.
 * `TargetGames`: trapdoor-free Bellare-Rogaway target-inversion games `sanitSignTargetInvertGame`
