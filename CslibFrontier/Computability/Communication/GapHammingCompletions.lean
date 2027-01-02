@@ -16,14 +16,15 @@ public import CslibFrontier.Computability.Communication.GapHammingCompletions.Co
 public import CslibFrontier.Computability.Communication.GapHammingCompletions.ApproxNorm
 
 /-!
-# Complex-Analytic Lower Bounds for Completions of Gap Hamming
+# Complex-Analytic and Real-Analytic Lower Bounds for Completions of Gap Hamming
 
-Umbrella module re-exporting the clean-room formalization of complex-analytic trace-norm, `γ₂`
-factorization-norm, matrix-rank, deterministic communication complexity, and approximate
-factorization-norm `γ₂^α` lower bounds for completions of Gap Hamming inspired by the public ECCC
-abstract of Kaave Hosseini [Hosseini2026GapHamming] (ECCC TR26-344; internal paper theorem/lemma
-numbers were not verified against the PDF), decoupled from `CslibFrontier.Computability.Streaming.*`
-by importing `CslibFrontier.Computability.Communication.GapHamming.LowerBound`:
+Umbrella module re-exporting the clean-room formalization of complex-analytic exponential
+trace-norm, `γ₂` factorization-norm, matrix-rank, and deterministic communication complexity lower
+bounds, together with real-analytic `Ω(√n)` approximate factorization-norm `γ₂^α` lower bounds,
+for completions of Gap Hamming inspired by the public ECCC abstract of Kaave Hosseini
+[Hosseini2026GapHamming] (ECCC TR26-344; internal paper theorem/lemma numbers were not verified
+against the PDF), decoupled from `CslibFrontier.Computability.Streaming.*` by importing
+`CslibFrontier.Computability.Communication.GapHamming.LowerBound`:
 
 * `CslibFrontier.Computability.Communication.GapHammingCompletions.JensenTaylor`: complex-analytic
   Jensen–Taylor coefficient-`ℓ₁` lower bound for degree-`≤ n` polynomials vanishing to order `m` at
@@ -44,9 +45,10 @@ by importing `CslibFrontier.Computability.Communication.GapHamming.LowerBound`:
   `Protocol.depth_ge_of_solves_gapHammingRel`, and `2 ^ (n / 200)` matrix-rank lower bounds
   (`traceNorm_sq_le_rank_mul_sum_sq`, `two_rpow_le_mul_rank_of_gapHamming_pmOne_bounded`,
   `two_rpow_le_rank_signMatrix_of_gapHammingRel`).
-* `CslibFrontier.Computability.Communication.GapHammingCompletions.ApproxNorm`: approximate
-  factorization-norm `γ₂^α` lower bounds (`gamma2Approx_ge_of_gapHammingRel`,
-  `sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel`).
+* `CslibFrontier.Computability.Communication.GapHammingCompletions.ApproxNorm`: real-analytic
+  approximate factorization-norm `γ₂^α` lower bounds via Bernstein-Fourier, Hoeffding's binomial
+  tail, and the mean value theorem (independent of the complex-analytic `JensenTaylor` branch;
+  `gamma2Approx_ge_of_gapHammingRel`, `sqrt_div_ten_le_gamma2Approx_three_of_gapHammingRel`).
 
 ## References
 

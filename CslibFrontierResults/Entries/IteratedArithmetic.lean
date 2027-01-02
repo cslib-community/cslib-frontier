@@ -14,11 +14,13 @@ import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic
 -/
 
 register_result "tc0-iterated-addition" where
-  title := "Iterated integer addition in fixed-depth polynomial-wire TC⁰"
+  title := "Nonuniform iterated integer addition in fixed-depth polynomial-wire TC⁰"
   topic := "circuit complexity"
+  original := true
   sources := [
     { paper := ReifTate1992,
-      theorem := "Section 5.1, Lemma 5.1 (iterated sum by constant-depth threshold circuits)",
+      theorem := "Section 5.1, Lemma 5.1 (background; nonuniform fixed-depth coarse-polynomial \
+        variant)",
       locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
         SHA-256 7790120e), §5.1 Lemma 5.1, p. 6" }
   ]
@@ -30,28 +32,33 @@ register_result "tc0-iterated-addition" where
     2026-12-11 at commit 6234d7e3c2 (not human review). Checked iteratedAddVal and \
     exists_iteratedAdd_circuit against ReifTate1992 author PDF \
     (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e), §5.1 \
-    Lemma 5.1 (p. 6). SIAM J. Comput. 21(5) pagination and paywalled historical credits \
-    ChandraStockmeyerVishkin1984 / Vollmer1999 were not inspected."
-  scope := "Nonuniform unweighted threshold circuits over Threshold.signature (tracking both \
-    Circuit.size and Circuit.totalFanIn). For all m, w, outW : ℕ, computes the first outW bits of \
-    the sum of m unsigned w-bit integers (iteratedAddVal m w) in fixed depth ≤ 14 with explicit \
-    polynomial gate and wire bounds via radix-block reduction and depth-3 carry lookahead \
-    (historically ChandraStockmeyerVishkin1984; textbook account Vollmer1999, paywalled). \
-    ReifTate1992 Lemma 5.1 gives size O(n m^(1+ε)) and depth O(1/ε) for polytime-uniform circuits; \
-    the explicit construction here is nonuniform with no uniformity or runtime claim."
+    Lemma 5.1 (p. 6). Recorded as an independent nonuniform formulation (original := true), \
+    keeping the P-uniform ReifTate1992 Lemma 5.1 endpoint open. SIAM J. Comput. 21(5) pagination \
+    and paywalled historical credits ChandraStockmeyerVishkin1984 / Vollmer1999 were not \
+    inspected."
+  scope := "Independent nonuniform formulation (original := true) over unweighted threshold \
+    circuits (Threshold.signature, tracking both Circuit.size and Circuit.totalFanIn). For all \
+    m, w, outW : ℕ, computes the first outW bits of the sum of m unsigned w-bit integers \
+    (iteratedAddVal m w) in fixed depth ≤ 14 with coarse explicit polynomial gate and wire bounds \
+    via radix-block reduction and depth-3 carry lookahead (historically \
+    ChandraStockmeyerVishkin1984; textbook account Vollmer1999, paywalled). ReifTate1992 Lemma \
+    5.1 gives P-uniform circuits of size O(n m^(1+ε)) and depth O(1/ε); the explicit construction \
+    here is nonuniform with fixed depth ≤ 14, coarse polynomial gate/wire bounds, and no \
+    uniformity or runtime claim, leaving the P-uniform source endpoint open."
 
 register_result "tc0-iterated-multiplication" where
   title := "Nonuniform CRT iterated integer multiplication in fixed-depth TC⁰ and TC0Wires"
   topic := "circuit complexity"
+  original := true
   sources := [
     { paper := ReifTate1992,
-      theorem := "Section 5.1, Lemma 5.5 (constant-depth threshold circuit for iterated product; \
-        adapted here to exact integer iterated product)",
+      theorem := "Section 5.1, Lemma 5.5 (background; nonuniform fixed-depth exact-integer \
+        coarse-polynomial variant)",
       locator := "Author PDF (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, \
-        SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8–9" },
+        SHA-256 7790120e), §5.1 Lemma 5.5, pp. 8-9" },
     { paper := BeameCookHoover1986,
-      theorem := "Section 5, Theorem 5.3 (CRT iterated integer product)",
-      locator := "Author copy of SIAM J. Comput. 15(4):994–1003 \
+      theorem := "Section 5, Theorem 5.3 (background; nonuniform fixed-depth TC⁰ CRT variant)",
+      locator := "Author copy of SIAM J. Comput. 15(4):994-1003 \
         (https://homes.cs.washington.edu/~beame/papers/division.pdf, SHA-256 ea9036f7), §5 \
         Theorem 5.3 printed p. 999 (PDF p. 6)" }
   ]
@@ -66,33 +73,40 @@ register_result "tc0-iterated-multiplication" where
     iteratedMulWireBound, iteratedMulLanguage, exists_iteratedMul_circuit, \
     iteratedMulLanguage_mem_TC0Wires, and iteratedMulLanguage_mem_TC0 against ReifTate1992 \
     (https://users.cs.duke.edu/~reif/paper/tate/thresh.pdf, 13 pp., SHA-256 7790120e, §5.1 \
-    Lemma 5.5 pp. 8–9) and BeameCookHoover1986 \
+    Lemma 5.5 pp. 8-9) and BeameCookHoover1986 \
     (https://homes.cs.washington.edu/~beame/papers/division.pdf, 10 pp., SHA-256 ea9036f7, \
     §5 Theorem 5.3 printed p. 999 / PDF p. 6; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
-    bound on p. 1001 is excluded from sources)."
-  scope := "Nonuniform unweighted threshold/majority circuits (Threshold.signature, TC0Wires \
-    bounding Circuit.totalFanIn, and TC0 bounding Circuit.size). For all m, w, outW : ℕ, \
-    exists_iteratedMul_circuit computes the first outW bits of the product of m unsigned w-bit \
-    integers (iteratedMulVal m w) in fixed depth ≤ 48 and coarse polynomial gates and wires via \
-    the first m * w + 1 primes (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each \
-    prime, and CRT reconstruction (following the CRT proof structure of BeameCookHoover1986 §4 \
-    Theorem 4.2 and §5 Lemma 5.1 / Theorem 5.2; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size \
-    bound is not formalized here). iteratedMulLanguage_mem_TC0Wires and \
-    iteratedMulLanguage_mem_TC0 prove TC0Wires / TC0 membership (depth ≤ 52) for the square-block \
-    bit-indexed decision encoding iteratedMulLanguage (k = Nat.sqrt (N / 2), rejecting \
-    out-of-range bit indices). BeameCookHoover1986 proves P-uniform O(log n)-depth fan-in-2 \
-    Boolean circuits and ReifTate1992 proves P-uniform constant-depth threshold circuits (its \
-    broader §3 Theorem 3.2 finite-field simulation and Corollary 3.3 analytic-function \
-    approximation are not formalized here); the Lean circuit family iteratedMulCircuit is \
-    noncomputable and nonuniform with no uniformity or running-time claim."
+    bound on p. 1001 is excluded from sources). Recorded as an independent nonuniform formulation \
+    (original := true), keeping the P-uniform BeameCookHoover1986 Theorem 5.3 and ReifTate1992 \
+    Lemma 5.5 source endpoints open."
+  scope := "Independent nonuniform formulation (original := true) over unweighted \
+    threshold/majority circuits (Threshold.signature, TC0Wires bounding Circuit.totalFanIn, and \
+    TC0 bounding Circuit.size). For all m, w, outW : ℕ, exists_iteratedMul_circuit computes the \
+    first outW bits of the product of m unsigned w-bit integers (iteratedMulVal m w) in fixed \
+    depth ≤ 48 and coarse polynomial gates and wires via the first m * w + 1 primes \
+    (Nat.le_card_primesLE_mul_log), discrete-log tables modulo each prime, and CRT reconstruction \
+    (following the CRT proof structure of BeameCookHoover1986 §4 Theorem 4.2 and §5 Lemma 5.1 / \
+    Theorem 5.2; §8 Theorem 8.2's sharpened O(n^5 log^2 n) size bound is not formalized here). \
+    iteratedMulLanguage_mem_TC0Wires and iteratedMulLanguage_mem_TC0 prove TC0Wires / TC0 \
+    membership (depth ≤ 52) for the square-block bit-indexed decision encoding \
+    iteratedMulLanguage (k = Nat.sqrt (N / 2), rejecting out-of-range bit indices). \
+    BeameCookHoover1986 Theorem 5.3 proves P-uniform O(log n)-depth fan-in-2 Boolean circuits and \
+    ReifTate1992 §5.1 Lemma 5.5 proves P-uniform constant-depth threshold circuits of size \
+    O(ε^{-2} (m log p)^{1+ε}) for iterated product modulo a prime p over ℤ_p (its broader §3 \
+    Theorem 3.2 finite-field simulation and Corollary 3.3 analytic-function approximation are \
+    also not formalized here); the Lean circuit family iteratedMulCircuit is noncomputable and \
+    nonuniform with coarse polynomial gate/wire bounds and no uniformity or running-time claim, \
+    leaving the P-uniform source endpoints open."
 
 register_result "tc0-fixed-modulus-subset-product" where
-  title := "Fixed-modulus Barrett reduction and fixed-modulus subset products in fixed-depth TC⁰"
+  title := "Nonuniform fixed-modulus Barrett reduction and fixed-modulus subset products in \
+    fixed-depth TC⁰"
   topic := "circuit complexity"
+  original := true
   sources := [
     { paper := ReifTate1992,
-      theorem := "Section 5.1, Lemma 5.5 (fixed-modulus reduction and fixed-constant \
-        subset-product specialization)",
+      theorem := "Section 5.1, Lemma 5.5 (background; nonuniform fixed-modulus reduction and \
+        fixed-constant subset-product specialization)",
       locator := "Author PDF (https://srtate.github.io/old/papers/thresh.pdf, SHA-256 \
         c032d1970de7), §5.1 Lemma 5.5, pp. 8-9" }
   ]
@@ -109,20 +123,23 @@ register_result "tc0-fixed-modulus-subset-product" where
     commit 6234d7e3c2, SHA-256 7790120e, timed out in this pass). Verified delta after dropping \
     (hM : 1 <= M): exists_modConst_circuit and exists_modSubsetProd_circuit remain sound, with M = \
     0 vacuity on Fin (Nat.size 0) and nonuniform/coarse-polynomial/fixed-constant specialization \
-    accurately disclosed across title, source_theorem, and scope."
-  scope := "Nonuniform unweighted threshold circuits over Threshold.signature with explicit \
-    polynomial gate (Circuit.size) and wire (Circuit.totalFanIn) bounds for every modulus M \
-    (vacuous when M = 0). exists_modConst_circuit computes P % M on B-bit inputs in fixed depth \
-    ≤ 48 via precomputed scaled reciprocal ⌈2^B / M⌉ (the precomputed-reciprocal modular \
-    reduction technique of BeameCookHoover1986 §8 Theorem 8.1 proof steps (e), (5)–(6); \
-    BeameCookHoover1986 Theorem 8.1 itself is for powering and is not proved here). \
-    exists_modSubsetProd_circuit computes a single fixed-modulus subset product \
-    x ↦ (α₀ * ∏_{i, x i} α_i) % M in fixed depth ≤ 97, which is the modular-arithmetic core \
-    invoked twice in NaorReingold2004 §4.3 Theorem 4.5 (neither full two-subset-product PRF \
+    accurately disclosed across title, source_theorem, and scope. Recorded as an independent \
+    nonuniform formulation (original := true), keeping the P-uniform ReifTate1992 Lemma 5.5 \
+    endpoint open."
+  scope := "Independent nonuniform formulation (original := true) over unweighted threshold \
+    circuits (Threshold.signature) with explicit polynomial gate (Circuit.size) and wire \
+    (Circuit.totalFanIn) bounds for every modulus M (vacuous when M = 0). exists_modConst_circuit \
+    computes P % M on B-bit inputs in fixed depth ≤ 48 via precomputed scaled reciprocal \
+    ⌈2^B / M⌉ (the precomputed-reciprocal modular reduction technique of BeameCookHoover1986 §8 \
+    Theorem 8.1 proof steps (e), (5)-(6); BeameCookHoover1986 Theorem 8.1 itself is for powering \
+    and is not proved here). exists_modSubsetProd_circuit computes a single fixed-modulus subset \
+    product x ↦ (α₀ * ∏_{i, x i} α_i) % M in fixed depth ≤ 97, which is the modular-arithmetic \
+    core invoked twice in NaorReingold2004 §4.3 Theorem 4.5 (neither full two-subset-product PRF \
     evaluation nor ReifTate1992 §3 Corollary 3.3 variable-divisor division is formalized here). \
     Compared with ReifTate1992 §5.1 Lemma 5.5 (polytime-uniform constant-depth threshold \
     circuits of size O(ε^{-2} (m log p)^{1+ε}) for arbitrary-input ∏_{i=1}^m a_i mod p over \
     prime ℤ_p), this entry proves fixed-modulus reduction and fixed-constant subset products \
     for every modulus M : ℕ (vacuous on Fin (Nat.size 0) when M = 0) with nonuniform circuits \
-    and coarse polynomial wire bounds (no uniformity or runtime claim). DDH security is \
-    formalized separately in CslibFrontier/Crypto/Computational/NaorReingold/."
+    and coarse polynomial wire bounds (no uniformity or runtime claim), leaving the P-uniform \
+    source endpoint open. DDH security is formalized separately in \
+    CslibFrontier/Crypto/Computational/NaorReingold/."

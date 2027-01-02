@@ -15,9 +15,12 @@ public import CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartia
 /-!
 # Canonical Partial Match, `OV` Dimension-Doubling Bridge, and Native Split-Zeta Word-RAM Solvers
 
-Umbrella module re-exporting the canonical batch wildcard `PartialMatch` decision and counting
-problems, the quasilinear-time `2d`-coordinate reduction `pmToOV` into `Cslib.Complexity.OV`, and
-the width-blind deterministic `Basis.standard` Word-RAM solvers for `#OV` and `#PartialMatch`:
+Umbrella module re-exporting the canonical batch wildcard `PartialMatch` decision and per-query
+counting problems, the `2 * pmDataDim I`-coordinate `MultiTapeTM` reduction `pmToOV` into
+`Cslib.Complexity.OV` (running in time and output-inclusive space
+`O(|encPartialMatchInstance I| + (|db| + |queries| + 1) * (pmDataDim I + 1) ^ e)` for some `e : ℕ`,
+hence quasilinear when `pmDataDim I = polylog N`), and the width-blind deterministic
+`Basis.standard` Word-RAM solvers for `#OV` and `#PartialMatch`:
 
 * `CslibFrontier.Algorithms.WordRAM.OrthogonalVectors.SplitZetaPartialMatch.Basic`:
   wildcard alphabet (`WildcardSym`), `PartialMatchInstance`, `PartialMatch`, `sharpPartialMatch`,
@@ -61,8 +64,9 @@ the width-blind deterministic `Basis.standard` Word-RAM solvers for `#OV` and `#
 * `Cslib.Algorithms.WordRAM.OrthogonalVectors.orthogonal_pmEmbed_iff`,
   `sharpPartialMatch_eq_sharpOV_pmToOV`, `pmToOV_mem_OV_iff`, `dim_pmToOV_le`: exactness and
   dimension bound of `pmToOV`.
-* `Cslib.Algorithms.WordRAM.OrthogonalVectors.exists_computableInO_pmToOV`: single-pass streaming
-  `MultiTapeTM` bound for `pmToOV`.
+* `Cslib.Algorithms.WordRAM.OrthogonalVectors.exists_computableInO_pmToOV`: streaming
+  `MultiTapeTM` (`ComputableInOWithOutput`) time and output-inclusive space bound
+  `O(|encPartialMatchInstance I| + (|db| + |queries| + 1) * (pmDataDim I + 1) ^ e)` for `pmToOV`.
 * `Cslib.Algorithms.WordRAM.OrthogonalVectors.PartialMatchInstance.inputFits`,
   `PartialMatchInstance.autoInputFits`, `ovInputFits`: `FitsWidth` implies `InputFits`.
 * `Cslib.Algorithms.WordRAM.OrthogonalVectors.exists_sharpPartialMatch_splitZeta_program`:

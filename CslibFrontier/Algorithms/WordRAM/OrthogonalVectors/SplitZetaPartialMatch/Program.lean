@@ -35,8 +35,9 @@ solvers, proves exactness and streaming `MultiTapeTM` complexity of the `2d`-coo
 * `Cslib.Algorithms.WordRAM.OrthogonalVectors.orthogonal_pmEmbed_iff`,
   `sharpPartialMatch_eq_sharpOV_pmToOV`, `pmToOV_mem_OV_iff`, `dim_pmToOV_le`: exactness and
   dimension bound of `pmToOV`.
-* `Cslib.Algorithms.WordRAM.OrthogonalVectors.exists_computableInO_pmToOV`: single-pass streaming
-  `MultiTapeTM` bound for `pmToOV`.
+* `Cslib.Algorithms.WordRAM.OrthogonalVectors.exists_computableInO_pmToOV`: streaming
+  `MultiTapeTM` (`ComputableInOWithOutput`) time and output-inclusive space bound
+  `O(|encPartialMatchInstance I| + (|db| + |queries| + 1) * (pmDataDim I + 1) ^ e)` for `pmToOV`.
 * `Cslib.Algorithms.WordRAM.OrthogonalVectors.splitZeta_optimal_time_le_rpow`,
   `splitZeta_exponent_lt_two`: explicit `O((d + 2) · N ^ max 1 (1 + c - log_3 2))` subquadratic
   bound for `c < log_3 6`.
