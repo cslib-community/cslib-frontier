@@ -7,8 +7,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Combinatorics.UniformSchedules
+public import CslibFrontier.Foundations.Combinatorics.BalancedSchedules
+public import Mathlib.Algebra.BigOperators.Expect
 public import Mathlib.Data.List.MinMax
+import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 
 /-!
 # Computable collision scores for partial label schedules

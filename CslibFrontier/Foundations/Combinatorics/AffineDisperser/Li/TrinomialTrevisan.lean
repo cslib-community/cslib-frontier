@@ -10,6 +10,7 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.LinearS
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Code.Concatenation

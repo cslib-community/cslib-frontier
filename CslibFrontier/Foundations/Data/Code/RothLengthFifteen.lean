@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.SubfieldSubcode
 public import CslibFrontier.Foundations.Data.Code.AlternantCode
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.FieldTheory.Finite.CodeArithmetic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 

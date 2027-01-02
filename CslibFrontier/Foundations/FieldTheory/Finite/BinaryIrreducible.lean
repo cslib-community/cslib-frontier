@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import Mathlib.RingTheory.Trace.Defs
+import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.FieldTheory.Finite.Trace
 
 /-!

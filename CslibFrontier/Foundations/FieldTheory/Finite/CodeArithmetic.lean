@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Tactic.NatLog
 
 /-!

@@ -7,6 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.PartialLabelScores
+public import CslibFrontier.Foundations.Combinatorics.UniformSchedules
 public import Mathlib.Data.FinEnum
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Tactic.Linarith
