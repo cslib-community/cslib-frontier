@@ -28,7 +28,7 @@ long program work in the same session.
 
 - **Pause new PRs & drain** when open non-draft PRs `>500`, queued `lean-checks` (excluding runs
   stuck `>24h`) `>60` or wait `>15m`, or merge queue `>24` (broken-CI/cache/freeze fixes exempt).
-- **Finish before starting:** cap workers at `≤2` unlanded PRs; clear `REQUEST_CHANGES`, CI
+- **Finish before starting:** cap workers at `≤20` unlanded PRs; clear `REQUEST_CHANGES`, CI
   failures, and conflicts (or post `RELEASED`) before opening another.
 - **Pace high-fan-in hubs:** avoid back-to-back `≥500`-importer hub edits (`check_hub_impact.py`);
   prefer merge-queue depth `≤6` (`queue_pr.py` `HUB_PACING_DEPTH`) or `queue_pr.py --hold-hubs`.
