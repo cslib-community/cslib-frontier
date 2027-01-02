@@ -15,6 +15,7 @@ public import CslibFrontier.Init
 
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.GetDBinaryDyn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.EncLen
@@ -543,28 +544,6 @@ theorem bfvEncryptEvalDecryptCircuitResidues_eq_plain {d t q m n o : ℕ}
 
 /-! ### 5. Uniform `@[fun_prop]` Polynomial-Time Certificates -/
 
-private theorem computableInPolyTime_traceGetD {α : Type} {enc : α ↪ List Bool}
-    {d : α → ℕ} {tr : α → List (List ℕ × List ℕ)} {w : α → ℕ}
-    (hd : ComputableInPolyTime d enc encUnary)
-    (htr : ComputableInPolyTime tr enc (encList encCtResidues))
-    (hw : ComputableInPolyTime w enc encNat) :
-    ComputableInPolyTime
-      (fun x => (tr x).getD (w x) (List.replicate (d x) 0, List.replicate (d x) 0))
-      enc encCtResidues := by
-  have heq : (fun x => (tr x).getD (w x) (List.replicate (d x) 0, List.replicate (d x) 0)) =
-      fun x => if w x < (tr x).length then (tr x).getD (w x) ([], [])
-        else (List.replicate (d x) 0, List.replicate (d x) 0) := funext fun x => by
-    by_cases hlt : w x < (tr x).length
-    · rw [ite_eq_left hlt, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hlt]
-      simp
-    · rw [ite_eq_right hlt, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (Nat.le_of_not_lt hlt), Option.getD_none]
-  have hget : ComputableInPolyTime (fun x => (tr x).getD (w x) ([], [])) enc encCtResidues :=
-    ComputableInPolyTime.listGetD_binary ([], []) htr hw
-  rw [heq]
-  realize_ppt
-
 /-- `bfvEvalGateResidues` is computable in uniform polynomial time with unary `d` and binary `t`,
 `q`, `keys`, `trace`, and `gate`. -/
 @[fun_prop]
@@ -579,10 +558,13 @@ theorem computableInPolyTime_bfvEvalGateResidues {α : Type} {enc : α ↪ List 
     (hgate : ComputableInPolyTime gate enc encBFVGateResidues) :
     ComputableInPolyTime (fun x => bfvEvalGateResidues (d x) (t x) (q x) (keys x) (tr x) (gate x))
       enc encCtResidues := by
-  have _ := computableInPolyTime_traceGetD hd htr (by realize_ppt :
-    ComputableInPolyTime (fun x => (gate x).w1) enc encNat)
-  have _ := computableInPolyTime_traceGetD hd htr (by realize_ppt :
-    ComputableInPolyTime (fun x => (gate x).w2) enc encNat)
+  have hz : ComputableInPolyTime
+      (fun x => (List.replicate (d x) 0, List.replicate (d x) 0)) enc encCtResidues := by
+    realize_ppt
+  have _ := ComputableInPolyTime.listGetD_binary_dyn htr
+    (by realize_ppt : ComputableInPolyTime (fun x => (gate x).w1) enc encNat) hz
+  have _ := ComputableInPolyTime.listGetD_binary_dyn htr
+    (by realize_ppt : ComputableInPolyTime (fun x => (gate x).w2) enc encNat) hz
   have _ : ComputableInPolyTime (fun x => (keys x).auts.getD (gate x).autIdx 1) enc encNat :=
     ComputableInPolyTime.listGetD_binary 1 (by realize_ppt) (by realize_ppt)
   have _ : ComputableInPolyTime (fun x => (keys x).autk.getD (gate x).autIdx [])
@@ -691,7 +673,7 @@ theorem computableInPolyTime_bfvEvalCircuitResidues {α : Type} {enc : α ↪ Li
       (fun p : (ℕ × List (List ℕ × List ℕ)) × ℕ =>
         p.1.2.getD p.2 (List.replicate p.1.1 0, List.replicate p.1.1 0))
       (encProd encCtx encNat) encCtResidues :=
-    computableInPolyTime_traceGetD (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    ComputableInPolyTime.listGetD_binary_dyn (by realize_ppt) (by realize_ppt) (by realize_ppt)
   exact (ComputableInPolyTime.mapWith hstep (hd.prod htr) (by realize_ppt :
     ComputableInPolyTime (fun x => (circ x).outputs) enc (encList encNat)))
 

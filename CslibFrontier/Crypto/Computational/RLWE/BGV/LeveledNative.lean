@@ -13,6 +13,7 @@ public import CslibFrontier.Init
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.GetDBinaryDyn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Computational.RLWE.BSGS.Native
 import CslibFrontier.Foundations.Data.List.FoldSnoc
@@ -353,11 +354,8 @@ private theorem compileBGVCircuitGo_sound {d t L n : ℕ}
     simp [tr, inputs, bgvEvalTraceResidues, Cslib.ForMathlib.List.length_foldl_snoc]
   have hsnoc gs g : n + gs.length < (tr (gs ++ [g])).length ∧ (tr (gs ++ [g])).getD
       (n + gs.length) z = bgvEvalGateResidues d t keys (tr gs) g :=
-    ⟨by simp [htr_len], by
-      rw [← htr_len gs]
-      dsimp only [tr, bgvEvalTraceResidues]
-      rw [List.foldl_append, List.foldl_cons, List.foldl_nil]
-      exact List.getD_append_cons_length _ [] _ z⟩
+    (show inputs.length = n from List.length_ofFn) ▸
+      Cslib.ForMathlib.List.getD_foldl_snoc_append (bgvEvalGateResidues d t keys) gs g inputs z
   have hkeep {g₁ g₂ w v} : (∃ e, g₂ = g₁ ++ e) → w < (tr g₁).length →
       (tr g₁).getD w z = v → (tr g₂).getD w z = v := fun ⟨e, h⟩ hw hv => by
     rw [h]
@@ -582,17 +580,10 @@ theorem computableInPolyTime_bgvEvalGateResidues {α : Type} {enc : α ↪ List 
     ComputableInPolyTime.listGetD_binary (encA := encKeySwitchKeyResidues)
       (encL := encList encKeySwitchKeyResidues) []
       (encBGVLeveledKeysResidues_rlks_polyTime hkeys) hlvl1
-  have htrLen := (ComputableInPolyTime.length encCtResidues).comp htrace
   have hz : ComputableInPolyTime z enc encCtResidues := by realize_ppt
   have hget (idx : α → ℕ) (hidx : ComputableInPolyTime idx enc encNat) :
       ComputableInPolyTime (fun x => (trace x).getD (idx x) (z x)) enc encCtResidues :=
-    (ComputableInPolyTime.listGetD_dyn htrace
-      (ComputableInPolyTime.binary_min_unary' htrLen hidx) hz).of_enc_eq fun x =>
-        congrArg encCtResidues (by
-          simp only [List.getD_eq_getElem?_getD, min_def]
-          split_ifs with h
-          · simp [List.getElem?_eq_none h]
-          · rfl)
+    ComputableInPolyTime.listGetD_binary_dyn htrace hidx hz
   have hc₁ : ComputableInPolyTime c₁ enc encCtResidues := hget _ (encBGVLeveledGate_lhs_polyTime hg)
   have hc₂ : ComputableInPolyTime c₂ enc encCtResidues := hget _ (encBGVLeveledGate_rhs_polyTime hg)
   have hbody : ComputableInPolyTime (fun x =>
@@ -678,14 +669,8 @@ theorem computableInPolyTime_bgvEvalCircuitResidues {α : Type} {enc : α ↪ Li
     (encBGVCircuitResidues_gates_polyTime hcirc) hinputs
   have hz : ComputableInPolyTime (fun x => (List.replicate (d x) 0, List.replicate (d x) 0))
       enc encCtResidues := by realize_ppt
-  exact (ComputableInPolyTime.listGetD_dyn htr (ComputableInPolyTime.binary_min_unary'
-    ((ComputableInPolyTime.length encCtResidues).comp htr)
-    (encBGVCircuitResidues_outWire_polyTime hcirc)) hz).of_enc_eq fun x =>
-      congrArg encCtResidues (by
-        simp only [bgvEvalCircuitResidues, List.getD_eq_getElem?_getD, min_def]
-        split_ifs with h
-        · simp [List.getElem?_eq_none h]
-        · rfl)
+  exact ComputableInPolyTime.listGetD_binary_dyn htr (encBGVCircuitResidues_outWire_polyTime hcirc)
+    hz
 
 /-- `bgvEvalCircuitDecryptResidues` is computable in uniform polynomial time with unary `d` and
 binary `t`, `keys`, `circ`, `s_key`, `inputs`, and `outLvl`. -/
