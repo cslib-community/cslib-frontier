@@ -5,7 +5,7 @@ Authors: Dave Golland
 -/
 
 module
--- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/Connectivity/Connected.lean`)
+-- upstream: candidate (Mathlib, `Mathlib/Combinatorics/SimpleGraph/Acyclic.lean`)
 
 public import CslibFrontier.Init
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic

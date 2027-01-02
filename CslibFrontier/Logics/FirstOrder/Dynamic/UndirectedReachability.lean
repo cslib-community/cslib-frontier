@@ -284,8 +284,9 @@ private theorem Inv.step [Finite V] {E R : V → V → Prop} {S} (h : Inv E R S)
 
 /-! ### The program
 
-Each formula below defines the predicate with the corresponding name above. The arguments are
-variables. -/
+The formulas `arcF`, `beforeF` and `joinedF` define the predicates `Arc`, `Before` and `Joined`,
+which are introduced after the program. Each other formula defines the predicate above that its
+docstring names. The arguments are variables. -/
 
 /-- The auxiliary relation symbols. -/
 private inductive AuxRel : ℕ → Type

@@ -27,7 +27,7 @@ Schwentick and Zeume [Datta et al., §3.1, pp. 7–9][DattaEtAl2018]. The conven
 * The universe is an arbitrary finite type, possibly empty, and it does not change. One program
   serves all universes.
 * A change inserts or deletes one tuple. It may insert a tuple that is present or delete one that is
-  absent; the program is not told.
+  absent. The update formulas can read in the old input whether the tuple was present.
 * All update formulas read the state before the change, and all auxiliary relations are replaced
   at once.
 * At the start, the input relations and the auxiliary relations are empty.
@@ -38,10 +38,11 @@ Schwentick and Zeume [Datta et al., §3.1, pp. 7–9][DattaEtAl2018]. The conven
   of changes; its footnote 3 (p. 8) names the formula as the alternative.
 
 The class Dyn-FO that Patnaik and Immerman introduced
-[Patnaik and Immerman, §3.1, p. 6][PatnaikImmerman1997] is larger. There the formulas can use a
-built-in order and the relation `BIT` (§2, p. 3), the initial auxiliary relations are computed by
-first-order formulas from the size of the universe, and requests can also set constants. The
-built-in relations make a difference. With `BIT` a first-order sentence says whether the number of
+[Patnaik and Immerman, §3.1, p. 6][PatnaikImmerman1997] consists of Boolean queries on nonempty
+universes, and its programs are more powerful. There the formulas can use a built-in order and the
+relation `BIT` (§2, p. 3), the initial auxiliary relations are computed by first-order formulas from
+the size of the universe, and requests can also set constants. The built-in relations make a
+difference. With `BIT` a first-order sentence says whether the number of
 elements is even, and no program of the kind defined here answers this query
 [Datta et al., p. 21][DattaEtAl2018].
 
@@ -114,7 +115,8 @@ structure State (L : Language.{u, v}) (Aux : Language.{0, 0}) (A : Type w) where
 
 /-- A `k`-ary query: a set of `k`-tuples for each structure. Membership in `DynFO` depends only on
 the values at finite structures. Closure under isomorphisms, which the source requires
-[Datta et al., §2.1, p. 6][DattaEtAl2018], is not part of the definition. -/
+[Datta et al., §2.1, p. 6][DattaEtAl2018], is not part of the definition. If `L` has finitely many
+symbols, the members of `DynFO` have this property on finite structures. -/
 abbrev Query (L : Language.{u, v}) (k : ℕ) :=
   ∀ (A : Type w) [L.Structure A], Set (Fin k → A)
 
@@ -203,7 +205,9 @@ auxiliary relations [Datta et al., §3.1][DattaEtAl2018]. The formulas have no b
 contrast to [Patnaik and Immerman, §2][PatnaikImmerman1997].
 
 The definition is meant for input vocabularies `L` with finitely many relation symbols. A program
-has one update formula for each of them, so for infinitely many symbols it is an infinite object. -/
+has one update formula for each kind of change, each input symbol and each auxiliary symbol. So for
+infinitely many input symbols it is an infinite object, and the class can then contain queries that
+are not computable. -/
 def DynFO (L : Language.{u, v}) [L.IsRelational] (k : ℕ) : Set (Query.{u, v, w} L k) :=
   {q | ∃ (Aux : Language.{0, 0}) (_ : Aux.IsRelational) (_ : Finite (Σ n, Aux.Relations n))
     (P : Program L Aux k), ∀ (A : Type w) [Finite A],
