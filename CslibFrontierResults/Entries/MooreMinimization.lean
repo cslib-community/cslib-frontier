@@ -35,9 +35,10 @@ register_result "moore-dfa-minimization" where
     Cslib.Automata.DA.FinAcc.mooreRoundVec_stabilizes_at_sub_two,
     Cslib.Automata.DA.FinAcc.isMinimalAutomaton_mooreMinimize_reachableDerivDA
   ]
-  review := .recorded
-  reviewNote := "Awaiting separate-context non-author statement and definition check on the PR \
-    (not human review)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author automated AI review on PR #24175 (2026-12-29, commit \
+    036c5b07ec89; not human review): verified library-original computable statements, \
+    precomputed quotient tables, Myhill-Nerode minimality, and boundary tests."
   scope := "Library-original formulation over complete finite deterministic automata \
     M : Cslib.Automata.DA.FinAcc State α with [Fintype State] [DecidableEq State] [FinEnum α] \
     [DecidablePred (· ∈ M.accept)] (requiring no [FinEnum State], so \
@@ -72,9 +73,10 @@ register_result "moore-dfa-distinguishing-words" where
     Cslib.Automata.DA.FinAcc.distinguishingWord_eq_some_nil_iff,
     Cslib.Automata.DA.FinAcc.length_distinguishingWord_le_rounds
   ]
-  review := .recorded
-  reviewNote := "Awaiting separate-context non-author statement and definition check on the PR \
-    (not human review)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author automated AI review on PR #24175 (2026-12-29, commit \
+    036c5b07ec89; not human review): verified library-original computable statements, \
+    precomputed quotient tables, Myhill-Nerode minimality, and boundary tests."
   scope := "Library-original computable distinguishingWord extractor for any pair of reachable \
     states p, q of a complete finite DFA M : Cslib.Automata.DA.FinAcc State α with [Fintype State] \
     [DecidableEq State] [FinEnum α] [DecidablePred (· ∈ M.accept)]. Backtracks through \
