@@ -317,11 +317,14 @@ public theorem succProbability_kiPostInvert_eq_card_mul_owf [Nonempty Period] [D
       (kiSinglePeriodOWF_inner_eq derivePK f q B H a t0)))).trans ?_
     refine (hstep _ _ _ fun g => hstep _ _ _ fun r => hstep _ _ _ fun u => hstep _ _ (fun
       | .inl _ => PMF.pure false
-      | .inr w => ProbComp.eval ((kiPostInvertTail g B a (fun t => derivePK (g t)) f w.2.1
-          (derivePK (g w.2.1)) r u w.1 w.2.2.2).run fun x => pure (H x))) fun
+      | .inr ⟨qRem, tStar, _, st⟩ => ProbComp.eval ((kiPostInvertTail g B a
+          (fun t => derivePK (g t)) f tStar (derivePK (g tStar)) r u qRem st).run
+          fun x => pure (H x))) fun
       | .inl _ => by simp [PMF.bind_const, PMF.pure_apply]
-      | .inr w => (PMF.bind_apply _ _ _).trans <| (tsum_eq_single w.2.1 fun _ hne => by
-          simp [Ne.symm hne, PMF.pure_apply]).trans (by simp [PMF.uniformOfFintype_apply])).trans ?_
+      | .inr ⟨_, tStar, _, _⟩ => (PMF.bind_apply _ _ _).trans <|
+          (tsum_eq_single tStar fun _ hne => by
+            simp [Ne.symm hne, PMF.pure_apply]).trans
+              (by simp [PMF.uniformOfFintype_apply])).trans ?_
     refine congrArg ((Fintype.card Period : ℝ≥0∞)⁻¹ * ·) (congrArg (fun ν : Game => ν true) ?_)
     simp only [kiPostInvertTail, run_bind, ProbComp.eval_bind]
     exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>

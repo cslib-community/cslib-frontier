@@ -46,8 +46,7 @@ certificate; standalone computational OWF security of salted key-insulated PKE r
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped NNReal
 
 private theorem div_mul_add_le_div_half_min {a b c p : ℝ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
     (hp : 0 ≤ p) : p / (a * b) + p / (a * c) ≤ p / (a * min b c / 2) := by

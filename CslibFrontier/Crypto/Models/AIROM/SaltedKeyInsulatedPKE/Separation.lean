@@ -475,8 +475,8 @@ private abbrev witnessO :
     BitFixingOracle (KIDomain Unit Unit (Fin 2) Bool Unit) (BitString 1) 0 :=
   { fixed := ∅, card_le := le_rfl, vals := fun _ _ => false }
 
-private def witnessB : KIOnline Unit Unit (Fin 2) Bool Unit Unit Unit Unit 1 1 := fun obs =>
-  match obs.2.2 with
+private def witnessB : KIOnline Unit Unit (Fin 2) Bool Unit Unit Unit Unit 1 1 :=
+  fun (_, _, msg) => match msg with
   | none => pure (.challenge 0 () ())
   | some ((), Sum.inr _) =>
     ProbOracleComp.query (Sum.inr ((), 0, false, ())) >>= fun _ => pure (.guess true)

@@ -155,12 +155,11 @@ public theorem eval_kiFindPreimage_eq {Salt K Period PKt R C : Type} {kLen : ℕ
       exact congrArg PMF.pure
         (congrArg (@decide (f pkStar r' = y)) (Subsingleton.elim (d r') (d₂ r')))
   apply hopt
-  refine congrArg (List.findSome? · log) (funext fun ⟨dom, _⟩ => ?_)
-  cases dom with
-  | inl _ => rfl
-  | inr p =>
-    dsimp only
-    by_cases h : p.1 = a ∧ f pkStar p.2.2.2 = y <;> simp [h]
+  refine congrArg (List.findSome? · log) (funext fun
+    | ⟨.inl _, _⟩ => rfl
+    | ⟨.inr (a', _, _, r'), _⟩ => by
+      dsimp only
+      by_cases h : a' = a ∧ f pkStar r' = y <;> simp [h])
 
 private theorem eval_kiPreLoopAt_mem_corr
     {Salt K Period PKt R C State Req : Type} {kLen mLen : ℕ} [DecidableEq Period]
