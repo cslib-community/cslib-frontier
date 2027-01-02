@@ -19,23 +19,33 @@ Building on `CslibFrontier.Logics.BoundedArithmetic.SingleSorted.PV1` and reusin
 `CslibFrontier.Logics.FirstOrder.KPTWitnessing.*` read-only, this module:
 
 1. Constructs `pv1RelHasBooleanCondBasis` (`HasBooleanCondBasis`) and `pv1RelHasCaseSplit`
-   (`HasCaseSplit`) for `PV₁(α)`, yielding **one-sorted `PV₁(O)` quantifier-free semantic
-   equivalences** for single-term Herbrand witnessing (`pv1Rel_herbrand_multivar_single_term_iff`,
-   `pv1Rel_herbrand_single_term_iff`) and interactive Student-Teacher KPT witnessing
-   (`pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`) over `Type 0` models (contrasted
-   with the two-sorted `VPV` forward string-witnessing Theorems 8.20 / 8.80 of [CookNguyen2010]
-   (Sept. 3, 2008 draft), §8B / §8F).
+   (`HasCaseSplit`) for `PV₁(O)`, yielding **independent single-sorted `PV₁(O)` quantifier-free
+   semantic equivalences** for single-term Herbrand witnessing
+   (`pv1Rel_herbrand_multivar_single_term_iff`, `pv1Rel_herbrand_single_term_iff`) and interactive
+   Student-Teacher KPT witnessing (`pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`)
+   over `Type 0` models. These cite [CookNguyen2010] (Sept. 3, 2008 draft) strictly as two-sorted
+   analogues and leave those two-sorted endpoints open: §8B Theorem 8.20 (printed p. 201 / PDF
+   p. 210, for any universal polynomial-bounded two-sorted theory `T` extending `V^0` with
+   bit-comprehension functions `F_{φ(z), t}`), §8B Corollary 8.21 (printed pp. 201-202 / PDF
+   pp. 210-211, the `VPV` specialization), and §8F Theorem 8.80 (printed pp. 226-227 / PDF
+   pp. 235-236).
 2. Derives quantifier-free `open-PIND` (`pv1Rel_open_pind`), ordinary `open-IND` via binary search
    (`pv1Rel_open_ind`), sharply bounded quantifier elimination (`pv1Rel_sigma0B_charTerm`), and
    `Σ^b_0(PV)-PIND` / `Σ^b_0(PV)-IND` (`pv1Rel_sigma0B_pind`, `pv1Rel_sigma0B_ind`,
-   `pv1Rel_models_pvPindAxiom`, `pv1Rel_models_pvIndAxiom`).
+   `pv1Rel_models_pvPindAxiom`, `pv1Rel_models_pvIndAxiom`), relying on the `basicTheory` axioms
+   included directly in `pv1RelTheory O`.
 3. Proves the failing Parikh boundary witness `not_exists_ls2Term_bound_pow2` alongside private
    witnessing and standard-model non-vacuity examples.
+
+Note that `PVFuncRel O` and `pv1RelTheory O` adjoin unbounded function oracles `O : ℕ → Type` with
+no `{0, 1}`-range or polynomial output-length bounding axioms, so the polynomial-time /
+polynomial-growth correspondence with Jeřábek's `PV₁(α)` (Jeřábek 2007, §1, p. 4) holds for empty
+`O` (`pv1Theory`) or polynomially length-bounded oracle interpretations.
 
 ## Main definitions
 
 * `pv1RelHasBooleanCondBasis`, `pv1RelHasCaseSplit`: boolean conditional basis and quantifier-free
-  case-splitting for `PV₁(α)`.
+  case-splitting for `PV₁(O)`.
 * `termToPVFunc`: compiler from `L_{PV}(O)` terms to `PVFuncRel O` function symbols.
 * `pvSBAll`, `pvSBEx`, `IsPVSharplyBounded`, `pvPindAxiom`, `pvIndAxiom`: `Σ^b_0(PV)` formulas
   and induction axioms.
@@ -43,7 +53,7 @@ Building on `CslibFrontier.Logics.BoundedArithmetic.SingleSorted.PV1` and reusin
 ## Main results
 
 * `pv1Rel_herbrand_multivar_single_term_iff`, `pv1Rel_herbrand_single_term_iff`,
-  `pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`: one-sorted `PV₁(O)`
+  `pv1Rel_kpt_witnessing_iff`, `pv1Rel_kpt_studentTeacher_iff`: independent single-sorted `PV₁(O)`
   quantifier-free semantic equivalences for Herbrand and KPT / Student-Teacher witnessing.
 * `pv1Rel_open_pind`, `pv1Rel_open_ind`, `pv1Rel_sigma0B_charTerm`, `pv1Rel_sigma0B_pind`,
   `pv1Rel_sigma0B_ind`, `pv1Rel_models_pvPindAxiom`, `pv1Rel_models_pvIndAxiom`.
@@ -52,15 +62,21 @@ Building on `CslibFrontier.Logics.BoundedArithmetic.SingleSorted.PV1` and reusin
 ## References
 
 * [S. A. Cook, *Feasibly Constructive Proofs and the Propositional Calculus*][Cook1975];
-  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (PDF pp. 110-113);
+  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (sharply bounded quantifier `PV`-function
+  definition on printed p. 106 / PDF p. 112; Proposition 1 and §6.2 begin on printed p. 107 / PDF
+  p. 113);
   [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995];
-  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4);
+  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4: `Σ^b_0(PV)`
+  induction on p. 3 and relativization `PV₁(α)` on p. 4; note `pv1RelTheory O` leaves function
+  oracles `O` unbounded);
   [S. Cook and P. Nguyen, *Logical Foundations of Proof Complexity*][CookNguyen2010] (Sept. 3,
-  2008 draft), §8B (Definitions 8.17-8.18, Lemma 8.19, Theorem 8.20, Lemma 8.23, printed
-  pp. 200-202 / PDF pp. 209-211) and §8F (Theorem 8.80, printed pp. 226-227 / PDF pp. 235-236;
-  note that Theorems 8.20 and 8.80 are stated there for two-sorted `VPV` as forward string-
-  witnessing implications, whereas the theorems here are one-sorted `PV₁(O)` quantifier-free
-  semantic equivalences).
+  2008 draft), §8B (Definitions 8.17-8.18, Lemma 8.19, Theorem 8.20 for any universal
+  polynomial-bounded two-sorted theory `T` extending `V^0` with bit-comprehension functions
+  `F_{φ(z), t}`, Corollary 8.21 specializing Theorem 8.20 to `VPV`, and Lemma 8.23 proving
+  `Σ^B_0(L_{FP})-COMP/IND/MIN/MAX` rather than `PIND`; printed pp. 200-202 / PDF pp. 209-211) and
+  §8F (Theorem 8.80, printed pp. 226-227 / PDF pp. 235-236; Theorems 8.20, Corollary 8.21, and
+  Theorem 8.80 are cited strictly as two-sorted forward string-witnessing analogues and remain
+  open).
 * Direct repository dependencies and references:
   * Davide Paglieri, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/FirstOrder/KPTWitnessing/Basic.lean`,
@@ -122,10 +138,12 @@ public section
     HasCaseSplit (pvRelLang O) (pv1RelTheory O) :=
   (pv1RelHasBooleanCondBasis O).toHasCaseSplit
 
-/-- **Multi-variable single-term Herbrand witnessing for `PV₁(O)`**: one-sorted `PV₁(O)`
-quantifier-free semantic equivalence over `Type 0` models (contrasted with the two-sorted `VPV`
-forward string-witnessing Theorem 8.20 of [CookNguyen2010] (Sept. 3, 2008 draft), §8B, printed
-p. 201 / PDF p. 210). -/
+/-- **Multi-variable single-term Herbrand witnessing for `PV₁(O)`**: independent single-sorted
+`PV₁(O)` quantifier-free semantic equivalence over `Type 0` models (unbounded function oracles `O`;
+contrasted with the two-sorted analogues in [CookNguyen2010] (Sept. 3, 2008 draft), §8B Theorem 8.20
+for any universal polynomial-bounded two-sorted theory `T` extending `V^0` with bit-comprehension
+functions `F_{φ(z), t}`, printed p. 201 / PDF p. 210, and Corollary 8.21 specializing to `VPV`,
+printed pp. 201-202 / PDF pp. 210-211; both two-sorted endpoints remain open). -/
 theorem pv1Rel_herbrand_multivar_single_term_iff (O : ℕ → Type) {α β : Type} [Finite α] [Finite β]
     (φ : (pvRelLang O).Formula (α ⊕ β)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O) (closeAll α (Formula.iExs β φ)) ↔
@@ -135,9 +153,12 @@ theorem pv1Rel_herbrand_multivar_single_term_iff (O : ℕ → Type) {α β : Typ
   herbrand_multivar_single_term_iff (pvRelLang O) ⟨pvZero⟩ (pv1RelTheory O)
     (pv1RelHasCaseSplit O) φ hφ
 
-/-- **Single-term Herbrand witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free semantic
-equivalence over `Type 0` models (contrasted with the two-sorted `VPV` forward string-witnessing
-Theorem 8.20 of [CookNguyen2010] (Sept. 3, 2008 draft), §8B, printed p. 201 / PDF p. 210). -/
+/-- **Single-term Herbrand witnessing for `PV₁(O)`**: independent single-sorted `PV₁(O)`
+quantifier-free semantic equivalence over `Type 0` models (unbounded function oracles `O`;
+contrasted with the two-sorted analogues in [CookNguyen2010] (Sept. 3, 2008 draft), §8B Theorem 8.20
+for any universal polynomial-bounded two-sorted theory `T` extending `V^0` with bit-comprehension
+functions `F_{φ(z), t}`, printed p. 201 / PDF p. 210, and Corollary 8.21 specializing to `VPV`,
+printed pp. 201-202 / PDF pp. 210-211; both two-sorted endpoints remain open). -/
 theorem pv1Rel_herbrand_single_term_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula (Unit ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -147,9 +168,10 @@ theorem pv1Rel_herbrand_single_term_iff (O : ℕ → Type)
           (closeAll Unit (φ.subst (Sum.elim (fun _ => Term.var ()) (fun _ => t)))) :=
   herbrand_single_term_iff (pvRelLang O) (pv1RelTheory O) (pv1RelHasCaseSplit O) φ hφ
 
-/-- **KPT witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free semantic equivalence over
-`Type 0` models (contrasted with the two-sorted forward string-witnessing Theorem 8.80 of
-[CookNguyen2010] (Sept. 3, 2008 draft), §8F, printed pp. 226-227 / PDF pp. 235-236). -/
+/-- **KPT witnessing for `PV₁(O)`**: independent single-sorted `PV₁(O)` quantifier-free semantic
+equivalence over `Type 0` models (unbounded function oracles `O`; contrasted with the two-sorted
+forward string-witnessing analogue Theorem 8.80 of [CookNguyen2010] (Sept. 3, 2008 draft), §8F,
+printed pp. 226-227 / PDF pp. 235-236, which remains open). -/
 theorem pv1Rel_kpt_witnessing_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -158,10 +180,11 @@ theorem pv1Rel_kpt_witnessing_iff (O : ℕ → Type)
         Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O) (kptDisjunction φ ts) :=
   kpt_witnessing_iff (pvRelLang O) (pv1RelTheory O) φ hφ
 
-/-- **KPT Student-Teacher protocol witnessing for `PV₁(O)`**: one-sorted `PV₁(O)` quantifier-free
-semantic equivalence over `Type 0` models (contrasted with the two-sorted forward Student-Teacher
-formulation of [CookNguyen2010] (Sept. 3, 2008 draft), §8F Theorem 8.80, printed p. 227 / PDF
-p. 236; see also [Krajicek1995]). -/
+/-- **KPT Student-Teacher protocol witnessing for `PV₁(O)`**: independent single-sorted `PV₁(O)`
+quantifier-free semantic equivalence over `Type 0` models (unbounded function oracles `O`;
+contrasted with the two-sorted forward Student-Teacher analogue of [CookNguyen2010] (Sept. 3, 2008
+draft), §8F Theorem 8.80, printed p. 227 / PDF p. 236, which remains open; see also
+[Krajicek1995]). -/
 theorem pv1Rel_kpt_studentTeacher_iff (O : ℕ → Type)
     (φ : (pvRelLang O).Formula ((Unit ⊕ Unit) ⊕ Unit)) (hφ : φ.IsQF) :
     Theory.ModelsBoundedFormula.{0, 0, 0} (pv1RelTheory O)
@@ -767,7 +790,9 @@ private lemma pv1_sbAllCharF_mpr {O : ℕ → Type} {k : ℕ}
     (basic_le_refl (R := fun _ => PEmpty) (Structure.funMap (L := pvRelLang O) pvLenF ![a]))
 
 /-- Every sharply bounded (`Σ^b_0(PV)`) formula over `Fin m ⊕ Fin n` admits a `PV` characteristic
-term across all `Type 0` models of `PV₁(O)`. -/
+term across all `Type 0` models of `pv1RelTheory O` (with unbounded function oracles `O`; compare
+Buss 1986, §6.1, printed p. 106 / PDF p. 112, and Cook & Nguyen 2008 draft §8B Lemma 8.19, printed
+p. 201 / PDF p. 210). -/
 theorem pv1Rel_sigma0B_charTerm {O : ℕ → Type} :
     ∀ {m n : ℕ} (φ : (pvRelLang O).BoundedFormula (Fin m) n), IsPVSharplyBounded O φ →
       ∃ t : (pvRelLang O).Term (Fin m ⊕ Fin n),
@@ -871,8 +896,9 @@ private lemma pv1Rel_sigma0B_to_qf {O : ℕ → Type} {k : ℕ}
   exact iff_of_eq (congrArg₂ (BoundedFormula.Realize φ)
     (funext fun | .inl () => rfl | .inr _ => rfl) (Subsingleton.elim _ _))
 
-/-- **`Σ^b_0(PV)-PIND` in `PV₁(O)`**: every `Type 0` model of `PV₁(O)` satisfies `PIND` for all
-sharply bounded `L_{PV}(O)` formulas. -/
+/-- **`Σ^b_0(PV)-PIND` in `PV₁(O)`**: every `Type 0` model of `pv1RelTheory O` (with unbounded
+function oracles `O` and directly included `basicTheory` axioms) satisfies `PIND` for all sharply
+bounded `L_{PV}(O)` formulas (compare Jeřábek 2007, §1, pp. 3-4). -/
 theorem pv1Rel_sigma0B_pind {O : ℕ → Type} {k : ℕ}
     (M : (pv1RelTheory O).ModelType.{0, 0, 0})
     (φ : (pvRelLang O).Formula (Unit ⊕ Fin k))
@@ -885,8 +911,10 @@ theorem pv1Rel_sigma0B_pind {O : ℕ → Type} {k : ℕ}
   exact (hiff M y p).mp (pv1Rel_open_pind M ψ hψ p ((hiff M _ p).mpr h0)
     (fun x hx => (hiff M x p).mpr (hstep x ((hiff M _ p).mp hx))) y)
 
-/-- **`Σ^b_0(PV)-IND` in `PV₁(O)`**: every `Type 0` model of `PV₁(O)` satisfies `IND` for all
-sharply bounded `L_{PV}(O)` formulas. -/
+/-- **`Σ^b_0(PV)-IND` in `PV₁(O)`**: every `Type 0` model of `pv1RelTheory O` (with unbounded
+function oracles `O` and directly included `basicTheory` axioms) satisfies `IND` for all sharply
+bounded `L_{PV}(O)` formulas (compare Jeřábek 2007, §1, pp. 3-4, and Cook & Nguyen 2008 draft §8B
+Lemma 8.23 for two-sorted `Σ^B_0(L_{FP})-COMP/IND/MIN/MAX`, printed p. 202 / PDF p. 211). -/
 theorem pv1Rel_sigma0B_ind {O : ℕ → Type} {k : ℕ}
     (M : (pv1RelTheory O).ModelType.{0, 0, 0})
     (φ : (pvRelLang O).Formula (Unit ⊕ Fin k))

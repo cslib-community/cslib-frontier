@@ -15,26 +15,39 @@ import CslibFrontier.Tactic.FirstOrder.Simp
 import Mathlib.Tactic.FinCases
 
 /-!
-# Cook's Universal Theory `PV₁`, Cobham Combinators, and `BASIC` Embedding
+# Cook's Universal Theory `PV₁`, Cobham Combinators, and Axiomatized `BASIC` Reduct
 
 This module formalizes Cook's polynomial-time function vocabulary `PVFunc` (and oracle-relativized
 `PVFuncRel O`), the first-order language `pvLang` (`pvRelLang O`), Cobham limited-recursion
 combinators (`pvSuccF`, `pvLenF`, `pvShiftRF`, `pvRevBitsF`, `pvAddRevF`, `pvAddF`, `pvMulF`) with
 standard `ℕ` soundness, the explicit language embedding `ls2ToPVRelLHom : ls2Lang →ᴸ pvRelLang O`,
 the purely universal theory `pv1RelTheory O` / `pv1Theory`, its standard `ℕ` model
-`nat_models_pv1RelTheory` / `nat_models_pv1Theory`, and the model-theoretic `BASIC` embedding
+`nat_models_pv1RelTheory` / `nat_models_pv1Theory`, and the `L_{S_2}` reduct projection
 `pv1Rel_models_basicTheory` together with core `PV₁(O)` model lemmas.
+
+Two explicit scope qualifications apply:
+* `(ls2ToPVRelLHom O).onSentence '' basicTheory` is included directly among the axioms of
+  `pv1RelTheory O` (and `pv1BaseAxiom O` has no standalone axioms for `smash` or `≤`), so
+  `pv1Rel_models_basicTheory` is a direct axiom-membership projection; deriving Buss's 32 `BASIC`
+  axioms solely from Cobham's defining equations and open-`PIND` as in Buss (1986) §6.1
+  (printed p. 105 / PDF p. 111) remains open.
+* `PVFuncRel O` and `pv1RelTheory O` adjoin unbounded function oracles `O : ℕ → Type` with no
+  `{0, 1}`-range or polynomial output-length bounding axioms (and `nat_models_pv1RelTheory`
+  quantifies over arbitrary `oInterp`), so the polynomial-time / polynomial-growth correspondence
+  with Jeřábek's `PV₁(α)` (Jeřábek 2007, §1, p. 4) holds for empty `O` (`PVFunc` / `pv1Theory`) or
+  polynomially length-bounded oracle interpretations.
 
 ## Main definitions
 
 * `PVFuncRel`, `PVFunc`, `PVRel`, `pvRelLang`, `pvLang`, `natLimRecAux`, `natEvalPV`,
-  `natPVRelStructure`, `natPVStructure`: Cobham's poly-time function symbols, `PV` language, and
-  standard `ℕ` model.
+  `natPVRelStructure`, `natPVStructure`: Cobham's poly-time function symbols (with unbounded
+  function oracles `O`), `PV` language, and standard `ℕ` model.
 * `pvSuccF`, `pvLenF`, `pvShiftRF`, `pvRevBitsF`, `pvAddRevF`, `pvAddF`, `pvMulF`,
   `ls2ToPVRelLHom`, `ls2ToPVLHom`: Cobham combinators and embedding of `L_{S_2}` into `L_{PV}(O)`.
 * `pindWitStepF`, `pindWitF`, `pv1BaseAxiom`, `pv1ProjAxiom`, `pv1CompAxiom`,
   `pv1LimRecZeroAxiom`, `pv1LimRecS0Axiom`, `pv1LimRecS1Axiom`, `pv1OpenPindAxiom`,
-  `pv1RelTheory`, `pv1Theory`: purely universal axiomatization of `PV₁(α)` and `PV₁`.
+  `pv1RelTheory`, `pv1Theory`: purely universal axiomatization of `PV₁(O)` (with unbounded
+  function oracles `O` and directly included `BASIC` axioms) and unrelativized `PV₁`.
 
 ## Main results
 
@@ -42,15 +55,20 @@ the purely universal theory `pv1RelTheory O` / `pv1Theory`, its standard `ℕ` m
   `natEvalPV_pvMulF`, `natEvalPV_pindWitF`: standard `ℕ` soundness of Cobham combinators and
   open-`PIND` witnessing functions.
 * `isUniversal_pv1RelTheory`, `nat_models_pv1RelTheory`, `nat_models_pv1Theory`: universality and
-  standard `ℕ` soundness of `PV₁(α)` and `PV₁`.
-* `pv1Rel_models_basicTheory`: every model of `PV₁(α)` models `BASIC` via `ls2ToPVRelLHom`.
+  standard `ℕ` soundness of `PV₁(O)` (for arbitrary oracle interpretations `oInterp`) and `PV₁`.
+* `pv1Rel_models_basicTheory`: every model of `pv1RelTheory O` models `BASIC` via `ls2ToPVRelLHom`
+  (direct axiom-membership projection from the included `basicTheory` axioms).
 
 ## References
 
 * [S. A. Cook, *Feasibly Constructive Proofs and the Propositional Calculus*][Cook1975];
-  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (PDF pp. 110-113);
+  S. R. Buss, *Bounded Arithmetic* (1986), §6.1 (printed pp. 104-106 / PDF pp. 110-112;
+  Proposition 1 and §6.2 begin on printed p. 107 / PDF p. 113; deriving `BASIC` solely from
+  Cobham's equations and open-`PIND` as on printed p. 105 remains open);
   [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*][Krajicek1995];
-  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4);
+  E. Jeřábek, *Approximate Counting in Bounded Arithmetic* (2007), §1 (pp. 3-4; note p. 4 defines
+  `PV₁(α)` for `{0, 1}`-valued predicate oracles or polynomially length-bounded function oracles,
+  whereas `PVFuncRel O` / `pv1RelTheory O` leave `O` unbounded);
   compare the two-sorted analogue `VPV` in [S. Cook and P. Nguyen, *Logical Foundations of Proof
   Complexity*][CookNguyen2010] (Sept. 3, 2008 draft), §8B (Definitions 8.17-8.18, printed
   pp. 200-201 / PDF pp. 209-210).
@@ -71,8 +89,11 @@ public section
 
 /-! ### 1. Cook's `PV` Function Vocabulary, Relativization, and Standard `ℕ` Semantics -/
 
-/-- Cobham-Cook polynomial-time function symbols relativized by function oracles `O`
-([Cook1975]; Buss 1986, §6.1; Jeřábek 2007, §1). -/
+/-- Cobham-Cook polynomial-time function symbols relativized by unbounded function oracles
+`O : ℕ → Type` ([Cook1975]; Buss 1986, §6.1; Jeřábek 2007, §1, pp. 3-4). No `{0, 1}`-range or
+polynomial output-length bounding axioms are imposed on `O` in `pv1RelTheory O`, so the
+polynomial-time / polynomial-growth correspondence with Jeřábek's `PV₁(α)` holds for empty `O`
+(`PVFunc`) or polynomially length-bounded oracle interpretations. -/
 inductive PVFuncRel (O : ℕ → Type) : ℕ → Type
   | zero : PVFuncRel O 0
   | s0 : PVFuncRel O 1
@@ -95,7 +116,7 @@ abbrev PVFunc : ℕ → Type := PVFuncRel (fun _ => PEmpty)
 inductive PVRel : ℕ → Type
   | le : PVRel 2
 
-/-- Relativized first-order language `L_{PV}(O)` for `PV₁(α)`. -/
+/-- Relativized first-order language `L_{PV}(O)` for `PV₁(O)` (unbounded function oracles `O`). -/
 abbrev pvRelLang (O : ℕ → Type) : Language.{0, 0} := ⟨PVFuncRel O, PVRel⟩
 
 /-- Unrelativized first-order language `L_{PV}` for `PV₁`. -/
@@ -679,7 +700,7 @@ private lemma natEvalPV_pvAddRevF (v : Fin 3 → ℕ) :
         exact Nat.min_eq_left (le_of_lt hmul_lt)
 end NatCobhamSoundness
 
-/-! ### 3. Purely Universal Theory `PV₁(α)` / `PV₁` and Standard `ℕ` Model -/
+/-! ### 3. Purely Universal Theory `PV₁(O)` / `PV₁` and Standard `ℕ` Model -/
 
 /-- Step function for open-`PIND` witnessing `pindWitF`. -/
 @[expose] def pindWitStepF {O : ℕ → Type} {k : ℕ} (f : PVFuncRel O (k + 1))
@@ -769,8 +790,12 @@ and `less`. -/
         (Term.func f (finCons w p)).equal pvZero))
 
 /-- Purely universal relativized theory `PV₁(O)` ([Cook1975]; Buss 1986, §6.1; [Krajicek1995];
-Jeřábek 2007, §1; compare two-sorted `VPV` in [CookNguyen2010] (Sept. 3, 2008 draft), §8B):
-base axioms, Cobham equations, embedded `BASIC`, and universal open-`PIND` axioms. -/
+Jeřábek 2007, §1, pp. 3-4; compare two-sorted `VPV` in [CookNguyen2010] (Sept. 3, 2008 draft),
+§8B): base axioms, directly included `(ls2ToPVRelLHom O).onSentence '' basicTheory` axioms (not
+derived from Cobham equations and open-`PIND`), Cobham equations, and universal open-`PIND`
+axioms. Imposes no `{0, 1}`-range or polynomial output-length bounding axioms on oracle symbols `O`,
+so polynomial-time / polynomial-growth correspondence with Jeřábek's `PV₁(α)` (p. 4) holds for
+empty `O` or polynomially length-bounded oracle interpretations. -/
 @[expose] noncomputable def pv1RelTheory : (pvRelLang O).Theory :=
   Set.range (pv1BaseAxiom O) ∪
     (ls2ToPVRelLHom O).onSentence '' basicTheory ∪
@@ -891,7 +916,8 @@ theorem natEvalPV_pindWitF {O : ℕ → Type} (oInterp : ∀ {n : ℕ}, O n → 
           ite_eq_left_iff.mpr (fun hn' => absurd hfn hn'), min_self]
         exact ⟨hfhalf, hfn⟩
 
-/-- Standard `ℕ` models `pv1RelTheory O` for any oracle function interpretations `oInterp`. -/
+/-- Standard `ℕ` models `pv1RelTheory O` for arbitrary oracle function interpretations `oInterp`
+(no `{0, 1}`-range or polynomial output-length bound is enforced by `pv1RelTheory O`). -/
 theorem nat_models_pv1RelTheory {O : ℕ → Type}
     (oInterp : ∀ {n : ℕ}, O n → (Fin n → ℕ) → ℕ) :
     @Theory.Model (pvRelLang O) ℕ (natPVRelStructure oInterp) (pv1RelTheory O) := by
@@ -959,12 +985,15 @@ theorem nat_models_pv1RelTheory {O : ℕ → Type}
 theorem nat_models_pv1Theory : @Theory.Model pvLang ℕ natPVStructure pv1Theory :=
   nat_models_pv1RelTheory _
 
-/-! ### 4. `BASIC` Embedding and Core `PV₁(O)` Model Lemmas -/
+/-! ### 4. Axiomatized `BASIC` Reduct and Core `PV₁(O)` Model Lemmas -/
 
 section PV1ModelProps
 variable {O : ℕ → Type} {M : Type*} [(pvRelLang O).Structure M] [hM : M ⊨ pv1RelTheory O]
 
-/-- Every model of `PV₁(O)` models `BASIC` via the `L_{S_2}` reduct `ls2ToPVRelLHom O`. -/
+/-- Every model of `pv1RelTheory O` models `BASIC` via the `L_{S_2}` reduct `ls2ToPVRelLHom O`
+(direct axiom-membership projection from `(ls2ToPVRelLHom O).onSentence '' basicTheory` included in
+`pv1RelTheory O`; deriving `BASIC` solely from Cobham's defining equations and open-`PIND` as in
+Buss (1986) §6.1, printed p. 105, remains open). -/
 theorem pv1Rel_models_basicTheory :
     @Theory.Model ls2Lang M ((ls2ToPVRelLHom O).reduct M) basicTheory := by
   let _ : ls2Lang.Structure M := (ls2ToPVRelLHom O).reduct M
