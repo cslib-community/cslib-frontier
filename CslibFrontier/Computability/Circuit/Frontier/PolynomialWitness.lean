@@ -30,17 +30,18 @@ import CslibFrontier.Tactic.SumRing
 # Low-degree polynomial witnesses for worst-case and average-case frontier bounds
 
 Counting over *all* Boolean functions (`Cslib.Circuits.Frontier.exists_rectangleFree_family` and
-`exists_rectangleBias_family`) uses `2 ^ n` bits of description. By contrast, quadratic forms over
-`𝔽₂` have succinct `O(n ^ 2)`-bit descriptions (`Cslib.Circuits.Frontier.hardForm`), but on balanced
-cuts a quadratic form can be constant on `2 ^ (n / 2) × 2 ^ (n / 2)` affine cosets, capping
-quadratic correlation bounds at `(1 + L₃) / 2 ≈ 2.787986 n` gates rather than `L₃ ≈ 4.575972 n`.
+`exists_rectangleBias_family`) uses `2 ^ n` bits of description. Quadratic forms over `𝔽₂` have
+succinct `O(n ^ 2)`-bit descriptions. For each fixed `c < 777773 / 277773`, fan-in-two circuits
+with at most `c n` binary gates have exponentially small correlation with the quadratic family
+`Cslib.Circuits.Frontier.hardForm` by the matched-pair bound in `Correlation`.
 
-Raising the algebraic degree from `2` to `4` (quartic polynomials over `𝔽₂`, and more generally
-degree `2 p` for any `p ≥ 2`, with `O(n ^ (2 p))` bits of description) eliminates large
-monochromatic and biased rectangles across *all* cuts simultaneously, reaching the full
-`L₃ ≈ 4.575972 n` frontier threshold both in the worst case (including nondeterministic circuits)
-and on average (`agreement ≤ 1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` for every `β < (p - 1) / 2`, so
-every `β < 1 / 2` already at degree `4`).
+Quartic polynomials have `O(n ^ 4)`-bit descriptions and can avoid large monochromatic or biased
+rectangles across all cuts simultaneously. Write `L = 1277773 / 277773 ≈ 4.600062`. One quartic
+family requires more than `(L - ε) n` binary gates for fan-in-two decision for every `ε > 0`
+and all sufficiently large `n`. The nondeterministic bound counts all positive-arity gates,
+uniformly in the number of witness inputs. For each `0 < β < 1 / 2`, the bias construction gives
+a quartic family with agreement at most `1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` against fan-in-two
+circuits of at most `(L - ε) n` binary gates for every `ε > 0`, some `γ > 0` and all large `n`.
 
 ## Proof overview
 
@@ -68,18 +69,18 @@ every `β < 1 / 2` already at degree `4`).
    `s = Θ(n / b ^ 2)` with Hoeffding's inequality and greedy disjoint `s × s` peeling bounds the
    bias by `b` on all rectangles above threshold `⌈polyThreshold p s / (b / 2)⌉₊ + 1`
    (`exists_lowDegree_rectangleBias`). Since `log (polyThreshold p s) = O(s ^ (1 / p)) = o(n)`
-   whenever `b_n = (n + 1) ^ (-β)` with `β < (p - 1) / 2`, instantiating `FanInTwo` and
-   `Nondeterministic` gives `4.57597 n` worst-case and average-case bounds at degree `4` (`p = 2`).
+   whenever `b_n = (n + 1) ^ (-β)` with `0 < β < (p - 1) / 2`, the matched-pair bounds in
+   `FanInTwo` and `Nondeterministic` apply at degree `4` (`p = 2`).
 
 Low-degree witness existence in this asymptotic regime already follows from the stronger sumset
 extraction theorem of [AlrabiahGoodmanMosheiffRibeiro2025], ECCC TR24-093 revision 1, Theorem 2
 (p. 8): degree `2 p` suffices at entropy `O(p (n / ε ^ 2) ^ (1 / p))`. Coordinate rectangles
 are special cases of sumset sources. This module supplies a direct finite-counting proof for
-coordinate rectangles, the explicit `polyThreshold` estimates, and the downstream `4.57597 n`
-frontier applications (via `layoutBound_switched` from [Gaspers2026]); it does not formalize the
-general sumset theorem. Its polynomial families are chosen nonconstructively from
-`BitString.lowDegree (ZMod 2) (Fin n) (2 * p)`, with `O(n ^ (2 p))` bits of description; no uniform
-polynomial-time construction or language in `P` is established here.
+coordinate rectangles, the explicit `polyThreshold` estimates, and the downstream circuit
+bounds via the library's matched-pair layout. It does not formalize the general sumset
+theorem. Its polynomial families are chosen nonconstructively from
+`BitString.lowDegree (ZMod 2) (Fin n) (2 * p)` with `O(n ^ (2 p))` bits of description. This gives
+neither a uniform polynomial-time construction nor a language in `P`.
 
 ## Main definitions
 
@@ -99,28 +100,24 @@ polynomial-time construction or language in `P` is established here.
 * `Cslib.Circuits.Frontier.exists_lowDegree_denseRectangleFree_family`,
   `Cslib.Circuits.Frontier.exists_quartic_denseRectangleFree_family`: families of low-degree and
   quartic polynomial witnesses satisfying `DenseRectangleFree`.
-* `Cslib.Circuits.Frontier.exists_quartic_switched_lt_innerSize`,
-  `Cslib.Circuits.Frontier.exists_quartic_switched_lt_innerSize_nondeterministic`: degree-`4`
-  quartic polynomial families requiring `(L₃ - ε) n` (`> 4.57597 n`) deterministic and
-  nondeterministic fan-in-two inner gates.
+* `Cslib.Circuits.Frontier.exists_quartic_pairBound_lt_multiarySize`,
+  `Cslib.Circuits.Frontier.exists_quartic_pairBound_lt_innerSize_nondeterministic`: quartic
+  families requiring more than `(L - ε) n` binary gates for deterministic decision and more
+  than `(L - ε) n` positive-arity gates for nondeterministic decision.
 * `Cslib.Circuits.Frontier.exists_lowDegree_rectangleBias`: quantitative `RectangleBias` for
   degree-`2 p` polynomials over `ZMod 2`.
 * `Cslib.Circuits.Frontier.exists_lowDegree_rectangleBias_family`,
-  `Cslib.Circuits.Frontier.exists_quartic_agreement_le_switched`,
-  `Cslib.Circuits.Frontier.exists_quartic_agreement_le_457597_div_100000`,
-  `Cslib.Circuits.Frontier.exists_quartic_abs_correlation_le_switched`,
-  `Cslib.Circuits.Frontier.exists_quartic_abs_correlation_le_457597_div_100000`: degree-`4`
-  quartic polynomial families achieving `agreement ≤ 1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` and
-  `|correlation| ≤ 2 (n + 1) ^ (-β) + 2 exp (-γ n)` for every `0 < β < 1 / 2` all the way up to
-  `L₃ ≈ 4.575972 n` (`457597 / 100000 · n`) gates.
+  `Cslib.Circuits.Frontier.exists_quartic_agreement_le_pairBound`,
+  `Cslib.Circuits.Frontier.exists_quartic_abs_correlation_le_pairBound`: quartic families with
+  `agreement ≤ 1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` and
+  `|correlation| ≤ 2 (n + 1) ^ (-β) + 2 exp (-γ n)` for `0 < β < 1 / 2` and at most
+  `(L - ε) n` binary gates.
 
 ## References
 
 * [N. Alon, J. H. Spencer, *The Probabilistic Method*][AlonSpencer2016]
 * [O. Alrabiah, J. Goodman, J. Mosheiff, J. Ribeiro, *Low-Degree Polynomials Are Good
   Extractors*][AlrabiahGoodmanMosheiffRibeiro2025], ECCC TR24-093 revision 1, Theorem 2 (p. 8)
-* [S. Gaspers, *Path Decompositions of Sparse Graphs via Gaussian Sweeps and Faster
-  Exponential Algorithms*][Gaspers2026]
 * [A. A. Razborov, *Lower bounds on the size of bounded depth circuits over a complete basis with
   logical addition*][Razborov1987]
 -/
@@ -1206,7 +1203,7 @@ private example :
       _ < 2 ^ (n / 2) := Nat.pow_lt_pow_right one_lt_two (by omega)
   exact (Nat.mul_le_mul_left _ hpt).trans_lt (hbound _ hceil)
 
-/-! ### Asymptotics of `polyThreshold` and `4.57597 n` circuit lower bounds -/
+/-! ### Asymptotics of `polyThreshold` and matched-pair circuit lower bounds -/
 
 private theorem log_polyThreshold_le {p k : ℕ} (hp : 1 ≤ p) (hk : 1 ≤ k) :
     Real.log (polyThreshold p k) ≤
@@ -1313,37 +1310,35 @@ theorem exists_quartic_denseRectangleFree_family :
   simpa using exists_lowDegree_denseRectangleFree_family (p := 2) le_rfl
 
 universe v in
-/-- **Worst-case `4.57597 n` circuit lower bound for quartic (`deg ≤ 4`) polynomials.** There is a
-family of quartic polynomials `f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4` (`O(n ^ 4)` bits of
-description) such that for every `ε > 0` and all large `n`, every fan-in-two circuit deciding
-`{x | f n x = 1}` over any basis has more than `(1 + 2π / (3 arccos (5 / 6)) - ε) n` inner gates
-(in particular more than `(457597 / 100000 - ε) n` inner gates). -/
-theorem exists_quartic_switched_lt_innerSize :
+/-- **Quartic worst-case lower bound with free unary gates.** Some degree-at-most-four family
+requires more than `(1277773 / 277773 - ε) n` binary gates for fan-in-two decision over any basis
+for every `ε > 0` and all sufficiently large `n`. -/
+theorem exists_quartic_pairBound_lt_multiarySize :
     ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
       (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
       ∀ {ε : ℝ}, 0 < ε → ∀ᶠ n in atTop,
         ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
           (c : Circuit σ n 1), c.FanInAtMost 2 → c.Decides I Acc {x | f n x = 1} →
-            (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n < c.innerSize := by
+            (1277773 / 277773 - ε) * n < c.multiarySize := by
   obtain ⟨f, hf_deg, hSK, -⟩ := exists_quartic_denseRectangleFree_family
-  exact ⟨f, hf_deg, fun hε => eventually_switched_sub_mul_lt_innerSize.{0, v} hSK hε⟩
+  exact ⟨f, hf_deg, fun {ε} hε => multiaryLowerBound_pairBound.{0, v} Bool
+    (fun n => {x | f n x = 1}) (fun n => polyThreshold 2 (n + 2)) hSK ε hε⟩
 
 universe v in
-/-- **Nondeterministic `4.57597 n` circuit lower bound for quartic (`deg ≤ 4`) polynomials.** The
-quartic family of `exists_quartic_denseRectangleFree_family` also requires more than
-`(1 + 2π / (3 arccos (5 / 6)) - ε) n` inner gates for every nondeterministic fan-in-two circuit
-with *any* number `k` of witness inputs. -/
-theorem exists_quartic_switched_lt_innerSize_nondeterministic :
+/-- **Quartic nondeterministic lower bound.** A degree-at-most-four family requires more than
+`(1277773 / 277773 - ε) n` positive-arity gates for nondeterministic fan-in-two decision for
+every `ε > 0` and all sufficiently large `n`, uniformly over the number of witness inputs. -/
+theorem exists_quartic_pairBound_lt_innerSize_nondeterministic :
     ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
       (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
       ∀ {ε : ℝ}, 0 < ε → ∀ᶠ n in atTop,
         ∀ (k : ℕ) (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
           (c : Circuit σ (n + k) 1),
           c.FanInAtMost 2 → c.NondeterministicDecides I Acc {x | f n x = 1} →
-            (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n < c.innerSize := by
+            (1277773 / 277773 - ε) * n < c.innerSize := by
   obtain ⟨f, hf_deg, hSK, -⟩ := exists_quartic_denseRectangleFree_family
   exact ⟨f, hf_deg, fun hε =>
-    eventually_switched_sub_mul_lt_innerSize_of_nondeterministicDecides.{0, v} hSK hε⟩
+    eventually_pairBound_sub_mul_lt_innerSize_of_nondeterministicDecides.{0, v} hSK hε⟩
 
 /-- **Low-degree polynomial families with polynomially decaying `RectangleBias` and
 `log K = o(n)`.** For every `p ≥ 2` and `0 < β < (p - 1) / 2`, there exist a family of
@@ -1406,70 +1401,42 @@ theorem exists_lowDegree_rectangleBias_family {p : ℕ} (hp : 2 ≤ p) {β : ℝ
   real_log [hK_le]
 
 universe v in
-/-- **Average-case `4.57597 n` lower bound for quartic (`deg ≤ 4`) polynomials.** For every
-`0 < β < 1 / 2`, there is a family of quartic polynomials
-`f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4` (`O(n ^ 4)` bits of description) such that for every
-`ε > 0` there is a `γ > 0` with the following property: for all large `n`, every fan-in-two circuit
-with at most `(1 + 2π / (3 arccos (5 / 6)) - ε) n` inner gates agrees with `{x | f n x = 1}` on at
-most a `1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` fraction of `Bool ^ n`. -/
-theorem exists_quartic_agreement_le_switched {β : ℝ} (hβ0 : 0 < β) (hβ_half : β < 1 / 2) :
+/-- **Quartic average-case lower bound with free unary gates.** For each `0 < β < 1 / 2` there
+is a degree-at-most-four family such that for each `ε > 0` there is a `γ > 0` for which all
+sufficiently large `n` and fan-in-two circuits with at most `(1277773 / 277773 - ε) n` binary
+gates have agreement at most `1 / 2 + (n + 1) ^ (-β) + exp (-γ n)`. -/
+theorem exists_quartic_agreement_le_pairBound {β : ℝ} (hβ0 : 0 < β) (hβ_half : β < 1 / 2) :
     ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
       (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
       ∀ {ε : ℝ}, 0 < ε → ∃ γ > 0, ∀ᶠ n in atTop,
         ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
           (c : Circuit σ n 1), c.FanInAtMost 2 →
-          (c.innerSize : ℝ) ≤ (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n →
+          (c.multiarySize : ℝ) ≤ (1277773 / 277773 - ε) * n →
             agreement {x | f n x = 1} {x | c.eval I x 0 ∈ Acc} ≤
               1 / 2 + ((n : ℝ) + 1) ^ (-β) + Real.exp (-(γ * n)) := by
   have hβ2 : β < (((2 : ℕ) : ℝ) - 1) / 2 := by cast_linarith
   obtain ⟨f, K, hf_deg, hbias, hlogK⟩ :=
     exists_lowDegree_rectangleBias_family (p := 2) le_rfl hβ0 hβ2
   refine ⟨f, by simpa using hf_deg, fun {ε} hε => ?_⟩
-  obtain ⟨γ, hγ, H⟩ := averageCaseBound_switched.{0, v} ε hε
+  obtain ⟨γ, hγ, H⟩ := multiaryAverageCaseBound_pairBound.{0, v} ε hε
   exact ⟨γ, hγ, H Bool (fun n => {x | f n x = 1}) K (fun n => ((n : ℝ) + 1) ^ (-β))
     (Filter.Eventually.of_forall hbias) hlogK⟩
 
 universe v in
-/-- **Rational `4.57597 n` average-case lower bound for quartic (`deg ≤ 4`) polynomials.** Under
-the hypotheses of `exists_quartic_agreement_le_switched`, every fan-in-two circuit with at most
-`(457597 / 100000 - ε) n` inner gates agrees with `{x | f n x = 1}` on at most a
-`1 / 2 + (n + 1) ^ (-β) + exp (-γ n)` fraction of `Bool ^ n`. -/
-theorem exists_quartic_agreement_le_457597_div_100000 {β : ℝ} (hβ0 : 0 < β)
-    (hβ_half : β < 1 / 2) :
+/-- **Quartic two-sided correlation bound with free unary gates.** Applying the agreement
+bound to both acceptance sets gives absolute correlation at most
+`2 (n + 1) ^ (-β) + 2 exp (-γ n)` for fan-in-two circuits with at most
+`(1277773 / 277773 - ε) n` binary gates. -/
+theorem exists_quartic_abs_correlation_le_pairBound {β : ℝ} (hβ0 : 0 < β) (hβ_half : β < 1 / 2) :
     ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
       (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
       ∀ {ε : ℝ}, 0 < ε → ∃ γ > 0, ∀ᶠ n in atTop,
         ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
           (c : Circuit σ n 1), c.FanInAtMost 2 →
-          (c.innerSize : ℝ) ≤ (457597 / 100000 - ε) * n →
-            agreement {x | f n x = 1} {x | c.eval I x 0 ∈ Acc} ≤
-              1 / 2 + ((n : ℝ) + 1) ^ (-β) + Real.exp (-(γ * n)) := by
-  obtain ⟨f, hf_deg, H⟩ := exists_quartic_agreement_le_switched.{v} hβ0 hβ_half
-  refine ⟨f, hf_deg, fun {ε} hε => ?_⟩
-  obtain ⟨γ, hγ, hEv⟩ := H hε
-  refine ⟨γ, hγ, ?_⟩
-  filter_upwards [hEv] with n hn σ I Acc c hfan hsize
-  exact hn σ I Acc c hfan
-    (hsize.trans (mul_le_mul_of_nonneg_right
-      (sub_le_sub_right Switched.circuitCoefficient_ge_457597 ε) (Nat.cast_nonneg n)))
-
-universe v in
-/-- **Two-sided correlation `4.57597 n` lower bound for quartic (`deg ≤ 4`) polynomials.** For every
-`0 < β < 1 / 2`, there is a family of quartic polynomials
-`f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4` such that for every `ε > 0` there is a `γ > 0` with
-`|correlation {x | f n x = 1} {x | c.eval I x 0 ∈ Acc}| ≤ 2 (n + 1) ^ (-β) + 2 exp (-γ n)` for all
-large `n` and every fan-in-two circuit with at most `(1 + 2π / (3 arccos (5 / 6)) - ε) n` inner
-gates. -/
-theorem exists_quartic_abs_correlation_le_switched {β : ℝ} (hβ0 : 0 < β) (hβ_half : β < 1 / 2) :
-    ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
-      (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
-      ∀ {ε : ℝ}, 0 < ε → ∃ γ > 0, ∀ᶠ n in atTop,
-        ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
-          (c : Circuit σ n 1), c.FanInAtMost 2 →
-          (c.innerSize : ℝ) ≤ (1 + 2 * π / (3 * arccos (5 / 6)) - ε) * n →
+          (c.multiarySize : ℝ) ≤ (1277773 / 277773 - ε) * n →
             |correlation {x | f n x = 1} {x | c.eval I x 0 ∈ Acc}| ≤
               2 * ((n : ℝ) + 1) ^ (-β) + 2 * Real.exp (-(γ * n)) := by
-  obtain ⟨f, hf_deg, H⟩ := exists_quartic_agreement_le_switched.{v} hβ0 hβ_half
+  obtain ⟨f, hf_deg, H⟩ := exists_quartic_agreement_le_pairBound.{v} hβ0 hβ_half
   refine ⟨f, hf_deg, fun {ε} hε => ?_⟩
   obtain ⟨γ, hγ, hEv⟩ := H hε
   refine ⟨γ, hγ, ?_⟩
@@ -1484,28 +1451,22 @@ theorem exists_quartic_abs_correlation_le_switched {β : ℝ} (hβ0 : 0 < β) (h
   rw [abs_le]
   constructor <;> linarith
 
+-- The strict coefficient margin covers the closed 4.6n threshold in the inner-gate model.
 universe v in
-/-- **Rational `4.57597 n` two-sided correlation bound for quartic (`deg ≤ 4`) polynomials.** Under
-the hypotheses of `exists_quartic_abs_correlation_le_switched`, every fan-in-two circuit with at
-most `(457597 / 100000 - ε) n` inner gates has correlation at most
-`2 (n + 1) ^ (-β) + 2 exp (-γ n)` in absolute value with `{x | f n x = 1}`. -/
-theorem exists_quartic_abs_correlation_le_457597_div_100000 {β : ℝ} (hβ0 : 0 < β)
-    (hβ_half : β < 1 / 2) :
+private example :
     ∃ f : ∀ n, (Fin n → Bool) → ZMod 2,
       (∀ n, f n ∈ BitString.lowDegree (ZMod 2) (Fin n) 4) ∧
-      ∀ {ε : ℝ}, 0 < ε → ∃ γ > 0, ∀ᶠ n in atTop,
+      ∃ γ > 0, ∀ᶠ n in atTop,
         ∀ (σ : Signature.{v}) (I : Interpretation σ Bool) (Acc : Set Bool)
-          (c : Circuit σ n 1), c.FanInAtMost 2 →
-          (c.innerSize : ℝ) ≤ (457597 / 100000 - ε) * n →
+          (c : Circuit σ n 1), c.FanInAtMost 2 → (c.innerSize : ℝ) ≤ 23 / 5 * n →
             |correlation {x | f n x = 1} {x | c.eval I x 0 ∈ Acc}| ≤
-              2 * ((n : ℝ) + 1) ^ (-β) + 2 * Real.exp (-(γ * n)) := by
-  obtain ⟨f, hf_deg, H⟩ := exists_quartic_abs_correlation_le_switched.{v} hβ0 hβ_half
-  refine ⟨f, hf_deg, fun {ε} hε => ?_⟩
-  obtain ⟨γ, hγ, hEv⟩ := H hε
-  refine ⟨γ, hγ, ?_⟩
-  filter_upwards [hEv] with n hn σ I Acc c hfan hsize
-  exact hn σ I Acc c hfan
-    (hsize.trans (mul_le_mul_of_nonneg_right
-      (sub_le_sub_right Switched.circuitCoefficient_ge_457597 ε) (Nat.cast_nonneg n)))
+              2 * ((n : ℝ) + 1) ^ (-(1 / 4 : ℝ)) + 2 * Real.exp (-(γ * n)) := by
+  obtain ⟨f, hf, H⟩ :=
+    exists_quartic_abs_correlation_le_pairBound.{v} (β := 1 / 4) (by norm_num) (by norm_num)
+  obtain ⟨γ, hγ, hEv⟩ := H (show (0 : ℝ) < 1277773 / 277773 - 23 / 5 by norm_num)
+  rw [sub_sub_cancel] at hEv
+  refine ⟨f, hf, γ, hγ, ?_⟩
+  filter_upwards [hEv] with n hn σ I Acc c hfan hs
+  exact hn σ I Acc c hfan ((Nat.cast_le.mpr c.multiarySize_le_innerSize).trans hs)
 
 end Cslib.Circuits.Frontier
