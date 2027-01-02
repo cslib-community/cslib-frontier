@@ -63,6 +63,15 @@ theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
   | zero => rw [Nat.add_zero]
   | succ r ih => rw [← Nat.add_assoc, pow_succ, ih, ← pow_succ, h]
 
+/-- If the powers at `i` and `i + p` coincide, any multiple of `p` preserves powers at `n ≥ i`. -/
+theorem pow_add_mul_eq_of_pow_add_eq {M : Type*} [Monoid M] {m : M} {i p n : ℕ}
+    (h : m ^ i = m ^ (i + p)) (hn : i ≤ n) (t : ℕ) : m ^ (n + t * p) = m ^ n := by
+  rw [pow_add] at h
+  have ht := Function.iterate_fixed (f := (· * m ^ p)) h.symm t
+  rw [mul_right_iterate_apply, ← pow_mul, Nat.mul_comm p, ← pow_add] at ht
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hn
+  rw [Nat.add_right_comm, pow_add, ht, ← pow_add]
+
 /-- Every element of a finite monoid has a positive idempotent power
 (`IsIdempotentElem (b ^ k)`, i.e. `b ^ k * b ^ k = b ^ k`). -/
 theorem exists_idempotent_pow {M : Type*} [Monoid M] [Finite M] (b : M) :
@@ -71,15 +80,10 @@ theorem exists_idempotent_pow {M : Type*} [Monoid M] [Finite M] (b : M) :
   wlog hlt : i < j generalizing i j
   · exact this j i hne.symm hij.symm (lt_of_le_of_ne (not_lt.1 hlt) hne.symm)
   let p : ℕ := j - i
-  have hstep (n : ℕ) (hn : i + 1 ≤ n) : b ^ (n + p) = b ^ n := by
-    obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hn
-    rw [show i + 1 + r + p = j + 1 + r by omega, pow_add, ← hij, ← pow_add]
-  have hmul (t n : ℕ) (hn : i + 1 ≤ n) : b ^ (n + t * p) = b ^ n := by
-    induction t with
-    | zero => simp
-    | succ t ih => rw [Nat.succ_mul, ← Nat.add_assoc, hstep (n + t * p) (by omega), ih]
   refine ⟨(i + 1) * p, Nat.mul_pos (Nat.succ_pos i) (by omega), ?_⟩
   rw [IsIdempotentElem, ← pow_add]
-  exact hmul (i + 1) ((i + 1) * p) (Nat.le_mul_of_pos_right (i + 1) (by omega))
+  exact pow_add_mul_eq_of_pow_add_eq (i := i + 1) (p := p)
+    (by rwa [show i + 1 + p = j + 1 by omega])
+    (Nat.le_mul_of_pos_right (i + 1) (Nat.sub_pos_of_lt hlt)) (i + 1)
 
 end Cslib
