@@ -533,6 +533,13 @@ theorem Block.ordConnected_dom (b : Block) : b.dom.OrdConnected := by
   · exact Set.ordConnected_Iic
   · exact Set.ordConnected_univ
 
+/-- The position `0` of a block's segment is in its index set. -/
+theorem IsBlock.zero_mem_dom {β : Type*} {φ : AnySchema β} {b : Block}
+    (hb : φ.IsBlock b) : 0 ∈ b.dom := by
+  rcases b with ⟨s, p⟩ | s | s | c
+  · exact ⟨le_rfl, by exact_mod_cast hb.1⟩
+  all_goals simp [Block.dom]
+
 theorem inDom_segment {β : Type*} [Inhabited β] (φ : AnySchema β) (b : Block) (j : ℤ) :
     (φ.segment b).InDom 0 j ↔ j ∈ b.dom := by
   rcases b with ⟨s, p⟩ | s | s | c <;> simp [segment, InDom, Block.dom]
