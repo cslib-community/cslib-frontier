@@ -55,14 +55,15 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib.Encoding Cslib.Logic.PL Filter Turing.MultiTapeTM
+open Cslib.Encoding (delimit undelimit)
+open Cslib.Logic.PL Filter Turing.MultiTapeTM
 
 private def censusPad (k : ℕ) (x : List Bool) : List Bool :=
   delimit x ++ List.replicate ((x.length + 1) ^ k) true
 
 private theorem undelimit_censusPad (k : ℕ) (x : List Bool) :
     undelimit (censusPad k x) = x :=
-  undelimit_delimit_append _ _
+  Cslib.Encoding.undelimit_delimit_append _ _
 
 private theorem mem_censusPad_image_iff {k : ℕ} {A : Set (List Bool)} {w : List Bool} :
     w ∈ censusPad k '' A ↔ censusPad k (undelimit w) = w ∧ undelimit w ∈ A := by
@@ -144,14 +145,18 @@ private theorem censusPad_image_mem_E {A : Set (List Bool)} {k : ℕ} (hk : 1 �
   refine mem_E_iff.mpr ⟨m, DTIME_mono_of_le_mul_add (C := C + 1) (fun _ => Nat.le_add_right _ _)
     (setOf_mem_DTIME_of_computableInO (t := fun n => (C + 1) * 2 ^ (m * n)) hdec ?_)⟩
   intro w
-  have hpoly := (hC w.length).trans (Nat.mul_le_mul_left C
-    (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (by
-      simpa only [one_mul] using Nat.mul_le_mul_right w.length (le_max_right c 1))))
+  have hpoly : a * (w.length + 1) ^ d + w.length ≤ C * 2 ^ (m * w.length) :=
+    (hC w.length).trans (Nat.mul_le_mul_left C
+      (Nat.pow_le_pow_right (by decide : 0 < (2 : ℕ)) (by
+        simpa only [one_mul] using Nat.mul_le_mul_right w.length (le_max_right c 1))))
   have hexp : 2 ^ (c * (undelimit w).length) ≤ 2 ^ (m * w.length) :=
     Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul (le_max_left c 1) (length_undelimit_le w))
   have htime := had w
   simp only [encBits_apply, Nat.add_mul, Nat.one_mul] at htime ⊢
-  split <;> omega
+  have hbase := (Nat.add_le_add_right htime w.length).trans hpoly
+  split
+  · simpa only [Nat.add_assoc] using Nat.add_le_add hbase hexp
+  · exact hbase.trans (Nat.le_add_right _ _)
 
 private theorem census_range_censusPad_le {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
     census encBits (Set.range (censusPad k)) n ≤ 2 ^ (Nat.nthRoot k n + 1) := by
