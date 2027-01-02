@@ -279,26 +279,6 @@ theorem rank_distLinMat_sub_bulk_le_three {n p : ℕ} (f : ℝ → ℝ)
     (Matrix.rank_smul_le _ _).trans (by simpa [Matrix.vecMulVec] using Matrix.rank_outer_le_one ψ ψ)
   exact (h1.trans (Nat.add_le_add_right h2 _)).trans (by omega)
 
-private theorem centeringMat_mul_vecMulVec_one {n : ℕ} (v : Fin n → ℝ) :
-    centeringMat n * Matrix.vecMulVec (fun _ => (1 : ℝ)) v = 0 := by
-  have h1 : centeringMat n *ᵥ (fun _ : Fin n => (1 : ℝ)) = 0 := by
-    simpa [centeredMat_def] using
-      centeredMat_mulVec_one (a := 0) (b := 1) le_rfl (1 : Matrix (Fin n) (Fin n) ℝ)
-  ext i j
-  have hi : ∑ k : Fin n, centeringMat n i k = 0 := by
-    simpa [Matrix.mulVec, dotProduct] using congrFun h1 i
-  simp [Matrix.mul_apply, Matrix.vecMulVec_apply, ← Finset.sum_mul, hi]
-
-private theorem vecMulVec_one_mul_centeringMat {n : ℕ} (u : Fin n → ℝ) :
-    Matrix.vecMulVec u (fun _ => (1 : ℝ)) * centeringMat n = 0 := by
-  have h1 : (fun _ : Fin n => (1 : ℝ)) ᵥ* centeringMat n = 0 := by
-    simpa [centeredMat_def] using
-      centeredMat_vecMul_one (a := 1) (b := 0) le_rfl (1 : Matrix (Fin n) (Fin n) ℝ)
-  ext i j
-  have hj : ∑ k : Fin n, centeringMat n k j = 0 := by
-    simpa [Matrix.vecMul, dotProduct] using congrFun h1 j
-  simp [Matrix.mul_apply, Matrix.vecMulVec_apply, ← Finset.mul_sum, hj]
-
 /-- Double-centering (`1 ≤ a`, `1 ≤ b`) annihilates the constant, `ψ`, and `ψ²` rank-one terms of
 `distLinMat`, leaving only the centered bulk plus a single rank-one quadratic fluctuation term
 `f''(2 τ_p) · H^a (ψ ψᵀ) H^b`. -/
