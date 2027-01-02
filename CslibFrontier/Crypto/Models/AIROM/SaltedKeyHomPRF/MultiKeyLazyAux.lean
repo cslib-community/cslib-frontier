@@ -27,15 +27,10 @@ Internal helper lemmas supporting
   for `saltedKhPrfMkHybridLoop` (subsuming endpoint and single-coordinate congruences).
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.swap2_to_outer`: commute two outer `PMF.bind`
   draws past two inner `PMF.bind` draws.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_lazyStep_eq_hybrid`: generic lazy-table step
-  equivalence against `saltedKhPrfMkHybridLoop`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.mkSingleLoop`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.mkSingleCont`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_mkLazyStep_eq_hybrid`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_mkLazy_start_eq`: multi-step and initial-round
-  equivalences for lazy single-key hybrid adapters.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.advantage_telescope_le`: telescoping triangle
-  inequality for `Game.advantage`.
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_mkLazy_start_eq`: single-key loop selector and
+  initial-round equivalence for lazy single-key hybrid adapters (via file-local lazy-table step
+  lemmas).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
@@ -139,7 +134,7 @@ public theorem swap2_to_outer {α β γ δ ε : Type}
 
 /-- Generic equivalence between one round of a lazy-sampling multi-key adapter and
 `saltedKhPrfMkHybridLoop`. -/
-public theorem eval_lazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
+private theorem eval_lazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
     (j : ℕ) (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
     (kAdv kHyb : Fin nKeys → ZMod q) (hk : ∀ i : Fin nKeys, j < i.val → kAdv i = kHyb i)
@@ -240,7 +235,7 @@ public theorem eval_lazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
   if isReal then saltedKhPrfRealLoop a kv single else saltedKhPrfTableLoop a fv single
 
 /-- Single-key continuation after a lazy hybrid step emits `.eval x st'`. -/
-@[expose] public noncomputable def mkSingleCont {q : ℕ} {Salt X G S : Type} [SMul (ZMod q) G]
+private noncomputable def mkSingleCont {q : ℕ} {Salt X G S : Type} [SMul (ZMod q) G]
     (isReal : Bool) (a : Salt) (kv : ZMod q) (fv : X → G)
     (single : SaltedKhPrfOnline Salt X G S) (rem' : ℕ) (x : X) (st' : S) :
     ProbOracleComp (fun _ : Salt × X => G) Bool :=
@@ -251,7 +246,7 @@ public theorem eval_lazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
 
 /-- Multi-step equivalence between a lazy-table step/online adapter and
 `saltedKhPrfMkHybridLoop`. -/
-public theorem eval_mkLazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
+private theorem eval_mkLazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
     (m j : ℕ) (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
     (kAdv kHyb : Fin nKeys → ZMod q) (hk : ∀ i : Fin nKeys, j < i.val → kAdv i = kHyb i)
@@ -382,17 +377,5 @@ public theorem eval_mkLazy_start_eq {q nKeys : ℕ} {Salt X G State : Type}
   rw [hprog, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   exact congrArg (PMF.bind _) (funext fun kAdv =>
     (PMF.bind_const (PMF.uniformOfFintype (Fin nKeys × X → G)) _).symm.trans (hstep kAdv))
-
-/-- Telescoping triangle inequality for `Game.advantage` along a sequence of hybrid games. -/
-public theorem advantage_telescope_le (hyb : ℕ → Game) :
-    ∀ r : ℕ, (Game.advantage (hyb 0) (hyb r) : ℝ) ≤
-      ∑ j : Fin r, (Game.advantage (hyb j.val) (hyb (j.val + 1)) : ℝ)
-  | 0 => by simp
-  | r' + 1 => by
-    have htri : (Game.advantage (hyb 0) (hyb (r' + 1)) : ℝ) ≤
-        (Game.advantage (hyb 0) (hyb r') : ℝ) + (Game.advantage (hyb r') (hyb (r' + 1)) : ℝ) := by
-      exact_mod_cast Game.advantage_triangle (hyb 0) (hyb r') (hyb (r' + 1))
-    rw [Fin.sum_univ_castSucc]
-    exact htri.trans (add_le_add (advantage_telescope_le hyb r') le_rfl)
 
 end Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal

@@ -54,11 +54,11 @@ re-evaluation identities with minimal algebraic typeclasses, and defines single-
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_add`,
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_zero`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_mul`,
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_sum`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_linearCombo`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_offset`: key-homomorphism over
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_linearCombo`: key-homomorphism over
   `[AddCommMonoid G] [Module (ZMod q) G]`.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_mul`: multiplicative scalar action over
+  `[MulAction (ZMod q) G]`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_neg`,
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_sub`,
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_rekey`,
@@ -84,6 +84,12 @@ open Cslib.Probability Cslib.ProbOracleComp
     (H : Salt × X → G) (a : Salt) (k : ZMod q) (x : X) : G :=
   k • H (a, x)
 
+/-- Multiplicative scalar action: `F_{c * k}(a, x) = c * F_k(a, x)`. -/
+public theorem saltedKhPrf_mul {q : ℕ} {Salt X G : Type} [MulAction (ZMod q) G]
+    (H : Salt × X → G) (a : Salt) (c k : ZMod q) (x : X) :
+    saltedKhPrf H a (c * k) x = c • saltedKhPrf H a k x :=
+  mul_smul c k (H (a, x))
+
 section MonoidAlgebra
 
 variable {q : ℕ} {Salt X G ι : Type} [AddCommMonoid G] [Module (ZMod q) G]
@@ -97,17 +103,6 @@ variable {q : ℕ} {Salt X G ι : Type} [AddCommMonoid G] [Module (ZMod q) G]
 @[simp] public theorem saltedKhPrf_zero (H : Salt × X → G) (a : Salt) (x : X) :
     saltedKhPrf H a (0 : ZMod q) x = 0 :=
   zero_smul (ZMod q) (H (a, x))
-
-/-- Multiplicative scalar action: `F_{c * k}(a, x) = c * F_k(a, x)`. -/
-public theorem saltedKhPrf_mul (H : Salt × X → G) (a : Salt) (c k : ZMod q) (x : X) :
-    saltedKhPrf H a (c * k) x = c • saltedKhPrf H a k x :=
-  mul_smul c k (H (a, x))
-
-/-- Additive offset identity used by related-key evaluation:
-`F_{k + delta}(a, x) = F_k(a, x) + delta * H (a, x)`. -/
-public theorem saltedKhPrf_offset (H : Salt × X → G) (a : Salt) (k δ : ZMod q) (x : X) :
-    saltedKhPrf H a (k + δ) x = saltedKhPrf H a k x + δ • H (a, x) :=
-  add_smul k δ (H (a, x))
 
 /-- Finite-sum key homomorphism:
 `sum i in s, F_{k i}(a, x) = F_{sum i in s, k i}(a, x)`. -/

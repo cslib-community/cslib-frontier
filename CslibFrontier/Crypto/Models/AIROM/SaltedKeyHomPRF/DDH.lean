@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.UniformEval
-public import Mathlib.Algebra.Field.ZMod
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -114,9 +114,9 @@ end DDHDefs
 
 section DDHScale
 
-variable {q : ℕ} {Salt X G State : Type}
+variable {q : ℕ} {Salt X G State : Type} [AddCommGroup G] [Module (ZMod q) G]
   [Fact q.Prime] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]
+  [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
 
 private theorem rand_ddh_inner_eq {P : ℕ} (g : G) (m : ℕ)
     (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfOnline Salt X G State)

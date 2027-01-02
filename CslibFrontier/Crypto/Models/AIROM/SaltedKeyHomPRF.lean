@@ -34,11 +34,11 @@ variant `saltedKhPrfHashed H a k x = H (a, x, some (k * H (a, x, none)))`:
   non-DDH tuple advantages, concrete `(P, T)`-`BF-ROM` single-key PRF reduction, and unconditional
   `T = 0` bound (`P / |Salt| + 1 / q`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.RelatedKey`: zero-advantage-loss related-key
-  adapter (`bfrom_saltedKhPrfRk_le`, adding 1 RO query per round; ideal oracle returns
+  adapter (`bfrom_saltedKhPrfRk_of_ddh_le`, adding 1 RO query per round; ideal oracle returns
   `f x + delta * H (a, x)`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.MultiKey`: factor-`nKeys` shared-salt
   multi-key hybrid reduction using the lazy probabilistic adapter `mkToSingleLazy`
-  (`bfrom_saltedKhPrfMk_le`).
+  (`bfrom_saltedKhPrfMk_of_ddh_le`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed`: hashed-output variant
   `saltedKhPrfHashed`, query bounds, slice-decomposition and `patchH2` helpers, and unconditional
   `T = 0` bound (`P / |Salt|`).

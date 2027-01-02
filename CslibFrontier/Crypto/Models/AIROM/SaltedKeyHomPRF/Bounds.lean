@@ -107,34 +107,6 @@ public theorem airom_saltedKhPrf_zero_le_of_ddh_le {m : ℕ} {g : G}
   simp only [Nat.cast_zero, zero_div, mul_zero, zero_add] at h
   exact h.trans (mul_le_mul_of_nonneg_left hDDH (by positivity))
 
-/-- Unconditional zero-RO-query (`T = 0`) `(S, 0)`-`AI-ROM` single-key PRF bound. -/
-public theorem airom_saltedKhPrf_zero_ro_le {S m P : ℕ}
-    (A : SaltedKhPrfAdversary Salt X G State S) (hA : A.IsQueryBounded 0)
-    (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
-    (Game.advantage (saltedKhPrfRealGame (q := q) m A) (saltedKhPrfIdealGame m A) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) +
-        2 * Real.log 2 * ((S : ℝ) + slack) * (m : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-slack) := by
-  rw [saltedKhPrfRealGame, saltedKhPrfIdealGame]
-  simpa only [mul_zero, zero_add] using
-    airom_to_bfrom_distinguish_of_le (saltedKhPrfRealExperiment (q := q) m)
-      (saltedKhPrfIdealExperiment m)
-      (fun _ hB => by simpa using isQueryBounded_saltedKhPrfRealExperiment (q := q) (m := m) hB)
-      (fun _ hB => (isQueryBounded_saltedKhPrfIdealExperiment (m := m) hB).mono
-        (by omega))
-      A hA hP hslack fun O σ => bfrom_saltedKhPrf_zero_le O (hA.online_bounded σ)
-
-/-- Unconditional pure-ROM zero-RO-query (`S = 0, T = 0`) single-key PRF bound: `1 / q`. -/
-public theorem airom_saltedKhPrf_zero_ro_zero_advice_le {m : ℕ}
-    (A : SaltedKhPrfAdversary Salt X G State 0) (hA : A.IsQueryBounded 0) :
-    (Game.advantage (saltedKhPrfRealGame (q := q) m A) (saltedKhPrfIdealGame m A) : ℝ) ≤
-      1 / (q : ℝ) := by
-  rw [saltedKhPrfRealGame, saltedKhPrfIdealGame,
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
-  simpa only [Nat.cast_zero, zero_div, zero_add] using
-    bfrom_saltedKhPrf_zero_le (q := q) (P := 0) ⟨∅, le_rfl, fun _ => 0⟩
-      (hA.online_bounded Fin.elim0)
-
 /-- Intermediate reduction step (`#25914`): concrete `(S, T)`-`AI-ROM` related-key PRF bound
 (against the homomorphically shifted ideal oracle `f x + delta * H (a, x)`) conditioned on
 `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for `rkToSingle`. -/
@@ -154,7 +126,7 @@ public theorem airom_saltedKhPrfRk_le_of_ddh_le {S m T P : ℕ} {g : G}
     (saltedKhPrfRkIdealExperiment m)
     (fun _ hB => isQueryBounded_saltedKhPrfRkRealExperiment hB)
     (fun _ hB => isQueryBounded_saltedKhPrfRkIdealExperiment hB)
-    A hA hP hslack fun O σ => bfrom_saltedKhPrfRk_le hg O (A.online σ) (hDDH O σ)
+    A hA hP hslack fun O σ => bfrom_saltedKhPrfRk_of_ddh_le hg O (A.online σ) (hDDH O σ)
 
 /-- Intermediate reduction step (`#25914`): junk-free pure-ROM (`S = 0`) related-key PRF bound
 (against the homomorphically shifted ideal oracle `f x + delta * H (a, x)`). -/
@@ -174,7 +146,7 @@ public theorem airom_saltedKhPrfRk_zero_le_of_ddh_le {m : ℕ} {g : G}
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
   simpa only [Nat.cast_zero, zero_div, mul_zero, zero_add] using
-    bfrom_saltedKhPrfRk_le (P := 0) (m := m) hg ⟨∅, le_rfl, fun _ => 0⟩
+    bfrom_saltedKhPrfRk_of_ddh_le (P := 0) (m := m) hg ⟨∅, le_rfl, fun _ => 0⟩
       (A.online Fin.elim0) hDDH
 
 /-- Intermediate reduction step (`#25914`): concrete `(S, T)`-`AI-ROM` shared-salt `nKeys`-key
@@ -201,7 +173,7 @@ public theorem airom_saltedKhPrfMk_le_of_ddh_le {S m T P : ℕ} {g : G}
     (saltedKhPrfMkIdealExperiment (q := q) m)
     (fun _ hB => isQueryBounded_saltedKhPrfMkRealExperiment hB)
     (fun _ hB => (isQueryBounded_saltedKhPrfMkIdealExperiment hB).mono (Nat.le_add_right _ _))
-    A hA hP hslack fun O σ => bfrom_saltedKhPrfMk_le hg O (A.online σ) (hDDH O σ)
+    A hA hP hslack fun O σ => bfrom_saltedKhPrfMk_of_ddh_le hg O (A.online σ) (hDDH O σ)
 
 /-- Intermediate reduction step (`#25914`): junk-free pure-ROM (`S = 0`) shared-salt multi-key
 PRF bound conditioned on DDH for `mkToSingleLazy`. -/
@@ -222,7 +194,7 @@ public theorem airom_saltedKhPrfMk_zero_le_of_ddh_le {m : ℕ} {g : G}
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
   simpa only [Nat.cast_zero, zero_div, mul_zero, zero_add] using
-    bfrom_saltedKhPrfMk_le (P := 0) hg ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0) hDDH
+    bfrom_saltedKhPrfMk_of_ddh_le (P := 0) hg ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0) hDDH
 
 /-- Unconditional concrete `(S, T)`-`AI-ROM` bound for hashed-output `saltedKhPrfHashed`. -/
 public theorem airom_saltedKhPrfHashed_le [DecidableEq G] {S m T P : ℕ}
@@ -255,6 +227,50 @@ public theorem airom_saltedKhPrfHashed_zero_le [DecidableEq G] {m T : ℕ}
     bfrom_saltedKhPrfHashed_le (q := q) (P := 0) (m := m) ⟨∅, le_rfl, fun _ => 0⟩
       (hA.online_bounded Fin.elim0)
 
+end Concrete
+
+section ZeroRO
+
+variable {q : ℕ} {Salt X G State : Type}
+  [Fact q.Prime] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [MulAction (ZMod q) G]
+
+/-- Unconditional zero-RO-query (`T = 0`) `(S, 0)`-`AI-ROM` single-key PRF bound. -/
+public theorem airom_saltedKhPrf_zero_ro_le {S m P : ℕ}
+    (A : SaltedKhPrfAdversary Salt X G State S) (hA : A.IsQueryBounded 0)
+    (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (Game.advantage (saltedKhPrfRealGame (q := q) m A) (saltedKhPrfIdealGame m A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) +
+        2 * Real.log 2 * ((S : ℝ) + slack) * (m : ℝ) / (P : ℝ) + (2 : ℝ) ^ (-slack) := by
+  rw [saltedKhPrfRealGame, saltedKhPrfIdealGame]
+  simpa only [mul_zero, zero_add] using
+    airom_to_bfrom_distinguish_of_le (saltedKhPrfRealExperiment (q := q) m)
+      (saltedKhPrfIdealExperiment m)
+      (fun _ hB => by simpa using isQueryBounded_saltedKhPrfRealExperiment (q := q) (m := m) hB)
+      (fun _ hB => (isQueryBounded_saltedKhPrfIdealExperiment (m := m) hB).mono
+        (by omega))
+      A hA hP hslack fun O σ => bfrom_saltedKhPrf_zero_le O (hA.online_bounded σ)
+
+/-- Unconditional pure-ROM zero-RO-query (`S = 0, T = 0`) single-key PRF bound: `1 / q`. -/
+public theorem airom_saltedKhPrf_zero_ro_zero_advice_le {m : ℕ}
+    (A : SaltedKhPrfAdversary Salt X G State 0) (hA : A.IsQueryBounded 0) :
+    (Game.advantage (saltedKhPrfRealGame (q := q) m A) (saltedKhPrfIdealGame m A) : ℝ) ≤
+      1 / (q : ℝ) := by
+  rw [saltedKhPrfRealGame, saltedKhPrfIdealGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary G) Fin.elim0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary G) Fin.elim0]
+  simpa only [Nat.cast_zero, zero_div, zero_add] using
+    bfrom_saltedKhPrf_zero_le (q := q) (P := 0) ⟨∅, le_rfl, fun _ => Classical.arbitrary G⟩
+      (hA.online_bounded Fin.elim0)
+
+end ZeroRO
+
+section HashedZeroRO
+
+variable {q : ℕ} {Salt X G State : Type}
+  [NeZero q] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
+
 /-- Unconditional zero-RO-query (`T = 0`) `(S, 0)`-`AI-ROM` bound for hashed-output
 `saltedKhPrfHashed`. -/
 public theorem airom_saltedKhPrfHashed_zero_ro_le [DecidableEq G] {S m P : ℕ}
@@ -284,13 +300,13 @@ public theorem airom_saltedKhPrfHashed_zero_ro_zero_advice_eq_zero [DecidableEq 
   have h : (Game.advantage (saltedKhPrfHashedRealGame (q := q) m A)
       (saltedKhPrfHashedIdealGame m A) : ℝ) ≤ 0 := by
     rw [saltedKhPrfHashedRealGame, saltedKhPrfHashedIdealGame,
-      airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0,
-      airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+      airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary G) Fin.elim0,
+      airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => Classical.arbitrary G) Fin.elim0]
     simpa only [Nat.cast_zero, zero_div] using
-      bfrom_saltedKhPrfHashed_zero_le (q := q) (P := 0) ⟨∅, le_rfl, fun _ => 0⟩
+      bfrom_saltedKhPrfHashed_zero_le (q := q) (P := 0) ⟨∅, le_rfl, fun _ => Classical.arbitrary G⟩
         (hA.online_bounded Fin.elim0)
   exact le_antisymm h (NNReal.coe_nonneg _)
 
-end Concrete
+end HashedZeroRO
 
 end Cslib.Crypto.AIROM.SaltedKeyHomPRF

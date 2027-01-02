@@ -22,7 +22,6 @@ register_result "airom-salted-key-hom-prf-defs" where
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_add,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_zero,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_mul,
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_offset,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_sum,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_linearCombo,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrf_neg,
@@ -42,7 +41,7 @@ register_result "airom-salted-key-hom-prf-defs" where
   scope := "Library-original formalization of the salted random-oracle key-homomorphic PRF \
     saltedKhPrf H a k x = k * H (a, x) over an additive ZMod q-module G (weakening algebraic \
     typeclasses to AddCommMonoid / Module where negation is unused). Proves exact additive, \
-    multiplicative, offset, sum, threshold linear-combination, negation, subtraction, \
+    multiplicative, sum, threshold linear-combination, negation, subtraction, \
     key-rotation, and BLMR13 proxy re-encryption homomorphisms, plus adaptive single-key, \
     related-key (ideal oracle returns f x + delta * H (a, x), not independent random functions \
     per offset), and shared-salt multi-key experiments and tight query bounds."
@@ -71,7 +70,7 @@ register_result "airom-salted-key-hom-prf-rk-bfrom" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le
+    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_of_ddh_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_rkToSingle
@@ -89,7 +88,7 @@ register_result "airom-salted-key-hom-prf-mk-bfrom" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_le
+    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_of_ddh_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_mkToSingleLazy
@@ -176,7 +175,8 @@ register_result "airom-salted-key-hom-prf-asymptotic" where
   scope := "Sharp Filter.Eventually Negligible lifts at a single balanced budget family P_d(n) \
     for single-key, related-key, shared-salt multi-key (via lazy mkToSingleLazy), and \
     hashed-output salted KH-PRFs. negligible_airom_saltedKhPrfHashed is unconditional assuming \
-    Negligible (1 / |G n|) and Negligible (1 / q n). The three DDH-conditioned unhashed lifts \
+    only Negligible (1 / q n) (a nontrivial ZMod (q n)-module G n has |G n| >= q n, and trivial \
+    G n makes the real and ideal games coincide). The three DDH-conditioned unhashed lifts \
     are intermediate reduction steps without an adversary efficiency class (issue #25914). Closed \
     T = 1 concrete (ZMod 17, constant-output adversary with P = 512) and asymptotic (prime-order \
     ZMod (p n)) non-vacuity witnesses appear in Asymptotic.lean."

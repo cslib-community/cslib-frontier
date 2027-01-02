@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
 import CslibFrontier.Tactic.Negligible
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -128,14 +129,77 @@ private theorem negligible_airom_balanced_ddh {q : ℕ → ℕ} {Salt : ℕ → 
     simpa only [polyK, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_mul, NNReal.coe_ofNat]
       using balanced_ddh_step_le (k := k n) (NNReal.coe_nonneg (eps_ddh d n)) (hpn (by omega))
 
+/-- Over a trivial group, the real hashed-output loop evaluates like any table loop. -/
+private theorem eval_hashedRealLoop_eq_tableLoop_of_subsingleton {q : ℕ} {Salt X G State : Type}
+    [Subsingleton G] [SMul (ZMod q) G] (a : Salt) (k : ZMod q) (f : X → G)
+    (H : SaltedKhPrfHashedDomain Salt X G → G) (B : SaltedKhPrfHashedOnline Salt X G State) :
+    ∀ (rem : ℕ) (st : Option (State × G)),
+      ProbComp.eval ((saltedKhPrfHashedRealLoop a k B rem st).run fun p => pure (H p)) =
+      ProbComp.eval ((saltedKhPrfHashedTableLoop a f B rem st).run fun p => pure (H p))
+  | 0, _ => rfl
+  | rem' + 1, st => by
+    rw [saltedKhPrfHashedRealLoop, saltedKhPrfHashedTableLoop, run_bind, run_bind,
+      ProbComp.eval_bind, ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun resp => ?_)
+    cases resp with
+    | guess _ => rfl
+    | eval x st' =>
+      simp only [run_bind, run_query, pure_bind]
+      rw [Subsingleton.elim (H (a, x, some (k • H (a, x, none)))) (f x)]
+      exact eval_hashedRealLoop_eq_tableLoop_of_subsingleton a k f H B rem' (some (st', f x))
+
+/-- Over a trivial group `G`, the real and ideal hashed-output `AI-ROM` games coincide. -/
+private theorem advantage_saltedKhPrfHashed_eq_zero_of_subsingleton {q : ℕ}
+    {Salt X G State : Type} [NeZero q] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [DecidableEq G] [SMul (ZMod q) G]
+    (hG : Subsingleton G) {S m : ℕ} (A : SaltedKhPrfHashedAdversary Salt X G State S) :
+    Game.advantage (saltedKhPrfHashedRealGame (q := q) m A) (saltedKhPrfHashedIdealGame m A) =
+      0 := by
+  obtain ⟨f₀⟩ : Nonempty (X → G) := inferInstance
+  have hsub : ∀ (μ : PMF (X → G)) (F : (X → G) → PMF Bool), μ.bind F = F f₀ := fun μ F => by
+    rw [show F = fun _ => F f₀ from funext fun f => by rw [Subsingleton.elim f f₀],
+      PMF.bind_const]
+  have h : saltedKhPrfHashedRealGame (q := q) m A = saltedKhPrfHashedIdealGame m A := by
+    simp only [saltedKhPrfHashedRealGame, saltedKhPrfHashedIdealGame, airomGame,
+      saltedKhPrfHashedRealExperiment, saltedKhPrfHashedIdealExperiment, run_bind, run_sample,
+      ProbComp.eval_bind]
+    refine congrArg (PMF.bind _) (funext fun H => congrArg (PMF.bind _) (funext fun a => ?_))
+    rw [hsub]
+    exact (congrArg (PMF.bind _) (funext fun k =>
+      eval_hashedRealLoop_eq_tableLoop_of_subsingleton a k f₀ H _ m none)).trans
+        (PMF.bind_const _ _)
+  rw [h, Game.advantage_self]
+
+/-- A nontrivial `ZMod q`-vector space has at least `q` elements. -/
+private theorem le_card_of_not_subsingleton {q : ℕ} {G : Type} [Fact q.Prime] [Fintype G]
+    [AddCommGroup G] [Module (ZMod q) G] (hG : ¬Subsingleton G) : q ≤ Fintype.card G := by
+  have := not_subsingleton_iff_nontrivial.mp hG
+  obtain ⟨v, hv⟩ := exists_ne (0 : G)
+  have hinj : Function.Injective fun k : ZMod q => k • v := fun k k' (h : k • v = k' • v) => by
+    by_contra hne
+    have hne' : k - k' ≠ 0 := sub_ne_zero.mpr hne
+    have h0 : (k - k') • v = 0 := by rw [sub_smul, h, sub_self]
+    apply hv
+    rw [← one_smul (ZMod q) v, ← inv_mul_cancel₀ hne', mul_smul, h0, smul_zero]
+  calc q = Fintype.card (ZMod q) := (ZMod.card q).symm
+    _ ≤ Fintype.card G := Fintype.card_le_of_injective _ hinj
+
+/-- For a nontrivial `ZMod q`-vector space `G`, `r / |G| ≤ r / q`. -/
+private theorem natCast_div_card_le_div_of_not_subsingleton {q : ℕ} {G : Type} [Fact q.Prime]
+    [Fintype G] [AddCommGroup G] [Module (ZMod q) G] (hG : ¬Subsingleton G) (r : ℕ) :
+    (r : ℝ) / (Fintype.card G : ℝ) ≤ (r : ℝ) / (q : ℝ) :=
+  div_le_div_of_nonneg_left (Nat.cast_nonneg _)
+    (by exact_mod_cast (Fact.out : q.Prime).pos)
+    (by exact_mod_cast le_card_of_not_subsingleton hG)
+
 section Asymptotic
 
 variable {q nKeys : ℕ → ℕ} {Salt X G State : ℕ → Type}
+  [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
   [∀ n, Fact (q n).Prime]
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
   [∀ n, Fintype (X n)] [∀ n, DecidableEq (X n)]
   [∀ n, Fintype (G n)] [∀ n, Nonempty (G n)]
-  [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)]
 
 omit [∀ n, DecidableEq (Salt n)] [∀ n, Nonempty (Salt n)] in
 private theorem negligible_airom_unit_ddh {S m T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0}
@@ -303,7 +367,6 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
     {S m T : ℕ → ℕ}
     (hm : PolynomiallyBounded m) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hG : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0))
     (hq : Negligible fun n => (1 : ℝ≥0) / (q n : ℝ≥0))
     (A : ∀ n, SaltedKhPrfHashedAdversary (Salt n) (X n) (G n) (State n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) :
@@ -313,19 +376,14 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
   let polyR : ℕ → ℕ := fun n => (m n + 1) * T n
   have hpolyR : PolynomiallyBounded polyR := by fun_prop
   let ε : ℕ → ℕ → ℝ≥0 := fun _ n =>
-    (polyR n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) + (polyR n : ℝ≥0) / (q n : ℝ≥0)
+    (polyR n : ℝ≥0) / (q n : ℝ≥0) + (polyR n : ℝ≥0) / (q n : ℝ≥0)
   have hε : ∀ d, Negligible (ε d) := fun _ => by
-    have h1 : Negligible fun n => (polyR n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) := by
-      have hle : ∀ n, (polyR n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) ≤
-          (polyR n : ℝ≥0) * ((1 : ℝ≥0) / (Fintype.card (G n) : ℝ≥0)) := fun _ => by
-        simp [div_eq_mul_inv]
-      negligible using hle
     have h2 : Negligible fun n => (polyR n : ℝ≥0) / (q n : ℝ≥0) := by
       have hle : ∀ n, (polyR n : ℝ≥0) / (q n : ℝ≥0) ≤
           (polyR n : ℝ≥0) * ((1 : ℝ≥0) / (q n : ℝ≥0)) := fun _ => by
         simp [div_eq_mul_inv]
       negligible using hle
-    exact h1.add h2
+    exact h2.add h2
   refine negligible_of_airom_poly
     (T_exp := fun n => (m n + 1) * T n + 2 * m n + 1)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0)) (ε := ε) (c := 1)
@@ -337,10 +395,19 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
         (Game.advantage (saltedKhPrfHashedRealGame (q := q n) (m n) B)
           (saltedKhPrfHashedIdealGame (m n) B) : ℝ) ≤ (ε 0 n : ℝ) := by
       rintro _ rfl B hBq
-      simpa only [ε, polyR, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast] using
-        airom_saltedKhPrfHashed_zero_le B hBq
+      by_cases hGn : Subsingleton (G n)
+      · rw [advantage_saltedKhPrfHashed_eq_zero_of_subsingleton hGn, NNReal.coe_zero]
+        exact NNReal.coe_nonneg _
+      have hbd := airom_saltedKhPrfHashed_zero_le (q := q n) (m := m n) B hBq
+      have hcard := natCast_div_card_le_div_of_not_subsingleton (q := q n) hGn ((m n + 1) * T n)
+      simp only [ε, polyR, NNReal.coe_add, NNReal.coe_div, NNReal.coe_natCast]
+      linarith
     simpa only [NNReal.coe_one, one_mul] using hz (S n) hS0 (A n) hAn
   · filter_upwards [hA] with n hAn hSpos
+    by_cases hGn : Subsingleton (G n)
+    · simp only [advantage_saltedKhPrfHashed_eq_zero_of_subsingleton hGn, NNReal.coe_zero]
+      positivity
+    have hcard := natCast_div_card_le_div_of_not_subsingleton (q := q n) hGn ((m n + 1) * T n)
     have hbd := airom_saltedKhPrfHashed_le (q := q n) (m := m n)
       (P := (n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + 2 * m n + 1))
       (A n) hAn (Nat.succ_le_of_lt (by positivity))
@@ -349,7 +416,7 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
       ((m n + 1) * T n + 2 * m n + 1)
       ((n + 1) ^ (d + 1) * (S n + n + 1) * ((m n + 1) * T n + 2 * m n + 1)) (Nat.le_succ _)
     simp only [NNReal.coe_one, one_mul, ε, polyR]
-    push_cast at hbd h4 ⊢
+    push_cast at hbd h4 hcard ⊢
     linarith
 
 end Asymptotic

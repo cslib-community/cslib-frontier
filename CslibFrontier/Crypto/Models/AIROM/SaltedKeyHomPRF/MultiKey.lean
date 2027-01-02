@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.DDH
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.MultiKeyLazyAux
+import CslibFrontier.Tactic.GameHop.HybridStep
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -16,14 +17,14 @@ import Mathlib.Tactic.Ring
 # Shared-Salt Multi-Key Hybrid `BF-ROM` Reduction for Salted Key-Homomorphic PRFs
 
 Proves a factor-`nKeys` hybrid reduction from shared-salt `nKeys`-key PRF security to
-`saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` (`bfrom_saltedKhPrfMk_le`) in the
+`saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` (`bfrom_saltedKhPrfMk_of_ddh_le`) in the
 `(P, T)`-`BF-ROM`.
 
 The hybrid adapter `mkToSingleLazy` samples the non-challenge keys `k` inside the online callback
 and lazily samples entries for keys `i < j` into a finite association list of length at most `m`,
 avoiding any worst-case universal quantification over exponential-size function tables `f`.
 
-**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfMk_le`
+**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfMk_of_ddh_le`
 conditions directly on the proof-built `BF-ROM` DDH target games for `mkToSingleLazy` without an
 adversary efficiency class or reduction efficiency certificate (tracked in `#25914`).
 
@@ -38,7 +39,7 @@ adversary efficiency class or reduction efficiency certificate (tracked in `#259
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_mkToSingleLazy`: `(m + 1) * T + m` queries
   per round.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_le`: concrete factor-`nKeys`
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_of_ddh_le`: concrete factor-`nKeys`
   shared-salt multi-key hybrid `BF-ROM` bound conditioned on DDH for `mkToSingleLazy`.
 -/
 
@@ -227,7 +228,7 @@ private theorem bfrom_saltedKhPrfMk_le_sum_single [NeZero q]
       run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))
   rw [← h0, ← hL]
-  refine (advantage_telescope_le (mkHyb (q := q) O m B) nKeys).trans_eq
+  refine (Game.coe_advantage_hybrid_le_fin_sum (mkHyb (q := q) O m B) nKeys).trans_eq
     (Finset.sum_congr rfl fun j _ => ?_)
   have hr := mkHyb_eq_single (q := q) (m := m) j.isLt true O B
   have hi := mkHyb_eq_single (q := q) (m := m) j.isLt false O B
@@ -237,7 +238,7 @@ private theorem bfrom_saltedKhPrfMk_le_sum_single [NeZero q]
 /-- Intermediate reduction step (`#25914`): concrete shared-salt `nKeys`-key hybrid `BF-ROM`
 bound conditioned on `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for the lazy
 probabilistic adapter `mkToSingleLazy` (no worst-case universal quantification over `k` or `f`). -/
-public theorem bfrom_saltedKhPrfMk_le [Fact q.Prime]
+public theorem bfrom_saltedKhPrfMk_of_ddh_le [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]
     {P m : ℕ} {g : G} (hg : Function.Bijective fun k : ZMod q => k • g)

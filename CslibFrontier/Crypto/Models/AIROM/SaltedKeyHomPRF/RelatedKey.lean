@@ -21,7 +21,7 @@ security and `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` in the `(P, T)
 independent random functions per key offset `k + delta` as in the Bellare-Kohno RKA-PRF ideal
 model.
 
-**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfRk_le`
+**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfRk_of_ddh_le`
 conditions directly on the proof-built `BF-ROM` DDH target games for `rkToSingle` without an
 adversary efficiency class or reduction efficiency certificate (tracked in `#25914`).
 
@@ -34,7 +34,7 @@ adversary efficiency class or reduction efficiency certificate (tracked in `#259
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_rkToSingle`: adds at most one random-oracle
   query per round.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le`: concrete `(P, T)`-`BF-ROM`
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_of_ddh_le`: concrete `(P, T)`-`BF-ROM`
   related-key PRF bound conditioned on `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for
   `rkToSingle`.
 -/
@@ -182,7 +182,7 @@ private theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q)
 /-- Intermediate reduction step (`#25914`): concrete `(P, T)`-`BF-ROM` related-key PRF bound
 (against the homomorphically shifted ideal oracle `f x + delta * H (a, x)`) conditioned on
 `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for `rkToSingle`. -/
-public theorem bfrom_saltedKhPrfRk_le [Fact q.Prime]
+public theorem bfrom_saltedKhPrfRk_of_ddh_le [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]
     {P m : ℕ} {g : G} (hg : Function.Bijective fun k : ZMod q => k • g)
