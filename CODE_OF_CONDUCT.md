@@ -10,4 +10,4 @@ As maintainers, we’ll hear people out and step aside when we have a conflict o
 We may ask people to leave for serious or repeated misconduct.
 You can ask an uninvolved maintainer to take a second look.
 
-**Please don’t make us write a rule about you.**
+**Please don’t make us write a rule inspired by you.**
