@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Complexity.Problems.USAT
 public import CslibFrontier.Foundations.Data.BitString.WordCount
-public import CslibFrontier.Languages.Probabilistic.Iteration
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
 public import CslibFrontier.Probability.BitString.AffineHash
 public import CslibFrontier.Probability.UniformNat

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
