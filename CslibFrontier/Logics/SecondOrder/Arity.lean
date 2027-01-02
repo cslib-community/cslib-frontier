@@ -16,7 +16,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Log
 
 /-!
-# Parity of a relation needs relation variables of the same arity
+# Parity of a relation needs relation variables of at least the same arity
 
 Let `P` be a relation symbol of arity `k + 1`. **Ajtai's theorem** [Ajtai1983] says that no
 existential second-order sentence whose relation variables have arity at most `k` holds in exactly
@@ -30,12 +30,14 @@ those finite structures in which `P` has an even number of tuples. Two forms are
 * `Cslib.Logic.ESO.not_forall_realize_iff_even_card` is the form over all finite structures of
   [Fagin, Theorem 7.5, p. 25][Fagin1993] and [Libkin, Exercise 9.13(b), p. 176][Libkin2004].
 
-Ajtai says "not weakly `Σ¹₁`": no sentence is right for infinitely many interpretations of the
-other symbols (p. 4). A sentence uses finitely many symbols, and these have finitely many
-interpretations on `n` elements, so this means that every sentence is wrong for all large `n` and
-every interpretation. His relation variables have arity exactly `k ≥ 1`. Here the arity is at most
-`k`, and `k = 0` is allowed. The positive half of his theorem, that relation variables of arity
-`k + 1` suffice for `k ≥ 1`, is not proved here.
+Ajtai states the theorem for a `k`-ary `P` with `k > 1`: "`|P|` is even" is "not weakly
+`Σ¹_{1,k-1}` or `Π¹_{1,k-1}`". Here `P` has arity `k + 1`, so his index is shifted by one. "Not
+weakly" means that no sentence is right for infinitely many interpretations of the other symbols
+(p. 4). A sentence uses finitely many symbols, and these have finitely many interpretations on `n`
+elements, so every sentence is wrong for all large `n` and every interpretation. In the notation of
+this file, his relation variables have arity exactly `k ≥ 1`. Here the arity is at most `k`, and
+`k = 0` is allowed. The positive half of his theorem, that relation variables of arity `k + 1`
+suffice for `k ≥ 1`, is not proved here.
 
 The arity of `P` must be positive. For a symbol `P` of arity `0` no relation variable has smaller
 arity, but the first-order sentence `¬ P` says that `P` has an even number of tuples. An example in
@@ -43,9 +45,10 @@ this file checks this.
 
 ## Proof
 
-The plan is Ajtai's (p. 14), with a different circuit bound. Fix a sentence with `v` relation
-variables and a universe of `n` elements. To choose the relations is to guess at most `v n ^ k`
-bits. The first-order part is then a formula of constant depth and polynomial size that reads the
+The plan is Ajtai's (p. 14), with a bound for nondeterministic circuits in place of his Theorem 1.2′
+on the sets that a first-order sentence defines (p. 13). Fix a sentence with `v` relation variables
+and a universe of `n` elements. To choose the relations is to guess at most `v n ^ k` bits. The
+first-order part is then a formula of constant depth and polynomial size that reads the
 `n ^ (k + 1)` facts about `P` and the guessed bits, because the other symbols are fixed
 (`Cslib.Circuits.Boolean.ModelChecking.exists_formula_existsGuess_iff_realize`). A circuit of this
 kind for the parity of `m` bits needs at least `m / (log m) ^ O(1)` guessed bits
@@ -82,12 +85,12 @@ open Cslib.Logic.FO (Atom)
 variable {L : Language} {k : ℕ}
 
 /-- **Ajtai's theorem, negative half** ([Ajtai, Theorem 2.1(A), p. 14][Ajtai1983]): parity of a
-`(k + 1)`-ary relation needs relation variables of arity `k + 1`, whatever the other relations are.
-Let `P` be a relation symbol of arity `k + 1` in a language `L`, and let `Φ` be an existential
-second-order sentence of `L` whose relation variables have arity at most `k`. For all large `n` and
-every structure `N` on `Fin n`, one can change the interpretation of `P` in `N` and obtain a
-structure `A` on which `Φ` gives the wrong answer to the question whether the number of tuples of
-`P` is congruent to `b` modulo `2`.
+`(k + 1)`-ary relation needs a relation variable of arity at least `k + 1`, whatever the other
+relations are. Let `P` be a relation symbol of arity `k + 1` in a language `L`, and let `Φ` be an
+existential second-order sentence of `L` whose relation variables have arity at most `k`. For all
+large `n` and every structure `N` on `Fin n`, one can change the interpretation of `P` in `N` and
+obtain a structure `A` on which `Φ` gives the wrong answer to the question whether the number of
+tuples of `P` is congruent to `b` modulo `2`.
 
 For `b = 0` this says that `Φ` does not define "`P` has an even number of tuples". The case `b = 1`
 is the same statement for universal second-order sentences, because these are the negations of the
