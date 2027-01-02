@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 public import Mathlib.Probability.CDF
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import CslibFrontier.Foundations.Probability.Gaussian.Correlated
-import CslibFrontier.Foundations.Probability.Gaussian.Real
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -26,12 +25,12 @@ Third layer of the Online SGD order-parameter ODE limit stack tracked in #25617 
 [GoldtAdvaniSaxeKrzakalaZdeborova2019] for the local-field integral reductions and closed-form
 activations (no specific theorem number or locator claimed).
 
-The macroscopic generalization error `genErrorOP` and ODE drift `driftField` reduce to low-
-dimensional centered Gaussian expectations `gaussI2`, `gaussJ2`, `gaussI3`, and `gaussI4` over
-principal submatrices of `opCov m`. We prove exact closed forms for sign, Heaviside, and
-sigmoidal `erf` activations:
+The macroscopic generalization error `genErrorOP` and second-layer ODE drift `driftV` reduce to
+pairwise centered `2D` Gaussian expectations `gaussI2` over `2 × 2` principal submatrices of
+`opCov m` (note that the derivative-product integral `J₂(g', C)` is simply `gaussI2 g' C`). We
+prove exact closed forms for sign, Heaviside, and sigmoidal `erf` activations:
 
-* **Sign and Heaviside (`signAct`, `heavisideAct`):** `gaussI2_signAct` and `gaussJ2_heavisideAct`
+* **Sign and Heaviside (`signAct`, `heavisideAct`):** `gaussI2_signAct` and `gaussI2_heavisideAct`
   via Sheppard's formula (`CslibFrontier.Foundations.Probability.Gaussian.Correlated`).
 * **Sigmoidal erf (`erfAct x = 2 Φ(x) - 1`):** `gaussI2_erfAct`, `genErrorOP_erfAct`, and
   `driftV_erfAct` on the entire PSD cone via the probabilistic representation
@@ -39,11 +38,10 @@ sigmoidal `erf` activations:
 
 ## Main definitions and results
 
-* `gaussI2`, `gaussJ2`, `gaussI3`, `gaussI4` and marginal reductions `integral_eq_gaussI2`,
-  `integral_eq_gaussI3`, `integral_eq_gaussI4`, `genErrorOP_eq_sum_gaussI2`,
+* `gaussI2` and marginal reductions `integral_eq_gaussI2`, `genErrorOP_eq_sum_gaussI2`,
   `driftV_eq_sum_gaussI2`.
 * `signAct`, `heavisideAct`, `erfAct`, `erfI2`, and closed-form theorems `gaussI2_signAct`,
-  `gaussJ2_heavisideAct`, `gaussI2_erfAct`, `genErrorOP_erfAct`, `driftV_erfAct`.
+  `gaussI2_heavisideAct`, `gaussI2_erfAct`, `genErrorOP_erfAct`, `driftV_erfAct`.
 
 ## References
 
@@ -58,47 +56,22 @@ public noncomputable section
 
 namespace Cslib.MachineLearning.OnlineSGD
 
-open Matrix MeasureTheory ProbabilityTheory Real Set Filter
+open Matrix MeasureTheory ProbabilityTheory Real Set
 open Cslib.ForMathlib.ProbabilityTheory
-open scoped BigOperators NNReal Topology
+open scoped BigOperators
 
 /-! ## 1. Canonical Local-Field Integrals and Marginal Reductions -/
 
 section CanonicalIntegrals
 
-/-- Canonical `2D` local-field integral `I₂(g, C) = 𝔼_{z ∼ 𝒩(0, C)}[g(z₀) g(z₁)]`. -/
+/-- Canonical `2D` local-field integral `I₂(g, C) = 𝔼_{z ∼ 𝒩(0, C)}[g(z₀) g(z₁)]`.
+The derivative-product integral `J₂(g', C)` is `gaussI2 g' C`. -/
 def gaussI2 (g : ℝ → ℝ) (C : Matrix (Fin 2) (Fin 2) ℝ) : ℝ :=
   ∫ z : Fin 2 → ℝ, g (z 0) * g (z 1) ∂gaussianVec C
 
 /-- Defining equation of `gaussI2`. -/
 theorem gaussI2_def (g : ℝ → ℝ) (C : Matrix (Fin 2) (Fin 2) ℝ) :
     gaussI2 g C = ∫ z : Fin 2 → ℝ, g (z 0) * g (z 1) ∂gaussianVec C := by rfl
-
-/-- Canonical `2D` derivative-product integral `J₂(g', C) = 𝔼_{z ∼ 𝒩(0, C)}[g'(z₀) g'(z₁)]`. -/
-def gaussJ2 (g' : ℝ → ℝ) (C : Matrix (Fin 2) (Fin 2) ℝ) : ℝ :=
-  ∫ z : Fin 2 → ℝ, g' (z 0) * g' (z 1) ∂gaussianVec C
-
-/-- Defining equation of `gaussJ2`. -/
-theorem gaussJ2_def (g' : ℝ → ℝ) (C : Matrix (Fin 2) (Fin 2) ℝ) :
-    gaussJ2 g' C = ∫ z : Fin 2 → ℝ, g' (z 0) * g' (z 1) ∂gaussianVec C := by rfl
-
-/-- Canonical `3D` local-field integral `I₃(g, g', C) = 𝔼_{z ∼ 𝒩(0, C)}[g'(z₀) z₁ g(z₂)]`. -/
-def gaussI3 (g g' : ℝ → ℝ) (C : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
-  ∫ z : Fin 3 → ℝ, g' (z 0) * z 1 * g (z 2) ∂gaussianVec C
-
-/-- Defining equation of `gaussI3`. -/
-theorem gaussI3_def (g g' : ℝ → ℝ) (C : Matrix (Fin 3) (Fin 3) ℝ) :
-    gaussI3 g g' C = ∫ z : Fin 3 → ℝ, g' (z 0) * z 1 * g (z 2) ∂gaussianVec C := by rfl
-
-/-- Canonical `4D` local-field integral
-`I₄(g, g', C) = 𝔼_{z ∼ 𝒩(0, C)}[g'(z₀) g'(z₁) g(z₂) g(z₃)]`. -/
-def gaussI4 (g g' : ℝ → ℝ) (C : Matrix (Fin 4) (Fin 4) ℝ) : ℝ :=
-  ∫ z : Fin 4 → ℝ, g' (z 0) * g' (z 1) * g (z 2) * g (z 3) ∂gaussianVec C
-
-/-- Defining equation of `gaussI4`. -/
-theorem gaussI4_def (g g' : ℝ → ℝ) (C : Matrix (Fin 4) (Fin 4) ℝ) :
-    gaussI4 g g' C =
-      ∫ z : Fin 4 → ℝ, g' (z 0) * g' (z 1) * g (z 2) * g (z 3) ∂gaussianVec C := by rfl
 
 /-- Marginal reduction of a `2`-coordinate expectation under `gaussianVec C` to `gaussI2`. -/
 theorem integral_eq_gaussI2 {ι : Type*} [Fintype ι] [DecidableEq ι]
@@ -110,36 +83,6 @@ theorem integral_eq_gaussI2 {ι : Type*} [Fintype ι] [DecidableEq ι]
     integral_map (f := fun z : Fin 2 → ℝ => g (z 0) * g (z 1)) hcomp.aemeasurable
       ((hg.comp (measurable_pi_apply 0)).mul
         (hg.comp (measurable_pi_apply 1))).aestronglyMeasurable]
-  rfl
-
-/-- Marginal reduction of a `3`-coordinate expectation under `gaussianVec C` to `gaussI3`. -/
-theorem integral_eq_gaussI3 {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {C : Matrix ι ι ℝ} (hC : C.PosSemidef) {g g' : ℝ → ℝ} (hg : Measurable g) (hg' : Measurable g')
-    (a b c : ι) :
-    ∫ z, g' (z a) * z b * g (z c) ∂gaussianVec C =
-      gaussI3 g g' (C.submatrix ![a, b, c] ![a, b, c]) := by
-  have hcomp : Measurable fun z : ι → ℝ => z ∘ ![a, b, c] :=
-    measurable_pi_iff.mpr fun k => measurable_pi_apply (![a, b, c] k)
-  rw [gaussI3_def, ← gaussianVec_comp hC ![a, b, c],
-    integral_map (f := fun z : Fin 3 → ℝ => g' (z 0) * z 1 * g (z 2)) hcomp.aemeasurable
-      (((hg'.comp (measurable_pi_apply 0)).mul (measurable_pi_apply 1)).mul
-        (hg.comp (measurable_pi_apply 2))).aestronglyMeasurable]
-  rfl
-
-/-- Marginal reduction of a `4`-coordinate expectation under `gaussianVec C` to `gaussI4`. -/
-theorem integral_eq_gaussI4 {ι : Type*} [Fintype ι] [DecidableEq ι]
-    {C : Matrix ι ι ℝ} (hC : C.PosSemidef) {g g' : ℝ → ℝ} (hg : Measurable g) (hg' : Measurable g')
-    (a b c d : ι) :
-    ∫ z, g' (z a) * g' (z b) * g (z c) * g (z d) ∂gaussianVec C =
-      gaussI4 g g' (C.submatrix ![a, b, c, d] ![a, b, c, d]) := by
-  have hcomp : Measurable fun z : ι → ℝ => z ∘ ![a, b, c, d] :=
-    measurable_pi_iff.mpr fun k => measurable_pi_apply (![a, b, c, d] k)
-  rw [gaussI4_def, ← gaussianVec_comp hC ![a, b, c, d],
-    integral_map (f := fun z : Fin 4 → ℝ => g' (z 0) * g' (z 1) * g (z 2) * g (z 3))
-      hcomp.aemeasurable
-      ((((hg'.comp (measurable_pi_apply 0)).mul (hg'.comp (measurable_pi_apply 1))).mul
-        (hg.comp (measurable_pi_apply 2))).mul
-        (hg.comp (measurable_pi_apply 3))).aestronglyMeasurable]
   rfl
 
 /-- Reduction of `genErrorOP g m` to pairwise `gaussI2` integrals over `2 × 2` submatrices. -/
@@ -369,66 +312,64 @@ theorem gaussI2_signAct {C : Matrix (Fin 2) (Fin 2) ℝ} (hC : C.PosSemidef)
   ring
 
 /-- **Orthant probability for `heavisideAct`:** for PSD `C` with positive diagonal entries,
-`J₂(heavisideAct, C) = 1 / 4 + (1 / (2 π)) arcsin (C 0 1 / √(C 0 0 * C 1 1))`. -/
-theorem gaussJ2_heavisideAct {C : Matrix (Fin 2) (Fin 2) ℝ} (hC : C.PosSemidef)
+`I₂(heavisideAct, C) = 1 / 4 + (1 / (2 π)) arcsin (C 0 1 / √(C 0 0 * C 1 1))`. -/
+theorem gaussI2_heavisideAct {C : Matrix (Fin 2) (Fin 2) ℝ} (hC : C.PosSemidef)
     (h0 : 0 < C 0 0) (h1 : 0 < C 1 1) :
-    gaussJ2 heavisideAct C =
+    gaussI2 heavisideAct C =
       (1 / 4 : ℝ) + (1 / (2 * π)) * arcsin (C 0 1 / √(C 0 0 * C 1 1)) := by
   obtain ⟨hρ, hlaw⟩ := gaussianVec_fin2_eq_map_correlatedGaussian hC h0 h1
+  have hm_h : Measurable heavisideAct :=
+    Measurable.ite measurableSet_Ioi measurable_const measurable_const
+  have hm : Measurable (fun z : Fin 2 → ℝ => heavisideAct (z 0) * heavisideAct (z 1)) :=
+    (hm_h.comp (measurable_pi_apply (0 : Fin 2))).mul
+      (hm_h.comp (measurable_pi_apply (1 : Fin 2)))
   have hm_scale : Measurable (fun p : ℝ × ℝ => ![√(C 0 0) * p.1, √(C 1 1) * p.2]) :=
     measurable_pi_iff.mpr fun k => by fin_cases k <;> fun_prop
-  have hsign0 : ∫ x, signAct x ∂gaussianReal 0 1 = 0 := by
-    have h := integral_correlatedGaussian_ite_pos_mul_ite_pos (ρ := 0) (by norm_num)
-    simp_rw [← signAct_def] at h
-    rw [correlatedGaussian_zero, integral_prod_mul, arccos_zero] at h
-    have hsq : (∫ x, signAct x ∂gaussianReal 0 1) ^ 2 = 0 := by
-      rw [sq]
-      convert h using 1
-      field_simp [pi_ne_zero]
-      ring
-    exact sq_eq_zero_iff.mp hsq
-  have hmarg (k : Fin 2) : ∫ z, signAct (z k) ∂gaussianVec C = 0 := by
-    have hmk : Measurable (fun z : Fin 2 → ℝ => signAct (z k)) :=
-      measurable_signAct.comp (measurable_pi_apply k)
-    rw [hlaw, integral_map hm_scale.aemeasurable hmk.aestronglyMeasurable]
-    fin_cases k
-    · change ∫ p : ℝ × ℝ, signAct (√(C 0 0) * p.1) ∂correlatedGaussian _ = 0
-      have hsc : (fun p : ℝ × ℝ => signAct (√(C 0 0) * p.1)) = fun p => signAct p.1 := by
-        ext p
-        simp only [signAct_def, mul_pos_iff_of_pos_left (sqrt_pos.mpr h0)]
-      rw [hsc, ← integral_map measurable_fst.aemeasurable measurable_signAct.aestronglyMeasurable,
-        correlatedGaussian_map_fst, hsign0]
-    · change ∫ p : ℝ × ℝ, signAct (√(C 1 1) * p.2) ∂correlatedGaussian _ = 0
-      have hsc : (fun p : ℝ × ℝ => signAct (√(C 1 1) * p.2)) = fun p => signAct p.2 := by
-        ext p
-        simp only [signAct_def, mul_pos_iff_of_pos_left (sqrt_pos.mpr h1)]
-      rw [hsc, ← integral_map measurable_snd.aemeasurable measurable_signAct.aestronglyMeasurable,
-        correlatedGaussian_map_snd hρ, hsign0]
-  have hs1 (x : ℝ) : |signAct x| ≤ 1 := by
-    rw [signAct_def]
-    split_ifs <;> norm_num
-  have hi (k : Fin 2) : Integrable (fun z : Fin 2 → ℝ => signAct (z k)) (gaussianVec C) :=
-    Integrable.of_bound (measurable_signAct.comp (measurable_pi_apply k)).aestronglyMeasurable 1
-      (ae_of_all _ fun z => hs1 (z k))
-  have hm01 : Measurable (fun z : Fin 2 → ℝ => signAct (z 0) * signAct (z 1)) :=
-    (measurable_signAct.comp (measurable_pi_apply (0 : Fin 2))).mul
-      (measurable_signAct.comp (measurable_pi_apply (1 : Fin 2)))
-  have hi01 : Integrable (fun z : Fin 2 → ℝ => signAct (z 0) * signAct (z 1)) (gaussianVec C) :=
-    Integrable.of_bound hm01.aestronglyMeasurable 1 (ae_of_all _ fun z => by
-      rw [Real.norm_eq_abs, abs_mul]
-      exact (mul_le_mul (hs1 _) (hs1 _) (abs_nonneg _) zero_le_one).trans (by norm_num))
-  have hfun : (fun z : Fin 2 → ℝ => heavisideAct (z 0) * heavisideAct (z 1)) = fun z =>
-      (1 / 4 : ℝ) * (1 + signAct (z 0) + signAct (z 1) + signAct (z 0) * signAct (z 1)) := by
-    ext z
-    simp only [heavisideAct_def, signAct_def]
-    split_ifs <;> ring
-  have hi0' : Integrable (fun z : Fin 2 → ℝ => 1 + signAct (z 0)) (gaussianVec C) :=
-    (integrable_const 1).add (hi 0)
-  have hi01' : Integrable (fun z : Fin 2 → ℝ => 1 + signAct (z 0) + signAct (z 1))
-      (gaussianVec C) := hi0'.add (hi 1)
-  rw [gaussJ2_def, hfun, integral_const_mul, integral_add hi01' hi01, integral_add hi0' (hi 1),
-    integral_add (integrable_const 1) (hi 0), integral_const, probReal_univ, smul_eq_mul, mul_one,
-    hmarg 0, hmarg 1, ← gaussI2_def, gaussI2_signAct hC h0 h1]
+  have hm_ioi : Measurable (fun p : ℝ × ℝ =>
+      (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) p.1 * (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) p.2) :=
+    ((measurable_const.indicator measurableSet_Ioi).comp measurable_fst).mul
+      ((measurable_const.indicator measurableSet_Ioi).comp measurable_snd)
+  have hscale : (fun p : ℝ × ℝ => heavisideAct (√(C 0 0) * p.1) * heavisideAct (√(C 1 1) * p.2)) =
+      fun p =>
+        (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) p.1 * (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) p.2 := by
+    ext p
+    simp only [heavisideAct_def, indicator_apply, Pi.one_apply, mem_Ioi,
+      mul_pos_iff_of_pos_left (sqrt_pos.mpr h0), mul_pos_iff_of_pos_left (sqrt_pos.mpr h1)]
+  have hneg : (fun p : ℝ × ℝ =>
+      (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) (-p.1) * (Ioi (0 : ℝ)).indicator (1 : ℝ → ℝ) (-p.2)) =
+      fun p =>
+        (Iio (0 : ℝ)).indicator (1 : ℝ → ℝ) p.1 * (Iio (0 : ℝ)).indicator (1 : ℝ → ℝ) p.2 := by
+    ext p
+    simp only [indicator_apply, Pi.one_apply, mem_Ioi, mem_Iio, Left.neg_pos_iff]
+  have hnull := nullSingletonClass_gaussianReal (μ := 0) (v := 1) one_ne_zero
+  have hae1 : ∀ᵐ p ∂correlatedGaussian (C 0 1 / √(C 0 0 * C 1 1)), p.1 ≠ 0 := by
+    have h0' : correlatedGaussian (C 0 1 / √(C 0 0 * C 1 1)) {p : ℝ × ℝ | p.1 = 0} = 0 := by
+      have hpre : {p : ℝ × ℝ | p.1 = 0} = Prod.fst ⁻¹' {0} := rfl
+      rw [hpre, ← Measure.map_apply measurable_fst (measurableSet_singleton 0),
+        correlatedGaussian_map_fst, measure_singleton]
+    exact ae_iff.mpr (by simpa using h0')
+  have hae2 : ∀ᵐ p ∂correlatedGaussian (C 0 1 / √(C 0 0 * C 1 1)), p.2 ≠ 0 := by
+    have h0' : correlatedGaussian (C 0 1 / √(C 0 0 * C 1 1)) {p : ℝ × ℝ | p.2 = 0} = 0 := by
+      have hpre : {p : ℝ × ℝ | p.2 = 0} = Prod.snd ⁻¹' {0} := rfl
+      rw [hpre, ← Measure.map_apply measurable_snd (measurableSet_singleton 0),
+        correlatedGaussian_map_snd hρ, measure_singleton]
+    exact ae_iff.mpr (by simpa using h0')
+  have hae_eq : (fun p : ℝ × ℝ =>
+        (Iio (0 : ℝ)).indicator (1 : ℝ → ℝ) p.1 * (Iio (0 : ℝ)).indicator (1 : ℝ → ℝ) p.2) =ᵐ[
+      correlatedGaussian (C 0 1 / √(C 0 0 * C 1 1))]
+      fun p =>
+        (Iic (0 : ℝ)).indicator (1 : ℝ → ℝ) p.1 * (Iic (0 : ℝ)).indicator (1 : ℝ → ℝ) p.2 := by
+    filter_upwards [hae1, hae2] with p hp1 hp2
+    simp only [indicator_apply, Pi.one_apply, mem_Iio, mem_Iic, lt_iff_le_and_ne, hp1, hp2,
+      ne_eq, not_false_eq_true, and_true]
+  rw [gaussI2_def, hlaw, integral_map hm_scale.aemeasurable hm.aestronglyMeasurable]
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one]
+  rw [hscale, ← correlatedGaussian_map_neg (C 0 1 / √(C 0 0 * C 1 1)),
+    integral_map measurable_neg.aemeasurable hm_ioi.aestronglyMeasurable]
+  simp only [Prod.fst_neg, Prod.snd_neg]
+  rw [hneg, integral_congr_ae hae_eq, integral_correlatedGaussian_indicator_Iic_mul hρ,
+    arccos_eq_pi_div_two_sub_arcsin]
+  field_simp [pi_ne_zero]
   ring
 
 /-- Exact closed form of `I₂` for `erfAct` on every PSD `2 × 2` matrix `C`, via
@@ -555,35 +496,27 @@ theorem driftV_erfAct {K M : ℕ} (p : SgdParams) {m : OrderParams K M} (hm : Is
   simp_rw [h2]
   simp only [opCov_def, Matrix.fromBlocks_apply₁₁, Matrix.fromBlocks_apply₂₁,
     Matrix.fromBlocks_apply₂₂, Matrix.transpose_apply]
-  have hQ : ∑ j : Fin K, opV m j * ((2 / π) *
-      arcsin (opQ m j i / (√(1 + opQ m j j) * √(1 + opQ m i i)))) =
-      (2 / π) * ∑ j : Fin K, opV m j *
-        arcsin (opQ m i j / (√(1 + opQ m i i) * √(1 + opQ m j j))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    rw [hm.opQ_symm j i, mul_comm (√(1 + opQ m j j))]
-    ring
-  have hR : ∑ n : Fin M, opVStar m n * ((2 / π) *
-      arcsin (opR m i n / (√(1 + opT m n n) * √(1 + opQ m i i)))) =
-      (2 / π) * ∑ n : Fin M, opVStar m n *
-        arcsin (opR m i n / (√(1 + opQ m i i) * √(1 + opT m n n))) := by
-    rw [Finset.mul_sum]
-    refine Finset.sum_congr rfl fun n _ => ?_
+  rw [mul_assoc]
+  refine congrArg (p.ηv * ·) ?_
+  rw [mul_sub, Finset.mul_sum, Finset.mul_sum]
+  refine congrArg₂ (· - ·) ?_ ?_
+  · refine Finset.sum_congr rfl fun n _ => ?_
     rw [mul_comm (√(1 + opT m n n))]
     ring
-  rw [hR, hQ]
-  ring
+  · refine Finset.sum_congr rfl fun j _ => ?_
+    rw [hm.opQ_symm j i, mul_comm (√(1 + opQ m j j))]
+    ring
 
 /-- Non-vacuity witness: at `K = M = 1` with `m = (0, 1, 1, 1, 1)`, `p = ⟨1, 1, 0⟩`, and `C = I₂`,
 the closed-form integrals evaluate concretely to `genErrorOP erfAct m = 1 / 3`,
 `driftV erfAct p m 0 = -(1 / 3)`, `gaussI2 signAct 1 = 0`, and
-`gaussJ2 heavisideAct 1 = 1 / 4`. -/
+`gaussI2 heavisideAct 1 = 1 / 4`. -/
 private example :
     let m : OrderParams 1 1 := mkOrderParams 0 1 1 (fun _ => 1) (fun _ => 1)
     let p : SgdParams := ⟨1, 1, 0⟩
     let I2 : Matrix (Fin 2) (Fin 2) ℝ := 1
     genErrorOP erfAct m = 1 / 3 ∧ driftV erfAct p m 0 = -(1 / 3) ∧
-      gaussI2 signAct I2 = 0 ∧ gaussJ2 heavisideAct I2 = 1 / 4 := by
+      gaussI2 signAct I2 = 0 ∧ gaussI2 heavisideAct I2 = 1 / 4 := by
   intro m p I2
   have hm : IsValidOP m := by
     rw [isValidOP_iff, opCov_def, opQ_mk, opR_mk, opT_mk, transpose_zero, Matrix.fromBlocks_one]
@@ -606,7 +539,7 @@ private example :
     ring
   · rw [gaussI2_signAct h1 (by simp [I2]) (by simp [I2])]
     simp [I2]
-  · rw [gaussJ2_heavisideAct h1 (by simp [I2]) (by simp [I2])]
+  · rw [gaussI2_heavisideAct h1 (by simp [I2]) (by simp [I2])]
     simp [I2]
 
 end SignHeavisideErf
