@@ -147,6 +147,15 @@ public theorem toPMF_bind_aggAssemble {β : Type} [Fintype F] [Fintype G₀] [Fi
 
 end Helpers
 
+/-- Evaluating `saltedAggQueryList` against a deterministic oracle `fun x => pure (H x)`. -/
+public theorem run_saltedAggQueryList {G₀ G₁ Salt M : Type}
+    (a : Salt) (H : Salt × SaltedAggEntry G₁ M → G₀) :
+    ∀ items : List (SaltedAggEntry G₁ M),
+      (saltedAggQueryList a items).run (fun x => pure (H x)) =
+        pure (items.map fun e => (e, H (a, e)))
+  | [] => rfl
+  | _ :: rest => by simp [saltedAggQueryList, run_saltedAggQueryList a H rest]
+
 /-! ### List Partition, Peeling Algebra, and Aggregate-to-FDH Adapter -/
 
 section Adapter
@@ -396,123 +405,160 @@ public theorem isQueryBounded_aggToFdh [DecidableEq Salt] [DecidableEq G₁] [De
       | cons _ _ => exact .pure _ T
     | abort dummy => exact .pure _ T
 
-omit [AddCommGroup G₀] [AddCommGroup G₁] in
-private theorem run_saltedAggQueryList (a : Salt) (H : Salt × SaltedAggEntry G₁ M → G₀) :
-    ∀ items : List (SaltedAggEntry G₁ M), (saltedAggQueryList a items).run (fun x => pure (H x)) =
-      pure (items.map fun e => (e, H (a, e)))
-  | [] => rfl
-  | _ :: rest => by simp [saltedAggQueryList, run_saltedAggQueryList a H rest]
+end Adapter
+
+/-- Any `AggFdhState`-driven `saltedFdhLoop` in state `.abort dummy` evaluates to
+`PMF.pure false`. -/
+public theorem saltedFdhLoop_abort {PK Salt M X State : Type} [DecidableEq Salt] [DecidableEq M]
+    [DecidableEq X] (f : PK → X ≃ X) (pk : PK) (a : Salt) (H : Salt × M → X)
+    (B : SaltedFdhChallenge PK Salt X (AggFdhState M X State) →
+      ProbOracleComp (fun _ : Salt × M => X) (SaltedFdhQuery M Salt X (AggFdhState M X State)))
+    (habort : ∀ d sig, B ⟨pk, a, some (.abort d, sig)⟩ = pure (.sign d (.abort d))) (dummy : M) :
+    ∀ (r : ℕ) (log : List M) (sig : SaltedFdhSig Salt X),
+      ProbComp.eval ((saltedFdhLoop f pk a B r log (some (.abort dummy, sig))).run fun u =>
+          pure (H u)) =
+        PMF.pure false
+  | 0, _, _ => by simp [saltedFdhLoop, habort, run_pure, ProbComp.eval_pure]
+  | r' + 1, _, _ => by
+    rw [saltedFdhLoop, habort]
+    simpa [run_bind, pure_bind, run_query] using
+      saltedFdhLoop_abort f pk a H B habort dummy r' _ _
+
+/-- Any `AggFdhState`-driven `saltedFdhLoop` in state `.peel target acc pend` peels `pend` from
+`acc - sig.preimage` and checks `f pk (...) = H ((), target)`. -/
+public theorem saltedFdhLoop_peel {PK M X State : Type} [AddCommGroup X] [DecidableEq M]
+    [DecidableEq X] (f : PK → X ≃ X) (pk : PK) (H : Unit × M → X)
+    (B : SaltedFdhChallenge PK Unit X (AggFdhState M X State) →
+      ProbOracleComp (fun _ : Unit × M => X) (SaltedFdhQuery M Unit X (AggFdhState M X State)))
+    (hpeel : ∀ t acc pend sig,
+      B ⟨pk, (), some (.peel t acc pend, sig)⟩ = pure (fdhPeelQuery t (acc - sig.preimage) pend))
+    (target : M) :
+    ∀ (pend : List M) (r : ℕ) (log : List M) (acc : X) (sig : SaltedFdhSig Unit X),
+      pend.length ≤ r → target ∉ log → target ∉ pend →
+      ProbComp.eval ((saltedFdhLoop f pk () B r log (some (.peel target acc pend, sig))).run
+          fun u => pure (H u)) =
+        PMF.pure (decide (f pk (acc - sig.preimage -
+          (pend.map fun m => (f pk).symm (H ((), m))).sum) = H ((), target)))
+  | [], _, log, _, _, _, hlog, _ => by
+    rw [saltedFdhLoop, hpeel]
+    simp [fdhPeelQuery, run_query, ProbComp.eval_pure, hlog]
+  | _ :: _, 0, _, _, _, hlen, _, _ => by simp at hlen
+  | m' :: rest, r' + 1, log, acc, sig, hlen, hlog, hpend => by
+    rw [saltedFdhLoop, hpeel]
+    simp only [fdhPeelQuery, run_bind, pure_bind, run_query]
+    have hlog' : target ∉ m' :: log := by
+      simp [show target ≠ m' from fun h => hpend (h ▸ .head _), hlog]
+    simpa [sub_sub, add_assoc] using saltedFdhLoop_peel f pk H B hpeel target rest r' (m' :: log)
+      (acc - sig.preimage) ⟨(), (f pk).symm (H ((), m'))⟩ (by simpa using hlen) hlog'
+      (fun h => hpend (.tail _ h))
 
 section LoopEquiv
 
-variable [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M] [DecidableEq G₀] [DecidableEq Gₜ]
-  {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} (g₀ : G₀) (g₁ : G₁)
-  (ψ : G₁ →ₗ[F] G₀) (maxAgg q : ℕ) (m0 : M) (a : Salt) (H0 : Salt × SaltedAggEntry G₁ M → G₀)
-  (rOther : SaltedAggEntry G₁ M → F) (hHon : Unit × M → G₀) (sk : Fˣ)
-  (B : SaltedAggOnline G₁ Salt M G₀ State)
+variable {F G₀ G₁ Gₜ Salt M State : Type}
+  [Field F] [AddCommGroup G₀] [Module F G₀] [AddCommGroup G₁] [Module F G₁]
+  [AddCommGroup Gₜ] [Module F Gₜ]
+  [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M] [DecidableEq G₀] [DecidableEq Gₜ]
+  {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₀ : G₀} {g₁ : G₁} {ψ : G₁ →ₗ[F] G₀}
+  {maxAgg q : ℕ} {m0 : M} {a : Salt} {H0 : Salt × SaltedAggEntry G₁ M → G₀}
+  {rOther : SaltedAggEntry G₁ M → F} {hHon : Unit × M → G₀} {sk : Fˣ}
+  {B : SaltedAggOnline G₁ Salt M G₀ State}
 
 local notation "fdhB" => aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B
 local notation "asmH" => aggAssemble g₀ ((sk : F) • g₁) a H0 rOther hHon
 local notation "pkSk" => (sk : F) • g₁
 
-private theorem eval_fdhLoop_abort (dummy : M) : ∀ (r : ℕ) (log : List M) (sig : SaltedFdhSig
-    Unit G₀), ProbComp.eval ((saltedFdhLoop blsPerm sk () fdhB r log (some (.abort dummy, sig))).run
-      fun u => pure (hHon u)) = PMF.pure false
-  | 0, _, _ => by simp [saltedFdhLoop, aggToFdh, run_pure, ProbComp.eval_pure]
-  | r' + 1, _, _ => by
-    rw [saltedFdhLoop, aggToFdh]
-    simpa [run_bind, pure_bind, run_query] using eval_fdhLoop_abort dummy r' _ _
-
-private theorem eval_fdhLoop_peel (target : M) : ∀ (pend : List M) (r : ℕ) (log : List M) (acc :
-    G₀) (sig : SaltedFdhSig Unit G₀), pend.length ≤ r → target ∉ log → target ∉ pend →
-    ProbComp.eval ((saltedFdhLoop blsPerm sk () fdhB r log (some (.peel target acc pend, sig))).run
-      fun u => pure (hHon u)) = PMF.pure (decide (blsPerm sk (acc - sig.preimage - (pend.map fun m
-        => (sk : F) • hHon ((), m)).sum) = hHon ((), target)))
-  | [], _, log, _, _, _, hlog, _ => by
-    rw [saltedFdhLoop, aggToFdh]
-    simp [fdhPeelQuery, run_query, ProbComp.eval_pure, hlog]
-  | _ :: _, 0, _, _, _, hlen, _, _ => by simp at hlen
-  | m' :: rest, r' + 1, log, acc, sig, hlen, hlog, hpend => by
-    rw [saltedFdhLoop, aggToFdh]
-    simp only [fdhPeelQuery, run_bind, pure_bind, run_query, blsPerm_symm_apply]
-    simpa [sub_sub, add_assoc] using eval_fdhLoop_peel target rest r' (m' :: log) (acc -
-      sig.preimage) ⟨(), (sk : F) • hHon ((), m')⟩ (by simpa using hlen) (by simp [show target ≠
-        m' from fun h => hpend (h ▸ .head _), hlog]) fun h => hpend (.tail _ h)
-
-section
-variable (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
-  (hψ : ∀ pk : G₁, pair (ψ pk) g₁ = pair g₀ pk)
-include hpair hψ
-
 omit [DecidableEq G₀] [DecidableEq Gₜ] in
-private theorem forge_peel_iff {signedLog : List (M × G₀)} (hinv : ∀ p ∈ signedLog, p.2 = (sk :
-    F) • hHon ((), p.1)) {items rest : List (SaltedAggEntry G₁ M)} {mStar : M} (hperm : items.Perm
-      (⟨pkSk, mStar⟩ :: rest)) (elem : G₀) : (blsPerm sk (aggForgeAcc ψ pkSk rOther signedLog rest
-        elem - ((aggExtraMsgs pkSk (signedLog.map Prod.fst) rest).map fun m => (sk : F) • hHon
-          ((), m)).sum) = hHon ((), mStar)) ↔ pair elem g₁ = (items.map fun e => pair (asmH
-            (a, e)) e.pk).sum := by
-  let g e := pair (asmH (a, e)) e.pk
-  rw [← blsPerm_eq_iff sk, ← hpair.eq_iff, aggForgeAcc, show pair ((sk : F) • hHon ((), mStar)) g₁
-      = pair (hHon ((), mStar)) pkSk by simp [map_smul], sub_sub, sub_sub, ← add_assoc, map_sub,
-    LinearMap.sub_apply, show pair _ g₁ = (rest.map g).sum from aggSplitSum_eq
-      (pair.flip g₁).toAddMonoidHom ψ pkSk rOther signedLog (fun m => (sk : F) • hHon ((), m)) hinv
-      g (fun e hne => by simp [aggAssemble, g, hne, hψ]) (fun e heq => by simp [aggAssemble, g,
-        heq, map_smul]) rest, show (items.map g).sum = pair (hHon ((), mStar)) pkSk + (rest.map
-          g).sum by simpa [aggAssemble, g] using (hperm.map g).sum_eq, sub_eq_iff_eq_add]
+private theorem forge_peel_iff (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
+    (hψ : ∀ pk : G₁, pair (ψ pk) g₁ = pair g₀ pk) {signedLog : List (M × G₀)}
+    (hinv : ∀ p ∈ signedLog, p.2 = (sk : F) • hHon ((), p.1))
+    {items rest : List (SaltedAggEntry G₁ M)} {mStar : M}
+    (hperm : items.Perm (⟨pkSk, mStar⟩ :: rest)) (elem : G₀) :
+    blsPerm sk (aggForgeAcc ψ pkSk rOther signedLog rest elem -
+      ((aggExtraMsgs pkSk (signedLog.map Prod.fst) rest).map fun m =>
+        (sk : F) • hHon ((), m)).sum) = hHon ((), mStar) ↔
+      pair elem g₁ = (items.map fun e => pair (asmH (a, e)) e.pk).sum := by
+  let g (e : SaltedAggEntry G₁ M) := pair (asmH (a, e)) e.pk
+  have hsum := aggSplitSum_eq (pair.flip g₁).toAddMonoidHom ψ pkSk rOther signedLog
+    (fun m => (sk : F) • hHon ((), m)) hinv g
+    (fun e hne => by simp [aggAssemble, g, hne, hψ])
+    (fun e heq => by simp [aggAssemble, g, heq, map_smul]) rest
+  change pair _ g₁ = (rest.map g).sum at hsum
+  have hitems : (items.map g).sum = pair (hHon ((), mStar)) pkSk + (rest.map g).sum := by
+    simpa [aggAssemble, g] using (hperm.map g).sum_eq
+  rw [← blsPerm_eq_iff sk, ← hpair.eq_iff, aggForgeAcc, sub_sub, sub_sub, ← add_assoc,
+    map_sub, LinearMap.sub_apply, hsum, hitems, sub_eq_iff_eq_add]
+  simp [map_smul]
 
-private theorem eval_aggLoop_eq_fdhAux : ∀ (bRem : ℕ) (signedLog : List (M × G₀)) (bReply : Option
-    (State × G₀)) (fdhReply : Option (AggFdhState M G₀ State × _)), (∀ p ∈ signedLog, p.2 = (sk :
-      F) • hHon ((), p.1)) → fdhB ⟨sk, (), fdhReply⟩ = aggStepToFdh g₀ ψ pkSk maxAgg m0 a H0
-        rOther B bRem signedLog bReply → ProbComp.eval ((saltedAggLoop pair g₁ maxAgg (sk : F) a B
-      bRem (signedLog.map Prod.fst) bReply).run fun x => pure (asmH x)) = ProbComp.eval
-    ((saltedFdhLoop blsPerm sk () fdhB (bRem + (maxAgg - 1)) (signedLog.map Prod.fst)
-      fdhReply).run fun u => pure (hHon u))
+private theorem eval_aggLoop_eq_fdhAux
+    (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
+    (hψ : ∀ pk : G₁, pair (ψ pk) g₁ = pair g₀ pk) :
+    ∀ (bRem : ℕ) (signedLog : List (M × G₀)) (bReply : Option (State × G₀))
+      (fdhReply : Option (AggFdhState M G₀ State × SaltedFdhSig Unit G₀)),
+      (∀ p ∈ signedLog, p.2 = (sk : F) • hHon ((), p.1)) →
+      fdhB ⟨sk, (), fdhReply⟩ = aggStepToFdh g₀ ψ pkSk maxAgg m0 a H0 rOther B bRem signedLog
+        bReply →
+      ProbComp.eval ((saltedAggLoop pair g₁ maxAgg (sk : F) a B bRem
+          (signedLog.map Prod.fst) bReply).run fun x => pure (asmH x)) =
+        ProbComp.eval ((saltedFdhLoop blsPerm sk () fdhB (bRem + (maxAgg - 1))
+          (signedLog.map Prod.fst) fdhReply).run fun u => pure (hHon u))
   | bRem, signedLog, bReply, fdhReply, hinv, hstep => by
+    have hro : (fun x => (aggRoHandler g₀ pkSk a H0 rOther x).run fun u => pure (hHon u)) =
+        fun x => pure (asmH x) := funext fun ⟨_, _⟩ => by
+      dsimp only [aggRoHandler, aggAssemble]
+      split_ifs <;> rfl
     rw [saltedAggLoop, saltedFdhLoop, hstep, aggStepToFdh, bind_assoc, run_bind, run_bind,
-      run_simulate, show (fun x => (aggRoHandler g₀ pkSk a H0 rOther x).run fun u =>
-        pure (hHon u)) = fun x => pure (asmH x) from funext fun ⟨_, _⟩ => by
-          dsimp only [aggRoHandler, aggAssemble]
-          split_ifs <;> rfl, ProbComp.eval_bind, ProbComp.eval_bind]
+      run_simulate, hro, ProbComp.eval_bind, ProbComp.eval_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
     | sign m st' => cases bRem with
-      | zero => cases maxAgg - 1 <;>
-          simp [pure_bind, run_pure, run_bind, run_query, ProbComp.eval_pure, eval_fdhLoop_abort]
+      | zero =>
+        cases maxAgg - 1 <;>
+          simp [pure_bind, run_pure, run_bind, run_query, ProbComp.eval_pure,
+            saltedFdhLoop_abort blsPerm sk () hHon fdhB (fun _ _ => rfl)]
       | succ bRem' =>
         simp only [pure_bind, show bRem' + 1 + (maxAgg - 1) = (bRem' + (maxAgg - 1)) + 1 by omega,
           run_bind, run_query, aggAssemble, ne_eq, not_true_eq_false, ↓reduceIte,
           blsPerm_symm_apply]
-        exact eval_aggLoop_eq_fdhAux bRem' ((m, (sk : F) • hHon ((), m)) :: signedLog) _ _ (fun
-          p hp => (List.mem_cons.mp hp).elim (fun h => h ▸ rfl) (hinv p)) rfl
+        exact eval_aggLoop_eq_fdhAux hpair hψ bRem' ((m, (sk : F) • hHon ((), m)) :: signedLog)
+          _ _ (fun p hp => (List.mem_cons.mp hp).elim (fun h => h ▸ rfl) (hinv p)) rfl
     | forge items sig =>
       simp only [pure_bind, aggForgeQuery]
       by_cases hcond : items.length ≤ maxAgg ∧ items.Nodup ∧ sig.salt = a
-      · simp only [hcond.1, hcond.2.1, hcond.2.2, true_and, and_true, ↓reduceIte]
+      · obtain ⟨hlen, hnodup, hsalt⟩ := hcond
+        simp only [hlen, hnodup, hsalt, true_and, and_true, ↓reduceIte]
         cases hfind : saltedAggFindTarget pkSk (signedLog.map Prod.fst) items with
-        | none => cases bRem + (maxAgg - 1) <;>
-            simp [run_pure, run_bind, run_query, ProbComp.eval_pure, eval_fdhLoop_abort]
+        | none =>
+          cases bRem + (maxAgg - 1) <;>
+            simp [run_pure, run_bind, run_query, ProbComp.eval_pure,
+              saltedFdhLoop_abort blsPerm sk () hHon fdhB (fun _ _ => rfl)]
         | some mStar =>
-          obtain ⟨h1, h2, h3, h4⟩ := findTarget_some_props hcond.1 hcond.2.1 hfind
-          have hpeel := eval_fdhLoop_peel g₀ g₁ ψ maxAgg q m0 a H0 rOther hHon sk B mStar _ (bRem
-            + (maxAgg - 1)) (signedLog.map Prod.fst) (aggForgeAcc ψ pkSk rOther signedLog
-              (items.erase ⟨pkSk, mStar⟩) sig.elem) ⟨(), 0⟩ (by omega) h2 h4
+          obtain ⟨h1, h2, h3, h4⟩ := findTarget_some_props hlen hnodup hfind
+          have hpeel := saltedFdhLoop_peel blsPerm sk hHon fdhB (fun _ _ _ _ => rfl) mStar
+            _ (bRem + (maxAgg - 1)) (signedLog.map Prod.fst)
+            (aggForgeAcc ψ pkSk rOther signedLog (items.erase ⟨pkSk, mStar⟩) sig.elem)
+            ⟨(), 0⟩ (by omega) h2 h4
           rw [saltedFdhLoop, aggToFdh] at hpeel
           simp only [sub_zero, pure_bind, true_and] at hpeel
           simp only [Option.isSome_some, ↓reduceIte, run_bind, run_saltedAggQueryList, pure_bind,
-            run_pure, List.map_map, ProbComp.eval_pure, Function.comp_def, hpeel]
-          exact congrArg PMF.pure (decide_eq_decide.mpr (forge_peel_iff g₀ g₁ ψ a H0 rOther hHon sk
-            hpair hψ hinv (List.perm_cons_erase h1) sig.elem).symm)
+            run_pure, List.map_map, ProbComp.eval_pure, Function.comp_def]
+          rw [hpeel]
+          simp only [blsPerm_symm_apply]
+          exact congrArg PMF.pure (decide_eq_decide.mpr
+            (forge_peel_iff hpair hψ hinv (List.perm_cons_erase h1) sig.elem).symm)
       · rw [ite_eq_right hcond, ite_eq_right fun ⟨h1, h2, h3, _⟩ => hcond ⟨h1, h2, h3⟩]
         cases bRem + (maxAgg - 1) <;>
-          simp [run_pure, run_bind, run_query, ProbComp.eval_pure, eval_fdhLoop_abort]
+          simp [run_pure, run_bind, run_query, ProbComp.eval_pure,
+            saltedFdhLoop_abort blsPerm sk () hHon fdhB (fun _ _ => rfl)]
 
-end
 end LoopEquiv
 
 /-- Exact initial-state distributional equivalence between `saltedAggLoop` under `aggAssemble` and
 `saltedFdhLoop` driven by `aggToFdh`. -/
-public theorem eval_aggLoop_eq_fdh [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq G₀] [DecidableEq Gₜ] {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₀ : G₀} {g₁ : G₁}
+public theorem eval_aggLoop_eq_fdh {F G₀ G₁ Gₜ Salt M State : Type}
+    [Field F] [AddCommGroup G₀] [Module F G₀] [AddCommGroup G₁] [Module F G₁]
+    [AddCommGroup Gₜ] [Module F Gₜ]
+    [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M] [DecidableEq G₀] [DecidableEq Gₜ]
+    {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₀ : G₀} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     {ψ : G₁ →ₗ[F] G₀} (hψ : ∀ pk : G₁, pair (ψ pk) g₁ = pair g₀ pk)
     (maxAgg q : ℕ) (m0 : M) (a : Salt) (H0 : Salt × SaltedAggEntry G₁ M → G₀)
@@ -522,9 +568,6 @@ public theorem eval_aggLoop_eq_fdh [DecidableEq Salt] [DecidableEq G₁] [Decida
         pure (aggAssemble g₀ ((sk : F) • g₁) a H0 rOther hHon x)) =
       ProbComp.eval ((saltedFdhLoop blsPerm sk () (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)
           (q + (maxAgg - 1)) [] none).run fun u => pure (hHon u)) :=
-  eval_aggLoop_eq_fdhAux g₀ g₁ ψ maxAgg q m0 a H0 rOther hHon sk B hpair hψ q [] none none
-    (by simp) rfl
-
-end Adapter
+  eval_aggLoop_eq_fdhAux hpair hψ q [] none none (by simp) rfl
 
 end Cslib.Crypto.AIROM.SaltedAggregateSig

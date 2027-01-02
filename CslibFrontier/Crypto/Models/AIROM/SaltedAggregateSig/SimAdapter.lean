@@ -24,7 +24,7 @@ namespace Cslib.Crypto.AIROM.SaltedAggregateSig
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
-open scoped NNReal ENNReal
+open scoped NNReal
 
 /-- Merge non-challenge scalar table `rOther` with challenge-key scalar table `rHon`. -/
 @[expose] public def mergeTable {F G₁ M : Type} [DecidableEq G₁] (pk₁ : G₁)
@@ -164,10 +164,11 @@ private theorem eval_simLoop_eq_fdhSimAux (hψ_sk : ψ pkSk = pk₀) : ∀ (bRem
       simp only [runState_pure, StateT.run_pure, pure_bind, aggForgeQuery]
       by_cases hcond : items.length ≤ maxAgg ∧ items.Nodup ∧ sig.salt = a
       · rw [ite_eq_left hcond, ite_eq_left hcond]
+        rcases hcond with ⟨hlen, hnodup, _⟩
         cases hfind : saltedAggFindTarget pkSk (signedLog.map Prod.fst) items with
         | none => cases bRem + (maxAgg - 1) <;> simp [ProbComp.eval_pure, eval_fdhSimLoop_abort]
         | some mStar =>
-          obtain ⟨_, _, hfilLen, _⟩ := findTarget_some_props hcond.1 hcond.2.1 hfind
+          obtain ⟨_, _, hfilLen, _⟩ := findTarget_some_props hlen hnodup hfind
           have hpeel := eval_fdhSimLoop_peel g₀ hg₀ ψ g₁ maxAgg q m0 sk a H0 rOther H0_fdh rHon y
             idx B mStar (aggExtraMsgs pkSk (signedLog.map Prod.fst) (items.erase ⟨pkSk, mStar⟩))
             (bRem + (maxAgg - 1)) (aggForgeAcc ψ pkSk rOther signedLog (items.erase ⟨pkSk, mStar⟩)
@@ -263,15 +264,6 @@ public theorem saltedFdhTarget_aggToFdh_eq [Fintype G₁] [DecidableEq G₁] [Fi
 
 end TargetEquiv
 
-section Unplanted
-
-variable {F G₀ G₁ Salt M State : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
-  [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-
-omit [AddCommGroup G₁] [Module F G₁] in
 private theorem runState_eval_eq_of_isQueryBounded {Query α σ : Type} {spec : Query → Type}
     (O₁ O₂ : (q : Query) → StateT σ ProbComp (spec q)) (inv : ℕ → σ → Prop)
     (hmono : ∀ {m n s}, m ≤ n → inv n s → inv m s)
@@ -307,6 +299,14 @@ private theorem runState_eval_eq_of_isQueryBounded {Query α σ : Type} {spec : 
         (ih z.1 n z.2 (hpost z (heq ▸ hz))).1, fun w hw => ?_⟩
       rcases (PMF.mem_support_bind_iff ..).mp hw with ⟨z, hz, hw'⟩
       exact (ih z.1 n z.2 (hpost z (heq ▸ hz))).2 w hw'
+
+section Unplanted
+
+variable {F G₀ G₁ Salt M State : Type}
+  [Field F]
+  [AddCommGroup G₀] [Module F G₀]
+  [AddCommGroup G₁] [Module F G₁]
+  [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
 
 private theorem eval_saltedAggSimLoop_const_y {T : ℕ}
     (g₀ : G₀) (ψ : G₁ →ₗ[F] G₀) (pk₀ : G₀) (pk₁ : G₁) (maxAgg : ℕ) (a : Salt)
