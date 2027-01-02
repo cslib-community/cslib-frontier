@@ -7,9 +7,6 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
-public import CslibFrontier.Privacy.DifferentialPrivacy.Composition
-public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Probability.PMF.Bind
@@ -302,14 +299,18 @@ section Invariants
 
 variable {D : Type u} {R : Type v} {B : Type w}
 
-/-- Deterministic budget-cap invariant from any initial state `st` with `st.spent ≤ cap`: every
-state in the support of `runPrivacyOdometerFrom` satisfies `out.spent ≤ cap`. -/
-theorem spent_le_of_mem_support_runPrivacyOdometerFrom [Add B] [LE B]
+/-- Generic step-invariant induction over the support of `runPrivacyOdometerFrom`. -/
+private theorem runPrivacyOdometerFrom_support_invariant [Add B] [LE B]
     (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B)
-    (k : ℕ) (st : PrivacyOdometerState R B) (x : D) (hst : st.spent ≤ cap)
+    (P : ℕ → PrivacyOdometerState R B → Prop)
+    (haccept : ∀ k st y, st.spent + cost st.transcript ≤ cap → P (k + 1) st →
+      P k ⟨some y :: st.transcript, st.spent + cost st.transcript⟩)
+    (hskip : ∀ k st, ¬ st.spent + cost st.transcript ≤ cap → P (k + 1) st →
+      P k ⟨none :: st.transcript, st.spent⟩)
+    (k : ℕ) (st : PrivacyOdometerState R B) (x : D) (hst : P k st)
     {out : PrivacyOdometerState R B}
     (hout : out ∈ (runPrivacyOdometerFrom M cost cap k st x).support) :
-    out.spent ≤ cap := by
+    P 0 out := by
   induction k generalizing st with
   | zero =>
     rw [runPrivacyOdometerFrom_zero, PMF.support_pure, Set.mem_singleton_iff] at hout
@@ -320,10 +321,20 @@ theorem spent_le_of_mem_support_runPrivacyOdometerFrom [Add B] [LE B]
         Set.mem_iUnion] at hout
       obtain ⟨y, hy⟩ := hout
       rw [Set.mem_iUnion] at hy
-      obtain ⟨_, hout'⟩ := hy
-      exact ih _ hfit hout'
+      exact ih _ (haccept k st y hfit hst) hy.2
     · rw [runPrivacyOdometerFrom_succ_of_not_le M cost cap k st x hfit] at hout
-      exact ih ⟨none :: st.transcript, st.spent⟩ hst hout
+      exact ih _ (hskip k st hfit hst) hout
+
+/-- Deterministic budget-cap invariant from any initial state `st` with `st.spent ≤ cap`: every
+state in the support of `runPrivacyOdometerFrom` satisfies `out.spent ≤ cap`. -/
+theorem spent_le_of_mem_support_runPrivacyOdometerFrom [Add B] [LE B]
+    (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B)
+    (k : ℕ) (st : PrivacyOdometerState R B) (x : D) (hst : st.spent ≤ cap)
+    {out : PrivacyOdometerState R B}
+    (hout : out ∈ (runPrivacyOdometerFrom M cost cap k st x).support) :
+    out.spent ≤ cap :=
+  runPrivacyOdometerFrom_support_invariant M cost cap (fun _ st => st.spent ≤ cap)
+    (fun _ _ _ hfit _ => hfit) (fun _ _ _ h => h) k st x hst hout
 
 /-- Deterministic budget-cap invariant: whenever `0 ≤ cap`, every outcome in the support of
 `runPrivacyOdometer` satisfies `out.spent ≤ cap`. -/
@@ -343,22 +354,12 @@ theorem spent_eq_transcriptBudget_of_mem_support_runPrivacyOdometerFrom [Zero B]
     (hst : st.spent = transcriptBudget cost st.transcript)
     {out : PrivacyOdometerState R B}
     (hout : out ∈ (runPrivacyOdometerFrom M cost cap k st x).support) :
-    out.spent = transcriptBudget cost out.transcript := by
-  induction k generalizing st with
-  | zero =>
-    rw [runPrivacyOdometerFrom_zero, PMF.support_pure, Set.mem_singleton_iff] at hout
-    exact hout ▸ hst
-  | succ k ih =>
-    by_cases hfit : st.spent + cost st.transcript ≤ cap
-    · rw [runPrivacyOdometerFrom_succ_of_le M cost cap k st x hfit, PMF.support_bind,
-        Set.mem_iUnion] at hout
-      obtain ⟨y, hy⟩ := hout
-      rw [Set.mem_iUnion] at hy
-      obtain ⟨_, hout'⟩ := hy
-      exact ih ⟨some y :: st.transcript, st.spent + cost st.transcript⟩
-        (by rw [transcriptBudget_cons_some, hst]) hout'
-    · rw [runPrivacyOdometerFrom_succ_of_not_le M cost cap k st x hfit] at hout
-      exact ih ⟨none :: st.transcript, st.spent⟩ (by rw [transcriptBudget_cons_none, hst]) hout
+    out.spent = transcriptBudget cost out.transcript :=
+  runPrivacyOdometerFrom_support_invariant M cost cap
+    (fun _ st => st.spent = transcriptBudget cost st.transcript)
+    (fun _ _ _ _ h => by rw [transcriptBudget_cons_some, h])
+    (fun _ _ _ h => by rw [transcriptBudget_cons_none, h])
+    k st x hst hout
 
 /-- Exact odometer accounting: everywhere in the support of `runPrivacyOdometer`, `out.spent`
 equals `transcriptBudget cost out.transcript`. -/
@@ -387,24 +388,12 @@ theorem length_transcript_of_mem_support_runPrivacyOdometerFrom [Add B] [LE B]
     (k : ℕ) (st : PrivacyOdometerState R B) (x : D) {out : PrivacyOdometerState R B}
     (hout : out ∈ (runPrivacyOdometerFrom M cost cap k st x).support) :
     out.transcript.length = st.transcript.length + k := by
-  induction k generalizing st with
-  | zero =>
-    rw [runPrivacyOdometerFrom_zero, PMF.support_pure, Set.mem_singleton_iff] at hout
-    rw [hout, add_zero]
-  | succ k ih =>
-    by_cases hfit : st.spent + cost st.transcript ≤ cap
-    · rw [runPrivacyOdometerFrom_succ_of_le M cost cap k st x hfit, PMF.support_bind,
-        Set.mem_iUnion] at hout
-      obtain ⟨y, hy⟩ := hout
-      rw [Set.mem_iUnion] at hy
-      obtain ⟨_, hout'⟩ := hy
-      have hlen := ih ⟨some y :: st.transcript, st.spent + cost st.transcript⟩ hout'
-      simp only [List.length_cons] at hlen
-      omega
-    · rw [runPrivacyOdometerFrom_succ_of_not_le M cost cap k st x hfit] at hout
-      have hlen := ih ⟨none :: st.transcript, st.spent⟩ hout
-      simp only [List.length_cons] at hlen
-      omega
+  simpa only [add_zero] using
+    runPrivacyOdometerFrom_support_invariant M cost cap
+      (fun j s => s.transcript.length + j = st.transcript.length + k)
+      (fun _ _ _ _ h => by simp only [List.length_cons]; omega)
+      (fun _ _ _ h => by simp only [List.length_cons]; omega)
+      k st x rfl hout
 
 /-- Every outcome in the support of `runPrivacyOdometer` has transcript length `k`. -/
 theorem length_transcript_of_mem_support_runPrivacyOdometer [Zero B] [Add B] [LE B]

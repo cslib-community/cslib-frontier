@@ -7,15 +7,12 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import CslibFrontier.Privacy.DifferentialPrivacy.Basic
-public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 public import CslibFrontier.Probability.HockeyStickMixture
 public import CslibFrontier.Probability.IID.Fintype
 public import CslibFrontier.Probability.PMF.ExactCoupling
 public import CslibFrontier.Probability.PMF.UniformSplit
 public import CslibFrontier.Probability.PoissonBinomial
-public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
@@ -853,6 +850,28 @@ theorem worSwapCoupling {m : ℕ} (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι)
 
 end SwapCoupling
 
+/-- Pushing `worSwapCoupling` through an `(ε, δ)`-DP mechanism bounds the hockey-stick divergence
+between the `with-i` and `without-i` conditional WOR subsamples in both directions. -/
+private theorem hockeyStick_worSwap_le [Fintype ι] [DecidableEq ι] {m : ℕ}
+    (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι) (i : ι) {M : (Fin m → X) → PMF R}
+    {ε : ℝ} {δ : ℝ≥0∞} (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (z : ι → X) :
+    let μ := (uniformOfFinset _ (embWith_nonempty hm_pos hm_lt.le i)).bind fun f => M (z ∘ f)
+    let ν := (uniformOfFinset _ (embWithout_nonempty hm_lt i)).bind fun f => M (z ∘ f)
+    hockeyStick (ENNReal.ofReal (Real.exp ε)) μ ν ≤ δ ∧
+      hockeyStick (ENNReal.ofReal (Real.exp ε)) ν μ ≤ δ := by
+  obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling hm_pos hm_lt i
+  have hadj : ∀ p ∈ ω.support, HammingAdjacent (z ∘ p.1) (z ∘ p.2) := fun p hp _ ht₁ _ ht₂ =>
+    hω_adj p hp (fun h => ht₁ (congrArg z h)) (fun h => ht₂ (congrArg z h))
+  have hstep : ∀ {f₁ f₂ : (Fin m ↪ ι) × (Fin m ↪ ι) → Fin m ↪ ι},
+      (∀ p ∈ ω.support, HammingAdjacent (z ∘ f₁ p) (z ∘ f₂ p)) →
+      hockeyStick (ENNReal.ofReal (Real.exp ε))
+        ((ω.map f₁).bind fun f => M (z ∘ f)) ((ω.map f₂).bind fun f => M (z ∘ f)) ≤ δ :=
+    fun h => by
+      rw [PMF.bind_map, PMF.bind_map]
+      exact hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
+        DifferentiallyPrivate.iff_hockeyStick_le.mp hM (h p hp)
+  exact ⟨hω2 ▸ hω1 ▸ hstep fun p hp => (hadj p hp).symm, hω1 ▸ hω2 ▸ hstep hadj⟩
+
 /-- **Uniform without-replacement (WOR) subsampling amplification (replacement adjacency)**:
 if `M : (Fin m → X) → PMF R` is `(ε, δ)`-DP under `HammingAdjacent` with `0 ≤ ε`, then running
 `M` on a uniform ordered `m`-subsample of `x : ι → X` (`m ≤ |ι|`) is
@@ -915,12 +934,7 @@ theorem differentiallyPrivate_worSubsample [Fintype ι]
   refine hockeyStick_mix_amplified_le γ hε ?_ ?_
   · refine hockeyStick_bind_mixture_le_of_le _ (uniformOfFinset B hB) _ _ fun f _ =>
       DifferentiallyPrivate.iff_hockeyStick_le.mp hM fun _ ht₁ _ ht₂ => f.injective (hxy ht₁ ht₂)
-  · obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling hm_pos hm_lt i
-    rw [← hω2, ← hω1, PMF.bind_map, PMF.bind_map]
-    refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
-      DifferentiallyPrivate.iff_hockeyStick_le.mp hM ?_
-    have hadj := (hω_adj p hp).symm
-    exact fun _ ht₁ _ ht₂ => hadj (fun h => ht₁ (congrArg x h)) (fun h => ht₂ (congrArg x h))
+  · exact (hockeyStick_worSwap_le hm_pos hm_lt i hM x).1
 
 /-- Pure-DP specialization of `differentiallyPrivate_worSubsample`. -/
 theorem differentiallyPrivate_worSubsample_of_pure [Fintype ι]
@@ -1014,17 +1028,9 @@ theorem hockeyStick_worSubsample_option_le [Fintype ι]
   have hm_lt : m < Fintype.card (Option ι) := by
     rw [Fintype.card_option]; exact Nat.lt_succ_of_le hm
   rw [worSubsample_option_eq_mix hm_pos hm v x, mix_bind, PMF.bind_map,
-    hockeyStick_mix_right_amplified _ hε]
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
-  rw [← worSubsample_option_without_eq hm v x, PMF.bind_map, ← hω2, ← hω1, PMF.bind_map,
-    PMF.bind_map]
-  refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
-    DifferentiallyPrivate.iff_hockeyStick_le.mp hM ?_
-  have hadj := (hω_adj p hp).symm
-  exact fun _ ht₁ _ ht₂ => hadj
-    (fun h => ht₁ (congrArg (Option.elim · v x) h))
-    (fun h => ht₂ (congrArg (Option.elim · v x) h))
+    hockeyStick_mix_right_amplified _ hε, ← worSubsample_option_without_eq hm v x, PMF.bind_map]
+  exact mul_le_mul_of_nonneg_left
+    (hockeyStick_worSwap_le hm_pos hm_lt none hM (Option.elim · v x)).1 zero_le
 
 /-- **WOR add/remove amplification (remove direction, `m` out of `n` vs. `n + 1`)**: removing a
 record `v` from `Option.elim · v x : Option ι → X` changes the output law of an `(ε, δ)`-DP
@@ -1051,16 +1057,9 @@ theorem hockeyStick_option_worSubsample_le [Fintype ι]
     rw [Fintype.card_option]; exact Nat.lt_succ_of_le hm
   rw [worSubsample_option_eq_mix hm_pos hm v x, mix_bind, PMF.bind_map]
   refine (hockeyStick_right_mix_amplified_le _ hε _ _).trans ?_
-  refine mul_le_mul_of_nonneg_left ?_ zero_le
-  obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
-  rw [← worSubsample_option_without_eq hm v x, PMF.bind_map, ← hω1, ← hω2, PMF.bind_map,
-    PMF.bind_map]
-  refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
-    DifferentiallyPrivate.iff_hockeyStick_le.mp hM ?_
-  have hadj := hω_adj p hp
-  exact fun _ ht₁ _ ht₂ => hadj
-    (fun h => ht₁ (congrArg (Option.elim · v x) h))
-    (fun h => ht₂ (congrArg (Option.elim · v x) h))
+  rw [← worSubsample_option_without_eq hm v x, PMF.bind_map]
+  exact mul_le_mul_of_nonneg_left
+    (hockeyStick_worSwap_le hm_pos hm_lt none hM (Option.elim · v x)).2 zero_le
 
 open Classical in
 /-- Uniform distribution on unordered `m`-element subsets of `ι` (for `m ≤ |ι|`). -/

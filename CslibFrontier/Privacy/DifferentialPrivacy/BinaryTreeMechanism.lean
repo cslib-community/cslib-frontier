@@ -789,6 +789,23 @@ theorem differentiallyPrivate_discreteLaplaceBinaryTreeHistogram (h : ℕ) {ε :
       ≤ (h : ℝ) + 1 := hsens
     _ = ε * (((h : ℝ) + 1) / ε) := by field_simp [hε.ne']
 
+/-- Calibrated discrete-Laplace prefix tail at `L = log (2 * k / β)` (`0 < k`, `0 < β ≤ 2 * k`),
+evaluating `2 * exp (-L) = β / k`. -/
+private theorem binaryTreeNoise_discreteLaplace_prefix_log_le {h m : ℕ} (hm : m ≤ 2 ^ h)
+    (t : ℝ) (ht : 0 < t) {k β : ℝ} (hk : 0 < k) (hβ : 0 < β) (hbig : β ≤ 2 * k)
+    (f : Fin (2 ^ h) → ℤ) :
+    (binaryTreeNoise (discreteLaplace t ht) f).toOuterMeasure
+        {T | t * (Real.sqrt (8 * (max 1 h : ℕ) * Real.log (2 * k / β)) +
+            4 * Real.log (2 * k / β)) <
+          |(evalPrefix T m : ℝ) - (truePrefix f m : ℝ)|} ≤
+      ENNReal.ofReal (β / k) := by
+  have hL : 0 ≤ Real.log (2 * k / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
+  refine (binaryTreeNoise_discreteLaplace_prefix_error_le hm t ht hL f).trans
+    (ENNReal.ofReal_le_ofReal ?_)
+  rw [Real.exp_neg, Real.exp_log (by positivity)]
+  field_simp
+  exact le_rfl
+
 /-- **Simultaneous accuracy of `discreteLaplaceBinaryTreeHistogram` on `Fin d` (`d ≤ 2 ^ h`):**
 for `ε > 0`, `β > 0`, and `L = log (2 * d / β)`, all `d` threshold sums are answered simultaneously
 within `((h + 1) / ε) * (√(8 * max 1 h * L) + 4 * L)` except with probability at most `β`. -/
@@ -803,20 +820,9 @@ theorem discreteLaplaceBinaryTreeHistogram_accuracy_fin {d h : ℕ} (hd : d ≤ 
               (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE hd t) : ℝ)|} ≤
       ENNReal.ofReal β := by
   refine toOuterMeasure_exists_le_of_card _ _ fun hdpos hbig t => ?_
-  simp only [Fintype.card_fin] at hdpos hbig ⊢
-  have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
-  have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
-    simp only [Fin.val_castLE]
-    omega
-  have htail := binaryTreeNoise_discreteLaplace_prefix_error_le hmt (((h : ℝ) + 1) / ε)
-    (by positivity) hL (fun u => (H u : ℤ))
-  simp only [evalThreshold, trueThreshold_eq_truePrefix]
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hdpos
-  have hexp : 2 * Real.exp (-Real.log (2 * (d : ℝ) / β)) = β / d := by
-    rw [Real.exp_neg, Real.exp_log (by positivity)]
-    field_simp
-  exact hexp.le
+  simp only [Fintype.card_fin, evalThreshold, trueThreshold_eq_truePrefix] at hdpos hbig ⊢
+  exact binaryTreeNoise_discreteLaplace_prefix_log_le (by simp only [Fin.val_castLE]; omega)
+    (((h : ℝ) + 1) / ε) (by positivity) (Nat.cast_pos.mpr hdpos) hβ hbig fun u => (H u : ℤ)
 
 /-- **Pure `(ε, 0)`-DP event-level continual binary counting** over `T = 2 ^ h` time steps (batch,
 non-adaptive release of all `2 ^ h` running counts without a formal online causality predicate):
@@ -854,18 +860,14 @@ theorem discreteLaplaceContinualCount_pointwise_accuracy (h : ℕ) {ε β : ℝ}
   · exact (Probability.PMF.toOuterMeasure_le_one _ _).trans
       (ENNReal.one_le_ofReal.mpr (by linarith))
   push Not at hbig
-  have hL : 0 ≤ Real.log (2 / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
   rw [discreteLaplaceContinualCount, PMF.toOuterMeasure_map_apply,
     continualCount_pointwise_preimage s t
       ((((h : ℝ) + 1) / ε) * (Real.sqrt (8 * (max 1 h : ℕ) * Real.log (2 / β)) +
         4 * Real.log (2 / β)) < ·)]
-  have hmt : t.val + 1 ≤ 2 ^ h := Nat.succ_le_of_lt t.isLt
-  have htail := binaryTreeNoise_discreteLaplace_prefix_error_le hmt (((h : ℝ) + 1) / ε)
-    (by positivity) hL (fun u => (streamHistogram s u : ℤ))
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  rw [Real.exp_neg, Real.exp_log (by positivity)]
-  field_simp
-  exact le_rfl
+  simpa only [discreteLaplaceBinaryTreeHistogram, mul_one, div_one, Nat.succ_eq_add_one] using
+    binaryTreeNoise_discreteLaplace_prefix_log_le
+      (Nat.succ_le_of_lt t.isLt) (((h : ℝ) + 1) / ε) (by positivity) zero_lt_one hβ
+      (by linarith) fun u => (streamHistogram s u : ℤ)
 
 /-- **Simultaneous accuracy of `discreteLaplaceContinualCount`:** across all `T = 2 ^ h` time steps
 simultaneously, for `ε > 0` and `β > 0`, the maximum error exceeds
@@ -949,19 +951,10 @@ theorem discreteLaplaceBinaryTreeThresholds_accuracy_fin {ι : Type*} [Fintype �
   rw [discreteLaplaceBinaryTreeThresholds, hr_eq]
   refine binaryTreeNoise_thresholds_accuracy_fin hd _ (· < ·)
     (fun _ => div_lt_div_iff_of_pos_right hn) x fun hdpos hbig t => ?_
-  have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
-  have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
-    simp only [Fin.val_castLE]
-    omega
   have hmax : ((max 1 h : ℕ) : ℝ) = (h : ℝ) := by rw [Nat.max_eq_right hh]
-  have htail := binaryTreeNoise_discreteLaplace_prefix_error_le hmt (2 * (h : ℝ) / ε)
-    (by positivity) hL (fun u => (rowCount (fun i => Fin.castLE hd (x i)) u : ℤ))
-  rw [hmax] at htail
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hdpos
-  rw [Real.exp_neg, Real.exp_log (by positivity)]
-  field_simp
-  exact le_rfl
+  simpa only [r, hmax] using binaryTreeNoise_discreteLaplace_prefix_log_le
+    (by simp only [Fin.val_castLE]; omega) (2 * (h : ℝ) / ε) (by positivity)
+    (Nat.cast_pos.mpr hdpos) hβ hbig fun u => (rowCount (fun i => Fin.castLE hd (x i)) u : ℤ)
 
 /-- **Simultaneous threshold accuracy of `discreteLaplaceBinaryTreeThresholds` on `Fin (2 ^ h)`:**
 all `2 ^ h` threshold counting queries are answered simultaneously within
@@ -1111,6 +1104,25 @@ theorem zeroConcentratedDP_discreteGaussianBinaryTreeHistogram (h : ℕ) {ρ : �
   rw [hρ_eq] at hiso
   exact hiso
 
+/-- Calibrated discrete-Gaussian prefix tail at `L = log (2 * k / β)` (`0 < k`, `0 < β`),
+combining `binaryTreeNoise_discreteGaussian_prefix_error_le` with `2 * exp (-L) = β / k` whenever
+`r ^ 2 = 2 * σ ^ 2 * max 1 h * log (2 * k / β)`. -/
+private theorem binaryTreeNoise_discreteGaussian_prefix_log_le {h m : ℕ} (hm : m ≤ 2 ^ h)
+    {σ r k β : ℝ} (hσ : 0 < σ) (hr : 0 ≤ r) (hk : 0 < k) (hβ : 0 < β)
+    (hrad : r ^ 2 = 2 * σ ^ 2 * (max 1 h : ℕ) * Real.log (2 * k / β)) (f : Fin (2 ^ h) → ℤ) :
+    (binaryTreeNoise (discreteGaussian σ hσ 0) f).toOuterMeasure
+        {T | r ≤ |(evalPrefix T m : ℝ) - (truePrefix f m : ℝ)|} ≤
+      ENNReal.ofReal (β / k) := by
+  refine (binaryTreeNoise_discreteGaussian_prefix_error_le hm hσ hr f).trans
+    (ENNReal.ofReal_le_ofReal ?_)
+  have hm_pos : (0 : ℝ) < (max 1 h : ℕ) := by
+    exact_mod_cast Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 h)
+  have hexp : -r ^ 2 / (2 * σ ^ 2 * (max 1 h : ℕ)) = -Real.log (2 * k / β) := by
+    rw [hrad, neg_div, mul_div_cancel_left₀ _ (by positivity)]
+  rw [hexp, Real.exp_neg, Real.exp_log (by positivity)]
+  field_simp
+  exact le_rfl
+
 /-- **Simultaneous accuracy of `discreteGaussianBinaryTreeHistogram` on `Fin d` (`d ≤ 2 ^ h`):**
 for `ρ > 0` and `β > 0`, all `d` threshold sums are answered simultaneously within
 `√(max 1 h * (h + 1) * log (2 * d / β) / ρ)` except with probability at most `β`. -/
@@ -1123,30 +1135,12 @@ theorem discreteGaussianBinaryTreeHistogram_accuracy_fin {d h : ℕ} (hd : d ≤
               (trueThreshold (fun u => (H u : ℤ)) (Fin.castLE hd t) : ℝ)|} ≤
       ENNReal.ofReal β := by
   refine toOuterMeasure_exists_le_of_card _ _ fun hdpos hbig t => ?_
-  simp only [Fintype.card_fin] at hdpos hbig ⊢
+  simp only [Fintype.card_fin, evalThreshold, trueThreshold_eq_truePrefix] at hdpos hbig ⊢
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
-  have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
-    simp only [Fin.val_castLE]
-    omega
-  have htail := binaryTreeNoise_discreteGaussian_prefix_error_le hmt
-    (σ := Real.sqrt (((h : ℝ) + 1) / (2 * ρ))) (by positivity)
-    (r := Real.sqrt ((max 1 h : ℕ) * ((h : ℝ) + 1) * Real.log (2 * d / β) / ρ)) (by positivity)
-    (fun u => (H u : ℤ))
-  simp only [evalThreshold, trueThreshold_eq_truePrefix]
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  have hm_pos : (0 : ℝ) < (max 1 h : ℕ) := by
-    exact_mod_cast Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 h)
-  have hrad :
-      -(Real.sqrt ((max 1 h : ℕ) * ((h : ℝ) + 1) * Real.log (2 * d / β) / ρ)) ^ 2 /
-          (2 * (Real.sqrt (((h : ℝ) + 1) / (2 * ρ))) ^ 2 * (max 1 h : ℕ)) =
-        -Real.log (2 * (d : ℝ) / β) := by
-    rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
-    have hh1 : (h : ℝ) + 1 ≠ 0 := by positivity
-    field_simp [hh1, hρ.ne', hm_pos.ne']
-  rw [hrad, Real.exp_neg, Real.exp_log (by positivity)]
-  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hdpos
-  field_simp
-  exact le_rfl
+  exact binaryTreeNoise_discreteGaussian_prefix_log_le (by simp only [Fin.val_castLE]; omega)
+    (by positivity) (by positivity) (Nat.cast_pos.mpr hdpos) hβ
+    (by rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]; field_simp [hρ.ne'])
+    fun u => (H u : ℤ)
 
 /-- **`ρ`-zCDP event-level continual binary counting** over `T = 2 ^ h` time steps (batch,
 non-adaptive release of all `2 ^ h` running counts without a formal online causality predicate):
@@ -1187,24 +1181,13 @@ theorem discreteGaussianContinualCount_pointwise_accuracy (h : ℕ) {ρ β : ℝ
   rw [discreteGaussianContinualCount, PMF.toOuterMeasure_map_apply,
     continualCount_pointwise_preimage s t
       (Real.sqrt ((max 1 h : ℕ) * ((h : ℝ) + 1) * Real.log (2 / β) / ρ) ≤ ·)]
-  have hmt : t.val + 1 ≤ 2 ^ h := Nat.succ_le_of_lt t.isLt
-  have htail := binaryTreeNoise_discreteGaussian_prefix_error_le hmt
-    (σ := Real.sqrt (((h : ℝ) + 1) / (2 * ρ))) (by positivity)
-    (r := Real.sqrt ((max 1 h : ℕ) * ((h : ℝ) + 1) * Real.log (2 / β) / ρ)) (by positivity)
-    (fun u => (streamHistogram s u : ℤ))
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  have hm_pos : (0 : ℝ) < (max 1 h : ℕ) := by
-    exact_mod_cast Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 h)
-  have hrad :
-      -(Real.sqrt ((max 1 h : ℕ) * ((h : ℝ) + 1) * Real.log (2 / β) / ρ)) ^ 2 /
-          (2 * (Real.sqrt (((h : ℝ) + 1) / (2 * ρ))) ^ 2 * (max 1 h : ℕ)) =
-        -Real.log (2 / β) := by
-    rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)]
-    have hh1 : (h : ℝ) + 1 ≠ 0 := by positivity
-    field_simp [hh1, hρ.ne', hm_pos.ne']
-  rw [hrad, Real.exp_neg, Real.exp_log (by positivity)]
-  field_simp
-  exact le_rfl
+  simpa only [discreteGaussianBinaryTreeHistogram, mul_one, div_one, Nat.succ_eq_add_one] using
+    binaryTreeNoise_discreteGaussian_prefix_log_le
+      (Nat.succ_le_of_lt t.isLt) (by positivity) (by positivity) zero_lt_one hβ
+      (by
+        rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity), mul_one]
+        field_simp [hρ.ne'])
+      fun u => (streamHistogram s u : ℤ)
 
 /-- **Simultaneous accuracy of `discreteGaussianContinualCount`:** across all `T = 2 ^ h` time steps
 simultaneously, for `ρ > 0` and `β > 0`, the maximum error is at least
@@ -1292,25 +1275,15 @@ theorem discreteGaussianBinaryTreeThresholds_accuracy_fin {ι : Type*} [Fintype 
   refine binaryTreeNoise_thresholds_accuracy_fin hd _ (· ≤ ·)
     (fun _ => div_le_div_iff_of_pos_right hn) x fun hdpos hbig t => ?_
   have hL : 0 ≤ Real.log (2 * (d : ℝ) / β) := Real.log_nonneg ((one_le_div hβ).mpr hbig)
-  have hmt : (Fin.castLE hd t).val + 1 ≤ 2 ^ h := by
-    simp only [Fin.val_castLE]
-    omega
-  have htail := binaryTreeNoise_discreteGaussian_prefix_error_le hmt
-    (σ := Real.sqrt ((h : ℝ) / ρ)) (by positivity) (r := r) (by positivity)
-    (fun u => (rowCount (fun i => Fin.castLE hd (x i)) u : ℤ))
-  refine htail.trans (ENNReal.ofReal_le_ofReal ?_)
-  have hhR : (h : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hh.ne'
   have hmax : ((max 1 h : ℕ) : ℝ) = (h : ℝ) := by rw [Nat.max_eq_right hh]
-  have hrad : -r ^ 2 / (2 * (Real.sqrt ((h : ℝ) / ρ)) ^ 2 * (max 1 h : ℕ)) =
-      -Real.log (2 * (d : ℝ) / β) := by
-    simp only [r, hmax, div_pow, mul_pow,
-      Real.sq_sqrt (by positivity : 0 ≤ 2 * Real.log (2 * (d : ℝ) / β)),
-      Real.sq_sqrt hρ.le, Real.sq_sqrt (by positivity : 0 ≤ (h : ℝ) / ρ)]
-    field_simp [hhR, hρ.ne']
-  rw [hrad, Real.exp_neg, Real.exp_log (by positivity)]
-  have hdR : (0 : ℝ) < d := Nat.cast_pos.mpr hdpos
-  field_simp
-  exact le_rfl
+  exact binaryTreeNoise_discreteGaussian_prefix_log_le (by simp only [Fin.val_castLE]; omega)
+    (by positivity) (by positivity) (Nat.cast_pos.mpr hdpos) hβ
+    (by
+      simp only [r, hmax, div_pow, mul_pow,
+        Real.sq_sqrt (by positivity : 0 ≤ 2 * Real.log (2 * (d : ℝ) / β)),
+        Real.sq_sqrt hρ.le, Real.sq_sqrt (by positivity : 0 ≤ (h : ℝ) / ρ)]
+      field_simp [hρ.ne'])
+    fun u => (rowCount (fun i => Fin.castLE hd (x i)) u : ℤ)
 
 /-- **Simultaneous threshold accuracy of `discreteGaussianBinaryTreeThresholds` on `Fin (2 ^ h)`:**
 all `2 ^ h` threshold counting queries are answered simultaneously within
