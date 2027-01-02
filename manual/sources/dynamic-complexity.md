@@ -4,9 +4,11 @@
 Samir Datta, Raghav Kulkarni, Anish Mukherjee, Thomas Schwentick, and Thomas Zeume.
 "Reachability is in DynFO."
 *Journal of the ACM* 65(5), Article 33, 2018 (bibliography key `DattaEtAl2018`), https://doi.org/10.1145/3212685 (published edition not compared).
-Read firsthand on 2027-01-02 in [arXiv:1502.07467v3](https://arxiv.org/abs/1502.07467v3) (33 pp., SHA-256 `2d4077316310fe453143bdc612a16f3b6b6410bca7ff8326b4aea288490a6e91`): Section 2.1 (pp. 5–6, databases and queries), Section 3.1 (pp. 7–9, dynamic programs, and the classes DynFO, DynFO(+,×) and non-uniform DynFO), and Section 4.4 (pp. 16–21, Proposition 7 with the order of activation on p. 20 and the remark on domains of even size on p. 21).
+Read firsthand on 2027-01-02 in [arXiv:1502.07467v3](https://arxiv.org/abs/1502.07467v3) (33 pp., SHA-256 `2d4077316310fe453143bdc612a16f3b6b6410bca7ff8326b4aea288490a6e91`): the overview of earlier results on p. 4, Section 2.1 (pp. 5–6, databases and queries), Section 3.1 (pp. 7–9, dynamic programs, and the classes DynFO, DynFO(+,×) and non-uniform DynFO), Proposition 4 (p. 11, closure of DynFO under bounded first-order truth-table reductions), and Section 4.4 (pp. 16–21, Proposition 7 with the order of activation on p. 20 and the remark on domains of even size on p. 21).
 [Dynamic/Basic.lean](../../CslibFrontier/Logics/FirstOrder/Dynamic/Basic.lean) follows the definition of DynFO in Section 3.1, with a formula for the answer as in its footnote 3.
-The main result, Theorem 5 (p. 12, reachability in directed graphs is in DynFO), is not formalized.
+Page 4 says that reachability in undirected graphs is in DynFO, and credits the 1994 conference version of [PatnaikImmerman1997](#patnaikimmerman1997).
+The main result, Theorem 5 (p. 12, reachability in directed graphs is in DynFO), implies this with Proposition 4; neither is formalized.
+The order of activation in the proof of Proposition 7 is taken from Etessami (PODS 1998), as cited there; that paper was not read.
 
 <a id="patnaikimmerman1997"></a>
 ## patnaikimmerman1997

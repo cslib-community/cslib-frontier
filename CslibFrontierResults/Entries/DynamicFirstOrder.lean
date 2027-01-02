@@ -17,7 +17,7 @@ register_result "undirected-reachability-dynfo" where
   original := true
   sources := [
     { paper := PatnaikImmerman1997,
-      theorem := "Theorem 4.1, in the form of footnote 2",
+      theorem := "Theorem 4.1 and footnote 2",
       locator := "Section 4, pp. 7–9 (authors' copy dynfo.pdf, printed = PDF pp.)" },
     { paper := DattaEtAl2018,
       theorem := "Definition of DynFO",
@@ -45,5 +45,7 @@ register_result "undirected-reachability-dynfo" where
     constants that requests can set; here it is binary. Their program stores a spanning forest \
     and the vertices on its paths, with separate rules for insertions and deletions; here the \
     program stores which pairs of vertices the forest connects without a given edge, with one \
-    repair rule for both. The statement of the source is not derived here. Reachability in \
-    directed graphs, Theorem 5 of DattaEtAl2018, is not formalized."
+    repair rule for both. The statement of the source is not derived here. DattaEtAl2018 (p. 4) \
+    says that undirected reachability is in this class and credits the 1994 conference version \
+    of PatnaikImmerman1997. Its Theorem 5, on directed graphs, implies the result with its \
+    Proposition 4 and is not formalized."

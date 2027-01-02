@@ -113,7 +113,8 @@ structure State (L : Language.{u, v}) (Aux : Language.{0, 0}) (A : Type w) where
   aux : Aux.Structure A
 
 /-- A `k`-ary query: a set of `k`-tuples for each structure. Membership in `DynFO` depends only on
-the values at finite structures. Closure under isomorphisms is not part of the definition. -/
+the values at finite structures. Closure under isomorphisms, which the source requires
+[Datta et al., §2.1, p. 6][DattaEtAl2018], is not part of the definition. -/
 abbrev Query (L : Language.{u, v}) (k : ℕ) :=
   ∀ (A : Type w) [L.Structure A], Set (Fin k → A)
 

@@ -22,8 +22,9 @@ first-order formulas can *maintain* the answer while arcs are inserted and delet
 (`undirectedReach_mem_DynFO`), with finitely many auxiliary relations, which are empty at the
 start, and without a built-in order.
 
-The result is a variant of [Patnaik and Immerman, Theorem 4.1, pp. 7–9][PatnaikImmerman1997] in the
-form of their footnote 2 (p. 8), where no order is given. The input model differs. Their graph is
+The result is a variant of [Patnaik and Immerman, Theorem 4.1, pp. 7–9][PatnaikImmerman1997]
+without a built-in order; for that case their footnote 2 (p. 8) orders the edges by time of
+insertion, and the program here orders the vertices. The input model differs. Their graph is
 undirected, one request changes `(a, b)` and `(b, a)` together, and the query is Boolean, for two
 constants `s` and `t` that requests can set. Here the input is an arbitrary binary relation, one
 change inserts or deletes one arc, and the query is the set of all pairs that are connected if the
@@ -38,7 +39,8 @@ the two parts, and a formula has to find it. The program has two auxiliary relat
 * `before x y` orders the vertices by the time of their first appearance in an inserted arc. The
   vertices that have not appeared yet come last, and no two of them are ordered. This is a variant
   of the order of activation in [Datta et al., proof of Proposition 7, p. 20][DattaEtAl2018], which
-  contains only the vertices that have appeared.
+  contains only the vertices that have appeared. They take this order from Etessami (1998), as
+  cited there.
 * `joined c d x y` records a spanning forest `F` of the input graph: for `x ≠ y` it says that `F`
   without the edge `cd` connects `x` and `y`. For `c = d` no edge is removed, so `joined x x x y`
   gives the answer to the query.
