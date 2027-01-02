@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Semantics.LTS.TransitionSpec
 public import CslibFrontier.Logics.Temporal.TLA.Stuttering
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 
+import Mathlib.Logic.Relation
+
 /-!
 # TLA refinement, `TransitionSpec` bridge, and checked clients
 
@@ -104,12 +106,6 @@ theorem tlaSafety_map_iff {σC σA ActA : Type*}
       alwaysStep (fun s t => A.lts.UnlabelledTr (f s) (f t)) f w := by
   simp only [tlaSafety, ofPred, alwaysStep_iff, ωSequence.get_map, id_eq]
 
-private theorem reflGen_elim {α : Type*} {r : α → α → Prop} {x y : α}
-    (h : Relation.ReflGen r x y) : r x y ∨ y = x := by
-  cases h with
-  | refl => exact Or.inr rfl
-  | single hr => exact Or.inl hr
-
 /-- An invariant-guarded `LTS.RefinesUnder` refinement implies TLA safety refinement `C ⇒ A ∘ f`. -/
 theorem tlaSafety_map_of_refinesUnder {σC ActC σA ActA : Type*}
     {C : LTS.TransitionSpec σC ActC} {A : LTS.TransitionSpec σA ActA}
@@ -124,7 +120,7 @@ theorem tlaSafety_map_of_refinesUnder {σC ActC σA ActA : Type*}
   intro s t hs hst
   refine ⟨hs, ?_⟩
   rcases hst with ⟨a, ha⟩ | heq
-  · exact reflGen_elim (hR.step s a t hs ha)
+  · exact ((Relation.reflGen_iff _ _ _).mp (hR.step s a t hs ha)).elim Or.inr Or.inl
   · exact Or.inr (congrArg f heq)
 
 /-- An unconditional `LTS.Refines` refinement implies TLA safety refinement `C ⇒ A ∘ f`. -/
@@ -211,15 +207,9 @@ structure State where
 @[expose] def spec : TempFormula State :=
   fun w => ofPred init w ∧ alwaysStep next id w ∧ weakFair id incX w ∧ weakFair id incY w
 
-/-- `⟨incX⟩_id` is always enabled on every state (Lamport 1994, §5.4). -/
-theorem enabled_angle_incX (s : State) : enabled (angleAct incX id) s :=
+private theorem enabled_angle_incX (s : State) : enabled (angleAct incX id) s :=
   ⟨⟨s.x + 1, s.y⟩, ⟨rfl, rfl⟩, fun h => by
     have : s.x + 1 = s.x := congrArg State.x h; omega⟩
-
-/-- `⟨incY⟩_id` is always enabled on every state (Lamport 1994, §5.4). -/
-theorem enabled_angle_incY (s : State) : enabled (angleAct incY id) s :=
-  ⟨⟨s.x, s.y + 1⟩, ⟨rfl, rfl⟩, fun h => by
-    have : s.y + 1 = s.y := congrArg State.y h; omega⟩
 
 /-- Single-increment leads-to `(x = n) ⇝ (x = n + 1)` via `WF1` (Lamport 1994, §6.2 eq. (32)). -/
 theorem incX_leadsTo {w : ωSequence State} (h : spec w) (n : ℕ) :

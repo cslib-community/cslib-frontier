@@ -77,11 +77,11 @@ register_result "lamport-tla-stuttering-invariance" where
     Cslib.Logic.TLA.stutterFree_stutterFree
   ]
   review := .recorded
-  scope := "Proves that symmetric block-matching StutterEquiv over arbitrary state type σ \
-    coincides with equality of Lamport's stutter-free reduction stutterFree (#σ, §8.2 eq. (48)), \
-    and that every Simple TLA formula (IsSimpleTLA, matching Figure 4's grammar and covering \
-    □[A]_f, ◇⟨A⟩_f, WF_f(A), SF_f(A), □, ◇, ⇝, and Boolean connectives) is invariant under \
-    StutterEquiv. Flexible-variable hiding (∃ x : F, §8) is out of scope."
+  scope := "Proves that symmetric block-matching Cslib.ωSequence.StutterEquiv over arbitrary state \
+    type σ coincides with equality of Lamport's stutter-free reduction stutterFree (#σ, §8.2 eq. \
+    (48)), and that every Simple TLA formula (IsSimpleTLA, matching Figure 4's grammar and \
+    covering □[A]_f, ◇⟨A⟩_f, WF_f(A), SF_f(A), □, ◇, ⇝, and Boolean connectives) is invariant \
+    under Cslib.ωSequence.StutterEquiv. Flexible-variable hiding (∃ x : F, §8) is out of scope."
 
 register_result "lamport-tla-program2-refinement" where
   title := "Lamport's Program 1 liveness and Program 2 semaphore-counter TLA refinement (Ψ ⇒ Φ)"

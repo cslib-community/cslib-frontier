@@ -155,7 +155,7 @@ example : (Formula.always (.atom ()) : Formula Unit).Models ⟨fun _ _ => true�
 example :
     (Formula.eventually (.atom ()) : Formula Unit).Models ⟨fun k _ => decide (k = 1)⟩ 0 ↔
     (Formula.eventually (.atom ()) : Formula Unit).Models ⟨fun k _ => decide (k = 2)⟩ 0 := by
-  have hst : StutterEquiv ⟨fun (k : ℕ) (_ : Unit) => decide (k = 1)⟩
+  have hst : Cslib.ωSequence.StutterEquiv ⟨fun (k : ℕ) (_ : Unit) => decide (k = 1)⟩
       ⟨fun (k : ℕ) (_ : Unit) => decide (k = 2)⟩ := by
     refine ⟨id, fun m => if m = 0 then 0 else m + 1, strictMono_id, ?_, rfl, rfl,
       fun m k₁ k₂ h1a h1b h2a h2b => ?_⟩

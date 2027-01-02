@@ -29,9 +29,8 @@ scope here.
 
 * `Cslib.Logic.TLA.StatePred`, `Cslib.Logic.TLA.Action`, `Cslib.Logic.TLA.TempFormula`: semantic
   types for state predicates, actions, and temporal formulas over infinite behaviors.
-* `Cslib.Logic.TLA.prime`, `Cslib.Logic.TLA.unchanged`, `Cslib.Logic.TLA.stutterAct`,
-  `Cslib.Logic.TLA.angleAct`, `Cslib.Logic.TLA.enabled`: action operators `P'`, `Unchanged f`,
-  `[A]_f`, `⟨A⟩_f`, and `Enabled A` (Lamport 1994, Fig. 4).
+* `Cslib.Logic.TLA.stutterAct`, `Cslib.Logic.TLA.angleAct`, `Cslib.Logic.TLA.enabled`: action
+  operators `[A]_f`, `⟨A⟩_f`, and `Enabled A` (Lamport 1994, Fig. 4).
 * `Cslib.Logic.TLA.ofPred`, `Cslib.Logic.TLA.ofAction`, `Cslib.Logic.TLA.always`,
   `Cslib.Logic.TLA.eventually`, `Cslib.Logic.TLA.leadsTo`, `Cslib.Logic.TLA.alwaysStep`,
   `Cslib.Logic.TLA.weakFair`, `Cslib.Logic.TLA.strongFair`: temporal operators `□`, `◇`, `⇝`,
@@ -73,14 +72,6 @@ abbrev Action (σ : Type u) := σ → σ → Prop
 /-- A TLA temporal formula over infinite state behaviors `ωSequence σ`. -/
 abbrev TempFormula (σ : Type u) := ωSequence σ → Prop
 
-/-- Primed state predicate `P'`: evaluates `P` in the new state (Lamport 1994, §2.4 eq. (3)). -/
-@[expose] def prime {σ : Type u} (P : StatePred σ) : Action σ :=
-  fun _ t => P t
-
-/-- The action `Unchanged f` asserting `f' = f` (Lamport 1994, §5.6, Fig. 4). -/
-@[expose] def unchanged {σ : Type u} {τ : Type v} (f : σ → τ) : Action σ :=
-  fun s t => f t = f s
-
 /-- The stuttering-closed action `[A]_f ≜ A ∨ (f' = f)` (Lamport 1994, §5.1 eq. (11)). -/
 @[expose] def stutterAct {σ : Type u} {τ : Type v} (A : Action σ) (f : σ → τ) : Action σ :=
   fun s t => A s t ∨ f t = f s
@@ -92,12 +83,6 @@ abbrev TempFormula (σ : Type u) := ωSequence σ → Prop
 /-- The enabledness state predicate `Enabled A` (Lamport 1994, §2.7 eq. (5)). -/
 @[expose] def enabled {σ : Type u} (A : Action σ) : StatePred σ :=
   fun s => ∃ t, A s t
-
-@[simp] theorem prime_apply {σ : Type u} (P : StatePred σ) (s t : σ) :
-    prime P s t ↔ P t := Iff.rfl
-
-@[simp] theorem unchanged_apply {σ : Type u} {τ : Type v} (f : σ → τ) (s t : σ) :
-    unchanged f s t ↔ f t = f s := Iff.rfl
 
 @[simp] theorem stutterAct_apply {σ : Type u} {τ : Type v} (A : Action σ) (f : σ → τ) (s t : σ) :
     stutterAct A f s t ↔ A s t ∨ f t = f s := Iff.rfl
@@ -113,12 +98,6 @@ theorem not_stutterAct_not_iff_angleAct {σ : Type u} {τ : Type v}
     (A : Action σ) (f : σ → τ) (s t : σ) :
     ¬ stutterAct (fun x y => ¬ A x y) f s t ↔ angleAct A f s t := by
   simp only [stutterAct, angleAct, not_or, not_not]
-
-/-- A step satisfying both `[N]_f` and `⟨A⟩_f` satisfies `N` and `⟨A⟩_f`. -/
-theorem stutterAct_and_angleAct {σ : Type u} {τ : Type v} {N A : Action σ} {f : σ → τ}
-    {s t : σ} (hN : stutterAct N f s t) (hA : angleAct A f s t) :
-    N s t ∧ angleAct A f s t :=
-  ⟨hN.resolve_right hA.2, hA⟩
 
 /-! ### Temporal operators and fairness -/
 
@@ -603,11 +582,12 @@ private example :
     let w : ωSequence Bool := ωSequence.const false
     let N : Action Bool := fun s t => s = false ∧ t = true
     alwaysStep N id w ∧
-      (∀ s t, s = false → t ≠ true → stutterAct N id s t → t = false ∨ t = true) ∧
-      (∀ s, s = false → enabled (angleAct N id) s) ∧
+      (∀ s t, s = false → s ≠ true → stutterAct N id s t → t = false ∨ t = true) ∧
+      (∀ s t, s = false → s ≠ true → N s t → angleAct N id s t → t = true) ∧
+      (∀ s, s = false → s ≠ true → enabled (angleAct N id) s) ∧
       ¬ weakFair id N w ∧ ¬ leadsTo (ofPred (· = false)) (ofPred (· = true)) w := by
   refine ⟨fun _ => Or.inr rfl, fun _ _ _ _ _ => by grind,
-    fun s hs => ⟨true, ⟨hs, rfl⟩, by simp [hs]⟩, ?_, ?_⟩
+    fun _ _ _ _ hN _ => hN.2, fun s hs _ => ⟨true, ⟨hs, rfl⟩, by simp [hs]⟩, ?_, ?_⟩
   · rintro (h1 | h2)
     · obtain ⟨m, hm⟩ := h1 0
       exact hm.2 rfl
