@@ -769,17 +769,10 @@ example : ipaStepSlack 10 257 (fun _ => 2) < 1 ∧ ipaRound1Slack 4 25 < 1 := by
   push_cast
   norm_num
 
-/-- Finite-control single-step soundness, 1-round (`2 → 1`) knowledge-extraction, and asymptotic
-recovery transfers over `schnorrGroups` from `WithinDiscreteLogControl`. -/
-example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
-    (hm1 : ∀ n, 1 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ schnorrGroups.order d)
-    {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame setup)
-      (WithinDiscreteLogControl schnorrGroups) εDL)
-    (hneg : ∀ B : ControlTime.ControlProfile,
-      PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
-    (Bvec : ControlTime.ControlProfile) (Avec : schnorrGroups.VectorRelAdversary)
-    (hAvec : ∀ n, schnorrGroups.WithinVectorRelControl n Bvec Avec) :
+/-- Uniform finite-control admissibility and concrete soundness transfers over `schnorrGroups`:
+every reduction overhead tuple `(kGlue, sGlue, c, d)` is fixed before quantifying over `Bvec`,
+`Avec`, `setup`, `m`, and `εDL`. -/
+example :
     (∃ B : ControlTime.ControlProfile,
         PolynomiallyBounded B.profile ∧
         ∀ n, schnorrGroups.WithinIPAStepControl n B (constStepAdv schnorrGroups)) ∧
@@ -788,40 +781,91 @@ example (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ}
         PolynomiallyBounded B.respond.profile ∧
         ∀ n, schnorrGroups.WithinIPARound1Control n B (honestP schnorrGroups)) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        ∀ n, schnorrGroups.WithinDiscreteLogControl n
-          (vectorRelControlProfile kGlue sGlue c d Bvec)
-          (schnorrGroups.vectorRelationToDLAdversary (fun _ => 1) Avec)) ∧
+        ∀ (n : ℕ) (Bvec : ControlTime.ControlProfile) (Avec : schnorrGroups.VectorRelAdversary),
+          schnorrGroups.WithinVectorRelControl n Bvec Avec →
+          schnorrGroups.WithinDiscreteLogControl n
+            (vectorRelControlProfile kGlue sGlue c d Bvec)
+            (schnorrGroups.vectorRelationToDLAdversary (fun _ => 1) Avec)) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (schnorrGroups.ipaStepSoundGame setup fun _ => 0)
-          (WithinIPAStepControl schnorrGroups)
-          fun n B => εDL n (ipaStepToDLControlProfile kGlue sGlue c d B) +
-            ipaStepSlack n (m n) fun _ => 0) ∧
+        ∀ (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ},
+          (∀ n, 0 < m n) → (∀ n, ∀ d ∈ (setup n).support, m n ≤ schnorrGroups.order d) →
+          ∀ {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0},
+            Game.SuccWithin (schnorrGroups.discreteLogGame setup)
+              (WithinDiscreteLogControl schnorrGroups) εDL →
+            Game.SuccWithin (schnorrGroups.ipaStepSoundGame setup fun _ => 0)
+              (WithinIPAStepControl schnorrGroups)
+              fun n B => εDL n (ipaStepToDLControlProfile kGlue sGlue c d B) +
+                ipaStepSlack n (m n) fun _ => 0) ∧
       (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-        Game.SuccWithin (schnorrGroups.ipaTreeExtractFailGame setup)
-          (WithinIPARound1Control schnorrGroups)
-          fun n B => εDL n (ipaTreeExtractControlProfile kGlue sGlue c d B) +
-            ipaStepSlack n (m n) fun _ => 0) ∧
-      Negligible (fun n =>
+        ∀ (setup : ℕ → PMF schnorrGroups.Desc) {m : ℕ → ℕ},
+          (∀ n, 0 < m n) → (∀ n, ∀ d ∈ (setup n).support, m n ≤ schnorrGroups.order d) →
+          ∀ {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0},
+            Game.SuccWithin (schnorrGroups.discreteLogGame setup)
+              (WithinDiscreteLogControl schnorrGroups) εDL →
+            Game.SuccWithin (schnorrGroups.ipaTreeExtractFailGame setup)
+              (WithinIPARound1Control schnorrGroups)
+              fun n B => εDL n (ipaTreeExtractControlProfile kGlue sGlue c d B) +
+                ipaStepSlack n (m n) fun _ => 0) :=
+  ⟨(isPPT_constStepAdv schnorrGroups).exists_withinIPAStepControl,
+    (isPPT_honestP schnorrGroups).exists_withinIPARound1Control,
+    schnorrGroups.exists_withinControlProfile_vectorRelationToDLAdversary
+      (len := fun _ => 1) (.const 1),
+    schnorrGroups.ipaStepSound_succWithin_of_control (k := fun _ => 0) (.const 1),
+    schnorrGroups.ipaTreeExtractFail_succWithin_of_control⟩
+
+/-- Asymptotic recovery transfers over `schnorrGroups` from `WithinDiscreteLogControl`. -/
+example (setup : ℕ → PMF schnorrGroups.Desc) {εDL : ℕ → ControlTime.ControlProfile → ℝ≥0}
+    (hdlog : Game.SuccWithin (schnorrGroups.discreteLogGame setup)
+      (WithinDiscreteLogControl schnorrGroups) εDL)
+    (hneg : ∀ B : ControlTime.ControlProfile,
+      PolynomiallyBounded B.profile → Negligible fun n => εDL n B) :
+    Negligible (fun n =>
         Game.succProbability
           (schnorrGroups.ipaStepSoundGame setup (fun _ => 0) (constStepAdv schnorrGroups) n)) ∧
       (∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
         (Game.succProbability
           (schnorrGroups.ipaRound1AcceptGame setup (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
           Game.succProbability
-            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n) := by
-  have hvec := schnorrGroups.exists_withinControlProfile_vectorRelationToDLAdversary
-    (len := fun _ => 1) (.const 1)
-  have hm0 : ∀ n, 0 < m n := fun n => lt_trans Nat.zero_lt_one (hm1 n)
-  refine ⟨(isPPT_constStepAdv schnorrGroups).exists_withinIPAStepControl,
-    (isPPT_honestP schnorrGroups).exists_withinIPARound1Control, ?_,
-    schnorrGroups.ipaStepSound_succWithin_of_control (.const 1) hm0 hm hdlog,
-    schnorrGroups.ipaTreeExtractFail_succWithin_of_control hm0 hm hdlog,
-    schnorrGroups.negligible_ipaStepSound_of_controlWithin (.const 1) hdlog hneg
+            (schnorrGroups.ipaTreeExtractSuccGame setup (honestP schnorrGroups) n) + ν n) :=
+  ⟨schnorrGroups.negligible_ipaStepSound_of_controlWithin (.const 1) hdlog hneg
       (isPPT_constStepAdv schnorrGroups),
     schnorrGroups.succProbability_ipaRound1Accept_pow_four_of_controlWithin hdlog hneg
       (isPPT_honestP schnorrGroups)⟩
-  rcases hvec with ⟨k, s, c, d, hc, hd, h⟩
-  exact ⟨k, s, c, d, hc, hd, fun n => h n Bvec Avec (hAvec n)⟩
+
+open Classical in
+/-- Positive `< 1` finite-control instantiation: fixing `(kGlue, sGlue, c, d)` before choosing
+`setup`, `B`, and a full-profile cutoff `εDL` (gating `tapes`, `states`, and pointwise `profile` at
+`ipaStepToDLControlProfile kGlue sGlue c d B`) yields `succProbability < 1` at
+`(n = 10, m = 257, k = 0)` on `ipaStepSoundGame`. -/
+example :
+    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      ∀ (setup : ℕ → PMF schnorrGroups.Desc),
+        (∀ n, ∀ desc ∈ (setup n).support, 257 ≤ schnorrGroups.order desc) →
+        ∀ (B : ControlTime.ControlProfile),
+          let B_dl := ipaStepToDLControlProfile kGlue sGlue c d B
+          let εDL : ℕ → ControlTime.ControlProfile → ℝ≥0 := fun n B' =>
+            if n = 10 ∧ B'.tapes ≤ B_dl.tapes ∧ B'.states ≤ B_dl.states ∧
+                ∀ j, B'.profile j ≤ B_dl.profile j then
+              1 / 2
+            else 1
+          Game.SuccWithin (schnorrGroups.discreteLogGame setup)
+            (WithinDiscreteLogControl schnorrGroups) εDL →
+          ∀ A : schnorrGroups.IPAStepAdversary,
+            schnorrGroups.WithinIPAStepControl 10 B A →
+            Game.succProbability (schnorrGroups.ipaStepSoundGame setup (fun _ => 0) A 10) < 1 := by
+  obtain ⟨kGlue, sGlue, c, d, hc, hd, hred⟩ :=
+    schnorrGroups.ipaStepSound_succWithin_of_control (k := fun _ => 0) (.const 1)
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup hm B => ?_⟩
+  intro B_dl εDL hdlog A hA
+  have hle := hred setup (m := fun _ => 257) (fun _ => by decide) hm hdlog 10 B A hA
+  have hε : εDL 10 B_dl = 1 / 2 := by
+    simp only [εDL, le_rfl, forall_const, and_self, ↓reduceIte]
+  refine hle.trans_lt ?_
+  change εDL 10 B_dl + ipaStepSlack 10 257 (fun _ => 0) < 1
+  rw [hε, ← NNReal.coe_lt_coe]
+  simp only [ipaStepSlack]
+  push_cast
+  norm_num
 
 /-- Zero-generator attack rejection, bounded-order nonzero distinct-generator attack, and
 constant-budget refutation on `d23` (`order = 11`, `n = 10`). -/
@@ -1188,6 +1232,73 @@ example (gw : IPAGensWord) :
     rintro ⟨_, _, tw, ww, hres, hQ, _⟩
     simp only [Option.some.injEq, Prod.mk.injEq] at hres
     exact fixedTargetWord_ne_zero d257 (hQ.symm.trans hres.1.symm)
+
+/-- Negative zero-prover witness on `d257` (`n = 10`): the honest zero-witness prover `zeroP`
+accepts with probability `1` in the unpredicated game `ipaRound1AcceptGame`, yet under the
+nonzero-target predicate `Q := (· ≠ encode 0)` both `ipaRound1AcceptGameOn` and
+`ipaExtractSuccGame` (with `ipaTreeExtract zeroP`) succeed with probability `0`. -/
+example :
+    let zeroP := primeFields.honestRound1Prover (fun _ _ => ⟨[0, 0], [0, 0]⟩)
+    let Q : primeFields.Desc → IPAGensWord → List Bool → Prop :=
+      fun d _ tw => tw ≠ primeFields.encode d 0
+    Game.succProbability (primeFields.ipaRound1AcceptGame (fun _ => PMF.pure d257) zeroP 10) = 1 ∧
+      Game.succProbability
+        (primeFields.ipaRound1AcceptGameOn (fun _ => PMF.pure d257) Q zeroP 10) = 0 ∧
+      Game.succProbability
+        (primeFields.ipaExtractSuccGame (fun _ => PMF.pure d257) Q zeroP
+          (primeFields.ipaTreeExtract zeroP) 10) = 0 := by
+  intro zeroP Q
+  have hw : ∀ d ∈ (PMF.pure d257).support,
+      ∀ gw ∈ (ProbComp.eval (primeFields.ipaSampleGensWord 10 d 2)).support,
+      ∃ w : IPAWitness (ZMod (primeFields.order d)) 2, (⟨[0, 0], [0, 0]⟩ : IPAWitnessWord) =
+        w.toWord := by
+    intro d hd _ _
+    rw [PMF.mem_support_pure_iff] at hd
+    subst hd
+    refine ⟨⟨![0, 0], ![0, 0]⟩, ?_⟩
+    simp [IPAWitness.toWord, List.ofFn_succ]
+  have hcomp := primeFields.honestRound1Prover_completeness (fun _ => PMF.pure d257)
+    (fun _ _ => ⟨[0, 0], [0, 0]⟩) 10 257 hw (by decide) fun d hd => by
+      rw [PMF.mem_support_pure_iff] at hd
+      subst hd
+      decide
+  have hnotQ : ∀ d ∈ (PMF.pure d257).support,
+      ∀ gw ∈ (ProbComp.eval (primeFields.ipaSampleGensWord 10 d 2)).support,
+      ∀ tw rw st, (tw, rw, st) ∈ (ProbComp.eval (zeroP.commit 10 (d, gw))).support →
+        ¬ Q d gw tw := by
+    intro d hd gw hgw tw rw st hcom
+    rw [PMF.mem_support_pure_iff] at hd
+    subst hd
+    obtain ⟨gens, rfl, _⟩ := primeFields.mem_support_ipaSampleGensWord 10 d257 2 (by decide) hgw
+    have htw := primeFields.honestRound1Prover_commit_target_eq
+      (fun _ _ => ⟨[0, 0], [0, 0]⟩) 10 d257 gens ⟨![0, 0], ![0, 0]⟩
+      (by simp [IPAWitness.toWord, List.ofFn_succ]) hcom
+    have hzero : ipaCommit gens
+        (⟨![0, 0], ![0, 0]⟩ : IPAWitness (ZMod (primeFields.order d257)) 2) = 0 := by
+      simp [ipaCommit, dotProduct]
+    exact not_not.mpr (htw.trans (congrArg (primeFields.encode d257) hzero))
+  exact ⟨hcomp.1,
+    primeFields.ipaRound1AcceptGameOn_eq_zero_of_not_Q _ Q zeroP 10 hnotQ,
+    primeFields.ipaExtractSuccGame_eq_zero_of_not_Q _ Q zeroP _ 10 hnotQ⟩
+
+/-- Uniform-in-`Q` extraction witness: a single negligible slack `ν` from
+`DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le` bounds both nonzero and zero target
+predicates simultaneously. -/
+example (setup : ℕ → PMF schnorrGroups.Desc) (hDL : schnorrGroups.DiscreteLog setup) :
+    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
+      (Game.succProbability (schnorrGroups.ipaRound1AcceptGameOn setup
+          (fun d _ tw => tw ≠ schnorrGroups.encode d 0) (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
+        Game.succProbability (schnorrGroups.ipaExtractSuccGame setup
+          (fun d _ tw => tw ≠ schnorrGroups.encode d 0) (honestP schnorrGroups)
+          (schnorrGroups.ipaTreeExtract (honestP schnorrGroups)) n) + ν n ∧
+      (Game.succProbability (schnorrGroups.ipaRound1AcceptGameOn setup
+          (fun d _ tw => tw = schnorrGroups.encode d 0) (honestP schnorrGroups) n) : ℝ) ^ 4 ≤
+        Game.succProbability (schnorrGroups.ipaExtractSuccGame setup
+          (fun d _ tw => tw = schnorrGroups.encode d 0) (honestP schnorrGroups)
+          (schnorrGroups.ipaTreeExtract (honestP schnorrGroups)) n) + ν n := by
+  obtain ⟨ν, hν, hle⟩ :=
+    hDL.succProbability_ipaRound1AcceptGameOn_pow_four_le (isPPT_honestP schnorrGroups)
+  exact ⟨ν, hν, fun n => ⟨hle _ n, hle _ n⟩⟩
 
 end CslibFrontierTests.Crypto.BulletproofIPASecurity
 
@@ -1713,6 +1824,69 @@ private example :
   have hnum : (5 : ℝ) / 24 ≤ 1 - (geomFour 1 : ℝ) * (12 / ((19 : ℝ) - 1) + 4 / (2 : ℝ) ^ 5) := by
     norm_num [geomFour]
   exact ⟨⟨gens, Ptarget, t, rfl, rfl, rfl, rfl⟩, hacc, hnum.trans h19⟩
+
+open Classical in
+/-- Positive hoisted finite-control witness for `MultiRoundSound` over `schnorrGroups`: exercises
+the public `exists_withinControlProfile_ipaTreeToVectorRel` and
+`exists_withinDiscreteLogControl_ipaTreeToDL` lifts and applies a single hoisted 8-tuple
+`(k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂)` from `ipaTreeSound_succWithin_of_control` simultaneously to
+two distinct `(setup, ε_dl)` full-profile cutoff inputs at `(n = 10, m = 257, k = 0)`, yielding
+`succProbability < 1` on both. -/
+private example :
+    (∃ k₁ s₁ c₁ d₁ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : schnorrGroups.IPATreeAdversary),
+        schnorrGroups.WithinIPATreeControl n B A →
+        schnorrGroups.WithinVectorRelControl n (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B)
+          (schnorrGroups.ipaTreeToVectorRelAdversary (fun _ => 0) A)) ∧
+    (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (n : ℕ) (B : ControlProfile) (A : schnorrGroups.IPATreeAdversary),
+        schnorrGroups.WithinIPATreeControl n B A →
+        schnorrGroups.WithinDiscreteLogControl n
+          (ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B)
+          (schnorrGroups.vectorRelationToDLAdversary (fun _ => 2 * 2 ^ (0 : ℕ) + 1)
+            (schnorrGroups.ipaTreeToVectorRelAdversary (fun _ => 0) A))) ∧
+    (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (setup₁ setup₂ : ℕ → PMF schnorrGroups.Desc),
+        (∀ n, ∀ desc ∈ (setup₁ n).support, 257 ≤ schnorrGroups.order desc) →
+        (∀ n, ∀ desc ∈ (setup₂ n).support, 257 ≤ schnorrGroups.order desc) →
+        ∀ (B : ControlProfile),
+          let B_dl := ipaTreeToDLControlProfile k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ B
+          let ε₁ : ℕ → ControlProfile → ℝ≥0 := fun n B' =>
+            if n = 10 ∧ B'.tapes ≤ B_dl.tapes ∧ B'.states ≤ B_dl.states ∧
+                ∀ j, B'.profile j ≤ B_dl.profile j then 1 / 2 else 1
+          let ε₂ : ℕ → ControlProfile → ℝ≥0 := fun n B' =>
+            if n = 10 ∧ B'.tapes ≤ B_dl.tapes ∧ B'.states ≤ B_dl.states ∧
+                ∀ j, B'.profile j ≤ B_dl.profile j then 1 / 3 else 1
+          Game.SuccWithin (schnorrGroups.discreteLogGame setup₁)
+            (WithinDiscreteLogControl schnorrGroups) ε₁ →
+          Game.SuccWithin (schnorrGroups.discreteLogGame setup₂)
+            (WithinDiscreteLogControl schnorrGroups) ε₂ →
+          ∀ A : schnorrGroups.IPATreeAdversary, schnorrGroups.WithinIPATreeControl 10 B A →
+            Game.succProbability (schnorrGroups.ipaTreeSoundGame setup₁ (fun _ => 0) A 10) < 1 ∧
+            Game.succProbability (schnorrGroups.ipaTreeSoundGame setup₂ (fun _ => 0) A 10) <
+              1) := by
+  refine ⟨schnorrGroups.exists_withinControlProfile_ipaTreeToVectorRel (.const 1),
+    schnorrGroups.exists_withinDiscreteLogControl_ipaTreeToDL (.const 1), ?_⟩
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hred⟩ :=
+    schnorrGroups.ipaTreeSound_succWithin_of_control (k := fun _ => 0) (.const 1)
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun setup₁ setup₂ hm₁ hm₂ B => ?_⟩
+  intro B_dl ε₁ ε₂ hdl₁ hdl₂ A hA
+  have h1 := hred setup₁ hdl₁ (m := fun _ => 257) (fun _ => by decide) hm₁ 10 B A hA
+  have h2 := hred setup₂ hdl₂ (m := fun _ => 257) (fun _ => by decide) hm₂ 10 B A hA
+  have hε₁ : ε₁ 10 B_dl = 1 / 2 := by simp only [ε₁, le_rfl, forall_const, and_self, ↓reduceIte]
+  have hε₂ : ε₂ 10 B_dl = 1 / 3 := by simp only [ε₂, le_rfl, forall_const, and_self, ↓reduceIte]
+  refine ⟨h1.trans_lt ?_, h2.trans_lt ?_⟩
+  · change ε₁ 10 B_dl + (((2 * 2 ^ 0 + 1) * (2 * 2 ^ 0 + 4) / 2 + 1 : ℕ) : ℝ≥0) / (257 : ℝ≥0) +
+      3 * (2 * 2 ^ 0 + 1 : ℝ≥0) / 2 ^ 10 < 1
+    rw [hε₁, ← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
+  · change ε₂ 10 B_dl + (((2 * 2 ^ 0 + 1) * (2 * 2 ^ 0 + 4) / 2 + 1 : ℕ) : ℝ≥0) / (257 : ℝ≥0) +
+      3 * (2 * 2 ^ 0 + 1 : ℝ≥0) / 2 ^ 10 < 1
+    rw [hε₂, ← NNReal.coe_lt_coe]
+    push_cast
+    norm_num
 
 end CslibFrontierTests.Crypto.MultiRoundSound
 

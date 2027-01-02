@@ -54,6 +54,8 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroDistinguisher`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageFind`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageVec`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageFindImpl`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdDummyDistinguisher`: explicit attack and
   non-vacuity adversaries.
@@ -69,9 +71,10 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   exact `w = 0` search (`succProbability = 1`) and decision (`advantage = 1 - |F|^{-r} ≥ 1/2`)
   attacks.
 * `rsdSyndrome_rsdLinearPreimageFind`, `rsdLinearPreimageFind_eq_zero`,
+  `rsdLinearPreimageFind_eq_rsdLinearPreimageFindImpl`,
   `succProbability_rsdSearchGame_linearPreimageSolver_of_min_le`:
-  computable elimination preimage solver and rank-degenerate `w ≥ min m n` attack achieving
-  `succProbability = 1`.
+  computable elimination preimage solver, single-pass `@[csimp]` materialization, and
+  rank-degenerate `w ≥ min m n` attack achieving `succProbability = 1`.
 * `succProbability_rsdSearchGame_zeroSolver_pos`,
   `succProbability_rsdSearchGame_zeroSolver_lt_one`,
   `advantage_rsdDummyDistinguisher`: non-vacuity bounds (`< 1` and `= 0`) on non-degenerate
@@ -404,7 +407,8 @@ and false on degenerate schedules such as `rankBound = 0`. -/
 /-- Computable Gaussian-elimination preimage solver for `rsdSyndrome`: flattens
 `inst.checkMaps` into an `(m * n) × r` matrix and applies `Cslib.LinearAlgebra.vecMulSolve`,
 returning a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` whenever one exists,
-and `0` otherwise. -/
+and `0` otherwise. Compiled callers execute `rsdLinearPreimageFindImpl` via `@[csimp]`, solving
+the linear system once per instance without LCNF arity lifting. -/
 @[expose] def rsdLinearPreimageFind {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
     (inst : RSDInstance F r m n) : Matrix (Fin m) (Fin n) F :=
   let M : Matrix (Fin (m * n)) (Fin r) F :=
@@ -413,6 +417,37 @@ and `0` otherwise. -/
       inst.checkMaps i p.1 p.2
   let w : Fin (m * n) → F := Cslib.LinearAlgebra.vecMulSolve M inst.syndrome
   Matrix.of fun a b => w (finProdFinEquiv (a, b))
+
+/-- Materialized flat `Vector` preimage table for `rsdLinearPreimageFind`: runs single-pass
+Gaussian elimination once per instance via `Cslib.LinearAlgebra.vecMulSolveVec` and returns all
+`m * n` entries. -/
+@[noinline] def rsdLinearPreimageVec {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
+    (inst : RSDInstance F r m n) : Vector F (m * n) :=
+  let M : Matrix (Fin (m * n)) (Fin r) F := fun idx i =>
+    inst.checkMaps i idx.divNat idx.modNat
+  Cslib.LinearAlgebra.vecMulSolveVec M inst.syndrome
+
+/-- Materialized `Vector`-backed compiler implementation of `rsdLinearPreimageFind`: solves the
+linear system once via `rsdLinearPreimageVec` and indexes `(a, b)` in `O(1)` time without LCNF
+arity-lifting the elimination under `(a, b)`. -/
+@[expose, macro_inline] def rsdLinearPreimageFindImpl {F : Type*} [Field F] [DecidableEq F]
+    {r m n : ℕ} (inst : RSDInstance F r m n) : Matrix (Fin m) (Fin n) F :=
+  have tbl := rsdLinearPreimageVec inst
+  fun a b => tbl[b.val + n * a.val]'(by
+    have ha : a.val + 1 ≤ m := a.isLt
+    have h1 : b.val + n * a.val < n * (a.val + 1) := by
+      have hb : b.val < n := b.isLt
+      rw [Nat.mul_add, Nat.mul_one]
+      omega
+    exact lt_of_lt_of_le h1 (Nat.mul_comm m n ▸ Nat.mul_le_mul_left n ha))
+
+/-- Proved compiler replacement of `rsdLinearPreimageFind` by `rsdLinearPreimageFindImpl`. -/
+@[csimp] theorem rsdLinearPreimageFind_eq_rsdLinearPreimageFindImpl :
+    @rsdLinearPreimageFind = @rsdLinearPreimageFindImpl := by
+  funext F _ _ r m n inst a b
+  exact (Cslib.LinearAlgebra.vecMulSolveVec_getElem
+    (fun idx i => inst.checkMaps i idx.divNat idx.modNat)
+    inst.syndrome (finProdFinEquiv (a, b))).symm
 
 /-- Computable linear-algebra preimage solver wrapping `rsdLinearPreimageFind` as an `RSDSolver`:
 returns a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` when one exists, and `0`

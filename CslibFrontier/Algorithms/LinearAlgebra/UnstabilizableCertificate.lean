@@ -11,9 +11,9 @@ public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.RowMatrix
 public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 import Mathlib.LinearAlgebra.LinearIndependent.BaseChange
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.LinearAlgebra.Matrix.Integer
 import Mathlib.LinearAlgebra.Matrix.Rank
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowerSpan
 
 /-!
 # Kernel-checked certificates that no feedback removes an instability
@@ -288,17 +288,8 @@ private theorem vecMul_ctrb_eq_zero_iff {K : Type*} [Field K] {A : Matrix (Fin n
     simpa [ctrb, vecMul, dotProduct] using congrFun (h kj.1) kj.2⟩
   have hlt : ∀ i < n, v ᵥ* (A ^ i * B) = 0 := fun i hi => funext fun j => by
     simpa [ctrb, vecMul, dotProduct] using congrFun hv (⟨i, hi⟩, j)
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · ext j
-    simp [vecMul, dotProduct]
-  have hne : A.charpoly ≠ 1 := fun h => by
-    have := A.charpoly_natDegree_eq_dim
-    rw [h, Polynomial.natDegree_one, Fintype.card_fin] at this
-    omega
-  have hdeg : (Polynomial.X ^ k %ₘ A.charpoly).natDegree < n :=
-    (Polynomial.natDegree_modByMonic_lt _ A.charpoly_monic hne).trans_eq
-      (by rw [charpoly_natDegree_eq_dim, Fintype.card_fin])
-  rw [pow_eq_aeval_mod_charpoly, Polynomial.aeval_eq_sum_range' hdeg, Matrix.sum_mul, vecMul_sum]
+  obtain ⟨c, hc⟩ := Cslib.ForMathlib.Matrix.exists_pow_eq_sum_smul A k
+  rw [hc, Matrix.sum_mul, vecMul_sum]
   refine Finset.sum_eq_zero fun i hi => ?_
   rw [Matrix.smul_mul, vecMul_smul, hlt i (Finset.mem_range.1 hi), smul_zero]
 

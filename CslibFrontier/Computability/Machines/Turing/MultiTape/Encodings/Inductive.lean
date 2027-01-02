@@ -602,7 +602,8 @@ private def linearViews (fn encIn encOut : Term) (base : Name) : CommandElabM Un
         rintro ⟨q, v⟩
         cases v <;>
           simp only [$elim:ident, $toSum:ident, $applyName:ident, Sum.elim_inl,
-            Sum.elim_inr, length_encProd, encSum_inl, encSum_inr, List.length_cons] <;>
+            $payloadName:ident, Sum.elim_inr, length_encProd, encSum_inl,
+            encSum_inr, List.length_cons] <;>
           first | omega | (apply Nat.pow_le_pow_left; omega)))
     facts := facts.push (← `(tactic| have := $(bN i) (q, v)))
     envelope ← `(($envelope).add

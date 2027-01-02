@@ -1064,7 +1064,8 @@ theorem decodeDelimState_append_langle_openBuf {T : ℕ} (s : List DelimSym) :
   rw [decodeDelimState_append_singleton]
   simp [stepDelimState, ← decodeDelimRecords_eq]
 
-private theorem decodeDelimState_openBuf_start_lt {T : ℕ} (s : List DelimSym) {start : ℕ}
+/-- Any open packet buffer in `decodeDelimState s` satisfies `start + acc.length < s.length`. -/
+theorem decodeDelimState_openBuf_start_lt {T : ℕ} (s : List DelimSym) {start : ℕ}
     {acc : List Bool} (hopen : (decodeDelimState (T := T) s).openBuf = some (start, acc)) :
     start + acc.length < s.length := by
   induction s using List.reverseRecOn generalizing start acc with

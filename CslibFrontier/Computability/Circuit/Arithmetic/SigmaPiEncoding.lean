@@ -12,6 +12,8 @@ public import CslibFrontier.Computability.Circuit.Encoding.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
+import CslibFrontier.Computability.Circuit.Encoding.CodeLength
 import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
@@ -23,7 +25,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -765,28 +766,13 @@ theorem computableInPolyTime_spCircuit_isSimple :
   exact hall.of_enc_eq fun C => congrArg encBool (Bool.eq_iff_iff.2 (by
     rw [isSimpleCode_iff, decide_eq_true_iff]))
 
-private theorem wireCount_eq_sum_code_length {K : Type*} {n : ℕ} (C : SPCircuit K n) :
-    C.wireCount = (C.code.1.map fun g => g.2.length).sum := by
-  rw [SPCircuit.wireCount, ← List.sum_ofFn, Circuit.code, Program.code_eq_ofFn_lines,
-    List.map_ofFn]
-  exact congrArg List.sum (congrArg List.ofFn (funext fun k =>
-    (Line.length_code_snd (C.program.lines k)).symm))
-
-/-- The encoding length of `encRatSPCircuit C` bounds `C.2.wireSize + 1` linearly from above. -/
+/-- The circuit encoding uses at least one bit per variable, gate and input position, plus one. -/
 theorem wireSize_add_one_le_length_encRatSPCircuit (C : Σ n, SPCircuit ℚ n) :
     C.2.wireSize + 1 ≤ (encRatSPCircuit C).length := by
-  let encG := Circuit.encGate (SigmaPiOp.encoding encRat)
-  have hwire : C.2.wireCount ≤ (encList encG C.2.code.1).length := by
-    rw [wireCount_eq_sum_code_length]
-    refine (List.sum_le_sum fun g _ => ?_).trans (sum_length_le_length_encList encG C.2.code.1)
-    exact (SizedListEncoding.length_le (encA := encNat) (encL := encList encNat) g.2).trans
-      (length_le_encProd_right (SigmaPiOp.encoding encRat) (encList encNat) g)
-  have hsize : C.2.size ≤ (encList encG C.2.code.1).length := by
-    rw [← Circuit.length_code_fst C.2]
-    exact SizedListEncoding.length_le (encA := encG) (encL := encList encG) C.2.code.1
-  dsimp only [encG] at hwire hsize
-  unfold SPCircuit.wireSize
-  enc_len [encRatSPCircuit, Circuit.encCircuit_apply, Circuit.encCode]
+  have h := Circuit.length_add_sum_le_length_encCode (SigmaPiOp.encoding encRat) C.2.code
+  rw [Circuit.length_code_fst, C.2.sum_code_lengths] at h
+  enc_len [encRatSPCircuit, Circuit.encCircuit_apply, Circuit.encCode, SPCircuit.wireSize,
+    SPCircuit.wireCount, sigmaPiSignature] at h ⊢
 
 /-- Computing `C.2.wireCount` in unary from `encRatSPCircuit C` runs in polynomial time. -/
 theorem computableInPolyTime_spCircuit_wireCount :
@@ -797,7 +783,7 @@ theorem computableInPolyTime_spCircuit_wireCount :
       encRatSPCircuit (encList encUnary) :=
     mapWithInput (by polytime) (by polytime)
   exact (unary_sum.comp hmap).of_enc_eq fun C =>
-    congrArg encUnary (wireCount_eq_sum_code_length C.2)
+    congrArg encUnary C.2.sum_code_lengths.symm
 
 /-- Computing `C.2.wireSize` in unary from `encRatSPCircuit C` runs in polynomial time. -/
 theorem computableInPolyTime_spCircuit_wireSize :

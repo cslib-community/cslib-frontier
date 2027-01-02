@@ -19,8 +19,9 @@ import Mathlib.Tactic.Linarith
 # Salted Random-Oracle Public-Key Encryption IND-CPA in `BF-ROM` and `AI-ROM`
 
 This umbrella module re-exports the salted hashed-trapdoor (Bellare-Rogaway-style) PKE scheme
-`Enc(a, pk, m) = (f pk r, m + H(a, pk, r))` and its `BF-ROM`, `AI-ROM`, and asymptotic IND-CPA
-security bounds from `CslibFrontier.Crypto.Models.AIROM.SaltedPKE.{Defs,BFROM,AIROM}`.
+`Enc(a, pk, m) = (f pk r, m + H(a, pk, r))` and its `BF-ROM` bounds and conditional `AI-ROM` /
+asymptotic IND-CPA reduction steps (standalone computational security remains open) from
+`CslibFrontier.Crypto.Models.AIROM.SaltedPKE.{Defs,BFROM,AIROM}`.
 
 It also gives a concrete zero-online-RO-query preprocessing table attack against the unsalted
 (`Salt = Unit`) variant whenever `|PK| * |C| <= S` and `f pk` is injective on every generated key
@@ -283,14 +284,14 @@ public theorem salted_vs_unsalted_pke_separation :
     advantage_unsaltedPKETableAdversary_realIdeal_eq ($ᵗ Bool) (fun pk _ => sep_flip_inj pk) hS,
     advantage_unsaltedPKETableAdversary_lr_eq ($ᵗ Bool) (fun pk _ => sep_flip_inj pk) hS⟩,
     fun A hA => sep_arith <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedPKERealIdeal_le (P := 4096) (ε := 0)
+      simpa only [Nat.cast_ofNat] using airom_saltedPKERealIdeal_le_of_hit_le (P := 4096) (ε := 0)
         ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedPKEHit_eq_zero_of_zero_queries O ($ᵗ Bool) f
             (hA.online_bounded σ)]
           simp,
     fun A hA => sep_arith <| by
-      simpa only [Nat.cast_ofNat, mul_zero] using airom_saltedPKELR_le (P := 4096) (ε := 0)
-        ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+      simpa only [Nat.cast_ofNat, mul_zero] using airom_saltedPKELR_le_of_hit_le (P := 4096)
+        (ε := 0) ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedPKEHit_eq_zero_of_zero_queries O ($ᵗ Bool) f
             (hA.online_bounded σ)]
           simp⟩
@@ -385,7 +386,7 @@ private example :
       · exact ((IsQueryBounded.query (a, pk, fun _ => false)).bind (m := 0)
           fun _ => .pure _ 0).mono (by omega)
       · exact .pure _ 1
-  refine negligible_airom_saltedPKERealIdeal (fun _ => pure ()) (fun _ _ r => r)
+  refine negligible_airom_saltedPKERealIdeal_of_hit_le (fun _ => pure ()) (fun _ _ r => r)
     (PolynomiallyBounded.const 1) ?_ (ε := fun _ n => ((2 : ℝ≥0) ^ n)⁻¹)
     (fun _ => by negligible) A (.of_forall hA) fun _ => .of_forall fun n O σ => ?_
   · have hle : ∀ n : ℕ, (n : ℝ≥0) / ((Fintype.card (BitString n) : ℝ≥0) *

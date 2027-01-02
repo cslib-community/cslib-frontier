@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -27,8 +28,15 @@ of the whole experiment.
 
 * `Cslib.Crypto.AIROM.advantage_airomGame_le_of_advice_eq_zero`: with no advice, a `BF-ROM`
   reduction to a hitting experiment transfers to the `AI-ROM` without any presampling loss.
+* `Cslib.Crypto.AIROM.advantage_airomGame_zero_advice_le_of_bfromGame_le`,
+  `Cslib.Crypto.AIROM.advantage_airomGame_le_of_advice_eq_zero_of_reduction`: zero-advice
+  transfers of `BF-ROM` distinguishing bounds and target-game reductions to the `AI-ROM`.
+* `Cslib.Crypto.AIROM.advantage_airomGame_le_sqrt_of_bfromGame_le`: balanced square-root `AI-ROM`
+  lift of salt-indexed `(P, T)`-`BF-ROM` distinguishing bounds.
 * `Cslib.Crypto.AIROM.negligible_of_airom_poly`: concrete `AI-ROM` bounds along `P_d` give a
   negligible advantage whenever `T_exp` is polynomially bounded and `S n / denom n` is negligible.
+* `Cslib.Crypto.AIROM.negligible_of_airom_inv_bound`: optimized salt-collision `AI-ROM` bounds with
+  an abstract negligible third summand `e` give a negligible game success probability.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -59,6 +67,65 @@ public theorem advantage_airomGame_le_of_advice_eq_zero {D M γ α : Type} [Fint
     ← airomGame_zero_advice_eq_bfromGame (P := 0) hit A v₀ (fun _ => false)] at hb
   rw [← airomGame_zero_advice_eq_bfromGame (P := P) hit A v₀ (fun _ => false)] at hh
   exact hb.trans (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr hh) c.coe_nonneg)
+
+/-- With zero advice bits, a `BF-ROM` bound `0 / |Salt| + bound` for the empty bit-fixing oracle
+`⟨∅, le_rfl, v₀⟩` transfers to the `AI-ROM` advantage bound `bound`. -/
+public theorem advantage_airomGame_zero_advice_le_of_bfromGame_le {D R Salt γ α : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype Salt]
+    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R 0 γ α) (v₀ : D → R) {bound : ℝ}
+    (h : (Game.advantage
+        (bfromGame (⟨∅, le_rfl, v₀⟩ : BitFixingOracle D R 0) exp₀ (A.online Fin.elim0))
+        (bfromGame (⟨∅, le_rfl, v₀⟩ : BitFixingOracle D R 0) exp₁ (A.online Fin.elim0)) : ℝ) ≤
+      ((0 : ℕ) : ℝ) / (Fintype.card Salt : ℝ) + bound) :
+    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤ bound := by
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A v₀ Fin.elim0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A v₀ Fin.elim0]
+  simpa only [Nat.cast_zero, zero_div, zero_add] using h
+
+/-- **Balanced square-root `AI-ROM` lift.** A `(P, T)`-`BF-ROM` distinguishing bound
+`P / |Salt| + rest` holding for every budget `P >= 1` lifts through exponential bit-fixing
+presampling and budget optimization to the square-root `(S, T)`-`AI-ROM` bound. -/
+public theorem advantage_airomGame_le_sqrt_of_bfromGame_le {D R Salt γ α : Type} {S T T_exp : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype Salt] [Nonempty Salt]
+    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (h0 : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp₀ B).IsQueryBounded T_exp)
+    (h1 : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp₁ B).IsQueryBounded T_exp)
+    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T) {slack rest : ℝ} (hslack : 0 < slack)
+    (hbf : ∀ (P : ℕ), 1 ≤ P → ∀ (O : BitFixingOracle D R P) (σ : BitString S),
+      (Game.advantage (bfromGame O exp₀ (A.online σ)) (bfromGame O exp₁ (A.online σ)) : ℝ) ≤
+        (P : ℝ) / (Fintype.card Salt : ℝ) + rest) :
+    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤
+    (1 + 2 * Real.log 2) *
+      Real.sqrt (((S : ℝ) + slack) * (T_exp : ℝ) / (Fintype.card Salt : ℝ)) +
+      1 / (Fintype.card Salt : ℝ) + rest + (2 : ℝ) ^ (-slack) := by
+  refine airom_sqrt_of_exp_le (SK := (Fintype.card Salt : ℝ))
+    (num := ((S : ℝ) + slack) * (T_exp : ℝ))
+    (rest := rest) (slack := slack) (Nat.cast_pos.mpr Fintype.card_pos) (by positivity)
+    fun P hP => ?_
+  have h := airom_to_bfrom_distinguish_exp_of_le exp₀ exp₁ h0 h1 A hA hP hslack (hbf P hP)
+  have harg : Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) =
+      Real.log 2 * (((S : ℝ) + slack) * (T_exp : ℝ)) / (P : ℝ) := by ring
+  rwa [harg] at h
+
+/-- With zero advice bits, a zero-advice reduction `hzero` from a target game `bdh` to the
+`AI-ROM` advantage applies to `A` once the budget-`P'` bound on `bdh` is transported to the empty
+bit-fixing oracle along `hbdh_eq`. -/
+public theorem advantage_airomGame_le_of_advice_eq_zero_of_reduction {D R γ α : Type}
+    {S' T' P' : ℕ} [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (bdh : ∀ (P : ℕ), BitFixingOracle D R P → (γ → ProbOracleComp (fun _ : D => R) α) → Game)
+    (v₀ : D → R) (A : AIROMAdversary D R S' γ α) (hA : A.IsQueryBounded T') (hS0 : S' = 0)
+    {eps bound : ℝ}
+    (hBdh : ∀ (O : BitFixingOracle D R P') (σ : BitString S'),
+      (Game.succProbability (bdh P' O (A.online σ)) : ℝ) ≤ eps)
+    (hbdh_eq : ∀ B, bdh 0 ⟨∅, le_rfl, v₀⟩ B = bdh P' ⟨∅, Nat.zero_le P', v₀⟩ B)
+    (hzero : ∀ (A0 : AIROMAdversary D R 0 γ α), A0.IsQueryBounded T' →
+      (Game.succProbability (bdh 0 ⟨∅, le_rfl, v₀⟩ (A0.online Fin.elim0)) : ℝ) ≤ eps →
+      (Game.advantage (airomGame exp₀ A0) (airomGame exp₁ A0) : ℝ) ≤ bound) :
+    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤ bound := by
+  subst hS0
+  exact hzero A hA (hbdh_eq _ ▸ hBdh ⟨∅, Nat.zero_le P', v₀⟩ Fin.elim0)
 
 /-- **Asymptotic `AI-ROM` lift along the polynomial-factor budget family.** If for every `d` the
 advantage satisfies the concrete `AI-ROM` bound with `P_d(n)` presampled points, slack `n + 1`, and
@@ -130,5 +197,52 @@ public theorem negligible_of_airom_poly
     simp only [rem, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
       NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hrem_r
     linarith
+
+/-- **Asymptotic `AI-ROM` lift for optimized salt-collision bounds.** If a game family eventually
+satisfies
+`Pr[g n] <= 2 * (((S n + (n + 1)) * polyQ n) / |Salt n| + 1 / |X n| + e n) + 2 ^ (-(n + 1))`,
+with `polyQ` polynomially bounded, `S n / |Salt n|` and `e` negligible, and
+`2 ^ n <= |Salt n|`, `2 ^ n <= |X n|` eventually, then `Pr[g n]` is negligible. -/
+public theorem negligible_of_airom_inv_bound {Salt X : ℕ → Type}
+    [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
+    {S polyQ : ℕ → ℕ} {e : ℕ → ℝ≥0} {g : ℕ → Game}
+    (hpolyQ : PolynomiallyBounded polyQ)
+    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
+    (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
+    (he : Negligible e)
+    (hbound : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
+          1 / (Fintype.card (X n) : ℝ) + (e n : ℝ)) +
+          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible fun n => Game.succProbability (g n) := by
+  let polyD : ℕ → ℕ := fun n => (n + 1) * polyQ n + 1
+  have hpolyD : PolynomiallyBounded polyD :=
+    ((PolynomiallyBounded.id.add (.const 1)).mul hpolyQ).add (.const 1)
+  have hle : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          (polyD n : ℝ) / (2 : ℝ) ^ n + (e n : ℝ)) +
+          ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hSalt, hX, hbound] with n hSaltn hXn hb
+    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
+    have hX' : (2 : ℝ) ^ n ≤ (Fintype.card (X n) : ℝ) := by exact_mod_cast hXn
+    have hPeq : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
+        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
+      push_cast
+      ring
+    have hPsplit : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
+        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := hPeq ▸ by gcongr
+    have ht2 : 1 / (Fintype.card (X n) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n =
+        (polyD n : ℝ) / (2 : ℝ) ^ n := by
+      simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
+      ring
+    linarith
+  negligible eventually hle
 
 end Cslib.Crypto.AIROM

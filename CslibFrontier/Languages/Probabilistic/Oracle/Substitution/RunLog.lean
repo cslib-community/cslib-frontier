@@ -28,6 +28,8 @@ for `pure`, `query`, `map`, single-query programs `do let reply ← query q; ret
   a single query followed by deterministic postprocessing.
 * `Cslib.ProbOracleComp.runState_log_append`: a logged run started from a nonempty log prepends
   that log to the transcript of `runLog`.
+* `Cslib.ProbOracleComp.runLog_bind`: a logged run of `A >>= cont` concatenates the transcripts
+  of `A` and of the continuation.
 * `Cslib.ProbOracleComp.runLog_simulate_query`: substituting `q ↦ query (encode q)` runs the
   original program against `oracle ∘ encode` and maps the logged requests by `encode`.
 -/
@@ -87,6 +89,18 @@ theorem runState_log_append (A : ProbOracleComp (fun _ : Q => R) α) (oracle : Q
     refine bind_congr fun reply => (ih reply _).trans ?_
     refine .trans ?_ (congrArg _ (ih reply [(q, reply)])).symm
     simp [Functor.map_map, List.append_assoc]
+
+/-- A logged run of `A >>= cont` is the logged run of `A` followed by the logged run of the
+continuation, concatenating the two transcripts. -/
+theorem runLog_bind (A : ProbOracleComp (fun _ : Q => R) α)
+    (cont : α → ProbOracleComp (fun _ : Q => R) β) (oracle : Q → ProbComp R) :
+    (A >>= cont).runLog oracle =
+      A.runLog oracle >>= fun r₁ =>
+        (cont r₁.1).runLog oracle >>= fun r₂ => pure (r₂.1, r₁.2 ++ r₂.2) := by
+  simp only [runLog, runState_bind, StateT.run_bind]
+  refine bind_congr fun ⟨a, log₁⟩ => ?_
+  rw [runState_log_append, map_eq_bind_pure_comp]
+  rfl
 
 private theorem runState_simulate_query (encode : Q → T)
     (A : ProbOracleComp (fun _ : Q => R) α) (oracle : T → ProbComp R)
