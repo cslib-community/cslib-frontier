@@ -67,6 +67,14 @@ theorem bitEquiv_eq_ringEquivOfPrime :
 theorem bitEquiv_symm_apply (b : Bool) : bitEquiv.symm b = bitVal (ZMod 2) b := by
   cases b <;> rfl
 
+/-- `bitVal` inverts `bitEquiv`. -/
+theorem bitVal_zmod_two_bitEquiv (c : ZMod 2) : bitVal (ZMod 2) (bitEquiv c) = c := by
+  rw [← bitEquiv_symm_apply, RingEquiv.symm_apply_apply]
+
+/-- `bitEquiv` inverts `bitVal`. -/
+theorem bitEquiv_bitVal_zmod_two (b : Bool) : bitEquiv (bitVal (ZMod 2) b) = b := by
+  rw [← bitEquiv_symm_apply, RingEquiv.apply_symm_apply]
+
 private theorem bitVal_zmod_two_eq_bitEquiv_symm : bitVal (ZMod 2) = bitEquiv.symm :=
   funext fun b => (bitEquiv_symm_apply b).symm
 

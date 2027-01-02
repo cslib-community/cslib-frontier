@@ -1,0 +1,110 @@
+/-
+Copyright (c) 2026 Uladzislau Artsemyeu. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Uladzislau Artsemyeu
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Init
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.Majority.Rank
+public import CslibFrontier.Logics.Propositional.Algebraic.CoupledFlow.SwitchedIndex
+
+/-!
+# Cited Res(⊕) exchange: `Project`
+-/
+
+@[expose] public section
+
+namespace Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined
+noncomputable section
+open Finset Cslib Cslib.BitString Cslib.Logic.PL Cslib.Logic.PL.PC
+open Cslib.Logic.PL.CoupledFlow Cslib.Logic.PL.SemanticPC
+open Cslib.Logic.PL.CoupledFlow.SwitchedIndex
+open Cslib.Logic.PL.CoupledFlow.Majority
+variable {I J : Type} [Fintype I] {w b d t s : ℕ} {H : I → Finset J}
+  {F : Set (Pattern I d)} {a : Pattern I d} {ρ : I → Mode}
+  {P C T : Term I b} {Γ : Set (Term I b)}
+
+
+open Classical in
+/-- Only the first 2w+1 address bits vary. -/
+def addr (z : Word w I) (i : I) (j : Fin b) :=
+  if h : j.val < Majority.bits w then z (i,⟨j.val,h⟩) else false
+
+open Classical in
+/-- Store the truth table of majority in the surviving table. -/
+def active (hb : Majority.bits w ≤ b) (z : Word w I) (i : I) : Block b :=
+  (equivFin b (addr z i), fun k =>
+    majority (Majority.bits w) fun j => (equivFin b).symm k (Fin.castLE hb j))
+
+omit [Fintype I] in
+open Classical in
+theorem active_bit (hb : Majority.bits w ≤ b) (z : Word w I) :
+    bit (active hb z) = decode z := by
+  funext i
+  simp only [bit,active,Equiv.symm_apply_apply,decode]
+  congr 1
+  funext j
+  simp only [addr,Fin.val_castLE,dite_eq_left j.isLt]
+
+open Classical in
+/-- On the blocks forcing the path and the falsified clause keep the whole witness. -/
+def ψ (hb : Majority.bits w ≤ b) (ρ : I → Mode) (a : Pattern I d) (v : I → Block b)
+    (z : Word w I) := place ρ (patch a v (active hb z))
+
+omit [Fintype I] in
+open Classical in
+theorem section_bit (hb : Majority.bits w ≤ b) {v : I → Block b} (eq : a.bits = bit v)
+    {x : I → Bool} (hx : matchesOn a x) {S : Finset (Raw w I)} (good : Good S)
+    (R : Finset (Raw w I)) :
+    bit (patch a v (active hb (pick S R x))) = x := by
+  funext i
+  by_cases hi : i ∈ a.vars
+  · rw [hx i hi,eq]; simp [bit,patch,hi]
+  · have e := congrFun ((active_bit hb (pick S R x)).trans (decode_pick good R x)) i
+    simpa only [bit,patch,ite_eq_right hi] using e
+
+omit [Fintype I] in
+open Classical in
+theorem ψ_degree (hb : Majority.bits w ≤ b) (ρ : I → Mode) (a : Pattern I d) (v : I → Block b)
+    (i : Bit I b) :
+    (fun z => bitVal K₂ (ψ hb ρ a v z i)) ∈ lowDegree K₂ (Raw w I) 1 := by
+  rcases i with ⟨i,_ | ⟨c,j⟩⟩ | ⟨i,c,k⟩
+  · simp only [ψ,place,Sum.elim_inl,left]
+    exact const_mem_lowDegree _ _
+  · by_cases sel : c = (ρ i).1
+    · by_cases fixed : i ∈ a.vars
+      · simp only [ψ,place,Sum.elim_inl,left,sel,ite_true,patch,fixed]
+        exact const_mem_lowDegree _ _
+      · simp only [ψ,place,Sum.elim_inl,left,sel,ite_true,patch,ite_eq_right fixed,active,
+          Equiv.symm_apply_apply,addr]
+        by_cases small : j.val < Majority.bits w
+        · simp only [dite_eq_left small]
+          exact bitVal_mem_lowDegree _
+        · simp only [dite_eq_right small]
+          exact const_mem_lowDegree _ _
+    · simp only [ψ,place,Sum.elim_inl,left,ite_eq_right sel]
+      exact const_mem_lowDegree _ _
+  · by_cases fixed : i ∈ a.vars
+    · simp only [ψ,place,Sum.elim_inr,right,patch,ite_eq_left fixed]
+      exact const_mem_lowDegree _ _
+    · simp only [ψ,place,Sum.elim_inr,right,patch,ite_eq_right fixed,active]
+      exact const_mem_lowDegree _ _
+
+omit [Fintype I] in
+open Classical in
+theorem ψ_agree (hb : Majority.bits w ≤ b) (ρ : I → Mode) (a : Pattern I d) (v : I → Block b)
+    {z y : Word w I} (he : ∀ i ∈ SwitchedIndex.scope T, ∀ j, z (i, j) = y (i, j)) :
+    Holds T (ψ hb ρ a v z) → Holds T (ψ hb ρ a v y) := by
+  intro hit
+  apply transfer hit
+  intro i hi
+  have eq : addr (b := b) z i = addr y i := by
+    funext j
+    simp [addr,he i hi]
+  simp [patch,active,eq]
+
+end
+end Cslib.Logic.PL.CoupledFlow.CitedExchange.Combined

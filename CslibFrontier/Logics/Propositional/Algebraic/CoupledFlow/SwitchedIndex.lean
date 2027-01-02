@@ -395,13 +395,18 @@ public theorem row_safe (st : Stable H F) (hc : Cubic H) (hr : 3 ≤ t) (hd : t 
 /-! ## Projecting individual publications -/
 
 open scoped Classical in
-/-- On the path and the temporary pins, a PCR premise is a Boolean identity
-or a scalar multiple of the indicator of one available forbidden term. -/
-@[expose] public def Premise (H : I → Finset J) (Γ : Set (Term I b)) (P C : Term I b)
-    (f : MvPolynomial (Literal (Bit I b)) K) :=
-  (∀ z, Holds P z → Holds C z → eval (Literal.toPolyAssignment K z) f = 0) ∨
-    ∃ T, Available H Γ T ∧ ∃ u : K, ∀ z, Holds P z → Holds C z →
+/-- On a set `D` of assignments, a PCR premise is a Boolean identity or a scalar
+multiple of the indicator of one available forbidden term. -/
+@[expose] public def PremiseOn (H : I → Finset J) (Γ : Set (Term I b))
+    (D : Set (Bit I b → Bool)) (f : MvPolynomial (Literal (Bit I b)) K) :=
+  (∀ z ∈ D, eval (Literal.toPolyAssignment K z) f = 0) ∨
+    ∃ T, Available H Γ T ∧ ∃ u : K, ∀ z ∈ D,
       eval (Literal.toPolyAssignment K z) f = if Holds T z then u else 0
+
+/-- `PremiseOn` on the path and the temporary pins. -/
+public abbrev Premise (H : I → Finset J) (Γ : Set (Term I b)) (P C : Term I b)
+    (f : MvPolynomial (Literal (Bit I b)) K) :=
+  PremiseOn H Γ {z | Holds P z ∧ Holds C z} f
 
 /-- Lift a base assignment with fixed witness words on pinned blocks. -/
 @[expose] public def copy (a : Pattern I d) (ρ : I → Mode) (w : I → Block b) (x : I → Bool) :=
@@ -541,9 +546,9 @@ private theorem pcr_step (st : Stable H F) (hr : 3 ≤ t) (hd : 4 * t ≤ d)
         rw [evalCubeHom_apply] at h
         exact h
     rcases input f hf with hz | ⟨T, ht, u, hu⟩
-    · have h (x) := (ev x).trans (hz _ (hp x) (hc x))
+    · have h (x) := (ev x).trans (hz _ ⟨hp x, hc x⟩)
       exact ⟨∅, by simp, fun x y _ => (h x).trans (h y).symm, fun x _ => h x⟩
-    have val (x) := (ev x).trans (hu _ (hp x) (hc x))
+    have val (x) := (ev x).trans (hu _ ⟨hp x, hc x⟩)
     by_cases h : ∃ x, Holds T (z x)
     · obtain ⟨x, hx⟩ := h
       have sm := (prior T ht).1 _ hx
@@ -837,7 +842,7 @@ open scoped Classical in
 
 open scoped Classical in
 /-- Lifting step bound for a range-ticket certificate. -/
-private theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
+public theorem step_bound (st : Stable H F) (hc : Cubic H) (hd : 4 * t ≤ d)
     (hr : 3 ≤ t) (hn : t ≤ Fintype.card I) (hb : b = 1000 * Nat.clog 2 (Fintype.card I))
     (room : (cap + 1) * t ≤ d) (ticket : RangeTicket cap H Γ P C s) (cost : s < 2 ^ t) :
     ∃ M : Finset (Term I b), #M ≤ s ∧ ∀ ρ : I → Mode, (∀ T ∈ M, Short ρ t T) →
@@ -934,7 +939,7 @@ public theorem Ticket.of_semantic {φ : CNF (Bit I b)} (ok : LocalCNF H Γ P C �
   · exact .inr step
 
 /-- Every ticket hits an available source term. -/
-private theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
+public theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bool}
     (hp : Holds P z) (hc : Holds C z) : ∃ T, Available H Γ T ∧ Holds T z := by
   classical
   cases pr with
@@ -944,10 +949,10 @@ private theorem ticket_hit (pr : RangeTicket cap H Γ P C s) {z : Bit I b → Bo
       simpa using proof.eval_eq_zero h (pin_zero hp hc) 1 one
     obtain ⟨f, hf, ne⟩ := bad
     rcases input f hf with hz | ⟨T, ht, u, hu⟩
-    · exact (ne (hz z hp hc)).elim
+    · exact (ne (hz z ⟨hp, hc⟩)).elim
     · exact ⟨T, ht, by
         by_contra hn
-        exact ne ((hu z hp hc).trans (ite_eq_right hn))⟩
+        exact ne ((hu z ⟨hp, hc⟩).trans (ite_eq_right hn))⟩
   | dag D =>
     let x := z ∘ Sum.inl
     let y := z ∘ Sum.inr
@@ -1019,8 +1024,8 @@ private theorem complete (hc : Cubic H) (hn : ¬ ∃ x, Cover H x) (P : Term I b
       (.mem .nil List.mem_cons_self) List.mem_cons_self) (.stop (Set.mem_insert_self _ _))⟩
     intro f hf
     obtain rfl := List.mem_singleton.mp hf
-    refine .inr ⟨T, ht, 1, fun y path _ => ?_⟩
-    have eq : y = z := funext fun i => path _ (hz i)
+    refine .inr ⟨T, ht, 1, fun y path => ?_⟩
+    have eq : y = z := funext fun i => path.1 _ (hz i)
     simp [eq, hit]
   | @insert i S _ ih =>
     have step (v : Bool) : ∃ s, Mixed H (insert (i, v) P) ∅ s := by

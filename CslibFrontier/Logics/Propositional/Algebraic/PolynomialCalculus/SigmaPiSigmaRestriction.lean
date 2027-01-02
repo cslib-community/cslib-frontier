@@ -11,8 +11,8 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Si
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.LinearAlgebra.Matrix.Rank
+public import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
-import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 
@@ -64,6 +64,16 @@ variable {V : Type*} [Fintype V] [DecidableEq V]
 
 /-- The bits of a point of the cube, read as a vector over `𝔽₂`. -/
 def bits (x : V → Bool) : V → ZMod 2 := fun v => bitVal (ZMod 2) (x v)
+
+omit [Fintype V] [DecidableEq V] in
+/-- Reading the bits of `bitEquiv ∘ v` recovers the vector `v`. -/
+@[simp] theorem bits_comp_bitEquiv (v : V → ZMod 2) : bits (bitEquiv ∘ v) = v :=
+  funext fun i => bitVal_zmod_two_bitEquiv (v i)
+
+omit [Fintype V] [DecidableEq V] in
+/-- `bitEquiv` recovers a point of the cube from its bits. -/
+@[simp] theorem bitEquiv_comp_bits (x : V → Bool) : bitEquiv ∘ bits x = x :=
+  funext fun i => bitEquiv_bitVal_zmod_two (x i)
 
 /-- The linear part of an affine form, as a vector over `𝔽₂`. -/
 def AffineForm.row (L : AffineForm V) : V → ZMod 2 := fun v => if v ∈ L.support then 1 else 0
