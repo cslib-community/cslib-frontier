@@ -9,11 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
-public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.Basic
 public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFN
-public import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFNSoundness
 
 import CslibFrontier.Crypto.Computational.OneWayToPRF
+import CslibFrontier.Privacy.DifferentialPrivacy.TraitorTracing.CFNSoundness
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT

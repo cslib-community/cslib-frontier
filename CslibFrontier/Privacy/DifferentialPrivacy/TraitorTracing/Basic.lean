@@ -7,12 +7,11 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
+public import Cslib.Crypto.Negligible
 public import Cslib.Foundations.Data.BitString
-public import Cslib.Probability.PMF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Probabilistic.PPT
-public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Privacy.DifferentialPrivacy.Hamming
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -1329,12 +1328,12 @@ private theorem sum_erase_le_dyadicSize_mul_randomErase {CT Q Answer BK TK Trace
   simpa only [ENNReal.coe_toNNReal_eq_toReal, Set.mem_ofPred_eq] using hrand
 
 /-- Per-parameter reduction connecting uniform coalition-mask experiments to `traitorTracing_dp_*`
-when `U.userCount d = n + 1` and all generated user keys have length `keyLen`. -/
+when `u = n + 1` and all generated user keys have length `keyLen`. -/
 private theorem uniform_dp_step_at {CT Q Answer BK TK TraceState : Type}
-    {n k keyLen : ℕ} (hn : 1 ≤ n)
-    (tts : TraitorTracingScheme (n + 1) (List Bool) BK TK CT) (hcorr : tts.IsCorrect)
+    {u n k keyLen : ℕ} (hu : u = n + 1) (hn : 1 ≤ n)
+    (tts : TraitorTracingScheme u (List Bool) BK TK CT) (hcorr : tts.IsCorrect)
     (hkeyLen : ∀ keys bk tk, (keys, bk, tk) ∈ tts.gen.support → ∀ i, (keys i).length = keyLen)
-    (tr : StatefulTracer (n + 1) k TK CT TraceState)
+    (tr : StatefulTracer u k TK CT TraceState)
     {evalQ : Q → List Bool → Bool} {compile : CT → Q}
     (hcomp : ∀ c key, evalQ (compile c) key = tts.dec key c)
     {valAns : Answer → ℝ} {roundAns : Answer → Bool}
@@ -1355,24 +1354,25 @@ private theorem uniform_dp_step_at {CT Q Answer BK TK TraceState : Type}
     let P := fun view cs => (fun ans => ans.map roundAns) <$>
       M (datasetOfCoalitionView view) (cs.map compile)
     let ξ₀ := (((ProbComp.eval (pure (eraseLastMask n))).bind fun mask =>
-      (tts.statefulExperiment tr (maskToFinset (n + 1) mask)
-        (uniformPirateToFin P (maskToFinset (n + 1) mask))).map fun o => (mask, o)
+      (tts.statefulExperiment tr (maskToFinset u mask)
+        (uniformPirateToFin P (maskToFinset u mask))).map fun o => (mask, o)
       ).toOuterMeasure
       {p | IsCooperative tts.enc p.2.bk p.2.ciphertexts p.2.answers ∧
-        ∀ i ∈ maskToFinset (n + 1) p.1, p.2.accused ≠ some i}).toNNReal
+        ∀ i ∈ maskToFinset u p.1, p.2.accused ≠ some i}).toNNReal
     let ξR_sound := (((ProbComp.eval (randomEraseMask n)).bind fun mask =>
-      (tts.statefulExperiment tr (maskToFinset (n + 1) mask)
-        (uniformPirateToFin P (maskToFinset (n + 1) mask))).map fun o => (mask, o)
+      (tts.statefulExperiment tr (maskToFinset u mask)
+        (uniformPirateToFin P (maskToFinset u mask))).map fun o => (mask, o)
       ).toOuterMeasure
-      {p | ∃ i ∉ maskToFinset (n + 1) p.1, p.2.accused = some i}).toNNReal
+      {p | ∃ i ∉ maskToFinset u p.1, p.2.accused = some i}).toNNReal
     let ξR_trace := (((ProbComp.eval (randomEraseMask n)).bind fun mask =>
-      (tts.statefulExperiment tr (maskToFinset (n + 1) mask)
-        (uniformPirateToFin P (maskToFinset (n + 1) mask))).map fun o => (mask, o)
+      (tts.statefulExperiment tr (maskToFinset u mask)
+        (uniformPirateToFin P (maskToFinset u mask))).map fun o => (mask, o)
       ).toOuterMeasure
       {p | IsCooperative tts.enc p.2.bk p.2.ciphertexts p.2.answers ∧
-        ∀ i ∈ maskToFinset (n + 1) p.1, p.2.accused ≠ some i}).toNNReal
+        ∀ i ∈ maskToFinset u p.1, p.2.accused ≠ some i}).toNNReal
     (1 - β - (ξ₀ : ℝ) ≤ Real.exp 1 * (dyadicSize n : ℝ) * (ξR_sound : ℝ) + 1 / 10) ∧
     (β = 0 → 1 - (ξ₀ : ℝ) ≤ Real.exp 1 * (dyadicSize n : ℝ) * (ξR_trace : ℝ) + 1 / 10) := by
+  subst hu
   intro P ξ₀ ξR_sound ξR_trace
   let valO : Option Answer → ℝ := fun o => match o with | some v => valAns v | none => 2
   let rndO : Option Answer → Bool := fun o => (o.map roundAns).getD false
@@ -1477,29 +1477,9 @@ theorem not_isPPT_dp_countingQueries_of_uniformStronglyStatefulSecure
     (hU.isStatefulSecure (fun d => pure (eraseLastMask (n d))) (isPPTOn_eraseLastMask hn_poly) P
       hP_ppt)
     (hU.soundness (fun d => randomEraseMask (n d)) (isPPTOn_randomEraseMask hn_poly) P hP_ppt)
-    hβ fun d => ?_
-  have hstep : ∀ (u : ℕ) (hu : u = n d + 1)
-      (tts : TraitorTracingScheme u (List Bool) (U.BK d) (U.TK d) CT) (hcorr : tts.IsCorrect)
-      (hkl : ∀ keys bk tk, (keys, bk, tk) ∈ tts.gen.support → ∀ i, (keys i).length = keyLen d)
-      (tr : StatefulTracer u (U.queryCount d) (U.TK d) CT (U.TraceState d))
-      (hcd : ∀ c key, evalQ d (compile d c) key = tts.dec key c),
-      1 - β - ((((ProbComp.eval (pure (eraseLastMask (n d)))).bind fun mask =>
-        (tts.statefulExperiment tr (maskToFinset u mask)
-          (uniformPirateToFin (P d) (maskToFinset u mask))).map fun o => (mask, o)
-        ).toOuterMeasure
-        {p | IsCooperative tts.enc p.2.bk p.2.ciphertexts p.2.answers ∧
-          ∀ i ∈ maskToFinset u p.1, p.2.accused ≠ some i}).toNNReal : ℝ) ≤
-      Real.exp 1 * (dyadicSize (n d) : ℝ) *
-        ((((ProbComp.eval (randomEraseMask (n d))).bind fun mask =>
-          (tts.statefulExperiment tr (maskToFinset u mask)
-            (uniformPirateToFin (P d) (maskToFinset u mask))).map fun o => (mask, o)
-          ).toOuterMeasure
-          {p | ∃ i ∉ maskToFinset u p.1, p.2.accused = some i}).toNNReal : ℝ) + 1 / 10 := by
-    rintro _ rfl tts hcorr hkl tr hcd
-    exact (uniform_dp_step_at (hn_pos d) tts hcorr hkl tr hcd hround_false hround_true (M d)
-      (hM_dp d) (hM_acc d)).1
-  exact hstep (U.userCount d) (husers d) (U.scheme d) (U.correct d) (hkeyLen d) (U.tracer d)
-    (hcomp d)
+    hβ fun d =>
+      (uniform_dp_step_at (husers d) (hn_pos d) (U.scheme d) (U.correct d) (hkeyLen d) (U.tracer d)
+        (hcomp d) hround_false hround_true (M d) (hM_dp d) (hM_acc d)).1
 
 /-- **Uniform strict-PPT Theorem 6.5 (Definition 6.3 stateful security ⇒ no PPT `(1, 1/(10 n))`-DP
 mechanism on fixed-length `{0, 1}^{keyLen(d)}` datasets answering `k(d)` counting queries within
@@ -1542,31 +1522,10 @@ theorem not_isPPT_dp_countingQueries_of_uniformStatefulSecure
   refine false_of_negligible_tradeoff hn_poly
     (hU (fun d => pure (eraseLastMask (n d))) (isPPTOn_eraseLastMask hn_poly) P hP_ppt)
     (hU (fun d => randomEraseMask (n d)) (isPPTOn_randomEraseMask hn_poly) P hP_ppt)
-    (by norm_num : (0 : ℝ) < 9 / 10) fun d => ?_
-  have hstep : ∀ (u : ℕ) (hu : u = n d + 1)
-      (tts : TraitorTracingScheme u (List Bool) (U.BK d) (U.TK d) CT) (hcorr : tts.IsCorrect)
-      (hkl : ∀ keys bk tk, (keys, bk, tk) ∈ tts.gen.support → ∀ i, (keys i).length = keyLen d)
-      (tr : StatefulTracer u (U.queryCount d) (U.TK d) CT (U.TraceState d))
-      (hcd : ∀ c key, evalQ d (compile d c) key = tts.dec key c),
-      1 - 0 - ((((ProbComp.eval (pure (eraseLastMask (n d)))).bind fun mask =>
-        (tts.statefulExperiment tr (maskToFinset u mask)
-          (uniformPirateToFin (P d) (maskToFinset u mask))).map fun o => (mask, o)
-        ).toOuterMeasure
-        {p | IsCooperative tts.enc p.2.bk p.2.ciphertexts p.2.answers ∧
-          ∀ i ∈ maskToFinset u p.1, p.2.accused ≠ some i}).toNNReal : ℝ) ≤
-      Real.exp 1 * (dyadicSize (n d) : ℝ) *
-        ((((ProbComp.eval (randomEraseMask (n d))).bind fun mask =>
-          (tts.statefulExperiment tr (maskToFinset u mask)
-            (uniformPirateToFin (P d) (maskToFinset u mask))).map fun o => (mask, o)
-          ).toOuterMeasure
-          {p | IsCooperative tts.enc p.2.bk p.2.ciphertexts p.2.answers ∧
-            ∀ i ∈ maskToFinset u p.1, p.2.accused ≠ some i}).toNNReal : ℝ) + 1 / 10 := by
-    rintro _ rfl tts hcorr hkl tr hcd
-    rw [sub_zero]
-    exact (uniform_dp_step_at (hn_pos d) tts hcorr hkl tr hcd hround_false hround_true (M d)
-      (hM_dp d) (hM_acc d)).2 rfl
-  exact hstep (U.userCount d) (husers d) (U.scheme d) (U.correct d) (hkeyLen d) (U.tracer d)
-    (hcomp d)
+    (by norm_num : (0 : ℝ) < 9 / 10) fun d => by
+      rw [sub_zero]
+      exact (uniform_dp_step_at (husers d) (hn_pos d) (U.scheme d) (U.correct d) (hkeyLen d)
+        (U.tracer d) (hcomp d) hround_false hround_true (M d) (hM_dp d) (hM_acc d)).2 rfl
 
 end UniformTheorem65
 

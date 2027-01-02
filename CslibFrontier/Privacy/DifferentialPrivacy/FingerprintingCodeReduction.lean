@@ -7,10 +7,8 @@ Authors: Pierre Tholoniat
 module
 -- upstream: candidate
 
-public import Cslib.Probability.PMF
-public import CslibFrontier.Crypto.Negligible
+public import Cslib.Crypto.Negligible
 public import CslibFrontier.Privacy.DifferentialPrivacy.Packing
-public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 
 import CslibFrontier.Probability.PMF.EmbeddingPerm
@@ -987,6 +985,45 @@ private theorem exists_erased_coalition_dp_step {n d : ℕ} (hn : 1 ≤ n) {TK :
           rw [tsum_add, ENNReal.tsum_mul_left, ENNReal.tsum_mul_right, fc.gen.tsum_coe, one_mul]
   ennreal_to_real using hdp_en
 
+/-- Shared fingerprinting-to-DP tradeoff given an upper bound `η` on accusing the erased user
+`i₀.castSucc` across all single-user erasures `S' = univ.erase i₀.castSucc`. -/
+private theorem fingerprintingCode_dp_tradeoff_of_erased_bound {n d : ℕ} (hn : 1 ≤ n) {TK : Type*}
+    (fc : FingerprintingCode (n + 1) d TK) {ξ₀ η : ℝ} (hfc : fc.IsSecure ξ₀)
+    {M : (Fin n → Fin d → Bool) → PMF (Fin d → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
+    (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hδ : δ ≠ ⊤)
+    {β : ℝ} (hacc : ∀ x : Fin n → Fin d → Bool,
+      ((M x).toOuterMeasure {a | ∃ j : Fin d,
+        1 / 2 ≤ |a j - oneWayMarginals x j / (n : ℝ)|}).toReal ≤ β)
+    (hS'_le : ∀ i₀ : Fin n,
+      ((fc.experiment (Finset.univ.erase i₀.castSucc)
+          (pirateOfMechanism M (equivEraseCastSucc i₀))).toOuterMeasure
+        {o | o.accused = some i₀.castSucc}).toReal ≤ η) :
+    1 - β - ξ₀ ≤ (n : ℝ) * (Real.exp ε * η + δ.toReal) := by
+  let S₀ : Finset (Fin (n + 1)) := Finset.univ.erase (Fin.last n)
+  let μ₀ := fc.experiment S₀ (pirateOfMechanism M (equivEraseLast n))
+  have hS₀_compl :
+      (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}ᶜ).toReal ≤ β + ξ₀ := by
+    have heq : {o : FingerprintingOutcome (n + 1) d | ∃ i ∈ S₀, o.accused = some i}ᶜ =
+        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by
+      ext o
+      simp
+    rw [heq]
+    exact experiment_accused_notMem_le hn fc hfc hacc S₀ (equivEraseLast n)
+  have hS₀_ge :
+      1 - β - ξ₀ ≤ (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}).toReal := by
+    linarith [Probability.PMF.toOuterMeasure_toReal_compl μ₀ {o | ∃ i ∈ S₀, o.accused = some i}]
+  obtain ⟨i₀, hstep⟩ := exists_erased_coalition_dp_step hn fc hM hδ
+  have hmul :
+      (n : ℝ) * (Real.exp ε *
+          ((fc.experiment (Finset.univ.erase i₀.castSucc)
+              (pirateOfMechanism M (equivEraseCastSucc i₀))).toOuterMeasure
+            {o | o.accused = some i₀.castSucc}).toReal + δ.toReal) ≤
+        (n : ℝ) * (Real.exp ε * η + δ.toReal) :=
+    mul_le_mul_of_nonneg_left
+      (add_le_add (mul_le_mul_of_nonneg_left (hS'_le i₀) (Real.exp_pos ε).le) le_rfl)
+      (Nat.cast_nonneg n)
+  exact hS₀_ge.trans (hstep.trans hmul)
+
 /-- **Quantitative fingerprinting-to-DP reduction from Definition 5.17 security**
 ([Vadhan2016, Theorem 5.20]): if `fc` is a `ξ`-secure fingerprinting code of length `d` for `n + 1`
 users (`1 ≤ n`) and `M : (Fin n → Fin d → Bool) → PMF (Fin d → ℝ)` is `(ε, δ)`-differentially
@@ -999,36 +1036,14 @@ theorem fingerprintingCode_dp_tradeoff {n d : ℕ} (hn : 1 ≤ n) {TK : Type*}
     {β : ℝ} (hacc : ∀ x : Fin n → Fin d → Bool,
       ((M x).toOuterMeasure {a | ∃ j : Fin d,
         1 / 2 ≤ |a j - oneWayMarginals x j / (n : ℝ)|}).toReal ≤ β) :
-    1 - β - ξ ≤ (n : ℝ) * (Real.exp ε * (β + ξ) + δ.toReal) := by
-  let S₀ : Finset (Fin (n + 1)) := Finset.univ.erase (Fin.last n)
-  let μ₀ := fc.experiment S₀ (pirateOfMechanism M (equivEraseLast n))
-  have hS₀_compl :
-      (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}ᶜ).toReal ≤ β + ξ := by
-    have heq : {o : FingerprintingOutcome (n + 1) d | ∃ i ∈ S₀, o.accused = some i}ᶜ =
-        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by
-      ext o
-      simp
-    rw [heq]
-    exact experiment_accused_notMem_le hn fc hfc hacc S₀ (equivEraseLast n)
-  have hS₀_ge :
-      1 - β - ξ ≤ (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}).toReal := by
-    linarith [Probability.PMF.toOuterMeasure_toReal_compl μ₀ {o | ∃ i ∈ S₀, o.accused = some i}]
-  obtain ⟨i₀, hstep⟩ := exists_erased_coalition_dp_step hn fc hM hδ
-  let S' : Finset (Fin (n + 1)) := Finset.univ.erase i₀.castSucc
-  let μ' := fc.experiment S' (pirateOfMechanism M (equivEraseCastSucc i₀))
-  have hS'_le : (μ'.toOuterMeasure {o | o.accused = some i₀.castSucc}).toReal ≤ β + ξ :=
-    (Probability.PMF.toOuterMeasure_toReal_mono_on_support μ'
-      (t := {o | ∀ i ∈ S', o.accused ≠ some i}) fun _ _ ho i hi hacc_i =>
+    1 - β - ξ ≤ (n : ℝ) * (Real.exp ε * (β + ξ) + δ.toReal) :=
+  fingerprintingCode_dp_tradeoff_of_erased_bound hn fc hfc hM hδ hacc fun i₀ =>
+    (Probability.PMF.toOuterMeasure_toReal_mono_on_support _
+      (t := {o | ∀ i ∈ Finset.univ.erase i₀.castSucc, o.accused ≠ some i})
+      fun _ _ ho _ hi hacc_i =>
         (Finset.mem_erase.mp hi).1 (Option.some.inj (hacc_i.symm.trans ho))).trans
-      (experiment_accused_notMem_le hn fc hfc hacc S' (equivEraseCastSucc i₀))
-  have hmul :
-      (n : ℝ) * (Real.exp ε *
-          (μ'.toOuterMeasure {o | o.accused = some i₀.castSucc}).toReal + δ.toReal) ≤
-        (n : ℝ) * (Real.exp ε * (β + ξ) + δ.toReal) :=
-    mul_le_mul_of_nonneg_left
-      (add_le_add (mul_le_mul_of_nonneg_left hS'_le (Real.exp_pos ε).le) le_rfl)
-      (Nat.cast_nonneg n)
-  exact hS₀_ge.trans (hstep.trans hmul)
+      (experiment_accused_notMem_le hn fc hfc hacc
+        (Finset.univ.erase i₀.castSucc) (equivEraseCastSucc i₀))
 
 /-- **Quantitative fingerprinting-to-DP reduction from strong security** ([Vadhan2016,
 Theorem 5.20]): under `IsStronglySecure ξ_comp ξ_sound` (where false accusations are bounded
@@ -1044,38 +1059,13 @@ theorem fingerprintingCode_dp_tradeoff_of_stronglySecure {n d : ℕ} (hn : 1 ≤
     {β : ℝ} (hacc : ∀ x : Fin n → Fin d → Bool,
       ((M x).toOuterMeasure {a | ∃ j : Fin d,
         1 / 2 ≤ |a j - oneWayMarginals x j / (n : ℝ)|}).toReal ≤ β) :
-    1 - β - (ξ_comp + ξ_sound) ≤ (n : ℝ) * (Real.exp ε * ξ_sound + δ.toReal) := by
-  let S₀ : Finset (Fin (n + 1)) := Finset.univ.erase (Fin.last n)
-  let μ₀ := fc.experiment S₀ (pirateOfMechanism M (equivEraseLast n))
-  have hS₀_compl :
-      (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}ᶜ).toReal ≤
-        β + (ξ_comp + ξ_sound) := by
-    have heq : {o : FingerprintingOutcome (n + 1) d | ∃ i ∈ S₀, o.accused = some i}ᶜ =
-        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by
-      ext o
-      simp
-    rw [heq]
-    exact experiment_accused_notMem_le hn fc hfc.isSecure hacc S₀ (equivEraseLast n)
-  have hS₀_ge :
-      1 - β - (ξ_comp + ξ_sound) ≤
-        (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}).toReal := by
-    linarith [Probability.PMF.toOuterMeasure_toReal_compl μ₀ {o | ∃ i ∈ S₀, o.accused = some i}]
-  obtain ⟨i₀, hstep⟩ := exists_erased_coalition_dp_step hn fc hM hδ
-  let S' : Finset (Fin (n + 1)) := Finset.univ.erase i₀.castSucc
-  let μ' := fc.experiment S' (pirateOfMechanism M (equivEraseCastSucc i₀))
-  have hS'_le : (μ'.toOuterMeasure {o | o.accused = some i₀.castSucc}).toReal ≤ ξ_sound :=
-    (Probability.PMF.toOuterMeasure_toReal_mono_on_support μ'
-      (t := {o | ∃ i ∉ S', o.accused = some i})
+    1 - β - (ξ_comp + ξ_sound) ≤ (n : ℝ) * (Real.exp ε * ξ_sound + δ.toReal) :=
+  fingerprintingCode_dp_tradeoff_of_erased_bound hn fc hfc.isSecure hM hδ hacc fun i₀ =>
+    (Probability.PMF.toOuterMeasure_toReal_mono_on_support _
+      (t := {o | ∃ i ∉ Finset.univ.erase i₀.castSucc, o.accused = some i})
       fun _ _ ho => ⟨i₀.castSucc, Finset.notMem_erase _ _, ho⟩).trans
-      (hfc.soundness S' (pirateOfMechanism M (equivEraseCastSucc i₀)))
-  have hmul :
-      (n : ℝ) * (Real.exp ε *
-          (μ'.toOuterMeasure {o | o.accused = some i₀.castSucc}).toReal + δ.toReal) ≤
-        (n : ℝ) * (Real.exp ε * ξ_sound + δ.toReal) :=
-    mul_le_mul_of_nonneg_left
-      (add_le_add (mul_le_mul_of_nonneg_left hS'_le (Real.exp_pos ε).le) le_rfl)
-      (Nat.cast_nonneg n)
-  exact hS₀_ge.trans (hstep.trans hmul)
+      (hfc.soundness (Finset.univ.erase i₀.castSucc)
+        (pirateOfMechanism M (equivEraseCastSucc i₀)))
 
 /-- **[Vadhan2016, Theorem 5.20] (fixed-parameter `(1, 1 / (10 n))`-DP impossibility from
 Definition 5.17 security):** if there is a `ξ`-secure fingerprinting code of length `d` for `n + 1`
