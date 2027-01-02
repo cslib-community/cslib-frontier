@@ -22,7 +22,6 @@ register_result "spectrum-theorem" where
       theorem := "Theorem 6(2), and display (3) on closure under complement",
       locator := "SIAM-AMS Proceedings 7 (1974), printed pp. 53, 58 and 59 (NP₁ is defined on \
         p. 51)" },
-    { paper := JonesSelman1974, theorem := unverified, locator := unverified },
     { paper := DurandJonesMakowskyMore2009,
       theorem := "Theorem 5.5 and Corollary 5.6",
       locator := "arXiv:0907.5495v1, p. 29" }
@@ -31,12 +30,14 @@ register_result "spectrum-theorem" where
     Cslib.Logic.FO.isFOSpectrum_iff_mem_NE,
     Cslib.Logic.FO.forall_isFOSpectrum_compl_iff
   ]
-  review := .recorded
-  reviewNote := "No independent source check yet. On the authoring side, an AI agent read \
-    Fagin1974 in an archived copy of the author's scan \
-    (http://www.almaden.ibm.com/cs/people/fagin/genspec.pdf, Internet Archive capture \
-    20030427132305, SHA-256 09c75921082f66c2; printed page = PDF page + 42). JonesSelman1974 is \
-    cited for credit: only its abstract was read, and its theorem numbers were not checked."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by spectrum-source-check (Claude \
+    Opus 5.6, 2027-01-02, commit ee0092b27b77, \
+    https://github.com/cslib-community/cslib-frontier/pull/26279#issuecomment-8308367614; not \
+    human review) against Fagin1974 pp. 43-44, 46-54, 58-60 and 73 (author's scan, \
+    http://www.almaden.ibm.com/cs/people/fagin/genspec.pdf, SHA-256 09c75921082f66c2; printed \
+    page = PDF page + 42) and DurandJonesMakowskyMore2009 pp. 6, 7, 26, 28 and 29 \
+    (arXiv:0907.5495v1)."
   scope := "A set S of natural numbers is the spectrum of a first-order sentence over some finite \
     relational vocabulary iff every element of S is positive and S is in NE encNat, where encNat \
     writes a number in binary with the least significant digit first and NE is the union of the \
@@ -53,4 +54,7 @@ register_result "spectrum-theorem" where
     positive integers iff NE encBits is closed under complement. It decides neither side: the \
     left side is Asser's problem, which DurandJonesMakowskyMore2009 lists as open (Open Question \
     2, p. 7). The corresponding statement of display (3) for generalized spectra and NP is not \
-    registered here."
+    registered here. Historical credit: the first published proof is by Jones and Selman \
+    (conference version JonesSelman1972, journal version JonesSelman1974), according to \
+    Fagin1974, p. 58. Only the abstract of the journal version was read, so it is not listed as a \
+    source."
