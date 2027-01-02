@@ -26,7 +26,8 @@ Registers the verified `[Regev2009]` endpoints (May 2, 2009 author PDF,
 amplification (Lemma 3.6), unknown-width noise sweep (Lemma 3.7), discrete-to-continuous
 discretization (Lemma 4.3), and the rank-indexed and general-schedule post-quantum worst-case
 `DGS`, `SIVP`, and `GapSVP` to average-case search and decision LWE reductions (Theorem 1.1,
-Theorem 3.1, Section 3.3, Lemma 4.4, and Section 5).
+Theorem 3.1, Section 3.3, Lemma 4.4, and Section 5 p. 34 Decision-LWE-to-lattice chain; excludes
+the §5 PKE scheme / Lemma 5.4).
 -/
 
 register_result "regev-2009-lwe-verification-and-amplification" where
@@ -35,14 +36,17 @@ register_result "regev-2009-lwe-verification-and-amplification" where
   topic := "cryptography"
   sources := [
     { paper := Regev2009,
-      theorem := "Lemma 3.6 (verifying LWE) and §2 search-LWE amplification",
-      locator := "May 2, 2009 author PDF, §2 pp. 13 and 15, §3.2.1 Lemma 3.6 pp. 20-21 (printed = \
-        PDF pp.)" }
+      theorem := "Lemma 3.6 (verifying LWE)",
+      locator := "May 2, 2009 author PDF, §3.2.1 Lemma 3.6 pp. 20-21 (with §2 pp. 13 and 15 for \
+        finite-precision / LWE_{p,φ} definitions and §4 Lemma 4.3 p. 31 for the discretized \
+        variant; printed = PDF pp.)" }
   ]
   theorems := [
     Cslib.Crypto.isPPTOn_verifyTorusLWE,
     Cslib.Crypto.verifyTorusLWE_soundness,
-    Cslib.Crypto.verifyTorusLWE_completeness,
+    Cslib.Crypto.verifyTorusLWE_completeness
+  ]
+  corollaries := [
     Cslib.Crypto.isPPTOn_amplifyTorusLWESolver,
     Cslib.Crypto.succProb_amplifyTorusLWESolver_exp_ge,
     Cslib.Crypto.succProb_amplifyTorusLWESolver_discretize_exp_ge
@@ -51,24 +55,30 @@ register_result "regev-2009-lwe-verification-and-amplification" where
   reviewNote := "AI-authored and self-checked against Regev2009 (May 2, 2009 author PDF, \
     https://cims.nyu.edu/~regev/papers/qcrypto.pdf, 37 pp., SHA-256 \
     15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656, §2 pp. 13 and 15, Lemma \
-    3.6 pp. 20-21); awaiting independent non-author 6-point primary-source check (not human \
-    review)."
-  scope := "Finite-parameter classical strict-PPT LWE verification and amplification on fine-grid \
-    torus samples (Fin n → ZMod q) × ZMod (q * 2 ^ g). (1) Machine class: deterministic polynomial-\
-    time fixed-point cosine scorer torusSampleCos / verifyTorusLWECheck (using piApprox and \
-    fixedCos at threshold 1 / 50 = 0.02) and unconditional strict-PPT verifyTorusLWE and \
-    amplifyTorusLWESolver (IsPPTOn). (2) Randomness: exact product law PMF.pi of \
-    torusGridLWESample (or discreteLWESample with roundedGaussian via Lemma 4.3) and uniform \
-    secret rerandomization via rerandomizeTorusLWESolver. (3) Object proved sound/complete: the \
-    same certified ProbComp program verifyTorusLWE satisfies soundness ≤ exp(-m / 20000) for all \
-    q ≥ 2, all g, all noise laws χ, and prec ≥ 9, and completeness ≥ 1 - exp(-m / 20000) for all \
-    β ^ 2 ≤ 1, 512 ≤ q * 2 ^ g, and prec ≥ 10; amplifyTorusLWESolver amplifies any 1 / p-success \
-    uniform-secret solver to all-secret recovery ≥ 1 - (1 / 2) ^ t. (4) Quantifiers and \
-    parameters: arbitrary integer modulus q ≥ 2 (binary encNat), arbitrary β ^ 2 ≤ 1 (slightly \
-    generalizing α < 1 to α ≤ 1 since exp(-π) > 1 / 24 > 0.04). (5) Assumptions: none beyond \
-    solver success probability. (6) Accepted deviations: operates on discrete fine-grid \
-    ZMod (q * 2 ^ g) samples (following Regev §2 p. 13 finite-precision reals) rather than exact \
-    real numbers on the torus."
+    3.6 pp. 20-21, Lemma 4.1 p. 30, and Lemma 4.3 p. 31); awaiting independent non-author 6-point \
+    primary-source check (not human review)."
+  scope := "Finite-parameter classical strict-PPT Lemma 3.6 LWE verification (theorems) and \
+    library-constructed search-LWE amplification (corollaries) on fine-grid torus samples \
+    (Fin n → ZMod q) × ZMod (q * 2 ^ g). (1) Machine class: deterministic polynomial-time \
+    fixed-point cosine scorer torusSampleCos / verifyTorusLWECheck (using piApprox and fixedCos \
+    at threshold 1 / 50 = 0.02) and unconditional strict-PPT verifyTorusLWE (theorems) and \
+    amplifyTorusLWESolver (corollaries, IsPPTOn). (2) Randomness: exact product law PMF.pi of \
+    torusGridLWESample (or discreteLWESample with roundedGaussian via §4 Lemma 4.3 p. 31 in the \
+    discretized corollary) and uniform secret rerandomization via rerandomizeTorusLWESolver. \
+    (3) Object proved sound/complete: the same certified ProbComp program verifyTorusLWE \
+    satisfies soundness ≤ exp(-m / 20000) for all q ≥ 2, all g, all noise laws χ, and prec ≥ 9, \
+    and completeness ≥ 1 - exp(-m / 20000) for all β ^ 2 ≤ 1, 512 ≤ q * 2 ^ g, and prec ≥ 10; \
+    the three library-constructed amplification corollaries (isPPTOn_amplifyTorusLWESolver, \
+    succProb_amplifyTorusLWESolver_exp_ge, succProb_amplifyTorusLWESolver_discretize_exp_ge) \
+    bridge 1 / p-success uniform-secret solvers to §2 p. 15's all-secret overwhelming-success \
+    (≥ 1 - (1 / 2) ^ t) definition using Lemma 3.6 verification plus secret rerandomization \
+    (adapted from §4 Lemma 4.1 p. 30, and composing §4 Lemma 4.3 p. 31 for the discretized \
+    variant). (4) Quantifiers and parameters: arbitrary integer modulus q ≥ 2 (binary encNat), \
+    arbitrary β ^ 2 ≤ 1 (slightly generalizing α < 1 to α ≤ 1 since exp(-π) > 1 / 24 > 0.04). \
+    (5) Assumptions: none beyond solver success probability. (6) Accepted deviations: operates on \
+    discrete fine-grid ZMod (q * 2 ^ g) samples (following Regev §2 p. 13 finite-precision reals) \
+    rather than exact real numbers on the torus; amplification is a library-constructed corollary \
+    rather than a standalone named theorem in [Regev2009]."
 
 register_result "regev-2009-unknown-width-sweep" where
   title := "Regev Lemma 3.7 unknown-width search-LWE sweep on fine-grid torus samples"
@@ -76,23 +86,24 @@ register_result "regev-2009-unknown-width-sweep" where
   sources := [
     { paper := Regev2009,
       theorem := "Lemma 3.7 (handling Ψ_β for unknown β ≤ α)",
-      locator := "May 2, 2009 author PDF, §3.2.1 Lemma 3.7, p. 21 (with Claim 2.2, p. 14; printed \
-        = PDF pp.)" }
+      locator := "May 2, 2009 author PDF, §3.2.1 Lemma 3.7, p. 21 (with Claim 2.2 p. 14, and §4 \
+        Lemma 4.3 p. 31 for the discretized corollary; printed = PDF pp.)" }
   ]
   theorems := [
     Cslib.Crypto.isPPTOn_sweepWidthTorusLWESolver,
-    Cslib.Crypto.succProb_sweepWidthTorusLWESolver_exp_ge,
-    Cslib.Crypto.succProb_sweepWidthTorusLWESolver_discretize_exp_ge
+    Cslib.Crypto.succProb_sweepWidthTorusLWESolver_exp_ge
   ]
   corollaries := [
+    Cslib.Crypto.succProb_sweepWidthTorusLWESolver_discretize_exp_ge,
     Cslib.Crypto.exists_sweptQuantumLWESolverCircuit,
     Cslib.Crypto.succProb_sweptQuantumLWESolver_of_seven_eighths
   ]
   review := .recorded
   reviewNote := "AI-authored and self-checked against Regev2009 (May 2, 2009 author PDF, \
     https://cims.nyu.edu/~regev/papers/qcrypto.pdf, 37 pp., SHA-256 \
-    15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656, Claim 2.2 p. 14 and Lemma \
-    3.7 p. 21); awaiting independent non-author 6-point primary-source check (not human review)."
+    15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656, Claim 2.2 p. 14, Lemma 3.7 \
+    p. 21, and Lemma 4.3 p. 31); awaiting independent non-author 6-point primary-source check \
+    (not human review)."
   scope := "Concrete unknown-width [0, √alphaSq] search-LWE sweep turning a single-width \
     (1 / p)-success uniform-secret solver at width √alphaSq into an all-secret 1 - (1 / 2) ^ t \
     solver for every unknown width 0 ≤ β ≤ √alphaSq. (1) Machine class: classical strict-PPT \
@@ -105,7 +116,8 @@ register_result "regev-2009-unknown-width-sweep" where
     all-secret bound. (4) Quantifiers and parameters: arbitrary integer modulus q ≥ 2 (binary \
     encNat), rational 0 < alphaSq ≤ 1, grid depth g ≥ sweepGridDepth m p alphaSq, prec ≥ 10, \
     sweeping j = 0..4 * (m + 1) * (p + 1) across [0, alphaSq]. (5) Assumptions: single-width \
-    (1 / p)-success base solver on torusGridGaussian or (via Lemma 4.3) roundedGaussian. \
+    (1 / p)-success base solver on torusGridGaussian, or on roundedGaussian via §4 Lemma 4.3 \
+    p. 31 in the discretized corollary succProb_sweepWidthTorusLWESolver_discretize_exp_ge. \
     (6) Accepted deviations: discrete fine-grid ZMod (q * 2 ^ g) representation instead of \
     unrounded real torus samples, rational alphaSq ≤ 1, and DistanceAndSubspace Gaussian TV bound \
     in place of Claim 2.2."
@@ -151,7 +163,8 @@ register_result "regev-2009-worst-case-to-average-case-lwe" where
   topic := "cryptography"
   sources := [
     { paper := Regev2009,
-      theorem := "Theorem 1.1, Theorem 3.1, Section 3.3, Lemma 4.4, and Section 5",
+      theorem := "Theorem 1.1, Theorem 3.1, Section 3.3, Lemma 4.4, and Section 5 (p. 34, \
+        Decision-LWE-to-lattice chain; excludes the §5 PKE scheme / Lemma 5.4)",
       locator := "May 2, 2009 author PDF, Theorem 1.1 p. 2, §2 pp. 13-17, Theorem 3.1 p. 18, §3.3 \
         pp. 28-30, Lemma 4.4 p. 31, and §5 p. 34 (printed = PDF pp.)" }
   ]
@@ -217,9 +230,20 @@ register_result "regev-2009-worst-case-to-average-case-lwe" where
     CslibFrontierTests.Crypto.QuantumLatticeHardness). (6) Accepted deviations: IsHybridQPTOn vs. \
     single-circuit BQP; fixed-width quantum-circuit LWE oracles rather than arbitrary stateful \
     hybrid-QPT oracles; fine-grid torusGridGaussian (depth g ≥ sweepGridDepth, matching Regev §2 \
-    p. 13) vs. unrounded real Ψ_α; DGS threshold 2 * √n / α vs. √(2 * n) / α (factor √2); \
-    arbitrary inverse-polynomial 1 / (invErr n + 1) half-L¹ DGS distance (with sampler S depending \
-    on invErr) rather than a single algorithm with exponentially small 2 ^ (-Ω(n)) / negligible \
-    distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 p. 28); rational alphaSq ≤ 1; \
-    GapSVP routed through fine-grid primal BDD rather than Lemma 3.20 GapCVP'; full-rank integer \
-    bases B ∈ ℤ^{n × n} and positive rational squared thresholds dSq and w."
+    p. 13) vs. unrounded real Ψ_α; DGS threshold 2 * √n / α vs. √(2 * n) / α (factor √2); all \
+    six registered DGS endpoints (exists_hybridQPT_dgs_of_quantumTorusLWE_rank, \
+    exists_hybridQPT_dgs_of_quantumAvgSearchLWE_rank, \
+    exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_rank, \
+    exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE, \
+    exists_hybridQPT_dgs_of_singleWidth_torusLWE, \
+    exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_advantage) also specialize Theorem 3.1's \
+    arbitrary negligible ε(n) to ε(n) = 2 ^ (-n) (giving a strictly larger smoothing threshold \
+    η_{2 ^ (-n)}(L) than η_{ε(n)}(L) for slower negligible ε(n) = n ^ (-ω(1)) by up to \
+    Θ(√(n / ω(log n)))), while the SIVP headlines bypass this specialization internally (via \
+    qsw_hdgs_lll with inverse-polynomial ε) to achieve full O(n √(log n) / α) / \
+    ω(n √(log n) / α); arbitrary inverse-polynomial 1 / (invErr n + 1) half-L¹ DGS distance \
+    (with sampler S depending on invErr) rather than a single algorithm with exponentially small \
+    2 ^ (-Ω(n)) / negligible distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 \
+    p. 28); rational alphaSq ≤ 1; GapSVP routed through fine-grid primal BDD rather than Lemma \
+    3.20 GapCVP'; full-rank integer bases B ∈ ℤ^{n × n} and positive rational squared thresholds \
+    dSq and w."

@@ -68,7 +68,8 @@ logarithmic drift across all three approximation regimes:
   (`UniformChannelCircuitFamily`) compose via `channelTorusLWEAvgProb_eq_toCircuitFamily` and
   `channelAvgSearchLWEProb_eq_toCircuitFamily`, and classical `IsPPTOn` solvers embed via
   `exists_quantumTorusLWESolver_of_isPPTOn`.
-* **Lemma 4.4 (p. 31) and Section 5 (p. 34):**
+* **Lemma 4.4 (p. 31) and Section 5 (p. 34, Decision-LWE-to-lattice chain; excludes the §5 PKE
+  scheme / Lemma 5.4):**
   `exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_rank`,
   `exists_hybridQPT_sivp_of_quantumPrimeDecisionLWE_rank`,
   `exists_hybridQPT_gapSVP_of_quantumPrimeDecisionLWE_rank`,
@@ -90,12 +91,23 @@ logarithmic drift across all three approximation regimes:
      fine-grid `torusGridGaussian` at depth `g n ≥ sweepGridDepth` rather than unrounded real
      `Ψ_α` (following [Regev2009] §2, p. 13), and `alphaSq : ℕ → ℚ` is binary-polytime rational
      with `alphaSq n ≤ 1` (covering `α ∈ (0, 1]`).
-  4. **`DGS` threshold (`2 * √n` vs. `√(2 * n)`), `DGS` statistical distance, and `GapSVP` route:**
-     the `DGS` target lower bound uses `2 * √n / α * η_{2 ^ (-n)}(L)` (a `√2` factor above
-     `√(2 * n) / α`), the `DGS` sampler achieves caller-supplied arbitrary inverse-polynomial
-     half-`L¹` statistical distance `1 / (invErr n + 1)` (with the sampler `S` depending on
-     `invErr`) rather than a single algorithm with exponentially small `2 ^ (-Ω(n))` / negligible
-     distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 p. 28), and
+  4. **`DGS` threshold (`2 * √n` vs. `√(2 * n)`), smoothing-parameter specialization
+     (`ε(n) = 2 ^ (-n)`), `DGS` statistical distance, and `GapSVP` route:** the `DGS` target lower
+     bound uses `2 * √n / α * η_{2 ^ (-n)}(L)` (a `√2` factor above `√(2 * n) / α`). In addition,
+     all six registered `DGS` endpoints (`exists_hybridQPT_dgs_of_quantumTorusLWE_rank`,
+     `exists_hybridQPT_dgs_of_quantumAvgSearchLWE_rank`,
+     `exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_rank`,
+     `exists_hybridQPT_dgs_of_singleWidth_channelTorusLWE`,
+     `exists_hybridQPT_dgs_of_singleWidth_torusLWE`, and
+     `exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_advantage`) specialize Theorem 3.1's
+     arbitrary negligible `ε(n)` to `ε(n) = 2 ^ (-n)` (giving a strictly larger smoothing threshold
+     `η_{2 ^ (-n)}(L)` than `η_{ε(n)}(L)` for slower negligible `ε(n) = n ^ (-ω(1))` by up to
+     `Θ(√(n / ω(log n)))`), while the `SIVP` headlines bypass this specialization internally (via
+     `qsw_hdgs_lll` with inverse-polynomial `ε`) to achieve full `O(n √(log n) / α)` /
+     `ω(n √(log n) / α)`. Moreover, the `DGS` sampler achieves caller-supplied arbitrary
+     inverse-polynomial half-`L¹` statistical distance `1 / (invErr n + 1)` (with the sampler `S`
+     depending on `invErr`) rather than a single algorithm with exponentially small `2 ^ (-Ω(n))` /
+     negligible distance ([Regev2009] §2 p. 13, Lemma 3.2 p. 19, and Lemma 3.14 p. 28), and
      `GapSVP_{16 * n / α}` routes through fine-grid primal `BDD` (`GapSVPFromBDD` +
      `PrimalBDDFromDual`) rather than [Regev2009] Lemma 3.20 (`GapCVP'`).
   5. **Integer bases and squared rational thresholds:** lattice instances are full-rank integer
@@ -250,9 +262,13 @@ within `1 / (invErr n + 1)` half-`L¹` distance at width threshold
 
 ([Regev2009], May 2, 2009 author PDF, Theorem 3.1, p. 18, with §2 p. 13 finite-precision torus
 representation; accepted deviations: `IsHybridQPTOn` vs. `BQP`, `2 * √n` vs. `√(2 * n)` threshold,
-arbitrary inverse-polynomial `1 / (invErr n + 1)` half-`L¹` `DGS` distance vs. exponentially small
-`2 ^ (-Ω(n))` / negligible distance, fine-grid `torusGridGaussian` vs. unrounded real `Ψ_α`,
-rational `alphaSq ≤ 1`, integer bases.) -/
+smoothing parameter specialized from arbitrary negligible `ε(n)` to `ε(n) = 2 ^ (-n)`—giving a
+strictly larger threshold `η_{2 ^ (-n)}(L)` than `η_{ε(n)}(L)` for slower negligible
+`ε(n) = n ^ (-ω(1))` by up to `Θ(√(n / ω(log n)))`, while the `SIVP` headlines bypass this
+internally via `qsw_hdgs_lll` with inverse-polynomial `ε`—arbitrary inverse-polynomial
+`1 / (invErr n + 1)` half-`L¹` `DGS` distance vs. exponentially small `2 ^ (-Ω(n))` / negligible
+distance, fine-grid `torusGridGaussian` vs. unrounded real `Ψ_α`, rational `alphaSq ≤ 1`, integer
+bases.) -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_quantumTorusLWE_rank [∀ n, NeZero (q n)] {g invErr : ℕ → ℕ}
     (hg_pt : ComputableInPolyTime g encUnary encUnary)
@@ -365,7 +381,11 @@ distance at width threshold `2 * √n / √(alphaSq n) * η_{2 ^ (-n)}(L)`. Gene
 channels compose via `channelAvgSearchLWEProb_eq_toCircuitFamily`, and classical `IsPPTOn` solvers
 embed via `exists_quantumTorusLWESolver_of_isPPTOn`.
 
-([Regev2009], May 2, 2009 author PDF, Eq. (8) p. 15, Theorem 3.1 p. 18, and Lemma 4.3 p. 31.) -/
+([Regev2009], May 2, 2009 author PDF, Eq. (8) p. 15, Theorem 3.1 p. 18, and Lemma 4.3 p. 31;
+specializes Theorem 3.1's arbitrary negligible `ε(n)` to `ε(n) = 2 ^ (-n)`—strictly larger
+threshold `η_{2 ^ (-n)}(L)` than `η_{ε(n)}(L)` for slower negligible `ε(n) = n ^ (-ω(1))` by up to
+`Θ(√(n / ω(log n)))`, whereas the `SIVP` headlines bypass this internally via `qsw_hdgs_lll` with
+inverse-polynomial `ε`—alongside the other accepted deviations listed in the module docstring.) -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_quantumAvgSearchLWE_rank [∀ n, NeZero (q n)] {invErr : ℕ → ℕ}
     (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -473,7 +493,11 @@ rational `alphaSq ≤ 1` with `2 * √n ≤ √(alphaSq n) * q n`, any native un
 advantage on `roundedGaussian (q n) √(alphaSq n)` yields a uniform `IsHybridQPTOn` `DGS` sampler
 within `1 / (invErr n + 1)` half-`L¹` distance at infinitely many ranks `n`.
 
-([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18, Lemmas 4.1-4.4 pp. 30-31, §5 p. 34.) -/
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18, Lemmas 4.1-4.4 pp. 30-31, §5 p. 34;
+specializes Theorem 3.1's arbitrary negligible `ε(n)` to `ε(n) = 2 ^ (-n)`—strictly larger
+threshold `η_{2 ^ (-n)}(L)` than `η_{ε(n)}(L)` for slower negligible `ε(n) = n ^ (-ω(1))` by up to
+`Θ(√(n / ω(log n)))`, whereas the `SIVP` headlines bypass this internally via `qsw_hdgs_lll` with
+inverse-polynomial `ε`—alongside the other accepted deviations listed in the module docstring.) -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevQuantumDecisionLWE)
 theorem exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_rank [∀ n, Fact (Nat.Prime (q n))]
     {invErr : ℕ → ℕ} (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
