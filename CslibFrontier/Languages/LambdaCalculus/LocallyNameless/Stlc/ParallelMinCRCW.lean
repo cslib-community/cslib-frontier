@@ -54,7 +54,8 @@ private theorem crcwKernels_limits (fit : crcwWorkspaceWords n ≤ M) :
     kernels.publisher.limit ≤ publicationLimit (3 * n) M ⟨0, 0, M⟩ ∧
       kernels.labeling.limit = crcwLimit (3 * n) (2 * n) M := by
   have ⟨pub, label⟩ := (workspace n M (crcwWorkspace_fixedFits fit)).finish.round.crcwKernels_limits
-    (w := w) (tableBase n) (by simp only [workspace, tableBase]; omega) fit (by omega)
+    (P := 16 * (n + 1)) (w := w) (tableBase n) (by simp only [workspace, tableBase]; omega) fit
+    (by omega)
   dsimp only [crcwKernels]
   rw [pub, label]
   refine ⟨?_, rfl⟩
