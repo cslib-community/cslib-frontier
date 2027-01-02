@@ -141,7 +141,7 @@ end CoronHash
 section CoronCount
 
 /-- Elementary exponential bound `1 / 3 <= (2 * q / (2 * q + 1)) ^ (2 * q)` for all `q : N`. -/
-public theorem coron_pow_ge_inv_three (q : ℕ) :
+private theorem coron_pow_ge_inv_three (q : ℕ) :
     (1 : ℝ) / 3 ≤ ((2 * q : ℝ) / (2 * q + 1 : ℝ)) ^ (2 * q) := by
   cases q with
   | zero => norm_num
@@ -174,7 +174,7 @@ public theorem coron_pow_ge_inv_three (q : ℕ) :
 
 /-- Exact count of Coron coin tables `Attr -> Fin (2 * q + 1)` with `coin attr = 0` and
 `coin a != 0` for all `a in S` (whenever `attr not in S`). -/
-public theorem card_filter_goodCoin {Attr : Type} [Fintype Attr] [DecidableEq Attr]
+private theorem card_filter_goodCoin {Attr : Type} [Fintype Attr] [DecidableEq Attr]
     (q : ℕ) (attr : Attr) (S : Finset Attr) (hnot : attr ∉ S) :
     (Finset.univ.filter fun coin : Attr → Fin (2 * q + 1) =>
         coin attr = 0 ∧ ∀ a ∈ S, coin a ≠ 0).card =

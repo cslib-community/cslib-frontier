@@ -66,7 +66,7 @@ register_result "airom-salted-anon-cred-unlinkability" where
     exact distribution equality and exact 0 distinguishing advantage in BF-ROM, AI-ROM, and \
     S = 0 pure-ROM (bfrom_anonCredUnlink_advantage_eq_zero, \
     airom_anonCredUnlink_advantage_eq_zero, rom_anonCredUnlink_advantage_eq_zero), with query \
-    bound (k + 1) * T + 2 * k (isQueryBounded_anonCredUnlinkExp)."
+    bound (k + 2) * T + 2 * k + 1 (isQueryBounded_anonCredUnlinkExp)."
 
 register_result "airom-salted-anon-cred-zero-query-bfrom" where
   title := "Unconditional zero-RO-query BF-ROM bound for salted anonymous credentials"
@@ -95,10 +95,10 @@ register_result "airom-salted-anon-cred-bfrom-reduction" where
   ]
   review := .recorded
   scope := "Conditional (P, T)-BF-ROM reduction step (not a standalone computational security \
-    theorem): takes an explicit upper bound eps on the trapdoor-free Coron+Forking co-CDH target \
-    game anonCredCoCdhGame without supplying an adversary complexity class or concrete \
-    pairing-group co-CDH hardness assumption. Salt-slice resampling, derandomized Coron \
-    real-vs-simulated loop coupling, and the General Forking Lemma yield \
+    theorem; tracked in #25914): takes an explicit upper bound eps on the trapdoor-free \
+    Coron+Forking co-CDH target game anonCredCoCdhGame without supplying an adversary complexity \
+    class or concrete pairing-group co-CDH hardness assumption. Salt-slice resampling, \
+    derandomized Coron real-vs-simulated loop coupling, and the General Forking Lemma yield \
     P / |Salt| + ((q + 1) * T + 1) / |F| + sqrt(((q + 1) * T + 1) * (3 * (2 * q + 1)) * eps) \
     (bfrom_anonCredForge_le_of_coCdh_le)."
 
@@ -122,9 +122,11 @@ register_result "airom-salted-anon-cred-airom-bounds" where
     junk-free S = 0 pure-ROM (no P, slack, or |Salt|), and sharp Filter.Eventually Negligible \
     bounds (requiring only PolynomiallyBounded q and T, Negligible ((S n + 1) / |Salt n|), \
     Negligible (1 / |F n|), and Negligible eps, with no 2^n <= |Salt n| hypothesis). The T >= 1 \
-    results are conditional reduction steps (not standalone computational security theorems) \
-    assuming an explicit bound eps on anonCredCoCdhGame without an adversary complexity class or \
-    concrete co-CDH hardness assumption; the T = 0 bounds are unconditional."
+    results are conditional reduction steps (not standalone computational security theorems; \
+    tracked in #25914) assuming an explicit bound eps on anonCredCoCdhGame without an adversary \
+    complexity class or concrete co-CDH hardness assumption (for unrestricted T >= 1 adversaries, \
+    the finite-P bounds are intended for the nontrivial regime P < |F|); the T = 0 bounds are \
+    unconditional."
 
 register_result "airom-salted-anon-cred-unsalted-separation" where
   title := "Unsalted preprocessing attack and salted separation for anonymous credentials"

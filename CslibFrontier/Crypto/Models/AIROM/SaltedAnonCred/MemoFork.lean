@@ -39,7 +39,6 @@ used by `SaltedAnonCred.Reduction`:
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedAnonCred.isQueryBounded_memoForkProg`: query-count bound.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.extractCoCDH_of_onTapes_eq_some`: deterministic co-CDH
   extraction from any successful `Forking.onTapes` fork.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.onTapes_pure_eq_none`: constant candidates never fork.
@@ -161,7 +160,7 @@ private theorem isQueryBounded_interpret_memoHandler {Key Val α : Type} [Decida
         ih v ⟨(q, v, st.count) :: st.table, st.count + 1⟩
 
 /-- Wrapping a `Q`-query program in `memoForkProg` makes at most `Q + 1` fresh queries. -/
-public theorem isQueryBounded_memoForkProg {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F]
+private theorem isQueryBounded_memoForkProg {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]

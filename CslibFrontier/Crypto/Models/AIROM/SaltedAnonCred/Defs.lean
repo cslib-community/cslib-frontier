@@ -233,17 +233,6 @@ public instance instNonemptyAnonCredOut {G₀ F : Type} [Zero G₀] [Nontrivial 
     Nonempty (AnonCredOut G₀ F) :=
   ⟨⟨Classical.arbitrary (NonZero G₀), Classical.arbitrary F⟩⟩
 
-/-- Cardinality of `AnonCredOut G0 F`. -/
-public theorem card_anonCredOut {G₀ F : Type} [Zero G₀] [Fintype G₀] [DecidableEq G₀]
-    [Fintype F] :
-    Fintype.card (AnonCredOut G₀ F) = Fintype.card (NonZero G₀) * Fintype.card F := by
-  rw [← Fintype.card_prod]
-  exact Fintype.card_congr
-    { toFun := fun o => (o.elem, o.chal)
-      invFun := fun p => ⟨p.1, p.2⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-
 /-! ### Scheme Algorithms and Exact Correctness -/
 
 section Scheme

@@ -17,24 +17,18 @@ import Mathlib.Tactic.Positivity
 # Coron+Forking Target Game, Deterministic Transfer, and Coupled Extraction
 
 Defines the trapdoor-free Coron+Forking co-CDH target game `anonCredCoCdhGame`, proves the
-deterministic transfer from good real forks to co-CDH extraction (`coCdhWin_of_goodForkBool`), the
-good-coin counting lower bound (`goodForkBool_card_ge`), the coupled Coron-Forking transfer
-(`realFork_le_goodForkBool`, `realFork_le_avg_simCoCdh_of_coupled`), the constant-forger zero lemma,
-and a closed `ZMod 3` satisfiability witness for `anonCredCoCdhGame`.
+coupled Coron-Forking transfer (`realFork_le_avg_simCoCdh_of_coupled`), the constant-forger zero
+lemma, and a closed `ZMod 3` satisfiability witness for `anonCredCoCdhGame`.
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedAnonCred.extractSimFork`: co-CDH extractor from a simulated fork.
-* `Cslib.Crypto.AIROM.SaltedAnonCred.simCoCdhCheck`,
-  `Cslib.Crypto.AIROM.SaltedAnonCred.goodForkBool`: deterministic fork-check predicates.
+* `Cslib.Crypto.AIROM.SaltedAnonCred.simCoCdhCheck`: deterministic fork-check predicate.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.anonCredCoCdhGame`: trapdoor-free Coron+Forking co-CDH game.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedAnonCred.coCdhWin_of_goodForkBool`: deterministic soundness transfer.
-* `Cslib.Crypto.AIROM.SaltedAnonCred.goodForkBool_card_ge`: Coron good-coin counting bound.
-* `Cslib.Crypto.AIROM.SaltedAnonCred.realFork_le_goodForkBool`,
-  `Cslib.Crypto.AIROM.SaltedAnonCred.realFork_le_avg_simCoCdh_of_coupled`: coupled transfer bounds.
+* `Cslib.Crypto.AIROM.SaltedAnonCred.realFork_le_avg_simCoCdh_of_coupled`: coupled transfer bound.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.succProbability_anonCredCoCdhGame_const_eq_zero`: constant
   forgers have exact probability `0` in `anonCredCoCdhGame`.
 -/
@@ -82,7 +76,7 @@ using only `skY`, `target`, and `rTbl` (never `skX`). -/
 
 /-- Deterministic check that `Forking.onTapes` forks on `det` with a good Coron coin assignment
 (`coin o1.attr = 0` and `coin x != 0` on all logged attributes from both runs). -/
-@[expose] public def goodForkBool {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
+private def goodForkBool {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
@@ -202,7 +196,7 @@ private theorem memoCand_of_forkOutcome {F G₀ G₁ Gₜ Attr Ctx : Type} [Fiel
 
 /-- Whenever `detReal` and `detSim` satisfy `MemoAgreedOn coin []` and `detReal` yields a good
 Coron fork on tapes `(h, h')`, `detSim` yields the exact same fork and `simCoCdhCheck` succeeds. -/
-public theorem coCdhWin_of_goodForkBool {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
+private theorem coCdhWin_of_goodForkBool {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
@@ -270,7 +264,7 @@ public theorem coCdhWin_of_goodForkBool {F G₀ G₁ Gₜ Attr Ctx : Type} [Fiel
 
 /-- Counting lower bound: whenever `detReal` forks on tapes `(h, h')` and satisfies the issuance-log
 invariant, at least `1 / (3 * (2 * q + 1))` of all Coron coin tables make `goodForkBool` true. -/
-public theorem goodForkBool_card_ge {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
+private theorem goodForkBool_card_ge {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
@@ -339,7 +333,7 @@ variable {F G₀ G₁ Gₜ Attr Ctx : Type} [Field F] [Fintype F] [DecidableEq F
 /-- For any deterministic tree `detReal` satisfying `RealLoopInv q []`, the probability that
 `Forking.onTapes` produces a fork is at most `3 * (2 * q + 1)` times the probability that a
 uniform Coron coin assignment makes `goodForkBool` hold. -/
-public theorem realFork_le_goodForkBool {q Q : ℕ}
+private theorem realFork_le_goodForkBool {q Q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁) (sk : IssuerSK F)
     (hIss : Attr → NonZero G₀)

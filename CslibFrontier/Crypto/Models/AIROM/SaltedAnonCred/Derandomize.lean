@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
+public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 import CslibFrontier.Probability.IID.Fintype
 
 /-!
@@ -22,8 +24,8 @@ and simulated issuance loops without requiring `[Fintype State]`.
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedAnonCred.sampleFin`,
-  `Cslib.Crypto.AIROM.SaltedAnonCred.sampleFintype`: independent `ProbComp` tuple samplers.
+* `Cslib.Crypto.AIROM.SaltedAnonCred.sampleFintype`: independent `ProbComp` sampler over a
+  `Fintype` index (backed by `Cslib.OracleComp.pi`).
 * `Cslib.Crypto.AIROM.SaltedAnonCred.derandomizeCont`,
   `Cslib.Crypto.AIROM.SaltedAnonCred.derandomize`: pre-sample internal coins into a deterministic
   `OracleComp`.
@@ -47,49 +49,20 @@ namespace Cslib.Crypto.AIROM.SaltedAnonCred
 
 /-! ### Independent `ProbComp` Sampling over `Fintype` -/
 
-/-- Sample independent `ProbComp` draws over `Fin n`. -/
-@[expose] public noncomputable def sampleFin {α : Type} :
-    ∀ {n : ℕ}, (Fin n → ProbComp α) → ProbComp (Fin n → α)
-  | 0, _ => pure Fin.elim0
-  | _ + 1, f => do
-    let a ← f 0
-    let rest ← sampleFin (fun i => f i.succ)
-    return Fin.cons a rest
-
 /-- Sample independent `ProbComp` draws over a `Fintype` index `E`. -/
 @[expose] public noncomputable def sampleFintype {E α : Type} [Fintype E]
     (f : E → ProbComp α) : ProbComp (E → α) :=
   let e : Fin (Fintype.card E) ≃ E := (Fintype.equivFin E).symm
-  (fun v x => v (e.symm x)) <$> sampleFin (fun i => f (e i))
-
-private theorem eval_sampleFin {α : Type} :
-    ∀ {n : ℕ} (f : Fin n → ProbComp α),
-      ProbComp.eval (sampleFin f) = Probability.PMF.piFin (fun i => ProbComp.eval (f i))
-  | 0, _ => by
-    ext v
-    simp [sampleFin, Probability.PMF.piFin_apply, Subsingleton.elim v Fin.elim0]
-  | _ + 1, f => by
-    rw [sampleFin, ProbComp.eval_bind]
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, eval_sampleFin]
-    rfl
+  (fun v x => v (e.symm x)) <$> OracleComp.pi (fun i => f (e i))
 
 private theorem eval_sampleFintype {E α : Type} [Fintype E] (f : E → ProbComp α) :
     ProbComp.eval (sampleFintype f) = Probability.PMF.piFintype (fun x => ProbComp.eval (f x)) := by
-  simp only [sampleFintype, ProbComp.eval_map, eval_sampleFin, Probability.PMF.piFintype]
-
-private theorem eval_sampleFin_pure {α : Type} :
-    ∀ {n : ℕ} (g : Fin n → α), ProbComp.eval (sampleFin fun i => pure (g i)) = PMF.pure g
-  | 0, g => by simp [sampleFin, Subsingleton.elim Fin.elim0 g]
-  | _ + 1, g => by
-    simp only [sampleFin, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      eval_sampleFin_pure]
-    exact congrArg PMF.pure (Fin.cons_self_tail g)
+  simp only [sampleFintype, ProbComp.eval_map, ProbComp.eval_pi_eq_piFin, Probability.PMF.piFintype]
 
 /-- Pre-sampling pure values over a `Fintype` produces the point mass on that function. -/
 public theorem eval_sampleFintype_pure {E α : Type} [Fintype E] (g : E → α) :
     ProbComp.eval (sampleFintype fun x => pure (g x)) = ProbComp.eval (pure g) := by
-  simp only [sampleFintype, ProbComp.eval_map, eval_sampleFin_pure, PMF.pure_map,
-    ProbComp.eval_pure]
+  simp only [sampleFintype, OracleComp.pi_pure, map_pure, ProbComp.eval_pure]
   congr 1
   funext x
   simp

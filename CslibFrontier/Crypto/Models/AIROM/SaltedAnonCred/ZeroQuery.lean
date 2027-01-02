@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAnonCred.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Linarith
@@ -165,26 +166,10 @@ private noncomputable def spliceFs {F G₀ Gₜ Salt Attr Ctx : Type} [Zero G₀
   Function.extend (fun q => (a, q))
     (splitSliceEquiv.symm ((hIss, hPad), hFs)) H₀
 
-/-- A zero-RO-query `ProbOracleComp` executes identically under any two oracle handlers. -/
-public theorem run_of_isQueryBounded_zero {D R α : Type}
-    (H₁ H₂ : D → ProbComp R) {p : ProbOracleComp (fun _ : D => R) α}
-    (hp : p.IsQueryBounded 0) : p.run H₁ = p.run H₂ := by
-  induction p using ProbOracleComp.induction with
-  | pure a => rfl
-  | sample_bind n cont ih =>
-    have hcont : ∀ i : Fin (n + 1), (cont i).IsQueryBounded 0 :=
-      (OracleComp.IsCostBounded.liftBind_iff.mp hp).2
-    change (ProbComp.unifFin n >>= fun x => (cont x).run H₁) =
-      (ProbComp.unifFin n >>= fun x => (cont x).run H₂)
-    exact congrArg (ProbComp.unifFin n >>= ·) (funext fun x => ih x (hcont x))
-  | query_bind q cont _ =>
-    have hcost := (OracleComp.IsCostBounded.liftBind_iff.mp hp).1
-    simp at hcost
-
 /-- **Single-Challenge Special-Soundness Bound.** For any fixed presentation `pf` and base `h`, at
 most one challenge `c : F` can make `anonCredVerifyCheck` accept, so a uniform challenge accepts
 with probability at most `1 / |F|`. -/
-public theorem prob_anonCredVerifyCheck_uniform_le {F G₀ G₁ Gₜ : Type} [Field F] [Fintype F]
+private theorem prob_anonCredVerifyCheck_uniform_le {F G₀ G₁ Gₜ : Type} [Field F] [Fintype F]
     [AddCommGroup G₀] [Module F G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
@@ -267,8 +252,8 @@ private theorem eval_forgeLoop_zero_ro_le
               ProbComp.eval ((anonCredForgeLoop pair g₁ sk a B r' (attr :: log)
                 (some (st', ((sk.skX : F) + u * sk.skY) • (hIss attr).elem.val))).run fun x =>
                   pure (spliceFs a H₀ hIss hPad hFs x)) := by
-      rw [anonCredForgeLoop, run_bind,
-        run_of_isQueryBounded_zero _ (fun x => pure (Hconst x)) (hB _), ProbComp.eval_bind]
+      rw [anonCredForgeLoop, run_bind, ProbComp.eval_bind,
+        (hB _).eval_run_eq_of_zero _ (fun x => pure (Hconst x))]
       refine congrArg (PMF.bind _) (funext fun resp => ?_)
       cases resp with
       | forge attr ctx pf =>
@@ -302,7 +287,7 @@ private theorem eval_forgeLoop_zero_ro_le
 /-- **Single-Salt Uniform-Slice Zero-RO-Query Bound.** For any fixed base oracle `H₀` and salt `a`,
 resampling the `a`-slice uniformly yields forging probability at most `1 / |F|` for every
 zero-RO-query adaptive `q`-issuance forger `B`. -/
-public theorem prob_uniformSlice_anonCredForge_le [DecidableEq F] [Nontrivial G₀]
+private theorem prob_uniformSlice_anonCredForge_le [DecidableEq F] [Nontrivial G₀]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (q : ℕ)
     (a : Salt) (H₀ : Salt × AnonCredQuery Attr G₀ Gₜ Ctx → AnonCredOut G₀ F)
     {B : AnonCredForgeOnline G₁ Salt Attr Ctx G₀ Gₜ F State}

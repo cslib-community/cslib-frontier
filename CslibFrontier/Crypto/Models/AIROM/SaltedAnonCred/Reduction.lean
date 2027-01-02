@@ -25,16 +25,13 @@ the trapdoor-free Coron+Forking co-CDH target game `anonCredCoCdhGame`:
 
 whenever `Game.succProbability (anonCredCoCdhGame pair g0 hg0 g1 q T O B) <= eps`.
 
-This is a conditional reduction step (not a standalone computational security theorem): it takes an
-explicit upper bound `eps` on the proof-built target game `anonCredCoCdhGame`, without supplying an
-adversary complexity class or concrete pairing-group co-CDH hardness.
+This is a conditional reduction step (not a standalone computational security theorem; tracked in
+`#25914`): it takes an explicit upper bound `eps` on the proof-built target game
+`anonCredCoCdhGame`, without supplying an adversary complexity class or concrete pairing-group
+co-CDH hardness.
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedAnonCred.eval_resampleSaltSlice_forgeLoop_eq`: exact salt-slice
-  resampling to `memoForkProg` equivalence.
-* `Cslib.Crypto.AIROM.SaltedAnonCred.eval_coCdhBody_reindex`: Coron attribute-base reindexing of
-  `anonCredCoCdhGame`.
 * `Cslib.Crypto.AIROM.SaltedAnonCred.bfrom_anonCredForge_le_of_coCdh_le`: conditional `(P, T)`-
   `BF-ROM` unforgeability reduction step.
 -/
@@ -49,7 +46,7 @@ section BFROMReduction
 has the exact same Boolean distribution as sampling `(a, sk, hIss, hIssChal, hPad)`, derandomizing
 `anonCredRealLoop`, and testing acceptance of `forkingAlgorithm 0 ((q + 1) * T + 1)` on
 `memoForkProg`. -/
-public theorem eval_resampleSaltSlice_forgeLoop_eq {F G₀ G₁ Gₜ Salt Attr Ctx State : Type}
+private theorem eval_resampleSaltSlice_forgeLoop_eq {F G₀ G₁ Gₜ Salt Attr Ctx State : Type}
     [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [Fintype G₀] [DecidableEq G₀] [Nontrivial G₀]
     [AddCommGroup G₁] [Module F G₁]
@@ -109,7 +106,7 @@ public theorem eval_resampleSaltSlice_forgeLoop_eq {F G₀ G₁ Gₜ Salt Attr C
 /-- Reindexing the inner body of `anonCredCoCdhGame` for a fixed off-slice oracle `H0` so that the
 uniform attribute-base table `hIss : Attr -> NonZero G0` is sampled before `hIssChal`, `hPad`, and
 `target`, with `rTbl = (coronHash ...).symm hIss`. -/
-public theorem eval_coCdhBody_reindex {F G₀ G₁ Gₜ Salt Attr Ctx State : Type}
+private theorem eval_coCdhBody_reindex {F G₀ G₁ Gₜ Salt Attr Ctx State : Type}
     [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [Fintype G₀] [DecidableEq G₀] [Nontrivial G₀]
     [AddCommGroup G₁] [Module F G₁]
@@ -165,10 +162,11 @@ private theorem bind_apply_toReal_le_mul {α β : Type} [Finite α] (μ : PMF α
   rw [mul_left_comm]
   exact mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg
 
-/-- **Conditional `(P, T)`-`BF-ROM` Unforgeability Reduction Step.** Against any `P`-bit-fixing
-oracle `O` and adaptive `q`-issuance-query forger `B` making at most `T` random-oracle queries
-per round, if the trapdoor-free Coron+Forking co-CDH target game succeeds with probability at most
-`eps`, then `B` wins `anonCredForgeExp` with probability at most
+/-- **Conditional `(P, T)`-`BF-ROM` Unforgeability Reduction Step** (not a standalone computational
+security theorem; tracked in `#25914`). Against any `P`-bit-fixing oracle `O` and adaptive
+`q`-issuance-query forger `B` making at most `T` random-oracle queries per round, if the
+trapdoor-free Coron+Forking co-CDH target game succeeds with probability at most `eps`, then `B`
+wins `anonCredForgeExp` with probability at most
 `P / |Salt| + ((q + 1) * T + 1) / |F| + sqrt(((q + 1) * T + 1) * (3 * (2 * q + 1)) * eps)`. -/
 public theorem bfrom_anonCredForge_le_of_coCdh_le {F G₀ G₁ Gₜ Salt Attr Ctx State : Type}
     [Field F] [Fintype F] [DecidableEq F]

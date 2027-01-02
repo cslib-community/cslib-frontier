@@ -419,7 +419,7 @@ variable {F G₀ G₁ Gₜ Salt Attr Ctx State : Type} [Field F] [Fintype F]
 
 /-- Every deterministic candidate tree in the support of `derandomize (anonCredRealLoop ...)`
 satisfies the freshness and issuance-log-length invariant `RealLoopInv q log`. -/
-public theorem mem_support_derandomize_realLoop_inv [DecidableEq G₀] [DecidableEq Gₜ]
+private theorem mem_support_derandomize_realLoop_inv [DecidableEq G₀] [DecidableEq Gₜ]
     [DecidableEq Ctx] (q : ℕ) (sk : IssuerSK F) (g₁ : G₁)
     (a : Salt) (H₀ : Salt × AnonCredQuery Attr G₀ Gₜ Ctx → AnonCredOut G₀ F)
     (hIss : Attr → NonZero G₀) (hIssChal : Attr → F)

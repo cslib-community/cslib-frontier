@@ -20,7 +20,8 @@ import Mathlib.Tactic.Positivity
 
 Lifts the concrete `(P, T)`-`BF-ROM` reduction (`bfrom_anonCredForge_le_of_coCdh_le`) and the
 unconditional zero-RO-query `(P, 0)`-`BF-ROM` bound (`bfrom_anonCredForge_zero_le`) through the
-bit-fixing presampling engine (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`) to:
+bit-fixing presampling engine (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`,
+`Cslib.Crypto.AIROM.airom_to_bfrom_search_two_of_le`) to:
 
 * Concrete `(S, T)`-`AI-ROM` conditional reduction steps (`airom_anonCredForge_le_of_coCdh_le`,
   `airom_anonCredForge_le_two_of_coCdh_le`),
@@ -36,7 +37,9 @@ bit-fixing presampling engine (`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le`)
 The `T >= 1` theorems are conditional reduction steps (not standalone computational security
 theorems): each assumes an upper bound `eps` directly on the proof-built Coron+Forking target
 game `anonCredCoCdhGame`, without an adversary efficiency class or concrete pairing-group co-CDH
-hardness assumption.
+hardness assumption (tracked in `#25914`). For unrestricted `T >= 1` adversaries, the bit-fixing
+budget should also satisfy the nontrivial regime `P < |F|` (so the target game is not already
+trivialized by `P` fixed points relative to the field size `|F|`).
 
 ## Main results
 
@@ -69,19 +72,11 @@ variable {F G₀ G₁ Gₜ Salt Attr Ctx State : Type} [Field F] [Fintype F] [De
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype Attr] [DecidableEq Attr] [Fintype Ctx] [DecidableEq Ctx]
 
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hP_pos : (0 : ℝ) < (P : ℝ) :=
-    lt_of_lt_of_le (mul_pos (by positivity) (by exact_mod_cast hT)) hregime
-  refine ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos, ?_⟩
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  exact (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))).trans_eq
-    (Real.exp_log two_pos)
-
-/-- Conditional `(S, T)`-`AI-ROM` reduction step (not a standalone computational security theorem):
-lifts `bfrom_anonCredForge_le_of_coCdh_le` through bit-fixing presampling for every `1 <= P` and
-`0 < slack`, assuming `hCoCdh` on the proof-built target game `anonCredCoCdhGame`. -/
+/-- Conditional `(S, T)`-`AI-ROM` reduction step (not a standalone computational security theorem;
+tracked in `#25914`): lifts `bfrom_anonCredForge_le_of_coCdh_le` through bit-fixing presampling
+for every `1 <= P` and `0 < slack`, assuming `hCoCdh` on the proof-built target game
+`anonCredCoCdhGame` (intended for the nontrivial regime `P < |F|` for unrestricted `T >= 1`
+adversaries). -/
 public theorem airom_anonCredForge_le_of_coCdh_le {S q T P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
@@ -104,10 +99,11 @@ public theorem airom_anonCredForge_le_of_coCdh_le {S q T P : ℕ}
       exact bfrom_anonCredForge_le_of_coCdh_le pair g₀ hg₀ g₁ hpair O (hA.online_bounded σ)
         (hCoCdh O σ)
 
-/-- Conditional `(S, T)`-`AI-ROM` reduction step (not a standalone computational security theorem):
-factor-2 regime specialization of `airom_anonCredForge_le_of_coCdh_le` under
+/-- Conditional `(S, T)`-`AI-ROM` reduction step (not a standalone computational security theorem;
+tracked in `#25914`): factor-2 regime specialization of `airom_anonCredForge_le_of_coCdh_le` under
 `(S + slack) * ((q + 1) * T + q + 2) <= P`, assuming `hCoCdh` on the proof-built target game
-`anonCredCoCdhGame`. -/
+`anonCredCoCdhGame` (intended for the nontrivial regime `P < |F|` for unrestricted `T >= 1`
+adversaries). -/
 public theorem airom_anonCredForge_le_two_of_coCdh_le {S q T P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
@@ -123,10 +119,12 @@ public theorem airom_anonCredForge_le_two_of_coCdh_le {S q T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             (((q + 1) * T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) +
             Real.sqrt ((((q + 1) * T + 1 : ℕ) : ℝ) * (3 * (2 * q + 1) : ℝ) * eps)) +
-        (2 : ℝ) ^ (-slack) := by
-  obtain ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by omega) hregime
-  have hb := airom_anonCredForge_le_of_coCdh_le pair g₀ hg₀ g₁ hpair A hA hP hslack hCoCdh
-  exact hb.trans (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (anonCredForgeExp pair g₁ q)
+    (fun _ hB => isQueryBounded_anonCredForgeExp pair g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_anonCredForge_le_of_coCdh_le pair g₀ hg₀ g₁ hpair O (hA.online_bounded σ)
+        (hCoCdh O σ)
 
 /-- **Unconditional Zero-RO-Query `(S, 0)`-`AI-ROM` Bound.** For every `1 <= P` and `0 < slack`,
 every `T = 0` adaptive `q`-issuance forger satisfies the unconditional presampling bound without
@@ -154,10 +152,12 @@ public theorem airom_anonCredForge_zero_ro_le_two {S q P : ℕ}
     (hregime : ((S : ℝ) + slack) * ((q + 2 : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (anonCredForgeGame pair g₁ q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card F : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  obtain ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by omega) hregime
-  have hb := airom_anonCredForge_zero_ro_le (q := q) pair g₁ A hA hP hslack
-  exact hb.trans (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (T := 0) (T_exp := q + 2) (anonCredForgeExp pair g₁ q)
+    (fun _ hB => by simpa using isQueryBounded_anonCredForgeExp pair g₁ hB) A hA hslack hregime
+    fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_anonCredForge_zero_le pair g₁ O (hA.online_bounded σ)
 
 private theorem rom_anonCredForge_eq_bfrom_zero {q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -170,9 +170,11 @@ private theorem rom_anonCredForge_eq_bfrom_zero {q : ℕ}
   airomGame_zero_advice_eq_bfromGame (P := 0) (anonCredForgeExp pair g₁ q) A
     (fun _ => Classical.arbitrary (AnonCredOut G₀ F)) (fun _ => false)
 
-/-- Conditional pure-ROM (`S = 0`) reduction step (not a standalone computational security theorem):
-junk-free specialization with zero preprocessing advice where `P`, `slack`, and `|Salt|` disappear
-completely, assuming `hCoCdh` on the proof-built target game `anonCredCoCdhGame`. -/
+/-- Conditional pure-ROM (`S = 0`) reduction step (not a standalone computational security theorem;
+tracked in `#25914`): junk-free specialization with zero preprocessing advice where `P`, `slack`,
+and `|Salt|` disappear completely, assuming `hCoCdh` on the proof-built target game
+`anonCredCoCdhGame` (here `P = 0`, while the adversary remains unrestricted without an efficiency
+class). -/
 public theorem rom_anonCredForge_le_of_coCdh_le {q T : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
@@ -218,10 +220,11 @@ variable {F G₀ G₁ Gₜ Salt Attr Ctx State : ℕ → Type}
   [∀ n, Fintype (Attr n)] [∀ n, DecidableEq (Attr n)]
   [∀ n, Fintype (Ctx n)] [∀ n, DecidableEq (Ctx n)]
 
-/-- Sharp asymptotic `Negligible` reduction step (not a standalone computational security theorem):
-deduces negligible forgery probability from polynomially bounded `q` and `T`, negligible
-`(S n + 1) / |Salt n|`, negligible `1 / |F n|`, and an eventual negligible bound `eps` on
-`anonCredCoCdhGame` at budget `P n = (S n + n + 1) * ((q n + 1) * T n + q n + 2)`. -/
+/-- Sharp asymptotic `Negligible` reduction step (not a standalone computational security theorem;
+tracked in `#25914`): deduces negligible forgery probability from polynomially bounded `q` and `T`,
+negligible `(S n + 1) / |Salt n|`, negligible `1 / |F n|`, and an eventual negligible bound `eps`
+on `anonCredCoCdhGame` at budget `P n = (S n + n + 1) * ((q n + 1) * T n + q n + 2)` (intended
+for the nontrivial regime `P n < |F n|` for unrestricted `T n >= 1` adversaries). -/
 public theorem negligible_airom_anonCredForge_of_coCdh_le {S q T : ℕ → ℕ} {eps : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
