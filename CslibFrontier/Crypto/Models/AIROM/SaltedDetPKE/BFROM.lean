@@ -241,9 +241,9 @@ private theorem abs_real_rand_pt_le (O : BitFixingOracle (EwHDomain Salt PK M) R
             fun x => pure (H x))) =
         O.toPMF.bind fun H0 => (PMF.uniformOfFintype (Fin q → R)).bind fun rs =>
           ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩).run
-            fun x => pure (updateMany H0 (fun i => (a, pk, ms i)) rs x)) := by
-      conv_lhs => rw [← toPMF_bind_updateMany_uniform O (fun i => (a, pk, ms i)) hfix]
-      simp [PMF.bind_bind, PMF.bind_map, Function.comp_def, updateMany_apply_self _ hxs_inj]
+            fun x => pure (Function.extend (fun i => (a, pk, ms i)) rs H0 x)) := by
+      rw [← O.toPMF_bind_bind_extend hxs_inj hfix]
+      simp only [uniformOracle, hxs_inj.extend_apply]
     rw [hrep]
     simp only [Probability.PMF.bind_apply_toReal, ← Finset.sum_sub_distrib]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H0 _ => ?_)
@@ -252,7 +252,7 @@ private theorem abs_real_rand_pt_le (O : BitFixingOracle (EwHDomain Salt PK M) R
       (Finset.sum_le_sum fun rs _ => ?_)) ENNReal.toReal_nonneg
     rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     exact mul_le_mul_of_nonneg_left (abs_run_agree_sub_le _ H0 _
-      (fun x hx => updateMany_apply_of_ne H0 _ rs fun i heq => by simp [heq] at hx) _)
+      (fun x hx => Function.extend_apply' rs H0 x fun ⟨i, hi⟩ => by simp [hi.symm] at hx) _)
       ENNReal.toReal_nonneg
 
 private theorem real_rand_key_le (O : BitFixingOracle (EwHDomain Salt PK M) R P)

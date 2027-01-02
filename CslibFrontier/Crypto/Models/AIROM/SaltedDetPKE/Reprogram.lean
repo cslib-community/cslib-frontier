@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Positivity
 
 /-!
-# Internal Bit-Fixing Reprogramming and Hit-Probability Helpers for Salted `EwH`
+# Internal Fixed-Slice and Hit-Probability Helpers for Salted `EwH`
 
 Proof-internal helpers supporting `CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.BFROM`
 (not re-exported by the public umbrella `SaltedDetPKE.lean`).
@@ -24,78 +24,6 @@ namespace Cslib.Crypto.AIROM.SaltedDetPKE
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal
 
-/-! ### Multi-Point Bit-Fixing Reprogramming -/
-
-/-- Overwrite a function `H : D -> R` at the coordinates `xs 0, ..., xs (q - 1)` with `rs`. -/
-public def updateMany {D R : Type} [DecidableEq D] :
-    ∀ {q : ℕ}, (D → R) → (Fin q → D) → (Fin q → R) → D → R
-  | 0, H, _, _ => H
-  | _ + 1, H, xs, rs =>
-    Function.update (updateMany H (fun i => xs i.succ) (fun i => rs i.succ)) (xs 0) (rs 0)
-
-/-- Evaluating `updateMany` at `xs i` returns `rs i` when `xs` is injective. -/
-public theorem updateMany_apply_self {D R : Type} [DecidableEq D] :
-    ∀ {q : ℕ} (H : D → R) {xs : Fin q → D} (_ : Function.Injective xs) (rs : Fin q → R)
-      (i : Fin q), updateMany H xs rs (xs i) = rs i
-  | 0, _, _, _, _, i => i.elim0
-  | _ + 1, H, xs, hxs, rs, i => by
-    cases i using Fin.cases with
-    | zero => simp [updateMany]
-    | succ j =>
-      have hne : xs j.succ ≠ xs 0 := fun h => Fin.succ_ne_zero j (hxs h)
-      have hxs' : Function.Injective (fun k : Fin _ => xs k.succ) :=
-        fun _ _ h => Fin.succ_injective _ (hxs h)
-      simpa [updateMany, hne] using updateMany_apply_self H hxs' (fun k => rs k.succ) j
-
-/-- Evaluating `updateMany` outside the range of `xs` leaves `H` unchanged. -/
-public theorem updateMany_apply_of_ne {D R : Type} [DecidableEq D] :
-    ∀ {q : ℕ} (H : D → R) (xs : Fin q → D) (rs : Fin q → R) {x : D} (_ : ∀ i, x ≠ xs i),
-      updateMany H xs rs x = H x
-  | 0, _, _, _, _, _ => rfl
-  | _ + 1, H, xs, rs, x, hx => by
-    simp only [updateMany, Function.update_of_ne (hx 0)]
-    exact updateMany_apply_of_ne H _ _ fun i => hx i.succ
-
-/-- Overwriting `q` coordinates disjoint from `O.fixed` with fresh uniform draws preserves
-`O.toPMF`. -/
-public theorem toPMF_bind_updateMany_uniform {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle D R P) :
-    ∀ {q : ℕ} (xs : Fin q → D) (_ : ∀ i, xs i ∉ O.fixed),
-      (O.toPMF.bind fun H => (PMF.uniformOfFintype (Fin q → R)).map fun rs =>
-        updateMany H xs rs) = O.toPMF
-  | 0, _, _ => by
-    simp only [updateMany, PMF.map, Function.comp_def, PMF.bind_const, PMF.bind_pure]
-  | q + 1, xs, hfree => by
-    rw [Probability.PMF.uniformOfFintype_fin_succ]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    have hcomm :
-        (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun r0 =>
-          (PMF.uniformOfFintype (Fin q → R)).map fun rs =>
-            Function.update (updateMany H (fun i => xs i.succ) rs) (xs 0) r0) =
-        (PMF.uniformOfFintype R).bind fun r0 =>
-          (O.toPMF.bind fun H => (PMF.uniformOfFintype (Fin q → R)).map fun rs =>
-            updateMany H (fun i => xs i.succ) rs).map fun H' =>
-            Function.update H' (xs 0) r0 := by
-      rw [PMF.bind_comm]
-      refine congrArg (PMF.bind _) (funext fun r0 => ?_)
-      simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-    calc (O.toPMF.bind fun H => (PMF.uniformOfFintype R).bind fun r0 =>
-          (PMF.uniformOfFintype (Fin q → R)).map fun rs =>
-            Function.update (updateMany H (fun i => xs i.succ) rs) (xs 0) r0)
-        = (PMF.uniformOfFintype R).bind fun r0 =>
-            (O.toPMF.bind fun H => (PMF.uniformOfFintype (Fin q → R)).map fun rs =>
-              updateMany H (fun i => xs i.succ) rs).map fun H' =>
-              Function.update H' (xs 0) r0 := hcomm
-      _ = (PMF.uniformOfFintype R).bind fun r0 =>
-            O.toPMF.map fun H' => Function.update H' (xs 0) r0 := by
-          rw [toPMF_bind_updateMany_uniform O (fun i => xs i.succ) (fun i => hfree i.succ)]
-      _ = O.toPMF := by
-          simpa only [PMF.map, Function.comp_def] using
-            (PMF.bind_comm (PMF.uniformOfFintype R) O.toPMF
-              (fun r0 H' => PMF.pure (Function.update H' (xs 0) r0))).trans
-              (O.toPMF_bind_update_uniform (hfree 0))
-
 /-! ### Fixed-Slice and Query-Hit Probability Helpers -/
 
 section Helpers
@@ -104,29 +32,6 @@ variable {Salt PK M R : Type} {q P T : ℕ}
   [Fintype Salt] [DecidableEq Salt]
   [DecidableEq PK]
   [Fintype M] [DecidableEq M]
-
-omit [Fintype Salt] [DecidableEq Salt] [DecidableEq PK] [DecidableEq M] in
-private theorem sum_coord_fiber (msgSamp : ProbComp (Fin q → M)) (i : Fin q) (f : M → ℝ) :
-    ∑ ms : Fin q → M, (ProbComp.eval msgSamp ms).toReal * f (ms i) =
-      ∑ m : M, (((ProbComp.eval msgSamp).map (fun ms => ms i)) m).toReal * f m := by
-  classical
-  rw [← Finset.sum_fiberwise_of_maps_to (g := fun ms : Fin q → M => ms i)
-    (fun _ _ => Finset.mem_univ _)]
-  refine Finset.sum_congr rfl fun m _ => ?_
-  have hmap : (((ProbComp.eval msgSamp).map (fun ms => ms i)) m).toReal =
-      ∑ ms ∈ Finset.univ.filter (fun ms : Fin q → M => ms i = m),
-        (ProbComp.eval msgSamp ms).toReal := by
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ => by
-      split_ifs <;> simp [PMF.apply_ne_top]]
-    rw [Finset.sum_filter]
-    exact Finset.sum_congr rfl fun ms _ => by
-      by_cases h : ms i = m
-      · simp [h]
-      · simp [h, Ne.symm h]
-  rw [hmap, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun ms hms => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hms
-    rw [hms]
 
 private theorem card_fixed_slice_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P) (pk : PK) :
@@ -159,7 +64,8 @@ public theorem fixed_hit_mass_le
         (∑ ms : Fin q → M, (ProbComp.eval msgSamp ms).toReal *
             (if (a, pk, ms i) ∈ O.fixed then (1 : ℝ) else 0)) ≤
           mu * ∑ m : M, (if (a, pk, m) ∈ O.fixed then (1 : ℝ) else 0) := by
-      rw [sum_coord_fiber msgSamp i fun m => if (a, pk, m) ∈ O.fixed then (1 : ℝ) else 0,
+      rw [← Probability.PMF.sum_map_mul (ProbComp.eval msgSamp) (fun ms => ms i)
+          (fun m => if (a, pk, m) ∈ O.fixed then (1 : ℝ) else 0),
         Finset.mul_sum]
       exact Finset.sum_le_sum fun m _ =>
         mul_le_mul_of_nonneg_right (hmax i m) (by split_ifs <;> norm_num)
@@ -304,8 +210,8 @@ public theorem avg_dummy_hit_le
         exact Finset.sum_comm
     _ ≤ ∑ _i : Fin q, mu * (T : ℝ) := by
         refine Finset.sum_le_sum fun i _ => ?_
-        rw [sum_coord_fiber msgSamp i fun m =>
-          predHitProb H (fun x => decide (x = (a, pk, m))) prog]
+        rw [← Probability.PMF.sum_map_mul (ProbComp.eval msgSamp) (fun ms => ms i)
+          fun m => predHitProb H (fun x => decide (x = (a, pk, m))) prog]
         calc _ ≤ ∑ m : M, mu * predHitProb H (fun x => decide (x = (a, pk, m))) prog :=
               Finset.sum_le_sum fun m _ =>
                 mul_le_mul_of_nonneg_right (hmax i m) ENNReal.toReal_nonneg
