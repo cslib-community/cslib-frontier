@@ -66,6 +66,30 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
+omit [Nonempty Salt] in
+private noncomputable def cdhSimAvg {q T : ℕ}
+    (g₀ : G₀) (g₁ : G₁) (a : Salt) (H0 : Salt × (M ⊕ G₁) → G₀)
+    (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) (sk : Fˣ) : ℝ :=
+  (Fintype.card G₀ : ℝ)⁻¹ * ∑ y : G₀, if y = 0 then (0 : ℝ) else
+    (Fintype.card F : ℝ)⁻¹ * ∑ rStar : F,
+      ∑ rSig : M → F, (uniformOracle M F rSig).toReal *
+        ∑ rPop : G₁ → Fˣ, (uniformOracle G₁ Fˣ rPop).toReal *
+          ∑ idx : Fin ((q + 1) * (T + 1)),
+            Pr[do
+              let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
+                rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
+              return match out with | none => false | some w => decide (w = (sk : F) • y)]
+
+omit [Fintype Salt] [Nonempty Salt] in
+private theorem cdhSimAvg_nonneg {q T : ℕ} (g₀ : G₀) (g₁ : G₁) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) (sk : Fˣ) :
+    0 ≤ cdhSimAvg (q := q) (T := T) g₀ g₁ a H0 B sk := by
+  refine mul_nonneg (by positivity) (Finset.sum_nonneg fun y _ => ?_)
+  by_cases hy : y = 0
+  · simp [hy]
+  · simp only [hy, ↓reduceIte]
+    positivity
+
 private theorem saltedBLSPoPCDHGame_succ_eq {P q T : ℕ} (hT : 0 < T)
     (g₀ : G₀) (g₁ : G₁) (O : BitFixingOracle (Salt × (M ⊕ G₁)) G₀ P)
     (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) :
@@ -73,65 +97,37 @@ private theorem saltedBLSPoPCDHGame_succ_eq {P q T : ℕ} (hT : 0 < T)
         (Game.succProbability (saltedBLSPoPCDHGame (F := F) g₀ g₁ q T O B) : ℝ) =
       (Fintype.card Fˣ : ℝ)⁻¹ * ∑ sk : Fˣ, (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
         ∑ H0 : Salt × (M ⊕ G₁) → G₀, (O.toPMF H0).toReal *
-          ((Fintype.card G₀ : ℝ)⁻¹ * ∑ y : G₀, if y = 0 then (0 : ℝ) else
-            (Fintype.card F : ℝ)⁻¹ * ∑ rStar : F,
-              ∑ rSig : M → F, (uniformOracle M F rSig).toReal *
-                ∑ rPop : G₁ → Fˣ, (uniformOracle G₁ Fˣ rPop).toReal *
-                  ∑ idx : Fin ((q + 1) * (T + 1)),
-                    Pr[do
-                      let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                        rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                      return match out with
-                        | none => false
-                        | some w => decide (w = (sk : F) • y)]) := by
+          cdhSimAvg (q := q) (T := T) g₀ g₁ a H0 B sk := by
   have hQ : 0 < (q + 1) * (T + 1) := Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T)
   have : Nonempty (Fin ((q + 1) * (T + 1))) := ⟨⟨0, hQ⟩⟩
   have hQne : (((q + 1) * (T + 1) : ℕ) : ℝ) ≠ 0 := by exact_mod_cast hQ.ne'
   rw [Game.coe_succProbability, saltedBLSPoPCDHGame, ite_eq_left hT]
-  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal]
+  simp only [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
+    cdhSimAvg]
   rw [← Finset.mul_sum, mul_left_comm, Finset.mul_sum]
   refine congrArg ((Fintype.card Fˣ : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun sk _ => ?_)
   rw [Finset.mul_sum]
-  have hinner (y : G₀) :
-      (((q + 1) * (T + 1) : ℕ) : ℝ) * ((Fintype.card G₀ : ℝ)⁻¹ *
-        ((if y = 0 then (PMF.pure false : PMF Bool) else
-          (PMF.uniformOfFintype Salt).bind fun a => O.toPMF.bind fun H0 =>
-            (uniformOracle M F).bind fun rSig => (uniformOracle G₁ Fˣ).bind fun rPop =>
-              (PMF.uniformOfFintype F).bind fun rStar =>
-                (PMF.uniformOfFintype (Fin ((q + 1) * (T + 1)))).bind fun idx =>
-                  ProbComp.eval do
-                    let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                      rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                    return match out with | none => false | some w => decide (w = (sk : F) • y))
-          true).toReal) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H0 : Salt × (M ⊕ G₁) → G₀,
-        (O.toPMF H0).toReal * ((Fintype.card G₀ : ℝ)⁻¹ * if y = 0 then (0 : ℝ) else
-          (Fintype.card F : ℝ)⁻¹ * ∑ rStar : F,
-            ∑ rSig : M → F, (uniformOracle M F rSig).toReal *
-              ∑ rPop : G₁ → Fˣ, (uniformOracle G₁ Fˣ rPop).toReal *
-                ∑ idx : Fin ((q + 1) * (T + 1)),
-                  Pr[do
-                    let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                      rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                    return match out with
-                      | none => false
-                      | some w => decide (w = (sk : F) • y)]) := by
-    by_cases hy : y = 0
-    · simp [hy]
-    · simp only [hy, ↓reduceIte, Probability.PMF.bind_apply_toReal,
-        Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H0 _ => ?_
-      refine (Finset.sum_congr rfl fun rSig _ => Finset.sum_comm).trans ?_
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun rStar _ => Finset.sum_congr rfl fun rSig _ =>
-        Finset.sum_congr rfl fun rPop _ => Finset.sum_congr rfl fun idx _ => by
-          field_simp [hQne]
-  refine (Finset.sum_congr rfl fun y _ => hinner y).trans ?_
-  rw [← Finset.mul_sum, Finset.sum_comm]
-  refine congrArg ((Fintype.card Salt : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun a _ => ?_)
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun H0 _ => ?_
-  rw [← Finset.mul_sum, ← Finset.mul_sum]
+  symm
+  simp_rw [Finset.mul_sum]
+  simp_rw [Finset.sum_comm (s := Finset.univ (α := Salt × (M ⊕ G₁) → G₀))
+    (t := Finset.univ (α := G₀))]
+  rw [Finset.sum_comm (s := Finset.univ (α := Salt)) (t := Finset.univ (α := G₀))]
+  apply Finset.sum_congr rfl
+  intro y _
+  by_cases hy : y = 0
+  · simp [hy]
+  · simp only [hy, ↓reduceIte, Probability.PMF.bind_apply_toReal,
+      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fin, Finset.mul_sum]
+    symm
+    refine Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+      (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans <|
+        Finset.sum_comm.trans <| Finset.sum_congr rfl fun _ _ =>
+          Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ =>
+            Finset.sum_congr rfl fun _ _ => by
+              field_simp [hQne]
+              convert rfl
+              rename_i o
+              cases o <;> rfl
 
 omit [Nonempty Salt] in
 private theorem bfrom_saltedBLSPoP_term_le {P k q T : ℕ}
@@ -148,50 +144,14 @@ private theorem bfrom_saltedBLSPoP_term_le {P k q T : ℕ}
       (if a ∈ O.fixed.image Prod.fst then (1 : ℝ) else 0) +
         (((q + 1) * (2 * T + 1) + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
         ∑ H0 : Salt × (M ⊕ G₁) → G₀, (O.toPMF H0).toReal *
-          ((Fintype.card G₀ : ℝ)⁻¹ * ∑ y : G₀, if y = 0 then (0 : ℝ) else
-            (Fintype.card F : ℝ)⁻¹ * ∑ rStar : F,
-              ∑ rSig : M → F, (uniformOracle M F rSig).toReal *
-                ∑ rPop : G₁ → Fˣ, (uniformOracle G₁ Fˣ rPop).toReal *
-                  ∑ idx : Fin ((q + 1) * (T + 1)),
-                    Pr[do
-                      let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                        rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                      return match out with
-                      | none => false
-                      | some w => decide (w = (sk : F) • y)]) :=
-  by
+          cdhSimAvg (q := q) (T := T) g₀ g₁ a H0 B sk := by
   classical
   by_cases ha : a ∈ O.fixed.image Prod.fst
   · rw [ite_eq_left ha]
-    have hle1 : ∑ H : Salt × (M ⊕ G₁) → G₀, (O.toPMF H).toReal *
-        Pr[(ProbOracleComp.query (a, Sum.inr ((sk : F) • g₁)) >>= fun hStar =>
-          blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • hStar) B q [] none).run
-          fun x => pure (H x)] ≤ 1 :=
-      (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)
-    have hnn : (0 : ℝ) ≤ ∑ H0 : Salt × (M ⊕ G₁) → G₀, (O.toPMF H0).toReal *
-        ((Fintype.card G₀ : ℝ)⁻¹ * ∑ y : G₀, if y = 0 then (0 : ℝ) else
-          (Fintype.card F : ℝ)⁻¹ * ∑ rStar : F,
-            ∑ rSig : M → F, (uniformOracle M F rSig).toReal *
-              ∑ rPop : G₁ → Fˣ, (uniformOracle G₁ Fˣ rPop).toReal *
-                ∑ idx : Fin ((q + 1) * (T + 1)),
-                  Pr[do
-                    let out ← saltedBLSPoPSimLoop g₀ ((sk : F) • g₀) ((sk : F) • g₁) a H0
-                      rSig rPop rStar y idx.val B q none ⟨[], 0, none⟩
-                    return match out with
-                      | none => false
-                      | some w => decide (w = (sk : F) • y)]) := by
-      refine Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-        (mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)) (Finset.sum_nonneg fun y _ => ?_))
-      by_cases hy : y = 0
-      · simp [hy]
-      · simp only [hy, ↓reduceIte]
-        exact mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)) (Finset.sum_nonneg fun _ _ =>
-          Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-            (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg
-              (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg)))
-    linarith [show (0 : ℝ) ≤ (((q + 1) * (2 * T + 1) + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ)
-      by positivity]
+    refine ((Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
+      (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)).trans ?_
+    exact le_add_of_le_of_nonneg (le_add_of_nonneg_right (by positivity))
+      (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (cdhSimAvg_nonneg ..))
   · rw [ite_eq_right ha, zero_add]
     have hres := congrArg (fun ν : PMF Bool => (ν true).toReal)
       (O.toPMF_bind_bind_extend (e := fun x : M ⊕ G₁ => (a, x))
@@ -207,11 +167,13 @@ private theorem bfrom_saltedBLSPoP_term_le {P k q T : ℕ}
           ((((q + 1) * (2 * T + 1) + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ)) by
       rw [Probability.PMF.sum_toReal, one_mul], Finset.sum_mul, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun H0 _ => ?_
-    rw [← mul_add]
+    rw [← mul_add (O.toPMF H0).toReal]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    have hgood := goodSalt_blsPop_le_sim (k := k) (q := q) g₀ hg₀ pair g₁ hpair sk a H0 hB
-    simp only [run_bind, run_query, pure_bind, blsPlantSlice, ↓reduceIte]
-    exact hgood
+    simp only [run_bind, run_query, pure_bind, blsPlantSlice, ↓reduceIte, cdhSimAvg]
+    convert goodSalt_blsPop_le_sim (k := k) (q := q) g₀ hg₀ pair g₁ hpair sk a H0 hB
+    · simp [blsPlantSlice]
+    · rename_i o
+      cases o <;> rfl
 
 private theorem bfrom_saltedBLSPoP_le {P k q T : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
@@ -249,10 +211,7 @@ private theorem bfrom_saltedBLSPoP_le {P k q T : ℕ}
         (((q + 1) * (2 * 0 + 1) + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) := by
       gcongr
       exact_mod_cast (by omega : 1 ≤ (q + 1) * (2 * 0 + 1) + k)
-    rw [saltedBLSPoPCDHGame_zero_queries]
-    have hpure : (Game.succProbability (PMF.pure false) : ℝ) = 0 := by
-      simp [Game.succProbability, PMF.pure_apply]
-    simp only [hpure, mul_zero, add_zero]
+    simp only [saltedBLSPoPCDHGame_zero_queries, NNReal.coe_zero, mul_zero, add_zero]
     linarith
 
 /-- Conditional `(P, T)`-`BF-ROM` unforgeability reduction step for adaptive `q`-signing-query

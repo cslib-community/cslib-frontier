@@ -146,17 +146,11 @@ private theorem distReal_apply_le_distNZ {M G₁ G₀ : Type} [Fintype G₀] [No
   have : Nonempty {g : G₀ // g ≠ 0} := ⟨⟨v, hv⟩⟩
   have hcard : Fintype.card {g : G₀ // g ≠ 0} = Fintype.card G₀ - 1 := by
     rw [Fintype.card_subtype_compl, show Fintype.card {g : G₀ // g = 0} = 1 from by simp]
-  have hne : popDistNZ M G₁ G₀ (.inr pk) v = (Fintype.card {g : G₀ // g ≠ 0} : ENNReal)⁻¹ := by
-    simp only [popDistNZ, dite_eq_left hex, PMF.map_apply, PMF.uniformOfFintype_apply]
-    rw [tsum_eq_single ⟨v, hv⟩]
-    · simp
-    · intro u hu
-      have : v ≠ u.val := fun h => hu (Subtype.ext h.symm)
-      simp [this]
-  rw [popDistReal, PMF.uniformOfFintype_apply, hne]
-  refine ENNReal.inv_le_inv.mpr ?_
-  rw [hcard]
-  exact_mod_cast Nat.sub_le (Fintype.card G₀) 1
+  rw [popDistReal, PMF.uniformOfFintype_apply, popDistNZ, dite_eq_left hex, PMF.map_apply,
+    tsum_eq_single ⟨v, hv⟩ fun u hu => by
+      simp [show v ≠ u.val from fun h => hu (Subtype.ext h.symm)]]
+  simp only [PMF.uniformOfFintype_apply, ↓reduceIte, hcard]
+  exact ENNReal.inv_le_inv.mpr (by exact_mod_cast Nat.sub_le (Fintype.card G₀) 1)
 
 private theorem answer_distReal_step_le {M G₁ G₀ : Type} [Fintype G₀] [Nonempty G₀]
     [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] [Zero G₀]
@@ -176,31 +170,22 @@ private theorem answer_distReal_step_le {M G₁ G₀ : Type} [Fintype G₀] [Non
     have : Nonempty {g : G₀ // g ≠ 0} := ⟨⟨hex.choose, hex.choose_spec⟩⟩
     simp only [popDistNZ, dite_eq_left hex, PMF.map_apply, PMF.uniformOfFintype_apply]
     exact tsum_eq_zero_iff.mpr fun a => ite_eq_right (Ne.symm a.property)
-  calc ∑' v : G₀, popDistReal M G₁ G₀ (.inr pk) v * f₁ v (Function.update c (.inr pk) (some v))
-      ≤ ∑' v : G₀, ((if v = 0 then (Fintype.card G₀ : ENNReal)⁻¹ else 0) +
-          popDistReal M G₁ G₀ (.inr pk) v * ((K : ENNReal) / (Fintype.card G₀ : ENNReal)) +
-          popDistNZ M G₁ G₀ (.inr pk) v * f₂ v (Function.update c (.inr pk) (some v))) := by
-        refine tsum_le_tsum fun v => ?_
-        by_cases hv : v = 0
-        · subst hv
-          rw [ite_eq_left rfl, popDistReal, PMF.uniformOfFintype_apply, hzero, zero_mul, add_zero]
-          exact (mul_le_of_le_one_right zero_le (hf1 0 _)).trans le_self_add
-        · rw [ite_eq_right hv, zero_add]
-          calc popDistReal M G₁ G₀ (.inr pk) v * f₁ v _
-              ≤ popDistReal M G₁ G₀ (.inr pk) v *
-                  ((K : ENNReal) / (Fintype.card G₀ : ENNReal) + f₂ v _) :=
-                mul_le_mul_of_nonneg_left (hih v) zero_le
-            _ = popDistReal M G₁ G₀ (.inr pk) v * ((K : ENNReal) / (Fintype.card G₀ : ENNReal)) +
-                  popDistReal M G₁ G₀ (.inr pk) v * f₂ v _ := mul_add _ _ _
-            _ ≤ _ := add_le_add_right
-                (mul_le_mul_of_nonneg_right (distReal_apply_le_distNZ pk hv) zero_le) _
-    _ = ((K + 1 : ℕ) : ENNReal) / (Fintype.card G₀ : ENNReal) +
-          ∑' v : G₀, popDistNZ M G₁ G₀ (.inr pk) v *
-            f₂ v (Function.update c (.inr pk) (some v)) := by
-        rw [tsum_add, tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right,
-          PMF.tsum_coe, one_mul, div_eq_mul_inv, div_eq_mul_inv]
-        push_cast
-        ring
+  refine (tsum_le_tsum (g := fun v =>
+      (if v = 0 then (Fintype.card G₀ : ENNReal)⁻¹ else 0) +
+      popDistReal M G₁ G₀ (.inr pk) v * ((K : ENNReal) / (Fintype.card G₀ : ENNReal)) +
+      popDistNZ M G₁ G₀ (.inr pk) v * f₂ v (Function.update c (.inr pk) (some v)))
+    fun v => ?_).trans_eq (by
+    rw [tsum_add, tsum_add, tsum_ite_eq, ENNReal.tsum_mul_right,
+      PMF.tsum_coe, one_mul, div_eq_mul_inv, div_eq_mul_inv]
+    push_cast
+    ring)
+  by_cases hv : v = 0
+  · subst hv
+    simp only [↓reduceIte, popDistReal, PMF.uniformOfFintype_apply, hzero, zero_mul, add_zero]
+    exact (mul_le_of_le_one_right zero_le (hf1 0 _)).trans le_self_add
+  · simp only [hv, ↓reduceIte, zero_add]
+    exact (mul_le_mul_of_nonneg_left (hih v) zero_le).trans <| (mul_add _ _ _).trans_le <|
+      add_le_add_right (mul_le_mul_of_nonneg_right (distReal_apply_le_distNZ pk hv) zero_le) _
 
 private theorem step_sample_eq {M G₁ G₀ : Type} [DecidableEq M] [DecidableEq G₁]
     (dist : M ⊕ G₁ → PMF G₀) (n : ℕ)

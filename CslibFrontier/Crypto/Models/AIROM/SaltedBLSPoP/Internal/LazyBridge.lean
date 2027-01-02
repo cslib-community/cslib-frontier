@@ -205,6 +205,46 @@ public theorem runWith_blsTrackPlant_map_cache [Fintype G₀] [Nonempty G₀]
         runWith_bind, runWith_bind, runWith_query, runWith_query]
       exact congrArg (PMF.bind _) (funext fun ⟨u, c'⟩ => ih u c')
 
+omit [AddCommGroup G₁] in
+/-- Forgetting `planted` and `aborted` makes `blsTrackPlant` independent of the planting index. -/
+public theorem runWith_blsTrackPlant_forget [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {α : Type}
+    (idx : ℕ) (prog : ProbOracleComp (fun _ : PopQ M G₁ => G₀) α)
+    (st : BLSPlantState M G₁ G₀) :
+    (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) idx) prog st).map
+        (fun (v, st') => (v, st'.cache, st'.roList, st'.signed)) =
+      (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) 0) prog st).map
+        (fun (v, st') => (v, st'.cache, st'.roList, st'.signed)) := by
+  let proj (s : BLSPlantState M G₁ G₀) := (s.cache, s.roList, s.signed)
+  let h0 : PopQ M G₁ → StateT (RandomOracle.Cache (fun _ : M ⊕ G₁ => G₀) × List M × List M)
+      PMF G₀ := fun q (c, ro, sg) =>
+    match q, c (collapsePopQ q) with
+    | .inl (true, m), some v => PMF.pure (v, (c, ro, m :: sg))
+    | _, some v => PMF.pure (v, (c, ro, sg))
+    | .inl (false, m), none => (PMF.uniformOfFintype G₀).map fun v =>
+        (v, (Function.update c (.inl m) (some v), ro ++ [m], sg))
+    | .inl (true, m), none => (PMF.uniformOfFintype G₀).map fun v =>
+        (v, (Function.update c (.inl m) (some v), ro, m :: sg))
+    | .inr pk, none => (popDistNZ M G₁ G₀ (.inr pk)).map fun v =>
+        (v, (Function.update c (.inr pk) (some v), ro, sg))
+  have hm (i : ℕ) : (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) i)
+      prog st).map (fun (v, st') => (v, proj st')) =
+      ProbOracleComp.runWith h0 prog (proj st) :=
+    ProbOracleComp.runWith_map_state _ h0 proj (fun q s => by
+      rcases q with ⟨isS, m⟩ | pk
+      · cases isS
+        · cases hc : s.cache (.inl m) with
+          | some _ => simp [blsTrackPlant, h0, proj, collapsePopQ, hc]
+          | none =>
+            cases hp : s.planted <;> by_cases hlen : s.roList.length = i <;>
+              simp [blsTrackPlant, h0, proj, collapsePopQ, hc, hp, hlen,
+                PMF.map_comp, Function.comp_def]
+        · cases hc : s.cache (.inl m) <;>
+            simp [blsTrackPlant, h0, proj, collapsePopQ, hc, PMF.map_comp, Function.comp_def]
+      · cases hc : s.cache (.inr pk) <;>
+          simp [blsTrackPlant, h0, proj, collapsePopQ, hc, PMF.map_comp, Function.comp_def]) prog st
+  exact (hm idx).trans (hm 0).symm
+
 /-! ### Simulation Over `SimResp F M G1` -/
 
 /-- Response family for the lazy simulator oracle: `F` on message hashes and `F*` on PoP hashes. -/

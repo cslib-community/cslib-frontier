@@ -39,7 +39,9 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   | .inr pk => rPop pk
 
 omit [AddCommGroup G₁] [Module F G₁] in
-private theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] {α : Type}
+/-- Running `runProgSim` eagerly on `combineSimResp rSig rPop` equals running under
+`saltedBLSPoPPlantOracle`. -/
+public theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] {α : Type}
     (g₀ : G₀) (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀)
     (rSig : M → F) (rPop : G₁ → Fˣ) (rStar : F) (y : G₀) (idx : ℕ)
     (p : ProbOracleComp (fun _ : Salt × (M ⊕ G₁) => G₀) α) (sim : SaltedFdhSimState M) :
@@ -51,8 +53,7 @@ private theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [Decidabl
   | query_bind q cont ih =>
     rcases q with n | ⟨a', m | pk⟩
     · rw [PFunctor.FreeM.bind_eq_bind, show OracleComp.query (Sum.inl n) >>= cont =
-          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by
-            rw [ProbOracleComp.sample_unifFin],
+          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by rw [ProbOracleComp.sample_unifFin],
         runProgSim_sample_bind]
       simp only [run_bind, run_sample, runState_bind, runState_sample]
       exact congrArg (ProbComp.unifFin n >>= ·) (funext fun u => ih u sim)
@@ -65,7 +66,7 @@ private theorem runProgSim_eager_eq [DecidableEq Salt] [DecidableEq M] [Decidabl
         simp only [routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte, run_bind, run_query,
           show combineSimResp rSig rPop (Sum.inl m) = rSig m from rfl, pure_bind,
           saltedBLSPoPPlantOracle, saltedFdhPlantOracle, StateT.run]
-        cases hsp : sim.planted <;> split_ifs <;> simp only [run_pure, pure_bind, ih] <;> rfl
+        cases sim.planted <;> split_ifs <;> simp only [run_pure, pure_bind, ih] <;> rfl
       · simp only [routeSimPop, ne_eq, ha, not_false_eq_true, ↓reduceIte,
           run_pure, pure_bind, saltedBLSPoPPlantOracle, StateT.run]
         exact ih _ sim
@@ -115,19 +116,8 @@ private theorem routeSimPop_planted_val [DecidableEq Salt] [DecidableEq M] [Deci
     (hp : sim''.planted = some m) : h = y := by
   simp only [routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte, run_bind, run_query,
     show combineSimResp rSig rPop (Sum.inl m) = rSig m from rfl, pure_bind] at hh
-  cases hsp : sim'.planted with
-  | some mt =>
-    simp only [hsp] at hh
-    split_ifs at hh hp with hs hmt <;>
-      (simp only [run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-         Prod.mk.injEq] at hh
-       simp_all)
-  | none =>
-    simp only [hsp] at hh
-    split_ifs at hh hp with hs hc <;>
-      (simp only [run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-         Prod.mk.injEq] at hh
-       simp_all)
+  cases hsp : sim'.planted <;> simp only [hsp] at hh <;> split_ifs at hh hp <;>
+    simp_all [run_pure, ProbComp.eval_pure]
 
 /-- Running `compileSimWithPoP` on an eager `combineSimResp` table is bounded by
 `saltedBLSPoPSimLoop`. -/

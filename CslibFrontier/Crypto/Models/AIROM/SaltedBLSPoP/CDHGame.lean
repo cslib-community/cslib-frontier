@@ -136,22 +136,22 @@ sampling `idx <- Fin (T + 1)` (zero signing queries). -/
     let (m, signers, sig, pops) ← B ⟨c.pk, c.pop, c.salt⟩
     return .forge m signers sig pops
 
-/-- When `T = 0`, `saltedBLSPoPCDHGame` returns `PMF.pure false`. -/
+/-- When `T = 0`, `saltedBLSPoPCDHGame` has zero success probability. -/
 @[simp] public theorem saltedBLSPoPCDHGame_zero_queries [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M] {P : ℕ}
     (g₀ : G₀) (g₁ : G₁) (q : ℕ) (O : BitFixingOracle (Salt × (M ⊕ G₁)) G₀ P)
     (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) :
-    saltedBLSPoPCDHGame (F := F) g₀ g₁ q 0 O B = PMF.pure false := by
-  simp [saltedBLSPoPCDHGame]
+    Game.succProbability (saltedBLSPoPCDHGame (F := F) g₀ g₁ q 0 O B) = 0 := by
+  simp [saltedBLSPoPCDHGame, Game.succProbability, PMF.pure_apply]
 
-/-- When `T = 0`, `saltedBLSPoPKoaCDHGame` returns `PMF.pure false`. -/
+/-- When `T = 0`, `saltedBLSPoPKoaCDHGame` has zero success probability. -/
 @[simp] public theorem saltedBLSPoPKoaCDHGame_zero_queries [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M] {P : ℕ}
     (g₀ : G₀) (g₁ : G₁) (O : BitFixingOracle (Salt × (M ⊕ G₁)) G₀ P)
     (B : SaltedBLSPoPKoaOnline M G₁ Salt G₀) :
-    saltedBLSPoPKoaCDHGame (F := F) g₀ g₁ 0 O B = PMF.pure false := by
+    Game.succProbability (saltedBLSPoPKoaCDHGame (F := F) g₀ g₁ 0 O B) = 0 := by
   simp [saltedBLSPoPKoaCDHGame]
 
 private theorem eval_const_bls_pop_cdh_inner [Fintype G₀] [DecidableEq G₀]

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.ZeroQuery
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
@@ -224,24 +223,17 @@ private theorem zmod17_salted_bound {State : Type}
   have hbij : Function.Bijective fun c : ZMod 17 => c • (1 : ZMod 17) := by simp [smul_eq_mul]
   have hinj : Function.Injective fun σ : ZMod 17 => fieldMulPairing (ZMod 17) σ 1 :=
     fun x y h => by simpa [fieldMulPairing] using h
-  have h := airom_to_bfrom_search_of_le
+  have h := airom_to_bfrom_search_two_of_le
     (saltedBLSPoPExp (fieldMulPairing (ZMod 17)) (1 : ZMod 17) 1 1)
     (fun _ hB => isQueryBounded_saltedBLSPoPExp (fieldMulPairing (ZMod 17)) (1 : ZMod 17) hB)
-    A hA (P := 36) (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+    A hA (P := 36) (slack := 4) (by norm_num) (by norm_num) fun O σ => by
       rw [← Game.coe_succProbability]
       exact bfrom_saltedBLSPoP_zero_le (k := 1) (q := 1) hbij hinj O (hA.online_bounded σ)
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
-  have hexp : Real.exp (Real.log 2 * (((5 : ℕ) : ℝ) + 4) * (((1 + 1) * (0 + 1) + 1 + 1 : ℕ) : ℝ) /
-      ((36 : ℕ) : ℝ)) = 2 := by
-    have harg : Real.log 2 * (((5 : ℕ) : ℝ) + 4) * (((1 + 1) * (0 + 1) + 1 + 1 : ℕ) : ℝ) /
-        ((36 : ℕ) : ℝ) = Real.log 2 := by
-      push_cast
-      ring
-    rw [harg, Real.exp_log (by norm_num : (0 : ℝ) < 2)]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num
-  rw [hSalt, ZMod.card 17, hexp, h2pow] at h
+  rw [hSalt, ZMod.card 17, h2pow] at h
   exact lt_of_le_of_lt h (by norm_num)
 
 /-- **Salted vs. Unsalted PoP-BLS Separation Witness.** On `ZMod 17` (`M = BitString 8`, `S = 5`,

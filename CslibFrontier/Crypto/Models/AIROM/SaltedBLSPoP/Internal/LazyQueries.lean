@@ -10,6 +10,8 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyBridge
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Expect
 
 /-!
 # Query-Support Lemmas for `compileBLSLoopOpt`
@@ -24,6 +26,7 @@ Internal helper proving:
 namespace Cslib.Crypto.AIROM.SaltedBLSPoP
 
 open Cslib.Probability Cslib.ProbOracleComp
+open scoped ENNReal
 
 section NonSignQueries
 
@@ -286,6 +289,99 @@ public theorem queriesSatisfy_compile_no_pkStar [DecidableEq Salt] [DecidableEq 
         exact OracleComp.QueriesSatisfy.bind
           (OracleComp.QueriesSatisfy.query (by simp))
           fun _ => queriesSatisfy_compile_no_pkStar pair g₁ k sk a H0 hStar B rem' _ _
+
+omit [AddCommGroup G₁] in
+private theorem prob_compile_nz_eq_outer [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀]
+    (prog : ProbOracleComp (fun _ : PopQ M G₁ => G₀) (Option M)) :
+    let s₀ : BLSPlantState M G₁ G₀ := ⟨fun _ => none, [], [], none, false⟩
+    ((ProbOracleComp.runWith (RandomOracle.answer (popDistNZ M G₁ G₀))
+      (ProbOracleComp.simulate
+        (fun q => ProbOracleComp.query (spec := fun _ : M ⊕ G₁ => G₀) (collapsePopQ q)) prog)
+      (fun _ => none)).map (Option.isSome ∘ Prod.fst)) true =
+    (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) 0) prog s₀).toOuterMeasure
+      {p | p.1.isSome = true} := by
+  intro s₀
+  rw [← PMF.map_comp, ← runWith_blsTrackPlant_map_cache 0 prog s₀, PMF.map_comp,
+    Function.comp_def, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+    PMF.toOuterMeasure_map_apply]
+  rfl
+
+/-- Union bound reducing a winning `compileBLSLoopOpt` run under `popDistNZ` to the sum over
+planting indices `idx : Fin ((q + 1) * (T + 1))` where the winning message was planted and not
+aborted. -/
+public theorem prob_compile_eq_sum_idx_le [Fintype G₀] [Nonempty G₀]
+    [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] [DecidableEq Gₜ]
+    {k q T : ℕ} (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀)
+    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ((ProbOracleComp.runWith (RandomOracle.answer (popDistNZ M G₁ G₀))
+        (ProbOracleComp.simulate
+          (fun q => ProbOracleComp.query (spec := fun _ : M ⊕ G₁ => G₀) (collapsePopQ q))
+          (compileBLSLoopOpt pair g₁ k sk a H0 hStar B q [] none))
+        (fun _ => none)).map (Option.isSome ∘ Prod.fst)) true ≤
+      ∑ idx : Fin ((q + 1) * (T + 1)),
+        ∑' p : Option M × BLSPlantState M G₁ G₀,
+          ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) idx.val)
+            (compileBLSLoopOpt pair g₁ k sk a H0 hStar B q [] none)
+            ⟨fun _ => none, [], [], none, false⟩ p *
+            match p.1 with
+            | none => 0
+            | some m => if p.2.planted.map Prod.fst = some m ∧ ¬p.2.aborted then 1 else 0 := by
+  let prog := compileBLSLoopOpt pair g₁ k sk a H0 hStar B q [] none
+  let s₀ : BLSPlantState M G₁ G₀ := ⟨fun _ => none, [], [], none, false⟩
+  let μ := ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) 0) prog s₀
+  have hro := isCostBounded_compile_ro pair g₁ k sk a H0 hStar hB q [] none
+  let E (idx : Fin ((q + 1) * (T + 1))) : Set (Option M × BLSPlantState M G₁ G₀) :=
+    {p | ∃ m, p.1 = some m ∧ p.2.roList[idx.val]? = some m}
+  have hsub : {p | p.1.isSome = true} ∩ μ.support ⊆ ⋃ idx : Fin ((q + 1) * (T + 1)), E idx := by
+    rintro ⟨o, s'⟩ ⟨ho, hsupp⟩
+    cases o with
+    | none => simp at ho
+    | some m =>
+      have hlen := (runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) 0 prog hro s₀
+        (empty_plantInv 0) hsupp).2.1
+      obtain ⟨i, hi, hget⟩ := List.mem_iff_getElem.mp (compileBLSLoopOpt_win_mem_roList
+        (PMF.uniformOfFintype G₀) 0 pair g₁ k sk a H0 hStar hB q [] none s₀
+        (empty_plantInv 0) rfl hsupp).1
+      exact Set.mem_iUnion.mpr ⟨⟨i, lt_of_lt_of_le hi (by simpa [s₀] using hlen)⟩,
+        m, rfl, by simp [List.getElem?_eq_getElem hi, hget]⟩
+  rw [prob_compile_nz_eq_outer prog]
+  refine ((Probability.PMF.toOuterMeasure_congr_on_support μ
+      (t := {p | p.1.isSome = true} ∩ μ.support) fun _ hs => by simp [hs]).trans_le
+    ((MeasureTheory.measure_mono hsub).trans (MeasureTheory.measure_iUnion_fintype_le _ _))).trans
+    (Finset.sum_le_sum fun idx _ => ?_)
+  let pred : Option M × (RandomOracle.Cache (fun _ : M ⊕ G₁ => G₀) × List M × List M) → ENNReal :=
+    fun (o, _, ro, _) => match o with | none => 0 | some m => if ro[idx.val]? = some m then 1 else 0
+  rw [show μ.toOuterMeasure (E idx) =
+      ∑' q, (μ.map fun (v, s') => (v, s'.cache, s'.roList, s'.signed)) q * pred q by
+    rw [Probability.PMF.tsum_map_mul, PMF.toOuterMeasure_apply]
+    exact tsum_congr fun ⟨o, _⟩ => by cases o <;> simp [E, pred, Set.indicator],
+    ← runWith_blsTrackPlant_forget idx.val prog s₀, Probability.PMF.tsum_map_mul]
+  refine tsum_le_tsum fun ⟨o, st'⟩ => ?_
+  by_cases hp : (o, st') ∈ (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) idx.val)
+      prog s₀).support
+  · refine mul_le_mul_of_nonneg_left ?_ zero_le
+    cases o with
+    | none => simp [pred]
+    | some m =>
+      by_cases hget : st'.roList[idx.val]? = some m
+      · have hinv := (runWith_blsTrackPlant_inv (PMF.uniformOfFintype G₀) idx.val prog hro s₀
+          (empty_plantInv idx.val) hp).1
+        obtain ⟨v, hv⟩ := hinv.2.2.2.2.1 m hget
+        have hns := (compileBLSLoopOpt_win_mem_roList (PMF.uniformOfFintype G₀) idx.val
+          pair g₁ k sk a H0 hStar hB q [] none s₀ (empty_plantInv idx.val) rfl hp).2
+        have hnab : st'.aborted = false := by
+          cases ha : st'.aborted with
+          | false => rfl
+          | true =>
+            obtain ⟨_, _, hpl', hm'⟩ := hinv.2.2.2.2.2 ha
+            exact absurd hm' ((Prod.mk.inj (Option.some.inj (hv.symm.trans hpl'))).1 ▸ hns)
+        simp [pred, hget, hv, hnab]
+      · simp [pred, hget]
+  · rw [show (ProbOracleComp.runWith (blsTrackPlant (PMF.uniformOfFintype G₀) idx.val)
+      prog s₀) (o, st') = 0 by simpa only [PMF.mem_support_iff, not_not] using hp]
+    simp only [zero_mul, le_refl]
 
 end CompileQueries
 

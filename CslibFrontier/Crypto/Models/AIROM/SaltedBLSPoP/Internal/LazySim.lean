@@ -415,63 +415,53 @@ private theorem blsTrackPlant_ro_none_inv [DecidableEq M] [DecidableEq G₁]
       ⟨Function.update st.cache (.inl m) (some u), st.roList ++ [m], st.signed, pl,
         st.aborted⟩ := by
   obtain ⟨hcs, hrc, hpl, hlen, hidx, hab⟩ := hinv
+  have hne_upd {x : M} (hxm : x ≠ m) :
+      Function.update st.cache (.inl m) (some u) (.inl x) = st.cache (.inl x) :=
+    Function.update_of_ne (by simp [hxm]) _ _
   have hnotro : m ∉ st.roList := fun hm => by simpa [hc] using hrc m hm
   have hcs' : ∀ x, (Function.update st.cache (.inl m) (some u) (.inl x)).isSome →
-      x ∈ st.roList ++ [m] ∨ x ∈ st.signed := fun x hx => by
-    by_cases hxm : x = m
-    · exact Or.inl (by simp [hxm])
-    · have hne_s : (Sum.inl x : M ⊕ G₁) ≠ Sum.inl m := by simp [hxm]
-      rw [Function.update_of_ne hne_s] at hx
-      exact (hcs x hx).imp_left (List.mem_append_left _)
-  have hrc' : ∀ x, x ∈ st.roList ++ [m] →
-      (Function.update st.cache (.inl m) (some u) (.inl x)).isSome := fun x hx => by
-    rcases List.mem_append.mp hx with hxl | hxr
-    · have hne_s : (Sum.inl x : M ⊕ G₁) ≠ Sum.inl m := by
-        intro h
-        exact hnotro (Sum.inl.inj h ▸ hxl)
-      rw [Function.update_of_ne hne_s]
-      exact hrc x hxl
-    · simp [List.mem_singleton.mp hxr]
+      x ∈ st.roList ++ [m] ∨ x ∈ st.signed := fun x hx =>
+    (em (x = m)).elim (fun h => Or.inl (by simp [h])) fun hxm =>
+      (hcs x (by simpa [hne_upd hxm] using hx)).imp_left (List.mem_append_left _)
+  have hrc' : ∀ x ∈ st.roList ++ [m],
+      (Function.update st.cache (.inl m) (some u) (.inl x)).isSome := fun x hx =>
+    (List.mem_append.mp hx).elim
+      (fun hxl => by
+        simpa [hne_upd fun h => hnotro (h ▸ hxl)] using hrc x hxl)
+      (fun hxr => by simp [List.mem_singleton.mp hxr])
   by_cases hhit : st.planted.isNone ∧ st.roList.length = targetIdx
   · simp only [hhit, and_self, ↓reduceIte]
     refine ⟨hcs', hrc', fun x w hpw => ?_, by simp [hhit.2], fun x hx => ?_, fun ha => ?_⟩
     · cases hpw
-      exact ⟨by simp, by simp, by simp [hhit.2]⟩
+      simp [hhit.2]
     · rw [List.getElem?_append_right (le_of_eq hhit.2), hhit.2] at hx
-      simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hx
-      exact ⟨u, by simp [hx]⟩
+      exact ⟨u, by simpa using hx⟩
     · obtain ⟨_, _, hpw, _⟩ := hab ha
       simp [hpw] at hhit
   · simp only [hhit, ↓reduceIte]
     refine ⟨hcs', hrc', fun x w hpw => ?_, ?_, fun x hx => ?_, hab⟩
     · obtain ⟨hcx, hxro, hxi⟩ := hpl x w hpw
-      have hne_s : (Sum.inl x : M ⊕ G₁) ≠ Sum.inl m := by
-        intro h
-        exact hnotro (Sum.inl.inj h ▸ hxro)
-      refine ⟨?_, List.mem_append_left _ hxro, getElem?_append_mono st.roList m hxi⟩
-      dsimp only
-      rw [Function.update_of_ne hne_s]
-      exact hcx
+      exact ⟨by simpa [hne_upd fun h => hnotro (h ▸ hxro)] using hcx,
+        List.mem_append_left _ hxro, getElem?_append_mono st.roList m hxi⟩
     · cases hp0 : st.planted with
       | none =>
-        have hlt : st.roList.length < targetIdx :=
-          lt_of_le_of_ne (hlen.mp (by simp [hp0])) fun heq => hhit ⟨by simp [hp0], heq⟩
-        simp [Nat.succ_le_of_lt hlt]
+        have hlt := lt_of_le_of_ne (hlen.mp (by simp [hp0])) fun heq => hhit ⟨by simp [hp0], heq⟩
+        simpa using Nat.succ_le_of_lt hlt
       | some _ =>
-        have hgt := hlen.not.mp (by simp [hp0])
-        simp [show ¬ st.roList.length + 1 ≤ targetIdx by omega]
+        have := hlen.not.mp (by simp [hp0])
+        simp
+        omega
     · cases hp0 : st.planted with
       | none =>
-        have hle := hlen.mp (by simp [hp0])
-        have hne : st.roList.length ≠ targetIdx := fun heq => hhit ⟨by simp [hp0], heq⟩
+        have := hlen.mp (by simp [hp0])
+        have : st.roList.length ≠ targetIdx := fun heq => hhit ⟨by simp [hp0], heq⟩
         have hge : (st.roList ++ [m]).length ≤ targetIdx := by
-          simp only [List.length_append, List.length_singleton]
+          simp
           omega
         simp [List.getElem?_eq_none hge] at hx
       | some _ =>
-        have hgt := hlen.not.mp (by simp [hp0])
-        have hlt : targetIdx < st.roList.length := by omega
-        rw [List.getElem?_append_left hlt] at hx
+        have := hlen.not.mp (by simp [hp0])
+        rw [List.getElem?_append_left (by omega : targetIdx < st.roList.length)] at hx
         rw [← hp0]
         exact hidx x hx
 
@@ -509,30 +499,28 @@ public theorem blsTrackPlant_step_inv [Fintype G₀] [Nonempty G₀]
       st'.roList.length ≤ st.roList.length + isROSigCost q ∧
       (∀ (i : ℕ) m, st.roList[i]? = some m → st'.roList[i]? = some m) ∧
       (∀ m, m ∈ st.signed → m ∈ st'.signed) := by
+  have hinv0 := hinv
   obtain ⟨hcs, hrc, hpl, hlen, hidx, hab⟩ := hinv
   rcases q with ⟨isSign, m⟩ | pk
   · cases isSign
     · cases hc : st.cache (.inl m) with
       | some _ =>
         simp only [blsTrackPlant, hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        exact ⟨⟨hcs, hrc, hpl, hlen, hidx, hab⟩, Nat.le_add_right _ _, fun _ _ h => h, fun _ h => h⟩
+        exact hmem.2.symm ▸ ⟨hinv0, Nat.le_add_right _ _, fun _ _ h => h, fun _ h => h⟩
       | none =>
-        have hst' : ∃ u, st' =
-            ⟨Function.update st.cache (.inl m) (some u), st.roList ++ [m], st.signed,
-              if st.planted.isNone ∧ st.roList.length = targetIdx then some (m, u)
-                else st.planted, st.aborted⟩ := by
-          simp only [blsTrackPlant, hc] at hmem
-          split_ifs at hmem with hhit
-          · obtain ⟨u, _, _, rfl⟩ := by
-              simpa only [PMF.mem_support_map_iff, Prod.mk.injEq] using hmem
-            exact ⟨u, by rw [ite_eq_left hhit]⟩
-          · obtain ⟨u, _, _, rfl⟩ := by
-              simpa only [PMF.mem_support_map_iff, Prod.mk.injEq] using hmem
-            exact ⟨u, by rw [ite_eq_right hhit]⟩
-        obtain ⟨u, rfl⟩ := hst'
-        exact ⟨blsTrackPlant_ro_none_inv targetIdx m u st hc ⟨hcs, hrc, hpl, hlen, hidx, hab⟩,
-          by simp [isROSigCost], fun _ _ => getElem?_append_mono _ _, fun _ h => h⟩
+        simp only [blsTrackPlant, hc] at hmem
+        by_cases hhit : st.planted.isNone ∧ st.roList.length = targetIdx <;>
+          simp only [hhit, and_self, ↓reduceIte, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+        · obtain ⟨u, _, _, rfl⟩ := hmem
+          have h := blsTrackPlant_ro_none_inv targetIdx m u st hc hinv0
+          dsimp only at h
+          rw [ite_eq_left hhit] at h
+          exact ⟨h, by simp [isROSigCost], fun _ _ => getElem?_append_mono _ _, fun _ h => h⟩
+        · obtain ⟨u, _, _, rfl⟩ := hmem
+          have h := blsTrackPlant_ro_none_inv targetIdx m u st hc hinv0
+          dsimp only at h
+          rw [ite_eq_right hhit] at h
+          exact ⟨h, by simp [isROSigCost], fun _ _ => getElem?_append_mono _ _, fun _ h => h⟩
     · have hab' (ha : (st.aborted || (st.planted.map Prod.fst == some m)) = true) :
           ∃ x w, st.planted = some (x, w) ∧ x ∈ m :: st.signed :=
         (Bool.or_eq_true_iff.mp ha).elim
@@ -543,25 +531,21 @@ public theorem blsTrackPlant_step_inv [Fintype G₀] [Nonempty G₀]
       cases hc : st.cache (.inl m) with
       | some _ =>
         simp only [blsTrackPlant, hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        rcases hmem with ⟨_, rfl⟩
-        exact ⟨⟨fun x hx => (hcs x hx).imp_right (List.mem_cons_of_mem m), hrc, hpl, hlen, hidx,
-          hab'⟩, le_rfl, fun _ _ h => h, fun _ h => List.mem_cons_of_mem m h⟩
+        exact hmem.2 ▸ ⟨⟨fun x hx => (hcs x hx).imp_right (List.mem_cons_of_mem m), hrc, hpl, hlen,
+          hidx, hab'⟩, le_rfl, fun _ _ h => h, fun _ h => List.mem_cons_of_mem m h⟩
       | none =>
         simp only [blsTrackPlant, hc, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
         obtain ⟨u, _, _, rfl⟩ := hmem
         have hupd {x : M} (hx : x ∈ st.roList) :
             Function.update st.cache (.inl m) (some u) (.inl x) = st.cache (.inl x) :=
-          Function.update_of_ne (fun h => by
-            have hx' := hrc x hx
-            rw [(congrArg st.cache h).trans hc] at hx'
-            simp at hx') _ _
+          Function.update_of_ne (fun h => by simpa [congrArg st.cache h, hc] using hrc x hx) _ _
         refine ⟨⟨fun x hx => (em (x = m)).elim (fun h => Or.inr (by simp [h])) fun hxm =>
             (hcs x (by simpa [Function.update_of_ne (by simp [hxm] :
               (Sum.inl x : M ⊕ G₁) ≠ .inl m)] using hx)).imp_right (List.mem_cons_of_mem m),
           fun x hx => by simpa [hupd hx] using hrc x hx,
           fun x w hpw => let ⟨h1, h2, h3⟩ := hpl x w hpw; ⟨by simpa [hupd h2] using h1, h2, h3⟩,
           hlen, hidx, hab'⟩, le_rfl, fun _ _ h => h, fun _ h => List.mem_cons_of_mem m h⟩
-  · exact blsTrackPlant_pop_inv dY targetIdx pk st st' v ⟨hcs, hrc, hpl, hlen, hidx, hab⟩ hmem
+  · exact blsTrackPlant_pop_inv dY targetIdx pk st st' v hinv0 hmem
 
 omit [AddCommGroup G₁] in
 /-- `blsTrackPlant` preserves `PlantInv` and increases `roList.length` by at most `isROSigCost`. -/
@@ -603,6 +587,56 @@ public theorem runWith_blsTrackPlant_inv [Fintype G₀] [Nonempty G₀]
         simp only [Sum.elim_inr] at hqR
         exact ⟨hinv2, by omega, fun i m hi => hget2 i m (hget1 i m hi),
           fun m hm => hs2 m (hs1 m hm)⟩
+
+omit [AddCommGroup G₁] in
+/-- Once `aborted = true`, `blsTrackPlant` keeps `aborted = true` along every support trace. -/
+public theorem blsTrackPlant_aborted_mono [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {α : Type}
+    (dY : PMF G₀) (idx : ℕ) (p : ProbOracleComp (fun _ : PopQ M G₁ => G₀) α)
+    (st : BLSPlantState M G₁ G₀) (ha : st.aborted = true)
+    {res : α} {st' : BLSPlantState M G₁ G₀}
+    (hm : (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY idx) p st).support) :
+    st'.aborted = true := by
+  induction p using OracleComp.induction generalizing st with
+  | pure _ =>
+    simp only [runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+    exact hm.2 ▸ ha
+  | query_bind q cont ih =>
+    rcases q with n | x
+    · rw [PFunctor.FreeM.bind_eq_bind, show OracleComp.query (Sum.inl n) >>= cont =
+          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by rw [ProbOracleComp.sample_unifFin],
+        runWith_sample_bind, PMF.mem_support_bind_iff] at hm
+      obtain ⟨u, _, hm'⟩ := hm
+      exact ih u st ha hm'
+    · change (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY idx)
+          (ProbOracleComp.query x >>= cont) st).support at hm
+      simp only [runWith_bind, runWith_query, PMF.mem_support_bind_iff] at hm
+      obtain ⟨⟨u, s1⟩, hstep, hm'⟩ := hm
+      refine ih u s1 ?_ hm'
+      rcases x with ⟨isS, x'⟩ | pk
+      · cases isS
+        · cases hc : st.cache (.inl x') <;> simp only [blsTrackPlant, hc] at hstep
+          · by_cases hhit : st.planted.isNone ∧ st.roList.length = idx <;>
+              simp only [hhit, and_self, ↓reduceIte, PMF.mem_support_map_iff,
+                Prod.mk.injEq] at hstep
+            · obtain ⟨_, _, _, rfl⟩ := hstep
+              exact ha
+            · obtain ⟨_, _, _, rfl⟩ := hstep
+              exact ha
+          · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+            exact hstep.2 ▸ ha
+        · cases hc : st.cache (.inl x') <;> simp only [blsTrackPlant, hc] at hstep
+          · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
+            obtain ⟨_, _, _, rfl⟩ := hstep
+            simp [ha]
+          · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+            exact hstep.2 ▸ (by simp [ha])
+      · cases hc : st.cache (.inr pk) <;> simp only [blsTrackPlant, hc] at hstep
+        · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
+          obtain ⟨_, _, _, rfl⟩ := hstep
+          exact ha
+        · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+          exact hstep.2 ▸ ha
 
 end TrackPlant
 

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.CDHGame
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.ZeroQuery
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
@@ -22,8 +21,9 @@ import Mathlib.Tactic.Positivity
 
 Lifts the conditional `(P, T)`-`BF-ROM` reductions in
 `CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Reduction` through
-`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le` to concrete `(S, T)`-`AI-ROM` bounds, junk-free
-`S = 0` pure-ROM corollaries (via `airomGame_zero_advice_eq_bfromGame`), and sharp
+`Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le` and
+`Cslib.Crypto.AIROM.airom_to_bfrom_search_two_of_le` to concrete `(S, T)`-`AI-ROM` bounds,
+junk-free `S = 0` pure-ROM corollaries (via `airomGame_zero_advice_eq_bfromGame`), and sharp
 `Filter.Eventually` `Negligible` lifts requiring NO `2 ^ n <= |Salt n|` assumption (splitting
 `S n = 0` via the pure-ROM corollary and `1 <= S n` via `P n <= (n + 2) * S n * T_exp n`).
 
@@ -53,19 +53,6 @@ namespace Cslib.Crypto.AIROM.SaltedBLSPoP
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
-
-private theorem blsExpLogTwoLeTwo {S m P : ℕ} {slack : ℝ} (hslack : 0 < slack) (hm : 0 < m)
-    (hregime : ((S : ℝ) + slack) * (m : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (m : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hpos : (0 : ℝ) < ((S : ℝ) + slack) * (m : ℝ) :=
-    mul_pos (by positivity) (by exact_mod_cast hm)
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le hpos hregime
-  have hP_nat : 0 < P := by exact_mod_cast hP_pos
-  have hratio : ((S : ℝ) + slack) * (m : ℝ) / (P : ℝ) ≤ 1 := (div_le_one hP_pos).mpr hregime
-  have hmul : Real.log 2 * ((S : ℝ) + slack) * (m : ℝ) / (P : ℝ) ≤ Real.log 2 := by
-    rw [mul_assoc, mul_div_assoc]
-    exact mul_le_of_le_one_right (Real.log_pos one_lt_two).le hratio
-  exact ⟨hP_nat, (Real.exp_le_exp.mpr hmul).trans_eq (Real.exp_log zero_lt_two)⟩
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Reduction Steps -/
 
@@ -105,7 +92,8 @@ public theorem airom_saltedBLSPoP_le_of_cdh_le {S k q T P : ℕ}
         (hCdh O σ)
 
 /-- Conditional factor-2 `(S, T)`-`AI-ROM` adaptive `EUF-CMA` reduction step for salted PoP-BLS
-under `(S + slack) * ((q + 1) * (T + 1) + k + 1) <= P` (#25914). -/
+under `(S + slack) * ((q + 1) * (T + 1) + k + 1) <= P` (not a standalone computational co-CDH
+security theorem; #25914). For `T >= 1`, `hCdh` requires `P < |G0|`. -/
 public theorem airom_saltedBLSPoP_le_two_of_cdh_le {S k q T P : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -121,15 +109,16 @@ public theorem airom_saltedBLSPoP_le_two_of_cdh_le {S k q T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             (((q + 1) * (2 * T + 1) + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
             (((q + 1) * (T + 1) : ℕ) : ℝ) * eps_cdh) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := blsExpLogTwoLeTwo hslack (Nat.succ_pos _) hregime
-  have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_saltedBLSPoP_le_of_cdh_le g₀ hg₀ pair g₁ hg₁ hpair A hA hP hslack hCdh).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedBLSPoPExp pair g₁ k q)
+    (fun _ hB => isQueryBounded_saltedBLSPoPExp pair g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_saltedBLSPoP_le_of_cdh_le g₀ hg₀ pair g₁ hg₁ hpair O (hA.online_bounded σ)
+        (hCdh O σ)
 
-/-- Junk-free pure-ROM (`S = 0`) adaptive `EUF-CMA` reduction step for salted PoP-BLS (no `P`,
-no `slack`, and no `|Salt|` loss; #25914). -/
+/-- Conditional junk-free pure-ROM (`S = 0`) adaptive `EUF-CMA` reduction step for salted PoP-BLS
+(no `P`, no `slack`, and no `|Salt|` loss; not a standalone computational co-CDH security theorem;
+#25914). -/
 public theorem airom_saltedBLSPoP_zero_le_of_cdh_le {k q T : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -147,7 +136,8 @@ public theorem airom_saltedBLSPoP_zero_le_of_cdh_le {k q T : ℕ}
     ⟨∅, le_rfl, fun _ => 0⟩ (hA.online_bounded Fin.elim0) hCdh
   simpa only [Nat.cast_zero, zero_div, zero_add] using h
 
-/-- Conditional `(S, T)`-`AI-ROM` key-only (`EUF-KOA`) reduction step for salted PoP-BLS (#25914).
+/-- Conditional `(S, T)`-`AI-ROM` key-only (`EUF-KOA`) reduction step for salted PoP-BLS (not a
+standalone computational co-CDH security theorem; #25914). For `T >= 1`, `hCdh` requires `P < |G0|`.
 -/
 public theorem airom_saltedBLSPoPKoa_le_of_cdh_le {S k T P : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
@@ -172,7 +162,8 @@ public theorem airom_saltedBLSPoPKoa_le_of_cdh_le {S k T P : ℕ}
         (hCdh O σ)
 
 /-- Conditional factor-2 `(S, T)`-`AI-ROM` key-only (`EUF-KOA`) reduction step for salted PoP-BLS
-under `(S + slack) * (T + k + 2) <= P` (#25914). -/
+under `(S + slack) * (T + k + 2) <= P` (not a standalone computational co-CDH security theorem;
+#25914). For `T >= 1`, `hCdh` requires `P < |G0|`. -/
 public theorem airom_saltedBLSPoPKoa_le_two_of_cdh_le {S k T P : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -188,15 +179,16 @@ public theorem airom_saltedBLSPoPKoa_le_two_of_cdh_le {S k T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((2 * T + 1 + k : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
             ((T + 1 : ℕ) : ℝ) * eps_cdh) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := blsExpLogTwoLeTwo hslack (Nat.succ_pos _) hregime
-  have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_saltedBLSPoPKoa_le_of_cdh_le g₀ hg₀ pair g₁ hg₁ hpair A hA hP hslack hCdh).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedBLSPoPKoaExp pair g₁ k)
+    (fun _ hB => isQueryBounded_saltedBLSPoPKoaExp pair g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_saltedBLSPoPKoa_le_of_cdh_le g₀ hg₀ pair g₁ hg₁ hpair O (hA.online_bounded σ)
+        (hCdh O σ)
 
-/-- Junk-free pure-ROM (`S = 0`) key-only (`EUF-KOA`) reduction step for salted PoP-BLS (no `P`,
-no `slack`, and no `|Salt|` loss; #25914). -/
+/-- Conditional junk-free pure-ROM (`S = 0`) key-only (`EUF-KOA`) reduction step for salted PoP-BLS
+(no `P`, no `slack`, and no `|Salt|` loss; not a standalone computational co-CDH security theorem;
+#25914). -/
 public theorem airom_saltedBLSPoPKoa_zero_le_of_cdh_le {k T : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun c : F => c • g₀)
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -294,8 +286,9 @@ variable {F G₀ G₁ Gₜ Salt M State : ℕ → Type}
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
 
-/-- Sharp asymptotic `Filter.Eventually` `Negligible` reduction step for adaptive `EUF-CMA`
-salted PoP-BLS multi-signatures (#25914). Requires NO `2 ^ n <= |Salt n|` assumption. -/
+/-- Conditional sharp asymptotic `Filter.Eventually` `Negligible` reduction step for adaptive
+`EUF-CMA` salted PoP-BLS multi-signatures (not a standalone computational co-CDH security theorem;
+#25914). Requires NO `2 ^ n <= |Salt n|` assumption. -/
 public theorem negligible_airom_saltedBLSPoP_of_cdh_le {S k q T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hk : PolynomiallyBounded k) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
@@ -353,8 +346,9 @@ public theorem negligible_airom_saltedBLSPoP_of_cdh_le {S k q T : ℕ → ℕ} {
     have hmul := mul_le_mul_of_nonneg_right ht (NNReal.coe_nonneg (eps_cdh n))
     linarith
 
-/-- Sharp asymptotic `Filter.Eventually` `Negligible` reduction step for key-only (`EUF-KOA`)
-salted PoP-BLS multi-signatures (#25914). Requires NO `2 ^ n <= |Salt n|` assumption. -/
+/-- Conditional sharp asymptotic `Filter.Eventually` `Negligible` reduction step for key-only
+(`EUF-KOA`) salted PoP-BLS multi-signatures (not a standalone computational co-CDH security theorem;
+#25914). Requires NO `2 ^ n <= |Salt n|` assumption. -/
 public theorem negligible_airom_saltedBLSPoPKoa_of_cdh_le {S k T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hk : PolynomiallyBounded k) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))

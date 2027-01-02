@@ -277,50 +277,29 @@ private theorem goodSalt_zero_le [Fintype M] [DecidableEq M] [Fintype G₁] [Dec
               fun x => pure (blsPlantSlice a H0 h x)]
         else 0 := by
     rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun h _ => ?_
-    rw [Finset.sum_eq_single (h xStar)]
-    · simp
-    · intro hStar _ hne
-      rw [ite_eq_right (Ne.symm hne)]
-    · intro hm
-      exact absurd (Finset.mem_univ _) hm
-  rw [hsplit]
+    exact Finset.sum_congr rfl fun h _ => by simp
   have hterm (hStar : G₀) : ∑ h : M ⊕ G₁ → G₀,
         (if h xStar = hStar then
           (uniformOracle (M ⊕ G₁) G₀ h).toReal *
             Pr[(blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • hStar) B q [] none).run
               fun x => pure (blsPlantSlice a H0 h x)]
         else 0) ≤ (1 / (Fintype.card G₀ : ℝ)) * (1 / (Fintype.card G₀ : ℝ)) := by
-    have hle : ∑ h : M ⊕ G₁ → G₀,
-          (if h xStar = hStar then
-            (uniformOracle (M ⊕ G₁) G₀ h).toReal *
-              Pr[(blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • hStar) B q [] none).run
-                fun x => pure (blsPlantSlice a H0 h x)]
-          else 0) ≤
-        cylinderAcc (uniformOracle (M ⊕ G₁) G₀) [xStar].toFinset (fun _ => hStar)
-          (blindMacLoop (blindPopStep g₁ hg₁ k sk a H0 hStar B) q [xStar] none) := by
-      dsimp only [cylinderAcc]
-      rw [show [xStar].toFinset = {xStar} by simp]
-      refine Finset.sum_le_sum fun h _ => ?_
-      by_cases hx : h xStar = hStar
-      · simp only [hx, ↓reduceIte, Finset.mem_singleton, forall_eq]
-        exact mul_le_mul_of_nonneg_left
-          (by
-            have hp := prob_blsLoop_zero_le_blindPop hg₁ hpair k sk a H0 h hB q [] none
-            simpa only [xStar, hx, Option.map_none, List.map_nil, List.nil_append] using hp)
-          ENNReal.toReal_nonneg
-      · simp [hx]
-    rw [show [xStar].toFinset = {xStar} by simp] at hle
     have hcyl := cylinderAcc_blindMacLoop_le (blindPopStep g₁ hg₁ k sk a H0 hStar B) q [xStar]
       none (fun _ => hStar)
-    have hcard : [xStar].toFinset = {xStar} := by simp
-    rw [hcard] at hcyl
-    rw [Finset.card_singleton, pow_one] at hcyl
-    exact hle.trans hcyl
+    simp only [List.toFinset_cons, List.toFinset_nil, insert_empty_eq, Finset.card_singleton,
+      pow_one] at hcyl
+    refine (Finset.sum_le_sum fun h _ => ?_).trans hcyl
+    by_cases hx : h xStar = hStar
+    · simp only [hx, ↓reduceIte, Finset.mem_singleton, forall_eq]
+      exact mul_le_mul_of_nonneg_left (by
+        simpa only [xStar, hx, Option.map_none, List.map_nil, List.nil_append] using
+          prob_blsLoop_zero_le_blindPop hg₁ hpair k sk a H0 h hB q [] none) ENNReal.toReal_nonneg
+    · simp [hx]
   have hGne : (Fintype.card G₀ : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := G₀)
-  refine (Finset.sum_le_sum fun hStar _ => hterm hStar).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-  field_simp [hGne]
+  rw [hsplit]
+  exact (Finset.sum_le_sum fun hStar _ => hterm hStar).trans_eq (by
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    field_simp [hGne])
 
 private theorem bfrom_saltedBLSPoP_zero_salt_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype M] [DecidableEq M] [Fintype G₁] [DecidableEq G₁]
@@ -349,7 +328,7 @@ private theorem bfrom_saltedBLSPoP_zero_salt_le [Fintype Salt] [Nonempty Salt] [
           Pr[(ProbOracleComp.query (a, Sum.inr ((sk : F) • g₁)) >>= fun hStar =>
             blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • hStar) B q [] none).run
             fun x => pure (H x)] ≤ 1 :=
-        (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (Finset.sum_le_sum fun _ _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
           (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _)
       linarith [show (0 : ℝ) ≤ 1 / (Fintype.card G₀ : ℝ) by positivity]
     · rw [ite_eq_right ha, zero_add]
@@ -363,11 +342,10 @@ private theorem bfrom_saltedBLSPoP_zero_salt_le [Fintype Salt] [Nonempty Salt] [
               fun x => pure (H x))).symm
       simp_rw [extend_eq_blsPlantSlice, Probability.PMF.bind_apply_toReal] at hres
       rw [hres]
-      refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_
-        ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal,
-          one_mul])
-      simpa only [run_bind, run_query, blsPlantSlice, ↓reduceIte, pure_bind] using
-        goodSalt_zero_le hg₁ hpair sk a H0 hB
+      refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left
+        (by simpa only [run_bind, run_query, blsPlantSlice, ↓reduceIte, pure_bind] using
+          goodSalt_zero_le hg₁ hpair sk a H0 hB) ENNReal.toReal_nonneg).trans_eq ?_
+      rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
   have hbad : (badSalts.card : ℝ) ≤ (P : ℝ) := by
     exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
   have hSne : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
