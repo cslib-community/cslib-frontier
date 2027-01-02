@@ -144,8 +144,8 @@ def main() -> int:
                 print(f"#{pr.number} at {pr.head} is ready for a coordinator to enqueue.")
                 continue
             # The sweep may have run for minutes since it read this pull request.
-            pr, freezes = gates.fetch(gh, pr.number)
-            if pr.queue_position is None and not gates.next_steps(gh, pr, freezes):
+            swept, (pr, freezes) = pr.head, gates.fetch(gh, pr.number)
+            if pr.head == swept and pr.queue_position is None and not gates.next_steps(gh, pr, freezes):
                 position = gates.enqueue(queue, pr)
                 print(f"#{pr.number} at {pr.head} entered the merge queue at position {position}.")
         except (gr.GitHubError, subprocess.SubprocessError) as error:

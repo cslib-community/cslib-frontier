@@ -415,26 +415,17 @@ def _unanswered_change_request(
     takeover_posts: list[gr.Post],
     trusted_notice_seqs: set[int],
 ) -> dt.datetime | None:
-  """Return when a gate last failed at the current head, if nothing has answered it."""
+  """Return when a gate failed at the current head, for the oldest failure without an answer."""
   commits = (pr.get("commits") or {}).get("nodes") or []
   commit = (commits[-1].get("commit") or {}) if commits else {}
   failures = [parse_iso(c["createdAt"]) for c in (commit.get("status") or {}).get("contexts") or []
               if c["context"] in GATES and c["state"] == "FAILURE"]
-  requested = max((when for when in failures if when), default=None)
-  if requested is None:
+  if commit.get("oid") != pr.get("headRefOid"):
     return None
-  if commit.get("oid") != pr.get("headRefOid") or any(t > requested for t in push_times):
-    return None
-  takeover_seqs = {p.seq for p in takeover_posts}
-  for post in items:
-    if post.when <= requested:
-      continue
-    if post.seq in takeover_seqs:
-      return None
-    if (post.author.strip().lower() in active_owners
-        and not _is_any_hygiene_notice(post, trusted_notice_seqs)):
-      return None
-  return requested
+  answers = push_times + [p.when for p in takeover_posts] + [
+      p.when for p in items if p.author.strip().lower() in active_owners
+      and not _is_any_hygiene_notice(p, trusted_notice_seqs)]
+  return min((f for f in failures if f and not any(a > f for a in answers)), default=None)
 
 
 def _extract_issue_pr_refs(

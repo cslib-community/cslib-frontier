@@ -151,21 +151,26 @@ def _stamps(commit: dict) -> dict[str, Stamp]:
             for c in contexts if c["context"] in GATES}
 
 
-def check_results(gh: gr.GitHub, commit: dict) -> dict[tuple[str, int | None], str]:
-    """The latest result of each check on a GraphQL commit, by check name and app.
-
-    A failure stands until a rerun completes.
-    """
+def _check_runs(gh: gr.GitHub, commit: dict) -> list[dict]:
+    """Every check run on a GraphQL commit."""
     runs: list[dict] = []
     rollup = commit["statusCheckRollup"]
     while rollup:
         runs += [run for run in rollup["contexts"]["nodes"] if run]
         page = rollup["contexts"]["pageInfo"]
         if not page["hasNextPage"]:
-            break
+            return runs
         owner, name = gh.repo.split("/")
         rollup = gh.graphql(MORE_CHECKS, owner=owner, name=name, sha=commit["oid"],
                             after=page["endCursor"])["repository"]["object"]["statusCheckRollup"]
+    return runs
+
+
+def check_results(runs: list[dict]) -> dict[tuple[str, int | None], str]:
+    """The latest result of each check, by check name and app.
+
+    A failure stands until a rerun completes.
+    """
     results: dict[tuple[str, int | None], str] = {}
     # A run without a start time is newer than any that started.
     for run in sorted(runs, key=lambda run: run["startedAt"] or "~"):
@@ -211,7 +216,7 @@ def _pull(gh: gr.GitHub, node: dict) -> PullRequest:
                                f"left the merge queue ({last['reason']})" if "reason" in last
                                else BASE_CHANGED),
         stamps=stamps.pop(head, {}), earlier=stamps,
-        checks=check_results(gh, shown[0]) if shown else {})
+        checks=check_results(_check_runs(gh, shown[0])) if shown else {})
 
 
 def _freezes(repository: dict) -> list[int]:

@@ -882,6 +882,17 @@ class TestStaleHygiene(unittest.TestCase):
     self.assertEqual(action["action"], "issue_warn_dormant")
     self.assertIn("still interested", action["comment"])
 
+  def test_the_oldest_unanswered_failed_gate_sets_the_deadline(self):
+    pr = _make_pr(1, review_failed_hours_ago=60)
+    contexts = pr["commits"]["nodes"][0]["commit"]["status"]["contexts"]
+    contexts.append({"context": "gate/source", "state": "FAILURE", "createdAt": _iso_hours_ago(1)})
+    first, second = (stale_hygiene.parse_iso(c["createdAt"]) for c in contexts)
+    for answers, expected in (([], first), ([_iso_hours_ago(30)], second), ([_iso_hours_ago(0)], None)):
+      with self.subTest(answers=answers):
+        pushes = [stale_hygiene.parse_iso(a) for a in answers]
+        self.assertEqual(stale_hygiene._unanswered_change_request(
+            pr, [], pushes, set(), [], set()), expected)
+
   def test_changed_issue_skipped_before_closure(self) -> None:
     def changed(cmd, **kwargs):
       self.assertEqual(cmd, ["gh", "api", f"repos/{REPO}/issues/77"])

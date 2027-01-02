@@ -520,11 +520,10 @@ def fetch_ci_status(repo: str, head_sha: str, *, runner: Callable = subprocess.r
         pages = _gh_paginated_list(f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100", runner=runner)
     except RuntimeError as exc:
         return {"state": "unknown", "error": str(exc), "failed": []}
-    nodes = [{
+    checks = gates.check_results([{
         "name": run["name"], "status": run["status"].upper(), "conclusion": (run["conclusion"] or "").upper(),
-        "startedAt": run["started_at"], "checkSuite": {"app": {"databaseId": run["app"]["id"]}},
-    } for page in pages for run in page["check_runs"]]
-    checks = gates.check_results({"statusCheckRollup": {"contexts": {"nodes": nodes}}})
+        "startedAt": run["started_at"], "checkSuite": {"app": run["app"] and {"databaseId": run["app"]["id"]}},
+    } for page in pages for run in page["check_runs"]])
     if failed := gates.failed_checks(checks):
         return {"state": "failure", "failed": failed}
     return {"state": checks.get((gates.CI_CHECK, gates.ACTIONS_APP), "PENDING").lower(), "failed": []}
