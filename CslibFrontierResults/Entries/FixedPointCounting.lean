@@ -27,9 +27,15 @@ register_result "polynomial-time-query-outside-fixed-point-counting" where
   theorems := [
     Cslib.Logic.FO.FPC.adjMatrixSolvableGraphs_mem_P_not_definable
   ]
-  review := .recorded
-  reviewNote := "No source check of this statement is recorded yet. The locator follows the \
-    authors' copy of CaiFurerImmerman1992; the published version was not compared."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by fpc-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 19626aa0d973, \
+    https://github.com/cslib-community/cslib-frontier/pull/26388#issuecomment-8312278691; not \
+    human review) against CaiFurerImmerman1992 pp. 1-9 and 19-20 (authors' copy, \
+    https://people.cs.umass.edu/~immerman/pub/opt.pdf, SHA-256 8ec3a622) and \
+    AtseriasBulatovDawar2007 pp. 1-4 and 7 (author's copy, \
+    https://www.cl.cam.ac.uk/~ad260/papers/abd-icalp07.pdf, SHA-256 2e72373e). The published \
+    versions were not compared."
   scope := "The query asks whether A x = 1 has a solution over the two-element field, where A is \
     the adjacency matrix of a finite simple graph and every right-hand side is one. The class is \
     closed under isomorphism, and its query language under the structure encoding encStructure is \
@@ -64,10 +70,13 @@ register_result "fixed-point-counting-in-infinitary-counting" where
     Cslib.Logic.FO.FPC.exists_infinitaryCountingFormula,
     Cslib.Logic.FO.BijPebbleWinsForever.holds_iff
   ]
-  review := .recorded
-  reviewNote := "No source check of these statements is recorded yet. The locators follow the \
-    authors' preprint of GradelOtto1993 and the copy of Dawar2015 with the journal's page \
-    numbers. The printed pages of GradelOtto1993 were not compared."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by fpc-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 19626aa0d973, \
+    https://github.com/cslib-community/cslib-frontier/pull/26388#issuecomment-8312278691; not \
+    human review) against GradelOtto1993 pp. 1-16 (authors' preprint GrOt-csl92.ps, SHA-256 \
+    009cfb29) and Dawar2015 pp. 7-13 (copy with the journal's page numbers, SHA-256 36eb31b5). \
+    The printed pages of GradelOtto1993 were not compared."
   scope := "For every formula φ of the library's fixed-point logic with counting over a \
     relational vocabulary, with free variables in a finite type that stand for elements, and \
     every k ≥ pebbleBound φ, one C^k_∞ω formula is equivalent to φ in all nonempty structures; \
