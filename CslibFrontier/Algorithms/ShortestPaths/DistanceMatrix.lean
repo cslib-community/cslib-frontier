@@ -45,6 +45,10 @@ in `CslibFrontier.Algorithms.ShortestPaths.Semiring`.
   matrix lie below the weights of its walks.
 * `Cslib.Algorithms.ShortestPaths.IsShortestDistanceMatrix.coe_walkWeight_eq`: a walk that is no
   longer than any other has the shortest distance as its weight.
+* `Cslib.Algorithms.ShortestPaths.IsShortestDistanceMatrix.tightenArc`: the shortest distances after
+  tightening one arc, if this closes no negative cycle.
+* `Cslib.Algorithms.ShortestPaths.IsShortestDistanceMatrix.exists_tightenArc_iff`: that condition is
+  necessary for shortest distances to exist.
 * `Cslib.Algorithms.ShortestPaths.isDistanceMatrix_zeroDiag`: a matrix that satisfies the triangle
   inequality, without negative diagonal entries, holds distances once its diagonal is set to `0`.
 
@@ -212,6 +216,25 @@ theorem IsDistanceMatrix.le_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatri
     {c : WithTop G} (h : d a b ≤ c) (i j : V) : d i j ≤ d i a + c + d b j :=
   (hd.tri i j b).trans (add_le_add_left ((hd.tri i b a).trans (add_le_add_right h _)) _)
 
+/-- Distances stay distances when every entry may also go through an arc of weight `c` from `a` to
+`b`, provided that the arc closes no negative cycle with the way back. -/
+theorem IsDistanceMatrix.min_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d) {a b : V}
+    {c : WithTop G} (hc : 0 ≤ c + d b a) :
+    IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) := by
+  have hback (k : V) : 0 ≤ d k a + c + d b k :=
+    (hc.trans (add_le_add_right (hd.tri b a k) c)).trans_eq (by ac_rfl)
+  refine ⟨fun i => by simpa [hd.self] using hback i, fun i j k => ?_⟩
+  rw [min_add, add_min, add_min]
+  refine le_min (le_min (min_le_of_left_le (hd.tri i j k)) (min_le_of_right_le ?_))
+    (le_min (min_le_of_right_le ?_) (min_le_of_right_le ?_))
+  · calc d i a + c + d b j ≤ d i k + d k a + c + d b j := by gcongr; exact hd.tri i a k
+      _ = _ := by ac_rfl
+  · calc d i a + c + d b j ≤ d i a + c + (d b k + d k j) := by gcongr; exact hd.tri b j k
+      _ = _ := by ac_rfl
+  · calc d i a + c + d b j ≤ d k a + c + d b k + (d i a + c + d b j) :=
+          le_add_of_nonneg_left (hback k)
+      _ = _ := by ac_rfl
+
 /-- Distances that lie below the entries of `D` lie below every matrix that its walks realize. -/
 theorem IsDistanceMatrix.le_of_isRealizedByWalks [IsOrderedAddMonoid G] {e : V → V → WithTop G}
     (hd : IsDistanceMatrix d) (le : ∀ i j, d i j ≤ D i j) (he : IsRealizedByWalks D e) (i j : V) :
@@ -268,6 +291,77 @@ theorem IsDistanceMatrix.nonneg_add (hd : IsDistanceMatrix d) (h₁ : d x y ≤ 
   exact_mod_cast this
 
 end Monoid
+
+/-! ### Tightening an arc -/
+
+section TightenArc
+
+variable [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMonoid G] {D D' d : V → V → WithTop G}
+
+/-- If no entry of `D'` is larger than that of `D`, then every walk in the graph of `D` is matched
+by one in the graph of `D'` that is no longer. -/
+private theorem exists_isWalk_walkWeight_le (h : ∀ i j, D' i j ≤ D i j) {x y : V} {p}
+    (hp : (distanceGraph D).IsWalk (fun _ => True) x y p) :
+    ∃ q, (distanceGraph D').IsWalk (fun _ => True) x y q ∧
+      (distanceGraph D').walkWeight q ≤ (distanceGraph D).walkWeight p := by
+  induction p generalizing x with
+  | nil => exact ⟨[], hp, le_rfl⟩
+  | cons e p ih =>
+    obtain ⟨rfl, -, hp⟩ := hp
+    obtain ⟨q, hq, hqp⟩ := ih hp
+    have he := h e.val.1 e.val.2
+    refine ⟨⟨e.val, ne_top_of_le_ne_top e.property he⟩ :: q, ⟨rfl, trivial, hq⟩, ?_⟩
+    rw [ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons]
+    refine add_le_add (WithTop.coe_le_coe.mp ?_) hqp
+    simpa only [coe_distanceGraph_weight] using he
+
+variable [DecidableEq V] {a b : V} {c : WithTop G}
+
+/-- **Shortest distances after tightening one arc**: if the arc from `a` to `b` is tightened to `c`
+and this closes no negative cycle, then the new distance from `i` to `j` is the old one or the
+length of the way through the arc, whichever is smaller. -/
+theorem IsShortestDistanceMatrix.tightenArc (hd : IsShortestDistanceMatrix D d)
+    (hc : 0 ≤ c + d b a) :
+    IsShortestDistanceMatrix (tightenArc D a b c)
+      fun i j => min (d i j) (d i a + c + d b j) := by
+  have he := hd.toIsDistanceMatrix.min_add_add hc
+  have hle := le_tightenArc_iff.mpr
+    ⟨fun i j => (min_le_left _ (d i a + c + d b j)).trans (hd.le i j),
+      (min_le_right (d a b) _).trans_eq (by rw [hd.self, hd.self, zero_add, add_zero])⟩
+  refine ⟨he, hle, fun i j w hw => ?_⟩
+  -- A walk that is no longer than the new distance attains it.
+  suffices ∃ p, (distanceGraph (ShortestPaths.tightenArc D a b c)).IsWalk (fun _ => True) i j p ∧
+      (distanceGraph (ShortestPaths.tightenArc D a b c)).walkWeight p ≤ w by
+    obtain ⟨p, hp, hpw⟩ := this
+    exact ⟨p, hp, hpw.antisymm (by exact_mod_cast hw.symm.trans_le (he.le_walkWeight hle hp))⟩
+  have old {x y : V} {v : G} (h : d x y = v) :
+      ∃ p, (distanceGraph (ShortestPaths.tightenArc D a b c)).IsWalk (fun _ => True) x y p ∧
+        (distanceGraph (ShortestPaths.tightenArc D a b c)).walkWeight p ≤ v := by
+    obtain ⟨p, hp, hpv⟩ := hd.walk x y v h
+    exact hpv ▸ exists_isWalk_walkWeight_le (tightenArc_le D a b c) hp
+  rcases min_choice (d i j) (d i a + c + d b j) with h | h <;> rw [h] at hw
+  · exact old hw
+  · obtain ⟨_, v, huc, hv, rfl⟩ := WithTop.add_eq_coe.mp hw
+    obtain ⟨u, c, hu, rfl, rfl⟩ := WithTop.add_eq_coe.mp huc.symm
+    obtain ⟨p, hp, hpu⟩ := old hu.symm
+    obtain ⟨q, hq, hqv⟩ := old hv.symm
+    have hab := tightenArc_apply_le D a b (c : WithTop G)
+    refine ⟨p ++ ⟨(a, b), ne_top_of_le_ne_top WithTop.coe_ne_top hab⟩ :: q,
+      hp.append ⟨rfl, trivial, hq⟩, ?_⟩
+    rw [ArcGraph.walkWeight_append, ArcGraph.walkWeight_cons, add_assoc]
+    exact add_le_add hpu (add_le_add ((WithTop.untop_le_iff _).mpr hab) hqv)
+
+/-- Tightening the arc from `a` to `b` to `c` leaves a graph with shortest distances exactly when
+the arc closes no negative cycle with a shortest way back. -/
+theorem IsShortestDistanceMatrix.exists_tightenArc_iff (hd : IsShortestDistanceMatrix D d) :
+    (∃ e, IsShortestDistanceMatrix (ShortestPaths.tightenArc D a b c) e) ↔ 0 ≤ c + d b a := by
+  refine ⟨fun ⟨e, he⟩ => ?_, fun hc => ⟨_, hd.tightenArc hc⟩⟩
+  obtain ⟨hD, hab⟩ := le_tightenArc_iff.mp he.le
+  calc 0 = e a a := (he.self a).symm
+    _ ≤ e a b + e b a := he.tri a a b
+    _ ≤ c + d b a := add_le_add hab (he.le_of_isRealizedByWalks hD hd.walk b a)
+
+end TightenArc
 
 /-- The differences of a potential are distances. -/
 theorem isDistanceMatrix_sub [AddCommGroup G] [LinearOrder G] (s : V → G) :

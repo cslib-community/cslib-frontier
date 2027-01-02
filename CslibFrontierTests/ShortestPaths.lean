@@ -17,6 +17,9 @@ Kernel-checked runs of:
 * Certifying Bellman–Ford (`ArcGraph.findNegCycleOrPotential`) on boundary multigraphs: a feasible
   graph with a negative edge, a negative 2-cycle, parallel arcs between the same endpoints, and a
   negative self-loop;
+* `IsShortestDistanceMatrix.tightenArc` on a zero-weight cycle, a negative cycle, unreachable
+  vertices, self-loops, infinite bounds, and weights without cancellation on infinitely many
+  vertices;
 * `close` and its materialized `@[csimp]` replacement `closeImpl` across empty pivot lists,
   negative-cycle stops, duplicate and partial pivot lists (exercising off-pivot replay and
   coincidental pivot row/column matches with distinct direct entries), a non-monotone linearly
@@ -142,6 +145,62 @@ example :
     (testGraph (Fin 1)).findNegCycleOrPotential (List.finRange 1) [⟨0, 0, -1⟩] =
       Sum.inl [⟨0, 0, -1⟩] := by
   decide +kernel
+
+/-! ### Tightening one arc of a distance matrix -/
+
+/-- Shortest distances with negative entries. Nothing leads to or from vertex `3`. -/
+private def tightenD : Fin 4 → Fin 4 → WithTop ℤ :=
+  ![![0, 2, 5, ⊤], ![-1, 0, 3, ⊤], ![-4, -2, 0, ⊤], ![⊤, ⊤, ⊤, 0]]
+
+private theorem isShortestDistanceMatrix_tightenD : IsShortestDistanceMatrix tightenD tightenD := by
+  have h := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr (ks := List.finRange 4) (by simp)
+    (close_eq_inr_self (D := tightenD) (by decide +kernel) _)
+  rwa [show zeroDiag tightenD = tightenD by decide +kernel] at h
+
+/-- Lowering `0 → 1` to `1` closes a cycle of weight `0` and shortens three distances. -/
+example : IsShortestDistanceMatrix (tightenArc tightenD 0 1 1)
+    ![![0, 1, 4, ⊤], ![-1, 0, 3, ⊤], ![-4, -3, 0, ⊤], ![⊤, ⊤, ⊤, 0]] := by
+  convert isShortestDistanceMatrix_tightenD.tightenArc (a := 0) (b := 1) (c := 1)
+    (by decide +kernel) using 1
+  decide +kernel
+
+/-- Lowering it to `0` closes a negative cycle. -/
+example : ¬∃ e, IsShortestDistanceMatrix (tightenArc tightenD 0 1 0) e := by
+  rw [isShortestDistanceMatrix_tightenD.exists_tightenArc_iff]
+  decide +kernel
+
+/-- A first arc out of the isolated vertex `3` makes the other vertices reachable from it. -/
+example : IsShortestDistanceMatrix (tightenArc tightenD 3 0 (-7))
+    ![![0, 2, 5, ⊤], ![-1, 0, 3, ⊤], ![-4, -2, 0, ⊤], ![-7, -5, -2, 0]] := by
+  convert isShortestDistanceMatrix_tightenD.tightenArc (a := 3) (b := 0) (c := -7)
+    (by decide +kernel) using 1
+  decide +kernel
+
+/-- A self-loop is allowed exactly when its weight is not negative. -/
+example (i : Fin 4) (c : WithTop ℤ) :
+    (∃ e, IsShortestDistanceMatrix (tightenArc tightenD i i c) e) ↔ 0 ≤ c := by
+  rw [isShortestDistanceMatrix_tightenD.exists_tightenArc_iff,
+    isShortestDistanceMatrix_tightenD.self, add_zero]
+
+/-- A redundant bound, here `⊤` or a direct arc longer than the distance, changes no distance. -/
+example : ∀ c ∈ [⊤, 9], IsShortestDistanceMatrix (tightenArc tightenD 0 2 c) tightenD := by
+  intro c hc
+  convert isShortestDistanceMatrix_tightenD.tightenArc (a := 0) (b := 2) (c := c)
+    (by revert c; decide +kernel) using 1
+  revert c
+  decide +kernel
+
+/-- Infinitely many vertices, and weights in `WithTop ℤ`, which do not cancel: one arc in a graph
+without arcs. The weight `c` may be the largest weight or `⊤`, which means no arc. -/
+example (c : WithTop (WithTop ℤ)) :
+    IsShortestDistanceMatrix (tightenArc (fun _ _ : ℤ => ⊤) 0 1 c) fun i j =>
+      min (if i = j then 0 else ⊤) ((if i = 0 then 0 else ⊤) + c + if 1 = j then 0 else ⊤) := by
+  refine IsShortestDistanceMatrix.tightenArc (d := fun i j => if i = j then 0 else ⊤)
+    ⟨⟨by simp, fun i j k => ?_⟩, fun _ _ => le_top, fun i j w hw => ⟨[], ?_⟩⟩ (by simp)
+  · by_cases hik : i = k <;> by_cases hkj : k = j <;> simp [hik, hkj]
+  · by_cases hij : i = j
+    · exact ⟨hij, WithTop.coe_injective ((ite_eq_left hij).symm.trans hw)⟩
+    · simp [hij] at hw
 
 /-! ### Materialized `closeImpl` correctness and boundary regressions -/
 

@@ -408,6 +408,14 @@ private theorem isMinCut_minCut : (vertexSplitNetwork G Z A B).IsMinCut (minCut 
     (N := (vertexSplitNetwork G Z A B).reindex (SplitNode.equivFin n)) reindex_s_ne_t
   exact Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hmin
 
+/-- The pure algorithm's separator size is the capacity of any minimum cut of its split network. -/
+theorem minSeparator_length_sep_eq_cutCapacity {S : Finset (SplitNode n)}
+    (hS : (vertexSplitNetwork G Z A B).IsMinCut S) :
+    (minSeparator G Z A B).sep.length = (vertexSplitNetwork G Z A B).cutCapacity S := by
+  change (separatorOfCut Z (minCut G Z A B)).sep.length = _
+  rw [separatorOfCut_length_sep_eq_cutCapacity isMinCut_minCut]
+  exact le_antisymm (isMinCut_minCut.2 _ hS.1) (hS.2 _ isMinCut_minCut.1)
+
 variable (G Z A B)
 
 /-- The separator has no repetitions. -/
