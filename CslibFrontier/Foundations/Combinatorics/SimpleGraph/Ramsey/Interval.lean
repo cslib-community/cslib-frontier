@@ -21,8 +21,8 @@ import CslibFrontier.Foundations.Combinatorics.SimpleGraph.IndepNum
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fin.Tuple.Sort
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -351,22 +351,11 @@ private theorem sq_card_le_maxIndepCard_mul_two_edges_add_card {V : Type*} [Fint
     dsimp only [a]
     exact_mod_cast hnat
   have hcs : ((Fintype.card V : ℚ)) ^ 2 ≤ (∑ u : V, a u) * (∑ v : V, (a v)⁻¹) := by
-    have hnn : (0 : ℚ) ≤ ∑ u : V, ∑ v : V, (a u - a v) ^ 2 / (a u * a v) :=
-      Finset.sum_nonneg fun u _ => Finset.sum_nonneg fun v _ =>
-        div_nonneg (sq_nonneg _) (mul_pos (ha_pos u) (ha_pos v)).le
-    have hterm : ∀ u v : V, (a u - a v) ^ 2 / (a u * a v) = a u * (a v)⁻¹ + a v * (a u)⁻¹ - 2 :=
-      fun u v => by
-        have hu := (ha_pos u).ne'
-        have hv := (ha_pos v).ne'
-        field_simp
-        ring
-    have hexp : (∑ u : V, ∑ v : V, (a u - a v) ^ 2 / (a u * a v)) =
-        2 * ((∑ u : V, a u) * (∑ v : V, (a v)⁻¹) - ((Fintype.card V : ℚ)) ^ 2) := by
-      simp_rw [hterm, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum,
-        ← Finset.sum_mul, ← Finset.mul_sum]
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      ring
-    linarith
+    simpa only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one] using
+      Finset.sum_sq_le_sum_mul_sum_of_sq_le_mul Finset.univ
+        (r := fun _ : V => (1 : ℚ)) (f := a) (g := fun v => (a v)⁻¹)
+        (fun u _ => (ha_pos u).le) (fun v _ => inv_nonneg.mpr (ha_pos v).le)
+        (fun v _ => by rw [one_pow, mul_inv_cancel₀ (ha_pos v).ne'])
   have hq : ((Fintype.card V : ℚ)) ^ 2 ≤
       (maxIndepCard H : ℚ) * (2 * H.edgeFinset.card + Fintype.card V : ℚ) :=
     hcs.trans ((mul_le_mul_of_nonneg_left (caro_wei_le_maxIndepCard H)
