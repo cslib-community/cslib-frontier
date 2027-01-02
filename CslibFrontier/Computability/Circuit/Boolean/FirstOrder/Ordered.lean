@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.FirstOrder
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
 /-!
 # Canonical ordered first-order model checking in constant depth
@@ -150,7 +148,7 @@ theorem size_toUnbounded_le (e : Atom L n ≃ Fin N) {k : ℕ}
   | falsum | equal => simp [toUnbounded, foSize]
   | rel R ts => rcases R with R | (_ | _) <;> simp [toUnbounded, foSize]
   | imp φ ψ ihφ ihψ => exact size_imp_le (ihφ xs) (ihψ xs)
-  | all φ ih => exact size_all_le (foSize_pos φ) fun a => ih _
+  | all φ ih => exact size_all_le fun i => ih _
 
 /-- The number of input leaves is polynomial in the universe size. -/
 theorem leafSize_toUnbounded_le (e : Atom L n ≃ Fin N) {k : ℕ}
