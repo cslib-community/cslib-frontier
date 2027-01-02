@@ -24,7 +24,7 @@ register_result "query-complexity-degree-separation" where
   topic := "query complexity"
   sources := [
     { paper := NisanWigderson1995,
-      theorem := "Kushilevitz's six-variable function and its recursive separation",
+      theorem := "Kushilevitz's six-variable function and its recursive degree exponent",
       locator := "Section 2, proof of Lemma 1, footnote 1, author-hosted PDF p. 5" },
     { paper := ODonnell2014,
       theorem := "Chapter 1, Exercise 1.1(n) and Notes (base 6-variable hemi-icosahedron \
@@ -63,6 +63,7 @@ register_result "query-complexity-degree-separation" where
     DecisionTree.complexity (kushilevitzIter t) = 6 ^ t, degree (kushilevitzIter t) = 3 ^ t, \
     and (DecisionTree.complexity (kushilevitzIter t) : ℝ) = (degree (kushilevitzIter t) : ℝ) ^ \
     log₃ 6 for all t : ℕ. NisanWigderson1995 footnote 1 gives the base polynomial, full \
-    sensitivity at zero, and the recursive exponent log₆ 3 for degree in terms of depth. \
-    Lean gives exact degree and depth at each iteration and writes the power relation with \
-    depth on the left. Communication-complexity log-rank corollaries are not included."
+    sensitivity at zero, and the recursive exponent log₆ 3 for degree in terms of input \
+    length. Full sensitivity makes depth equal to input length for this family; Lean proves \
+    the exact equalities and inverts the exponent. Communication-complexity log-rank \
+    corollaries are not included."

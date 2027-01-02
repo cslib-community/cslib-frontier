@@ -20,7 +20,8 @@ import CslibFrontier.Foundations.Data.Nat.LogTwoRpow
 This file formalizes Kushilevitz's superlinear separation between deterministic decision tree
 complexity `DecisionTree.complexity` and real polynomial degree `QueryComplexity.degree`.
 [NisanWigderson1995], Section 2, proof of Lemma 1, footnote 1 (author PDF p. 5), gives the
-six-variable function and the exponent obtained by iterating it.
+six-variable function and the recursive exponent relating degree to input length. Full
+sensitivity at zero makes the decision-tree complexity equal the input length for this family.
 
 ## Construction
 
@@ -261,10 +262,11 @@ theorem degree_kushilevitzIter (t : ℕ) :
   simpa only [kushilevitzIter_extendThree, degree_threshold_one_right] using
     degree_le_iff_mem_lowDegree.2 hcomp
 
-/-- **Nisan–Wigderson / Kushilevitz exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
+/-- **Kushilevitz's exact `log₃ 6 ≈ 1.6309` query-vs-degree separation**:
 for every `t : ℕ`, `DecisionTree.complexity (kushilevitzIter t) = (degree (kushilevitzIter t)) ^
-log₃ 6`. [NisanWigderson1995], footnote 1, gives the exponent in the inverse direction, from
-decision-tree complexity to degree. -/
+log₃ 6`. [NisanWigderson1995], footnote 1, gives the degree exponent `log₆ 3` in terms of
+input length. Full sensitivity at zero identifies that length with decision-tree complexity,
+so the exponent can be inverted here. -/
 theorem complexity_eq_degree_rpow_kushilevitzIter (t : ℕ) :
     (DecisionTree.complexity (kushilevitzIter t) : ℝ) =
       (degree (kushilevitzIter t) : ℝ) ^ Real.logb 3 6 := by
