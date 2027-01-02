@@ -17,18 +17,20 @@ public import CslibFrontier.Probability.MarkovChain.Matching.MonomerDimer
 This module constructs the deterministic canonical paths of [JerrumSinclair1989], Section 4
 (pp. 1164-1166), between any two matchings `I, F : GraphMatching G` of a finite simple graph `G`
 equipped with a linear order on `V`. Building on
-`CslibFrontier.Probability.MarkovChain.Matching.AlternatingPaths`, it defines
-`orderedNontrivSymmDiffComps`, `unwindFFirstSets`, `unwindCompSets`, and
-`monomerDimerCanonicalPath`, and proves walk connectivity (`isWalk_monomerDimerCanonicalPath`),
-simplicity (`nodup_monomerDimerCanonicalPath`), the length bound `≤ min |V| |E|`
-(`length_monomerDimerCanonicalPath_le`), and step classification (`canonicalPath_step_spec`).
+`CslibFrontier.Probability.MarkovChain.Matching.AlternatingPaths`, it orders the nontrivial
+connected components of `I ∆ F` (`orderedNontrivSymmDiffComps`), unwinds each component locally
+to define `monomerDimerCanonicalPath`, and proves walk connectivity
+(`isWalk_monomerDimerCanonicalPath`), simplicity (`nodup_monomerDimerCanonicalPath`), the length
+bound `≤ min |V| |E|` (`length_monomerDimerCanonicalPath_le`), and step classification
+(`canonicalPath_step_spec`).
 
 ## Main definitions
 
 * `Cslib.Probability.MarkovChain.orderedNontrivSymmDiffComps`,
-  `Cslib.Probability.MarkovChain.unwindFFirstSets`,
-  `Cslib.Probability.MarkovChain.unwindCompSets`,
+  `Cslib.Probability.MarkovChain.flipCompSet`,
+  `Cslib.Probability.MarkovChain.toGraphMatching`,
   `Cslib.Probability.MarkovChain.monomerDimerCanonicalPath`,
+  `Cslib.Probability.MarkovChain.ShiftStepKind`,
   `Cslib.Probability.MarkovChain.CanonicalPathStepSpec`.
 
 ## Main results
@@ -58,18 +60,15 @@ section Utilities
 
 variable {V : Type*} [DecidableEq V]
 
-/-- Even-indexed consecutive edges `s(w_0, w_1), s(w_2, w_3), ...` of a vertex list. -/
-@[expose] def altEvenEdges : List V → Finset (Sym2 V)
+private def altEvenEdges : List V → Finset (Sym2 V)
   | u :: v :: rest => insert s(u, v) (altEvenEdges rest)
   | _ => ∅
 
-/-- Odd-indexed consecutive edges `s(w_1, w_2), s(w_3, w_4), ...` of a vertex list. -/
-@[expose] def altOddEdges : List V → Finset (Sym2 V)
+private def altOddEdges : List V → Finset (Sym2 V)
   | _ :: v :: w :: rest => insert s(v, w) (altOddEdges (w :: rest))
   | _ => ∅
 
-/-- `listEdges vs` decomposes into its even-indexed and odd-indexed edges. -/
-theorem listEdges_eq_even_union_odd :
+private theorem listEdges_eq_even_union_odd :
     ∀ (vs : List V), listEdges vs = altEvenEdges vs ∪ altOddEdges vs
   | [] => by simp [listEdges, altEvenEdges, altOddEdges]
   | [_] => by simp [listEdges, altEvenEdges, altOddEdges]
@@ -81,8 +80,7 @@ theorem listEdges_eq_even_union_odd :
     simp only [Finset.mem_insert, Finset.mem_union]
     tauto
 
-/-- Every vertex of an edge in `altEvenEdges vs` lies in `vs`. -/
-theorem altEvenEdges_subset_mem {vs : List V} {e : Sym2 V} (he : e ∈ altEvenEdges vs) :
+private theorem altEvenEdges_subset_mem {vs : List V} {e : Sym2 V} (he : e ∈ altEvenEdges vs) :
     ∀ v ∈ e, v ∈ vs := by
   match vs with
   | [] | [_] => simp [altEvenEdges] at he
@@ -94,8 +92,7 @@ theorem altEvenEdges_subset_mem {vs : List V} {e : Sym2 V} (he : e ∈ altEvenEd
     · intro x hx
       exact List.mem_cons_of_mem u (List.mem_cons_of_mem v (altEvenEdges_subset_mem h x hx))
 
-/-- Every vertex of an edge in `altOddEdges vs` lies in `vs.tail`. -/
-theorem altOddEdges_subset_tail {vs : List V} {e : Sym2 V} (he : e ∈ altOddEdges vs) :
+private theorem altOddEdges_subset_tail {vs : List V} {e : Sym2 V} (he : e ∈ altOddEdges vs) :
     ∀ v ∈ e, v ∈ vs.tail := by
   match vs with
   | [] | [_] | [_, _] => simp [altOddEdges] at he
@@ -107,8 +104,7 @@ theorem altOddEdges_subset_tail {vs : List V} {e : Sym2 V} (he : e ∈ altOddEdg
     · intro x hx
       exact List.mem_cons_of_mem v (List.mem_cons_of_mem w (altOddEdges_subset_tail h x hx))
 
-/-- Even and odd edges of an `F`-first alternating list lie in `F \ I` and `I \ F` respectively. -/
-theorem altEven_odd_subset_of_isAltVertexList {I F : Finset (Sym2 V)} :
+private theorem altEven_odd_subset_of_isAltVertexList {I F : Finset (Sym2 V)} :
     ∀ {ws : List V}, IsAltVertexList I F false ws →
       altEvenEdges ws ⊆ F \ I ∧ altOddEdges ws ⊆ I \ F
   | [], _ => ⟨Finset.empty_subset _, Finset.empty_subset _⟩
@@ -117,12 +113,6 @@ theorem altEven_odd_subset_of_isAltVertexList {I F : Finset (Sym2 V)} :
   | _ :: _ :: _ :: _, ⟨huv, hvw, hrest⟩ => by
     have ⟨he, ho⟩ := altEven_odd_subset_of_isAltVertexList hrest
     exact ⟨Finset.insert_subset_iff.mpr ⟨huv, he⟩, Finset.insert_subset_iff.mpr ⟨hvw, ho⟩⟩
-
-private theorem isWalk_append {S : Type*} {es₁ es₂ : List (S × S)} {x y z : S}
-    (h1 : IsWalk es₁ x y) (h2 : IsWalk es₂ y z) : IsWalk (es₁ ++ es₂) x z := by
-  induction es₁ generalizing x with
-  | nil => exact h1 ▸ h2
-  | cons e rest ih => exact ⟨h1.1, ih h1.2⟩
 
 /-- Union of two vertex-disjoint edge matchings is an edge matching. -/
 theorem isEdgeMatching_union_disjoint [Fintype V] {G : SimpleGraph V} [DecidableRel G.Adj]
@@ -189,9 +179,7 @@ theorem orderedNontrivSymmDiffComps_spec [Fintype V] [LinearOrder V] (D : Finset
       exact ⟨Q.min' (Finset.card_pos.mp (by omega)),
         Finset.mem_image.mpr ⟨⟨Q, hQnt⟩, Finset.mem_attach _ _, rfl⟩, hgen Q hQnt⟩
 
-/-- Every edge in `I ∆ F` lies in `edgesWithin (I ∆ F) Q` for some component `Q` in
-`orderedNontrivSymmDiffComps (I ∆ F)`. -/
-theorem exists_comp_of_mem_symmDiff [Fintype V] [LinearOrder V]
+private theorem exists_comp_of_mem_symmDiff [Fintype V] [LinearOrder V]
     {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : Finset (Sym2 V)} (hI : IsEdgeMatching G I) (hF : IsEdgeMatching G F)
     {e : Sym2 V} (he : e ∈ symmDiff I F) :
@@ -214,10 +202,7 @@ section UnwindFFirst
 
 variable {V : Type*} [Fintype V] [DecidableEq V]
 
-/-- Unwind an `F`-first alternating vertex sequence `[w₀, w₁, ..., w_m]` starting from edge set
-`M`: triples `(w₀, w₁, w₂)` execute a Type 0 shift replacing `s(w₁, w₂)` with `s(w₀, w₁)`, and a
-final pair `[w₀, w₁]` executes a Type 2 addition of `s(w₀, w₁)`. -/
-@[expose] def unwindFFirstSets (M : Finset (Sym2 V)) :
+private def unwindFFirstSets (M : Finset (Sym2 V)) :
     List V → List (Finset (Sym2 V) × Finset (Sym2 V))
   | w₀ :: w₁ :: w₂ :: rest =>
     let M' := insert s(w₀, w₁) (M.erase s(w₁, w₂))
@@ -423,9 +408,7 @@ private theorem unwindFFirstSets_pair_spec {G : SimpleGraph V} [DecidableRel G.A
     insertMatching_val ⟨M, hM⟩ h01G hinc ▸ (insertMatching ⟨M, hM⟩ h01G hinc).property
   exact ⟨hnot, hinc, hM', hsd⟩
 
-/-- Walk connectivity, matching preservation, and exact Type 2 / Type 0 step classification for
-`unwindFFirstSets`. -/
-theorem isWalk_unwindFFirstSets {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem isWalk_unwindFFirstSets {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : Finset (Sym2 V)} (hF : IsEdgeMatching G F) :
     ∀ (ws : List V) (M : Finset (Sym2 V)),
       ws.Nodup → IsAltVertexList I F false ws → IsEdgeMatching G M →
@@ -479,10 +462,7 @@ theorem isWalk_unwindFFirstSets {G : SimpleGraph V} [DecidableRel G.Adj]
       · exact Or.inr ⟨r + 2, by simpa using hr, Finset.mem_insert_of_mem he,
           Finset.mem_insert_of_mem he', hnot, hmem', hinc_e, ht2_eq⟩
 
-/-- Local complementary matching property for every Type 0 transition along `unwindFFirstSets`:
-the complement of `(t.1 ∪ t.2)` inside `listEdges ws` is a valid edge matching of `G` leaving
-`ws[0]` unmatched. -/
-theorem unwindFFirstSets_comp_matching {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem unwindFFirstSets_comp_matching {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : Finset (Sym2 V)} (hI : IsEdgeMatching G I) (hF : IsEdgeMatching G F) :
     ∀ (ws : List V) (M : Finset (Sym2 V)),
       ws.Nodup → IsAltVertexList I F false ws → IsEdgeMatching G M →
@@ -536,8 +516,7 @@ variable {V : Type*} [Fintype V] [DecidableEq V] [LinearOrder V]
     Finset (Sym2 V) :=
   symmDiff M (edgesWithin (symmDiff I F) Q)
 
-/-- Canonical unwinding of a single nontrivial component `Q` of `I ∆ F` starting from `M`. -/
-def unwindCompSets (I F : Finset (Sym2 V)) (Q : Finset V) (M : Finset (Sym2 V)) :
+private def unwindCompSets (I F : Finset (Sym2 V)) (Q : Finset V) (M : Finset (Sym2 V)) :
     List (Finset (Sym2 V) × Finset (Sym2 V)) :=
   match symmDiffCompVertices I F Q with
   | v₀ :: v₁ :: rest =>
@@ -548,20 +527,6 @@ def unwindCompSets (I F : Finset (Sym2 V)) (Q : Finset V) (M : Finset (Sym2 V)) 
     else
       unwindFFirstSets M (v₀ :: v₁ :: rest)
   | _ => []
-
-/-- Unfolding equation for `unwindCompSets`. -/
-theorem unwindCompSets_eq (I F : Finset (Sym2 V)) (Q : Finset V) (M : Finset (Sym2 V)) :
-    unwindCompSets I F Q M =
-      match symmDiffCompVertices I F Q with
-      | v₀ :: v₁ :: rest =>
-        if symmDiffCompEndpoints I F Q = ∅ then
-          (M, M.erase s(v₀, v₁)) :: unwindFFirstSets (M.erase s(v₀, v₁)) (v₁ :: rest ++ [v₀])
-        else if s(v₀, v₁) ∈ I then
-          (M, M.erase s(v₀, v₁)) :: unwindFFirstSets (M.erase s(v₀, v₁)) (v₁ :: rest)
-        else
-          unwindFFirstSets M (v₀ :: v₁ :: rest)
-      | _ => [] := by
-  rfl
 
 private def unwindCompList (I F : Finset (Sym2 V)) :
     List (Finset V) → Finset (Sym2 V) → List (Finset (Sym2 V) × Finset (Sym2 V))
@@ -691,7 +656,7 @@ theorem flipComps_isEdgeMatching {G : SimpleGraph V} [DecidableRel G.Adj]
           ((Finset.mem_filter.mp he2).2 u (Sym2.mem_mk_left _ _))
       grind
     rw [hbi, ← symmDiff_assoc, ← symmDiff_assoc]
-    exact ⟨by simpa [hsd_eq] using hfl.1, by simpa [hsd_eq] using hfl.2⟩
+    exact ⟨by simpa [hsd_eq] using hfl.isMatching₁, by simpa [hsd_eq] using hfl.isMatching₂⟩
 
 omit [LinearOrder V] in
 /-- After flipping a set `D` of components disjoint from `Q`, the resulting matching contains
@@ -716,14 +681,11 @@ theorem not_touch_of_flipComps_sdiff {G : SimpleGraph V} [DecidableRel G.Adj]
     by_cases hsd : e ∈ symmDiff I F
     · have heQ : ∀ x ∈ e, x ∈ Q := by
         induction e using Sym2.ind with | _ x y =>
-        have hxy : x ≠ y := (Finset.mem_symmDiff.mp hsd).elim
-          (fun h => G.ne_of_adj (SimpleGraph.mem_edgeFinset.mp (hI.1 h.1)))
-          (fun h => G.ne_of_adj (SimpleGraph.mem_edgeFinset.mp (hF.1 h.1)))
         intro z hz
         rcases Sym2.mem_iff.mp hve with rfl | rfl <;> rcases Sym2.mem_iff.mp hz with rfl | rfl
         · exact hvQ
-        · exact symmDiffCompsOf_closed hQ hvQ hsd hxy
-        · exact symmDiffCompsOf_closed hQ hvQ (by simpa [Sym2.eq_swap] using hsd) hxy.symm
+        · exact symmDiffCompsOf_closed hQ hvQ hsd
+        · exact symmDiffCompsOf_closed hQ hvQ (by simpa [Sym2.eq_swap] using hsd)
         · exact hvQ
       have hnotD : e ∉ D.biUnion fun Q' => edgesWithin (symmDiff I F) Q' := fun hbi => by
         obtain ⟨Q', hQ'D, heQ'⟩ := Finset.mem_biUnion.mp hbi
@@ -805,7 +767,7 @@ private theorem symmDiffCompVertices_cycle_rot_spec {G : SimpleGraph V} [Decidab
     h01_not_ws,
     lt_of_le_of_ne (hmin ▸ Finset.min'_le Q v₁ (htoFin ▸ List.mem_toFinset.mpr (by simp)))
       (fun h => hnd0.1 (h ▸ List.mem_cons_self)),
-    edgesWithin_eq_listEdges_cycle hI hF hQ hE h2 hcv⟩
+    edgesWithin_eq_listEdges_cycle hI hF hQ hE hcv⟩
 
 omit [LinearOrder V] in
 private theorem altOddEdges_subset_and_disj
@@ -991,9 +953,7 @@ private theorem unwindCompSets_openPath_I_spec {G : SimpleGraph V} [DecidableRel
         (fun _ hf => (Finset.mem_symmDiff.mp hf).elim (fun h => h.1)
           (fun h => (Finset.mem_inter.mp h.1).2)) (fun f hf => hfree (by simp) f hf)⟩⟩
 
-/-- Walk connectivity and step specification for unwinding any nontrivial component `Q` of
-`I ∆ F`. -/
-theorem unwindCompSets_spec {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem unwindCompSets_spec {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F M₀ : Finset (Sym2 V)} (hI : IsEdgeMatching G I) (hF : IsEdgeMatching G F)
     {Q : Finset V} (hQ : Q ∈ symmDiffCompsOf (symmDiff I F)) (h2 : 2 ≤ Q.card)
     (hM₀ : IsEdgeMatching G M₀) (hsubI : edgesWithin (I \ F) Q ⊆ M₀)

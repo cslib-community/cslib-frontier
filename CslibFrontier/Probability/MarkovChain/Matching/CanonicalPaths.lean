@@ -17,15 +17,23 @@ import Mathlib.Tactic.Ring
 /-!
 # Canonical paths and rapid mixing for the monomer-dimer chain (Jerrum and Sinclair, 1989)
 
-This module proves the conductance, spectral-gap, and polynomial mixing-time bounds of
-[JerrumSinclair1989], Section 4 (pp. 1164-1166), for the monomer-dimer Markov chain
+This module proves the canonical-path weight bound, conductance, spectral-gap, and mixing-time
+bounds of [JerrumSinclair1989], Section 4 (pp. 1164-1166), for the monomer-dimer Markov chain
 (`CslibFrontier.Probability.MarkovChain.Matching.MonomerDimer`) on any finite simple graph `G`
 with positive edge weights `c : Sym2 V → ℝ`. Building on `monomerDimerCanonicalPath` in
 `CslibFrontier.Probability.MarkovChain.Matching.CanonicalPaths.Walk`, we define the injective
-complementary matching encoding `monomerDimerCanonicalEncoding`, prove JS89 Eq. (13)
-(`monomerDimerCanonicalPaths_weight_le`), and eliminate the auxiliary vertex ordering via
-`Fintype.equivFin V` to obtain JS89 Theorem 4.2 conductance lower bounds (`1 / (4 |E| C_max²)` and
-`1 / (8 |E| C_max²)`), spectral-gap bounds, and polynomial lazy mixing time.
+complementary matching encoding `monomerDimerCanonicalEncoding`, prove JS89 Eq. (13) for the
+non-lazy base-chain ergodic flow (`monomerDimerCanonicalPaths_weight_le`), and eliminate the
+auxiliary vertex ordering via `Fintype.equivFin V` to obtain JS89 Theorem 4.2's conductance lower
+bound `1 / (8 |E| C_max²)` for the lazy chain (`conductance_monomerDimerChain_ge`), the
+corresponding non-lazy base-chain variant `1 / (4 |E| C_max²)`
+(`conductance_monomerDimerBaseChain_ge`), canonical-paths spectral-gap lower bounds, and a
+lazy mixing-time upper bound (`mixingTime_monomerDimerChain_le`).
+
+The mixing-time upper bound in `mixingTime_monomerDimerChain_le` is polynomial in `|V|`, `|E|`,
+numeric `C_max = maxEdgeWeight G c`, `log((1 + C_max) / minEdgeWeight G c)`, and `log(1 / ε)`:
+polynomial dependence on numeric `C_max` alone does not yield bit-polynomial runtime for arbitrary
+binary-encoded edge weights.
 
 ## Main definitions
 
@@ -37,12 +45,15 @@ complementary matching encoding `monomerDimerCanonicalEncoding`, prove JS89 Eq. 
 * `Cslib.Probability.MarkovChain.injOn_monomerDimerCanonicalEncoding`,
   `Cslib.Probability.MarkovChain.monomerDimerCanonicalPaths_weight_le`: encoding injectivity and
   JS89 Eq. (13) weight bound.
-* `Cslib.Probability.MarkovChain.conductance_monomerDimerBaseChain_ge`,
-  `Cslib.Probability.MarkovChain.conductance_monomerDimerChain_ge`,
-  `Cslib.Probability.MarkovChain.spectralGap_monomerDimerBaseChain_ge`,
+* `Cslib.Probability.MarkovChain.conductance_monomerDimerChain_ge`: JS89 Theorem 4.2 lazy
+  conductance lower bound `1 / (8 |E| C_max²)`.
+* `Cslib.Probability.MarkovChain.conductance_monomerDimerBaseChain_ge`: non-lazy base-chain
+  conductance variant `1 / (4 |E| C_max²)`.
+* `Cslib.Probability.MarkovChain.spectralGap_monomerDimerBaseChain_ge`,
   `Cslib.Probability.MarkovChain.spectralGap_monomerDimerChain_ge`,
-  `Cslib.Probability.MarkovChain.mixingTime_monomerDimerChain_le`: JS89 Theorem 4.2 conductance,
-  spectral-gap, and polynomial lazy mixing-time bounds.
+  `Cslib.Probability.MarkovChain.mixingTime_monomerDimerChain_le`: canonical-paths spectral-gap
+  bounds and lazy mixing-time bound (polynomial in `|V|`, `|E|`, numeric `C_max`,
+  `log((1 + C_max) / c_min)`, and `log(1 / ε)`).
 
 ## References
 
@@ -275,9 +286,8 @@ private theorem monomerDimerCanonicalEncoding_val {G : SimpleGraph V} [Decidable
     · exact encoding_valid_shift hQc h2 hsub hQnot hspec.outside heQ henot he'A hB hkind0
   exact ⟨hvalid, toGraphMatching_val hvalid⟩
 
-/-- On Type 1 (remove) and Type 2 (add) transitions along `monomerDimerCanonicalPath`, the
-complementary encoding equals `(I ∆ F) ∆ (t.1 ∪ t.2)`. -/
-theorem monomerDimerCanonicalEncoding_val_of_sdiff_empty {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem monomerDimerCanonicalEncoding_val_of_sdiff_empty {G : SimpleGraph V}
+    [DecidableRel G.Adj]
     {I F : GraphMatching G} {t : GraphMatching G × GraphMatching G}
     (ht : t ∈ monomerDimerCanonicalPath G I F)
     (h : t.1.val \ t.2.val = ∅ ∨ t.2.val \ t.1.val = ∅) :
@@ -455,12 +465,9 @@ private theorem type0_step_encoding_data {G : SimpleGraph V} [DecidableRel G.Adj
   · exact absurd (hB ▸ Finset.sdiff_eq_empty_iff_subset.mpr (Finset.subset_insert _ _)) hne1
   · have ⟨h12, h21⟩ := shift_sdiffs henot he'A hB
     have hmemQ : ∀ u ∈ Q, ∀ w, s(u, w) ∈ symmDiff I.val F.val →
-        s(u, w) ∈ edgesWithin (symmDiff I.val F.val) Q := fun u hu w hw => by
-      have huw : u ≠ w := (Finset.mem_symmDiff.mp hw).elim
-        (fun h => G.ne_of_adj (SimpleGraph.mem_edgeFinset.mp (I.property.1 h.1)))
-        (fun h => G.ne_of_adj (SimpleGraph.mem_edgeFinset.mp (F.property.1 h.1)))
-      exact Finset.mem_filter.mpr ⟨hw, fun x hx => (Sym2.mem_iff.mp hx).elim
-        (fun h => h ▸ hu) (fun h => h ▸ symmDiffCompsOf_closed hQc hu hw huw)⟩
+        s(u, w) ∈ edgesWithin (symmDiff I.val F.val) Q := fun u hu w hw =>
+      Finset.mem_filter.mpr ⟨hw, fun x hx => (Sym2.mem_iff.mp hx).elim
+        (fun h => h ▸ hu) (fun h => h ▸ symmDiffCompsOf_closed hQc hu hw)⟩
     rcases hkind with ⟨hEne, hle, hlt, _⟩ |
       ⟨hE0, he₀Q, he₀not, ⟨v₀, v₁, rest, hcv, he₀eq⟩, hle, hlt, _⟩
     · have hce := cycleEraseEdges_of_shift_open hQc hEne heQ h21
@@ -542,9 +549,7 @@ theorem symmDiff_eq_of_same_monomerDimerEncoding {G : SimpleGraph V} [DecidableR
     · rw [← Finset.insert_erase hm₁, ← Finset.insert_erase hm₂, ← hUe₁, ← hU₁, hU₂, hUe₂]
 
 omit [LinearOrder V] in
-/-- If two pairs of matchings have the same symmetric difference and agree on one edge of a
-connected component `Q`, then they agree on every edge of `Q`. -/
-theorem matchings_agree_on_comp_of_one_edge {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem matchings_agree_on_comp_of_one_edge {G : SimpleGraph V} [DecidableRel G.Adj]
     {I₁ F₁ I₂ F₂ : Finset (Sym2 V)} (hI₁ : IsEdgeMatching G I₁) (hF₁ : IsEdgeMatching G F₁)
     (hI₂ : IsEdgeMatching G I₂) (hF₂ : IsEdgeMatching G F₂)
     (hD : symmDiff I₁ F₁ = symmDiff I₂ F₂) {Q : Finset V}
@@ -619,9 +624,7 @@ private theorem list_append_cons_eq_left {α : Type*} :
     obtain ⟨rfl, htail⟩ := heq
     exact congrArg (List.cons y) (list_append_cons_eq_left (List.nodup_cons.mp hnd).2 htail)
 
-/-- Every transition along `monomerDimerCanonicalPath` flips at least one edge inside its active
-component `Q`, with every removed edge in `I` and every added edge outside `I`. -/
-theorem canonicalPath_step_sdiff_mem_I {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem canonicalPath_step_sdiff_mem_I {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : GraphMatching G} {Q : Finset V} {M₀ A B : Finset (Sym2 V)}
     (hs : CanonicalPathStepSpec G I.val F.val Q M₀ A B) :
     (∃ f₀ ∈ edgesWithin (symmDiff I.val F.val) Q, f₀ ∈ A \ B ∨ f₀ ∈ B \ A) ∧
@@ -730,9 +733,7 @@ theorem matchingWeight_mul_symmDiff_eq (c : Sym2 V → ℝ) {I F A : Finset (Sym
     _ = matchingWeight c A * matchingWeight c B := by
         rw [matchingWeight_eq_prod, matchingWeight_eq_prod, Finset.prod_union_inter]
 
-/-- Every transition `(A, B)` along a canonical path from `I` to `F` satisfies
-`I ∩ F ⊆ A ∪ B ⊆ I ∪ F`. -/
-theorem canonicalPath_step_union_bounds {G : SimpleGraph V} [DecidableRel G.Adj]
+private theorem canonicalPath_step_union_bounds {G : SimpleGraph V} [DecidableRel G.Adj]
     {I F : GraphMatching G} {pref : List (Finset V)} {Q : Finset V} {A B : Finset (Sym2 V)}
     (hspec : CanonicalPathStepSpec G I.val F.val Q
       (symmDiff I.val (pref.toFinset.biUnion fun Q' => edgesWithin (symmDiff I.val F.val) Q'))
@@ -851,7 +852,8 @@ private theorem monomerDimerCanonicalPaths_weight_le_shift (G : SimpleGraph V) [
 
 /-- **JS89 Eq. (13) pointwise weight inequality** ([JerrumSinclair1989], Section 4, p. 1165):
 every transition `t` along `monomerDimerCanonicalPath G I F` has strictly positive ergodic flow
-in `monomerDimerBaseChain` and satisfies `π(I) π(F) ≤ 2 |E| C_max² Q_0(t) π(σ_t(I, F))`. -/
+`Q_0(t)` in the non-lazy base chain `monomerDimerBaseChain` (twice the lazy chain's ergodic flow)
+and satisfies `π(I) π(F) ≤ 2 |E| C_max² Q_0(t) π(σ_t(I, F))`. -/
 theorem monomerDimerCanonicalPaths_weight_le (G : SimpleGraph V) [DecidableRel G.Adj]
     {c : Sym2 V → ℝ} (hc : ∀ e ∈ G.edgeFinset, 0 < c e) {I F : GraphMatching G}
     {t : GraphMatching G × GraphMatching G} (ht : t ∈ monomerDimerCanonicalPath G I F) :
@@ -895,7 +897,7 @@ theorem monomerDimerCanonicalPaths_weight_le (G : SimpleGraph V) [DecidableRel G
 
 end EncodingAndWeights
 
-/-! ### Conductance (JS89 Theorem 4.2), spectral gap, and polynomial lazy mixing time -/
+/-! ### Conductance (JS89 Theorem 4.2), spectral gap, and lazy mixing time -/
 
 section ConductanceAndMixing
 
@@ -968,8 +970,8 @@ private theorem sum_crossing_le_double_sum {S : Type*}
   exact le_mul_of_one_le_left (hw p hp)
     (Nat.one_le_cast.mpr (Finset.card_pos.mpr ⟨t, Finset.mem_filter.mpr ⟨ht, hpt⟩⟩))
 
-/-- **JS89 Theorem 4.2 conductance lower bound for the base monomer-dimer chain**
-([JerrumSinclair1989], Section 4, pp. 1164-1166): on any graph with at least one edge,
+/-- **Conductance lower bound for the non-lazy base monomer-dimer chain** (non-lazy variant of
+[JerrumSinclair1989], Section 4, Theorem 4.2, pp. 1164-1166): on any graph with at least one edge,
 `1 / (4 |E| C_max²) ≤ (monomerDimerBaseChain G c).conductance (monomerDimerGibbs G c hc)`. -/
 theorem conductance_monomerDimerBaseChain_ge {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {c : Sym2 V → ℝ}
@@ -1015,7 +1017,7 @@ theorem conductance_monomerDimerBaseChain_ge {V : Type*} [Fintype V] [DecidableE
   nlinarith
 
 /-- **JS89 Theorem 4.2 conductance lower bound for the lazy monomer-dimer chain**
-([JerrumSinclair1989], Section 4, pp. 1164-1166): on any graph with at least one edge,
+([JerrumSinclair1989], Section 4, Theorem 4.2, pp. 1164-1166): on any graph with at least one edge,
 `1 / (8 |E| C_max²) ≤ (monomerDimerChain G c).conductance (monomerDimerGibbs G c hc)`. -/
 theorem conductance_monomerDimerChain_ge {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {c : Sym2 V → ℝ}
@@ -1104,8 +1106,11 @@ theorem spectralGap_monomerDimerChain_ge {V : Type*} [Fintype V] [DecidableEq V]
   exact (le_of_eq (by ring)).trans
     (div_le_div_of_nonneg_right (spectralGap_monomerDimerBaseChain_ge G hc hE) zero_le_two)
 
-/-- **Polynomial mixing time for the lazy monomer-dimer chain** ([JerrumSinclair1989], Section 4,
-Theorem 4.2; [Sinclair1992]; [LevinPeres2017], Theorem 12.4 and Corollary 13.21). -/
+/-- **Mixing-time upper bound for the lazy monomer-dimer chain** ([JerrumSinclair1989], Section 4,
+Theorem 4.2; [Sinclair1992]; [LevinPeres2017], Theorem 12.4 and Corollary 13.21): the bound is
+polynomial in `|V|`, `|E|`, numeric `C_max = maxEdgeWeight G c`,
+`log((1 + C_max) / minEdgeWeight G c)`, and `log(1 / ε)`. Polynomial dependence on numeric `C_max`
+alone does not yield bit-polynomial runtime for arbitrary binary-encoded edge weights. -/
 theorem mixingTime_monomerDimerChain_le {V : Type*} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] {c : Sym2 V → ℝ}
     (hc : ∀ e ∈ G.edgeFinset, 0 < c e) {ε : ℝ} (hε : 0 < ε) :
@@ -1171,5 +1176,40 @@ private example :
     (Finset.card_pos.mp (by omega))
   rw [hcard, maxEdgeWeight_one] at h
   exact (by norm_num : (1 / 16 : ℝ) ≤ 1 / (4 * (2 : ℝ) * min (3 : ℝ) 2 * 1 ^ 2)).trans h
+
+-- Non-unit weights on `P_3` (`c(0, 1) = 2`, `c(1, 2) = 1 / 2`): exercises `maxEdgeWeight = 2 > 1`
+-- and `minEdgeWeight = 1 / 2 < 1`, giving lazy conductance `≥ 1 / 64`.
+private example :
+    let P3 : SimpleGraph (Fin 3) :=
+      SimpleGraph.fromRel fun u v : Fin 3 => (u = 0 ∧ v = 1) ∨ (u = 1 ∧ v = 2)
+    let c : Sym2 (Fin 3) → ℝ := fun e => if e = s(0, 1) then 2 else 1 / 2
+    maxEdgeWeight P3 c = 2 ∧ minEdgeWeight P3 c = 1 / 2 ∧
+      (1 / 64 : ℝ) ≤ (monomerDimerChain P3 c).conductance
+        (monomerDimerGibbs P3 c fun e _ => by
+          dsimp only [c]
+          split_ifs <;> norm_num) := by
+  intro P3 c
+  have hcard : P3.edgeFinset.card = 2 := by decide
+  have hc : ∀ e ∈ P3.edgeFinset, 0 < c e := by
+    intro e _
+    dsimp only [c]
+    split_ifs <;> norm_num
+  have hmax : maxEdgeWeight P3 c = 2 := by
+    refine le_antisymm ((maxEdgeWeight_le_iff P3 c 2).mpr ⟨by norm_num, fun e _ => ?_⟩) ?_
+    · dsimp only [c]
+      split_ifs <;> norm_num
+    · have h01 : s((0 : Fin 3), (1 : Fin 3)) ∈ P3.edgeFinset :=
+        SimpleGraph.mem_edgeFinset.mpr (by decide)
+      simpa [c] using le_maxEdgeWeight P3 c h01
+  have hmin : minEdgeWeight P3 c = 1 / 2 := by
+    refine le_antisymm ?_ ((le_minEdgeWeight_iff P3 c (1 / 2)).mpr ⟨by norm_num, fun e _ => ?_⟩)
+    · have h12 : s((1 : Fin 3), (2 : Fin 3)) ∈ P3.edgeFinset :=
+        SimpleGraph.mem_edgeFinset.mpr (by decide)
+      simpa [c] using minEdgeWeight_le P3 c h12
+    · dsimp only [c]
+      split_ifs <;> norm_num
+  have hcond := conductance_monomerDimerChain_ge P3 hc (Finset.card_pos.mp (by omega))
+  rw [hcard, hmax] at hcond
+  exact ⟨hmax, hmin, (by norm_num : (1 / 64 : ℝ) ≤ 1 / (8 * (2 : ℝ) * 2 ^ 2)).trans hcond⟩
 
 end Cslib.Probability.MarkovChain
