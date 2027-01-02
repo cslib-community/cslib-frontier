@@ -177,10 +177,7 @@ private theorem exists_fin_of_mem_outputs {w : List Bool} {y : WordSchema Bool}
   · exact ⟨z, rfl⟩
   · simp [WordSchema.IsFin] at this
 
-private theorem flatten_eq_replicate {W : List (List Bool)}
-    (hW : ∀ L ∈ W, L ∈ ({[false]} : Set _)) :
-    W.flatten = List.replicate W.length false := by
-  rw [List.eq_replicate_iff.mpr ⟨rfl, hW⟩, List.flatten_replicate_singleton, List.length_replicate]
+open Cslib.ForMathlib.List (flatten_eq_replicate_of_forall_eq_singleton)
 
 /-- The code `{0}` is `(γ, *)`-correcting for `γ = insertOnesEvenTail`. -/
 theorem isCorrecting_insertOnesEvenTail : insertOnesEvenTail.toChannel.IsCorrecting {[false]} := by
@@ -190,9 +187,10 @@ theorem isCorrecting_insertOnesEvenTail : insertOnesEvenTail.toChannel.IsCorrect
   obtain ⟨z, rfl⟩ := exists_fin_of_mem_outputs h
   have h₁ := count_false_of_mem_outputs_insertOnesEvenTail h
   have h₂ := count_false_of_mem_outputs_insertOnesEvenTail h'
-  rw [flatten_eq_replicate hW, List.count_replicate_self] at h₁
-  rw [flatten_eq_replicate hW', List.count_replicate_self] at h₂
-  rw [flatten_eq_replicate hW, flatten_eq_replicate hW', ← h₁, ← h₂]
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW, List.count_replicate_self] at h₁
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW', List.count_replicate_self] at h₂
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW,
+    flatten_eq_replicate_of_forall_eq_singleton hW', ← h₁, ← h₂]
 
 /-- The code `{0}` is right `(γ, *)`-decodable with every positive delay for
 `γ = insertOnesEvenTail`: the output of `d ≥ 1` codewords contains a `0`, so `w ≠ λ`, and every
@@ -207,8 +205,8 @@ theorem isRightDecodable_insertOnesEvenTail {d : ℕ} (hd : 0 < d) :
     simpa using hA.mem_outputs_segment (s := 0) Nat.one_pos (by simp))
   have hyv := count_false_of_mem_outputs_insertOnesEvenTail (by
     simpa using hA.mem_outputs_segment (s := 1) Nat.one_pos (by simp))
-  rw [flatten_eq_replicate hvK, hv, List.count_replicate_self] at hyv
-  rw [flatten_eq_replicate hW] at hxw' ⊢
+  rw [flatten_eq_replicate_of_forall_eq_singleton hvK, hv, List.count_replicate_self] at hyv
+  rw [flatten_eq_replicate_of_forall_eq_singleton hW] at hxw' ⊢
   have hyw := hy.sublist.count_le false
   simp only [List.count_append, List.count_singleton, List.count_replicate_self] at hxw' hx
   have hW0 : W.length ≠ 0 := by omega
