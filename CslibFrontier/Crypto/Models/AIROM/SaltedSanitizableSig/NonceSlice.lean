@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Probability.PMF.UniformEval
@@ -408,7 +409,7 @@ public theorem sum_uniform_tsum_comm {α ι : Type} [Fintype ι] (μ : PMF ι) (
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun i _ => by ring
 
-private theorem sum_uniformOracle_update_eq [AddCommGroup R] [Fintype FixMsg] [DecidableEq FixMsg]
+private theorem sum_uniformOracle_update_eq [Nonempty R] [Fintype FixMsg] [DecidableEq FixMsg]
     [Fintype MutMsg] [DecidableEq MutMsg] [Fintype R]
     (u : NonceSliceDom FixMsg MutMsg) (F : (NonceSliceDom FixMsg MutMsg → R) → ℝ) :
     ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal * F f =
@@ -416,7 +417,8 @@ private theorem sum_uniformOracle_update_eq [AddCommGroup R] [Fintype FixMsg] [D
         ((Fintype.card R : ℝ)⁻¹ * ∑ t' : R, F (Function.update f u t')) := by
   classical
   have hpmf := (BitFixingOracle.toPMF_bind_update_uniform
-    (O := (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle (NonceSliceDom FixMsg MutMsg) R 0))
+    (O := (⟨∅, le_rfl, fun _ => Classical.arbitrary R⟩ :
+      BitFixingOracle (NonceSliceDom FixMsg MutMsg) R 0))
     (x := u) (by simp)).symm
   rw [BitFixingOracle.toPMF_empty_eq_uniformOracle] at hpmf
   conv_lhs => rw [hpmf]
@@ -441,7 +443,7 @@ private theorem sum_uniformOracle_update_eq [AddCommGroup R] [Fintype FixMsg] [D
 
 /-- Under a uniform `NonceSliceDom -> R` table, the coordinate `f u1` at any `u1 != u0` is
 independent of `f u0` and uniform over `R`. -/
-public theorem sum_uniformOracle_coord_indep [AddCommGroup R] [Fintype FixMsg] [DecidableEq FixMsg]
+public theorem sum_uniformOracle_coord_indep [Nonempty R] [Fintype FixMsg] [DecidableEq FixMsg]
     [Fintype MutMsg] [DecidableEq MutMsg] [Fintype R]
     {u0 u1 : NonceSliceDom FixMsg MutMsg} (hne : u0 ≠ u1) (g : R → R → ℝ) :
     ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal * g (f u0) (f u1) =
@@ -468,7 +470,21 @@ public theorem summable_pmf_mul_uniform {α : Type}
         (Probability.PMF.sum_toReal _)))
     (Probability.PMF.summable_toReal ν)
 
-private theorem sum_uniformOracle_twoCoord_pair_le {α : Type} [AddCommGroup R]
+private def hitCoordInd [DecidableEq R] (f : NonceSliceDom FixMsg MutMsg → R) :
+    Option (NonceSliceDom FixMsg MutMsg × R) → ℝ
+  | none => 0
+  | some (u2, y) => if f u2 = y then 1 else 0
+
+private theorem hitCoordInd_bounds [DecidableEq R] (f : NonceSliceDom FixMsg MutMsg → R)
+    (x : Option (NonceSliceDom FixMsg MutMsg × R)) :
+    0 ≤ hitCoordInd f x ∧ hitCoordInd f x ≤ 1 := by
+  cases x with
+  | none => norm_num [hitCoordInd]
+  | some p =>
+    dsimp only [hitCoordInd]
+    split_ifs <;> norm_num
+
+private theorem sum_uniformOracle_twoCoord_pair_le {α : Type} [Nonempty R]
     [Fintype FixMsg] [DecidableEq FixMsg] [Fintype MutMsg] [DecidableEq MutMsg]
     [Fintype R] [DecidableEq R]
     (u0 u1 : NonceSliceDom FixMsg MutMsg) (tc tg : R) (ν : PMF α)
@@ -476,31 +492,16 @@ private theorem sum_uniformOracle_twoCoord_pair_le {α : Type} [AddCommGroup R]
     (hdisj : ∀ a u2 y, hitCoord a = some (u2, y) → u2 ≠ u0 ∧ u2 ≠ u1) :
     ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
         (if f u0 = tc ∧ f u1 = tg then
-          ∑' a, (ν a).toReal * match hitCoord a with
-            | none => (0 : ℝ) | some (u2, y) => if f u2 = y then 1 else 0
+          ∑' a, (ν a).toReal * hitCoordInd f (hitCoord a)
         else 0) ≤
       (Fintype.card R : ℝ)⁻¹ * ∑ f : NonceSliceDom FixMsg MutMsg → R,
         (uniformOracle _ R f).toReal * (if f u0 = tc ∧ f u1 = tg then (1 : ℝ) else 0) := by
   let ind (f : NonceSliceDom FixMsg MutMsg → R) (a : α) : ℝ :=
-    if f u0 = tc ∧ f u1 = tg then
-      match hitCoord a with | none => 0 | some (u2, y) => if f u2 = y then 1 else 0
-    else 0
+    if f u0 = tc ∧ f u1 = tg then hitCoordInd f (hitCoord a) else 0
   have hind_bd : ∀ f a, 0 ≤ ind f a ∧ ind f a ≤ 1 := fun f a => by
-    dsimp only [ind]
-    by_cases hc : f u0 = tc ∧ f u1 = tg
-    · simp only [hc, and_self, ↓reduceIte]
-      cases hitCoord a with
-      | none => norm_num
-      | some p =>
-        rcases p with ⟨u2, y⟩
-        dsimp only
-        split_ifs <;> norm_num
-    · simp [hc]
+    by_cases hc : f u0 = tc ∧ f u1 = tg <;> simp [ind, hc, hitCoordInd_bounds]
   have hrew : ∑ f : NonceSliceDom FixMsg MutMsg → R, (uniformOracle _ R f).toReal *
-        (if f u0 = tc ∧ f u1 = tg then
-          ∑' a, (ν a).toReal * match hitCoord a with
-            | none => (0 : ℝ) | some (u2, y) => if f u2 = y then 1 else 0
-        else 0) =
+        (if f u0 = tc ∧ f u1 = tg then ∑' a, (ν a).toReal * hitCoordInd f (hitCoord a) else 0) =
       ∑' a, (ν a).toReal * ∑ f : NonceSliceDom FixMsg MutMsg → R,
         (uniformOracle _ R f).toReal * ind f a := by
     rw [← sum_uniform_tsum_comm _ ν ind hind_bd]
@@ -509,23 +510,21 @@ private theorem sum_uniformOracle_twoCoord_pair_le {α : Type} [AddCommGroup R]
   rw [hrew]
   let C : ℝ := (Fintype.card R : ℝ)⁻¹ * ∑ f : NonceSliceDom FixMsg MutMsg → R,
     (uniformOracle _ R f).toReal * (if f u0 = tc ∧ f u1 = tg then (1 : ℝ) else 0)
-  have hC0 : 0 ≤ C := mul_nonneg (by positivity) (Finset.sum_nonneg fun _ _ =>
-    mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
   have hpt (a : α) : ∑ f : NonceSliceDom FixMsg MutMsg → R,
       (uniformOracle _ R f).toReal * ind f a ≤ C := by
     cases hha : hitCoord a with
-    | none => simpa [ind, hha] using hC0
+    | none =>
+      simpa [ind, hha, hitCoordInd] using mul_nonneg (by positivity)
+        (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num))
     | some p =>
       rcases p with ⟨u2, y⟩
       have ⟨h20, h21⟩ := hdisj a u2 y hha
       rw [sum_uniformOracle_update_eq u2 (fun f => ind f a)]
-      refine le_of_eq ?_
       dsimp only [C]
       rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun f _ => ?_
-      dsimp only [ind]
-      simp only [hha, Function.update_of_ne h20.symm, Function.update_of_ne h21.symm,
-        Function.update_self]
+      refine le_of_eq (Finset.sum_congr rfl fun f _ => ?_)
+      simp only [ind, hha, hitCoordInd, Function.update_of_ne h20.symm,
+        Function.update_of_ne h21.symm, Function.update_self]
       by_cases hc : f u0 = tc ∧ f u1 = tg
       · simp only [hc, and_self, ↓reduceIte, Finset.sum_ite_eq', Finset.mem_univ, mul_one]
         ring
@@ -538,7 +537,7 @@ private theorem sum_uniformOracle_twoCoord_pair_le {α : Type} [AddCommGroup R]
 /-- If a `PMF a` depends on a uniform `NonceSliceDom -> R` table only through two coordinates
 `(f u0, f u1)` and tests whether `f u2 = y` on some third coordinate `u2 != u0, u1`, the expected
 hit probability is at most `1 / |R|`. -/
-public theorem sum_uniformOracle_twoCoord_hit_le {α : Type} [AddCommGroup R]
+public theorem sum_uniformOracle_twoCoord_hit_le {α : Type} [Nonempty R]
     [Fintype FixMsg] [DecidableEq FixMsg] [Fintype MutMsg] [DecidableEq MutMsg]
     [Fintype R] [DecidableEq R]
     (u0 u1 : NonceSliceDom FixMsg MutMsg) (ν : R → R → PMF α)
@@ -556,16 +555,10 @@ public theorem sum_uniformOracle_twoCoord_hit_le {α : Type} [AddCommGroup R]
     · exact fun h => absurd (Finset.mem_univ _) h
     · exact fun tc _ hne => by simp [Ne.symm hne]
     · exact fun h => absurd (Finset.mem_univ _) h
-  refine (Finset.sum_congr rfl fun f _ => hpart f (fun tc tg => (uniformOracle _ R f).toReal *
-    ∑' a, (ν tc tg a).toReal * match hitCoord a with
-      | none => (0 : ℝ) | some (u2, y) => if f u2 = y then 1 else 0)).trans_le ?_
-  rw [Finset.sum_comm]
   have hinner (tc : R) :
       ∑ f : NonceSliceDom FixMsg MutMsg → R, ∑ tg : R,
           (if f u0 = tc ∧ f u1 = tg then (uniformOracle _ R f).toReal *
-            ∑' a, (ν tc tg a).toReal * match hitCoord a with
-              | none => (0 : ℝ) | some (u2, y) => if f u2 = y then 1 else 0
-          else 0) ≤
+            ∑' a, (ν tc tg a).toReal * hitCoordInd f (hitCoord a) else 0) ≤
         (Fintype.card R : ℝ)⁻¹ * ∑ tg : R, ∑ f : NonceSliceDom FixMsg MutMsg → R,
           (uniformOracle _ R f).toReal * (if f u0 = tc ∧ f u1 = tg then (1 : ℝ) else 0) := by
     rw [Finset.sum_comm, Finset.mul_sum]
@@ -573,6 +566,9 @@ public theorem sum_uniformOracle_twoCoord_hit_le {α : Type} [AddCommGroup R]
     refine (Finset.sum_congr rfl fun f _ => ?_).trans_le
       (sum_uniformOracle_twoCoord_pair_le u0 u1 tc tg (ν tc tg) hitCoord hdisj)
     by_cases hc : f u0 = tc ∧ f u1 = tg <;> simp [hc]
+  refine (Finset.sum_congr rfl fun f _ => hpart f (fun tc tg => (uniformOracle _ R f).toReal *
+    ∑' a, (ν tc tg a).toReal * hitCoordInd f (hitCoord a))).trans_le ?_
+  rw [Finset.sum_comm]
   refine (Finset.sum_le_sum fun tc _ => hinner tc).trans_eq ?_
   rw [← Finset.mul_sum, one_div]
   refine (congrArg ((Fintype.card R : ℝ)⁻¹ * ·) ((Finset.sum_congr rfl fun tc _ =>

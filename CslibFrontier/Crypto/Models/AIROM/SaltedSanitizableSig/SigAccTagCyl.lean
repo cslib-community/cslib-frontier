@@ -25,9 +25,17 @@ namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
+/-- Uniform `1 / |R|` average bound from a pointwise upper bound `B`. -/
+public theorem inv_card_sum_le_of_forall {R : Type} [Fintype R] [Nonempty R]
+    (f : R → ℝ) {B : ℝ} (hf : ∀ r : R, f r ≤ B) :
+    (Fintype.card R : ℝ)⁻¹ * ∑ r : R, f r ≤ B := by
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => hf r) (by positivity)).trans_eq ?_
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
+    inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
+
 section TagCyl
 
-variable {SigPK SanPK Salt FixMsg MutMsg Nonce R State : Type}
+variable {SigPK SanPK Salt FixMsg MutMsg Nonce R : Type}
   [AddCommGroup R] [Fintype R] [DecidableEq Salt] [DecidableEq FixMsg] [DecidableEq MutMsg]
   [DecidableEq Nonce] [DecidableEq R]
 
@@ -78,21 +86,16 @@ public theorem extend_eq_plantTag (a : Salt)
       simp [plantTag, ha, Function.extend_apply' _ _ _ hnot]
   | cham u =>
     have hnot : ¬ ∃ u0 : TagDom FixMsg MutMsg Nonce,
-        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .cham u) := by
-      rintro ⟨_, h0⟩
-      cases h0
+        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .cham u) := fun ⟨_, h0⟩ => by cases h0
     simp [plantTag, Function.extend_apply' _ _ _ hnot]
   | sig pkSan fm tc h =>
     have hnot : ¬ ∃ u0 : TagDom FixMsg MutMsg Nonce,
-        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .sig pkSan fm tc h) := by
-      rintro ⟨_, h0⟩
-      cases h0
+        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .sig pkSan fm tc h) :=
+      fun ⟨_, h0⟩ => by cases h0
     simp [plantTag, Function.extend_apply' _ _ _ hnot]
   | com x =>
     have hnot : ¬ ∃ u0 : TagDom FixMsg MutMsg Nonce,
-        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .com x) := by
-      rintro ⟨_, h0⟩
-      cases h0
+        tagEmbed (SanPK := SanPK) (R := R) a u0 = (a', .com x) := fun ⟨_, h0⟩ => by cases h0
     simp [plantTag, Function.extend_apply' _ _ _ hnot]
 
 /-- Invariant asserting no observed `.tag` coordinate hits any sanitizing tag in `sanTags`. -/
@@ -110,7 +113,7 @@ public theorem extend_eq_plantTag (a : Salt)
   (s + tRem + 1) * (k + rRem) - s * k
 
 /-- Potential step when revealing one fresh `.tag` coordinate. -/
-public theorem tagPot_fresh_tag (tRem rRem s k : ℕ) :
+private theorem tagPot_fresh_tag (tRem rRem s k : ℕ) :
     k + tagPot tRem rRem (s + 1) k = tagPot (tRem + 1) rRem s k := by
   unfold tagPot
   have h1 : (s + 1) * k ≤ (s + 1 + tRem + 1) * (k + rRem) :=
@@ -137,13 +140,26 @@ public theorem tagPot_mono {t1 t2 r1 r2 s k : ℕ} (ht : t1 ≤ t2) (hr : r1 ≤
   Nat.sub_le_sub_right (Nat.mul_le_mul (by omega) (by omega)) _
 
 /-- Lower bound `1 <= tagPot` whenever at least one sanitizing tag exists (`1 <= k`). -/
-public theorem one_le_tagPot_of_pos {tRem rRem s k : ℕ} (hk : 1 ≤ k) :
+private theorem one_le_tagPot_of_pos {tRem rRem s k : ℕ} (hk : 1 ≤ k) :
     1 ≤ tagPot tRem rRem s k := by
   unfold tagPot
   have h1 : (s + 1) * k ≤ (s + tRem + 1) * (k + rRem) :=
     Nat.mul_le_mul (by omega) (Nat.le_add_right _ _)
   have h2 : (s + 1) * k = s * k + k := by ring
   omega
+
+omit [AddCommGroup R] [DecidableEq Salt] [DecidableEq FixMsg] [DecidableEq MutMsg]
+  [DecidableEq Nonce] in
+/-- List-membership indicator sum bound over `R`. -/
+public theorem sum_ite_mem_list_div_le [Nonempty R] (l : List R) {c : ℝ} (hc : 0 ≤ c) :
+    ∑ y : R, (if y ∈ l then (1 : ℝ) else c / (Fintype.card R : ℝ)) ≤ (l.length : ℝ) + c := by
+  have hcard : ((Finset.univ.filter fun y : R => y ∈ l).card : ℝ) ≤ (l.length : ℝ) := by
+    exact_mod_cast (Finset.card_le_card (s := Finset.univ.filter fun y : R => y ∈ l)
+      (t := l.toFinset) fun y hy => List.mem_toFinset.mpr (Finset.mem_filter.mp hy).2).trans
+      (List.toFinset_card_le _)
+  have h := sum_ite_one_else_le (fun y : R => y ∈ l) (c := c / (Fintype.card R : ℝ))
+    (div_nonneg hc (Nat.cast_nonneg _)) hcard
+  rwa [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at h
 
 omit [Fintype R] [DecidableEq Nonce] in
 /-- `saltedSanitVerifyOracle` makes no `.tag` queries, so it ignores `plantTag`. -/
@@ -201,15 +217,7 @@ private theorem tagCyl_fresh_tag_step [Fintype FixMsg] [Fintype MutMsg] [Fintype
       exact hIH y hy
   refine (Finset.sum_le_sum fun y _ => hstep y).trans ?_
   rw [← Finset.sum_mul]
-  have hcard : ((Finset.univ.filter fun y : R => y ∈ sanTags).card : ℝ) ≤ (sanTags.length : ℝ) := by
-    exact_mod_cast (Finset.card_le_card (s := Finset.univ.filter fun y : R => y ∈ sanTags)
-      (t := sanTags.toFinset) fun y hy => List.mem_toFinset.mpr (Finset.mem_filter.mp hy).2).trans
-      (List.toFinset_card_le _)
-  have hsum : ∑ y : R, (if y ∈ sanTags then (1 : ℝ) else pot1 / (Fintype.card R : ℝ)) ≤
-      (sanTags.length : ℝ) + pot1 := by
-    have h := sum_ite_one_else_le (fun y : R => y ∈ sanTags) (c := pot1 / (Fintype.card R : ℝ))
-      (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) hcard
-    rwa [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at h
+  have hsum := sum_ite_mem_list_div_le sanTags (by positivity : (0 : ℝ) ≤ pot1)
   refine (mul_le_mul_of_nonneg_right hsum
     (mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one))).trans_eq ?_
   have hpot : (sanTags.length : ℝ) + pot1 =

@@ -8,18 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Defs
+public import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 
 /-!
 # Oracle-Level Subroutines for Salted Sanitizable Signatures
 
 Defines the `ProbOracleComp` subroutines implementing `Verify`, `Sign`, `Sanit`, and `Judge`
-against the salted random oracle `Salt x SanitRoQuery -> R`, together with their pure-table run
-equivalences and query bounds.
+against the salted random oracle `Salt x SanitRoQuery -> R`, together with pure-table run
+equivalences for `Verify` and `Judge` and query bounds for all four subroutines.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 open scoped Probability
 
 section OracleSubroutines

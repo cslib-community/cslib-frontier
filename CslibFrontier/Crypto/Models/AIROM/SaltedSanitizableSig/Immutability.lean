@@ -34,7 +34,7 @@ theorems below fall short of standalone computational TDP/OWP immutability secur
 a bound (`hInv` / `hInvBound`) directly on the proof-built Bellare-Rogaway target-inversion game
 `sanitSignTargetInvertGame` for a computationally unbounded `AIROMAdversary`, without an adversary
 efficiency class or inverter efficiency witness (tracked in `#25914`). Standalone computational
-TDP immutability remains open. For `T >= 1`, `hInvBound` requires `P n < |R n|`.
+TDP immutability remains open.
 
 ## Main results
 
@@ -53,7 +53,7 @@ namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Exact Zero-Loss Reduction from Immutability to Salted FDH -/
 

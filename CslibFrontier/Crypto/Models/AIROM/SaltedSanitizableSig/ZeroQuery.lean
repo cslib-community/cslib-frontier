@@ -51,35 +51,35 @@ private theorem sigEmbed_injective (a : Salt) :
   rcases heq with ⟨_, rfl, rfl, rfl, rfl⟩
   rfl
 
-private def plantSig [DecidableEq Salt] (a : Salt)
+private theorem extend_sigEmbed_nonSig (a : Salt)
     (H0 : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (hSig : SanPK × FixMsg × R × R → R) :
-    Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R
-  | (a', .sig pkSan fm tc h) =>
-    if a' = a then hSig (pkSan, fm, tc, h) else H0 (a', .sig pkSan fm tc h)
-  | q => H0 q
+    (hSig : SanPK × FixMsg × R × R → R) (q' : SanitRoQuery SanPK FixMsg MutMsg Nonce R)
+    (hns : ∀ pkSan fm tc h, q' ≠ .sig pkSan fm tc h) :
+    Function.extend (sigEmbed a) hSig H0 (a, q') = H0 (a, q') :=
+  Function.extend_apply' _ _ _ fun ⟨⟨pkSan, fm, tc, h⟩, hk⟩ =>
+    hns pkSan fm tc h (by simpa [sigEmbed] using hk.symm)
 
-private theorem extend_eq_plantSig [DecidableEq Salt] (a : Salt)
+private theorem extend_sigEmbed_cham (a : Salt)
     (H0 : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (hSig : SanPK × FixMsg × R × R → R) :
-    Function.extend (sigEmbed a) hSig H0 = plantSig a H0 hSig := by
-  funext ⟨a', q⟩
-  cases q with
-  | sig pkSan fm tc h =>
-    by_cases ha : a' = a
-    · subst ha
-      change Function.extend (sigEmbed a') hSig H0 (sigEmbed a' (pkSan, fm, tc, h)) = _
-      rw [(sigEmbed_injective a').extend_apply]
-      simp [plantSig]
-    · have hnot : ¬ ∃ k, sigEmbed (MutMsg := MutMsg) (Nonce := Nonce) a k =
-          (a', SanitRoQuery.sig pkSan fm tc h) := by
-        rintro ⟨⟨_, _, _, _⟩, hk⟩
-        simp only [sigEmbed, Prod.mk.injEq] at hk
-        exact ha hk.1.symm
-      rw [Function.extend_apply' _ _ _ hnot]
-      simp [plantSig, ha]
-  | cham _ | com _ | tag _ _ _ =>
-    exact Function.extend_apply' _ _ _ fun ⟨⟨_, _, _, _⟩, hk⟩ => by simp [sigEmbed] at hk
+    (hSig : SanPK × FixMsg × R × R → R) (u : ChamInput FixMsg MutMsg R) :
+    Function.extend (sigEmbed (SanPK := SanPK) (Nonce := Nonce) a) hSig H0 (a, .cham u) =
+      H0 (a, .cham u) :=
+  extend_sigEmbed_nonSig a H0 hSig _ (by simp)
+
+private theorem extend_sigEmbed_com (a : Salt)
+    (H0 : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
+    (hSig : SanPK × FixMsg × R × R → R) (x : Nonce) :
+    Function.extend (sigEmbed (SanPK := SanPK) (FixMsg := FixMsg) (MutMsg := MutMsg) a) hSig H0
+        (a, .com x) =
+      H0 (a, .com x) :=
+  extend_sigEmbed_nonSig a H0 hSig _ (by simp)
+
+private theorem extend_sigEmbed_tag (a : Salt)
+    (H0 : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
+    (hSig : SanPK × FixMsg × R × R → R) (x : Nonce) (fm : FixMsg) (mm : MutMsg) :
+    Function.extend (sigEmbed (SanPK := SanPK) a) hSig H0 (a, .tag x fm mm) =
+      H0 (a, .tag x fm mm) :=
+  extend_sigEmbed_nonSig a H0 hSig _ (by simp)
 
 private noncomputable def blindSanitStep [AddCommGroup R] [Fintype Nonce] [Nonempty Nonce]
     [Fintype R] (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
@@ -120,7 +120,7 @@ private theorem prob_sanitFdhLoop_zero_le_blindMac [AddCommGroup R] [Fintype Non
       Pr[(saltedFdhLoop fSig pkSig a (sanitSignToFdh (fun pk => fSan pk) B) rem
           (log.map fun (pkSan, fm, tc, h) => SanitRoQuery.sig pkSan fm tc h)
           (st.map fun (fs, y) => (fs, ⟨a, (fSig pkSig).symm y⟩))).run
-          fun q => pure (plantSig a H0 hSig q)] ≤
+          fun q => pure (Function.extend (sigEmbed a) hSig H0 q)] ≤
         Pr[(blindMacLoop (blindSanitStep fSig fSan pkSig a H0 B) rem log st).run
           fun k => pure (hSig k)]
   | rem, log, st => by
@@ -135,32 +135,31 @@ private theorem prob_sanitFdhLoop_zero_le_blindMac [AddCommGroup R] [Fintype Non
         st.map (fun (fs, y) => (fs.advState,
           (⟨fs.salt, fs.tagCom, fs.tag, fs.rand, (fSig pkSig).symm y⟩ : SanitSig Salt R))) := by
       cases st <;> rfl
-    rw [hmapSt, eval_run_eq_of_isQueryBounded_zero (hB _) (plantSig a H0 hSig) H0, PMF.bind_bind,
-      PMF.bind_apply, PMF.bind_apply]
+    rw [hmapSt,
+      eval_run_eq_of_isQueryBounded_zero (hB _) (Function.extend (sigEmbed a) hSig H0) H0,
+      PMF.bind_bind, PMF.bind_apply, PMF.bind_apply]
     refine tsum_le_tsum fun resp => mul_le_mul_of_nonneg_left ?_ zero_le
     cases resp with
     | forge pkSan m sig =>
+      let h := H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand
+      have hsig := (sigEmbed_injective (SanPK := SanPK) (Nonce := Nonce) a).extend_apply hSig H0
+        (pkSan, m.fixed, sig.tagCom, h)
       simp only [run_bind, run_query, run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
-        plantSig, ↓reduceIte]
-      have hmem : SanitRoQuery.sig (MutMsg := MutMsg) (Nonce := Nonce) pkSan m.fixed sig.tagCom
-          (H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand) ∉
-          log.map (fun (p, fm, tc, h) =>
-            SanitRoQuery.sig (MutMsg := MutMsg) (Nonce := Nonce) p fm tc h) ↔
-          (pkSan, m.fixed, sig.tagCom,
-            H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand) ∉ log := by
-        simp [List.mem_map]
-      by_cases hwin : (pkSan, m.fixed, sig.tagCom,
-          H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand) ∉ log ∧
-          sig.salt = a ∧ fSig pkSig sig.fdhPreimage =
-          hSig (pkSan, m.fixed, sig.tagCom,
-            H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand)
-      · rcases hwin with ⟨hw1, hw2, hw3⟩
-        rw [decide_eq_true ⟨hmem.mpr hw1, hw2, hw3⟩, decide_eq_true ⟨hw1, hw3.symm⟩]
-      · rw [decide_eq_false (fun ⟨h1, h2, h3⟩ => hwin ⟨hmem.mp h1, h2, h3⟩)]
+        extend_sigEmbed_cham]
+      dsimp only [sigEmbed] at hsig
+      rw [show H0 (a, .cham (sigChamInput m sig)) + fSan pkSan sig.rand = h from rfl, hsig]
+      by_cases hwin : (pkSan, m.fixed, sig.tagCom, h) ∉ log ∧
+          sig.salt = a ∧ fSig pkSig sig.fdhPreimage = hSig (pkSan, m.fixed, sig.tagCom, h)
+      · have hmem : SanitRoQuery.sig (MutMsg := MutMsg) (Nonce := Nonce) pkSan m.fixed sig.tagCom
+            h ∉ log.map (fun (p, fm, tc, h') => SanitRoQuery.sig p fm tc h') := by
+          simpa [List.mem_map] using hwin.1
+        rw [decide_eq_true ⟨hmem, hwin.2.1, hwin.2.2⟩, decide_eq_true ⟨hwin.1, hwin.2.2.symm⟩]
+      · rw [decide_eq_false fun ⟨h1, h2, h3⟩ => hwin ⟨by simpa [List.mem_map] using h1, h2, h3⟩]
         simp
     | sign pkSan m st' =>
       simp only [run_bind, run_sample, run_query, pure_bind, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, plantSig]
+        ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
+        extend_sigEmbed_com, extend_sigEmbed_tag, extend_sigEmbed_cham]
       rw [PMF.bind_apply, PMF.bind_apply]
       refine tsum_le_tsum fun x => mul_le_mul_of_nonneg_left ?_ zero_le
       rw [PMF.bind_apply, PMF.bind_apply]
@@ -168,14 +167,16 @@ private theorem prob_sanitFdhLoop_zero_le_blindMac [AddCommGroup R] [Fintype Non
       cases rem with
       | zero => simp [run_pure, ProbComp.eval_pure]
       | succ rem' =>
-        simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, run_query, pure_bind,
-          ↓reduceIte]
         let k := (pkSan, m.fixed, H0 (a, .com x),
           H0 (a, .cham ⟨m.fixed, H0 (a, .com x), m.mutable, H0 (a, .tag x m.fixed m.mutable)⟩) +
             fSan pkSan r)
-        have ih := prob_sanitFdhLoop_zero_le_blindMac fSig fSan pkSig a H0 hSig hB rem' (k :: log)
-          (some (⟨st', H0 (a, .com x), H0 (a, .tag x m.fixed m.mutable), r, a⟩, hSig k))
-        exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ih
+        have hsig := (sigEmbed_injective (SanPK := SanPK) (Nonce := Nonce) a).extend_apply hSig H0 k
+        dsimp only [sigEmbed, k] at hsig
+        simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, run_query, pure_bind,
+          hsig]
+        exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+          (prob_sanitFdhLoop_zero_le_blindMac fSig fSan pkSig a H0 hSig hB rem' (k :: log)
+            (some (⟨st', H0 (a, .com x), H0 (a, .tag x m.fixed m.mutable), r, a⟩, hSig k)))
 
 private theorem bfrom_sanitSignToFdh_zero_salt_le [AddCommGroup R]
     [Fintype SanPK] [DecidableEq SanPK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -199,7 +200,7 @@ private theorem bfrom_sanitSignToFdh_zero_salt_le [AddCommGroup R]
         (if a ∈ badSalts then (1 : ℝ) else 0) + 1 / (Fintype.card R : ℝ) := by
     by_cases ha : a ∈ badSalts
     · rw [ite_eq_left ha]
-      have hle1 : ∑ H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R, (O.toPMF H).toReal *
+      have hle1 : ∑ H, (O.toPMF H).toReal *
           Pr[(saltedFdhLoop fSig pkSig a (sanitSignToFdh (fun pk => fSan pk) B) q [] none).run
             fun q => pure (H q)] ≤ 1 :=
         (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
@@ -212,7 +213,7 @@ private theorem bfrom_sanitSignToFdh_zero_salt_le [AddCommGroup R]
           fun H => ProbComp.eval
             ((saltedFdhLoop fSig pkSig a (sanitSignToFdh (fun pk => fSan pk) B) q [] none).run
               fun q => pure (H q))).symm
-      simp_rw [extend_eq_plantSig, Probability.PMF.bind_apply_toReal] at hres
+      simp_rw [Probability.PMF.bind_apply_toReal] at hres
       rw [hres]
       refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_
         ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal,
@@ -284,7 +285,7 @@ public theorem bfrom_sanitSignToFdh_le [AddCommGroup R]
       exact Finset.sum_congr rfl fun pk _ => Finset.sum_comm.trans
         (Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun H _ => by ring)
     have hPK : (Fintype.card SigPK : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := SigPK)
-    rw [hsplit, sanitSignTargetInvertGame_zero_queries]
+    rw [hsplit]
     simp only [Nat.mul_zero, Nat.cast_zero, zero_mul, add_zero]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun pkSig _ =>
       bfrom_sanitSignToFdh_zero_salt_le fSig fSan O hB pkSig) (by positivity)).trans_eq ?_

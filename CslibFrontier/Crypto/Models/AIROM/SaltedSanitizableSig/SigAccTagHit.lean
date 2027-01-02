@@ -67,38 +67,38 @@ public theorem prob_sigAccProgHit_zero
 private noncomputable def progHitStepCont (fwdSig : SigPK → R → R) (fwdSan : SanPK → R → R)
     (pkSan : SanPK) (a : Salt) (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
     (B : MalSigOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
-    (rem : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg))
-    (x : MalSigQuery SigPK FixMsg MutMsg Nonce Salt R State × SigAccProgState FixMsg MutMsg R)
-    (hTag : TagDom FixMsg MutMsg Nonce → R) : ProbComp Bool :=
-  (match x.1 with
-  | .frame pkSig m sig proof => do
-    let ((h1, ver), pst1) ← (ProbOracleComp.simulateState (sigAccProgHandler a)
-      (saltedSanitVerifyOracle fwdSig fwdSan pkSig pkSan a m sig)).run x.2
-    let (verdict, _) ← (ProbOracleComp.simulateState (sigAccProgHandler a)
-      (saltedSanitJudgeGivenVerOracle fwdSan pkSan a m sig h1 ver proof)).run pst1
-    match proof with
-    | none => return false
-    | some p =>
-      return decide (m ∉ sanLog ∧ verdict = AccountabilityVerdict.sanitizer ∧
-        (lookupProg ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ x.2.prog).isSome)
-  | .sanit pkSig m sig mMut' st' => match rem with
-    | 0 => return false
-    | rem' + 1 => do
-      let ((h, ver), pst'') ← (ProbOracleComp.simulateState (sigAccProgHandler a)
-        (saltedSanitVerifyOracle fwdSig fwdSan pkSig pkSan a m sig)).run x.2
-      if ver then do
-        let t' ← ProbOracleComp.sample ($ᵗ R)
-        let r' ← ProbOracleComp.sample ($ᵗ R)
-        let uOut : ChamInput FixMsg MutMsg R := ⟨m.fixed, sig.tagCom, mMut', t'⟩
-        if uOut ∈ pst''.seen then return false
+    (rem : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg)) :
+    MalSigQuery SigPK FixMsg MutMsg Nonce Salt R State × SigAccProgState FixMsg MutMsg R →
+      (TagDom FixMsg MutMsg Nonce → R) → ProbComp Bool
+  | (resp, pst), hTag => (match resp with
+    | .frame pkSig m sig proof => do
+      let ((h1, ver), pst1) ← (ProbOracleComp.simulateState (sigAccProgHandler a)
+        (saltedSanitVerifyOracle fwdSig fwdSan pkSig pkSan a m sig)).run pst
+      let (verdict, _) ← (ProbOracleComp.simulateState (sigAccProgHandler a)
+        (saltedSanitJudgeGivenVerOracle fwdSan pkSan a m sig h1 ver proof)).run pst1
+      match proof with
+      | none => return false
+      | some p =>
+        return decide (m ∉ sanLog ∧ verdict = AccountabilityVerdict.sanitizer ∧
+          (lookupProg ⟨m.fixed, sig.tagCom, p.origMutable, p.origTag⟩ pst.prog).isSome)
+    | .sanit pkSig m sig mMut' st' => match rem with
+      | 0 => return false
+      | rem' + 1 => do
+        let ((h, ver), pst'') ← (ProbOracleComp.simulateState (sigAccProgHandler a)
+          (saltedSanitVerifyOracle fwdSig fwdSan pkSig pkSan a m sig)).run pst
+        if ver then do
+          let t' ← ProbOracleComp.sample ($ᵗ R)
+          let r' ← ProbOracleComp.sample ($ᵗ R)
+          let uOut : ChamInput FixMsg MutMsg R := ⟨m.fixed, sig.tagCom, mMut', t'⟩
+          if uOut ∈ pst''.seen then return false
+          else
+            sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B rem'
+              (⟨m.fixed, mMut'⟩ :: sanLog)
+              (some (st', some ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩))
+              ⟨uOut :: pst''.seen, (uOut, h - fwdSan pkSan r') :: pst''.prog⟩
         else
           sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B rem'
-            (⟨m.fixed, mMut'⟩ :: sanLog)
-            (some (st', some ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩))
-            ⟨uOut :: pst''.seen, (uOut, h - fwdSan pkSan r') :: pst''.prog⟩
-      else
-        sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B rem'
-          sanLog (some (st', none)) pst'').run fun q => pure (plantTag a H hTag q)
+            sanLog (some (st', none)) pst'').run fun q => pure (plantTag a H hTag q)
 
 private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Fintype Nonce] {T : ℕ}
     (fwdSig : SigPK → R → R) (fwdSan : SanPK → R → R) (pkSan : SanPK) (a : Salt)
@@ -128,39 +128,30 @@ private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Finty
               ⟨⟨m.fixed, sig.tagCom, mMut', t'⟩ :: pst''.seen,
                 (⟨m.fixed, sig.tagCom, mMut', t'⟩, h - fwdSan pkSan r') :: pst''.prog⟩).run
           fun q => pure (plantTag a H hTag q)]) ≤
-      (if ∃ u ∈ seen', h0' u = t' then (1 : ℝ) else pot1 / (Fintype.card R : ℝ)) *
+      (if t' ∈ seen'.map h0' then (1 : ℝ) else pot1 / (Fintype.card R : ℝ)) *
         sliceCyl seen' h0' (fun _ => 1) := by
   intro pot1
   rw [sliceCyl_sum_mul]
-  by_cases hhit : ∃ u ∈ seen', h0' u = t'
+  by_cases hhit : t' ∈ seen'.map h0'
   · simp only [hhit, ↓reduceIte, one_mul]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun _ _ =>
-      sliceCyl_le_one _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _)
-      (by positivity)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-      inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
+    exact inv_card_sum_le_of_forall _ fun _ =>
+      sliceCyl_le_one _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _
   · simp only [hhit, ↓reduceIte]
-    have hnh'' : TagNoHit seen' h0' (t' :: sanTags) := fun u hu hmem => by
-      rcases List.mem_cons.mp hmem with rfl | hms
-      · exact hhit ⟨u, hu, rfl⟩
-      · exact hnh' u hu hms
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum
-      (g := fun _ : R => pot1 / (Fintype.card R : ℝ) * sliceCyl seen' h0' (fun _ => 1))
-      fun r' _ => ?_) (by positivity)).trans_eq ?_
-    · by_cases hseen : (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
-      · simp only [hseen, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
-          Bool.true_eq_false, ENNReal.toReal_zero, sliceCyl_zero]
-        exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
-      · simp only [hseen, ↓reduceIte]
-        refine ih _ _ _ (t' :: sanTags) (fun u v hlu => ?_) hnh''
-        unfold lookupProg at hlu
-        by_cases hu : u = ⟨m.fixed, sig.tagCom, mMut', t'⟩
-        · subst u
-          exact List.mem_cons_self
-        · simp only [hu, ↓reduceIte] at hlu
-          exact List.mem_cons_of_mem t' (hpinv'' u v hlu)
-    · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
+    have hnh'' : TagNoHit seen' h0' (t' :: sanTags) := fun u hu hmem =>
+      (List.mem_cons.mp hmem).elim (fun h => hhit (List.mem_map.mpr ⟨u, hu, h⟩))
+        (hnh' u hu)
+    refine inv_card_sum_le_of_forall _ fun r' => ?_
+    by_cases hseen : (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
+    · simp only [hseen, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
+        Bool.true_eq_false, ENNReal.toReal_zero, sliceCyl_zero]
+      exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
+    · simp only [hseen, ↓reduceIte]
+      refine ih _ _ _ (t' :: sanTags) (fun u v hlu => ?_) hnh''
+      unfold lookupProg at hlu
+      split_ifs at hlu with hu
+      · subst hu
+        exact List.mem_cons_self
+      · exact List.mem_cons_of_mem t' (hpinv'' u v hlu)
 
 private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Fintype Nonce] {T : ℕ}
     (fwdSig : SigPK → R → R) (fwdSan : SanPK → R → R) (pkSan : SanPK) (a : Salt)
@@ -213,18 +204,13 @@ private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Finty
                 tagCyl_sigAccProgHit_le fwdSig fwdSan pkSan a H hB rem' sl st1 p1 stags seen' h0'
                   hi hn) t') (by positivity)).trans ?_
           rw [← Finset.sum_mul, ← mul_assoc]
-          refine mul_le_mul_of_nonneg_right ?_ (sliceCyl_nonneg _ _ fun _ => zero_le_one)
-          have hcard : ((Finset.univ.filter fun t' : R => ∃ u ∈ seen', h0' u = t').card : ℝ) ≤
-              (seen'.length : ℝ) := by
-            exact_mod_cast List.length_map h0' ▸ ((Finset.card_le_card
-              (t := (seen'.map h0').toFinset) fun t' ht' =>
-                List.mem_toFinset.mpr (List.mem_map.mpr (Finset.mem_filter.mp ht').2)).trans
-              (List.toFinset_card_le _))
-          have hsum := sum_ite_one_else_le (fun t' : R => ∃ u ∈ seen', h0' u = t')
-            (c := ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ) /
-              (Fintype.card R : ℝ)) (by positivity) hcard
-          rw [mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)] at hsum
-          refine (mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_
+          have hsum := sum_ite_mem_list_div_le (seen'.map h0') (by
+            positivity : (0 : ℝ) ≤
+              ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ))
+          rw [List.length_map] at hsum
+          refine mul_le_mul_of_nonneg_right
+            ((mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_)
+            (sliceCyl_nonneg _ _ fun _ => zero_le_one)
           rw [show (seen'.length : ℝ) +
               ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ) =
               ((tagPot ((rem' + 1) * T) (rem' + 1) seen'.length sanTags.length : ℕ) : ℝ) from by

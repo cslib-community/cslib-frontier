@@ -300,20 +300,29 @@ private theorem sum_zmod4Bit_beq (b : Bool) :
   rw [hR, hcntR]
   norm_num
 
-private theorem prob_unsaltedTransp_guess_step
+private theorem eval_unsaltedTransp_exp
     (fSig : Unit → (Fin 4 → ZMod 2) ≃ (Fin 4 → ZMod 2))
     (fSan : Unit → (Fin 4 → ZMod 2) ≃+ (Fin 4 → ZMod 2))
     (H : Unit × SanitRoQuery Unit Unit Unit (BitString 4) (Fin 4 → ZMod 2) → (Fin 4 → ZMod 2))
-    (b : Bool) (tc t r pre : Fin 4 → ZMod 2) :
-    Pr[(transpLoop fSig fSan () () () b
-        (unsaltedTranspAdversary.online (unsaltedTranspAdversary.preprocess H)) 0
-        (some ((), some ⟨(), tc, t, r, pre⟩))).run fun q => pure (H q)] =
-      if (unsaltedTagTable H tc == zmod4Bit t) then (1 : ℝ) else 0 := by
+    (b : Bool) :
+    ProbComp.eval ((transpExp fSig fSan 1 b (unsaltedTranspAdversary.online
+        (unsaltedTranspAdversary.preprocess H))).run fun q => pure (H q)) =
+      (ProbComp.eval ((transpLorOracle fSig fSan () () () b () () ()).run
+        fun q => pure (H q))).bind fun sig =>
+          PMF.pure (unsaltedTagTable H sig.tagCom == zmod4Bit sig.tag) := by
+  have hu : PMF.uniformOfFintype Unit = PMF.pure () := by ext ⟨⟩; simp
+  unfold transpExp
+  simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, hu, PMF.pure_bind]
+  rw [transpLoop]
+  have hinit : unsaltedTranspAdversary.online (unsaltedTranspAdversary.preprocess H)
+      ⟨(), (), (), none⟩ = pure (.lor () () () ()) := rfl
+  rw [hinit]
+  simp only [run_bind, pure_bind, ProbComp.eval_bind]
+  refine congrArg (PMF.bind _) (funext fun sig => ?_)
   rw [transpLoop]
   simp only [unsaltedTranspAdversary, run_pure, pure_bind, ProbComp.eval_pure]
   rw [Function.leftInverse_invFun
     (BitString.fintypeEncodingOfCardLe _ card_zmod4_table).injective]
-  cases (unsaltedTagTable H tc == zmod4Bit t) <;> simp
 
 private theorem prob_unsaltedTransp_true
     (fSig : Unit → (Fin 4 → ZMod 2) ≃ (Fin 4 → ZMod 2))
@@ -325,15 +334,6 @@ private theorem prob_unsaltedTransp_true
       (Fin 4 → ZMod 2)) :
       Pr[(transpExp fSig fSan 1 true (unsaltedTranspAdversary.online
           (unsaltedTranspAdversary.preprocess H))).run fun q => pure (H q)] = 1 / 2 := by
-    unfold transpExp
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-      Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-      Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Fintype.sum_unique]
-    rw [transpLoop]
-    have hinit : unsaltedTranspAdversary.online (unsaltedTranspAdversary.preprocess H)
-        ⟨(), (), (), none⟩ = pure (.lor () () () ()) := rfl
-    rw [hinit]
-    simp only [run_bind, pure_bind, ProbComp.eval_bind]
     have hlor : ProbComp.eval ((transpLorOracle fSig fSan () () () true () () ()).run
         fun q => pure (H q)) =
         (PMF.uniformOfFintype (BitString 4)).bind fun x =>
@@ -347,12 +347,15 @@ private theorem prob_unsaltedTransp_true
         show ∀ c0 c1 r0 : Fin 4 → ZMod 2, c0 + fSan () r0 - c1 = c0 - c1 + fSan () r0 from
           fun _ _ _ => by abel] using
           eval_sanit_sign_eq_signFreshTag fSig fSan H () () () () () () x
-    rw [hlor, PMF.bind_bind]
+    change (ProbComp.eval _ true).toReal = _
+    rw [eval_unsaltedTransp_exp fSig fSan H true, hlor, PMF.bind_bind]
     simp only [saltedSanitFreshTag, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_bind, Probability.PMF.bind_apply_toReal, PMF.pure_bind]
-    simp_rw [prob_unsaltedTransp_guess_step fSig fSan H true, ← Finset.sum_mul,
-      Probability.PMF.sum_toReal, one_mul, sum_zmod4Bit_beq, ← Finset.sum_mul,
-      Probability.PMF.sum_toReal, one_mul]
+      PMF.bind_bind, PMF.pure_bind, Probability.PMF.bind_apply_toReal]
+    simp_rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
+      show ∀ tc y, (PMF.pure (unsaltedTagTable H tc == zmod4Bit y) true).toReal =
+        if unsaltedTagTable H tc == zmod4Bit y then (1 : ℝ) else 0 from
+        fun tc y => by cases (unsaltedTagTable H tc == zmod4Bit y) <;> simp,
+      sum_zmod4Bit_beq, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
   simp_rw [hH, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
 private theorem prob_unsaltedTransp_false_ge
@@ -372,25 +375,16 @@ private theorem prob_unsaltedTransp_false_ge
         (16 : ℝ)⁻¹ * ∑ x : BitString 4,
           if zmod4Bit (H ((), .tag x () ())) = unsaltedTagTable H (H ((), .com x))
           then (1 : ℝ) else 0 := by
-      unfold transpExp
-      simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-        Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-        Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Fintype.sum_unique]
-      rw [transpLoop]
-      have hinit : unsaltedTranspAdversary.online (unsaltedTranspAdversary.preprocess H)
-          ⟨(), (), (), none⟩ = pure (.lor () () () ()) := rfl
-      rw [hinit]
+      rw [eval_unsaltedTransp_exp fSig fSan H false]
       simp only [transpLorOracle, saltedSanitSignOracle, Bool.false_eq_true, ↓reduceIte,
         run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
-        Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-        BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      rw [← Finset.mul_sum, show ((2 ^ 4 : ℕ) : ℝ) = 16 by norm_num]
+        Probability.PMF.bind_apply_toReal, PMF.pure_apply]
+      simp_rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+      simp only [Probability.PMF.uniformOfFintype_apply_toReal, BitString, Fintype.card_fun,
+        Fintype.card_bool, Fintype.card_fin, ← Finset.mul_sum]
+      rw [show ((2 ^ 4 : ℕ) : ℝ) = 16 by norm_num]
       refine congrArg _ (Finset.sum_congr rfl fun x _ => ?_)
-      simp_rw [prob_unsaltedTransp_guess_step fSig fSan H false, ← Finset.sum_mul,
-        Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin,
-        ZMod.card]
-      rw [show ((2 ^ 4 : ℕ) : ℝ) * (((2 ^ 4 : ℕ) : ℝ))⁻¹ = 1 by norm_num, one_mul]
       cases unsaltedTagTable H (H ((), .com x)) <;> cases zmod4Bit (H ((), .tag x () ())) <;> simp
     rw [heq, div_eq_inv_mul]
     exact mul_le_mul_of_nonneg_left (image_card_le_sum_extend

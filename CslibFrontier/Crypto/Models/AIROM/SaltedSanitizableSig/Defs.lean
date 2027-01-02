@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.ChameleonHash
-public import CslibFrontier.Crypto.Models.AIROM.Core
+import Mathlib.Tactic.Abel
 
 /-!
 # Salted Random-Oracle Sanitizable Signatures: Scheme, Chameleon Hash, and Correctness

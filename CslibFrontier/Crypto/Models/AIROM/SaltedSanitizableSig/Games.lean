@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Oracles
 import Mathlib.Tactic.Ring
 
@@ -26,11 +27,15 @@ random-oracle sanitizable signatures and proves their experiment query bounds:
 3. **Signer-Accountability (`sigAccExp`, `sigAccGame`, `isQueryBounded_sigAccExp`)**: an adaptive
    `q`-sanitization-query malicious signer cannot produce a valid `(m*, sig*, proof*)` for an
    unsanitized message `m* not in sanLog` that `saltedSanitJudge` attributes to `.sanitizer`
-   (`(q + 1) * (T + 3) + 3` queries).
+   (`(q + 1) * (T + 3) + 3` queries). *Scope caveat*: `sigAccLoop` models the
+   `pkSig`-oblivious message-only freshness predicate `m* not in sanLog` (not `(pkSig*, m*) not
+   in sanLog`), because `SanitRoQuery` and `saltedSanitJudge` do not bind `pkSig` into `.cham` or
+   `.tag` queries (a signer could otherwise sanitize `m*` under `pkSig_1` and re-invert
+   `fSig pkSig_2` on the same digest to frame `pkSan` under `pkSig_2`).
 4. **Transparency (`transpExp`, `transpGame`, `isQueryBounded_transpExp`)**: an adaptive `q`-round
-   adversary with `LoR` fresh-vs-sanitized signing and `Sanit` oracles cannot distinguish freshly
-   signed signatures (`b = false`) from sanitized signatures (`b = true`) (`(q + 1) * (T + 5)`
-   queries).
+   adversary with `LoR` fresh-vs.-sanitized signing, `Sign`, and `Sanit` oracles cannot
+   distinguish freshly signed signatures (`b = false`) from sanitized signatures (`b = true`)
+   (`(q + 1) * (T + 5)` queries).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
@@ -288,7 +293,10 @@ public abbrev MalSigAdversary (SigPK SanPK Salt FixMsg MutMsg Nonce R State : Ty
 
 /-- Adaptive `r`-sanitization-query Signer-Accountability loop: logs every sanitized output message
 `{ fixed := m.fixed, mutable := mMut' }` produced by `Sanit` and accepts a framing attempt iff
-`m* not in sanLog` and `Judge = .sanitizer`. -/
+`m* not in sanLog` and `Judge = .sanitizer`. Note: targets the `pkSig`-oblivious message-only
+freshness notion `m* not in sanLog` rather than `(pkSig*, m*) not in sanLog`, since
+`SanitRoQuery` and `saltedSanitJudge` do not bind `pkSig` into `.cham` or `.tag` (preventing
+cross-`pkSig` collision transfer only under message-only freshness). -/
 @[expose] public noncomputable def sigAccLoop [AddCommGroup R] [Fintype R]
     [DecidableEq FixMsg] [DecidableEq MutMsg] [DecidableEq Salt] [DecidableEq R]
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSan : SanPK) (a : Salt)
@@ -400,12 +408,14 @@ public structure TranspChallenge (SigPK SanPK Salt R State : Type) where
   reply : Option (State × Option (SanitSig Salt R))
 
 /-- Adaptive Transparency action: query the Left-or-Right `Sign/Sanit` oracle on an admissible
-modification `(fixed, origMut -> newMut)`, query the `Sanit` oracle directly, or output a final
-distinguishing bit `guess`. -/
+modification `(fixed, origMut -> newMut)`, query the honest `Sign` or `Sanit` oracle directly,
+or output a final distinguishing bit `guess`. -/
 public inductive TranspQuery (FixMsg MutMsg Salt R State : Type) where
   /-- Query the challenge `Sign/Sanit` oracle: freshly signs `(fixed, newMut)` when `b = false`,
   or signs `(fixed, origMut)` and sanitizes to `newMut` when `b = true`. -/
   | lor (fixed : FixMsg) (origMut : MutMsg) (newMut : MutMsg) (nextState : State)
+  /-- Query the honest `Sign` oracle directly (identical in both worlds). -/
+  | sign (msg : SanitMsg FixMsg MutMsg) (nextState : State)
   /-- Query the honest `Sanit` oracle directly (identical in both worlds). -/
   | sanit (msg : SanitMsg FixMsg MutMsg) (sig : SanitSig Salt R) (newMut : MutMsg)
       (nextState : State)
@@ -425,7 +435,10 @@ public abbrev TranspAdversary (SigPK SanPK Salt FixMsg MutMsg Nonce R State : Ty
 
 /-- Oracle-level Left-or-Right `Sign/Sanit` call: signs `(fixed, newMut)` directly when
 `b = false` (4 RO queries), or signs `(fixed, origMut)` and sanitizes to `newMut` when `b = true`
-(5 RO queries). -/
+(5 RO queries). In the `b = true` branch, the post-verification chameleon-collision step is inlined
+directly on `entry0.chDigest`; since a freshly generated `Sign(m0)` signature always passes
+`saltedSanitVerifyOracle`, this is distributionally identical to `Sanit(Sign(m0), m1)` for every
+fixed RO while avoiding 2 redundant verification queries. -/
 @[expose] public noncomputable def transpLorOracle [AddCommGroup R] [Fintype Nonce]
     [Nonempty Nonce] [Fintype R] (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
     (pkSig : SigPK) (pkSan : SanPK) (a : Salt) (b : Bool)
@@ -458,6 +471,12 @@ public abbrev TranspAdversary (SigPK SanPK Salt FixMsg MutMsg Nonce R State : Ty
       | 0 => return false
       | r' + 1 =>
         let sig ← transpLorOracle fSig fSan pkSig pkSan a b mFix mMut0 mMut1
+        transpLoop fSig fSan pkSig pkSan a b B r' (some (st', some sig))
+    | .sign m st' =>
+      match r with
+      | 0 => return false
+      | r' + 1 =>
+        let (sig, _) ← saltedSanitSignOracle fSig fSan pkSig pkSan a m
         transpLoop fSig fSan pkSig pkSan a b B r' (some (st', some sig))
     | .sanit m sig mMut' st' =>
       match r with
@@ -519,6 +538,7 @@ public theorem isQueryBounded_transpLoop [AddCommGroup R] [Fintype Nonce] [Nonem
     cases resp with
     | guess bit => exact .pure bit 0
     | lor _ _ _ _ => exact .pure false 0
+    | sign _ _ => exact .pure false 0
     | sanit _ _ _ _ => exact .pure false 0
   | r' + 1, st => by
     unfold transpLoop
@@ -530,6 +550,10 @@ public theorem isQueryBounded_transpLoop [AddCommGroup R] [Fintype Nonce] [Nonem
       exact (isQueryBounded_transpLorOracle (Nonce := Nonce) fSig fSan pkSig pkSan a b mFix mMut0
         mMut1).bind fun sig =>
           isQueryBounded_transpLoop fSig fSan pkSig pkSan a b hB r' (some (st', some sig))
+    | sign m st' =>
+      exact ((isQueryBounded_saltedSanitSignOracle (Nonce := Nonce) fSig fSan pkSig pkSan a
+        m).mono (by omega : 4 ≤ 5)).bind fun res =>
+          isQueryBounded_transpLoop fSig fSan pkSig pkSan a b hB r' (some (st', some res.1))
     | sanit m sig mMut' st' =>
       exact ((isQueryBounded_saltedSanitSanitOracle (Nonce := Nonce) fSig fSan pkSig pkSan a m sig
         mMut').mono (by omega : 3 ≤ 5)).bind fun res =>
@@ -545,7 +569,9 @@ public theorem isQueryBounded_transpExp [AddCommGroup R] [Fintype SigPK] [Nonemp
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (transpExp fSig fSan q b B).IsQueryBounded ((q + 1) * (T + 5)) := by
   unfold transpExp
-  have hle : (q + 1) * T + 5 * q ≤ (q + 1) * (T + 5) := by nlinarith
+  have hle : (q + 1) * T + 5 * q ≤ (q + 1) * (T + 5) := by
+    calc (q + 1) * T + 5 * q ≤ (q + 1) * T + 5 * (q + 1) := by omega
+      _ = (q + 1) * (T + 5) := by ring
   exact ((IsQueryBounded.sample ($ᵗ SigPK)).bind fun pkSig =>
     (IsQueryBounded.sample ($ᵗ SanPK)).bind fun pkSan =>
       (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>

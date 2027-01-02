@@ -114,30 +114,29 @@ public theorem prob_sigAcc_zero_eq_prog
 
 /-! ### Round Induction and Good-Salt `BF-ROM` Coupling -/
 
-private noncomputable def sigAccSanitContR (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
-    (pkSan : SanPK) (a : Salt) (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (B : MalSigOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
-    (rem' : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg))
-    (m : SanitMsg FixMsg MutMsg) (sig : SanitSig Salt R) (mMut' : MutMsg) (st' : State) :
-    R × Bool → (ChamInput FixMsg MutMsg R → R) → ProbComp Bool
-  | (h, ver), g =>
-    (if ver then do
+private noncomputable def sigAccSanitBodyR (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
+    (pkSan : SanPK) (a : Salt) (B : MalSigOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
+    (rem' : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg)) (m : SanitMsg FixMsg MutMsg)
+    (sig : SanitSig Salt R) (mMut' : MutMsg) (st' : State) :
+    R × Bool → ProbOracleComp (fun _ : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R => R) Bool
+  | (h, ver) =>
+    if ver then do
       let t' ← ProbOracleComp.sample ($ᵗ R)
-      let h' ← ProbOracleComp.query (a, SanitRoQuery.cham ⟨m.fixed, sig.tagCom, mMut', t'⟩)
+      let h' ← ProbOracleComp.query (a, .cham ⟨m.fixed, sig.tagCom, mMut', t'⟩)
       let r'' := (fSan pkSan).symm (h - h')
       sigAccLoop fSig fSan pkSan a B rem' (⟨m.fixed, mMut'⟩ :: sanLog)
         (some (st', some ⟨a, sig.tagCom, t', r'', sig.fdhPreimage⟩))
-    else sigAccLoop fSig fSan pkSan a B rem' sanLog (some (st', none))).run
-      fun q => pure (plantCham a H g q)
+    else
+      sigAccLoop fSig fSan pkSan a B rem' sanLog (some (st', none))
 
-private noncomputable def sigAccSanitContP (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
-    (pkSan : SanPK) (a : Salt) (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
-    (B : MalSigOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
-    (rem' : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg))
-    (m : SanitMsg FixMsg MutMsg) (sig : SanitSig Salt R) (mMut' : MutMsg) (st' : State) :
-    (R × Bool) × SigAccProgState FixMsg MutMsg R → (ChamInput FixMsg MutMsg R → R) → ProbComp Bool
-  | ((h, ver), pst), g =>
-    (if ver then do
+private noncomputable def sigAccSanitBodyP (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
+    (pkSan : SanPK) (a : Salt) (B : MalSigOnline SigPK SanPK Salt FixMsg MutMsg Nonce R State)
+    (rem' : ℕ) (sanLog : List (SanitMsg FixMsg MutMsg)) (m : SanitMsg FixMsg MutMsg)
+    (sig : SanitSig Salt R) (mMut' : MutMsg) (st' : State) :
+    (R × Bool) × SigAccProgState FixMsg MutMsg R →
+      ProbOracleComp (fun _ : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R => R) Bool
+  | ((h, ver), pst) =>
+    if ver then do
       let t' ← ProbOracleComp.sample ($ᵗ R)
       let r' ← ProbOracleComp.sample ($ᵗ R)
       let uOut : ChamInput FixMsg MutMsg R := ⟨m.fixed, sig.tagCom, mMut', t'⟩
@@ -146,8 +145,9 @@ private noncomputable def sigAccSanitContP (fSig : SigPK → R ≃ R) (fSan : Sa
         sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem'
           (⟨m.fixed, mMut'⟩ :: sanLog) (some (st', some ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩))
           ⟨uOut :: pst.seen, (uOut, h - fSan pkSan r') :: pst.prog⟩
-    else sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem' sanLog
-      (some (st', none)) pst).run fun q => pure (plantCham a H g q)
+    else
+      sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem' sanLog
+        (some (st', none)) pst
 
 private noncomputable def sigAccStepCont (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R)
     (pkSan : SanPK) (a : Salt) (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R)
@@ -186,22 +186,11 @@ private noncomputable def sigAccProgStepCont (fSig : SigPK → R ≃ R) (fSan : 
   | .sanit pkSig m sig mMut' st' => match rem with
     | 0 => return false
     | rem' + 1 => do
-      let ((h, ver), pst'') ← (ProbOracleComp.simulateState (sigAccProgHandler a)
+      let x' ← (ProbOracleComp.simulateState (sigAccProgHandler a)
         (saltedSanitVerifyOracle (fun pk => fSig pk) (fun pk => fSan pk) pkSig pkSan a m
           sig)).run x.2
-      if ver then do
-        let t' ← ProbOracleComp.sample ($ᵗ R)
-        let r' ← ProbOracleComp.sample ($ᵗ R)
-        let uOut : ChamInput FixMsg MutMsg R := ⟨m.fixed, sig.tagCom, mMut', t'⟩
-        if uOut ∈ pst''.seen then return false
-        else
-          sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem'
-            (⟨m.fixed, mMut'⟩ :: sanLog)
-            (some (st', some ⟨a, sig.tagCom, t', r', sig.fdhPreimage⟩))
-            ⟨uOut :: pst''.seen, (uOut, h - fSan pkSan r') :: pst''.prog⟩
-      else
-        sigAccProgModeLoop .full (fun pk => fSig pk) (fun pk => fSan pk) pkSan a B rem'
-          sanLog (some (st', none)) pst'').run fun q => pure (plantCham a H g q)
+      sigAccSanitBodyP fSig fSan pkSan a B rem' sanLog m sig mMut' st' x').run
+  fun q => pure (plantCham a H g q)
 
 private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M : ℕ}
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSan : SanPK) (a : Salt)
@@ -233,32 +222,25 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
       Pr[sigAccStepCont fSig fSan pkSan a H B (rem' + 1) sanLog (.sanit pkSig m sig mMut' st') g] =
         Pr[(ProbOracleComp.run (saltedSanitVerifyOracle (Nonce := Nonce) (fun pk => fSig pk)
           (fun pk => fSan pk) pkSig pkSan a m sig) fun q => pure (plantCham a H g q)) >>=
-          fun hv => sigAccSanitContR fSig fSan pkSan a H B rem' sanLog m sig mMut' st' hv g] := by
+          fun hv => (sigAccSanitBodyR fSig fSan pkSan a B rem' sanLog m sig mMut' st' hv).run
+            fun q => pure (plantCham a H g q)] := by
     dsimp only [sigAccStepCont]
     rw [saltedSanitSanitOracle, bind_assoc, run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
     refine congrArg (fun ν : PMF Bool => (ν true).toReal)
       (congrArg (PMF.bind _) (funext fun ⟨h, ver⟩ => congrArg ProbComp.eval ?_))
-    cases ver <;> simp [sigAccSanitContR, run_bind, run_sample, run_query, bind_assoc]
-  have hunfSR (g : ChamInput FixMsg MutMsg R → R) :
-      Pr[sigAccProgStepCont fSig fSan pkSan a H B (rem' + 1) sanLog
-          (.sanit pkSig m sig mMut' st', pst') g] =
-        Pr[(ProbOracleComp.run ((ProbOracleComp.simulateState (sigAccProgHandler a)
-          (saltedSanitVerifyOracle (Nonce := Nonce) (fun pk => fSig pk) (fun pk => fSan pk)
-            pkSig pkSan a m sig)).run pst') fun q => pure (plantCham a H g q)) >>=
-          fun x => sigAccSanitContP fSig fSan pkSan a H B rem' sanLog m sig mMut' st' x g] := by
-    dsimp only [sigAccProgStepCont]
-    rw [run_bind]
-    rfl
-  simp_rw [hunfSL, hunfSR]
+    cases ver <;> simp [sigAccSanitBodyR, run_bind, run_sample, run_query, bind_assoc]
+  simp_rw [hunfSL]
+  simp only [sigAccProgStepCont, run_bind]
   refine chamCyl_simulateState_sub_le a H (isQueryBounded_saltedSanitVerifyOracle (Nonce := Nonce)
     (fun pk => fSig pk) (fun pk => fSan pk) pkSig pkSan a m sig)
-    (sigAccSanitContR fSig fSan pkSan a H B rem' sanLog m sig mMut' st')
-    (sigAccSanitContP fSig fSan pkSan a H B rem' sanLog m sig mMut' st')
+    (fun hv g => (sigAccSanitBodyR fSig fSan pkSan a B rem' sanLog m sig mMut' st' hv).run
+      fun q => pure (plantCham a H g q))
+    (fun x g => (sigAccSanitBodyP fSig fSan pkSan a B rem' sanLog m sig mMut' st' x).run
+      fun q => pure (plantCham a H g q))
     pst' g0' hinv' fun ⟨h, ver⟩ pst'' g0'' _ hl'' hinv'' => ?_
-  dsimp only [sigAccSanitContR, sigAccSanitContP]
   by_cases hv : ver
-  · simp only [hv, ↓reduceIte, run_bind, run_sample, run_query, pure_bind,
-      ProbComp.probability_bind, ProbComp.eval_uniform,
+  · simp only [sigAccSanitBodyR, sigAccSanitBodyP, hv, ↓reduceIte, run_bind, run_sample, run_query,
+      pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal]
     rw [sliceCyl_sum_mul, sliceCyl_sum_mul]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t' _ =>
@@ -279,10 +261,8 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
     refine (mul_le_mul_of_nonneg_left (sum_ite_one_else_le _ (by positivity) hcard)
       (by positivity)).trans_eq ?_
     have hRne : (Fintype.card R : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    push_cast
-    field_simp [hRne]
-    ring
-  · simp only [hv, Bool.false_eq_true, ↓reduceIte]
+    push_cast; field_simp [hRne]; ring
+  · simp only [sigAccSanitBodyR, sigAccSanitBodyP, hv, Bool.false_eq_true, ↓reduceIte]
     exact (ih sanLog (some (st', none)) pst'' g0'' hinv'' (by nlinarith)).trans
       (add_le_add le_rfl (mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right
         (Nat.cast_le.mpr (Nat.mul_le_mul_right M (Nat.le_succ rem'))) (Nat.cast_nonneg _))
@@ -368,17 +348,10 @@ public theorem bfrom_sigAcc_goodSalt_real_le_prog
     simp only [Probability.PMF.bind_apply_toReal, extend_eq_plantCham] at hpmf
     simpa only [sliceCyl, List.not_mem_nil, false_implies, implies_true, ↓reduceIte] using hpmf.symm
   rw [hres, hres]
-  have hpt (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) :
-      sliceCyl [] (fun _ => (0 : R)) (fun g => Pr[(sigAccLoop fSig fSan pkSan a B q [] none).run
-          fun q => pure (plantCham a H g q)]) ≤
-        sliceCyl [] (fun _ => (0 : R)) (fun g => Pr[(sigAccProgModeLoop .full (fun pk => fSig pk)
-          (fun pk => fSan pk) pkSan a B q [] none ⟨[], []⟩).run
-            fun q => pure (plantCham a H g q)]) +
-        ((q * (q * (T + 3)) : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
-    have h1 := chamCyl_sigAcc_sub_prog_le (M := q * (T + 3)) fSig fSan pkSan a H hB q [] none
-      ⟨[], []⟩ (fun _ => 0) (by simp [ProgInv, lookupProg]) (by simp)
-    simpa only [sliceCyl_nil_one, mul_one] using h1
-  refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hpt H)
+  refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (by
+    simpa only [sliceCyl_nil_one, mul_one] using
+      chamCyl_sigAcc_sub_prog_le (M := q * (T + 3)) fSig fSan pkSan a H hB q [] none ⟨[], []⟩
+        (fun _ => 0) (by simp [ProgInv, lookupProg]) (by simp))
     ENNReal.toReal_nonneg).trans_eq ?_
   simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
