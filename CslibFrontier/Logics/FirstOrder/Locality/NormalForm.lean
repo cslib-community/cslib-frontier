@@ -21,6 +21,77 @@ import Mathlib.Order.Filter.Finite
 
 /-!
 # Gaifman's normal form
+
+Gaifman's theorem ([Gaifman, Main Theorem, pp. 109–110][Gaifman1982];
+[Libkin, Theorem 4.22][Libkin2004]) says what a first-order formula `φ(x₁, …, x_k)` can express in
+terms of the distance in the Gaifman graph. It is equivalent to a Boolean combination of
+
+* *local formulas*, in which every quantifier ranges over the ball of some radius around
+  `x₁, …, x_k` (`relativizeBall`), and
+* *basic local sentences* `∃ z₁ … z_s, ⋀ᵢ χ^(r)(zᵢ) ∧ ⋀_{i < j} d(zᵢ, zⱼ) > 2r`, which say that
+  there are `s` points with pairwise disjoint radius-`r` balls whose neighborhoods satisfy `χ`
+  (`basicLocal`).
+
+For a formula of quantifier rank `n` with `k` free variables, the local formulas have radius
+`(7 ^ n - 1) / 2`, and the basic local sentences have radius at most `7 ^ (n - 1)` and at most
+`n + k` points (`exists_gaifmanNormalForm`). For a sentence, basic local sentences suffice
+(`exists_gaifmanNormalForm_sentence`).
+
+## The proof
+
+The proof is a statement about Ehrenfeucht–Fraïssé games. Let `r ↦ R = 7r + 3`. If the
+radius-`R` neighborhoods of `a` and `b` are equivalent for sufficiently many rounds, and the two
+structures satisfy the same of finitely many basic local sentences, then every `c` has a counterpart
+`d` such that the radius-`r` neighborhoods of `a, c` and of `b, d` are equivalent for a given number
+of rounds (`exists_forall_nbhdEquiv_snoc`). Write `t = 2r + 1`.
+
+* If `c` is within `3t` of `a`, its radius-`r` neighborhood lies inside the radius-`R` neighborhood
+  of `a`, and `d` is the answer in the game on the two neighborhoods.
+* If `c` is farther away, it is enough to find a point `d` farther than `t` from `b` whose own
+  radius-`r` neighborhood looks like that of `c`. No tuple of a relation meets both the
+  neighborhood of `b` and that of `d` then, so the games on the two parts combine
+  (`DuplicatorWins.disjointUnion`). If there is no such `d`, then all points of this type lie within
+  `t` of `b`. A set of such points at pairwise distance more than `2t` can be copied from `b` to
+  `a`, where `c` is one more point of this kind. Basic local sentences of radius `t` carry the
+  larger set back. So there are `k + 1` such points within `t` of the `k` entries of `b`, and two
+  of them are at distance at most `2t`, a contradiction.
+
+Starting from radius `0`, after `n` steps the radius is `(7 ^ n - 1) / 2`, and `t` is a power of
+`7`. The normal form follows because there are finitely many rank types. The recursion for the radii
+and the argument with scattered points are those of [Gaifman, pp. 111–114][Gaifman1982], who
+eliminates quantifiers instead of playing games.
+
+## Conventions
+
+The vocabulary is relational, because the Gaifman graph ignores function symbols, and finite,
+because the formula for the distance mentions every relation symbol. Structures are arbitrary,
+finite or infinite. Relation symbols may have arity `0`. Two empty structures can disagree on such a
+symbol, but they satisfy the same basic local sentences. This is why the theorem for sentences
+assumes `[Nonempty M]`; the theorem for formulas covers empty structures. The proofs select the
+types that occur in some structure, so they do not give an algorithm that computes the normal form.
+The bounds are not claimed to be optimal.
+
+## Main definitions
+
+* `Cslib.Logic.FO.Locality.edistLE`: the formula `d(x₀, x₁) ≤ r`.
+* `Cslib.Logic.FO.Locality.relativizeBall`: restriction of all quantifiers to a ball.
+* `Cslib.Logic.FO.Locality.basicLocal`, `Cslib.Logic.FO.Locality.basicLocalSentences`: basic local
+  sentences.
+* `Cslib.Logic.FO.Locality.nbhd`: the neighborhood of a tuple as a structure.
+* `Cslib.Logic.FO.Locality.IsBooleanCombination`: Boolean combinations of a set of formulas.
+
+## Main results
+
+* `Cslib.Logic.FO.Locality.exists_gaifmanNormalForm`,
+  `Cslib.Logic.FO.Locality.exists_gaifmanNormalForm_sentence`: **Gaifman's normal form theorem** for
+  formulas and for sentences.
+* `Cslib.Logic.FO.Locality.realize_relativizeBall`: a formula with quantifiers restricted to a ball
+  says about the structure what the original formula says about the neighborhood.
+
+## References
+
+* [H. Gaifman, *On local and non-local properties*][Gaifman1982], §1.
+* [L. Libkin, *Elements of Finite Model Theory*][Libkin2004], §4.5, Theorem 4.22.
 -/
 
 public section
@@ -61,7 +132,9 @@ private theorem realize_coOccur (x : Fin 2 → M) :
 
 variable (L) in
 /-- The formula `d(x₀, x₁) ≤ r` for the distance in the Gaifman graph, by recursion on `r`: either
-`d(x₀, x₁) ≤ r - 1`, or some `z` with `d(x₀, z) ≤ r - 1` shares a tuple of a relation with `x₁`. -/
+`d(x₀, x₁) ≤ r - 1`, or some `z` with `d(x₀, z) ≤ r - 1` shares a tuple of a relation with `x₁`
+([Gaifman, p. 108][Gaifman1982]). For graphs, `Cslib.Logic.FO.Locality.distLE` expresses distance at
+most `2 ^ k` with quantifier rank `k`. -/
 noncomputable def edistLE : ℕ → L.Formula (Fin 2)
   | 0 => Term.equal (Term.var 0) (Term.var 1)
   | r + 1 => edistLE r ⊔ Formula.iExs (Fin 1)
@@ -306,7 +379,7 @@ private theorem eventually_nbhdEquiv_comp (m r D k p : ℕ) : ∀ᶠ n in atTop,
 
 omit [L.IsRelational] [Finite (Σ l, L.Relations l)] in
 /-- Duplicator answers `s` moves in the same structure at once. -/
-private theorem exists_append {n s k : ℕ} {a : Fin k → M} {b : Fin k → N}
+private theorem exists_duplicatorWins_append {n s k : ℕ} {a : Fin k → M} {b : Fin k → N}
     (h : DuplicatorWins L (n + s) a b) (z : Fin s → M) :
     ∃ w : Fin s → N, DuplicatorWins L n (Fin.append a z) (Fin.append b w) := by
   induction s generalizing n with
@@ -330,7 +403,7 @@ private theorem eventually_exists_append (m r l D : ℕ) {R : ℕ} (s k p : ℕ)
   obtain ⟨n₀, h₀⟩ := (eventually_nbhdEquiv_comp.{u, v, w, w'} (L := L) m r R (k + s) p).exists
   filter_upwards [eventually_ge_atTop (n₀ + s)] with n hn M N _ _ a b hab z hz
   let z' (j : Fin s) : nbhd L a R := ⟨z j, ball_mono (by omega) (hz j)⟩
-  obtain ⟨w, hw⟩ := exists_append (DuplicatorWins.mono hn hab) z'
+  obtain ⟨w, hw⟩ := exists_duplicatorWins_append (DuplicatorWins.mono hn hab) z'
   obtain ⟨h1, h2⟩ := h₀ _ _ _ _ hw
   have hwl (j) : (w j : N) ∈ ball L b l := by
     obtain ⟨i, hi⟩ := mem_ball.1 (hz j)
@@ -583,9 +656,10 @@ theorem basicLocalSentences_mono {ρ ρ' s s' : ℕ} (hρ : ρ ≤ ρ') (hs : s 
 
 variable [L.IsRelational]
 
-/-- The game behind the normal form. -/
+/-- The normal form as a statement about games: the types of large neighborhoods and finitely many
+basic local sentences decide whether Duplicator wins the `q`-round game. -/
 private theorem exists_forall_duplicatorWins : ∀ q k : ℕ,
-    ∃ S ⊆ basicLocalSentences L (7 ^ (q - 1)) (q + k), S.Finite ∧ ∃ n, ∀ (M N : Type w)
+    ∃ S ⊆ basicLocalSentences L (7 ^ q / 7) (q + k), S.Finite ∧ ∃ n, ∀ (M N : Type w)
       [L.Structure M] [L.Structure N] (a : Fin k → M) (b : Fin k → N),
         NbhdEquiv L n ((7 ^ q - 1) / 2) a b → (∀ σ ∈ S, M ⊨ σ ↔ N ⊨ σ) → DuplicatorWins L q a b
   | 0, k => ⟨∅, Set.empty_subset _, Set.finite_empty, 0, fun M N _ _ a b h _ =>
@@ -607,19 +681,28 @@ private theorem exists_forall_duplicatorWins : ∀ q k : ℕ,
         (fun T e he => (h _ (.inr ⟨(T, ⟨e, by omega⟩), rfl⟩)).1) c
       exact ⟨d, hm _ _ _ _ hd fun τ hτ => h τ (.inl hτ)⟩
     refine ⟨S ∪ Set.range σ, Set.union_subset (hS.trans (basicLocalSentences_mono
-      (Nat.pow_le_pow_right (by decide) (by omega)) (by omega))) ?_,
+      (by rw [pow_succ]; omega) (by omega))) ?_,
       hfin.union (Set.finite_range σ), n, fun M N _ _ a b hab h => duplicatorWins_succ.2
         ⟨hab.partialIso, forth M N a b hab h, fun d => ?_⟩⟩
     · rintro _ ⟨⟨T, e⟩, rfl⟩
-      exact ⟨2 * j + 1, by rw [Nat.add_sub_cancel, hj], e + 1, by omega, _, rfl⟩
+      exact ⟨2 * j + 1, by rw [pow_succ]; omega, e + 1, by omega, _, rfl⟩
     · exact (forth N M b a hab.symm (fun τ hτ => (h τ hτ).symm) d).imp fun _ h => h.symm
 
-/-- **Gaifman's normal form theorem** -/
+/-- **Gaifman's normal form theorem** ([Gaifman, Main Theorem, pp. 109–110][Gaifman1982];
+[Libkin, Theorem 4.22][Libkin2004]). Over a finite relational vocabulary, every first-order formula
+`φ` of quantifier rank `n` with `k` free variables is equivalent, in all structures, to a Boolean
+combination of
+
+* formulas whose quantifiers range over the ball of radius `(7 ^ n - 1) / 2` around the free
+  variables, and
+* basic local sentences of radius at most `7 ^ (n - 1)` with at most `n + k` points.
+
+The bound `7 ^ n / 7` is `7 ^ (n - 1)` for `n ≥ 1` and `0` for `n = 0`. -/
 theorem exists_gaifmanNormalForm {k : ℕ} (φ : L.Formula (Fin k)) :
     ∃ φ' : L.Formula (Fin k), IsBooleanCombination
         ({ψ | ∃ χ : L.Formula (Fin k), ψ = relativizeBall ((7 ^ quantifierRank φ - 1) / 2) χ} ∪
           Formula.relabel Empty.elim ''
-            basicLocalSentences L (7 ^ (quantifierRank φ - 1)) (quantifierRank φ + k)) φ' ∧
+            basicLocalSentences L (7 ^ quantifierRank φ / 7) (quantifierRank φ + k)) φ' ∧
       ∀ (M : Type w) [L.Structure M] (a : Fin k → M), φ.Realize a ↔ φ'.Realize a := by
   obtain ⟨S, hS, hfin, n, hn⟩ :=
     exists_forall_duplicatorWins.{u, v, w} (L := L) (quantifierRank φ) k
@@ -641,10 +724,30 @@ theorem exists_gaifmanNormalForm {k : ℕ} (φ : L.Formula (Fin k)) :
   rintro _ ⟨T, rfl⟩
   exact ⟨_, rfl⟩
 
-/-- **Gaifman's normal form theorem for sentences** -/
+/-- All empty structures satisfy the same Boolean combinations of basic local sentences. So
+`[Nonempty M]` is needed in `exists_gaifmanNormalForm_sentence`: two empty structures may disagree
+on a relation symbol of arity `0`. -/
+private example [IsEmpty M] [IsEmpty N] {ρ s : ℕ} {φ : L.Sentence}
+    (h : IsBooleanCombination (basicLocalSentences L ρ s) φ) : M ⊨ φ ↔ N ⊨ φ := by
+  induction h with
+  | of h =>
+    obtain ⟨r, -, t, -, χ, rfl⟩ := h
+    rw [realize_basicLocal, realize_basicLocal]
+    cases t with
+    | zero => simp
+    | succ t => exact iff_of_false (fun ⟨z, _⟩ => isEmptyElim (z 0)) fun ⟨z, _⟩ => isEmptyElim (z 0)
+  | falsum => exact Iff.rfl
+  | imp _ _ h₁ h₂ => exact imp_congr h₁ h₂
+
+/-- **Gaifman's normal form theorem for sentences** ([Gaifman, Main Theorem, pp. 109–110]
+[Gaifman1982]; [Libkin, Theorem 4.22][Libkin2004]). Over a finite relational vocabulary, every
+first-order sentence of quantifier rank `n` is equivalent, in all nonempty structures, to a Boolean
+combination of basic local sentences of radius at most `7 ^ (n - 1)` with at most `n` points. For
+`n = 0`, where `φ` is a combination of relation symbols of arity `0`, the radius is `0` and one
+point is needed: such a symbol `P` becomes `∃ x, P`. -/
 theorem exists_gaifmanNormalForm_sentence (φ : L.Sentence) :
     ∃ φ' : L.Sentence, IsBooleanCombination
-        (basicLocalSentences L (7 ^ (quantifierRank φ - 1)) (max (quantifierRank φ) 1)) φ' ∧
+        (basicLocalSentences L (7 ^ quantifierRank φ / 7) (max (quantifierRank φ) 1)) φ' ∧
       ∀ (M : Type w) [L.Structure M] [Nonempty M], M ⊨ φ ↔ M ⊨ φ' := by
   obtain ⟨S, hS, hfin, n, hn⟩ :=
     exists_forall_duplicatorWins.{u, v, w} (L := L) (quantifierRank φ) 0
@@ -680,6 +783,3 @@ theorem exists_gaifmanNormalForm_sentence (φ : L.Sentence) :
 end NormalForm
 
 end Cslib.Logic.FO.Locality
-
-#print axioms Cslib.Logic.FO.Locality.exists_gaifmanNormalForm
-#print axioms Cslib.Logic.FO.Locality.exists_gaifmanNormalForm_sentence

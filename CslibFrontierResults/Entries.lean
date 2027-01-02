@@ -6501,7 +6501,7 @@ register_result "hanf-gaifman-locality" where
     n-round game, so formulas of quantifier rank at most n agree; this form assumes M \
     nonempty. Gaifman: tuples with isomorphic radius-(3^(n+1) - 1)/2 neighborhoods agree on \
     such formulas. Game statements hold for every language, formula statements need a \
-    relational one. Gaifman's normal form is not formalized."
+    relational one. Gaifman's normal form is the entry gaifman-normal-form."
 
 register_result "locality-graph-properties" where
   title := "Being a tree is not first-order definable; locality bounds for graph properties"
