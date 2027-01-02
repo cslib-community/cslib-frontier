@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalDirectoryGatherJob
 import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
@@ -31,6 +32,9 @@ budgets of the whole program and proves that the program stores the record of ev
 
 ## Main results
 
+* `LocalDirectoryGather.inputs_code`, `LocalDirectoryGather.mem_fits`: the gather reads only
+  `hdrBase` and `basePtr` before a write. A successful run preserves word-sized memory without
+  requiring any initial register bound.
 * `LocalDirectoryGather.exec`: from memory as `GatherJobSpec` describes it, with `hdrBase` at the
   header and `basePtr` at the layout's index into the layout table, `code` runs within
   `totalTicks` steps, stores the record of every job `(b, s)` at cell
@@ -62,6 +66,35 @@ private def outerBody : Code .exact 48 :=
 /-- The gather program: `stepInit`, then the jobs of every base of the layout. -/
 def code : Code .exact 48 :=
   .seq stepInit (.loop (.lt zero bRem) outerBody)
+
+/-- Each base resets the lane before testing it. Each job prepares the scratch registers and
+callee banks it uses. Only the header address and layout index can be read before a write. -/
+theorem inputs_code : code.regFlow.inputs = {hdrBase, basePtr} := by
+  simp only [code, outerBody, Code.regFlow, regFlow_stepInit, inputs_innerBody]
+  decide +kernel
+
+/-- A successful gather preserves word-sized memory. No initial register bound is needed:
+the two inputs are checked by address arithmetic, and unused scratch words can stay oversized. -/
+theorem mem_fits {w T : ℕ} {x y : Data 48} (h : ExecWithin w code x y T)
+    (hm : ∀ a, Fits w (x.mem a)) : ∀ a, Fits w (y.mem a) := by
+  obtain ⟨_, _, _, hi, -, -⟩ := ExecWithin.seq_iff.mp h
+  obtain ⟨hh, hb⟩ := stepInit_inputs_fit hi
+  refine (h.fits_of_inputs hm ?_).1
+  rw [inputs_code]
+  simp [hh, hb]
+
+-- With no bases, the lane counter is never touched, and memory (including word 31) is unchanged.
+private example (v : ℕ) :
+    let x : Data 48 := ⟨fun i => if i = sCur then 32 else 0, fun a => if a = 31 then v else 0⟩
+    ∃ y, ExecWithin 5 code x y 22 ∧ y.mem = x.mem ∧ ¬Fits 5 (y.regs sCur) := by
+  intro x
+  obtain ⟨y, h, hm, -, hb, -, -, -, -, hz, -⟩ :=
+    stepInit_exec (w := 5) (hdr0 := 0) (lamIdx := 0) (recs := 0) (arena := 0) (tbl := 0)
+      (bases := 0) (lanes := 0) x rfl rfl rfl rfl rfl rfl rfl (by decide) (by decide)
+  refine ⟨y, h.seq (.loop_exit ?_), hm, ?_⟩
+  · simp [Cond.Holds, hz, hb]
+  · rw [h.regs_eq (stepInit_preserves (.inr rfl))]
+    exact (by decide : ¬Fits 5 32)
 
 /-! ### Register frames -/
 
