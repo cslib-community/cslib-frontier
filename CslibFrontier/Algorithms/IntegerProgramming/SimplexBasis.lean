@@ -10,12 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.IntegerProgramming.LPOptimization
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
+public import CslibFrontier.Computability.PolyTime.Int.Bezout
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
@@ -104,22 +105,22 @@ attribute [nolint defsWithUnderscore] enc_toSum enc_elim
 
 end SimplexRoundResult
 
-/-- `w : List ℤ` is primitive in dimension `d` if `w.length = d` and its entries have gcd `1`. -/
+/-- `w : List ℤ` is primitive in dimension `d` if `w.length = d` and `vecGcd w = 1`. -/
 def IsPrimitiveIntList (d : ℕ) (w : List ℤ) : Prop :=
-  w.length = d ∧ Finset.univ.gcd (fun j : Fin d => (w.getD j.val 0).natAbs) = 1
+  w.length = d ∧ vecGcd w = 1
 
 /-- Defining equivalence for `IsPrimitiveIntList`. -/
 theorem isPrimitiveIntList_iff (d : ℕ) (w : List ℤ) :
-    IsPrimitiveIntList d w ↔
-      w.length = d ∧ Finset.univ.gcd (fun j : Fin d => (w.getD j.val 0).natAbs) = 1 := by rfl
+    IsPrimitiveIntList d w ↔ w.length = d ∧ vecGcd w = 1 := by rfl
 
 /-- Every primitive integer list has a nonzero entry (and positive dimension). -/
 theorem IsPrimitiveIntList.exists_ne_zero {d : ℕ} {w : List ℤ} (hw : IsPrimitiveIntList d w) :
     ∃ j : Fin d, w.getD j.val 0 ≠ 0 := by
   by_contra h
   push Not at h
-  exact Nat.zero_ne_one <| (Finset.gcd_eq_zero_iff.mpr fun j _ => by
-    simp only [h j, Int.natAbs_zero]).symm.trans hw.2
+  exact Nat.zero_ne_one <| ((vecGcd_eq_zero_iff w).mpr fun z hz => by
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hz
+    exact (List.getD_eq_getElem w 0 hj).symm.trans (h ⟨j, hw.1 ▸ hj⟩)).symm.trans hw.2
 
 /-- Edge-difference matrix `M : Matrix (Fin d) (Fin d) ℚ` whose column `j` is `vs[j] - v₀`. -/
 @[expose] def edgeMatrix (d : ℕ) (v₀ : List ℚ) (vs : List (List ℚ)) : Matrix (Fin d) (Fin d) ℚ :=
@@ -192,14 +193,8 @@ private def scaledIntList (d : ℕ) (v : List ℚ) : List ℤ :=
   let L := ratListLcm v
   (List.range d).map fun j => scaledIntCoord L (v.getD j 0)
 
-private def intListGcd (l : List ℤ) : ℕ := l.foldl (fun g z => Nat.gcd g z.natAbs) 0
-
-private def normalizeIntVec (l : List ℤ) : List ℤ :=
-  let g := intListGcd l
-  if g = 0 then l else l.map fun z => z / (g : ℤ)
-
 private def primitiveKernelVec (M : RatTable) : List ℤ :=
-  normalizeIntVec (scaledIntList M.numCols ((ratKernelBasis M).headD []))
+  primitiveVec (scaledIntList M.numCols ((ratKernelBasis M).headD []))
 
 /-- Polynomial bit-length cap `d^2 + d * (|enc S| + 1) + 2` covering every vertex of `S`. -/
 def vertBitCap (S : IntLPSystem) : ℕ :=
@@ -699,53 +694,6 @@ theorem IntLPSystem.lift_abs_dotProduct_sub_le (S : IntLPSystem) (c v₀ : Fin S
 
 /-! ### 4. Primitive kernel vector specification and Bareiss entry bound -/
 
-private theorem foldl_gcd_eq (init : ℕ) (l : List ℤ) :
-    l.foldl (fun g z => Nat.gcd g z.natAbs) init =
-      Nat.gcd init (l.foldl (fun g z => Nat.gcd g z.natAbs) 0) := by
-  induction l generalizing init with
-  | nil => simp
-  | cons z zs ih => rw [List.foldl_cons, List.foldl_cons, Nat.gcd_zero_left, ih, ih z.natAbs,
-      Nat.gcd_assoc]
-
-private theorem intListGcd_eq_finset_gcd (d : ℕ) (l : List ℤ) (hl : l.length = d) :
-    intListGcd l = Finset.univ.gcd (fun j : Fin d => (l.getD j.val 0).natAbs) := by
-  induction l generalizing d with
-  | nil => exact hl ▸ by simp [intListGcd]
-  | cons z zs ih =>
-    cases d with
-    | zero => simp at hl
-    | succ d' =>
-      rw [intListGcd, List.foldl_cons, Nat.gcd_zero_left, foldl_gcd_eq, ← intListGcd,
-        ih d' (by simpa using hl), Fin.univ_succ, Finset.gcd_cons, Finset.map_eq_image,
-        Finset.gcd_image]
-      rfl
-
-private theorem normalizeIntVec_spec {d : ℕ} {l : List ℤ} (hl : l.length = d)
-    (hne : ∃ j : Fin d, l.getD j.val 0 ≠ 0) :
-    1 ≤ intListGcd l ∧ IsPrimitiveIntList d (normalizeIntVec l) ∧
-      ∀ j : Fin d, l.getD j.val 0 = (intListGcd l : ℤ) * (normalizeIntVec l).getD j.val 0 := by
-  have hg_pos : 1 ≤ intListGcd l := Nat.pos_of_ne_zero fun hg0 => by
-    obtain ⟨j, hj⟩ := hne
-    exact hj (Int.natAbs_eq_zero.mp
-      ((Finset.gcd_eq_zero_iff.mp (intListGcd_eq_finset_gcd d l hl ▸ hg0)) j (Finset.mem_univ j)))
-  have hg_ne : intListGcd l ≠ 0 := Nat.ne_of_gt hg_pos
-  have hmul (j : Fin d) :
-      l.getD j.val 0 = (intListGcd l : ℤ) * (normalizeIntVec l).getD j.val 0 := by
-    have hj : j.val < l.length := hl.symm ▸ j.isLt
-    have hdvd : intListGcd l ∣ (l[j.val]).natAbs :=
-      intListGcd_eq_finset_gcd d l hl ▸ List.getD_eq_getElem l 0 hj ▸
-        Finset.gcd_dvd (f := fun k : Fin d => (l.getD k.val 0).natAbs) (Finset.mem_univ j)
-    rw [List.getD_eq_getElem l 0 hj, normalizeIntVec, ite_eq_right hg_ne,
-      List.getD_eq_getElem _ 0 (by simpa using hj), List.getElem_map]
-    exact (Int.mul_ediv_cancel' (Int.natCast_dvd.mpr hdvd)).symm
-  refine ⟨hg_pos, ⟨by simp [normalizeIntVec, hg_ne, hl], (Nat.mul_left_cancel hg_pos <| by
-    have habs (j : Fin d) :
-        (l.getD j.val 0).natAbs = intListGcd l * ((normalizeIntVec l).getD j.val 0).natAbs := by
-      simpa only [Int.natAbs_mul, Int.natAbs_natCast] using congrArg Int.natAbs (hmul j)
-    simpa only [← habs, ← intListGcd_eq_finset_gcd d l hl, normalize_eq, mul_one] using
-      Finset.gcd_mul_left (s := (Finset.univ : Finset (Fin d))) (a := intListGcd l)
-        (f := fun j : Fin d => ((normalizeIntVec l).getD j.val 0).natAbs)).symm⟩, hmul⟩
-
 private theorem kernelVec_basic {M : RatTable} (hlt : M.numRows < M.numCols) :
     let st := bareissElim (clearDenoms M)
     let q := (ratKernelBasis M).headD []
@@ -780,7 +728,7 @@ private theorem kernelVec_basic {M : RatTable} (hlt : M.numRows < M.numCols) :
 
 private theorem primitiveKernelVec_scaled_eq {M : RatTable} (hlt : M.numRows < M.numCols) :
     let q := (ratKernelBasis M).headD []
-    let g := intListGcd (scaledIntList M.numCols q)
+    let g := vecGcd (scaledIntList M.numCols q)
     1 ≤ g ∧ IsPrimitiveIntList M.numCols (primitiveKernelVec M) ∧
       ∀ j : Fin M.numCols, (g : ℤ) * (primitiveKernelVec M).getD j.val 0 =
         scaledIntCoord (ratListLcm q) (q.getD j.val 0) := by
@@ -790,12 +738,16 @@ private theorem primitiveKernelVec_scaled_eq {M : RatTable} (hlt : M.numRows < M
       scaledIntCoord (ratListLcm q) (q.getD j.val 0) := by
     rw [scaledIntList, List.getD_eq_getElem _ 0 (by simp [j.isLt]), List.getElem_map,
       List.getElem_range]
-  have hc_ne : ∃ j : Fin M.numCols, (scaledIntList M.numCols q).getD j.val 0 ≠ 0 := by
+  have hg_ne : g ≠ 0 := fun hg0 => by
     obtain ⟨j, hj⟩ := Function.ne_iff.mp hq_ne
-    refine ⟨j, fun h0 => mul_ne_zero (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (ratListLcm_pos q))) hj ?_⟩
+    have h0 : (scaledIntList M.numCols q).getD j.val 0 = 0 := by
+      rw [List.getD_eq_getElem _ 0 (by simp [scaledIntList, j.isLt])]
+      exact (vecGcd_eq_zero_iff _).mp hg0 _ (List.getElem_mem (by simp [scaledIntList, j.isLt]))
+    refine mul_ne_zero (Nat.cast_ne_zero.mpr (Nat.ne_of_gt (ratListLcm_pos q))) hj ?_
     rw [ofList_apply, ← scaledIntCoord_cast_lcm, ← hget j, h0, Int.cast_zero]
-  obtain ⟨hg_pos, hprim, hmul⟩ := normalizeIntVec_spec (by simp [scaledIntList]) hc_ne
-  exact ⟨hg_pos, hprim, fun j => (hmul j).symm.trans (hget j)⟩
+  exact ⟨Nat.pos_of_ne_zero hg_ne,
+    ⟨by simp [primitiveKernelVec, scaledIntList], vecGcd_primitiveVec hg_ne⟩,
+    fun j => (getD_eq_vecGcd_mul_primitiveVec _ j.val).symm.trans (hget j)⟩
 
 private theorem primitiveKernelVec_spec {M : RatTable} (hlt : M.numRows < M.numCols) :
     IsPrimitiveIntList M.numCols (primitiveKernelVec M) ∧
@@ -804,16 +756,16 @@ private theorem primitiveKernelVec_spec {M : RatTable} (hlt : M.numRows < M.numC
   obtain ⟨hg_pos, hprim, hsc⟩ := primitiveKernelVec_scaled_eq hlt
   refine ⟨hprim, funext fun i => ?_⟩
   let q := (ratKernelBasis M).headD []
-  have hscale : (intListGcd (scaledIntList M.numCols q) : ℚ) *
+  have hscale : (vecGcd (scaledIntList M.numCols q) : ℚ) *
         (M.toMatrix *ᵥ objVec M.numCols (primitiveKernelVec M)) i =
       (ratListLcm q : ℚ) * (M.toMatrix *ᵥ ofList M.numCols q) i := by
     simp only [mulVec, dotProduct, Finset.mul_sum, objVec_apply, ofList_apply]
     refine Finset.sum_congr rfl fun j _ => ?_
-    have hj : (intListGcd (scaledIntList M.numCols q) : ℚ) *
+    have hj : (vecGcd (scaledIntList M.numCols q) : ℚ) *
         ((primitiveKernelVec M).getD j.val 0 : ℚ) = (ratListLcm q : ℚ) * q.getD j.val 0 :=
       (show _ = (scaledIntCoord (ratListLcm q) (q.getD j.val 0) : ℚ) by
         exact_mod_cast hsc j).trans (scaledIntCoord_cast_lcm q j.val)
-    rw [mul_left_comm (intListGcd (scaledIntList M.numCols q) : ℚ), hj]
+    rw [mul_left_comm (vecGcd (scaledIntList M.numCols q) : ℚ), hj]
     ring
   rw [congrFun hq_ker i, Pi.zero_apply, mul_zero] at hscale
   exact (mul_eq_zero.mp hscale).resolve_left (Nat.cast_ne_zero.mpr (Nat.ne_of_gt hg_pos))
@@ -931,141 +883,82 @@ private theorem diffTable_kernel_orth {d : ℕ} (v₀ : List ℚ) (vs : List (Li
     mul_ne_zero (Nat.cast_pos.mpr (ratListLcm_pos v₀)).ne'
       (Nat.cast_pos.mpr (ratListLcm_pos vs[i])).ne'
 
-private theorem linearIndependent_cons_of_orth {d : ℕ} {v₀ v : List ℚ} {vs : List (List ℚ)}
-    {w : List ℤ}
-    (hvs_li : LinearIndependent ℚ (fun i : Fin vs.length => ofList d vs[i.val] - ofList d v₀))
-    (hworth : ∀ u ∈ vs, objVec d w ⬝ᵥ (ofList d u - ofList d v₀) = 0)
-    (hneq : ratIntDot d w v ≠ ratIntDot d w v₀) :
-    LinearIndependent ℚ (fun i : Fin (v :: vs).length =>
-      ofList d (v :: vs)[i.val] - ofList d v₀) := by
-  rw [Fintype.linearIndependent_iff]
-  intro c hc
-  change ∑ i : Fin (vs.length + 1), c i • (ofList d (v :: vs)[i.val] - ofList d v₀) = 0 at hc
-  have hdot : c 0 * (objVec d w ⬝ᵥ (ofList d v - ofList d v₀)) = 0 := by
-    have h0 := congrArg (objVec d w ⬝ᵥ ·) hc
-    rw [dotProduct_zero, dotProduct_sum, Fin.sum_univ_succ, Finset.sum_eq_zero fun i _ => by
-      simp only [dotProduct_smul, smul_eq_mul, Fin.val_succ, List.getElem_cons_succ,
-        hworth _ (List.getElem_mem i.isLt), mul_zero], add_zero] at h0
-    simpa only [dotProduct_smul, smul_eq_mul, Fin.val_zero, List.getElem_cons_zero] using h0
-  have hc0 : c 0 = 0 := (mul_eq_zero.mp hdot).resolve_right <| by
-    rw [dotProduct_sub, ← ratIntDot_eq_dotProduct, ← ratIntDot_eq_dotProduct]
-    exact sub_ne_zero.mpr hneq
-  refine Fin.cases hc0 fun i => ?_
-  rw [Fin.sum_univ_succ, hc0, zero_smul, zero_add] at hc
-  exact (Fintype.linearIndependent_iff.mp hvs_li) (fun i => c i.succ) hc i
+private theorem dotProduct_ker_eq_zero_of_lpMaxVertex {S : IntLPSystem} {c : List ℤ} {u : List ℚ}
+    (hu : lpMaxVertex S c = some u) {r : Fin S.numVars → ℚ} (hr : S.matrixQ *ᵥ r = 0) :
+    objVec S.numVars c ⬝ᵥ r = 0 := by
+  obtain ⟨-, hu_sat, _, hmax⟩ := lpMaxVertex_isGreatest hu
+  have hle (t : ℚ) : t * (objVec S.numVars c ⬝ᵥ r) ≤ 0 := by
+    have hsat : S.Satisfies (ofList S.numVars u + t • r) := by
+      rw [IntLPSystem.satisfies_iff_mulVec_le, mulVec_add, mulVec_smul, hr, smul_zero, add_zero]
+      exact (IntLPSystem.satisfies_iff_mulVec_le S _).mp hu_sat
+    have hopt := hmax ⟨ofList S.numVars u + t • r, hsat, rfl⟩
+    dsimp only at hopt
+    rw [dotProduct_add, dotProduct_smul, smul_eq_mul] at hopt
+    linarith
+  linarith [hle 1, hle (-1)]
 
 private def BuildInv (S : IntLPSystem) (v₀ : List ℚ) (vs : List (List ℚ)) : Prop :=
-  vs.length ≤ S.numVars ∧ (∀ v ∈ vs, v.length = S.numVars) ∧
-    (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
-    LinearIndependent ℚ (fun i : Fin vs.length =>
-      ofList S.numVars vs[i.val] - ofList S.numVars v₀)
+  vs.length ≤ S.numVars ∧ (∀ v ∈ vs, ∃ c : List ℤ, lpMaxVertex S c = some v) ∧
+    ∃ ws : Fin vs.length → (Fin S.numVars → ℚ),
+      (∀ i : Fin vs.length, ∀ r : Fin S.numVars → ℚ, S.matrixQ *ᵥ r = 0 → ws i ⬝ᵥ r = 0) ∧
+      (∀ i j : Fin vs.length, i < j →
+        ws i ⬝ᵥ (ofList S.numVars vs[j.val] - ofList S.numVars v₀) = 0) ∧
+      (∀ i : Fin vs.length, ws i ⬝ᵥ (ofList S.numVars vs[i.val] - ofList S.numVars v₀) ≠ 0)
 
-private theorem buildStep_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
-    {v₀ : List ℚ} (hv₀ : S.IsVertex (ofList S.numVars v₀))
-    {vs : List (List ℚ)} (hinv : BuildInv S v₀ vs) :
+private theorem buildStep_uncond (S : IntLPSystem) (v₀ : List ℚ) {vs : List (List ℚ)}
+    (hinv : BuildInv S v₀ vs) :
     let vs' := buildStep S (vertBitCap S) v₀ vs
-    BuildInv S v₀ vs' ∧ (vs' = vs ∨ vs'.length = vs.length + 1) ∧
-      (vs.length < S.numVars → vs' = vs →
-        ∀ x, S.Satisfies x →
-          objVec S.numVars (primitiveKernelVec (diffTable S.numVars v₀ vs)) ⬝ᵥ x =
-            ratIntDot S.numVars (primitiveKernelVec (diffTable S.numVars v₀ vs)) v₀) := by
+    BuildInv S v₀ vs' ∧ (vs' = vs ∨ vs'.length = vs.length + 1) := by
   dsimp only
   unfold buildStep
   split_ifs with hfull
-  · exact ⟨hinv, Or.inl rfl, fun h => by omega⟩
+  · exact ⟨hinv, Or.inl rfl⟩
   · have hlt : vs.length < S.numVars := Nat.lt_of_not_ge hfull
     dsimp only
     let w := primitiveKernelVec (diffTable S.numVars v₀ vs)
     cases hp : lpExtremeProbe S w (fun v => vecWithinBits (vertBitCap S) S.numVars v &&
         decide (ratIntDot S.numVars w v ≠ ratIntDot S.numVars w v₀)) with
+    | none => exact ⟨hinv, Or.inl rfl⟩
     | some u =>
       obtain ⟨hok, hsrc⟩ := lpExtremeProbe_eq_some hp
-      have hker := hB.mulVec_eq_zero ⟨ofList S.numVars v₀, hv₀.satisfies⟩
-      have huv : u.length = S.numVars ∧ S.IsVertex (ofList S.numVars u) := hsrc.elim
-        (fun h => ⟨(lpMaxVertex_of_eq_some hker h).1, (lpMaxVertex_of_eq_some hker h).2.1⟩)
-        (fun h => ⟨(lpMaxVertex_of_eq_some hker h).1, (lpMaxVertex_of_eq_some hker h).2.1⟩)
-      exact ⟨⟨by simpa using hlt,
-          fun v hv' => (List.mem_cons.mp hv').elim (· ▸ huv.1) (hinv.2.1 v),
-          fun v hv' => (List.mem_cons.mp hv').elim (· ▸ huv.2) (hinv.2.2.1 v),
-          linearIndependent_cons_of_orth hinv.2.2.2 (diffTable_kernel_orth v₀ vs hlt)
-            (decide_eq_true_eq.mp (Bool.and_eq_true _ _ ▸ hok).2)⟩,
-        Or.inr rfl, fun _ heq => by simpa using congrArg List.length heq⟩
-    | none =>
-      obtain ⟨vMax, vMin, hl1, hv1, hf1, ho1, hl2, hv2, hf2, ho2⟩ :=
-        lpExtremeProbe_eq_none hB ⟨ofList S.numVars v₀, hv₀.satisfies⟩ hp
-      simp only [vecWithinBits_of_isVertex hl1 hv1, vecWithinBits_of_isVertex hl2 hv2,
-        Bool.true_and, decide_eq_false_iff_not, not_not] at hf1 hf2
-      exact ⟨hinv, Or.inl rfl, fun _ _ x hx => le_antisymm
-        ((ho1 x hx).trans_eq (by rw [← ratIntDot_eq_dotProduct, hf1]))
-        ((show ratIntDot S.numVars w v₀ = objVec S.numVars w ⬝ᵥ ofList S.numVars vMin by
-          rw [← ratIntDot_eq_dotProduct, hf2]).trans_le (ho2 x hx))⟩
+      obtain ⟨-, hmax, ws, hws_ker, hws_lt, hws_diag⟩ := hinv
+      have hw_ker : ∀ r : Fin S.numVars → ℚ, S.matrixQ *ᵥ r = 0 → objVec S.numVars w ⬝ᵥ r = 0 :=
+        fun r hr => hsrc.elim (fun h => dotProduct_ker_eq_zero_of_lpMaxVertex h hr) fun h => by
+          have hneg := dotProduct_ker_eq_zero_of_lpMaxVertex h hr
+          rw [objVec_map_neg, neg_dotProduct] at hneg
+          linarith
+      have hneq : objVec S.numVars w ⬝ᵥ (ofList S.numVars u - ofList S.numVars v₀) ≠ 0 := by
+        rw [dotProduct_sub, ← ratIntDot_eq_dotProduct, ← ratIntDot_eq_dotProduct]
+        exact sub_ne_zero.mpr (decide_eq_true_eq.mp (Bool.and_eq_true _ _ ▸ hok).2)
+      have horth := diffTable_kernel_orth v₀ vs hlt
+      refine ⟨⟨by simpa using hlt,
+          fun v hv => (List.mem_cons.mp hv).elim
+            (fun hv => hv ▸ hsrc.elim (fun h => ⟨w, h⟩) (fun h => ⟨w.map Neg.neg, h⟩)) (hmax v),
+          Fin.cons (objVec S.numVars w) ws,
+          Fin.cases hw_ker hws_ker,
+          fun i j hij => ?_,
+          Fin.cases hneq fun i => hws_diag i⟩, Or.inr rfl⟩
+      refine Fin.cases (fun hij => ?_) (fun i' hij => ?_) i hij
+      · refine Fin.cases (fun h => absurd h (lt_irrefl _)) (fun j' _ => ?_) j hij
+        simpa using horth _ (List.getElem_mem j'.isLt)
+      · refine Fin.cases (fun h => absurd h (Nat.not_lt_zero _)) (fun j' hij' => ?_) j hij
+        exact hws_lt i' j' (Fin.succ_lt_succ_iff.mp hij')
 
-private theorem buildStep_iterate_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
-    {v₀ : List ℚ} (hv₀ : S.IsVertex (ofList S.numVars v₀)) (n : ℕ) (hn : n ≤ S.numVars) :
+private theorem buildStep_iterate_uncond (S : IntLPSystem) (v₀ : List ℚ) (n : ℕ)
+    (hn : n ≤ S.numVars) :
     let vs := (buildStep S (vertBitCap S) v₀)^[n] []
     BuildInv S v₀ vs ∧ (vs.length = n ∨ buildStep S (vertBitCap S) v₀ vs = vs) := by
   induction n with
   | zero =>
-    simp only [Function.iterate_zero_apply, BuildInv, List.length_nil]
-    exact ⟨⟨Nat.zero_le _, fun _ h => absurd h List.not_mem_nil,
-      fun _ h => absurd h List.not_mem_nil, linearIndependent_empty_type⟩, Or.inl trivial⟩
+    exact ⟨⟨Nat.zero_le _, fun _ h => absurd h List.not_mem_nil, Fin.elim0,
+      fun i => Fin.elim0 i, fun i => Fin.elim0 i, fun i => Fin.elim0 i⟩, Or.inl rfl⟩
   | succ k ih =>
     obtain ⟨hinv, hlen_or⟩ := ih (Nat.le_of_succ_le hn)
     simp only [Function.iterate_succ_apply']
-    obtain ⟨hinv', hstep_or, _⟩ := buildStep_spec hB hv₀ hinv
+    obtain ⟨hinv', hstep_or⟩ := buildStep_uncond S v₀ hinv
     exact ⟨hinv', hlen_or.elim (fun hlk => hstep_or.elim
       (fun heq => Or.inr (by rw [heq, heq])) (fun hinc => Or.inl (by omega)))
       (fun hfix => Or.inr (by rw [hfix, hfix]))⟩
-
-private theorem buildSimplex_unpack_hyperplane {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
-    {w : List ℤ} {rhs : ℚ} (hres : buildSimplex S = .hyperplane w rhs) :
-    ∃ (v₀ : List ℚ) (vs : List (List ℚ)),
-      v₀.length = S.numVars ∧ S.IsVertex (ofList S.numVars v₀) ∧ vs.length < S.numVars ∧
-      (∀ v ∈ vs, v.length = S.numVars) ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
-      w = primitiveKernelVec (diffTable S.numVars v₀ vs) ∧ rhs = ratIntDot S.numVars w v₀ ∧
-      ∀ x, S.Satisfies x → objVec S.numVars w ⬝ᵥ x = rhs := by
-  unfold buildSimplex at hres
-  cases hv₀ : lpFeasibleVertex S with
-  | none => simp [hv₀] at hres
-  | some v₀ =>
-    obtain ⟨hv₀_len, hv₀_vert⟩ :=
-      lpFeasibleVertex_of_eq_some (hB.mulVec_eq_zero ⟨_, (lpFeasibleVertex_satisfies hv₀).2⟩) hv₀
-    simp only [hv₀] at hres
-    set vs := (buildStep S (vertBitCap S) v₀)^[S.numVars] []
-    obtain ⟨hinv, hlen_or⟩ := buildStep_iterate_spec hB hv₀_vert S.numVars le_rfl
-    split_ifs at hres with hfull
-    obtain ⟨rfl, rfl⟩ := SimplexRoundResult.hyperplane.inj hres
-    exact ⟨v₀, vs, hv₀_len, hv₀_vert, Nat.lt_of_le_of_ne hinv.1 hfull, hinv.2.1, hinv.2.2.1, rfl,
-      rfl, (buildStep_spec hB hv₀_vert hinv).2.2 (Nat.lt_of_le_of_ne hinv.1 hfull)
-        (hlen_or.resolve_left hfull)⟩
-
-private theorem buildSimplex_unpack_full {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
-    {v₀ : List ℚ} {M Minv : RatTable} (hres : buildSimplex S = .fullSimplex v₀ M Minv) :
-    ∃ vs : List (List ℚ),
-      v₀.length = S.numVars ∧ S.IsVertex (ofList S.numVars v₀) ∧
-      vs.length = S.numVars ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
-      M = edgeTable S.numVars v₀ vs ∧ Minv = ratMatrixInvViaSolve M ∧
-      (edgeMatrix S.numVars v₀ vs).det ≠ 0 := by
-  unfold buildSimplex at hres
-  cases hv₀ : lpFeasibleVertex S with
-  | none => simp [hv₀] at hres
-  | some v₀' =>
-    obtain ⟨hv₀_len, hv₀_vert⟩ :=
-      lpFeasibleVertex_of_eq_some (hB.mulVec_eq_zero ⟨_, (lpFeasibleVertex_satisfies hv₀).2⟩) hv₀
-    simp only [hv₀] at hres
-    set vs₀ := (buildStep S (vertBitCap S) v₀')^[S.numVars] []
-    obtain ⟨hinv₀, -⟩ := buildStep_iterate_spec hB hv₀_vert S.numVars le_rfl
-    split_ifs at hres with hfull
-    obtain ⟨rfl, rfl, rfl⟩ := SimplexRoundResult.fullSimplex.inj hres
-    refine ⟨vs₀, hv₀_len, hv₀_vert, hfull, hinv₀.2.2.1, rfl, rfl, ?_⟩
-    rw [← Matrix.det_transpose, show (edgeMatrix S.numVars v₀' vs₀)ᵀ =
-        Matrix.of fun j : Fin S.numVars =>
-          ofList S.numVars (vs₀[j.val]'(hfull.symm ▸ j.isLt)) - ofList S.numVars v₀' from by
-      rw [edgeMatrix_of_vertices hfull]
-      rfl]
-    exact isUnit_iff_ne_zero.mp ((Matrix.isUnit_iff_isUnit_det _).mp
-      (Matrix.linearIndependent_row_iff_isUnit.mp
-        (hinv₀.2.2.2.comp (finCongr hfull.symm) (finCongr hfull.symm).injective)))
 
 /-- Unconditional emptiness characterization of `buildSimplex S`. -/
 theorem buildSimplex_eq_empty_iff (S : IntLPSystem) :
@@ -1077,11 +970,111 @@ theorem buildSimplex_eq_empty_iff (S : IntLPSystem) :
     dsimp only
     split_ifs <;> simp
 
+private theorem buildSimplex_unpack_hyperplane_ker {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    {w : List ℤ} {rhs : ℚ} (hres : buildSimplex S = .hyperplane w rhs) :
+    ∃ (v₀ : List ℚ) (vs : List (List ℚ)),
+      v₀.length = S.numVars ∧ S.IsVertex (ofList S.numVars v₀) ∧ vs.length < S.numVars ∧
+      (∀ v ∈ vs, v.length = S.numVars) ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
+      buildStep S (vertBitCap S) v₀ vs = vs ∧
+      w = primitiveKernelVec (diffTable S.numVars v₀ vs) ∧ rhs = ratIntDot S.numVars w v₀ := by
+  unfold buildSimplex at hres
+  cases hv₀ : lpFeasibleVertex S with
+  | none => simp [hv₀] at hres
+  | some v₀ =>
+    obtain ⟨hv₀_len, hv₀_vert⟩ := lpFeasibleVertex_of_eq_some hker hv₀
+    simp only [hv₀] at hres
+    set vs := (buildStep S (vertBitCap S) v₀)^[S.numVars] []
+    obtain ⟨⟨hle, hvs_max, -⟩, hlen_or⟩ := buildStep_iterate_uncond S v₀ S.numVars le_rfl
+    split_ifs at hres with hfull
+    obtain ⟨rfl, rfl⟩ := SimplexRoundResult.hyperplane.inj hres
+    exact ⟨v₀, vs, hv₀_len, hv₀_vert, Nat.lt_of_le_of_ne hle hfull,
+      fun v hv => let ⟨c, hc⟩ := hvs_max v hv; (lpMaxVertex_of_eq_some hker hc).1,
+      fun v hv => let ⟨c, hc⟩ := hvs_max v hv; (lpMaxVertex_of_eq_some hker hc).2.1,
+      hlen_or.resolve_left hfull, rfl, rfl⟩
+
+private theorem buildSimplex_unpack_hyperplane {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
+    {w : List ℤ} {rhs : ℚ} (hres : buildSimplex S = .hyperplane w rhs) :
+    ∃ (v₀ : List ℚ) (vs : List (List ℚ)),
+      vs.length < S.numVars ∧ w = primitiveKernelVec (diffTable S.numVars v₀ vs) ∧
+      rhs = ratIntDot S.numVars w v₀ ∧
+      ∀ x, S.Satisfies x → objVec S.numVars w ⬝ᵥ x = rhs := by
+  have hP : ∃ x, S.Satisfies x :=
+    not_not.mp <| mt (buildSimplex_eq_empty_iff S).mpr (by simp [hres])
+  obtain ⟨v₀, vs, -, hv₀, hlt, -, -, hfix, rfl, rfl⟩ :=
+    buildSimplex_unpack_hyperplane_ker (hB.mulVec_eq_zero hP) hres
+  refine ⟨v₀, vs, hlt, rfl, rfl, fun x hx => ?_⟩
+  set w := primitiveKernelVec (diffTable S.numVars v₀ vs)
+  have hprobe : lpExtremeProbe S w (fun v => vecWithinBits (vertBitCap S) S.numVars v &&
+      decide (ratIntDot S.numVars w v ≠ ratIntDot S.numVars w v₀)) = none := by
+    unfold buildStep at hfix
+    rw [ite_eq_right (not_le.mpr hlt)] at hfix
+    dsimp only at hfix
+    cases hp : lpExtremeProbe S w _ with
+    | none => rfl
+    | some u =>
+      rw [hp] at hfix
+      exact absurd (congrArg List.length hfix) (by simp)
+  obtain ⟨vMax, vMin, hl1, hv1, hf1, ho1, hl2, hv2, hf2, ho2⟩ :=
+    lpExtremeProbe_eq_none hB ⟨ofList S.numVars v₀, hv₀.satisfies⟩ hprobe
+  simp only [vecWithinBits_of_isVertex hl1 hv1, vecWithinBits_of_isVertex hl2 hv2,
+    Bool.true_and, decide_eq_false_iff_not, not_not] at hf1 hf2
+  exact le_antisymm ((ho1 x hx).trans_eq (by rw [← ratIntDot_eq_dotProduct, hf1]))
+    ((show ratIntDot S.numVars w v₀ = objVec S.numVars w ⬝ᵥ ofList S.numVars vMin by
+      rw [← ratIntDot_eq_dotProduct, hf2]).trans_le (ho2 x hx))
+
+private theorem buildSimplex_unpack_full {S : IntLPSystem}
+    {v₀ : List ℚ} {M Minv : RatTable} (hres : buildSimplex S = .fullSimplex v₀ M Minv) :
+    ∃ vs : List (List ℚ),
+      v₀.length = S.numVars ∧ S.IsVertex (ofList S.numVars v₀) ∧
+      vs.length = S.numVars ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
+      M = edgeTable S.numVars v₀ vs ∧ Minv = ratMatrixInvViaSolve M ∧
+      (edgeMatrix S.numVars v₀ vs).det ≠ 0 := by
+  unfold buildSimplex at hres
+  cases hv₀ : lpFeasibleVertex S with
+  | none => simp [hv₀] at hres
+  | some v₀' =>
+    simp only [hv₀] at hres
+    set vs₀ := (buildStep S (vertBitCap S) v₀')^[S.numVars] []
+    obtain ⟨⟨-, hvs_max, ws, hws_ker, hws_lt, hws_diag⟩, -⟩ :=
+      buildStep_iterate_uncond S v₀' S.numVars le_rfl
+    split_ifs at hres with hfull
+    obtain ⟨rfl, rfl, rfl⟩ := SimplexRoundResult.fullSimplex.inj hres
+    let W : Matrix (Fin S.numVars) (Fin S.numVars) ℚ :=
+      Matrix.of fun i => ws (finCongr hfull.symm i)
+    let E := edgeMatrix S.numVars v₀' vs₀
+    have hWE : ∀ i j : Fin S.numVars, (W * E) i j =
+        ws (finCongr hfull.symm i) ⬝ᵥ
+          (ofList S.numVars (vs₀[j.val]'(hfull.symm ▸ j.isLt)) - ofList S.numVars v₀') := by
+      intro i j
+      simp only [Matrix.mul_apply, W, E, Matrix.of_apply, edgeMatrix_of_vertices hfull,
+        dotProduct, Pi.sub_apply]
+    have hWE_det : (W * E).det ≠ 0 := by
+      rw [Matrix.det_of_isLowerTriangular (W * E) fun i j hij => by
+        rw [hWE]
+        exact hws_lt (finCongr hfull.symm i) (finCongr hfull.symm j)
+          (Fin.lt_def.mpr (Fin.lt_def.mp (OrderDual.toDual_lt_toDual.mp hij)))]
+      exact Finset.prod_ne_zero_iff.mpr fun i _ => by
+        rw [hWE]
+        exact hws_diag (finCongr hfull.symm i)
+    have hmul_ne : W.det * E.det ≠ 0 := Matrix.det_mul W E ▸ hWE_det
+    have hW_det : W.det ≠ 0 := left_ne_zero_of_mul hmul_ne
+    have hE_det : E.det ≠ 0 := right_ne_zero_of_mul hmul_ne
+    have hker : ∀ r : Fin S.numVars → ℚ, S.matrixQ *ᵥ r = 0 → r = 0 := fun r hr => by
+      have hWr : W *ᵥ r = 0 := funext fun i => hws_ker _ r hr
+      have h1 := congrArg (W⁻¹ *ᵥ ·) hWr
+      rw [mulVec_mulVec, Matrix.nonsing_inv_mul W (isUnit_iff_ne_zero.mpr hW_det),
+        one_mulVec, mulVec_zero] at h1
+      exact h1
+    obtain ⟨hv₀_len, hv₀_vert⟩ := lpFeasibleVertex_of_eq_some hker hv₀
+    exact ⟨vs₀, hv₀_len, hv₀_vert, hfull, fun v hv =>
+      let ⟨c, hc⟩ := hvs_max v hv; (lpMaxVertex_of_eq_some hker hc).2.1, rfl, rfl, hE_det⟩
+
 /-- Hyperplane soundness of `buildSimplex S`: primitive normal `w` and exact equality on `P`. -/
 theorem buildSimplex_hyperplane_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
     {w : List ℤ} {rhs : ℚ} (hres : buildSimplex S = .hyperplane w rhs) :
     IsPrimitiveIntList S.numVars w ∧ ∀ x, S.Satisfies x → objVec S.numVars w ⬝ᵥ x = rhs := by
-  obtain ⟨v₀, vs, -, -, hlt, -, -, rfl, rfl, heq⟩ := buildSimplex_unpack_hyperplane hB hres
+  obtain ⟨v₀, vs, hlt, rfl, rfl, heq⟩ := buildSimplex_unpack_hyperplane hB hres
   exact ⟨(primitiveKernelVec_spec (M := diffTable S.numVars v₀ vs) hlt).1, heq⟩
 
 /-- Hyperplane soundness of `buildSimplex S` lifted over any linearly ordered field `K`. -/
@@ -1090,7 +1083,7 @@ theorem buildSimplex_hyperplane_over {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxB
     {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {x : Fin S.numVars → K}
     (hx : S.matrix.map (Int.cast : ℤ → K) *ᵥ x ≤ fun i => (S.rhs i : K)) :
     (fun j : Fin S.numVars => (w.getD j.val 0 : K)) ⬝ᵥ x = (rhs : K) := by
-  obtain ⟨v₀, vs, -, -, -, -, -, rfl, rfl, heq⟩ := buildSimplex_unpack_hyperplane hB hres
+  obtain ⟨v₀, vs, -, rfl, rfl, heq⟩ := buildSimplex_unpack_hyperplane hB hres
   have h0 := S.lift_abs_dotProduct_sub_le
     (objVec S.numVars (primitiveKernelVec (diffTable S.numVars v₀ vs))) (ofList S.numVars v₀)
     (B := 0) (fun z hz => by
@@ -1098,17 +1091,18 @@ theorem buildSimplex_hyperplane_over {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxB
   rw [Rat.cast_zero, abs_nonpos_iff, dotProduct_sub, sub_eq_zero] at h0
   simpa [dotProduct, ratIntDot_eq_dotProduct, objVec_apply, ofList_apply] using h0
 
-/-- `O(d^2 log(d M))` entry bit-length bounds on `normal` and `rhs` for `buildSimplex S`. -/
-theorem buildSimplex_hyperplane_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M_ent)
+/-- `O(d^2 log(d M))` entry bit-length bounds on `normal` and `rhs` for `buildSimplex S` on any
+line-free system. -/
+theorem buildSimplex_hyperplane_bounds {S : IntLPSystem} {M_ent : ℕ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0) (hM : S.EntryBound M_ent)
     {w : List ℤ} {rhs : ℚ} (hres : buildSimplex S = .hyperplane w rhs) :
     let d := S.numVars
     let Q := d.factorial * M_ent ^ d
     (∀ j : Fin d, |w.getD j.val 0| ≤ (d.factorial * (2 * Q ^ 2 + 1) ^ d : ℤ)) ∧
       rhs.num.natAbs ≤ d * d.factorial * (2 * Q ^ 2 + 1) ^ d * Q ∧ rhs.den ≤ Q := by
   intro d Q
-  obtain ⟨v₀, vs, hv₀_len, hv₀, hlt, hvs_len, hvs, rfl, rfl, -⟩ :=
-    buildSimplex_unpack_hyperplane hB hres
+  obtain ⟨v₀, vs, hv₀_len, hv₀, hlt, hvs_len, hvs, -, rfl, rfl⟩ :=
+    buildSimplex_unpack_hyperplane_ker hker hres
   have hlcm {v : List ℚ} (hl : v.length ≤ d) (hv : S.IsVertex (ofList d v)) :
       ratListLcm v ≤ Q ∧ ∀ k : Fin d, |scaledIntCoord (ratListLcm v) (v.getD k.val 0)| ≤ Q :=
     let ⟨Δ, z, hΔ, hΔ_le, hz, hz_le⟩ := hv.exists_common_den hM
@@ -1139,7 +1133,7 @@ theorem buildSimplex_hyperplane_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ}
     hrhs ▸ by simpa using (Rat.den_divInt_le numInt _ hL₀_ne).trans hL₀_le⟩
 
 /-- Structural, vertex, and exact inverse specification of `buildSimplex S = .fullSimplex ...`. -/
-theorem buildSimplex_fullSimplex_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
+theorem buildSimplex_fullSimplex_spec {S : IntLPSystem}
     {v₀ : List ℚ} {M Minv : RatTable} (hres : buildSimplex S = .fullSimplex v₀ M Minv) :
     let d := S.numVars
     let A : Matrix (Fin d) (Fin d) ℚ := Matrix.of fun i j => M.entry i.val j.val
@@ -1149,12 +1143,12 @@ theorem buildSimplex_fullSimplex_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBox
       S.IsVertex (ofList d v₀) ∧
       (∀ j : Fin d, S.IsVertex (ofList d v₀ + fun i => M.entry i.val j.val)) ∧
       A.det ≠ 0 ∧ A * Ainv = 1 ∧ Ainv * A = 1 := by
-  obtain ⟨vs, hv₀_len, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ := buildSimplex_unpack_full hB hres
+  obtain ⟨vs, hv₀_len, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ := buildSimplex_unpack_full hres
   exact fullSimplex_spec_of_vertices hv₀_len hv₀ hvs_len hvs_vert hdet
 
 /-- `O(d^2 log(d M))` entry bit-length bounds for `buildSimplex S = .fullSimplex v₀ M Minv`. -/
-theorem buildSimplex_fullSimplex_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M_ent)
+theorem buildSimplex_fullSimplex_bounds {S : IntLPSystem} {M_ent : ℕ}
+    (hM : S.EntryBound M_ent)
     {v₀ : List ℚ} {M Minv : RatTable} (hres : buildSimplex S = .fullSimplex v₀ M Minv) :
     let d := S.numVars
     let Q := d.factorial * M_ent ^ d
@@ -1163,7 +1157,7 @@ theorem buildSimplex_fullSimplex_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ
         (M.entry i.val j.val).den ≤ Q ^ 2) ∧
       (∀ j i : Fin d, (Minv.entry j.val i.val).num.natAbs ≤ d.factorial * (2 * Q ^ 2) ^ d ∧
         (Minv.entry j.val i.val).den ≤ d.factorial * (2 * Q ^ 2) ^ d) := by
-  obtain ⟨vs, -, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ := buildSimplex_unpack_full hB hres
+  obtain ⟨vs, -, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ := buildSimplex_unpack_full hres
   exact fullSimplex_entry_bounds hM hv₀ hvs_len hvs_vert hdet
 
 /-! ### 6. Multi-tape Turing machine polynomial-time certificates -/
@@ -1177,10 +1171,6 @@ attribute [local irreducible] encRat encIntBin encNat encUnary encLinearInequali
 
 variable {α : Type} {encIn : α ↪ List Bool}
 
-private theorem length_encNat_le_of_le_two_pow {n k : ℕ} (h : n ≤ 2 ^ k) :
-    (encNat n).length ≤ k + 1 :=
-  (encNat_apply n ▸ Nat.size_eq_bits_len n ▸ Nat.size_le_size h).trans_eq (size_two_pow k)
-
 /-- Bit-length bound on `encList encRat v` whenever `vecWithinBits cap d v = true`. -/
 theorem length_encList_vecWithinBits {cap d : ℕ} {v : List ℚ}
     (hv : vecWithinBits cap d v = true) :
@@ -1190,12 +1180,6 @@ theorem length_encList_vecWithinBits {cap d : ℕ} {v : List ℚ}
   have := hv.2 q hq
   have := length_encRat q
   omega
-
-@[local fun_prop]
-private theorem nat_size_poly {f : α → ℕ} (hf : ComputableInPolyTime f encIn encNat) :
-    ComputableInPolyTime (fun a => (f a).size) encIn encUnary :=
-  (length_bits.comp (natBits.comp hf)).of_enc_eq fun a =>
-    congrArg encUnary (Nat.size_eq_bits_len (f a)).symm
 
 /-- `vertBitCap` is unary-computable in polynomial time on multi-tape Turing machines. -/
 @[fun_prop]
@@ -1211,6 +1195,10 @@ theorem computableInPolyTime_vecWithinBits {cap d : α → ℕ} {v : α → List
     (hcap : ComputableInPolyTime cap encIn encUnary) (hd : ComputableInPolyTime d encIn encUnary)
     (hv : ComputableInPolyTime v encIn (encList encRat)) :
     ComputableInPolyTime (fun a => vecWithinBits (cap a) (d a) (v a)) encIn encBool := by
+  have hnum : ComputableInPolyTime (fun p : α × ℚ => p.2.num.natAbs.size)
+      (encProd encIn encRat) encUnary := binary_size.comp (by polytime)
+  have hden : ComputableInPolyTime (fun p : α × ℚ => p.2.den.size)
+      (encProd encIn encRat) encUnary := binary_size.comp (by polytime)
   dsimp only [vecWithinBits]
   polytime
 
@@ -1235,19 +1223,6 @@ private theorem ratListLcm_poly {l : α → List ℚ}
     fun r _ h => length_encNat_mono (Nat.le_of_dvd (rowDenomProd_pos r) h)).comp hl
 
 @[local fun_prop]
-private theorem intListGcd_poly {l : α → List ℤ}
-    (hl : ComputableInPolyTime l encIn (encList encIntBin)) :
-    ComputableInPolyTime (fun a => intListGcd (l a)) encIn encNat :=
-  (foldl_inv (encA := encIntBin) (encB := encNat) id' (.const 0) (by polytime)
-    (fun l acc => acc ≤ 2 ^ (encList encIntBin l).length) (fun _ => Nat.zero_le _)
-    (fun l acc z hz hacc => if hz0 : z.natAbs = 0 then by simpa [hz0] using hacc else
-      (Nat.gcd_le_right acc (Nat.pos_of_ne_zero hz0)).trans ((Nat.lt_size_self _).le.trans
-        (Nat.pow_le_pow_right (by omega) (by
-          have := length_encIntBin z ▸ length_le_encList_of_mem encIntBin hz
-          omega))))
-    (PolyBounded.self.add (.const 1)) fun _ _ h => length_encNat_le_of_le_two_pow h).comp hl
-
-@[local fun_prop]
 private theorem scaledIntCoord_poly {L : α → ℕ} {q : α → ℚ}
     (hL : ComputableInPolyTime L encIn encNat) (hq : ComputableInPolyTime q encIn encRat) :
     ComputableInPolyTime (fun a => scaledIntCoord (L a) (q a)) encIn encIntBin := by
@@ -1258,7 +1233,7 @@ private theorem scaledIntCoord_poly {L : α → ℕ} {q : α → ℚ}
 private theorem primitiveKernelVec_poly {M : α → RatTable}
     (hM : ComputableInPolyTime M encIn RatTable.enc) :
     ComputableInPolyTime (fun a => primitiveKernelVec (M a)) encIn (encList encIntBin) := by
-  dsimp only [primitiveKernelVec, normalizeIntVec, scaledIntList]
+  dsimp only [primitiveKernelVec, scaledIntList]
   polytime
 
 /-- `lpExtremeProbe` is computable in polynomial time when its predicate `ok` is. -/

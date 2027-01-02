@@ -37,13 +37,13 @@ bit-length drift across iterations.
 
 ## Main results
 
-* `simplexOuterRadius_div_innerRadius`, `simplexExpand_one`, `simplexExpand_steps_le_log2`,
-  `simplexExpand_spec`, `simplexRound_eq_empty_iff`, `buildSimplex_eq_hyperplane_iff`,
-  `simplexRound_hyperplane_spec`, `simplexRound_hyperplane_over`,
-  `simplexRound_hyperplane_bounds`, `simplexRound_fullSimplex_sandwich`,
-  `simplexRound_fullSimplex_spec`, `simplexRound_fullSimplex_bounds`,
-  `computableInPolyTime_simplexExpandFuel`, `computableInPolyTime_simplexExpand`,
-  `computableInPolyTime_simplexRound`.
+* `simplexOuterRadius_eq_roundRatio_mul_innerRadius`, `simplexOuterRadius_div_innerRadius`,
+  `simplexExpand_one`, `simplexExpand_steps_le_log2`, `simplexExpand_spec`,
+  `simplexRound_eq_empty_iff`, `buildSimplex_eq_hyperplane_iff`, `simplexRound_hyperplane_spec`,
+  `simplexRound_hyperplane_over`, `simplexRound_hyperplane_bounds`,
+  `simplexRound_fullSimplex_sandwich`, `simplexRound_fullSimplex_spec`,
+  `simplexRound_fullSimplex_bounds`, `computableInPolyTime_simplexExpandFuel`,
+  `computableInPolyTime_simplexExpand`, `computableInPolyTime_simplexRound`.
 
 ## Attribution
 
@@ -75,7 +75,9 @@ open scoped Nat
 
 /-! ### 1. Encodings and geometric sandwich constants -/
 
-/-- Binary encoding of `(((S, fuel), origin), vertices)` for `simplexExpand`. -/
+/-- Binary encoding of `(((S, fuel), origin), vertices)` for `simplexExpand`: left-nested
+`encProd` framing pairing `IntLPSystem.enc S` with unary `encUnary fuel`, then framed with
+`encList encRat origin`, and finally paired with `encRatMatrixRows vertices`. -/
 abbrev encSimplexExpandInput : ((IntLPSystem × ℕ) × List ℚ) × List (List ℚ) ↪ List Bool :=
   encProd (encProd (encProd IntLPSystem.enc encUnary) (encList encRat)) encRatMatrixRows
 
@@ -111,13 +113,22 @@ theorem simplexOuterRadius_nonneg (d : ℕ) : 0 ≤ simplexOuterRadius d :=
 scoped grind_pattern simplexInnerRadius_nonneg => simplexInnerRadius d
 scoped grind_pattern simplexOuterRadius_nonneg => simplexOuterRadius d
 
-/-- Exact aspect-ratio identity `simplexOuterRadius d / simplexInnerRadius d = 3 d^2 (d + 1)`. -/
+/-- Division-free aspect-ratio identity `R = (3 d^2 (d + 1)) * r`, holding for all `d`. -/
+theorem simplexOuterRadius_eq_roundRatio_mul_innerRadius (d : ℕ) :
+    simplexOuterRadius d = (simplexRoundRatio d : ℚ) * simplexInnerRadius d := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp [simplexOuterRadius, simplexRoundRatio]
+  · simp only [simplexOuterRadius, simplexInnerRadius, simplexRoundRatio]
+    push_cast
+    field_simp [Nat.cast_ne_zero.mpr hd.ne']
+
+/-- Exact aspect-ratio identity `simplexOuterRadius d / simplexInnerRadius d = 3 d^2 (d + 1)`
+for positive dimension `1 ≤ d`. -/
 @[simp, scoped grind =]
-theorem simplexOuterRadius_div_innerRadius (d : ℕ) :
-    simplexOuterRadius d / simplexInnerRadius d = (simplexRoundRatio d : ℚ) := by
-  simp only [simplexOuterRadius, simplexInnerRadius, simplexRoundRatio, one_div, div_inv_eq_mul]
-  push_cast
-  ring
+theorem simplexOuterRadius_div_innerRadius {d : ℕ} (hd : 1 ≤ d) :
+    simplexOuterRadius d / simplexInnerRadius d = (simplexRoundRatio d : ℚ) :=
+  (div_eq_iff (simplexInnerRadius_pos hd).ne').mpr
+    (simplexOuterRadius_eq_roundRatio_mul_innerRadius d)
 
 /-! ### 2. Volume-doubling expansion loop and `simplexRound` -/
 
@@ -228,20 +239,19 @@ private theorem expandStep_fixed_bound {S : IntLPSystem} {D : ℚ} (hB : S.HasBo
   simp only [mulVec, dotProduct_sub] at hf1 hf2 ⊢
   exact abs_le.mpr ⟨by linarith [hf2.2], by linarith [hf1.1]⟩
 
-/-- Single volume-doubling step: either `|M⁻¹(x - v₀)|_∞ ≤ 2` on `P` or `|det|` strictly doubles. -/
-theorem simplexExpand_one {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
+private theorem expandStep_preserves_ker {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
     {v₀ : List ℚ} {vs : List (List ℚ)} (hvs_len : vs.length = S.numVars)
     (hvs_vert : ∀ v ∈ vs, S.IsVertex (ofList S.numVars v))
     (hdet : (edgeMatrix S.numVars v₀ vs).det ≠ 0) :
-    let vs' := simplexExpand S 1 v₀ vs
+    let vs' := expandStep S (vertBitCap S) v₀ vs
     vs'.length = S.numVars ∧ (∀ v ∈ vs', S.IsVertex (ofList S.numVars v)) ∧
       (edgeMatrix S.numVars v₀ vs').det ≠ 0 ∧
-      ((vs' = vs ∧ ∀ x, S.Satisfies x → ∀ j : Fin S.numVars,
-          |((edgeMatrix S.numVars v₀ vs)⁻¹ *ᵥ (x - ofList S.numVars v₀)) j| ≤ 2) ∨
+      ((vs' = vs ∧ ∀ j : Fin S.numVars,
+          checkExpandCoord S (vertBitCap S) v₀
+            (ratMatrixInvViaSolve (edgeTable S.numVars v₀ vs)) j.val = none) ∨
         2 * |(edgeMatrix S.numVars v₀ vs).det| < |(edgeMatrix S.numVars v₀ vs').det|) := by
   dsimp only
-  rw [show simplexExpand S 1 v₀ vs = expandStep S (vertBitCap S) v₀ vs from
-    congrFun (Function.iterate_one _) vs]
   cases hfind : (List.range S.numVars).findSome?
       (checkExpandCoord S (vertBitCap S) v₀ (ratMatrixInvViaSolve (edgeTable S.numVars v₀ vs))) with
   | some p =>
@@ -249,8 +259,6 @@ theorem simplexExpand_one {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
     obtain ⟨v', hp, rfl⟩ := Option.map_eq_some_iff.mp hchk
     obtain ⟨hok, hsrc⟩ := lpExtremeProbe_eq_some hp
     have hj_lt : j < S.numVars := List.mem_range.mp hj_mem
-    have hker :=
-      hB.mulVec_eq_zero ⟨_, (hvs_vert _ (List.getElem_mem (hvs_len.symm ▸ hj_lt))).satisfies⟩
     have hv'_vert : S.IsVertex (ofList S.numVars v') :=
       hsrc.elim (fun h => (lpMaxVertex_of_eq_some hker h).2.1)
         (fun h => (lpMaxVertex_of_eq_some hker h).2.1)
@@ -270,8 +278,49 @@ theorem simplexExpand_one {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
       abs_pos.mp (lt_of_le_of_lt (by positivity) hdouble), Or.inr hdouble⟩
   | none =>
     rw [show expandStep S (vertBitCap S) v₀ vs = vs by simp [expandStep, hfind]]
-    exact ⟨hvs_len, hvs_vert, hdet, Or.inl ⟨rfl, fun x hx j => expandStep_fixed_bound hB hdet
-      (fun k => List.findSome?_eq_none_iff.mp hfind k.val (List.mem_range.mpr k.isLt)) hx j⟩⟩
+    exact ⟨hvs_len, hvs_vert, hdet, Or.inl ⟨rfl, fun k =>
+      List.findSome?_eq_none_iff.mp hfind k.val (List.mem_range.mpr k.isLt)⟩⟩
+
+private theorem simplexExpand_preserves_ker {S : IntLPSystem}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0)
+    {v₀ : List ℚ} {vs₀ : List (List ℚ)} (hvs_len : vs₀.length = S.numVars)
+    (hvs_vert : ∀ v ∈ vs₀, S.IsVertex (ofList S.numVars v))
+    (hdet₀ : (edgeMatrix S.numVars v₀ vs₀).det ≠ 0) (t : ℕ) :
+    let vs := simplexExpand S t v₀ vs₀
+    vs.length = S.numVars ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
+      (edgeMatrix S.numVars v₀ vs).det ≠ 0 := by
+  induction t with
+  | zero => exact ⟨hvs_len, hvs_vert, hdet₀⟩
+  | succ k ih =>
+    obtain ⟨hlen, hvert, hdet⟩ := ih
+    rw [show simplexExpand S (k + 1) v₀ vs₀ =
+      expandStep S (vertBitCap S) v₀ (simplexExpand S k v₀ vs₀) from
+        Function.iterate_succ_apply' _ _ _]
+    obtain ⟨hlen', hvert', hdet', -⟩ := expandStep_preserves_ker hker hlen hvert hdet
+    exact ⟨hlen', hvert', hdet'⟩
+
+/-- Single volume-doubling step: either `|M⁻¹(x - v₀)|_∞ ≤ 2` on `P` or `|det|` strictly doubles. -/
+theorem simplexExpand_one {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
+    {v₀ : List ℚ} {vs : List (List ℚ)} (hvs_len : vs.length = S.numVars)
+    (hvs_vert : ∀ v ∈ vs, S.IsVertex (ofList S.numVars v))
+    (hdet : (edgeMatrix S.numVars v₀ vs).det ≠ 0) :
+    let vs' := simplexExpand S 1 v₀ vs
+    vs'.length = S.numVars ∧ (∀ v ∈ vs', S.IsVertex (ofList S.numVars v)) ∧
+      (edgeMatrix S.numVars v₀ vs').det ≠ 0 ∧
+      ((vs' = vs ∧ ∀ x, S.Satisfies x → ∀ j : Fin S.numVars,
+          |((edgeMatrix S.numVars v₀ vs)⁻¹ *ᵥ (x - ofList S.numVars v₀)) j| ≤ 2) ∨
+        2 * |(edgeMatrix S.numVars v₀ vs).det| < |(edgeMatrix S.numVars v₀ vs').det|) := by
+  dsimp only
+  rw [show simplexExpand S 1 v₀ vs = expandStep S (vertBitCap S) v₀ vs from
+    congrFun (Function.iterate_one _) vs]
+  have hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0 := fun u hu => by
+    rcases Nat.eq_zero_or_pos S.numVars with hd0 | hd_pos
+    · exact funext fun i => Fin.elim0 (hd0 ▸ i)
+    · exact hB.mulVec_eq_zero
+        ⟨_, (hvs_vert _ (List.getElem_mem (hvs_len.symm ▸ hd_pos))).satisfies⟩ u hu
+  obtain ⟨hlen, hvert, hdet', hdisj⟩ := expandStep_preserves_ker hker hvs_len hvs_vert hdet
+  exact ⟨hlen, hvert, hdet', hdisj.imp
+    (fun ⟨heq, hnone⟩ => ⟨heq, fun x hx j => expandStep_fixed_bound hB hdet hnone hx j⟩) id⟩
 
 private theorem simplexExpand_iterate_inv {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
     {v₀ : List ℚ} {vs₀ : List (List ℚ)} (hvs_len : vs₀.length = S.numVars)
@@ -456,6 +505,52 @@ private theorem outer_l2_of_linf_two {d : ℕ} {K : Type*} [Field K] [LinearOrde
     simplexOuterRadius, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_natCast]
   nlinarith [show (d : K) ≤ (d : K) ^ 2 by exact_mod_cast (show d ≤ d ^ 2 by nlinarith)]
 
+private theorem buildSimplex_initial_vertices {S : IntLPSystem} {v₀ : List ℚ} {M₀ Minv₀ : RatTable}
+    (hb : buildSimplex S = .fullSimplex v₀ M₀ Minv₀) :
+    let d := S.numVars
+    let vs₀ := (List.range d).map fun j => (List.range d).map fun i => v₀.getD i 0 + M₀.entry i j
+    v₀.length = d ∧ S.IsVertex (ofList d v₀) ∧ vs₀.length = d ∧
+      (∀ v ∈ vs₀, S.IsVertex (ofList d v)) ∧ (edgeMatrix d v₀ vs₀).det ≠ 0 := by
+  dsimp only
+  obtain ⟨hv₀_len, -, -, -, -, -, -, hv₀_vert, hvj, hdet₀, -, -⟩ := buildSimplex_fullSimplex_spec hb
+  let vs₀ := (List.range S.numVars).map fun j =>
+    (List.range S.numVars).map fun i => v₀.getD i 0 + M₀.entry i j
+  have hvs₀_vert : ∀ v ∈ vs₀, S.IsVertex (ofList S.numVars v) := by
+    intro v hv
+    obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hv
+    exact (funext fun i => by
+      rw [ofList_apply, Pi.add_apply, ofList_apply,
+        List.getD_eq_getElem _ 0 (by simp [i.isLt]), List.getElem_map, List.getElem_range] :
+      ofList S.numVars ((List.range S.numVars).map fun i => v₀.getD i 0 + M₀.entry i j) =
+        ofList S.numVars v₀ + fun i => M₀.entry i.val j) ▸ hvj ⟨j, List.mem_range.mp hj⟩
+  have hM₀_eq : edgeMatrix S.numVars v₀ vs₀ =
+      Matrix.of fun i j : Fin S.numVars => M₀.entry i.val j.val := Matrix.ext fun i j => by
+    rw [edgeMatrix_apply, Matrix.of_apply,
+      List.getD_eq_getElem vs₀ [] (by simp [vs₀, j.isLt]), List.getElem_map, List.getElem_range,
+      List.getD_eq_getElem _ 0 (by simp [i.isLt]), List.getElem_map, List.getElem_range]
+    ring
+  exact ⟨hv₀_len, hv₀_vert, by simp, hvs₀_vert, hM₀_eq ▸ hdet₀⟩
+
+private theorem simplexRound_unpack_full_ker {S : IntLPSystem}
+    {v₀ : List ℚ} {M Minv : RatTable} (hres : simplexRound S = .fullSimplex v₀ M Minv) :
+    ∃ vs : List (List ℚ),
+      v₀.length = S.numVars ∧ S.IsVertex (ofList S.numVars v₀) ∧
+      vs.length = S.numVars ∧ (∀ v ∈ vs, S.IsVertex (ofList S.numVars v)) ∧
+      M = edgeTable S.numVars v₀ vs ∧ Minv = ratMatrixInvViaSolve M ∧
+      (edgeMatrix S.numVars v₀ vs).det ≠ 0 := by
+  rw [simplexRound_eq] at hres
+  cases hb : buildSimplex S with
+  | empty | hyperplane _ _ => simp [hb] at hres
+  | fullSimplex v₀' M₀ Minv₀ =>
+    simp only [hb] at hres
+    obtain ⟨rfl, rfl, rfl⟩ := SimplexRoundResult.fullSimplex.inj hres
+    obtain ⟨hv₀_len, hv₀_vert, hvs₀_len, hvs₀_vert, hdet₀⟩ := buildSimplex_initial_vertices hb
+    have hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0 :=
+      fun u hu => ((IntLPSystem.isVertex_iff S _).mp hv₀_vert).2 u fun i _ => congrFun hu i
+    obtain ⟨hlen, hvert, hdet⟩ :=
+      simplexExpand_preserves_ker hker hvs₀_len hvs₀_vert hdet₀ (simplexExpandFuel S)
+    exact ⟨_, hv₀_len, hv₀_vert, hlen, hvert, rfl, rfl, hdet⟩
+
 private theorem simplexRound_unpack_full {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
     {v₀ : List ℚ} {M Minv : RatTable} (hres : simplexRound S = .fullSimplex v₀ M Minv) :
     ∃ vs : List (List ℚ),
@@ -471,26 +566,9 @@ private theorem simplexRound_unpack_full {S : IntLPSystem} {D : ℚ} (hB : S.Has
   | fullSimplex v₀' M₀ Minv₀ =>
     simp only [hb] at hres
     obtain ⟨rfl, rfl, rfl⟩ := SimplexRoundResult.fullSimplex.inj hres
-    obtain ⟨hv₀_len, -, -, -, -, -, -, hv₀_vert, hvj, hdet₀, -, -⟩ :=
-      buildSimplex_fullSimplex_spec hB hb
-    let vs₀ := (List.range S.numVars).map fun j =>
-      (List.range S.numVars).map fun i => v₀'.getD i 0 + M₀.entry i j
-    have hvs₀_vert : ∀ v ∈ vs₀, S.IsVertex (ofList S.numVars v) := by
-      intro v hv
-      obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hv
-      exact (funext fun i => by
-        rw [ofList_apply, Pi.add_apply, ofList_apply,
-          List.getD_eq_getElem _ 0 (by simp [i.isLt]), List.getElem_map, List.getElem_range] :
-        ofList S.numVars ((List.range S.numVars).map fun i => v₀'.getD i 0 + M₀.entry i j) =
-          ofList S.numVars v₀' + fun i => M₀.entry i.val j) ▸ hvj ⟨j, List.mem_range.mp hj⟩
-    have hM₀_eq : edgeMatrix S.numVars v₀' vs₀ =
-        Matrix.of fun i j : Fin S.numVars => M₀.entry i.val j.val := Matrix.ext fun i j => by
-      rw [edgeMatrix_apply, Matrix.of_apply,
-        List.getD_eq_getElem vs₀ [] (by simp [vs₀, j.isLt]), List.getElem_map, List.getElem_range,
-        List.getD_eq_getElem _ 0 (by simp [i.isLt]), List.getElem_map, List.getElem_range]
-      ring
+    obtain ⟨hv₀_len, hv₀_vert, hvs₀_len, hvs₀_vert, hdet₀⟩ := buildSimplex_initial_vertices hb
     obtain ⟨hlen, hvert, hdet, hbound⟩ :=
-      simplexExpand_spec hB hv₀_vert (by simp [vs₀]) hvs₀_vert (hM₀_eq ▸ hdet₀)
+      simplexExpand_spec hB hv₀_vert hvs₀_len hvs₀_vert hdet₀
     exact ⟨_, hv₀_len, hv₀_vert, hlen, hvert, rfl, rfl, hdet, hbound⟩
 
 /-- Unconditional emptiness characterization of `simplexRound S`. -/
@@ -519,15 +597,16 @@ theorem simplexRound_hyperplane_over {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxB
     (fun j : Fin S.numVars => (w.getD j.val 0 : K)) ⬝ᵥ x = (rhs : K) :=
   buildSimplex_hyperplane_over hB ((buildSimplex_eq_hyperplane_iff S w rhs).mpr hres) hx
 
-/-- `O(d^2 log(d M))` entry bit-length bounds on `normal` and `rhs` for `simplexRound S`. -/
-theorem simplexRound_hyperplane_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M_ent)
+/-- `O(d^2 log(d M))` entry bit-length bounds on `normal` and `rhs` for `simplexRound S` on any
+line-free system. -/
+theorem simplexRound_hyperplane_bounds {S : IntLPSystem} {M_ent : ℕ}
+    (hker : ∀ u : Fin S.numVars → ℚ, S.matrixQ *ᵥ u = 0 → u = 0) (hM : S.EntryBound M_ent)
     {w : List ℤ} {rhs : ℚ} (hres : simplexRound S = .hyperplane w rhs) :
     let d := S.numVars
     let Q := d.factorial * M_ent ^ d
     (∀ j : Fin d, |w.getD j.val 0| ≤ (d.factorial * (2 * Q ^ 2 + 1) ^ d : ℤ)) ∧
       rhs.num.natAbs ≤ d * d.factorial * (2 * Q ^ 2 + 1) ^ d * Q ∧ rhs.den ≤ Q :=
-  buildSimplex_hyperplane_bounds hB hM ((buildSimplex_eq_hyperplane_iff S w rhs).mpr hres)
+  buildSimplex_hyperplane_bounds hker hM ((buildSimplex_eq_hyperplane_iff S w rhs).mpr hres)
 
 /-- Exact Euclidean sandwich over any ordered field `K`: `B₂(p, r) ⊆ M⁻¹(P - v₀) ⊆ B₂(p, R)`. -/
 theorem simplexRound_fullSimplex_sandwich {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
@@ -559,7 +638,7 @@ theorem simplexRound_fullSimplex_sandwich {S : IntLPSystem} {D : ℚ} (hB : S.Ha
         (ofList S.numVars v₀) (B := 2) (fun z hz => hlinf z hz j) hx
 
 /-- Structural, vertex, and exact inverse specification of `simplexRound S = .fullSimplex ...`. -/
-theorem simplexRound_fullSimplex_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBoxBound D)
+theorem simplexRound_fullSimplex_spec {S : IntLPSystem}
     {v₀ : List ℚ} {M Minv : RatTable} (hres : simplexRound S = .fullSimplex v₀ M Minv) :
     let d := S.numVars
     let A : Matrix (Fin d) (Fin d) ℚ := Matrix.of fun i j => M.entry i.val j.val
@@ -569,13 +648,13 @@ theorem simplexRound_fullSimplex_spec {S : IntLPSystem} {D : ℚ} (hB : S.HasBox
       S.IsVertex (ofList d v₀) ∧
       (∀ j : Fin d, S.IsVertex (ofList d v₀ + fun i => M.entry i.val j.val)) ∧
       A.det ≠ 0 ∧ A * Ainv = 1 ∧ Ainv * A = 1 := by
-  obtain ⟨vs, hv₀_len, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet, -⟩ :=
-    simplexRound_unpack_full hB hres
+  obtain ⟨vs, hv₀_len, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ :=
+    simplexRound_unpack_full_ker hres
   exact fullSimplex_spec_of_vertices hv₀_len hv₀ hvs_len hvs_vert hdet
 
 /-- `O(d^2 log(d M))` entry bit-length bounds for `simplexRound S = .fullSimplex v₀ M Minv`. -/
-theorem simplexRound_fullSimplex_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ}
-    (hB : S.HasBoxBound D) (hM : S.EntryBound M_ent)
+theorem simplexRound_fullSimplex_bounds {S : IntLPSystem} {M_ent : ℕ}
+    (hM : S.EntryBound M_ent)
     {v₀ : List ℚ} {M Minv : RatTable} (hres : simplexRound S = .fullSimplex v₀ M Minv) :
     let d := S.numVars
     let Q := d.factorial * M_ent ^ d
@@ -584,7 +663,7 @@ theorem simplexRound_fullSimplex_bounds {S : IntLPSystem} {D : ℚ} {M_ent : ℕ
         (M.entry i.val j.val).den ≤ Q ^ 2) ∧
       (∀ j i : Fin d, (Minv.entry j.val i.val).num.natAbs ≤ d.factorial * (2 * Q ^ 2) ^ d ∧
         (Minv.entry j.val i.val).den ≤ d.factorial * (2 * Q ^ 2) ^ d) := by
-  obtain ⟨vs, -, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet, -⟩ := simplexRound_unpack_full hB hres
+  obtain ⟨vs, -, hv₀, hvs_len, hvs_vert, rfl, rfl, hdet⟩ := simplexRound_unpack_full_ker hres
   exact fullSimplex_entry_bounds hM hv₀ hvs_len hvs_vert hdet
 
 /-! ### 5. Multi-tape Turing machine polynomial-time certificates -/
@@ -732,7 +811,7 @@ private example :
       norm_num⟩ ((simplexRound_eq_empty_iff _).mp h)
   | hyperplane _ _ => exact Fin.elim0 (simplexRound_hyperplane_spec hB h).1.exists_ne_zero.choose
   | fullSimplex v₀ M Minv =>
-    obtain ⟨hv₀, hMr, hMc, hMwf, hIr, hIc, hIwf, -⟩ := simplexRound_fullSimplex_spec hB h
+    obtain ⟨hv₀, hMr, hMc, hMwf, hIr, hIc, hIwf, -⟩ := simplexRound_fullSimplex_spec h
     rw [List.eq_nil_of_length_eq_zero hv₀,
       show M = ⟨0, 0, []⟩ from
         RowTable.ext hMr hMc (List.eq_nil_of_length_eq_zero (hMwf.1.trans hMr)),
@@ -758,7 +837,7 @@ private example :
   | empty => exact absurd ⟨![0], (hsat _).mpr rfl⟩ ((simplexRound_eq_empty_iff S).mp h)
   | hyperplane w rhs => exact ⟨w, rhs, rfl, simplexRound_hyperplane_spec hB h⟩
   | fullSimplex v₀ M Minv =>
-    obtain ⟨-, -, -, -, -, -, -, hv₀, hvj, hdet, -⟩ := simplexRound_fullSimplex_spec hB h
+    obtain ⟨-, -, -, -, -, -, -, hv₀, hvj, hdet, -⟩ := simplexRound_fullSimplex_spec h
     have h0 := (hsat _).mp hv₀.satisfies
     have h1 := (hsat _).mp (hvj 0).satisfies
     exact absurd (by simp [show M.entry 0 0 = 0 by
