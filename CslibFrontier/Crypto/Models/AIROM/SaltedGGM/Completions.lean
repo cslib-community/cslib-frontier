@@ -15,8 +15,7 @@ import CslibFrontier.Probability.Product.Resample
 # Product Completion Helpers for Salted GGM Hybrids
 
 Internal helper module supplying independent product-distribution completion lemmas for partial
-tables of seeds and optional seed pairs, used by
-`CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Hybrids`.
+tables of optional seed pairs, used by `CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Hybrids`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedGGM
@@ -37,15 +36,6 @@ section Completions
 
 variable {Seed : Type} [Fintype Seed] [Nonempty Seed]
 
-private noncomputable def sampleMissing : Option Seed → PMF Seed
-  | some v => PMF.pure v
-  | none => PMF.uniformOfFintype Seed
-
-/-- Complete a partial map `alpha -> Option Seed` by sampling missing entries uniformly. -/
-public noncomputable def completeMap {α : Type} [Fintype α]
-    (m : α → Option Seed) : PMF (α → Seed) :=
-  Probability.PMF.pi fun p => sampleMissing (m p)
-
 private noncomputable def optPmf : Option Seed × Option Seed → PMF (Option (Seed × Seed))
   | (none, none) => PMF.pure none
   | (some v0, none) => (PMF.uniformOfFintype Seed).map fun v1 => some (v0, v1)
@@ -56,47 +46,6 @@ private noncomputable def optPmf : Option Seed × Option Seed → PMF (Option (S
 public noncomputable def completeOpt {i : ℕ} (m : BitString i → Option Seed × Option Seed) :
     PMF (BitString i → Option (Seed × Seed)) :=
   Probability.PMF.pi fun p => optPmf (m p)
-
-/-- Completing the all-`none` map yields the uniform distribution on total maps. -/
-public theorem completeMap_none {α : Type} [Fintype α] [DecidableEq α] :
-    completeMap (Seed := Seed) (fun _ : α => none) = PMF.uniformOfFintype (α → Seed) := by
-  change Probability.PMF.pi (fun _ : α => PMF.uniformOfFintype Seed) = _
-  rw [Probability.PMF.pi_uniformOfFintype]
-
-/-- Sampling a missing coordinate uniformly and completing agrees with completing directly. -/
-public theorem completeMap_bind_update_none {α : Type} [Fintype α] [DecidableEq α]
-    (m : α → Option Seed) {p : α} (hp : m p = none) :
-    ((PMF.uniformOfFintype Seed).bind fun v => completeMap (Function.update m p (some v))) =
-      completeMap m := by
-  have h1 (v : Seed) :
-      completeMap (Function.update m p (some v)) =
-        Probability.PMF.pi (Function.update (fun q => sampleMissing (m q)) p (PMF.pure v)) := by
-    unfold completeMap
-    congr 1
-    funext q
-    by_cases hq : q = p <;> simp [hq, sampleMissing]
-  have h2 := Probability.PMF.bind_pi_function_update
-    (fun q => sampleMissing (m q)) p (PMF.uniformOfFintype Seed) PMF.pure
-  rw [PMF.bind_pure] at h2
-  have h1' : ((PMF.uniformOfFintype Seed).bind fun v =>
-      completeMap (Function.update m p (some v))) =
-      Probability.PMF.pi (Function.update (fun q => sampleMissing (m q)) p
-        (PMF.uniformOfFintype Seed)) := by
-    rw [← h2]
-    refine congrArg (PMF.bind _) (funext fun v => ?_)
-    rw [h1 v, Probability.PMF.pi_update_pure]
-    rfl
-  rw [h1']
-  exact congrArg Probability.PMF.pi (Function.update_eq_self_iff.mpr (by simp [hp, sampleMissing]))
-
-/-- Support functions of `completeMap m` agree with every defined entry of `m`. -/
-public theorem completeMap_support_of_some {α : Type} [Fintype α]
-    (m : α → Option Seed) (p : α) (u : Seed) (hm : m p = some u)
-    {f : α → Seed} (hf : f ∈ (completeMap m).support) :
-    f p = u := by
-  simp only [completeMap, PMF.mem_support_iff, Probability.PMF.pi_apply,
-    Finset.prod_ne_zero_iff, Finset.mem_univ, forall_const] at hf
-  simpa [hm, sampleMissing, PMF.pure_apply] using hf p
 
 /-- Completing the all-`(none, none)` table produces the point mass on `fun _ => none`. -/
 public theorem completeOpt_all_none {i : ℕ} :

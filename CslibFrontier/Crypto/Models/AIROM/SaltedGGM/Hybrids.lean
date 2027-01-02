@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Completions
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.Product.CompleteTbl
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -301,13 +302,13 @@ private theorem eval_ggmLevelLoop_eq_eager
       ProbOracleComp (fun _ : Salt × Bool × Seed => Seed) ((BitString d × State) ⊕ Bool)) :
     ∀ (r : ℕ) (m : BitString i → Option Seed) (st : Option (State × Seed)),
       ProbComp.eval ((ggmLevelLoop a i hi B m r st).run fun q => pure (H q)) =
-        (completeMap m).bind fun f =>
+        (Probability.PMF.completeTbl m).bind fun f =>
           ProbComp.eval ((saltedGgmLoop a (fun x =>
             pure (ggmEval H a (f (prefixBits i hi x)) (suffixBits i hi x))) B r st).run
               fun q => pure (H q))
   | 0, m, st => by
     unfold ggmLevelLoop saltedGgmLoop
-    exact (PMF.bind_const (completeMap m) _).symm
+    exact (PMF.bind_const (Probability.PMF.completeTbl m) _).symm
   | r' + 1, m, st => by
     unfold ggmLevelLoop saltedGgmLoop
     simp only [run_bind, ProbComp.eval_bind]
@@ -321,8 +322,8 @@ private theorem eval_ggmLevelLoop_eq_eager
       set s := suffixBits i hi q.1
       cases hm : m p with
       | some u =>
-        have hsupp : ∀ f ∈ (completeMap m).support, f p = u := fun f hf =>
-          completeMap_support_of_some m p u hm hf
+        have hsupp : ∀ f ∈ (Probability.PMF.completeTbl m).support, f p = u := fun f hf =>
+          Probability.PMF.completeTbl_support_of_some m p u hm hf
         simp only [run_bind, run_ggmEvalM, pure_bind, eval_ggmLevelLoop_eq_eager H a i hi B r' m]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun f hf => ?_
         have hfp : f (prefixBits i hi q.1) = u := hsupp f hf
@@ -330,13 +331,14 @@ private theorem eval_ggmLevelLoop_eq_eager
       | none =>
         simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
           run_ggmEvalM, pure_bind]
-        conv_rhs => rw [← completeMap_bind_update_none m hm]
+        conv_rhs => rw [← Probability.PMF.completeTbl_bind_update_none m hm]
         rw [PMF.bind_bind]
         refine congrArg (PMF.bind _) (funext fun u => ?_)
         rw [eval_ggmLevelLoop_eq_eager H a i hi B r' (Function.update m p (some u))]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun f hf => ?_
         have hfp : f (prefixBits i hi q.1) = u :=
-          completeMap_support_of_some (Function.update m p (some u)) p u (by simp) hf
+          Probability.PMF.completeTbl_support_of_some
+            (Function.update m p (some u)) p u (by simp) hf
         rw [hfp]
 
 /-- Level `0` of `ggmLevelLoop` matches `saltedGgmRealExp`. -/
@@ -348,7 +350,8 @@ public theorem eval_ggmLevelLoop_zero
         fun x => pure (H x)) =
       (PMF.uniformOfFintype Seed).bind fun k =>
         ProbComp.eval ((saltedGgmLoop a (ggmEvalM a k) B q none).run fun x => pure (H x)) := by
-  rw [eval_ggmLevelLoop_eq_eager H a 0 (Nat.zero_le d) B q (fun _ => none) none, completeMap_none]
+  rw [eval_ggmLevelLoop_eq_eager H a 0 (Nat.zero_le d) B q (fun _ => none) none,
+    Probability.PMF.completeTbl_none]
   have hmap : (PMF.uniformOfFintype (BitString 0 → Seed)).map (fun f => f default) =
       PMF.uniformOfFintype Seed := by
     have h := Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique (BitString 0) Seed)
@@ -376,7 +379,8 @@ public theorem eval_ggmLevelLoop_depth
       (PMF.uniformOfFintype (BitString d → Seed)).bind fun f =>
         ProbComp.eval ((saltedGgmLoop a (fun x => pure (f x)) B q none).run
           fun x => pure (H x)) := by
-  rw [eval_ggmLevelLoop_eq_eager H a d le_rfl B q (fun _ => none) none, completeMap_none]
+  rw [eval_ggmLevelLoop_eq_eager H a d le_rfl B q (fun _ => none) none,
+    Probability.PMF.completeTbl_none]
   refine congrArg ((PMF.uniformOfFintype (BitString d → Seed)).bind ·) (funext fun f => ?_)
   have hloop := run_saltedGgmLoop_congr H a
     (prf₁ := fun x => pure (ggmEval H a (f (prefixBits d le_rfl x)) (suffixBits d le_rfl x)))

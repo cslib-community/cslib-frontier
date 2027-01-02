@@ -9,18 +9,18 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.OuterStage
 import CslibFrontier.Crypto.Models.AIROM.SaltedCascade.PrefixWalk
-import CslibFrontier.Crypto.Models.AIROM.SaltedGGM.Completions
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.CompleteTbl
 import Mathlib.Tactic.Positivity
 
 /-!
 # Inner-Cascade Lazy-Table Coupling and Collision Bound
 
 Bounds the advantage between `saltedCascadeHybridExp` and `saltedCascadeIdealExp` against any
-`P`-bit-fixing oracle `O` by reusing `SaltedGGM.completeMap` and
+`P`-bit-fixing oracle `O` by reusing `Probability.PMF.completeTbl` and
 `SaltedCascade.cylinderAcc_checkCascade_le`.
 -/
 
@@ -111,7 +111,7 @@ private theorem eval_lazyCascadeLoop_eq [Fintype α] [DecidableEq α] (L : ℕ) 
     (B : Salt × Option (State × K) →
       ProbOracleComp (fun _ : OracleDom Salt K M => K) ((List M × State) ⊕ Bool)) :
     ∀ (tbl : α → Option K) (r : ℕ) (st : Option (State × K)),
-      (SaltedGGM.completeMap tbl).bind (fun f =>
+      (Probability.PMF.completeTbl tbl).bind (fun f =>
         ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r st).run
           fun q => pure (H q))) =
         ProbComp.eval ((lazyCascadeLoop L a eval B tbl r st).run fun q => pure (H q))
@@ -127,21 +127,22 @@ private theorem eval_lazyCascadeLoop_eq [Fintype α] [DecidableEq α] (L : ℕ) 
         by_cases h : xs.length ≤ L
         · simp only [h, ↓reduceDIte]
           have hrep (t : α → Option K) (y : K) (ht : t (eval ⟨xs, h⟩) = some y) :
-              (SaltedGGM.completeMap t).bind (fun f =>
+              (Probability.PMF.completeTbl t).bind (fun f =>
                 ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r'
                   (some (st', f (eval ⟨xs, h⟩)))).run fun q => pure (H q))) =
                 ProbComp.eval ((lazyCascadeLoop L a eval B t r' (some (st', y))).run
                   fun q => pure (H q)) :=
-            (Cslib.Probability.PMF.bind_congr_on_support (SaltedGGM.completeMap t) _ _ fun f hf =>
-              congrArg
-                (fun v => ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r'
-                  (some (st', v))).run fun q => pure (H q)))
-                (SaltedGGM.completeMap_support_of_some t _ y ht hf)).trans
+            (Cslib.Probability.PMF.bind_congr_on_support (Probability.PMF.completeTbl t) _ _
+              fun f hf =>
+                congrArg
+                  (fun v => ProbComp.eval ((saltedCascadeLoop L a (fun m => pure (f (eval m))) B r'
+                    (some (st', v))).run fun q => pure (H q)))
+                  (Probability.PMF.completeTbl_support_of_some t _ y ht hf)).trans
               (eval_lazyCascadeLoop_eq L a eval H B t r' (some (st', y)))
           cases htbl : tbl (eval ⟨xs, h⟩) with
           | some y => simpa only [pure_bind, run_pure] using hrep tbl y htbl
           | none =>
-            rw [← SaltedGGM.completeMap_bind_update_none tbl htbl, PMF.bind_bind]
+            rw [← Probability.PMF.completeTbl_bind_update_none tbl htbl, PMF.bind_bind]
             have heq := Cslib.Probability.PMF.bind_congr_on_support (PMF.uniformOfFintype K) _ _
               fun y _ => hrep (Function.update tbl (eval ⟨xs, h⟩) (some y)) y (by simp)
             simpa only [run_bind, run_pure, pure_bind, run_sample, ProbComp.eval_bind,
@@ -157,7 +158,7 @@ private theorem prob_empty_lazy_eq [Fintype α] [DecidableEq α] (L : ℕ) (a : 
       Pr[(saltedCascadeLoop L a (fun m => pure (f (eval m))) B q none).run fun q => pure (H q)] =
     Pr[(lazyCascadeLoop L a eval B (fun _ => none) q none).run fun q => pure (H q)] := by
   have hev := eval_lazyCascadeLoop_eq L a eval H B (fun _ => none) q none
-  rw [SaltedGGM.completeMap_none] at hev
+  rw [Probability.PMF.completeTbl_none] at hev
   have h1 := congrArg (fun g : Game => (g true).toReal) hev
   rwa [Probability.PMF.bind_apply_toReal] at h1
 
