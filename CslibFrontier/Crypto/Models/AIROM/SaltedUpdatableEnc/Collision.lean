@@ -14,8 +14,6 @@ import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Internal Lazy-Table Nonce-Collision Bound for Salted Updatable Encryption
@@ -111,248 +109,164 @@ section LazyCollision
 variable {Salt K N State : Type} {E mLen : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
 
-private noncomputable def ueCpaRealBadLoop
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (f : Fin E × N → BitString mLen)
+section BadLoop
+
+variable (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
+  (a : Salt) (ks : Fin E → K)
+
+private structure UECpaBadMask (Salt K N : Type) (E mLen : ℕ) where
+  enc : Fin E → BitString mLen → N →
+    ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) (BitString mLen)
+  upd : Fin E → Fin E → N → N →
+    ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) (BitString mLen)
+
+private noncomputable def ueCpaRound {β : Type} (mask : UECpaBadMask Salt K N E mLen)
+    (B : UECpaOnline Salt K E corrupt N State mLen) (seen : Finset N) (bad : Bool)
+    (last : Option (State × UECpaReply N mLen)) (halt : Bool → Bool → β)
+    (cont? : Option (Finset N → Bool → Option (State × UECpaReply N mLen) →
+      ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) β)) :
+    ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) β := do
+  match ← B ⟨a, fun e => ks e.val, last⟩ with
+  | .guess b => return halt b bad
+  | .query req st =>
+    match cont? with
+    | none => return halt false bad
+    | some cont =>
+      match req with
+      | .enc e m =>
+        let r ← ProbOracleComp.sample ($ᵗ N)
+        if e ∈ U then
+          cont (insert r seen) (bad || decide (r ∈ seen))
+            (some (st, .enc ⟨r, ← mask.enc e m r⟩))
+        else cont seen bad (some (st, .enc (← ueEncM a (ks e) r m)))
+      | .upd e₁ e₂ r₁ =>
+        if (e₁, e₂) ∈ tokSet then
+          let r₂ ← ProbOracleComp.sample ($ᵗ N)
+          if e₁ ∈ U then
+            let seen₁ := insert r₁ seen
+            cont (insert r₂ seen₁) (bad || decide (r₂ ∈ seen₁))
+              (some (st, .upd (some ⟨r₂, ← mask.upd e₁ e₂ r₁ r₂⟩)))
+          else cont seen bad (some (st, .upd (some (← ueTokGenM a (ks e₁) (ks e₂) r₁ r₂))))
+        else cont seen bad (some (st, .upd none))
+
+private noncomputable def ueCpaBadLoop (mask : UECpaBadMask Salt K N E mLen)
     (B : UECpaOnline Salt K E corrupt N State mLen) :
     ℕ → Finset N → Bool → Option (State × UECpaReply N mLen) →
       ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) (Bool × Bool)
-  | rem, seen, bad, last => do
-    match ← B ⟨a, fun e => ks e.val, last⟩ with
-    | .guess b => return (b, bad)
-    | .query req st =>
-      match rem with
-      | 0 => return (false, bad)
-      | rem' + 1 =>
-        match req with
-        | .enc e m =>
-          let r ← ProbOracleComp.sample ($ᵗ N)
-          if e ∈ U then
-            ueCpaRealBadLoop corrupt tokSet U a ks f B rem' (insert r seen)
-              (bad || decide (r ∈ seen)) (some (st, .enc ⟨r, m + f (e, r)⟩))
-          else
-            let ct ← ueEncM a (ks e) r m
-            ueCpaRealBadLoop corrupt tokSet U a ks f B rem' seen bad (some (st, .enc ct))
-        | .upd e₁ e₂ r₁ =>
-          if (e₁, e₂) ∈ tokSet then
-            let r₂ ← ProbOracleComp.sample ($ᵗ N)
-            if e₁ ∈ U then
-              let seen₁ := insert r₁ seen
-              ueCpaRealBadLoop corrupt tokSet U a ks f B rem' (insert r₂ seen₁)
-                (bad || decide (r₂ ∈ seen₁))
-                (some (st, .upd (some ⟨r₂, f (e₁, r₁) + f (e₂, r₂)⟩)))
-            else
-              let tok ← ueTokGenM a (ks e₁) (ks e₂) r₁ r₂
-              ueCpaRealBadLoop corrupt tokSet U a ks f B rem' seen bad (some (st, .upd (some tok)))
-          else ueCpaRealBadLoop corrupt tokSet U a ks f B rem' seen bad (some (st, .upd none))
+  | 0, seen, bad, last =>
+    ueCpaRound corrupt tokSet U a ks mask B seen bad last Prod.mk none
+  | rem + 1, seen, bad, last =>
+    ueCpaRound corrupt tokSet U a ks mask B seen bad last Prod.mk (some (ueCpaBadLoop mask B rem))
 
-private noncomputable def ueCpaIdealBadLoop
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (B : UECpaOnline Salt K E corrupt N State mLen) :
-    ℕ → Finset N → Bool → Option (State × UECpaReply N mLen) →
-      ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) (Bool × Bool)
-  | rem, seen, bad, last => do
-    match ← B ⟨a, fun e => ks e.val, last⟩ with
-    | .guess b => return (b, bad)
-    | .query req st =>
-      match rem with
-      | 0 => return (false, bad)
-      | rem' + 1 =>
-        match req with
-        | .enc e m =>
-          let r ← ProbOracleComp.sample ($ᵗ N)
-          if e ∈ U then
-            let u ← ProbOracleComp.sample ($ᵗ BitString mLen)
-            ueCpaIdealBadLoop corrupt tokSet U a ks B rem' (insert r seen)
-              (bad || decide (r ∈ seen)) (some (st, .enc ⟨r, u⟩))
-          else
-            let ct ← ueEncM a (ks e) r m
-            ueCpaIdealBadLoop corrupt tokSet U a ks B rem' seen bad (some (st, .enc ct))
-        | .upd e₁ e₂ r₁ =>
-          if (e₁, e₂) ∈ tokSet then
-            let r₂ ← ProbOracleComp.sample ($ᵗ N)
-            if e₁ ∈ U then
-              let seen₁ := insert r₁ seen
-              let u ← ProbOracleComp.sample ($ᵗ BitString mLen)
-              ueCpaIdealBadLoop corrupt tokSet U a ks B rem' (insert r₂ seen₁)
-                (bad || decide (r₂ ∈ seen₁)) (some (st, .upd (some ⟨r₂, u⟩)))
-            else
-              let tok ← ueTokGenM a (ks e₁) (ks e₂) r₁ r₂
-              ueCpaIdealBadLoop corrupt tokSet U a ks B rem' seen bad (some (st, .upd (some tok)))
-          else ueCpaIdealBadLoop corrupt tokSet U a ks B rem' seen bad (some (st, .upd none))
+private noncomputable abbrev ueCpaRealBadLoop (f : Fin E × N → BitString mLen)
+    (B : UECpaOnline Salt K E corrupt N State mLen) :=
+  ueCpaBadLoop corrupt tokSet U a ks
+    ⟨fun e m r => pure (m + f (e, r)), fun e₁ e₂ r₁ r₂ => pure (f (e₁, r₁) + f (e₂, r₂))⟩ B
 
-private theorem realBadLoop_map_fst
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (hClosed : ∀ e₁ e₂, (e₁, e₂) ∈ tokSet → (e₁ ∈ U ↔ e₂ ∈ U))
-    (a : Salt) (ks : Fin E → K) (f : Fin E → N → BitString mLen)
-    (H : UEDomain Salt K N → BitString mLen) (B : UECpaOnline Salt K E corrupt N State mLen) :
-    ∀ (rem : ℕ) (seen : Finset N) (bad : Bool) (last : Option (State × UECpaReply N mLen)),
-      (ProbComp.eval ((ueCpaRealBadLoop corrupt tokSet U a ks (Function.uncurry f) B
-          rem seen bad last).run fun x => pure (H x))).map Prod.fst =
-        ProbComp.eval ((ueCpaHybridLoop corrupt tokSet U a ks f B rem last).run
-          fun x => pure (H x))
+private noncomputable abbrev ueCpaIdealBadLoop (B : UECpaOnline Salt K E corrupt N State mLen) :=
+  ueCpaBadLoop corrupt tokSet U a ks
+    ⟨fun _ _ _ => ProbOracleComp.sample ($ᵗ BitString mLen),
+      fun _ _ _ _ => ProbOracleComp.sample ($ᵗ BitString mLen)⟩ B
+
+private theorem ueCpaBadLoop_map_fst {corrupt tokSet U a ks}
+    {mask : UECpaBadMask Salt K N E mLen} {B : UECpaOnline Salt K E corrupt N State mLen}
+    {target : ℕ → Option (State × UECpaReply N mLen) →
+      ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) Bool}
+    (h0 : ∀ last, target 0 last =
+      ueCpaRound corrupt tokSet U a ks mask B ∅ false last (fun b _ => b) none)
+    (hS : ∀ rem last, target (rem + 1) last =
+      ueCpaRound corrupt tokSet U a ks mask B ∅ false last (fun b _ => b)
+        (some fun _ _ => target rem)) :
+    ∀ rem seen bad last,
+      Prod.fst <$> ueCpaBadLoop corrupt tokSet U a ks mask B rem seen bad last = target rem last
   | 0, _, _, _ => by
-    rw [ueCpaRealBadLoop, ueCpaHybridLoop]
-    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
-    exact congrArg _ (funext fun act => by cases act <;> simp [run_pure, ProbComp.eval_pure])
+    rw [ueCpaBadLoop, h0, ueCpaRound, ueCpaRound, map_bind]
+    exact congrArg _ (funext fun act => by cases act <;> simp)
   | rem + 1, _, _, _ => by
-    rw [ueCpaRealBadLoop, ueCpaHybridLoop]
-    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
+    rw [ueCpaBadLoop, hS, ueCpaRound, ueCpaRound, map_bind]
     refine congrArg _ (funext fun act => ?_)
     cases act with
-    | guess _ => simp [run_pure, ProbComp.eval_pure]
+    | guess _ => simp
+    | query req _ =>
+      cases req with
+      | enc _ _ =>
+        simp only [map_bind]
+        refine congrArg _ (funext fun _ => ?_)
+        split_ifs <;> simp only [map_bind] <;>
+          exact congrArg _ (funext fun _ => ueCpaBadLoop_map_fst h0 hS rem _ _ _)
+      | upd e₁ e₂ _ =>
+        by_cases hedge : (e₁, e₂) ∈ tokSet
+        · simp only [hedge, ↓reduceIte, map_bind]
+          refine congrArg _ (funext fun _ => ?_)
+          split_ifs <;> simp only [map_bind] <;>
+            exact congrArg _ (funext fun _ => ueCpaBadLoop_map_fst h0 hS rem _ _ _)
+        · simp only [hedge, ↓reduceIte]
+          exact ueCpaBadLoop_map_fst h0 hS rem _ _ _
+
+private theorem realBadLoop_map_fst (hClosed : ∀ e₁ e₂, (e₁, e₂) ∈ tokSet → (e₁ ∈ U ↔ e₂ ∈ U))
+    (f : Fin E → N → BitString mLen) (B : UECpaOnline Salt K E corrupt N State mLen)
+    (rem : ℕ) (seen : Finset N) (bad : Bool) (last : Option (State × UECpaReply N mLen)) :
+    Prod.fst <$> ueCpaRealBadLoop corrupt tokSet U a ks (Function.uncurry f) B rem seen bad last =
+      ueCpaHybridLoop corrupt tokSet U a ks f B rem last :=
+  ueCpaBadLoop_map_fst (fun _ => by rw [ueCpaHybridLoop]; rfl) (fun _ _ => by
+    rw [ueCpaHybridLoop, ueCpaRound]
+    refine congrArg _ (funext fun act => ?_)
+    cases act with
+    | guess _ => rfl
     | query req _ =>
       cases req with
       | enc e _ =>
-        simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.map_bind, ueReadPad]
-        refine congrArg _ (funext fun _ => ?_)
-        by_cases he : e ∈ U
-        · simp only [he, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_bind, Function.uncurry]
-          exact realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B rem _ _ _
-        · simp only [he, ↓reduceIte, ueEncM, run_bind, run_query, run_pure, pure_bind,
-            ProbComp.eval_pure, PMF.pure_bind]
-          exact realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B rem _ _ _
+        simp only [ueReadPad, ueEncM]
+        exact congrArg _ (funext fun _ => by split_ifs <;> simp)
       | upd e₁ e₂ _ =>
-        dsimp only
         by_cases hedge : (e₁, e₂) ∈ tokSet
-        · by_cases he₁ : e₁ ∈ U
-          · have he₂ : e₂ ∈ U := (hClosed e₁ e₂ hedge).mp he₁
-            simp only [hedge, he₁, he₂, ↓reduceIte, ueReadPad, run_bind, run_sample,
-              pure_bind, ProbComp.eval_bind, PMF.map_bind, Function.uncurry]
-            exact congrArg _ (funext fun _ =>
-              realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B rem _ _ _)
-          · have he₂ : e₂ ∉ U := fun h => he₁ ((hClosed e₁ e₂ hedge).mpr h)
-            simp only [hedge, he₁, he₂, ↓reduceIte, ueReadPad, ueTokGenM, run_bind, run_sample,
-              run_query, run_pure, pure_bind, ProbComp.eval_bind, PMF.map_bind]
-            exact congrArg _ (funext fun _ =>
-              realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B rem _ _ _)
-        · simp only [hedge, ↓reduceIte]
-          exact realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B rem _ _ _
+        · simp only [hedge, ↓reduceIte, ueReadPad, ueTokGenM]
+          refine congrArg _ (funext fun _ => ?_)
+          by_cases he₁ : e₁ ∈ U <;> simp [he₁, ← hClosed e₁ e₂ hedge]
+        · simp [hedge]) rem seen bad last
 
-private theorem idealBadLoop_map_fst
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (H : UEDomain Salt K N → BitString mLen)
-    (B : UECpaOnline Salt K E corrupt N State mLen) :
-    ∀ (rem : ℕ) (seen : Finset N) (bad : Bool) (last : Option (State × UECpaReply N mLen)),
-      (ProbComp.eval ((ueCpaIdealBadLoop corrupt tokSet U a ks B
-          rem seen bad last).run fun x => pure (H x))).map Prod.fst =
-        ProbComp.eval ((ueCpaIdealLoop corrupt tokSet U a ks B rem last).run
-          fun x => pure (H x))
-  | 0, _, _, _ => by
-    rw [ueCpaIdealBadLoop, ueCpaIdealLoop]
-    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
-    exact congrArg _ (funext fun act => by cases act <;> simp [run_pure, ProbComp.eval_pure])
-  | rem + 1, _, _, _ => by
-    rw [ueCpaIdealBadLoop, ueCpaIdealLoop]
-    simp only [run_bind, ProbComp.eval_bind, PMF.map_bind]
-    refine congrArg _ (funext fun act => ?_)
-    cases act with
-    | guess _ => simp [run_pure, ProbComp.eval_pure]
-    | query req _ =>
-      cases req with
-      | enc e _ =>
-        simp only [run_bind, run_sample, ProbComp.eval_bind, PMF.map_bind]
-        refine congrArg _ (funext fun _ => ?_)
-        by_cases he : e ∈ U
-        · simp only [he, ↓reduceIte, run_bind, run_sample, ProbComp.eval_bind, PMF.map_bind]
-          exact congrArg _ (funext fun _ =>
-            idealBadLoop_map_fst corrupt tokSet U a ks H B rem _ _ _)
-        · simp only [he, ↓reduceIte]
-          exact idealBadLoop_map_fst corrupt tokSet U a ks H B rem _ _ _
-      | upd e₁ e₂ _ =>
-        dsimp only
-        by_cases hedge : (e₁, e₂) ∈ tokSet
-        · by_cases he₁ : e₁ ∈ U
-          · simp only [hedge, he₁, ↓reduceIte, run_bind, run_sample, ProbComp.eval_bind,
-              PMF.map_bind]
-            exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-              idealBadLoop_map_fst corrupt tokSet U a ks H B rem _ _ _))
-          · simp only [hedge, he₁, ↓reduceIte, run_bind, run_sample, ProbComp.eval_bind,
-              PMF.map_bind]
-            exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-              idealBadLoop_map_fst corrupt tokSet U a ks H B rem _ _ _))
-        · simp only [hedge, ↓reduceIte]
-          exact idealBadLoop_map_fst corrupt tokSet U a ks H B rem _ _ _
+private theorem idealBadLoop_map_fst (B : UECpaOnline Salt K E corrupt N State mLen)
+    (rem : ℕ) (seen : Finset N) (bad : Bool) (last : Option (State × UECpaReply N mLen)) :
+    Prod.fst <$> ueCpaIdealBadLoop corrupt tokSet U a ks B rem seen bad last =
+      ueCpaIdealLoop corrupt tokSet U a ks B rem last :=
+  ueCpaBadLoop_map_fst (fun _ => by rw [ueCpaIdealLoop]; rfl)
+    (fun _ _ => by rw [ueCpaIdealLoop]; rfl) rem seen bad last
 
-private theorem realBadLoop_true_apply_false
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (f : Fin E × N → BitString mLen)
-    (H : UEDomain Salt K N → BitString mLen) (B : UECpaOnline Salt K E corrupt N State mLen) :
+private theorem ueCpaBadLoop_true_apply_false {corrupt tokSet U a ks}
+    {mask : UECpaBadMask Salt K N E mLen} {H : UEDomain Salt K N → BitString mLen}
+    {B : UECpaOnline Salt K E corrupt N State mLen} :
     ∀ (rem : ℕ) (seen : Finset N) (last : Option (State × UECpaReply N mLen)) (b : Bool),
-      ProbComp.eval ((ueCpaRealBadLoop corrupt tokSet U a ks f B rem seen true last).run
+      ProbComp.eval ((ueCpaBadLoop corrupt tokSet U a ks mask B rem seen true last).run
         fun x => pure (H x)) (b, false) = 0
   | 0, _, _, _ => by
-    rw [ueCpaRealBadLoop, run_bind, ProbComp.eval_bind]
+    rw [ueCpaBadLoop, ueCpaRound, run_bind, ProbComp.eval_bind]
     exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun act _ => by
       cases act <;> simp [run_pure, ProbComp.eval_pure]
   | rem + 1, _, _, b => by
-    have hih := realBadLoop_true_apply_false corrupt tokSet U a ks f H B rem
-    rw [ueCpaRealBadLoop, run_bind, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun act _ => ?_
+    have h0 {α : Type} (μ : PMF α) (g : α → PMF (Bool × Bool))
+        (hg : ∀ x, g x (b, false) = 0) : (μ.bind g) (b, false) = 0 :=
+      Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun x _ => hg x
+    rw [ueCpaBadLoop, ueCpaRound, run_bind, ProbComp.eval_bind]
+    refine h0 _ _ fun act => ?_
     cases act with
     | guess _ => simp [run_pure, ProbComp.eval_pure]
     | query req _ =>
       cases req with
-      | enc e _ =>
+      | enc _ _ =>
         rw [run_bind, ProbComp.eval_bind]
-        refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => ?_
-        by_cases he : e ∈ U
-        · simp only [he, ↓reduceIte, Bool.true_or]
-          exact hih _ _ b
-        · simp only [he, ↓reduceIte]
-          exact hih _ _ b
+        refine h0 _ _ fun _ => ?_
+        split_ifs <;> simp only [Bool.true_or, run_bind, ProbComp.eval_bind] <;>
+          exact h0 _ _ fun _ => ueCpaBadLoop_true_apply_false rem _ _ b
       | upd e₁ e₂ _ =>
-        dsimp only
         by_cases hedge : (e₁, e₂) ∈ tokSet
         · simp only [hedge, ↓reduceIte, run_bind, ProbComp.eval_bind]
-          refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => ?_
-          by_cases he₁ : e₁ ∈ U
-          · simp only [he₁, ↓reduceIte, Bool.true_or]
-            exact hih _ _ b
-          · simp only [he₁, ↓reduceIte]
-            exact hih _ _ b
+          refine h0 _ _ fun _ => ?_
+          split_ifs <;> simp only [Bool.true_or, run_bind, ProbComp.eval_bind] <;>
+            exact h0 _ _ fun _ => ueCpaBadLoop_true_apply_false rem _ _ b
         · simp only [hedge, ↓reduceIte]
-          exact hih _ _ b
+          exact ueCpaBadLoop_true_apply_false rem _ _ b
 
-private theorem idealBadLoop_true_apply_false
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (H : UEDomain Salt K N → BitString mLen)
-    (B : UECpaOnline Salt K E corrupt N State mLen) :
-    ∀ (rem : ℕ) (seen : Finset N) (last : Option (State × UECpaReply N mLen)) (b : Bool),
-      ProbComp.eval ((ueCpaIdealBadLoop corrupt tokSet U a ks B rem seen true last).run
-        fun x => pure (H x)) (b, false) = 0
-  | 0, _, _, _ => by
-    rw [ueCpaIdealBadLoop, run_bind, ProbComp.eval_bind]
-    exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun act _ => by
-      cases act <;> simp [run_pure, ProbComp.eval_pure]
-  | rem + 1, _, _, b => by
-    have hih := idealBadLoop_true_apply_false corrupt tokSet U a ks H B rem
-    rw [ueCpaIdealBadLoop, run_bind, ProbComp.eval_bind]
-    refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun act _ => ?_
-    cases act with
-    | guess _ => simp [run_pure, ProbComp.eval_pure]
-    | query req _ =>
-      cases req with
-      | enc e _ =>
-        rw [run_bind, ProbComp.eval_bind]
-        refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => ?_
-        by_cases he : e ∈ U
-        · simp only [he, ↓reduceIte, Bool.true_or, run_bind, ProbComp.eval_bind]
-          exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => hih _ _ b
-        · simp only [he, ↓reduceIte]
-          exact hih _ _ b
-      | upd e₁ e₂ _ =>
-        dsimp only
-        by_cases hedge : (e₁, e₂) ∈ tokSet
-        · simp only [hedge, ↓reduceIte, run_bind, ProbComp.eval_bind]
-          refine Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => ?_
-          by_cases he₁ : e₁ ∈ U
-          · simp only [he₁, ↓reduceIte, Bool.true_or, run_bind, ProbComp.eval_bind]
-            exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun _ _ => hih _ _ b
-          · simp only [he₁, ↓reduceIte]
-            exact hih _ _ b
-        · simp only [hedge, ↓reduceIte]
-          exact hih _ _ b
+end BadLoop
 
 private theorem evalUnifTable_upd_branch
     (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
@@ -382,7 +296,7 @@ private theorem evalUnifTable_upd_branch
   rw [PMF.bind_comm, PMF.bind_apply, PMF.bind_apply]
   refine tsum_congr fun r₂ => congrArg _ ?_
   by_cases hr₂ : r₂ ∈ seen₁
-  · simp [hr₂, PMF.bind_apply, realBadLoop_true_apply_false, idealBadLoop_true_apply_false]
+  · simp [hr₂, PMF.bind_apply, ueCpaBadLoop_true_apply_false]
   · simp only [hr₂, decide_false]
     exact evalUnifTable_shift_step tbl₁ (e₂, r₂) v₁ (tbl_none_of tbl₁ seen₁ hinv₁ _ hr₂)
       (fun w f => ProbComp.eval ((ueCpaRealBadLoop corrupt tokSet U a ks f B rem (insert r₂ seen₁)
@@ -457,8 +371,8 @@ private theorem evalUnifTable_realBad_eq_idealBad_of_false
       arg 1
       arg 2
       ext f
-      rw [ueCpaRealBadLoop]
-    rw [ueCpaIdealBadLoop]
+      rw [ueCpaRealBadLoop, ueCpaBadLoop, ueCpaRound]
+    rw [ueCpaIdealBadLoop, ueCpaBadLoop, ueCpaRound]
     simp only [run_bind, ProbComp.eval_bind]
     exact bind_comm_apply_congr _ _ _ _ _ fun act => by
       cases act <;> simp [run_pure, ProbComp.eval_pure]
@@ -470,8 +384,8 @@ private theorem evalUnifTable_realBad_eq_idealBad_of_false
       arg 1
       arg 2
       ext f
-      rw [ueCpaRealBadLoop]
-    rw [ueCpaIdealBadLoop]
+      rw [ueCpaRealBadLoop, ueCpaBadLoop, ueCpaRound]
+    rw [ueCpaIdealBadLoop, ueCpaBadLoop, ueCpaRound]
     simp only [run_bind, ProbComp.eval_bind]
     refine bind_comm_apply_congr _ _ _ _ _ fun act => ?_
     cases act with
@@ -483,10 +397,9 @@ private theorem evalUnifTable_realBad_eq_idealBad_of_false
         refine bind_comm_apply_congr _ _ _ _ _ fun r => ?_
         by_cases he : e ∈ U
         · by_cases hr : r ∈ seen
-          · simp [he, hr, PMF.bind_apply, realBadLoop_true_apply_false,
-              idealBadLoop_true_apply_false]
-          · simp only [he, hr, decide_false, Bool.false_or, ↓reduceIte, run_bind, run_sample,
-              ProbComp.eval_bind, ProbComp.eval_uniform]
+          · simp [he, hr, PMF.bind_apply, ueCpaBadLoop_true_apply_false]
+          · simp only [he, hr, decide_false, Bool.false_or, ↓reduceIte, pure_bind, run_bind,
+              run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
             exact evalUnifTable_shift_step tbl (e, r) m (tbl_none_of tbl seen hinv _ hr)
               (fun w f => ProbComp.eval ((ueCpaRealBadLoop corrupt tokSet U a ks f B rem
                 (insert r seen) false (some (st, .enc ⟨r, w⟩))).run fun x => pure (H x)))
@@ -499,7 +412,7 @@ private theorem evalUnifTable_realBad_eq_idealBad_of_false
         dsimp only
         by_cases hedge : (e₁, e₂) ∈ tokSet
         · by_cases he₁ : e₁ ∈ U
-          · simp only [hedge, he₁, ↓reduceIte, Bool.false_or, run_bind, run_sample,
+          · simp only [hedge, he₁, ↓reduceIte, Bool.false_or, pure_bind, run_bind, run_sample,
               ProbComp.eval_bind, ProbComp.eval_uniform]
             exact evalUnifTable_upd_step corrupt tokSet U a ks H B rem st e₁ e₂ r₁ seen b tbl
               hinv hih
@@ -596,7 +509,7 @@ private theorem prob_idealBad_snd_le
         fun x => pure (H x))).map Prod.snd true).toReal ≤
         ((rem * seen.card + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ)
   | 0, _, _ => by
-    rw [ueCpaIdealBadLoop]
+    rw [ueCpaIdealBadLoop, ueCpaBadLoop, ueCpaRound]
     simp only [run_bind, ProbComp.eval_bind, Nat.zero_mul, Nat.add_zero, Nat.cast_zero, zero_div]
     exact pmf_toReal_bind_le _ _ le_rfl fun act => by
       cases act <;> simp [run_pure, ProbComp.eval_pure]
@@ -606,7 +519,7 @@ private theorem prob_idealBad_snd_le
     have hmon {c₁ c₂ : ℕ} (hc : c₁ ≤ c₂) :
         ((rem * c₁ + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ) ≤
           ((rem * c₂ + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ) := by gcongr
-    rw [ueCpaIdealBadLoop, run_bind, ProbComp.eval_bind]
+    rw [ueCpaIdealBadLoop, ueCpaBadLoop, ueCpaRound, run_bind, ProbComp.eval_bind]
     refine pmf_toReal_bind_le _ _ (by positivity) fun act => ?_
     cases act with
     | guess _ =>
@@ -674,11 +587,14 @@ public theorem ueCpaHybrid_eq_ideal_le
     let eC := (Equiv.curry (Fin E) N (BitString mLen)).symm
     dsimp only [μ₁]
     rw [← Probability.PMF.uniformOfFintype_map_equiv eC, PMF.bind_map, PMF.map_bind]
-    exact congrArg _ (funext fun f =>
-      realBadLoop_map_fst corrupt tokSet U hClosed a ks f H B q ∅ false none)
+    refine congrArg _ (funext fun f => ?_)
+    dsimp only [Function.comp]
+    rw [← ProbComp.eval_map, ← run_map]
+    exact congrArg (fun c => ProbComp.eval (c.run runH))
+      (realBadLoop_map_fst corrupt tokSet U a ks hClosed f B q ∅ false none)
   have hm₂ : μ₂.map Prod.fst =
-      ProbComp.eval ((ueCpaIdealLoop corrupt tokSet U a ks B q none).run runH) :=
-    idealBadLoop_map_fst corrupt tokSet U a ks H B q ∅ false none
+      ProbComp.eval ((ueCpaIdealLoop corrupt tokSet U a ks B q none).run runH) := by
+    rw [← ProbComp.eval_map, ← run_map, idealBadLoop_map_fst]
   have heq (b : Bool) : μ₁ (b, false) = μ₂ (b, false) := by
     simpa only [μ₁, μ₂, evalUnifTable_none] using
       evalUnifTable_realBad_eq_idealBad_of_false corrupt tokSet U a ks H B b q
