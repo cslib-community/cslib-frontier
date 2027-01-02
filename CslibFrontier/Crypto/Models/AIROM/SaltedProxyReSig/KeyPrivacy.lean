@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.Defs
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -185,42 +184,53 @@ public theorem isQueryBounded_keyPrivIdealExp {PK Salt M X View : Type}
 
 /-! ### Exact `BF-ROM` Key-Privacy Bound -/
 
-private theorem sum_toReal_update_equiv {D X : Type} [Fintype D] [DecidableEq D]
-    [Fintype X] [Nonempty X] {P : ℕ} (O : BitFixingOracle D X P)
-    (q₀ : D) (hfree : q₀ ∉ O.fixed) (e : X ≃ X) (g : X → (D → X) → ℝ) :
-    ∑ H, (O.toPMF H).toReal * g (e (H q₀)) H =
-      ∑ H, (O.toPMF H).toReal * (Fintype.card X : ℝ)⁻¹ * ∑ rk : X,
-        g rk (Function.update H q₀ (e.symm rk)) := by
-  classical
-  conv_lhs => rw [← O.toPMF_bind_update_uniform hfree]
-  rw [Probability.PMF.sum_bind_mul]
-  refine Finset.sum_congr rfl fun H _ => ?_
-  rw [Probability.PMF.sum_map_mul]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal]
-  rw [← Finset.mul_sum, ← mul_assoc]
-  refine congrArg _ (Fintype.sum_equiv e _ _ fun y => by simp)
+private theorem abs_inv_card_sum_le {ι : Type} [Fintype ι] (f g : ι → ℝ) (h : ∀ i, |f i| ≤ g i) :
+    |(Fintype.card ι : ℝ)⁻¹ * ∑ i, f i| ≤ (Fintype.card ι : ℝ)⁻¹ * ∑ i, g i := by
+  rw [abs_mul, abs_of_nonneg (by positivity)]
+  exact mul_le_mul_of_nonneg_left
+    ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => h i)) (by positivity)
 
-private theorem sum_predHitProb_spec_le {PK Salt M X View Hidden : Type}
-    [DecidableEq PK] [DecidableEq Salt] [DecidableEq M] [Fintype Hidden] {T : ℕ}
-    (spec : KeyPrivSpec PK M X View Hidden) (a : Salt) (v : View)
-    (H : ReSigDomain Salt PK M → X)
-    {prog : ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) Bool}
-    (hp : prog.IsQueryBounded T) :
-    ∑ h : Hidden, predHitProb H (fun q => decide (q = (a, spec.tag v h))) prog ≤ (T : ℝ) := by
-  classical
-  let proj : ReSigDomain Salt PK M → Option Hidden := fun q =>
-    if hq : ∃ h : Hidden, q = (a, spec.tag v h) then some (Classical.choose hq) else none
-  have hpred (h : Hidden) :
-      (fun q => decide (q = (a, spec.tag v h))) = fun q => decide (proj q = some h) :=
-    funext fun q => by
-      by_cases hex : ∃ h' : Hidden, q = (a, spec.tag v h')
-      · have hiff : hex.choose = h ↔ q = (a, spec.tag v h) :=
-          ⟨fun he => he ▸ hex.choose_spec,
-            fun hq => spec.tag_injective v (Prod.mk.inj (hex.choose_spec.symm.trans hq)).2⟩
-        simp [proj, dite_eq_left hex, hiff]
-      · simp [proj, dite_eq_right hex, show q ≠ (a, spec.tag v h) from fun hq => hex ⟨h, hq⟩]
-  simp_rw [hpred]
-  exact sum_predHitProb_le H proj hp
+private theorem inv_card_sum_le {ι : Type} [Fintype ι] [Nonempty ι] {f : ι → ℝ} {c : ℝ}
+    (h : ∀ i, f i ≤ c) : (Fintype.card ι : ℝ)⁻¹ * ∑ i, f i ≤ c :=
+  (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => h i) (by positivity)).trans_eq
+    (by simp [Fintype.card_ne_zero])
+
+private theorem abs_sum_pmf_mul_le {α : Type} [Fintype α] (μ : PMF α) (f g : α → ℝ)
+    (h : ∀ a, |f a| ≤ g a) : |∑ a, (μ a).toReal * f a| ≤ ∑ a, (μ a).toReal * g a :=
+  (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => by
+    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+    exact mul_le_mul_of_nonneg_left (h a) ENNReal.toReal_nonneg)
+
+private theorem bfrom_coord_diff_le {D X : Type} [Fintype D] [DecidableEq D]
+    [Fintype X] [Nonempty X] {P : ℕ} (O : BitFixingOracle D X P)
+    (q₀ : D) (e : X ≃ X) (f : X → ProbOracleComp (fun _ : D => X) Bool) :
+    |∑ H, (O.toPMF H).toReal * (Pr[(f (e (H q₀))).run fun q => pure (H q)] -
+        (Fintype.card X : ℝ)⁻¹ * ∑ rk, Pr[(f rk).run fun q => pure (H q)])| ≤
+      (if q₀ ∈ O.fixed then (1 : ℝ) else 0) + ∑ H, (O.toPMF H).toReal *
+        (Fintype.card X : ℝ)⁻¹ * ∑ rk, predHitProb H (fun q => decide (q = q₀)) (f rk) := by
+  by_cases hmem : q₀ ∈ O.fixed
+  · rw [ite_eq_left hmem]
+    refine le_add_of_le_of_nonneg ((abs_sum_pmf_mul_le O.toPMF _ (fun _ => 1) fun H => ?_).trans
+      (by simp [Probability.PMF.sum_toReal])) (Finset.sum_nonneg fun _ _ =>
+        mul_nonneg (mul_nonneg ENNReal.toReal_nonneg (by positivity))
+          (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
+    have hp (rk) : Pr[(f rk).run fun q => pure (H q)] ≤ 1 := Probability.PMF.toReal_apply_le_one _ _
+    exact abs_sub_le_iff.mpr ⟨(sub_le_self _ (by positivity)).trans (hp _),
+      (sub_le_self _ ENNReal.toReal_nonneg).trans (inv_card_sum_le hp)⟩
+  · rw [ite_eq_right hmem, zero_add]
+    have hres : ∑ H, (O.toPMF H).toReal * Pr[(f (e (H q₀))).run fun q => pure (H q)] =
+        ∑ H, (O.toPMF H).toReal * (Fintype.card X : ℝ)⁻¹ *
+          ∑ rk, Pr[(f rk).run fun q => pure (Function.update H q₀ (e.symm rk) q)] := by
+      conv_lhs => rw [← O.toPMF_bind_update_uniform hmem, Probability.PMF.sum_bind_mul]
+      refine Finset.sum_congr rfl fun H _ => ?_
+      rw [Probability.PMF.sum_map_mul]
+      simp only [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, ← mul_assoc]
+      exact congrArg _ (Fintype.sum_equiv e _ _ fun y => by simp)
+    simp_rw [mul_sub, Finset.sum_sub_distrib, hres, mul_assoc, Finset.mul_sum,
+      ← Finset.sum_sub_distrib, ← mul_sub, ← Finset.mul_sum]
+    exact abs_sum_pmf_mul_le O.toPMF _ _ fun H => abs_inv_card_sum_le _ _ fun rk =>
+      abs_run_agree_sub_le _ H (fun q => decide (q = q₀))
+        (fun q hq => Function.update_of_ne (by simp_all) _ _) (f rk)
 
 section BFROMKeyPriv
 
@@ -228,132 +238,6 @@ variable {PK Salt M X View Hidden : Type}
   [Fintype PK] [DecidableEq PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X]
   [Fintype View] [Nonempty View] [Fintype Hidden] [Nonempty Hidden]
-
-omit [Nonempty Salt] [Fintype View] [Nonempty View] [Fintype Hidden] [Nonempty Hidden] in
-private theorem keyPriv_coord_diff_le {P : ℕ}
-    (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
-    (spec : KeyPrivSpec PK M X View Hidden)
-    (B : Salt × View × X → ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) Bool)
-    (a : Salt) (v : View) (h : Hidden) :
-    |∑ H, (O.toPMF H).toReal *
-        (Pr[(B (a, v, spec.mask v h (H (a, spec.tag v h)))).run fun q => pure (H q)] -
-          (Fintype.card X : ℝ)⁻¹ * ∑ rk : X, Pr[(B (a, v, rk)).run fun q => pure (H q)])| ≤
-      (if (a, spec.tag v h) ∈ O.fixed then (1 : ℝ) else 0) +
-        ∑ H, (O.toPMF H).toReal * (Fintype.card X : ℝ)⁻¹ * ∑ rk : X,
-          predHitProb H (fun q => decide (q = (a, spec.tag v h))) (B (a, v, rk)) := by
-  by_cases hmem : (a, spec.tag v h) ∈ O.fixed
-  · rw [ite_eq_left hmem]
-    refine le_add_of_le_of_nonneg ((Finset.abs_sum_le_sum_abs _ _).trans <|
-      (Finset.sum_congr rfl fun H _ => by
-        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]).trans_le <|
-        Probability.PMF.sum_mul_le O.toPMF _ 1 fun H => by
-          have hp (rk : X) : 0 ≤ Pr[(B (a, v, rk)).run fun q => pure (H q)] ∧
-              Pr[(B (a, v, rk)).run fun q => pure (H q)] ≤ 1 :=
-            ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩
-          rw [← div_eq_inv_mul, ← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
-          have hi := Probability.PMF.sum_mul_le (PMF.uniformOfFintype X)
-            (fun rk => Pr[(B (a, v, rk)).run fun q => pure (H q)]) 1 (fun rk => (hp rk).2)
-          have hi0 : 0 ≤ ∑ rk : X, ((PMF.uniformOfFintype X) rk).toReal *
-              Pr[(B (a, v, rk)).run fun q => pure (H q)] :=
-            Finset.sum_nonneg fun rk _ => mul_nonneg ENNReal.toReal_nonneg (hp rk).1
-          exact abs_sub_le_iff.mpr ⟨by linarith [(hp (spec.mask v h (H (a, spec.tag v h)))).2],
-            by linarith [(hp (spec.mask v h (H (a, spec.tag v h)))).1]⟩)
-      (Finset.sum_nonneg fun _ _ => mul_nonneg (mul_nonneg ENNReal.toReal_nonneg (by positivity))
-        (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg))
-  · rw [ite_eq_right hmem, zero_add]
-    set q₀ : ReSigDomain Salt PK M := (a, spec.tag v h)
-    have hres := sum_toReal_update_equiv O q₀ hmem (spec.mask v h)
-      fun rk H => Pr[(B (a, v, rk)).run fun q => pure (H q)]
-    simp_rw [mul_sub, Finset.sum_sub_distrib, hres, mul_assoc, Finset.mul_sum,
-      ← Finset.sum_sub_distrib, ← mul_sub, ← Finset.mul_sum]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
-    rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_mul, abs_of_nonneg (by positivity)]
-    refine mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
-      ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun rk _ =>
-        abs_run_agree_sub_le _ H (fun q => decide (q = q₀))
-          (fun q hq => Function.update_of_ne (by simp_all) _ _) (B (a, v, rk))))
-      (by positivity)) ENNReal.toReal_nonneg
-
-omit [Fintype View] [Nonempty View] in
-private theorem view_keyPriv_avg_le {P T : ℕ}
-    (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
-    (spec : KeyPrivSpec PK M X View Hidden)
-    (B : Salt × View × X → ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) Bool)
-    (hB : ∀ c, (B c).IsQueryBounded T) (v : View) :
-    |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Hidden : ℝ)⁻¹ * ∑ h : Hidden,
-        ∑ H, (O.toPMF H).toReal *
-          (Pr[(B (a, v, spec.mask v h (H (a, spec.tag v h)))).run fun q => pure (H q)] -
-            (Fintype.card X : ℝ)⁻¹ * ∑ rk : X, Pr[(B (a, v, rk)).run fun q => pure (H q)])| ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Hidden : ℝ)) +
-        (T : ℝ) / (Fintype.card Hidden : ℝ) := by
-  have hcard :
-      (∑ a : Salt, ∑ h : Hidden, if (a, spec.tag v h) ∈ O.fixed then (1 : ℝ) else 0) ≤ P := by
-    rw [← Fintype.sum_prod_type']
-    simpa [Finset.sum_boole] using (show ((Finset.univ.filter fun p : Salt × Hidden =>
-      (p.1, spec.tag v p.2) ∈ O.fixed).card : ℝ) ≤ P by exact_mod_cast
-      (Finset.card_le_card_of_injOn (fun p : Salt × Hidden => (p.1, spec.tag v p.2))
-        (fun _ hp => (Finset.mem_filter.mp hp).2) fun _ _ _ _ h => Prod.ext (Prod.mk.inj h).1
-          (spec.tag_injective v (Prod.mk.inj h).2)).trans O.card_le)
-  have hhit (a : Salt) : ∑ h : Hidden, ∑ H, (O.toPMF H).toReal * (Fintype.card X : ℝ)⁻¹ *
-      ∑ rk : X, predHitProb H (fun q => decide (q = (a, spec.tag v h))) (B (a, v, rk)) ≤ T := by
-    classical
-    rw [Finset.sum_comm]
-    simp_rw [mul_assoc, ← Finset.mul_sum]
-    refine Probability.PMF.sum_mul_le O.toPMF _ (T : ℝ) fun H => ?_
-    rw [Finset.sum_comm, ← div_eq_inv_mul, ← Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]
-    exact Probability.PMF.sum_mul_le (PMF.uniformOfFintype X) _ (T : ℝ) fun rk =>
-      sum_predHitProb_spec_le spec a v H (hB (a, v, rk))
-  calc _ ≤ (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Hidden : ℝ)⁻¹ * ∑ h : Hidden,
-            ((if (a, spec.tag v h) ∈ O.fixed then (1 : ℝ) else 0) + ∑ H, (O.toPMF H).toReal *
-              (Fintype.card X : ℝ)⁻¹ * ∑ rk : X,
-                predHitProb H (fun q => decide (q = (a, spec.tag v h))) (B (a, v, rk))) := by
-          rw [abs_mul, abs_of_nonneg (by positivity)]
-          refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-            (Finset.sum_le_sum fun a _ => ?_)) (by positivity)
-          rw [abs_mul, abs_of_nonneg (by positivity)]
-          exact mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-            (Finset.sum_le_sum fun h _ => keyPriv_coord_diff_le O spec B a v h)) (by positivity)
-    _ ≤ (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Hidden : ℝ)) +
-          (T : ℝ) / (Fintype.card Hidden : ℝ) := by
-          simp_rw [Finset.sum_add_distrib, mul_add, Finset.sum_add_distrib, ← Finset.mul_sum]
-          rw [mul_add, div_eq_inv_mul, mul_inv, mul_assoc]
-          refine add_le_add (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hcard
-            (by positivity)) (by positivity)) ((mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => hhit a) (by positivity))
-            (by positivity)).trans_eq ?_)
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, div_eq_inv_mul,
-            mul_left_comm (Fintype.card Hidden : ℝ)⁻¹, ← mul_assoc,
-            inv_mul_cancel₀ (by exact_mod_cast (Fintype.card_pos (α := Salt)).ne'), one_mul]
-
-private theorem keyPriv_diff_eq_sum {P : ℕ}
-    (O : BitFixingOracle (ReSigDomain Salt PK M) X P)
-    (spec : KeyPrivSpec PK M X View Hidden)
-    (B : Salt × View × X → ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) Bool) :
-    Pr[bfromGame O (keyPrivRealExp spec) B] - Pr[bfromGame O keyPrivIdealExp B] =
-      (Fintype.card View : ℝ)⁻¹ * ∑ v : View,
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card Hidden : ℝ)⁻¹ * ∑ h : Hidden,
-          ∑ H, (O.toPMF H).toReal *
-            (Pr[(B (a, v, spec.mask v h (H (a, spec.tag v h)))).run fun q => pure (H q)] -
-              (Fintype.card X : ℝ)⁻¹ * ∑ rk : X, Pr[(B (a, v, rk)).run fun q => pure (H q)]) := by
-  simp only [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal, keyPrivRealExp,
-    keyPrivIdealExp, run_bind, run_sample, run_query, pure_bind, ProbComp.probability_bind,
-    ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
-    ← Finset.sum_sub_distrib, ← mul_sub]
-  have hsub {ι : Type} [Fintype ι] [Nonempty ι] (f : ι → ℝ) (g : ℝ) :
-      (Fintype.card ι : ℝ)⁻¹ * ∑ i, f i - g = (Fintype.card ι : ℝ)⁻¹ * ∑ i, (f i - g) := by
-    rw [Finset.sum_sub_distrib, mul_sub, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      ← mul_assoc, inv_mul_cancel₀ (by exact_mod_cast (Fintype.card_pos (α := ι)).ne'), one_mul]
-  have hmul2 {ι : Type} [Fintype ι] (a b : ℝ) (f : ι → ℝ) :
-      a * (b * ∑ i, f i) = ∑ i, a * b * f i := by rw [← mul_assoc, Finset.mul_sum]
-  have hm (o s v h d : ℝ) : o * s * v * h * d = v * (s * (h * (o * d))) := by ring
-  simp only [hsub, hmul2]
-  simp_rw [hm]
-  rw [Finset.sum_comm]
-  refine (Finset.sum_congr rfl fun a _ => Finset.sum_comm).trans ?_
-  rw [Finset.sum_comm]
-  refine (Finset.sum_congr rfl fun v _ => Finset.sum_congr rfl fun a _ =>
-    Finset.sum_comm).trans ?_
-  simp_rw [← Finset.mul_sum]
 
 /-- **Concrete `(P, T)`-`BF-ROM` Unknown-PK Re-Signing Key-Privacy Bound.** Valid unconditionally
 for all `P, T : Nat` (including `P = 0`, `T = 0`, and `|Salt| = 1`): every `T`-query distinguisher
@@ -364,16 +248,55 @@ public theorem bfrom_keyPriv_le {P T : ℕ}
     (spec : KeyPrivSpec PK M X View Hidden)
     (B : Salt × View × X → ProbOracleComp (fun _ : ReSigDomain Salt PK M => X) Bool)
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.advantage (bfromGame O (keyPrivRealExp spec) B)
-      (bfromGame O keyPrivIdealExp B) : ℝ) ≤
+    (Game.advantage (bfromGame O (keyPrivRealExp spec) B) (bfromGame O keyPrivIdealExp B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Hidden : ℝ)) +
         (T : ℝ) / (Fintype.card Hidden : ℝ) := by
-  have hView : (0 : ℝ) < Fintype.card View := by exact_mod_cast Fintype.card_pos (α := View)
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    keyPriv_diff_eq_sum O spec B, abs_mul, abs_of_nonneg (by positivity)]
-  refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
-    (Finset.sum_le_sum fun v _ => view_keyPriv_avg_le O spec B hB v)) (by positivity)).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hView.ne']
+  have hsub (f : Hidden → ℝ) (g) : (Fintype.card Hidden : ℝ)⁻¹ * ∑ h, f h - g =
+      (Fintype.card Hidden : ℝ)⁻¹ * ∑ h, (f h - g) := by simp [Finset.sum_sub_distrib, mul_sub]
+  have hdiff : Pr[bfromGame O (keyPrivRealExp spec) B] - Pr[bfromGame O keyPrivIdealExp B] =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card View : ℝ)⁻¹ * ∑ v,
+        (Fintype.card Hidden : ℝ)⁻¹ * ∑ h, ∑ H, (O.toPMF H).toReal *
+          (Pr[(B (a, v, spec.mask v h (H (a, spec.tag v h)))).run fun q => pure (H q)] -
+            (Fintype.card X : ℝ)⁻¹ * ∑ rk, Pr[(B (a, v, rk)).run fun q => pure (H q)]) := by
+    simp only [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal, keyPrivRealExp,
+      keyPrivIdealExp, run_bind, run_sample, run_query, pure_bind, ProbComp.probability_bind,
+      ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+      div_eq_inv_mul, ← Finset.sum_sub_distrib, ← mul_sub, hsub]
+    simp_rw [Finset.mul_sum]
+    exact Finset.sum_comm.trans <| Finset.sum_congr rfl fun a _ => Finset.sum_comm.trans <|
+      Finset.sum_congr rfl fun v _ => Finset.sum_comm.trans <| Finset.sum_congr rfl fun h _ =>
+        Finset.sum_congr rfl fun H _ => by ring
+  have hcard (v) : ∑ a, ∑ h, (if (a, spec.tag v h) ∈ O.fixed then (1 : ℝ) else 0) ≤ P := by
+    rw [← Fintype.sum_prod_type', Finset.sum_boole]
+    exact_mod_cast (Finset.card_le_card_of_injOn (fun p : Salt × Hidden => (p.1, spec.tag v p.2))
+      (fun _ hp => (Finset.mem_filter.mp hp).2) fun _ _ _ _ h => Prod.ext (Prod.mk.inj h).1
+        (spec.tag_injective v (Prod.mk.inj h).2)).trans O.card_le
+  have hhit (a) (v) : ∑ h, ∑ H, (O.toPMF H).toReal * (Fintype.card X : ℝ)⁻¹ *
+      ∑ rk, predHitProb H (fun q => decide (q = (a, spec.tag v h))) (B (a, v, rk)) ≤ T := by
+    rw [Finset.sum_comm]
+    simp_rw [mul_assoc, ← Finset.mul_sum]
+    refine Probability.PMF.sum_mul_le O.toPMF _ (T : ℝ) fun H =>
+      (congrArg _ Finset.sum_comm).trans_le (inv_card_sum_le fun rk => ?_)
+    classical
+    let proj q := if hq : ∃ h, q = (a, spec.tag v h) then some hq.choose else none
+    have hpred h q : (q = (a, spec.tag v h)) ↔ (proj q = some h) := by
+      by_cases hq : ∃ h', q = (a, spec.tag v h')
+      · simp only [proj, hq, dite_true, Option.some.injEq]
+        exact ⟨fun he => spec.tag_injective v (Prod.mk.inj (hq.choose_spec.symm.trans he)).2,
+          (· ▸ hq.choose_spec)⟩
+      · simp [proj, hq, show q ≠ (a, spec.tag v h) from fun he => hq ⟨h, he⟩]
+    simpa only [decide_eq_decide.mpr (hpred _ _)] using sum_predHitProb_le H proj (hB (a, v, rk))
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hdiff]
+  refine (abs_inv_card_sum_le _ _ fun a => abs_inv_card_sum_le _ _ fun v => abs_inv_card_sum_le _ _
+    fun h => bfrom_coord_diff_le O _ (spec.mask v h) fun rk => B (a, v, rk)).trans ?_
+  simp only [Finset.sum_add_distrib, mul_add]
+  refine add_le_add ?_ ?_
+  · simp_rw [← Finset.mul_sum]
+    rw [Finset.sum_comm, mul_left_comm (Fintype.card View : ℝ)⁻¹, ← mul_assoc,
+      div_eq_mul_inv, mul_inv, mul_comm (P : ℝ)]
+    exact mul_le_mul_of_nonneg_left (inv_card_sum_le hcard) (by positivity)
+  · exact (inv_card_sum_le fun a => inv_card_sum_le fun v =>
+      mul_le_mul_of_nonneg_left (hhit a v) (by positivity)).trans_eq (div_eq_inv_mul _ _).symm
 
 end BFROMKeyPriv
 
