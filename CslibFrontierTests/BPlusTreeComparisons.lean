@@ -7,6 +7,7 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
+public import CslibFrontier.DataStructure.BPlusTree.Comparisons.BinarySearch
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
 
@@ -20,7 +21,9 @@ with no separators, on predecessor and successor searches that take the sibling 
 under two oracles that are not orders; and the bounds applied to a well-formed tree. For the
 closed-interval query: values and counts on an empty interval, on intervals disjoint from the
 keys, at a separator that is not a key and on a root that is a leaf, and a tree of singleton
-leaves on which the count per returned entry is attained.
+leaves on which the count per returned entry is attained. For binary in-node search: values,
+counts on the tree where both bounds are attained, agreement with the linear operations, a list
+of unsorted separators on which the two searches differ, and an oracle that is not an order.
 -/
 
 public section
@@ -233,6 +236,79 @@ example :
     (rangeQ 1 3 gap).countQueries BTree.orderOracle = 4 * (range 1 3 gap).length - 2 := by
   simp [gap, rangeQ_def, rangeM, SortedAssoc.rangeM, SortedAssoc.takeUpToM, range_node_cons,
     range_leaf, leI]
+
+/-! ### Binary in-node search -/
+
+section BinarySearch
+
+example : (lookupBinQ 6 full).eval BTree.orderOracle = some "f" := by
+  simp [full, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM, leafSlotBinM,
+    bisectM_cons]
+
+/-- Looking up the greatest key of `full` probes two of the three separators and two of the three
+entries of the last leaf, and tests the entry found for equality: `5` comparisons where the
+linear scan asks `7`. -/
+example : (lookupBinQ 6 full).countQueries BTree.orderOracle = 5 := by
+  simp [full, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM, leafSlotBinM,
+    bisectM_cons]
+
+/-- The lookup bound is attained. -/
+example :
+    (lookupBinQ 6 full).countQueries BTree.orderOracle = Nat.clog 2 (2 * 2) * full.height + 1 := by
+  rw [show Nat.clog 2 (2 * 2) = 2 by decide]
+  simp [full, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM, leafSlotBinM,
+    bisectM_cons, heightRest]
+
+example : (rankBinQ 7 full).eval BTree.orderOracle = 6 := by
+  simp [full, rankBinQ_def, rankBinM_node, rankBinM_leaf, slotBinM, leafSlotBinM, bisectM_cons]
+
+/-- The rank bound is attained. -/
+example : (rankBinQ 7 full).countQueries BTree.orderOracle = Nat.clog 2 (2 * 2) * full.height := by
+  rw [show Nat.clog 2 (2 * 2) = 2 by decide]
+  simp [full, rankBinQ_def, rankBinM_node, rankBinM_leaf, slotBinM, leafSlotBinM, bisectM_cons,
+    heightRest]
+
+/-- A key that is absent, below a separator that is not a key. -/
+example : (lookupBinQ 2 gap).eval BTree.orderOracle = none := by
+  simp [gap, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM, leafSlotBinM,
+    bisectM_cons]
+
+example : lookupBin 6 full = lookup 6 full := lookupBin_eq_lookup isWF_full.searchInvariant 6
+
+example : containsBin 4 twoLevels = contains 4 twoLevels :=
+  containsBin_eq_contains isWF_twoLevels.searchInvariant 4
+
+example : rankBin 4 twoLevels = rank 4 twoLevels := rankBin_eq_rank isWF_twoLevels.searchInvariant 4
+
+/-- On separators that are not increasing the two searches differ: bisection probes `1`, passes
+it and then stops at `3`, while the scan stops at `5`. -/
+example :
+    slotBin 2 [(5, (.leaf [] : BPlusTree ℕ String)), (1, .leaf []), (3, .leaf [])] = 2 ∧
+      slot 2 [(5, (.leaf [] : BPlusTree ℕ String)), (1, .leaf []), (3, .leaf [])] = 0 := by
+  simp [slotBin_def, slotBinM, bisectM_cons]
+
+/-- Under an oracle that is not an order the value is wrong, but the count stays within the
+bound of `5`. -/
+example :
+    (lookupBinQ 6 full).eval falseOracle = none ∧
+      (lookupBinQ 6 full).countQueries falseOracle = 3 := by
+  simp [full, lookupBinQ_def, lookupBinM_node, lookupBinM_leaf, slotBinM, leafSlotBinM,
+    bisectM_cons, falseOracle]
+
+/-- A root that is an empty leaf asks nothing. -/
+example : (lookupBinQ 1 (.leaf [] : BPlusTree ℕ String)).countQueries trueOracle = 0 := by
+  simp [lookupBinQ_def, lookupBinM_leaf, leafSlotBinM]
+
+/-- The bounds on a well-formed tree, under an oracle that is not an order. -/
+example : (lookupBinQ 6 twoLevels).countQueries trueOracle ≤
+    Nat.clog 2 (2 * 2) * twoLevels.height + 1 :=
+  countQueries_lookupBinQ_le trueOracle isWF_twoLevels 6
+
+example : (rankBinQ 6 twoLevels).countQueries falseOracle ≤
+    Nat.clog 2 (2 * 2) * (Nat.log 2 twoLevels.size + 1) :=
+  countQueries_rankBinQ_le_log falseOracle isWF_twoLevels 6
+
+end BinarySearch
 
 /-- An input of the bounded queries: the tree `full` with the query key `6`. -/
 private def fullInput : WFInput ℕ String 2 := ⟨full, 6, isWF_full⟩
