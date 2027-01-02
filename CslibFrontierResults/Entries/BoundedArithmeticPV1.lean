@@ -40,7 +40,13 @@ register_result "pv1-basic-embedding" where
     Cslib.Logic.BoundedArithmetic.SingleSorted.natEvalPV_pindWitF,
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1_openPind_func
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    codex-edemaine-fallback-fidelity-1041 (via @edemaine) on 2027-01-02 at \
+    80044ca907a1e491e32b5ac1a2ad3cc19bc04210 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26047#issuecomment-8305019720; \
+    separate pass at #issuecomment-8305036796) against Buss1986 §6.1 (printed pp. 104-106) and \
+    Jerabek2007 §1 (pp. 3-4)."
   scope := "Formalizes Cook's single-sorted function vocabulary PVFuncRel O, the purely \
     universal first-order theory pv1RelTheory O (syntactic universality witnessed by the \
     instance isUniversal_pv1RelTheory), standard ℕ soundness (nat_models_pv1RelTheory, \
@@ -70,7 +76,13 @@ register_result "pv1-herbrand-witnessing" where
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_herbrand_multivar_single_term_iff,
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_herbrand_single_term_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    codex-edemaine-fallback-fidelity-1041 (via @edemaine) on 2027-01-02 at \
+    80044ca907a1e491e32b5ac1a2ad3cc19bc04210 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26047#issuecomment-8305019720; \
+    separate pass at #issuecomment-8305036796) against CookNguyen2010 Sept. 3, 2008 draft §8B \
+    (printed pp. 201-202) and Jerabek2007 §1 (p. 4)."
   scope := "Independent single-sorted formulation (original := true) establishing quantifier-free \
     semantic equivalences over Type 0 models of pv1RelTheory O \
     (Theory.ModelsBoundedFormula.{0, 0, 0}): a ∀∃ sentence with quantifier-free matrix φ holds \
@@ -101,7 +113,13 @@ register_result "pv1-kpt-witnessing" where
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_kpt_witnessing_iff,
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_kpt_studentTeacher_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    codex-edemaine-fallback-fidelity-1041 (via @edemaine) on 2027-01-02 at \
+    80044ca907a1e491e32b5ac1a2ad3cc19bc04210 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26047#issuecomment-8305019720; \
+    separate pass at #issuecomment-8305036796) against CookNguyen2010 Sept. 3, 2008 draft §8F \
+    Theorem 8.80 (printed pp. 226-227) and Jerabek2007 §1 (p. 4)."
   scope := "Independent single-sorted formulation (original := true) establishing quantifier-free \
     semantic equivalences over Type 0 models of pv1RelTheory O \
     (Theory.ModelsBoundedFormula.{0, 0, 0}) for ∀ x ∃ y ∀ z φ(x, y, z) (φ.IsQF): semantic \
@@ -142,7 +160,13 @@ register_result "pv1-sigma0b-induction" where
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_open_pind,
     Cslib.Logic.BoundedArithmetic.SingleSorted.pv1Rel_open_ind
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    codex-edemaine-fallback-fidelity-1041 (via @edemaine) on 2027-01-02 at \
+    80044ca907a1e491e32b5ac1a2ad3cc19bc04210 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26047#issuecomment-8305019720; \
+    separate pass at #issuecomment-8305036796) against Buss1986 §6.1 (printed p. 106), \
+    Jerabek2007 §1 (pp. 3-4), and CookNguyen2010 Sept. 3, 2008 draft §8B Lemmas 8.19 and 8.23."
   scope := "Derives quantifier-free open-PIND (pv1Rel_open_pind), binary-search open-IND \
     (pv1Rel_open_ind), characteristic-term elimination for all sharply bounded Σ^b_0(PV) \
     formulas (pv1Rel_sigma0B_charTerm), and the Σ^b_0(PV)-PIND and Σ^b_0(PV)-IND schemes both \
