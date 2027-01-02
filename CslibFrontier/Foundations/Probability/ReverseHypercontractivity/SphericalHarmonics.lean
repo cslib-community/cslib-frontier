@@ -13,19 +13,21 @@ public import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.Sp
 public import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.WeightedReverseHolder
 public import CslibFrontier.Foundations.Probability.SphericalMeasure
 public import Mathlib.Analysis.InnerProductSpace.PiL2
+import CslibFrontier.Foundations.Analysis.MvPolynomial.CoordinateDerivative
+import CslibFrontier.Foundations.Data.MvPolynomial.LinearSubstitution
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import CslibFrontier.Foundations.Probability.Gaussian.OrnsteinUhlenbeck
 import CslibFrontier.Foundations.Probability.Gaussian.PolynomialDense
 import CslibFrontier.Foundations.Probability.MarkovKernel
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.MvPolynomial.Equiv
-import Mathlib.Analysis.Calculus.Deriv.Basic
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.MeasureTheory.Function.ContinuousMapDense
 import Mathlib.MeasureTheory.Integral.RieszMarkovKakutani.Real
 import Mathlib.Probability.Distributions.Gaussian.Real
 import Mathlib.RingTheory.MvPolynomial.EulerIdentity
 import Mathlib.RingTheory.MvPolynomial.Homogeneous
+import Mathlib.Topology.Algebra.MvPolynomial
 import Mathlib.Topology.ContinuousMap.StoneWeierstrass
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -48,8 +50,7 @@ hypercontractivity and density Frankl-Rödl theorem endpoints of [GuruswamiLi202
 
 ## Main definitions and results
 
-* `harmonic_orthogonal_sphereMeasure`, `orthogonalPolyComp`, `laplacian_orthogonalPolyComp`,
-  `sphericalAvgOp_harmonic`: harmonic orthogonality, `O(d)`-invariance of `laplacian`, and the
+* `harmonic_orthogonal_sphereMeasure`, `sphericalAvgOp_harmonic`: harmonic orthogonality and the
   intermediate `A_r` eigenfunction identity (following [GuruswamiLi2025, Lemma 2.1, p. 5]).
 * `fischerInner`, `exists_harmonic_decomp_on_sphere`, `exists_harmonic_sum_L2_approx`:
   Fischer harmonic decomposition and `L²` density of harmonic polynomials on `S^{d - 1}`.
@@ -69,16 +70,17 @@ hypercontractivity and density Frankl-Rödl theorem endpoints of [GuruswamiLi202
 * [V. Guruswami, S. Li, *Multivariate Reverse Hypercontractivity on the Sphere and Robust Hardness
   of Promise CSPs*][GuruswamiLi2026] (unrefereed preprint, arXiv:2612.25490v2 / ECCC TR26-374)
 * Existing in-repo foundations reused read-only: `SphericalMeasure` (Samuel Schlesinger, Will
-  Oursler), `SphericalDesign` (Abdulrahman Diaa), `OrnsteinUhlenbeck` and `PolynomialDense`
-  (Vincent Liew), and transitively `Gegenbauer`, `Tridiagonal`, and `DoubleFactorial` (Abdulrahman
-  Diaa), `NoiseOperator`, `Correlated`, `Borell`, `CDF`, `CentralLimit`, and
-  `ReverseHypercontractivity` (Vincent Liew), `MixedOperator` (Aviv Bar Natan), `Wishart`,
-  `SchurPosDef`, and `TotalVariation.Integral` (Anthropic, PBC, Abdulrahman Diaa), `LogConvex`
-  (Bolton Bailey), `Chebyshev` and `BlockDiagonalOrder` (Christian Reitwiessner), `Hamming`
-  (Johannes Bausch), `PiDensity` (Matthew Doty), `Gaussian.Real` (Davide Paglieri), `Degrees`
-  (lean-canny contributors, Erik Demaine), `MonomialProd` (Phillipp Schoppmann), `Multilinear` and
-  `Embedding` (Brandon Weeks, Karn Seth), `PMF` and `Moments` (Josha Dekker, Devon Tuma, Kexing
-  Ying, Karn Seth, Renfei Zhou), and `Flip` (OpenAI).
+  Oursler), `SphericalDesign` (Abdulrahman Diaa), `CoordinateDerivative` (lean-canny contributors,
+  Erik Demaine), `LinearSubstitution` (Aviv Bar Natan, Samuel Schlesinger), `OrnsteinUhlenbeck` and
+  `PolynomialDense` (Vincent Liew), and transitively `Gegenbauer`, `Tridiagonal`, and
+  `DoubleFactorial` (Abdulrahman Diaa), `NoiseOperator`, `Correlated`, `Borell`, `CDF`,
+  `CentralLimit`, and `ReverseHypercontractivity` (Vincent Liew), `MixedOperator` (Aviv Bar Natan),
+  `Wishart`, `SchurPosDef`, and `TotalVariation.Integral` (Anthropic, PBC, Abdulrahman Diaa),
+  `LogConvex` (Bolton Bailey), `Chebyshev` and `BlockDiagonalOrder` (Christian Reitwiessner),
+  `Hamming` (Johannes Bausch), `PiDensity` (Matthew Doty), `Gaussian.Real` (Davide Paglieri),
+  `Degrees` (lean-canny contributors, Erik Demaine), `MonomialProd` (Phillipp Schoppmann),
+  `Multilinear` and `Embedding` (Brandon Weeks, Karn Seth), `PMF` and `Moments` (Josha Dekker,
+  Devon Tuma, Kexing Ying, Karn Seth, Renfei Zhou), and `Flip` (OpenAI).
 -/
 
 public section
@@ -86,6 +88,7 @@ public section
 namespace Cslib.Probability.ReverseHypercontractivity
 
 open MeasureTheory ProbabilityTheory Finset Filter Real
+open Cslib.ForMathlib.MvPolynomial
 open Cslib.ForMathlib.ProbabilityTheory
 open Cslib.ForMathlib.SphericalDesign
 open scoped BigOperators Topology ENNReal RealInnerProductSpace
@@ -96,23 +99,16 @@ local notation "γE[" n "]" => stdGaussian (EuclideanSpace ℝ (Fin n))
 
 /-! ### Polynomial evaluation on `S^{d - 1}` -/
 
-/-- Polynomial evaluation `u ↦ MvPolynomial.eval u.ofLp P` is continuous on `Euc[d]`. -/
-theorem continuous_eval_ofLp {d : ℕ} (P : MvPolynomial (Fin d) ℝ) :
-    Continuous (fun u : Euc[d] => MvPolynomial.eval u.ofLp P) := by
-  simp_rw [MvPolynomial.eval_eq']
-  refine continuous_finsetSum _ fun _ _ => continuous_const.mul (continuous_finsetProd _ fun i _ =>
-    (PiLp.continuous_apply 2 (fun _ : Fin d => ℝ) i).pow _)
-
-/-- Coefficient-sum bound for `|P(u)|` on the unit sphere `‖u‖ = 1`. -/
-theorem abs_eval_le_of_norm_eq_one {d : ℕ} (P : MvPolynomial (Fin d) ℝ) {u : Euc[d]}
-    (hu : ‖u‖ = 1) : |MvPolynomial.eval u.ofLp P| ≤ ∑ α ∈ P.support, |P.coeff α| := by
+/-- Coefficient-sum bound for `|P(u)|` on the closed unit ball `‖u‖ ≤ 1`. -/
+theorem abs_eval_le_of_norm_le_one {d : ℕ} (P : MvPolynomial (Fin d) ℝ) {u : Euc[d]}
+    (hu : ‖u‖ ≤ 1) : |MvPolynomial.eval u.ofLp P| ≤ ∑ α ∈ P.support, |P.coeff α| := by
   rw [MvPolynomial.eval_eq']
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun α _ => ?_)
   rw [abs_mul, abs_prod]
   refine mul_le_of_le_one_right (abs_nonneg _) (Finset.prod_le_one₀ (fun _ _ => abs_nonneg _)
     fun i _ => ?_)
   rw [abs_pow]
-  exact pow_le_one₀ (abs_nonneg _) ((Real.norm_eq_abs _ ▸ PiLp.norm_apply_le u i).trans_eq hu)
+  exact pow_le_one₀ (abs_nonneg _) ((Real.norm_eq_abs _ ▸ PiLp.norm_apply_le u i).trans hu)
 
 /-- Every multivariate polynomial is integrable on `sphereMeasure d`. -/
 theorem integrable_eval_sphereMeasure {d : ℕ} (P : MvPolynomial (Fin d) ℝ) :
@@ -120,9 +116,10 @@ theorem integrable_eval_sphereMeasure {d : ℕ} (P : MvPolynomial (Fin d) ℝ) :
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · exact (integrable_const (MvPolynomial.eval 0 P)).congr
       (ae_of_all _ fun _ => congrArg (fun x => MvPolynomial.eval x P) (Subsingleton.elim _ _))
-  · exact Integrable.of_bound (continuous_eval_ofLp P).aestronglyMeasurable
+  · exact Integrable.of_bound
+      ((MvPolynomial.continuous_eval P).comp (PiLp.continuous_ofLp 2 _)).aestronglyMeasurable
       (∑ α ∈ P.support, |P.coeff α|) ((ae_norm_eq_one_sphereMeasure hd).mono fun _ hu =>
-        abs_eval_le_of_norm_eq_one P hu)
+        abs_eval_le_of_norm_le_one P hu.le)
 
 /-- Odd-degree homogeneous polynomials have zero integral over `sphereMeasure m`. -/
 theorem integral_eval_homog_odd_sphereMeasure {m j : ℕ} {P : MvPolynomial (Fin m) ℝ}
@@ -139,22 +136,6 @@ theorem integral_eval_homog_odd_sphereMeasure {m j : ℕ} {P : MvPolynomial (Fin
 
 /-! ### Harmonic orthogonality and `A_r` eigenfunctions -/
 
-private theorem hasDerivAt_eval_update {d : ℕ} (P : MvPolynomial (Fin d) ℝ) (z : Fin d → ℝ)
-    (i : Fin d) (t : ℝ) :
-    HasDerivAt (fun s => MvPolynomial.eval (Function.update z i s) P)
-      (MvPolynomial.eval (Function.update z i t) (MvPolynomial.pderiv i P)) t := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simpa [MvPolynomial.pderiv_C] using hasDerivAt_const t a
-  | add p q hp hq => simpa only [map_add] using hp.fun_add hq
-  | mul_X p j hp =>
-    by_cases hji : j = i
-    · subst hji
-      simpa only [map_mul, MvPolynomial.eval_X, Function.update_self, MvPolynomial.pderiv_mul,
-        MvPolynomial.pderiv_X_self, map_add, map_one, mul_one] using hp.fun_mul (hasDerivAt_id' t)
-    · simpa only [map_mul, MvPolynomial.eval_X, Function.update_of_ne hji, MvPolynomial.pderiv_mul,
-        MvPolynomial.pderiv_X_of_ne hji, map_add, map_zero, mul_zero, add_zero] using
-        hp.fun_mul (hasDerivAt_const t (z j))
-
 private theorem integral_pi_gaussianReal_eval_ou {d j : ℕ} {P Q : MvPolynomial (Fin d) ℝ}
     (hP : P.IsHomogeneous j) :
     ((j : ℝ) * ∫ z : Fin d → ℝ, MvPolynomial.eval z P * MvPolynomial.eval z Q ∂γ[Fin d]) -
@@ -162,10 +143,15 @@ private theorem integral_pi_gaussianReal_eval_ou {d j : ℕ} {P Q : MvPolynomial
       ∑ i : Fin d, ∫ z : Fin d → ℝ,
         MvPolynomial.eval z (MvPolynomial.pderiv i P) *
           MvPolynomial.eval z (MvPolynomial.pderiv i Q) ∂γ[Fin d] := by
+  have hderiv (R : MvPolynomial (Fin d) ℝ) (z : Fin d → ℝ) (i : Fin d) (t : ℝ) :
+      HasDerivAt (fun s => MvPolynomial.eval (Function.update z i s) R)
+        (MvPolynomial.eval (Function.update z i t) (MvPolynomial.pderiv i R)) t := by
+    simpa only [Function.update_idem, Function.update_self] using
+      hasDerivAt_eval_update R (Function.update z i t) i
   have hd (R : MvPolynomial (Fin d) ℝ) (i : Fin d) (z : Fin d → ℝ) :
       deriv (fun t => MvPolynomial.eval (Function.update z i t) R) =
         fun t => MvPolynomial.eval (Function.update z i t) (MvPolynomial.pderiv i R) :=
-    funext fun t => (hasDerivAt_eval_update R z i t).deriv
+    funext fun t => (hderiv R z i t).deriv
   have hint (A B : MvPolynomial (Fin d) ℝ) :
       Integrable (fun z : Fin d → ℝ => MvPolynomial.eval z A * MvPolynomial.eval z B) γ[Fin d] :=
     (ProbabilityTheory.memLp_eval_pi_gaussianReal A).integrable_mul
@@ -174,8 +160,8 @@ private theorem integral_pi_gaussianReal_eval_ou {d j : ℕ} {P Q : MvPolynomial
     (f := fun z : Fin d → ℝ => MvPolynomial.eval z P)
     (g := fun z : Fin d → ℝ => MvPolynomial.eval z Q)
     (fun i z => hd P i z ▸ fun t =>
-      (hasDerivAt_eval_update (MvPolynomial.pderiv i P) z i t).differentiableAt)
-    (fun i z t => (hasDerivAt_eval_update Q z i t).differentiableAt)
+      (hderiv (MvPolynomial.pderiv i P) z i t).differentiableAt)
+    (fun i z t => (hderiv Q z i t).differentiableAt)
     (fun i => by simpa [hd] using hint (MvPolynomial.pderiv i P) Q)
     (fun i => by
       simp_rw [hd, Function.update_eq_self]
@@ -199,10 +185,10 @@ private theorem integral_stdGaussian_eval_eq_mul_sphereMeasure {d k : ℕ} (hd :
         ∫ g : Euc[d], ‖g‖ ^ k ∂γE[d] := by
   have h1 := integral_map (measurePreserving_toLp_pi_gaussianReal (Fin d)).aemeasurable
     (f := fun x : Euc[d] => MvPolynomial.eval x.ofLp P)
-    (continuous_eval_ofLp P).aestronglyMeasurable
+    ((MvPolynomial.continuous_eval P).comp (PiLp.continuous_ofLp 2 _)).aestronglyMeasurable
   have h2 := integral_map (measurePreserving_norm_smul_sphereMeasure hd).aemeasurable
     (f := fun x : Euc[d] => MvPolynomial.eval x.ofLp P)
-    (continuous_eval_ofLp P).aestronglyMeasurable
+    ((MvPolynomial.continuous_eval P).comp (PiLp.continuous_ofLp 2 _)).aestronglyMeasurable
   rw [(measurePreserving_toLp_pi_gaussianReal (Fin d)).map_eq] at h1
   rw [(measurePreserving_norm_smul_sphereMeasure hd).map_eq] at h2
   rw [← h1, h2]
@@ -237,106 +223,49 @@ theorem harmonic_orthogonal_sphereMeasure {d j k : ℕ} (hd : 1 ≤ d)
             pow_ne_zero _ (norm_ne_zero_iff.mpr (Set.mem_compl_singleton_iff.mp hg))
   simpa only [map_mul] using (mul_eq_zero.mp hG0).resolve_right hrad_pos.ne'
 
-/-- Orthogonal change of variables on multivariate polynomials: `(U · P)(u) = P(U u)`. -/
-noncomputable def orthogonalPolyComp {d : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d]) :
-    MvPolynomial (Fin d) ℝ →ₐ[ℝ] MvPolynomial (Fin d) ℝ :=
-  MvPolynomial.aeval fun i =>
-    ∑ j : Fin d, MvPolynomial.C ((U (EuclideanSpace.single j 1)) i) * MvPolynomial.X j
-
-/-- Defining action of `orthogonalPolyComp U` on coordinate variables `X i`. -/
-theorem orthogonalPolyComp_X {d : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d]) (i : Fin d) :
-    orthogonalPolyComp U (MvPolynomial.X i) =
-      ∑ j : Fin d, MvPolynomial.C ((U (EuclideanSpace.single j 1)) i) * MvPolynomial.X j := by
-  simp [orthogonalPolyComp]
-
-/-- Evaluation law for `orthogonalPolyComp`. -/
-@[simp, scoped grind =]
-theorem eval_orthogonalPolyComp {d : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d])
-    (P : MvPolynomial (Fin d) ℝ) (u : Euc[d]) :
-    MvPolynomial.eval u.ofLp (orthogonalPolyComp U P) = MvPolynomial.eval (U u).ofLp P := by
-  have hUi (i : Fin d) :
-      (U u) i = ∑ j : Fin d, (U (EuclideanSpace.single j 1)) i * u j := by
-    have hu : u = ∑ j : Fin d, u j • EuclideanSpace.single j (1 : ℝ) :=
-      PiLp.ext fun k => by simp [Finset.sum_apply, Pi.single_apply]
-    conv_lhs => rw [hu]
-    simp only [map_sum, map_smul, WithLp.ofLp_sum, WithLp.ofLp_smul, Finset.sum_apply,
-      Pi.smul_apply, smul_eq_mul, mul_comm]
-  induction P using MvPolynomial.induction_on with
-  | C a => simp [orthogonalPolyComp]
-  | add p q hp hq => simp only [map_add, hp, hq]
-  | mul_X p i hp =>
-    rw [map_mul, map_mul, map_mul, hp]
-    simp [orthogonalPolyComp, hUi]
-
-/-- `orthogonalPolyComp` preserves homogeneity degree. -/
-theorem isHomogeneous_orthogonalPolyComp {d k : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d])
+private theorem isHomogeneous_linearSubst {d k : ℕ} (A : Matrix (Fin d) (Fin d) ℝ)
     {P : MvPolynomial (Fin d) ℝ} (hP : P.IsHomogeneous k) :
-    (orthogonalPolyComp U P).IsHomogeneous k := by
-  have hL (i : Fin d) : (orthogonalPolyComp U (MvPolynomial.X i)).IsHomogeneous 1 := by
-    rw [orthogonalPolyComp, MvPolynomial.aeval_X]
-    exact MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ => by
+    (linearSubst A P).IsHomogeneous k := by
+  have hL (i : Fin d) : (∑ j : Fin d, MvPolynomial.C (A i j) * MvPolynomial.X j).IsHomogeneous 1 :=
+    MvPolynomial.IsHomogeneous.sum _ _ _ fun j _ => by
       simpa using (MvPolynomial.isHomogeneous_C _ _).mul (MvPolynomial.isHomogeneous_X ℝ j)
-  rw [P.as_sum, map_sum]
+  rw [linearSubst, P.as_sum, map_sum]
   refine MvPolynomial.IsHomogeneous.sum _ _ _ fun α hα => ?_
-  rw [orthogonalPolyComp, MvPolynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one,
-    smul_mul_assoc, one_mul, ← MvPolynomial.C_mul']
+  rw [MvPolynomial.aeval_monomial, Algebra.algebraMap_eq_smul_one, smul_mul_assoc, one_mul,
+    ← MvPolynomial.C_mul', Finsupp.prod_of_support_subset _ (Finset.subset_univ _) _
+      (fun _ _ => pow_zero _)]
   have hdeg : ∑ i : Fin d, α i = k := by
     simpa [Finsupp.weight_apply, Finsupp.sum_fintype] using hP (MvPolynomial.mem_support_iff.mp hα)
-  have hprod :
-      (α.prod fun i e => (orthogonalPolyComp U (MvPolynomial.X i)) ^ e).IsHomogeneous k := by
-    rw [Finsupp.prod_of_support_subset _ (Finset.subset_univ _) _ (fun _ _ => pow_zero _), ← hdeg]
-    simpa using MvPolynomial.IsHomogeneous.prod Finset.univ
-      (fun i => (orthogonalPolyComp U (MvPolynomial.X i)) ^ α i) (fun i => α i)
-      fun i _ => by simpa using (hL i).pow (α i)
-  simpa [orthogonalPolyComp] using (MvPolynomial.isHomogeneous_C _ _).mul hprod
+  simpa using (MvPolynomial.isHomogeneous_C _ _).mul <| hdeg ▸ MvPolynomial.IsHomogeneous.prod _
+    (fun i => (∑ j : Fin d, MvPolynomial.C (A i j) * MvPolynomial.X j) ^ α i) (fun i => α i)
+    fun i _ => by simpa using (hL i).pow (α i)
 
-/-- **Orthogonal invariance of the formal Laplacian**: `Δ(P ∘ U) = (Δ P) ∘ U`. -/
-theorem laplacian_orthogonalPolyComp {d : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d])
+private theorem laplacian_linearSubst_isometry {d : ℕ} (U : Euc[d] ≃ₗᵢ[ℝ] Euc[d])
     (P : MvPolynomial (Fin d) ℝ) :
-    laplacian (orthogonalPolyComp U P) = orthogonalPolyComp U (laplacian P) := by
+    let A : Matrix (Fin d) (Fin d) ℝ := Matrix.of fun i j => (U (EuclideanSpace.single j 1)) i
+    laplacian (linearSubst A P) = linearSubst A (laplacian P) := by
+  intro A
   have hp (a : Fin d) (R : MvPolynomial (Fin d) ℝ) :
-      MvPolynomial.pderiv a (orthogonalPolyComp U R) =
-        ∑ i : Fin d, MvPolynomial.C ((U (EuclideanSpace.single a 1)) i) *
-          orthogonalPolyComp U (MvPolynomial.pderiv i R) := by
-    induction R using MvPolynomial.induction_on with
-    | C r => simp [orthogonalPolyComp]
-    | add p q hp' hq' => simp only [map_add, hp', hq', mul_add, Finset.sum_add_distrib]
-    | mul_X p j hp' =>
-      have hL : MvPolynomial.pderiv a (orthogonalPolyComp U (MvPolynomial.X j)) =
-          MvPolynomial.C ((U (EuclideanSpace.single a 1)) j) := by
-        simp only [orthogonalPolyComp, MvPolynomial.aeval_X, map_sum, MvPolynomial.pderiv_C_mul]
-        rw [Finset.sum_eq_single a (fun _ _ h => by simp [MvPolynomial.pderiv_X_of_ne h]) (by simp)]
-        simp
-      rw [map_mul, MvPolynomial.pderiv_mul, hp', hL]
-      simp_rw [MvPolynomial.pderiv_mul, map_add, map_mul, mul_add, Finset.sum_add_distrib,
-        Finset.sum_mul]
-      refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun _ _ => by ring) ?_
-      rw [Finset.sum_eq_single j
-        (fun _ _ h => by simp [MvPolynomial.pderiv_X_of_ne h.symm]) (by simp)]
-      simp [mul_comm]
+      MvPolynomial.pderiv a (linearSubst A R) =
+        ∑ i : Fin d, (U (EuclideanSpace.single a 1)) i • linearSubst A (MvPolynomial.pderiv i R) :=
+    pderiv_linearSubst A R a
   have hgram (i j : Fin d) :
       ∑ a : Fin d, (U (EuclideanSpace.single a 1)) i * (U (EuclideanSpace.single a 1)) j =
         if i = j then 1 else 0 := by
-    have hcoord (a k : Fin d) :
-        (U (EuclideanSpace.single a 1)) k = (U.symm (EuclideanSpace.single k 1)) a := by
-      have h := U.inner_map_map (U.symm (EuclideanSpace.single k 1)) (EuclideanSpace.single a 1)
-      rw [U.apply_symm_apply] at h
-      simpa [EuclideanSpace.inner_single_left, EuclideanSpace.inner_single_right] using h
     have hi := U.symm.inner_map_map (EuclideanSpace.single i 1) (EuclideanSpace.single j 1)
     rw [PiLp.inner_apply, EuclideanSpace.inner_single_left] at hi
-    simp_rw [hcoord]
-    simpa [RCLike.inner_apply, mul_comm, Pi.single_apply] using hi
-  rw [laplacian]
-  simp_rw [hp, map_sum, MvPolynomial.pderiv_C_mul, hp, Finset.mul_sum]
+    simpa [RCLike.inner_apply, mul_comm, Pi.single_apply, show ∀ a k,
+        (U (EuclideanSpace.single a 1)) k = (U.symm (EuclideanSpace.single k 1)) a from
+      fun a k => by simpa [EuclideanSpace.inner_single_left, EuclideanSpace.inner_single_right]
+        using U.inner_map_map (U.symm (EuclideanSpace.single k 1)) (EuclideanSpace.single a 1)]
+      using hi
+  rw [laplacian, laplacian, map_sum]
+  simp_rw [hp, map_sum, Derivation.map_smul, hp, Finset.smul_sum, smul_smul]
   rw [Finset.sum_comm]
-  simp_rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)
-    (f := fun a j => MvPolynomial.C ((U (EuclideanSpace.single a 1)) _) *
-      (MvPolynomial.C ((U (EuclideanSpace.single a 1)) j) * _)),
-    ← mul_assoc, ← MvPolynomial.C_mul, ← Finset.sum_mul, ← map_sum, hgram]
-  rw [laplacian, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.sum_eq_single i (fun _ _ h => by simp [h.symm]) (by simp)]
-  simp
+  refine Finset.sum_congr rfl fun i _ => by
+    rw [Finset.sum_comm]
+    simp_rw [← Finset.sum_smul, hgram]
+    simp
 
 private theorem finSuccEquiv_harmonic_props {m k : ℕ} {Q : MvPolynomial (Fin (m + 1)) ℝ}
     (hQ : Q.IsHomogeneous k) (hQh : IsHarmonic Q) :
@@ -425,20 +354,28 @@ theorem sphericalAvgOp_harmonic {m k : ℕ} (hm : 1 ≤ m) {P : MvPolynomial (Fi
       sphericalGegenbauer (m + 1) k r * MvPolynomial.eval u.ofLp P := by
   obtain ⟨U, hU⟩ := exists_linearIsometryEquiv_e0 (Nat.succ_pos m) hu
   have hU0 : U (EuclideanSpace.single 0 1) = u := hU
-  let Q := orthogonalPolyComp U P
-  have hQ : Q.IsHomogeneous k := isHomogeneous_orthogonalPolyComp U hP
-  have hQh : IsHarmonic Q := by rw [IsHarmonic, laplacian_orthogonalPolyComp, hPh, map_zero]
+  let A : Matrix (Fin (m + 1)) (Fin (m + 1)) ℝ :=
+    Matrix.of fun i j => (U (EuclideanSpace.single j 1)) i
+  have hmulVec (x : Euc[m + 1]) : A.mulVec x.ofLp = (U x).ofLp := by
+    ext i
+    conv_rhs => rw [show x = ∑ j : Fin (m + 1), x j • EuclideanSpace.single j (1 : ℝ) from
+      PiLp.ext fun _ => by simp [Finset.sum_apply, Pi.single_apply]]
+    simp [A, Matrix.mulVec, dotProduct, map_sum, map_smul, mul_comm]
+  let Q := linearSubst A P
+  have hQ : Q.IsHomogeneous k := isHomogeneous_linearSubst A hP
+  have hQh : IsHarmonic Q := by rw [IsHarmonic, laplacian_linearSubst_isometry U P, hPh, map_zero]
   obtain ⟨hch, _, heval⟩ := finSuccEquiv_harmonic_props hQ hQh
-  rw [sphericalAvgOp_eq_integral_of_map_e0 r _ U hU0, ← hU0, ← eval_orthogonalPolyComp U P]
+  rw [sphericalAvgOp_eq_integral_of_map_e0 r _ U hU0, ← hU0, ← hmulVec, ← eval_linearSubst A P]
   simp_rw [show ∀ y : Euc[m], MvPolynomial.eval (r • U (EuclideanSpace.single 0 1) + √(1 - r ^ 2) •
         U (WithLp.toLp 2 (Fin.cons (α := fun _ => ℝ) (0 : ℝ) y.ofLp))).ofLp P =
         ∑ l ∈ Finset.range (k + 1), r ^ l * √(1 - r ^ 2) ^ (k - l) *
           MvPolynomial.eval y.ofLp ((MvPolynomial.finSuccEquiv ℝ m Q).coeff l) from fun y => by
-      rw [← map_smul, ← map_smul, ← map_add, ← eval_orthogonalPolyComp U P]
-      simpa [show (r • (EuclideanSpace.single 0 (1 : ℝ) : Euc[m + 1]) + √(1 - r ^ 2) •
+      rw [← map_smul, ← map_smul, ← map_add, ← hmulVec, ← eval_linearSubst A P,
+        show (r • (EuclideanSpace.single 0 (1 : ℝ) : Euc[m + 1]) + √(1 - r ^ 2) •
           WithLp.toLp 2 (Fin.cons (α := fun _ => ℝ) (0 : ℝ) y.ofLp)).ofLp =
           Fin.cons r (√(1 - r ^ 2) • y.ofLp) from funext <|
-            Fin.cases (by simp) fun _ => by simp] using heval r √(1 - r ^ 2) y.ofLp,
+            Fin.cases (by simp) fun _ => by simp]
+      exact heval r √(1 - r ^ 2) y.ofLp,
     integral_finsetSum _ fun l _ => (integrable_eval_sphereMeasure _).const_mul _,
     integral_const_mul]
   rw [← Finset.sum_range_reflect (fun l => r ^ l * √(1 - r ^ 2) ^ (k - l) *
@@ -505,7 +442,8 @@ private theorem memLp_two_harmonic_sum {d : ℕ} (N : ℕ)
     MemLp (fun u : Euc[d] => ∑ k ∈ Finset.range (N + 1), MvPolynomial.eval u.ofLp (H k)) 2
       (sphereMeasure d) :=
   memLp_finsetSum _ fun k _ =>
-    (memLp_two_iff_integrable_sq (continuous_eval_ofLp _).aestronglyMeasurable).mpr
+    (memLp_two_iff_integrable_sq
+      ((MvPolynomial.continuous_eval _).comp (PiLp.continuous_ofLp 2 _)).aestronglyMeasurable).mpr
       (by simpa [sq] using integrable_eval_sphereMeasure (H k * H k))
 
 /-- Fischer inner product `∑_α (∏_i α_i!) P_α Q_α` on `MvPolynomial (Fin d) ℝ`. -/
@@ -584,15 +522,13 @@ theorem fischerInner_mul_sqNorm {d : ℕ} (P Q : MvPolynomial (Fin d) ℝ) :
   rw [MvPolynomial.coeff_sum, Finset.mul_sum, Finset.mul_sum]
   exact Finset.sum_congr rfl fun _ _ => by ring
 
-/-- The formal Laplacian lowers homogeneity degree by `2`. -/
-theorem isHomogeneous_laplacian {d n : ℕ} {R : MvPolynomial (Fin d) ℝ}
+private theorem isHomogeneous_laplacian {d n : ℕ} {R : MvPolynomial (Fin d) ℝ}
     (hR : R.IsHomogeneous (n + 2)) : (laplacian R).IsHomogeneous n :=
   MvPolynomial.IsHomogeneous.sum _ _ _ fun i _ =>
     MvPolynomial.IsHomogeneous.pderiv (i := i) (MvPolynomial.IsHomogeneous.pderiv (i := i) hR)
 
-/-- Homogeneous polynomials of degree `< 2` are harmonic. -/
-theorem isHarmonic_of_isHomogeneous_lt_two {d n : ℕ} (hn : n < 2) {R : MvPolynomial (Fin d) ℝ}
-    (hR : R.IsHomogeneous n) : IsHarmonic R := by
+private theorem isHarmonic_of_isHomogeneous_lt_two {d n : ℕ} (hn : n < 2)
+    {R : MvPolynomial (Fin d) ℝ} (hR : R.IsHomogeneous n) : IsHarmonic R := by
   rw [IsHarmonic]
   refine MvPolynomial.ext _ _ fun m => ?_
   rw [laplacian, MvPolynomial.coeff_sum, AddMonoidAlgebra.coeff_zero, zero_apply]
@@ -799,11 +735,12 @@ theorem sphericalAvgOp_harmonic_sum {m N : ℕ} (hm : 1 ≤ m) {r : ℝ} (hr : |
         sphericalGegenbauer (m + 1) k r * MvPolynomial.eval u.ofLp (H k) := by
   have hi (k : ℕ) : Integrable (fun y : Euc[m] =>
       MvPolynomial.eval (sphericalAvgMap m r (u, y)).ofLp (H k)) (sphereMeasure m) :=
-    Integrable.of_bound ((continuous_eval_ofLp (H k)).measurable.comp
+    Integrable.of_bound ((((MvPolynomial.continuous_eval (H k)).comp
+      (PiLp.continuous_ofLp 2 _)).measurable.comp
       ((measurable_sphericalAvgMap m r).comp
-        (measurable_const.prodMk measurable_id))).aestronglyMeasurable
+        (measurable_const.prodMk measurable_id))).aestronglyMeasurable)
       (∑ α ∈ (H k).support, |(H k).coeff α|) ((ae_norm_eq_one_sphereMeasure hm).mono fun _ hy =>
-        abs_eval_le_of_norm_eq_one (H k) (norm_and_inner_sphericalAvgMap hr hu hy).1)
+        abs_eval_le_of_norm_le_one (H k) (norm_and_inner_sphericalAvgMap hr hu hy).1.le)
   rw [sphericalAvgOp_succ, integral_finsetSum _ fun k _ => hi k]
   exact Finset.sum_congr rfl fun k hk =>
     (sphericalAvgOp_succ m r (fun x => MvPolynomial.eval x.ofLp (H k)) u).symm.trans <|
@@ -882,10 +819,10 @@ theorem measurePreserving_sphericalAvgMap {m : ℕ} (hm : 1 ≤ m) {r : ℝ} (hr
     (by linarith : 0 < ε / 2)
   obtain ⟨N, H, hH, hH_eq⟩ := exists_harmonic_decomp_on_sphere (by omega) P
   have hP_prod : Integrable (fun p => MvPolynomial.eval (sphericalAvgMap m r p).ofLp P) μ :=
-    Integrable.of_bound
-      ((continuous_eval_ofLp P).measurable.comp
-        (measurable_sphericalAvgMap m r)).aestronglyMeasurable
-      (∑ α ∈ P.support, |P.coeff α|) (hnorm_ae.mono fun _ h => abs_eval_le_of_norm_eq_one P h)
+    Integrable.of_bound (((MvPolynomial.continuous_eval P).comp
+        (PiLp.continuous_ofLp 2 _)).measurable.comp
+      (measurable_sphericalAvgMap m r)).aestronglyMeasurable
+      (∑ α ∈ P.support, |P.coeff α|) (hnorm_ae.mono fun _ h => abs_eval_le_of_norm_le_one P h.le)
   have hpoly_eq : ∫ p, MvPolynomial.eval (sphericalAvgMap m r p).ofLp P ∂μ =
       ∫ u, MvPolynomial.eval u.ofLp P ∂sphereMeasure (m + 1) := by
     rw [integral_prod _ hP_prod]
@@ -971,14 +908,14 @@ theorem memLp_two_sphericalAvgOp {m : ℕ} (hm : 1 ≤ m) {r : ℝ} (hr : |r| �
   simpa only [← sphericalAvgOp_succ] using
     memLp_two_kernel_le (measurePreserving_sphericalAvgMap hm hr) hf
 
-/-- Almost-everywhere linearity of `sphericalAvgOp` on differences of `L²` functions. -/
+/-- Almost-everywhere linearity of `sphericalAvgOp` on differences of integrable functions. -/
 theorem sphericalAvgOp_sub_ae {m : ℕ} (hm : 1 ≤ m) {r : ℝ} (hr : |r| ≤ 1)
-    {a b : Euc[m + 1] → ℝ} (ha : MemLp a 2 (sphereMeasure (m + 1)))
-    (hb : MemLp b 2 (sphereMeasure (m + 1))) :
+    {a b : Euc[m + 1] → ℝ} (ha : Integrable a (sphereMeasure (m + 1)))
+    (hb : Integrable b (sphereMeasure (m + 1))) :
     sphericalAvgOp (m + 1) r (a - b) =ᵐ[sphereMeasure (m + 1)]
       fun u => sphericalAvgOp (m + 1) r a u - sphericalAvgOp (m + 1) r b u := by
   simpa only [← sphericalAvgOp_succ] using kernel_sub_ae (measurePreserving_sphericalAvgMap hm hr)
-    (ha.integrable one_le_two) (hb.integrable one_le_two)
+    ha hb
 
 private theorem integral_mul_sphericalAvgOp_harmonic_sum {m NA NB : ℕ} (hm : 1 ≤ m) {r : ℝ}
     (hr : |r| ≤ 1) {A B : ℕ → MvPolynomial (Fin (m + 1)) ℝ}
@@ -1038,7 +975,8 @@ private theorem abs_integral_mul_sphericalAvgOp_sub_le {m : ℕ} (hm : 1 ≤ m) 
   simp only [Pi.sub_apply, sub_mul] at hL
   rw [integral_sub (f := fun u => a₁ u * _) (g := fun u => a₂ u * _)
       (ha₁.integrable_mul hAb₁.1) (ha₂.integrable_mul hAb₁.1)] at hL
-  rw [integral_congr_ae ((sphericalAvgOp_sub_ae hm hr hb₁ hb₂).mono fun u hu => by
+  rw [integral_congr_ae ((sphericalAvgOp_sub_ae hm hr (hb₁.integrable one_le_two)
+      (hb₂.integrable one_le_two)).mono fun u hu => by
       dsimp only at hu
       rw [hu, mul_sub]),
     integral_sub (f := fun u => a₂ u * _) (g := fun u => a₂ u * _)
@@ -1285,7 +1223,8 @@ theorem sphericalAvgOp_zero_L2_bound {n : ℕ} (hn : 2 ≤ n) {f : Euc[n] → �
   · have h1 : lpMean (sphereMeasure (m + 1)) 2
         (fun u => sphericalAvgOp (m + 1) 0 a u - sphericalAvgOp (m + 1) 0 b u) ≤
         lpMean (sphereMeasure (m + 1)) 2 (a - b) := by
-      rw [lpMean_two, integral_congr_ae ((sphericalAvgOp_sub_ae hm (by norm_num) ha hb).symm.mono
+      rw [lpMean_two, integral_congr_ae ((sphericalAvgOp_sub_ae hm (by norm_num)
+        (ha.integrable one_le_two) (hb.integrable one_le_two)).symm.mono
         fun _ h => congrArg (· ^ 2) h), ← lpMean_two]
       exact (memLp_two_sphericalAvgOp hm (by norm_num) (ha.sub hb)).2
     have h2 : lpMean (sphereMeasure (m + 1)) 2
