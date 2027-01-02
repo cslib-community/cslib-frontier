@@ -53,7 +53,7 @@ The word is `delimit description ++ delimit input ++ certificate`. -/
 abbrev encLazyAcceptsInput : (List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd encBits (encProd encBits encBits)
 
--- Compose through the named decoder, encoding and coarse simulator resource contracts.
+-- Compose through the named decoder, encoding and simulator resource contracts.
 attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 /-- Construct the acceptance simulation with an arbitrary binary clock. Its time and space
 budgets include input access; positivity and a linear binary-length bound suffice for the
@@ -81,40 +81,32 @@ theorem exists_computableInO_lazyAccepts
       enc encBits (fun q => (enc q).length) (fun q => (enc q).length) :=
     (ComputableInOWithOutput.snd encBits (encProd encBits encBits)).of_enc_eq fun _ => rfl
   have hsym := Universal.computableInO_map_eBit.comp hword
-  have hpre : ComputableInOWithOutput
-      (fun q : List Bool × List Bool × List Bool =>
-        (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2))
-      enc eIn _ _ := hdesc.prod (hsym.prod hclock)
-  have hU := computableInO_universal_polynomialBound.comp (f := universal)
-    (g := fun q : List Bool × List Bool × List Bool =>
-      (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2)) hpre
-  have hv := Diagonal.computableInO_verdict.comp hU
-  have hnot := (ComputableInDegree.of_finite (encIn := encBool) (encMid := encBool)
-    (fun b : Bool => !b)).inO_one.comp hv
+  let input (q : List Bool × List Bool × List Bool) :=
+    (decodeDesc q.1, (delimit q.2.1 ++ q.2.2).map eBit, β q.2.1 q.2.2)
+  have hpre : ComputableInOWithOutput input enc eIn _ _ := hdesc.prod (hsym.prod hclock)
+  have hnot := (computableInO_universal_verdict.comp hpre).not'
   obtain ⟨cD, hcD⟩ := hdesc.length_le
-  obtain ⟨cO, hcO⟩ := hU.length_le
-  obtain ⟨K, hK⟩ := LazyDiagonal.accBound_aux a cD cO
+  -- The shared certificate already charges the verdict, so there is no separate result to test.
+  obtain ⟨K, hK⟩ := LazyDiagonal.accBound_aux a cD 0
   have hbounds (q : List Bool × List Bool × List Bool) := by
     have hD := hcD q
-    have hE := hcO q
     have hNl := length_encList_map_eBit_le (delimit q.2.1 ++ q.2.2)
     have hc : q.1.length + 1 ≤ (q.1.length + 1) ^ (dd + 1) :=
       Nat.le_self_pow (Nat.succ_ne_zero _) _
     have hA : (q.1.length + 1) ^ dd ≤ (q.1.length + 1) ^ (dd + 1) :=
       Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ _)
-    simp only [Function.comp_apply, encBits_apply, enc, encLazyAcceptsInput, length_encProd,
-      List.length_append,
-      length_delimit] at hD hE hNl ⊢
+    simp only [Function.comp_apply, encBits_apply, length_encProd, List.length_append,
+      length_delimit] at hD hNl
     exact hK (X := (q.1.length + 1) ^ (dd + 1) + q.2.1.length + q.2.2.length + 1)
-      (by omega) (by omega) (by omega) hD hNl
+      (Y := β q.2.1 q.2.2) (E := 0) (by omega) (by omega) (by omega) hD hNl
       ((hlen q.2.1 q.2.2).trans (Nat.mul_le_mul_left (a + 4) (by omega)))
-      (by omega) (hpos q.2.1 q.2.2) hE
-  have hb (b : Bool) : (encBool b).length = 1 := rfl
+      (by omega) (hpos q.2.1 q.2.2) (Nat.zero_le _)
   refine ⟨dd + 1, (hnot.mono K (fun q => ?_) fun q => ?_).of_enc_eq fun q => rfl⟩
   all_goals
-    refine le_trans ?_ (Nat.mul_le_mul_left K (Nat.le_succ _))
     have ⟨h₁, h₂⟩ := hbounds q
-    enc_len [Function.comp_apply, enc, encLazyAcceptsInput, hb] at h₁ h₂ ⊢
+    simp only [input, enc, encLazyAcceptsInput, encBits_apply, length_encProd, List.length_append,
+      length_delimit, Nat.zero_add, one_pow, Nat.add_zero, Nat.mul_add, Nat.mul_one] at h₁ h₂ ⊢
+    omega
 
 /-- Exhaustive acceptance search after polynomial-time parameter selection. The parameter
 may include a unary certificate length, so the same construction covers both directly

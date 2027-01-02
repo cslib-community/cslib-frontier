@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Cutoff
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Foundations.Data.Nat.AddPow
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
 /-!
@@ -41,10 +42,11 @@ otherwise.
 Decoding a description of `L` bits takes time polynomial in `L`, of a degree fixed by the decoder,
 hence `O(2 ^ L)`, which is `O(n)` on short descriptions; padded descriptions are short.
 
-The resource estimate used here bounds `J` simulated steps by `O(B ^ 5 * J ^ 3)`,
-where `B` bounds the encoded description, input and clock length. This weakens the sharper
-`O((B + 1) ^ 4 * J ^ 2)` bound (`Turing.MultiTapeTM.Universal.universal_bounds_le`), so the problem
-decided by
+For short descriptions, the decoded description and coded input have total length `O(n + 1)`.
+In the shared run-and-verdict certificate, separate that contribution from the binary clock
+length. The fourth power of the padded binary clock length alone is `O(J n + 1)`, adding one
+clock factor to the quadratic clock dependence of the simulation. The stated common time and
+space exponents are deliberately loose. Thus the problem decided by
 `timeDiagonal J` is in `DTIME ((n + 1) ^ 5 * (J n + 1) ^ 3)` for a time-constructible clock `J`
 (`Cslib.Complexity.setOf_timeDiagonal_mem_DTIME`). It is not in `DTIME f` when every `c * f n + c`
 is eventually below `J n`, by the diagonal argument
@@ -103,123 +105,6 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Filter
 
 /-! ### The clocked diagonal -/
 
-namespace Diagonal
-
-/-- The space of the universal run grows with the number of steps. -/
-private theorem runBound_le_succ (D N J : ℕ) : runBound D N J ≤ runBound D N (J + 1) := by
-  simp only [runBound, ctxBound, cfgBound, tapeBound]
-  gcongr <;> omega
-
-/-- The numeric core of the resources of the clocked diagonal: for an input of length `n`, a
-decoding time `A` linear in `n`, a decoded description of encoded length `D`, encoded symbols of
-length `N`, a clock `J` of `L` binary digits and a result of encoded length `E`, everything is
-within `K * (n + 1) ^ 5 * (J + 1) ^ 3` steps and cells. -/
-private theorem clockedBounds_aux (cA cD cO C₂ : ℕ) : ∃ K, ∀ {n A D N J L I E : ℕ},
-    A ≤ cA * (n + 1) → D ≤ cD * (n + A + 1) → N ≤ 3 * n → (L + 1) ^ 2 ≤ C₂ * (J + 1) →
-    I = 2 * D + 1 + (2 * N + 1 + L) →
-    E ≤ cO * (n + A + (n + J) + (runBound D N J + I) + 1) →
-    n + A + (n + J) + ((J + 1) * (stepBound D N J + runBound D N J + (L + 1) ^ 2) +
-        (I + 1) ^ 2) + (E + 1) ^ 2 ≤ K * ((n + 1) ^ 5 * (J + 1) ^ 3) ∧
-      n + A + (n + J) + (runBound D N J + I) + E ≤ K * ((n + 1) ^ 5 * (J + 1) ^ 3) := by
-  set P := cD * (cA + 1) + 3 with hP
-  set R := 5 * P + C₂ with hR
-  set Q := cA + 4 + 200 * P ^ 2 + R with hQ
-  refine ⟨cA + 3 + 100000 * P ^ 5 + C₂ + R ^ 2 + (cO * Q + 1) ^ 2 + 200 * P ^ 2 + R + cO * Q,
-    fun {n A D N J L I E} hA hD hN hL hI hE => ?_⟩
-  have hPn : P * (n + 1) = cD * (cA + 1) * (n + 1) + 3 * (n + 1) := by rw [hP]; ring
-  have hD' : D ≤ cD * (cA + 1) * (n + 1) := by
-    rw [Nat.mul_assoc]
-    exact hD.trans (Nat.mul_le_mul_left cD (by rw [Nat.add_mul, Nat.one_mul]; omega))
-  obtain ⟨hU₁, hU₂⟩ := Turing.MultiTapeTM.Universal.universal_bounds_le
-    (D := D) (N := N) (J := J + 1)
-    (B := P * (n + 1) - 1) (L := 0) (by omega) (by omega) (Nat.zero_le _) (by omega)
-  have hPX1 : 1 ≤ P * (n + 1) := by omega
-  rw [Nat.sub_add_cancel hPX1] at hU₁ hU₂
-  simp only [zero_add, one_pow] at hU₁
-  have hstep := stepBound_mono (le_refl D) (le_refl N) (Nat.le_add_right J 1)
-  have hrun := runBound_le_succ D N J
-  have hD'' : D ≤ P * (n + 1) := by omega
-  have hN' : N ≤ P * (n + 1) := by omega
-  -- the monomials
-  have hX1 : 1 ≤ n + 1 := by omega
-  have hY1 : 1 ≤ J + 1 := by omega
-  set W := (n + 1) ^ 5 * (J + 1) ^ 3 with hW
-  set Z := (n + 1) ^ 2 * (J + 1) with hZ
-  have hZ1 : 1 ≤ Z := Nat.mul_pos (Nat.pow_pos hX1) hY1
-  have hXY : (n + 1) * (J + 1) ≤ W := Nat.mul_le_mul (Nat.le_self_pow (by norm_num) (n + 1))
-    (Nat.le_self_pow (by norm_num) (J + 1))
-  have hXYZ : (n + 1) * (J + 1) ≤ Z :=
-    Nat.mul_le_mul_right _ (Nat.le_self_pow (by norm_num) (n + 1))
-  have hZW : Z ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.le_self_pow (by norm_num) (J + 1))
-  have hX2Y2 : (n + 1) ^ 2 * (J + 1) ^ 2 ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.pow_le_pow_right hY1 (by omega))
-  have hX4Y2 : (n + 1) ^ 4 * (J + 1) ^ 2 ≤ W := Nat.mul_le_mul (Nat.pow_le_pow_right hX1 (by omega))
-    (Nat.pow_le_pow_right hY1 (by omega))
-  have hY2 : (J + 1) ^ 2 ≤ W := by grind
-  -- the pieces
-  have hU' : 100000 * (P * (n + 1)) ^ 4 * (J + 1) ^ 2 ≤ 100000 * P ^ 5 * W := by
-    simpa only [hW, mul_pow, Nat.mul_assoc] using Nat.mul_le_mul_left 100000
-      (Nat.mul_le_mul (Nat.pow_le_pow_right hPX1 (by decide))
-        (Nat.pow_le_pow_right hY1 (by decide)))
-  have hrunZ : runBound D N J ≤ 200 * P ^ 2 * Z :=
-    hrun.trans (hU₂.trans_eq (by simp only [hZ, mul_pow, Nat.mul_assoc]))
-  have hLY : L ≤ C₂ * (J + 1) := (Nat.le_succ L).trans ((Nat.le_self_pow two_ne_zero _).trans hL)
-  have hI1 : I + 1 ≤ R * ((n + 1) * (J + 1)) := by
-    calc I + 1 ≤ 5 * (P * (n + 1)) + C₂ * (J + 1) := by omega
-      _ ≤ 5 * (P * (n + 1)) * (J + 1) + C₂ * ((n + 1) * (J + 1)) :=
-        Nat.add_le_add (Nat.le_mul_of_pos_right _ hY1)
-          (Nat.mul_le_mul_left _ (Nat.le_mul_of_pos_left _ hX1))
-      _ = R * ((n + 1) * (J + 1)) := by rw [hR]; ring
-  have hpre : n + A + (n + J) ≤ (cA + 3) * ((n + 1) * (J + 1)) := by
-    calc n + A + (n + J) ≤ (cA * (n + 1) + 2 * (n + 1)) + (J + 1) := by omega
-      _ ≤ (cA * (n + 1) + 2 * (n + 1)) * (J + 1) + (n + 1) * (J + 1) :=
-        Nat.add_le_add (Nat.le_mul_of_pos_right _ hY1) (Nat.le_mul_of_pos_left _ hX1)
-      _ = (cA + 3) * ((n + 1) * (J + 1)) := by ring
-  have hsum : n + A + (n + J) + (runBound D N J + I) + 1 ≤ Q * Z := by
-    have h₁ := Nat.mul_le_mul_left (cA + 3) hXYZ
-    have h₂ := Nat.mul_le_mul_left R hXYZ
-    have e : Q * Z = (cA + 3) * Z + 200 * P ^ 2 * Z + R * Z + Z := by rw [hQ]; ring
-    omega
-  have hEZ : E ≤ cO * Q * Z :=
-    hE.trans (by simpa only [Nat.mul_assoc] using Nat.mul_le_mul_left cO hsum)
-  have hE1 : E + 1 ≤ (cO * Q + 1) * Z := by rw [Nat.add_mul, Nat.one_mul]; omega
-  have hT₁ : (J + 1) * (stepBound D N J + runBound D N J + (L + 1) ^ 2) ≤
-      100000 * P ^ 5 * W + C₂ * W := by
-    have h₁ : (J + 1) * (stepBound D N J + runBound D N J) ≤
-        (J + 1 + 1) * (stepBound D N (J + 1) + runBound D N (J + 1) + 1) :=
-      Nat.mul_le_mul (by omega) (by omega)
-    have h₂ : (J + 1) * (L + 1) ^ 2 ≤ C₂ * W := by
-      calc (J + 1) * (L + 1) ^ 2 ≤ (J + 1) * (C₂ * (J + 1)) := Nat.mul_le_mul_left _ hL
-        _ = C₂ * (J + 1) ^ 2 := by ring
-        _ ≤ C₂ * W := Nat.mul_le_mul_left _ hY2
-    rw [Nat.mul_add]
-    omega
-  have hI2 : (I + 1) ^ 2 ≤ R ^ 2 * W := by
-    calc (I + 1) ^ 2 ≤ (R * ((n + 1) * (J + 1))) ^ 2 := Nat.pow_le_pow_left hI1 2
-      _ = R ^ 2 * ((n + 1) ^ 2 * (J + 1) ^ 2) := by simp only [mul_pow]
-      _ ≤ R ^ 2 * W := Nat.mul_le_mul_left _ hX2Y2
-  have hE2 : (E + 1) ^ 2 ≤ (cO * Q + 1) ^ 2 * W := by
-    calc (E + 1) ^ 2 ≤ ((cO * Q + 1) * Z) ^ 2 := Nat.pow_le_pow_left hE1 2
-      _ = (cO * Q + 1) ^ 2 * ((n + 1) ^ 4 * (J + 1) ^ 2) := by
-        simp only [hZ, mul_pow, ← pow_mul]
-      _ ≤ (cO * Q + 1) ^ 2 * W := Nat.mul_le_mul_left _ hX4Y2
-  have hpreW : n + A + (n + J) ≤ (cA + 3) * W := hpre.trans (Nat.mul_le_mul_left _ hXY)
-  have hrunW : runBound D N J ≤ 200 * P ^ 2 * W := hrunZ.trans (Nat.mul_le_mul_left _ hZW)
-  have hIW : I ≤ R * W := (Nat.le_succ I).trans (hI1.trans (Nat.mul_le_mul_left R hXY))
-  have hEW : E ≤ cO * Q * W := hEZ.trans (Nat.mul_le_mul_left _ hZW)
-  have e : (cA + 3 + 100000 * P ^ 5 + C₂ + R ^ 2 + (cO * Q + 1) ^ 2 + 200 * P ^ 2 + R + cO * Q) *
-      W = (cA + 3) * W + 100000 * P ^ 5 * W + C₂ * W + R ^ 2 * W + (cO * Q + 1) ^ 2 * W +
-        200 * P ^ 2 * W + R * W + cO * Q * W := by ring
-  rw [e]
-  constructor
-  · clear * - hpreW hT₁ hI2 hE2
-    omega
-  · clear * - hpreW hrunW hIW hEW
-    omega
-
-end Diagonal
-
 /-- **The clocked diagonal on short descriptions.** The clocked diagonal
 `Cslib.Complexity.clockedDiagonal J` when the description framed at the start of `x` is short
 (`Cslib.Complexity.Diagonal.shortDesc`), and `false` otherwise. -/
@@ -232,6 +117,7 @@ theorem timeDiagonal_eq_cutDiagonal (J : ℕ → ℕ) : timeDiagonal J = cutDiag
   funext x
   simp only [timeDiagonal, cutDiagonal, Diagonal.shortDesc, decide_eq_true_eq, Nat.lt_size]
 
+attribute [local irreducible] ComputableInOWithOutput Universal.decodeDesc Universal.eDesc in
 open Diagonal in
 /-- **The clocked diagonal is computable within the time of the universal machine**: within time
 and space `O((n + 1) ^ 5 * (J n + 1) ^ 3)` on inputs of length `n`, for a time-constructible clock
@@ -246,36 +132,78 @@ theorem computableInO_timeDiagonal {J : ℕ → ℕ} (hJ : TimeConstructible J) 
     x.length :=
     ComputableInOWithOutput.of_linear (.of_undelimit fun _ => rfl)
   have hdesc := hdec.inO.comp hu
-  have hU := computableInO_universal.comp
-    (hdesc.prod (Universal.computableInO_map_eBit.prod hJ.computableInO))
-  have h := computableInO_shortDesc.ite (computableInO_verdict.comp hU)
+  let input (x : List Bool) := (decodeDesc (undelimit x), x.map eBit, J x.length)
+  have hpre : ComputableInOWithOutput input encBits eIn _ _ :=
+    hdesc.prod (Universal.computableInO_map_eBit.prod hJ.computableInO)
+  have h := computableInO_shortDesc.ite (computableInO_universal_verdict.comp hpre)
     (ComputableInOWithOutput.const (encMid := encBool) false)
   obtain ⟨cD, hcD⟩ := hdesc.length_le
-  obtain ⟨cO, hcO⟩ := hU.length_le
   obtain ⟨cA, hcA⟩ := PolynomiallyBounded.exists_le_mul_two_pow (p := fun u => (u + 1) ^ dd)
     (by fun_prop)
-  obtain ⟨C₂, hC₂⟩ := exists_pow_length_encNat_le 2
-  obtain ⟨K, hK⟩ := clockedBounds_aux cA cD cO C₂
-  have hbounds (x : List Bool) (hs : shortDesc x = true) := by
-    have hD := hcD x
-    have hE := hcO x
-    dsimp only [Function.comp_apply, encBits_apply] at hD hE
-    exact hK (D := descLen (decodeDesc (undelimit x)))
-      ((hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _))))
-      hD (length_encList_map_eBit_le x) (hC₂ _) (by rw [length_encProd, length_encProd]) hE
-  have hW (x : List Bool) : x.length + 1 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
-    (Nat.le_self_pow (by norm_num) _).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
-  have hW2 (x : List Bool) : (x.length + 1) ^ 2 ≤ (x.length + 1) ^ 5 * (J x.length + 1) ^ 3 :=
-    (Nat.pow_le_pow_right (by omega) (by omega)).trans
-      (Nat.le_mul_of_pos_right _ (Nat.pow_pos (by omega)))
-  have e (W : ℕ) : (K + 2) * (W + 1) = K * W + 2 * W + K + 2 := by ring
-  refine h.mono (K + 2) (fun x => ?_) fun x => ?_
+  obtain ⟨C, hC⟩ := exists_pow_length_encNat_le 4
+  let P := 2 * (cD * (cA + 1)) + 9
+  let K := 16 * (P ^ 4 + C)
+  let W (x : List Bool) := (x.length + 1) ^ 5 * (J x.length + 1) ^ 3
+  have hA (x : List Bool) (hs : shortDesc x = true) :
+      ((undelimit x).length + 1) ^ dd ≤ cA * (x.length + 1) :=
+    (hcA _).trans (Nat.mul_le_mul_left _ ((of_decide_eq_true hs).trans (Nat.le_succ _)))
+  have hT (x : List Bool) (hs : shortDesc x = true) :
+      ((eIn (input x)).length + 1) ^ 4 * (J x.length + 1) ^ 2 ≤ K * W x := by
+    let N := x.length + 1
+    let Y := J x.length + 1
+    let L := (encNat (J x.length)).length + 1
+    have hD : (eDesc (decodeDesc (undelimit x))).length ≤ cD * ((cA + 1) * N) := by
+      apply (hcD x).trans
+      apply Nat.mul_le_mul_left
+      rw [Nat.add_mul, Nat.one_mul]
+      have := hA x hs
+      dsimp only [N]
+      simp only [encBits_apply]
+      omega
+    have hI : (eIn (input x)).length + 1 ≤ P * N + L := by
+      have hN := length_encList_map_eBit_le x
+      have hP : P * N = 2 * (cD * ((cA + 1) * N)) + 9 * N := by dsimp only [P]; ring
+      dsimp only [N] at hD hP
+      simp only [input, length_encProd, L, N]
+      omega
+    have hN : N ^ 4 ≤ N ^ 5 * Y :=
+      (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide)).trans
+        (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
+    have hY : Y ≤ N ^ 5 * Y :=
+      Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _))
+    have hI4 : ((eIn (input x)).length + 1) ^ 4 ≤ K * (N ^ 5 * Y) := calc
+      _ ≤ (P * N + L) ^ 4 := Nat.pow_le_pow_left hI 4
+      _ ≤ 2 ^ 4 * ((P * N) ^ 4 + L ^ 4) := Cslib.ForMathlib.Nat.add_pow_le_two_pow_mul _ _ _
+      _ ≤ 16 * (P ^ 4 * (N ^ 5 * Y) + C * (N ^ 5 * Y)) := by
+        rw [mul_pow]
+        exact Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul_left _ hN)
+          ((hC _).trans (Nat.mul_le_mul_left _ hY)))
+      _ = _ := by dsimp only [K]; ring
+    exact (Nat.mul_le_mul_right (Y ^ 2) hI4).trans_eq (by dsimp only [W, N, Y]; ring)
+  have hST (x : List Bool) :
+      ((eIn (input x)).length + 1) ^ 2 * (J x.length + 1) ≤
+        ((eIn (input x)).length + 1) ^ 4 * (J x.length + 1) ^ 2 :=
+    Nat.mul_le_mul (Nat.pow_le_pow_right (Nat.succ_pos _) (by decide))
+      (Nat.le_self_pow two_ne_zero _)
+  refine h.mono (K + cA + 4) (fun x => ?_) fun x => ?_
   all_goals
-    have := e ((x.length + 1) ^ 5 * (J x.length + 1) ^ 3)
-    have := hW x
-    have := hW2 x
-    dsimp only [Function.comp_apply, encBits_apply]
-    split_ifs with hs <;> (try have := hbounds x hs) <;> omega
+    have hN : x.length + 1 ≤ W x :=
+      (Nat.le_self_pow (by decide) _).trans
+        (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos _)))
+    have hY : J x.length + 1 ≤ W x :=
+      (Nat.le_self_pow (by decide) _).trans
+        (Nat.le_mul_of_pos_left _ (Nat.pow_pos (Nat.succ_pos _)))
+    have e : (K + cA + 4) * (W x + 1) = K * W x + cA * W x + 4 * W x + (K + cA + 4) := by ring
+    change _ ≤ (K + cA + 4) * (W x + 1)
+    rw [e]
+    simp only [encBits_apply]
+    split_ifs with hs
+    · have hdec := (hA x hs).trans (Nat.mul_le_mul_left cA hN)
+      have ht := hT x hs
+      have hspace := (hST x).trans ht
+      simp only [input] at ht hspace ⊢
+      omega
+    · omega
 
 /-- **Diagonalization at arbitrarily large favorable lengths.** The clock need only dominate
 each linear bound infinitely often. A description can be padded to every sufficiently large

@@ -32,9 +32,9 @@ The diagonal is itself computed, by one fixed machine, within time `O(2 ^ (4 * n
 `O(2 ^ (2 * n))` on inputs of length `n` (`Cslib.Complexity.computableInO_diagonal`). The
 bound charges decoding, converting the input to symbols through the universal input-coding API,
 writing the clock `2 ^ n` in binary, the universal run and the final test. The universal run
-dominates, within time polynomial in `n` times
-`2 ^ (3 * n)` and space polynomial in `n` times `2 ^ n`, and one more factor `2 ^ n` absorbs the
-polynomials. The exponents are deliberately loose.
+and test together take time polynomial in `n` times `2 ^ (2 * n)` and space polynomial in `n`
+times `2 ^ n`. One more factor `2 ^ n` absorbs the polynomials. The displayed time exponent
+`4 * n` is deliberately loose.
 
 No machine computing a Boolean function in polynomial time decides the diagonal problem, by the
 diagonal argument of the time hierarchy theorem [Arora and Barak, Theorem 3.1][AroraBarak09]. Its
@@ -81,6 +81,35 @@ namespace Diagonal
 the simulated machine has halted with output `[true]`, under the coding
 `Turing.MultiTapeTM.Universal.eBit`. -/
 def verdict (r : List ℕ × Bool) : Bool := !(r.2 && decide (r.1 = [eBit true]))
+
+/-- The test of the diagonal is within linear time and space. The comparison costs the length of
+its first argument times the total length, so the constant `[eBit true]` is put first. -/
+theorem computableInO_verdict_linear :
+    ComputableInOWithOutput verdict eOut encBool (fun r => (eOut r).length) fun r =>
+      (eOut r).length := by
+  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
+    ((ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]).prod
+      (ComputableInOWithOutput.fst (encList encUnary) encBool))
+  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
+    (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
+  refine ((hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)).mono 64
+    (fun r => ?_) fun r => ?_).of_enc_eq fun r => ?_
+  rotate_left 2
+  · simp only [verdict, Function.comp_apply, encBool_apply, List.cons.injEq, and_true]
+    rw [decide_eq_decide.mpr eq_comm]
+  all_goals
+    have h₁ := length_le_encProd_left (encList encUnary) encBool r
+    have h₂ : (encList encUnary [eBit true]).length = 3 := rfl
+    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton,
+      h₂] at h₁ ⊢
+    omega
+
+/-- The test is within time quadratic and space linear in the encoded result. -/
+theorem computableInO_verdict :
+    ComputableInOWithOutput verdict eOut encBool (fun r => ((eOut r).length + 1) ^ 2)
+      fun r => (eOut r).length :=
+  computableInO_verdict_linear.mono_le
+    (fun _ => (Nat.le_succ _).trans (Nat.le_self_pow two_ne_zero _)) fun _ => le_rfl
 
 end Diagonal
 
@@ -166,75 +195,23 @@ namespace Diagonal
 
 /-! ### The resources of the diagonal -/
 
-/-- The test is within time quadratic and space linear in the encoded result. -/
-theorem computableInO_verdict :
-    ComputableInOWithOutput verdict eOut encBool (fun r => ((eOut r).length + 1) ^ 2)
-      fun r => (eOut r).length := by
-  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
-    ((ComputableInOWithOutput.fst (encList encUnary) encBool).prod
-      (ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]))
-  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
-    (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
-  refine (hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)).mono 64
-    (fun r => ?_) fun r => ?_
-  all_goals
-    have h₁ := length_le_encProd_left (encList encUnary) encBool r
-    have h₂ : (encList encUnary [eBit true]).length = 3 := rfl
-    simp only [Function.comp_apply, length_encProd, encBool_apply, List.length_singleton,
-      h₂] at h₁ ⊢
-  · nlinarith
-  · omega
-
-/-- The numeric core of the resources of the diagonal: for an input of length `n`, a decoded
-description of encoded length `D`, encoded symbols of length `N`, a clock `J ≥ 1`, an encoded
-universal input of length `I` and a result of encoded length `E`, everything is within
-`K * M ^ 5 * J ^ 3` steps and `K * M ^ 5 * J` cells. -/
-private theorem bounds_aux {n A D N J L I E cD cO M K : ℕ} (hJ : 1 ≤ J)
-    (hD : D ≤ cD * (A + 1)) (hN : N ≤ 3 * n) (hL : L = n + 1) (hI : I = 2 * D + 1 + (2 * N + 1 + L))
-    (hM : M = cD * (A + 1) + A + 4 * n + 2) (hK : K = 65 + 100 * (cO + 1) ^ 2)
-    (hE : E ≤ cO * (A + (n + n) + (I + 1) ^ 2 * (J + 1) + 1)) :
-    A + (n + n) + (I + 1) ^ 4 * (J + 1) ^ 2 + (E + 1) ^ 2 ≤ K * (M ^ 5 * J ^ 3) ∧
-      A + (n + n) + (I + 1) ^ 2 * (J + 1) + E ≤ K * (M ^ 5 * J) := by
-  have hM1 : 1 ≤ M := by omega
-  have hIM : I + 1 ≤ 2 * M := by omega
-  have hM2 : M ≤ M ^ 2 := Nat.le_self_pow two_ne_zero _
-  have hMM2 : M ≤ M ^ 2 * J := hM2.trans (Nat.le_mul_of_pos_right _ hJ)
-  have hM25 : M ^ 2 ≤ M ^ 5 := Nat.pow_le_pow_right hM1 (by omega)
-  -- the space of the universal run, and the encoded result
-  have hS : A + (n + n) + (I + 1) ^ 2 * (J + 1) ≤ 9 * (M ^ 2 * J) := by
-    have h : (I + 1) ^ 2 * (J + 1) ≤ 8 * (M ^ 2 * J) :=
-      calc _ ≤ (2 * M) ^ 2 * (2 * J) := Nat.mul_le_mul (Nat.pow_le_pow_left hIM 2) (by omega)
-        _ = 8 * (M ^ 2 * J) := by ring
-    omega
-  have hE' : E + 1 ≤ 10 * (cO + 1) * (M ^ 2 * J) := by
-    have h₁ : E ≤ cO * (9 * (M ^ 2 * J) + 1) := hE.trans (Nat.mul_le_mul_left _ (by omega))
-    have h₂ : 1 ≤ M ^ 2 * J := le_trans hM1 hMM2
-    nlinarith
-  constructor
-  · have hO2 : (E + 1) ^ 2 ≤ 100 * (cO + 1) ^ 2 * (M ^ 5 * J ^ 3) := by
-      calc (E + 1) ^ 2 ≤ (10 * (cO + 1) * (M ^ 2 * J)) ^ 2 := Nat.pow_le_pow_left hE' 2
-        _ = 100 * (cO + 1) ^ 2 * (M ^ 4 * J ^ 2) := by ring
-        _ ≤ 100 * (cO + 1) ^ 2 * (M ^ 5 * J ^ 3) := by gcongr <;> omega
-    have hU : (I + 1) ^ 4 * (J + 1) ^ 2 ≤ 64 * (M ^ 5 * J ^ 3) :=
-      calc _ ≤ (2 * M) ^ 4 * (2 * J) ^ 2 :=
-            Nat.mul_le_mul (Nat.pow_le_pow_left hIM 4) (Nat.pow_le_pow_left (by omega) 2)
-        _ = 64 * (M ^ 4 * J ^ 2) := by ring
-        _ ≤ 64 * (M ^ 5 * J ^ 3) := by gcongr <;> omega
-    have hA : A + (n + n) ≤ M ^ 5 * J ^ 3 :=
-      (by omega : A + (n + n) ≤ M).trans
-        ((hM2.trans hM25).trans (Nat.le_mul_of_pos_right _ (Nat.pow_pos hJ)))
-    rw [hK]
-    generalize M ^ 5 * J ^ 3 = X at hA hU hO2 ⊢
-    linarith
-  · have hY : 10 * (cO + 1) * (M ^ 2 * J) ≤ 100 * (cO + 1) ^ 2 * (M ^ 5 * J) :=
-      calc _ ≤ 10 * (10 * (cO + 1) ^ 2) * (M ^ 5 * J) :=
-            by gcongr; nlinarith
-        _ = 100 * (cO + 1) ^ 2 * (M ^ 5 * J) := by ring
-    have hM2J : M ^ 2 * J ≤ M ^ 5 * J := Nat.mul_le_mul_right _ hM25
-    rw [hK]
-    generalize M ^ 2 * J = Z at hS hE' hM2J hY ⊢
-    generalize M ^ 5 * J = W at hM2J hY ⊢
-    linarith
+attribute [local irreducible] ComputableInOWithOutput Universal.eDesc in
+/-- The clocked run and its verdict together retain the universal simulator's separate
+polynomial time and space bounds. The linear verdict is charged to the simulation space bound,
+which is at most the simulation time bound, including at clock zero. -/
+theorem computableInO_universal_verdict :
+    ComputableInOWithOutput (verdict ∘ universal) eIn encBool
+      (fun i => ((eIn i).length + 1) ^ 4 * (i.2.2 + 1) ^ 2)
+      (fun i => ((eIn i).length + 1) ^ 2 * (i.2.2 + 1)) := by
+  let T (i : Desc × List ℕ × ℕ) := ((eIn i).length + 1) ^ 4 * (i.2.2 + 1) ^ 2
+  let S (i : Desc × List ℕ × ℕ) := ((eIn i).length + 1) ^ 2 * (i.2.2 + 1)
+  have hlen : BigOLe (fun i => (eOut (universal i)).length) S :=
+    computableInO_universal_polynomialBound.length_le
+  have hST (i : Desc × List ℕ × ℕ) : S i ≤ T i := calc
+    S i ≤ S i ^ 2 := Nat.le_self_pow two_ne_zero _
+    _ = T i := by simp only [S, T, mul_pow, ← pow_mul, show (2 : ℕ) * 2 = 4 from rfl]
+  exact (computableInO_verdict_linear.comp computableInO_universal_polynomialBound).weaken
+    (BigOLe.add (.refl T) (hlen.trans_le hST)) (BigOLe.add (.refl S) hlen)
 
 end Diagonal
 
@@ -251,48 +228,54 @@ theorem computableInO_diagonal :
       fun x => 2 ^ (2 * x.length) := by
   obtain ⟨dd, ed, hdec⟩ := exists_computableInDegree_decodeDesc
   have hdesc := (hdec.comp Internal.DecoderWords.undelimit_degree).inO
-  have hpre : ComputableInOWithOutput
-      (fun x : List Bool => (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length))
-      encBits eIn _ _ :=
+  let input (x : List Bool) := (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)
+  have hpre : ComputableInOWithOutput input encBits eIn _ _ :=
     hdesc.prod (Universal.computableInO_map_eBit.prod
       (ComputableInDegree.two_pow_length encBits).inO_one)
-  have hU := computableInO_universal_polynomialBound.comp
-    (f := universal)
-    (g := fun x : List Bool => (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)) hpre
-  have h := computableInO_verdict.comp
-    (f := verdict)
-    (g := fun x : List Bool => universal (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)) hU
-  -- the sizes of the decoded description and of the result
+  have h := computableInO_universal_verdict.comp hpre
   obtain ⟨cD, hcD⟩ := hdesc.length_le
-  obtain ⟨cO, hcO⟩ := hU.length_le
-  -- one power of two absorbs every polynomial factor
-  obtain ⟨C, hC⟩ := PolynomiallyBounded.exists_le_mul_two_pow
-    (p := fun n => (cD * ((n + 1) ^ max 1 (1 * dd) + 1) + (n + 1) ^ max 1 (1 * dd) + 4 * n + 2) ^
-      5)
-    (by fun_prop)
-  set K := 65 + 100 * (cO + 1) ^ 2 with hK
-  have hbounds (x : List Bool) := by
-    have hE := hcO x
-    simp only [Function.comp_apply, encBits_apply] at hE
-    exact bounds_aux
-      (I := (eIn (decodeDesc (undelimit x), x.map eBit, 2 ^ x.length)).length) Nat.one_le_two_pow
-      (hcD x) (length_encList_map_eBit_le x) (length_encNat_two_pow x.length)
-      (by rw [length_encProd, length_encProd]; rfl) rfl hK hE
-  refine h.mono (K * C) (fun x => ?_) fun x => ?_
-  · obtain ⟨h₁, -⟩ := hbounds x
-    simp only [encBits_apply] at h₁ ⊢
-    have hJ4 : 2 ^ (4 * x.length) = 2 ^ x.length * (2 ^ x.length) ^ 3 := by
-      ring
-    have := hC x.length
-    calc _ ≤ K * (_ ^ 5 * (2 ^ x.length) ^ 3) := h₁
-      _ ≤ K * (C * 2 ^ x.length * (2 ^ x.length) ^ 3) := by gcongr
-      _ ≤ K * C * (2 ^ (4 * x.length) + 1) := by rw [hJ4]; nlinarith
-  · obtain ⟨-, h₂⟩ := hbounds x
-    simp only [encBits_apply] at h₂ ⊢
-    have hJ2 : 2 ^ (2 * x.length) = 2 ^ x.length * 2 ^ x.length := by rw [two_mul, pow_add]
-    have := hC x.length
-    calc _ ≤ K * (_ ^ 5 * 2 ^ x.length) := h₂
-      _ ≤ K * (C * 2 ^ x.length * 2 ^ x.length) := by gcongr
-      _ ≤ K * C * (2 ^ (2 * x.length) + 1) := by rw [hJ2]; nlinarith
+  let A (n : ℕ) := (n + 1) ^ max 1 (1 * dd)
+  let B (n : ℕ) := 2 * (cD * (A n + 1)) + 7 * n + 4
+  have hI (x : List Bool) : (eIn (input x)).length + 1 ≤ B x.length := by
+    have hD : (eDesc (decodeDesc (undelimit x))).length ≤ cD * (A x.length + 1) := hcD x
+    have hN := length_encList_map_eBit_le x
+    simp only [B, input, length_encProd, length_encNat_two_pow]
+    omega
+  let P (n : ℕ) := A n + (n + n) + B n ^ 4
+  obtain ⟨C, hC⟩ := PolynomiallyBounded.exists_le_mul_two_pow (p := P) (by
+    dsimp only [P, B, A]
+    fun_prop)
+  have hF (x : List Bool) {p : ℕ} (hp : p ≤ 4) :
+      A x.length + (x.length + x.length) + ((eIn (input x)).length + 1) ^ p ≤ P x.length := by
+    have hB : 1 ≤ B x.length := by dsimp only [B]; omega
+    exact Nat.add_le_add_left ((Nat.pow_le_pow_left (hI x) p).trans
+      (Nat.pow_le_pow_right hB hp)) _
+  have hscale {n F j U : ℕ} (hF : A n + (n + n) + F ≤ P n)
+      (hU : U ≤ 4 * (2 ^ n) ^ j) :
+      A n + (n + n) + F * U ≤ 4 * C * (2 ^ n) ^ (j + 1) := by
+    calc
+      _ ≤ (A n + (n + n)) * (4 * (2 ^ n) ^ j) + F * (4 * (2 ^ n) ^ j) :=
+        Nat.add_le_add (Nat.le_mul_of_pos_right _ (by positivity)) (Nat.mul_le_mul_left _ hU)
+      _ = (A n + (n + n) + F) * (4 * (2 ^ n) ^ j) := by simp only [Nat.add_mul]
+      _ ≤ (C * 2 ^ n) * (4 * (2 ^ n) ^ j) := Nat.mul_le_mul_right _ (hF.trans (hC n))
+      _ = _ := by rw [pow_succ]; ring
+  refine h.mono (4 * C) (fun x => ?_) fun x => ?_
+  all_goals
+    simp only [encBits_apply]
+    have hJ : 1 ≤ 2 ^ x.length := Nat.one_le_two_pow
+  · have hclock : (2 ^ x.length + 1) ^ 2 ≤ 4 * (2 ^ x.length) ^ 2 :=
+      (Nat.pow_le_pow_left (show 2 ^ x.length + 1 ≤ 2 * 2 ^ x.length by omega) 2).trans_eq
+        (by ring)
+    refine (hscale (hF x (by decide : 4 ≤ 4)) hclock).trans
+      (Nat.mul_le_mul_left _ (Nat.le_succ_of_le ?_))
+    rw [← pow_mul]
+    exact Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
+  · have hclock : 2 ^ x.length + 1 ≤ 4 * (2 ^ x.length) ^ 1 := by
+      simp only [pow_one]
+      omega
+    refine (hscale (hF x (by decide : 2 ≤ 4)) hclock).trans
+      (Nat.mul_le_mul_left _ (Nat.le_succ_of_le ?_))
+    rw [← pow_mul]
+    exact Nat.pow_le_pow_right Nat.one_lt_two.le (by omega)
 
 end Cslib.Complexity

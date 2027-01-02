@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Con
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Tactic.EncLen
 
@@ -50,26 +49,6 @@ namespace Cslib.Complexity
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Filter
 
 namespace Diagonal
-
-/-- The test of the diagonal is within linear time and space. The comparison costs the length of
-its first argument times the total length, so the constant `[eBit true]` is put first. (The
-quadratic `Cslib.Complexity.Diagonal.computableInO_verdict` puts the result first.) -/
-theorem computableInO_verdict_linear :
-    ComputableInOWithOutput verdict eOut encBool (fun r => (eOut r).length) fun r =>
-      (eOut r).length := by
-  have heq := (ComputableInOWithOutput.eq (encList encUnary)).comp
-    ((ComputableInOWithOutput.const (encMid := encList encUnary) [eBit true]).prod
-      (ComputableInOWithOutput.fst (encList encUnary) encBool))
-  have hfin := (ComputableInDegree.of_finite (encIn := encProd encBool encBool)
-    (encMid := encBool) fun q : Bool × Bool => !(q.1 && q.2)).inO_one
-  refine ((hfin.comp ((ComputableInOWithOutput.snd (encList encUnary) encBool).prod heq)).mono 64
-    (fun r => ?_) fun r => ?_).of_enc_eq fun r => ?_
-  rotate_left 2
-  · simp only [verdict, Function.comp_apply, encBool_apply, List.cons.injEq, and_true]
-    rw [decide_eq_decide.mpr eq_comm]
-  all_goals
-    have h₁ := length_le_encProd_left (encList encUnary) encBool r
-    enc_len [Function.comp_apply, show eBit true = 1 from rfl] at h₁ ⊢
 
 /-- The numeric core of the resources of the diagonal below a cutoff `ℓ` with the `O(t log t)`
 universal machine, for the exponent `E` of its overhead and `k = dd + e * E + 1`: for an input of
