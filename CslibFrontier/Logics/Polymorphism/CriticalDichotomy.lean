@@ -629,10 +629,12 @@ private example :
       simp only [R, Set.mem_ofPred_eq, Fin.sum_univ_two, hmk, one_mul]
       exact (by decide : ∀ a b : ZMod 2, a = b ↔ a + b = 0) (t 0) (t 1)⟩
 
-/-- `IsGoodPC` is inhabited, witnessed by the 3-element minority-first special-WNU algebra on
-`Fin 3` over `wnuSig 3` (unlike a majority-based algebra, whose singletons are central). Kept
-`private` alongside the two non-vacuity examples below since it has no library callers. -/
-private theorem exists_isGoodPC : ∃ A : IdemAlg (wnuSig 3) (Fin 3), IsGoodPC A := by
+/-- The 3-element minority-first special-WNU algebra on `Fin 3` over `wnuSig 3` is `IsGoodPC`
+(unlike a majority-based algebra, whose singletons are central). -/
+public theorem minFirstFin3_isGoodPC :
+    IsGoodPC (wnuAlg 3
+      (fun x : Fin 3 → Fin 3 => if x 0 = x 1 then x 2 else if x 0 = x 2 then x 1 else x 0)
+      fun _ => ite_eq_left rfl) := by
   let minFirst (x : Fin 3 → Fin 3) : Fin 3 :=
     if x 0 = x 1 then x 2 else if x 0 = x 2 then x 1 else x 0
   let M : IdemAlg (wnuSig 3) (Fin 3) := wnuAlg 3 minFirst fun _ => ite_eq_left rfl
@@ -685,12 +687,13 @@ private theorem exists_isGoodPC : ∃ A : IdemAlg (wnuSig 3) (Fin 3), IsGoodPC A
         (Nat.card_congr ((hσ.equivOfEqId ((hMsimp σ hσ).resolve_right hσne)).trans e)).symm
       rw [Nat.card_zmod, Nat.card_eq_fintype_card, Fintype.card_fin] at hcard
       exact absurd (hcard ▸ primeLinear_dvd_sub_one e he) (by decide)
-  exact ⟨M, inferInstance, inferInstance, hMpc, fun B h1 h2 ⟨t, ht⟩ => hMabs B h1 h2 ⟨2, t, ht⟩,
+  exact ⟨inferInstance, inferInstance, hMpc, fun B h1 h2 ⟨t, ht⟩ => hMabs B h1 h2 ⟨2, t, ht⟩,
     fun C h1 h2 hC => hMabs C h1 h2 hC.1, ⟨3, wnuTerm 3, isTaylorTerm_of_isWNUTerm hMspec.1⟩⟩
 
 /-- Non-vacuity witness for `subdirect_pc_primeLinear_decomp`: a 3-coordinate mixed product of
-two copies of a 3-element `IsGoodPC` algebra on `Fin 3` (from `exists_isGoodPC`) and `ZMod 2` with
-ternary sum, with `R` equating coordinates `0` and `1` while leaving coordinate `2` decoupled. -/
+two copies of a 3-element `IsGoodPC` algebra on `Fin 3` (from `minFirstFin3_isGoodPC`) and
+`ZMod 2` with ternary sum, with `R` equating coordinates `0` and `1` while leaving coordinate `2`
+decoupled. -/
 private example :
     ∃ M : IdemAlg (wnuSig 3) (Fin 3),
       let Z2 : IdemAlg (wnuSig 3) (ZMod 2) :=
@@ -709,7 +712,10 @@ private example :
           (∀ i j : Fin 3, (A i).IsPolynomiallyComplete → (A j).IsPolynomiallyComplete →
             ∃ u ∈ R, u i = t i ∧ u j = t j) ∧
           (∃ v ∈ R, ∀ i : Fin 3, (A i).IsPrimeLinearWNU → v i = t i)) := by
-  obtain ⟨M, hM⟩ := exists_isGoodPC
+  let M : IdemAlg (wnuSig 3) (Fin 3) := wnuAlg 3
+    (fun x : Fin 3 → Fin 3 => if x 0 = x 1 then x 2 else if x 0 = x 2 then x 1 else x 0)
+    fun _ => ite_eq_left rfl
+  have hM : IsGoodPC M := minFirstFin3_isGoodPC
   refine ⟨M, ?_⟩
   let Z2 : IdemAlg (wnuSig 3) (ZMod 2) :=
     addCommGroupWNUAlg 3 (ZMod 2) fun a => by fin_cases a <;> rfl
@@ -731,7 +737,7 @@ private example :
   exact ⟨hclass, hRsub, hsub, (subdirect_pc_primeLinear_decomp A hclass hRsub hsub).1⟩
 
 /-- Non-vacuity witness for `isCongBridge_isGoodPC_iff` and the `IsGoodPC` branch of
-`isCriticalRel_pc_or_primeLinear_hyperplane`, using `exists_isGoodPC` on `Fin 3`. -/
+`isCriticalRel_pc_or_primeLinear_hyperplane`, using `minFirstFin3_isGoodPC` on `Fin 3`. -/
 private example :
     ∃ M : IdemAlg (wnuSig 3) (Fin 3),
       let δDir : SetRel (Fin 3 × Fin 3) (Fin 3 × Fin 3) := {p | p.1.1 = p.2.1 ∧ p.1.2 = p.2.2}
@@ -742,7 +748,10 @@ private example :
         IsCriticalRel (fun _ : Fin 2 => M) R ∧
         ∃ hσ : ∀ i, M.IsCong (conAt R i), ∀ i, IsGoodPC (hσ i).quotAlg := by
   classical
-  obtain ⟨M, hM⟩ := exists_isGoodPC
+  let M : IdemAlg (wnuSig 3) (Fin 3) := wnuAlg 3
+    (fun x : Fin 3 → Fin 3 => if x 0 = x 1 then x 2 else if x 0 = x 2 then x 1 else x 0)
+    fun _ => ite_eq_left rfl
+  have hM : IsGoodPC M := minFirstFin3_isGoodPC
   have hσ₀ := isCong_id M
   have hQ : IsGoodPC hσ₀.quotAlg :=
     hM.of_equiv (hσ₀.equivOfEqId rfl) (hσ₀.equivOfEqId_op rfl (wnuOp 3))

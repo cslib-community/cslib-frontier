@@ -1069,6 +1069,20 @@ class FailureDigestTests(unittest.TestCase):
         kinds = [k for k, _ in reported["problems"]]
         self.assertEqual(kinds, [digest.marker_kind, "docs-tag-pending"])
         self.assertIn("**1 failing module**", reported["problems"][0][1])
+        # The daily job has already advanced to NEW. Compare the repair with the failed tree.
+        self.assertIn(f"`scripts/check.sh --focused --base {OLD}`", reported["problems"][0][1])
+
+    def test_repair_command_needs_a_lean_module_failure_and_full_revision(self) -> None:
+        failure = (("CslibFrontier.X", "boom"),)
+        for job, failures, sha in [
+            ("lean-checks", (), OLD),
+            ("source-checks", failure, OLD),
+            ("lean-checks", failure, "HEAD"),
+            ("lean-checks", failure, OLD + " --quick"),
+        ]:
+            with self.subTest(job=job, failures=failures, sha=sha):
+                digest = bump_next.FailureDigest(job, ("build",), failures)
+                self.assertNotIn("scripts/check.sh", digest.format_markdown("bump/next", sha, "url"))
 
     def test_parse_lake_failures_handles_wfail_warnings_and_ignores_ordinary_warnings(self) -> None:
         # 1. Warning-only --wfail failure (Lake 5 prints ⚠ + "Some required targets logged failures:").

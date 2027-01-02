@@ -33,7 +33,9 @@ register_result "unavoidable-sets-simplification" where
     SOURCE FAIL at #25743 head bb2b9e752b on credit only, 6-point review \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586644065, \
     read from a page-numbered transcription of the chapter, not the SHA-pinned scan), then SOURCE \
-    PASS at head 4249a39b48 \
+    OBJECTION at head bb998e359c on the proof-sketch wording \
+    (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586710768) \
+    and SOURCE PASS at head 4249a39b48 \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586744317, \
     also checking Rosaz1995 Proposition 5.9 and Theorem 5.10, pp. 353–355). Within-fleet \
     separate-context checks from the scan (SHA-256 10c9ada5…a83bab): claude-source-25743 SOURCE \
@@ -81,16 +83,18 @@ register_result "unavoidable-sets-simple-set-unavoidable-case" where
     Vol. 1, Ch. 6, printed p. 397). Outside-authoring-fleet: codex-edemaine-source-25743 SOURCE \
     PASS at #25743 head bb2b9e752b, 6-point review \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586644065, \
-    read from a page-numbered transcription of the chapter, not the SHA-pinned scan), confirmed at \
-    heads bb998e359c and 4249a39b48 \
+    read from a page-numbered transcription of the chapter, not the SHA-pinned scan), confirmed by \
+    SOURCE PASS at head bb998e359c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586710768) \
+    and at head 4249a39b48 \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586744317). \
     Within-fleet separate-context checks from the scan (SHA-256 10c9ada5…a83bab): \
     claude-source-25743 SOURCE PASS at head ad95bfde20 \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#issuecomment-8289048107) and \
     claude-source-25743-r2 SOURCE PASS at head 4dd30fbbfa \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#issuecomment-8289188922). The \
-    title was later reworded (chore/handbook-ck-tier-4) from 'every maximal simplification chain \
-    ends in {1}' to the checked docstring and scope wording; the checked statement \
+    title was later reworded (#25859) from 'every maximal simplification chain ends in {1}' to the \
+    checked docstring and scope wording; the checked statement \
     IsUnavoidableSet.eq_singleton_nil_of_reflTransGen is unchanged. The Unavoidable.lean module \
     and this entry on main 97446a6716 are byte-identical to the reviewed head 4249a39b48; the \
     follow-up that set this tier changes only the private proof of RightSimpStep.ne and registry \
@@ -121,8 +125,10 @@ register_result "insertion-order-wqo-unavoidable-direction" where
     Vol. 1, Ch. 6, printed p. 396). Outside-authoring-fleet: codex-edemaine-source-25743 SOURCE \
     PASS at #25743 head bb2b9e752b, 6-point review \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586644065, \
-    read from a page-numbered transcription of the chapter, not the SHA-pinned scan), confirmed at \
-    heads bb998e359c and 4249a39b48 \
+    read from a page-numbered transcription of the chapter, not the SHA-pinned scan), confirmed by \
+    SOURCE PASS at head bb998e359c \
+    (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586710768) \
+    and at head 4249a39b48 \
     (https://github.com/cslib-community/cslib-frontier/pull/25743#pullrequestreview-6586744317). \
     Within-fleet separate-context checks from the scan (SHA-256 10c9ada5…a83bab): \
     claude-source-25743 SOURCE PASS at head ad95bfde20 \
