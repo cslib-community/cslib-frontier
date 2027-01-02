@@ -192,21 +192,29 @@ theorem weightedEffectiveResistance_triangle (hA : A.IsSymm)
 
 private example :
     let A : Matrix (Fin 1) (Fin 1) ℝ := 0
-    let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) (fun _ _ ↦ le_rfl) (fun _ ↦ le_rfl)
-    hittingTime P 0 0 + hittingTime P 0 0 = 0 := by
-  intro A P
+    ∃ (hA : A.IsSymm) (hn : ∀ x y, 0 ≤ A x y)
+      (hc : ∀ x y, Relation.ReflTransGen (fun s t ↦ 0 < A s t) x y),
+      let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) hn (fun _ ↦ le_rfl)
+      weightedEffectiveResistance hA hn hc 0 0 = 0 ∧
+        hittingTime P 0 0 + hittingTime P 0 0 = 0 := by
+  intro A
   have hA : A.IsSymm := Matrix.IsSymm.ext fun _ _ ↦ rfl
   have hn (x y : Fin 1) : 0 ≤ A x y := le_rfl
   have hc (x y : Fin 1) : Relation.ReflTransGen (fun s t ↦ 0 < A s t) x y := by
     rw [Subsingleton.elim y x]
+  refine ⟨hA, hn, hc, weightedEffectiveResistance_self hA hn hc 0, ?_⟩
   rw [hittingTime_add_hittingTime_ofSymmetricWeights hA hn hc 0 0]
   simp only [weightedEffectiveResistance_self, mul_zero, ENNReal.ofReal_zero]
 
 private example :
     let A : Matrix (Fin 2) (Fin 2) ℝ := !![7, 2; 2, 11]
-    ∃ hn : ∀ x y, 0 ≤ A x y,
+    ∃ (hA : A.IsSymm) (hn : ∀ x y, 0 ≤ A x y)
+      (hc : ∀ x y, Relation.ReflTransGen (fun s t ↦ 0 < A s t) x y),
       let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) hn (fun _ ↦ le_rfl)
-      hittingTime P 1 0 + hittingTime P 0 1 = 11 := by
+      weightedEffectiveResistance hA hn hc 0 1 = 1 / 2 ∧
+        hittingTime P 1 0 + hittingTime P 0 1 = 11 ∧
+        weightedEffectiveResistance hA hn hc 0 1 ≤ (A 0 1)⁻¹ ∧
+        weightedEffectiveResistance hA hn hc 0 0 ≤ (A 0 0)⁻¹ := by
   intro A
   have hA : A.IsSymm := by
     refine Matrix.IsSymm.ext fun x y ↦ ?_
@@ -215,22 +223,19 @@ private example :
     fin_cases x <;> fin_cases y <;> norm_num [A]
   have hn (x y : Fin 2) : 0 ≤ A x y := (hpos x y).le
   have hc (x y : Fin 2) : Relation.ReflTransGen (fun s t ↦ 0 < A s t) x y := .single (hpos x y)
-  let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) hn (fun _ ↦ le_rfl)
-  refine ⟨hn, ?_⟩
-  change hittingTime P 1 0 + hittingTime P 0 1 = 11
-  have hf₀ : hittingTime P 1 0 ≠ ⊤ := hittingTime_rowSum_ne_top hn hc 1 0
-  have hf₁ : hittingTime P 0 1 ≠ ⊤ := hittingTime_rowSum_ne_top hn hc 0 1
-  have h (v x : Fin 2) :
-      (A.laplacian *ᵥ fun y ↦ (hittingTime P v y).toReal) x =
-        (∑ y, A x y) - if x = v then ∑ z, ∑ y, A z y else 0 :=
-    congrFun (laplacian_mulVec_hittingTime_toReal hA hn hc v) x
-  have h₀ := h 1 0
-  have h₁ := h 0 1
-  norm_num [laplacian_mulVec_apply_eq_sum, A, Fin.sum_univ_two] at h₀ h₁
-  have hval : (hittingTime P 1 0 + hittingTime P 0 1).toReal = 11 := by
-    rw [ENNReal.toReal_add hf₀ hf₁]
-    linarith only [h₀, h₁]
-  rw [← ENNReal.ofReal_toReal (ENNReal.add_ne_top.mpr ⟨hf₀, hf₁⟩), hval]
-  norm_num
+  let φ : Fin 2 → ℝ := ![1 / 2, 0]
+  have hφ : A.laplacian *ᵥ φ = Pi.single 0 1 - Pi.single 1 1 := by
+    funext x
+    fin_cases x <;>
+      norm_num [laplacian_mulVec_apply_eq_sum, A, φ, Fin.sum_univ_two,
+        Pi.sub_apply, Pi.single_apply]
+  have hR : weightedEffectiveResistance hA hn hc 0 1 = 1 / 2 := by
+    rw [weightedEffectiveResistance_eq_voltage hA hn hc hφ]
+    norm_num [φ]
+  refine ⟨hA, hn, hc, hR, ?_,
+    weightedEffectiveResistance_le_inv_of_pos hA hn hc (hpos 0 1),
+    weightedEffectiveResistance_le_inv_of_pos hA hn hc (hpos 0 0)⟩
+  rw [hittingTime_add_hittingTime_ofSymmetricWeights hA hn hc 0 1, hR]
+  norm_num [A, Fin.sum_univ_two]
 
 end Cslib.Probability.MarkovChain

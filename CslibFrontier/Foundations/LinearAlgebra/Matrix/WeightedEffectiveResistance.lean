@@ -11,9 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LaplacianEnergy
 public import Mathlib.Logic.Relation
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
-import Mathlib.LinearAlgebra.Matrix.Notation
 import Mathlib.LinearAlgebra.Matrix.ToLin
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -181,30 +179,5 @@ theorem weightedEffectiveResistance_le_inv_of_pos {u v : V} (hp : 0 < A u v) :
         (by simpa only [mul_assoc, ← pow_two, one_mul] using hsq)
     rw [← one_div]
     exact (le_div_iff₀ hp).mpr (by simpa only [mul_comm] using hmul)
-
-private example :
-    let A : Matrix (Fin 2) (Fin 2) ℝ := !![7, 2; 2, 11]
-    ∃ (hA : A.IsSymm) (h_nonneg : ∀ x y, 0 ≤ A x y)
-      (h_conn : ∀ x y, Relation.ReflTransGen (fun u v ↦ 0 < A u v) x y),
-      weightedEffectiveResistance hA h_nonneg h_conn 0 1 = 1 / 2 ∧
-      weightedEffectiveResistance hA h_nonneg h_conn 0 1 ≤ (A 0 1)⁻¹ ∧
-      weightedEffectiveResistance hA h_nonneg h_conn 0 0 ≤ (A 0 0)⁻¹ := by
-  intro A
-  have hA : A.IsSymm := by
-    refine Matrix.IsSymm.ext fun x y ↦ ?_
-    fin_cases x <;> fin_cases y <;> rfl
-  have hpos (x y : Fin 2) : 0 < A x y := by
-    fin_cases x <;> fin_cases y <;> norm_num [A]
-  let φ : Fin 2 → ℝ := ![1 / 2, 0]
-  have hφ : A.laplacian *ᵥ φ = Pi.single 0 1 - Pi.single 1 1 := by
-    funext x
-    fin_cases x <;>
-      norm_num [laplacian_mulVec_apply_eq_sum, A, φ, Fin.sum_univ_two,
-        Pi.sub_apply, Pi.single_apply]
-  refine ⟨hA, fun x y ↦ (hpos x y).le, fun x y ↦ .single (hpos x y), ?_, ?_, ?_⟩
-  · rw [weightedEffectiveResistance_eq_voltage _ _ _ hφ]
-    norm_num [φ]
-  · exact weightedEffectiveResistance_le_inv_of_pos _ _ _ (hpos 0 1)
-  · exact weightedEffectiveResistance_le_inv_of_pos _ _ _ (hpos 0 0)
 
 end Cslib.ForMathlib.Matrix
