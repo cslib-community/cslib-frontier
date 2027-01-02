@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Quantum.LocalLightCone
 import CslibFrontier.Computability.Circuit.Quantum.TopologicalDepthLB
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.BallPath
+import CslibFrontier.Foundations.Quantum.ErrorCorrection.FiveQubitCode
 import CslibFrontier.Foundations.Quantum.StabilizerCode
 
 /-!
@@ -210,158 +211,6 @@ section BipartiteDepthWitness
 
 open Cslib.Quantum.ErrorCorrection SimpleGraph
 
-/-- Bitwise complement on `QuditConfig 4 2` (`Fin 4 → Fin 2`). -/
-private def flip4 (x : QuditConfig 4 2) : QuditConfig 4 2 :=
-  fun i => x i + 1
-
-private theorem flip4_invol (x : QuditConfig 4 2) : flip4 (flip4 x) = x := by
-  funext i
-  change x i + 1 + 1 = x i
-  generalize x i = b
-  fin_cases b <;> decide
-
-private theorem flip4_ne (x : QuditConfig 4 2) : flip4 x ≠ x := by
-  intro h
-  have h0 : x 0 + 1 = x 0 := congrFun h 0
-  generalize x 0 = b at h0
-  fin_cases b <;> cases h0
-
-private theorem sum_flip4 (x : QuditConfig 4 2) :
-    (∑ i : Fin 4, flip4 x i) = ∑ i : Fin 4, x i := by
-  simp only [flip4, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin]
-  rw [show (4 : ℕ) • (1 : Fin 2) = 0 by decide, add_zero]
-
-/-- Orthogonal projector onto the `[[4, 2, 2]]` code space (joint `+1` eigenspace of
-`X ⊗ X ⊗ X ⊗ X` and `Z ⊗ Z ⊗ Z ⊗ Z`). -/
-private noncomputable def code422Proj : QuditOp 4 2 :=
-  fun x y => if (∑ i : Fin 4, x i) = 0 ∧ (x = y ∨ x = flip4 y) then (2 : ℂ)⁻¹ else 0
-
-private theorem code422Proj_flip4_left (x y : QuditConfig 4 2) :
-    code422Proj (flip4 x) y = code422Proj x y := by
-  simp only [code422Proj, sum_flip4]
-  refine if_congr (and_congr Iff.rfl ?_) rfl rfl
-  constructor
-  · rintro (h | h)
-    · exact Or.inr (by rw [← flip4_invol x, h])
-    · exact Or.inl (by rw [← flip4_invol x, h, flip4_invol])
-  · rintro (rfl | rfl)
-    · exact Or.inr rfl
-    · exact Or.inl (flip4_invol y)
-
-private theorem code422Proj_mulVec_apply (v : QuditConfig 4 2 → ℂ) (x : QuditConfig 4 2) :
-    (code422Proj *ᵥ v) x =
-      if (∑ i : Fin 4, x i) = 0 then (2 : ℂ)⁻¹ * (v x + v (flip4 x)) else 0 := by
-  simp only [mulVec, dotProduct, code422Proj]
-  split_ifs with hx
-  · rw [← Finset.sum_subset (Finset.subset_univ {x, flip4 x}) fun y _ hy => by
-        simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hy
-        have hcond : ¬ ((∑ i : Fin 4, x i) = 0 ∧ (x = y ∨ x = flip4 y)) := fun h =>
-          h.2.elim (fun hxy => hy.1 hxy.symm) (fun hxy => hy.2 (by rw [hxy, flip4_invol]))
-        rw [ite_eq_right hcond, zero_mul],
-      Finset.sum_pair (flip4_ne x).symm]
-    have h1 : (∑ i : Fin 4, x i) = 0 ∧ (x = x ∨ x = flip4 x) := ⟨hx, Or.inl rfl⟩
-    have h2 : (∑ i : Fin 4, x i) = 0 ∧ (x = flip4 x ∨ x = flip4 (flip4 x)) :=
-      ⟨hx, Or.inr (flip4_invol x).symm⟩
-    rw [ite_eq_left h1, ite_eq_left h2]
-    ring
-  · exact Finset.sum_eq_zero fun y _ => by
-      rw [ite_eq_right fun h => hx h.1, zero_mul]
-
-private theorem code422Proj_isCodeProjector : IsCodeProjector code422Proj := by
-  refine ⟨?_, ?_⟩
-  · ext x y
-    simp only [Matrix.conjTranspose_apply, code422Proj]
-    have hiff : ((∑ i : Fin 4, y i) = 0 ∧ (y = x ∨ y = flip4 x)) ↔
-        ((∑ i : Fin 4, x i) = 0 ∧ (x = y ∨ x = flip4 y)) := by
-      constructor
-      · rintro ⟨hy, rfl | rfl⟩
-        · exact ⟨hy, Or.inl rfl⟩
-        · exact ⟨by simpa only [sum_flip4] using hy, Or.inr (flip4_invol x).symm⟩
-      · rintro ⟨hx, rfl | rfl⟩
-        · exact ⟨hx, Or.inl rfl⟩
-        · exact ⟨by simpa only [sum_flip4] using hx, Or.inr (flip4_invol y).symm⟩
-    rw [if_congr hiff rfl rfl]
-    split_ifs <;> norm_num
-  · ext x y
-    change (code422Proj *ᵥ fun z => code422Proj z y) x = code422Proj x y
-    rw [code422Proj_mulVec_apply, code422Proj_flip4_left]
-    by_cases hx : (∑ i : Fin 4, x i) = 0
-    · rw [ite_eq_left hx]
-      ring
-    · rw [ite_eq_right hx, code422Proj, ite_eq_right fun h => hx h.1]
-
-private theorem code422Proj_codeDim : codeDim code422Proj = 4 := by
-  have htr : code422Proj.trace = 4 := by
-    simp only [Matrix.trace, Matrix.diag_apply, code422Proj, true_or, and_true]
-    rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-      show (Finset.univ.filter fun x : Fin 4 → Fin 2 => (∑ i : Fin 4, x i) = 0).card = 8 by decide,
-      nsmul_eq_mul]
-    norm_num
-  have hcast : (codeDim code422Proj : ℂ) = 4 := by
-    rw [← code422Proj_isCodeProjector.trace_eq_codeDim, htr]
-  exact_mod_cast hcast
-
-private theorem eq_of_sum_eq_of_eq_off {i : Fin 4} {z w : QuditConfig 4 2}
-    (hz : (∑ j : Fin 4, z j) = 0) (hw : (∑ j : Fin 4, w j) = 0)
-    (hoff : ∀ j : Fin 4, j ≠ i → z j = w j) : z = w := by
-  have hz' : z i + ∑ j ∈ Finset.univ.erase i, z j = 0 := by
-    rwa [Finset.add_sum_erase Finset.univ z (Finset.mem_univ i)]
-  have hw' : w i + ∑ j ∈ Finset.univ.erase i, w j = 0 := by
-    rwa [Finset.add_sum_erase Finset.univ w (Finset.mem_univ i)]
-  have hsum : ∑ j ∈ Finset.univ.erase i, z j = ∑ j ∈ Finset.univ.erase i, w j :=
-    Finset.sum_congr rfl fun j hj => hoff j (Finset.ne_of_mem_erase hj)
-  have hi : z i = w i := add_right_cancel (hz'.trans (hsum ▸ hw').symm)
-  funext j
-  by_cases hj : j = i
-  · exact hj ▸ hi
-  · exact hoff j hj
-
-private theorem code422Proj_hasDistance : HasDistance code422Proj 2 := by
-  refine ⟨code422Proj_isCodeProjector, by rw [code422Proj_codeDim]; omega, fun S hS O hO => ?_⟩
-  obtain ⟨A, rfl⟩ := hO
-  rcases S.eq_empty_or_nonempty with rfl | ⟨i, hi⟩
-  · obtain ⟨c, hc⟩ := isSupportedOn_empty_exists_smul (⟨A, rfl⟩ : IsSupportedOn ∅ (liftOp ∅ A))
-    exact ⟨c, by rw [hc, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one,
-      code422Proj_isCodeProjector.idempotent]⟩
-  · have hSi : S = {i} := Finset.eq_singleton_iff_unique_mem.mpr
-      ⟨hi, fun j hj => Finset.card_le_one.mp (Nat.lt_succ_iff.mp hS) j hj i hi⟩
-    subst hSi
-    refine ⟨(A (fun _ => 0) (fun _ => 0) + A (fun _ => 1) (fun _ => 1)) / 2, ?_⟩
-    have hmid (z y : QuditConfig 4 2) (hz : (∑ j : Fin 4, z j) = 0) :
-        (liftOp {i} A *ᵥ fun w => code422Proj w y) z =
-          A (fun _ => z i) (fun _ => z i) * code422Proj z y := by
-      simp only [mulVec, dotProduct, liftOp_apply]
-      rw [Finset.sum_eq_single z]
-      · rw [ite_eq_left fun _ _ => rfl]
-        congr 1
-        exact congrArg₂ A (funext fun j => congrArg z (Finset.mem_singleton.1 j.property))
-          (funext fun j => congrArg z (Finset.mem_singleton.1 j.property))
-      · intro w _ hwz
-        by_cases hw : (∑ j : Fin 4, w j) = 0
-        · have hnot : ¬ ∀ j, j ∉ ({i} : Finset (Fin 4)) → z j = w j := fun h =>
-            hwz (eq_of_sum_eq_of_eq_off hz hw fun j hj => h j (Finset.notMem_singleton.2 hj)).symm
-          rw [ite_eq_right hnot, zero_mul]
-        · rw [show code422Proj w y = 0 from by rw [code422Proj, ite_eq_right fun h => hw h.1],
-            mul_zero]
-      · intro hz_not
-        exact absurd (Finset.mem_univ z) hz_not
-    rw [Matrix.mul_assoc]
-    ext x y
-    change (code422Proj *ᵥ fun z => (liftOp {i} A *ᵥ fun w => code422Proj w y) z) x = _
-    rw [code422Proj_mulVec_apply, Matrix.smul_apply, smul_eq_mul]
-    by_cases hx : (∑ j : Fin 4, x j) = 0
-    · rw [ite_eq_left hx, hmid x y hx, hmid (flip4 x) y (by rwa [sum_flip4]),
-        code422Proj_flip4_left]
-      have hpair : A (fun _ => x i) (fun _ => x i) + A (fun _ => flip4 x i) (fun _ => flip4 x i) =
-          A (fun _ => 0) (fun _ => 0) + A (fun _ => 1) (fun _ => 1) := by
-        change A (fun _ => x i) (fun _ => x i) + A (fun _ => x i + 1) (fun _ => x i + 1) = _
-        generalize x i = b
-        fin_cases b
-        · rfl
-        · exact add_comm _ _
-      linear_combination ((2 : ℂ)⁻¹ * code422Proj x y) * hpair
-    · rw [ite_eq_right hx, code422Proj, ite_eq_right fun h => hx h.1, mul_zero]
-
 /-- Two-Bell-pair code state `|Φ⁺⟩₀₁ ⊗ |Φ⁺⟩₂₃` of `[[4, 2, 2]]`. -/
 private noncomputable def bellPair4 : Qubits 4 :=
   WithLp.toLp 2 fun b => if b 0 = b 1 ∧ b 2 = b 3 then (2 : ℂ)⁻¹ else 0
@@ -433,36 +282,15 @@ private theorem eval_cnot_apply {a b : Fin 4} (hab : a ≠ b) (ψ : Qubits 4) (y
       ψ.ofLp (Function.update y b (y b ^^ y a)) := by
   let emb : Fin 2 ↪ Fin 4 := ⟨fun i => if i = 0 then a else b, fun i j h => by
     fin_cases i <;> fin_cases j <;> simp_all [hab.symm]⟩
-  let f : (Fin 4 → Bool) → (Fin 4 → Bool) := fun x => Function.update x b (x b ^^ x a)
-  have hf : Function.Involutive f := fun x => funext fun q => by
-    by_cases hqb : q = b
-    · rw [hqb]
-      simp only [f, Function.update_self, Function.update_of_ne hab]
-      cases x a <;> cases x b <;> rfl
-    · simp only [f, Function.update_of_ne hqb]
+  have hf : Function.Involutive (fun x : Fin 4 → Bool => Function.update x b (x b ^^ x a)) :=
+    fun x => funext fun q => by
+      by_cases hqb : q = b
+      · rw [hqb]
+        simp only [Function.update_self, Function.update_of_ne hab]
+        cases x a <;> cases x b <;> rfl
+      · simp only [Function.update_of_ne hqb]
   refine PlacedGate.eval_apply_of_involutive _ hf (fun x => ?_) ψ y
-  change (PlacedGate.mk 2 (Gate.ofPerm _) emb).eval (ket x) = ket (f x)
-  rw [PlacedGate.eval_ofPerm_ket]
-  congr 1
-  funext q
-  have h0 : emb 0 = a := rfl
-  have h1 : emb 1 = b := rfl
-  by_cases hqb : q = b
-  · rw [hqb, ← h1, splitEquiv_symm_apply_wire]
-    change Function.update (x ∘ emb) 1 ((x ∘ emb) 1 ^^ (x ∘ emb) 0) 1 = f x (emb 1)
-    simp only [f, Function.comp_apply, Function.update_self, h0, h1]
-  · by_cases hqa : q = a
-    · rw [hqa, ← h0, splitEquiv_symm_apply_wire]
-      change Function.update (x ∘ emb) 1 ((x ∘ emb) 1 ^^ (x ∘ emb) 0) 0 = f x (emb 0)
-      simp only [f, Function.comp_apply, h0, Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1),
-        Function.update_of_ne hab]
-    · have hnot : ¬ ∃ i : Fin 2, emb i = q := by
-        rintro ⟨i, hi⟩
-        fin_cases i
-        · exact hqa hi.symm
-        · exact hqb hi.symm
-      rw [splitEquiv_symm_apply_of_not emb _ _ q hnot]
-      simp [f, hqb]
+  exact PlacedGate.eval_ofPerm_ket_of_update _ emb 1 (fun z => z 1 ^^ z 0) (fun _ => rfl) x
 
 private theorem bellPairCircuit_eval :
     bellPairCircuit.toCircuit.eval (piProdState plusZeroProd) = bellPair4 := by
@@ -479,65 +307,52 @@ private theorem bellPairCircuit_eval :
   simp only [piProdState_apply, bellPair4, Fin.prod_univ_four, plusZeroProd, Function.update]
   cases y 0 <;> cases y 1 <;> cases y 2 <;> cases y 3 <;> simp [hsqrt]
 
-private theorem code422Proj_fixes_bellPair4 :
-    code422Proj *ᵥ (reindexVec (qubitConfigEquiv 4) bellPair4).ofLp =
+private theorem fourQubitProjector_fixes_bellPair4 :
+    fourQubitProjector *ᵥ (reindexVec (qubitConfigEquiv 4) bellPair4).ofLp =
       (reindexVec (qubitConfigEquiv 4) bellPair4).ofLp := by
-  ext x
-  rw [code422Proj_mulVec_apply]
   have hval (z : QuditConfig 4 2) : (reindexVec (qubitConfigEquiv 4) bellPair4).ofLp z =
       if z 0 = z 1 ∧ z 2 = z 3 then (2 : ℂ)⁻¹ else 0 := by
     change (if finTwoEquiv (z 0) = finTwoEquiv (z 1) ∧ finTwoEquiv (z 2) = finTwoEquiv (z 3) then
       (2 : ℂ)⁻¹ else 0) = _
     simp only [EmbeddingLike.apply_eq_iff_eq]
-  rw [hval x, hval (flip4 x)]
-  simp only [Fin.sum_univ_four, flip4]
-  have haux : ∀ a b c d : Fin 2,
-      (if a + b + c + d = 0 then
-          (2 : ℂ)⁻¹ *
-            ((if a = b ∧ c = d then (2 : ℂ)⁻¹ else 0) +
-              if a + 1 = b + 1 ∧ c + 1 = d + 1 then (2 : ℂ)⁻¹ else 0)
-        else 0) =
-      if a = b ∧ c = d then (2 : ℂ)⁻¹ else 0 := fun a b c d => by
-    fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> norm_num
-  exact haux (x 0) (x 1) (x 2) (x 3)
+  rw [fourQubitProjector_mulVec_eq_self_iff]
+  refine ⟨fun x => ?_, fun x hx => ?_⟩
+  · simp only [hval, add_left_inj]
+  · rw [hval, ite_eq_right]
+    rintro ⟨h01, h23⟩
+    apply hx
+    rw [Fin.sum_univ_four, h01, h23]
+    generalize x 1 = a
+    generalize x 3 = b
+    fin_cases a <;> fin_cases b <;> decide
 
-private theorem code422Proj_fixes_ghz4 :
-    code422Proj *ᵥ (reindexVec (qubitConfigEquiv 4) (ghzState 4)).ofLp =
+private theorem fourQubitProjector_fixes_ghz4 :
+    fourQubitProjector *ᵥ (reindexVec (qubitConfigEquiv 4) (ghzState 4)).ofLp =
       (reindexVec (qubitConfigEquiv 4) (ghzState 4)).ofLp := by
   have hft0 (b : Fin 2) : finTwoEquiv b = false ↔ b = 0 := by fin_cases b <;> decide
   have hft1 (b : Fin 2) : finTwoEquiv b = true ↔ b = 1 := by fin_cases b <;> decide
-  ext x
-  rw [code422Proj_mulVec_apply]
   have hval (z : QuditConfig 4 2) : (reindexVec (qubitConfigEquiv 4) (ghzState 4)).ofLp z =
-      if (z 0 = 0 ∧ z 1 = 0 ∧ z 2 = 0 ∧ z 3 = 0) ∨ (z 0 = 1 ∧ z 1 = 1 ∧ z 2 = 1 ∧ z 3 = 1) then
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ)
-      else 0 := by
-    have h0 : (qubitConfigEquiv 4).symm z = (fun _ => false) ↔
-        z 0 = 0 ∧ z 1 = 0 ∧ z 2 = 0 ∧ z 3 = 0 := by
-      rw [funext_iff]
-      exact ⟨fun h => ⟨(hft0 _).1 (h 0), (hft0 _).1 (h 1), (hft0 _).1 (h 2), (hft0 _).1 (h 3)⟩,
-        fun ⟨a, b, c, d⟩ i => by fin_cases i <;> exact (hft0 _).2 ‹_›⟩
-    have h1 : (qubitConfigEquiv 4).symm z = (fun _ => true) ↔
-        z 0 = 1 ∧ z 1 = 1 ∧ z 2 = 1 ∧ z 3 = 1 := by
-      rw [funext_iff]
-      exact ⟨fun h => ⟨(hft1 _).1 (h 0), (hft1 _).1 (h 1), (hft1 _).1 (h 2), (hft1 _).1 (h 3)⟩,
-        fun ⟨a, b, c, d⟩ i => by fin_cases i <;> exact (hft1 _).2 ‹_›⟩
+      if z = (fun _ => 0) ∨ z = (fun _ => 1) then (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else 0 := by
+    have h0 : (qubitConfigEquiv 4).symm z = (fun _ => false) ↔ z = (fun _ => 0) := by
+      simp only [funext_iff]
+      exact forall_congr' fun i => hft0 (z i)
+    have h1 : (qubitConfigEquiv 4).symm z = (fun _ => true) ↔ z = (fun _ => 1) := by
+      simp only [funext_iff]
+      exact forall_congr' fun i => hft1 (z i)
     rw [reindexVec_apply, ghzState_apply, if_congr (or_congr h0 h1) rfl rfl]
-  rw [hval x, hval (flip4 x)]
-  simp only [Fin.sum_univ_four, flip4]
-  have haux : ∀ a b c d : Fin 2,
-      (if a + b + c + d = 0 then
-          (2 : ℂ)⁻¹ *
-            ((if (a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0) ∨ (a = 1 ∧ b = 1 ∧ c = 1 ∧ d = 1) then
-                (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else 0) +
-              if (a + 1 = 0 ∧ b + 1 = 0 ∧ c + 1 = 0 ∧ d + 1 = 0) ∨
-                  (a + 1 = 1 ∧ b + 1 = 1 ∧ c + 1 = 1 ∧ d + 1 = 1) then
-                (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else 0)
-        else 0) =
-      if (a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0) ∨ (a = 1 ∧ b = 1 ∧ c = 1 ∧ d = 1) then
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) else 0 := fun a b c d => by
-    fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp <;> ring
-  exact haux (x 0) (x 1) (x 2) (x 3)
+  rw [fourQubitProjector_mulVec_eq_self_iff]
+  refine ⟨fun x => ?_, fun x hx => ?_⟩
+  · simp only [hval]
+    refine if_congr ?_ rfl rfl
+    have h0 : (fun i : Fin 4 => x i + 1) = (fun _ => 0) ↔ x = (fun _ => 1) := by
+      simp only [funext_iff]
+      exact forall_congr' fun i => by generalize x i = b; fin_cases b <;> decide
+    have h1 : (fun i : Fin 4 => x i + 1) = (fun _ => 1) ↔ x = (fun _ => 0) := by
+      simp only [funext_iff]
+      exact forall_congr' fun i => by generalize x i = b; fin_cases b <;> decide
+    rw [h0, h1, or_comm]
+  · rw [hval, ite_eq_right]
+    rintro (rfl | rfl) <;> exact hx (by decide)
 
 private theorem singleQubitOp_pauliZ_mulVec_4 (i : Fin 4) (v : (Fin 4 → Bool) → ℂ)
     (y : Fin 4 → Bool) :
@@ -623,9 +438,9 @@ example (C₂ : LayeredLocalCircuit (SimpleGraph.pathGraph 4) 1)
         (singleQubitOp (0 : Fin 4) pauliZ * singleQubitOp (3 : Fin 4) pauliZ) := by
     rw [expectVal_bellPair4_Z0Z3, expectVal_ghz4_Z0Z3]
     exact zero_ne_one
-  have hlb := code_state_bipartite_depth_lb code422Proj_hasDistance ext bellPairCircuit C₂
-    norm_plusZeroProd hφ₂ code422Proj_fixes_bellPair4 code422Proj_fixes_ghz4 hanc hanc
-    (bellPairCircuit_eval.trans (htensor bellPair4).symm)
+  have hlb := code_state_bipartite_depth_lb fourQubitProjector_hasDistance ext bellPairCircuit C₂
+    norm_plusZeroProd hφ₂ fourQubitProjector_fixes_bellPair4 fourQubitProjector_fixes_ghz4 hanc
+    hanc (bellPairCircuit_eval.trans (htensor bellPair4).symm)
     (hprep₂.trans (htensor (ghzState 4)).symm)
     (by decide : ({(0 : Fin 4)} : Finset (Fin 4)).card < 2)
     (by decide : ({(3 : Fin 4)} : Finset (Fin 4)).card < 2)
