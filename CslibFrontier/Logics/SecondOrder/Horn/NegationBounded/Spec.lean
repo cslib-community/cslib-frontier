@@ -192,7 +192,8 @@ theorem mem_sizedGraph_Clique_iff {v : ℕ} (G : SimpleGraph (Fin v)) (k : Fin (
       rfl
     rw [hset, Set.ncard_coe_finset, Fin.card_filter_val_lt,
       min_eq_right (Nat.le_of_lt_succ k.isLt)]
-  rw [FO.sizedGraph.mem_Clique, hsize_card]
+  rw [FO.sizedGraph.mem_Clique]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj, hsize_card]
   constructor
   · rintro ⟨s, hcard, hpair⟩
     classical

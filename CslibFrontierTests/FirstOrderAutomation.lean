@@ -371,6 +371,7 @@ example : Reduces IndependentSet.{0} Clique.{0} := by
 example : QFReduces Clique.{0} VertexCover.{0} := by
   fo_reduction (complementSize.comp complementEdges) [mem_Clique, mem_VertexCover]
   intro M _
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   let e : (Unit × Unit → M) ≃ M :=
     { toFun := fun f => f ((), ())
       invFun := fun x _ => x

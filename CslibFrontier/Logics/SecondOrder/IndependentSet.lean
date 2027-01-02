@@ -118,11 +118,11 @@ private theorem realize_independentSetMatrix (R : ∀ i, Set (Fin (independentSe
 target size. -/
 theorem realize_independentSetSentence [Finite M] :
     independentSetSentence.Realize M ↔ ∃ s : Set M,
-      s.ncard = {x : M | RelMap sizedGraph.size ![x]}.ncard ∧
+      s.encard = {x : M | RelMap sizedGraph.size ![x]}.encard ∧
         s.Pairwise fun x y => ¬RelMap sizedGraph.adj ![x, y] := by
   change (∃ R : ∀ i, Set (Fin (independentSetArity i) → M),
     letI := varLanguage.structure R; M ⊨ independentSetMatrix) ↔ _
-  simp only [realize_independentSetMatrix]
+  simp only [realize_independentSetMatrix, ← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   constructor
   · rintro ⟨R, h₁, h₂, h₃, h₄, h₅, h₆⟩
     refine ⟨{x | ![x] ∈ R 0}, ?_, fun x hx y hy hxy => h₆ x y hx hy hxy⟩

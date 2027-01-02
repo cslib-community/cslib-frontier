@@ -99,7 +99,7 @@ theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
     congr 1
     ext x
     exact Copies.relMap_copies_one _ x
-  simp only [mem_IndependentSet]
+  simp only [mem_IndependentSet, ← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   have := Fintype.ofFinite J
   constructor
   · rintro ⟨S, hS, hind⟩
@@ -322,6 +322,7 @@ theorem mem_independentSet_iff_satisfiable [Finite M] [Nontrivial M] :
     (Bundled.of (independentSetInterpretation.Model M) : Bundled.{w} sizedGraph.Structure) ∈
       sizedGraph.IndependentSet ↔ Satisfiable M := by
   rw [sizedGraph.mem_IndependentSet]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   change (∃ s : Set (independentSetInterpretation.Model M), _ ∧ _) ↔ _
   constructor
   · rintro ⟨s, hs, hind⟩

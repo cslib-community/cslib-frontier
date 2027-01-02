@@ -34,7 +34,7 @@ unordered finite graphs (not ordered graphs).
 * `Cslib.Logic.FO.FiniteVariable.instExQuantTagModTwoQuant`,
   `Cslib.Logic.FO.FiniteVariable.instQuantifierModTwoQuant`,
   `Cslib.Logic.FO.FiniteVariable.instLawfulExQuantModTwoQuant`: extensional semantics of
-  `ModTwoQuant` on arbitrary domains.
+  `ModTwoQuant` on finite domains.
 
 ## Main results
 
@@ -83,10 +83,10 @@ inductive ModTwoQuant : Type
 instance instExQuantTagModTwoQuant : ExQuantTag ModTwoQuant where
   exQuant := .ex
 
-/-- Extensional semantics of `ModTwoQuant` on any domain `M`
+/-- Extensional semantics of `ModTwoQuant` on any finite domain `M`
 (`modTwo p ↔ Odd (Nat.card {c // p c})`, which reduces to `Odd #(Finset.univ.filter ...)` on
-finite types). -/
-instance instQuantifierModTwoQuant (M : Type*) : Quantifier ModTwoQuant M where
+`Fintype`s). Restricted to `[Finite M]` because `Nat.card` returns `0` on infinite types. -/
+instance instQuantifierModTwoQuant (M : Type*) [Finite M] : Quantifier ModTwoQuant M where
   eval
     | .ex, p => ∃ c, p c
     | .modTwo, p => Odd (Nat.card {c : M // p c})
@@ -97,8 +97,8 @@ instance instQuantifierModTwoQuant (M : Type*) : Quantifier ModTwoQuant M where
       change Odd (Nat.card {c : M // p c}) ↔ Odd (Nat.card {c : M // p' c})
       rw [Nat.card_congr (Equiv.subtypeEquivRight h)]
 
-/-- Lawfulness of the existential tag `ModTwoQuant.ex`. -/
-instance instLawfulExQuantModTwoQuant (M : Type*) : LawfulExQuant ModTwoQuant M where
+/-- Lawfulness of the existential tag `ModTwoQuant.ex` on finite domains. -/
+instance instLawfulExQuantModTwoQuant (M : Type*) [Finite M] : LawfulExQuant ModTwoQuant M where
   eval_exQuant _ := Iff.rfl
 
 /-! ### Apex-plus-matching separating family `apexMatchGraph` -/
@@ -118,6 +118,11 @@ private def apexMatchGraph (n s e : ℕ) : SimpleGraph (Fin n) where
     · exact ⟨hne.symm, Or.inl h⟩
     · exact ⟨hne.symm, Or.inr (Or.inr ⟨hy, hx, heq.symm⟩)⟩⟩
   loopless := ⟨fun _ ⟨h, _⟩ => h rfl⟩
+
+private instance (n s e : ℕ) : DecidableRel (apexMatchGraph n s e).Adj :=
+  fun _ _ => by
+    unfold apexMatchGraph
+    infer_instance
 
 /-- The mate of a `K₂`-pair vertex in `apexMatchGraph n s e` (identity outside
 `[s, s + 2 * e)`). -/
@@ -210,7 +215,6 @@ private def mkApexClique {k n s e : ℕ} (hn : s + 2 * e + (k - 2) = n) (j : Fin
   insert (⟨s + 2 * j.val, by omega⟩ : Fin n)
     (insert (⟨s + 2 * j.val + 1, by omega⟩ : Fin n) (apexSet n s e))
 
-open Classical in
 private theorem mkApexClique_mem {k n s e : ℕ} (hk : 2 ≤ k) (hn : s + 2 * e + (k - 2) = n)
     (j : Fin e) :
     mkApexClique hn j ∈ (apexMatchGraph n s e).cliqueFinset k := by
@@ -248,7 +252,6 @@ private theorem mkApexClique_mem {k n s e : ℕ} (hk : 2 ≤ k) (hn : s + 2 * e 
     have hAcard := card_apexSet hn
     finset_card
 
-open Classical in
 private theorem exists_eq_mkApexClique {k n s e : ℕ} (hk : 2 ≤ k)
     (hn : s + 2 * e + (k - 2) = n) {C : Finset (Fin n)}
     (hC : C ∈ (apexMatchGraph n s e).cliqueFinset k) :
@@ -300,7 +303,6 @@ private theorem exists_eq_mkApexClique {k n s e : ℕ} (hk : 2 ≤ k)
   ext z
   simp [mkApexClique, pairJ, A]
 
-open Classical in
 /-- Exact `k`-clique count of `apexMatchGraph n s e`: when `2 ≤ k` and `s + 2 * e + (k - 2) = n`,
 the `k`-cliques are precisely the `e` unions of one `K₂` pair with all `k - 2` universal apexes. -/
 private theorem card_cliqueFinset_apexMatchGraph {k n s e : ℕ} (hk : 2 ≤ k)
@@ -1050,14 +1052,14 @@ private theorem realize_foModTwo_apexMatch_iff {n r s₁ e₁ s₂ e₂ v : ℕ}
 
 end FoModTwoTransfer
 
-open Classical in
 /-- **Unordered `FO + MOD_2` undefinability of `k`-clique count parity (`#K_k mod 2`, `k ≥ 2`)**:
 for every `k ≥ 2`, `v : ℕ`, and `v`-variable `FO + MOD_2` formula `φ` over unordered graphs, there
 exist equal-size finite graphs `G, H` on `Fin n` with `#K_k(G)` odd and `#K_k(H)` even on which
 `φ` agrees. -/
 theorem exists_foModTwo_equiv_odd_even_cliqueCount {k v : ℕ} (hk : 2 ≤ k)
     (φ : GenFormula ModTwoQuant Language.graph v) :
-    ∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n)),
+    ∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n))
+      (_ : DecidableRel G.Adj) (_ : DecidableRel H.Adj),
       Odd #(G.cliqueFinset k) ∧
       Even #(H.cliqueFinset k) ∧
       ((letI := G.structure; φ.Realize (fun _ => (⟨0, hn⟩ : Fin n))) ↔
@@ -1098,7 +1100,7 @@ theorem exists_foModTwo_equiv_odd_even_cliqueCount {k v : ℕ} (hk : 2 ≤ k)
     omega
   have hparams : ApexMatchParams n r s₁ e₁ s₂ e₂ :=
     ⟨by omega, by omega, by omega, by omega, by omega, by omega⟩
-  exact ⟨n, hn, G, H, hGodd, hHeven,
+  exact ⟨n, hn, G, H, inferInstance, inferInstance, hGodd, hHeven,
     realize_foModTwo_apexMatch_iff hparams φ (fun _ => z₀) (fun _ => z₀) hm0 hbud0⟩
 
 end Cslib.Logic.FO.FiniteVariable

@@ -582,7 +582,6 @@ theorem zqCfiGraph_adj_witness :
       ¬ (zqCfiGraph 3 3 0).Adj (zeroVert 3 3 0) (zeroVert 3 3 0) :=
   ⟨⟨by decide, by simp only [Pi.zero_apply, add_zero]⟩, (zqCfiGraph 3 3 0).loopless.irrefl _⟩
 
-open Classical in
 /-- Exact `2`-clique count at `k = 2, q = 2`: `2 ^ 0 = 1` vs `0`, and `3`-clique counts at
 `(k, q) = (3, 3)` (`3` vs `0`) and `(3, 2)` (`2` vs `0`). -/
 theorem zqCfiGraph_clique_counts :
@@ -635,18 +634,19 @@ theorem freeVars_hasEdgeInfinitary : hasEdgeInfinitary.freeVars = ∅ := by
   · exact h0 rfl
   · exact h1 rfl
 
-open Classical in
 /-- Concrete `C^2_{∞ω}` witness at `k = 3, m = 3` (`#K₃ = 4 ≡ 1 (mod 3)` vs `0`) transferring
 `hasEdgeInfinitary`, and `C^1_{∞ω}` witness at `k = 2, m = 2` (`#K₂ = 1` vs `0`) transferring
 `evenCardInfinitary`. -/
 theorem infinitaryCounting_sentence_transfer :
-    (∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n)),
+    (∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n))
+      (_ : DecidableRel G₀.Adj) (_ : DecidableRel G₁.Adj),
       #(G₀.cliqueFinset 3) = 4 ∧
       #(G₀.cliqueFinset 3) % 3 = 1 ∧
       #(G₁.cliqueFinset 3) = 0 ∧
       ((letI := G₀.structure; hasEdgeInfinitary.Realize (fun _ => (⟨0, hn⟩ : Fin n))) ↔
        (letI := G₁.structure; hasEdgeInfinitary.Realize (fun _ => (⟨0, hn⟩ : Fin n))))) ∧
-    (∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n)),
+    (∃ (n : ℕ) (hn : 0 < n) (G₀ G₁ : SimpleGraph (Fin n))
+      (_ : DecidableRel G₀.Adj) (_ : DecidableRel G₁.Adj),
       #(G₀.cliqueFinset 2) = 1 ∧
       #(G₀.cliqueFinset 2) % 2 = 1 ∧
       #(G₁.cliqueFinset 2) = 0 ∧
@@ -657,12 +657,12 @@ theorem infinitaryCounting_sentence_transfer :
           (evenCardInfinitary Language.graph : InfinitaryCountingFormula.{0, 0, 0} Language.graph 1)
             |>.Realize (fun _ => (⟨0, hn⟩ : Fin n))))) := by
   constructor
-  · obtain ⟨n, hn, G₀, G₁, h0, hmod, h1, _, hsent⟩ :=
+  · obtain ⟨n, hn, G₀, G₁, d₀, d₁, h0, hmod, h1, _, hsent⟩ :=
       exists_infinitaryCounting_equiv_cliqueCount_mod.{0} (k := 3) (m := 3) (by omega) (by omega)
-    exact ⟨n, hn, G₀, G₁, h0, hmod, h1, hsent hasEdgeInfinitary freeVars_hasEdgeInfinitary⟩
-  · obtain ⟨n, hn, G₀, G₁, h0, hmod, h1, _, hsent⟩ :=
+    exact ⟨n, hn, G₀, G₁, d₀, d₁, h0, hmod, h1, hsent hasEdgeInfinitary freeVars_hasEdgeInfinitary⟩
+  · obtain ⟨n, hn, G₀, G₁, d₀, d₁, h0, hmod, h1, _, hsent⟩ :=
       exists_infinitaryCounting_equiv_cliqueCount_mod.{0} (k := 2) (m := 2) le_rfl le_rfl
-    exact ⟨n, hn, G₀, G₁, h0, hmod, h1,
+    exact ⟨n, hn, G₀, G₁, d₀, d₁, h0, hmod, h1,
       hsent (evenCardInfinitary Language.graph) (freeVars_evenCardInfinitary Language.graph)⟩
 
 /-! ### 3. Unordered `FO + MOD_2` sentence and `k`-clique count parity undefinability tests -/
@@ -718,15 +718,16 @@ theorem oddNonIsolatedSentence_top_witness :
       have hodd := (realize_oddNonIsolatedSentence_top (n := 2) le_rfl).1 h
       exact (by decide : ¬ Odd 2) hodd⟩
 
-open Classical in
 /-- Concrete unordered `FO + MOD_2` `k`-clique count parity (`#K_k mod 2`) undefinability
 instantiations at `k = 2` and `k = 3` on `oddNonIsolatedSentence`. -/
 theorem foModTwo_clique_parity_witnesses :
-    (∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n)),
+    (∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n))
+      (_ : DecidableRel G.Adj) (_ : DecidableRel H.Adj),
       Odd #(G.cliqueFinset 2) ∧ Even #(H.cliqueFinset 2) ∧
       ((letI := G.structure; oddNonIsolatedSentence.Realize (fun _ => (⟨0, hn⟩ : Fin n))) ↔
        (letI := H.structure; oddNonIsolatedSentence.Realize (fun _ => (⟨0, hn⟩ : Fin n))))) ∧
-    (∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n)),
+    (∃ (n : ℕ) (hn : 0 < n) (G H : SimpleGraph (Fin n))
+      (_ : DecidableRel G.Adj) (_ : DecidableRel H.Adj),
       Odd #(G.cliqueFinset 3) ∧ Even #(H.cliqueFinset 3) ∧
       ((letI := G.structure; oddNonIsolatedSentence.Realize (fun _ => (⟨0, hn⟩ : Fin n))) ↔
        (letI := H.structure; oddNonIsolatedSentence.Realize (fun _ => (⟨0, hn⟩ : Fin n))))) :=

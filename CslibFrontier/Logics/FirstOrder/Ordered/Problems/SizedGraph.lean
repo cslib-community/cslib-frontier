@@ -209,6 +209,7 @@ theorem mem_Clique_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_Clique
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.Clique, Bundled.of]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
     (relMap_complementEdges_size M), exists_ncard_image_iff, mem_IndependentSet]
   refine exists_congr fun s => and_congr_right fun _ => ?_
@@ -224,6 +225,7 @@ theorem mem_IndependentSet_complementEdgesInterpretation
   refine (complementEdgesInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}
     (relMap_complementEdges_size M), exists_ncard_image_iff, mem_Clique]
   refine exists_congr fun s => and_congr_right fun _ => ?_
@@ -287,6 +289,7 @@ theorem mem_VertexCover_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_VertexCover
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.VertexCover, Bundled.of]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
     (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_IndependentSet]
@@ -303,6 +306,7 @@ theorem mem_IndependentSet_complementSizeInterpretation
   refine (complementSizeInterpretation.mem_of_isoClosed FO.sizedGraph.isoClosed_IndependentSet
     (by decide) M).symm.trans ?_
   dsimp [FO.sizedGraph.IndependentSet, Bundled.of]
+  simp only [← (Set.toFinite _).cast_ncard_eq, Nat.cast_inj]
   rw [ncard_size_eq_of_iff M _ {x : M | RelMap FO.sizedGraph.size ![x]}ᶜ
     (relMap_complementSize_size M), exists_ncard_image_iff, compl_surjective.exists,
     mem_VertexCover]

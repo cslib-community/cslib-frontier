@@ -37,7 +37,7 @@ Umbrella module re-exporting two classical finite-model-theory undefinability lo
 * `Cslib.Logic.FO.FiniteVariable.instExQuantTagModTwoQuant`,
   `Cslib.Logic.FO.FiniteVariable.instQuantifierModTwoQuant`,
   `Cslib.Logic.FO.FiniteVariable.instLawfulExQuantModTwoQuant`: extensional semantics of
-  `ModTwoQuant` on arbitrary domains.
+  `ModTwoQuant` on finite domains.
 
 ## Main results
 
