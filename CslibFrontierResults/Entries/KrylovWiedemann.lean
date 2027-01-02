@@ -46,4 +46,4 @@ register_result "adaptive-krylov-sparse-linear-solving-wordram" where
     a solution (status = 1) or a nonzero kernel vector (status = 2). The module also includes \
     projectedKrylovStepProgram, a deterministic step based on the scalar recurrence in \
     Wiedemann (1986) with Berlekamp–Massey synthesis. The caller supplies the projection vector. \
-    Formalizing the randomized solver remains open (#13029)."
+    Formalizing the randomized solver is outside this entry."

@@ -28,8 +28,7 @@ simulator per-call query bound (`simPrefixFreeMD_queryBounded`).
   `P`-call**, ignoring private uniform draws).
 * **Citation status (unregistered step):** `[CoronDodisMalinaudPuniya2005]` is cited as background
   from Crossref/OpenAlex bibliographic metadata only; the primary PDF was not inspected locally, so
-  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted
-  (tracking issue `#5293`).
+  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted.
 
 ## Main definitions
 

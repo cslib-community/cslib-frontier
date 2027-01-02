@@ -44,7 +44,7 @@ register_result "logcfl-unambiguous-auxiliary-pushdown" where
     CountingAuxPDA with a polynomial total, underflow-free all-branches halting clock \
     (acceptCount ∈ {0, 1}). On bitstrings (encBits), equivalence with logspace-uniform SAC¹ is \
     proved separately in VenkateswaranSAC1.LogCFL_eq_LogspaceUniformSAC_one, while equivalence \
-    with logspace reducibility to context-free languages remains tracked in #7920. The \
+    with logspace reducibility to context-free languages is not formalized here. The \
     companion complement-closure corollaries coUAuxPDA_eq_UAuxPDA and compl_mem_LogCFL_iff go \
     beyond the named PavanVinodchandran2026 §2 statement (with LogCFL = coLogCFL classically \
     due to BorodinCookDymondRuzzoTompa1989)."
