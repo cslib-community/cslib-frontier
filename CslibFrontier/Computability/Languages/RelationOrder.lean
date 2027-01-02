@@ -117,8 +117,10 @@ theorem exists_wordRelations_succ_subset {ι : Type u} [Finite ι] (x : ℕ → 
 Chapter 6, §7.8, Theorem 7.8, p. 405): the strict part of the relation quasi-ordering `≼_r` on
 finite sets of words is well-founded, i.e. there is no infinite strictly descending chain
 `X₀ ≻_r X₁ ≻_r ⋯`. The reverse half of Theorem 7.8 (no infinite strictly ascending chain) is not
-covered. The source takes `X ⊆ Σ⁺` over a finite alphabet; here the words and the alphabet are
-arbitrary. -/
+covered. The source defines `≼_r` on `Fin(Σ*)` (§7.1, p. 391), which already admits the empty
+word, and Theorem 7.8 uses that quasi-order; the restriction to nonempty words appears only in the
+ordered-set preliminaries on p. 341. The only generalization here is to arbitrary alphabets (the
+source takes `Σ` finite). -/
 theorem wellFounded_relationsLT :
     WellFounded fun X Y : Finset (FreeMonoid β) => RelationsLE X Y ∧ ¬ RelationsLE Y X := by
   rw [wellFounded_iff_isEmpty_descending_chain]

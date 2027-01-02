@@ -101,4 +101,7 @@ register_result "relation-order-well-founded" where
     there is no infinite strictly descending chain, by the Noetherian argument from Theorem 7.5 \
     (exists_finite_equivalent_subsystem). The ascending half (no infinite strictly ascending \
     chain) is NOT covered: it does not follow by the same argument and the chapter gives no \
-    proof. Lean allows arbitrary alphabets and the empty word in X (the source: X ⊆ Σ⁺, Σ finite)."
+    proof. The source defines ≼_r on Fin(Σ*) (Section 7.1, p. 391), which already admits the \
+    empty word, and Theorem 7.8 uses that quasi-order; the restriction to nonempty words \
+    (X ⊆ Σ⁺) appears only in the ordered-set preliminaries on p. 341. The only generalization is \
+    to arbitrary alphabets (the source takes Σ finite)."
