@@ -34,8 +34,7 @@ theorem exists_uniformNOR {n s : CircuitFlipInstance → ℕ}
     (hs : ComputableInPolyTime s encCircuitFlip encUnary)
     (hscore : ∀ inst, inst.outputWidth ≤ s inst) :
     ∃ code : CircuitFlipInstance → List (ℕ × ℕ) × List ℕ,
-      ComputableInPolyTime code encCircuitFlip
-        (encProd (encList (encProd encNat encNat)) (encList encNat)) ∧
+      ComputableInPolyTime code encCircuitFlip Boolean.FixedPortNOR.encCode ∧
       ∀ inst,
         (code inst).2 = (List.range'
           (n inst + 2 + ((code inst).1.length - 2 * (s inst + n inst)))

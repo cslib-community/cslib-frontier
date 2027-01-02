@@ -118,21 +118,26 @@ example : CircuitFlip emptyCircuit [] := by
   change i < 0 at hi
   omega
 
--- Zero original inputs and score bits: only the two copies of the dummy word are tapped.
+-- With zero native inputs and score bits, compilation still reads each dummy input once.
 example :
-    ∃ (k : ℕ) (p : Program Boolean.FixedPortNOR.signature 4 k) (taps : List (Fin k)),
+    ∃ (rows : List (ℕ × ℕ)) (k : ℕ) (p : Program Boolean.FixedPortNOR.signature 4 k)
+      (taps : List (Fin k)),
+      p.code = rows.map (fun r => ((), [r.1, r.2])) ∧
+      rows.flatMap (fun r => [r.1, r.2].filter (· < 2)) = [0, 1] ∧
       taps.map (p.eval Boolean.FixedPortNOR.interpretation
         (Boolean.FixedPortNOR.pin (fun i : Fin 2 => i == 1))) = [false, true, false, true] := by
   have hn := ComputableInPolyTime.unary_add'
     (encCircuitFlip_inputWidth_polyTime ComputableInPolyTime.id') (.const 2)
   have hs := encCircuitFlip_outputWidth_polyTime ComputableInPolyTime.id'
-  obtain ⟨_, _, hnet⟩ := CircuitFlip.exists_uniformNOR hn hs (fun _ => le_rfl)
-  obtain ⟨_, k, p, taps, _, _, _, _, hsem⟩ := hnet emptyCircuit
+  obtain ⟨code, _, hnet⟩ := CircuitFlip.exists_uniformNOR hn hs (fun _ => le_rfl)
+  obtain ⟨_, k, p, taps, hcode, _, hreads, _, hsem⟩ := hnet emptyCircuit
   obtain ⟨score, hlen, _, heval⟩ := hsem (fun i => i == 1)
   have hscore : score = [] := List.length_eq_zero_iff.mp hlen
   have hmove : CircuitFlip.improve (emptyCircuit, []) = [] :=
     List.length_eq_zero_iff.mp (CircuitFlip.length_improve _)
-  refine ⟨k, p, taps, ?_⟩
+  have hraw := (Boolean.FixedPortNOR.primaryReads_eq_code p).symm
+  rw [hcode, hreads, List.flatMap_map] at hraw
+  refine ⟨(code emptyCircuit).1, k, p, taps, hcode, hraw, ?_⟩
   change taps.map (p.eval Boolean.FixedPortNOR.interpretation
     (Boolean.FixedPortNOR.pin (fun i : Fin 2 => i == 1))) =
       score.reverse ++ (score.map Bool.not).reverse ++

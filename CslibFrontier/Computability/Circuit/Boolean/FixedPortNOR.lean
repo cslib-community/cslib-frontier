@@ -36,6 +36,12 @@ abbrev signature : Signature where
   Op := Unit
   Arity _ := 2
 
+open Turing.MultiTapeTM in
+/-- Encode the framed list of predecessor pairs followed by the framed list of output
+addresses. Each wire number is encoded in binary. -/
+abbrev encCode : List (ℕ × ℕ) × List ℕ ↪ List Bool :=
+  encProd (encList (encProd encNat encNat)) (encList encNat)
+
 /-- The truth function at each NOR gate. -/
 def interpretation : Interpretation signature Bool :=
   fun _ a => !(a 0 || a 1)
@@ -80,6 +86,34 @@ private theorem readPrimary_zero {n k : ℕ} (i : Fin 2) :
 /-- All primary occurrences in execution order, retaining repeated occurrences if any. -/
 def primaryReads {n k : ℕ} (p : Program signature (n + 2) k) : List (Fin n) :=
   p.foldl (fun seen l => seen ++ (readPrimary (l.wires 0) ++ readPrimary (l.wires 1))) []
+
+private theorem readPrimary_map {n k : ℕ} (w : Wire (n + 2) k) :
+    (readPrimary w).map Fin.val = [w.toNat].filter (· < n) := by
+  cases w with
+  | input i =>
+    change (readPrimary (k := k) (.input i)).map Fin.val = [i.val].filter (· < n)
+    by_cases h : i.val < n <;> simp [readPrimary, h]
+  | gate j =>
+    change [] = [n + 2 + j.val].filter (· < n)
+    have h : ¬ n + 2 + j.val < n := by omega
+    simp [h]
+
+/-- The typed primary reads are precisely the raw predecessor addresses below `n`,
+with their order and multiplicities unchanged. -/
+theorem primaryReads_eq_code {n k : ℕ} (p : Program signature (n + 2) k) :
+    (primaryReads p).map Fin.val = p.code.flatMap (fun r => r.2.filter (· < n)) := by
+  induction p with
+  | empty => rfl
+  | gate p l ih =>
+    change ((primaryReads p ++
+      (readPrimary (l.wires 0) ++ readPrimary (l.wires 1))).map Fin.val) =
+        (Program.gate p l).code.flatMap (fun r => r.2.filter (· < n))
+    rw [Program.code_gate, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, List.map_append, List.map_append, ih, readPrimary_map, readPrimary_map]
+    congr 1
+    change _ = (List.ofFn fun i : Fin 2 => (l.wires i).toNat).filter (· < n)
+    simp only [List.ofFn_succ, List.ofFn_zero, Fin.succ_zero_eq_one]
+    exact (List.filter_append ..).symm
 
 /-- Each NOR reads two physically distinct wires. -/
 def DistinctPorts {n k : ℕ} (p : Program signature (n + 2) k) : Prop :=
@@ -834,7 +868,7 @@ private theorem pushCode_polyTime :
 
 private theorem lowerCode_polyTime :
     ComputableInPolyTime (fun p : ℕ × Cslib.Complexity.CircuitCode => lowerCode p.1 p.2)
-      encLowerInput (encProd encPairs encAddresses) := by
+      encLowerInput encCode := by
   let cap (x : ℕ × Cslib.Complexity.CircuitCode) := 3 * x.1 + 3 * x.2.1.length + 5
   let cost (x : ℕ × Cslib.Complexity.CircuitCode) := 38 * cap x + 19
   let budget (x : ℕ × Cslib.Complexity.CircuitCode) :=
@@ -927,7 +961,7 @@ theorem exists_uniformLowering {α : Type} {enc : α ↪ List Bool} {n m : α �
     (hn : ComputableInPolyTime n enc encUnary)
     (hc : ComputableInPolyTime (fun a => (c a).code) enc Boolean.encCode) :
     ∃ code : α → List (ℕ × ℕ) × List ℕ,
-      ComputableInPolyTime code enc (encProd (encList (encProd encNat encNat)) (encList encNat)) ∧
+      ComputableInPolyTime code enc encCode ∧
       ∀ a,
         (lower (c a)).code.1 = (code a).1.map (fun r => ((), [r.1, r.2])) ∧
         (lower (c a)).code.2 = (code a).2 ∧
@@ -1152,7 +1186,7 @@ private theorem attachTapCode_polyTime {α : Type} {enc : α ↪ List Bool}
     (hp : ComputableInPolyTime pairs enc encPairs)
     (ho : ComputableInPolyTime outputs enc encAddresses) :
     ComputableInPolyTime (fun x => attachTapCode (n x) (scoreWidth x) (pairs x) (outputs x))
-      enc (encProd encPairs encAddresses) := by
+      enc encCode := by
   have hrows {addresses : α → List ℕ} (ha : ComputableInPolyTime addresses enc encAddresses) :
       ComputableInPolyTime (fun x => invRows (n x) (addresses x)) enc encPairs :=
     mapWith ((snd encNat encNat).prod (fst encNat encNat)) hn ha
@@ -1186,7 +1220,7 @@ private abbrev encLowerWithTapsInput : ℕ × (ℕ × Cslib.Complexity.CircuitCo
 
 private theorem lowerCodeWithTaps_polyTime :
     ComputableInPolyTime (fun p : ℕ × (ℕ × Cslib.Complexity.CircuitCode) =>
-      lowerCodeWithTaps p.1 p.2.1 p.2.2) encLowerWithTapsInput (encProd encPairs encAddresses) := by
+      lowerCodeWithTaps p.1 p.2.1 p.2.2) encLowerWithTapsInput encCode := by
   have hn := fst encUnary encLowerInput
   have htail := snd encUnary encLowerInput
   have hcode := lowerCode_polyTime.comp (hn.prod htail.snd')
@@ -1314,7 +1348,7 @@ theorem exists_uniformTapLowering {α : Type} {enc : α ↪ List Bool} {n s : α
     (hn : ComputableInPolyTime n enc encUnary)
     (hc : ComputableInPolyTime (fun a => (c a).code) enc Boolean.encCode) :
     ∃ code : α → List (ℕ × ℕ) × List ℕ,
-      ComputableInPolyTime code enc (encProd (encList (encProd encNat encNat)) (encList encNat)) ∧
+      ComputableInPolyTime code enc encCode ∧
       ∀ a,
         (code a).2 = (List.range'
           (n a + 2 + ((code a).1.length - 2 * (s a + n a))) (2 * (s a + n a))).reverse ∧

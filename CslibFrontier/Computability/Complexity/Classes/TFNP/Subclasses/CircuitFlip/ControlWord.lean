@@ -153,8 +153,7 @@ theorem exists_uniformControlNOR {n : CircuitFlipInstance → ℕ}
     ∃ (c : (inst : CircuitFlipInstance) →
         Circuit Boolean.FixedPortNOR.signature (n inst + n inst + n inst + n inst + 2 + 2) 4)
       (code : CircuitFlipInstance → List (ℕ × ℕ) × List ℕ),
-      ComputableInPolyTime code encCircuitFlip
-        (encProd (encList (encProd encNat encNat)) (encList encNat)) ∧
+      ComputableInPolyTime code encCircuitFlip Boolean.FixedPortNOR.encCode ∧
       ∀ inst,
         (c inst).code.1 = (code inst).1.map (fun r => ((), [r.1, r.2])) ∧
         (c inst).code.2 = (code inst).2 ∧
