@@ -46,18 +46,12 @@ private theorem length_distinctHeadPositions (f : ℕ → ℤ) (n : ℕ) :
 is primitive recursive in the machine description, input, and clock. -/
 theorem primrec_simSpace :
     Primrec fun ((d, x, t) : Desc × List ℕ × ℕ) => simSpace d x t := by
-  have hstep : Primrec₂ fun (p : (Desc × List ℕ) × ℕ) (u : SCfg × List ℕ) =>
-      stepOut p.1.1 p.1.2 u :=
-    (primrec_stepOut.comp (Primrec.pair (Primrec.fst.comp Primrec.fst) Primrec.snd)).to₂
-  have hrun : Primrec fun p : (Desc × List ℕ) × ℕ => run p.1.1 p.1.2 p.2 :=
-    (Primrec.fst.comp (Primrec.nat_iterate Primrec.snd
-      (Primrec.pair (primrec_init.comp (Primrec.fst.comp Primrec.fst)) (Primrec.const []))
-      hstep)).of_eq fun _ => rfl
   have hclock : Primrec fun p : ((Desc × List ℕ × ℕ) × ℕ) × ℕ =>
-      ((p.1.1.1, p.1.1.2.1), p.2) :=
-    Primrec.pair (Primrec.pair (Primrec.fst.comp (Primrec.fst.comp Primrec.fst))
-      (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.fst)))) Primrec.snd
-  have htape := (Primrec.list_getD Tape.blank).comp (primrec_scfg_workTapes.comp (hrun.comp hclock))
+      (p.1.1.1, p.1.1.2.1, p.2) :=
+    Primrec.pair (Primrec.fst.comp (Primrec.fst.comp Primrec.fst))
+      (Primrec.pair (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.fst))) Primrec.snd)
+  have hcfg := Primrec.fst.comp (primrec_stepOut_iterate.comp hclock)
+  have htape := (Primrec.list_getD Tape.blank).comp (primrec_scfg_workTapes.comp hcfg)
     (Primrec.snd.comp Primrec.fst)
   have hhead : Primrec₂ fun (p : (Desc × List ℕ × ℕ) × ℕ) (j : ℕ) =>
       intEquivNatSumNat (headAt p.1.1 p.1.2.1 j p.2) :=
