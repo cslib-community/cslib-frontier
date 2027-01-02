@@ -147,7 +147,7 @@ example (α : I) (n : ℕ) :
       ((chsh.anchored (0 : I)).pow n).quantumValue ≤ 1 ∧
       ((chsh.anchored (1 : I)).pow n).quantumValue = 1 := by
   refine ⟨?_, ?_, ?_⟩
-  · simpa using quantumValue_anchored_pow_le chsh α 0
+  · exact (quantumValue_anchored_pow_le chsh α 0).trans_eq (by simp)
   · simpa using quantumValue_anchored_pow_le chsh (0 : I) n
   · have h1 : (chsh.anchored (1 : I)).quantumValue = 1 := by
       rw [quantumValue_anchored]
