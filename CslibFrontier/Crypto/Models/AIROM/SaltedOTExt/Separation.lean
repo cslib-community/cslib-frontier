@@ -40,7 +40,7 @@ namespace Cslib.Crypto.AIROM.SaltedOTExt
 
 open Cslib.Crypto.AIROM
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Majority-Bit Unsalted Preprocessing Adversaries -/
 
@@ -253,14 +253,13 @@ public theorem advantage_unsaltedCRMajAdversary_eq {msgLen S : ℕ} (hS : 1 ≤ 
 `3 / 16`, whereas every `(1, 0)`-`AI-ROM` adversary against `Salt = BitString 12` has advantage
 strictly below `1 / 8`. -/
 public theorem salted_vs_unsalted_cr_separation :
-    (∃ (hS : 1 ≤ 1),
-      (unsaltedCRMajAdversary (msgLen := 0) hS).IsQueryBounded 0 ∧
-      (Game.advantage (saltedCRRealGame (unsaltedCRMajAdversary (msgLen := 0) hS))
-        (saltedCRIdealGame (unsaltedCRMajAdversary (msgLen := 0) hS)) : ℝ) = 3 / 16) ∧
+    ((unsaltedCRMajAdversary (msgLen := 0) le_rfl).IsQueryBounded 0 ∧
+      (Game.advantage (saltedCRRealGame (unsaltedCRMajAdversary (msgLen := 0) le_rfl))
+        (saltedCRIdealGame (unsaltedCRMajAdversary (msgLen := 0) le_rfl)) : ℝ) = 3 / 16) ∧
     (∀ {State : Type} (A : SaltedCRAdversary (BitString 12) State 2 1 1 1),
       A.IsQueryBounded 0 →
       (Game.advantage (saltedCRRealGame A) (saltedCRIdealGame A) : ℝ) < 1 / 8) := by
-  refine ⟨⟨le_rfl, isQueryBounded_unsaltedCRMajAdversary le_rfl,
+  refine ⟨⟨isQueryBounded_unsaltedCRMajAdversary le_rfl,
     advantage_unsaltedCRMajAdversary_eq le_rfl⟩, fun A hA => ?_⟩
   have h := airom_saltedCR_le_linear (P := 256) A hA (by norm_num) (slack := 5) (by norm_num)
   have hSalt : Fintype.card (BitString 12) = 4096 := by
@@ -346,15 +345,15 @@ public theorem advantage_unsaltedOTExtMsgMajAdversary_eq {msgLen S : ℕ} (hS : 
 with exact advantage `3 / 8`, whereas every `(1, 0)`-`AI-ROM` adversary against
 `Salt = BitString 14` has advantage strictly below `1 / 3`. -/
 public theorem salted_vs_unsalted_ot_ext_msg_separation :
-    (∃ (hS : 1 ≤ 1),
-      (unsaltedOTExtMsgMajAdversary (msgLen := 0) hS).IsQueryBounded 0 ∧
+    ((unsaltedOTExtMsgMajAdversary (msgLen := 0) le_rfl).IsQueryBounded 0 ∧
       (Game.advantage
-        (saltedOTExtMsgGame false (unsaltedOTExtMsgMajAdversary (msgLen := 0) hS))
-        (saltedOTExtMsgGame true (unsaltedOTExtMsgMajAdversary (msgLen := 0) hS)) : ℝ) = 3 / 8) ∧
+        (saltedOTExtMsgGame false (unsaltedOTExtMsgMajAdversary (msgLen := 0) le_rfl))
+        (saltedOTExtMsgGame true (unsaltedOTExtMsgMajAdversary (msgLen := 0) le_rfl)) : ℝ) =
+        3 / 8) ∧
     (∀ {State : Type} (A : SaltedOTExtMsgAdversary (BitString 14) State 2 1 1 1),
       A.IsQueryBounded 0 →
       (Game.advantage (saltedOTExtMsgGame false A) (saltedOTExtMsgGame true A) : ℝ) < 1 / 3) := by
-  refine ⟨⟨le_rfl, isQueryBounded_unsaltedOTExtMsgMajAdversary le_rfl,
+  refine ⟨⟨isQueryBounded_unsaltedOTExtMsgMajAdversary le_rfl,
     advantage_unsaltedOTExtMsgMajAdversary_eq le_rfl⟩, fun A hA => ?_⟩
   have h := airom_saltedOTExtMsg_le_linear (P := 1024) A hA (by norm_num) (slack := 6) (by norm_num)
   have hSalt : Fintype.card (BitString 14) = 16384 := by
@@ -436,17 +435,24 @@ private example :
   constructor <;> exact succProb_airom_const_true _ A fun H => by
     simp [saltedOTExtMsgExp, A, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
 
+private theorem succProb_eval_const_true {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
+    (p : ProbOracleComp (fun _ : D => R) Bool)
+    (hrun : ∀ H : D → R, ProbComp.eval (p.run fun x => pure (H x)) = PMF.pure true) :
+    Game.succProbability (evalAgainstOracle (uniformOracle D R) p) = 1 := by
+  have hg : evalAgainstOracle (uniformOracle D R) p = PMF.pure true := by
+    unfold evalAgainstOracle
+    simp_rw [hrun, PMF.bind_const]
+  rw [hg]
+  simp [Game.succProbability]
+
 private example :
     let B : SaltedOTExtRecvPrivOnline Unit Unit 2 1 1 := fun _ => pure (.inr true)
     Game.succProbability (evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1)
       (BitString 1)) (saltedOTExtRecvPrivExp false B)) = 1 := by
   intro B
-  have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-      (saltedOTExtRecvPrivExp false B) = PMF.pure true := by
-    simp [evalAgainstOracle, saltedOTExtRecvPrivExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-  rw [hg]
-  simp [Game.succProbability]
+  exact succProb_eval_const_true _ fun H => by
+    simp [saltedOTExtRecvPrivExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
 
 private example :
     let B : SaltedCROnline Unit Unit 2 1 1 := fun _ => pure (.inr true)
@@ -456,18 +462,10 @@ private example :
         (BitString 1)) (saltedCRIdealExp B)) = 1 := by
   intro B
   constructor
-  · have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-        (saltedCRRealExp B) = PMF.pure true := by
-      simp [evalAgainstOracle, saltedCRRealExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-    rw [hg]
-    simp [Game.succProbability]
-  · have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-        (saltedCRIdealExp B) = PMF.pure true := by
-      simp [evalAgainstOracle, saltedCRIdealExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-    rw [hg]
-    simp [Game.succProbability]
+  · exact succProb_eval_const_true _ fun H => by
+      simp [saltedCRRealExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
+  · exact succProb_eval_const_true _ fun H => by
+      simp [saltedCRIdealExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
 
 private example :
     let B : SaltedOTExtOnline Unit Unit 2 1 1 := fun _ => pure (.inr true)
@@ -477,30 +475,18 @@ private example :
         (BitString 1)) (saltedOTExtIdealExp B)) = 1 := by
   intro B
   constructor
-  · have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-        (saltedOTExtRealExp B) = PMF.pure true := by
-      simp [evalAgainstOracle, saltedOTExtRealExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-    rw [hg]
-    simp [Game.succProbability]
-  · have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-        (saltedOTExtIdealExp B) = PMF.pure true := by
-      simp [evalAgainstOracle, saltedOTExtIdealExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-    rw [hg]
-    simp [Game.succProbability]
+  · exact succProb_eval_const_true _ fun H => by
+      simp [saltedOTExtRealExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
+  · exact succProb_eval_const_true _ fun H => by
+      simp [saltedOTExtIdealExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
 
 private example :
     let B : SaltedOTExtMsgOnline Unit Unit 2 1 1 := fun _ => pure (.inr true)
     Game.succProbability (evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1)
       (BitString 1)) (saltedOTExtMsgExp false B)) = 1 := by
   intro B
-  have hg : evalAgainstOracle (uniformOracle (SaltedOTExtDomain Unit 2 1) (BitString 1))
-      (saltedOTExtMsgExp false B) = PMF.pure true := by
-    simp [evalAgainstOracle, saltedOTExtMsgExp, B, run_sample, PMF.map, Function.comp_def,
-    PMF.bind_const]
-  rw [hg]
-  simp [Game.succProbability]
+  exact succProb_eval_const_true _ fun H => by
+    simp [saltedOTExtMsgExp, B, run_sample, PMF.map, Function.comp_def, PMF.bind_const]
 
 /-! ### Closed `T = 1` Concrete and Asymptotic Non-Vacuity Examples -/
 

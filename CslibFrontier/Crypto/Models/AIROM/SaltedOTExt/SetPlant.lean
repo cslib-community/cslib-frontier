@@ -24,9 +24,8 @@ the union bound over shifted offsets (`sum_prob_evalFlagSet_shift_le`).
 
 namespace Cslib.Crypto.AIROM.SaltedOTExt.Internal
 
-open Cslib.Crypto.AIROM Cslib.Crypto.AIROM.SaltedOTExt
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 section SetPlant
 

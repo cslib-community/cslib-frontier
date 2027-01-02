@@ -17,15 +17,15 @@ import Mathlib.Tactic.Positivity
 # Internal Cylinder-Shift Engine for Salted IKNP OT Extension
 
 Internal helper module (not re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt`).
-Provides the generic two-stage `cylinderAcc` correlation-robustness theorem
-`bfrom_shift_challenge_le` built on `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.SetPlant`.
+Provides the challenge specification `ShiftSpec`, single-challenge and inductive cylinder bounds
+(`abs_leaf_diff_single_le`, `abs_avg_s_cyl_shift_le`), and the generic two-stage `BF-ROM`
+correlation-robustness theorem `bfrom_shift_challenge_le` built on
+`CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.SetPlant`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedOTExt.Internal
 
-open Cslib.Crypto.AIROM Cslib.Crypto.AIROM.SaltedOTExt
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Generic `BF-ROM` Two-Stage Shifted-Challenge Bound -/
 
@@ -42,22 +42,44 @@ private def refineOracle {D R : Type} [DecidableEq D] {P : ℕ}
   card_le := (Finset.card_union_le O.fixed J).trans (Nat.add_le_add_right O.card_le J.card)
   vals q := if q ∈ O.fixed then O.vals q else z q
 
-private theorem oracle_toPMF_toReal {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P : ℕ}
-    (O : BitFixingOracle D R P) {H : D → R} (hH : ∀ x ∈ O.fixed, H x = O.vals x) :
-    (O.toPMF H).toReal = (Fintype.card R : ℝ)⁻¹ ^ (Fintype.card D - O.fixed.card) := by
-  rw [O.toPMF_eq_pi, Probability.PMF.pi_apply, ENNReal.toReal_prod]
-  calc ∏ d : D, ((if d ∈ O.fixed then PMF.pure (O.vals d)
-          else PMF.uniformOfFintype R) (H d)).toReal
-      = ∏ d : D, if d ∈ O.fixed then (1 : ℝ) else (Fintype.card R : ℝ)⁻¹ :=
-        Finset.prod_congr rfl fun d _ => by
-          by_cases hd : d ∈ O.fixed <;> simp [hd, hH, PMF.pure_apply]
-    _ = (Fintype.card R : ℝ)⁻¹ ^ (Fintype.card D - O.fixed.card) := by
-        rw [Finset.prod_ite, Finset.prod_const_one, one_mul, Finset.prod_const]
-        have hf : (Finset.univ.filter fun d : D => d ∉ O.fixed) = O.fixedᶜ := by
-          ext d
-          simp
-        rw [hf, Finset.card_compl]
+/-- Bundled specification of a fixed-salt shifted-challenge experiment pair for `Engine.lean`. -/
+public structure ShiftSpec (Salt α : Type) (k m msgLen T : ℕ) where
+  /-- Fixed public salt `a`. -/
+  a : Salt
+  /-- Challenge input rows `t ch : Fin m -> BitString k`. -/
+  t : α → Fin m → BitString k
+  /-- Whether `s != 0` is required when `0 < m` (e.g. to separate keep and hide coordinates). -/
+  needNeZero : Bool
+  /-- Whether the right (`true`) branch is already idealized as uniform `v`. -/
+  idealRight : Bool
+  /-- Real/ideal stage-2 program on each branch `side`, offset `s`, and challenge `ch`. -/
+  realC : Bool → BitString k → α →
+    ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) Bool
+  /-- Blinded stage-2 program taking the planted tuple `v` explicitly instead of querying `s`. -/
+  blindP : Bool → α → (SaltedOTExtDomain Salt k m → BitString msgLen) →
+    (Fin m → BitString msgLen) →
+    ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) Bool
+  /-- Under `plantShift a (t ch) s H v`, `realC` matches `blindP` on non-idealized branches. -/
+  hrun : ∀ side s ch H v, (side = false ∨ idealRight = false) →
+    (needNeZero = true → 0 < m → s ≠ 0) →
+    Pr[(realC side s ch).run fun x => pure (plantShift a (t ch) s H v x)] =
+      Pr[(blindP side ch H v).run fun x => pure (plantShift a (t ch) s H v x)]
+  /-- When `idealRight = true`, the right branch equals the uniform-`v` average of `blindP`. -/
+  hideal : idealRight = true → ∀ s ch H,
+    Pr[(realC true s ch).run fun x => pure (H x)] =
+      ∑ v : Fin m → BitString msgLen,
+        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+          Pr[(blindP true ch H v).run fun x => pure (H x)]
+  /-- The uniform-`v` blinded averages agree between the left and right branches. -/
+  hblind : ∀ ch H,
+    ∑ v : Fin m → BitString msgLen,
+      (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+        Pr[(blindP false ch H v).run fun x => pure (H x)] =
+    ∑ v : Fin m → BitString msgLen,
+      (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+        Pr[(blindP true ch H v).run fun x => pure (H x)]
+  /-- Every blinded stage-2 program is `T`-query bounded. -/
+  hqbd : ∀ side ch H v, (blindP side ch H v).IsQueryBounded T
 
 private theorem cylinder_toReal_eq_mul_refine {D R : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [DecidableEq R] {P : ℕ}
@@ -67,35 +89,27 @@ private theorem cylinder_toReal_eq_mul_refine {D R : Type}
       Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] *
         ∑ H : D → R, ((refineOracle O J z).toPMF H).toReal * g H := by
   let O' := refineOracle O J z
-  have hR_pos : (0 : ℝ) < (Fintype.card R : ℝ) ^ J.card := by positivity
   rw [O.toPMF_cylinder_toReal hJI z, Finset.mul_sum]
   refine Finset.sum_congr rfl fun H _ => ?_
-  by_cases hH : ∀ x ∈ O.fixed, H x = O.vals x
-  · by_cases hJ : ∀ x ∈ J, H x = z x
-    · have hH' : ∀ x ∈ O'.fixed, H x = O'.vals x := fun x hx => by
-        rcases Finset.mem_union.mp hx with hxI | hxJ
-        · simp [O', refineOracle, hxI, hH x hxI]
-        · simp [O', refineOracle, Finset.disjoint_left.mp hJI hxJ, hJ x hxJ]
-      have hsub : Fintype.card D - O.fixed.card =
-          J.card + (Fintype.card D - O'.fixed.card) := by
-        have hle : (O.fixed ∪ J).card ≤ Fintype.card D := Finset.card_le_univ _
-        have hun : (O.fixed ∪ J).card = O.fixed.card + J.card :=
-          Finset.card_union_of_disjoint hJI.symm
-        change Fintype.card D - O.fixed.card = J.card + (Fintype.card D - (O.fixed ∪ J).card)
-        omega
-      rw [ite_eq_left hJ, ← mul_assoc, oracle_toPMF_toReal O hH, oracle_toPMF_toReal O' hH',
-        hsub, pow_add, one_div, inv_pow]
-    · have hnot : H ∉ O'.toPMF.support := fun hs => hJ fun x hxJ => by
-        simpa [O', refineOracle, Finset.disjoint_left.mp hJI hxJ] using
-          (O'.mem_support_toPMF_iff H).mp hs x (Finset.mem_union_right _ hxJ)
-      rw [ite_eq_right hJ, (O'.toPMF.apply_eq_zero_iff H).mpr hnot,
-        ENNReal.toReal_zero, zero_mul, mul_zero]
-  · have hnotO : H ∉ O.toPMF.support := fun hs => hH ((O.mem_support_toPMF_iff H).mp hs)
-    have hnotO' : H ∉ O'.toPMF.support := fun hs => hH fun x hxI => by
-      simpa [O', refineOracle, hxI] using
-        (O'.mem_support_toPMF_iff H).mp hs x (Finset.mem_union_left _ hxI)
-    rw [(O.toPMF.apply_eq_zero_iff H).mpr hnotO, (O'.toPMF.apply_eq_zero_iff H).mpr hnotO',
-      ENNReal.toReal_zero, zero_mul, ite_self, mul_zero]
+  have hfac : (if ∀ x ∈ J, H x = z x then (O.toPMF H).toReal else 0) =
+      (1 / (Fintype.card R : ℝ) ^ J.card) * (O'.toPMF H).toReal := by
+    rw [O.toPMF_eq_pi, O'.toPMF_eq_pi, Probability.PMF.pi_apply, Probability.PMF.pi_apply,
+      ENNReal.toReal_prod, ENNReal.toReal_prod,
+      show 1 / (Fintype.card R : ℝ) ^ J.card =
+        ∏ d : D, if d ∈ J then (Fintype.card R : ℝ)⁻¹ else 1 by simp [one_div],
+      ← Finset.prod_mul_distrib]
+    by_cases hJ : ∀ x ∈ J, H x = z x
+    · rw [ite_eq_left hJ]
+      refine Finset.prod_congr rfl fun d _ => ?_
+      by_cases hdJ : d ∈ J
+      · simp [O', refineOracle, hdJ, Finset.disjoint_left.mp hJI hdJ, hJ d hdJ, PMF.pure_apply]
+      · by_cases hdI : d ∈ O.fixed <;> simp [O', refineOracle, hdJ, hdI]
+    · push Not at hJ
+      obtain ⟨x, hxJ, hne⟩ := hJ
+      rw [ite_eq_right fun h => hne (h x hxJ)]
+      exact (Finset.prod_eq_zero (Finset.mem_univ x) (by
+        simp [O', refineOracle, hxJ, Finset.disjoint_left.mp hJI hxJ, hne, PMF.pure_apply])).symm
+  rw [← mul_assoc, ← hfac, ite_mul, zero_mul]
 
 private theorem sum_cylinder_insert_eq {D R : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {P : ℕ}
@@ -111,70 +125,42 @@ private theorem sum_cylinder_insert_eq {D R : Type}
   field_simp [hR]
 
 omit [Nonempty Salt] in
-private theorem refine_resamp_shift_eq {P : ℕ}
-    (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
-    (a : Salt) (t : Fin m → BitString k) (s : BitString k)
-    (hfree : Disjoint (shiftCoordSet a t s) O.fixed)
-    (g : (SaltedOTExtDomain Salt k m → BitString msgLen) → ℝ) :
-    ∑ H, (O.toPMF H).toReal * g H =
-      ∑ H, (O.toPMF H).toReal *
-        ∑ v : Fin m → BitString msgLen,
-          (uniformOracle (Fin m) (BitString msgLen) v).toReal * g (plantShift a t s H v) := by
-  have hpmf := O.toPMF_bind_bind_extend (e := fun j : Fin m => (a, t j + s, j))
-    (shiftEmb_injective a t s)
-    (fun j hj => Finset.disjoint_left.mp hfree (by simp [shiftCoordSet]) hj)
-    PMF.pure
-  have hrew : (O.toPMF.bind fun H => (uniformOracle (Fin m) (BitString msgLen)).map
-      fun v => plantShift a t s H v) = O.toPMF := by
-    simpa only [PMF.map, Function.comp_def, plantShift, PMF.bind_pure] using hpmf
-  conv_lhs => rw [← hrew]
-  rw [Probability.PMF.sum_bind_mul]
-  exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
-
-omit [Nonempty Salt] in
 private theorem avg_plant_sub_le {P T : ℕ}
     (O' : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
-    (a : Salt) (t : Fin m → BitString k) (s : BitString k)
-    (hfree : Disjoint (shiftCoordSet a t s) O'.fixed)
-    (realP : ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) Bool)
-    (blindP : (SaltedOTExtDomain Salt k m → BitString msgLen) → (Fin m → BitString msgLen) →
-      ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) Bool)
-    (hrun : ∀ H v,
-      Pr[realP.run fun x => pure (plantShift a t s H v x)] =
-        Pr[(blindP H v).run fun x => pure (plantShift a t s H v x)])
-    (hqbd : ∀ H v, (blindP H v).IsQueryBounded T) :
-    |(∑ H, (O'.toPMF H).toReal * Pr[realP.run fun x => pure (H x)]) -
-      (∑ H, (O'.toPMF H).toReal *
-        ∑ v : Fin m → BitString msgLen,
-          (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-            Pr[(blindP H v).run fun x => pure (H x)])| ≤
-      ∑ H, (O'.toPMF H).toReal *
-        ∑ v : Fin m → BitString msgLen,
-          (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-            Pr[evalFlagSet H (shiftCoordSet a t s) false (blindP H v)] := by
-  have _ := hqbd
-  rw [refine_resamp_shift_eq O' a t s hfree, ← Finset.sum_sub_distrib]
+    (sp : ShiftSpec Salt α k m msgLen T) (ch : α) (side : Bool) (s : BitString k)
+    (hfree : Disjoint (shiftCoordSet sp.a (sp.t ch) s) O'.fixed)
+    (hs : side = false ∨ sp.idealRight = false)
+    (hne : sp.needNeZero = true → 0 < m → s ≠ 0) :
+    |(∑ H, (O'.toPMF H).toReal * Pr[(sp.realC side s ch).run fun x => pure (H x)]) -
+      (∑ H, (O'.toPMF H).toReal * ∑ v, (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+        Pr[(sp.blindP side ch H v).run fun x => pure (H x)])| ≤
+      ∑ H, (O'.toPMF H).toReal * ∑ v, (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+        Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)] := by
+  have hrew : (O'.toPMF.bind fun H => (uniformOracle (Fin m) (BitString msgLen)).map
+      (plantShift sp.a (sp.t ch) s H)) = O'.toPMF := by
+    simpa only [PMF.map, Function.comp_def, plantShift, PMF.bind_pure] using
+      O'.toPMF_bind_bind_extend (shiftEmb_injective sp.a (sp.t ch) s)
+        (fun j hj => Finset.disjoint_left.mp hfree (by simp [shiftCoordSet]) hj) PMF.pure
+  have hlhs : ∑ H, (O'.toPMF H).toReal * Pr[(sp.realC side s ch).run fun x => pure (H x)] =
+      ∑ H, (O'.toPMF H).toReal * ∑ v, (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+        Pr[(sp.realC side s ch).run fun x => pure (plantShift sp.a (sp.t ch) s H v x)] := by
+    conv_lhs => rw [← hrew]
+    rw [Probability.PMF.sum_bind_mul]
+    exact Finset.sum_congr rfl fun H _ => by rw [Probability.PMF.sum_map_mul]
+  rw [hlhs, ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  rw [← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun v _ => ?_)
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, hrun H v]
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, ← Finset.sum_sub_distrib]
+  refine mul_le_mul_of_nonneg_left
+    ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun v _ => ?_))
+    ENNReal.toReal_nonneg
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, sp.hrun side s ch H v hs hne]
   exact mul_le_mul_of_nonneg_left
-    (abs_run_sub_le_evalFlagSet H (plantShift a t s H v) (shiftCoordSet a t s)
-      (fun _ hq => plantShift_apply_of_notMem a t s H v hq) (blindP H v))
+    (abs_run_sub_le_evalFlagSet H (plantShift sp.a (sp.t ch) s H v) (shiftCoordSet sp.a (sp.t ch) s)
+      (fun _ hq => plantShift_apply_of_notMem sp.a (sp.t ch) s H v hq) (sp.blindP side ch H v))
     ENNReal.toReal_nonneg
 
-private theorem pmf_sum_mul_le_of_le {α : Type*} [Fintype α] (μ : PMF α)
-    (f : α → ℝ) (B : ℝ) (hf : ∀ x, f x ≤ B) :
-    ∑ x : α, (μ x).toReal * f x ≤ B :=
-  (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
-    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal μ, one_mul])
-
 omit [Fintype Salt] [Nonempty Salt] in
-/-- Cardinality bound on offsets `s` that are either `0` (when `needNeZero` and `0 < m`) or hit
-`O.fixed union J` under `shiftCoordSet a t s`. -/
-public theorem card_bad_s_le {P : ℕ}
+private theorem card_bad_s_le {P : ℕ}
     (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
     (a : Salt) (J : Finset (SaltedOTExtDomain Salt k m)) (t : Fin m → BitString k)
     (needNeZero : Bool) :
@@ -182,30 +168,20 @@ public theorem card_bad_s_le {P : ℕ}
         (needNeZero = true ∧ 0 < m ∧ s = 0) ∨
           ¬ Disjoint (shiftCoordSet a t s) (O.fixed ∪ J)).card ≤
       (O.fixed.filter fun q => q.1 = a).card + J.card + (if needNeZero then min 1 m else 0) := by
-  let sZero : Finset (BitString k) := if needNeZero = true ∧ 0 < m then {0} else ∅
-  let sO := Finset.univ.filter fun s : BitString k => ¬ Disjoint (shiftCoordSet a t s) O.fixed
-  let sJ := Finset.univ.filter fun s : BitString k => ¬ Disjoint (shiftCoordSet a t s) J
-  have hsub : (Finset.univ.filter fun s : BitString k =>
-      (needNeZero = true ∧ 0 < m ∧ s = 0) ∨
-        ¬ Disjoint (shiftCoordSet a t s) (O.fixed ∪ J)) ⊆ sZero ∪ (sO ∪ sJ) := by
-    intro s hs
-    rcases (Finset.mem_filter.mp hs).2 with ⟨hn, hm, rfl⟩ | hnd
-    · exact Finset.mem_union_left _ (by simp [sZero, hn, hm])
-    · rw [Finset.disjoint_union_right, not_and_or] at hnd
-      rcases hnd with h1 | h2
-      · exact Finset.mem_union_right _
-          (Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨by simp, h1⟩))
-      · exact Finset.mem_union_right _
-          (Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨by simp, h2⟩))
-  have hc0 : sZero.card ≤ if needNeZero then min 1 m else 0 := by
-    cases needNeZero <;> by_cases hm : 0 < m <;> simp [sZero, hm]
+  let s0 : Finset (BitString k) := if needNeZero = true ∧ 0 < m then {0} else ∅
+  let sHit (F : Finset (SaltedOTExtDomain Salt k m)) :=
+    Finset.univ.filter fun s => ¬ Disjoint (shiftCoordSet a t s) F
+  have hc0 : s0.card ≤ if needNeZero then min 1 m else 0 := by
+    cases needNeZero <;> by_cases hm : 0 < m <;> simp [s0, hm]
     omega
-  have hcO : sO.card ≤ (O.fixed.filter fun q => q.1 = a).card := card_s_hit_finset_le a t O.fixed
-  have hcJ : sJ.card ≤ J.card := (card_s_hit_finset_le a t J).trans (Finset.card_filter_le J _)
-  have hu1 := Finset.card_union_le sZero (sO ∪ sJ)
-  have hu2 := Finset.card_union_le sO sJ
-  have hcard := Finset.card_le_card hsub
-  omega
+  refine ((Finset.card_le_card (t := s0 ∪ (sHit O.fixed ∪ sHit J)) fun s hs => ?_).trans
+    ((Finset.card_union_le _ _).trans (Nat.add_le_add hc0 ((Finset.card_union_le _ _).trans
+      (Nat.add_le_add (card_s_hit_finset_le a t O.fixed)
+        ((card_s_hit_finset_le a t J).trans (Finset.card_filter_le J _))))))).trans_eq (by omega)
+  rcases (Finset.mem_filter.mp hs).2 with ⟨hn, hm, rfl⟩ | hnd
+  · simp [s0, hn, hm]
+  · rw [Finset.disjoint_union_right, not_and_or] at hnd
+    rcases hnd with h1 | h2 <;> simp [sHit, *]
 
 private theorem abs_branch_le (bad idealRight : Bool) (r b hit : Bool → ℝ)
     (hr : ∀ s, 0 ≤ r s ∧ r s ≤ 1) (hhit : ∀ s, 0 ≤ hit s)
@@ -214,116 +190,86 @@ private theorem abs_branch_le (bad idealRight : Bool) (r b hit : Bool → ℝ)
     (hideal : idealRight = true → r true = b true) (hblind : b false = b true) :
     |r false - r true| ≤ (if bad then (1 : ℝ) else 0) + hit false +
       if idealRight then 0 else hit true := by
-  cases bad
-  · simp only [Bool.false_eq_true, ↓reduceIte, zero_add]
-    cases idealRight
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      have h0' := h0 rfl
-      rw [hblind] at h0'
-      linarith [abs_sub_le (r false) (b true) (r true), abs_sub_comm (r true) (b true), h1 rfl rfl]
-    · simp only [↓reduceIte, add_zero]
-      rw [hideal rfl, ← hblind]
-      exact h0 rfl
-  · simp only [↓reduceIte]
-    have hnn : 0 ≤ if idealRight then (0 : ℝ) else hit true := by cases idealRight <;> simp [hhit]
-    have habs : |r false - r true| ≤ 1 := abs_sub_le_iff.mpr
-      ⟨by linarith [hr false, hr true], by linarith [hr false, hr true]⟩
-    linarith [hhit false]
+  have habs : |r false - r true| ≤ 1 := abs_sub_le_iff.mpr
+    ⟨by linarith [hr false, hr true], by linarith [hr false, hr true]⟩
+  cases bad <;> cases idealRight <;> simp only [Bool.false_eq_true, ↓reduceIte, zero_add, add_zero]
+  · linarith [abs_sub_le (r false) (b true) (r true), abs_sub_comm (r true) (b true),
+      hblind ▸ h0 rfl, h1 rfl rfl]
+  · simpa only [hideal rfl, ← hblind] using h0 rfl
+  · linarith [habs, hhit false, hhit true]
+  · linarith [habs, hhit false]
 
 omit [Nonempty Salt] in
 /-- Single-challenge `(P, T)`-`BF-ROM` bound over a uniform hidden offset `s` conditioned on a
 cylinder `J = z`. -/
 public theorem abs_leaf_diff_single_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
-    (a : Salt) {J : Finset (SaltedOTExtDomain Salt k m)}
-    {z : SaltedOTExtDomain Salt k m → BitString msgLen} (hJI : Disjoint J O.fixed)
-    (t : Fin m → BitString k) (needNeZero idealRight : Bool)
-    (realP : Bool → BitString k → ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m =>
-      BitString msgLen) Bool)
-    (blindP : Bool → (SaltedOTExtDomain Salt k m → BitString msgLen) →
-      (Fin m → BitString msgLen) → ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m =>
-        BitString msgLen) Bool)
-    (hrun : ∀ side s H v, (side = false ∨ idealRight = false) →
-      (needNeZero = true → 0 < m → s ≠ 0) →
-      Pr[(realP side s).run fun x => pure (plantShift a t s H v x)] =
-        Pr[(blindP side H v).run fun x => pure (plantShift a t s H v x)])
-    (hideal : idealRight = true → ∀ s H,
-      Pr[(realP true s).run fun x => pure (H x)] =
-        ∑ v : Fin m → BitString msgLen,
-          (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-            Pr[(blindP true H v).run fun x => pure (H x)])
-    (hblind : ∀ H,
-      ∑ v : Fin m → BitString msgLen,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          Pr[(blindP false H v).run fun x => pure (H x)] =
-      ∑ v : Fin m → BitString msgLen,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          Pr[(blindP true H v).run fun x => pure (H x)])
-    (hqbd : ∀ side H v, (blindP side H v).IsQueryBounded T) :
+    (sp : ShiftSpec Salt α k m msgLen T) (ch : α)
+    {J : Finset (SaltedOTExtDomain Salt k m)}
+    {z : SaltedOTExtDomain Salt k m → BitString msgLen} (hJI : Disjoint J O.fixed) :
     |(Fintype.card (BitString k) : ℝ)⁻¹ * ∑ s : BitString k,
-        (cylinderAcc O.toPMF J z (realP false s) - cylinderAcc O.toPMF J z (realP true s))| ≤
-      (((O.fixed.filter fun q => q.1 = a).card + J.card +
-          (if needNeZero then min 1 m else 0) +
-          (if idealRight then T else 2 * T) : ℕ) : ℝ) /
+        (cylinderAcc O.toPMF J z (sp.realC false s ch) -
+          cylinderAcc O.toPMF J z (sp.realC true s ch))| ≤
+      (((O.fixed.filter fun q => q.1 = sp.a).card + J.card +
+          (if sp.needNeZero then min 1 m else 0) +
+          (if sp.idealRight then T else 2 * T) : ℕ) : ℝ) /
         (Fintype.card (BitString k) : ℝ) * Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] := by
   let O' := refineOracle O J z
-  let bad (s : BitString k) : Prop :=
-    (needNeZero = true ∧ 0 < m ∧ s = 0) ∨ ¬ Disjoint (shiftCoordSet a t s) (O.fixed ∪ J)
+  let bad (s : BitString k) : Prop := (sp.needNeZero = true ∧ 0 < m ∧ s = 0) ∨
+    ¬ Disjoint (shiftCoordSet sp.a (sp.t ch) s) (O.fixed ∪ J)
   classical
-  let hit (side : Bool) (s : BitString k) : ℝ :=
-    ∑ H, (O'.toPMF H).toReal * ∑ v : Fin m → BitString msgLen,
-      (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-        Pr[evalFlagSet H (shiftCoordSet a t s) false (blindP side H v)]
+  let hit (side : Bool) (s : BitString k) : ℝ := ∑ H, (O'.toPMF H).toReal * ∑ v,
+    (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+      Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)]
   have hterm (s : BitString k) :
-      |cylinderAcc O.toPMF J z (realP false s) - cylinderAcc O.toPMF J z (realP true s)| ≤
+      |cylinderAcc O.toPMF J z (sp.realC false s ch) -
+        cylinderAcc O.toPMF J z (sp.realC true s ch)| ≤
         Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] *
-        ((if bad s then (1 : ℝ) else 0) + hit false s + if idealRight then 0 else hit true s) := by
-    let r (side : Bool) : ℝ :=
-      ∑ H, (O'.toPMF H).toReal * Pr[(realP side s).run fun x => pure (H x)]
-    let b (side : Bool) : ℝ := ∑ H, (O'.toPMF H).toReal * ∑ v : Fin m → BitString msgLen,
-      (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-        Pr[(blindP side H v).run fun x => pure (H x)]
-    change |(∑ H, if ∀ x ∈ J, H x = z x then (O.toPMF H).toReal * _ else 0) -
-      (∑ H, if ∀ x ∈ J, H x = z x then (O.toPMF H).toReal * _ else 0)| ≤ _
-    rw [cylinder_toReal_eq_mul_refine O hJI, cylinder_toReal_eq_mul_refine O hJI,
-      ← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    have hok (hb : decide (bad s) = false) (side : Bool) (hs : side = false ∨ idealRight = false) :
-        |r side - b side| ≤ hit side s :=
-      avg_plant_sub_le O' a t s (show Disjoint _ (O.fixed ∪ J) from by simp_all [bad])
-        (realP side s) (blindP side)
-        (fun H v => hrun side s H v hs fun hn hm hs0 => by simp_all [bad]) (hqbd side)
+          ((if bad s then (1 : ℝ) else 0) + hit false s +
+            if sp.idealRight then 0 else hit true s) := by
+    rw [cylinderAcc, cylinderAcc, cylinder_toReal_eq_mul_refine O hJI,
+      cylinder_toReal_eq_mul_refine O hJI, ← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    simpa only [decide_eq_true_eq] using abs_branch_le (decide (bad s)) idealRight r b (hit · s)
-      (fun _ => ⟨by positivity,
-        pmf_sum_mul_le_of_le O'.toPMF _ 1 fun _ => Probability.PMF.toReal_apply_le_one _ _⟩)
-      (fun _ => by positivity)
-      (fun hb => hok hb false (Or.inl rfl)) (fun hb hi => hok hb true (Or.inr hi))
-      (fun hi => Finset.sum_congr rfl fun H _ => congrArg _ (hideal hi s H))
-      (Finset.sum_congr rfl fun H _ => congrArg _ (hblind H))
-  have hsum_hit (side : Bool) : ∑ s : BitString k, hit side s ≤ (T : ℝ) := by
-    rw [show (∑ s, hit side s) = ∑ H, (O'.toPMF H).toReal * ∑ v,
+    simpa only [decide_eq_true_eq] using abs_branch_le (decide (bad s)) sp.idealRight
+      (fun side => ∑ H, (O'.toPMF H).toReal * Pr[(sp.realC side s ch).run fun x => pure (H x)])
+      (fun side => ∑ H, (O'.toPMF H).toReal * ∑ v,
         (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          ∑ s, Pr[evalFlagSet H (shiftCoordSet a t s) false (blindP side H v)] by
-      simp_rw [hit, Finset.mul_sum]
-      exact Finset.sum_comm.trans (Finset.sum_congr rfl fun H _ => Finset.sum_comm)]
-    exact pmf_sum_mul_le_of_le O'.toPMF _ (T : ℝ) fun H =>
-      pmf_sum_mul_le_of_le (uniformOracle (Fin m) (BitString msgLen)) _ (T : ℝ) fun v =>
-        sum_prob_evalFlagSet_shift_le H a t (hqbd side H v)
+          Pr[(sp.blindP side ch H v).run fun x => pure (H x)])
+      (hit · s)
+      (fun _ => ⟨by positivity,
+        Probability.PMF.sum_mul_le O'.toPMF _ 1 fun _ => Probability.PMF.toReal_apply_le_one _ _⟩)
+      (fun _ => by positivity)
+      (fun hb => avg_plant_sub_le O' sp ch false s (by simp_all [bad, O', refineOracle])
+        (Or.inl rfl) fun hn hm hs0 => by simp_all [bad])
+      (fun hb hi => avg_plant_sub_le O' sp ch true s (by simp_all [bad, O', refineOracle])
+        (Or.inr hi) fun hn hm hs0 => by simp_all [bad])
+      (fun hi => Finset.sum_congr rfl fun H _ => congrArg _ (sp.hideal hi s ch H))
+      (Finset.sum_congr rfl fun H _ => congrArg _ (sp.hblind ch H))
+  have hsum_hit (side : Bool) : ∑ s : BitString k, hit side s ≤ (T : ℝ) := by
+    rw [show ∑ s, hit side s = ∑ H, (O'.toPMF H).toReal * ∑ v,
+        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+          ∑ s, Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)] by
+      simpa only [hit, Finset.mul_sum] using
+        Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm)]
+    exact Probability.PMF.sum_mul_le O'.toPMF _ (T : ℝ) fun H =>
+      Probability.PMF.sum_mul_le _ _ (T : ℝ) fun v =>
+        sum_prob_evalFlagSet_shift_le H sp.a (sp.t ch) (sp.hqbd side ch H v)
   have hbad_card : ((Finset.univ.filter bad).card : ℝ) ≤
-      (((O.fixed.filter fun q => q.1 = a).card + J.card +
-        (if needNeZero then min 1 m else 0) : ℕ) : ℝ) := by
-    exact_mod_cast card_bad_s_le O a J t needNeZero
+      (((O.fixed.filter fun q => q.1 = sp.a).card + J.card +
+        (if sp.needNeZero then min 1 m else 0) : ℕ) : ℝ) := by
+    exact_mod_cast card_bad_s_le O sp.a J (sp.t ch) sp.needNeZero
+  have hsum_le : ((Finset.univ.filter bad).card : ℝ) + ∑ s, hit false s +
+      ∑ s, (if sp.idealRight then (0 : ℝ) else hit true s) ≤
+      (((O.fixed.filter fun q => q.1 = sp.a).card + J.card +
+        (if sp.needNeZero then min 1 m else 0) +
+        (if sp.idealRight then T else 2 * T) : ℕ) : ℝ) := by
+    cases sp.idealRight <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.cast_add, Nat.cast_mul,
+      Nat.cast_ofNat, Finset.sum_const_zero] at hbad_card ⊢ <;>
+      linarith [hbad_card, hsum_hit false, hsum_hit true]
   rw [abs_mul, abs_of_nonneg (by positivity)]
   refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
     (Finset.sum_le_sum fun s _ => hterm s)) (by positivity)).trans ?_
   rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_boole]
-  have hsum_le : ((Finset.univ.filter bad).card : ℝ) + ∑ s : BitString k, hit false s +
-      ∑ s : BitString k, (if idealRight then (0 : ℝ) else hit true s) ≤
-      (((O.fixed.filter fun q => q.1 = a).card + J.card +
-        (if needNeZero then min 1 m else 0) + (if idealRight then T else 2 * T) : ℕ) : ℝ) := by
-    cases idealRight <;> simp only [Bool.false_eq_true, ↓reduceIte, Nat.cast_add, Nat.cast_mul,
-      Nat.cast_ofNat, Finset.sum_const_zero] at hbad_card ⊢ <;>
-      linarith [hbad_card, hsum_hit false, hsum_hit true]
   exact (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hsum_le ENNReal.toReal_nonneg)
     (by positivity)).trans_eq (by ring)
 
@@ -332,39 +278,17 @@ omit [Nonempty Salt] in
 cylinder `J = z`. -/
 public theorem abs_avg_s_cyl_shift_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
-    (a : Salt) (t : α → Fin m → BitString k) (needNeZero idealRight : Bool)
-    (realC : Bool → BitString k → α → ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m =>
-      BitString msgLen) Bool)
-    (blindP : Bool → α → (SaltedOTExtDomain Salt k m → BitString msgLen) →
-      (Fin m → BitString msgLen) → ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m =>
-        BitString msgLen) Bool)
-    (hrun : ∀ side s ch H v, (side = false ∨ idealRight = false) →
-      (needNeZero = true → 0 < m → s ≠ 0) →
-      Pr[(realC side s ch).run fun x => pure (plantShift a (t ch) s H v x)] =
-        Pr[(blindP side ch H v).run fun x => pure (plantShift a (t ch) s H v x)])
-    (hideal : idealRight = true → ∀ s ch H,
-      Pr[(realC true s ch).run fun x => pure (H x)] =
-        ∑ v : Fin m → BitString msgLen,
-          (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-            Pr[(blindP true ch H v).run fun x => pure (H x)])
-    (hblind : ∀ ch H,
-      ∑ v : Fin m → BitString msgLen,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          Pr[(blindP false ch H v).run fun x => pure (H x)] =
-      ∑ v : Fin m → BitString msgLen,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          Pr[(blindP true ch H v).run fun x => pure (H x)])
-    (hqbd : ∀ side ch H v, (blindP side ch H v).IsQueryBounded T)
+    (sp : ShiftSpec Salt α k m msgLen T)
     {n : ℕ} {p : ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) (α ⊕ Bool)}
     (hp : p.IsQueryBounded n) :
     ∀ {J : Finset (SaltedOTExtDomain Salt k m)}
       {z : SaltedOTExtDomain Salt k m → BitString msgLen}, Disjoint J O.fixed →
       |(Fintype.card (BitString k) : ℝ)⁻¹ * ∑ s : BitString k,
-          (cylinderAcc O.toPMF J z (p >>= Sum.elim (realC false s) pure) -
-           cylinderAcc O.toPMF J z (p >>= Sum.elim (realC true s) pure))| ≤
-        (((O.fixed.filter fun q => q.1 = a).card + J.card + n +
-            (if needNeZero then min 1 m else 0) +
-            (if idealRight then T else 2 * T) : ℕ) : ℝ) /
+          (cylinderAcc O.toPMF J z (p >>= Sum.elim (sp.realC false s) pure) -
+           cylinderAcc O.toPMF J z (p >>= Sum.elim (sp.realC true s) pure))| ≤
+        (((O.fixed.filter fun q => q.1 = sp.a).card + J.card + n +
+            (if sp.needNeZero then min 1 m else 0) +
+            (if sp.idealRight then T else 2 * T) : ℕ) : ℝ) /
           (Fintype.card (BitString k) : ℝ) * Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] := by
   induction hp with
   | pure resp n' =>
@@ -375,15 +299,10 @@ public theorem abs_avg_s_cyl_shift_le {P T : ℕ}
       exact mul_nonneg (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)) ENNReal.toReal_nonneg
     | inl ch =>
       simp only [pure_bind, Sum.elim_inl]
-      refine (abs_leaf_diff_single_le O a hJI (t ch) needNeZero idealRight
-        (fun side s => realC side s ch) (fun side => blindP side ch)
-        (fun side s H v hs hne => hrun side s ch H v hs hne)
-        (fun hid s H => hideal hid s ch H) (hblind ch) (fun side => hqbd side ch)).trans ?_
-      have hnat : (O.fixed.filter fun q => q.1 = a).card + J.card +
-            (if needNeZero then min 1 m else 0) + (if idealRight then T else 2 * T) ≤
-          (O.fixed.filter fun q => q.1 = a).card + J.card + n' +
-            (if needNeZero then min 1 m else 0) + (if idealRight then T else 2 * T) := by omega
-      gcongr
+      refine (abs_leaf_diff_single_le O sp ch hJI).trans ?_
+      refine mul_le_mul_of_nonneg_right
+        (div_le_div_of_nonneg_right (Nat.cast_le.mpr (by omega)) (Nat.cast_nonneg _))
+        ENNReal.toReal_nonneg
   | liftBind q cont n' _ ih =>
     intro J z hJI
     cases q with
@@ -413,15 +332,16 @@ public theorem abs_avg_s_cyl_shift_le {P T : ℕ}
         · simp_rw [bind_assoc, cylinderAcc_split_coord O.toPMF z hqJ, ← Finset.sum_sub_distrib]
           rw [Finset.sum_comm, Finset.mul_sum]
           have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-          have hcard : (O.fixed.filter fun q => q.1 = a).card + (insert q J).card + n' =
-              (O.fixed.filter fun q => q.1 = a).card + J.card + (n' + 1) := by
+          have hcard : (O.fixed.filter fun q => q.1 = sp.a).card + (insert q J).card + n' =
+              (O.fixed.filter fun q => q.1 = sp.a).card + J.card + (n' + 1) := by
             rw [Finset.card_insert_of_notMem hqJ]
             omega
           simp only [Sum.elim_inr]
           refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
           refine (Finset.sum_le_sum (g := fun r =>
-            (((O.fixed.filter fun q => q.1 = a).card + J.card + (n' + 1) +
-                (if needNeZero then min 1 m else 0) + (if idealRight then T else 2 * T) : ℕ) : ℝ) /
+            (((O.fixed.filter fun q => q.1 = sp.a).card + J.card + (n' + 1) +
+                (if sp.needNeZero then min 1 m else 0) +
+                (if sp.idealRight then T else 2 * T) : ℕ) : ℝ) /
               (Fintype.card (BitString k) : ℝ) *
               Pr[O.toPMF, {H | ∀ x ∈ insert q J, H x = Function.update z q r x}])
             fun r _ => (ih r hJI').trans_eq (by rw [hcard])).trans_eq ?_
@@ -477,10 +397,11 @@ public theorem bfrom_shift_challenge_le {P T : ℕ}
             ((if idealRight then 2 * T else 3 * T) +
               (if needNeZero then min 1 m else 0)) : ℕ) : ℝ) /
           (Fintype.card (BitString k) : ℝ) := by
-    have h := abs_avg_s_cyl_shift_le O a t needNeZero idealRight
-      (fun side => realC side a) (fun side => blindP side a)
-      (fun side s ch H v hs hne => hrun side a s ch H v hs hne)
-      (fun hid s ch H => hideal hid a s ch H) (hblind a) (fun side => hqbd side a)
+    let sp : ShiftSpec Salt α k m msgLen T :=
+      ⟨a, t, needNeZero, idealRight, (fun side => realC side a), (fun side => blindP side a),
+        (fun side s ch H v hs hne => hrun side a s ch H v hs hne),
+        (fun hid s ch H => hideal hid a s ch H), (hblind a), (fun side => hqbd side a)⟩
+    have h := abs_avg_s_cyl_shift_le O sp
       (hB (.inl a)) (J := ∅) (z := z₀) (Finset.disjoint_empty_left _)
     have hcyl1 : Pr[O.toPMF, {H | ∀ x ∈ (∅ : Finset (SaltedOTExtDomain Salt k m)), H x = z₀ x}] =
         1 := by
@@ -489,7 +410,7 @@ public theorem bfrom_shift_challenge_le {P T : ℕ}
     simp only [cylinderAcc_empty, Finset.card_empty, add_zero, hcyl1, mul_one] at h
     refine h.trans_eq ?_
     congr 1
-    cases idealRight <;> simp <;> ring
+    cases idealRight <;> simp [sp] <;> ring
   have hbad_sum : ∑ a : Salt, ((O.fixed.filter fun q => q.1 = a).card : ℝ) ≤ (P : ℝ) := by
     exact_mod_cast (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm.trans_le
       O.card_le

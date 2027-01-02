@@ -78,7 +78,6 @@ Protocol overview (public salt `a : Salt`, base-OT hybrid):
 namespace Cslib.Crypto.AIROM.SaltedOTExt
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal
 
 /-! ### Oracle Domain and Query-Vector Helper -/
 
@@ -439,7 +438,7 @@ public abbrev SaltedOTExtAdversary (Salt State : Type) (k m msgLen S : ℕ) : Ty
     (SaltedOTExtChallenge k m msgLen State ⊕ Bool)
 
 /-- Run `saltedIKNPSend` inside `ProbOracleComp` using two `queryVec` calls of length `m`. -/
-@[expose] public noncomputable def saltedIKNPSendComp {Salt : Type} {k m msgLen : ℕ}
+@[expose] public def saltedIKNPSendComp {Salt : Type} {k m msgLen : ℕ}
     (a : Salt) (X : Fin m → Bool → BitString msgLen) (s : BitString k)
     (Q : Fin k → BitString m) :
     ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen)

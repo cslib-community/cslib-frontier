@@ -24,7 +24,6 @@ hypotheses.
 
 namespace Cslib.Crypto.AIROM.SaltedOTExt
 
-open Cslib.Crypto.AIROM
 open scoped NNReal
 
 private theorem negligible_of_sqrt_step {Salt : ℕ → Type}

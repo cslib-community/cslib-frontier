@@ -45,8 +45,7 @@ register_result "airom-salted-ot-ext-defs" where
     and 2 * T + 2 * m for extended-sender hiding executing saltedIKNPSend)."
 
 register_result "airom-salted-ot-ext-bounds" where
-  title := "Unconditional BF-ROM, AI-ROM, pure-ROM, and asymptotic bounds for salted IKNP OT \
-    extension"
+  title := "Unconditional BF-ROM, AI-ROM, and pure-ROM bounds for salted IKNP OT extension"
   topic := "cryptography"
   original := true
   sources := []

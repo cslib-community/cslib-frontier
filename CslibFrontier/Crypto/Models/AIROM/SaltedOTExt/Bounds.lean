@@ -16,7 +16,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Unconditional `BF-ROM`, `AI-ROM`, Pure-ROM, and Asymptotic Bounds for Salted IKNP OT Extension
+# Unconditional `BF-ROM`, `AI-ROM`, and Pure-ROM Bounds for Salted IKNP OT Extension
 
 All bounds in this module are unconditional in the bit-fixing (`BF-ROM`) and auxiliary-input
 (`AI-ROM`) random oracle models (no computational assumption required).
@@ -33,15 +33,16 @@ All bounds in this module are unconditional in the bit-fixing (`BF-ROM`) and aux
   executing `saltedIKNPSend`.
 * Concrete `(S, T)`-`AI-ROM` bounds (exponential, linear, balanced square-root) and junk-free
   `S = 0` pure-ROM corollaries for all three games.
-* Sharp `Filter.Eventually` `Negligible` lifts requiring NO separate `2^n <= |Salt n|` hypothesis:
-  `negligible_airom_saltedCR`, `negligible_airom_saltedOTExt`, `negligible_airom_saltedOTExtMsg`.
+
+See `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Asymptotic` for the sharp `Filter.Eventually`
+`Negligible` lifts.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedOTExt
 
 open Cslib.Crypto.AIROM Cslib.Crypto.AIROM.SaltedOTExt.Internal
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Internal Uniform-Masking and Game-Splitting Helpers -/
 
