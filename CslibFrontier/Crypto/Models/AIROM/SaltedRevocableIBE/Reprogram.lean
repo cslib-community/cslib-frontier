@@ -50,6 +50,7 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [AddCommGroup Gₜ] [Module F Gₜ]
   [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
 
+omit [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch] in
 /-- Challenge pad coordinate `(a, .padHash id ep (r * g1) (r * pair (msk * g1) (Q_id + Q_ep)))`
 for fixed `(msk, r, a, H, id, ep)`. -/
 @[expose] public def revIbeTargetCoord (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)

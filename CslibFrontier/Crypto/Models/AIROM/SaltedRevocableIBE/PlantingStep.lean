@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.PlantingTrack
 import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Internal.OracleAux
+import CslibFrontier.Languages.Probabilistic.Expect
 
 /-!
 # Single-Step Planting Agreement and Table Resampling for Salted Revocable IBE
@@ -64,7 +65,7 @@ corresponding key oracle (`extract` for `mode = true`, `keyUpdate` for `mode = f
   | _, _ => tEp
 
 /-- Deterministic transition function underlying `revIbePlantOracle`. -/
-public def revIbePlantOracleDet (mode : Bool) (g₂ : G₂) (a : Salt)
+private def revIbePlantOracleDet (mode : Bool) (g₂ : G₂) (a : Salt)
     (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
     (tId : Id → F) (tEp : Id × Epoch → F) (qStar : G₂) (targetIdx : ℕ) :
     RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbePlantState Id Epoch G₁ Gₜ →
@@ -109,54 +110,42 @@ private theorem trackStep_back (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ)
       simpa [List.getElem?_append_left hlt] using hat (by simp [Nat.lt_succ_of_lt hlt])
 
 omit [Field F] [AddCommGroup G₂] [Module F G₂] [DecidableEq Salt] in
-private theorem trackStep_agree (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ)
-    (k : Id ⊕ (Id × Epoch)) (fb qStar : G₂) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
+private theorem trackStep_agree (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ) (k : Id ⊕ (Id × Epoch))
+    (fb qStar : G₂) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
     (h : GoodTrackState x₀ targetIdx (revIbeTrackStep k tr)) :
-    (if k = x₀ then qStar else fb) =
-        (revIbePlantStep k fb qStar targetIdx (tr.toPlant targetIdx)).1 ∧
-      (revIbeTrackStep k tr).toPlant targetIdx =
+    (if k = x₀ then qStar else fb) = (revIbePlantStep k fb qStar targetIdx (tr.toPlant targetIdx)).1
+      ∧ (revIbeTrackStep k tr).toPlant targetIdx =
         (revIbePlantStep k fb qStar targetIdx (tr.toPlant targetIdx)).2 := by
   obtain ⟨hseen, huniq, hat⟩ := trackStep_back x₀ targetIdx k tr h
   rcases h with ⟨_, huniq', hat'⟩
   unfold revIbeTrackStep revIbePlantStep RevIbeTrackState.toPlant
+  have hfresh (hk : k ∉ tr.seen) (hne : tr.roOrder.length ≠ targetIdx) : k ≠ x₀ := fun heq =>
+    hne (huniq' tr.roOrder.length (by simp [revIbeTrackStep, hk])
+      (by simp [revIbeTrackStep, hk, ← heq]))
   cases hget : tr.roOrder[targetIdx]? with
   | some pt =>
     have hlt : targetIdx < tr.roOrder.length := (List.getElem?_eq_some_iff.mp hget).1
     rcases Option.some.inj ((hat hlt).symm.trans hget) with rfl
     by_cases hk : k ∈ tr.seen
     · by_cases hkx : k = x₀
-      · subst hkx
-        simp [hk, hget]
+      · simp [hk, ← hkx, hget]
       · simp [hk, hkx, Ne.symm hkx, hget]
-    · have hne : k ≠ x₀ := fun heq => by
-        subst heq
-        have := huniq' tr.roOrder.length (by simp [revIbeTrackStep, hk])
-          (by simp [revIbeTrackStep, hk])
-        omega
-      simp [hk, hne, hne.symm, List.getElem?_append_left hlt, hget]
+    · simp [hk, hfresh hk (Nat.ne_of_gt hlt), (hfresh hk (Nat.ne_of_gt hlt)).symm,
+        List.getElem?_append_left hlt, hget]
   | none =>
     have hge : tr.roOrder.length ≤ targetIdx := List.getElem?_eq_none_iff.mp hget
     by_cases hk : k ∈ tr.seen
-    · have hne : k ≠ x₀ := fun heq' => by
-        subst heq'
-        rcases List.getElem_of_mem (hseen hk) with ⟨j, hj, hgj⟩
-        have := huniq j hj (by simp [List.getElem?_eq_getElem hj, hgj])
-        omega
+    · have hne : k ≠ x₀ := fun heq => by
+        rcases List.getElem_of_mem (hseen (heq ▸ hk)) with ⟨j, hj, hgj⟩
+        exact absurd (huniq j hj (by simp [List.getElem?_eq_getElem hj, hgj])) (by omega)
       simp [hk, hne, hget]
     · by_cases heq : tr.roOrder.length = targetIdx
-      · have hgot : (tr.roOrder ++ [k])[targetIdx]? = some x₀ := by
-          simpa [revIbeTrackStep, hk] using hat' (by simp [revIbeTrackStep, hk, heq])
-        rw [List.getElem?_append_right hge, heq, Nat.sub_self] at hgot
-        rcases Option.some.inj (by simpa using hgot) with rfl
+      · have hgot : some k = some x₀ := by
+          simpa [revIbeTrackStep, hk, List.getElem?_append_right hge, heq] using
+            hat' (by simp [revIbeTrackStep, hk, heq])
+        rcases Option.some.inj hgot with rfl
         simp [hk, heq]
-      · have hne : k ≠ x₀ := fun heq' => by
-          subst heq'
-          exact heq (huniq' tr.roOrder.length (by simp [revIbeTrackStep, hk])
-            (by simp [revIbeTrackStep, hk]))
-        have hlen : (tr.roOrder ++ [k]).length ≤ targetIdx := by
-          rw [List.length_append, List.length_singleton]
-          exact Nat.succ_le_of_lt (Nat.lt_of_le_of_ne hge heq)
-        simp [hk, heq, hne, List.getElem?_eq_none hlen]
+      · simp [hk, heq, hfresh hk heq, Nat.lt_of_le_of_ne hge heq]
 
 /-- Backward propagation of `GoodTrackState` through one `revIbeTrackOracle` query. -/
 public theorem trackOracle_back (mode : Bool) (g₂ : G₂) (a : Salt)
@@ -182,105 +171,62 @@ public theorem trackOracle_back (mode : Bool) (g₂ : G₂) (a : Salt)
       · exact trackStep_back x₀ targetIdx (.inr (id, ep)) tr h
   · simpa [revIbeTrackOracle, ha] using h
 
-private theorem trackOracle_agree (mode : Bool) (g₂ : G₂) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (c : F) (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ)
-    (hmatch : match mode, x₀ with | true, .inl _ => True | false, .inr _ => True | _, _ => False)
-    (q : RevIbeDomain Salt Id Epoch G₁ Gₜ) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
-    (h : GoodTrackState x₀ targetIdx
-      (revIbeTrackOracle mode g₂ a H0 (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q tr).2) :
-    (revIbeTrackOracle mode g₂ a H0 (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q tr).1 =
-        (revIbePlantOracleDet mode g₂ a H0 tId tEp (c • g₂) targetIdx q (tr.toPlant targetIdx)).1 ∧
-      (revIbeTrackOracle mode g₂ a H0 (patchTId mode x₀ tId c)
-          (patchTEp mode x₀ tEp c) q tr).2.toPlant targetIdx =
-        (revIbePlantOracleDet mode g₂ a H0 tId tEp (c • g₂) targetIdx q
-          (tr.toPlant targetIdx)).2 := by
-  rcases q with ⟨a', tag⟩
-  by_cases ha : a' = a
-  · subst ha
-    cases tag with
-    | padHash _ _ _ _ => simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp,
-        revIbePatchGrpRaw, RevIbeTrackState.toPlant]
-    | idHash id =>
-      cases mode <;> cases x₀
-      · cases hmatch
-      · simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, patchTId]
-      · rename_i id₀
-        simp only [revIbeTrackOracle, ne_eq, not_true_eq_false, ↓reduceIte] at h ⊢
-        obtain ⟨h1, h2⟩ := trackStep_agree (.inl id₀) targetIdx (.inl id) (tId id • g₂) (c • g₂)
-          tr h
-        have hval : patchTId (Epoch := Epoch) true (.inl id₀) tId c id • g₂ =
-            if Sum.inl (β := Id × Epoch) id = .inl id₀ then c • g₂ else tId id • g₂ := by
-          by_cases hid : id = id₀ <;> simp [patchTId, hid]
-        simp only [revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, ne_eq,
-          not_true_eq_false, ↓reduceIte, Prod.mk.injEq, and_true]
-        rw [hval]
-        exact ⟨h1, h2⟩
-      · cases hmatch
-    | epHash id ep =>
-      cases mode <;> cases x₀
-      · cases hmatch
-      · rename_i p₀
-        simp only [revIbeTrackOracle, ne_eq, not_true_eq_false, ↓reduceIte,
-          Bool.false_eq_true] at h ⊢
-        obtain ⟨h1, h2⟩ := trackStep_agree (.inr p₀) targetIdx (.inr (id, ep))
-          (tEp (id, ep) • g₂) (c • g₂) tr h
-        have hval : patchTEp false (.inr p₀) tEp c (id, ep) • g₂ =
-            if Sum.inr (α := Id) (id, ep) = .inr p₀ then c • g₂ else tEp (id, ep) • g₂ := by
-          by_cases hp : (id, ep) = p₀ <;> simp [patchTEp, hp]
-        simp only [revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, ne_eq,
-          not_true_eq_false, ↓reduceIte, Bool.false_eq_true, Prod.mk.injEq, and_true]
-        rw [hval]
-        exact ⟨h1, h2⟩
-      · simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, patchTEp]
-      · cases hmatch
-  · simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, ha]
-
 /-- Expectation-level bind projection for one round of `revIbeTrackOracle` vs `revIbePlantOracle`.
 -/
-public theorem tsum_bind_trackOracle_le_plantOracle {α β γ : Type}
-    (mode : Bool) (g₂ : G₂) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (c : F)
-    (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ)
+public theorem tsum_bind_trackOracle_le_plantOracle {α β γ : Type} (mode : Bool) (g₂ : G₂)
+    (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) (tId : Id → F)
+    (tEp : Id × Epoch → F) (c : F) (x₀ : Id ⊕ (Id × Epoch)) (targetIdx : ℕ)
     (hmatch : match mode, x₀ with | true, .inl _ => True | false, .inr _ => True | _, _ => False)
     (A : ProbOracleComp (fun _ : RevIbeDomain Salt Id Epoch G₁ Gₜ => RevIbeRange G₂ mLen) α)
     (k₁ : α × RevIbeTrackState Id Epoch G₁ Gₜ → ProbComp β)
-    (k₂ : α × RevIbePlantState Id Epoch G₁ Gₜ → ProbComp γ)
-    (w₁ : β → ℝ≥0∞) (w₂ : γ → ℝ≥0∞)
+    (k₂ : α × RevIbePlantState Id Epoch G₁ Gₜ → ProbComp γ) (w₁ : β → ℝ≥0∞) (w₂ : γ → ℝ≥0∞)
     (hgood : ∀ act tr', GoodTrackState x₀ targetIdx tr' →
       (∑' b, ProbComp.eval (k₁ (act, tr')) b * w₁ b) ≤
         ∑' g, ProbComp.eval (k₂ (act, tr'.toPlant targetIdx)) g * w₂ g)
     (hbad : ∀ act tr', ¬ GoodTrackState x₀ targetIdx tr' →
       (∑' b, ProbComp.eval (k₁ (act, tr')) b * w₁ b) = 0)
     (tr : RevIbeTrackState Id Epoch G₁ Gₜ) :
-    (∑' b, ProbComp.eval (((A.runState fun q u =>
-        pure (revIbeTrackOracle mode g₂ a H0 (patchTId mode x₀ tId c)
-          (patchTEp mode x₀ tEp c) q u)).run tr) >>= k₁) b * w₁ b) ≤
+    (∑' b, ProbComp.eval (((A.runState fun q u => pure (revIbeTrackOracle mode g₂ a H0
+        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q u)).run tr) >>= k₁) b * w₁ b) ≤
       ∑' g, ProbComp.eval (((A.runState (revIbePlantOracle mode g₂ a H0 tId tEp (c • g₂)
         targetIdx)).run (tr.toPlant targetIdx)) >>= k₂) g * w₂ g := by
   have hplant : revIbePlantOracle mode g₂ a H0 tId tEp (c • g₂) targetIdx =
       fun q u => pure (revIbePlantOracleDet mode g₂ a H0 tId tEp (c • g₂) targetIdx q u) := by
     funext ⟨a', tag⟩ sim
-    by_cases ha : a' = a
-    · subst ha
-      cases tag with
-      | padHash _ _ _ _ => simp [revIbePlantOracle, revIbePlantOracleDet]
-      | idHash _ | epHash _ _ =>
-        simp only [revIbePlantOracle, revIbePlantOracleDet, ne_eq, not_true_eq_false, ↓reduceIte]
-        split_ifs <;> rfl
-    · simp [revIbePlantOracle, revIbePlantOracleDet, ha]
-  simp only [ProbComp.eval_bind, PMF.bind_apply, hplant]
-  simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-  conv_lhs => rw [tsum_comm]
-  conv_rhs => rw [tsum_comm]
-  simp_rw [ENNReal.tsum_mul_left]
-  exact tsum_eval_runState_le_of_good
+    simp only [revIbePlantOracle, revIbePlantOracleDet]
+    split_ifs <;> cases tag <;> cases mode <;> rfl
+  change ProbComp.expect _ _ ≤ ProbComp.expect _ _
+  rw [hplant, ProbComp.expect_bind, ProbComp.expect_bind]
+  refine tsum_eval_runState_le_of_good
     (revIbeTrackOracle mode g₂ a H0 (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c))
-    (revIbePlantOracleDet mode g₂ a H0 tId tEp (c • g₂) targetIdx)
-    (GoodTrackState x₀ targetIdx) (RevIbeTrackState.toPlant targetIdx)
-    (trackOracle_back mode g₂ a H0 _ _ x₀ targetIdx)
-    (trackOracle_agree mode g₂ a H0 tId tEp c x₀ targetIdx hmatch) _ _ hgood hbad A tr
+    (revIbePlantOracleDet mode g₂ a H0 tId tEp (c • g₂) targetIdx) (GoodTrackState x₀ targetIdx)
+    (RevIbeTrackState.toPlant targetIdx) (trackOracle_back mode g₂ a H0 _ _ x₀ targetIdx) ?_ _ _
+    hgood hbad A tr
+  rintro ⟨a', tag⟩ tr' h
+  by_cases ha : a' = a
+  · subst ha
+    cases mode <;> cases x₀
+    · cases hmatch
+    · rename_i p₀
+      cases tag with
+      | padHash _ _ _ _ | idHash _ => simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp,
+          revIbePatchGrpRaw, RevIbeTrackState.toPlant, patchTId]
+      | epHash id ep =>
+        simp only [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw,
+          ne_eq, not_true_eq_false, ↓reduceIte, Bool.false_eq_true, Prod.mk.injEq, and_true] at h ⊢
+        simpa only [patchTEp, Function.update_apply, apply_ite (· • g₂), Sum.inr.injEq] using
+          trackStep_agree (.inr p₀) targetIdx (.inr (id, ep)) (tEp (id, ep) • g₂) (c • g₂) tr' h
+    · rename_i id₀
+      cases tag with
+      | padHash _ _ _ _ | epHash _ _ => simp [revIbeTrackOracle, revIbePlantOracleDet,
+          revIbePatchGrp, revIbePatchGrpRaw, RevIbeTrackState.toPlant, patchTEp]
+      | idHash id =>
+        simp only [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw,
+          ne_eq, not_true_eq_false, ↓reduceIte, Prod.mk.injEq, and_true] at h ⊢
+        simpa only [patchTId, Function.update_apply, apply_ite (· • g₂), Sum.inl.injEq] using
+          trackStep_agree (.inl id₀) targetIdx (.inl id) (tId id • g₂) (c • g₂) tr' h
+    · cases hmatch
+  · simp [revIbeTrackOracle, revIbePlantOracleDet, revIbePatchGrp, revIbePatchGrpRaw, ha]
 
 /-! ### Shared Phase 1 / Phase 2 Key-Step Helpers -/
 

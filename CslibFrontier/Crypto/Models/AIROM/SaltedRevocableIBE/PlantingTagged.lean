@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.PlantingSim
 import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.PlantingInv
+import CslibFrontier.Languages.Probabilistic.Expect
 
 /-!
 # Tagged BDH Extractor and Mode-Splitting Bounds for Salted Revocable IBE
@@ -25,7 +26,7 @@ Internal proof module establishing:
 namespace Cslib.Crypto.AIROM.SaltedRevocableIBE.Internal
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped ENNReal Probability
 
 variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [Field F]
@@ -120,25 +121,6 @@ public theorem eval_bdhSim_eq_tsum_tagged (pair : G₁ →ₗ[F] G₂ →ₗ[F] 
       · simp [hy] at hx
   simpa using (hinj.tsum_eq hsupp).symm
 
-omit [DecidableEq Salt] [LE Epoch] [DecidableLE Epoch] in
-private theorem bdh_shared_sub_shift (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
-    (mode : Bool) (g₁ : G₁) (g₂ : G₂) (msk r c : F)
-    (tId : Id → F) (tEp : Id × Epoch → F) (id : Id) (ep : Epoch) :
-    let x₀ : Id ⊕ (Id × Epoch) := if mode then .inl id else .inr (id, ep)
-    let shared := r • pair (msk • g₁) (patchTId mode x₀ tId c id • g₂ +
-      patchTEp mode x₀ tEp c (id, ep) • g₂)
-    let shift := if mode then tEp (id, ep) • (msk • g₂) else tId id • (msk • g₂)
-    shared - pair (r • g₁) shift = (msk * r * c) • pair g₁ g₂ := by
-  cases mode
-  · simp only [Bool.false_eq_true, ↓reduceIte, patchTId, patchTEp, Function.update_self,
-      map_add, map_smul, LinearMap.smul_apply, smul_add, ← mul_smul]
-    rw [show r * (tId id * msk) = tId id * msk * r by ring,
-      show r * (c * msk) = msk * r * c by ring, add_sub_cancel_left]
-  · simp only [↓reduceIte, patchTId, patchTEp, Function.update_self,
-      map_add, map_smul, LinearMap.smul_apply, smul_add, ← mul_smul]
-    rw [show r * (tEp (id, ep) * msk) = tEp (id, ep) * msk * r by ring,
-      show r * (c * msk) = msk * r * c by ring, add_sub_cancel_right]
-
 /-! ### Fixed-Parameters Planting Inequality and Index Existence -/
 
 private noncomputable def trackPhase1Weight (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
@@ -191,361 +173,214 @@ private noncomputable def bdhSimPhase1Weight (pair : G₁ →ₗ[F] G₂ →ₗ[
             if (some (x₀, (msk * r * c) • pair g₁ g₂) : Option _) =
                 some (tag, k - pair (r • g₁) shift) then 1 else 0
 
-private theorem trackPhase1Weight_supp (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
-    (mode : Bool) (g₁ : G₁) (g₂ : G₂) (msk r c : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
+private theorem phase1Weight_bounds (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool) (g₁ : G₁)
+    (g₂ : G₂) (msk r c : F) (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
     (tId : Id → F) (tEp : Id × Epoch → F) (q₂ targetIdx padIdx : ℕ) (x₀ : Id ⊕ (Id × Epoch))
     (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen)
-    (out : RevIbePhase1Out Id Epoch State Req) (tr₁ : RevIbeTrackState Id Epoch G₁ Gₜ)
-    (hnz : trackPhase1Weight pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀ B
-      out tr₁ ≠ 0) :
-    ∃ id ep req st' skLog₁ kuLog₁ revLog₁,
+    (out : RevIbePhase1Out Id Epoch State Req) (tr₁ : RevIbeTrackState Id Epoch G₁ Gₜ) :
+    let w := trackPhase1Weight pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀ B out tr₁
+    (w ≠ 0 → ∃ id ep req st' skLog₁ kuLog₁ revLog₁,
       out = .challenged id ep req st' skLog₁ kuLog₁ revLog₁ ∧
-      KeyFree mode x₀ skLog₁ kuLog₁ ∧ GoodTrackState x₀ targetIdx tr₁ := by
+      KeyFree mode x₀ skLog₁ kuLog₁ ∧ GoodTrackState x₀ targetIdx tr₁) ∧
+    w ≤ bdhSimPhase1Weight pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀ B out
+      (tr₁.toPlant targetIdx) := by
   classical
   cases out with
-  | halt _ => exact absurd rfl hnz
+  | halt _ => exact ⟨fun h => absurd rfl h, le_rfl⟩
   | challenged id ep req st' skLog kuLog revLog =>
-    dsimp only [trackPhase1Weight] at hnz
-    by_cases htag : (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀
-    · rw [ite_eq_left htag] at hnz
-      obtain ⟨uPad, hu⟩ := Classical.not_forall.mp (mt tsum_eq_zero_iff.mpr hnz)
-      obtain ⟨⟨sk₂, ku₂, tr₂⟩, hz⟩ :=
-        Classical.not_forall.mp (mt tsum_eq_zero_iff.mpr (right_ne_zero_of_mul hu))
-      have ⟨hkf, hgood⟩ : KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx tr₂ :=
-        by_contra fun hnot => right_ne_zero_of_mul hz (ite_eq_right hnot)
-      have ⟨hkf₁, hgood₁⟩ := good_keyFree_back_phase2 mode g₂ (msk • g₁) (msk • g₂) a H0
-        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) id ep x₀ targetIdx B
-        q₂ skLog kuLog revLog (some st') (.challenged ⟨r • g₁, uPad⟩) tr₁ sk₂ ku₂ tr₂
-        ((PMF.mem_support_iff _ _).mpr (left_ne_zero_of_mul hz)) hkf hgood
-      exact ⟨id, ep, req, st', skLog, kuLog, revLog, rfl, hkf₁, hgood₁⟩
-    · exact absurd (ite_eq_right htag) hnz
-
-private theorem eval_bdhSimTagged_eq_phase1 (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
-    (mode : Bool) (g₁ : G₁) (g₂ : G₂) (msk r c : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ targetIdx padIdx : ℕ) (x₀ : Id ⊕ (Id × Epoch))
-    (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
-    ProbComp.eval (revIbeBdhSimTagged pair mode g₂ (msk • g₁) (msk • g₂) (r • g₁) (c • g₂) a H0
-      tId tEp q₁ q₂ targetIdx padIdx B) (some (x₀, (msk * r * c) • pair g₁ g₂)) =
-    ∑' w : Option (RevIbePhase1Out Id Epoch State Req × RevIbePlantState Id Epoch G₁ Gₜ),
-      ProbComp.eval (revIbeBdhSimPhase1 mode g₂ (msk • g₁) (msk • g₂) a H0 tId tEp (c • g₂)
-        targetIdx B q₁ [] [] [] none .init ⟨[], 0, none, []⟩) w *
-      match w with
-      | none => 0
-      | some (out₁, sim₁) =>
-        bdhSimPhase1Weight pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀
-          B out₁ sim₁ := by
-  classical
-  simp only [revIbeBdhSimTagged, ProbComp.eval_bind, PMF.bind_apply]
-  refine tsum_congr fun w => ?_
-  rcases w with _ | ⟨_ | ⟨id, ep, _, st', skLog, kuLog, revLog⟩, sim₁⟩
-  · simp [ProbComp.eval_pure, PMF.pure_apply]
-  · simp [bdhSimPhase1Weight, ProbComp.eval_pure, PMF.pure_apply]
-  · congr 1
-    simp only [bdhSimPhase1Weight, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply]
-    refine tsum_congr fun _ => congrArg _ (tsum_congr fun w2 => ?_)
-    rcases w2 with _ | sim₂
-    · simp [ProbComp.eval_pure, PMF.pure_apply]
-    · congr 1
-      dsimp only
-      split <;> simp [ProbComp.eval_pure, PMF.pure_apply, *]
-
-private theorem eval_trackExec_eq_phase1
-    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool) (g₁ : G₁) (g₂ : G₂)
-    (msk r c : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ targetIdx padIdx : ℕ)
-    (x₀ : Id ⊕ (Id × Epoch))
-    (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
-    (∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
-      ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0
-        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q₁ q₂ B) w *
-      match w with
-      | none => 0
-      | some (id, ep, sk₂, ku₂, tr₂) =>
-        let shared := r • pair (msk • g₁) (patchTId mode x₀ tId c id • g₂ +
-          patchTEp mode x₀ tEp c (id, ep) • g₂)
-        open scoped Classical in
-        if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
-            KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx tr₂ ∧
-            tr₂.padLog[padIdx]? = some (id, ep, r • g₁, shared) then 1 else 0) =
-    ∑' z : RevIbePhase1Out Id Epoch State Req × RevIbeTrackState Id Epoch G₁ Gₜ,
-      ProbComp.eval (revIbeTrackPhase1 mode g₂ (msk • g₁) (msk • g₂) a H0
-        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) B
-        q₁ [] [] [] none .init ⟨[], [], []⟩) z *
-      trackPhase1Weight pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀ B z.1 z.2 := by
-  classical
-  simp only [revIbeTrackExec, ProbComp.eval_bind, PMF.bind_apply]
-  simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-  rw [tsum_comm]
-  refine tsum_congr fun ⟨out₁, tr₁⟩ => ?_
-  rw [ENNReal.tsum_mul_left]
-  congr 1
-  cases out₁ with
-  | halt _ => simp [trackPhase1Weight, ProbComp.eval_pure, PMF.pure_apply]
-  | challenged id ep _ st' skLog kuLog revLog =>
-    simp only [trackPhase1Weight, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      PMF.bind_apply]
-    simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-    rw [tsum_comm]
-    simp_rw [ENNReal.tsum_mul_left]
+    dsimp only [trackPhase1Weight, bdhSimPhase1Weight]
     by_cases htag : (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀
     · rw [ite_eq_left htag]
-      refine tsum_congr fun _ => congrArg _ ?_
-      simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-      rw [tsum_comm]
-      refine tsum_congr fun ⟨_, _, _⟩ => ?_
-      rw [ENNReal.tsum_mul_left]
-      simp only [PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq, htag, true_and]
-      split_ifs <;> simp_all
-    · rw [ite_eq_right htag]
-      refine tsum_eq_zero_iff.mpr fun _ => mul_eq_zero_of_right _ ?_
-      simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-      rw [tsum_comm]
-      simp [PMF.pure_apply, htag]
+      refine ⟨fun hnz => ?_, ?_⟩
+      · obtain ⟨uPad, hu⟩ := Classical.not_forall.mp (mt tsum_eq_zero_iff.mpr hnz)
+        obtain ⟨⟨sk₂, ku₂, tr₂⟩, hz⟩ :=
+          Classical.not_forall.mp (mt tsum_eq_zero_iff.mpr (right_ne_zero_of_mul hu))
+        have ⟨hkf, hgood⟩ : KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx tr₂ :=
+          by_contra fun h => right_ne_zero_of_mul hz (ite_eq_right h)
+        exact ⟨id, ep, req, st', skLog, kuLog, revLog, rfl, good_keyFree_back_phase2 mode g₂
+          (msk • g₁) (msk • g₂) a H0 (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) id ep x₀
+          targetIdx B q₂ skLog kuLog revLog (some st') (.challenged ⟨r • g₁, uPad⟩) tr₁ sk₂ ku₂ tr₂
+          ((PMF.mem_support_iff _ _).mpr (left_ne_zero_of_mul hz)) hkf hgood⟩
+      · refine tsum_le_tsum fun uPad => mul_le_mul_of_nonneg_left
+          ((tsum_eval_trackPhase2_le_bdhSimPhase2 mode g₂ (msk • g₁) (msk • g₂) a H0 tId tEp c
+            id ep x₀ targetIdx B (fun pad => if pad[padIdx]? = some (id, ep, r • g₁,
+              r • pair (msk • g₁) (patchTId mode x₀ tId c id • g₂ +
+                patchTEp mode x₀ tEp c (id, ep) • g₂)) then 1 else 0)
+            q₂ skLog kuLog revLog (some st') (.challenged ⟨r • g₁, uPad⟩) tr₁).trans
+              (tsum_le_tsum fun | none => le_rfl | some sim₂ => (mul_le_mul_of_nonneg_left ?_
+                zero_le))) zero_le
+        dsimp only
+        split
+        · rename_i hget
+          subst htag
+          simp only [hget, Option.some.injEq, Prod.mk.injEq, true_and]
+          refine (le_of_eq (ite_eq_left ?_).symm).trans' le_rfl
+          cases mode <;> simp only [Bool.false_eq_true, ↓reduceIte, patchTId, patchTEp,
+            Function.update_self, map_smul, LinearMap.smul_apply, ← mul_smul, ← add_smul,
+            ← sub_smul] <;> exact congrArg (· • pair g₁ g₂) (by ring)
+        · exact zero_le
+    · exact ⟨fun h => absurd (ite_eq_right htag) h, (ite_eq_right htag).trans_le zero_le⟩
 
 /-- Fixed-parameter planting inequality from good tracker executions to `revIbeBdhSimTagged`. -/
-public theorem eval_trackExec_good_le_bdhSimTagged
-    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool) (g₁ : G₁) (g₂ : G₂)
-    (msk r c : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ targetIdx padIdx : ℕ)
-    (x₀ : Id ⊕ (Id × Epoch))
+public theorem eval_trackExec_good_le_bdhSimTagged (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool)
+    (g₁ : G₁) (g₂ : G₂) (msk r c : F) (a : Salt)
+    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) (tId : Id → F)
+    (tEp : Id × Epoch → F) (q₁ q₂ targetIdx padIdx : ℕ) (x₀ : Id ⊕ (Id × Epoch))
     (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
     (∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
       ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0
-        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q₁ q₂ B) w *
-      match w with
+        (patchTId mode x₀ tId c) (patchTEp mode x₀ tEp c) q₁ q₂ B) w * match w with
       | none => 0
       | some (id, ep, sk₂, ku₂, tr₂) =>
         let shared := r • pair (msk • g₁) (patchTId mode x₀ tId c id • g₂ +
           patchTEp mode x₀ tEp c (id, ep) • g₂)
-        open scoped Classical in
-        if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
+        open scoped Classical in if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
             KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx tr₂ ∧
             tr₂.padLog[padIdx]? = some (id, ep, r • g₁, shared) then 1 else 0) ≤
       ProbComp.eval (revIbeBdhSimTagged pair mode g₂ (msk • g₁) (msk • g₂) (r • g₁) (c • g₂) a H0
         tId tEp q₁ q₂ targetIdx padIdx B) (some (x₀, (msk * r * c) • pair g₁ g₂)) := by
   classical
-  refine le_trans (le_of_eq
-    ((tsum_congr fun w => by rcases w with _ | ⟨_, _, _, _, _⟩ <;> rfl).trans
-      (eval_trackExec_eq_phase1 pair mode g₁ g₂ msk r c a H0 tId tEp q₁ q₂ targetIdx padIdx x₀
-        B))) ?_
-  rw [eval_bdhSimTagged_eq_phase1]
-  refine tsum_eval_trackPhase1_le_bdhSimPhase1 mode g₂ (msk • g₁) (msk • g₂) a H0 tId tEp c x₀
-    targetIdx B _ _ (trackPhase1Weight_supp pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx
-      x₀ B) (fun out tr₁ => ?_) q₁ [] [] [] none .init ⟨[], [], []⟩
-  cases out with
-  | halt _ => exact le_rfl
-  | challenged id ep _ st' skLog kuLog revLog =>
-    dsimp only [trackPhase1Weight, bdhSimPhase1Weight]
+  have hwb := phase1Weight_bounds pair mode g₁ g₂ msk r c a H0 tId tEp q₂ targetIdx padIdx x₀ B
+  refine (le_of_eq ?_).trans ((tsum_eval_trackPhase1_le_bdhSimPhase1 mode g₂ (msk • g₁) (msk • g₂)
+    a H0 tId tEp c x₀ targetIdx B _ _ (fun o t => (hwb o t).1) (fun o t => (hwb o t).2)
+    q₁ [] [] [] none .init ⟨[], [], []⟩).trans (le_of_eq ?_))
+  · change ProbComp.expect (revIbeTrackExec ..) _ = _
+    rw [revIbeTrackExec, ProbComp.expect_bind]
+    refine tsum_congr fun
+      | (.halt _, _) => by simp [trackPhase1Weight, ProbComp.expect_pure]
+      | (.challenged id ep _ st' skLog kuLog revLog, tr₁) => congrArg _ ?_
+    simp only [trackPhase1Weight, ProbComp.expect_bind, ProbComp.expect_pure]
     by_cases htag : (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀
-    · rw [ite_eq_left htag]
-      refine tsum_le_tsum fun uPad => mul_le_mul_of_nonneg_left
-        ((tsum_eval_trackPhase2_le_bdhSimPhase2 mode g₂ (msk • g₁) (msk • g₂) a H0 tId tEp c
-          id ep x₀ targetIdx B (fun pad =>
-            if pad[padIdx]? = some (id, ep, r • g₁,
-              r • pair (msk • g₁) (patchTId mode x₀ tId c id • g₂ +
-                patchTEp mode x₀ tEp c (id, ep) • g₂)) then 1 else 0)
-          q₂ skLog kuLog revLog (some st') (.challenged ⟨r • g₁, uPad⟩)
-          tr₁).trans (tsum_le_tsum fun w => mul_le_mul_of_nonneg_left ?_ zero_le)) zero_le
-      rcases w with _ | sim₂
-      · exact le_rfl
-      · dsimp only
-        split
-        · rename_i hget
-          have hsub := bdh_shared_sub_shift pair mode g₁ g₂ msk r c tId tEp id ep
-          simp only [htag] at hsub
-          simp only [hget, htag.symm, hsub.symm, ↓reduceIte, le_rfl]
-        · exact zero_le
-    · exact (ite_eq_right htag).trans_le zero_le
+    · simp only [htag, ↓reduceIte, ProbComp.expect, ProbComp.eval_uniform, true_and]
+      exact tsum_congr fun _ => congrArg _ (tsum_congr fun ⟨_, _, _⟩ => by split_ifs <;> simp_all)
+    · simp [htag]
+  · symm
+    simp only [revIbeBdhSimTagged, ProbComp.eval_bind, PMF.bind_apply]
+    refine tsum_congr fun
+      | none => by simp [ProbComp.eval_pure, PMF.pure_apply]
+      | some (.halt _, _) => by simp [bdhSimPhase1Weight, ProbComp.eval_pure, PMF.pure_apply]
+      | some (.challenged id ep _ st' skLog kuLog revLog, sim₁) => congrArg _ ?_
+    simp only [bdhSimPhase1Weight, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_apply]
+    refine tsum_congr fun _ => congrArg _ (tsum_congr fun
+      | none => by simp [ProbComp.eval_pure, PMF.pure_apply]
+      | some sim₂ => congrArg _ (by
+          cases h : sim₂.padLog[padIdx]? <;> simp [h, ProbComp.eval_pure, PMF.pure_apply]))
 
 /-! ### Index Existence and Mode-Splitting Pad-Hit Bound -/
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch]
-  [LE Epoch] [DecidableLE Epoch] in
-private theorem good_index_exists {Q : ℕ} (mode : Bool) (x₀ : Id ⊕ (Id × Epoch))
-    (skLog₂ : List Id) (kuLog₂ : List (Id × Epoch)) (tr₂ : RevIbeTrackState Id Epoch G₁ Gₜ)
-    (hinv : RevIbeTrackInv mode skLog₂ kuLog₂ tr₂) (hkf : KeyFree mode x₀ skLog₂ kuLog₂)
-    (hlen : tr₂.roOrder.length ≤ Q) :
-    ∃ targetIdx : Fin (Q + 1), GoodTrackState x₀ targetIdx.val tr₂ := by
-  classical
-  rcases hinv with ⟨hnodup, _, hseen⟩
-  have hseen_ro : x₀ ∈ tr₂.seen → x₀ ∈ tr₂.roOrder := fun hx =>
-    (hseen x₀ hx).resolve_right fun hkey => by
-      cases mode <;> cases x₀ <;> simp_all [KeyFree]
-  by_cases hmem : x₀ ∈ tr₂.roOrder
-  · have hlt : tr₂.roOrder.idxOf x₀ < tr₂.roOrder.length := List.idxOf_lt_length_of_mem hmem
-    refine ⟨⟨tr₂.roOrder.idxOf x₀, by omega⟩, hseen_ro, fun j hj hget => ?_, fun _ => by
-      rw [List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]⟩
-    rw [List.getElem?_eq_getElem hj] at hget
-    exact (hnodup.getElem_inj_iff (hi := hj) (hj := hlt)).mp
-      ((Option.some.inj hget).trans (List.getElem_idxOf hlt).symm)
-  · exact ⟨⟨Q, Nat.lt_succ_self Q⟩, hseen_ro,
-      fun _ _ hget => absurd (List.mem_of_getElem? hget) hmem,
-      fun hlt => absurd hlt (Nat.not_lt.mpr hlen)⟩
+private noncomputable def trackHitInd (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool)
+    (g₁ : G₁) (g₂ : G₂) (msk r : F) (tId : Id → F) (tEp : Id × Epoch → F) :
+    Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ) → ℝ≥0∞
+  | none => 0
+  | some (id, ep, sk₂, ku₂, tr₂) =>
+    let shared := r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)
+    open scoped Classical in
+    if (if mode then id ∉ sk₂ else (id, ep) ∉ ku₂) ∧ (id, ep, r • g₁, shared) ∈ tr₂.padLog
+    then 1 else 0
 
-private theorem trackExec_mode_le_indexed {T : ℕ}
+private noncomputable def trackIdxInd [DecidableEq G₁] [DecidableEq Gₜ]
+    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool) (g₁ : G₁) (g₂ : G₂) (msk r : F) (tId : Id → F)
+    (tEp : Id × Epoch → F) (targetIdx padIdx : ℕ) (x₀ : Id ⊕ (Id × Epoch)) :
+    Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ) → ℝ≥0∞
+  | none => 0
+  | some (id, ep, sk₂, ku₂, tr₂) =>
+    let shared := r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)
+    open scoped Classical in
+    if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧ KeyFree mode x₀ sk₂ ku₂ ∧
+        GoodTrackState x₀ targetIdx tr₂ ∧ tr₂.padLog[padIdx]? = some (id, ep, r • g₁, shared)
+    then 1 else 0
+
+private theorem trackExec_mode_le_indexed [DecidableEq G₁] [DecidableEq Gₜ] {T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (mode : Bool) (g₁ : G₁) (g₂ : G₂) (msk r : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ : ℕ)
-    {B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen}
+    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) (tId : Id → F)
+    (tEp : Id × Epoch → F) (q₁ q₂ : ℕ) {B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    let Q := revIbeAdvQueries q₁ q₂ T
-    (∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
-      ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-        q₁ q₂ B) w *
-      match w with
-      | none => 0
-      | some (id, ep, sk₂, ku₂, tr₂) =>
-        let shared := r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)
-        open scoped Classical in
-        if (if mode then id ∉ sk₂ else (id, ep) ∉ ku₂) ∧ (id, ep, r • g₁, shared) ∈ tr₂.padLog
-        then 1 else 0) ≤
-      ∑' targetIdx : Fin (Q + 1), ∑' padIdx : Fin Q, ∑' x₀ : Id ⊕ (Id × Epoch),
-        ∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
-          ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-            q₁ q₂ B) w *
-          match w with
-          | none => 0
-          | some (id, ep, sk₂, ku₂, tr₂) =>
-            let shared := r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)
-            open scoped Classical in
-            if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
-                KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx.val tr₂ ∧
-                tr₂.padLog[padIdx.val]? = some (id, ep, r • g₁, shared) then 1 else 0 := by
+    let μ := revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp q₁ q₂ B
+    ProbComp.expect μ (trackHitInd pair mode g₁ g₂ msk r tId tEp) ≤
+      ∑' tIdx : Fin (revIbeAdvQueries q₁ q₂ T + 1), ∑' pIdx : Fin (revIbeAdvQueries q₁ q₂ T),
+        ∑' x₀ : Id ⊕ (Id × Epoch), ProbComp.expect μ
+          (trackIdxInd pair mode g₁ g₂ msk r tId tEp tIdx.val pIdx.val x₀) := by
   classical
-  intro Q
+  intro μ
+  simp only [ProbComp.expect]
   rw [(tsum_congr fun _ => tsum_congr fun _ => tsum_comm).trans
     ((tsum_congr fun _ => tsum_comm).trans tsum_comm)]
   simp_rw [ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun w => ?_
-  rcases w with _ | ⟨id, ep, sk₂, ku₂, tr₂⟩
-  · simp
-  · by_cases hmem : some (id, ep, sk₂, ku₂, tr₂) ∈
-        (ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-          q₁ q₂ B)).support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      dsimp only
-      by_cases hcond : (if mode then id ∉ sk₂ else (id, ep) ∉ ku₂) ∧
-          (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈ tr₂.padLog
-      · rw [ite_eq_left hcond]
-        obtain ⟨_, hinv, hro, hpad⟩ := trackExec_support_invariants mode g₂ (msk • g₁) (msk • g₂)
-          (r • g₁) a H0 tId tEp q₁ q₂ hB hmem
-        let x₀ : Id ⊕ (Id × Epoch) := if mode then .inl id else .inr (id, ep)
-        have hkf : KeyFree mode x₀ sk₂ ku₂ := by cases mode <;> simpa [x₀, KeyFree] using hcond.1
-        obtain ⟨tIdx, hgood⟩ := good_index_exists mode x₀ sk₂ ku₂ tr₂ hinv hkf hro
-        rcases List.getElem_of_mem hcond.2 with ⟨j, hj, hgj⟩
-        have hget : tr₂.padLog[(⟨j, lt_of_lt_of_le hj hpad⟩ : Fin Q).val]? =
-            some (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) := by
-          rw [List.getElem?_eq_getElem hj, hgj]
-        refine (le_tsum _ tIdx).trans' ((le_tsum _ (⟨j, lt_of_lt_of_le hj hpad⟩ : Fin Q)).trans'
-          ((le_tsum _ x₀).trans' ?_))
-        simp [x₀, hkf, hgood, hget]
-      · rw [ite_eq_right hcond]
-        exact zero_le
-    · rw [PMF.mem_support_iff, not_not] at hmem
-      simp [hmem]
-
-private theorem trackExec_type2_mode_eq (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
-    (g₁ : G₁) (g₂ : G₂) (msk r : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ : ℕ)
-    (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
-    (∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
-      ProbComp.eval (revIbeTrackExec false g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-        q₁ q₂ B) w *
-      match w with
-      | none => 0
-      | some (id, ep, sk₂, _, tr₂) =>
-        open scoped Classical in
-        if id ∉ sk₂ ∧ (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈
-            tr₂.padLog then 1 else 0) =
-    ∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
-      ProbComp.eval (revIbeTrackExec true g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-        q₁ q₂ B) w *
-      match w with
-      | none => 0
-      | some (id, ep, sk₂, _, tr₂) =>
-        open scoped Classical in
-        if id ∉ sk₂ ∧ (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈
-            tr₂.padLog then 1 else 0 := by
-  classical
-  let f : Option (Id × Epoch × List Id × List (Id × Epoch) × List (Id × Epoch × G₁ × Gₜ)) →
-      PMF Bool
-    | none => PMF.pure false
-    | some (id, ep, sk₂, _, pad) => PMF.pure (decide (id ∉ sk₂ ∧
-        (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈ pad))
-  have hforget := congrArg (fun μ => (μ.bind f) true)
-    (eval_trackExec_forget_ro_eq g₁ g₂ msk r a H0 tId tEp q₁ q₂ B).symm
-  simp only [PMF.bind_map, PMF.bind_apply] at hforget
-  refine (tsum_congr fun w => ?_).trans (hforget.trans (tsum_congr fun w => ?_)) <;>
-    rcases w with _ | ⟨_, _, _, _, _⟩ <;> simp [f, PMF.pure_apply]
+  refine ProbComp.expect_mono_on_support fun
+    | none, _ => by simp [trackHitInd]
+    | some (id, ep, sk₂, ku₂, tr₂), hw => ?_
+  dsimp only [trackHitInd]
+  by_cases hcond : (if mode then id ∉ sk₂ else (id, ep) ∉ ku₂) ∧
+      (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈ tr₂.padLog
+  · rw [ite_eq_left hcond]
+    obtain ⟨_, ⟨hnodup, _, hseen⟩, hro, hpad⟩ := trackExec_support_invariants mode g₂ (msk • g₁)
+      (msk • g₂) (r • g₁) a H0 tId tEp q₁ q₂ hB (ProbComp.support_eval _ ▸ hw)
+    let x₀ : Id ⊕ (Id × Epoch) := if mode then .inl id else .inr (id, ep)
+    have hkf : KeyFree mode x₀ sk₂ ku₂ := by cases mode <;> simpa [x₀, KeyFree] using hcond.1
+    obtain ⟨tIdx, hgood⟩ : ∃ tIdx : Fin (revIbeAdvQueries q₁ q₂ T + 1),
+        GoodTrackState x₀ tIdx.val tr₂ := by
+      have hsr : x₀ ∈ tr₂.seen → x₀ ∈ tr₂.roOrder := fun hx =>
+        (hseen x₀ hx).resolve_right fun h => by cases mode <;> simp_all [x₀, KeyFree]
+      by_cases hm : x₀ ∈ tr₂.roOrder
+      · have hlt := List.idxOf_lt_length_of_mem hm
+        exact ⟨⟨tr₂.roOrder.idxOf x₀, by omega⟩, hsr, fun j hj hg =>
+          (hnodup.getElem_inj_iff (hi := hj) (hj := hlt)).mp ((Option.some.inj
+            (by rwa [List.getElem?_eq_getElem hj] at hg)).trans (List.getElem_idxOf hlt).symm),
+          fun _ => by rw [List.getElem?_eq_getElem hlt, List.getElem_idxOf hlt]⟩
+      · exact ⟨⟨_, Nat.lt_succ_self _⟩, hsr, fun _ _ hg => absurd (List.mem_of_getElem? hg) hm,
+          fun h => absurd h (Nat.not_lt.mpr hro)⟩
+    rcases List.getElem_of_mem hcond.2 with ⟨j, hj, hgj⟩
+    exact (le_tsum _ tIdx).trans' ((le_tsum _ (⟨j, lt_of_lt_of_le hj hpad⟩ : Fin _)).trans'
+      ((le_tsum _ x₀).trans' (by simp [trackIdxInd, x₀, hkf, hgood, hj, hgj])))
+  · exact (ite_eq_right hcond).trans_le zero_le
 
 /-- Splits pad-hitting on `revIbePatchGrp` across Type 1 (`mode = false`) and Type 2 (`mode = true`)
 planting modes and indexes every hit by `(targetIdx, padIdx, x0)`. -/
 public theorem trackExec_hit_split_modes [DecidableEq G₁] [DecidableEq Gₜ] {T : ℕ}
     (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (msk r : F) (a : Salt)
-    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ : ℕ)
-    {B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen}
+    (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) (tId : Id → F)
+    (tEp : Id × Epoch → F) (q₁ q₂ : ℕ) {B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     let Q := revIbeAdvQueries q₁ q₂ T
-    ProbComp.eval (revIbeIdealHitBody pair g₁ q₁ q₂ msk r a B
-        (revIbePatchGrp g₂ a H0 tId tEp)) true ≤
+    ProbComp.eval (revIbeIdealHitBody pair g₁ q₁ q₂ msk r a B (revIbePatchGrp g₂ a H0 tId tEp))
+        true ≤
       ∑' mode : Bool, ∑' targetIdx : Fin (Q + 1), ∑' padIdx : Fin Q, ∑' x₀ : Id ⊕ (Id × Epoch),
         ∑' w : Option (Id × Epoch × List Id × List (Id × Epoch) × RevIbeTrackState Id Epoch G₁ Gₜ),
           ProbComp.eval (revIbeTrackExec mode g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-            q₁ q₂ B) w *
-          match w with
+            q₁ q₂ B) w * match w with
           | none => 0
           | some (id, ep, sk₂, ku₂, tr₂) =>
             let shared := r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)
-            open scoped Classical in
-            if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
+            open scoped Classical in if (if mode then Sum.inl id else Sum.inr (id, ep)) = x₀ ∧
                 KeyFree mode x₀ sk₂ ku₂ ∧ GoodTrackState x₀ targetIdx.val tr₂ ∧
                 tr₂.padLog[padIdx.val]? = some (id, ep, r • g₁, shared) then 1 else 0 := by
   classical
   intro Q
   rw [eval_revIbeIdealHitBody_eq_track pair false g₁ g₂ q₁ q₂ msk r a H0 tId tEp B,
     ProbComp.eval_bind, PMF.bind_apply, tsum_bool]
-  refine le_trans ?_ (add_le_add
-    (by
-      convert trackExec_mode_le_indexed pair false g₁ g₂ msk r a H0 tId tEp q₁ q₂ hB
-      split_ifs <;> rfl)
-    (by
-      convert trackExec_mode_le_indexed pair true g₁ g₂ msk r a H0 tId tEp q₁ q₂ hB
-      split_ifs <;> rfl))
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  refine le_trans ?_ (add_le_add le_rfl (le_of_eq (by
-    convert trackExec_type2_mode_eq pair g₁ g₂ msk r a H0 tId tEp q₁ q₂ B)))
-  rw [← CompleteLattice.summable.tsum_add CompleteLattice.summable]
-  refine tsum_le_tsum fun w => ?_
-  cases w with
-  | none => simp [ProbComp.eval_pure]
-  | some p =>
-    rcases p with ⟨id, ep, sk₂, ku₂, tr₂⟩
-    by_cases hmem : some (id, ep, sk₂, ku₂, tr₂) ∈
-        (ProbComp.eval (revIbeTrackExec false g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp
-          q₁ q₂ B)).support
-    · rw [← mul_add]
-      refine mul_le_mul_of_nonneg_left ?_ zero_le
-      have hadm := (trackExec_support_invariants false g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0
-        tId tEp q₁ q₂ hB hmem).1
-      dsimp only
-      by_cases hh : (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈
-          tr₂.padLog
-      · rw [ProbComp.eval_pure, PMF.pure_apply, decide_eq_true hh]
-        simp only [↓reduceIte, hh, and_true]
-        by_cases hku : (id, ep) ∉ ku₂
-        · simp [hku]
-        · have hsk : id ∉ sk₂ := fun h => hadm ⟨h, not_not.mp hku⟩
-          simp [hku, hsk]
-      · rw [ProbComp.eval_pure, PMF.pure_apply, decide_eq_false hh]
-        simp only [Bool.true_eq_false, ↓reduceIte, hh, and_false, add_zero, le_rfl]
-    · rw [PMF.mem_support_iff, not_not] at hmem
-      simp [hmem]
+  refine (ProbComp.expect_mono_on_support (g := fun w => trackHitInd pair false g₁ g₂ msk r tId
+      tEp w + trackHitInd pair true g₁ g₂ msk r tId tEp w) fun
+    | none, _ => by simp [trackHitInd, ProbComp.eval_pure]
+    | some (id, ep, sk₂, ku₂, tr₂), hw => ?_).trans ?_
+  · rw [ProbComp.expect_add]
+    refine add_le_add (trackExec_mode_le_indexed pair false g₁ g₂ msk r a H0 tId tEp q₁ q₂ hB)
+      ((le_of_eq ?_).trans (trackExec_mode_le_indexed pair true g₁ g₂ msk r a H0 tId tEp q₁ q₂ hB))
+    have hforget := congrArg (fun μ => (μ.bind fun
+      | none => PMF.pure false
+      | some (id, ep, sk₂, _, pad) => PMF.pure (decide (id ∉ sk₂ ∧
+          (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈ pad))) true)
+      (eval_trackExec_forget_ro_eq g₁ g₂ msk r a H0 tId tEp q₁ q₂ B).symm
+    simp only [PMF.bind_map, PMF.bind_apply] at hforget
+    refine (tsum_congr fun w => ?_).trans (hforget.trans (tsum_congr fun w => ?_)) <;>
+      rcases w with _ | ⟨_, _, _, _, _⟩ <;> simp [trackHitInd, PMF.pure_apply]
+  · simp only [trackHitInd, ProbComp.eval_pure, PMF.pure_apply, Bool.false_eq_true, ↓reduceIte]
+    by_cases hh : (id, ep, r • g₁, r • pair (msk • g₁) (tId id • g₂ + tEp (id, ep) • g₂)) ∈
+        tr₂.padLog
+    · by_cases hku : (id, ep) ∉ ku₂
+      · simp only [hh, decide_true, ↓reduceIte, hku, not_false_eq_true, and_true, le_self_add]
+      · simp only [hh, decide_true, ↓reduceIte, hku, not_false_eq_true, show id ∉ sk₂ from fun h =>
+          (trackExec_support_invariants false g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp q₁ q₂
+            hB (ProbComp.support_eval _ ▸ hw)).1 ⟨h, not_not.mp hku⟩, and_true, zero_add, le_rfl]
+    · simp only [hh, decide_false, Bool.true_eq_false, ↓reduceIte, and_false, add_zero, le_rfl]
 
 end Cslib.Crypto.AIROM.SaltedRevocableIBE.Internal
