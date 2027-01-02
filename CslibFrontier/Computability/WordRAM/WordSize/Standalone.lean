@@ -26,13 +26,21 @@ Flat `Program` compilation, high-watermark arithmetic corollaries, and startup/I
   `one_add_packedWords_lt_two_pow`): turns `S * w₁ ≤ 2 ^ w₂` into the word-size fit and standalone
   `base = 1` frontier obligations (`2 ≤ w₂` already implies strict
   `1 + packedWords S w₁ w₂ < 2 ^ w₂`, with no dependence on the ratio cap `C`).
-* **Uniform flat `Program` compilation** (`compileProgram`, `compileProgram_executesBounded`,
-  `compileProgram_executesBounded_of_lt`): compiles arbitrary flat programs over `wordBasis isExact`
-  via a static jump-offset table so per-step dilation `multiStepFactor C maxBits` is independent of
-  `p.length`, `S`, `w₁`, and `w₂`, preserves explicit memory-access bounds
-  `< base + packedWords S w₁ w₂` (`NextBounded` / `RunsBounded` / `ExecutesBounded`), writes the
-  full logical halting value across `flatOutLimbs r C`, and halts with `min v (2 ^ w₂ - 1)` in
-  `flatOutReg r C` (collapsing to `v` whenever `v < 2 ^ w₂`). Also exports generic simulation-map
+* **Uniform deterministic flat `Program` compilation** (`compileProgram`,
+  `compileProgram_runsBounded`, `compileProgram_executesBounded`,
+  `compileProgram_executesBounded_of_lt`, `compileProgram_getElem?_of_length_le`,
+  `compileProgram_getElem?_of_rand`): compiles deterministic (`IsRandFree`) flat programs over
+  `wordBasis isExact` via a static jump-offset table so per-step dilation
+  `multiStepFactor C maxBits` is independent of `p.length`, `S`, `w₁`, and `w₂`, preserves explicit
+  memory-access bounds `< base + packedWords S w₁ w₂` (`NextBounded` / `RunsBounded` /
+  `ExecutesBounded`), writes the full logical halting value across `flatOutLimbs r C`, and halts
+  with `min v (2 ^ w₂ - 1)` in `flatOutReg r C` (collapsing to `v` whenever `v < 2 ^ w₂`).
+  `compileProgram_executesBounded` is a forward simulation of non-faulting halting deterministic
+  runs (source `w₁`-overflow faults are not trapped, while empty programs, fall-through past the
+  final instruction, out-of-bounds jumps/branches, and any `.rand` instruction fail closed via a
+  `.jump cp.length` fault guard instead of entering the halt epilogue or sampling random bits).
+  Randomized callers should use `compileCodeWithRand` (`WordSize.Compile`) or
+  `compileCodeRand_program` (`WordSize.Randomized.FlatLift`). Also exports generic simulation-map
   transport (`programMapSimulates`, `RunsBounded.mapSimulates`, `ExecutesBounded.mapSimulates`).
 * **Startup and I/O wrappers**: fixed source width (`compileBakeWidthCode`, initializes `w₁`;
   caller still supplies `base`), custom width initializers (`compileWithWidthRule`, initializes `w₁`
@@ -66,8 +74,11 @@ compile-time `.const` immediates in the source program (and `0` when none appear
 
 * `Cslib.WordRAM.WordSize.mul_lt_two_pow_of_two_mul_le`,
   `Cslib.WordRAM.WordSize.one_add_packedWords_lt_two_pow`
-* `Cslib.WordRAM.WordSize.compileProgram_executesBounded`,
+* `Cslib.WordRAM.WordSize.compileProgram_runsBounded`,
+  `Cslib.WordRAM.WordSize.compileProgram_executesBounded`,
   `Cslib.WordRAM.WordSize.compileProgram_executesBounded_of_lt`,
+  `Cslib.WordRAM.WordSize.compileProgram_getElem?_of_length_le`,
+  `Cslib.WordRAM.WordSize.compileProgram_getElem?_of_rand`,
   `Cslib.WordRAM.WordSize.RunsBounded.mapSimulates`,
   `Cslib.WordRAM.WordSize.ExecutesBounded.mapSimulates`
 * `Cslib.WordRAM.WordSize.compileWithWidthRule_execBounded`,
@@ -325,7 +336,7 @@ underlying multi-word and bit-stream subroutines are kept opaque in their defini
     (k : ℕ) : ℕ :=
   ((p.take k).map (flatBlockLen isExact C)).sum
 
-private def flatBlock (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ) (haltPc pos : ℕ) :
+private def flatBlock (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ) (haltPc faultPc pos : ℕ) :
     Instr (wordBasis isExact) r → Program .exact (multiRegs r (3 * C))
   | .op o => (compileOpMulti isExact C o).assemble pos
   | .jump t => [.jump (off t)]
@@ -333,35 +344,36 @@ private def flatBlock (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ) (
     (compileCondMulti r (3 * C) c).assemble pos ++
       [.branch (.eq (multiCondReg r (3 * C)) (multiOneReg r (3 * C))) (off t)]
   | .halt out => (copyToScratch r (3 * C) out 9 (by omega)).assemble pos ++ [.jump haltPc]
-  | .rand _ _ => [.rand ⟨0, by wram_omega⟩ ⟨0, by wram_omega⟩]
+  | .rand _ _ => [.jump faultPc]
 
 private theorem flatBlock_length (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ)
-    (haltPc pos : ℕ) (instr : Instr (wordBasis isExact) r) :
-    (flatBlock isExact C off haltPc pos instr).length = flatBlockLen isExact C instr := by
+    (haltPc faultPc pos : ℕ) (instr : Instr (wordBasis isExact) r) :
+    (flatBlock isExact C off haltPc faultPc pos instr).length = flatBlockLen isExact C instr := by
   cases instr <;> simp [flatBlock, flatBlockLen]
 
-private def assembleFlatBlocks (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ) (haltPc : ℕ) :
+private def assembleFlatBlocks (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ)
+    (haltPc faultPc : ℕ) :
     ℕ → Program (wordBasis isExact) r → Program .exact (multiRegs r (3 * C))
   | _, [] => []
   | pos, i :: rest =>
-    flatBlock isExact C off haltPc pos i ++
-      assembleFlatBlocks isExact C off haltPc (pos + flatBlockLen isExact C i) rest
+    flatBlock isExact C off haltPc faultPc pos i ++
+      assembleFlatBlocks isExact C off haltPc faultPc (pos + flatBlockLen isExact C i) rest
 
 private theorem assembleFlatBlocks_length (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ)
-    (haltPc pos : ℕ) (q : Program (wordBasis isExact) r) :
-    (assembleFlatBlocks isExact C off haltPc pos q).length =
+    (haltPc faultPc pos : ℕ) (q : Program (wordBasis isExact) r) :
+    (assembleFlatBlocks isExact C off haltPc faultPc pos q).length =
       (q.map (flatBlockLen isExact C)).sum := by
   induction q generalizing pos with
   | nil => rfl
   | cons i rest ih => simp [assembleFlatBlocks, flatBlock_length, ih]
 
 private theorem assembleFlatBlocks_contains (isExact : Bool) (C : ℕ) {r : ℕ} (off : ℕ → ℕ)
-    (haltPc pos k : ℕ) {q : Program (wordBasis isExact) r} {instr : Instr (wordBasis isExact) r}
-    (hk : q[k]? = some instr) :
-    (assembleFlatBlocks isExact C off haltPc pos q).Contains
+    (haltPc faultPc pos k : ℕ) {q : Program (wordBasis isExact) r}
+    {instr : Instr (wordBasis isExact) r} (hk : q[k]? = some instr) :
+    (assembleFlatBlocks isExact C off haltPc faultPc pos q).Contains
       ((q.take k).map (flatBlockLen isExact C)).sum
-      (flatBlock isExact C off haltPc (pos + ((q.take k).map (flatBlockLen isExact C)).sum)
-        instr) := by
+      (flatBlock isExact C off haltPc faultPc
+        (pos + ((q.take k).map (flatBlockLen isExact C)).sum) instr) := by
   induction q generalizing pos k with
   | nil => simp at hk
   | cons i rest ih =>
@@ -371,9 +383,9 @@ private theorem assembleFlatBlocks_contains (isExact : Bool) (C : ℕ) {r : ℕ}
       simpa [assembleFlatBlocks] using (Program.Contains.self _).append_left
     | succ k =>
       have hsub := ih (pos + flatBlockLen isExact C i) k (by simpa using hk)
-      have hlen := flatBlock_length isExact C off haltPc pos i
+      have hlen := flatBlock_length isExact C off haltPc faultPc pos i
       simpa [assembleFlatBlocks, hlen, Nat.add_assoc] using
-        contains_prepend (flatBlock isExact C off haltPc pos i) hsub
+        contains_prepend (flatBlock isExact C off haltPc faultPc pos i) hsub
 
 private def flatHaltEpilogue (r d : ℕ) : Code .exact (multiRegs r d) :=
   (assembleLimbsCode d).rename (scratchEmbed r d (d + 9) (by omega))
@@ -414,15 +426,28 @@ private theorem flatHaltEpilogue_exec {r C base S w₁ w₂ : ℕ} (hw₂ : 2 �
     bounded_of_map_eq hmap_y (hrel.limbs_bounded out),
     (congrArg (Nat.ofDigits (radix w₂)) hmap_y).trans (hrel.reg_eq out), hzm⟩
 
-/-- Compile a flat Word-RAM program over `wordBasis isExact` into a flat `Basis.exact` program
-over `multiRegs r (3 * C)` via a static jump-offset table so per-step dilation is independent of
-`p.length`. Runs uniformly for every `2 ≤ w₂` and `w₁ ≤ C * w₂` (reading `w₂` via
-`Op.exactWidth`). -/
+/-- Compile a deterministic (`IsRandFree`) flat Word-RAM program over `wordBasis isExact` into a
+flat `Basis.exact` program over `multiRegs r (3 * C)` via a static jump-offset table so per-step
+dilation is independent of `p.length`. Runs uniformly for every `2 ≤ w₂` and `w₁ ≤ C * w₂`
+(reading `w₂` via `Op.exactWidth`).
+
+A trailing `.jump faultPc` fault guard separates the compiled instruction blocks from the halt
+epilogue so empty programs, fall-through past the final instruction, and out-of-bounds jumps or
+branches fault instead of entering the halt epilogue. Source `.rand` instructions likewise fail
+closed by jumping to `faultPc` (which faults under both deterministic `step` and randomized
+`stepRand`); randomized callers should use `compileCodeWithRand` (`WordSize.Compile`) or
+`compileCodeRand_program` (`WordSize.Randomized.FlatLift`). Note that `compileProgram` provides
+forward simulation of non-faulting halting deterministic runs and does not trap source
+`w₁`-overflow faults. -/
 def compileProgram (isExact : Bool) (C : ℕ) {r : ℕ} (p : Program (wordBasis isExact) r) :
     Program .exact (multiRegs r (3 * C)) :=
-  let haltPc := flatOffset isExact C p p.length
-  assembleFlatBlocks isExact C (flatOffset isExact C p) haltPc 0 p ++
-    (flatHaltEpilogue r (3 * C)).assemble haltPc ++ [.halt (flatOutReg r C)]
+  let off := flatOffset isExact C p
+  let endPc := off p.length
+  let haltPc := endPc + 1
+  let ep := (flatHaltEpilogue r (3 * C)).assemble haltPc
+  let faultPc := haltPc + ep.length + 1
+  assembleFlatBlocks isExact C off haltPc faultPc 0 p ++
+    [.jump faultPc] ++ ep ++ [.halt (flatOutReg r C)]
 
 /-- Source entry PC `0` always maps to target instruction index `0`. -/
 @[simp] theorem flatOffset_zero (isExact : Bool) (C : ℕ) {r : ℕ}
@@ -436,6 +461,63 @@ theorem flatOffset_succ (isExact : Bool) (C : ℕ) {r : ℕ}
   obtain ⟨hlt, hget⟩ := List.getElem?_eq_some_iff.mp hk
   simp [flatOffset, List.take_succ_eq_append_getElem hlt, hget]
 
+private theorem compileProgram_length_eq (isExact : Bool) (C : ℕ) {r : ℕ}
+    (p : Program (wordBasis isExact) r) :
+    let endPc := flatOffset isExact C p p.length
+    (compileProgram isExact C p).length =
+      endPc + 1 + ((flatHaltEpilogue r (3 * C)).assemble (endPc + 1)).length + 1 := by
+  simp [compileProgram, assembleFlatBlocks_length, flatOffset]
+  omega
+
+private theorem compileProgram_contains_block (isExact : Bool) (C : ℕ) {r : ℕ}
+    {p : Program (wordBasis isExact) r} {k : ℕ} {instr : Instr (wordBasis isExact) r}
+    (hk : p[k]? = some instr) :
+    let off := flatOffset isExact C p
+    let haltPc := off p.length + 1
+    let ep := (flatHaltEpilogue r (3 * C)).assemble haltPc
+    let faultPc := haltPc + ep.length + 1
+    (compileProgram isExact C p).Contains (off k)
+      (flatBlock isExact C off haltPc faultPc (off k) instr) := by
+  intro off haltPc ep faultPc
+  obtain ⟨l, post, hcat, hlen⟩ := assembleFlatBlocks_contains isExact C off haltPc faultPc 0 k hk
+  refine ⟨l, post ++ [.jump faultPc] ++ ep ++ [.halt (flatOutReg r C)], ?_, hlen⟩
+  dsimp only [compileProgram]
+  rw [show assembleFlatBlocks isExact C off haltPc faultPc 0 p = _ from hcat]
+  simp only [List.append_assoc, Nat.zero_add]
+  rfl
+
+/-- At any out-of-bounds source PC `p.length ≤ k`, `compileProgram` executes the trailing
+`.jump cp.length` fault guard so empty programs, fall-through past the final instruction, and
+out-of-bounds jumps or branches fault instead of entering the halt epilogue. -/
+theorem compileProgram_getElem?_of_length_le (isExact : Bool) (C : ℕ) {r : ℕ}
+    (p : Program (wordBasis isExact) r) {k : ℕ} (hk : p.length ≤ k) :
+    (compileProgram isExact C p)[flatOffset isExact C p k]? =
+      some (.jump (compileProgram isExact C p).length) := by
+  let off := flatOffset isExact C p
+  let haltPc := off p.length + 1
+  let ep := (flatHaltEpilogue r (3 * C)).assemble haltPc
+  let faultPc := haltPc + ep.length + 1
+  let pre := assembleFlatBlocks isExact C off haltPc faultPc 0 p
+  have hpre : pre.length = flatOffset isExact C p k := by
+    simp [pre, assembleFlatBlocks_length, flatOffset, List.take_of_length_le hk]
+  have hlen : (compileProgram isExact C p).length = faultPc :=
+    compileProgram_length_eq isExact C p
+  rw [hlen, show compileProgram isExact C p =
+    pre ++ ([.jump faultPc] ++ ep ++ [.halt (flatOutReg r C)]) by
+    simp [compileProgram, pre, off, haltPc, ep, faultPc, List.append_assoc], ← hpre]
+  simp
+
+/-- At any source `.rand` instruction, `compileProgram` fails closed with `.jump cp.length`
+(faulting under both deterministic `step` and randomized `stepRand`) instead of sampling random
+bits or overwriting logical register `0`. -/
+theorem compileProgram_getElem?_of_rand (isExact : Bool) (C : ℕ) {r : ℕ}
+    {p : Program (wordBasis isExact) r} {k : ℕ} {d s : Fin r}
+    (hk : p[k]? = some (.rand d s)) :
+    (compileProgram isExact C p)[flatOffset isExact C p k]? =
+      some (.jump (compileProgram isExact C p).length) := by
+  rw [compileProgram_length_eq isExact C p]
+  exact (compileProgram_contains_block isExact C hk).head
+
 private structure FlatSimPost {isExact : Bool} (C r base S w₁ w₂ : ℕ)
     (p : Program (wordBasis isExact) r) (a b : State r) (ta : Data (multiRegs r (3 * C)))
     (B : ℕ) (tb : Data (multiRegs r (3 * C))) (m : ℕ) : Prop where
@@ -445,45 +527,33 @@ private structure FlatSimPost {isExact : Bool} (C r base S w₁ w₂ : ℕ)
   rel : MultiRel r (3 * C) base S w₁ w₂ b.data tb
   mem_below : ∀ addr < base, tb.mem addr = ta.mem addr
 
-/-- Frontier-bounded simulation of `compileProgram`: every halting source run accessing addresses
-`< S` in `n` instructions compiles to a halting target run accessing addresses
-`< base + packedWords S w₁ w₂` in at most `multiStepFactor C (programMaxConstBits p) * n + 30 * C +
-  18`
-instructions (independent of `p.length`, `S`, `w₁`, and `w₂`). The halting state stores the full
-logical output `v` across `flatOutLimbs r C` and emits scalar `min v (2 ^ w₂ - 1)`. -/
-theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v n : ℕ}
+/-- Frontier-bounded multi-step forward simulation of `compileProgram`: every non-halting
+deterministic source run accessing addresses `< S` in `steps` instructions compiles to a target
+run from `flatOffset isExact C p s₀.pc` to `flatOffset isExact C p s₁.pc` accessing addresses
+`< base + packedWords S w₁ w₂` in at most `multiStepFactor C (programMaxConstBits p) * steps`
+instructions while preserving `MultiRel` and memory below `base`. -/
+theorem compileProgram_runsBounded {isExact : Bool} {C r base S w₁ w₂ steps : ℕ}
     (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
-    {p : Program (wordBasis isExact) r} {s₀ : State r} {tgt₀ : Data (multiRegs r (3 * C))}
+    {p : Program (wordBasis isExact) r} {s₀ s₁ : State r} {tgt₀ : Data (multiRegs r (3 * C))}
     (hrel₀ : MultiRel r (3 * C) base S w₁ w₂ s₀.data tgt₀)
-    (h : ExecutesBounded w₁ S p s₀ v n) :
+    (h : RunsBounded w₁ S p s₀ s₁ steps) :
     let d := 3 * C
     let L := base + packedWords S w₁ w₂
     let cp := compileProgram isExact C p
-    ∃ tFin m, m + 1 ≤ multiStepFactor C (programMaxConstBits p) * n + 10 * d + 18 ∧
-      RunsBounded w₂ L cp ⟨flatOffset isExact C p s₀.pc, tgt₀⟩ tFin m ∧
-      step w₂ cp tFin = .halt (min v (2 ^ w₂ - 1)) ∧
-      ExecutesBounded w₂ L cp ⟨flatOffset isExact C p s₀.pc, tgt₀⟩ (min v (2 ^ w₂ - 1)) (m + 1) ∧
-      Bounded (radix w₂) tFin.data (flatOutLimbs r C) ∧
-      value (radix w₂) tFin.data (flatOutLimbs r C) = v ∧
-      ∀ addr < base, tFin.data.mem addr = tgt₀.mem addr := by
+    ∃ tb m, m ≤ multiStepFactor C (programMaxConstBits p) * steps ∧
+      RunsBounded w₂ L cp ⟨flatOffset isExact C p s₀.pc, tgt₀⟩
+        ⟨flatOffset isExact C p s₁.pc, tb⟩ m ∧
+      MultiRel r d base S w₁ w₂ s₁.data tb ∧
+      ∀ addr < base, tb.mem addr = tgt₀.mem addr := by
   intro d L cp
   let K := multiStepFactor C (programMaxConstBits p)
   let off := flatOffset isExact C p
-  let haltPc := off p.length
-  let pre := assembleFlatBlocks isExact C off haltPc 0 p
-  let ep := (flatHaltEpilogue r d).assemble haltPc
-  have hblk {k instr} (hk : p[k]? = some instr) :
-      cp.Contains (off k) (flatBlock isExact C off haltPc (off k) instr) :=
-    let ⟨l, post, hcat, hlen⟩ := assembleFlatBlocks_contains isExact C off haltPc 0 k hk
-    ⟨l, post ++ ep ++ [.halt (flatOutReg r C)], by
-      rw [show cp = pre ++ ep ++ [.halt (flatOutReg r C)] from rfl, show pre = _ from hcat]
-      simp only [List.append_assoc, off, flatOffset, Nat.zero_add], hlen⟩
   have hstep {a b : State r} {ta} (hra : MultiRel r d base S w₁ w₂ a.data ta)
       (hs : NextBounded w₁ S p a b) : ∃ tb m, FlatSimPost C r base S w₁ w₂ p a b ta K tb m := by
     obtain ⟨hn, hb⟩ := hs
     rcases hk : p[a.pc]? with _ | instr
     · simp [Next, step, hk] at hn
-    · have hc := hblk hk
+    · have hc := compileProgram_contains_block isExact C hk
       simp only [Next, step, hk] at hn
       cases instr with
       | op o =>
@@ -519,48 +589,87 @@ theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v 
             (.single ⟨hsb, fun _ ho => by cases hbr.symm.trans ho⟩),
           hru, fun addr _ => congrFun hmu addr⟩
       | halt _ | rand _ _ => simp at hn
+  induction h generalizing tgt₀ with
+  | refl => exact ⟨tgt₀, 0, Nat.zero_le _, .refl _, hrel₀, fun _ _ => rfl⟩
+  | @tail _ _ _ _ hlast ih =>
+    obtain ⟨tm, m₁, hm₁, hrun₁, hrel₁, hmem₁⟩ := ih hrel₀
+    obtain ⟨tb, m₂, hp₂⟩ := hstep hrel₁ hlast
+    exact ⟨tb, m₁ + m₂, (Nat.add_le_add hm₁ hp₂.le).trans_eq (Nat.mul_succ K _).symm,
+      hrun₁.trans hp₂.runs, hp₂.rel,
+      fun addr ha => (hp₂.mem_below addr ha).trans (hmem₁ addr ha)⟩
+
+/-- Frontier-bounded forward simulation of `compileProgram` for non-faulting halting deterministic
+(`IsRandFree`) runs: every halting source run accessing addresses `< S` in `n` instructions
+compiles to a halting target run accessing addresses `< base + packedWords S w₁ w₂` in at most
+`multiStepFactor C (programMaxConstBits p) * n + 30 * C + 18` instructions (independent of
+`p.length`, `S`, `w₁`, and `w₂`). The halting state stores the full logical output `v` across
+`flatOutLimbs r C` and emits scalar `min v (2 ^ w₂ - 1)`.
+
+This theorem covers forward simulation of non-faulting halting deterministic runs only: source
+`w₁`-overflow faults are not trapped, while empty programs, fall-through past the final
+instruction, out-of-bounds jumps/branches, and `.rand` instructions fault via the `.jump cp.length`
+guard (for randomized programs, use `compileCodeWithRand` in `WordSize.Compile` or
+`compileCodeRand_program` in `WordSize.Randomized.FlatLift`). -/
+theorem compileProgram_executesBounded {isExact : Bool} {C r base S w₁ w₂ v n : ℕ}
+    (hw₂ : 2 ≤ w₂) (hC : w₁ ≤ C * w₂) (hfit : base + packedWords S w₁ w₂ ≤ 2 ^ w₂)
+    {p : Program (wordBasis isExact) r} {s₀ : State r} {tgt₀ : Data (multiRegs r (3 * C))}
+    (hrel₀ : MultiRel r (3 * C) base S w₁ w₂ s₀.data tgt₀)
+    (h : ExecutesBounded w₁ S p s₀ v n) :
+    let d := 3 * C
+    let L := base + packedWords S w₁ w₂
+    let cp := compileProgram isExact C p
+    ∃ tFin m, m + 1 ≤ multiStepFactor C (programMaxConstBits p) * n + 10 * d + 18 ∧
+      RunsBounded w₂ L cp ⟨flatOffset isExact C p s₀.pc, tgt₀⟩ tFin m ∧
+      step w₂ cp tFin = .halt (min v (2 ^ w₂ - 1)) ∧
+      ExecutesBounded w₂ L cp ⟨flatOffset isExact C p s₀.pc, tgt₀⟩ (min v (2 ^ w₂ - 1)) (m + 1) ∧
+      Bounded (radix w₂) tFin.data (flatOutLimbs r C) ∧
+      value (radix w₂) tFin.data (flatOutLimbs r C) = v ∧
+      ∀ addr < base, tFin.data.mem addr = tgt₀.mem addr := by
+  intro d L cp
+  let K := multiStepFactor C (programMaxConstBits p)
+  let off := flatOffset isExact C p
+  let endPc := off p.length
+  let haltPc := endPc + 1
+  let ep := (flatHaltEpilogue r d).assemble haltPc
+  let faultPc := haltPc + ep.length + 1
+  let pre := assembleFlatBlocks isExact C off haltPc faultPc 0 p
   obtain ⟨sFin, steps, hruns, hhalt, rfl⟩ := h
-  have hgo {k} {a b : State r} {ta} (hr : RunsBounded w₁ S p a b k)
-      (hra : MultiRel r d base S w₁ w₂ a.data ta) :
-      ∃ tb m, FlatSimPost C r base S w₁ w₂ p a b ta (K * k) tb m := by
-    induction hr generalizing ta with
-    | refl => exact ⟨ta, 0, Nat.zero_le _, .refl _, hra, fun _ _ => rfl⟩
-    | @tail _ _ _ _ hlast ih =>
-      obtain ⟨tm, m₁, hp₁⟩ := ih hra
-      obtain ⟨tb, m₂, hp₂⟩ := hstep hp₁.rel hlast
-      exact ⟨tb, m₁ + m₂, (Nat.add_le_add hp₁.le hp₂.le).trans_eq (Nat.mul_succ K _).symm,
-        hp₁.runs.trans hp₂.runs, hp₂.rel,
-        fun addr ha => (hp₂.mem_below addr ha).trans (hp₁.mem_below addr ha)⟩
-  obtain ⟨tMid, m₀, hp₀⟩ := hgo hruns hrel₀
+  obtain ⟨tMid, m₀, hm₀, hrun₀, hrelMid, hmem₀⟩ :=
+    compileProgram_runsBounded hw₂ hC hfit hrel₀ hruns
   obtain ⟨out, hkh, rfl⟩ : ∃ out, p[sFin.pc]? = some (.halt out) ∧ sFin.data.regs out = v :=
     match hkh : p[sFin.pc]? with
     | none => by simp [step, hkh] at hhalt
     | some (.op o) => by cases he : o.eval w₁ sFin.data <;> simp [step, hkh, he] at hhalt
     | some (.halt out) => ⟨out, rfl, by simpa [step, hkh] using hhalt⟩
     | some (.jump _) | some (.branch _ _) | some (.rand _ _) => by simp [step, hkh] at hhalt
+  have hblk := compileProgram_contains_block isExact C hkh
   obtain ⟨t1, ⟨m₁, hm₁, hex₁⟩, hm₁m, hmap₁, _⟩ :=
     copyToScratch_exec (w₂ := w₂) (L := L) (by omega : 9 + d ≤ _) out tMid
   have hjp : cp[off sFin.pc + (copyToScratch r d out 9 (by omega)).size]? =
-      some (.jump haltPc) := by simpa [Code.length_assemble] using (hblk hkh).append_right.head
-  obtain ⟨yFin, hpe⟩ := flatHaltEpilogue_exec hw₂ out hp₀.rel hmap₁
+      some (.jump haltPc) := by simpa [Code.length_assemble] using hblk.append_right.head
+  obtain ⟨yFin, hpe⟩ := flatHaltEpilogue_exec hw₂ out hrelMid hmap₁
   obtain ⟨m₃, hm₃, hex₃⟩ := ExecBounded.of_execWithin_regOnly (L := L)
     (isRegOnlyCode_rename _ _ (assembleLimbsCode_isRegOnlyCode d)) hpe.exec
-  have hbl : pre.length = haltPc := by
-    simpa [pre, haltPc, off, flatOffset] using assembleFlatBlocks_length isExact C off haltPc 0 p
-  have hepi : cp.Contains haltPc ep := by
-    simpa [cp, compileProgram, pre, ep, hbl, List.append_assoc] using
-      contains_prepend pre (Program.Contains.self _).append_left
+  have hbl : pre.length = endPc := by
+    simpa [pre, endPc, off, flatOffset] using
+      assembleFlatBlocks_length isExact C off haltPc faultPc 0 p
+  have hepi : cp.Contains haltPc ep :=
+    ⟨pre ++ [.jump faultPc], [.halt (flatOutReg r C)], rfl, by simp [hbl, haltPc]⟩
   have hhg : cp[haltPc + (flatHaltEpilogue r d).size]? = some (.halt (flatOutReg r C)) := by
-    rw [show cp = pre ++ ep ++ [.halt (flatOutReg r C)] from rfl, ← hbl]
-    simp [ep, Code.length_assemble]
-  have hrun := hp₀.runs.trans <| (ExecBoundedExact.runsBounded (hblk hkh).append_left hex₁).trans <|
+    have hlen :
+        (pre ++ [Instr.jump faultPc] ++ ep).length = haltPc + (flatHaltEpilogue r d).size := by
+      simp [hbl, haltPc, ep, Code.length_assemble]
+      omega
+    rw [show cp = (pre ++ [Instr.jump faultPc] ++ ep) ++ [.halt (flatOutReg r C)] from rfl, ← hlen]
+    simp
+  have hrun := hrun₀.trans <| (ExecBoundedExact.runsBounded hblk.append_left hex₁).trans <|
     (Relation.RelatesInSteps.single ⟨step_jump hjp, fun _ ho => by cases hjp.symm.trans ho⟩).trans
       (ExecBoundedExact.runsBounded hepi hex₃)
   have hsh : step w₂ cp ⟨haltPc + (flatHaltEpilogue r d).size, yFin⟩ =
       .halt (min (sFin.data.regs out) (2 ^ w₂ - 1)) := by simp only [step, hhg, hpe.out_eq]
-  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)), by wram_omega [hp₀.le, Nat.mul_add_one K steps],
+  exact ⟨⟨_, yFin⟩, m₀ + (m₁ + (1 + m₃)), by wram_omega [hm₀, Nat.mul_add_one K steps],
     hrun, hsh, ⟨_, _, hrun, hsh, rfl⟩,
-    hpe.bdd, hpe.val, fun a ha => (congrFun (hpe.mem.trans hm₁m) a).trans (hp₀.mem_below a ha)⟩
+    hpe.bdd, hpe.val, fun a ha => (congrFun (hpe.mem.trans hm₁m) a).trans (hmem₀ a ha)⟩
 
 /-- Single-word scalar output corollary of `compileProgram_executesBounded`: whenever the source
 halting value satisfies `v < 2 ^ w₂`, `compileProgram` halts with `v` verbatim while accessing only

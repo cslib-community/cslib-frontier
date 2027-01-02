@@ -20,8 +20,10 @@ Exercises the public surface of `CslibFrontier.Computability.WordRAM.WordSize.Co
 (`w₁ = 3 → w₂ = 4`), equal (`w₁ = w₂`), zero-width (`w₁ = 0`), and shrinking (`w₁ = 5 → w₂ = 3`)
 compilation; `load`/`store` on both single-register and multi-limb paths; `Op.width` returning `w₁`
 instead of `w₂`; `Basis.standard` truncating subtraction underflow and division by zero; flat
-`Program` compilation with a jump at tight `1 + packedWords 4 5 3 = 8 = 2 ^ 3`,
-`programMapSimulates` transport, and output saturation (`v = 20 ≥ 8`); `standalonePackedCode` and
+`Program` compilation with a jump at tight `1 + packedWords 4 5 3 = 8 = 2 ^ 3`, conditional
+branches with memory load/store, `programMapSimulates` transport, output saturation
+(`v = 20 ≥ 8`), and fail-closed fault guards for empty programs, out-of-bounds jumps,
+fall-through past the last instruction, and `.rand` instructions; `standalonePackedCode` and
 `compileBakeWidthCode` decode; `extractOutputCode`; `packInputCode`; flat randomized
 `compileCodeRand_program` and `compileCodeRand_execCodeDist` (including shrinking `Code.loopUntil`,
 `a = 0` exact halting-fiber equality, growing `compileCodeRandExpected`, and Las Vegas
@@ -306,6 +308,199 @@ example :
     compileProgram_executesBounded (C := 2) (base := 1) (w₁ := 5) (w₂ := 3) (by omega) (by omega)
       (by decide) (zero_multiRel (by omega) (by omega) (by omega)) hex
   exact ⟨tFin, m, by simpa using hrun, by simpa using hst, hval⟩
+
+private def flatBranchMemProg : Program (wordBasis true) 2 :=
+  [.op (.const 0 1), .op (.const 1 5), .op (.store 0 1),
+    .branch (.eq 0 1) 5, .branch (.lt 0 1) 6, .halt 0, .op (.load 0 0), .halt 0]
+
+example :
+    ∃ m ≤ multiStepFactor 2 (programMaxConstBits flatBranchMemProg) * 7 + 30 * 2 + 18,
+      ExecutesBounded 3 (1 + packedWords 2 5 3) (compileProgram true 2 flatBranchMemProg)
+        ⟨0, initMulti 2 6 1 5⟩ 5 m := by
+  let s1 := (zeroData 2).set 0 1
+  let s2 := s1.set 1 5
+  let s3 := s2.write 1 5
+  let s4 := s3.set 0 5
+  have h1 : NextBounded 5 2 flatBranchMemProg ⟨0, zeroData 2⟩ ⟨1, s1⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Op.eval, Data.put, Fits, s1], fun _ ho => by
+      simp only [flatBranchMemProg, List.getElem?_cons_zero, Option.some.injEq,
+        Instr.op.injEq] at ho
+      subst ho
+      trivial⟩
+  have h2 : NextBounded 5 2 flatBranchMemProg ⟨1, s1⟩ ⟨2, s2⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Op.eval, Data.put, Fits, s2], fun _ ho => by
+      simp only [flatBranchMemProg, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq, Instr.op.injEq] at ho
+      subst ho
+      trivial⟩
+  have h3 : NextBounded 5 2 flatBranchMemProg ⟨2, s2⟩ ⟨3, s3⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Op.eval, s3, s2, s1], fun _ ho => by
+      simp only [flatBranchMemProg, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq, Instr.op.injEq] at ho
+      subst ho
+      simp [Op.BoundedAccess, s2, s1]⟩
+  have h4 : NextBounded 5 2 flatBranchMemProg ⟨3, s3⟩ ⟨4, s3⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Cond.Holds, s3, s2, s1],
+      fun _ ho => by simp [flatBranchMemProg] at ho⟩
+  have h5 : NextBounded 5 2 flatBranchMemProg ⟨4, s3⟩ ⟨6, s3⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Cond.Holds, s3, s2, s1],
+      fun _ ho => by simp [flatBranchMemProg] at ho⟩
+  have h6 : NextBounded 5 2 flatBranchMemProg ⟨6, s3⟩ ⟨7, s4⟩ :=
+    ⟨by simp [Next, step, flatBranchMemProg, Op.eval, s4, s3, s2, s1], fun _ ho => by
+      simp only [flatBranchMemProg, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq, Instr.op.injEq] at ho
+      subst ho
+      simp [Op.BoundedAccess, s3, s2, s1]⟩
+  have hrun : RunsBounded 5 2 flatBranchMemProg ⟨0, zeroData 2⟩ ⟨7, s4⟩ 6 :=
+    (((((Relation.RelatesInSteps.single h1).trans (.single h2)).trans (.single h3)).trans
+      (.single h4)).trans (.single h5)).trans (.single h6)
+  have hex : ExecutesBounded 5 2 flatBranchMemProg ⟨0, zeroData 2⟩ 5 7 :=
+    ⟨⟨7, s4⟩, 6, hrun, by simp [step, flatBranchMemProg, s4], rfl⟩
+  exact compileProgram_executesBounded_of_lt (C := 2) (base := 1) (w₁ := 5) (w₂ := 3)
+    (by omega) (by omega) (by decide) (by decide)
+    (zero_multiRel (by omega) (by omega) (by omega)) hex
+
+private theorem fault_of_runs_jump_length {B : Basis} {r w m : ℕ} {p : Program B r}
+    {s₀ sMid : State r} (hrun : Runs w p s₀ sMid m)
+    (hj : p[sMid.pc]? = some (.jump p.length)) :
+    (Runs w p s₀ ⟨p.length, sMid.data⟩ (m + 1) ∧ step w p ⟨p.length, sMid.data⟩ = .fault) ∧
+      (∀ v n, ¬Executes w p s₀ v n) ∧
+      (∀ T, m + 2 ≤ T → evalRand w p T s₀ = PMF.pure .faulted) ∧
+      (∀ T v d, RandCfg.halted v d ∉ (evalRand w p T s₀).support) := by
+  have hrf : Runs w p s₀ ⟨p.length, sMid.data⟩ (m + 1) := hrun.trans (.single (step_jump hj))
+  have hnone : p[p.length]? = none := List.getElem?_eq_none le_rfl
+  have hfault : step w p ⟨p.length, sMid.data⟩ = .fault := by simp [step]
+  have hnoexec : ∀ {s t : State r} {k : ℕ}, Runs w p s t k → step w p t = .fault →
+      ∀ v n, ¬Executes w p s v n := by
+    intro s t k hr hf
+    induction hr using Relation.RelatesInSteps.head_induction_on with
+    | hrefl => exact fun _ _ => not_executes_of_fault hf
+    | hhead hst _ ih =>
+      rintro v n ⟨u, j, hru, hhu, rfl⟩
+      cases hru using Relation.RelatesInSteps.head_induction_on with
+      | hrefl => exact nomatch hst.symm.trans hhu
+      | hhead hst' hru' =>
+        cases Outcome.next.inj (hst.symm.trans hst')
+        exact ih v _ ⟨u, _, hru', hhu, rfl⟩
+  have hrand : ∀ T, m + 2 ≤ T → evalRand w p T s₀ = PMF.pure .faulted := fun T hT => by
+    obtain ⟨k, rfl⟩ : ∃ k, T = (m + 1) + (1 + k) := ⟨T - (m + 2), by omega⟩
+    simp only [evalRand, runRand_add, runRand_eq_pure_running_of_runs hrf, pure_bind, Nat.one_add,
+      runRand_succ, stepRand_none (s := ⟨p.length, sMid.data⟩) hnone, runRand_faulted,
+      ProbComp.eval_pure]
+  refine ⟨⟨hrf, hfault⟩, hnoexec hrf hfault, hrand, fun T v d hmem => ?_⟩
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (le_max_left T (m + 2))
+  have hbind : RandCfg.halted v d ∈ (evalRand w p (max T (m + 2)) s₀).support := by
+    rw [evalRand, hk, runRand_add, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+    exact ⟨.halted v d, hmem, by simp⟩
+  rw [hrand (max T (m + 2)) (le_max_right _ _)] at hbind
+  simp at hbind
+
+private theorem scratch9_multiRel :
+    MultiRel 1 6 1 1 5 3 (zeroData 1)
+      ((initMulti 1 6 1 5).set (multiScratch 1 6 ⟨9, by decide⟩) 7) := by
+  have h0 := zero_multiRel (r := 1) (d := 6) (base := 1) (S := 1) (w₁ := 5) (w₂ := 3)
+    (by omega) (by decide) (by decide)
+  have hne (k : Fin (multiRegs 1 6)) (hk : k.val < 10) :
+      k ≠ multiScratch 1 6 ⟨9, by decide⟩ := fun h => by
+    have := congrArg Fin.val h
+    simp at this
+    omega
+  refine ⟨⟨fun i => ?_, h0.tgt_bounded.2⟩, h0.src_regs_lt, ?_, ?_, ?_, ?_, h0.packed⟩
+  · by_cases hi : i = multiScratch 1 6 ⟨9, by decide⟩
+    · subst hi
+      simp [Fits]
+    · simpa [hi] using h0.tgt_bounded.1 i
+  · simpa [hne (multiBaseReg 1 6) (by decide)] using h0.base_eq
+  · simpa [hne (multiWidthReg 1 6) (by decide)] using h0.width_eq
+  · intro i a ha
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp ha
+    have hlt : (multiLimb 1 6 i k).val < 10 := by
+      have := i.isLt
+      have := k.isLt
+      simp
+      omega
+    simpa [hne _ hlt] using h0.limbs_bounded i _ ha
+  · intro i
+    refine (value_congr fun a ha => ?_).trans (h0.reg_eq i)
+    obtain ⟨k, rfl⟩ := List.mem_ofFn.mp ha
+    have hlt : (multiLimb 1 6 i k).val < 10 := by
+      have := i.isLt
+      have := k.isLt
+      simp
+      omega
+    simp [hne _ hlt]
+
+example (w₂ : ℕ) (d : Data (multiRegs 1 6)) :
+    let cp := compileProgram true 2 ([] : Program (wordBasis true) 1)
+    (Runs w₂ cp ⟨0, d⟩ ⟨cp.length, d⟩ 1 ∧ step w₂ cp ⟨cp.length, d⟩ = .fault) ∧
+      (∀ v n, ¬Executes w₂ cp ⟨0, d⟩ v n) ∧
+      (∀ T, 2 ≤ T → evalRand w₂ cp T ⟨0, d⟩ = PMF.pure .faulted) ∧
+      (∀ T v d', RandCfg.halted v d' ∉ (evalRand w₂ cp T ⟨0, d⟩).support) :=
+  fault_of_runs_jump_length (.refl _) (compileProgram_getElem?_of_length_le true 2 [] le_rfl)
+
+example :
+    let p : Program (wordBasis true) 1 := [.jump 99]
+    let tgt : Data (multiRegs 1 6) :=
+      (initMulti 1 6 1 5).set (multiScratch 1 6 ⟨9, by decide⟩) 7
+    let cp := compileProgram true 2 p
+    (∃ t n, Runs 3 cp ⟨0, tgt⟩ t n ∧ step 3 cp t = .fault) ∧
+      (∀ v n, ¬Executes 3 cp ⟨0, tgt⟩ v n) ∧
+      (∃ m, ∀ T, m ≤ T → evalRand 3 cp T ⟨0, tgt⟩ = PMF.pure .faulted) ∧
+      (∀ T v d, RandCfg.halted v d ∉ (evalRand 3 cp T ⟨0, tgt⟩).support) := by
+  intro p tgt cp
+  have h1 : NextBounded 5 1 p ⟨0, zeroData 1⟩ ⟨99, zeroData 1⟩ :=
+    ⟨by simp [Next, step, p], fun _ ho => by simp [p] at ho⟩
+  obtain ⟨_, m, _, hrun, _, _⟩ := compileProgram_runsBounded (C := 2) (base := 1) (S := 1)
+    (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by decide) scratch9_multiRel (.single h1)
+  obtain ⟨hf, hne, hrand, hnh⟩ := fault_of_runs_jump_length hrun.toRuns
+    (compileProgram_getElem?_of_length_le true 2 p (k := 99) (by decide))
+  exact ⟨⟨_, _, hf⟩, hne, ⟨m + 2, hrand⟩, hnh⟩
+
+example :
+    let p : Program (wordBasis true) 1 := [.op (.const 0 1)]
+    let tgt : Data (multiRegs 1 6) :=
+      (initMulti 1 6 1 5).set (multiScratch 1 6 ⟨9, by decide⟩) 7
+    let cp := compileProgram true 2 p
+    (∃ t n, Runs 3 cp ⟨0, tgt⟩ t n ∧ step 3 cp t = .fault) ∧
+      (∀ v n, ¬Executes 3 cp ⟨0, tgt⟩ v n) ∧
+      (∃ m, ∀ T, m ≤ T → evalRand 3 cp T ⟨0, tgt⟩ = PMF.pure .faulted) ∧
+      (∀ T v d, RandCfg.halted v d ∉ (evalRand 3 cp T ⟨0, tgt⟩).support) := by
+  intro p tgt cp
+  have h1 : NextBounded 5 1 p ⟨0, zeroData 1⟩ ⟨1, (zeroData 1).set 0 1⟩ :=
+    ⟨by simp [Next, step, p, Op.eval, Data.put, Fits], fun _ ho => by
+      simp only [p, List.getElem?_cons_zero, Option.some.injEq, Instr.op.injEq] at ho
+      subst ho
+      trivial⟩
+  obtain ⟨_, m, _, hrun, _, _⟩ := compileProgram_runsBounded (C := 2) (base := 1) (S := 1)
+    (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by decide) scratch9_multiRel (.single h1)
+  obtain ⟨hf, hne, hrand, hnh⟩ := fault_of_runs_jump_length hrun.toRuns
+    (compileProgram_getElem?_of_length_le true 2 p (k := 1) (by decide))
+  exact ⟨⟨_, _, hf⟩, hne, ⟨m + 2, hrand⟩, hnh⟩
+
+example :
+    let p : Program (wordBasis true) 2 := [.op (.const 1 8), .rand 1 1, .halt 1]
+    let tgt : Data (multiRegs 2 6) := initMulti 2 6 1 5
+    let cp := compileProgram true 2 p
+    (∃ tb m, Runs 3 cp ⟨0, tgt⟩ ⟨cp.length, tb⟩ (m + 1) ∧
+      step 3 cp ⟨cp.length, tb⟩ = .fault ∧
+      value (radix 3) tb (multiLimbList 2 6 0) = 0 ∧
+      value (radix 3) tb (multiLimbList 2 6 1) = 8) ∧
+      (∀ v n, ¬Executes 3 cp ⟨0, tgt⟩ v n) ∧
+      (∃ m, ∀ T, m ≤ T → evalRand 3 cp T ⟨0, tgt⟩ = PMF.pure .faulted) ∧
+      (∀ T v d, RandCfg.halted v d ∉ (evalRand 3 cp T ⟨0, tgt⟩).support) := by
+  intro p tgt cp
+  have h1 : NextBounded 5 1 p ⟨0, zeroData 2⟩ ⟨1, (zeroData 2).set 1 8⟩ :=
+    ⟨by simp [Next, step, p, Op.eval, Data.put, Fits], fun _ ho => by
+      simp only [p, List.getElem?_cons_zero, Option.some.injEq, Instr.op.injEq] at ho
+      subst ho
+      trivial⟩
+  obtain ⟨tb, m, _, hrun, hrel, _⟩ := compileProgram_runsBounded (C := 2) (base := 1) (S := 1)
+    (w₁ := 5) (w₂ := 3) (by omega) (by omega) (by decide)
+    (zero_multiRel (by omega) (by decide) (by decide)) (.single h1)
+  obtain ⟨⟨hrf, hfault⟩, hne, hrand, hnh⟩ := fault_of_runs_jump_length hrun.toRuns
+    (compileProgram_getElem?_of_rand true 2 (p := p) (k := 1) (d := 1) (s := 1) rfl)
+  exact ⟨⟨tb, m, hrf, hfault, (hrel.reg_eq 0).trans (by simp [zeroData]),
+    (hrel.reg_eq 1).trans (by simp)⟩, hne, ⟨m + 2, hrand⟩, hnh⟩
 
 example :
     let prog : Code (wordBasis true) 1 := .op (.alu .width 0 Fin.elim0)
