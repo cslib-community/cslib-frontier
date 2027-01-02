@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.FirstOrder.Simp
 # Sharp RSUV Model Map `M ↦ M^#` and `2-BASIC`
 
 This module lays the model-theoretic foundation for the sharp direction of the RSUV isomorphism
-(Takeuti 1993; [CookNguyen2010], §8H Definition 8.108 and Lemma 8.114):
+(Takeuti 1993; [CookNguyen2010], §8H.2 Exercise 8.107, Definition 8.108, and §8H.5 Exercise 8.126):
 
 * `Log`, `pow2M`, `bitM`, `toTwoSortedL2`, `toTwoSortedTwoBasic`: the sharp interpretation `M^#`
   for any single-sorted model `M ⊨ S^1_2`, with `Num := Log(M) = { x ∈ M | ∃ y, x = |y| }`,
@@ -36,6 +36,8 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 ## Main results
 
+* `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedTwoBasic_toL2Interp`: underlying `ℒ_A^2`
+  interpretation of the `2-BASIC` model `toTwoSortedTwoBasic M` is `toTwoSortedL2 M`.
 * `Cslib.Logic.BoundedArithmetic.RSUV.bitM_lt_len`, `bitM_of_succ_eq_len`:
   `2-BASIC` axioms `L1` and `L2`.
 * `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedL2_strLt_iff`, `toTwoSortedL2_strLe_iff`,
@@ -45,8 +47,8 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 * G. Takeuti, *RSUV Isomorphisms*, in *Arithmetic, Proof Theory, and Computational Complexity*
   (1993), pp. 364-386 (`Takeuti1993`); [S. Cook and P. Nguyen, *Logical Foundations of Proof
-  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H Definition 8.108 and
-  Lemma 8.114.
+  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H.2 Exercise 8.107, Definition
+  8.108, and §8H.5 Exercise 8.126.
 * Direct repository dependencies and references:
   * Edward Lockhart, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` (co-authored with
@@ -94,7 +96,7 @@ private lemma snoc_three {α : Type*} {n} (xs : Fin (n + 4) → α) (a : α) :
   rw [show (3 : Fin (n + 5)) = (3 : Fin (n + 4)).castSucc from rfl, Fin.snoc_castSucc]
 
 /-- The logarithmic number sort `Log(M) = { x ∈ M | ∃ y ∈ M, x = |y| }` of an `L_{S_2}`-structure
-([CookNguyen2010], §8H Definition 8.108). -/
+([CookNguyen2010], §8H.2 Definition 8.108). -/
 abbrev Log (M : Type u) [ls2Lang.Structure M] : Type u :=
   { x : M // ∃ y : M, x = lenVal (R := fun _ => PEmpty) y }
 
@@ -104,7 +106,7 @@ noncomputable def pow2M {M : Type u} [ls2Lang.Structure M] (x : Log M) : M :=
     x.property.choose
 
 /-- Semantic `y`-th bit predicate `Bit(y, X) = 1` in `M` for `y ∈ Log(M)`
-([CookNguyen2010], §8H Definition 8.108). -/
+([CookNguyen2010], §8H.2 Exercise 8.107 and Definition 8.108). -/
 def bitM {M : Type u} [ls2Lang.Structure M] (X : M) (y : Log M) : Prop :=
   ∃ q r : M, ltRel (R := fun _ => PEmpty) r (pow2M y) ∧
     X = addVal (R := fun _ => PEmpty) (mulVal (R := fun _ => PEmpty) q (pow2M y)) r ∧
@@ -396,7 +398,7 @@ theorem log_add_mem (x y : Log M) : ∃ w : M, x.val +ₘ y.val = lenₘ w := by
   exact ⟨u, hu.symm⟩
 
 /-- The sharp two-sorted `ℒ_A^2` interpretation `M^#` of any model `M ⊨ S^1_2`
-([CookNguyen2010], §8H Definition 8.108). -/
+([CookNguyen2010], §8H.2 Definition 8.108). -/
 noncomputable abbrev toTwoSortedL2 (M : Type u) [ls2Lang.Structure M] [M ⊨ s2Theory 1] :
     L2Interp.{u} where
   Num := Log M
@@ -560,7 +562,7 @@ private theorem toTwoSortedTwoBasic_se (X Y : M)
     exact hnX ((hbitAll m).mpr hY)
 
 /-- `M^#` satisfies `2-BASIC` for every single-sorted model `M ⊨ S^1_2`
-([CookNguyen2010], §8H Lemma 8.114). -/
+([CookNguyen2010], §8H.2 Definition 8.108 and §8H.5 Exercise 8.126). -/
 @[expose] noncomputable def toTwoSortedTwoBasic (M : Type u) [ls2Lang.Structure M]
     [M ⊨ s2Theory 1] : TwoBasicModel.{u} where
   toL2Interp := toTwoSortedL2 M
@@ -602,6 +604,12 @@ private theorem toTwoSortedTwoBasic_se (X Y : M)
     exact bitM_of_succ_eq_len X y ((basic_add_one (R := fun _ => PEmpty)
       (hM := s1_basic (M := M)) y.val).symm.trans (congrArg Subtype.val h))
   se X Y hlen hbits := by exact toTwoSortedTwoBasic_se X Y hlen hbits
+
+/-- The underlying `ℒ_A^2`-interpretation of the `2-BASIC` model `toTwoSortedTwoBasic M`
+is `toTwoSortedL2 M` ([CookNguyen2010], §8H.2 Definition 8.108 and §8H.5 Exercise 8.126). -/
+@[simp, scoped grind =]
+theorem toTwoSortedTwoBasic_toL2Interp :
+    (toTwoSortedTwoBasic M).toL2Interp = toTwoSortedL2 M := rfl
 
 /-- Strict string order in `M^#` coincides with `<ₘ` in `M`. -/
 @[simp, scoped grind =]

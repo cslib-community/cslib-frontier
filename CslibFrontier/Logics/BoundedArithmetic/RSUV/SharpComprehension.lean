@@ -7,15 +7,17 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.BoundedArithmetic.RSUV.FlatTranslation
+public import CslibFrontier.Logics.BoundedArithmetic.RSUV.SharpModel
 public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.Hierarchy
+import CslibFrontier.Logics.BoundedArithmetic.RSUV.FlatTranslation
 import CslibFrontier.Tactic.FirstOrder.Simp
 
 /-!
 # Sharp RSUV Model Maps `M^# ⊨ V^{i+1}` and `M^# ⊨ TV^{i+1}`
 
-This module completes the sharp model functor `M ↦ M^#` of the RSUV isomorphism
-([CookNguyen2010], §8H Theorem 8.112 and Lemma 8.114):
+This module establishes only the **sharp-model direction** (`M ↦ M^#`, using the flat syntactic
+translation `φ ↦ φ^b` from `FlatTranslation`), which is a step of the RSUV isomorphism
+([CookNguyen2010], §8H.2 Theorem 8.112 and §8H.5 Exercise 8.127):
 
 * `toTwoSortedL2_sigmaIB_lind`, `toTwoSortedL2_sigmaIB_lmax`: derived `Σ_{i+1}ᴮ-LIND` and
   `Σ_{i+1}ᴮ-LMAX` schemes in `M^#` for any single-sorted model `M ⊨ S^{i+1}_2`.
@@ -24,6 +26,11 @@ This module completes the sharp model functor `M ↦ M^#` of the RSUV isomorphis
   increasing witness enumerations, yielding `M^# : ViModel (i + 1)`.
 * `toTwoSortedTVi`: `Σ_{i+1}ᴮ-SIND` in `M^#` for `M ⊨ T^{i+1}_2` via `Σ^b_{i+1}-IND`, yielding
   `M^# : TViModel (i + 1)`.
+
+Remaining gap for the full bidirectional Theorem 8.112 RSUV isomorphism (left open for follow-up
+modules): the flat-model direction `N ↦ N^b` (§8H.2 Definition 8.110), the sharp syntactic
+translation `ψ ↦ ψ^#` (§8H.3), and the round-trip model isomorphisms `(M^#)^b ≅ M` and
+`(N^b)^# ≅ N` (§8H.5 Corollary 8.121).
 
 All `[CookNguyen2010]` locators follow the September 3, 2008 author draft numbering recorded in
 `manual/sources/bounded-arithmetic.md`.
@@ -45,7 +52,9 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 * G. Takeuti, *RSUV Isomorphisms*, in *Arithmetic, Proof Theory, and Computational Complexity*
   (1993), pp. 364-386 (`Takeuti1993`); [S. Cook and P. Nguyen, *Logical Foundations of Proof
-  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H Lemma 8.114 and Theorem 8.112.
+  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H.2 Definitions 8.108,
+  8.110-8.111, Theorem 8.112 (sharp-model direction step only; flat-model direction, §8H.3 sharp
+  translation, and §8H.5 Corollary 8.121 round-trips remain open), and §8H.5 Exercises 8.126-8.127.
 * Direct repository dependencies and references:
   * Edward Lockhart, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` (co-authored with
@@ -868,8 +877,10 @@ private theorem toTwoSortedVi_comp {i : ℕ} {M : Type u} [ls2Lang.Structure M]
         (realize_compSeqFormula.mpr ⟨_, F', hseq', fun w hwy hXw =>
           ((bitM_add_pow2 hnXz w).mp hXw).elim (hsound w hwy) (· ▸ hφz)⟩)
 
-/-- `M^#` models `V^{i+1}` (`2-BASIC + Σ_{i+1}ᴮ-COMP`) for every `M ⊨ S^{i+1}_2`
-([CookNguyen2010], §8H Theorem 8.112). -/
+/-- Sharp-model direction (`M ↦ M^#`, a step of [CookNguyen2010], §8H.2 Theorem 8.112 and
+§8H.5 Exercise 8.127): `M^#` models `V^{i+1}` (`2-BASIC + Σ_{i+1}ᴮ-COMP`) for every
+`M ⊨ S^{i+1}_2`. The flat-model direction `N ↦ N^b`, the sharp syntactic translation `ψ ↦ ψ^#`,
+and the round-trip isomorphisms `(M^#)^b ≅ M` and `(N^b)^# ≅ N` remain open for follow-up work. -/
 @[expose] noncomputable def toTwoSortedVi (i : ℕ) (M : Type u) [ls2Lang.Structure M]
     [hMi : M ⊨ s2Theory (i + 1)] : ViModel.{u} (i + 1) :=
   haveI : M ⊨ s2Theory 1 :=
@@ -929,8 +940,10 @@ private theorem toTwoSortedTVi_sind {i : ℕ} {M : Type u} [ls2Lang.Structure M]
         ((toTwoSortedL2_isStrSucc_iff X _).mpr rfl) ((hreal X).mp ih hXY.1)) Y))
     (basic_le_refl Y)
 
-/-- `M^#` models `TV^{i+1}` (`V^0 + Σ_{i+1}ᴮ-SIND`) for every `M ⊨ T^{i+1}_2`
-([CookNguyen2010], §8H Theorem 8.112). -/
+/-- Sharp-model direction (`M ↦ M^#`, a step of [CookNguyen2010], §8H.2 Theorem 8.112):
+`M^#` models `TV^{i+1}` (`V^0 + Σ_{i+1}ᴮ-SIND`) for every `M ⊨ T^{i+1}_2`. The flat-model
+direction `N ↦ N^b`, the sharp syntactic translation `ψ ↦ ψ^#`, and the round-trip isomorphisms
+`(M^#)^b ≅ M` and `(N^b)^# ≅ N` remain open for follow-up work. -/
 @[expose] noncomputable def toTwoSortedTVi (i : ℕ) (M : Type u) [ls2Lang.Structure M]
     [hTi : M ⊨ t2Theory (i + 1)] : TViModel.{u} (i + 1) :=
   haveI : M ⊨ s2Theory (i + 1) := t2Rel_models_s2Rel (R := fun _ => PEmpty)

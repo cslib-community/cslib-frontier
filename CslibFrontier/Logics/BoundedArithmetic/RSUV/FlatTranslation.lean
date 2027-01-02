@@ -14,7 +14,8 @@ import CslibFrontier.Tactic.FirstOrder.Simp
 # Flat Syntactic Translation `φ ↦ φ^b` (`ℒ_A^2 → L_{S_2}`)
 
 This module formalizes the polarity-aware syntactic flat translation `φ ↦ φ^b` from two-sorted
-bounded formulas `BoundedFormula2` into single-sorted `L_{S_2}` formulas ([CookNguyen2010], §8H.3):
+bounded formulas `BoundedFormula2` into single-sorted `L_{S_2}` formulas ([CookNguyen2010],
+§8H.4 Exercises 8.116 and 8.118):
 
 * `FlatCtx`: maps two-sorted number variables to `L_{S_2}` value terms paired with binary-length
   witness terms, and string variables to `L_{S_2}` terms.
@@ -52,7 +53,7 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 * G. Takeuti, *RSUV Isomorphisms*, in *Arithmetic, Proof Theory, and Computational Complexity*
   (1993), pp. 364-386 (`Takeuti1993`); [S. Cook and P. Nguyen, *Logical Foundations of Proof
-  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H.3.
+  Complexity*][CookNguyen2010] (September 3, 2008 author draft), §8H.4 Exercises 8.116 and 8.118.
 * Direct repository dependencies and references:
   * Edward Lockhart, `cslib-frontier` (`https://github.com/cslib-community/cslib-frontier`,
     Apache-2.0), `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` (co-authored with
@@ -179,7 +180,7 @@ def bitPi1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
   bitFormula false X y w
 
 /-- Polarity-aware syntactic flat translation `φ ↦ φ^b` from `BoundedFormula2` into `L_{S_2}`
-([CookNguyen2010], §8H.3). -/
+([CookNguyen2010], §8H.4). -/
 @[expose] def flatFormulaAux (pol : Bool) {Γ : List Sort2} {α : Type} {n : ℕ}
     (ctx : FlatCtx Γ α n) : BoundedFormula2 Γ → ls2Lang.BoundedFormula α n
   | .eqNum a b => (flatNumTerm ctx a).bdEqual (flatNumTerm ctx b)
@@ -216,7 +217,7 @@ def bitPi1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
         (ls2LeBD (ls2Len v) t' ⊓ flatFormulaAux true ctx.consStr φ)
 
 /-- Syntactic flat translation of a closed two-sorted sentence `φ : BoundedFormula2 []` into an
-`L_{S_2}` sentence `φ^b` ([CookNguyen2010], §8H.3). -/
+`L_{S_2}` sentence `φ^b` ([CookNguyen2010], §8H.4). -/
 @[expose] def flatSentence (φ : BoundedFormula2 []) : ls2Lang.Sentence :=
   flatFormulaAux true FlatCtx.empty φ
 
@@ -235,7 +236,7 @@ theorem bitPi1_isPiB {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n))
     (.equal _ _)) (.equal _ _))))
 
 /-- Rank preservation for `flatFormulaAux`: `Σᵢᴮ` maps into `Σ^b_{max 1 i}` and `Πᵢᴮ` into
-`Π^b_{max 1 i}` ([CookNguyen2010], §8H.3). -/
+`Π^b_{max 1 i}` ([CookNguyen2010], §8H.4 Exercise 8.118(a)). -/
 theorem flatFormulaAux_hasBoundedRank {Γ : List Sort2} {α : Type} {n : ℕ} (φ : BoundedFormula2 Γ) :
     ∀ (s : Bool) (i : ℕ) (ctx : FlatCtx Γ α n), φ.hasRank s i →
       HasBoundedRank (fun _ => PEmpty) s (max 1 i) (flatFormulaAux s ctx φ) := by
@@ -284,7 +285,8 @@ theorem flatFormulaAux_hasBoundedRank {Γ : List Sort2} {α : Type} {n : ℕ} (�
           rw [Nat.max_eq_right (Nat.succ_le_succ (Nat.zero_le _))]
           exact (HasBoundedRank.bEx (i := k) _ (.inf (.rel _ _) h1)).of_flip
 
-/-- `flatSentence` sends `Σᵢᴮ` sentences to `Σ^b_{max 1 i}` sentences. -/
+/-- `flatSentence` sends `Σᵢᴮ` sentences to `Σ^b_{max 1 i}` sentences
+([CookNguyen2010], §8H.4 Exercise 8.118(a)). -/
 theorem flatSentence_isSigmaB {i : ℕ} {φ : BoundedFormula2 []} (h : φ.IsSigmaB i) :
     SingleSorted.IsSigmaB (max 1 i) (flatSentence φ) :=
   flatFormulaAux_hasBoundedRank φ true i FlatCtx.empty h
@@ -386,7 +388,8 @@ private lemma s1_add_le_len_smash_succ {a b wa wb : M} (ha : a ≤ₘ lenₘ wa)
     (basic_le_succ_of_le (basic_le_refl wa)))) (basic_le_trans hb (basic_len_mono
       (basic_le_succ_of_le (basic_le_refl wb))))) hle
 
-/-- `t.eval2` is bounded by `|flatNumWitness ctx t|` in every `M ⊨ S^1_2`. -/
+/-- `t.eval2` is bounded by `|flatNumWitness ctx t|` in every `M ⊨ S^1_2`
+([CookNguyen2010], §8H.4 Exercise 8.116). -/
 theorem flatNumTerm_le_len_flatNumWitness {Γ : List Sort2} {α : Type} {n : ℕ} {ctx : FlatCtx Γ α n}
     {ρ : Env (Log M) M Γ} {v : α → M} {xs : Fin n → M} (hok : ctx.Ok ρ v xs) (t : L2NumTerm Γ) :
     (t.eval2 (toTwoSortedL2 M) ρ).val ≤ₘ lenₘ ((flatNumWitness ctx t).realize (Sum.elim v xs)) := by
@@ -450,7 +453,8 @@ private lemma le_one_smash_of_len_le {X w : M} (h : lenₘ X ≤ₘ lenₘ w) : 
   rw [basic_len_smash, basic_len_one, basic_one_mul]
   exact basic_lt_of_le_of_lt h (basic_lt_succ_self _)
 
-/-- Satisfaction equivalence for `flatFormulaAux` in `M^#` ([CookNguyen2010], §8H.3). -/
+/-- Satisfaction equivalence for `flatFormulaAux` in `M^#`
+([CookNguyen2010], §8H.4 Exercise 8.118(b)). -/
 theorem realize_flatFormulaAux {Γ : List Sort2} {α : Type} {n : ℕ} (φ : BoundedFormula2 Γ)
     (pol : Bool) (ctx : FlatCtx Γ α n) (ρ : Env (Log M) M Γ) (v : α → M) (xs : Fin n → M)
     (hok : ctx.Ok ρ v xs) :
@@ -509,7 +513,7 @@ theorem realize_flatFormulaAux {Γ : List Sort2} {α : Type} {n : ℕ} (φ : Bou
         (ih true _ _ _ _ (FlatCtx.ok_consStr hok X)).mpr hφ⟩⟩
 
 /-- Satisfaction of a closed two-sorted sentence `φ` in `M^#` equals satisfaction of `φ^b` in `M`
-([CookNguyen2010], §8H.3). -/
+([CookNguyen2010], §8H.4 Exercise 8.118(b)). -/
 @[simp, scoped grind =]
 theorem realize_flatSentence (φ : BoundedFormula2 []) :
     M ⊨ flatSentence φ ↔ φ.Realize (toTwoSortedL2 M) ScopedEnv.empty := by
