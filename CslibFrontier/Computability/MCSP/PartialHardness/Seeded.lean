@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Promise.Randomized
 public import CslibFrontier.Computability.MCSP.PartialHardness.Evaluator
 public import CslibFrontier.Computability.MCSP.PartialNP
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Computability.Complexity.Problems.CMMSA.Size
 import CslibFrontier.Computability.MCSP.PartialHardness.EvaluatorPolyTime
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.MinRep
@@ -183,7 +184,6 @@ theorem computableInPolyTime_seededTables (lam₀ : ℕ) {I : α → CMMSAInstan
 
 /-! ### The randomized reduction -/
 
-open Classical in
 /-- **A seeded map is a randomized reduction.** Let `out I f` be computed from a CMMSA instance and
 the functions of its variables at the scale `lamOf λ₀ I`. Suppose it is polynomial-time under the
 seeded functions, lies in `Y.yes` for every `f` when `I ∈ X.yes`, and lies outside `Y.no` for at
@@ -196,18 +196,23 @@ theorem rpReducible_of_seeded {β : Type} {encB : β ↪ List Bool}
       out p.1 (seededFunctions lam₀ p.1 p.2)) (encProd CMMSAInstance.encoding encBits) encB)
     (hyes : ∀ I ∈ X.yes, ∀ f, out I f ∈ Y.yes)
     (hno : ∀ I ∈ X.no,
-      3 * #{f | out I f ∉ Y.no} ≤ Fintype.card (VarFunctions I (lamOf lam₀ I))) :
+      3 * {f : VarFunctions I (lamOf lam₀ I) | out I f ∉ Y.no}.ncard ≤
+        Fintype.card (VarFunctions I (lamOf lam₀ I))) :
     PromiseProblem.RPReducible CMMSAInstance.encoding encB X Y := by
+  classical
   refine PromiseProblem.rpReducible_iff_exists_seeded.mpr
     ⟨seedLen lam₀, _, hout, fun I hI _ => hyes I hI _, fun I hI => ?_⟩
   set q := (seedLen lam₀).eval (CMMSAInstance.encoding I).length
+  have hno' : 3 * #{f : VarFunctions I (lamOf lam₀ I) | out I f ∉ Y.no} ≤
+      Fintype.card (VarFunctions I (lamOf lam₀ I)) := by
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using hno I hI
   have hbad : 3 * #{r : Fin q → Bool | out I (seededFunctions lam₀ I (List.ofFn r)) ∉ Y.no} ≤
       2 ^ q := by
     convert (BitString.mul_card_filter_decodeTables_mem_le
       (B := 2 ^ seedWidth I (lamOf lam₀ I)) (ℓ := fun v => varLength I (lamOf lam₀ I) v)
       (p := q) (a := 3) (b := 1) two_pow_varLength_le_two_pow_seedWidth
       (length_weights_mul_le_seedLen lam₀ I) (S := {f | out I f ∉ Y.no})
-      (by simpa using hno I hI)).trans_eq (one_mul _) using 3
+      (by simpa using hno')).trans_eq (one_mul _) using 3
     ext r
     rw [Finset.mem_filter, Finset.mem_filter]
     simp [seededFunctions]

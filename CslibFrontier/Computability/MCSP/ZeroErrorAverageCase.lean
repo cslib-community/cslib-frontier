@@ -102,10 +102,9 @@ theorem SolvesOnAverage.mono {k k' : ℕ → ℕ} {D : ∀ n, BitString (2 ^ n) 
   filter_upwards [hD, hk', hk] with n hn hkn' hkn
   exact hn.mono hkn' hkn
 
-open Classical in
 /-- The exact decider for `MCSP[s]` never answers "?", so it is a zero-error decider for every
 nontrivial unknown fraction `2 ≤ k`. -/
-theorem isZeroErrorDecider_decide {k : ℕ} (hk : 2 ≤ k) :
+theorem isZeroErrorDecider_decide [DecidablePred (· ∈ GapMCSP.yesSet s)] {k : ℕ} (hk : 2 ≤ k) :
     IsZeroErrorDecider s n k fun T => some (decide (List.ofFn T ∈ GapMCSP.yesSet s)) where
   two_le := hk
   correct T b h := by

@@ -81,11 +81,7 @@ theorem rpReducible_GapCMMSA_PartialMCSP {Δ k P : ℕ} (hP : 0 < P) (hk : Odd k
   have h := hno I hI _ (CMMSAInstance.length_formulas_le I) (CMMSAInstance.length_weights_le I)
     (fun w hw => CMMSAInstance.le_of_mem_weights I hw) (lamOf (max lam₁ lam₂) I)
     ((Nat.mul_le_mul_right _ (le_max_right lam₁ lam₂)).trans (mul_sq_le_lamOf le_rfl))
-  convert h using 3
-  ext f
-  classical
-  rw [Finset.mem_filter, Finset.mem_filter]
-  simp [ofSet]
+  simpa only [ofSet, Set.mem_compl_iff, not_not] using h
 
 /-- **Partial MCSP is `NP`-hard under randomized reductions** [Hirahara2022, Theorem I.2,
 p. 971]: every problem in `NP` reduces to partial MCSP, with the threshold in unary, by a
