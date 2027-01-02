@@ -319,9 +319,10 @@ public theorem concaveOn_entropyPower_gaussianShift_Ici (hP : MemLp id 2 P) :
   exact (gaussian_increment_iff_le_deriv
     (fun z hz => (hcont z hz).continuousWithinAt) hdiff).mpr hd
 
-omit [Nontrivial E] in
 /-- Convolution preserves finite second moments. -/
-public theorem memLp_id_conv (hp : MemLp id 2 P) (hq : MemLp id 2 Q) :
+public theorem memLp_id_conv {G : Type*} [NormedAddCommGroup G] [SecondCountableTopology G]
+    [MeasurableSpace G] [BorelSpace G] {P Q : Measure G} [IsProbabilityMeasure P]
+    [IsProbabilityMeasure Q] (hp : MemLp id 2 P) (hq : MemLp id 2 Q) :
     MemLp id 2 (P ∗ Q) := by
   have hx : MemLp Prod.fst 2 (P.prod Q) := hp.comp_measurePreserving measurePreserving_fst
   have hy : MemLp Prod.snd 2 (P.prod Q) := hq.comp_measurePreserving measurePreserving_snd
@@ -352,14 +353,15 @@ public theorem entropyPower_le_conv (hp : MemLp id 2 P) (hq : MemLp id 2 Q) :
   rw [integral_map (by fun_prop) (by fun_prop)]
   linarith
 
-/-- Entropy power scales quadratically under positive dilations, also for singular laws. -/
-public theorem entropyPower_map_smul (hp : MemLp id 2 P) {a : ℝ} (ha : 0 < a) :
-    let R := P.map (fun x => a • x)
-    ∀ [IsProbabilityMeasure R], entropyPower R = a ^ 2 * entropyPower P := by
-  intro R hR
-  let A : E ≃ₗ[ℝ] E := LinearEquiv.smulOfUnit (Units.mk0 a ha.ne')
+/-- Entropy power scales quadratically under nonzero dilations, also for singular laws. -/
+public theorem entropyPower_map_smul (hp : MemLp id 2 P) {a : ℝ} (ha : a ≠ 0) :
+    entropyPower (P.map fun x => a • x) = a ^ 2 * entropyPower P := by
+  let R := P.map fun x => a • x
+  let A : E ≃ₗ[ℝ] E := LinearEquiv.smulOfUnit (Units.mk0 a ha)
   have hm : MeasurableEmbedding A :=
-    (MeasurableEquiv.smul (α := E) (Units.mk0 a ha.ne')).measurableEmbedding
+    (MeasurableEquiv.smul (α := E) (Units.mk0 a ha)).measurableEmbedding
+  have : IsProbabilityMeasure R :=
+    (Measure.isProbabilityMeasure_map_iff hm.measurable.aemeasurable).mpr inferInstance
   have hd : 0 < (finrank ℝ E : ℝ) := Nat.cast_pos.mpr finrank_pos
   have hdet : A.toLinearMap = a • (LinearMap.id : E →ₗ[ℝ] E) := by ext; rfl
   have hi : Integrable (fun x => ‖A.symm (x - 0)‖ ^ 2) R := by
@@ -368,7 +370,7 @@ public theorem entropyPower_map_smul (hp : MemLp id 2 P) {a : ℝ} (ha : 0 < a) 
   have h := extendedDiffEntropy_eq_gaussian_loss_sub_klDiv A 0 hi
   change extendedDiffEntropy (P.map A) volume = _ at h
   rw [show R = P.map A from rfl, hm.integral_map, hdet, LinearMap.det_smul, LinearMap.det_id,
-    mul_one, abs_of_pos (pow_pos ha _), log_pow] at h
+    mul_one, log_abs, log_pow] at h
   simp only [add_zero, sub_zero, LinearEquiv.symm_apply_apply,
     klDiv_map_measurableEmbedding hm] at h
   rw [power_formula hp, entropyPower]
@@ -379,7 +381,7 @@ public theorem entropyPower_map_smul (hp : MemLp id 2 P) {a : ℝ} (ha : 0 < a) 
   rw [← EReal.coe_ennreal_toReal hk, ← EReal.coe_sub, ← EReal.coe_sub,
     ← EReal.coe_mul, ← EReal.coe_mul, EReal.exp_coe, EReal.exp_coe,
     ENNReal.toReal_ofReal (exp_pos _).le, ENNReal.toReal_ofReal (exp_pos _).le,
-    ← mul_div_assoc (a ^ 2), ← exp_log (pow_pos ha 2), ← exp_add, log_pow]
+    ← mul_div_assoc (a ^ 2), ← exp_log (sq_pos_of_ne_zero ha), ← exp_add, log_pow]
   congr 2
   field_simp
   ring
