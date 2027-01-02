@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.IndUpd
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.IndCpa
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
@@ -142,11 +143,6 @@ private theorem prob_unsaltedCpaReal_eq_one {K N : Type}
   simp_rw [hinner, mul_one]
   exact Probability.PMF.sum_toReal _
 
-private theorem sum_pmf_le_const {α : Type} [Fintype α] (μ : PMF α) (f : α → ℝ) {c : ℝ}
-    (hf : ∀ x, f x ≤ c) : ∑ x, (μ x).toReal * f x ≤ c :=
-  (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
-    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-
 private theorem avg_unif_bool_le {α : Type} [Fintype α] [Nonempty α] (p : α → Bool)
     (s : Finset α) {c : ℝ} (hsub : ∀ x, p x = true → x ∈ s) (hcard : (s.card : ℝ) ≤ c) :
     ∑ x : α, ((PMF.uniformOfFintype α) x).toReal * ((PMF.pure (p x)) true).toReal ≤
@@ -181,15 +177,15 @@ private theorem prob_unsaltedCpaIdeal_le {K N : Type}
       ↓reduceIte, run_bind, run_sample, run_pure, pure_bind, ProbComp.probability_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, show Function.invFun (unsaltedTableEmb hS)
         (unsaltedTableEmb hS fun p => H ((), p.1, p.2)) = tbl from hinv]
-    exact sum_pmf_le_const _ _ fun _ => sum_pmf_le_const _ _ fun _ => sum_pmf_le_const _ _
-      fun r => by
+    exact Probability.PMF.sum_mul_le _ _ _ fun _ => Probability.PMF.sum_mul_le _ _ _ fun _ =>
+      Probability.PMF.sum_mul_le _ _ _ fun r => by
         simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
           avg_unif_bool_le (fun u => unsaltedMemPred tbl ⟨r, u⟩)
             (Finset.univ.filter fun u => unsaltedMemPred tbl ⟨r, u⟩ = true)
             (fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
             (card_filter_unsaltedMemPred_le tbl r)
   rw [ueCpaIdealGame, airomGame, Probability.PMF.bind_apply_toReal]
-  exact sum_pmf_le_const _ _ hinner
+  exact Probability.PMF.sum_mul_le _ _ _ hinner
 
 private theorem adv_ge_of_one_and_le {g₁ g₂ : Game} {c : ℝ}
     (h1 : Pr[g₁] = 1) (h2 : Pr[g₂] ≤ c) : 1 - c ≤ (Game.advantage g₁ g₂ : ℝ) := by
@@ -281,7 +277,8 @@ private theorem prob_unsaltedUpd_hit_le {K N : Type}
   · subst hm
     have hK1 : (1 : ℝ) ≤ Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
     simp only [pow_zero, div_one]
-    exact (sum_pmf_le_const _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _).trans hK1
+    exact (Probability.PMF.sum_mul_le _ _ 1 fun _ =>
+      Probability.PMF.toReal_apply_le_one _ _).trans hK1
   · have hm1 : m1 ≠ 0 := fun h0 => by simpa [m1] using congrFun h0 ⟨0, Nat.pos_of_ne_zero hm⟩
     let x₀ : UEDomain Unit K N := ((), k, r)
     let pred (H : UEDomain Unit K N → BitString mLen) :=
@@ -293,7 +290,7 @@ private theorem prob_unsaltedUpd_hit_le {K N : Type}
     rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal] at hval
     rw [show uniformOracle (UEDomain Unit K N) (BitString mLen) = PMF.uniformOfFintype _ from rfl,
       hval]
-    refine sum_pmf_le_const _ _ fun H => ?_
+    refine Probability.PMF.sum_mul_le _ _ _ fun H => ?_
     rw [Probability.PMF.bind_apply_toReal]
     simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
       avg_unif_bool_le (fun v => pred (Function.update H x₀ v))
@@ -339,11 +336,11 @@ private theorem prob_unsaltedUpdTrue_le {K N : Type}
   simp_rw [hinner, Finset.mul_sum]
   rw [Finset.sum_comm]
   simp_rw [mul_left_comm _ ((PMF.uniformOfFintype (Fin E → K) _).toReal), ← Finset.mul_sum]
-  refine sum_pmf_le_const _ _ fun ks => ?_
+  refine Probability.PMF.sum_mul_le _ _ _ fun ks => ?_
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm]
   simp_rw [mul_left_comm _ ((PMF.uniformOfFintype N _).toReal), ← Finset.mul_sum]
-  exact sum_pmf_le_const _ _ fun rStar => prob_unsaltedUpd_hit_le (ks eStar) rStar
+  exact Probability.PMF.sum_mul_le _ _ _ fun rStar => prob_unsaltedUpd_hit_le (ks eStar) rStar
 
 /-- **Unsalted `IND-UPD` Fixed-Advice Break.** Whenever `|K| * |N| * mLen <= S`, the zero-RO-query
 `unsaltedUEUpdTableAdversary` breaks unsalted (`Salt = Unit`) updatable encryption `IND-UPD` at

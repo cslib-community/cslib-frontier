@@ -11,7 +11,9 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Hybrid
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Pointwise
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -27,7 +29,82 @@ bounding the distinguishing advantage between `ueCpaHybridExp` (with decoupled u
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped Probability
+open scoped ENNReal Probability
+
+/-! ### Private Lazy Uniform Table Helpers -/
+
+private noncomputable def evalUnifTable {α : Type} [Fintype α] [DecidableEq α] {mLen : ℕ}
+    (tbl : α → Option (BitString mLen)) : PMF (α → BitString mLen) :=
+  (PMF.uniformOfFintype (α → BitString mLen)).bind fun g =>
+    PMF.pure fun x => (tbl x).getD (g x)
+
+private theorem evalUnifTable_none {α : Type} [Fintype α] [DecidableEq α] {mLen : ℕ} :
+    evalUnifTable (mLen := mLen) (fun _ : α => none) =
+      PMF.uniformOfFintype (α → BitString mLen) := by
+  simp only [evalUnifTable, Option.getD_none]
+  exact PMF.bind_pure _
+
+private theorem evalUnifTable_bind_read {α β : Type} [Fintype α] [DecidableEq α] {mLen : ℕ}
+    (tbl : α → Option (BitString mLen)) (x₀ : α)
+    (k : BitString mLen → (α → BitString mLen) → PMF β) :
+    (evalUnifTable tbl).bind (fun f => k (f x₀) f) =
+      match tbl x₀ with
+      | some v => (evalUnifTable tbl).bind (fun f => k v f)
+      | none => (PMF.uniformOfFintype (BitString mLen)).bind fun v =>
+          (evalUnifTable (Function.update tbl x₀ (some v))).bind (fun f => k v f) := by
+  cases hx : tbl x₀ with
+  | some v =>
+    simp only [evalUnifTable, PMF.bind_bind]
+    exact congrArg _ (funext fun g => by simp [PMF.pure_bind, hx])
+  | none =>
+    have hsplit := (Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
+      (p := fun _ : α → BitString mLen => x₀) (fun _ _ => rfl)
+      (fun g => k ((tbl x₀).getD (g x₀)) (fun x => (tbl x).getD (g x)))).symm
+    simp only [evalUnifTable, PMF.bind_bind, PMF.pure_bind]
+    rw [hsplit, PMF.bind_comm]
+    refine congrArg _ (funext fun v => congrArg _ (funext fun g => ?_))
+    have hfun : (fun x => (tbl x).getD (Function.update g x₀ v x)) =
+        fun x => (Function.update tbl x₀ (some v) x).getD (g x) := by
+      funext x
+      by_cases hxx : x = x₀
+      · subst hxx
+        simp [hx]
+      · simp [Function.update_of_ne hxx]
+    rw [show (tbl x₀).getD (Function.update g x₀ v x₀) = v by simp [hx], hfun]
+
+private theorem evalUnifTable_shift_step {α : Type} [Fintype α] [DecidableEq α] {mLen : ℕ}
+    (tbl : α → Option (BitString mLen)) (x₀ : α) (shift : BitString mLen) (hx : tbl x₀ = none)
+    (kR : BitString mLen → (α → BitString mLen) → PMF (Bool × Bool))
+    (kI : BitString mLen → PMF (Bool × Bool)) (b : Bool)
+    (hih : ∀ v : BitString mLen,
+      ((evalUnifTable (Function.update tbl x₀ (some v))).bind (kR (shift + v))) (b, false) =
+        kI (shift + v) (b, false)) :
+    ((evalUnifTable tbl).bind fun f => kR (shift + f x₀) f) (b, false) =
+      ((PMF.uniformOfFintype (BitString mLen)).bind kI) (b, false) := by
+  rw [evalUnifTable_bind_read tbl x₀ (fun v f => kR (shift + v) f), hx]
+  dsimp only
+  simp_rw [PMF.bind_apply (p := PMF.uniformOfFintype (BitString mLen)), hih]
+  change ((PMF.uniformOfFintype (BitString mLen)).bind fun v => kI (Equiv.addLeft shift v))
+      (b, false) = _
+  rw [Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft shift), PMF.bind_apply]
+
+private theorem tbl_upd_inv {α N : Type} [DecidableEq α] [DecidableEq N] {mLen : ℕ}
+    (t : α × N → Option (BitString mLen)) (s : Finset N)
+    (hi : ∀ x, (t x).isSome → x.2 ∈ s) (x₀ : α × N) (v : BitString mLen) :
+    ∀ x, (Function.update t x₀ (some v) x).isSome → x.2 ∈ insert x₀.2 s := by
+  intro x hx
+  by_cases hxx : x = x₀
+  · subst hxx
+    simp
+  · rw [Function.update_of_ne hxx] at hx
+    exact Finset.mem_insert_of_mem (hi x hx)
+
+private theorem tbl_none_of {α N : Type} {mLen : ℕ}
+    (t : α × N → Option (BitString mLen)) (s : Finset N)
+    (hi : ∀ x, (t x).isSome → x.2 ∈ s) (x₀ : α × N) (hn : x₀.2 ∉ s) : t x₀ = none := by
+  cases hx : t x₀ with
+  | none => rfl
+  | some _ => exact absurd (hi x₀ (by simp [hx])) hn
 
 section LazyCollision
 
@@ -433,23 +510,6 @@ private theorem evalUnifTable_realBad_eq_idealBad_of_false
         · simp only [hedge, ↓reduceIte]
           exact hih tbl seen _ hinv
 
-private theorem idealBadLoop_true_snd_one
-    (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (U : Finset (Fin E))
-    (a : Salt) (ks : Fin E → K) (H : UEDomain Salt K N → BitString mLen)
-    (B : UECpaOnline Salt K E corrupt N State mLen) (rem : ℕ)
-    (s : Finset N) (l : Option (State × UECpaReply N mLen)) :
-    ((ProbComp.eval ((ueCpaIdealBadLoop corrupt tokSet U a ks B rem s true l).run
-      fun x => pure (H x))).map Prod.snd true).toReal = 1 := by
-  have h0 := idealBadLoop_true_apply_false corrupt tokSet U a ks H B rem s l false
-  have h1 := idealBadLoop_true_apply_false corrupt tokSet U a ks H B rem s l true
-  have hs := Probability.PMF.sum_toReal
-    (ProbComp.eval ((ueCpaIdealBadLoop corrupt tokSet U a ks B rem s true l).run
-      fun x => pure (H x)))
-  rw [Fintype.sum_prod_type] at hs
-  rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
-  simp only [Fintype.sum_bool, h0, h1, ENNReal.toReal_zero, add_zero] at hs ⊢
-  simpa [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] using hs
-
 private theorem pmf_toReal_bind_le {α : Type} (μ : PMF α) (f : α → PMF (Bool × Bool)) {c : ℝ}
     (hc : 0 ≤ c) (hf : ∀ x, ((f x).map Prod.snd true).toReal ≤ c) :
     (((μ >>= f).map Prod.snd) true).toReal ≤ c := by
@@ -476,27 +536,38 @@ private theorem prob_idealBad_u_step_le {rem : ℕ} {seen s₀ : Finset N} {cNex
     (hs : (s₀.card : ℝ) + ((rem * cNext + rem * rem : ℕ) : ℝ) ≤
       (((rem + 1) * seen.card + (rem + 1) * (rem + 1) : ℕ) : ℝ))
     (g : N → BitString mLen → ProbComp (Bool × Bool))
-    (hHit : ∀ r ∈ s₀, ∀ u, ((ProbComp.eval (g r u)).map Prod.snd true).toReal ≤ 1)
     (hMiss : ∀ r ∉ s₀, ∀ u, ((ProbComp.eval (g r u)).map Prod.snd true).toReal ≤
       ((rem * cNext + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ)) :
     ((ProbComp.eval (($ᵗ N) >>= fun r => ($ᵗ BitString mLen) >>= g r)).map Prod.snd true).toReal ≤
       (((rem + 1) * seen.card + (rem + 1) * (rem + 1) : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
   classical
   have hN : (0 : ℝ) < Fintype.card N := by exact_mod_cast Fintype.card_pos (α := N)
-  rw [ProbComp.eval_bind, PMF.map_bind, Probability.PMF.bind_apply_toReal, ProbComp.eval_uniform]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   let B0 : ℝ := ((rem * cNext + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ)
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => ?_) (by positivity)).trans
-    ((prob_unif_hit_le (s := s₀) (B := B0) (by positivity)).trans ?_)
-  · rw [ProbComp.eval_bind]
+  have hB0 : 0 ≤ B0 := by positivity
+  rw [ProbComp.eval_bind, PMF.map_bind, PMF.bind_apply, ProbComp.eval_uniform]
+  have hle : ∑' r : N, PMF.uniformOfFintype N r *
+      ((ProbComp.eval (($ᵗ BitString mLen) >>= g r)).map Prod.snd true) ≤
+      (s₀.card : ℝ≥0∞) * (Fintype.card N : ℝ≥0∞)⁻¹ + ENNReal.ofReal B0 := by
+    refine Probability.PMF.tsum_mul_le_card_mul_add _
+      (fun r => (PMF.uniformOfFintype_apply r).le) s₀ fun r => ?_
+    rw [ProbComp.eval_bind, PMF.map_bind]
     by_cases hr : r ∈ s₀
     · simp only [hr, ↓reduceIte]
-      exact pmf_toReal_bind_le _ _ zero_le_one (hHit r hr)
-    · simp only [hr, ↓reduceIte]
-      exact pmf_toReal_bind_le _ _ (by positivity) (hMiss r hr)
-  · dsimp only [B0]
-    rw [← add_div]
-    exact div_le_div_of_nonneg_right hs hN.le
+      exact (PMF.coe_le_one _ _).trans le_self_add
+    · simp only [hr, ↓reduceIte, zero_add]
+      refine Probability.PMF.bind_apply_le_on_support _ fun u _ => ?_
+      rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+      exact ENNReal.ofReal_le_ofReal (hMiss r hr u)
+  have hbound : (s₀.card : ℝ≥0∞) * (Fintype.card N : ℝ≥0∞)⁻¹ + ENNReal.ofReal B0 =
+      ENNReal.ofReal ((s₀.card : ℝ) / (Fintype.card N : ℝ) + B0) := by
+    rw [ENNReal.ofReal_add (by positivity) hB0]
+    congr 1
+    rw [ENNReal.ofReal_div_of_pos hN, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast,
+      div_eq_mul_inv]
+  refine (ENNReal.toReal_le_of_le_ofReal (by positivity) (hle.trans_eq hbound)).trans ?_
+  dsimp only [B0]
+  rw [← add_div]
+  exact div_le_div_of_nonneg_right hs hN.le
 
 omit [DecidableEq N] in
 private theorem prob_idealBad_nonu_step_le {α : Type} {rem : ℕ} {seen : Finset N}
@@ -531,7 +602,6 @@ private theorem prob_idealBad_snd_le
       cases act <;> simp [run_pure, ProbComp.eval_pure]
   | rem + 1, seen, last => by
     have hN : (0 : ℝ) < Fintype.card N := by exact_mod_cast Fintype.card_pos (α := N)
-    have htrue := idealBadLoop_true_snd_one corrupt tokSet U a ks H B rem
     have hih := prob_idealBad_snd_le corrupt tokSet U a ks H B rem
     have hmon {c₁ c₂ : ℕ} (hc : c₁ ≤ c₂) :
         ((rem * c₁ + rem * rem : ℕ) : ℝ) / (Fintype.card N : ℝ) ≤
@@ -551,7 +621,6 @@ private theorem prob_idealBad_snd_le
         · simp only [he, ↓reduceIte, Bool.false_or, run_bind, run_sample]
           exact prob_idealBad_u_step_le (s₀ := seen) (cNext := seen.card + 1)
             (bad_bound_u_le rem seen.card seen.card 0 (by omega) (by omega)) _
-            (fun r hr _ => by simpa only [hr, decide_true] using (htrue _ _).le)
             (fun r hr _ => by
               simp only [hr, decide_false]
               exact (hih (insert r seen) _).trans (hmon (Finset.card_insert_le r seen)))
@@ -566,7 +635,6 @@ private theorem prob_idealBad_snd_le
             exact prob_idealBad_u_step_le (s₀ := insert r₁ seen) (cNext := seen.card + 2)
               (bad_bound_u_le rem seen.card (insert r₁ seen).card 1
                 (Finset.card_insert_le r₁ seen) le_rfl) _
-              (fun r₂ hr₂ _ => by simpa only [hr₂, decide_true] using (htrue _ _).le)
               (fun r₂ hr₂ _ => by
                 simp only [hr₂, decide_false]
                 exact (hih (insert r₂ (insert r₁ seen)) _).trans
@@ -618,7 +686,19 @@ public theorem ueCpaHybrid_eq_ideal_le
   have hbad := prob_idealBad_snd_le corrupt tokSet U a ks H B q ∅ none
   simp only [Finset.card_empty, Nat.mul_zero, Nat.zero_add] at hbad
   rw [← hm₁, ← hm₂, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
-  exact (abs_sub_le_of_eq_false heq).trans hbad
+  have hclose : CloseTo (μ₁.map Prod.fst) (μ₂.map Prod.fst)
+      (ENNReal.ofReal ((μ₂.map Prod.snd true).toReal)) := by
+    have h := CloseTo.of_le_off_event (μ := μ₂) (ν := μ₁) (Prod.snd ⁻¹' {true})
+      fun ⟨b, fl⟩ hfl => by
+      cases fl with
+      | false => exact (heq b).symm.le
+      | true => exact absurd rfl hfl
+    rw [← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton,
+      ← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)] at h
+    exact (h.map Prod.fst).symm
+  have hdist := hclose.abs_toReal_sub_le ENNReal.toReal_nonneg {true}
+  simp only [PMF.toOuterMeasure_apply_singleton] at hdist
+  exact hdist.trans hbad
 
 end LazyCollision
 
