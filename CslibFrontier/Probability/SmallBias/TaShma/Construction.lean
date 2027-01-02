@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.Expander.LowerBound
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -109,10 +110,11 @@ constructibility (`ComputableInPolyTime`, [Ta-Shma, Definition 5 and Claim 23, p
   `CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb`,
   `CslibFrontier.Foundations.Combinatorics.Expander.LowerBound`,
   `CslibFrontier.Foundations.Data.Finset.Expect`, `CslibFrontier.Tactic.LinarithCast`, and
-  `CslibFrontier.Tactic.UniformRelabel` (Samuel Schlesinger), resting transitively on the
-  `RotationMap` foundations (`Basic`, `Power`, `Loops`, `Walk`, `Tensor`: Bolton Bailey, Samuel
-  Schlesinger; `GabberGalil`: Edward Lockhart, Samuel Schlesinger), `Trinomial` (Renfei Zhou), and
-  `SmallBias.Code` (Christian Reitwiessner).
+  `CslibFrontier.Tactic.UniformRelabel` (Samuel Schlesinger), plus
+  `CslibFrontier.Foundations.Data.Nat.Log` (Bolton Bailey, Samuel Schlesinger), resting
+  transitively on the `RotationMap` foundations (`Basic`, `Power`, `Loops`, `Walk`, `Tensor`:
+  Bolton Bailey, Samuel Schlesinger; `GabberGalil`: Edward Lockhart, Samuel Schlesinger),
+  `Trinomial` (Renfei Zhou), and `SmallBias.Code` (Christian Reitwiessner).
 -/
 
 public section
@@ -615,16 +617,10 @@ theorem six_mul_le_trinomialDeg_ofPrecision (k s L : ℕ) :
 /-- Upper bound `(ofPrecision k s L).trinomialDeg ≤ 18 * s * (Nat.clog 2 s + 8)` for `1 ≤ s`. -/
 theorem trinomialDeg_ofPrecision_le (k : ℕ) {s : ℕ} (hs : 1 ≤ s) (L : ℕ) :
     (ofPrecision k s L).trinomialDeg ≤ 18 * s * (Nat.clog 2 s + 8) := by
-  have hgt : 1 < 3 * s * (Nat.clog 2 s + 8) := by nlinarith
-  have hpos : 0 < trinomialLevelFor s := Nat.clog_pos (by decide : 1 < 3) hgt
-  have hlt : 3 ^ (trinomialLevelFor s - 1) < 3 * s * (Nat.clog 2 s + 8) := by
-    simpa only [trinomialLevelFor, Nat.pred_eq_sub_one] using
-      Nat.pow_pred_clog_lt_self (b := 3) hgt
-  have hpow : 3 ^ trinomialLevelFor s = 3 * 3 ^ (trinomialLevelFor s - 1) := by
-    rw [← pow_succ']
-    exact congrArg (3 ^ ·) (by omega)
-  simp only [trinomialDeg, ofPrecision_trinomialLevel, hpow]
-  nlinarith
+  have h : 3 ^ trinomialLevelFor s ≤ 3 * (3 * s * (Nat.clog 2 s + 8)) :=
+    Nat.pow_clog_le_mul (by decide : 1 < 3) (by positivity)
+  simp only [trinomialDeg, ofPrecision_trinomialLevel]
+  linarith
 
 /-- Linear-vs-exponential bound `36 * (n + 8) + 3 ≤ 512 * 2 ^ n` for all `n : ℕ`. -/
 private theorem linear_le_mul_two_pow (n : ℕ) : 36 * (n + 8) + 3 ≤ 512 * 2 ^ n := by
@@ -904,32 +900,9 @@ theorem taShmaFixedAlphaConst_pos (α : ℝ) : 0 < taShmaFixedAlphaConst α := b
 
 scoped grind_pattern taShmaFixedAlphaConst_pos => taShmaFixedAlphaConst α
 
-/-- Dyadic precision upper bound: `2 ^ expanderWalkPrecision ε ≤ 4 / ε` for `0 < ε ≤ 1`. -/
-private theorem two_pow_expanderWalkPrecision_le {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) :
-    (2 : ℝ) ^ expanderWalkPrecision ε ≤ 4 / ε := by
-  rcases Nat.eq_zero_or_pos (expanderWalkPrecision ε) with h0 | hpos
-  · rw [h0, pow_zero, le_div_iff₀ hε]
-    linarith
-  · have hgt : 1 < ⌈ε⁻¹⌉₊ := by
-      by_contra hle
-      have h0' : expanderWalkPrecision ε = 0 := by
-        rw [expanderWalkPrecision_eq]
-        exact Nat.clog_of_right_le_one (by omega) 2
-      omega
-    have hlt : 2 ^ (expanderWalkPrecision ε - 1) < ⌈ε⁻¹⌉₊ := by
-      simpa only [expanderWalkPrecision_eq, Nat.pred_eq_sub_one] using
-        Nat.pow_pred_clog_lt_self (b := 2) hgt
-    have hceil_lt : (⌈ε⁻¹⌉₊ : ℝ) < ε⁻¹ + 1 := Nat.ceil_lt_add_one (inv_nonneg.mpr hε.le)
-    have h1le : (1 : ℝ) ≤ ε⁻¹ := (one_le_inv₀ hε).mpr hε1
-    have hsplit : (2 : ℝ) ^ expanderWalkPrecision ε =
-        2 * (2 : ℝ) ^ (expanderWalkPrecision ε - 1) := by
-      rw [← pow_succ']
-      exact congrArg ((2 : ℝ) ^ ·) (by omega)
-    rw [hsplit, div_eq_mul_inv]
-    cast_linarith [hlt, hceil_lt, h1le]
-
 /-- **Ta-Shma Theorem 1 (bias bound)** [Ta-Shma, Theorem 1, p. 8 and Theorem 20, p. 21][TaShma2017]:
-for every `k : ℕ`, `0 < ε`, and `α : ℝ`, `taShmaFixedAlpha k ε α` is `ε`-biased. -/
+for every `k : ℕ`, `0 < ε`, and `α : ℝ`, `taShmaFixedAlpha k ε α` is `ε`-biased (noncomputable;
+polynomial-time constructibility is not certified here). -/
 theorem isSmallBias_taShmaFixedAlpha (k : ℕ) {ε : ℝ} (hε : 0 < ε) (α : ℝ) :
     IsSmallBias ε
       ((PMF.uniformOfFintype (Fin (taShmaFixedAlphaSize k ε α))).map
@@ -1078,7 +1051,8 @@ theorem isSmallBias_taShmaNearOptimal (k L : ℕ) :
     exact TaShmaParams.isSmallBias_ofPrecision k (four_le_taShmaOptimalWidth L) L
 
 /-- **Ta-Shma Theorem 2 (bias bound)** [Ta-Shma, Theorem 2, p. 8][TaShma2017]: for every `k : ℕ`
-and real `0 < ε`, `taShmaNearOptimal k (expanderWalkPrecision ε)` is `ε`-biased. -/
+and real `0 < ε`, `taShmaNearOptimal k (expanderWalkPrecision ε)` is `ε`-biased (noncomputable;
+polynomial-time constructibility is not certified here). -/
 theorem isSmallBias_taShmaNearOptimal_precision (k : ℕ) {ε : ℝ} (hε : 0 < ε) :
     IsSmallBias ε
       ((PMF.uniformOfFintype (Fin (taShmaNearOptimalSize k (expanderWalkPrecision ε)))).map
@@ -1358,6 +1332,20 @@ private example :
     isSmallBias_taShmaNearOptimal_precision 1 (ε := 1 / 2) (by norm_num),
     by simpa only [Nat.cast_one] using
       taShmaNearOptimalSize_precision_le le_rfl (ε := 1 / 2) (by norm_num) (by norm_num)⟩
+
+/-- Non-vacuity witness exercising `isSmallBias_taShmaNearOptimal` and
+`taShmaNearOptimalSize_le_of_le` in the asymptotic `s`-wide regime `L = 1024` at `k = 1`. -/
+private example :
+    IsSmallBias ((1 / 2 : ℝ) ^ (1024 : ℕ))
+      ((PMF.uniformOfFintype (Fin (taShmaNearOptimalSize 1 1024))).map
+        (taShmaNearOptimal 1 1024)) ∧
+    (taShmaNearOptimalSize 1 1024 : ℝ) ≤
+      (1 : ℝ) * (2 : ℝ) ^ (2 * (1024 : ℝ) +
+        (96 + 2 ^ 25 : ℝ) * (1024 : ℝ) ^ ((2 : ℝ) / 3) *
+          ((Nat.clog 2 1024 : ℕ) : ℝ) ^ ((1 : ℝ) / 3)) :=
+  ⟨isSmallBias_taShmaNearOptimal 1 1024,
+    by simpa only [Nat.cast_one, Nat.cast_ofNat] using
+      taShmaNearOptimalSize_le_of_le (k := 1) (L := 1024) le_rfl le_rfl⟩
 
 end Witnesses
 
