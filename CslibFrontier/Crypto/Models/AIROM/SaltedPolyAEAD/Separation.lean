@@ -498,12 +498,7 @@ public theorem salted_vs_unsalted_polyAEAD_separation :
   have hSalt : Fintype.card (BitString 24) = 2 ^ 24 := by rw [BitString.card]
   have h2pow : (2 : ℝ) ^ (-(8 : ℝ)) = 1 / 256 := by norm_num [Real.rpow_neg zero_le_two]
   have hexp_le : (1 - (1 / 37 : ℝ)) ^ 37 ≤ 2 / 5 := by
-    have h1 : 1 - (1 / 37 : ℝ) ≤ Real.exp (-(1 / 37 : ℝ)) := by
-      linarith [Real.add_one_le_exp (-(1 / 37 : ℝ))]
-    exact ((pow_le_pow_left₀ (by norm_num) h1 37).trans_eq (by
-      rw [← Real.exp_natCast_mul, show ((37 : ℕ) : ℝ) * -(1 / 37 : ℝ) = -1 by norm_num])).trans
-      (by rw [Real.exp_neg, inv_le_comm₀ (Real.exp_pos 1) (by norm_num)]
-          linarith [Real.exp_one_gt_d9])
+    simpa only [Nat.cast_ofNat] using one_sub_inv_pow_le_two_fifths (n := 37) (by norm_num)
   constructor
   · have hdelta : (1 : ZMod 37) ≠ 0 := by decide
     refine ⟨unsaltedPolyAEADIntCtxtAdversary (K := ZMod 37) (N := Bool)

@@ -23,7 +23,8 @@ stream-mask + universal-hash AEAD scheme (`SaltedPolyAEAD`) and all security bou
 Unlike `SaltedAE` (generic Encrypt-then-MAC calling the random oracle directly on `(r, c)` with no
 universal hash), `SaltedGCM` (a single long-term AXU key shared across all nonces over
 `BitString mLen`), and `SaltedCWMAC` (MAC-only), `SaltedPolyAEAD` operates over arbitrary finite
-additive commutative groups `Msg` and `Tag` and derives a fresh per-nonce one-time stream pad,
+additive commutative groups `Msg` and `Tag` (`INT-CTXT` requires only `[Add Msg]`) and derives a
+fresh per-nonce one-time stream pad,
 one-time universal-hash authentication key, and one-time additive tag mask via domain-separated
 salted random-oracle queries `H (a, k, (role, iv))`.
 

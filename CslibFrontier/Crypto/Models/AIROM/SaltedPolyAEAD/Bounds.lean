@@ -68,18 +68,13 @@ public theorem rom_saltedPolyAEAD_indCpa_le
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
   classical
   let O0 : BitFixingOracle (PolyAEADDomain Salt K N) (PolyAEADOut Msg HK Tag) 0 :=
-    { fixed := ∅, card_le := le_rfl, vals := fun _ => Classical.arbitrary _ }
-  have hconst : ∀ H, A.preprocess H = fun _ => false := fun _ => funext fun i => i.elim0
-  have hr : polyAEADCpaRealGame hash q A =
-      bfromGame O0 (polyAEADCpaRealExp hash q) (A.online fun _ => false) := by
-    unfold polyAEADCpaRealGame airomGame bfromGame
-    simp_rw [hconst]
-    exact congrArg (evalAgainstOracle · _) (O0.toPMF_of_fixed_eq_empty rfl).symm
-  have hi : polyAEADCpaIdealGame q A =
-      bfromGame O0 (polyAEADCpaIdealExp q) (A.online fun _ => false) := by
-    unfold polyAEADCpaIdealGame airomGame bfromGame
-    simp_rw [hconst]
-    exact congrArg (evalAgainstOracle · _) (O0.toPMF_of_fixed_eq_empty rfl).symm
+    ⟨∅, le_rfl, fun _ => Classical.arbitrary _⟩
+  have hr := airomGame_zero_advice_eq_bfromGame (P := 0) (polyAEADCpaRealExp hash q) A
+    (fun _ => Classical.arbitrary _) (fun _ => false)
+  have hi := airomGame_zero_advice_eq_bfromGame (P := 0) (polyAEADCpaIdealExp q) A
+    (fun _ => Classical.arbitrary _) (fun _ => false)
+  change (Game.advantage (airomGame (polyAEADCpaRealExp hash q) A)
+    (airomGame (polyAEADCpaIdealExp q) A) : ℝ) ≤ _
   rw [hr, hi]
   simpa using bfrom_saltedPolyAEAD_indCpa_le (q := q) hash O0 (A.online fun _ => false)
     (hA.online_bounded fun _ => false)
@@ -221,7 +216,7 @@ public theorem negligible_airom_saltedPolyAEAD_indCpa
 public theorem rom_saltedPolyAEAD_intCtxt_le
     {Salt K N AD Msg HK Tag State : Type} {q T : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Msg] [Nonempty Msg] [Add Msg]
     [Fintype HK] [Nonempty HK]
     [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
     {hash : HK → AD × Msg → Tag} {ε : ℝ≥0}
@@ -233,12 +228,10 @@ public theorem rom_saltedPolyAEAD_intCtxt_le
         (q : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) := by
   classical
   let O0 : BitFixingOracle (PolyAEADDomain Salt K N) (PolyAEADOut Msg HK Tag) 0 :=
-    { fixed := ∅, card_le := le_rfl, vals := fun _ => Classical.arbitrary _ }
-  have hgame : polyAEADIntCtxtGame hash q A =
-      bfromGame O0 (polyAEADIntCtxtExp hash q) (A.online fun _ => false) := by
-    unfold polyAEADIntCtxtGame airomGame bfromGame
-    simp_rw [show ∀ H, A.preprocess H = fun _ => false from fun _ => funext fun i => i.elim0]
-    exact congrArg (evalAgainstOracle · _) (O0.toPMF_of_fixed_eq_empty rfl).symm
+    ⟨∅, le_rfl, fun _ => Classical.arbitrary _⟩
+  have hgame := airomGame_zero_advice_eq_bfromGame (P := 0) (polyAEADIntCtxtExp hash q) A
+    (fun _ => Classical.arbitrary _) (fun _ => false)
+  change (Game.succProbability (airomGame (polyAEADIntCtxtExp hash q) A) : ℝ) ≤ _
   rw [hgame]
   simpa using bfrom_saltedPolyAEAD_intCtxt_le (q := q) hDU O0 (A.online fun _ => false)
     (hA.online_bounded fun _ => false)
@@ -248,7 +241,7 @@ and `0 < slack`. -/
 public theorem airom_saltedPolyAEAD_intCtxt_exp_le
     {Salt K N AD Msg HK Tag State : Type} {S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Msg] [Nonempty Msg] [Add Msg]
     [Fintype HK] [Nonempty HK]
     [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
     {hash : HK → AD × Msg → Tag} {ε : ℝ≥0}
@@ -274,7 +267,7 @@ additive overhead `log 2 * (S + slack) * Q / P`. -/
 public theorem airom_saltedPolyAEAD_intCtxt_le
     {Salt K N AD Msg HK Tag State : Type} {S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Msg] [Nonempty Msg] [Add Msg]
     [Fintype HK] [Nonempty HK]
     [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
     {hash : HK → AD × Msg → Tag} {ε : ℝ≥0}
@@ -312,7 +305,7 @@ public theorem airom_saltedPolyAEAD_intCtxt_le
 public theorem airom_saltedPolyAEAD_intCtxt_two_le
     {Salt K N AD Msg HK Tag State : Type} {S q T P : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Msg] [Nonempty Msg] [Add Msg]
     [Fintype HK] [Nonempty HK]
     [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
     {hash : HK → AD × Msg → Tag} {ε : ℝ≥0}
@@ -349,7 +342,7 @@ public theorem airom_saltedPolyAEAD_intCtxt_two_le
 public theorem airom_saltedPolyAEAD_intCtxt_sqrt_le
     {Salt K N AD Msg HK Tag State : Type} {S q T : ℕ}
     [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype N]
-    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Msg] [Nonempty Msg] [Add Msg]
     [Fintype HK] [Nonempty HK]
     [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
     {hash : HK → AD × Msg → Tag} {ε : ℝ≥0}
@@ -386,7 +379,7 @@ public theorem negligible_airom_saltedPolyAEAD_intCtxt
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)]
     [∀ lam, Fintype (K lam)] [∀ lam, Nonempty (K lam)]
     [∀ lam, Fintype (N lam)]
-    [∀ lam, Fintype (Msg lam)] [∀ lam, Nonempty (Msg lam)] [∀ lam, AddCommGroup (Msg lam)]
+    [∀ lam, Fintype (Msg lam)] [∀ lam, Nonempty (Msg lam)] [∀ lam, Add (Msg lam)]
     [∀ lam, Fintype (HK lam)] [∀ lam, Nonempty (HK lam)]
     [∀ lam, Fintype (Tag lam)] [∀ lam, Nonempty (Tag lam)] [∀ lam, AddCommGroup (Tag lam)]
     {hash : ∀ lam, HK lam → AD lam × Msg lam → Tag lam}

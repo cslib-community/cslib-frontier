@@ -28,7 +28,7 @@ open scoped Probability
 
 namespace IntCtxtInternal
 
-variable {Salt K N AD Msg HK Tag State : Type} [AddCommGroup Msg] [AddCommGroup Tag]
+variable {Salt K N AD Msg HK Tag State : Type} [Add Msg] [AddCommGroup Tag]
 
 /-- Ciphertext produced by the key-hit `INT-CTXT` loop on a fresh nonce. -/
 private def intCt (hash : HK → AD × Msg → Tag)
@@ -45,7 +45,7 @@ private def intCt (hash : HK → AD × Msg → Tag)
   open scoped Classical in
   decide (ct ∉ log ∧ ct.tag = hash (fKey ct.nonce) (ct.ad, ct.body) + fMask ct.nonce)
 
-omit [AddCommGroup Msg] in
+omit [Add Msg] in
 /-- Classical characterization of `intDecOk`. -/
 public theorem intDecOk_eq_true_iff (hash : HK → AD × Msg → Tag)
     (fKey : N → HK) (fMask : N → Tag)

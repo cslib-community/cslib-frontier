@@ -18,8 +18,8 @@ import Mathlib.Tactic.FieldSimp
 
 Internal probability lemmas splitting a uniform per-key slice
 `PolyAEADInput N -> PolyAEADOut Msg HK Tag` into independent uniform `(fPad, fKey, fMask)` tables,
-re-sampling a single coordinate of a uniform table, indicator-weighted finite and product cylinder
-events, and evaluating fresh-nonce one-time-pad shifts.
+indicator-weighted finite and product cylinder events, and evaluating fresh-nonce one-time-pad
+shifts.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
@@ -120,38 +120,6 @@ public theorem sum_uniformOracle_polyAEADInput_eq {N Msg HK Tag : Type}
     Fintype.card_prod, Nat.cast_mul, mul_inv]
   ring
 
-/-- Averaging a function of a uniform table `N -> alpha` is unchanged by re-sampling `x`. -/
-public theorem sum_uniform_update_eq {N α : Type}
-    [Fintype N] [DecidableEq N] [Fintype α] [Nonempty α]
-    (x : N) (φ : (N → α) → ℝ) :
-    ∑ f : N → α, φ f =
-      (Fintype.card α : ℝ)⁻¹ * ∑ f : N → α, ∑ y : α, φ (Function.update f x y) := by
-  have hα : (Fintype.card α : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  let e : (N → α) × α ≃ (N → α) × α :=
-    { toFun := fun p =>
-        let ⟨f, y⟩ := p
-        (Function.update f x y, f x)
-      invFun := fun p =>
-        let ⟨f, y⟩ := p
-        (Function.update f x y, f x)
-      left_inv := fun ⟨f, y⟩ => Prod.ext (by
-        funext z
-        by_cases h : z = x
-        · simp [h]
-        · simp [h]) (by simp)
-      right_inv := fun ⟨f, y⟩ => Prod.ext (by
-        funext z
-        by_cases h : z = x
-        · simp [h]
-        · simp [h]) (by simp) }
-  have hsum : ∑ f : N → α, ∑ y : α, φ (Function.update f x y) =
-      ∑ f : N → α, ∑ _y : α, φ f := by
-    rw [← Fintype.sum_prod_type', ← Fintype.sum_prod_type']
-    exact Fintype.sum_equiv e _ _ fun ⟨_, _⟩ => rfl
-  rw [hsum]
-  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum]
-  field_simp [hα]
-
 /-- Partition a uniform-table cylinder sum on `J` over the value taken at a fresh coordinate
 `iv not in J`. -/
 public theorem sum_uniform_cylinder_split {N α : Type}
@@ -181,28 +149,6 @@ public theorem sum_uniform_cylinder_split {N α : Type}
     have := hall x (Finset.mem_insert_of_mem hx)
     simpa [show x ≠ iv from fun h => hiv (h ▸ hx)] using this
 
-/-- Evaluate a uniform-table cylinder expectation of a constant `c`. -/
-public theorem sum_uniform_cylinder_const {N α : Type}
-    [Fintype N] [DecidableEq N] [Fintype α] [Nonempty α] [DecidableEq α]
-    (J : Finset N) (z : N → α) (c : ℝ) :
-    ∑ f : N → α, (uniformOracle N α f).toReal * (if ∀ x ∈ J, f x = z x then c else 0) =
-      (1 / (Fintype.card α : ℝ) ^ J.card) * c := by
-  have hp := uniformOracle_cylinder_toReal (D := N) (R := α) J z
-  rw [Probability.PMF.toOuterMeasure_apply_toReal] at hp
-  have h1 : ∑ f : N → α,
-      (uniformOracle N α f).toReal * (if ∀ x ∈ J, f x = z x then (1 : ℝ) else 0) =
-      1 / (Fintype.card α : ℝ) ^ J.card := by
-    rw [← hp]
-    refine Finset.sum_congr rfl fun f _ => ?_
-    by_cases h : ∀ x ∈ J, f x = z x
-    · simp
-    · simp [h]
-  rw [← h1, Finset.sum_mul]
-  exact Finset.sum_congr rfl fun f _ => by
-    split_ifs
-    · ring
-    · ring
-
 private theorem prob_query_bind_unif (d : ℕ) (next : Fin (d + 1) → ProbComp Bool) :
     Pr[OracleComp.query d >>= next] =
       ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
@@ -212,7 +158,7 @@ private theorem prob_query_bind_unif (d : ℕ) (next : Fin (d + 1) → ProbComp 
 
 /-- Commute a finite weighted sum past a private `ProbComp` bind when each pure outcome preserves
 a scaled `ProbComp` probability. -/
-public theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
+private theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
     (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool) (h : α → ProbComp Bool)
     {c : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] = c * Pr[h v]) :
     ∑ x : X, w x * Pr[p >>= fun v => g v x] = c * Pr[p >>= h] := by
@@ -232,28 +178,6 @@ public theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
       (Finset.sum_congr rfl fun _ _ => Finset.mul_sum ..).trans Finset.sum_comm
     rw [hcomm]
     simp_rw [ih, ← Finset.mul_sum, mul_left_comm c]
-
-/-- Preserve a weighted finite-sum upper bound past a private `ProbComp` bind. -/
-public theorem sum_mul_prob_bind_le {X α : Type} [Fintype X]
-    (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool)
-    {Bnd : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] ≤ Bnd) :
-    ∑ x : X, w x * Pr[p >>= fun v => g v x] ≤ Bnd := by
-  induction p using OracleComp.induction with
-  | pure v => exact hpt v
-  | query_bind d cont ih =>
-    have hba (x : X) :
-        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v x) =
-          OracleComp.query d >>= fun u => cont u >>= fun v => g v x :=
-      bind_assoc (m := ProbComp) _ _ _
-    simp_rw [hba, prob_query_bind_unif, mul_left_comm (w _), ← Finset.mul_sum]
-    have hcomm : (∑ i : X, w i * ∑ u : Fin (d + 1), Pr[cont u >>= fun v => g v i]) =
-        ∑ u : Fin (d + 1), ∑ i : X, w i * Pr[cont u >>= fun v => g v i] :=
-      (Finset.sum_congr rfl fun _ _ => Finset.mul_sum ..).trans Finset.sum_comm
-    rw [hcomm]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun u _ => ih u)
-      (by positivity)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (by positivity)]
 
 /-- Product-table expectation indicator-weighted on both `fPad` and `fMask` agreeing with `(zP, zT)`
 on the cylinder `J`. -/
@@ -307,8 +231,15 @@ public theorem cpaCylAvg_const {N Msg Tag : Type} [Fintype N] [DecidableEq N]
     cpaCylAvg J zP zT (fun _ _ => c) =
       (1 / (Fintype.card Msg : ℝ) ^ J.card) * (1 / (Fintype.card Tag : ℝ) ^ J.card) * c := by
   classical
+  have hcyl {α : Type} [Fintype α] [Nonempty α] (z : N → α) (a : ℝ) :
+      ∑ f : N → α, (uniformOracle N α f).toReal * (if ∀ x ∈ J, f x = z x then a else 0) =
+        (1 / (Fintype.card α : ℝ) ^ J.card) * a := by
+    have hp := uniformOracle_cylinder_toReal (D := N) (R := α) J z
+    rw [Probability.PMF.toOuterMeasure_apply_toReal] at hp
+    rw [← hp, Finset.sum_mul]
+    exact Finset.sum_congr rfl fun f _ => by by_cases h : ∀ x ∈ J, f x = z x <;> simp [h]
   unfold cpaCylAvg
-  simp_rw [sum_uniform_cylinder_const J zT _, sum_uniform_cylinder_const J zP _, mul_assoc]
+  simp_rw [hcyl zT _, hcyl zP _, mul_assoc]
 
 /-- Unfold `cpaCylAvg` on the empty cylinder. -/
 public theorem cpaCylAvg_empty {N Msg Tag : Type} [Fintype N] [DecidableEq N]

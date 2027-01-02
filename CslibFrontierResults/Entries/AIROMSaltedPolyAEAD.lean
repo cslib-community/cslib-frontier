@@ -52,8 +52,9 @@ register_result "airom-salted-poly-aead-int-ctxt" where
   scope := "Library-original nonce-respecting ciphertext-integrity (INT-CTXT) proof for \
     SaltedPolyAEAD in CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.IntCtxt. Parameterized \
     over any eps-almost-Delta-universal hash family \
-    IsDeltaUniversalHash (PMF.uniformOfFintype HK) hash eps over arbitrary finite additive \
-    commutative groups Msg and Tag (distinct from SaltedGCM's shared long-term key over \
+    IsDeltaUniversalHash (PMF.uniformOfFintype HK) hash eps over an arbitrary finite additive \
+    type Msg (with Add) and finite additive commutative group Tag (distinct from SaltedGCM's \
+    shared long-term key over \
     BitString mLen and SaltedAE's generic RO EtM), per-nonce key resampling yields the \
     unconditional (P, T)-BF-ROM bound P / (|Salt| * |K|) + (q * T) / |K| + q * max eps (1 / |Tag|) \
     (bfrom_saltedPolyAEAD_intCtxt_le) and junk-free S = 0 pure-ROM bound \
