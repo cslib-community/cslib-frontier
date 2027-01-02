@@ -97,8 +97,7 @@ theorem spectralSample_large_coeff (f : (ι → Bool) → Bool) (γ : ℝ) :
   have hsmall : ((spectralSample f).toOuterMeasure Eᶜ).toReal ≤ γ ^ 2 := by
     rw [Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
     have hle :
-        (∑ S : Finset ι,
-            @ite ℝ (S ∈ Eᶜ) (Classical.propDecidable _) ((spectralSample f) S).toReal 0) ≤
+        (∑ S : Finset ι, if S ∈ Eᶜ then ((spectralSample f) S).toReal else 0) ≤
           ∑ _S : Finset ι, γ ^ 2 * ((2 : ℝ) ^ Fintype.card ι)⁻¹ := by
       refine Finset.sum_le_sum fun S _ => ?_
       split_ifs with hS

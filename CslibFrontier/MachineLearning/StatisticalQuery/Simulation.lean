@@ -355,6 +355,7 @@ omit [Fintype X] in
 theorem error_labelled [MeasurableSpace X] [MeasurableSingletonClass X] (D : PMF X)
     (c h : X → Bool) :
     error (labelled D c).toMeasure h = ENNReal.ofReal (disagreement D c h) := by
+  classical
   rw [error, PMF.toMeasure_apply_eq_toOuterMeasure_apply _ ((Set.to_countable _).measurableSet),
     labelled, PMF.toOuterMeasure_map_apply,
     ← ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _), PMF.toOuterMeasure_apply_toReal]

@@ -185,7 +185,6 @@ private theorem totient_mul_le_measureProb_of_mixture {W t r : ℕ} [NeZero r]
           split_ifs <;> simp
       _ = _ := by
           simp only [toOuterMeasure_apply_toReal, Set.mem_ofPred_eq]
-          exact congrArg _ (sum_congr rfl fun s _ => sum_congr rfl fun c _ => by congr)
   have hsum : (Nat.totient r : ℝ) * (1 - δ) ≤
       ∑ s : ZMod r, ((law s).toOuterMeasure {c | P c}).toReal := by
     calc (Nat.totient r : ℝ) * (1 - δ)

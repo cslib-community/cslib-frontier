@@ -157,7 +157,6 @@ theorem dist_bind_pair_le_of_compl_le [Fintype L] [Fintype β] (μ : PMF L) (p q
         simp_rw [mul_add, mul_ite, mul_one, mul_zero]
         rw [Finset.sum_add_distrib, ← Finset.sum_mul, sum_toReal, one_mul,
           toOuterMeasure_apply_toReal]
-        exact congrArg (· + ε) (Finset.sum_congr rfl fun ℓ _ => by by_cases h : ℓ ∈ Gᶜ <;> simp [h])
     _ ≤ δ + ε := by linarith
 
 /-- **Good/bad split averaging for mixtures**: discarding the revealed observation from

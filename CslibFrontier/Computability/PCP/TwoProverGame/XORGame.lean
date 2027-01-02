@@ -686,6 +686,7 @@ theorem winProb_oddCycleGame {n : ℕ} [NeZero n] (ha hb : ZMod n → Bool) :
         if (ha sb.1 ^^ hb (bif sb.2 then sb.1 + 1 else sb.1)) =
             decide (sb.1 + 1 = bif sb.2 then sb.1 + 1 else sb.1)
         then (2 * (n : ℝ))⁻¹ else 0 := by
+  classical
   rw [TwoProverGame.winProb, oddCycleGame, xorGame, oddCycleQuestions,
     _root_.PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
   refine Finset.sum_congr rfl fun ⟨s, b⟩ _ => ?_

@@ -185,7 +185,6 @@ theorem twoWayTie_failure_eq_half (E : M → ι → Bool) {D : (ι → Bool) →
   rw [PMF.toOuterMeasure_apply_toReal, PMF.toOuterMeasure_apply_toReal,
     Fintype.sum_prod_type, Fintype.sum_prod_type, Finset.mul_sum]
   refine Finset.sum_congr rfl fun y _ => ?_
-  convert hslice y using 1 <;> congr 2 <;> ext m <;>
-    split_ifs <;> simp_all only [Set.mem_ofPred_eq, q] <;> tauto
+  convert hslice y using 1
 
 end Cslib.BitString

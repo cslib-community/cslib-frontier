@@ -81,6 +81,7 @@ private theorem depth_pos_of_distributionalError_le
         NOF.Protocol.distributionalError (.output z₀ : NOF.Protocol (fun _ : Fin 3 => Bool) Bool)
           ((PMF.uniformOfFintype Bool).map fun b : Bool => fun _ : Fin 3 => b)
           commonBitRel = 1 / 2 := by
+      classical
       rw [NOF.Protocol.distributionalError, ViewProtocol.distributionalError_eq,
         Probability.PMF.errorProb, PMF.toOuterMeasure_map_apply,
         Probability.PMF.toOuterMeasure_apply_toReal]

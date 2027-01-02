@@ -109,8 +109,10 @@ theorem enoughSlices_prob_le_paste_prob_add_union [Fintype F] {β : Type*}
     rw [PMF.toOuterMeasure_map_apply]
     simp only [toOuterMeasure_apply_toReal, ← sum_add_distrib]
     refine sum_congr rfl fun g _ => match hp : pasteOutcome x g with
-      | none => by simp [hp, bad]
-      | some q => by simp [hp, bad, ((pasteOutcome_eq_some_iff x g q).mp hp).1]
+      | none => by split_ifs <;> simp_all [bad]
+      | some q => by
+          have hd := ((pasteOutcome_eq_some_iff x g q).mp hp).1
+          split_ifs <;> simp_all [bad]
   rw [hsplit, add_assoc]
   apply add_le_add_right
   have hsurv (u : Fin m → F) :

@@ -963,8 +963,8 @@ private theorem pmfOfWeights_cylinder_toReal [DecidableEq R] (w : (D → R) → 
     Finset.sum_div]
   refine Finset.sum_congr rfl fun H _ => ?_
   by_cases hH : ∀ x ∈ I, H x = vals x
-  · rw [Set.mem_ofPred_eq, ite_eq_left hH, ite_eq_left hH, pmfOfWeights_toReal]
-  · rw [Set.mem_ofPred_eq, ite_eq_right hH, ite_eq_right hH, zero_div]
+  · simp only [Set.mem_ofPred_eq, hH, ↓reduceIte, pmfOfWeights_toReal]
+  · simp only [Set.mem_ofPred_eq, hH, ↓reduceIte, zero_div]
 
 omit [Fintype D] [DecidableEq D] in
 private theorem isDenseOn_filter_of_max_violating {I : Finset D} {vals : D → R}

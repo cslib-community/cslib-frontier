@@ -441,8 +441,6 @@ private theorem sum_ite_hammingNorm_le_eq [Zero F] (μ : PMF (Fin n → F)) (t :
         (μ.toOuterMeasure {e | ¬hammingNorm e ≤ t}).toReal := by
   classical
   rw [sum_ite, sum_const, nsmul_eq_mul, PMF.toOuterMeasure_apply_toReal, sum_filter]
-  congr 1
-  exact sum_congr rfl fun a _ => by by_cases h : hammingNorm a ≤ t <;> simp [h]
 
 /-- Theorem 4.17 for positive crossover and rate. -/
 private theorem sum_linearCodes_qaryNoise_div_lt_of_pos (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < p)
@@ -516,6 +514,7 @@ theorem sum_linearCodes_qaryNoise_div_lt (hp : p ∈ Set.Icc 0 1)
       (∑ C ∈ linearCodes F n k, ((PMF.pi fun _ : Fin n => qaryNoise (F := F) hp).toOuterMeasure
         {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal) /
         #(linearCodes F n k) = 0 := by
+    classical
     rw [sum_eq_zero, zero_div]
     intro C _
     rw [PMF.toOuterMeasure_apply_toReal]

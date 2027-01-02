@@ -193,6 +193,7 @@ theorem answersWinProb_eq_sum [Fintype P] [DecidableEq P] [∀ i, Fintype (Q i)]
     [∀ q a, Decidable (G.accepts q a)] (ans : (∀ i : P, Q i) → PMF (∀ i : P, A i)) :
     G.answersWinProb ans = ∑ q : ∀ i : P, Q i, (G.questions q).toReal *
       ∑ a : ∀ i : P, A i, if G.accepts q a then (ans q a).toReal else 0 := by
+  classical
   rw [answersWinProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
   refine Finset.sum_congr rfl fun q _ => ?_
   rw [PMF.toOuterMeasure_map_apply, Cslib.Probability.PMF.toOuterMeasure_apply_toReal]
