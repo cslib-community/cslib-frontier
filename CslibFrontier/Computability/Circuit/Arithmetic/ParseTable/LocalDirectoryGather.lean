@@ -299,6 +299,8 @@ theorem stepInit_inputs_fit {w T : ℕ} {x y : Data 48} (run : ExecWithin w step
   cases hLoad
   obtain ⟨_, hB, -⟩ := step run
   obtain ⟨fitBase, -⟩ := Data.put_eq_some.mp hB
+  change Fits w (x.regs hdrBase + 15) at fitHeader
+  change Fits w (x.mem (x.regs hdrBase + 15) + x.regs basePtr) at fitBase
   constructor <;> fits
 
 /-- Each call to the lane writer receives fresh arguments. The end cursor in `c9` is then
