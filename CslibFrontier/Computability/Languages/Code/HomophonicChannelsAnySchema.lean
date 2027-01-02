@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaPChannel
 public import CslibFrontier.Computability.Languages.Code.HomophonicChannels
 public import CslibFrontier.Computability.Languages.Code.ZetaEncodings
+import CslibFrontier.Computability.Languages.Code.WordSchemaFlatten
 
 /-!
 # Homophonic channels on word schemata of all index sets
@@ -53,10 +54,10 @@ right-infinite word schemata. This file extends it to left-infinite (`η = -ω`)
   `Homophonic.IsZetaUniquelyDecodable.isZetaCorrecting_generated`, proved directly.
 
 In Theorem 5.2 and in `𝒫₀` the relations are assumed non-erasing (`[] ∉ f a`), as in
-HomophonicChannels; the bridge theorem `FullChannel.outputs_toChannel_generated` assumes `g`
-non-erasing, and `FullChannel.isNegOmegaCorrecting_generated_iff` needs no such assumption. The
-source has `f ⊆ X × Y⁺` in Definition 5.2 and Theorem 5.2. The proofs for `η = -ω` and `η = ζ`
-are original adaptations of the source's proof of Theorem 5.2.
+HomophonicChannels; the bridge theorems `FullChannel.outputs_toChannel_generated` and
+`FullChannel.isNegOmegaCorrecting_generated_iff` need no such assumption. The source has
+`f ⊆ X × Y⁺` in Definition 5.2 and Theorem 5.2. The proofs for `η = -ω` and `η = ζ` are original
+adaptations of the source's proof of Theorem 5.2.
 
 ## References
 
@@ -327,9 +328,50 @@ private theorem exists_isEncoding_take {F : α → Language β} {s : ωSequence 
   rw [show M = hN.choose + (M - hN.choose) by omega, ωSequence.take_add, List.flatten_append,
     hnil, List.append_nil]
 
+/-- A finite or right-infinite encoding of a bi-infinite word schema: all factors far enough to
+the left are empty, so it encodes every right-infinite word `x(-M) x(-M+1) ⋯` for large `M`. -/
+private theorem exists_isEncoding_inf_of_bi {F : α → Language β} {x : ℤ → α} {z : WordSchema β}
+    (h : IsEncoding F (bi x) (ofSchema z)) :
+    ∃ N : ℕ, ∀ M, N ≤ M → WordSchema.IsEncoding F (.inf ⟨fun k => x (k - M)⟩) z := by
+  obtain ⟨φ, hφ, hE⟩ := h
+  set fL : ωSequence (List β) := ⟨fun k => (φ (-1 - k)).reverse⟩
+  set fR : ωSequence (List β) := ⟨fun k => φ k⟩
+  have hflat : (bi φ).flatten =
+      ((ofSchema (WordSchema.inf fL).flatten).reverse.append
+        (ofSchema (WordSchema.inf fR).flatten)).getD nil := rfl
+  by_cases hN : ∃ N, ∀ k, N ≤ k → fL k = []
+  · obtain ⟨N, hN⟩ := hN
+    rw [hflat, WordSchema.flatten_inf_of_forall_nil hN] at hE
+    change (ofSchema (WordSchema.fin (fL.take N).flatten.reverse ++
+      (WordSchema.inf fR).flatten)).Equiv (ofSchema z) at hE
+    rw [equiv_iff_eq fun _ => by simp, ofSchema.injEq] at hE
+    refine ⟨N, fun M hM => ⟨.inf ⟨fun k => φ (k - M)⟩, fun k => hφ _, ?_⟩⟩
+    set g : ωSequence (List β) := ⟨fun k => φ (k - M)⟩
+    have hd : g.drop M = fR := ωSequence.ext fun k => by
+      change φ ((k + M : ℕ) - M) = φ k
+      congr 1
+      omega
+    have ht : g.take M = ((fL.take M).map List.reverse).reverse := by
+      refine List.ext_getElem (by simp [ωSequence.length_take]) fun j h₁ h₂ => ?_
+      simp only [ωSequence.length_take] at h₁
+      rw [List.getElem_reverse, List.getElem_map, ωSequence.take_get, ωSequence.take_get]
+      simp only [List.length_map, ωSequence.length_take]
+      change φ (j - M) = (φ (-1 - ((M - 1 - j : ℕ) : ℤ))).reverse.reverse
+      rw [List.reverse_reverse]
+      congr 1
+      omega
+    change WordSchema.flatten (.inf g) = z
+    rw [← ωSequence.append_take_drop M g, WordSchema.flatten_inf_append, hd, ht,
+      ← List.reverse_flatten, WordSchema.flatten_take_eq_of_forall_nil hN hM, ← hE]
+  · obtain ⟨t, ht, -⟩ := WordSchema.exists_flatten_inf_eq_inf hN
+    rw [hflat, ht] at hE
+    generalize (WordSchema.inf fR).flatten = R at hE
+    rcases R with (_ | ⟨c, v⟩) | t' <;> simp only [reverse, append, Option.getD_some] at hE <;>
+      cases hE
+
 /-- On finite and right-infinite word schemata, `γ_{g,f}` has the outputs of the channel
-`Channel.generated g f` of module HomophonicChannels, for a non-erasing `g`. -/
-theorem outputs_toChannel_generated (hg : ∀ a, g a ≠ []) (y : WordSchema β) :
+`Channel.generated g f` of module HomophonicChannels. -/
+theorem outputs_toChannel_generated (y : WordSchema β) :
     (generated g f).toChannel.outputs y = (Channel.generated g f).outputs y := by
   ext y'
   rw [outputs_toChannel, Set.mem_preimage, mem_outputs_generated, Channel.mem_outputs_generated]
@@ -349,9 +391,9 @@ theorem outputs_toChannel_generated (hg : ∀ a, g a ≠ []) (y : WordSchema β)
             WordSchema.isEncoding_fin_of_reverse (hN' _ (le_max_right N N'))⟩
         · simp [reverse] at h'
       · simp [reverse] at h
-    · obtain ⟨y₀, h, -⟩ :=
-        (isEncoding_bi_iff fun a h0 => hg a (mem_singleton_language.mp h0).symm).mp hx
-      cases h
+    · obtain ⟨N, hN⟩ := exists_isEncoding_inf_of_bi hx
+      obtain ⟨N', hN'⟩ := exists_isEncoding_inf_of_bi hx'
+      exact ⟨_, hN _ (le_max_left N N'), hN' _ (le_max_right N N')⟩
   · rintro ⟨x, hx, hx'⟩
     exact ⟨ofSchema x, isEncoding_ofSchema_iff.mpr hx, isEncoding_ofSchema_iff.mpr hx'⟩
 

@@ -66,14 +66,16 @@ register_result "homophonic-channel-neg-omega-zeta" where
     (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8300313605). \
     In #26124, Definition 5.1 changed: the bi-infinite clause of AnySchema.IsEncoding was \
     generalized to erasing relations (the concatenations [φ] up to equivalence), the cited \
-    corollaries outputs_toChannel_generated and isZetaUniquelyDecodable_singleton_iff gained the \
-    hypothesis that g is non-erasing, four corollaries were added and the scope was rewritten; \
-    the Proposition 5.1 and Theorem 5.2 headline statements are textually unchanged. Delta \
-    re-check by claude-source-26124-r2 (separate context, within the fleet) at commit \
+    corollary isZetaUniquelyDecodable_singleton_iff gained the hypothesis that g is \
+    non-erasing, four corollaries were added and the scope was rewritten; the Proposition 5.1 \
+    and Theorem 5.2 headline statements are textually unchanged. Delta re-check by \
+    claude-source-26124-r2 (separate context, within the fleet) at commit \
     c702cb94a4ca07153a2216430c6681ea691f5b9f, pp. 519 and 541–544: PASS \
-    (https://github.com/cslib-community/cslib-frontier/pull/26124#issuecomment-8304272341). \
-    HomophonicChannelsAnySchema.lean and the statements of this entry are unchanged since that \
-    commit; later commits changed only registry reviewNotes."
+    (https://github.com/cslib-community/cslib-frontier/pull/26124#issuecomment-8304272341). At \
+    that commit outputs_toChannel_generated also assumed g non-erasing; a later commit of #26124 \
+    removed that hypothesis again (its statement is the one on main, proved for erasing g too) \
+    and the scope sentence calling it required. The definitions and all other statements of \
+    this entry are unchanged since commit c702cb94a4."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines f-encodings of all word schemata \
     (Definition 5.1, the relation f ⊆ X × Y* given as a map into languages, possibly erasing): a \
@@ -82,8 +84,9 @@ register_result "homophonic-channel-neg-omega-zeta" where
     finite or one-sided when all factors, or all factors on one side, are empty \
     (isEncoding_bi_nil); for non-erasing f they are the bi-infinite concatenations zetaFlatten φ \
     (isEncoding_bi_iff). The Theorem 5.2 headlines assume f non-erasing and get g non-erasing \
-    from g ⊆ f or the η-code property; the bridge corollaries outputs_toChannel_generated and \
-    isZetaUniquelyDecodable_singleton_iff assume g non-erasing. Defines the channel γ_{g,f} on \
+    from g ⊆ f or the η-code property; the bridge corollary \
+    isZetaUniquelyDecodable_singleton_iff assumes g non-erasing, while \
+    outputs_toChannel_generated holds for all g and f. Defines the channel γ_{g,f} on \
     all word schemata (Definition 5.2, g any map X → Y*, so λ ∈ K is allowed, inputs and outputs \
     taken at any time); if g(a) = λ and f relates a to a nonempty word w, the empty input has the \
     bi-infinite output ⋯www⋯ (bi_mem_outputs_generated_nil), so P0 fails without g non-erasing \
