@@ -14,16 +14,12 @@ public import CslibFrontier.MachineLearning.Replicable.Composition
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.MachineLearning.Replicable.BiasEstimation
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.PMFSwap
@@ -48,7 +44,8 @@ replicable algorithms [ImpagliazzoLeiPitassiSorrell2022]:
   `ρ₀ < 1 / 2` can be amplified to arbitrary `ρ > 0` by sampling `T` candidate seeds, estimating
   collision rates and strict majorities, and picking the first candidate seed whose empirical
   collision rate crosses a single shared random threshold `i : Fin N`. When the input algorithm
-  also has sufficiently small initial error `β₀ = O(β / T)` (with `β₀ / (a - δ)` union-bounded
+  also has initial error `β₀ ≤ β / (8 * T)` (with explicit logarithmic upper bound
+  `T ≤ 2 * Real.log (max 1 (4 / min ρ β)) / (1 / 2 - ρ₀) + 1`, and `β₀ / (a - δ)` union-bounded
   across the `T` candidate seeds by Markov's inequality in `isAccurateFor_amplifyReplicability`
   and `exists_amplifyReplicability_accurate`), `amplifyReplicability` also achieves `(good, β)`
   accuracy; unlike `amplifyFinite`, `pickFirstThresholded` does not assume `β₀ < 1 / (|α| + 1)`
@@ -78,8 +75,9 @@ replicable algorithms [ImpagliazzoLeiPitassiSorrell2022]:
   `Cslib.MachineLearning.Replicable.isAccurateFor_amplifyReplicability`,
   `Cslib.MachineLearning.Replicable.exists_amplifyReplicability`,
   `Cslib.MachineLearning.Replicable.exists_amplifyReplicability_accurate`: amplifying
-  `ρ₀ < 1 / 2` to arbitrary `ρ > 0` over any `[DecidableEq α]`, with preserved accuracy under
-  `O(β / T)` initial error.
+  `ρ₀ < 1 / 2` to arbitrary `ρ > 0` over any `[DecidableEq α]` with algorithm-independent
+  hyperparameters, explicit logarithmic `T` bound, and preserved accuracy under initial error
+  `β₀ ≤ β / (8 * T)`.
 
 ## References
 
@@ -108,18 +106,41 @@ private theorem exists_pow_four_mul_le {β₀ β : ℝ} (hnn : 0 ≤ β₀) (hlt
   exact ⟨r, (pow_le_pow_of_le_one hbase0 hbase1.le (Nat.le_succ r)).trans hr.le⟩
 
 private theorem exists_neZero_mul_pow_le (M : ℝ) {r ε : ℝ} (hr₀ : 0 ≤ r) (hr₁ : r < 1)
-    (hε : 0 < ε) : ∃ (n : ℕ) (_ : NeZero n), M * r ^ n ≤ ε := by
-  have hlim : Filter.Tendsto (fun n : ℕ => M * r ^ n) Filter.atTop (nhds 0) := by
-    simpa only [mul_zero] using (tendsto_pow_atTop_nhds_zero_of_lt_one hr₀ hr₁).const_mul M
-  obtain ⟨n, hlt, hn⟩ := (((tendsto_order.1 hlim).2 ε hε).and
-    (Filter.eventually_ge_atTop (1 : ℕ))).exists
-  exact ⟨n, ⟨(Nat.succ_le_iff.1 hn).ne'⟩, hlt.le⟩
+    (hε : 0 < ε) :
+    ∃ (n : ℕ) (_ : NeZero n),
+      (n : ℝ) ≤ Real.log (max 1 (M / ε)) / (1 - r) + 1 ∧ M * r ^ n ≤ ε := by
+  have hc : 0 < 1 - r := sub_pos.mpr hr₁
+  let L : ℝ := Real.log (max 1 (M / ε))
+  have hL : 0 ≤ L := Real.log_nonneg (le_max_left _ _)
+  let n : ℕ := max 1 (Nat.ceil (L / (1 - r)))
+  have hn_le : (n : ℝ) ≤ L / (1 - r) + 1 := by
+    rw [Nat.cast_max, Nat.cast_one, max_le_iff]
+    exact ⟨by linarith [div_nonneg hL hc.le], (Nat.ceil_lt_add_one (div_nonneg hL hc.le)).le⟩
+  refine ⟨n, ⟨by omega⟩, hn_le, ?_⟩
+  by_cases hM : M ≤ 0
+  · exact (mul_nonpos_of_nonpos_of_nonneg hM (pow_nonneg hr₀ n)).trans hε.le
+  · push Not at hM
+    have hnc : L ≤ (n : ℝ) * (1 - r) :=
+      (div_le_iff₀ hc).mp ((Nat.le_ceil _).trans (Nat.cast_le.mpr (le_max_right _ _)))
+    have hpow : r ^ n ≤ ε / M := calc
+      r ^ n ≤ (Real.exp (-(1 - r))) ^ n :=
+        pow_le_pow_left₀ hr₀ (by linarith [Real.add_one_le_exp (-(1 - r))]) n
+      _ = Real.exp (-((n : ℝ) * (1 - r))) := by
+        rw [← Real.exp_natCast_mul]
+        ring_nf
+      _ ≤ Real.exp (-L) := Real.exp_le_exp.mpr (by linarith)
+      _ = (max 1 (M / ε))⁻¹ := by
+        rw [Real.exp_neg, Real.exp_log (lt_of_lt_of_le zero_lt_one (le_max_left _ _))]
+      _ ≤ (M / ε)⁻¹ := inv_anti₀ (div_pos hM hε) (le_max_right _ _)
+      _ = ε / M := by field_simp
+    calc M * r ^ n ≤ M * (ε / M) := mul_le_mul_of_nonneg_left hpow hM.le
+      _ = ε := mul_div_cancel₀ ε hM.ne'
 
 private theorem exp_decay_exists (M : ℝ) {δ : ℝ} (hδ : 0 < δ) {ε : ℝ} (hε : 0 < ε) :
     ∃ (k : ℕ) (_ : NeZero k), M * (2 * Real.exp (-2 * (k : ℝ) * δ ^ 2)) ≤ ε := by
   have hr : Real.exp (-2 * δ ^ 2) < 1 :=
     Real.exp_lt_one_iff.mpr (by nlinarith [sq_pos_of_pos hδ])
-  obtain ⟨k, hk, hle⟩ := exists_neZero_mul_pow_le (M * 2) (Real.exp_nonneg _) hr hε
+  obtain ⟨k, hk, _, hle⟩ := exists_neZero_mul_pow_le (M * 2) (Real.exp_nonneg _) hr hε
   refine ⟨k, hk, ?_⟩
   rwa [show -2 * (k : ℝ) * δ ^ 2 = k * (-2 * δ ^ 2) by ring, Real.exp_natCast_mul, ← mul_assoc]
 
@@ -220,14 +241,17 @@ theorem majorityVote_accurate {A : Algorithm X Ω Bool m} {𝒟 : Set (PMF X)}
       · exact hv
       · finset_card
 
-/-- For any Boolean algorithm with error `β₀ < 1 / 2` and any target `β > 0`, taking the majority
-of `2 * (r + 1)` independent repetitions achieves failure probability at most `β`. -/
-theorem exists_majorityVote {A : Algorithm X Ω Bool m} {𝒟 : Set (PMF X)}
-    {target : PMF X → Bool} {β₀ β : ℝ} (hacc : IsAccurateFor A 𝒟 (fun D => {target D}) β₀)
-    (hβ₀_nonneg : 0 ≤ β₀) (hβ₀ : β₀ < 1 / 2) (hβ : 0 < β) :
-    ∃ r : ℕ, IsAccurateFor (majorityVote A r) 𝒟 (fun D => {target D}) β :=
+/-- For any initial error `β₀ < 1 / 2` and target `β > 0`, there exists a repetition parameter `r`
+(independent of the domain, algorithm, distribution family, and target predicate) such that taking
+the majority of `2 * (r + 1)` independent repetitions amplifies any `β₀`-accurate Boolean algorithm
+to failure probability at most `β`. -/
+theorem exists_majorityVote {β₀ β : ℝ} (hβ₀_nonneg : 0 ≤ β₀) (hβ₀ : β₀ < 1 / 2) (hβ : 0 < β) :
+    ∃ r : ℕ, ∀ {X : Type u} {Ω : Type v} {m : ℕ} (A : Algorithm X Ω Bool m)
+      {𝒟 : Set (PMF X)} {target : PMF X → Bool},
+      IsAccurateFor A 𝒟 (fun D => {target D}) β₀ →
+        IsAccurateFor (majorityVote A r) 𝒟 (fun D => {target D}) β :=
   let ⟨r, hr⟩ := exists_pow_four_mul_le hβ₀_nonneg hβ₀ hβ
-  ⟨r, (majorityVote_accurate hacc hβ₀.le r).mono hr⟩
+  ⟨r, fun {_ _ _} _ {_ _} hacc => (majorityVote_accurate hacc hβ₀.le r).mono hr⟩
 
 /-- Run a real-valued algorithm `2 * (r + 1)` times on disjoint blocks with independent shared
 seeds and output `Cslib.median`. -/
@@ -252,14 +276,16 @@ theorem medianOfRuns_accurate {A : Algorithm X Ω ℝ m} {𝒟 : Set (PMF X)}
         fun hlt => hv (Cslib.abs_median_sub_le hlt)
       finset_card
 
-/-- For any real estimator within `ε` except with probability `β₀ < 1 / 2` and any `β > 0`,
-`medianOfRuns` achieves `(ε, β)` estimation accuracy. -/
-theorem exists_medianOfRuns {A : Algorithm X Ω ℝ m} {𝒟 : Set (PMF X)}
-    {target : PMF X → ℝ} {ε β₀ β : ℝ} (hacc : EstimatesFor A 𝒟 target ε β₀)
-    (hβ₀_nonneg : 0 ≤ β₀) (hβ₀ : β₀ < 1 / 2) (hβ : 0 < β) :
-    ∃ r : ℕ, EstimatesFor (medianOfRuns A r) 𝒟 target ε β :=
+/-- For any initial failure probability `β₀ < 1 / 2` and target `β > 0`, there exists a repetition
+parameter `r` (independent of the domain, algorithm, distribution family, target function, and
+accuracy radius `ε`) such that `medianOfRuns` achieves `(ε, β)` estimation accuracy. -/
+theorem exists_medianOfRuns {β₀ β : ℝ} (hβ₀_nonneg : 0 ≤ β₀) (hβ₀ : β₀ < 1 / 2) (hβ : 0 < β) :
+    ∃ r : ℕ, ∀ {X : Type u} {Ω : Type v} {m : ℕ} (A : Algorithm X Ω ℝ m)
+      {𝒟 : Set (PMF X)} {target : PMF X → ℝ} {ε : ℝ},
+      EstimatesFor A 𝒟 target ε β₀ →
+        EstimatesFor (medianOfRuns A r) 𝒟 target ε β :=
   let ⟨r, hr⟩ := exists_pow_four_mul_le hβ₀_nonneg hβ₀ hβ
-  ⟨r, (medianOfRuns_accurate hacc hβ₀.le r).mono le_rfl hr⟩
+  ⟨r, fun {_ _ _} _ {_ _ _} hacc => (medianOfRuns_accurate hacc hβ₀.le r).mono le_rfl hr⟩
 
 end ConfidenceAmplification
 
@@ -421,17 +447,19 @@ theorem isAccurateFor_amplifyFinite [Fintype α] [Nonempty α] [LinearOrder α]
     (Finset.mem_filter.mp hmem).2)
 
 /-- **Finite-domain amplification theorem** [ImpagliazzoLeiPitassiSorrell2022]: for any finite
-nonempty linearly ordered output type `α`, if `A` achieves error `β₀ < 1 / (|α| + 1)` on `𝒟`
-(with no replicability assumption at all on `A`), then for any target `ρ > 0` and `β > 0`, there
-exist thresholds `a, b : ℝ` and `k, N ≥ 1` such that `amplifyFinite A a b k N` is **strongly
-`ρ`-replicable** and `(good, β)`-accurate on `𝒟`. -/
-theorem exists_amplifyFinite [Fintype α] [Nonempty α] [LinearOrder α]
-    (A : Algorithm X Ω α m) {𝒟 : Set (PMF X)} {good : PMF X → Set α} {β₀ ρ β : ℝ}
-    (hacc : IsAccurateFor A 𝒟 good β₀) (hβ₀ : β₀ < 1 / ((Fintype.card α : ℝ) + 1))
-    (hρ : 0 < ρ) (hβ : 0 < β) :
+nonempty linearly ordered output type `α`, initial error bound `β₀ < 1 / (|α| + 1)`, and targets
+`ρ > 0` and `β > 0`, there exist thresholds `a, b : ℝ` and `k, N ≥ 1` (independent of the domain,
+algorithm, distribution family, and acceptable-output predicate) such that for every algorithm `A`,
+`amplifyFinite A a b k N` is **strongly `ρ`-replicable**, and whenever `A` is `(good, β₀)`-accurate
+on `𝒟`, `amplifyFinite A a b k N` is `(good, β)`-accurate on `𝒟`. -/
+theorem exists_amplifyFinite (α : Type w) [Fintype α] [Nonempty α] [LinearOrder α]
+    {β₀ ρ β : ℝ} (hβ₀ : β₀ < 1 / ((Fintype.card α : ℝ) + 1)) (hρ : 0 < ρ) (hβ : 0 < β) :
     ∃ (a b : ℝ) (k N : ℕ) (_ : NeZero k) (_ : NeZero N),
-      IsReplicable (amplifyFinite A a b k N) ρ ∧
-      IsAccurateFor (amplifyFinite A a b k N) 𝒟 good β := by
+      ∀ {X : Type u} {Ω : Type v} {m : ℕ} (A : Algorithm X Ω α m),
+        IsReplicable (amplifyFinite A a b k N) ρ ∧
+        ∀ {𝒟 : Set (PMF X)} {good : PMF X → Set α},
+          IsAccurateFor A 𝒟 good β₀ →
+            IsAccurateFor (amplifyFinite A a b k N) 𝒟 good β := by
   let M : ℝ := Fintype.card α
   have hM : 0 < M := Nat.cast_pos.mpr Fintype.card_pos
   have hgap : 0 < (1 - β₀) / M - β₀ := by
@@ -446,19 +474,26 @@ theorem exists_amplifyFinite [Fintype α] [Nonempty α] [LinearOrder α]
   have hδ : 0 < δ := lt_min (by positivity) (mul_pos (div_pos hρ (by positivity)) hba)
   obtain ⟨N, hN_inst, hN_bound⟩ := exists_nat_div_le M (by positivity : 0 < ρ / 4)
   obtain ⟨k, hk_inst, hk_bound⟩ := exp_decay_exists M hδ (lt_min (by positivity : 0 < ρ / 8) hβ)
-  refine ⟨a, b, k, N, hk_inst, hN_inst,
-    (isReplicable_amplifyFinite A hab hδ.le k N).mono ?_,
-    (isAccurateFor_amplifyFinite A hacc hab.le hδ.le
-      (by linarith [min_le_left (Δ / 2) ((ρ / (4 * M)) * (b - a))])
-      (by linarith [min_le_left (Δ / 2) ((ρ / (4 * M)) * (b - a))]) k N).mono
-      (hk_bound.trans (min_le_right _ _))⟩
-  have h2 : M * (2 * δ / (b - a)) ≤ ρ / 2 := calc
-    M * (2 * δ / (b - a)) ≤ M * (2 * ((ρ / (4 * M)) * (b - a)) / (b - a)) := by
-      have := min_le_right (Δ / 2) ((ρ / (4 * M)) * (b - a)); gcongr
-    _ = ρ / 2 := by field_simp [hM.ne', hba.ne']; ring
-  have h3 : M * (2 * δ / (b - a) + 1 / N) = M * (2 * δ / (b - a)) + M / N := by ring
-  have h1 := hk_bound.trans (min_le_left _ _)
-  dsimp only [M] at h1 h2 h3 hN_bound; linarith
+  have hrep_le :
+      2 * ((Fintype.card α : ℝ) * (2 * Real.exp (-2 * (k : ℝ) * δ ^ 2))) +
+        (Fintype.card α : ℝ) * (2 * δ / (b - a) + 1 / N) ≤ ρ := by
+    have h2 : M * (2 * δ / (b - a)) ≤ ρ / 2 := calc
+      M * (2 * δ / (b - a)) ≤ M * (2 * ((ρ / (4 * M)) * (b - a)) / (b - a)) := by
+        have := min_le_right (Δ / 2) ((ρ / (4 * M)) * (b - a))
+        gcongr
+      _ = ρ / 2 := by
+        field_simp [hM.ne', hba.ne']
+        ring
+    have h3 : M * (2 * δ / (b - a) + 1 / N) = M * (2 * δ / (b - a)) + M / N := by ring
+    have h1 := hk_bound.trans (min_le_left _ _)
+    dsimp only [M] at h1 h2 h3 hN_bound
+    linarith
+  exact ⟨a, b, k, N, hk_inst, hN_inst, fun A =>
+    ⟨(isReplicable_amplifyFinite A hab hδ.le k N).mono hrep_le,
+      fun hacc => (isAccurateFor_amplifyFinite A hacc hab.le hδ.le
+        (by linarith [min_le_left (Δ / 2) ((ρ / (4 * M)) * (b - a))])
+        (by linarith [min_le_left (Δ / 2) ((ρ / (4 * M)) * (b - a))]) k N).mono
+        (hk_bound.trans (min_le_right _ _))⟩⟩
 
 end FiniteDomainAmplification
 
@@ -914,16 +949,18 @@ theorem isAccurateFor_amplifyReplicability [DecidableEq α] (A : Algorithm X Ω 
 
 /-- **General-domain replicability and accuracy-preserving amplification**: over any
 `[DecidableEq α]`, for any initial `ρ₀ < 1 / 2` and target `ρ, β > 0`, there exist shared-seed
-and trial parameters `(a, b, T, k₁, k₂, N)` together with an initial-error threshold `β₀_req > 0`
-(of order `O(β / T)`) such that any `ρ₀`-replicable algorithm `A` whose error satisfies
-`β₀ ≤ β₀_req` is amplified to `ρ`-replicability while preserving `(good, β)` accuracy. -/
+and trial parameters `(a, b, T, k₁, k₂, N)` with
+`T ≤ 2 * Real.log (max 1 (4 / min ρ β)) / (1 / 2 - ρ₀) + 1` (independent of the output type,
+algorithm, distribution family, and acceptable-output predicate) such that any `ρ₀`-replicable
+algorithm `A` whose error satisfies `β₀ ≤ β / (8 * T)` is amplified to `ρ`-replicability while
+preserving `(good, β)` accuracy. -/
 theorem exists_amplifyReplicability_accurate {ρ₀ ρ β : ℝ} (hρ₀_nonneg : 0 ≤ ρ₀)
     (hρ₀ : ρ₀ < 1 / 2) (hρ : 0 < ρ) (hβ : 0 < β) :
-    ∃ (a b : ℝ) (T k₁ k₂ N : ℕ) (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N)
-      (β₀_req : ℝ), 0 < β₀_req ∧
+    ∃ (a b : ℝ) (T k₁ k₂ N : ℕ) (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N),
+      (T : ℝ) ≤ 2 * Real.log (max 1 (4 / min ρ β)) / (1 / 2 - ρ₀) + 1 ∧
       ∀ {X : Type u} {Ω : Type v} {α : Type w} {m : ℕ} [DecidableEq α]
         (A : Algorithm X Ω α m) {𝒟 : Set (PMF X)} {good : PMF X → Set α} {β₀ : ℝ},
-        IsReplicableFor A 𝒟 ρ₀ → IsAccurateFor A 𝒟 good β₀ → β₀ ≤ β₀_req →
+        IsReplicableFor A 𝒟 ρ₀ → IsAccurateFor A 𝒟 good β₀ → β₀ ≤ β / (8 * (T : ℝ)) →
           IsReplicableFor (amplifyReplicability A a b T k₁ k₂ N) 𝒟 ρ ∧
           IsAccurateFor (amplifyReplicability A a b T k₁ k₂ N) 𝒟 good β := by
   let ε : ℝ := min ρ β
@@ -937,21 +974,31 @@ theorem exists_amplifyReplicability_accurate {ρ₀ ρ β : ℝ} (hρ₀_nonneg 
   have hθ_lt : θ_acc < 1 := by dsimp only [θ_acc, γ]; linarith
   let q : ℝ := ρ₀ / (1 - θ_acc)
   have hq0 : 0 ≤ q := div_nonneg hρ₀_nonneg (sub_pos.mpr hθ_lt).le
-  have hq1 : q < 1 := (div_lt_one (sub_pos.mpr hθ_lt)).mpr (by dsimp only [θ_acc, γ]; linarith)
-  obtain ⟨T, hT_inst, hT_pow⟩ := exists_neZero_mul_pow_le 1 hq0 hq1 (by positivity : 0 < ε / 4)
+  have h1q : (1 / 2 - ρ₀) / 2 ≤ 1 - q := by
+    rw [le_sub_iff_add_le, add_comm, ← le_sub_iff_add_le, div_le_iff₀ (sub_pos.mpr hθ_lt)]
+    dsimp only [θ_acc, γ]
+    nlinarith
+  obtain ⟨T, hT_inst, hT_bound, hT_pow⟩ :=
+    exists_neZero_mul_pow_le 1 hq0 (by linarith) (by positivity : 0 < ε / 4)
+  have hT_le : (T : ℝ) ≤ 2 * Real.log (max 1 (4 / ε)) / (1 / 2 - ρ₀) + 1 := by
+    rw [show (1 : ℝ) / (ε / 4) = 4 / ε by ring] at hT_bound
+    have hdiv := div_le_div_of_nonneg_left (Real.log_nonneg (le_max_left 1 (4 / ε)))
+      (by linarith : 0 < (1 / 2 - ρ₀) / 2) h1q
+    rw [div_div_eq_mul_div, mul_comm (Real.log _)] at hdiv
+    linarith
   have hTR : (0 : ℝ) < T := Nat.cast_pos.mpr (NeZero.pos T)
   obtain ⟨N, hN_inst, hN_bound⟩ := exists_nat_div_le (T : ℝ) (by positivity : 0 < ρ / 4)
   let δ : ℝ := min (γ / 2) ((ρ / (8 * (T : ℝ))) * (b - a))
-  have hδ : 0 < δ := lt_min (by dsimp only [γ]; linarith) (by positivity)
+  have hδ : 0 < δ := lt_min (by linarith) (by positivity)
   have hδ_le_γ : δ ≤ γ / 2 := min_le_left _ _
-  have ha_half : 1 / 2 + δ < a := by dsimp only [a, γ] at hδ_le_γ ⊢; linarith
-  have hb_acc : b ≤ θ_acc - δ := by dsimp only [b, θ_acc]; linarith
-  have had_pos : 0 < a - δ := by linarith
+  have ha_half : 1 / 2 + δ < a := by
+    linarith [show a = 1 / 2 + γ from rfl, show 0 < γ by linarith]
+  have hb_acc : b ≤ θ_acc - δ := by
+    linarith [show b = 1 / 2 + 2 * γ from rfl, show θ_acc = 1 / 2 + 3 * γ from rfl]
   obtain ⟨k₁, hk₁_inst, hk₁⟩ := exp_decay_exists (2 * (T : ℝ)) hδ (by positivity : 0 < ε / 8)
   obtain ⟨k₂, hk₂_inst, hk₂⟩ := exp_decay_exists (2 * (T : ℝ))
     (by linarith : 0 < (a - δ - 1 / 2) / 2) (by positivity : 0 < ε / 8)
-  let β₀_req : ℝ := (β / 4) * (a - δ) / T
-  refine ⟨a, b, T, k₁, k₂, N, hT_inst, hk₁_inst, hk₂_inst, hN_inst, β₀_req, by positivity, ?_⟩
+  refine ⟨a, b, T, k₁, k₂, N, hT_inst, hk₁_inst, hk₂_inst, hN_inst, hT_le, ?_⟩
   intro X Ω α m _ A 𝒟 good β₀ hrep hacc hβ₀_le
   refine ⟨fun D hD => ?_,
     (isAccurateFor_amplifyReplicability A hrep hacc hab hδ.le ha_half hb_acc hθ_lt
@@ -960,36 +1007,42 @@ theorem exists_amplifyReplicability_accurate {ρ₀ ρ β : ℝ} (hρ₀_nonneg 
       (pow_le_pow_left₀ (div_nonneg (A.disagreeProb_nonneg D) (sub_pos.mpr hθ_lt).le)
         (div_le_div_of_nonneg_right (hrep D hD) (sub_pos.mpr hθ_lt).le) T).trans
         (by linarith [hT_pow, min_le_left ρ β])
-    have hseed : (T : ℝ) * (2 * δ / (b - a)) ≤ ρ / 4 := calc
-      (T : ℝ) * (2 * δ / (b - a))
-          ≤ (T : ℝ) * (2 * ((ρ / (8 * (T : ℝ))) * (b - a)) / (b - a)) := by
-            have := min_le_right (γ / 2) ((ρ / (8 * (T : ℝ))) * (b - a)); gcongr
-      _ = ρ / 4 := by field_simp [hTR.ne', hba.ne']; ring
+    have hseed : (T : ℝ) * (2 * δ / (b - a)) ≤ ρ / 4 := by
+      have hδr : δ / (b - a) ≤ ρ / (8 * (T : ℝ)) := (div_le_iff₀ hba).mpr (min_le_right _ _)
+      rw [le_div_iff₀ (by positivity)] at hδr
+      linarith [show (T : ℝ) * (2 * δ / (b - a)) = (δ / (b - a)) * (8 * (T : ℝ)) / 4 by ring]
     have hsplit : (T : ℝ) * (2 * δ / (b - a) + 1 / N) =
         (T : ℝ) * (2 * δ / (b - a)) + (T : ℝ) / N := by ring
     linarith [min_le_left ρ β,
       disagreeProb_amplifyReplicability_le A D hab hδ.le ha_half hb_acc hθ_lt T k₁ k₂ N]
-  · have h2 : (T : ℝ) * (β₀ / (a - δ)) ≤ β / 4 := calc
-      (T : ℝ) * (β₀ / (a - δ)) ≤ (T : ℝ) * (β₀_req / (a - δ)) := by gcongr
-      _ = β / 4 := by dsimp only [β₀_req]; field_simp [hTR.ne', had_pos.ne']
+  · have h2 : (T : ℝ) * (β₀ / (a - δ)) ≤ β / 4 := by
+      rw [← mul_div_assoc, div_le_iff₀ (by linarith)]
+      rw [le_div_iff₀ (by positivity)] at hβ₀_le
+      nlinarith
     linarith [hT_pow, min_le_right ρ β,
       mul_nonneg hTR.le (Real.exp_nonneg (-2 * (k₁ : ℝ) * δ ^ 2)),
       mul_nonneg hTR.le (Real.exp_nonneg (-2 * (k₂ : ℝ) * ((a - δ - 1 / 2) / 2) ^ 2))]
 
-/-- **General-domain replicability amplification** [ImpagliazzoLeiPitassiSorrell2022]: over any
-`[DecidableEq α]` output type, any algorithm `A` that is weakly (or strongly) `ρ₀`-replicable on
-`𝒟` with `ρ₀ < 1 / 2` can be amplified to `ρ`-replicability for **any** target `ρ > 0`.
-See `exists_amplifyReplicability_accurate` for preserved `(good, β)` accuracy under `O(β / T)`
-initial error. -/
-theorem exists_amplifyReplicability [DecidableEq α] (A : Algorithm X Ω α m) {𝒟 : Set (PMF X)}
-    {ρ₀ ρ : ℝ} (hrep : IsReplicableFor A 𝒟 ρ₀) (hρ₀_nonneg : 0 ≤ ρ₀) (hρ₀ : ρ₀ < 1 / 2)
+/-- **General-domain replicability amplification** [ImpagliazzoLeiPitassiSorrell2022]: for any
+initial `ρ₀ < 1 / 2` and target `ρ > 0`, there exist shared-seed and trial parameters
+`(a, b, T, k₁, k₂, N)` with `T ≤ 2 * Real.log (max 1 (4 / ρ)) / (1 / 2 - ρ₀) + 1` (independent
+of the output type `[DecidableEq α]`, algorithm `A`, and distribution family `𝒟`) such that every
+weakly (or strongly) `ρ₀`-replicable algorithm `A` on `𝒟` is amplified to `ρ`-replicability on `𝒟`.
+See `exists_amplifyReplicability_accurate` for preserved `(good, β)` accuracy under initial error
+`β₀ ≤ β / (8 * T)`. -/
+theorem exists_amplifyReplicability {ρ₀ ρ : ℝ} (hρ₀_nonneg : 0 ≤ ρ₀) (hρ₀ : ρ₀ < 1 / 2)
     (hρ : 0 < ρ) :
     ∃ (a b : ℝ) (T k₁ k₂ N : ℕ) (_ : NeZero T) (_ : NeZero k₁) (_ : NeZero k₂) (_ : NeZero N),
-      IsReplicableFor (amplifyReplicability A a b T k₁ k₂ N) 𝒟 ρ := by
-  obtain ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, β₀_req, hβ₀_pos, hspec⟩ :=
-    exists_amplifyReplicability_accurate.{u, v, w} hρ₀_nonneg hρ₀ hρ zero_lt_one
-  have hacc_triv : IsAccurateFor A 𝒟 (fun _ => Set.univ) 0 := fun D _ => by simp
-  exact ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, (hspec A hrep hacc_triv hβ₀_pos.le).1⟩
+      (T : ℝ) ≤ 2 * Real.log (max 1 (4 / ρ)) / (1 / 2 - ρ₀) + 1 ∧
+      ∀ {X : Type u} {Ω : Type v} {α : Type w} {m : ℕ} [DecidableEq α]
+        (A : Algorithm X Ω α m) {𝒟 : Set (PMF X)},
+        IsReplicableFor A 𝒟 ρ₀ →
+          IsReplicableFor (amplifyReplicability A a b T k₁ k₂ N) 𝒟 ρ := by
+  obtain ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, hT_le, hspec⟩ :=
+    exists_amplifyReplicability_accurate.{u, v, w} hρ₀_nonneg hρ₀ hρ hρ
+  exact ⟨a, b, T, k₁, k₂, N, hT, hk₁, hk₂, hN, by simpa only [min_self] using hT_le,
+    fun {_ _ _ _} _ A {_} hrep =>
+      (hspec A hrep (good := fun _ => Set.univ) (β₀ := 0) (fun _ _ => by simp) (by positivity)).1⟩
 
 end GeneralDomainAmplification
 

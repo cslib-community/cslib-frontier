@@ -942,6 +942,42 @@ theorem isCriticalRel_minLinearQuot_hyperplane {m : ℕ} [NeZero m]
   exact ⟨w, by simpa only [zero_add, nsmul_eq_mul, ZMod.natCast_zmod_val, mul_assoc,
     inv_mul_cancel₀ hy, mul_one] using hw⟩
 
+/-- Any subalgebra `R ⊆ A × ZMod p` (`2 ≤ m`, `p` prime, `p ∣ m - 1`) that projects onto `A`
+and hits both `0` and a nonzero element `b₁` in the second coordinate is subdirect. -/
+theorem isSubdirect_zmodSum_of_zero_nonzero {m p : ℕ} [NeZero m] (hm : 2 ≤ m)
+    (hp : p.Prime) (hdvd : p ∣ m - 1) {α : Type u} {A : IdemAlg (wnuSig m) α}
+    {R : SetRel α (ZMod p)} (hR : (A.prod (zmodSumWNUAlg m p hdvd)).IsSubalg R)
+    (hleft : ∀ q, ∃ b, (q, b) ∈ R) {q₁ q₀ : α} {b₁ : ZMod p}
+    (h0 : (q₁, (0 : ZMod p)) ∈ R) (h1 : (q₀, b₁) ∈ R) (hb₁ : b₁ ≠ 0) :
+    IsSubdirect R := ⟨hleft, fun b => by
+  have : Fact p.Prime := ⟨hp⟩
+  have hH (x y : ZMod p) : (∃ q, (q, x) ∈ R) → (∃ q, (q, y) ∈ R) → ∃ q, (q, x + y) ∈ R := by
+    rintro ⟨qx, hx⟩ ⟨qy, hy⟩
+    let qv : Fin m → α := fun k => if k.val = 0 then qx else if k.val = 1 then qy else q₁
+    let yv : Fin m → ZMod p := fun k => if k.val = 0 then x else if k.val = 1 then y else 0
+    have hmem := hR.op_mem (wnuOp m) (fun k => (qv k, yv k)) fun k => by
+      dsimp only [qv, yv]; split_ifs <;> assumption
+    have hsum : (∑ k : Fin m, yv k) = x + y := by
+      rw [Finset.sum_eq_add ⟨0, by omega⟩ ⟨1, by omega⟩ (fun h => by cases h)
+        (fun k _ ⟨h0', h1'⟩ => by
+          dsimp only [yv]
+          rw [ite_eq_right fun h => h0' (Fin.ext h), ite_eq_right fun h => h1' (Fin.ext h)])
+        (fun h => absurd (Finset.mem_univ _) h) (fun h => absurd (Finset.mem_univ _) h)]
+      simp only [yv, ↓reduceIte, one_ne_zero]
+    exact ⟨A.op (wnuOp m) qv, by
+      change (A.op (wnuOp m) qv, ∑ k : Fin m, yv k) ∈ R at hmem
+      rwa [hsum] at hmem⟩
+  have hnat : ∀ n : ℕ, ∃ q, (q, (n : ZMod p) * b₁) ∈ R := fun n =>
+    Nat.rec (by simpa only [Nat.cast_zero, zero_mul] using ⟨q₁, h0⟩)
+      (fun n ih => let ⟨q, hq⟩ := hH _ _ ih ⟨q₀, h1⟩; ⟨q, by rwa [Nat.cast_succ, add_mul, one_mul]⟩)
+      n
+  obtain ⟨q, hq⟩ := hnat (b * b₁⁻¹).val
+  have hinv : b₁⁻¹ * b₁ = 1 := by
+    have hcop : Nat.Coprime b₁.val p := (hp.coprime_iff_not_dvd.mpr fun hd =>
+      hb₁ ((ZMod.natCast_zmod_val b₁).symm.trans ((ZMod.natCast_eq_zero_iff b₁.val p).mpr hd))).symm
+    rw [mul_comm, ZMod.mul_inv_eq_gcd, hcop.gcd_eq_one, Nat.cast_one]
+  exact ⟨q, by rwa [ZMod.natCast_zmod_val, mul_assoc, hinv, mul_one] at hq⟩⟩
+
 end
 
 /-! ### Non-vacuity and boundary witnesses -/

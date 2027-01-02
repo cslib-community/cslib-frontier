@@ -291,21 +291,24 @@ theorem exists_withinDiscreteLogControl_ipaStepToDLAdversary {k : ℕ → ℕ}
       (keepPrepPostSteps_le (by omega) (by omega) (fun _ => le_rfl)) _).congr fun p => ?_
   exact (F.eval_ipaStepToDLAdversary k A p.1 p.2).symm
 
-/-- **Concrete single-step 4-transcript soundness transfer.** Any `Game.SuccWithin` bound on
-`discreteLogGame` with error surface `εDL` transfers concretely to `ipaStepSoundGame` with
-lifted finite-control profile `ipaStepToDLControlProfile` and slack `ipaStepSlack n (m n) k`. -/
-theorem ipaStepSound_succWithin_of_control {setup : ℕ → PMF F.Desc}
-    {k m : ℕ → ℕ} (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
-    (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) εDL) :
+/-- **Concrete single-step 4-transcript soundness transfer.** Fixed reduction overheads
+`(kGlue, sGlue, c, d)` depending only on `(F, k)` (independent of `setup`, `m`, `εDL`, `n`, `B`,
+and `A`) transfer any `Game.SuccWithin` bound on `discreteLogGame` with error surface `εDL`
+concretely to `ipaStepSoundGame` with lifted finite-control profile `ipaStepToDLControlProfile` and
+slack `ipaStepSlack n (m n) k`. -/
+theorem ipaStepSound_succWithin_of_control {k : ℕ → ℕ}
+    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (F.ipaStepSoundGame setup k) (WithinIPAStepControl F)
-        fun n B => εDL n (ipaStepToDLControlProfile kGlue sGlue c d B) +
-          ipaStepSlack n (m n) k := by
+      ∀ (setup : ℕ → PMF F.Desc) {m : ℕ → ℕ},
+        (∀ n, 0 < m n) → (∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) →
+        ∀ {εDL : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) εDL →
+          Game.SuccWithin (F.ipaStepSoundGame setup k) (WithinIPAStepControl F)
+            fun n B => εDL n (ipaStepToDLControlProfile kGlue sGlue c d B) +
+              ipaStepSlack n (m n) k := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
     F.exists_withinDiscreteLogControl_ipaStepToDLAdversary hk
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup m hm0 hm εDL hdlog n B A hA => ?_⟩
   have hbd := F.succProbability_ipaStepSoundGame_le setup k A n (m n) (hm0 n) (hm n)
   have hdl := NNReal.coe_le_coe.mpr (hdlog n _ (F.ipaStepToDLAdversary k A) (hlift n B A hA))
   rw [← NNReal.coe_le_coe]
@@ -490,23 +493,27 @@ theorem exists_withinIPAStepControl_proverToStepAdversary :
     List.length_nil, List.length_cons, List.getD_cons_zero, List.getD_cons_succ,
     List.nil_append, List.cons_append]
 
-/-- **Concrete 1-round tree-extraction failure bound.** Any `Game.SuccWithin` bound on
-`discreteLogGame` transfers concretely to `ipaTreeExtractFailGame` at
-`ipaTreeExtractControlProfile` with slack `ipaStepSlack n (m n) (fun _ => 0)`. -/
-theorem ipaTreeExtractFail_succWithin_of_control {setup : ℕ → PMF F.Desc}
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    {εDL : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) εDL) :
+/-- **Concrete 1-round tree-extraction failure bound.** Fixed reduction overheads
+`(kGlue, sGlue, c, d)` depending only on `F` (independent of `setup`, `m`, `εDL`, `n`, `B`, and
+`P`) transfer any `Game.SuccWithin` bound on `discreteLogGame` concretely to
+`ipaTreeExtractFailGame` at `ipaTreeExtractControlProfile` with slack
+`ipaStepSlack n (m n) (fun _ => 0)`. -/
+theorem ipaTreeExtractFail_succWithin_of_control :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (F.ipaTreeExtractFailGame setup) (WithinIPARound1Control F)
-        fun n B => εDL n (ipaTreeExtractControlProfile kGlue sGlue c d B) +
-          ipaStepSlack n (m n) (fun _ => 0) := by
+      ∀ (setup : ℕ → PMF F.Desc) {m : ℕ → ℕ},
+        (∀ n, 0 < m n) → (∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d) →
+        ∀ {εDL : ℕ → ControlProfile → ℝ≥0},
+          Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) εDL →
+          Game.SuccWithin (F.ipaTreeExtractFailGame setup) (WithinIPARound1Control F)
+            fun n B => εDL n (ipaTreeExtractControlProfile kGlue sGlue c d B) +
+              ipaStepSlack n (m n) (fun _ => 0) := by
   obtain ⟨kDL, sDL, cDL, dDL, _, _, hstepDL⟩ :=
     F.exists_withinDiscreteLogControl_ipaStepToDLAdversary (k := fun _ => 0) (.const 1)
   obtain ⟨kP, sP, cP, dP, _, _, hprov⟩ := F.exists_withinIPAStepControl_proverToStepAdversary
   let c := cDL + cP
   let d := dDL + dP
-  refine ⟨kP + kDL, sP + sDL, c, d, by omega, by omega, fun n B P hP => ?_⟩
+  refine ⟨kP + kDL, sP + sDL, c, d, by omega, by omega,
+    fun setup m hm0 hm εDL hdlog n B P hP => ?_⟩
   rw [F.ipaTreeExtractFailGame_eq_ipaStepSoundGame]
   have hdlCtrl : F.WithinDiscreteLogControl n
       (ipaTreeExtractControlProfile (kP + kDL) (sP + sDL) c d B)
@@ -553,13 +560,13 @@ theorem pow_four_ipaRound1AcceptOn_le_of_control {setup : ℕ → PMF F.Desc}
         (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
           Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) +
             εDL n (Bmap B) + ipaStepSlack n (m n) (fun _ => 0) + ipaRound1Slack n (m n) := by
-  obtain ⟨kGlue, sGlue, c, d, _, _, hfail⟩ :=
-    F.ipaTreeExtractFail_succWithin_of_control (fun n => lt_trans Nat.zero_lt_one (hm1 n)) hm hdlog
+  obtain ⟨kGlue, sGlue, c, d, _, _, hfail⟩ := F.ipaTreeExtractFail_succWithin_of_control
   refine ⟨ipaTreeExtractControlProfile kGlue sGlue c d, fun B hc hr => ?_, fun Q n B P hP => ?_⟩
   · exact polynomiallyBounded_ipaStepToDLSteps (polynomiallyBounded_proverToStepSteps hc hr)
   · have h4 :=
       F.pow_four_succProbability_ipaRound1AcceptGameOn_le setup Q P n (m n) (hm1 n) (hm n)
-    have hf := NNReal.coe_le_coe.mpr (hfail n B P hP)
+    have hf := NNReal.coe_le_coe.mpr
+      (hfail setup (fun n => lt_trans Nat.zero_lt_one (hm1 n)) hm hdlog n B P hP)
     have hm_sub : (((m n - 1 : ℕ) : ℝ≥0) : ℝ) = (m n : ℝ) - 1 := by
       have := hm1 n
       rw [NNReal.coe_natCast, Nat.cast_sub (by omega), Nat.cast_one]
@@ -590,18 +597,18 @@ theorem pow_four_ipaRound1Accept_le_of_control {setup : ℕ → PMF F.Desc}
   obtain ⟨Bmap, hpoly, hbd⟩ := F.pow_four_ipaRound1AcceptOn_le_of_control hm1 hm hdlog
   exact ⟨Bmap, hpoly, fun n B P hP => hbd (fun _ _ _ => True) n B P hP⟩
 
-/-- Recover asymptotic target-predicated 1-round (`2 → 1`) knowledge extraction under
-finite-control `DiscreteLog`. -/
+/-- Recover uniform-in-`Q` asymptotic target-predicated 1-round (`2 → 1`) knowledge extraction
+under finite-control `DiscreteLog`. -/
 theorem succProbability_ipaRound1AcceptOn_pow_four_of_controlWithin {setup : ℕ → PMF F.Desc}
     {εDL : ℕ → ControlProfile → ℝ≥0}
     (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) εDL)
     (hneg : ∀ B : ControlProfile, PolynomiallyBounded B.profile → Negligible fun n => εDL n B)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop)
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
-    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
-      (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) + ν n :=
-  (F.discreteLog_of_controlWithin hdlog hneg).succProbability_ipaRound1AcceptGameOn_pow_four_le Q hP
+    ∃ ν : ℕ → ℝ≥0, Negligible ν ∧
+      ∀ (Q : F.Desc → IPAGensWord → List Bool → Prop) (n : ℕ),
+        (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
+          Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) + ν n :=
+  (F.discreteLog_of_controlWithin hdlog hneg).succProbability_ipaRound1AcceptGameOn_pow_four_le hP
 
 /-- Recover asymptotic 1-round (`2 → 1`) knowledge extraction under finite-control `DiscreteLog`. -/
 theorem succProbability_ipaRound1Accept_pow_four_of_controlWithin {setup : ℕ → PMF F.Desc}
@@ -611,8 +618,9 @@ theorem succProbability_ipaRound1Accept_pow_four_of_controlWithin {setup : ℕ �
     {P : F.IPARound1Prover} (hP : P.IsPPT) :
     ∃ ν : ℕ → ℝ≥0, Negligible ν ∧ ∀ n,
       (Game.succProbability (F.ipaRound1AcceptGame setup P n) : ℝ) ^ 4 ≤
-        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n :=
-  F.succProbability_ipaRound1AcceptOn_pow_four_of_controlWithin hdlog hneg (fun _ _ _ => True) hP
+        Game.succProbability (F.ipaTreeExtractSuccGame setup P n) + ν n := by
+  obtain ⟨ν, hν, hle⟩ := F.succProbability_ipaRound1AcceptOn_pow_four_of_controlWithin hdlog hneg hP
+  exact ⟨ν, hν, fun n => hle (fun _ _ _ => True) n⟩
 
 /-! ## Sharpness and impossibility witnesses -/
 

@@ -209,11 +209,10 @@ omit [DecidableEq Party] [Fintype G] [DecidableEq G] in
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Unsalted Malicious-Decryptor Soundness Break.** Without salt (`Salt = Unit`), whenever
-`q <= 2 ^ S`, `setup.h != 0`, and `pk != 0`, `unsaltedDecSoundAdversary` breaks decryption
-soundness with probability at least `1 - (1 - 1 / q) ^ q` using zero online random-oracle queries.
--/
+`q <= 2 ^ S` and `setup.h != 0`, `unsaltedDecSoundAdversary` breaks decryption soundness with
+probability at least `1 - (1 - 1 / q) ^ q` using zero online random-oracle queries. -/
 public theorem succProbability_unsaltedDecSoundAdversary_ge (setup : PVSS.Setup q Party G)
-    (hh : setup.h ≠ 0) {pk : G} (_hpk : pk ≠ 0) (β : ZMod q)
+    (hh : setup.h ≠ 0) (pk : G) (β : ZMod q)
     {S : ℕ} (hS : Fintype.card (ZMod q) ≤ 2 ^ S) :
     1 - (1 - 1 / (q : ℝ)) ^ q ≤
       (Game.succProbability (saltedPvssDecSoundGame (Salt := Unit) setup pk β
@@ -316,8 +315,7 @@ public theorem salted_vs_unsalted_pvss_dec_soundness_separation :
   have hS : Fintype.card (ZMod 17) ≤ 2 ^ 5 := by simp [ZMod.card]
   exact ⟨hS, isQueryBounded_unsaltedDecSoundAdversary setup (1 : ZMod 17) 1 hS,
     lt_of_lt_of_le (by norm_num : (1 : ℝ) / 2 < 1 - (1 - 1 / (17 : ℝ)) ^ 17)
-      (succProbability_unsaltedDecSoundAdversary_ge setup one_ne_zero (pk := (1 : ZMod 17))
-        one_ne_zero 1 hS)⟩
+      (succProbability_unsaltedDecSoundAdversary_ge setup one_ne_zero (1 : ZMod 17) 1 hS)⟩
 
 end ConcreteSeparation
 

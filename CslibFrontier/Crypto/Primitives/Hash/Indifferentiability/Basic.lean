@@ -605,4 +605,84 @@ theorem indiffAdvantage_le_of_coupled {Impl HQuery HDigest PQuery PResp σ : Typ
     hB hmarg hext hcons hweight hbad
   simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using h
 
+/-! ### Shared coupling helper lemmas -/
+
+/-- Flipping a single matching boolean predicate entry from `true` to `false` in a key-unique
+association list decreases the filtered length by `1`. -/
+theorem indiffFilter_length_flip_one {α β : Type}
+    {l : List (α × β)} (hnd : l.Pairwise (fun a b => a.1 ≠ b.1))
+    {P Q : α × β → Bool} {p : α × β} (hp : p ∈ l) (hP : P p = true) (hQ : Q p = false)
+    (hother : ∀ q ∈ l, q.1 ≠ p.1 → Q q = P q) :
+    (l.filter Q).length + 1 = (l.filter P).length := by
+  induction l with
+  | nil => exact absurd hp List.not_mem_nil
+  | cons a rest ih =>
+    rcases List.pairwise_cons.mp hnd with ⟨ha, hrest⟩
+    rcases List.mem_cons.mp hp with rfl | hr
+    · have hflt := List.filter_congr fun q hq =>
+        hother q (List.mem_cons_of_mem _ hq) (Ne.symm (ha q hq))
+      simp [hP, hQ, hflt]
+    · have hih := ih hrest hr (fun q hq => hother q (List.mem_cons_of_mem _ hq))
+      simp only [List.filter_cons, hother a List.mem_cons_self (ha p hr)]
+      cases P a <;> simp <;> omega
+
+/-- Length growth and preorder monotonicity along a `List.foldlM` over `StateT σ PMF`. -/
+theorem indiffFoldlM_mono_grow {α β σ : Type}
+    (step : α → β → StateT σ PMF α)
+    (len : σ → ℕ) (inv : σ → σ → Prop)
+    (hinv_refl : ∀ s, inv s s)
+    (hinv_trans : ∀ s₁ s₂ s₃, inv s₁ s₂ → inv s₂ s₃ → inv s₁ s₃)
+    (hstep_len : ∀ a b s x, x ∈ ((step a b).run s).support → len x.2 ≤ len s + 1)
+    (hstep_inv : ∀ a b s x, x ∈ ((step a b).run s).support → inv s x.2)
+    (a : α) (bs : List β) (s : σ) (x : α × σ)
+    (hx : x ∈ ((bs.foldlM step a).run s).support) :
+    len x.2 ≤ len s + bs.length ∧ inv s x.2 := by
+  induction bs generalizing a s with
+  | nil =>
+    simp only [List.foldlM_nil, StateT.run_pure, rhl_inline, PMF.mem_support_pure_iff] at hx
+    subst hx
+    exact ⟨by simp, hinv_refl s⟩
+  | cons b bs ih =>
+    simp only [List.foldlM_cons, StateT.run_bind, rhl_inline, PMF.mem_support_bind_iff] at hx
+    obtain ⟨y, hy, hrest⟩ := hx
+    have hl1 := hstep_len a b s y hy
+    have hi1 := hstep_inv a b s y hy
+    obtain ⟨hl2, hi2⟩ := ih y.1 y.2 hrest
+    exact ⟨by simp only [List.length_cons]; omega, hinv_trans s y.2 x.2 hi1 hi2⟩
+
+/-- Per-step weighted consistency bound for a lazy-cached random-oracle `H`-call whose state
+weight factors as `base st * |O| ^ pending st`. -/
+-- game-spelling: exempt[ennreal-in-signature] (PMF coupling step helper generalizing MD H-step)
+theorem indiffWeighted_H_step {M O σ : Type} [DecidableEq M] [Fintype O] [Nonempty O]
+    (step : PMF (O × σ)) (st : σ) (cache : List (M × O)) (m : M) (evalH : O)
+    (Consistent : σ → Prop) (base : σ → ℝ≥0∞) (pending : σ → ℕ)
+    (hitSt : σ) (missSt : O → σ)
+    (hhit : ∀ z, cache.lookup m = some z → step = PMF.pure (z, hitSt))
+    (hmiss : cache.lookup m = none → step = (PMF.uniformOfFintype O).map fun z => (z, missSt z))
+    (hbase_hit : base hitSt = base st)
+    (hpend_hit : pending hitSt = pending st)
+    (hbase_miss : base (missSt evalH) = base st)
+    (hpend_miss : cache.lookup m = none → pending (missSt evalH) = pending st + 1)
+    (R : ℝ≥0∞) (g : O × σ → ℝ≥0∞)
+    (hg : ∀ y ∈ step.support, Consistent y.2 → y.1 = evalH →
+      g y ≤ R * (base y.2 * (Fintype.card O : ℝ≥0∞) ^ pending y.2)) :
+    Probability.PMF.weightedSupportSum step (fun y => Consistent y.2 ∧ y.1 = evalH) g ≤
+      R * (base st * (Fintype.card O : ℝ≥0∞) ^ pending st) := by
+  cases hcm : cache.lookup m with
+  | some z =>
+    have heq := hhit z hcm
+    rw [heq, Probability.PMF.weightedSupportSum_pure]
+    split_ifs with h
+    · have hs := hg (z, hitSt) (heq ▸ by simp) h.1 h.2
+      simpa only [hbase_hit, hpend_hit] using hs
+    · exact zero_le
+  | none =>
+    have heq := hmiss hcm
+    rw [heq]
+    refine Probability.PMF.weightedSupportSum_uniformOfFintype_map_le _ _ g evalH _
+      (fun v hv hq => hv hq.2) fun hq => ?_
+    have hs1 := hg (evalH, missSt evalH) (heq ▸ by simp) hq.1 hq.2
+    rw [hbase_miss, hpend_miss hcm, pow_succ] at hs1
+    exact hs1.trans_eq (by ring)
+
 end Cslib.Crypto

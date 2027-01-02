@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Games
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -99,20 +100,9 @@ private theorem balanced_ind1_pair_le {N Aterm : ℝ} (hN : 0 < N) (hA : 0 < Ate
     2 * (P : ℝ) / N + 2 * Real.log 2 * Aterm / (P : ℝ) ≤
       4 * Real.sqrt (Aterm / N) + 2 / N := by
   intro P
+  obtain ⟨hP1, hP_ge, ht1'⟩ := presample_budget_bounds hN hA.le
   set sM : ℝ := Real.sqrt (Aterm * N)
   have hsM_pos : 0 < sM := Real.sqrt_pos.mpr (mul_pos hA hN)
-  have hP1 : 1 ≤ P := le_max_left 1 _
-  have hP_ge : sM ≤ (P : ℝ) := (Nat.le_ceil sM).trans (by exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ sM + 1 := by
-    have hPcast : (P : ℝ) = max (1 : ℝ) (Nat.ceil sM : ℝ) := by
-      simp [P, sM]
-    rw [hPcast]
-    exact max_le (by linarith) (Nat.ceil_lt_add_one hsM_pos.le).le
-  have hsq1 : sM / N = Real.sqrt (Aterm / N) := by
-    dsimp only [sM]
-    rw [Real.sqrt_div hA.le, Real.sqrt_mul hA.le]
-    field_simp [(Real.sqrt_pos.mpr hN).ne', hN.ne']
-    rw [Real.sq_sqrt hN.le]
   have hsq2 : Aterm / sM = Real.sqrt (Aterm / N) := by
     dsimp only [sM]
     rw [Real.sqrt_div hA.le, Real.sqrt_mul hA.le]
@@ -120,9 +110,9 @@ private theorem balanced_ind1_pair_le {N Aterm : ℝ} (hN : 0 < N) (hA : 0 < Ate
     rw [Real.sq_sqrt hA.le]
   have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
   have ht1 : 2 * (P : ℝ) / N ≤ 2 * Real.sqrt (Aterm / N) + 2 / N := by
-    rw [← hsq1]
-    calc 2 * (P : ℝ) / N ≤ 2 * (sM + 1) / N := by gcongr
-      _ = 2 * (sM / N) + 2 / N := by ring
+    calc 2 * (P : ℝ) / N = 2 * ((P : ℝ) / N) := by ring
+      _ ≤ 2 * (Real.sqrt (Aterm / N) + 1 / N) := by linarith
+      _ = 2 * Real.sqrt (Aterm / N) + 2 / N := by ring
   have ht2 : 2 * Real.log 2 * Aterm / (P : ℝ) ≤ 2 * Real.sqrt (Aterm / N) := by
     rw [← hsq2]
     calc 2 * Real.log 2 * Aterm / (P : ℝ)
