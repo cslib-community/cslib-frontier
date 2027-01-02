@@ -420,7 +420,8 @@ lemma isoCount_eq_zero_of_pos_degree (G : SimpleGraph V) [DecidableRel G.Adj]
 
 variable [DecidableEq V]
 
-private lemma reachBall_mono (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) {k₁ k₂ : ℕ}
+/-- `reachBall G u` is monotone in the step count `k`. -/
+lemma reachBall_mono (G : SimpleGraph V) [DecidableRel G.Adj] (u : V) {k₁ k₂ : ℕ}
     (h : k₁ ≤ k₂) : reachBall G u k₁ ⊆ reachBall G u k₂ := by
   induction h with
   | refl => exact Finset.Subset.rfl
