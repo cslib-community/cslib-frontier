@@ -16,19 +16,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.In
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.ZipSum
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Algebra.Order.Ring.Abs
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
