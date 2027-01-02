@@ -7,17 +7,20 @@ Authors: Jesse Alama
 module
 -- upstream: local-only (test driver)
 
+public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Erase
+public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Insert
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Query
 public import CslibFrontier.DataStructure.BPlusTree.Comparisons.Range
 
 /-!
 # B+-tree comparison cost examples
 
-Checked examples for the comparison counts of the point queries and the closed-interval query of
-`Cslib.DataStructure.BPlusTree`: values and the transfer lemmas under the order's oracle; counts
-on a tree where the lookup and rank bounds are attained, on a root that is a leaf, on a node
-with no separators, on predecessor and successor searches that take the sibling fallback, and
-under two oracles that are not orders; and the bounds applied to a well-formed tree. For the
+Checked examples for the comparison counts of the point queries, closed-interval query, and
+update operations of `Cslib.DataStructure.BPlusTree`: values and the transfer lemmas under the
+order's oracle; counts on a tree where the lookup, rank, insertion and erasure bounds are
+attained, on a root that is a leaf, on a node with no separators, on predecessor and successor
+searches that take the sibling fallback, on splitting insertions and rebalancing erasures, and
+under oracles that are not orders; and the bounds applied to a well-formed tree. For the
 closed-interval query: values and counts on an empty interval, on intervals disjoint from the
 keys, at a separator that is not a key and on a root that is a leaf, and a tree of singleton
 leaves on which the count per returned entry is attained.
@@ -238,5 +241,119 @@ example :
 private def fullInput : WFInput ℕ String 2 := ⟨full, 6, isWF_full⟩
 
 example : fullInput.key = 6 := rfl
+
+/-! ### Update operations (`insertQ`, `eraseQ`, `eraseMinQ`, `eraseMaxQ`) -/
+
+/-- Inserting key `6` into `full` passes three separators and scans all three entries of the
+last leaf plus an equality check: `7 = (2 * 2 - 1) * 2 + 1` comparisons, attaining the bound. -/
+example :
+    (insertQ 2 6 "f'" full).countQueries BTree.orderOracle = (2 * 2 - 1) * full.height + 1 := by
+  simp [full, insertQ_def, insertM_def, insertOrSplitM, insertRestM, SortedAssoc.insertM,
+    heightRest]
+
+/-- Inserting key `7` into `full` splits both the full leaf and the full root without any extra
+comparisons: three separators plus three leaf entries gives `6` comparisons. -/
+example : (insertQ 2 7 "g" full).countQueries BTree.orderOracle = 6 := by
+  simp [full, insertQ_def, insertM_def, insertOrSplitM, insertRestM, SortedAssoc.insertM]
+
+/-- Replacing the last entry of a full root leaf attains the height-`1` bound `2 * t`. -/
+example :
+    (insertQ 2 3 "c'" (.leaf [(1, "a"), (2, "b"), (3, "c")] : BPlusTree ℕ String)).countQueries
+      BTree.orderOracle = 2 * 2 := by
+  simp [insertQ_def, insertM_def, insertOrSplitM, SortedAssoc.insertM]
+
+/-- Inserting into an overflowing root leaf splits the leaf with zero extra comparisons. -/
+example :
+    (insertQ 2 0 "z" (.leaf [(1, "a"), (2, "b"), (3, "c")] : BPlusTree ℕ String)).countQueries
+      BTree.orderOracle = 2 := by
+  simp [insertQ_def, insertM_def, insertOrSplitM, SortedAssoc.insertM]
+
+/-- Inserting into `full` under a non-order oracle stays within the bound of `7`. -/
+example : (insertQ 2 6 "f'" full).countQueries trueOracle = 5 := by
+  simp [full, insertQ_def, insertM_def, insertOrSplitM, insertRestM, SortedAssoc.insertM,
+    trueOracle]
+
+/-- Under `BTree.orderOracle`, `insertQ` agrees with `insert` on `full`. -/
+example : ((insertQ 2 7 "g" full).eval BTree.orderOracle).toList =
+    [(1, "a"), (2, "b"), (3, "c"), (4, "d"), (5, "e"), (6, "f"), (7, "g")] := by
+  rw [eval_insertQ, toList_insert isWF_full]
+  decide
+
+/-- Erasing the greatest key of `full` attains the bound `7 = (2 * 2 - 1) * 2 + 1`. -/
+example : (eraseQ 2 6 full).countQueries BTree.orderOracle = (2 * 2 - 1) * full.height + 1 := by
+  simp [full, eraseQ_def, eraseM_def, eraseSubtreeM, eraseRestM, SortedAssoc.eraseM,
+    rebalanceLastM, heightRest]
+
+/-- `eraseMaxQ` on `full` finds `(6, "f")` with zero comparisons and then erases `6`, attaining
+the bound `7 = (2 * 2 - 1) * 2 + 1`. -/
+example : (eraseMaxQ 2 full).countQueries BTree.orderOracle = (2 * 2 - 1) * full.height + 1 := by
+  simp [full, eraseMaxQ_def, eraseMaxM_def, maxM, eraseM_def, eraseSubtreeM, eraseRestM,
+    SortedAssoc.eraseM, rebalanceLastM, heightRest]
+
+/-- Erasing from a singleton leaf triggers a merge and root collapse with no extra comparisons:
+one comparison at the separator and two in the first leaf. -/
+example : (eraseQ 2 1 gap).countQueries BTree.orderOracle = 3 := by
+  simp [gap, eraseQ_def, eraseM_def, eraseSubtreeM, eraseRestM, SortedAssoc.eraseM,
+    rebalanceRightM]
+
+/-- Erasing the last leaf's only entry triggers `rebalanceLastM` and root collapse with no extra
+comparisons. -/
+example : (eraseQ 2 3 gap).countQueries BTree.orderOracle = 3 := by
+  simp [gap, eraseQ_def, eraseM_def, eraseSubtreeM, eraseRestM, SortedAssoc.eraseM,
+    rebalanceLastM]
+
+/-- Under `BTree.orderOracle`, `eraseMinQ` on `full` finds `(1, "a")` with zero comparisons,
+stops at the first separator (`2 ≤ 1` is false), and checks the first leaf entry. -/
+example : (eraseMinQ 2 full).countQueries BTree.orderOracle = 3 := by
+  simp [full, eraseMinQ_def, eraseMinM_def, minM, eraseM_def, eraseSubtreeM, eraseRestM,
+    SortedAssoc.eraseM, rebalanceRightM]
+
+/-- An oracle that sends every separator search rightward (`s ≤ 1` is true) and every leaf key
+below `6` rightward (`1 ≤ 4` and `1 ≤ 5` false, `1 ≤ 6` true) makes `eraseMinQ` attain the
+all-oracle bound `7 = (2 * 2 - 1) * 2 + 1` on `full`. -/
+private def worstMinOracle : {ι : Type} → LEQuery ℕ ι → ι :=
+  LEQuery.oracleOf fun a b => decide (b = 1 ∧ a ≠ 1 ∨ a = 1 ∧ b = 6 ∨ a = 6 ∧ b = 1)
+
+example : (eraseMinQ 2 full).countQueries worstMinOracle = (2 * 2 - 1) * full.height + 1 := by
+  simp [full, eraseMinQ_def, eraseMinM_def, minM, eraseM_def, eraseSubtreeM, eraseRestM,
+    SortedAssoc.eraseM, rebalanceLastM, worstMinOracle, heightRest]
+
+/-- `eraseMinQ` and `eraseMaxQ` evaluate to `eraseMin?` and `eraseMax?` under
+`BTree.orderOracle`. -/
+example : ((eraseMinQ 2 gap).eval BTree.orderOracle).map (fun p => (p.1, p.2.toList)) =
+    some ((1, "a"), [(3, "c")]) := by
+  rw [eval_eraseMinQ, eraseMin?_eq isWF_gap]
+  simp only [Option.map_map, Function.comp_def, toList_erase isWF_gap]
+  decide
+
+example : ((eraseMaxQ 2 gap).eval BTree.orderOracle).map (fun p => (p.1, p.2.toList)) =
+    some ((3, "c"), [(1, "a")]) := by
+  rw [eval_eraseMaxQ, eraseMax?_eq isWF_gap]
+  simp only [Option.map_map, Function.comp_def, toList_erase isWF_gap]
+  decide
+
+/-- The pointwise comparison bounds need only shape, not `IsWF` or a `LinearOrder`: here they
+apply to an unordered leaf within the width cap of `t = 2`. -/
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (insertQ 2 4 "d" (.leaf [(3, "c"), (1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * 1 + 1 :=
+  countQueries_insertQ_le oracle (by decide) (by simp)
+
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (eraseQ 2 4 (.leaf [(3, "c"), (1, "a"), (2, "b")] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * 1 + 1 :=
+  countQueries_eraseQ_le oracle (by decide) (by simp)
+
+/-- The logarithmic bounds also apply to a unary internal root (width `0`) whose single child is
+balanced and occupied. -/
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (insertQ 2 4 "d" (.node (.leaf [(1, "a"), (2, "b")]) [] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * (Nat.log 2 2 + 1) + 1 :=
+  countQueries_insertQ_le_log oracle (by decide) le_rfl (by decide) (by decide)
+
+example (oracle : {ι : Type} → LEQuery ℕ ι → ι) :
+    (eraseMinQ 2 (.node (.leaf [(1, "a"), (2, "b")]) [] : BPlusTree ℕ String)).countQueries
+      oracle ≤ (2 * 2 - 1) * (Nat.log 2 2 + 1) + 1 :=
+  countQueries_eraseMinQ_le_log oracle (by decide) le_rfl (by decide) (by decide)
 
 end CslibFrontierTests.BPlusTreeComparisons
