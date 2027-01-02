@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Feldman
-public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 
 /-!
 # Salted Random-Oracle FROST Threshold Schnorr Signatures: Definitions and Correctness
@@ -50,6 +49,19 @@ domain-separated hash functions:
   and exact coalition-independent verification correctness.
 * `Cslib.Crypto.AIROM.SaltedFROST.isQueryBounded_frostExp`, `isQueryBounded_frostKoaExp`:
   experiment random-oracle query bounds.
+
+## Model scope
+
+The `EUF-CMA` experiment (`frostLoop`, `frostExp`, `frostGame`) models **single-round sequential**
+signing queries: each `.sign quorum msg corruptCommits nextState` query fixes `quorum`, `msg`, and
+`corruptCommits` *before* honest commitments `(D_i, E_i)` are sampled, with no concurrent
+interleaving of Round-1 and Round-2 sessions. This is strictly weaker than standard two-round
+concurrent interactive Komlo-Goldberg FROST `EUF-CMA` (where adaptive message/commitment choice
+after seeing honest commitments and concurrent ROS-style session interleaving motivate the binding
+factor `rho_i`). Both `frostExp` and `frostKoaExp` sample the master secret key `sk` uniformly from
+`F^*` (the nonzero scalars / units of `F`) rather than all of `F`, shifting the key distribution
+by `1 / |F|` relative to uniform over `F`. Forgery freshness in `frostLoop` is per-message
+(`m not in log`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedFROST
@@ -113,16 +125,14 @@ public inductive FrostROInput (Party G M : Type) where
 public instance instDecidableEqFrostROInput {Party G M : Type}
     [Fintype Party] [DecidableEq Party] [DecidableEq G] [DecidableEq M] :
     DecidableEq (FrostROInput Party G M)
-  | .rho i1 m1 B1, .rho i2 m2 B2 => by
-    by_cases h : i1 = i2 ∧ m1 = m2 ∧ B1 = B2
-    · exact isTrue (by rcases h with ⟨rfl, rfl, rfl⟩; rfl)
-    · exact isFalse fun heq => h (by cases heq; exact ⟨rfl, rfl, rfl⟩)
-  | .sig p1 r1 m1, .sig p2 r2 m2 => by
-    by_cases h : p1 = p2 ∧ r1 = r2 ∧ m1 = m2
-    · exact isTrue (by rcases h with ⟨rfl, rfl, rfl⟩; rfl)
-    · exact isFalse fun heq => h (by cases heq; exact ⟨rfl, rfl, rfl⟩)
-  | .rho _ _ _, .sig _ _ _ => isFalse fun h => by cases h
-  | .sig _ _ _, .rho _ _ _ => isFalse fun h => by cases h
+  | .rho i1 m1 B1, .rho i2 m2 B2 =>
+    decidable_of_iff (i1 = i2 ∧ m1 = m2 ∧ B1 = B2)
+      ⟨fun ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ rfl, fun h => FrostROInput.rho.inj h⟩
+  | .sig p1 r1 m1, .sig p2 r2 m2 =>
+    decidable_of_iff (p1 = p2 ∧ r1 = r2 ∧ m1 = m2)
+      ⟨fun ⟨h1, h2, h3⟩ => h1 ▸ h2 ▸ h3 ▸ rfl, fun h => FrostROInput.sig.inj h⟩
+  | .rho _ _ _, .sig _ _ _ => isFalse nofun
+  | .sig _ _ _, .rho _ _ _ => isFalse nofun
 
 /-- `Fintype` instance on `FrostROInput Party G M` via its disjoint sum representation. -/
 public instance instFintypeFrostROInput {Party G M : Type}
@@ -408,9 +418,10 @@ public structure SaltedFrostKoaChallenge (F Party G Salt : Type)
   /-- Public per-key salt. -/
   salt : Salt
 
-/-- Adaptive salted FROST `EUF-CMA` adversary action. -/
+/-- Single-round sequential salted FROST `EUF-CMA` adversary action (see module scope note). -/
 public inductive SaltedFrostQuery (Party G M Salt F State : Type) where
-  /-- Request honest signing on `msg` for `quorum` with corrupt commitments `corruptCommits`. -/
+  /-- Request an atomic honest signing reply on `msg` for `quorum` with corrupt commitments
+  `corruptCommits` fixed before honest commitments are sampled. -/
   | sign (quorum : Finset Party) (msg : M) (corruptCommits : Party → CommitPair G)
       (nextState : State)
   /-- Submit a candidate full Schnorr forgery `(msg, sig)`. -/
@@ -479,9 +490,10 @@ public theorem isQueryBounded_queryRhoList {F Party G Salt M : Type} [Zero F] [D
     · rw [ite_eq_right hi]
       exact .pure _ 1
 
-/-- Adaptive `r`-signing-query salted FROST `EUF-CMA` loop. Signing queries require an authorized
-quorum `params.threshold + 1 <= quorum.card` (otherwise returning `false`), sample fresh uniform
-nonces for honest signers `i in quorum \ I`, evaluate `H_rho` and `H_sig` on the merged commitment
+/-- Single-round sequential `r`-signing-query salted FROST `EUF-CMA` loop (see module scope note).
+Signing queries require an authorized quorum `params.threshold + 1 <= quorum.card` (otherwise
+returning `false`), sample fresh uniform nonces for honest signers `i in quorum \ I` *after* `msg`,
+`quorum`, and `corruptCommits` are fixed, evaluate `H_rho` and `H_sig` on the merged commitment
 list `B`, log `msg`, and return the honest commitments and partial signatures. Forgeries require
 `msg not in log`, `sig.salt = a`, and Schnorr verification against `pk = sk * g`. -/
 @[expose] public noncomputable def frostLoop {F Party G Salt M State : Type}
@@ -522,7 +534,8 @@ list `B`, log `msg`, and return the honest commitments and partial signatures. F
         else
           return false
 
-/-- Adaptive `q`-signing-query salted FROST `EUF-CMA` experiment. -/
+/-- Single-round sequential `q`-signing-query salted FROST `EUF-CMA` experiment with master secret
+key `sk` sampled uniformly from `F^*` (nonzero scalars); see module scope note. -/
 @[expose] public noncomputable def frostExp {F Party G Salt M State : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype Party] [DecidableEq Party]
     [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -535,7 +548,8 @@ list `B`, log `msg`, and return the honest commitments and partial signatures. F
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none
 
-/-- The `AI-ROM` adaptive `q`-signing-query `EUF-CMA` game for salted FROST. -/
+/-- The `AI-ROM` single-round sequential `q`-signing-query `EUF-CMA` game for salted FROST, with
+master secret key `sk` sampled uniformly from `F^*` (nonzero scalars); see module scope note. -/
 @[expose] public noncomputable def frostGame {F Party G Salt M State : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype Party] [DecidableEq Party]
     [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
@@ -545,7 +559,8 @@ list `B`, log `msg`, and return the honest commitments and partial signatures. F
     (A : SaltedFrostAdversary F Party G Salt M State params I S) : Game :=
   airomGame (frostExp params I g q) A
 
-/-- Key-only (`EUF-KOA`) salted FROST experiment (zero signing queries). -/
+/-- Key-only (`EUF-KOA`) salted FROST experiment (zero signing queries), with master secret key
+`sk` sampled uniformly from `F^*` (nonzero scalars); see module scope note. -/
 @[expose] public noncomputable def frostKoaExp {F Party G Salt M : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype Party]
     [AddCommGroup G] [Module F G] [DecidableEq G]
@@ -562,7 +577,8 @@ list `B`, log `msg`, and return the honest commitments and partial signatures. F
   let c ← ProbOracleComp.query (a, .sig ((sk : F) • g) sig.R m)
   return decide (sig.salt = a ∧ sig.z • g = sig.R + c • ((sk : F) • g))
 
-/-- The `AI-ROM` key-only (`EUF-KOA`) game for salted FROST. -/
+/-- The `AI-ROM` key-only (`EUF-KOA`) game for salted FROST, with master secret key `sk` sampled
+uniformly from `F^*` (nonzero scalars); see module scope note. -/
 @[expose] public noncomputable def frostKoaGame {F Party G Salt M : Type}
     [Field F] [Fintype F] [DecidableEq F] [Fintype Party] [DecidableEq Party]
     [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
@@ -642,8 +658,9 @@ public theorem isQueryBounded_frostKoaExp {F Party G Salt M : Type}
   refine ((IsQueryBounded.sample ($ᵗ Fˣ)).bind fun sk =>
     (IsQueryBounded.sample ($ᵗ (Shamir.Randomness params))).bind fun r =>
       (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-        (hB _).bind fun p =>
-          (IsQueryBounded.query (a, .sig ((sk : F) • g) p.2.R p.1)).bind fun _ => .pure _ 0).mono ?_
+        (hB _).bind fun ⟨m, sig⟩ =>
+          (IsQueryBounded.query (a, FrostROInput.sig ((sk : F) • g) sig.R m)).bind
+            fun _ => .pure _ 0).mono ?_
   omega
 
 end Cslib.Crypto.AIROM.SaltedFROST

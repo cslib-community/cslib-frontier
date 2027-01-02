@@ -40,11 +40,11 @@ open scoped NNReal ENNReal
 section RealSim
 
 variable {F Party G Salt M State : Type}
-  [Field F] [Fintype F] [DecidableEq F]
+  [Field F] [Fintype F]
   [Fintype Party] [DecidableEq Party]
-  [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
-  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype M] [DecidableEq M]
+  [AddCommGroup G] [Module F G] [DecidableEq G]
+  [DecidableEq Salt]
+  [DecidableEq M]
 
 /-! ### Flagged Real and Simulated Loops -/
 
@@ -141,7 +141,6 @@ variable {F Party G Salt M State : Type}
             else
               PMF.pure (false, false)
 
-omit [DecidableEq F] [Fintype G] [Fintype Salt] [Nonempty Salt] [Fintype M] in
 /-- The real loop wins at most as often as the flagged real loop wins unflagged or flags. -/
 public theorem realLoop_le_realBadLoop
     (params : Shamir.Params F Party) (I : Finset Party) (g : G) (sk : F)
@@ -216,10 +215,10 @@ private theorem update_rhoTable_eq_writeSession {Party G M F : Type} [Fintype Pa
   cases x with
   | rho i m' B' => simp [writeSession, hp_mem i]
   | sig pk' R' m' =>
-    by_cases h : pk' = pk ∧ R' = R ∧ m' = m
-    · rcases h with ⟨rfl, rfl, rfl⟩
-      simp [writeSession]
-    · simp [writeSession, h]
+  by_cases h : pk' = pk ∧ R' = R ∧ m' = m
+  · rcases h with ⟨rfl, rfl, rfl⟩
+    simp [writeSession]
+  · simp [writeSession, h]
 
 /-- Split a nonce-pair vector into its hiding and binding components. -/
 private def noncePairEquiv {Party F : Type} :
@@ -240,7 +239,6 @@ private theorem shift_commit_eq {F G : Type} [Field F] [AddCommGroup G] [Module 
     abel
   · rfl
 
-omit [DecidableEq F] [Fintype G] [Fintype Salt] [Nonempty Salt] [Fintype M] in
 private theorem realSession_eq_writeSession
     (I : Finset Party) (g : G) (sk : F)
     (a : Salt) (H0 : Salt × FrostROInput Party G M → F)
@@ -266,48 +264,43 @@ private theorem realSession_eq_writeSession
         (writeSession tbl1 quorum (sk • g) m B R rho c) := by
   intro honestC commits B
   by_cases hrhoBad : ∃ i ∈ quorum, (tbl1 (.rho i m B)).isSome = true
-  · have hsBad : ∀ rho : Party → F,
-        sessionBad tbl1 quorum (sk • g) m B (groupCommit quorum commits rho) = true :=
-      fun _ => by simp [sessionBad, hrhoBad]
-    simp only [hsBad, ↓reduceIte, PMF.bind_const]
+  · simp [sessionBad, hrhoBad]
   · have hfresh : ∀ i ∈ parties, i ∈ quorum → tbl1 (.rho i m B) = none := fun i _ hi =>
       Option.not_isSome_iff_eq_none.mp fun hs => hrhoBad ⟨i, hi, hs⟩
     rw [runWith_lazyQueryRho_fresh a H0 m B quorum parties hp_nodup tbl1 hfresh, PMF.bind_map]
     refine congrArg _ (funext fun rho => ?_)
     have hrhoEq : (fun i => if i ∈ parties ∧ i ∈ quorum then rho i else 0) =
-        (fun i => if i ∈ quorum then rho i else 0) :=
-      funext fun i => by simp [hp_mem i]
+        fun i => if i ∈ quorum then rho i else 0 := funext fun i => by simp [hp_mem i]
     have hReq : groupCommit quorum commits (fun i => if i ∈ quorum then rho i else 0) =
-        groupCommit quorum commits rho :=
-      Finset.sum_congr rfl fun i hi => by simp [hi]
+        groupCommit quorum commits rho := Finset.sum_congr rfl fun i hi => by simp [hi]
     dsimp only [Function.comp_def]
     rw [hrhoEq, hReq]
-    by_cases hs : sessionBad tbl1 quorum (sk • g) m B (groupCommit quorum commits rho) = true
-    · simp [hs]
-    · have hsf : sessionBad tbl1 quorum (sk • g) m B (groupCommit quorum commits rho) = false :=
-        Bool.eq_false_iff.mpr hs
-      have hsigNone : tbl1 (.sig (sk • g) (groupCommit quorum commits rho) m) = none := by
-        simp only [sessionBad, Bool.or_eq_false_iff] at hsf
-        exact Option.not_isSome_iff_eq_none.mp (by simp [hsf.2])
-      simp only [hsf, Bool.false_eq_true, ↓reduceIte, lazyRealHandler, PMF.bind_map,
+    cases hs : sessionBad tbl1 quorum (sk • g) m B (groupCommit quorum commits rho)
+    · have hsigNone : tbl1 (.sig (sk • g) (groupCommit quorum commits rho) m) = none := by
+        simp only [sessionBad, Bool.or_eq_false_iff] at hs
+        exact Option.not_isSome_iff_eq_none.mp (by simp [hs.2])
+      simp only [Bool.false_eq_true, ↓reduceIte, lazyRealHandler, PMF.bind_map,
         Function.comp_def, hsigNone]
-      refine congrArg _ (funext fun c => ?_)
-      exact congrArg (cont _ c) (update_rhoTable_eq_writeSession tbl1 parties hp_mem quorum
-        (sk • g) m B _ rho c)
+      exact congrArg _ (funext fun c => congrArg (cont _ c)
+        (update_rhoTable_eq_writeSession tbl1 parties hp_mem quorum (sk • g) m B _ rho c))
+    · simp
 
 private theorem bind_quad_swap {A B C D α : Type}
     (μA : PMF A) (μB : PMF B) (μC : PMF C) (μD : PMF D)
     (f : A → B → C → D → PMF α) :
     (μA.bind fun a => μB.bind fun b => μC.bind fun c => μD.bind fun d => f a b c d) =
     (μD.bind fun d => μC.bind fun c => μB.bind fun b => μA.bind fun a => f a b c d) := by
-  simp_rw [PMF.bind_comm μC μD]
-  refine (congrArg _ (funext fun a =>
-    (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun d => PMF.bind_comm _ _ _)))).trans ?_
-  refine (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun d => ?_))
-  refine (PMF.bind_comm _ _ _).trans (congrArg _ (funext fun c => ?_))
-  exact PMF.bind_comm _ _ _
+  calc _ = μA.bind fun a => μD.bind fun d => μC.bind fun c => μB.bind fun b => f a b c d := by
+          simp_rw [PMF.bind_comm μC μD]
+          refine congrArg _ (funext fun a => ?_)
+          rw [PMF.bind_comm]
+          exact congrArg _ (funext fun d => PMF.bind_comm _ _ _)
+    _ = μD.bind fun d => μA.bind fun a => μC.bind fun c => μB.bind fun b => f a b c d :=
+          PMF.bind_comm _ _ _
+    _ = _ := congrArg _ (funext fun d => by
+          rw [PMF.bind_comm]
+          exact congrArg _ (funext fun c => PMF.bind_comm _ _ _))
 
-omit [DecidableEq F] [Fintype G] [Fintype Salt] [Nonempty Salt] [Fintype M] in
 /-- **Exact Real-to-Sim equality**: the flagged real loop and the trapdoor-free flagged simulated
 loop have the same law. -/
 public theorem realBadLoop_eq_simBadLoop
@@ -324,7 +317,7 @@ public theorem realBadLoop_eq_simBadLoop
     rw [frostRealBadLoop, frostSimBadLoop]
     refine congrArg (PMF.bind _) (funext fun (resp, tbl1) => ?_)
     cases resp with
-    | forge m sig => rfl
+    | forge => rfl
     | sign quorum m corruptCommits nextState =>
       cases rem with
       | zero => rfl
@@ -338,18 +331,16 @@ public theorem realBadLoop_eq_simBadLoop
             ← Probability.PMF.uniformOfFintype_prod]
           simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, noncePairEquiv,
             Equiv.coe_fn_mk]
-          refine (congrArg _ (funext fun d => congrArg _ (funext fun e =>
+          let mkRep (d e rho : Party → F) (c : F) : FrostSignReply Party G F State :=
+            ⟨nextState,
+             fun i => if i ∈ quorum ∧ i ∉ I then some (commitNonces g ⟨d i, e i⟩) else none,
+             fun i => if i ∈ quorum ∧ i ∉ I then
+               some (partialSign ⟨d i, e i⟩ (rho i) (lam i) (share i) c) else none⟩
+          refine Eq.trans (congrArg _ (funext fun d => congrArg _ (funext fun e =>
             realSession_eq_writeSession I g sk a H0 parties hp_nodup hp_mem quorum m
               corruptCommits tbl1 d e fun rho c tbl3 =>
                 frostRealBadLoop params I g sk r a H0 parties Badv rem' (m :: log)
-                  (some { state := nextState
-                          honestCommits := fun i =>
-                            if i ∈ quorum ∧ i ∉ I then some (commitNonces g ⟨d i, e i⟩) else none
-                          honestShares := fun i =>
-                            if i ∈ quorum ∧ i ∉ I then
-                              some (partialSign ⟨d i, e i⟩ (rho i) (lam i) (share i) c)
-                            else none })
-                  tbl3))).trans ?_
+                  (some (mkRep d e rho c)) tbl3))) ?_
           rw [bind_quad_swap]
           refine congrArg _ (funext fun c => congrArg _ (funext fun rho =>
             congrArg _ (funext fun e => ?_)))
@@ -359,19 +350,18 @@ public theorem realBadLoop_eq_simBadLoop
           have hCi (i : Party) : (⟨shift d i • g - rho i • (e i • g) -
               (c * shamirWeight params quorum i) • Shamir.Feldman.evalCommit
                 (Shamir.Feldman.commit params g r sk) (params.point i), e i • g⟩ : CommitPair G) =
-              commitNonces g ⟨d i, e i⟩ := by
-            rw [Shamir.Feldman.evalCommit_commit]
-            exact shift_commit_eq g (d i) (e i) (rho i) (lam i) (share i) c
-          have hP : (fun i => if i ∈ quorum ∧ i ∉ I then
-              some (partialSign ⟨d i, e i⟩ (if i ∈ quorum then rho i else 0) (lam i) (share i) c)
-              else none) =
-              (fun i => if i ∈ quorum ∧ i ∉ I then some (shift d i) else none) :=
-            funext fun i => by
+              commitNonces g ⟨d i, e i⟩ :=
+            Shamir.Feldman.evalCommit_commit params g r sk i ▸
+              shift_commit_eq g (d i) (e i) (rho i) (lam i) (share i) c
+          have hP : mkRep d e (fun i => if i ∈ quorum then rho i else 0) c =
+              ⟨nextState,
+                fun i => if i ∈ quorum ∧ i ∉ I then some (commitNonces g ⟨d i, e i⟩) else none,
+                fun i => if i ∈ quorum ∧ i ∉ I then some (shift d i) else none⟩ :=
+            congrArg (FrostSignReply.mk nextState _) (funext fun i => by
               by_cases hi : i ∈ quorum ∧ i ∉ I
               · simp [hi, partialSign, effectiveNonce, shift, add_assoc]
-              · simp [hi]
-          dsimp only [Function.comp_def]
-          simp only [hCi, hP]
+              · simp [hi])
+          simp only [Function.comp_def, hCi, hP]
           split_ifs
           · rfl
           · exact realBadLoop_eq_simBadLoop params I g sk r a H0 parties hp_nodup hp_mem Badv

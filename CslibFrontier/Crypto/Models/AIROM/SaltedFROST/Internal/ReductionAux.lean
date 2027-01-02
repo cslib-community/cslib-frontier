@@ -94,7 +94,7 @@ private theorem extract_of_onTapes {S : Type} {g pk : G} {Q : ℕ}
   have hsp : Probability.Forking.splice j h h' j = h' j := by simp [Probability.Forking.splice]
   have htake := OracleComp.take_runWithAnswers (0 : F) (prog s) (n := j.val)
     (answers := List.ofFn h) (answers' := List.ofFn (Probability.Forking.splice j h h'))
-    (by rw [Probability.Forking.ofFn_splice, List.take_left' (by simp [j.isLt.le])])
+    (by rw [Probability.Forking.ofFn_splice, List.take_left' (by simp [Nat.le_of_lt j.isLt])])
   rw [hrun1, hrun2] at htake
   have hq : qs1[j.val]? = qs2[j.val]? := by
     simpa only [List.getElem?_take, Nat.lt_succ_self, ite_true] using congrArg (·[j.val]?) htake
@@ -181,7 +181,7 @@ theorem salt_split_sqrt_le (O : BitFixingOracle (Salt × FrostROInput Party G M)
       (P : ℝ) / (Fintype.card Salt : ℝ) + c + Real.sqrt (k *
         (((PMF.uniformOfFintype Salt).bind fun a => O.toPMF.bind (good a)) true).toReal) := by
   classical
-  let bad : Finset Salt := O.fixed.image Prod.fst
+  let bad : Finset Salt := Finset.image Prod.fst O.fixed
   have hterm (a : Salt) : (evalAgainstOracle O.toPMF (body a) true).toReal -
       (if a ∈ bad then 1 else 0) ≤ c + Real.sqrt (k * ((O.toPMF.bind (good a)) true).toReal) := by
     by_cases ha : a ∈ bad

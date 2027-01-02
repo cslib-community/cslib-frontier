@@ -72,10 +72,10 @@ public theorem writeSession_of_msg_ne {Party G M F : Type}
     writeSession tbl quorum pk m B R rho c x = tbl x := by
   cases x with
   | rho i m' B' =>
-    have hne : ¬(i ∈ quorum ∧ m' = m ∧ B' = B) := fun h => hx h.2.1
+    have hne : ¬(i ∈ quorum ∧ m' = m ∧ B' = B) := fun ⟨_, hm, _⟩ => hx hm
     simp only [writeSession, hne, ↓reduceIte]
   | sig pk' R' m' =>
-    have hne : ¬(pk' = pk ∧ R' = R ∧ m' = m) := fun h => hx h.2.2
+    have hne : ¬(pk' = pk ∧ R' = R ∧ m' = m) := fun ⟨_, _, hm⟩ => hx hm
     simp only [writeSession, hne, ↓reduceIte]
 
 /-- Writing a signing session increases `tableCard` by at most `|Party| + 1`. -/

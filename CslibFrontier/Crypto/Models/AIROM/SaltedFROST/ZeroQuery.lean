@@ -43,7 +43,7 @@ namespace Cslib.Crypto.AIROM.SaltedFROST
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.AIROM.SaltedFROST.Internal
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Cylinder-Mass Induction for `T = 0` -/
 
@@ -108,25 +108,25 @@ private theorem cylinderAcc_frostVerify_le {Salt' : Type} [DecidableEq Salt']
         · rw [decide_eq_true ⟨hm, hs, hc0⟩, cylinderAcc_pure_true,
             uniformOracle_cylinder_toReal, Finset.card_insert_of_notMem hx, pow_succ, div_div,
             mul_comm]
-        · rw [decide_eq_false (fun h => hs h.2.1), cylinderAcc_pure_false]
+        · rw [decide_eq_false (fun ⟨_, hs', _⟩ => hs hs'), cylinderAcc_pure_false]
           positivity
       · intro c _ hne
-        rw [decide_eq_false fun h => hne (smul_left_injective F hpk
-          (add_left_cancel (h.2.2.symm.trans hc0))), cylinderAcc_pure_false]
+        rw [decide_eq_false fun ⟨_, _, heq⟩ => hne (smul_left_injective F hpk
+          (add_left_cancel (Eq.trans heq.symm hc0))), cylinderAcc_pure_false]
       · intro h
         exact absurd (Finset.mem_univ _) h
     · have hnone : ∀ c : F,
           decide (m ∉ log ∧ sig.salt = a ∧ sig.z • g = sig.R + c • ((sk : F) • g)) = false :=
-        fun c => decide_eq_false fun h => hex ⟨c, h.2.2⟩
+        fun c => decide_eq_false fun ⟨_, _, hc⟩ => hex ⟨c, hc⟩
       simp_rw [hnone, cylinderAcc_pure_false, Finset.sum_const_zero]
       positivity
 
 private noncomputable def frostSliceQueryRho
-    (a : Salt) (m : M) (B : CommitList Party G) (quorum : Finset Party) :
+    (m : M) (B : CommitList Party G) (quorum : Finset Party) :
     List Party → ProbOracleComp (fun _ : FrostROInput Party G M => F) (Party → F)
   | [] => pure fun _ => 0
   | i :: ps => do
-    let rest ← frostSliceQueryRho a m B quorum ps
+    let rest ← frostSliceQueryRho m B quorum ps
     if i ∈ quorum then
       let r ← ProbOracleComp.query (.rho i m B)
       return Function.update rest i r
@@ -157,7 +157,7 @@ private noncomputable def frostSliceLoop
           let honestC := fun i => commitNonces g (nonces i)
           let commits := mergeCommits I honestC corruptCommits
           let B := toCommitList quorum commits
-          let rho ← frostSliceQueryRho a m B quorum parties
+          let rho ← frostSliceQueryRho m B quorum parties
           let R := groupCommit quorum commits rho
           let c ← ProbOracleComp.query (.sig ((sk : F) • g) R m)
           let shares := fun i =>
@@ -177,7 +177,7 @@ omit [Fintype F] [DecidableEq F] [Fintype Party] [AddCommGroup G] [Module F G]
 private theorem run_frostSliceQueryRho
     (a : Salt) (H0 : Salt × FrostROInput Party G M → F) (h : FrostROInput Party G M → F)
     (m : M) (B : CommitList Party G) (quorum : Finset Party) (ps : List Party) :
-    (frostSliceQueryRho (F := F) a m B quorum ps).run (fun x => pure (h x)) =
+    (frostSliceQueryRho (F := F) m B quorum ps).run (fun x => pure (h x)) =
       (queryRhoList (F := F) a m B quorum ps).run (fun q => pure (plantFrostSlice a H0 h q)) := by
   induction ps with
   | nil => rfl
@@ -223,7 +223,7 @@ private theorem eval_frostLoop_zero_eq_slice
 
 omit [AddCommGroup G] [Module F G] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] in
 private theorem cylinderAcc_frostSliceQueryRho_le
-    (a : Salt) (m : M) (B : CommitList Party G) (quorum : Finset Party) (ps : List Party)
+    (m : M) (B : CommitList Party G) (quorum : Finset Party) (ps : List Party)
     (log : List M) (cont : (Party → F) → ProbOracleComp (fun _ : FrostROInput Party G M => F) Bool)
     {C : ℝ}
     (hcont : ∀ (J' : Finset (FrostROInput Party G M)) (z' : FrostROInput Party G M → F)
@@ -234,44 +234,33 @@ private theorem cylinderAcc_frostSliceQueryRho_le
     ∀ (J : Finset (FrostROInput Party G M)) (z : FrostROInput Party G M → F),
       (∀ pk R m', FrostROInput.sig pk R m' ∈ J → m' ∈ log) →
       cylinderAcc (uniformOracle (FrostROInput Party G M) F) J z
-        (frostSliceQueryRho (F := F) a m B quorum ps >>= cont) ≤
+        (frostSliceQueryRho (F := F) m B quorum ps >>= cont) ≤
         C / (Fintype.card F : ℝ) ^ J.card := by
   induction ps generalizing cont with
-  | nil =>
-    intro J z hinv
-    exact hcont J z (fun _ => 0) hinv
+  | nil => exact fun J z hinv => hcont J z (fun _ => 0) hinv
   | cons i ps ih =>
     intro J z hinv
-    let cont1 : (Party → F) → ProbOracleComp (fun _ : FrostROInput Party G M => F) Bool :=
-      fun rest =>
-        if i ∈ quorum then
-          ProbOracleComp.query (.rho i m B) >>= fun rv => cont (Function.update rest i rv)
-        else cont rest
-    have hstep : ∀ (J' : Finset (FrostROInput Party G M)) (z' : FrostROInput Party G M → F)
-        (rest : Party → F),
-        (∀ pk R m', FrostROInput.sig pk R m' ∈ J' → m' ∈ log) →
-        cylinderAcc (uniformOracle (FrostROInput Party G M) F) J' z' (cont1 rest) ≤
-          C / (Fintype.card F : ℝ) ^ J'.card := by
-      intro J' z' rest hinv'
-      dsimp only [cont1]
-      by_cases hi : i ∈ quorum
-      · rw [ite_eq_left hi]
-        refine cylinderAcc_slice_query_le J' z' (.rho i m B) C _ fun J'' z'' hsub v => ?_
-        refine hcont J'' z'' (Function.update rest i v) fun pk R m' hmem => ?_
-        rcases hsub _ hmem with heq | hmem'
-        · cases heq
-        · exact hinv' pk R m' hmem'
-      · rw [ite_eq_right hi]
-        exact hcont J' z' rest hinv'
-    have heq : (frostSliceQueryRho (F := F) a m B quorum (i :: ps) >>= cont) =
-        (frostSliceQueryRho (F := F) a m B quorum ps >>= cont1) := by
-      simp only [frostSliceQueryRho, bind_assoc, cont1]
-      refine congrArg (_ >>= ·) (funext fun rest => ?_)
-      by_cases hi : i ∈ quorum
-      · simp [hi]
-      · simp [hi]
+    have heq : (frostSliceQueryRho (F := F) m B quorum (i :: ps) >>= cont) =
+        (frostSliceQueryRho (F := F) m B quorum ps >>= fun rest =>
+          if i ∈ quorum then
+            ProbOracleComp.query (.rho i m B) >>= fun rv => cont (Function.update rest i rv)
+          else cont rest) := by
+      simp only [frostSliceQueryRho, bind_assoc]
+      exact congrArg (_ >>= ·) (funext fun rest => by
+        by_cases hi : i ∈ quorum
+        · simp [hi]
+        · simp [hi])
     rw [heq]
-    exact ih cont1 hstep J z hinv
+    refine ih _ (fun J' z' rest hinv' => ?_) J z hinv
+    by_cases hi : i ∈ quorum
+    · rw [ite_eq_left hi]
+      refine cylinderAcc_slice_query_le J' z' (.rho i m B) C _ fun J'' z'' hsub v =>
+        hcont J'' z'' (Function.update rest i v) fun pk R m' hmem => ?_
+      rcases hsub _ hmem with heq | hmem'
+      · cases heq
+      · exact hinv' pk R m' hmem'
+    · rw [ite_eq_right hi]
+      exact hcont J' z' rest hinv'
 
 omit [Fintype Salt] [Nonempty Salt] in
 private theorem cylinderAcc_frostSliceLoop_le
@@ -300,7 +289,7 @@ private theorem cylinderAcc_frostSliceLoop_le
         by_cases hauth : params.threshold + 1 ≤ quorum.card
         · rw [ite_eq_left hauth]
           refine cylinderAcc_sample_le _ _ _ _ _ fun nonces => ?_
-          refine cylinderAcc_frostSliceQueryRho_le a m _ quorum parties log _ ?_ J z hinv
+          refine cylinderAcc_frostSliceQueryRho_le m _ quorum parties log _ ?_ J z hinv
           intro J' z' rho hinv'
           refine cylinderAcc_slice_query_le J' z' _ (1 / (Fintype.card F : ℝ)) _
             fun J'' z'' hsub c => ?_
@@ -323,56 +312,47 @@ public theorem bfrom_frost_zero_le {P q : ℕ}
     (hB : ∀ c, (Badv c).IsQueryBounded 0) :
     (Game.succProbability (bfromGame O (frostExp params I g q) Badv) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card F : ℝ) := by
+  let inner (sk : Fˣ) (r : Shamir.Randomness params) : ℝ :=
+    (Game.succProbability (bfromGame (γ := Unit) O (fun _ => do
+      let a ← ProbOracleComp.sample ($ᵗ Salt)
+      frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none)
+      (fun _ => pure ())) : ℝ)
   have hsplit : (Game.succProbability (bfromGame O (frostExp params I g q) Badv) : ℝ) =
       (Fintype.card Fˣ : ℝ)⁻¹ * ∑ sk : Fˣ, (Fintype.card (Shamir.Randomness params) : ℝ)⁻¹ *
-        ∑ r : Shamir.Randomness params,
-          (Game.succProbability (bfromGame (γ := Unit) O (fun _ => do
-            let a ← ProbOracleComp.sample ($ᵗ Salt)
-            frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none)
-            (fun _ => pure ())) : ℝ) := by
-    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-    simp_rw [Game.coe_succProbability, bfromGame, evalAgainstOracle,
-      Probability.PMF.bind_apply_toReal, frostExp, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-    exact Finset.sum_comm.trans (Finset.sum_congr rfl fun sk _ =>
-      Finset.sum_comm.trans (Finset.sum_congr rfl fun r _ =>
-        Finset.sum_congr rfl fun H _ => by
-          simp only [mul_left_comm]))
-  have hFne : (Fintype.card Fˣ : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Fˣ)
-  have hRne : (Fintype.card (Shamir.Randomness params) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero (α := Shamir.Randomness params)
-  rw [hsplit]
-  have h1 : ∀ sk : Fˣ, (Fintype.card (Shamir.Randomness params) : ℝ)⁻¹ *
-      ∑ r : Shamir.Randomness params,
-        (Game.succProbability (bfromGame (γ := Unit) O (fun _ => do
-          let a ← ProbOracleComp.sample ($ᵗ Salt)
-          frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none)
-          (fun _ => pure ())) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card F : ℝ) := fun sk => by
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
-      bfrom_frost_salt_split_le (ε := 1 / (Fintype.card F : ℝ)) O _
-        (div_nonneg zero_le_one (Nat.cast_nonneg _)) fun a H0 => by
-        have hbody (h : FrostROInput Party G M → F) :
-            Pr[(frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList
-                Badv q [] none).run fun x => pure (plantFrostSlice a H0 h x)] =
-            Pr[(frostSliceLoop params I g sk r a H0 (Finset.univ : Finset Party).toList
-                Badv q [] none).run fun x => pure (h x)] := by
-          have he := eval_frostLoop_zero_eq_slice params I g sk r a H0 h
-            (Finset.univ : Finset Party).toList hB q [] none
-          exact congrArg (fun ν : PMF Bool => (ν true).toReal) he
-        simp_rw [hbody]
-        have hc := cylinderAcc_frostSliceLoop_le params I hg sk r a H0
+        ∑ r : Shamir.Randomness params, inner sk r := by
+    simp only [inner, Game.coe_succProbability, bfromGame, evalAgainstOracle,
+      Probability.PMF.bind_apply_toReal, frostExp, run_bind, run_sample,
+      ProbComp.probability_bind, ProbComp.eval_uniform,
+      Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+    exact Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
+      Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ =>
+        Finset.sum_congr rfl fun _ _ => by simp only [mul_left_comm]))
+  have hsr (sk : Fˣ) (r : Shamir.Randomness params) :
+      inner sk r ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card F : ℝ) :=
+    bfrom_frost_salt_split_le (ε := 1 / (Fintype.card F : ℝ)) O _ fun a H0 => by
+      have hbody (h : FrostROInput Party G M → F) :
+          Pr[(frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList
+              Badv q [] none).run fun x => pure (plantFrostSlice a H0 h x)] =
+          Pr[(frostSliceLoop params I g sk r a H0 (Finset.univ : Finset Party).toList
+              Badv q [] none).run fun x => pure (h x)] :=
+        congrArg (fun ν : PMF Bool => (ν true).toReal)
+          (eval_frostLoop_zero_eq_slice params I g sk r a H0 h
+            (Finset.univ : Finset Party).toList hB q [] none)
+      simp_rw [hbody]
+      simpa only [cylinderAcc_empty, evalAgainstOracle, uniformOracle,
+        Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
+        Finset.card_empty, pow_zero, div_one, ← Finset.mul_sum] using
+        cylinderAcc_frostSliceLoop_le params I hg sk r a H0
           (Finset.univ : Finset Party).toList Badv q [] none ∅ (fun _ => 0)
           (fun _ _ _ h => (Finset.notMem_empty _ h).elim)
-        simpa only [cylinderAcc_empty, evalAgainstOracle, uniformOracle,
-          Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
-          Finset.card_empty, pow_zero, div_one, ← Finset.mul_sum] using hc)
-      (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hRne,
-      one_mul]
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun sk _ => h1 sk)
-    (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc, inv_mul_cancel₀ hFne, one_mul]
+  have havg {α : Type} [Fintype α] [Nonempty α] (f : α → ℝ) {b : ℝ} (hf : ∀ x, f x ≤ b) :
+      (Fintype.card α : ℝ)⁻¹ * ∑ x : α, f x ≤ b :=
+    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun x _ => hf x)
+      (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq <| by
+      rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀
+        (by exact_mod_cast Fintype.card_ne_zero (α := α))]
+  rw [hsplit]
+  exact havg _ fun sk => havg _ (hsr sk)
 
 /-- View a key-only adversary as an adaptive adversary that forges immediately. -/
 private def koaAsCma {params : Shamir.Params F Party} {I : Finset Party}

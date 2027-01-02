@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimHop
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimProg
+public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimSupport
 
 /-!
@@ -118,12 +120,13 @@ private theorem mem_support_runWith_countingUniform_simRunAdv (a : Salt)
     (n' : ℕ) (hmem : ((v, st'), n') ∈ (ProbOracleComp.runWith OracleComp.countingUniform
       (simRunAdv a H0 prog st) st.nextIdx).support) :
     n' = st'.nextIdx ∧ st'.log = st.log ∧ st'.WF := by
-  refine (fun h => ⟨h.1.1, h.2, h.1.2⟩) (simRunAdv_support_induction OracleComp.countingUniform
-    (fun st n => n = st.nextIdx ∧ st.WF) (fun st n x w n' hP _ hw => ⟨?_, hP.2.fresh x w⟩)
+  refine (fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h3, h2⟩) (simRunAdv_support_induction
+    OracleComp.countingUniform (fun st n => n = st.nextIdx ∧ st.WF)
+    (fun st n x w n' ⟨hn, hwf⟩ _ hw => ⟨?_, hwf.fresh x w⟩)
     a H0 prog st st.nextIdx ⟨rfl, hst⟩ v st' n' hmem)
   simp only [OracleComp.countingUniform, PMF.mem_support_map_iff, Prod.mk.injEq] at hw
   obtain ⟨_, _, _, rfl⟩ := hw
-  exact congrArg (· + 1) hP.1
+  exact congrArg (· + 1) hn
 
 /-- Couple a lazy salt-`a` run with the counting run of `simRunAdv` on the same program. -/
 private theorem bind_lazy_le_bind_counting {β γ : Type} (a : Salt)
@@ -167,9 +170,8 @@ private theorem forge_step_le {γ β : Type} {Q : ℕ} (a : Salt)
     c st2 n2 hmem
   have hstep := le_of_mem_support_runWith_countingUniform
     (isQueryBounded_simRunAdv a H0 (IsQueryBounded.query (a, x)) st1) hmem
-  have hsome : (st2.idx x).isSome = true :=
-    ((hst2.tbl_covered x c (tbl_eq_of_mem_support_simRunAdv_query _ a H0 x st1 hmem)).resolve_right
-      (hlog ▸ hok c hc))
+  have hcov := hst2.tbl_covered x c (tbl_eq_of_mem_support_simRunAdv_query _ a H0 x st1 hmem)
+  have hsome : (st2.idx x).isSome = true := hcov.resolve_right (hlog ▸ hok c hc)
   obtain ⟨j, hj⟩ := Option.isSome_iff_exists.mp hsome
   have hjlt := hst2.idx_lt x j hj
   simp [hj, OracleComp.forkNamedPosition, OracleComp.validIndex, hjlt, show j < Q by omega]
@@ -181,11 +183,11 @@ end CountingRuns
 section SimLink
 
 variable {F Party G Salt M State : Type}
-  [Field F] [Fintype F] [DecidableEq F]
+  [Field F] [Fintype F]
   [Fintype Party] [DecidableEq Party]
-  [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
-  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype M] [DecidableEq M]
+  [AddCommGroup G] [Module F G] [DecidableEq G]
+  [DecidableEq Salt]
+  [DecidableEq M]
 
 /-- Monotonicity of `PMF.bind` evaluated at two possibly different points. -/
 private theorem bind_apply_mono {α β γ : Type} (μ : PMF α) {f : α → PMF β} {g : α → PMF γ}
@@ -193,7 +195,6 @@ private theorem bind_apply_mono {α β γ : Type} (μ : PMF α) {f : α → PMF 
   rw [PMF.bind_apply, PMF.bind_apply]
   exact tsum_le_tsum fun x => mul_le_mul_of_nonneg_left (h x) zero_le
 
-omit [DecidableEq F] [Fintype G] [Fintype Salt] [Nonempty Salt] [Fintype M] in
 private theorem prob_simBadLoop_le_countingLoop {Q T : ℕ}
     (params : Shamir.Params F Party) (I : Finset Party) (g pk : G)
     (C : Fin (params.threshold + 1) → G) (cs : I → F) (a : Salt)
@@ -240,13 +241,12 @@ private theorem prob_simBadLoop_le_countingLoop {Q T : ℕ}
           · simp
           · rw [← hlog]
             refine prob_simBadLoop_le_countingLoop params I g pk C cs a H0 hB rem' _ _
-              (hst1.writeSession _ _ _ _ _ _ _) ?_
+              (FrostSimState.WF.writeSession hst1 _ _ _ _ _ _ _) ?_
             have h2 : (rem' + 1 + 1) * T = (rem' + 1) * T + T := by ring
             dsimp only
             omega
         · simp [hauth]
 
-omit [DecidableEq F] [Fintype G] [Fintype Salt] [Nonempty Salt] [Fintype M] in
 /-- Public link from `frostSimBadLoop` to `OracleComp.countingUniform` on `frostSimProg`. -/
 public theorem prob_simBadLoop_le_countingUniform {q T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -266,10 +266,9 @@ public theorem prob_simBadLoop_le_countingUniform {q T : ℕ}
   exact prob_simBadLoop_le_countingLoop params I g pk _ _ a H0 hB q none FrostSimState.empty
     FrostSimState.wf_empty (by simp [FrostSimState.empty])
 
-omit [DecidableEq F] [Fintype Salt] [Nonempty Salt] in
 /-- Public link from the `EUF-KOA` salt-`a` slice to `OracleComp.countingUniform` on
 `frostKoaSimProg`. -/
-public theorem prob_frostKoaSlice_le_countingUniform {T : ℕ}
+public theorem prob_frostKoaSlice_le_countingUniform [Fintype G] [Fintype M] {T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (g pk : G) (a : Salt) (H0 : Salt × FrostROInput Party G M → F) (σ_J : J → F)
     {Badv : SaltedFrostKoaOnline F Party G Salt M params I}
@@ -287,8 +286,8 @@ public theorem prob_frostKoaSlice_le_countingUniform {T : ℕ}
           (fixCoins (frostKoaSimProg params I J hIJ g pk a H0 σ_J Badv) ω)).run 0).bind
           fun run => PMF.pure (OracleComp.validIndex (T + 1) run.2
             (OracleComp.forkNamedPosition run)).isSome) true := by
-  refine le_trans (congrArg (fun ν : PMF Bool => ν true)
-    (runWith_lazyReal_eq_uniform a H0 _ (fun _ => none))).symm.le ?_
+  refine le_trans (le_of_eq (congrArg (fun ν : PMF Bool => ν true)
+    (runWith_lazyReal_eq_uniform a H0 _ (fun _ => none))).symm) ?_
   simp_rw [← OracleComp.runWith_eq_run_interpret]
   rw [← PMF.bind_bind, coinLaw_bind_runWith_fixCoins, frostKoaSimProg]
   dsimp only

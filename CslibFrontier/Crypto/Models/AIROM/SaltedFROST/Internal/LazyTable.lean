@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.Slice
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.Table
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -182,7 +181,7 @@ public theorem tableCard_le_of_mem_support_runWith_lazyReal {Party G Salt M F α
         simp only [ProbOracleComp.runWith, OracleComp.runWith_query, OracleComp.sumHandler,
           PMF.mem_support_map_iff] at ht1
         obtain ⟨_, _, heq⟩ := ht1
-        exact (Prod.mk.inj heq).2.symm
+        exact Eq.symm (Prod.mk.inj heq).2
       exact hih c (ht1' ▸ hrest)
     | inr p =>
       rcases p with ⟨a', x⟩
@@ -215,7 +214,7 @@ public theorem tableCard_le_of_mem_support_runWith_lazyReal {Party G Salt M F α
 private theorem lazyQueryRho_step_eq {Party G M F : Type} [Zero F] [Fintype Party]
     [DecidableEq Party] [DecidableEq G] [DecidableEq M] (tbl : FrostTable Party G M F) (m : M)
     (B : CommitList Party G) (quorum : Finset Party) (i : Party) (ps : List Party) (hips : i ∉ ps)
-    (hi : i ∈ quorum) (hnone : tbl (.rho i m B) = none) (rho : Party → F) (v : F) :
+    (hi : i ∈ quorum) (rho : Party → F) (v : F) :
     (Function.update (fun j => if j ∈ ps ∧ j ∈ quorum then rho j else 0) i v,
      Function.update (fun x : FrostROInput Party G M => match x with
        | .rho j m' B' =>
@@ -279,7 +278,7 @@ public theorem runWith_lazyQueryRho_fresh {Party G Salt M F : Type}
       refine (congrArg (PMF.bind (PMF.uniformOfFintype (Party → F))) (funext fun rho =>
         congrArg (PMF.bind (PMF.uniformOfFintype F)) (funext fun v =>
           congrArg PMF.pure
-            (lazyQueryRho_step_eq tbl m B quorum i ps hps.1 hi hnone rho v)))).trans ?_
+            (lazyQueryRho_step_eq tbl m B quorum i ps hps.1 hi rho v)))).trans ?_
       exact Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => i)
         (fun _ _ => rfl) fun rho => PMF.pure
           (fun j => if j ∈ i :: ps ∧ j ∈ quorum then rho j else 0,

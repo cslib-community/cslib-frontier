@@ -7,8 +7,17 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimProg
+public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.ReductionAux
+import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimBad
+import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimLink
+import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimProg
+import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimSpec
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Trapdoor-Free DLog Target Games for Salted FROST
@@ -40,7 +49,7 @@ variable {F Party G Salt M State : Type}
 Given `pk = sk * g` (never `sk`), runs the fork on `frostSimProg`, extracts
 `sk' = (z1 - z2) * (h j - h' j)^-1`, and checks `sk' * g = pk`. Returns `PMF.pure false` when
 `T = 0`. -/
-@[expose] public noncomputable def frostDLogGame {P : ℕ}
+public noncomputable def frostDLogGame {P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (g : G) (q T : ℕ) (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
     (Badv : SaltedFrostOnline F Party G Salt M State params I) : Game :=
@@ -64,7 +73,7 @@ Given `pk = sk * g` (never `sk`), runs the fork on `frostSimProg`, extracts
 
 /-- Trapdoor-free Bellare-Rogaway forking DLog target game for key-only (`EUF-KOA`) salted FROST.
 Returns `PMF.pure false` when `T = 0`. -/
-@[expose] public noncomputable def frostKoaDLogGame {P : ℕ}
+public noncomputable def frostKoaDLogGame {P : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
     (g : G) (T : ℕ) (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
     (Badv : SaltedFrostKoaOnline F Party G Salt M params I) : Game :=
@@ -267,6 +276,153 @@ public theorem succProbability_frostKoaDLogGame_guess {P T : ℕ} (hT : 0 < T)
   split_ifs with hc
   · simp [hc.1, hc.2, sub_ne_zero.mpr hc.2]
   · rw [decide_eq_false hc]
+
+/-! ### Encapsulation Bridges for Public Downstream Modules -/
+
+/-- `frostDLogGame` against an empty bit-fixing oracle is independent of the budget parameter `P`.
+-/
+public theorem frostDLogGame_empty_eq {P P' q T : ℕ} (params : Shamir.Params F Party)
+    (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
+    (B : SaltedFrostOnline F Party G Salt M State params I) :
+    frostDLogGame params I J hIJ g q T
+        (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P) B =
+      frostDLogGame params I J hIJ g q T
+        (⟨∅, Nat.zero_le P', fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P')
+        B := by
+  simp only [frostDLogGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
+
+/-- `frostKoaDLogGame` against an empty bit-fixing oracle is independent of the budget parameter
+`P`. -/
+public theorem frostKoaDLogGame_empty_eq {P P' T : ℕ} (params : Shamir.Params F Party)
+    (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
+    (B : SaltedFrostKoaOnline F Party G Salt M params I) :
+    frostKoaDLogGame params I J hIJ g T
+        (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P) B =
+      frostKoaDLogGame params I J hIJ g T
+        (⟨∅, Nat.zero_le P', fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P')
+        B := by
+  simp only [frostKoaDLogGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
+
+private theorem frostDLogGame_eq_forkExtract {P q T : ℕ} (hT : 0 < T)
+    (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
+    (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
+    (Badv : SaltedFrostOnline F Party G Salt M State params I) :
+    frostDLogGame params I J hIJ g q T O Badv =
+      (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Salt).bind fun a =>
+        O.toPMF.bind fun H0 => (PMF.uniformOfFintype (J → F)).bind fun σ_J =>
+          Internal.forkExtractGame g ((sk : F) • g)
+            (coinLaw (frostSimProg params I J hIJ g ((sk : F) • g) a H0 σ_J q Badv))
+            ((q + 1) * T + 1)
+            fun ω => fixCoins (frostSimProg params I J hIJ g ((sk : F) • g) a H0 σ_J q Badv) ω := by
+  rw [frostDLogGame]
+  split_ifs
+  refine congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun a =>
+    congrArg (PMF.bind _) (funext fun H0 => congrArg (PMF.bind _) (funext fun σ_J =>
+      congrArg (PMF.bind _) (funext fun ω => congrArg (PMF.bind _) (funext fun h =>
+        congrArg (PMF.bind _) (funext fun h' => ?_)))))))
+  split
+  all_goals next heq => rw [heq]
+
+private theorem frostKoaDLogGame_eq_forkExtract {P T : ℕ} (hT : 0 < T)
+    (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
+    (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
+    (Badv : SaltedFrostKoaOnline F Party G Salt M params I) :
+    frostKoaDLogGame params I J hIJ g T O Badv =
+      (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Salt).bind fun a =>
+        O.toPMF.bind fun H0 => (PMF.uniformOfFintype (J → F)).bind fun σ_J =>
+          Internal.forkExtractGame g ((sk : F) • g)
+            (coinLaw (frostKoaSimProg params I J hIJ g ((sk : F) • g) a H0 σ_J Badv)) (T + 1)
+            fun ω =>
+              fixCoins (frostKoaSimProg params I J hIJ g ((sk : F) • g) a H0 σ_J Badv) ω := by
+  rw [frostKoaDLogGame]
+  split_ifs
+  refine congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun a =>
+    congrArg (PMF.bind _) (funext fun H0 => congrArg (PMF.bind _) (funext fun σ_J =>
+      congrArg (PMF.bind _) (funext fun ω => congrArg (PMF.bind _) (funext fun h =>
+        congrArg (PMF.bind _) (funext fun h' => ?_)))))))
+  split
+  all_goals next heq => rw [heq]
+
+/-- Positive-query (`T >= 1`) `(P, T)`-`BF-ROM` `EUF-CMA` reduction bridge to `frostDLogGame`
+(keeps `Internal.*` imports private to `TargetGames`). -/
+public theorem bfrom_frost_pos_le {P q T : ℕ} (hT : 0 < T)
+    (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
+    (hJ : J.card = params.threshold) {g : G} (hg : g ≠ 0)
+    (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
+    {Badv : SaltedFrostOnline F Party G Salt M State params I}
+    (hB : ∀ c, (Badv c).IsQueryBounded T) :
+    let Q : ℕ := (q + 1) * T + 1
+    (Game.succProbability (bfromGame O (frostExp params I g q) Badv) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        ((q * (q * (T + Fintype.card Party + 1))) : ℝ) / (Fintype.card F : ℝ) +
+        (Q : ℝ) / (Fintype.card F : ℝ) +
+        Real.sqrt ((Q : ℝ) *
+          (Game.succProbability (frostDLogGame params I J hIJ g q T O Badv) : ℝ)) := by
+  intro Q
+  have hI : I.card ≤ params.threshold := hJ ▸ Finset.card_le_card hIJ
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  have h := Internal.bfrom_fork_sqrt_le O
+    (fun (sk : Fˣ) r a =>
+      frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none)
+    (fun (sk : Fˣ) r (l : J) => Shamir.share params r (sk : F) l.val)
+    (fun sk => Shamir.uniformOfFintype_map_restrict_share params J hJ.le (sk : F))
+    _ (frostDLogGame_eq_forkExtract hT params I J hIJ g O Badv (q := q))
+    (c := ((q * (q * (T + Fintype.card Party + 1))) : ℝ) / (Fintype.card F : ℝ) +
+      (((q + 1) * T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ))
+    (Q := (((q + 1) * T + 1 : ℕ) : ℝ)) (by positivity) (Nat.cast_nonneg _)
+    fun sk r a H0 => by
+      rw [Probability.PMF.bind_apply_toReal]
+      simp only [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+      have hacc := prob_simBadLoop_le_countingUniform params I J hIJ g ((sk : F) • g) a H0
+        (fun l : J => Shamir.share params r (sk : F) l.val) (q := q) hB
+      rw [Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params g hJ.ge (sk : F) r] at hacc
+      have hfk := Internal.toReal_le_fork_extract g ((sk : F) • g) _ _
+        (fun ω => isQueryBounded_fixCoins
+          (isQueryBounded_frostSimProg params I J hIJ g _ a H0 _ hB) ω)
+        (fun ω h _ _ _ _ _ heq => frostSimProg_spec 0 params I J hIJ g _ a H0 _ Badv ω h heq)
+        hacc
+      linarith [prob_frostSlice_le_sim_add_bad params I hI hg sk r a H0 hB (q := q)]
+  refine le_of_le_of_eq h ?_
+  dsimp only [Q]
+  push_cast
+  ring
+
+/-- Positive-query (`T >= 1`) `(P, T)`-`BF-ROM` `EUF-KOA` reduction bridge to `frostKoaDLogGame`
+(keeps `Internal.*` imports private to `TargetGames`). -/
+public theorem bfrom_frostKoa_pos_le {P T : ℕ} (hT : 0 < T)
+    (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
+    (hJ : J.card = params.threshold) (g : G)
+    (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
+    {Badv : SaltedFrostKoaOnline F Party G Salt M params I}
+    (hB : ∀ c, (Badv c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (frostKoaExp params I g) Badv) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) +
+        Real.sqrt (((T + 1 : ℕ) : ℝ) *
+          (Game.succProbability (frostKoaDLogGame params I J hIJ g T O Badv) : ℝ)) := by
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  have h := Internal.bfrom_fork_sqrt_le O
+    (fun (sk : Fˣ) r a => do
+      let C := Shamir.Feldman.commit params g r (sk : F)
+      let cs : I → F := fun i => Shamir.share params r (sk : F) i.val
+      let (m, sig) ← Badv ⟨C, cs, a⟩
+      let c ← ProbOracleComp.query (a, FrostROInput.sig ((sk : F) • g) sig.R m)
+      return decide (sig.salt = a ∧ sig.z • g = sig.R + c • ((sk : F) • g)))
+    (fun (sk : Fˣ) r (l : J) => Shamir.share params r (sk : F) l.val)
+    (fun sk => Shamir.uniformOfFintype_map_restrict_share params J hJ.le (sk : F))
+    _ (frostKoaDLogGame_eq_forkExtract hT params I J hIJ g O Badv)
+    (c := ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) (Q := ((T + 1 : ℕ) : ℝ)) (by positivity)
+    (Nat.cast_nonneg _) fun sk r a H0 => by
+      have hacc := prob_frostKoaSlice_le_countingUniform params I J hIJ g ((sk : F) • g) a H0
+        (fun l : J => Shamir.share params r (sk : F) l.val) hB
+      rw [Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params g hJ.ge (sk : F) r] at hacc
+      exact Internal.toReal_le_fork_extract g ((sk : F) • g) _ _
+        (fun ω => isQueryBounded_fixCoins
+          (isQueryBounded_frostKoaSimProg params I J hIJ g _ a H0 _ hB) ω)
+        (fun ω h _ _ _ _ _ heq => frostKoaSimProg_spec 0 params I J hIJ g _ a H0 _ Badv ω h heq)
+        hacc
+  refine le_of_le_of_eq h ?_
+  ring
 
 end TargetGames
 

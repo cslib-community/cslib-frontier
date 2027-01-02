@@ -154,26 +154,6 @@ stage of `A` on its unique empty advice string. -/
     (⟨∅, Nat.zero_le 0, fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F 0)
     (A.online Fin.elim0)
 
-private theorem frostDLogGame_empty_eq {P P' q T : ℕ} (params : Shamir.Params F Party)
-    (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
-    (B : SaltedFrostOnline F Party G Salt M State params I) :
-    frostDLogGame params I J hIJ g q T
-        (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P) B =
-      frostDLogGame params I J hIJ g q T
-        (⟨∅, Nat.zero_le P', fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P')
-        B := by
-  simp only [frostDLogGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-
-private theorem frostKoaDLogGame_empty_eq {P P' T : ℕ} (params : Shamir.Params F Party)
-    (I J : Finset Party) (hIJ : I ⊆ J) (g : G)
-    (B : SaltedFrostKoaOnline F Party G Salt M params I) :
-    frostKoaDLogGame params I J hIJ g T
-        (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P) B =
-      frostKoaDLogGame params I J hIJ g T
-        (⟨∅, Nat.zero_le P', fun _ => 0⟩ : BitFixingOracle (Salt × FrostROInput Party G M) F P')
-        B := by
-  simp only [frostKoaDLogGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
-
 /-! ### Negative Witnesses for the DLog Target Games -/
 
 /-- The `T = 1` guessing adversary wins `frostDLogGame` with positive probability. -/

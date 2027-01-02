@@ -61,7 +61,7 @@ public theorem bfrom_frost_salt_split_le {Party G Salt M F : Type}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype F] [Nonempty F] {P : ℕ}
     (O : BitFixingOracle (Salt × FrostROInput Party G M) F P)
     (body : Salt → ProbOracleComp (fun _ : Salt × FrostROInput Party G M => F) Bool)
-    {ε : ℝ} (hε : 0 ≤ ε)
+    {ε : ℝ}
     (hgood : ∀ (a : Salt) (H0 : Salt × FrostROInput Party G M → F),
       (Fintype.card (FrostROInput Party G M → F) : ℝ)⁻¹ *
           ∑ h : FrostROInput Party G M → F,
@@ -70,6 +70,10 @@ public theorem bfrom_frost_salt_split_le {Party G Salt M F : Type}
       let a ← ProbOracleComp.sample ($ᵗ Salt)
       body a) (fun _ => pure ())) : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by
   classical
+  have hε : 0 ≤ ε :=
+    (mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
+      (Finset.sum_nonneg fun _ _ => ENNReal.toReal_nonneg)).trans
+      (hgood (Classical.arbitrary Salt) (fun _ => Classical.arbitrary F))
   let badSalts : Finset Salt := O.fixed.image Prod.fst
   have hsplit : (Game.succProbability (bfromGame (γ := Unit) O (fun _ => do
         let a ← ProbOracleComp.sample ($ᵗ Salt)

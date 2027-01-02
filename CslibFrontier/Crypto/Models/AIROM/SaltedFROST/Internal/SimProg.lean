@@ -8,10 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.Table
-public import CslibFrontier.Languages.Probabilistic.Forking
-public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Trapdoor-Free Forking Simulator Programs for Salted FROST
@@ -42,7 +38,7 @@ namespace Cslib.Crypto.AIROM.SaltedFROST.Internal
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Simulator State and Indexed Runner -/
 
@@ -255,7 +251,7 @@ variable {F Party G Salt M State : Type}
   [Field F] [Fintype F]
   [Fintype Party] [DecidableEq Party]
   [AddCommGroup G] [Module F G] [DecidableEq G]
-  [Nonempty Salt] [DecidableEq Salt]
+  [DecidableEq Salt]
   [DecidableEq M]
 
 /-- Trapdoor-free adaptive `EUF-CMA` simulator program returning `(namedIdx, (R, z, m))`. -/
@@ -327,7 +323,6 @@ variable {F Party G Salt M State : Type}
   let ok := decide (sig.salt = a ∧ sig.z • g = sig.R + c • pk)
   return (if ok then st2.idx (.sig pk sig.R m) else none, (sig.R, sig.z, m))
 
-omit [Nonempty Salt] in
 private theorem isQueryBounded_frostSimLoop {T : ℕ}
     (params : Shamir.Params F Party) (I : Finset Party) (g pk : G)
     (C : Fin (params.threshold + 1) → G) (cs : I → F) (a : Salt)
@@ -370,7 +365,6 @@ private theorem isQueryBounded_frostSimLoop {T : ℕ}
         · rw [ite_eq_right hauth]
           exact .pure _ _
 
-omit [Nonempty Salt] in
 /-- `frostSimProg` makes at most `(q + 1) * T + 1` external queries. -/
 public theorem isQueryBounded_frostSimProg {q T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -380,7 +374,7 @@ public theorem isQueryBounded_frostSimProg {q T : ℕ}
     (frostSimProg params I J hIJ g pk a H0 σ_J q Badv).IsQueryBounded ((q + 1) * T + 1) :=
   isQueryBounded_frostSimLoop params I g pk _ _ a H0 hB q none FrostSimState.empty
 
-omit [Fintype F] [Nonempty Salt] in
+omit [Fintype F] in
 /-- `frostKoaSimProg` makes at most `T + 1` external queries. -/
 public theorem isQueryBounded_frostKoaSimProg {T : ℕ}
     (params : Shamir.Params F Party) (I J : Finset Party) (hIJ : I ⊆ J)
@@ -407,13 +401,13 @@ public structure FrostSimInv (default : F) (answers0 : List F)
     queries[j]? = some x ∧ st.tbl x = some (answers0.getD j default)
 
 omit [Field F] [Fintype F] [Fintype Party] [DecidableEq Party] [AddCommGroup G] [Module F G]
-  [DecidableEq G] [Nonempty Salt] [DecidableEq Salt] [DecidableEq M] in
+  [DecidableEq G] [DecidableEq Salt] [DecidableEq M] in
 /-- `FrostSimState.empty` satisfies `FrostSimInv` against an empty query list. -/
 public theorem frostSimInv_empty (default : F) (answers0 : List F) :
     FrostSimInv (Party := Party) (G := G) (M := M) default answers0 [] FrostSimState.empty :=
   ⟨FrostSimState.wf_empty, rfl, fun _ _ h => by simp [FrostSimState.empty] at h⟩
 
-omit [Field F] [Fintype F] [AddCommGroup G] [Module F G] [Nonempty Salt] [DecidableEq Salt] in
+omit [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq Salt] in
 /-- Recording a fresh query answered by the next list entry preserves `FrostSimInv`. -/
 public theorem frostSimInv_step_fresh (default : F) (answers0 : List F)
     {queries : List (FrostROInput Party G M)} {st : FrostSimState Party G M F}
@@ -430,14 +424,15 @@ public theorem frostSimInv_step_fresh (default : F) (answers0 : List F)
     simp only [Function.update_self, Option.some.injEq] at hj
     subst hj
     refine ⟨?_, by simp⟩
-    rw [List.getElem?_append_right hinv.nextIdx_eq.symm.le, hinv.nextIdx_eq, Nat.sub_self]
+    rw [List.getElem?_append_right (Nat.le_of_eq hinv.nextIdx_eq.symm), hinv.nextIdx_eq,
+      Nat.sub_self]
     rfl
   · simp only [Function.update_of_ne heq] at hj ⊢
     obtain ⟨hqj, htj⟩ := hinv.idx_spec y j hj
     have hlt : j < queries.length := hinv.nextIdx_eq ▸ hinv.idx_lt y j hj
     exact ⟨by rwa [List.getElem?_append_left hlt], htj⟩
 
-omit [Field F] [Fintype F] [AddCommGroup G] [Module F G] [Nonempty Salt] [DecidableEq Salt] in
+omit [Field F] [Fintype F] [AddCommGroup G] [Module F G] [DecidableEq Salt] in
 /-- Programming a fresh signing session preserves `FrostSimInv`. -/
 public theorem frostSimInv_writeSession (default : F) (answers0 : List F)
     {queries : List (FrostROInput Party G M)} {st : FrostSimState Party G M F}

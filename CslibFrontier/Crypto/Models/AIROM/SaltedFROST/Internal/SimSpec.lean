@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimProg
+public import CslibFrontier.Languages.Probabilistic.Forking
+public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.SimSupport
 
 /-!
@@ -115,8 +117,8 @@ private theorem forge_spec (default : F) (answers : List F) (a : Salt)
     (hok : ∀ c, ok c = true → sig.z • g = sig.R + c • pk) {j : ℕ} {R : G} {z : F} {m' : M}
     {log' : List (FrostROInput Party G M)}
     (hmem : ((some j, (R, z, m')), log') ∈ (ProbOracleComp.runWith (answerAt default answers)
-      (simRunAdv a H0 (ProbOracleComp.query (a, .sig pk sig.R m)) st1 >>= fun p =>
-        pure (if ok p.1 then p.2.idx (.sig pk sig.R m) else none, (sig.R, sig.z, m)))
+      (simRunAdv a H0 (ProbOracleComp.query (a, .sig pk sig.R m)) st1 >>= fun (c, st2) =>
+        pure (if ok c then st2.idx (.sig pk sig.R m) else none, (sig.R, sig.z, m)))
       log1).support) :
     log'[j]? = some (.sig pk R m') ∧ z • g = R + answers.getD j default • pk := by
   rw [ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff] at hmem
@@ -126,8 +128,8 @@ private theorem forge_spec (default : F) (answers : List F) (a : Salt)
   cases hc : ok c
   · simp [hc] at hidx
   simp only [hc, ↓reduceIte] at hidx
-  obtain ⟨hq, htbl⟩ := (frostSimInv_of_mem_support default answers a H0 _ hinv1 h2).1.idx_spec
-    _ j hidx.symm
+  obtain ⟨hinv2, -⟩ := frostSimInv_of_mem_support default answers a H0 _ hinv1 h2
+  obtain ⟨hq, htbl⟩ := hinv2.idx_spec _ j hidx.symm
   have hcv := tbl_eq_of_mem_support_simRunAdv_query _ a H0 _ st1 h2
   rw [hcv, Option.some.injEq] at htbl
   exact ⟨hq, htbl ▸ hok c hc⟩
@@ -174,7 +176,7 @@ private theorem frostSimLoop_spec (default : F) (answers : List F)
     | forge m0 sig =>
       exact forge_spec default answers a H0 hinv1 g pk m0 sig
         (fun c => decide (m0 ∉ st1.log ∧ sig.salt = a ∧ sig.z • g = sig.R + c • pk))
-        (fun c hc => (of_decide_eq_true hc).2.2) h2
+        (fun c hc => match of_decide_eq_true hc with | ⟨_, _, hEq⟩ => hEq) h2
     | sign quorum m0 corruptCommits nextState =>
       cases rem with
       | zero => simp at h2

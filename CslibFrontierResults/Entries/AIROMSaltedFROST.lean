@@ -39,8 +39,10 @@ register_result "airom-salted-frost-defs" where
     H_sig(a, (pk, R, m)). Covers share verification completeness and uniqueness (g != 0), \
     share extraction from reused effective nonces, unconditional robustness for arbitrary Feldman \
     commitments, single-fault identifiable abort, exact coalition-independent verification \
-    correctness, adaptive q-signing-query EUF-CMA and key-only EUF-KOA experiments/games, and \
-    query bounds ((q + 1) * T + q * (|Party| + 1) + 1 and T + 1)."
+    correctness, single-round sequential q-signing-query EUF-CMA (corrupt commitments fixed \
+    before honest nonces are sampled, without concurrent Round-1/Round-2 interleaving) and \
+    key-only EUF-KOA experiments/games with master secret key sk uniform over F^* (nonzero \
+    scalars), and query bounds ((q + 1) * T + q * (|Party| + 1) + 1 and T + 1)."
 
 register_result "airom-salted-frost-zero-query" where
   title := "Unconditional zero-query (T = 0) BF-ROM bounds for salted FROST"
