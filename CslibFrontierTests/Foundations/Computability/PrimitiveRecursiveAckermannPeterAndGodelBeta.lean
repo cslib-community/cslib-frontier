@@ -18,11 +18,14 @@ Ordinary-`import` client checks covering:
    (`primrec_nat_factorial`, `primrecRel_nat_dvd`, `primrec₂_nat_gcd`, `primrecPred_nat_prime`,
    `primrec_nat_nth_prime`).
 2. Checks on Mathlib's `ack` (`ack 0..3`, `ack 4 0 = 13`, `ack 4 1 = 65533`), `prAckRow`,
-   `AckRowComp` level separation at `m = 1` with `m = 0` sharpness witness, and
-   `evalPR_lt_ack_sumVec`.
-3. Checks on `primrec₂_nat_beta`/`exists_nat_beta_eq_prefix`, `encodePRCode`, malformed-code
-   `none` fallbacks of `decodePRCode` across both non-recursive and recursive (`tag = 2, 3, 4`)
-   branches, `universalEvalPR`, and `no_primrec_universal_eval`.
+   the unary Ackermann-row composition closure `AckRowComp` (single-coordinate dependence,
+   non-expressibility of binary `+`, `m = 1` to `m = 0` collapse, level separation at `m = 1`,
+   and `m = 0` sharpness witness), and `evalPR_lt_ack_sumVec`.
+3. Checks on `primrec₂_nat_beta`/`exists_nat_beta_eq_prefix`, `encodePRCode` and
+   `Encodable (PRCode k)`, malformed-code `none` fallbacks of `decodePRCode` across both
+   non-recursive and recursive (`tag = 2, 3, 4`) branches, `universalEvalPRList`,
+   `computable_universalEvalPRList`, `universalEvalPR`, `computable₂_universalEvalPR`,
+   `no_primrec_universal_eval`, and `not_primrec₂_universalEvalPR`.
 4. Zero-`Real` and zero-`Complex` import closure (standard axioms are audited globally by
    `CslibFrontierTests/Axioms.lean`).
 -/
@@ -56,7 +59,7 @@ example :
   ⟨primrec₂_nat_gcd.comp primrec_nat_nth_prime primrec_nat_factorial,
    primrecPred_nat_prime.and (primrecRel_nat_dvd.comp .id primrec_nat_factorial)⟩
 
-/-! ### 2. `ack`, `prAckRow`, Grzegorczyk separation, and universal PR majorization -/
+/-! ### 2. `ack`, `prAckRow`, unary Ackermann-row compositions, and universal PR majorization -/
 
 example : ack 0 7 = 8 := by simp only [ack_zero]
 example : ack 1 5 = 7 := by simp only [ack_one]
@@ -82,7 +85,10 @@ example :
     (¬ ∃ c : AckRowComp 1 1, ∀ n : ℕ, evalAckRowComp c (fun _ => n) = ack 2 n) ∧
     (∃ c : AckRowComp 0 1, ∀ n : ℕ, evalAckRowComp c (fun _ => n) = ack 1 n) ∧
     (∀ n : ℕ, ack 1 n < (ack 0)^[3] n) ∧
-    (∃ m : ℕ, ∀ x : Fin 1 → ℕ, evalPR (prAckRow 2) x < ack m (∑ i, x i)) := by
+    (∃ m : ℕ, ∀ x : Fin 1 → ℕ, evalPR (prAckRow 2) x < ack m (∑ i, x i)) ∧
+    (¬ ∃ c : AckRowComp 3 2, ∀ x : Fin 2 → ℕ, evalAckRowComp c x = x 0 + x 1) ∧
+    (∃ c₀ : AckRowComp 0 1, ∀ x : Fin 1 → ℕ,
+      evalAckRowComp c₀ x = evalAckRowComp row1Double x) := by
   refine ⟨evalAckRowComp_le_iterate row1Double,
     evalAckRowComp_eventually_lt_ack_succ le_rfl row1Double,
     not_exists_evalAckRowComp_eq_ack_succ le_rfl,
@@ -90,7 +96,14 @@ example :
     fun n => by
       simp only [ack_one, Function.iterate_succ_apply', Function.iterate_zero_apply, ack_zero]
       omega,
-    evalPR_lt_ack_sumVec (prAckRow 2)⟩
+    evalPR_lt_ack_sumVec (prAckRow 2),
+    not_exists_evalAckRowComp_eq_add 3,
+    exists_evalAckRowComp_zero_of_one row1Double⟩
+
+example (c : AckRowComp 2 2) :
+    (∃ C : ℕ, ∀ x : Fin 2 → ℕ, evalAckRowComp c x = C) ∨
+    (∃ (i : Fin 2) (h : ℕ → ℕ), ∀ x : Fin 2 → ℕ, evalAckRowComp c x = h (x i)) :=
+  evalAckRowComp_const_or_unary c
 
 /-! ### 3. Gödel's `β`-function, `PRCode` Gödel numbering, and universal diagonalization -/
 
@@ -141,16 +154,29 @@ example :
     rw [decodePRCode.eq_def, decodePRCode.eq_def]
     decide
 
+example : Encodable.encode (PRCode.succ) = 1 ∧
+    Encodable.decode (α := PRCode 1) (Encodable.encode (PRCode.succ)) = some PRCode.succ :=
+  ⟨rfl, Encodable.encodek PRCode.succ⟩
+
 example : universalEvalPR 1 5 = 6 ∧ universalEvalPR 2 5 = 0 := by
   refine ⟨?_, ?_⟩ <;> (simp only [universalEvalPR]; rw [decodePRCode.eq_def]; decide)
 
 example :
     universalEvalPR (encodePRCode (prAckRow 1)) 5 = 7 ∧
     universalEvalPR (encodePRCode (prAckRow 3)) 2 = 29 ∧
+    universalEvalPRList 1 (encodePRCode (prAckRow 1)) [5] = some 7 ∧
+    Computable₂ (fun (k : ℕ) (exs : ℕ × List ℕ) => universalEvalPRList k exs.1 exs.2) ∧
+    Computable₂ universalEvalPR ∧
     ¬ Primrec₂ universalEvalPR ∧
     ¬ (∀ c : PRCode 1, ∃ e : ℕ, ∀ n : ℕ, e + n = evalPR c (fun _ => n)) :=
   ⟨by rw [universalEvalPR_encodePRCode, evalPR_prAckRow, ack_one],
    by rw [universalEvalPR_encodePRCode, evalPR_prAckRow, ack_three]; decide,
+   by simp only [universalEvalPRList, decodePRCode_encodePRCode, Option.map_some]
+      exact congrArg some <| by
+        simpa only [show (fun i : Fin 1 => ([5] : List ℕ).getD i.val 0) = fun _ => 5 from
+          funext fun i => (Fin.eq_zero i).symm ▸ rfl, ack_one] using evalPR_prAckRow 1 5,
+   computable_universalEvalPRList,
+   computable₂_universalEvalPR,
    not_primrec₂_universalEvalPR,
    fun h => no_primrec_universal_eval (· + ·) h Primrec.nat_add⟩
 
