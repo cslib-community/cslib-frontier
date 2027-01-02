@@ -82,7 +82,7 @@ In `Cslib.Crypto.Protocols.UC`:
   `eval_exec_ucTypedPush_reactiveRandOfDolevStrongBitOT_eq_of_univ`,
   `ucTypedPush_reactiveRandOfDolevStrongBitOT_concrete_of_syncBarrier_of_card_le`,
   `ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_of_syncBarrier_of_card_le`,
-  `ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_exact_of_syncBarrier_of_card_le`,
+  `ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_baseErr_of_syncBarrier_of_card_le`,
   `ucTypedPush_reactiveRandOfDolevStrongBitOT_hybrid_hop_of_syncBarrier_of_card_le`: dual-slot
   expansion, full-corruption exactness, concrete statistical, `Game.IndistinguishableWithin`, and
   coin-sharing hybrid-hop transfers.
@@ -304,7 +304,7 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_of_syncBarrier_of_card
 /-- Downward-closed `Game.IndistinguishableWithin` transfer into `ucTypedPushGame` with
 call-independent error `authGMWOfBitOTBaseErr` (retained synchronous barriers, threshold
 `Cset.card ≤ t ∨ Cset = Finset.univ`). -/
-theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_exact_of_syncBarrier_of_card_le
+theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_baseErr_of_syncBarrier_of_card_le
     {fuel₁ fuel₂ : ℕ → List Bool → ℕ}
     (hsuff : ∀ κ r test, Within κ r test →
       (test.corrupted.card ≤ t ∨ test.corrupted = Finset.univ) ∧

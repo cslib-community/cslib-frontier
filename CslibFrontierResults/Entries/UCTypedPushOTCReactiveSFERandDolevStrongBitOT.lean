@@ -55,9 +55,6 @@ register_result "uc-typedpush-otc-reactivesfe-rand-ds-bitot-sharpness" where
   original := true
   sources := []
   theorems := [
-    not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empty,
-    not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one,
-    not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_sendOpen,
     not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire,
     not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_pred,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_univ_probe_threshold,
@@ -97,7 +94,7 @@ register_result "uc-typedpush-otc-reactivesfe-rand-ds-bitot" where
     eval_exec_ucTypedPush_reactiveRandOfDolevStrongBitOT_eq_of_univ,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_concrete_of_syncBarrier_of_card_le,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_of_syncBarrier_of_card_le,
-    ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_exact_of_syncBarrier_of_card_le,
+    ucTypedPush_reactiveRandOfDolevStrongBitOT_indist_baseErr_of_syncBarrier_of_card_le,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_hybrid_hop_of_syncBarrier_of_card_le,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_callSource_of_syncBarrier_of_card_le,
     ucTypedPush_reactiveRandOfDolevStrongBitOT_source_of_syncBarrier_of_card_le,

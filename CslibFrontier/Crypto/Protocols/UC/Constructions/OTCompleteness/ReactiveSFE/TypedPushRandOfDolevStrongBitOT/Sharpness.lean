@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.ReactiveSFE.TypedPushRandOfDolevStrongBitOT.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
+import Batteries.Data.Vector.Lemmas
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -49,12 +51,10 @@ premise, all `t : ℕ`, fixed constant `n`, single session, static corruption, e
 ## Main results
 
 In `Cslib.Crypto.Protocols.UC`:
-* `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empty`,
-  `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one`,
-  `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_sendOpen`,
-  `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire`,
-  `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_pred`: pre-state sharpness across all
-  non-full-corruption regimes.
+* `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_pred`: unified pre-state sharpness
+  across all non-full-corruption regimes.
+* `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire`: the `Cset.card` refutation
+  at `finalizeWire`, independent of `cfg.wOut κ` (including `cfg.wOut κ = 0`).
 * `ucTypedPush_reactiveRandOfDolevStrongBitOT_univ_probe_threshold`,
   `ucTypedPush_reactiveRandOfDolevStrongBitOT_repeat_real_sharpness`,
   `ucTypedPush_reactiveRandOfDolevStrongBitOT_repeat_ideal_sharpness`,
@@ -136,44 +136,6 @@ private theorem peel_honest_query {n : ℕ} {α : Type} {cfg : ReactiveSFEParams
   rw [HonestRun, heq] at h
   exact OracleComp.IsCostBounded.liftBind_iff.mp h
 
-private theorem peel_foldlM_corrupt {n c : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
-    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
-    (step : Fin n → OracleComp spec Unit)
-    (hstep : ∀ j ∈ Cset, ∀ (k : Unit → OracleComp spec α) b,
-      P (step j >>= k) b → c ≤ b ∧ P (k ()) (b - c))
-    (k : Unit → OracleComp spec α) {b : ℕ}
-    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
-      b) : Cset.card * c ≤ b ∧ P (k ()) (b - Cset.card * c) := by
-  have hcnt : (List.finRange n).countP (fun x => decide (x ∈ Cset)) = Cset.card := by
-    rw [List.countP_eq_length_filter,
-      ← List.toFinset_card_of_nodup ((List.nodup_finRange n).filter _)]
-    exact congrArg Finset.card (Finset.ext fun x => by simp)
-  suffices haux : ∀ (l : List (Fin n)) {m : ℕ},
-      P (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k) m →
-      l.countP (fun x => decide (x ∈ Cset)) * c ≤ m ∧
-        P (k ()) (m - l.countP (fun x => decide (x ∈ Cset)) * c) from hcnt ▸ haux _ h
-  intro l
-  induction l with
-  | nil => exact fun hm => ⟨by simp, by simpa using hm⟩
-  | cons j l ih =>
-    intro m hm
-    simp only [List.foldlM_cons, List.countP_cons] at hm ⊢
-    by_cases hj : j ∈ Cset
-    · simp only [hj, ↓reduceIte, decide_true, bind_assoc, Nat.add_one_mul] at hm ⊢
-      obtain ⟨hc, hm'⟩ := hstep j hj _ m hm
-      obtain ⟨hl, hk⟩ := ih hm'
-      exact ⟨by omega, by simpa only [Nat.sub_sub, Nat.add_comm c] using hk⟩
-    · simp only [hj, ↓reduceIte, decide_false, pure_bind] at hm ⊢
-      exact ih hm
-
-private theorem foldl_const {α β : Type} {f : α → β → α} {a : α} (l : List β)
-    (hf : ∀ x ∈ l, f a x = a) : l.foldl f a = a := by
-  induction l with
-  | nil => rfl
-  | cons x l ih =>
-    rw [List.foldl_cons, hf x List.mem_cons_self]
-    exact ih fun y hy => hf y (List.mem_cons_of_mem x hy)
-
 private theorem exists_add_two_of_proper {n : ℕ} {Cset : Finset (Fin n)}
     (hne0 : Cset.Nonempty) (hneU : Cset ≠ Finset.univ) :
     (Finset.univ \ Cset).Nonempty ∧ ∃ m, n = m + 2 := by
@@ -184,15 +146,11 @@ private theorem exists_add_two_of_proper {n : ℕ} {Cset : Finset (Fin n)}
   have : r.val ≠ u.val := fun he => (Finset.mem_sdiff.mp hu).2 (Fin.ext he ▸ hr)
   exact ⟨hH, n - 2, by omega⟩
 
-private theorem vector_get_ofFn {n : ℕ} {α : Type} (f : Fin n → α) (i : Fin n) :
-    (Vector.ofFn f).get i = f i :=
-  Vector.getElem_ofFn i.isLt
-
 private theorem setRow_getD_self {n : ℕ} {α : Type} {l : List (Fin n → α)} {w : ℕ}
     (hw : w < l.length) (row d : Fin n → α) (i : Fin n) :
     (DenseAuthState.setRow l w row).getD w d i = row i := by
   simp only [DenseAuthState.setRow, List.getD_eq_getElem?_getD, List.getElem?_set_self hw,
-    Option.getD_some, vector_get_ofFn]
+    Option.getD_some, Vector.get_ofFn]
 
 private theorem stride_le_cap {n : ℕ} {cfg : ReactiveSFEParams} {wRand : ℕ → ℕ}
     (C : ReactiveSFECircuitFamily n (reactiveRandDetCfg cfg wRand)) {κ : ℕ}
@@ -399,9 +357,8 @@ private theorem peel_forCorrupt_noop {n : ℕ} {α : Type} {cfg : ReactiveSFEPar
     (k : Unit → ProbOracleComp (IdealNetSpec n) α)
     (h : SimRun cfg wRand C κ Cset (forCorrupt Cset f >>= k) sD b) :
     SimRun cfg wRand C κ Cset (k ()) sD b := by
-  have hres := peel_foldlM_corrupt (c := 0) Cset
-    (fun p m => SimRun cfg wRand C κ Cset p sD m) _ (fun j hj k' m hm => by
-      refine ⟨Nat.zero_le _, ?_⟩
+  exact peel_foldlM_corrupt (b := 0) Cset (fun p _ => SimRun cfg wRand C κ Cset p sD b) _
+    (fun j hj k' _ hm => by
       obtain ⟨hneq, hsi⟩ := hf j hj
       dsimp only [SimRun, runBoth, AuthGMWSim.qIdealParty] at hm ⊢
       rw [bind_assoc, bind_assoc, runFrom_reactive_query_bind] at hm
@@ -412,7 +369,6 @@ private theorem peel_forCorrupt_noop {n : ℕ} {α : Type} {cfg : ReactiveSFEPar
       | _ =>
         simp only [hsi, pure_bind, subReply] at hm
         exact hm) k h
-  simpa only [Nat.mul_zero, Nat.sub_zero] using hres.2
 
 private theorem peel_deliverOpen_witness {n : ℕ} {α : Type} {cfg : ReactiveSFEParams}
     {wRand : ℕ → ℕ} {C : ReactiveSFECircuitFamily n (reactiveRandDetCfg cfg wRand)}
@@ -447,7 +403,7 @@ private theorem peel_deliverOpen_witness {n : ℕ} {α : Type} {cfg : ReactiveSF
     List.all_eq_true.mpr fun j _ => by
       dsimp only [s₁, reactiveSFESyncWire]
       rw [setRow_getD_self (by simp [sD, witnessDense, hw])]
-      simp only [vector_get_ofFn, List.contains_iff_mem.mpr hmem]
+      simp only [Vector.get_ofFn, List.contains_iff_mem.mpr hmem]
       split_ifs <;> simp [sD, witnessDense, hw]
   have hsb : s₁.stepBackdoor M (.deliverOpen w r) = (.ack, { s₁ with opened := opd' }) := by
     have hws : s₁.wires.getD w none = some false := by
@@ -479,7 +435,7 @@ private theorem peel_deliverOpen_witness {n : ℕ} {α : Type} {cfg : ReactiveSF
 /-- At `n = 1` and `Cset = ∅`, `reactiveRandSimOfDolevStrongBitOTExtBound ∅ = 3` is sharp over
 arbitrary simulator pre-states whenever `0 < cfg.maxRounds κ`: `startOpen 0 0 0` triggers two
 direct `AuthGMWBCRelay.peekSim` polls plus one `queryOpen` poll in `simStartOpenWord`. -/
-theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empty (t : ℕ)
+private theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empty (t : ℕ)
     (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
     (C : ReactiveSFECircuitFamily 1 (reactiveRandDetCfg cfg wRand)) {κ : ℕ}
     (hR : 0 < cfg.maxRounds κ) :
@@ -532,12 +488,11 @@ private theorem pairReply_witnessHM_open {n : ℕ} {i j : Fin n} (hne : i ≠ j)
 /-- For every `n ≥ 2` and `Cset = ∅`, `reactiveRandSimOfDolevStrongBitOTExtBound ∅ = 2` is sharp
 over arbitrary simulator pre-states whenever `0 < cfg.maxRounds κ`: `finalizeOpen` on round `0`'s
 zero barrier polls `fReactiveRandSFE` and delivers party `0`'s output. -/
-theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one {n : ℕ} (hn : 2 ≤ n)
+private theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one {m : ℕ}
     (t : ℕ) (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
-    (C : ReactiveSFECircuitFamily n (reactiveRandDetCfg cfg wRand)) {κ : ℕ}
+    (C : ReactiveSFECircuitFamily (m + 2) (reactiveRandDetCfg cfg wRand)) {κ : ℕ}
     (hR : 0 < cfg.maxRounds κ) :
-    ¬ (reactiveRandSimOfDolevStrongBitOT n t cfg wRand C κ ∅).IsExtQueryBounded 1 := by
-  obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
+    ¬ (reactiveRandSimOfDolevStrongBitOT (m + 2) t cfg wRand C κ ∅).IsExtQueryBounded 1 := by
   intro h
   let mIn := cfg.wState κ + (m + 2) * (cfg.wIn κ + wRand κ)
   let M := reactiveSFECap (m + 2) (reactiveRandDetCfg cfg wRand) C κ
@@ -549,7 +504,8 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one {n : �
   let mId := mpGMWMulId κ w (.pad 0)
   let ids := mpGMWPairLinOpen κ w 0
   have hcol : collectPeerOpenWord κ w (fun _ : Fin (pairCount (m + 2)) => witnessHM mId ids) 0 =
-      some false := foldl_const _ fun j _ => by
+      some false := List.foldlRecOn (motive := (· = some false)) _ _ rfl fun _ hb j _ => by
+    subst hb
     by_cases hj : (0 : Fin (m + 2)) ≠ j
     · have hr0 : pairRoleOf (0 : Fin (m + 2)) j = 0 :=
         ite_eq_left (Nat.pos_of_ne_zero fun hz => hj (Fin.ext hz.symm))
@@ -589,28 +545,23 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one {n : �
     (by simp [opd, List.getD_eq_getElem?_getD, hw]) (.inr hall) f h2).1 (by omega)
 
 private theorem exists_sendOpen_bc {m : ℕ} (cap : ℕ → ℕ) {κ w : ℕ} (hw : w < cap κ)
-    {Cset : Finset (Fin (m + 2))} (hH0 : (Finset.univ \ Cset).Nonempty) {r} (hr : r ∈ Cset) :
+    {Cset : Finset (Fin (m + 2))} (hneU : Cset ≠ Finset.univ) {r} (hr : r ∈ Cset) :
     ∃ h₀ sBC f, ((authGMWSimWordOfBC (m + 2) cap κ Cset).handle
         (.inr (.outer (.step (.sendOpen h₀ w r))))).run sBC =
       forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
         AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
           AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
-  let h₀ := (Finset.univ \ Cset).min' hH0
-  have hh₀ : h₀ ∉ Cset := (Finset.mem_sdiff.mp (Finset.min'_mem _ hH0)).2
-  have hne : h₀ ≠ r := fun he => hh₀ (he ▸ hr)
+  obtain ⟨h₀, sAG, hh₀, hor, f, hf⟩ := exists_sendOpen_witness_sim κ (cap κ) w hw hr hneU
   let pub : PubState (m + 2) := { openReady := (List.finRange _).map (·, w, r) }
   have hallO : allOpenStarted pub w r = true := by simp [allOpenStarted, pub]
-  let mId := mpGMWMulId κ w (.pad (pairRoleOf r h₀))
   let sR₀ : (authGMWBCRelay _ cap κ Cset).State := { bc := .init 0 0 Cset, view := fun _ => pub }
   let A := authGMWSimWord (m + 2) cap κ Cset
-  let sA : A.State := { init (m + 2) κ (cap κ) Cset with
-    st := { party := fun _ => { openSt := { openStarted := [(w, r)] } }, pub }
-    hm := fun _ => witnessHM mId [] }
+  let sA : A.State := sAG
   let ack : AuthGMWBCRealR (m + 2) := .inr (.inl .ack)
   have hsync : A.runFrom (relaySyncPeers Cset fun j => .startOpen j w r) sA = pure ((), sA) := by
     have hs j (hj : j ∈ Cset) :
         (A.handle (.inr (.outer (.startOpen j w r)))).run sA = pure (.inr (.inl .ack), sA) := by
-      simp [A, sA, pub, authGMWSimWord, handleWord, simNetWord, simStartOpenWord, StateT.run, hj]
+      simp [A, sA, authGMWSimWord, handleWord, simNetWord, simStartOpenWord, StateT.run, hj, hor j]
     dsimp only [relaySyncPeers]
     induction (List.finRange (m + 2)) with
     | nil => rfl
@@ -631,12 +582,9 @@ private theorem exists_sendOpen_bc {m : ℕ} (cap : ℕ → ℕ) {κ w : ℕ} (h
   rw [hrel]
   simp only [Machine.runFrom_bind, hsync, pure_bind, Machine.runFrom_query, Machine.runFrom_pure,
     map_eq_pure_bind, bind_assoc]
-  dsimp only [A, sA, authGMWSimWord, handleWord, simNetWord, simSendOpenWord, StateT.run]
-  rw [ite_eq_left hne, ite_eq_right hh₀]
-  simp only [decide_eq_true hw, Bool.not_false, List.contains_cons, beq_self_eq_true, Bool.true_or,
-    List.contains_nil, hallO, Bool.and_self, ↓reduceIte, pairReply_witnessHM_mul hne mId [],
-    show isPivot Cset h₀ = true by simp [isPivot, pivot?, hH0, h₀], hr, map_eq_pure_bind,
-    bind_assoc, pure_bind, mId]
+  dsimp only [A, sA, authGMWSimWord, handleWord, StateT.run]
+  rw [hf]
+  simp only [map_eq_pure_bind, bind_assoc, pure_bind]
   exact ⟨_, rfl⟩
 
 section ProperPreState
@@ -648,11 +596,11 @@ variable {n : ℕ} (t : ℕ) (cfg : ReactiveSFEParams) (wRand : ℕ → ℕ)
 `reactiveRandSimOfDolevStrongBitOT` is not `2`-external-query-bounded over arbitrary simulator
 pre-states: `sendOpen` from the honest pivot to `r ∈ Cset` on `r`'s first round-`0` output wire
 issues `1` status poll, `1` delivery, and `1` `queryOpen` read (`3` external queries). -/
-theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_sendOpen
+private theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_sendOpen
     (hR : 0 < cfg.maxRounds κ) (hwOut : 0 < cfg.wOut κ)
     {Cset : Finset (Fin n)} (hne0 : Cset.Nonempty) (hneU : Cset ≠ Finset.univ) :
     ¬ (reactiveRandSimOfDolevStrongBitOT n t cfg wRand C κ Cset).IsExtQueryBounded 2 := by
-  obtain ⟨⟨hH0, m, rfl⟩, r, hr⟩ := And.intro (exists_add_two_of_proper hne0 hneU) hne0
+  obtain ⟨⟨-, m, rfl⟩, r, hr⟩ := And.intro (exists_add_two_of_proper hne0 hneU) hne0
   intro h
   let mIn := cfg.wState κ + (m + 2) * (cfg.wIn κ + wRand κ)
   let cap := reactiveSFECap (m + 2) (reactiveRandDetCfg cfg wRand) C
@@ -663,7 +611,7 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_sendOpen
   have hwS : w < gmwCodeCap 1 mIn (C κ).code := by
     simpa [reactiveSFECodeStride, mIn] using (reactiveSFERoundOpenWires_bounds _ 0 r hmem).2
   have hw : w < cap κ := hwS.trans_le (stride_le_cap C hR)
-  obtain ⟨h₀, sBC, f, hf⟩ := exists_sendOpen_bc cap hw hH0 hr
+  obtain ⟨h₀, sBC, f, hf⟩ := exists_sendOpen_bc cap hw hneU hr
   let sD : DenseAuthState (m + 2) := witnessDense (cap κ) (.replicate (cap κ) (some false)) none
     (.replicate (cap κ) fun _ => false) true
   have hsD : sD.Valid (cap κ) := witnessDense_valid _ (by simp) (by simp) (by simp) true
@@ -707,7 +655,8 @@ private theorem exists_canFinalizeWord_xor {n κ M w b : ℕ} (hb : b < M) (hw :
     | cons k l ih =>
       simp only [List.map_cons, List.lookup_cons]
       split <;> first | rfl | exact ih ((List.mem_cons.mp hj).resolve_left fun he => by simp_all)
-  refine ⟨s, foldl_const _ fun i _ => ?_⟩
+  refine ⟨s, List.foldlRecOn (motive := (· = true)) _ _ rfl fun _ hb i _ => ?_⟩
+  subst hb
   by_cases hi : i ∈ Cset
   · simp [partyCanFinalizeWord, hi]
   · have hwc : (s.st.party i).wireCmdAt M w = some (.gate (.xor b b)) := by
@@ -716,7 +665,8 @@ private theorem exists_canFinalizeWord_xor {n κ M w b : ℕ} (hb : b < M) (hw :
     simp only [s, wireOpAsAnd, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
       decide_eq_true hw, Bool.not_false, List.contains_nil, List.lookup_cons, beq_self_eq_true,
       Option.isSome_some, decide_true, Bool.and_self, allPeersWord]
-    refine foldl_const _ fun j _ => ?_
+    refine List.foldlRecOn (motive := (· = true)) _ _ rfl fun _ hb j _ => ?_
+    subst hb
     by_cases hij : i = j <;>
       simp [hij, checkPeerWireWord, allSyncVerified, wireOpAsInput, wireOpAsAnd, mhReplyWord,
         show mpGMWGateOpen κ j w (.gate (.xor b b)) = some (ids, false) from rfl,
@@ -778,7 +728,7 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire
     show decide (w = gmwZeroBarrier 1 mIn) = true from decide_eq_true rfl, Option.isNone_none,
     Option.isSome_some, Bool.and_self, Bool.and_self, ite_eq_left rfl, reactiveSFEFlushCorrupt,
     bind_assoc] at h3
-  have hle := (peel_foldlM_corrupt (c := 1) Cset (HonestRun cfg wRand κ Cset) _ (fun _ _ _ _ hm =>
+  have hle := (peel_foldlM_corrupt_le Cset (HonestRun cfg wRand κ Cset) _ (fun _ _ _ _ hm =>
     let hp := peel_honest_query (by simpa only [bind_assoc, pure_bind] using hm)
     ⟨hp.1, hp.2 (.inl none)⟩) _ h3).1
   omega
@@ -787,7 +737,19 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire
 `t`, proper `Cset ≠ Finset.univ`, and `κ` with `0 < cfg.maxRounds κ` (and `0 < cfg.wOut κ` when
 `Cset.card = 1`), `reactiveRandSimOfDolevStrongBitOT` fails to be
 `(reactiveRandSimOfDolevStrongBitOTExtBound Cset - 1)`-external-query-bounded over arbitrary
-simulator pre-states. (At `Cset = Finset.univ`, the bound is `0`.) -/
+simulator pre-states. (At `Cset = Finset.univ`, the bound is `0`.)
+
+Proof-length rationale (combined private chain over `100L`, each single-use regime witness
+`≤ 50L`):
+- **Route:** split on `Cset` into the four disjoint non-full-corruption regimes and refute each with
+  its own simulator pre-state: `startOpen 0 0 0` at `n = 1, Cset = ∅`; `finalizeOpen` on round `0`'s
+  zero barrier at `n ≥ 2, Cset = ∅`; `sendOpen` on `r`'s first round-`0` output wire at
+  `Cset.card = 1`; and the public `finalizeWire` companion at `Cset.card ≥ 2`.
+- **Facts:** `honest_outer_of_isExtQueryBounded`, `simRun_relay_step`, `peel_forCorrupt_noop`,
+  `peel_deliverOpen_witness`, `peel_honest_query`, `exists_sendOpen_witness_sim`, and
+  `not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_finalizeWire`.
+- **Tactics:** shared query-peeling helpers do the per-query accounting; the regimes trigger
+  distinct simulator commands on distinct pre-states, so no common lemma extracts further. -/
 theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_pred
     (hR : 0 < cfg.maxRounds κ) {Cset : Finset (Fin n)} (hneU : Cset ≠ Finset.univ)
     (hwOut : Cset.card = 1 → 0 < cfg.wOut κ) :
@@ -798,8 +760,7 @@ theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_pred
   · rcases n with _ | _ | m
     · exact (hneU (Finset.eq_univ_of_forall fun i => i.elim0)).elim
     · exact not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empty t cfg wRand C hR
-    · simpa using not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one
-        (by omega) t cfg wRand C hR
+    · simpa using not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_empty_one t cfg wRand C hR
   · obtain ⟨_, m, hm⟩ := exists_add_two_of_proper hne0 hneU
     have hn1 : n ≠ 1 := by omega
     simp only [hn1, hne0.ne_empty, ↓reduceIte]
@@ -822,18 +783,6 @@ private theorem adv_exec_of_pure {e₁ e₂ : PortSig} {n₁ n₂ : PushRole →
     Game.advantage (TypedPush.exec S₁ z f₁).eval (TypedPush.exec S₂ z f₂).eval =
       if o₁.getD false = o₂.getD false then 0 else 1 :=
   advantage_typedPushGame_of_eval_run_eq_pure h₁ h₂
-
-private theorem ucTypedPushSystem_congr_adv {n : ℕ} {In Out NQ NR AQ AR : Type}
-    (π : Protocol n In Out NQ NR) {A₁ A₂ : ExecAdversary n In Out NQ NR AQ AR}
-    (Cset : Finset (Fin n)) (Z : Environment n In Out AQ AR) (κ : ℕ)
-    (h : A₁ κ Cset = A₂ κ Cset) :
-    ucTypedPushSystem π A₁ Cset Z κ = ucTypedPushSystem π A₂ Cset Z κ := by
-  have hmk (A : ExecAdversary n In Out NQ NR AQ AR) :
-      ucAdvComp A κ Cset = ucAdvComp (fun _ _ => A κ Cset) κ Cset :=
-    congrArg (PushComponent.mk _ _) (funext fun ⟨p, _⟩ => funext fun st => by
-      cases p <;> cases st <;> rfl)
-  exact congrArg (fun c => execSystem _ c _) <| (hmk A₁).trans <|
-    (congrArg (fun M => ucAdvComp (fun _ _ => M) κ Cset) h).trans (hmk A₂).symm
 
 section FuelThresholds
 
@@ -907,11 +856,13 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_repeat_real_sharpness
     by_cases hC : Cset = Finset.univ
     · rw [show ideal = ucTypedPushSystem (fReactiveRandSFE n cfg wRand F).toProtocol
         (localSim (reactiveRandProtocolOfDolevStrongBitOT n t cfg wRand C)) Cset
-        (repeatPushProbeEnv q bZ) κ from ucTypedPushSystem_congr_adv _ Cset _ κ (ite_eq_left hC)]
+        (repeatPushProbeEnv q bZ) κ from
+          ucTypedPushSystem_adv_congr _ _ _ Cset _ κ (ite_eq_left hC)]
       exact eval_run_repeatPushProbeEnv_of_reply _ _ Cset q κ z bZ fun ⟨⟨⟩, _, _⟩ => ⟨_, _, rfl⟩
     · rw [show ideal = ucTypedPushSystem (fReactiveRandSFE n cfg wRand F).toProtocol
         (HonestSimOfDS t cfg wRand C) Cset
-        (repeatPushProbeEnv q bZ) κ from ucTypedPushSystem_congr_adv _ Cset _ κ (ite_eq_right hC)]
+        (repeatPushProbeEnv q bZ) κ from
+          ucTypedPushSystem_adv_congr _ _ _ Cset _ κ (ite_eq_right hC)]
       exact eval_run_repeatPushProbeEnv_of_reply _ _ Cset q κ z bZ fun ⟨⟨_, _⟩, ⟨⟩⟩ => ⟨_, _, rfl⟩
   refine ⟨hI.1, hI.2, fun f₁ f₂ hf₂ => ?_⟩
   split_ifs with hf₁
@@ -942,7 +893,7 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_repeat_ideal_sharpness
       (∀ f, ucPullBridgeFuel bZ 1 ≤ f → (TypedPush.run ideal z f).eval = PMF.pure (some true)) := by
     rw [show ideal = ucTypedPushSystem (fReactiveRandSFE n cfg wRand F).toProtocol
       (HonestSimOfDS t cfg wRand C) Cset
-      (repeatPushProbeEnv q bZ) κ from ucTypedPushSystem_congr_adv _ Cset _ κ (ite_eq_right hC)]
+      (repeatPushProbeEnv q bZ) κ from ucTypedPushSystem_adv_congr _ _ _ Cset _ κ (ite_eq_right hC)]
     exact eval_run_repeatPushProbeEnv_of_forward _ _ Cset q κ z bZ (fun _ _ => True)
       (fun _ _ _ _ => trivial) fun ⟨sM, ⟨⟩⟩ _ _ =>
         ⟨.inr (.query 0), fun _ => pure (.inr (.inl ()), (sM, PUnit.unit)), rfl,
@@ -1032,7 +983,7 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_one_startOpen_threshold
   have hi (rem : ℕ) (v : Option Bool) (hv : (rem = 0 ∧ v = none) ∨ (rem = 1 ∧ v = some true)) :
       (TypedPush.run ideal z (rem + 6)).eval = PMF.pure v := by
     rw [show ideal = ucTypedPushSystem P S ∅ (pushProbeEnv q) κ from
-      ucTypedPushSystem_congr_adv _ ∅ _ κ hSeq]
+      ucTypedPushSystem_adv_congr _ _ _ ∅ _ κ hSeq]
     refine eval_run_ucTypedPushSystem_eq_pure_of_init fun sA hsA sP _ => ?_
     obtain ⟨sT, sS, hsAeq⟩ := reactiveRandOfDolevStrongBitOT_honest_init_one t cfg wRand C κ hsA
     have ha := (reactiveRandOfDolevStrongBitOT_honest_handle_outer t cfg wRand C κ ∅
