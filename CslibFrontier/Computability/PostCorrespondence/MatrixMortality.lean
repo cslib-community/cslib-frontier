@@ -1,17 +1,17 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Phillipp Schoppmann, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.MatrixMortality.Basic
 public import CslibFrontier.Computability.PostCorrespondence.Basic
 public import CslibFrontier.Foundations.Data.Matrix.Primcodable
 public import Mathlib.Computability.Halting
 public import Mathlib.Data.Nat.Digits.Defs
-public import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
 import CslibFrontier.Computability.PostCorrespondence.Undecidable
 import CslibFrontier.Foundations.Data.Fin.Primrec
 import CslibFrontier.Foundations.Data.Int.Primrec
@@ -19,16 +19,17 @@ import CslibFrontier.Foundations.Data.Int.Primrec
 /-!
 # Undecidability of the mortality problem for integer matrices
 
-A finite list `S` of square matrices is *mortal* when some nonempty product of matrices of `S`,
-repetitions allowed, is the zero matrix. Mortality of `3 × 3` integer matrices is undecidable
-[Paterson1970]. The proof here is a many-one reduction from Post's correspondence problem (PCP) over
-`Bool`.
+A finite list `S` of square matrices is *mortal* (`Cslib.MatrixMortality.IsMortal`) when some
+nonempty product of matrices of `S`, repetitions allowed, is the zero matrix. Mortality of `3 × 3`
+integer matrices is undecidable [Paterson1970]. The proof here is a many-one reduction from Post's
+correspondence problem (PCP) over `Bool`.
 
 A pair of words `(u, v)` becomes the upper triangular matrix with diagonal `3^|u|, 3^|v|, 1` and
 last column `σ(u), σ(v), 1`, where `σ` reads a word as a base-3 numeral with digits `1` and `2`.
 These matrices multiply as the pairs concatenate (`pairMatrix_mul_pairMatrix`). A second family of
 matrices, of rank one, tests for a match: a product that starts and ends with such a matrix has a
 scalar factor `σ(u) - σ(v)`, where `u` and `v` are the two concatenations, and `σ` is injective.
+The rank-one conversion `isMortal_append_map_vecMulVec_iff` shows that no other product is zero.
 The first domino of a match is part of the rank-one matrix, so the empty sequence of dominoes is
 never tested.
 
@@ -39,7 +40,6 @@ the first list has one element, so an instance with `m` dominoes after the start
 
 ## Main definitions
 
-* `Cslib.MatrixMortality.IsMortal`: mortality of a finite list in a monoid with zero.
 * `Cslib.MatrixMortality.mortalityMatrices`: the `3 × 3` integer matrices of a PCP instance.
 
 ## Main results
@@ -53,9 +53,17 @@ the first list has one element, so an instance with `m` dominoes after the start
 * `Cslib.MatrixMortality.computablePred_isMortal_one`: mortality of `1 × 1` integer matrices is
   decidable.
 
+Mortality of `2 × 2` integer matrices is also undecidable [AnthropicCryptoNotes2026MatrixMortality,
+QuartzShevchenkoDeSterckLiu2026], by reductions from machines with two counters rather than from
+PCP. That theorem is not proved here (#26479).
+
 ## References
 
 * [M. S. Paterson, *Unsolvability in 3 × 3 matrices*][Paterson1970]
+* [Anthropic, *Mortality of 2 × 2 integer matrices is undecidable*, crypto-notes note
+  000191][AnthropicCryptoNotes2026MatrixMortality]
+* [T. Quartz, I. O. Shevchenko, H. De Sterck and J. Liu, *Mortality is undecidable for 2 × 2
+  integer matrices*][QuartzShevchenkoDeSterckLiu2026]
 -/
 
 public section
@@ -63,102 +71,6 @@ public section
 namespace Cslib.MatrixMortality
 
 open PostCorrespondence
-
-/-! ### Mortality -/
-
-section Mortality
-
-variable {M₀ M₁ : Type*} [MonoidWithZero M₀] [MonoidWithZero M₁]
-
-/-- A finite list `S` of elements of a monoid with zero, such as square matrices, is mortal when
-some nonempty product of elements of `S`, repetitions allowed, is zero. -/
-@[expose] def IsMortal (S : List M₀) : Prop :=
-  ∃ ms : List M₀, ms ≠ [] ∧ (∀ M ∈ ms, M ∈ S) ∧ ms.prod = 0
-
-theorem not_isMortal_nil : ¬IsMortal ([] : List M₀) := by
-  rintro ⟨ms, hne, hmem, -⟩
-  obtain ⟨M, hM⟩ := List.exists_mem_of_ne_nil ms hne
-  exact List.not_mem_nil (hmem M hM)
-
-theorem isMortal_of_zero_mem {S : List M₀} (h : 0 ∈ S) : IsMortal S :=
-  ⟨[0], List.cons_ne_nil _ _, by simpa using h, List.prod_singleton⟩
-
-private theorem zero_mem_of_prod_eq_zero [NoZeroDivisors M₀] :
-    ∀ {ms : List M₀}, ms ≠ [] → ms.prod = 0 → 0 ∈ ms
-  | [], hne, _ => absurd rfl hne
-  | [M], _, h => by simpa using h.symm
-  | M :: N :: ms, _, h => by
-    rw [List.prod_cons] at h
-    rcases eq_zero_or_eq_zero_of_mul_eq_zero h with rfl | h'
-    · exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (zero_mem_of_prod_eq_zero (List.cons_ne_nil N ms) h')
-
-/-- Without zero divisors, only the zero element itself makes a list mortal. -/
-theorem isMortal_iff_zero_mem [NoZeroDivisors M₀] {S : List M₀} :
-    IsMortal S ↔ 0 ∈ S :=
-  ⟨fun ⟨_, hne, hmem, h⟩ => hmem 0 (zero_mem_of_prod_eq_zero hne h), isMortal_of_zero_mem⟩
-
-/-- Unless `1 = 0`, mortality says that zero lies in the submonoid generated by the list. -/
-theorem isMortal_iff_zero_mem_closure [Nontrivial M₀] {S : List M₀} :
-    IsMortal S ↔ (0 : M₀) ∈ Submonoid.closure {M | M ∈ S} := by
-  constructor
-  · rintro ⟨ms, -, hmem, h⟩
-    exact h ▸ Submonoid.list_prod_mem _ fun M hM => Submonoid.subset_closure (hmem M hM)
-  · intro h
-    obtain ⟨ms, hmem, hprod⟩ := Submonoid.exists_list_of_mem_closure h
-    refine ⟨ms, ?_, hmem, hprod⟩
-    rintro rfl
-    exact one_ne_zero hprod
-
-private theorem map_list_prod_of_ne_nil (f : M₀ →ₙ* M₁) :
-    ∀ {ms : List M₀}, ms ≠ [] → f ms.prod = (ms.map f).prod
-  | [], hne => absurd rfl hne
-  | [_], _ => by simp
-  | M :: N :: ms, _ => by
-    rw [List.prod_cons, map_mul, map_list_prod_of_ne_nil f (List.cons_ne_nil N ms)]
-    simp only [List.map_cons, List.prod_cons]
-
-omit [MonoidWithZero M₀] [MonoidWithZero M₁] in
-private theorem exists_preimages {f : M₀ → M₁} {S : List M₀} :
-    ∀ {ms : List M₁}, ms ≠ [] → (∀ M ∈ ms, M ∈ S.map f) →
-      ∃ ls : List M₀, ls ≠ [] ∧ (∀ A ∈ ls, A ∈ S) ∧ ls.map f = ms
-  | [], hne, _ => absurd rfl hne
-  | [M], _, hmem => by
-    obtain ⟨A, hA, rfl⟩ := List.mem_map.mp (hmem M List.mem_cons_self)
-    exact ⟨[A], List.cons_ne_nil _ _, by simpa using hA, rfl⟩
-  | M :: N :: ms, _, hmem => by
-    obtain ⟨hM, hms⟩ := List.forall_mem_cons.mp hmem
-    obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hM
-    obtain ⟨ls, _, hls, h⟩ := exists_preimages (List.cons_ne_nil N ms) hms
-    exact ⟨A :: ls, List.cons_ne_nil _ _, List.forall_mem_cons.mpr ⟨hA, hls⟩, by
-      rw [List.map_cons, h]⟩
-
-/-- A multiplicative map that sends only zero to zero preserves and reflects mortality. It need not
-preserve the identity. -/
-theorem isMortal_map_iff (f : M₀ →ₙ* M₁) (hf : ∀ A, f A = 0 ↔ A = 0) {S : List M₀} :
-    IsMortal (S.map f) ↔ IsMortal S := by
-  constructor
-  · rintro ⟨ms, hne, hmem, h⟩
-    obtain ⟨ls, hls, hmem', rfl⟩ := exists_preimages hne hmem
-    exact ⟨ls, hls, hmem', (hf _).mp (by rw [map_list_prod_of_ne_nil f hls, h])⟩
-  · rintro ⟨ls, hne, hmem, h⟩
-    refine ⟨ls.map f, by simpa using hne, fun M hM => ?_, ?_⟩
-    · obtain ⟨A, hA, rfl⟩ := List.mem_map.mp hM
-      exact List.mem_map_of_mem (hmem A hA)
-    · rw [← map_list_prod_of_ne_nil f hne, h, (hf 0).mpr rfl]
-
-/-- Square matrices with nonzero determinants over a commutative ring with no zero divisors are not
-mortal. -/
-theorem not_isMortal_of_det_ne_zero {ι R : Type*} [Fintype ι] [DecidableEq ι] [CommRing R]
-    [NoZeroDivisors R] [Nonempty ι] {S : List (Matrix ι ι R)} (hS : ∀ M ∈ S, M.det ≠ 0) :
-    ¬IsMortal S := by
-  rintro ⟨ms, hne, hmem, h⟩
-  have hdet : (ms.map Matrix.detMonoidHom).prod = 0 := by
-    rw [← map_list_prod, h, Matrix.coe_detMonoidHom, Matrix.det_zero]
-  obtain ⟨M, hM, h0⟩ := List.mem_map.mp (zero_mem_of_prod_eq_zero (by simpa using hne) hdet)
-  exact hS M (hmem M hM) h0
-
-end Mortality
 
 /-! ### Words as numerals -/
 
@@ -200,10 +112,6 @@ and their numerals in the last column. -/
 @[expose] def borderMatrix (u v : List Bool) : Matrix (Fin 3) (Fin 3) ℤ :=
   Matrix.of ![0, 0, pairRow u v]
 
-private theorem pairRow_ne_zero (u v : List Bool) : pairRow u v ≠ 0 := fun h => by
-  have := congrFun h 0
-  simp [pairRow] at this
-
 /-- Matrices of pairs multiply as the pairs concatenate. -/
 theorem pairMatrix_mul_pairMatrix (u v u' v' : List Bool) :
     pairMatrix u v * pairMatrix u' v' = pairMatrix (u ++ u') (v ++ v') := by
@@ -211,24 +119,24 @@ theorem pairMatrix_mul_pairMatrix (u v u' v' : List Bool) :
   fin_cases i <;> fin_cases j <;>
     simp [pairMatrix, Matrix.mul_apply, Fin.sum_univ_three, wordCode_append, pow_add, add_comm]
 
-private theorem pairRow_vecMul_pairMatrix (u v u' v' : List Bool) :
-    Matrix.vecMul (pairRow u v) (pairMatrix u' v') = pairRow (u ++ u') (v ++ v') := by
-  ext j
-  fin_cases j <;>
-    simp [pairRow, pairMatrix, Matrix.vecMul, dotProduct, Fin.sum_univ_three, wordCode_append,
-      pow_add]
-  ring
-
-private theorem pairRow_vecMul_borderMatrix (u v u' v' : List Bool) :
-    Matrix.vecMul (pairRow u v) (borderMatrix u' v') =
-      ((wordCode u : ℤ) - wordCode v) • pairRow u' v' := by
-  ext j
-  simp [pairRow, borderMatrix, Matrix.vecMul, dotProduct, Fin.sum_univ_three]
-
-private theorem borderMatrix_mul (u v : List Bool) (A : Matrix (Fin 3) (Fin 3) ℤ) :
-    borderMatrix u v * A = Matrix.of ![0, 0, Matrix.vecMul (pairRow u v) A] := by
+/-- `borderMatrix u v` has rank one: its column is the last unit vector and its row is
+`pairRow u v`. -/
+private theorem borderMatrix_eq_vecMulVec (u v : List Bool) :
+    borderMatrix u v = Matrix.vecMulVec (Pi.single 2 1) (pairRow u v) := by
   ext i j
-  fin_cases i <;> simp [borderMatrix, Matrix.mul_apply, Matrix.vecMul, dotProduct]
+  fin_cases i <;> simp [borderMatrix, Matrix.vecMulVec_apply]
+
+open Matrix in
+/-- The row of the pair `(u, v)` against the last column of `pairMatrix u' v'` compares the
+numerals of the concatenations. -/
+private theorem pairRow_dotProduct_pairMatrix_mulVec (u v u' v' : List Bool) :
+    pairRow u v ⬝ᵥ (pairMatrix u' v' *ᵥ Pi.single 2 1) =
+      wordCode (u ++ u') - wordCode (v ++ v') := by
+  simp only [dotProduct, pairRow, mulVec, pairMatrix, of_apply, cons_val', cons_val_fin_one,
+    Fin.isValue, Fin.sum_univ_three, cons_val_zero, ne_eq, Fin.reduceEq, not_false_eq_true,
+    Pi.single_eq_of_ne, mul_zero, cons_val_one, add_zero, cons_val, Pi.single_eq_same, mul_one,
+    zero_add, neg_mul, wordCode_append, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  ring
 
 /-- The matrices of a list of possible first dominoes and a list of dominoes that may follow. -/
 @[expose] def borderedMatrices (starts dominoes : List (Domino Bool)) :
@@ -245,58 +153,24 @@ private theorem prod_map_pairMatrix (ds : List (Domino Bool)) :
   | cons d ds ih =>
     rw [List.map_cons, List.prod_cons, ih, pairMatrix_mul_pairMatrix, tops_cons, bottoms_cons]
 
-/-- The rows reached from the last unit row by products of `borderedMatrices starts dominoes`, up to
-scalars, when there is no match. -/
-private inductive Reached (starts dominoes : List (Domino Bool)) : (Fin 3 → ℤ) → Prop
-  | unit : Reached starts dominoes ![0, 0, 1]
-  | row {s : Domino Bool} (hs : s ∈ starts) {ds : List (Domino Bool)}
-      (hds : ∀ d ∈ ds, d ∈ dominoes) :
-      Reached starts dominoes (pairRow (s.top ++ tops ds) (s.bottom ++ bottoms ds))
-
 variable {starts dominoes : List (Domino Bool)}
 
-private theorem Reached.ne_zero {x : Fin 3 → ℤ} (h : Reached starts dominoes x) : x ≠ 0 := by
-  cases h with
-  | unit => exact fun h => by simpa using congrFun h 2
-  | row => exact pairRow_ne_zero _ _
-
-private theorem Reached.vecMul (hmatch : ∀ s ∈ starts, ∀ ds : List (Domino Bool),
-      (∀ d ∈ ds, d ∈ dominoes) → s.top ++ tops ds ≠ s.bottom ++ bottoms ds)
-    {x : Fin 3 → ℤ} (h : Reached starts dominoes x) {M : Matrix (Fin 3) (Fin 3) ℤ}
-    (hM : M ∈ borderedMatrices starts dominoes) :
-    ∃ a : ℤ, a ≠ 0 ∧ ∃ y, Reached starts dominoes y ∧ Matrix.vecMul x M = a • y := by
-  rcases List.mem_append.mp hM with hM | hM <;> obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hM
-  · refine ⟨1, one_ne_zero, ?_⟩
-    cases h with
-    | unit =>
-      refine ⟨_, .unit, ?_⟩
-      ext j
-      fin_cases j <;> simp [pairMatrix, Matrix.vecMul, dotProduct, Fin.sum_univ_three]
-    | @row s hs ds hds =>
-      refine ⟨_, .row hs (ds := ds ++ [d]) ?_, ?_⟩
-      · simpa [or_imp, forall_and] using ⟨hds, hd⟩
-      · simp [pairRow_vecMul_pairMatrix]
-  · have hrow : Reached starts dominoes (pairRow d.top d.bottom) := by
-      simpa using Reached.row (dominoes := dominoes) hd (ds := []) (by simp)
-    cases h with
-    | unit =>
-      refine ⟨1, one_ne_zero, _, hrow, ?_⟩
-      ext j
-      simp [borderMatrix, Matrix.vecMul, dotProduct, Fin.sum_univ_three]
-    | @row s hs ds hds =>
-      refine ⟨_, ?_, _, hrow, pairRow_vecMul_borderMatrix _ _ _ _⟩
-      exact sub_ne_zero.mpr fun h => hmatch s hs ds hds (wordCode_injective (Nat.cast_injective h))
-
-private theorem Reached.vecMul_prod (hmatch : ∀ s ∈ starts, ∀ ds : List (Domino Bool),
-      (∀ d ∈ ds, d ∈ dominoes) → s.top ++ tops ds ≠ s.bottom ++ bottoms ds) :
-    ∀ (ms : List (Matrix (Fin 3) (Fin 3) ℤ)) {x : Fin 3 → ℤ}, Reached starts dominoes x →
-      (∀ M ∈ ms, M ∈ borderedMatrices starts dominoes) → Matrix.vecMul x ms.prod ≠ 0
-  | [], x, h, _ => by simpa using h.ne_zero
-  | M :: ms, x, h, hmem => by
+/-- A product of matrices of dominoes is the matrix of a sequence of dominoes. -/
+private theorem exists_prod_eq_pairMatrix :
+    ∀ {ms : List (Matrix (Fin 3) (Fin 3) ℤ)},
+      (∀ M ∈ ms, M ∈ dominoes.map fun d => pairMatrix d.top d.bottom) →
+      ∃ ds : List (Domino Bool), (∀ d ∈ ds, d ∈ dominoes) ∧
+        ms.prod = pairMatrix (tops ds) (bottoms ds)
+  | [], _ => ⟨[], by simp, by rw [← prod_map_pairMatrix]; rfl⟩
+  | M :: ms, hmem => by
     obtain ⟨hM, hms⟩ := List.forall_mem_cons.mp hmem
-    obtain ⟨a, ha, y, hy, hxy⟩ := h.vecMul hmatch hM
-    rw [List.prod_cons, ← Matrix.vecMul_vecMul, hxy, Matrix.smul_vecMul]
-    exact smul_ne_zero ha (Reached.vecMul_prod hmatch ms hy hms)
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hM
+    obtain ⟨ds, hds, h⟩ := exists_prod_eq_pairMatrix hms
+    exact ⟨d :: ds, List.forall_mem_cons.mpr ⟨hd, hds⟩, by
+      rw [List.prod_cons, h, pairMatrix_mul_pairMatrix, tops_cons, bottoms_cons]⟩
+
+private theorem det_pairMatrix_ne_zero (u v : List Bool) : (pairMatrix u v).det ≠ 0 := by
+  simp [pairMatrix, Matrix.det_fin_three]
 
 /-- The matrices of `starts` and `dominoes` are mortal exactly when some domino of `starts`,
 followed by some sequence of dominoes of `dominoes`, has equal top and bottom concatenations. -/
@@ -304,28 +178,29 @@ theorem isMortal_borderedMatrices_iff :
     IsMortal (borderedMatrices starts dominoes) ↔
       ∃ s ∈ starts, ∃ ds : List (Domino Bool), (∀ d ∈ ds, d ∈ dominoes) ∧
         s.top ++ tops ds = s.bottom ++ bottoms ds := by
+  obtain rfl | hstarts := eq_or_ne starts []
+  · simp only [List.not_mem_nil, false_and, exists_false, iff_false]
+    refine not_isMortal_of_det_ne_zero fun M hM => ?_
+    obtain ⟨d, -, rfl⟩ := List.mem_map.mp (by simpa [borderedMatrices] using hM)
+    exact det_pairMatrix_ne_zero _ _
+  have hmats : borderedMatrices starts dominoes =
+      dominoes.map (fun d => pairMatrix d.top d.bottom) ++
+        (starts.map fun s => pairRow s.top s.bottom).map
+          (Matrix.vecMulVec (Pi.single 2 1)) := by
+    simp [borderedMatrices, borderMatrix_eq_vecMulVec, Function.comp_def]
+  rw [hmats, isMortal_append_map_vecMulVec_iff (by simpa using hstarts)]
   constructor
-  · rintro ⟨ms, -, hmem, h⟩
-    by_contra! hno
-    exact Reached.vecMul_prod hno ms .unit hmem (by rw [h, Matrix.vecMul_zero])
+  · rintro ⟨_, hu, ms, hms, h⟩
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hu
+    obtain ⟨ds, hds, hprod⟩ := exists_prod_eq_pairMatrix hms
+    rw [hprod, pairRow_dotProduct_pairMatrix_mulVec, sub_eq_zero] at h
+    exact ⟨s, hs, ds, hds, wordCode_injective (Nat.cast_injective h)⟩
   · rintro ⟨s, hs, ds, hds, h⟩
-    have hborder : borderMatrix s.top s.bottom ∈ borderedMatrices starts dominoes :=
-      List.mem_append_right _ (List.mem_map_of_mem (f := fun d : Domino Bool =>
-        borderMatrix d.top d.bottom) hs)
-    refine ⟨borderMatrix s.top s.bottom :: (ds.map (fun d => pairMatrix d.top d.bottom) ++
-      [borderMatrix s.top s.bottom]), List.cons_ne_nil _ _, fun M hM => ?_, ?_⟩
-    · rcases List.mem_cons.mp hM with rfl | hM
-      · exact hborder
-      rcases List.mem_append.mp hM with hM | hM
-      · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hM
-        exact List.mem_append_left _ (List.mem_map_of_mem (f := fun d : Domino Bool =>
-          pairMatrix d.top d.bottom) (hds d hd))
-      · exact List.mem_singleton.mp hM ▸ hborder
-    · rw [List.prod_cons, List.prod_append, prod_map_pairMatrix, List.prod_singleton,
-        borderMatrix_mul, ← Matrix.vecMul_vecMul, pairRow_vecMul_pairMatrix,
-        pairRow_vecMul_borderMatrix, h, sub_self, zero_smul]
-      ext i j
-      fin_cases i <;> rfl
+    refine ⟨_, List.mem_map_of_mem hs, ds.map fun d => pairMatrix d.top d.bottom,
+      fun M hM => ?_, ?_⟩
+    · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hM
+      exact List.mem_map_of_mem (hds d hd)
+    · rw [prod_map_pairMatrix, pairRow_dotProduct_pairMatrix_mulVec, h, sub_self]
 
 /-- The `3 × 3` integer matrices of a PCP instance over `Bool`. -/
 @[expose] def mortalityMatrices (P : List (Domino Bool)) : List (Matrix (Fin 3) (Fin 3) ℤ) :=
