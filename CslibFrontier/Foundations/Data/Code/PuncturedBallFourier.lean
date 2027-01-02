@@ -11,12 +11,12 @@ public import CslibFrontier.Foundations.BooleanAnalysis.KirshnerSamorodnitsky
 public import CslibFrontier.Foundations.Data.Code.OddCircuitFourier
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Data.Code.BallVolume
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.ZMod.TwoSum
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Lindsey
 import CslibFrontier.Tactic.RealLog
-import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
 # Fourier estimates for the punctured Hamming ball
@@ -74,6 +74,7 @@ public section
 namespace Cslib.Code
 
 open Finset Matrix Real Set
+open Cslib.ForMathlib.Real (log_le_logb_two)
 open BitString (ksGamma ksTailIntegrand ksTailExponent)
 
 section Parseval
@@ -286,11 +287,6 @@ private theorem puncturedBall_facts (hw0 : 0 < w) (hwn : w ≤ n) :
   rw [expect_bool_eq_sum_div (fun y => (charSum B y / #B) ^ 2)]
   simp_rw [div_pow, ← sum_div, sum_charSum_sq B, Fintype.card_fin]
   field_simp
-
-/-- `log n ≤ log₂ n` for `n ≥ 1`. -/
-private theorem log_le_logb_two {x : ℝ} (hx : 1 ≤ x) : log x ≤ logb 2 x :=
-  (le_div_iff₀ (log_pos one_lt_two)).2 <|
-    mul_le_of_le_one_right (log_nonneg hx) (log_two_lt_d9.le.trans (by norm_num))
 
 /-- **The moment estimate of Lemma 3.1** [Saglam2027, Appendix A]: if `0 < w`, `2 w < n`,
 `γ(ρ) ≥ c ρ` at `ρ = w / n`, and `w ≥ K log₂ n` with `c K ≥ 4`, then

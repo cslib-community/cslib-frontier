@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Additive.Energy
 
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.AlmostPeriodicity
 import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
@@ -98,10 +99,10 @@ and its quasi-polynomial Freiman-Ruzsa (QPFR) and Balog-Szemerédi-Gowers coroll
   Geom. Funct. Anal. 20(6):1367-1396 (2010)][CrootSisask2010]
 * M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419 (2002).
 * Directly reuses `AlmostPeriodicity.lean`, `LargeSpectrum.lean`, `Sifting.lean`, `Modeling.lean`,
-  `RuzsaEntropy.lean`, and `Logb.lean` (Samuel Schlesinger), `BalogSzemerediGowers.lean` (Edward
-  Lockhart), and `ZModSpace.lean` / `DotProductOrthogonal.lean` (Christian Reitwiessner and
-  Samuel Schlesinger), with transitive reuse of `Subspace.lean` / `LevelWeight.lean` (Vincent
-  Liew).
+  `RuzsaEntropy.lean`, `Logb.lean`, and `LogbSqrt.lean` (Samuel Schlesinger),
+  `BalogSzemerediGowers.lean` (Edward Lockhart), and `ZModSpace.lean` /
+  `DotProductOrthogonal.lean` (Christian Reitwiessner and Samuel Schlesinger), with transitive
+  reuse of `Subspace.lean` / `LevelWeight.lean` (Vincent Liew).
 -/
 
 public section
@@ -109,6 +110,7 @@ public section
 namespace Cslib.Combinatorics.Additive.BogolyubovRuzsa
 
 open Finset Module Cslib.BitString
+open Cslib.ForMathlib.Real (one_le_logb_two log_le_logb_two)
 open scoped BigOperators Pointwise
 
 /-! ### Explicit named constants -/
@@ -148,17 +150,6 @@ def sandersBSGConst : ℝ := (2 : ℝ) ^ 54
 /-- Defining equation for `sandersBSGConst`. -/
 @[scoped grind =]
 theorem sandersBSGConst_eq : sandersBSGConst = (2 : ℝ) ^ 54 := by rfl
-
-/-- Shared real-log lower bound: `1 ≤ log₂ (2 / x)` for `0 < x ≤ 1`. -/
-private theorem one_le_logb_two_div {x : ℝ} (hx : 0 < x) (hx1 : x ≤ 1) :
-    1 ≤ Real.logb 2 (2 / x) :=
-  (Real.logb_self_eq_one one_lt_two).symm.trans_le
-    (Real.logb_le_logb_of_le one_lt_two two_pos ((le_div_iff₀ hx).mpr (by linarith)))
-
-/-- Shared real-log comparison: `ln x ≤ log₂ x` for `1 ≤ x`. -/
-private theorem log_le_logb_two {x : ℝ} (hx : 1 ≤ x) : Real.log x ≤ Real.logb 2 x := by
-  rw [Real.logb, le_div_iff₀ (Real.log_pos one_lt_two)]
-  exact mul_le_of_le_one_right (Real.log_nonneg hx) (by linarith [Real.log_two_lt_d9])
 
 /-- Shared real-log monotonicity: `ln(α₀⁻¹) ≤ ln(2 / α)` for `0 < α ≤ α₀`. -/
 private theorem log_inv_le_log_two_div {α α₀ : ℝ} (hα : 0 < α) (hα₀ : α ≤ α₀) :
@@ -405,10 +396,9 @@ theorem subspace_density_increment_of_sparse_add {W_A : Finset (ι → ZMod 2)}
 private theorem small_tau_step_codim_bound {α τ : ℝ} (hτ : 0 < τ) (hτα : τ < α) (hα1 : α ≤ 1) :
     8 * Real.log τ⁻¹ / α ^ 2 ≤ 16 * Real.logb 2 (2 / α) / τ ^ 2 := by
   have hα : 0 < α := hτ.trans hτα
-  have hL1 : 1 ≤ Real.logb 2 (2 / α) := one_le_logb_two_div hα hα1
+  have hL1 : 1 ≤ Real.logb 2 (2 / α) := one_le_logb_two ((le_div_iff₀ hα).mpr (by linarith))
   have hlog_alpha : Real.log α⁻¹ ≤ Real.logb 2 (2 / α) :=
-    (log_inv_le_log_two_div hα le_rfl).trans
-      (log_le_logb_two ((one_le_div hα).mpr (by linarith)))
+    (log_inv_le_log_two_div hα le_rfl).trans (log_le_logb_two ((one_le_div hα).mpr (by linarith)))
   have hsplit : Real.log τ⁻¹ = Real.log α⁻¹ + Real.log (α / τ) := by
     rw [← Real.log_mul (by positivity) (by positivity)]
     congr 1
@@ -431,7 +421,7 @@ private theorem small_tau_total_codim_bound {α α₀ τ : ℝ}
         ((Nat.floor (16 * Real.logb 2 (2 / α) / τ ^ 2) : ℕ) : ℝ) ≤
       sandersApproxBogolyubovConst * τ⁻¹ ^ 2 * (Real.logb 2 (2 / α)) ^ 4 := by
   set L := Real.logb 2 (2 / α)
-  have hL1 : 1 ≤ L := one_le_logb_two_div hα hα1
+  have hL1 : 1 ≤ L := one_le_logb_two ((le_div_iff₀ hα).mpr (by linarith))
   have hlog32 : Real.log 2 ≤ 2 * Real.log (1 + 1 / 2 : ℝ) := by
     have hsq : Real.log ((1 + 1 / 2 : ℝ) ^ 2) = 2 * Real.log (1 + 1 / 2 : ℝ) := by
       rw [Real.log_pow]
@@ -554,7 +544,7 @@ private theorem large_tau_codim_bound {α α₀ τ β : ℝ} {t : ℕ}
   set r : ℝ := 256 * q * (t : ℝ) ^ 2 / (τ / 2) ^ 2
   have hα₀_pos : 0 < α₀ := hα.trans_le hα₀
   have hτ_pos : 0 < τ := hα.trans_le hατ
-  have hL1 : 1 ≤ L := one_le_logb_two_div hα (hα₀.trans hα₀1)
+  have hL1 : 1 ≤ L := one_le_logb_two ((le_div_iff₀ hα).mpr (by linarith))
   have hlog_α₀_nn : 0 ≤ Real.log α₀⁻¹ := Real.log_nonneg ((one_le_inv₀ hα₀_pos).mpr hα₀1)
   have hlog_α₀ : Real.log α₀⁻¹ ≤ L :=
     (log_inv_le_log_two_div hα hα₀).trans (log_le_logb_two ((one_le_div hα).mpr (by linarith)))
@@ -604,14 +594,15 @@ private theorem sanders_approximate_bogolyubov_f2_of_le {A : Finset (ι → ZMod
   have hA_ne : A.Nonempty := Finset.card_pos.mp (Nat.cast_pos (α := ℝ).mp (by nlinarith))
   set t : ℕ := ⌈Real.logb 2 (2 / (τ * α₀))⌉₊
   have ht_le : (t : ℝ) ≤ 3 * Real.logb 2 (2 / α) := by
-    have hL1 := one_le_logb_two_div hα (hα₀.trans hα₀1)
+    have hL1 : 1 ≤ Real.logb 2 (2 / α) := one_le_logb_two ((le_div_iff₀ hα).mpr (by linarith))
     have harg : 2 / (τ * α₀) ≤ (2 / α) ^ 2 := by
       rw [div_pow, div_le_div_iff₀ (mul_pos hτ hα₀_pos) (sq_pos_of_pos hα)]
       nlinarith [mul_le_mul hατ hα₀ hα.le hτ.le]
     have hlog_le := (Real.logb_le_logb_of_le one_lt_two (by positivity) harg).trans_eq
       (by rw [Real.logb_pow, Nat.cast_ofNat])
-    linarith [(Nat.ceil_lt_add_one
-      (zero_le_one.trans (one_le_logb_two_div (mul_pos hτ hα₀_pos) (by nlinarith)))).le]
+    have h1_le : 0 ≤ Real.logb 2 (2 / (τ * α₀)) :=
+      zero_le_one.trans (one_le_logb_two ((le_div_iff₀ (mul_pos hτ hα₀_pos)).mpr (by nlinarith)))
+    linarith [(Nat.ceil_lt_add_one h1_le).le]
   obtain ⟨X, h0X, _, hX_card, hX_near⟩ := lovett_near_invariant_set hα₀_pos
     (by rw [hcardG, div_mul_cancel₀ _ h2pos.ne']) t (half_pos hτ)
   have hhalf_t : (1 / 2 : ℝ) ^ t / α₀ ≤ τ / 2 := by
@@ -817,10 +808,10 @@ theorem exists_sanders_qpfr_cover_and_span {A : Finset (ι → ZMod 2)} (hA : A.
       res.subset_card_ge, res.span_shift_card_le⟩⟩
 
 /-- **Sanders's quasi-polynomial Freiman-Ruzsa (QPFR) coset-cover theorem**
-([Sanders][Sanders2012], Corollary A.2; [Lovett][Lovett2015], Theorem 1.3): if `A ⊆ ι → ZMod 2` is
-nonempty with `|A + A| ≤ K * |A|`, then `A` is covered by at most
-`2 ^ (sandersQPFRConst * (log₂ (2 * K)) ^ 4)` translates of a subspace `V ≤ ι → ZMod 2` with
-`|V| ≤ |A|`. -/
+(via [Sanders][Sanders2012], Corollary A.2, p. 26, and [Lovett][Lovett2015], Theorem 1.3 and
+Section 3.1, pp. 3, 6): if `A ⊆ ι → ZMod 2` is nonempty with `|A + A| ≤ K * |A|`, then `A` is
+covered by at most `2 ^ (sandersQPFRConst * (log₂ (2 * K)) ^ 4)` translates of a subspace
+`V ≤ ι → ZMod 2` with `|V| ≤ |A|`. -/
 theorem sanders_qpfr_coset_cover {A : Finset (ι → ZMod 2)} (hA : A.Nonempty)
     {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
     ∃ (V : Submodule (ZMod 2) (ι → ZMod 2)) (T : Finset (ι → ZMod 2)),
@@ -865,7 +856,7 @@ theorem exists_subspace_of_high_addEnergy {A : Finset (ι → ZMod 2)} (hA : A.N
   have hξ1 : ξ ≤ 1 := le_of_mul_le_mul_right
     (hE.trans (by exact_mod_cast hE_le) |>.trans_eq (one_mul _).symm)
     (pow_pos (Nat.cast_pos.mpr hA.card_pos) 3)
-  have hL1 : 1 ≤ Real.logb 2 (2 / ξ) := one_le_logb_two_div hξ hξ1
+  have hL1 : 1 ≤ Real.logb 2 (2 / ξ) := one_le_logb_two ((le_div_iff₀ hξ).mpr (by linarith))
   obtain ⟨A', hA'_sub, hA'_card, hA'_dbl⟩ := Cslib.balog_szemeredi_gowers_explicit A hξ hE
   rw [finset_sub_eq_add_zmod2] at hA'_dbl
   have hA'_ne : A'.Nonempty :=
