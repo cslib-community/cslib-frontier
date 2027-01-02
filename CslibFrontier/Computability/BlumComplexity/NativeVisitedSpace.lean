@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.BlumComplexity.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Deterministic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.BlumComplexity.NativeFirstHalt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.VisitedSpace
@@ -29,9 +29,9 @@ bound for that cost, ignoring the append-only output when counting configuration
 halting and the exact number of visited cells. A run that halts with that space cost must halt
 by this bound, and further clock steps visit no new cells.
 
-This is an original fixed-numbering construction motivated by [Blum, Example 1][Blum1967].
-It measures the interpreter on an encoded program-input pair, not the individually numbered
-machine in the source example. It does not assert an overhead bound or a source-model transfer.
+This is an original fixed-numbering construction motivated by [Blum][Blum1967].
+It measures the fixed interpreter on an encoded program-input pair and does not assert an
+overhead bound.
 
 ## Main results
 
