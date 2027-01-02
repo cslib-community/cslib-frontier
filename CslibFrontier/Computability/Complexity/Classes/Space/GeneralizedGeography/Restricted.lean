@@ -16,13 +16,17 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Restricted Generalized Geography is `PSPACE`-hard
 
-The corollary of [Lichtenstein and Sipser, p. 396][LichtensteinSipser1980] makes the graph of
-their reduction from true quantified Boolean formulas
-(`Cslib.Complexity.GeneralizedGeography.formulaGraph`) bipartite, with every vertex of degree at
-most three; [Galliot, Theorem 2.6][Galliot2025] states the degrees as the restricted instances
-(`Cslib.Complexity.GeneralizedGeographyInstance.IsRestricted`) record them. The restricted graph
-of a formula `∃ x₀, ∀ x₁, ⋯, ∀ x_{n-1}, ψ` with `N` literal occurrences
-(`Cslib.Complexity.RestrictedGeography.restrictedGraph`) makes that construction explicit:
+An independent formulation and proof, with the following sources as background; neither source
+endpoint is claimed. [Lichtenstein and Sipser][LichtensteinSipser1980], Corollary, p. 396,
+sketch in two sentences how to make the graph of their reduction from true quantified Boolean
+formulas (`Cslib.Complexity.GeneralizedGeography.formulaGraph`) planar, bipartite and of maximum
+degree 3; planarity is not formalized here. [Galliot][Galliot2025], Theorem 2.6, states
+`PSPACE`-completeness on bipartite graphs of girth at least 6 with the degrees of the restricted
+instances (`Cslib.Complexity.GeneralizedGeographyInstance.IsRestricted`); the girth condition is
+not formalized here, and only hardness is proved. The restricted graph of a formula
+`∃ x₀, ∀ x₁, ⋯, ∀ x_{n-1}, ψ` with `N` literal occurrences
+(`Cslib.Complexity.RestrictedGeography.restrictedGraph`) is a construction along the lines of that
+sketch:
 
 * Diamond `j` has two spines of `2 * N + j % 2 + 1` nodes, one for each value: an arc from its
   top to the first node of each spine, arcs along each spine, an arc from the last node of each
@@ -1386,15 +1390,15 @@ theorem RestrictedGeography.reduce_true_mem_RestrictedGeographySecond_iff (x : P
     reduce true x ∈ RestrictedGeographySecond ↔ x ∈ TQBFCNF := by
   simp [RestrictedGeographySecond, reduce_mem_iff]
 
-/-- **`TQBFCNF` reduces to Restricted Generalized Geography** [LichtensteinSipser1980, Corollary,
-p. 396]. -/
+/-- **`TQBFCNF` reduces to Restricted Generalized Geography**; compare
+[LichtensteinSipser1980], Corollary, p. 396, which also has planarity. -/
 theorem polyTimeReducible_TQBFCNF_RestrictedGeography :
     PolyTimeReducible encPrenexCNF encGeneralizedGeography TQBFCNF RestrictedGeography :=
   ⟨reduce false, computableInPolyTime_reduce false, fun x =>
     (reduce_false_mem_RestrictedGeography_iff x).symm⟩
 
-/-- **`TQBFCNF` reduces to Restricted Generalized Geography, second player**
-[LichtensteinSipser1980, Corollary, p. 396][Galliot2025, Theorem 2.6]. -/
+/-- **`TQBFCNF` reduces to Restricted Generalized Geography, second player**; compare
+[Galliot2025], Theorem 2.6, which also has girth at least 6. -/
 theorem polyTimeReducible_TQBFCNF_RestrictedGeographySecond :
     PolyTimeReducible encPrenexCNF encGeneralizedGeography TQBFCNF RestrictedGeographySecond :=
   ⟨reduce true, computableInPolyTime_reduce true, fun x =>
@@ -1402,13 +1406,16 @@ theorem polyTimeReducible_TQBFCNF_RestrictedGeographySecond :
 
 /-- **Restricted Generalized Geography is `PSPACE`-hard**: on bipartite graphs where the start has
 no arc in and one arc out, and every other vertex has (in, out) degrees `(1, 1)`, `(2, 1)` or
-`(1, 2)` [LichtensteinSipser1980, Corollary, p. 396]. -/
+`(1, 2)`. An independent formulation; compare [LichtensteinSipser1980], Corollary, p. 396, which
+also has planarity. -/
 theorem RestrictedGeography_pspaceHard :
     PSPACEHard encGeneralizedGeography RestrictedGeography :=
   TQBFCNF_pspaceHard.trans polyTimeReducible_TQBFCNF_RestrictedGeography
 
-/-- **Restricted Generalized Geography is `PSPACE`-hard for the second player** who places the
-token [Galliot2025, Theorem 2.6 (a), (c), (d)]. -/
+/-- **Restricted Generalized Geography is `PSPACE`-hard for the second player**, who places the
+token. An independent formulation; compare [Galliot2025], Theorem 2.6, whose conditions (a), (c)
+and (d) are the restrictions, and which also has (b), girth at least 6, and states
+`PSPACE`-completeness. -/
 theorem RestrictedGeographySecond_pspaceHard :
     PSPACEHard encGeneralizedGeography RestrictedGeographySecond :=
   TQBFCNF_pspaceHard.trans polyTimeReducible_TQBFCNF_RestrictedGeographySecond

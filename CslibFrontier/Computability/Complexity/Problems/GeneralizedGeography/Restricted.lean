@@ -12,15 +12,19 @@ public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeograp
 /-!
 # Restricted Generalized Geography
 
-Lichtenstein and Sipser observe that Generalized Geography stays `PSPACE`-hard on bipartite graphs
-of small degree [LichtensteinSipser1980, Corollary, p. 396], in the form that Galliot uses for
-Maker-Breaker games [Galliot2025, Theorem 2.6]: an instance `(graph, start)` is *restricted*
-(`Cslib.Complexity.GeneralizedGeographyInstance.IsRestricted`) when its arcs join declared
-vertices and join the two classes of a colouring of the vertices; the start has no arc in and one
-arc out; and every other declared vertex has one arc in and one out, two in and one out, or one in
-and two out. As in the game, the graph is the set of its arcs: an arc listed twice is one arc, and
-degrees count distinct neighbours. The colouring excludes loops, so the graph is a simple
+An independent formulation of the restricted instances of Generalized Geography, with
+[LichtensteinSipser1980] and [Galliot2025] as background: an instance `(graph, start)` is
+*restricted* (`Cslib.Complexity.GeneralizedGeographyInstance.IsRestricted`) when its arcs join
+declared vertices and join the two classes of a colouring of the vertices; the start has no arc in
+and one arc out; and every other declared vertex has one arc in and one out, two in and one out, or
+one in and two out. As in the game, the graph is the set of its arcs: an arc listed twice is one
+arc, and degrees count distinct neighbours. The colouring excludes loops, so the graph is a simple
 bipartite digraph.
+
+These are conditions (a), (c) and (d) of [Galliot2025], Theorem 2.6; its condition (b), no cycle
+of length less than 6, is not included. [LichtensteinSipser1980], Corollary, p. 396, states
+hardness on planar bipartite graphs of maximum degree 3; planarity is not included, and the degree
+pattern and the condition on the start are Galliot's.
 
 In Lichtenstein and Sipser and in Galliot, one player places the token on the start and the other
 moves first; the question is whether the player who placed the token wins, that is, the second
@@ -54,7 +58,7 @@ first and the second player, so neither set is empty.
 ## References
 
 * [D. Lichtenstein, M. Sipser, *GO is polynomial-space hard*][LichtensteinSipser1980]
-* [F. Galliot, *Hardness of 4-uniform Maker-Breaker games*][Galliot2025]
+* [F. Galliot, *4-uniform Maker-Breaker and Maker-Maker games are PSPACE-complete*][Galliot2025]
 -/
 
 public section
@@ -71,9 +75,10 @@ namespace GeneralizedGeographyInstance
 @[expose] def inDeg (x : GeneralizedGeographyInstance) (v : ℕ) : ℕ :=
   ((x.graph.edges.filter fun e => e.2 = v).map Prod.fst).toFinset.card
 
-/-- **A restricted instance** [LichtensteinSipser1980, Corollary, p. 396]: the arcs join declared
-vertices and join the two classes of a colouring; the start is declared, with no arc in and one arc
-out; every other declared vertex has (in, out) degrees `(1, 1)`, `(2, 1)` or `(1, 2)`. -/
+/-- **A restricted instance**, with conditions (a), (c) and (d) of [Galliot2025], Theorem 2.6: the
+arcs join declared vertices and join the two classes of a colouring; the start is declared, with no
+arc in and one arc out; every other declared vertex has (in, out) degrees `(1, 1)`, `(2, 1)` or
+`(1, 2)`. -/
 structure IsRestricted (x : GeneralizedGeographyInstance) : Prop where
   /-- The arcs join declared vertices. -/
   mem_vertices : ∀ e ∈ x.graph.edges, e.1 ∈ x.graph.vertices ∧ e.2 ∈ x.graph.vertices
