@@ -359,58 +359,36 @@ private theorem greedyStepColor_ne_earlier (G : Graph) {q : ℕ} (hdeg : G.induc
   let pred : ℕ → Bool := fun c =>
     (List.range prev.length).all fun j =>
       !(G.adjBool (vs.getD k 0) (vs.getD j 0) && decide (prev.getD j 0 = c))
-  let used : Finset ℕ := ((Finset.range k).filter fun j =>
-    G.adjBool (vs.getD k 0) (vs.getD j 0)).image fun j => prev.getD j 0
-  have hcard : used.card < q := by
-    refine (Finset.card_image_le.trans ?_).trans_lt hdeg
-    let emb : Fin k ↪ {v // v ∈ G.vertices} :=
-      ⟨fun j => G.vertexEquiv ⟨j.val, j.isLt.trans hk⟩,
-        fun a b hab => Fin.ext (by simpa [Fin.ext_iff] using G.vertexEquiv.injective hab)⟩
-    have hsub : ((Finset.univ : Finset (Fin k)).filter fun j =>
-        G.adjBool (vs.getD k 0) (vs.getD j.val 0)).map emb ⊆ G.induced.neighborFinset vk := by
-      intro u hu
-      obtain ⟨j, hj, rfl⟩ := Finset.mem_map.mp hu
-      rw [SimpleGraph.mem_neighborFinset, Graph.induced_adj]
-      have h1 := Graph.adjBool_eq_true_iff G _ _ |>.mp (Finset.mem_filter.mp hj).2
-      have hk_eq : (vk : ℕ) = vs.getD k 0 := G.vertexEquiv_apply ⟨k, hk⟩
-      have hj_eq : (emb j : ℕ) = vs.getD j.val 0 := G.vertexEquiv_apply ⟨j.val, j.isLt.trans hk⟩
-      rw [hk_eq, hj_eq]
-      exact h1
-    have hbij : ((Finset.range k).filter fun j => G.adjBool (vs.getD k 0) (vs.getD j 0)).card =
-        ((Finset.univ : Finset (Fin k)).filter fun j =>
-          G.adjBool (vs.getD k 0) (vs.getD j.val 0)).card :=
-      Finset.card_bij (fun j hj => ⟨j, Finset.mem_range.mp (Finset.mem_filter.mp hj).1⟩)
-        (fun j hj => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hj).2⟩)
-        (fun _ _ _ _ h => congrArg Fin.val h) (fun j hj => ⟨j.val,
-          Finset.mem_filter.mpr ⟨Finset.mem_range.mpr j.isLt, (Finset.mem_filter.mp hj).2⟩, rfl⟩)
-    rw [hbij, ← Finset.card_map emb]
-    exact (Finset.card_le_card hsub).trans
-      ((G.induced.card_neighborFinset_eq_degree vk).trans_le (G.induced.degree_le_maxDegree vk))
-  obtain ⟨c0, hc0R, hc0U⟩ := Finset.exists_mem_notMem_of_card_lt_card
-    (s := used) (t := Finset.range q) (by simpa [Finset.card_range] using hcard)
+  let used : Finset ℕ :=
+    (G.induced.neighborFinset vk).image fun u => prev.getD (G.vertexEquiv.symm u).val 0
+  have hcard : used.card < (Finset.range q).card := by
+    rw [Finset.card_range]
+    exact Finset.card_image_le.trans_lt
+      (((G.induced.card_neighborFinset_eq_degree vk).trans_le
+        (G.induced.degree_le_maxDegree vk)).trans_lt hdeg)
+  obtain ⟨c0, hc0R, hc0U⟩ := Finset.exists_mem_notMem_of_card_lt_card hcard
   have hc0_pred : pred c0 = true := by
-    simp only [pred, hprev, List.all_eq_true, List.mem_range]
+    simp only [pred, hprev, List.all_eq_true, List.mem_range, Bool.not_eq_true',
+      Bool.and_eq_false_iff, Graph.adjBool_eq_false_iff, decide_eq_false_iff_not]
     intro j hj
-    by_cases hadj : G.adjBool (vs.getD k 0) (vs.getD j 0) = true
-    · simp only [hadj, Bool.true_and, Bool.not_eq_true', decide_eq_false_iff_not]
-      intro heq
-      exact hc0U (Finset.mem_image.mpr
-        ⟨j, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hj, hadj⟩, heq⟩)
-    · have hfalse : G.adjBool (vs.getD k 0) (vs.getD j 0) = false := Bool.eq_false_iff.mpr hadj
-      simp only [hfalse, Bool.false_and, Bool.not_false]
+    rw [or_iff_not_imp_left, not_not]
+    intro hadj heq
+    have hu : G.vertexEquiv ⟨j, hj.trans hk⟩ ∈ G.induced.neighborFinset vk := by
+      rw [SimpleGraph.mem_neighborFinset, Graph.induced_adj,
+        G.vertexEquiv_apply, G.vertexEquiv_apply]
+      exact hadj
+    exact hc0U (Finset.mem_image.mpr ⟨_, hu, by simpa only [Equiv.symm_apply_apply] using heq⟩)
   obtain ⟨c, hc_find⟩ := Option.isSome_iff_exists.mp
     (List.find?_isSome.mpr ⟨c0, List.mem_range.mpr (Finset.mem_range.mp hc0R), hc0_pred⟩)
-  have hstep_eq : greedyStepColor G q vs prev k = c := by
-    dsimp only [greedyStepColor]
+  have hstep : greedyStepColor G q vs prev k = c := by
     change ((List.range q).find? pred).getD 0 = c
     rw [hc_find, Option.getD_some]
   intro j hj hadj
-  rw [hstep_eq]
   have hc_pred : pred c = true := List.find?_some hc_find
   have hall := List.all_eq_true.mp hc_pred j (List.mem_range.mpr (by omega))
   simp only [Bool.not_eq_true', Bool.and_eq_false_iff, Graph.adjBool_eq_false_iff,
     decide_eq_false_iff_not] at hall
-  exact hall.resolve_left (not_not.mpr hadj)
+  exact hstep ▸ hall.resolve_left (not_not.mpr hadj)
 
 private theorem greedyInitColoring_prefix_proper (G : Graph) {q : ℕ}
     (hdeg : G.induced.maxDegree < q) :
@@ -436,34 +414,18 @@ private theorem greedyInitColoring_prefix_proper (G : Graph) {q : ℕ}
     have hfold : (List.range (k + 1)).foldl
         (fun acc i => acc ++ [greedyStepColor G q vs acc i]) [] = prev ++ [c] := by
       rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil]
-    have hget : ∀ j < k + 1, (prev ++ [c]).getD j 0 = if j < k then prev.getD j 0 else c := by
-      intro j hj
-      have hj_app : j < (prev ++ [c]).length := by
-        rw [List.length_append, hprev_len]
-        omega
-      by_cases hjk : j < k
-      · rw [ite_eq_left hjk, List.getD_eq_getElem _ _ hj_app,
-          List.getElem_append_left (by omega), List.getD_eq_getElem _ _ (by omega)]
-      · have rfl_j : j = k := by omega
-        subst rfl_j
-        rw [ite_eq_right (lt_irrefl _), List.getD_eq_getElem _ _ hj_app,
-          List.getElem_append_right (by omega)]
-        simp [hprev_len]
     intro j₁ hj₁ j₂ hj₂ hadj
-    rw [hfold, hget j₁ hj₁, hget j₂ hj₂]
-    split_ifs with h1 h2 h2
-    · exact ih (Nat.le_of_lt hk) j₁ h1 j₂ h2 hadj
-    · have rfl2 : j₂ = k := by omega
-      subst rfl2
-      exact greedyStepColor_ne_earlier G hdeg hk hprev_len j₁ h1 hadj.symm
-    · have rfl1 : j₁ = k := by omega
-      subst rfl1
-      exact (greedyStepColor_ne_earlier G hdeg hk hprev_len j₂ h2 hadj).symm
-    · have rfl1 : j₁ = k := by omega
-      have rfl2 : j₂ = k := by omega
-      subst rfl1
-      subst rfl2
-      exact absurd hadj (G.toSimpleGraph.loopless.irrefl _)
+    wlog hle : j₁ ≤ j₂ generalizing j₁ j₂
+    · exact (this j₂ hj₂ j₁ hj₁ hadj.symm (by omega)).symm
+    rw [hfold]
+    rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hj₂) with h2 | rfl
+    · rw [List.getD_append _ _ _ _ (by omega), List.getD_append _ _ _ _ (by omega)]
+      exact ih (Nat.le_of_lt hk) j₁ (by omega) j₂ h2 hadj
+    · rcases Nat.lt_or_eq_of_le hle with h1 | rfl
+      · rw [List.getD_append _ _ _ _ (by omega), List.getD_append_right _ _ _ _ (by omega),
+          hprev_len, Nat.sub_self, List.getD_cons_zero]
+        exact greedyStepColor_ne_earlier G hdeg hk hprev_len j₁ h1 hadj.symm
+      · exact absurd hadj (G.toSimpleGraph.loopless.irrefl _)
 
 /-- Whenever `G.induced.maxDegree < q`, `decodeColoring` of `greedyInitColoring G q` is a proper
 coloring of `G.induced`. -/
@@ -478,21 +440,14 @@ theorem isProperColoring_decodeColoring_greedyInitColoring (G : Graph) {q : ℕ}
   intro u v huv heq
   set i := G.vertexEquiv.symm u
   set j := G.vertexEquiv.symm v
-  have h1 : (decodeColoring G q hq (greedyInitColoring G q) u).val =
-      (greedyInitColoring G q).getD i.val 0 := by
-    simpa only [i, Equiv.apply_symm_apply] using decodeColoring_vertexEquiv_val hq hval i
-  have h2 : (decodeColoring G q hq (greedyInitColoring G q) v).val =
-      (greedyInitColoring G q).getD j.val 0 := by
-    simpa only [j, Equiv.apply_symm_apply] using decodeColoring_vertexEquiv_val hq hval j
+  have h1 := decodeColoring_vertexEquiv_val hq hval i
+  have h2 := decodeColoring_vertexEquiv_val hq hval j
+  simp only [i, j, Equiv.apply_symm_apply] at h1 h2
   have hadj : G.toSimpleGraph.Adj (G.distinctVertices.getD i.val 0)
       (G.distinctVertices.getD j.val 0) := by
-    have hu : (G.vertexEquiv i : ℕ) = G.distinctVertices.getD i.val 0 := G.vertexEquiv_apply i
-    have hv : (G.vertexEquiv j : ℕ) = G.distinctVertices.getD j.val 0 := G.vertexEquiv_apply j
-    rw [← hu, ← hv]
+    rw [← G.vertexEquiv_apply i, ← G.vertexEquiv_apply j]
     simpa only [i, j, Equiv.apply_symm_apply, Graph.induced_adj] using huv
-  exact hprop i.val i.isLt j.val j.isLt hadj (by
-    change (greedyInitColoring G q).getD i.val 0 = (greedyInitColoring G q).getD j.val 0
-    rw [← h1, ← h2, heq])
+  exact hprop i.val i.isLt j.val j.isLt hadj (h1.symm.trans ((congrArg Fin.val heq).trans h2))
 
 private theorem computableInPolyTime_greedyStepColor :
     ComputableInPolyTime
@@ -849,66 +804,37 @@ private theorem closeTo_recolor_branch {G : Graph} {q : ℕ} (hq : 0 < q)
       Finset.nonempty_coe_sort.mpr hne
     have hnot_empty : allowed.isEmpty = false :=
       List.isEmpty_eq_false_iff.mpr (List.ne_nil_of_length_pos hpos)
-    have hstep := (closeTo_eval_sampleUniformInterval_getD allowed.length (trials + 1)).map
-      (fun idx => decodeColoring G q hq (cs.set w (allowed.getD idx 0)))
     have htarget : ((PMF.uniformOfFintype (Fin allowed.length)).map Fin.val).map
         (fun idx => decodeColoring G q hq (cs.set w (allowed.getD idx 0))) =
         recolor G.induced x (G.vertexEquiv ⟨w, hw⟩) := by
-      rw [recolor_of_nonempty G.induced hne, PMF.map_comp]
-      have hmem := mem_allowedColorList_iff hq hcs hw
-      have hcol_mem : ∀ j : Fin allowed.length,
-          ∃ hc : allowed[j.val] < q,
-            (⟨allowed[j.val], hc⟩ : Fin q) ∈ allowedColors G.induced x (G.vertexEquiv ⟨w, hw⟩) := by
-        intro j
-        simpa only [cs, decodeColoring_encodeColoring G hq x] using
-          (hmem allowed[j.val]).mp (List.getElem_mem j.isLt)
       let e : Fin allowed.length ≃ allowedColors G.induced x (G.vertexEquiv ⟨w, hw⟩) :=
-        Equiv.ofBijective
-          (fun j => ⟨⟨allowed[j.val], (hcol_mem j).choose⟩, (hcol_mem j).choose_spec⟩)
-          ((Fintype.bijective_iff_injective_and_card _).2
-            ⟨fun i j hij => Fin.ext (by
-              have := List.nodup_iff_injective_getElem.mp (nodup_allowedColorList G q cs w)
-                (show allowed[i.val] = allowed[j.val] by
-                  simpa [Subtype.ext_iff, Fin.ext_iff] using hij)
-              exact congrArg Fin.val this),
-            by simp [Fintype.card_coe, hcard]⟩)
-      have hunif : (PMF.uniformOfFintype (Fin allowed.length)).map (fun j => (e j).val) =
-          PMF.uniformOfFinset (allowedColors G.induced x (G.vertexEquiv ⟨w, hw⟩)) hne := by
-        rw [show (fun j => (e j).val) = Subtype.val ∘ e from rfl, ← PMF.map_comp,
-          PMF.uniformOfFintype_map_equiv e, PMF.uniformOfFintype_finset_map_val]
-      rw [← hunif, PMF.map_comp]
+        ((nodup_allowedColorList G q cs w).getEquiv allowed).trans
+          { toFun := fun c => ⟨⟨c.val, lt_of_mem_allowedColorList c.property⟩,
+              by simpa only [cs, decodeColoring_encodeColoring G hq x] using
+                ((mem_allowedColorList_iff hq hcs hw c.val).mp c.property).choose_spec⟩
+            invFun := fun c => ⟨c.val.val, (mem_allowedColorList_iff hq hcs hw c.val.val).mpr
+              ⟨c.val.isLt,
+                by simpa only [cs, decodeColoring_encodeColoring G hq x] using c.property⟩⟩
+            left_inv := fun _ => rfl
+            right_inv := fun _ => rfl }
+      rw [recolor_of_nonempty G.induced hne, ← PMF.uniformOfFintype_finset_map_val,
+        ← PMF.uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp, PMF.map_comp]
       congr 1 with j : 1
-      simp only [Function.comp_apply, List.getD_eq_getElem _ _ j.isLt, e, Equiv.ofBijective_apply]
-      rw [decodeColoring_set hq hcs hw (hcol_mem j).choose, decodeColoring_encodeColoring G hq x]
+      dsimp only [Function.comp_apply, e, Equiv.trans_apply, List.Nodup.getEquiv, Equiv.coe_fn_mk]
+      rw [List.getD_eq_getElem _ _ j.isLt,
+        decodeColoring_set hq hcs hw (lt_of_mem_allowedColorList (List.getElem_mem j.isLt)),
+        decodeColoring_encodeColoring G hq x]
+      simp only [List.get_eq_getElem]
     simpa only [hnot_empty, Bool.false_eq_true, ↓reduceIte, Functor.map_map, ProbComp.eval_map,
-      PMF.map_comp, Function.comp_def, htarget] using hstep
-  · have hlen0 : allowed.length = 0 :=
-      hcard.trans (Finset.card_eq_zero.mpr (Finset.not_nonempty_iff_eq_empty.mp hne))
-    have hempty : allowed.isEmpty = true := List.isEmpty_iff_length_eq_zero.mpr hlen0
+      PMF.map_comp, Function.comp_def, htarget] using
+      (closeTo_eval_sampleUniformInterval_getD allowed.length (trials + 1)).map
+        (fun idx => decodeColoring G q hq (cs.set w (allowed.getD idx 0)))
+  · have hempty : allowed.isEmpty = true := List.isEmpty_iff_length_eq_zero.mpr
+      (hcard.trans (Finset.card_eq_zero.mpr (Finset.not_nonempty_iff_eq_empty.mp hne)))
     rw [recolor_of_not_nonempty G.induced hne]
     simp only [hempty, ↓reduceIte, map_pure, ProbComp.eval_pure, cs,
       decodeColoring_encodeColoring G hq x]
     exact (CloseTo.refl _).mono zero_le
-
-private theorem uniformOfFinset_firstVertices_eq {G : Graph} {k : ℕ}
-    (hk : k < G.distinctVertices.length) :
-    (PMF.uniformOfFintype (Fin (k + 1))).map
-        (fun i : Fin (k + 1) => G.vertexEquiv ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩) =
-      PMF.uniformOfFinset (firstVertices G.vertexEquiv.symm (k + 1))
-        (firstVertices_succ_nonempty G.vertexEquiv.symm ⟨k, hk⟩) := by
-  let U := firstVertices G.vertexEquiv.symm (k + 1)
-  have : Nonempty U := Finset.nonempty_coe_sort.mpr
-    (firstVertices_succ_nonempty G.vertexEquiv.symm ⟨k, hk⟩)
-  let e : Fin (k + 1) ≃ U :=
-    { toFun := fun i =>
-        ⟨G.vertexEquiv ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩,
-          by simpa [U, mem_firstVertices] using i.isLt⟩
-      invFun := fun v => ⟨(G.vertexEquiv.symm v.val).val, (mem_firstVertices _).mp v.property⟩
-      left_inv := fun i => Fin.ext (by simp)
-      right_inv := fun v => Subtype.ext (by simp) }
-  rw [show (fun i : Fin (k + 1) => G.vertexEquiv ⟨i.val, Nat.lt_of_lt_of_le i.isLt hk⟩) =
-      Subtype.val ∘ e from rfl, ← PMF.map_comp, PMF.uniformOfFintype_map_equiv e,
-    PMF.uniformOfFintype_finset_map_val]
 
 /-- **Per-step TV accuracy of `glauberStepFn`**: whenever `0 < q` and
 `k < G.distinctVertices.length`, one step of `glauberStepFn` lies within total-variation distance
@@ -942,27 +868,24 @@ theorem dist_eval_glauberStepFn_glauberColoringOn_le {G : Graph} {q : ℕ} (hq :
     by_cases hempty : (allowedColorList G q cs w).isEmpty = true <;> simp [bind_pure_comp]
   have hideal : ((PMF.uniformOfFintype (Fin (k + 1))).map Fin.val).bind g =
       glauberColoringOn G.induced q U hU x := by
-    rw [glauberColoringOn_apply, ← uniformOfFinset_firstVertices_eq hk, PMF.bind_map, PMF.bind_map]
+    rw [glauberColoringOn_apply,
+      ← uniformOfFinset_firstVertices_eq G.vertexEquiv.symm ⟨k, hk⟩, PMF.bind_map, PMF.bind_map]
     congr 1 with i : 1
     have hi : i.val < G.distinctVertices.length := Nat.lt_of_lt_of_le i.isLt hk
-    simp only [Function.comp_apply, g, hi, ↓reduceDIte]
-  have hclose : CloseTo (ProbComp.eval (glauberStepFn G q hq k trials x))
-      (glauberColoringOn G.induced q U hU x) (ENNReal.ofReal ((1 / 2 : ℝ) ^ trials)) := by
-    rw [hstep_eq, ← hideal]
-    have hbind := (closeTo_eval_sampleUniformInterval_getD (k + 1) (trials + 1)).bind (f := f)
-      (g := g) fun w hw => by
-        rw [PMF.mem_support_map_iff] at hw
-        obtain ⟨i, -, rfl⟩ := hw
-        have hi : i.val < G.distinctVertices.length := Nat.lt_of_lt_of_le i.isLt hk
-        simpa only [g, hi, ↓reduceDIte] using closeTo_recolor_branch hq x hi trials
-    have hsum : (1 / 2 : ℝ≥0∞) ^ (trials + 1) + (1 / 2 : ℝ≥0∞) ^ (trials + 1) =
-        ENNReal.ofReal ((1 / 2 : ℝ) ^ trials) := by
-      rw [pow_succ', ← two_mul, ← mul_assoc, one_div,
-        ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul,
-        ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_div_of_pos (by norm_num),
-        ENNReal.ofReal_one, ENNReal.ofReal_ofNat, one_div]
-    exact hsum ▸ hbind
-  exact (closeTo_ofReal_iff_dist_le (by positivity)).mp hclose
+    simp only [Function.comp_apply, g, hi, ↓reduceDIte, Equiv.symm_symm]
+  refine (closeTo_ofReal_iff_dist_le (by positivity)).mp ?_
+  rw [hstep_eq, ← hideal]
+  have hsum : (1 / 2 : ℝ≥0∞) ^ (trials + 1) + (1 / 2 : ℝ≥0∞) ^ (trials + 1) =
+      ENNReal.ofReal ((1 / 2 : ℝ) ^ trials) := by
+    rw [pow_succ', ← two_mul, ← mul_assoc, one_div,
+      ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul,
+      ENNReal.ofReal_pow (by positivity), ENNReal.ofReal_div_of_pos (by norm_num),
+      ENNReal.ofReal_one, ENNReal.ofReal_ofNat, one_div]
+  refine hsum ▸ (closeTo_eval_sampleUniformInterval_getD (k + 1) (trials + 1)).bind (f := f)
+    (g := g) fun w hw => ?_
+  obtain ⟨i, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hw
+  have hi : i.val < G.distinctVertices.length := Nat.lt_of_lt_of_le i.isLt hk
+  simpa only [g, hi, ↓reduceDIte] using closeTo_recolor_branch hq x hi trials
 
 /-- **Multi-step simulation accuracy of `glauberStepFn`**: whenever `0 < q` and
 `k < G.distinctVertices.length`, `steps` iterations of `glauberStepFn` from a coloring `x₀` lie
@@ -976,18 +899,13 @@ theorem dist_eval_simulate_glauberStepFn_le {G : Graph} {q : ℕ} (hq : 0 < q)
         (steps : ℝ) * (1 / 2 : ℝ) ^ trials := by
   let U := firstVertices G.vertexEquiv.symm (k + 1)
   let hU := firstVertices_succ_nonempty G.vertexEquiv.symm ⟨k, hk⟩
-  refine dist_eval_simulateChain_le_on
+  exact dist_eval_simulateChain_le_on
     (glauberStepFn G q hq k trials)
     (glauberColoringOn G.induced q U hU) π
-    (C := {z | ∀ u ∉ U, z u = x₀ u}) (fun y hy z hz u hu => ?_)
+    (C := Set.univ) (fun _ _ _ _ => trivial)
     (fun y _ => (dist_comm _ _).trans_le
       (dist_eval_glauberStepFn_glauberColoringOn_le hq hk trials y))
-    steps (fun _ _ => rfl)
-  change z ∈ (glauberColoringOn G.induced q U hU y).support at hz
-  rw [glauberColoringOn_apply] at hz
-  obtain ⟨w, hw, hzw⟩ := (PMF.mem_support_bind_iff _ _ _).1 hz
-  have hwU : w ∈ U := (PMF.mem_support_uniformOfFinset_iff hU w).1 hw
-  exact (eq_of_mem_support_recolor G.induced hzw fun h : u = w => hu (h ▸ hwU)).trans (hy u hu)
+    steps trivial
 
 /-! ### Non-vacuity and boundary witnesses -/
 
