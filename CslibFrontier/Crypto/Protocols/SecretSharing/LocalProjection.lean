@@ -11,7 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import Mathlib.Algebra.Module.Pi
 public import Mathlib.Algebra.Module.Submodule.Basic
+import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.EquivFin
+import Mathlib.Logic.Equiv.Basic
 
 /-!
 # Reply size for independent approvals with additive reconstruction
@@ -31,6 +34,7 @@ approved observations. This condition compares supports, without asserting equal
 ## Main results
 
 * `AccessStructure.pow_card_le_of_maskedSupport` bounds the reply alphabet from below.
+* `AccessStructure.threshold_pow_choose_le_of_maskedSupport` counts the selected coalitions.
   For a threshold of `k`, select the quorums through one trustee and a fixed core of
   `k - h` other trustees. With at least `h` coordinates, the exponent is the number
   of ways to choose the remaining `h - 1` trustees.
@@ -126,20 +130,21 @@ private theorem splitShift (hA : P.IsMinimalAuthorized A) (hT : T ⊆ A) (hi : i
         exact hA.2 B (Finset.ssubset_iff_subset_ne.mpr ⟨h, hne⟩) hB.1
       subst B
       refine ⟨fun _ => rfl, fun j hj => ?_⟩
-      exact ⟨fun _ _ ht => if_neg ht, fun hn => (hn hj).elim⟩
+      exact ⟨fun _ _ ht => ite_eq_right ht, fun hn => (hn hj).elim⟩
     · obtain ⟨j, hj, hout⟩ := Finset.not_subset.mp h
-      refine ⟨fun l => if l = j then δ else 0, fun _ => ?_, ?_⟩
+      refine ⟨fun l => if l = j then δ else 0, fun _ => ⟨?_, ?_⟩⟩
       · intro t
         rw [Finset.sum_eq_single_of_mem j hj]
         · simp
         · intro l _ hl
           simp [hl]
       · intro l _
+        change (if l = j then δ else 0) ∈ mask A T slot (slot i) l
         by_cases hl : l = j
         · subst l
-          rw [if_pos rfl]
+          rw [ite_eq_left (rfl : j = j)]
           exact ⟨fun hin => (hout hin).elim, fun _ a ha => (hc i hi).trans (hc a ha).symm⟩
-        · rw [if_neg hl]
+        · rw [ite_eq_right hl]
           exact Submodule.zero_mem _
   exact ⟨δ, fun B => (hex B).choose, fun B hB => ((hex B).choose_spec hB).1,
     fun B hB => ((hex B).choose_spec hB).2, hc⟩
@@ -250,6 +255,72 @@ theorem pow_card_le_of_maskedSupport [Fintype K] {Reply : Type*} [Fintype Reply]
     simp [target]
   simpa only [Fintype.card_fun, Fintype.card_coe] using
     Fintype.card_le_of_surjective extract hsurj
+
+/-- Assign distinct coordinates to the active trustees with one prescribed assignment. -/
+private theorem existsSlot [Fintype κ] (r : κ) (hi : i ∈ T) (ht : T.card ≤ Fintype.card κ) :
+    ∃ slot : ι → κ, slot i = r ∧ Set.InjOn slot ↑T := by
+  classical
+  have hle : Fintype.card T ≤ Fintype.card κ := by
+    rw [Fintype.card_coe]
+    exact ht
+  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hle
+  let f : ι → κ := fun j => if hj : j ∈ T then e ⟨j, hj⟩ else r
+  let p := Equiv.swap (f i) r
+  refine ⟨fun j => p (f j), Equiv.swap_apply_left (f i) r, ?_⟩
+  intro a ha b hb he
+  have h : f a = f b := p.injective he
+  have hab : e ⟨a, ha⟩ = e ⟨b, hb⟩ := by
+    simpa only [f, dite_eq_left (show a ∈ T from ha), dite_eq_left (show b ∈ T from hb)] using h
+  exact congrArg Subtype.val (e.injective hab)
+
+/-- In a threshold policy, every quorum extending a fixed core through the queried
+trustee contributes one scalar to the reply bound. Here `h` can be any positive
+integer up to both the threshold and the record dimension. -/
+theorem threshold_pow_choose_le_of_maskedSupport [Fintype ι] [Fintype κ] [Fintype K]
+    {Reply : Type*} [Fintype Reply] {k h : ℕ} (hh : 1 ≤ h) (hk : h ≤ k)
+    (hd : h ≤ Fintype.card κ) (S : Finset ι) (hi : i ∈ S) (hs : S.card = k - h + 1)
+    (hvalid : ∀ x z, allowed x z → (threshold ι k).Splits x z)
+    (hpriv : (threshold ι k).HasMaskedSupport allowed)
+    (hne : ∃ x z, allowed x z) (r : κ) (extract : Reply → Finset ι → K)
+    (hreply : ∀ x z, allowed x z → ∃ m, ∀ B : Finset ι,
+      B.card = k → S ⊆ B → extract m B = z B i r) :
+    Fintype.card K ^ Nat.choose (Fintype.card ι - (k - h + 1)) (h - 1) ≤
+      Fintype.card Reply := by
+  classical
+  let goals := ((Finset.univ : Finset ι).powersetCard k).filter (S ⊆ ·)
+  have hgoals : goals.card = Nat.choose (Fintype.card ι - (k - h + 1)) (h - 1) := by
+    unfold goals
+    rw [Finset.card_filter_powersetCard_subset S _ k (Finset.subset_univ S) (by omega),
+      Finset.card_univ, hs, show k - (k - h + 1) = h - 1 by omega]
+  have spec (B : Finset ι) (hb : B ∈ goals) : B.card = k ∧ S ⊆ B := by
+    obtain ⟨hc, hsub⟩ := Finset.mem_filter.mp hb
+    exact ⟨(Finset.mem_powersetCard.mp hc).2, hsub⟩
+  rw [← hgoals]
+  refine pow_card_le_of_maskedSupport (i := i) (Reply := Reply) hvalid hpriv hne r goals ?_ ?_
+    (fun m B => extract m B.val) ?_
+  · intro B hb
+    have hB := (spec B hb).1
+    refine ⟨hB.ge, fun C hC => ?_⟩
+    exact Nat.not_le.mpr ((Finset.card_lt_card hC).trans_eq hB)
+  · intro B hb
+    obtain ⟨hB, hSB⟩ := spec B hb
+    let U := insert i (B \ S)
+    have hiU : i ∈ U := Finset.mem_insert_self _ _
+    have hU : U.card ≤ Fintype.card κ := by
+      refine (Finset.card_insert_le i (B \ S)).trans ?_
+      rw [Finset.card_sdiff_of_subset hSB, hB, hs]
+      omega
+    obtain ⟨f, hf, hinj⟩ := existsSlot r hiU hU
+    refine ⟨U, f, Finset.insert_subset (hSB hi) Finset.sdiff_subset, hiU, hf, hinj, ?_⟩
+    intro C hc hne' hsub
+    obtain ⟨hC, hSC⟩ := spec C hc
+    have hBC : B ⊆ C := by
+      rw [← Finset.sdiff_union_of_subset hSB]
+      exact Finset.union_subset ((Finset.subset_insert i _).trans hsub) hSC
+    exact hne' (Finset.eq_of_subset_of_card_le hBC (hC.trans hB.symm).le).symm
+  · intro x z hz
+    obtain ⟨m, hm⟩ := hreply x z hz
+    exact ⟨m, fun B => hm B.val (spec B.val B.property).1 (spec B.val B.property).2⟩
 
 -- Both pairs through trustee zero in a two-of-three policy, with all splittings allowed.
 private example [Fintype K] :
