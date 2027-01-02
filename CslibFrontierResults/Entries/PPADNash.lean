@@ -132,8 +132,9 @@ register_result "brouwer-f1-ppad-complete" where
     violation) encoded by unary dimension and an explicit Boolean circuit outputting 2d case bits \
     (Definition 4.4). The circuit takes 3d grid-point bits as in Section 8; Definition 4.4 \
     literally assigns 4d bits when the side length is 8. No translation to that literal input \
-    width is formalized. Witnesses are true-tagged panchromatic unit-cube simplices or false-tagged \
-    Definition 4.4 validity/boundary violations, so BrouwerF1 is total without a promise. Proves \
+    width is formalized. Witnesses are true-tagged panchromatic unit-cube simplices or \
+    false-tagged Definition 4.4 validity/boundary violations, so BrouwerF1 is total without a \
+    promise. Proves \
     SearchComplete @PPAD encBrouwerF1 BrouwerF1 (and PPAD membership BrouwerF1_mem_PPAD) via \
     native multi-tape TM reductions Sperner2D ≤ BrouwerF1 (registered separately in \
     brouwer-f1-3-ppad-hard) and BrouwerF1 ≤ Poly3GCircuit (registered separately in \
