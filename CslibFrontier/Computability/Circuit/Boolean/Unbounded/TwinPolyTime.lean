@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Encoding
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Twin
 public import CslibFrontier.Computability.Circuit.Encoding.Combinators
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Printing unbounded fan-in circuits on literals
@@ -30,7 +31,7 @@ public section
 
 namespace Cslib.Circuits.Boolean.Unbounded
 
-open Turing.MultiTapeTM ComputableInPolyTime
+open Turing.MultiTapeTM
 
 private def twinWireCode (n : ℕ) (b : Bool) (w : ℕ) : ℕ :=
   if w < n then if b then w else n + w
@@ -68,24 +69,7 @@ private theorem code_twinCircuit {n m : ℕ} (C : Circuit signature n m) :
   simp only [twinCircuit, Circuit.code, code_twinProgram, List.map_ofFn, Function.comp_def,
     toNat_twinWire]
 
-private theorem computableInPolyTime_twinWireCode (b : Bool) :
-    ComputableInPolyTime (fun p : ℕ × ℕ => twinWireCode p.1 b p.2)
-      (encProd encNat encNat) encNat := by
-  fun_prop [twinWireCode]
-
-private theorem computableInPolyTime_twinRows :
-    ComputableInPolyTime (fun p : ℕ × (Op × List ℕ) => twinRows p.1 p.2)
-      (encProd encNat (Circuit.encGate encOp)) (encList (Circuit.encGate encOp)) := by
-  have hn := fst encNat (Circuit.encGate encOp)
-  have hg := snd encNat (Circuit.encGate encOp)
-  have hw (b) := mapWith (computableInPolyTime_twinWireCode b) hn hg.snd'
-  have ha := computableInPolyTime_and.comp' hg.snd'.length_list'
-  have ho := computableInPolyTime_or.comp' hg.snd'.length_list'
-  have hd := ite_decide (hg.fst'.decide_eq' ha) ho ha
-  have hor (b) := (const (encOut := encOp) (Op.or 1)).prod (hw b)
-  exact ite_decide (hg.fst'.decide_eq' (const Op.not))
-    ((hor false).cons' ((hor true).cons' (const [])))
-    ((hg.fst'.prod (hw true)).cons' ((hd.prod (hw false)).cons' (const [])))
+attribute [local program_certificate] computableInPolyTime_and computableInPolyTime_or
 
 /-- Given polynomial-time printers for the binary input count and the original circuit code,
 print the twin circuit code, including every output in its original order. -/
@@ -98,7 +82,6 @@ theorem computableCircuitCode_twinCircuit {α : Type} {enc : α ↪ List Bool} {
   apply Circuit.computableCircuitCode_of_computableInPolyTime
   simp only [code_twinCircuit]
   have hc := hC.computableInPolyTime
-  exact (flatMapWith computableInPolyTime_twinRows hn hc.fst').prod
-    (mapWith (computableInPolyTime_twinWireCode true) hn hc.snd')
+  polytime [twinRows, twinWireCode]
 
 end Cslib.Circuits.Boolean.Unbounded
