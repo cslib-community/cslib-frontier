@@ -100,8 +100,9 @@ private theorem prob_unit_sample_ticket_table {n : ℕ}
         ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform, PMF.bind_const]
   rw [Probability.PMF.uniformOfFintype_bind_apply_toReal, card_sessionTicket_unit]
-  simp only [PMF.pure_apply, apply_ite ENNReal.toReal, ENNReal.toReal_one, ENNReal.toReal_zero,
-    Finset.sum_boole, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  simp only [PMF.pure_apply, eq_comm (a := true), apply_ite ENNReal.toReal,
+    ENNReal.toReal_one, ENNReal.toReal_zero, Finset.sum_boole, Nat.cast_mul,
+    Nat.cast_pow, Nat.cast_ofNat]
 
 /-! ### Unsalted Ticket `IND$-CPA` Separation -/
 
@@ -517,11 +518,16 @@ private example :
   have hr : Pr[resumpRealGame 2 A] = 1 := by
     rw [resumpRealGame]
     exact airomGame_prob_eq_one_of_forall (resumpRealExp 2) A fun H => by
+      have hunit {α : Type} (f : Unit → PMF α) :
+          (PMF.uniformOfFintype Unit).bind f = f () := by
+        ext x
+        simp [PMF.bind_apply, PMF.uniformOfFintype_apply]
       simp only [A, resumpRealExp, resumpRealLoop, run_bind, run_sample, run_sealTicketM,
         run_openTicketM, run_deriveResumpKeyM, run_query, run_pure, bind_assoc, pure_bind,
-        openTicket_sealTicket, deriveResumpKey, sealTicket, BitString.add_cancel_right,
-        decide_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const, PMF.pure_apply,
-        ite_true, ENNReal.toReal_one]
+        openTicket_sealTicket, deriveResumpKey, ProbComp.eval_bind, ProbComp.eval_uniform,
+        ProbComp.eval_pure, hunit]
+      simp only [sealTicket, BitString.add_cancel_right, decide_true, PMF.bind_const,
+        PMF.pure_apply, ite_true, ENNReal.toReal_one]
   have hi : Pr[resumpIdealGame 2 A] ≤ 1 / 256 := by
     rw [resumpIdealGame]
     exact airomGame_prob_le_of_forall (resumpIdealExp 2) A fun H => by
