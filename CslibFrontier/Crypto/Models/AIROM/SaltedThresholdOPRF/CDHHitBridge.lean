@@ -35,7 +35,6 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped ENNReal
 
 section HitBridge
 
@@ -153,9 +152,10 @@ private theorem hit_trackLoop_le_sum_fdh [Fintype F]
           fun p => pure (H_in p))) true := by
   rw [run_simulateState]
   simp only [logHandler, StateT.run, run_bind, run_query, run_pure, pure_bind, PMF.bind_apply]
-  refine (Probability.PMF.tsum_mul_mono_support _ (g := fun z => ∑ idxOut : Fin ((q + 2) * T),
-      (Option.elim z.1.2 (PMF.pure false) fun xStar => PMF.pure (decide
-        ((extractOutLog a z.2)[idxOut.val]? = some (xStar, (sk : F) • H_in (a, xStar))))) true)
+  refine (Probability.PMF.tsum_mul_mono_support _
+      (g := fun ⟨⟨_, chal⟩, log⟩ => ∑ idxOut : Fin ((q + 2) * T),
+        (Option.elim chal (PMF.pure false) fun xStar => PMF.pure (decide
+          ((extractOutLog a log)[idxOut.val]? = some (xStar, (sk : F) • H_in (a, xStar))))) true)
       fun z hz => ?_).trans ?_
   · rcases z with ⟨⟨_, _ | xStar⟩, log⟩
     · simp
