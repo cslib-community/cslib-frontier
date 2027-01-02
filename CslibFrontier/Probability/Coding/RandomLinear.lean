@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 public import CslibFrontier.Probability.PMF
 public import CslibFrontier.Foundations.Data.Code.LinearCodeEnsemble
 public import Mathlib.Algebra.Module.LinearMap.Defs
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Code.RandomLinear
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
@@ -258,18 +259,19 @@ theorem sum_linearCodes_toOuterMeasure_div_le (μ : PMF (Fin n → F)) (k t : �
     _ ≤ (q : ℝ) ^ (k * n) * K * s * #(linearCodes F n k) := by gcongr
     _ = s * K * #(linearCodes F n k) * (q : ℝ) ^ (k * n) := by ring
 
-open Classical in
 /-- **A light error word misleads few linear codes** [Roth2006], Lemma 4.15 (p. 115). For an error
 word `e` of weight at most `t`, the fraction of linear `[n, k]` codes containing a nonzero codeword
 `u` at least as close to `e` as zero (`wt (e - u) ≤ wt e`) is at most
 `(q ^ k - 1) V_q(n, t) / q ^ n`, which is below Roth's `q ^ (k - n) V_q(n, t)`. A nearest-codeword
 decoder for any other code decodes `c + e` correctly for every codeword `c`. -/
 theorem card_filter_linearCodes_div_le {k t : ℕ} (e : Fin n → F) (he : hammingNorm e ≤ t) :
-    (#{C ∈ linearCodes F n k | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} : ℝ) /
+    (Set.ncard {C | C ∈ linearCodes F n k ∧
+        ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} : ℝ) /
         #(linearCodes F n k) ≤
       ((Fintype.card F : ℝ) ^ k - 1) * #{z : Fin n → F | hammingNorm z ≤ t} /
         (Fintype.card F : ℝ) ^ n := by
   classical
+  rw [← Finset.coe_filter, Set.ncard_coe_finset]
   have h := sum_linearCodes_toOuterMeasure_div_le (PMF.pure e) k t
   simp only [PMF.toOuterMeasure_pure_apply] at h
   simpa [he, Finset.sum_ite, apply_ite ENNReal.toReal] using h
