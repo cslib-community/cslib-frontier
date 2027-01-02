@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
-public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
 import Mathlib.GroupTheory.OrderOfElement
 

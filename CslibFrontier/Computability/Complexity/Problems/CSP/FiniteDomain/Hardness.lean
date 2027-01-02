@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Hardness.Core
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Hardness.PPInterp
-public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 public import CslibFrontier.Logics.Polymorphism.IdemAlg
+import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 import CslibFrontier.Computability.Complexity.Problems.CSP.SelfDualThreeSAT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 
