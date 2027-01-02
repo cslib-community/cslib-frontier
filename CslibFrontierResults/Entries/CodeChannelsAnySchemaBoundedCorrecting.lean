@@ -48,7 +48,19 @@ register_result "channel-all-schemata-bounded-correcting" where
     Cslib.Language.FullChannel.isLeNegOmegaDetecting_noiseless_iff,
     Cslib.Language.FullChannel.isLeZetaDetecting_noiseless_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
+    fleet; not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab), read from rendered page images. Full check by \
+    claude-source-23940 at commit bd1eabe528, pp. 516–519, 522–525, 531 and 535–537: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8154145072). \
+    Per-entry re-check by claude-source-23940-r5 at commit 8c666dad12 of the new noiseless \
+    detecting corollaries: PASS for this entry \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8281117488; that \
+    comment fails only the companion entry channel-all-schemata-synchronization). The merged head \
+    of #23940, commit 08b596d1ef, does not change this entry or \
+    ChannelsAnySchemaBoundedCorrecting.lean from commit 8c666dad12, and both are byte-identical \
+    between commit 08b596d1ef and main at commit 2456f88b2a."
   scope := "On the channel model of channel-all-schemata-proposition-4-1 (FullChannel on word \
     schemata of all index sets), Definition 4.1(a) and (b) for η ∈ {≤ω, ≤−ω, ≤ζ}, completing the \
     seven index sets that Definition 4.1 lists (p. 531: *, ω, −ω, ≤ω, ≤−ω, ζ, ≤ζ). The \

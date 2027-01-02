@@ -7,8 +7,8 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (executable regression checks)
 
-import CslibFrontier.Algorithms.Lean.Groebner.Leading
-meta import CslibFrontier.Algorithms.Lean.Groebner.Leading
+import CslibFrontier.Algorithms.Lean.Groebner.Division
+meta import CslibFrontier.Algorithms.Lean.Groebner.Division
 
 /-! Executable checks for sparse rational polynomial algorithms. -/
 
@@ -44,3 +44,18 @@ private def divisors : List (List (Term 2)) :=
 #guard (leadingPowers divisors).length == 1
 #guard (findReducible? (leadingPowers divisors) [⟨yCubed, 2⟩]).isNone
 #guard (findReducible? (leadingPowers divisors) [⟨x, 1⟩]).isSome
+
+-- Division skips cancelling divisors. Reducing x² by 2x - y twice leaves y²/4.
+private def halfStep : List (Term 2) := [⟨x, 2⟩, ⟨y, -1⟩]
+private def squareRem := remainder [[], [⟨x, 3⟩, ⟨x, -3⟩], halfStep] [⟨x + x, 1⟩]
+
+#guard squareRem.length == 1
+#guard coefficient (y + y) squareRem == 1/4
+#guard (remainder [halfStep] [⟨x + x, 4⟩, ⟨y + y, -1⟩]).isEmpty
+#guard (remainder (n := 0) [[⟨0, -2⟩]] [⟨0, 5⟩]).isEmpty
+#guard (remainder [] [⟨y, 1⟩, ⟨y, -1⟩]).isEmpty
+#guard coefficient x (remainder [[⟨y, 1⟩]] [⟨x, 3⟩, ⟨y, 7⟩]) == 3
+#guard (remainder [[⟨y, 1⟩]] [⟨x, 3⟩, ⟨y, 7⟩]).length == 1
+-- Two applicable divisors can give different answers outside a Gröbner basis.
+#guard coefficient y (remainder [halfStep, [⟨x, 1⟩]] [⟨x, 1⟩]) == 1/2
+#guard (remainder [[⟨x, 1⟩], halfStep] [⟨x, 1⟩]).isEmpty

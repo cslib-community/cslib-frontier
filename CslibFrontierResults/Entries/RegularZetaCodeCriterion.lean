@@ -29,7 +29,20 @@ register_result "regular-zeta-code-criterion" where
   corollaries := [
     Cslib.Language.exists_isUniquelyDecodable_not_hasDisjointCycle
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
+    fleet; not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab), read from rendered page images. Full check by \
+    claude-source-23851 at commit 25fa6e57a3, pp. 516–519, 525, 527 and 528: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23851#issuecomment-8148873697); delta \
+    re-check r2 at commit 6e24c4fbca, pp. 519, 522 and 525–528: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23851#issuecomment-8269167295); delta \
+    re-check r3 at commit 9d001a4396, pp. 525–527 and 576: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23851#issuecomment-8287385092). This \
+    entry is byte-identical between commit 9d001a4396 and main at commit 2456f88b2a. In \
+    RegularZetaDecision.lean the merged head of #23851, commit 391e6934b7, only rewrote the proof \
+    of the private helper exists_cumLen_of_snd_flatten (its statement is unchanged), so no cited \
+    statement changed."
   scope := "Original sufficient condition, not the full decision procedure; the source gives only \
     a proof sketch for Theorem 3.2 (p. 528) and attributes the ζ case to another paper, which was \
     not consulted. For any Mathlib DFA M over an inhabited alphabet with finitely many states and \

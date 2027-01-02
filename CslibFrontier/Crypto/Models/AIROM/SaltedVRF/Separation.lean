@@ -271,14 +271,14 @@ public theorem salted_vs_unsalted_vrf_separation :
   have hinj : Function.Injective spec.pkOf := Function.injective_id
   refine ⟨⟨hS, isQueryBounded_unsaltedVrfTableAdversary spec false hS, ?_⟩,
     fun A hA => vrf_sep_arith (T := 0) (ε := 0) (by omega) (by norm_num) <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective (q := 1) (P := 16384)
-        (ε := 0) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective_of_hit_le (q := 1)
+        (P := 16384) (ε := 0) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedVrfHit_eq_zero_of_zero_queries O spec ($ᵗ BitString 2)
             (hA.online_bounded σ)]
           simp,
     fun A hA hHit => vrf_sep_arith (T := 1) (ε := 1 / 16) le_rfl le_rfl <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective (q := 1) (P := 16384)
-        (ε := 1 / 16) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) hHit⟩
+      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective_of_hit_le (q := 1)
+        (P := 16384) (ε := 1 / 16) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) hHit⟩
   have h := advantage_unsaltedVrfTableAdversary_eq spec ($ᵗ BitString 2) 1 false hS
   rw [BitString.card] at h
   norm_num at h ⊢
@@ -389,7 +389,7 @@ private example :
   intro spec A
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => probeFalseOnline_isQueryBounded 2
-  have hb := airom_saltedVrf_le_of_injective (q := 1) (P := 16384) (ε := 0) spec
+  have hb := airom_saltedVrf_le_of_injective_of_hit_le (q := 1) (P := 16384) (ε := 0) spec
     Function.injective_id A hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
       rw [succProb_probeFalse_hit_eq_zero O]
       simp
@@ -413,7 +413,7 @@ private example :
   intro A
   have hA (n : ℕ) : (A n).IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => probeFalseOnline_isQueryBounded n
-  refine negligible_airom_saltedVrf_of_injective keyedBitStringVRFSpec
+  refine negligible_airom_saltedVrf_of_injective_of_hit_le keyedBitStringVRFSpec
     (fun _ => Function.injective_id) (PolynomiallyBounded.const 1) (PolynomiallyBounded.const 1)
     ?_ (ε := fun _ _ => 0) (fun _ => by negligible) A (.of_forall hA)
     fun _ => .of_forall fun n O _ => by

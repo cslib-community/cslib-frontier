@@ -42,7 +42,26 @@ register_result "homophonic-channel-neg-omega-zeta" where
     Cslib.Language.AnySchema.isEncoding_neg_iff,
     Cslib.Language.AnySchema.IsEncoding.bi_of_equiv
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
+    fleet; not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab), read from rendered page images. Full check by \
+    claude-source-23886 at commit f5f4200484, pp. 517–520, 523–524, 531 and 541–545: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23886#issuecomment-8151156282); \
+    re-check r2 at commit 48af0d58a6: FAIL on scope text \
+    (https://github.com/cslib-community/cslib-frontier/pull/23886#issuecomment-8184238972); delta \
+    re-check r3 at commit 39fd25b32f, pp. 531 and 541–544: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23886#issuecomment-8184311663). \
+    Changes since commit 39fd25b32f: the scope now says the Theorem 5.2 headlines (not all \
+    headlines) assume f non-erasing, the wording r3 itself proposed as optional point O3, and it \
+    points to homophonic-channel-p1-p2-all-schemata for 𝒫₁ and 𝒫₂ on all schemata, a \
+    cross-reference checked outside the fleet by orbitingflea at commit 8e1469a3d2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8299673907) and \
+    carried forward to commit 4e6b032b22, the merged head of #23931 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8300313605). \
+    HomophonicChannelsAnySchema.lean only made a private lemma public and added one uncited lemma; \
+    no cited statement changed. This entry and that module are byte-identical between commit \
+    4e6b032b22 and main at commit 2456f88b2a."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines f-encodings of all word schemata \
     (Definition 5.1, the relation f ⊆ X × Y* given as a map into languages): a left-infinite \

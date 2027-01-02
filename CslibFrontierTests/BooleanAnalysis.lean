@@ -12,6 +12,7 @@ module
 import CslibFrontier.Computability.Complexity.Problems.TseitinThreeSAT
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.PCP.Approximation.MaxCut.ExactAndThreshold
+import CslibFrontier.Computability.PCP.PCPPReduction.LongCode
 import CslibFrontier.Computability.PolyTime.CSP.ApproxDistinguish
 import CslibFrontier.Computability.PolyTime.CSP.Derandomize
 import CslibFrontier.Computability.PropertyTesting.LinearPCPP
@@ -74,7 +75,9 @@ Consolidated concrete boundary checks, counterexamples, and axiom guards for
   `c.scope.Nodup` is necessary for `expectedSatFraction ≤ optVal`);
 * Exact learning of low-degree `𝔽₂`-polynomials (Exercise 6.30): monomial count, pairwise
   agreement sharpness (`3/4 = 1 - 2⁻²`), sample-uniqueness separation, Word RAM execution via
-  `FieldElimination.exists_input`, and `O(n)^{3ℓ}` / `O(n)^{3ℓ} · log(1/δ)` cost bounds.
+  `FieldElimination.exists_input`, and `O(n)^{3ℓ}` / `O(n)^{3ℓ} · log(1/δ)` cost bounds;
+* PCPP reduction concrete checks: `threeORCheck` truth-table / `passesOn` evaluation, 4-ary vs.
+  3-ary exact auxiliary-bit counts of `toThreeORPCPP`, and concrete `longCodePCPPDesc` parameters.
 -/
 
 set_option linter.privateModule false
@@ -1181,6 +1184,62 @@ example :
   exact ⟨state, y, hinput, hexec, hfail, hrank.2 huniq⟩
 
 end LowDegreeF2Examples
+
+section PCPPReduction
+
+open Cslib.Circuits Cslib.Circuits.Boolean Cslib.PCP
+
+-- Concrete 3-OR check `x₀ ∨ ¬x₁ ∨ x₂`: fails uniquely on `(false, true, false)`.
+example :
+    ¬(threeORCheck 0 1 2 true false true).passesOn (fun i => i == 1) ∧
+    (threeORCheck 0 1 2 true false true).passesOn (fun _ => false) ∧
+    (threeORCheck 0 1 2 true false true).passesOn (fun _ => true) ∧
+    (threeORTable true false true).length = 8 := by
+  decide
+
+private def sampleDesc4 : PCPPDesc :=
+  ⟨4, 0, 4, [⟨[0, 1, 2, 3],
+    (List.range 16).map fun k => k.testBit 0 ^^ k.testBit 1 ^^ k.testBit 2 ^^ k.testBit 3⟩]⟩
+
+private def sampleDesc3 : PCPPDesc :=
+  ⟨3, 5, 3, [threeORCheck 0 1 2 true true true]⟩
+
+-- Exercise 7.12 boundary counts: `r = 4` adds `(4 - 3) * 16 = 16` auxiliary bits and expands 1
+-- check into `16 * 2 = 32` checks; `r = 3` adds `0` auxiliary bits and expands 1 check into `8`.
+example :
+    (toThreeORPCPP sampleDesc4).proofLen = 16 ∧
+    (toThreeORPCPP sampleDesc4).checks.length = 32 ∧
+    (toThreeORPCPP sampleDesc3).proofLen = 5 ∧
+    (toThreeORPCPP sampleDesc3).checks.length = 8 := by
+  have hwf4 : sampleDesc4.WellFormed := by
+    refine ⟨by decide, fun chk hchk => ?_⟩
+    rw [List.mem_singleton.mp hchk]
+    refine ⟨by decide, fun p hp => ?_, by decide⟩
+    simp only [sampleDesc4, List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
+    rcases hp with rfl | rfl | rfl | rfl <;> omega
+  have hwf3 : sampleDesc3.WellFormed := by
+    refine ⟨by decide, fun chk hchk => ?_⟩
+    rw [List.mem_singleton.mp hchk]
+    refine ⟨by decide, fun p hp => ?_, by decide⟩
+    simp only [sampleDesc3, threeORCheck, List.mem_cons, List.not_mem_nil, or_false] at hp ⊢
+    rcases hp with rfl | rfl | rfl <;> omega
+  rw [proofLen_toThreeORPCPP hwf4, length_checks_toThreeORPCPP hwf4,
+    proofLen_toThreeORPCPP hwf3, length_checks_toThreeORPCPP hwf3]
+  decide
+
+-- Concrete `n = 0` and `n = 1` circuit parameters for Theorem 7.18 and its exact-3-OR corollary.
+example :
+    let c0 : Σ n, Circuit signature n 1 :=
+      ⟨0, ⟨Program.gate .empty ⟨.const true, Fin.elim0⟩, fun _ => .gate ⟨0, by omega⟩⟩⟩
+    let c1 : Σ n, Circuit signature n 1 := ⟨1, Circuit.id signature 1⟩
+    (longCodePCPPDesc c0).proofLen = 2 ∧
+    (longCodePCPPDesc c1).proofLen = 4 ∧
+    (longCodeThreeORPCPPReduction.reduce c1).proofLen ≤ 4 := by
+  intro c0 c1
+  exact ⟨proofLen_longCodePCPPDesc c0, proofLen_longCodePCPPDesc c1,
+    longCodeThreeORPCPPReduction.proofLen_le c1⟩
+
+end PCPPReduction
 
 section AxiomGuards
 

@@ -637,6 +637,36 @@ theorem toInst_eq_toInst_zero (y : AnySchema α) (n i : ℤ) :
   rcases y with (w | s) | s | y <;>
     simp only [toInst, sub_zero, sub_nonneg, zero_sub, sub_nonpos, neg_sub]
 
+/-- Shifting the positions of an instance shifts its time. -/
+theorem toInst_shift (y : AnySchema α) (n m : ℤ) :
+    (fun p => y.toInst n (p + (n - m))) = y.toInst m :=
+  funext fun p => by rw [toInst_eq_toInst_zero y n, toInst_eq_toInst_zero y m]; congr 1; omega
+
+/-- The instance at time `n`, read from position `n` on, is the instance at time `0`. -/
+theorem toInst_shift_self (y : AnySchema α) (n : ℤ) :
+    (fun i => y.toInst n (i + n)) = y.toInst 0 :=
+  funext fun i => by rw [toInst_eq_toInst_zero, add_sub_cancel_right]
+
+/-- The instance at time `0`, shifted by `n`, is the instance at time `n`. -/
+theorem toInst_zero_shift (y : AnySchema α) (n : ℤ) :
+    (fun i => y.toInst 0 (i + -n)) = y.toInst n :=
+  funext fun i => by rw [toInst_eq_toInst_zero y n, sub_eq_add_neg]
+
+/-- Only the empty word schema has an instance without positions. -/
+theorem toInst_eq_none_iff {y : AnySchema α} {n : ℤ} : (∀ i, y.toInst n i = none) ↔ y = nil := by
+  refine ⟨fun h => ?_, fun h i => by subst h; simp [toInst]⟩
+  rcases y with ((_ | ⟨a, w⟩) | s) | s | y
+  · rfl
+  all_goals have := h n; simp [toInst] at this
+
+/-- Only the empty word schema concatenates to the empty word schema. -/
+theorem append_eq_nil {u v : AnySchema α} (h : u.append v = some nil) : u = nil ∧ v = nil := by
+  rcases u with ((_ | ⟨a, u⟩) | s) | s | y <;> rcases v with ((_ | ⟨b, v⟩) | t) | t | z <;>
+    simp_all [append]
+
+theorem append_nil_right (y : AnySchema α) : y.append nil = some y := by
+  rcases y with (w | s) | s | y <;> simp [append]
+
 /-- The positions of the word schema are bounded above: it is finite (possibly empty) or
 left-infinite. -/
 def HasRightEnd : AnySchema α → Prop

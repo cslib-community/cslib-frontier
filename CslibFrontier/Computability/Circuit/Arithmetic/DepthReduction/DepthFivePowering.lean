@@ -46,7 +46,8 @@ Gupta-Kamath-Kayal-Saptharishi depth-three chasm over arbitrary characteristic-z
 
 ## Main definitions
 
-* `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit`: layered `Σ-^-Σ-^-Σ` circuit.
+* `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit`: layered `Σ-^-Σ-^-Σ` circuit,
+  with finite disjoint-union summation `DepthFivePoweringCircuit.sumFin`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit.toPoweringCircuit`:
   exact embedding into `PoweringCircuit K (Fin n)` of `prodDepth ≤ 2`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.DepthFivePoweringCircuit.HasUnitSignWeights`,
@@ -257,6 +258,88 @@ theorem HasUniformDeg.outerDeg_le {C : DepthFivePoweringCircuit K n} {a b : ℕ}
 theorem HasUniformDeg.innerDeg_le {C : DepthFivePoweringCircuit K n} {a b : ℕ}
     (h : C.HasUniformDeg a b) : C.innerDeg ≤ b :=
   C.innerDeg_le_iff.mpr fun j => (h.2 j).le
+
+/-- Disjoint-union sum of a finite family of `DepthFivePoweringCircuit`s. -/
+def sumFin {N : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n) : DepthFivePoweringCircuit K n where
+  numInner := ∑ i : Fin N, (Cs i).numInner
+  linearConst idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearConst p.2)
+    (finSigmaFinEquiv.symm idx)
+  linearCoeff idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearCoeff p.2)
+    (finSigmaFinEquiv.symm idx)
+  innerExp idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).innerExp p.2)
+    (finSigmaFinEquiv.symm idx)
+  outerFanIn := ∑ i : Fin N, (Cs i).outerFanIn
+  middleTerms idx := (fun p : Σ i, Fin (Cs i).outerFanIn =>
+    ((Cs p.1).middleTerms p.2).map fun t =>
+      (t.1, finSigmaFinEquiv (n := fun i => (Cs i).numInner) ⟨p.1, t.2⟩))
+    (finSigmaFinEquiv.symm idx)
+  outerExp idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerExp p.2)
+    (finSigmaFinEquiv.symm idx)
+  outerCoeff idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerCoeff p.2)
+    (finSigmaFinEquiv.symm idx)
+
+/-- Number of inner gates of `sumFin Cs`. -/
+@[simp, scoped grind =] theorem numInner_sumFin {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).numInner = ∑ i : Fin N, (Cs i).numInner := by
+  simp [sumFin]
+
+/-- Outer fan-in of `sumFin Cs`. -/
+@[simp, scoped grind =] theorem outerFanIn_sumFin {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).outerFanIn = ∑ i : Fin N, (Cs i).outerFanIn := by
+  simp [sumFin]
+
+/-- `sumFin Cs` computes the sum of polynomials `∑ i, (Cs i).polynomial`. -/
+@[simp, scoped grind =] theorem polynomial_sumFin [CommSemiring K] {N : ℕ}
+    (Cs : Fin N → DepthFivePoweringCircuit K n) :
+    (sumFin Cs).polynomial = ∑ i : Fin N, (Cs i).polynomial := by
+  have hinner (i : Fin N) (j : Fin (Cs i).numInner) :
+      (sumFin Cs).innerPowPoly (finSigmaFinEquiv ⟨i, j⟩) = (Cs i).innerPowPoly j := by
+    dsimp only [innerPowPoly, linearPoly, sumFin]
+    generalize hp : finSigmaFinEquiv.symm
+      (finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, j⟩) = p
+    rw [Equiv.symm_apply_apply] at hp
+    exact hp ▸ rfl
+  have hmid (i : Fin N) (r : Fin (Cs i).outerFanIn) :
+      (sumFin Cs).middlePoly (finSigmaFinEquiv ⟨i, r⟩) = (Cs i).middlePoly r := by
+    have hmt : (sumFin Cs).middleTerms (finSigmaFinEquiv ⟨i, r⟩) =
+        ((Cs i).middleTerms r).map (β := K × Fin (sumFin Cs).numInner)
+          fun t => (t.1, finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, t.2⟩) := by
+      dsimp only [sumFin]
+      generalize hp : finSigmaFinEquiv.symm
+        (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
+      rw [Equiv.symm_apply_apply] at hp
+      exact hp ▸ rfl
+    dsimp only [middlePoly]
+    rw [hmt, List.map_map]
+    exact congrArg List.sum (List.map_congr_left fun t _ => by simp [hinner])
+  let e : Fin (sumFin Cs).outerFanIn ≃ Σ i : Fin N, Fin (Cs i).outerFanIn :=
+    finSigmaFinEquiv.symm
+  rw [polynomial, Fintype.sum_equiv e _
+    fun p => MvPolynomial.C ((Cs p.1).outerCoeff p.2) * (Cs p.1).outerPowPoly p.2]
+  · exact Fintype.sum_sigma _
+  · intro idx
+    rcases he : e idx with ⟨i, r⟩
+    rw [← Equiv.apply_symm_apply finSigmaFinEquiv idx,
+      show finSigmaFinEquiv.symm idx = ⟨i, r⟩ from he]
+    dsimp only [outerPowPoly]
+    rw [hmid i r]
+    dsimp only [sumFin]
+    generalize hp : finSigmaFinEquiv.symm
+      (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
+    rw [Equiv.symm_apply_apply] at hp
+    exact hp ▸ rfl
+
+/-- Outer degree bound on `sumFin Cs`. -/
+theorem outerDeg_sumFin_le {N d : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n)
+    (h : ∀ i, (Cs i).outerDeg ≤ d) : (sumFin Cs).outerDeg ≤ d :=
+  (sumFin Cs).outerDeg_le_iff.mpr fun _ => ((Cs _).outerExp_le_outerDeg _).trans (h _)
+
+/-- Inner degree bound on `sumFin Cs`. -/
+theorem innerDeg_sumFin_le {N d : ℕ} (Cs : Fin N → DepthFivePoweringCircuit K n)
+    (h : ∀ i, (Cs i).innerDeg ≤ d) : (sumFin Cs).innerDeg ≤ d :=
+  (sumFin Cs).innerDeg_le_iff.mpr fun _ => ((Cs _).innerExp_le_innerDeg _).trans (h _)
 
 /-! #### Exact compilation to `PoweringCircuit K (Fin n)` -/
 
@@ -868,7 +951,7 @@ theorem homogeneousComponent_matrixABP_poly {R : Type u} [CommRing R] {n m : ℕ
 
 /-- Block-product expansion of a matrix power `M ^ (∑ k, b k)` into a sum over `a`
 intermediate vertices. -/
-private theorem matrix_pow_sum_eq_sum_paths {R : Type*} [CommSemiring R] {N : ℕ}
+theorem matrix_pow_sum_eq_sum_paths {R : Type*} [CommSemiring R] {N : ℕ}
     (M : Matrix (Fin N) (Fin N) R) :
     ∀ (a : ℕ) (b : Fin (a + 1) → ℕ) (u v : Fin N),
       (M ^ (∑ k : Fin (a + 1), b k)) u v =

@@ -172,14 +172,6 @@ open AnySchema
 theorem IsDeletionOf.refl (f : ℤ → Option α) : IsDeletionOf ∅ id f f :=
   ⟨strictMono_id.strictMonoOn _, fun _ _ => ⟨rfl, Set.notMem_empty _⟩, fun j hj _ => ⟨j, hj, rfl⟩⟩
 
-private theorem shift_toInst (y : AnySchema α) (n : ℤ) :
-    (fun i => y.toInst n (i + n)) = y.toInst 0 :=
-  funext fun i => by rw [toInst_eq_toInst_zero, add_sub_cancel_right]
-
-private theorem shift_toInst_zero (y : AnySchema α) (n : ℤ) :
-    (fun i => y.toInst 0 (i + -n)) = y.toInst n :=
-  funext fun i => by rw [toInst_eq_toInst_zero y n, sub_eq_add_neg]
-
 /-- `δ(m, l)` relates the instances of two word schemata independently of the times. -/
 theorem deletion_atTime_iff {m l : ℕ} {y y' : AnySchema α} {n n' : ℤ} :
     deletion m l (y'.atTime n') (y.atTime n) ↔
@@ -188,11 +180,11 @@ theorem deletion_atTime_iff {m l : ℕ} {y y' : AnySchema α} {n n' : ℤ} :
   · rintro ⟨D, hD, g, hg⟩
     change IsDeletionOf D g (y'.toInst n') (y.toInst n) at hg
     have := hg.shift n' n
-    rw [shift_toInst, shift_toInst] at this
+    rw [toInst_shift_self, toInst_shift_self] at this
     exact ⟨_, hD.preimage_add n, _, this⟩
   · rintro ⟨D, hD, g, hg⟩
     have := hg.shift (-n') (-n)
-    rw [shift_toInst_zero, shift_toInst_zero] at this
+    rw [toInst_zero_shift, toInst_zero_shift] at this
     exact ⟨_, hD.preimage_add (-n), _, this⟩
 
 theorem mem_outputs_deletion {m l : ℕ} {y y' : AnySchema α} :
@@ -308,15 +300,22 @@ theorem preservesFiniteness_deletion {m l : ℕ} (hml : m < l) :
 def IsOrdSum (f f₁ f₂ : ℤ → Option α) : Prop :=
   (∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) ∧ ∀ i, f i = (f₁ i).or (f₂ i)
 
+theorem IsOrdSum.apply_of_left {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i : ℤ}
+    (h : (f₁ i).isSome) : f i = f₁ i := by
+  rw [hf.2 i, Option.or_of_isSome h]
+
+theorem IsOrdSum.eq_none_left {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i j : ℤ}
+    (hj : (f₂ j).isSome) (hij : j ≤ i) : f₁ i = none :=
+  Option.not_isSome_iff_eq_none.mp fun h => absurd (hf.1 i j h hj) (not_lt.mpr hij)
+
+theorem IsOrdSum.apply_of_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {i : ℤ}
+    (h : (f₂ i).isSome) : f i = f₂ i := by
+  rw [hf.2 i, hf.eq_none_left h le_rfl, Option.none_or]
+
 private theorem eq_none_of_isSome_left {f₁ f₂ : ℤ → Option α}
     (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₁ i).isSome) :
     f₂ i = none :=
   Option.not_isSome_iff_eq_none.mp fun h' => lt_irrefl i (h i i hi h')
-
-private theorem eq_none_of_isSome_right {f₁ f₂ : ℤ → Option α}
-    (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₂ i).isSome) :
-    f₁ i = none :=
-  Option.not_isSome_iff_eq_none.mp fun h' => lt_irrefl i (h i i h' hi)
 
 /-- Deletions from the two parts of an ordered union glue to a deletion from the union. -/
 theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f' f₁ f₁' f₂ f₂' : ℤ → Option α}
@@ -346,7 +345,7 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
         Bool.false_eq_true, and_false, or_false]
       exact ⟨(h₁₁ i hi₁).1, fun h => (h₁₁ i hi₁).2 h.1⟩
     · have hi₂ : (f₂' i).isSome := by simpa [hi₁] using hi
-      have hn := eq_none_of_isSome_right hfo (hs₂ i hi₂)
+      have hn := IsOrdSum.eq_none_left ⟨hfo, hfe⟩ (hs₂ i hi₂) le_rfl
       simp only [Bool.false_eq_true, ite_false, hfe', Option.not_isSome_iff_eq_none.mp hi₁,
         Option.none_or, hfe, hn, Set.mem_union, Set.mem_sep_iff, Option.isSome_none, and_false,
         false_or]
@@ -357,7 +356,7 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
     · obtain ⟨i, hi, rfl⟩ := h₁₂ _ hj fun h => hjD.1 h hj
       exact ⟨i, by simp [hfe', hi], by simp only [hi, ite_true]⟩
     · obtain ⟨i, hi, rfl⟩ := h₂₂ _ hj fun h => hjD.2 h hj
-      have hi₁ := eq_none_of_isSome_right hfo' hi
+      have hi₁ := IsOrdSum.eq_none_left ⟨hfo', hfe'⟩ hi le_rfl
       exact ⟨i, by simp [hfe', hi], by simp [hi₁]⟩
 
 private theorem isOrdSum_of_inDom {f : ℤ → Option α} {u v : AnySchema α} {a b : ℤ}
@@ -455,14 +454,14 @@ theorem exists_isOrdSum_of_append {u v x : AnySchema α} (h : append u v = some 
 private theorem exists_isDeletionOf_toInst (u : AnySchema α) (a a' : ℤ) :
     ∃ g, IsDeletionOf ∅ g (u.toInst a') (u.toInst a) := by
   have := (IsDeletionOf.refl (u.toInst 0)).shift (-a') (-a)
-  rw [shift_toInst_zero, shift_toInst_zero, Set.preimage_empty] at this
+  rw [toInst_zero_shift, toInst_zero_shift, Set.preimage_empty] at this
   exact ⟨_, this⟩
 
 private theorem exists_shift {m l : ℕ} {D : Set ℤ} (hD : IsWindowedInt m l D) {g : ℤ → ℤ}
     {v v' : AnySchema α} (h : IsDeletionOf D g (v'.toInst 0) (v.toInst 0)) (b b' : ℤ) :
     ∃ D', IsWindowedInt m l D' ∧ ∃ g', IsDeletionOf D' g' (v'.toInst b') (v.toInst b) := by
   have := h.shift (-b') (-b)
-  rw [shift_toInst_zero, shift_toInst_zero] at this
+  rw [toInst_zero_shift, toInst_zero_shift] at this
   exact ⟨_, hD.preimage_add _, _, this⟩
 
 /-- Deleting inside a word schema with a left context. -/
