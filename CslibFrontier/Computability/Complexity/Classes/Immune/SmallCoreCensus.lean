@@ -10,17 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Immune.CoreSize
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
-import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
-import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolynomialPadding
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
 import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 import Mathlib.Tactic.Linarith
 
@@ -84,16 +81,12 @@ private theorem computableInPolyTime_censusPad {k : ℕ} (hk : 1 ≤ k) :
     ⟨fun n => (n + 1) ^ (2 * k), by fun_prop, fun _ => le_rfl⟩
     ⟨fun n => (n + 1) ^ k, by fun_prop, fun _ => le_rfl⟩
 
-private theorem computableInPolyTime_censusUnpad :
-    ComputableInPolyTime undelimit encBits encBits :=
-  ComputableInOWithOutput.undelimit.computableInPolyTime
-    ⟨id, by fun_prop, fun _ => le_rfl⟩ ⟨id, by fun_prop, fun _ => le_rfl⟩
-
 private theorem computableInPolyTime_censusPadGuard {k : ℕ} (hk : 1 ≤ k) :
-    ComputableInPolyTime (censusPadGuard k) encBits encBool :=
-  ComputableInDegree.eqWords.computableInPolyTime.comp
-    (((computableInPolyTime_censusPad hk).comp computableInPolyTime_censusUnpad).prod
-      ComputableInPolyTime.id')
+    ComputableInPolyTime (censusPadGuard k) encBits encBool := by
+  have hp := computableInPolyTime_censusPad hk
+  have hu := ComputableInPolyTime.undelimit
+  exact ComputableInDegree.eqWords.computableInPolyTime.comp
+    (g := fun w => (censusPad k (undelimit w), w)) (by polytime)
 
 private theorem range_censusPad_mem_P {k : ℕ} (hk : 1 ≤ k) :
     Set.range (censusPad k) ∈ P encBits := by
@@ -121,7 +114,7 @@ private theorem polyTimeReducible_censusPad_image {k : ℕ} (hk : 1 ≤ k) (A : 
 private theorem censusPad_image_mem_NP {A : Set (List Bool)} {k : ℕ} (hk : 1 ≤ k)
     (hA : A ∈ NP encBits) : censusPad k '' A ∈ NP encBits := by
   have hpre : undelimit ⁻¹' A ∈ NP encBits :=
-    PolyTimeReducible.mem_NP ⟨undelimit, computableInPolyTime_censusUnpad, fun _ => Iff.rfl⟩ hA
+    PolyTimeReducible.mem_NP ⟨undelimit, ComputableInPolyTime.undelimit, fun _ => Iff.rfl⟩ hA
   refine mem_NP_of_guard (computableInPolyTime_censusPadGuard hk) hpre fun w => ?_
   rw [mem_censusPad_image_iff, censusPadGuard, decide_eq_true_eq, Set.mem_preimage]
 
