@@ -35,8 +35,7 @@ the injective branch-mask key embedding `branchKey`, the two-stage query-logging
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.uniformOfFintype_vencSecSample_bind`: expands the uniform
   measure on `VEncSecSample` into nested uniform binds.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.prob_branchHit_le_cdhShift`: any branch-key query in
-  `twoStageVEncLog` yields a `2 * T`-scaled `ENNReal` `CDH` extraction bound in
-  `cdhShiftExperiment`.
+  `twoStageVEncLog` yields a `2 * T`-scaled `CDH` extraction bound in `cdhShiftExperiment`.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.eval_extractCDH_eq_avg`: expresses
   `saltedVEncExtractCDHGame` as the uniform average of `cdhShiftExperiment` over `VEncSecSample`.
 -/
@@ -230,21 +229,27 @@ private theorem length_twoStageVEncLog_le [NeZero q] {T : ℕ} (g : G) (a : Salt
     omega
 
 /-- Any branch-key hit in `twoStageVEncLog` implies a `2 * T`-scaled `CDH` extraction bound in
-`cdhShiftExperiment` (stated directly in `ENNReal`). -/
+`cdhShiftExperiment`. -/
 public theorem prob_branchHit_le_cdhShift [DecidableEq Salt] [DecidableEq G] [NeZero q] {T : ℕ}
     (g : G) (s : VEncSecSample Salt q κ)
     (H : VEncDomain Salt G Lbl q κ → VEncRange q κ)
     {B : VEncOnline Salt G Lbl State Req q κ} (hB : ∀ c, (B c).IsQueryBounded T) :
     let r0 := fun i => s.rStar + s.a0 i
     let r1 := fun i => s.rStar + s.a1 i
-    (ProbComp.eval ((twoStageVEncLog g s.salt (s.skT • g) r0 r1 B).run
-        fun d => pure (H d))).toOuterMeasure
-      {l | ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true} ≤
-    ((2 * T : ℕ) : ℝ≥0∞) *
-      (ProbComp.eval ((cdhShiftExperiment g T B s).run fun d => pure (H d))).map
-        (fun w' => decide (w' = (s.rStar * s.skT) • g)) true := by
+    Pr[ProbComp.eval ((twoStageVEncLog g s.salt (s.skT • g) r0 r1 B).run
+        fun d => pure (H d)),
+      {l | ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true}] ≤
+    2 * (T : ℝ) *
+      Pr[(fun w' => decide (w' = (s.rStar * s.skT) • g)) <$>
+        (cdhShiftExperiment g T B s).run fun d => pure (H d)] := by
   classical
   intro r0 r1
+  refine (ENNReal.toReal_mono (b := ((2 * T : ℕ) : ℝ≥0∞) *
+      (ProbComp.eval ((cdhShiftExperiment g T B s).run fun d => pure (H d))).map
+        (fun w' => decide (w' = (s.rStar * s.skT) • g)) true)
+    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) ?_).trans_eq
+    (by rw [ProbComp.eval_map, ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul,
+      Nat.cast_ofNat])
   cases T with
   | zero =>
     refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|

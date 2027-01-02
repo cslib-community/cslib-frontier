@@ -228,8 +228,14 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt] [Fint
       simp only [evalAgainstOracle, run_map, ProbComp.eval_map, PMF.bind_apply,
         ← ENNReal.tsum_mul_left]
       exact tsum_congr fun _ => mul_left_comm _ _ _)
-  refine (Game.coe_advantage_bind_le_tsum U _ _).trans <|
-    le_trans ?_ (prob_branchHit_le_cdhShift g s H hB)
+  have hbh := ENNReal.ofReal_le_ofReal (prob_branchHit_le_cdhShift g s H hB)
+  rw [ENNReal.ofReal_toReal (by simpa only [PMF.toOuterMeasure_apply] using
+      PMF.tsum_coe_indicator_ne_top _ _),
+    ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul zero_le_two,
+    ENNReal.ofReal_ofNat, ENNReal.ofReal_natCast,
+    ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ProbComp.eval_map] at hbh
+  rw [Nat.cast_mul, Nat.cast_ofNat]
+  refine (Game.coe_advantage_bind_le_tsum U _ _).trans (le_trans ?_ hbh)
   rw [← unif_bind_trace_secCoreLoop g selLbl selWitness s.salt (s.skT • g) w0 r0 r1 B H,
     PMF.toOuterMeasure_bind_apply]
   refine tsum_le_tsum fun f => mul_le_mul_right ?_ _
