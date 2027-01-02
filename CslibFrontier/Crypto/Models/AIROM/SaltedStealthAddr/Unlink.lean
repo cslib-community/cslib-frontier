@@ -23,8 +23,7 @@ import Mathlib.Tactic.Positivity
 # BF-ROM Recipient Unlinkability Bounds for Salted Dual-Key Stealth Addresses
 
 This module proves concrete `(P, T)`-`BF-ROM` recipient unlinkability bounds (real stealth address
-`B + H(a, r * V) * g` vs. fresh uniform group element `P <- G`) and the reusable fixed-oracle
-averaging lemma `bfrom_avg_sample4_le` shared with `Spend.lean`:
+`B + H(a, r * V) * g` vs. fresh uniform group element `P <- G`):
 
 * `bfrom_saltedStealthUnlink_le`: reduces `(P, T)`-`BF-ROM` unlinkability to the query-extraction
   `CDH` target game `saltedStealthCDHGame` with bound
@@ -32,6 +31,11 @@ averaging lemma `bfrom_avg_sample4_le` shared with `Spend.lean`:
 * `bfrom_saltedStealthDDHRand_rand_le`: unconditionally bounds `saltedStealthDDHRandExp` vs.
   `saltedStealthRandExp` by `P / (|Salt| * |G|) + T / |G|`.
 * `bfrom_saltedStealthUnlink_of_ddh_le`: triangle-inequality corollary conditional on a `DDH` hop.
+
+**Scope disclosure (#25914):** `bfrom_saltedStealthUnlink_le` and
+`bfrom_saltedStealthUnlink_of_ddh_le` are intermediate reduction steps whose hypotheses bound the
+proof-built target games (`saltedStealthCDHGame`, `saltedStealthDDHRandExp`) directly without an
+adversary efficiency class or reduction efficiency certificate.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedStealthAddr
@@ -101,39 +105,6 @@ private theorem eval_sample4_avg [Fintype Salt] [Nonempty Salt] [DecidableEq Sal
   exact (congrArg (O.toPMF.bind ·) (funext hprod)).trans (PMF.bind_comm ..)
 
 omit [Fintype G] in
-private theorem card_fixed_mul_le [Fintype Salt] [DecidableEq Salt] {P : ℕ}
-    (g : G) (hg : Function.Injective fun k : F => k • g)
-    (O : BitFixingOracle (SaltedStealthDomain Salt G) F P) :
-    (Finset.univ.filter fun t : Inst Salt F =>
-      (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed).card ≤
-      P * Fintype.card Fˣ * Fintype.card F := by
-  let S := Finset.univ.filter fun t : Inst Salt F =>
-    (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed
-  let hfiber (p : Fˣ × F) : (S.filter fun t => (t.viewSK, t.spendSK) = p).card ≤ P := by
-    let f : Inst Salt F → SaltedStealthDomain Salt G :=
-      fun t => (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g)
-    refine (Finset.card_le_card_of_injOn f (s := S.filter fun t => (t.viewSK, t.spendSK) = p)
-      (t := O.fixed) (fun _ ht => (Finset.mem_filter.mp (Finset.mem_filter.mp ht).1).2)
-      fun ⟨a₁, v₁, b₁, r₁⟩ ht₁ ⟨a₂, v₂, b₂, r₂⟩ ht₂ heq => ?_).trans O.card_le
-    have h₁ := (Finset.mem_filter.mp ht₁).2
-    have h₂ := (Finset.mem_filter.mp ht₂).2
-    have hvp : v₁ = v₂ := congrArg Prod.fst (h₁.trans h₂.symm)
-    have hbp : b₁ = b₂ := congrArg Prod.snd (h₁.trans h₂.symm)
-    simp only [f, Prod.mk.injEq] at heq
-    rw [← hvp] at heq
-    have hr : r₁ = r₂ := Units.ext (mul_right_cancel₀ (Units.ne_zero v₁) (hg heq.2))
-    subst hvp hbp hr
-    exact congrArg (fun a => Inst.mk a _ _ _) heq.1
-  have hpart := Finset.card_eq_sum_card_fiberwise
-    (f := fun t : Inst Salt F => (t.viewSK, t.spendSK)) (s := S) (t := Finset.univ)
-    (fun _ _ => Finset.mem_univ _)
-  calc S.card = _ := hpart
-    _ ≤ ∑ _p : Fˣ × F, P := Finset.sum_le_sum fun p _ => hfiber p
-    _ = P * Fintype.card Fˣ * Fintype.card F := by
-      simp [Finset.sum_const, Fintype.card_prod]
-      ring
-
-omit [Fintype G] in
 private theorem sum_fixed_mul_div_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] {P : ℕ}
     (g : G) (hg : Function.Injective fun k : F => k • g)
     (O : BitFixingOracle (SaltedStealthDomain Salt G) F P) :
@@ -141,73 +112,25 @@ private theorem sum_fixed_mul_div_le [Fintype Salt] [Nonempty Salt] [DecidableEq
       if (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed then (1 : ℝ) else 0) /
         (Fintype.card (Inst Salt F) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * ((Fintype.card F - 1 : ℕ) : ℝ)) := by
-  have hcard : ((Finset.univ.filter fun t : Inst Salt F =>
-      (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed).card : ℝ) ≤
-      (P : ℝ) * ((Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ)) := by
-    have hc := Nat.cast_le (α := ℝ).mpr (card_fixed_mul_le g hg O)
-    push_cast at hc
-    linarith
-  have hF : (Fintype.card Fˣ : ℝ) = ((Fintype.card F - 1 : ℕ) : ℝ) := by
-    exact_mod_cast Fintype.card_units F
-  have hden : (Fintype.card (Inst Salt F) : ℝ) =
-      (Fintype.card Salt : ℝ) * (Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ) *
-        (Fintype.card Fˣ : ℝ) := by
-    rw [Fintype.card_congr (instEquiv (Salt := Salt) (F := F)).symm]
-    simp only [Fintype.card_prod, Nat.cast_mul]
-    ring
-  rw [Finset.sum_boole, hden, ← hF]
-  refine (div_le_div_of_nonneg_right hcard (by positivity)).trans_eq ?_
-  have hSne : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
-  have hFune : (Fintype.card Fˣ : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Fˣ)
-  have hFne : (Fintype.card F : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := F)
-  field_simp [hSne, hFune, hFne]
-
-/-- Reusable fixed-oracle averaging bound over `(a, v, b, r)`: shared between recipient
-unlinkability (`Unlink.lean`) and zero-query spend-key unforgeability (`Spend.lean`). -/
-public theorem bfrom_avg_sample4_le {γ α : Type}
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] {P : ℕ}
-    (g : G) (hg : Function.Injective fun k : F => k • g)
-    (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
-    (B : γ → ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α)
-    (loop : Salt → Fˣ → F → Fˣ →
-      (γ → ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α) →
-      ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) Bool)
-    (c : ℝ) (hc : 0 ≤ c)
-    (hpt : ∀ (a : Salt) (v : Fˣ) (b : F) (r : Fˣ), (a, ((r : F) * (v : F)) • g) ∉ O.fixed →
-      (Game.succProbability (bfromGame O (fun B' => loop a v b r B') B) : ℝ) ≤ c) :
-    (Game.succProbability (bfromGame O (fun B' => do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let v ← ProbOracleComp.sample ($ᵗ Fˣ)
-      let b ← ProbOracleComp.sample ($ᵗ F)
-      let r ← ProbOracleComp.sample ($ᵗ Fˣ)
-      loop a v b r B') B) : ℝ) ≤
-      (P : ℝ) / ((Fintype.card Salt : ℝ) * ((Fintype.card F - 1 : ℕ) : ℝ)) + c := by
-  let f (t : Inst Salt F) := (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g)
-  have havg : (Game.succProbability (bfromGame O (fun B' => do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let v ← ProbOracleComp.sample ($ᵗ Fˣ)
-      let b ← ProbOracleComp.sample ($ᵗ F)
-      let r ← ProbOracleComp.sample ($ᵗ Fˣ)
-      loop a v b r B') B) : ℝ) =
-      (∑ t : Inst Salt F, (Game.succProbability
-        (evalAgainstOracle O.toPMF (loop t.salt t.viewSK t.spendSK t.ephemSK B)) : ℝ)) /
-        (Fintype.card (Inst Salt F) : ℝ) := by
-    rw [Game.coe_succProbability, bfromGame_eq, eval_sample4_avg,
-      Probability.PMF.uniformOfFintype_bind_apply_toReal]
-    rfl
-  rw [havg]
-  refine (div_le_div_of_nonneg_right (Finset.sum_le_sum (g := fun t =>
-      (if f t ∈ O.fixed then (1 : ℝ) else 0) + c) fun t _ => by
-    by_cases hfix : f t ∈ O.fixed
-    · rw [ite_eq_left hfix]
-      linarith [NNReal.coe_le_one.mpr (Game.succProbability_le_one
-        (evalAgainstOracle O.toPMF (loop t.salt t.viewSK t.spendSK t.ephemSK B)))]
-    · rw [ite_eq_right hfix, zero_add]
-      simpa only [bfromGame_eq] using hpt t.salt t.viewSK t.spendSK t.ephemSK hfix)
-      (by positivity)).trans ?_
-  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, add_div,
-    mul_div_cancel_left₀ _ (by exact_mod_cast Fintype.card_ne_zero)]
-  exact add_le_add (sum_fixed_mul_div_le g hg O) le_rfl
+  let f (v : Fˣ) (p : Salt × Fˣ) := (p.1, ((p.2 : F) * (v : F)) • g)
+  let e : (Fˣ × F) × (Salt × Fˣ) ≃ Inst Salt F :=
+    ⟨fun q => ⟨q.2.1, q.1.1, q.1.2, q.2.2⟩, fun t => ((t.viewSK, t.spendSK), (t.salt, t.ephemSK)),
+      fun _ => rfl, fun _ => rfl⟩
+  have hfib (v : Fˣ) : ∑ p : Salt × Fˣ, (if f v p ∈ O.fixed then (1 : ℝ) else 0) ≤ (P : ℝ) := by
+    rw [Finset.sum_boole]
+    exact_mod_cast (Finset.card_le_card_of_injOn (f v) (t := O.fixed)
+      (s := Finset.univ.filter fun p => f v p ∈ O.fixed) (fun _ hp => (Finset.mem_filter.mp hp).2)
+      fun ⟨_, _⟩ _ ⟨_, _⟩ _ h => Prod.ext (congrArg (Prod.fst (α := Salt) (β := G)) h)
+        (Units.ext (mul_right_cancel₀ (Units.ne_zero v)
+          (hg (congrArg (Prod.snd (α := Salt) (β := G)) h))))).trans
+      O.card_le
+  rw [← Fintype.sum_equiv e (fun q => if f q.1.1 q.2 ∈ O.fixed then (1 : ℝ) else 0) _
+    (fun _ => rfl), Fintype.sum_prod_type, Fintype.card_congr e.symm,
+    ← congrArg (Nat.cast (R := ℝ)) (Fintype.card_units F)]
+  refine (div_le_div_of_nonneg_right
+    (Finset.sum_le_sum (g := fun _ => (P : ℝ)) fun p _ => hfib p.1) (by positivity)).trans_eq ?_
+  simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_prod, Nat.cast_mul]
+  field_simp
 
 private abbrev traceHandler (Salt F G : Type) :=
   OracleComp.traceHandler
@@ -304,51 +227,37 @@ private theorem length_trace_le {T : ℕ} (H : SaltedStealthDomain Salt G → F)
     length_le_of_mem_support_runWith_traceHandler hp _ _ (fun _ _ => le_rfl) h1
 
 omit [Field F] [Fintype F] [DecidableEq F] [Fintype G] [Module F G] in
-private theorem prob_hit_le_cdh {T : ℕ} {α : Type} (a : Salt) (w : G)
+private theorem prob_hit_le_cdh_succ {k : ℕ} {α : Type} (a : Salt) (w : G)
     (H : SaltedStealthDomain Salt G → F)
-    {q : ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α} (hq : q.IsQueryBounded T) :
+    {q : ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α}
+    (hq : q.IsQueryBounded (k + 1)) :
     (traceLog H q).toOuterMeasure {l | (a, w) ∈ l} ≤
-      (T : ℝ≥0∞) * (if hT : 0 < T then
-        haveI : Nonempty (Fin T) := ⟨⟨0, hT⟩⟩
-        (ProbComp.eval ((do
-          let (_, log) ← (ProbOracleComp.simulateState (traceHandler Salt F G) q).run []
-          let idx ← ProbOracleComp.sample ($ᵗ Fin T)
-          pure (decide ((log.map Prod.snd).getD idx.val 0 = w))).run fun d => pure (H d))) true
-      else 0) := by
+      ((k + 1 : ℕ) : ℝ≥0∞) * (ProbComp.eval ((do
+        let (_, log) ← (ProbOracleComp.simulateState (traceHandler Salt F G) q).run []
+        let idx ← ProbOracleComp.sample ($ᵗ Fin (k + 1))
+        pure (decide ((log.map Prod.snd).getD idx.val 0 = w))).run fun d => pure (H d))) true := by
   classical
-  cases T with
-  | zero =>
-    refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun l hl hm =>
-      List.not_mem_nil (List.length_eq_zero_iff.mp
-        (Nat.le_zero.mp (length_trace_le H hq hl)) ▸ hm)).le.trans zero_le
-  | succ t =>
-    rw [dite_eq_left (Nat.succ_pos t), run_bind, ProbComp.eval_bind, traceLog,
-      PMF.toOuterMeasure_map_apply, show (ProbComp.eval (((ProbOracleComp.simulateState
-        (traceHandler Salt F G) q).run []).run fun d => pure (H d))).toOuterMeasure
-        (Prod.snd ⁻¹' {l | (a, w) ∈ l}) =
-        ((ProbComp.eval (((ProbOracleComp.simulateState (traceHandler Salt F G) q).run []).run
-          fun d => pure (H d))).bind fun z => PMF.pure (decide ((a, w) ∈ z.2))) true by
-        rw [Probability.PMF.bind_pure_decide_apply_true]
-        rfl]
-    refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun ⟨_, l⟩ hl => ?_
-    by_cases hm : (a, w) ∈ l
-    · have hl' := length_trace_le H hq ((PMF.mem_support_map_iff _ _ _).mpr ⟨(_, l), hl, rfl⟩)
-      have htake : w ∈ (l.map Prod.snd).take (t + 1) := by
-        rw [List.take_of_length_le (by simpa only [List.length_map] using hl')]
-        exact List.mem_map.mpr ⟨(a, w), hm, rfl⟩
-      simp only [hm, decide_true, PMF.pure_apply_self, run_bind, run_sample, run_pure,
-        ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-      have hmap : ((PMF.uniformOfFintype (Fin (t + 1))).bind fun i =>
-          PMF.pure (decide ((l.map Prod.snd).getD i.val 0 = w))) =
-        ((PMF.uniformOfFintype (Fin (t + 1))).map
-          (fun i : Fin (t + 1) => (l.map Prod.snd).getD i.val 0)).bind
-          fun w' => PMF.pure (decide (w' = w)) := by
-        rw [PMF.bind_map]
-        rfl
-      rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
-      exact (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).symm.le.trans
-        (mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake))
-    · simp [hm]
+  set μ := ProbComp.eval
+    (((ProbOracleComp.simulateState (traceHandler Salt F G) q).run []).run fun d => pure (H d))
+  rw [run_bind, ProbComp.eval_bind, traceLog, PMF.toOuterMeasure_map_apply,
+    Set.preimage_ofPred_eq, ← Probability.PMF.bind_pure_decide_apply_true μ]
+  refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support μ fun ⟨_, l⟩ hl => ?_
+  by_cases hm : (a, w) ∈ l
+  · have htake : w ∈ (l.map Prod.snd).take (k + 1) := by
+      have hl' := length_trace_le H hq ((PMF.mem_support_map_iff _ _ _).mpr ⟨(_, l), hl, rfl⟩)
+      rw [List.take_of_length_le (by simpa only [List.length_map] using hl')]
+      exact List.mem_map.mpr ⟨(a, w), hm, rfl⟩
+    simp only [hm, decide_true, PMF.pure_apply_self, run_bind, run_sample, run_pure,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+    have hmap := (PMF.bind_map (PMF.uniformOfFintype (Fin (k + 1)))
+      (fun i : Fin (k + 1) => (l.map Prod.snd).getD i.val 0)
+      (fun w' => PMF.pure (decide (w' = w)))).symm
+    rw [show (PMF.uniformOfFintype (Fin (k + 1))).bind (fun i =>
+      PMF.pure (decide ((l.map Prod.snd).getD i.val 0 = w))) = _ from hmap,
+      Probability.PMF.bind_pure_decide_eq_apply_true']
+    exact (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).symm.le.trans
+      (mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake))
+  · simp [hm]
 
 omit [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G] [DecidableEq G] [Module F G] in
 private theorem sum_toOuterMeasure_mem_le {T : ℕ} (a : Salt) (H : SaltedStealthDomain Salt G → F)
@@ -410,45 +319,34 @@ private theorem bfrom_unfixed_cdh_le {P T : ℕ} (g : G)
       (evalAgainstOracle O.toPMF (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B))
       : ℝ) ≤
     (T : ℝ) * cdhAt (T := T) g O B t := by
-  refine (bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK
-    (((t.ephemSK : F) * (t.viewSK : F)) • g) hfix).trans ?_
-  have hle : ((O.toPMF.bind fun H => (PMF.uniformOfFintype G).bind fun p =>
-      traceLog H (B ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩))
-        |>.toOuterMeasure {l | (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ l}) ≤
-      ENNReal.ofReal ((T : ℝ) * cdhAt (T := T) g O B t) := by
-    rw [PMF.toOuterMeasure_bind_apply]
-    cases T with
-    | zero =>
-      simp only [cdhAt, lt_self_iff_false, ↓reduceDIte, Nat.cast_zero, zero_mul,
-        ENNReal.ofReal_zero, nonpos_iff_eq_zero, tsum_eq_zero_iff]
-      intro H
-      rw [PMF.toOuterMeasure_bind_apply]
-      exact mul_eq_zero.mpr (Or.inr (tsum_eq_zero_iff.mpr fun p => by
-        have hh := prob_hit_le_cdh (T := 0) t.salt (((t.ephemSK : F) * (t.viewSK : F)) • g) H
-          (hB ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩)
-        simp only [Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] at hh
-        simp [hh]))
-    | succ k =>
-      have : Nonempty (Fin (k + 1)) := ⟨⟨0, Nat.succ_pos k⟩⟩
-      rw [cdhAt, dite_eq_left (Nat.succ_pos k), ENNReal.ofReal_mul (Nat.cast_nonneg _),
-        ENNReal.ofReal_natCast, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), evalAgainstOracle,
-        PMF.bind_apply, ← ENNReal.tsum_mul_left]
-      refine tsum_le_tsum fun H => ?_
-      rw [PMF.toOuterMeasure_bind_apply, run_bind, run_sample, ProbComp.eval_bind,
-        ProbComp.eval_uniform, PMF.bind_apply, mul_left_comm]
-      refine mul_le_mul_right ((tsum_le_tsum fun p => mul_le_mul_right (by
-        simpa only [dite_eq_left (Nat.succ_pos k)] using
-          prob_hit_le_cdh t.salt (((t.ephemSK : F) * (t.viewSK : F)) • g) H
-            (hB ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩)) _).trans_eq
-        ?_) _
-      simp_rw [mul_left_comm (PMF.uniformOfFintype G _) ((k + 1 : ℕ) : ℝ≥0∞),
-        ENNReal.tsum_mul_left]
-  have hnn : 0 ≤ (T : ℝ) * cdhAt (T := T) g O B t := by
-    dsimp only [cdhAt]
-    split_ifs <;> positivity
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq (ENNReal.toReal_ofReal hnn)
+  refine (bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK _ hfix).trans ?_
+  cases T with
+  | zero =>
+    refine ENNReal.toReal_le_of_le_ofReal (by simp [cdhAt]) ?_
+    rw [cdhAt, dite_eq_right (Nat.not_lt_zero 0), Nat.cast_zero, zero_mul, ENNReal.ofReal_zero,
+      PMF.toOuterMeasure_bind_apply, nonpos_iff_eq_zero, tsum_eq_zero_iff]
+    exact fun H => mul_eq_zero.mpr (Or.inr <| by
+      rw [PMF.toOuterMeasure_bind_apply, tsum_eq_zero_iff]
+      exact fun p => mul_eq_zero.mpr (Or.inr <| (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
+        Set.disjoint_left.mpr fun l hl hm => List.not_mem_nil
+          (List.length_eq_zero_iff.mp (Nat.le_zero.mp (length_trace_le H (hB _) hl)) ▸ hm)))
+  | succ k =>
+    have hpos : 0 < k + 1 := Nat.succ_pos k
+    have : Nonempty (Fin (k + 1)) := ⟨⟨0, hpos⟩⟩
+    refine ENNReal.toReal_le_of_le_ofReal (by simp only [cdhAt, dite_eq_left hpos]; positivity) ?_
+    rw [cdhAt, dite_eq_left hpos, ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), evalAgainstOracle, PMF.bind_apply,
+      PMF.toOuterMeasure_bind_apply, ← ENNReal.tsum_mul_left]
+    refine tsum_le_tsum fun H => ?_
+    rw [PMF.toOuterMeasure_bind_apply, run_bind, run_sample, ProbComp.eval_bind,
+      ProbComp.eval_uniform, PMF.bind_apply, mul_left_comm]
+    refine mul_le_mul_right ((tsum_le_tsum fun p => mul_le_mul_right
+      (prob_hit_le_cdh_succ t.salt _ H (hB _)) _).trans_eq ?_) _
+    simp_rw [mul_left_comm (PMF.uniformOfFintype G _) ((k + 1 : ℕ) : ℝ≥0∞), ENNReal.tsum_mul_left]
 
-/-- **BF-ROM Salted Dual-Key Stealth Address Unlinkability (`CDH` Reduction).** -/
+/-- **BF-ROM Salted Dual-Key Stealth Address Unlinkability (`CDH` Reduction).**
+Intermediate reduction step (#25914): bounds unlinkability in terms of the proof-built
+`saltedStealthCDHGame` without an adversary efficiency class or reduction efficiency certificate. -/
 public theorem bfrom_saltedStealthUnlink_le {P T : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
@@ -457,32 +355,26 @@ public theorem bfrom_saltedStealthUnlink_le {P T : ℕ} (g : G)
       (bfromGame O (saltedStealthRandExp g) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * ((Fintype.card F - 1 : ℕ) : ℝ)) +
         (T : ℝ) * (Game.succProbability (saltedStealthCDHGame g T O B) : ℝ) := by
-  let f (t : Inst Salt F) := (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g)
   have hcdh_eq : (Game.succProbability (saltedStealthCDHGame g T O B) : ℝ) =
       (∑ t : Inst Salt F, cdhAt (T := T) g O B t) / (Fintype.card (Inst Salt F) : ℝ) := by
     cases T with
     | zero => simp [saltedStealthCDHGame, cdhAt, Game.succProbability]
     | succ k =>
-      have hpos : 0 < k + 1 := Nat.succ_pos k
-      have : Nonempty (Fin (k + 1)) := ⟨⟨0, hpos⟩⟩
-      rw [Game.coe_succProbability, saltedStealthCDHGame, dite_eq_left hpos, eval_sample4_avg,
-        Probability.PMF.uniformOfFintype_bind_apply_toReal]
-      simp [cdhAt, hpos]
+      have : Nonempty (Fin (k + 1)) := ⟨⟨0, Nat.succ_pos k⟩⟩
+      rw [Game.coe_succProbability, saltedStealthCDHGame, dite_eq_left (Nat.succ_pos k),
+        eval_sample4_avg, Probability.PMF.uniformOfFintype_bind_apply_toReal]
+      simp [cdhAt, Nat.succ_pos k]
   rw [bfromGame_eq, bfromGame_eq, saltedStealthRealExp, saltedStealthRandExp,
     eval_sample4_avg, eval_sample4_avg, hcdh_eq]
   refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum]
   refine (div_le_div_of_nonneg_right (Finset.sum_le_sum (g := fun t =>
-      (if f t ∈ O.fixed then (1 : ℝ) else 0) + (T : ℝ) * cdhAt (T := T) g O B t) fun t _ => by
-    by_cases hfix : f t ∈ O.fixed
+      (if (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed then (1 : ℝ) else 0) +
+        (T : ℝ) * cdhAt (T := T) g O B t) fun t _ => by
+    by_cases hfix : (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed
     · rw [ite_eq_left hfix]
-      have hnn : 0 ≤ (T : ℝ) * cdhAt (T := T) g O B t := by
-        dsimp only [cdhAt]
-        split_ifs <;> positivity
-      linarith [NNReal.coe_le_one.mpr (Game.advantage_le_one
-        (evalAgainstOracle O.toPMF (saltedStealthRealLoop g t.salt t.viewSK t.ephemSK t.spendSK B))
-        (evalAgainstOracle O.toPMF
-          (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B)))]
+      exact (NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)).trans
+        (le_add_of_nonneg_right (by dsimp only [cdhAt]; split_ifs <;> positivity))
     · rw [ite_eq_right hfix, zero_add]
       exact bfrom_unfixed_cdh_le g hg O B hB t hfix) (by positivity)).trans ?_
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_div, mul_div_assoc]
@@ -581,7 +473,9 @@ public theorem bfrom_saltedStealthDDHRand_rand_le {P T : ℕ} (g : G)
     mul_comm (Fintype.card G : ℝ)]
   exact add_le_add (sum_fixed_ddh_div_le O) le_rfl
 
-/-- **BF-ROM Recipient Unlinkability Conditional on `DDH`.** -/
+/-- **BF-ROM Recipient Unlinkability Conditional on `DDH`.**
+Intermediate reduction step (#25914): `hddh` bounds the distinguishing advantage against the
+proof-built `saltedStealthDDHRandExp` directly without an adversary efficiency class. -/
 public theorem bfrom_saltedStealthUnlink_of_ddh_le {P T : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
