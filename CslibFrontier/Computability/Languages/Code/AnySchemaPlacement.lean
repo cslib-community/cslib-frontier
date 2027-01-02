@@ -453,12 +453,6 @@ theorem isPlacement_flatten_neg (f : ωSequence (List α)) :
   simp only [get, toInst, hk, ite_true, zero_sub, Option.getD_some]
   exact List.reverse_reverse _
 
-omit [Inhabited α] in
-/-- Shifting the positions of an instance shifts its time. -/
-theorem toInst_shift (y : AnySchema α) (n m : ℤ) :
-    (fun p => y.toInst n (p + (n - m))) = y.toInst m :=
-  funext fun p => by rw [toInst_eq_toInst_zero y n, toInst_eq_toInst_zero y m]; congr 1; omega
-
 theorem exists_isPlacement_flatten_bi (ψ : ℤ → List α) :
     ∃ c, IsPlacement (bi ψ).get Set.univ c ((bi ψ).flatten.toInst 0) := by
   set fL : ωSequence (List α) := ⟨fun k => ψ (-1 - k)⟩
