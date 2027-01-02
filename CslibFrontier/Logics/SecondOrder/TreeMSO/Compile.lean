@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Foundations.Data.Nat.IterLog
 public import CslibFrontier.Logics.SecondOrder.GraphMSO.Interpret
 public import CslibFrontier.Logics.SecondOrder.TreeMSO.FlatDFTA
 public import CslibFrontier.Logics.SecondOrder.TreeMSO.ToRegular
@@ -27,14 +28,13 @@ monadic second-order logic over binary finite ranked trees (`Cslib.Logic.TreeMSO
 composes it with the `MSO₂`-to-`TreeMSO` interpretation in
 `CslibFrontier.Logics.SecondOrder.GraphMSO.Interpret` to compile `MSO₂` and `MSO₁` graph sentences
 over width-`w` boundaried parse trees [ThatcherWright1968], [Thomas1997], [ComonEtAl2008],
-[Courcelle1990], [CourcelleEngelfriet2012, Theorem 6.3].
+[Courcelle1990], [CourcelleEngelfriet2012, Section 6.3].
 
 ## Main definitions
 
 * `Cslib.Logic.TreeMSO.EnumRankedAlphabet.instParseAlpha`,
   `Cslib.Logic.TreeMSO.EnumRankedAlphabet.instExtAlphabet`: canonical computable arity-partitioned
   symbol enumerations for `ParseAlpha w` and `extAlphabet A m n`.
-* `Cslib.Logic.TreeMSO.towerBound`: elementary tower-of-twos upper bound `2 ↑↑ h` with top `b`.
 * `Cslib.Logic.TreeMSO.compileCore`, `Cslib.Logic.TreeMSO.compileTreeMSO`,
   `Cslib.Logic.TreeMSO.compileSentence`: 100% computable exposed structural compilers from
   `TreeMSO.Formula` and `TreeMSO.Sentence` to `FlatBinaryDFTA`.
@@ -61,15 +61,17 @@ over width-`w` boundaried parse trees [ThatcherWright1968], [Thomas1997], [Comon
 * [B. Courcelle, *The Monadic Second-Order Logic of Graphs. I. Recognizable Sets of Finite
   Graphs*][Courcelle1990]
 * [B. Courcelle, J. Engelfriet, *Graph Structure and Monadic Second-Order Logic: A
-  Language-Theoretic Approach*, Theorem 6.3][CourcelleEngelfriet2012]
+  Language-Theoretic Approach*, Section 6.3][CourcelleEngelfriet2012]
 * [J. W. Thatcher, J. B. Wright, *Generalized finite automata theory with an application to a
   decision problem of second-order logic*][ThatcherWright1968]
 * [W. Thomas, *Languages, automata, and logic*][Thomas1997]
 * Builds directly on in-repo modules by Christian Reitwiessner and Samuel Schlesinger
   (`CslibFrontier/Logics/SecondOrder/TreeMSO/ToRegular.lean`,
   `CslibFrontier/Logics/SecondOrder/TreeMSO/FlatDFTA.lean`, and
-  `CslibFrontier/Logics/SecondOrder/GraphMSO/Interpret.lean`), by Samuel Schlesinger and
-  Renfei Zhou (`CslibFrontier/Foundations/Data/BitString/Binary.lean` and
+  `CslibFrontier/Logics/SecondOrder/GraphMSO/Interpret.lean`), by Renfei Zhou, vvauted, and
+  Christian Reitwiessner (`CslibFrontier/Foundations/Data/Nat/IterLog.lean`, reusing
+  `Nat.iterPow2`), by Samuel Schlesinger and Renfei Zhou
+  (`CslibFrontier/Foundations/Data/BitString/Binary.lean` and
   `CslibFrontier/Foundations/Data/BitString/Basic.lean`, reusing `Cslib.BitString.equivFin` and
   `Cslib.BitString.testBit_equivFin`), by Christian Reitwiessner, Samuel Schlesinger, and
   Anton Kovsharov (`CslibFrontier/Foundations/Data/List/Counting.lean`), by Erik Demaine and
@@ -226,49 +228,23 @@ instance instExtAlphabet (A : RankedAlphabet.{0}) [EnumRankedAlphabet A] (m n : 
 
 end EnumRankedAlphabet
 
-/-! ### Elementary-tower bound and computable structural `TreeMSO` compiler -/
+/-! ### Elementary-tower helpers and computable structural `TreeMSO` compiler -/
 
-/-- Elementary tower-of-twos: `towerBound 0 b = b` and `towerBound (h + 1) b = 2 ^ towerBound h b`.
--/
-@[expose] def towerBound : ℕ → ℕ → ℕ
-  | 0, b => b
-  | h + 1, b => 2 ^ towerBound h b
+private theorem iterPow2_mono_left {h₁ h₂ b : ℕ} (hh : h₁ ≤ h₂) :
+    Nat.iterPow2 h₁ b ≤ Nat.iterPow2 h₂ b := by
+  rw [← Nat.sub_add_cancel hh, Nat.iterPow2_add]
+  exact Nat.le_iterPow2 (h₂ - h₁) (Nat.iterPow2 h₁ b)
 
-@[simp, scoped grind =] theorem towerBound_zero (b : ℕ) : towerBound 0 b = b := rfl
-
-@[simp, scoped grind =] theorem towerBound_succ (h b : ℕ) :
-    towerBound (h + 1) b = 2 ^ towerBound h b := rfl
-
-/-- `b ≤ towerBound h b` for every height `h`. -/
-theorem le_towerBound (h b : ℕ) : b ≤ towerBound h b := by
-  induction h with
-  | zero => exact le_rfl
-  | succ _ ih => exact ih.trans (Nat.le_of_lt Nat.lt_two_pow_self)
-
-/-- Monotonicity of `towerBound` in its top argument `b`. -/
-theorem towerBound_mono_right {h b₁ b₂ : ℕ} (hb : b₁ ≤ b₂) :
-    towerBound h b₁ ≤ towerBound h b₂ := by
-  induction h with
-  | zero => exact hb
-  | succ _ ih => exact Nat.pow_le_pow_right Nat.two_pos ih
-
-/-- Monotonicity of `towerBound` in its height argument `h`. -/
-theorem towerBound_mono_left {h₁ h₂ b : ℕ} (hh : h₁ ≤ h₂) :
-    towerBound h₁ b ≤ towerBound h₂ b := by
-  induction hh with
-  | refl => exact le_rfl
-  | step _ ih => exact ih.trans (Nat.le_of_lt Nat.lt_two_pow_self)
-
-private theorem towerBound_add_le (h : ℕ) {a b : ℕ} (ha : 4 ≤ a) (hb : 4 ≤ b) :
-    towerBound h a + towerBound h b ≤ towerBound h (a + b) := by
+private theorem iterPow2_add_le (h : ℕ) {a b : ℕ} (ha : 4 ≤ a) (hb : 4 ≤ b) :
+    Nat.iterPow2 h a + Nat.iterPow2 h b ≤ Nat.iterPow2 h (a + b) := by
   induction h with
   | zero => exact le_rfl
   | succ h ih =>
-    simp only [towerBound_succ]
-    have ha' : 1 ≤ towerBound h a := (by omega : 1 ≤ a).trans (le_towerBound h a)
-    have hb' : 1 ≤ towerBound h b := (by omega : 1 ≤ b).trans (le_towerBound h b)
-    have hsum : 2 ^ towerBound h a + 2 ^ towerBound h b ≤
-        2 ^ (max (towerBound h a) (towerBound h b) + 1) := by
+    simp only [Nat.iterPow2_succ]
+    have ha' : 1 ≤ Nat.iterPow2 h a := (by omega : 1 ≤ a).trans (Nat.le_iterPow2 h a)
+    have hb' : 1 ≤ Nat.iterPow2 h b := (by omega : 1 ≤ b).trans (Nat.le_iterPow2 h b)
+    have hsum : 2 ^ Nat.iterPow2 h a + 2 ^ Nat.iterPow2 h b ≤
+        2 ^ (max (Nat.iterPow2 h a) (Nat.iterPow2 h b) + 1) := by
       rw [Nat.pow_succ, Nat.mul_two]
       exact Nat.add_le_add (Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _))
         (Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _))
@@ -683,59 +659,61 @@ private theorem numStates_validFold (m n : ℕ) (xs : List (Fin m)) :
 
 /-- Explicit elementary-tower state-count bound for `compileCore`. -/
 theorem numStates_compileCore_le : ∀ {m n : ℕ} (φ : Formula A m n),
-    (compileCore φ).numStates ≤ towerBound (φ.qdepth + 1) (4 * φ.size)
-  | _, _, .symbol _ _ => show 2 ≤ towerBound 1 4 by decide
-  | _, _, .child _ _ _ => show 4 ≤ towerBound 1 4 by decide
-  | _, _, .eq _ _ => show 2 ≤ towerBound 1 4 by decide
-  | _, _, .mem _ _ => show 2 ≤ towerBound 1 4 by decide
-  | _, _, .falsum => show 1 ≤ towerBound 1 4 by decide
+    (compileCore φ).numStates ≤ Nat.iterPow2 (φ.qdepth + 1) (4 * φ.size)
+  | _, _, .symbol _ _ => show 2 ≤ Nat.iterPow2 1 4 by decide
+  | _, _, .child _ _ _ => show 4 ≤ Nat.iterPow2 1 4 by decide
+  | _, _, .eq _ _ => show 2 ≤ Nat.iterPow2 1 4 by decide
+  | _, _, .mem _ _ => show 2 ≤ Nat.iterPow2 1 4 by decide
+  | _, _, .falsum => show 1 ≤ Nat.iterPow2 1 4 by decide
   | _, _, .imp φ ψ => by
     let d := max φ.qdepth ψ.qdepth
     have h₁ := (numStates_compileCore_le φ).trans
-      (towerBound_mono_left (Nat.add_le_add_right (le_max_left _ ψ.qdepth) 1))
+      (iterPow2_mono_left (Nat.add_le_add_right (le_max_left _ ψ.qdepth) 1))
     have h₂ := (numStates_compileCore_le ψ).trans
-      (towerBound_mono_left (Nat.add_le_add_right (le_max_right φ.qdepth _) 1))
+      (iterPow2_mono_left (Nat.add_le_add_right (le_max_right φ.qdepth _) 1))
     calc (compileCore (.imp φ ψ)).numStates
         = (compileCore φ).numStates * (compileCore ψ).numStates := rfl
-      _ ≤ 2 ^ towerBound d (4 * φ.size) * 2 ^ towerBound d (4 * ψ.size) := Nat.mul_le_mul h₁ h₂
-      _ = 2 ^ (towerBound d (4 * φ.size) + towerBound d (4 * ψ.size)) := (Nat.pow_add _ _ _).symm
-      _ ≤ 2 ^ towerBound d (4 * φ.size + 4 * ψ.size) :=
-          Nat.pow_le_pow_right Nat.two_pos (towerBound_add_le d
+      _ ≤ 2 ^ Nat.iterPow2 d (4 * φ.size) * 2 ^ Nat.iterPow2 d (4 * ψ.size) :=
+          Nat.mul_le_mul h₁ h₂
+      _ = 2 ^ (Nat.iterPow2 d (4 * φ.size) + Nat.iterPow2 d (4 * ψ.size)) :=
+          (Nat.pow_add _ _ _).symm
+      _ ≤ 2 ^ Nat.iterPow2 d (4 * φ.size + 4 * ψ.size) :=
+          Nat.pow_le_pow_right Nat.two_pos (iterPow2_add_le d
             (by
               have := φ.size_pos
               omega)
             (by
               have := ψ.size_pos
               omega))
-      _ ≤ 2 ^ towerBound d (4 * (1 + φ.size + ψ.size)) :=
-          Nat.pow_le_pow_right Nat.two_pos (towerBound_mono_right (by omega))
+      _ ≤ 2 ^ Nat.iterPow2 d (4 * (1 + φ.size + ψ.size)) :=
+          Nat.pow_le_pow_right Nat.two_pos (Nat.iterPow2_mono d (by omega))
   | _, _, .ex φ => by
     refine Nat.pow_le_pow_right Nat.two_pos ?_
     calc 3 * (compileCore φ).numStates
-        ≤ 4 * 2 ^ towerBound φ.qdepth (4 * φ.size) :=
+        ≤ 4 * 2 ^ Nat.iterPow2 φ.qdepth (4 * φ.size) :=
           Nat.mul_le_mul (by omega) (numStates_compileCore_le φ)
-      _ = 2 ^ (towerBound φ.qdepth (4 * φ.size) + 2) := by rw [Nat.pow_add, Nat.mul_comm]
-      _ ≤ 2 ^ (towerBound φ.qdepth (4 * φ.size) + towerBound φ.qdepth 4) :=
+      _ = 2 ^ (Nat.iterPow2 φ.qdepth (4 * φ.size) + 2) := by rw [Nat.pow_add, Nat.mul_comm]
+      _ ≤ 2 ^ (Nat.iterPow2 φ.qdepth (4 * φ.size) + Nat.iterPow2 φ.qdepth 4) :=
           Nat.pow_le_pow_right Nat.two_pos
-            (Nat.add_le_add_left ((by omega : 2 ≤ 4).trans (le_towerBound _ 4)) _)
-      _ ≤ 2 ^ towerBound φ.qdepth (4 * φ.size + 4) :=
+            (Nat.add_le_add_left ((by omega : 2 ≤ 4).trans (Nat.le_iterPow2 _ 4)) _)
+      _ ≤ 2 ^ Nat.iterPow2 φ.qdepth (4 * φ.size + 4) :=
           Nat.pow_le_pow_right Nat.two_pos
-            (towerBound_add_le _ (by
+            (iterPow2_add_le _ (by
               have := φ.size_pos
               omega) le_rfl)
-      _ = 2 ^ towerBound φ.qdepth (4 * (1 + φ.size)) := by
+      _ = 2 ^ Nat.iterPow2 φ.qdepth (4 * (1 + φ.size)) := by
           congr 2
           omega
   | _, _, .exSet φ =>
     calc (compileCore (.exSet φ)).numStates = 2 ^ (compileCore φ).numStates := rfl
-      _ ≤ 2 ^ towerBound (φ.qdepth + 1) (4 * φ.size) :=
+      _ ≤ 2 ^ Nat.iterPow2 (φ.qdepth + 1) (4 * φ.size) :=
           Nat.pow_le_pow_right Nat.two_pos (numStates_compileCore_le φ)
-      _ ≤ 2 ^ towerBound (φ.qdepth + 1) (4 * (1 + φ.size)) :=
-          Nat.pow_le_pow_right Nat.two_pos (towerBound_mono_right (by omega))
+      _ ≤ 2 ^ Nat.iterPow2 (φ.qdepth + 1) (4 * (1 + φ.size)) :=
+          Nat.pow_le_pow_right Nat.two_pos (Nat.iterPow2_mono _ (by omega))
 
 /-- Explicit elementary-tower state-count bound for `compileTreeMSO`. -/
 theorem numStates_compileTreeMSO_le {m n : ℕ} (φ : Formula A m n) :
-    (compileTreeMSO φ).numStates ≤ towerBound (φ.qdepth + 1) (4 * φ.size + 4 * m) := by
+    (compileTreeMSO φ).numStates ≤ Nat.iterPow2 (φ.qdepth + 1) (4 * φ.size + 4 * m) := by
   have hval : ((List.finRange m).foldr
       (fun x acc => FlatBinaryDFTA.prod (extAlphabet A m n)
         (FlatBinaryDFTA.existsUniqueLabelDFTA (extAlphabet A m n) fun e => e.vars x)
@@ -743,30 +721,32 @@ theorem numStates_compileTreeMSO_le {m n : ℕ} (φ : Formula A m n) :
       (FlatBinaryDFTA.constDFTA (extAlphabet A m n) true)).numStates ≤ 2 ^ (2 * m) := by
     rw [numStates_validFold, List.length_finRange, Nat.pow_mul]
     exact Nat.pow_le_pow_left (by omega : 3 ≤ 2 ^ 2) m
-  have hprod : (compileTreeMSO φ).numStates ≤ 2 ^ (2 * m + towerBound φ.qdepth (4 * φ.size)) :=
+  have hprod : (compileTreeMSO φ).numStates ≤
+      2 ^ (2 * m + Nat.iterPow2 φ.qdepth (4 * φ.size)) :=
     calc (compileTreeMSO φ).numStates
         = _ * (compileCore φ).numStates := rfl
-      _ ≤ 2 ^ (2 * m) * 2 ^ towerBound φ.qdepth (4 * φ.size) :=
+      _ ≤ 2 ^ (2 * m) * 2 ^ Nat.iterPow2 φ.qdepth (4 * φ.size) :=
           Nat.mul_le_mul hval (numStates_compileCore_le φ)
-      _ = 2 ^ (2 * m + towerBound φ.qdepth (4 * φ.size)) := (Nat.pow_add _ _ _).symm
+      _ = 2 ^ (2 * m + Nat.iterPow2 φ.qdepth (4 * φ.size)) := (Nat.pow_add _ _ _).symm
   refine hprod.trans (Nat.pow_le_pow_right Nat.two_pos ?_)
   cases m with
   | zero => simp
   | succ m =>
-    calc 2 * (m + 1) + towerBound φ.qdepth (4 * φ.size)
-        ≤ towerBound φ.qdepth (4 * (m + 1)) + towerBound φ.qdepth (4 * φ.size) :=
-          Nat.add_le_add_right ((by omega : 2 * (m + 1) ≤ 4 * (m + 1)).trans (le_towerBound _ _)) _
-      _ ≤ towerBound φ.qdepth (4 * (m + 1) + 4 * φ.size) :=
-          towerBound_add_le _ (by omega) (by
+    calc 2 * (m + 1) + Nat.iterPow2 φ.qdepth (4 * φ.size)
+        ≤ Nat.iterPow2 φ.qdepth (4 * (m + 1)) + Nat.iterPow2 φ.qdepth (4 * φ.size) :=
+          Nat.add_le_add_right
+            ((by omega : 2 * (m + 1) ≤ 4 * (m + 1)).trans (Nat.le_iterPow2 _ _)) _
+      _ ≤ Nat.iterPow2 φ.qdepth (4 * (m + 1) + 4 * φ.size) :=
+          iterPow2_add_le _ (by omega) (by
             have := φ.size_pos
             omega)
-      _ = towerBound φ.qdepth (4 * φ.size + 4 * (m + 1)) := by
+      _ = Nat.iterPow2 φ.qdepth (4 * φ.size + 4 * (m + 1)) := by
           congr 1
           omega
 
 /-- Explicit elementary-tower state-count bound for `compileSentence`. -/
 theorem numStates_compileSentence_le (φ : Sentence A) :
-    (compileSentence φ).numStates ≤ towerBound (φ.qdepth + 1) (4 * φ.size) :=
+    (compileSentence φ).numStates ≤ Nat.iterPow2 (φ.qdepth + 1) (4 * φ.size) :=
   numStates_compileCore_le φ
 
 end Compiler
@@ -819,25 +799,26 @@ of a simple graph `G`, `(compileMSO1DFTA w φ).eval C.tree = true` iff `G ⊨ φ
 private theorem numStates_compileSentence_of_le {w q s c c' : ℕ}
     (ψ : TreeMSO.Sentence (ParseAlpha w)) (hq : ψ.qdepth ≤ q)
     (hs : ψ.size ≤ c * (w + 1) ^ 2 * s) (hc : 4 * c = c') :
-    (compileSentence ψ).numStates ≤ towerBound (q + 1) (c' * (w + 1) ^ 2 * s) := by
+    (compileSentence ψ).numStates ≤ Nat.iterPow2 (q + 1) (c' * (w + 1) ^ 2 * s) := by
   have hsz : 4 * ψ.size ≤ c' * (w + 1) ^ 2 * s := by
     have hmul : 4 * (c * (w + 1) ^ 2 * s) = c' * (w + 1) ^ 2 * s := by
       rw [← hc]
       ring
     exact hmul ▸ Nat.mul_le_mul_left 4 hs
   exact (numStates_compileSentence_le ψ).trans
-    ((towerBound_mono_left (by omega)).trans (towerBound_mono_right hsz))
+    ((iterPow2_mono_left (by omega)).trans (Nat.iterPow2_mono _ hsz))
 
 /-- Explicit elementary-tower state-count upper bound for `compileMSO2DFTA`. -/
 theorem numStates_compileMSO2DFTA_le (w : ℕ) (φ : MSO2.Sentence) :
-    (compileMSO2DFTA w φ).numStates ≤ towerBound (φ.qdepth + 5) (748 * (w + 1) ^ 2 * φ.size) :=
+    (compileMSO2DFTA w φ).numStates ≤
+      Nat.iterPow2 (φ.qdepth + 5) (748 * (w + 1) ^ 2 * φ.size) :=
   numStates_compileSentence_of_le (translateSentence w φ)
     (qdepth_translateMSO2_le w φ) (size_translateMSO2_le w φ) rfl
 
 /-- Explicit elementary-tower state-count upper bound for `compileMSO1DFTA`. -/
 theorem numStates_compileMSO1DFTA_le (w : ℕ) (φ : MSO1.Sentence) :
     (compileMSO1DFTA w φ).numStates ≤
-      towerBound (φ.qdepth + 6) (11968 * (w + 1) ^ 2 * φ.size) :=
+      Nat.iterPow2 (φ.qdepth + 6) (11968 * (w + 1) ^ 2 * φ.size) :=
   numStates_compileSentence_of_le (translateMSO1Sentence w φ)
     (qdepth_translateMSO1_le w φ) (size_translateMSO1_le w φ) rfl
 

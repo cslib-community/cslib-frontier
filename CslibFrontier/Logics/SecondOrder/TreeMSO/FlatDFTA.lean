@@ -25,7 +25,7 @@ enumeration for binary ranked alphabets with `maxRank ≤ 2`) and `Cslib.Logic.T
 transition tables `delta0`, `delta1`, `delta2 : List ℕ` and acceptance table `accept : List Bool`),
 together with a bridge to `Cslib.Automata.Tree.TreeAutomaton` and 100% computable structural
 combinators without `classical`, `EpsNFTA`, or `TreeHom` [ThatcherWright1968], [Thomas1997],
-[ComonEtAl2008], [CourcelleEngelfriet2012, Theorem 6.3].
+[ComonEtAl2008], [CourcelleEngelfriet2012, Section 6.3].
 
 ## Main definitions
 
@@ -64,7 +64,7 @@ combinators without `classical`, `EpsNFTA`, or `TreeHom` [ThatcherWright1968], [
 * [H. Comon, M. Dauchet, R. Gilleron, F. Jacquemard, D. Lugiez, C. Löding, S. Tison, M. Tommasi,
   *Tree Automata Techniques and Applications*][ComonEtAl2008]
 * [B. Courcelle, J. Engelfriet, *Graph Structure and Monadic Second-Order Logic: A
-  Language-Theoretic Approach*, Theorem 6.3][CourcelleEngelfriet2012]
+  Language-Theoretic Approach*, Section 6.3][CourcelleEngelfriet2012]
 * [J. W. Thatcher, J. B. Wright, *Generalized finite automata theory with an application to a
   decision problem of second-order logic*][ThatcherWright1968]
 * [W. Thomas, *Languages, automata, and logic*][Thomas1997]
