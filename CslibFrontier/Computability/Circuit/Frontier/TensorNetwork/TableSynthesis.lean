@@ -407,8 +407,8 @@ private theorem exists_trivalent_enabled {R : Type*} [CommSemiring R] (r : ℕ)
     · rintro ⟨⟩
       change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} +
         Nat.card {i : Unit ⊕ Fin 0 // () = ()} ≤ 3
-      simp [Nat.card_eq_fintype_card]
-    · simp [volume, Nat.card_eq_fintype_card]
+      simp
+    · simp [volume]
     · classical
       simp only [TensorNetwork.contraction, Finset.sum_apply, Fintype.sum_unique,
         Fintype.prod_unique, N]

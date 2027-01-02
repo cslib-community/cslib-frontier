@@ -1401,7 +1401,7 @@ private theorem twoStateRelayAdv_ne_dummy :
   have hcard : Nat.card (twoStateRelayAdv 0 ∅).State =
       Nat.card ((dummyAdversary 1 (RoutedNetQ 1 Bool Unit) (RoutedNetR Bool Unit)) 0 ∅).State :=
     congrArg (fun f => Nat.card (f 0 ∅).State) h
-  simp [twoStateRelayAdv, dummyAdversary, Machine.id] at hcard
+  simp [twoStateRelayAdv, dummyAdversary, Machine.id, Nat.card_eq_fintype_card] at hcard
 
 private theorem concreteWitness_pptSharpness_dummy (b num : ℕ) (hlt : num < 2 ^ b) :
     let p := ConcreteProfile.ofPPTBudget bitPartyPort bitNetPort

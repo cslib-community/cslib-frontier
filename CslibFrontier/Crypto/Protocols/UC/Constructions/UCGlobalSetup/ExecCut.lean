@@ -519,7 +519,8 @@ theorem not_isPPT_indepROFunc_id :
   obtain ⟨cG, dG, -, -, hG1⟩ := ControlTime.exists_le_gluePoly hbg
   let K0 := Nat.card (Finset (Fin 1)) + 4
   let r (t : ℕ) := cI + dI * (t + K0)
-  have h2K : 2 + K0 ≤ 2 ^ K0 := (show K0 = 6 by simp [K0]) ▸ (by decide : 2 + 6 ≤ 2 ^ 6)
+  have h2K : 2 + K0 ≤ 2 ^ K0 :=
+    (show K0 = 6 by simp [K0, Nat.card_eq_fintype_card]) ▸ (by decide : 2 + 6 ≤ 2 ^ 6)
   have hL (t : ℕ) : (cert.stateCodec.enc (2 ^ t, [])).length ≤ 2 ^ r t := by
     have hC := length_encFinite_lt (∅ : Finset (Fin 1))
     have hlen : (encProd encUnary (encFinite (Finset (Fin 1))) (2 ^ t, ∅)).length + 1 ≤

@@ -1573,7 +1573,7 @@ private theorem ot_sub1_reply_bound :
     (mem_support_lowerWith_empty_of_mem_closeProgram 0 _ hr)
   have hlen : (encPPTParam 2 ⟨κ, 0, C⟩).length + 1 ≤ 4 * κ + 26 := by
     have hcor := length_encFinite_lt C
-    have hcard : Nat.card (Finset (Fin 2)) = 4 := by simp
+    have hcard : Nat.card (Finset (Fin 2)) = 4 := by simp [Nat.card_eq_fintype_card]
     enc_len [encPPTParam_apply, encPPTParamFields]
   exact h1.trans ((hcd ⟨κ, 0, C⟩).trans (Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hlen d₁)))
 

@@ -33,8 +33,7 @@ private def loopWithLegs (I : Type) [Finite I] : OpenBitNetwork ℕ I Unit Unit 
 
 example : (loopWithLegs Unit).Trivalent ∧ (loopWithLegs Unit).size = 2 ∧
     (loopWithLegs Unit).volume = 3 ∧ ¬ (loopWithLegs Bool).Trivalent := by
-  simp [loopWithLegs, OpenBitNetwork.Trivalent, OpenBitNetwork.size, OpenBitNetwork.volume,
-    Nat.card_eq_fintype_card]
+  simp [loopWithLegs, OpenBitNetwork.Trivalent, OpenBitNetwork.size, OpenBitNetwork.volume]
 
 example : ∃ (V E : Type) (_ : Fintype V) (_ : Fintype E) (_ : DecidableEq E)
     (M : OpenBitNetwork ℕ Empty V E), M.Trivalent ∧ M.volume = 2 ∧
@@ -126,7 +125,7 @@ private def leg : OpenBitNetwork ℕ Unit Unit Empty where
 private theorem leg_trivalent : leg.Trivalent := by
   intro v
   change Nat.card {e : Empty // _} + Nat.card {e : Empty // _} + Nat.card {i : Unit // () = v} ≤ 3
-  simp [Nat.card_eq_fintype_card]
+  simp
 
 /-- The power multiplies the copies: on all-true inputs, two copies give `3 * 3`. -/
 example : (leg.power (Fin 2)).contraction (fun _ => true) = 9 := by
@@ -152,7 +151,7 @@ example : ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
     (M : OpenBitNetwork ℕ (Fin 2 × Unit) W F), M.Trivalent ∧ M.volume ≤ 8 ∧
       M.contraction (fun _ => true) = 4 := by
   have htriv : (loopWithLegs Unit).Trivalent := by
-    simp [loopWithLegs, OpenBitNetwork.Trivalent, Nat.card_eq_fintype_card]
+    simp [loopWithLegs, OpenBitNetwork.Trivalent]
   obtain ⟨W, F, _, _, _, M, hM, hvol, hx⟩ :=
     (loopWithLegs Unit).exists_power_substitute_of_arityLE (T := Fin 2) (C := 2) htriv.arityLE
       fun P _ hP k => by
@@ -184,7 +183,7 @@ example : ∃ (W F : Type) (_ : Fintype W) (_ : Fintype F) (_ : DecidableEq F)
   · have hbound : (M.volume : ℝ) ≤
         ((2 * (Nat.card Unit + 2 * Nat.card Unit + Nat.card Unit) : ℕ) : ℝ) := by
       simpa only [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat] using hvol
-    exact (Nat.cast_le.mp hbound).trans (by simp [Nat.card_eq_fintype_card])
+    exact (Nat.cast_le.mp hbound).trans (by simp)
   · rw [hx]
     have hloop (x : Unit → Bool) : (loopWithLegs Unit).contraction x = 2 := by
       simp only [loopWithLegs, TensorNetwork.contraction, Finset.sum_apply,

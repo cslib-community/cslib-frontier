@@ -236,7 +236,7 @@ example (T : ℕ) (hT : 2 ≤ T) :
   let _ : Nonempty C := ⟨⟨fun _ => false, trivial⟩⟩
   refine ⟨fun S hS c hc => ?_, fun A => ?_⟩
   · have hcard : Fintype.card C = 4 := by
-      simp [C]
+      simp [C, Nat.card_eq_fintype_card]
     simpa only [hcard, Nat.cast_ofNat] using expectedMistakes_agnosticFinite_le (C := C) S hS hc
   · have htree : HasMistakeTree 2 C := by
       rw [hasMistakeTree_succ_bool]
@@ -264,7 +264,7 @@ example (T : ℕ) :
   intro Adv
   let _ : Nonempty (Set.univ : ConceptClass (Fin 2) Bool) := ⟨⟨fun _ => false, trivial⟩⟩
   have hcard : Fintype.card (Set.univ : ConceptClass (Fin 2) Bool) = 4 := by
-    simp
+    simp [Nat.card_eq_fintype_card]
   simpa only [hcard, Nat.cast_ofNat] using
     adaptive_expectedMistakes_agnosticFiniteAnytime_le
       (C := (Set.univ : ConceptClass (Fin 2) Bool)) Adv T

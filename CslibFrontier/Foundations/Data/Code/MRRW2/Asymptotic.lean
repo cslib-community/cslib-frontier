@@ -295,7 +295,7 @@ private lemma mrrw2Param_step_rate_le {ι : Type*} [Fintype ι] {C : Finset (ι 
     rify [show t ≤ n by omega, show w ≤ n by omega]
     linarith
   rcases Nat.eq_zero_or_pos C.card with hC0 | hC_pos
-  · simpa [rate, Nat.card_coe_set_eq, Set.ncard_coe_finset, hC0] using hrate_nonneg
+  · simpa [rate, Nat.card_eq_fintype_card, hC0] using hrate_nonneg
   let e : ι ≃ Fin n := Fintype.equivFin ι
   let φ : (ι → Bool) ≃ (Fin n → Bool) := Equiv.arrowCongr e (Equiv.refl Bool)
   have hmrrw2 := mrrw2_code_card_le (hm1.trans hmt_nat) htw_nat h2w_nat hcond_nat (C.image φ)

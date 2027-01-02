@@ -60,7 +60,7 @@ private theorem natCard_membership_pattern [Fintype α] [DecidableEq α] [Nonemp
     · simp only [decide_eq_false_iff_not, Bool.false_eq_true, ↓reduceIte]
       rw [Nat.card_eq_fintype_card, Fintype.card_subtype_compl, Fintype.card_coe,
         ← ha, Nat.mul_sub, mul_one]
-    · simp
+    · simp [Nat.card_eq_fintype_card]
   let V := {v : ι → α // ∀ i, P i (v i)}
   have hv : Nat.card V = #A ^ Fintype.card ι * ∏ i, if y i then 1 else 2 ^ b - 1 := by
     rw [Nat.card_congr (Equiv.subtypePiEquivPi (p := P)), Nat.card_pi]

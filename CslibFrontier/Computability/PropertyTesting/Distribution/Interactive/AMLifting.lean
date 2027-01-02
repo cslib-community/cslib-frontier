@@ -619,8 +619,9 @@ private example :
         abs_of_nonpos (sub_nonpos.mpr (toReal_apply_le_one p true))] at hdist
       linarith
   have hcomm : HasCommBound [.verifier Bool, .prover Bool] 2 :=
-    ((hasCommBound_nil.cons (t := .prover Bool) (c₁ := 1) inferInstance (by simp)).cons
-      (t := .verifier Bool) (c₁ := 1) inferInstance (by simp)).mono (by omega)
+    ((hasCommBound_nil.cons (t := .prover Bool) (c₁ := 1) inferInstance
+      (by simp [Nat.card_eq_fintype_card])).cons (t := .verifier Bool) (c₁ := 1)
+      inferInstance (by simp [Nat.card_eq_fintype_card])).mono (by omega)
   exact am_lifting_to_tester hcomm hV
 
 end Cslib.DistributionTesting.Interactive

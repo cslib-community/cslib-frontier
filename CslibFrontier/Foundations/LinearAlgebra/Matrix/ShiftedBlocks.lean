@@ -134,7 +134,8 @@ private theorem good_fiber_size (X : Set (Fin m × α)) [Nonempty α] {γ : ℝ}
     exact_mod_cast (ncard_add_ncard_compl Y).trans (Nat.card_fin m)
   have hs : (X.ncard : ℝ) / Fintype.card α + Xᶜ.ncard / Fintype.card α = m := by
     rw [← add_div, show (X.ncard : ℝ) + Xᶜ.ncard = m * Fintype.card α by
-      exact_mod_cast (ncard_add_ncard_compl X).trans (by simp), mul_div_cancel_right₀ _ hc.ne']
+      exact_mod_cast (ncard_add_ncard_compl X).trans (by simp [Nat.card_eq_fintype_card]),
+      mul_div_cancel_right₀ _ hc.ne']
   obtain ⟨hl, hr⟩ := abs_lt.mp (lt_of_not_ge h)
   exact ⟨by exact_mod_cast (by linarith [(le_div_iff₀ hc).mpr hX] : (u : ℝ) ≤ Y.ncard),
     by exact_mod_cast (by linarith [(le_div_iff₀ hc).mpr hY] : (u : ℝ) ≤ Yᶜ.ncard)⟩
@@ -228,7 +229,7 @@ private theorem ncard_bad_shiftedBlocks_of_bad_shifts [DecidableEq α]
   · simp [Set.eq_empty_of_isEmpty, Fintype.card_eq_zero]
   have h2u : 2 * u ≤ m := by
     have hXtot : (X.ncard : ℝ) + Xᶜ.ncard = m * Fintype.card α := by
-      exact_mod_cast (ncard_add_ncard_compl X).trans (by simp)
+      exact_mod_cast (ncard_add_ncard_compl X).trans (by simp [Nat.card_eq_fintype_card])
     exact_mod_cast le_of_mul_le_mul_right
       (by linarith : (2 : ℝ) * u * Fintype.card α ≤ m * Fintype.card α) (by positivity)
   have hYcard : (Set.range (Fin.castLE (by omega : u ≤ m))).ncard = u := by

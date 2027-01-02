@@ -183,7 +183,7 @@ theorem rate_le_of_lt_johnsonRadius [Fintype ι] [Nonempty ι] [Fintype α] [Dec
     rw [Nat.cast_zero, zero_div, johnsonRadius_zero_right] at he
     exact (div_nonneg (Nat.cast_nonneg e) hnR.le).not_gt he
   rcases Nat.eq_zero_or_pos #C with hC0 | hCpos
-  · rw [show rate (C : Set (ι → α)) = 0 by simp [rate, hC0]]
+  · rw [show rate (C : Set (ι → α)) = 0 by simp [rate, Nat.card_eq_fintype_card, hC0]]
     have h1 : 0 ≤ 1 - Real.qaryEntropy q ((e : ℝ) / n) / Real.log q :=
       sub_nonneg.2 ((div_le_one hlogq).2
         (qaryEntropy_le_log hq (by positivity) ((div_le_one hnR).2 (by exact_mod_cast hen))))

@@ -1082,7 +1082,7 @@ private theorem exists_canonical_isDirectNatural_oneSided (A : Language Bool) :
         dsimp only [C]
         cases optWitness n with
         | some c => exact c.large
-        | none => simp [Set.ncard_univ]).trans
+        | none => simp [Set.ncard_univ, Nat.card_eq_fintype_card]).trans
         (Nat.mul_le_mul_right _ <|
           (by decide : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right two_pos (by omega)))⟩
   refine ⟨C,

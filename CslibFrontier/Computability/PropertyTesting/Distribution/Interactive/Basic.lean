@@ -1050,8 +1050,9 @@ private example :
     HasCommBound [.verifier Bool, .prover Bool] 2 ∧
       ∀ c : ℕ, ¬ HasCommBound [.prover ℕ] c := by
   refine ⟨?_, fun c h => ?_⟩
-  · exact ((hasCommBound_nil.cons (c₁ := 1) inferInstance (by simp)).cons
-      (c₁ := 1) inferInstance (by simp)).mono (by omega)
+  · exact ((hasCommBound_nil.cons (c₁ := 1) inferInstance
+      (by simp [Nat.card_eq_fintype_card])).cons
+      (c₁ := 1) inferInstance (by simp [Nat.card_eq_fintype_card])).mono (by omega)
   · have hfin : Finite (ℕ × Unit) := h.finite
     have : Finite ℕ := Finite.of_injective (·, ()) (fun _ _ heq => (Prod.mk.inj heq).1)
     exact not_finite ℕ

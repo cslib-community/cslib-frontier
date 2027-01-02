@@ -259,7 +259,7 @@ private example :
     by_cases hyz : y () = z () <;> simp [hyz]
   have hbound := minTrivalentVolume_le_of_query_transfer A B hA hB f g hstep
     dummy (by simp [hBval, g, dummy]) 2 C hC (fun u => by simp [hCval, hBval])
-  simpa [volume, add_assoc] using hbound
+  simpa [volume, Nat.card_eq_fintype_card, add_assoc] using hbound
 
 end Witness
 

@@ -64,7 +64,7 @@ variable {V : Type u} [Fintype V] [DecidableEq V]
 
 private lemma card_subtype_erase_lt (v : V) :
     Fintype.card ↥((Finset.univ.erase v : Finset V) : Set V) < Fintype.card V := by
-  simpa [Finset.card_univ] using Finset.card_erase_lt_of_mem (Finset.mem_univ v)
+  simpa [Nat.card_eq_fintype_card] using Finset.card_erase_lt_of_mem (Finset.mem_univ v)
 
 private def kempeGraph (G : SimpleGraph V) (v : V)
     (col : ↥((Finset.univ.erase v : Finset V) : Set V) → Fin 5) (c₁ c₂ : Fin 5) :

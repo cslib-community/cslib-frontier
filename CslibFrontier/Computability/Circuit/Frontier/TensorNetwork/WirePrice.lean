@@ -157,6 +157,6 @@ theorem OpenBitNetwork.Trivalent.withTerminalSpokes {K I V E : Type*}
     simpa only [card_subtype_sum, Sum.elim_inl, Sum.elim_inr, Multigraph.withTerminalSpokes,
       Function.comp_apply, Sum.inl.injEq, Sum.inr_ne_inl, Nat.card_of_isEmpty, add_zero, add_assoc]
       using hv
-  · simp [card_subtype_sum, Multigraph.withTerminalSpokes, Nat.card_eq_fintype_card]
+  · simp [card_subtype_sum, Multigraph.withTerminalSpokes]
 
 end Cslib.Circuits.Frontier
