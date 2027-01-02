@@ -15,11 +15,15 @@ import Mathlib.Tactic.FinCases
 /-!
 # Simulating a step
 
-A configuration of the Hennie–Stearns machine represents a configuration `c` of `tm` (`Rep`)
-when its work tape `0` holds tracks representing the work tapes of `c`, its work tape `1` is
-clean, and its input head and output are those of `c`. The machine starts in a representation of
-the initial configuration (`rep_init`), takes a represented step in time
-`1 + ∑ 80 · 2 ^ j` (`rep_step`), and halts with the output of `tm` (`step_halt`).
+A configuration of the Hennie–Stearns machine that represents a source configuration `c` (`Rep`)
+holds tracks for the source work tapes on work tape `0` and has a clean work tape `1`. It matches
+the source's input position, with control state mapped by `HState.apply` and output mapped by
+`Sum.inl`. After one boot step from blank work tapes, `rep_init` establishes this representation
+for the initial source configuration. On a source transition with a live successor, `rep_step`
+restores the representation in at most `1 + ∑ 80 · 2 ^ j` simulator steps, summing over the move
+levels `j` of the moving tracks. On a terminal transition, `step_halt` gives one simulator step
+that halts with the source's cumulative output mapped by `Sum.inl`, without a guarantee that the
+terminal configuration is represented.
 -/
 
 @[expose] public section
