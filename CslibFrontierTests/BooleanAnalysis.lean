@@ -41,6 +41,7 @@ import CslibFrontier.Logics.Propositional.CSP.E3SatTest
 import CslibFrontier.Logics.Propositional.CSP.HastadTest
 import CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree
 import CslibFrontier.MachineLearning.UniformLearning.LowDegreeF2Examples
+import CslibFrontier.MachineLearning.UniformLearning.MOSUniform
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
@@ -1240,6 +1241,115 @@ example :
     longCodeThreeORPCPPReduction.proofLen_le c1⟩
 
 end PCPPReduction
+
+section MOSJuntaLearning
+
+open Cslib.MachineLearning.UniformLearning Cslib.Complexity.XORSAT
+
+-- Dense 𝔽₂ solver boundary checks: unique solution, underdetermined system, and inconsistent
+-- system.
+example :
+    Dense.solve ⟨2, [⟨[true, true], true⟩, ⟨[false, true], true⟩]⟩ = some [false, true] ∧
+    Dense.solve ⟨2, [⟨[true, true], true⟩]⟩ = none ∧
+    Dense.solve ⟨1, [⟨[true], false⟩, ⟨[true], true⟩]⟩ = none := by
+  decide
+
+-- Exercise 6.31(a)–(b) concrete checks: `constTest` on empty, constant, and nonconstant batches,
+-- and `filterRestriction` projecting 3-bit rows onto the subcube `x₁ = true`.
+example :
+    constTest [] = none ∧
+    constTest [⟨[false, true], true⟩, ⟨[true, false], true⟩] = some true ∧
+    constTest [⟨[false, true], true⟩, ⟨[true, false], false⟩] = none ∧
+    (filterRestriction 3 [⟨1, true⟩]
+      [⟨[true, true, false], true⟩, ⟨[false, false, true], false⟩,
+       ⟨[false, true, true], false⟩]).map (fun r => (r.coeffs, r.rhs)) =
+      [([true, false], true), ([false, true], false)] := by
+  decide
+
+-- Theorem 6.36 degree split and both phases of `mosRelevantFinder` on concrete samples:
+-- Phase 1 (`mosFourierHit`) detects mask `[false, true]` for dictator `x₁` and rejects irrelevant
+-- `[true, false]` / empty `[false, false]`; Phase 2 (`f2MonomialSystem` + `Dense.solve` +
+-- `firstRelevantMask`) recovers coordinate `1` from the degree-1 `𝔽₂`-polynomial `x₁`.
+example :
+    let rows : Dense.System :=
+      [⟨[false, false], false⟩, ⟨[false, true], true⟩,
+       ⟨[true, false], false⟩, ⟨[true, true], true⟩]
+    let masks : List (List Bool) := [[false, false], [true, false], [false, true]]
+    mosDegree 4 = 3 ∧
+    mosF2Degree 4 = 1 ∧
+    mosFourierHit 1 rows [false, true] = true ∧
+    mosFourierHit 1 rows [true, false] = false ∧
+    mosFourierHit 1 rows [false, false] = false ∧
+    (Dense.solve ⟨masks.length, f2MonomialSystem masks rows⟩).bind
+      (firstRelevantMask masks) = some 1 := by
+  decide
+
+-- Theorem 6.36 Phase 2 (`𝔽₂`-polynomial) boundary check on 4-bit parity `x₀ ⊕ x₁ ⊕ x₂ ⊕ x₃`
+-- (`n = 4, k = 4`, 3rd-order correlation immune): every nonempty mask of degree `≤ 3 = mosDegree 4`
+-- fails `mosFourierHit 4`, while Phase 2 (`f2MonomialSystem` + `Dense.solve` + `firstRelevantMask`
+-- over degree `≤ 1 = mosF2Degree 4`) recovers the first nonempty mask coordinate `3`.
+example :
+    let all4 : List (List Bool) :=
+      [false, true].flatMap fun b0 =>
+      [false, true].flatMap fun b1 =>
+      [false, true].flatMap fun b2 =>
+      [false, true].map fun b3 => [b0, b1, b2, b3]
+    let rows : Dense.System :=
+      all4.map fun v => ⟨v, v.foldl Bool.xor false⟩
+    let deg3Masks : List (List Bool) :=
+      all4.filter fun w => w.count true ≤ 3
+    let deg1Masks : List (List Bool) :=
+      all4.filter fun w => w.count true ≤ 1
+    deg3Masks.all (fun w => !mosFourierHit 4 rows w) = true ∧
+    (Dense.solve ⟨deg1Masks.length, f2MonomialSystem deg1Masks rows⟩).bind
+      (firstRelevantMask deg1Masks) = some 3 := by
+  decide
+
+-- Concrete `decodeHeapTree` + `decisionTreeToCircuit` round-trip and computable integer
+-- `mosBudgets` check: a 1-indexed depth-1 heap branching on coordinate `1` evaluates to the
+-- 2-bit dictator `x₁` both as a decision tree and as a compiled De Morgan circuit.
+example :
+    let t := decodeHeapTree 2
+      [some ⟨false, some 1⟩, some ⟨false, none⟩, some ⟨true, none⟩] 1 1
+    let c := decisionTreeToCircuit t
+    t.eval ![false, false] = false ∧
+    t.eval ![false, true] = true ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![false, false] 0 = false ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![false, true] 0 = true ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![true, false] 0 = false ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![true, true] 0 = true ∧
+    0 < (mosBudgets 2 1 10).totalSamples := by
+  decide
+
+-- Theorem 6.36 end-to-end non-vacuity in the `SampleCircuitLearner` model (Definition 3.27):
+-- polynomial-time on-machine budget selection, exact learning at `δ = 1 / 10` (`k = 0`, `k = 1`)
+-- and `δ = 1 / 4`, coupled with native multi-tape TM complexity `computableInO_mosUniformTreeNodes`
+-- and `mosUniformTime_le_default` at `c = 1`.
+example :
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : MOSBudgetQuery => mosBudgets q.dim q.juntaSize q.invConf)
+      encMOSBudgetQuery encMOSBudgets ∧
+    (mosUniformCircuitLearner 0 0 10).Learns (juntaClass 0 0) ⟨0, le_rfl, by norm_num⟩ ∧
+    (mosUniformCircuitLearner 2 1 10).Learns (juntaClass 2 1) ⟨0, le_rfl, by norm_num⟩ ∧
+    (mosUniformCircuitLearner 2 1 4).Learns (juntaClass 2 1) ⟨0, le_rfl, by norm_num⟩
+      (1 / (4 : ℝ)) ∧
+    ∃ D C E : ℕ,
+      Turing.MultiTapeTM.ComputableInOWithOutput mosUniformTreeNodes encMOSUniformInput
+        (Turing.MultiTapeTM.encList encTreeEntry)
+        (mosUniformTime D) (mosUniformTime D) ∧
+      ∀ (e : Cslib.MachineLearning.PACLearning.LabeledSample (BitString 2) Bool
+          (mosBudgetTotal 2 1 10)),
+        (mosUniformTime D ⟨2, 1, 10, (sampleSystem e).rows⟩ : ℝ) ≤
+          (C : ℝ) * (2 : ℝ) ^ ((3 : ℝ) / 4 * (1 : ℝ)) * ((2 : ℝ) + 1) ^ E := by
+  refine ⟨computableInPolyTime_mosBudgets,
+    mosUniformCircuitLearner_learns_default 0 0,
+    mosUniformCircuitLearner_learns_default 2 1,
+    mosUniformCircuitLearner_learns 2 1 4 (by decide), ?_⟩
+  obtain ⟨D, hTM⟩ := computableInO_mosUniformTreeNodes
+  obtain ⟨C, E, hB⟩ := mosUniformTime_le_default D 1 le_rfl
+  exact ⟨D, C, E, hTM, fun e => by simpa using hB 2 1 (by omega) (by decide) e⟩
+
+end MOSJuntaLearning
 
 section AxiomGuards
 
