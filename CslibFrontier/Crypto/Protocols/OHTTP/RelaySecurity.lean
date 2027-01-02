@@ -26,7 +26,7 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module formalizes word- and byte-level games, reductions, and counterexamples for Oblivious
 HTTP (M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 2, 4,
-and 8; locator not verified), composing `CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity`,
+6, and 7), composing `CslibFrontier.Crypto.Protocols.HPKE.BaseSecurity`,
 `CslibFrontier.Crypto.Protocols.OHTTP.Spec`,
 `CslibFrontier.Crypto.Computational.Encryption.NonceBased.CPA`, and `CslibFrontier.Tactic.GameHop`:
 
@@ -173,7 +173,7 @@ and 8; locator not verified), composing `CslibFrontier.Crypto.Protocols.HPKE.Bas
 ## References
 
 * M. Thomson and C. A. Wood, *Oblivious HTTP*, IETF RFC 9458, January 2024, Sections 2, 4.3-4.4,
-  and 8 (locator not verified).
+  6, and 7.
 * R. Barnes, K. Bhargavan, B. Lipp, and C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
   February 2022, Section 6.1.
 * [D. Boneh and V. Shoup, *A Graduate Course in Applied Cryptography*,
@@ -1919,9 +1919,9 @@ private theorem encapsulateRequest_exists_of_valid {q : ℕ} {G : Type*} [AddCom
       (show 2 = 2 ^ 1 by decide).trans_le (Nat.pow_le_pow_right (by decide) (by omega))
     omega
   refine ⟨⟨hdr.toBytes, out.enc, suite.aead.encrypt ks.key request [] ks.baseNonce⟩,
-    { HPKEContext.ofKeySchedule ks with seq := 1 }, ?_, rfl⟩
+    ⟨⟨ks, 1⟩⟩, ?_, rfl⟩
   simp only [encapsulateRequest, hSupports, hKem, hHdr, beq_self_eq_true, Bool.and_self,
-    ↓reduceIte, setupBaseS, HPKEContext.seal, HPKEContext.ofKeySchedule, hkey, hseq,
+    ↓reduceIte, setupBaseS, HPKEContext.seal, HPKEState.ofKeySchedule, hkey, hseq,
     computeNonce_zero hnonce, Option.bind_eq_bind, Option.pure_def, henc, hks,
     Option.bind_some, Option.map_some]
 

@@ -10,7 +10,7 @@ module
 -- that the unused-tactic linter flags are dropped
 -- vendored: this is `Universal/Compose.lean` of that branch, moved out of `Universal` at the branch
 -- author's request (#2179) so that composition depends on the universal machine; `eBit` is in
--- `Universal/Bit.lean` and two halting lemmas are in `HaltsAt.lean`
+-- `Universal/Bit.lean` and the halting lemmas are in `HaltsAt.lean`
 -- vendored: `computableInTimeAndSpace_compose` returns plain `ComputableInTimeAndSpace` (#862)
 -- vendored: `ComposePair`, `Ctl`, and `CSt` migrated from nested pairs to `structure`s reusing
 -- `Universal.SimState` with `enc_structure`, encoded words unchanged (#4385)
@@ -55,12 +55,6 @@ open Cslib.ForMathlib.List (foldl_countdown)
 section Halting
 
 variable {k : ℕ} {State Symbol : Type*} {tm : MultiTapeTM k Symbol State}
-
-/-- The machine starts in a state, so it halts at a positive time. -/
-public lemma haltsAt_pos {input : List Symbol} {h : ℕ} (hh : tm.HaltsAt (tm.initCfg input) h) :
-    0 < h :=
-  Nat.pos_of_ne_zero fun h0 => by
-    simpa [h0, runFrom, MultiTapeNTM.initCfg, Cfg.Halted] using hh.halted
 
 /-- A space bound bounds the space of every run. -/
 public lemma RunsInSpace.space_le {input : List Symbol} {s : ℕ}

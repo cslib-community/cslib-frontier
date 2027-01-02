@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFre
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
-import CslibFrontier.Languages.Probabilistic.UntilBad.Quadratic
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Ring
@@ -32,9 +31,9 @@ internal coupling state and invariants are not re-exported.
 
 ## Scope
 
-* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is recorded from `references.bib`
-  metadata without primary PDF inspection; exact theorem/page locators are marked `unverified` in
-  `CslibFrontierResults.Entries.IndiffChopMD`.
+* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is cited as background from bibliographic
+  metadata only; no primary-source PDF was audited here, and no section, theorem, or page locators
+  are claimed.
 
 ## Main definitions
 
@@ -432,8 +431,7 @@ theorem chopPhase1_P_mem_table {M O C B : Type} [DecidableEq M]
   · exact List.mem_cons_self
   · exact List.mem_cons_self
 
-/-- Monotonicity and table growth across `chopPhase2Blocks`. -/
-theorem chopPhase2Blocks_grow {M O C B : Type} [DecidableEq M]
+private theorem chopPhase2Blocks_grow {M O C B : Type} [DecidableEq M]
     [Fintype O] [Nonempty O] [DecidableEq O]
     [Fintype C] [Nonempty C] [DecidableEq C] [DecidableEq B]
     (iv : O × C) (encInv : List B → Option M) (h : O × C) (bs : List B)
@@ -443,20 +441,24 @@ theorem chopPhase2Blocks_grow {M O C B : Type} [DecidableEq M]
       (st.bad = true → x.2.bad = true) ∧
       (∀ e ∈ st.table, e ∈ x.2.table) ∧
       (∀ e ∈ st.cacheF, e ∈ x.2.cacheF) ∧ x.2.hQueries = st.hQueries := by
-  induction bs generalizing h st with
-  | nil =>
-    supp_cases hx [chopPhase2Blocks, StateT.run_pure]
-    exact ⟨by simp, id, fun _ h => h, fun _ h => h, rfl⟩
-  | cons b bs ih =>
-    supp_cases hx [chopPhase2Blocks, StateT.run_bind] with ⟨y, hy, hrest⟩
-    obtain ⟨hl1, hq1⟩ := chopPhase1_P_grow iv encInv (h, b) st hy
-    obtain ⟨hb1, ht1, hc1⟩ := chopPhase1_step_mono iv encInv (.inr (.inr (h, b))) st y.1 y.2 hy
-    obtain ⟨hl2, hb2, ht2, hc2, hq2⟩ := ih y.1 y.2 hrest
-    exact ⟨by simp only [List.length_cons]; omega, fun hb => hb2 (hb1 hb),
-      fun e he => ht2 e (ht1 e he), fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
+  rw [chopPhase2Blocks_eq_foldlM] at hx
+  exact indiffFoldlM_mono_grow
+    (fun acc b => chopPhase1Handler iv encInv (.inr (.inr (acc, b))))
+    (fun s => s.table.length)
+    (fun s₁ s₂ =>
+      (s₁.bad = true → s₂.bad = true) ∧
+        (∀ e ∈ s₁.table, e ∈ s₂.table) ∧
+        (∀ e ∈ s₁.cacheF, e ∈ s₂.cacheF) ∧ s₂.hQueries = s₁.hQueries)
+    (fun _ => ⟨id, fun _ h => h, fun _ h => h, rfl⟩)
+    (fun _ _ _ h1 h2 => ⟨fun hb => h2.1 (h1.1 hb), fun e he => h2.2.1 e (h1.2.1 e he),
+      fun e he => h2.2.2.1 e (h1.2.2.1 e he), h2.2.2.2.trans h1.2.2.2⟩)
+    (fun acc b s y hy => (chopPhase1_P_grow iv encInv (acc, b) s hy).1)
+    (fun acc b s y hy =>
+      let hm := chopPhase1_step_mono iv encInv (.inr (.inr (acc, b))) s y.1 y.2 hy
+      ⟨hm.1, hm.2.1, hm.2.2, (chopPhase1_P_grow iv encInv (acc, b) s hy).2⟩)
+    h bs st x hx
 
-/-- Monotonicity across `chopPhase2All`. -/
-theorem chopPhase2All_mono {M O C B : Type} [DecidableEq M]
+private theorem chopPhase2All_mono {M O C B : Type} [DecidableEq M]
     [Fintype O] [Nonempty O] [DecidableEq O]
     [Fintype C] [Nonempty C] [DecidableEq C] [DecidableEq B]
     (iv : O × C) (enc : M → List B) (encInv : List B → Option M)
@@ -486,29 +488,12 @@ private theorem chopPhase2All_bad_le {M O C B : Type} [DecidableEq M]
         (2 * st.table.length + (ms.map fun m => (enc m).length).sum) : ℕ) *
         (Fintype.card C : ℝ≥0∞)⁻¹ := by
   rw [chopPhase2All_eq_foldlM]
-  refine foldlM_toOuterMeasure_bad_quad_le
-    (step := fun (_ : Unit) m => (fun _ : O × C => ()) <$> chopPhase2Blocks iv encInv iv (enc m))
-    (bad := fun s => s.bad = true) (fun m => (enc m).length) (fun s => s.table.length)
-    (Fintype.card C : ℝ≥0∞)⁻¹ (fun _ m s hsb => ?_) (fun _ m s _ x hx _ => ?_)
-    ms () st (by simp [hs])
-  · rw [show (((fun _ : O × C => ()) <$> chopPhase2Blocks iv encInv iv (enc m)) s) =
-        ((chopPhase2Blocks iv encInv iv (enc m)).run s).map (fun x => ((), x.2)) from rfl,
-      PMF.toOuterMeasure_map_apply, chopPhase2Blocks_eq_foldlM]
-    simpa only [Set.preimage_ofPred_eq, List.map_const', List.sum_replicate, smul_eq_mul,
-      mul_one] using
-      foldlM_toOuterMeasure_bad_quad_le
-        (step := fun acc b => chopPhase1Handler iv encInv (.inr (.inr (acc, b))))
-        (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length)
-        (Fintype.card C : ℝ≥0∞)⁻¹
-        (fun acc b t htb => by
-          simpa only [one_mul] using
-            chopPhase1_P_bad iv encInv (acc, b) t (Bool.eq_false_iff.mpr htb))
-        (fun acc b t _ x hx _ => (chopPhase1_P_grow iv encInv (acc, b) t hx).1)
-        (enc m) iv s hsb
-  · change x ∈ (((chopPhase2Blocks iv encInv iv (enc m)).run s).map
-      fun y => ((), y.2)).support at hx
-    supp_cases hx with ⟨y, hy, rfl⟩
-    exact (chopPhase2Blocks_grow iv encInv iv (enc m) s y hy).1
+  simp only [chopPhase2Blocks_eq_foldlM]
+  exact mdIndiffPhase2All_bad_quad_le
+    (fun p => chopPhase1Handler iv encInv (.inr (.inr p))) iv enc (fun s => s.bad)
+    (fun s => s.table.length) (Fintype.card C : ℝ≥0∞)⁻¹
+    (fun p s hsb => chopPhase1_P_bad iv encInv p s hsb)
+    (fun p s x hx => (chopPhase1_P_grow iv encInv p s hx).1) ms st hs
 
 namespace Internal
 
@@ -595,31 +580,6 @@ structure ChopMDGoodInv {M O C B : Type} [DecidableEq M]
   (∀ p ∈ st.table, f p.1 = p.2) ∧
   (∀ p ∈ st.cacheF, (mdEval f iv (enc p.1)).1 = p.2)
 
-/-- Concatenation rule for `mdIndiffWalk`. -/
-theorem chopWalk_concat {H B : Type} [DecidableEq H] [DecidableEq B]
-    (T : List ((H × B) × H)) (h : H) (a : List B) (b : B) :
-    mdIndiffWalk T h (a ++ [b]) = (mdIndiffWalk T h a).bind fun h' => T.lookup (h', b) := by
-  induction a generalizing h with
-  | nil =>
-    simp only [List.nil_append, mdIndiffWalk, Option.bind_some]
-    cases T.lookup (h, b) <;> rfl
-  | cons x xs ih =>
-    simp only [List.cons_append, mdIndiffWalk]
-    cases T.lookup (h, x) <;> simp [ih]
-
-/-- Prepending a fresh key to `T` preserves every existing `mdIndiffWalk`. -/
-theorem chopWalk_cons_preserve {H B : Type} [DecidableEq H] [DecidableEq B]
-    {T : List ((H × B) × H)} {p : H × B} {y : H}
-    (hp : T.lookup p = none) {h v : H} {bs : List B} (hw : mdIndiffWalk T h bs = some v) :
-    mdIndiffWalk ((p, y) :: T) h bs = some v := by
-  induction bs generalizing h with
-  | nil => exact hw
-  | cons b bs ih =>
-    simp only [mdIndiffWalk, Option.bind_eq_some_iff] at hw ⊢
-    obtain ⟨h', hl, hrest⟩ := hw
-    have hne : (h, b) ≠ p := fun heq => by rw [heq, hp] at hl; cases hl
-    exact ⟨h', by rw [List.lookup_cons_of_ne hne, hl], ih hrest⟩
-
 /-- Initial coupled state satisfies `ChopMDGoodInv`. -/
 theorem chopGoodInv_init {M O C B : Type} [DecidableEq M]
     [DecidableEq O] [DecidableEq C] [DecidableEq B]
@@ -650,7 +610,7 @@ private theorem chopGoodInv_walk_tree {M O C B : Type} [DecidableEq M]
   induction blks using List.reverseRecOn generalizing v with
   | nil => cases hw; exact hinv.tree_iv
   | append_singleton a b ih =>
-    rw [chopWalk_concat, Option.bind_eq_some_iff] at hw
+    rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     exact hinv.tree_step u a b v (ih hu) hl
 
@@ -666,18 +626,6 @@ private theorem chopFresh_tree_none {M O C B : Type} [DecidableEq M]
     · exact absurd (Or.inl rfl) hfresh
     · exact absurd (Or.inr ⟨q, hq, Or.inr rfl⟩) hfresh
 
-private theorem chopUpdateTree_iff {O C B : Type} [DecidableEq O] [DecidableEq C]
-    {tree : O × C → Option (List B)} {p : (O × C) × B} {y : O × C} (hy : tree y = none)
-    {v : O × C} {blks : List B} :
-    mdIndiffUpdateTree tree p y v = some blks ↔
-      tree v = some blks ∨ (v = y ∧ ∃ pref, tree p.1 = some pref ∧ blks = pref ++ [p.2]) := by
-  unfold mdIndiffUpdateTree
-  cases tree p.1 with
-  | none => simp
-  | some pref =>
-    simp only [hy]
-    by_cases hvy : v = y <;> simp [hvy, Function.update_of_ne, hy, eq_comm]
-
 private theorem chopWalk_cons_fresh {M O C B : Type} [DecidableEq M]
     [DecidableEq O] [DecidableEq C] [DecidableEq B]
     {iv : O × C} {enc : M → List B} {st : ChopMDCoupledState M O C B}
@@ -690,7 +638,7 @@ private theorem chopWalk_cons_fresh {M O C B : Type} [DecidableEq M]
   induction blks using List.reverseRecOn generalizing v with
   | nil => exact Or.inl hw
   | append_singleton a b ih =>
-    rw [chopWalk_concat, Option.bind_eq_some_iff] at hw
+    rw [mdIndiffWalk_concat, Option.bind_eq_some_iff] at hw
     obtain ⟨u, hu, hl⟩ := hw
     rcases ih hu with huold | ⟨pref, htp, rfl, rfl⟩
     · by_cases heq : (u, b) = p
@@ -698,15 +646,13 @@ private theorem chopWalk_cons_fresh {M O C B : Type} [DecidableEq M]
         simp only [List.lookup_cons_self, Option.some.injEq] at hl
         exact Or.inr ⟨a, chopGoodInv_walk_tree hinv huold, rfl, hl.symm⟩
       · rw [List.lookup_cons_of_ne heq] at hl
-        exact Or.inl (by rw [chopWalk_concat, huold]; exact hl)
+        exact Or.inl (by rw [mdIndiffWalk_concat, huold]; exact hl)
     · by_cases heq : (u, b) = p
       · rw [← (Prod.mk.inj heq).1, hy_tree] at htp; cases htp
       · rw [List.lookup_cons_of_ne heq] at hl
         exact absurd (Or.inr ⟨_, List.mem_of_lookup_eq_some hl, Or.inl rfl⟩) hfresh
 
-/-- Adding a fresh edge `(p, y)` leaves `mdIndiffWalk` unchanged on every path other than the
-unique extension `pref ++ [p.2]` from `p.1`. -/
-theorem chopWalk_cons_eq_of_ne {M O C B : Type} [DecidableEq M]
+private theorem chopWalk_cons_eq_of_ne {M O C B : Type} [DecidableEq M]
     [DecidableEq O] [DecidableEq C] [DecidableEq B]
     {iv : O × C} {enc : M → List B} {st : ChopMDCoupledState M O C B}
     (hinv : ChopMDGoodInv iv enc st) {p : (O × C) × B} {y : O × C}
@@ -717,7 +663,7 @@ theorem chopWalk_cons_eq_of_ne {M O C B : Type} [DecidableEq M]
   | none =>
     cases hw' : mdIndiffWalk st.table iv blks with
     | none => rfl
-    | some v => rw [chopWalk_cons_preserve hp hw'] at hw; cases hw
+    | some v => rw [mdIndiffWalk_cons_preserve hp hw'] at hw; cases hw
   | some v =>
     rcases chopWalk_cons_fresh hinv hfresh hw with hold | ⟨pref, htp, heq, _⟩
     · exact hold.symm
@@ -736,7 +682,7 @@ private theorem chopGoodInv_cons_edge {M O C B : Type} [DecidableEq M]
     ChopMDGoodInv iv enc ⟨cf', st.hQueries, (p, y) :: st.table,
       mdIndiffUpdateTree st.tree p y, b'⟩ := by
   have hy_tree := chopFresh_tree_none hinv hfresh
-  have hupd := @chopUpdateTree_iff O C B _ _ st.tree p y hy_tree
+  have hupd := @mdIndiffUpdateTree_eq_some_iff (O × C) B _ st.tree p y hy_tree
   refine {
     table_nodup := List.pairwise_cons.mpr
       ⟨fun q hq => bne_iff_ne.mp (List.lookup_eq_none_iff.mp hp q hq), hinv.table_nodup⟩
@@ -750,8 +696,8 @@ private theorem chopGoodInv_cons_edge {M O C B : Type} [DecidableEq M]
       · exact Or.inr ⟨(p, v), List.mem_cons_self, rfl⟩
     tree_walk := fun v blks htv => by
       rcases hupd.mp htv with h | ⟨rfl, pref, htp, rfl⟩
-      · exact chopWalk_cons_preserve hp (hinv.tree_walk v blks h)
-      · rw [chopWalk_concat, chopWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)]; simp
+      · exact mdIndiffWalk_cons_preserve hp (hinv.tree_walk v blks h)
+      · rw [mdIndiffWalk_concat, mdIndiffWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)]; simp
     tree_step := fun v blks b w htv hl => by
       have htv0 : st.tree v = some blks := by
         rcases hupd.mp htv with h | ⟨rfl, pref, htp, rfl⟩
@@ -770,14 +716,15 @@ private theorem chopGoodInv_cons_edge {M O C B : Type} [DecidableEq M]
       rcases chopWalk_cons_fresh hinv hfresh hw with hold | ⟨pref, htp, heq, rfl⟩
       · by_cases hhit : ∃ pref, st.tree p.1 = some pref ∧ enc m = pref ++ [p.2]
         · obtain ⟨pref, htp, hm⟩ := hhit
-          rw [hm, chopWalk_concat, hinv.tree_walk p.1 pref htp, Option.bind_some, hp] at hold
+          rw [hm, mdIndiffWalk_concat, hinv.tree_walk p.1 pref htp, Option.bind_some, hp] at hold
           cases hold
         · push Not at hhit; rw [hcf_old m hhit]; exact hinv.completed_eq_cache m v hold
       · exact hcf_new m ⟨pref, htp, heq⟩
     pending_in_hQueries := fun m hc hnone => by
       have hhit : ∀ pref, st.tree p.1 = some pref → enc m ≠ pref ++ [p.2] := fun pref htp heq =>
-        by rw [heq, chopWalk_concat, chopWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)]
-            at hnone; simp at hnone
+        by rw [heq, mdIndiffWalk_concat,
+            mdIndiffWalk_cons_preserve hp (hinv.tree_walk p.1 pref htp)] at hnone
+           simp at hnone
       rw [hcf_old m hhit] at hc; rw [chopWalk_cons_eq_of_ne hinv hp hfresh hhit] at hnone
       exact hinv.pending_in_hQueries m hc hnone
     hQueries_in_cache := fun m hm => by
@@ -786,8 +733,7 @@ private theorem chopGoodInv_cons_edge {M O C B : Type} [DecidableEq M]
         (List.pairwise_map.mpr hcf_nd))).mpr (hcf_ext _ (List.mem_of_lookup_eq_some hv))]
   }
 
-/-- Unchanged `cacheF` and message walks preserve `chopPending`. -/
-theorem chopPending_eq_of_walk_eq {M O C B : Type}
+private theorem chopPending_eq_of_walk_eq {M O C B : Type}
     [DecidableEq O] [DecidableEq C] [DecidableEq B]
     {iv : O × C} {enc : M → List B} {st st' : ChopMDCoupledState M O C B}
     (hcf : st'.cacheF = st.cacheF)
@@ -795,34 +741,6 @@ theorem chopPending_eq_of_walk_eq {M O C B : Type}
     chopPending iv enc st' = chopPending iv enc st := by
   unfold chopPending; rw [hcf]
   exact congrArg List.length (List.filter_congr fun q _ => by rw [hw q.1])
-
-/-- Completing a cached message's walk decreases `chopPending` by `1`. -/
-theorem chopPending_leaf_hit {M O C B : Type} [DecidableEq M]
-    [DecidableEq O] [DecidableEq C] [DecidableEq B]
-    {iv : O × C} {enc : M → List B} {st st' : ChopMDCoupledState M O C B}
-    {m : M} {y : O × C} (hcf : st'.cacheF = st.cacheF)
-    (hnodup : st.cacheF.Pairwise (fun a b => a.1 ≠ b.1))
-    (hmem : (st.cacheF.lookup m).isSome)
-    (hnew : mdIndiffWalk st'.table iv (enc m) = some y)
-    (hold : mdIndiffWalk st.table iv (enc m) = none)
-    (hother : ∀ m', m' ≠ m →
-      mdIndiffWalk st'.table iv (enc m') = mdIndiffWalk st.table iv (enc m')) :
-    chopPending iv enc st = chopPending iv enc st' + 1 := by
-  unfold chopPending; rw [hcf]
-  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hmem
-  have hm_in : (m, z) ∈ st.cacheF := List.mem_of_lookup_eq_some hz
-  clear hcf hmem hz; generalize st.cacheF = cf at hm_in hnodup ⊢
-  induction cf with
-  | nil => simp at hm_in
-  | cons e rest ih =>
-    rcases List.pairwise_cons.mp hnodup with ⟨hfresh, hrest⟩
-    rcases List.mem_cons.mp hm_in with rfl | hm_rest
-    · have hflt : rest.filter (fun q => (mdIndiffWalk st'.table iv (enc q.1)).isNone) =
-          rest.filter (fun q => (mdIndiffWalk st.table iv (enc q.1)).isNone) :=
-        List.filter_congr fun q hq => by rw [hother q.1 (Ne.symm (hfresh q hq))]
-      simp [hnew, hold, hflt]
-    · simp only [List.filter_cons, hother e.1 (hfresh (m, z) hm_rest)]
-      cases (mdIndiffWalk st.table iv (enc e.1)).isNone <;> simp [ih hm_rest hrest]
 
 private theorem chopPhase1_P_leaf_ne {M O C B : Type} [DecidableEq M]
     [DecidableEq O] [DecidableEq C] [DecidableEq B]
@@ -838,11 +756,11 @@ private theorem chopPhase1_P_leaf_ne {M O C B : Type} [DecidableEq M]
   have h1 := (hencInv _ m').mpr (by rw [heq', Option.some.inj (htp'.symm.trans ht)])
   have heq_m : m' = m := Option.some.inj (h1.symm.trans hi)
   have hpfm : enc m' = pref ++ [p.2] := heq_m ▸ (hencInv _ m).mp hi
-  rw [hpfm, chopWalk_concat, chopWalk_cons_preserve hl (hinv.tree_walk p.1 pref ht)] at hnone
+  rw [hpfm, mdIndiffWalk_concat,
+    mdIndiffWalk_cons_preserve hl (hinv.tree_walk p.1 pref ht)] at hnone
   simp at hnone
 
-/-- Good Phase 1 `P`-steps preserve `ChopMDGoodInv` and only resolve pending queries. -/
-theorem chopPhase1_P_preserves_goodInv {M O C B : Type} [DecidableEq M]
+private theorem chopPhase1_P_preserves_goodInv {M O C B : Type} [DecidableEq M]
     [Fintype O] [Nonempty O] [DecidableEq O]
     [Fintype C] [Nonempty C] [DecidableEq C] [DecidableEq B]
     {iv : O × C} {enc : M → List B} {encInv : List B → Option M}
@@ -945,9 +863,7 @@ theorem chopPhase1_preserves_goodInv {M O C B : Type} [DecidableEq M]
             exact hinv.hQueries_in_cache m' ((List.mem_cons.mp hm').resolve_left hmm) }
   · exact (chopPhase1_P_preserves_goodInv hencInv hinv hmem hs').1
 
-/-- Good `chopPhase2Blocks` runs preserve `ChopMDGoodInv`, extend the walk, and only resolve
-pending queries. -/
-theorem chopPhase2Blocks_preserves_goodInv {M O C B : Type} [DecidableEq M]
+private theorem chopPhase2Blocks_preserves_goodInv {M O C B : Type} [DecidableEq M]
     [Fintype O] [Nonempty O] [DecidableEq O]
     [Fintype C] [Nonempty C] [DecidableEq C] [DecidableEq B]
     {iv : O × C} {enc : M → List B} {encInv : List B → Option M}
@@ -971,7 +887,7 @@ theorem chopPhase2Blocks_preserves_goodInv {M O C B : Type} [DecidableEq M]
     obtain ⟨hyinv, hy_pend⟩ := chopPhase1_P_preserves_goodInv hencInv hinv hy1 hybad
     have hsub := (chopPhase1_step_mono iv encInv (.inr (.inr (h, b))) st y.1 y.2 hy1).2.1
     have hywalk : mdIndiffWalk y.2.table iv (pref ++ [b]) = some y.1 := by
-      rw [chopWalk_concat, mdIndiffWalk_mono_of_sub hsub hyinv.table_nodup hpref]
+      rw [mdIndiffWalk_concat, mdIndiffWalk_mono_of_sub hsub hyinv.table_nodup hpref]
       exact (List.lookup_eq_some_iff_mem
         (List.nodup_iff_pairwise_ne.mpr (List.pairwise_map.mpr hyinv.table_nodup))).mpr
         (chopPhase1_P_mem_table iv encInv (h, b) st hy1)
@@ -1085,8 +1001,9 @@ private theorem chopWalk_leaf_transition {M O C B : Type} [DecidableEq M]
       ∀ m', m' ≠ m →
         mdIndiffWalk ((p, y) :: st.table) iv (enc m') = mdIndiffWalk st.table iv (enc m') := by
   have hpfm : enc m = pref ++ [p.2] := (hencInv _ m).mp hi
-  refine ⟨by rw [hpfm, chopWalk_concat, hinv.tree_walk p.1 pref ht, Option.bind_some, hl],
-    by rw [hpfm, chopWalk_concat, chopWalk_cons_preserve hl (hinv.tree_walk p.1 pref ht)]; simp,
+  refine ⟨by rw [hpfm, mdIndiffWalk_concat, hinv.tree_walk p.1 pref ht, Option.bind_some, hl],
+    by rw [hpfm, mdIndiffWalk_concat,
+         mdIndiffWalk_cons_preserve hl (hinv.tree_walk p.1 pref ht)]; simp,
     fun m' hne => chopWalk_cons_eq_of_ne hinv hl hfresh fun pref' htp' heq' =>
       hne (Option.some.inj (((hencInv _ m').mpr
         (by rw [heq', Option.some.inj (htp'.symm.trans ht)])).symm.trans hi))⟩
@@ -1110,9 +1027,12 @@ private theorem chopStep_leaf_hit_weight {M O C B : Type} [DecidableEq M]
       chopWeight iv enc st * (Fintype.card C : ℝ≥0∞) := by
   obtain ⟨hold, hnew, hother⟩ :=
     chopWalk_leaf_transition hencInv hinv hl ht hi (chopFresh_of_edge_bad hs hb)
-  have hpend := chopPending_leaf_hit (st := st) (st' := chopStepEdge iv st p y)
-    rfl hinv.cacheF_nodup hc hnew hold hother
-  rw [chopWeight, chopWeight, hpend]
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hc
+  have hpend : chopPending iv enc (chopStepEdge iv st p y) + 1 = chopPending iv enc st :=
+    indiffFilter_length_flip_one hinv.cacheF_nodup (List.mem_of_lookup_eq_some hz)
+      (by simp [hold]) (by simp [chopStepEdge, hnew])
+      (fun q _ hq => by simp [chopStepEdge, hother q.1 hq])
+  rw [chopWeight, chopWeight, ← hpend]
   simp only [chopStepEdge, List.length_cons, pow_succ, Fintype.card_prod, Nat.cast_mul]; ring
 
 private theorem chopStep_leaf_miss_weight {M O C B : Type} [DecidableEq M]
@@ -1236,30 +1156,23 @@ theorem chopWeighted_H_step {M O C B : Type} [DecidableEq M]
     weightedSupportSum (chopPhase1Handler iv encInv (.inr (.inl m)) st)
         (fun y => chopConsistent iv enc f y.2 ∧ y.1 = (mdEval f iv (enc m)).1) g ≤
       R * chopWeight iv enc st := by
-  cases hcm : st.cacheF.lookup m with
-  | some z =>
-    have heq : chopPhase1Handler iv encInv (.inr (.inl m)) st =
-        PMF.pure (z, { st with hQueries := m :: st.hQueries }) := by
-      simp [chopPhase1Handler, hcm]
-    rw [heq, weightedSupportSum_pure]; split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
-  | none =>
-    have heq : chopPhase1Handler iv encInv (.inr (.inl m)) st =
-        (PMF.uniformOfFintype O).map fun z => (z, chopStepHMiss st m z) := by
-      simp [chopPhase1Handler, hcm]
-    rw [heq]
-    refine weightedSupportSum_uniformOfFintype_map_le _ _ g (mdEval f iv (enc m)).1 _
-      (fun v hv hq => hv hq.2) fun hq => ?_
-    have hnone_m : mdIndiffWalk st.table iv (enc m) = none := by
-      cases hw : mdIndiffWalk st.table iv (enc m) with
-      | none => rfl
-      | some v => have := hc.2.1.completed_eq_cache m v hw; simp [hcm] at this
-    have hs1 := hg _ (heq ▸ by simp) hq.1 hq.2
-    have hp : chopPending iv enc (chopStepHMiss st m (mdEval f iv (enc m)).1) =
-        chopPending iv enc st + 1 := by simp [chopStepHMiss, chopPending, hnone_m]
-    rw [chopWeight, hp] at hs1; rw [chopWeight]
-    refine hs1.trans_eq ?_; simp only [chopStepHMiss, pow_succ]; ring
+  exact indiffWeighted_H_step
+    (chopPhase1Handler iv encInv (.inr (.inl m)) st) st st.cacheF m (mdEval f iv (enc m)).1
+    (fun s => chopConsistent iv enc f s)
+    (fun s => (Fintype.card (O × C) : ℝ≥0∞) ^ s.table.length)
+    (chopPending iv enc)
+    { st with hQueries := m :: st.hQueries }
+    (fun z => chopStepHMiss st m z)
+    (fun z hcm => by simp [chopPhase1Handler, hcm])
+    (fun hcm => by simp [chopPhase1Handler, hcm])
+    rfl rfl rfl
+    (fun hcm => by
+      have hnone_m : mdIndiffWalk st.table iv (enc m) = none := by
+        cases hw : mdIndiffWalk st.table iv (enc m) with
+        | none => rfl
+        | some v => have := hc.2.1.completed_eq_cache m v hw; simp [hcm] at this
+      simp [chopStepHMiss, chopPending, hnone_m])
+    R g hg
 
 open scoped Classical in
 private theorem chopPhase2Blocks_weighted {M O C B : Type} [DecidableEq M]

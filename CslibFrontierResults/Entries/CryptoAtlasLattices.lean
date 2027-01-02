@@ -9,16 +9,10 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Binding
 import CslibFrontier.Crypto.Computational.Commitment.BDLOP.Hiding
-import CslibFrontier.Crypto.Computational.Homomorphic.FixedKey.Bootstrapping
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.FullyHomomorphic
-import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Security
-import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Bootstrapping
 import CslibFrontier.Crypto.Computational.LWE.DualRegev.Security
-import CslibFrontier.Crypto.Computational.LWE.NormalForm
 import CslibFrontier.Crypto.Computational.LWE.Regev.Security
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.WorstCase
-import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic
-import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 import CslibFrontier.Crypto.Computational.RLWE.BFV
 import CslibFrontier.Crypto.Computational.RLWE.BGV
 import CslibFrontier.Crypto.Computational.RLWE.CKKS
@@ -120,27 +114,20 @@ register_result "gentry-leveled-homomorphic-bootstrapping" where
     Cslib.Crypto.Homomorphic.Leveled.exists_scheme_of_polynomiallyBounded,
     Cslib.Crypto.Homomorphic.Leveled.schemeFamily_spec
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Gentry2009 \
-    (https://www.cs.cmu.edu/~odonnell/hits09/gentry-homomorphic-encryption.pdf, STOC '09, pp. \
-    169-178, 10 pp., SHA-256 \
-    ac2bf30d3c26c34fbae072080dd17db5f8c931d364703ad8a27a02b54b3b78a8; Section 1.1 Definition 3 \
-    p. 170 / PDF p. 2, Section 2 Definitions 4-5 and Theorems 3-4 p. 171 / PDF p. 3, and Theorem \
-    5 p. 172 / PDF p. 4): verified all 4 theorems and opened definitions in \
-    Homomorphic/Leveled/Bootstrapping.lean and Leveled/Basic.lean; updated sources to cite \
-    Definition 3, Definitions 4-5, and Theorems 3-5 with STOC '09 page locators and noted the \
-    1-bit fresh-vs-evaluated tag widths and 2 * budget n key-chain length in scope."
+  review := .recorded
   scope := "Given any correct, fixed-width, bootstrappable, IND-CPA homomorphic scheme E with \
     polynomial-time-generated decryption circuits D, constructs the acyclic leveled scheme using \
     a 2 * budget n key chain (from De Morgan-to-NAND compilation and padding) and a 1-bit \
     fresh-vs-evaluated ciphertext tag (yielding budget-independent secret width 3 * secretWidth n \
-    + 1 and ciphertext width ciphertextWidth n + 1): proves budget-independent uniformly \
-    generated polynomial-size decryption circuits (exists_uniform_decrypt_circuits, when \
-    secretWidth is unary poly-time computable), correctness and budget-independent polynomial \
-    widths with IND-CPA security via acyclic key chains (correct_fixedWidth_indCPA), coverage of \
-    every polynomially bounded depth family (exists_scheme_of_polynomiallyBounded), and joint \
-    (n, d) uniform polynomial efficiency across depths (schemeFamily_spec)."
+    + 1 and ciphertext width ciphertextWidth n + 1), with fail-closed canonical framing, chain \
+    shape, endpoint and payload width, and input-tag checks (validPublicArtifact, \
+    validSecretArtifact, and validTaggedCiphertext) in encrypt, decrypt, evaluateHop, and \
+    evaluate: proves budget-independent uniformly generated polynomial-size decryption circuits \
+    (exists_uniform_decrypt_circuits, when secretWidth is unary poly-time computable), \
+    correctness and budget-independent polynomial widths with IND-CPA security via acyclic key \
+    chains (correct_fixedWidth_indCPA), coverage of every polynomially bounded depth family \
+    (exists_scheme_of_polynomiallyBounded), and joint (n, d) uniform polynomial efficiency across \
+    depths (schemeFamily_spec, assuming unary poly-time computable secretWidth)."
 
 register_result "gentry-fixed-key-circular-fhe-bootstrapping" where
   title := "Fixed-key fully homomorphic encryption from a circular-secure bootstrappable scheme"
@@ -235,27 +222,19 @@ register_result "dual-regev-pke-ind-cpa-from-lwe" where
     Cslib.Crypto.DualRegev.advantage_game_le,
     Cslib.Crypto.DualRegev.indCPA_of_decisionLWE
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    GentryPeikertVaikuntanathan2008 \
-    (https://web.eecs.umich.edu/~cpeikert/pubs/trap_lattice.pdf, full version / ePrint 2007/432, \
-    41 pp., SHA-256 7e747881cddd16b7, Section 7.1 Theorem 7.1 printed p. 26 / PDF p. 26) and \
-    Peikert2016 (https://web.eecs.umich.edu/~cpeikert/pubs/lattice-survey.pdf, Feb. 17, 2016 \
-    author PDF, 90 pp., SHA-256 \
-    1a9802b66031a2b863fd498a5de4a71cdb1bd46ac1d47dc1f4a67ae341357488, Section 5.2.2 printed pp. \
-    38-39 / PDF pp. 40-41): verified advantage_game_le and indCPA_of_decisionLWE along with \
-    keyGenSerialized_encryptSerialized_correct and isPPT_lweDistinguisher; populated verified \
-    source theorems/locators and disclosed in scope the binary secret (vs. GPV 2008 discrete \
-    Gaussian), power-of-two modulus 2^w, centered-binomial noise, and omitted anonymity claim."
+  review := .recorded
   scope := "Serializes Dual-Regev public keys (A, u) and ciphertexts (b, c₀) modulo 2^w for the \
-    fair-coin strict-PPT algorithms keyGenSerialized and encryptSerialized (proved zero-error \
-    decrypt-correct in keyGenSerialized_encryptSerialized_correct under 0 < w and 4 * (m * η + \
-    η) < 2^w) and reduces single-challenge IND-CPA security against uniform strict-PPT \
-    adversaries via the certified reduction isPPT_lweDistinguisher to (m + 1)-sample DecisionLWE \
-    with centered-binomial error LWE.noiseLaw w η (eventual entropy margin w * n + 2 * λ ≤ m), \
-    losing at most √(2^(w*n) / 2^m) from key regularity plus twice the DecisionLWE advantage. \
-    Uses a binary secret e ∈ {0, 1}^m (matching Peikert 2016 Section 5.2.2, rather than \
+    fair-coin strict-PPT algorithms keyGenSerialized and encryptSerialized (with \
+    positive-dimension and nonzero-secret/nonzero-syndrome key generation, canonical public-key \
+    wire validation in encryptSerialized failing closed to pure [], and canonical Option Bool \
+    decryption in decryptSerialized proved zero-error correct in \
+    keyGenSerialized_encryptSerialized_correct under 0 < n, 0 < m, 0 < w, and \
+    4 * (m * η + η) < 2^w). Reduces single-challenge IND-CPA security \
+    against uniform strict-PPT adversaries via the certified reduction isPPT_lweDistinguisher to \
+    (m + 1)-sample DecisionLWE with centered-binomial error LWE.noiseLaw w η (eventual entropy \
+    margin w * n + 2 * λ ≤ m), losing at most 4 times the DecisionLWE advantage plus \
+    3 * √(2^(w*n) / 2^m) from key regularity and nonzero-secret/nonzero-syndrome conditioning. \
+    Uses a binary secret e ∈ {0, 1}^m \\ {0} (matching Peikert 2016 Section 5.2.2, rather than \
     Gentry-Peikert-Vaikuntanathan 2008 Theorem 7.1's discrete Gaussian secret D_{Z^m, r}), \
     power-of-two modulus 2^w, and centered-binomial error (rather than rounded Gaussian Ψ̄_α), \
     and proves IND-CPA without the anonymity claim of Gentry-Peikert-Vaikuntanathan 2008 \

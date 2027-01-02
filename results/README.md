@@ -19,19 +19,19 @@ manifest.
 The [OpenAI and Anthropic source map](complexity-source-map.md) connects matrix multiplication,
 tensor restriction, VP versus VNP and logspace results to their Lean statements and open proofs.
 
-The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 29 selected results
-across all three volumes to Frontier and its pinned dependencies. Chapters audited item by item,
-currently Chapters I.2 (Yu, *Regular Languages*) and I.8 (Jürgensen and Konstantinidis, *Codes*),
-are in
-[rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which
-the Books page scores (with a companion section map for Chapter II.9 in
+The [Handbook of Formal Languages audit](rozenberg-salomaa-1997.md) maps 29 selected results across
+all three volumes to Frontier and its pinned dependencies. Chapters audited item by item, currently
+Chapters I.2 (Yu, *Regular Languages*), I.6 (Choffrut and Karhumäki, *Combinatorics of Words*) and
+I.8 (Jürgensen and Konstantinidis, *Codes*), are in
+[rozenberg-salomaa-1997-audited-chapters.md](rozenberg-salomaa-1997-audited-chapters.md), which the
+Books page scores (with a companion section map for Chapter II.9 in
 [handbook-2-9-automata-for-matching-patterns.md](handbook-2-9-automata-for-matching-patterns.md)).
-The [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974)
-indexes the full 33-chapter plan and further formalization targets.
+The [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974) indexes
+the full 33-chapter plan and further formalization targets.
 
-The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s 75 numbered results alongside the
+The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s numbered results alongside the
 algorithms, definitions and unnumbered claims to Frontier and its pinned dependencies.
-Its [exercise companion](morin-2019-exercises.md) indexes all 170 exercises across the
+Its [exercise companion](morin-2019-exercises.md) indexes the exercises across the
 source editions and explains the numbering differences.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
@@ -143,6 +143,9 @@ print(audits.summarize(rows))'
 | Roth (2006), *Introduction to Coding Theory*, Chapter 4 | Coding theory | [roth-2006-chapter-4.md](roth-2006-chapter-4.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 5 | Coding theory | [roth-2006-chapter-5.md](roth-2006-chapter-5.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 6 | Coding theory | [roth-2006-chapter-6.md](roth-2006-chapter-6.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 7 | Coding theory | [roth-2006-chapter-7.md](roth-2006-chapter-7.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 8 | Coding theory | [roth-2006-chapter-8.md](roth-2006-chapter-8.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 9 | Coding theory | [roth-2006-chapter-9.md](roth-2006-chapter-9.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |
@@ -177,6 +180,20 @@ for key in ("arora-barak", "goldreich"):
     for ch in sorted({r.chapter for r in rows}):
         s = audits.summarize_stats(r for r in rows if r.chapter == ch)
         print(ch, s["partial"] + s["not_located"], s["covered"], s["source_issue"])'
+```
+
+### Numbered-result counts by chapter
+
+```sh
+python3 -c 'from pathlib import Path
+from tools.viz import audits
+p = audits.BOOKS_BY_KEY["ods"].path
+rows, chapters = audits.parse_with_chapters(Path(p).read_text(encoding="utf-8"), book="ods", source_path=p)
+rows = [r for r in rows if r.raw_kind in {"Theorem", "Lemma", "Property", "Corollary"}]
+for ch in sorted(chapters, key=audits.chapter_sort_key):
+    s = audits.summarize_stats(r for r in rows if r.chapter == ch)
+    print(ch, s["covered"], s["partial"], s["not_located"])
+print("total", *(audits.summarize_stats(rows)[k] for k in ("covered", "partial", "not_located")))'
 ```
 
 ## Authoring

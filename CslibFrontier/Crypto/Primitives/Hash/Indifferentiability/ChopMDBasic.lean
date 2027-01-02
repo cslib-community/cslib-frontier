@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMDBasic
 
-import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Tactic.PRHL
 
 /-!
@@ -31,9 +30,9 @@ its explicit tree-tracking simulator (`simChopMD`), the per-call simulator query
   `P`-call, ignoring private uniform draws).
 * **Product representation:** Chaining values are modeled as pairs `O * C` (matching `n + s`-bit
   strings with `|O| = 2^n` and `|C| = 2^s`), returning only the first component in `O`.
-* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is recorded from `references.bib`
-  metadata without primary PDF inspection; exact theorem/page locators are marked `unverified` in
-  `CslibFrontierResults.Entries.IndiffChopMD`.
+* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is cited as background from bibliographic
+  metadata only; no primary-source PDF was audited here, and no section, theorem, or page locators
+  are claimed.
 
 ## Main definitions
 

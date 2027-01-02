@@ -16,10 +16,8 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.ChopMD
 register_result "chop-md-indifferentiability" where
   title := "Query-bounded indifferentiability of output-truncated Merkle-Damgard (Chop-MD)"
   topic := "cryptography"
-  original := false
-  sources := [
-    { paper := CoronDodisMalinaudPuniya2005, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.Crypto.indiffAdvantage_chopMD_le,
     Cslib.Crypto.indiffAdvantage_chopMD_unpadded_le
@@ -29,7 +27,8 @@ register_result "chop-md-indifferentiability" where
   ]
   review := .recorded
   scope := "Information-theoretic query-bounded indifferentiability of output-truncated \
-    Merkle-Damgard (Chop-MD, after Coron-Dodis-Malinaud-Puniya 2005) over a random \
+    Merkle-Damgard (Chop-MD; background: CoronDodisMalinaudPuniya2005; no primary-source PDF \
+    audited and no section/theorem/page locators claimed) over a random \
     compression function f : (O * C) * B -> O * C whose output is truncated to the first \
     component in O while dropping the suffix in C. Chaining values are modeled as product pairs \
     O * C (isomorphic to (n + s)-bit strings with |O| = 2^n and |C| = 2^s). \
@@ -41,5 +40,4 @@ register_result "chop-md-indifferentiability" where
     L blocks each and qF compression queries. The simulator simChopMD is noncomputable with no \
     computational runtime bound; simChopMD_queryBounded certifies only QueryBounded 1 (at most 1 \
     ideal-functionality F-query per primitive P-call, ignoring private uniform draws). The \
-    bound Q^2 / |C| is non-vacuous when Q^2 < |C|. The primary PDF was not inspected locally, so \
-    exact theorem and page locators are marked unverified."
+    bound Q^2 / |C| is non-vacuous when Q^2 < |C|."

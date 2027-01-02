@@ -50,9 +50,9 @@ they are not re-exported.
   (matching `n + s`-bit strings with `|O| = 2^n` and `|C| = 2^s`). The bound `Q^2 / |C|` is valid
   for all finite nonempty `O, C` and becomes non-vacuous when `Q^2 < |C|` (for `|C| = 1`, no bits
   are chopped and the bound exceeds `1` for every `Q >= 1`).
-* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is recorded from `references.bib`
-  metadata without primary PDF inspection; exact theorem/page locators are marked `unverified` in
-  `CslibFrontierResults.Entries.IndiffChopMD`.
+* **Citation status:** `[CoronDodisMalinaudPuniya2005]` is cited as background from bibliographic
+  metadata only; no primary-source PDF was audited here, and no section, theorem, or page locators
+  are claimed.
 
 ## Main results
 
@@ -153,10 +153,10 @@ theorem indiffAdvantage_chopMD_unpadded_le {O C B : Type}
     (iv : O × C)
     (D : IndiffDistinguisher {bs : List B // bs ≠ []} O ((O × C) × B) (O × C))
     (qH L qF : ℕ)
-    (hH : D.CostBounded mdIndiffCountH qH)
+    (hH : D.CostBounded indiffCountH qH)
     (hLen : ProbOracleComp.QueriesSatisfy
       (fun | .inl (m : {bs : List B // bs ≠ []}) => m.val.length ≤ L | .inr _ => True) D)
-    (hF : D.CostBounded mdIndiffCountP qF) :
+    (hF : D.CostBounded indiffCountP qF) :
     indiffAdvantage (chopMDConstruction iv Subtype.val)
       (indiffEagerUniformFunc ((O × C) × B) (O × C))
       (indiffLazyUniformRO {bs : List B // bs ≠ []} O)
@@ -166,11 +166,11 @@ theorem indiffAdvantage_chopMD_unpadded_le {O C B : Type}
       (fun | .inl (m : {bs : List B // bs ≠ []}) => m.val.length | .inr _ => 0) (qH * L) :=
     hH.mul_of_le_of_queriesSatisfy hLen fun
       | .inl _, _ | .inr (.inr _), _ => Nat.zero_le _
-      | .inr (.inl m), hlen => by simpa [mdIndiffCountH] using hlen
+      | .inr (.inl m), hlen => by simpa [indiffCountH] using hlen
   have hQ : D.CostBounded (mdIndiffCost (Subtype.val : {bs : List B // bs ≠ []} → List B))
       (qH * L + qF) :=
     (hcostH.add hF).of_le fun q => by
-      rcases q with _ | (_ | _) <;> simp [mdIndiffCost, mdIndiffCountP]
+      rcases q with _ | (_ | _) <;> simp [mdIndiffCost, indiffCountP]
   refine indiffAdvantage_chopMD_le iv Subtype.val (fun m => m.property) chopMDUnpaddedInv
     (fun blks m => by
       cases blks with
@@ -228,10 +228,10 @@ private example :
       (indiffLazyUniformRO {bs : List Bool // bs ≠ []} Bool)
       (simChopMD (false, (0 : Fin 4)) chopMDUnpaddedInv) D ≤ 1 / 4 := by
   intro m0 D
-  have hH : D.CostBounded mdIndiffCountH 1 :=
-    ProbOracleComp.isCostBounded_query mdIndiffCountH (Sum.inl m0)
-  have hF : D.CostBounded mdIndiffCountP 0 :=
-    ProbOracleComp.isCostBounded_query mdIndiffCountP (Sum.inl m0)
+  have hH : D.CostBounded indiffCountH 1 :=
+    ProbOracleComp.isCostBounded_query indiffCountH (Sum.inl m0)
+  have hF : D.CostBounded indiffCountP 0 :=
+    ProbOracleComp.isCostBounded_query indiffCountP (Sum.inl m0)
   have h := indiffAdvantage_chopMD_unpadded_le (false, (0 : Fin 4)) D 1 1 0 hH
     (OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨by simp [m0], fun b => .pure b⟩) hF
   simpa using h

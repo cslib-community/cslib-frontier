@@ -198,31 +198,23 @@ private theorem mdWeighted_H_step {M H B : Type} [DecidableEq M]
     weightedSupportSum (mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st)
         (fun y => mdIndiffConsistent iv pf f y.2 ∧ y.1 = mdEval f iv (pf m)) g ≤
       R * (Fintype.card H : ℝ≥0∞) ^ (st.table.length + mdIndiffPending iv pf st) := by
-  cases hcm : st.cacheF.lookup m with
-  | some z =>
-    have heq : mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st =
-        PMF.pure (z, { st with hQueries := m :: st.hQueries }) := by
-      simp [mdIndiffPhase1Handler, hcm]
-    rw [heq, weightedSupportSum_pure]
-    split_ifs with h
-    · exact hg _ (heq ▸ by simp) h.1 h.2
-    · exact zero_le
-  | none =>
-    have heq : mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st =
-        (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st m z) := by
-      simp [mdIndiffPhase1Handler, hcm]
-    rw [heq]
-    refine weightedSupportSum_uniformOfFintype_map_le _ _ g (mdEval f iv (pf m)) _
-      (fun v hv hq => hv hq.2) fun hq => ?_
-    have hnone_m : mdIndiffWalk st.table iv (pf m) = none := by
-      cases hw : mdIndiffWalk st.table iv (pf m) with
-      | none => rfl
-      | some v => have := hc.2.1.completed_eq_cache m v hw; simp [hcm] at this
-    have hs1 := hg _ (heq ▸ by simp) hq.1 hq.2
-    have hp : mdIndiffPending iv pf (mdIndiffStepHMiss st m (mdEval f iv (pf m))) =
-        mdIndiffPending iv pf st + 1 := by
-      simp [mdIndiffStepHMiss, mdIndiffPending, hnone_m]
-    rwa [hp, ← add_assoc, pow_succ, ← mul_assoc] at hs1
+  simpa only [← pow_add] using indiffWeighted_H_step
+    (mdIndiffPhase1Handler iv pfInv (.inr (.inl m)) st) st st.cacheF m (mdEval f iv (pf m))
+    (fun s => mdIndiffConsistent iv pf f s)
+    (fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length)
+    (mdIndiffPending iv pf)
+    { st with hQueries := m :: st.hQueries }
+    (fun z => mdIndiffStepHMiss st m z)
+    (fun z hcm => by simp [mdIndiffPhase1Handler, hcm])
+    (fun hcm => by simp [mdIndiffPhase1Handler, hcm])
+    rfl rfl rfl
+    (fun hcm => by
+      have hnone_m : mdIndiffWalk st.table iv (pf m) = none := by
+        cases hw : mdIndiffWalk st.table iv (pf m) with
+        | none => rfl
+        | some v => have := hc.2.1.completed_eq_cache m v hw; simp [hcm] at this
+      simp [mdIndiffStepHMiss, mdIndiffPending, hnone_m])
+    R g (fun y hy hcons heq => by simpa only [pow_add] using hg y hy hcons heq)
 
 open scoped Classical in
 private theorem mdPhase2Blocks_weighted {M H B : Type} [DecidableEq M]
@@ -408,9 +400,9 @@ theorem indiffAdvantage_prefixFreeMD_stopBitEncode_le {n : ℕ} {H : Type}
     (D : IndiffDistinguisher {m : List (BitString n) // m ≠ []} H
       (H × BitString (n + 1)) H)
     (qH L qF : ℕ)
-    (hH : D.CostBounded mdIndiffCountH qH)
+    (hH : D.CostBounded indiffCountH qH)
     (hLen : ProbOracleComp.QueriesSatisfy (mdIndiffPayloadLenLe L) D)
-    (hF : D.CostBounded mdIndiffCountP qF) :
+    (hF : D.CostBounded indiffCountP qF) :
     indiffAdvantage
       (prefixFreeMDConstruction iv
         (fun m : {m : List (BitString n) // m ≠ []} => stopBitEncode m.val))
@@ -423,12 +415,12 @@ theorem indiffAdvantage_prefixFreeMD_stopBitEncode_le {n : ℕ} {H : Type}
            | .inr _ => 0) (qH * L) :=
     hH.mul_of_le_of_queriesSatisfy hLen fun
       | .inl _, _ | .inr (.inr _), _ => Nat.zero_le _
-      | .inr (.inl m), hlen => by simpa [mdIndiffPayloadLenLe, mdIndiffCountH] using hlen
+      | .inr (.inl m), hlen => by simpa [mdIndiffPayloadLenLe, indiffCountH] using hlen
   have hQ : D.CostBounded
       (mdIndiffCost (fun m : {m : List (BitString n) // m ≠ []} => stopBitEncode m.val))
       (qH * L + qF) :=
     (hcostH.add hF).of_le fun q => by
-      rcases q with _ | (_ | _) <;> simp [mdIndiffCost, mdIndiffCountP]
+      rcases q with _ | (_ | _) <;> simp [mdIndiffCost, indiffCountP]
   exact indiffAdvantage_prefixFreeMD_le iv _ (isPrefixFreeEncoding_stopBitEncode n)
     stopBitDecode stopBitDecode_eq_some_iff D (qH * L + qF) hQ
 

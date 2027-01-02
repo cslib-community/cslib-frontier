@@ -30,7 +30,9 @@ A MinRank instance `inst : MinRankInstance F r m k` consists of a tuple of `r` b
 (`0` for homogeneous MinRank, built by `MinRankInstance.homogeneous`), and a rank bound `t`.
 Evaluating at a coefficient vector `x : Fin r → F` yields
 `inst.eval x := inst.target + ∑ i, x i • inst.matrices i`; a valid witness `x` satisfies
-`x ≠ 0 ∧ Matrix.rank (inst.eval x) ≤ inst.rankBound`.
+`(inst.target = 0 → x ≠ 0) ∧ Matrix.rank (inst.eval x) ≤ inst.rankBound` (excluding the trivial
+zero witness `x = 0` on homogeneous instances while permitting `x = 0` on inhomogeneous instances
+whose offset `inst.target` already has rank at most `inst.rankBound`).
 
 ## Main definitions
 
@@ -54,6 +56,8 @@ Evaluating at a coefficient vector `x : Fin r → F` yields
   `Cslib.Crypto.PostQuantum.MinRank.MinRankDecisionHard`: asymptotic MinRank hardness predicates
   (novel to this library).
 * `Cslib.Crypto.PostQuantum.MinRank.minRankZeroRankFind`,
+  `Cslib.Crypto.PostQuantum.MinRank.minRankZeroRankVec`,
+  `Cslib.Crypto.PostQuantum.MinRank.minRankZeroRankFindImpl`,
   `Cslib.Crypto.PostQuantum.MinRank.minRankZeroRankSolver`,
   `Cslib.Crypto.PostQuantum.MinRank.minRankSpanDistinguisher`,
   `Cslib.Crypto.PostQuantum.MinRank.minRankFirstUnitSolver`,
@@ -63,14 +67,20 @@ Evaluating at a coefficient vector `x : Fin r → F` yields
 
 ## Main results
 
+* `MinRankInstance.isSolution_homogeneous_iff`, `MinRankInstance.isSolution_rank_zero_iff`,
+  `MinRankInstance.isSolution_zero_iff`: homogeneous, rank-`0`, and zero-witness characterizations
+  of `MinRankInstance.IsSolution`.
 * `minRankZeroRankFind_spec`, `minRankZeroRankFind_eq_zero`,
-  `minRankZeroRankFind_ne_zero_iff`, `succProbability_minRankSearchGame_zeroRankSolver`:
-  computable elimination `t = 0` search attack (`succProbability = 1`).
+  `minRankZeroRankFind_ne_zero_iff`, `minRankZeroRankFind_eq_minRankZeroRankFindImpl`,
+  `succProbability_minRankSearchGame_zeroRankSolver`:
+  computable elimination `t = 0` search attack (`succProbability = 1`) and single-pass `@[csimp]`
+  materialization.
 * `half_le_advantage_minRankSpanDistinguisher_rank_zero`: `t = 0` decision attack achieving
   `Game.advantage ≥ 1 / 2` whenever `r < m * k`.
 * `succProbability_minRankSearchGame_firstUnitSolver_of_min_le`: rank-degenerate `min m k ≤ t`
   attack achieving `succProbability = 1`.
-* `succProbability_minRankSearchGame_zeroDummySolver`,
+* `succProbability_minRankSearchGame_zeroDummySolver_rank_zero`,
+  `succProbability_minRankSearchGame_zeroDummySolver_lt_one`,
   `succProbability_minRankSearchGame_firstUnitSolver_lt_one`,
   `advantage_minRankDummyDistinguisher`: non-vacuity witnesses (`= 0`, `< 1`, and `= 0`).
 * `not_minRankSearchHard_rank_zero`, `not_minRankDecisionHard_rank_zero`,
@@ -182,11 +192,13 @@ theorem MinRankInstance.eval_zero {F : Type*} [Semiring F] {r m k : ℕ}
     inst.eval 0 = inst.target := by
   simp [MinRankInstance.eval]
 
-/-- Solution predicate for a MinRank instance: a nonzero coefficient vector `x ≠ 0` such that
-`Matrix.rank (inst.eval x) ≤ inst.rankBound`. -/
+/-- Solution predicate for a MinRank instance: a coefficient vector `x` such that
+`Matrix.rank (inst.eval x) ≤ inst.rankBound`, with `x ≠ 0` required whenever `inst` is homogeneous
+(`inst.target = 0`) so the trivial zero combination is excluded while inhomogeneous instances
+(`inst.target ≠ 0`) accept `x = 0` whenever `Matrix.rank inst.target ≤ inst.rankBound`. -/
 @[expose] def MinRankInstance.IsSolution {F : Type*} [Field F] {r m k : ℕ}
     (inst : MinRankInstance F r m k) (x : Fin r → F) : Prop :=
-  x ≠ 0 ∧ Matrix.rank (inst.eval x) ≤ inst.rankBound
+  (inst.target = 0 → x ≠ 0) ∧ Matrix.rank (inst.eval x) ≤ inst.rankBound
 
 /-- Homogeneous MinRank solution characterization. -/
 @[simp, scoped grind =]
@@ -196,19 +208,35 @@ theorem MinRankInstance.isSolution_homogeneous_iff {F : Type*} [Field F] {r m k 
       x ≠ 0 ∧ Matrix.rank (linearComb M x) ≤ t := by
   simp [MinRankInstance.IsSolution, MinRankInstance.eval, MinRankInstance.homogeneous]
 
-/-- At rank bound `0`, `x` solves `inst` iff `x ≠ 0` and `inst.eval x = 0`. -/
+/-- The zero vector `0` solves `inst` iff `inst` is inhomogeneous (`inst.target ≠ 0`) and
+`Matrix.rank inst.target ≤ inst.rankBound`. -/
+@[simp]
+theorem MinRankInstance.isSolution_zero_iff {F : Type*} [Field F] {r m k : ℕ}
+    (inst : MinRankInstance F r m k) :
+    inst.IsSolution 0 ↔ inst.target ≠ 0 ∧ Matrix.rank inst.target ≤ inst.rankBound := by
+  simp [MinRankInstance.IsSolution]
+
+/-- At rank bound `0`, `x` solves `inst` iff `x ≠ 0` and `inst.eval x = 0` (when `inst.target ≠ 0`,
+`inst.eval 0 = inst.target ≠ 0`, so `x = 0` cannot satisfy `inst.eval x = 0`). -/
 @[simp, scoped grind =]
 theorem MinRankInstance.isSolution_rank_zero_iff {F : Type*} [Field F] {r m k : ℕ}
     {inst : MinRankInstance F r m k} (ht : inst.rankBound = 0) (x : Fin r → F) :
     inst.IsSolution x ↔ x ≠ 0 ∧ inst.eval x = 0 := by
-  simp only [MinRankInstance.IsSolution, ht, Nat.le_zero]
-  exact and_congr_right fun _ => Matrix.rank_eq_zero_iff
+  simp only [MinRankInstance.IsSolution, ht, Nat.le_zero, Matrix.rank_eq_zero_iff]
+  constructor
+  · rintro ⟨hne, heval⟩
+    refine ⟨fun hx => ?_, heval⟩
+    subst hx
+    rw [MinRankInstance.eval_zero] at heval
+    exact hne heval rfl
+  · rintro ⟨hne, heval⟩
+    exact ⟨fun _ => hne, heval⟩
 
 /-- If basis matrix `M i₀ = 0`, then `Pi.single i₀ 1` solves `MinRankInstance.homogeneous M t`. -/
 theorem MinRankInstance.isSolution_homogeneous_of_zero_matrix {F : Type*} [Field F] {r m k : ℕ}
     (M : Fin r → Matrix (Fin m) (Fin k) F) {i₀ : Fin r} (h0 : M i₀ = 0) (t : ℕ) :
     (MinRankInstance.homogeneous M t).IsSolution (Pi.single i₀ 1) := by
-  refine ⟨fun h => one_ne_zero (α := F) (by simpa using congrFun h i₀), ?_⟩
+  refine ⟨fun _ h => one_ne_zero (α := F) (by simpa using congrFun h i₀), ?_⟩
   simp [h0]
 
 /-! ### 2. Nonzero coefficient vectors and canonical MinRank games -/
@@ -250,7 +278,8 @@ abbrev MinRankDistinguisher (F : Type) (r m k : ℕ) : Type :=
 open Classical in
 /-- Planted MinRank search experiment: sample uniform basis matrices `M`, uniform nonzero `x`,
 and uniform rank-`t` matrix `E`; set `target := E - linearComb M x` so `inst.eval x = E` has
-exact rank `t`; run `A inst` and accept iff the returned `x'` satisfies `inst.IsSolution x'`. -/
+exact rank `t`; run `A inst` and accept iff the returned `x'` satisfies `inst.IsSolution x'`
+(requiring `x' ≠ 0` when `inst.target = 0` and `Matrix.rank (inst.eval x') ≤ t`). -/
 @[expose] noncomputable def minRankSearchExperiment (F : Type) [Field F] [Fintype F]
     [DecidableEq F] (p : MinRankParams)
     (A : MinRankSolver F p.numMatrices p.rows p.cols) : Experiment := do
@@ -298,7 +327,8 @@ exact rank `t`; run `A inst` and accept iff the returned `x'` satisfies `inst.Is
 novel to this library. Parameterized by an arbitrary finite-field schedule `F`, parameter schedule
 `P`, and caller-supplied adversary class `Admissible`, asserting negligible `Game.succProbability`
 in `minRankSearchGame` (sampling exact rank `P.rankBound` from `rankSphere` for the planted target
-`E - linearComb M x` while accepting any nonzero witness of bounded rank `≤ P.rankBound`). Related
+`E - linearComb M x` while accepting any witness `x'` of bounded rank `≤ P.rankBound` satisfying
+`inst.target = 0 → x' ≠ 0`). Related
 to worst-case NP-completeness of MinRank ([BussFrandsenShallit1999]) and average-case multivariate
 cryptanalysis; plausible for standard non-degenerate growing MinRank parameter regimes under
 efficient solver classes, and false on degenerate schedules such as `rankBound = 0` or
@@ -330,7 +360,9 @@ efficient distinguisher classes, and false on degenerate schedules such as `rank
 /-- Computable Gaussian-elimination solver for rank-`0` MinRank: flattens `inst.matrices` into an
 `r × (m * k)` matrix and applies `Cslib.LinearAlgebra.kernelVec` when `inst.target = 0` or
 `Cslib.LinearAlgebra.vecMulSolve` against `-inst.target` when `inst.target ≠ 0`, returning a
-nonzero `x` satisfying `inst.eval x = 0` whenever one exists, and `0` otherwise. -/
+nonzero `x` satisfying `inst.eval x = 0` whenever one exists, and `0` otherwise. Compiled callers
+execute `minRankZeroRankFindImpl` via `@[csimp]`, solving the linear system once per instance
+without LCNF arity lifting. -/
 @[expose] def minRankZeroRankFind {F : Type*} [Field F] [DecidableEq F] {r m k : ℕ}
     (inst : MinRankInstance F r m k) : Fin r → F :=
   let M : Matrix (Fin r) (Fin (m * k)) F :=
@@ -342,6 +374,67 @@ nonzero `x` satisfying `inst.eval x = 0` whenever one exists, and `0` otherwise.
   else
     Cslib.LinearAlgebra.vecMulSolve M fun idx =>
       let p := finProdFinEquiv.symm idx; -inst.target p.1 p.2
+
+/-- Materialized flat `Vector` coefficient table for `minRankZeroRankFind`: checks homogeneity
+once on the flattened target and runs single-pass elimination once per instance via
+`Cslib.LinearAlgebra.kernelVecVec` or `Cslib.LinearAlgebra.vecMulSolveVec`. -/
+@[noinline] def minRankZeroRankVec {F : Type*} [Field F] [DecidableEq F] {r m k : ℕ}
+    (inst : MinRankInstance F r m k) : Vector F r :=
+  let M : Matrix (Fin r) (Fin (m * k)) F :=
+    Matrix.of fun i idx =>
+      let p := finProdFinEquiv.symm idx
+      inst.matrices i p.1 p.2
+  let tFlat : Vector F (m * k) := Vector.ofFn fun idx =>
+    let p := finProdFinEquiv.symm idx
+    inst.target p.1 p.2
+  if (tFlat.findFinIdx? (fun x => decide (x ≠ 0))).isNone then
+    Cslib.LinearAlgebra.kernelVecVec Mᵀ
+  else
+    Cslib.LinearAlgebra.vecMulSolveVec M fun idx => -tFlat[idx.val]
+
+/-- Materialized `Vector`-backed compiler implementation of `minRankZeroRankFind`: evaluates
+`minRankZeroRankVec inst` once per instance and serves coordinate lookups in `O(1)` time without
+LCNF arity-lifting the homogeneity check or linear solve under `i : Fin r`. -/
+@[expose, macro_inline] def minRankZeroRankFindImpl {F : Type*} [Field F] [DecidableEq F]
+    {r m k : ℕ} (inst : MinRankInstance F r m k) : Fin r → F :=
+  have tbl := minRankZeroRankVec inst
+  fun i => tbl[i.val]
+
+/-- Proved compiler replacement of `minRankZeroRankFind` by `minRankZeroRankFindImpl`. -/
+@[csimp] theorem minRankZeroRankFind_eq_minRankZeroRankFindImpl :
+    @minRankZeroRankFind = @minRankZeroRankFindImpl := by
+  funext F _ _ r m k inst i
+  set M : Matrix (Fin r) (Fin (m * k)) F :=
+    Matrix.of fun r' idx =>
+      let p := finProdFinEquiv.symm idx
+      inst.matrices r' p.1 p.2
+  set tFlat : Vector F (m * k) := Vector.ofFn fun idx =>
+    let p := finProdFinEquiv.symm idx
+    inst.target p.1 p.2
+  have hzero : (tFlat.findFinIdx? (fun x => decide (x ≠ 0))).isNone = true ↔ inst.target = 0 := by
+    rw [Option.isNone_iff_eq_none, Vector.findFinIdx?_eq_none_iff]
+    constructor
+    · intro h
+      ext a c
+      let idx := finProdFinEquiv (a, c)
+      have hmem : tFlat[idx.val] ∈ tFlat :=
+        Vector.mem_iff_getElem.mpr ⟨idx.val, idx.isLt, rfl⟩
+      have hnot := h _ hmem
+      simp only [tFlat, Vector.getElem_ofFn, idx, Fin.eta, Equiv.symm_apply_apply,
+        decide_eq_true_eq, not_not] at hnot
+      exact hnot
+    · intro ht x hx
+      obtain ⟨idx, hidx, rfl⟩ := Vector.mem_iff_getElem.mp hx
+      simp [tFlat, ht]
+  have hneg : (fun idx : Fin (m * k) => -tFlat[idx.val]) =
+      fun idx => -(inst.target (finProdFinEquiv.symm idx).1 (finProdFinEquiv.symm idx).2) :=
+    funext fun idx => by simp [tFlat]
+  dsimp only [minRankZeroRankFind, minRankZeroRankFindImpl, minRankZeroRankVec]
+  split_ifs with h1 h2 h3
+  · exact (Cslib.LinearAlgebra.kernelVecVec_getElem Mᵀ i).symm
+  · exact absurd (hzero.mpr h1) h2
+  · exact absurd (hzero.mp h3) h1
+  · rw [Cslib.LinearAlgebra.vecMulSolveVec_getElem, hneg]
 
 /-- Computable linear-system solver for rank-`0` MinRank wrapping `minRankZeroRankFind`: returns a
 nonzero `x` satisfying `inst.eval x = 0` when one exists, and `0` otherwise. -/
@@ -453,7 +546,7 @@ theorem succProbability_minRankSearchGame_zeroRankSolver (F : Type) [Field F] [F
         MinRankInstance F p.numMatrices p.rows p.cols).eval y = 0 :=
     ⟨x.val, mem_nonzeroVecs.mp x.property, by simp [MinRankInstance.eval, hE0]⟩
   obtain ⟨hneq, hzero⟩ := minRankZeroRankFind_spec _ hex
-  exact @decide_eq_true _ (Classical.propDecidable _) ⟨hneq, by simp [hzero]⟩
+  exact @decide_eq_true _ (Classical.propDecidable _) ⟨fun _ => hneq, by simp [hzero]⟩
 
 /-- For a fixed basis tuple `M`, the probability that a uniform `m × k` target lies in the linear
 span of `M` is at most `|F|^r * |F|^{-(m * k)}`. -/
@@ -587,7 +680,7 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F : Type) [
   refine Game.succProbability_eq_one_of_support fun b hb => ?_
   supp_cases hb [minRankSearchGame, minRankSearchExperiment, minRankFirstUnitSolver]
   exact @decide_eq_true _ (Classical.propDecidable _)
-    ⟨fun h => one_ne_zero (α := F) (by simpa using congrFun h ⟨0, p.numMatrices_pos⟩),
+    ⟨fun _ h => one_ne_zero (α := F) (by simpa using congrFun h ⟨0, p.numMatrices_pos⟩),
       (rank_le_min _).trans hdeg⟩
 
 /-! ### 5. Non-vacuity witnesses (`succProbability = 0`, `< 1`, and `advantage = 0`) -/
@@ -596,14 +689,51 @@ theorem succProbability_minRankSearchGame_firstUnitSolver_of_min_le (F : Type) [
 @[expose] def minRankZeroDummySolver {F : Type} [Zero F] {r m k : ℕ} : MinRankSolver F r m k :=
   fun _ => pure 0
 
-/-- **Non-vacuity (`= 0 < 1`):** `minRankZeroDummySolver` never satisfies `x ≠ 0`, so it has
+/-- **Non-vacuity at `t = 0` (`= 0 < 1`):** when `p.rankBound = 0`, `0` never solves a rank-`0`
+instance (`isSolution_rank_zero_iff` requires `x ≠ 0`), so `minRankZeroDummySolver` has
 `Game.succProbability = 0`. -/
-theorem succProbability_minRankSearchGame_zeroDummySolver (F : Type) [Field F] [Fintype F]
-    [DecidableEq F] (p : MinRankParams) :
+theorem succProbability_minRankSearchGame_zeroDummySolver_rank_zero (F : Type) [Field F]
+    [Fintype F] [DecidableEq F] (p : MinRankParams) (ht : p.rankBound = 0) :
     Game.succProbability (minRankSearchGame F p minRankZeroDummySolver) = 0 := by
   refine Game.succProbability_eq_zero_of_support fun b hb => ?_
   supp_cases hb [minRankSearchGame, minRankSearchExperiment, minRankZeroDummySolver]
-  exact @decide_eq_false _ (Classical.propDecidable _) fun h => h.1 rfl
+  refine @decide_eq_false _ (Classical.propDecidable _) fun h => ?_
+  exact ((MinRankInstance.isSolution_rank_zero_iff ht 0).mp h).1 rfl
+
+/-- **Universal non-vacuity (`< 1`):** on every MinRank parameter set `p`, `minRankZeroDummySolver`
+fails on every planted sample whose target vanishes (`E - linearComb M x = 0`, which makes the
+instance homogeneous and rejects `0`), so `Game.succProbability < 1`. -/
+theorem succProbability_minRankSearchGame_zeroDummySolver_lt_one (F : Type) [Field F]
+    [Fintype F] [DecidableEq F] (p : MinRankParams) :
+    Game.succProbability (minRankSearchGame F p minRankZeroDummySolver) < 1 := by
+  classical
+  have hfail_pos : 0 < Game.failProbability (minRankSearchGame F p minRankZeroDummySolver) := by
+    rw [Game.failProbability]
+    refine ENNReal.toNNReal_pos ?_ (PMF.apply_ne_top _ _)
+    rw [← PMF.mem_support_iff]
+    let x₀ : Fin p.numMatrices → F := Pi.single ⟨0, p.numMatrices_pos⟩ 1
+    have hx₀_ne : x₀ ≠ 0 :=
+      fun h => one_ne_zero (α := F) (by simpa [x₀] using congrFun h ⟨0, p.numMatrices_pos⟩)
+    let E₀ : Matrix (Fin p.rows) (Fin p.cols) F := diagRankMatrix F p.rows p.cols p.rankBound
+    have hE₀_mem : E₀ ∈ rankSphere F p.rows p.cols p.rankBound :=
+      mem_rankSphere.mpr (rank_diagRankMatrix F p.rankBound_le_min)
+    let M₀ : Fin p.numMatrices → Matrix (Fin p.rows) (Fin p.cols) F := fun _ => E₀
+    have hnot_sol : ¬ (⟨M₀, E₀ - linearComb M₀ x₀, p.rankBound⟩ :
+        MinRankInstance F p.numMatrices p.rows p.cols).IsSolution 0 := by
+      simp [MinRankInstance.isSolution_zero_iff, x₀, M₀]
+    simp only [minRankSearchGame, minRankSearchExperiment, minRankZeroDummySolver, pmf_norm,
+      ProbComp.eval_uniform, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨M₀, Probability.PMF.mem_support_uniformOfFintype M₀,
+      ⟨x₀, mem_nonzeroVecs.mpr hx₀_ne⟩, Probability.PMF.mem_support_uniformOfFintype _,
+      ⟨E₀, hE₀_mem⟩, Probability.PMF.mem_support_uniformOfFintype _,
+      (@decide_eq_false _ (Classical.propDecidable _) hnot_sol).symm⟩
+  have hsum := Game.succProbability_add_failProbability
+    (minRankSearchGame F p minRankZeroDummySolver)
+  have hlt_add : Game.succProbability (minRankSearchGame F p minRankZeroDummySolver) <
+      Game.succProbability (minRankSearchGame F p minRankZeroDummySolver) +
+      Game.failProbability (minRankSearchGame F p minRankZeroDummySolver) :=
+    lt_add_of_pos_right _ hfail_pos
+  rwa [hsum] at hlt_add
 
 /-- **Non-trivial non-vacuity (`< 1`):** for `2 ≤ p.numMatrices` and `p.rankBound < min p.rows
 p.cols`, even the nonzero constant solver `minRankFirstUnitSolver` has
@@ -751,5 +881,22 @@ private example :
     by decide +kernel, by decide +kernel, by decide +kernel⟩
   rw [advantage_minRankDummyDistinguisher]
   norm_num
+
+/-- Concrete kernel-checked zero-witness separation over `ZMod 2`: an inhomogeneous instance with
+`instInhom.target ≠ 0` and `Matrix.rank instInhom.target ≤ instInhom.rankBound` accepts `0`,
+whereas the contrasting homogeneous instance (`instHom.target = 0`) rejects `0`. -/
+private example :
+    let M : Fin 2 → Matrix (Fin 2) (Fin 2) (ZMod 2) := ![!![1, 0; 0, 0], !![0, 0; 0, 1]]
+    let T : Matrix (Fin 2) (Fin 2) (ZMod 2) := diagRankMatrix (ZMod 2) 2 2 1
+    let instInhom : MinRankInstance (ZMod 2) 2 2 2 := ⟨M, T, 1⟩
+    let instHom : MinRankInstance (ZMod 2) 2 2 2 := MinRankInstance.homogeneous M 1
+    instInhom.target ≠ 0 ∧ Matrix.rank instInhom.target ≤ instInhom.rankBound ∧
+      instInhom.IsSolution 0 ∧ instHom.target = 0 ∧ ¬ instHom.IsSolution 0 := by
+  dsimp only
+  have hT_ne : diagRankMatrix (ZMod 2) 2 2 1 ≠ 0 := by decide
+  have hT_rank : Matrix.rank (diagRankMatrix (ZMod 2) 2 2 1) ≤ 1 :=
+    (rank_diagRankMatrix (ZMod 2) (by decide : 1 ≤ min 2 2)).le
+  refine ⟨hT_ne, hT_rank, (MinRankInstance.isSolution_zero_iff _).mpr ⟨hT_ne, hT_rank⟩, rfl, ?_⟩
+  simp [MinRankInstance.homogeneous]
 
 end Cslib.Crypto.PostQuantum.MinRank

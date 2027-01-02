@@ -50,6 +50,8 @@ from an ideal primitive `P` and an ideal functionality with a stateful simulator
 * `Cslib.Crypto.IndiffConstruction`, `Cslib.Crypto.IndiffSimulator`,
   `Cslib.Crypto.IndiffDistinguisher`: constructions, stateful simulators querying `F`, and adaptive
   distinguishers with private randomness.
+* `Cslib.Crypto.IndiffDistinguisher.CostBounded`, `Cslib.Crypto.indiffCountH`,
+  `Cslib.Crypto.indiffCountP`: distinguisher query budgets and H/P query counters.
 * `Cslib.Crypto.indiffRealGame`, `Cslib.Crypto.indiffIdealGame`, `Cslib.Crypto.indiffAdvantage`
   (and unfolding lemma `Cslib.Crypto.indiffAdvantage_eq`): real and ideal execution games and
   the indifferentiability distinguishing advantage.
@@ -59,9 +61,11 @@ from an ideal primitive `P` and an ideal functionality with a stateful simulator
 * `Cslib.Crypto.indiffRealGame_eagerOracle`: simplifies `indiffRealGame` against an eager
   ideal oracle to sampling `impl ← μ` and running `indiffRealFixed`.
 * `Cslib.Crypto.indiffCoupledFrom_map_fst`, `Cslib.Crypto.indiffCoupled_bad_le`,
-  `Cslib.Crypto.indiffCoupled_weighted`, `Cslib.Crypto.indiffAdvantage_le_of_coupled`:
+  `Cslib.Crypto.indiffCoupled_weighted`, `Cslib.Crypto.indiffAdvantage_le_of_coupled_bound`,
+  `Cslib.Crypto.indiffAdvantage_le_of_coupled`:
   shared two-phase coupling marginal, quadratic bad-event, weighted consistency, and
-  indifferentiability advantage lemmas reused across prefix-free Merkle–Damgård and Sponge.
+  indifferentiability advantage lemmas reused across prefix-free Merkle–Damgård, HAIFA, and
+  Sponge.
 
 ## References
 
@@ -136,6 +140,16 @@ cost to private uniform draws. -/
     (cost : HQuery ⊕ PQuery → ℕ)
     (D : IndiffDistinguisher HQuery HDigest PQuery PResp) (Q : ℕ) : Prop :=
   IsCostBounded (Sum.elim (fun _ => 0) cost) D Q
+
+/-- Cost function counting hash queries (`H`) in an indifferentiability distinguisher. -/
+@[expose] def indiffCountH {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
+  | .inl _ => 1
+  | .inr _ => 0
+
+/-- Cost function counting primitive queries (`P`) in an indifferentiability distinguisher. -/
+@[expose] def indiffCountP {HQuery PQuery : Type} : HQuery ⊕ PQuery → ℕ
+  | .inl _ => 0
+  | .inr _ => 1
 
 /-! ### Standard ideal oracles -/
 
@@ -522,16 +536,17 @@ theorem indiffCoupled_weighted {HQuery HDigest PQuery PResp σ : Type}
           rw [hy1]
 
 open scoped Classical in
-/-- Derive the `Q² / card` indifferentiability bound from a coupled execution `pCoupled` whose
+/-- Derive a finite indifferentiability bound `B.toReal` from a coupled execution `pCoupled` whose
 marginal matches the ideal game, whose good supported states extend with weight `w`, and whose
 weighted sum is dominated by `indiffRealFixed`. -/
-theorem indiffAdvantage_le_of_coupled {Impl HQuery HDigest PQuery PResp σ : Type}
+-- game-spelling: exempt[ennreal-in-signature] (PMF coupling bridge generalizing Basic bound)
+theorem indiffAdvantage_le_of_coupled_bound {Impl HQuery HDigest PQuery PResp σ : Type}
     (C : IndiffConstruction HQuery HDigest PQuery PResp)
     (μ : PMF Impl) (eval : Impl → PQuery → PResp)
     (F : IndiffOracle HQuery HDigest) (S : IndiffSimulator HQuery HDigest PQuery PResp)
     (D : IndiffDistinguisher HQuery HDigest PQuery PResp)
     (pCoupled : PMF (Bool × σ)) (bad : σ → Prop) (agrees Consistent : Impl → σ → Prop)
-    (w : σ → ℝ≥0∞) {Q card : ℕ} (hcard : 0 < card)
+    (w : σ → ℝ≥0∞) {B : ℝ≥0∞} (hB : B ≠ ⊤)
     (hmarg : pCoupled.map Prod.fst = indiffIdealGame F S D)
     (hext : ∀ b s, (b, s) ∈ pCoupled.support → ¬bad s →
       1 ≤ w s * μ.toOuterMeasure {f | agrees f s})
@@ -539,8 +554,8 @@ theorem indiffAdvantage_le_of_coupled {Impl HQuery HDigest PQuery PResp σ : Typ
     (hweight : ∀ f b,
       Probability.PMF.weightedSupportSum pCoupled (fun x => x.1 = b ∧ Consistent f x.2)
         (fun x => w x.2) ≤ indiffRealFixed C (eval f) D b)
-    (hbad : pCoupled.toOuterMeasure {x | bad x.2} ≤ ((Q ^ 2 : ℕ) : ℝ≥0∞) * (card : ℝ≥0∞)⁻¹) :
-    indiffAdvantage C (indiffEagerOracle μ eval) F S D ≤ (Q : ℝ) ^ 2 / card := by
+    (hbad : pCoupled.toOuterMeasure {x | bad x.2} ≤ B) :
+    indiffAdvantage C (indiffEagerOracle μ eval) F S D ≤ B.toReal := by
   rw [indiffAdvantage_eq, indiffRealGame_eagerOracle]
   have hdom (b : Bool) :
       pCoupled.toOuterMeasure {x | x.1 = b ∧ ¬bad x.2} ≤
@@ -560,11 +575,114 @@ theorem indiffAdvantage_le_of_coupled {Impl HQuery HDigest PQuery PResp σ : Typ
       · rw [(PMF.apply_eq_zero_iff _ _).mpr hsupp]; simp
     · intro c hc
       exact tsum_eq_zero_iff.mpr fun s => by simp [hc]
-  have hdiff := Probability.PMF.abs_sub_le_of_good_le _ _ pCoupled bad hmarg hdom
+  exact (Probability.PMF.abs_sub_le_of_good_le _ _ pCoupled bad hmarg hdom).trans
+    (ENNReal.toReal_mono hB hbad)
+
+open scoped Classical in
+/-- Derive the `Q² / card` indifferentiability bound from a coupled execution `pCoupled` whose
+marginal matches the ideal game, whose good supported states extend with weight `w`, and whose
+weighted sum is dominated by `indiffRealFixed`. -/
+theorem indiffAdvantage_le_of_coupled {Impl HQuery HDigest PQuery PResp σ : Type}
+    (C : IndiffConstruction HQuery HDigest PQuery PResp)
+    (μ : PMF Impl) (eval : Impl → PQuery → PResp)
+    (F : IndiffOracle HQuery HDigest) (S : IndiffSimulator HQuery HDigest PQuery PResp)
+    (D : IndiffDistinguisher HQuery HDigest PQuery PResp)
+    (pCoupled : PMF (Bool × σ)) (bad : σ → Prop) (agrees Consistent : Impl → σ → Prop)
+    (w : σ → ℝ≥0∞) {Q card : ℕ} (hcard : 0 < card)
+    (hmarg : pCoupled.map Prod.fst = indiffIdealGame F S D)
+    (hext : ∀ b s, (b, s) ∈ pCoupled.support → ¬bad s →
+      1 ≤ w s * μ.toOuterMeasure {f | agrees f s})
+    (hcons : ∀ b s f, (b, s) ∈ pCoupled.support → ¬bad s → agrees f s → Consistent f s)
+    (hweight : ∀ f b,
+      Probability.PMF.weightedSupportSum pCoupled (fun x => x.1 = b ∧ Consistent f x.2)
+        (fun x => w x.2) ≤ indiffRealFixed C (eval f) D b)
+    (hbad : pCoupled.toOuterMeasure {x | bad x.2} ≤ ((Q ^ 2 : ℕ) : ℝ≥0∞) * (card : ℝ≥0∞)⁻¹) :
+    indiffAdvantage C (indiffEagerOracle μ eval) F S D ≤ (Q : ℝ) ^ 2 / card := by
   have hc0 : (card : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hcard.ne'
-  ennreal_to_real at hbad
-  push_cast at hbad
-  rw [← div_eq_mul_inv] at hbad
-  exact hdiff.trans hbad
+  have hB : ((Q ^ 2 : ℕ) : ℝ≥0∞) * (card : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr hc0)
+  have h := indiffAdvantage_le_of_coupled_bound C μ eval F S D pCoupled bad agrees Consistent w
+    hB hmarg hext hcons hweight hbad
+  simpa [ENNReal.toReal_mul, ENNReal.toReal_inv, div_eq_mul_inv] using h
+
+/-! ### Shared coupling helper lemmas -/
+
+/-- Flipping a single matching boolean predicate entry from `true` to `false` in a key-unique
+association list decreases the filtered length by `1`. -/
+theorem indiffFilter_length_flip_one {α β : Type}
+    {l : List (α × β)} (hnd : l.Pairwise (fun a b => a.1 ≠ b.1))
+    {P Q : α × β → Bool} {p : α × β} (hp : p ∈ l) (hP : P p = true) (hQ : Q p = false)
+    (hother : ∀ q ∈ l, q.1 ≠ p.1 → Q q = P q) :
+    (l.filter Q).length + 1 = (l.filter P).length := by
+  induction l with
+  | nil => exact absurd hp List.not_mem_nil
+  | cons a rest ih =>
+    rcases List.pairwise_cons.mp hnd with ⟨ha, hrest⟩
+    rcases List.mem_cons.mp hp with rfl | hr
+    · have hflt := List.filter_congr fun q hq =>
+        hother q (List.mem_cons_of_mem _ hq) (Ne.symm (ha q hq))
+      simp [hP, hQ, hflt]
+    · have hih := ih hrest hr (fun q hq => hother q (List.mem_cons_of_mem _ hq))
+      simp only [List.filter_cons, hother a List.mem_cons_self (ha p hr)]
+      cases P a <;> simp <;> omega
+
+/-- Length growth and preorder monotonicity along a `List.foldlM` over `StateT σ PMF`. -/
+theorem indiffFoldlM_mono_grow {α β σ : Type}
+    (step : α → β → StateT σ PMF α)
+    (len : σ → ℕ) (inv : σ → σ → Prop)
+    (hinv_refl : ∀ s, inv s s)
+    (hinv_trans : ∀ s₁ s₂ s₃, inv s₁ s₂ → inv s₂ s₃ → inv s₁ s₃)
+    (hstep_len : ∀ a b s x, x ∈ ((step a b).run s).support → len x.2 ≤ len s + 1)
+    (hstep_inv : ∀ a b s x, x ∈ ((step a b).run s).support → inv s x.2)
+    (a : α) (bs : List β) (s : σ) (x : α × σ)
+    (hx : x ∈ ((bs.foldlM step a).run s).support) :
+    len x.2 ≤ len s + bs.length ∧ inv s x.2 := by
+  induction bs generalizing a s with
+  | nil =>
+    simp only [List.foldlM_nil, StateT.run_pure, rhl_inline, PMF.mem_support_pure_iff] at hx
+    subst hx
+    exact ⟨by simp, hinv_refl s⟩
+  | cons b bs ih =>
+    simp only [List.foldlM_cons, StateT.run_bind, rhl_inline, PMF.mem_support_bind_iff] at hx
+    obtain ⟨y, hy, hrest⟩ := hx
+    have hl1 := hstep_len a b s y hy
+    have hi1 := hstep_inv a b s y hy
+    obtain ⟨hl2, hi2⟩ := ih y.1 y.2 hrest
+    exact ⟨by simp only [List.length_cons]; omega, hinv_trans s y.2 x.2 hi1 hi2⟩
+
+/-- Per-step weighted consistency bound for a lazy-cached random-oracle `H`-call whose state
+weight factors as `base st * |O| ^ pending st`. -/
+-- game-spelling: exempt[ennreal-in-signature] (PMF coupling step helper generalizing MD H-step)
+theorem indiffWeighted_H_step {M O σ : Type} [DecidableEq M] [Fintype O] [Nonempty O]
+    (step : PMF (O × σ)) (st : σ) (cache : List (M × O)) (m : M) (evalH : O)
+    (Consistent : σ → Prop) (base : σ → ℝ≥0∞) (pending : σ → ℕ)
+    (hitSt : σ) (missSt : O → σ)
+    (hhit : ∀ z, cache.lookup m = some z → step = PMF.pure (z, hitSt))
+    (hmiss : cache.lookup m = none → step = (PMF.uniformOfFintype O).map fun z => (z, missSt z))
+    (hbase_hit : base hitSt = base st)
+    (hpend_hit : pending hitSt = pending st)
+    (hbase_miss : base (missSt evalH) = base st)
+    (hpend_miss : cache.lookup m = none → pending (missSt evalH) = pending st + 1)
+    (R : ℝ≥0∞) (g : O × σ → ℝ≥0∞)
+    (hg : ∀ y ∈ step.support, Consistent y.2 → y.1 = evalH →
+      g y ≤ R * (base y.2 * (Fintype.card O : ℝ≥0∞) ^ pending y.2)) :
+    Probability.PMF.weightedSupportSum step (fun y => Consistent y.2 ∧ y.1 = evalH) g ≤
+      R * (base st * (Fintype.card O : ℝ≥0∞) ^ pending st) := by
+  cases hcm : cache.lookup m with
+  | some z =>
+    have heq := hhit z hcm
+    rw [heq, Probability.PMF.weightedSupportSum_pure]
+    split_ifs with h
+    · have hs := hg (z, hitSt) (heq ▸ by simp) h.1 h.2
+      simpa only [hbase_hit, hpend_hit] using hs
+    · exact zero_le
+  | none =>
+    have heq := hmiss hcm
+    rw [heq]
+    refine Probability.PMF.weightedSupportSum_uniformOfFintype_map_le _ _ g evalH _
+      (fun v hv hq => hv hq.2) fun hq => ?_
+    have hs1 := hg (evalH, missSt evalH) (heq ▸ by simp) hq.1 hq.2
+    rw [hbase_miss, hpend_miss hcm, pow_succ] at hs1
+    exact hs1.trans_eq (by ring)
 
 end Cslib.Crypto
