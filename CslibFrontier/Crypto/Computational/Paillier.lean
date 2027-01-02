@@ -697,7 +697,7 @@ uniform unit in `(ZMod d.modulus)ˣ`. -/
 theorem closeTo_sampleNontrivialUnitMod (d : Desc) (n : ℕ) (hn : n ≤ d.p.size) :
     CloseTo (ProbComp.eval (sampleNontrivialUnitMod n d.modulus))
       ((PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u => u.val.val)
-      ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      (5 / 2 ^ n : ℝ≥0) := by
   let _ : Nonempty (nontrivialUnits d.modulus) := nontrivialUnits_nonempty d
   have hsingle := singleLaw_natPredRejectionSpec_eq_mul (nontrivialUnits_injOn d.modulus)
     (nontrivialUnits_lt_two_pow d.modulus) (nontrivialUnitPred_iff_mem d.one_lt_modulus)
