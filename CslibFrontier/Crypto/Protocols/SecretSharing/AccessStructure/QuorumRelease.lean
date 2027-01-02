@@ -105,7 +105,7 @@ variable [FiniteDimensional K E]
 private theorem descend {T : SymmetricAlgebra K (ApprovalRow P) →ₗ[K] E}
     (ht : RespectsApprovals P U h T) (n : ℕ) (s : Finset Party) (q : Multiset (ApprovalRow P))
     (hlen : n + q.card = h) (hq : ∀ i ∈ s, ∃ r, P.matrix i r ∈ q)
-    (hstop : finrank K (⨅ i : s, U i.val) ≤ n ∨
+    (hstop : finrank K ↥(⨅ i : s, U i.val) ≤ n ∨
       ∀ t : Finset Party, n + s.card ≤ t.card → P.accessStructure.dual.authorized t) :
     T ((Multiset.replicate n P.target + q).map (ι K _)).prod ∈
       P.accessStructure.dual.releasedRows U := by
@@ -113,8 +113,8 @@ private theorem descend {T : SymmetricAlgebra K (ApprovalRow P) →ₗ[K] E}
   induction n generalizing s q
   all_goals
     let W := ⨅ i : s, U i.val
-    by_cases done : W ≤ P.accessStructure.dual.releasedRows U
-    · apply done
+    by_cases hcovered : W ≤ P.accessStructure.dual.releasedRows U
+    · apply hcovered
       refine (Submodule.mem_iInf _).mpr fun i => ?_
       obtain ⟨r, hr⟩ := hq i.val i.property
       exact ht _ (by simp only [Multiset.card_add, Multiset.card_replicate, hlen])
@@ -122,7 +122,7 @@ private theorem descend {T : SymmetricAlgebra K (ApprovalRow P) →ₗ[K] E}
     let good := Finset.univ.filter fun i => W ≤ U i
     have hbad : ¬ P.accessStructure.dual.authorized good := by
       intro ha
-      apply done
+      apply hcovered
       unfold AccessStructure.releasedRows
       exact le_iSup_of_le (⟨good, ha⟩ : {t // P.accessStructure.dual.authorized t})
         (le_iInf fun i => (Finset.mem_filter.mp i.property).2)
@@ -130,7 +130,7 @@ private theorem descend {T : SymmetricAlgebra K (ApprovalRow P) →ₗ[K] E}
       Finset.mem_filter.mpr ⟨Finset.mem_univ _, iInf_le (fun j : s => U j.val) ⟨i, hi⟩⟩
   · exfalso
     rcases hstop with hdim | hsize
-    · exact done ((Submodule.finrank_eq_zero.mp (Nat.eq_zero_of_le_zero hdim)).le.trans bot_le)
+    · exact hcovered ((Submodule.finrank_eq_zero.mp (Nat.eq_zero_of_le_zero hdim)).le.trans bot_le)
     · exact hbad (hsize good (by simpa using Finset.card_le_card hsg))
   · rename_i n ih
     have ha : P.Accepts (Finset.univ \ good) := not_not.mp hbad
@@ -198,7 +198,7 @@ theorem mem_releasedRows_iff (x : E)
     simpa only [add_zero, Multiset.map_replicate, Multiset.prod_replicate] using base
 
 -- If everyone approves everything, every row has a test at the dimension bound.
-example (x : E) :
+private example (x : E) :
     ∃ T, RespectsApprovals P (fun _ => ⊤) (finrank K E) T ∧
       T (ι K _ P.target ^ finrank K E) = x := by
   apply (mem_releasedRows_iff P (fun _ => ⊤) x (.inl le_rfl)).mp
