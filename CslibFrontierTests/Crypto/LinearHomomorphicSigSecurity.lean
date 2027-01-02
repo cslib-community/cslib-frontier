@@ -349,7 +349,7 @@ private theorem wordSignBasis_and_combine_positive :
             biDecodablePrimePairing.G₁.generator d7)⟩ from rfl,
       runWith_lhsWordSignBasis_det biDecodablePrimePairing d7 5 testLim7 testGs7 testGs7_ne_zero
         hsk testH7 [true] hbas, PMF.support_pure]
-    exact ⟨_, Set.mem_singleton _⟩
+    exact ⟨_, Set.mem_singleton_self _⟩
   refine ⟨hsignWit, fun res hres => lhsWordSignBasis_verifies biDecodablePrimePairing d7
       testGs7 testH7 hres, ?_⟩
   let p0 := lhsParams biDecodablePrimePairing.toDecodablePairingGroupFamily d7 testGs7 testH7
@@ -744,7 +744,7 @@ theorem stateful_realHash_sign_verify_roundtrip :
       rw [lhsWordVerify_eq_pure_false_of_invalid P 3 2 8 testPK7 ⟨[true], vec, [false]⟩
         (Or.inr (Or.inr (Or.inr (Or.inr hbadSig)))),
         ProbOracleComp.runWith_pure, PMF.support_pure]
-      exact Set.mem_singleton _
+      exact Set.mem_singleton_self _
 
 /-- Type-2 mismatched-tag forgery test: `w = [1, 6, 5]` lies in `span(testBasis7)`, yet pairing it
 with the mismatched coefficient tag `[0, 1]` yields `lhsIsForgery = true`. -/
