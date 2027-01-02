@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.PlantingSetup
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Reprogram
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 
 /-!
@@ -175,7 +176,20 @@ private theorem map_extractPads_runLog_append {α β : Type} (g₂ : G₂) (a : 
         (fun z => f z.1 (extractPads a z.2 init)) =
       (ProbComp.eval (A.runLog (fun x => pure (revIbePatchGrp g₂ a H0 tId tEp x)))).map
         (fun z => f z.1 (extractPads a z.2 (extractPads a log init))) := by
-  rw [eval_runState_log_eq_append (revIbePatchGrp g₂ a H0 tId tEp), PMF.map_comp]
+  have happend :
+      ProbComp.eval ((A.runState fun q l =>
+          (fun r => (r, l ++ [(q, r)])) <$> pure (revIbePatchGrp g₂ a H0 tId tEp q)).run log) =
+        (ProbComp.eval (A.runLog (fun x => pure (revIbePatchGrp g₂ a H0 tId tEp x)))).map
+          (fun z => (z.1, log ++ z.2)) := by
+    symm
+    rw [ProbOracleComp.runLog, eval_runState, eval_runState]
+    simpa using ProbOracleComp.runWith_map_state
+      (oracle := fun q l => ProbComp.eval ((fun r => (r, l ++ [(q, r)])) <$>
+        pure (revIbePatchGrp g₂ a H0 tId tEp q)))
+      (oracle' := fun q l => ProbComp.eval ((fun r => (r, l ++ [(q, r)])) <$>
+        pure (revIbePatchGrp g₂ a H0 tId tEp q)))
+      (represent := fun l => log ++ l) (fun q s => by simp [List.append_assoc]) A []
+  rw [happend, PMF.map_comp]
   exact congrArg (PMF.map · _) (funext fun z => by simp [extractPads_append])
 
 omit [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
@@ -209,7 +223,7 @@ private theorem map_extractPads_runLog_query_nonpad {α β : Type} (g₂ : G₂)
     cases tag with
     | idHash _ | epHash _ _ => rfl
     | padHash id ep u k =>
-      simp [extractPads, show a' ≠ a from fun h => hnp id ep u k (by subst h; rfl)]
+      simp [extractPads, show a' ≠ a from fun h => hnp id ep u k (h ▸ rfl)]
   rw [hq]
 
 /-! ### Phase 1 & Phase 2 Pad-Log Coupling -/
@@ -224,7 +238,8 @@ private noncomputable def phase1LogStep (g₂ : G₂) (g₁ : G₁) (msk : F) (a
   match act with
   | .guess b => PMF.pure (.halt b, pad)
   | .challenge id ep req st' =>
-    if id ∈ skLog ∧ (id, ep) ∈ kuLog then PMF.pure (.halt false, pad)
+    if id ∈ skLog ∧ ((id, ep) ∈ kuLog ∨ revIbeIsRevoked revLog id ep = false) then
+      PMF.pure (.halt false, pad)
     else PMF.pure (.challenged id ep req st' skLog kuLog revLog, pad)
   | .extract id st' =>
     (ProbComp.eval ((revIbePhase1Loop g₁ msk a B rem' (id :: skLog) kuLog revLog (some st')
@@ -265,6 +280,41 @@ private theorem patchGrp_epHash_smul (g₂ : G₂) (msk : F) (a : Salt)
   exact smul_comm msk (tEp (id, ep)) g₂
 
 omit [AddCommGroup Gₜ] [Module F Gₜ] in
+private theorem eval_map_padLog_trackPhase1_zero (mode : Bool) (g₂ : G₂) (g₁ : G₁) (msk : F)
+    (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
+    (tId : Id → F) (tEp : Id × Epoch → F)
+    (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen)
+    (skLog : List Id) (kuLog revLog : List (Id × Epoch))
+    (st : Option State) (rep : RevIbeReply G₁ G₂ mLen) (tr : RevIbeTrackState Id Epoch G₁ Gₜ) :
+    (ProbComp.eval (revIbeTrackPhase1 mode g₂ (msk • g₁) (msk • g₂) a H0 tId tEp B
+          0 skLog kuLog revLog st rep tr)).map (fun p => (p.1, p.2.padLog)) =
+      (ProbComp.eval ((revIbePhase1Loop g₁ msk a B 0 skLog kuLog revLog st rep).runLog
+          (fun x => pure (revIbePatchGrp g₂ a H0 tId tEp x)))).map
+          (fun p => (p.1, extractPads a p.2 tr.padLog)) := by
+  unfold revIbeTrackPhase1 revIbePhase1Loop
+  simp only [ProbOracleComp.runLog, runState_bind, StateT.run_bind, ProbComp.eval_bind,
+    PMF.map_bind]
+  rw [eval_bind_padLog_trackOracle mode g₂ a H0 tId tEp _ tr _ (fun act pad =>
+    match act with
+    | .guess b => PMF.pure (.halt b, pad)
+    | .challenge id ep req st' =>
+      if id ∈ skLog ∧ ((id, ep) ∈ kuLog ∨ revIbeIsRevoked revLog id ep = false) then
+        PMF.pure (.halt false, pad)
+      else PMF.pure (.challenged id ep req st' skLog kuLog revLog, pad)
+    | _ => PMF.pure (.halt false, pad)) (fun act _ => by
+      cases act with
+      | challenge _ _ _ _ =>
+        dsimp only
+        split_ifs <;> simp [PMF.map]
+      | _ => simp [PMF.map])]
+  refine congrArg (PMF.bind _) (funext fun p => ?_)
+  cases p.1 with
+  | challenge _ _ _ _ =>
+    dsimp only
+    split_ifs <;> simp [runState_pure, StateT.run_pure, PMF.map]
+  | _ => simp [runState_pure, StateT.run_pure, PMF.map]
+
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 private theorem eval_map_padLog_trackPhase1 (mode : Bool) (g₂ : G₂) (g₁ : G₁) (msk : F) (a : Salt)
     (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
     (tId : Id → F) (tEp : Id × Epoch → F)
@@ -275,30 +325,11 @@ private theorem eval_map_padLog_trackPhase1 (mode : Bool) (g₂ : G₂) (g₁ : 
             rem skLog kuLog revLog st rep tr)).map (fun p => (p.1, p.2.padLog)) =
         (ProbComp.eval ((revIbePhase1Loop g₁ msk a B rem skLog kuLog revLog st rep).runLog
             (fun x => pure (revIbePatchGrp g₂ a H0 tId tEp x)))).map
-            (fun p => (p.1, extractPads a p.2 tr.padLog)) := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro skLog kuLog revLog st rep tr
-    unfold revIbeTrackPhase1 revIbePhase1Loop
-    simp only [ProbOracleComp.runLog, runState_bind, StateT.run_bind, ProbComp.eval_bind,
-      PMF.map_bind]
-    rw [eval_bind_padLog_trackOracle mode g₂ a H0 tId tEp _ tr _ (fun act pad =>
-      match act with
-      | .guess b => PMF.pure (.halt b, pad)
-      | .challenge id ep req st' =>
-        if id ∈ skLog ∧ (id, ep) ∈ kuLog then PMF.pure (.halt false, pad)
-        else PMF.pure (.challenged id ep req st' skLog kuLog revLog, pad)
-      | _ => PMF.pure (.halt false, pad)) (fun act u => by
-        cases act with
-        | challenge _ _ _ _ => dsimp only; split_ifs <;> simp [PMF.map]
-        | _ => simp [PMF.map])]
-    refine congrArg (PMF.bind _) (funext fun p => ?_)
-    cases p.1 with
-    | challenge _ _ _ _ => dsimp only; split_ifs <;> simp [runState_pure, StateT.run_pure, PMF.map]
-    | _ => simp [runState_pure, StateT.run_pure, PMF.map]
-  | succ rem' ih =>
-    intro skLog kuLog revLog st rep tr
+            (fun p => (p.1, extractPads a p.2 tr.padLog))
+  | 0, skLog, kuLog, revLog, st, rep, tr =>
+    eval_map_padLog_trackPhase1_zero mode g₂ g₁ msk a H0 tId tEp B skLog kuLog revLog st rep tr
+  | rem' + 1, skLog, kuLog, revLog, st, rep, tr => by
+    have ih := eval_map_padLog_trackPhase1 mode g₂ g₁ msk a H0 tId tEp B rem'
     unfold revIbeTrackPhase1 revIbePhase1Loop
     simp only [ProbOracleComp.runLog, runState_bind, StateT.run_bind, ProbComp.eval_bind,
       PMF.map_bind]
@@ -306,7 +337,9 @@ private theorem eval_map_padLog_trackPhase1 (mode : Bool) (g₂ : G₂) (g₁ : 
       (phase1LogStep g₂ g₁ msk a H0 tId tEp B rem' skLog kuLog revLog) (fun act u => by
       cases act with
       | guess _ => simp [phase1LogStep, PMF.map]
-      | challenge _ _ _ _ => dsimp only [phase1LogStep]; split_ifs <;> simp [PMF.map]
+      | challenge _ _ _ _ =>
+        dsimp only [phase1LogStep]
+        split_ifs <;> simp [PMF.map]
       | extract id _ =>
         dsimp only [phase1LogStep]
         rw [ih, show (if mode then { u with seen := .inl id :: u.seen } else u).padLog =
@@ -318,8 +351,9 @@ private theorem eval_map_padLog_trackPhase1 (mode : Bool) (g₂ : G₂) (g₁ : 
     refine congrArg (PMF.bind _) (funext fun p => ?_)
     cases p.1 with
     | guess _ => simp [phase1LogStep, runState_pure, StateT.run_pure, PMF.map]
-    | challenge _ _ _ _ => dsimp only [phase1LogStep]; split_ifs <;> simp [runState_pure,
-        StateT.run_pure, PMF.map]
+    | challenge _ _ _ _ =>
+      dsimp only [phase1LogStep]
+      split_ifs <;> simp [runState_pure, StateT.run_pure, PMF.map]
     | extract id _ =>
       dsimp only [phase1LogStep]
       rw [map_extractPads_runLog_query_nonpad g₂ a H0 tId tEp (a, .idHash id)
@@ -343,7 +377,7 @@ private noncomputable def phase2LogStep (g₂ : G₂) (g₁ : G₁) (msk : F) (a
   match act with
   | .guess _ | .challenge _ _ _ _ => PMF.pure pad
   | .extract id st' =>
-    if id = chalId ∧ (chalId, chalEp) ∈ kuLog then
+    if id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false) then
       (ProbComp.eval ((revIbePhase2Loop g₁ msk a chalId chalEp B rem' skLog kuLog revLog
         (some st') (.extracted none)).runLog
         (fun x => pure (revIbePatchGrp g₂ a H0 tId tEp x)))).map (fun z => extractPads a z.2 pad)
@@ -506,7 +540,7 @@ private noncomputable def trackPhase2Cont (m : Bool) (g₂ : G₂) (pk₁ : G₁
   match act with
   | .guess _ | .challenge _ _ _ _ => pure (skLog, kuLog, u)
   | .extract id st' =>
-    if id = chalId ∧ (chalId, chalEp) ∈ kuLog then
+    if id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false) then
       revIbeTrackPhase2 m g₂ pk₁ pk₂ a H0 tId tEp chalId chalEp B
         rem' skLog kuLog revLog (some st') (.extracted none) u
     else
@@ -568,7 +602,8 @@ public theorem eval_map_padLog_trackPhase2_mode_indep (g₂ : G₂)
       | guess _ | challenge _ _ _ _ => simp [gStep, trackPhase2Cont, PMF.map]
       | extract id st' =>
         dsimp only [gStep, trackPhase2Cont]
-        by_cases hforb : id = chalId ∧ (chalId, chalEp) ∈ kuLog
+        by_cases hforb :
+            id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
         · rw [ite_eq_left hforb, ite_eq_left hforb]
           exact ih m _ _ _ _ _ u ⟨[], [], u.padLog⟩ rfl
         · rw [ite_eq_right hforb, ite_eq_right hforb]
@@ -613,8 +648,8 @@ public theorem eval_trackExec_forget_ro_eq (g₁ : G₁) (g₂ : G₂) (msk r : 
             some (id, ep, sk, ku, pad)
   have hside (m : Bool) :
       (ProbComp.eval (revIbeTrackExec m g₂ (msk • g₁) (msk • g₂) (r • g₁) a H0 tId tEp q₁ q₂ B)).map
-        (Option.map fun (p : Id × Epoch × List Id × List (Id × Epoch) ×
-          RevIbeTrackState Id Epoch G₁ Gₜ) => (p.1, p.2.1, p.2.2.1, p.2.2.2.1, p.2.2.2.2.padLog)) =
+        (Option.map fun ((id, ep, sk, ku, tr) : Id × Epoch × List Id × List (Id × Epoch) ×
+          RevIbeTrackState Id Epoch G₁ Gₜ) => (id, ep, sk, ku, tr.padLog)) =
       ((ProbComp.eval (revIbeTrackPhase1 m g₂ (msk • g₁) (msk • g₂) a H0 tId tEp B
           q₁ [] [] [] none .init ⟨[], [], []⟩)).map fun p => (p.1, p.2.padLog)).bind cont := by
     unfold revIbeTrackExec

@@ -36,9 +36,9 @@ r * g1, c * g2)` (never `msk`, `r`, or `c`), the simulator:
   `.padHash` query `padIdx : Fin (revIbeAdvQueries q1 q2 T)`.
 
 Also provides:
-* `succProbability_saltedRevIbeBDHGame_le_inv_card`: sanity bound `<= 1 / |F|` for any adversary
-  whose `.padHash` queries are independent of `qStar` (in particular, constant-output or
-  query-independent adversaries).
+* `succProbability_saltedRevIbeBDHGame_const_pad_le`: sanity bound `<= 1 / |F|` for constant-pad
+  query adversaries (submitting `.challenge id0 ep0 req0 ()` on round 1 and querying
+  `.padHash id0 ep0 u0 k0` on round 2) whenever `k |-> k * pair g1 g2` is injective.
 * Concrete `ZMod 2` positive-probability negative witnesses for `saltedRevIbeBDHGame` and
   admissibility / revocation-enforcement witnesses for the adaptive `IND-RID-CPA` games.
 
@@ -137,9 +137,7 @@ section Simulator
 
 variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [Field F]
-  [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ]
   [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
 
 /-- Trapdoor-free Phase 1 BDH simulation loop. Receives only `(pk1, pk2, qStar)` (never `msk`),
@@ -159,7 +157,8 @@ answering `extract` with `tId id * pk2` and `keyUpdate` with `tEp (id, ep) * pk2
     match act with
     | .guess b => return some (.halt b, sim')
     | .challenge id ep req st' =>
-      if id ∈ skLog ∧ (id, ep) ∈ kuLog then return some (.halt false, sim')
+      if id ∈ skLog ∧ ((id, ep) ∈ kuLog ∨ revIbeIsRevoked revLog id ep = false) then
+        return some (.halt false, sim')
       else return some (.challenged id ep req st' skLog kuLog revLog, sim')
     | .extract id st' =>
       match rem with
@@ -211,7 +210,8 @@ final `RevIbePlantState` (or `none` if an oracle query hits the planted target).
       match rem with
       | 0 => return some sim'
       | rem' + 1 =>
-        if id = chalId ∧ (chalId, chalEp) ∈ kuLog then
+        if id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
+        then
           revIbeBdhSimPhase2 mode g₂ pk₁ pk₂ a H0 tId tEp qStar targetIdx chalId chalEp B
             rem' skLog kuLog revLog (some st') (.extracted none) sim'
         else if mode && decide (sim'.planted = some (.inl id)) then return none
@@ -242,7 +242,9 @@ final `RevIbePlantState` (or `none` if an oracle query hits the planted target).
 /-- Complete trapdoor-free BDH extractor: given ONLY `(pk1, pk2, uStar, qStar)`, runs
 `revIbeBdhSimPhase1`, delivers an ideal random challenge `(uStar, uPad)`, runs
 `revIbeBdhSimPhase2`, and extracts `K - pair uStar (t * pk2)` from `padLog[padIdx]?`. -/
-@[expose] public noncomputable def revIbeBdhSim (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
+@[expose] public noncomputable def revIbeBdhSim
+    [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
+    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ)
     (mode : Bool) (g₂ : G₂) (pk₁ : G₁) (pk₂ : G₂) (uStar : G₁) (qStar : G₂)
     (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
     (tId : Id → F) (tEp : Id × Epoch → F) (q₁ q₂ targetIdx padIdx : ℕ)
@@ -272,7 +274,9 @@ Draws uniform nonzero `msk, r <- F*`, uniform `c <- F`, uniform salt `a <- Salt`
 equals `some ((msk * r * c) * pair g1 g2)`. Returns `PMF.pure false` when `T = 0`.
 Carries no adversary efficiency class or reduction efficiency certificate (tracking issue #25914).
 -/
-@[expose] public noncomputable def saltedRevIbeBDHGame [Fintype F] [DecidableEq F]
+@[expose] public noncomputable def saltedRevIbeBDHGame
+    [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
+    [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [Fintype Id] [Fintype Epoch]
     [Fintype G₁] [DecidableEq G₁] [Fintype G₂] [Fintype Gₜ] [DecidableEq Gₜ]
     {P : ℕ} (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (g₂ : G₂) (q₁ q₂ T : ℕ)
@@ -426,7 +430,7 @@ private example :
     have hsim : revIbeBdhSim (LinearMap.mul (ZMod 2) (ZMod 2)) false (1 : ZMod 2)
         (1 : ZMod 2) (1 : ZMod 2) (1 : ZMod 2) (0 : ZMod 2)
         () (fun _ => (0, 0)) (fun _ => 0) (fun _ => 0) 0 0 0 0 B =
-        (do let _ ← $ᵗ BitString 1; return some (0 : ZMod 2)) := by
+        (($ᵗ BitString 1) >>= fun _ => pure (some (0 : ZMod 2))) := by
       unfold revIbeBdhSim revIbeBdhSimPhase1 revIbeBdhSimPhase2
       simp [B, runState_pure, StateT.run_pure, runState_query, hstep]
     simp only [Units.val_one, one_smul, zero_smul, mul_zero, hsim, bind_assoc, pure_bind,
@@ -468,8 +472,8 @@ private example :
       rw [revIbePhase1Loop]
       simp only [hrev, ↓reduceIte, pure_bind]
       rw [revIbePhase1Loop]
-      simp only [List.mem_cons, List.not_mem_nil, or_false, and_false, ↓reduceIte, run_pure,
-        run_bind, run_query, pure_bind]
+      simp only [List.mem_cons, List.not_mem_nil, or_false, hrev, Bool.true_eq_false,
+        and_false, ↓reduceIte, run_pure, run_bind, run_query, pure_bind]
       rw [revIbePhase2Loop]
       simp
     unfold saltedRevIbeRealExp saltedRevIbeSelExp
@@ -517,6 +521,42 @@ private example :
     simp only [run_bind, run_sample, hbody, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
   have hgame : saltedRevIbeRealGame (F := ZMod 2)
       (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2) 2 0 ⟨fun _ => Fin.elim0, fun _ => B⟩ =
+      PMF.pure false := by
+    unfold saltedRevIbeRealGame airomGame
+    simp [hrun, PMF.bind_const]
+  simp [hgame, Game.succProbability]
+
+/-- Witness that extracting `sk_id` without revoking `id` makes `.challenge id ep` inadmissible
+(rejected with `false`) in `saltedRevIbeRealGame`. -/
+private example :
+    haveI : Fact (Nat.Prime 2) := ⟨by norm_num⟩
+    let B : RevIbeOnline Unit Bool (Fin 2) (ZMod 2) (ZMod 2) (ZMod 2) (Fin 2) (BitString 1) 1 :=
+      fun inp =>
+        match inp.state, inp.reply with
+        | none, .init => pure (.extract false 0)
+        | some 0, .extracted (some _) => pure (.challenge false 1 0 1)
+        | _, _ => pure (.guess true)
+    (Game.succProbability (saltedRevIbeRealGame (F := ZMod 2)
+      (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2) 1 0
+      ⟨fun _ => Fin.elim0, fun _ => B⟩) : ℝ) = 0 := by
+  have : Fact (Nat.Prime 2) := ⟨by norm_num⟩
+  intro B
+  have hrun (H : RevIbeDomain Unit Bool (Fin 2) (ZMod 2) (ZMod 2) → RevIbeRange (ZMod 2) 1) :
+      ProbComp.eval ((saltedRevIbeRealExp (F := ZMod 2)
+        (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2) 1 0 B).run fun x => pure (H x)) =
+      PMF.pure false := by
+    have hbody (msk r : (ZMod 2)ˣ) (a : Unit) :
+        (saltedRevIbeRealBody (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2) id 1 0
+          (msk : ZMod 2) (r : ZMod 2) a B).run (fun x => pure (H x)) = pure false := by
+      unfold saltedRevIbeRealBody
+      rw [run_bind, revIbePhase1Loop]
+      simp only [B, run_bind, pure_bind, run_query]
+      rw [revIbePhase1Loop]
+      simp [revIbeIsRevoked]
+    unfold saltedRevIbeRealExp saltedRevIbeSelExp
+    simp only [run_bind, run_sample, hbody, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
+  have hgame : saltedRevIbeRealGame (F := ZMod 2)
+      (LinearMap.mul (ZMod 2) (ZMod 2)) (1 : ZMod 2) 1 0 ⟨fun _ => Fin.elim0, fun _ => B⟩ =
       PMF.pure false := by
     unfold saltedRevIbeRealGame airomGame
     simp [hrun, PMF.bind_const]

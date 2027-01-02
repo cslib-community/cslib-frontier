@@ -26,9 +26,7 @@ open scoped ENNReal NNReal Probability
 
 variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [Field F]
-  [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ]
   [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
 
 /-- Structural invariant on `RevIbeTrackState`: `roOrder` has no duplicates, every entry of
@@ -42,8 +40,8 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
     if mode then ∃ id, k = .inl id ∧ id ∈ skLog
     else ∃ p, k = .inr p ∧ p ∈ kuLog)
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Salt] [LE Epoch] [DecidableLE Epoch] in
+omit [Field F] [AddCommGroup G₂] [Module F G₂]
+  [DecidableEq Salt] [LE Epoch] [DecidableLE Epoch] in
 private theorem revIbeTrackStep_inv (mode : Bool) (skLog : List Id) (kuLog : List (Id × Epoch))
     (key : Id ⊕ (Id × Epoch)) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
     (h : RevIbeTrackInv mode skLog kuLog tr) :
@@ -70,8 +68,7 @@ private theorem revIbeTrackStep_inv (mode : Bool) (skLog : List Id) (kuLog : Lis
         · exact Or.inl (List.mem_append_left _ hro)
         · exact Or.inr hkey
 
-omit [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
-  [LE Epoch] [DecidableLE Epoch] in
+omit [LE Epoch] [DecidableLE Epoch] in
 private theorem trackOracle_support_inv {α : Type} {T : ℕ} (mode : Bool) (g₂ : G₂) (a : Salt)
     (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
     (tId : Id → F) (tEp : Id × Epoch → F)
@@ -139,9 +136,8 @@ private theorem trackOracle_support_inv {α : Type} {T : ℕ} (mode : Bool) (g�
       unfold revIbeTrackStep
       split_ifs <;> simp)⟩
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch]
-  [LE Epoch] [DecidableLE Epoch] in
+omit [Field F] [AddCommGroup G₂] [Module F G₂]
+  [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch] in
 private theorem trackInv_cons_sk (mode : Bool) (id : Id) (skLog : List Id)
     (kuLog : List (Id × Epoch)) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
     (h : RevIbeTrackInv mode skLog kuLog tr) :
@@ -158,9 +154,8 @@ private theorem trackInv_cons_sk (mode : Bool) (id : Id) (skLog : List Id)
       · exact Or.inl hro
       · exact Or.inr ⟨j, rfl, List.mem_cons_of_mem _ hj⟩
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch]
-  [LE Epoch] [DecidableLE Epoch] in
+omit [Field F] [AddCommGroup G₂] [Module F G₂]
+  [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch] in
 private theorem trackInv_cons_ku (mode : Bool) (id : Id) (ep : Epoch) (skLog : List Id)
     (kuLog : List (Id × Epoch)) (tr : RevIbeTrackState Id Epoch G₁ Gₜ)
     (h : RevIbeTrackInv mode skLog kuLog tr) :
@@ -177,16 +172,14 @@ private theorem trackInv_cons_ku (mode : Bool) (id : Id) (ep : Epoch) (skLog : L
       · exact Or.inl hro
       · exact Or.inr ⟨p, rfl, List.mem_cons_of_mem _ hp⟩
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch]
-  [LE Epoch] [DecidableLE Epoch] in
+omit [Field F] [AddCommGroup G₂] [Module F G₂]
+  [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch] in
 private theorem lengths_if_cons_seen (b : Bool) (k : Id ⊕ (Id × Epoch))
     (tr : RevIbeTrackState Id Epoch G₁ Gₜ) :
     (if b then { tr with seen := k :: tr.seen } else tr).roOrder.length = tr.roOrder.length ∧
       (if b then { tr with seen := k :: tr.seen } else tr).padLog.length = tr.padLog.length := by
   cases b <;> exact ⟨rfl, rfl⟩
 
-omit [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Support invariants for `revIbeTrackPhase1`. -/
 public theorem trackPhase1_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ : G₁) (pk₂ : G₂)
     (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
@@ -223,7 +216,8 @@ public theorem trackPhase1_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ 
       · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq,
           RevIbePhase1Out.challenged.injEq] at h1
         rcases h1 with ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-        exact ⟨hbad, hinv', by simpa using hro', by simpa using hpad'⟩
+        exact ⟨fun ⟨hsk, hku⟩ => hbad ⟨hsk, Or.inl hku⟩, hinv', by simpa using hro',
+          by simpa using hpad'⟩
     | _ => simp [ProbComp.eval_pure] at h1
   | succ rem' ih =>
     intro skLog kuLog revLog st rep tr id ep req st' skLog₁ kuLog₁ revLog₁ tr₁ hinv hz
@@ -241,7 +235,7 @@ public theorem trackPhase1_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ 
       · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq,
           RevIbePhase1Out.challenged.injEq] at h1
         rcases h1 with ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
-        exact ⟨hbad, hinv', by nlinarith, by nlinarith⟩
+        exact ⟨fun ⟨hsk, hku⟩ => hbad ⟨hsk, Or.inl hku⟩, hinv', by nlinarith, by nlinarith⟩
     | extract id' st'' =>
       obtain ⟨hadm, hi, hr, hp⟩ := ih _ _ _ _ _ _ _ _ _ _ _ _ _ _
         (trackInv_cons_sk mode id' skLog kuLog tr' hinv') h1
@@ -262,7 +256,6 @@ public theorem trackPhase1_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ 
       obtain ⟨hadm, hi, hr, hp⟩ := ih _ _ _ _ _ _ _ _ _ _ _ _ _ _ hinv' h1
       exact ⟨hadm, hi, by nlinarith, by nlinarith⟩
 
-omit [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Support invariants for `revIbeTrackPhase2`. -/
 public theorem trackPhase2_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ : G₁) (pk₂ : G₂)
     (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
@@ -308,13 +301,14 @@ public theorem trackPhase2_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ 
       exact ⟨hadm, hinv', by nlinarith, by nlinarith⟩
     | extract id' st'' =>
       dsimp only at h1
-      by_cases hforb : id' = chalId ∧ (chalId, chalEp) ∈ kuLog
+      by_cases hforb :
+          id' = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
       · rw [ite_eq_left hforb] at h1
         obtain ⟨ha, hi, hr, hp⟩ := ih _ _ _ _ _ _ _ _ _ hadm hinv' h1
         exact ⟨ha, hi, by nlinarith, by nlinarith⟩
       · rw [ite_eq_right hforb] at h1
         have hadm' : ¬ (chalId ∈ id' :: skLog ∧ (chalId, chalEp) ∈ kuLog) := fun ⟨hsk, hku⟩ =>
-          (List.mem_cons.mp hsk).elim (fun h => hforb ⟨h.symm, hku⟩) fun h => hadm ⟨h, hku⟩
+          (List.mem_cons.mp hsk).elim (fun h => hforb ⟨h.symm, Or.inl hku⟩) fun h => hadm ⟨h, hku⟩
         obtain ⟨ha, hi, hr, hp⟩ := ih _ _ _ _ _ _ _ _ _ hadm'
           (trackInv_cons_sk mode id' skLog kuLog tr' hinv') h1
         obtain ⟨hroEq, hpadEq⟩ := lengths_if_cons_seen mode (.inl id') tr'
@@ -339,7 +333,6 @@ public theorem trackPhase2_support {T : ℕ} (mode : Bool) (g₂ : G₂) (pk₁ 
       obtain ⟨ha, hi, hr, hp⟩ := ih _ _ _ _ _ _ _ _ _ hadm hinv' h1
       exact ⟨ha, hi, by nlinarith, by nlinarith⟩
 
-omit [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Support invariants for `revIbeTrackExec`: every supported challenged execution satisfies
 adaptive admissibility, `RevIbeTrackInv`, and `roOrder.length, padLog.length <= revIbeAdvQueries`.
 -/
@@ -382,7 +375,7 @@ public theorem trackExec_support_invariants {T : ℕ} (mode : Bool) (g₂ : G₂
     have hsum : (q₁ + 1) * T + (q₂ + 1) * T = revIbeAdvQueries q₁ q₂ T := by
       dsimp only [revIbeAdvQueries]
       ring
-    exact ⟨hadm₂, hinv₂, by simp only [List.length_nil, zero_add] at hro₁; omega,
-      by simp only [List.length_nil, zero_add] at hpad₁; omega⟩
+    simp only [List.length_nil, zero_add] at hro₁ hpad₁
+    exact ⟨hadm₂, hinv₂, by omega, by omega⟩
 
 end Cslib.Crypto.AIROM.SaltedRevocableIBE.Internal

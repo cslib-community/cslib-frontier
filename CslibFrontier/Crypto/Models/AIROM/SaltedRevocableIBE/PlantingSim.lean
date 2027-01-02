@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.PlantingStep
+import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Internal.OracleAux
 
 /-!
 # Phase 1 and Phase 2 Simulation Projection for Salted Revocable IBE
@@ -74,7 +75,8 @@ public theorem good_keyFree_back_phase2 (mode : Bool) (g₂ : G₂) (pk₁ : G�
         exact ⟨hkf, hgood⟩
       | extract id st' =>
         dsimp only at h1
-        by_cases hforb : id = chalId ∧ (chalId, chalEp) ∈ kuLog
+        by_cases hforb :
+            id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
         · rw [ite_eq_left hforb] at h1
           exact ih _ _ _ _ _ _ _ _ _ h1 hkf hgood
         · rw [ite_eq_right hforb] at h1
@@ -169,7 +171,8 @@ public theorem tsum_eval_trackPhase2_le_bdhSimPhase2 (mode : Bool) (g₂ : G₂)
             simp only [ProbComp.eval_pure, PMF.pure_apply, ite_mul, one_mul, zero_mul, tsum_ite_eq]
             split_ifs <;> simp [RevIbeTrackState.toPlant]
           | extract id _ =>
-            by_cases hforb : id = chalId ∧ (chalId, chalEp) ∈ kuLog
+            by_cases hforb : id = chalId ∧
+                ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
             · simp only [ite_eq_left hforb]
               exact ih _ _ _ _ _ tr'
             · simp only [ite_eq_right hforb]

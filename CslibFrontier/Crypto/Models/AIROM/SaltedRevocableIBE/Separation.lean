@@ -7,9 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Bounds
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Defs
 public import Mathlib.Algebra.Field.ZMod
-public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Bounds
 import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -161,6 +161,49 @@ private theorem revIbeTableAdvice_lookup {F Id Epoch G₁ G₂ Gₜ : Type} {mLe
     (Fintype.equivFin (G₁ × G₁)).symm_apply_apply (x • g₁, r • g₁)
   rw [hsymm, revIbePadFirstBit_smul]
 
+private theorem tableAdv_phase1_run {F Id Epoch G₁ G₂ Gₜ Req : Type} {mLen q₁ S : ℕ}
+    [Field F] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
+    [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+    [AddCommGroup G₂] [Module F G₂]
+    [AddCommGroup Gₜ] [Module F Gₜ]
+    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (id₀ : Id) (ep₀ : Epoch) (req₀ : Req)
+    (hS : Fintype.card G₁ * Fintype.card G₁ ≤ S)
+    (H : RevIbeDomain Unit Id Epoch G₁ Gₜ → RevIbeRange G₂ (mLen + 1)) (msk : F) :
+    (revIbePhase1Loop g₁ msk ()
+      ((unsaltedRevIbeTableAdversary (G₂ := G₂) (mLen := mLen) pair g₁ id₀ ep₀ req₀ hS).online
+        ((unsaltedRevIbeTableAdversary (G₂ := G₂) (mLen := mLen) pair g₁ id₀ ep₀ req₀
+          hS).preprocess H))
+      q₁ [] [] [] none .init).run (fun d => pure (H d)) =
+      pure (.challenged id₀ ep₀ req₀ () [] [] []) := by
+  cases q₁ <;> (
+    unfold revIbePhase1Loop
+    simp only [unsaltedRevIbeTableAdversary, run_pure, pure_bind, List.not_mem_nil, false_and,
+      ↓reduceIte])
+
+private theorem tableAdv_phase2_run {F Id Epoch G₁ G₂ Gₜ Req : Type} {mLen q₂ S : ℕ}
+    [Field F] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
+    [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+    [AddCommGroup G₂] [Module F G₂]
+    [AddCommGroup Gₜ] [Module F Gₜ]
+    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁) (id₀ : Id) (ep₀ : Epoch) (req₀ : Req)
+    (hS : Fintype.card G₁ * Fintype.card G₁ ≤ S)
+    (H : RevIbeDomain Unit Id Epoch G₁ Gₜ → RevIbeRange G₂ (mLen + 1))
+    (msk : F) (ct : RevIbeCiphertext G₁ (mLen + 1)) :
+    (revIbePhase2Loop g₁ msk () id₀ ep₀
+      ((unsaltedRevIbeTableAdversary (G₂ := G₂) (mLen := mLen) pair g₁ id₀ ep₀ req₀ hS).online
+        ((unsaltedRevIbeTableAdversary (G₂ := G₂) (mLen := mLen) pair g₁ id₀ ep₀ req₀
+          hS).preprocess H))
+      q₂ [] [] [] (some ()) (.challenged ct)).run (fun d => pure (H d)) =
+      pure (ct.body 0 ==
+        (unsaltedRevIbeTableAdversary (G₂ := G₂) (mLen := mLen) pair g₁ id₀ ep₀ req₀
+          hS).preprocess H
+          ⟨(Fintype.equivFin (G₁ × G₁) (msk • g₁, ct.eph)).val,
+            lt_of_lt_of_le (Fintype.equivFin (G₁ × G₁) (msk • g₁, ct.eph)).isLt
+              (by simpa only [Fintype.card_prod] using hS)⟩) := by
+  cases q₂ <;> (
+    unfold revIbePhase2Loop
+    simp only [unsaltedRevIbeTableAdversary, run_pure, pure_bind])
+
 private theorem succProb_table_sel_eq {F Id Epoch G₁ G₂ Gₜ Req : Type} {mLen q₁ q₂ S : ℕ}
     [Field F] [Fintype F] [DecidableEq F]
     [Fintype Id] [DecidableEq Id]
@@ -181,26 +224,9 @@ private theorem succProb_table_sel_eq {F Id Epoch G₁ G₂ Gₜ Req : Type} {mL
         (A.online (A.preprocess H))).run fun d => pure (H d)) true =
         if sel req₀ 0 then 0 else 1 := by
     cases a
-    have hph1 : (revIbePhase1Loop g₁ (msk : F) () (A.online (A.preprocess H))
-        q₁ [] [] [] none .init).run (fun d => pure (H d)) =
-        pure (.challenged id₀ ep₀ req₀ () [] [] []) := by
-      cases q₁ <;> (
-        unfold revIbePhase1Loop
-        simp only [A, unsaltedRevIbeTableAdversary, run_pure, pure_bind,
-          List.not_mem_nil, false_and, ↓reduceIte])
-    have hph2 (ct : RevIbeCiphertext G₁ (mLen + 1)) :
-        (revIbePhase2Loop g₁ (msk : F) () id₀ ep₀ (A.online (A.preprocess H))
-          q₂ [] [] [] (some ()) (.challenged ct)).run (fun d => pure (H d)) =
-        pure (ct.body 0 == A.preprocess H
-          ⟨(Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, ct.eph)).val,
-            lt_of_lt_of_le (Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, ct.eph)).isLt
-              (by simpa only [Fintype.card_prod] using hS)⟩) := by
-      cases q₂ <;> (
-        unfold revIbePhase2Loop
-        simp only [A, unsaltedRevIbeTableAdversary, run_pure, pure_bind])
     unfold saltedRevIbeRealBody
-    rw [run_bind, hph1, pure_bind, run_bind, run_query, pure_bind, run_bind, run_query, pure_bind,
-      run_bind, run_query, pure_bind, hph2]
+    rw [run_bind, tableAdv_phase1_run, pure_bind, run_bind, run_query, pure_bind, run_bind,
+      run_query, pure_bind, run_bind, run_query, pure_bind, tableAdv_phase2_run]
     dsimp only [A, unsaltedRevIbeTableAdversary]
     rw [revIbeTableAdvice_lookup pair g₁ id₀ ep₀ hS H (msk : F) (r : F), ProbComp.eval_pure,
       PMF.pure_apply]
@@ -256,26 +282,10 @@ public theorem advantage_unsaltedRevIbeTableAdversary_realRand_eq
         ProbComp.eval ((saltedRevIbeRandBody g₁ q₁ q₂ (msk : F) (r : F) a
           (A.online (A.preprocess H))).run fun d => pure (H d)) true = 2⁻¹ := by
       cases a
-      have hph1 : (revIbePhase1Loop g₁ (msk : F) () (A.online (A.preprocess H))
-          q₁ [] [] [] none .init).run (fun d => pure (H d)) =
-          pure (.challenged id₀ ep₀ (fun _ => false) () [] [] []) := by
-        cases q₁ <;> (
-          unfold revIbePhase1Loop
-          simp only [A, unsaltedRevIbeTableAdversary, run_pure, pure_bind,
-            List.not_mem_nil, false_and, ↓reduceIte])
-      have hph2 (uPad : BitString (mLen + 1)) :
-          (revIbePhase2Loop g₁ (msk : F) () id₀ ep₀ (A.online (A.preprocess H))
-            q₂ [] [] [] (some ()) (.challenged ⟨(r : F) • g₁, uPad⟩)).run (fun d => pure (H d)) =
-          pure (uPad 0 == A.preprocess H
-            ⟨(Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, (r : F) • g₁)).val,
-              lt_of_lt_of_le (Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, (r : F) • g₁)).isLt
-                (by simpa only [Fintype.card_prod] using hS)⟩) := by
-        cases q₂ <;> (
-          unfold revIbePhase2Loop
-          simp only [A, unsaltedRevIbeTableAdversary, run_pure, pure_bind])
       unfold saltedRevIbeRandBody
-      rw [run_bind, hph1, pure_bind, run_bind, run_sample]
-      simp_rw [hph2, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+      rw [run_bind, tableAdv_phase1_run, pure_bind, run_bind, run_sample]
+      dsimp only [A]
+      simp_rw [tableAdv_phase2_run, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
       let b := A.preprocess H
         ⟨(Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, (r : F) • g₁)).val,
           lt_of_lt_of_le (Fintype.equivFin (G₁ × G₁) ((msk : F) • g₁, (r : F) • g₁)).isLt
@@ -344,6 +354,9 @@ public theorem salted_vs_unsalted_revocable_ibe_separation :
       (unsaltedRevIbeTableAdversary (G₂ := ZMod 3) (mLen := 0)
         (LinearMap.mul (ZMod 3) (ZMod 3)) (1 : ZMod 3) false (0 : Fin 2)
         (fun _ : Fin 1 => false) hS).IsQueryBounded 0 ∧
+      (unsaltedRevIbeTableAdversary (G₂ := ZMod 3) (mLen := 0)
+        (LinearMap.mul (ZMod 3) (ZMod 3)) (1 : ZMod 3) false (0 : Fin 2)
+        (fun _ : Fin 1 => false, fun _ : Fin 1 => true) hS).IsQueryBounded 0 ∧
       (Game.advantage
         (saltedRevIbeRealGame (Salt := Unit) (F := ZMod 3)
           (LinearMap.mul (ZMod 3) (ZMod 3)) (1 : ZMod 3) 0 0
@@ -396,6 +409,7 @@ public theorem salted_vs_unsalted_revocable_ibe_separation :
     norm_num at h
     linarith
   refine ⟨⟨hS, isQueryBounded_unsaltedRevIbeTableAdversary _ _ _ _ _ hS,
+    isQueryBounded_unsaltedRevIbeTableAdversary _ _ _ _ _ hS,
     advantage_unsaltedRevIbeTableAdversary_realRand_eq _ _ _ _ hS,
     advantage_unsaltedRevIbeTableAdversary_lr_eq _ _ _ _ hS⟩, ?_, ?_⟩
   · intro State A hA

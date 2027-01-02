@@ -36,9 +36,11 @@ over a bilinear pairing `pair : G1 ->_l[F] G2 ->_l[F] Gt`) in `(P, T)`-`BF-ROM` 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Bounds`: `(S, T)`-`AI-ROM` lifts via
   bit-fixing presampling, unconditional `T = 0` bounds and exact pure-ROM `= 0` identities, and
   junk-free `S = 0` pure-ROM corollaries.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Asymptotic`: balanced bit-fixing budget
-  `revIbeBalancedBudget`, sharp `Filter.Eventually` `Negligible` lifts without redundant
-  `2 ^ n <= |Salt n|` hypotheses, and closed `T = 1` concrete and asymptotic non-vacuity witnesses.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Asymptotic`: sharp `Filter.Eventually`
+  `Negligible` lifts via `AIROM.negligible_of_airom_poly` along the polynomial-factor budget family
+  `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * revIbeExpQueries (q1 n) (q2 n) (T n)` without
+  redundant `2 ^ n <= |Salt n|` hypotheses, and closed `T = 1` concrete and asymptotic non-vacuity
+  witnesses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Separation`: zero-RO-query unsalted
   (`Salt = Unit`) preprocessing break achieving exact advantage `1 / 2` (Real-vs-Random) and `1`
   (Left-vs-Right), and the concrete salted-vs-unsalted separation witness

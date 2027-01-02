@@ -28,6 +28,21 @@ field `F`, `F`-modules `G1`, `G2`, `Gt`, and bilinear pairing `pair : G1 ->_l[F]
 
 Defines the scheme, revocation persistence, exact decryption correctness, adaptive `IND-RID-CPA`
 real-vs-random and left-vs-right experiments and `AI-ROM` games, and query bounds.
+
+### Adaptive `IND-RID-CPA` Admissibility Model
+
+Key updates are accessed through a revocation-gated per-`(id, epoch)` `keyUpdate` oracle (returning
+`none` whenever `revIbeIsRevoked revLog id ep = true`). The experiment enforces standard adaptive
+revocation admissibility across both phases:
+
+* A Phase 1 `.challenge id ep` is rejected (`.halt false`) whenever
+  `id in skLog` and (`(id, ep) in kuLog` or `revIbeIsRevoked revLog id ep = false`) -- that is, if
+  the adversary already extracted `sk_id`, then `id` must already be revoked at or before `ep` and
+  `ku_{id, ep}` must never have been issued prior to revocation.
+* In Phase 2, `.extract chalId` returns `.extracted none` whenever
+  `(chalId, chalEp) in kuLog` or `revIbeIsRevoked revLog chalId chalEp = false`, and
+  `.keyUpdate id ep` returns `.keyUpdated none` whenever
+  `revIbeIsRevoked revLog id ep` or (`id = chalId`, `ep = chalEp`, and `chalId in skLog`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedRevocableIBE
@@ -275,9 +290,11 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [AddCommGroup Gₜ] [Module F Gₜ]
   [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
 
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Phase 1 (pre-challenge) adaptive `IND-RID-CPA` query loop. Answers `extract`, `keyUpdate`
 (refusing revoked identities), and `revoke` queries up to budget `rem`, and accepts a `.challenge`
-only when the adversary has not already obtained both `sk_id` and `ku_{id, ep}`. -/
+on `(id, ep)` iff `id` is not in `skLog`, or (`revIbeIsRevoked revLog id ep = true` and `(id, ep)`
+is not in `kuLog`). -/
 @[expose] public def revIbePhase1Loop (g₁ : G₁) (msk : F) (a : Salt)
     (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
     ℕ → List Id → List (Id × Epoch) → List (Id × Epoch) →
@@ -288,7 +305,8 @@ only when the adversary has not already obtained both `sk_id` and `ku_{id, ep}`.
     match ← B ⟨a, msk • g₁, st, rep⟩ with
     | .guess b => return .halt b
     | .challenge id ep req st' =>
-      if id ∈ skLog ∧ (id, ep) ∈ kuLog then return .halt false
+      if id ∈ skLog ∧ ((id, ep) ∈ kuLog ∨ revIbeIsRevoked revLog id ep = false) then
+        return .halt false
       else return .challenged id ep req st' skLog kuLog revLog
     | .extract id st' =>
       match rem with
@@ -313,10 +331,11 @@ only when the adversary has not already obtained both `sk_id` and `ku_{id, ep}`.
       | rem' + 1 =>
         revIbePhase1Loop g₁ msk a B rem' skLog kuLog ((id, ep) :: revLog) (some st') .revoked
 
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Phase 2 (post-challenge) adaptive `IND-RID-CPA` query loop for challenge `(chalId, chalEp)`.
-Enforces that the adversary can never hold both `sk_{chalId}` and `ku_{chalId, chalEp}`:
-`extract chalId` is refused if `(chalId, chalEp)` is in `kuLog`, and `keyUpdate chalId chalEp` is
-refused if `revIbeIsRevoked revLog chalId chalEp` or `chalId` is in `skLog`. -/
+Enforces revocation admissibility: `extract chalId` is refused if `(chalId, chalEp)` is in `kuLog`
+or `revIbeIsRevoked revLog chalId chalEp = false`, and `keyUpdate id ep` is refused if
+`revIbeIsRevoked revLog id ep` or (`id = chalId`, `ep = chalEp`, and `chalId` is in `skLog`). -/
 @[expose] public def revIbePhase2Loop (g₁ : G₁) (msk : F) (a : Salt)
     (chalId : Id) (chalEp : Epoch)
     (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
@@ -331,7 +350,8 @@ refused if `revIbeIsRevoked revLog chalId chalEp` or `chalId` is in `skLog`. -/
       match rem with
       | 0 => return false
       | rem' + 1 =>
-        if id = chalId ∧ (chalId, chalEp) ∈ kuLog then
+        if id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
+        then
           revIbePhase2Loop g₁ msk a chalId chalEp B rem' skLog kuLog revLog (some st')
             (.extracted none)
         else
@@ -372,6 +392,7 @@ refused if `revIbeIsRevoked revLog chalId chalEp` or `chalId` is in `skLog`. -/
     revIbePhase2Loop g₁ msk a id ep B q₂ skLog kuLog revLog (some st')
       (.challenged ⟨u, sel req + pad.2⟩)
 
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Fixed-`(msk, r, a)` ideal random-ciphertext adaptive `IND-RID-CPA` body replacing the masked
 challenge body with a fresh uniform `BitString mLen`. -/
 @[expose] public noncomputable def saltedRevIbeRandBody (g₁ : G₁)
@@ -405,6 +426,7 @@ salt `a <- Salt`, then runs `saltedRevIbeRealBody` with selector `id`. -/
     ProbOracleComp (fun _ : RevIbeDomain Salt Id Epoch G₁ Gₜ => RevIbeRange G₂ mLen) Bool :=
   saltedRevIbeSelExp pair g₁ id q₁ q₂ B
 
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Adaptive `IND$-RID-CPA` ideal random-ciphertext experiment. -/
 @[expose] public noncomputable def saltedRevIbeRandExp (g₁ : G₁) (q₁ q₂ : ℕ)
     (B : RevIbeOnline Salt Id Epoch G₁ G₂ Gₜ State Req mLen) :
@@ -432,6 +454,7 @@ variable [DecidableEq Salt] [Fintype Id] [Fintype Epoch]
     (A : RevIbeAdversary Salt Id Epoch G₁ G₂ Gₜ State (BitString mLen) mLen S) : Game :=
   airomGame (saltedRevIbeRealExp pair g₁ q₁ q₂) A
 
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- The `AI-ROM` adaptive `IND$-RID-CPA` ideal random-ciphertext game. -/
 @[expose] public noncomputable def saltedRevIbeRandGame {S : ℕ}
     (g₁ : G₁) (q₁ q₂ : ℕ)
@@ -447,6 +470,8 @@ variable [DecidableEq Salt] [Fintype Id] [Fintype Epoch]
 
 end Games
 
+end Experiments
+
 /-! ### Query Bounds -/
 
 /-- Total adversary random-oracle query budget across `q1 + 1` Phase 1 rounds and `q2 + 1` Phase 2
@@ -458,8 +483,6 @@ public abbrev revIbeAdvQueries (q₁ q₂ T : ℕ) : ℕ :=
 key-update, and challenge encryption queries). -/
 public abbrev revIbeExpQueries (q₁ q₂ T : ℕ) : ℕ :=
   (q₁ + q₂ + 2) * (T + 1) + 3
-
-end Experiments
 
 section QueryBounds
 
@@ -483,7 +506,9 @@ private theorem isQueryBounded_revIbePhase1Loop {T : ℕ} (g₁ : G₁) (msk : F
     refine ((hB _).bind (m := 1) fun act => ?_).mono (by simp)
     cases act with
     | guess _ => exact .pure _ 1
-    | challenge _ _ _ _ => dsimp only; split_ifs <;> exact .pure _ 1
+    | challenge _ _ _ _ =>
+      dsimp only
+      split_ifs <;> exact .pure _ 1
     | extract _ _ => exact .pure _ 1
     | keyUpdate _ _ _ => exact .pure _ 1
     | revoke _ _ _ => exact .pure _ 1
@@ -493,7 +518,9 @@ private theorem isQueryBounded_revIbePhase1Loop {T : ℕ} (g₁ : G₁) (msk : F
     refine ((hB _).bind (m := 1 + (rem' + 1) * (T + 1)) fun act => ?_).mono heq.le
     cases act with
     | guess _ => exact .pure _ _
-    | challenge _ _ _ _ => dsimp only; split_ifs <;> exact .pure _ _
+    | challenge _ _ _ _ =>
+      dsimp only
+      split_ifs <;> exact .pure _ _
     | extract id st' =>
       exact (IsQueryBounded.query (spec := fun _ : RevIbeDomain Salt Id Epoch G₁ Gₜ =>
         RevIbeRange G₂ mLen) (a, RevIbeTag.idHash id)).bind fun _ =>
@@ -562,7 +589,8 @@ private theorem isQueryBounded_saltedRevIbeRealBody {T : ℕ}
       (revIbeExpQueries q₁ q₂ T) := by
   unfold saltedRevIbeRealBody
   have heq : (q₁ + 1) * (T + 1) + (3 + (q₂ + 1) * (T + 1)) = revIbeExpQueries q₁ q₂ T := by
-    dsimp only [revIbeExpQueries]; ring
+    dsimp only [revIbeExpQueries]
+    ring
   refine ((isQueryBounded_revIbePhase1Loop g₁ msk a hB q₁ [] [] [] none .init).bind
       (m := 3 + (q₂ + 1) * (T + 1)) fun out => ?_).mono heq.le
   cases out with
@@ -614,7 +642,8 @@ public theorem isQueryBounded_saltedRevIbeRandExp {T : ℕ} (g₁ : G₁) (q₁ 
   unfold saltedRevIbeRandExp saltedRevIbeRandBody
   have hle : (q₁ + 1) * (T + 1) + (q₂ + 1) * (T + 1) ≤ revIbeExpQueries q₁ q₂ T := by
     have heq : (q₁ + 1) * (T + 1) + (q₂ + 1) * (T + 1) = (q₁ + q₂ + 2) * (T + 1) := by ring
-    dsimp only [revIbeExpQueries]; omega
+    dsimp only [revIbeExpQueries]
+    omega
   exact ((IsQueryBounded.sample ($ᵗ Fˣ)).bind (m := revIbeExpQueries q₁ q₂ T) fun (msk : Fˣ) =>
     ((IsQueryBounded.sample ($ᵗ Fˣ)).bind (m := revIbeExpQueries q₁ q₂ T) fun (r : Fˣ) =>
       ((IsQueryBounded.sample ($ᵗ Salt)).bind (m := revIbeExpQueries q₁ q₂ T) fun (a : Salt) =>

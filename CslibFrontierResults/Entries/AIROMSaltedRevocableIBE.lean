@@ -107,9 +107,11 @@ register_result "airom-salted-revocable-ibe-asymptotic" where
   ]
   review := .recorded
   scope := "Sharp Filter.Eventually Negligible AI-ROM lifts for adaptive IND-RID-CPA \
-    Real-vs-Random and Left-vs-Right security at the single balanced budget revIbeBalancedBudget, \
-    requiring no redundant 2 ^ n <= |Salt n| assumption (tracking issue #25914). Closed T = 1 \
-    concrete and asymptotic non-vacuity witnesses are checked in Asymptotic.lean."
+    Real-vs-Random and Left-vs-Right security via AIROM.negligible_of_airom_poly along the \
+    polynomial-factor budget family P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * \
+    revIbeExpQueries (q1 n) (q2 n) (T n), requiring no redundant 2 ^ n <= |Salt n| assumption \
+    (tracking issue #25914). Closed T = 1 concrete and asymptotic non-vacuity witnesses are \
+    checked in Asymptotic.lean."
 
 register_result "airom-salted-revocable-ibe-separation" where
   title := "Unsalted Revocable IBE preprocessing break and concrete salted separation"

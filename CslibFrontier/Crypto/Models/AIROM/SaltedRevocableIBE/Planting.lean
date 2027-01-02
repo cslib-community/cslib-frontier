@@ -31,21 +31,6 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [AddCommGroup Gₜ] [Module F Gₜ]
   [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
 
-private theorem tsum_move_right2 {α β γ : Type} (f : α → β → γ → ℝ≥0∞) :
-    (∑' a, ∑' b, ∑' c, f a b c) = ∑' b, ∑' c, ∑' a, f a b c := by
-  rw [tsum_comm]
-  exact tsum_congr fun _ => tsum_comm
-
-private theorem tsum_move_right4 {α β γ δ ε : Type} (f : α → β → γ → δ → ε → ℝ≥0∞) :
-    (∑' a, ∑' b, ∑' c, ∑' d, ∑' e, f a b c d e) =
-    ∑' b, ∑' c, ∑' d, ∑' e, ∑' a, f a b c d e := by
-  rw [tsum_comm]
-  refine tsum_congr fun _ => ?_
-  rw [tsum_comm]
-  refine tsum_congr fun _ => ?_
-  rw [tsum_comm]
-  exact tsum_congr fun _ => tsum_comm
-
 /-- For any fixed base oracle `H0`, averaging `revIbeIdealHitBody` over uniform `(tId, tEp)` is
 bounded by the sum over `(mode, targetIdx, padIdx)` and uniform `(c, tId, tEp)` of
 `revIbeBdhSim` outputting the BDH target `(msk * r * c) * pair g1 g2`. -/
@@ -70,6 +55,9 @@ public theorem tsum_patchGrp_idealHit_le_bdhSim [Fintype F]
               (some ((msk * r * c) • pair g₁ g₂)) := by
   classical
   intro Q
+  have move2 {α β γ : Type} (f : α → β → γ → ℝ≥0∞) :
+      (∑' a, ∑' b, ∑' c, f a b c) = ∑' b, ∑' c, ∑' a, f a b c :=
+    tsum_comm.trans (tsum_congr fun _ => tsum_comm)
   have hstep1 :
       (∑' tId : Id → F, uniformOracle Id F tId *
         ∑' tEp : Id × Epoch → F, uniformOracle (Id × Epoch) F tEp *
@@ -94,8 +82,10 @@ public theorem tsum_patchGrp_idealHit_le_bdhSim [Fintype F]
         (trackExec_hit_split_modes pair g₁ g₂ msk r a H0 tId tEp q₁ q₂ hB) zero_le) zero_le).trans
         (le_of_eq ?_)
     simp_rw [← ENNReal.tsum_mul_left]
-    rw [tsum_congr fun tId => tsum_move_right4 (f := fun tEp mode targetIdx padIdx x₀ => _),
-      tsum_move_right4]
+    rw [tsum_congr fun tId => (move2 (f := fun tEp mode targetIdx => _)).trans
+        (tsum_congr fun _ => tsum_congr fun _ => move2 _),
+      (move2 (f := fun tId mode targetIdx => _)).trans
+        (tsum_congr fun _ => tsum_congr fun _ => move2 _)]
     convert rfl
     split_ifs <;> rfl
   refine hstep1.trans (tsum_le_tsum fun mode => tsum_le_tsum fun targetIdx =>
@@ -118,7 +108,7 @@ public theorem tsum_patchGrp_idealHit_le_bdhSim [Fintype F]
     simp_rw [eval_bdhSim_eq_tsum_tagged, ← ENNReal.tsum_mul_left]
     rw [tsum_comm]
     refine tsum_congr fun c => ?_
-    exact tsum_move_right2 _
+    exact move2 _
 
 private theorem bdhSim_eval_rhs_eq [Fintype F] [Fintype Salt] [Fintype Id] [Fintype Epoch]
     [Fintype G₁] [DecidableEq G₁] [Fintype G₂] [Fintype Gₜ] [DecidableEq Gₜ]
@@ -173,6 +163,9 @@ private theorem bdhSim_eval_rhs_eq [Fintype F] [Fintype Salt] [Fintype Id] [Fint
     · simp [ProbComp.eval_pure]
     · intro w hw
       simp [ProbComp.eval_pure, PMF.pure_apply, hw]
+  have move2 {α β γ : Type} (f : α → β → γ → ℝ≥0∞) :
+      (∑' a, ∑' b, ∑' c, f a b c) = ∑' b, ∑' c, ∑' a, f a b c :=
+    tsum_comm.trans (tsum_congr fun _ => tsum_comm)
   rw [PMF.bind_comm]
   simp only [PMF.bind_apply, PMF.uniformOfFintype_apply]
   simp_rw [hdec]
@@ -182,8 +175,8 @@ private theorem bdhSim_eval_rhs_eq [Fintype F] [Fintype Salt] [Fintype Id] [Fint
   simp_rw [← ENNReal.tsum_mul_left]
   rw [tsum_comm]
   refine tsum_congr fun mode => ?_
-  rw [tsum_congr fun c => tsum_congr fun tId => tsum_move_right2 _,
-    tsum_congr fun c => tsum_move_right2 _, tsum_move_right2 _]
+  rw [tsum_congr fun c => tsum_congr fun tId => move2 _,
+    tsum_congr fun c => move2 _, move2 _]
   refine tsum_congr fun targetIdx => tsum_congr fun padIdx => tsum_congr fun c =>
     tsum_congr fun tId => tsum_congr fun tEp => by ring
 

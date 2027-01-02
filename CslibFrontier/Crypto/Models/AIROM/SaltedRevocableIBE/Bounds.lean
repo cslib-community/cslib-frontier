@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.BFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.TargetGame
+import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.BFROM
 
 /-!
 # Auxiliary-Input Random Oracle Bounds for Salted Revocable IBE
@@ -75,16 +76,6 @@ public theorem saltedRevIbeBDHGame_congr_empty {P₁ P₂ : ℕ}
   · simp only [O₁.toPMF_of_fixed_eq_empty h₁, O₂.toPMF_of_fixed_eq_empty h₂]
   · rfl
 
-private theorem airomGame_zero_advice_eq_bfromGame_zero {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) (O : BitFixingOracle D R 0) :
-    airomGame exp A = bfromGame O exp (A.online Fin.elim0) := by
-  have hfixed : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
-  simp only [airomGame, bfromGame, evalAgainstOracle, O.toPMF_of_fixed_eq_empty hfixed]
-  refine congrArg (PMF.bind _) (funext fun H => ?_)
-  rw [Subsingleton.elim (A.preprocess H) Fin.elim0]
-
 /-! ### Unconditional `T = 0` `(S, 0)`-`AI-ROM` Bounds -/
 
 /-- **Unconditional `(S, 0)`-`AI-ROM` Real-vs-Random Bound.** For any `1 <= P` and `0 < slack`,
@@ -131,19 +122,6 @@ public theorem airom_saltedRevIbe_lr_zero_le {S P : ℕ}
     A hA hP hslack (fun O σ =>
       bfrom_saltedRevIbe_lr_zero_le O pair g₁ q₁ q₂ (hA.online_bounded σ))
 
-omit [Nonempty Salt] [DecidableEq Salt] in
-private theorem airom_pure_zero_eq_of_bfrom_le {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (exp₁ exp₂ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) (O₀ : BitFixingOracle D R 0)
-    (hle : (Game.advantage (bfromGame O₀ exp₁ (A.online Fin.elim0))
-      (bfromGame O₀ exp₂ (A.online Fin.elim0)) : ℝ) ≤ (0 : ℕ) / (Fintype.card Salt : ℝ)) :
-    (Game.advantage (airomGame exp₁ A) (airomGame exp₂ A) : ℝ) = 0 := by
-  rw [← airomGame_zero_advice_eq_bfromGame_zero _ A O₀,
-    ← airomGame_zero_advice_eq_bfromGame_zero _ A O₀] at hle
-  simp only [Nat.cast_zero, zero_div] at hle
-  exact le_antisymm hle (NNReal.coe_nonneg _)
-
 /-- **Exact Pure-ROM (`S = 0, T = 0`) Real-vs-Random Identity.** With zero advice and zero RO
 queries, Real-vs-Random advantage is identically `0`. -/
 public theorem airom_saltedRevIbe_real_rand_pure_zero_eq
@@ -152,10 +130,14 @@ public theorem airom_saltedRevIbe_real_rand_pure_zero_eq
     (hA : A.IsQueryBounded 0) :
     (Game.advantage
       (saltedRevIbeRealGame (F := F) pair g₁ q₁ q₂ A)
-      (saltedRevIbeRandGame (F := F) g₁ q₁ q₂ A) : ℝ) = 0 :=
-  airom_pure_zero_eq_of_bfrom_le (Salt := Salt) _ _ A
-    ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩
-    (bfrom_saltedRevIbe_real_rand_zero_le _ pair g₁ q₁ q₂ (hA.online_bounded Fin.elim0))
+      (saltedRevIbeRandGame (F := F) g₁ q₁ q₂ A) : ℝ) = 0 := by
+  let v₀ : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen := fun _ => (0, fun _ => false)
+  have hle := bfrom_saltedRevIbe_real_rand_zero_le (⟨∅, Nat.zero_le 0, v₀⟩ : BitFixingOracle _ _ 0)
+    pair g₁ q₁ q₂ (hA.online_bounded Fin.elim0)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0] at hle
+  simp only [Nat.cast_zero, zero_div] at hle
+  exact le_antisymm hle (NNReal.coe_nonneg _)
 
 /-- **Exact Pure-ROM (`S = 0, T = 0`) Left-vs-Right Identity.** With zero advice and zero RO
 queries, Left-vs-Right advantage is identically `0`. -/
@@ -166,10 +148,14 @@ public theorem airom_saltedRevIbe_lr_pure_zero_eq
     (hA : A.IsQueryBounded 0) :
     (Game.advantage
       (saltedRevIbeLRGame (F := F) pair g₁ q₁ q₂ false A)
-      (saltedRevIbeLRGame (F := F) pair g₁ q₁ q₂ true A) : ℝ) = 0 :=
-  airom_pure_zero_eq_of_bfrom_le (Salt := Salt) _ _ A
-    ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩
-    (bfrom_saltedRevIbe_lr_zero_le _ pair g₁ q₁ q₂ (hA.online_bounded Fin.elim0))
+      (saltedRevIbeLRGame (F := F) pair g₁ q₁ q₂ true A) : ℝ) = 0 := by
+  let v₀ : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen := fun _ => (0, fun _ => false)
+  have hle := bfrom_saltedRevIbe_lr_zero_le (⟨∅, Nat.zero_le 0, v₀⟩ : BitFixingOracle _ _ 0)
+    pair g₁ q₁ q₂ (hA.online_bounded Fin.elim0)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0,
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ Fin.elim0] at hle
+  simp only [Nat.cast_zero, zero_div] at hle
+  exact le_antisymm hle (NNReal.coe_nonneg _)
 
 /-! ### Conditional `(S, T)`-`AI-ROM` BDH Reduction Steps -/
 
@@ -255,10 +241,13 @@ public theorem airom_saltedRevIbe_real_rand_pure_le_of_bdh_le {T : ℕ}
       (saltedRevIbeRealGame (F := F) pair g₁ q₁ q₂ A)
       (saltedRevIbeRandGame (F := F) g₁ q₁ q₂ A) : ℝ) ≤
       ((2 * (revIbeAdvQueries q₁ q₂ T + 1) * revIbeAdvQueries q₁ q₂ T : ℕ) : ℝ) * epsBdh := by
-  have hbf := bfrom_saltedRevIbe_real_rand_le_of_bdh_le O pair g₁ g₂ hg₂ q₁ q₂
+  rcases O with ⟨f, hc, v⟩
+  have hf : f = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hc)
+  subst hf
+  have hbf := bfrom_saltedRevIbe_real_rand_le_of_bdh_le ⟨∅, hc, v⟩ pair g₁ g₂ hg₂ q₁ q₂
     (hA.online_bounded Fin.elim0) hBdh
-  rw [← airomGame_zero_advice_eq_bfromGame_zero _ A O,
-    ← airomGame_zero_advice_eq_bfromGame_zero _ A O] at hbf
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v Fin.elim0,
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v Fin.elim0] at hbf
   unfold saltedRevIbeRealGame saltedRevIbeRandGame
   simpa only [Nat.cast_zero, zero_div, zero_add] using hbf
 
@@ -278,10 +267,13 @@ public theorem airom_saltedRevIbe_lr_pure_le_of_bdh_le {T : ℕ}
       (saltedRevIbeLRGame (F := F) pair g₁ q₁ q₂ false A)
       (saltedRevIbeLRGame (F := F) pair g₁ q₁ q₂ true A) : ℝ) ≤
       ((4 * (revIbeAdvQueries q₁ q₂ T + 1) * revIbeAdvQueries q₁ q₂ T : ℕ) : ℝ) * epsBdh := by
-  have hbf := bfrom_saltedRevIbe_lr_le_of_bdh_le O pair g₁ g₂ hg₂ q₁ q₂
+  rcases O with ⟨f, hc, v⟩
+  have hf : f = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hc)
+  subst hf
+  have hbf := bfrom_saltedRevIbe_lr_le_of_bdh_le ⟨∅, hc, v⟩ pair g₁ g₂ hg₂ q₁ q₂
     (hA.online_bounded Fin.elim0) hBdh
-  rw [← airomGame_zero_advice_eq_bfromGame_zero _ A O,
-    ← airomGame_zero_advice_eq_bfromGame_zero _ A O] at hbf
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v Fin.elim0,
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v Fin.elim0] at hbf
   unfold saltedRevIbeLRGame
   simpa only [Nat.cast_zero, zero_div, zero_add] using hbf
 

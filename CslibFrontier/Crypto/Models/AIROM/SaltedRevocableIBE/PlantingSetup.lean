@@ -8,19 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.TargetGame
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRevocableIBE.Reprogram
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Fresh-Salt Group Factorization and Passive Tracker Definitions for Salted Revocable IBE
 
-Internal proof module supplying the algebraic and stateful-oracle setup for the adaptive BDH
-planting reduction:
+Internal proof module supplying the algebraic factorization and passive tracker definitions for the
+adaptive BDH planting reduction:
 
-* `revIbePatchGrpRaw`, `revIbePatchGrp`, and `toPMF_eq_bind_patchGrp`: factor a fresh salt `a`
-  of `O.toPMF` into independent `(H0, tId, tEp)` tables when `k |-> k * g2` is bijective.
-* `uniformOracle_bind_update`: single-point resampling invariance of `uniformOracle`.
-* `eval_runState_le_of_good`: deterministic stateful-oracle projection inequality on good traces.
+* `revIbePatchGrpRaw`, `revIbePatchGrp`, `toPMF_eq_bind_patchGrpRaw`, and `toPMF_eq_bind_patchGrp`:
+  factor a fresh salt `a` of `O.toPMF` into independent `(H0, tId, tEp)` tables via
+  `BitFixingOracle.toPMF_bind_bind_extend` when `k |-> k * g2` is bijective.
 * `RevIbeTrackState`, `RevIbeTrackState.toPlant`, `revIbeTrackStep`, `revIbeTrackOracle`,
   `revIbeTrackPhase1`, `revIbeTrackPhase2`, `revIbeTrackExec`: passive tracker definitions.
 -/
@@ -30,7 +28,7 @@ namespace Cslib.Crypto.AIROM.SaltedRevocableIBE.Internal
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal NNReal Probability
 
-/-! ### Fresh-Salt Group-Table Factorization and Uniform Resampling -/
+/-! ### Fresh-Salt Group-Table Factorization -/
 
 section PatchGrp
 
@@ -59,57 +57,44 @@ section PatchGrp
     RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen :=
   revIbePatchGrpRaw a H0 (fun id => tId id • g₂) (fun p => tEp p • g₂)
 
-private def revIbeSwapGrpEquiv {Salt Id Epoch G₁ G₂ Gₜ : Type} {mLen : ℕ} [DecidableEq Salt]
-    (a : Salt) :
-    ((RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) × (Id → G₂) × (Id × Epoch → G₂)) ≃
-    ((RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) × (Id → G₂) × (Id × Epoch → G₂)) where
-  toFun := fun (H0, gId, gEp) =>
-    (revIbePatchGrpRaw a H0 gId gEp,
-      fun id => (H0 (a, .idHash id)).1,
-      fun p => (H0 (a, .epHash p.1 p.2)).1)
-  invFun := fun (H0, gId, gEp) =>
-    (revIbePatchGrpRaw a H0 gId gEp,
-      fun id => (H0 (a, .idHash id)).1,
-      fun p => (H0 (a, .epHash p.1 p.2)).1)
-  left_inv := by
-    rintro ⟨H0, gId, gEp⟩
-    refine Prod.ext (funext fun ⟨a', tag⟩ => ?_)
-      (Prod.ext (funext fun _ => ?_) (funext fun _ => ?_))
-    · by_cases h : a' = a
-      · subst h
-        cases tag <;> simp [revIbePatchGrpRaw]
-      · simp [revIbePatchGrpRaw, h]
-    · simp [revIbePatchGrpRaw]
-    · simp [revIbePatchGrpRaw]
-  right_inv := by
-    rintro ⟨H0, gId, gEp⟩
-    refine Prod.ext (funext fun ⟨a', tag⟩ => ?_)
-      (Prod.ext (funext fun _ => ?_) (funext fun _ => ?_))
-    · by_cases h : a' = a
-      · subst h
-        cases tag <;> simp [revIbePatchGrpRaw]
-      · simp [revIbePatchGrpRaw, h]
-    · simp [revIbePatchGrpRaw]
-    · simp [revIbePatchGrpRaw]
-
-private theorem toPMF_patchGrpRaw_eq {Salt Id Epoch G₁ G₂ Gₜ : Type} {mLen P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [Fintype Id] [DecidableEq Id]
-    [Fintype Epoch] [DecidableEq Epoch] [Fintype G₁] [DecidableEq G₁]
-    [Fintype G₂] [Nonempty G₂] [Fintype Gₜ] [DecidableEq Gₜ]
-    (O : BitFixingOracle (RevIbeDomain Salt Id Epoch G₁ Gₜ) (RevIbeRange G₂ mLen) P)
-    (a : Salt) (hfresh : ∀ tag, (a, tag) ∉ O.fixed)
+private theorem revIbePatchGrpRaw_extend {Salt Id Epoch G₁ G₂ Gₜ : Type} {mLen : ℕ}
+    [DecidableEq Salt] (a : Salt)
     (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
-    (gId : Id → G₂) (gEp : Id × Epoch → G₂) :
-    O.toPMF (revIbePatchGrpRaw a H0 gId gEp) = O.toPMF H0 := by
-  rw [O.toPMF_eq_pi, Probability.PMF.pi_apply, Probability.PMF.pi_apply]
-  refine Finset.prod_congr rfl fun ⟨a', tag⟩ _ => ?_
-  by_cases hmem : (a', tag) ∈ O.fixed
-  · have hne : a' ≠ a := fun h => hfresh tag (h ▸ hmem)
-    simp [hmem, revIbePatchGrpRaw, hne]
-  · simp [hmem, PMF.uniformOfFintype_apply]
+    (f : Id ⊕ (Id × Epoch) → RevIbeRange G₂ mLen) (gId : Id → G₂) (gEp : Id × Epoch → G₂) :
+    revIbePatchGrpRaw a (Function.extend
+        (Sum.elim (fun id => (a, RevIbeTag.idHash id)) (fun p => (a, RevIbeTag.epHash p.1 p.2)))
+        f H0) gId gEp =
+      Function.extend
+        (Sum.elim (fun id => (a, RevIbeTag.idHash id)) (fun p => (a, RevIbeTag.epHash p.1 p.2)))
+        (fun r => (Sum.elim gId gEp r, (f r).2)) H0 := by
+  let e : Id ⊕ (Id × Epoch) → RevIbeDomain Salt Id Epoch G₁ Gₜ :=
+    Sum.elim (fun id => (a, .idHash id)) (fun p => (a, .epHash p.1 p.2))
+  change revIbePatchGrpRaw a (Function.extend e f H0) gId gEp =
+    Function.extend e (fun r => (Sum.elim gId gEp r, (f r).2)) H0
+  have he : Function.Injective e := by rintro (_ | ⟨_, _⟩) (_ | ⟨_, _⟩) h <;> simp_all [e]
+  funext ⟨a', tag⟩
+  by_cases ha : a' = a
+  · subst ha
+    cases tag with
+    | idHash id =>
+      simp only [revIbePatchGrpRaw, ↓reduceIte]
+      exact (congrArg (Prod.mk _) (congrArg Prod.snd (he.extend_apply f H0 (.inl id)))).trans
+        (he.extend_apply (fun r => (Sum.elim gId gEp r, (f r).2)) H0 (.inl id)).symm
+    | epHash id ep =>
+      simp only [revIbePatchGrpRaw, ↓reduceIte]
+      exact (congrArg (Prod.mk _)
+        (congrArg Prod.snd (he.extend_apply f H0 (.inr (id, ep))))).trans
+          (he.extend_apply (fun r => (Sum.elim gId gEp r, (f r).2)) H0 (.inr (id, ep))).symm
+    | padHash id ep u k =>
+      have hnot : ¬ ∃ r, e r = (a', .padHash id ep u k) := by
+        rintro ⟨_ | ⟨_, _⟩, h⟩ <;> simp [e] at h
+      simp only [revIbePatchGrpRaw, ↓reduceIte, Function.extend_apply' _ _ _ hnot]
+  · have hnot : ¬ ∃ r, e r = (a', tag) := by
+      rintro ⟨_ | ⟨_, _⟩, h⟩ <;> exact ha (Prod.mk.inj h).1.symm
+    simp only [revIbePatchGrpRaw, ha, ↓reduceIte, Function.extend_apply' _ _ _ hnot]
 
 /-- Resampling the `G2` outputs of `.idHash` and `.epHash` on a fresh salt `a` preserves
-`O.toPMF`. -/
+`O.toPMF`, derived from `BitFixingOracle.toPMF_bind_bind_extend`. -/
 public theorem toPMF_eq_bind_patchGrpRaw {Salt Id Epoch G₁ G₂ Gₜ : Type} {mLen P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype Id] [DecidableEq Id]
     [Fintype Epoch] [DecidableEq Epoch] [Fintype G₁] [DecidableEq G₁]
@@ -121,59 +106,58 @@ public theorem toPMF_eq_bind_patchGrpRaw {Salt Id Epoch G₁ G₂ Gₜ : Type} {
       (uniformOracle (Id × Epoch) G₂).bind fun gEp =>
         PMF.pure (revIbePatchGrpRaw a H0 gId gEp) := by
   classical
-  ext H
-  simp only [PMF.bind_apply, PMF.pure_apply, uniformOracle, PMF.uniformOfFintype_apply]
+  let e : Id ⊕ (Id × Epoch) → RevIbeDomain Salt Id Epoch G₁ Gₜ :=
+    Sum.elim (fun id => (a, .idHash id)) (fun p => (a, .epHash p.1 p.2))
+  have he : Function.Injective e := by rintro (_ | ⟨_, _⟩) (_ | ⟨_, _⟩) h <;> simp_all [e]
+  have hfree : ∀ r, e r ∉ O.fixed := by rintro (_ | ⟨_, _⟩) <;> exact hfresh _
   symm
-  simp_rw [← ENNReal.tsum_mul_left]
-  trans (∑' z : (RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) ×
-      (Id → G₂) × (Id × Epoch → G₂),
-      O.toPMF z.1 * ((Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹ *
-        ((Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹ *
-          if H = revIbePatchGrpRaw a z.1 z.2.1 z.2.2 then 1 else 0)))
-  · symm
-    rw [tsum_prod' (α := ℝ≥0∞)]
-    refine tsum_congr fun H0 => ?_
-    dsimp only
-    convert tsum_prod' (α := ℝ≥0∞) (f := fun p : (Id → G₂) × (Id × Epoch → G₂) =>
-      O.toPMF H0 * ((Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹ *
-        ((Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹ *
-          if H = revIbePatchGrpRaw a H0 p.1 p.2 then 1 else 0)))
-  rw [← (revIbeSwapGrpEquiv (G₁ := G₁) (Gₜ := Gₜ) (mLen := mLen) a).tsum_eq]
-  trans (∑' z : (RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) ×
-      (Id → G₂) × (Id × Epoch → G₂),
-      if z.1 = H then
-        O.toPMF H * ((Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹ *
-          (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹)
-      else 0)
-  · refine tsum_congr fun ⟨H0, gId, gEp⟩ => ?_
-    have hinv : revIbePatchGrpRaw a (revIbePatchGrpRaw a H0 gId gEp)
-        (fun id => (H0 (a, .idHash id)).1) (fun p => (H0 (a, .epHash p.1 p.2)).1) = H0 :=
-      congrArg Prod.fst ((revIbeSwapGrpEquiv a).left_inv (H0, gId, gEp))
-    dsimp only [revIbeSwapGrpEquiv, Equiv.coe_fn_mk]
-    rw [toPMF_patchGrpRaw_eq O a hfresh]
-    by_cases hH : H0 = H
-    · subst hH
-      simp [hinv]
-    · simp [hinv, hH, Ne.symm hH]
-  · rw [tsum_prod', tsum_eq_single H]
-    · simp only [↓reduceIte, tsum_fintype, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        Fintype.card_prod, Nat.cast_mul]
-      have h1 : (Fintype.card (Id → G₂) : ℝ≥0∞) * (Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹ = 1 :=
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _)
-      have h2 : (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞) *
-          (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹ = 1 :=
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _)
-      calc ((Fintype.card (Id → G₂) : ℝ≥0∞) * (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)) *
-            (O.toPMF H * ((Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹ *
-              (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹))
-          = O.toPMF H * ((Fintype.card (Id → G₂) : ℝ≥0∞) * (Fintype.card (Id → G₂) : ℝ≥0∞)⁻¹) *
-              ((Fintype.card (Id × Epoch → G₂) : ℝ≥0∞) *
-                (Fintype.card (Id × Epoch → G₂) : ℝ≥0∞)⁻¹) := by ring
-        _ = O.toPMF H := by rw [h1, h2, mul_one, mul_one]
-    · intro H0 hne
-      simp [hne]
+  rw [← O.toPMF_bind_bind_extend he hfree]
+  have hinner (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen) :
+      ((uniformOracle (Id ⊕ (Id × Epoch)) (RevIbeRange G₂ mLen)).bind fun f =>
+        (uniformOracle Id G₂).bind fun gId =>
+        (uniformOracle (Id × Epoch) G₂).bind fun gEp =>
+          PMF.pure (revIbePatchGrpRaw a (Function.extend e f H0) gId gEp)) =
+      (uniformOracle (Id ⊕ (Id × Epoch)) (RevIbeRange G₂ mLen)).bind fun f' =>
+        PMF.pure (Function.extend e f' H0) := by
+    simp_rw [show ∀ f gId gEp, revIbePatchGrpRaw a (Function.extend e f H0) gId gEp =
+        Function.extend e (fun r => (Sum.elim gId gEp r, (f r).2)) H0 from
+      revIbePatchGrpRaw_extend a H0]
+    let φ₁ : (Id ⊕ (Id × Epoch) → RevIbeRange G₂ mLen) ≃
+        (Id ⊕ (Id × Epoch) → G₂) × (Id ⊕ (Id × Epoch) → BitString mLen) :=
+      ⟨fun f => (fun r => (f r).1, fun r => (f r).2), fun p r => (p.1 r, p.2 r),
+        fun _ => rfl, fun _ => rfl⟩
+    let φ₃ : (Id ⊕ (Id × Epoch) → BitString mLen) × (Id ⊕ (Id × Epoch) → G₂) ≃
+        (Id ⊕ (Id × Epoch) → RevIbeRange G₂ mLen) :=
+      ⟨fun p r => (p.2 r, p.1 r), fun f => (fun r => (f r).2, fun r => (f r).1),
+        fun _ => rfl, fun _ => rfl⟩
+    have hsplit : ∀ f : Id ⊕ (Id × Epoch) → RevIbeRange G₂ mLen,
+        ((uniformOracle Id G₂).bind fun gId =>
+          (uniformOracle (Id × Epoch) G₂).bind fun gEp =>
+            PMF.pure (Function.extend e (fun r => (Sum.elim gId gEp r, (f r).2)) H0)) =
+        (uniformOracle (Id ⊕ (Id × Epoch)) G₂).bind fun g =>
+          PMF.pure (Function.extend e (fun r => (g r, (f r).2)) H0) := fun f =>
+      Probability.PMF.uniformOfFintype_bind_bind_equiv
+        (Equiv.sumArrowEquivProdArrow Id (Id × Epoch) G₂).symm
+        (fun g => PMF.pure (Function.extend e (fun r => (g r, (f r).2)) H0))
+    simp_rw [hsplit]
+    have hdrop :
+        ((uniformOracle (Id ⊕ (Id × Epoch)) (RevIbeRange G₂ mLen)).bind fun f =>
+          (uniformOracle (Id ⊕ (Id × Epoch)) G₂).bind fun g =>
+            PMF.pure (Function.extend e (fun r => (g r, (f r).2)) H0)) =
+        (uniformOracle (Id ⊕ (Id × Epoch)) (BitString mLen)).bind fun b =>
+          (uniformOracle (Id ⊕ (Id × Epoch)) G₂).bind fun g =>
+            PMF.pure (Function.extend e (fun r => (g r, b r)) H0) := by
+      simp only [uniformOracle]
+      rw [← Probability.PMF.uniformOfFintype_prod_map_snd
+          (α := Id ⊕ (Id × Epoch) → G₂) (β := Id ⊕ (Id × Epoch) → BitString mLen),
+        ← Probability.PMF.uniformOfFintype_map_equiv φ₁, PMF.map_comp, PMF.bind_map]
+      rfl
+    rw [hdrop]
+    simpa only [uniformOracle, φ₃, Equiv.coe_fn_mk] using
+      Probability.PMF.uniformOfFintype_bind_bind_equiv φ₃
+        (fun f' => PMF.pure (Function.extend e f' H0))
+  simp_rw [hinner]
+  exact (O.toPMF_bind_bind_extend he hfree PMF.pure).trans (PMF.bind_pure O.toPMF)
 
 /-- On any fresh salt `a`, `O.toPMF` factors as drawing `H0 <- O.toPMF` and independent uniform
 scalar tables `tId : Id -> F`, `tEp : Id x Epoch -> F`, then patching salt `a`'s `.idHash` and
@@ -207,155 +191,7 @@ public theorem toPMF_eq_bind_patchGrp {F Salt Id Epoch G₁ G₂ Gₜ : Type} {m
   simp only [PMF.bind_map, revIbePatchGrp]
   rfl
 
-/-- Resampling a single coordinate `k0` of `uniformOracle K F` with an independent uniform draw
-`c <- F` preserves `uniformOracle K F`. -/
-public theorem uniformOracle_bind_update {K F : Type} [Fintype K] [DecidableEq K]
-    [Fintype F] [Nonempty F] (k₀ : K) :
-    (PMF.uniformOfFintype F).bind (fun c =>
-      (uniformOracle K F).map (fun t => Function.update t k₀ c)) = uniformOracle K F := by
-  classical
-  let sw : (F × (K → F)) ≃ (F × (K → F)) :=
-    { toFun := fun (c, t) => (t k₀, Function.update t k₀ c)
-      invFun := fun (c, t) => (t k₀, Function.update t k₀ c)
-      left_inv := fun ⟨c, t⟩ => Prod.ext (by simp) (funext fun x => by
-        by_cases hx : x = k₀ <;> simp [Function.update, hx])
-      right_inv := fun ⟨c, t⟩ => Prod.ext (by simp) (funext fun x => by
-        by_cases hx : x = k₀ <;> simp [Function.update, hx]) }
-  ext t'
-  simp only [PMF.bind_apply, PMF.map_apply, uniformOracle, PMF.uniformOfFintype_apply]
-  simp_rw [← ENNReal.tsum_mul_left]
-  trans (∑' p : F × (K → F), (Fintype.card F : ℝ≥0∞)⁻¹ *
-      if t' = Function.update p.2 k₀ p.1 then (Fintype.card (K → F) : ℝ≥0∞)⁻¹ else 0)
-  · symm
-    exact tsum_prod'
-  rw [← sw.tsum_eq]
-  trans (∑' p : F × (K → F), if p.2 = t' then
-      (Fintype.card F : ℝ≥0∞)⁻¹ * (Fintype.card (K → F) : ℝ≥0∞)⁻¹ else 0)
-  · refine tsum_congr fun ⟨c, t⟩ => ?_
-    have hinv : Function.update (Function.update t k₀ c) k₀ (t k₀) = t :=
-      congrArg Prod.snd (sw.left_inv (c, t))
-    dsimp only [sw, Equiv.coe_fn_mk]
-    by_cases h : t = t'
-    · subst h
-      simp [hinv]
-    · simp [hinv, h, Ne.symm h]
-  · rw [tsum_prod', tsum_comm, tsum_eq_single t']
-    · simp only [↓reduceIte, tsum_fintype, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        ← mul_assoc]
-      have hcancel : (Fintype.card F : ℝ≥0∞) * (Fintype.card F : ℝ≥0∞)⁻¹ = 1 :=
-        ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (ENNReal.natCast_ne_top _)
-      rw [hcancel, one_mul]
-    · intro t hne
-      simp [hne]
-
 end PatchGrp
-
-/-! ### Deterministic Stateful-Oracle Projection Inequality -/
-
-section DetProjection
-
-/-- Evaluating a pure deterministic logging oracle from initial log `l` prepends `l` to the log
-from `runLog`. -/
-public theorem eval_runState_log_eq_append {Q R α : Type} (H : Q → R)
-    (l : List (Q × R)) (A : ProbOracleComp (fun _ : Q => R) α) :
-    ProbComp.eval ((A.runState fun q log => (fun r => (r, log ++ [(q, r)])) <$> pure (H q)).run l) =
-      (ProbComp.eval (A.runLog (fun x => pure (H x)))).map (fun z => (z.1, l ++ z.2)) := by
-  symm
-  rw [ProbOracleComp.runLog, eval_runState, eval_runState]
-  have h := ProbOracleComp.runWith_map_state
-    (oracle := fun q log => ProbComp.eval ((fun r => (r, log ++ [(q, r)])) <$> pure (H q)))
-    (oracle' := fun q log => ProbComp.eval ((fun r => (r, log ++ [(q, r)])) <$> pure (H q)))
-    (represent := fun log => l ++ log)
-    (fun q s => by simp [List.append_assoc]) A []
-  simpa using h
-
-/-- Backward propagation of a state predicate across a deterministic stateful oracle run. -/
-public theorem good_of_mem_support_runWith_det {Q R α σ : Type}
-    (O : Q → σ → R × σ) (Good : σ → Prop)
-    (hback : ∀ q s, Good (O q s).2 → Good s) :
-    ∀ (A : ProbOracleComp (fun _ : Q => R) α) (s : σ) (z : α × σ),
-      z ∈ (ProbOracleComp.runWith (fun q u => PMF.pure (O q u)) A s).support →
-      Good z.2 → Good s := by
-  intro A
-  induction A using ProbOracleComp.induction with
-  | pure a =>
-    intro s z hz hg
-    simp only [runWith_pure, PMF.mem_support_pure_iff] at hz
-    subst hz
-    exact hg
-  | sample_bind n cont ih =>
-    intro s z hz hg
-    rw [runWith_sample_bind, PMF.mem_support_bind_iff] at hz
-    rcases hz with ⟨u, _, hz'⟩
-    exact ih u s z hz' hg
-  | query_bind q cont ih =>
-    intro s z hz hg
-    simp only [runWith_bind, runWith_query, PMF.pure_bind] at hz
-    exact hback q s (ih (O q s).1 (O q s).2 z hz hg)
-
-/-- Expectation-level projection bound for deterministic stateful oracle handlers: if `Good`
-propagates backward across every query of `O1`, `proj` intertwines `O1` with `O2` on every query
-whose post-state is `Good`, and `P1 (a, t) <= if Good t then P2 (a, proj t) else 0`, then the
-expectation of `P1` under `O1` is bounded by the expectation of `P2` under `O2`. -/
-public theorem tsum_eval_runState_le_of_good {Q R α σ₁ σ₂ : Type}
-    (O₁ : Q → σ₁ → R × σ₁) (O₂ : Q → σ₂ → R × σ₂)
-    (Good : σ₁ → Prop) (proj : σ₁ → σ₂)
-    (hback : ∀ q s, Good (O₁ q s).2 → Good s)
-    (hagree : ∀ q s, Good (O₁ q s).2 →
-      (O₁ q s).1 = (O₂ q (proj s)).1 ∧ proj (O₁ q s).2 = (O₂ q (proj s)).2)
-    (P₁ : α × σ₁ → ℝ≥0∞) (P₂ : α × σ₂ → ℝ≥0∞)
-    (hP_good : ∀ a t, Good t → P₁ (a, t) ≤ P₂ (a, proj t))
-    (hP_bad : ∀ a t, ¬ Good t → P₁ (a, t) = 0) :
-    ∀ (A : ProbOracleComp (fun _ : Q => R) α) (s : σ₁),
-      (∑' z : α × σ₁, ProbComp.eval ((A.runState fun q u => pure (O₁ q u)).run s) z * P₁ z) ≤
-        ∑' w : α × σ₂, ProbComp.eval ((A.runState fun q u => pure (O₂ q u)).run (proj s)) w *
-          P₂ w := by
-  intro A
-  simp_rw [eval_runState, ProbComp.eval_pure]
-  induction A using ProbOracleComp.induction with
-  | pure a =>
-    intro s
-    simp only [runWith_pure, PMF.pure_apply]
-    rw [tsum_eq_single (a, s) (fun z hz => by simp [hz]),
-      tsum_eq_single (a, proj s) (fun w hw => by simp [hw])]
-    simp only [↓reduceIte, one_mul]
-    by_cases hg : Good s
-    · exact hP_good a s hg
-    · rw [hP_bad a s hg]
-      exact zero_le
-  | sample_bind n cont ih =>
-    intro s
-    simp only [runWith_sample_bind, PMF.bind_apply]
-    simp_rw [← ENNReal.tsum_mul_right, mul_assoc]
-    conv_lhs => rw [tsum_comm]
-    conv_rhs => rw [tsum_comm]
-    refine tsum_le_tsum fun u => ?_
-    simp_rw [ENNReal.tsum_mul_left]
-    exact mul_le_mul_of_nonneg_left (ih u s) zero_le
-  | query_bind q cont ih =>
-    intro s
-    simp only [runWith_bind, runWith_query, PMF.pure_bind]
-    by_cases hpost : Good (O₁ q s).2
-    · obtain ⟨hr, hs⟩ := hagree q s hpost
-      rw [← hr, ← hs]
-      exact ih (O₁ q s).1 (O₁ q s).2
-    · have hzero : ∀ z : α × σ₁,
-          ProbOracleComp.runWith (fun q u => PMF.pure (O₁ q u)) (cont (O₁ q s).1) (O₁ q s).2 z *
-            P₁ z = 0 := by
-        rintro ⟨a, t⟩
-        by_cases hmem : (a, t) ∈
-            (ProbOracleComp.runWith (fun q u => PMF.pure (O₁ q u)) (cont (O₁ q s).1)
-              (O₁ q s).2).support
-        · have hng : ¬ Good t := fun hg =>
-            hpost (good_of_mem_support_runWith_det O₁ Good hback (cont (O₁ q s).1) (O₁ q s).2
-              (a, t) hmem hg)
-          simp [hP_bad a t hng]
-        · rw [PMF.mem_support_iff, not_not] at hmem
-          simp [hmem]
-      simp [hzero]
-
-end DetProjection
 
 /-! ### Passive Tracking State, Oracle, and Loops -/
 
@@ -391,10 +227,8 @@ public structure RevIbeTrackState (Id Epoch G₁ Gₜ : Type) where
 
 variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
   [Field F]
-  [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup G₂] [Module F G₂]
-  [AddCommGroup Gₜ] [Module F Gₜ]
-  [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch] [LE Epoch] [DecidableLE Epoch]
+  [DecidableEq Salt] [DecidableEq Id] [DecidableEq Epoch]
 
 /-- Deterministic passive tracking oracle whose reply on every query `q` equals
 `revIbePatchGrp g2 a H0 tId tEp q` while recording `seen`, `roOrder`, and `padLog`. -/
@@ -417,6 +251,8 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
         | .epHash id ep =>
           (ans, if mode then tr else revIbeTrackStep (.inr (id, ep)) tr)
 
+variable [LE Epoch] [DecidableLE Epoch]
+
 /-- Passive Phase 1 tracking loop mirroring `revIbeBdhSimPhase1` without aborting. -/
 @[expose] public def revIbeTrackPhase1 (mode : Bool) (g₂ : G₂) (pk₁ : G₁) (pk₂ : G₂)
     (a : Salt) (H0 : RevIbeDomain Salt Id Epoch G₁ Gₜ → RevIbeRange G₂ mLen)
@@ -432,7 +268,8 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
     match act with
     | .guess b => return (.halt b, tr')
     | .challenge id ep req st' =>
-      if id ∈ skLog ∧ (id, ep) ∈ kuLog then return (.halt false, tr')
+      if id ∈ skLog ∧ ((id, ep) ∈ kuLog ∨ revIbeIsRevoked revLog id ep = false) then
+        return (.halt false, tr')
       else return (.challenged id ep req st' skLog kuLog revLog, tr')
     | .extract id st' =>
       match rem with
@@ -478,7 +315,8 @@ variable {F Salt Id Epoch G₁ G₂ Gₜ State Req : Type} {mLen : ℕ}
       match rem with
       | 0 => return (skLog, kuLog, tr')
       | rem' + 1 =>
-        if id = chalId ∧ (chalId, chalEp) ∈ kuLog then
+        if id = chalId ∧ ((chalId, chalEp) ∈ kuLog ∨ revIbeIsRevoked revLog chalId chalEp = false)
+        then
           revIbeTrackPhase2 mode g₂ pk₁ pk₂ a H0 tId tEp chalId chalEp B
             rem' skLog kuLog revLog (some st') (.extracted none) tr'
         else
