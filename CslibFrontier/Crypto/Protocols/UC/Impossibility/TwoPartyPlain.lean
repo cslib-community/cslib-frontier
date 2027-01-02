@@ -33,7 +33,8 @@ UC impossibility proofs.
 
 * `Cslib.Crypto.Protocols.UC.TwoPartyPlainProtocol`, `TwoPartyPlainNetQ`, `TwoPartyRelayDir`:
   generic plain-model two-party protocol over an unauthenticated point-to-point network.
-* `Cslib.Crypto.Protocols.UC.TwoPartyPlainProtocol.toProtocol`: UC wrapper with independent
+* `Cslib.Crypto.Protocols.UC.TwoPartyPlainProtocol.comapInput`,
+  `TwoPartyPlainProtocol.toProtocol`: input-interface adapter and UC wrapper with independent
   per-party initialization and empty initial network state.
 * `Cslib.Crypto.Protocols.UC.runDirectSched`, `runDirectSchedTrace`, `runHonestSched`,
   `runHonestSchedTrace`, `runVirtual1Sched`, `runVirtual0Sched`: direct, trace-recording,
@@ -49,11 +50,13 @@ UC impossibility proofs.
   `TwoPartyPlainProtocol.toProtocol_polyBounded`: per-activation and polynomial protocol budgets.
 * `Cslib.Crypto.Protocols.UC.isExtQueryBounded_runHonestSched`,
   `isExtQueryBounded_runHonestSchedTrace`, `isQueryBounded_runHonestSchedTrace`,
-  `isExtQueryBounded_runVirtual1Sched`, `isExtQueryBounded_runVirtual0Sched`,
+  `isExtQueryBounded_runVirtual1Sched`, `isQueryBounded_runVirtual1Sched_of_mem`,
+  `isQueryBounded_runVirtual1Sched`, `isExtQueryBounded_runVirtual0Sched`,
   `isQueryBounded_runVirtual0Sched_of_mem`, `isQueryBounded_runVirtual0Sched`: external and total
   query bounds for the schedule runners.
 * `Cslib.Crypto.Protocols.UC.queriesSatisfy_advOnly_runHonestSchedTrace`,
-  `queriesSatisfy_advOnly_runVirtual0Sched`: adversary-only query invariants.
+  `queriesSatisfy_advOnly_runVirtual1Sched`, `queriesSatisfy_advOnly_runVirtual0Sched`:
+  adversary-only query invariants.
 * `Cslib.Crypto.Protocols.UC.runFrom_plain_inl`, `runFrom_plain_inr`,
   `runFrom_runHonestSched`, `runFrom_runHonestSchedTrace`, `runFrom_runVirtual1Sched`,
   `runFrom_runVirtual0Sched`: exact `Machine.closeEval` step and schedule laws at `C = empty`.
@@ -102,6 +105,19 @@ public inductive TwoPartyRelayDir : Type
   | toParty1
   | toParty0
   deriving DecidableEq, Repr
+
+/-- Precompose the party-input interface of `P` with `f : In' -> In`. -/
+@[expose] public def TwoPartyPlainProtocol.comapInput {In In' Out S0 S1 Msg : Type}
+    (f : In' → In) (P : TwoPartyPlainProtocol In Out S0 S1 Msg) :
+    TwoPartyPlainProtocol In' Out S0 S1 Msg where
+  init0 := P.init0
+  init1 := P.init1
+  onInput0 κ x s := P.onInput0 κ (f x) s
+  onInput1 κ x s := P.onInput1 κ (f x) s
+  send0 := P.send0
+  recv0 := P.recv0
+  send1 := P.send1
+  recv1 := P.recv1
 
 /-- UC protocol wrapper for `P : TwoPartyPlainProtocol In Out S0 S1 Msg` over an unauthenticated
 network with independent per-party initialization, `O(1)` pair state `S0 x S1`, and empty initial
@@ -341,6 +357,73 @@ the unauthenticated network queries `step1To0` and `deliverTo1` (never contactin
       runVirtual0Sched P κ rest s0'
     | _ => runVirtual0Sched P κ rest s0
 
+/-- `runDirectSched` depends only on `send0`, `recv1`, `send1`, `recv0`, so it is invariant under
+`TwoPartyPlainProtocol.comapInput`. -/
+public theorem runDirectSched_comapInput {In In' Out S0 S1 Msg : Type}
+    (f : In' → In) (P : TwoPartyPlainProtocol In Out S0 S1 Msg)
+    (κ : ℕ) (sched : List TwoPartyRelayDir) (s0 : S0) (s1 : S1) :
+    runDirectSched (P.comapInput f) κ sched s0 s1 = runDirectSched P κ sched s0 s1 := by
+  induction sched generalizing s0 s1 with
+  | nil => rfl
+  | cons dir rest ih =>
+    cases dir with
+    | toParty1 =>
+      refine bind_congr fun ⟨m?, s0'⟩ => ?_
+      cases m?
+      · exact ih s0' s1
+      · exact bind_congr fun s1' => ih s0' s1'
+    | toParty0 =>
+      refine bind_congr fun ⟨m?, s1'⟩ => ?_
+      cases m?
+      · exact ih s0 s1'
+      · exact bind_congr fun s0' => ih s0' s1'
+
+/-- `runVirtual0Sched` depends only on `send0` and `recv0`, so it is invariant under changing the
+input-comap adapter `f`. -/
+public theorem runVirtual0Sched_comapInput {In In' Out S0 S1 Msg : Type}
+    (f g : In' → In) (P : TwoPartyPlainProtocol In Out S0 S1 Msg)
+    (κ : ℕ) (sched : List TwoPartyRelayDir) (s0 : S0) :
+    runVirtual0Sched (P.comapInput f) κ sched s0 =
+      runVirtual0Sched (P.comapInput g) κ sched s0 := by
+  induction sched generalizing s0 with
+  | nil => rfl
+  | cons dir rest ih =>
+    cases dir with
+    | toParty1 =>
+      refine bind_congr fun ⟨m?, s0'⟩ => ?_
+      cases m?
+      · exact ih s0'
+      · exact bind_congr fun _ => ih s0'
+    | toParty0 =>
+      refine bind_congr fun r => ?_
+      rcases r with _ | (_ | m)
+      · exact ih s0
+      · exact ih s0
+      · exact bind_congr fun s0' => ih s0'
+
+/-- `runVirtual1Sched` depends only on `send1` and `recv1`, so it is invariant under changing the
+input-comap adapter `f`. -/
+public theorem runVirtual1Sched_comapInput {In In' Out S0 S1 Msg : Type}
+    (f g : In' → In) (P : TwoPartyPlainProtocol In Out S0 S1 Msg)
+    (κ : ℕ) (sched : List TwoPartyRelayDir) (s1 : S1) :
+    runVirtual1Sched (P.comapInput f) κ sched s1 =
+      runVirtual1Sched (P.comapInput g) κ sched s1 := by
+  induction sched generalizing s1 with
+  | nil => rfl
+  | cons dir rest ih =>
+    cases dir with
+    | toParty1 =>
+      refine bind_congr fun r => ?_
+      rcases r with _ | (_ | m)
+      · exact ih s1
+      · exact ih s1
+      · exact bind_congr fun s1' => ih s1'
+    | toParty0 =>
+      refine bind_congr fun ⟨m?, s1'⟩ => ?_
+      cases m?
+      · exact ih s1'
+      · exact bind_congr fun _ => ih s1'
+
 /-! ### Schedule query budgets and adversary-only query invariants -/
 
 /-- External query budget `2 * sched.length` for `runHonestSched`. -/
@@ -441,6 +524,61 @@ public theorem isExtQueryBounded_runVirtual0Sched {In Out S0 S1 Msg : Type}
       · exact ih s0
       · exact ProbOracleComp.isCostBounded_sample_bind fun s0' => ih s0'
 
+/-- Total call budget `sched.length * (tStep + 1)` for `runVirtual1Sched`, requiring `send1` /
+`recv1` budgets only when the corresponding relay direction appears in `sched`. -/
+public theorem isQueryBounded_runVirtual1Sched_of_mem {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) {tStep : ℕ}
+    (sched : List TwoPartyRelayDir)
+    (hS1 : .toParty0 ∈ sched → ∀ s, (P.send1 κ s).IsQueryBounded tStep)
+    (hR1 : .toParty1 ∈ sched → ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
+    (s1 : S1) :
+    OracleComp.IsQueryBounded (runVirtual1Sched P κ sched s1) (sched.length * (tStep + 1)) := by
+  induction sched generalizing s1 with
+  | nil => exact (OracleComp.IsCostBounded.pure s1 0).mono (by simp)
+  | cons dir rest ih =>
+    have ih' := ih (fun h => hS1 (List.mem_cons_of_mem _ h))
+      (fun h => hR1 (List.mem_cons_of_mem _ h))
+    cases dir with
+    | toParty1 =>
+      dsimp only [runVirtual1Sched, List.length_cons]
+      have hstep : (rest.length + 1) * (tStep + 1) =
+          1 + (tStep + rest.length * (tStep + 1)) := by
+        rw [Nat.add_mul, Nat.one_mul]
+        omega
+      refine ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
+        (Sum.inr (Sum.inr (Sum.inr TwoPartyPlainNetQ.step0To1)))).bind
+          (m := tStep + rest.length * (tStep + 1)) fun r => ?_).mono (by omega)
+      rcases r with _ | (_ | m)
+      · exact (ih' s1).mono (by omega)
+      · exact (ih' s1).mono (by omega)
+      · exact ((Machine.isQueryBounded_sample (hR1 (List.mem_cons_self ..) m s1)).bind
+          (m := rest.length * (tStep + 1)) fun s1' => ih' s1').mono (by omega)
+    | toParty0 =>
+      dsimp only [runVirtual1Sched, List.length_cons]
+      have hs := Machine.isQueryBounded_sample (I := execSpec 2 In Out
+        (RoutedNetQ 2 In (TwoPartyPlainNetQ Msg)) (RoutedNetR Out (Option Msg)))
+        (hS1 (List.mem_cons_self ..) s1)
+      have hstep : (rest.length + 1) * (tStep + 1) =
+          tStep + (1 + rest.length * (tStep + 1)) := by
+        rw [Nat.add_mul, Nat.one_mul]
+        omega
+      refine (hs.bind (m := 1 + rest.length * (tStep + 1)) fun ⟨m?, s1'⟩ => ?_).mono (by omega)
+      cases m? with
+      | none => exact (ih' s1').mono (by omega)
+      | some m =>
+        exact ((OracleComp.IsCostBounded.query (cost := fun _ => 1)
+          (Sum.inr (Sum.inr (Sum.inr (TwoPartyPlainNetQ.deliverTo0 m))))).bind
+            (m := rest.length * (tStep + 1)) fun _ => ih' s1').mono (by omega)
+
+/-- Total call budget `sched.length * (tStep + 1)` for `runVirtual1Sched`. -/
+public theorem isQueryBounded_runVirtual1Sched {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) {tStep : ℕ}
+    (hS1 : ∀ s, (P.send1 κ s).IsQueryBounded tStep)
+    (hR1 : ∀ m s, (P.recv1 κ m s).IsQueryBounded tStep)
+    (sched : List TwoPartyRelayDir) (s1 : S1) :
+    OracleComp.IsQueryBounded (runVirtual1Sched P κ sched s1) (sched.length * (tStep + 1)) :=
+  isQueryBounded_runVirtual1Sched_of_mem P κ sched (fun _ => hS1) (fun _ => hR1) s1
+
 /-- Total call budget `sched.length * (tStep + 1)` for `runVirtual0Sched`, requiring `send0` /
 `recv0` budgets only when the corresponding relay direction appears in `sched`. -/
 public theorem isQueryBounded_runVirtual0Sched_of_mem {In Out S0 S1 Msg : Type}
@@ -514,6 +652,32 @@ public theorem queriesSatisfy_advOnly_runHonestSchedTrace (In Out Msg : Type)
       · exact ih.bind fun _ => OracleComp.QueriesSatisfy.pure _
       · exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ =>
           ih.bind fun _ => OracleComp.QueriesSatisfy.pure _
+
+/-- Every external query issued by `runVirtual1Sched` targets the adversary port (never a party
+port). -/
+public theorem queriesSatisfy_advOnly_runVirtual1Sched {In Out S0 S1 Msg : Type}
+    (P : TwoPartyPlainProtocol In Out S0 S1 Msg) (κ : ℕ) (sched : List TwoPartyRelayDir)
+    (s1 : S1) :
+    OracleComp.QueriesSatisfy
+      (Sum.elim (fun _ => True) (Sum.elim (fun _ => False) (fun _ => True)))
+      (runVirtual1Sched P κ sched s1) := by
+  induction sched generalizing s1 with
+  | nil => exact OracleComp.QueriesSatisfy.pure _
+  | cons dir rest ih =>
+    cases dir with
+    | toParty1 =>
+      dsimp only [runVirtual1Sched]
+      refine (OracleComp.QueriesSatisfy.query trivial).bind fun r => ?_
+      rcases r with _ | (_ | m)
+      · exact ih s1
+      · exact ih s1
+      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun s1' => ih s1'
+    | toParty0 =>
+      dsimp only [runVirtual1Sched]
+      refine (ProbOracleComp.QueriesSatisfy.sample _).bind fun ⟨m?, s1'⟩ => ?_
+      cases m? with
+      | none => exact ih s1'
+      | some _ => exact (OracleComp.QueriesSatisfy.query trivial).bind fun _ => ih s1'
 
 /-- Every external query issued by `runVirtual0Sched` targets the adversary port (never a party
 port). -/
