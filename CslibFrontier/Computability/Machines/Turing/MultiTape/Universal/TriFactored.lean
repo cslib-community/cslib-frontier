@@ -26,8 +26,6 @@ input length.
 * `Turing.MultiTapeTM.Universal.tri_bound_add`, `Turing.MultiTapeTM.Universal.tri_bound_pow`,
   `Turing.MultiTapeTM.Universal.tri_bound_mul`: closure of `C * M ^ K * X ^ D` bounds under
   addition, powers, and multiplication.
-* `Turing.MultiTapeTM.Universal.computableInO_tri_prod`: pairing two tri-factored
-  `ComputableInOWithOutput` computations.
 * `Turing.MultiTapeTM.Universal.computableInO_tri_comp_polyTime`: post-composing a tri-factored
   computation with a `ComputableInPolyTime` function.
 * `Turing.MultiTapeTM.Universal.computableInO_runWord_dynamic`: dynamic universal-simulation cost
@@ -68,7 +66,7 @@ theorem tri_bound_mul {M X a b C₁ C₂ K₁ K₂ D₁ D₂ : ℕ}
 
 /-- Pairing two tri-factored `ComputableInOWithOutput` computations preserves tri-factored
 bounds. -/
-theorem computableInO_tri_prod {α β₁ β₂ : Type}
+private theorem computableInO_tri_prod {α β₁ β₂ : Type}
     {encIn : α ↪ List Bool} {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f₁ : α → β₁} {f₂ : α → β₂} {M X : α → ℕ} {C₁ K₁ D₁ C₂ K₂ D₂ : ℕ}
     (hM : ∀ u, 1 ≤ M u) (hX : ∀ u, 1 ≤ X u)
@@ -87,7 +85,6 @@ theorem computableInO_tri_prod {α β₁ β₂ : Type}
 theorem computableInO_tri_comp_polyTime {α β γ : Type}
     {encIn : α ↪ List Bool} {encMid : β ↪ List Bool} {encOut : γ ↪ List Bool}
     {f : α → β} {g : α × β → γ} {M X : α → ℕ} {Cf Kf Df C_len : ℕ}
-    (hM : ∀ u, 1 ≤ M u) (hX : ∀ u, 1 ≤ X u)
     (hlen : ∀ u, (encIn u).length + 1 ≤ C_len * M u * X u)
     (hf : ComputableInOWithOutput f encIn encMid
       (fun u => Cf * (M u) ^ Kf * (X u) ^ Df) (fun u => Cf * (M u) ^ Kf * (X u) ^ Df))
@@ -95,6 +92,10 @@ theorem computableInO_tri_comp_polyTime {α β γ : Type}
     ∃ C K D,
       ComputableInOWithOutput (fun u => g (u, f u)) encIn encOut
         (fun u => C * (M u) ^ K * (X u) ^ D) (fun u => C * (M u) ^ K * (X u) ^ D) := by
+  have hM (u : α) : 1 ≤ M u :=
+    Nat.pos_of_mul_pos_left (Nat.pos_of_mul_pos_right ((Nat.succ_pos _).trans_le (hlen u)))
+  have hX (u : α) : 1 ≤ X u :=
+    Nat.pos_of_mul_pos_left ((Nat.succ_pos _).trans_le (hlen u))
   obtain ⟨dg, _, hdg⟩ := hg.exists_degree
   obtain ⟨cf, hcf⟩ := hf.length_le
   have hlen1 (u : α) : (encIn u).length ≤ C_len * (M u) ^ 1 * (X u) ^ 1 := by
@@ -139,7 +140,6 @@ theorem computableInO_tri_comp_polyTime {α β γ : Type}
 tri-factored clock bound `tFn u ≤ Ct * (M u) ^ Kt * (X u) ^ dt`. -/
 theorem computableInO_runWord_dynamic {α : Type} {enc : α ↪ List Bool}
     {dFn : α → Desc} {wFn : α → List Bool} {tFn M X : α → ℕ} {Ct Kt dt C_len : ℕ}
-    (hM : ∀ u, 1 ≤ M u) (hX : ∀ u, 1 ≤ X u)
     (hlen : ∀ u, (enc u).length + 1 ≤ C_len * M u * X u)
     (hd : ComputableInPolyTime dFn enc eDesc)
     (hw : ComputableInPolyTime wFn enc encBits)
@@ -150,6 +150,10 @@ theorem computableInO_runWord_dynamic {α : Type} {enc : α ↪ List Bool}
         enc (encSilentOption encBits)
         (fun u => C * (M u) ^ K * (X u) ^ deg)
         (fun u => C * (M u) ^ K * (X u) ^ deg) := by
+  have hM (u : α) : 1 ≤ M u :=
+    Nat.pos_of_mul_pos_left (Nat.pos_of_mul_pos_right ((Nat.succ_pos _).trans_le (hlen u)))
+  have hX (u : α) : 1 ≤ X u :=
+    Nat.pos_of_mul_pos_left ((Nat.succ_pos _).trans_le (hlen u))
   let simIn : α → Desc × List ℕ × ℕ := fun u => (dFn u, (wFn u).map eBit, tFn u)
   have hsimIn : ComputableInPolyTime simIn enc eIn := by
     have _ := computableInPolyTime_map_eBit.comp hw
@@ -199,9 +203,9 @@ theorem computableInO_runWord_dynamic {α : Type} {enc : α ↪ List Bool}
       change _ ≤ (c_out * (C₀ + 1) + 1) * P
       nlinarith [h2, hP1]
     exact tri_bound_add (hM u) (hX u) hbase (tri_bound_pow (e := d_dec) hout1)
-  exact (hcomp.mono 2 (fun u => (hstep u).trans (by omega)) fun u =>
-    (Nat.add_le_add_right (Nat.add_le_add_left (hsq u) _) _).trans
-      ((hstep u).trans (by omega))).of_enc_eq fun _ => rfl
+  exact (hcomp.mono_le hstep fun u =>
+    (Nat.add_le_add_right (Nat.add_le_add_left (hsq u) _) _).trans (hstep u)).of_enc_eq
+    fun _ => rfl
 
 /-- Extract a `Universal.Desc` realizing a tri-factored `ComputableInOWithOutput` function with an
 explicit tri-factored `runWord` clock. -/

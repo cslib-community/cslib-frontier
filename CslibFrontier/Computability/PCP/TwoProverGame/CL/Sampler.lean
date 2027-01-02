@@ -528,8 +528,7 @@ theorem computableInO_factored_comp_polyTime {α β : Type} {encA : α ↪ List 
       ComputableInOWithOutput (fun p => g (p, f p)) encIndexedBits encB
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg')
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg') :=
-  Universal.computableInO_tri_comp_polyTime (fun _ => Nat.succ_pos _) (fun _ => Nat.succ_pos _)
-    (length_encIndexedBits_succ_le_tri T)
+  Universal.computableInO_tri_comp_polyTime (length_encIndexedBits_succ_le_tri T)
     (hf.mono_le (factored_clock_le_tri T deg) (factored_clock_le_tri T deg)) hg
 
 private theorem computableInPolyTime_rawClock {T : ℕ → ℕ}
@@ -555,10 +554,9 @@ theorem computableInO_runWord_raw (d : Universal.Desc) (deg : ℕ) {idx T : ℕ 
         encIndexedBits (encSilentOption encBits)
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out)
         (fun p => C * (T p.1 + (encNat p.1).length + 1) ^ K * (p.2.length + 1) ^ deg_out) :=
-  Universal.computableInO_runWord_dynamic (fun _ => Nat.succ_pos _) (fun _ => Nat.succ_pos _)
-    (length_encIndexedBits_succ_le_tri T) (ComputableInPolyTime.const d)
-    (ComputableInPolyTime.encoding_comp (by polytime)) (computableInPolyTime_rawClock hT deg)
-    (factored_clock_le_tri T deg)
+  Universal.computableInO_runWord_dynamic (length_encIndexedBits_succ_le_tri T)
+    (ComputableInPolyTime.const d) (ComputableInPolyTime.encoding_comp (by polytime))
+    (computableInPolyTime_rawClock hT deg) (factored_clock_le_tri T deg)
 
 /-- **Chained universal simulation closure:** simulating `d` on a sub-query `q (n, x)` that is
 itself factored-`ComputableInOWithOutput` (e.g., depending on an earlier `dimension` query)
