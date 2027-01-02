@@ -23,7 +23,7 @@ import Mathlib.Tactic.Ring
 
 This module formalizes the fixed-particle-number bosonic Fock space `ℋ_boson^{(ℓ)} = Sym^ℓ(ℂ^X)`
 and its second-quantized creation, annihilation, number, and momentum hopping operators following
-[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 6 and 9.
+[Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026], Sections 8 and 11.
 
 We reuse the canonical multiset basis `Sym X ℓ` and orthonormal symmetric-subspace isometry
 `Cslib.Quantum.symIsometry ℓ X` from `CslibFrontier.Foundations.Quantum.SymSubspace`, the `n`-qubit
@@ -41,15 +41,15 @@ Hadamard transform `Cslib.Quantum.hadamardN n` from
   `{0, 1}^n`.
 * **Hopping operators and `γ_y^{(S)}`:** conjugating `singleHop n ℓ y * singleHop n ℓ y` (`G̃_y^2`)
   by `fockHadamard n ℓ` yields the position-basis diagonal operator `gammaWeight s y`
-  ([BostanciHaferkampNirkheZhandry2026], Section 9.3).
+  ([BostanciHaferkampNirkheZhandry2026], Section 11.3).
 * **Quasi-even condensate projectors:** `conProj`, `qeProj`, `qeEqProj`, `qeGeProj`, and `qecProj`
   are pairwise commuting diagonal projectors in the momentum Fock basis
-  ([BostanciHaferkampNirkheZhandry2026], Definition 8.1).
+  ([BostanciHaferkampNirkheZhandry2026], Definition 10.1).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, M. Zhandry, *Separating QMA from QCMA with a Classical
-  Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 6, 8, and 9
+  Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 8, 10, and 11
 -/
 
 public section
@@ -771,7 +771,7 @@ def zeroModeSym : Sym (BitString n) ℓ :=
 
 /-- Position-basis amplitudes of `initBosonState`:
 `⟨s | init_S⟩ = √(|symFiber s| / 2^{n ℓ})`, purifying the uniform distribution over `ℓ`-multisets
-([BostanciHaferkampNirkheZhandry2026], Claim 9.1). -/
+([BostanciHaferkampNirkheZhandry2026], Claim 11.1). -/
 theorem initBosonState_apply (s : Sym (BitString n) ℓ) :
     (initBosonState n ℓ).ofLp s =
       (Real.sqrt (((symFiber s).card : ℝ) / ((2 : ℝ) ^ n) ^ ℓ) : ℂ) := by
@@ -862,13 +862,13 @@ private theorem hadamardN_mul_phaseSignMatrix_mul_hadamardN (y : BitString n) :
   · rw [mul_zero, Complex.ofReal_zero]
 
 /-- **Single `y`-momentum hopping operator** `G̃_y = ℓ^{-1/2} ∑_x a†_{x ⊕ y} a_x`
-([BostanciHaferkampNirkheZhandry2026], Eq. (2848)). -/
+([BostanciHaferkampNirkheZhandry2026], Eq. (100a)). -/
 noncomputable def singleHop (y : BitString n) :
     Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ :=
   (((Real.sqrt (ℓ : ℝ))⁻¹ : ℝ) : ℂ) • secondQuant ℓ (xorShiftMatrix n y)
 
 /-- Real spectral weight `γ_y^{(S)} = (1 / ℓ) (∑_{s ∈ S} (-1)^{s · y})^2 ≥ 0`
-([BostanciHaferkampNirkheZhandry2026], Eq. (1825)). -/
+([BostanciHaferkampNirkheZhandry2026], Eq. (28)). -/
 @[expose] noncomputable def gammaWeight (s : Sym (BitString n) ℓ) (y : BitString n) : ℝ :=
   if ℓ = 0 then 0
   else ((ℓ : ℝ)⁻¹) * (∑ x : BitString n, (fockOcc s x : ℝ) * signVal (x ⬝ᵥ y)) ^ 2
@@ -958,9 +958,9 @@ theorem posSemidef_singleHop_sq (y : BitString n) :
   have h := Matrix.posSemidef_conjTranspose_mul_self (singleHop n ℓ y)
   rwa [(singleHop_isHermitian n ℓ y).eq] at h
 
-/-- **Lemma 9.2 (Single hopping twice applies `γ_y^{(S)}`)**: for `ℓ ≥ 1`, `G̃_y^2` equals the
+/-- **Lemma 11.4 (Single hopping twice applies `γ_y^{(S)}`)**: for `ℓ ≥ 1`, `G̃_y^2` equals the
 `fockHadamard`-conjugate of the diagonal `gammaWeight` matrix
-([BostanciHaferkampNirkheZhandry2026], Lemma 9.2). -/
+([BostanciHaferkampNirkheZhandry2026], Lemma 11.4). -/
 theorem singleHop_sq_eq_fockHadamard_conj (hℓ : 0 < ℓ) (y : BitString n) :
     singleHop n ℓ y * singleHop n ℓ y =
       fockHadamard n ℓ * (diagonal fun s => (gammaWeight n ℓ s y : ℂ)) * fockHadamard n ℓ := by
@@ -1023,7 +1023,7 @@ private theorem fockHadamard_mul_createOp_mul_fockHadamard (x : BitString n) :
 
 /-- Hadamard transformation of annihilation operators:
 `U_H^{(ℓ)} a_x U_H^{(ℓ+1)} = ∑_y (H^{⊗ n})_{x, y} a_y`
-([BostanciHaferkampNirkheZhandry2026], Section 6.3). -/
+([BostanciHaferkampNirkheZhandry2026], Section 8.3). -/
 theorem fockHadamard_mul_annihilateOp_mul_fockHadamard (x : BitString n) :
     fockHadamard n ℓ * annihilateOp ℓ x * fockHadamard n (ℓ + 1) =
       ∑ y : BitString n, hadamardN n x y • annihilateOp ℓ y := by
@@ -1065,7 +1065,7 @@ theorem nonZeroOcc_eq (s : Sym (BitString n) ℓ) :
 @[expose] def IsQuasiEven (o : ℕ) (s : Sym (BitString n) ℓ) : Prop :=
   oddNonZeroCount n ℓ s ≤ o
 
-/-- An `(r, o)`-quasi-even condensate ([BostanciHaferkampNirkheZhandry2026], Definition 8.1). -/
+/-- An `(r, o)`-quasi-even condensate ([BostanciHaferkampNirkheZhandry2026], Definition 10.1). -/
 @[expose] def IsQEC (r o : ℕ) (s : Sym (BitString n) ℓ) : Prop :=
   IsCondensate n ℓ r s ∧ IsQuasiEven n ℓ o s
 

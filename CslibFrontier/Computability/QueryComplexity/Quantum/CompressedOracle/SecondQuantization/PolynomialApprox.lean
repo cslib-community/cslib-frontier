@@ -24,8 +24,8 @@ import Mathlib.Tactic.Ring
 # Condensate Bounds and Flat Polynomial Approximations
 
 This module develops intermediate polynomial-approximation machinery for the second-quantization
-compressed-oracle engine (`#18368`, Slice 1), formalizing steps after Fact 9.2, Lemma 10.1,
-Facts 10.1–10.2, and Lemma 10.2 of
+compressed-oracle engine (`#18368`, Slice 1), formalizing steps after Facts 11.5 and 11.6,
+Lemma 12.7, Facts 12.8 and 12.9, and Lemma 12.10 of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: condensate
 operator-norm bounds for the bosonic hopping operators `G̃_y` and `G̃_y^2`, truncated Taylor
 approximations on condensate subspaces, Sachdeva–Vishnoi Chebyshev monomial approximations, and
@@ -35,7 +35,7 @@ Narayanan's flat polynomial approximation `flatPoly` to `exp(-W)` on `Con_r`.
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.CondensateBounded`: predicate bundling the
   PSD, linear condensate-norm (`‖Con_m W Con_m‖ ≤ M (m + 1)`), and shift
-  (`W Con_m = Con_{m+2} W Con_m`) hypotheses after [BostanciHaferkampNirkheZhandry2026], Lemma 10.1.
+  (`W Con_m = Con_{m+2} W Con_m`) hypotheses after [BostanciHaferkampNirkheZhandry2026], Lemma 12.7.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.realPolyEval`,
   `Cslib.Quantum.CompressedOracle.SecondQuantization.polyL1Norm`: matrix evaluation and monomial
   `ℓ₁`-norm of real polynomials.
@@ -46,15 +46,15 @@ Narayanan's flat polynomial approximation `flatPoly` to `exp(-W)` on `Con_r`.
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.condensateBounded_singleHop_sq`:
   condensate operator-norm and shift bounds for `G̃_y^2` (`y ≠ 0`) (step after
-  [BostanciHaferkampNirkheZhandry2026], Fact 9.2).
+  [BostanciHaferkampNirkheZhandry2026], Facts 11.5 and 11.6).
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_matExp_neg_sub_flatPoly_mul_conProj`:
   flat polynomial approximation of `exp(-W)` on `Con_r` (step after [Narayanan2024] and
-  [BostanciHaferkampNirkheZhandry2026], Lemma 10.2).
+  [BostanciHaferkampNirkheZhandry2026], Lemma 12.10).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026]
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 11 and 12
 * [S. Sachdeva and N. K. Vishnoi, *Faster Algorithms via Approximation
   Theory*][SachdevaVishnoi2014]
 * [S. Narayanan, *Improved algorithms for learning quantum Hamiltonians, via flat
@@ -69,13 +69,13 @@ open Matrix Finset Polynomial Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib
 open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 open scoped BigOperators ComplexOrder
 
-/-! ### Condensate-bounded operators and Fact 9.2 -/
+/-! ### Condensate-bounded operators and Facts 11.5 and 11.6 -/
 
 section Fact92
 
 /-- An operator `W` on `Sym (BitString n) ℓ` is `M`-condensate-bounded if it is positive
 semidefinite, has operator norm at most `M * (m + 1)` on the `m`-condensate subspace `Con_m`,
-and shifts `Con_m` into `Con_{m + 2}` ([BostanciHaferkampNirkheZhandry2026], Lemma 10.1). -/
+and shifts `Con_m` into `Con_{m + 2}` ([BostanciHaferkampNirkheZhandry2026], Lemma 12.7). -/
 @[expose] def CondensateBounded (n ℓ : ℕ)
     (W : Matrix (Sym (BitString n) ℓ) (Sym (BitString n) ℓ) ℂ) (M : ℝ) : Prop :=
   W.PosSemidef ∧
@@ -452,8 +452,8 @@ private theorem normBound_singleHop_mul_conProj {n ℓ r : ℕ} {y : BitString n
     exact_mod_cast Nat.le_succ r
   linarith
 
-/-- **Fact 9.2 (second part)**: for `y ≠ 0`, `G̃_y^2` is `32`-condensate-bounded
-([BostanciHaferkampNirkheZhandry2026], Fact 9.2). -/
+/-- **Fact 11.6 (second part)** (with condensate preservation from **Fact 11.5**): for `y ≠ 0`,
+`G̃_y^2` is `32`-condensate-bounded ([BostanciHaferkampNirkheZhandry2026], Facts 11.5 and 11.6). -/
 theorem condensateBounded_singleHop_sq {n ℓ : ℕ} {y : BitString n} (hy : y ≠ 0) :
     CondensateBounded n ℓ (singleHop n ℓ y * singleHop n ℓ y) 32 := by
   refine ⟨posSemidef_singleHop_sq n ℓ y, fun m => ?_, fun m => ?_⟩
@@ -548,7 +548,7 @@ theorem condensateBounded_smul {n ℓ : ℕ} {c : ℝ} (hc : 0 ≤ c)
 
 end Fact92
 
-/-! ### Real polynomial matrix evaluation, `cfc` bridge, and Lemma 10.1 -/
+/-! ### Real polynomial matrix evaluation, `cfc` bridge, and Lemma 12.7 -/
 
 section PolyEvalAndTaylor
 
@@ -999,7 +999,7 @@ private theorem normBound_matExp_sub_taylorPoly_mul_conProj {n ℓ r d : ℕ}
 
 end PolyEvalAndTaylor
 
-/-! ### Chebyshev monomial approximation (Facts 10.1–10.2) and flat exponential (Lemma 10.2) -/
+/-! ### Chebyshev monomial approximation (Facts 12.8-12.9) and flat exponential (Lemma 12.10) -/
 
 section ChebyshevAndFlat
 
@@ -1293,7 +1293,7 @@ theorem flatPolyDeg_eq (M : ℝ) (r : ℕ) (ε : ℝ) :
       r / 2 + 1 + 32 * max 1 (Nat.ceil M) * flatLogParam ε + 2 * flatLogParam ε := by rfl
 
 /-- Flat polynomial approximation `Flat_{ε, M, r}(z)` to `exp(-z)` on the `r`-condensate subspace
-([Narayanan2024]; [BostanciHaferkampNirkheZhandry2026], Lemma 10.2). -/
+([Narayanan2024]; [BostanciHaferkampNirkheZhandry2026], Lemma 12.10). -/
 noncomputable def flatPoly (M : ℝ) (r : ℕ) (ε : ℝ) : ℝ[X] :=
   let L := flatLogParam ε
   let m := max 1 (Nat.ceil M)
@@ -1438,7 +1438,7 @@ private theorem normBound_cfc_tCheby_sub_flatPoly_mul_conProj {n ℓ r : ℕ}
       _ ≤ Real.exp (-(L : ℝ)) := by rw [hd_nat]; exact flatPoly_tail_le_exp_neg r d' L
       _ ≤ ε / 2 := by linarith
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 10.2): for an
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 12.10): for an
 `M`-condensate-bounded operator `W` and `0 < ε`, `flatPoly M r ε` approximates
 `matExp (-W)` on `Con_r` within error `ε`. -/
 theorem normBound_matExp_neg_sub_flatPoly_mul_conProj {n ℓ r : ℕ}

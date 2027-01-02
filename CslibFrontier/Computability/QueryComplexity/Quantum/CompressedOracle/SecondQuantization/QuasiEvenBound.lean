@@ -21,7 +21,7 @@ import Mathlib.Tactic.Ring
 
 This module develops intermediate quasi-even condensate sampling machinery for the
 second-quantization compressed-oracle engine (`#18368`, Slice 1), formalizing steps after
-Section 8 and Theorem 8.1 of
+Section 10 and Theorem 10.2 of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: any quantum state
 supported on the `(r, o)`-quasi-even condensate subspace `QEC_{(r, o)}` (with `o ≤ v / 4`)
 succeeds in guessing `v` distinct elements of the hidden multiset `S` with exponentially small
@@ -41,13 +41,13 @@ probability.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.card_support_condensate_le`: support-size
   bound `|supp(s)| ≤ r + 1` for an `r`-condensate `s`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qec_succProj`: intermediate step
-  (after [BostanciHaferkampNirkheZhandry2026], Theorem 8.1) bounding the operator norm of the
+  (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.2) bounding the operator norm of the
   momentum-basis success projector restricted to `QEC_{(r, o)}`.
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, M. Zhandry, *Separating QMA from QCMA with a Classical
-  Oracle*][BostanciHaferkampNirkheZhandry2026], Section 8
+  Oracle*][BostanciHaferkampNirkheZhandry2026], Section 10
 -/
 
 public section
@@ -439,7 +439,7 @@ private theorem posNumProd_eq_sum_create_annihilate (n m v : ℕ) {z : Fin v →
 
 end AnnihilateTuple
 
-/-! ### `ℓ₁`-distance and Claim 8.1 (entrywise decay bound) -/
+/-! ### `ℓ₁`-distance and Claim 10.4 (entrywise decay bound) -/
 
 section EntryDecay
 
@@ -786,7 +786,7 @@ private theorem norm_posNumProd_apply_le {n ℓ v r : ℕ} {z : Fin v → BitStr
 
 end EntryDecay
 
-/-! ### Claim 8.2 (combinatorial QEC counting bound) -/
+/-! ### Claim 10.5 (combinatorial QEC counting bound) -/
 
 section QECCounting
 
@@ -987,7 +987,7 @@ private theorem card_qec_halfDist_le {n ℓ r o : ℕ} {u : Sym (BitString n) �
 
 end QECCounting
 
-/-! ### Lemma 8.1 and Theorem 8.1 (QEC operator norm and sampling bounds) -/
+/-! ### Lemma 10.3 and Theorem 10.2 (QEC operator norm and sampling bounds) -/
 
 section MainQECBound
 
@@ -1213,7 +1213,7 @@ instance instDecidableIsDistinctSample {n ℓ v : ℕ} (s : Sym (BitString n) �
 
 /-- Position-basis success projector `Π_succ` on `Alg × Sym (BitString n) ℓ` checking that the
 `v` extracted guesses `guesses a` are distinct and all belong to the multiset `s`
-([BostanciHaferkampNirkheZhandry2026], Eq. (2227)). -/
+([BostanciHaferkampNirkheZhandry2026], Eq. (56)). -/
 def succProj {Alg : Type*} [DecidableEq Alg] (n ℓ v : ℕ)
     (guesses : Alg → Fin v → BitString n) :
     Matrix (Alg × Sym (BitString n) ℓ) (Alg × Sym (BitString n) ℓ) ℂ :=
@@ -1255,7 +1255,7 @@ private theorem re_inner_qec_posNumProd_eq (n ℓ v r o : ℕ) (z : Fin v → Bi
   rw [hprod, mul_assoc, Complex.star_def, Complex.mul_conj', Complex.re_ofReal_mul,
     ← Complex.ofReal_pow, Complex.ofReal_re]
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 8.1): sampling
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 10.2): sampling
 probability upper bound for any state supported on the `(r, o)`-quasi-even condensate subspace
 (`o ≤ v / 4`), expressed via `NormBound` on the momentum-basis sandwiched success projector. -/
 theorem normBound_qec_succProj {Alg : Type*} [Fintype Alg] [DecidableEq Alg]

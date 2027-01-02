@@ -20,8 +20,8 @@ import Mathlib.Tactic.Ring
 # Quasi-Evenness Progress Bounds for Bosonic Kraus Operators
 
 This module develops intermediate quasi-evenness preservation bounds for the second-quantization
-compressed-oracle engine (`#18368`, Slice 1), formalizing steps after Section 11 (Lemmas 11.1–11.5
-and Corollary 11.1) of
+compressed-oracle engine (`#18368`, Slice 1), formalizing steps after Section 13 (Lemmas 13.3
+and 13.7-13.10 and Corollary 13.4) of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026].
 
 ## Main definitions
@@ -33,15 +33,15 @@ and Corollary 11.1) of
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_starsAndBars_progress`:
   stars-and-bars recursive progress bound for filtered operator products
-  (step after [HamoudiMagniez2023] and [BostanciHaferkampNirkheZhandry2026], Lemma 11.3).
+  (step after [HamoudiMagniez2023] and [BostanciHaferkampNirkheZhandry2026], Lemma 13.8).
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.normBound_qeGe_sandwichedKrausOp_qe`:
   single-Kraus quasi-evenness preservation
-  (step after [BostanciHaferkampNirkheZhandry2026], Lemma 11.5).
+  (step after [BostanciHaferkampNirkheZhandry2026], Lemma 13.10).
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 11
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Section 13
 * [Y. Hamoudi and F. Magniez, *Quantum Time-Space Tradeoff for Finding Multiple Collision
   Pairs*][HamoudiMagniez2023]
 -/
@@ -54,7 +54,7 @@ open Matrix Finset Polynomial Cslib.Quantum Cslib.Quantum.CompressedOracle Cslib
 open Cslib.ForMathlib.Matrix (continuousOn_spectrum_matrix)
 open scoped BigOperators ComplexOrder Kronecker
 
-/-! ### Parity-preserving vs. parity-changing decomposition (Lemma 11.1 & Corollary 11.1) -/
+/-! ### Parity-preserving vs. parity-changing decomposition (Lemma 13.3 & Corollary 13.4) -/
 
 section ParityDecomposition
 
@@ -445,7 +445,7 @@ private theorem normBound_parityOffPart_singleHop_sq {n ℓ R : ℕ} (hℓ : 0 <
 
 end ParityDecomposition
 
-/-! ### Discrete Lie–Trotter Dyson bound (Lemma 11.2) and stars-and-bars (Lemma 11.3) -/
+/-! ### Discrete Lie-Trotter Dyson bound (Lemma 13.7) and stars-and-bars (Lemma 13.8) -/
 
 section TrotterDysonAndStars
 
@@ -859,7 +859,7 @@ private theorem normBound_qeGe_matExp_qe {n ℓ o d : ℕ}
   linarith
 
 /-- Intermediate step (after [HamoudiMagniez2023] and [BostanciHaferkampNirkheZhandry2026],
-Lemma 11.3): recursive stars-and-bars progress bound for a product of `t ≥ 1` contractions across
+Lemma 13.8): recursive stars-and-bars progress bound for a product of `t ≥ 1` contractions across
 an increasing projector chain `Π_0 ≤ Π_1 ≤ ⋯`. -/
 theorem normBound_starsAndBars_progress {α : Type*} [Fintype α] [DecidableEq α]
     (P : ℕ → Matrix α α ℂ)
@@ -950,7 +950,7 @@ theorem normBound_starsAndBars_progress {α : Type*} [Fintype α] [DecidableEq �
 
 end TrotterDysonAndStars
 
-/-! ### Single-query quasi-evenness, Theorem 11.1, and Flagship Theorem 7.1 -/
+/-! ### Single-query quasi-evenness, Theorem 13.12, and Flagship Theorem 9.1 -/
 
 section QuasiEvenProgress
 
@@ -1357,7 +1357,7 @@ private theorem normBound_qeGe_cfc_krausEigFn_true_qe {n ℓ R o d : ℕ} (hℓ 
         congr 1
         ring
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 11.5):
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 13.10):
 quasi-evenness preservation for a single condensate-sandwiched Kraus operator
 `sandwichedKrausOp n ℓ κ R r x y`. -/
 theorem normBound_qeGe_sandwichedKrausOp_qe {n ℓ R r o d : ℕ} (hℓ : 0 < ℓ) (hd : 1 ≤ d)

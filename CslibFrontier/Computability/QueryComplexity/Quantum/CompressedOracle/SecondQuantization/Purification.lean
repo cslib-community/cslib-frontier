@@ -24,7 +24,7 @@ import Mathlib.Tactic.Ring
 
 This module develops intermediate purification and state-level sandwiching machinery for the
 second-quantization compressed-oracle engine (`#18368`, Slice 1), formalizing steps after
-Section 9 (Lemma 9.1 and Corollary 9.1) and Section 10 (Lemma 10.4 and Theorem 10.1) of
+Section 11 (Lemma 11.2 and Corollary 11.3) and Section 12 (Lemma 12.14 and Theorem 12.2) of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026].
 
 ## Main definitions
@@ -34,7 +34,7 @@ Section 9 (Lemma 9.1 and Corollary 9.1) and Section 10 (Lemma 10.4 and Theorem 1
   `Cslib.Quantum.CompressedOracle.SecondQuantization.strongWeightU`,
   `Cslib.Quantum.CompressedOracle.SecondQuantization.strongWeight`: probabilities of the
   `Strong` classical oracle distribution `(S, U)` ([BostanciHaferkampNirkheZhandry2026],
-  Definition 5.1).
+  Definition 7.2).
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.classicalPhaseOracle`,
   `Cslib.Quantum.CompressedOracle.SecondQuantization.runQueryAlg`: `T`-query quantum algorithm
   execution against a phase oracle on `((Bool × BitString n) × W)`.
@@ -55,21 +55,21 @@ Section 9 (Lemma 9.1 and Corollary 9.1) and Section 10 (Lemma 10.4 and Theorem 1
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.sum_strongWeight`: normalization
   `∑ s, ∑ u, strongWeight κ n ℓ s u = 1` of the `Strong` distribution.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.bosonPurifyV1_conj_phaseV2_eq_bosonOracle`:
-  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Corollary 9.1) proving
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Corollary 11.3) proving
   `V₁ᴴ V₂ V₁ = O`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.expected_succ_prob_eq_norm_sq`:
-  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 9.1) equating expected
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 11.2) equating expected
   distinct-sampling success probability over `(S, U) ~ Strong` to the squared norm of `Π_succ` on
   `|ψ_PQ⟩`.
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.norm_bosonPostQueryState_sub_sandwiched_le`:
-  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 10.4 and Theorem 10.1)
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 12.14 and Theorem 12.2)
   proving `‖|ψ_PQ⟩ - |ψ_{R, r}⟩‖ ≤ ι ‖ψ₀‖` via a `2^((n + 2) * T)` path union bound for general
   contraction step operators `stepU`.
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 9 and 10
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 7, 11, and 12
 -/
 
 public section
@@ -101,7 +101,7 @@ theorem kronecker_toEuclideanLin_prodState {α β : Type*} [Fintype α] [Fintype
 section StrongDistribution
 
 /-- Bernoulli probability `p_y^{(S)} = (1 / 2) exp(-κ γ_y^{(S)})` that `U(y) = 1` under the
-`Strong` distribution ([BostanciHaferkampNirkheZhandry2026], Definition 5.1). -/
+`Strong` distribution ([BostanciHaferkampNirkheZhandry2026], Definition 7.2). -/
 @[expose] noncomputable def strongProb (κ : ℝ) (n ℓ : ℕ)
     (s : Sym (BitString n) ℓ) (y : BitString n) : ℝ :=
   (1 / 2 : ℝ) * Real.exp (-κ * gammaWeight n ℓ s y)
@@ -258,7 +258,7 @@ private theorem runQueryAlg_conj_unitary {α : Type*} [Fintype α] [DecidableEq 
 
 end StrongDistribution
 
-/-! ### Single-qubit and table-register bosonic purification (Corollary 9.1 & Lemma 9.1) -/
+/-! ### Single-qubit and table-register bosonic purification (Corollary 11.3 & Lemma 11.2) -/
 
 section BosonicPurification
 
@@ -437,7 +437,7 @@ applying `Z_y ⊗ op0 y + X_y ⊗ op1 y` when `b = true` and `I` when `b = false
         if u₁ = u₂ ∧ s₁ = s₂ then 1 else 0
     else 0
 
-/-- Exact momentum-basis bosonic oracle `O` ([BostanciHaferkampNirkheZhandry2026], Eq. (2758)). -/
+/-- Exact momentum-basis bosonic oracle `O` ([BostanciHaferkampNirkheZhandry2026], Eq. (92)). -/
 noncomputable def bosonOracle (n ℓ : ℕ) {W : Type*} [DecidableEq W] (κ : ℝ) :
     Matrix ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ)
       ((((Bool × BitString n) × W) × (BitString n → Bool)) × Sym (BitString n) ℓ) ℂ :=
@@ -679,7 +679,7 @@ private theorem bosonPurifyV1Pos_conj_phaseV2 {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ
   · rw [ite_eq_right ha]
     exact Finset.sum_eq_zero fun _ _ => by simp [ha]
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Corollary 9.1): conjugating
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Corollary 11.3): conjugating
 the classical phase oracle `V₂` by the bosonic purifying unitary `V₁` produces the exact
 momentum-basis bosonic oracle `bosonOracle`. -/
 theorem bosonPurifyV1_conj_phaseV2_eq_bosonOracle {κ : ℝ} (hκ : 0 ≤ κ) (n ℓ : ℕ)
@@ -1015,7 +1015,7 @@ private theorem norm_sq_bosonPostQuery_succProj_eq {n ℓ v T : ℕ} {W : Type*}
     ← norm_toEuclideanLin_of_mem_unitaryGroup hPpos_mem, ← toEuclideanLin_mul_apply,
     ← toEuclideanLin_mul_apply, hmat]
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 9.1): the expected
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 11.2): the expected
 probability over `(S, U) ~ Strong` that a `T`-query algorithm outputs `v` distinct elements of `S`
 equals the squared norm of the momentum-basis success projector on `bosonPostQueryState`. -/
 theorem expected_succ_prob_eq_norm_sq {n ℓ v T : ℕ} {W : Type*} [Fintype W] [DecidableEq W]
@@ -1096,7 +1096,7 @@ theorem expected_succ_prob_eq_norm_sq {n ℓ v T : ℕ} {W : Type*} [Fintype W] 
 
 end BosonicPurification
 
-/-! ### Path expansion and Lemma 10.4 (State-level condensate sandwiching) -/
+/-! ### Path expansion and Lemma 12.14 (State-level condensate sandwiching) -/
 
 section StateSandwiching
 
@@ -1292,7 +1292,7 @@ private theorem listProd_sBranchOp_eq_filtered {n ℓ T : ℕ}
   congr 1
   exact List.ext_getElem (by simp) (by simp)
 
-/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 10.4 and Theorem 10.1):
+/-- Intermediate step (after [BostanciHaferkampNirkheZhandry2026], Lemma 12.14 and Theorem 12.2):
 for any `T`-query algorithm with contraction step operators `stepU`, `0 ≤ κ ≤ 1`, `0 < ι ≤ 1`,
 setting `ε = ι / 2^((n + 2) * T)`, if `r ≥ sandwichInnerRad T ε` and
 `R ≥ sandwichOuterRad T r ε`, then `‖|ψ_PQ⟩ - |ψ_{R, r}⟩‖ ≤ ι * ‖ψ₀‖`.

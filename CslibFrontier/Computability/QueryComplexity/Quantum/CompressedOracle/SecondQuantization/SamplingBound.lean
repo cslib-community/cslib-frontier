@@ -19,7 +19,7 @@ import Mathlib.Tactic.Ring
 # Post-Query Quasi-Evenness and Bosonic Sampling Upper Bound
 
 This module completes the Layer-A second-quantization compressed-oracle engine (`#18368`, Slice 1),
-formalizing intermediate steps after Sections 7 and 11 of
+formalizing intermediate steps after Sections 9 and 13 of
 [Bostanci, Haferkamp, Nirkhe, and Zhandry][BostanciHaferkampNirkheZhandry2026]: lifting
 single-Kraus quasi-evenness preservation (`ProgressBound.lean`) to the purified bosonic oracle,
 bounding post-query overlap outside `QEC_{(r, o)}`, and combining `expected_succ_prob_eq_norm_sq`
@@ -27,21 +27,21 @@ and `normBound_qec_succProj` into `expected_sample_distinct_prob_le`.
 
 This module is an intermediate Slice-1 deliverable of `#18368` (pending the Slice-2 classical-oracle
 `QMA ≠ QCMA` separation and the follow-up `CslibFrontierResults` registry PR). Compared to
-[BostanciHaferkampNirkheZhandry2026], Theorem 7.1, the bound uses a `2^((n + 2) * T)` path union
+[BostanciHaferkampNirkheZhandry2026], Theorem 9.1, the bound uses a `2^((n + 2) * T)` path union
 bound in the condensate-radius hypotheses `hr`/`hR`, allows arbitrary contraction step operators
 `stepU` (`NormBound (stepU t) 1`), and folds any pre-query unitary `U₀` into the initial state `ψ₀`.
 
 ## Main results
 
 * `Cslib.Quantum.CompressedOracle.SecondQuantization.expected_sample_distinct_prob_le`:
-  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 7.1) upper-bounding the
+  intermediate step (after [BostanciHaferkampNirkheZhandry2026], Theorem 9.1) upper-bounding the
   expected probability over `(S, U) ~ Strong` that a `T`-query quantum algorithm outputs `v`
   distinct elements of `S`.
 
 ## References
 
 * [J. Bostanci, J. Haferkamp, C. Nirkhe, and M. Zhandry, *Separating QMA from QCMA with a
-  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 7 and 11
+  Classical Oracle*][BostanciHaferkampNirkheZhandry2026], Sections 9 and 13
 -/
 
 public section
@@ -243,7 +243,7 @@ private theorem normBound_qeGe_sandwichedBosonStep_qe {n ℓ R r o d : ℕ} {W :
 
 end BosonStepBounds
 
-/-! ### Post-query QEC concentration (Theorem 11.1) and Bosonic Sampling Bound (Theorem 7.1) -/
+/-! ### Post-query QEC concentration (Theorem 13.12) and Bosonic Sampling Bound (Theorem 9.1) -/
 
 section SamplingUpperBound
 
@@ -475,7 +475,7 @@ private theorem norm_sq_proj_mul_hermitian {α : Type*} [Fintype α] [DecidableE
     hQh.eq, Matrix.mul_assoc]
 
 /-- Intermediate Slice-1 milestone of `#18368` (after [BostanciHaferkampNirkheZhandry2026],
-Theorem 7.1 / `thm:big-upper-bound-thm`, pending Slice 2 and the follow-up `CslibFrontierResults`
+Theorem 9.1 / `thm:big-upper-bound-thm`, pending Slice 2 and the follow-up `CslibFrontierResults`
 registry PR): for any `T`-query quantum algorithm (`T ≥ 1`) with contraction step operators
 `stepU`, initial state `ψ₀` (with any pre-query unitary `U₀` folded into `ψ₀`), and output
 extractor `guesses`, the expected probability over `(S, U) ~ Strong` of outputting `v` distinct
