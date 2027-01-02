@@ -52,6 +52,7 @@ spaces:
 
 * `Cslib.Probability.PMF.hoeffding_without_replacement_convex`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_expect`
+* `Cslib.Probability.PMF.mgf_without_replacement_le`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_ge`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_le`
 * `Cslib.Probability.PMF.hoeffding_without_replacement_abs_sub_ge`
@@ -226,7 +227,10 @@ theorem hoeffding_without_replacement_expect {V : Type*} [Fintype V] [Nonempty V
   rw [Fintype.expect_eq_sum_div_card]
   linarith
 
-private theorem mgf_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
+/-- **Exponential moments without replacement**, as a count: for `F` with values in `[0, 1]`, the
+average of `exp (s ∑ x ∈ R, F x)` over the `t`-element subsets `R` of `V` is at most
+`exp (μ (exp s - 1))`, where `μ = (𝔼 x, F x) t` is the mean of the sum. -/
+theorem mgf_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
     (F : V → ℝ) (hF : ∀ x, F x ∈ Set.Icc (0 : ℝ) 1) {t : ℕ}
     (ht : t ≤ Fintype.card V) (s : ℝ) :
     (∑ R ∈ (univ : Finset V).powersetCard t, Real.exp (s * ∑ x ∈ R, F x)) /
