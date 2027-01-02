@@ -19,8 +19,7 @@ import Mathlib.Tactic.Positivity
 This internal helper module provides the building blocks used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM`:
 
-* `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_forge_gap_le` and
-  `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_traceGapSliceLoop_le`: cylinder bounds proving
+* `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_traceGapSliceLoop_le`: cylinder bound proving
   that on any unfixed `(a, mpk)` signature slice, the probability of producing a valid unqueried
   forgery is at most `1 / 2 ^ kLen` by unique-challenge soundness (`spec.uniqueChal`) and opener
   correctness (`spec.decHead_encHead`).

@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM
 import Mathlib.Tactic.Positivity
@@ -139,8 +138,6 @@ end PureROM
 /-! ### Concrete `(S, T)`-`AI-ROM` Signer-Anonymity and Traceability Bounds -/
 
 section ConcreteAIROM
-
-open Cslib.Crypto.AIROM.SaltedFDH
 
 variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]

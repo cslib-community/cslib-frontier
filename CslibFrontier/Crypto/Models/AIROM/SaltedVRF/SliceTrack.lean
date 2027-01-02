@@ -23,7 +23,7 @@ This internal module provides generic `ProbOracleComp` slice-forwarding, query-t
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedVRF.bindTrack`: re-exported from
+* `Cslib.Crypto.AIROM.bindTrack`: re-exported from
   `CslibFrontier.Crypto.Models.AIROM.SliceTrack`.
 * `Cslib.Crypto.AIROM.SaltedVRF.sliceHandler`: forward queries on slice `(a, pk)` to `X → Out`
   and answer all other queries from a fixed base oracle `H₀`.
