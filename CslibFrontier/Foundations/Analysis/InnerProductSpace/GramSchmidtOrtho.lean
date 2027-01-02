@@ -51,6 +51,8 @@ proof of [LenstraLenstraLovasz1982], (1.11). None of these statements assumes li
 * `InnerProductSpace.det_gram_eq_prod_norm_gramSchmidt_sq`: `det (gram f) = ∏ ‖f*ᵢ‖²`.
 * `InnerProductSpace.exists_norm_gramSchmidt_le_of_mem_span_int`: nonzero integer combinations
   are at least as long as some `f*ᵢ`.
+* `Cslib.ForMathlib.InnerProductSpace.gramSchmidt_smul_family`: scaling a family scales its
+  Gram–Schmidt vectors.
 * `Cslib.ForMathlib.Matrix.gram_linearCombination`: Gram matrix of linear combinations.
 
 ## References
@@ -180,6 +182,21 @@ theorem gramSchmidt_mk_zero {l : ℕ} (f : Fin l → E) (hl : 0 < l) :
   have hmem := gramSchmidt_sub_mem_span_Iio 𝕜 f ⟨0, hl⟩
   rwa [show Set.Iio (⟨0, hl⟩ : Fin l) = ∅ by ext; simp [Fin.lt_def],
     Set.image_empty, span_empty, mem_bot, sub_eq_zero] at hmem
+
+variable (𝕜) in
+/-- Scaling every vector of a family by `c : 𝕜` scales every Gram–Schmidt vector by `c`. -/
+theorem gramSchmidt_smul_family (f : ι → E) (c : 𝕜) (i : ι) :
+    gramSchmidt 𝕜 (fun j => c • f j) i = c • gramSchmidt 𝕜 f i := by
+  by_cases hc : c = 0
+  · subst hc
+    rw [gramSchmidt_def]
+    simp
+  · refine WellFoundedLT.induction (motive := fun k =>
+      gramSchmidt 𝕜 (fun j => c • f j) k = c • gramSchmidt 𝕜 f k) i fun i ih => ?_
+    rw [gramSchmidt_def, gramSchmidt_def, smul_sub, Finset.smul_sum]
+    exact congrArg _ (Finset.sum_congr rfl fun j hj => by
+      simp only [ih j (Finset.mem_Iio.1 hj),
+        Submodule.span_singleton_smul_eq (isUnit_iff_ne_zero.mpr hc), map_smul])
 
 end Cslib.ForMathlib.InnerProductSpace
 

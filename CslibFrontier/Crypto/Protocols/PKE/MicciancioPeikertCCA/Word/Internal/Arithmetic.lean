@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.CompanionMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -409,7 +410,8 @@ private theorem galoisLeftMul_root_flLift {w : ℕ} (hw : 1 ≤ w) (bits : List 
         else if r.val = c.val + 1 then 1 else 0 := by
   have : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
   ext r c
-  rw [galoisLeftMulAlgHom_apply hw, leftMulMatrix_adjoinRoot_root (monic_map_monicOf w _)]
+  rw [galoisLeftMulAlgHom_apply hw,
+    Cslib.ForMathlib.Matrix.leftMulMatrix_adjoinRoot_root_apply (monic_map_monicOf w _)]
   simp only [_root_.Matrix.of_apply, finCongr_apply, Fin.val_cast, powerBasis'_dim_fl hw]
   split_ifs with hlast
   · rw [GaloisRingArith.map_monicOf, coeff_add, coeff_X_pow,
