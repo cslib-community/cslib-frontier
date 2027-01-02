@@ -23,11 +23,15 @@ import Mathlib.Tactic.Ring
 /-!
 # Multivariate Vector-Valued Invariance Principle on Finite Product Spaces
 Vector-valued multilinear invariance on finite product spaces with non-zero third moments
-([Mossel2010], Theorem 4.1, Corollary 4.3; [Raghavendra2009Thesis], Theorem 3.2, Section 7.4), via
-second-order Lindeberg replacement and `(2, 3, η)`-hypercontractivity (`Hypercontractivity`).
+([Mossel2010], Theorem 4.1; together with a preceding smooth `C^3` correlated matching-Gaussian
+step toward [Mossel2010], Corollary 4.3 and [Raghavendra2009Thesis], Theorem 3.2, Section 7.4),
+via second-order Lindeberg replacement and `(2, 3, η)`-hypercontractivity (`Hypercontractivity`).
+Whereas Mossel's Hypothesis H3 ([Mossel2010], Section 4.1, p. 20) makes all comparison variables
+independent, the `MeasureEnsemble` formulation under product measure `Measure.pi` requires only
+that the blocks are independent across coordinates `i`, allowing dependence within each block `i`.
 ## Main definitions
-* `Cslib.Probability.ProductSpace.vecPolyVar`, `vecPolyInf`, `vecPolyLowDegInf`: formal variance,
-  coordinate influence, and low-degree influence of a vector multilinear polynomial.
+* `Cslib.Probability.ProductSpace.vecPolyVar`, `vecPolyInf`: formal variance and coordinate
+  influence of a vector multilinear polynomial.
 * `Cslib.Probability.ProductSpace.MeasureEnsemble.castDim`, `comap`: dimension reindexing and
   measure-preserving pullback for `MeasureEnsemble`.
 * `Cslib.Probability.ProductSpace.MatchingGaussianFamily`: finite random-variable family on a
@@ -37,22 +41,27 @@ second-order Lindeberg replacement and `(2, 3, η)`-hypercontractivity (`Hyperco
 * `Cslib.Probability.ProductSpace.abs_integral_sub_integral_ensemble_le`: one-coordinate
   multivariate Lindeberg replacement step for matching-second-moment `MeasureEnsemble`s.
 * `Cslib.Probability.ProductSpace.abs_integral_evalVecPoly_sub_le`,
-  `abs_integral_evalVecPoly_sub_le_of_vecPolyInf_le`: `(2, 3, η)`-hypercontractive invariance.
+  `abs_integral_evalVecPoly_sub_le_of_vecPolyInf_le`: `(2, 3, η)`-hypercontractive invariance
+  for block-independent `MeasureEnsemble`s under `Measure.pi` (allowing within-block dependence).
 * `Cslib.Probability.ProductSpace.abs_expect_sub_integral_hypercontractive_le`,
   `abs_expect_sub_integral_matchingGaussian_le`, `mossel_vector_invariance`: **[Mossel2010],
-  Theorem 4.1**.
+  Theorem 4.1** (generalized to block-independent `MeasureEnsemble`s under `Measure.pi`, allowing
+  dependence within each block `i`, unlike Mossel's H3 which makes all comparison variables
+  independent).
 * `Cslib.Probability.ProductSpace.MatchingGaussianFamily.map_gauss_eq_matchingGaussian`,
-  `integral_comp_evalVecPoly_eq`, `abs_expect_sub_integral_le`: law uniqueness and correlated
-  Gaussian `C^3` invariance ([Mossel2010], Corollary 4.3; [Raghavendra2009Thesis], Theorem 3.2,
-  Lemma 7.4.4).
+  `integral_comp_evalVecPoly_eq`, `abs_expect_sub_integral_le`: law uniqueness and degree-bounded
+  smooth `C^3` correlated matching-Gaussian invariance (a preceding smooth step toward
+  [Mossel2010], Corollary 4.3 and [Raghavendra2009Thesis], Theorem 3.2, Section 7.4; nonsmooth
+  functionals, noise-tail truncation, and CSP specialization remain open).
 ## References
 * [E. Mossel, *Gaussian Bounds for Noise Correlation of Functions*][Mossel2010], Section 4
-  (Theorem 4.1, Corollary 4.3).
+  (Theorem 4.1; background context: Corollary 4.3).
 * [E. Mossel, R. O'Donnell, and K. Oleszkiewicz, *Noise stability of functions with low
   influences: invariance and optimality*][MosselODonnellOleszkiewicz2010], Section 3.
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Chapter 11 (Remark 11.66).
 * [P. Raghavendra, *Approximating NP-hard Problems: Efficient Algorithms and their
-  Limits*][Raghavendra2009Thesis], Chapter 3 (Theorem 3.2), Chapter 7 (Section 7.4).
+  Limits*][Raghavendra2009Thesis], background context: Chapter 3 (Theorem 3.2), Chapter 7
+  (Section 7.4).
 -/
 
 public section
@@ -75,27 +84,16 @@ theorem vecPolyVar_eq :
 def vecPolyInf (i : ι) : ℝ := ∑ r : Fin d, ∑ σ with σ i ≠ 0, coeff σ r ^ 2
 theorem vecPolyInf_eq (i : ι) :
     vecPolyInf coeff i = ∑ r : Fin d, ∑ σ with σ i ≠ 0, coeff σ r ^ 2 := by rw [vecPolyInf]
-/-- Formal low-degree coordinate influence `∑ r, ∑_{σ i ≠ 0, |σ| ≤ k} coeff σ r ^ 2`. -/
-def vecPolyLowDegInf (k : ℕ) (coeff : (∀ i, Fin (m i + 1)) → Fin d → ℝ) (i : ι) : ℝ :=
-  ∑ r : Fin d, ∑ σ with σ i ≠ 0 ∧ multiDeg σ ≤ k, coeff σ r ^ 2
-theorem vecPolyLowDegInf_eq (k : ℕ) (i : ι) :
-    vecPolyLowDegInf k coeff i =
-      ∑ r : Fin d, ∑ σ with σ i ≠ 0 ∧ multiDeg σ ≤ k, coeff σ r ^ 2 := by rw [vecPolyLowDegInf]
 theorem vecPolyVar_nonneg : 0 ≤ vecPolyVar coeff :=
   sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
 theorem vecPolyInf_nonneg (i : ι) : 0 ≤ vecPolyInf coeff i :=
   sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
-theorem vecPolyLowDegInf_nonneg (k : ℕ) (i : ι) : 0 ≤ vecPolyLowDegInf k coeff i :=
-  sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
 scoped grind_pattern vecPolyVar_nonneg => vecPolyVar coeff
 scoped grind_pattern vecPolyInf_nonneg => vecPolyInf coeff i
-scoped grind_pattern vecPolyLowDegInf_nonneg => vecPolyLowDegInf k coeff i
 @[simp, scoped grind =] theorem vecPolyVar_zero :
     vecPolyVar (0 : (∀ i, Fin (m i + 1)) → Fin d → ℝ) = 0 := by simp [vecPolyVar]
 @[simp, scoped grind =] theorem vecPolyInf_zero (i : ι) :
     vecPolyInf (0 : (∀ i, Fin (m i + 1)) → Fin d → ℝ) i = 0 := by simp [vecPolyInf]
-@[simp, scoped grind =] theorem vecPolyLowDegInf_zero (k : ℕ) (i : ι) :
-    vecPolyLowDegInf k (0 : (∀ i, Fin (m i + 1)) → Fin d → ℝ) i = 0 := by simp [vecPolyLowDegInf]
 
 section FourierBridge
 variable {Ω : ι → Type*} [∀ i, Fintype (Ω i)] {P : ∀ i, FiniteProbSpace (Ω i)}
@@ -109,16 +107,7 @@ variable {Ω : ι → Type*} [∀ i, Fintype (Ω i)] {P : ∀ i, FiniteProbSpace
     vecPolyInf (fun σ r => fourierCoeff E (fun x => F x r) σ) i =
       vecInfluence (fun j => (P j).dist) i F :=
   sum_congr rfl fun r _ => (influence_eq_sum_fourierCoeff E i (fun x => F x r)).symm
-@[simp] theorem vecPolyLowDegInf_fourierCoeff (E : ∀ i, OrthonormalBasisEnsemble (P i))
-    (k : ℕ) (F : (∀ i, Ω i) → Fin d → ℝ) (i : ι) :
-    vecPolyLowDegInf k (fun σ r => fourierCoeff E (fun x => F x r) σ) i =
-      vecLowDegInfluence (fun j => (P j).dist) k i F :=
-  sum_congr rfl fun r _ => (lowDegInfluence_eq_sum_fourierCoeff E k i (fun x => F x r)).symm
 end FourierBridge
-theorem vecPolyLowDegInf_le_vecPolyInf (k : ℕ) (coeff : (∀ i, Fin (m i + 1)) → Fin d → ℝ)
-    (i : ι) : vecPolyLowDegInf k coeff i ≤ vecPolyInf coeff i :=
-  sum_le_sum fun _ _ => sum_le_sum_of_subset_of_nonneg
-    (fun _ h => mem_filter.mpr ⟨mem_univ _, (mem_filter.mp h).2.1⟩) fun _ _ _ => sq_nonneg _
 theorem sum_vecPolyInf (coeff : (∀ i, Fin (m i + 1)) → Fin d → ℝ) :
     ∑ i, vecPolyInf coeff i = ∑ r : Fin d, ∑ σ, (multiDeg σ : ℝ) * coeff σ r ^ 2 := by
   simp only [vecPolyInf]
@@ -830,7 +819,10 @@ private theorem abs_integral_hybrid_step_le (hη0 : 0 < η) (hη1 : η ≤ 1)
   exact (mul_le_mul_of_nonneg_left (add_le_add (hb _) (hb _)) (by positivity)).trans_eq (by ring)
 
 /-- **General `(2, 3, η)`-hypercontractive vector-valued invariance principle**
-([Mossel2010], Theorem 4.1, per-coordinate influence form). -/
+([Mossel2010], Theorem 4.1, per-coordinate influence form). Under `Measure.pi`, the comparison
+ensembles `E i` and `G i` are block-independent across `i` while allowing dependence among basis
+variables within each block `i` (unlike Mossel's Hypothesis H3, which makes all comparison
+variables independent). -/
 theorem abs_integral_evalVecPoly_sub_le (hη0 : 0 < η)
     (hhypE : ∀ i, (E i).IsHypercontractive 2 3 η) (hhypG : ∀ i, (G i).IsHypercontractive 2 3 η)
     (hdeg : ∀ σ r, k < multiDeg σ → coeff σ r = 0) (hψ : ContDiff ℝ 3 ψ)
@@ -952,7 +944,11 @@ private theorem expect_sub_integral_eq_zero_of_half_lt_minAtom
     (sub_self _)
 
 /-- **[Mossel2010], Theorem 4.1 (sharp form for arbitrary `(2, 3, (1/2) α^(1/6))`-hypercontractive
-ensembles)**: `|E[ψ(F(X))] - E[ψ(F(G))]| ≤ (B / 3) * k * d^(3/2) * V * (8 * α^(-1/2))^k * √τ`. -/
+`MeasureEnsemble`s under `Measure.pi`)**:
+`|E[ψ(F(X))] - E[ψ(F(G))]| ≤ (B / 3) * k * d^(3/2) * V * (8 * α^(-1/2))^k * √τ`.
+Unlike Mossel's Hypothesis H3 (printed p. 20), which makes all comparison variables independent,
+`MeasureEnsemble` with product measure `Measure.pi ν` makes the blocks independent across `i`
+while allowing dependence within each block `i`. -/
 theorem abs_expect_sub_integral_hypercontractive_le
     (G : ∀ i, MeasureEnsemble (Ω' i) (ν i)) (hdimG : ∀ i, (G i).dim = (E i).dim)
     (hα0 : 0 < α) (hmin : ∀ i, α ≤ (P i).minAtom)
@@ -1024,7 +1020,10 @@ theorem abs_expect_sub_integral_matchingGaussian_le
 
 /-- **[Mossel2010], Theorem 4.1 (per-coordinate variance and influence form, arXiv:math/0703683v6,
 p. 20)**: under per-coordinate `Var[F_r] ≤ 1` and `Inf_i(F_r) ≤ τ`,
-`|E[ψ(F(X))] - E[ψ(F(G))]| ≤ (B / 3) * k * d ^ 3 * (8 * α ^ (-1/2)) ^ k * √τ`. -/
+`|E[ψ(F(X))] - E[ψ(F(G))]| ≤ (B / 3) * k * d ^ 3 * (8 * α ^ (-1/2)) ^ k * √τ`.
+Unlike Mossel's Hypothesis H3 (which makes all comparison variables independent), `MeasureEnsemble`
+under `Measure.pi ν` requires independence only across blocks `i` and allows dependence within
+each block `i`. -/
 theorem mossel_vector_invariance
     (G : ∀ i, MeasureEnsemble (Ω' i) (ν i)) (hdimG : ∀ i, (G i).dim = (E i).dim)
     (hα0 : 0 < α) (hmin : ∀ i, α ≤ (P i).minAtom)
@@ -1068,8 +1067,8 @@ end MosselTheorem41
 section CorrelatedEnsembles
 
 /-- An arbitrary finite family of random variables on a `FiniteProbSpace` paired with a jointly
-Gaussian family matching all first and second moments ([Mossel2010], Corollary 4.3;
-[Raghavendra2009Thesis], Theorem 3.2 and Observation 7.4.1). -/
+Gaussian family matching all first and second moments (background context: [Mossel2010],
+Corollary 4.3; [Raghavendra2009Thesis], Theorem 3.2 and Observation 7.4.1). -/
 structure MatchingGaussianFamily {Ω Ω' : Type*} [Fintype Ω] [MeasurableSpace Ω']
     (P : FiniteProbSpace Ω) (ν : Measure Ω') where
   /-- Number of random variables in the family. -/
@@ -1315,8 +1314,10 @@ theorem integral_comp_evalVecPoly_eq
   exact integral_congr_ae (ae_of_all _ fun z => congrArg ψ (funext fun r =>
     evalVecPoly_matchingGaussian_eq_fourier E M Q z r))
 
-/-- **Correlated / non-orthonormal matching Gaussian `C^3` invariance** ([Mossel2010], Theorem 4.1
-and Corollary 4.3; [Raghavendra2009Thesis], Theorem 3.2 and Lemma 7.4.4). -/
+/-- **Correlated / non-orthonormal matching Gaussian `C^3` invariance** for degree-bounded
+multilinear polynomials: a preceding smooth step toward [Mossel2010], Corollary 4.3 and
+[Raghavendra2009Thesis], Theorem 3.2 and Lemma 7.4.4 (leaving nonsmooth functionals, noise-tail
+truncation, and CSP payoff specialization open). -/
 theorem abs_expect_sub_integral_le
     (M : ∀ i, MatchingGaussianFamily (P i) (ν i))
     {α : ℝ} (hα0 : 0 < α) (hmin : ∀ i, α ≤ (P i).minAtom)

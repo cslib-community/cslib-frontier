@@ -56,23 +56,21 @@ register_result "mossel-vector-invariance-principle" where
     mossel_vector_invariance gives (B / 3) * k * d^3 * (8 * α^(-1/2))^k * √τ; (3) Mossel's H3 \
     takes α ≤ 1 / 2 as the exact least nonzero atom mass, whereas Lean accepts any \
     0 < α ≤ (P i).minAtom (including α > 1 / 2, where every Ω i is a singleton and the \
-    difference is 0); (4) covers smooth C^3 test functions on degree-≤ k polynomials only, \
-    omitting non-smooth functionals (ζ, χ, f_{[0,1]}), noise-tail degree truncation, and \
-    low-degree influence bounds (Theorem 4.2)."
+    difference is 0); (4) Mossel's Hypothesis H3 (printed p. 20) makes all comparison variables \
+    independent, whereas Lean's MeasureEnsemble G i under product measure Measure.pi ν makes the \
+    blocks independent across i while allowing dependence within each block i (a weaker \
+    hypothesis; the canonical Gaussian specialization (E i).toMatchingGaussianEnsemble gives \
+    uncorrelated jointly Gaussian basis variables within each block and hence full independence); \
+    (5) covers smooth C^3 test functions on degree-≤ k polynomials only, omitting non-smooth \
+    functionals (ζ, χ, f_{[0,1]}), noise-tail degree truncation, and low-degree influence bounds \
+    (Theorem 4.2)."
 
 open Cslib.Probability.ProductSpace in
 register_result "mossel-correlated-gaussian-c3-invariance" where
   title := "Correlated matching-Gaussian C^3 invariance for degree-bounded multilinear polynomials"
   topic := "probability"
-  sources := [
-    { paper := Mossel2010,
-      theorem := "Corollary 4.3 (smooth C^3 degree-bounded core)",
-      locator := "arXiv:math/0703683v6, Section 4.3, printed p. 23" },
-    { paper := Raghavendra2009Thesis,
-      theorem := "Theorem 3.2(1) and Lemma 7.4.4 (degree-bounded C^3 core)",
-      locator := "Ch. 3, §3.6, printed pp. 44-45 (PDF pp. 62-63); \
-        Ch. 7, §7.4.1, printed pp. 130-133 (PDF pp. 148-151)" }
-  ]
+  original := true
+  sources := []
   theorems := [
     MatchingGaussianFamily.abs_expect_sub_integral_le
   ]
@@ -82,23 +80,26 @@ register_result "mossel-correlated-gaussian-c3-invariance" where
     MatchingGaussianFamily.evalVecPoly_matchingGaussian_eq_fourier
   ]
   review := .recorded
-  scope := "Covers any finite family of independent MatchingGaussianFamily (P i) (ν i) pairs \
-    consisting of arbitrary (possibly correlated and non-orthonormal) finite random-variable \
-    families vars : Fin (M i).size → Ω i → ℝ on full-support FiniteProbSpace (Ω i) paired with \
-    jointly Gaussian families gauss (HasGaussianLaw) matching all first and second moments \
+  scope := "Independent preceding smooth-step entry (original := true, sources := []; background \
+    context: Mossel2010 Corollary 4.3, arXiv:math/0703683v6 Section 4.3, printed p. 23; \
+    Raghavendra2009Thesis Ch. 3 §3.6 Theorem 3.2, printed pp. 44-45 / PDF pp. 62-63, and \
+    Ch. 7 §7.4.1 Observation 7.4.1 and Lemma 7.4.4, printed pp. 130-133 / PDF pp. 148-151). \
+    Covers any finite family of independent MatchingGaussianFamily (P i) (ν i) pairs consisting \
+    of arbitrary (possibly correlated and non-orthonormal) finite random-variable families \
+    vars : Fin (M i).size → Ω i → ℝ on full-support FiniteProbSpace (Ω i) paired with jointly \
+    Gaussian families gauss (HasGaussianLaw) matching all first and second moments \
     (E[gauss r] = E[vars r] and E[gauss r * gauss s] = E[vars r * vars s]). Proves Gaussian law \
     uniqueness via Measure.ext_of_charFunDual (map_gauss_eq_matchingGaussian), canonical Gaussian \
     integral transfer (integral_comp_evalVecPoly_eq), and the explicit degree-≤ k, C^3 invariance \
     bound |E[ψ(Q(M.vars))] - E[ψ(Q(M.gauss))]| ≤ \
     (B / 3) * k * d^(3/2) * V * (8 * α^(-1/2))^k * √τ under 0 < α ≤ (P i).minAtom, \
     ∀ σ r, k < multiDeg σ → Q σ r = 0, vecVariance ≤ V, ∀ i, vecInfluence i ≤ τ, ContDiff ℝ 3 ψ, \
-    and uniform third-partial derivative bound B. Scope distinctions against the cited sources: \
-    (1) Mossel (2010) Corollary 4.3 (printed p. 23) combines basis-independent linear-combination \
+    and uniform third-partial derivative bound B. This degree-bounded smooth C^3 bound is a \
+    preceding step only and leaves the downstream nonsmooth, truncation, and CSP endpoints open: \
+    (1) Mossel2010 Corollary 4.3 (printed p. 23) combines basis-independent linear-combination \
     ensembles with Theorem 4.2 for the non-smooth functionals ζ and χ under low-degree influence \
-    Inf_i^{≤ log(1/τ)/K} and variance tail decay Var[Q_j^{>d}] ≤ (1 - γ)^{2d}, whereas Lean \
-    proves the degree-≤ k smooth C^3 invariance core without non-smooth ζ/χ approximation, tail \
-    decay, or low-degree truncation; (2) Raghavendra (2009) Theorem 3.2(1) (printed pp. 44-45) \
-    and Lemma 7.4.4 (printed p. 133) additionally apply noise smoothing H = T_{1-ε} F and \
-    truncate at degree D = log_{1-ε} τ (and Theorem 3.2(2) treats the non-smooth out-of-cube \
-    penalty ξ), whereas this module formalizes the pre-truncation correlated-ensemble C^3 \
-    invariance step without T_{1-ε} truncation, ξ bounds, or CSP payoff specialization."
+    Inf_i^{≤ log(1/τ)/K} and variance tail decay Var[Q_j^{>d}] ≤ (1 - γ)^{2d}, which remain open; \
+    (2) Raghavendra2009Thesis Theorem 3.2(1) (printed pp. 44-45), Observation 7.4.1 (printed \
+    p. 130), and Lemma 7.4.4 (printed p. 133) additionally apply noise smoothing H = T_{1-ε} F \
+    and degree truncation at D = log_{1-ε} τ (and Theorem 3.2(2) treats the non-smooth \
+    out-of-cube penalty ξ) for CSP payoff specialization, all of which remain open."
