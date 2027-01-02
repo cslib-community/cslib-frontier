@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationFullPChannel
+import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertionPChannel
 
 /-!
 # Collected results: Remark 4.1 fails for P-channels in the sense of Definition 3.3

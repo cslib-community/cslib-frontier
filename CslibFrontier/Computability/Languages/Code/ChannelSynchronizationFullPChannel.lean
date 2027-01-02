@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertionPChannel
+public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertion
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronization
+import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertionPChannel
 
 /-!
 # Remark 4.1 fails over P-channels in the sense of Definition 3.3
@@ -100,7 +101,7 @@ private theorem ncard_toInst_fin (l : List Bool) (a : Bool) :
   rw [hs, Set.ncard_image_of_injective _ Nat.cast_injective, ncard_getElem?_eq]
 
 /-- Inserting `1`s keeps the number of `0`s. -/
-theorem InsertsOnes.count_false {w z : List Bool}
+private theorem InsertsOnes.count_false {w z : List Bool}
     (h : InsertsOnes ((ofSchema (.fin w)).toInst 0) ((ofSchema (.fin z)).toInst 0)) :
     z.count false = w.count false := by
   obtain ⟨D, -, hDo, g, hg⟩ := h
@@ -137,7 +138,7 @@ private theorem insertsOnes_nil_one :
       · simp at hj) hj0⟩
 
 /-- Deleting the `1`s of a word is the inverse of an insertion of `1`s. -/
-theorem insertsOnes_filter (z : List Bool) :
+private theorem insertsOnes_filter (z : List Bool) :
     InsertsOnes ((ofSchema (.fin (z.filter (· == false)))).toInst 0)
       ((ofSchema (.fin z)).toInst 0) := by
   induction z with
@@ -153,7 +154,7 @@ theorem insertsOnes_filter (z : List Bool) :
 /-! ### The code `{0}` over `insertOnesEvenTail` -/
 
 /-- Every word with `k ≥ 1` zeros is received for `0^k` at the time of sending. -/
-theorem toChannel_insertOnesEvenTail_of_count {w z : List Bool} (hw : ∀ c ∈ w, c = false)
+private theorem toChannel_insertOnesEvenTail_of_count {w z : List Bool} (hw : ∀ c ∈ w, c = false)
     (hw0 : w ≠ []) (hz : z.count false = w.length) (n : ℤ) :
     insertOnesEvenTail.toChannel ((WordSchema.fin z).atTime n) ((WordSchema.fin w).atTime n) := by
   rw [toChannel_atTime, insertOnesEvenTail_atTime_iff]
@@ -162,7 +163,7 @@ theorem toChannel_insertOnesEvenTail_of_count {w z : List Bool} (hw : ∀ c ∈ 
   rwa [List.filter_beq, hz, ← List.eq_replicate_iff.mpr ⟨rfl, hw⟩] at this
 
 /-- The channel keeps the number of `0`s. -/
-theorem count_false_of_mem_outputs_insertOnesEvenTail {w z : List Bool}
+private theorem count_false_of_mem_outputs_insertOnesEvenTail {w z : List Bool}
     (h : WordSchema.fin z ∈ insertOnesEvenTail.toChannel.outputs (.fin w)) :
     z.count false = w.count false := by
   rw [outputs_toChannel] at h
@@ -216,7 +217,7 @@ theorem isRightDecodable_insertOnesEvenTail {d : ℕ} (hd : 0 < d) :
 
 /-! ### The counterexample -/
 
-theorem endsWithZeroOnes_fin (l : List Bool) (k : ℕ) :
+private theorem endsWithZeroOnes_fin (l : List Bool) (k : ℕ) :
     EndsWithZeroOnes ((ofSchema (.fin (l ++ false :: List.replicate k true))).toInst 0) k := by
   refine ⟨l.length, by simp [toInst], fun t ht => ?_, fun r hr => ?_⟩
   · simp only [toInst, sub_zero, show (0 : ℤ) ≤ l.length + 1 + t by omega, ite_true]
@@ -228,7 +229,7 @@ theorem endsWithZeroOnes_fin (l : List Bool) (k : ℕ) :
     · exact List.getElem?_eq_none (by simp; omega)
     · rfl
 
-theorem lastLetterAt_replicate (m : ℕ) (a : Bool) :
+private theorem lastLetterAt_replicate (m : ℕ) (a : Bool) :
     LastLetterAt ((ofSchema (.fin (List.replicate (m + 1) a))).toInst 0) m a := by
   refine ⟨by simp [toInst], fun q hq => ?_⟩
   simp only [toInst, sub_zero, show (0 : ℤ) ≤ q by omega, ite_true]
