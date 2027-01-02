@@ -79,7 +79,7 @@ public instance instFintypeSaltedTRSExculpTwoChan [Fintype G] :
   | .inr _ => inferInstanceAs (Fintype (ZMod q))
 
 /-- Overwrite the `H_1` slot at salt `a` with `(f1 tag, f1s tag)`, leaving all other entries of
-`H₀` unchanged. -/
+`H_0` unchanged. -/
 @[expose] public def saltedTrsExculpPlantTag (a : Salt)
     (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (f₁ : SaltedTRSTag Issue G n → G) (f₁s : SaltedTRSTag Issue G n → ZMod q) :
@@ -184,8 +184,8 @@ public instance instFintypeSaltedTRSExculpTwoChan [Fintype G] :
 end ExculpDLogGameDef
 
 /-- Transparently exposed (`@[expose]`), trapdoor-free single-key forking DLog game for adaptive
-exculpability of salted TRS. Samples `a`, `skStar <- ZMod q`, `H₀ <- O.toPMF`, `h1, h1s`, and
-`f₁`, passes only `pkStar = skStar * g` (never `skStar`) to `saltedTrsExculpDLogLoop`, simulates
+exculpability of salted TRS. Samples `a`, `skStar <- ZMod q`, `H_0 <- O.toPMF`, `h1, h1s`, and
+`f_1`, passes only `pkStar = skStar * g` (never `skStar`) to `saltedTrsExculpDLogLoop`, simulates
 up to `qSign` signing queries via special-HVZK, forks `H_3` on the fresh framed signature, and
 accepts iff `saltedTrsExculpDLogExtract` recovers `some skStar`. Returns `PMF.pure false` when
 `Issue` or `M` is empty. Carries no adversary or extractor efficiency certificate; bounding it
@@ -235,8 +235,8 @@ private def mapExculpChan {α : Type} :
     ProbOracleComp (TrsTwoChan Issue M G q n) α
   | .pure x => .pure x
   | .liftBind (.inl k) cont => .liftBind (.inl k) fun c => mapExculpChan (cont c)
-  | .liftBind (.inr (.inl r)) cont =>
-    .liftBind (.inr (.inl ⟨r.1, r.2.1, r.2.2⟩)) fun sig => mapExculpChan (cont sig)
+  | .liftBind (.inr (.inl ⟨tag, iStar, m⟩)) cont =>
+    .liftBind (.inr (.inl ⟨tag, iStar, m⟩)) fun sig => mapExculpChan (cont sig)
   | .liftBind (.inr (.inr ch)) cont =>
     .liftBind (.inr (.inr ch)) fun c => mapExculpChan (cont c)
 
@@ -244,8 +244,8 @@ private def mapExculpOC {α : Type} :
     OracleComp (SaltedTRSExculpTwoChan Issue M G q n) α →
     OracleComp (TrsTwoChan Issue M G q n) α
   | .pure x => .pure x
-  | .liftBind (.inl r) cont =>
-    .liftBind (.inl ⟨r.1, r.2.1, r.2.2⟩) fun sig => mapExculpOC (cont sig)
+  | .liftBind (.inl ⟨tag, iStar, m⟩) cont =>
+    .liftBind (.inl ⟨tag, iStar, m⟩) fun sig => mapExculpOC (cont sig)
   | .liftBind (.inr ch) cont =>
     .liftBind (.inr ch) fun c => mapExculpOC (cont c)
 
@@ -254,7 +254,8 @@ private def mapExculpCoins {α : Type} :
       ProbOracleComp.Coins p ≃ ProbOracleComp.Coins (mapExculpChan p)
   | .pure _ => Equiv.refl PUnit
   | .liftBind (.inl _) cont => Equiv.sigmaCongrRight fun c => mapExculpCoins (cont c)
-  | .liftBind (.inr (.inl _)) cont => Equiv.piCongrRight fun sig => mapExculpCoins (cont sig)
+  | .liftBind (.inr (.inl ⟨_, _, _⟩)) cont =>
+    Equiv.piCongrRight fun sig => mapExculpCoins (cont sig)
   | .liftBind (.inr (.inr _)) cont => Equiv.piCongrRight fun c => mapExculpCoins (cont c)
 
 omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -269,7 +270,7 @@ private theorem mapExculpChan_coinLaw {α : Type}
     exact (congrArg (PMF.map _) (ProbOracleComp.coinLaw_pure a)).trans
       ((PMF.pure_map _ _).trans (ProbOracleComp.coinLaw_pure a).symm)
   | liftBind r cont ih =>
-    rcases r with k | (req | ch)
+    rcases r with k | (⟨_, _, _⟩ | _)
     · change PMF.map (fun x : (c : Fin (k + 1)) × ProbOracleComp.Coins (cont c) =>
           (⟨x.1, mapExculpCoins (cont x.1) x.2⟩ :
             (c : Fin (k + 1)) × ProbOracleComp.Coins (mapExculpChan (cont c))))
@@ -280,12 +281,9 @@ private theorem mapExculpChan_coinLaw {α : Type}
       refine congrArg (PMF.bind _) (funext fun c => ?_)
       rw [PMF.bind_map, ← ih c, PMF.map_comp]
       exact PMF.bind_pure_comp _ _
-    · simp only [mapExculpChan, mapExculpCoins, ProbOracleComp.coinLaw_liftBind_inr]
-      exact (Probability.PMF.pi_map (fun y => ProbOracleComp.coinLaw (cont y))
-        (fun y => mapExculpCoins (cont y))).symm.trans (congrArg Probability.PMF.pi (funext ih))
-    · simp only [mapExculpChan, mapExculpCoins, ProbOracleComp.coinLaw_liftBind_inr]
-      exact (Probability.PMF.pi_map (fun y => ProbOracleComp.coinLaw (cont y))
-        (fun y => mapExculpCoins (cont y))).symm.trans (congrArg Probability.PMF.pi (funext ih))
+    all_goals
+      simp only [mapExculpChan, mapExculpCoins, ProbOracleComp.coinLaw_liftBind_inr]
+      exact (Probability.PMF.pi_map _ _).symm.trans (congrArg Probability.PMF.pi (funext ih))
 
 omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype Issue] [DecidableEq Issue] [Fintype M] [DecidableEq M]
@@ -297,7 +295,7 @@ private theorem fixCoins_mapExculpChan {α : Type}
   induction p with
   | pure _ => rfl
   | liftBind r cont ih =>
-    rcases r with k | (req | ch)
+    rcases r with _ | (⟨_, _, _⟩ | _)
     · exact ih ω.1 ω.2
     · exact congrArg _ (funext fun sig => ih sig (ω sig))
     · exact congrArg _ (funext fun c => ih c (ω c))
@@ -314,33 +312,25 @@ private theorem program_mapExculpOC {CandM CandT CandZ : Type} (g : G)
       (trsForkSigner g tagBase msgBase (trsSimSlope h1 msgBase) fun req => (req.tag, req.msg)) κ
       (mapExculpOC oc) samples =
       ForkingReduction.program (saltedTrsExculpDLogSigner g h1 tagBase msgBase) κ oc samples := by
+  let σ₂ := trsForkSigner (q := q) g tagBase msgBase (trsSimSlope h1 msgBase)
+    fun req => (req.tag, req.msg)
+  let σ₁ := saltedTrsExculpDLogSigner g h1 tagBase msgBase
   have hstep {α : Type} (x : OracleComp (SaltedTRSExculpTwoChan Issue M G q n) α)
       (s : ForkingReduction.State (SaltedTRSChalQuery Issue M G n) (ZMod q)
         (SaltedTRSTag Issue G n × M) (SaltedTRSSimCoins q n)) :
-      (OracleComp.interpret (ForkingReduction.handler
-        (trsForkSigner g tagBase msgBase (trsSimSlope h1 msgBase) fun req => (req.tag, req.msg)))
-        (mapExculpOC x)).run s =
-      (OracleComp.interpret (ForkingReduction.handler
-        (saltedTrsExculpDLogSigner g h1 tagBase msgBase)) x).run s := by
+      (OracleComp.interpret (ForkingReduction.handler σ₂) (mapExculpOC x)).run s =
+      (OracleComp.interpret (ForkingReduction.handler σ₁) x).run s := by
     induction x generalizing s with
     | pure _ => rfl
     | liftBind r cont ih =>
-      cases r with
-      | inl req =>
-        change (ForkingReduction.handler (trsForkSigner g tagBase msgBase (trsSimSlope h1 msgBase)
-          fun req => (req.tag, req.msg)) (.inl ⟨req.1, req.2.1, req.2.2⟩) >>= fun sig =>
-          OracleComp.interpret _ (mapExculpOC (cont sig))).run s =
-          (ForkingReduction.handler (saltedTrsExculpDLogSigner g h1 tagBase msgBase) (.inl req) >>=
-          fun sig => OracleComp.interpret _ (cont sig)).run s
-        simp only [StateT.run_bind, ForkingReduction.handler, trsForkSigner,
+      rcases r with ⟨tag, iStar, m⟩ | ch
+      · change (ForkingReduction.handler σ₂ (.inl ⟨tag, iStar, m⟩) >>= _).run s =
+          (ForkingReduction.handler σ₁ (.inl (tag, iStar, m)) >>= _).run s
+        simp only [StateT.run_bind, ForkingReduction.handler, σ₂, σ₁, trsForkSigner,
           saltedTrsExculpDLogSigner, trsSimSlope]
         exact ih _ _
-      | inr ch =>
-        change (ForkingReduction.handler (trsForkSigner g tagBase msgBase (trsSimSlope h1 msgBase)
-          fun req => (req.tag, req.msg)) (.inr ch) >>= fun c =>
-          OracleComp.interpret _ (mapExculpOC (cont c))).run s =
-          (ForkingReduction.handler (saltedTrsExculpDLogSigner g h1 tagBase msgBase) (.inr ch) >>=
-          fun c => OracleComp.interpret _ (cont c)).run s
+      · change (ForkingReduction.handler σ₂ (.inr ch) >>= _).run s =
+          (ForkingReduction.handler σ₁ (.inr ch) >>= _).run s
         simp only [StateT.run_bind, ForkingReduction.handler]
         cases hlu : s.table.lookup ch with
         | some entry =>
@@ -348,10 +338,9 @@ private theorem program_mapExculpOC {CandM CandT CandZ : Type} (g : G)
           rw [hlu]
           simp only [pure_bind]
           exact ih entry.1 _
-        | none =>
-          simp only [map_eq_pure_bind]
-          exact congrArg _ (funext fun ⟨c, s'⟩ => ih c s')
-  simp only [ForkingReduction.program, hstep]
+        | none => exact congrArg _ (funext fun ⟨c, s'⟩ => ih c s')
+  simp only [ForkingReduction.program]
+  exact congrArg (· >>= _) (hstep oc _)
 
 omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype Issue] [DecidableEq Issue] [Fintype M] [DecidableEq M]
@@ -362,8 +351,8 @@ private theorem mapExculpChan_bind {α β : Type}
     mapExculpChan (x >>= k) = mapExculpChan x >>= fun v => mapExculpChan (k v) := by
   induction x with
   | pure _ => rfl
-  | liftBind r cont ih =>
-    rcases r with m | (req | ch) <;> exact congrArg _ (funext ih)
+  | liftBind r _ ih =>
+    rcases r with _ | (⟨_, _, _⟩ | _) <;> exact congrArg _ (funext ih)
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype Issue] [DecidableEq Issue]
   [Fintype M] [DecidableEq M] [AddCommGroup G] [Fintype G] [DecidableEq G]
@@ -378,24 +367,22 @@ private theorem mapExculpChan_simulate_route {α : Type} (a : Salt)
   | query_bind r cont ih =>
     cases r with
     | inl m =>
-      change mapExculpChan (ProbOracleComp.sample (ProbComp.unifFin m) >>=
-        fun i => ProbOracleComp.simulate (saltedTrsExculpDLogRoute a Hbase f₁) (cont i)) =
-        ProbOracleComp.sample (ProbComp.unifFin m) >>=
-        fun i => ProbOracleComp.simulate (routeToTwoChan a Hbase f₁) (cont i)
-      rw [mapExculpChan_bind]
+      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
+        ProbOracleComp.sample (ProbComp.unifFin m) >>= cont from rfl,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_bind,
+        mapExculpChan_bind, ProbOracleComp.simulate_sample]
       exact congrArg _ (funext ih)
     | inr d =>
-      change mapExculpChan (saltedTrsExculpDLogRoute a Hbase f₁ d >>=
-        fun y => ProbOracleComp.simulate (saltedTrsExculpDLogRoute a Hbase f₁) (cont y)) =
-        routeToTwoChan a Hbase f₁ d >>=
-        fun y => ProbOracleComp.simulate (routeToTwoChan a Hbase f₁) (cont y)
-      rw [mapExculpChan_bind]
+      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr d)) cont =
+        ProbOracleComp.query d >>= cont from rfl,
+        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_bind, mapExculpChan_bind,
+        ProbOracleComp.simulate_query, ProbOracleComp.simulate_query]
       refine (congrArg (· >>= _) ?_).trans (congrArg _ (funext ih))
       rcases d with ⟨a', _ | ch⟩
       · rfl
       · by_cases ha : a' = a
-        · simp only [saltedTrsExculpDLogRoute, routeToTwoChan, ha, ↓reduceIte, map_eq_pure_bind]
-          rw [mapExculpChan_bind]
+        · simp only [saltedTrsExculpDLogRoute, routeToTwoChan, ha, ↓reduceIte, map_eq_pure_bind,
+            mapExculpChan_bind]
           rfl
         · simp only [saltedTrsExculpDLogRoute, routeToTwoChan, ha, ↓reduceIte]
           rfl
@@ -456,41 +443,13 @@ private theorem saltedTrsExculpDLogGame_eq_bind {P : ℕ} (hIM : Nonempty Issue 
     saltedTrsExculpDLogGame q n g qSign T O B =
       (PMF.uniformOfFintype Salt).bind
         (exculpDLogOfSalt (Classical.choice hIM.1) (Classical.choice hIM.2) g qSign T O B) := by
-  have hdef : saltedTrsExculpDLogGame q n g qSign T O B =
-      (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun skStar =>
-          O.toPMF.bind fun H₀ =>
-            (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1 =>
-              (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
-                (uniformOracle (SaltedTRSChalQuery Issue M G n) G).bind fun f₁ =>
-                  let i₀ := Classical.choice hIM.1
-                  let m₀ := Classical.choice hIM.2
-                  let pkStar := skStar • g
-                  let Hbase := saltedTrsExculpPlantTag a H₀ (fun t => h1 t • g) h1s
-                  let prog := saltedTrsExculpDLogLoop i₀ m₀ g a pkStar Hbase f₁ B qSign [] none
-                  let σ := saltedTrsExculpDLogSigner g h1 (trsTagBase Hbase a) (trsMsgBase Hbase a)
-                  let κ := saltedTrsExculpDLogCheck g pkStar h1 (trsTagBase Hbase a)
-                    (trsMsgBase Hbase a)
-                  let coins := (ProbOracleComp.coinLaw prog).bind fun ω =>
-                    ((Probability.PMF.iid (PMF.uniformOfFintype (SaltedTRSSimCoins q n))
-                      (qSign + (qSign + 1) * T)).map List.ofFn).map fun s => (ω, s)
-                  (Forking.fork coins (OracleComp.forkingAlgorithm (0 : ZMod q)
-                    ((qSign + 1) * T + 1) fun p =>
-                      ForkingReduction.program σ κ (ProbOracleComp.fixCoins prog p.1) p.2)).map fun
-                        | none => false
-                        | some (_, ((_, o₁), _), ((_, o₂), _)) =>
-                          saltedTrsExculpDLogExtract o₁.response o₂.response == some skStar := by
-    rw [saltedTrsExculpDLogGame]
-    exact dite_eq_left hIM
-  rw [hdef]
-  change (PMF.uniformOfFintype Salt).bind _ = (PMF.uniformOfFintype Salt).bind _
+  rw [saltedTrsExculpDLogGame, dite_eq_left hIM]
   refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun skStar =>
     congrArg (PMF.bind _) (funext fun H₀ => congrArg (PMF.bind _) (funext fun h1 =>
       congrArg (PMF.bind _) (funext fun h1s => congrArg (PMF.bind _) (funext fun f₁ => ?_))))))
-  have hpt : saltedTrsExculpPlantTag a H₀ (fun t => h1 t • g) h1s =
-      plantTag a H₀ (fun t => h1 t • g) h1s := funext fun d => by
-    rcases d with ⟨_, (_ | _) | _⟩ <;> rfl
-  rw [hpt]
+  rw [show saltedTrsExculpPlantTag a H₀ (fun t => h1 t • g) h1s =
+      plantTag a H₀ (fun t => h1 t • g) h1s from
+    funext fun d => by rcases d with ⟨_, (_ | _) | _⟩ <;> rfl]
   exact congrArg (PMF.map _) (fork_mapExculpChan g h1 _ _ _ _ _
     (mapExculpChan_exculpLoop _ _ g a (skStar • g) _ f₁ B qSign [] none) qSign ((qSign + 1) * T))
 

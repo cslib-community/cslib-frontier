@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -28,7 +28,7 @@ namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.SigmaProtocol
-open scoped ENNReal Probability
+open scoped Probability
 
 section ExculpForkHelpers
 
@@ -131,65 +131,39 @@ variable {Salt Issue M G State : Type} {q n : ℕ}
           (uniformOracle (SaltedTRSChalQuery Issue M G n) G).bind fun f₁ =>
             exculpForkExtract i₀ m₀ g qSign T B a skStar H₀ h1 h1s f₁
 
-private theorem isCostBounded_sign_exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt)
+private theorem isCostBounded_exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt)
     (pkStar : G) (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) :
+    (B : SaltedTRSExculpOnline Salt Issue M G State q n) (sc cc b : ℕ)
+    (hstep : ∀ c, OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (Sum.elim (fun _ => sc) (fun _ => cc)))
+      (ProbOracleComp.simulate (routeToTwoChan a Hbase f₁) (B c)) b) :
     ∀ r log st,
       OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)))
-        (exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r log st) r
+        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => sc) (fun _ => cc)))
+        (exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r log st)
+        ((r + 1) * b + r * sc)
   | 0, _, st =>
-    ((isCostBounded_sign_routeToTwoChan a Hbase f₁ (B ⟨a, pkStar, st⟩)).bind (m := 0)
+    ((hstep ⟨a, pkStar, st⟩).bind (m := 0)
       fun act => by cases act <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
   | r + 1, log, st =>
     let cost : ℕ ⊕ (SaltedTRSSignReq Issue M G n ⊕ SaltedTRSChalQuery Issue M G n) → ℕ :=
-      Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))
-    ((isCostBounded_sign_routeToTwoChan a Hbase f₁ (B ⟨a, pkStar, st⟩)).bind (cost := cost)
-      (m := r + 1) fun act => by
+      Sum.elim (fun _ => 0) (Sum.elim (fun _ => sc) (fun _ => cc))
+    ((hstep ⟨a, pkStar, st⟩).bind (cost := cost)
+      (m := (r + 1) * b + (r + 1) * sc) fun act => by
         cases act with
         | frame => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
         | sign tag iStar m st' =>
-          dsimp only; split_ifs
-          · have hq : OracleComp.IsCostBounded cost
-                (OracleComp.query (Sum.inr (Sum.inl ⟨tag, iStar, m⟩)) >>= fun sig =>
-                  exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r ((tag, m) :: log)
-                    (some (st', sig)))
-                (r + cost (Sum.inr (Sum.inl ⟨tag, iStar, m⟩))) :=
-              OracleComp.IsCostBounded.liftBind _ _ r fun sig =>
-                isCostBounded_sign_exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r _ _
-            exact hq.mono (by simp [cost])
-          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)).mono (by omega)
-
-private theorem isCostBounded_chal_exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt)
-    (pkStar : G) (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G) {T : ℕ}
-    {B : SaltedTRSExculpOnline Salt Issue M G State q n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ r log st,
-      OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1)))
-        (exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r log st) ((r + 1) * T)
-  | 0, _, st =>
-    ((isCostBounded_chal_routeToTwoChan a Hbase f₁ (hB _)).bind (m := 0)
-      fun act => by cases act <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by simp)
-  | r + 1, log, st =>
-    let cost : ℕ ⊕ (SaltedTRSSignReq Issue M G n ⊕ SaltedTRSChalQuery Issue M G n) → ℕ :=
-      Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))
-    ((isCostBounded_chal_routeToTwoChan a Hbase f₁ (hB _)).bind (cost := cost)
-      (m := (r + 1) * T) fun act => by
-        cases act with
-        | frame => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
-        | sign tag iStar m st' =>
-          dsimp only; split_ifs
-          · have hq : OracleComp.IsCostBounded cost
-                (OracleComp.query (Sum.inr (Sum.inl ⟨tag, iStar, m⟩)) >>= fun sig =>
-                  exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r ((tag, m) :: log)
-                    (some (st', sig)))
-                ((r + 1) * T + cost (Sum.inr (Sum.inl ⟨tag, iStar, m⟩))) :=
-              OracleComp.IsCostBounded.liftBind _ _ ((r + 1) * T) fun sig =>
-                isCostBounded_chal_exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ hB r _ _
-            exact hq.mono (by simp [cost])
-          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)).mono (by ring_nf; omega)
+          dsimp only
+          split_ifs
+          · refine (OracleComp.IsCostBounded.liftBind _ _ ((r + 1) * b + r * sc) fun sig =>
+              isCostBounded_exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B sc cc b hstep r _ _).mono
+              ?_
+            simp only [Sum.elim_inr, Sum.elim_inl]
+            exact (show (r + 1) * b + r * sc + sc = (r + 1) * b + (r + 1) * sc by ring).le
+          · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)).mono (by
+            ring_nf
+            omega)
 
 private theorem rejectsProgrammed_exculpCheck (g : G) (pkStar : G)
     (h1 : SaltedTRSTag Issue G n → ZMod q)
@@ -335,7 +309,9 @@ private theorem extractExculpDLog_eq_some (hnq : n < q) {g : G}
       (by rw [hxh, htag, hxg, smul_comm])).symm.trans hline₁)
   unfold extractExculpDLog
   rw [hk, Option.map_some]
-  exact congrArg some (hg (by dsimp only; rw [← hxg, hki, hring₁]))
+  refine congrArg some (hg ?_)
+  dsimp only
+  rw [← hxg, hki, hring₁]
 
 /-- Pointwise HVZK + forking bound for the good-frame branch of adaptive exculpability. -/
 public theorem exculp_good_pointwise_le [Fintype Issue] [Fintype M] [Fintype G]
@@ -388,8 +364,12 @@ public theorem exculp_good_pointwise_le [Fintype Issue] [Fintype M] [Fintype G]
     (trsMsgBase Hbase a) (trsSkOf hg) (trsSimSlope h1 (trsMsgBase Hbase a))
     (fun req => (req.tag, req.msg)) hpk
     (fun req => trsSimSlope_eq_signSlope a H₀ h1 h1s req (hpk req)) κ hrej prog
-    (isCostBounded_sign_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ B qSign [] none)
-    (isCostBounded_chal_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ hB qSign [] none)
+    ((isCostBounded_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ B 1 0 0
+      (fun c => isCostBounded_sign_routeToTwoChan a Hbase f₁ (B c)) qSign [] none).mono
+      (by omega))
+    ((isCostBounded_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ B 0 1 T
+      (fun c => isCostBounded_chal_routeToTwoChan a Hbase f₁ (hB c)) qSign [] none).mono
+      (by simp [Qro]))
     (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hfk_le)
 
 end ExculpForkHelpers
