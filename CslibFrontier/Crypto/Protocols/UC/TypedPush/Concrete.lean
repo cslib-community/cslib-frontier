@@ -86,7 +86,8 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 `eval_typedPushGame_true`, `eval_typedPushTimeoutGame_true`, `succProbability_exec_le_of_run_eq`,
 `one_sub_le_advantage_exec_of_run_eq`, `advantage_typedPushGame_of_eval_run_eq_pure`,
 `ucTypedPushGame_eq_ucGame`, `ucTypedPushSampled_eq_sampled`, `eval_exec_pushProbeEnv`,
-`repeatPushProbeEnv_isQueryBounded`.
+`repeatPushProbeEnv_isQueryBounded`, `eval_runFrom_node_one_none`,
+`pushProbeEnv_isExtQueryBounded`, `eval_runFrom_adv_net_round`, `eval_run_probe_of_adv`.
 
 ## References
 
@@ -793,5 +794,86 @@ theorem not_ucTypedPushGame_indistinguishableWithin_four {NetQ₂ NetR₂ : Type
     (h κ r _ hW)).trans_lt hε).false
 
 end PullBridgeSharpness
+
+/-! ### Reusable probe-step helpers -/
+
+section ProbeHelpers
+
+/-- A single unhalted node activation with `fuel = 1` leaves `output = none`. -/
+theorem eval_runFrom_node_one_none {Node : Type} [DecidableEq Node]
+    {envSig : PortSig} {nodeSig : Node → PortSig}
+    (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
+    {i : Node} {inp : PortInput (nodeSig i)} (st : SystemState S)
+    (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted) :
+    (runFrom S 1 ts st).eval.map (fun x => x.1.output) = PMF.pure none := by
+  rw [runFrom_succ_node S 0 ho ht hh]
+  simp only [runFrom_zero, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+  exact Probability.PMF.bind_eq_pure_of_forall_mem_support fun o _ => by
+    cases o.1 <;> exact congrArg PMF.pure ho
+
+/-- `pushProbeEnv q` makes at most one external query. -/
+theorem pushProbeEnv_isExtQueryBounded {n : ℕ} {In Out AdvQ AdvR : Type} (q : AdvQ)
+    (κ : ℕ) (z : List Bool) :
+    ProbOracleComp.IsQueryBounded
+      (pushProbeEnv (n := n) (In := In) (Out := Out) (AdvR := AdvR) q κ z) 1 :=
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
+
+/-- Step through one deterministic adversary `.netQuery` emission followed by a (possibly
+probabilistic) protocol `.netReply` round in `ucTypedPushSystem`. -/
+theorem eval_runFrom_adv_net_round {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {π : UC.Protocol n In Out NetQ NetR}
+    {A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {C : Finset (Fin n)} {Z : UC.Environment n In Out AdvQ AdvR} {κ : ℕ}
+    (f : ℕ) {ts : SchedulerState (ucEnvSig n In Out AdvQ AdvR)
+      (ucNodeSig n In Out NetQ NetR AdvQ AdvR)}
+    {inp : PortInput (ucAdvSig n In Out NetQ NetR AdvQ AdvR)}
+    {st : SystemState (ucTypedPushSystem π A C Z κ)}
+    {rq : UC.RoutedNetQ n In NetQ} {sA' : (ucAdvComp A κ C).State} {out : Option Bool}
+    (ho : ts.output = none) (ht : ts.token = .node .adv inp) (hh : ts.halted = ∅)
+    (hadv : ((ucTypedPushSystem π A C Z κ).comp .adv).handle inp (st.node .adv) =
+      pure (.emit .netQuery rq, sA'))
+    (hcont : ∀ (rr : UC.RoutedNetR Out NetR) (sP' : (π κ C).State),
+      (runFrom (ucTypedPushSystem π A C Z κ) f
+        ((ts.stepNode (ucTypedPushSystem π A C Z κ).wiring .adv (.emit .netQuery rq)).stepNode
+          (ucTypedPushSystem π A C Z κ).wiring .proto (.emit .netReply rr))
+        ((st.updateNode .adv sA').updateNode .proto sP')).eval.map (fun x => x.1.output) =
+          PMF.pure out) :
+    (runFrom (ucTypedPushSystem π A C Z κ) (f + 2) ts st).eval.map (fun x => x.1.output) =
+      PMF.pure out := by
+  let S := ucTypedPushSystem π A C Z κ
+  rw [runFrom_succ_node_of_pure S (f + 1) ho ht (by simp [hh]) hadv,
+    runFrom_succ_node S f (ts := ts.stepNode S.wiring .adv (.emit .netQuery rq))
+      (i := .proto) (input := ⟨.netQuery, rq⟩) ho rfl (by simp [hh])]
+  obtain ⟨p, hp⟩ : ∃ p : ProbComp (UC.RoutedNetR Out NetR × (S.comp .proto).State),
+      (S.comp .proto).handle ⟨.netQuery, rq⟩ ((st.updateNode .adv sA').node .proto) =
+        p >>= fun y => pure (.emit .netReply y.1, y.2) := ⟨_, rfl⟩
+  rw [hp, bind_assoc, ProbComp.eval_bind, PMF.map_bind]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun y _ => ?_
+  rw [pure_bind]
+  exact hcont y.1 y.2
+
+/-- Reduce `run (ucTypedPushSystem π A C (pushProbeEnv q) κ) z (f + 1)` to its post-start
+continuation after `pushProbeEnv q` emits `.advQuery q`. -/
+theorem eval_run_probe_of_adv {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {π : UC.Protocol n In Out NetQ NetR}
+    {A : UC.ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {C : Finset (Fin n)} {q : AdvQ} {κ : ℕ} (f : ℕ) (z : List Bool) {out : Option Bool}
+    (hbody : ∀ (sA : (A κ C).State), sA ∈ (A κ C).init.eval.support → ∀ (sP : (π κ C).State),
+      (runFrom (ucTypedPushSystem π A C (pushProbeEnv q) κ) f
+        ((SchedulerState.initial z).stepEnv (ucTypedPushSystem π A C (pushProbeEnv q) κ).wiring
+          (.emit .advQuery q))
+        ⟨some ⟨.inr q, fun _ => pure true⟩,
+          fun i => PushRole.casesOn i (UCAdvState.idle sA) sP⟩).eval.map (fun x => x.1.output) =
+          PMF.pure out) :
+    (run (ucTypedPushSystem π A C (pushProbeEnv q) κ) z (f + 1)).eval = PMF.pure out := by
+  rw [eval_run]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun st hst => ?_
+  rw [eval_init_ucTypedPushSystem] at hst
+  supp_cases hst with ⟨sA, hsA, sP, _, rfl⟩
+  rw [runFrom_succ_env_of_pure (ucTypedPushSystem π A C (pushProbeEnv q) κ) f (d := .start z)
+    rfl rfl (out := .emit .advQuery q) rfl]
+  exact hbody sA hsA sP
+
+end ProbeHelpers
 
 end Cslib.Crypto.Protocols.UC.TypedPush
