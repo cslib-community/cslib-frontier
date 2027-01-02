@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.TargetGame
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.InrSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -74,9 +75,9 @@ private noncomputable def saltSliceEquiv {g : G₁} (hg : Function.Bijective fun
 private theorem extend_eq_saltPlant [DecidableEq Salt] (a : Salt)
     (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag) {g : G₁}
     (hg : Function.Bijective fun k : F => k • g)
-    (p : (W → F) × ((W → Tag) × (Gₜ → SaltedPEKSOut G₁ Tag))) :
-    Function.extend (fun q : W ⊕ Gₜ => (a, q)) (saltSliceEquiv hg p) H0 =
-      saltPlant a H0 g p.1 p.2.1 p.2.2 := by
+    (α : W → F) (v1 : W → Tag) (f2 : Gₜ → SaltedPEKSOut G₁ Tag) :
+    Function.extend (fun q : W ⊕ Gₜ => (a, q)) (saltSliceEquiv hg (α, v1, f2)) H0 =
+      saltPlant a H0 g α v1 f2 := by
   funext ⟨a', q⟩
   by_cases ha : a' = a
   · subst ha
@@ -187,51 +188,18 @@ and `(none, log2)` otherwise. -/
         peksWProg g pk u forbid sel a H0 v1 f2 B rem' (w :: wlog)
           (some (st', .inl (k • pk))) log2'
 
-private def filterH2 [DecidableEq Salt] (a : Salt)
-    (log : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag)) : List Gₜ :=
-  log.foldl (fun acc e =>
-    match e.1 with
-    | (a', Sum.inr t) => if a' = a then t :: acc else acc
-    | _ => acc) []
-
-omit [Field F] [AddCommGroup G₁] [Module F G₁] in
-private theorem filterH2_append [DecidableEq Salt] (a : Salt)
-    (l₁ l₂ : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag)) :
-    filterH2 a (l₁ ++ l₂) =
-      l₂.foldl (fun acc e =>
-        match e.1 with
-        | (a', Sum.inr t) => if a' = a then t :: acc else acc
-        | _ => acc) (filterH2 a l₁) := by
-  simp [filterH2, List.foldl_append]
-
-omit [Field F] [AddCommGroup G₁] [Module F G₁] in
-private theorem mem_filterH2_iff [DecidableEq Salt] [DecidableEq W] [DecidableEq Gₜ] (a : Salt)
-    (t : Gₜ) (log : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag)) :
-    (t ∈ filterH2 a log) ↔ (log.any fun p => decide (p.1 = (a, Sum.inr t))) = true := by
-  induction log using List.reverseRecOn with
-  | nil => simp [filterH2]
-  | append_singleton l e ih =>
-    rw [filterH2_append, List.foldl_cons, List.foldl_nil, List.any_append, List.any_cons,
-      List.any_nil, Bool.or_false, Bool.or_eq_true, ← ih]
-    rcases e with ⟨⟨a', w | t'⟩, _⟩
-    · simp
-    · by_cases ha : a' = a
-      · subst ha
-        simp [or_comm, eq_comm]
-      · simp [ha]
-
 private theorem run_simulateState_wSimHandler_eq {β : Type} [DecidableEq Salt]
     (g : G₁) (a : Salt) (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag)
     (α : W → F) (v1 : W → Tag) (f2 : Gₜ → SaltedPEKSOut G₁ Tag)
     (prog : ProbOracleComp (fun _ : SaltedPEKSDomain Salt W Gₜ => SaltedPEKSOut G₁ Tag) β) :
     ∀ pre : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag),
-      (((simulateState (wSimHandler g a H0 v1 f2) prog).run (filterH2 a pre)).run
+      (((simulateState (wSimHandler g a H0 v1 f2) prog).run (Internal.filterInr a pre)).run
         (Sum.elim (fun w => pure (α w)) (fun w => pure (α w)))) =
-        (fun z => (z.1, filterH2 a z.2)) <$>
+        (fun z => (z.1, Internal.filterInr a z.2)) <$>
           (((simulateState logHandler prog).run pre).run
             fun d => pure (saltPlant a H0 g α v1 f2 d)) := by
   induction prog using OracleComp.induction with
-  | pure v =>
+  | pure _ =>
     intro pre
     simp [simulateState_pure, StateT.run_pure, run_pure]
   | query_bind q cont ih =>
@@ -239,47 +207,28 @@ private theorem run_simulateState_wSimHandler_eq {β : Type} [DecidableEq Salt]
     cases q with
     | inl m =>
       change ProbComp.unifFin m >>= (fun c => ProbOracleComp.run
-        ((simulateState (wSimHandler g a H0 v1 f2) (cont c)).run (filterH2 a pre)) _) =
-        (fun z => (z.1, filterH2 a z.2)) <$> (ProbComp.unifFin m >>= fun c =>
+        ((simulateState (wSimHandler g a H0 v1 f2) (cont c)).run (Internal.filterInr a pre)) _) =
+        (fun z => (z.1, Internal.filterInr a z.2)) <$> (ProbComp.unifFin m >>= fun c =>
           ProbOracleComp.run ((simulateState logHandler (cont c)).run pre) _)
       rw [map_bind]
       exact congrArg (ProbComp.unifFin m >>= ·) (funext fun c => ih c pre)
     | inr d =>
       let H := saltPlant a H0 g α v1 f2
       have hstep := ih (H d) (pre ++ [(d, H d)])
-      change (((simulateState (wSimHandler g a H0 v1 f2)
-            (ProbOracleComp.query d >>= cont)).run (filterH2 a pre)).run
-          (Sum.elim (fun w => pure (α w)) (fun w => pure (α w)))) =
-        (fun z => (z.1, filterH2 a z.2)) <$>
-          (((simulateState logHandler (ProbOracleComp.query d >>= cont)).run pre).run
-            fun d' => pure (H d'))
-      rw [simulateState_bind, simulateState_query, simulateState_bind, simulateState_query,
+      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr d)) cont =
+          ProbOracleComp.query (spec := fun _ : SaltedPEKSDomain Salt W Gₜ =>
+            SaltedPEKSOut G₁ Tag) d >>= cont from rfl,
+        simulateState_bind, simulateState_query, simulateState_bind, simulateState_query,
         StateT.run_bind, StateT.run_bind]
       dsimp only [StateT.run, wSimHandler, logHandler] at hstep ⊢
-      rcases d with ⟨a', w | t⟩
-      · by_cases ha : a' = a
-        · subst ha
-          have hf : filterH2 a' (pre ++ [((a', Sum.inl w), (α w • g, v1 w))]) =
-              filterH2 a' pre := by
-            simp [filterH2_append]
-          simpa only [H, saltPlant, ne_eq, not_true_eq_false, ↓reduceIte, bind_assoc, pure_bind,
-            run_bind, run_query, run_pure, Sum.elim_inl, map_bind, hf] using hstep
-        · have hf : filterH2 a (pre ++ [((a', Sum.inl w), H0 (a', Sum.inl w))]) =
-              filterH2 a pre := by
-            simp [filterH2_append]
-          simpa only [H, saltPlant, ha, ne_eq, not_false_eq_true, ↓reduceIte, pure_bind, run_bind,
-            run_query, run_pure, hf] using hstep
-      · by_cases ha : a' = a
-        · subst ha
-          have hf : filterH2 a' (pre ++ [((a', Sum.inr t), f2 t)]) = t :: filterH2 a' pre := by
-            simp [filterH2_append]
-          simpa only [H, saltPlant, ne_eq, not_true_eq_false, ↓reduceIte, pure_bind, run_bind,
-            run_query, run_pure, hf] using hstep
-        · have hf : filterH2 a (pre ++ [((a', Sum.inr t), H0 (a', Sum.inr t))]) =
-              filterH2 a pre := by
-            simp [filterH2_append, ha]
-          simpa only [H, saltPlant, ha, ne_eq, not_false_eq_true, ↓reduceIte, pure_bind, run_bind,
-            run_query, run_pure, hf] using hstep
+      rcases d with ⟨a', w | t⟩ <;> by_cases ha : a' = a
+      · subst ha
+        simpa [H, saltPlant, Internal.filterInr_snoc, bind_assoc, run_bind, run_query, run_pure,
+          map_bind] using hstep
+      · simpa [H, saltPlant, Internal.filterInr_snoc, ha, run_bind, run_query, run_pure] using hstep
+      · subst ha
+        simpa [H, saltPlant, Internal.filterInr_snoc, run_bind, run_query, run_pure] using hstep
+      · simpa [H, saltPlant, Internal.filterInr_snoc, ha, run_bind, run_query, run_pure] using hstep
 
 private theorem run_peksWPostProg_eq_log [DecidableEq Salt]
     (g : G₁) (forbid : Req → W → Bool) (a : Salt) (sk : F)
@@ -288,16 +237,16 @@ private theorem run_peksWPostProg_eq_log [DecidableEq Salt]
     (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) (req : Req) :
     ∀ (rem : ℕ) (st : Option (State × (G₁ ⊕ SaltedPEKSCiphertext G₁ Tag)))
       (pre : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag)),
-      (peksWPostProg g (sk • g) forbid a H0 v1 f2 B req rem st (filterH2 a pre)).run
+      (peksWPostProg g (sk • g) forbid a H0 v1 f2 B req rem st (Internal.filterInr a pre)).run
         (Sum.elim (fun w => pure (α w)) (fun w => pure (α w))) =
-        (fun z => filterH2 a z.2) <$>
+        (fun z => Internal.filterInr a z.2) <$>
           (((simulateState logHandler (saltedPEKSPostLoop forbid a sk (sk • g) B req rem st)).run
             pre).run fun d => pure (saltPlant a H0 g α v1 f2 d))
   | 0, st, pre => by
     rw [peksWPostProg, saltedPEKSPostLoop, simulateState_bind, StateT.run_bind, run_bind, run_bind,
       run_simulateState_wSimHandler_eq, map_bind, bind_map_left]
-    refine congrArg (_ >>= ·) (funext fun ⟨resp, l1⟩ => ?_)
-    cases resp <;> simp [simulateState_pure, StateT.run_pure, run_pure]
+    refine congrArg (_ >>= ·) (funext fun ⟨resp, _⟩ => by
+      cases resp <;> simp [simulateState_pure, StateT.run_pure, run_pure])
   | rem' + 1, st, pre => by
     rw [peksWPostProg, saltedPEKSPostLoop, simulateState_bind, StateT.run_bind, run_bind, run_bind,
       run_simulateState_wSimHandler_eq, map_bind, bind_map_left]
@@ -308,17 +257,13 @@ private theorem run_peksWPostProg_eq_log [DecidableEq Salt]
     | trapdoor w st' =>
       by_cases hf : forbid req w
       · simp [hf, simulateState_pure, StateT.run_pure, run_pure]
-      · have hsmul : α w • (sk • g) = sk • (α w • g) := smul_comm (α w) sk g
-        have hfl : filterH2 a (l1 ++ [((a, Sum.inl w), (α w • g, v1 w))]) = filterH2 a l1 := by
-          simp [filterH2_append]
-        have hrec := run_peksWPostProg_eq_log g forbid a sk H0 α v1 f2 B req rem'
+      · have hrec := run_peksWPostProg_eq_log g forbid a sk H0 α v1 f2 B req rem'
           (some (st', .inl (sk • (α w • g)))) (l1 ++ [((a, Sum.inl w), (α w • g, v1 w))])
-        simp only [hf, Bool.false_eq_true, ↓reduceIte]
-        rw [simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_bind,
-          run_query, map_bind]
+        rw [Internal.filterInr_snoc] at hrec
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, simulateState_bind, simulateState_query,
+          StateT.run_bind, run_bind, run_query, map_bind]
         dsimp only [StateT.run, logHandler] at hrec ⊢
-        simpa only [hsmul, ← hfl, saltPlant, ↓reduceIte, pure_bind, run_bind, run_query,
-          run_pure, Sum.elim_inr] using hrec
+        simpa [saltPlant, smul_comm (α w) sk g, run_bind, run_query, run_pure] using hrec
 
 private theorem run_peksWProg_eq_log [DecidableEq Salt] [Fintype Tag] [Nonempty Tag]
     (g : G₁) (forbid : Req → W → Bool) (sel : Req → W) (a : Salt) (sk r : F)
@@ -327,9 +272,10 @@ private theorem run_peksWProg_eq_log [DecidableEq Salt] [Fintype Tag] [Nonempty 
     (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
     ∀ (rem : ℕ) (wlog : List W) (st : Option (State × (G₁ ⊕ SaltedPEKSCiphertext G₁ Tag)))
       (pre : List (SaltedPEKSDomain Salt W Gₜ × SaltedPEKSOut G₁ Tag)),
-      (peksWProg g (sk • g) (r • g) forbid sel a H0 v1 f2 B rem wlog st (filterH2 a pre)).run
+      (peksWProg g (sk • g) (r • g) forbid sel a H0 v1 f2 B rem wlog st
+        (Internal.filterInr a pre)).run
         (Sum.elim (fun w => pure (α w)) (fun w => pure (α w))) =
-        (fun z => (z.1.2.map sel, filterH2 a z.2)) <$>
+        (fun ((_, chal), log) => (chal.map sel, Internal.filterInr a log)) <$>
           (((simulateState logHandler (saltedPEKSTrackLoop g forbid
             (peksIdealChalTag (G₁ := G₁) (Gₜ := Gₜ) (Salt := Salt) (W := W) (Tag := Tag)
               (Req := Req)) a sk r B rem wlog st)).run pre).run
@@ -347,23 +293,20 @@ private theorem run_peksWProg_eq_log [DecidableEq Salt] [Fintype Tag] [Nonempty 
           pure_bind]
         refine congrArg (($ᵗ Tag) >>= ·) (funext fun tagStar => ?_)
         rw [run_peksWPostProg_eq_log g forbid a sk H0 α v1 f2 B req rem _ l1, bind_map_left]
-        exact congrArg (_ >>= ·) (funext fun z => by
+        exact congrArg (_ >>= ·) (funext fun _ => by
           simp [simulateState_pure, StateT.run_pure, run_pure])
       · simp [hok, simulateState_pure, StateT.run_pure, run_pure]
     | trapdoor w st' =>
       cases rem with
       | zero => simp [simulateState_pure, StateT.run_pure, run_pure]
       | succ rem' =>
-        have hsmul : α w • (sk • g) = sk • (α w • g) := smul_comm (α w) sk g
-        have hfl : filterH2 a (l1 ++ [((a, Sum.inl w), (α w • g, v1 w))]) = filterH2 a l1 := by
-          simp [filterH2_append]
         have hrec := run_peksWProg_eq_log g forbid sel a sk r H0 α v1 f2 B rem' (w :: wlog)
           (some (st', .inl (sk • (α w • g)))) (l1 ++ [((a, Sum.inl w), (α w • g, v1 w))])
-        rw [simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_bind,
-          run_query, map_bind]
+        rw [Internal.filterInr_snoc] at hrec
+        simp only [simulateState_bind, simulateState_query, StateT.run_bind, run_bind, run_query,
+          map_bind]
         dsimp only [StateT.run, logHandler] at hrec ⊢
-        simpa only [hsmul, ← hfl, saltPlant, ↓reduceIte, pure_bind, run_bind, run_query,
-          run_pure, Sum.elim_inr] using hrec
+        simpa [saltPlant, smul_comm (α w) sk g, run_bind, run_query, run_pure] using hrec
 
 /-- Exact hitting-game equivalence on `saltPlant a H0 g alpha v1 f2` in terms of `peksWProg`. -/
 public theorem hit_saltPlant_eq_peksWProg [AddCommGroup Gₜ] [Module F Gₜ]
@@ -386,7 +329,7 @@ public theorem hit_saltPlant_eq_peksWProg [AddCommGroup Gₜ] [Module F Gₜ]
         match p.1 with
         | none => false
         | some wStar => decide (r • pair (α wStar • g) (sk • g) ∈ p.2) := by
-  have h0 : ([] : List Gₜ) = filterH2 (G₁ := G₁) (W := W) (Tag := Tag) a [] := rfl
+  have h0 : ([] : List Gₜ) = Internal.filterInr (A := W) (Out := SaltedPEKSOut G₁ Tag) a [] := rfl
   rw [h0, run_peksWProg_eq_log, ProbComp.eval_map, PMF.map_comp, PMF.map]
   refine congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, log⟩ => ?_)
   cases chal with
@@ -396,8 +339,8 @@ public theorem hit_saltPlant_eq_peksWProg [AddCommGroup Gₜ] [Module F Gₜ]
     have hpeks : peksH1 (saltPlant a H0 g α v1 f2) a (sel req) = α (sel req) • g := by
       simp [peksH1, saltPlant]
     rw [hpeks]
-    have hiff := mem_filterH2_iff a (r • pair (α (sel req) • g) (sk • g)) log
-    by_cases hm : r • pair (α (sel req) • g) (sk • g) ∈ filterH2 a log
+    have hiff := Internal.mem_filterInr_iff a (r • pair (α (sel req) • g) (sk • g)) log
+    by_cases hm : r • pair (α (sel req) • g) (sk • g) ∈ Internal.filterInr a log
     · rw [hiff.mp hm, decide_eq_true hm]
     · have hfalse : (log.any fun p => decide (p.1 = (a, Sum.inr (r • pair (α (sel req) • g)
           (sk • g))))) = false := Bool.eq_false_iff.mpr fun h => hm (hiff.mpr h)
@@ -518,18 +461,17 @@ private theorem lazyHandler_complete_step [Fintype W] (targetIdx : ℕ) (q : W �
         (complete d s.cache).bind fun α => PMF.pure (α w, (upd, α)) := by
     simp only [rel, hc, PMF.pure_bind, PMF.map_comp, Function.comp_def]
     rw [PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun α hα => ?_
-    have hEq : α w = v := complete_agrees d s.cache α hα w v hw
-    simp [hEq]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun α hα => by
+      simp [complete_agrees d s.cache α hα w v hw]
   have hnone (w : W) (hw : s.cache w = none) (mk : F → LazySt W F)
       (hcache : ∀ v, (mk v).cache = Function.update s.cache w (some v)) :
       ((PMF.uniformOfFintype F).map fun v => (v, mk v)).bind (fun p => (rel p.2).map (p.1, ·)) =
         (complete d s.cache).bind fun α => PMF.pure (α w, (mk (α w), α)) := by
     have hac := answer_complete d s.cache w
     rw [answer, hw] at hac
-    have hcomp := congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
     simpa only [rel, d, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using hcomp
+      Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using
+      congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
   simp only [rel, PMF.bind_map, Function.comp_def]
   cases q with
   | inl w =>
@@ -538,12 +480,12 @@ private theorem lazyHandler_complete_step [Fintype W] (targetIdx : ℕ) (q : W �
     | some v => simpa only [hw, PMF.pure_map] using hsome w v hw s rfl
     | none =>
       by_cases hp : s.planted = none ∧ s.roCount = targetIdx
-      · simpa only [hw, hp, and_self, ↓reduceIte, PMF.pure_map] using
-          hnone w hw (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1,
-            some (w, v), s.aborted⟩) fun _ => rfl
-      · simpa only [hw, hp, ↓reduceIte, PMF.pure_map] using
-          hnone w hw (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1,
-            s.planted, s.aborted⟩) fun _ => rfl
+      · simpa only [hw, hp, and_self, ↓reduceIte, PMF.pure_map] using hnone w hw
+          (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, some (w, v), s.aborted⟩)
+          fun _ => rfl
+      · simpa only [hw, hp, ↓reduceIte, PMF.pure_map] using hnone w hw
+          (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, s.planted, s.aborted⟩)
+          fun _ => rfl
   | inr w =>
     dsimp only [lazyHandler, eagerTrackHandler]
     cases hw : s.cache w with
@@ -551,9 +493,9 @@ private theorem lazyHandler_complete_step [Fintype W] (targetIdx : ℕ) (q : W �
       simpa only [hw, PMF.pure_map] using hsome w v hw
         ⟨s.cache, s.roCount, s.planted, s.aborted || decide (s.planted.map Prod.fst = some w)⟩ rfl
     | none =>
-      simpa only [hw, PMF.pure_map] using
-        hnone w hw (fun v => ⟨Function.update s.cache w (some v), s.roCount,
-          s.planted, s.aborted || decide (s.planted.map Prod.fst = some w)⟩) fun _ => rfl
+      simpa only [hw, PMF.pure_map] using hnone w hw
+        (fun v => ⟨Function.update s.cache w (some v), s.roCount, s.planted,
+          s.aborted || decide (s.planted.map Prod.fst = some w)⟩) fun _ => rfl
 
 /-- **Coupling 2 (Eager `alpha` = Lazy `lazyHandler ($t F)` + `complete`).** -/
 public theorem runWith_lazyHandler_complete [Fintype W] {α : Type} (targetIdx : ℕ)
@@ -565,50 +507,38 @@ public theorem runWith_lazyHandler_complete [Fintype W] {α : Type} (targetIdx :
       (uniformOracle W F).bind fun α =>
         (ProbOracleComp.runWith (eagerTrackHandler α targetIdx) prog
           ⟨fun _ => none, 0, none, false⟩).map fun p => (p.1, p.2, α) := by
-  let d : W → PMF F := fun _ => PMF.uniformOfFintype F
   let f₂ : (W ⊕ W) → StateT (LazySt W F × (W → F)) PMF F := fun q p =>
     (eagerTrackHandler p.2 targetIdx q p.1).map fun x => (x.1, (x.2, p.2))
   let rel : LazySt W F → PMF (LazySt W F × (W → F)) := fun s =>
-    (complete d s.cache).map fun α => (s, α)
+    (complete (fun _ : W => PMF.uniformOfFintype F) s.cache).map fun α => (s, α)
   have hsim := runWith_simulation (lazyHandler (PMF.uniformOfFintype F) targetIdx) f₂ rel
     (lazyHandler_complete_step targetIdx) prog ⟨fun _ => none, 0, none, false⟩
-  have hrel0 : rel ⟨fun _ => none, 0, none, false⟩ =
-      (uniformOracle W F).map fun α => (⟨fun _ => none, 0, none, false⟩, α) := by
-    simp [rel, d, uniformOracle, complete_empty, PMF.pi_uniformOfFintype]
-  rw [hrel0, PMF.bind_map] at hsim
-  have hproj := congrArg (PMF.map fun x : α × LazySt W F × (W → F) => (x.1, x.2.1, x.2.2)) hsim
-  have hlhs : ((ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) targetIdx) prog
-      ⟨fun _ => none, 0, none, false⟩).bind fun p =>
-        (rel p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1, x.2.2)) =
-      (ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) targetIdx) prog
-        ⟨fun _ => none, 0, none, false⟩).bind fun p =>
-          (complete d p.2.cache).map fun α => (p.1, p.2, α) := by
-    simp only [rel, PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [hlhs, PMF.map_bind] at hproj
+  rw [show rel ⟨fun _ => none, 0, none, false⟩ =
+      (uniformOracle W F).map fun α => (⟨fun _ => none, 0, none, false⟩, α) by
+        simp [rel, uniformOracle, complete_empty, PMF.pi_uniformOfFintype], PMF.bind_map] at hsim
+  have hproj := congrArg (PMF.map fun (a, s, α') => (a, s, α')) hsim
+  simp only [rel, PMF.map_bind, PMF.map_comp, Function.comp_def] at hproj
   refine hproj.trans (congrArg ((uniformOracle W F).bind ·) (funext fun α => ?_))
+  have hpres : ∀ q (p : LazySt W F × (W → F)), p.2 = α → ∀ v p',
+      (v, p') ∈ (f₂ q p).support → p'.2 = α := fun _ ⟨_, _⟩ hα' _ _ hm => by
+    obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
+    exact (Prod.mk.inj (Prod.mk.inj heq).2).2.symm.trans hα'
   have hinv := runWith_map_state_of_invariant f₂ (eagerTrackHandler α targetIdx) Prod.fst
-    (fun p => p.2 = α) (fun q ⟨s, α'⟩ hα' _ ⟨s', α''⟩ hm => by
-      obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
-      exact (Prod.mk.inj (Prod.mk.inj heq).2).2 ▸ hα')
-    (fun q ⟨s, α'⟩ hα' => by
+    (fun p => p.2 = α) hpres
+    (fun _ ⟨_, _⟩ hα' => by
       subst hα'
-      dsimp only [f₂]
-      rw [PMF.map_comp]
+      simp only [f₂, PMF.map_comp]
       exact PMF.map_id _)
     prog (⟨fun _ => none, 0, none, false⟩, α) rfl
   have hkeep : (ProbOracleComp.runWith f₂ prog (⟨fun _ => none, 0, none, false⟩, α)).map
-      (fun x => (x.1, x.2.1, α)) =
+      (fun (a, s, _) => (a, s, α)) =
       (ProbOracleComp.runWith f₂ prog (⟨fun _ => none, 0, none, false⟩, α)).map
-        (fun x => (x.1, x.2.1, x.2.2)) := by
+        (fun (a, s, α') => (a, s, α')) := by
     rw [PMF.map, PMF.map]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s, α'⟩ hx => ?_
-    have h2 : α' = α := runWith_invariant f₂ (fun p => p.2 = α)
-      (fun q ⟨s₀, α₀⟩ hα₀ _ ⟨s', α''⟩ hm => by
-        obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
-        exact (Prod.mk.inj (Prod.mk.inj heq).2).2 ▸ hα₀)
-      prog (⟨fun _ => none, 0, none, false⟩, α) rfl a (s, α') hx
-    subst h2
-    rfl
+    have h2 : α' = α := runWith_invariant f₂ (fun p => p.2 = α) hpres prog _ rfl a (s, α') hx
+    dsimp only [Function.comp_def]
+    rw [h2]
   dsimp only [Function.comp_def]
   rw [← hkeep, ← hinv, PMF.map_comp]
   rfl

@@ -26,10 +26,11 @@ Umbrella module re-exporting the public API of the salted random-oracle BDOP04 P
   `peksEnc`, `peksTest`), exact search correctness (`peksTest_peksEnc_eq_true`), adaptive
   `q`-trapdoor-query `IND$-CKA` / left-vs-right `IND-CKA` / pairing-hitting experiments and
   `AI-ROM` games, and per-experiment query bounds `((q + 2) * (T + 1))`.
-* `FalsePositive`: exact non-matching keyword false-positive probability
+* `FalsePositive`: `peksFalsePositiveGame` and exact non-matching keyword false-positive probability
   `1 / |G1| + (1 - 1 / |G1|) * (1 / |Tag|) <= 1 / |G1| + 1 / |Tag|`.
-* `TargetGame`: trapdoor-free BDH target game `saltedPEKSBDHGame` and its exact single-query
-  sanity/non-triviality witness.
+* `TargetGame`: trapdoor-free BDH target game `saltedPEKSBDHGame`, its `T = 0` vanishing lemma
+  `succProbability_saltedPEKSBDHGame_zero_queries`, and its exact single-query sanity/non-triviality
+  witness.
 * `ZeroQuery`: exact `T = 0` pairing-hitting vanishing theorem.
 * `HitReduction`: concrete `(P, T)`-`BF-ROM` `IND$-CKA` and `IND-CKA` reductions to
   `saltedPEKSHitExp` charging `P / |Salt|` once.

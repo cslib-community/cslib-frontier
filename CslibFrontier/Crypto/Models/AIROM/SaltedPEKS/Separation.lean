@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Defs
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
@@ -41,7 +42,7 @@ the concrete separation witness `salted_vs_unsalted_peks_separation` on `ZMod 3`
 namespace Cslib.Crypto.AIROM.SaltedPEKS
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped ENNReal
 
 /-! ### Unsalted Preprocessing Table Adversary -/
 
@@ -127,6 +128,31 @@ private theorem postLoop_guess_eval [Fintype G₁] [Fintype Gₜ] [DecidableEq G
     simp [saltedPEKSPostLoop, A, unsaltedPEKSTableAdversary, decodeTable_encode, pairingEval_smul,
       run_pure]
 
+private theorem eval_unsalted_realSelExp [Fintype F] [DecidableEq F]
+    [Fintype G₁] [Fintype Gₜ] [DecidableEq Gₜ] {kLen q S : ℕ}
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (sel : Req → W)
+    (w0 : W) (req : Req) (hS : Fintype.card G₁ * 2 ^ Fintype.card Gₜ ≤ 2 ^ S)
+    (H : SaltedPEKSDomain Unit W Gₜ → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
+    let A := unsaltedPEKSTableAdversary (kLen := kLen) pair g w0 req hS
+    ProbComp.eval ((saltedPEKSRealSelExp pair g forbid sel q
+      (A.online (A.preprocess H))).run fun d => pure (H d)) =
+      (PMF.uniformOfFintype Fˣ).bind fun sk =>
+        (PMF.uniformOfFintype Fˣ).bind fun r =>
+          PMF.pure (peksH2 H () ((r : F) • pair (peksH1 H () (sel req)) ((sk : F) • g)) 0 ==
+            peksH2 H () ((r : F) • pair (peksH1 H () w0) ((sk : F) • g)) 0) := by
+  intro A
+  rw [saltedPEKSRealSelExp]
+  simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp_rw [show ∀ u : Unit, u = () from fun _ => rfl, PMF.bind_const]
+  refine congrArg ((PMF.uniformOfFintype Fˣ).bind ·) (funext fun sk =>
+    congrArg ((PMF.uniformOfFintype Fˣ).bind ·) (funext fun r => ?_))
+  rw [saltedPEKSTrackLoop]
+  have hinit : A.online (A.preprocess H) ((), (sk : F) • g, none) = pure (.challenge req ()) := rfl
+  simp only [hinit, peksRealChalTag, run_map, run_bind, run_query, run_pure, pure_bind,
+    List.all_nil, ↓reduceIte]
+  rw [postLoop_guess_eval]
+  simp [peksH1, peksH2, ProbComp.eval_pure]
+
 private theorem succProb_unsalted_realSel_match [Fintype F] [DecidableEq F]
     [Fintype G₁] [Fintype Gₜ] [DecidableEq Gₜ] [Fintype W] [DecidableEq W] {kLen q S : ℕ}
     (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (sel : Req → W)
@@ -134,30 +160,14 @@ private theorem succProb_unsalted_realSel_match [Fintype F] [DecidableEq F]
     (hS : Fintype.card G₁ * 2 ^ Fintype.card Gₜ ≤ 2 ^ S) :
     (Game.succProbability (airomGame (saltedPEKSRealSelExp pair g forbid sel q)
       (unsaltedPEKSTableAdversary (kLen := kLen) pair g w0 req hS)) : ℝ) = 1 := by
-  let A := unsaltedPEKSTableAdversary (kLen := kLen) pair g w0 req hS
+  rw [Game.coe_succProbability, airomGame, PMF.bind_apply]
   have hrun (H : SaltedPEKSDomain Unit W Gₜ → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
       ProbComp.eval ((saltedPEKSRealSelExp pair g forbid sel q
-        (A.online (A.preprocess H))).run fun d => pure (H d)) true = 1 := by
-    rw [saltedPEKSRealSelExp]
-    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have hunit (u : Unit) : u = () := rfl
-    simp_rw [hunit, PMF.bind_const]
-    have hstep (sk r : Fˣ) :
-        ProbComp.eval ((Prod.fst <$> saltedPEKSTrackLoop g forbid
-          (peksRealChalTag pair g sel () (sk : F) (r : F)) () (sk : F) (r : F)
-          (A.online (A.preprocess H)) q [] none).run fun d => pure (H d)) true = 1 := by
-      rw [saltedPEKSTrackLoop]
-      have hinit : A.online (A.preprocess H) ((), (sk : F) • g, none) = pure (.challenge req ()) :=
-        rfl
-      simp only [hinit, peksRealChalTag, run_map, run_bind, run_query, run_pure, pure_bind,
-        List.all_nil, ↓reduceIte]
-      rw [postLoop_guess_eval]
-      simp [hsel, peksH1, peksH2, ProbComp.eval_pure]
-    rw [PMF.bind_apply]
-    simp_rw [PMF.bind_apply (PMF.uniformOfFintype Fˣ), hstep, mul_one, PMF.tsum_coe]
-    simp only [mul_one, PMF.tsum_coe]
-  rw [Game.coe_succProbability, airomGame, PMF.bind_apply]
-  dsimp only [A] at hrun
+        ((unsaltedPEKSTableAdversary (kLen := kLen) pair g w0 req hS).online
+          ((unsaltedPEKSTableAdversary (kLen := kLen) pair g w0 req hS).preprocess H))).run
+        fun d => pure (H d)) true = 1 := by
+    rw [eval_unsalted_realSelExp]
+    simp [hsel, PMF.bind_const]
   simp_rw [hrun]
   simp only [mul_one, PMF.tsum_coe, ENNReal.toReal_one]
 
@@ -194,28 +204,18 @@ public theorem advantage_unsaltedPEKSTableAdversary_realIdeal_eq [Fintype F] [De
         simp only [hinit, peksIdealChalTag, run_map, run_bind, run_sample, run_pure, pure_bind,
           map_bind, List.all_nil, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_uniform]
         let bit := peksH2 H () ((r : F) • pair (peksH1 H () w0) ((sk : F) • g)) 0
-        have hpt (tagStar : BitString (kLen + 1)) :
-            ((ProbComp.eval ((saltedPEKSPostLoop (fun wStar w => decide (w = wStar)) ()
-              (sk : F) ((sk : F) • g) (A.online (A.preprocess H)) w0 q
-              (some ((), .inr ⟨(r : F) • g, tagStar⟩))).run (fun d => pure (H d)))).bind
-              fun b => ProbComp.eval (Prod.fst <$> pure (b, some w0))) =
-              PMF.pure (decide (bit = tagStar 0)) := by
-          rw [postLoop_guess_eval]
-          simp only [ProbComp.eval_pure, PMF.pure_bind, map_pure]
-          congr 1
-          change (tagStar 0 == bit) = decide (bit = tagStar 0)
-          cases tagStar 0 <;> cases bit <;> rfl
         have hbind_eq : ((PMF.uniformOfFintype (BitString (kLen + 1))).bind fun tagStar =>
             (ProbComp.eval ((saltedPEKSPostLoop (fun wStar w => decide (w = wStar)) ()
               (sk : F) ((sk : F) • g) (A.online (A.preprocess H)) w0 q
               (some ((), .inr ⟨(r : F) • g, tagStar⟩))).run (fun d => pure (H d)))).bind
               fun b => ProbComp.eval (Prod.fst <$> pure (b, some w0))) =
             (PMF.uniformOfFintype (BitString (kLen + 1))).bind fun tagStar =>
-              PMF.pure (decide (bit = tagStar 0)) :=
-          congrArg _ (funext hpt)
-        refine (congrArg (fun ν : PMF Bool => ν true) hbind_eq).trans ?_
-        simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-          Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (kLen + 1)) (α := Bool) 0 bit
+              PMF.pure (tagStar 0 == bit) :=
+          congrArg _ (funext fun tagStar => by
+            rw [postLoop_guess_eval]
+            simp only [ProbComp.eval_pure, PMF.pure_bind, map_pure, bit])
+        exact (congrArg (fun ν : PMF Bool => ν true) hbind_eq).trans
+          (pmf_uniform_first_bit_beq bit)
       rw [PMF.bind_apply]
       simp_rw [PMF.bind_apply (PMF.uniformOfFintype Fˣ), htag, ENNReal.tsum_mul_right,
         PMF.tsum_coe, one_mul]
@@ -236,14 +236,10 @@ private theorem prob_peksH2_bit_eq_of_ne [Fintype G₁] [Nonempty G₁] [Fintype
     (fun y1 y0 : Out => PMF.pure (y1.2 0 == y0.2 0)), PMF.bind_comm, PMF.bind_apply]
   have hinner (y0 : Out) :
       ((PMF.uniformOfFintype Out).bind fun y1 => PMF.pure (y1.2 0 == y0.2 0)) true = 2⁻¹ := by
-    rw [show ((PMF.uniformOfFintype Out).bind fun y1 => PMF.pure (y1.2 0 == y0.2 0)) =
-        (PMF.uniformOfFintype (BitString (kLen + 1))).bind fun t =>
-          PMF.pure (decide (y0.2 0 = t 0)) by
-      conv_rhs => rw [← Probability.PMF.uniformOfFintype_prod_map_snd (α := G₁), PMF.bind_map]
-      exact congrArg _ (funext fun y1 =>
-        congrArg PMF.pure (by cases y1.2 0 <;> cases y0.2 0 <;> rfl))]
-    simpa only [Fintype.card_bool, Nat.cast_ofNat] using
-      Probability.PMF.eval_uniformOfFintype_pi_eq_const (ι := Fin (kLen + 1)) (α := Bool) 0 (y0.2 0)
+    rw [show (fun y1 : Out => PMF.pure (y1.2 0 == y0.2 0)) =
+        (fun t : BitString (kLen + 1) => PMF.pure (t 0 == y0.2 0)) ∘ Prod.snd from rfl,
+      ← PMF.bind_map, Probability.PMF.uniformOfFintype_prod_map_snd (α := G₁)]
+    exact pmf_uniform_first_bit_beq (y0.2 0)
   simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
 omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
@@ -251,17 +247,17 @@ private theorem prob_peksH1_collision_eq [Fintype G₁] [Nonempty G₁] [Decidab
     [Fintype W] [DecidableEq W] {kLen : ℕ} (w0 w1 : W) (hne : w1 ≠ w0) :
     ((uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H1 =>
       PMF.pure (decide ((H1 w1).1 = (H1 w0).1))) true = (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
-  let Out := SaltedPEKSOut G₁ (BitString (kLen + 1))
   rw [uniformOracle, Probability.PMF.bind_uniformOfFintype_pi_pair hne
-    (fun y1 y0 : Out => PMF.pure (decide (y1.1 = y0.1))), PMF.bind_comm, PMF.bind_apply]
-  have hinner (y0 : Out) : ((PMF.uniformOfFintype Out).bind fun y1 =>
-      PMF.pure (decide (y1.1 = y0.1))) true = (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
-    rw [show ((PMF.uniformOfFintype Out).bind fun y1 => PMF.pure (decide (y1.1 = y0.1))) =
-        (PMF.uniformOfFintype G₁).bind fun x => PMF.pure (decide (x = y0.1)) by
-      conv_rhs =>
-        rw [← Probability.PMF.uniformOfFintype_prod_map_fst (β := BitString (kLen + 1)),
-          PMF.bind_map]
-      rfl, PMF.bind_apply, tsum_eq_single y0.1 (fun x hx => by simp [hx])]
+    (fun y1 y0 : SaltedPEKSOut G₁ (BitString (kLen + 1)) => PMF.pure (decide (y1.1 = y0.1))),
+    PMF.bind_comm, PMF.bind_apply]
+  have hinner (y0 : SaltedPEKSOut G₁ (BitString (kLen + 1))) :
+      ((PMF.uniformOfFintype (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun y1 =>
+        PMF.pure (decide (y1.1 = y0.1))) true =
+        (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
+    rw [show (fun y1 : SaltedPEKSOut G₁ (BitString (kLen + 1)) => PMF.pure (decide (y1.1 = y0.1))) =
+        (fun x : G₁ => PMF.pure (decide (x = y0.1))) ∘ Prod.fst from rfl,
+      ← PMF.bind_map, Probability.PMF.uniformOfFintype_prod_map_fst, PMF.bind_apply,
+      tsum_eq_single y0.1 (fun _ hx => by simp [hx])]
     simp [PMF.uniformOfFintype_apply]
   simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
@@ -277,20 +273,18 @@ private theorem uniformOracle_unit_split [Fintype G₁] [Nonempty G₁] [Fintype
   let e : ((W → Out) × (Gₜ → Out)) ≃ (SaltedPEKSDomain Unit W Gₜ → Out) :=
     (Equiv.sumArrowEquivProdArrow W Gₜ Out).symm.trans
       (Equiv.arrowCongr (Equiv.uniqueProd (W ⊕ Gₜ) Unit).symm (Equiv.refl Out))
-  have hm := Probability.PMF.uniformOfFintype_bind_bind_equiv e fun H => PMF.pure H
-  simp only [PMF.bind_pure] at hm
-  rw [uniformOracle, ← hm, PMF.bind_bind]
-  refine congrArg _ (funext fun H1 => ?_)
-  rw [PMF.bind_bind]
-  refine congrArg _ (funext fun H2 => ?_)
-  rw [PMF.pure_bind]
+  rw [uniformOracle, ← show ((uniformOracle W Out).bind fun H1 =>
+      (uniformOracle Gₜ Out).bind fun H2 => PMF.pure (e (H1, H2))) =
+      PMF.uniformOfFintype (SaltedPEKSDomain Unit W Gₜ → Out) by
+    rw [uniformOracle, uniformOracle]
+    simpa only [PMF.bind_pure] using
+      Probability.PMF.uniformOfFintype_bind_bind_equiv e fun H => PMF.pure H]
+  simp only [PMF.bind_bind, PMF.pure_bind]
   rfl
 
 private theorem prob_unsalted_lr_bit_match [Fintype G₁] [Fintype Gₜ] [DecidableEq Gₜ]
-    [Fintype W] [DecidableEq W] {kLen : ℕ}
-    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁}
-    (hpair : Function.Injective fun x : G₁ => pair x g)
-    {w0 w1 : W} (hne : w0 ≠ w1) (sk r : Fˣ) :
+    [Fintype W] [DecidableEq W] {kLen : ℕ} (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁}
+    (hpair : Function.Injective fun x : G₁ => pair x g) {w0 w1 : W} (hne : w0 ≠ w1) (sk r : Fˣ) :
     ((uniformOracle (SaltedPEKSDomain Unit W Gₜ)
         (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H =>
       PMF.pure (peksH2 H () ((r : F) • pair (peksH1 H () w1) ((sk : F) • g)) 0 ==
@@ -304,27 +298,18 @@ private theorem prob_unsalted_lr_bit_match [Fintype G₁] [Fintype Gₜ] [Decida
           (H2 ((r : F) • pair (H1 w0).1 ((sk : F) • g))).2 0)) true =
       2⁻¹ + 2⁻¹ * PMF.pure (decide ((H1 w1).1 = (H1 w0).1)) true := by
     by_cases heq : (H1 w1).1 = (H1 w0).1
-    · simp only [heq, beq_self_eq_true, PMF.bind_const, decide_true, PMF.pure_apply_self, mul_one]
-      exact ENNReal.inv_two_add_inv_two.symm
-    · have htne : (r : F) • pair (H1 w1).1 ((sk : F) • g) ≠
-          (r : F) • pair (H1 w0).1 ((sk : F) • g) :=
-        fun ht => heq ((pairing_smul_eq_iff hpair sk r _ _).mp ht)
-      rw [prob_peksH2_bit_eq_of_ne _ _ htne]
+    · simpa [heq, PMF.bind_const] using ENNReal.inv_two_add_inv_two.symm
+    · rw [prob_peksH2_bit_eq_of_ne _ _ fun ht => heq ((pairing_smul_eq_iff hpair sk r _ _).mp ht)]
       simp [heq]
-  have hpt (H1 : W → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
-      (uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))) H1 *
-        ((uniformOracle Gₜ (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H2 =>
-          PMF.pure (peksH2 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) ()
-            ((r : F) • pair (peksH1 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) () w1) ((sk : F) • g)) 0 ==
-            peksH2 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) ()
-            ((r : F) • pair (peksH1 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) () w0) ((sk : F) • g)) 0))
-          true =
-      (uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))) H1 * 2⁻¹ +
-        2⁻¹ * ((uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))) H1 *
-          PMF.pure (decide ((H1 w1).1 = (H1 w0).1)) true) := by
-    simp only [peksH1, peksH2, Sum.elim_inl, Sum.elim_inr]
-    rw [h2 H1, mul_add, mul_left_comm]
-  simp_rw [hpt]
+  simp_rw [show ∀ H1, (uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))) H1 *
+      ((uniformOracle Gₜ _).bind fun H2 => PMF.pure (peksH2 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) ()
+        ((r : F) • pair (peksH1 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) () w1) ((sk : F) • g)) 0 ==
+        peksH2 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) ()
+        ((r : F) • pair (peksH1 (fun ⟨_, q⟩ => Sum.elim H1 H2 q) () w0) ((sk : F) • g)) 0)) true =
+      (uniformOracle W _) H1 * 2⁻¹ +
+        2⁻¹ * ((uniformOracle W _) H1 * PMF.pure (decide ((H1 w1).1 = (H1 w0).1)) true) from
+    fun H1 => by
+      simp only [peksH1, peksH2, Sum.elim_inl, Sum.elim_inr, h2 H1, mul_add, mul_left_comm]]
   rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
     ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.tsum_mul_left, ← PMF.bind_apply,
     prob_peksH1_collision_eq w0 w1 hne.symm]
@@ -345,26 +330,6 @@ public theorem advantage_unsaltedPEKSTableAdversary_lr_eq [Fintype F] [Decidable
   intro A
   have hL : (Game.succProbability (saltedPEKSLRGame pair g false q A) : ℝ) = 1 :=
     succProb_unsalted_realSel_match pair g _ Prod.fst w0 (w0, w1) rfl hS
-  have hrun (H : SaltedPEKSDomain Unit W Gₜ → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
-      ProbComp.eval ((saltedPEKSLRExp pair g true q
-        (A.online (A.preprocess H))).run fun d => pure (H d)) =
-      (PMF.uniformOfFintype Fˣ).bind fun sk =>
-        (PMF.uniformOfFintype Fˣ).bind fun r =>
-          PMF.pure (peksH2 H () ((r : F) • pair (peksH1 H () w1) ((sk : F) • g)) 0 ==
-            peksH2 H () ((r : F) • pair (peksH1 H () w0) ((sk : F) • g)) 0) := by
-    rw [saltedPEKSLRExp, saltedPEKSRealSelExp]
-    simp only [↓reduceIte, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have hunit (u : Unit) : u = () := rfl
-    simp_rw [hunit, PMF.bind_const]
-    refine congrArg ((PMF.uniformOfFintype Fˣ).bind ·) (funext fun sk =>
-      congrArg ((PMF.uniformOfFintype Fˣ).bind ·) (funext fun r => ?_))
-    rw [saltedPEKSTrackLoop]
-    have hinit : A.online (A.preprocess H) ((), (sk : F) • g, none) =
-        pure (.challenge (w0, w1) ()) := rfl
-    simp only [hinit, peksRealChalTag, run_map, run_bind, run_query, run_pure, pure_bind,
-      List.all_nil, ↓reduceIte]
-    rw [postLoop_guess_eval]
-    simp [peksH1, peksH2, ProbComp.eval_pure]
   have hR : (Game.succProbability (saltedPEKSLRGame pair g true q A) : ℝ) =
       1 / 2 + 1 / (2 * (Fintype.card G₁ : ℝ)) := by
     rw [Game.coe_succProbability, saltedPEKSLRGame, airomGame]
@@ -372,7 +337,15 @@ public theorem advantage_unsaltedPEKSTableAdversary_lr_eq [Fintype F] [Decidable
         (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H =>
           ProbComp.eval ((saltedPEKSLRExp pair g true q (A.online (A.preprocess H))).run
             fun d => pure (H d))) true = 2⁻¹ + 2⁻¹ * (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
-      simp_rw [hrun]
+      have heval (H : SaltedPEKSDomain Unit W Gₜ → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
+          ProbComp.eval ((saltedPEKSLRExp pair g true q (A.online (A.preprocess H))).run
+            fun d => pure (H d)) =
+          (PMF.uniformOfFintype Fˣ).bind fun sk =>
+            (PMF.uniformOfFintype Fˣ).bind fun r =>
+              PMF.pure (peksH2 H () ((r : F) • pair (peksH1 H () w1) ((sk : F) • g)) 0 ==
+                peksH2 H () ((r : F) • pair (peksH1 H () w0) ((sk : F) • g)) 0) :=
+        eval_unsalted_realSelExp pair g _ Prod.snd w0 (w0, w1) hS H
+      simp_rw [heval]
       rw [PMF.bind_comm (uniformOracle _ _)]
       have hcomm (sk : Fˣ) := PMF.bind_comm (uniformOracle (SaltedPEKSDomain Unit W Gₜ)
         (SaltedPEKSOut G₁ (BitString (kLen + 1)))) (PMF.uniformOfFintype Fˣ)
@@ -442,7 +415,8 @@ public theorem salted_vs_unsalted_peks_separation :
     have hexp := Real.add_one_le_exp
       (-(Real.log 2 * ((5 : ℝ) + 4) * ((1 + 2 : ℕ) : ℝ) / (4096 : ℝ)))
     have hrpow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
-      rw [Real.rpow_neg zero_le_two]; norm_num
+      rw [Real.rpow_neg zero_le_two]
+      norm_num
     rw [hsalt, hrpow]
     push_cast at hexp ⊢
     nlinarith

@@ -27,7 +27,6 @@ Internal helper module proving Coupling 3 of the BDOP04 BDH reduction:
 namespace Cslib.Crypto.AIROM.SaltedPEKS
 
 open Cslib.Probability Cslib.ProbOracleComp Cslib.RandomOracle
-open scoped Probability
 
 section SimCoupling
 
@@ -98,6 +97,17 @@ into `cache`). -/
 private def lazyPureInv (c : F) (st : LazySt W F) : Prop :=
   ∀ wp val, st.planted = some (wp, val) → val = c ∧ st.cache wp = some c
 
+omit [Fintype F] [Nonempty F] in
+private theorem lazyPureInv_update {c : F} {st : LazySt W F} (hinv : lazyPureInv c st)
+    {w : W} (hw : st.cache w = none) {v : F} {rc : ℕ} {ab : Bool} :
+    lazyPureInv c ⟨Function.update st.cache w (some v), rc, st.planted, ab⟩ := by
+  intro wp val hpl
+  obtain ⟨rfl, hcw⟩ := hinv wp val hpl
+  have hne : wp ≠ w := fun h => by
+    rw [h, hw] at hcw
+    simp at hcw
+  exact ⟨rfl, by simp [hne, hcw]⟩
+
 private theorem lazyHandler_pure_inv (c : F) (targetIdx : ℕ) :
     ∀ q (st : LazySt W F), lazyPureInv c st → ∀ v st',
       (v, st') ∈ (lazyHandler (PMF.pure c) targetIdx q st).support → lazyPureInv c st' := by
@@ -106,7 +116,7 @@ private theorem lazyHandler_pure_inv (c : F) (targetIdx : ℕ) :
   | inl w =>
     dsimp only [lazyHandler] at hm
     cases hw : st.cache w with
-    | some v0 =>
+    | some _ =>
       simp only [hw, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
       exact hm.2 ▸ hinv
     | none =>
@@ -117,35 +127,35 @@ private theorem lazyHandler_pure_inv (c : F) (targetIdx : ℕ) :
         intro wp val hpl
         rw [hm.2] at hpl
         rcases Prod.mk.inj (Option.some.inj hpl) with ⟨rfl, rfl⟩
-        exact ⟨rfl, by rw [hm.2]; simp⟩
+        rw [hm.2]
+        exact ⟨rfl, by simp⟩
       · simp only [hp, ↓reduceIte, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-        obtain ⟨x, _, _, hst⟩ := hm
-        intro wp val hpl
-        rw [← hst] at hpl
-        obtain ⟨rfl, hcw⟩ := hinv wp val hpl
-        have hne : wp ≠ w := fun h => by rw [h, hw] at hcw; simp at hcw
-        exact ⟨rfl, by rw [← hst]; simp [hne, hcw]⟩
+        obtain ⟨_, _, _, hst⟩ := hm
+        exact hst ▸ lazyPureInv_update hinv hw
   | inr w =>
     dsimp only [lazyHandler] at hm
     cases hw : st.cache w with
-    | some v0 =>
+    | some _ =>
       simp only [hw, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
       intro wp val hpl
-      rw [hm.2] at hpl
-      simpa only [hm.2] using hinv wp val hpl
+      rw [hm.2] at hpl ⊢
+      exact hinv wp val hpl
     | none =>
       simp only [hw, PMF.mem_support_map_iff, Prod.mk.injEq] at hm
-      obtain ⟨x, _, _, hst⟩ := hm
-      intro wp val hpl
-      rw [← hst] at hpl
-      obtain ⟨rfl, hcw⟩ := hinv wp val hpl
-      have hne : wp ≠ w := fun h => by rw [h, hw] at hcw; simp at hcw
-      exact ⟨rfl, by rw [← hst]; simp [hne, hcw]⟩
+      obtain ⟨_, _, _, hst⟩ := hm
+      exact hst ▸ lazyPureInv_update hinv hw
 
 private theorem lazyHandler_pure_map_step (c : F) (targetIdx : ℕ) (q : W ⊕ W) (st : LazySt W F)
     (hinv : lazyPureInv c st) :
     (lazyHandler (PMF.pure c) targetIdx q st).map (fun x => (x.1, lazyToSim x.2)) =
       lazySimHandler c targetIdx q (lazyToSim st) := by
+  have hcomm {w wp : W} (hne : w ≠ wp) (rc : ℕ) (ab : Bool) :
+      (PMF.uniformOfFintype F).map (fun v => (v, (⟨Function.update (Function.update st.cache w
+          (some v)) wp none, rc, some wp, ab⟩ : SimSt W F))) =
+      (PMF.uniformOfFintype F).map (fun v => (v, (⟨Function.update (Function.update st.cache wp
+          none) w (some v), rc, some wp, ab⟩ : SimSt W F))) :=
+    congrArg (fun fn => PMF.map fn _) (funext fun _ =>
+      Prod.ext rfl (by simp [Function.update_comm hne]))
   cases q with
   | inl w =>
     dsimp only [lazyHandler, lazySimHandler, lazyToSim]
@@ -153,7 +163,7 @@ private theorem lazyHandler_pure_map_step (c : F) (targetIdx : ℕ) (q : W ⊕ W
     | none =>
       simp only [Option.map_none, reduceCtorEq, ↓reduceIte, true_and]
       cases hw : st.cache w with
-      | some v => simp [hpl, PMF.pure_map]
+      | some _ => simp [hpl, PMF.pure_map]
       | none =>
         by_cases hr : st.roCount = targetIdx
         · have hupd : Function.update (Function.update st.cache w (some c)) w none = st.cache := by
@@ -168,20 +178,17 @@ private theorem lazyHandler_pure_map_step (c : F) (targetIdx : ℕ) (q : W ⊕ W
         simp [hcw, hpl, PMF.pure_map]
       · simp only [Option.map_some, Option.some.injEq, Ne.symm hww, ↓reduceIte, reduceCtorEq,
           false_and, Function.update_of_ne hww]
-        cases hw : st.cache w with
-        | some v => simp [hpl, PMF.pure_map]
+        cases st.cache w with
+        | some _ => simp [hpl, PMF.pure_map]
         | none =>
           simp only [PMF.map_comp, Function.comp_def]
-          exact congrArg (fun fn => PMF.map fn _) (funext fun v =>
-            Prod.ext rfl (by simp [Function.update_comm hww]))
+          exact hcomm hww _ _
   | inr w =>
     dsimp only [lazyHandler, lazySimHandler, lazyToSim]
     cases hpl : st.planted with
     | none =>
       simp only [Option.map_none, reduceCtorEq, decide_false, Bool.or_false, ↓reduceIte]
-      cases hw : st.cache w with
-      | some v => simp [PMF.pure_map]
-      | none => simp [PMF.map_comp, Function.comp_def]
+      cases st.cache w <;> simp [PMF.pure_map, PMF.map_comp, Function.comp_def]
     | some p =>
       rcases p with ⟨wp, val⟩
       obtain ⟨rfl, hcw⟩ := hinv wp val hpl
@@ -190,12 +197,22 @@ private theorem lazyHandler_pure_map_step (c : F) (targetIdx : ℕ) (q : W ⊕ W
         simp [hcw, PMF.pure_map]
       · simp only [Option.map_some, Option.some.injEq, Ne.symm hww, decide_false, Bool.or_false,
           ↓reduceIte, Function.update_of_ne hww]
-        cases hw : st.cache w with
-        | some v => simp [PMF.pure_map]
+        cases st.cache w with
+        | some _ => simp [PMF.pure_map]
         | none =>
           simp only [PMF.map_comp, Function.comp_def]
-          exact congrArg (fun fn => PMF.map fn _) (funext fun v =>
-            Prod.ext rfl (by simp [Function.update_comm hww]))
+          exact hcomm hww _ _
+
+/-- Any planted value under `lazyHandler (PMF.pure c) k` equals `c`. -/
+public theorem runWith_lazyHandler_pure_val_inv {α : Type} (c : F) (k : ℕ)
+    (prog : ProbOracleComp (fun _ : W ⊕ W => F) α) :
+    ∀ x st, (x, st) ∈ (ProbOracleComp.runWith (lazyHandler (PMF.pure c) k) prog
+        ⟨fun _ => none, 0, none, false⟩).support →
+      ∀ wp val, st.planted = some (wp, val) → val = c :=
+  fun x st hm wp val hpl =>
+    (runWith_invariant (lazyHandler (PMF.pure c) k) (lazyPureInv c)
+      (lazyHandler_pure_inv c k) prog ⟨fun _ => none, 0, none, false⟩
+      (fun _ _ h => by simp at h) x st hm wp val hpl).1
 
 /-- **Coupling 3a:** Projecting `lazyHandler (PMF.pure c) targetIdx` via `lazyToSim` gives
 `lazySimHandler c targetIdx`. -/
@@ -228,17 +245,17 @@ private theorem lazySimHandler_complete_step [Fintype W] (c : F) (targetIdx : �
         (complete d s.cache).bind fun α => PMF.pure (α w, (upd, α)) := by
     simp only [rel, hc, PMF.pure_bind, PMF.map_comp, Function.comp_def]
     rw [PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun α hα => ?_
-    simp [complete_agrees d s.cache α hα w v hw]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun α hα => by
+      simp [complete_agrees d s.cache α hα w v hw]
   have hnone (w : W) (hw : s.cache w = none) (mk : F → SimSt W F)
       (hcache : ∀ v, (mk v).cache = Function.update s.cache w (some v)) :
       ((PMF.uniformOfFintype F).map fun v => (v, mk v)).bind (fun p => (rel p.2).map (p.1, ·)) =
         (complete d s.cache).bind fun α => PMF.pure (α w, (mk (α w), α)) := by
     have hac := answer_complete d s.cache w
     rw [answer, hw] at hac
-    have hcomp := congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
     simpa only [rel, d, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using hcomp
+      Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using
+      congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
   simp only [rel, PMF.bind_map, Function.comp_def]
   cases q with
   | inl w =>
@@ -253,8 +270,9 @@ private theorem lazySimHandler_complete_step [Fintype W] (c : F) (targetIdx : �
         · simpa only [hw, hp, and_self, ↓reduceIte, PMF.pure_map] using
             hpure c ⟨s.cache, s.roCount + 1, some w, s.aborted⟩ rfl
         · simpa only [hw, hp, ↓reduceIte, PMF.pure_map] using
-            hnone w hw (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1,
-              s.planted, s.aborted⟩) fun _ => rfl
+            hnone w hw
+              (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, s.planted, s.aborted⟩)
+              fun _ => rfl
   | inr w =>
     dsimp only [lazySimHandler, eagerSimHandler]
     by_cases hpl : s.planted = some w
@@ -265,8 +283,9 @@ private theorem lazySimHandler_complete_step [Fintype W] (c : F) (targetIdx : �
       | some v => simpa only [hw, PMF.pure_map] using hsome w v hw s rfl
       | none =>
         simpa only [hw, PMF.pure_map] using
-          hnone w hw (fun v => ⟨Function.update s.cache w (some v), s.roCount,
-            s.planted, s.aborted⟩) fun _ => rfl
+          hnone w hw
+            (fun v => ⟨Function.update s.cache w (some v), s.roCount, s.planted, s.aborted⟩)
+            fun _ => rfl
 
 /-- **Coupling 3b:** `lazySimHandler c targetIdx` equals drawing `alpha <- uniformOracle W F` and
 running `eagerSimHandler alpha c targetIdx`. -/
@@ -276,37 +295,27 @@ public theorem runWith_lazySim_eq_eager [Fintype W] {α : Type} (c : F) (targetI
       (uniformOracle W F).bind fun α =>
         ProbOracleComp.runWith (eagerSimHandler α c targetIdx) prog
           ⟨fun _ => none, 0, none, false⟩ := by
-  let d : W → PMF F := fun _ => PMF.uniformOfFintype F
   let f₂ : (W ⊕ W) → StateT (SimSt W F × (W → F)) PMF F := fun q p =>
     (eagerSimHandler p.2 c targetIdx q p.1).map fun x => (x.1, (x.2, p.2))
   let rel : SimSt W F → PMF (SimSt W F × (W → F)) := fun s =>
-    (complete d s.cache).map fun α => (s, α)
+    (complete (fun _ : W => PMF.uniformOfFintype F) s.cache).map fun α => (s, α)
   have hsim := runWith_simulation (lazySimHandler c targetIdx) f₂ rel
     (lazySimHandler_complete_step c targetIdx) prog ⟨fun _ => none, 0, none, false⟩
-  have hrel0 : rel ⟨fun _ => none, 0, none, false⟩ =
-      (uniformOracle W F).map fun α => (⟨fun _ => none, 0, none, false⟩, α) := by
-    simp [rel, d, uniformOracle, complete_empty, PMF.pi_uniformOfFintype]
-  rw [hrel0, PMF.bind_map] at hsim
-  have hproj := congrArg (PMF.map fun x : α × SimSt W F × (W → F) => (x.1, x.2.1)) hsim
-  have hlhs : ((ProbOracleComp.runWith (lazySimHandler c targetIdx) prog
-      ⟨fun _ => none, 0, none, false⟩).bind fun p =>
-        (rel p.2).map (p.1, ·)).map (fun x => (x.1, x.2.1)) =
-      ProbOracleComp.runWith (lazySimHandler c targetIdx) prog ⟨fun _ => none, 0, none, false⟩ := by
-    simp only [rel, PMF.map_bind, PMF.map_comp, Function.comp_def]
-    simp_rw [show ∀ p : α × SimSt W F, (complete d p.2.cache).map (fun _ => p) = PMF.pure p from
-      fun p => PMF.map_const _ p]
-    exact PMF.bind_pure _
-  rw [hlhs, PMF.map_bind] at hproj
+  rw [show rel ⟨fun _ => none, 0, none, false⟩ =
+      (uniformOracle W F).map fun α => (⟨fun _ => none, 0, none, false⟩, α) by
+        simp [rel, uniformOracle, complete_empty, PMF.pi_uniformOfFintype], PMF.bind_map] at hsim
+  have hproj := congrArg (PMF.map fun (a, s, _) => (a, s)) hsim
+  simp only [rel, PMF.map_bind, PMF.map_comp, Function.comp_def, Prod.mk.eta,
+    show ∀ p : α × SimSt W F, (complete (fun _ : W => PMF.uniformOfFintype F) p.2.cache).map
+      (fun _ => p) = PMF.pure p from fun p => PMF.map_const _ p, PMF.bind_pure] at hproj
   refine hproj.trans (congrArg ((uniformOracle W F).bind ·) (funext fun α => ?_))
-  dsimp only [Function.comp_def]
   exact runWith_map_state_of_invariant f₂ (eagerSimHandler α c targetIdx) Prod.fst
-    (fun p => p.2 = α) (fun q ⟨s, α'⟩ hα' _ ⟨s', α''⟩ hm => by
+    (fun p => p.2 = α) (fun _ ⟨_, _⟩ hα' _ _ hm => by
       obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
-      exact (Prod.mk.inj (Prod.mk.inj heq).2).2 ▸ hα')
-    (fun q ⟨s, α'⟩ hα' => by
+      exact (Prod.mk.inj (Prod.mk.inj heq).2).2.symm.trans hα')
+    (fun _ ⟨_, _⟩ hα' => by
       subst hα'
-      dsimp only [f₂]
-      rw [PMF.map_comp]
+      simp only [f₂, PMF.map_comp]
       exact PMF.map_id _)
     prog (⟨fun _ => none, 0, none, false⟩, α) rfl
 
@@ -350,12 +359,13 @@ private theorem simToSt_plant (α : W → F) (sim : SaltedPEKSSimState W Gₜ) (
   · simp [h, hpl, Ne.symm h]
 
 omit [Field F] in
-private theorem runWith_eagerSim_aborted {β : Type} (α : W → F) (c : F) (targetIdx : ℕ)
-    (prog : ProbOracleComp (fun _ : W ⊕ W => F) β) (st : SimSt W F) (hab : st.aborted = true) :
+private theorem runWith_eagerSim_aborted_map {β γ : Type} (α : W → F) (c : F) (targetIdx : ℕ)
+    (prog : ProbOracleComp (fun _ : W ⊕ W => F) β) (st : SimSt W F) (hab : st.aborted = true)
+    (f : β → γ) :
     (ProbOracleComp.runWith (eagerSimHandler α c targetIdx) prog st).map
-      (fun p => if p.2.aborted then (none : Option (List Gₜ)) else some []) = PMF.pure none := by
+      (fun p => if p.2.aborted then (none : Option γ) else some (f p.1)) = PMF.pure none := by
   have hinv := runWith_invariant (eagerSimHandler α c targetIdx) (fun s => s.aborted = true)
-    (fun q s hs _ s' hm => by
+    (fun q s hs _ _ hm => by
       cases q with
       | inl w =>
         dsimp only [eagerSimHandler] at hm
@@ -369,11 +379,9 @@ private theorem runWith_eagerSim_aborted {β : Type} (α : W → F) (c : F) (tar
             exact hm.2 ▸ hs
           | none =>
             simp only [hcw] at hm
-            by_cases hp : s.planted = none ∧ s.roCount = targetIdx
-            · simp only [hp, and_self, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hs
-            · simp only [hp, ↓reduceIte, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-              exact hm.2 ▸ hs
+            split_ifs at hm <;> (
+              simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+              exact hm.2 ▸ hs)
       | inr w =>
         dsimp only [eagerSimHandler] at hm
         by_cases hpl : s.planted = some w
@@ -385,27 +393,8 @@ private theorem runWith_eagerSim_aborted {β : Type} (α : W → F) (c : F) (tar
             exact hm.2 ▸ hs)
     prog st hab
   rw [PMF.map]
-  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure none)
-      fun ⟨x, s'⟩ hm => ?_).trans (PMF.bind_const _ _)
-  simp [hinv x s' hm]
-
-omit [Field F] in
-private theorem runWith_eagerSim_aborted_map {β γ : Type} (α : W → F) (c : F) (targetIdx : ℕ)
-    (prog : ProbOracleComp (fun _ : W ⊕ W => F) β) (st : SimSt W F) (hab : st.aborted = true)
-    (f : β → γ) :
-    (ProbOracleComp.runWith (eagerSimHandler α c targetIdx) prog st).map
-      (fun p => if p.2.aborted then (none : Option γ) else some (f p.1)) = PMF.pure none := by
-  have h1 := runWith_eagerSim_aborted (Gₜ := Unit) α c targetIdx prog st hab
-  rw [PMF.map] at h1 ⊢
-  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure none) fun ⟨x, s'⟩ hm =>
-      ?_).trans (PMF.bind_const _ _)
-  have hsupp : (if s'.aborted then (none : Option (List Unit)) else some []) = none := by
-    have hmem : (if s'.aborted then (none : Option (List Unit)) else some []) ∈
-        (PMF.pure (none : Option (List Unit))).support := by
-      rw [← h1, PMF.mem_support_bind_iff]
-      exact ⟨(x, s'), hm, by simp⟩
-    simpa using hmem
-  cases h : s'.aborted <;> simp [h] at hsupp ⊢
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure none) fun ⟨x, s'⟩ hm => by
+    simp [hinv x s' hm]).trans (PMF.bind_const _ _)
 
 private theorem runWith_eagerSim_simulateState {β : Type}
     (g : G₁) (a : Salt) (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag)
@@ -475,6 +464,31 @@ private theorem runWith_eagerSim_simulateState {β : Type}
             runWith_pure, PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure] using
             ih (H0 (a', Sum.inr t)) sim
 
+omit [Field F] in
+private theorem eagerSim_trapdoor_step {β γ : Type} (α : W → F) (c : F) (targetIdx : ℕ)
+    (sim : SaltedPEKSSimState W Gₜ) (w : W) (f : β → γ)
+    (k : F → ProbOracleComp (fun _ : W ⊕ W => F) β) (rhs : PMF (Option γ))
+    (hrec : ∀ sim'', sim'' = ⟨if w ∈ sim.seen then sim.seen else w :: sim.seen,
+        sim.roCount, sim.planted, sim.log2⟩ → sim.planted ≠ some w →
+      (ProbOracleComp.runWith (eagerSimHandler α c targetIdx) (k (α w)) (simToSt α sim'')).map
+        (fun p => if p.2.aborted then none else some (f p.1)) = rhs) :
+    (ProbOracleComp.runWith (eagerSimHandler α c targetIdx)
+      (ProbOracleComp.query (Sum.inr w) >>= k) (simToSt α sim)).map
+      (fun p => if p.2.aborted then none else some (f p.1)) =
+      if sim.planted = some w then PMF.pure none else rhs := by
+  rw [runWith_bind, runWith_query, PMF.map_bind]
+  dsimp only [eagerSimHandler]
+  by_cases hpl : sim.planted = some w
+  · simp only [simToSt, hpl, ↓reduceIte, PMF.pure_bind]
+    exact runWith_eagerSim_aborted_map α c targetIdx _ _ rfl f
+  · by_cases hseen : w ∈ sim.seen
+    · simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using
+        hrec sim (by simp [hseen]) hpl
+    · have hst := simToSt_insert_seen α sim w hpl hseen sim.roCount sim.log2
+      have h := hrec ⟨w :: sim.seen, sim.roCount, sim.planted, sim.log2⟩ (by simp [hseen]) hpl
+      rw [hst] at h
+      simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using h
+
 private theorem runWith_eagerSim_postLoop (g pk : G₁) (forbid : Req → W → Bool) (a : Salt)
     (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag)
     (α : W → F) (v1 : W → Tag) (f2 : Gₜ → SaltedPEKSOut G₁ Tag) (c : F) (targetIdx : ℕ)
@@ -489,8 +503,8 @@ private theorem runWith_eagerSim_postLoop (g pk : G₁) (forbid : Req → W → 
   | 0, st, sim => by
     rw [peksWPostProg, saltedPEKSSimPostLoop, runWith_bind, runWith_eagerSim_simulateState,
       ProbComp.eval_bind, PMF.map_bind, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun ⟨resp, sim'⟩ => ?_)
-    simp [runWith_pure, simToSt, ProbComp.eval_pure]
+    exact congrArg (PMF.bind _) (funext fun ⟨_, _⟩ => by
+      simp [runWith_pure, simToSt, ProbComp.eval_pure])
   | rem' + 1, st, sim => by
     rw [peksWPostProg, saltedPEKSSimPostLoop, runWith_bind, runWith_eagerSim_simulateState,
       ProbComp.eval_bind, PMF.map_bind, PMF.bind_map]
@@ -502,21 +516,17 @@ private theorem runWith_eagerSim_postLoop (g pk : G₁) (forbid : Req → W → 
     | trapdoor w st' =>
       by_cases hf : forbid req w
       · simp [hf, runWith_pure, simToSt, ProbComp.eval_pure]
-      · simp only [hf, Bool.false_eq_true, ↓reduceIte]
-        rw [runWith_bind, runWith_query, PMF.map_bind]
-        dsimp only [eagerSimHandler]
-        by_cases hpl : sim'.planted = some w
-        · simp only [simToSt, hpl, ↓reduceIte, PMF.pure_bind, ProbComp.eval_pure]
-          exact runWith_eagerSim_aborted_map α c targetIdx _ _ rfl id
-        · by_cases hseen : w ∈ sim'.seen
-          · simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using
-              runWith_eagerSim_postLoop g pk forbid a H0 α v1 f2 c targetIdx B req rem'
-                (some (st', .inl (α w • pk))) sim'
-          · have hst := simToSt_insert_seen α sim' w hpl hseen sim'.roCount sim'.log2
-            have hrec := runWith_eagerSim_postLoop g pk forbid a H0 α v1 f2 c targetIdx B req rem'
-              (some (st', .inl (α w • pk))) ⟨w :: sim'.seen, sim'.roCount, sim'.planted, sim'.log2⟩
-            rw [hst] at hrec
-            simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using hrec
+      · simp only [hf, Bool.false_eq_true, ↓reduceIte, apply_ite ProbComp.eval, ProbComp.eval_pure]
+        simpa only [runWith_bind, runWith_query, PMF.map_bind, id_eq] using
+          eagerSim_trapdoor_step α c targetIdx sim' w id
+          (fun k => peksWPostProg g pk forbid a H0 v1 f2 B req rem'
+            (some (st', .inl (k • pk))) sim'.log2) _
+          fun sim'' hsim'' _ => by
+            subst hsim''
+            exact runWith_eagerSim_postLoop g pk forbid a H0 α v1 f2 c
+              targetIdx B req rem' (some (st', .inl (α w • pk)))
+              ⟨if w ∈ sim'.seen then sim'.seen else w :: sim'.seen,
+                sim'.roCount, sim'.planted, sim'.log2⟩
 
 private theorem runWith_eagerSim_loop_aux [Fintype Tag] [Nonempty Tag]
     (g pk u : G₁) (forbid : Req → W → Bool) (sel : Req → W) (a : Salt)
@@ -527,7 +537,7 @@ private theorem runWith_eagerSim_loop_aux [Fintype Tag] [Nonempty Tag]
       (sim : SaltedPEKSSimState W Gₜ),
       (ProbOracleComp.runWith (eagerSimHandler α c targetIdx)
           (peksWProg g pk u forbid sel a H0 v1 f2 B rem wlog st sim.log2) (simToSt α sim)).map
-          (fun p => if p.2.aborted then none else some p.1.2) =
+          (fun ((_, log2), st') => if st'.aborted then none else some log2) =
         ProbComp.eval (saltedPEKSSimLoop g pk u forbid a H0 α v1 f2 (c • g) targetIdx B rem wlog
           st sim)
   | rem, wlog, st, sim => by
@@ -551,21 +561,17 @@ private theorem runWith_eagerSim_loop_aux [Fintype Tag] [Nonempty Tag]
       cases rem with
       | zero => simp [runWith_pure, simToSt, ProbComp.eval_pure]
       | succ rem' =>
-        rw [runWith_bind, runWith_query, PMF.map_bind]
-        dsimp only [eagerSimHandler]
-        by_cases hpl : sim'.planted = some w
-        · simp only [simToSt, hpl, ↓reduceIte, PMF.pure_bind, ProbComp.eval_pure]
-          exact runWith_eagerSim_aborted_map α c targetIdx _ _ rfl Prod.snd
-        · by_cases hseen : w ∈ sim'.seen
-          · simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using
-              runWith_eagerSim_loop_aux g pk u forbid sel a H0 α v1 f2 c targetIdx B
-                rem' (w :: wlog) (some (st', .inl (α w • pk))) sim'
-          · have hst := simToSt_insert_seen α sim' w hpl hseen sim'.roCount sim'.log2
-            have hrec := runWith_eagerSim_loop_aux g pk u forbid sel a H0 α v1 f2 c targetIdx B
-              rem' (w :: wlog) (some (st', .inl (α w • pk)))
-              ⟨w :: sim'.seen, sim'.roCount, sim'.planted, sim'.log2⟩
-            rw [hst] at hrec
-            simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using hrec
+        simp only [apply_ite ProbComp.eval, ProbComp.eval_pure]
+        simpa only [runWith_bind, runWith_query, PMF.map_bind] using
+          eagerSim_trapdoor_step α c targetIdx sim' w Prod.snd
+          (fun k => peksWProg g pk u forbid sel a H0 v1 f2 B rem' (w :: wlog)
+            (some (st', .inl (k • pk))) sim'.log2) _
+          fun sim'' hsim'' _ => by
+            subst hsim''
+            exact runWith_eagerSim_loop_aux g pk u forbid sel a H0 α v1 f2
+              c targetIdx B rem' (w :: wlog) (some (st', .inl (α w • pk)))
+              ⟨if w ∈ sim'.seen then sim'.seen else w :: sim'.seen,
+                sim'.roCount, sim'.planted, sim'.log2⟩
 
 /-- **Coupling 3c:** Running `peksWProg` under `eagerSimHandler alpha c targetIdx` from the empty
 state and projecting `(res, st) |-> if st.aborted then none else some res.2` equals

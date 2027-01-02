@@ -31,7 +31,8 @@ with its `T = 0` vanishing lemma and a single-`H2`-query sanity / non-triviality
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedPEKS.saltedPEKSBDHGame_zero_queries`: `T = 0` returns `PMF.pure false`.
+* `Cslib.Crypto.AIROM.SaltedPEKS.succProbability_saltedPEKSBDHGame_zero_queries`: `T = 0` has
+  winning probability `0`.
 * `Cslib.Crypto.AIROM.SaltedPEKS.succProbability_saltedPEKSBDHGame_singleQuery`: exact winning
   probability `1 / (((q + 2) * T) * |G1|)` for a single-`H2`-query online adversary.
 -/
@@ -39,7 +40,7 @@ with its `T = 0` vanishing lemma and a single-`H2`-query sanity / non-triviality
 namespace Cslib.Crypto.AIROM.SaltedPEKS
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped Probability
 
 section TargetGame
 
@@ -188,16 +189,16 @@ than a standalone computational BDH hardness assumption. -/
                               | some t => decide (t = (r : F) • pair y ((sk : F) • g))
   else PMF.pure false
 
-/-- When `T = 0`, `saltedPEKSBDHGame` returns `PMF.pure false`. -/
-@[simp] public theorem saltedPEKSBDHGame_zero_queries [Fintype F] [DecidableEq F]
+/-- When `T = 0`, `saltedPEKSBDHGame` has winning probability `0`. -/
+public theorem succProbability_saltedPEKSBDHGame_zero_queries [Fintype F] [DecidableEq F]
     [Fintype G₁] [Fintype Gₜ] [DecidableEq Gₜ]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype W] [DecidableEq W] [Fintype Tag] [Nonempty Tag] {P : ℕ}
     (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (q : ℕ)
     (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
     (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
-    saltedPEKSBDHGame pair g forbid q 0 O B = PMF.pure false := by
-  simp [saltedPEKSBDHGame]
+    (Game.succProbability (saltedPEKSBDHGame pair g forbid q 0 O B) : ℝ) = 0 := by
+  simp [saltedPEKSBDHGame, Game.coe_succProbability]
 
 private theorem eval_zero_bdh_inner [Fintype G₁] [DecidableEq Gₜ]
     {pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ} {g : G₁}

@@ -50,7 +50,7 @@ certificate.
 namespace Cslib.Crypto.AIROM.SaltedPEKS
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete `(S, T)`-`AI-ROM` and Pure-ROM (`S = 0`) Reduction Steps -/
 
@@ -235,110 +235,100 @@ against `2 * (1 - exp(-log 2 * (S + n + 1) * ((q + 2) * (T + 1)) / P))`. -/
 @[expose] public noncomputable def saltedPEKSBalancedBudget (S q T saltCard n : ℕ) : ℕ :=
   max 1 (Nat.ceil (Real.sqrt (((S + (n + 1)) * ((q + 2) * (T + 1)) * saltCard : ℕ) : ℝ)))
 
-private theorem balanced_exp_bound_le {S q T saltCard n : ℕ} {adv rest : ℝ}
-    (hsalt : 0 < saltCard)
+private theorem balanced_exp_bound_le {S q T saltCard n : ℕ} {adv rest : ℝ} (hsalt : 0 < saltCard)
     (hbd : let P := saltedPEKSBalancedBudget S q T saltCard n
-      adv ≤ ((P : ℝ) / (saltCard : ℝ) + rest) +
-        2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-          (((q + 2) * (T + 1) : ℕ) : ℝ) / (P : ℝ)))) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+      adv ≤ ((P : ℝ) / saltCard + rest) +
+        2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + (n + 1 : ℕ)) *
+          ((q + 2) * (T + 1) : ℕ) / P))) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
     adv ≤ 3 * Real.sqrt ((((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ) *
-        (((S + 1 : ℕ) : ℝ) / (saltCard : ℝ))) +
-      (((S + 1 : ℕ) : ℝ) / (saltCard : ℝ)) + rest + ((2 : ℝ) ^ (n + 1))⁻¹ := by
+        (((S + 1 : ℕ) : ℝ) / saltCard)) +
+      ((S + 1 : ℕ) : ℝ) / saltCard + rest + ((2 : ℝ) ^ (n + 1))⁻¹ := by
   set P := saltedPEKSBalancedBudget S q T saltCard n
-  set num : ℝ := ((S + (n + 1) : ℕ) : ℝ) * (((q + 2) * (T + 1) : ℕ) : ℝ)
-  have hsalt_pos : (0 : ℝ) < (saltCard : ℝ) := Nat.cast_pos.mpr hsalt
-  have hnum_pos : 0 < num := by dsimp only [num]; positivity
-  have hcast : ((((S + (n + 1)) * ((q + 2) * (T + 1)) * saltCard : ℕ) : ℝ)) =
-      num * (saltCard : ℝ) := by dsimp only [num]; push_cast; ring
-  have hP_ge : Real.sqrt (num * (saltCard : ℝ)) ≤ (P : ℝ) :=
-    (Nat.le_ceil _).trans (by rw [← hcast]; exact_mod_cast le_max_right 1 _)
-  have hP_le : (P : ℝ) ≤ Real.sqrt (num * (saltCard : ℝ)) + 1 := by
-    rw [show (P : ℝ) = max (1 : ℝ) (Nat.ceil (Real.sqrt (num * (saltCard : ℝ))) : ℝ) by
-      simp [P, saltedPEKSBalancedBudget, hcast]]
-    exact max_le (by linarith [Real.sqrt_nonneg (num * (saltCard : ℝ))])
+  set num : ℝ := ((S + (n + 1) : ℕ) : ℝ) * ((q + 2) * (T + 1) : ℕ)
+  have hs : (0 : ℝ) < saltCard := Nat.cast_pos.mpr hsalt
+  have hn : 0 < num := by positivity
+  have hcast : (((S + (n + 1)) * ((q + 2) * (T + 1)) * saltCard : ℕ) : ℝ) = num * saltCard := by
+    simp only [num, Nat.cast_mul]
+  have hP_ge : Real.sqrt (num * saltCard) ≤ P := (Nat.le_ceil _).trans <| by
+    rw [← hcast]
+    exact_mod_cast le_max_right 1 _
+  have hP_le : (P : ℝ) ≤ Real.sqrt (num * saltCard) + 1 := by
+    change ((max 1 (Nat.ceil (Real.sqrt (((S + (n + 1)) * ((q + 2) * (T + 1)) *
+      saltCard : ℕ) : ℝ))) : ℕ) : ℝ) ≤ _
+    rw [Nat.cast_max, Nat.cast_one, hcast]
+    exact max_le (by linarith [Real.sqrt_nonneg (num * saltCard)])
       (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have ht1 : (P : ℝ) / (saltCard : ℝ) ≤ Real.sqrt (num / (saltCard : ℝ)) + 1 / (saltCard : ℝ) := by
-    refine (div_le_div_of_nonneg_right hP_le hsalt_pos.le).trans_eq ?_
-    rw [add_div, Real.sqrt_div hnum_pos.le, Real.sqrt_mul hnum_pos.le]
-    field_simp [(Real.sqrt_pos.mpr hsalt_pos).ne', hsalt_pos.ne']
-    rw [mul_add, mul_left_comm, Real.mul_self_sqrt hsalt_pos.le, mul_one]
-  have hlin : 1 - Real.exp (-(Real.log 2 * num / (P : ℝ))) ≤ Real.log 2 * num / (P : ℝ) := by
-    linarith [Real.add_one_le_exp (-(Real.log 2 * num / (P : ℝ)))]
-  have hdiv : num / (P : ℝ) ≤ Real.sqrt (num / (saltCard : ℝ)) :=
-    (div_le_div_of_nonneg_left hnum_pos.le (Real.sqrt_pos.mpr (mul_pos hnum_pos hsalt_pos))
-      hP_ge).trans_eq <| by
-      rw [Real.sqrt_mul hnum_pos.le, Real.sqrt_div hnum_pos.le]
-      field_simp [(Real.sqrt_pos.mpr hnum_pos).ne', (Real.sqrt_pos.mpr hsalt_pos).ne']
-      rw [Real.sq_sqrt hnum_pos.le]
+  have ht1 : (P : ℝ) / saltCard ≤ Real.sqrt (num / saltCard) + 1 / saltCard :=
+    (div_le_div_of_nonneg_right hP_le hs.le).trans_eq <| by
+      rw [add_div, Real.sqrt_div hn.le, Real.sqrt_mul hn.le]
+      field_simp [(Real.sqrt_pos.mpr hs).ne', hs.ne']
+      rw [mul_add, mul_left_comm, Real.mul_self_sqrt hs.le, mul_one]
+  have hdiv : num / P ≤ Real.sqrt (num / saltCard) :=
+    (div_le_div_of_nonneg_left hn.le (Real.sqrt_pos.mpr (mul_pos hn hs)) hP_ge).trans_eq <| by
+      rw [Real.sqrt_mul hn.le, Real.sqrt_div hn.le]
+      field_simp [(Real.sqrt_pos.mpr hn).ne', (Real.sqrt_pos.mpr hs).ne']
+      rw [Real.sq_sqrt hn.le]
+  have hnum_le : num / saltCard ≤
+      (((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ) * (((S + 1 : ℕ) : ℝ) / saltCard) := by
+    rw [mul_div_assoc']
+    refine div_le_div_of_nonneg_right ?_ hs.le
+    have hmul := Nat.mul_le_mul_right ((q + 2) * (T + 1))
+      (by nlinarith : S + (n + 1) ≤ (n + 1) * (S + 1))
+    dsimp only [num]
+    rw [← Nat.cast_mul, ← Nat.cast_mul]
+    exact_mod_cast (hmul.trans_eq (by ring : _ = (n + 1) * ((q + 2) * (T + 1)) * (S + 1)))
   have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
   have hlog2 : 1 + 2 * Real.log 2 ≤ 3 := by
     linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have hnum_le : num / (saltCard : ℝ) ≤
-      ((((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ)) * (((S + 1 : ℕ) : ℝ) / (saltCard : ℝ)) := by
-    rw [mul_div_assoc']
-    refine div_le_div_of_nonneg_right ?_ hsalt_pos.le
-    dsimp only [num]
-    exact_mod_cast (Nat.mul_le_mul_right ((q + 2) * (T + 1))
-      (by nlinarith : S + (n + 1) ≤ (n + 1) * (S + 1))).trans_eq (by ring)
-  have h1s : 1 / (saltCard : ℝ) ≤ ((S + 1 : ℕ) : ℝ) / (saltCard : ℝ) :=
-    div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le S)) hsalt_pos.le
-  have hbd' := hbd
-  dsimp only at hbd'
-  rw [show Real.log 2 * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (((q + 2) * (T + 1) : ℕ) : ℝ) / (P : ℝ) =
-      Real.log 2 * num / (P : ℝ) by dsimp only [num]; push_cast; ring,
-    Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd'
-  have ht2 : 2 * (Real.log 2 * num / (P : ℝ)) ≤
-      2 * Real.log 2 * Real.sqrt (num / (saltCard : ℝ)) := by
-    rw [show 2 * (Real.log 2 * num / (P : ℝ)) = 2 * Real.log 2 * (num / (P : ℝ)) by ring]
+  have h1s : 1 / (saltCard : ℝ) ≤ ((S + 1 : ℕ) : ℝ) / saltCard :=
+    div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le S)) hs.le
+  dsimp only at hbd
+  rw [show Real.log 2 * ((S : ℝ) + (n + 1 : ℕ)) * ((q + 2) * (T + 1) : ℕ) / P =
+      Real.log 2 * num / P by
+        simp only [num, Nat.cast_add, Nat.cast_mul]
+        ring,
+    Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
+  have hlin := Real.add_one_le_exp (-(Real.log 2 * num / P))
+  have ht2 : 2 * (Real.log 2 * num / P) ≤ 2 * Real.log 2 * Real.sqrt (num / saltCard) := by
+    rw [show 2 * (Real.log 2 * num / P) = 2 * Real.log 2 * (num / P) by ring]
     gcongr
-  have hsqrt_le : (1 + 2 * Real.log 2) * Real.sqrt (num / (saltCard : ℝ)) ≤
-      3 * Real.sqrt ((((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ) *
-        (((S + 1 : ℕ) : ℝ) / (saltCard : ℝ))) :=
-    mul_le_mul hlog2 (Real.sqrt_le_sqrt hnum_le) (Real.sqrt_nonneg _) (by norm_num)
+  have hsq := mul_le_mul hlog2 (Real.sqrt_le_sqrt hnum_le) (Real.sqrt_nonneg _) (by norm_num)
   linarith
 
 private theorem negligible_of_balanced_airom {S q T saltCard : ℕ → ℕ}
-    {adv eps_bdh : ℕ → ℝ≥0} {c : ℕ}
-    (hsalt : ∀ n, 0 < saltCard n)
+    {adv eps_bdh : ℕ → ℝ≥0} {c : ℕ} (hsalt : ∀ n, 0 < saltCard n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0))
     (hEps : Negligible eps_bdh)
     (hev : ∀ᶠ n in Filter.atTop,
       let P := saltedPEKSBalancedBudget (S n) (q n) (T n) (saltCard n) n
-      (adv n : ℝ) ≤ ((P : ℝ) / (saltCard n : ℝ) +
-          ((c * (((q n + 2) * T n + 1) * ((q n + 2) * T n)) : ℕ) : ℝ) * (eps_bdh n : ℝ)) +
-        2 * (1 - Real.exp (-(Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
-          (((q n + 2) * (T n + 1) : ℕ) : ℝ) / (P : ℝ)))) +
-        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+      (adv n : ℝ) ≤ ((P : ℝ) / saltCard n +
+          ((c * (((q n + 2) * T n + 1) * ((q n + 2) * T n)) : ℕ) : ℝ) * eps_bdh n) +
+        2 * (1 - Real.exp (-(Real.log 2 * ((S n : ℝ) + (n + 1 : ℕ)) *
+          ((q n + 2) * (T n + 1) : ℕ) / P))) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
     Negligible adv := by
   let poly1 : ℕ → ℕ := fun n => (n + 1) * ((q n + 2) * (T n + 1))
   let poly2 : ℕ → ℕ := fun n => c * (((q n + 2) * T n + 1) * ((q n + 2) * T n))
   have hpoly1 : PolynomiallyBounded poly1 := by fun_prop
   have hpoly2 : PolynomiallyBounded poly2 := by fun_prop
-  let ub : ℕ → ℝ≥0 := fun n =>
-    3 * NNReal.sqrt ((poly1 n : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0))) +
-      (((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0)) +
-      (poly2 n : ℝ≥0) * eps_bdh n + ((2 : ℝ≥0) ^ (n + 1))⁻¹
+  let ub : ℕ → ℝ≥0 :=
+    ((fun n => 3 * NNReal.sqrt ((poly1 n : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / saltCard n))) +
+      (fun n => ((S n + 1 : ℕ) : ℝ≥0) / saltCard n)) +
+      (fun n => (poly2 n : ℝ≥0) * eps_bdh n) + fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹
   have hub : Negligible ub := by
-    have h1 : Negligible fun n =>
-        NNReal.sqrt ((poly1 n : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0))) :=
-      (hSalt.polynomiallyBounded_mul hpoly1).sqrt
-    have h1' : Negligible fun n =>
-        3 * NNReal.sqrt ((poly1 n : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0))) := by
-      simpa only [Nat.cast_ofNat] using h1.polynomiallyBounded_mul (PolynomiallyBounded.const 3)
-    have h3 : Negligible fun n => (poly2 n : ℝ≥0) * eps_bdh n :=
-      hEps.polynomiallyBounded_mul hpoly2
+    have h1 := ((hSalt.polynomiallyBounded_mul hpoly1).sqrt).polynomiallyBounded_mul
+      (PolynomiallyBounded.const 3)
+    have h3 := hEps.polynomiallyBounded_mul hpoly2
     have h4 : Negligible fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by negligible
-    exact ((h1'.add hSalt).add h3).add h4
+    simpa only [ub, Nat.cast_ofNat] using ((h1.add hSalt).add h3).add h4
   refine negligible_of_eventually_le hub ?_
   filter_upwards [hev] with n hn
-  have hstep := balanced_exp_bound_le (hsalt n) hn
   have hsq (x : ℝ≥0) : (NNReal.sqrt x : ℝ) = Real.sqrt (x : ℝ) := by
     rw [← Real.sqrt_sq (NNReal.coe_nonneg _), ← NNReal.coe_pow, NNReal.sq_sqrt]
   apply NNReal.coe_le_coe.mp
-  simpa only [ub, poly1, poly2, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
-    NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, hsq] using hstep
+  simpa only [ub, poly1, poly2, Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div,
+    NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, hsq] using
+    balanced_exp_bound_le (hsalt n) hn
 
 section Asymptotic
 
@@ -463,8 +453,8 @@ private example :
   dsimp only [A, singleQueryAdv]
   simpa only [ZMod.card, Nat.cast_ofNat] using h.trans (by norm_num)
 
-/-- Closed `T = 1` concrete `BF-ROM`, pure-ROM (`S = 0`), and `AI-ROM` (`S = 1`) non-vacuity
-witnesses (`< 1`) for `IND$-CKA` and left-vs-right `IND-CKA` on `ZMod 257`. -/
+/-- Closed `T = 1` pure-ROM (`S = 0`) and `AI-ROM` (`S = 1`) non-vacuity witnesses (`< 1`) for
+`IND$-CKA` and left-vs-right `IND-CKA` on `ZMod 257`. -/
 private example :
     haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
     let pair := LinearMap.mul (ZMod 257) (ZMod 257)
@@ -511,13 +501,15 @@ private example :
       (((0 + 2) * (1 + 1) : ℕ) : ℝ) / ((2 ^ 16 : ℕ) : ℝ)))
     have hmul : Real.log 2 * ((1 : ℝ) + 4) * (((0 + 2) * (1 + 1) : ℕ) : ℝ) / ((2 ^ 16 : ℕ) : ℝ) ≤
         20 / (2 ^ 16 : ℝ) := by
-      push_cast; nlinarith
+      push_cast
+      nlinarith
     linarith
   have hsalt : (Fintype.card (BitString 32) : ℝ) = (2 ^ 32 : ℝ) := by
     simp [BitString]
     norm_num
   have hrpow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
-    rw [Real.rpow_neg zero_le_two]; norm_num
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   rw [hsalt, hrpow] at h1 h1LR
   push_cast at h0 h0LR h1 h1LR hexp ⊢
   norm_num at h0 h0LR h1 h1LR hexp
@@ -543,7 +535,8 @@ private example :
           pure (H d)) true =
       PMF.pure (decide ((H ((), Sum.inl false)).1 = (0 : ZMod 2))) true := by
     have hunits (x : (ZMod 2)ˣ) : (x : ZMod 2) = 1 := by
-      fin_cases x; rfl
+      fin_cases x
+      rfl
     have hunit (u : Unit) : u = () := rfl
     rw [saltedPEKSHitExp]
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
@@ -631,7 +624,8 @@ private example :
     rw [h, ZMod.card, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, ← one_div]
     have hle : (2 : ℝ) ^ n ≤ (((0 + 2) * 1 : ℕ) : ℝ) * (p n : ℝ) := by
       have h1 : (2 : ℝ) ^ n ≤ (p n : ℝ) := by exact_mod_cast hp_ge n
-      norm_num; linarith
+      norm_num
+      linarith
     exact one_div_le_one_div_of_le (by positivity) hle
   exact ⟨negligible_airom_saltedPEKSRealIdeal_of_bdh_le
       (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun n => zmod_smul_one_bijective (p n))

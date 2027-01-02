@@ -10,10 +10,8 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.FalsePositive
-import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.HitReduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Separation
-import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.TargetGame
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.ZeroQuery
 
 /-!

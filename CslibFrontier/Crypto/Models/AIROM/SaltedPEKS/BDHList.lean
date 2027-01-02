@@ -61,14 +61,12 @@ public structure ListSt (W F : Type) where
     | none => false
     | some w => decide (w ∈ st.traps)⟩
 
-/-- Coherence invariant maintained by `eagerListHandler`. -/
-@[expose] public def listInv (st : ListSt W F) : Prop :=
+private def listInv (st : ListSt W F) : Prop :=
   (∀ w, (st.cache w).isSome → w ∈ st.roList ∨ w ∈ st.traps) ∧
     (∀ w ∈ st.roList, (st.cache w).isSome) ∧
     (∀ w ∈ st.traps, (st.cache w).isSome)
 
-/-- `eagerListHandler` preserves `listInv`. -/
-public theorem eagerListHandler_inv (α : W → F) :
+private theorem eagerListHandler_inv (α : W → F) :
     ∀ q (st : ListSt W F), listInv st → ∀ v st',
       (v, st') ∈ (eagerListHandler α q st).support → listInv st' := by
   intro q st ⟨h1, h2, h3⟩ v st' hm
@@ -131,7 +129,8 @@ private theorem listToLazy_append_inl (α : W → F) (k : ℕ) (st : ListSt W F)
           (st.roList[k]?).map fun x => (x, α x),
           match st.roList[k]? with | none => false | some u => decide (u ∈ st.traps)⟩ := by
   have hnt : w ∉ st.traps := fun hm => by
-    have hsome := hinv.2.2 w hm
+    obtain ⟨_, _, htr⟩ := hinv
+    have hsome := htr w hm
     simp [hw] at hsome
   unfold listToLazy
   simp only [List.length_append, List.length_singleton]
@@ -186,23 +185,14 @@ public theorem runWith_eagerList_map_toLazy {β : Type} (α : W → F)
       · simp only [hw, PMF.pure_map, listToLazy, hab_eq]
         rfl
 
-/-- Forgetting `ListSt` recovers deterministic execution of `prog` against `alpha`. -/
-public theorem runWith_eagerList_map_fst {β : Type} (α : W → F)
+/-- Every cached keyword under `eagerListHandler` appears in `roList` or `traps`. -/
+public theorem runWith_eagerList_cache_mem {β : Type} (α : W → F)
     (prog : ProbOracleComp (fun _ : W ⊕ W => F) β) :
-    (ProbOracleComp.runWith (eagerListHandler α) prog ⟨fun _ => none, [], []⟩).map Prod.fst =
-      ProbComp.eval (prog.run (Sum.elim (fun w => pure (α w)) (fun w => pure (α w)))) := by
-  let h1 : (W ⊕ W) → StateT Unit PMF F := fun q s => (PMF.pure (Sum.elim α α q)).map (·, s)
-  have hunit := runWith_map_state (eagerListHandler α) h1 (fun _ => ()) (fun q st => by
-    cases q with
-    | inl w => dsimp only [eagerListHandler, h1]; cases st.cache w <;> simp [PMF.pure_map]
-    | inr w => dsimp only [eagerListHandler, h1]; cases st.cache w <;> simp [PMF.pure_map])
-    prog ⟨fun _ => none, [], []⟩
-  have hro := runWith_readOnly (fun (q : W ⊕ W) (_ : Unit) => PMF.pure (Sum.elim α α q)) prog ()
-  have hproj := congrArg (PMF.map Prod.fst) (hunit.trans hro)
-  simp only [PMF.map_comp, Function.comp_def] at hproj
-  rw [show (fun x : β => x) = id from rfl, PMF.map_id] at hproj
-  rw [hproj, OracleComp.evalWith_eq_interpret, interpret_pure_eq_eval_run]
-  exact congrArg (fun f => ProbComp.eval (prog.run f)) (funext fun | .inl _ => rfl | .inr _ => rfl)
+    ∀ (v : β) (ls : ListSt W F),
+      (v, ls) ∈ (ProbOracleComp.runWith (eagerListHandler α) prog ⟨fun _ => none, [], []⟩).support →
+      ∀ w, (ls.cache w).isSome → w ∈ ls.roList ∨ w ∈ ls.traps :=
+  fun v ls hm => (runWith_invariant (eagerListHandler α) listInv (eagerListHandler_inv α) prog
+    ⟨fun _ => none, [], []⟩ ⟨by simp, by simp, by simp⟩ v ls hm).1
 
 end ListTrack
 
@@ -315,7 +305,9 @@ public theorem isCostBounded_peksWProg [Fintype Tag] [Nonempty Tag] {T : ℕ} (g
             (ProbOracleComp.query (spec := fun _ : W ⊕ W => F) (Sum.inr w)) 0 :=
           ProbOracleComp.isCostBounded_query inlCost (Sum.inr w)
         exact (hq.bind fun k => isCostBounded_peksWProg g pk u forbid sel a H0 v1 f2 hB
-          rem' (w :: wlog) (some (st', .inl (k • pk))) l2).mono (by ring_nf; omega)
+          rem' (w :: wlog) (some (st', .inl (k • pk))) l2).mono (by
+            ring_nf
+            omega)
 
 omit [Field F] [AddCommGroup G₁] [Module F G₁] [DecidableEq Salt] in
 /-- A `Sum.inl`-cost bound `N` bounds `roList.length` growth under `eagerListHandler`. -/
@@ -359,7 +351,8 @@ public theorem runWith_eagerList_roList_le [DecidableEq W] {β : Type} {N : ℕ}
       | inr w =>
         dsimp only [eagerListHandler, inlCost, Sum.elim_inr] at h1 ⊢
         cases hw : st.cache w <;> simp only [hw, PMF.mem_support_pure_iff, Prod.mk.injEq] at h1 <;>
-          (rw [h1.2] at hrec; omega)
+          (rw [h1.2] at hrec
+           omega)
 
 omit [Field F] [AddCommGroup G₁] [Module F G₁] [DecidableEq Salt] in
 /-- When `st.roCount + N <= targetIdx`, `lazyHandler ($t F) targetIdx` never reaches `targetIdx`
@@ -402,17 +395,23 @@ public theorem runWith_lazyHandler_unreached [Fintype F] [Nonempty F] [Decidable
         | none =>
           simp only [hne, and_false, ↓reduceIte, PMF.bind_map, Function.comp_def]
           exact congrArg ((PMF.uniformOfFintype F).bind ·)
-            (funext fun v => ih v _ (by dsimp only; omega))
+            (funext fun v => ih v _ (by
+              dsimp only
+              omega))
       | inr w =>
         dsimp only [lazyHandler, inlCost, Sum.elim_inr] at hle ⊢
         cases hw : st.cache w with
         | some v =>
           simp only [PMF.pure_bind]
-          exact ih v _ (by dsimp only; omega)
+          exact ih v _ (by
+            dsimp only
+            omega)
         | none =>
           simp only [PMF.bind_map, Function.comp_def]
           exact congrArg ((PMF.uniformOfFintype F).bind ·)
-            (funext fun v => ih v _ (by dsimp only; omega))
+            (funext fun v => ih v _ (by
+              dsimp only
+              omega))
 
 omit [Field F] [AddCommGroup G₁] [Module F G₁] [DecidableEq Salt] in
 /-- When `st.roCount + N <= targetIdx`, `lazyHandler (PMF.pure c) targetIdx` never plants or
@@ -450,20 +449,35 @@ public theorem runWith_lazyHandler_unreached_noAbort [Fintype F] [Nonempty F] [D
         cases hw : st.cache w <;> simp only [hw, hne, and_false, ↓reduceIte] at h1
         · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at h1
           obtain ⟨_, _, _, hst1⟩ := h1
-          exact ih r st1 (by rw [← hst1]; dsimp only; omega) (by rw [← hst1]; exact hpl)
-            (by rw [← hst1]; exact hab) v st' h2
+          exact ih r st1 (by
+              rw [← hst1]
+              dsimp only
+              omega) (by
+              rw [← hst1]
+              exact hpl)
+            (by
+              rw [← hst1]
+              exact hab) v st' h2
         · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at h1
-          exact ih r st1 (by rw [h1.2]; omega) (h1.2 ▸ hpl) (h1.2 ▸ hab) v st' h2
+          exact ih r st1 (by
+              rw [h1.2]
+              omega) (h1.2 ▸ hpl) (h1.2 ▸ hab) v st' h2
       | inr w =>
         dsimp only [lazyHandler, inlCost, Sum.elim_inr] at hle h1
         cases hw : st.cache w <;>
           simp only [hw, hpl, hab, Option.map_none, reduceCtorEq, decide_false, Bool.or_false] at h1
         · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at h1
           obtain ⟨_, _, _, hst1⟩ := h1
-          exact ih r st1 (by rw [← hst1]; dsimp only; omega) (by rw [← hst1])
+          exact ih r st1 (by
+              rw [← hst1]
+              dsimp only
+              omega) (by rw [← hst1])
             (by rw [← hst1]) v st' h2
         · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at h1
-          exact ih r st1 (by rw [h1.2]; dsimp only; omega) (by rw [h1.2]) (by rw [h1.2]) v st' h2
+          exact ih r st1 (by
+              rw [h1.2]
+              dsimp only
+              omega) (by rw [h1.2]) (by rw [h1.2]) v st' h2
 
 end CostBounds
 
