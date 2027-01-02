@@ -58,7 +58,7 @@ here.
   `encUnary '' A` is in `P encBits` (resp. `NP encBits`) iff `A` is in `P encUnary`
   (resp. `NP encUnary`).
 * `Cslib.Complexity.preimage_mem_NE_of_mem_NP_encUnary`: a set of numbers in `NP encUnary` pulls
-  back to `NE` along a polynomial-time map with values at most exponential in the input length.
+  back to `NE` along a polynomial-time map with values `2 ^ O(n)` on inputs of length `n`.
 * `Cslib.Complexity.preimage_mem_NP_encUnary_of_mem_NE`: a problem in `NE` pulls back to
   `NP encUnary` along a polynomial-time map whose value at `n` has a code of length `O(log n)`.
 * `Cslib.Complexity.NP_encUnary_eq_NE_encNat`: `NP` for unary numbers is `NE` for binary numbers.
@@ -159,9 +159,9 @@ theorem P_encUnary_eq_NP_encUnary_iff_tally :
     exact hTally (encUnary '' A) (image_encUnary_mem_TALLY A) (image_encUnary_mem_NP_iff.mpr hA)
 
 /-- **From `NP` in unary to `NE`.** Let `A` be a set of numbers in `NP encUnary`, and let `g` be a
-polynomial-time map into binary numbers whose values are at most exponential in the input length.
-Then `g ⁻¹' A` is in `NE`: writing `g a` in unary takes time `2 ^ O((enc a).length)`, and the
-machine for `A` then runs in time polynomial in `g a`. -/
+polynomial-time map into binary numbers with values `2 ^ O(n)` on inputs of length `n`. Then
+`g ⁻¹' A` is in `NE`: writing `g a` in unary takes time `2 ^ O((enc a).length)`, and the machine for
+`A` then runs in time polynomial in `g a`. -/
 theorem preimage_mem_NE_of_mem_NP_encUnary {α : Type} {enc : α ↪ List Bool} {A : Set ℕ}
     {g : α → ℕ} {C : ℕ} (hA : A ∈ NP encUnary) (hg : ComputableInPolyTime g enc encNat)
     (hle : ∀ a, g a ≤ 2 ^ (C * ((enc a).length + 1))) : g ⁻¹' A ∈ NE enc := by
