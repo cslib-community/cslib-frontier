@@ -45,7 +45,8 @@ public section
 namespace MeasureTheory
 
 /-- A pointwise integrable majorant of the square bounds the square of the mean. -/
-theorem sq_integral_le_integral_bound {α : Type*} [MeasurableSpace α]
+theorem _root_.Cslib.ForMathlib.MeasureTheory.sq_integral_le_integral_bound
+    {α : Type*} [MeasurableSpace α]
     {ν : Measure α} [IsProbabilityMeasure ν]
     {f g : α → ℝ} (hg : Integrable g ν) (h : ∀ y, f y ^ 2 ≤ g y) :
     (∫ y, f y ∂ν) ^ 2 ≤ ∫ y, g y ∂ν := by
