@@ -171,8 +171,32 @@ private theorem hit_trackLoop_le_sum_fdh [Fintype F]
     exact Finset.sum_le_sum fun idxOut _ => (by
       simpa [PMF.bind_apply, extractOutLog] using (tsum_congr fun ⟨⟨_, chal⟩, _⟩ =>
         by cases chal <;> rfl).le.trans ((ENNReal.toNNReal_le_toNNReal (PMF.apply_ne_top _ _)
-          (PMF.apply_ne_top _ _)).mp (eval_trackLoop_idx_le_fdh params I J hIJ hJ.ge g q H_aux
-            idxOut.val xDummy sk r a H_in B q [] none [])))
+          (PMF.apply_ne_top _ _)).mp (eval_trackLoop_idx_le_of_step params I g H_aux idxOut.val
+            sk r a H_in B
+            (fun evalLog => decide (xDummy ∉ evalLog ∧ (0 : G) = H_in (a, xDummy)))
+            (fun xStar fdhLog outLog' => decide (xStar ∉ fdhLog ∧ a = a ∧
+              blsPerm sk ((outLog'[idxOut.val]?.map Prod.snd).getD 0) = H_in (a, xStar)))
+            (fun xStar rem evalLog fdhLog st outLog =>
+              ProbComp.eval ((oprfPostStepToFdh params I J hIJ g H_aux idxOut.val B
+                (fun l : J => Shamir.share params r (sk : F) l.val) ((sk : F) • g) a xStar rem
+                evalLog outLog st >>=
+                fdhRealCont params I J hIJ g q H_aux idxOut.val xDummy sk a B rem fdhLog).run
+                  fun p => pure (H_in p)))
+            (fun rem evalLog st outLog =>
+              ProbComp.eval ((oprfPreStepToFdh params I J hIJ g H_aux idxOut.val xDummy B
+                (fun l : J => Shamir.share params r (sk : F) l.val) ((sk : F) • g) a rem evalLog
+                outLog st >>=
+                fdhRealCont params I J hIJ g q H_aux idxOut.val xDummy sk a B rem evalLog).run
+                  fun p => pure (H_in p)))
+            (fun xStar fdhLog outLog' hx =>
+              post_term_imp_forge sk a xStar (H_in (a, xStar)) hx outLog' idxOut.val)
+            (fun xStar rem evalLog fdhLog st pre =>
+              eval_postStep_fdh_eq params I J hIJ hJ.ge g q H_aux idxOut.val xDummy sk r a H_in B
+                xStar rem evalLog fdhLog st pre)
+            (fun rem evalLog st pre =>
+              eval_preStep_fdh_eq params I J hIJ hJ.ge g q H_aux idxOut.val xDummy sk r a H_in B
+                rem evalLog st pre)
+            q [] none [])))
 
 /-- For `0 < T` and `xDummy : X`, `Pr[HitExperiment]` of an adaptive adversary making at most `T`
 random-oracle queries per round reduces through `SaltedFDH` and `CDHTargetBridge` to
