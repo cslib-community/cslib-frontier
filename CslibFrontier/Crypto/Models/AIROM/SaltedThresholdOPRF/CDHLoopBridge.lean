@@ -222,34 +222,58 @@ public theorem eval_preStep_fdh_eq [Fintype F] [Fintype Out] [Nonempty Out]
       simpa using eval_fdh_sign_succ params I J hIJ hJ g q H_aux idxOut xDummy sk r a H_in B rem'
         (x :: evalLog) evalLog none (extractOutLog a log1) server x blind st'
 
-omit [DecidableEq Party] in
-private theorem eval_postLoop_idx_le_of_step [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (idxOut : ℕ)
-    (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt) (H_in : Salt × X → G)
-    (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
-    (forge : X → List X → List (X × G) → Bool)
-    (postWin : X → ℕ → List X → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
-    (hforge : ∀ xStar fdhLog outLog', xStar ∉ fdhLog →
-      decide (outLog'[idxOut]? = some (xStar, (sk : F) • H_in (a, xStar))) = true →
-      forge xStar fdhLog outLog' = true)
-    (hpost : ∀ xStar rem evalLog fdhLog st pre,
-      postWin xStar rem evalLog fdhLog st (extractOutLog a pre) =
-        (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
-            fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
-              pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
-                pre)).bind fun ⟨resp, log1⟩ =>
-          match resp with
-          | .guess _ | .challenge _ _ => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-          | .eval server x blind st' => match rem with
-            | 0 => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-            | rem' + 1 =>
-              if x = xStar then PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-              else postWin xStar rem' evalLog (x :: fdhLog)
-                (some (st', .inl (threshOPRFPartialEval
-                  (Shamir.share params r (sk : F) server.val)
-                  ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
-    (xStar : X) :
+section TrackStep
+
+variable [Fintype Out] [Nonempty Out] [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
+  (params : Shamir.Params F Party) (I : Finset Party) (g : G)
+  (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (idxOut : ℕ)
+  (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt) (H_in : Salt × X → G)
+  (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
+  (preAbort : List X → Bool) (forge : X → List X → List (X × G) → Bool)
+  (postWin : X → ℕ → List X → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
+  (preWin : ℕ → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
+  (hforge : ∀ xStar fdhLog outLog', xStar ∉ fdhLog →
+    decide (outLog'[idxOut]? = some (xStar, (sk : F) • H_in (a, xStar))) = true →
+    forge xStar fdhLog outLog' = true)
+  (hpost : ∀ xStar rem evalLog fdhLog st pre,
+    postWin xStar rem evalLog fdhLog st (extractOutLog a pre) =
+      (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
+          fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
+            pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
+              pre)).bind fun ⟨resp, log1⟩ =>
+        match resp with
+        | .guess _ | .challenge _ _ => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
+        | .eval server x blind st' => match rem with
+          | 0 => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
+          | rem' + 1 =>
+            if x = xStar then PMF.pure (forge xStar fdhLog (extractOutLog a log1))
+            else postWin xStar rem' evalLog (x :: fdhLog)
+              (some (st', .inl (threshOPRFPartialEval
+                (Shamir.share params r (sk : F) server.val)
+                ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
+  (hpre : ∀ rem evalLog st pre,
+    preWin rem evalLog st (extractOutLog a pre) =
+      (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
+          fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
+            pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
+              pre)).bind fun ⟨resp, log1⟩ =>
+        match resp with
+        | .guess _ => PMF.pure (preAbort evalLog)
+        | .challenge xStar stStar =>
+          if xStar ∈ evalLog then PMF.pure (preAbort evalLog)
+          else (PMF.uniformOfFintype Out).bind fun yStar =>
+            postWin xStar rem evalLog evalLog (some (stStar, .inr yStar)) (extractOutLog a log1)
+        | .eval server x blind st' => match rem with
+          | 0 => PMF.pure (preAbort evalLog)
+          | rem' + 1 =>
+            preWin rem' (x :: evalLog)
+              (some (st', .inl (threshOPRFPartialEval
+                (Shamir.share params r (sk : F) server.val)
+                ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
+
+omit [DecidableEq Party] [Fintype Out] [Nonempty Out] in
+include hforge hpost in
+private theorem eval_postLoop_idx_le_of_step (xStar : X) :
     ∀ (rem : ℕ) (evalLog fdhLog : List X) (st : Option (State × (G ⊕ Out)))
       (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
       xStar ∉ fdhLog →
@@ -290,143 +314,10 @@ private theorem eval_postLoop_idx_le_of_step [DecidableEq Salt] [DecidableEq X] 
           exact (le_of_eq (by simp [StateT.run, combineOracle])).trans hrec
 
 omit [DecidableEq Party] in
-private theorem eval_trackLoop_idx_le_of_step_ennreal [Fintype Out] [Nonempty Out]
-    [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (idxOut : ℕ)
-    (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt) (H_in : Salt × X → G)
-    (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
-    (preAbort : List X → Bool) (forge : X → List X → List (X × G) → Bool)
-    (postWin : X → ℕ → List X → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
-    (preWin : ℕ → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
-    (hforge : ∀ xStar fdhLog outLog', xStar ∉ fdhLog →
-      decide (outLog'[idxOut]? = some (xStar, (sk : F) • H_in (a, xStar))) = true →
-      forge xStar fdhLog outLog' = true)
-    (hpost : ∀ xStar rem evalLog fdhLog st pre,
-      postWin xStar rem evalLog fdhLog st (extractOutLog a pre) =
-        (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
-            fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
-              pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
-                pre)).bind fun ⟨resp, log1⟩ =>
-          match resp with
-          | .guess _ | .challenge _ _ => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-          | .eval server x blind st' => match rem with
-            | 0 => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-            | rem' + 1 =>
-              if x = xStar then PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-              else postWin xStar rem' evalLog (x :: fdhLog)
-                (some (st', .inl (threshOPRFPartialEval
-                  (Shamir.share params r (sk : F) server.val)
-                  ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
-    (hpre : ∀ rem evalLog st pre,
-      preWin rem evalLog st (extractOutLog a pre) =
-        (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
-            fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
-              pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
-                pre)).bind fun ⟨resp, log1⟩ =>
-          match resp with
-          | .guess _ => PMF.pure (preAbort evalLog)
-          | .challenge xStar stStar =>
-            if xStar ∈ evalLog then PMF.pure (preAbort evalLog)
-            else (PMF.uniformOfFintype Out).bind fun yStar =>
-              postWin xStar rem evalLog evalLog (some (stStar, .inr yStar)) (extractOutLog a log1)
-          | .eval server x blind st' => match rem with
-            | 0 => PMF.pure (preAbort evalLog)
-            | rem' + 1 =>
-              preWin rem' (x :: evalLog)
-                (some (st', .inl (threshOPRFPartialEval
-                  (Shamir.share params r (sk : F) server.val)
-                  ((blind : F) • H_in (a, x))))) (extractOutLog a log1)) :
-    ∀ (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out)))
-      (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
-      ((ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false (sk : F) r a B rem evalLog
-          st).runState fun d l => pure (combineOracle H_in H_aux d,
-            l ++ [(d, combineOracle H_in H_aux d)])).run pre)).bind fun ⟨⟨_, chal⟩, log⟩ =>
-          match chal with
-          | none => PMF.pure false
-          | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut]? =
-              some (xStar, (sk : F) • H_in (a, xStar))))) true ≤
-      preWin rem evalLog st (extractOutLog a pre) true
-  | rem, evalLog, st, pre => by
-    rw [saltedThreshOPRFTrackLoop_eq, hpre, runState_bind, StateT.run_bind, ProbComp.eval_bind,
-      PMF.bind_bind]
-    refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨resp, log1⟩ _ => ?_
-    dsimp only [oprfTrackBody]
-    cases resp with
-    | guess _ => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
-    | challenge xStar stStar =>
-      by_cases hm : xStar ∈ evalLog
-      · simp [hm, runState_pure, StateT.run_pure, ProbComp.eval_pure]
-      · simp only [hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
-          StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, bind_assoc,
-          ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-          ProbComp.eval_uniform]
-        exact Probability.PMF.bind_apply_mono_on_support _ true fun yStar _ =>
-          eval_postLoop_idx_le_of_step params I g H_aux idxOut sk r a H_in B forge postWin hforge
-            hpost xStar rem evalLog evalLog (some (stStar, .inr yStar)) log1 hm
-    | eval server x blind st' =>
-      cases rem with
-      | zero => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
-      | succ rem' =>
-        simp only [runState_bind, runState_query, StateT.run_bind]
-        have hrec := eval_trackLoop_idx_le_of_step_ennreal params I g H_aux idxOut sk r a H_in B
-          preAbort forge postWin preWin hforge hpost hpre rem' (x :: evalLog)
-          (some (st', .inl (threshOPRFPartialEval (Shamir.share params r (sk : F) server.val)
-            ((blind : F) • H_in (a, x)))))
-          (log1 ++ [((a, .hashIn x), combineOracle H_in H_aux (a, .hashIn x))])
-        rw [extractOutLog_append_hashIn] at hrec
-        exact (le_of_eq (by simp [StateT.run, combineOracle])).trans hrec
-
-omit [DecidableEq Party] in
+include hforge hpost hpre in
 /-- Couple the `idxOut`-th `.hashOut` target-hitting event of `saltedThreshOPRFTrackLoop` to any
 game pair `(preWin, postWin)` matching its one-step `simOprfRo` transitions. -/
-public theorem eval_trackLoop_idx_le_of_step [Fintype Out] [Nonempty Out]
-    [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (idxOut : ℕ)
-    (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt) (H_in : Salt × X → G)
-    (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
-    (preAbort : List X → Bool) (forge : X → List X → List (X × G) → Bool)
-    (postWin : X → ℕ → List X → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
-    (preWin : ℕ → List X → Option (State × (G ⊕ Out)) → List (X × G) → Game)
-    (hforge : ∀ xStar fdhLog outLog', xStar ∉ fdhLog →
-      decide (outLog'[idxOut]? = some (xStar, (sk : F) • H_in (a, xStar))) = true →
-      forge xStar fdhLog outLog' = true)
-    (hpost : ∀ xStar rem evalLog fdhLog st pre,
-      postWin xStar rem evalLog fdhLog st (extractOutLog a pre) =
-        (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
-            fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
-              pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
-                pre)).bind fun ⟨resp, log1⟩ =>
-          match resp with
-          | .guess _ | .challenge _ _ => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-          | .eval server x blind st' => match rem with
-            | 0 => PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-            | rem' + 1 =>
-              if x = xStar then PMF.pure (forge xStar fdhLog (extractOutLog a log1))
-              else postWin xStar rem' evalLog (x :: fdhLog)
-                (some (st', .inl (threshOPRFPartialEval
-                  (Shamir.share params r (sk : F) server.val)
-                  ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
-    (hpre : ∀ rem evalLog st pre,
-      preWin rem evalLog st (extractOutLog a pre) =
-        (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r (sk : F),
-            fun i => Shamir.share params r (sk : F) i.val, a, st⟩).runState fun d l =>
-              pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)])).run
-                pre)).bind fun ⟨resp, log1⟩ =>
-          match resp with
-          | .guess _ => PMF.pure (preAbort evalLog)
-          | .challenge xStar stStar =>
-            if xStar ∈ evalLog then PMF.pure (preAbort evalLog)
-            else (PMF.uniformOfFintype Out).bind fun yStar =>
-              postWin xStar rem evalLog evalLog (some (stStar, .inr yStar)) (extractOutLog a log1)
-          | .eval server x blind st' => match rem with
-            | 0 => PMF.pure (preAbort evalLog)
-            | rem' + 1 =>
-              preWin rem' (x :: evalLog)
-                (some (st', .inl (threshOPRFPartialEval
-                  (Shamir.share params r (sk : F) server.val)
-                  ((blind : F) • H_in (a, x))))) (extractOutLog a log1))
+public theorem eval_trackLoop_idx_le_of_step
     (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out)))
     (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)) :
     Game.succProbability ((ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false (sk : F) r
@@ -436,10 +327,49 @@ public theorem eval_trackLoop_idx_le_of_step [Fintype Out] [Nonempty Out]
         | none => PMF.pure false
         | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut]? =
             some (xStar, (sk : F) • H_in (a, xStar))))) ≤
-      Game.succProbability (preWin rem evalLog st (extractOutLog a pre)) :=
-  ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-    (eval_trackLoop_idx_le_of_step_ennreal params I g H_aux idxOut sk r a H_in B preAbort forge
-      postWin preWin hforge hpost hpre rem evalLog st pre)
+      Game.succProbability (preWin rem evalLog st (extractOutLog a pre)) := by
+  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
+  let rec go : ∀ (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out)))
+      (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
+      ((ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false (sk : F) r a B rem evalLog
+          st).runState fun d l => pure (combineOracle H_in H_aux d,
+            l ++ [(d, combineOracle H_in H_aux d)])).run pre)).bind fun ⟨⟨_, chal⟩, log⟩ =>
+          match chal with
+          | none => PMF.pure false
+          | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut]? =
+              some (xStar, (sk : F) • H_in (a, xStar))))) true ≤
+      preWin rem evalLog st (extractOutLog a pre) true
+    | rem, evalLog, st, pre => by
+      rw [saltedThreshOPRFTrackLoop_eq, hpre, runState_bind, StateT.run_bind, ProbComp.eval_bind,
+        PMF.bind_bind]
+      refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨resp, log1⟩ _ => ?_
+      dsimp only [oprfTrackBody]
+      cases resp with
+      | guess _ => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
+      | challenge xStar stStar =>
+        by_cases hm : xStar ∈ evalLog
+        · simp [hm, runState_pure, StateT.run_pure, ProbComp.eval_pure]
+        · simp only [hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
+            StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, bind_assoc,
+            ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
+            ProbComp.eval_uniform]
+          exact Probability.PMF.bind_apply_mono_on_support _ true fun yStar _ =>
+            eval_postLoop_idx_le_of_step params I g H_aux idxOut sk r a H_in B forge postWin
+              hforge hpost xStar rem evalLog evalLog (some (stStar, .inr yStar)) log1 hm
+      | eval server x blind st' =>
+        cases rem with
+        | zero => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
+        | succ rem' =>
+          simp only [runState_bind, runState_query, StateT.run_bind]
+          have hrec := go rem' (x :: evalLog)
+            (some (st', .inl (threshOPRFPartialEval (Shamir.share params r (sk : F) server.val)
+              ((blind : F) • H_in (a, x)))))
+            (log1 ++ [((a, .hashIn x), combineOracle H_in H_aux (a, .hashIn x))])
+          rw [extractOutLog_append_hashIn] at hrec
+          exact (le_of_eq (by simp [StateT.run, combineOracle])).trans hrec
+  exact go rem evalLog st pre
+
+end TrackStep
 
 /-- Unfold `bfromGame (restrictHashIn O) (saltedFdhExp blsPerm q) (oprfToFdh ...)` into
 `oprfPreStepToFdh >>= fdhRealCont` over uniform Shamir randomness `r`. -/
