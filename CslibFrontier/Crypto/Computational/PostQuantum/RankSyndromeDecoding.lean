@@ -54,9 +54,12 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
 * `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdZeroDistinguisher`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageFind`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageVec`,
+  `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageFindImpl`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdLinearPreimageSolver`,
   `Cslib.Crypto.PostQuantum.RankSyndromeDecoding.rsdDummyDistinguisher`: explicit attack and
-  non-vacuity adversaries.
+  non-vacuity adversaries, plus single-pass materialized elimination helpers
+  `materializedKernelVec` and `materializedVecMulSolve`.
 
 ## Main results
 
@@ -69,9 +72,10 @@ syndrome space `Fin r → F` of cardinality `|F| ^ r`.
   exact `w = 0` search (`succProbability = 1`) and decision (`advantage = 1 - |F|^{-r} ≥ 1/2`)
   attacks.
 * `rsdSyndrome_rsdLinearPreimageFind`, `rsdLinearPreimageFind_eq_zero`,
+  `rsdLinearPreimageFind_eq_rsdLinearPreimageFindImpl`,
   `succProbability_rsdSearchGame_linearPreimageSolver_of_min_le`:
-  computable elimination preimage solver and rank-degenerate `w ≥ min m n` attack achieving
-  `succProbability = 1`.
+  computable elimination preimage solver, single-pass `@[csimp]` materialization, and
+  rank-degenerate `w ≥ min m n` attack achieving `succProbability = 1`.
 * `succProbability_rsdSearchGame_zeroSolver_pos`,
   `succProbability_rsdSearchGame_zeroSolver_lt_one`,
   `advantage_rsdDummyDistinguisher`: non-vacuity bounds (`< 1` and `= 0`) on non-degenerate
@@ -404,7 +408,8 @@ and false on degenerate schedules such as `rankBound = 0`. -/
 /-- Computable Gaussian-elimination preimage solver for `rsdSyndrome`: flattens
 `inst.checkMaps` into an `(m * n) × r` matrix and applies `Cslib.LinearAlgebra.vecMulSolve`,
 returning a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` whenever one exists,
-and `0` otherwise. -/
+and `0` otherwise. Compiled callers execute `rsdLinearPreimageFindImpl` via `@[csimp]`, solving
+the linear system once per instance without LCNF arity lifting. -/
 @[expose] def rsdLinearPreimageFind {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
     (inst : RSDInstance F r m n) : Matrix (Fin m) (Fin n) F :=
   let M : Matrix (Fin (m * n)) (Fin r) F :=
@@ -413,6 +418,245 @@ and `0` otherwise. -/
       inst.checkMaps i p.1 p.2
   let w : Fin (m * n) → F := Cslib.LinearAlgebra.vecMulSolve M inst.syndrome
   Matrix.of fun a b => w (finProdFinEquiv (a, b))
+
+/-- One materialized Gaussian-elimination row step (`O(n ^ 2)` field operations), matching
+`Cslib.LinearAlgebra.kernelStep` entrywise without arity lifting. -/
+private def elimStep {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
+    (a : Vector F n) (N : Vector (Vector F n) n) : Vector (Vector F n) n :=
+  let b : Vector F n := Vector.ofFn fun i =>
+    Fin.foldl n (fun acc l => acc + a[l.val] * N[i.val][l.val]) 0
+  match b.findFinIdx? (fun x => decide (x ≠ 0)) with
+  | none => N
+  | some j =>
+    let P := N[j.val]
+    let invβ := (b[j.val])⁻¹
+    Vector.ofFn fun i =>
+      let bi := b[i.val]
+      if bi = 0 then N[i.val]
+      else
+        let scale := bi * invβ
+        Vector.ofFn fun l => N[i.val][l.val] - scale * P[l.val]
+
+/-- Single-pass materialized kernel basis of `A : Matrix (Fin r) (Fin n) F`, computing
+`Cslib.LinearAlgebra.kernelBasis A` once in `O(r * n ^ 2)` field operations. -/
+private def elimBasis {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (A : Matrix (Fin r) (Fin n) F) : Vector (Vector F n) n :=
+  Fin.foldl r (fun N k => elimStep (Vector.ofFn (A k)) N)
+    (Vector.ofFn fun i => Vector.ofFn fun l => if l = i then 1 else 0)
+
+private theorem vector_findFinIdx?_eq_some_iff {α : Type*} {n : ℕ} {xs : Vector α n}
+    {p : α → Bool} {j : Fin n} :
+    xs.findFinIdx? p = some j ↔
+      p xs[j.val] = true ∧ ∀ i : Fin n, i < j → ¬ p xs[i.val] = true := by
+  rw [Vector.findFinIdx?, Option.map_eq_some_iff]
+  constructor
+  · rintro ⟨k, hk, hkj⟩
+    obtain ⟨hp, hmin⟩ := Array.findFinIdx?_eq_some_iff.mp hk
+    subst hkj
+    exact ⟨hp, fun i hi => hmin (i.cast xs.size_toArray.symm) (Fin.lt_def.mpr hi)⟩
+  · rintro ⟨hp, hmin⟩
+    refine ⟨j.cast xs.size_toArray.symm, Array.findFinIdx?_eq_some_iff.mpr ⟨hp, fun k hk => ?_⟩,
+      Fin.ext rfl⟩
+    exact hmin (k.cast xs.size_toArray) (Fin.lt_def.mpr hk)
+
+private theorem firstFlags_of_findFinIdx? {α F : Type*} [Field F] [DecidableEq F] {n : ℕ}
+    (xs : Vector α n) (p : α → Bool) {f : Fin n → F}
+    (hf : ∀ i : Fin n, p xs[i.val] = true ↔ f i ≠ 0) :
+    match xs.findFinIdx? p with
+    | none => Cslib.LinearAlgebra.firstFlags f = 0
+    | some j => f j ≠ 0 ∧ Cslib.LinearAlgebra.firstFlags f = Pi.single j 1 := by
+  cases h : xs.findFinIdx? p with
+  | none =>
+    have hnone := Vector.findFinIdx?_eq_none_iff.mp h
+    refine Cslib.LinearAlgebra.firstFlags_of_eq_zero (funext fun i => by_contra fun hi => ?_)
+    exact hnone xs[i.val] (Vector.mem_iff_getElem.mpr ⟨i.val, i.isLt, rfl⟩) ((hf i).mpr hi)
+  | some j =>
+    obtain ⟨hj, hmin⟩ := vector_findFinIdx?_eq_some_iff.mp h
+    have hfj : f j ≠ 0 := (hf j).mp hj
+    refine ⟨hfj, Cslib.LinearAlgebra.firstFlags_eq_single_of_min_ne_zero hfj fun i hi => ?_⟩
+    exact by_contra fun hfi => hmin i hi ((hf i).mpr hfi)
+
+private theorem elimStep_getElem {F : Type*} [Field F] [DecidableEq F] {n : ℕ}
+    (a : Vector F n) (N : Vector (Vector F n) n) (i l : Fin n) :
+    (elimStep a N)[i.val][l.val] =
+      Cslib.LinearAlgebra.kernelStep (fun c => a[c.val]) (fun r c => N[r.val][c.val]) i l := by
+  have hfold : ∀ (m : ℕ) (g : Fin m → F) (init : F),
+      Fin.foldl m (fun acc c => acc + g c) init = init + ∑ c : Fin m, g c := by
+    intro m
+    induction m with
+    | zero =>
+      intro g init
+      simp
+    | succ m ih =>
+      intro g init
+      rw [Fin.foldl_succ, Fin.sum_univ_succ, ih, add_assoc]
+  set afn : Fin n → F := fun c => a[c.val]
+  set Nfn : Fin n → Fin n → F := fun r c => N[r.val][c.val]
+  set b : Vector F n := Vector.ofFn fun r =>
+    Fin.foldl n (fun acc c => acc + a[c.val] * N[r.val][c.val]) 0
+  have hb : ∀ r : Fin n, b[r.val] = Cslib.LinearAlgebra.rowValues afn Nfn r := fun r => by
+    simp only [b, Vector.getElem_ofFn, hfold, zero_add, Cslib.LinearAlgebra.rowValues, dotProduct,
+      afn, Nfn]
+  have hff := firstFlags_of_findFinIdx? b (fun x => decide (x ≠ 0))
+    (f := Cslib.LinearAlgebra.rowValues afn Nfn) fun r => by simp [hb r]
+  dsimp only [elimStep]
+  cases hf : b.findFinIdx? (fun x => decide (x ≠ 0)) with
+  | none =>
+    rw [hf] at hff
+    simp [Cslib.LinearAlgebra.kernelStep, Cslib.LinearAlgebra.pivotVec, hff, Nfn]
+  | some j =>
+    rw [hf] at hff
+    have hP : Cslib.LinearAlgebra.pivotVec afn Nfn = Nfn j := by
+      simp [Cslib.LinearAlgebra.pivotVec, hff.2, Pi.single_apply]
+    have hβ : afn ⬝ᵥ Nfn j = b[j.val] := (hb j).symm
+    simp only [Vector.getElem_ofFn, Cslib.LinearAlgebra.kernelStep, hP, hβ, ← hb i,
+      div_eq_mul_inv, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, b, Nfn]
+    split_ifs with hbi
+    · simp [hbi]
+    · simp
+
+private theorem elimBasis_getElem {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (A : Matrix (Fin r) (Fin n) F) (i l : Fin n) :
+    (elimBasis A)[i.val][l.val] = Cslib.LinearAlgebra.kernelBasis A i l := by
+  let init : Vector (Vector F n) n :=
+    Vector.ofFn fun a => Vector.ofFn fun c => if c = a then 1 else 0
+  have hup : ∀ (k : ℕ) (hk : k ≤ r) (a c : Fin n),
+      (Fin.foldl k (fun N j => elimStep (Vector.ofFn (A ⟨j.val, by omega⟩)) N)
+        init)[a.val][c.val] = Cslib.LinearAlgebra.kernelBasisUpTo A k a c := by
+    intro k
+    induction k with
+    | zero =>
+      intro _ a c
+      simp [init, Cslib.LinearAlgebra.kernelBasisUpTo, Pi.single_apply]
+    | succ k ih =>
+      intro hk a c
+      rw [Fin.foldl_succ_last, elimStep_getElem, Cslib.LinearAlgebra.kernelBasisUpTo,
+        dite_eq_left (by omega : k < r)]
+      simp only [Fin.val_castSucc]
+      have hrow :
+          (fun col : Fin n => (Vector.ofFn (A ⟨(Fin.last k).val, by omega⟩))[col.val]) =
+            A ⟨k, by omega⟩ := funext fun col => by simp
+      have hprev :
+          (fun r' c' : Fin n =>
+            (Fin.foldl k (fun N j => elimStep (Vector.ofFn (A ⟨j.val, by omega⟩)) N)
+              init)[r'.val][c'.val]) = Cslib.LinearAlgebra.kernelBasisUpTo A k :=
+        funext fun r' => funext fun c' => ih (by omega) r' c'
+      rw [hrow, hprev]
+  exact hup r le_rfl i l
+
+/-- Single-pass materialized kernel-vector solver: computes `Cslib.LinearAlgebra.kernelVec A` once
+into a flat `Vector F n` without LCNF arity lifting. -/
+@[noinline] def materializedKernelVec {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (A : Matrix (Fin r) (Fin n) F) : Vector F n :=
+  let basis := elimBasis A
+  match basis.findFinIdx? (fun v => (v.findFinIdx? (fun x => decide (x ≠ 0))).isSome) with
+  | none => Vector.replicate n 0
+  | some j => basis[j.val]
+
+/-- Entrywise agreement of `materializedKernelVec` with `Cslib.LinearAlgebra.kernelVec`. -/
+theorem materializedKernelVec_getElem {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (A : Matrix (Fin r) (Fin n) F) (l : Fin n) :
+    (materializedKernelVec A)[l.val] = Cslib.LinearAlgebra.kernelVec A l := by
+  set basis := elimBasis A
+  let flagFn : Fin n → F := fun i => if Cslib.LinearAlgebra.kernelBasis A i = 0 then 0 else 1
+  have hpred : ∀ i : Fin n,
+      (basis[i.val].findFinIdx? (fun x => decide (x ≠ 0))).isSome = true ↔ flagFn i ≠ 0 := by
+    intro i
+    simp only [flagFn]
+    cases hf : basis[i.val].findFinIdx? (fun x => decide (x ≠ 0)) with
+    | none =>
+      have h0 : Cslib.LinearAlgebra.kernelBasis A i = 0 := funext fun c => by
+        rw [← elimBasis_getElem A i c]
+        have hnone := Vector.findFinIdx?_eq_none_iff.mp hf
+        exact by_contra fun hc =>
+          hnone basis[i.val][c.val] (Vector.mem_iff_getElem.mpr ⟨c.val, c.isLt, rfl⟩)
+            (decide_eq_true hc)
+      simp [h0]
+    | some c =>
+      have hc : basis[i.val][c.val] ≠ 0 :=
+        of_decide_eq_true (vector_findFinIdx?_eq_some_iff.mp hf).1
+      have hne : Cslib.LinearAlgebra.kernelBasis A i ≠ 0 := fun hz =>
+        hc ((elimBasis_getElem A i c).trans (congrFun hz c))
+      simp [hne]
+  have hff := firstFlags_of_findFinIdx? basis
+    (fun v => (v.findFinIdx? (fun x => decide (x ≠ 0))).isSome) hpred
+  dsimp only [materializedKernelVec]
+  cases hf : basis.findFinIdx? (fun v => (v.findFinIdx? (fun x => decide (x ≠ 0))).isSome) with
+  | none =>
+    rw [hf] at hff
+    simp [Cslib.LinearAlgebra.kernelVec, hff, flagFn]
+  | some j =>
+    rw [hf] at hff
+    simp [Cslib.LinearAlgebra.kernelVec, hff.2, flagFn, Pi.single_apply, elimBasis_getElem,
+      Finset.sum_apply, ite_apply]
+
+/-- Single-pass materialized linear-system solver for `w ᵥ* M = b`: computes
+`Cslib.LinearAlgebra.vecMulSolve M b` once into a flat `Vector F r` without LCNF arity lifting. -/
+@[noinline] def materializedVecMulSolve {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F) : Vector F r :=
+  let basis := elimBasis (Cslib.LinearAlgebra.vecMulSolveMatrix M b)
+  match basis.findFinIdx? (fun v => decide (v[0] ≠ 0)) with
+  | none => Vector.replicate r 0
+  | some j =>
+    let v := basis[j.val]
+    let inv0 := (v[0])⁻¹
+    Vector.ofFn fun k : Fin r => -(inv0 * v[k.val + 1])
+
+/-- Entrywise agreement of `materializedVecMulSolve` with `Cslib.LinearAlgebra.vecMulSolve`. -/
+theorem materializedVecMulSolve_getElem {F : Type*} [Field F] [DecidableEq F] {r n : ℕ}
+    (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F) (k : Fin r) :
+    (materializedVecMulSolve M b)[k.val] = Cslib.LinearAlgebra.vecMulSolve M b k := by
+  set B := Cslib.LinearAlgebra.vecMulSolveMatrix M b
+  set basis := elimBasis B
+  have hff := firstFlags_of_findFinIdx? basis (fun v => decide (v[0] ≠ 0))
+    (f := fun i => Cslib.LinearAlgebra.kernelBasis B i 0) fun i => by
+      have h0 : basis[i.val][0] = Cslib.LinearAlgebra.kernelBasis B i 0 := elimBasis_getElem B i 0
+      simp [h0]
+  dsimp only [materializedVecMulSolve]
+  cases hf : basis.findFinIdx? (fun v => decide (v[0] ≠ 0)) with
+  | none =>
+    rw [hf] at hff
+    simp [Cslib.LinearAlgebra.vecMulSolve, Cslib.LinearAlgebra.kernelVecAt,
+      Cslib.LinearAlgebra.kernelPivotAt, hff, B]
+  | some j =>
+    rw [hf] at hff
+    have hpiv : Cslib.LinearAlgebra.kernelPivotAt B 0 = Cslib.LinearAlgebra.kernelBasis B j := by
+      simp [Cslib.LinearAlgebra.kernelPivotAt, hff.2, Pi.single_apply]
+    have h0 : (elimBasis B)[j.val][0] = Cslib.LinearAlgebra.kernelBasis B j 0 :=
+      elimBasis_getElem B j 0
+    have hk : (elimBasis B)[j.val][k.val + 1] = Cslib.LinearAlgebra.kernelBasis B j k.succ :=
+      elimBasis_getElem B j k.succ
+    simp only [Vector.getElem_ofFn, Cslib.LinearAlgebra.vecMulSolve,
+      Cslib.LinearAlgebra.kernelVecAt, hpiv, Pi.smul_apply, smul_eq_mul, B, h0, hk]
+
+/-- Materialized flat `Vector` preimage table for `rsdLinearPreimageFind`: runs single-pass
+Gaussian elimination once per instance and returns all `m * n` entries. -/
+@[noinline] def rsdLinearPreimageVec {F : Type*} [Field F] [DecidableEq F] {r m n : ℕ}
+    (inst : RSDInstance F r m n) : Vector F (m * n) :=
+  let M : Matrix (Fin (m * n)) (Fin r) F := fun idx i =>
+    inst.checkMaps i idx.divNat idx.modNat
+  materializedVecMulSolve M inst.syndrome
+
+/-- Materialized `Vector`-backed compiler implementation of `rsdLinearPreimageFind`: solves the
+linear system once via `rsdLinearPreimageVec` and indexes `(a, b)` in `O(1)` time without LCNF
+arity-lifting the elimination under `(a, b)`. -/
+@[expose, macro_inline] def rsdLinearPreimageFindImpl {F : Type*} [Field F] [DecidableEq F]
+    {r m n : ℕ} (inst : RSDInstance F r m n) : Matrix (Fin m) (Fin n) F :=
+  let tbl := rsdLinearPreimageVec inst
+  fun a b => tbl[b.val + n * a.val]'(by
+    have ha : a.val + 1 ≤ m := a.isLt
+    have h1 : b.val + n * a.val < n * (a.val + 1) := by
+      have hb : b.val < n := b.isLt
+      rw [Nat.mul_add, Nat.mul_one]
+      omega
+    exact lt_of_lt_of_le h1 (Nat.mul_comm m n ▸ Nat.mul_le_mul_left n ha))
+
+/-- Proved compiler replacement of `rsdLinearPreimageFind` by `rsdLinearPreimageFindImpl`. -/
+@[csimp] theorem rsdLinearPreimageFind_eq_rsdLinearPreimageFindImpl :
+    @rsdLinearPreimageFind = @rsdLinearPreimageFindImpl := by
+  funext F _ _ r m n inst a b
+  exact (materializedVecMulSolve_getElem (fun idx i => inst.checkMaps i idx.divNat idx.modNat)
+    inst.syndrome (finProdFinEquiv (a, b))).symm
 
 /-- Computable linear-algebra preimage solver wrapping `rsdLinearPreimageFind` as an `RSDSolver`:
 returns a matrix `E'` with `rsdSyndrome inst.checkMaps E' = inst.syndrome` when one exists, and `0`
