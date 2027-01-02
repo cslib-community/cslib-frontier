@@ -7,7 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.OmInv
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.PartialBlindness
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedPartBlindSig.Separation
 
 /-!
 # Collected results: Salted Partially Blind Signatures in BF-ROM and AI-ROM

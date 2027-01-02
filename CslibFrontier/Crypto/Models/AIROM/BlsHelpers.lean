@@ -13,7 +13,7 @@ public import CslibFrontier.Probability.PMF.Uniform
 # Shared BLS Scalar-Action Helpers for `AI-ROM` Signature Reductions
 
 Small low-fan-out scalar-multiplication equivalences and uniform-target lemmas shared by
-`CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig` and
+`CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Adapter` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig`.
 
 ## Main definitions

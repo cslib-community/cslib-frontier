@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Defs
 /-!
 # Internal Coordinate-Set Planting Helpers
 
-Internal helper module (not re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt`).
+Internal helper module (imported privately by `SaltedOTExt.Engine`).
 Provides coordinate-set planting (`plantShift`), the partial offset projection (`shiftProj`), and
 its equivalence with `shiftCoordSet` (`mem_shiftCoordSet_iff_shiftProj`) for use with
 `Cslib.ProbOracleComp.predHitProb`, `Cslib.ProbOracleComp.abs_run_agree_sub_le`, and

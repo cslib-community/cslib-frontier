@@ -17,7 +17,7 @@ import Mathlib.Tactic.Positivity
 /-!
 # Internal Cylinder-Shift Engine for Salted IKNP OT Extension
 
-Internal helper module (not re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt`).
+Internal helper module (imported privately by `SaltedOTExt.Bounds`).
 Provides the private challenge specification `ShiftSpec`, single-challenge and inductive cylinder
 bounds (`abs_leaf_diff_single_le`, `abs_avg_s_cyl_shift_le`), and the generic two-stage `BF-ROM`
 correlation-robustness theorem `bfrom_shift_challenge_le` built on

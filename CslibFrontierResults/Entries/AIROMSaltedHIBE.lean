@@ -7,7 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Scheme
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Games
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.TargetBDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.AdaptiveReduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Asymptotics
+import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Separation
 
 /-!
 # Collected results: Salted random-oracle HIBE in AI-ROM and BF-ROM

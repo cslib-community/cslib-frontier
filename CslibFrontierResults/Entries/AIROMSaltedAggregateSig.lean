@@ -7,7 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Correctness
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.RogueKey
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Separation
 
 /-!
 # Collected results: Salted random-oracle multi-message aggregate signatures in AI-ROM and BF-ROM
