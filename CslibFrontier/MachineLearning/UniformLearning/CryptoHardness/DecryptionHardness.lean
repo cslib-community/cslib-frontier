@@ -15,26 +15,21 @@ public import CslibFrontier.Crypto.Encoding
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.UniformGGM
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.UniformPAC
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
-import CslibFrontier.Computability.Circuit.Boolean.Substitution
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.BlumGoldwasser.HardCore
 import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.SupportTsum
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 
@@ -43,7 +38,7 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module proves four uniform polynomial-time distribution-free PAC unlearnability results on
 `UniformPAC.lean`: (1) IND-CPA bit-encryption decryption unlearnability
-([KearnsValiant1994, Sections 3-5, pp. 12-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
+([KearnsValiant1994, Sections 4-5, pp. 15-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
 ECCC TR06-057, pp. 6-7]); (2) trapdoor hard-core predicate unlearnability; (3) Kearns-Valiant
 Theorem 7 trapdoor one-way function and `RSAOneWay` strong-learning hardness via bit-by-bit
 reconstruction ([KearnsValiant1994, Section 7, Theorem 7, p. 30]); and (4) weak-learning hardness
@@ -60,10 +55,9 @@ of `P/poly` from `QuadraticResiduosityHard` (Blum-modulus Goldwasser-Micali) and
 * `exists_circuitSize_of_polyTime_keyed`, `not_weakUniformPACLearnable_of_indcpa`,
   `not_weakUniformPACLearnable_of_trapdoorHardCore`.
 * `isPPTOn_bitInvInverter`, `bitByBit_reconstruct_prob_ge`, `bitInvInverter_prob_ge_of_learnsAt`,
-  `not_uniformPACLearnable_of_trapdoorOneWay`, `rsaBitInvConcept_eq`,
-  `RSAOneWay.not_uniformPACLearnable`, `RSAOneWay.exists_not_uniformPACLearnable`
-  ([KearnsValiant1994, Theorem 7, p. 30]).
-* `rabinParityConcept_apply`, `rabinParityConcept_sq`, `exists_circuitSize_rabinParityConcept`,
+  `not_uniformPACLearnable_of_trapdoorOneWay`, `RSAOneWay.not_uniformPACLearnable`,
+  `RSAOneWay.exists_not_uniformPACLearnable` ([KearnsValiant1994, Theorem 7, p. 30]).
+* `rabinParityConcept_sq`, `exists_circuitSize_rabinParityConcept`,
   `QuadraticResiduosityHard.exists_not_weakUniformPACLearnable`,
   `RabinOneWay.exists_not_weakUniformPACLearnable`,
   `FactoringHard.exists_not_weakUniformPACLearnable`.
@@ -71,7 +65,7 @@ of `P/poly` from `QuadraticResiduosityHard` (Blum-modulus Goldwasser-Micali) and
 ## References
 
 * [M. Kearns, L. G. Valiant, *Cryptographic Limitations on Learning Boolean Formulae and Finite
-  Automata*][KearnsValiant1994], Sections 3-5 (author PDF pp. 12-25) and Section 7, Theorem 7
+  Automata*][KearnsValiant1994], Sections 4-5 (author PDF pp. 15-25) and Section 7, Theorem 7
   (author PDF p. 30).
 * [A. R. Klivans, A. A. Sherstov, *Cryptographic Hardness for Learning Intersections of
   Halfspaces*][KlivansSherstov2009], Section 3, Lemma 3.1 (ECCC TR06-057, pp. 6-7).
@@ -98,6 +92,11 @@ private def polyMargin (c d κ : ℕ) : ℕ := (c + 1) * (κ + 1) ^ d
 
 private theorem one_le_polyMargin (c d κ : ℕ) : 1 ≤ polyMargin c d κ :=
   Nat.mul_pos (Nat.succ_pos c) (Nat.pow_pos (Nat.succ_pos κ))
+
+private theorem exists_polyMargin_ge {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ c d, ∀ κ, f κ ≤ polyMargin c d κ := by
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hf
+  exact ⟨c, d, fun κ => (hcd κ).trans (Nat.mul_le_mul_right _ (Nat.le_succ c))⟩
 
 private theorem computableInPolyTime_polyMargin (c d : ℕ) :
     ComputableInPolyTime (polyMargin c d) encUnary encUnary := by
@@ -236,17 +235,15 @@ private theorem not_weakUniformPACLearnable_of_margin_contra
     ¬ WeakUniformPACLearnable C := by
   rw [weakUniformPACLearnable_iff]
   rintro ⟨L, m, p, r, hm, hp, hr, hp0, hr0, hLe⟩
-  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp (hp.comp hinLen.polynomiallyBounded)
+  obtain ⟨c, d, hPge⟩ := exists_polyMargin_ge (hp.comp hinLen.polynomiallyBounded)
   obtain ⟨f, hneg, hbound⟩ := hstep L m c d hm
   refine contradiction_of_negligible_ge_inv_sub_exp hneg
     (computableInPolyTime_polyMargin c d).polynomiallyBounded (hr.comp hinLen.polynomiallyBounded)
     (one_le_polyMargin c d) (fun κ => hr0 (inLen κ)) ha
     (hbound (fun κ => r (inLen κ)) (fun κ => hr0 (inLen κ)) ?_)
   filter_upwards [hinLen_top.eventually hLe] with κ hLκ
-  have hPge : p (inLen κ) ≤ polyMargin c d κ :=
-    (hcd κ).trans (Nat.mul_le_mul_right _ (Nat.le_succ c))
   have h1 := one_div_le_one_div_of_le (Nat.cast_pos (α := ℝ).mpr (hp0 (inLen κ)))
-    (Nat.cast_le (α := ℝ).mpr hPge)
+    (Nat.cast_le (α := ℝ).mpr (hPge κ))
   exact hLκ.mono subset_rfl (by linarith) le_rfl
 
 private noncomputable def trainAndValidate {PK : Type}
@@ -386,8 +383,9 @@ theorem isPPT_indcpaLearnerAdversary {m : ℕ → ℕ}
       (by realize_ppt [Encryption.encGuessInput])
 
 private theorem indcpa_gPK_diff_ge {m : ℕ → ℕ} {C : ∀ n, ConceptClass (BitString n) Bool}
-    (hlen : ∀ κ ct, (ctToBits κ ct).length = inLen κ)
     (L : UniformPACLearner) (c d κ R : ℕ) (pk : List Bool)
+    (hlen : ∀ b : Bool, ∀ ct ∈ (ProbComp.eval (encrypt κ pk b)).support,
+      (ctToBits κ ct).length = inLen κ)
     (hL : L.LearnsAt (inLen κ) (m (inLen κ)) (C (inLen κ))
       (1 / 2 - 1 / (polyMargin c d κ : ℝ)) (1 - 1 / (R : ℝ)))
     (hdec : ∃ f ∈ C (inLen κ), ∀ b : Bool, ∀ ct ∈ (ProbComp.eval (encrypt κ pk b)).support,
@@ -414,7 +412,7 @@ private theorem indcpa_gPK_diff_ge {m : ℕ → ℕ} {C : ∀ n, ConceptClass (B
     cases b <;>
       · simp only [Bool.false_eq_true, ↓reduceIte, PMF.map, PMF.bind_bind]
         exact PMF.bind_congr_on_support _ _ _ fun ct hct => by
-          simp [Function.comp_def, BitString.ofFn_ofList (hlen κ ct), hfdec _ ct hct]
+          simp [Function.comp_def, BitString.ofFn_ofList (hlen _ ct hct), hfdec _ ct hct]
   have hgPK (bit : Bool) : gPK bit = (sampleRows D f (m (inLen κ))).bind fun trainRows =>
       (ProbComp.eval (L.learn (inLen κ) trainRows)).bind fun h =>
         (sampleRows D f (validationSamples P κ)).bind fun valRows =>
@@ -427,8 +425,8 @@ private theorem indcpa_gPK_diff_ge {m : ℕ → ℕ} {C : ∀ n, ConceptClass (B
       PMF.bind_congr_on_support _ _ _ fun _ _ => ?_
     cases bit <;>
       · simp only [Bool.false_eq_true, ↓reduceIte, Db, PMF.bind_map]
-        exact PMF.bind_congr_on_support _ _ _ fun ct _ => by
-          simp only [Function.comp_apply, BitString.ofFn_ofList (hlen κ ct),
+        exact PMF.bind_congr_on_support _ _ _ fun ct hct => by
+          simp only [Function.comp_apply, BitString.ofFn_ofList (hlen _ ct hct),
             UniformPACLearner.validatedPredict_eq]
           rfl
   simpa only [hgPK true, hgPK false, ↓reduceIte, Bool.false_eq_true] using
@@ -436,7 +434,7 @@ private theorem indcpa_gPK_diff_ge {m : ℕ → ℕ} {C : ∀ n, ConceptClass (B
       (hfb false) (hfb true) (hL.learnsOn hfC D)
 
 /-- **General IND-CPA Bit-Encryption Decryption Unlearnability Theorem**
-([KearnsValiant1994, Sections 3-5, pp. 12-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
+([KearnsValiant1994, Sections 4-5, pp. 15-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
 ECCC TR06-057, pp. 6-7]): if `(keyGen, encrypt)` is a single-bit IND-CPA public-key encryption
 scheme whose decryption functions (on `inLen κ`-bit normalized ciphertexts) eventually lie in
 concept family `C`, then `C` is not `WeakUniformPACLearnable`. -/
@@ -447,7 +445,8 @@ theorem not_weakUniformPACLearnable_of_indcpa
     (hinLen : ComputableInPolyTime inLen encUnary encUnary) (hinLen_top : Tendsto inLen atTop atTop)
     (hct : ComputableInPolyTime (fun p : ℕ × List Bool => ctToBits p.1 p.2)
       (encProd encUnary encBits) encBits)
-    (hlen : ∀ κ ct, (ctToBits κ ct).length = inLen κ)
+    (hlen : ∀ κ, ∀ keys ∈ (ProbComp.eval (keyGen κ)).support, ∀ b : Bool,
+      ∀ ct ∈ (ProbComp.eval (encrypt κ keys.1 b)).support, (ctToBits κ ct).length = inLen κ)
     (hdec : ∀ᶠ κ in atTop, ∀ keys ∈ (ProbComp.eval (keyGen κ)).support, ∃ f ∈ C (inLen κ),
       ∀ b : Bool, ∀ ct ∈ (ProbComp.eval (encrypt κ keys.1 b)).support,
         f (BitString.ofList (inLen κ) (ctToBits κ ct)) = b) :
@@ -472,7 +471,7 @@ theorem not_weakUniformPACLearnable_of_indcpa
         ((ProbComp.eval (Encryption.game keyGen encrypt adv false κ)) true).toReal := by
     rw [hgame true, hgame false]
     exact le_bind_apply_toReal_sub_of_forall _ _ _ true _ fun keys hkeys =>
-      indcpa_gPK_diff_ge hlen L c d κ (R κ) keys.1 hLκ (hdecκ keys hkeys)
+      indcpa_gPK_diff_ge L c d κ (R κ) keys.1 (hlen κ keys hkeys) hLκ (hdecκ keys hkeys)
   rw [Encryption.advantage, Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability]
   linarith [neg_le_abs (((ProbComp.eval (Encryption.game keyGen encrypt adv false κ)) true).toReal
     - ((ProbComp.eval (Encryption.game keyGen encrypt adv true κ)) true).toReal)]
@@ -1087,14 +1086,18 @@ theorem RSAOneWay.not_uniformPACLearnable {C : ∀ n, ConceptClass (BitString n)
           exact advantage_bind_sampleModNat_le_inv_two_pow κ desc.modulus _)
 
 /-- **Strong uniform PPT PAC unlearnability of `P/poly` from `RSAOneWay`**
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): under `RSAOneWay gen` with a polynomial-time
-modulus bit-length bound `B`, there exists a polynomially bounded `s` such that
+([KearnsValiant1994, Section 7, Theorem 7, p. 30]): under `RSAOneWay gen` with a polynomially
+bounded modulus bit-length upper bound `B`, there exists a polynomially bounded `s` such that
 `circuitSizeClass n (s n)` is not `UniformPACLearnable`. -/
 theorem RSAOneWay.exists_not_uniformPACLearnable (hRSA : RSAOneWay gen)
-    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hB : PolynomiallyBounded B)
     (hsize : ∀ κ, ∀ desc ∈ (gen κ).support, desc.modulus.size ≤ B κ) :
     ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
       ¬ UniformPACLearnable (fun n => circuitSizeClass n (s n)) := by
+  obtain ⟨cb, db, hBle⟩ := exists_polyMargin_ge hB
+  let B' := polyMargin cb db
+  have hsize' : ∀ κ, ∀ desc ∈ (gen κ).support, desc.modulus.size ≤ B' κ :=
+    fun κ desc hd => (hsize κ desc hd).trans (hBle κ)
   let encIn := encProd encBits encBits
   let F : List Bool × List Bool → Bool := fun p =>
     let rest := dropDelimited p.1
@@ -1119,35 +1122,42 @@ theorem RSAOneWay.exists_not_uniformPACLearnable (hRSA : RSAOneWay gen)
       (toN.comp (ComputableInPolyTime.bitsDropWithInput hsnd hBval))
   obtain ⟨c, hc⟩ := exists_circuitSize_of_polyTime_keyed hF
   refine ⟨fun n => c * (11 * n + 6) ^ c + 2, by fun_prop,
-    RSAOneWay.not_uniformPACLearnable hRSA hB hsize (Eventually.of_forall fun κ desc hd => ?_)⟩
-  let sk := encProd encUnary (encProd encNat encNat) (B κ, desc.modulus, desc.d % desc.totient)
-  have hsk : sk.length ≤ 5 * (B κ + (B κ).size) + 2 := by
-    have hdlen : (desc.d % desc.totient).size ≤ B κ := Nat.size_le.mpr
+    RSAOneWay.not_uniformPACLearnable (B := B') hRSA (computableInPolyTime_polyMargin cb db) hsize'
+      (Eventually.of_forall fun κ desc hd => ?_)⟩
+  let sk := encProd encUnary (encProd encNat encNat) (B' κ, desc.modulus, desc.d % desc.totient)
+  have hsk : sk.length ≤ 5 * (B' κ + (B' κ).size) + 2 := by
+    have hdlen : (desc.d % desc.totient).size ≤ B' κ := Nat.size_le.mpr
       (((Nat.mod_lt _ (lt_trans Nat.zero_lt_one desc.totient_gt_one)).trans
         (Nat.mul_lt_mul_of_lt_of_le (Nat.sub_lt desc.hp.pos Nat.zero_lt_one)
-          (Nat.sub_le desc.q 1) desc.hq.pos)).trans (Nat.size_le.mp (hsize κ desc hd)))
-    have hNlen := hsize κ desc hd
+          (Nat.sub_le desc.q 1) desc.hq.pos)).trans (Nat.size_le.mp (hsize' κ desc hd)))
+    have hNlen := hsize' κ desc hd
     simp only [sk, length_encProd, encUnary_apply, List.length_replicate, encNat_apply,
       Nat.size_eq_bits_len] at hNlen hdlen ⊢
     omega
-  rw [show rsaBitInvConcept (B κ) desc = fun x => F (sk, List.ofFn x) from funext fun x => by
+  rw [show rsaBitInvConcept (B' κ) desc = fun x => F (sk, List.ofFn x) from funext fun x => by
     simp [rsaBitInvConcept_eq, bitInvConcept_apply, F, sk, encUnary_apply, desc.modulus_pos.ne']]
-  exact circuitSizeClass_poly_mono (by omega) (hc sk (B κ + (B κ).size))
+  exact circuitSizeClass_poly_mono (by omega) (hc sk (B' κ + (B' κ).size))
 
 end RSA
 
 /-! ### 4. Concrete weak-learning hardness of `P/poly` from QR and Factoring / Rabin -/
 
 /-- **Weak uniform PPT PAC unlearnability of `P/poly` from `QuadraticResiduosityHard`** via
-Blum-modulus Goldwasser-Micali (`GoldwasserMicali.indcpa_blumGoldwasserMicali`). -/
+Blum-modulus Goldwasser-Micali (`GoldwasserMicali.indcpa_blumGoldwasserMicali`), requiring only a
+polynomially bounded prime bit-length upper bound `B`. -/
 theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
     {gen : ℕ → ProbComp ModulusDesc} {B : ℕ → ℕ}
-    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hB : PolynomiallyBounded B)
     (hblum : ∀ κ, ∀ d ∈ (ProbComp.eval (gen κ)).support, IsBlumModulus d.p d.q)
     (hupper : ∀ κ, ∀ d ∈ (ProbComp.eval (gen κ)).support, d.p.size ≤ B κ ∧ d.q.size ≤ B κ)
     (hQR : QuadraticResiduosityHard fun κ => ProbComp.eval (gen κ)) :
     ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
       ¬ WeakUniformPACLearnable (fun n => circuitSizeClass n (s n)) := by
+  obtain ⟨cb, db, hBle⟩ := exists_polyMargin_ge hB
+  let B' := polyMargin cb db
+  have _ := computableInPolyTime_polyMargin cb db
+  have hupper' : ∀ κ, ∀ d ∈ (ProbComp.eval (gen κ)).support, d.p.size ≤ B' κ ∧ d.q.size ≤ B' κ :=
+    fun κ d hd => ⟨(hupper κ d hd).1.trans (hBle κ), (hupper κ d hd).2.trans (hBle κ)⟩
   let F : List Bool × List Bool → Bool := fun p =>
     GoldwasserMicali.decryptNat (ofBits (undelimit p.1)) (ofBits (dropDelimited p.1)) (ofBits p.2)
   have hF : ComputableInPolyTime F (encProd encBits encBits) encBool :=
@@ -1157,8 +1167,8 @@ theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
       (ComputableInPolyTime.bitsToNat.comp (by realize_ppt))
   obtain ⟨c, hc⟩ := exists_circuitSize_of_polyTime_keyed hF
   refine ⟨fun n => c * (5 * n + 4) ^ c + 2, by fun_prop, ?_⟩
-  let inLen (κ : ℕ) : ℕ := 2 * B κ
-  have hinLen : ComputableInPolyTime inLen encUnary encUnary := by realize_ppt [inLen]
+  let inLen (κ : ℕ) : ℕ := 2 * B' κ
+  have hinLen : ComputableInPolyTime inLen encUnary encUnary := by realize_ppt [inLen, B']
   have hinLen_top : Tendsto inLen atTop atTop :=
     tendsto_of_negligible_ge_inv_two_pow hQR.negligible_expectedNonUnitFraction fun κ => by
       rw [← ENNReal.coe_le_coe, coe_expectedNonUnitFraction]
@@ -1169,7 +1179,7 @@ theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
         Nat.sub_pos_of_lt (Nat.totient_lt d.modulus d.one_lt_mul)
       have hpos : (0 : ℝ≥0) < d.modulus := by exact_mod_cast d.one_lt_mul.trans' Nat.zero_lt_one
       exact (div_le_div_of_nonneg_left zero_le hpos (by exact_mod_cast
-        (mul_lt_two_pow_two_mul (hupper κ d hd).1 (hupper κ d hd).2).le)).trans
+        (mul_lt_two_pow_two_mul (hupper' κ d hd).1 (hupper' κ d hd).2).le)).trans
         (div_le_div_of_nonneg_right (by exact_mod_cast h1) zero_le)
   refine not_weakUniformPACLearnable_of_indcpa (ctToBits := fun κ ct => padWordLen (inLen κ) ct)
     GoldwasserMicali.isPPTOn_encrypt (GoldwasserMicali.indcpa_blumGoldwasserMicali hblum hQR)
@@ -1177,13 +1187,14 @@ theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
     (computableInPolyTime_padWordLen.comp (show ComputableInPolyTime
       (fun p : ℕ × List Bool => (inLen p.1, p.2)) (encProd encUnary encBits)
       (encProd encUnary encBits) by realize_ppt))
-    (fun κ ct => length_padWordLen (inLen κ) ct) (Eventually.of_forall fun κ keys hkeys => ?_)
+    (fun κ _ _ _ ct _ => length_padWordLen (inLen κ) ct)
+    (Eventually.of_forall fun κ keys hkeys => ?_)
   obtain ⟨d, hd, hkeys_eq⟩ := by
     simpa only [GoldwasserMicali.blumKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] using hkeys
   refine ⟨fun x => F (keys.2, List.ofFn x), ?_, fun b ct hctMem => ?_⟩
   · have hsk : keys.2.length ≤ 2 * inLen κ + 1 := by
-      have ⟨hp, hq⟩ := hupper κ d hd
+      have ⟨hp, hq⟩ := hupper' κ d hd
       simp only [congrArg Prod.snd hkeys_eq, length_encProd, encNat_apply, Nat.size_eq_bits_len,
         inLen] at hp hq ⊢
       omega
@@ -1191,9 +1202,9 @@ theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
   · obtain ⟨r, hr, rfl⟩ := GoldwasserMicali.exists_of_mem_support_encrypt
       (N := d.p * d.q) (z := d.p * d.q - 1) (by rw [GoldwasserMicali.blumPublicKey])
       (GoldwasserMicali.validPublicKey_blum d) (congrArg Prod.fst hkeys_eq ▸ hctMem)
-    have hlt : GoldwasserMicali.ciphertext (d.p * d.q) (d.p * d.q - 1) b r < 2 ^ (2 * B κ) :=
+    have hlt : GoldwasserMicali.ciphertext (d.p * d.q) (d.p * d.q - 1) b r < 2 ^ (2 * B' κ) :=
       (Nat.mod_lt _ (Nat.mul_pos d.prime_p.pos d.prime_q.pos)).trans
-        (mul_lt_two_pow_two_mul (hupper κ d hd).1 (hupper κ d hd).2)
+        (mul_lt_two_pow_two_mul (hupper' κ d hd).1 (hupper' κ d hd).2)
     have hlen_ct : (encNat (GoldwasserMicali.ciphertext (d.p * d.q) (d.p * d.q - 1) b r)).length ≤
         inLen κ := by
       simpa only [encNat_apply, Nat.size_eq_bits_len, inLen] using Nat.size_le.mpr hlt
@@ -1390,30 +1401,36 @@ section Rabin
 variable {gen : BlumGen} {B : ℕ → ℕ}
 
 /-- **Weak uniform PPT PAC unlearnability of `P/poly` from `RabinOneWay`** via
-`BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`. -/
+`BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`, requiring only a polynomially bounded
+prime bit-length upper bound `B`. -/
 theorem RabinOneWay.exists_not_weakUniformPACLearnable
-    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hB : PolynomiallyBounded B)
     (hlow : ∀ κ, ∀ d ∈ (gen κ).support, κ ≤ d.p.size ∧ κ ≤ d.q.size)
     (hupper : ∀ κ, ∀ d ∈ (gen κ).support, d.p.size ≤ B κ ∧ d.q.size ≤ B κ)
     (hRabin : RabinOneWay gen) :
     ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
       ¬ WeakUniformPACLearnable (fun n => circuitSizeClass n (s n)) := by
+  obtain ⟨cb, db, hBle⟩ := exists_polyMargin_ge hB
+  let B' := polyMargin cb db
+  have _ := computableInPolyTime_polyMargin cb db
+  have hupper' : ∀ κ, ∀ d ∈ (gen κ).support, d.p.size ≤ B' κ ∧ d.q.size ≤ B' κ :=
+    fun κ d hd => ⟨(hupper κ d hd).1.trans (hBle κ), (hupper κ d hd).2.trans (hBle κ)⟩
   obtain ⟨c, hc⟩ := exists_circuitSize_rabinParityConcept
   refine ⟨fun n => c * (3 * n + 4) ^ c + 2, by fun_prop, ?_⟩
   let keyGen : ℕ → PMF (ℕ × BlumDesc) := fun κ => (gen κ).map fun d => (d.modulus, d)
-  let inLen (κ : ℕ) : ℕ := 4 * B κ
+  let inLen (κ : ℕ) : ℕ := 4 * B' κ
   have hsamp_ppt : IsPPTOn (encProd encUnary encNat) (encProd encBits encBool)
-      (fun p => rabinSampleExample B p.1 p.2) := by
+      (fun p => rabinSampleExample B' p.1 p.2) := by
     have _ := @computableInPolyTime_rabinEval
     have _ := @isPPTOn_sampleModNat
     have _ := @computableInPolyTime_unitOrOne
     have _ := computableInPolyTime_padWordLen
     have _ := @ComputableInPolyTime.bitsListDot
-    realize_ppt [rabinSampleExample]
+    realize_ppt [rabinSampleExample, B']
   refine not_weakUniformPACLearnable_of_trapdoorHardCore (encPK := encNat) (keyGen := keyGen)
-    (sampleExample := rabinSampleExample B) (inLen := inLen) hsamp_ppt (by realize_ppt [inLen])
+    (sampleExample := rabinSampleExample B') (inLen := inLen) hsamp_ppt (by realize_ppt [inLen, B'])
     (tendsto_atTop_mono (fun κ => let ⟨d, hd⟩ := (gen κ).support_nonempty
-      ((hlow κ d hd).1.trans (hupper κ d hd).1).trans (Nat.le_mul_of_pos_left _ (by decide)))
+      ((hlow κ d hd).1.trans (hupper' κ d hd).1).trans (Nat.le_mul_of_pos_left _ (by decide)))
       tendsto_id)
     (fun κ N xb hxb => by
       obtain ⟨_, -, _, -, rfl⟩ := by
@@ -1422,26 +1439,27 @@ theorem RabinOneWay.exists_not_weakUniformPACLearnable
       simp only [List.length_append, length_padWordLen, inLen]
       omega) (Eventually.of_forall fun κ keys hkeys => by
       obtain ⟨d, hd, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hkeys
-      exact ⟨rabinParityConcept (B κ) d, hc (B κ) d (hupper κ d hd).1 (hupper κ d hd).2,
-        fun xb hxb => rabinSampleExample_consistent (hupper κ d hd) hxb⟩) fun P hP => ?_
+      exact ⟨rabinParityConcept (B' κ) d, hc (B' κ) d (hupper' κ d hd).1 (hupper' κ d hd).2,
+        fun xb hxb => rabinSampleExample_consistent (hupper' κ d hd) hxb⟩) fun P hP => ?_
   let P_bg (κ : ℕ) (Nym : (ℕ × ℕ) × List Bool) :=
-    P κ (Nym.1.1, padWordLen (2 * B κ) (encNat Nym.1.2) ++ padWordLen (2 * B κ) Nym.2)
+    P κ (Nym.1.1, padWordLen (2 * B' κ) (encNat Nym.1.2) ++ padWordLen (2 * B' κ) Nym.2)
   have hP_bg : IsPPTOn BlumGoldwasser.encRabinPredictorInput encBool (fun p => P_bg p.1 p.2) := by
     have _ := computableInPolyTime_padWordLen
     exact hP.preprocess (prepare := fun p : ℕ × (ℕ × ℕ) × List Bool =>
-      (p.1, p.2.1.1, padWordLen (2 * B p.1) (encNat p.2.1.2) ++ padWordLen (2 * B p.1) p.2.2))
-      (by realize_ppt [BlumGoldwasser.encRabinPredictorInput])
+      (p.1, p.2.1.1, padWordLen (2 * B' p.1) (encNat p.2.1.2) ++ padWordLen (2 * B' p.1) p.2.2))
+      (by realize_ppt [BlumGoldwasser.encRabinPredictorInput, B'])
   refine negligible_of_le ((BlumGoldwasser.RabinOneWay.negligible_rabinParityGame hlow hRabin
     hP_bg).add (show Negligible fun κ => (5 : ℝ≥0) / (2 : ℝ≥0) ^ κ by negligible)) fun κ =>
-      (Game.advantage_triangle (trapdoorHardCoreGame keyGen (rabinSampleExample B) P κ)
+      (Game.advantage_triangle (trapdoorHardCoreGame keyGen (rabinSampleExample B') P κ)
         (BlumGoldwasser.rabinParityGame gen P_bg κ) (PMF.uniformOfFintype Bool)).trans
         ((add_le_add (advantage_rabinSampleExample_rabinParityGame_le hlow P κ) le_rfl).trans
           (le_of_eq (add_comm _ _)))
 
 /-- **Weak uniform PPT PAC unlearnability of `P/poly` from `FactoringHard`** via
-`rabinOneWay_iff_factoringHard` and `BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`. -/
+`rabinOneWay_iff_factoringHard` and `BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`,
+requiring only a polynomially bounded prime bit-length upper bound `B`. -/
 theorem FactoringHard.exists_not_weakUniformPACLearnable
-    (hB : ComputableInPolyTime B encUnary encUnary)
+    (hB : PolynomiallyBounded B)
     (hlow : ∀ κ, ∀ d ∈ (gen κ).support, κ ≤ d.p.size ∧ κ ≤ d.q.size)
     (hupper : ∀ κ, ∀ d ∈ (gen κ).support, d.p.size ≤ B κ ∧ d.q.size ≤ B κ)
     (hFact : FactoringHard gen) :

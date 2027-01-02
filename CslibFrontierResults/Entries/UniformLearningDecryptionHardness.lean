@@ -42,7 +42,7 @@ register_result "uniform-pac-indcpa-decryption-hardness" where
     strict-PPT holdout-validated adversary indcpaLearnerAdversary (isPPT_indcpaLearnerAdversary). \
     QuadraticResiduosityHard.exists_not_weakUniformPACLearnable instantiates this with \
     Blum-modulus Goldwasser-Micali (GoldwasserMicali.indcpa_blumGoldwasserMicali) under a \
-    polynomial-time prime bit-length bound B to show weak unlearnability of De Morgan \
+    polynomially bounded prime bit-length upper bound B to show weak unlearnability of De Morgan \
     circuitSizeClass n (s n) for polynomially bounded s. Specializations to Boolean formulae, \
     DFAs, and constant-depth threshold circuits (KearnsValiant1994 Theorems 4-6) and halfspace \
     intersections (KlivansSherstov2009 Theorems 1.1-1.3) are not claimed here."
@@ -75,9 +75,10 @@ register_result "kearns-valiant-trapdoor-owf-rsa-strong-pac-hardness" where
     the learner n times, bitInvConcept bundles (y, i) into one (imgLen + idxLen)-bit indexed \
     concept so bitInvInverter runs the learner once at accuracy 1 / (4 * bitLen κ) and confidence \
     1 / 2 and reconstructs all bitLen κ bits by a union bound. RSAOneWay.not_uniformPACLearnable \
-    and RSAOneWay.exists_not_uniformPACLearnable instantiate this directly on RSAOneWay gen with \
-    a polynomial-time modulus bit-length bound B, yielding strong unlearnability of De Morgan \
-    circuitSizeClass n (s n) with no noisy-LSB assumption."
+    (with a polynomial-time modulus bit-length bound B) and \
+    RSAOneWay.exists_not_uniformPACLearnable (with a polynomially bounded modulus bit-length \
+    upper bound B) instantiate this directly on RSAOneWay gen, yielding strong unlearnability of \
+    De Morgan circuitSizeClass n (s n) with no noisy-LSB assumption."
 
 register_result "uniform-pac-trapdoor-hardcore-rabin-factoring-hardness" where
   title := "Weak uniform PAC unlearnability of P/poly from trapdoor hard-core predicates, Rabin, \
@@ -103,7 +104,7 @@ register_result "uniform-pac-trapdoor-hardcore-rabin-factoring-hardness" where
     reduces predicting a trapdoor hard-core predicate (trapdoorHardCoreGame) to weak PAC learning \
     via trapdoorLearnerPredictor. RabinOneWay.exists_not_weakUniformPACLearnable and \
     FactoringHard.exists_not_weakUniformPACLearnable instantiate this on BlumGen with \
-    κ ≤ d.p.size, d.q.size ≤ B κ for a polynomial-time upper bound B using the Rabin \
+    κ ≤ d.p.size, d.q.size ≤ B κ for a polynomially bounded upper bound B using the Rabin \
     principal-square-root Goldreich-Levin inner-product predicate rabinParityConcept, \
     BlumGoldwasser.RabinOneWay.negligible_rabinParityGame, and rabinOneWay_iff_factoringHard to \
     show weak unlearnability of De Morgan circuitSizeClass n (s n). Note that this uses the \
