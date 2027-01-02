@@ -1005,8 +1005,7 @@ private lemma equiangleLoopHyp_of_compiled
     fun i hgt => let ⟨a, s, c⟩ := loopGates_sat_of_compiled hd hsat i
       part4_loop_lower (by omega) a s c hgt,
     fun i hlt => let ⟨a, s, c⟩ := loopGates_sat_of_compiled hd hsat i
-      part4_loop_upper (by omega) hKH (range_of_lt_used hd hsat (Nat.lt_of_lt_of_le
-        (sumNode_bounds (gLen := gOf inst) (by omega) (by omega)).2 (Nat.le_add_right _ _))).1
+      part4_loop_upper (by omega) hKH
         (part3_sum_of_compiled hd hsat (s := 2 * i.val) (by omega)).2 a s c hlt,
     hvalid, fun i => ?_⟩
   have hco (s : ℕ) {k} (hk : k < HOf inst) := range_of_lt hd hsat
@@ -1016,7 +1015,8 @@ private lemma equiangleLoopHyp_of_compiled
     (fun k _ => abs_le.mpr
       ⟨by linarith [(hco (2 * i.val) k.isLt).1, (hco (2 * i.val + 1) k.isLt).2],
         by linarith [(hco (2 * i.val) k.isLt).2, (hco (2 * i.val + 1) k.isLt).1]⟩)
-    fun k hk => colorOutput_diff_approx (by omega) (hvalid k hk) i
+    fun k hk => colorOutput_diff_approx (by omega)
+      ((BrouwerF1Instance.isValidAt_iff _ _).mp (hvalid k hk)).1 i
       (colorOut_boolValEps_of_compiled hd hsat hk _)
       (colorOut_boolValEps_of_compiled hd hsat hk _)
 
@@ -1044,7 +1044,7 @@ private lemma decodeBrouwerFromGCircuit_panchromatic {inst : BrouwerF1Instance} 
       Finset.mem_filter, Finset.mem_univ, isGoodSampleB_eq_true_iff]
   have hhyp := equiangleLoopHyp_of_compiled hd hsat hvalid
   have hpick_ok (c : Fin (inst.dim + 1)) : ∃ k : Fin (HOf inst),
-      good.find? (pred c.val) = some k.val ∧ k ∈ wellPosSet (HOf inst) (KOf inst) vFn x ∧
+      good.find? (pred c.val) = some k.val ∧
       inst.evalColorBits (samplePt (KOf inst) vFn x k) = encodeColorBits inst.dim c := by
     obtain ⟨k₀, hk₀, hcol₀⟩ := equiangle_all_colors_present hhyp c
     cases hkv : good.find? (pred c.val) with
@@ -1054,12 +1054,12 @@ private lemma decodeBrouwerFromGCircuit_panchromatic {inst : BrouwerF1Instance} 
         List.find?_eq_none.mp hkv k₀.val ((hmem k₀).mpr hk₀))
     | some kv =>
       have hlt := List.mem_range.mp (List.mem_filter.mp (List.mem_of_find?_eq_some hkv)).1
-      refine ⟨⟨kv, hlt⟩, rfl, (hmem ⟨kv, hlt⟩).mp (List.mem_of_find?_eq_some hkv), ?_⟩
+      refine ⟨⟨kv, hlt⟩, rfl, ?_⟩
       simpa only [pred, BrouwerF1Instance.evalColorBits, encodeColorBits,
         sampleWord_eq_encodeGridPoint (k := ⟨kv, hlt⟩), decide_eq_true_eq] using
         List.find?_some hkv
-  choose pick hfind hgood hcol using hpick_ok
-  convert equiangle_isPanchromaticSimplexWitness hhyp.hp1 hhyp.hKH hgood hcol using 1
+  choose pick hfind hcol using hpick_ok
+  convert equiangle_isPanchromaticSimplexWitness hhyp.hp1 hhyp.hKH hcol using 1
   rw [encodeSimplex, List.flatMap_def]
   refine congrArg List.flatten (List.ext_getElem (by simp) fun c hc _ => ?_)
   dsimp only [pred] at hfind
