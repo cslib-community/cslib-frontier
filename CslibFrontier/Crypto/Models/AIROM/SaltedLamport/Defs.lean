@@ -134,7 +134,7 @@ key via oracle queries, accumulating into `acc` without `Fin.cons`. -/
       else acc ib
 
 /-- `lamportPkStep` makes at most `2 * n` oracle queries. -/
-public theorem isQueryBounded_lamportPkStep {Salt K R : Type} {L : ℕ}
+private theorem isQueryBounded_lamportPkStep {Salt K R : Type} {L : ℕ}
     (a : Salt) (sk : LamportSK L K) :
     ∀ (n : ℕ) (hn : n ≤ L) (acc : LamportPK L R),
       (lamportPkStep a sk n hn acc).IsQueryBounded (2 * n)
@@ -146,7 +146,7 @@ public theorem isQueryBounded_lamportPkStep {Salt K R : Type} {L : ℕ}
         isQueryBounded_lamportPkStep a sk n (Nat.le_of_succ_le hn) _).mono (by omega)
 
 /-- Evaluating `lamportPkStep` against a fixed oracle `H` fills all entries with `i.val < n`. -/
-public theorem run_lamportPkStep {Salt K R : Type} {L : ℕ}
+private theorem run_lamportPkStep {Salt K R : Type} {L : ℕ}
     (a : Salt) (H : LamportOracleDom Salt L K → R) (sk : LamportSK L K) :
     ∀ (n : ℕ) (hn : n ≤ L) (acc : LamportPK L R),
       (lamportPkStep a sk n hn acc).run (fun x => pure (H x)) =
@@ -205,7 +205,7 @@ public theorem isQueryBounded_lamportPkM {Salt K R : Type} {L : ℕ} [Nonempty R
       pure false
 
 /-- `lamportVerifyStep` makes at most `n` oracle queries. -/
-public theorem isQueryBounded_lamportVerifyStep {Salt K R : Type} {L : ℕ} [DecidableEq R]
+private theorem isQueryBounded_lamportVerifyStep {Salt K R : Type} {L : ℕ} [DecidableEq R]
     (pk : LamportPK L R) (a : Salt) (m : BitString L) (sig : LamportSig L K) :
     ∀ (n : ℕ) (hn : n ≤ L), (lamportVerifyStep pk a m sig n hn).IsQueryBounded n
   | 0, _ => .pure true 0
@@ -217,7 +217,7 @@ public theorem isQueryBounded_lamportVerifyStep {Salt K R : Type} {L : ℕ} [Dec
     · exact .pure false n
 
 /-- Evaluating `lamportVerifyStep` against `H` checks all positions with `i.val < n`. -/
-public theorem run_lamportVerifyStep {Salt K R : Type} {L : ℕ} [DecidableEq R]
+private theorem run_lamportVerifyStep {Salt K R : Type} {L : ℕ} [DecidableEq R]
     (pk : LamportPK L R) (a : Salt) (H : LamportOracleDom Salt L K → R)
     (m : BitString L) (sig : LamportSig L K) :
     ∀ (n : ℕ) (hn : n ≤ L),

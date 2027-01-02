@@ -32,7 +32,7 @@ variable {Salt K R State : Type} {L : ℕ}
 /-! ### Predicates, Continuations, and Basic Helpers -/
 
 /-- Pick a differing index `i : Fin L` between `m1` and `m2` (falling back to `0` when equal). -/
-@[expose] public noncomputable def firstDiff (hL : 0 < L) (m1 m2 : BitString L) : Fin L :=
+private noncomputable def firstDiff (hL : 0 < L) (m1 m2 : BitString L) : Fin L :=
   open scoped Classical in
   if h : ∃ i : Fin L, m1 i ≠ m2 i then Classical.choose h else ⟨0, hL⟩
 
@@ -71,32 +71,19 @@ private def badKeyPred2 [DecidableEq Salt] [DecidableEq K]
     (a : Salt) (m0 : BitString L) (sk : LamportSK L K) : LamportOracleDom Salt L K → Bool :=
   fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = sk (i, b))
 
-/-- Stage-2 predicate parameterized directly by the unrevealed half-key `skU`. -/
-private def badKeyPred2Half [DecidableEq Salt] [DecidableEq K]
-    (a : Salt) (m0 : BitString L) (skU : LamportSig L K) : LamportOracleDom Salt L K → Bool :=
-  fun (a', (i, b), k) => decide (a' = a ∧ b ≠ m0 i ∧ k = skU i)
-
 /-- Predicate stating that `f` avoids the target public key `y` on all salt-`a` entries of `S`. -/
 @[expose] public def avoidsTargets (a : Salt) (y : LamportPK L R)
     (S : Finset (LamportOracleDom Salt L K)) (f : LamportOracleDom Salt L K → R) : Prop :=
   ∀ a' ib k, (a', ib, k) ∈ S → a' = a → f (a', ib, k) ≠ y ib
 
 /-- Stage-2 key-guess continuation after the adversary outputs its second-stage action. -/
-@[expose] public noncomputable def badKeyCont2 [DecidableEq K] (hL : 0 < L) (m0 : BitString L)
+private noncomputable def badKeyCont2 [DecidableEq K] (hL : 0 < L) (m0 : BitString L)
     (sk : LamportSK L K) : SaltedLamportQuery L K State → ProbComp Bool
   | .sign _ _ => pure false
   | .forge m sig =>
     if m ≠ m0 then
       let i0 : Fin L := firstDiff hL m m0
       pure (decide (sig i0 = sk (i0, m i0)))
-    else pure false
-
-/-- Stage-2 key-guess continuation expressed using the unrevealed half-key `skU`. -/
-private noncomputable def badKeyCont2Half [DecidableEq K] (hL : 0 < L) (m0 : BitString L)
-    (skU : LamportSig L K) : SaltedLamportQuery L K State → ProbComp Bool
-  | .sign _ _ => pure false
-  | .forge m sig =>
-    if m ≠ m0 then pure (decide (sig (firstDiff hL m m0) = skU (firstDiff hL m m0)))
     else pure false
 
 /-- Single blind preimage check against target `y ib` at query `(a, ib, k)`. -/
@@ -106,7 +93,7 @@ private def blindForge [DecidableEq R] (a : Salt) (y : LamportPK L R)
   ProbOracleComp.query (a, ib, k) >>= fun r => pure (decide (r = y ib))
 
 /-- Stage-2 blind forgery continuation after the adversary outputs its second-stage action. -/
-public noncomputable def blindCont2 [DecidableEq R] (hL : 0 < L) (a : Salt)
+private noncomputable def blindCont2 [DecidableEq R] (hL : 0 < L) (a : Salt)
     (y : LamportPK L R) (m0 : BitString L) :
     SaltedLamportQuery L K State → ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) Bool
   | .sign _ _ => pure false
@@ -298,38 +285,6 @@ private theorem prob_eval_pure_decide_eq {ι : Type} [Fintype ι] [DecidableEq �
     simp [ProbComp.eval_pure, PMF.pure_apply]
   · simp [ProbComp.eval_pure, PMF.pure_apply, hf, Ne.symm hf]
 
-private theorem avg_badKeyStage2_half_le [Fintype K] [Nonempty K] [DecidableEq K]
-    [DecidableEq Salt] {T : ℕ} (hL : 0 < L) (a : Salt) (y : LamportPK L R)
-    (H : LamportOracleDom Salt L K → R) (m0 : BitString L) (st : State) (skRev : LamportSig L K)
-    (B : SaltedLamportChallenge Salt L K R State →
-      ProbOracleComp (fun _ : LamportOracleDom Salt L K => R) (SaltedLamportQuery L K State))
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Fintype.card (LamportSig L K) : ℝ)⁻¹ * ∑ skU : LamportSig L K,
-      Pr[evalLatch (plantRevSq a m0 skRev H y) (badKeyPred2Half a m0 skU) false
-        (B ⟨a, y, some (st, skRev)⟩) (badKeyCont2Half hL m0 skU)] ≤
-      ((T + 1 : ℕ) : ℝ) / (Fintype.card K : ℝ) := by
-  refine (avg_evalLatch_le (ι := LamportSig L K) (plantRevSq a m0 skRev H y)
-    (badKeyPred2Half a m0) (hB ⟨a, y, some (st, skRev)⟩) (badKeyCont2Half hL m0)
-    (C := 1 / (Fintype.card K : ℝ))
-    (fun ⟨a', ⟨i, b⟩, k⟩ => by
-      by_cases hc : a' = a ∧ b ≠ m0 i
-      · simpa [badKeyPred2Half, hc, eq_comm] using
-          (avg_eq_coord_eq (ι := Fin L) (K := K) i k).le
-      · have hfalse (skU : LamportSig L K) : badKeyPred2Half a m0 skU (a', (i, b), k) = false :=
-          decide_eq_false fun ⟨ha, hb, _⟩ => hc ⟨ha, hb⟩
-        simp only [hfalse, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
-        positivity)
-    (fun
-      | .sign _ _ => by simp [badKeyCont2Half, ProbComp.eval_pure, PMF.pure_apply]
-      | .forge m sig => by
-        dsimp only [badKeyCont2Half]
-        by_cases hne : m ≠ m0
-        · simp only [ite_eq_left hne]
-          exact (prob_eval_pure_decide_eq (firstDiff hL m m0) (sig (firstDiff hL m m0))).le
-        · simp [ite_eq_right hne, ProbComp.eval_pure, PMF.pure_apply])).trans_eq ?_
-  push_cast
-  ring
-
 private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
     [DecidableEq Salt] {T : ℕ} (hL : 0 < L) (a : Salt) (y : LamportPK L R)
     (H : LamportOracleDom Salt L K → R) (m0 : BitString L) (st : State)
@@ -353,24 +308,30 @@ private theorem avg_badKeyStage2_le [Fintype K] [Nonempty K] [DecidableEq K]
     (by positivity)).trans_eq ?_
   · have hrew (skU : LamportSig L K) : lamportSign (splitSKEquiv m0 (skRev, skU)) m0 = skRev :=
       funext fun _ => by simp [splitSKEquiv, mergeSK, lamportSign]
-    have hbad (skU : LamportSig L K) :
-        badKeyPred2 a m0 (splitSKEquiv m0 (skRev, skU)) = badKeyPred2Half a m0 skU :=
-      funext fun ⟨a', ⟨i, b⟩, k⟩ => by
-        by_cases hm : b = m0 i
-        · simp [badKeyPred2, badKeyPred2Half, splitSKEquiv, mergeSK, hm]
-        · simp [badKeyPred2, badKeyPred2Half, splitSKEquiv, mergeSK, hm]
-    have hnext (skU : LamportSig L K) : ∀ resp2 : SaltedLamportQuery L K State,
-        badKeyCont2 hL m0 (splitSKEquiv m0 (skRev, skU)) resp2 = badKeyCont2Half hL m0 skU resp2
-      | .sign _ _ => rfl
-      | .forge m sig => by
-        dsimp only [badKeyCont2, badKeyCont2Half]
-        by_cases hne : m ≠ m0
-        · simp only [ite_eq_left hne, splitSKEquiv, Equiv.coe_fn_mk, mergeSK,
-            firstDiff_spec hL hne, ↓reduceIte]
-        · simp only [ite_eq_right hne]
-    simp_rw [hrew, hbad, show ∀ skU, badKeyCont2 hL m0 (splitSKEquiv m0 (skRev, skU)) =
-      badKeyCont2Half hL m0 skU from fun skU => funext (hnext skU)]
-    exact avg_badKeyStage2_half_le hL a y H m0 st skRev B hB
+    simp_rw [hrew]
+    refine (avg_evalLatch_le (ι := LamportSig L K) (plantRevSq a m0 skRev H y)
+      (fun skU => badKeyPred2 a m0 (mergeSK m0 skRev skU)) (hB ⟨a, y, some (st, skRev)⟩)
+      (fun skU => badKeyCont2 hL m0 (mergeSK m0 skRev skU))
+      (C := 1 / (Fintype.card K : ℝ))
+      (fun ⟨a', ⟨i, b⟩, k⟩ => by
+        by_cases hc : a' = a ∧ b ≠ m0 i
+        · simpa [badKeyPred2, mergeSK, hc, eq_comm] using
+            (avg_eq_coord_eq (ι := Fin L) (K := K) i k).le
+        · have hfalse (skU : LamportSig L K) :
+              badKeyPred2 a m0 (mergeSK m0 skRev skU) (a', (i, b), k) = false :=
+            decide_eq_false fun ⟨ha, hb, _⟩ => hc ⟨ha, hb⟩
+          simp only [hfalse, Bool.false_eq_true, ↓reduceIte, Finset.sum_const_zero, mul_zero]
+          positivity)
+      (fun
+        | .sign _ _ => by simp [badKeyCont2, ProbComp.eval_pure, PMF.pure_apply]
+        | .forge m sig => by
+          dsimp only [badKeyCont2]
+          by_cases hne : m ≠ m0
+          · simp only [ite_eq_left hne, mergeSK, firstDiff_spec hL hne, ↓reduceIte]
+            exact (prob_eval_pure_decide_eq (firstDiff hL m m0) (sig (firstDiff hL m m0))).le
+          · simp [ite_eq_right hne, ProbComp.eval_pure, PMF.pure_apply])).trans_eq ?_
+    push_cast
+    ring
   · rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hSig_pos.ne']
 
 /-- Average of `badKeyProg` over a uniform Lamport secret key `sk` is at most
