@@ -8,14 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.Noise
-public import CslibFrontier.Foundations.Data.BitString.Sign
 public import CslibFrontier.Foundations.Probability.Gaussian.NoiseOperator
+public import CslibFrontier.Foundations.Probability.Gaussian.Wishart
 public import CslibFrontier.Foundations.Probability.ReverseHypercontractivity.WeightedReverseHolder
 public import Mathlib.LinearAlgebra.Matrix.PosDef
-public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.BooleanAnalysis.CentralLimit
+import CslibFrontier.Foundations.BooleanAnalysis.Noise
 import CslibFrontier.Foundations.BooleanAnalysis.ReverseHypercontractivity
+import CslibFrontier.Foundations.Data.BitString.Sign
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.Probability.Gaussian.Borell
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
 import Mathlib.Analysis.MeanInequalities
@@ -24,6 +25,7 @@ import Mathlib.MeasureTheory.Function.ConvergenceInMeasure
 import Mathlib.MeasureTheory.Measure.ProbabilityMeasure
 import Mathlib.Probability.CentralLimitTheorem
 import Mathlib.Probability.Distributions.Gaussian.Fernique
+import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import Mathlib.Probability.Independence.InfinitePi
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -32,21 +34,28 @@ import Mathlib.Tactic.Positivity
 /-!
 # Gaussian Reverse Hypercontractivity and Staircase Gram Matrices
 
-Formalizes `n`-dimensional Gaussian reverse hypercontractivity (Borell 1982; Mossel,
-Oleszkiewicz, and Sen [MosselOleszkiewiczSen2013], Section 12.3, arXiv:1108.1210v5), Gaussian
-reverse small-set expansion, and multivariate `k`-function Gaussian reverse hypercontractivity
-for positive-definite staircase Gram matrices (arXiv:2612.25490v2, Sections 2.2 and 2.5).
+Formalizes `n`-dimensional Gaussian reverse hypercontractivity (classical result of Borell
+[Borell1982], obtained here via a 2D correlated Rademacher CLT from discrete Boolean reverse
+hypercontractivity [ODonnell2014] and `correlatedGaussianPi_sum` tensorization; compare also the
+infinite-space remark in [MosselOleszkiewiczSen2013], Section 12.3, p. 28, which omits the
+extension), Gaussian reverse small-set expansion, and a Gaussian-space multivariate `k`-function
+reverse hypercontractivity theorem stated directly against
+`Cslib.ForMathlib.ProbabilityTheory.gaussianRows` for positive-definite staircase Gram matrices
+(using the staircase Gram matrix, Schur-complement criterion, and recursive threshold `c_R` of
+[GuruswamiLi2026], Definition 2.2, Proposition 2.3, and Definition 2.9, pp. 5-9, unrefereed
+preprint).
 
 ## Main definitions and results
 
-* `map_multivariateGaussian_eq_correlatedGaussian`, `tendsto_expect_correlated_signVal`: 2D CLT.
 * `gaussian_two_function_reverseHC_correlated`, `gaussian_two_function_reverseHC`,
-  `gaussian_one_function_reverseHC`, `gaussian_reverse_small_set_expansion`: Gaussian RHC & SSE.
-* `staircaseGram`, `staircaseTail`, `staircaseTail_apply`, `staircaseGaussianPi`,
-  `staircaseGaussianPi_zero`, `staircaseGaussianPi_succ`, `staircaseThreshold`,
-  `staircaseThreshold_succ`, `staircaseGram_posDef_iff`, `staircaseThreshold_step_corr`,
-  `lpMean_finset_prod_ge`, `integral_staircaseGaussianPi_zero`, `integral_staircaseGaussianPi_succ`,
-  `multivariate_gaussian_reverseHC`: staircase Gram RHC.
+  `gaussian_one_function_reverseHC`, `gaussian_reverse_small_set_expansion`: Gaussian reverse
+  hypercontractivity and reverse small-set expansion.
+* `staircaseGram`, `staircaseGram_diag`, `staircaseGram_of_lt`, `staircaseGram_of_gt`,
+  `staircaseGram_isHermitian`, `staircaseTail`, `staircaseTail_apply`, `staircaseGram_posDef_iff`,
+  `staircaseThreshold`, `staircaseThreshold_zero`, `staircaseThreshold_one`,
+  `staircaseThreshold_succ`, `staircaseThreshold_pos_and_le_one`, `staircaseThreshold_step_corr`,
+  `multivariate_gaussian_reverseHC`: staircase Gram matrices, recursive threshold, and multivariate
+  Gaussian reverse hypercontractivity under `gaussianRows ι (staircaseGram r)`.
 
 ## References
 
@@ -54,11 +63,15 @@ for positive-definite staircase Gram matrices (arXiv:2612.25490v2, Sections 2.2 
 * [E. Mossel, K. Oleszkiewicz, A. Sen, *On Reverse Hypercontractivity*][MosselOleszkiewiczSen2013]
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014]
 * [V. Guruswami, S. Li, *Multivariate Reverse Hypercontractivity on the Sphere and Robust Hardness
-  of Promise CSPs*][GuruswamiLi2026]
+  of Promise CSPs*][GuruswamiLi2026] (unrefereed preprint, arXiv:2612.25490v2 / ECCC TR26-374)
 * Existing Boolean reverse hypercontractivity, CLT, correlated Gaussian, Gaussian CDF, Gaussian
   noise operator, and Borell foundations in `CslibFrontier.Foundations.BooleanAnalysis.{
   ReverseHypercontractivity,CentralLimit}` and `CslibFrontier.Foundations.Probability.Gaussian.{
   Correlated,CDF,NoiseOperator,Borell}`, authored by Vincent Liew.
+* Existing matrix-Gaussian row laws and block-diagonal PSD helpers in
+  `CslibFrontier.Foundations.Probability.Gaussian.Wishart` and
+  `CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder`, authored by Anthropic, PBC
+  and Abdulrahman Diaa.
 -/
 
 public section
@@ -66,6 +79,8 @@ public section
 namespace Cslib.Probability.ReverseHypercontractivity
 
 open MeasureTheory ProbabilityTheory Finset Filter Real
+open Cslib.ForMathlib.ProbabilityTheory (gaussianRows gaussianVec gaussianVec_one
+  gaussianVec_map gaussianVec_fromBlocks integral_mul_gaussianVec)
 open scoped BigOperators Topology ENNReal BoundedContinuousFunction Matrix
 
 local notation "γ₁" => gaussianReal 0 1
@@ -85,6 +100,11 @@ private theorem measurable_abs_rpow {α : Type*} [MeasurableSpace α] {u : α �
 private theorem measurable_pi_reindex {ι κ : Type*} (e : ι → κ) :
     Measurable fun z : κ → ℝ => fun j : ι => z (e j) :=
   measurable_pi_iff.mpr fun j => measurable_pi_apply (e j)
+
+@[local fun_prop]
+private theorem measurable_matrix_of {ι κ : Type*} :
+    Measurable (Matrix.of : (ι → κ → ℝ) → Matrix ι κ ℝ) :=
+  .of_eval_matrix _ fun _ _ => (measurable_pi_apply _).comp (measurable_pi_apply _)
 
 private theorem tendsto_inv_nat_succ : Tendsto (fun n : ℕ => ((n + 1 : ℕ) : ℝ)⁻¹) atTop (𝓝 0) := by
   simpa only [Nat.cast_add, Nat.cast_one, Function.comp_def] using
@@ -107,6 +127,12 @@ private theorem integrable_abs_rpow_of_bounds {α : Type*} [MeasurableSpace α] 
   Integrable.of_bound (measurable_abs_rpow hum r).aestronglyMeasurable (max (M ^ r) (c ^ r))
     (ae_of_all _ fun x => (Real.norm_of_nonneg (Real.rpow_nonneg (abs_nonneg _) r)).trans_le <|
       (abs_of_nonneg (hc.trans (hu x).1)).symm ▸ rpow_le_max_bounds hc hcp (hu x))
+
+private theorem integrable_rpow_of_pos_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
+    [IsProbabilityMeasure μ] {r c M : ℝ} (hc : 0 < c) {u : α → ℝ} (hum : Measurable u)
+    (hu : ∀ x, c ≤ u x ∧ u x ≤ M) : Integrable (fun x => u x ^ r) μ := by
+  simpa only [abs_of_pos (hc.trans_le (hu _).1)] using
+    integrable_abs_rpow_of_bounds (μ := μ) (r := r) hc.le (fun _ => hc) hum hu
 
 private theorem integrable_mul_of_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsProbabilityMeasure μ] {c₁ M₁ c₂ M₂ : ℝ} (hc₁ : 0 ≤ c₁) (hc₂ : 0 ≤ c₂) (hM₁ : c₁ ≤ M₁)
@@ -264,36 +290,31 @@ private theorem integral_pi_corrRadPMF_eq_noiseOp {ρ : ℝ} (hρ : |ρ| ≤ 1) 
   rcases Bool.eq_false_or_eq_true (x i) with h | h <;> rcases Bool.eq_false_or_eq_true (q i) with
     h' | h' <;> simp [h, h', show (0 : Bool) = false from rfl] <;> ring
 
-/-- Mathlib's 2D centered `multivariateGaussian` pushes forward to `correlatedGaussian ρ`. -/
-theorem map_multivariateGaussian_eq_correlatedGaussian {ρ : ℝ} (hρ : |ρ| ≤ 1) :
+private theorem map_multivariateGaussian_eq_correlatedGaussian {ρ : ℝ} (hρ : |ρ| ≤ 1) :
     (multivariateGaussian (0 : EuclideanSpace ℝ (Fin 2)) !![1, ρ; ρ, 1]).map
         (fun v : EuclideanSpace ℝ (Fin 2) => (v 0, v 1)) = correlatedGaussian ρ := by
   let S : Matrix (Fin 2) (Fin 2) ℝ := !![1, ρ; ρ, 1]
-  have hS : S.PosSemidef := Matrix.PosSemidef.of_dotProduct_mulVec_nonneg (by
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [S]) fun x => by
+  have hS : S.PosSemidef := Matrix.PosSemidef.of_dotProduct_mulVec_nonneg
+    (by ext i j; fin_cases i <;> fin_cases j <;> simp [S]) fun x => by
       simp only [star_trivial, dotProduct, Matrix.mulVec, Fin.sum_univ_two, S, Matrix.of_apply,
         Matrix.cons_val', Matrix.cons_val_zero, Matrix.cons_val_one]
       nlinarith [(abs_le.mp hρ).1, (abs_le.mp hρ).2, sq_nonneg (x 0 + x 1), sq_nonneg (x 0 - x 1)]
   let L : EuclideanSpace ℝ (Fin 2) →L[ℝ] ℝ × ℝ :=
     (EuclideanSpace.proj (𝕜 := ℝ) (0 : Fin 2)).prod (EuclideanSpace.proj (𝕜 := ℝ) (1 : Fin 2))
   have hm (i : Fin 2) : ∫ v, v i ∂multivariateGaussian 0 S = 0 := by
-    simpa [integral_id_multivariateGaussian (μ := (0 : EuclideanSpace ℝ (Fin 2))) (S := S)] using
-      ContinuousLinearMap.integral_comp_comm (EuclideanSpace.proj (𝕜 := ℝ) i)
-        (IsGaussian.integrable_id (μ := multivariateGaussian 0 S))
-  have hsq (i : Fin 2) : ∫ v, v i ^ 2 ∂multivariateGaussian 0 S = 1 := by
-    have hv := variance_eval_multivariateGaussian (μ := (0 : EuclideanSpace ℝ (Fin 2))) hS i
-    rw [variance_of_integral_eq_zero (by fun_prop) (hm i)] at hv
-    fin_cases i <;> simpa [S] using hv
-  have hc := covariance_eval_multivariateGaussian (μ := (0 : EuclideanSpace ℝ (Fin 2))) hS 0 1
-  rw [covariance_eq_sub ((IsGaussian.memLp_two_id).eval_piLp 0)
-    ((IsGaussian.memLp_two_id).eval_piLp 1), hm 0, hm 1, mul_zero, sub_zero] at hc
+    simpa [integral_id_multivariateGaussian] using ContinuousLinearMap.integral_comp_comm
+      (EuclideanSpace.proj (𝕜 := ℝ) i) (IsGaussian.integrable_id (μ := multivariateGaussian 0 S))
+  have hp (a b : Fin 2) : ∫ v, v a * v b ∂multivariateGaussian 0 S = S a b := by
+    have h := integral_mul_gaussianVec hS a b
+    rwa [gaussianVec, integral_map (by fun_prop) (by fun_prop)] at h
+  have hL {f : ℝ × ℝ → ℝ} (hf : Continuous f) :
+      ∫ p, f p ∂(multivariateGaussian 0 S).map L = ∫ v, f (v 0, v 1) ∂multivariateGaussian 0 S :=
+    integral_map L.measurable.aemeasurable hf.aestronglyMeasurable
   exact eq_correlatedGaussian (ν := (multivariateGaussian 0 S).map L)
-    (by simpa using (integral_map L.measurable.aemeasurable (by fun_prop)).trans (hm 0))
-    (by simpa using (integral_map L.measurable.aemeasurable (by fun_prop)).trans (hm 1))
-    (by simpa using (integral_map L.measurable.aemeasurable (by fun_prop)).trans (hsq 0))
-    (by simpa using (integral_map L.measurable.aemeasurable (by fun_prop)).trans (hsq 1))
-    (by simpa [S, L] using (integral_map L.measurable.aemeasurable (by fun_prop)).trans hc)
+    ((hL continuous_fst).trans (hm 0)) ((hL continuous_snd).trans (hm 1))
+    (by simpa [sq, S] using (hL (continuous_fst.mul continuous_fst)).trans (hp 0 0))
+    (by simpa [sq, S] using (hL (continuous_snd.mul continuous_snd)).trans (hp 1 1))
+    (by simpa [S] using (hL (continuous_fst.mul continuous_snd)).trans (hp 0 1))
 
 private theorem tendsto_expect_correlated_signVal_aux {ρ : ℝ} (hρ : |ρ| ≤ 1) (n : ℕ) :
     (Measure.infinitePi fun _ : ℕ => (corrRadPMF hρ).toMeasure).map
@@ -306,18 +327,21 @@ private theorem tendsto_expect_correlated_signVal_aux {ρ : ℝ} (hρ : |ρ| ≤
     Measure.infinitePi_map_restrict,
     (measurePreserving_piCongrLeft (fun _ : Fin n => (corrRadPMF hρ).toMeasure) e).map_eq]
 
-/-- 2D correlated Rademacher CLT bridge from `Cslib.BitString.noiseOp` to `correlatedGaussian ρ`. -/
-theorem tendsto_expect_correlated_signVal {ρ : ℝ} (hρ : |ρ| ≤ 1) (f g : ℝ →ᵇ ℝ) :
+private theorem tendsto_expect_correlated_signVal {ρ : ℝ} (hρ : |ρ| ≤ 1) (f g : ℝ →ᵇ ℝ) :
     Tendsto (fun n : ℕ => 𝔼 x : Fin n → Bool,
         f ((√n)⁻¹ * ∑ i, Cslib.BitString.signVal (x i)) *
         Cslib.BitString.noiseOp ρ
           (fun y => g ((√n)⁻¹ * ∑ i, Cslib.BitString.signVal (y i))) x)
       atTop (𝓝 (∫ p, f p.1 * g p.2 ∂correlatedGaussian ρ)) := by
   let P : Measure (ℕ → Bool × Bool) := Measure.infinitePi fun _ => (corrRadPMF hρ).toMeasure
+  have hev {E : Type} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+      [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E] (u : Bool × Bool → E) :
+      ∫ ω, u (ω 0) ∂P = ∫ p, u p ∂(corrRadPMF hρ).toMeasure := by
+    rw [← Measure.infinitePi_map_eval (μ := fun _ : ℕ => (corrRadPMF hρ).toMeasure) 0,
+      integral_map (measurable_pi_apply 0).aemeasurable
+        (measurable_of_countable _).aestronglyMeasurable]
   have hmean : ∫ ω, signPair (ω 0) ∂P = 0 := by
-    rw [← integral_map (μ := P) (φ := fun ω => ω 0) (f := signPair)
-      (measurable_pi_apply 0).aemeasurable (measurable_of_countable _).aestronglyMeasurable,
-      Measure.infinitePi_map_eval, integral_corrRadPMF hρ]
+    rw [hev signPair, integral_corrRadPMF hρ]
     ext i
     fin_cases i <;> simp [Fintype.sum_prod_type, signPair, Cslib.BitString.signVal]
   have hmem : MemLp (fun ω => signPair (ω 0)) 2 P := MemLp.of_bound
@@ -332,14 +356,7 @@ theorem tendsto_expect_correlated_signVal {ρ : ℝ} (hρ : |ρ| ≤ 1) (f g : �
       simpa [hmean] using ContinuousLinearMap.integral_comp_comm (EuclideanSpace.proj (𝕜 := ℝ) a)
         (hmem.integrable one_le_two)
     rw [covariance_eq_sub (hmem.eval_piLp i) (hmem.eval_piLp j), hm i, hm j, mul_zero, sub_zero]
-    simp only [Pi.mul_apply]
-    rw [show ∫ ω, signPair (ω 0) i * signPair (ω 0) j ∂P =
-        ∫ p, signPair p i * signPair p j ∂(corrRadPMF hρ).toMeasure from by
-          have hmap := integral_map (μ := P) (φ := fun ω : ℕ → Bool × Bool => ω 0)
-            (f := fun p => signPair p i * signPair p j) (measurable_pi_apply 0).aemeasurable
-            (measurable_of_countable _).aestronglyMeasurable
-          rw [Measure.infinitePi_map_eval] at hmap
-          exact hmap.symm, integral_corrRadPMF hρ]
+    simp only [Pi.mul_apply, hev (fun p => signPair p i * signPair p j), integral_corrRadPMF hρ]
     fin_cases i <;> fin_cases j <;>
       simp [Fintype.sum_prod_type, signPair, Cslib.BitString.signVal] <;> ring
   have hpair := (tendstoInDistribution_inv_sqrt_smul_sum (S := !![1, ρ; ρ, 1])
@@ -585,7 +602,23 @@ private theorem gaussianPi_two_function_bounded_fin {r s ρ c₁ M₁ c₂ M₂ 
           (hGm.comp (measurable_sumElim_comp measurable_const measurable_id))
           (fun _ => hf _) fun _ => hg _
 
-private theorem gaussianPi_two_function_bounded {r s ρ c₁ M₁ c₂ M₂ : ℝ}
+private theorem measurePreserving_neg_pi_gaussianReal (ι : Type*) [Fintype ι] :
+    MeasurePreserving (MeasurableEquiv.neg (ι → ℝ)) γ[ι] γ[ι] :=
+  ⟨(MeasurableEquiv.neg _).measurable, by
+    change γ[ι].map (fun x i => -x i) = _
+    simpa only [gaussianReal_map_neg, neg_zero] using Measure.pi_map_pi (μ := fun _ : ι => γ₁)
+      (f := fun _ (x : ℝ) => -x) fun _ => measurable_neg.aemeasurable⟩
+
+private theorem correlatedGaussianPi_map_neg_snd (ι : Type*) [Fintype ι] (ρ : ℝ) :
+    (correlatedGaussianPi ι ρ).map (fun p => (p.1, -p.2)) = correlatedGaussianPi ι (-ρ) := by
+  have h := Measure.pi_map_pi (μ := fun _ : ι => correlatedGaussian ρ)
+    (f := fun _ (p : ℝ × ℝ) => (p.1, -p.2)) fun _ => by fun_prop
+  simp only [correlatedGaussian_map_neg_snd] at h
+  rw [correlatedGaussianPi_eq_map_pi, correlatedGaussianPi_eq_map_pi,
+    Measure.map_map (by fun_prop) (by fun_prop), ← h, Measure.map_map (by fun_prop) (by fun_prop)]
+  rfl
+
+private theorem gaussianPi_two_function_bounded_nonneg {r s ρ c₁ M₁ c₂ M₂ : ℝ}
     (P : RHC2Params r s ρ c₁ M₁ c₂ M₂) {f g : (ι → ℝ) → ℝ} (hfm : Measurable f) (hgm : Measurable g)
     (hf : ∀ z, c₁ ≤ f z ∧ f z ≤ M₁) (hg : ∀ z, c₂ ≤ g z ∧ g z ≤ M₂) :
     lpMean γ[ι] (1 + r) f * lpMean γ[ι] (1 + s) g ≤
@@ -599,9 +632,31 @@ private theorem gaussianPi_two_function_bounded {r s ρ c₁ M₁ c₂ M₂ : �
     (hfm.comp (measurable_pi_reindex e.symm)) (hgm.comp (measurable_pi_reindex e.symm))
     (fun _ => hf _) fun _ => hg _
 
-/-- Two-function Gaussian RHC (`-1 < r, s ≤ 0`) [Borell1982, MosselOleszkiewiczSen2013]. -/
+private theorem gaussianPi_two_function_bounded {r s ρ c₁ M₁ c₂ M₂ : ℝ}
+    (P : RHC2Params r s |ρ| c₁ M₁ c₂ M₂) {f g : (ι → ℝ) → ℝ} (hfm : Measurable f)
+    (hgm : Measurable g) (hf : ∀ z, c₁ ≤ f z ∧ f z ≤ M₁) (hg : ∀ z, c₂ ≤ g z ∧ g z ≤ M₂) :
+    lpMean γ[ι] (1 + r) f * lpMean γ[ι] (1 + s) g ≤
+      ∫ w, f w.1 * g w.2 ∂correlatedGaussianPi ι ρ := by
+  rcases le_or_gt 0 ρ with hρ0 | hρneg
+  · exact gaussianPi_two_function_bounded_nonneg (abs_of_nonneg hρ0 ▸ P) hfm hgm hf hg
+  have h1 := gaussianPi_two_function_bounded_nonneg (abs_of_neg hρneg ▸ P) hfm
+    (hgm.comp measurable_neg) hf fun z => hg (-z)
+  rwa [show lpMean γ[ι] (1 + s) (g ∘ Neg.neg) = lpMean γ[ι] (1 + s) g by
+      rw [lpMean_of_ne_zero _ P.hq, lpMean_of_ne_zero _ P.hq]
+      exact congrArg (· ^ (1 + s)⁻¹)
+        ((measurePreserving_neg_pi_gaussianReal ι).integral_comp' fun z => |g z| ^ (1 + s)),
+    ← correlatedGaussianPi_map_neg_snd ι ρ,
+    integral_map (f := fun w : (ι → ℝ) × (ι → ℝ) => f w.1 * (g ∘ Neg.neg) w.2) (by fun_prop)
+      ((hfm.comp measurable_fst).mul ((hgm.comp measurable_neg).comp measurable_snd)
+        ).aestronglyMeasurable,
+    show (fun w : (ι → ℝ) × (ι → ℝ) => f w.1 * (g ∘ Neg.neg) (-w.2)) = fun w => f w.1 * g w.2 by
+      ext w; simp] at h1
+
+/-- Two-function Gaussian reverse hypercontractivity (`-1 < r, s ≤ 0`, `|ρ| ≤ √(r * s)`),
+classical result of [Borell1982] proved via 2D CLT from Boolean reverse hypercontractivity
+[ODonnell2014]. -/
 theorem gaussian_two_function_reverseHC_correlated {r s ρ : ℝ} (hr : -1 < r) (hr0 : r ≤ 0)
-    (hs : -1 < s) (hs0 : s ≤ 0) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ √(r * s)) {f g : (ι → ℝ) → ℝ}
+    (hs : -1 < s) (hs0 : s ≤ 0) (hρ : |ρ| ≤ √(r * s)) {f g : (ι → ℝ) → ℝ}
     (hfm : Measurable f) (hgm : Measurable g) (hf : ∀ z, 0 ≤ f z) (hg : ∀ z, 0 ≤ g z)
     (hfr : Integrable (fun z => f z ^ (1 + r)) γ[ι])
     (hgs : Integrable (fun z => g z ^ (1 + s)) γ[ι])
@@ -616,18 +671,20 @@ theorem gaussian_two_function_reverseHC_correlated {r s ρ : ℝ} (hr : -1 < r) 
         (mul_le_mul (min_le_left _ _) (min_le_left _ _) (le_min (hg _) (Nat.cast_nonneg _)) (hf _)))
       (ae_of_all _ fun p => (tendsto_min_nat_succ (f p.1)).mul (tendsto_min_nat_succ (g p.2))))
     (Eventually.of_forall fun n => gaussianPi_two_function_bounded ⟨hr0, hs0, Or.inl ⟨hr, hs⟩,
-      hρ0, hρ, le_rfl, le_rfl, fun h => absurd h (by linarith), fun h => absurd h (by linarith),
-      Nat.cast_nonneg _, Nat.cast_nonneg _⟩ (hfm.min measurable_const) (hgm.min measurable_const)
+      abs_nonneg ρ, hρ, le_rfl, le_rfl, fun h => absurd h (by linarith),
+      fun h => absurd h (by linarith), Nat.cast_nonneg _, Nat.cast_nonneg _⟩
+      (hfm.min measurable_const) (hgm.min measurable_const)
       (fun z => ⟨le_min (hf z) (Nat.cast_nonneg _), min_le_right _ _⟩)
       fun z => ⟨le_min (hg z) (Nat.cast_nonneg _), min_le_right _ _⟩)
 
-/-- Two-function Gaussian RHC on `L²(γ^ι)` [Borell1982, MosselOleszkiewiczSen2013]. -/
+/-- Two-function Gaussian reverse hypercontractivity on `L²(γ^ι)` for `|ρ| ≤ √(r * s)`
+[Borell1982]. -/
 theorem gaussian_two_function_reverseHC {r s ρ : ℝ}
-    (hr : -1 < r) (hr0 : r ≤ 0) (hs : -1 < s) (hs0 : s ≤ 0) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ √(r * s))
+    (hr : -1 < r) (hr0 : r ≤ 0) (hs : -1 < s) (hs0 : s ≤ 0) (hρ : |ρ| ≤ √(r * s))
     {f g : (ι → ℝ) → ℝ} (hfm : Measurable f) (hgm : Measurable g) (hf : ∀ z, 0 ≤ f z)
     (hg : ∀ z, 0 ≤ g z) (hf2 : MemLp f 2 γ[ι]) (hg2 : MemLp g 2 γ[ι]) :
     lpMean γ[ι] (1 + r) f * lpMean γ[ι] (1 + s) g ≤ ∫ z, f z * gaussianNoiseOp ρ g z ∂γ[ι] := by
-  have hρ1 : |ρ| ≤ 1 := abs_le.mpr ⟨by linarith, hρ.trans (Real.sqrt_le_one.mpr (by nlinarith))⟩
+  have hρ1 : |ρ| ≤ 1 := hρ.trans (Real.sqrt_le_one.mpr (by nlinarith))
   have hrpow {p : ℝ} (hp0 : 0 < p) (hp1 : p ≤ 1) {u : (ι → ℝ) → ℝ} (hum : Measurable u)
       (hu : ∀ z, 0 ≤ u z) (hu2 : MemLp u 2 γ[ι]) : Integrable (fun z => u z ^ p) γ[ι] :=
     Integrable.mono' ((hu2.integrable one_le_two).norm.add (integrable_const 1))
@@ -638,7 +695,7 @@ theorem gaussian_two_function_reverseHC {r s ρ : ℝ}
         · linarith [Real.rpow_le_one (hu z) h hp0.le, hu z]
         · linarith [(Real.rpow_le_rpow_of_exponent_le h.le hp1).trans_eq (Real.rpow_one _)])
   rw [integral_mul_gaussianNoiseOp hρ1 hf2 hg2]
-  exact gaussian_two_function_reverseHC_correlated hr hr0 hs hs0 hρ0 hρ hfm hgm hf hg
+  exact gaussian_two_function_reverseHC_correlated hr hr0 hs hs0 hρ hfm hgm hf hg
     (hrpow (by linarith) (by linarith) hfm hf hf2) (hrpow (by linarith) (by linarith) hgm hg hg2)
     ((hf2.comp_measurePreserving (measurePreserving_fst_correlatedGaussianPi ι ρ)).integrable_mul
       (hg2.comp_measurePreserving (measurePreserving_snd_correlatedGaussianPi ι hρ1)))
@@ -649,22 +706,6 @@ end TwoFunctionGaussian
 section OneFunctionAndSmallSet
 
 variable {ι : Type*} [Fintype ι]
-
-private theorem measurePreserving_neg_pi_gaussianReal (ι : Type*) [Fintype ι] :
-    MeasurePreserving (MeasurableEquiv.neg (ι → ℝ)) γ[ι] γ[ι] :=
-  ⟨(MeasurableEquiv.neg _).measurable, by
-    change γ[ι].map (fun x i => -x i) = _
-    simpa only [gaussianReal_map_neg, neg_zero] using Measure.pi_map_pi (μ := fun _ : ι => γ₁)
-      (f := fun _ (x : ℝ) => -x) fun _ => measurable_neg.aemeasurable⟩
-
-private theorem gaussianNoiseOp_neg_param (ρ : ℝ) (f : (ι → ℝ) → ℝ) (z : ι → ℝ) :
-    gaussianNoiseOp (-ρ) f z = gaussianNoiseOp ρ (fun y => f (-y)) z := by
-  simp only [gaussianNoiseOp, neg_sq]
-  rw [← (measurePreserving_neg_pi_gaussianReal ι).integral_comp'
-    fun g => f (-(fun i => ρ * z i + √(1 - ρ ^ 2) * g i))]
-  refine integral_congr_ae (ae_of_all _ fun g => congrArg f (funext fun i => ?_))
-  change -ρ * z i + √(1 - ρ ^ 2) * g i = -(ρ * z i + √(1 - ρ ^ 2) * (-g i))
-  ring
 
 private theorem gaussianNoiseOp_bounds (ρ : ℝ) {c M : ℝ} {f : (ι → ℝ) → ℝ} (hfm : Measurable f)
     (hf : ∀ z, c ≤ f z ∧ f z ≤ M) :
@@ -683,13 +724,13 @@ private theorem gaussianNoiseOp_bounds (ρ : ℝ) {c M : ℝ} {f : (ι → ℝ) 
     by simpa [gaussianNoiseOp, integral_const] using
       integral_mono (hint z) (integrable_const M) fun _ => (hf _).2⟩⟩
 
-private theorem gaussian_one_function_reverseHC_bounded_nonneg {p q ρ c M : ℝ} (hp1 : p < 1)
-    (hp0 : p ≠ 0) (hqp : q < p) (hq0 : q ≠ 0) (hρ0 : 0 ≤ ρ) (hρ : ρ ≤ √((1 - p) / (1 - q)))
+private theorem gaussian_one_function_reverseHC_bounded {p q ρ c M : ℝ} (hp1 : p < 1)
+    (hp0 : p ≠ 0) (hqp : q < p) (hq0 : q ≠ 0) (hρ : |ρ| ≤ √((1 - p) / (1 - q)))
     (hc : 0 < c) (hM : c ≤ M) {f : (ι → ℝ) → ℝ} (hfm : Measurable f)
     (hf : ∀ z, c ≤ f z ∧ f z ≤ M) : lpMean γ[ι] p f ≤ lpMean γ[ι] q (gaussianNoiseOp ρ f) := by
   have hq1 : q < 1 := hqp.trans hp1
-  have hρ1 : |ρ| ≤ 1 := abs_le.mpr ⟨by linarith,
-    hρ.trans (Real.sqrt_le_one.mpr ((div_le_one (by linarith)).mpr (by linarith)))⟩
+  have hρ1 : |ρ| ≤ 1 :=
+    hρ.trans (Real.sqrt_le_one.mpr ((div_le_one (by linarith)).mpr (by linarith)))
   obtain ⟨hUm, hUb⟩ := gaussianNoiseOp_bounds ρ hfm hf
   let u := gaussianNoiseOp ρ f
   let h (z : ι → ℝ) : ℝ := u z ^ (q - 1)
@@ -716,7 +757,7 @@ private theorem gaussian_one_function_reverseHC_bounded_nonneg {p q ρ c M : ℝ
         (fun _ => Or.inr (Or.inr ⟨by linarith [conjExponent_pos_of_neg hqn], by linarith, hrs1⟩))
         fun _ => Or.inl ⟨by linarith [conjExponent_pos_of_neg hqn], by linarith⟩)
         fun hqp' => Or.inr (Or.inl ⟨by linarith [conjExponent_neg_of_pos_of_lt_one hqp' hq1],
-          by linarith, hrs1⟩), hρ0, hrs_eq ▸ hρ, hlo.le, hc.le, fun _ => hlo, fun _ => hc,
+          by linarith, hrs1⟩), abs_nonneg ρ, hrs_eq ▸ hρ, hlo.le, hc.le, fun _ => hlo, fun _ => hc,
       Real.rpow_le_rpow_of_nonpos hc hM (by linarith), hM⟩ (hUm.pow_const _) hfm hh_b hf
   have hUq_pos : 0 < lpMean γ[ι] q u :=
     hc.trans_le (lpMean_bounds_of_bounds hq0 hc.le (fun _ => hc) hM hUm hUb).1
@@ -738,30 +779,24 @@ private theorem gaussian_one_function_reverseHC_bounded_nonneg {p q ρ c M : ℝ
   exact (mul_le_mul_iff_right₀ (Real.rpow_pos_of_pos hUq_pos (q - 1))).mp
     (h2fn.trans_eq (by rw [← Real.rpow_add_one hUq_pos.ne', sub_add_cancel]))
 
-/-- One-function Gaussian RHC [Borell1982, MosselOleszkiewiczSen2013, Section 12.3]:
-`‖f‖_p ≤ ‖gaussianNoiseOp ρ f‖_q` for `q < p < 1`, `p, q ≠ 0`, `|ρ| ≤ √((1 - p) / (1 - q))`. -/
-theorem gaussian_one_function_reverseHC {p q ρ c M : ℝ} (hp1 : p < 1) (hp0 : p ≠ 0) (hqp : q < p)
-    (hq0 : q ≠ 0) (hρ : |ρ| ≤ √((1 - p) / (1 - q))) (hc : 0 ≤ c) (hcp : p < 0 ∨ q < 0 → 0 < c)
+/-- One-function Gaussian reverse hypercontractivity [Borell1982]:
+`‖f‖_p ≤ ‖gaussianNoiseOp ρ f‖_q` for `q < p ≤ 1`, `p, q ≠ 0`, `|ρ| ≤ √((1 - p) / (1 - q))`. -/
+theorem gaussian_one_function_reverseHC {p q ρ c M : ℝ} (hp1 : p ≤ 1) (hp0 : p ≠ 0) (hqp : q < p)
+    (hq0 : q ≠ 0) (hρ : |ρ| ≤ √((1 - p) / (1 - q))) (hc : 0 ≤ c) (hcp : q < 0 → 0 < c)
     {f : (ι → ℝ) → ℝ} (hfm : Measurable f) (hf : ∀ z, c ≤ f z ∧ f z ≤ M) :
     lpMean γ[ι] p f ≤ lpMean γ[ι] q (gaussianNoiseOp ρ f) := by
+  rcases hp1.eq_or_lt with rfl | hp1'
+  · have hρ0 : ρ = 0 := abs_nonpos_iff.mp (by simpa using hρ)
+    subst hρ0
+    rw [show gaussianNoiseOp 0 f = fun _ => ∫ g, f g ∂γ[ι] from funext (gaussianNoiseOp_zero f),
+      lpMean_one, show (∫ z, |f z| ∂γ[ι]) = ∫ z, f z ∂γ[ι] from
+        integral_congr_ae (ae_of_all _ fun z => abs_of_nonneg (hc.trans (hf z).1))]
+    rcases (integral_nonneg fun z => hc.trans (hf z).1).eq_or_lt with h0 | hpos
+    · exact h0 ▸ lpMean_nonneg _ _ _
+    · rw [lpMean_const _ q hpos]
   have hM : c ≤ M := (hf 0).1.trans (hf 0).2
-  have hpos {c₀ M₀ : ℝ} (hc₀ : 0 < c₀) (hM₀ : c₀ ≤ M₀) {g : (ι → ℝ) → ℝ} (hgm : Measurable g)
-      (hg : ∀ z, c₀ ≤ g z ∧ g z ≤ M₀) : lpMean γ[ι] p g ≤ lpMean γ[ι] q (gaussianNoiseOp ρ g) := by
-    rcases le_or_gt 0 ρ with hρ0 | hρneg
-    · exact gaussian_one_function_reverseHC_bounded_nonneg hp1 hp0 hqp hq0 hρ0
-        (abs_of_nonneg hρ0 ▸ hρ) hc₀ hM₀ hgm hg
-    have h1 := gaussian_one_function_reverseHC_bounded_nonneg hp1 hp0 hqp hq0
-      (neg_pos.mpr hρneg).le (abs_of_neg hρneg ▸ hρ) hc₀ hM₀ (hgm.comp measurable_neg)
-      fun z => hg (-z)
-    rwa [show (g ∘ Neg.neg) = fun z => g (-z) from rfl,
-      show lpMean γ[ι] p (fun z => g (-z)) = lpMean γ[ι] p g by
-        rw [lpMean_of_ne_zero _ hp0, lpMean_of_ne_zero _ hp0]
-        exact congrArg (· ^ p⁻¹)
-          ((measurePreserving_neg_pi_gaussianReal ι).integral_comp' fun z => |g z| ^ p),
-      show gaussianNoiseOp (-ρ) (fun y => g (-y)) = gaussianNoiseOp ρ g from
-        funext fun z => by rw [← gaussianNoiseOp_neg_param (-ρ), neg_neg]] at h1
   rcases hc.eq_or_lt with rfl | hcpos
-  · have hqpos : 0 < q := lt_of_le_of_ne (not_lt.mp fun h => (hcp (Or.inr h)).ne rfl) hq0.symm
+  · have hqpos : 0 < q := lt_of_le_of_ne (not_lt.mp fun h => (hcp h).ne rfl) hq0.symm
     let fn (n : ℕ) (z : ι → ℝ) : ℝ := f z + ((n + 1 : ℕ) : ℝ)⁻¹
     have h1le (n : ℕ) : ((n + 1 : ℕ) : ℝ)⁻¹ ≤ 1 :=
       inv_le_one_of_one_le₀ (Nat.one_le_cast.mpr (Nat.succ_pos n))
@@ -786,10 +821,10 @@ theorem gaussian_one_function_reverseHC {p q ρ c M : ℝ} (hp1 : p < 1) (hp0 : 
         (fun n z => (gaussianNoiseOp_bounds ρ (hfm.add_const _) (hfb n)).2 z)
         (ae_of_all _ fun _ => by
           simpa only [fn, hUadd, add_zero] using tendsto_const_nhds.add tendsto_inv_nat_succ))
-      (Eventually.of_forall fun n => hpos (c₀ := ((n + 1 : ℕ) : ℝ)⁻¹) (M₀ := M + 1)
-        (inv_pos.mpr (by positivity)) (by linarith [h1le n]) (hfm.add_const _)
-        fun z => ⟨by linarith [(hf z).1], (hfb n z).2⟩)
-  exact hpos hcpos hM hfm hf
+      (Eventually.of_forall fun n => gaussian_one_function_reverseHC_bounded hp1' hp0 hqp hq0 hρ
+        (c := ((n + 1 : ℕ) : ℝ)⁻¹) (M := M + 1) (inv_pos.mpr (by positivity))
+        (by linarith [h1le n]) (hfm.add_const _) fun z => ⟨by linarith [(hf z).1], (hfb n z).2⟩)
+  exact gaussian_one_function_reverseHC_bounded hp1' hp0 hqp hq0 hρ hcpos hM hfm hf
 
 private theorem gaussian_small_set_bdry {ρ c : ℝ} (h1ρ : 0 < 1 - ρ ^ 2) {A B S T : Set (ι → ℝ)}
     {π₁ π₂ : (ι → ℝ) × (ι → ℝ) → ι → ℝ} (hSm : MeasurableSet S) (hTm : MeasurableSet T)
@@ -807,7 +842,8 @@ private theorem gaussian_small_set_bdry {ρ c : ℝ} (h1ρ : 0 < 1 - ρ ^ 2) {A 
             (ENNReal.toReal_eq_one_iff _).mp <| le_antisymm ((measureReal_mono (Set.subset_univ _))
               |>.trans_eq probReal_univ) hS, add_zero]
 
-/-- Gaussian reverse small-set expansion [MosselOleszkiewiczSen2013, Section 12.3]. -/
+/-- Gaussian reverse small-set expansion (Gaussian counterpart of [ODonnell2014], Exercise 10.9,
+derived from two-function Gaussian reverse hypercontractivity [Borell1982]). -/
 theorem gaussian_reverse_small_set_expansion {ρ a b : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (ha : 0 ≤ a)
     (hb : 0 ≤ b) {A B : Set (ι → ℝ)} (hAm : MeasurableSet A) (hBm : MeasurableSet B)
     (hA : Real.exp (-(a ^ 2 / 2)) ≤ γ[ι].real A) (hB : Real.exp (-(b ^ 2 / 2)) ≤ γ[ι].real B) :
@@ -839,8 +875,8 @@ theorem gaussian_reverse_small_set_expansion {ρ a b : ℝ} (hρ0 : 0 ≤ ρ) (h
     (c₂ := 0) (M₂ := 1) (f := A.indicator (1 : (ι → ℝ) → ℝ)) (g := B.indicator (1 : (ι → ℝ) → ℝ))
     ⟨by linarith [(div_le_one hap).mpr (by nlinarith : a * (1 - ρ ^ 2) ≤ _)],
       by linarith [(div_le_one hbp).mpr (by nlinarith : b * (1 - ρ ^ 2) ≤ _)],
-      Or.inl ⟨by linarith, by linarith⟩, hρ0, by
-        rw [show (p - 1) * (q - 1) = ρ ^ 2 by
+      Or.inl ⟨by linarith, by linarith⟩, abs_nonneg ρ, by
+        rw [abs_of_nonneg hρ0, show (p - 1) * (q - 1) = ρ ^ 2 by
           dsimp only [p, q]
           field_simp [hap.ne', hbp.ne']
           ring, Real.sqrt_sq hρ0],
@@ -870,7 +906,8 @@ end OneFunctionAndSmallSet
 
 /-! ### Multivariate Gaussian reverse hypercontractivity for staircase Gram matrices -/
 
-/-- Symmetric `(k + 1) × (k + 1)` staircase Gram matrix [arXiv:2612.25490v2, Section 2.5]. -/
+/-- Symmetric `(k + 1) × (k + 1)` staircase Gram matrix ([GuruswamiLi2026], Definition 2.2, p. 5,
+unrefereed preprint). -/
 def staircaseGram {k : ℕ} (r : Fin k → ℝ) : Matrix (Fin (k + 1)) (Fin (k + 1)) ℝ :=
   Matrix.of fun i j =>
     if _ : i = j then 1 else if _ : i < j then r ⟨i.val, by omega⟩ else r ⟨j.val, by omega⟩
@@ -895,7 +932,8 @@ theorem staircaseGram_isHermitian {k : ℕ} (r : Fin k → ℝ) : (staircaseGram
   ext i j
   rcases lt_trichotomy i j with h | rfl | h <;> simp [*]
 
-/-- Schur-complement correlation vector `r̃_j = (r_{j+1} - r_0²) / (1 - r_0²)`. -/
+/-- Schur-complement correlation vector `r̃_j = (r_{j+1} - r_0²) / (1 - r_0²)`
+([GuruswamiLi2026], Section 2.2, p. 6, unrefereed preprint). -/
 noncomputable def staircaseTail {k : ℕ} (r : Fin (k + 1) → ℝ) : Fin k → ℝ :=
   fun j => (r j.succ - r 0 ^ 2) / (1 - r 0 ^ 2)
 
@@ -904,29 +942,33 @@ noncomputable def staircaseTail {k : ℕ} (r : Fin (k + 1) → ℝ) : Fin k → 
 theorem staircaseTail_apply {k : ℕ} (r : Fin (k + 1) → ℝ) (j : Fin k) :
     staircaseTail r j = (r j.succ - r 0 ^ 2) / (1 - r 0 ^ 2) := by rfl
 
+private theorem staircaseGram_succ_succ {k : ℕ} (r : Fin (k + 1) → ℝ) (h1c : 1 - r 0 ^ 2 ≠ 0)
+    (i j : Fin (k + 1)) :
+    staircaseGram r i.succ j.succ =
+      r 0 ^ 2 + (1 - r 0 ^ 2) * staircaseGram (staircaseTail r) i j := by
+  have hst (a : ℕ) (ha : a < k) :
+      r 0 ^ 2 + (1 - r 0 ^ 2) * staircaseTail r ⟨a, ha⟩ = r ⟨a + 1, by omega⟩ := by
+    rw [staircaseTail_apply, mul_div_cancel₀ _ h1c]
+    exact (by ring : r 0 ^ 2 + (r (⟨a, ha⟩ : Fin k).succ - r 0 ^ 2) = r (⟨a, ha⟩ : Fin k).succ)
+  rcases lt_trichotomy i j with h | rfl | h
+  · rw [staircaseGram_of_lt _ (Fin.succ_lt_succ_iff.mpr h), staircaseGram_of_lt _ h]
+    exact (hst i.val (by omega)).symm
+  · simp
+  · rw [staircaseGram_of_gt _ (Fin.succ_lt_succ_iff.mpr h), staircaseGram_of_gt _ h]
+    exact (hst j.val (by omega)).symm
+
 private theorem staircaseGram_quad_split {k : ℕ} (r : Fin (k + 1) → ℝ) (h1c : 1 - r 0 ^ 2 ≠ 0)
     (x : Fin (k + 2) → ℝ) :
     x ⬝ᵥ (staircaseGram r).mulVec x = (x 0 + r 0 * ∑ i : Fin (k + 1), x i.succ) ^ 2 +
       (1 - r 0 ^ 2) * ((fun i => x i.succ) ⬝ᵥ
         (staircaseGram (staircaseTail r)).mulVec (fun i => x i.succ)) := by
-  have hst (a : ℕ) (ha : a < k) :
-      r 0 ^ 2 + (1 - r 0 ^ 2) * staircaseTail r ⟨a, ha⟩ = r ⟨a + 1, by omega⟩ := by
-    rw [staircaseTail_apply, mul_div_cancel₀ _ h1c]
-    exact (by ring : r 0 ^ 2 + (r (⟨a, ha⟩ : Fin k).succ - r 0 ^ 2) = r (⟨a, ha⟩ : Fin k).succ)
-  have hentry (i j : Fin (k + 1)) : staircaseGram r i.succ j.succ =
-      r 0 ^ 2 + (1 - r 0 ^ 2) * staircaseGram (staircaseTail r) i j := by
-    rcases lt_trichotomy i j with h | rfl | h
-    · rw [staircaseGram_of_lt _ (Fin.succ_lt_succ_iff.mpr h), staircaseGram_of_lt _ h]
-      exact (hst i.val (by omega)).symm
-    · simp
-    · rw [staircaseGram_of_gt _ (Fin.succ_lt_succ_iff.mpr h), staircaseGram_of_gt _ h]
-      exact (hst j.val (by omega)).symm
   have hinner (i : Fin (k + 1)) : (staircaseGram r).mulVec x i.succ =
       r 0 * x 0 + r 0 ^ 2 * ∑ j : Fin (k + 1), x j.succ +
         (1 - r 0 ^ 2) * (staircaseGram (staircaseTail r)).mulVec (fun j => x j.succ) i := by
     rw [Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
-    simp only [staircaseGram_of_gt _ (Fin.succ_pos _), Fin.val_zero, Fin.mk_zero, hentry, add_mul,
-      Finset.sum_add_distrib, ← Finset.mul_sum, mul_assoc, Matrix.mulVec, dotProduct]
+    simp only [staircaseGram_of_gt _ (Fin.succ_pos _), Fin.val_zero, Fin.mk_zero,
+      staircaseGram_succ_succ r h1c, add_mul, Finset.sum_add_distrib, ← Finset.mul_sum, mul_assoc,
+      Matrix.mulVec, dotProduct]
     ring
   rw [dotProduct, Fin.sum_univ_succ, Matrix.mulVec, dotProduct, Fin.sum_univ_succ]
   simp only [staircaseGram_diag, one_mul, staircaseGram_of_lt _ (Fin.succ_pos _), Fin.val_zero,
@@ -934,7 +976,8 @@ private theorem staircaseGram_quad_split {k : ℕ} (r : Fin (k + 1) → ℝ) (h1
     dotProduct, mul_left_comm (x _) (1 - r 0 ^ 2)]
   ring
 
-/-- Schur-complement positive-definiteness criterion for `staircaseGram r`. -/
+/-- Schur-complement positive-definiteness criterion for `staircaseGram r` ([GuruswamiLi2026],
+Proposition 2.3, p. 6, unrefereed preprint). -/
 theorem staircaseGram_posDef_iff {k : ℕ} (r : Fin (k + 1) → ℝ) :
     (staircaseGram r).PosDef ↔ |r 0| < 1 ∧ (staircaseGram (staircaseTail r)).PosDef := by
   rw [Matrix.posDef_iff_dotProduct_mulVec, Matrix.posDef_iff_dotProduct_mulVec]
@@ -969,35 +1012,8 @@ theorem staircaseGram_posDef_iff {k : ℕ} (r : Fin (k + 1) → ℝ) :
     nlinarith [star_trivial (fun i : Fin (k + 1) => x i.succ) ▸ hpd hy,
       sq_nonneg (x 0 + r 0 * ∑ i : Fin (k + 1), x i.succ)]
 
-/-- Recursive joint Gaussian law realizing `staircaseGram r` on `Fin (k + 1) → ι → ℝ`. -/
-noncomputable def staircaseGaussianPi (ι : Type*) [Fintype ι] :
-    ∀ {k : ℕ}, (Fin k → ℝ) → Measure (Fin (k + 1) → ι → ℝ)
-  | 0, _ => γ[ι].map fun z _ => z
-  | _ + 1, r => (γ[ι].prod (staircaseGaussianPi ι (staircaseTail r))).map fun q =>
-      Fin.cons q.1 fun j i => r 0 * q.1 i + √(1 - r 0 ^ 2) * q.2 j i
-
-/-- Base case (`k = 0`): `staircaseGaussianPi ι r` is the constant-tuple pushforward of `γ[ι]`. -/
-@[simp, scoped grind =]
-theorem staircaseGaussianPi_zero (ι : Type*) [Fintype ι] (r : Fin 0 → ℝ) :
-    staircaseGaussianPi ι r = γ[ι].map fun z _ => z := by rfl
-
-/-- Recursive step (`k + 1`) defining equation for `staircaseGaussianPi`. -/
-@[scoped grind =]
-theorem staircaseGaussianPi_succ (ι : Type*) [Fintype ι] {k : ℕ} (r : Fin (k + 1) → ℝ) :
-    staircaseGaussianPi ι r = (γ[ι].prod (staircaseGaussianPi ι (staircaseTail r))).map fun q =>
-      Fin.cons q.1 fun j i => r 0 * q.1 i + √(1 - r 0 ^ 2) * q.2 j i := by rfl
-
-/-- `staircaseGaussianPi ι r` is a probability measure. -/
-instance isProbabilityMeasure_staircaseGaussianPi (ι : Type*) [Fintype ι] :
-    ∀ {k : ℕ} (r : Fin k → ℝ), IsProbabilityMeasure (staircaseGaussianPi ι r)
-  | 0, _ => ⟨by rw [staircaseGaussianPi_zero, Measure.map_apply (by fun_prop) .univ,
-      Set.preimage_univ, measure_univ]⟩
-  | _ + 1, r =>
-      have := isProbabilityMeasure_staircaseGaussianPi ι (staircaseTail r)
-      ⟨by rw [staircaseGaussianPi_succ, Measure.map_apply (by fun_prop) .univ, Set.preimage_univ,
-        measure_univ]⟩
-
-/-- Recursive equal-norm RHC exponent `c_R` for `staircaseGram r` [arXiv:2612.25490v2, 2.5]. -/
+/-- Recursive equal-norm RHC exponent `c_R` for `staircaseGram r` ([GuruswamiLi2026],
+Definition 2.9, pp. 8-9, unrefereed preprint). -/
 noncomputable def staircaseThreshold : ∀ {k : ℕ}, (Fin k → ℝ) → ℝ
   | 0, _ => 1
   | k + 1, r =>
@@ -1101,100 +1117,172 @@ theorem staircaseThreshold_step_corr {k : ℕ} {r : Fin (k + 1) → ℝ}
     show (q * (1 - p)) * (1 - p / q) = (q - p) * (1 - p) by field_simp [hq0.ne']]
   nlinarith
 
-/-- **Generalized reverse Hölder for negative exponents**: `∏_j ‖h_j‖_{|κ| p'} ≤ ‖∏_j h_j‖_{p'}`. -/
-theorem lpMean_finset_prod_ge {α κ : Type*} [MeasurableSpace α] [Fintype κ] [Nonempty κ]
+private theorem lpMean_finset_prod_ge {α κ : Type*} [MeasurableSpace α] [Fintype κ]
     {μ : Measure α} [IsProbabilityMeasure μ] {p' c M : ℝ} (hp' : p' < 0) (hc : 0 < c)
     {h : κ → α → ℝ} (hhm : ∀ j, Measurable (h j)) (hhb : ∀ j x, c ≤ h j x ∧ h j x ≤ M) :
     (∏ j : κ, lpMean μ ((Fintype.card κ : ℝ) * p') (h j)) ≤ lpMean μ p' fun x => ∏ j, h j x := by
-  have hne : Nonempty α := not_isEmpty_iff.mp fun _ =>
-    IsProbabilityMeasure.ne_zero μ (Measure.eq_zero_of_isEmpty μ)
-  have hM : c ≤ M := (hhb (Classical.arbitrary κ) (Classical.choice hne)).1.trans
-    (hhb (Classical.arbitrary κ) (Classical.choice hne)).2
+  by_cases hκ : IsEmpty κ
+  · simp [lpMean_const μ p' zero_lt_one]
+  have : Nonempty κ := not_isEmpty_iff.mp hκ
+  have hpos (j : κ) (x : α) : 0 < h j x := hc.trans_le (hhb j x).1
   set m : ℝ := (Fintype.card κ : ℝ)
   have hm : 0 < m := Nat.cast_pos.mpr Fintype.card_pos
   have hs : m * p' < 0 := mul_neg_of_pos_of_neg hm hp'
   let A (j : κ) : ℝ := lpMean μ (m * p') (h j)
-  have hApos (j : κ) : 0 < A j :=
-    hc.trans_le (lpMean_bounds_of_bounds hs.ne hc.le (fun _ => hc) hM (hhm j) (hhb j)).1
-  have hAint (j : κ) : ∫ x, (h j x / A j) ^ (m * p') ∂μ = 1 := by
-    have hpow := lpMean_rpow μ hs.ne (h j)
-    simp only [abs_of_pos (hc.trans_le (hhb j _).1)] at hpow
-    simp_rw [Real.div_rpow (hc.trans_le (hhb j _).1).le (hApos j).le]
-    rw [integral_div, ← hpow, div_self (Real.rpow_pos_of_pos (hApos j) _).ne']
-  have hpt (x : α) : (∏ j : κ, (h j x / A j)) ^ p' ≤ ∑ j : κ, m⁻¹ * (h j x / A j) ^ (m * p') := by
-    have hgm := Real.geom_mean_le_arith_mean_weighted Finset.univ (fun _ : κ => m⁻¹)
-      (fun j => (h j x / A j) ^ (m * p')) (fun _ _ => inv_nonneg.mpr hm.le)
-      (by simp [Finset.sum_const, nsmul_eq_mul, m])
-      fun j _ => Real.rpow_nonneg (div_pos (hc.trans_le (hhb j x).1) (hApos j)).le _
-    rwa [show ∏ j : κ, ((h j x / A j) ^ (m * p')) ^ m⁻¹ = (∏ j : κ, (h j x / A j)) ^ p' by
-      refine (Finset.prod_congr rfl fun j _ => ?_).trans (Real.finsetProd_rpow Finset.univ _
-        (fun j _ => (div_pos (hc.trans_le (hhb j x).1) (hApos j)).le) p')
-      rw [← Real.rpow_mul (div_pos (hc.trans_le (hhb j x).1) (hApos j)).le,
-        show m * p' * m⁻¹ = p' by field_simp [hm.ne']]] at hgm
-  have hdiv_int (j : κ) : Integrable (fun x => (h j x / A j) ^ (m * p')) μ := by
-    simp_rw [Real.div_rpow (hc.trans_le (hhb j _).1).le (hApos j).le]
-    exact (by
-      simpa only [abs_of_pos (hc.trans_le (hhb j _).1)] using integrable_abs_rpow_of_bounds
-        (μ := μ) (r := m * p') hc.le (fun _ => hc) (hhm j) (hhb j) :
-      Integrable (fun x => h j x ^ (m * p')) μ).div_const _
+  have hApos (j : κ) : 0 < A j := lpMean_pos_of_pos μ _ (hpos j)
+    (fun h => absurd h hs.ne) fun _ => integrable_rpow_of_pos_bounds hc (hhm j) (hhb j)
+  have hu (j : κ) (x : α) : 0 < h j x / A j := div_pos (hpos j x) (hApos j)
+  have hdiv_int (j : κ) : Integrable (fun x => (h j x / A j) ^ (m * p')) μ :=
+    integrable_rpow_of_pos_bounds (div_pos hc (hApos j)) ((hhm j).div_const _) fun x =>
+      ⟨div_le_div_of_nonneg_right (hhb j x).1 (hApos j).le,
+        div_le_div_of_nonneg_right (hhb j x).2 (hApos j).le⟩
   have hBpos : 0 < ∏ j : κ, A j := Finset.prod_pos fun j _ => hApos j
   have hP_int := integrable_abs_rpow_of_bounds (μ := μ) (r := p') (pow_pos hc _).le
     (fun _ => pow_pos hc _) (Finset.measurable_prod _ fun j _ => hhm j)
     fun x => finset_prod_bounds hc.le fun j => hhb j x
-  have hheq : (fun x => (∏ j : κ, (h j x / A j)) ^ p') =
+  have hheq : (fun x => (∏ j : κ, h j x / A j) ^ p') =
       fun x => |∏ j : κ, h j x| ^ p' / (∏ j : κ, A j) ^ p' := funext fun x => by
-    rw [Finset.prod_div_distrib, Real.div_rpow (Finset.prod_nonneg fun j _ =>
-      (hc.trans_le (hhb j x).1).le) hBpos.le,
-      abs_of_pos (Finset.prod_pos fun j _ => hc.trans_le (hhb j x).1)]
+    rw [Finset.prod_div_distrib, Real.div_rpow (Finset.prod_nonneg fun j _ => (hpos j x).le)
+      hBpos.le, abs_of_pos (Finset.prod_pos fun j _ => hpos j x)]
   have hint := integral_mono (hheq ▸ hP_int.div_const _)
-    (integrable_finsetSum _ fun j _ => (hdiv_int j).const_mul _) hpt
+    (integrable_finsetSum _ fun j _ => (hdiv_int j).const_mul _) fun x => by
+      have hgm := Real.geom_mean_le_arith_mean_weighted Finset.univ (fun _ : κ => m⁻¹)
+        (fun j => (h j x / A j) ^ (m * p')) (fun _ _ => inv_nonneg.mpr hm.le)
+        (by simp [Finset.sum_const, nsmul_eq_mul, m]) fun j _ => Real.rpow_nonneg (hu j x).le _
+      rwa [show ∏ j : κ, ((h j x / A j) ^ (m * p')) ^ m⁻¹ = (∏ j : κ, h j x / A j) ^ p' from
+        (Finset.prod_congr rfl fun j _ => by
+          rw [← Real.rpow_mul (hu j x).le, show m * p' * m⁻¹ = p' by field_simp [hm.ne']]).trans
+          (Real.finsetProd_rpow Finset.univ _ (fun j _ => (hu j x).le) p')] at hgm
+  have hAint (j : κ) : ∫ x, (h j x / A j) ^ (m * p') ∂μ = 1 := by
+    simp_rw [Real.div_rpow (hpos j _).le (hApos j).le]
+    rw [integral_div, show ∫ x, h j x ^ (m * p') ∂μ = A j ^ (m * p') by
+      simpa only [abs_of_pos (hpos j _)] using (lpMean_rpow μ hs.ne (h j)).symm,
+      div_self (Real.rpow_pos_of_pos (hApos j) _).ne']
   rw [hheq, integral_div, integral_finsetSum _ fun j _ => (hdiv_int j).const_mul _] at hint
   simp_rw [integral_const_mul, hAint, mul_one] at hint
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel₀ hm.ne'] at hint
   rw [lpMean_of_ne_zero _ hp'.ne]
   simpa only [Real.rpow_rpow_inv hBpos.le hp'.ne] using Real.rpow_le_rpow_of_nonpos
-    (integral_rpow_pos_of_ae_pos (ae_of_all _ fun x =>
-      Finset.prod_pos fun j _ => hc.trans_le (hhb j x).1) hP_int)
+    (integral_rpow_pos_of_ae_pos (ae_of_all _ fun x => Finset.prod_pos fun j _ => hpos j x) hP_int)
     ((div_le_one (Real.rpow_pos_of_pos hBpos p')).mp hint) (inv_lt_zero.mpr hp').le
 
-/-- Base case (`k = 0`): integral of a measurable function under `staircaseGaussianPi ι r`. -/
-theorem integral_staircaseGaussianPi_zero {ι : Type*} [Fintype ι] (r : Fin 0 → ℝ)
-    {F : (Fin 1 → ι → ℝ) → ℝ} (hFm : Measurable F) :
-    (∫ z, F z ∂staircaseGaussianPi ι r) = ∫ z₀, F (fun _ => z₀) ∂γ[ι] := by
-  rw [staircaseGaussianPi_zero, integral_map (by fun_prop) hFm.aestronglyMeasurable]
+private theorem measurable_staircaseStep {k : ℕ} {ι : Type*} (ρ : ℝ) :
+    Measurable fun q : (ι → ℝ) × Matrix ι (Fin (k + 1)) ℝ =>
+      Matrix.of fun i => Fin.cons (α := fun _ => ℝ) (q.1 i) fun j =>
+        ρ * q.1 i + √(1 - ρ ^ 2) * q.2 i j :=
+  .of_eval_matrix _ fun _ a => Fin.cases measurable_fst.eval (fun _ =>
+    (measurable_const.mul measurable_fst.eval).add
+      (measurable_const.mul measurable_snd.eval_matrix)) a
 
-/-- Fubini disintegration of a product integral under `staircaseGaussianPi ι r` at step `k + 1`. -/
-theorem integral_staircaseGaussianPi_succ {k : ℕ} {ι : Type*} [Fintype ι]
-    (r : Fin (k + 1) → ℝ) {c M : ℝ} (hc : 0 ≤ c) {f : Fin (k + 2) → (ι → ℝ) → ℝ}
-    (hfm : ∀ j, Measurable (f j)) (hf : ∀ j z, c ≤ f j z ∧ f j z ≤ M) :
-    Integrable (fun z₀ => f 0 z₀ * ∫ w, ∏ j : Fin (k + 1), f j.succ
-        (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * w j i) ∂staircaseGaussianPi ι (staircaseTail r))
-        γ[ι] ∧
-      (∫ z, ∏ j : Fin (k + 2), f j (z j) ∂staircaseGaussianPi ι r) =
-        ∫ z₀, f 0 z₀ * ∫ w, ∏ j : Fin (k + 1), f j.succ
-          (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * w j i) ∂staircaseGaussianPi ι (staircaseTail r)
-          ∂γ[ι] := by
-  have hfm_prod : Measurable fun z : Fin (k + 2) → ι → ℝ => ∏ j, f j (z j) :=
-    Finset.measurable_prod _ fun j _ => (hfm j).comp (measurable_pi_apply j)
-  have hint_prod : Integrable (fun w : (ι → ℝ) × (Fin (k + 1) → ι → ℝ) =>
-      ∏ j : Fin (k + 2), f j (Fin.cons (α := fun _ => ι → ℝ) w.1
-        (fun l i => r 0 * w.1 i + √(1 - r 0 ^ 2) * w.2 l i) j))
-      (γ[ι].prod (staircaseGaussianPi ι (staircaseTail r))) :=
-    Integrable.of_bound (hfm_prod.comp (by fun_prop)).aestronglyMeasurable (M ^ (k + 2))
-      (ae_of_all _ fun _ => (Real.norm_of_nonneg (Finset.prod_nonneg fun j _ =>
-        hc.trans (hf j _).1)).trans_le (by
-          simpa only [Fintype.card_fin] using (finset_prod_bounds hc fun j => hf j _).2))
-  have hsplit : (fun z₀ => ∫ w, ∏ j : Fin (k + 2), f j (Fin.cons (α := fun _ => ι → ℝ) z₀
-        (fun l i => r 0 * z₀ i + √(1 - r 0 ^ 2) * w l i) j)
-        ∂staircaseGaussianPi ι (staircaseTail r)) =
-      fun z₀ => f 0 z₀ * ∫ w, ∏ j : Fin (k + 1), f j.succ
-        (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * w j i) ∂staircaseGaussianPi ι (staircaseTail r) :=
-    funext fun _ => by
-      simp_rw [Fin.prod_univ_succ (n := k + 1), Fin.cons_zero, Fin.cons_succ]
-      exact integral_const_mul _ _
-  refine ⟨hsplit ▸ hint_prod.integral_prod_left, ?_⟩
-  rw [staircaseGaussianPi_succ, integral_map (by fun_prop) hfm_prod.aestronglyMeasurable,
-    integral_prod _ hint_prod, hsplit]
+private theorem gaussianRows_staircaseGram_zero {ι : Type*} [Fintype ι] (r : Fin 0 → ℝ) :
+    (gaussianRows ι (staircaseGram r)).map (fun Z i => Z i 0) = γ[ι] := by
+  have h1 : staircaseGram r = (1 : Matrix (Fin 1) (Fin 1) ℝ) := by
+    ext i j
+    fin_cases i
+    fin_cases j
+    simp
+  rw [h1, gaussianRows, Measure.map_map (by fun_prop) (by fun_prop), gaussianVec_one]
+  simpa [Function.comp_def, (measurePreserving_eval (fun _ : Fin 1 => γ₁) 0).map_eq] using
+    Measure.pi_map_pi (μ := fun _ : ι => Measure.pi fun _ : Fin 1 => γ₁)
+      (f := fun _ v => v 0) fun _ => (measurable_pi_apply 0).aemeasurable
+
+private theorem gaussianRows_staircaseGram_succ {k : ℕ} {ι : Type*} [Fintype ι]
+    {r : Fin (k + 1) → ℝ} (hpd : (staircaseGram r).PosDef) :
+    gaussianRows ι (staircaseGram r) =
+      (γ[ι].prod (gaussianRows ι (staircaseGram (staircaseTail r)))).map fun q =>
+        Matrix.of fun i =>
+          Fin.cons (q.1 i) fun j => r 0 * q.1 i + √(1 - r 0 ^ 2) * q.2 i j := by
+  obtain ⟨hr0, htail⟩ := (staircaseGram_posDef_iff r).mp hpd
+  have h1c : 0 < 1 - r 0 ^ 2 := by nlinarith [(abs_lt.mp hr0).1, (abs_lt.mp hr0).2]
+  let E : Matrix (Fin (k + 2)) (Unit ⊕ Fin (k + 1)) ℝ := Matrix.of fun a u =>
+    Fin.cases (Sum.elim (fun _ => 1) (fun _ => 0) u)
+      (fun i => Sum.elim (fun _ => r 0) (fun j => if i = j then √(1 - r 0 ^ 2) else 0) u) a
+  have hcov : E * Matrix.fromBlocks (1 : Matrix Unit Unit ℝ) 0 0
+      (staircaseGram (staircaseTail r)) * Eᵀ = staircaseGram r := by
+    ext a b
+    refine Fin.cases ?_ (fun i => ?_) a <;> refine Fin.cases ?_ (fun j => ?_) b <;>
+      simp only [E, Matrix.mul_apply, Fintype.sum_sum_type, Matrix.fromBlocks,
+        Matrix.transpose_apply, Matrix.of_apply, Fin.cases_zero, Fin.cases_succ, Sum.elim_inl,
+        Sum.elim_inr, Matrix.one_apply, Matrix.zero_apply, Fintype.sum_unique, mul_ite, mul_zero,
+        ite_mul, zero_mul, mul_one, one_mul, add_zero, zero_add, Finset.sum_const_zero,
+        Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, staircaseGram_diag,
+        staircaseGram_of_lt _ (Fin.succ_pos _), staircaseGram_of_gt _ (Fin.succ_pos _),
+        Fin.val_zero, Fin.mk_zero]
+    rw [staircaseGram_succ_succ r h1c.ne', mul_right_comm, Real.mul_self_sqrt h1c.le]
+    ring
+  have hmu : Measurable fun (x : ℝ) (_ : Unit) => x := measurable_pi_iff.mpr fun _ => measurable_id
+  have hu : (γ₁).map (fun (x : ℝ) (_ : Unit) => x) = gaussianVec (1 : Matrix Unit Unit ℝ) :=
+    (gaussianVec_one (ι := Unit)).symm ▸ (MeasurePreserving.symm (MeasurableEquiv.funUnique Unit ℝ)
+      ⟨(MeasurableEquiv.funUnique Unit ℝ).measurable,
+        (measurePreserving_eval (fun _ : Unit => γ₁) ()).map_eq⟩).map_eq
+  have hm_mul : Measurable (E *ᵥ ·) :=
+    (Matrix.mulVecLin E).continuous_of_finiteDimensional.measurable
+  have hm_sum : Measurable fun p : (Unit → ℝ) × (Fin (k + 1) → ℝ) => Sum.elim p.1 p.2 :=
+    measurable_sumElim_comp measurable_fst measurable_snd
+  have hfeq : (fun p : ℝ × (Fin (k + 1) → ℝ) =>
+      Fin.cons (α := fun _ => ℝ) p.1 fun j => r 0 * p.1 + √(1 - r 0 ^ 2) * p.2 j) =
+      (E *ᵥ ·) ∘ (fun p : (Unit → ℝ) × (Fin (k + 1) → ℝ) => Sum.elim p.1 p.2) ∘
+        Prod.map (fun (x : ℝ) (_ : Unit) => x) id := funext fun p => funext fun a => by
+    refine Fin.cases ?_ (fun i => ?_) a <;>
+      simp [E, Matrix.mulVec, dotProduct, Fintype.sum_sum_type]
+  have hf : Measurable fun p : ℝ × (Fin (k + 1) → ℝ) =>
+      Fin.cons (α := fun _ => ℝ) p.1 fun j => r 0 * p.1 + √(1 - r 0 ^ 2) * p.2 j :=
+    hfeq ▸ (hm_mul.comp hm_sum).comp (hmu.prodMap measurable_id)
+  have hvec : ((γ₁).prod (gaussianVec (staircaseGram (staircaseTail r)))).map
+      (fun p => Fin.cons (α := fun _ => ℝ) p.1 fun j => r 0 * p.1 + √(1 - r 0 ^ 2) * p.2 j) =
+      gaussianVec (staircaseGram r) := by
+    have hmap := gaussianVec_map (Matrix.fromBlocks_posSemidef_diagonal _ _
+      Matrix.PosDef.one.posSemidef htail.posSemidef) E
+    rw [hcov, ← gaussianVec_fromBlocks Matrix.PosDef.one.posSemidef htail.posSemidef, ← hu,
+      ← Measure.map_id (μ := gaussianVec (staircaseGram (staircaseTail r))),
+      Measure.map_prod_map _ _ hmu measurable_id, Measure.map_map hm_mul hm_sum,
+      Measure.map_map (hm_mul.comp hm_sum) (hmu.prodMap measurable_id)] at hmap
+    exact hfeq.symm ▸ hmap
+  have hfp : Measurable fun (x : ι → ℝ × (Fin (k + 1) → ℝ)) (i : ι) =>
+      Fin.cons (α := fun _ => ℝ) (x i).1 fun j => r 0 * (x i).1 + √(1 - r 0 ^ 2) * (x i).2 j :=
+    measurable_pi_iff.mpr fun i => hf.comp (measurable_pi_apply i)
+  rw [gaussianRows, gaussianRows, ← hvec, ← Measure.pi_map_pi fun _ => hf.aemeasurable,
+    ← Measure.map_id (μ := γ[ι]), Measure.map_prod_map _ _ measurable_id measurable_matrix_of,
+    ← (measurePreserving_arrowProdEquivProdArrow _ _ ι _ _).map_eq,
+    Measure.map_map measurable_matrix_of hfp,
+    Measure.map_map (measurable_staircaseStep (r 0)) (measurable_id.prodMap measurable_matrix_of),
+    Measure.map_map ((measurable_staircaseStep (r 0)).comp
+      (measurable_id.prodMap measurable_matrix_of)) (MeasurableEquiv.measurable _)]
+  rfl
+
+private theorem integral_gaussianRows_staircaseGram_succ {k : ℕ} {ι : Type*} [Fintype ι]
+    {r : Fin (k + 1) → ℝ} (hpd : (staircaseGram r).PosDef) {c M : ℝ} (hc : 0 ≤ c)
+    {f : Fin (k + 2) → (ι → ℝ) → ℝ} (hfm : ∀ j, Measurable (f j))
+    (hf : ∀ j z, c ≤ f j z ∧ f j z ≤ M) :
+    Integrable (fun z₀ => f 0 z₀ * ∫ W, ∏ j : Fin (k + 1), f j.succ
+        (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * W i j)
+        ∂gaussianRows ι (staircaseGram (staircaseTail r))) γ[ι] ∧
+      (∫ Z, ∏ j : Fin (k + 2), f j (fun i => Z i j) ∂gaussianRows ι (staircaseGram r)) =
+        ∫ z₀, f 0 z₀ * ∫ W, ∏ j : Fin (k + 1), f j.succ
+          (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * W i j)
+          ∂gaussianRows ι (staircaseGram (staircaseTail r)) ∂γ[ι] := by
+  have hfm_prod : Measurable fun Z : Matrix ι (Fin (k + 2)) ℝ => ∏ j, f j (fun i => Z i j) :=
+    Finset.measurable_prod _ fun j _ =>
+      (hfm j).comp (measurable_pi_iff.mpr fun _ => measurable_id.eval_matrix)
+  have hint_prod : Integrable (fun q : (ι → ℝ) × Matrix ι (Fin (k + 1)) ℝ =>
+      ∏ j : Fin (k + 2), f j fun i => (Matrix.of fun i =>
+        Fin.cons (q.1 i) fun j => r 0 * q.1 i + √(1 - r 0 ^ 2) * q.2 i j) i j)
+      (γ[ι].prod (gaussianRows ι (staircaseGram (staircaseTail r)))) :=
+    Integrable.of_bound (hfm_prod.comp (measurable_staircaseStep (r 0))).aestronglyMeasurable
+      (M ^ (k + 2)) (ae_of_all _ fun _ => (Real.norm_of_nonneg (Finset.prod_nonneg fun j _ =>
+        hc.trans (hf j _).1)).trans_le
+        ((finset_prod_bounds hc fun j => hf j _).2.trans_eq (by rw [Fintype.card_fin])))
+  have hsplit (z₀ : ι → ℝ) : ∫ W, ∏ j : Fin (k + 2), f j (fun i => (Matrix.of fun i =>
+        Fin.cons (z₀ i) fun j => r 0 * z₀ i + √(1 - r 0 ^ 2) * W i j) i j)
+        ∂gaussianRows ι (staircaseGram (staircaseTail r)) = f 0 z₀ * ∫ W,
+        ∏ j : Fin (k + 1), f j.succ (fun i => r 0 * z₀ i + √(1 - r 0 ^ 2) * W i j)
+        ∂gaussianRows ι (staircaseGram (staircaseTail r)) := by
+    simp_rw [Matrix.of_apply, Fin.prod_univ_succ (n := k + 1), Fin.cons_zero, Fin.cons_succ]
+    exact integral_const_mul _ _
+  exact ⟨(funext hsplit) ▸ hint_prod.integral_prod_left, by
+    rw [gaussianRows_staircaseGram_succ hpd,
+      integral_map (measurable_staircaseStep (r 0)).aemeasurable hfm_prod.aestronglyMeasurable,
+      integral_prod _ hint_prod, funext hsplit]⟩
 
 private theorem gaussianNoiseOp_rpow_bounds {ι : Type*} [Fintype ι] (ρ : ℝ) {q c M : ℝ}
     (hq0 : 0 < q) (hc : 0 < c) (hM : c ≤ M) {u : (ι → ℝ) → ℝ} (hum : Measurable u)
@@ -1220,7 +1308,7 @@ private theorem multivariate_gaussian_reverseHC_step {ι : Type*} [Fintype ι] {
   have hUb := (gaussianNoiseOp_bounds ρ (hum.pow_const q) huq).2
   have hcq : 0 < c ^ q := Real.rpow_pos_of_pos hc q
   have h1 := Real.rpow_le_rpow (z := q⁻¹) (lpMean_nonneg _ _ _) (gaussian_one_function_reverseHC
-    (p := p / q) (q := s / q) ((div_lt_one hq0).mpr hp_lt_q) (div_ne_zero hp0.ne' hq0.ne')
+    (p := p / q) (q := s / q) ((div_lt_one hq0).mpr hp_lt_q).le (div_ne_zero hp0.ne' hq0.ne')
     (div_lt_div_of_pos_right (hs_neg.trans hp0) hq0) (div_ne_zero hs_neg.ne hq0.ne') hcorr hcq.le
     (fun _ => hcq) (hum.pow_const q) huq) (by positivity)
   rwa [lpMean_rpow_inv_eq _ hp0.ne' hq0 fun _ => (hc.trans_le (hu _).1).le,
@@ -1234,17 +1322,20 @@ private theorem multivariate_gaussian_reverseHC_pos : ∀ {k : ℕ} {ι : Type*}
     (_ : p ≤ staircaseThreshold r) (_ : 0 < c) (_ : c ≤ M) {f : Fin (k + 1) → (ι → ℝ) → ℝ}
     (_ : ∀ j, Measurable (f j)) (_ : ∀ j z, c ≤ f j z ∧ f j z ≤ M),
     (∏ j : Fin (k + 1), lpMean γ[ι] p (f j)) ≤
-      ∫ z, ∏ j : Fin (k + 1), f j (z j) ∂staircaseGaussianPi ι r
+      ∫ Z, ∏ j : Fin (k + 1), f j (fun i => Z i j) ∂gaussianRows ι (staircaseGram r)
   | 0, ι, _, r, _, p, c, _, hp0, hp1, hc, _, f, hfm, hf => by
-      rw [Fin.prod_univ_one, integral_staircaseGaussianPi_zero r (F := fun z => ∏ j, f j (z j))
-        (Finset.measurable_prod _ fun j _ => (hfm j).comp (measurable_pi_apply j))]
-      simpa only [Fin.prod_univ_succ, Fin.prod_univ_zero, mul_one] using
+      have hmap := integral_map (μ := gaussianRows ι (staircaseGram r))
+        (φ := fun Z : Matrix ι (Fin 1) ℝ => fun i => Z i 0) (f := f 0)
+        (measurable_pi_iff.mpr fun _ => measurable_id.eval_matrix).aemeasurable
+        (hfm 0).aestronglyMeasurable
+      rw [gaussianRows_staircaseGram_zero r] at hmap
+      simpa only [Fin.prod_univ_succ, Fin.prod_univ_zero, mul_one, hmap] using
         lpMean_le_integral_of_bounds (μ := γ[ι]) hp0 hp1 hc (hfm 0) (hf 0)
   | k + 1, ι, _, r, hpd, p, c, M, hp0, hple, hc, hM, f, hfm, hf => by
       obtain ⟨_, htail⟩ := (staircaseGram_posDef_iff r).mp hpd
       obtain ⟨hq0, hq1⟩ := staircaseThreshold_pos_and_le_one htail
       set q := staircaseThreshold (staircaseTail r)
-      obtain ⟨hint_rhs, heq⟩ := integral_staircaseGaussianPi_succ r hc.le hfm hf
+      obtain ⟨hint_rhs, heq⟩ := integral_gaussianRows_staircaseGram_succ hpd hc.le hfm hf
       rw [heq, Fin.prod_univ_succ]
       by_cases hr0_zero : r 0 = 0
       · simp only [hr0_zero, zero_mul, zero_pow two_ne_zero, sub_zero, Real.sqrt_one, zero_add,
@@ -1262,11 +1353,12 @@ private theorem multivariate_gaussian_reverseHC_pos : ∀ {k : ℕ} {ι : Type*}
           (gaussianNoiseOp (r 0) (fun y => f j.succ y ^ q) z₀) ^ q⁻¹
         have hhr (j : Fin (k + 1)) := gaussianNoiseOp_rpow_bounds (r 0) hq0 hc hM
           (hfm j.succ) (hf j.succ)
-        have hPb (z : ι → ℝ) : c ^ (k + 1) ≤ (∏ j : Fin (k + 1), h j z) ∧
-            (∏ j : Fin (k + 1), h j z) ≤ M ^ (k + 1) := by
+        have hPm : Measurable fun z : ι → ℝ => ∏ j : Fin (k + 1), h j z :=
+          Finset.measurable_prod _ fun j _ => (hhr j).1
+        have hPb (z : ι → ℝ) : c ^ (k + 1) ≤ (∏ j, h j z) ∧ (∏ j, h j z) ≤ M ^ (k + 1) := by
           simpa only [Fintype.card_fin] using finset_prod_bounds hc.le fun j => (hhr j).2 z
-        have hfh_int := integrable_mul_of_bounds (μ := γ[ι]) hc.le (pow_pos hc _).le hM (hfm 0)
-          (Finset.measurable_prod _ fun j _ => (hhr j).1) (hf 0) hPb
+        have hfh_int := integrable_mul_of_bounds (μ := γ[ι]) hc.le (pow_pos hc _).le hM (hfm 0) hPm
+          (hf 0) hPb
         have hstep1 := integral_mono hfh_int hint_rhs fun z₀ => mul_le_mul_of_nonneg_left (by
           simpa only [h, lpMean_of_nonneg _ hq0.ne' (fun _ => (hc.trans_le (hf _ _).1).le),
             gaussianNoiseOp] using multivariate_gaussian_reverseHC_pos htail hq0 le_rfl hc hM
@@ -1276,14 +1368,8 @@ private theorem multivariate_gaussian_reverseHC_pos : ∀ {k : ℕ} {ι : Type*}
         have hstep2 := lpMean_mul_lpMean_le_integral_mul_of_pos γ[ι] hp0 (hp_lt_q.trans_le hq1)
           (fun z => (hc.trans_le (hf 0 z).1).le)
           (fun z => Finset.prod_pos fun j _ => hc.trans_le ((hhr j).2 z).1)
-          (by
-            simpa only [abs_of_pos (hc.trans_le (hf 0 _).1)] using integrable_abs_rpow_of_bounds
-              (μ := γ[ι]) (r := p) hc.le (fun _ => hc) (hfm 0) (hf 0))
-          (by
-            simpa only [abs_of_pos (Finset.prod_pos fun j _ => hc.trans_le ((hhr j).2 _).1)] using
-              integrable_abs_rpow_of_bounds (μ := γ[ι]) (r := Real.conjExponent p)
-                (pow_pos hc _).le (fun _ => pow_pos hc _)
-                (Finset.measurable_prod _ fun j _ => (hhr j).1) hPb) hfh_int
+          (integrable_rpow_of_pos_bounds hc (hfm 0) (hf 0))
+          (integrable_rpow_of_pos_bounds (pow_pos hc _) hPm hPb) hfh_int
         exact ((mul_le_mul_of_nonneg_left ((Finset.prod_le_prod₀ (fun _ _ => lpMean_nonneg _ _ _)
             fun j _ => multivariate_gaussian_reverseHC_step hp0 hq0 hp_lt_q
               (mul_neg_of_pos_of_neg (by positivity) hp'_neg) hcorr hc (hfm j.succ)
@@ -1292,13 +1378,16 @@ private theorem multivariate_gaussian_reverseHC_pos : ∀ {k : ℕ} {ι : Type*}
               (fun j => (hhr j).1) fun j => (hhr j).2))
           (lpMean_nonneg _ _ _)).trans hstep2).trans hstep1
 
-/-- Multivariate Gaussian RHC for positive-definite staircase Gram matrices [arXiv:2612.25490v2]. -/
+/-- Multivariate Gaussian reverse hypercontractivity for positive-definite staircase Gram matrices,
+stated directly against `gaussianRows ι (staircaseGram r)` (Gaussian-space analogue using the
+staircase Gram matrix and recursive threshold `c_R` of [GuruswamiLi2026], Definitions 2.2 and 2.9,
+unrefereed preprint). -/
 theorem multivariate_gaussian_reverseHC {k : ℕ} {ι : Type*} [Fintype ι] {r : Fin k → ℝ}
     (hpd : (staircaseGram r).PosDef) {p M : ℝ} (hp0 : 0 < p) (hple : p ≤ staircaseThreshold r)
     {f : Fin (k + 1) → (ι → ℝ) → ℝ} (hfm : ∀ j, Measurable (f j))
     (hf : ∀ j z, 0 ≤ f j z ∧ f j z ≤ M) :
     (∏ j : Fin (k + 1), lpMean γ[ι] p (f j)) ≤
-      ∫ z, ∏ j : Fin (k + 1), f j (z j) ∂staircaseGaussianPi ι r := by
+      ∫ Z, ∏ j : Fin (k + 1), f j (fun i => Z i j) ∂gaussianRows ι (staircaseGram r) := by
   have hM : 0 ≤ M := (hf 0 0).1.trans (hf 0 0).2
   let fn (n : ℕ) (j : Fin (k + 1)) (z : ι → ℝ) : ℝ := f j z + ((n + 1 : ℕ) : ℝ)⁻¹
   have h1le (n : ℕ) : ((n + 1 : ℕ) : ℝ)⁻¹ ≤ 1 :=
@@ -1311,9 +1400,10 @@ theorem multivariate_gaussian_reverseHC {k : ℕ} {ι : Type*} [Fintype ι] {r :
       (fun z => ⟨(hf j z).1, by linarith [(hf j z).2]⟩) (fun n => hfb n j) (ae_of_all _ fun _ => by
         simpa only [fn, add_zero] using tendsto_const_nhds.add tendsto_inv_nat_succ))
     (tendsto_integral_of_dominated_convergence (fun _ => (M + 1) ^ (k + 1))
-      (fun _ => (Finset.measurable_prod _ fun j _ =>
-        ((hfm j).add_const _).comp (measurable_pi_apply j)).aestronglyMeasurable)
-      (integrable_const _) (fun n => ae_of_all _ fun z =>
+      (fun _ => (Finset.measurable_prod _ fun j _ => ((hfm j).add_const _).comp
+        (measurable_pi_iff.mpr fun i =>
+          (measurable_pi_apply j).comp (measurable_pi_apply i))).aestronglyMeasurable)
+      (integrable_const _) (fun n => ae_of_all _ fun Z =>
         (Real.norm_of_nonneg (Finset.prod_nonneg fun j _ => (hfb n j _).1)).trans_le (by
           simpa only [Fintype.card_fin] using (finset_prod_bounds le_rfl fun j => hfb n j _).2))
       (ae_of_all _ fun _ => tendsto_finsetProd _ fun _ _ => by
@@ -1365,5 +1455,38 @@ private example : (staircaseGram (![1 / 2] : Fin 1 → ℝ)).PosDef ∧
         simpa [dotProduct, Matrix.mulVec] using
           mul_self_pos.mpr fun h => hx (funext fun i => Fin.eq_zero i ▸ h)⟩⟩
   exact ⟨hpd, (staircaseThreshold_pos_and_le_one hpd).1⟩
+
+private example {f : (Fin 1 → ℝ) → ℝ} (hfm : Measurable f) (hf : ∀ z, 0 ≤ f z ∧ f z ≤ 1) :
+    lpMean γ[Fin 1] 1 f ≤ lpMean γ[Fin 1] (1 / 2) (gaussianNoiseOp 0 f) :=
+  gaussian_one_function_reverseHC le_rfl one_ne_zero (by norm_num) (by norm_num) (by norm_num)
+    le_rfl (fun h => absurd h (by norm_num)) hfm hf
+
+private example {f g : (Fin 1 → ℝ) → ℝ} (hfm : Measurable f) (hgm : Measurable g)
+    (hf : ∀ z, 0 ≤ f z) (hg : ∀ z, 0 ≤ g z) (hf2 : MemLp f 2 γ[Fin 1]) (hg2 : MemLp g 2 γ[Fin 1]) :
+    lpMean γ[Fin 1] (1 + (-1 / 2)) f * lpMean γ[Fin 1] (1 + (-1 / 2)) g ≤
+      ∫ z, f z * gaussianNoiseOp (-1 / 2) g z ∂γ[Fin 1] :=
+  gaussian_two_function_reverseHC (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by rw [show (-1 / 2 : ℝ) * (-1 / 2) = (1 / 2) ^ 2 by norm_num, Real.sqrt_sq (by norm_num)]
+        norm_num)
+    hfm hgm hf hg hf2 hg2
+
+private example {f : Fin 3 → (Fin 1 → ℝ) → ℝ} (hfm : ∀ j, Measurable (f j))
+    (hf : ∀ j z, 0 ≤ f j z ∧ f j z ≤ 1) :
+    staircaseTail (![1 / 2, 1 / 2] : Fin 2 → ℝ) 0 = 1 / 3 ∧
+      (∏ j : Fin 3, lpMean γ[Fin 1] (staircaseThreshold (![1 / 2, 1 / 2] : Fin 2 → ℝ)) (f j)) ≤
+        ∫ Z, ∏ j : Fin 3, f j (fun i => Z i j) ∂
+          gaussianRows (Fin 1) (staircaseGram (![1 / 2, 1 / 2] : Fin 2 → ℝ)) := by
+  have htail : staircaseTail (![1 / 2, 1 / 2] : Fin 2 → ℝ) 0 = 1 / 3 := by
+    simp [staircaseTail_apply]
+    norm_num
+  have hpd1 : (staircaseGram (staircaseTail (![1 / 2, 1 / 2] : Fin 2 → ℝ))).PosDef :=
+    (staircaseGram_posDef_iff _).mpr ⟨by rw [htail]; norm_num,
+      Matrix.posDef_iff_dotProduct_mulVec.mpr ⟨staircaseGram_isHermitian _, fun x hx => by
+        simpa [dotProduct, Matrix.mulVec] using
+          mul_self_pos.mpr fun h => hx (funext fun i => Fin.eq_zero i ▸ h)⟩⟩
+  have hpd2 : (staircaseGram (![1 / 2, 1 / 2] : Fin 2 → ℝ)).PosDef :=
+    (staircaseGram_posDef_iff _).mpr ⟨by norm_num, hpd1⟩
+  exact ⟨htail, multivariate_gaussian_reverseHC hpd2 (staircaseThreshold_pos_and_le_one hpd2).1
+    le_rfl hfm hf⟩
 
 end Cslib.Probability.ReverseHypercontractivity
