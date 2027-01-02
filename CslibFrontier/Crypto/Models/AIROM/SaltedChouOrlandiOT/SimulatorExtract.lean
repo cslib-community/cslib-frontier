@@ -44,6 +44,35 @@ private theorem single_le_triple_sum {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] 
     (Finset.mem_univ i₂)).trans (Finset.single_le_sum (f := fun a => ∑ b, ∑ c, f a b c)
     (fun _ _ => zero_le) (Finset.mem_univ i₁)))
 
+private theorem eval_eq_zero_of_pr (a : ProbComp Bool) (h : Pr[a] = 0) :
+    ProbComp.eval a true = 0 := by
+  rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), h, ENNReal.ofReal_zero]
+
+private theorem eval_le_sum_of_pr {ι : Type} (s : Finset ι) (a : ProbComp Bool)
+    (b : ι → ProbComp Bool) (h : Pr[a] ≤ ∑ i ∈ s, Pr[b i]) :
+    ProbComp.eval a true ≤ ∑ i ∈ s, ProbComp.eval (b i) true := by
+  rw [← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _] at h
+  exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
+    (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _)).mp h
+
+private theorem eval_le_double_sum_add_of_pr {ι₁ ι₂ : Type} [Fintype ι₁] [Fintype ι₂]
+    (a : ProbComp Bool) (b₁ b₂ : ι₁ → ι₂ → ProbComp Bool)
+    (h : Pr[a] ≤ ∑ i, ∑ j, (Pr[b₁ i j] + Pr[b₂ i j])) :
+    ProbComp.eval a true ≤
+      ∑ i, ∑ j, (ProbComp.eval (b₁ i j) true + ProbComp.eval (b₂ i j) true) := by
+  have hsum : (∑ i, ∑ j, (Pr[b₁ i j] + Pr[b₂ i j])) =
+      (∑ i, ∑ j, (ProbComp.eval (b₁ i j) true + ProbComp.eval (b₂ i j) true)).toReal := by
+    rw [ENNReal.toReal_sum fun _ _ => ENNReal.sum_ne_top.mpr fun _ _ =>
+      ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩]
+    refine Finset.sum_congr rfl fun _ _ => ?_
+    rw [ENNReal.toReal_sum fun _ _ =>
+      ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩]
+    exact Finset.sum_congr rfl fun _ _ =>
+      (ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).symm
+  exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (ENNReal.sum_ne_top.mpr fun _ _ =>
+    ENNReal.sum_ne_top.mpr fun _ _ => ENNReal.add_ne_top.mpr
+      ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)).mp (h.trans_eq hsum)
+
 private theorem badSim_leaf_single_mode [DecidableEq Salt] [Zero G] [Sub G] [SMul (ZMod q) G]
     [DecidableEq G] (g : G) (m0 m1 : BitString mLen) (s : Salt) (a : ZMod q)
     (H : SaltedCoOtDomain Salt G → BitString mLen) (t : ℕ)
@@ -91,7 +120,8 @@ private theorem badSim_leaf_single_mode [DecidableEq Salt] [Zero G] [Sub G] [SMu
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     exact bind_apply_le_sum _ Finset.univ _ _ true fun ct _ => by
       simpa only [bind_assoc, run_bind, ProbComp.eval_bind] using
-        eval_latch_le_sum_trace_diff H q0 q1 target hdiff t (prog ct) (hB _) flip
+        eval_le_sum_of_pr Finset.univ _ _
+          (eval_latch_le_sum_trace_diff H q0 q1 target hdiff t (prog ct) (hB _) flip)
   refine hsum.trans_eq (Finset.sum_congr rfl fun j _ => ?_)
   cases flip <;>
     simp [i, prog, A, q0, q1, coOtSimExtractMode, List.getElem?_map, List.getElem?_eq_getElem hidx,
@@ -142,12 +172,12 @@ private theorem badSim_leaf_le_five_sq_extract [DecidableEq Salt] [AddCommGroup 
       dsimp only [A, q0, q1] at h0 h1 hdiff ⊢
       simpa only [saltedCoOtBadSimLeaf, h0, h1, ↓reduceIte, coOtSimExtractMode, h34.1, h34.2,
         bind_assoc, pure_bind, ← Finset.sum_add_distrib] using
-        stage2_neither_le_sum_diff H
+        eval_le_double_sum_add_of_pr _ _ _ (stage2_neither_le_sum_diff H
           (saltedCoOtKey0Input s a (saltedCoOtSenderMsg g a) out1.recvMsg)
           (saltedCoOtKey1Input s a (saltedCoOtSenderMsg g a) out1.recvMsg)
           ((saltedCoOtKey0Input_ne_key1Input s g out1.recvMsg a).mpr hsq) m0 m1 ((a * a) • g)
           hdiff t (fun ct => B (Sum.inr ⟨s, saltedCoOtSenderMsg g a, out1.state, ct⟩))
-          (fun _ => hB _)
+          (fun _ => hB _))
 
 /-- **Pointwise 5-Mode Square-DH Extraction Bound.** For every oracle `H` and every good
 challenge `(s, a)` with `(a * a) smul g != 0`, the real-vs-simulator bad event probability is
@@ -181,7 +211,7 @@ public theorem badSim_le_five_sq_sqDH [DecidableEq Salt] [AddCommGroup G] [Modul
             exact tsum_eq_zero_iff.mpr fun _ => mul_eq_zero_of_right _
               (tsum_eq_zero_iff.mpr fun _ => mul_eq_zero_of_right _ (by
                 simpa only [run_bind, ProbComp.eval_bind, PMF.bind_apply] using
-                  withLatch_zero_queries_false H _ _ none _ (hB _))))
+                  eval_eq_zero_of_pr _ (withLatch_zero_queries_false H _ _ none _ (hB _)))))
       · rw [(μ1.apply_eq_zero_iff _).mpr hmem, zero_mul]
     | succ t =>
       have hkl := run_coOtKeyLog_eq_map_trace H (B (Sum.inl (s, a • g))) []
