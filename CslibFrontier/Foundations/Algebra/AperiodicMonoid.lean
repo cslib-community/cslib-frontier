@@ -52,25 +52,23 @@ for every `m : M`, there exists `t : ℕ` with `m ^ (t + 1) = m ^ t`
 @[expose] def IsAperiodicMonoid (M : Type*) [Monoid M] : Prop :=
   ∀ m : M, ∃ t : ℕ, m ^ (t + 1) = m ^ t
 
+/-- If the powers at `i` and `i + p` coincide, any multiple of `p` preserves powers at `n ≥ i`. -/
+theorem pow_add_mul_eq_of_pow_add_eq {M : Type*} [Monoid M] {m : M} {i p n : ℕ}
+    (h : m ^ i = m ^ (i + p)) (hn : i ≤ n) (t : ℕ) : m ^ (n + t * p) = m ^ n := by
+  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hn
+  induction t with
+  | zero => rw [Nat.zero_mul, Nat.add_zero]
+  | succ t ih =>
+    rw [Nat.succ_mul, ← Nat.add_assoc, pow_add, ih, ← pow_add,
+      Nat.add_right_comm i r p, pow_add, ← h, ← pow_add]
+
 /-- Once the powers of `m` stabilize at exponent `t` (`m ^ (t + 1) = m ^ t`), every higher power
 `m ^ k` (`t ≤ k`) equals `m ^ t`. -/
 theorem pow_eq_of_pow_succ_eq {M : Type*} [Monoid M] {m : M} {t : ℕ}
     (h : m ^ (t + 1) = m ^ t) : ∀ k : ℕ, t ≤ k → m ^ k = m ^ t := by
   intro k hk
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hk
-  clear hk
-  induction r with
-  | zero => rw [Nat.add_zero]
-  | succ r ih => rw [← Nat.add_assoc, pow_succ, ih, ← pow_succ, h]
-
-/-- If the powers at `i` and `i + p` coincide, any multiple of `p` preserves powers at `n ≥ i`. -/
-theorem pow_add_mul_eq_of_pow_add_eq {M : Type*} [Monoid M] {m : M} {i p n : ℕ}
-    (h : m ^ i = m ^ (i + p)) (hn : i ≤ n) (t : ℕ) : m ^ (n + t * p) = m ^ n := by
-  rw [pow_add] at h
-  have ht := Function.iterate_fixed (f := (· * m ^ p)) h.symm t
-  rw [mul_right_iterate_apply, ← pow_mul, Nat.mul_comm p, ← pow_add] at ht
-  obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le hn
-  rw [Nat.add_right_comm, pow_add, ht, ← pow_add]
+  simpa only [Nat.mul_one] using pow_add_mul_eq_of_pow_add_eq h.symm le_rfl r
 
 /-- Every element of a finite monoid has a positive idempotent power
 (`IsIdempotentElem (b ^ k)`, i.e. `b ^ k * b ^ k = b ^ k`). -/
