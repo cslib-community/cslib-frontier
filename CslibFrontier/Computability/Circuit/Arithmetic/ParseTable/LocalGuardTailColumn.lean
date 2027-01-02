@@ -26,6 +26,7 @@ stages 3–7 over the draws, and plugs the sum into the completed job column
 
 * `tailCodeWith`: the seven stages of the tail.
 * `tailClock`: the fuel of the seven stages.
+* `initialCaller`: the caller data that holds the address of the tail header in register `0`.
 
 ## Main results
 
@@ -75,6 +76,21 @@ entry test within `admT`, `gatherT`, `issueBound`, `tallyT` and `entryT` steps. 
   14 + PackedWords.ticks digits (K * J) + (12 + PackedWords.ticks 1 guardBits +
     (57 + admT + gatherT + issueBound + tallyT + entryT))
 
+/-- The caller data with the address `topPtr` of the tail header in register `0`, zero in every
+other register, and memory `mem`. -/
+@[expose] def initialCaller (rAdm rCartier topPtr : ℕ) (mem : ℕ → ℕ) :
+    Data (qRegs rAdm rCartier) :=
+  ⟨fun j => if j.val = 0 then topPtr else 0, mem⟩
+
+/-- `initialCaller` fits `w` bits when the header address and the memory do. -/
+theorem initialCaller_bounded {w rAdm rCartier topPtr : ℕ} {mem : ℕ → ℕ}
+    (hPtr : Fits w topPtr) (hMem : ∀ j, Fits w (mem j)) :
+    (initialCaller rAdm rCartier topPtr mem).Bounded w :=
+  ⟨fun j => by
+    dsimp only [initialCaller]
+    split_ifs
+    exacts [hPtr, fits_zero w], hMem⟩
+
 /-- All seven stages of `tailCodeWith`, summed over the draws `(cA, cB)`. -/
 private theorem localGuard_tail_sum {M : Type u} [AddCommMonoid M]
     {w rAdm rCartier topPtr cap Kcard admT gatherT issueBound entryT R card fuel : ℕ}
@@ -105,8 +121,8 @@ private theorem localGuard_tail_sum {M : Type u} [AddCommMonoid M]
     (hFitTop : Fits w (topPtr + 11)) (hFitAdmCfg : Fits w (tcfg.admCfgPtr + 13))
     (hFitCAEnd : Fits w (tcfg.cABase + Kcard * tcfg.J))
     (hFitCBEnd : Fits w (tcfg.cBBase + tcfg.guardBits))
-    (hAdmFit0 : ∀ q, Fits w (y0.regs (bankAdm rAdm rCartier q)))
-    (hGathFit0 : ∀ q, Fits w (y0.regs (bankGather rAdm rCartier q)))
+    (hAdmFit0 : ∀ q ∈ admCode.regFlow.inputs, (∀ i, admIn i ≠ q) →
+      Fits w (y0.regs (bankAdm rAdm rCartier q)))
     (hMemFit0 : ∀ t, Fits w (y0.mem t))
     (hBranch : ∀ (cA : Fin (Kcard * tcfg.J) → BitString tcfg.digits)
         (cB : Fin tcfg.guardBits → BitString 1), ∃ (P : Data rCartier → Prop) (law : PMF Bool),
@@ -184,8 +200,8 @@ private theorem localGuard_tail_sum {M : Type u} [AddCommMonoid M]
     ((low _ (by omega)).trans (hTailStored.get 5 (by simp [TailCfg.words])))
     (hAdmStored.frame fun q _ h => low q (by simp [AdmCfg.words] at h; omega))
     hRecsEnd hFitTop hFitAdmCfg
-    (fun q _ => (hKeep (i := bankAdm rAdm rCartier q) (by simp; omega)).symm ▸ hAdmFit0 q)
-    (fun q _ _ => (hKeep (i := bankGather rAdm rCartier q) (by simp; omega)).symm ▸ hGathFit0 q)
+    (fun _ q hin hq =>
+      (hKeep (i := bankAdm rAdm rCartier q) (by simp; omega)).symm ▸ hAdmFit0 q hin hq)
     (hzm ▸ PackedWords.install_fits h1W _ _ cB (PackedWords.install_fits hDigW _ _ cA hMemFit0))
     (fun z' hm hIn => hAdmBr z' (hm.trans hzm) hIn)
     (fun hAd y3 ⟨z', hm, hIn, hRun⟩ h0 h1 => ?_) ht
@@ -238,11 +254,9 @@ theorem completed_local_guard_job_column {ι : Type*} [Fintype ι] [DecidableEq 
       indexWords param (Equiv.refl _) target j)
     (hSeed : ∀ j : Fin (h + 2), x.mem (seedBase + j.val) =
       indexWords param (Equiv.refl _) seed j)
-    (hClock : max (10 * (h + 2) + 3)
-      (PackedWords.ticks w (NativeColumnGuess.words h) +
-        NativeColumnGuessCopy.ticks h (NativeColumnGuessCopy.layout D h src base dest) +
-        tailClock tcfg.digits Kcard tcfg.J tcfg.guardBits admT gatherT issueBound spec.time entryT +
-          2) + 2 ≤ clock)
+    (hClock : columnClock w h (NativeColumnGuessCopy.layout D h src base dest)
+      (tailClock tcfg.digits Kcard tcfg.J tcfg.guardBits admT gatherT issueBound spec.time
+        entryT) ≤ clock)
     (hKJ : tcfg.kTimesJ = Kcard * tcfg.J) (hDigW : tcfg.digits ≤ w)
     (hRecsEnd : tcfg.recsEnd = tcfg.recsBase + 12 * tcfg.J)
     (hTopBelowA : topPtr + 6 ≤ tcfg.cABase) (hAdmBelowA : tcfg.admCfgPtr + 13 ≤ tcfg.cABase)
@@ -335,13 +349,9 @@ theorem completed_local_guard_job_column {ι : Type*} [Fintype ι] [DecidableEq 
     ((hCaller _).trans hx0)
     hTSt hASt hKJ hDigW hRecsEnd hTopBelowA hAdmBelowA hABelowB hFitTop hFitAdmCfg
     hFitCAEnd hFitCBEnd
-    (fun q => by
+    (fun q _ _ => by
       have h := hx.1 ⟨86 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
       rwa [← hCaller, show callerReg rAdm rCartier _ = bankAdm rAdm rCartier q from
-        Fin.ext (by simp [callerReg]; omega)] at h)
-    (fun q => by
-      have h := hx.1 ⟨38 + q.val, by have := q.isLt; dsimp only [qRegs]; omega⟩
-      rwa [← hCaller, show callerReg rAdm rCartier _ = bankGather rAdm rCartier q from
         Fin.ext (by simp [callerReg]; omega)] at h)
     (hPrep.image.fits (PackedWords.install_fits le_rfl x.mem base raw hx.2)) hBr hFuel).trans ?_
   simp only [Finset.smul_sum, smul_ite, smul_zero]

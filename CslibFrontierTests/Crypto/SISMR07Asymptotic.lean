@@ -24,9 +24,13 @@ Non-vacuity and boundary checks across the `module` boundary:
    and an explicit pigeonhole proof that every key `d = ⟨κ, A⟩` admits two distinct `m`-bit
    words with the same `ajtaiWordHash mr07AjtaiParams` digest (so collision resistance is
    non-vacuous).
-2. **Negative witness (`not_worstCaseSIVPHard_dim_one`):** `¬ WorstCaseSIVPHard (fun _ => 1)
-   (fun _ => 1)`, witnessed by the strict-PPT identity program `fun inp => pure inp.basisB`
-   returning the input `1 × 1` integer basis directly as an exact `SIVP_1` solution.
+2. **Negative witnesses:** `not_worstCaseSIVPHard_dim_one` (`¬ WorstCaseSIVPHard (fun _ => 1)
+   (fun _ => 1)`), an alternating-dimension negative witness showing `WorstCaseSIVPHard` is
+   almost-everywhere hardness (`¬ WorstCaseSIVPHard (fun κ => if κ % 2 = 0 then 1 else κ + 1)
+   (fun _ => 1)`, solved on all even `κ` by the identity program `fun inp => pure inp.basisB`),
+   and a boundary refutation showing that dropping `∀ᶠ κ, √(P.m κ) ≤ P.β κ` breaks
+   `CollisionResistantForOn` even when `MR07ParamPolyTime P`, `1 ≤ n`, `64 * n² * m * β² ≤ q²`,
+   and `SISEll2 P` all hold.
 -/
 
 set_option linter.privateModule false
@@ -162,6 +166,43 @@ private example {γ : ℕ → ℝ}
   filter_upwards [eventually_ge_atTop 1] with κ hκ
   simpa [P₀, Nat.ne_of_gt hκ] using mr07AjtaiParams_sqrt_m_le_β κ
 
+/-- Negative witness for `hβ_sqrt`: dropping `∀ᶠ κ, √(P.m κ) ≤ P.β κ` breaks
+`collisionResistantForOn_ajtaiWordHash_of_worstCaseSIVPHard` even when `MR07ParamPolyTime P`,
+`1 ≤ P.n`, `64 * n² * m * β² ≤ q²`, and `SISEll2 P` all hold (`m = 1, q = 1, β = 0 < √1`, so
+`[false]` and `[true]` collide on every key). -/
+private example :
+    let P : SISParams :=
+      { n := fun κ => κ + 1, m := fun _ => 1, q := fun _ => 1, β := fun _ => 0,
+        hq := fun _ => ⟨by decide⟩ }
+    MR07ParamPolyTime P ∧
+      (∀ᶠ κ in atTop, 1 ≤ P.n κ) ∧
+      (∀ᶠ κ in atTop, 64 * (P.n κ) ^ 2 * P.m κ * (P.β κ) ^ 2 ≤ (P.q κ) ^ 2) ∧
+      SISEll2 P ∧
+      ¬ CollisionResistantForOn P.encInput (ajtaiSetup P) (ajtaiWordHash P)
+          (fun _ d s => s.length == P.m d.secParam) := by
+  intro P
+  refine ⟨⟨unary_add' id' (const 1), const 1, const 0, const 1⟩,
+    Eventually.of_forall Nat.succ_pos, Eventually.of_forall fun _ => by simp [P], ?_, ?_⟩
+  · intro S _
+    refine negligible_of_le negligible_zero fun κ =>
+      (sisEll2Advantage_le_sisAdvantage (P.q κ) 0 (S κ)).trans (le_of_eq ?_)
+    have hno (A : Matrix (Fin (P.n κ)) (Fin (P.m κ)) (ZMod (P.q κ))) (z : Fin (P.m κ) → ℤ) :
+        ¬ SIS.IsSolution A 0 z := fun ⟨hne, hle, _⟩ =>
+      hne (funext fun i => abs_nonpos_iff.mp (hle i))
+    simp only [sisExperiment, hno, decide_false, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.bind_const, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      ENNReal.toNNReal_zero]
+  · let F : CollisionFinderFor P.Input := fun _ _ => pure ([false], [true])
+    have hcol (κ : ℕ) (d : P.Input) :
+        isCollisionFor (ajtaiWordHash P)
+          (fun _ d s => s.length == P.m d.secParam) κ d [false] [true] = true :=
+      isCollisionFor_eq_true_iff.mpr ⟨rfl, rfl, by decide, Subsingleton.elim _ _⟩
+    refine not_collisionResistantForOn_of_le_succProbability one_ne_zero F
+      ((ComputableInPolyTime.const ([false], [true])).isPPTOn.congr fun _ => rfl) fun κ => ?_
+    simp only [collisionGameFor, Game.withSetup, collisionExperiment, F, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, hcol, PMF.bind_const, Game.succProbability,
+      PMF.pure_apply_self, ENNReal.toNNReal_one, le_refl]
+
 /-- Explicit pigeonhole collision witness: because `q^n < 2^m` (`mr07AjtaiParams_compresses`),
 every key `d = ⟨κ, A⟩` of `ajtaiWordHash mr07AjtaiParams` has two distinct `m`-bit words with the
 same digest. -/
@@ -241,6 +282,31 @@ private theorem not_worstCaseSIVPHard_dim_one :
     ⟨B, rfl, sivp_one_of_dim_one B hB⟩
   rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply, ite_eq_left hmem, ENNReal.toReal_one]
   norm_num
+
+/-- Negative witness for almost-everywhere hardness: an alternating-dimension family fails
+`WorstCaseSIVPHard` because the strict-PPT identity algorithm `fun inp => pure inp.basisB`
+succeeds on all full-rank bases at every even `κ` (infinitely many `κ`). -/
+private example :
+    ¬ WorstCaseSIVPHard (fun κ => if κ % 2 = 0 then 1 else κ + 1) (fun _ => 1) := by
+  intro hHard
+  have hPPT : IsPPTOn GIVPInput.enc IntTable.enc (fun inp : GIVPInput => pure inp.basisB) := by
+    realize_ppt
+  refine hHard.2 (fun inp => pure inp.basisB) hPPT (frequently_atTop.mpr fun N => ?_)
+  refine ⟨2 * N, by omega, ?_⟩
+  have h1 : ∀ (d : ℕ), d = 1 → ∀ (B : Matrix (Fin d) (Fin d) ℤ) (hB : B.det ≠ 0),
+      (2 / 3 : ℝ) ≤
+        ((ProbComp.eval (pure (RowTable.ofMatrix B))).toOuterMeasure
+          {T | ∃ S : Matrix (Fin d) (Fin d) ℤ, T = RowTable.ofMatrix S ∧
+            SIVP.IsSolution 1 (intLattice B) (intColCast B S hB)}).toReal := by
+    rintro _ rfl B hB
+    have hmem :
+        RowTable.ofMatrix B ∈
+          {T | ∃ S : Matrix (Fin 1) (Fin 1) ℤ, T = RowTable.ofMatrix S ∧
+            SIVP.IsSolution 1 (intLattice B) (intColCast B S hB)} :=
+      ⟨B, rfl, sivp_one_of_dim_one B hB⟩
+    rw [ProbComp.eval_pure, PMF.toOuterMeasure_pure_apply, ite_eq_left hmem, ENNReal.toReal_one]
+    norm_num
+  exact h1 _ (by simp only [Nat.mul_mod_right, ↓reduceIte])
 
 /-! ### 3. `IncGDDBasisInput.enc` & Asymptotic `IncGDD` Instantiation -/
 

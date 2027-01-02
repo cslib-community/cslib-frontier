@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.EdgeDeletion
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FacePotential
-import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-!
 # Extending face-even labels across an edge deletion
@@ -39,16 +38,8 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   let e := lastEdgeDartEquiv G u v
   let f := e.permCongr r.faceNext
   let g := f * swap (some none) none
-  let q := Perm.extendRemoveNone (removeNone g) p false
-  let P := Perm.extendRemoveNone g q false
-  have houter : P (g none) = P none := (Perm.extendRemoveNone_none g q false).symm
-  have hinner : P (g (some none)) = P (some none) :=
-    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false
-  have hold (a : Dart G) : P (some (some a)) = p a := rfl
-  have hnext (a : Dart G) : P (g (some (some a))) = p (r.deleteLastEdge.faceNext a) := by
-    rw [show P (g (some (some a))) = p (removeNone (removeNone g) a) from
-      Perm.extendRemoveNone_extendRemoveNone_apply_some_some g p false false a,
-      r.faceNext_deleteLastEdge]
+  obtain ⟨P, houter, hinner, hretained⟩ :=
+    exists_extend_facePotential hp g r.faceNext_deleteLastEdge
   have hrestore (z : Option (Option (Dart G))) : f z = g (swap (some none) none z) := by
     simp only [g, Perm.coe_mul, Function.comp_apply, swap_apply_self]
   let bit := P (some none) ^^ P none
@@ -74,7 +65,7 @@ theorem exists_faceEven_extension_deleteLastEdge {G : Graph} {u v : ℕ}
   · rw [swap_apply_right, hinner, hyOuter]
     exact Bool.xor_comm _ _
   · rw [swap_apply_left, houter, hyInner]
-  · rw [swap_apply_of_ne_of_ne (by simp) (by simp), hnext, hold, hyOld]
-    exact hp a
+  · rw [swap_apply_of_ne_of_ne (by simp) (by simp), hyOld]
+    exact hretained a
 
 end Cslib.Complexity.Graph.RotationSystem

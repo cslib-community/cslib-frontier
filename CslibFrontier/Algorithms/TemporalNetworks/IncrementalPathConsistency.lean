@@ -32,6 +32,7 @@ the two distances on to the unvisited neighbors of `v`.
 
 * `IncrementalPathConsistency.tag`: one visit (the procedure `Tag` of the source).
 * `IncrementalPathConsistency.propagate`: all visits of an order.
+* `IncrementalPathConsistency.propagateImpl`: array-backed compiler implementation of `propagate`.
 * `IncrementalPathConsistency.tighten`: the algorithm. It returns `none` if the network became
   inconsistent.
 
@@ -49,6 +50,11 @@ For a chordal graph `Γ`, a partially path-consistent `D` and an edge from `a` t
   of `D` with `s b ≤ s a + c`.
 * `IncrementalPathConsistency.exists_isShortestDistanceMatrix_of_tighten_eq_some`: its entries on
   the edges are the shortest distances of the tightened network.
+
+Unconditionally, for any graph `Γ`, weight matrix `D`, and visit order:
+
+* `IncrementalPathConsistency.propagate_eq_propagateImpl`: `propagate` equals `propagateImpl`
+  (registered as `@[csimp]`).
 
 ## Comparison with the source
 
@@ -73,8 +79,7 @@ These results are the correctness part of [PlankenDeWeerdtYorkeSmith2010], Theor
   compared, as in maximum cardinality search. The text of the source says that every vertex is
   visited.
 * **Numbers.** The weights lie in any linearly ordered commutative monoid, instead of the reals. The
-  results on schedules and on the distances of the tightened network assume cancellation. The new
-  bound `c` is finite.
+  results on schedules assume cancellation. The new bound `c` is finite.
 
 ## References
 
@@ -123,6 +128,260 @@ distance from `a` to `a` and the distance from `b` to `b` are known. -/
 @[expose] def propagate (D : V → V → WithTop G) (a b : V) (c : G) : List V → State V G
   | [] => ⟨D, fun v => if v = a then 0 else ⊤, fun v => if v = b then 0 else ⊤⟩
   | v :: vis => tag Γ c vis v (propagate D a b c vis)
+
+/-- Relax distances from `v` (at finite distance `dv`) to vertices `verts[j .. verts.size)` in
+place. -/
+private def relaxInner (Γ : SimpleGraph V) [DecidableRel Γ.Adj] (D : V → V → WithTop G)
+    (verts : Array V) (v : V) (dv : G) (j : Nat)
+    (dist : { a : Array (WithTop G) // a.size = verts.size }) :
+    { a : Array (WithTop G) // a.size = verts.size } :=
+  if hj : j < verts.size then
+    let u := verts[j]
+    let hj' : j < dist.val.size := Nat.lt_of_lt_of_eq hj dist.property.symm
+    let dist' : { a : Array (WithTop G) // a.size = verts.size } :=
+      if Γ.Adj u v then
+        match D u v with
+        | (w : G) =>
+          ⟨dist.val.set j (min dist.val[j] ((w + dv : G) : WithTop G)),
+            by rw [Array.size_set, dist.property]⟩
+        | ⊤ => dist
+      else dist
+    relaxInner Γ D verts v dv (j + 1) dist'
+  else dist
+termination_by verts.size - j
+
+/-- Visit `verts[k .. verts.size)` in order, updating `dist` for later vertices. -/
+private def relaxOuter (Γ : SimpleGraph V) [DecidableRel Γ.Adj] (D : V → V → WithTop G)
+    (verts : Array V) (k : Nat) (dist : { a : Array (WithTop G) // a.size = verts.size }) :
+    { a : Array (WithTop G) // a.size = verts.size } :=
+  if hk : k < verts.size then
+    let dist' := match dist.val[k]'(Nat.lt_of_lt_of_eq hk dist.property.symm) with
+      | (dv : G) => relaxInner Γ D verts verts[k] dv (k + 1) dist
+      | ⊤ => dist
+    relaxOuter Γ D verts (k + 1) dist'
+  else dist
+termination_by verts.size - k
+
+/-- Compute the materialized distance table for `verts` starting from `src`. -/
+private def relaxDist (Γ : SimpleGraph V) [DecidableRel Γ.Adj] (D : V → V → WithTop G)
+    (src : V) (verts : Array V) : { a : Array (WithTop G) // a.size = verts.size } :=
+  relaxOuter Γ D verts 0 ⟨verts.map fun v => if v = src then 0 else ⊤, Array.size_map⟩
+
+/-- Fold distances from `u ∉ verts` across `verts[k .. verts.size)` against `dist`. -/
+private def queryOutside (Γ : SimpleGraph V) [DecidableRel Γ.Adj] (D : V → V → WithTop G)
+    (verts : Array V) (dist : { a : Array (WithTop G) // a.size = verts.size })
+    (u : V) (k : Nat) (acc : WithTop G) : WithTop G :=
+  if hk : k < verts.size then
+    let acc' :=
+      if Γ.Adj u verts[k] then
+        match dist.val[k]'(Nat.lt_of_lt_of_eq hk dist.property.symm) with
+        | (dv : G) =>
+          match D u verts[k] with
+          | (w : G) => min acc ((w + dv : G) : WithTop G)
+          | ⊤ => acc
+        | ⊤ => acc
+      else acc
+    queryOutside Γ D verts dist u (k + 1) acc'
+  else acc
+termination_by verts.size - k
+
+/-- Query the distance at `u`, reading `dist` directly if `u ∈ verts` or folding once over
+`verts` otherwise. -/
+private def queryDist (Γ : SimpleGraph V) [DecidableRel Γ.Adj] (D : V → V → WithTop G) (src : V)
+    (verts : Array V) (dist : { a : Array (WithTop G) // a.size = verts.size })
+    (u : V) : WithTop G :=
+  match verts.finIdxOf? u with
+  | some i => dist.val[i.val]'(Nat.lt_of_lt_of_eq i.isLt dist.property.symm)
+  | none => queryOutside Γ D verts dist u 0 (if u = src then 0 else ⊤)
+
+variable (Γ) in
+/-- Array-backed compiler implementation of `propagate`. Deduplicates the reversed visit order into
+`verts` of size `U`, computes the length-`U` distance tables `toA` and `fromB` in place, and
+answers queries from those materialized tables without nesting closures. -/
+def propagateImpl (D : V → V → WithTop G) (a b : V) (c : G) (order : List V) : State V G :=
+  let verts := order.reverse.eraseDups.toArray
+  let toAArr := relaxDist Γ D a verts
+  let fromBArr := relaxDist Γ (fun u v => D v u) b verts
+  { weight := fun i j =>
+      if Γ.Adj i j then
+        match verts.finIdxOf? i, verts.finIdxOf? j with
+        | some ii, some jj =>
+          let ai := toAArr.val[ii.val]'(Nat.lt_of_lt_of_eq ii.isLt toAArr.property.symm)
+          let bj := fromBArr.val[jj.val]'(Nat.lt_of_lt_of_eq jj.isLt fromBArr.property.symm)
+          min (D i j) (ai + c + bj)
+        | _, _ => D i j
+      else D i j
+    toA := queryDist Γ D a verts toAArr
+    fromB := queryDist Γ (fun u v => D v u) b verts fromBArr }
+
+/-- Unconditional closed form for the weights produced by `propagate`. -/
+private theorem propagate_weight_eq (D : V → V → WithTop G) (a b : V) (c : G) :
+    ∀ (order : List V) (i j : V), (propagate Γ D a b c order).weight i j =
+      if Γ.Adj i j ∧ i ∈ order ∧ j ∈ order then
+        min (D i j)
+          ((propagate Γ D a b c order).toA i + c + (propagate Γ D a b c order).fromB j)
+      else D i j
+  | [], i, j => by simp [propagate]
+  | v :: vis, i, j => by
+    by_cases hij : Γ.Adj i j
+    · simp only [propagate, tag, propagate_weight_eq D a b c vis i j, hij, true_and, List.mem_cons]
+      by_cases hi : i ∈ vis <;> by_cases hj : j ∈ vis <;>
+        rcases eq_or_ne v i with rfl | hiv <;> rcases eq_or_ne v j with rfl | hjv <;>
+        simp_all [Ne.symm]
+    · simp [propagate, tag, propagate_weight_eq D a b c vis i j, hij]
+
+/-- `fromB` agrees with `toA` on the transposed matrix with `a` and `b` swapped. -/
+private theorem propagate_fromB_eq_toA (D : V → V → WithTop G) (a b : V) (c : G) :
+    ∀ order : List V, (propagate Γ D a b c order).fromB =
+      (propagate Γ (fun u v => D v u) b a c order).toA
+  | [] => rfl
+  | v :: vis => funext fun u => by
+    by_cases h : Γ.Adj u v ∧ u ∉ vis <;>
+      simp [propagate, tag, h, propagate_weight_eq, propagate_fromB_eq_toA D a b c vis, add_comm]
+
+/-- Once `v` is visited, its `toA` value does not change at `v` or on any later visit. -/
+private theorem propagate_toA_append_cons (D : V → V → WithTop G) (a b : V) (c : G) {v : V} :
+    ∀ (P L : List V),
+      (propagate Γ D a b c (P ++ v :: L)).toA v = (propagate Γ D a b c L).toA v
+  | [], _ => by simp [propagate, tag]
+  | _ :: P, L => by simp [propagate, tag, propagate_toA_append_cons D a b c P L]
+
+/-- Any unvisited neighbor of a visited vertex `v` already has `toA` at most `D u v + toA v`. -/
+private theorem propagate_toA_le_of_mem {D : V → V → WithTop G} {a b : V} {c : G}
+    {u v : V} (huv : Γ.Adj u v) : ∀ {vis : List V}, v ∈ vis → u ∉ vis →
+      (propagate Γ D a b c vis).toA u ≤ D u v + (propagate Γ D a b c vis).toA v
+  | _ :: vis, hv, hu => by
+    simp only [List.mem_cons, not_or] at hv hu
+    rcases hv with rfl | hv
+    · simp [propagate, tag, huv, hu.2, propagate_weight_eq]
+    · simp only [propagate, tag, hv, not_true_eq_false, and_false, ↓reduceIte]
+      exact (by split_ifs <;> simp : _ ≤ _).trans (propagate_toA_le_of_mem huv hv hu.2)
+
+/-- Duplicate visits in `order` do not change `toA`. -/
+private theorem propagate_toA_eraseDups {D : V → V → WithTop G} {a b : V} {c : G} :
+    ∀ order : List V, (propagate Γ D a b c order).toA =
+      (propagate Γ D a b c order.reverse.eraseDups.reverse).toA
+  | [] => rfl
+  | v :: vis => funext fun u => by
+    by_cases hv : v ∈ vis
+    · rw [show (v :: vis).reverse.eraseDups.reverse = vis.reverse.eraseDups.reverse by
+        simp [List.eraseDups_append, List.removeAll, hv], ← propagate_toA_eraseDups vis]
+      by_cases h : Γ.Adj u v ∧ u ∉ vis
+      · simp [propagate, tag, h, propagate_weight_eq, propagate_toA_le_of_mem h.1 hv h.2]
+      · simp [propagate, tag, h]
+    · simp [List.eraseDups_append, List.removeAll, List.eraseDups_cons, hv, propagate, tag,
+        propagate_weight_eq, propagate_toA_eraseDups vis]
+
+omit [DecidableEq V] [DecidableRel Γ.Adj] [AddCommMonoid G] [LinearOrder G] in
+/-- Taking one more vertex of `verts` and reversing prepends `verts[k]`. -/
+private theorem take_succ_reverse {verts : Array V} {k : Nat} (hk : k < verts.size) :
+    (verts.toList.take (k + 1)).reverse = verts[k] :: (verts.toList.take k).reverse := by
+  simp [List.take_succ_eq_append_getElem (l := verts.toList) hk]
+
+omit [DecidableEq V] in
+/-- Pointwise specification of `relaxInner`. -/
+private theorem getElem_relaxInner (D : V → V → WithTop G) (verts : Array V)
+    (v : V) (dv : G) (j : Nat)
+    (dist : { a : Array (WithTop G) // a.size = verts.size }) (i : Nat) (hi : i < verts.size) :
+    (relaxInner Γ D verts v dv j dist).val[i]'(Nat.lt_of_lt_of_eq hi
+        (relaxInner Γ D verts v dv j dist).property.symm) =
+      if j ≤ i ∧ Γ.Adj verts[i] v then
+        min (dist.val[i]'(Nat.lt_of_lt_of_eq hi dist.property.symm)) (D verts[i] v + dv)
+      else dist.val[i]'(Nat.lt_of_lt_of_eq hi dist.property.symm) := by
+  unfold relaxInner
+  split_ifs with hj
+  · rw [getElem_relaxInner D verts v dv (j + 1) _ i hi]
+    rcases eq_or_ne j i with rfl | hij <;> cases hw : D verts[j] v <;>
+      split_ifs <;> simp_all [Array.getElem_set, lt_iff_le_and_ne, WithTop.coe_add]
+  · simp [Nat.not_le.mpr (Nat.lt_of_lt_of_le hi (Nat.not_lt.mp hj))]
+termination_by verts.size - j
+
+/-- Loop invariant of `relaxOuter`: after visiting `verts[0 .. verts.size)`, every entry matches
+`(propagate ... verts.toList.reverse).toA`. -/
+private theorem getElem_relaxOuter (D : V → V → WithTop G) (a b : V) (c : G)
+    (verts : Array V) (hnd : verts.toList.Nodup) (k : Nat)
+    (dist : { a : Array (WithTop G) // a.size = verts.size })
+    (hdist : ∀ (i : Nat) (hi : i < verts.size),
+      dist.val[i]'(Nat.lt_of_lt_of_eq hi dist.property.symm) =
+        (propagate Γ D a b c (verts.toList.take k).reverse).toA verts[i])
+    (i : Nat) (hi : i < verts.size) :
+    (relaxOuter Γ D verts k dist).val[i]'(Nat.lt_of_lt_of_eq hi
+        (relaxOuter Γ D verts k dist).property.symm) =
+      (propagate Γ D a b c verts.toList.reverse).toA verts[i] := by
+  unfold relaxOuter
+  split_ifs with hk
+  · refine getElem_relaxOuter D a b c verts hnd (k + 1) _ (fun m hm => ?_) i hi
+    simp only [take_succ_reverse hk, propagate, tag]
+    cases hdv : dist.val[k]'(Nat.lt_of_lt_of_eq hk dist.property.symm) with
+    | top => simp [hdist m hm, (hdist k hk).symm.trans hdv]
+    | coe dv =>
+      have hmem : verts[m] ∈ verts.toList.take k ↔ m < k := by
+        simp [List.mem_take_iff_getElem, ← Array.getElem_toList, hnd.getElem_inj_iff, hm]
+      simp only [getElem_relaxInner (hi := hm), hdist m hm, (hdist k hk).symm.trans hdv]
+      rcases lt_trichotomy k m with hkm | rfl | hmk
+      · simp [Nat.succ_le_of_lt hkm, hmem, hkm.not_gt, propagate_weight_eq]
+      · simp
+      · simp [Nat.not_le.mpr (Nat.lt_succ_of_lt hmk), hmem.mpr hmk]
+  · simpa [List.take_of_length_le (Nat.not_lt.mp hk)] using hdist i hi
+termination_by verts.size - k
+
+/-- `queryOutside` reproduces `(propagate ... verts.toList.reverse).toA u` for `u ∉ verts`. -/
+private theorem queryOutside_eq (D : V → V → WithTop G) (a b : V) (c : G)
+    (verts : Array V) (dist : { a : Array (WithTop G) // a.size = verts.size })
+    (hdist : ∀ (i : Nat) (hi : i < verts.size),
+      dist.val[i]'(Nat.lt_of_lt_of_eq hi dist.property.symm) =
+        (propagate Γ D a b c verts.toList.reverse).toA verts[i])
+    {u : V} (hu : u ∉ verts) (k : Nat) :
+    queryOutside Γ D verts dist u k
+      ((propagate Γ D a b c (verts.toList.take k).reverse).toA u) =
+      (propagate Γ D a b c verts.toList.reverse).toA u := by
+  by_cases hk : k < verts.size
+  · rw [queryOutside, dite_eq_left hk]
+    have hkv := hdist k hk
+    rw [← List.take_append_drop (k + 1) verts.toList, List.reverse_append, take_succ_reverse hk,
+      propagate_toA_append_cons] at hkv
+    convert queryOutside_eq D a b c verts dist hdist hu (k + 1) using 2
+    cases hdv : dist.val[k]'(Nat.lt_of_lt_of_eq hk dist.property.symm) <;>
+      cases hw : D u verts[k] <;>
+      simp [take_succ_reverse hk, propagate, tag, ← hkv, hdv, hw, propagate_weight_eq,
+        WithTop.coe_add, mt (Array.mem_def.mpr ∘ List.mem_of_mem_take) hu]
+  · simp [queryOutside, hk, List.take_of_length_le (Nat.not_lt.mp hk)]
+termination_by verts.size - k
+
+/-- `queryDist` on `relaxDist` agrees pointwise with `(propagate ... order).toA`. -/
+private theorem queryDist_eq (D : V → V → WithTop G) (a b : V) (c : G) (order : List V) (u : V) :
+    queryDist Γ D a order.reverse.eraseDups.toArray
+      (relaxDist Γ D a order.reverse.eraseDups.toArray) u =
+      (propagate Γ D a b c order).toA u := by
+  let verts := order.reverse.eraseDups.toArray
+  rw [propagate_toA_eraseDups, queryDist, relaxDist]
+  have hdist := getElem_relaxOuter (Γ := Γ) D a b c verts List.nodup_eraseDups 0
+    ⟨verts.map fun v => if v = a then 0 else ⊤, Array.size_map⟩ fun i hi => by simp [propagate]
+  cases h : verts.finIdxOf? u with
+  | some i => exact (hdist i.val i.isLt).trans (congrArg _ (Array.finIdxOf?_eq_some_iff.mp h).1)
+  | none => exact queryOutside_eq D a b c verts _ hdist (Array.finIdxOf?_eq_none_iff.mp h) 0
+
+/-- `propagate` agrees unconditionally with its array-backed compiler implementation
+`propagateImpl`. -/
+@[csimp] theorem propagate_eq_propagateImpl : @propagate = @propagateImpl := by
+  funext V G _ Γ _ _ _ D a b c order
+  have hA := funext (queryDist_eq (Γ := Γ) D a b c order)
+  have hB := (funext (queryDist_eq (Γ := Γ) (fun u v => D v u) b a c order)).trans
+    (propagate_fromB_eq_toA D a b c order).symm
+  refine (State.mk.injEq ..).mpr ⟨funext fun i => funext fun j => ?_, hA.symm, hB.symm⟩
+  simp only [propagate_weight_eq]
+  set verts := order.reverse.eraseDups.toArray
+  have hmem {x : V} : x ∈ verts ↔ x ∈ order := by simp [verts]
+  by_cases hij : Γ.Adj i j
+  · cases hi : verts.finIdxOf? i with
+    | none => simp [hij, hmem.not.mp (Array.finIdxOf?_eq_none_iff.mp hi)]
+    | some ii => cases hj : verts.finIdxOf? j with
+      | none => simp [hij, hmem.not.mp (Array.finIdxOf?_eq_none_iff.mp hj)]
+      | some jj =>
+        simp only [hij, ← hA, ← hB, queryDist, hi, hj, and_self, ↓reduceIte, verts,
+          hmem.mp ((Array.finIdxOf?_eq_some_iff.mp hi).1 ▸ Array.getElem_mem ii.isLt),
+          hmem.mp ((Array.finIdxOf?_eq_some_iff.mp hj).1 ▸ Array.getElem_mem jj.isLt)]
+  · simp [hij]
 
 variable (Γ) in
 /-- **Incremental partial path consistency**: tighten the bound of `D` from `a` to `b` to `c`, where
@@ -377,30 +636,6 @@ theorem tighten_eq_some {vs : List V} (hΓ : IsChordal Γ) (hD : IsPartiallyPath
     (hT ▸ hmem) (hT ▸ List.suffix_rfl)]
   simp only [hmem, and_true]
 
-omit [DecidableEq V] in
-/-- The distances after tightening one arc. -/
-private theorem isDistanceMatrix_min (hd : IsDistanceMatrix d) (hc : 0 ≤ c + d b a) :
-    IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) := by
-  have hback (k : V) : (0 : WithTop G) ≤ d k a + c + d b k :=
-    calc (0 : WithTop G) ≤ c + (d b k + d k a) := hc.trans (add_le_add_right (hd.tri b a k) _)
-      _ = _ := by abel
-  refine ⟨fun i => by simpa [hd.self] using hback i, fun i j k => ?_⟩
-  have h₁ : d i a + c + d b j ≤ d i k + (d k a + c + d b j) :=
-    calc _ ≤ d i k + d k a + c + d b j :=
-          add_le_add_left (add_le_add_left (hd.tri i a k) _) _
-      _ = _ := by simp only [add_assoc]
-  have h₂ : d i a + c + d b j ≤ d i a + c + d b k + d k j :=
-    (add_le_add_right (hd.tri b j k) _).trans_eq (add_assoc _ _ _).symm
-  rcases min_choice (d i k) (d i a + c + d b k) with h | h <;>
-    rcases min_choice (d k j) (d k a + c + d b j) with h' | h' <;> rw [h, h']
-  · exact (min_le_left _ _).trans (hd.tri i j k)
-  · exact (min_le_right _ _).trans h₁
-  · exact (min_le_right _ _).trans h₂
-  · refine (min_le_right _ _).trans ?_
-    calc d i a + c + d b j ≤ (d k a + c + d b k) + (d i a + c + d b j) :=
-          le_add_of_nonneg_left (hback k)
-      _ = _ := by abel
-
 variable {vs : List V} {D' : V → V → WithTop G}
 
 /-- The output is partially path-consistent. It lies below the tightened network, and every distance
@@ -415,26 +650,21 @@ private theorem tighten_spec (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsisten
   have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
   rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
   have hw (i j : V) := (congrFun₂ h i j).symm
-  have hd' := isDistanceMatrix_min hd.toIsDistanceMatrix (hdD b a hab.symm ▸ hc)
+  have hd' := hd.tightenArc (hdD b a hab.symm ▸ hc)
   have hw' {i j : V} (hij : Γ.Adj i j) : D' i j = min (d i j) (d i a + c + d b j) := by
     rw [hw, ite_eq_left hij, hdD i j hij]
   refine ⟨isPartiallyPathConsistent_of_isDistanceMatrix (fun i => by simp [hw, hD.self])
-    (fun i j hij hadj => by simp [hw, hadj, hD.eq_top i j hij]) hd' fun i j hij => (hw' hij).symm,
+    (fun i j hij hadj => by simp [hw, hadj, hD.eq_top i j hij]) hd'.toIsDistanceMatrix
+    fun i j hij => (hw' hij).symm,
     le_tightenArc_iff.mpr ⟨fun i j => ?_, ?_⟩, fun e he hle i j => ?_⟩
   · rw [hw]
     split_ifs
     exacts [min_le_left _ _, le_rfl]
   · simpa [hd.self] using (hw' hab).trans_le (min_le_right _ _)
-  · obtain ⟨heD, hec⟩ := le_tightenArc_iff.mp hle
-    have hed := he.le_of_isRealizedByWalks heD hd.walk
-    rw [hw]
-    split_ifs
-    · refine le_min (heD i j) ?_
-      calc e i j ≤ e i a + (e a b + e b j) :=
-            (he.tri i j a).trans (add_le_add_right (he.tri a j b) _)
-        _ ≤ d i a + (c + d b j) := add_le_add (hed i a) (add_le_add hec (hed b j))
-        _ = _ := (add_assoc _ _ _).symm
-    · exact heD i j
+  · rw [hw]
+    split_ifs with hij
+    · exact hdD i j hij ▸ he.le_of_isRealizedByWalks hle hd'.walk i j
+    · exact (hle i j).trans (tightenArc_le ..)
 
 /-- **Partial path consistency is restored** (compare [PlankenDeWeerdtYorkeSmith2010], Theorem 3).
 -/
@@ -442,6 +672,19 @@ theorem isPartiallyPathConsistent_of_tighten_eq_some (hΓ : IsChordal Γ)
     (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
     (h : tighten Γ vs D a b c = some D') : IsPartiallyPathConsistent Γ D' :=
   (tighten_spec hΓ hD hab hvs h).1
+
+/-- **The output holds the shortest distances of the tightened network**, on the edges. -/
+theorem exists_isShortestDistanceMatrix_of_tighten_eq_some (hΓ : IsChordal Γ)
+    (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
+    (h : tighten Γ vs D a b c = some D') :
+    ∃ e, IsShortestDistanceMatrix (tightenArc D a b (c : WithTop G)) e ∧
+      ∀ i j, Γ.Adj i j → e i j = D' i j := by
+  have := Finite.of_finite_univ (vs.finite_toSet.subset fun v _ => hvs v)
+  obtain ⟨d, hd, hdD⟩ := hD.exists_isShortestDistanceMatrix hΓ
+  have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
+  rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
+  exact ⟨_, hd.tightenArc (hdD b a hab.symm ▸ hc), fun i j hij => by
+    simp [← h, hij, hdD i j hij]⟩
 
 end Ordered
 
@@ -493,24 +736,6 @@ theorem tighten_eq_none_iff (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsistent
       (tighten_spec hΓ hD hab hvs hD').1.exists_isShortestDistanceMatrix hΓ
     obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d', hd'⟩
     exact h ⟨s, (isFeasiblePotential_iff_of_tighten_eq_some hΓ hD hab hvs hD').mp hs⟩
-
-/-- **The output holds the shortest distances of the tightened network**, on the edges. -/
-theorem exists_isShortestDistanceMatrix_of_tighten_eq_some (hΓ : IsChordal Γ)
-    (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
-    (h : tighten Γ vs D a b c = some D') :
-    ∃ e, IsShortestDistanceMatrix (tightenArc D a b (c : WithTop G)) e ∧
-      ∀ i j, Γ.Adj i j → e i j = D' i j := by
-  have := Finite.of_finite_univ (vs.finite_toSet.subset fun v _ => hvs v)
-  obtain ⟨hD', hle, hgreat⟩ := tighten_spec hΓ hD hab hvs h
-  obtain ⟨d', hd', hdD'⟩ := hD'.exists_isShortestDistanceMatrix hΓ
-  obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d', hd'⟩
-  obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨s,
-    isFeasiblePotential_tightenArc_iff.mpr
-      ((isFeasiblePotential_iff_of_tighten_eq_some hΓ hD hab hvs h).mp hs)⟩
-  refine ⟨e, he, fun i j hij => le_antisymm (hgreat e he.toIsDistanceMatrix he.le i j) ?_⟩
-  rw [← hdD' i j hij]
-  exact hd'.toIsDistanceMatrix.le_of_isRealizedByWalks (fun i j => (hd'.le i j).trans (hle i j))
-    he.walk i j
 
 /-! ### Examples -/
 

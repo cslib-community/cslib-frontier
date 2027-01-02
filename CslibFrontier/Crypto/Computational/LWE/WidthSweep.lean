@@ -32,11 +32,15 @@ import Mathlib.Tactic.Ring
 /-!
 # Unknown-Width Search-LWE Sweep on Fine-Grid Torus Samples
 
-Independent, unregistered rule-2 intermediate step toward `#23186` (after [Regev2009]),
-formalizing a full `[0, α²]` unknown-width search-LWE sweep on the discrete fine-grid torus sample
-space `(Fin n → ZMod q) × ZMod (q * 2 ^ g)` of `CslibFrontier.Crypto.Computational.LWE.TorusGrid`.
-This module is **not** registered in `CslibFrontierResults/` and claims no exact theorem-level
-correspondence with [Regev2009].
+Formalizes Regev's Lemma 3.7 unknown-width search-LWE sweep ([Regev2009], §3.2.1, p. 21, with
+Claim 2.2, p. 14, in the May 2, 2009 author PDF) across `[0, α²]` on the discrete fine-grid torus
+sample space `(Fin n → ZMod q) × ZMod (q * 2 ^ g)` of
+`CslibFrontier.Crypto.Computational.LWE.TorusGrid`. The main fine-grid and discretized endpoints
+(`isPPTOn_sweepWidthTorusLWESolver`, `succProb_sweepWidthTorusLWESolver_exp_ge`, and
+`succProb_sweepWidthTorusLWESolver_discretize_exp_ge`) are registered in
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-unknown-width-sweep`); the word-level `PrimeLWE.searchGame` wrapper remains an
+unregistered companion helper.
 
 Given a classical uniform strict-PPT single-width `√alphaSq`, `(p : ℝ)⁻¹`-success uniform-secret
 search-LWE solver `W` (on fine-grid torus, rounded-Gaussian, or word-level `PrimeLWE.searchGame`
@@ -91,11 +95,12 @@ for every unknown width `0 ≤ β ≤ √alphaSq`.
 
 ## References
 
-Cited only as general background (internal section, theorem, and page locators were not separately
-audited against the primary PDFs and are omitted):
-
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): §2 (p. 13, finite-precision
+  real approximation; Claim 2.2, p. 14; Eq. (8), p. 15), Lemma 3.6 (pp. 20-21), Lemma 3.7 (p. 21),
+  and Lemma 4.3 (p. 31).
 -/
 
 public section
@@ -155,11 +160,11 @@ private noncomputable def sweepTrial (n q g width noisePrec : ℕ) (gammaSq : �
   addTorusGridNoiseSamples q g gammaSq inp.gridBits inp.tail inp.prec inp.maxTrials block >>=
     rerandomizeTorusLWESolver n q g width W
 
-/-- Strict-PPT unknown-width search-LWE solver on fine-grid torus samples (unregistered rule-2
-intermediate step toward `#23186`, after [Regev2009]): sweeps `j = 0, ..., gridSteps` across
-squared added noise `j * alphaSq / gridSteps` (reusing `trials` disjoint `m`-sample blocks,
-short-circuiting `j = 0` without calling `sampleZ`) and returns the first flattened candidate
-passing `verifyTorusLWECheck`. -/
+/-- Strict-PPT unknown-width search-LWE solver on fine-grid torus samples ([Regev2009], Lemma 3.7,
+p. 21, in the May 2, 2009 author PDF): sweeps `j = 0, ..., gridSteps` across squared added noise
+`j * alphaSq / gridSteps` (reusing `trials` disjoint `m`-sample blocks, short-circuiting `j = 0`
+without calling `sampleZ`) and returns the first flattened candidate passing
+`verifyTorusLWECheck`. -/
 noncomputable def sweepWidthTorusLWESolver
     (n q g m width prec trials gridSteps noisePrec : ℕ) (alphaSq : ℚ)
     (W : List (List ℕ × ℕ) → ProbComp (List ℤ))
@@ -563,9 +568,8 @@ private theorem succProb_sweepTrial_exists {n m q g p : ℕ} [NeZero q] (hp : 0 
     linarith
 
 /-- Amplified unknown-width recovery from any `(7 / 8) * p⁻¹`-success fine-grid torus solver `W`
-at single width `√alphaSq` (unregistered rule-2 intermediate step toward `#23186`, after
-[Regev2009]): recovers every fixed secret `s` with probability at least `1 - (1 / 2) ^ t` for
-every unknown width `0 ≤ β ≤ √alphaSq`. -/
+at single width `√alphaSq` ([Regev2009], Lemma 3.7, p. 21): recovers every fixed secret `s` with
+probability at least `1 - (1 / 2) ^ t` for every unknown width `0 ≤ β ≤ √alphaSq`. -/
 theorem succProb_sweepWidthTorusLWESolver_of_seven_eighths {n m q g prec p t : ℕ}
     [NeZero q] (hp : 0 < p) (s : Fin n → ZMod q) {alphaSq : ℚ} (halphaSq : 0 < alphaSq)
     (halphaSq1 : alphaSq ≤ 1) (hg : sweepGridDepth m p alphaSq ≤ g) (hprec : 10 ≤ prec)
@@ -620,9 +624,9 @@ theorem succProb_sweepWidthTorusLWESolver_of_seven_eighths {n m q g prec p t : �
     rw [eq_sub_of_add_eq (toOuterMeasure_toReal_add_compl _ ev)] at hjStar
     exact pow_le_pow_left₀ ENNReal.toReal_nonneg (by linarith [hjStar]) _
 
-/-- Discretization at fine-grid depth `g ≥ sweepGridDepth m p alphaSq` (unregistered rule-2
-intermediate step toward `#23186`, after [Regev2009]): converts a `p⁻¹`-success rounded-Gaussian
-solver into a `(7 / 8) * p⁻¹`-success fine-grid torus solver. -/
+/-- Discretization at fine-grid depth `g ≥ sweepGridDepth m p alphaSq` ([Regev2009], Lemma 4.3,
+p. 31): converts a `p⁻¹`-success rounded-Gaussian solver into a `(7 / 8) * p⁻¹`-success fine-grid
+torus solver. -/
 theorem succProb_discretizeTorusSolver_sweepGridDepth_ge {n m q g p : ℕ} [NeZero q] (hp : 0 < p)
     {alphaSq : ℚ} (halphaSq : 0 < alphaSq) (hg : sweepGridDepth m p alphaSq ≤ g)
     (W : List (List ℕ × ℕ) → ProbComp (List ℤ))
@@ -648,10 +652,10 @@ theorem succProb_discretizeTorusSolver_sweepGridDepth_ge {n m q g p : ℕ} [NeZe
     ring
   linarith
 
-/-- **Unknown-width search-LWE recovery on fine-grid torus samples** (unregistered rule-2
-intermediate step toward `#23186`, after [Regev2009], with classical strict-PPT solver `W` on
-discrete fine-grid `ZMod (q * 2 ^ g)` samples): recovers every fixed secret `s` with probability at
-least `1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq` from a single-width `√alphaSq`,
+/-- **Regev Lemma 3.7 unknown-width search-LWE recovery on fine-grid torus samples** ([Regev2009],
+May 2, 2009 author PDF, §3.2.1 Lemma 3.7, p. 21, with classical strict-PPT solver `W` on discrete
+fine-grid `ZMod (q * 2 ^ g)` samples): recovers every fixed secret `s` with probability at least
+`1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq` from a single-width `√alphaSq`,
 `(p : ℝ)⁻¹`-success solver `W`. -/
 theorem succProb_sweepWidthTorusLWESolver_exp_ge {n m q g prec p t : ℕ} [NeZero q]
     (hp : 0 < p) (s : Fin n → ZMod q) {alphaSq : ℚ} (halphaSq : 0 < alphaSq)
@@ -674,10 +678,10 @@ theorem succProb_sweepWidthTorusLWESolver_exp_ge {n m q g prec p t : ℕ} [NeZer
   succProb_sweepWidthTorusLWESolver_of_seven_eighths hp s halphaSq halphaSq1 hg hprec hβ0 hβ W <|
     (mul_le_of_le_one_left (inv_nonneg.mpr (Nat.cast_nonneg p)) (by norm_num)).trans hW
 
-/-- **Unknown-width recovery from a single-width rounded-Gaussian solver `W`** (unregistered rule-2
-intermediate step toward `#23186`, after [Regev2009], with classical strict-PPT solver `W` on
-discrete `roundedGaussian` samples): recovers every fixed secret `s` with probability at least
-`1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq`. -/
+/-- **Regev Lemma 3.7 + Lemma 4.3 unknown-width recovery from a rounded-Gaussian solver `W`**
+([Regev2009], May 2, 2009 author PDF, Lemma 3.7 p. 21 and Lemma 4.3 p. 31, with classical
+strict-PPT solver `W` on discrete `roundedGaussian` samples): recovers every fixed secret `s` with
+probability at least `1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq`. -/
 theorem succProb_sweepWidthTorusLWESolver_discretize_exp_ge {n m q g prec p t : ℕ} [NeZero q]
     (hp : 0 < p) (s : Fin n → ZMod q) {alphaSq : ℚ} (halphaSq : 0 < alphaSq)
     (halphaSq1 : alphaSq ≤ 1) (hg : sweepGridDepth m p alphaSq ≤ g) (hprec : 10 ≤ prec)
@@ -701,10 +705,10 @@ theorem succProb_sweepWidthTorusLWESolver_discretize_exp_ge {n m q g prec p t : 
     (discretizeTorusSolver q g W)
     (succProb_discretizeTorusSolver_sweepGridDepth_ge hp halphaSq hg W hW)
 
-/-- **Unknown-width recovery from a word-level `PrimeLWE.searchGame` solver `W`** (unregistered
-rule-2 intermediate step toward `#23186`, after [Regev2009], with classical strict-PPT solver `W`
-on discrete `roundedGaussian` samples): recovers every fixed secret `s` with probability at least
-`1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq`. -/
+/-- Unknown-width recovery helper from a word-level `PrimeLWE.searchGame` solver `W` (unregistered
+companion helper after [Regev2009], Lemma 3.7 p. 21 and Lemma 4.3 p. 31, with classical strict-PPT
+solver `W` on discrete `roundedGaussian` samples): recovers every fixed secret `s` with probability
+at least `1 - (1 / 2) ^ t` for all unknown widths `0 ≤ β ≤ √alphaSq`. -/
 theorem succProb_sweepWidthTorusLWESolver_primeSearchGame_exp_ge {n m q g prec p t : ℕ}
     [Fact (Nat.Prime q)] (hp : 0 < p) (s : Fin n → ZMod q) {alphaSq : ℚ} (halphaSq : 0 < alphaSq)
     (halphaSq1 : alphaSq ≤ 1) (hg : sweepGridDepth m p alphaSq ≤ g) (hprec : 10 ≤ prec)

@@ -42,6 +42,8 @@ operation unfolds to a fixed arithmetic expression over the field matching the c
 * `Cslib.LinearAlgebra.vecMulSolveMatrix`: augmented matrix whose kernel encodes
   `x₀ • b + w ᵥ* M = 0`.
 * `Cslib.LinearAlgebra.vecMulSolve`: straight-line solver for `w ᵥ* M = b`.
+* `Cslib.LinearAlgebra.kernelVecAtVec`, `Cslib.LinearAlgebra.vecMulSolveVec`: `@[noinline]`
+  materialized `Vector` builders backing `kernelVecAt` and `vecMulSolve` via `kernelBasisVec`.
 
 ## Main results
 
@@ -55,6 +57,9 @@ operation unfolds to a fixed arithmetic expression over the field matching the c
 * `Cslib.LinearAlgebra.vecMul_vecMulSolve_iff`: `vecMulSolve M b ᵥ* M = b ↔ ∃ w, w ᵥ* M = b`.
 * `Cslib.LinearAlgebra.vecMulSolve_eq_zero`: `vecMulSolve M b = 0` when no solution exists.
 * `Cslib.LinearAlgebra.vecMulSolve_reindex`: reindexing invariance for `vecMulSolve`.
+* `Cslib.LinearAlgebra.kernelVecAtVec_getElem`, `Cslib.LinearAlgebra.vecMulSolveVec_getElem`:
+  entrywise agreement of `kernelVecAtVec` and `vecMulSolveVec` with `kernelVecAt` and
+  `vecMulSolve`.
 -/
 
 public section
@@ -172,5 +177,86 @@ theorem vecMulSolve_reindex {r₁ r₂ n₁ n₂ : ℕ} (hr : r₁ = r₂) (hn :
   subst hr hn
   rw [show M₁ = M₂ from funext fun i => funext (hM i), show b₁ = b₂ from funext hb]
   rfl
+
+/-! ### Materialized elimination for execution -/
+
+/-- Materialized flat-vector solver for `kernelVecAt`: computes `kernelBasisVec A` once, locates
+the first basis vector with nonzero entry `j`, and scales it so entry `j` is `1` (or returns
+`Vector.replicate n 0` when every kernel vector vanishes at `j`). -/
+@[noinline] def kernelVecAtVec (A : Matrix (Fin r) (Fin n) F) (j : Fin n) : Vector F n :=
+  let basis := kernelBasisVec A
+  match basis.findFinIdx? (fun v => decide (v[j.val] ≠ 0)) with
+  | none => Vector.replicate n 0
+  | some i =>
+    let v := basis[i.val]
+    let inv := (v[j.val])⁻¹
+    Vector.ofFn fun l => inv * v[l.val]
+
+/-- Entrywise agreement of `kernelVecAtVec` with `kernelVecAt`. -/
+@[simp] theorem kernelVecAtVec_getElem (A : Matrix (Fin r) (Fin n) F) (j l : Fin n) :
+    (kernelVecAtVec A j)[l.val] = kernelVecAt A j l := by
+  dsimp only [kernelVecAtVec]
+  set basis := kernelBasisVec A
+  cases hf : basis.findFinIdx? (fun v => decide (v[j.val] ≠ 0)) with
+  | none =>
+    have hnone := Vector.findFinIdx?_eq_none_iff.mp hf
+    have h0 : (fun i : Fin n => kernelBasis A i j) = 0 := funext fun i => by
+      have hmem : basis[i.val] ∈ basis := Vector.mem_iff_getElem.mpr ⟨i.val, i.isLt, rfl⟩
+      have hfalse := hnone basis[i.val] hmem
+      simpa [basis, kernelBasisVec_getElem] using hfalse
+    simp [kernelVecAt, kernelPivotAt, firstFlags_of_eq_zero h0]
+  | some i =>
+    rw [Vector.findFinIdx?, Option.map_eq_some_iff] at hf
+    obtain ⟨k, hk, hki⟩ := hf
+    obtain ⟨hpk, hmin⟩ := Array.findFinIdx?_eq_some_iff.mp hk
+    have hval : k.val = i.val := congrArg Fin.val hki
+    have hi_ne : kernelBasis A i j ≠ 0 := by
+      rw [← kernelBasisVec_getElem A i j]
+      simpa [basis, hval] using hpk
+    have hff : firstFlags (fun r' => kernelBasis A r' j) = Pi.single i 1 := by
+      refine firstFlags_eq_single_of_min_ne_zero hi_ne fun r' hr' => by_contra fun hr'_ne => ?_
+      have hnot := hmin (r'.cast basis.size_toArray.symm) (Fin.lt_def.mpr (hval.symm ▸ hr'))
+      exact hnot (by simpa [basis, kernelBasisVec_getElem] using hr'_ne)
+    have hpiv : kernelPivotAt A j = kernelBasis A i := by
+      simp [kernelPivotAt, hff, Pi.single_apply]
+    simp only [Vector.getElem_ofFn, kernelVecAt, hpiv, Pi.smul_apply, smul_eq_mul, basis,
+      kernelBasisVec_getElem]
+
+/-- Compiler implementation of `kernelVecAt`, materializing the result once via `kernelVecAtVec`
+and serving coordinate lookups in `O(1)` without LCNF arity lifting. -/
+@[expose, macro_inline] def kernelVecAtImpl (A : Matrix (Fin r) (Fin n) F) (j : Fin n) :
+    Fin n → F :=
+  have v := kernelVecAtVec A j
+  fun l => v[l.val]
+
+/-- Proved compiler replacement of `kernelVecAt` by `kernelVecAtImpl`. -/
+@[csimp] theorem kernelVecAt_eq_kernelVecAtImpl : @kernelVecAt = @kernelVecAtImpl := by
+  funext F _ _ n r A j l
+  exact (kernelVecAtVec_getElem A j l).symm
+
+/-- Materialized flat-vector solver for `vecMulSolve`: solves `w ᵥ* M = b` once into a flat
+`Vector F r` via `kernelVecAtVec` on `vecMulSolveMatrix M b`. -/
+@[noinline] def vecMulSolveVec (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F) : Vector F r :=
+  let v := kernelVecAtVec (vecMulSolveMatrix M b) 0
+  Vector.ofFn fun k : Fin r => -v[k.val + 1]
+
+/-- Entrywise agreement of `vecMulSolveVec` with `vecMulSolve`. -/
+@[simp] theorem vecMulSolveVec_getElem (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F)
+    (k : Fin r) :
+    (vecMulSolveVec M b)[k.val] = vecMulSolve M b k := by
+  simp only [vecMulSolveVec, vecMulSolve, Vector.getElem_ofFn]
+  exact congrArg Neg.neg (kernelVecAtVec_getElem (vecMulSolveMatrix M b) 0 k.succ)
+
+/-- Compiler implementation of `vecMulSolve`, materializing the solution once via
+`vecMulSolveVec` and serving coordinate lookups in `O(1)` without LCNF arity lifting. -/
+@[expose, macro_inline] def vecMulSolveImpl (M : Matrix (Fin r) (Fin n) F) (b : Fin n → F) :
+    Fin r → F :=
+  have v := vecMulSolveVec M b
+  fun k => v[k.val]
+
+/-- Proved compiler replacement of `vecMulSolve` by `vecMulSolveImpl`. -/
+@[csimp] theorem vecMulSolve_eq_vecMulSolveImpl : @vecMulSolve = @vecMulSolveImpl := by
+  funext F _ _ n r M b k
+  exact (vecMulSolveVec_getElem M b k).symm
 
 end Cslib.LinearAlgebra

@@ -25,6 +25,7 @@ public section
 namespace CslibFrontierTests.InvarianceLipschitz
 
 open MeasureTheory ProbabilityTheory Finset Cslib.BitString
+open Cslib.ForMathlib.MvPolynomial (multilinearEval multilinearEval_def)
 open scoped BigOperators
 
 /-- The law of `n` independent uniformly random signs. -/

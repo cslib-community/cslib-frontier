@@ -218,6 +218,123 @@ theorem length_evalCirc (f : ConventionalCircuit) (x : List Bool) (hm : f.m ≤ 
   simp only [evalCirc, List.length_drop, f.length_wires x le_rfl]
   omega
 
+/-! ### Array-backed compiled implementations (`@[csimp]`) -/
+
+/-- Tail-recursively push the first `n` bits of `x` onto `acc`, padding with `false` when `x` is
+shorter than `n`. -/
+private def pushInputWires : ℕ → List Bool → Array Bool → Array Bool
+  | 0, _, acc => acc
+  | n + 1, [], acc => pushInputWires n [] (acc.push false)
+  | n + 1, b :: xs, acc => pushInputWires n xs (acc.push b)
+
+private theorem pushInputWires_toList :
+    ∀ (n : ℕ) (x : List Bool) (acc : Array Bool),
+      (pushInputWires n x acc).toList =
+        acc.toList ++ (x.take n ++ List.replicate (n - x.length) false)
+  | 0, _, acc => by simp [pushInputWires]
+  | n + 1, [], acc => by
+    rw [pushInputWires, pushInputWires_toList n [] (acc.push false)]
+    simp [List.replicate_succ]
+  | n + 1, b :: xs, acc => by
+    rw [pushInputWires, pushInputWires_toList n xs (acc.push b)]
+    simp [List.append_assoc]
+
+/-- Tail-recursively evaluate gates `i, ..., limit - 1` into `acc` using `O(1)` array lookups and
+amortized `O(1)` pushes. -/
+private def wiresLoop (f : ConventionalCircuit) (limit : ℕ) (hlim : limit ≤ f.q)
+    (i : ℕ) (acc : Array Bool) : Array Bool :=
+  if h : i < limit then
+    let g : Fin f.q := ⟨i, Nat.lt_of_lt_of_le h hlim⟩
+    let a := acc.getD (f.A g - 1) false
+    let b := acc.getD (f.B g - 1) false
+    wiresLoop f limit hlim (i + 1) (acc.push (f.G g a b))
+  else acc
+termination_by limit - i
+
+private theorem wiresLoop_toList (f : ConventionalCircuit) (x : List Bool)
+    (limit : ℕ) (hlim : limit ≤ f.q) (i : ℕ) (hi : i ≤ limit) (acc : Array Bool)
+    (hacc : acc.toList = f.wires x i) :
+    (wiresLoop f limit hlim i acc).toList = f.wires x limit := by
+  unfold wiresLoop
+  split_ifs with h
+  · have hq : i < f.q := Nat.lt_of_lt_of_le h hlim
+    have hget (w : ℕ) : acc.getD (w - 1) false = wireVal (f.wires x i) w := by
+      rw [← hacc, wireVal, Array.getD_eq_getD_getElem?, Array.getElem?_toList]
+    refine wiresLoop_toList f x limit hlim (i + 1) h _ ?_
+    rw [Array.toList_push, hacc, wires, dite_eq_left hq, hget, hget]
+  · have : i = limit := by omega
+    subst this
+    exact hacc
+termination_by limit - i
+
+private theorem wires_eq_min (f : ConventionalCircuit) (x : List Bool) (s : ℕ) :
+    f.wires x s = f.wires x (min s f.q) := by
+  induction s with
+  | zero => simp
+  | succ s ih =>
+    by_cases h : s < f.q
+    · rw [Nat.min_eq_left (Nat.succ_le_of_lt h)]
+    · rw [wires, dite_eq_right h, ih, Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
+
+/-- Evaluate the first `n + min s q` wires of `f` on `x` into a preallocated `Array Bool`. -/
+private def wiresArr (f : ConventionalCircuit) (x : List Bool) (s : ℕ) : Array Bool :=
+  let limit := min s f.q
+  let init := pushInputWires f.n x (Array.mkEmpty (f.n + limit))
+  wiresLoop f limit (Nat.min_le_right s f.q) 0 init
+
+private theorem wiresArr_toList (f : ConventionalCircuit) (x : List Bool) (s : ℕ) :
+    (wiresArr f x s).toList = f.wires x s := by
+  rw [wires_eq_min]
+  refine wiresLoop_toList f x (min s f.q) (Nat.min_le_right s f.q) 0 (Nat.zero_le _) _ ?_
+  simp [pushInputWires_toList, wires]
+
+/-- Tail-recursively prepend `arr[start ..< stop]` onto `acc` in `O(stop - start)` time. -/
+private def prependTailSlice (arr : Array Bool) (start : ℕ) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | i + 1, acc =>
+    if start ≤ i then prependTailSlice arr start i (arr.getD i false :: acc) else acc
+
+private theorem prependTailSlice_eq (arr : Array Bool) (start : ℕ) :
+    ∀ (stop : ℕ), stop ≤ arr.size → ∀ (acc : List Bool),
+      prependTailSlice arr start stop acc = (arr.toList.take stop).drop start ++ acc
+  | 0, _, acc => by simp [prependTailSlice]
+  | i + 1, hle, acc => by
+    rw [prependTailSlice]
+    split_ifs with h
+    · rw [prependTailSlice_eq arr start i (by omega), List.take_add_one,
+        List.getElem?_eq_getElem (by simpa using hle), Option.toList_some,
+        List.drop_append_of_le_length (by simp; omega)]
+      simp [Array.getD, show i < arr.size by omega, List.append_assoc]
+    · have hdrop : (arr.toList.take (i + 1)).drop start = [] :=
+        List.drop_eq_nil_of_le (by simp; omega)
+      rw [hdrop, List.nil_append]
+
+/-- Array-backed `O(n + min s q)` compiler implementation of `ConventionalCircuit.wires`: allocates
+an `Array Bool` of capacity `n + min s q`, pushes the `n` padded input wires, and evaluates gates
+in topological order with `O(1)` wire lookups and amortized `O(1)` pushes. -/
+@[no_expose] def wiresImpl (f : ConventionalCircuit) (x : List Bool) (s : ℕ) : List Bool :=
+  (wiresArr f x s).toList
+
+/-- Proved compiler replacement of `ConventionalCircuit.wires` by `ConventionalCircuit.wiresImpl`.
+-/
+@[csimp] theorem wires_eq_wiresImpl : @wires = @wiresImpl := by
+  funext f x s
+  exact (wiresArr_toList f x s).symm
+
+/-- Array-backed `O(n + q)` compiler implementation of `ConventionalCircuit.evalCirc`: evaluates all
+`n + q` wires in a preallocated `Array Bool` and extracts only the final output wires in `O(m)`
+without materializing intermediate wire lists. -/
+@[no_expose] def evalCircImpl (f : ConventionalCircuit) (x : List Bool) : List Bool :=
+  let arr := wiresArr f x f.q
+  prependTailSlice arr (f.n + f.q - f.m) arr.size []
+
+/-- Proved compiler replacement of `ConventionalCircuit.evalCirc` by
+`ConventionalCircuit.evalCircImpl`. -/
+@[csimp] theorem evalCirc_eq_evalCircImpl : @evalCirc = @evalCircImpl := by
+  funext f x
+  rw [evalCirc, evalCircImpl, prependTailSlice_eq _ _ _ le_rfl,
+    List.take_of_length_le (by simp), List.append_nil, wiresArr_toList]
+
 end ConventionalCircuit
 
 /-- Valid conventional circuits: the function descriptions of circuit garbling. -/

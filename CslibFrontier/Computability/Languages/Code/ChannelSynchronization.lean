@@ -45,6 +45,8 @@ delays are bounds, and the standing assumption of Definitions 4.2 and 4.4 that `
 * `Channel.not_isUniformlySynchronous_deletion_example42`: Example 4.2: `{0001, 01011}` is not
   uniformly `(δ(1, 5), *)`-synchronous for any delay, while it is uniformly
   `(γ, *)`-synchronous with delay `1` for the noiseless channel `γ`.
+* `Cslib.ForMathlib.List.flatten_eq_replicate_of_forall_eq_singleton`: a flattened list of copies
+  of `[a]` is a run of `a`s; it counts the letters of messages over the code `{0}`.
 
 ## References
 
@@ -53,6 +55,15 @@ delays are bounds, and the standing assumption of Definitions 4.2 and 4.4 that `
 -/
 
 @[expose] public section
+
+namespace Cslib.ForMathlib.List
+
+/-- A list of lists that are all `[a]` flattens to a run of `a`s, one per list. -/
+theorem flatten_eq_replicate_of_forall_eq_singleton {α : Type*} {a : α} {W : List (List α)}
+    (hW : ∀ L ∈ W, L = [a]) : W.flatten = List.replicate W.length a := by
+  rw [List.eq_replicate_iff.mpr ⟨rfl, hW⟩, List.flatten_replicate_singleton, List.length_replicate]
+
+end Cslib.ForMathlib.List
 
 namespace Cslib.Language
 

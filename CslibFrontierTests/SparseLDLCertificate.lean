@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLyapunovCertificate
-import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLCertificate
 
 /-!
 # Tests for `Cslib.LinearAlgebra.EnvLDLCert` and `Cslib.LinearAlgebra.SparseLyapunovCert`
@@ -819,3 +819,82 @@ example : lad32_bad.checkRows lad32_A lad32_P 0 16 = true := by decide +kernel
 example : lad32_bad.checkHead 32 lad32_A lad32_P = true := by decide +kernel
 
 end Cslib.LinearAlgebra.SparseLDLCertificateTests
+
+section
+
+namespace Cslib.LinearAlgebra.SparseNormalizeRuntimeTests
+
+open Cslib.LinearAlgebra
+
+/-- Free magma term used to check that `sparseNormalize` preserves exact right-associated `+`
+grouping and input order on equal columns without assuming associativity or commutativity. -/
+private inductive AddExpr where
+  | atom (n : ℕ)
+  | add (lhs rhs : AddExpr)
+  deriving BEq
+
+private instance : Add AddExpr := ⟨AddExpr.add⟩
+
+set_option linter.hashCommand false
+
+-- Exact agreement of compiled `sparseNormalize` with the `foldr insertAdd []` specification on
+-- empty, singleton, already-sorted, reverse-sorted, all-duplicate, and interleaved-duplicate rows
+-- over a non-associative, non-commutative `Add` (`AddExpr`), as well as `ℤ` and `ℚ`.
+#guard
+  let naive {α : Type} [Add α] (r : List (ℕ × α)) : List (ℕ × α) := r.foldr insertAdd []
+  let e1 := AddExpr.atom 1
+  let e2 := AddExpr.atom 2
+  let e3 := AddExpr.atom 3
+  let e4 := AddExpr.atom 4
+  let e5 := AddExpr.atom 5
+  let allDup : List (ℕ × AddExpr) := [(7, e1), (7, e2), (7, e3), (7, e4)]
+  let expectedAllDup : List (ℕ × AddExpr) := [(7, .add e1 (.add e2 (.add e3 e4)))]
+  let interleaved : List (ℕ × AddExpr) :=
+    [(3, e1), (1, e2), (3, e3), (2, e4), (1, e5), (3, e2), (0, e4), (2, e1)]
+  let alreadySorted : List (ℕ × AddExpr) := [(0, e1), (2, e2), (5, e3), (9, e4)]
+  let revSorted : List (ℕ × AddExpr) := [(9, e4), (5, e3), (2, e2), (0, e1)]
+  let intRow : List (ℕ × ℤ) := [(4, -3), (1, 5), (4, 10), (0, 2), (1, -5), (2, 7), (4, -2)]
+  let ratRow : List (ℕ × ℚ) := [(2, 1 / 3), (0, 1 / 2), (2, 1 / 6), (1, -1 / 4), (0, 1 / 2)]
+  sparseNormalize ([] : List (ℕ × AddExpr)) == [] &&
+    sparseNormalize [(5, e1)] == [(5, e1)] &&
+    sparseNormalize allDup == expectedAllDup &&
+    sparseNormalize allDup == naive allDup &&
+    sparseNormalize interleaved == naive interleaved &&
+    sparseNormalize alreadySorted == naive alreadySorted &&
+    sparseNormalize revSorted == naive revSorted &&
+    sparseNormalize intRow == [(0, 2), (1, 0), (2, 7), (4, 5)] &&
+    sparseNormalize intRow == naive intRow &&
+    sparseNormalize ratRow == [(0, 1), (1, -1 / 4), (2, 1 / 2)] &&
+    sparseNormalize ratRow == naive ratRow
+
+-- Compiled `O(m log m)` scaling test on descending `m = 8,000` distinct entries and `m = 16,000`
+-- descending entries (both distinct and with 4-way interleaved duplicate columns), plus `subRows`
+-- dispatch on descending `m = 8,000` rational entries (quadratic insertion sort would take 9-36s).
+#guard
+  let desc8k : List (ℕ × ℕ) := (List.range 8000).reverse.map fun i => (i, i + 1)
+  let out8k := sparseNormalize desc8k
+  let desc16k : List (ℕ × ℕ) := (List.range 16000).reverse.map fun i => (i, i + 2)
+  let out16k := sparseNormalize desc16k
+  let dup16k : List (ℕ × ℕ) := (List.range 16000).reverse.map fun i => (i % 4000, 1)
+  let outDup16k := sparseNormalize dup16k
+  let ratDesc8k : List (ℕ × ℚ) := (List.range 8000).reverse.map fun i => (i, (i : ℚ))
+  let subOut := subRows [ratDesc8k] [[(0, 1), (4000, 100)]]
+  out8k.length == 8000 &&
+    out8k.head? == some (0, 1) &&
+    out8k[4000]? == some (4000, 4001) &&
+    out8k.getLast? == some (7999, 8000) &&
+    out16k.length == 16000 &&
+    out16k.head? == some (0, 2) &&
+    out16k[8000]? == some (8000, 8002) &&
+    out16k.getLast? == some (15999, 16001) &&
+    outDup16k.length == 4000 &&
+    outDup16k.head? == some (0, 4) &&
+    outDup16k[2000]? == some (2000, 4) &&
+    outDup16k.getLast? == some (3999, 4) &&
+    (subOut.getD 0 []).length == 8000 &&
+    (subOut.getD 0 []).head? == some (0, -1) &&
+    (subOut.getD 0 [])[4000]? == some (4000, 3900)
+
+end Cslib.LinearAlgebra.SparseNormalizeRuntimeTests
+
+end

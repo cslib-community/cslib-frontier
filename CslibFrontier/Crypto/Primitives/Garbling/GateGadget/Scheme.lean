@@ -419,6 +419,492 @@ by `2 * w + 1 + G.numCt * (k + 2)`. -/
     (BitString.listRows n (k + 2) X, 0)
   (labels.drop (n + q - m)).flatten
 
+end WordGadget
+
+/-! ### Array-backed compiled implementations (`@[csimp]`) -/
+
+/-- Tail-recursively prepend `rem` bits starting at `off` from `arr` onto `acc`, padding with
+`false` beyond `arr.size`. -/
+private def prependSlicePadFalse (arr : Array Bool) (off : ℕ) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | i + 1, acc => prependSlicePadFalse arr off i (arr.getD (off + i) false :: acc)
+
+private theorem prependSlicePadFalse_eq_ofFn (arr : Array Bool) (off : ℕ) :
+    ∀ (width : ℕ) (acc : List Bool),
+      prependSlicePadFalse arr off width acc =
+        List.ofFn (fun i : Fin width => arr.getD (off + i.val) false) ++ acc
+  | 0, _ => rfl
+  | i + 1, acc => by
+    rw [prependSlicePadFalse, prependSlicePadFalse_eq_ofFn arr off i,
+      List.ofFn_succ' (f := fun j : Fin (i + 1) => arr.getD (off + j.val) false)]
+    simp [List.concat_eq_append, List.append_assoc]
+
+/-- Extract `width` bits starting at `off` from `arr`, padding with `false` beyond `arr.size`. -/
+private def slicePadFalse (arr : Array Bool) (off width : ℕ) : List Bool :=
+  prependSlicePadFalse arr off width []
+
+private theorem slicePadFalse_eq_listRow (word : List Bool) (width row : ℕ) :
+    slicePadFalse word.toArray (row * width) width = BitString.listRow width row word := by
+  refine List.ext_getElem (by simp [slicePadFalse, prependSlicePadFalse_eq_ofFn])
+    fun i h₁ h₂ => ?_
+  simp only [slicePadFalse, prependSlicePadFalse_eq_ofFn, List.append_nil, List.getElem_ofFn,
+    BitString.getElem_listRow (by simpa using h₂), Array.getD_eq_getD_getElem?,
+    ← Array.getElem?_toList, List.getD_eq_getElem?_getD]
+
+private theorem slicePadFalse_eq_inputWord (k : ℕ) (coins : List Bool) (idx : ℕ) :
+    slicePadFalse coins.toArray (k + 1 + idx * (k + 2)) (k + 2) = inputWord k coins idx := by
+  refine List.ext_getElem (by simp [slicePadFalse, prependSlicePadFalse_eq_ofFn])
+    fun i h₁ h₂ => ?_
+  simp only [slicePadFalse, prependSlicePadFalse_eq_ofFn, List.append_nil, List.getElem_ofFn,
+    inputWord, BitString.getElem_listRow (by simpa using h₂), Array.getD_eq_getD_getElem?,
+    ← Array.getElem?_toList, List.getD_eq_getElem?_getD, List.getElem?_drop, Nat.add_assoc]
+
+private theorem slicePadFalse_offsetWord (k : ℕ) (coins : List Bool) :
+    slicePadFalse coins.toArray 0 (k + 1) ++ [true] = offsetWord k coins := by
+  simpa only [offsetWord, Nat.zero_mul] using
+    congrArg (· ++ [true]) (slicePadFalse_eq_listRow coins (k + 1) 0)
+
+/-- Extract `(body.drop off).take len` directly from `arr` without padding, in
+`O(min len (arr.size - off))` time. -/
+private def sliceNoPad (arr : Array Bool) (off len : ℕ) : List Bool :=
+  prependSlicePadFalse arr off (min len (arr.size - off)) []
+
+private theorem sliceNoPad_eq (body : List Bool) (off len : ℕ) :
+    sliceNoPad body.toArray off len = (body.drop off).take len := by
+  refine List.ext_getElem (by simp [sliceNoPad, prependSlicePadFalse_eq_ofFn])
+    fun i h₁ h₂ => ?_
+  have hi : off + i < body.length := by
+    simp only [List.length_take, List.length_drop] at h₂
+    omega
+  simp only [sliceNoPad, prependSlicePadFalse_eq_ofFn, List.append_nil, List.getElem_ofFn,
+    List.getElem_take, List.getElem_drop, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
+    List.getElem?_eq_getElem hi, Option.getD_some]
+
+/-- Decode `((body.drop off).take w).reverse` with saturating bound `bound` directly from
+`body.toArray` without allocating intermediate lists. -/
+private def boundedBinRevAux (arr : Array Bool) (off bound : ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | i + 1, acc =>
+    boundedBinRevAux arr off bound i
+      (min bound (2 * acc + (arr.getD (off + i) false).toNat))
+
+private theorem boundedBinRevAux_eq (arr : Array Bool) (off bound : ℕ) :
+    ∀ (rem acc : ℕ),
+      boundedBinRevAux arr off bound rem acc =
+        (List.ofFn fun i : Fin rem => arr.getD (off + i.val) false).reverse.foldl
+          (fun v b => min bound (2 * v + b.toNat)) acc
+  | 0, _ => rfl
+  | i + 1, acc => by
+    rw [boundedBinRevAux, boundedBinRevAux_eq arr off bound i,
+      List.ofFn_succ' (f := fun j : Fin (i + 1) => arr.getD (off + j.val) false)]
+    simp [List.concat_eq_append]
+
+private theorem boundedBinRevAux_toArray (body : List Bool) (off w bound : ℕ) :
+    boundedBinRevAux body.toArray off bound (min w (body.toArray.size - off)) 0 =
+      BitString.boundedBinaryValue bound ((body.drop off).take w).reverse := by
+  have hsl : List.ofFn (fun i : Fin (min w (body.toArray.size - off)) =>
+      body.toArray.getD (off + i.val) false) = (body.drop off).take w := by
+    rw [← sliceNoPad_eq]
+    simpa only [sliceNoPad, List.append_nil] using
+      (prependSlicePadFalse_eq_ofFn body.toArray off (min w (body.toArray.size - off)) []).symm
+  rw [boundedBinRevAux_eq, hsl]
+  rfl
+
+/-- Tail-recursively push `init 0, ..., init (n - 1)` onto `acc`. -/
+private def pushInitLabels (init : ℕ → List Bool) (n i : ℕ) (acc : Array (List Bool)) :
+    Array (List Bool) :=
+  if i < n then pushInitLabels init n (i + 1) (acc.push (init i)) else acc
+termination_by n - i
+
+private theorem pushInitLabels_toList (init : ℕ → List Bool) (n i : ℕ) (hi : i ≤ n)
+    (acc : Array (List Bool)) (hacc : acc.toList = List.ofFn fun j : Fin i => init j) :
+    (pushInitLabels init n i acc).toList = List.ofFn fun j : Fin n => init j := by
+  unfold pushInitLabels
+  split_ifs with h
+  · refine pushInitLabels_toList init n (i + 1) h _ ?_
+    rw [Array.toList_push, hacc, List.ofFn_succ' (f := fun j : Fin (i + 1) => init j)]
+    simp [List.concat_eq_append]
+  · have : i = n := by omega
+    subst this
+    exact hacc
+termination_by n - i
+
+/-- Tail-recursively evaluate gates `i, ..., limit - 1` of `topoFold` into `acc` using `O(1)`
+array lookups and amortized `O(1)` pushes. -/
+private def topoFoldLoop (t : Topo) (step : Fin t.q → List Bool → List Bool → List Bool)
+    (limit : ℕ) (hlim : limit ≤ t.q) (i : ℕ) (acc : Array (List Bool)) : Array (List Bool) :=
+  if h : i < limit then
+    let g : Fin t.q := ⟨i, Nat.lt_of_lt_of_le h hlim⟩
+    let a := acc.getD (t.A g - 1) []
+    let b := acc.getD (t.B g - 1) []
+    topoFoldLoop t step limit hlim (i + 1) (acc.push (step g a b))
+  else acc
+termination_by limit - i
+
+private theorem topoFoldLoop_toList (t : Topo) (init : ℕ → List Bool)
+    (step : Fin t.q → List Bool → List Bool → List Bool)
+    (limit : ℕ) (hlim : limit ≤ t.q) (i : ℕ) (hi : i ≤ limit) (acc : Array (List Bool))
+    (hacc : acc.toList = topoFold t init step i) :
+    (topoFoldLoop t step limit hlim i acc).toList = topoFold t init step limit := by
+  unfold topoFoldLoop
+  split_ifs with h
+  · have hq : i < t.q := Nat.lt_of_lt_of_le h hlim
+    refine topoFoldLoop_toList t init step limit hlim (i + 1) h _ ?_
+    rw [Array.toList_push, hacc, topoFold, dite_eq_left hq]
+    simp only [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, List.getD_eq_getElem?_getD,
+      hacc]
+  · have : i = limit := by omega
+    subst this
+    exact hacc
+termination_by limit - i
+
+private theorem topoFold_eq_min (t : Topo) (init : ℕ → List Bool)
+    (step : Fin t.q → List Bool → List Bool → List Bool) (s : ℕ) :
+    topoFold t init step s = topoFold t init step (min s t.q) := by
+  induction s with
+  | zero => simp
+  | succ s ih =>
+    by_cases h : s < t.q
+    · rw [Nat.min_eq_left (Nat.succ_le_of_lt h)]
+    · rw [topoFold, dite_eq_right h, ih, Nat.min_eq_right (by omega), Nat.min_eq_right (by omega)]
+
+/-- Evaluate `topoFold` into a preallocated `Array (List Bool)` of capacity `t.n + min s t.q`. -/
+private def topoFoldArr (t : Topo) (init : ℕ → List Bool)
+    (step : Fin t.q → List Bool → List Bool → List Bool) (s : ℕ) : Array (List Bool) :=
+  let limit := min s t.q
+  let initArr := pushInitLabels init t.n 0 (Array.mkEmpty (t.n + limit))
+  topoFoldLoop t step limit (Nat.min_le_right s t.q) 0 initArr
+
+private theorem topoFoldArr_toList (t : Topo) (init : ℕ → List Bool)
+    (step : Fin t.q → List Bool → List Bool → List Bool) (s : ℕ) :
+    (topoFoldArr t init step s).toList = topoFold t init step s := by
+  rw [topoFold_eq_min]
+  refine topoFoldLoop_toList t init step (min s t.q) (Nat.min_le_right s t.q) 0 (Nat.zero_le _) _ ?_
+  exact pushInitLabels_toList init t.n 0 (Nat.zero_le _) _ (by simp)
+
+/-- Array-backed compiler implementation of `topoFold`: preallocates an `Array (List Bool)` of
+capacity `t.n + min s t.q`, reads wire labels in `O(1)`, and pushes each gate label in amortized
+`O(1)`. -/
+def topoFoldImpl (t : Topo) (init : ℕ → List Bool)
+    (step : Fin t.q → List Bool → List Bool → List Bool) (s : ℕ) : List (List Bool) :=
+  (topoFoldArr t init step s).toList
+
+/-- Proved compiler replacement of `topoFold` by `topoFoldImpl`. -/
+@[csimp] theorem topoFold_eq_topoFoldImpl : @topoFold = @topoFoldImpl := by
+  funext t init step s
+  exact (topoFoldArr_toList t init step s).symm
+
+/-- Tail-recursively prepend the `rem` projective encoding tokens from `coinsArr` onto `acc`. -/
+private def prependEncInfo (k : ℕ) (coinsArr : Array Bool) (Δ : List Bool) :
+    ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | j + 1, acc =>
+    let w := slicePadFalse coinsArr (k + 1 + (j / 2) * (k + 2)) (k + 2)
+    let tok := List.zipWith xor w (maskWord k Δ (j.testBit 0))
+    prependEncInfo k coinsArr Δ j (tok ++ acc)
+
+private theorem prependEncInfo_eq (k : ℕ) (coins : List Bool) :
+    ∀ (rem : ℕ) (acc : List Bool),
+      prependEncInfo k coins.toArray (offsetWord k coins) rem acc =
+        (List.ofFn fun j : Fin rem => List.zipWith xor (inputWord k coins (j / 2))
+          (maskWord k (offsetWord k coins) (j.val.testBit 0))).flatten ++ acc
+  | 0, _ => rfl
+  | j + 1, acc => by
+    rw [prependEncInfo, prependEncInfo_eq k coins j, slicePadFalse_eq_inputWord,
+      List.ofFn_succ' (f := fun i : Fin (j + 1) => List.zipWith xor (inputWord k coins (i / 2))
+        (maskWord k (offsetWord k coins) (i.val.testBit 0)))]
+    simp [List.concat_eq_append, List.append_assoc]
+
+/-- Array-backed compiler implementation of `encInfoWord`: converts `coins` to an `Array Bool` and
+computes `offsetWord` once, then emits all `2 * f.n` input tokens by tail-recursive prepending. -/
+def encInfoWordImpl (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
+  let coinsArr := coins.toArray
+  let Δ := slicePadFalse coinsArr 0 (k + 1) ++ [true]
+  prependEncInfo k coinsArr Δ (2 * f.n) []
+
+/-- Proved compiler replacement of `encInfoWord` by `encInfoWordImpl`. -/
+@[csimp] theorem encInfoWord_eq_encInfoWordImpl : @encInfoWord = @encInfoWordImpl := by
+  funext k f coins
+  simp only [encInfoWord, encInfoWordImpl, slicePadFalse_offsetWord, prependEncInfo_eq,
+    List.append_nil]
+
+namespace WordGadget
+
+variable (G : WordGadget)
+
+/-- Compute the first `f.n + min s f.q` zero labels into a preallocated `Array (List Bool)` using
+an `Array Bool` view of `coins` and a precomputed offset word `Δ`. -/
+private def zeroWordsArr (k : ℕ) (f : ConventionalCircuit) (coinsArr : Array Bool)
+    (Δ : List Bool) (s : ℕ) : Array (List Bool) :=
+  topoFoldArr f.topo
+    (fun i => slicePadFalse coinsArr (k + 1 + i * (k + 2)) (k + 2))
+    (fun g a b =>
+      if G.isFreeTable (truthTable (f.G g)) then List.zipWith xor a b
+      else G.zeroOut ⟨k, g, Δ, a, b,
+        if G.hasGateCoin then slicePadFalse coinsArr (k + 1 + (f.n + g) * (k + 2)) (k + 2)
+        else []⟩) s
+
+private theorem zeroWordsArr_toList (k : ℕ) (f : ConventionalCircuit) (coins : List Bool)
+    (s : ℕ) :
+    (G.zeroWordsArr k f coins.toArray (slicePadFalse coins.toArray 0 (k + 1) ++ [true]) s).toList =
+      G.zeroWords k f coins s := by
+  rw [zeroWordsArr, topoFoldArr_toList, zeroWords, slicePadFalse_offsetWord]
+  congr 1
+  · funext i
+    exact slicePadFalse_eq_inputWord k coins i
+  · funext g a b
+    simp [slicePadFalse_eq_inputWord]
+
+/-- Array-backed compiler implementation of `WordGadget.zeroWords`: converts `coins` to an
+`Array Bool` and computes `offsetWord` once before running the topological wire-label fold. -/
+def zeroWordsImpl (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) (s : ℕ) :
+    List (List Bool) :=
+  let coinsArr := coins.toArray
+  let Δ := slicePadFalse coinsArr 0 (k + 1) ++ [true]
+  (G.zeroWordsArr k f coinsArr Δ s).toList
+
+/-- Proved compiler replacement of `WordGadget.zeroWords` by `WordGadget.zeroWordsImpl`. -/
+@[csimp] theorem zeroWords_eq_zeroWordsImpl : @zeroWords = @zeroWordsImpl := by
+  funext G k f coins s
+  exact (G.zeroWordsArr_toList k f coins s).symm
+
+/-- Tail-recursively prepend the `rem` ciphertext slots of gate `g` onto `acc`. -/
+private def prependGarbleCts (G : WordGadget) (k g : ℕ) (Δ a b out tt : List Bool) :
+    ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | slot + 1, acc =>
+    G.prependGarbleCts k g Δ a b out tt slot (G.garbleCt ⟨k, g, Δ, a, b, out, tt, slot⟩ ++ acc)
+
+private theorem prependGarbleCts_eq (G : WordGadget) (k g : ℕ) (Δ a b out tt : List Bool) :
+    ∀ (rem : ℕ) (acc : List Bool),
+      G.prependGarbleCts k g Δ a b out tt rem acc =
+        (List.ofFn fun i : Fin rem => G.garbleCt ⟨k, g, Δ, a, b, out, tt, i⟩).flatten ++ acc
+  | 0, _ => rfl
+  | slot + 1, acc => by
+    rw [prependGarbleCts, G.prependGarbleCts_eq k g Δ a b out tt slot,
+      List.ofFn_succ' (f := fun i : Fin (slot + 1) => G.garbleCt ⟨k, g, Δ, a, b, out, tt, i⟩)]
+    simp [List.concat_eq_append, List.append_assoc]
+
+/-- Tail-recursively prepend gate blocks `0, ..., rem - 1` onto `acc` using `O(1)` wire-label
+lookups from `labelsArr`. -/
+private def prependFnGates (G : WordGadget) (k w : ℕ) (f : ConventionalCircuit) (Δ : List Bool)
+    (labelsArr : Array (List Bool)) : (rem : ℕ) → rem ≤ f.q → List Bool → List Bool
+  | 0, _, acc => acc
+  | g + 1, hle, acc =>
+    let gf : Fin f.q := ⟨g, hle⟩
+    let tt := truthTable (f.G gf)
+    let isFree := G.isFreeTable tt
+    let acc1 :=
+      if isFree then acc
+      else
+        let a := labelsArr.getD (f.A gf - 1) []
+        let b := labelsArr.getD (f.B gf - 1) []
+        let out := labelsArr.getD (f.n + g) []
+        G.prependGarbleCts k g Δ a b out tt G.numCt acc
+    let acc2 := BitString.lowBits w (f.A gf) ++
+      (BitString.lowBits w (f.B gf) ++ ((isFree == G.freeTag) :: acc1))
+    G.prependFnGates k w f Δ labelsArr g (Nat.le_of_succ_le hle) acc2
+
+private theorem prependFnGates_eq (G : WordGadget) (k w : ℕ) (f : ConventionalCircuit)
+    (Δ : List Bool) (labelsArr : Array (List Bool)) :
+    ∀ (rem : ℕ) (hle : rem ≤ f.q) (acc : List Bool),
+      G.prependFnGates k w f Δ labelsArr rem hle acc =
+        (List.ofFn fun g : Fin rem =>
+          G.gateWord k w f Δ labelsArr.toList ⟨g.val, Nat.lt_of_lt_of_le g.isLt hle⟩).flatten ++ acc
+  | 0, _, _ => rfl
+  | g + 1, hle, acc => by
+    rw [prependFnGates, G.prependFnGates_eq k w f Δ labelsArr g (Nat.le_of_succ_le hle),
+      List.ofFn_succ' (f := fun j : Fin (g + 1) =>
+        G.gateWord k w f Δ labelsArr.toList ⟨j.val, Nat.lt_of_lt_of_le j.isLt hle⟩)]
+    simp only [List.concat_eq_append, List.flatten_append, List.flatten_singleton,
+      List.append_assoc, gateWord, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
+      List.getD_eq_getElem?_getD, G.prependGarbleCts_eq, Fin.val_last]
+    split_ifs <;> simp
+
+/-- Array-backed compiler implementation of `WordGadget.fnWord`: computes `offsetWord` and
+`zeroWords` once into an `Array (List Bool)`, reads wire labels in `O(1)`, and emits gate blocks
+by tail-recursive prepending in linear total work. -/
+def fnWordImpl (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
+  let coinsArr := coins.toArray
+  let Δ := slicePadFalse coinsArr 0 (k + 1) ++ [true]
+  let labelsArr := G.zeroWordsArr k f coinsArr Δ f.q
+  let body := G.prependFnGates k (PointPermute.wireWidth f.n f.q) f Δ labelsArr f.q le_rfl []
+  PointPermute.encFn ((k, f.n, f.m, f.q), body)
+
+/-- Proved compiler replacement of `WordGadget.fnWord` by `WordGadget.fnWordImpl`. -/
+@[csimp] theorem fnWord_eq_fnWordImpl : @fnWord = @fnWordImpl := by
+  funext G k f coins
+  simp only [fnWord, fnWordImpl]
+  rw [G.prependFnGates_eq, G.zeroWordsArr_toList, slicePadFalse_offsetWord, List.append_nil]
+
+/-- Tail-recursively prepend the `rem` output wire colours starting at `base` from `labelsArr`. -/
+private def prependDecInfo (k base : ℕ) (labelsArr : Array (List Bool)) :
+    ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | o + 1, acc =>
+    prependDecInfo k base labelsArr o (colourWord k (labelsArr.getD (base + o) []) :: acc)
+
+private theorem prependDecInfo_eq (k base : ℕ) (labelsArr : Array (List Bool)) :
+    ∀ (rem : ℕ) (acc : List Bool),
+      prependDecInfo k base labelsArr rem acc =
+        List.ofFn (fun o : Fin rem => colourWord k (labelsArr.toList.getD (base + o) [])) ++ acc
+  | 0, _ => rfl
+  | o + 1, acc => by
+    rw [prependDecInfo, prependDecInfo_eq k base labelsArr o,
+      List.ofFn_succ' (f := fun j : Fin (o + 1) =>
+        colourWord k (labelsArr.toList.getD (base + j) []))]
+    simp [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, List.getD_eq_getElem?_getD,
+      List.concat_eq_append, List.append_assoc]
+
+/-- Array-backed compiler implementation of `WordGadget.decInfoWord`: computes `zeroWords` once
+into an `Array (List Bool)` and reads the `m` output colours with `O(1)` array indexing. -/
+def decInfoWordImpl (k : ℕ) (f : ConventionalCircuit) (coins : List Bool) : List Bool :=
+  let coinsArr := coins.toArray
+  let Δ := slicePadFalse coinsArr 0 (k + 1) ++ [true]
+  let labelsArr := G.zeroWordsArr k f coinsArr Δ f.q
+  prependDecInfo k (f.n + f.q - f.m) labelsArr f.m []
+
+/-- Proved compiler replacement of `WordGadget.decInfoWord` by `WordGadget.decInfoWordImpl`. -/
+@[csimp] theorem decInfoWord_eq_decInfoWordImpl : @decInfoWord = @decInfoWordImpl := by
+  funext G k f coins
+  simp only [decInfoWord, decInfoWordImpl, prependDecInfo_eq, G.zeroWordsArr_toList,
+    List.append_nil]
+
+/-- Tail-recursively push the `n` fixed-width input rows of `xArr` onto `acc`. -/
+private def pushRowsArr (xArr : Array Bool) (width n i : ℕ) (acc : Array (List Bool)) :
+    Array (List Bool) :=
+  if i < n then
+    pushRowsArr xArr width n (i + 1) (acc.push (slicePadFalse xArr (i * width) width))
+  else acc
+termination_by n - i
+
+private theorem pushRowsArr_toList (X : List Bool) (width n i : ℕ) (hi : i ≤ n)
+    (acc : Array (List Bool)) (hacc : acc.toList = BitString.listRows i width X) :
+    (pushRowsArr X.toArray width n i acc).toList = BitString.listRows n width X := by
+  unfold pushRowsArr
+  split_ifs with h
+  · refine pushRowsArr_toList X width n (i + 1) h _ ?_
+    rw [Array.toList_push, hacc, slicePadFalse_eq_listRow, BitString.listRows, BitString.listRows,
+      List.range_succ, List.map_append, List.map_singleton]
+  · have : i = n := by omega
+    subst this
+    exact hacc
+termination_by n - i
+
+/-- Tail-recursively prepend the `rem` unpadded ciphertext slices starting at `ctBase` from
+`bodyArr`. -/
+private def prependEvalCts (bodyArr : Array Bool) (ctBase width : ℕ) :
+    ℕ → List (List Bool) → List (List Bool)
+  | 0, acc => acc
+  | i + 1, acc =>
+    prependEvalCts bodyArr ctBase width i (sliceNoPad bodyArr (ctBase + i * width) width :: acc)
+
+private theorem prependEvalCts_eq (body : List Bool) (pos w k : ℕ) :
+    ∀ (rem : ℕ) (acc : List (List Bool)),
+      prependEvalCts body.toArray (pos + (2 * w + 1)) (k + 2) rem acc =
+        ((List.range rem).map fun i =>
+          ((body.drop pos).drop (2 * w + 1 + i * (k + 2))).take (k + 2)) ++ acc
+  | 0, _ => rfl
+  | i + 1, acc => by
+    rw [prependEvalCts, prependEvalCts_eq body pos w k i, sliceNoPad_eq, List.range_succ,
+      List.map_append, List.map_singleton, List.drop_drop, Nat.add_assoc]
+    simp [List.append_assoc]
+
+/-- One cursor-based gate step on an `Array (List Bool)` wire table and an `Array Bool` body. -/
+@[inline] private def evalGateArr (G : WordGadget) (k w : ℕ) (bodyArr : Array Bool)
+    (labelsArr : Array (List Bool)) (pos g : ℕ) : Array (List Bool) × ℕ :=
+  let len := labelsArr.size
+  let aIdx := boundedBinRevAux bodyArr pos len (min w (bodyArr.size - pos)) 0 - 1
+  let bIdx := boundedBinRevAux bodyArr (pos + w) len (min w (bodyArr.size - (pos + w))) 0 - 1
+  let a := labelsArr.getD aIdx []
+  let b := labelsArr.getD bIdx []
+  if bodyArr.getD (pos + 2 * w) false == G.freeTag then
+    (labelsArr.push (List.zipWith xor a b), pos + (2 * w + 1))
+  else
+    let cts := prependEvalCts bodyArr (pos + (2 * w + 1)) (k + 2) G.numCt []
+    (labelsArr.push (G.evalOut ⟨k, g, a, b, cts⟩), pos + (2 * w + 1 + G.numCt * (k + 2)))
+
+private theorem evalGateArr_eq (G : WordGadget) (k w : ℕ) (body : List Bool)
+    (labelsArr : Array (List Bool)) (pos g : ℕ) :
+    let res := G.evalGateArr k w body.toArray labelsArr pos g
+    (res.1.toList, res.2) = G.evalGate k w body (labelsArr.toList, pos) g := by
+  have htag : body.toArray.getD (pos + 2 * w) false = (body.drop pos).getD (2 * w) false := by
+    rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, List.toList_toArray,
+      List.getD_eq_getElem?_getD, List.getElem?_drop]
+  simp only [evalGateArr, evalGate, boundedBinRevAux_toArray, ← List.drop_drop,
+    Array.length_toList, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
+    List.getD_eq_getElem?_getD, htag, prependEvalCts_eq, List.append_nil]
+  split_ifs <;> simp
+
+/-- Tail-recursively evaluate gates `g, ..., q - 1` into `labelsArr` using `O(1)` body slicing and
+amortized `O(1)` array pushes. -/
+private def evalWordLoop (G : WordGadget) (k w q : ℕ) (bodyArr : Array Bool) (g : ℕ)
+    (labelsArr : Array (List Bool)) (pos : ℕ) : Array (List Bool) :=
+  if g < q then
+    let (labelsArr', pos') := G.evalGateArr k w bodyArr labelsArr pos g
+    G.evalWordLoop k w q bodyArr (g + 1) labelsArr' pos'
+  else labelsArr
+termination_by q - g
+
+private theorem evalWordLoop_toList (G : WordGadget) (k w q : ℕ) (body : List Bool) (g : ℕ)
+    (hg : g ≤ q) (labelsArr : Array (List Bool)) (pos : ℕ) :
+    (G.evalWordLoop k w q body.toArray g labelsArr pos).toList =
+      ((List.range' g (q - g)).foldl (G.evalGate k w body) (labelsArr.toList, pos)).1 := by
+  unfold evalWordLoop
+  split_ifs with h
+  · have hsub : q - g = (q - (g + 1)) + 1 := by omega
+    rw [G.evalWordLoop_toList k w q body (g + 1) h, hsub, List.range'_succ, List.foldl_cons,
+      ← G.evalGateArr_eq k w body labelsArr pos g]
+  · have hzero : q - g = 0 := by omega
+    simp [hzero]
+termination_by q - g
+
+/-- Tail-recursively prepend the flattened words `arr[start ..< stop]` onto `acc`. -/
+private def prependFlattenTail (arr : Array (List Bool)) (start : ℕ) :
+    ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | i + 1, acc =>
+    if start ≤ i then prependFlattenTail arr start i (arr.getD i [] ++ acc) else acc
+
+private theorem prependFlattenTail_eq (arr : Array (List Bool)) (start : ℕ) :
+    ∀ (stop : ℕ), stop ≤ arr.size → ∀ (acc : List Bool),
+      prependFlattenTail arr start stop acc = ((arr.toList.take stop).drop start).flatten ++ acc
+  | 0, _, acc => by simp [prependFlattenTail]
+  | i + 1, hle, acc => by
+    rw [prependFlattenTail]
+    split_ifs with h
+    · rw [prependFlattenTail_eq arr start i (by omega), List.take_add_one,
+        List.getElem?_eq_getElem (by simpa using hle), Option.toList_some,
+        List.drop_append_of_le_length (by simp; omega), List.flatten_append,
+        List.flatten_singleton, Array.getD_eq_getD_getElem?, ← Array.getElem?_toList,
+        List.getElem?_eq_getElem (by simpa using hle), Option.getD_some, List.append_assoc]
+    · have hdrop : (arr.toList.take (i + 1)).drop start = [] :=
+        List.drop_eq_nil_of_le (by simp; omega)
+      rw [hdrop, List.flatten_nil, List.nil_append]
+
+/-- Array-backed compiler implementation of `WordGadget.evalWord`: converts `body` and `X` to
+`Array Bool` once, evaluates all `q` gates in a preallocated `Array (List Bool)` with `O(1)`
+cursor indexing and amortized `O(1)` pushes, and flattens only the final output wire labels. -/
+def evalWordImpl (F X : List Bool) : List Bool :=
+  let ((k, n, m, q), body) := PointPermute.fnDecoder.decode F
+  let w := PointPermute.wireWidth n q
+  let initArr := pushRowsArr X.toArray (k + 2) n 0 (Array.mkEmpty (n + q))
+  let labelsArr := G.evalWordLoop k w q body.toArray 0 initArr 0
+  prependFlattenTail labelsArr (n + q - m) labelsArr.size []
+
+/-- Proved compiler replacement of `WordGadget.evalWord` by `WordGadget.evalWordImpl`. -/
+@[csimp] theorem evalWord_eq_evalWordImpl : @evalWord = @evalWordImpl := by
+  funext G F X
+  rcases hdec : PointPermute.fnDecoder.decode F with ⟨⟨k, n, m, q⟩, body⟩
+  simp only [evalWord, evalWordImpl, hdec]
+  have hinit : (pushRowsArr X.toArray (k + 2) n 0 (Array.mkEmpty (n + q))).toList =
+      BitString.listRows n (k + 2) X :=
+    pushRowsArr_toList X (k + 2) n 0 (Nat.zero_le _) _ (by simp [BitString.listRows])
+  rw [prependFlattenTail_eq _ _ _ le_rfl,
+    List.take_of_length_le (by simp), List.append_nil,
+    G.evalWordLoop_toList k (PointPermute.wireWidth n q) q body 0 (Nat.zero_le _), hinit]
+  simp [List.range_eq_range']
+
 /-- The global-offset binary garbling scheme compiled from `G` over any circuit type `Fn` with a
 projection `toConv : Fn → ConventionalCircuit`. -/
 @[expose] def scheme {Fn : Type} (toConv : Fn → ConventionalCircuit) : Scheme Fn where

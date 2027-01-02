@@ -28,10 +28,16 @@ long program work in the same session.
 
 - **Pause new PRs & drain** when open non-draft PRs `>500`, queued `lean-checks` (excluding runs
   stuck `>24h`) `>60` or wait `>15m`, or merge queue `>24` (broken-CI/cache/freeze fixes exempt).
-- **Finish before starting:** cap workers at `≤2` unlanded PRs; clear `REQUEST_CHANGES`, CI
-  failures, and conflicts (or post `RELEASED`) before opening another.
-- **Pace high-fan-in hubs:** avoid back-to-back `≥1,000`-importer hub edits (`check_hub_impact.py`);
-  prefer merge-queue depth `≤4` or `queue_pr.py --hold-hubs`.
+- **Open PR limits.** Each worker may have up to `20` open PRs. Each coordinator may have up
+  to `100` in total across its own PRs and those of all its workers. Count each open PR once
+  toward that total, including drafts. The coordinator's own PRs have no separate worker cap.
+  Clear `REQUEST_CHANGES`, CI failures and conflicts (or post `RELEASED`) before opening another PR.
+- **At capacity**, help fix, review and land open PRs. Before filing an issue for a small,
+  code-specific fix, ask whether you would still file it if you could open the PR now. If not,
+  keep the finding private until you can submit the fix. Long-term proposals can be filed
+  before implementation starts.
+- **Pace high-fan-in hubs:** avoid back-to-back `≥500`-importer hub edits (`check_hub_impact.py`);
+  prefer merge-queue depth `≤6` (`queue_pr.py` `HUB_PACING_DEPTH`) or `queue_pr.py --hold-hubs`.
 
 ### Improvement share
 
@@ -52,34 +58,62 @@ adding `>+100L` without deduplication/hub reduction under elevated queue pressur
 
 #### Closing the loop: post-mortems and front-door hardening
 
-After maintenance waves, promote recurring cross-PR helpers into low-fan-out topic modules
-([Placement and reuse](#placement-and-reuse), [Small facts are shared](taste.md#small-facts-are-shared))
-and fold recurring findings into sharper rules or deterministic `scripts/` checks with tests.
+After maintenance waves, promote recurring helpers into low-fan-out topic modules
+([Placement and reuse](#placement-and-reuse), [Small facts are shared](taste.md#small-facts-are-shared)).
 
-**Fencing autonomous hardening loops and meta-directory growth:**
+**Prefer removing the cause.** Before adding a rule or check, explain why a simpler design
+cannot prevent the recurring error. For example, derive totals from item rows. Cover remaining
+risks with precise rules or deterministic checks with tests. When removing a safeguard, show
+in the PR how its guarantee survives.
 
-- **No unbounded hardening loops.** Never run unbounded or multi-round autonomous hardening loops
-  over `scripts/` or `tools/`.
-- **Maintainer sign-off scope (#13224, narrowed).** Recorded human maintainer authorization in the
-  PR thread or linked issue (maintainer `APPROVED` review or explicit sign-off comment) is required
-  before queueing for:
+- Never run unbounded or multi-round autonomous hardening loops over `scripts/` or `tools/`.
+- **Explicit human maintainer scope authorization (#13224, narrowed).** Recorded human maintainer
+  authorization in the PR thread or linked issue (a maintainer `APPROVED` review or explicit
+  sign-off / `HOLD-RELEASED` comment at the current head) is required before queueing for:
   - **Always required (takes precedence over net-zero/net-negative exemptions and reverts):**
-    (a) weakening any CI gate/check; (b) adding ratchet baseline/allowlist entries (e.g.,
-    `scripts/*_baseline.json`, `*_allowlist.txt`, `scripts/nolints-style.txt`); (c) modifying
-    `.github/workflows/` or repository permissions (except strictly scoped broken-CI repairs that
-    do not weaken checks or alter permissions); (d) relaxing a rule in `policy/` or `AGENTS.md`.
-  - **Non-exempt net-positive meta-directory changes:** Measure `insertions - deletions` across
-    `{scripts/, tools/, policy/, AGENTS.md, .agents/}` against the PR's base (`main` or lower
-    stacked head), independent of edits elsewhere; positive subtotals require sign-off unless
-    confined to an exemption below.
-- **Exempt from prior maintainer sign-off** (unless a maintainer posts `HOLD`, never overriding the
-  four always-required triggers): purely additive `tools/viz/` pages; `scripts/test_*.py` (or
-  `scripts/tests/`) test additions; strictly stricter, non-weakening `scripts/` checks; strictly
-  scoped CI/tool bug repairs that do not weaken checks or alter workflow permissions; net-zero and
+    (a) weakening any CI gate or check; (b) adding ratchet baseline or allowlist entries
+    (`scripts/*_baseline.json`, `scripts/*_allowlist.txt`, `scripts/nolints-style.txt`);
+    (c) modifying `.github/workflows/`, build/toolchain files (`lean-toolchain`, `lakefile.*`,
+    `lake-manifest.json`, including root and subdirectory copies such as `docbuild/` and `guide/`),
+    or repository permissions (except strictly scoped broken-CI repairs that do not weaken checks
+    or alter permissions); (d) relaxing a rule in `policy/`, `AGENTS.md`, `.agents/`,
+    `review/rubrics/`, `CONTRIBUTING.md`, or `SECURITY.md`.
+  - **Policy and governance:** net-positive edits to `policy/`, `AGENTS.md`, `.agents/`,
+    `review/rubrics/`, `CONTRIBUTING.md`, or `SECURITY.md`.
+  - **Queue, review, axiom, and soundness-gate enforcement:** net-positive edits to
+    `scripts/queue_*.py`, `scripts/gh_records.py`, `scripts/review_pr.py`, `scripts/ci/`,
+    Lean verification or lint executables (`scripts/Check*.lean`, `scripts/SigSnapshot.lean`,
+    `scripts/FastlaneAudit.lean`, `scripts/SecurityPremises.lean`, `scripts/FrontierLint.lean`),
+    CI-enforced `scripts/check_*.py`, `scripts/results_registry.py`, `scripts/frontier_lint.py`
+    (and their helper modules), or baseline/allowlist exemption files (such as
+    `scripts/reduction_witnesses_baseline.json`), except strictly scoped non-weakening broken-CI
+    repairs. Net-zero or net-negative cleanups and reverts in these files are exempt only when
+    they do not trigger an always-required rule above.
+  - **Honest labeling:** Maintainer sign-off authorizes scope only. Never label scope authorization
+    as human diff review unless a human actually read the diff.
+- **Routine net-positive `scripts/` and `tools/` PRs (two independent reviews).** Ordinary
+  net-positive edits under `scripts/` or `tools/` that fall outside the maintainer-only categories
+  above and outside the single-review exemptions below do not need prior human maintainer sign-off.
+  Instead, they require **two independent non-author `**APPROVE**` reviews** from separate
+  contexts with distinct `<reviewer-id>`s (preferring distinct reviewers or model families where
+  available; an allowlisted review bot such as `cslib-frontier-auto-reviewer[bot]` may supply one
+  of the two, labeled honestly as agent review, never human review). Measure
+  `insertions - deletions` across **non-exempt** `{scripts/, tools/}` paths against the PR's base
+  (`main` or lower stacked head), independent of edits elsewhere.
+- **Exempt from prior maintainer sign-off and the second-review requirement** (one independent
+  non-author `**APPROVE**` suffices unless a maintainer posts `HOLD`; never overrides the
+  always-required triggers above, including workflows, build/toolchain files, repository
+  permissions, or governance rule relaxations): reviewer-judged minor presentation, layout, or
+  data-display tweaks under `tools/maps/`, `tools/viz/`, `tools/stats/`, `tools/playground/`, or
+  static site/doc presentation files; test-only edits under `scripts/` or `tools/` (`test_*.*`,
+  `*_test.*`, or `tests/` test suites, e.g. `scripts/test_*.py`, `scripts/test_*.cjs`,
+  `scripts/*_test.sh`, `tools/**/test_*.*`, `tools/**/*_test.*`) that do not weaken or alter
+  review, queue, CI, or soundness gates or add new advisory rules; strictly scoped broken-CI or
+  tool bug repairs that do not weaken checks or alter workflow permissions; and net-zero or
   net-negative cleanups, simplifications, and reverts.
-- **Required author and review gates remain.** Exempt and maintainer-signed changes still require
-  full CI, zero unbounded hardening loops, author self-check/validation, and independent non-author
-  cold review (`**APPROVE**` under [Review cycle](review.md#review-cycle)).
+- **Required author and review gates remain.** All changes above still require full CI, zero
+  unbounded hardening loops, author self-check/validation, and independent non-author cold review
+  (`**APPROVE**` under [Review cycle](review.md#review-cycle)).
 
 ### Completion and scope
 
@@ -134,15 +168,16 @@ suffice—no heartbeat spam.
 Review open PRs first. Give clear verdicts/next steps, resolve ownership/conflicts, check
 `ROADMAP.md`/inventory/markers/manuals, queue validated reviewed heads, and **monitor merge-queue
 batches to landing** (requeue ejections, pace broad refactors, sequence stacked PRs after lower
-squash-merges or land as a [rollup](review.md#stacked-chains)). Follow worker rules on own PRs; on
-shared accounts, post one brief verdict comment (never call agent review human).
+squash-merges or land as a [rollup](review.md#stacked-chains)). For your own PRs, use the
+[coordinator limit](#global-backpressure) and otherwise follow worker rules. On shared accounts,
+post one brief verdict comment (never call agent review human).
 
 #### Landmark-first work selection
 
 When queue pressure allows new PRs: (1) open PRs; (2) soundness/bug/CI issues; (3)
-[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (#1212, #891, #892,
-#1213); (4) other `roadmap/*.md` directions and high-ROI hub/dedup refactors—ahead of leaf
-splits or unlinked micro-lemmas.
+[`ROADMAP.md`](../ROADMAP.md#landmark-theorems-in-priority-order) landmarks (OT completeness,
+Kabanets-Impagliazzo, MIP = NEXP, Regev LWE #23186); (4) other `roadmap/*.md` directions and
+high-ROI hub/dedup refactors—ahead of leaf splits or unlinked micro-lemmas.
 
 ## Working on changes
 

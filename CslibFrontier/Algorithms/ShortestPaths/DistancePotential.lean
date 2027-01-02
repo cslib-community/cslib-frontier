@@ -8,9 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
+public import Mathlib.Algebra.Order.Monoid.Unbundled.ExistsOfLE
+public import Mathlib.Basic.Countable.Defs
 public import Mathlib.Order.Bounds.Defs
+public import Mathlib.Order.Max
 import CslibFrontier.Algorithms.ShortestPaths.Closure
+import CslibFrontier.Foundations.Algebra.Order.WithTop
+import Mathlib.Basic.Finite.Sum
+import Mathlib.Data.Fintype.Lattice
+import Mathlib.Data.Fintype.Order
 import Mathlib.Data.Set.Finite.Lemmas
+import Mathlib.Order.Bounds.Basic
 
 /-!
 # Shortest distances and feasible potentials
@@ -23,18 +31,34 @@ every arc `i → j` of weight `w`. This file relates these to the shortest dista
 * A finite graph has shortest distances if and only if it has a feasible potential
   (`exists_isShortestDistanceMatrix_iff`). Then the feasible potentials are the functions with
   `s j ≤ s i + d i j` for all `i` and `j` (`IsShortestDistanceMatrix.isFeasiblePotential_iff`).
-* A function on some of the vertices that meets the distances between them extends to a feasible
-  potential (`IsDistanceMatrix.exists_isFeasiblePotential_eqOn`).
-* So the differences `s j - s i` are all `a` with `-d j i ≤ a ≤ d i j`
-  (`IsDistanceMatrix.exists_isFeasiblePotential_apply_eq_iff`). In particular the distance from `i`
-  to `j` is the greatest difference (`IsShortestDistanceMatrix.isGreatest_sub`), and every matrix
-  whose entries all feasible potentials meet lies above `d` (`IsDistanceMatrix.le_of_forall`).
-* If one of two graphs has shortest distances and `G` is nontrivial, then the graphs have the same
-  feasible potentials if and only if they have the same shortest distances
+* Upper bounds at some vertices and lower bounds at others are met by a feasible potential if and
+  only if the distances from the first to the second allow it
+  (`IsDistanceMatrix.exists_isFeasiblePotential_le_and_ge_iff`). In particular, a function on a
+  finite set of vertices extends to a feasible potential if and only if it meets the distances
+  between them (`IsShortestDistanceMatrix.exists_eqOn_iff`).
+* On a finite set of vertices, every feasible potential of one graph agrees with one of another if
+  and only if its distances there are at most those of the other
+  (`IsShortestDistanceMatrix.exists_eqOn_iff_le`). Both graphs allow the same values there if and
+  only if these distances are equal (`IsShortestDistanceMatrix.exists_eqOn_iff_eq`).
+* The distance from `i` to `j` is at most `m` if and only if `s j ≤ s i + m` for every feasible
+  potential `s` (`IsDistanceMatrix.le_iff_forall_isFeasiblePotential`), so it is the supremum of the
+  differences `s j - s i`, also if it is `⊤` (`IsShortestDistanceMatrix.isLUB_sub`). If it is
+  finite, it is the greatest difference (`IsShortestDistanceMatrix.isGreatest_sub`). The differences
+  are all `a` with `-d j i ≤ a ≤ d i j`
+  (`IsDistanceMatrix.exists_isFeasiblePotential_apply_eq_iff`).
+* If one of two finite graphs has shortest distances and `G` is nontrivial, then the graphs have the
+  same feasible potentials if and only if they have the same shortest distances
   (`isFeasiblePotential_iff_iff_isShortestDistanceMatrix`).
 
-The extension adds one vertex at a time. The values allowed for it lie between a largest lower bound
-and a smallest upper bound, and the triangle inequality puts the first below the second.
+The potential between given bounds is a least price plus distance: the upper bounds are the prices
+at their vertices, and every other vertex has a price that is too large to affect the lower bounds
+or the vertices before it in an enumeration.
+
+These results do not need finitely many vertices, but countably many, and finitely many given
+values. Weights need neither inverses nor cancellation, but `ExistsAddOfLE` offsets the negative
+ones. All of this holds for ordered groups and for the nonnegative numbers. A distance `⊤` is
+characterized by potentials only if `G` has no greatest element; for ordered groups this means that
+`G` is nontrivial.
 
 ## Relation to the source
 
@@ -48,6 +72,9 @@ Theorem 8.3 does not repeat the assumption of the chapter (p. 107) that no direc
 negative length, which is needed for a potential to exist. Here it follows from the existence of
 shortest distances. Weights lie in any linearly ordered commutative group rather than the reals; for
 the first theorem a cancellative monoid is enough.
+
+The results on potentials between bounds and on finite sets of vertices are an independent
+formulation.
 
 ## References
 
@@ -105,35 +132,156 @@ theorem IsShortestDistanceMatrix.isFeasiblePotential_iff [IsOrderedAddMonoid G]
 
 end Monoid
 
+/-! ### Potentials between bounds -/
+
+section Bounds
+
+variable [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMonoid G] [ExistsAddOfLE G]
+  {C D c d : V → V → WithTop G} {i j : V} {S : Set V}
+
+/-- Some value meets finitely many lower bounds, each after adding a weight. -/
+private theorem exists_forall_coe_le_add {κ : Type*} [Finite κ] (b : κ → G) (w : κ → WithTop G) :
+    ∃ a : G, ∀ k, (b k : WithTop G) ≤ a + w k := by
+  have (k : κ) : ∃ a : G, (b k : WithTop G) ≤ a + w k := by
+    cases w k with
+    | top => exact ⟨0, by simp⟩
+    | coe w =>
+      norm_cast
+      rcases le_total 0 w with h | h
+      · exact ⟨b k, le_add_of_nonneg_right h⟩
+      · obtain ⟨v, hv⟩ := exists_add_of_le h
+        exact ⟨b k + v, by rw [add_assoc, add_comm v, ← hv, add_zero]⟩
+  choose a ha using this
+  obtain ⟨M, hM⟩ := Finite.exists_le a
+  exact ⟨M, fun k => (ha k).trans (add_le_add_left (WithTop.coe_le_coe.mpr (hM k)) _)⟩
+
+/-- **Potentials between bounds**: some feasible potential is at most `a i` at each vertex `s i` and
+at least `b j` at each vertex `t j` exactly when no distance from an `s i` to a `t j` rules this
+out. The families are finite and may be empty or repeat vertices.
+
+`V` must be countable: with an arc of weight `f n` from `n` to `f` for each `n : ℕ` and
+`f : ℕ → ℤ`, no function is feasible, although the arcs hold the shortest distances. -/
+theorem IsDistanceMatrix.exists_isFeasiblePotential_le_and_ge_iff [Countable V]
+    (hd : IsDistanceMatrix d) {ι κ : Type*} [Finite ι] [Finite κ] {s : ι → V} {t : κ → V}
+    {a : ι → G} {b : κ → G} :
+    (∃ h, (distanceGraph d).IsFeasiblePotential (fun _ => True) h ∧
+      (∀ i, h (s i) ≤ a i) ∧ ∀ j, b j ≤ h (t j)) ↔
+      ∀ i j, (b j : WithTop G) ≤ a i + d (s i) (t j) := by
+  simp only [isFeasiblePotential_distanceGraph_iff]
+  refine ⟨fun ⟨h, hh, hs, ht⟩ i j => (WithTop.coe_le_coe.mpr (ht j)).trans
+    ((hh _ _).trans (add_le_add_left (WithTop.coe_le_coe.mpr (hs i)) _)), fun hab => ?_⟩
+  cases isEmpty_or_nonempty V with
+  | inl _ =>
+    exact ⟨isEmptyElim, isEmptyElim, fun i => isEmptyElim (s i), fun j => isEmptyElim (t j)⟩
+  | inr _ =>
+  obtain ⟨f, hf⟩ := exists_surjective_nat V
+  -- Prices `A n` at the vertices `f n`, too large to affect a target or an earlier vertex.
+  have step (n : ℕ) (A : ∀ m < n, G) : ∃ x : G,
+      (∀ m hm, (A m hm : WithTop G) ≤ x + d (f n) (f m)) ∧
+      ∀ j, (b j : WithTop G) ≤ x + d (f n) (t j) := by
+    obtain ⟨x, hx⟩ := exists_forall_coe_le_add
+      (Sum.elim (fun m : Fin n => A m m.isLt) b)
+      (Sum.elim (fun m : Fin n => d (f n) (f m)) fun j => d (f n) (t j))
+    exact ⟨x, fun m hm => hx (.inl ⟨m, hm⟩), fun j => hx (.inr j)⟩
+  choose next hnext hnextb using step
+  let A : ℕ → G := WellFounded.fix Nat.lt_wfRel.wf next
+  have hA (n : ℕ) : A n = next n fun m _ => A m := WellFounded.fix_eq _ _ _
+  -- The potential is the least price plus distance, over the `s i` and all `f n`.
+  let q : ι ⊕ ℕ → V := Sum.elim s f
+  let B : ι ⊕ ℕ → G := Sum.elim a A
+  have hmin (v : V) : ∃ k, ∀ l, (B k : WithTop G) + d (q k) v ≤ B l + d (q l) v := by
+    obtain ⟨m, rfl⟩ := hf v
+    obtain ⟨k, hk⟩ := Finite.exists_min fun k : ι ⊕ Fin (m + 1) =>
+      (B (k.map id Fin.val) : WithTop G) + d (q (k.map id Fin.val)) (f m)
+    refine ⟨_, Sum.rec (fun i => hk (.inl i)) fun n => ?_⟩
+    rcases Nat.lt_or_ge m n with h | h
+    · refine (hk (.inr (Fin.last m))).trans ?_
+      simpa [B, q, hd.self, hA n] using hnext n (fun m _ => A m) m h
+    · exact hk (.inr ⟨n, Nat.lt_succ_of_le h⟩)
+  choose k hk using hmin
+  have hfin (v : V) : (B (k v) : WithTop G) + d (q (k v)) v ≠ ⊤ := by
+    obtain ⟨m, rfl⟩ := hf v
+    exact ne_top_of_le_ne_top (by simp [B, q, hd.self]) (hk (f m) (.inr m))
+  choose h hh using fun v => WithTop.ne_top_iff_exists.mp (hfin v)
+  refine ⟨h, fun u v => ?_, fun i => ?_, fun j => ?_⟩
+  · rw [hh, hh, add_assoc]
+    exact (hk v (k u)).trans (add_le_add_right (hd.tri _ _ _) _)
+  · rw [← WithTop.coe_le_coe, hh]
+    simpa [B, q, hd.self] using hk (s i) (.inl i)
+  · rw [← WithTop.coe_le_coe, hh]
+    rcases k (t j) with i | n
+    · exact hab i j
+    · simpa only [B, q, Sum.elim_inr, hA n] using hnextb n (fun m _ => A m) j
+
+/-- **Partial potentials**: on a finite set `S`, the values `p` are those of a feasible potential
+exactly when they meet the distances within `S`.
+
+`S` must be finite even if `V` is countable: with an arc of weight `0` from each `n : ℕ` to one more
+vertex, the values `-n` do not extend to that vertex. -/
+theorem IsShortestDistanceMatrix.exists_eqOn_iff [Countable V] (hd : IsShortestDistanceMatrix D d)
+    (hS : S.Finite) {p : V → G} :
+    (∃ t, (distanceGraph D).IsFeasiblePotential (fun _ => True) t ∧ Set.EqOn t p S) ↔
+      ∀ i ∈ S, ∀ j ∈ S, (p j : WithTop G) ≤ p i + d i j := by
+  have := hS.to_subtype
+  have h := hd.exists_isFeasiblePotential_le_and_ge_iff (s := ((↑) : S → V)) (t := ((↑) : S → V))
+    (a := fun i => p i) (b := fun i => p i)
+  simpa only [hd.isFeasiblePotential_iff, Set.EqOn, le_antisymm_iff, Subtype.forall,
+    forall₂_and] using h
+
+/-- **Distances are the least bounds that all feasible potentials meet**. In particular, if the
+distance from `i` to `j` is `⊤`, then no `m : G` bounds the values at `j` by those at `i` plus
+`m`. If `G` had a greatest element, then it would be such a bound. -/
+theorem IsDistanceMatrix.le_iff_forall_isFeasiblePotential [Countable V] [NoMaxOrder G]
+    (hd : IsDistanceMatrix d) {m : WithTop G} :
+    d i j ≤ m ↔ ∀ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s →
+      (s j : WithTop G) ≤ s i + m := by
+  refine ⟨fun h s hs => (isFeasiblePotential_distanceGraph_iff.mp hs i j).trans
+    (add_le_add_right h _), fun h => ?_⟩
+  by_contra! hlt
+  obtain ⟨m, rfl⟩ := WithTop.ne_top_iff_exists.mp (hlt.trans_le le_top).ne
+  obtain ⟨b, hmb, hb⟩ : ∃ b : G, m < b ∧ (b : WithTop G) ≤ d i j := by
+    cases hw : d i j with
+    | top => exact (exists_gt m).imp fun b hb => ⟨hb, le_top⟩
+    | coe w => exact ⟨w, by rw [hw] at hlt; exact_mod_cast hlt, le_rfl⟩
+  obtain ⟨s, hs, hi, hj⟩ := (hd.exists_isFeasiblePotential_le_and_ge_iff (s := fun _ : Unit => i)
+    (t := fun _ : Unit => j) (a := 0) (b := fun _ => b)).mpr (by simpa using hb)
+  have hji : s j ≤ s i + m := mod_cast h s hs
+  exact (((hj ()).trans hji).trans (add_le_of_nonpos_left (hi ()))).not_gt hmb
+
+/-- **Projected containment**: on a finite set `S`, every feasible potential of `C` agrees with one
+of `D` exactly when the distances of `C` within `S` are at most those of `D`. For `S = Set.univ`
+this compares the feasible potentials themselves.
+
+Only "if" needs `S` to be finite, and only "only if" needs `G` to have no greatest element. -/
+theorem IsShortestDistanceMatrix.exists_eqOn_iff_le [Countable V] [NoMaxOrder G]
+    (hc : IsShortestDistanceMatrix C c) (hd : IsShortestDistanceMatrix D d) (hS : S.Finite) :
+    (∀ s, (distanceGraph C).IsFeasiblePotential (fun _ => True) s →
+      ∃ t, (distanceGraph D).IsFeasiblePotential (fun _ => True) t ∧ Set.EqOn t s S) ↔
+      ∀ i ∈ S, ∀ j ∈ S, c i j ≤ d i j := by
+  simp only [hd.exists_eqOn_iff hS, hc.isFeasiblePotential_iff,
+    hc.le_iff_forall_isFeasiblePotential]
+  exact ⟨fun h i hi j hj s hs => h s hs i hi j hj, fun h s hs i hi j hj => h i hi j hj s hs⟩
+
+/-- **Equal projections**: the feasible potentials of `C` and `D` take the same values on a finite
+set `S` exactly when the distances within `S` are the same. -/
+theorem IsShortestDistanceMatrix.exists_eqOn_iff_eq [Countable V] [NoMaxOrder G]
+    (hc : IsShortestDistanceMatrix C c) (hd : IsShortestDistanceMatrix D d) (hS : S.Finite) :
+    (∀ p, (∃ s, (distanceGraph C).IsFeasiblePotential (fun _ => True) s ∧ Set.EqOn s p S) ↔
+      ∃ t, (distanceGraph D).IsFeasiblePotential (fun _ => True) t ∧ Set.EqOn t p S) ↔
+      ∀ i ∈ S, ∀ j ∈ S, c i j = d i j := by
+  refine ⟨fun h i hi j hj => le_antisymm ?_ ?_, fun h p => ?_⟩
+  · exact (hc.exists_eqOn_iff_le hd hS).mp
+      (fun s hs => (h s).mp ⟨s, hs, Set.eqOn_refl _ _⟩) i hi j hj
+  · exact (hd.exists_eqOn_iff_le hc hS).mp
+      (fun s hs => (h s).mpr ⟨s, hs, Set.eqOn_refl _ _⟩) i hi j hj
+  · rw [hc.exists_eqOn_iff hS, hd.exists_eqOn_iff hS]
+    exact forall₄_congr fun i hi j hj => by rw [h i hi j hj]
+
+end Bounds
+
 /-! ### Extending partial potentials -/
 
 variable [AddCommGroup G] [LinearOrder G] [IsOrderedAddMonoid G] {D d : V → V → WithTop G} {i j : V}
-
-/-- One more vertex: a value for `k` that meets every entry between `k` and `A`. -/
-private theorem exists_value {D : V → V → WithTop G} (hD : ∀ i j k, D i j ≤ D i k + D k j)
-    {A : Set V} (hA : A.Finite) {s : V → G}
-    (hs : ∀ i ∈ A, ∀ j ∈ A, (s j : WithTop G) ≤ s i + D i j) (k : V) :
-    ∃ v : G, (∀ i ∈ A, (v : WithTop G) ≤ s i + D i k) ∧
-      ∀ j ∈ A, (s j : WithTop G) ≤ v + D k j := by
-  rcases A.eq_empty_or_nonempty with rfl | hne
-  · exact ⟨0, by simp, by simp⟩
-  obtain ⟨i₀, hi₀, hmin⟩ := Set.exists_min_image A (fun i => (s i : WithTop G) + D i k) hA hne
-  cases hv : (s i₀ : WithTop G) + D i₀ k with
-  | coe v =>
-    refine ⟨v, fun i hi => hv ▸ hmin i hi, fun j hj => ?_⟩
-    rw [← hv, add_assoc]
-    exact (hs i₀ hi₀ j hj).trans (add_le_add_right (hD i₀ j k) _)
-  | top =>
-    obtain ⟨j₀, -, hmax⟩ := Set.exists_max_image A (fun j => s j - (D k j).untopD 0) hA hne
-    refine ⟨s j₀ - (D k j₀).untopD 0, fun i hi => ?_, fun j hj => ?_⟩
-    · have : (s i : WithTop G) + D i k = ⊤ := top_le_iff.mp (hv ▸ hmin i hi)
-      exact this ▸ le_top
-    · have := hmax j hj
-      cases hw : D k j with
-      | top => simp
-      | coe w =>
-        rw [hw, WithTop.untopD_coe] at this
-        exact_mod_cast sub_le_iff_le_add.mp this
 
 /-- **Partial potentials extend**: values `t` on a set `S` of vertices that meet the distances
 within `S` extend to a feasible potential. The values of `t` outside `S` are ignored, and `S` may be
@@ -141,30 +289,10 @@ empty. -/
 theorem IsDistanceMatrix.exists_isFeasiblePotential_eqOn [Finite V] (hd : IsDistanceMatrix d)
     {S : Set V} {t : V → G} (ht : ∀ i ∈ S, ∀ j ∈ S, (t j : WithTop G) ≤ t i + d i j) :
     ∃ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s ∧ Set.EqOn s t S := by
-  classical
-  have := Fintype.ofFinite V
-  suffices ∀ U : Finset V, ∃ s : V → G, Set.EqOn s t S ∧
-      ∀ i ∈ S ∪ U, ∀ j ∈ S ∪ U, (s j : WithTop G) ≤ s i + d i j by
-    obtain ⟨s, hst, hs⟩ := this Finset.univ
-    exact ⟨s, isFeasiblePotential_distanceGraph_iff.mpr
-      fun i j => hs i (by simp) j (by simp), hst⟩
-  intro U
-  induction U using Finset.induction_on with
-  | empty => exact ⟨t, fun _ _ => rfl, by simpa using ht⟩
-  | insert k U _ ih =>
-    obtain ⟨s, hst, hs⟩ := ih
-    rw [Finset.coe_insert, Set.union_insert]
-    by_cases hk : k ∈ S ∪ U
-    · exact ⟨s, hst, by rwa [Set.insert_eq_of_mem hk]⟩
-    obtain ⟨v, hin, hout⟩ := exists_value hd.tri (Set.toFinite _) hs k
-    have hne : ∀ i ∈ S ∪ (U : Set V), i ≠ k := fun i hi e => hk (e ▸ hi)
-    refine ⟨Function.update s k v, fun i hi => ?_, ?_⟩
-    · rw [Function.update_of_ne (hne i (.inl hi)), hst hi]
-    · rintro i (rfl | hi) j (rfl | hj)
-      · simp [hd.self]
-      · simpa [hne j hj] using hout j hj
-      · simpa [hne i hi] using hin i hi
-      · simpa [hne i hi, hne j hj] using hs i hi j hj
+  obtain ⟨s, hs, h₁, h₂⟩ := (hd.exists_isFeasiblePotential_le_and_ge_iff (s := ((↑) : S → V))
+    (t := ((↑) : S → V)) (a := fun i => t i) (b := fun i => t i)).mpr
+    fun i j => ht i i.property j j.property
+  exact ⟨s, hs, fun i hi => le_antisymm (h₁ ⟨i, hi⟩) (h₂ ⟨i, hi⟩)⟩
 
 /-! ### The distances are tight -/
 
@@ -202,7 +330,7 @@ theorem IsDistanceMatrix.exists_isFeasiblePotential_apply_eq_iff [Finite V]
           simpa [hij.symm] using this
         · simp [hd.self])
     refine ⟨s, hs, ?_, ?_⟩
-    · simpa using hst (Set.mem_insert i {j})
+    · simpa using hst (Set.mem_insert_self i {j})
     · simpa [hij.symm] using hst (Set.mem_insert_of_mem i rfl)
 
 /-- Any `b` within a distance is reached: some feasible potential is at least `b` greater at `j`
@@ -210,17 +338,9 @@ than at `i`. For the distance `⊤` that is every `b`. -/
 theorem IsDistanceMatrix.exists_isFeasiblePotential_add_le [Finite V] (hd : IsDistanceMatrix d)
     {b : G} (hb : (b : WithTop G) ≤ d i j) :
     ∃ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s ∧ s i + b ≤ s j := by
-  obtain ⟨a, hba, ha⟩ : ∃ a, b ≤ a ∧ (a : WithTop G) ≤ d i j ∧ ((-a : G) : WithTop G) ≤ d j i := by
-    cases hw : d j i with
-    | top => exact ⟨b, le_rfl, hb, le_top⟩
-    | coe w =>
-      refine ⟨max b (-w), le_max_left _ _, ?_, by exact_mod_cast neg_le.mp (le_max_right b (-w))⟩
-      rw [WithTop.coe_max]
-      refine max_le hb (WithTop.le_of_add_le_add_right (WithTop.coe_ne_top (a := w)) ?_)
-      rw [← WithTop.coe_add, neg_add_cancel, WithTop.coe_zero, ← hw, ← hd.self i]
-      exact hd.tri i i j
-  obtain ⟨s, hs, hi, hj⟩ := (hd.exists_isFeasiblePotential_apply_eq_iff 0 a).mpr ha
-  exact ⟨s, hs, by simpa [hi, hj] using hba⟩
+  obtain ⟨s, hs, hi, hj⟩ := (hd.exists_isFeasiblePotential_le_and_ge_iff (s := fun _ : Unit => i)
+    (t := fun _ : Unit => j) (a := 0) (b := fun _ => b)).mpr (by simpa using hb)
+  exact ⟨s, hs, (add_le_of_nonpos_left (hi ())).trans (hj ())⟩
 
 /-- A finite distance is attained. -/
 theorem IsDistanceMatrix.exists_isFeasiblePotential_eq_add [Finite V] (hd : IsDistanceMatrix d)
@@ -246,24 +366,24 @@ theorem IsShortestDistanceMatrix.isGreatest_sub [Finite V] (hd : IsShortestDista
     rw [hw] at this
     exact sub_le_iff_le_add'.mpr (by exact_mod_cast this)
 
+/-- **The distance is the supremum of the differences of feasible potentials**, also if it is `⊤`:
+then the differences are unbounded. -/
+theorem IsShortestDistanceMatrix.isLUB_sub [Countable V] [Nontrivial G]
+    (hd : IsShortestDistanceMatrix D d) (i j : V) :
+    IsLUB ((fun s => ((s j - s i : G) : WithTop G)) ''
+      {s : V → G | (distanceGraph D).IsFeasiblePotential (fun _ => True) s}) (d i j) :=
+  isLUB_iff_le_iff.mpr fun m => by
+    simp only [hd.le_iff_forall_isFeasiblePotential, mem_upperBounds, Set.forall_mem_image,
+      Set.mem_ofPred_eq, hd.isFeasiblePotential_iff, ForMathlib.WithTop.coe_le_coe_add_iff]
+
 /-- **Distances are the least bounds**: they lie below every matrix `M` that all feasible potentials
 meet. `G` must be nontrivial for the distance `⊤`: if `0` is the only value, then an entry `0`
 constrains no more than `⊤`. -/
 theorem IsDistanceMatrix.le_of_forall [Finite V] [Nontrivial G] {M : V → V → WithTop G}
     (hd : IsDistanceMatrix d) (hM : ∀ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s →
-      (distanceGraph M).IsFeasiblePotential (fun _ => True) s) (i j : V) : d i j ≤ M i j := by
-  by_contra! hlt
-  obtain ⟨m, hm⟩ := WithTop.ne_top_iff_exists.mp (hlt.trans_le le_top).ne
-  rw [← hm] at hlt
-  obtain ⟨b, hmb, hb⟩ : ∃ b : G, m < b ∧ (b : WithTop G) ≤ d i j := by
-    cases hw : d i j with
-    | top => exact (exists_gt m).imp fun b hb => ⟨hb, le_top⟩
-    | coe w => exact ⟨w, by rw [hw] at hlt; exact_mod_cast hlt, le_rfl⟩
-  obtain ⟨s, hs, hle⟩ := hd.exists_isFeasiblePotential_add_le hb
-  have := isFeasiblePotential_distanceGraph_iff.mp (hM s hs) i j
-  rw [← hm] at this
-  norm_cast at this
-  exact absurd (le_of_add_le_add_left (hle.trans this)) (not_le.mpr hmb)
+      (distanceGraph M).IsFeasiblePotential (fun _ => True) s) (i j : V) : d i j ≤ M i j :=
+  hd.le_iff_forall_isFeasiblePotential.mpr fun s hs =>
+    isFeasiblePotential_distanceGraph_iff.mp (hM s hs) i j
 
 /-- **Graphs have the same feasible potentials if and only if they have the same shortest
 distances.** This is for graphs with a feasible potential: `D` has one, because it has shortest
@@ -275,12 +395,9 @@ theorem isFeasiblePotential_iff_iff_isShortestDistanceMatrix [Finite V] [Nontriv
   refine ⟨fun h => ?_, fun h s => h.isFeasiblePotential_iff.trans hd.isFeasiblePotential_iff.symm⟩
   obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d, hd⟩
   obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨s, (h s).mpr hs⟩
-  have h' : ∀ s, (distanceGraph e).IsFeasiblePotential (fun _ => True) s ↔
-      (distanceGraph d).IsFeasiblePotential (fun _ => True) s := fun s =>
-    he.isFeasiblePotential_iff.symm.trans ((h s).trans hd.isFeasiblePotential_iff)
-  obtain rfl : e = d := funext₂ fun i j => le_antisymm
-    (he.toIsDistanceMatrix.le_of_forall (fun s => (h' s).mp) i j)
-    (hd.toIsDistanceMatrix.le_of_forall (fun s => (h' s).mpr) i j)
+  obtain rfl : e = d := funext₂ fun i j =>
+    (he.exists_eqOn_iff_eq hd Set.finite_univ).mp
+      (fun p => by simpa only [Set.eqOn_univ, exists_eq_right] using h p) i trivial j trivial
   exact he
 
 end Cslib.Algorithms.ShortestPaths
