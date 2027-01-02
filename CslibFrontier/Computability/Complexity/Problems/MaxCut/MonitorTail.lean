@@ -69,7 +69,7 @@ private theorem monitorTail_z_conditions {y z other pref : Bool}
 /-- An unnatural predecessor forces an unnatural bottom pair. A natural
 predecessor and natural bias give a natural pair. An unnatural bias with the
 indicated selector colors forces the pair to reset from the bottom. -/
-theorem monitorTailEdges_spec (label : MonitorTailVertex ↪ ℕ) (side : ℕ → Bool)
+private theorem monitorTailEdges_spec (label : MonitorTailVertex ↪ ℕ) (side : ℕ → Bool)
     (pref : Bool)
     (hzero : side (label .zero) = false) (hone : side (label .one) = true)
     (hstable :

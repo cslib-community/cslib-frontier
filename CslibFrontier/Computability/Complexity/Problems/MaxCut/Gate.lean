@@ -48,28 +48,6 @@ theorem StableWithBias.of_scaled {gain scale : ℤ} {color pref : Bool} (hk : 0 
   · exact Or.inl (lt_of_not_ge fun h => (not_lt_of_ge (mul_nonneg hk.le h)) hs)
   · exact Or.inr ⟨(mul_eq_zero.mp hs).resolve_left (ne_of_gt hk), hc⟩
 
-/-- With an integral core gain, a bias can resolve ties while preserving strict
-core preferences, even in the presence of smaller external perturbations. -/
-theorem stableWithBias_of_weighted_gain {gain scale bias rest : ℤ}
-    {color preferred : Bool} (hb : 0 ≤ bias) (hscale : 2 * bias ≤ scale) (hrest : -bias < rest)
-    (hstable : scale * gain + vote color (!preferred) bias + rest ≤ 0) :
-    StableWithBias gain color preferred := by
-  have hk : 0 ≤ scale := by omega
-  have hv : -bias ≤ vote color (!preferred) bias := by
-    unfold vote
-    split <;> omega
-  have hn : gain ≤ 0 := by
-    by_contra h
-    have h₁ : 1 ≤ gain := by omega
-    have hm := mul_le_mul_of_nonneg_left h₁ hk
-    simp only [mul_one] at hm
-    omega
-  rcases lt_or_eq_of_le hn with hlt | heq
-  · exact Or.inl hlt
-  · right
-    refine ⟨heq, ?_⟩
-    cases color <;> cases preferred <;> simp_all [vote] <;> omega
-
 private abbrev inputArmStable (active x gate monitor a b c u₁ u₂ u₃ u₄ : Bool) : Prop :=
   StableWithBias (vote a x 8 + vote a true 4 + vote a b 4) a active ∧
   StableWithBias (vote b a 4 + vote b false 4 + vote b u₁ 2 + vote b c 2) b (!active) ∧
