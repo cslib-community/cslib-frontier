@@ -435,7 +435,7 @@ private theorem stateComplexity_mul_dfa (hab : a ≠ b) (hca : c ≠ a) (hcb : c
       let ⟨h1, h2⟩ := (hw p).eq_of_leftQuotient_eq hab hca hcb (hw q) h
       Subtype.ext (Prod.ext h1 h2)
   rw [card_validPairs, show Nat.card {q // q ∈ (dfaA a b m').accept} = 1 by
-    simp [dfaA, Nat.card_eq_fintype_card], one_mul, Fintype.card_fin, Fintype.card_fin] at hle
+    simp [dfaA], one_mul, Fintype.card_fin, Fintype.card_fin] at hle
   exact hle
 
 end AB

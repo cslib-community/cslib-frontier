@@ -96,7 +96,7 @@ theorem avg_collisionProbability_conditionalSnd_uniform_map {α β : Type*}
     · rw [ite_eq_right hb]
       have : IsEmpty {a // f a = b} := ⟨fun ⟨a, ha⟩ =>
         hb (Finset.mem_image.mpr ⟨a, Finset.mem_univ a, ha⟩)⟩
-      simp [Nat.card_eq_fintype_card, Fintype.card_eq_zero]
+      simp
   simp_rw [hterm]
   rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv]
 
