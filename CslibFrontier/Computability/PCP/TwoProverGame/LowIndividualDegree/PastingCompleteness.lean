@@ -108,11 +108,11 @@ theorem enoughSlices_prob_le_paste_prob_add_union [Fintype F] {β : Type*}
         (p.toOuterMeasure bad).toReal := by
     rw [PMF.toOuterMeasure_map_apply]
     simp only [toOuterMeasure_apply_toReal, ← sum_add_distrib]
-    refine sum_congr rfl fun g _ => match hp : pasteOutcome x g with
-      | none => by split_ifs <;> simp_all [bad]
-      | some q => by
-          have hd := ((pasteOutcome_eq_some_iff x g q).mp hp).1
-          split_ifs <;> simp_all [bad]
+    refine sum_congr rfl fun g _ => ?_
+    rcases Option.eq_none_or_eq_some (pasteOutcome x g) with hp | ⟨q, hp⟩
+    · by_cases hd : d < (successfulSlices g).card <;> simp [bad, hd, hp]
+    · have hd := ((pasteOutcome_eq_some_iff x g q).mp hp).1
+      simp [bad, hd, hp]
   rw [hsplit, add_assoc]
   apply add_le_add_right
   have hsurv (u : Fin m → F) :
