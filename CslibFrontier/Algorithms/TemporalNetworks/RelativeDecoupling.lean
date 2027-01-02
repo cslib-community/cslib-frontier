@@ -306,18 +306,14 @@ private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks 
       s i + (zeroDiag D' i u + δ + zeroDiag D' v j)) :
     ∃ t, (distanceGraph (tightenArc D u v δ)).IsFeasiblePotential (fun _ => True) t ∧
       Set.EqOn t s Wᶜ := by
-  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD
-  have hM := close_eq_inr_self (hd.toIsDistanceMatrix.min_add_add hδ).tri ks
+  have hd := (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD).tightenArc hδ
+  have hM := close_eq_inr_self hd.tri ks
   obtain ⟨t, ht, hts⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr hks hM (S := Wᶜ) (t := s)
     fun i hi j hj hij => by
       rw [← min_add_add_left, zeroDiag_of_ne _ hij]
       exact le_min (h₁ i hi j hj hij) (h₂ i hi j hj hij)
   refine ⟨t, isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
-    (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right ?_ _), hts⟩
-  exact (le_tightenArc_iff (M := fun i j => min (zeroDiag D' i j)
-    (zeroDiag D' i u + δ + zeroDiag D' v j))).mpr
-    ⟨fun i j => (min_le_left _ _).trans (hd.le i j),
-      (min_le_right _ _).trans (by simp [zeroDiag])⟩ i j
+    (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right (hd.le i j) _), hts⟩
 
 /-- **Which constraints keep a relative decoupling**: let `D'` and `C'` be the closed matrices of
 `D` and of a relative decoupling `C`. After adding `t v ≤ t u + δ` to `D`, `C` is still a relative
