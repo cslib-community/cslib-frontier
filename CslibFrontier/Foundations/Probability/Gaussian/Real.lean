@@ -221,6 +221,11 @@ theorem integral_sub_mean_sq_gaussianReal (m : ℝ) (v : ℝ≥0) :
     (variance_eq_integral (μ := gaussianReal m v) aemeasurable_id).symm.trans
       variance_id_gaussianReal
 
+/-- The second moment of a centered Gaussian is its variance, including at zero variance. -/
+theorem integral_sq_gaussianReal_zero (v : ℝ≥0) :
+    ∫ x, x ^ 2 ∂gaussianReal 0 v = v := by
+  simpa only [sub_zero] using integral_sub_mean_sq_gaussianReal 0 v
+
 /-- Scaling a standard normal by the standard deviation and translating by the mean
 gives the real Gaussian law, including the point mass at zero variance. -/
 theorem gaussianReal_eq_map_affine (μ : ℝ) {v : ℝ≥0} :

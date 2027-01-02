@@ -27,7 +27,7 @@ The input need not be centered or have positive variance.
 ## References
 
 * [PolyanskiyWu2025], CUP prepublication 2024-08-16, pp. 47–48, Examples 3.2–3.3,
-  p. 68, Remark 4.1, p. 98, Example 5.1, and pp. 100–101, Theorem 5.11(1–2).
+  p. 68, Remark 4.1, pp. 98–99, Example 5.1, and pp. 100–101, Theorem 5.11(1–2).
 -/
 
 public section
@@ -182,10 +182,6 @@ private lemma moments_mix {μ ν : Measure ℝ} [IsProbabilityMeasure μ] [IsPro
     ((hi ν hν).smul_measure (ne_top_of_le_ne_top ENNReal.one_ne_top (le_add_self.trans_eq hab))),
     integral_smul_measure, integral_smul_measure, smul_eq_mul, smul_eq_mul]
 
-private lemma gaussian_second (s : ℝ≥0) :
-    ∫ x, x ^ 2 ∂gaussianReal 0 s = (s : ℝ) := by
-  simpa using integral_sub_mean_sq_gaussianReal 0 s
-
 private lemma excess_moments (s : ℝ≥0) (hs : s ≠ 0) {k : ℝ}
     (hk : 3 * (s : ℝ) ^ 2 < k) :
     ∃ ν : Measure ℝ, IsProbabilityMeasure ν ∧ MemLp id 4 ν ∧ (∫ x, x ∂ν) = 0 ∧
@@ -208,7 +204,8 @@ private lemma excess_moments (s : ℝ≥0) (hs : s ≠ 0) {k : ℝ}
     ((hm w).smul_measure ENNReal.ofReal_ne_top).add_measure
       ((hm 0).smul_measure ENNReal.ofReal_ne_top), ?_, ?_, ?_⟩
   · simpa [integral_id_gaussianReal] using moments_mix hab (hm w) (hm 0) 1 (by decide)
-  · rw [moments_mix hab (hm w) (hm 0) 2 (by decide), gaussian_second, gaussian_second]
+  · rw [moments_mix hab (hm w) (hm 0) 2 (by decide), integral_sq_gaussianReal_zero,
+      integral_sq_gaussianReal_zero]
     simp [a, ENNReal.toReal_ofReal ht, t, div_mul_cancel₀ _ (hs'.trans hw).ne']
   · rw [moments_mix hab (hm w) (hm 0) 4 le_rfl, fourth_moment, fourth_moment]
     rw [show a.toReal = t from ENNReal.toReal_ofReal ht]
@@ -240,7 +237,8 @@ private lemma mix_member {s : ℝ≥0} (hs : s ≠ 0) {k : ℝ}
   refine ⟨ν, hν, ⟨by simp [add_tsub_cancel_of_le ha.le]⟩,
     (hg.smul_measure hat).add_measure (hv.smul_measure hbt), ?_, ?_, ?_⟩
   · simpa [integral_id_gaussianReal, hm] using moments_mix hab hg hv 1 (by decide)
-  · rw [moments_mix hab hg hv 2 (by decide), gaussian_second, h₂, ← add_mul, hr, one_mul]
+  · rw [moments_mix hab hg hv 2 (by decide), integral_sq_gaussianReal_zero, h₂,
+      ← add_mul, hr, one_mul]
   · rw [moments_mix hab hg hv 4 le_rfl, fourth_moment, h₄, mul_add b.toReal,
       mul_div_cancel₀ _ hb.ne', ← add_assoc, ← add_mul, hr, one_mul, add_sub_cancel]
 
