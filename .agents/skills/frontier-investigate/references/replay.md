@@ -56,9 +56,11 @@ The printed flag says whether to run Lean. Expect the PR decision to change from
 `False`, while the merge group stays `True`. This checks one path set.
 
 To see when Lean alone might have delayed queueing,
-[match the actual run and revision](contributors.md#test-a-suspected-ci-delay). Measure from
-the later of approval on that revision and completion of the other required jobs until Lean
-finished. Count zero if Lean was already done. If an event is missing, report that gap.
+[match the actual run and revision](contributors.md#test-a-suspected-ci-delay). Check the
+workflow at that revision. Here `ci-checks` waits for `lean-checks`, so including its finish
+time would always give zero. On a successful run, start at the latest of approval on that
+revision, `select-checks` finishing and `source-checks` finishing. Measure until `lean-checks`
+finished. Count zero if Lean was already done. Report missing events separately.
 Even the remaining interval could overlap a hold or dependency.
 
 ## When behavior itself changes
