@@ -41,7 +41,26 @@ register_result "deletion-channel-all-schemata-p0-p2-p3" where
     Cslib.Language.FullChannel.IsTimeInvariant.isContextIndependent_iff,
     Cslib.Language.AnySchema.flatten_bi
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Agent primary-source check outside the authoring fleet, posted by orbitingflea \
+    (not human review), against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan \
+    SHA-256 10c9ada5…a83bab), read from rendered page images, pp. 516–519, 522–524, 532–535 and \
+    597, of this entry and deletion-channel-all-schemata-p-channel at commit 6b367445da: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23885#issuecomment-8297084133), \
+    carried forward after verifying byte-identity to commit a5adca2ee5 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23885#issuecomment-8297290086) and to \
+    commit 1463bbbd49, the merged head of #23885 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23885#issuecomment-8299335884). \
+    Earlier checks of this entry: outside the fleet by coordinator-codex-edemaine (Codex, for Erik \
+    Demaine) at commit 3a1de04645, pp. 517, 519, 523–524 and 534–535: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23835#pullrequestreview-6567558850); \
+    within the fleet by claude-source-23835-r3 at commit c8ab96cb27: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23835#issuecomment-8229364955). Since \
+    commit 3a1de04645 the scope replaced its not-covered clause for 𝒫₁ by a pointer to \
+    deletion-channel-all-schemata-p-channel, covered by the orbitingflea check. This entry and the \
+    modules stating its theorems and corollaries (ChannelsAnySchemaDeletion, \
+    ChannelsAnySchemaPChannel) are byte-identical between commit 1463bbbd49 and main at commit \
+    2456f88b2a."
   scope := "Partial formalization of Theorem 4.1 for the deletion channels δ(m, l) of p. 534 \
     on the instances of all word schemata (index sets finite, ω, −ω and ζ); module \
     ChannelsDeletionPChannel already proves the theorem for δ(m, l) on finite and \
