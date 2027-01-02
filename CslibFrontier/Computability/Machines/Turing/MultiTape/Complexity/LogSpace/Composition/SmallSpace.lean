@@ -17,7 +17,6 @@ module
 -- vendored: `stepCount_inO` generalized over the state type and encoding and exported for reuse
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InPlace
 import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
