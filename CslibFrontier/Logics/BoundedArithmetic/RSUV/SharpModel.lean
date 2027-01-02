@@ -542,7 +542,8 @@ theorem s1_lind {k : ℕ} (φ : ls2Lang.Formula (Unit ⊕ Fin k)) (hφ : SingleS
     (p : Fin k → M) (h0 : φ.Realize (Sum.elim (fun _ => z₀) p))
     (hs : ∀ x : M, φ.Realize (Sum.elim (fun _ => x) p) → φ.Realize (Sum.elim (fun _ => Sₘ x) p))
     (a : M) : φ.Realize (Sum.elim (fun _ => lenₘ a) p) :=
-  (realize_lindAxiom φ).mp ((Theory.model_iff _).mp (s2_models_lind (M := M)) _
+  (realize_lindAxiom φ).mp ((Theory.model_iff _).mp
+    (s2Rel_models_lind (R := fun _ => PEmpty) (M := M)) _
     (Set.mem_union_right _ ⟨k, φ, hφ, rfl⟩)) p h0 hs a
 
 /-- `Σ^b_1-LMAX` in every model of `S^1_2`. -/

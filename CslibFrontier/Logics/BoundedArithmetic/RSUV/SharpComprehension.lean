@@ -65,7 +65,7 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
     Apache-2.0), `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Hierarchy.lean` (commit
     `5c4e530803aa6bf7328093a449f7cdcc5b8ae597`) and
     `CslibFrontier/Logics/BoundedArithmetic/SingleSorted/Basic.lean`: `TViModel`, `s2Theory`,
-    `t2Theory`, `s2_models_lind`, and `s2Rel_models_lmax`.
+    `t2Theory`, `s2Rel_models_lind`, and `s2Rel_models_lmax`.
 -/
 
 namespace Cslib.Logic.BoundedArithmetic.RSUV
@@ -170,7 +170,8 @@ theorem toTwoSortedL2_sigmaIB_lind {i : ℕ} [hMi : M ⊨ s2Theory (i + 1)] {Δ 
   have hψ : SingleSorted.IsSigmaB (i + 1) ψ := .imp (.rel _ _) (by
     simpa using flatFormulaAux_hasBoundedRank φ true (i + 1) (flatCtxIndNum Δ) hφ)
   have hlind := (realize_lindAxiom ψ).mp ((Theory.model_iff _).mp
-    (s2_models_lind (i := i + 1) (M := M)) _ (Set.mem_union_right _ ⟨_, ψ, hψ, rfl⟩))
+    (s2Rel_models_lind (R := fun _ => PEmpty) (i := i + 1) (M := M)) _
+      (Set.mem_union_right _ ⟨_, ψ, hψ, rfl⟩))
   have hψreal (m : M) : ψ.Realize (Sum.elim (fun _ => m) (Fin.cons a (envToParams ρ))) ↔
       (m ≤ₘ lenₘ a → (flatFormulaAux true (flatCtxIndNum Δ) φ).Realize
         (Sum.elim (fun _ => m) (Fin.cons a (envToParams ρ))) Fin.elim0) := by
@@ -963,7 +964,7 @@ theorem toTwoSortedTVi_sind {i : ℕ} {M : Type u} [ls2Lang.Structure M]
 ([CookNguyen2010], §8H Theorem 8.112). -/
 @[expose] noncomputable def toTwoSortedTVi (i : ℕ) (M : Type u) [ls2Lang.Structure M]
     [hTi : M ⊨ t2Theory (i + 1)] : TViModel.{u} (i + 1) :=
-  haveI : M ⊨ s2Theory (i + 1) := t2_models_s2
+  haveI : M ⊨ s2Theory (i + 1) := t2Rel_models_s2Rel (R := fun _ => PEmpty)
   haveI : M ⊨ s2Theory 1 := s2Theory_mono (Nat.succ_le_succ (Nat.zero_le i))
   { toViModel :=
       { toTwoBasicModel := toTwoSortedTwoBasic M
