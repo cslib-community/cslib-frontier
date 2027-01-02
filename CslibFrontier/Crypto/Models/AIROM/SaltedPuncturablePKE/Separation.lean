@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Security
 import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Asymptotic
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
@@ -372,7 +373,7 @@ private theorem support_dummy_ecies_eq_zero {Salt Req : Type} {p mLen : ℕ} [Fa
       pure (H (punDomainEquiv Salt Bool (ZMod p) q), [q] ++ s) := by
     simp only [StateT.run, OracleComp.traceHandler_apply, map_eq_pure_bind, run_bind, run_query,
       run_pure, pure_bind]
-  simp only [SaltedECIES.eciesToCDH, wrapPunToECIES, dummyOnline, liftPunQuery,
+  simp only [SaltedECIES.eciesToCDH, wrapPunToECIES, dummyOnline, reindexProg,
     simulate_bind, simulate_query, simulate_pure, run_bind, run_sample, run_pure,
     run_simulateState, runState_bind, runState_sample, runState_query, runState_pure,
     simulateState_pure, StateT.run_bind, StateT.run_pure, StateT.run_lift, htrace, pure_bind] at hw
@@ -459,7 +460,7 @@ private theorem prob_dummy_extract_cdh_le {Salt Req : Type} {p mLen P : ℕ}
     Probability.PMF.bind_apply_toReal]
   refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans
     (sum_pmf_mul_const _ _).le
-  simp only [run_simulate, run_query, SaltedECIES.saltedECIESExtractCDHExperiment,
+  simp only [run_reindexProg, SaltedECIES.saltedECIESExtractCDHExperiment,
     SaltedECIES.saltedCDHExperiment, run_bind, run_sample, run_pure, ProbComp.eval_bind,
     ProbComp.eval_uniform, ProbComp.eval_pure, Probability.PMF.bind_apply_toReal,
     Probability.PMF.uniformOfFintype_apply_toReal, hcard]

@@ -10,16 +10,15 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Defs
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Probability.Product.Reindex
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
 # Internal Reduction Helpers for Salted Tag-Puncturable PKE
 
-Internal module proving the `BitFixingOracle` reindexing lemma (`comapBF`, `eval_simulate_equiv`)
-and the exact `1 / |Tag|` distinguishing advantage identity relating `wrapPunToECIES` over
-`Salt x Tag` to the adaptive forward-secret `PUN-IND$-CPA` and `PUN-IND-CPA` experiments. Not
+Internal module proving the exact `1 / |Tag|` distinguishing advantage identity relating
+`wrapPunToECIES` over `Salt x Tag` to the adaptive forward-secret `PUN-IND$-CPA` and `PUN-IND-CPA`
+experiments, reusing `Cslib.Crypto.AIROM.Transport` for domain-equivalence transport. Not
 re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE`.
 -/
 
@@ -28,39 +27,17 @@ namespace Cslib.Crypto.AIROM.SaltedPuncturablePKE
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
-/-- Pull back a `BitFixingOracle` along an equivalence of query domains. -/
-public def comapBF {D D' R : Type} {P : ℕ}
-    (e : D ≃ D') (O : BitFixingOracle D' R P) : BitFixingOracle D R P where
-  fixed := O.fixed.map e.symm.toEmbedding
-  card_le := by simpa only [Finset.card_map] using O.card_le
-  vals := fun d => O.vals (e d)
-
-private theorem comapBF_toPMF {D D' R : Type} [Fintype D] [DecidableEq D] [Fintype D']
-    [DecidableEq D'] [Fintype R] [Nonempty R] {P : ℕ}
-    (e : D ≃ D') (O : BitFixingOracle D' R P) :
-    (comapBF e O).toPMF = O.toPMF.map (fun H d => H (e d)) := by
-  rw [BitFixingOracle.toPMF_eq_pi, BitFixingOracle.toPMF_eq_pi]
-  let p : D' → PMF R := fun d' =>
-    if d' ∈ O.fixed then PMF.pure (O.vals d') else PMF.uniformOfFintype R
-  have h := Probability.PMF.pi_map_piCongrLeft_symm p e
-  have hfun : (fun d => p (e d)) =
-      (fun d => if d ∈ (comapBF e O).fixed then PMF.pure ((comapBF e O).vals d)
-        else PMF.uniformOfFintype R) := funext fun d => by
-    simp [p, comapBF]
-  rw [hfun] at h
-  exact h.symm
-
-/-- Reindexing an oracle computation along `e : Equiv D D'` matches running against
-`comapBF e O`. -/
-public theorem eval_simulate_equiv {D D' R : Type} [Fintype D] [DecidableEq D] [Fintype D']
-    [DecidableEq D'] [Fintype R] [Nonempty R] {P : ℕ}
-    (e : D ≃ D') (O : BitFixingOracle D' R P)
-    (prog : ProbOracleComp (fun _ : D => R) Bool) :
-    evalAgainstOracle O.toPMF
-        (ProbOracleComp.simulate (fun d => ProbOracleComp.query (e d)) prog) =
-      evalAgainstOracle (comapBF e O).toPMF prog := by
-  simp only [evalAgainstOracle, comapBF_toPMF, PMF.bind_map, Function.comp_def,
-    run_simulate, run_query]
+private theorem mapBitFixingOracle_symm_cancel {D₁ D₂ R : Type} {P : ℕ}
+    (e : D₁ ≃ D₂) (O : BitFixingOracle D₂ R P) :
+    mapBitFixingOracle e (mapBitFixingOracle e.symm O) = O := by
+  cases O with
+  | mk fixed card_le vals =>
+    simp only [mapBitFixingOracle, Finset.map_map]
+    congr 1
+    · ext x
+      simp
+    · funext x
+      simp
 
 private theorem puncList_update_eq {Tag : Type} {q : ℕ} [DecidableEq Tag]
     (xRest : Tag → ZMod q) (gStar : Tag) (xStar : ZMod q) (extra : List Tag) :
@@ -144,7 +121,9 @@ private theorem eval_stage_diff {Salt Tag G State Req : Type} {q mLen : ℕ}
     (mul_sub ..).symm.trans (congrArg _ ?_)))
   cases r1 with
   | inr _ => exact sub_self _
-  | inl p => by_cases hk : keep p.1.1 <;> simp [hk]
+  | inl p =>
+    rcases p with ⟨⟨tag, _, _⟩, _⟩
+    by_cases hk : keep tag <;> simp [hk]
 
 private theorem abs_toReal_sub_le_one (μ ν : PMF Bool) :
     |(μ true).toReal - (ν true).toReal| ≤ 1 :=
@@ -238,8 +217,8 @@ private theorem eval_wrap_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
   simp only [← PMF.uniformOfFintype_prod, PMF.bind_bind, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun gStar =>
     congrArg (PMF.bind _) (funext fun xStar => congrArg (PMF.bind _) (funext fun r => ?_))))
-  simp only [wrapPunToECIES, runPunBody, run_bind, run_sample, run_liftPunQuery,
-    ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
+  simp only [wrapPunToECIES, runPunBody, run_bind, run_sample, run_reindexProg,
+    Equiv.apply_symm_apply, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_bind]
   refine congrArg (PMF.bind _) (funext fun xRest => ?_)
   have hpk : (fun t => if t = gStar then xStar • g else xRest t • g) =
       (fun t => Function.update xRest gStar xStar t • g) :=
@@ -252,9 +231,9 @@ private theorem eval_wrap_eq {Salt Tag G State Req : Type} {q mLen : ℕ}
     rcases p with ⟨⟨tag, extra, req⟩, st⟩
     by_cases ht : tag = gStar
     · subst ht
-      simp only [↓reduceIte, decide_true, runStage2, run_bind, run_pure, run_liftPunQuery,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-        puncList_update_eq xRest tag xStar extra, hch a tag xStar r xRest req]
+      simp only [↓reduceIte, decide_true, runStage2, run_bind, run_pure, run_reindexProg,
+        Equiv.apply_symm_apply, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        PMF.bind_bind, puncList_update_eq xRest tag xStar extra, hch a tag xStar r xRest req]
       refine congrArg (PMF.bind _) (funext fun _ =>
         congrArg (PMF.bind _) (funext fun r2 => by cases r2 <;> simp [PMF.pure_bind]))
     · simp only [ht, ↓reduceIte, decide_false, Bool.false_eq_true, run_bind, run_sample, run_pure,
@@ -325,18 +304,25 @@ public theorem bfrom_pun_adv_eq_mul_card {Salt Tag G State Req : Type} {q mLen P
     (Game.advantage (evalAgainstOracle O.toPMF expP₀) (evalAgainstOracle O.toPMF expP₁) : ℝ) =
       (Fintype.card Tag : ℝ) *
         (Game.advantage
-          (bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₀ (wrapPunToECIES g B))
-          (bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₁ (wrapPunToECIES g B)) : ℝ) := by
+          (bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+            expE₀ (wrapPunToECIES g B))
+          (bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+            expE₁ (wrapPunToECIES g B)) : ℝ) := by
   have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
+  have hpmf : (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O).toPMF =
+      O.toPMF.map (fun H' => H' ∘ punDomainEquiv Salt Tag G) := by
+    have h := toPMF_map_comp_equiv (punDomainEquiv Salt Tag G)
+      (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+    exact (mapBitFixingOracle_symm_cancel (punDomainEquiv Salt Tag G) O ▸ h).symm
   have hgap :
       ((evalAgainstOracle O.toPMF expP₀) true).toReal -
         ((evalAgainstOracle O.toPMF expP₁) true).toReal =
       (Fintype.card Tag : ℝ) *
-        (((bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₀ (wrapPunToECIES g B))
-            true).toReal -
-         ((bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₁ (wrapPunToECIES g B))
-            true).toReal) := by
-    simp only [bfromGame, evalAgainstOracle, comapBF_toPMF, PMF.bind_map, Function.comp_def,
+        (((bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+            expE₀ (wrapPunToECIES g B)) true).toReal -
+         ((bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+            expE₁ (wrapPunToECIES g B)) true).toReal) := by
+    simp only [bfromGame, evalAgainstOracle, hpmf, PMF.bind_map, Function.comp_def,
       Probability.PMF.bind_apply_toReal, ← Finset.sum_sub_distrib, Finset.mul_sum]
     refine Finset.sum_congr rfl fun H _ => ?_
     rw [← mul_sub, ← mul_sub, hadvE H]
@@ -345,10 +331,10 @@ public theorem bfrom_pun_adv_eq_mul_card {Salt Tag G State Req : Type} {q mLen P
   change |((evalAgainstOracle O.toPMF expP₀) true).toReal -
       ((evalAgainstOracle O.toPMF expP₁) true).toReal| =
     (Fintype.card Tag : ℝ) *
-      |((bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₀ (wrapPunToECIES g B))
-          true).toReal -
-       ((bfromGame (comapBF (punDomainEquiv Salt Tag G) O) expE₁ (wrapPunToECIES g B))
-          true).toReal|
+      |((bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+          expE₀ (wrapPunToECIES g B)) true).toReal -
+       ((bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+          expE₁ (wrapPunToECIES g B)) true).toReal|
   rw [hgap, abs_mul, abs_of_pos hTpos]
 
 /-- Exact per-oracle `1 / |Tag|` difference identity for `PUN-IND$-CPA`. -/

@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedECIES.Security
+public import CslibFrontier.Crypto.Models.AIROM.Transport
 public import CslibFrontier.Foundations.Data.BitString.Basic
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
 # Salted Random-Oracle Tag-Puncturable PKE: Definitions and Correctness
@@ -60,7 +60,6 @@ together with the challenge ciphertext under `tag*`.
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKERandGame`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKELRGame`: corresponding `AI-ROM` games.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.punDomainEquiv`,
-  `Cslib.Crypto.AIROM.SaltedPuncturablePKE.liftPunQuery`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.WrapPunState`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.wrapPunToECIES`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEExtractCDHExperiment`: `SaltedECIES` domain
@@ -77,10 +76,6 @@ together with the challenge ciphertext under `tag*`.
   decryption correctness on unpunctured tags.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEDecrypt_of_mem`: exact rejection soundness
   on punctured tags.
-* `Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEEncrypt_eq_ecies`: exact correspondence
-  with `SaltedECIES.saltedECIESEncrypt`.
-* `Cslib.Crypto.AIROM.SaltedPuncturablePKE.run_liftPunQuery`: oracle-simulation identity for
-  `liftPunQuery`.
 * `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERealExp`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERandExp`,
   `Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKELRExp`,
@@ -180,17 +175,6 @@ public theorem puncList_congr_mem {Tag : Type} {q : ℕ} [DecidableEq Tag]
     (a : Salt) (pk : SaltedPunPKEPublicKey Tag G) (tag : Tag) (r : ZMod q)
     (m : BitString mLen) : SaltedPunPKECiphertext Tag G mLen :=
   ⟨tag, r • g, m + H (a, tag, pk tag, r • g, r • pk tag)⟩
-
-/-- On any fixed tag `tag`, `saltedPunPKEEncrypt` agrees with `SaltedECIES.saltedECIESEncrypt`
-on the `tag`-slice of `H`. -/
-public theorem saltedPunPKEEncrypt_eq_ecies {Salt Tag G : Type} {q mLen : ℕ}
-    [AddCommGroup G] [Module (ZMod q) G]
-    (g : G) (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
-    (a : Salt) (pk : SaltedPunPKEPublicKey Tag G) (tag : Tag) (r : ZMod q)
-    (m : BitString mLen) :
-    let eciesCt := SaltedECIES.saltedECIESEncrypt g
-      (fun d => H (d.1, tag, d.2)) a (pk tag) r m
-    saltedPunPKEEncrypt g H a pk tag r m = ⟨tag, eciesCt.1, eciesCt.2⟩ := rfl
 
 /-- Salted tag-puncturable hashed-ElGamal decryption; returns `none` if `ct.tag` is punctured. -/
 @[expose] public def saltedPunPKEDecrypt {Salt Tag G : Type} {q mLen : ℕ}
@@ -413,23 +397,6 @@ end Experiments
   right_inv
     | (_, _, _, _, _) => rfl
 
-/-- Lift a puncturable-PKE oracle computation to `SaltedECIESDomain (Salt x Tag) G` along
-`punDomainEquiv`. -/
-@[expose] public noncomputable def liftPunQuery {Salt Tag G α : Type} {mLen : ℕ}
-    (prog : ProbOracleComp (fun _ : SaltedPunPKEDomain Salt Tag G => BitString mLen) α) :
-    ProbOracleComp (fun _ : SaltedECIES.SaltedECIESDomain (Salt × Tag) G => BitString mLen) α :=
-  ProbOracleComp.simulate
-    (fun d => ProbOracleComp.query ((punDomainEquiv Salt Tag G).symm d)) prog
-
-/-- Running `liftPunQuery prog` against `H . punDomainEquiv` agrees with running `prog` against
-`H`. -/
-public theorem run_liftPunQuery {Salt Tag G α : Type} {mLen : ℕ}
-    (H : SaltedPunPKEDomain Salt Tag G → BitString mLen)
-    (prog : ProbOracleComp (fun _ : SaltedPunPKEDomain Salt Tag G => BitString mLen) α) :
-    (liftPunQuery prog).run (fun d => pure (H (punDomainEquiv Salt Tag G d))) =
-      prog.run (fun d => pure (H d)) := by
-  simp only [liftPunQuery, run_simulate, run_query, Equiv.apply_symm_apply]
-
 /-- State carried from stage 1 to stage 2 by `wrapPunToECIES`. -/
 public abbrev WrapPunState (Tag G State : Type) (q : ℕ) : Type :=
   SaltedPunPKEPublicKey Tag G × SaltedPunPKEKey Tag q × State
@@ -445,7 +412,7 @@ uniform coin otherwise. -/
   | ((a, gStar), pkStar, none) => do
     let xRest ← ProbOracleComp.sample ($ᵗ (Tag → ZMod q))
     let pk : SaltedPunPKEPublicKey Tag G := fun t => if t = gStar then pkStar else xRest t • g
-    match ← liftPunQuery (B (a, pk, none)) with
+    match ← reindexProg (punDomainEquiv Salt Tag G).symm (B (a, pk, none)) with
     | Sum.inr b => pure (Sum.inr b)
     | Sum.inl ((tag, extra, req), st) =>
       if tag = gStar then
@@ -455,7 +422,8 @@ uniform coin otherwise. -/
         let b ← ProbOracleComp.sample ($ᵗ Bool)
         pure (Sum.inr b)
   | ((a, gStar), _, some ((pk, skStar, st), (u, body))) => do
-    match ← liftPunQuery (B (a, pk, some (st, skStar, ⟨gStar, u, body⟩))) with
+    match ← reindexProg (punDomainEquiv Salt Tag G).symm
+        (B (a, pk, some (st, skStar, ⟨gStar, u, body⟩))) with
     | Sum.inr b => pure (Sum.inr b)
     | Sum.inl _ => pure (Sum.inr false)
 
@@ -466,14 +434,11 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
     (hB : ∀ c, (B c).IsQueryBounded T)
     (c : (Salt × Tag) × G × Option (WrapPunState Tag G State q × G × BitString mLen)) :
     (wrapPunToECIES g B c).IsQueryBounded T := by
-  have hlift {α : Type}
-      {p : ProbOracleComp (fun _ : SaltedPunPKEDomain Salt Tag G => BitString mLen) α}
-      (hp : p.IsQueryBounded T) : (liftPunQuery p).IsQueryBounded T :=
-    IsQueryBounded.simulate (fun _ => IsQueryBounded.query _) hp
   rcases c with ⟨⟨a, gStar⟩, pkStar, _ | ⟨⟨pk, skStar, st⟩, ⟨u, body⟩⟩⟩
   · dsimp only [wrapPunToECIES]
     refine ((IsQueryBounded.sample ($ᵗ (Tag → ZMod q))).bind (m := T) fun _ =>
-      ((hlift (hB (a, _, none))).bind (m := 0) fun r1 => by
+      ((isQueryBounded_reindexProg (punDomainEquiv Salt Tag G).symm (hB (a, _, none))).bind
+        (m := 0) fun r1 => by
         cases r1 with
         | inr b => exact OracleComp.IsCostBounded.pure (Sum.inr b) 0
         | inl p =>
@@ -486,7 +451,8 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
               OracleComp.IsCostBounded.pure (Sum.inr b) 0).mono (by omega)).mono (by omega)
     ).mono (by omega)
   · dsimp only [wrapPunToECIES]
-    refine ((hlift (hB (a, pk, some (st, skStar, ⟨gStar, u, body⟩)))).bind (m := 0) fun r2 => by
+    refine ((isQueryBounded_reindexProg (punDomainEquiv Salt Tag G).symm
+      (hB (a, pk, some (st, skStar, ⟨gStar, u, body⟩)))).bind (m := 0) fun r2 => by
       cases r2 <;> exact OracleComp.IsCostBounded.pure _ 0).mono (by omega)
 
 -- negative-witness: exempt (proof-built CDH query-extraction experiment, cf. #25914)
@@ -497,8 +463,7 @@ public theorem isQueryBounded_wrapPunToECIES {Salt Tag G State Req : Type} {q mL
     [AddCommGroup G] (q : ℕ) [NeZero q] [Module (ZMod q) G]
     (g : G) (T : ℕ) (B : SaltedPunPKEOnline Salt Tag G State Req q mLen) :
     ProbOracleComp (fun _ : SaltedPunPKEDomain Salt Tag G => BitString mLen) Bool :=
-  ProbOracleComp.simulate
-    (fun d => ProbOracleComp.query (punDomainEquiv Salt Tag G d))
+  reindexProg (punDomainEquiv Salt Tag G)
     (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
       (wrapPunToECIES g B))
 
@@ -509,7 +474,7 @@ public theorem isQueryBounded_saltedPunPKEExtractCDHExperiment {Salt Tag G State
     (g : G) {B : SaltedPunPKEOnline Salt Tag G State Req q mLen}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedPunPKEExtractCDHExperiment q g T B).IsQueryBounded (2 * T) :=
-  IsQueryBounded.simulate (fun _ => IsQueryBounded.query _)
+  isQueryBounded_reindexProg (punDomainEquiv Salt Tag G)
     (SaltedECIES.isQueryBounded_saltedCDHExperiment g
       (SaltedECIES.isQueryBounded_eciesToCDH (isQueryBounded_wrapPunToECIES g hB)))
 

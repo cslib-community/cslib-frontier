@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Security
+public import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedPuncturablePKE.Security
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.FieldSimp

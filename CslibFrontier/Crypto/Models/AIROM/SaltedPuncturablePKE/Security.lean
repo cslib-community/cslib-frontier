@@ -53,6 +53,74 @@ variable {Salt Tag G State : Type} {q mLen : ℕ}
   [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
+private theorem eval_extract_eq_map {P T : ℕ} {Req : Type} (g : G)
+    (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
+    (B : SaltedPunPKEOnline Salt Tag G State Req q mLen) :
+    evalAgainstOracle (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O).toPMF
+      (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
+        (wrapPunToECIES g B)) =
+      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B) := by
+  have hcancel : mapBitFixingOracle (punDomainEquiv Salt Tag G)
+      (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O) = O := by
+    cases O with
+    | mk fixed card_le vals =>
+      simp only [mapBitFixingOracle, Finset.map_map]
+      congr 1
+      ext x
+      simp
+  have h := evalAgainstOracle_reindex (punDomainEquiv Salt Tag G)
+    (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+    (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
+      (wrapPunToECIES g B))
+  rwa [hcancel] at h
+
+private theorem bfrom_pun_le_of_ecies {P T : ℕ} {Req : Type} (c : ℝ) (g : G)
+    (O : BitFixingOracle (SaltedPunPKEDomain Salt Tag G) (BitString mLen) P)
+    (B : SaltedPunPKEOnline Salt Tag G State Req q mLen)
+    (expE₀ expE₁ :
+      SaltedECIES.SaltedECIESOnline (Salt × Tag) G (WrapPunState Tag G State q) Req mLen →
+      ProbOracleComp (fun _ : SaltedECIES.SaltedECIESDomain (Salt × Tag) G => BitString mLen) Bool)
+    (expP₀ expP₁ :
+      SaltedPunPKEOnline Salt Tag G State Req q mLen →
+      ProbOracleComp (fun _ : SaltedPunPKEDomain Salt Tag G => BitString mLen) Bool)
+    (hdiff : ∀ (H : SaltedPunPKEDomain Salt Tag G → BitString mLen),
+      Pr[ProbComp.eval ((expE₀ (wrapPunToECIES g B)).run fun d =>
+          pure (H (punDomainEquiv Salt Tag G d)))] -
+      Pr[ProbComp.eval ((expE₁ (wrapPunToECIES g B)).run fun d =>
+          pure (H (punDomainEquiv Salt Tag G d)))] =
+      (Fintype.card Tag : ℝ)⁻¹ *
+        (Pr[ProbComp.eval ((expP₀ B).run fun d => pure (H d))] -
+         Pr[ProbComp.eval ((expP₁ B).run fun d => pure (H d))]))
+    (hbd : (Game.advantage
+      (bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+        expE₀ (wrapPunToECIES g B))
+      (bfromGame (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O)
+        expE₁ (wrapPunToECIES g B)) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card (Salt × Tag) : ℝ) * (q : ℝ) ^ 2) +
+        c * (T : ℝ) * (Game.succProbability
+          (evalAgainstOracle (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O).toPMF
+            (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
+              (wrapPunToECIES g B))) : ℝ)) :
+    (Game.advantage (bfromGame O expP₀ B) (bfromGame O expP₁ B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
+        c * (Fintype.card Tag : ℝ) * (T : ℝ) *
+          (Game.succProbability
+            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
+  have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
+  have heq := bfrom_pun_adv_eq_mul_card g O B expE₀ expE₁ (expP₀ B) (expP₁ B) hdiff
+  rw [eval_extract_eq_map g O B, Fintype.card_prod, Nat.cast_mul] at hbd
+  rw [bfromGame_eq, bfromGame_eq, heq]
+  have hm := mul_le_mul_of_nonneg_left hbd hTpos.le
+  calc (Fintype.card Tag : ℝ) * _
+      ≤ (Fintype.card Tag : ℝ) *
+          ((P : ℝ) / (((Fintype.card Salt : ℝ) * (Fintype.card Tag : ℝ)) * (q : ℝ) ^ 2) +
+            c * (T : ℝ) * (Game.succProbability
+              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ)) := hm
+    _ = (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
+          c * (Fintype.card Tag : ℝ) * (T : ℝ) * (Game.succProbability
+            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
+        field_simp [hTpos.ne']
+
 /-- **BF-ROM Salted Tag-Puncturable PKE `PUN-IND$-CPA` Bound.**
 Obtained by a tag-guessing reduction to `SaltedECIES.bfrom_saltedECIESRealRand_le` over
 `Salt x Tag`, canceling `|Tag|` in the bit-fixing term `P / (|Salt| * q ^ 2)` and incurring a
@@ -68,33 +136,15 @@ public theorem bfrom_saltedPunPKERealRand_le {P T : ℕ} (g : G)
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       2 * (Fintype.card Tag : ℝ) * (T : ℝ) *
         (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
-  have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
-  have heq := bfrom_pun_adv_eq_mul_card g O B
+          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) :=
+  bfrom_pun_le_of_ecies 2 g O B
     (SaltedECIES.saltedECIESRealExp (Salt := Salt × Tag) q g id)
     (SaltedECIES.saltedECIESRandExp (Salt := Salt × Tag) q g)
-    (saltedPunPKERealExp q g id B) (saltedPunPKERandExp q g B)
+    (saltedPunPKERealExp q g id) (saltedPunPKERandExp q g)
     (pun_real_rand_diff_eq g id B)
-  have hbd := SaltedECIES.bfrom_saltedECIESRealRand_le g hg
-    (comapBF (punDomainEquiv Salt Tag G) O) (wrapPunToECIES g B)
-    (isQueryBounded_wrapPunToECIES g hB)
-  have hex : evalAgainstOracle (comapBF (punDomainEquiv Salt Tag G) O).toPMF
-      (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
-        (wrapPunToECIES g B)) =
-      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B) :=
-    (eval_simulate_equiv (punDomainEquiv Salt Tag G) O _).symm
-  rw [hex, Fintype.card_prod, Nat.cast_mul] at hbd
-  rw [bfromGame_eq, bfromGame_eq, heq]
-  have hm := mul_le_mul_of_nonneg_left hbd hTpos.le
-  calc (Fintype.card Tag : ℝ) * _
-      ≤ (Fintype.card Tag : ℝ) *
-          ((P : ℝ) / (((Fintype.card Salt : ℝ) * (Fintype.card Tag : ℝ)) * (q : ℝ) ^ 2) +
-            2 * (T : ℝ) * (Game.succProbability
-              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ)) := hm
-    _ = (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-          2 * (Fintype.card Tag : ℝ) * (T : ℝ) * (Game.succProbability
-            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
-        field_simp [hTpos.ne']
+    (SaltedECIES.bfrom_saltedECIESRealRand_le g hg
+      (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O) (wrapPunToECIES g B)
+      (isQueryBounded_wrapPunToECIES g hB))
 
 /-- **BF-ROM Salted Tag-Puncturable PKE Left-vs-Right `PUN-IND-CPA` Bound.**
 Obtained by a tag-guessing reduction to `SaltedECIES.bfrom_saltedECIESLR_le` over `Salt x Tag`,
@@ -111,33 +161,15 @@ public theorem bfrom_saltedPunPKELR_le {P T : ℕ} (g : G)
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
       4 * (Fintype.card Tag : ℝ) * (T : ℝ) *
         (Game.succProbability
-          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
-  have hTpos : (0 : ℝ) < Fintype.card Tag := Nat.cast_pos.mpr Fintype.card_pos
-  have heq := bfrom_pun_adv_eq_mul_card g O B
+          (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) :=
+  bfrom_pun_le_of_ecies 4 g O B
     (SaltedECIES.saltedECIESLRExp (Salt := Salt × Tag) q g false)
     (SaltedECIES.saltedECIESLRExp (Salt := Salt × Tag) q g true)
-    (saltedPunPKELRExp q g false B) (saltedPunPKELRExp q g true B)
+    (saltedPunPKELRExp q g false) (saltedPunPKELRExp q g true)
     (pun_lr_diff_eq g B)
-  have hbd := SaltedECIES.bfrom_saltedECIESLR_le g hg
-    (comapBF (punDomainEquiv Salt Tag G) O) (wrapPunToECIES g B)
-    (isQueryBounded_wrapPunToECIES g hB)
-  have hex : evalAgainstOracle (comapBF (punDomainEquiv Salt Tag G) O).toPMF
-      (SaltedECIES.saltedECIESExtractCDHExperiment (Salt := Salt × Tag) q g T
-        (wrapPunToECIES g B)) =
-      evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B) :=
-    (eval_simulate_equiv (punDomainEquiv Salt Tag G) O _).symm
-  rw [hex, Fintype.card_prod, Nat.cast_mul] at hbd
-  rw [bfromGame_eq, bfromGame_eq, heq]
-  have hm := mul_le_mul_of_nonneg_left hbd hTpos.le
-  calc (Fintype.card Tag : ℝ) * _
-      ≤ (Fintype.card Tag : ℝ) *
-          ((P : ℝ) / (((Fintype.card Salt : ℝ) * (Fintype.card Tag : ℝ)) * (q : ℝ) ^ 2) +
-            4 * (T : ℝ) * (Game.succProbability
-              (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ)) := hm
-    _ = (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-          4 * (Fintype.card Tag : ℝ) * (T : ℝ) * (Game.succProbability
-            (evalAgainstOracle O.toPMF (saltedPunPKEExtractCDHExperiment q g T B)) : ℝ) := by
-        field_simp [hTpos.ne']
+    (SaltedECIES.bfrom_saltedECIESLR_le g hg
+      (mapBitFixingOracle (punDomainEquiv Salt Tag G).symm O) (wrapPunToECIES g B)
+      (isQueryBounded_wrapPunToECIES g hB))
 
 /-- **AI-ROM Salted Tag-Puncturable PKE `PUN-IND$-CPA` Reduction Step.**
 Intermediate reduction step (not a standalone computational security theorem): `hcdh` directly

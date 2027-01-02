@@ -31,7 +31,6 @@ register_result "airom-salted-puncturable-pke-defs" where
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.puncList_apply,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.puncList_append,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.puncList_congr_mem,
-    Cslib.Crypto.AIROM.SaltedPuncturablePKE.saltedPunPKEEncrypt_eq_ecies,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERealExp,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKERandExp,
     Cslib.Crypto.AIROM.SaltedPuncturablePKE.isQueryBounded_saltedPunPKELRExp,
