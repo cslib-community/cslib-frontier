@@ -19,6 +19,10 @@ proves that for `0 < T` and `[Nonempty X]`, the evaluation-hitting probability o
 adaptive threshold OPRF adversary in `saltedThreshOPRFHitExperiment` is bounded above by the sum
 over `idxOut : Fin ((q + 2) * T)` and expectation over `H_aux <- O.toPMF` of the `SaltedFDH`
 forgery probability of `oprfToFdh` against `restrictHashIn O`.
+
+**Scope disclosure:** Internal scaffolding for intermediate conditional CDH/target-hitting
+reduction steps (and their conditional `AI-ROM`, pure-ROM, and asymptotic lifts) without an
+adversary efficiency class; standalone computational CDH hardness is tracked separately in `#25914`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
@@ -52,6 +56,33 @@ private noncomputable def fdhRealCont [Fintype F] [Fintype Out] [Nonempty Out]
           k (m :: fdhLog) (some (st', ⟨a, (blsPerm sk).symm y⟩))
 
 omit [DecidableEq Party] in
+private theorem length_extractOutLog_round_le [DecidableEq Salt] {T : ℕ}
+    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
+    (sk : F) (r : Shamir.Randomness params) (a : Salt)
+    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G)
+    {B : SaltedThreshOPRFOnline F Party G Salt X Out State params I}
+    (hB : ∀ c, (B c).IsQueryBounded T) (st : Option (State × (G ⊕ Out)))
+    (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
+    {resp : SaltedThreshOPRFAction F Party X State I}
+    {log1 : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)}
+    (h1 : (resp, log1) ∈ (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r sk,
+      fun i => Shamir.share params r sk i.val, a, st⟩).runState
+      fun d l => pure (combineOracle H_in H_aux d,
+        l ++ [(d, combineOracle H_in H_aux d)])).run pre)).support) :
+    (extractOutLog a log1).length ≤ (extractOutLog a pre).length + T := by
+  classical
+  let chal : SaltedThreshOPRFChallenge F Party G Salt Out State params I :=
+    { commit := Shamir.Feldman.commit params g r sk
+      corruptShares := fun i => Shamir.share params r sk i.val
+      salt := a, reply := st }
+  have hm : (resp, extractOutLog a log1) ∈
+      (ProbComp.eval ((simOprfRo a H_aux (B chal) (extractOutLog a pre)).run
+        fun q => pure (H_in q))).support := by
+    rw [eval_simOprfRo_eq_runState, PMF.mem_support_map_iff]
+    exact ⟨(resp, log1), h1, rfl⟩
+  exact length_outLog_simOprfRo_le a H_aux H_in (hB chal) _ _ hm
+
+omit [DecidableEq Party] in
 private theorem length_extractOutLog_postLoop_le [DecidableEq Salt] [DecidableEq X] {T : ℕ}
     (params : Shamir.Params F Party) (I : Finset Party) (g : G)
     (sk : F) (r : Shamir.Randomness params) (a : Salt)
@@ -69,17 +100,7 @@ private theorem length_extractOutLog_postLoop_le [DecidableEq Salt] [DecidableEq
     rw [saltedThreshOPRFPostLoop_eq, runState_bind, StateT.run_bind, ProbComp.eval_bind,
       PMF.mem_support_bind_iff] at hz
     obtain ⟨⟨resp, log1⟩, h1, h2⟩ := hz
-    let chal : SaltedThreshOPRFChallenge F Party G Salt Out State params I :=
-      { commit := Shamir.Feldman.commit params g r sk
-        corruptShares := fun i => Shamir.share params r sk i.val
-        salt := a, reply := st }
-    have hlen1 : (extractOutLog a log1).length ≤ (extractOutLog a pre).length + T := by
-      have hm : (resp, extractOutLog a log1) ∈
-          (ProbComp.eval ((simOprfRo a H_aux (B chal) (extractOutLog a pre)).run
-            fun q => pure (H_in q))).support := by
-        rw [eval_simOprfRo_eq_runState, PMF.mem_support_map_iff]
-        exact ⟨(resp, log1), h1, rfl⟩
-      exact length_outLog_simOprfRo_le a H_aux H_in (hB chal) _ _ hm
+    have hlen1 := length_extractOutLog_round_le params I g sk r a H_aux H_in hB st pre h1
     cases resp with
     | guess _ =>
       simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
@@ -140,17 +161,7 @@ private theorem length_extractOutLog_trackLoop_le [Fintype Out] [Nonempty Out]
     rw [saltedThreshOPRFTrackLoop_eq, runState_bind, StateT.run_bind, ProbComp.eval_bind,
       PMF.mem_support_bind_iff] at hz
     obtain ⟨⟨resp, log1⟩, h1, h2⟩ := hz
-    let chal : SaltedThreshOPRFChallenge F Party G Salt Out State params I :=
-      { commit := Shamir.Feldman.commit params g r sk
-        corruptShares := fun i => Shamir.share params r sk i.val
-        salt := a, reply := st }
-    have hlen1 : (extractOutLog a log1).length ≤ (extractOutLog a pre).length + T := by
-      have hm : (resp, extractOutLog a log1) ∈
-          (ProbComp.eval ((simOprfRo a H_aux (B chal) (extractOutLog a pre)).run
-            fun q => pure (H_in q))).support := by
-        rw [eval_simOprfRo_eq_runState, PMF.mem_support_map_iff]
-        exact ⟨(resp, log1), h1, rfl⟩
-      exact length_outLog_simOprfRo_le a H_aux H_in (hB chal) _ _ hm
+    have hlen1 := length_extractOutLog_round_le params I g sk r a H_aux H_in hB st pre h1
     dsimp only [oprfTrackBody] at h2
     cases resp with
     | guess _ =>

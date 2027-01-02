@@ -37,12 +37,13 @@ zero-query bound (`BFROM.bfrom_saltedThreshOPRF_zero_le`), and threshold-CDH red
 
 **Scope disclosure (CDH-conditioned theorems):** `airom_saltedThreshOPRF_le_of_cdh_le`,
 `airom_saltedThreshOPRF_zero_advice_le_of_cdh_le`, and `negligible_airom_saltedThreshOPRF_of_cdh_le`
-are intermediate reduction steps rather than standalone computational CDH security theorems: each
-assumes a bound directly on the proof-built Bellare-Rogaway target game `saltedThreshOPRFCDHGame`
-for an unbounded `AIROMAdversary` without an adversary efficiency class or reduction efficiency
-certificate. Moreover, for `T >= 1`, bounding `saltedThreshOPRFCDHGame` against `P`-bit-fixing
-oracles requires `P < |G|` (at `P >= |G|`, `O` can embed precomputed discrete-log / CDH tables on
-an auxiliary salt). Standalone computational CDH threshold OPRF security remains open.
+(conditional `AI-ROM`, pure-ROM, and asymptotic bounds) are intermediate reduction steps rather than
+standalone computational CDH security theorems: each assumes a bound directly on the proof-built
+Bellare-Rogaway target game `saltedThreshOPRFCDHGame` for an unbounded `AIROMAdversary` without an
+adversary efficiency class or reduction efficiency certificate. Moreover, for `T >= 1`, bounding
+`saltedThreshOPRFCDHGame` against `P`-bit-fixing oracles requires `P < |G|` (at `P >= |G|`, `O` can
+embed precomputed discrete-log / CDH tables on an auxiliary salt). Standalone computational CDH
+hardness is tracked separately in `#25914`.
 
 ## Main results
 

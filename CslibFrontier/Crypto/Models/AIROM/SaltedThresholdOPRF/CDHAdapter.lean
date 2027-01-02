@@ -17,6 +17,10 @@ defines the keyed group permutation `blsPerm`, the adaptive threshold-OPRF-to-FD
 adapter `oprfToFdh` (wrapping `simOprfRo`, `Shamir.Feldman.interpCoeffCommitOfShares`, and
 `ThresholdPRF.simShareInExp`), its `3 * T` per-round query bound for `0 < T`, and the shared
 scalar-table equivalence `scalarTableEquiv` used by both the hit-to-FDH and target-game bridges.
+
+**Scope disclosure:** Internal scaffolding for intermediate conditional CDH/target-hitting
+reduction steps without an adversary efficiency class; standalone computational CDH hardness is
+tracked separately in `#25914`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF

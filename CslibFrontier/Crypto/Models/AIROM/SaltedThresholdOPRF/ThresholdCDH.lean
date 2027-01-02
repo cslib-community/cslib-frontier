@@ -34,6 +34,11 @@ The reduction combines:
 All bounds handle `P = 0`, `T = 0`, `q = 0`, `|Salt| = 1`, and even empty input domain `IsEmpty X`
 cleanly (collapsing to `0` for `Hit` and `P / |Salt|` for `Real` vs. `Ideal` at `T = 0`).
 
+**Scope disclosure:** The CDH-conditioned reductions in this module and their conditional `AI-ROM`,
+pure-ROM, and asymptotic lifts are intermediate reduction steps without an adversary efficiency
+class or reduction efficiency certificate; standalone computational CDH hardness is tracked
+separately in `#25914`.
+
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.bfrom_saltedThreshOPRFHit_cdh_le`: concrete `(P, T)`-

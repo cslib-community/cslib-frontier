@@ -416,4 +416,112 @@ public theorem isQueryBounded_saltedThreshOPRFHitExperiment [Fintype F] [Decidab
 
 end Experiments
 
+/-! ### Negative Witnesses -/
+
+section NegativeWitnesses
+
+private noncomputable def dlogRecoverOnline {F Party Salt X Out : Type}
+    [Field F] [Fintype Party] [DecidableEq Out]
+    (params : Shamir.Params F Party) (I : Finset Party) (x₀ : X) :
+    SaltedThreshOPRFOnline F Party F Salt X Out Unit params I :=
+  fun c =>
+    match c.reply with
+    | none => pure (.challenge x₀ ())
+    | some (_, .inr yStar) => do
+      let repIn ← ProbOracleComp.query (c.salt, OPRFORequest.hashIn x₀)
+      let repOut ← ProbOracleComp.query
+        (c.salt, OPRFORequest.hashOut x₀ (c.commit 0 • repIn.groupElem))
+      pure (.guess (decide (yStar = repOut.output)))
+    | some (_, .inl _) => pure (.guess false)
+
+/-- Negative witness: recovering `sk` from `c.commit 0 = sk • 1` lets `dlogRecoverOnline` win
+`saltedThreshOPRFRealExperiment` with exact probability `1`. -/
+private example :
+    haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+    let I : Finset (Fin 3) := {0}
+    let O : BitFixingOracle (SaltedThreshOPRFDomain Unit Unit (ZMod 5))
+        (OPRFOReply (ZMod 5) Bool) 0 :=
+      { fixed := ∅, card_le := by simp, vals := fun _ => ⟨0, false⟩ }
+    let B := dlogRecoverOnline (Salt := Unit) (X := Unit) (Out := Bool) params I ()
+    Game.succProbability (bfromGame O (saltedThreshOPRFRealExperiment params I (1 : ZMod 5) 0) B) =
+      1 := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro params I O B
+  have hgame :
+      bfromGame O (saltedThreshOPRFRealExperiment params I (1 : ZMod 5) 0) B = PMF.pure true := by
+    simp only [bfromGame, evalAgainstOracle, saltedThreshOPRFRealExperiment,
+      saltedThreshOPRFTrackLoop, saltedThreshOPRFPostLoop, B, dlogRecoverOnline,
+      run_bind, run_sample, run_query, run_pure, map_eq_pure_bind, bind_assoc, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      List.not_mem_nil, ↓reduceIte, Shamir.Feldman.commit_zero, smul_eq_mul, mul_one,
+      decide_true, PMF.bind_const]
+  simp [hgame, Game.succProbability]
+
+/-- Negative witness: `dlogRecoverOnline` wins `saltedThreshOPRFIdealExperiment` with probability
+`1 / 2` (`0 < succProbability`). -/
+private example :
+    haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+    let I : Finset (Fin 3) := {0}
+    let O : BitFixingOracle (SaltedThreshOPRFDomain Unit Unit (ZMod 5))
+        (OPRFOReply (ZMod 5) Bool) 0 :=
+      { fixed := ∅, card_le := by simp, vals := fun _ => ⟨0, false⟩ }
+    let B := dlogRecoverOnline (Salt := Unit) (X := Unit) (Out := Bool) params I ()
+    0 < (Game.succProbability
+      (bfromGame O (saltedThreshOPRFIdealExperiment params I (1 : ZMod 5) 0) B) : ℝ) := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro params I O B
+  have hbool (b : Bool) :
+      ((PMF.uniformOfFintype Bool).bind fun y : Bool => PMF.pure (decide (y = b))) true =
+        (2 : ENNReal)⁻¹ := by
+    rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single b]
+    · simp [PMF.uniformOfFintype_apply]
+    · intro y _ hne
+      simp [hne]
+    · intro hm
+      exact absurd (Finset.mem_univ b) hm
+  have hval :
+      (bfromGame O (saltedThreshOPRFIdealExperiment params I (1 : ZMod 5) 0) B) true =
+        (2 : ENNReal)⁻¹ := by
+    simp only [bfromGame, evalAgainstOracle, saltedThreshOPRFIdealExperiment,
+      saltedThreshOPRFTrackLoop, saltedThreshOPRFPostLoop, B, dlogRecoverOnline,
+      run_bind, run_sample, run_query, run_pure, map_eq_pure_bind, bind_assoc, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      List.not_mem_nil, ↓reduceIte, Bool.false_eq_true, Shamir.Feldman.commit_zero,
+      smul_eq_mul, mul_one, hbool, PMF.bind_apply, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [Game.coe_succProbability, hval]
+  norm_num
+
+/-- Negative witness: `dlogRecoverOnline` hits the target `.hashOut` query in
+`saltedThreshOPRFHitExperiment` with exact probability `1`. -/
+private example :
+    haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+    let I : Finset (Fin 3) := {0}
+    let O : BitFixingOracle (SaltedThreshOPRFDomain Unit Unit (ZMod 5))
+        (OPRFOReply (ZMod 5) Bool) 0 :=
+      { fixed := ∅, card_le := by simp, vals := fun _ => ⟨0, false⟩ }
+    let B := dlogRecoverOnline (Salt := Unit) (X := Unit) (Out := Bool) params I ()
+    Game.succProbability (bfromGame O (saltedThreshOPRFHitExperiment params I (1 : ZMod 5) 0) B) =
+      1 := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro params I O B
+  have hgame :
+      bfromGame O (saltedThreshOPRFHitExperiment params I (1 : ZMod 5) 0) B = PMF.pure true := by
+    simp only [bfromGame, evalAgainstOracle, saltedThreshOPRFHitExperiment,
+      saltedThreshOPRFTrackLoop, saltedThreshOPRFPostLoop, B, dlogRecoverOnline,
+      simulateState_bind, simulateState_sample, simulateState_query, simulateState_pure,
+      run_bind, run_sample, run_query, run_pure, StateT.run_bind, StateT.run_lift,
+      StateT.run_pure, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, List.not_mem_nil, ↓reduceIte, Bool.false_eq_true,
+      Shamir.Feldman.commit_zero, smul_eq_mul, mul_one, PMF.bind_const]
+    dsimp only [logHandler, StateT.run]
+    simp only [run_bind, run_query, run_pure, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
+      List.nil_append, List.cons_append, List.any_cons, List.any_nil, Bool.or_false,
+      Bool.or_true, decide_true, PMF.bind_const]
+  simp [hgame, Game.succProbability]
+
+end NegativeWitnesses
+
 end Cslib.Crypto.AIROM.SaltedThresholdOPRF

@@ -35,8 +35,9 @@ uniform challenge group element `y : G` (never the secret key `sk`):
 **Scope disclosure:** `saltedThreshOPRFCDHGame` embeds `saltedThreshOPRFSimLoop` and
 `saltedThreshOPRFPlantOracle` for a computationally unbounded online adversary without an adversary
 efficiency class or reduction efficiency certificate. Bounding `saltedThreshOPRFCDHGame` directly
-is therefore an intermediate reduction step rather than a standalone computational CDH hardness
-assumption.
+(and the resulting conditional `AI-ROM`, pure-ROM, and asymptotic bounds) is therefore an
+intermediate reduction step rather than a standalone computational CDH hardness theorem; standalone
+computational CDH hardness is tracked separately in `#25914`.
 
 ## Main definitions
 
@@ -337,6 +338,23 @@ public theorem succProbability_saltedThreshOPRFCDHGame_constOut [Fintype F] [Dec
     rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
   rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_mul, ENNReal.toReal_natCast,
     ENNReal.toReal_natCast, one_div]
+
+/-- Negative witness: `constOutQueryOnline` wins `saltedThreshOPRFCDHGame` with strictly positive
+probability (`0 < succProbability`). -/
+private example :
+    haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+    let I : Finset (Fin 3) := {0}
+    let O : BitFixingOracle (SaltedThreshOPRFDomain Unit Unit (ZMod 5))
+        (OPRFOReply (ZMod 5) Unit) 0 :=
+      { fixed := ∅, card_le := by simp, vals := fun _ => ⟨0, ()⟩ }
+    0 < (Game.succProbability (saltedThreshOPRFCDHGame params I I (Finset.Subset.refl I)
+      (1 : ZMod 5) 0 1 O (constOutQueryOnline params I () (0 : ZMod 5))) : ℝ) := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro params I O
+  rw [succProbability_saltedThreshOPRFCDHGame_constOut Nat.one_pos]
+  rw [ZMod.card 5]
+  norm_num
 
 end Sanity
 

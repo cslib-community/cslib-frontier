@@ -85,7 +85,9 @@ register_result "airom-salted-threshold-oprf-bfrom-hit" where
     threshold OPRF with up to q pre- and post-challenge honest partial-evaluation queries on \
     x != xStar and static corrupt coalition I. Proves direct evaluation-hitting bound \
     P / |Salt| + Pr[Hit] via SaltedVRF.SliceTrack cylinder-acceptance coupling on the salt-a \
-    .hashOut slice, collapsing unconditionally to P / |Salt| when T = 0."
+    .hashOut slice, collapsing unconditionally to P / |Salt| when T = 0. For T >= 1, downstream \
+    conditional CDH/target-hitting bounds are intermediate reduction steps without an adversary \
+    efficiency class; standalone computational CDH hardness is tracked separately in #25914."
 
 register_result "airom-salted-threshold-oprf-bfrom-cdh" where
   title := "BF-ROM threshold-CDH reduction for salted threshold OPRF"
@@ -102,7 +104,10 @@ register_result "airom-salted-threshold-oprf-bfrom-cdh" where
     O and reducing evaluation-hitting via zero-loss Shamir/Feldman share simulation and \
     SaltedFDH.bfrom_saltedFdh_le to the trapdoor-free Bellare-Rogaway target game \
     saltedThreshOPRFCDHGame (receiving only (sk * g, y), never sk). Handles P = 0, T = 0, q = 0, \
-    |Salt| = 1, and empty X cleanly."
+    |Salt| = 1, and empty X cleanly. Scope disclosure: this reduction and its conditional \
+    AI-ROM / pure-ROM / asymptotic lifts are intermediate reduction steps without an adversary \
+    efficiency class or reduction efficiency certificate; standalone computational CDH hardness \
+    is tracked separately in #25914."
 
 register_result "airom-salted-threshold-oprf-airom-bounds" where
   title := "AI-ROM presampling bounds, pure-ROM corollaries, and asymptotic OPRF lifts"
@@ -127,10 +132,11 @@ register_result "airom-salted-threshold-oprf-airom-bounds" where
     PolynomiallyBounded q, T, Negligible (S n / |Salt n|), and eventually 2 ^ n <= |G n| for \
     CDH, with no size bounds on Party n, X n, or Out n). Scope disclosure: the CDH-conditioned \
     theorems are intermediate reduction steps rather than standalone computational CDH security \
-    theorems, assuming bounds directly on the proof-built saltedThreshOPRFCDHGame for unbounded \
-    AIROMAdversary without an efficiency class or reduction efficiency certificate (and for \
-    T >= 1 requiring P < |G|); standalone computational CDH threshold OPRF security remains \
-    open. Closed T = 1 concrete (2-out-of-3 ZMod 257 BF-ROM and S = 0 pure-ROM, ZMod 2053 \
+    theorems: conditional AI-ROM / pure-ROM / asymptotic bounds assume bounds directly on the \
+    proof-built saltedThreshOPRFCDHGame for unbounded AIROMAdversary without an adversary \
+    efficiency class or reduction efficiency certificate (and for T >= 1 require P < |G|). \
+    Standalone computational CDH hardness is tracked separately in #25914. Closed T = 1 concrete \
+    (2-out-of-3 ZMod 257 BF-ROM and S = 0 pure-ROM, ZMod 2053 \
     AI-ROM with P = 1024 < 2053) and asymptotic (prime-order ZMod (p n)) non-vacuity witnesses \
     exercising the 1-query adversary constOutQueryOnline appear in AIROM.lean."
 

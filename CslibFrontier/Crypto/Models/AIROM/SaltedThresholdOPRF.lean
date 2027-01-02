@@ -30,7 +30,8 @@ Umbrella module re-exporting the public `SaltedThresholdOPRF` API:
 - `BFROM`: concrete `(P, T)`-`BF-ROM` evaluation-hitting and unconditional `T = 0` bounds.
 - `CDHGame`: trapdoor-free Bellare-Rogaway threshold CDH target game and `T = 1` sanity witness.
 - `ThresholdCDH`: zero-loss Shamir/Feldman + Bellare-Rogaway `BF-ROM` reductions to
-  `saltedThreshOPRFCDHGame`.
+  `saltedThreshOPRFCDHGame` (intermediate reduction steps without an adversary efficiency class;
+  standalone computational CDH hardness is tracked separately in `#25914`).
 - `AIROM`: concrete `(S, T)`-`AI-ROM` bounds, junk-free `S = 0` pure-ROM corollaries, sharp
   `Filter.Eventually` `Negligible` lifts, and closed `T = 1` concrete/asymptotic non-vacuity
   witnesses.

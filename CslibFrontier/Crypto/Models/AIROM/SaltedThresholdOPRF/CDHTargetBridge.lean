@@ -20,6 +20,10 @@ and `idxOut <- Fin ((q + 2) * T)` is bounded above by `Pr[saltedThreshOPRFCDHGam
 (exact equality for every nonzero CDH target `y != 0`, plus `Pr[y = 0] = 1 / |G|`), recombining
 `H_in0 <- (restrictHashIn O).toPMF` and `H_aux <- O.toPMF` into a single `H0 <- O.toPMF` via
 `toPMF_bind_restrictHashIn_combine`.
+
+**Scope disclosure:** Internal scaffolding for intermediate conditional CDH/target-hitting
+reduction steps (and their conditional `AI-ROM`, pure-ROM, and asymptotic lifts) without an
+adversary efficiency class; standalone computational CDH hardness is tracked separately in `#25914`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF

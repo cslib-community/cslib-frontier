@@ -32,6 +32,11 @@ All bounds hold at every boundary `P = 0`, `q = 0`, `T = 0`, and `|Salt| = 1`. I
 `0`-RO-query online adversary (`T = 0`) has zero hitting probability even with arbitrarily many
 adaptive partial-evaluation queries `q`, yielding `Adv_BFROM(Real, Ideal) <= P / |Salt|`.
 
+**Scope disclosure:** For `T >= 1`, `bfrom_saltedThreshOPRF_hit_le` is conditioned on the
+target-hitting probability `Pr[Hit]`; the resulting conditional CDH / `AI-ROM` / pure-ROM /
+asymptotic bounds are intermediate reduction steps without an adversary efficiency class, and
+standalone computational CDH hardness is tracked separately in `#25914`.
+
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.bfrom_saltedThreshOPRF_hit_le`: concrete `(P, T)`-`BF-ROM`

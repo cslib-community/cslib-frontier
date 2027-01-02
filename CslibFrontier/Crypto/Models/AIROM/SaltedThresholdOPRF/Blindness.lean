@@ -484,4 +484,39 @@ private example :
   refine ⟨fun ρ => by simp [threshOPRFBlind, hashIn, H], fun ρ => ?_⟩
   simp [threshOPRFBlind, hashIn, H, ρ.ne_zero]
 
+/-- Negative witness: without `hashIn H a x != 0`, a malicious server distinguishes the two
+session orders in `threshOPRFBlindnessGame` with exact advantage `1`. -/
+private example :
+    haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
+    let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
+    let H : SaltedThreshOPRFDomain Unit Bool (ZMod 5) → OPRFOReply (ZMod 5) Bool :=
+      fun d => match d.2 with
+        | .hashIn false => ⟨0, false⟩
+        | .hashIn true => ⟨1, false⟩
+        | .hashOut _ _ => ⟨0, false⟩
+    let servers : ZMod 5 × ZMod 5 → PMF (TwoSessionServerReply (Fin 3) (ZMod 5) Bool) :=
+      fun (M₀, _) => PMF.pure
+        ⟨decide (M₀ ≠ 0), ∅, fun i => absurd i.property (Finset.notMem_empty _),
+          ∅, fun i => absurd i.property (Finset.notMem_empty _)⟩
+    let D : Bool → Option (Bool × Bool) → PMF Bool := fun st _ => PMF.pure st
+    Game.advantage (threshOPRFBlindnessGame params (1 : ZMod 5) (fun _ => 0) H () false true
+        servers D false)
+      (threshOPRFBlindnessGame params (1 : ZMod 5) (fun _ => 0) H () false true
+        servers D true) = 1 := by
+  have : Fact (Nat.Prime 5) := ⟨by decide⟩
+  intro params H servers D
+  have hfalse : threshOPRFBlindnessGame params (1 : ZMod 5) (fun _ => 0) H () false true
+      servers D false = PMF.pure false := by
+    simp [threshOPRFBlindnessGame, threshOPRFBlind, hashIn, H, servers, D]
+  have htrue : threshOPRFBlindnessGame params (1 : ZMod 5) (fun _ => 0) H () false true
+      servers D true = PMF.pure true := by
+    simp only [threshOPRFBlindnessGame, threshOPRFBlind, hashIn, H, servers, D, ↓reduceIte,
+      smul_eq_mul, mul_one, PMF.pure_bind]
+    have hcongr : (fun p : (ZMod 5)ˣ × (ZMod 5)ˣ => PMF.pure (decide ((p.1 : ZMod 5) ≠ 0))) =
+        fun _ => PMF.pure true :=
+      funext fun p => by simp [p.1.ne_zero]
+    rw [hcongr, PMF.bind_const]
+  rw [hfalse, htrue]
+  simp [Game.advantage, Game.succProbability]
+
 end Cslib.Crypto.AIROM.SaltedThresholdOPRF
