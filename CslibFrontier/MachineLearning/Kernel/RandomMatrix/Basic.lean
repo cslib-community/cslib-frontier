@@ -428,6 +428,28 @@ theorem splits_charpoly_centeredMat {n : ℕ} (a b : ℕ)
     rw [centeredMat_zero_zero]
     exact ⟨hM.splits_charpoly, by simp [hM.roots_charpoly_eq_eigenvalues]⟩
 
+/-- Left-multiplication by the centering matrix `H` annihilates any rank-one matrix `1 vᵀ`. -/
+theorem centeringMat_mul_vecMulVec_one {n : ℕ} (v : Fin n → ℝ) :
+    centeringMat n * Matrix.vecMulVec (fun _ => (1 : ℝ)) v = 0 := by
+  have h1 : centeringMat n *ᵥ (fun _ : Fin n => (1 : ℝ)) = 0 := by
+    simpa [centeredMat_def] using
+      centeredMat_mulVec_one (a := 0) (b := 1) le_rfl (1 : Matrix (Fin n) (Fin n) ℝ)
+  ext i j
+  have hi : ∑ k : Fin n, centeringMat n i k = 0 := by
+    simpa [Matrix.mulVec, dotProduct] using congrFun h1 i
+  simp [Matrix.mul_apply, Matrix.vecMulVec_apply, ← Finset.sum_mul, hi]
+
+/-- Right-multiplication by the centering matrix `H` annihilates any rank-one matrix `u 1ᵀ`. -/
+theorem vecMulVec_one_mul_centeringMat {n : ℕ} (u : Fin n → ℝ) :
+    Matrix.vecMulVec u (fun _ => (1 : ℝ)) * centeringMat n = 0 := by
+  have h1 : (fun _ : Fin n => (1 : ℝ)) ᵥ* centeringMat n = 0 := by
+    simpa [centeredMat_def] using
+      centeredMat_vecMul_one (a := 1) (b := 0) le_rfl (1 : Matrix (Fin n) (Fin n) ℝ)
+  ext i j
+  have hj : ∑ k : Fin n, centeringMat n k j = 0 := by
+    simpa [Matrix.vecMul, dotProduct] using congrFun h1 j
+  simp [Matrix.mul_apply, Matrix.vecMulVec_apply, ← Finset.mul_sum, hj]
+
 end Centering
 
 /-! ### Part 3: Centered Hadamard-square decomposition -/
