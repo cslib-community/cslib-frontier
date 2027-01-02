@@ -222,15 +222,16 @@ private theorem pairReply_witnessPadHM_mul {n : ℕ} (mId : ℕ) {i j : Fin n} (
   simp [HComMulWordState.toHComMulState, HComMulWordState.mulSlot, HComMulWordState.cap,
     HComMulWordState.init, mkBool2, witnessPadHM, authGMWExtractMulShare]
 
-/-- Pre-state witness for `simNetWord` on `.sendOpen h₀ w r` from the honest pivot `h₀` to a
-corrupted party `r ∈ Cset`: triggers `forCorrupt Cset (openTo w r)`, `deliverOpen w r`, and
-`queryOpen w`. -/
+/-- Pre-state witness for `simNetWord` on `.sendOpen h₀ w r` from an honest pivot `h₀ ∉ Cset` to a
+corrupted party `r ∈ Cset`, whose public `openReady` list already records `(j, w, r)` for every
+party `j`: triggers `forCorrupt Cset (openTo w r)`, `deliverOpen w r`, and `queryOpen w`. -/
 theorem exists_sendOpen_witness_sim {n : ℕ} (κ M w : ℕ) (hw : w < M)
     {Cset : Finset (Fin n)} {r : Fin n} (hr : r ∈ Cset) (hneU : Cset ≠ Finset.univ) :
-    ∃ h₀ sAG f, AuthGMWSimWordState.simNetWord κ M Cset (.sendOpen h₀ w r) sAG =
-      AuthGMWSim.forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
-        AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
-          AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
+    ∃ h₀ sAG, h₀ ∉ Cset ∧ (∀ j, (j, w, r) ∈ sAG.st.pub.openReady) ∧
+      ∃ f, AuthGMWSimWordState.simNetWord κ M Cset (.sendOpen h₀ w r) sAG =
+        AuthGMWSim.forCorrupt Cset (fun _ => .openTo w r) >>= fun _ =>
+          AuthGMWSim.qIdealBack (.deliverOpen w r) >>= fun _ =>
+            AuthGMWSim.qIdealParty r (.queryOpen w) >>= f := by
   have hH : (Finset.univ \ Cset).Nonempty := Finset.sdiff_nonempty.mpr fun hs =>
     hneU (Finset.eq_univ_of_forall fun i => hs (Finset.mem_univ i))
   let h₀ := (Finset.univ \ Cset).min' hH
@@ -241,7 +242,7 @@ theorem exists_sendOpen_witness_sim {n : ℕ} (κ M w : ℕ) (hw : w < M)
     st := { party := fun _ => { openSt := { openStarted := [(w, r)] } }
             pub := { openReady := (List.finRange n).map fun j => (j, w, r) } }
     hm := fun _ => witnessPadHM mId }
-  refine ⟨h₀, sAG, ?_⟩
+  refine ⟨h₀, sAG, hh₀, fun j => List.mem_map.mpr ⟨j, List.mem_finRange j, rfl⟩, ?_⟩
   dsimp only [AuthGMWSimWordState.simNetWord, AuthGMWSimWordState.simSendOpenWord]
   rw [ite_eq_left hne, ite_eq_right hh₀,
     show AuthGMWWordState.allOpenStarted sAG.st.pub w r = true by

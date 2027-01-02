@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.PolyTimeDolevStrong
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushPolyTimeDolevStrong.Budgets
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushPolyTimeDolevStrong.Sharpness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushThresholds
 
 /-!
 # Statically Typed Push-Semantics (`UC.TypedPush`) Lift of `PolyTimeDolevStrong`
@@ -136,29 +136,6 @@ private theorem dsClose_typedPush_zero {n : ℕ} {wIn wRand wOut : ℕ → ℕ}
     (hcl.trans (Computational.Close.of_eval_eq fun κ z =>
       eval_exec_fsfeRandPolyTime_eq_fsfePolyTime_of_wRand_eq_zero F (hwRand κ) S Cset Z z))
     hZq hAq hSq hf₁ hf₂
-
-private theorem dsLift_zero_emulates {n : ℕ} [NeZero n] {wIn wRand wOut : ℕ → ℕ}
-    {F : ℕ × List Bool → List Bool} (hwRand : ∀ κ, wRand κ = 0)
-    {NetQ NetR AdvQ AdvR : Type} {ctl : WordPort AdvQ AdvR}
-    {src₀ src : Computational.Profile n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      NetQ NetR AdvQ AdvR}
-    {π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NetQ NetR}
-    (h0 : Computational.EmulatesOn (sfeFamilyPartyPort n) ctl src₀
-      (maliciousGMWCircuitFamilyTarget n AdvQ AdvR) π
-      (fsfeRandPolyTime n wIn wRand wOut F).toProtocol)
-    (hcut : Computational.EmulatesOn (sfeFamilyPartyPort n) ctl src
-      (Computational.Profile.execCut (sfeFamilyPartyPort n) (sfeBackPort n) ctl
-        (fsfeRandPolyTime n wIn wRand wOut F).toProtocol) π
-      (fsfeRandPolyTime n wIn wRand wOut F).toProtocol) :
-    Computational.EmulatesOn (sfeFamilyPartyPort n) ctl src₀
-      (maliciousGMWCircuitFamilyTarget n AdvQ AdvR) π (fsfePolyTime n wIn wOut F).toProtocol ∧
-    Computational.EmulatesOn (sfeFamilyPartyPort n) ctl src
-      (Computational.Profile.execCut (sfeFamilyPartyPort n) (sfeBackPort n) ctl
-        (fsfePolyTime n wIn wOut F).toProtocol) π (fsfePolyTime n wIn wOut F).toProtocol :=
-  ⟨(Computational.emulatesOn_congr_exec (fun _ _ _ _ _ => rfl) fun S Cset Z κ z =>
-      eval_exec_fsfeRandPolyTime_eq_fsfePolyTime_of_wRand_eq_zero F (hwRand κ) S Cset Z z).mp h0,
-    hcut.trans fun _ hS => ⟨_, witness_fsfeRandPolyTime_fsfePolyTime_of_wRand_eq_zero hwRand
-      hS.1⟩⟩
 
 /-! ### Part 1: Threshold Dolev–Strong `UC.TypedPush` transfers -/
 
@@ -392,7 +369,7 @@ theorem exists_ucTypedPush_randSFEOfDolevStrong_fsfePolyTime_of_syncBarrier_of_c
       n t hwIn hwR hwOut hF
   refine ⟨C, hcode, hC, fun ctl => ?_⟩
   obtain ⟨h0, hcut, -, hcwCut, -⟩ := hall ctl
-  obtain ⟨h0', hcut'⟩ := dsLift_zero_emulates hwRand h0 hcut
+  obtain ⟨h0', hcut'⟩ := emulatesOn_fsfePolyTime_of_wRand_eq_zero hwRand h0 hcut
   refine ⟨h0', hcut', fun A hA Cset Z hZ {bZ tA fuel₁ fuel₂} hZq hAq hf₁ hf₂ => ?_⟩
   have w := (hcwCut A hA).toWitness_runtime (.const 0) fun _ _ =>
     negligible_authGMWWordErr n (polynomiallyBounded_randSFECap C hwIn hwR hcode)
@@ -669,7 +646,7 @@ theorem exists_ucTypedPush_randSFEOfDolevStrongBitOT_fsfePolyTime_of_syncBarrier
       n t hwIn hwR hwOut hF
   refine ⟨C, hcode, hC, fun ctl => ?_⟩
   obtain ⟨h0, hcut, -, hwit, -⟩ := hall ctl
-  obtain ⟨h0', hcut'⟩ := dsLift_zero_emulates hwRand h0 hcut
+  obtain ⟨h0', hcut'⟩ := emulatesOn_fsfePolyTime_of_wRand_eq_zero hwRand h0 hcut
   exact ⟨h0', hcut', fun A hA Cset Z hZ {bZ tA fuel₁ fuel₂} hZq hAq hf₁ hf₂ =>
     dsClose_typedPush_zero hwRand ((hwit A hA).close Cset Z hZ) hZq hAq
       (fun κ => dsBitOTExtComp t wIn wRand wOut C (hAq κ)) hf₁ hf₂⟩
@@ -677,45 +654,6 @@ theorem exists_ucTypedPush_randSFEOfDolevStrongBitOT_fsfePolyTime_of_syncBarrier
 end BitOTPolyTimeLift
 
 /-! ### Part 3: Asymmetric initial-state fuel-timeout separations -/
-
-private theorem dsUniv_probe_threshold {n : ℕ} {NetQ NetR : Type}
-    (π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NetQ NetR)
-    (F : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor n) (SFEBackdoorReply n))
-    (S : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor n) (SFEBackdoorReply n)
-      (RoutedNetQ n (SFEInput (List Bool)) NetQ) (RoutedNetR (SFEOutput (List Bool)) NetR))
-    (q : RoutedNetQ n (SFEInput (List Bool)) NetQ) (κ : ℕ) (z : List Bool)
-    (hS : (S κ Finset.univ).IsExtQueryBounded 0) :
-    let real := ucTypedPushSystem π (dummyAdversary n _ _) Finset.univ (pushProbeEnv q) κ
-    let ideal := ucTypedPushSystem F S Finset.univ (pushProbeEnv q) κ
-    (∀ fuel, fuel ≤ 2 → (TypedPush.run ideal z fuel).eval = PMF.pure none) ∧
-      (∀ fuel, 3 ≤ fuel → (TypedPush.run ideal z fuel).eval = PMF.pure (some true)) ∧
-      (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
-        Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
-          if fuel₁ ≤ 4 then 1 else 0) := by
-  intro real ideal
-  have hi2 : (TypedPush.run ideal z 2).eval = PMF.pure none :=
-    eval_run_ucTypedPushSystem_eq_pure_of_init fun sA _ sP _ => by
-      rw [runFrom_env_ucSysState rfl rfl rfl,
-        runFrom_succ_node ideal 0 (i := .adv) rfl rfl (Finset.notMem_empty _),
-        map_bind, ProbComp.eval_bind]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨out, _⟩ _ => ?_
-      cases out <;> simp [runFrom_zero, SchedulerState.stepNode, SchedulerState.stepEnv,
-        SchedulerState.initial]
-  have hilo (fuel) (hf : fuel ≤ 2) := eval_run_eq_pure_none_of_le ideal z hf hi2
-  have hihi (fuel) (hf : 3 ≤ fuel) : (TypedPush.run ideal z fuel).eval = PMF.pure (some true) := by
-    rw [eval_run_ucTypedPushSystem _ _ Finset.univ (pushProbeEnv q) κ z (bZ := 1) (tA := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-      hS hf, eval_exec_pushProbeEnv, PMF.pure_map]
-  refine ⟨hilo, hihi, fun fuel₁ fuel₂ hf₂ => ?_⟩
-  split_ifs with hf₁
-  · exact (advantage_typedPushGame_of_eval_run_eq_pure
-      (eval_run_eq_pure_none_of_le real z hf₁ (eval_run_typedPush_pushProbeEnv_four _ _ q κ z))
-      (hihi fuel₂ hf₂)).trans (by simp)
-  · exact (advantage_typedPushGame_of_eval_run_eq_pure
-      (eval_run_typedPush_pushProbeEnv_five _ Finset.univ q κ z (by omega))
-      (hihi fuel₂ hf₂)).trans (by simp)
 
 /-- **Full-corruption asymmetric fuel threshold** for `randSFEProtocolOfDolevStrong` (all `n`, `t`):
 ideal `2` vs. `3` against real `4` vs. `5` (scheduler timeout, not an attack). -/
@@ -732,9 +670,12 @@ theorem eval_run_ucTypedPushSystem_randSFEOfDolevStrong_univ_probe_threshold
       (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
           if fuel₁ ≤ 4 then 1 else 0) :=
-  dsUniv_probe_threshold _ _ _ q κ z (by
-    simpa [randSFESimOfDolevStrongExtBound] using
-      isExtQueryBounded_randSFESimOfDolevStrong n t wIn wRand wOut C κ Finset.univ)
+  eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (randSFEProtocolOfDolevStrong n t wIn wRand wOut C)
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+    (randSFESimOfDolevStrong n t wIn wRand wOut C) Finset.univ q κ z (by
+      have h := isExtQueryBounded_randSFESimOfDolevStrong n t wIn wRand wOut C κ Finset.univ
+      rwa [randSFESimOfDolevStrongExtBound, ite_eq_left rfl] at h)
 
 /-- **Full-corruption asymmetric fuel threshold** for `randSFEProtocolOfDolevStrongBitOT` (all `n`,
 `t`): ideal `2` vs. `3` against real `4` vs. `5` (scheduler timeout, not an attack). -/
@@ -752,97 +693,12 @@ theorem eval_run_ucTypedPushSystem_randSFEOfDolevStrongBitOT_univ_probe_threshol
       (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
           if fuel₁ ≤ 4 then 1 else 0) :=
-  dsUniv_probe_threshold _ _ _ q κ z (by
-    simpa [randSFESimOfDolevStrongExtBound] using
-      isExtQueryBounded_randSFESimOfDolevStrongBitOT n t wIn wRand wOut C κ Finset.univ)
-
-private theorem dsAbort_threshold {n : ℕ} {NetQ NetR : Type}
-    (π : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool)) NetQ NetR)
-    (F : Protocol n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor n) (SFEBackdoorReply n))
-    (S : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
-      (SFEBackdoor n) (SFEBackdoorReply n)
-      (RoutedNetQ n (SFEInput (List Bool)) NetQ) (RoutedNetR (SFEOutput (List Bool)) NetR))
-    (Cset : Finset (Fin n)) (q : RoutedNetQ n (SFEInput (List Bool)) NetQ)
-    (κ : ℕ) (z : List Bool)
-    (hadv : ∀ sA ∈ (S κ Cset).init.eval.support,
-      ∃ (r₀ : RoutedNetR (SFEOutput (List Bool)) NetR)
-        (k : RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n) → (S κ Cset).State),
-        ((S κ Cset).handle q).run sA =
-          queryNet (.inr .query) >>= fun r₁ => queryNet (.inr .abort) >>= fun _ =>
-            pure (r₀, k r₁))
-    (hproto : ∀ sP ∈ (F κ Cset).init.eval.support,
-      ∃ r₁ r₂, ∃ (sP₁ : (F κ Cset).State) (sP₂ : (F κ Cset).State),
-        ((ucProtoComp F κ Cset).handle ⟨.netQuery, .inr .query⟩ sP) =
-          pure (.emit .netReply r₁, sP₁) ∧
-        ((ucProtoComp F κ Cset).handle ⟨.netQuery, .inr .abort⟩ sP₁) =
-          pure (.emit .netReply r₂, sP₂)) :
-    let real := ucTypedPushSystem π (dummyAdversary n _ _) Cset (pushProbeEnv q) κ
-    let ideal := ucTypedPushSystem F S Cset (pushProbeEnv q) κ
-    (∀ fuel, fuel ≤ 6 → (TypedPush.run ideal z fuel).eval = PMF.pure none) ∧
-      (∀ fuel, 7 ≤ fuel → (TypedPush.run ideal z fuel).eval = PMF.pure (some true)) ∧
-      (∀ fuel₁ fuel₂, 5 ≤ fuel₁ →
-        Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
-          if fuel₂ ≤ 6 then 1 else 0) := by
-  intro real ideal
-  have hi (rem : ℕ) (v : Option Bool) (hv : (rem = 0 ∧ v = none) ∨ (rem = 1 ∧ v = some true)) :
-      (TypedPush.run ideal z (rem + 6)).eval = PMF.pure v :=
-    eval_run_ucTypedPushSystem_eq_pure_of_init fun sA hsA sP hsP => by
-      obtain ⟨r₀, k, hS⟩ := hadv sA hsA
-      obtain ⟨r₁, r₂, sP₁, sP₂, hP₁, hP₂⟩ := hproto sP hsP
-      have hne := Finset.notMem_empty (α := PushRole)
-      have hA₁ : (ucAdvComp S κ Cset).handle ⟨.advQuery, q⟩ (.idle sA) =
-          pure (.emit .netQuery (.inr .query),
-            .waiting (fun r₁ => queryNet (.inr .abort) >>= fun _ => pure (r₀, k r₁))) :=
-        congrArg (fun p => ucAdvAction <$> UC.advance p) hS
-      have hA₂ : (ucAdvComp S κ Cset).handle ⟨.netReply, r₁⟩
-          (.waiting (fun r => queryNet (.inr .abort) >>= fun _ => pure (r₀, k r))) =
-          pure (.emit .netQuery (.inr .abort), .waiting (fun _ => pure (r₀, k r₁))) := rfl
-      have hA₃ : (ucAdvComp S κ Cset).handle ⟨.netReply, r₂⟩
-          (.waiting (fun _ => pure (r₀, k r₁))) = pure (.emit .advReply r₀, .idle (k r₁)) := rfl
-      rw [runFrom_env_ucSysState rfl rfl rfl,
-        runFrom_adv_ucSysState rfl rfl (hne _) hA₁,
-        runFrom_proto_ucSysState rfl rfl (hne _) hP₁,
-        runFrom_adv_ucSysState rfl rfl (hne _) hA₂,
-        runFrom_proto_ucSysState rfl rfl (hne _) hP₂,
-        runFrom_adv_ucSysState rfl rfl (hne _) hA₃]
-      rcases hv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · rw [runFrom_zero, map_pure, ProbComp.eval_pure]
-        rfl
-      · rw [runFrom_env_ucSysState rfl rfl rfl, runFrom_zero, map_pure, ProbComp.eval_pure]
-        rfl
-  have hilo (fuel) (hf : fuel ≤ 6) :=
-    eval_run_eq_pure_none_of_le ideal z hf (hi 0 none (.inl ⟨rfl, rfl⟩))
-  have hihi (fuel) (hf : 7 ≤ fuel) :=
-    (eval_run_eq_of_none_eq_zero ideal z (by simp [hi 1 (some true) (.inr ⟨rfl, rfl⟩)]) hf).trans
-      (hi 1 (some true) (.inr ⟨rfl, rfl⟩))
-  refine ⟨hilo, hihi, fun fuel₁ fuel₂ hf₁ => ?_⟩
-  split_ifs with hf₂
-  · exact (advantage_typedPushGame_of_eval_run_eq_pure
-      (eval_run_typedPush_pushProbeEnv_five _ Cset q κ z hf₁) (hilo fuel₂ hf₂)).trans (by simp)
-  · exact (advantage_typedPushGame_of_eval_run_eq_pure
-      (eval_run_typedPush_pushProbeEnv_five _ Cset q κ z hf₁)
-      (hihi fuel₂ (by omega))).trans (by simp)
-
-private theorem dsAbort_handle_congr {n : ℕ} {NetQ NetR : Type}
-    {M₁ M₂ : Machine (netSpec (RoutedNetQ n (SFEInput (List Bool)) (SFEBackdoor n))
-        (RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n)))
-      (netSpec (RoutedNetQ n (SFEInput (List Bool)) NetQ)
-        (RoutedNetR (SFEOutput (List Bool)) NetR))}
-    (h : M₁ = M₂) (q : RoutedNetQ n (SFEInput (List Bool)) NetQ)
-    (hA : ∀ sA : M₂.State, ∃ (r₀ : RoutedNetR (SFEOutput (List Bool)) NetR)
-      (k : RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n) → M₂.State),
-      (M₂.handle q).run sA =
-        queryNet (.inr .query) >>= fun r₁ => queryNet (.inr .abort) >>= fun _ =>
-          pure (r₀, k r₁))
-    (sA : M₁.State) :
-    ∃ (r₀ : RoutedNetR (SFEOutput (List Bool)) NetR)
-      (k : RoutedNetR (SFEOutput (List Bool)) (SFEBackdoorReply n) → M₁.State),
-      (M₁.handle q).run sA =
-        queryNet (.inr .query) >>= fun r₁ => queryNet (.inr .abort) >>= fun _ =>
-          pure (r₀, k r₁) := by
-  subst h
-  exact hA sA
+  eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (randSFEProtocolOfDolevStrongBitOT n t wIn wRand wOut C)
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+    (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C) Finset.univ q κ z (by
+      have h := isExtQueryBounded_randSFESimOfDolevStrongBitOT n t wIn wRand wOut C κ Finset.univ
+      rwa [randSFESimOfDolevStrongExtBound, ite_eq_left rfl] at h)
 
 /-- **Partial-corruption asymmetric fuel threshold** for `randSFEProtocolOfDolevStrong`: for every
 nonempty proper `Cset`, ideal `6` vs. `7` against real `5` (scheduler timeout, not an attack). -/
@@ -861,13 +717,20 @@ theorem eval_run_ucTypedPushSystem_randSFEOfDolevStrong_abort_threshold
       (∀ fuel₁ fuel₂, 5 ≤ fuel₁ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
           if fuel₂ ≤ 6 then 1 else 0) :=
-  dsAbort_threshold _ _ _ Cset _ κ z
-    (fun sA _ => dsAbort_handle_congr
-      (by
-        dsimp only [randSFESimOfDolevStrong, fullCorruptionSim]
-        exact ite_eq_right hneU)
-      _ (randSFEOfDolevStrong_honest_handle_abort hne0 hneU) sA)
-    (fun _ _ => ⟨_, _, _, _, rfl, rfl⟩)
+  eval_run_ucTypedPushSystem_twoQuery_probe_threshold _
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+    (randSFESimOfDolevStrong n t wIn wRand wOut C)
+    (compSim (randSFEHonestSim n wIn wRand)
+      (hybridSim (maliciousGMWCircuitFamilySimOfDolevStrong n t (fun κ => wIn κ + wRand κ) wOut
+        (xorRandCircuit n wIn wRand wOut C)))) Cset κ z _ (.inr .query) (.inr .abort) _
+    (by
+      dsimp only [randSFESimOfDolevStrong, fullCorruptionSim]
+      exact ite_eq_right hneU)
+    (randSFEOfDolevStrong_honest_handle_abort hne0 hneU)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .query sP).1,
+      (RandSFEFamilyState.backdoor .query sP).2, (ucProtoComp_handle_net ..).trans rfl⟩)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .abort sP).1,
+      (RandSFEFamilyState.backdoor .abort sP).2, (ucProtoComp_handle_net ..).trans rfl⟩)
 
 /-- **Partial-corruption asymmetric fuel threshold** for `randSFEProtocolOfDolevStrongBitOT`: ideal
 `6` vs. `7` against real `5` (scheduler timeout, not an attack). -/
@@ -886,18 +749,22 @@ theorem eval_run_ucTypedPushSystem_randSFEOfDolevStrongBitOT_abort_threshold
       (∀ fuel₁ fuel₂, 5 ≤ fuel₁ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
           if fuel₂ ≤ 6 then 1 else 0) :=
-  dsAbort_threshold _ _ _ Cset _ κ z
-    (fun sA _ => dsAbort_handle_congr
-      (by
-        dsimp only [randSFESimOfDolevStrongBitOT, fullCorruptionSim]
-        exact ite_eq_right hneU)
-      _ (randSFEOfDolevStrongBitOT_honest_handle_abort hne0 hneU) sA)
-    (fun _ _ => ⟨_, _, _, _, rfl, rfl⟩)
+  eval_run_ucTypedPushSystem_twoQuery_probe_threshold _
+    (fsfeRandCircuitFamily n wIn wRand wOut C).toProtocol
+    (randSFESimOfDolevStrongBitOT n t wIn wRand wOut C)
+    (compSim (randSFEHonestSim n wIn wRand)
+      (hybridSim (maliciousGMWCircuitFamilySimOfDolevStrongBitOT n t (fun κ => wIn κ + wRand κ)
+        wOut (xorRandCircuit n wIn wRand wOut C)))) Cset κ z _ (.inr .query) (.inr .abort) _
+    (by
+      dsimp only [randSFESimOfDolevStrongBitOT, fullCorruptionSim]
+      exact ite_eq_right hneU)
+    (randSFEOfDolevStrongBitOT_honest_handle_abort hne0 hneU)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .query sP).1,
+      (RandSFEFamilyState.backdoor .query sP).2, (ucProtoComp_handle_net ..).trans rfl⟩)
+    (fun sP => ⟨.inr (RandSFEFamilyState.backdoor .abort sP).1,
+      (RandSFEFamilyState.backdoor .abort sP).2, (ucProtoComp_handle_net ..).trans rfl⟩)
 
 /-! ### Part 4: Closed instances -/
-
-private abbrev dsCoinCircuit2 : Circuit Boolean.signature (2 * 1 + 1) (2 * 1) :=
-  Circuit.wiring Boolean.signature fun _ => ⟨2, by decide⟩
 
 /-- Two-party budget values, sharpness at `{1}` and `∅`, `repeatPushProbeEnv` `bZ = 2` dummy
 threshold (`8` vs. `9`), and `n = 0` exact equality at `(5, 3)`. -/
@@ -908,7 +775,8 @@ private example (z : List Bool) :
       fun _ => Circuit.wiring Boolean.signature fun i => Fin.elim0 i
     let C1 : ℕ → Circuit Boolean.signature (1 * 1 + 0) (1 * 1) :=
       fun _ => Circuit.wiring Boolean.signature id
-    let C2 : ℕ → Circuit Boolean.signature (2 * 1 + 1) (2 * 1) := fun _ => dsCoinCircuit2
+    let C2 : ℕ → Circuit Boolean.signature (2 * 1 + 1) (2 * 1) :=
+      fun _ => Circuit.wiring Boolean.signature fun _ => ⟨2, by decide⟩
     let π := randSFEProtocolOfDolevStrong 2 1 w w w C2
     let D := dummyAdversary 2 (RoutedNetQ 2 (SFEInput (List Bool)) (RandSFEOfDolevStrongNetQ 2))
       (RoutedNetR (SFEOutput (List Bool)) (RandSFEOfDolevStrongNetR 2))
@@ -954,7 +822,8 @@ private example (z : List Bool) :
 /-- Reversed equal-fuel timeout separations at `n = 2, t = 1` for both protocols. -/
 private example (z : List Bool) :
     let w : ℕ → ℕ := fun _ => 1
-    let C2 : ℕ → Circuit Boolean.signature (2 * 1 + 1) (2 * 1) := fun _ => dsCoinCircuit2
+    let C2 : ℕ → Circuit Boolean.signature (2 * 1 + 1) (2 * 1) :=
+      fun _ => Circuit.wiring Boolean.signature fun _ => ⟨2, by decide⟩
     let F := (fsfeRandCircuitFamily 2 w w w C2).toProtocol
     let q1 := randSFEOfDolevStrongOuterQ (n := 2) .abort
     let q2 := randSFEOfDolevStrongBitOTOuterQ (n := 2) .abort
