@@ -43,9 +43,7 @@ Splitting the square root with `√(a + b) ≤ √a + √b` gives:
 
 ## Main results
 
-* `Cslib.MachineLearning.hasSum_inv_succ_mul_succ`,
-  `Cslib.MachineLearning.measureReal_iUnion_le_of_telescoping`,
-  `Cslib.MachineLearning.succ_le_logb_two`, `Cslib.MachineLearning.log_weight_le`,
+* `Cslib.MachineLearning.measureReal_iUnion_le_of_telescoping`,
   `Cslib.MachineLearning.sqrt_log_dyadic_le`, `Cslib.MachineLearning.two_div_dyadic_le`:
   shared telescoping union-bound and dyadic-stratification helpers.
 * `Cslib.MachineLearning.uniform_rademacherComplexity_margin_bound`: uniform-in-`ρ` margin
@@ -73,7 +71,7 @@ open Cslib.BitString
 /-! ### Dyadic stratification helpers -/
 
 /-- Telescoping sum `∑' n : ℕ, 1 / ((n + 1) * (n + 2)) = 1`. -/
-theorem hasSum_inv_succ_mul_succ :
+private theorem hasSum_inv_succ_mul_succ :
     HasSum (fun n : ℕ => (1 : ℝ) / ((n + 1 : ℕ) * (n + 2 : ℕ))) 1 := by
   rw [hasSum_iff_tendsto_nat_of_nonneg fun _ => by positivity]
   have hsum (N : ℕ) : ∑ n ∈ range N, (1 : ℝ) / ((n + 1 : ℕ) * (n + 2 : ℕ)) =
@@ -125,7 +123,7 @@ theorem measureReal_iUnion_le_of_telescoping {Ω : Type*} [MeasurableSpace Ω]
   exact ENNReal.toReal_le_of_le_ofReal hδ hle
 
 /-- Relating the dyadic index `n` to `log₂ (2 r / ρ)` when `ρ ≤ r / 2^n`. -/
-theorem succ_le_logb_two {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
+private theorem succ_le_logb_two {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
     (hle : ρ ≤ r / 2 ^ n) : (n : ℝ) + 1 ≤ Real.logb 2 (2 * r / ρ) := by
   have hpow : (2 : ℝ) ^ (n + 1) ≤ 2 * r / ρ := by
     rw [le_div_iff₀ hρ, pow_succ']
@@ -135,7 +133,7 @@ theorem succ_le_logb_two {r ρ : ℝ} {n : ℕ} (hρ : 0 < ρ)
     Nat.cast_add, Nat.cast_one] at hlog
 
 /-- Bounding `log (c * (n + 1) * (n + 2) / δ)` by `2 * log (log₂ (2 r / ρ)) + log (2 * c / δ)`. -/
-theorem log_weight_le {c r ρ δ : ℝ} {n : ℕ} (hc : 0 < c) (hρ : 0 < ρ)
+private theorem log_weight_le {c r ρ δ : ℝ} {n : ℕ} (hc : 0 < c) (hρ : 0 < ρ)
     (hδ : 0 < δ) (hle : ρ ≤ r / 2 ^ n) :
     Real.log (c * ((n + 1 : ℕ) * (n + 2 : ℕ)) / δ) ≤
        2 * Real.log (Real.logb 2 (2 * r / ρ)) + Real.log (2 * c / δ) := by
