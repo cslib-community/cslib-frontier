@@ -42,7 +42,6 @@ are proved by delegating to the left-key theorems through the key-swap equivalen
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_le_sqrt`,
-  `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfRight_adv_eq_left`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_saltedDualPrfRight`: right-key PRF bounds.
 -/
 
@@ -413,7 +412,7 @@ public theorem bfrom_saltedDualPrfRight_le {P q T : ℕ}
     (isQueryBounded_reindexOnline dualPrfSwapEquiv hB)
 
 /-- Key-swap equality reducing right-key adaptive dual-PRF advantage to left-key advantage. -/
-public theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
+private theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
       (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
     Game.advantage (saltedDualPrfRightRealGame q A) (saltedDualPrfRightRandGame q A) =

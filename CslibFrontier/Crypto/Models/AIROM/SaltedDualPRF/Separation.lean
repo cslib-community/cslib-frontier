@@ -61,6 +61,123 @@ namespace Cslib.Crypto.AIROM.SaltedDualPRF
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal Probability
 
+/-! ### Local Key-Swap Helpers -/
+
+private theorem run_saltedPrfLoop_reindex {D D' R Salt X State : Type} (e : D' ≃ D) (a : Salt)
+    (f : X → ProbOracleComp (fun _ : D => R) R)
+    (f' : X → ProbOracleComp (fun _ : D' => R) R)
+    (hf : ∀ x (H'' : D' → R),
+      (f' x).run (fun q => pure (H'' q)) = (f x).run (fun q => pure (H'' (e.symm q))))
+    (B : Salt × Option (State × R) → ProbOracleComp (fun _ : D => R) ((X × State) ⊕ Bool))
+    (H' : D' → R) :
+    ∀ (r : ℕ) (st : Option (State × R)),
+      (AdaptivePRF.saltedPrfLoop a f' (reindexOnline e B) r st).run (fun q => pure (H' q)) =
+        (AdaptivePRF.saltedPrfLoop a f B r st).run (fun q => pure (H' (e.symm q)))
+  | r, st => by
+    unfold AdaptivePRF.saltedPrfLoop
+    simp only [run_bind, run_reindexOnline e B]
+    refine congrArg (_ >>= ·) (funext fun resp => ?_)
+    match resp, r with
+    | .inr _, _ | .inl _, 0 => rfl
+    | .inl p, r' + 1 =>
+      dsimp only
+      rw [run_bind, run_bind, hf p.1 H']
+      exact congrArg (_ >>= ·) (funext fun t =>
+        run_saltedPrfLoop_reindex e a f f' hf B H' r' (some (p.2, t)))
+
+private theorem dualPrfRight_adv_eq_left {Salt K1 K2 Out State : Type} {S q : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K1] [DecidableEq K1]
+    [Fintype K2] [Nonempty K2] [DecidableEq K2]
+    [Fintype Out] [Nonempty Out]
+    (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
+      (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
+    Game.advantage (saltedDualPrfRightRealGame q A) (saltedDualPrfRightRandGame q A) =
+      Game.advantage (saltedDualPrfLeftRealGame q (reindexAdversary dualPrfSwapEquiv A))
+        (saltedDualPrfLeftRandGame q (reindexAdversary dualPrfSwapEquiv A)) := by
+  rw [saltedDualPrfRightRealGame, saltedDualPrfRightRandGame,
+      airomGame_reindex_eq dualPrfSwapEquiv _ (saltedDualPrfLeftRealExp q) A fun σ H' => by
+        simp only [saltedDualPrfLeftRealExp, saltedDualPrfRightRealExp,
+          AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          congrArg (_ >>= ·) (funext fun (k2 : K2) =>
+            run_saltedPrfLoop_reindex dualPrfSwapEquiv a (fun x => saltedDualPrfM a x k2)
+              (saltedDualPrfM a k2)
+              (fun _ _ => by simp [saltedDualPrfM, dualPrfSwapEquiv, run_query])
+              (A.online σ) H' q none)),
+      airomGame_reindex_eq dualPrfSwapEquiv _ (saltedDualPrfLeftRandExp q) A fun σ H' => by
+        simp only [saltedDualPrfLeftRandExp, saltedDualPrfRightRandExp,
+          AdaptivePRF.saltedPrfRandExperiment, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          congrArg (_ >>= ·) (funext fun (rf : K1 → Out) =>
+            run_saltedPrfLoop_reindex dualPrfSwapEquiv a (fun x => pure (rf x))
+              (fun x => pure (rf x)) (fun _ _ => by simp [run_pure]) (A.online σ) H' q none))]
+  rfl
+
+private theorem combineRight_adv_eq_left {Salt K1 K2 Out State : Type} {S : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K1] [DecidableEq K1]
+    [Fintype K2] [Nonempty K2] [DecidableEq K2]
+    [Fintype Out] [Nonempty Out]
+    (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
+      (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
+    Game.advantage (dualPrfCombineRightRealGame A) (dualPrfCombineRightIdealGame A) =
+      Game.advantage (dualPrfCombineLeftRealGame (reindexAdversary dualPrfSwapEquiv A))
+        (dualPrfCombineLeftIdealGame (reindexAdversary dualPrfSwapEquiv A)) := by
+  rw [dualPrfCombineRightRealGame, dualPrfCombineRightIdealGame,
+      airomGame_reindex_eq dualPrfSwapEquiv _ dualPrfCombineLeftRealExp A fun σ H' => by
+        simp only [dualPrfCombineLeftRealExp, dualPrfCombineRightRealExp, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          congrArg (_ >>= ·) (funext fun (k2 : K2) =>
+            run_twoPhaseProg_reindex dualPrfSwapEquiv a (fun k1 => saltedDualPrfM a k1 k2)
+              (saltedDualPrfM a k2)
+              (fun _ _ => by simp [saltedDualPrfM, dualPrfSwapEquiv, run_query])
+              (A.online σ) H')),
+      airomGame_reindex_eq dualPrfSwapEquiv _ dualPrfCombineLeftIdealExp A fun σ H' => by
+        simp only [dualPrfCombineLeftIdealExp, dualPrfCombineRightIdealExp, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          run_twoPhaseProg_reindex dualPrfSwapEquiv a (fun _ => ProbOracleComp.sample ($ᵗ Out))
+            (fun _ => ProbOracleComp.sample ($ᵗ Out)) (fun _ _ => by simp [run_sample])
+            (A.online σ) H')]
+  rfl
+
+private theorem domSepRight_adv_eq_left {Salt K1 K2 Out Ctx State : Type} {S : ℕ}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype K1] [DecidableEq K1]
+    [Fintype K2] [Nonempty K2] [DecidableEq K2]
+    [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype Ctx] [DecidableEq Ctx]
+    (A : AIROMAdversary (DualPrfCombineDomain Salt K1 K2 Out Ctx) Out S
+      (Salt × Option (State × Out)) (((K1 × Ctx) × State) ⊕ Bool)) :
+    Game.advantage (domSepCombineRightRealGame A) (domSepCombineRightIdealGame A) =
+      Game.advantage (domSepCombineLeftRealGame (reindexAdversary domSepCombineSwapEquiv A))
+        (domSepCombineLeftIdealGame (reindexAdversary domSepCombineSwapEquiv A)) := by
+  rw [domSepCombineRightRealGame, domSepCombineRightIdealGame,
+      airomGame_reindex_eq domSepCombineSwapEquiv _ domSepCombineLeftRealExp A fun σ H' => by
+        simp only [domSepCombineLeftRealExp, domSepCombineRightRealExp, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          congrArg (_ >>= ·) (funext fun (k2 : K2) =>
+            run_twoPhaseProg_reindex domSepCombineSwapEquiv a
+              (fun p => saltedDomSepCombineM a p.2 p.1 k2)
+              (fun p => saltedDomSepCombineM a p.2 k2 p.1)
+              (fun _ _ => by
+                simp [saltedDomSepCombineM, domSepCombineSwapEquiv, run_bind, run_query])
+              (A.online σ) H')),
+      airomGame_reindex_eq domSepCombineSwapEquiv _ domSepCombineLeftIdealExp A fun σ H' => by
+        simp only [domSepCombineLeftIdealExp, domSepCombineRightIdealExp, run_bind, run_sample]
+        congr 1
+        refine congrArg (_ >>= ·) (funext fun (a : Salt) =>
+          run_twoPhaseProg_reindex domSepCombineSwapEquiv a
+            (fun _ => ProbOracleComp.sample ($ᵗ Out))
+            (fun _ => ProbOracleComp.sample ($ᵗ Out)) (fun _ _ => by simp [run_sample])
+            (A.online σ) H')]
+  rfl
+
 /-! ### Unsalted Table-Lookup Adversaries -/
 
 section Attacks
@@ -264,9 +381,9 @@ public theorem advantage_unsaltedDualPrfRightAdversary_ge
       Game.advantage
         (saltedDualPrfLeftRealGame 2 (unsaltedDualPrfLeftAdversary (K1 := K2) x0 x1 hS))
         (saltedDualPrfLeftRandGame 2 (unsaltedDualPrfLeftAdversary (K1 := K2) x0 x1 hS)) := by
-    have h1 := airom_dualPrfRight_adv_eq_left (q := 2)
+    have h1 := dualPrfRight_adv_eq_left (q := 2)
       (unsaltedDualPrfRightAdversary (K2 := K2) x0 x1 hS)
-    rw [unsaltedDualPrfRightAdversary, dualPrfSwapAdversary,
+    rw [unsaltedDualPrfRightAdversary,
       reindexAdversary_symm_cancel dualPrfSwapEquiv] at h1
     exact h1
   rw [heq]
@@ -417,9 +534,9 @@ private example :
   intro A
   refine ⟨isQueryBounded_reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv_isQueryBounded,
     ?_⟩
-  have heq := airom_dualPrfRight_adv_eq_left (q := 1) A
+  have heq := dualPrfRight_adv_eq_left (q := 1) A
   rw [show A = reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv from rfl,
-    dualPrfSwapAdversary, reindexAdversary_symm_cancel dualPrfSwapEquiv] at heq
+    reindexAdversary_symm_cancel dualPrfSwapEquiv] at heq
   obtain ⟨hr, hi⟩ := combineLeft_airom_eq combineLeftDistAdv
   rw [heq, ← hr, ← hi]
   exact combineLeftDistAdv_adv_ge
@@ -444,9 +561,9 @@ private example :
   intro A
   refine ⟨isQueryBounded_reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv_isQueryBounded,
     ?_⟩
-  have heq := airom_combineRight_adv_eq_left A
+  have heq := combineRight_adv_eq_left A
   rw [show A = reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv from rfl,
-    dualPrfSwapAdversary, reindexAdversary_symm_cancel dualPrfSwapEquiv] at heq
+    reindexAdversary_symm_cancel dualPrfSwapEquiv] at heq
   rw [heq]
   exact combineLeftDistAdv_adv_ge
 
@@ -532,9 +649,9 @@ private example :
   intro A
   refine ⟨isQueryBounded_reindexAdversary domSepCombineSwapEquiv.symm
     domSepLeftDistAdv_isQueryBounded, ?_⟩
-  have heq := airom_domSepRight_adv_eq_left A
+  have heq := domSepRight_adv_eq_left A
   rw [show A = reindexAdversary domSepCombineSwapEquiv.symm domSepLeftDistAdv from rfl,
-    domSepCombineSwapAdversary, reindexAdversary_symm_cancel domSepCombineSwapEquiv] at heq
+    reindexAdversary_symm_cancel domSepCombineSwapEquiv] at heq
   rw [heq]
   exact domSepLeftDistAdv_adv_ge
 

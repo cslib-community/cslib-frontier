@@ -45,8 +45,7 @@ and symmetrically with `|K2|` via `domSepCombineSwapEquiv`.
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_domSepCombineLeft`: left-honest bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepRight_adv_eq_left`,
-  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_le_sqrt`,
@@ -391,7 +390,7 @@ private theorem domSepRightIdeal_reindex_eq {Salt K1 K2 Out Ctx State : Type}
 omit [Nonempty K1] in
 /-- Key-swap equality reducing right-honest domain-separated combiner advantage to left-honest
 advantage. -/
-public theorem airom_domSepRight_adv_eq_left {S : ℕ}
+private theorem airom_domSepRight_adv_eq_left {S : ℕ}
     (A : AIROMAdversary (DualPrfCombineDomain Salt K1 K2 Out Ctx) Out S
       (Salt × Option (State × Out)) (((K1 × Ctx) × State) ⊕ Bool)) :
     Game.advantage (domSepCombineRightRealGame A) (domSepCombineRightIdealGame A) =
