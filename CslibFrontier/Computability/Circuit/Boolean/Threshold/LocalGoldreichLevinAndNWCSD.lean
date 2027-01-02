@@ -109,27 +109,29 @@ open scoped BigOperators
 @[expose] def ipBent (m : ℕ) (r : BitString (2 * m)) : Bool :=
   (fun j : Fin m => r ⟨j.val, by omega⟩) ⬝ᵥ (fun j : Fin m => r ⟨m + j.val, by omega⟩)
 
-open scoped Classical in
 /-- **Two-sided Parseval parity-agreement list bound** [GoldreichLevin1989],
 [KushilevitzMansour1993]: for any predictor on `n` bits and `ε > 0`, at most `1 / (4 * ε ^ 2)`
 strings `x` satisfy `2 * ε ≤ |2 * agreement predictor x - 1|`. -/
 theorem card_filter_two_mul_agreement_sub_one_le {n : ℕ}
     (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) :
-    ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) ≤
+    (({x : BitString n | 2 * ε ≤ |2 * agreement predictor x - 1|}.ncard) : ℝ) ≤
       1 / (4 * ε ^ 2) := by
-  rw [le_div_iff₀ (by positivity), ← nsmul_eq_mul]
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, le_div_iff₀ (by positivity), ← nsmul_eq_mul]
   refine (card_nsmul_le_sum _ _ _ fun x hx => ?_).trans
     ((sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans_eq
       (sum_two_mul_agreement_sub_one_sq predictor))
   nlinarith [sq_abs (2 * agreement predictor x - 1), (mem_filter.1 hx).2]
 
-open scoped Classical in
 /-- **Strict one-sided Parseval list bound** [GoldreichLevin1989], [KushilevitzMansour1993]:
 for any predictor on `n` bits and `0 < ε < 1 / 2`, strictly fewer than `1 / (4 * ε ^ 2)` strings
 satisfy `1 / 2 + ε ≤ agreement predictor x`. -/
 theorem card_filter_agreement_ge_lt {n : ℕ}
     (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) (hεhalf : ε < 1 / 2) :
-    ((univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card : ℝ) < 1 / (4 * ε ^ 2) := by
+    (({x : BitString n | 1 / 2 + ε ≤ agreement predictor x}.ncard) : ℝ) <
+      1 / (4 * ε ^ 2) := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   set T : Finset (BitString n) := univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x
   refine lt_of_le_of_ne (card_filter_agreement_ge_le predictor hε) fun heq => ?_
   have hmul : (T.card : ℝ) * (4 * ε ^ 2) = 1 := by
@@ -158,12 +160,11 @@ theorem card_filter_agreement_ge_lt {n : ℕ}
   have hsplit := sum_add_sum_compl T fun x => 2 * agreement predictor x - 1
   nlinarith [(le_abs_self (signVal (predictor 0))).trans_eq (abs_signVal _)]
 
-open scoped Classical in
 /-- Integer form of the strict one-sided Parseval list bound: for `0 < ε < 1 / 2`, at most
 `⌈1 / (4 * ε ^ 2)⌉ - 1` strings satisfy `1 / 2 + ε ≤ agreement predictor x`. -/
 theorem card_filter_agreement_ge_le_ceil_sub_one {n : ℕ}
     (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) (hεhalf : ε < 1 / 2) :
-    (univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card ≤
+    {x : BitString n | 1 / 2 + ε ≤ agreement predictor x}.ncard ≤
       Nat.ceil (1 / (4 * ε ^ 2)) - 1 :=
   Nat.le_sub_one_of_lt <| Nat.cast_lt.1 <|
     (card_filter_agreement_ge_lt predictor hε hεhalf).trans_le (Nat.le_ceil _)
@@ -240,24 +241,27 @@ private theorem agreement_liftedMajority_single {m n : ℕ} (hmn : 2 * m + 1 ≤
     funext fun t => congrArg r (Fin.ext rfl)
   rw [hfst, chi_singleton, chi_singleton, ← congrFun hfst j]
 
-open scoped Classical in
 /-- **Sharp two-sided bent list size** [ODonnell2014]: `ipBent m` achieves two-sided correlation
 `1 / 2 ^ m` on all `4 ^ m` parities, matching `card_filter_two_mul_agreement_sub_one_le` at
 `ε = 1 / 2 ^ (m + 1)`. -/
 theorem card_filter_two_mul_agreement_ipBent_eq (m : ℕ) :
-    (univ.filter fun x => (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|).card = 4 ^ m := by
-  rw [filter_eq_self.2 fun x _ => by
+    {x : BitString (2 * m) | (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|}.ncard =
+      4 ^ m := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred,
+    filter_eq_self.2 fun x _ => by
       simp [two_mul_agreement_ipBent_sub_one, abs_div,
         abs_of_pos (by positivity : (0 : ℝ) < 2 ^ m)],
     card_univ, BitString.card, pow_mul]
   norm_num
 
-open scoped Classical in
 /-- **Exact one-sided bent list size**: for `m ≥ 1`, `ipBent m` achieves one-sided agreement
 `1 / 2 + 1 / 2 ^ (m + 1)` on exactly `2 ^ (2 * m - 1) + 2 ^ (m - 1)` parities. -/
 theorem card_filter_agreement_ipBent_eq {m : ℕ} (hm : 1 ≤ m) :
-    (univ.filter fun x => 1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x).card =
+    {x : BitString (2 * m) | 1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x}.ncard =
       2 ^ (2 * m - 1) + 2 ^ (m - 1) := by
+  classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hfilt : (univ.filter fun x : BitString (2 * m) =>
         1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x) =
       univ.filter fun x => (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 = false := by
@@ -289,14 +293,14 @@ theorem card_filter_agreement_ipBent_eq {m : ℕ} (hm : 1 ≤ m) :
     rw [← pow_succ', Nat.sub_add_cancel (by omega), two_mul, pow_add]
   omega
 
-open scoped Classical in
 /-- **Odd-majority one-sided list-size lower bound** [ODonnell2014]: for every `0 < ε ≤ 1 / 4` and
 `n ≥ ⌊1 / (8 * ε ^ 2) + 1 / 2⌋`, odd-arity `Cslib.majority` witnesses at least
 `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)` parities with agreement at least `1 / 2 + ε`. -/
 theorem exists_majority_agreement_list_lb {ε : ℝ} {n : ℕ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4)
     (hn : Nat.floor (1 / (8 * ε ^ 2) + 1 / 2) ≤ n) :
     ∃ pred : BitString n → Bool, max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤
-      (univ.filter fun x => 1 / 2 + ε ≤ agreement pred x).card := by
+      {x : BitString n | 1 / 2 + ε ≤ agreement pred x}.ncard := by
+  classical
   set B : ℝ := 1 / (8 * ε ^ 2)
   have hB : 2 ≤ B := (le_div_iff₀ (by positivity)).2 (by nlinarith)
   set m : ℕ := Nat.floor (B / 2 - 1 / 4)
@@ -325,7 +329,7 @@ theorem exists_majority_agreement_list_lb {ε : ℝ} {n : ℕ} (hε0 : 0 < ε) (
     have h2 := mul_le_mul_of_nonneg_right h4m1 (sq_nonneg ((2 * m).choose m : ℝ))
     nlinarith [Nat.cast_nonneg (α := ℝ) ((2 * m).choose m)]
   refine ⟨pred, hlb.trans ?_⟩
-  rw [← Fintype.card_fin (2 * m + 1), ← card_univ]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, ← Fintype.card_fin (2 * m + 1), ← card_univ]
   refine card_le_card_of_injOn (fun j : Fin (2 * m + 1) => Pi.single ⟨j.val, by omega⟩ true)
     (fun j _ => ?_) (fun j₁ _ j₂ _ h => ?_)
   · simp only [mem_coe, mem_filter, mem_univ, true_and]
@@ -554,7 +558,6 @@ private theorem exists_glInverter_general (φ : extSignature.Hom σ)
   have hpos_2k1 : (0 : ℝ) < ((2 ^ (k + 1) : ℕ) : ℝ) := by positivity
   nlinarith [mul_le_mul_of_nonneg_right h1 (by positivity : (0 : ℝ) ≤ 2 ^ d)]
 
-open scoped Classical in
 /-- **Constant-depth local Goldreich–Levin hardcore inverter** [GoldreichLevin1989]: over any
 basis extending `Unbounded.extSignature` with majority gates, any circuit `C : Circuit σ (m + n) 1`
 predicting `x ⬝ᵥ r` from `(f x, r)` with advantage `ε ∈ (0, 1 / 2]` yields an inverter
@@ -643,7 +646,6 @@ private theorem exists_dnfCoreExt (φ : extSignature.Hom σ)
     exact Nat.add_le_add_right ((card_filter_le _ _).trans <| by
       simpa [BitString.card] using Nat.pow_le_pow_right (by decide : 0 < 2) hSa) 1
 
-open scoped Classical in
 /-- **Constant-depth Nisan–Wigderson plus Goldreich–Levin `CSD` reconstructor**
 [NisanWigderson1994], [GoldreichLevin1989]: over any basis extending `Unbounded.extSignature` with
 majority gates, a circuit distinguisher `D : Circuit σ M 1` achieving two-sided advantage `ε > 0`
@@ -758,18 +760,16 @@ theorem hadamardCode_isListDecodable_ceil_sub_one {n : ℕ} {ε : ℝ}
     (hε0 : 0 < ε) (hεhalf : ε < 1 / 2) :
     Code.IsListDecodable (Set.range (BitString.hadamardCode (ι := Fin n)))
       (1 / 2 - ε) (Nat.ceil (1 / (4 * ε ^ 2)) - 1) := by
-  classical
   intro w
   have hsub : {c ∈ Set.range (BitString.hadamardCode (ι := Fin n)) |
       (hammingDist c w : ℝ) ≤ (1 / 2 - ε) * Fintype.card (BitString n)} ⊆
-      (((univ.filter fun x => 1 / 2 + ε ≤ agreement w x).image BitString.hadamardCode :
-        Finset _) : Set _) := by
+      BitString.hadamardCode '' {x : BitString n | 1 / 2 + ε ≤ agreement w x} := by
     rintro _ ⟨⟨x, rfl⟩, hdist⟩
-    exact mem_coe.2 (mem_image.2 ⟨x, mem_filter.2 ⟨mem_univ x,
-      (half_add_le_agreement_iff_hammingDist_le w x ε).2 hdist⟩, rfl⟩)
+    exact ⟨x, (half_add_le_agreement_iff_hammingDist_le w x ε).2 hdist, rfl⟩
   refine (Set.encard_le_encard hsub).trans ?_
-  rw [Set.encard_coe_eq_coe_finsetCard, Nat.cast_le]
-  exact card_image_le.trans (card_filter_agreement_ge_le_ceil_sub_one w hε0 hεhalf)
+  rw [← (Set.toFinite _).cast_ncard_eq, Nat.cast_le]
+  exact (Set.ncard_image_le (Set.toFinite _)).trans
+    (card_filter_agreement_ge_le_ceil_sub_one w hε0 hεhalf)
 
 /-- **List-code Hadamard upper bound** [GoldreichLevin1989], [Trevisan2001]: for every `n` and
 `0 < ε < 1 / 2`, there exists a `ListCode` encoding via `BitString.hadamardCode` that list decodes
@@ -789,11 +789,13 @@ theorem le_listSize_of_hadamard_listDecodes {n L : ℕ} {ε : ℝ}
     (D : ListCode (BitString n) (BitString n) Bool L)
     (henc : D.encode = BitString.hadamardCode) (hdec : D.ListDecodes (1 / 2 - ε)) :
     max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤ L := by
-  classical
   obtain ⟨pred, hpred⟩ := exists_majority_agreement_list_lb hε0 hε1 hn
-  refine hpred.trans ((card_le_card fun x hx => ?_).trans (D.card_candidates_le pred))
-  exact D.mem_candidates.2 (hdec x pred <| henc ▸
-    (half_add_le_agreement_iff_hammingDist_le pred x ε).1 (mem_filter.1 hx).2)
+  refine hpred.trans ((Set.ncard_le_ncard (t := (D.candidates pred : Set (BitString n)))
+    fun x hx => ?_).trans ?_)
+  · exact mem_coe.2 <| D.mem_candidates.2 (hdec x pred <| henc ▸
+      (half_add_le_agreement_iff_hammingDist_le pred x ε).1 hx)
+  · rw [Set.ncard_coe_finset]
+    exact D.card_candidates_le pred
 
 end Cslib.Circuits.Boolean
 

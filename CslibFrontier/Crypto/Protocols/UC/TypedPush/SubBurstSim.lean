@@ -644,15 +644,14 @@ theorem eval_runFrom_output_congr {Node : Type} [DecidableEq Node]
     {ts₁ ts₂ : SchedulerState envSig nodeSig} (st : SystemState S)
     (htok : ts₁.token = ts₂.token) (hhalt : ts₁.halted = ts₂.halted)
     (hout : ts₁.output = ts₂.output) :
-    (runFrom S fuel ts₁ st).eval.map (·.1.output) =
-      (runFrom S fuel ts₂ st).eval.map (·.1.output) := by
+    runOut S fuel ts₁ st = runOut S fuel ts₂ st := by
   induction fuel generalizing ts₁ ts₂ st with
-  | zero => simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, hout]
+  | zero => simp only [runOut_zero, hout]
   | succ fuel ih =>
     cases ho₁ : ts₁.output with
     | some c =>
       have ho₂ : ts₂.output = some c := hout.symm.trans ho₁
-      rw [runFrom_of_output_isSome S _ (by simp only [ho₁, Option.isSome_some]),
+      rw [runOut, runOut, runFrom_of_output_isSome S _ (by simp only [ho₁, Option.isSome_some]),
         runFrom_of_output_isSome S _ (by simp only [ho₂, Option.isSome_some])]
       simp only [ProbComp.eval_pure, PMF.pure_map, ho₁, ho₂]
     | none =>
@@ -660,7 +659,7 @@ theorem eval_runFrom_output_congr {Node : Type} [DecidableEq Node]
       cases ht₁ : ts₁.token with
       | env d =>
         have ht₂ : ts₂.token = .env d := htok.symm.trans ht₁
-        rw [runFrom_succ_env S fuel ho₁ ht₁, runFrom_succ_env S fuel ho₂ ht₂,
+        rw [runOut, runOut, runFrom_succ_env S fuel ho₁ ht₁, runFrom_succ_env S fuel ho₂ ht₂,
           ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind, PMF.map_bind]
         refine congrArg _ (funext fun ⟨out, e'⟩ => ih { st with env := e' } ?_ ?_ ?_)
         · cases out <;> simp only [SchedulerState.stepEnv_emit, SchedulerState.stepEnv_decide, htok]
@@ -670,10 +669,10 @@ theorem eval_runFrom_output_congr {Node : Type} [DecidableEq Node]
       | node i inp =>
         have ht₂ : ts₂.token = .node i inp := htok.symm.trans ht₁
         by_cases hi : i ∈ ts₁.halted
-        · rw [runFrom_succ_node_of_mem_halted S fuel ho₁ ht₁ hi,
+        · rw [runOut, runOut, runFrom_succ_node_of_mem_halted S fuel ho₁ ht₁ hi,
             runFrom_succ_node_of_mem_halted S fuel ho₂ ht₂ (hhalt ▸ hi)]
           exact ih st rfl hhalt hout
-        · rw [runFrom_succ_node S fuel ho₁ ht₁ hi,
+        · rw [runOut, runOut, runFrom_succ_node S fuel ho₁ ht₁ hi,
             runFrom_succ_node S fuel ho₂ ht₂ (hhalt ▸ hi),
             ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind, PMF.map_bind]
           refine congrArg _ (funext fun ⟨out, s'⟩ => ih (st.updateNode i s') ?_ ?_ ?_)
@@ -783,20 +782,16 @@ private theorem eval_runFrom_plugSystem_burstFrom {Out Sub : Type}
     [DecidableEq Out] [DecidableEq Sub] {envSig bdrySig : PortSig}
     {outSig : Out → PortSig} {subSig : Sub → PortSig}
     (ctx : AmbientContext envSig outSig bdrySig) (sub : SubSystem bdrySig subSig)
-    (k : ℕ) :
-    ∀ (f : ℕ) (tok : SubToken subSig)
-      (ts : SchedulerState envSig (Sum.elim outSig subSig))
-      (st : SystemState (plugSystem ctx sub)),
+    (k : ℕ) : ∀ (f : ℕ) (tok : SubToken subSig)
+      (ts : SchedulerState envSig (Sum.elim outSig subSig)) (st : SystemState (plugSystem ctx sub)),
       ts.output = none → ts.token = .node (.inr tok.node) tok.input →
       (∀ r ∈ (sub.runBurstFrom k tok (projectPlugSub ts st)).eval.support, r.exit.isSome) →
-      (runFrom (plugSystem ctx sub) f ts st).eval.map (·.1.output) =
+      runOut (plugSystem ctx sub) f ts st =
         (sub.runBurstFrom k tok (projectPlugSub ts st)).eval.bind fun r =>
           match r.exit with
-          | some ex =>
-            if r.steps ≤ f then
-              (runFrom (plugSystem ctx sub) (f - r.steps)
-                (applySubSched (ctx := ctx) ts ex r.state)
-                (applySubState st r.state)).eval.map (·.1.output)
+          | some ex => if r.steps ≤ f then
+              runOut (plugSystem ctx sub) (f - r.steps)
+                (applySubSched (ctx := ctx) ts ex r.state) (applySubState st r.state)
             else PMF.pure none
           | none => PMF.pure none := by
   induction k with
@@ -808,7 +803,7 @@ private theorem eval_runFrom_plugSystem_burstFrom {Out Sub : Type}
     intro f tok ts st ho htok hexit
     cases f with
     | zero =>
-      rw [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, ho]
+      rw [runOut_zero, ho]
       refine (PMF.bind_const _ (PMF.pure none)).symm.trans
         (PMF.bind_congr_on_support _ _ _ fun r hr => ?_)
       have hpos := (runBurstFrom_steps_le sub (k + 1) tok _ hr).2 (hexit r hr)
@@ -819,14 +814,14 @@ private theorem eval_runFrom_plugSystem_burstFrom {Out Sub : Type}
       by_cases hh : Sum.inr tok.node ∈ ts.halted
       · have hhSub : tok.node ∈ (projectPlugSub ts st).halted := by
           simp only [projectPlugSub, Finset.mem_preimage, hh]
-        rw [runFrom_succ_node_of_mem_halted (plugSystem ctx sub) f' ho htok hh st]
+        rw [runOut, runFrom_succ_node_of_mem_halted (plugSystem ctx sub) f' ho htok hh st]
         simp only [SubSystem.runBurstFrom, hhSub, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind,
           Nat.succ_sub_one, applySubState_self]
         exact eval_runFrom_output_congr (plugSystem ctx sub) f' st rfl
           (applySubSched_halted_self ts st .resume _).symm rfl
       · have hhSub : tok.node ∉ (projectPlugSub ts st).halted :=
           fun h => hh (by simpa only [projectPlugSub, Finset.mem_preimage] using h)
-        rw [runFrom_succ_node (plugSystem ctx sub) f' ho htok hh st,
+        rw [runOut, runFrom_succ_node (plugSystem ctx sub) f' ho htok hh st,
           ProbComp.eval_bind, PMF.map_bind]
         simp only [SubSystem.runBurstFrom, hhSub, ↓reduceIte, ProbComp.eval_bind, PMF.bind_bind]
         refine PMF.bind_congr_on_support _ _ _ fun ⟨out, s'⟩ hhand => ?_
@@ -839,13 +834,12 @@ private theorem eval_runFrom_plugSystem_burstFrom {Out Sub : Type}
         have hstep (ex : SubBurstExit bdrySig) (hSet : Finset Sub)
             (ht : ts'.token = (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩).token)
             (hh' : ts'.halted = (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩).halted) :
-            (runFrom (plugSystem ctx sub) f' ts' st').eval.map (·.1.output) =
-            (runFrom (plugSystem ctx sub) f' (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩)
-              (applySubState st ⟨n', hSet⟩)).eval.map (·.1.output) :=
+            runOut (plugSystem ctx sub) f' ts' st' =
+            runOut (plugSystem ctx sub) f' (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩)
+              (applySubState st ⟨n', hSet⟩) :=
           (eval_runFrom_output_congr (plugSystem ctx sub) f' st' ht hh'
             (by cases out <;> rfl)).trans
-            (congrArg (fun s => (runFrom (plugSystem ctx sub) f'
-              (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩) s).eval.map (·.1.output))
+            (congrArg (runOut (plugSystem ctx sub) f' (applySubSched (ctx := ctx) ts ex ⟨n', hSet⟩))
               (applySubState_updateNode_inr ts st tok.node s' hSet).symm)
         cases out with
         | yield =>
@@ -865,11 +859,11 @@ private theorem eval_runFrom_plugSystem_burstFrom {Out Sub : Type}
                 (activeToken_ofDest_plugSubDest_toEnv ctx.fromSub q hq msg))
               (applySubSched_halted_self ts st _ _).symm
           | toNode dst q hq =>
-            rw [ih f' ⟨dst, ⟨q, hq.symm ▸ msg⟩⟩
+            refine (ih f' ⟨dst, ⟨q, hq.symm ▸ msg⟩⟩
               (ts.stepNode (plugSystem ctx sub).wiring (.inr tok.node) (.emit p msg))
               (st.updateNode (.inr tok.node) s') ho
               (stepNode_plugSystem_toNode_token ts msg hw) fun r hr =>
-              runBurstFrom_succ_toNode_exit_isSome hhSub hhand hw hexit r (hUpd ▸ hr)]
+              runBurstFrom_succ_toNode_exit_isSome hhSub hhand hw hexit r (hUpd ▸ hr)).trans ?_
             simp only [hw, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind,
               ← hUpd]
             refine PMF.bind_congr_on_support _ _ _ fun r _ => ?_
@@ -894,14 +888,13 @@ private theorem eval_runFrom_plugSystem_entry {Out Sub : Type}
     (htok : ts.token = ActiveToken.ofDest
       (plugCtxDest ctx.fromSub sub.entry (.toSub p rfl)) msg)
     (hexit : ∀ r ∈ (sub.runBurst k p msg (projectPlugSub ts st)).eval.support, r.exit.isSome) :
-    (runFrom (plugSystem ctx sub) f ts st).eval.map (·.1.output) =
+    runOut (plugSystem ctx sub) f ts st =
       (sub.runBurst k p msg (projectPlugSub ts st)).eval.bind fun r =>
         match r.exit with
         | some ex =>
           if r.steps ≤ f then
-            (runFrom (plugSystem ctx sub) (f - r.steps)
-              (applySubSched (ctx := ctx) ts ex r.state)
-              (applySubState st r.state)).eval.map (·.1.output)
+            runOut (plugSystem ctx sub) (f - r.steps)
+              (applySubSched (ctx := ctx) ts ex r.state) (applySubState st r.state)
           else PMF.pure none
         | none => PMF.pure none := by
   unfold SubSystem.runBurst at hexit ⊢
@@ -1010,12 +1003,11 @@ private theorem eval_runFrom_plugSystem_ctxDest {Out Sub₁ Sub₂ : Type}
     (htok₁ : ts₁.token = ActiveToken.ofDest (plugCtxDest ctx.fromSub sub₁.entry dest) msg)
     (htok₂ : ts₂.token = ActiveToken.ofDest (plugCtxDest ctx.fromSub sub₂.entry dest) msg)
     (ih : ∀ m ≤ n, ∀ ts₁' st₁' ts₂' st₂', PlugOuterRel ctx c.Rel ts₁' st₁' ts₂' st₂' →
-      ∀ b, ((runFrom (plugSystem ctx sub₁) m ts₁' st₁').eval.map (·.1.output)) (some b) ≤
-        ((runFrom (plugSystem ctx sub₂) (m * K) ts₂' st₂').eval.map (·.1.output)) (some b))
+      ∀ b, runOut (plugSystem ctx sub₁) m ts₁' st₁' (some b) ≤
+        runOut (plugSystem ctx sub₂) (m * K) ts₂' st₂' (some b))
     (b : Bool) :
-    ((runFrom (plugSystem ctx sub₁) n ts₁ st₁).eval.map (·.1.output)) (some b) ≤
-      ((runFrom (plugSystem ctx sub₂) ((n + 1) * K - 1) ts₂ st₂).eval.map
-        (·.1.output)) (some b) := by
+    runOut (plugSystem ctx sub₁) n ts₁ st₁ (some b) ≤
+      runOut (plugSystem ctx sub₂) ((n + 1) * K - 1) ts₂ st₂ (some b) := by
   cases dest with
   | toEnv p h =>
     refine (ih n le_rfl ts₁ st₁ ts₂ st₂
@@ -1067,30 +1059,28 @@ private theorem eval_runFrom_plugSystem_le_aux {Out Sub₁ Sub₂ : Type}
       1 + r₂.steps ≤ (1 + r₁.steps) * K))
     (n : ℕ) :
     ∀ ts₁ st₁ ts₂ st₂, PlugOuterRel ctx c.Rel ts₁ st₁ ts₂ st₂ → ∀ b,
-      ((runFrom (plugSystem ctx sub₁) n ts₁ st₁).eval.map (·.1.output)) (some b) ≤
-        ((runFrom (plugSystem ctx sub₂) (n * K) ts₂ st₂).eval.map (·.1.output)) (some b) := by
+      runOut (plugSystem ctx sub₁) n ts₁ st₁ (some b) ≤
+        runOut (plugSystem ctx sub₂) (n * K) ts₂ st₂ (some b) := by
   induction n using Nat.strongRecOn with
   | ind n ih =>
     intro ts₁ st₁ ts₂ st₂ ⟨hout, he, hnode, hhalt, hRel, htok⟩ b
     cases ho₁ : ts₁.output with
     | some v =>
       have ho₂ : ts₂.output = some v := hout.symm.trans ho₁
-      rw [runFrom_of_output_isSome (plugSystem ctx sub₁) _ (by simp [ho₁]),
+      rw [runOut, runOut, runFrom_of_output_isSome (plugSystem ctx sub₁) _ (by simp [ho₁]),
         runFrom_of_output_isSome (plugSystem ctx sub₂) _ (by simp [ho₂])]
       simp only [ProbComp.eval_pure, PMF.pure_map, ho₁, ho₂, le_rfl]
     | none =>
       have ho₂ : ts₂.output = none := hout.symm.trans ho₁
       cases n with
-      | zero =>
-        simp only [runFrom_zero, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, ho₁,
-          reduceCtorEq, ↓reduceIte, zero_le]
+      | zero => simp only [runOut_zero, PMF.pure_apply, ho₁, reduceCtorEq, ↓reduceIte, zero_le]
       | succ n' =>
         have hpos : 1 ≤ (n' + 1) * K := Nat.mul_pos (Nat.succ_pos n') hK.1
         obtain ⟨m₂, hm₂⟩ : ∃ m₂, (n' + 1) * K = m₂ + 1 := ⟨(n' + 1) * K - 1, by omega⟩
         have hm₂eq : m₂ = (n' + 1) * K - 1 := by omega
         have hm₂ge : n' * K ≤ m₂ := by rw [Nat.succ_mul] at hm₂; omega
         rcases htok with ⟨d, ht₁, ht₂⟩ | ⟨o, inp, ht₁, ht₂⟩
-        · rw [hm₂, runFrom_succ_env (plugSystem ctx sub₁) n' ho₁ ht₁,
+        · rw [hm₂, runOut, runOut, runFrom_succ_env (plugSystem ctx sub₁) n' ho₁ ht₁,
             runFrom_succ_env (plugSystem ctx sub₂) m₂ ho₂ ht₂, he,
             ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind, PMF.map_bind]
           refine PMF.bind_apply_mono_on_support _ (some b) fun ⟨out, e'⟩ _ => ?_
@@ -1108,13 +1098,14 @@ private theorem eval_runFrom_plugSystem_le_aux {Out Sub₁ Sub₂ : Type}
               (st₂ := { st₂ with env := e' })
               ho₁ ho₂ rfl hnode hhalt hRel rfl rfl (fun m hm => ih m (Nat.lt_succ_of_le hm)) b
         · by_cases hi : Sum.inl o ∈ ts₁.halted
-          · rw [hm₂, runFrom_succ_node_of_mem_halted (plugSystem ctx sub₁) n' ho₁ ht₁ hi,
+          · rw [hm₂, runOut, runOut,
+              runFrom_succ_node_of_mem_halted (plugSystem ctx sub₁) n' ho₁ ht₁ hi,
               runFrom_succ_node_of_mem_halted (plugSystem ctx sub₂) m₂ ho₂ ht₂ ((hhalt o).mp hi)]
             exact (ih n' (Nat.lt_succ_self n')
               { ts₁ with token := .env .resume } st₁ { ts₂ with token := .env .resume } st₂
               ⟨hout, he, hnode, hhalt, hRel, Or.inl ⟨.resume, rfl, rfl⟩⟩ b).trans
               (eval_runFrom_some_mono (plugSystem ctx sub₂) hm₂ge _ _ b)
-          · rw [hm₂, runFrom_succ_node (plugSystem ctx sub₁) n' ho₁ ht₁ hi,
+          · rw [hm₂, runOut, runOut, runFrom_succ_node (plugSystem ctx sub₁) n' ho₁ ht₁ hi,
               runFrom_succ_node (plugSystem ctx sub₂) m₂ ho₂ ht₂ (fun h => hi ((hhalt o).mpr h)),
               hnode o, ProbComp.eval_bind, ProbComp.eval_bind, PMF.map_bind, PMF.map_bind]
             refine PMF.bind_apply_mono_on_support _ (some b) fun ⟨out, s'⟩ _ => ?_

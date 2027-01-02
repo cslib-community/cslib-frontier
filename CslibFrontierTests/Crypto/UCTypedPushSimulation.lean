@@ -209,7 +209,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
       rw [runFrom_succ_node_of_pure bufferedRelaySys (m' + 1) ho₂ ht₂ hfnot (s' := ()) (by rfl),
         runFrom_succ_node_of_pure bufferedRelaySys m' hmidOut hmidTok hmidHalted (s' := ())
           (by rfl)]
-    rw [hrun, show m' + 2 - 2 = m' by omega]
+    rw [runOut, runOut, hrun, show m' + 2 - 2 = m' by omega]
   · intro m hm c
     rw [PMF.pure_map, PMF.pure_bind]
     cases m with
@@ -220,7 +220,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
         have hrun1 : runFrom bufferedRelaySys 1 x₂.1 x₂.2 = pure mid := by
           rw [runFrom_succ_node_of_pure bufferedRelaySys 0 ho₂ ht₂ hfnot (s' := ()) (by rfl),
             runFrom_zero]
-        rw [hrun1, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, hmidOut]
+        rw [runOut, hrun1, ProbComp.eval_pure, PMF.pure_map, PMF.pure_apply, hmidOut]
         simp only [reduceCtorEq, ↓reduceIte, zero_le]
       | succ m'' =>
         have hrun : runFrom bufferedRelaySys (m'' + 2) x₂.1 x₂.2 =
@@ -229,7 +229,7 @@ private theorem relayBurst_hopStep (x₁ : SysCfg directRelaySys) (x₂ : SysCfg
               (by rfl),
             runFrom_succ_node_of_pure bufferedRelaySys m'' hmidOut hmidTok hmidHalted (s' := ())
               (by rfl)]
-        rw [hrun, show m'' + 1 + 1 - 1 = m'' + 1 by omega]
+        rw [runOut, runOut, hrun, show m'' + 1 + 1 - 1 = m'' + 1 by omega]
         exact eval_runFrom_some_mono bufferedRelaySys (Nat.le_succ m'') y₂.1 y₂.2 c
 
 private def relayBurstSim : BurstSim directRelaySys bufferedRelaySys 2 where
@@ -359,37 +359,36 @@ private theorem runFrom_burstSlow_node {k : ℕ} :
       (st : SystemState (burstSlowSystem k)) (c : ℕ),
       ts.output = none → ts.token = .node 0 ⟨(), ()⟩ → (0 : Fin 1) ∉ ts.halted →
       c + r + 3 = k → st.node 0 = c →
-      ((runFrom (burstSlowSystem k) m ts st).eval.map (·.1.output)) =
-        PMF.pure (if r + 2 ≤ m then some true else none) := by
+      runOut (burstSlowSystem k) m ts st = PMF.pure (if r + 2 ≤ m then some true else none) := by
   intro r
   induction r with
   | zero =>
     intro m ts st c ho ht hh hsum hc
     rcases m with _ | m
-    · simp [ho]
+    · simp [runOut_zero, ho]
     · have hnot : ¬ c + 3 < k := by omega
       have hstep : ((burstSlowSystem k).comp 0).handle ⟨(), ()⟩ (st.node 0) =
           pure (.emit true (), st.node 0) := by
         simp only [burstSlowSystem, hc, hnot, ↓reduceIte]
-      rw [runFrom_succ_node_of_pure (burstSlowSystem k) m ho ht hh hstep]
+      rw [runOut_pure_node (burstSlowSystem k) 0 ho ht hh hstep]
       rcases m with _ | m
-      · rw [runFrom_zero]
-        simp [SchedulerState.stepNode_emit, ho]
+      · simp [runOut_zero, SchedulerState.stepNode_emit, ho]
       · have hstepE : (burstSlowSystem k).env.handle (.deliver ⟨(), ()⟩) () =
             pure (.decide true, ()) := rfl
-        rw [runFrom_succ_env_of_pure (burstSlowSystem k) m
+        rw [runOut_succ_env (burstSlowSystem k)
           (by simp [SchedulerState.stepNode_emit, ho]) (by rfl) hstepE,
-          runFrom_of_output_isSome (burstSlowSystem k) m (by simp [SchedulerState.stepEnv_decide])]
+          runOut, runFrom_of_output_isSome (burstSlowSystem k) m
+            (by simp [SchedulerState.stepEnv_decide])]
         simp [SchedulerState.stepEnv_decide]
   | succ r ih =>
     intro m ts st c ho ht hh hsum hc
     rcases m with _ | m
-    · simp [ho]
+    · simp [runOut_zero, ho]
     · have hlt : c + 3 < k := by omega
       have hstep : ((burstSlowSystem k).comp 0).handle ⟨(), ()⟩ (st.node 0) =
           pure (.emit false (), c + 1) := by
         simp only [burstSlowSystem, hc, hlt, ↓reduceIte]
-      rw [runFrom_succ_node_of_pure (burstSlowSystem k) m ho ht hh hstep,
+      rw [runOut_pure_node (burstSlowSystem k) 0 ho ht hh hstep,
         ih m _ _ (c + 1) (by simp [SchedulerState.stepNode_emit, ho]) (by rfl)
           (by simp [SchedulerState.stepNode_emit, hh]) (by omega)
           (by simp [SystemState.updateNode])]
@@ -399,14 +398,13 @@ private theorem runFrom_burstSlow_start {k m : ℕ} (hk : 3 ≤ k) (aux : List B
     (ts : SchedulerState burstEnvSig (fun _ : Fin 1 => burstNodeSig))
     (ho : ts.output = none) (ht : ts.token = .env (.start aux)) (hh : (0 : Fin 1) ∉ ts.halted)
     (st : SystemState (burstSlowSystem k)) (hc : st.node 0 = 0) :
-    ((runFrom (burstSlowSystem k) m ts st).eval.map (·.1.output)) =
-      PMF.pure (if k ≤ m then some true else none) := by
+    runOut (burstSlowSystem k) m ts st = PMF.pure (if k ≤ m then some true else none) := by
   rcases m with _ | m
   · have hnot : ¬ k ≤ 0 := by omega
-    simp [ho, hnot]
+    simp [runOut_zero, ho, hnot]
   · have hstepE : (burstSlowSystem k).env.handle (.start aux) st.env =
         pure (.emit () (), st.env) := rfl
-    rw [runFrom_succ_env_of_pure (burstSlowSystem k) m ho ht hstepE]
+    rw [runOut_succ_env (burstSlowSystem k) ho ht hstepE]
     simpa only [show (k - 3 + 2 ≤ m) ↔ (k ≤ m + 1) by omega] using
       runFrom_burstSlow_node (k - 3) m _ _ 0 (by simp [SchedulerState.stepEnv_emit, ho]) rfl
         (by simp [SchedulerState.stepEnv_emit, hh]) (by omega) hc
@@ -450,13 +448,11 @@ private theorem burstFastSlow_step_match {k : ℕ} (hk : 3 ≤ k) :
       rw [hhd, pure_bind]
     let x₁' : SysCfg burstFastSystem := (ts₁.stepEnv burstWiring (.decide true), st₁)
     let x₂' : SysCfg (burstSlowSystem k) := ({ ts₂ with output := some true }, st₂)
-    have hx2 (r' : ℕ) : ((runFrom (burstSlowSystem k) r' x₂'.1 x₂'.2).eval.map (·.1.output)) =
-        PMF.pure (some true) := by
-      rw [runFrom_of_output_isSome (burstSlowSystem k) _ (by simp [x₂'])]
+    have hx2 (r' : ℕ) : runOut (burstSlowSystem k) r' x₂'.1 x₂'.2 = PMF.pure (some true) := by
+      rw [runOut, runFrom_of_output_isSome (burstSlowSystem k) _ (by simp [x₂'])]
       simp [x₂']
-    have hts (r' : ℕ) (hge : k ≤ r') :
-        ((runFrom (burstSlowSystem k) r' ts₂ st₂).eval.map (·.1.output)) =
-          PMF.pure (some true) := by
+    have hts (r' : ℕ) (hge : k ≤ r') : runOut (burstSlowSystem k) r' ts₂ st₂ =
+        PMF.pure (some true) := by
       rw [runFrom_burstSlow_start hk aux ts₂ ho2 ht2 hh2 st₂ hc2]
       simp [hge]
     refine ⟨PMF.pure (x₁', x₂'), ?_, ?_, ?_, ?_⟩
@@ -1088,12 +1084,12 @@ private abbrev ceSys₃ : TypedSystem ceSig (fun i : Empty => i.elim) where
 
 private theorem ceSys₃_runFrom_true (m : ℕ) (ts : SchedulerState ceSig (fun i : Empty => i.elim))
     (st : SystemState ceSys₃) (ho : ts.output = none) (hs : st.env = true) :
-    ((runFrom ceSys₃ (m + 1) ts st).eval.map (·.1.output)) =
+    runOut ceSys₃ (m + 1) ts st =
       (ProbComp.unifFin 1).eval.map fun r => some (decide (r.val = 0)) := by
   cases ht : ts.token with
   | node i _ => exact i.elim
   | env d =>
-    rw [runFrom_succ_env ceSys₃ m ho ht st]
+    rw [runOut, runFrom_succ_env ceSys₃ m ho ht st]
     have hhd : ceSys₃.env.handle d st.env =
         (ProbComp.unifFin 1 >>= fun r => pure (.decide (decide (r.val = 0)), true)) := by
       simp [ceSys₃, hs]
@@ -1104,10 +1100,9 @@ private theorem ceSys₃_runFrom_true (m : ℕ) (ts : SchedulerState ceSig (fun 
 
 private theorem ceSys₃_runFrom_le_half (m : ℕ) (ts : SchedulerState ceSig (fun i : Empty => i.elim))
     (st : SystemState ceSys₃) (ho : ts.output = none) (b : Bool) :
-    ((runFrom ceSys₃ m ts st).eval.map (·.1.output)) (some b) ≤ (2 : ℝ≥0∞)⁻¹ := by
+    runOut ceSys₃ m ts st (some b) ≤ (2 : ℝ≥0∞)⁻¹ := by
   cases m with
-  | zero =>
-    simp [runFrom_zero, PMF.pure_map, ho]
+  | zero => simp [runOut_zero, ho]
   | succ m' =>
     cases hs : st.env with
     | true =>
@@ -1117,9 +1112,9 @@ private theorem ceSys₃_runFrom_le_half (m : ℕ) (ts : SchedulerState ceSig (f
       | node i _ => exact i.elim
       | env d =>
         have hhd : ceSys₃.env.handle d st.env = pure (.emit () (), true) := by simp [ceSys₃, hs]
-        rw [runFrom_succ_env_of_pure ceSys₃ m' ho ht hhd]
+        rw [runOut_succ_env ceSys₃ ho ht hhd]
         cases m' with
-        | zero => simp [runFrom_zero, PMF.pure_map, SchedulerState.stepEnv_emit, ho]
+        | zero => simp [runOut_zero, SchedulerState.stepEnv_emit, ho]
         | succ m'' =>
           rw [ceSys₃_runFrom_true m'' _ _ (by simp [SchedulerState.stepEnv_emit, ho]) rfl,
             fairCoin_some_apply]
@@ -1127,19 +1122,19 @@ private theorem ceSys₃_runFrom_le_half (m : ℕ) (ts : SchedulerState ceSig (f
 private theorem ceSys₂_runFrom_inl_false (m : ℕ)
     (ts : SchedulerState ceSig (fun i : Empty => i.elim))
     (st : SystemState ceSys₂) (ho : ts.output = none) (hs : st.env = .inl false) :
-    ((runFrom ceSys₂ (m + 1) ts st).eval.map (·.1.output)) =
+    runOut ceSys₂ (m + 1) ts st =
       if m = 0 then PMF.pure none
       else (ProbComp.unifFin 1).eval.map fun r => some (decide (r.val = 0)) := by
   cases ht : ts.token with
   | node i _ => exact i.elim
   | env d =>
     have hhd : ceSys₂.env.handle d st.env = pure (.emit () (), .inl true) := by simp [ceSys₂, hs]
-    rw [runFrom_succ_env_of_pure ceSys₂ m ho ht hhd]
+    rw [runOut_succ_env ceSys₂ ho ht hhd]
     cases m with
-    | zero => simp [runFrom_zero, PMF.pure_map, SchedulerState.stepEnv_emit, ho]
+    | zero => simp [runOut_zero, SchedulerState.stepEnv_emit, ho]
     | succ m' =>
       simp only [Nat.succ_ne_zero, ↓reduceIte]
-      rw [runFrom_succ_env ceSys₂ m' (by simp [SchedulerState.stepEnv_emit, ho]) rfl]
+      rw [runOut, runFrom_succ_env ceSys₂ m' (by simp [SchedulerState.stepEnv_emit, ho]) rfl]
       have hhd₂ : ceSys₂.env.handle (.deliver ⟨(), ()⟩) (.inl true) =
           (ProbComp.unifFin 1 >>= fun r => pure (.decide (decide (r.val = 0)), .inl true)) := rfl
       rw [hhd₂, bind_assoc, ProbComp.eval_bind, PMF.map_bind, ← PMF.bind_pure_comp]
@@ -1166,15 +1161,14 @@ private theorem ceBurstSim₁₂_none_step {x₁ : SysCfg ceSys₁} {x₂ : SysC
     let mk₂ : Fin 2 → SysCfg ceSys₂ := fun r =>
       (x₂.1.stepEnv ceWiring (.emit () ()), { x₂.2 with env := .inr (decide (r.val = 0)) })
     let μ := (ProbComp.unifFin 1).eval.map fun r => (mk₁ r, mk₂ r)
-    have hEq : ∀ m ≥ 1, ((μ.map Prod.snd).bind fun y =>
-          (runFrom ceSys₂ (m - 1) y.1 y.2).eval.map (·.1.output)) =
-        ((runFrom ceSys₂ m x₂.1 x₂.2).eval.map (·.1.output)) := fun m hm => by
+    have hEq : ∀ m ≥ 1, ((μ.map Prod.snd).bind fun y => runOut ceSys₂ (m - 1) y.1 y.2) =
+        runOut ceSys₂ m x₂.1 x₂.2 := fun m hm => by
       obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
       rw [ceSys₂_runFrom_inl_false m' x₂.1 x₂.2 ho₂ hs₂, PMF.map_comp, PMF.bind_map]
       cases m' with
       | zero =>
-        simp only [Nat.add_sub_cancel, ↓reduceIte, Function.comp_def, runFrom_zero,
-          ProbComp.eval_pure, PMF.pure_map, mk₂, SchedulerState.stepEnv_emit, ho₂]
+        simp only [Nat.add_sub_cancel, ↓reduceIte, Function.comp_def, runOut_zero, mk₂,
+          SchedulerState.stepEnv_emit, ho₂]
         exact PMF.bind_const _ _
       | succ m'' =>
         simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel, Function.comp_def,
@@ -1305,12 +1299,11 @@ private theorem ceSys₁_ceSys₃_no_burstSim (aux : List Bool) :
   subst hEq
   have hrel' : bs.Rel y₁ y₂ := hRel (y₁, y₂) hmem
   have ho₂ : y₂.1.output = none := (bs.output_eq hrel').symm
-  have hle : ((runFrom ceSys₁ 1 y₁.1 y₁.2).eval.map (·.1.output)) (some true) ≤
-      ((runFrom ceSys₃ (1 * k) y₂.1 y₂.2).eval.map (·.1.output)) (some true) :=
+  have hle : runOut ceSys₁ 1 y₁.1 y₁.2 (some true) ≤
+      runOut ceSys₃ (1 * k) y₂.1 y₂.2 (some true) :=
     eval_runFrom_burst_le bs 1 hrel' true
-  have hL : ((runFrom ceSys₁ 1 y₁.1 y₁.2).eval.map (·.1.output)) (some true) = 1 := by
-    rw [runFrom_succ_env_of_pure ceSys₁ 0 rfl rfl (by rfl), runFrom_zero, ProbComp.eval_pure,
-      PMF.pure_map]
+  have hL : runOut ceSys₁ 1 y₁.1 y₁.2 (some true) = 1 := by
+    rw [runOut_succ_env ceSys₁ rfl rfl rfl, runOut_zero]
     simp [SchedulerState.stepEnv_decide]
   have hcontra : (1 : ℝ≥0∞) ≤ (2 : ℝ≥0∞)⁻¹ :=
     (hL.symm.trans_le hle).trans (ceSys₃_runFrom_le_half (1 * k) y₂.1 y₂.2 ho₂ true)

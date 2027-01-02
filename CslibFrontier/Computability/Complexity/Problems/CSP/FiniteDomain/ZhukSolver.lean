@@ -188,18 +188,9 @@ and singleton domain `Unit`. -/
 private example {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
     (arity : Rel → ℕ) (semE : Rel → List Empty → Bool) (semU : Rel → List Unit → Bool) :
     ExactCSPSAT Empty arity semE ∈ P (encCSP encRel encNat) ∧
-    ExactCSPSAT Unit arity semU ∈ P (encCSP encRel encNat) := by
-  refine ⟨exactCSPSAT_mem_P_of_hasWNUOnCore encRel arity semE ?_,
-    exactCSPSAT_mem_P_of_hasWNUOnCore encRel arity semU ?_⟩
-  · refine ⟨id, fun _ => isPolymorphism_projection (0 : Fin 1) _,
-      fun _ _ => ⟨fun x => x.val.elim, fun y => y.val.elim⟩,
-      2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl,
-      fun _ => isPolymorphism_projection (0 : Fin 2) _, fun _ => rfl, fun x => x.val.elim⟩
-  · refine ⟨id, fun _ => isPolymorphism_projection (0 : Fin 1) _,
-      fun _ _ => ⟨fun _ _ _ => Subsingleton.elim _ _, fun y => ⟨y, Subsingleton.elim _ _⟩⟩,
-      2, fun x => x ⟨0, Nat.zero_lt_two⟩, le_rfl,
-      fun _ => isPolymorphism_projection (0 : Fin 2) _, fun _ => rfl,
-      fun _ _ _ _ => Subsingleton.elim _ _⟩
+    ExactCSPSAT Unit arity semU ∈ P (encCSP encRel encNat) :=
+  ⟨exactCSPSAT_mem_P_of_hasWNUOnCore encRel arity semE (hasWNUOnCore_of_subsingleton _ _),
+    exactCSPSAT_mem_P_of_hasWNUOnCore encRel arity semU (hasWNUOnCore_of_subsingleton _ _)⟩
 
 /-- Non-vacuity witness: Boolean 3-XOR (`a + b + c = 0` in `Fin 2`) admits the ternary sum
 idempotent WNU polymorphism, hence lies in `P` via `exactCSPSAT_mem_P_of_hasWNU`. -/

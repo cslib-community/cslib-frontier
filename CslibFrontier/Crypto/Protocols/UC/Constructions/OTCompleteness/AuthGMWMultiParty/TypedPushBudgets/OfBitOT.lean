@@ -9,13 +9,15 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordOfBitOT
 public import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfHCom2OT
 
 /-!
 # Shared Query Budgets, Outer-Query Forwarding, and `n ≤ 1` Exactness for `AuthGMWWordOfBitOT`
 
 Original library infrastructure (no cited external theorem) factoring the weighted `hetOuterCost`
-budget, outer-query forwarding reduction, nonempty subroutine-state witness, and `n ≤ 1`
-zero-advantage lemma for `authGMWWordSimOfBitOT` across downstream `UC.TypedPush` lifts.
+budget (built on `TypedPushBudgets.OfHCom2OT`), outer-query forwarding reduction, nonempty
+subroutine-state witness, and `n ≤ 1` zero-advantage lemma for `authGMWWordSimOfBitOT` across
+downstream `UC.TypedPush` lifts.
 
 Every statement holds for all `n : ℕ` (with `hn : n ≤ 1` for
 `advantage_authGMWWordProtocolOfBitOT_le_zero_of_le_one`), `cap`, `κ`, static
@@ -46,28 +48,6 @@ open Cslib.Probability AuthGMWSimWordState
 
 /-! ### Weighted `hetOuterCost` preservation and subroutine-query collapse -/
 
-private theorem isCostBounded_authGMWWordSimOfHCom2 {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
-    (Cset : Finset (Fin n)) (B : ℕ) (q : AuthGMWOfHCom2RealQ n)
-    (s : (authGMWWordSimOfHCom2 n cap κ Cset).State) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (hetOuterCost B))
-      (((authGMWWordSimOfHCom2 n cap κ Cset).handle q).run s) (hetOuterCost B q) := by
-  rcases q with p | nq | ⟨j, sq⟩
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inl p))
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (ProbOracleComp.isCostBounded_query (hetOuterCost B) (.inr (.outer nq)))
-  · exact Fin.cases (motive := fun j => ∀ sq', OracleComp.IsCostBounded
-        (Sum.elim (fun _ => 0) (hetOuterCost B))
-        (((authGMWWordSimOfHCom2 n cap κ Cset).handle (.inr (.sub j sq'))).run s) 0)
-      (fun _ => (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0)
-          (fun _ => rfl) _).interpret fun
-        | .inl k => OracleComp.IsCostBounded.query (Sum.inl k)
-        | .inr q₀ => isCostBounded_hetSub_map
-            (SubQ := fun i => RoutedNetQ n (AuthGMWSubIn n i) (AuthGMWSubBackQ n i)) B 0 q₀ _)
-      (fun e qₑ => isCostBounded_hetSub_map
-        (SubQ := fun i => RoutedNetQ n (AuthGMWSubIn n i) (AuthGMWSubBackQ n i)) B e.succ qₑ _)
-      j sq
-
 /-- `authGMWWordSimOfBitOT` inherits any `hetOuterCost B` bound on `authGMWSimWord` under an
 arbitrary ideal-network cost `cost`. -/
 theorem isCostBounded_authGMWWordSimOfBitOT {n B : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
@@ -78,10 +58,7 @@ theorem isCostBounded_authGMWWordSimOfBitOT {n B : ℕ} (cap : ℕ → ℕ) (κ 
     OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
       (((authGMWWordSimOfBitOT n cap κ Cset).handle q).run s) (hetOuterCost B q) :=
   isCostBounded_comp_run (M := authGMWWordSimOfHCom2OT n cap κ Cset)
-    (fun q' s' => isCostBounded_comp_run (M := authGMWSimWord n cap κ Cset) hAG
-      (isCostBounded_comp_run (M := authGMWWordSimOfHCom2 n cap κ Cset)
-        (isCostBounded_authGMWWordSimOfHCom2 cap κ Cset B)
-        (isCostBounded_hetMulti_outer _ κ Cset B q' s'.1.1) s'.1.2) s'.2)
+    (isCostBounded_authGMWWordSimOfHCom2OT cap κ Cset hAG)
     (isCostBounded_hetMulti_outer _ κ Cset B q s.1) s.2
 
 /-! ### Outer-query forwarding reduction and nonempty state witness -/

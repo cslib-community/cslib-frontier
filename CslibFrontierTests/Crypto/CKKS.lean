@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.ExpInvSqrtNative
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.InverseApprox -- shake: keep
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.LayerNormNoise
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.LeveledCircuitNative
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.LogisticRegression
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.MatMulNative
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.MaxSortNoise
@@ -6079,6 +6080,404 @@ private theorem leveledWit_params_exists :
   have hmod (n : ℕ) : n % 2 ^ (5 + 4 * k) % 2 ^ (5 + 4 * k) = n % 2 ^ (5 + 4 * k) :=
     Nat.mod_mod _ _
   simp [hmod]
+
+private def circWitKeys (top : ℕ) : CKKSCircuitKeysResidues :=
+  let K := leveledWitKeys top
+  ⟨K.b, K.qs, K.ksLens, K.rlks, K.rlks⟩
+
+private theorem circWitKeysEq_of (top : ℕ) (P : LeveledParams 1)
+    (hQ : ∀ j, P.q j = 2 ^ (5 + 4 * j)) (hb : P.b = 2)
+    (hks : ∀ j, P.ksLen j = 2 * j + 3)
+    (rlk : (k : ℕ) → KeySwitchKey (2 ^ 1) (P.q k) (P.ksLen k))
+    (hrlk : ∀ k, kskResidues (rlk k) = leveledWitRlk k) :
+    ckksCircuitKeysResidues P rlk rlk top = circWitKeys top := by
+  simp only [ckksCircuitKeysResidues, circWitKeys, leveledWitKeys, hQ, hb, hks, hrlk]
+
+private def circWitInWire : ℕ → ℕ → ℕ
+  | 1, 0 => 0
+  | 1, 1 => 1
+  | 0, 2 => 2
+  | _, _ => 3
+
+private def circWitCirc : Circuit 1 0 :=
+  .add (.mulRescale (.input 1 0) (.input 1 1)) (.rotate (.input 0 2))
+
+private def circWitCompiled : CKKSCircuitResidues :=
+  ckksCompileCircuit circWitInWire 3 circWitCirc
+
+-- Active multi-gate `LeveledParams 1` circuit combining all 4 constructors (`input`, `add`,
+-- `mulRescale`, `rotate`) across heterogeneous levels `0, 1`, pinned and linked to the
+-- compilation, centered decryption, and `CKKS.decrypt` bridge theorems.
+private example :
+    ∃ (P : LeveledParams 1) (rlk : (k : ℕ) → KeySwitchKey (2 ^ 1) (P.q k) (P.ksLen k)),
+      let c0 := leveledWitCtR 1 witMsgA witErrA witMaskA
+      let c1 := leveledWitCtR 1 witMsgB witErrB witMaskB
+      let c2 := leveledWitCtR 0 witMsgA witErrA witMaskA
+      let inCt (k idx : ℕ) :=
+        encrypt (castPoly (q := P.q k) leveledWitSKey)
+          (decodePolyResidues (2 ^ 1) (P.q k)
+            (if idx = 1 then witMaskB else witMaskA))
+          (Negacyclic.ofCoeffs fun i => (if idx = 1 then witMsgB else witMsgA).getD i.val 0)
+          (Negacyclic.ofCoeffs fun i => (if idx = 1 then witErrB else witErrA).getD i.val 0)
+      let ctOut := circWitCirc.evalCt P rlk rlk inCt
+      let outRes := ckksEvalCircuitResidues 2 (circWitKeys 2) circWitCompiled [c0, c1, c2]
+      let outDec := ckksEvalCircuitDecryptResidues 2 (circWitKeys 2) circWitCompiled
+        witKeyS [c0, c1, c2] 0
+      outRes = ([3, 17], [31, 9]) ∧ outRes = ctResidues ctOut ∧
+      outDec = [-13, -9] ∧
+      outDec =
+        List.ofFn (centerLiftPoly (ctOut.phase (castPoly (q := P.q 0) leveledWitSKey))).coeffs ∧
+      decode (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+          (Negacyclic.ofCoeffs fun i => outDec.getD i.val 0) =
+        decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) leveledWitSKey) ctOut ∧
+      ckksEncryptEvalDecryptCircuitResidues 2 (circWitKeys 2) circWitCompiled witKeyS [1, 1, 0]
+        [witMaskA, witMaskB, witMaskA] [witMsgA, witMsgB, witMsgA]
+        [witErrA, witErrB, witErrA] 0 = [-13, -9] := by
+  obtain ⟨P, rlk, hQ, _, hb, hks, hrlk⟩ := leveledWit_params_exists
+  have hk := circWitKeysEq_of 2 P hQ hb hks rlk hrlk
+  have hs : List.ofFn leveledWitSKey.coeffs = witKeyS :=
+    List.ofFn_getD_eq_of_length (n := 2 ^ 1) 0 rfl
+  let inLvl : ℕ → ℕ := fun i => if i = 2 then 0 else 1
+  let inIdx : ℕ → ℕ := id
+  let inCt (k idx : ℕ) :=
+    encrypt (castPoly (q := P.q k) leveledWitSKey)
+      (decodePolyResidues (2 ^ 1) (P.q k) (if idx = 1 then witMaskB else witMaskA))
+      (Negacyclic.ofCoeffs fun i => (if idx = 1 then witMsgB else witMsgA).getD i.val 0)
+      (Negacyclic.ofCoeffs fun i => (if idx = 1 then witErrB else witErrA).getD i.val 0)
+  have hIns : (List.ofFn fun i : Fin 3 => ctResidues (inCt (inLvl i.val) (inIdx i.val))) =
+      [leveledWitCtR 1 witMsgA witErrA witMaskA, leveledWitCtR 1 witMsgB witErrB witMaskB,
+       leveledWitCtR 0 witMsgA witErrA witMaskA] := by
+    rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]
+    refine List.cons_eq_cons.mpr ⟨
+      leveledWitMkCtR_eq_of P hQ 1 witMsgA witErrA witMaskA rfl rfl rfl (by decide),
+      List.cons_eq_cons.mpr ⟨
+        leveledWitMkCtR_eq_of P hQ 1 witMsgB witErrB witMaskB rfl rfl rfl (by decide),
+        List.cons_eq_cons.mpr ⟨
+          leveledWitMkCtR_eq_of P hQ 0 witMsgA witErrA witMaskA rfl rfl rfl (by decide), rfl⟩⟩⟩
+  have hTop : circWitCirc.AllLevelsLe 2 := by
+    simp [circWitCirc, Circuit.AllLevelsLe]
+  have hIn : circWitCirc.AllInputsLt circWitInWire 3 := by
+    simp [circWitCirc, Circuit.AllInputsLt, circWitInWire]
+  have hw : ∀ ℓ' idx', circWitInWire ℓ' idx' < 3 →
+      inLvl (circWitInWire ℓ' idx') = ℓ' ∧ inIdx (circWitInWire ℓ' idx') = idx' := by
+    intro ℓ' idx' hlt
+    match ℓ', idx' with
+    | 1, 0 => exact ⟨rfl, rfl⟩
+    | 1, 1 => exact ⟨rfl, rfl⟩
+    | 0, 2 => exact ⟨rfl, rfl⟩
+    | 0, 0 | 0, 1 | 0, _ + 3 | 1, _ + 2 | _ + 2, _ => simp [circWitInWire] at hlt
+  have hE := ckksEvalCircuitResidues_compile_eq P rlk rlk circWitInWire inLvl inIdx inCt
+    circWitCirc (fun _ => hTop) (fun _ => hIn) (fun _ => hw) (fun _ _ hc => nomatch hc)
+  have hD := ckksEvalCircuitDecryptResidues_compile_eq P leveledWitSKey rlk rlk circWitInWire
+    inLvl inIdx inCt circWitCirc (fun _ => hTop) (fun _ => hIn) (fun _ => hw)
+  have hB := decode_ckksEvalCircuitDecryptResidues_compile_eq_decrypt (P.Δ 0) P leveledWitSKey
+    rlk rlk circWitInWire inLvl inIdx inCt circWitCirc (fun _ _ _ => hTop) (fun _ _ _ => hIn)
+    (fun _ _ _ => hw)
+  rw [hk, hIns] at hE hD hB
+  rw [hs] at hD hB
+  have hDec : ckksEvalCircuitDecryptResidues 2 (circWitKeys 2) circWitCompiled witKeyS
+      [leveledWitCtR 1 witMsgA witErrA witMaskA, leveledWitCtR 1 witMsgB witErrB witMaskB,
+       leveledWitCtR 0 witMsgA witErrA witMaskA] 0 = [-13, -9] := by decide +kernel
+  refine ⟨P, rlk, by decide +kernel, (by decide +kernel : _ = _).symm.trans hE,
+    hDec, hDec.symm.trans hD, ?_, by decide +kernel⟩
+  have hB' : decode (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (Negacyclic.ofCoeffs fun i =>
+      (ckksEvalCircuitDecryptResidues 2 (circWitKeys 2) circWitCompiled witKeyS
+        [leveledWitCtR 1 witMsgA witErrA witMaskA, leveledWitCtR 1 witMsgB witErrB witMaskB,
+         leveledWitCtR 0 witMsgA witErrA witMaskA] 0).getD i.val 0) =
+      decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) leveledWitSKey)
+        (circWitCirc.evalCt P rlk rlk inCt) := hB
+  rwa [hDec] at hB'
+
+-- Wire-sharing DAG (`w2 = mulRescale(w0, w0)`, `w3 = rotate(w2, 99)`, `w4 = add(w2, w3)`),
+-- standalone per-gate exactness links, and `top - 1` separations at active moduli.
+private example :
+    ∃ (P : LeveledParams 1) (rlk : (k : ℕ) → KeySwitchKey (2 ^ 1) (P.q k) (P.ksLen k)),
+      let c0 := leveledWitCtR 1 witMsgA witErrA witMaskA
+      let c1 := leveledWitCtR 1 witMsgB witErrB witMaskB
+      let tr := [c0, c1]
+      let dag : CKKSCircuitResidues := ⟨[⟨1, 0, 0, 0⟩, ⟨2, 0, 2, 99⟩, ⟨0, 0, 2, 3⟩], 4⟩
+      let ct0 := encrypt (castPoly (q := P.q 1) leveledWitSKey)
+        (decodePolyResidues (2 ^ 1) (P.q 1) witMaskA)
+        (Negacyclic.ofCoeffs fun i => witMsgA.getD i.val 0)
+        (Negacyclic.ofCoeffs fun i => witErrA.getD i.val 0)
+      let ct1 := encrypt (castPoly (q := P.q 1) leveledWitSKey)
+        (decodePolyResidues (2 ^ 1) (P.q 1) witMaskB)
+        (Negacyclic.ofCoeffs fun i => witMsgB.getD i.val 0)
+        (Negacyclic.ofCoeffs fun i => witErrB.getD i.val 0)
+      let ctM := mulRescale P rlk 0 ct0 ct0
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨0, 1, 0, 1⟩ = ([28, 52], [496, 481]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨0, 1, 0, 1⟩ = ctResidues (ct0 + ct1) ∧
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨1, 0, 0, 1⟩ = ([23, 17], [8, 12]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨1, 0, 0, 1⟩ =
+        ctResidues (mulRescale P rlk 0 ct0 ct1) ∧
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨2, 1, 0, 99⟩ = ([55, 432], [112, 310]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨2, 1, 0, 99⟩ =
+        ctResidues (CKKS.rotate P.b (P.ksLen 1) (rlk 1) ct0) ∧
+      ckksEvalCircuitResidues 2 (circWitKeys 1) dag tr = ([26, 27], [18, 26]) ∧
+      ckksEvalCircuitResidues 2 (circWitKeys 1) dag tr =
+        ctResidues (ctM + CKKS.rotate P.b (P.ksLen 0) (rlk 0) ctM) ∧
+      ckksEvalCircuitDecryptResidues 2 (circWitKeys 1) dag witKeyS tr 0 = [7, -5] ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨0, 1, 0, 1⟩ = ([0, 0], [0, 0]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨0, 1, 0, 1⟩ ≠
+        ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨0, 1, 0, 1⟩ ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨1, 0, 0, 1⟩ = ([0, 0], [0, 0]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨1, 0, 0, 1⟩ ≠
+        ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨1, 0, 0, 1⟩ ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨2, 1, 0, 99⟩ = ([0, 0], [0, 0]) ∧
+      ckksEvalGateResidues 2 (circWitKeys 0) tr ⟨2, 1, 0, 99⟩ ≠
+        ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨2, 1, 0, 99⟩ := by
+  obtain ⟨P, rlk, hQ, _, hb, hks, hrlk⟩ := leveledWit_params_exists
+  have hk1 := circWitKeysEq_of 1 P hQ hb hks rlk hrlk
+  have hc0 := leveledWitMkCtR_eq_of P hQ 1 witMsgA witErrA witMaskA rfl rfl rfl (by decide)
+  have hc1 := leveledWitMkCtR_eq_of P hQ 1 witMsgB witErrB witMaskB rfl rfl rfl (by decide)
+  let ct0 := encrypt (castPoly (q := P.q 1) leveledWitSKey)
+    (decodePolyResidues (2 ^ 1) (P.q 1) witMaskA)
+    (Negacyclic.ofCoeffs fun i => witMsgA.getD i.val 0)
+    (Negacyclic.ofCoeffs fun i => witErrA.getD i.val 0)
+  let ct1 := encrypt (castPoly (q := P.q 1) leveledWitSKey)
+    (decodePolyResidues (2 ^ 1) (P.q 1) witMaskB)
+    (Negacyclic.ofCoeffs fun i => witMsgB.getD i.val 0)
+    (Negacyclic.ofCoeffs fun i => witErrB.getD i.val 0)
+  let ctM := mulRescale P rlk 0 ct0 ct0
+  let tr := [leveledWitCtR 1 witMsgA witErrA witMaskA, leveledWitCtR 1 witMsgB witErrB witMaskB]
+  let tr1 := tr ++ [ckksEvalGateResidues 2 (circWitKeys 1) tr ⟨1, 0, 0, 0⟩]
+  let tr2 := tr1 ++ [ckksEvalGateResidues 2 (circWitKeys 1) tr1 ⟨2, 0, 2, 99⟩]
+  have hG0 := ckksEvalGateResidues_add_eq P rlk rlk tr 0 1 (fun _ => le_rfl) ct0 ct1
+    (fun _ => hc0.symm) (fun _ => hc1.symm)
+  have hG1 := ckksEvalGateResidues_mulRescale_eq P rlk rlk tr 0 1 (fun _ _ => Nat.zero_lt_one)
+    ct0 ct1 (fun _ _ => hc0.symm) (fun _ _ => hc1.symm)
+  have hG2 := ckksEvalGateResidues_rotate_eq P rlk rlk tr 0 99 (fun _ => le_rfl) ct0
+    (fun _ => hc0.symm)
+  have hM := ckksEvalGateResidues_mulRescale_eq P rlk rlk tr 0 0 (fun _ _ => Nat.zero_lt_one)
+    ct0 ct0 (fun _ _ => hc0.symm) (fun _ _ => hc0.symm)
+  rw [hk1] at hG0 hG1 hG2 hM
+  have hR := ckksEvalGateResidues_rotate_eq P rlk rlk tr1 2 99 (fun _ => Nat.zero_le 1) ctM
+    (fun _ => by simpa [tr1, tr] using hM)
+  rw [hk1] at hR
+  have hA := ckksEvalGateResidues_add_eq P rlk rlk tr2 2 3 (fun _ => Nat.zero_le 1) ctM
+    (CKKS.rotate P.b (P.ksLen 0) (rlk 0) ctM)
+    (fun _ => by simpa [tr2, tr1, tr] using hM) (fun _ => by simpa [tr2, tr1, tr] using hR)
+  rw [hk1] at hA
+  refine ⟨P, rlk, by decide +kernel, hG0, by decide +kernel, hG1, by decide +kernel, hG2,
+    by decide +kernel, ?_, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
+  exact hA
+
+-- Non-empty `P.q ℓ = 1` collapse (including `top = 0 < ℓ = 2`), plus `d = 0`, `tag = 3`,
+-- out-of-range wire, `qIn = 0`, and `Δ = 0` boundaries.
+private example :
+    let P1 : LeveledParams 1 :=
+      ⟨fun _ => 1, fun _ => Nat.one_pos, fun _ => 1, fun _ => by norm_num,
+       fun _ => by norm_num, 0, fun _ => 0, fun _ => by decide, 0, 0, 0⟩
+    let k1 : (k : ℕ) → KeySwitchKey (2 ^ 1) (P1.q k) (P1.ksLen k) := fun _ => ⟨Fin.elim0⟩
+    let ct1 : Ciphertext (2 ^ 1) (P1.q 2) := ⟨0, 0⟩
+    let ct2 : Ciphertext (2 ^ 1) (P1.q 3) := ⟨0, 0⟩
+    let c1 : Circuit 1 2 := .add (.mulRescale (.input 3 0) (.input 3 1)) (.rotate (.input 2 2))
+    let inCt1 (k _ : ℕ) : Ciphertext (2 ^ 1) (P1.q k) := ⟨0, 0⟩
+    let inLvl1 : ℕ → ℕ := fun i => [3, 3, 2].getD i 0
+    let inIdx1 : ℕ → ℕ := id
+    let w1 : ℕ → ℕ → ℕ := fun ℓ idx => match ℓ, idx with
+      | 3, 0 => 0
+      | 3, 1 => 1
+      | 2, 2 => 2
+      | _, _ => 3
+    ckksEvalGateResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0) [([1, 1], [1, 1])] ⟨0, 2, 0, 0⟩ =
+      ctResidues (ct1 + ct1) ∧
+    ckksEvalGateResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0) [([1, 1], [1, 1])] ⟨1, 2, 0, 0⟩ =
+      ctResidues (mulRescale P1 k1 2 ct2 ct2) ∧
+    ckksEvalGateResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0) [([1, 1], [1, 1])] ⟨2, 2, 0, 99⟩ =
+      ctResidues (CKKS.rotate P1.b (P1.ksLen 2) (k1 2) ct1) ∧
+    ckksEvalCircuitResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0) (ckksCompileCircuit w1 3 c1)
+        (List.ofFn fun i : Fin 3 => ctResidues (inCt1 (inLvl1 i.val) (inIdx1 i.val))) =
+      ctResidues (c1.evalCt P1 k1 k1 inCt1) ∧
+    ckksEvalCircuitResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0)
+        (ckksCompileCircuit w1 3 (Circuit.input (m := 1) 2 2))
+        (List.ofFn fun i : Fin 3 => ctResidues (inCt1 (inLvl1 i.val) (inIdx1 i.val))) =
+      ctResidues ((Circuit.input (m := 1) 2 2).evalCt P1 k1 k1 inCt1) ∧
+    ckksEvalCircuitResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0)
+        (ckksCompileCircuit w1 3 (Circuit.input (m := 1) 2 99))
+        (List.ofFn fun i : Fin 3 => ctResidues (inCt1 (inLvl1 i.val) (inIdx1 i.val))) =
+      ctResidues ((Circuit.input (m := 1) 2 99).evalCt P1 k1 k1 inCt1) ∧
+    ckksEvalGateResidues 0 (circWitKeys 0) [] ⟨0, 0, 0, 0⟩ = ([], []) ∧
+    ckksEvalGateResidues 2 (circWitKeys 0) [] ⟨3, 0, 0, 0⟩ = ([0, 0], [0, 0]) ∧
+    ckksEvalGateResidues 2 (circWitKeys 0) [] ⟨0, 0, 99, 99⟩ = ([0, 0], [0, 0]) ∧
+    ckksEncryptEvalDecryptCircuitResidues 2 (circWitKeys 0) ⟨[], 0⟩ witKeyS [99]
+      [[1, 2]] [[3, 4]] [[5, 6]] 99 = [0, 0] ∧
+    decode (pow_ne_zero 1 two_ne_zero) (0 : ℝ) (Negacyclic.ofCoeffs fun i =>
+        (ckksEvalCircuitDecryptResidues 2 (ckksCircuitKeysResidues P1 k1 k1 0)
+          (ckksCompileCircuit w1 3 c1) (List.ofFn (0 : Negacyclic ℤ 2).coeffs)
+          (List.ofFn fun j : Fin 3 => ctResidues (inCt1 (inLvl1 j.val) (inIdx1 j.val))) 2).getD
+          i.val 0) =
+      decrypt (pow_ne_zero 1 two_ne_zero) (0 : ℝ) (castPoly (q := P1.q 2) 0)
+        (c1.evalCt P1 k1 k1 inCt1) := by
+  intro P1 k1 ct1 ct2 c1 inCt1 inLvl1 inIdx1 w1
+  refine ⟨ckksEvalGateResidues_add_eq P1 k1 k1 _ 0 0 (fun h => absurd rfl h) ct1 ct1
+      (fun h => absurd rfl h) (fun h => absurd rfl h),
+    ckksEvalGateResidues_mulRescale_eq P1 k1 k1 _ 0 0 (fun h _ => absurd rfl h) ct2 ct2
+      (fun h _ => absurd rfl h) (fun h _ => absurd rfl h),
+    ckksEvalGateResidues_rotate_eq P1 k1 k1 _ 0 99 (fun h => absurd rfl h) ct1
+      (fun h => absurd rfl h),
+    ckksEvalCircuitResidues_compile_eq P1 k1 k1 w1 inLvl1 inIdx1 inCt1 c1
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+      (fun _ _ hc => nomatch hc),
+    ckksEvalCircuitResidues_compile_eq P1 k1 k1 w1 inLvl1 inIdx1 inCt1 _
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+      (fun _ _ _ _ => rfl),
+    ckksEvalCircuitResidues_compile_eq P1 k1 k1 w1 inLvl1 inIdx1 inCt1 _
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+      (fun _ _ hc hlt => by
+        cases hc
+        simp [w1] at hlt),
+    by decide, by decide, by decide, by decide,
+    decode_ckksEvalCircuitDecryptResidues_compile_eq_decrypt 0 P1 0 k1 k1 w1 inLvl1 inIdx1
+      inCt1 c1 (fun _ h _ => absurd rfl h) (fun _ h _ => absurd rfl h)
+      (fun _ h _ => absurd rfl h)⟩
+
+-- Active `m = 0` (0-slot) decode bridge boundary.
+private example :
+    let P0 : LeveledParams 0 :=
+      ⟨fun _ => 1, fun _ => Nat.one_pos, fun _ => 1, fun _ => by norm_num,
+       fun _ => by norm_num, 0, fun _ => 0, fun _ => by decide, 0, 0, 0⟩
+    let k0 : (k : ℕ) → KeySwitchKey (2 ^ 0) (P0.q k) (P0.ksLen k) := fun _ => ⟨Fin.elim0⟩
+    let inCt0 (k _ : ℕ) : Ciphertext (2 ^ 0) (P0.q k) := ⟨0, 0⟩
+    decode (pow_ne_zero 0 two_ne_zero) (1 : ℝ) (Negacyclic.ofCoeffs fun i =>
+        (ckksEvalCircuitDecryptResidues (2 ^ 0) (ckksCircuitKeysResidues P0 k0 k0 0)
+          (ckksCompileCircuit (fun _ _ => 0) 0 (Circuit.input (m := 0) 0 0))
+          (List.ofFn (0 : Negacyclic ℤ 1).coeffs) [] 0).getD i.val 0) =
+      decrypt (pow_ne_zero 0 two_ne_zero) (1 : ℝ) (castPoly (q := P0.q 0) 0)
+        ((Circuit.input (m := 0) 0 0).evalCt P0 k0 k0 inCt0) :=
+  decode_ckksEvalCircuitDecryptResidues_compile_eq_decrypt 1 _ 0 _ _ _ (fun _ => 0) (fun _ => 0) _ _
+    (fun hm _ _ => absurd hm (by decide)) (fun hm _ _ => absurd hm (by decide))
+    (fun hm _ _ => absurd hm (by decide))
+
+-- Active `d = 4` (`m = 2`, 2 complex slots) witness calling
+-- `decode_ckksEvalCircuitDecryptResidues_compile_error_le` directly on `witnessInCt`.
+private example (j : Fin (2 ^ 2 / 2)) :
+    let c : Circuit 2 0 := .mulRescale (.add (.input 1 0) (.input 1 1)) (.input 1 2)
+    let inWire : ℕ → ℕ → ℕ := fun ℓ idx => if ℓ = 1 ∧ idx < 3 then idx else 3
+    ‖decode (pow_ne_zero 2 two_ne_zero) (witnessParams.Δ 0) (Negacyclic.ofCoeffs fun i =>
+        (ckksEvalCircuitDecryptResidues (2 ^ 2)
+          (ckksCircuitKeysResidues witnessParams witnessRlk witnessRotk 1)
+          (ckksCompileCircuit inWire 3 c) (List.ofFn witnessS.coeffs)
+          (List.ofFn fun k : Fin 3 => ctResidues (witnessInCt 1 k.val)) 0).getD i.val 0) j -
+      c.evalPlain (by decide) (fun _ => witnessInputs) j‖ ≤ 1 / 20 := by
+  dsimp only
+  let c : Circuit 2 0 := .mulRescale (.add (.input 1 0) (.input 1 1)) (.input 1 2)
+  let inWire : ℕ → ℕ → ℕ := fun ℓ idx => if ℓ = 1 ∧ idx < 3 then idx else 3
+  have he_bd : ∀ i : Fin (2 ^ 2), |witnessE.coeffs i| ≤ (1 : ℕ) := fun i => by
+    fin_cases i <;> decide
+  have hkeys : witnessParams.ValidKeys witnessS witnessRlk witnessRotk :=
+    ⟨⟨fun i => by fin_cases i <;> decide,
+        fun _ => ⟨fun _ => witnessE, fun _ => by
+            simp only [witnessRlk, Ciphertext.phase]
+            ring, fun _ => he_bd⟩⟩,
+      fun _ => ⟨fun _ => witnessE, fun _ => by
+          simp only [witnessRotk, Ciphertext.phase]
+          ring, fun _ => he_bd⟩⟩
+  have hinCt : witnessParams.ValidInputs (m := 2) (by decide) witnessS
+      (fun _ => witnessInputs) witnessInCt := fun _ _ =>
+    ⟨witnessE, phase_encrypt _ _ _ _, fun j' => by
+      have h := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) witnessE (B := 1)
+        (fun idx => by exact_mod_cast he_bd idx) j'
+      norm_num at h ⊢
+      exact h⟩
+  have hinMag : ∀ (_ℓ : ℕ) idx (j' : Fin (2 ^ 2 / 2)), ‖witnessInputs idx j'‖ ≤ (1 : ℝ) :=
+    fun _ idx j' => match idx with
+      | 0 => by fin_cases j' <;> simp [witnessInputs, witnessZ₀]
+      | 1 => by fin_cases j' <;> simp [witnessInputs, witnessZ₁] <;> norm_num
+      | _ + 2 => by fin_cases j' <;> simp [witnessInputs, witnessZ₂]
+  refine (decode_ckksEvalCircuitDecryptResidues_compile_error_le (top := 1) (n := 3) (m := 2)
+    (by decide) witnessParams witnessS witnessRlk witnessRotk inWire (fun _ => 1) id
+    (fun _ => witnessInputs) (fun _ _ => 1) witnessInCt hkeys hinCt hinMag c
+    (by simp [c, Circuit.AllLevelsLe]) (by simp [c, Circuit.AllInputsLt, inWire])
+    (fun ℓ' idx' hlt => by
+      dsimp only [inWire] at hlt
+      split_ifs at hlt with h1
+      · obtain ⟨rfl, hi⟩ := h1
+        interval_cases idx' <;> exact ⟨rfl, rfl⟩
+      · omega)
+    (by
+      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+        rescaleNoise]
+      norm_num) j).trans (by
+    simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+      rescaleNoise]
+    norm_num)
+
+-- Active `d = 4` (`m = 2`, 2 complex slots) witness calling
+-- `decode_ckksEncryptEvalDecryptCircuitResidues_compile_error_le`, with an unread wire `3` at
+-- level `99 > top = 1`.
+private example (j : Fin (2 ^ 2 / 2)) :
+    let c : Circuit 2 0 := .mulRescale (.add (.input 1 0) (.input 1 1)) (.input 1 2)
+    let inWire : ℕ → ℕ → ℕ := fun ℓ idx =>
+      if ℓ = 1 ∧ idx < 3 then idx else if ℓ = 99 ∧ idx = 3 then 3 else 4
+    let inLvl : ℕ → ℕ := fun i => if i = 3 then 99 else 1
+    let inIdx : ℕ → ℕ := id
+    let inLvls := List.ofFn fun i : Fin 4 => inLvl i.val
+    let maskLs := List.ofFn fun i : Fin 4 => polyResidues (witnessA (inLvl i.val)).coeffs
+    let msgLs := List.ofFn fun i : Fin 4 =>
+      List.ofFn (encode (m := 2) (by decide) (witnessParams.Δ (inLvl i.val))
+        (witnessInputs (inIdx i.val))).coeffs
+    let errLs := List.ofFn fun i : Fin 4 =>
+      List.ofFn (if i.val = 3 then (0 : Negacyclic ℤ (2 ^ 2)) else witnessE).coeffs
+    ‖decode (pow_ne_zero 2 two_ne_zero) (witnessParams.Δ 0) (Negacyclic.ofCoeffs fun i =>
+        (ckksEncryptEvalDecryptCircuitResidues (2 ^ 2)
+          (ckksCircuitKeysResidues witnessParams witnessRlk witnessRotk 1)
+          (ckksCompileCircuit inWire 4 c) (List.ofFn witnessS.coeffs)
+          inLvls maskLs msgLs errLs 0).getD i.val 0) j -
+      c.evalPlain (by decide) (fun _ => witnessInputs) j‖ ≤ 1 / 20 := by
+  dsimp only
+  let c : Circuit 2 0 := .mulRescale (.add (.input 1 0) (.input 1 1)) (.input 1 2)
+  let inWire : ℕ → ℕ → ℕ := fun ℓ idx =>
+    if ℓ = 1 ∧ idx < 3 then idx else if ℓ = 99 ∧ idx = 3 then 3 else 4
+  let inLvl : ℕ → ℕ := fun i => if i = 3 then 99 else 1
+  let inIdx : ℕ → ℕ := id
+  let errs (_k idx : ℕ) : Negacyclic ℤ (2 ^ 2) := if idx = 3 then 0 else witnessE
+  have he_bd : ∀ i : Fin (2 ^ 2), |witnessE.coeffs i| ≤ (1 : ℕ) := fun i => by
+    fin_cases i <;> decide
+  have hkeys : witnessParams.ValidKeys witnessS witnessRlk witnessRotk :=
+    ⟨⟨fun i => by fin_cases i <;> decide,
+        fun _ => ⟨fun _ => witnessE, fun _ => by
+            simp only [witnessRlk, Ciphertext.phase]
+            ring, fun _ => he_bd⟩⟩,
+      fun _ => ⟨fun _ => witnessE, fun _ => by
+          simp only [witnessRotk, Ciphertext.phase]
+          ring, fun _ => he_bd⟩⟩
+  have herrs : ∀ i < 4, ∀ j' : Fin (2 ^ 2 / 2),
+      ‖embedInt (pow_ne_zero 2 two_ne_zero) (errs (inLvl i) (inIdx i)) j'‖ ≤
+        witnessParams.freshBound := fun i _ j' => by
+    by_cases h3 : i = 3
+    · simp [errs, inIdx, h3, witnessParams]
+    · have h := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) witnessE (B := 1)
+        (fun idx => by exact_mod_cast he_bd idx) j'
+      simp only [errs, inIdx, id_eq, h3, ↓reduceIte, witnessParams]
+      norm_num at h ⊢
+      exact h
+  have hinMag : ∀ (_ℓ : ℕ) idx (j' : Fin (2 ^ 2 / 2)), ‖witnessInputs idx j'‖ ≤ (1 : ℝ) :=
+    fun _ idx j' => match idx with
+      | 0 => by fin_cases j' <;> simp [witnessInputs, witnessZ₀]
+      | 1 => by fin_cases j' <;> simp [witnessInputs, witnessZ₁] <;> norm_num
+      | _ + 2 => by fin_cases j' <;> simp [witnessInputs, witnessZ₂]
+  refine (decode_ckksEncryptEvalDecryptCircuitResidues_compile_error_le (top := 1) (n := 4)
+    (m := 2) (by decide) witnessParams witnessS witnessRlk witnessRotk inWire inLvl inIdx
+    (fun k _ => witnessA k) (fun _ => witnessInputs) errs (fun _ _ => 1) hkeys herrs hinMag c
+    (by simp [c, Circuit.AllLevelsLe]) (by simp [c, Circuit.AllInputsLt, inWire])
+    (fun ℓ' idx' hlt => by
+      dsimp only [inWire] at hlt
+      split_ifs at hlt with h1 h2
+      · obtain ⟨rfl, hi⟩ := h1
+        interval_cases idx' <;> exact ⟨rfl, rfl⟩
+      · obtain ⟨rfl, rfl⟩ := h2
+        exact ⟨rfl, rfl⟩
+      · omega)
+    (by
+      simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+        rescaleNoise]
+      norm_num) j).trans (by
+    simp only [c, witnessParams, Circuit.plainBound, Circuit.errorBound, mulRescaleErr,
+      rescaleNoise]
+    norm_num)
 
 -- Active evaluations on `leveledWitCtR` matching `leveledWit_params_exists` (`top = 7`,
 -- `q ℓ = 2 ^ (5 + 4 * ℓ), Δ ℓ = 16, b = 2, ksLen ℓ = 2 * ℓ + 3`) for `k = 0, 1`.
