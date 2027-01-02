@@ -351,7 +351,9 @@ private theorem chopPhase1_P_bad {M O C B : Type} [DecidableEq M]
         rcases hF y hy with h | ⟨⟨⟨s, _⟩, o⟩, hq, h1 | h2⟩
         · exact Or.inl (Finset.mem_singleton.mpr h)
         · exact Or.inr ⟨((s, _), o), hq, Or.inl h1⟩
-        · exact Or.inr ⟨((s, _), o), hq, Or.inr h2⟩).trans (by rw [Finset.card_singleton]; gcongr)
+        · exact Or.inr ⟨((s, _), o), hq, Or.inr h2⟩).trans (by
+      rw [Finset.card_singleton]
+      gcongr)
   have hedge := hfull (chopStepEdge iv st p) fun y hy =>
     (mdIndiffTouchedBool_eq_true_iff iv st.table y).mp (by simpa [chopStepEdge, hs] using hy)
   dsimp only [chopPhase1Handler]

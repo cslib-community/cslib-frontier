@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMDSim
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.PMF.UniformExtend
-import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 

@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMDWeigh
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.NormNum
 
@@ -230,8 +231,8 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
         mdIndiffPendingCount, List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one]
         using hw)
     (Internal.emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)) ?_
-  rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
-    div_eq_mul_inv]
+  ennreal_to_real
+  rw [div_eq_mul_inv]
 
 /-- Bit-string instantiation of `indiffAdvantage_emd_le` with chaining/digest space `BitString c`,
 compression block space `BitString (c + d)`, tail space `BitString d`, block splitter
