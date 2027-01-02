@@ -17,15 +17,23 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 
 /-!
-# Polynomial-time explicitness of Ta-Shma's small-bias spaces and near-GV codes
+# Polynomial-time indexed evaluation of Ta-Shma's small-bias spaces and near-GV codes
 
-Strong polynomial-time explicitness ([Ta-Shma, Definition 5 and Claim 23, pp. 9 and 22]
-[TaShma2017]) for Ta-Shma's `s`-wide replacement small-bias spaces (`TaShmaParams.sample`,
+Concrete polynomial-time indexed single-bit, `k`-bit sample-word, and generator-matrix-entry
+evaluation for Ta-Shma's `s`-wide replacement small-bias spaces (`TaShmaParams.sample`,
 `taShmaFixedAlpha`, `taShmaNearOptimal`) and their induced `(ZMod 2)`-linear codes
 (`linearMapZModEquiv ... (sampleCode ...)`): `taShmaParamsBitExec`, `taShmaOfPrecisionBitExec`,
 `taShmaSampleBitExec`, `taShmaSampleWordExec`, and `taShmaInvEpsBitExec` match their definitions
 and generator-matrix entries bit-for-bit, with `computableInPolyTime_taShmaInvEpsBitExec` taking
-unary `bitLen = k` and binary `(invEps, sampleIdx, coordIdx)` in `poly(k, log(invEps), log N)`.
+unary `bitLen = k` and binary `(invEps, sampleIdx, coordIdx)` in `poly(k, log(1/ε), log N)` time.
+
+Compared against [Ta-Shma, Definition 5 and Claim 23, pp. 9 and 22][TaShma2017], this certifies
+concrete indexed single-bit / generator-entry evaluation (and `k`-bit word evaluation via
+`computableInPolyTime_taShmaSampleWordExec`) for the powered Gabber-Galil + `TrinomialField` +
+zero-padded Justesen instantiation with unary `k`. Whole-support / full-generator-matrix
+enumeration in `poly(N, k)` time (Definition 5 *explicit*), binary-`k` `poly(log k, log(1/ε))`
+evaluation (Definition 5 *fully explicit*), and abstract Claim 23 explicitness preservation over
+arbitrary components remain open.
 
 ## Main definitions
 
@@ -150,8 +158,10 @@ structure TaShmaWordQuery where
 enc_structure encTaShmaWordQuery : TaShmaWordQuery where
   bitLen : encUnary, precision : encUnary, sampleIdx : encNat
 
-/-- Strong-explicitness query record for `taShmaInvEpsBitExec`: unary `bitLen = k` and binary
-`(invEps, sampleIdx, coordIdx)` where `invEps = ⌈1 / ε⌉`, giving `poly(k, log(invEps), log N)`. -/
+/-- Indexed single-bit / generator-entry query record for `taShmaInvEpsBitExec`: unary
+`bitLen = k` and binary `(invEps, sampleIdx, coordIdx)` where `invEps = ⌈1 / ε⌉`, giving
+`poly(k, log(1/ε), log N)` evaluation (rather than binary-`k` `poly(log k, log(1/ε))` full
+explicitness). -/
 @[ext]
 structure TaShmaInvEpsQuery where
   /-- Output bit-length `k` (`encUnary`). -/
@@ -859,8 +869,8 @@ private theorem bitEquiv_sampleCode_single {σ : Type*} {k : ℕ} (G : σ → Bi
     split_ifs <;> rfl
   rw [hsingle, sampleCode_single]
 
-/-- **Generator-matrix explicitness for `taShmaBalancedCode`**: `taShmaSampleBitExec` computes the
-exact `(idx, i)` generator-matrix entry of `taShmaBalancedCode k L`. -/
+/-- **Indexed generator-matrix entry agreement for `taShmaBalancedCode`**: `taShmaSampleBitExec`
+computes the exact `(idx, i)` generator-matrix entry of `taShmaBalancedCode k L`. -/
 theorem taShmaSampleBitExec_eq_generatorEntry (k L : ℕ) (idx : Fin (taShmaNearOptimalSize k L))
     (i : Fin k) :
     bitEquiv (linearMapZModEquiv (Fin k) (Fin (taShmaNearOptimalSize k L))
@@ -869,7 +879,7 @@ theorem taShmaSampleBitExec_eq_generatorEntry (k L : ℕ) (idx : Fin (taShmaNear
   (bitEquiv_sampleCode_single (taShmaNearOptimal k L) idx i).trans
     (taShmaSampleBitExec_eq k L idx i).symm
 
-/-- **Binary-`⌈1 / ε⌉` generator-matrix explicitness for `taShmaBalancedCode`**:
+/-- **Binary-`⌈1 / ε⌉` indexed generator-matrix entry agreement for `taShmaBalancedCode`**:
 `taShmaInvEpsBitExec` computes the exact `(idx, i)` generator-matrix entry of
 `taShmaBalancedCode k (Nat.clog 2 invEps)`. -/
 theorem taShmaInvEpsBitExec_eq_generatorEntry (k invEps : ℕ)
@@ -880,8 +890,9 @@ theorem taShmaInvEpsBitExec_eq_generatorEntry (k invEps : ℕ)
   (bitEquiv_sampleCode_single (taShmaNearOptimal k (Nat.clog 2 invEps)) idx i).trans
     (taShmaInvEpsBitExec_eq_nearOptimal k invEps idx i).symm
 
-/-- **Generator-matrix explicitness for `taShmaFixedAlphaCode`**: `taShmaOfPrecisionBitExec`
-computes the exact `(idx, i)` generator-matrix entry of `taShmaFixedAlphaCode k ε α`. -/
+/-- **Indexed generator-matrix entry agreement for `taShmaFixedAlphaCode`**:
+`taShmaOfPrecisionBitExec` computes the exact `(idx, i)` generator-matrix entry of
+`taShmaFixedAlphaCode k ε α`. -/
 theorem taShmaOfPrecisionBitExec_eq_fixedAlphaGeneratorEntry (k : ℕ) (ε α : ℝ)
     (idx : Fin (taShmaFixedAlphaSize k ε α)) (i : Fin k) :
     bitEquiv (linearMapZModEquiv (Fin k) (Fin (taShmaFixedAlphaSize k ε α))
@@ -961,10 +972,14 @@ theorem computableInPolyTime_taShmaSampleWordExec :
     ((encTaShmaWordQuery_sampleIdx_polyTime id').comp hq)
     (unary_to_binary.comp (snd encTaShmaWordQuery encUnary))
 
-/-- **Strong polynomial-time explicitness of Ta-Shma's near-optimal small-bias space and
-near-GV balanced code** ([Ta-Shma, Definition 5 and Claim 23, pp. 9 and 22][TaShma2017]):
-`taShmaInvEpsBitExec` is computable in deterministic polynomial time in unary `bitLen = k` and
-binary `(invEps, sampleIdx, coordIdx)`, i.e. time `poly(k, log(invEps), log N)`. -/
+/-- **Polynomial-time indexed single-bit and generator-entry evaluation for Ta-Shma's near-optimal
+small-bias space and near-GV balanced code**: `taShmaInvEpsBitExec` is computable in deterministic
+polynomial time in unary `bitLen = k` and binary `(invEps, sampleIdx, coordIdx)`, i.e. time
+`poly(k, log(1/ε), log N)` for the concrete powered Gabber-Galil + `TrinomialField` + zero-padded
+Justesen instantiation. Compared with [Ta-Shma, Definition 5 and Claim 23, pp. 9 and 22]
+[TaShma2017], full whole-support / full-generator-matrix enumeration in `poly(N, k)` time,
+binary-`k` `poly(log k, log(1/ε))` full explicitness, and abstract Claim 23 preservation remain
+open. -/
 theorem computableInPolyTime_taShmaInvEpsBitExec :
     ComputableInPolyTime (fun q : TaShmaInvEpsQuery =>
         taShmaInvEpsBitExec q.bitLen q.invEps q.sampleIdx q.coordIdx)

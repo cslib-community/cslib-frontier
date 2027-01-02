@@ -39,12 +39,14 @@ pending an independent non-author 6-point primary-source check.
 -/
 
 register_result "tashma17-expander-walk-parity-sampling" where
-  title := "Expander-walk parity sampling bias amplification and polynomial-inverse-bias \
-    small-bias sets"
+  title := "Expander-walk parity sampling bias amplification and indexed-evaluation \
+    polynomial-inverse-bias small-bias sets"
   topic := "pseudorandomness and derandomization"
   sources := [
     { paper := TaShma2017,
-      theorem := "Theorem 8, Theorem 15, Lemma 7, and Lemma 16",
+      theorem := "Theorem 15, Theorem 8 (bias and support-size bounds with concrete indexed \
+        single-bit evaluation), fixed-constant Lemma 7 starter instantiation, and concrete \
+        Lemma 16 instantiation",
       locator := "ECCC TR17-041, Section 1 pp. 2-3, Section 2.1 p. 10, Section 3 pp. 14-17, and \
         Section 8.2 p. 30" }
   ]
@@ -74,19 +76,24 @@ register_result "tashma17-expander-walk-parity-sampling" where
   reviewNote := "AI-audited only (not human-reviewed). Pending independent non-author 6-point \
     primary-source check against ECCC TR17-041 (SHA-256 2976a36c)."
   scope := "Formalizes ordinary expander-walk parity sampling (Theorem 15(1)-(5)), \
-    Rozenman-Wigderson one-edge amplification (Section 1 pp. 2-3), and the linear-in-k \
-    polynomial-in-(1/eps) small-bias construction (Theorem 8). Replaces LPS Ramanujan graphs and \
-    Dirichlet prime-gap search (TR17-041 Lemma 12, Section 8.1 Lemma 34, and Section 8.3) with \
-    powered unit-shear Gabber-Galil expanders (gabberGalil m).pow r and modular grid repetition \
-    padding (modPadGridSample, eliminating vertex-count prime gaps for all n >= 1). Uses \
-    zero-padded Justesen codes (zeroPadSample and justesenStarter) to resolve the upper-weight \
-    balance subtlety in TR17-041 Lemma 7, yielding a (<= 2^22 * k, k, 127/128)-biased starter and \
-    unconditional Theorem 8 support size at most \
+    Rozenman-Wigderson one-edge amplification (Section 1 pp. 2-3), and the non-algorithmic bias \
+    and support-size bounds of the linear-in-k polynomial-in-(1/eps) small-bias construction \
+    (Theorem 8). Replaces LPS Ramanujan graphs and Dirichlet prime-gap search (TR17-041 Lemma 12, \
+    Section 8.1 Lemma 34, and Section 8.3) with powered unit-shear Gabber-Galil expanders \
+    (gabberGalil m).pow r and modular grid repetition padding (modPadGridSample, eliminating \
+    vertex-count prime gaps for all n >= 1). Uses zero-padded Justesen codes (zeroPadSample and \
+    justesenStarter) to resolve the upper-weight balance subtlety in TR17-041 Lemma 7 (p. 30), \
+    instantiating a single fixed constant (bias 127/128, size <= 2^22 * k, unary-k query) rather \
+    than Lemma 7's full universal quantification over all alpha < H^(-1)(1/2) and sufficiently \
+    large c, and yielding unconditional Theorem 8 support size at most \
     (2^32 * 4^expanderWalkExp) * k / eps^expanderWalkExp (with explicit exponent \
     expanderWalkExp = 260100) for k >= 1 and 0 < eps <= 1. Native MultiTapeTM ComputableInPolyTime \
-    single-bit explicitness (computableInPolyTime_expanderWalkSmallBiasBitExec) takes unary \
-    bitLen = k, unary precision = kappa, and binary (sampleIdx, coordIdx), giving poly(k, \
-    log(1/eps), log N) per-bit runtime rather than poly(log k, log(1/eps)) full explicitness."
+    certification (computableInPolyTime_expanderWalkSmallBiasBitExec) proves concrete indexed \
+    single-bit evaluation on unary bitLen = k, unary precision = kappa, and binary \
+    (sampleIdx, coordIdx) in poly(k, log(1/eps), log N) time for this specific instantiation; \
+    TR17-041 Definition 5 whole-support enumeration in poly(N, k) time, binary-k \
+    poly(log k, log(1/eps)) full explicitness, and abstract Lemma 16 preservation for arbitrary \
+    (G, Upsilon_0) remain open."
 
 register_result "tashma17-swide-replacement-contraction" where
   title := "Spectral contraction and coordinatewise pseudorandomness for s-wide replacement walks"
@@ -134,12 +141,14 @@ register_result "tashma17-swide-replacement-contraction" where
     step transitions act coordinatewise on Fin s -> D1, without requiring HasLocalInversion on H."
 
 register_result "tashma17-near-optimal-small-bias" where
-  title := "Explicit near-optimal epsilon-biased sets via the s-wide replacement product"
+  title := "Near-optimal epsilon-biased sets via the s-wide replacement product with \
+    polynomial-time indexed sample evaluation"
   topic := "pseudorandomness and derandomization"
   sources := [
     { paper := TaShma2017,
-      theorem := "Theorem 1, Theorem 2, Definition 5, Theorem 19, Theorem 20, Theorem 21, \
-        Lemma 22, and Claim 23",
+      theorem := "Theorems 1-2 (bias and support-size bounds with concrete indexed sample-bit \
+        and k-bit word evaluation), Theorems 19-21, Lemma 22, and concrete indexed instantiation \
+        of Claim 23 (Definition 5 whole-support enumeration and binary-k full explicitness open)",
       locator := "ECCC TR17-041, Section 1.6 p. 8, Section 2.1 p. 9, and Section 5 pp. 19-22" }
   ]
   theorems := [
@@ -173,28 +182,36 @@ register_result "tashma17-near-optimal-small-bias" where
     Gabber-Galil outer expanders (replacing LPS Ramanujan graphs and Dirichlet prime gaps), \
     TrinomialField AGHP inner Cayley expanders (trinomialInnerCayley, avoiding irreducible-\
     polynomial search and achieving zeta = 0 via HasCoordwiseSteps), zero-padded Justesen \
-    starters, and modular grid alignment. Proves Theorem 1 (taShmaFixedAlpha: eps-biased with \
-    support size <= taShmaFixedAlphaConst alpha * k / eps^(2 + alpha) for k >= 1, 0 < eps <= 1, \
-    alpha > 0) and Theorem 2 / Lemma 22 (taShmaNearOptimal: eps-biased with support size <= \
+    starters, and modular grid alignment. Proves the non-algorithmic bias and support-size \
+    bounds of TR17-041 Theorem 1 (taShmaFixedAlpha: eps-biased with support size <= \
+    taShmaFixedAlphaConst alpha * k / eps^(2 + alpha) for k >= 1, 0 < eps <= 1, alpha > 0) and \
+    Theorem 2 / Theorems 19-21 / Lemma 22 (taShmaNearOptimal: eps-biased with support size <= \
     2^taShmaNearOptimalConstExp * k * 2^(2 * log2(1/eps) + taShmaNearOptimalOverheadConst * \
     (log2(1/eps))^(2/3) * (log2(max 2 (log2(1/eps))))^(1/3)) for k >= 1, 0 < eps <= 1, using \
-    expanderWalkSmallBias when L < 1024). Native MultiTapeTM ComputableInPolyTime explicitness \
-    certificates in TaShmaSmallBias.lean certify deterministic poly(k, log(invEps), log N) \
+    expanderWalkSmallBias when L < 1024). Native MultiTapeTM ComputableInPolyTime certificates \
+    in TaShmaSmallBias.lean certify concrete deterministic poly(k, log(1/eps), log N) indexed \
     single-bit evaluation (computableInPolyTime_taShmaInvEpsBitExec on unary bitLen = k and \
-    binary invEps, sampleIdx, coordIdx) and poly(k, precision, log N) full k-bit sample-word \
+    binary invEps, sampleIdx, coordIdx) and poly(k, precision, log N) indexed k-bit sample-word \
     evaluation (computableInPolyTime_taShmaSampleWordExec), matching taShmaNearOptimal and \
-    taShmaFixedAlpha bit-for-bit. Unary bitLen gives poly(k, log(1/eps), log N) per-sample time \
-    (strictly stronger per sample than TR17-041 Definition 5 poly(N, k) explicitness, though not \
-    poly(log k, log(1/eps)) full explicitness); a separate List-returning full-support enumerator \
-    is not defined."
+    taShmaFixedAlpha bit-for-bit. Three gaps relative to TR17-041 Definition 5 and Claim 23 \
+    remain open: (a) Definition 5 explicit requires outputting the entire support of S_k in \
+    poly(N, k) time (still open; only indexed single-bit and k-bit word evaluation is certified, \
+    with no full-support enumerator); (b) Definition 5 fully explicit requires binary k in \
+    poly(log k, log(1/eps)) time, whereas encTaShmaInvEpsQuery uses unary bitLen = k, giving \
+    poly(k, log(1/eps), log N); and (c) Claim 23 is an abstract explicitness-preservation \
+    statement over arbitrary (A, G, Upsilon_0), whereas the library certifies concrete indexed \
+    evaluation for this specific powered Gabber-Galil + TrinomialField + Justesen instantiation."
 
 register_result "tashma17-near-gv-balanced-binary-codes" where
-  title := "Explicit near-Gilbert-Varshamov epsilon-balanced binary linear codes"
+  title := "Near-Gilbert-Varshamov epsilon-balanced binary linear codes with polynomial-time \
+    indexed generator-entry evaluation"
   topic := "coding theory"
   sources := [
     { paper := TaShma2017,
-      theorem := "Section 1, Section 2.1, Theorem 1, and Theorem 2 (balanced binary linear code \
-        equivalence and rate)",
+      theorem := "Section 1, Section 2.1, and Theorems 1-2 (balanced binary linear code \
+        equivalence, dimension, minimum-distance, and rate bounds with indexed generator-entry \
+        evaluation; Definition 5 full generator-matrix enumeration and binary-k full explicitness \
+        open)",
       locator := "ECCC TR17-041, Section 1 pp. 1-2 and 8-9, and Section 2.1 pp. 9-10" }
   ]
   theorems := [
@@ -232,7 +249,11 @@ register_result "tashma17-near-gv-balanced-binary-codes" where
     alongside the Gilbert-Varshamov near-1/2 rate comparison gvRate_near_half \
     (eps^2 / (2 * log 2) <= 1 - H_2((1 - eps) / 2) / log 2 <= eps^2 / log 2 for 0 <= eps <= 1) \
     and exists_gvLinearCode_near_half (improving over the classical Omega(eps^3) rate of \
-    AlonBruckNaorNaorRoth1992). Exact generator-matrix entries are certified polynomial-time \
-    computable in poly(k, log(invEps), log N) via taShmaInvEpsBitExec_eq_generatorEntry and \
-    computableInPolyTime_taShmaInvEpsBitExec; as in TR17-041 Section 1.7 p. 9, no decoding \
+    AlonBruckNaorNaorRoth1992). Exact indexed generator-matrix entries are certified computable in \
+    poly(k, log(1/eps), log N) time (unary bitLen = k, binary invEps, sampleIdx, coordIdx) via \
+    taShmaInvEpsBitExec_eq_generatorEntry and computableInPolyTime_taShmaInvEpsBitExec. Both \
+    TR17-041 Definition 5 / Section 2.1 code-explicitness gaps remain open: no full \
+    generator-matrix enumerator outputting the entire generating matrix in poly(N) time is \
+    defined, and unary-k poly(k, log(1/eps), log N) entry evaluation does not prove binary-k \
+    poly(log k, log(1/eps)) full explicitness. As in TR17-041 Section 1.7 p. 9, no decoding \
     algorithm is formalized."
