@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
+import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -107,34 +109,200 @@ namespace CircuitFlip
 private def improves (p : CircuitFlipInstance × List Bool) (i : ℕ) : Bool :=
   decide (cost p.1 (flipInput p.2 i) < cost p.1 p.2)
 
-private def improve (p : CircuitFlipInstance × List Bool) : List Bool :=
+/-- Flip the first input bit whose flip strictly lowers the cost, or keep the input if there is
+no such bit. Indices are scanned in increasing order. -/
+def improve (p : CircuitFlipInstance × List Bool) : List Bool :=
   ((List.range p.1.inputWidth).find? (improves p)).elim p.2 (flipInput p.2)
 
-private theorem length_improve (p : CircuitFlipInstance × List Bool) :
+/-- The move preserves the input word's length. -/
+theorem length_improve (p : CircuitFlipInstance × List Bool) :
     (improve p).length = p.2.length := by
   unfold improve
   cases (List.range p.1.inputWidth).find? (improves p)
   · rfl
   · exact length_flipInput _ _
 
-private theorem eq_localOptRel :
-    CircuitFlip = localOptRel CircuitFlipInstance.inputWidth improve (fun p => cost p.1 p.2) := by
-  funext inst u
-  apply propext
-  simp only [CircuitFlip, localOptRel, improve]
-  apply and_congr_right
-  intro _
+/-- On the input cube, the move returns the same word at a local optimum and otherwise returns
+a single-bit flip of strictly lower cost. -/
+theorem improve_spec (inst : CircuitFlipInstance) (u : List Bool)
+    (hu : u.length = inst.inputWidth) :
+    (CircuitFlip inst u ∧ improve (inst, u) = u) ∨
+      ∃ i < inst.inputWidth, improve (inst, u) = flipInput u i ∧
+        cost inst (flipInput u i) < cost inst u := by
   cases h : (List.range inst.inputWidth).find? (improves (inst, u)) with
   | none =>
-    refine iff_of_true ?_ (le_refl _)
-    intro i hi
-    simpa only [improves, decide_eq_true_eq, not_lt] using
-      List.find?_eq_none.mp h i (List.mem_range.mpr hi)
+    refine Or.inl ⟨⟨hu, fun i hi => ?_⟩, ?_⟩
+    · simpa only [improves, decide_eq_true_eq, not_lt] using
+        List.find?_eq_none.mp h i (List.mem_range.mpr hi)
+    · rw [improve, h]
+      rfl
   | some i =>
     have hi := List.mem_range.mp (List.mem_of_find?_eq_some h)
     have hlt : cost inst (flipInput u i) < cost inst u := by
       simpa only [improves, decide_eq_true_eq] using List.find?_some h
+    refine Or.inr ⟨i, hi, ?_, hlt⟩
+    rw [improve, h]
+    rfl
+
+private theorem eq_localOptRel :
+    CircuitFlip = localOptRel CircuitFlipInstance.inputWidth improve (fun p => cost p.1 p.2) := by
+  funext inst u
+  apply propext
+  simp only [CircuitFlip, localOptRel]
+  apply and_congr_right
+  intro hu
+  rcases improve_spec inst u hu with ⟨hopt, heq⟩ | ⟨i, hi, heq, hlt⟩
+  · rw [heq]
+    exact iff_of_true hopt.2 (le_refl _)
+  · rw [heq]
     exact iff_of_false (fun hall => hlt.not_ge (hall i hi)) hlt.not_ge
+
+private theorem instanceCode_polyTime :
+    ComputableInPolyTime (fun inst => inst.circuit.code) encCircuitFlip encCode :=
+  (encCircuitFlip_circuit_polyTime id').of_enc_eq (fun _ => rfl)
+
+/-- Evaluating the native optimization cost of a runtime-supplied CircuitFlip circuit is
+polynomial time. -/
+theorem cost_polyTime :
+    ComputableInPolyTime (fun p : CircuitFlipInstance × List Bool => cost p.1 p.2)
+      (encProd encCircuitFlip encBits) encNat := by
+  have hc := instanceCode_polyTime
+  polytime [cost]
+
+/-- Scanning the single-bit neighbors for a strict improvement takes polynomial time. -/
+theorem improve_polyTime :
+    ComputableInPolyTime improve (encProd encCircuitFlip encBits) encBits := by
+  let encP := encProd encCircuitFlip encBits
+  have hcost := cost_polyTime
+  have hflip : ComputableInPolyTime
+      (fun p : (CircuitFlipInstance × List Bool) × ℕ => flipInput p.1.2 p.2)
+      (encProd encP encUnary) encBits := by
+    apply computableInPolyTime_flipInput <;> polytime
+  have htest : ComputableInPolyTime (fun p : (CircuitFlipInstance × List Bool) × ℕ =>
+      improves p.1 p.2) (encProd encP encUnary) encBool := by
+    polytime [improves]
+  polytime [improve]
+
+private def complementedMoveWord (p : CircuitFlipInstance × List Bool) : List Bool :=
+  (evalCircuitOutputs p.1.circuit.code p.2).map Bool.not ++ improve p
+
+private theorem length_costWord (inst : CircuitFlipInstance) (u : List Bool) :
+    (evalCircuitOutputs inst.circuit.code u).length = inst.outputWidth := by
+  simp only [evalCircuitOutputs, evalOutputs, List.length_map, Circuit.code, List.length_ofFn]
+
+private theorem complementedMoveWord_polyTime :
+    ComputableInPolyTime complementedMoveWord (encProd encCircuitFlip encBits) encBits := by
+  let encP := encProd encCircuitFlip encBits
+  have heval := computableInPolyTime_evalCircuitOutputs
+    (instanceCode_polyTime.comp (fst encCircuitFlip encBits)) (snd encCircuitFlip encBits)
+  exact bitsAppend (bitsMapWithInput (f := fun _ => Bool.not) heval
+    (bool_not.comp (snd encP encBool))) improve_polyTime
+
+private theorem length_complementedMoveWord (inst : CircuitFlipInstance) (u : List Bool) :
+    (complementedMoveWord (inst, u)).length = inst.outputWidth + u.length := by
+  simp only [complementedMoveWord, List.length_append, List.length_map,
+    length_costWord, length_improve]
+
+private theorem binaryValue_map_not_add (u : List Bool) :
+    binaryValue (u.map Bool.not) + binaryValue u + 1 = 2 ^ u.length := by
+  induction u with
+  | nil => rfl
+  | cons b u ih =>
+    rw [List.map_cons, binaryValue_cons, binaryValue_cons, List.length_cons, List.length_map,
+      pow_succ]
+    cases b <;> simp only [Bool.not_false, Bool.not_true, Bool.toNat_false, Bool.toNat_true,
+      zero_mul, one_mul, zero_add] <;> omega
+
+private def paddedComplementedMoveWord (scoreWidth : CircuitFlipInstance → ℕ)
+    (p : CircuitFlipInstance × List Bool) : List Bool :=
+  List.replicate (scoreWidth p.1 - p.1.outputWidth) true ++
+    complementedMoveWord (p.1, p.2.take p.1.inputWidth) ++ p.2.drop p.1.inputWidth
+
+private theorem paddedComplementedMoveWord_polyTime {scoreWidth : CircuitFlipInstance → ℕ}
+    (hs : ComputableInPolyTime scoreWidth encCircuitFlip encUnary) :
+    ComputableInPolyTime (paddedComplementedMoveWord scoreWidth)
+      (encProd encCircuitFlip encBits) encBits := by
+  have hi := fst encCircuitFlip encBits
+  have hu := snd encCircuitFlip encBits
+  have hn := encCircuitFlip_inputWidth_polyTime hi
+  have hm := encCircuitFlip_outputWidth_polyTime hi
+  have hpad := (bitsReplicate true).comp (unary_sub' (hs.comp hi) hm)
+  have hbody := complementedMoveWord_polyTime.comp (hi.prod (bitsTakeWithInput hu hn))
+  exact bitsAppend (bitsAppend hpad hbody) (bitsDropWithInput hu hn)
+
+private theorem paddedScore_value (inst : CircuitFlipInstance) (u : List Bool) (scoreWidth : ℕ)
+    (hs : inst.outputWidth ≤ scoreWidth) :
+    binaryValue (List.replicate (scoreWidth - inst.outputWidth) true ++
+        (evalCircuitOutputs inst.circuit.code u).map Bool.not) + cost inst u + 1 =
+      2 ^ scoreWidth := by
+  let w := evalCircuitOutputs inst.circuit.code u
+  let padding := List.replicate (scoreWidth - inst.outputWidth) false
+  have hnot : padding.map Bool.not = List.replicate (scoreWidth - inst.outputWidth) true := by
+    simp only [padding, List.map_replicate, Bool.not_false]
+  have hlen : (padding ++ w).length = scoreWidth := by
+    simp only [padding, List.length_append, List.length_replicate, w, length_costWord]
+    omega
+  have h := binaryValue_map_not_add (padding ++ w)
+  rw [List.map_append, hnot, hlen] at h
+  simpa only [padding, binaryValue_replicate_false_append, w, cost] using h
+
+/-- Compile a maximization score followed by the move on the native prefix. The score width must
+fit the native output, and input bits beyond the native width are copied unchanged. The prefix
+is a native candidate when the supplied input width is at least the native input width. -/
+theorem exists_uniformPaddedComplementedMove
+    {inputWidth scoreWidth : CircuitFlipInstance → ℕ}
+    (hn : ComputableInPolyTime inputWidth encCircuitFlip encUnary)
+    (hs : ComputableInPolyTime scoreWidth encCircuitFlip encUnary)
+    (hscore : ∀ inst, inst.outputWidth ≤ scoreWidth inst) :
+    ∃ circuits : (inst : CircuitFlipInstance) →
+        Circuit signature (inputWidth inst) (scoreWidth inst + inputWidth inst),
+      ComputableInPolyTime (fun inst => (circuits inst).code) encCircuitFlip encCode ∧
+      ∀ inst u, u.length = inputWidth inst →
+        let result := evalCircuitOutputs (circuits inst).code u
+        result.drop (scoreWidth inst) =
+          improve (inst, u.take inst.inputWidth) ++ u.drop inst.inputWidth ∧
+        binaryValue (result.take (scoreWidth inst)) + cost inst (u.take inst.inputWidth) + 1 =
+          2 ^ scoreWidth inst := by
+  have hlen (inst : CircuitFlipInstance) (u : List Bool) (hu : u.length = inputWidth inst) :
+      (paddedComplementedMoveWord scoreWidth (inst, u)).length =
+        scoreWidth inst + inputWidth inst := by
+    simp only [paddedComplementedMoveWord, List.length_append, List.length_replicate,
+      length_complementedMoveWord, List.length_take, List.length_drop, hu]
+    have := hscore inst
+    omega
+  obtain ⟨circuits, _, hcode, _, heval⟩ := CircuitValue.exists_uniformCircuitFamily_exact
+    hn (unary_add' hs hn) (paddedComplementedMoveWord_polyTime hs) hlen
+  refine ⟨circuits, hcode, fun inst u hu => ?_⟩
+  dsimp only
+  rw [heval inst u hu]
+  let head := List.replicate (scoreWidth inst - inst.outputWidth) true ++
+    (evalCircuitOutputs inst.circuit.code (u.take inst.inputWidth)).map Bool.not
+  let move := improve (inst, u.take inst.inputWidth) ++ u.drop inst.inputWidth
+  have hword : paddedComplementedMoveWord scoreWidth (inst, u) = head ++ move := by
+    simp only [paddedComplementedMoveWord, complementedMoveWord, head, move, List.append_assoc]
+  have hhead : head.length = scoreWidth inst := by
+    simp only [head, List.length_append, List.length_replicate, List.length_map, length_costWord]
+    have := hscore inst
+    omega
+  rw [hword, List.drop_left' hhead, List.take_left' hhead]
+  exact ⟨rfl, paddedScore_value inst _ _ (hscore inst)⟩
+
+/-- A padded move is stationary exactly when its original prefix solves CircuitFlip. -/
+theorem paddedMove_fixed_iff (inst : CircuitFlipInstance) (u : List Bool)
+    (hu : inst.inputWidth ≤ u.length) :
+    improve (inst, u.take inst.inputWidth) ++ u.drop inst.inputWidth = u ↔
+      CircuitFlip inst (u.take inst.inputWidth) := by
+  let v := u.take inst.inputWidth
+  have hv : v.length = inst.inputWidth := by
+    rw [List.length_take, Nat.min_eq_left hu]
+  have hm : (improve (inst, v)).length = inst.inputWidth := (length_improve _).trans hv
+  rcases improve_spec inst v hv with ⟨hopt, heq⟩ | ⟨i, hi, heq, hlt⟩
+  · exact iff_of_true (by rw [heq]; exact List.take_append_drop _ _) hopt
+  · refine iff_of_false (fun h => ?_) (fun h => hlt.not_ge (h.2 i hi))
+    have hmove := congrArg (List.take inst.inputWidth) h
+    rw [List.take_left' hm] at hmove
+    rw [← heq, hmove] at hlt
+    exact (lt_irrefl _) hlt
 
 end CircuitFlip
 
@@ -144,23 +312,9 @@ strictly improving input, or the original input if none exists, gives the `PLS` 
 theorem CircuitFlip_mem_PLS : CircuitFlip ∈ PLS encCircuitFlip := by
   have hw : ComputableInPolyTime CircuitFlipInstance.inputWidth encCircuitFlip encUnary := by
     polytime
-  have hc : ComputableInPolyTime (fun inst => inst.circuit.code) encCircuitFlip encCode :=
-    (encCircuitFlip_circuit_polyTime id').of_enc_eq (fun _ => rfl)
-  have hcost : ComputableInPolyTime (fun p : CircuitFlipInstance × List Bool => cost p.1 p.2)
-      (encProd encCircuitFlip encBits) encNat := by
-    polytime [cost]
-  have himprove : ComputableInPolyTime improve (encProd encCircuitFlip encBits) encBits := by
-    let encP := encProd encCircuitFlip encBits
-    have hflip : ComputableInPolyTime
-        (fun p : (CircuitFlipInstance × List Bool) × ℕ => flipInput p.1.2 p.2)
-        (encProd encP encUnary) encBits := by
-      apply computableInPolyTime_flipInput <;> polytime
-    have htest : ComputableInPolyTime (fun p : (CircuitFlipInstance × List Bool) × ℕ =>
-        improves p.1 p.2) (encProd encP encUnary) encBool := by
-      polytime [improves]
-    polytime [improve]
   rw [eq_localOptRel]
-  exact localOptRel_mem_PLS hw himprove hcost (fun a u hu => (length_improve (a, u)).trans hu)
+  exact localOptRel_mem_PLS hw improve_polyTime cost_polyTime
+    (fun a u hu => (length_improve (a, u)).trans hu)
 
 namespace CircuitFlip
 

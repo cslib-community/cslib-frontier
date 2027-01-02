@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.CircuitFlip
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.CircuitFlip.NOR
 import CslibFrontier.Computability.Circuit.Boolean.Formula
 import CslibFrontier.Tactic.PolyTime
 
@@ -117,6 +117,45 @@ example : CircuitFlip emptyCircuit [] := by
   refine ⟨rfl, fun i hi => ?_⟩
   change i < 0 at hi
   omega
+
+-- With zero native inputs and score bits, compilation still reads each dummy input once.
+example :
+    ∃ (rows : List (ℕ × ℕ)) (k : ℕ) (p : Program Boolean.FixedPortNOR.signature 4 k)
+      (taps : List (Fin k)),
+      p.code = rows.map (fun r => ((), [r.1, r.2])) ∧
+      rows.flatMap (fun r => [r.1, r.2].filter (· < 2)) = [0, 1] ∧
+      taps.map (p.eval Boolean.FixedPortNOR.interpretation
+        (Boolean.FixedPortNOR.pin (fun i : Fin 2 => i == 1))) = [false, true, false, true] := by
+  have hn := ComputableInPolyTime.unary_add'
+    (encCircuitFlip_inputWidth_polyTime ComputableInPolyTime.id') (.const 2)
+  have hs := encCircuitFlip_outputWidth_polyTime ComputableInPolyTime.id'
+  obtain ⟨code, _, hnet⟩ := CircuitFlip.exists_uniformNOR hn hs (fun _ => le_rfl)
+  obtain ⟨_, k, p, taps, hcode, _, hreads, _, hsem⟩ := hnet emptyCircuit
+  obtain ⟨score, hlen, _, heval⟩ := hsem (fun i => i == 1)
+  have hscore : score = [] := List.length_eq_zero_iff.mp hlen
+  have hmove : CircuitFlip.improve (emptyCircuit, []) = [] :=
+    List.length_eq_zero_iff.mp (CircuitFlip.length_improve _)
+  have hraw := (Boolean.FixedPortNOR.primaryReads_eq_code p).symm
+  rw [hcode, hreads, List.flatMap_map] at hraw
+  refine ⟨(code emptyCircuit).1, k, p, taps, hcode, hraw, ?_⟩
+  change taps.map (p.eval Boolean.FixedPortNOR.interpretation
+    (Boolean.FixedPortNOR.pin (fun i : Fin 2 => i == 1))) =
+      score.reverse ++ (score.map Bool.not).reverse ++
+        (CircuitFlip.improve (emptyCircuit, []) ++ [false, true]) ++
+        (CircuitFlip.improve (emptyCircuit, []) ++ [false, true]) at heval
+  rw [hscore, hmove] at heval
+  exact heval
+
+private def oneBitCircuit : CircuitFlipInstance := ⟨1, 1, Circuit.wiring signature id⟩
+
+-- A padded input with a cheaper original neighbor cannot be a fixed point.
+example :
+    CircuitFlip.improve (oneBitCircuit, [true]) ++
+      ([true, true] : List Bool).drop oneBitCircuit.inputWidth ≠ [true, true] := by
+  intro h
+  have hopt := (CircuitFlip.paddedMove_fixed_iff oneBitCircuit [true, true] (by decide)).mp h
+  exact (by decide : ¬ CircuitFlip.cost oneBitCircuit [true] ≤
+    CircuitFlip.cost oneBitCircuit (CircuitFlip.flipInput [true] 0)) (hopt.2 0 (by decide))
 
 end CircuitFlip
 
