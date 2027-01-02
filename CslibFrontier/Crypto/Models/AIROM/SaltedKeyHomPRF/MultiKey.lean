@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.DDH
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.MultiKeyLazyAux
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -46,6 +47,7 @@ adversary efficiency class or reduction efficiency certificate (tracked in `#259
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
 open Cslib.Crypto Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
 
 section MultiKey
 
@@ -141,135 +143,36 @@ public theorem isQueryBounded_mkToSingleLazy
       (Nat.add_le_add (Nat.mul_le_mul_right T (Nat.succ_le_succ (Nat.min_le_left m rem)))
         (Nat.min_le_left m rem))
 
-private def overlayAt [DecidableEq X] (j : ℕ) (fv : X → G)
-    (tbl : List ((Fin nKeys × X) × G)) (f : Fin nKeys × X → G) (i : Fin nKeys) (x : X) : G :=
-  if i.val = j then fv x else (tbl.lookup (i, x)).getD (f (i, x))
+private noncomputable def singleLoop [NeZero q] [DecidableEq X] [Fintype G]
+    [Nonempty G] [SMul (ZMod q) G] (m j : ℕ) (isReal : Bool) (a : Salt)
+    (kv : ZMod q) (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
+    ℕ → Option (MkLazyState nKeys q X G State × G) → ProbOracleComp (fun _ : Salt × X => G) Bool :=
+  if isReal then saltedKhPrfRealLoop a kv (mkToSingleLazy m j B)
+  else saltedKhPrfTableLoop a fv (mkToSingleLazy m j B)
 
-private theorem overlayAt_cons_of_none [DecidableEq X] {j : ℕ} (fv : X → G)
-    (tbl : List ((Fin nKeys × X) × G)) (f : Fin nKeys × X → G)
-    {i : Fin nKeys} {x : X} (y : G) (hnone : tbl.lookup (i, x) = none) :
-    overlayAt j fv (((i, x), y) :: tbl) f = overlayAt j fv tbl (Function.update f (i, x) y) := by
-  funext i' x'
-  by_cases heq : (i', x') = (i, x)
-  · obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-    simp [overlayAt, hnone]
-  · have hbeq : ((i', x') == (i, x)) = false := beq_false_of_ne heq
-    simp [overlayAt, List.lookup_cons, hbeq, Function.update_of_ne heq]
+private noncomputable def singleCont [NeZero q] [DecidableEq X] [Fintype G]
+    [Nonempty G] [SMul (ZMod q) G] (m j : ℕ) (isReal : Bool) (a : Salt)
+    (kv : ZMod q) (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State)
+    (rem' : ℕ) (x : X) (st' : MkLazyState nKeys q X G State) :
+    ProbOracleComp (fun _ : Salt × X => G) Bool :=
+  if isReal then do
+    let h ← ProbOracleComp.query (a, x)
+    saltedKhPrfRealLoop a kv (mkToSingleLazy m j B) rem' (some (st', kv • h))
+  else saltedKhPrfTableLoop a fv (mkToSingleLazy m j B) rem' (some (st', fv x))
 
-private theorem uniform_bind_update {ι α ε : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] (i : ι) (F : (ι → α) → α → PMF ε) :
-    ((PMF.uniformOfFintype (ι → α)).bind fun k => F k (k i)) =
-    ((PMF.uniformOfFintype (ι → α)).bind fun k =>
-      (PMF.uniformOfFintype α).bind fun v => F (Function.update k i v) v) := by
-  let swap : (ι → α) × α → (ι → α) × α := fun (k, v) => (Function.update k i v, k i)
-  have hinv : Function.Involutive swap := fun ⟨k, v⟩ =>
-    Prod.ext (funext fun j => by by_cases hj : j = i <;> simp [swap, hj]) (by simp [swap])
-  have hconst : ((PMF.uniformOfFintype (ι → α)).bind fun k => F k (k i)) =
-      (PMF.uniformOfFintype (ι → α)).bind fun k =>
-        (PMF.uniformOfFintype α).bind fun _ => F k (k i) :=
-    congrArg (PMF.bind _) (funext fun _ => (PMF.bind_const _ _).symm)
-  have hlhs : ((PMF.uniformOfFintype (ι → α)).bind fun k =>
-      (PMF.uniformOfFintype α).bind fun _ => F k (k i)) =
-      (PMF.uniformOfFintype ((ι → α) × α)).bind fun p => F p.1 (p.1 i) := by
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp_rw [PMF.bind_map, Function.comp_def]
-  rw [hconst, hlhs, ← Probability.PMF.uniformOfFintype_bind_equiv hinv.toPerm
-      (fun p : (ι → α) × α => F p.1 (p.1 i)),
-    ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp_rw [PMF.bind_map, Function.comp_def]
-  exact congrArg (PMF.bind _) (funext fun k => congrArg (PMF.bind _) (funext fun v => by
-    change F (Function.update k i v) (Function.update k i v i) = F (Function.update k i v) v
-    rw [Function.update_self]))
-
-private theorem eval_mkLazyStep_eq_hybrid
-    [NeZero q] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
-    (m j : ℕ) (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
-    (kAdv kHyb : Fin nKeys → ZMod q) (hk : ∀ i : Fin nKeys, j < i.val → kAdv i = kHyb i)
-    (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State) (rem' : ℕ)
-    (ihLoop : ∀ r'', r'' ≤ rem' → ∀ tbl s'',
-      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun _f =>
-        ProbComp.eval ((if isReal then
-          saltedKhPrfRealLoop a (kHyb ⟨j, hj⟩) (mkToSingleLazy m j B) rem'
-            (some ((r'', s''.1, kAdv, tbl), s''.2))
-        else
-          saltedKhPrfTableLoop a fv (mkToSingleLazy m j B) rem'
-            (some ((r'', s''.1, kAdv, tbl), s''.2))).run fun p => pure (H p))) =
-      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
-        ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a kHyb
-          (overlayAt j fv tbl f) B r'' (some s'')).run fun p => pure (H p)))) :
-    ∀ (r' : ℕ), r' ≤ rem' + 1 → ∀ (tbl : List ((Fin nKeys × X) × G)) (s' : Option (State × G)),
-      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun _f =>
-        ProbComp.eval ((do
-          match ← mkToSingleLazyStep j kAdv tbl B a r' s' with
-          | .guess b => pure b
-          | .eval x st' =>
-            if isReal then do
-              let h ← ProbOracleComp.query (a, x)
-              saltedKhPrfRealLoop a (kHyb ⟨j, hj⟩) (mkToSingleLazy m j B) rem'
-                (some (st', kHyb ⟨j, hj⟩ • h))
-            else
-              saltedKhPrfTableLoop a fv (mkToSingleLazy m j B) rem' (some (st', fv x))).run
-          fun p => pure (H p))) =
-      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
-        ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a kHyb
-          (overlayAt j fv tbl f) B r' s').run fun p => pure (H p))) := by
-  intro r'
-  induction r' with
-  | zero =>
-    intro _ tbl s'
-    refine congrArg (PMF.bind _) (funext fun f => ?_)
-    simp only [mkToSingleLazyStep, saltedKhPrfMkHybridLoop, bind_assoc, run_bind,
-      ProbComp.eval_bind]
-    exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
-  | succ r'' ih =>
-    intro hrr tbl s'
-    simp only [mkToSingleLazyStep, saltedKhPrfMkHybridLoop, bind_assoc, run_bind,
-      ProbComp.eval_bind]
-    rw [PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys × X → G)),
-      PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys × X → G))]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp with
-    | guess _ => simp [run_pure, PMF.bind_const]
-    | eval i x s'' =>
-      by_cases hlt : i.val < j
-      · have hlt' : i.val < if isReal then j else j + 1 := by
-          cases isReal <;> simp [hlt, Nat.lt_succ_of_lt hlt]
-        have hne_j : i.val ≠ j := Nat.ne_of_lt hlt
-        simp only [hlt, hlt', ↓reduceIte]
-        cases hlu : tbl.lookup (i, x) with
-        | some y =>
-          simp only [overlayAt, hne_j, ↓reduceIte, hlu, Option.getD_some]
-          simpa only [bind_assoc, run_bind, ProbComp.eval_bind] using
-            ih (by omega) tbl (some (s'', y))
-        | none =>
-          simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-          rw [PMF.bind_bind, PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys × X → G))]
-          have hih_y (y : G) :=
-            ih (by omega) (((i, x), y) :: tbl) (some (s'', y))
-          simp only [run_bind, ProbComp.eval_bind] at hih_y
-          refine (congrArg (PMF.bind _) (funext fun y => hih_y y)).trans ?_
-          rw [PMF.bind_comm (PMF.uniformOfFintype G)]
-          simp_rw [overlayAt_cons_of_none fv tbl _ _ hlu]
-          rw [← uniform_bind_update (i, x) fun f y =>
-            ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a kHyb
-              (overlayAt j fv tbl f) B r'' (some (s'', y))).run fun p => pure (H p))]
-          exact congrArg (PMF.bind _) (funext fun f => by simp [overlayAt, hne_j, hlu])
-      · by_cases heq : i.val = j
-        · have hfin : i = ⟨j, hj⟩ := Fin.ext heq
-          subst hfin
-          cases isReal
-          · simpa only [Bool.false_eq_true, ↓reduceIte, hlt, Nat.lt_succ_self, pure_bind,
-              overlayAt, run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure,
-              PMF.pure_bind] using ihLoop r'' (by omega) tbl (s'', fv x)
-          · simpa only [↓reduceIte, hlt, pure_bind, run_bind, run_query, run_pure,
-              ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
-              ihLoop r'' (by omega) tbl (s'', kHyb ⟨j, hj⟩ • H (a, x))
-        · have hnot' : ¬ i.val < if isReal then j else j + 1 := by
-            cases isReal <;> simp <;> omega
-          simp only [hlt, heq, hnot', ↓reduceIte, run_bind, ProbComp.eval_bind,
-            run_query, ProbComp.eval_pure, PMF.pure_bind, hk i (by omega)]
-          simpa only [bind_assoc, run_bind, ProbComp.eval_bind] using
-            ih (by omega) tbl (some (s'', kHyb i • H (a, x)))
+private theorem singleLoop_succ [NeZero q] [DecidableEq X] [Fintype G]
+    [Nonempty G] [SMul (ZMod q) G] (m j : ℕ) (isReal : Bool) (a : Salt)
+    (kv : ZMod q) (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State)
+    (rem' : ℕ) (st : Option (MkLazyState nKeys q X G State × G)) :
+    singleLoop m j isReal a kv fv B (rem' + 1) st =
+      mkToSingleLazy m j B (a, st) >>= fun
+        | .guess b => pure b
+        | .eval x st' => singleCont m j isReal a kv fv B rem' x st' := by
+  cases isReal <;>
+    simp only [singleLoop, singleCont, Bool.false_eq_true, ↓reduceIte,
+      saltedKhPrfTableLoop, saltedKhPrfRealLoop] <;>
+    exact congrArg (mkToSingleLazy m j B (a, st) >>= ·)
+      (funext fun resp => by cases resp <;> rfl)
 
 private theorem eval_mkLazyLoop_eq_hybrid
     [NeZero q] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
@@ -278,132 +181,46 @@ private theorem eval_mkLazyLoop_eq_hybrid
     (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
     ∀ (rem r : ℕ), r ≤ rem → rem ≤ m → ∀ (tbl : List ((Fin nKeys × X) × G)) (p : State × G),
       ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun _f =>
-        ProbComp.eval ((if isReal then
-          saltedKhPrfRealLoop a (kHyb ⟨j, hj⟩) (mkToSingleLazy m j B) rem
-            (some ((r, p.1, kAdv, tbl), p.2))
-        else
-          saltedKhPrfTableLoop a fv (mkToSingleLazy m j B) rem
-            (some ((r, p.1, kAdv, tbl), p.2))).run fun p => pure (H p))) =
+        ProbComp.eval ((singleLoop m j isReal a (kHyb ⟨j, hj⟩) fv B rem
+          (some ((r, p.1, kAdv, tbl), p.2))).run fun q' => pure (H q'))) =
       ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
         ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a kHyb
-          (overlayAt j fv tbl f) B r (some p)).run fun p => pure (H p)))
+          (overlayAt j fv tbl f) B r (some p)).run fun q' => pure (H q')))
   | 0, r, hr, _, tbl, p => by
     obtain rfl : r = 0 := by omega
     refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    cases isReal
-    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop, saltedKhPrfMkHybridLoop,
-        mkToSingleLazy, mkToSingleLazyStep, Nat.min_zero, bind_assoc, run_bind, ProbComp.eval_bind]
-      exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
-    · simp only [↓reduceIte, saltedKhPrfRealLoop, saltedKhPrfMkHybridLoop,
-        mkToSingleLazy, mkToSingleLazyStep, Nat.min_zero, bind_assoc, run_bind, ProbComp.eval_bind]
+    cases isReal <;>
+      simp only [singleLoop, Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop,
+        saltedKhPrfRealLoop, saltedKhPrfMkHybridLoop, mkToSingleLazy, mkToSingleLazyStep,
+        Nat.min_zero, bind_assoc, run_bind, ProbComp.eval_bind] <;>
       exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
   | rem' + 1, r, hr, hrem, tbl, p => by
-    have hstep := eval_mkLazyStep_eq_hybrid m j hj isReal a H kAdv kHyb hk fv B rem'
-      (fun r'' hr'' tbl' s'' =>
-        eval_mkLazyLoop_eq_hybrid m j hj isReal a H kAdv kHyb hk fv B rem' r'' hr''
-          (by omega) tbl' s'')
+    have hstep := eval_lazyStep_eq_hybrid j hj isReal a H kAdv kHyb hk fv B
+      (fun tbl' => mkToSingleLazyStep j kAdv tbl' B a)
+      (fun _ _ => rfl) (fun _ _ _ => rfl)
+      (singleCont m j isReal a (kHyb ⟨j, hj⟩) fv B rem')
+      (fun r'' hr'' tbl' s'' x => by
+        cases isReal
+        · simpa only [singleCont, singleLoop, Bool.false_eq_true, ↓reduceIte] using
+            eval_mkLazyLoop_eq_hybrid m j hj false a H kAdv kHyb hk fv B rem' r'' hr''
+              (by omega) tbl' (s'', fv x)
+        · simpa only [singleCont, singleLoop, ↓reduceIte, run_bind, run_query,
+            ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+            eval_mkLazyLoop_eq_hybrid m j hj true a H kAdv kHyb hk fv B rem' r'' hr''
+              (by omega) tbl' (s'', kHyb ⟨j, hj⟩ • H (a, x)))
       r hr tbl (some p)
     refine Eq.trans ?_ hstep
     refine congrArg (PMF.bind _) (funext fun _ => ?_)
-    cases isReal
-    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop, mkToSingleLazy,
-        Nat.min_eq_right (le_trans hr hrem)]
-      exact congrArg (fun fn => ProbComp.eval
-        ((mkToSingleLazyStep j kAdv tbl B a r (some p) >>= fn).run fun q => pure (H q)))
-        (funext fun resp => by cases resp <;> rfl)
-    · simp only [↓reduceIte, saltedKhPrfRealLoop, mkToSingleLazy,
-        Nat.min_eq_right (le_trans hr hrem)]
-      exact congrArg (fun fn => ProbComp.eval
-        ((mkToSingleLazyStep j kAdv tbl B a r (some p) >>= fn).run fun q => pure (H q)))
-        (funext fun resp => by cases resp <;> rfl)
-
-private theorem mkHybridLoop_congr_ends [SMul (ZMod q) G]
-    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (a : Salt) :
-    (∀ (k : Fin nKeys → ZMod q) (f₁ f₂ : Fin nKeys → X → G) r st,
-      saltedKhPrfMkHybridLoop 0 a k f₁ B r st = saltedKhPrfMkHybridLoop 0 a k f₂ B r st) ∧
-    (∀ (k₁ k₂ : Fin nKeys → ZMod q) (f : Fin nKeys → X → G) r st,
-      saltedKhPrfMkHybridLoop nKeys a k₁ f B r st =
-      saltedKhPrfMkHybridLoop nKeys a k₂ f B r st) := by
-  refine ⟨fun k f₁ f₂ r => ?_, fun k₁ k₂ f r => ?_⟩
-  · induction r with
-    | zero =>
-      intro _
-      rfl
-    | succ r' ih =>
-      intro st
-      simp only [saltedKhPrfMkHybridLoop, Nat.not_lt_zero, ↓reduceIte]
-      refine congrArg (B (a, st) >>= ·) (funext fun resp => ?_)
-      cases resp with
-      | guess _ => rfl
-      | eval i x s' => exact congrArg (ProbOracleComp.query (a, x) >>= ·) (funext fun _ => ih _)
-  · induction r with
-    | zero =>
-      intro _
-      rfl
-    | succ r' ih =>
-      intro st
-      simp only [saltedKhPrfMkHybridLoop]
-      refine congrArg (B (a, st) >>= ·) (funext fun resp => ?_)
-      cases resp with
-      | guess _ => rfl
-      | eval i x s' =>
-        simp only [i.isLt, ↓reduceIte]
-        exact ih _
-
-private theorem uniform_overlayAt_empty [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
-    {j : ℕ} (hj : j < nKeys) (F : (Fin nKeys → X → G) → PMF Bool) :
-    ((PMF.uniformOfFintype (X → G)).bind fun fv =>
-      (PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
-        F (overlayAt j fv [] f)) =
-    (PMF.uniformOfFintype (Fin nKeys → X → G)).bind F := by
-  let e : (Fin nKeys × X → G) ≃ (Fin nKeys → X → G) := Equiv.curry (Fin nKeys) X G
-  rw [PMF.bind_comm]
-  calc _ = (PMF.uniformOfFintype (Fin nKeys → X → G)).bind fun f =>
-          (PMF.uniformOfFintype (X → G)).bind fun fv =>
-            F (Function.update f ⟨j, hj⟩ fv) := by
-        rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
-        refine congrArg (PMF.bind _) (funext fun f =>
-          congrArg (PMF.bind _) (funext fun fv => congrArg F ?_))
-        funext i x
-        by_cases heq : i.val = j
-        · have hfin : i = ⟨j, hj⟩ := Fin.ext heq
-          subst hfin
-          simp [overlayAt, e]
-        · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
-          simp [overlayAt, heq, Function.update_of_ne hne, e]
-    _ = _ := (uniform_bind_update ⟨j, hj⟩ fun f _ => F f).symm
-
-private theorem swap2_to_outer {α β γ δ ε : Type}
-    (μ₁ : PMF α) (μ₂ : PMF β) (μ₃ : PMF γ) (μ₄ : PMF δ) (F : α → β → γ → δ → PMF ε) :
-    (μ₁.bind fun a => μ₂.bind fun b => μ₃.bind fun c => μ₄.bind fun d => F a b c d) =
-    (μ₃.bind fun c => μ₄.bind fun d => μ₁.bind fun a => μ₂.bind fun b => F a b c d) := by
-  calc (μ₁.bind fun a => μ₂.bind fun b => μ₃.bind fun c => μ₄.bind fun d => F a b c d)
-      = μ₁.bind fun a => μ₃.bind fun c => μ₂.bind fun b => μ₄.bind fun d => F a b c d :=
-        congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
-    _ = μ₃.bind fun c => μ₁.bind fun a => μ₂.bind fun b => μ₄.bind fun d => F a b c d :=
-        PMF.bind_comm _ _ _
-    _ = μ₃.bind fun c => μ₁.bind fun a => μ₄.bind fun d => μ₂.bind fun b => F a b c d :=
-        congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
-          PMF.bind_comm _ _ _))
-    _ = _ := congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _)
-
-private noncomputable def mkHyb [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Nonempty Salt]
-    [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
-    {P : ℕ} (O : BitFixingOracle (Salt × X) G P) (m : ℕ)
-    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (j : ℕ) : Game :=
-  (PMF.uniformOfFintype (Fin nKeys → ZMod q)).bind fun k =>
-    (PMF.uniformOfFintype (Fin nKeys → X → G)).bind fun f =>
-      O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        ProbComp.eval ((saltedKhPrfMkHybridLoop j a k f B m none).run fun p => pure (H p))
+    simp only [singleLoop_succ, mkToSingleLazy, Nat.min_eq_right (le_trans hr hrem), Prod.mk.eta]
+    exact congrArg (fun fn => ProbComp.eval
+      ((mkToSingleLazyStep j kAdv tbl B a r (some p) >>= fn).run fun q' => pure (H q')))
+      (funext fun resp => by cases resp <;> rfl)
 
 private theorem eval_mkLazy_start_eq [NeZero q] [SMul (ZMod q) G]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
     {m j : ℕ} (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
     (kv : ZMod q) (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State) :
-    ProbComp.eval ((if isReal then
-      saltedKhPrfRealLoop a kv (mkToSingleLazy (q := q) m j B) m none
-    else
-      saltedKhPrfTableLoop a fv (mkToSingleLazy (q := q) m j B) m none).run fun p => pure (H p)) =
+    ProbComp.eval ((singleLoop m j isReal a kv fv B m none).run fun p => pure (H p)) =
     (PMF.uniformOfFintype (Fin nKeys → ZMod q)).bind fun kAdv =>
       (PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
         ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a
@@ -416,90 +233,51 @@ private theorem eval_mkLazy_start_eq [NeZero q] [SMul (ZMod q) G]
     (Function.update_of_ne (fun h => Nat.ne_of_gt hi (congrArg Fin.val h)) kv kAdv).symm
   cases m with
   | zero =>
-    cases isReal
-    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop,
-        saltedKhPrfMkHybridLoop, mkToSingleLazy, mkToSingleLazyStep, run_bind, run_sample,
-        bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
-      exact congrArg (PMF.bind _) (funext fun _ =>
-        (PMF.bind_const _ _).symm.trans (congrArg (PMF.bind _) (funext fun _ =>
-          congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure]))))
-    · simp only [↓reduceIte, saltedKhPrfRealLoop,
-        saltedKhPrfMkHybridLoop, mkToSingleLazy, mkToSingleLazyStep, run_bind, run_sample,
-        bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform]
+    cases isReal <;>
+      simp only [singleLoop, Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop,
+        saltedKhPrfRealLoop, saltedKhPrfMkHybridLoop, mkToSingleLazy, mkToSingleLazyStep,
+        run_bind, run_sample, bind_assoc, ProbComp.eval_bind, ProbComp.eval_uniform] <;>
       exact congrArg (PMF.bind _) (funext fun _ =>
         (PMF.bind_const _ _).symm.trans (congrArg (PMF.bind _) (funext fun _ =>
           congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure]))))
   | succ m' =>
     have hstep (kAdv : Fin nKeys → ZMod q) := by
-      have h := eval_mkLazyStep_eq_hybrid (m' + 1) j hj isReal a H kAdv
-        (Function.update kAdv ⟨j, hj⟩ kv) (hk_ag kAdv) fv B m'
-        (fun r'' hr'' tbl' s'' =>
-          eval_mkLazyLoop_eq_hybrid (m' + 1) j hj isReal a H kAdv
-            (Function.update kAdv ⟨j, hj⟩ kv) (hk_ag kAdv) fv B m' r'' hr''
-            (Nat.le_succ m') tbl' s'')
+      have h := eval_lazyStep_eq_hybrid j hj isReal a H kAdv (Function.update kAdv ⟨j, hj⟩ kv)
+        (hk_ag kAdv) fv B (fun tbl' => mkToSingleLazyStep j kAdv tbl' B a)
+        (fun _ _ => rfl) (fun _ _ _ => rfl)
+        (singleCont (m' + 1) j isReal a (Function.update kAdv ⟨j, hj⟩ kv ⟨j, hj⟩) fv B m')
+        (fun r'' hr'' tbl' s'' x => by
+          cases isReal
+          · simpa only [singleCont, singleLoop, Bool.false_eq_true, ↓reduceIte] using
+              eval_mkLazyLoop_eq_hybrid (m' + 1) j hj false a H kAdv
+                (Function.update kAdv ⟨j, hj⟩ kv) (hk_ag kAdv) fv B m' r'' hr''
+                (Nat.le_succ m') tbl' (s'', fv x)
+          · simpa only [singleCont, singleLoop, ↓reduceIte, run_bind, run_query,
+              ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] using
+              eval_mkLazyLoop_eq_hybrid (m' + 1) j hj true a H kAdv
+                (Function.update kAdv ⟨j, hj⟩ kv) (hk_ag kAdv) fv B m' r'' hr''
+                (Nat.le_succ m') tbl'
+                (s'', Function.update kAdv ⟨j, hj⟩ kv ⟨j, hj⟩ • H (a, x)))
         (m' + 1) le_rfl [] none
       simpa only [hk_eq kAdv] using h
-    cases isReal
-    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop,
-        mkToSingleLazy, run_bind, run_sample, bind_assoc, ProbComp.eval_bind,
-        ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun kAdv => Eq.trans ?_ (hstep kAdv))
-      refine (PMF.bind_const (PMF.uniformOfFintype (Fin nKeys × X → G)) _).symm.trans ?_
-      exact congrArg (PMF.bind _) (funext fun _ => by
-        simp only [Bool.false_eq_true, ↓reduceIte, run_bind, ProbComp.eval_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> rfl))
-    · simp only [↓reduceIte, saltedKhPrfRealLoop,
-        mkToSingleLazy, run_bind, run_sample, bind_assoc, ProbComp.eval_bind,
-        ProbComp.eval_uniform]
-      refine congrArg (PMF.bind _) (funext fun kAdv => Eq.trans ?_ (hstep kAdv))
-      refine (PMF.bind_const (PMF.uniformOfFintype (Fin nKeys × X → G)) _).symm.trans ?_
-      exact congrArg (PMF.bind _) (funext fun _ => by
-        simp only [↓reduceIte, run_bind, ProbComp.eval_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> rfl))
+    rw [singleLoop_succ]
+    simp only [mkToSingleLazy, bind_assoc, run_bind, run_sample, ProbComp.eval_bind,
+      ProbComp.eval_uniform]
+    refine congrArg (PMF.bind _) (funext fun kAdv =>
+      (PMF.bind_const (PMF.uniformOfFintype (Fin nKeys × X → G)) _).symm.trans
+        (Eq.trans ?_ (hstep kAdv)))
+    refine congrArg (PMF.bind _) (funext fun _ => ?_)
+    simp only [run_bind, ProbComp.eval_bind]
+    exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> rfl)
 
-private theorem mkHybridLoop_congr_k_at [SMul (ZMod q) G]
-    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (a : Salt) {j : ℕ} (hj : j < nKeys)
-    (k : Fin nKeys → ZMod q) (kv : ZMod q) (f : Fin nKeys → X → G) :
-    ∀ (r : ℕ) (st : Option (State × G)),
-      saltedKhPrfMkHybridLoop (j + 1) a (Function.update k ⟨j, hj⟩ kv) f B r st =
-      saltedKhPrfMkHybridLoop (j + 1) a k f B r st
-  | 0, _ => rfl
-  | r' + 1, st => by
-    simp only [saltedKhPrfMkHybridLoop]
-    refine congrArg (B (a, st) >>= ·) (funext fun resp => ?_)
-    cases resp with
-    | guess _ => rfl
-    | eval i x s' =>
-      by_cases hlt : i.val < j + 1
-      · simp only [hlt, ↓reduceIte]
-        exact mkHybridLoop_congr_k_at B a hj k kv f r' (some (s', f i x))
-      · have hne : i ≠ ⟨j, hj⟩ := fun h => by
-          have hval : i.val = j := congrArg Fin.val h
-          omega
-        simp only [hlt, ↓reduceIte, Function.update_of_ne hne]
-        exact congrArg (ProbOracleComp.query (a, x) >>= ·) (funext fun h =>
-          mkHybridLoop_congr_k_at B a hj k kv f r' (some (s', k i • h)))
-
-private theorem mkHybridLoop_congr_f_at [SMul (ZMod q) G]
-    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (a : Salt) {j : ℕ} (hj : j < nKeys)
-    (k : Fin nKeys → ZMod q) (f : Fin nKeys → X → G) (fv : X → G) :
-    ∀ (r : ℕ) (st : Option (State × G)),
-      saltedKhPrfMkHybridLoop j a k (Function.update f ⟨j, hj⟩ fv) B r st =
-      saltedKhPrfMkHybridLoop j a k f B r st
-  | 0, _ => rfl
-  | r' + 1, st => by
-    simp only [saltedKhPrfMkHybridLoop]
-    refine congrArg (B (a, st) >>= ·) (funext fun resp => ?_)
-    cases resp with
-    | guess _ => rfl
-    | eval i x s' =>
-      by_cases hlt : i.val < j
-      · have hne : i ≠ ⟨j, hj⟩ := fun h => Nat.ne_of_lt hlt (congrArg Fin.val h)
-        simp only [hlt, ↓reduceIte, Function.update_of_ne hne]
-        exact mkHybridLoop_congr_f_at B a hj k f fv r' (some (s', f i x))
-      · simp only [hlt, ↓reduceIte]
-        exact congrArg (ProbOracleComp.query (a, x) >>= ·) (funext fun h =>
-          mkHybridLoop_congr_f_at B a hj k f fv r' (some (s', k i • h)))
+private noncomputable def mkHyb [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Nonempty Salt]
+    [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    {P : ℕ} (O : BitFixingOracle (Salt × X) G P) (m : ℕ)
+    (B : SaltedKhPrfMkOnline nKeys Salt X G State) (j : ℕ) : Game :=
+  (PMF.uniformOfFintype (Fin nKeys → ZMod q)).bind fun k =>
+    (PMF.uniformOfFintype (Fin nKeys → X → G)).bind fun f =>
+      O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
+        ProbComp.eval ((saltedKhPrfMkHybridLoop j a k f B m none).run fun p => pure (H p))
 
 private theorem mkHyb_eq_single [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
@@ -525,12 +303,15 @@ private theorem mkHyb_eq_single [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Non
     rw [PMF.bind_comm (PMF.uniformOfFintype (Fin nKeys → ZMod q))]
     refine congrArg (PMF.bind (PMF.uniformOfFintype (X → G))) (funext fun fv => ?_)
     have hs := eval_mkLazy_start_eq (q := q) (m := m) hj false a H 0 fv B
-    simp only [Bool.false_eq_true, ↓reduceIte] at hs
+    simp only [singleLoop, Bool.false_eq_true, ↓reduceIte] at hs
     rw [hs]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin nKeys → ZMod q))) (funext fun k =>
-      congrArg (PMF.bind (PMF.uniformOfFintype (Fin nKeys × X → G))) (funext fun f => ?_))
-    exact congrArg (fun p => ProbComp.eval (p.run fun q => pure (H q)))
-      (mkHybridLoop_congr_k_at B a hj k 0 (overlayAt j fv [] f) m none).symm
+    refine congrArg (PMF.bind _) (funext fun k => congrArg (PMF.bind _) (funext fun f => ?_))
+    exact congrArg (fun prog => ProbComp.eval (prog.run fun p => pure (H p)))
+      (mkHybridLoop_congr B a (j + 1) (fun _ _ => rfl)
+        (fun i hi => (Function.update_of_ne (fun h : i = ⟨j, hj⟩ => by
+          have hv : i.val = j := congrArg Fin.val h
+          omega) 0 k).symm)
+        m none)
   · simp only [↓reduceIte, mkHyb, bfromGame, evalAgainstOracle,
       saltedKhPrfRealExperiment, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     rw [swap2_to_outer]
@@ -544,24 +325,23 @@ private theorem mkHyb_eq_single [NeZero q] [SMul (ZMod q) G] [Fintype Salt] [Non
     let fv0 : X → G := fun _ => Classical.arbitrary G
     let e : (Fin nKeys × X → G) ≃ (Fin nKeys → X → G) := Equiv.curry (Fin nKeys) X G
     have hs := eval_mkLazy_start_eq (q := q) (m := m) hj true a H kv fv0 B
-    simp only [↓reduceIte] at hs
+    simp only [singleLoop, ↓reduceIte] at hs
     rw [hs]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (Fin nKeys → ZMod q))) (funext fun k => ?_)
+    refine congrArg (PMF.bind _) (funext fun k => ?_)
     rw [← Probability.PMF.uniformOfFintype_map_equiv e, PMF.bind_map]
     refine congrArg (PMF.bind _) (funext fun f =>
-      congrArg (fun p : ProbOracleComp (fun _ : Salt × X => G) Bool =>
-        ProbComp.eval (p.run fun q => pure (H q))) ?_)
-    have hcongr (hupd : Function.update (e f) ⟨j, hj⟩ fv0 = overlayAt j fv0 [] f) := by
-      have h := mkHybridLoop_congr_f_at B a hj (Function.update k ⟨j, hj⟩ kv) (e f) fv0 m none
-      exact (hupd ▸ h).symm
-    exact hcongr (by
-      funext i x
-      by_cases heq : i.val = j
-      · have hfin : i = ⟨j, hj⟩ := Fin.ext heq
-        subst hfin
-        simp [overlayAt]
-      · have hne : i ≠ ⟨j, hj⟩ := fun h => heq (congrArg Fin.val h)
-        simp [overlayAt, heq, Function.update_of_ne hne, e])
+      congrArg (fun prog : ProbOracleComp (fun _ : Salt × X => G) Bool =>
+        ProbComp.eval (prog.run fun p => pure (H p))) ?_)
+    have hcongr := mkHybridLoop_congr B a j
+      (k₁ := Function.update k ⟨j, hj⟩ kv) (k₂ := Function.update k ⟨j, hj⟩ kv)
+      (f₁ := overlayAt j fv0 [] f) (f₂ := e f)
+      (fun i hi => by
+        rw [← update_curry_eq_overlayAt hj fv0 f]
+        exact Function.update_of_ne (fun h : i = ⟨j, hj⟩ => by
+          have hv : i.val = j := congrArg Fin.val h
+          omega) _ _)
+      (fun _ _ => rfl) m none
+    exact hcongr.symm
 
 /-- Standalone factor-`nKeys` hybrid `BF-ROM` reduction from shared-salt `nKeys`-key PRF
 security to single-key PRF security of `mkToSingleLazy`. -/
@@ -581,7 +361,8 @@ public theorem bfrom_saltedKhPrfMk_le_sum_single [NeZero q]
     unfold mkHyb
     simp_rw [show ∀ k f a, saltedKhPrfMkHybridLoop 0 a k f B m none =
       saltedKhPrfMkHybridLoop 0 a k (fun _ _ => Classical.arbitrary G) B m none
-      from fun k f a => (mkHybridLoop_congr_ends B a).1 k f _ m none, PMF.bind_const]
+      from fun k f a => mkHybridLoop_congr B a 0 (fun _ h => absurd h (Nat.not_lt_zero _))
+        (fun _ _ => rfl) m none, PMF.bind_const]
     simp only [bfromGame, evalAgainstOracle, saltedKhPrfMkRealExperiment, run_bind, run_sample,
       ProbComp.eval_bind, ProbComp.eval_uniform]
     exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))
@@ -590,7 +371,8 @@ public theorem bfrom_saltedKhPrfMk_le_sum_single [NeZero q]
     unfold mkHyb
     simp_rw [show ∀ k f a, saltedKhPrfMkHybridLoop nKeys a k f B m none =
       saltedKhPrfMkHybridLoop nKeys a (fun _ => 0) f B m none
-      from fun k f a => (mkHybridLoop_congr_ends B a).2 k _ f m none, PMF.bind_const]
+      from fun k f a => mkHybridLoop_congr B a nKeys (fun _ _ => rfl)
+        (fun i h => absurd i.isLt (Nat.not_lt.mpr h)) m none, PMF.bind_const]
     simp only [bfromGame, evalAgainstOracle, saltedKhPrfMkIdealExperiment, run_bind, run_sample,
       ProbComp.eval_bind, ProbComp.eval_uniform]
     exact (PMF.bind_comm _ _ _).trans (congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm _ _ _))

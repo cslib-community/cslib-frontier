@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed
-import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero
+import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedPatchH2
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -20,9 +20,9 @@ Proves the unconditional (information-theoretic) `(P, T)`-`BF-ROM` PRF security 
 
 Because the secret key `k` is never exposed unhashed, no computational assumption (and no
 `P < |G|` restriction) is needed: the proof delegates the inner `patchH2` distinguishing bound to
-`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero` (which uses
-`ProbOracleComp.abs_run_agree_sub_le` and `OracleComp.latchHandler` from
-`CslibFrontier.Languages.Probabilistic.Oracle.Latch`).
+`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedPatchH2` (which delegates to
+`HashedHitZero`, `HashedHitZeroAux`, `ProbOracleComp.abs_run_agree_sub_le`, and
+`OracleComp.latchHandler` from `CslibFrontier.Languages.Probabilistic.Oracle.Latch`).
 
 ## Main results
 
@@ -33,7 +33,7 @@ Because the secret key `k` is never exposed unhashed, no computational assumptio
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability
 open Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
 
 private theorem bind_comm_inner {α β γ δ : Type} (μ : PMF α) (ν : PMF β) (ρ : PMF γ)
