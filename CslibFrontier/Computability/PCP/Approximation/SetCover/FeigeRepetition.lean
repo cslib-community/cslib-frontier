@@ -8,19 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.PCP.Approximation.MaxCSP
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.AgreementGame
+public import CslibFrontier.Computability.PCP.Encoded.Constraints
+public import CslibFrontier.Computability.PCP.SelectedComposition
+public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.Family
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PCP.Approximation.LabelCover.Incidence
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Computability.PCP.Encoded.RegularDegree
-import CslibFrontier.Computability.PCP.ParallelRepetition.Projection
+import CslibFrontier.Computability.PCP.ParallelRepetition.DinurSteurer.GeneralRepetition
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.Div
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -36,20 +38,20 @@ Intermediate projection-game regularization and mixed-radix parallel-repetition 
 quasipolynomial-time Set Cover inapproximability (`FeigeQuasiPoly.lean`).
 
 This module builds the strictly `(2, baseRightDeg)`-bi-regular simple projection game
-`regularBaseGame` from a `GapTwoCSP` constraint graph and its mixed-radix `k`-fold parallel
-repetition `powProjGame`, transporting answer-size-independent soundness decay from
-`CslibFrontier.Computability.PCP.ParallelRepetition.Projection` ([Rao2011]) together with the
-fuel-capped multi-tape polynomial-time companion `powProjGameCapped`. It does not itself prove or
-register an end-to-end Set Cover inapproximability theorem; the final quasipolynomial reduction is
-assembled downstream.
+`regularBaseGame` from a `SelectedAlphabet` binary constraint graph and its mixed-radix `k`-fold
+parallel repetition `powProjGame`, transporting answer-size-independent soundness decay from
+`CslibFrontier.Computability.PCP.ParallelRepetition.DinurSteurer.GeneralRepetition`
+([DinurSteurer2014]) without requiring simplicity, together with the fuel-capped multi-tape
+polynomial-time companion `powProjGameCapped`. It does not itself prove or register an end-to-end
+Set Cover inapproximability theorem; the final quasipolynomial reduction is assembled downstream.
 
 ## Main definitions
 
 * `Cslib.PCP.baseExpanderDeg`, `Cslib.PCP.baseRightDeg`, `Cslib.PCP.baseGap`: fixed degree and
   soundness-gap constants for the regularized base projection game.
-* `Cslib.PCP.regularBaseGame`: executable transformation from a `GapTwoCSP` constraint graph to a
-  strictly `(2, baseRightDeg)`-bi-regular simple `ProjGameInstance` with constant alphabets
-  `(128 * 128, 128)`.
+* `Cslib.PCP.regularBaseGame`: executable transformation from a `SelectedAlphabet` constraint
+  graph to a strictly `(2, baseRightDeg)`-bi-regular simple `ProjGameInstance` with constant
+  alphabets `(128 * 128, 128)`.
 * `Cslib.PCP.powProjGame`: `k`-fold mixed-radix parallel repetition of a `ProjGameInstance`.
 * `Cslib.PCP.powProjGameCapped`: unary-fuel-capped variant of `powProjGame` used for certified
   multi-tape polynomial-time construction.
@@ -64,7 +66,8 @@ assembled downstream.
   `Cslib.PCP.powProjGame_valueLe`: preservation of well-formedness, simplicity, bi-regularity, and
   satisfiability under `powProjGame`, together with answer-size-independent soundness decay
   `Real.exp (-(ε ^ 2 * k / 3200))` transported from
-  `Cslib.PCP.ParallelRepetition.proj_value_pow_le_of_value_le`.
+  `Cslib.PCP.ParallelRepetition.DinurSteurer.PartialProjGame.val_tensorPow_le_one_sub_sq` without
+  requiring `ProjGameInstance.IsSimple`.
 * `Cslib.PCP.powProjGameCapped_eq`, `Cslib.PCP.computableInPolyTime_powProjGameCapped`: exact
   agreement of `powProjGameCapped` with `powProjGame` above the power size bound and a multi-tape
   polynomial-time computability certificate.
@@ -74,19 +77,14 @@ assembled downstream.
 * [Moshkovitz2015] D. Moshkovitz, "The Projection Games Conjecture and the NP-Hardness of
   ln n-Approximating Set-Cover", *Theory of Computing* 11(7), 221–235, 2015 (Section 2 &
   Section 4.1, bi-regular projection-game input layer for agreement boosting).
-* [Rao2011] A. Rao, "Parallel Repetition in Projection Games and a Concentration Bound",
-  *SIAM J. Comput.* 40(6), 1871–1891, 2011 (ECCC Technical Report TR08-013, Section 1.4,
-  Theorem 1.4, via `CslibFrontier.Computability.PCP.ParallelRepetition.Projection`).
-* Reuses in-repo Apache-2.0 `cslib-frontier` modules authored by Samuel Schlesinger, Erik Demaine
-  (`MaxCSP.lean`, `Binary.lean`, `Size.lean`, `Automation.lean`, `RegularDegree.lean`,
-  `Incidence.lean`, `Counting.lean`), Edward Lockhart (`Projection.lean`,
-  `CslibFrontier/Foundations/Data/Nat/Div.lean`), Christian Reitwiessner (`TwoProverGame.lean`,
-  `Binary.lean`, `Family.lean`, `Size.lean`, `Automation.lean`, `Incidence.lean`, `Counting.lean`,
-  `CslibFrontier/Foundations/Data/Nat/Div.lean`, `EncLen.lean`, `PolyTime.lean`), OpenAI, Karn
-  Seth, Chris Henson, and Vincent Liew (`Binary.lean`, `OfFn.lean`, `PolyTime.lean`), Anton
-  Kovsharov (`Size.lean`, `Counting.lean`), Paulo Matos
-  (`CslibFrontier/Foundations/Data/Nat/Div.lean`), and Josha Dekker, Devon Tuma, Kexing Ying, and
-  Renfei Zhou (`Uniform.lean`, `CslibFrontier/Foundations/Data/Nat/Div.lean`).
+* [DinurSteurer2014] I. Dinur, D. Steurer, "Analytical Approach to Parallel Repetition",
+  *STOC 2014*, 624–633 (arXiv:1305.1979v3, via
+  `CslibFrontier.Computability.PCP.ParallelRepetition.DinurSteurer.GeneralRepetition`).
+* Reuses in-repo Apache-2.0 `cslib-frontier` modules authored by Samuel Schlesinger, Bolton Bailey
+  (`SelectedComposition.lean`), Phillipp Schoppmann (`GeneralRepetition.lean`), Erik Demaine
+  (`Automation.lean`, `RegularDegree.lean`, `Size.lean`), Christian Reitwiessner (`Counting.lean`,
+  `CslibFrontier/Foundations/Data/Nat/Div.lean`, `Size.lean`, `EncLen.lean`), OpenAI and Karn Seth
+  (`Binary.lean`, `OfFn.lean`), and Anton Kovsharov (`Counting.lean`, `Size.lean`).
 -/
 
 public section
@@ -96,7 +94,7 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 namespace Cslib.PCP
 
-/-! ### Base `(2, baseRightDeg)`-bi-regular projection game from `GapTwoCSP` -/
+/-! ### Base `(2, baseRightDeg)`-bi-regular projection game from `Encoded.Graph` -/
 
 private abbrev ExpLabel := Cslib.RotationMap.AffinePlaneFamilyLabel (ZMod 257) 257
 
@@ -489,7 +487,7 @@ private def sanitizeGraph (g : Encoded.Graph (SelectedAlphabet → SelectedAlpha
     unsatGraph
   else g
 
-/-- Strictly `(2, baseRightDeg)`-bi-regular simple projection game built from a `GapTwoCSP`
+/-- Strictly `(2, baseRightDeg)`-bi-regular simple projection game built from a `SelectedAlphabet`
 constraint graph via sanitization, constant-degree expander degree reduction, bipartite
 double-cover CSP duplication, and incidence projections. -/
 def regularBaseGame (g : Encoded.Graph (SelectedAlphabet → SelectedAlphabet → Bool)) :
@@ -706,8 +704,8 @@ private def unitProjGame : ProjGameInstance := ⟨1, 1, 1, 1, [⟨0, 0, [0]⟩]�
 private def prodEdge (e₁ e₂ : ProjEdge) (G₁ G₂ : ProjGameInstance) : ProjEdge :=
   ⟨e₁.left * G₂.numLeft + e₂.left, e₁.right * G₂.numRight + e₂.right,
    (List.range G₁.leftAlphabet).flatMap fun σ₁ =>
-     (List.range G₂.leftAlphabet).map fun σ₂ =>
-       e₁.proj.getD σ₁ 0 * G₂.rightAlphabet + e₂.proj.getD σ₂ 0⟩
+     let base := e₁.proj.getD σ₁ 0 * G₂.rightAlphabet
+     (List.range G₂.leftAlphabet).map fun σ₂ => base + e₂.proj.getD σ₂ 0⟩
 
 private def prodProjGame (G₁ G₂ : ProjGameInstance) : ProjGameInstance :=
   ⟨G₁.numLeft * G₂.numLeft, G₁.numRight * G₂.numRight,
@@ -765,32 +763,6 @@ theorem powProjGame_edges_length (G : ProjGameInstance) (k : ℕ) :
     rw [List.length_flatMap_of_forall_length_eq (k := G.edges.length) fun _ _ => List.length_map _,
       ih, pow_succ]
 
-private theorem length_prodProj (f : ℕ → ℕ → ℕ) (A₁ A₂ : ℕ) :
-    ((List.range A₁).flatMap fun σ₁ => (List.range A₂).map (f σ₁)).length = A₁ * A₂ := by
-  rw [List.length_flatMap_of_forall_length_eq (k := A₂) fun _ _ => by simp, List.length_range]
-
-private theorem getElem_prodProj (f : ℕ → ℕ → ℕ) (A₁ A₂ σ : ℕ) (hσ : σ < A₁ * A₂) :
-    ((List.range A₁).flatMap fun σ₁ => (List.range A₂).map (f σ₁))[σ]'(by
-      rwa [length_prodProj]) = f (σ / A₂) (σ % A₂) := by
-  induction A₁ with
-  | zero => simp at hσ
-  | succ n ih =>
-    simp only [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
-      List.append_nil]
-    by_cases h : σ < n * A₂
-    · rw [List.getElem_append_left (by rwa [length_prodProj])]
-      exact ih h
-    · rw [List.getElem_append_right (by rw [length_prodProj]; omega),
-        List.getElem_map, List.getElem_range]
-      simp only [length_prodProj]
-      have hA₂ : 0 < A₂ := by nlinarith
-      have hq : σ / A₂ = n := Nat.div_eq_of_lt_le (by nlinarith) (by nlinarith)
-      have hr : σ % A₂ = σ - n * A₂ := by
-        have := Nat.div_add_mod σ A₂
-        rw [hq, mul_comm] at this
-        omega
-      rw [hq, hr]
-
 private theorem prodProjGame_countP_coord {G₁ G₂ : ProjGameInstance}
     (coord : ProjEdge → ℕ) (N₂ : ℕ) (hc : ∀ e₁ e₂, coord (prodEdge e₁ e₂ G₁ G₂) =
       coord e₁ * N₂ + coord e₂) (hbound : ∀ e₂ ∈ G₂.edges, coord e₂ < N₂)
@@ -832,13 +804,19 @@ private theorem prodProjGame_wellFormed {G₁ G₂ : ProjGameInstance}
     refine ⟨by dsimp only [prodEdge, prodProjGame]; nlinarith,
       by dsimp only [prodEdge, prodProjGame]; nlinarith, fun σ hσ => ?_⟩
     dsimp only [prodEdge, prodProjGame] at hσ ⊢
-    rw [List.getD_eq_getElem _ 0 (by rwa [length_prodProj]), getElem_prodProj _ _ _ _ hσ]
+    rw [List.getD_eq_getElem _ 0 (by
+        rw [List.length_flatMap_range (K := G₂.leftAlphabet) (fun _ => by simp), mul_comm]
+        exact hσ),
+      Cslib.ForMathlib.List.getElem_flatMap_range_map]
     have hv₁ := hp₁ _ (Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact hσ))
     have hv₂ := hp₂ _ (Nat.mod_lt σ hWF₂.1)
     nlinarith
   · obtain ⟨e₁, he₁, he⟩ := List.mem_flatMap.1 he
     obtain ⟨e₂, he₂, rfl⟩ := List.mem_map.1 he
-    refine ⟨length_prodProj _ _ _, fun v hv => ?_⟩
+    refine ⟨by
+      dsimp only [prodEdge, prodProjGame]
+      rw [List.length_flatMap_range (K := G₂.leftAlphabet) (fun _ => by simp), mul_comm],
+      fun v hv => ?_⟩
     obtain ⟨σ₁, hσ₁, hv⟩ := List.mem_flatMap.1 hv
     obtain ⟨σ₂, hσ₂, rfl⟩ := List.mem_map.1 hv
     have hv₁ := (hWF₁.2.2 e₁ he₁).2.2 σ₁ (List.mem_range.1 hσ₁)
@@ -897,9 +875,11 @@ private theorem prodProjGame_satisfiable {G₁ G₂ : ProjGameInstance}
     have hσ₂ := hA₂ _ hl₂
     dsimp only [prodEdge]
     rw [Nat.mul_add_div_of_lt _ hl₂, mixedRadix_mod hl₂, Nat.mul_add_div_of_lt _ hr₂,
-      mixedRadix_mod hr₂, List.getD_eq_getElem _ 0 (by rw [length_prodProj]; nlinarith),
-      getElem_prodProj _ _ _ _ (by nlinarith), Nat.mul_add_div_of_lt _ hσ₂, mixedRadix_mod hσ₂,
-      hsat₁ e₁ he₁, hsat₂ e₂ he₂]
+      mixedRadix_mod hr₂, List.getD_eq_getElem _ 0 (by
+        rw [List.length_flatMap_range (K := G₂.leftAlphabet) (fun _ => by simp), mul_comm]
+        nlinarith),
+      Cslib.ForMathlib.List.getElem_flatMap_range_map, Nat.mul_add_div_of_lt _ hσ₂,
+      mixedRadix_mod hσ₂, hsat₁ e₁ he₁, hsat₂ e₂ he₂]
 
 private theorem unitProjGame_spec :
     unitProjGame.WellFormed ∧ unitProjGame.IsSimple ∧ unitProjGame.IsBiRegular 1 1 ∧
@@ -1027,104 +1007,123 @@ private theorem powEdge_spec {G : ProjGameInstance} (hWF : G.WellFormed) {k : �
     have hlt : G.edges[t (Fin.last k)].proj.getD (σ % G.leftAlphabet) 0 < G.rightAlphabet :=
       (hWF.2.2 _ (List.getElem_mem _)).2.2 _ (Nat.mod_lt σ hWF.1)
     simp only [powEdge, prodEdge, powProjGame_leftAlphabet]
-    rw [List.getD_eq_getElem _ 0 (by rwa [length_prodProj]),
-      getElem_prodProj _ _ _ _ (by rwa [← pow_succ])]
+    rw [List.getD_eq_getElem _ 0 (by
+      rw [List.length_flatMap_range (K := G.leftAlphabet) (fun _ => by simp), mul_comm, ← pow_succ]
+      exact hσ), Cslib.ForMathlib.List.getElem_flatMap_range_map]
     refine Fin.lastCases (by simp only [Fin.val_last, Nat.add_sub_cancel, Nat.sub_self,
       pow_zero, Nat.div_one, mixedRadix_mod hlt]) (fun j => ?_) i
     simp only [Fin.val_castSucc, show k + 1 - 1 - j.val = (k - 1 - j.val) + 1 by omega,
       pow_succ', ← Nat.div_div_eq_div_mul, Nat.mul_add_div_of_lt _ hlt]
     exact hP (σ / G.leftAlphabet) (Nat.div_lt_of_lt_mul (by rwa [mul_comm])) j
 
-private noncomputable def toTwoProverGame (G : ProjGameInstance) (hWF : G.WellFormed)
-    (he : 0 < G.edges.length) :
-    TwoProverGame (Fin G.numLeft) (Fin G.numRight) (Fin G.leftAlphabet) (Fin G.rightAlphabet) :=
-  have : Nonempty (Fin G.edges.length) := ⟨⟨0, he⟩⟩
-  { questions := (Probability.PMF.uniformOfFintype (Fin G.edges.length)).map fun i =>
-      (⟨G.edges[i].left, (hWF.2.2 _ (List.getElem_mem i.isLt)).1⟩,
-       ⟨G.edges[i].right, (hWF.2.2 _ (List.getElem_mem i.isLt)).2.1⟩)
-    accepts := fun x y a b =>
-      ∃ e ∈ G.edges, e.left = x.val ∧ e.right = y.val ∧ e.proj.getD a.val 0 = b.val }
+private def toPartialProjGame (G : ProjGameInstance) (hWF : G.WellFormed) :
+    ParallelRepetition.DinurSteurer.PartialProjGame
+      (Fin G.numLeft) (Fin G.numRight) (Fin G.edges.length)
+      (Fin G.leftAlphabet) (Fin G.rightAlphabet) where
+  src i := ⟨G.edges[i].left, (hWF.2.2 _ (List.getElem_mem i.isLt)).1⟩
+  dst i := ⟨G.edges[i].right, (hWF.2.2 _ (List.getElem_mem i.isLt)).2.1⟩
+  π i a := some ⟨G.edges[i].proj.getD a.val 0,
+    (hWF.2.2 _ (List.getElem_mem i.isLt)).2.2 a.val a.isLt⟩
 
-private theorem edge_eq_of_isSimple {G : ProjGameInstance} (hS : G.IsSimple)
-    {e₁ e₂ : ProjEdge} (he₁ : e₁ ∈ G.edges) (he₂ : e₂ ∈ G.edges)
-    (hl : e₁.left = e₂.left) (hr : e₁.right = e₂.right) : e₁ = e₂ := by
-  obtain ⟨i₁, hi₁, rfl⟩ := List.mem_iff_getElem.1 he₁
-  obtain ⟨i₂, hi₂, rfl⟩ := List.mem_iff_getElem.1 he₂
-  have hij : i₁ = i₂ := (List.Nodup.getElem_inj_iff hS).1 (by simp [hl, hr] :
-    (G.edges.map fun e => (e.left, e.right))[i₁]'(by simpa using hi₁) =
-      (G.edges.map fun e => (e.left, e.right))[i₂]'(by simpa using hi₂))
-  simp [hij]
+section DinurSteurerBridge
 
-private theorem toTwoProverGame_value_le {G : ProjGameInstance} {v : ℝ}
-    (hWF : G.WellFormed) (hS : G.IsSimple) (he : 0 < G.edges.length) (hVal : G.ValueLe v) :
-    (toTwoProverGame G hWF he).value ≤ v := by
+open ParallelRepetition ParallelRepetition.DinurSteurer
+
+private theorem tensorPow_sat_iff {U V E A B : Type*} (P : PartialProjGame U V E A B)
+    (r : ℕ) (e : PowT E r) (a : PowT A r) (b : PowT B r) :
+    (∀ i : Fin (r + 1),
+      powTEquivFin U r ((P.tensorPow r).src e) i = P.src (powTEquivFin E r e i) ∧
+      powTEquivFin V r ((P.tensorPow r).dst e) i = P.dst (powTEquivFin E r e i)) ∧
+    ((P.tensorPow r).π e a = some b ↔
+      ∀ i : Fin (r + 1),
+        P.π (powTEquivFin E r e i) (powTEquivFin A r a i) = some (powTEquivFin B r b i)) := by
+  induction r with
+  | zero => exact ⟨fun _ => ⟨rfl, rfl⟩, ⟨fun h i => by rw [Fin.eq_zero i]; exact h, fun h => h 0⟩⟩
+  | succ m ih =>
+    rcases e with ⟨_, er⟩
+    rcases a with ⟨_, ar⟩
+    rcases b with ⟨_, br⟩
+    obtain ⟨hend, hpi⟩ := ih er ar br
+    refine ⟨fun i => Fin.cases ⟨rfl, rfl⟩ (fun j => by simpa [powTEquivFin] using hend j) i, ?_⟩
+    rw [PartialProjGame.tensorPow_succ, PartialProjGame.tensor_π_eq_some_iff, hpi]
+    exact ⟨fun ⟨h0, hr⟩ i => Fin.cases h0 (fun j => by simpa [powTEquivFin] using hr j) i,
+      fun h => ⟨by simpa [powTEquivFin] using h 0, fun j => by simpa [powTEquivFin] using h j.succ⟩⟩
+
+private theorem toPartialProjGame_val_le {G : ProjGameInstance} {v : ℝ}
+    (hWF : G.WellFormed) (he : 0 < G.edges.length) (hVal : G.ValueLe v) :
+    (toPartialProjGame G hWF).val ≤ v := by
   classical
-  have hv0 : 0 ≤ v :=
-    nonneg_of_mul_nonneg_left ((Nat.cast_nonneg _).trans
-      (hVal (fun _ => 0) (fun _ => 0) (fun _ _ => hWF.1) (fun _ _ => hWF.2.1))) (Nat.cast_pos.2 he)
-  have : Nonempty (Fin G.edges.length) := ⟨⟨0, he⟩⟩
-  refine Real.iSup_le (fun ha => Real.iSup_le (fun hb => ?_) hv0) hv0
-  let φA : ℕ → ℕ := fun a => if h : a < G.numLeft then (ha ⟨a, h⟩).val else 0
-  let φB : ℕ → ℕ := fun b => if h : b < G.numRight then (hb ⟨b, h⟩).val else 0
-  rw [TwoProverGame.winProb, toTwoProverGame, PMF.toOuterMeasure_map_apply,
-    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin,
-    div_le_iff₀ (Nat.cast_pos.2 he)]
+  refine (toPartialProjGame G hWF).val_eq.symm ▸ Real.sSup_le ?_ (nonneg_of_mul_nonneg_left
+    ((Nat.cast_nonneg _).trans (hVal (fun _ => 0) (fun _ => 0)
+      (fun _ _ => hWF.1) (fun _ _ => hWF.2.1))) (Nat.cast_pos.2 he))
+  rintro _ ⟨f, g, rfl⟩
+  let φA (a : ℕ) := if h : a < G.numLeft then (f ⟨a, h⟩).val else 0
+  let φB (b : ℕ) := if h : b < G.numRight then (g ⟨b, h⟩).val else 0
+  rw [PartialProjGame.satFrac_eq, Fintype.card_fin, div_le_iff₀ (Nat.cast_pos.2 he)]
   refine (Nat.cast_le.2 (Finset.card_le_card fun i hi => ?_)).trans
     ((List.countP_eq_card_filter_getElem G.edges _).symm ▸
       hVal φA φB (fun _ h => by simp [φA, h]) (fun _ h => by simp [φB, h]))
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage, Set.mem_ofPred_eq,
-    decide_eq_true_eq] at hi ⊢
-  obtain ⟨e, he_mem, hl, hr, hp⟩ := hi
-  rw [edge_eq_of_isSimple hS he_mem (List.getElem_mem i.isLt) hl hr] at hp
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, toPartialProjGame,
+    Option.some.injEq, Fin.ext_iff, decide_eq_true_eq] at hi ⊢
   simpa [φA, φB, (hWF.2.2 _ (List.getElem_mem i.isLt)).1,
-    (hWF.2.2 _ (List.getElem_mem i.isLt)).2.1] using hp
+    (hWF.2.2 _ (List.getElem_mem i.isLt)).2.1] using hi
 
-/-- Intermediate parallel-repetition soundness bound for `powProjGame G k`: transports
-`ParallelRepetition.proj_value_pow_le_of_value_le` (following [Rao2011], ECCC TR08-013,
-Theorem 1.4) along an internal `TwoProverGame` bridge to bound
+/-- Intermediate parallel-repetition soundness bound for `powProjGame G k`: lifts `G` to a
+`DinurSteurer.PartialProjGame` indexed by `Fin G.edges.length` (allowing parallel edges without
+`G.IsSimple`) and transports `PartialProjGame.val_tensorPow_le_one_sub_sq` ([DinurSteurer2014],
+via `GeneralRepetition.lean`) to bound
 `(powProjGame G k).ValueLe (Real.exp (-(ε ^ 2 * k / 3200)))`. -/
 theorem powProjGame_valueLe {G : ProjGameInstance} {ε : ℝ}
-    (hWF : G.WellFormed) (hS : G.IsSimple) (hε0 : 0 ≤ ε) (hVal : G.ValueLe (1 - ε)) (k : ℕ) :
+    (hWF : G.WellFormed) (hε0 : 0 ≤ ε) (hVal : G.ValueLe (1 - ε)) (k : ℕ) :
     (powProjGame G k).ValueLe (Real.exp (-(ε ^ 2 * (k : ℝ) / 3200))) := by
   classical
-  by_cases he : 0 < G.edges.length
-  · have : Nonempty (Fin G.leftAlphabet) := ⟨⟨0, hWF.1⟩⟩
-    have : Nonempty (Fin G.rightAlphabet) := ⟨⟨0, hWF.2.1⟩⟩
-    have : Nonempty (Fin G.edges.length) := ⟨⟨0, he⟩⟩
-    have hproj : ParallelRepetition.IsProjectionGame (toTwoProverGame G hWF he) := by
-      rintro x y a b₁ b₂ ⟨e₁, he₁, hl₁, hr₁, hp₁⟩ ⟨e₂, he₂, hl₂, hr₂, hp₂⟩
-      cases edge_eq_of_isSimple hS he₁ he₂ (hl₁.trans hl₂.symm) (hr₁.trans hr₂.symm)
-      exact Fin.ext (hp₁.symm.trans hp₂)
-    intro φA φB hA _
-    rw [powProjGame_numLeft, powProjGame_leftAlphabet] at hA
-    have hwin := (((toTwoProverGame G hWF he).pow k).winProb_le_value
-      (fun x i => ⟨(φA (encodeTuple G.numLeft fun r => (x r).val) /
-        G.leftAlphabet ^ (k - 1 - i.val)) % G.leftAlphabet, Nat.mod_lt _ hWF.1⟩)
-      (fun y i => ⟨(φB (encodeTuple G.numRight fun r => (y r).val) /
-        G.rightAlphabet ^ (k - 1 - i.val)) % G.rightAlphabet, Nat.mod_lt _ hWF.2.1⟩)).trans
-      (ParallelRepetition.proj_value_pow_le_of_value_le
-        hproj hε0 (toTwoProverGame_value_le hWF hS he hVal) k)
-    rw [TwoProverGame.winProb, TwoProverGame.pow, toTwoProverGame, Probability.PMF.pi_map,
-      Probability.PMF.pi_uniformOfFintype, PMF.map_comp, PMF.toOuterMeasure_map_apply,
-      Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fun, Fintype.card_fin,
-      Fintype.card_fin, Nat.cast_pow, div_le_iff₀ (pow_pos (Nat.cast_pos.2 he) k)] at hwin
-    rw [powProjGame_edges_length, Nat.cast_pow, countP_powProjGame_eq]
-    refine (Nat.cast_le.2 (Finset.card_le_card fun t ht => ?_)).trans hwin
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage, Set.mem_ofPred_eq,
-      decide_eq_true_eq] at ht ⊢
-    obtain ⟨hL, hR, hP⟩ := powEdge_spec hWF t
-    refine fun i => ⟨G.edges[t i], List.getElem_mem _, rfl, rfl, ?_⟩
-    have hdec := congrArg (fun v => (v / G.rightAlphabet ^ (k - 1 - i.val)) % G.rightAlphabet) ht
-    rw [hP _ (hA _ (hL ▸ encodeTuple_lt fun r => (hWF.2.2 _ (List.getElem_mem _)).1)) i] at hdec
-    simpa only [hL, hR, Function.comp_apply] using hdec
-  · intro _ _ _ _
-    cases k with
-    | zero =>
-      simpa only [Nat.cast_zero, mul_zero, zero_div, neg_zero, Real.exp_zero, one_mul] using
-        (Nat.cast_le (α := ℝ)).2 (List.countP_le_length (l := (powProjGame G 0).edges))
-    | succ k =>
+  cases k with
+  | zero =>
+    intro _ _ _ _
+    simpa only [Nat.cast_zero, mul_zero, zero_div, neg_zero, Real.exp_zero, one_mul] using
+      (Nat.cast_le (α := ℝ)).2 (List.countP_le_length (l := (powProjGame G 0).edges))
+  | succ r =>
+    by_cases he : 0 < G.edges.length
+    · intro φA φB hA _
+      rw [powProjGame_numLeft, powProjGame_leftAlphabet] at hA
+      let P := toPartialProjGame G hWF
+      have hval1 : P.val ≤ 1 - ε := toPartialProjGame_val_le hWF he hVal
+      let dec (N A : ℕ) (hA0 : 0 < A) (φ : ℕ → ℕ) (x : PowT (Fin N) r) : PowT (Fin A) r :=
+        (powTEquivFin (Fin A) r).symm fun i =>
+          ⟨(φ (encodeTuple N fun j => (powTEquivFin (Fin N) r x j).val) / A ^ (r - i.val)) % A,
+            Nat.mod_lt _ hA0⟩
+      let eE := powTEquivFin (Fin G.edges.length) r
+      have hpow_le : (P.tensorPow r).satFrac (dec _ _ hWF.1 φA) (dec _ _ hWF.2.1 φB) ≤
+          Real.exp (-(ε ^ 2 * ((r + 1 : ℕ) : ℝ) / 3200)) :=
+        (((P.tensorPow r).satFrac_le_val _ _).trans
+          (P.val_tensorPow_le_one_sub_sq hε0 hval1 r)).trans <|
+          ((pow_le_pow_left₀ (by nlinarith [P.val_nonneg])
+            (by linarith [Real.add_one_le_exp (-(ε ^ 2 / 16))]) (r + 1)).trans_eq
+            (Real.exp_natCast_mul (r + 1) (-(ε ^ 2 / 16))).symm).trans
+            (Real.exp_le_exp.2 (by nlinarith [sq_nonneg ε]))
+      rw [PartialProjGame.satFrac_eq, Fintype.card_congr eE, Fintype.card_fun, Fintype.card_fin,
+        Fintype.card_fin, Nat.cast_pow,
+        div_le_iff₀ (pow_pos (Nat.cast_pos.2 he) (r + 1))] at hpow_le
+      rw [powProjGame_edges_length, Nat.cast_pow, countP_powProjGame_eq]
+      refine (Nat.cast_le.2 (Finset.card_le_card_of_injOn eE.symm (fun t ht => ?_)
+        (fun _ _ _ _ h => eE.symm.injective h))).trans hpow_le
+      simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
+        decide_eq_true_eq] at ht ⊢
+      obtain ⟨hL, hR, hP⟩ := powEdge_spec hWF t
+      obtain ⟨hend, hpi⟩ := tensorPow_sat_iff P r (eE.symm t) _ _
+      refine hpi.2 fun i => ?_
+      have hdec := congrArg (fun v => (v / G.rightAlphabet ^ (r - i.val)) % G.rightAlphabet) ht
+      have hPi := hP _ (hA _ (hL ▸ encodeTuple_lt fun j => (hWF.2.2 _ (List.getElem_mem _)).1)) i
+      simp only [Nat.add_sub_cancel] at hPi
+      rw [hPi] at hdec
+      simp only [dec, Equiv.apply_symm_apply, fun j => (hend j).1, fun j => (hend j).2,
+        show powTEquivFin (Fin G.edges.length) r (eE.symm t) = t from eE.apply_symm_apply t]
+      simpa only [P, toPartialProjGame, Option.some.injEq, Fin.ext_iff, hL, hR] using hdec
+    · intro _ _ _ _
       simp [List.length_eq_zero_iff.1 (by simp [powProjGame_edges_length,
-        Nat.eq_zero_of_not_pos he] : (powProjGame G (k + 1)).edges.length = 0)]
+        Nat.eq_zero_of_not_pos he] : (powProjGame G (r + 1)).edges.length = 0)]
+
+end DinurSteurerBridge
 
 /-! ### Fuel-capped polynomial-time parallel repetition -/
 
@@ -1275,9 +1274,24 @@ private example :
       (powProjGame G 1).ValueLe (Real.exp (-(1 ^ 2 * (1 : ℝ) / 3200))) := by
   have hWF : (⟨1, 1, 1, 1, []⟩ : ProjGameInstance).WellFormed :=
     ⟨by decide, by decide, fun _ h => absurd h (List.not_mem_nil)⟩
-  have hS : (⟨1, 1, 1, 1, []⟩ : ProjGameInstance).IsSimple := List.nodup_nil
   have hVal : (⟨1, 1, 1, 1, []⟩ : ProjGameInstance).ValueLe (1 - 1) := fun _ _ _ _ => by simp
-  exact ⟨by simpa using powProjGame_valueLe hWF hS (by norm_num) hVal 0,
-    by simpa using powProjGame_valueLe hWF hS (by norm_num) hVal 1⟩
+  exact ⟨by simpa using powProjGame_valueLe hWF (by norm_num) hVal 0,
+    by simpa using powProjGame_valueLe hWF (by norm_num) hVal 1⟩
+
+-- Concrete non-simple (parallel-edge) boundary check for `powProjGame_valueLe`.
+private example :
+    let G : ProjGameInstance := ⟨1, 1, 2, 2, [⟨0, 0, [0, 0]⟩, ⟨0, 0, [1, 1]⟩]⟩
+    ¬ G.IsSimple ∧ (powProjGame G 2).ValueLe (Real.exp (-((1 / 2 : ℝ) ^ 2 * 2 / 3200))) := by
+  let G : ProjGameInstance := ⟨1, 1, 2, 2, [⟨0, 0, [0, 0]⟩, ⟨0, 0, [1, 1]⟩]⟩
+  have hWF : G.WellFormed := ⟨by decide, by decide, fun e he => by
+    simp only [G, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with rfl | rfl <;>
+      exact ⟨by decide, by decide, fun σ hσ => by interval_cases σ <;> decide⟩⟩
+  have hVal : G.ValueLe (1 - 1 / 2) := fun φA φB hA hB => by
+    have h0 := hA 0 (by decide)
+    have h1 := hB 0 (by decide)
+    interval_cases hA0 : φA 0 <;> interval_cases hB0 : φB 0 <;> simp [G, hA0, hB0] <;> norm_num
+  exact ⟨by simp [ProjGameInstance.IsSimple],
+    by simpa using powProjGame_valueLe hWF (by norm_num) hVal 2⟩
 
 end Cslib.PCP

@@ -26,8 +26,9 @@ blocks `f 0, …, f (n - 1)`, in increasing or decreasing order.
 * `List.head?_flatMap_range`, `List.getLast?_flatMap_range`,
   `List.head?_flatMap_reverse_range`, `List.getLast?_flatMap_reverse_range`: the first and last
   entries come from the first and last nonempty end blocks.
-* `Cslib.ForMathlib.List.getElem_flatMap_range_const`: entry `k` of
-  `(List.range n).flatMap fun _ => l`.
+* `Cslib.ForMathlib.List.getElem_flatMap_range_const`,
+  `Cslib.ForMathlib.List.getElem_flatMap_range_map`: entry `k` of a constant or mapped-range
+  `flatMap` over `List.range`.
 * `Cslib.ForMathlib.List.foldl_snoc_ite`, `Cslib.ForMathlib.List.foldl_range_mul_eq`: filtering
   append-folds over a list or flattened `n * k` div/mod range.
 -/
@@ -113,6 +114,34 @@ theorem getElem_flatMap_range_const {α : Type*} (l : List α) {n k : ℕ}
   rw [← heq, List.getElem?_eq_getElem hk, List.getElem?_eq_getElem (Nat.mod_lt k hd),
     ite_eq_left hk'] at hq
   exact Option.some.inj hq
+
+/-- Indexing into `(List.range L).flatMap fun i => (List.range D).map (g i)` decomposes the flat
+index `k` into block index `k / D` and within-block offset `k % D`. -/
+theorem getElem_flatMap_range_map {α : Type*} (L D : ℕ) (g : ℕ → ℕ → α) {k : ℕ}
+    (hk : k < ((List.range L).flatMap fun i => (List.range D).map (g i)).length) :
+    ((List.range L).flatMap fun i => (List.range D).map (g i))[k] = g (k / D) (k % D) := by
+  induction L with
+  | zero => simp at hk
+  | succ L ih =>
+    have hlen : ((List.range L).flatMap fun i => (List.range D).map (g i)).length = D * L :=
+      List.length_flatMap_range (fun _ => by simp) L
+    have hlt : k < D * (L + 1) := by
+      rw [List.length_flatMap_range (K := D) (fun _ => by simp)] at hk
+      exact hk
+    simp only [List.range_succ, List.flatMap_append, List.flatMap_singleton]
+    rw [List.getElem_append]
+    split_ifs with h
+    · exact ih h
+    · have hD : 0 < D := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hlt
+      have hge : D * L ≤ k := hlen ▸ Nat.le_of_not_lt h
+      have hrem : k - D * L < D := by rw [Nat.mul_succ] at hlt; omega
+      have hdiv : k / D = L := by
+        conv_lhs => rw [show k = D * L + (k - D * L) by omega]
+        rw [Nat.mul_add_div hD, Nat.div_eq_of_lt hrem, Nat.add_zero]
+      have hmod : k % D = k - D * L := by
+        conv_lhs => rw [show k = D * L + (k - D * L) by omega]
+        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hrem]
+      simp [hlen, hdiv, hmod]
 
 /-- Filtering append-fold over a list equals `init ++ (l.filter p).map f`. -/
 theorem foldl_snoc_ite {α β : Type*} (l : List α) (p : α → Bool) (f : α → β) (init : List β) :
