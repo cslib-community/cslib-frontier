@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import CslibFrontier.Crypto.Protocols.Threshold.BLS.Algebraic
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Salted Random-Oracle Blind BLS Signatures: Definitions
@@ -70,7 +71,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedBlindSig
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.Threshold
-open scoped ENNReal
 
 /-! ### Scheme and Exact Correctness -/
 
@@ -193,7 +193,7 @@ variable {F G₀ G₁ Gₜ Salt M State : Type} [Field F]
 /-- Adaptive Blind BLS one-more unforgeability loop with `rem` remaining blind-signing queries,
 `used` answered queries, and previous reply `st`. A forgery list `out` wins iff it has exactly
 `used + 1` pairwise distinct messages and every pair passes pairing verification. -/
-@[expose] public noncomputable def blindBlsLoop [DecidableEq M] [DecidableEq Gₜ]
+@[expose] public def blindBlsLoop [DecidableEq M] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁) (sk : Fˣ) (a : Salt)
     (B : BlindBlsOnline G₀ G₁ Salt M State) :
     ℕ → ℕ → Option (State × G₀) → ProbOracleComp (fun _ : Salt × M => G₀) Bool
@@ -449,22 +449,8 @@ public theorem succProbability_blindBlsOmCdhGame_const (F : Type) [Field F] [Fin
   have hinner (sk : Fˣ) :
       ((uniformOracle M G₀).bind fun t => PMF.pure (decide (w0 = (sk : F) • t m0))) true =
         (Fintype.card G₀ : ENNReal)⁻¹ := by
-    have heq : (uniformOracle M G₀).map (fun t : M → G₀ => t m0) = PMF.uniformOfFintype G₀ := by
-      have hsplit := (PMF.uniformOfFintype_map_equiv (Equiv.funSplitAt m0 G₀)).symm
-      rw [uniformOracle, show (fun t : M → G₀ => t m0) = Prod.fst ∘ Equiv.funSplitAt m0 G₀ from rfl,
-        ← PMF.map_comp, ← hsplit]
-      ext y
-      rw [PMF.map_apply, tsum_fintype]
-      have hne : (Fintype.card ({x : M // x ≠ m0} → G₀) : ENNReal) ≠ 0 :=
-        Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-      have htop : (Fintype.card ({x : M // x ≠ m0} → G₀) : ENNReal) ≠ ⊤ := ENNReal.natCast_ne_top _
-      simp only [PMF.uniformOfFintype_apply, Fintype.sum_prod_type,
-        Fintype.card_prod, Nat.cast_mul, mul_comm (Fintype.card G₀ : ENNReal),
-        ENNReal.mul_inv (Or.inl hne) (Or.inl htop)]
-      rw [Finset.sum_eq_single y (fun z _ hz => by simp [Ne.symm hz]) (fun h =>
-        absurd (Finset.mem_univ _) h)]
-      simp only [↓reduceIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← mul_assoc,
-        ENNReal.mul_inv_cancel hne htop, one_mul]
+    have heq : (uniformOracle M G₀).map (fun t : M → G₀ => t m0) = PMF.uniformOfFintype G₀ :=
+      Probability.PMF.uniformOfFintype_pi_map_eval (π := fun _ : M => G₀) m0
     rw [show ((uniformOracle M G₀).bind fun t => PMF.pure (decide (w0 = (sk : F) • t m0))) =
         ((uniformOracle M G₀).map (fun t => t m0)).bind fun y =>
           PMF.pure (decide (w0 = (sk : F) • y)) by

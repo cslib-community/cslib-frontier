@@ -74,7 +74,8 @@ register_result "airom-salted-blind-bls-zero-query" where
   review := .recorded
   scope := "Unconditional (P, 0)-BF-ROM bound P / |Salt| + 1 / |G0| for adaptive \
     q-blind-signing-query salted Blind BLS forgers making zero random-oracle queries per round, \
-    valid for all P, q, and |Salt| with no One-More CDH or CDH term."
+    valid for all P, q, and |Salt| under [Nonempty Salt] and the non-degeneracy hypothesis \
+    Function.Injective (fun sigma => pair sigma g1), with no One-More CDH or CDH term."
 
 register_result "airom-salted-blind-bls-bfrom-reduction" where
   title := "BF-ROM one-more unforgeability reductions for salted Blind BLS"
@@ -138,9 +139,12 @@ register_result "airom-salted-blind-bls-unsalted-separation" where
     Cslib.Crypto.AIROM.SaltedBlindBLS.isQueryBounded_unsaltedBlindBlsForgeAdversary
   ]
   review := .recorded
-  scope := "Zero-RO-query preprocessing forger unsaltedBlindBlsForgeAdversary breaks unsalted \
-    (Salt = Unit) Blind BLS with exact probability 1 for all q whenever |G0| <= 2 ^ S (storing \
-    only H((), m0) in S advice bits, with no injectivity assumptions on g1 or pair). The concrete \
-    ZMod 17 witness salted_vs_unsalted_blindBls_separation shows exact probability 1 unsalted \
-    versus < 1 / 4 for every (5, 0)-AI-ROM adversary with Salt = BitString 12, M = BitString 8, \
-    and q = 1 blind-signing query."
+  scope := "Purely information-theoretic AI-ROM separation (not an efficient preprocessing \
+    attack): the computationally unbounded noncomputable adversary unsaltedBlindBlsForgeAdversary \
+    solves discrete logarithm on pk1 unconditionally via Function.invFun (recoverDlog) without \
+    using the blind-signing oracle, breaking unsalted (Salt = Unit) Blind BLS with exact \
+    probability 1 for all q whenever |G0| <= 2 ^ S (storing H((), m0) in S advice bits, with no \
+    injectivity assumptions on g1 or pair). The concrete ZMod 17 witness \
+    salted_vs_unsalted_blindBls_separation shows exact probability 1 unsalted versus < 1 / 4 for \
+    every (even unbounded) (5, 0)-AI-ROM adversary with Salt = BitString 12, M = BitString 8, and \
+    q = 1 blind-signing query."

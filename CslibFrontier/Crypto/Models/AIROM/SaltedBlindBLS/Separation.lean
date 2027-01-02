@@ -16,16 +16,19 @@ import Mathlib.Tactic.NormNum.Prime
 /-!
 # Unsalted Preprocessing Attack, Salted Separation, and Winning Witnesses for Blind BLS
 
-Without a per-key public salt (`Salt = Unit`), an offline preprocessing adversary knowing `H`
-stores `H ((), m0) : G0` in `S` advice bits whenever `|G0| <= 2 ^ S`. Online, given `pk1 = sk * g1`,
-it recovers a scalar `sk'` with `sk' * g1 = pk1` and outputs the valid one-more forgery
-`[(m0, sk' * H ((), m0))]` using zero online random-oracle queries (`T = 0`) and zero blind-signing
-queries, winning `blindBlsGame` with exact probability `1` (for all `q`, without assuming
-injectivity of `k |-> k * g1` or `sigma |-> pair sigma g1`).
+Without a per-key public salt (`Salt = Unit`), a computationally unbounded offline preprocessing
+adversary knowing `H` stores `H ((), m0) : G0` in `S` advice bits whenever `|G0| <= 2 ^ S`.
+Online, given `pk1 = sk * g1`, it unconditionally recovers a discrete logarithm `sk'` with
+`sk' * g1 = pk1` via `Function.invFun` (`recoverDlog`, using no efficient discrete-log algorithm)
+and outputs the valid one-more forgery `[(m0, sk' * H ((), m0))]` using zero online random-oracle
+queries (`T = 0`) and zero blind-signing queries, winning `blindBlsGame` with exact probability `1`
+(for all `q`, without assuming injectivity of `k |-> k * g1` or `sigma |-> pair sigma g1`).
 
 In contrast, over `ZMod 17` with `M = BitString 8`, `S = 5`, `q = 1`, `T = 0`, and
-`Salt = BitString 12`, every `(5, 0)`-`AI-ROM` adversary wins `blindBlsGame` with probability
-strictly below `1 / 4`.
+`Salt = BitString 12`, every (even computationally unbounded) `(5, 0)`-`AI-ROM` adversary wins
+`blindBlsGame` with probability strictly below `1 / 4`. Because `unsaltedBlindBlsForgeAdversary`
+performs unbounded discrete-log recovery, this separation is purely information-theoretic in
+`AI-ROM` rather than an efficient preprocessing attack against unsalted Blind BLS.
 
 Also includes closed positive winning witnesses for `blindBlsOmCdhGame` and `blindBlsCdhGame`.
 
@@ -56,17 +59,17 @@ private theorem recoverDlog_smul {F G₁ : Type} [Zero F] [SMul F G₁] (g₁ : 
     recoverDlog F g₁ (sk • g₁) • g₁ = sk • g₁ :=
   @Function.invFun_eq F G₁ ⟨0⟩ (fun k : F => k • g₁) (sk • g₁) ⟨sk, rfl⟩
 
-/-- Zero-RO-query preprocessing forger against unsalted (`Salt = Unit`) Blind BLS: whenever
-`|G0| <= 2 ^ S`, `preprocess H` encodes `H ((), m0)` into `S` advice bits, and `online` outputs
-the valid one-more forgery `[(m0, sk' * H ((), m0))]` with zero blind-signing and zero
-random-oracle queries. -/
+/-- Computationally unbounded, zero-RO-query preprocessing forger (`noncomputable`) against unsalted
+(`Salt = Unit`) Blind BLS: whenever `|G0| <= 2 ^ S`, `preprocess H` encodes `H ((), m0)` into `S`
+advice bits, and `online` unconditionally recovers a discrete logarithm `sk'` with `sk' * g1 = pk1`
+via `Function.invFun` (`recoverDlog`) to output `[(m0, sk' * H ((), m0))]` with zero blind-signing
+and zero random-oracle queries (not an efficient attack). -/
 public noncomputable def unsaltedBlindBlsForgeAdversary {F G₀ G₁ M State : Type}
     [Zero F] [SMul F G₀] [SMul F G₁] [Fintype G₀] [Nonempty G₀]
     (g₁ : G₁) (m0 : M) {S : ℕ} (hS : Fintype.card G₀ ≤ 2 ^ S) :
     BlindBlsAdversary G₀ G₁ Unit M State S where
   preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), m0))
   online σ c :=
-    open scoped Classical in
     let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (.forge [(m0, recoverDlog F g₁ c.pk₁ • h0)])
 
@@ -77,9 +80,10 @@ public noncomputable def unsaltedBlindBlsForgeAdversary {F G₀ G₁ M State : T
     (unsaltedBlindBlsForgeAdversary (F := F) (State := State) g₁ m0 hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-/-- **Unsalted Blind BLS One-More Forgery Break.** Without salt (`Salt = Unit`), whenever
-`|G0| <= 2 ^ S`, `unsaltedBlindBlsForgeAdversary` wins `blindBlsGame` with exact probability `1`
-for every blind-signing query budget `q`. -/
+/-- **Information-Theoretic Unsalted Blind BLS Forgery Break.** Without salt (`Salt = Unit`),
+whenever `|G0| <= 2 ^ S`, the computationally unbounded `noncomputable` preprocessing adversary
+`unsaltedBlindBlsForgeAdversary` (using `Function.invFun` discrete-log recovery) wins
+`blindBlsGame` with exact probability `1` for every blind-signing query budget `q`. -/
 public theorem succProbability_unsaltedBlindBlsForgeAdversary_eq_one
     {F G₀ G₁ Gₜ M State : Type}
     [Field F] [Fintype F] [DecidableEq F]
@@ -117,11 +121,12 @@ public theorem succProbability_unsaltedBlindBlsForgeAdversary_eq_one
 
 /-! ### Concrete Salted-vs-Unsalted Separation Witness -/
 
-/-- **Salted vs. Unsalted Blind BLS Separation Witness.** Over `ZMod 17` with `M = BitString 8`,
-`S = 5`, `q = 1` blind-signing query, and `T = 0` online random-oracle queries:
-unsalted (`Salt = Unit`) Blind BLS is forged with exact probability `1` by
-`unsaltedBlindBlsForgeAdversary`, whereas every `(5, 0)`-`AI-ROM` adversary against salted Blind
-BLS with `Salt = BitString 12` wins with probability strictly below `1 / 4`. -/
+/-- **Information-Theoretic Salted vs. Unsalted Blind BLS Separation Witness.** Over `ZMod 17`
+with `M = BitString 8`, `S = 5`, `q = 1` blind-signing query, and `T = 0` online random-oracle
+queries: the computationally unbounded (`Function.invFun` discrete-log recovery) preprocessing
+adversary `unsaltedBlindBlsForgeAdversary` breaks unsalted (`Salt = Unit`) Blind BLS with exact
+probability `1`, whereas every (even unbounded) `(5, 0)`-`AI-ROM` adversary against salted Blind BLS
+with `Salt = BitString 12` wins with probability strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_blindBls_separation :
     haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
     let pair := LinearMap.mul (ZMod 17) (ZMod 17)

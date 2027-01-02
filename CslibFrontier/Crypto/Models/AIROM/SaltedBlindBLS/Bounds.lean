@@ -55,9 +55,8 @@ reduction efficiency certificate.
 
 namespace Cslib.Crypto.AIROM.SaltedBlindBLS
 
-open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Bounds -/
 
@@ -419,9 +418,7 @@ private example :
     have hle : ∀ n : ℕ, ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
         ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
     negligible using hle
-  have heps : Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-    negligible using hle
+  have heps : Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by negligible
   refine negligible_airom_blindBls_of_omCdh_le (T := fun _ => 1) PolynomiallyBounded.id
     (PolynomiallyBounded.const 1) hSalt heps (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n)))
     (fun _ => (1 : ZMod _)) (fun _ => (1 : ZMod _)) (fun n => injective_mul_one_zmod (p n)) A
@@ -459,9 +456,7 @@ private example :
       rw [ZMod.card (p n)]
       exact div_le_div_of_nonneg_left zero_le (by positivity) (by exact_mod_cast hpGe n)
     negligible using hle
-  have heps : Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-    have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
-    negligible using hle
+  have heps : Negligible fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := by negligible
   refine negligible_airom_blindBls_zero_sign_of_cdh_le (T := fun _ => 1)
     (PolynomiallyBounded.const 1) hSalt hG₀ heps
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n)))
