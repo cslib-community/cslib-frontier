@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PRAM.Unification.Saturation
-public import CslibFrontier.Algorithms.PRAM.Unification.LabelWorkspace
+public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.LiuTarjanProgram
+import CslibFrontier.Algorithms.PRAM.Unification.LabelWorkspace
 
 /-!
 # Huet saturation with minimum-combining writes
@@ -44,13 +45,33 @@ variable {n s M P w : ℕ}
 
 /-- Use the direct publisher and a labeler whose saved labels and proposal
 columns start at `base`, after the controller words. -/
-@[expose] def crcwKernels (layout : RoundLayout n s M) (base : ℕ)
+def crcwKernels (layout : RoundLayout n s M) (base : ℕ)
     (fresh : layout.clash.val < base) (room : base + workspaceSize n s ≤ M)
     (lanes : n + (n + s) ≤ P) :
     layout.Kernels .minCrcw P w :=
   let work := layout.labelWorkspace (extra := 0) base fresh room
   ⟨work.scratch, layout.labelWorkspace_safe (extra := 0) base fresh room,
     .minCrcw (by omega), work.crcwBackend lanes layout.parentSeparate⟩
+
+/-- The temporary storage starts at the requested base. -/
+theorem crcwKernels_scratch (layout : RoundLayout n s M) (base : ℕ)
+    (fresh : layout.clash.val < base) (room : base + workspaceSize n s ≤ M)
+    (lanes : n + (n + s) ≤ P) {a : Fin M}
+    (h : a ∈ (layout.crcwKernels (w := w) base fresh room lanes).scratch) :
+    base ≤ a.val := by
+  dsimp only [crcwKernels] at h
+  exact h.1
+
+/-- Direct minimum arbitration publishes in 14 steps and runs Liu–Tarjan S in `crcwLimit`. -/
+theorem crcwKernels_limits (layout : RoundLayout n s M) (base : ℕ)
+    (fresh : layout.clash.val < base) (room : base + workspaceSize n s ≤ M)
+    (lanes : n + (n + s) ≤ P) :
+    let kernels := layout.crcwKernels (w := w) base fresh room lanes
+    kernels.publisher.limit = ⟨14, 2 + 12 * n, M + 2 * n⟩ ∧
+      kernels.labeling.limit = crcwLimit n s M := by
+  dsimp only [crcwKernels]
+  rw [Publisher.minCrcw_limit, Workspace.crcwBackend_limit]
+  exact ⟨rfl, rfl⟩
 
 /-- Bound for the concrete loop, including the final status read.
 The parameter `d` bounds the number of strict decomposition rounds. -/
@@ -110,7 +131,9 @@ theorem saturate_minCrcw {L : Language} (layout : RoundLayout n s M)
   have atD : G.rounds requests d = G.closure requests := Nat.sInf_mem ⟨n, stable⟩
   have done := layout.saturate_spec G requests .minCrcw kernels reduction mem width input packed
     encoding static labels initial running noClash (Nat.succ_le_succ enough) atD
-  simpa only [kernels, crcwKernels, minCrcwLimit, Publisher.minCrcw_limit,
-    Workspace.crcwBackend_limit] using done
+  obtain ⟨hpub, hlab⟩ := layout.crcwKernels_limits (w := w) base fresh room lanes
+  change kernels.publisher.limit = _ at hpub
+  change kernels.labeling.limit = _ at hlab
+  simpa only [minCrcwLimit, hpub, hlab] using done
 
 end Cslib.TermRewriting.RankedTermGraph.Parallel.RoundLayout

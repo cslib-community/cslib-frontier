@@ -7,7 +7,6 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.Sort.ColeHeads
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.Storage
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.ParallelEdges
 import CslibFrontier.Algorithms.PRAM.ComponentLabeling.Ranked.SortSpace
@@ -88,7 +87,7 @@ private def enable (T : Tables (size n m H) M) : Program P :=
 def allEdges (T : Tables (size n m H) M) : Program P := (enable T).seq (program T)
 
 /-- Time and storage of enabling, marking and labeling. -/
-@[expose] def allLimit (n m M : ℕ) : Usage :=
+def allLimit (n m M : ℕ) : Usage :=
   (Cole.headLimit m M 21 2).thenDo (limit n m (height n m) M)
 
 /-- Only the enable column and sorting scratch are modified by the prefix. -/

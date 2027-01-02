@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelResources
+import CslibFrontier.Algorithms.PRAM.Unification.MinCRCW
 
 /-!
 # Parallel STLC with certified component labeling
@@ -52,8 +53,11 @@ private theorem crcwKernels_limits (fit : crcwWorkspaceWords n ≤ M) :
     let kernels := crcwKernels (w := w) fit
     kernels.publisher.limit ≤ publicationLimit (3 * n) M ⟨0, 0, M⟩ ∧
       kernels.labeling.limit = crcwLimit (3 * n) (2 * n) M := by
-  dsimp only [crcwKernels, RoundLayout.crcwKernels]
-  rw [Publisher.minCrcw_limit, Workspace.crcwBackend_limit]
+  have ⟨pub, label⟩ := (workspace n M (crcwWorkspace_fixedFits fit)).finish.round.crcwKernels_limits
+    (P := 16 * (n + 1)) (w := w) (tableBase n) (by simp only [workspace, tableBase]; omega) fit
+    (by omega)
+  dsimp only [crcwKernels]
+  rw [pub, label]
   refine ⟨?_, rfl⟩
   simp only [publicationLimit, Usage.le_iff]
   omega
@@ -94,7 +98,7 @@ on validated, scope-resolved rows and exclude parsing, validation and resolution
 theorem minCrcwSolver_scratch (fit : crcwWorkspaceWords n ≤ M)
     (width : M ≤ 2 ^ w) {a : Fin M}
     (h : a ∈ (minCrcwSolver fit width).kernels.scratch) : tableBase n ≤ a.val := by
-  dsimp only [minCrcwSolver, crcwKernels, RoundLayout.crcwKernels] at h
-  exact h.1
+  dsimp only [minCrcwSolver, crcwKernels] at h
+  exact RoundLayout.crcwKernels_scratch _ _ _ _ _ h
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc.IndexedTypeGraph
