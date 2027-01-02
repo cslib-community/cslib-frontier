@@ -21,23 +21,27 @@ scheme over a domain-separated salted random oracle:
 
 A physically secure helper holds a master secret key `sk* : K` and derives epoch decryption keys
 `sk_t = H (Sum.inl (a, sk*, t))` for time periods `t : Period` using public salt `a : Salt`.
-The period public key is `pk t = derivePK sk_t`, and the helper refreshes epoch `t` to `t'` via
-the XOR update delta `upd = sk_t + sk_{t'}`. Encryption under `(a, pk, t, r, m)` (for message
-length `mLen <= kLen`) outputs `(t, f (pk t) r, m + truncBits hm (H (Sum.inr (a, t, pk t, r))))`,
-and period-`t` decryption checks `ct.period = t` before inverting `ct.head` with `inv sk_t` and
-unmasking `ct.body`.
+The period public key is `pk t = derivePK sk_t` (non-compact: size `|Period|`, requiring
+`[Fintype Period]` and `|Period|` RO queries in `kiPublicKeyM`, unlike canonical DKXY's
+constant-size public key), and the helper refreshes epoch `t` to `t'` via the XOR update delta
+`upd = sk_t + sk_{t'}`. Encryption under `(a, pk, t, r, m)` (for message length `mLen <= kLen`)
+outputs `(t, f (pk t) r, m + truncBits hm (H (Sum.inr (a, t, pk t, r))))`, and period-`t`
+decryption checks `ct.period = t` before inverting `ct.head` with `inv sk_t` and unmasking
+`ct.body`.
 
 The module defines exact key-update correctness, epoch independence, period decryption correctness,
 adaptive pre- and post-challenge period-corruption IND-CPA / IND$-CPA experiments and `AI-ROM`
-games (allowing compromise of any subset of non-challenge periods `t != t*`), and blind seed-hitting
-and trapdoor-free single-period OWF extraction experiments. Query-bound lemmas live in
+games (enforcing a total corruption-query budget `q : Nat`, including refused post-challenge
+corruptions on `t*`, with no key-update interception oracle, no decryption oracle, and no helper
+master-key compromise), and blind seed-hitting and trapdoor-free single-period OWF extraction
+experiments. Query-bound lemmas live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.QueryBounds`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Domain, Scheme Primitives, and Correctness -/
 
@@ -164,16 +168,13 @@ public theorem kiDecrypt_encrypt_of_bijective {Salt K Period PKt R C : Type} {kL
     (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
     (H : KIDomain Salt K Period PKt R → BitString kLen)
     (a : Salt) (sk : K) (t : Period) (r : R) (m : BitString mLen)
-    (hbij : Function.Bijective (f (kiPublicKey derivePK H a sk t))) :
-    kiDecrypt derivePK (fun s c =>
-      open scoped Classical in
-      if hs : Function.Bijective (f (derivePK s)) then (Equiv.ofBijective _ hs).symm c else r)
+    (hbij : ∀ s : BitString kLen, Function.Bijective (f (derivePK s))) :
+    kiDecrypt derivePK (fun s c => (Equiv.ofBijective (f (derivePK s)) (hbij s)).symm c)
       hm H a (kiEpochKey H a sk t) t
       (kiEncrypt f hm H a (kiPublicKey derivePK H a sk) t r m) = some m := by
   refine kiDecrypt_encrypt_self derivePK f _ hm H a sk t r m ?_
-  have hb : Function.Bijective (f (derivePK (kiEpochKey H a sk t))) := hbij
-  simp only [hb, ↓reduceDIte, kiPublicKey]
-  exact (Equiv.ofBijective (f (derivePK (kiEpochKey H a sk t))) hb).left_inv r
+  exact (Equiv.ofBijective (f (derivePK (kiEpochKey H a sk t)))
+    (hbij (kiEpochKey H a sk t))).left_inv r
 
 /-! ### Adaptive Period-Compromise Adversary Interface -/
 

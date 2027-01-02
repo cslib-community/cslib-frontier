@@ -29,11 +29,12 @@ register_result "airom-salted-key-insulated-pke-defs" where
   corollaries := []
   review := .recorded
   scope := "Library-original formalization of Dodis-Katz-Xu-Yung-style period-indexed \
-    key-insulated PKE over a domain-separated salted random oracle \
-    H : ((Salt x K x Period) + (Salt x Period x PKt x R)) -> BitString kLen with message length \
-    mLen <= kLen. Covers epoch-key derivation, XOR key-update correctness, epoch independence, \
-    same-period decryption correctness, cross-period rejection, and adaptive pre- and \
-    post-challenge period-compromise experiments and AI-ROM games."
+    key-insulated PKE (non-compact public key pk : Period -> PKt) over a domain-separated salted \
+    random oracle H : ((Salt x K x Period) + (Salt x Period x PKt x R)) -> BitString kLen with \
+    message length mLen <= kLen. Covers epoch-key derivation, XOR key-update correctness, epoch \
+    independence, same-period decryption correctness, cross-period rejection, and adaptive pre- \
+    and post-challenge period-compromise experiments and AI-ROM games (total corruption budget q, \
+    no key-update interception, decryption, or master-key-compromise oracle)."
 
 register_result "airom-salted-key-insulated-pke-query-bounds" where
   title := "Query-count bounds for salted random-oracle key-insulated PKE experiments"
@@ -70,35 +71,43 @@ register_result "airom-salted-key-insulated-pke-bfrom" where
   ]
   corollaries := []
   review := .recorded
-  scope := "Concrete (P, T)-BF-ROM IND-CPA and IND$-CPA bounds under arbitrary adaptive pre- and \
-    post-challenge corruptions of non-challenge periods t != t*, via two slice-resampling hybrids \
-    using BitFixingOracle.toPMF_bind_bind_extend, Oracle.Latch.abs_run_agree_sub_le, and \
+  scope := "Concrete (P, T)-BF-ROM IND-CPA and IND$-CPA bounds (prior to presampling to AI-ROM; \
+    no decryption oracle or master-key compromise) under adaptive pre- and post-challenge \
+    corruptions of non-challenge periods t != t* with corruption budget q and per-invocation RO \
+    query bound T ((q + 2) * T total RO queries), via two slice-resampling hybrids using \
+    BitFixingOracle.toPMF_bind_bind_extend, Oracle.Latch.abs_run_agree_sub_le, and \
     Oracle.Latch.sum_predHitProb_le. Both bad-event sets (badKeysOfO and badSeedsOfO) are charged \
-    once in the left-vs-right bound."
+    once in the left-vs-right bound. Pr[kiSeedHitExp] is left unreduced; for T >= 1, bounds are \
+    purely query-bounded without an adversary efficiency class or reduction efficiency \
+    certificate (see #25914)."
 
 register_result "airom-salted-key-insulated-pke-hit-owf" where
-  title := "Seed-hitting, single-period OWF reduction, and zero-query key-insulated PKE bounds"
+  title := "Zero-query bounds, seed-hitting split, and OWF reduction for key-insulated PKE"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiPostInvert_eq_card_mul_owf,
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiRealIdeal_le_owf,
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiLR_le_owf
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiSeedHit_eq_zero_of_zero_queries,
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiRealIdeal_zero_le,
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiLR_zero_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiSeedHit_le_post,
     Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiPostHit_le_invert,
     Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiPostInvert_le_invert,
     Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiSeedHit_le_full_invert,
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiSeedHit_eq_zero_of_zero_queries,
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiRealIdeal_zero_le,
-    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiLR_zero_le
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.succProbability_kiPostInvert_eq_card_mul_owf,
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiRealIdeal_le_owf,
+    Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE.bfrom_kiLR_le_owf
   ]
   review := .recorded
-  scope := "Pre- and post-challenge split with ((q + 1) * T) / |R| loss, trapdoor-free preimage \
-    extraction, exact |Period| reduction to kiSinglePeriodOWFExp, unconditional T = 0 BF-ROM \
-    bounds, and combined OWF BF-ROM corollaries."
+  scope := "Unconditional T = 0 BF-ROM bounds, pre- and post-challenge split with \
+    ((q + 1) * T) / |R| loss, trapdoor-free preimage extraction, exact |Period| reduction to \
+    kiSinglePeriodOWFExp (same online adversary against the same bit-fixing oracle O), and \
+    combined OWF BF-ROM corollaries. Bounds are in BF-ROM (prior to AI-ROM presampling) with \
+    per-step query bound T; for T >= 1, the single-period OWF reduction and BF-ROM bounds are \
+    purely query-bounded without an adversary efficiency class or reduction efficiency \
+    certificate (see #25914)."
 
 register_result "airom-salted-key-insulated-pke-airom" where
   title := "AI-ROM, balanced square-root, pure-ROM, and asymptotic key-insulated PKE bounds"
@@ -150,5 +159,6 @@ register_result "airom-salted-key-insulated-pke-separation" where
     (real-vs-ideal and IND$-CPA) and 1 (left-vs-right IND-CPA) whenever |PKt| * |C| <= S and f \
     is injective. Concrete separation on Period = Fin 2, PKt = Bool, R = C = BitString 2, \
     K = BitString 8, kLen = 2, mLen = 1, S = 8, q = 1, T = 0 contrasts Salt = Unit with \
-    Salt = BitString 20 (< 1 / 4 in both games), accompanied by closed T = 1 non-vacuity and \
-    winning witnesses."
+    Salt = BitString 20 (< 1 / 4 for both kiRealGame vs. kiIdealGame and kiLRGame), accompanied \
+    by closed non-vacuity witnesses for scheme correctness and the five bfromGame hit/OWF \
+    experiments at T = 1 (without corruption queries)."

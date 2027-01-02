@@ -35,7 +35,7 @@ public theorem isQueryBounded_kiQueryAllVecM {R : Type} (derivePK : BitString kL
     rw [kiQueryAllVecM]
     refine ((IsQueryBounded.query (Sum.inl (a, sk, ts 0))).bind (m := m) fun s0 =>
       (isQueryBounded_kiQueryAllVecM (R := R) derivePK a sk (Fin.tail ts)).bind (m := 0)
-        fun rest => by exact .pure _ 0).mono ?_
+        fun _ => .pure _ 0).mono ?_
     omega
 
 /-- `kiPublicKeyM` makes at most `Fintype.card Period` oracle queries. -/
@@ -45,7 +45,7 @@ public theorem isQueryBounded_kiPublicKeyM {Period R : Type} [Fintype Period]
       (Fintype.card Period) := by
   rw [kiPublicKeyM]
   refine ((isQueryBounded_kiQueryAllVecM (R := R) derivePK a sk
-    (Fintype.equivFin Period).symm).bind (m := 0) fun _ => by exact .pure _ 0).mono ?_
+    (Fintype.equivFin Period).symm).bind (m := 0) fun _ => .pure _ 0).mono ?_
   omega
 
 /-- Post-challenge loop query bound when `corruptFn` makes at most `c` queries per call. -/
@@ -83,6 +83,46 @@ public theorem isQueryBounded_kiPostLoop [DecidableEq Period] {c T : ℕ}
             isQueryBounded_kiPostLoop hc hB a pk tStar q'
               (some (st, Sum.inl (some sk_t)))).mono ?_
           omega
+    · ring_nf
+      omega
+
+/-- Pre-challenge loop query bound when `corruptFn` makes at most `c` queries per call. -/
+public theorem isQueryBounded_kiPreLoop [DecidableEq Period] {c T : ℕ}
+    {corruptFn : Period →
+      ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen) (BitString kLen)}
+    (hc : ∀ t, (corruptFn t).IsQueryBounded c)
+    {B : KIOnline Salt K Period PKt R C State Req kLen mLen}
+    (hB : ∀ obs, (B obs).IsQueryBounded T)
+    (a : Salt) (pk : Period → PKt) :
+    ∀ (n : ℕ) (corr : Finset Period)
+      (last : Option (State × (Option (BitString kLen) ⊕ KICiphertext Period C mLen))),
+      (kiPreLoop corruptFn B a pk n corr last).IsQueryBounded ((n + 1) * T + n * c)
+  | 0, _, last => by
+    rw [kiPreLoop]
+    refine ((hB (a, pk, last)).bind (m := 0) fun act => ?_).mono ?_
+    · cases act with
+      | challenge _ _ _ =>
+        dsimp only
+        split_ifs
+        · exact .pure _ 0
+        · exact .pure _ 0
+      | _ => exact .pure _ 0
+    · omega
+  | n' + 1, corr, last => by
+    rw [kiPreLoop]
+    refine ((hB (a, pk, last)).bind (m := (n' + 1) * T + n' * c + c) fun act => ?_).mono ?_
+    · cases act with
+      | guess _ => exact .pure _ _
+      | challenge _ _ _ =>
+        dsimp only
+        split_ifs
+        · exact .pure _ _
+        · exact .pure _ _
+      | corrupt t st =>
+        refine ((hc t).bind fun sk_t =>
+          isQueryBounded_kiPreLoop hc hB a pk n' (insert t corr)
+            (some (st, Sum.inl (some sk_t)))).mono ?_
+        omega
     · ring_nf
       omega
 
@@ -130,7 +170,9 @@ private theorem isQueryBounded_kiTwoPhase [DecidableEq Period] {c T extra : ℕ}
         dsimp only
         split_ifs
         · exact (hhalt false).mono (Nat.zero_le _)
-        · exact (hpost (n' + 1) t req st).mono (by ring_nf; omega)
+        · refine (hpost (n' + 1) t req st).mono ?_
+          ring_nf
+          omega
       | corrupt t st =>
         dsimp only
         rw [bind_assoc]
@@ -178,7 +220,9 @@ private theorem isQueryBounded_kiTwoPhaseAt [DecidableEq Period] {T : ℕ}
       | challenge t req st =>
         dsimp only
         split_ifs
-        · exact (hpost (n' + 1) req st).mono (by ring_nf; omega)
+        · refine (hpost (n' + 1) req st).mono ?_
+          ring_nf
+          omega
         · exact .pure _ _
       | corrupt t st =>
         dsimp only

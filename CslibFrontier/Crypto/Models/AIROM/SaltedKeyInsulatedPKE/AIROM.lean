@@ -28,20 +28,20 @@ adversaries via `airom_to_bfrom_distinguish_of_le`, proving:
 * General `(P, slack)` bounds (`airom_kiRealIdeal_le`, `airom_kiRealUniform_le`, `airom_kiLR_le`,
   `airom_kiRealIdeal_le_owf`, `airom_kiLR_le_owf`) with total experiment query count
   `T_exp = |Period| + q + 1 + (q + 2) * T`.
-* Balanced square-root bounds at a single optimized presampling budget `P*` via
-  `airom_sqrt_of_exp_le` (`airom_kiRealIdeal_sqrt_le`, `airom_kiLR_sqrt_le`, and unconditional
-  `T = 0` bounds `airom_kiRealIdeal_zero_le`, `airom_kiLR_zero_le`).
+* Balanced square-root `T = 0` bound `airom_kiRealIdeal_zero_sqrt_le` at a single optimized
+  presampling budget `P*` via `airom_sqrt_of_exp_le`, and unconditional `T = 0` `(P, slack)` bounds
+  `airom_kiRealIdeal_zero_le` and `airom_kiLR_zero_le`.
 * Junk-free `S = 0` pure-ROM corollaries (no `P`, no `slack`, via
   `airomGame_zero_advice_eq_bfromGame`).
 * Sharp `Filter.Eventually` `Negligible` lifts via `PolyLift.negligible_of_airom_poly` over the
   polynomially bounded budget family `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n`.
 
 **Scope disclosure (#25914):** For `T = 0`, the bounds (`airom_kiRealIdeal_zero_le`,
-`airom_kiLR_zero_le`, and the `T = 0` specialization of the `S = 0` corollaries) are completely
-unconditional. For `T >= 1`, the hitting and single-period OWF bounds quantify hypotheses (`hHit` /
-`hOWF`) directly over a `BitFixingOracle` and computationally unbounded `AIROMAdversary` without an
-adversary efficiency class or reduction efficiency certificate; standalone computational OWF
-security of salted key-insulated PKE remains open.
+`airom_kiLR_zero_le`, `airom_kiRealIdeal_zero_sqrt_le`, and the `T = 0` specialization of the
+`S = 0` corollaries) are completely unconditional. For `T >= 1`, the hitting and single-period OWF
+bounds quantify hypotheses (`hHit` / `hOWF`) directly over a `BitFixingOracle` and computationally
+unbounded `AIROMAdversary` without an adversary efficiency class or reduction efficiency
+certificate; standalone computational OWF security of salted key-insulated PKE remains open.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
@@ -222,7 +222,7 @@ public theorem airom_kiLR_zero_le {S q P : ℕ}
     simp
 
 /-- **Balanced Square-Root `AI-ROM` Real-vs-Ideal Bound** (eliminating `P` via
-`airom_sqrt_of_exp_le`, valid unconditionally at `T = 0` or given a uniform hitting bound `eps`). -/
+`airom_sqrt_of_exp_le`, valid unconditionally at `T = 0`). -/
 public theorem airom_kiRealIdeal_zero_sqrt_le {S q : ℕ}
     (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
     (A : KIAdversary Salt K Period PKt R C State (BitString mLen) kLen mLen S)
@@ -236,14 +236,15 @@ public theorem airom_kiRealIdeal_zero_sqrt_le {S q : ℕ}
   have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
   have hR : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
   intro SK num
-  have hSK : 0 < SK := by dsimp [SK]; positivity
-  have hnum : 0 ≤ num := by dsimp [num]; positivity
+  have hSK : 0 < SK := by
+    dsimp [SK]
+    positivity
+  have hnum : 0 ≤ num := by
+    dsimp [num]
+    positivity
   simpa only [add_zero] using airom_sqrt_of_exp_le (rest := 0) (slack := slack) hSK hnum
     fun P hP => by
       have hdiv := div_mul_add_le_div_half_min hS hK hR (Nat.cast_nonneg P)
-      have hlin : 1 - Real.exp (-(Real.log 2 * num / (P : ℝ))) ≤
-          Real.log 2 * num / (P : ℝ) := by
-        linarith [Real.add_one_le_exp (-(Real.log 2 * num / (P : ℝ)))]
       have hraw := airom_to_bfrom_distinguish_exp_of_le (kiRealExp derivePK f hm q)
         (kiIdealExp derivePK f q)
         (fun _ hB => isQueryBounded_kiRealExp derivePK f hm q hB)
@@ -251,7 +252,9 @@ public theorem airom_kiRealIdeal_zero_sqrt_le {S q : ℕ}
         A hA hP hslack fun O σ => bfrom_kiRealIdeal_zero_le O derivePK f hm q (hA.online_bounded σ)
       have harg : Real.log 2 * ((S : ℝ) + slack) *
           ((Fintype.card Period + q + 1 + (q + 2) * 0 : ℕ) : ℝ) / (P : ℝ) =
-          Real.log 2 * num / (P : ℝ) := by dsimp [num]; ring
+          Real.log 2 * num / (P : ℝ) := by
+        dsimp [num]
+        ring
       rw [harg] at hraw
       dsimp only [kiRealGame, kiIdealGame, SK] at hraw ⊢
       linarith
@@ -275,7 +278,8 @@ public theorem airom_kiRealIdeal_zero_advice_le {q T : ℕ}
   simp only [Nat.cast_zero, zero_div, zero_add] at h
   linarith
 
-/-- **Junk-free `S = 0` Pure-ROM IND$-CPA Corollary** for bijective `f (derivePK s)`. -/
+/-- **Junk-free `S = 0` Pure-ROM IND$-CPA Corollary** for bijective `f (derivePK s)` (for `T >= 1`
+see #25914 scope note). -/
 public theorem airom_kiRealUniform_zero_advice_le [Fintype C] [Nonempty C] {q T : ℕ}
     (derivePK : BitString kLen → PKt) {f : PKt → R → C}
     (hbij : ∀ s : BitString kLen, Function.Bijective (f (derivePK s))) (hm : mLen ≤ kLen)
@@ -294,7 +298,8 @@ public theorem airom_kiRealUniform_zero_advice_le [Fintype C] [Nonempty C] {q T 
   simp only [Nat.cast_zero, zero_div, zero_add] at h
   linarith
 
-/-- **Junk-free `S = 0` Pure-ROM Left-vs-Right Corollary** (no `P`, no `slack`). -/
+/-- **Junk-free `S = 0` Pure-ROM Left-vs-Right Corollary** (no `P`, no `slack`; for `T >= 1` see
+#25914 scope note). -/
 public theorem airom_kiLR_zero_advice_le {q T : ℕ}
     (derivePK : BitString kLen → PKt) (f : PKt → R → C) (hm : mLen ≤ kLen)
     (A : KIAdversary Salt K Period PKt R C State (BitString mLen × BitString mLen) kLen mLen 0)
@@ -426,8 +431,9 @@ private theorem zero_advice_realIdeal_step {Salt K Period PKt R C State : ℕ �
     (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
   have hm_eq0 := airomGame_zero_advice_eq_bfromGame (P := 0)
     (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  exact airom_kiRealIdeal_zero_advice_le (derivePK n) (f n) (hm n) A hAn
-    (by rw [← hm_eq0, hm_eq]; exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
+  exact airom_kiRealIdeal_zero_advice_le (derivePK n) (f n) (hm n) A hAn (by
+    rw [← hm_eq0, hm_eq]
+    exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
 
 private theorem zero_advice_lr_step {Salt K Period PKt R C State : ℕ → Type}
     {kLen mLen q T : ℕ → ℕ} {S0 P : ℕ} (hS0 : S0 = 0)
@@ -453,8 +459,9 @@ private theorem zero_advice_lr_step {Salt K Period PKt R C State : ℕ → Type}
     (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
   have hm_eq0 := airomGame_zero_advice_eq_bfromGame (P := 0)
     (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  have h := airom_kiLR_zero_advice_le (ε := (εn : ℝ)) (derivePK n) (f n) (hm n) A hAn
-    (by rw [← hm_eq0, hm_eq]; exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
+  have h := airom_kiLR_zero_advice_le (ε := (εn : ℝ)) (derivePK n) (f n) (hm n) A hAn (by
+    rw [← hm_eq0, hm_eq]
+    exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
   linarith
 
 section Asymptotic
@@ -497,7 +504,12 @@ public theorem negligible_airom_kiRealIdeal
   refine negligible_of_airom_poly (T_exp := Texp) (c := 1)
     (denom := fun n => ((Fintype.card (Salt n) : ℝ≥0) *
       (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)) / 2)
-    (by dsimp [Texp]; fun_prop) (fun _ => by dsimp [Texp]; omega)
+    (by
+      dsimp [Texp]
+      fun_prop)
+    (fun _ => by
+      dsimp [Texp]
+      omega)
     (negligible_s_div_half_min hSKR) hε' (fun d => ?_) (fun d => ?_)
   · filter_upwards [hA, hHit d] with n hAn hHn hS0
     have h := zero_advice_realIdeal_step hS0 derivePK f hm n (A n) hAn hHn
@@ -509,7 +521,9 @@ public theorem negligible_airom_kiRealIdeal
     have hKn : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
     have hRn : (0 : ℝ) < Fintype.card (R n) := by exact_mod_cast Fintype.card_pos (α := R n)
     set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by dsimp [P, Texp]; positivity)
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by
+      dsimp [P, Texp]
+      positivity)
     have hb := airom_kiRealIdeal_le (derivePK n) (f n) (hm n) (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHn O σ)
     have hdiv := div_mul_add_le_div_half_min hS hKn hRn (Nat.cast_nonneg P)
@@ -548,7 +562,12 @@ public theorem negligible_airom_kiLR
   refine negligible_of_airom_poly (T_exp := Texp) (c := 2)
     (denom := fun n => ((Fintype.card (Salt n) : ℝ≥0) *
       (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)) / 2)
-    (by dsimp [Texp]; fun_prop) (fun _ => by dsimp [Texp]; omega)
+    (by
+      dsimp [Texp]
+      fun_prop)
+    (fun _ => by
+      dsimp [Texp]
+      omega)
     (negligible_s_div_half_min hSKR) hε' (fun d => ?_) (fun d => ?_)
   · filter_upwards [hA, hHit d] with n hAn hHn hS0
     have h := zero_advice_lr_step hS0 derivePK f hm n (A n) hAn hHn
@@ -560,7 +579,9 @@ public theorem negligible_airom_kiLR
     have hKn : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
     have hRn : (0 : ℝ) < Fintype.card (R n) := by exact_mod_cast Fintype.card_pos (α := R n)
     set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by dsimp [P, Texp]; positivity)
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by
+      dsimp [P, Texp]
+      positivity)
     have hb := airom_kiLR_le (derivePK n) (f n) (hm n) (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHn O σ)
     have hdiv := div_mul_add_le_div_half_min hS hKn hRn (Nat.cast_nonneg P)

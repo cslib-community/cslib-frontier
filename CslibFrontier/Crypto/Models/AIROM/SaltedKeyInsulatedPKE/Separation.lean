@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.AIROM
-import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.HitOWF
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
@@ -27,16 +26,20 @@ in real-vs-ideal (and IND$-CPA for bijective `f`) and `1` in left-vs-right IND-C
 
 In contrast, for `Period = Fin 2`, `PKt = Bool`, `R = C = BitString 2`, `K = BitString 8`,
 `kLen = 2`, `mLen = 1`, `S = 8`, `q = 1`, and `T = 0`, every `(8, 0)`-`AI-ROM` adversary against
-`Salt = BitString 20` achieves advantage strictly below `1 / 4` in both games.
+`Salt = BitString 20` achieves advantage strictly below `1 / 4` in both `kiRealGame` vs.
+`kiIdealGame` and `kiLRGame`.
 
-Closed `private example` witnesses at the bottom of the file exercise every public security game
-and `T = 1` execution path.
+Closed `private example` witnesses at the bottom of the file exercise scheme correctness
+(`kiApplyUpdate`, `kiKeyUpdate`, `kiDecrypt`, `kiEncrypt`) and the five `bfromGame` hit/OWF
+experiments (`kiSeedHitExp`, `kiPostHitExp`, `kiInvertExp`, `kiPostInvertExp`,
+`kiSinglePeriodOWFExp`) at `T = 1` without corruption queries. (The four `AI-ROM` PKE security
+games `kiRealGame`, `kiIdealGame`, `kiUniformGame`, and `kiLRGame` are instantiated at `T = 0` in
+`salted_vs_unsalted_key_insulated_pke_separation`.)
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
 
 /-! ### Unsalted Zero-RO-Query Preprocessing Attack -/
 
@@ -186,39 +189,20 @@ private theorem succProb_unsalted_ideal_eq
       run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     let σ := (unsaltedKITableAdversary (K := K) (kLen := kLen) (mLen := mLen) f t0 req
       hS).preprocess H
-    have hinner (g : Period → BitString kLen) (r : R) :
-        ((PMF.uniformOfFintype (BitString (mLen + 1))).bind fun u =>
-          PMF.pure (u 0 == Function.invFun
-            (BitString.fintypeEncodingOfCardLe (PKt × C → Bool) (card_table_le hS)) σ
-            (derivePK (g t0), f (derivePK (g t0)) r))) true = 2⁻¹ :=
-      pmf_uniform_first_bit_beq (mLen := mLen) _
-    have h1 (g : Period → BitString kLen) :
-        ((PMF.uniformOfFintype R).bind fun r =>
-          (PMF.uniformOfFintype (BitString (mLen + 1))).bind fun u =>
-            PMF.pure (u 0 == Function.invFun
-              (BitString.fintypeEncodingOfCardLe (PKt × C → Bool) (card_table_le hS)) σ
-              (derivePK (g t0), f (derivePK (g t0)) r))) true = 2⁻¹ := by
+    have hconst {α : Type} (μ : PMF α) (k : α → Game) (hk : ∀ x, k x true = 2⁻¹) :
+        (μ.bind k) true = 2⁻¹ := by
       rw [PMF.bind_apply]
-      simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      simp_rw [hk, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
     have hreduce :
-        ((PMF.uniformOfFintype Unit).bind fun a =>
+        ((PMF.uniformOfFintype Unit).bind fun _ =>
           (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
             (PMF.uniformOfFintype R).bind fun r =>
               (PMF.uniformOfFintype (BitString (mLen + 1))).bind fun u =>
                 PMF.pure (u 0 == Function.invFun
                   (BitString.fintypeEncodingOfCardLe (PKt × C → Bool) (card_table_le hS)) σ
-                  (derivePK (g t0), f (derivePK (g t0)) r))) true = 2⁻¹ := by
-      have h2 :
-          ((PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-            (PMF.uniformOfFintype R).bind fun r =>
-              (PMF.uniformOfFintype (BitString (mLen + 1))).bind fun u =>
-                PMF.pure (u 0 == Function.invFun
-                  (BitString.fintypeEncodingOfCardLe (PKt × C → Bool) (card_table_le hS)) σ
-                  (derivePK (g t0), f (derivePK (g t0)) r))) true = 2⁻¹ := by
-        rw [PMF.bind_apply]
-        simp_rw [h1, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      rw [PMF.bind_apply]
-      simp_rw [h2, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+                  (derivePK (g t0), f (derivePK (g t0)) r))) true = 2⁻¹ :=
+      hconst _ _ fun _ => hconst _ _ fun _ => hconst _ _ fun _ =>
+        pmf_uniform_first_bit_beq (mLen := mLen) _
     refine (congrArg (fun ν : Game => ν true) ?_).trans hreduce
     refine congrArg (PMF.bind (PMF.uniformOfFintype Unit)) (funext fun a =>
       congrArg (PMF.bind (PMF.uniformOfFintype (Period → BitString kLen))) (funext fun g =>
@@ -384,7 +368,7 @@ private theorem sep_arith {adv : ℝ}
 `f pk' r = if pk' then r + 1 else r`, `S = 8`, `q = 1`, and `T = 0`:
 unsalted (`Salt = Unit`) achieves exact advantage `1 / 2` (real-vs-ideal and IND$-CPA) and `1`
 (left-vs-right), whereas every `(8, 0)`-`AI-ROM` adversary against `Salt = BitString 20` achieves
-advantage strictly below `1 / 4` in both games. -/
+advantage strictly below `1 / 4` in both `kiRealGame` vs. `kiIdealGame` and `kiLRGame`. -/
 public theorem salted_vs_unsalted_key_insulated_pke_separation :
     let derivePK : BitString 2 → Bool := fun s => s 0
     let flip : Bool → BitString 2 → BitString 2 :=
@@ -487,100 +471,112 @@ private theorem eval_log_query_then_true {Salt K Period PKt R : Type} {kLen : �
   change (ProbComp.eval (pure (H q, [(q, H q)]))).bind (fun a => PMF.pure (true, a.2)) = _
   simp only [ProbComp.eval_pure, PMF.pure_bind]
 
-/-- Closed `T = 1` non-vacuity and winning witness for `kiSeedHitExp`, `kiPostHitExp`,
-`kiInvertExp`, `kiPostInvertExp`, and `kiSinglePeriodOWFExp`. -/
+private abbrev witnessO :
+    BitFixingOracle (KIDomain Unit Unit (Fin 2) Bool Unit) (BitString 1) 0 :=
+  { fixed := ∅, card_le := le_rfl, vals := fun _ _ => false }
+
+private def witnessB : KIOnline Unit Unit (Fin 2) Bool Unit Unit Unit Unit 1 1 := fun obs =>
+  match obs.2.2 with
+  | none => pure (.challenge 0 () ())
+  | some ((), Sum.inr _) =>
+    ProbOracleComp.query (Sum.inr ((), 0, false, ())) >>= fun _ => pure (.guess true)
+  | some ((), Sum.inl _) => pure (.guess false)
+
+private theorem bfrom_five_eq_pure_true
+    (body : (KIDomain Unit Unit (Fin 2) Bool Unit → BitString 1) →
+      Unit → (Fin 2 → BitString 1) → Unit → BitString 1 → Game)
+    (h : ∀ H a g r u, body H a g r u = PMF.pure true) :
+    (witnessO.toPMF.bind fun H => (PMF.uniformOfFintype Unit).bind fun a =>
+      (PMF.uniformOfFintype (Fin 2 → BitString 1)).bind fun g =>
+        (PMF.uniformOfFintype Unit).bind fun r =>
+          (PMF.uniformOfFintype (BitString 1)).bind fun u => body H a g r u) = PMF.pure true :=
+  (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ =>
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun a _ =>
+      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun g _ =>
+        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun r _ =>
+          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun u _ =>
+            h H a g r u).trans (PMF.bind_const _ _)).trans
+          (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
+      (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+
+private theorem witness_postInvert_eq_one :
+    Game.succProbability
+      (bfromGame witnessO (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 := by
+  have hgm : bfromGame witnessO (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) witnessB =
+      PMF.pure true := by
+    rw [bfromGame, evalAgainstOracle, kiPostInvertExp]
+    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    refine bfrom_five_eq_pure_true _ fun H () _ () _ => ?_
+    rw [kiPreLoop]
+    simp only [witnessB, run_bind, run_pure, pure_bind, Finset.notMem_empty, ↓reduceIte,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+    rw [kiPostLoop]
+    simp only [witnessB, bind_assoc, pure_bind]
+    rw [eval_log_query_then_true]
+    simp only [PMF.pure_bind, List.findSome?_cons, and_self, ↓reduceIte,
+      run_pure, ProbComp.eval_pure, decide_true]
+  simp [hgm, Game.succProbability]
+
+/-- Closed `T = 1` non-vacuity and winning witnesses for `kiSeedHitExp` and `kiPostHitExp`. -/
 private example :
-    let O : BitFixingOracle (KIDomain Unit Unit (Fin 2) Bool Unit) (BitString 1) 0 :=
-      { fixed := ∅, card_le := le_rfl, vals := fun _ => fun _ => false }
-    let B : KIOnline Unit Unit (Fin 2) Bool Unit Unit Unit Unit 1 1 := fun obs =>
-      match obs.2.2 with
-      | none => pure (.challenge 0 () ())
-      | some ((), Sum.inr _) =>
-        ProbOracleComp.query (Sum.inr ((), 0, false, ())) >>= fun _ => pure (.guess true)
-      | some ((), Sum.inl _) => pure (.guess false)
-    (∀ obs, (B obs).IsQueryBounded 1) ∧
-      Game.succProbability (bfromGame O (kiSeedHitExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 ∧
-      Game.succProbability (bfromGame O (kiPostHitExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 ∧
-      Game.succProbability (bfromGame O (kiInvertExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 ∧
-      Game.succProbability (bfromGame O (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) B) =
-        1 ∧
-      (Game.succProbability
-        (bfromGame O (kiSinglePeriodOWFExp (fun _ => false) (fun _ _ => ()) 1) B) : ℝ) = 1 / 2 := by
-  intro O B
-  have hB : ∀ obs, (B obs).IsQueryBounded 1 := fun obs => by
+    (∀ obs, (witnessB obs).IsQueryBounded 1) ∧
+      Game.succProbability
+        (bfromGame witnessO (kiSeedHitExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 ∧
+      Game.succProbability
+        (bfromGame witnessO (kiPostHitExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 := by
+  refine ⟨fun obs => by
     rcases obs with ⟨_, _, none | ⟨⟨⟩, _ | _⟩⟩
     · exact .pure _ 1
     · exact .pure _ 1
-    · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega)
-  have hpost_eq : Game.succProbability
-      (bfromGame O (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 := by
-    have hgm : bfromGame O (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) B =
+    · exact ((IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0).mono (by omega), ?_, ?_⟩
+  · have hgm : bfromGame witnessO (kiSeedHitExp (fun _ => false) (fun _ _ => ()) 1) witnessB =
         PMF.pure true := by
-      rw [bfromGame, evalAgainstOracle, kiPostInvertExp]
-      simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-      refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ =>
-        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
-            (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-              (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_)
-                |>.trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-      rw [kiPreLoop]; simp only [B, run_bind, run_pure, pure_bind, Finset.notMem_empty, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-      rw [kiPostLoop]
-      simp only [bind_assoc, pure_bind]
-      rw [eval_log_query_then_true]
-      simp only [PMF.pure_bind, List.findSome?_cons, and_self, ↓reduceIte,
-        run_pure, ProbComp.eval_pure, decide_true]
-    simp [hgm, Game.succProbability]
-  have hpostHit : Game.succProbability
-      (bfromGame O (kiPostHitExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 := by
-    have hgm : bfromGame O (kiPostHitExp (fun _ => false) (fun _ _ => ()) 1) B = PMF.pure true := by
-      rw [bfromGame, evalAgainstOracle, kiPostHitExp]
-      simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-      refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ =>
-        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
-            (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-              (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_)
-                |>.trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-      rw [kiPreLoop]; simp only [B, run_bind, run_pure, pure_bind, Finset.notMem_empty, ↓reduceIte,
-        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
-      rw [kiPostLoop]
-      simp only [bind_assoc, pure_bind]
-      rw [eval_log_query_then_true]
-      simp only [PMF.pure_bind, List.any_cons, and_self, decide_true, Bool.true_or]
-    simp [hgm, Game.succProbability]
-  have hseed : Game.succProbability
-      (bfromGame O (kiSeedHitExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 := by
-    have hgm : bfromGame O (kiSeedHitExp (fun _ => false) (fun _ _ => ()) 1) B = PMF.pure true := by
       rw [bfromGame, evalAgainstOracle, kiSeedHitExp]
       simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-      refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun H _ =>
-        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-          (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ =>
-            (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun () _ =>
-              (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun _ _ => ?_)
-                |>.trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
-            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+      refine bfrom_five_eq_pure_true _ fun H () _ () _ => ?_
       rw [kiBlindBody, kiPreLoop]
-      simp only [B, Finset.notMem_empty, ↓reduceIte, pure_bind]
+      simp only [witnessB, Finset.notMem_empty, ↓reduceIte, pure_bind]
       rw [kiPostLoop]
-      simp only [bind_assoc, pure_bind]
+      simp only [witnessB, bind_assoc, pure_bind]
       rw [eval_log_query_then_true]
       simp only [PMF.pure_bind, List.any_cons, and_self, decide_true, Bool.true_or,
         run_pure, ProbComp.eval_pure]
     simp [hgm, Game.succProbability]
+  · have hgm : bfromGame witnessO (kiPostHitExp (fun _ => false) (fun _ _ => ()) 1) witnessB =
+        PMF.pure true := by
+      rw [bfromGame, evalAgainstOracle, kiPostHitExp]
+      simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+      refine bfrom_five_eq_pure_true _ fun H () _ () _ => ?_
+      rw [kiPreLoop]
+      simp only [witnessB, run_bind, run_pure, pure_bind, Finset.notMem_empty, ↓reduceIte,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+      rw [kiPostLoop]
+      simp only [witnessB, bind_assoc, pure_bind]
+      rw [eval_log_query_then_true]
+      simp only [PMF.pure_bind, List.any_cons, and_self, decide_true, Bool.true_or]
+    simp [hgm, Game.succProbability]
+
+/-- Closed `T = 1` non-vacuity and winning witnesses for `kiInvertExp`, `kiPostInvertExp`, and
+`kiSinglePeriodOWFExp`. -/
+private example :
+    Game.succProbability
+      (bfromGame witnessO (kiInvertExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 ∧
+      Game.succProbability
+        (bfromGame witnessO (kiPostInvertExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 ∧
+      (Game.succProbability
+        (bfromGame witnessO (kiSinglePeriodOWFExp (fun _ => false) (fun _ _ => ()) 1) witnessB) :
+        ℝ) = 1 / 2 := by
   have hinv : Game.succProbability
-      (bfromGame O (kiInvertExp (fun _ => false) (fun _ _ => ()) 1) B) = 1 :=
+      (bfromGame witnessO (kiInvertExp (fun _ => false) (fun _ _ => ()) 1) witnessB) = 1 :=
     le_antisymm (Game.succProbability_le_one _)
-      (hpost_eq ▸ succProbability_kiPostInvert_le_invert O _ _ 1 B)
+      (witness_postInvert_eq_one ▸ succProbability_kiPostInvert_le_invert witnessO _ _ 1 witnessB)
   have howf : (Game.succProbability
-      (bfromGame O (kiSinglePeriodOWFExp (fun _ => false) (fun _ _ => ()) 1) B) : ℝ) = 1 / 2 := by
-    have h := succProbability_kiPostInvert_eq_card_mul_owf O (fun _ => false) (fun _ _ => ()) 1 B
-    rw [hpost_eq, NNReal.coe_one, Fintype.card_fin, Nat.cast_ofNat] at h
+      (bfromGame witnessO (kiSinglePeriodOWFExp (fun _ => false) (fun _ _ => ()) 1) witnessB) :
+      ℝ) = 1 / 2 := by
+    have h := succProbability_kiPostInvert_eq_card_mul_owf witnessO (fun _ => false)
+      (fun _ _ => ()) 1 witnessB
+    rw [witness_postInvert_eq_one, NNReal.coe_one, Fintype.card_fin, Nat.cast_ofNat] at h
     linarith
-  exact ⟨hB, hseed, hpostHit, hinv, hpost_eq, howf⟩
+  exact ⟨hinv, witness_postInvert_eq_one, howf⟩
 
 end Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE

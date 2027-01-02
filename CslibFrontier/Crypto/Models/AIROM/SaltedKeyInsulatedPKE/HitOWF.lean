@@ -37,12 +37,22 @@ This module relates the blind seed-hitting experiment `kiSeedHitExp` from
 * Exact zero-hitting at `T = 0` (`succProbability_kiSeedHit_eq_zero_of_zero_queries`) and
   unconditional `T = 0` `BF-ROM` bounds (`bfrom_kiRealIdeal_zero_le`, `bfrom_kiLR_zero_le`).
 * Combined OWF `BF-ROM` corollaries (`bfrom_kiRealIdeal_le_owf`, `bfrom_kiLR_le_owf`).
+
+**Scope disclosure (#25914):** All security bounds in this module (`bfrom_kiRealIdeal_le_owf`,
+`bfrom_kiLR_le_owf`, `bfrom_kiRealIdeal_zero_le`, `bfrom_kiLR_zero_le`) are in the `(P, T)`-`BF-ROM`
+(fixed `P`-bit-fixing oracle `O`), prior to presampling to `(S, T)`-`AI-ROM` (`S`-bit advice),
+despite the `AIROM/` module path. `hB : forall obs, (B obs).IsQueryBounded T` is a per-step query
+bound (yielding `(q + 1) * T` pre-challenge and `(q + 2) * T` total queries), not a single global
+budget `T`. `kiSinglePeriodOWFExp` measures OWF inversion of the same online adversary `B` against
+the same bit-fixing oracle `O` via post-challenge query-log extraction (`kiFindPreimage`), rather
+than a standalone ROM OWF inverter without `O`, and for `T >= 1` no adversary efficiency class or
+reduction efficiency certificate is formalized.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal
 
 /-! ### Hit, Inversion, Split, and Zero-Query Theorems -/
 
@@ -78,11 +88,14 @@ public theorem succProbability_kiPostHit_le_invert [DecidableEq C] {P : ℕ}
     rcases p with ⟨qRem, tStar, _, st⟩
     simp only [run_bind, run_pure, run_simulateState_log, ProbComp.eval_bind, ProbComp.eval_pure]
     refine Probability.PMF.bind_apply_mono_on_support _ true fun z _ => ?_
-    have hle := pure_kiHitSeed_le_kiFindPreimage f a (derivePK (g tStar)) r z.2
-    rw [← eval_kiFindPreimage_eq f a (derivePK (g tStar)) _ H z.2] at hle
-    exact (congrArg (fun b => PMF.pure b true) (by
-      refine congrArg z.2.any (funext fun ⟨dom, _⟩ => ?_)
-      cases dom <;> simp [kiHitSeed])).le.trans hle
+    have hinv_eq := congrArg (fun ν : Game => ν true)
+      (eval_kiFindPreimage_eq f a (derivePK (g tStar)) (f (derivePK (g tStar)) r) H z.2
+        (d := fun _ => inferInstance) (c := fun _ _ => inferInstance))
+    refine (congrArg (fun b => PMF.pure b true) (any_kiHitSeed_eq a r _ z.2)).le.trans
+      (le_trans ?_ hinv_eq.symm.le)
+    by_cases hh : z.2.any (kiHitSeed a r) = true
+    · rw [hh, kiFindPreimage_eq_true_of_any_kiHitSeed f a (derivePK (g tStar)) r z.2 hh]
+    · simp [Bool.eq_false_iff.mpr hh]
 
 omit [Nonempty K] in
 /-- Post-challenge preimage extraction is bounded by full preimage extraction (`kiInvertExp`). -/
@@ -115,8 +128,9 @@ public theorem succProbability_kiPostInvert_le_invert [DecidableEq C] {P : ℕ}
       ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map, PMF.pure_bind]
     refine Probability.PMF.bind_apply_mono_on_support _ true fun z₂ _ => ?_
     have h1 := eval_kiFindPreimage_eq f a (derivePK (g tStar)) (f (derivePK (g tStar)) r) H z₂.2
+      (d := fun _ => inferInstance) (c := fun _ _ => inferInstance)
     have h2 := eval_kiFindPreimage_eq f a (derivePK (g tStar)) (f (derivePK (g tStar)) r) H
-      (log₁ ++ z₂.2)
+      (log₁ ++ z₂.2) (d := fun _ => inferInstance) (c := fun _ _ => inferInstance)
     refine (congrArg (fun ν : Game => ν true) h1).le.trans
       (le_trans ?_ (congrArg (fun ν : Game => ν true) h2).symm.le)
     rw [kiFindPreimage_eq_any, kiFindPreimage_eq_any, List.any_append]
@@ -136,37 +150,11 @@ private theorem pre_hit_avg_le {Salt K Period PKt R C State Req : Type} {kLen mL
   refine (Probability.PMF.bind_uniformOfFintype_map_true_le _ _
     ((((q + 1) * T : ℕ) : ℝ≥0∞) * ((1 : ℝ≥0∞) / Fintype.card R)) fun z hz => ?_).trans_eq
       (by simp [div_eq_mul_inv])
-  have hpre_bd : ∀ (n : ℕ) (corr : Finset Period)
-      (last : Option (State × (Option (BitString kLen) ⊕ KICiphertext Period C mLen))),
-      (kiPreLoop (fun t => pure (g t)) B a pk n corr last).IsQueryBounded ((n + 1) * T) := by
-    intro n
-    induction n with
-    | zero =>
-      intro _ _
-      rw [kiPreLoop]
-      refine ((hB _).bind (m := 0) fun act => ?_).mono ?_
-      · cases act with
-        | challenge _ _ _ => dsimp only; split_ifs <;> exact .pure _ 0
-        | _ => exact .pure _ 0
-      · omega
-    | succ n' ih =>
-      intro corr _
-      rw [kiPreLoop]
-      refine ((hB _).bind (m := (n' + 1) * T) fun act => ?_).mono ?_
-      · cases act with
-        | corrupt t st =>
-          refine ((show (pure (g t) : ProbOracleComp
-            (fun _ : KIDomain Salt K Period PKt R => BitString kLen)
-              (BitString kLen)).IsQueryBounded
-            0 from .pure _ 0).bind (m := (n' + 1) * T) fun _ =>
-              ih (insert t corr) (some (st, Sum.inl (some (g t))))).mono ?_
-          omega
-        | challenge _ _ _ => dsimp only; split_ifs <;> exact .pure _ _
-        | _ => exact .pure _ _
-      · ring_nf; omega
   let seeds : List R := z.2.filterMap fun e => match e.1 with
     | Sum.inr (a', _, _, r') => if a' = a then some r' else none
     | Sum.inl _ => none
+  have hpre_bd : (kiPreLoop (fun t => pure (g t)) B a pk q ∅ none).IsQueryBounded ((q + 1) * T) :=
+    (isQueryBounded_kiPreLoop (c := 0) (fun _ => .pure _ 0) hB a pk q ∅ none).mono (by omega)
   refine (MeasureTheory.measure_mono fun r hr => by
     rcases (by simpa using hr) with ⟨_, _, _, _, hm, hh⟩ | ⟨a', t', pk', r', val, hm, hh⟩
     · simp [kiHitSeed] at hh
@@ -174,7 +162,7 @@ private theorem pre_hit_avg_le {Salt K Period PKt R C State Req : Type} {kLen mL
       exact List.mem_filterMap.mpr ⟨(Sum.inr (a', t', pk', r'), val), hm, by simp [ha]⟩).trans
     ((Probability.PMF.toOuterMeasure_uniformOfFintype_mem_list_le seeds).trans
       (mul_le_mul_left (Nat.cast_le.mpr ((List.length_filterMap_le _ _).trans
-        ((hpre_bd q ∅ none).length_runLog_le _ z hz))) _))
+        (hpre_bd.length_runLog_le _ z hz))) _))
 
 omit [Nonempty K] in
 /-- **Pre- / Post-Challenge Split.** Pre-challenge queries are independent of `r` and hit
@@ -196,71 +184,33 @@ public theorem succProbability_kiSeedHit_le_post {P T : ℕ}
     refine Probability.PMF.bind_apply_le_add_const_on_support O.toPMF true fun H _ =>
       Probability.PMF.bind_apply_le_add_const_on_support _ true fun a _ =>
         Probability.PMF.bind_apply_le_add_const_on_support _ true fun g _ => ?_
-    have hstep (r : R) :
-        ((PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-          (ProbComp.eval ((kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t))
-            r u).runLog fun x => pure (H x))).bind fun z =>
-              PMF.pure (z.2.any fun e => match e.1 with
-                | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-                | Sum.inl _ => false)) true ≤
-        ((PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-          (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q ∅
-            none).run fun x => pure (H x))).bind fun res =>
-              match res with
-              | Sum.inl _ => PMF.pure false
-              | Sum.inr (qRem, tStar, _, st) =>
-                ProbComp.eval ((((simulateState logHandler
-                  (kiPostLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) tStar qRem
-                    (some (st, Sum.inr ⟨tStar, f (derivePK (g tStar)) r, u⟩)))).run [] >>=
-                    fun z => pure (z.2.any fun e => match e.1 with
-                      | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-                      | Sum.inl _ => false)) :
-                    ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen)
-                      Bool).run fun x => pure (H x))) true +
-        ((ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q ∅
-          none).runLog fun x => pure (H x))).map fun z => z.2.any (kiHitSeed a r)) true := by
-      refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun u _ => ?_
-      rw [← map_fst_eval_runLog (kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q
-          ∅ none) fun x => pure (H x), kiBlindBody]
-      simp only [runLog, runState_bind, StateT.run_bind, ProbComp.eval_bind, PMF.bind_bind,
-        PMF.bind_map]
-      refine Probability.PMF.bind_apply_le_add_on_support _ true fun z₁ _ => ?_
-      rcases z₁ with ⟨res₁, log₁⟩
-      cases res₁ with
-      | inl _ =>
-        simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
-          PMF.pure_apply, Function.comp_def]
-        have heq : (log₁.any fun e => match e.1 with
-            | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-            | Sum.inl _ => false) = log₁.any (kiHitSeed a r) := any_kiHitSeed_eq a r _ log₁
-        rw [heq]
-        cases log₁.any (kiHitSeed a r) <;> simp
-      | inr w =>
-        rcases w with ⟨qRem, tStar, _, st⟩
-        simp only [Function.comp_def, runState_log_append, run_bind, run_pure,
-          run_simulateState_log, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-          PMF.bind_map, List.any_append]
-        refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun z₂ _ => ?_
-        have h1 : (log₁.any fun e => match e.1 with
-            | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-            | Sum.inl _ => false) = log₁.any (kiHitSeed a r) := any_kiHitSeed_eq a r _ log₁
-        have h2 : (z₂.2.any fun e => match e.1 with
-            | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-            | Sum.inl _ => false) = z₂.2.any (kiHitSeed a r) := any_kiHitSeed_eq a r _ z₂.2
-        rw [h1, h2]
-        cases log₁.any (kiHitSeed a r) <;> cases z₂.2.any (kiHitSeed a r) <;> simp
-    refine (Probability.PMF.bind_apply_le_add_on_support _ true fun r _ => hstep r).trans
-      (add_le_add (le_of_eq (congrArg (fun ν : Game => ν true)
-        (congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun u =>
-          congrArg (PMF.bind _) (funext fun res => by
-            cases res with
-            | inl _ => rfl
-            | inr _ =>
-              simp only [run_bind, run_pure, run_simulateState_log, ProbComp.eval_bind,
-                ProbComp.eval_pure]
-              exact congrArg (PMF.bind _) (funext fun z => congrArg PMF.pure
-                ((any_kiHitSeed_eq a r _ z.2).trans (any_kiHitSeed_eq a r _ z.2).symm))))))))
-        (pre_hit_avg_le g hB H a (fun t => derivePK (g t)) q))
+    refine (Probability.PMF.bind_apply_le_add_on_support _ true (fun r _ => ?_)).trans
+      (add_le_add le_rfl (pre_hit_avg_le g hB H a (fun t => derivePK (g t)) q))
+    refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun u _ => ?_
+    rw [← map_fst_eval_runLog (kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q
+        ∅ none) fun x => pure (H x)]
+    simp only [runLog, runState_bind, StateT.run_bind, ProbComp.eval_bind, PMF.bind_bind,
+      PMF.bind_map]
+    refine Probability.PMF.bind_apply_le_add_on_support _ true fun ⟨res₁, log₁⟩ _ => ?_
+    cases res₁ with
+    | inl _ =>
+      simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind,
+        Function.comp_def, run_pure]
+      refine (congrArg (fun b => PMF.pure b true) (any_kiHitSeed_eq a r _ log₁)).le.trans ?_
+      cases log₁.any (kiHitSeed a r) <;> simp
+    | inr w =>
+      rcases w with ⟨qRem, tStar, _, st⟩
+      simp only [Function.comp_def, runState_log_append, run_bind, run_pure,
+        run_simulateState_log, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
+        PMF.bind_map, List.any_append]
+      refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun z₂ _ => ?_
+      have hlor (b₁ b₂ : Bool) :
+          PMF.pure (b₁ || b₂) true ≤ PMF.pure b₂ true + PMF.pure b₁ true := by
+        cases b₁ <;> cases b₂ <;> simp
+      refine (congrArg (fun b => PMF.pure b true) (congrArg₂ (· || ·)
+        (any_kiHitSeed_eq a r _ log₁) (any_kiHitSeed_eq a r _ z₂.2))).le.trans
+        ((hlor _ _).trans_eq (congrArg (· + _) (congrArg (fun b => PMF.pure b true)
+          (any_kiHitSeed_eq a r _ z₂.2).symm)))
   have hfin : (((q + 1) * T : ℕ) : ℝ≥0∞) / (Fintype.card R : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
   have htr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨hfin, PMF.apply_ne_top _ _⟩)
@@ -285,211 +235,106 @@ public theorem succProbability_kiSeedHit_le_full_invert [DecidableEq C] {P T : �
   have h3 := NNReal.coe_le_coe.mpr (succProbability_kiPostInvert_le_invert O derivePK f q B)
   linarith
 
-private theorem uniform_update_bind {Period : Type} {kLen : ℕ} [Fintype Period]
-    [DecidableEq Period] (t0 : Period) (φ : (Period → BitString kLen) → Game) :
-    ((PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-      (PMF.uniformOfFintype (BitString kLen)).bind fun sStar =>
-        φ (Function.update g t0 sStar)) =
-    (PMF.uniformOfFintype (Period → BitString kLen)).bind φ := by
-  rw [PMF.bind_comm]
-  simpa [PMF.bind_map, Function.comp_def] using
-    congrArg (fun ν => ν.bind φ) (Probability.PMF.uniformOfFintype_update t0 (γ := BitString kLen))
-
 omit [Fintype Salt] [Nonempty Salt] [Fintype K] [Nonempty K] [Fintype PKt]
   [DecidableEq K] [DecidableEq PKt] [DecidableEq R] in
-private theorem kiSinglePeriodOWF_inner_eq [DecidableEq C]
-    (derivePK : BitString kLen → PKt) (f : PKt → R → C) (q : ℕ)
-    (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
+private theorem kiSinglePeriodOWF_inner_eq [DecidableEq C] (derivePK : BitString kLen → PKt)
+    (f : PKt → R → C) (q : ℕ) (B : KIOnline Salt K Period PKt R C State Req kLen mLen)
     (H : KIDomain Salt K Period PKt R → BitString kLen) (a : Salt) (t0 : Period) :
     ((PMF.uniformOfFintype (BitString kLen)).bind fun sStar =>
       (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-        (PMF.uniformOfFintype R).bind fun r =>
-          (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-            let pk := fun t => if t = t0 then derivePK sStar else derivePK (g t)
-            (ProbComp.eval ((kiPreLoopAt g B a pk t0 q none).run fun x => pure (H x))).bind
-              fun res => match res with
-              | Sum.inl _ => PMF.pure false
-              | Sum.inr (qRem, _, st) =>
-                ProbComp.eval ((kiPostInvertTail g B a pk f t0 (derivePK sStar) r u qRem st).run
-                  fun x => pure (H x))) =
-    (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-      (PMF.uniformOfFintype R).bind fun r =>
-        (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-          (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a
-            (fun t => derivePK (g t)) q ∅ none).run fun x => pure (H x))).bind fun res =>
-            match res with
-            | Sum.inr (qRem, tStar, _, st) =>
-              if tStar = t0 then
-                ProbComp.eval ((kiPostInvertTail g B a (fun t => derivePK (g t)) f
-                  t0 (derivePK (g t0)) r u qRem st).run fun x => pure (H x))
-              else PMF.pure false
-            | Sum.inl _ => PMF.pure false := by
-  symm
-  rw [← uniform_update_bind t0]
-  symm
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun g => congrArg (PMF.bind _) (funext fun sStar =>
-    congrArg (PMF.bind _) (funext fun r => congrArg (PMF.bind _) (funext fun u => ?_))))
+      (PMF.uniformOfFintype R).bind fun r => (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
+      let pk := fun t => if t = t0 then derivePK sStar else derivePK (g t)
+      (ProbComp.eval ((kiPreLoopAt g B a pk t0 q none).run fun x => pure (H x))).bind fun
+        | .inl _ => PMF.pure false | .inr (qRem, _, st) => ProbComp.eval
+          ((kiPostInvertTail g B a pk f t0 (derivePK sStar) r u qRem st).run fun x => pure (H x)))
+    = (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
+      (PMF.uniformOfFintype R).bind fun r => (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
+      (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q ∅ none).run
+        fun x => pure (H x))).bind fun
+        | .inr (qRem, tStar, _, st) => if tStar = t0 then ProbComp.eval ((kiPostInvertTail g B a
+            (fun t => derivePK (g t)) f t0 (derivePK (g t0)) r u qRem st).run fun x => pure (H x))
+            else PMF.pure false | .inl _ => PMF.pure false := by
+  conv_rhs => rw [← Probability.PMF.uniformOfFintype_update t0 (γ := BitString kLen)]
+  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  refine congrArg _ (funext fun sStar => congrArg _ (funext fun g =>
+    congrArg _ (funext fun r => congrArg _ (funext fun u => ?_))))
   let g' := Function.update g t0 sStar
-  have hpk : (fun t => if t = t0 then derivePK sStar else derivePK (g t)) =
-      fun t => derivePK (g' t) :=
-    funext fun t => by by_cases h : t = t0 <;> simp [g', h]
-  have hpre := eval_kiPreLoopAt_not_mem_corr g' B a (fun t => derivePK (g' t)) t0 H q ∅
-    (Finset.notMem_empty _) none
-  rw [hpk]
-  dsimp only
-  rw [run_kiPreLoopAt_update_eq g sStar B a _ t0 H q none]
-  have hmap := congrArg (fun ν => ν.bind fun opt => match opt with
-    | none => PMF.pure false
-    | some (qRem, _, st) =>
-      ProbComp.eval ((kiPostInvertTail g' B a (fun t => derivePK (g' t)) f
-        t0 (derivePK sStar) r u qRem st).run fun x => pure (H x))) hpre.symm
+  have hpk := funext fun t => show (if t = t0 then derivePK sStar else derivePK (g t)) =
+    derivePK (g' t) by by_cases h : t = t0 <;> simp [g', h]
+  have hmap := congrArg (fun ν => ν.bind fun
+    | none => PMF.pure false | some (qRem, _, st) => ProbComp.eval ((kiPostInvertTail g' B a
+      (fun t => derivePK (g' t)) f t0 (derivePK sStar) r u qRem st).run fun x => pure (H x)))
+    (eval_kiPreLoopAt_not_mem_corr g' B a (fun t => derivePK (g' t)) t0 H q ∅
+      (Finset.notMem_empty _) none).symm
   simp only [PMF.bind_map, Function.comp_def] at hmap
-  refine (congrArg (PMF.bind _) (funext fun res => by
-    cases res with
-    | inl _ => rfl
-    | inr w =>
-      rcases w with ⟨qRem, _, st⟩
+  rw [hpk, run_kiPreLoopAt_update_eq g sStar B a _ t0 H q none]
+  exact (congrArg (PMF.bind _) (funext fun
+    | .inl _ => rfl
+    | .inr w => by
       simp only [kiPostInvertTail, run_bind, run_simulateState_log]
-      have hpost := runState_kiPostLoop_update_eq g sStar B a (fun t => derivePK (g' t))
-        t0 H qRem (some (st, Sum.inr ⟨t0, f (derivePK sStar) r, u⟩)) []
-      exact congrArg (fun m => ProbComp.eval (m >>= _)) hpost)).trans
-    (hmap.trans (congrArg (PMF.bind _) (funext fun res => by
-      cases res with
-      | inl _ => rfl
-      | inr w =>
-        rcases w with ⟨_, tStar, _, _⟩
-        dsimp only; split_ifs with ht <;> simp_all [g', Function.update_self])))
+      exact congrArg (fun m => ProbComp.eval (m >>= _))
+        (runState_kiPostLoop_update_eq g sStar B a _ t0 H w.1 _ []))).trans (hmap.trans
+    (congrArg (PMF.bind _) (funext fun
+      | .inl _ => rfl
+      | .inr ⟨_, tStar, _, _⟩ => by
+        dsimp only
+        split_ifs with ht <;> simp_all [g', Function.update_self])))
 
 omit [Nonempty K] in
 /-- **Exact `|Period|` Single-Period OWF Reduction.** Post-challenge preimage extraction equals
 `|Period|` times the trapdoor-free single-period OWF inversion probability. -/
-public theorem succProbability_kiPostInvert_eq_card_mul_owf
-    [Nonempty Period] [DecidableEq C] {P : ℕ}
-    (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
+public theorem succProbability_kiPostInvert_eq_card_mul_owf [Nonempty Period] [DecidableEq C]
+    {P : ℕ} (O : BitFixingOracle (KIDomain Salt K Period PKt R) (BitString kLen) P)
     (derivePK : BitString kLen → PKt) (f : PKt → R → C) (q : ℕ)
     (B : KIOnline Salt K Period PKt R C State Req kLen mLen) :
     (Game.succProbability (bfromGame O (kiPostInvertExp derivePK f q) B) : ℝ) =
       (Fintype.card Period : ℝ) *
         (Game.succProbability (bfromGame O (kiSinglePeriodOWFExp derivePK f q) B) : ℝ) := by
-  have hPer : (0 : ℝ) < Fintype.card Period := by exact_mod_cast Fintype.card_pos (α := Period)
+  have hmul {α : Type} (μ : PMF α) (k₁ k₂ : α → Game) (h : ∀ x, k₁ x true =
+      (Fintype.card Period : ℝ≥0∞)⁻¹ * k₂ x true) :
+      (μ.bind k₁) true = (Fintype.card Period : ℝ≥0∞)⁻¹ * (μ.bind k₂) true := by
+    rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
+    exact tsum_congr fun x => by rw [h x, mul_left_comm]
+  have hstep {α : Type} (μ : PMF α) (k : Period → α → Game) (c : α → Game) (hk : ∀ x,
+      ((PMF.uniformOfFintype Period).bind (k · x)) true = (Fintype.card Period : ℝ≥0∞)⁻¹ *
+        c x true) := (PMF.bind_comm _ μ k ▸ hmul μ _ c hk :
+      ((PMF.uniformOfFintype Period).bind fun t0 => μ.bind (k t0)) true = _)
   have hgame : bfromGame O (kiSinglePeriodOWFExp derivePK f q) B true =
       (Fintype.card Period : ℝ≥0∞)⁻¹ * bfromGame O (kiPostInvertExp derivePK f q) B true := by
     simp only [bfromGame, evalAgainstOracle, kiSinglePeriodOWFExp, kiPostInvertExp,
       run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    have hinner (H : KIDomain Salt K Period PKt R → BitString kLen) (a : Salt) (t0 : Period) :=
-      kiSinglePeriodOWF_inner_eq derivePK f q B H a t0
-    have hlhs : (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Period).bind fun t0 =>
-          (PMF.uniformOfFintype (BitString kLen)).bind fun sStar =>
-            (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-              (PMF.uniformOfFintype R).bind fun r =>
-                (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-                  let pk := fun t => if t = t0 then derivePK sStar else derivePK (g t)
-                  (ProbComp.eval ((kiPreLoopAt g B a pk t0 q none).run fun x => pure (H x))).bind
-                    fun res => match res with
-                    | Sum.inl _ => PMF.pure false
-                    | Sum.inr (qRem, _, st) =>
-                      ProbComp.eval ((kiPostInvertTail g B a pk f t0 (derivePK sStar) r u qRem
-                        st).run fun x => pure (H x))) =
-        (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-          (PMF.uniformOfFintype Period).bind fun t0 =>
-            (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-              (PMF.uniformOfFintype R).bind fun r =>
-                (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-                  (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q
-                    ∅ none).run fun x => pure (H x))).bind fun res => match res with
-                    | Sum.inr (qRem, tStar, _, st) =>
-                      if tStar = t0 then
-                        ProbComp.eval ((kiPostInvertTail g B a (fun t => derivePK (g t)) f t0
-                          (derivePK (g t0)) r u qRem st).run fun x => pure (H x))
-                      else PMF.pure false
-                    | Sum.inl _ => PMF.pure false) :=
-      congrArg (PMF.bind O.toPMF) (funext fun H => congrArg (PMF.bind _) (funext fun a =>
-        congrArg (PMF.bind _) (funext fun t0 => hinner H a t0)))
-    have hmatch : (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Period).bind fun t0 =>
-          (PMF.uniformOfFintype (BitString kLen)).bind fun sStar =>
-            (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-              (PMF.uniformOfFintype R).bind fun r =>
-                (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-                  (ProbComp.eval ((kiPreLoopAt g B a
-                    (fun t => if t = t0 then derivePK sStar else derivePK (g t)) t0 q none).run
-                    fun x => pure (H x))).bind fun res =>
-                      ProbComp.eval ((match res with
-                        | Sum.inl _ => pure false
-                        | Sum.inr (qRem, _, st) =>
-                          kiPostInvertTail g B a
-                            (fun t => if t = t0 then derivePK sStar else derivePK (g t)) f t0
-                            (derivePK sStar) r u qRem st).run fun x => pure (H x))) = _ :=
-      (congrArg (PMF.bind O.toPMF) (funext fun H => congrArg (PMF.bind _) (funext fun a =>
-        congrArg (PMF.bind _) (funext fun t0 => congrArg (PMF.bind _) (funext fun sStar =>
-          congrArg (PMF.bind _) (funext fun g => congrArg (PMF.bind _) (funext fun r =>
-            congrArg (PMF.bind _) (funext fun u => congrArg (PMF.bind _) (funext fun res => by
-              cases res <;> simp [run_pure, ProbComp.eval_pure]))))))))).trans hlhs
-    have hpost_eq : (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-          (PMF.uniformOfFintype R).bind fun r =>
-            (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-              (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q
-                ∅ none).run fun x => pure (H x))).bind fun res =>
-                  ProbComp.eval ((match res with
-                    | Sum.inl _ => pure false
-                    | Sum.inr (qRem, tStar, _, st) =>
-                      kiPostInvertTail g B a (fun t => derivePK (g t)) f tStar
-                        (derivePK (g tStar)) r u qRem st).run fun x => pure (H x))) =
-        (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-          (PMF.uniformOfFintype (Period → BitString kLen)).bind fun g =>
-            (PMF.uniformOfFintype R).bind fun r =>
-              (PMF.uniformOfFintype (BitString mLen)).bind fun u =>
-                (ProbComp.eval ((kiPreLoop (fun t => pure (g t)) B a (fun t => derivePK (g t)) q
-                  ∅ none).run fun x => pure (H x))).bind fun res => match res with
-                  | Sum.inl _ => PMF.pure false
-                  | Sum.inr (qRem, tStar, _, st) =>
-                    ProbComp.eval ((kiPostInvertTail g B a (fun t => derivePK (g t)) f tStar
-                      (derivePK (g tStar)) r u qRem st).run fun x => pure (H x))) :=
-      congrArg (PMF.bind O.toPMF) (funext fun H => congrArg (PMF.bind _) (funext fun a =>
-        congrArg (PMF.bind _) (funext fun g => congrArg (PMF.bind _) (funext fun r =>
-          congrArg (PMF.bind _) (funext fun u => congrArg (PMF.bind _) (funext fun res => by
-            cases res <;> simp [run_pure, ProbComp.eval_pure]))))))
-    refine (congrArg (fun ν : Game => ν true) hmatch).trans
-      (Eq.trans ?_ (congrArg (fun x => (Fintype.card Period : ℝ≥0∞)⁻¹ * x)
-        (congrArg (fun ν : Game => ν true) hpost_eq).symm))
-    rw [PMF.bind_apply, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_congr fun H => ?_
-    rw [mul_left_comm (Fintype.card Period : ℝ≥0∞)⁻¹, PMF.bind_apply, PMF.bind_apply]
-    refine congrArg (O.toPMF H * ·) ?_
-    rw [← ENNReal.tsum_mul_left]
-    refine tsum_congr fun a => ?_
-    rw [mul_left_comm]
-    refine congrArg (_ * ·) ?_
-    simp_rw [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply]
-    rw [← Finset.mul_sum]
-    refine congrArg ((Fintype.card Period : ℝ≥0∞)⁻¹ * ·) ?_
-    simp_rw [Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun g _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun r _ => ?_
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun u _ => ?_
-    simp_rw [← Finset.mul_sum]
-    refine congrArg ((Fintype.card (Period → BitString kLen) : ℝ≥0∞)⁻¹ * ·)
-      (congrArg ((Fintype.card R : ℝ≥0∞)⁻¹ * ·)
-        (congrArg ((Fintype.card (BitString mLen) : ℝ≥0∞)⁻¹ * ·) ?_))
-    rw [← tsum_fintype (L := SummationFilter.unconditional Period), tsum_comm]
-    refine tsum_congr fun res => ?_
-    rw [ENNReal.tsum_mul_left, tsum_fintype]
-    cases res with
-    | inl _ => simp [PMF.pure_apply]
-    | inr w =>
-      rcases w with ⟨_, tStar, _, _⟩
-      congr 1
-      rw [Finset.sum_eq_single tStar (fun t0 _ hne => by simp [Ne.symm hne, PMF.pure_apply])
-        (fun h => absurd (Finset.mem_univ _) h)]
-      simp
+    refine hmul _ _ _ fun H => hmul _ _ _ fun a => ?_
+    refine (congrArg (fun ν : Game => ν true) (congrArg (PMF.bind _) (funext fun t0 => Eq.trans (by
+      simp only [kiPostInvertTail, run_bind, ProbComp.eval_bind]
+      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+        congrArg _ (funext fun _ => congrArg _ (funext fun
+          | .inl _ => by simp [run_pure, ProbComp.eval_pure]
+          | .inr _ => by
+            simp only [run_bind, ProbComp.eval_bind]
+            exact congrArg (PMF.bind _) (funext fun ⟨_, log⟩ =>
+              (eval_kiFindPreimage_eq f a _ _ H log).trans
+                (eval_kiFindPreimage_eq f a _ _ H log).symm)))))))
+      (kiSinglePeriodOWF_inner_eq derivePK f q B H a t0)))).trans ?_
+    refine (hstep _ _ _ fun g => hstep _ _ _ fun r => hstep _ _ _ fun u => hstep _ _ (fun
+      | .inl _ => PMF.pure false
+      | .inr w => ProbComp.eval ((kiPostInvertTail g B a (fun t => derivePK (g t)) f w.2.1
+          (derivePK (g w.2.1)) r u w.1 w.2.2.2).run fun x => pure (H x))) fun
+      | .inl _ => by simp [PMF.bind_const, PMF.pure_apply]
+      | .inr w => (PMF.bind_apply _ _ _).trans <| (tsum_eq_single w.2.1 fun _ hne => by
+          simp [Ne.symm hne, PMF.pure_apply]).trans (by simp [PMF.uniformOfFintype_apply])).trans ?_
+    refine congrArg ((Fintype.card Period : ℝ≥0∞)⁻¹ * ·) (congrArg (fun ν : Game => ν true) ?_)
+    simp only [kiPostInvertTail, run_bind, ProbComp.eval_bind]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      congrArg _ (funext fun
+        | .inl _ => by simp [run_pure, ProbComp.eval_pure]
+        | .inr _ => by
+          simp only [run_bind, ProbComp.eval_bind]
+          exact congrArg (PMF.bind _) (funext fun ⟨_, log⟩ =>
+            (eval_kiFindPreimage_eq f a _ _ H log).trans
+              (eval_kiFindPreimage_eq f a _ _ H log).symm)))))
   rw [Game.coe_succProbability, Game.coe_succProbability, hgame, ENNReal.toReal_mul,
-    ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_assoc, mul_inv_cancel₀ hPer.ne', one_mul]
+    ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_assoc,
+    mul_inv_cancel₀ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_mul]
 
 omit [Nonempty K] in
 /-- Any zero-query online adversary has zero hitting probability in `kiSeedHitExp`. -/
@@ -506,9 +351,7 @@ public theorem succProbability_kiSeedHit_eq_zero_of_zero_queries {P : ℕ}
         (g : Period → BitString kLen) (r : R) (u : BitString mLen) :
         ((ProbComp.eval ((kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t))
           r u).runLog fun x => pure (H x))).bind fun z =>
-            PMF.pure (z.2.any fun e => match e.1 with
-              | Sum.inr (a', _, _, r') => decide (a' = a ∧ r' = r)
-              | Sum.inl _ => false)) = PMF.pure false := by
+            PMF.pure (z.2.any (kiHitSeed a r))) = PMF.pure false := by
       refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun z h => ?_)
         |>.trans (PMF.bind_const _ _)
       have hq : (kiBlindBody f (fun t => pure (g t)) B q a (fun t => derivePK (g t))
@@ -520,9 +363,8 @@ public theorem succProbability_kiSeedHit_eq_zero_of_zero_queries {P : ℕ}
         (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun g _ =>
           (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun r _ =>
             (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun u _ =>
-              (congrArg (PMF.bind _) (funext fun z => congrArg PMF.pure
-                ((any_kiHitSeed_eq a r _ z.2).trans (any_kiHitSeed_eq a r _ z.2).symm))).trans
-                (hz H a g r u)).trans
+              (congrArg (PMF.bind _) (funext fun z : Bool × List _ =>
+                congrArg PMF.pure (any_kiHitSeed_eq a r _ z.2))).trans (hz H a g r u)).trans
             (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
         (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
   simp [hgame, Game.succProbability]
