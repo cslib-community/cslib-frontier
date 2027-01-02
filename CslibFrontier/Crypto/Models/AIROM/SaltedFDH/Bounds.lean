@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -57,18 +58,6 @@ section ConcreteAIROM
 variable {PK Salt M X State : Type}
   [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X] [DecidableEq X]
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdh_le`, lifts the
 `(P, T)`-`BF-ROM` Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv` directly
@@ -165,7 +154,9 @@ end ConcreteAIROM
 
 section Asymptotic
 
-private theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
+/-- Generic asymptotic `Negligible` lift for salted `AI-ROM` bounds of the form
+`2 * ((S + n + 1) * polyQ / |Salt| + 1 / |X| + polyQ * eps_inv) + 2 ^ (-(n + 1))`. -/
+public theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
     [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
     {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
     (hpolyQ : PolynomiallyBounded polyQ)
