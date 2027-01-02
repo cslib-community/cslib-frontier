@@ -30,7 +30,6 @@ import Mathlib.RingTheory.Ideal.Quotient.Operations
 import Mathlib.RingTheory.Noetherian.Basic
 import Mathlib.RingTheory.UniqueFactorizationDomain.NormalizedFactors
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -269,8 +268,8 @@ private theorem quad_norm_ne_two_three {a b : ℤ} (hd : QuadraticAlgebra.discr 
       rw [hzk, him] at h4
       linarith
     rcases hk with rfl | rfl
-    · exact int_sq_ne_of_between (k := 1) (by omega) (by norm_num) (by norm_num) hre
-    · exact int_sq_ne_of_between (k := 1) (by omega) (by norm_num) (by norm_num) hre
+    · exact int_sq_ne_of_between (k := 1) (by omega) (by decide) (by decide) hre
+    · exact int_sq_ne_of_between (k := 1) (by omega) (by decide) (by decide) hre
   exact ⟨hno 2 (Or.inl rfl), hno 3 (Or.inr rfl)⟩
 
 private theorem int_centered_rem_shift (x s : ℤ) {m : ℕ} (hm : 1 ≤ m) :
@@ -299,19 +298,6 @@ private theorem exists_wf_div_of_euclideanDomain {R : Type u} [inst : CommRing R
     E.quotient_mul_add_remainder_eq a b
   rw [hadd, hmul] at hEq
   exact hEq.symm
-
-private theorem span_pair_eq_add_mul {R : Type u} [CommRing R] (a b k : R) :
-    Ideal.span ({a, b} : Set R) = Ideal.span ({a, b + k * a} : Set R) := by
-  apply le_antisymm <;> rw [Ideal.span_le] <;> intro z hz <;> rcases hz with rfl | rfl
-  · exact Ideal.subset_span (Or.inl rfl)
-  · have h : (z + k * a) - k * a ∈ Ideal.span ({a, z + k * a} : Set R) :=
-      Ideal.sub_mem _ (Ideal.subset_span (Or.inr rfl))
-        (Ideal.mul_mem_left _ k (Ideal.subset_span (Or.inl rfl)))
-    rw [add_sub_cancel_right] at h
-    exact h
-  · exact Ideal.subset_span (Or.inl rfl)
-  · exact Ideal.add_mem _ (Ideal.subset_span (Or.inr rfl))
-      (Ideal.mul_mem_left _ _ (Ideal.subset_span (Or.inl rfl)))
 
 private theorem isPrincipal_of_span_mul_eq_span {R : Type u} [CommRing R] [IsDedekindDomain R]
     {α γ : R} {K : Ideal R} (hα : α ≠ 0)
@@ -567,7 +553,7 @@ theorem not_exists_universalSideDivisor_quadNegNineteen :
         rcases hc with rfl | rfl
         · nlinarith [sq_nonneg (2 * u.re + u.im)]
         · have him_sq : u.im ^ 2 = 1 := by nlinarith [sq_nonneg (2 * u.re + u.im)]
-          exact int_sq_ne_of_between (k := 4) (by omega) (by norm_num) (by norm_num)
+          exact int_sq_ne_of_between (k := 4) (by omega) (by decide) (by decide)
             (show (2 * u.re + u.im) ^ 2 = 17 by linarith)
       have hre : (u.re - c) * (u.re + c) = 0 := by
         rw [him] at h4
@@ -1127,7 +1113,8 @@ private theorem quadSqrtNegFive_primitive_class_two :
             rw [hdiv, this] at hk
             omega
           · exact h1
-        have hshift := span_pair_eq_add_mul (⟨((2 : ℕ) : ℤ), 0⟩ : Q5) ⟨c₀, 1⟩ ⟨-(c₀ - 1) / 2, 0⟩
+        have hshift := (Ideal.span_pair_add_mul_left (x := (⟨((2 : ℕ) : ℤ), 0⟩ : Q5))
+          (y := ⟨c₀, 1⟩) (z := ⟨-(c₀ - 1) / 2, 0⟩)).symm
         have hgen : (⟨c₀, 1⟩ : Q5) + ⟨-(c₀ - 1) / 2, 0⟩ * ⟨((2 : ℕ) : ℤ), 0⟩ =
             1 + QuadraticAlgebra.omega := by
           apply QuadraticAlgebra.ext <;>
@@ -1142,7 +1129,8 @@ private theorem quadSqrtNegFive_primitive_class_two :
         obtain ⟨q, c, hc_def, hc_lo, hc_hi⟩ := int_centered_rem_shift c₀ 0 hm
         have hJ_eq : Ideal.span ({⟨(m : ℤ), 0⟩, ⟨c₀, 1⟩} : Set Q5) =
             Ideal.span ({⟨(m : ℤ), 0⟩, ⟨c, 1⟩} : Set Q5) := by
-          rw [span_pair_eq_add_mul (⟨(m : ℤ), 0⟩ : Q5) ⟨c₀, 1⟩ ⟨-q, 0⟩]
+          rw [← Ideal.span_pair_add_mul_left (x := (⟨(m : ℤ), 0⟩ : Q5))
+            (y := ⟨c₀, 1⟩) (z := ⟨-q, 0⟩)]
           congr 3
           apply QuadraticAlgebra.ext <;>
             simp only [QuadraticAlgebra.re_add, QuadraticAlgebra.re_mul,
