@@ -48,7 +48,25 @@ register_result "channel-all-schemata-synchronization" where
     Cslib.Language.AnySchema.glue_append_left,
     Cslib.Language.AnySchema.glue_append_right
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
+    fleet; not human review) against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; \
+    scan SHA-256 10c9ada5…a83bab), read from rendered page images. Full check by \
+    claude-source-23940 at commit bd1eabe528, pp. 516–519, 522–525, 531 and 535–537: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8154145072). Delta \
+    re-checks on #23940, each covering the diff since the previous checked head: r2 at commit \
+    c1c46d70ca, FAIL on labelling \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8154530503); r3 at \
+    commit a404c6a21d, pp. 536–537: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8154667732); r4 at \
+    commit b6bb821bf0, pp. 535–537: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8269167711); r5 at \
+    commit 8c666dad12, FAIL on a docstring \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8281117488); r6 at \
+    commit 08b596d1ef, the merged head of #23940, pp. 524–525: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23940#issuecomment-8281213263). This \
+    entry and ChannelSynchronizationAnySchema.lean, which states its theorems and corollaries, are \
+    byte-identical between commit 08b596d1ef and main at commit 2456f88b2a."
   scope := "On the channel model of channel-all-schemata-proposition-4-1 (FullChannel on word \
     schemata of all index sets), Definitions 4.2 (uniformly (γ, η)-synchronous codes with delay \
     n) and 4.3 ((γ, η)-synchronizing pairs) for given contexts and messages \

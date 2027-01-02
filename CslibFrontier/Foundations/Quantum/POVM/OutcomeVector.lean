@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Christian Reitwiessner. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Christian Reitwiessner
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -18,10 +18,21 @@ The square root of a POVM effect sends the input vector to an unnormalized branc
 Its squared norm is the Born weight. For a pair of local outcomes the square root is the
 Kronecker product of the local square roots.
 
+## Main definitions
+
+* `Cslib.Quantum.POVM.sqrtEffect`, `Cslib.Quantum.POVM.outcomeVector`: square-root effects and
+  unnormalized pure-state branches.
+* `Cslib.Quantum.POVM.ofKraus`: build a POVM from sub-normalized Kraus factors
+  `∑ a, (K a)ᴴ * K a ≤ 1` by absorbing the positive semidefinite slack into a designated outcome.
+
 ## Main results
 
-* `norm_outcomeVector_sq`: the branch weight is the outcome probability for a unit input.
-* `sqrtEffect_kronecker`: the square-root update for independent local measurements.
+* `Cslib.Quantum.POVM.norm_outcomeVector_sq`: the branch weight is the outcome probability for a
+  unit input.
+* `Cslib.Quantum.POVM.sqrtEffect_kronecker`: the square-root update for independent local
+  measurements.
+* `Cslib.Quantum.POVM.gram_kronecker_le_ofKraus_prob`: joint Born probabilities of `ofKraus`
+  dominate the Gram-matrix Kronecker expectations.
 -/
 
 public section
@@ -68,5 +79,52 @@ theorem sqrtEffect_kronecker (M : POVM A ι) (N : POVM B κ) (a : A) (b : B) :
   change (M.sqrtEffect a ⊗ₖ N.sqrtEffect b) * (M.sqrtEffect a ⊗ₖ N.sqrtEffect b) =
     M.effect a ⊗ₖ N.effect b
   rw [← mul_kronecker_mul, sqrtEffect_mul_self, sqrtEffect_mul_self]
+
+/-- Build a POVM from sub-normalized Kraus operators `K a` satisfying `∑ a, (K a)ᴴ * K a ≤ 1`,
+absorbing the positive semidefinite remainder `1 - ∑ a, (K a)ᴴ * K a` into outcome `a₀`. -/
+@[expose] noncomputable def ofKraus [DecidableEq A] (a₀ : A) (K : A → Matrix ι ι ℂ)
+    (hrem : (1 - ∑ a, (K a)ᴴ * K a).PosSemidef) : POVM A ι where
+  effect a := (K a)ᴴ * K a + if a = a₀ then 1 - ∑ a', (K a')ᴴ * K a' else 0
+  posSemidef a := (Matrix.posSemidef_conjTranspose_mul_self (K a)).add <| by
+    split_ifs
+    · exact hrem
+    · exact Matrix.PosSemidef.zero
+  sum_effect := by simp [Finset.sum_add_distrib]
+
+/-- Every effect of `POVM.ofKraus` dominates `(K a)ᴴ * K a` in the Loewner order. -/
+private theorem ofKraus_effect_ge [DecidableEq A] (a₀ : A) (K : A → Matrix ι ι ℂ)
+    (hrem : (1 - ∑ a, (K a)ᴴ * K a).PosSemidef) (a : A) :
+    ((ofKraus a₀ K hrem).effect a - (K a)ᴴ * K a).PosSemidef := by
+  simp only [ofKraus, add_sub_cancel_left]
+  split_ifs
+  · exact hrem
+  · exact Matrix.PosSemidef.zero
+
+/-- Joint Born probabilities of `POVM.ofKraus` dominate the corresponding Gram-matrix Kronecker
+expectations. -/
+theorem gram_kronecker_le_ofKraus_prob [DecidableEq A] [DecidableEq B]
+    (a₀ : A) (b₀ : B) (KA : A → Matrix ι ι ℂ) (KB : B → Matrix κ κ ℂ)
+    (hA : (1 - ∑ a, (KA a)ᴴ * KA a).PosSemidef)
+    (hB : (1 - ∑ b, (KB b)ᴴ * KB b).PosSemidef)
+    (ψ : EuclideanSpace ℂ (ι × κ)) (a : A) (b : B) :
+    (star ψ.ofLp ⬝ᵥ ((((KA a)ᴴ * KA a) ⊗ₖ ((KB b)ᴴ * KB b)) *ᵥ ψ.ofLp)).re ≤
+      ((ofKraus a₀ KA hA).kronecker (ofKraus b₀ KB hB)).prob ψ (a, b) := by
+  let MA := ofKraus a₀ KA hA
+  let MB := ofKraus b₀ KB hB
+  have hdecomp : MA.effect a ⊗ₖ MB.effect b - ((KA a)ᴴ * KA a) ⊗ₖ ((KB b)ᴴ * KB b) =
+      (MA.effect a - (KA a)ᴴ * KA a) ⊗ₖ MB.effect b +
+        ((KA a)ᴴ * KA a) ⊗ₖ (MB.effect b - (KB b)ᴴ * KB b) := by
+    ext ⟨i₁, j₁⟩ ⟨i₂, j₂⟩
+    simp only [Matrix.sub_apply, Matrix.add_apply, kronecker_apply]
+    ring
+  have hdiff : (MA.effect a ⊗ₖ MB.effect b - ((KA a)ᴴ * KA a) ⊗ₖ ((KB b)ᴴ * KB b)).PosSemidef := by
+    rw [hdecomp]
+    exact ((ofKraus_effect_ge a₀ KA hA a).kronecker (MB.posSemidef b)).add
+      ((Matrix.posSemidef_conjTranspose_mul_self (KA a)).kronecker (ofKraus_effect_ge b₀ KB hB b))
+  have hnn : 0 ≤ (star ψ.ofLp ⬝ᵥ
+      ((MA.effect a ⊗ₖ MB.effect b - ((KA a)ᴴ * KA a) ⊗ₖ ((KB b)ᴴ * KB b)) *ᵥ ψ.ofLp)).re :=
+    (Complex.nonneg_iff.mp (hdiff.dotProduct_mulVec_nonneg ψ.ofLp)).1
+  simp only [Matrix.sub_mulVec, dotProduct_sub, Complex.sub_re] at hnn
+  exact sub_nonneg.mp hnn
 
 end Cslib.Quantum.POVM

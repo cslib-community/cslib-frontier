@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IntThreshold
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Hofmeister.Encoding
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 import CslibFrontier.Computability.Circuit.Encoding.DepthPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.Layer
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
@@ -119,17 +120,11 @@ def sparseDepthTwoGuardBool (c : ℕ)
     (x : Σ n, Circuit IntThreshold.signature n 1) : Bool :=
   decide (x.2.depth ≤ 2) && decide ((x.2.code.1.map fun g => g.2.length).sum ≤ c * x.1)
 
-private theorem sum_code_lengths_eq_cost {n m : ℕ} (C : Circuit IntThreshold.signature n m) :
-    (C.code.1.map fun g => g.2.length).sum = C.program.cost IntThreshold.Op.arity := by
-  change (C.program.code.map fun g => g.2.length).sum = C.program.cost IntThreshold.Op.arity
-  rw [Program.code_eq_ofFn_lines, Program.cost_eq_sum, List.map_ofFn, List.sum_ofFn]
-  simp only [Function.comp_def, Line.length_code_snd]
-
 /-- `sparseDepthTwoGuardBool c x` decides `sparseDepthTwoGuard c x`. -/
 theorem sparseDepthTwoGuardBool_eq (c : ℕ) (x : Σ n, Circuit IntThreshold.signature n 1) :
     sparseDepthTwoGuardBool c x = true ↔ sparseDepthTwoGuard c x := by
   simp only [sparseDepthTwoGuardBool, Bool.and_eq_true, decide_eq_true_eq, sparseDepthTwoGuard]
-  rw [sum_code_lengths_eq_cost]
+  rw [x.2.sum_code_lengths, Program.cost_eq_sum]
 
 private theorem computableInPolyTime_arity :
     ComputableInPolyTime (fun x : Σ n, Circuit IntThreshold.signature n 1 => x.1)
@@ -319,7 +314,7 @@ theorem extractSparseForm_invariants (x : Σ n, Circuit IntThreshold.signature n
         rw [show (fun p : RawGate × ℕ => p.1.inputs.length) =
             (fun bg : RawGate => bg.inputs.length) ∘ Prod.fst from rfl,
           ← List.map_map, List.zipIdx_map_fst, rawGateList, List.map_map]
-        exact sum_code_lengths_eq_cost x.2
+        exact x.2.sum_code_lengths.trans (x.2.program.cost_eq_sum _).symm
       rw [← hcost, List.map_map]
       exact List.sum_le_sum fun p _ => countP_aggWeights_le _ _
 

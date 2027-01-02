@@ -13,6 +13,7 @@ public import Mathlib.Combinatorics.SimpleGraph.Finite
 public import Mathlib.Combinatorics.SimpleGraph.Maps
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.ZMod.Basic
+import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.LinearAlgebra.FiniteCount
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.FinCases
@@ -890,15 +891,6 @@ private theorem iso_apply_edgeOn (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
   exact congrArg _ <| (by fin_cases b <;> rfl : edgeBitOn (φ (.edge e he b)) = _).trans
     (zmod_two_eq_add_of_ne_on hne b)
 
-omit [DecidableEq V] in
-private theorem sum_symm_zero_diag_on (F : V → V → ZMod 2)
-    (hsymm : ∀ v w, F v w = F w v) (hdiag : ∀ v, F v v = 0) :
-    ∑ v : V, ∑ w : V, F v w = 0 :=
-  Fintype.sum_prod_type' F ▸ Finset.sum_involution (fun p _ => p.swap)
-    (fun p _ => hsymm p.2 p.1 ▸ CharTwo.add_self_eq_zero (F p.1 p.2))
-    (fun ⟨_, w⟩ _ hne h => hne ((congrArg Prod.fst h).symm ▸ hdiag w))
-    (fun _ _ => Finset.mem_univ _) (fun _ _ => Prod.swap_swap _)
-
 private theorem sum_eq_of_iso_on_of_three_le (hB : B.Connected) (hV : 3 ≤ Fintype.card V)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :
     ∑ v : V, f v = ∑ v : V, g v := by
@@ -931,8 +923,10 @@ private theorem sum_eq_of_iso_on_of_three_le (hB : B.Connected) (hV : 3 ≤ Fint
       (fun w => B.Adj v w) (F v), Fintype.sum_eq_zero (fun w : {w // ¬ B.Adj v w} => F v w)
       (fun w => dite_eq_right w.property), add_zero]
   rw [← π.sum_comp g]
-  simp only [hv_eq, Finset.sum_add_distrib, sum_symm_zero_diag_on F hF_symm
-    (fun v => by simp only [F, B.loopless.irrefl v, ↓reduceDIte]), add_zero]
+  have hF : ∑ v, ∑ w, F v w = 0 := Cslib.ForMathlib.Finset.sum_sum_eq_zero_of_add_swap
+    (fun v _ w _ => by rw [hF_symm v w, CharTwo.add_self_eq_zero])
+    fun v _ => dite_eq_right (B.loopless.irrefl v)
+  simp only [hv_eq, Finset.sum_add_distrib, hF, add_zero]
 
 private theorem sum_eq_of_iso_on_of_card_eq_one (hcard : Fintype.card V = 1)
     {f g : V → ZMod 2} (φ : cfiGraphOn B f ≃g cfiGraphOn B g) :

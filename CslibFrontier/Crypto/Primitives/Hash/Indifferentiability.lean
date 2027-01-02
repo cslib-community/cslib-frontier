@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Basic
+public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMD
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PlainMD
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD
 public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
@@ -15,7 +16,7 @@ public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge
 /-!
 # Hash-Function Indifferentiability Hub
 
-This hub module re-exports the four user-facing parts of the `Cslib.Crypto` indifferentiability
+This hub module re-exports the five user-facing parts of the `Cslib.Crypto` indifferentiability
 development:
 
 1. **Framework**
@@ -31,7 +32,11 @@ development:
    (`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PrefixFreeMD`):
    `simPrefixFreeMD`, `indiffAdvantage_prefixFreeMD_le` (`Q² / |H|`), and
    `indiffAdvantage_prefixFreeMD_stopBitEncode_le` (after [CoronDodisMalinaudPuniya2005]).
-4. **Sponge Indifferentiability**
+4. **Enveloped Merkle–Damgård Indifferentiability**
+   (`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.EnvelopedMD`):
+   `simEMD`, `simEMD_queryBounded`, `indiffAdvantage_emd_le` (`Q * (Q + 1) / |H|`),
+   `indiffAdvantage_emd_bitString_le`, and `le_indiffAdvantage_emdSameIV`.
+5. **Sponge Indifferentiability**
    (`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.Sponge`):
    `simSpongeRF`, `simSpongeRP`, `simSpongeRF_queryBounded`, `simSpongeRP_queryBounded`,
    `spongeRF_indifferentiable` (`Q² / |C|`),

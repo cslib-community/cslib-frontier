@@ -424,7 +424,7 @@ private theorem vesUnforge_le_bls_at_key (P : BiDecodablePairingGroupFamily)
   simp only [List.map_nil] at hsim
   rw [← hsim, PMF.bind_map]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨⟨mStar, vesStar⟩, ⟨pairs, cache⟩⟩ _ => ?_
-  simp only [DecodablePairingGroupFamily.blsNativeROMScheme, interp_norm, pmf_norm]
+  simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, interp_norm, pmf_norm]
   refine PMF.bind_apply_mono_on_support _ true fun ⟨hStar, _⟩ _ => ?_
   rcases h1 : vesVerifyWord P d (P.G₁.encode d (α • P.G₁.generator d))
       (P.G₀.encode d (skA • P.G₀.generator d))
@@ -433,13 +433,18 @@ private theorem vesUnforge_le_bls_at_key (P : BiDecodablePairingGroupFamily)
   · simp [PMF.pure_apply]
   · obtain ⟨hv, hnc⟩ := Bool.and_eq_true_iff.mp h1
     obtain ⟨helem, hpair⟩ := blsVerify_vesExtractRawWord_of_vesVerifyWord P d hv
-    simp [PMF.pure_apply, d, helem, hpair, by simpa using hnc]
+    have his1 : P.isElem₁ (d, P.G₁.encode d (α • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d (α • P.G₁.generator d)
+    have hpkNe : P.G₁.encode d (α • P.G₁.generator d) ≠ P.G₁.encode d 0 := fun h0 =>
+      hα (P.G₁.toFamily.smul_generator_injective d (by
+        simpa only [zero_smul] using P.G₁.encode_injective d h0))
+    have hpkBne : (P.G₁.encode d (α • P.G₁.generator d) != P.G₁.encode d 0) = true :=
+      bne_iff_ne.mpr hpkNe
+    simp [PMF.pure_apply, d, his1, hpkBne, helem, hpair, by simpa using hnc]
 
-/-- **Concrete reduction from VES unforgeability to native BLS EUF-CMA**: for any `cL, kL` bounding
-`(P.G₀.encode (description n) x).length`, `vesUnforgeGame` wins with probability at most
-`wordEufCmaGame` of `vesToBlsForger` against `P.blsNativeROMScheme` plus the signer key-generation
-statistical distance `(P.G₀.order (description n))⁻¹ + 2 / 2 ^ n` between `vesSignerKeyGenWord`
-and `schnorrSigKeyGen`. -/
+/-- **Concrete zero-loss reduction from VES unforgeability to native BLS EUF-CMA**: for any `cL, kL`
+bounding `(P.G₀.encode (description n) x).length`, `vesUnforgeGame` wins with probability at most
+`wordEufCmaGame` of `vesToBlsForger` against `P.blsNativeROMScheme`. -/
 theorem succProbability_vesUnforgeGame_le_bls (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (cL kL : ℕ) (A : VESForger P.toPairingGroupFamily) (n : ℕ)
@@ -450,48 +455,32 @@ theorem succProbability_vesUnforgeGame_le_bls (P : BiDecodablePairingGroupFamily
       Game.succProbability (wordEufCmaGame
         ⟨P.G₀.encode (description n), P.G₀.encode_injective _⟩
         (P.blsNativeROMScheme n (description n))
-        (vesToBlsForger P description cL kL A n)) +
-        (P.G₀.order (description n) : ℝ≥0)⁻¹ + (2 : ℝ≥0) / 2 ^ n := by
+        (vesToBlsForger P description cL kL A n)) := by
   let d := description n
-  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-  let mid1 := (vesSignerIdealKeyGen P.toPairingGroupFamily d).bind fun k => vesUnforgeBody P n d A k
-  let mid2 := (vesSignerIdealKeyGen P.toPairingGroupFamily d).bind fun k =>
-    vesToBlsBody P description n cL kL A k
-  have h1 : Game.succProbability (vesUnforgeGame P description A n) ≤
-      Game.succProbability mid1 + (1 : ℝ≥0) / 2 ^ n :=
-    Game.succProbability_le_add_of_advantage_le <| Game.closeTo_iff_advantage_le.mp <| by
-      simpa only [vesUnforgeGame, vesUnforgeBody, mid1, pmf_norm, d] using
-        (closeTo_vesSignerKeyGenWord P.toPairingGroupFamily n d).symm.bind_left
-          fun k => vesUnforgeBody P n d A k
-  have h2 : Game.succProbability mid1 ≤ Game.succProbability mid2 := by
-    apply Game.succProbability_mono
-    simp only [mid1, mid2, vesSignerIdealKeyGen, pmf_norm, d]
-    refine PMF.bind_apply_mono_on_support _ true fun u _ => ?_
-    simpa only [PrimeOrderGroupFamily.Companion.toFamily] using
-      vesUnforge_le_bls_at_key P description cL kL A n hlen (α := u.val) (Units.ne_zero u)
-  have h3 : Game.succProbability mid2 ≤ Game.succProbability (wordEufCmaGame
-      ⟨P.G₀.encode d, P.G₀.encode_injective _⟩ (P.blsNativeROMScheme n d)
-      (vesToBlsForger P description cL kL A n)) + ((P.G₀.order d : ℝ≥0)⁻¹ + (1 : ℝ≥0) / 2 ^ n) := by
-    refine Game.succProbability_le_add_of_advantage_le <| Game.closeTo_iff_advantage_le.mp ?_
-    have hkey : CloseTo (vesSignerIdealKeyGen P.toPairingGroupFamily d)
-        (P.G₁.toFamily.schnorrIdealKeyGen d) ((P.G₀.order d : ℝ≥0∞)⁻¹) := by
-      simpa only [vesSignerIdealKeyGen, PrimeOrderGroupFamily.schnorrIdealKeyGen, PMF.map,
-        pmf_norm, Function.comp_def] using
-        (closeTo_uniformOfFintype_zmod_units (P.G₀.order d)).symm.map
-          fun skS : ZMod (P.G₀.order d) =>
-            (P.G₁.encode d (skS • P.G₁.generator d), P.G₁.toFamily.encScalar d skS)
-    have hclos := (hkey.trans (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d)).bind_left
-      fun k => vesToBlsBody P description n cL kL A k
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv hq0, ← ENNReal.coe_add] at hclos
-    have hbls : wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective _⟩
-        (P.blsNativeROMScheme n d) (vesToBlsForger P description cL kL A n) =
-        (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind
-          fun k => vesToBlsBody P description n cL kL A k := by
-      simp only [wordEufCmaGame, worldGame, eval_world_worldRealize, vesToBlsBody, pmf_norm, d]
-      rfl
-    exact hbls ▸ hclos
-  exact (h1.trans (add_le_add_left (h2.trans h3) _)).trans_eq (by ring)
+  have hkeyEq : ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d) =
+      ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d) := by
+    rw [eval_vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_nonzeroSigKeyGen]
+    rfl
+  have hves : vesUnforgeGame P description A n =
+      (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).bind fun k =>
+        vesUnforgeBody P n d A k := by
+    unfold vesUnforgeGame
+    dsimp only
+    rw [hkeyEq]
+    rfl
+  have hbls : wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective _⟩
+      (P.blsNativeROMScheme n d) (vesToBlsForger P description cL kL A n) =
+      (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).bind
+        fun k => vesToBlsBody P description n cL kL A k := by
+    simp only [wordEufCmaGame, worldGame, eval_world_worldRealize, vesToBlsBody, pmf_norm, d]
+    rfl
+  rw [hves, hbls]
+  refine Game.succProbability_mono (PMF.bind_apply_mono_on_support _ true fun keys hkeys => ?_)
+  obtain ⟨α, hα, hpk, hsk⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
+  change ZMod (P.G₀.order d) at α
+  have hEq : keys = (P.G₁.encode d (α • P.G₁.generator d), P.G₁.toFamily.encScalar d α) :=
+    Prod.ext hpk hsk
+  simpa only [hEq] using vesUnforge_le_bls_at_key P description cL kL A n hlen hα
 
 /-- **Adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from co-CDH**: registered as
 `bgls-verifiably-encrypted-sig-unforgeability` in
@@ -522,15 +511,14 @@ theorem CoCDH.vesUnforgeable (P : BiDecodablePairingGroupFamily)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
     (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc) :
     VESUnforgeable P description := by
-  have hEuf := PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme
-    P.toDecodablePairingGroupFamily hCoCDH
+  have hEuf := PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme P hCoCDH
     (polynomiallyBounded_iff_le.mpr (by
       simpa only [encUnary_apply, List.length_replicate] using hdesc.polyBounded_length.exists_le))
-  have hinv := hCoCDH.cdh.negligible_inv_order
   obtain ⟨cL, kL, hlen⟩ := P.G₀.exists_length_encode_le
   intro A hA
   have hneg := hEuf.negligible _ (isOraclePPT_vesToBlsForger P hdesc cL kL hA)
-  negligible using fun n => succProbability_vesUnforgeGame_le_bls P description cL kL A n (hlen _)
+  exact negligible_of_le hneg fun n => succProbability_vesUnforgeGame_le_bls P description cL kL A n
+    (hlen _)
 
 /-! ### Part 2: No-adjudication opacity step from co-CDH -/
 
@@ -950,20 +938,35 @@ private theorem vesOpacityReal_closeTo_ideal (P : BiDecodablePairingGroupFamily)
       (OracleComp.runWith (ROMSignature.oracle (P.G₀.Carrier d))
         ((P.blsNativeROMScheme n d).verify pkS res.1.1 res.1.2) res.2).map Prod.fst
   let idealCont (a skA : ZMod (P.G₀.order d)) : Game :=
-    runCont (P.G₁.encode d (a • P.G₁.generator d)) (P.G₀.encode d (skA • P.G₀.generator d))
-      (P.G₁.encode d (skA • P.G₁.generator d))
-      (vesOpacityIdealOracle P.toPairingGroupFamily d a skA)
+    let pkS := P.G₁.encode d (a • P.G₁.generator d)
+    (ProbOracleComp.runWith (vesOpacityIdealOracle P.toPairingGroupFamily d a skA)
+      (A n d pkS (P.G₀.encode d (skA • P.G₀.generator d))
+        (P.G₁.encode d (skA • P.G₁.generator d))) []).bind fun res =>
+      (ROMSignature.oracle (P.G₀.Carrier d) res.1.1 res.2).map fun h =>
+        P.isElem₀ (d, res.1.2) &&
+          decide (P.pairEncoded (d, P.G₀.encode d h.1, pkS) =
+            P.pairEncoded (d, res.1.2, P.G₁.encode d (P.G₁.generator d)))
   have h1 := (closeTo_vesSignerKeyGenWord P.toPairingGroupFamily n d).symm.bind fun ks _ =>
     (closeTo_vesAdjKeyGenWord P.toPairingGroupFamily n d).symm.bind_left fun adj =>
       runCont ks.1 adj.1.1 adj.1.2 (vesOpacityNoAdjOracle P n d ks.2 adj.1.1 adj.1.2)
   have hun := (closeTo_uniformOfFintype_zmod_units (P.G₀.order d)).symm
   have h3 := hun.bind fun a _ => hun.bind_left (idealCont a)
   simp only [vesOpacityNoAdjExperiment, vesOpacityIdealGame,
-    DecodablePairingGroupFamily.blsNativeROMScheme, idealCont, runCont, runWith_norm,
+    BiDecodablePairingGroupFamily.blsNativeROMScheme, idealCont, runCont, runWith_norm,
     pmf_norm, ← PMF.bind_pure_comp] at h1 h3 ⊢
   game_trans using [h1, _, h3]
   · simp only [vesSignerIdealKeyGen, vesAdjIdealKeyGen, pmf_norm]
     peel_binds a skA
+    have his1 : P.isElem₁
+        (d, P.G₁.encode d ((a : ZMod (P.G₀.order d)) • P.G₁.generator d)) = true :=
+      P.G₁Dec.isElem_encode d _
+    have hpkNe : P.G₁.encode d ((a : ZMod (P.G₀.order d)) • P.G₁.generator d) ≠
+        P.G₁.encode d 0 := fun h0 =>
+      Units.ne_zero a (P.G₁.toFamily.smul_generator_injective d (by
+        simpa only [zero_smul] using P.G₁.encode_injective d h0))
+    have hpkBne : (P.G₁.encode d ((a : ZMod (P.G₀.order d)) • P.G₁.generator d) !=
+        P.G₁.encode d 0) = true := bne_iff_ne.mpr hpkNe
+    simp only [his1, hpkBne, Bool.true_and]
     refine (ProbOracleComp.closeTo_runWith_of_isQueryBounded
       (ε := (((P.G₀.order d : ℝ≥0)⁻¹ + (1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞)) (fun q cache => ?_)
       (hQ a.val skA.val) []).bind_left _

@@ -155,7 +155,8 @@ theorem bendContractionDrawing_isOrthogonal {D : PeriodicDrawing G}
   exact D.bendSubdivisionRefinementRoute_orthogonal hG hd k hm _
 
 omit [DecidableEq V] in
-private theorem bendSegmentCopy_point_mem_parent_of_endpoint {D : PeriodicDrawing G}
+/-- A subdivision endpoint lies on the route of the original edge carrying its segment. -/
+theorem bendSegmentCopy_point_mem_parent_of_endpoint {D : PeriodicDrawing G}
     (hD : D.HasEndpoints) (s : BendSegmentCopy D) (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
     (hv : v = s.subdivisionEdge.source ∨ v = s.subdivisionEdge.target) :
     realPoint (D.bendSubdivisionDrawing.liftPoint v) ∈ support (D.liftRoute s.parent) := by

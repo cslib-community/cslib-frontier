@@ -9,6 +9,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.ColorRefinemen
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Hasse
 public import Mathlib.Combinatorics.SimpleGraph.Star
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeHom
 
 /-!
 # Tests for color refinement
@@ -29,10 +30,10 @@ namespace Cslib.Tests.ColorRefinement
 
 /-! ### A pair that color refinement separates -/
 
-/-- `P₄` and `K₁,₃` are not isomorphic: after one round, the center of the star has a color of
-degree `3`, which no vertex of the path has. -/
-example : IsEmpty (pathGraph 4 ≃g starGraph (0 : Fin 4)) := by
-  refine isEmpty_iso_of_colorHistogram_ne (n := 1) fun h => ?_
+private theorem path_star_histogram_ne :
+    (pathGraph 4).colorHistogram (fun _ => ()) 1 ≠
+      (starGraph (0 : Fin 4)).colorHistogram (fun _ => ()) 1 := by
+  intro h
   have hmem : (starGraph (0 : Fin 4)).refinementColoring (fun _ => ()) 1 0 ∈
       (pathGraph 4).colorHistogram (fun _ => ()) 1 := by
     rw [h, mem_colorHistogram]
@@ -43,6 +44,125 @@ example : IsEmpty (pathGraph 4 ≃g starGraph (0 : Fin 4)) := by
   clear hv
   revert v
   decide
+
+/-- `P₄` and `K₁,₃` are not isomorphic: after one round, the center of the star has a color of
+degree `3`, which no vertex of the path has. -/
+example : IsEmpty (pathGraph 4 ≃g starGraph (0 : Fin 4)) :=
+  isEmpty_iso_of_colorHistogram_ne path_star_histogram_ne
+
+open Cslib.ForMathlib.SimpleGraph (treeHomCounts_eq_iff_colorHistogram_eq)
+
+example : ∃ (n : ℕ) (T : SimpleGraph (Fin n)), T.IsTree ∧
+    Nat.card (T →g pathGraph 4) ≠ Nat.card (T →g starGraph (0 : Fin 4)) := by
+  classical
+  by_contra! h
+  exact path_star_histogram_ne ((treeHomCounts_eq_iff_colorHistogram_eq _ _).mp h 1)
+
+private noncomputable def boolEdge : SimpleGraph Bool :=
+  (pathGraph 2).map (Fintype.equivFinOfCardEq Fintype.card_bool).symm
+
+example (n : ℕ) (T : SimpleGraph (Fin n)) (hT : T.IsTree) :
+    Nat.card (T →g pathGraph 2) = Nat.card (T →g boolEdge) := by
+  classical
+  have e : pathGraph 2 ≃g boolEdge :=
+    Iso.map (Fintype.equivFinOfCardEq Fintype.card_bool).symm _
+  exact (treeHomCounts_eq_iff_colorHistogram_eq (pathGraph 2) boolEdge).mpr
+    (fun k => (e.colorHistogram_eq (χ₀ := fun _ => ()) (ψ₀ := fun _ => ())
+      (fun _ => rfl) k).symm) n T hT
+
+example (n : ℕ) (T : SimpleGraph (Fin n)) (hT : T.IsTree) :
+    Nat.card (T →g (⊥ : SimpleGraph (Fin 0))) = Nat.card (T →g (⊥ : SimpleGraph Empty)) := by
+  refine (treeHomCounts_eq_iff_colorHistogram_eq _ _).mpr (fun k => ?_) n T hT
+  simp only [colorHistogram_eq, Finset.univ_eq_empty, Finset.empty_val, Multiset.map_zero]
+
+example : ¬(∀ (n : ℕ) (T : SimpleGraph (Fin n)), T.IsTree →
+    Nat.card (T →g (⊥ : SimpleGraph (Fin 0))) = Nat.card (T →g (⊥ : SimpleGraph (Fin 1)))) := by
+  intro h
+  have h0 := (treeHomCounts_eq_iff_colorHistogram_eq _ _).mp h 0
+  have hcard := (colorHistogram_zero_const_eq_iff ()).mp h0
+  simp only [Fintype.card_fin] at hcard
+  nomatch hcard
+
+/-! ### Dell–Grohe–Rattan's neighbor-only update -/
+
+/-- The round colors of the source's §3.1, with its initial symbol represented by `Unit`. -/
+private def NeighborOnlyColor : ℕ → Type
+  | 0 => Unit
+  | n + 1 => Multiset (NeighborOnlyColor n)
+
+private def neighborOnly {A : Type*} (G : SimpleGraph A) [G.LocallyFinite] :
+    (n : ℕ) → A → NeighborOnlyColor n
+  | 0, _ => ()
+  | n + 1, v => (G.neighborFinset v).val.map (neighborOnly G n)
+
+private def trimColor : (n : ℕ) → NeighborOnlyColor (n + 1) → NeighborOnlyColor n
+  | 0, _ => ()
+  | n + 1, s => s.map (trimColor n)
+
+private def forgetColor : (n : ℕ) → RefinementColor Unit n → NeighborOnlyColor n
+  | 0, c => c
+  | n + 1, c => c.2.map (forgetColor n)
+
+private def retainColor : (n : ℕ) → NeighborOnlyColor n → RefinementColor Unit n
+  | 0, c => c
+  | n + 1, s => (retainColor n (trimColor n s), s.map (retainColor n))
+
+private theorem trim_neighborOnly {A : Type*} (G : SimpleGraph A) [G.LocallyFinite] :
+    ∀ n v, trimColor n (neighborOnly G (n + 1) v) = neighborOnly G n v := by
+  intro n
+  induction n with
+  | zero => intro v; rfl
+  | succ n ih =>
+    intro v
+    change ((G.neighborFinset v).val.map (neighborOnly G (n + 1))).map (trimColor n) =
+      (G.neighborFinset v).val.map (neighborOnly G n)
+    rw [Multiset.map_map]
+    exact congrArg (fun f => (G.neighborFinset v).val.map f) (funext ih)
+
+private theorem forgetColor_refinement {A : Type*} (G : SimpleGraph A) [G.LocallyFinite] :
+    ∀ n v, forgetColor n (G.refinementColoring (fun _ => ()) n v) = neighborOnly G n v := by
+  intro n
+  induction n with
+  | zero =>
+    intro v
+    rw [refinementColoring_zero]
+    rfl
+  | succ n ih =>
+    intro v
+    rw [refinementColoring_succ, refineColoring_apply]
+    change ((G.neighborFinset v).val.map (G.refinementColoring (fun _ => ()) n)).map
+      (forgetColor n) = (G.neighborFinset v).val.map (neighborOnly G n)
+    rw [Multiset.map_map]
+    exact congrArg (fun f => (G.neighborFinset v).val.map f) (funext ih)
+
+private theorem retainColor_refinement {A : Type*} (G : SimpleGraph A) [G.LocallyFinite] :
+    ∀ n v, retainColor n (neighborOnly G n v) = G.refinementColoring (fun _ => ()) n v := by
+  intro n
+  induction n with
+  | zero =>
+    intro v
+    rw [refinementColoring_zero]
+    rfl
+  | succ n ih =>
+    intro v
+    change (retainColor n (trimColor n (neighborOnly G (n + 1) v)),
+      ((G.neighborFinset v).val.map (neighborOnly G n)).map (retainColor n)) = _
+    simp only [trim_neighborOnly, refinementColoring_succ, refineColoring_apply,
+      Multiset.map_map, Function.comp_def, ih]
+
+example {A B : Type*} [Fintype A] [Fintype B] (G : SimpleGraph A) (H : SimpleGraph B)
+    [G.LocallyFinite] [H.LocallyFinite] :
+    (∀ (n : ℕ) (T : SimpleGraph (Fin n)), T.IsTree → Nat.card (T →g G) = Nat.card (T →g H)) ↔
+      ∀ k, (Finset.univ : Finset A).val.map (neighborOnly G k) =
+        (Finset.univ : Finset B).val.map (neighborOnly H k) := by
+  rw [treeHomCounts_eq_iff_colorHistogram_eq]
+  constructor
+  · intro h k
+    simpa only [colorHistogram_eq, Multiset.map_map, Function.comp_def, forgetColor_refinement]
+      using congrArg (Multiset.map (forgetColor k)) (h k)
+  · intro h k
+    simpa only [colorHistogram_eq, Multiset.map_map, Function.comp_def, retainColor_refinement]
+      using congrArg (Multiset.map (retainColor k)) (h k)
 
 /-! ### A pair that color refinement does not separate -/
 

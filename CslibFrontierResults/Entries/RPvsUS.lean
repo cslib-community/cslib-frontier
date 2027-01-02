@@ -27,6 +27,11 @@ register_result "goos-pitassi-watson-rp-not-subset-us" where
     Cslib.Communication.exists_rpProtocol_not_equality,
     Cslib.Communication.Nondeterministic.IsExactOneCover.card_sub_one_le
   ]
+  review := .agentReviewed
+  reviewNote := "Agent check by coordinator-codex-edemaine of commit \
+    437e3f6414fdd2423876c5e3973a96d1fedb7a55 against the NSF-hosted 2018 copy, Observation 7.2. \
+    The same statements landed in commit db43aa39ff5a. \
+    https://github.com/cslib-community/cslib-frontier/pull/25089#pullrequestreview-6575612448"
   scope := "Total two-party Boolean families on two n-bit inputs. The public-coin witness \
     has depth at most two, never errs on equal inputs, and accepts unequal inputs with \
     probability at least one half. The US lower bound permits equal inputs to hit multiple \

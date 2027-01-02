@@ -479,10 +479,7 @@ public theorem extendedDiffEntropy_conv_ne_none {P : Measure ℝ} [IsProbability
     {v : EReal} (hv : v ≠ ⊥) (hp : extendedDiffEntropy P volume = some v)
     (Q : Measure ℝ) [IsProbabilityMeasure Q] :
     extendedDiffEntropy (P ∗ Q) volume ≠ none := by
-  have ha : P ≪ volume := by
-    by_contra h
-    rw [extendedDiffEntropy_of_not_ac h] at hp
-    exact hv (Option.some.inj hp.symm)
+  have ha := absolutelyContinuous_of_extendedDiffEntropy hp hv
   have hn : (∫⁻ z, ENNReal.ofReal (log (P.rnDeriv volume z).toReal) ∂P) ≠ ⊤ := by
     intro h
     rw [extendedDiffEntropy_eq_expectation ha] at hp
