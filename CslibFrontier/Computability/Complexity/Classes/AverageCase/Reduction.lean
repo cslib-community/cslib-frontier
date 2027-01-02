@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Distributional
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.ResourceFacts
+import CslibFrontier.Probability.PMF.Density
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
@@ -109,13 +109,11 @@ variable {L L' L'' : DistProblem}
 theorem toOuterMeasure_preimage_le (R : DistReduction L L') (n : ℕ) (S : Set (List Bool)) :
     (L.ens.dist n).toOuterMeasure (R.f ⁻¹' S) ≤
       ((R.p.eval n : ℕ) : ℝ≥0∞) * (L'.ens.dist (R.m n)).toOuterMeasure S := by
-  rw [← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply,
-    ← ENNReal.tsum_mul_left]
-  refine tsum_le_tsum fun y => ?_
-  by_cases hy : y ∈ S
-  · simp only [Set.indicator_of_mem hy]
-    exact R.dominates n y
-  · simp only [Set.indicator_of_notMem hy, mul_zero, le_refl]
+  rw [← PMF.toOuterMeasure_map_apply]
+  simpa only [one_mul] using
+    Probability.PMF.mul_toOuterMeasure_le_mul_of_apply_le (p := (L.ens.dist n).map R.f)
+      (q := L'.ens.dist (R.m n)) (a := 1) (b := ↑(R.p.eval n)) S
+      (fun y _ => by simpa only [one_mul] using R.dominates n y)
 
 /-- A reduction maps the support of the source ensemble into the support of the target. -/
 theorem mem_support (R : DistReduction L L') {n : ℕ} {x : List Bool}
@@ -235,22 +233,14 @@ theorem exists_comp (R : DistReduction L L') (R' : DistReduction L' L'') :
     R.p * R'.p.comp (Polynomial.C c * (Polynomial.X + 1) ^ d),
     R'.polyTime.comp R.polyTime, fun n x hx => (R.correct n x hx).trans
       (R'.correct _ _ (R.mem_support hx)), fun n y => ?_⟩, rfl, rfl⟩
-  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-    ← PMF.toOuterMeasure_apply_singleton, Set.preimage_comp]
   have hbound : R'.p.eval (R.m n) ≤
       (R'.p.comp (Polynomial.C c * (Polynomial.X + 1) ^ d)).eval n := by
     rw [Polynomial.eval_comp]
     refine R'.p.eval_mono ?_
     simpa using hm n
-  calc (L.ens.dist n).toOuterMeasure (R.f ⁻¹' (R'.f ⁻¹' {y}))
-      ≤ ((R.p.eval n : ℕ) : ℝ≥0∞) * (L'.ens.dist (R.m n)).toOuterMeasure (R'.f ⁻¹' {y}) :=
-        R.toOuterMeasure_preimage_le n _
-    _ ≤ ((R.p.eval n : ℕ) : ℝ≥0∞) * (((R'.p.eval (R.m n) : ℕ) : ℝ≥0∞) *
-          (L''.ens.dist (R'.m (R.m n))).toOuterMeasure {y}) :=
-        mul_le_mul' le_rfl (R'.toOuterMeasure_preimage_le _ _)
-    _ ≤ _ := by
-      rw [← mul_assoc, Polynomial.eval_mul, Nat.cast_mul]
-      exact mul_le_mul' (mul_le_mul' le_rfl (by exact_mod_cast hbound)) le_rfl
+  rw [← PMF.map_comp, Polynomial.eval_mul, Nat.cast_mul, mul_assoc]
+  refine (Probability.PMF.map_apply_le_mul (R.dominates n) R'.f y).trans (mul_le_mul' le_rfl ?_)
+  exact (R'.dominates (R.m n) y).trans (mul_le_mul' (by exact_mod_cast hbound) le_rfl)
 
 end DistReduction
 

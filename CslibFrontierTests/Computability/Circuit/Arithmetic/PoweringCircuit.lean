@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit
+import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Acyclic
+import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Basic
+import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.SPCircuit
+import CslibFrontier.Computability.Circuit.Arithmetic.PoweringCircuit.Structure
 import Mathlib.Data.ZMod.Basic
 
 /-!

@@ -27,10 +27,11 @@ upward by any multiplier `k` with zero degree loss:
 `Σ₂TIME((n + 1) ^ (b * k)) ⊆ Σ₂TIME((n + 1) ^ (a * k))`
 (`Cslib.Complexity.SigmaTwoTIME_pow_mul_subset_of_subset`).
 
-Unlike `Cslib.Complexity.NTIME_pow_mul_subset_of_subset`, `Σ₂TIME` accepts every certificate length
-above its threshold, and linear-time binary length guards (`ComputableInPolyTime.natPair_inO`)
-together with linear-time binary-to-unary padding (`ComputableInOWithOutput.natToUnary`) preserve
-the degree
+The transfer `Cslib.Complexity.NTIME_pow_mul_subset_of_subset` for nondeterministic time is stated
+with the larger exponent `a * (k + 1) + 1`. Here no degree is lost: `Σ₂TIME` accepts every
+certificate length above its threshold, and linear-time binary length guards
+(`ComputableInPolyTime.natPair_inO`) together with linear-time binary-to-unary padding
+(`ComputableInOWithOutput.natToUnary`) preserve the degree
 exactly for all `a ≥ 1` (with padding valid for all `b, k : ℕ` and unpadding at degree
 `max (a * k) k` for all `a : ℕ` and `k ≥ 1`). Iterating this transfer collapses every polynomial
 degree `Σ₂TIME((n + 1) ^ d)` down to a fixed degree; combined with a deterministic simulation

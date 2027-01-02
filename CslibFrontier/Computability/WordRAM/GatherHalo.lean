@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.TableRows
-public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
@@ -62,6 +62,10 @@ private def body : Code .exact 10 :=
 /-- Copy `rem` affine-XOR halo entries from `cBBase` into `dst`, advancing `dst` by `rem`. -/
 def code : Code .exact 10 :=
   .seq init (.loop (.lt zero rem) body)
+
+/-- Only the two constants are initialized when there are no halo entries. -/
+theorem regFlow_code : code.regFlow = ⟨{tblPtr, cBBase, sVal, dst, rem}, {5, 6}⟩ := by
+  decide +kernel
 
 /-- Address of the halo word selected by a lane and its affine-XOR descriptor. -/
 abbrev address (base lane : ℕ) (entry : ℕ × ℕ × ℕ) : ℕ :=

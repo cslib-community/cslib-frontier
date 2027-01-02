@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.MIPStar.Defs
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.RE
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Complexity.Classes.MIPStar.GaussianStrategy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.PiL2
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.Quantum.POVM.OutcomeVector
@@ -46,84 +48,19 @@ continuity.
 
 * [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
   (arXiv:2001.04383v4)][JNVWY2020]
+* Direct `CslibFrontier` dependencies authored by Edward Lockhart (`Halting/BitsComputable`),
+  Karn Seth (`Foundations/Data/List/OfFn`), OpenAI (`Foundations/Data/List/OfFn`), and Renfei Zhou
+  (`Foundations/Data/BitString/Binary`) in `https://github.com/cslib-community/cslib-frontier`
+  (Apache-2.0).
 -/
 
 public section
 
 namespace Cslib.Complexity
 
-open Cslib.PCP Cslib.Quantum Cslib.Probability Matrix Turing.MultiTapeTM Filter Topology
+open Cslib.Complexity.MIPStar Cslib.PCP Cslib.Quantum Cslib.Probability Matrix Turing.MultiTapeTM
+open Filter Topology
 open scoped Kronecker ComplexOrder
-
-/-! ### Gaussian integers (`ℤ × ℤ`) and list sums -/
-
-private abbrev GaussInt := ℤ × ℤ
-
-private def gToComplex (z : GaussInt) : ℂ := ⟨z.1, z.2⟩
-private def gZero : GaussInt := (0, 0)
-private def gMul (z w : GaussInt) : GaussInt := (z.1 * w.1 - z.2 * w.2, z.1 * w.2 + z.2 * w.1)
-private def gConj (z : GaussInt) : GaussInt := (z.1, -z.2)
-private def gNormSq (z : GaussInt) : ℤ := z.1 * z.1 + z.2 * z.2
-private def gSum (l : List GaussInt) : GaussInt := ((l.map Prod.fst).sum, (l.map Prod.snd).sum)
-
-private lemma gToComplex_mul (z w : GaussInt) :
-    gToComplex (gMul z w) = gToComplex z * gToComplex w := by
-  apply Complex.ext <;> simp [gToComplex, gMul]
-
-private lemma gToComplex_conj (z : GaussInt) :
-    gToComplex (gConj z) = star (gToComplex z) := by
-  apply Complex.ext <;> simp [gToComplex, gConj]
-
-private lemma gNormSq_cast (z : GaussInt) : (gNormSq z : ℝ) = ‖gToComplex z‖ ^ 2 := by
-  rw [Complex.sq_norm, Complex.normSq_apply, gNormSq]
-  simp [gToComplex]
-
-private lemma gToComplex_gSum (l : List GaussInt) :
-    gToComplex (gSum l) = (l.map gToComplex).sum := by
-  induction l with
-  | nil => apply Complex.ext <;> simp [gToComplex, gSum]
-  | cons a l ih =>
-    apply Complex.ext <;>
-      simp [gToComplex, gSum, ← ih]
-
-private lemma list_sum_map_range {M : Type*} [AddCommMonoid M] (f : ℕ → M) (n : ℕ) :
-    ((List.range n).map f).sum = ∑ i : Fin n, f i.val := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih, List.map_singleton,
-      List.sum_singleton, Fin.sum_univ_castSucc]
-    rfl
-
-/-! ### Rounding approximation -/
-
-private noncomputable def roundGauss (q : ℕ) (z : ℂ) : GaussInt :=
-  (⌊(q : ℝ) * z.re⌋, ⌊(q : ℝ) * z.im⌋)
-
-private lemma tendsto_roundReal (x : ℝ) :
-    Tendsto (fun q : ℕ => (q : ℝ)⁻¹ * (⌊(q : ℝ) * x⌋ : ℝ)) atTop (nhds x) := by
-  rw [tendsto_iff_norm_sub_tendsto_zero]
-  refine squeeze_zero' (Eventually.of_forall fun _ => norm_nonneg _) ?_
-    (tendsto_inv_atTop_zero.comp tendsto_natCast_atTop_atTop)
-  filter_upwards [eventually_ge_atTop 1] with q hq
-  have hqpos : (0 : ℝ) < q := Nat.cast_pos.mpr (by omega)
-  rw [Real.norm_eq_abs,
-    show (q : ℝ)⁻¹ * (⌊(q : ℝ) * x⌋ : ℝ) - x = (q : ℝ)⁻¹ * ((⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x) by
-      field_simp [hqpos.ne'],
-    abs_mul, abs_of_pos (inv_pos.mpr hqpos)]
-  have habs : |(⌊(q : ℝ) * x⌋ : ℝ) - (q : ℝ) * x| ≤ 1 :=
-    abs_le.mpr ⟨by linarith [Int.sub_one_lt_floor ((q : ℝ) * x)],
-      by linarith [Int.floor_le ((q : ℝ) * x)]⟩
-  exact (mul_le_mul_of_nonneg_left habs (inv_nonneg.mpr hqpos.le)).trans_eq (mul_one _)
-
-private lemma tendsto_roundGauss (z : ℂ) :
-    Tendsto (fun q : ℕ => (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q z))) atTop (nhds z) := by
-  have hcomb := ((Complex.continuous_ofReal.tendsto z.re).comp (tendsto_roundReal z.re)).add
-    (((Complex.continuous_ofReal.tendsto z.im).comp (tendsto_roundReal z.im)).mul
-      (tendsto_const_nhds (x := Complex.I)))
-  rw [Complex.re_add_im] at hcomb
-  refine hcomb.congr fun q => ?_
-  apply Complex.ext <;> simp [gToComplex, roundGauss]
 
 /-! ### Frobenius-norm slack POVM and Kronecker lower bound -/
 
@@ -193,13 +130,8 @@ private noncomputable def povmOfGramSlack {A ι : Type*} [Fintype A] [DecidableE
     [Fintype ι] [DecidableEq ι] (a₀ : A) (C : A → Matrix ι ι ℂ)
     (hC : ∑ i, ∑ j, ‖(((15 / 16 : ℝ) : ℂ) • (1 : Matrix ι ι ℂ) -
       ∑ a, (C a)ᴴ * C a) i j‖ ^ 2 ≤ (1 / 16 : ℝ) ^ 2) :
-    POVM A ι where
-  effect a := (C a)ᴴ * C a + if a = a₀ then 1 - ∑ a', (C a')ᴴ * C a' else 0
-  posSemidef a := (Matrix.posSemidef_conjTranspose_mul_self (C a)).add <| by
-    split_ifs
-    · exact posSemidef_rem_of_frob_le C hC
-    · exact Matrix.PosSemidef.zero
-  sum_effect := by simp [Finset.sum_add_distrib]
+    POVM A ι :=
+  POVM.ofKraus a₀ C (posSemidef_rem_of_frob_le C hC)
 
 private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
     [Fintype A] [DecidableEq A] [Fintype B] [DecidableEq B]
@@ -212,30 +144,6 @@ private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
     (ψ : EuclideanSpace ℂ (ι × κ)) (a : A) (b : B) :
     ∑ k : ι, ∑ l : κ, ‖∑ i : ι, ∑ j : κ, C a k i * D b l j * ψ.ofLp (i, j)‖ ^ 2 ≤
       ((povmOfGramSlack a₀ C hC).kronecker (povmOfGramSlack b₀ D hD)).prob ψ (a, b) := by
-  let M := povmOfGramSlack a₀ C hC
-  let N := povmOfGramSlack b₀ D hD
-  let RA := if a = a₀ then (1 : Matrix ι ι ℂ) - ∑ a', (C a')ᴴ * C a' else 0
-  let RB := if b = b₀ then (1 : Matrix κ κ ℂ) - ∑ b', (D b')ᴴ * D b' else 0
-  have hRA : RA.PosSemidef := by
-    dsimp only [RA]
-    split_ifs
-    · exact posSemidef_rem_of_frob_le C hC
-    · exact Matrix.PosSemidef.zero
-  have hRB : RB.PosSemidef := by
-    dsimp only [RB]
-    split_ifs
-    · exact posSemidef_rem_of_frob_le D hD
-    · exact Matrix.PosSemidef.zero
-  have hdiff : M.effect a ⊗ₖ N.effect b =
-      ((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b) + (RA ⊗ₖ N.effect b + ((C a)ᴴ * C a) ⊗ₖ RB) := by
-    ext ⟨i₁, j₁⟩ ⟨i₂, j₂⟩
-    simp only [M, N, povmOfGramSlack, RA, RB, Matrix.add_apply, kronecker_apply]
-    ring
-  have hnonneg : 0 ≤ (star ψ.ofLp ⬝ᵥ
-      ((RA ⊗ₖ N.effect b + ((C a)ᴴ * C a) ⊗ₖ RB) *ᵥ ψ.ofLp)).re :=
-    (Complex.nonneg_iff.mp (((hRA.kronecker (N.posSemidef b)).add
-      ((Matrix.posSemidef_conjTranspose_mul_self (C a)).kronecker hRB)).dotProduct_mulVec_nonneg
-        ψ.ofLp)).1
   have hgram : (star ψ.ofLp ⬝ᵥ ((((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b)) *ᵥ ψ.ofLp)).re =
       ∑ k : ι, ∑ l : κ, ‖∑ i : ι, ∑ j : κ, C a k i * D b l j * ψ.ofLp (i, j)‖ ^ 2 := by
     rw [show ((C a)ᴴ * C a) ⊗ₖ ((D b)ᴴ * D b) = (C a ⊗ₖ D b)ᴴ * (C a ⊗ₖ D b) by
@@ -244,9 +152,9 @@ private lemma gram_kronecker_le_povm_prob {A B ι κ : Type*}
     refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
     congr 2
     simp only [mulVec, dotProduct, Fintype.sum_prod_type, kronecker_apply]
-  change _ ≤ (star ψ.ofLp ⬝ᵥ ((M.effect a ⊗ₖ N.effect b) *ᵥ ψ.ofLp)).re
-  rw [hdiff, Matrix.add_mulVec, dotProduct_add, Complex.add_re, hgram]
-  linarith
+  rw [← hgram]
+  exact POVM.gram_kronecker_le_ofKraus_prob a₀ b₀ C D (posSemidef_rem_of_frob_le C hC)
+    (posSemidef_rem_of_frob_le D hD) ψ a b
 
 /-! ### Game winning probability and witness packing -/
 
@@ -266,18 +174,10 @@ private lemma game_quantumWinProb_eq_sum {α : Type} (V : GameVerifier α) (enc 
             else 0 := by
   classical
   let bLen := V.bound enc a
-  let f : (Fin bLen → Bool) → List Bool × List Bool := fun r => V.sample (a, List.ofFn r)
-  let law : PMF (Fin bLen → Bool) := PMF.uniformOfFintype (Fin bLen → Bool)
-  have heq : (V.game enc a).quantumWinProb S =
-      ((V.game enc a).toSeeded.pullbackSeed law f).answersWinProb S.answers := by
-    rw [TwoProverGame.quantumWinProb, TwoProverGame.answersWinProb,
-      (V.game enc a).toSeeded.answersWinProb_pullbackSeed law f S.answers]
-    rfl
-  rw [heq, SeededGame.answersWinProb_eq_sum]
+  rw [(V.game enc a).quantumWinProb_of_map_uniform
+      (fun r : Fin bLen → Bool => V.sample (a, List.ofFn r)) rfl S, div_eq_inv_mul]
   have hcard : Fintype.card (Fin bLen → Bool) = 2 ^ bLen := by simp
-  simp only [SeededGame.pullbackSeed, TwoProverGame.toSeeded, GameVerifier.game, f, law,
-    PMF.uniformOfFintype_apply, hcard, ENNReal.toReal_inv, ENNReal.toReal_natCast,
-    ← Finset.mul_sum, Function.comp_apply, id_eq]
+  rw [hcard]
   congr 1
   rw [← (BitString.equivFin bLen).symm.sum_comp]
   refine Finset.sum_congr rfl fun r _ => ?_
@@ -285,21 +185,7 @@ private lemma game_quantumWinProb_eq_sum {α : Type} (V : GameVerifier α) (enc 
   refine Finset.sum_congr rfl fun u _ => ?_
   rw [← (BitString.equivFin bLen).symm.sum_comp]
   refine Finset.sum_congr rfl fun v _ => ?_
-  simp only [BitString.lowBits_eq_ofFn_equivFin_symm, Prod.mk.eta]
-  split_ifs
-  · rw [QuantumStrategy.answers_apply, ← QuantumStrategy.prob_eq,
-      ENNReal.toReal_ofReal (S.prob_nonneg _ _ _ _)]
-  · rfl
-
-private lemma exists_quantumStrategy_lt_quantumWinProb {X Y A B : Type} [Fintype A] [Fintype B]
-    (G : TwoProverGame X Y A B) {c : ℝ} (hc : 0 ≤ c) (hlt : c < G.quantumValue) :
-    ∃ (n m : ℕ) (S : QuantumStrategy X Y A B (Fin n) (Fin m)), c < G.quantumWinProb S := by
-  by_contra hall
-  push Not at hall
-  have hle : G.quantumValue ≤ c := G.quantumValue_le hc fun {ι κ} _ _ _ _ S => by
-    rw [← G.quantumWinProb_reindex S (Fintype.equivFin ι) (Fintype.equivFin κ)]
-    exact hall (Fintype.card ι) (Fintype.card κ) _
-  linarith
+  simp only [GameVerifier.game, BitString.lowBits_eq_ofFn_equivFin_symm, Prod.mk.eta, bLen]
 
 private def firstIdx (f : ℕ → List Bool) (N : ℕ) (target : List Bool) : ℕ :=
   ((List.range N).find? fun r' => decide (f r' = target)).getD N
@@ -383,7 +269,7 @@ private lemma frob4D_eq_complex (l : List GaussInt) (N d q r : ℕ) (hq : 0 < q)
             (Matrix.of fun a b : Fin d =>
                 ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j‖ ^ 2 := by
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
-  simp only [frob4D, list_sum_map_range, Int.cast_sum, Finset.mul_sum, gNormSq_cast]
+  simp only [frob4D, List.sum_map_range, Int.cast_sum, Finset.mul_sum, gNormSq_cast]
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
   have hgram : gToComplex (gram4D l N d r i.val j.val) =
       ((q : ℝ) ^ 2 : ℂ) *
@@ -392,7 +278,7 @@ private lemma frob4D_eq_complex (l : List GaussInt) (N d q r : ℕ) (hq : 0 < q)
               ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))ᴴ *
           (Matrix.of fun a b : Fin d =>
               ((q : ℝ)⁻¹ : ℂ) * gToComplex (entry4D l N d r u.val a.val b.val))) i j := by
-    simp only [gram4D, gToComplex_gSum, List.map_map, Function.comp_def, list_sum_map_range,
+    simp only [gram4D, gToComplex_gSum, List.map_map, Function.comp_def, List.sum_map_range,
       gToComplex_mul, gToComplex_conj, Matrix.sum_apply, Matrix.mul_apply,
       Matrix.conjTranspose_apply, Matrix.of_apply, Finset.mul_sum]
     refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun k _ => ?_
@@ -425,9 +311,6 @@ private lemma frob4D_eq_complex (l : List GaussInt) (N d q r : ℕ) (hq : 0 < q)
   rw [hcentry, norm_mul, Complex.norm_real, Real.norm_of_nonneg (by positivity), mul_pow]
 
 /-! ### Strategy witness encoding, decoding, and polynomial-time verification -/
-
-private abbrev encGaussInt : GaussInt ↪ List Bool :=
-  encProd encIntBin encIntBin
 
 private structure StrategyWitness where
   numSeeds : ℕ
@@ -520,7 +403,7 @@ private def rawGaussToGauss (g : RawGauss) : GaussInt := (rawIntToInt g.1, rawIn
 private def gaussToRawGauss (g : GaussInt) : RawGauss := (intToRawInt g.1, intToRawInt g.2)
 
 private def decodeWitness (t : ℕ) : StrategyWitness :=
-  let rw := rawWitnessDecoder.decode (t.bits.take (t.bits.length - 1))
+  let rw := rawWitnessDecoder.decode (natToSentinelBits t)
   ⟨rw.1.1.1, rw.1.1.2, rw.1.2.1, rw.1.2.2,
     rw.2.1.map rawGaussToGauss, rw.2.2.1.map rawGaussToGauss, rw.2.2.2.map rawGaussToGauss⟩
 
@@ -528,7 +411,7 @@ private def encodeWitnessNat (W : StrategyWitness) : ℕ :=
   let rw : RawWitness :=
     (((W.numSeeds, W.dimA), (W.dimB, W.denomPred)),
       (W.state.map gaussToRawGauss, W.alice.map gaussToRawGauss, W.bob.map gaussToRawGauss))
-  ofBits (encRawWitness rw ++ [true])
+  sentinelBitsToNat (encRawWitness rw)
 
 private lemma decodeWitness_encodeWitnessNat (W : StrategyWitness) :
     decodeWitness (encodeWitnessNat W) = W := by
@@ -539,11 +422,9 @@ private lemma decodeWitness_encodeWitnessNat (W : StrategyWitness) :
     Prod.ext (hraw g.1) (hraw g.2)
   have hmap (l : List GaussInt) : (l.map gaussToRawGauss).map rawGaussToGauss = l := by
     simp only [List.map_map, Function.comp_def, hgauss, List.map_id']
-  have hbits (w : List Bool) :
-      (ofBits (w ++ [true])).bits.take ((ofBits (w ++ [true])).bits.length - 1) = w := by
-    simp [bits_ofBits, List.rdropWhile]
   cases W
-  simp only [decodeWitness, encodeWitnessNat, hbits, rawWitnessDecoder.decode_enc, hmap]
+  simp only [decodeWitness, encodeWitnessNat, natToSentinelBits_sentinelBitsToNat,
+    rawWitnessDecoder.decode_enc, hmap]
 
 private lemma decodeWitness_pt :
     ComputableInPolyTime decodeWitness encUnary encStrategyWitness := by
@@ -552,34 +433,9 @@ private lemma decodeWitness_pt :
   have _ : ComputableInPolyTime rawGaussToGauss encRawGauss encGaussInt := by
     polytime [rawGaussToGauss]
   have _ := rawWitnessDecoder.computableInPolyTime
-  have _ : ComputableInPolyTime Nat.bits encUnary encBits :=
-    ComputableInPolyTime.natBits.comp ComputableInPolyTime.unary_to_binary
+  have _ : ComputableInPolyTime natToSentinelBits encUnary encBits :=
+    computableInPolyTime_natToSentinelBits.comp ComputableInPolyTime.unary_to_binary
   polytime [decodeWitness]
-
-@[local fun_prop]
-private lemma gMul_pt {γ : Type} {encIn : γ ↪ List Bool} {z w : γ → GaussInt}
-    (hz : ComputableInPolyTime z encIn encGaussInt)
-    (hw : ComputableInPolyTime w encIn encGaussInt) :
-    ComputableInPolyTime (fun x => gMul (z x) (w x)) encIn encGaussInt := by
-  polytime [gMul]
-
-@[local fun_prop]
-private lemma gConj_pt {γ : Type} {encIn : γ ↪ List Bool} {z : γ → GaussInt}
-    (hz : ComputableInPolyTime z encIn encGaussInt) :
-    ComputableInPolyTime (fun x => gConj (z x)) encIn encGaussInt := by
-  polytime [gConj]
-
-@[local fun_prop]
-private lemma gNormSq_pt {γ : Type} {encIn : γ ↪ List Bool} {z : γ → GaussInt}
-    (hz : ComputableInPolyTime z encIn encGaussInt) :
-    ComputableInPolyTime (fun x => gNormSq (z x)) encIn encIntBin := by
-  polytime [gNormSq]
-
-@[local fun_prop]
-private lemma gSum_pt {γ : Type} {encIn : γ ↪ List Bool} {l : γ → List GaussInt}
-    (hl : ComputableInPolyTime l encIn (encList encGaussInt)) :
-    ComputableInPolyTime (fun x => gSum (l x)) encIn encGaussInt := by
-  polytime [gSum]
 
 @[local fun_prop]
 private lemma bitsLow_unary {γ : Type} {encIn : γ ↪ List Bool} {w v : γ → ℕ}
@@ -734,10 +590,10 @@ private lemma rawPairTerm_div_le_kronecker_prob {bLen : ℕ} (W : StrategyWitnes
   intro vVec ψ
   have hvNormSq : ‖vVec‖ ^ 2 = (W.stateNormSq : ℝ) := by
     rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-    simp only [StrategyWitness.stateNormSq, list_sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
+    simp only [StrategyWitness.stateNormSq, List.sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
   refine le_trans (le_of_eq ?_) (gram_kronecker_le_povm_prob a₀ a₀ CA DB hCA_slack hDB_slack ψ
     ((BitString.equivFin bLen).symm u) ((BitString.equivFin bLen).symm v))
-  simp only [rawPairTerm, rawPairEntry, list_sum_map_range, Int.cast_sum, Finset.sum_div,
+  simp only [rawPairTerm, rawPairEntry, List.sum_map_range, Int.cast_sum, Finset.sum_div,
     gNormSq_cast]
   refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
   have hinner : ∑ i : Fin W.dimA, ∑ j : Fin W.dimB,
@@ -751,7 +607,7 @@ private lemma rawPairTerm_div_le_kronecker_prob {bLen : ℕ} (W : StrategyWitnes
               (vAt W i j)))) := by
     simp only [hCA_def, hDB_def, Equiv.apply_symm_apply, ψ, vVec, WithLp.ofLp_smul,
       Pi.smul_apply, Complex.real_smul, gToComplex_gSum, List.map_map, Function.comp_def,
-      list_sum_map_range, gToComplex_mul, Finset.mul_sum]
+      List.sum_map_range, gToComplex_mul, Finset.mul_sum]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     simp only [Complex.ofReal_inv, Complex.ofReal_mul, Complex.ofReal_pow, mul_inv]
     ring
@@ -776,7 +632,7 @@ private lemma soundness_of_validWitness {α : Type} (V : GameVerifier α) (enc :
   have hvNorm_ne : ‖vVec‖ ≠ 0 := by
     refine sq_pos_iff.mp ?_
     rw [EuclideanSpace.norm_sq_eq, Fintype.sum_prod_type]
-    simpa only [StrategyWitness.stateNormSq, list_sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
+    simpa only [StrategyWitness.stateNormSq, List.sum_map_range, Int.cast_sum, gNormSq_cast, vVec]
       using hstate_pos
   let ψ : EuclideanSpace ℂ (Fin W.dimA × Fin W.dimB) := (‖vVec‖⁻¹ : ℝ) • vVec
   let mkMat {d : ℕ} (l : List GaussInt) (r : Fin N) (u : Fin bLen → Bool) :
@@ -801,7 +657,7 @@ private lemma soundness_of_validWitness {α : Type} (V : GameVerifier α) (enc :
   have hwin : (rawScore V enc a W : ℝ) /
       ((N : ℝ) * (W.denom : ℝ) ^ 4 * (W.stateNormSq : ℝ)) ≤ (V.game enc a).quantumWinProb S := by
     rw [game_quantumWinProb_eq_sum V enc a S]
-    simp only [rawScore, rawScoreTerm, hN_eq, list_sum_map_range, Int.cast_sum]
+    simp only [rawScore, rawScoreTerm, hN_eq, List.sum_map_range, Int.cast_sum]
     rw [div_eq_inv_mul, mul_assoc (N : ℝ), mul_inv, mul_assoc, Finset.mul_sum]
     refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ => ?_) (by positivity)
     simp only [Finset.mul_sum, Int.cast_ite, Int.cast_zero]
@@ -893,8 +749,10 @@ private lemma tendsto_frob_of_povm {bLen d : ℕ} (M : POVM (Fin bLen → Bool) 
   simp only [Matrix.sub_apply, Matrix.sum_apply, Matrix.mul_apply, Matrix.conjTranspose_apply,
     roundedMatrix, Matrix.of_apply]
   refine tendsto_const_nhds.sub (tendsto_finsetSum _ fun u _ => tendsto_finsetSum _ fun k _ => ?_)
-  exact (tendsto_roundGauss (scaledEffect M u k i)).star.mul
-    (tendsto_roundGauss (scaledEffect M u k j))
+  have hrg (z : ℂ) :
+      Tendsto (fun q : ℕ => (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q z))) atTop (nhds z) := by
+    simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using tendsto_roundGauss z
+  exact (hrg (scaledEffect M u k i)).star.mul (hrg (scaledEffect M u k j))
 
 private lemma eventually_frob4D_pack4D_le {bLen d : ℕ}
     (M : Fin (2 ^ bLen) → POVM (Fin bLen → Bool) (Fin d)) :
@@ -973,8 +831,11 @@ private lemma tendsto_rounded_score_of_strategy {α : Type}
     tendsto_finsetSum _ fun v _ => ?_
   split_ifs
   · refine tendsto_finsetSum _ fun k _ => tendsto_finsetSum _ fun l _ => (Tendsto.norm ?_).pow 2
+    have hrg (z : ℂ) :
+        Tendsto (fun q : ℕ => (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q z))) atTop (nhds z) := by
+      simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using tendsto_roundGauss z
     exact tendsto_finsetSum _ fun i _ => tendsto_finsetSum _ fun j _ =>
-      ((tendsto_roundGauss _).mul (tendsto_roundGauss _)).mul (tendsto_roundGauss _)
+      ((hrg _).mul (hrg _)).mul (hrg _)
   · exact tendsto_const_nhds
 
 private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
@@ -989,7 +850,7 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
   let qy : ℕ → List Bool := fun r => (V.sample (a, BitString.lowBits bLen r)).2
   have hq_pos : (0 : ℝ) < q := Nat.cast_pos.mpr hq
   have hnorm_q : ‖((q : ℝ) : ℂ)‖ = (q : ℝ) := by rw [Complex.norm_real, Real.norm_natCast]
-  simp only [rawScore, rawScoreTerm, roundedScore, roundedWitness, list_sum_map_range, Int.cast_sum,
+  simp only [rawScore, rawScoreTerm, roundedScore, roundedWitness, List.sum_map_range, Int.cast_sum,
     Finset.mul_sum]
   refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun u _ =>
     Finset.sum_congr rfl fun v _ => ?_
@@ -997,7 +858,7 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
   split_ifs
   · let ra : Fin N := ⟨firstIdx qx N (qx r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
     let rb : Fin N := ⟨firstIdx qy N (qy r.val), (firstIdx_lt_and_eq r.isLt rfl).1⟩
-    simp only [rawPairTerm, rawPairEntry, vAt, list_sum_map_range, Int.cast_sum, Finset.mul_sum,
+    simp only [rawPairTerm, rawPairEntry, vAt, List.sum_map_range, Int.cast_sum, Finset.mul_sum,
       gNormSq_cast]
     refine Finset.sum_congr rfl fun k _ => Finset.sum_congr rfl fun l _ => ?_
     have hterm : gToComplex (gSum ((List.range n).map fun i =>
@@ -1014,7 +875,7 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
           roundedMatrix q (scaledEffect (S.alice (qx ra.val)) u) k i *
             roundedMatrix q (scaledEffect (S.bob (qy rb.val)) v) l j *
             (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q (S.state.ofLp (i, j)))) := by
-      simp only [gToComplex_gSum, List.map_map, Function.comp_def, list_sum_map_range,
+      simp only [gToComplex_gSum, List.map_map, Function.comp_def, List.sum_map_range,
         gToComplex_mul, Finset.mul_sum, roundedMatrix, Matrix.of_apply]
       refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
       rw [entry4D_pack4D, entry4D_pack4D, getD_pack2D]
@@ -1025,7 +886,7 @@ private lemma rawScore_eq_pow_six_mul_rounded {α : Type} (V : GameVerifier α) 
 private lemma completeness_exists_validWitness {α : Type} (V : GameVerifier α) (enc : α ↪ List Bool)
     {a : α} (hval : (V.game enc a).quantumValue = 1) :
     ∃ W : StrategyWitness, validWitnessBool V enc a W = true := by
-  obtain ⟨n, m, S, hS⟩ := exists_quantumStrategy_lt_quantumWinProb (V.game enc a) (c := 7 / 8)
+  obtain ⟨n, m, S, hS⟩ := (V.game enc a).exists_quantumStrategy_lt_quantumWinProb (c := 7 / 8)
     (by norm_num) (by linarith)
   let bLen := V.bound enc a
   let N := 2 ^ bLen
@@ -1038,8 +899,11 @@ private lemma completeness_exists_validWitness {α : Type} (V : GameVerifier α)
       rw [← sq_eq_one_iff.mpr (Or.inl S.norm_state), EuclideanSpace.norm_sq_eq,
         Fintype.sum_prod_type]
     rw [← hsum1]
+    have hrg (z : ℂ) :
+        Tendsto (fun q : ℕ => (((q : ℝ)⁻¹ : ℂ) * gToComplex (roundGauss q z))) atTop (nhds z) := by
+      simpa only [Complex.ofReal_inv, Complex.ofReal_natCast] using tendsto_roundGauss z
     exact tendsto_finsetSum _ fun i _ => tendsto_finsetSum _ fun j _ =>
-      ((tendsto_roundGauss (S.state.ofLp (i, j))).norm).pow 2
+      ((hrg (S.state.ofLp (i, j))).norm).pow 2
   have hev_score : ∀ᶠ q : ℕ in atTop,
       3 * (N : ℝ) * stateNormFn q < 4 * roundedScore V enc a S q := by
     have hdiff := ((tendsto_rounded_score_of_strategy V enc a S).const_mul 4).sub
@@ -1059,7 +923,7 @@ private lemma completeness_exists_validWitness {α : Type} (V : GameVerifier α)
   let W := roundedWitness V enc a S q
   have hnorm_rel : (W.stateNormSq : ℝ) = (q : ℝ) ^ 2 * stateNormFn q := by
     have hnorm_q : ‖((q : ℝ) : ℂ)‖ = (q : ℝ) := by rw [Complex.norm_real, Real.norm_natCast]
-    simp only [StrategyWitness.stateNormSq, vAt, W, roundedWitness, list_sum_map_range,
+    simp only [StrategyWitness.stateNormSq, vAt, W, roundedWitness, List.sum_map_range,
       Int.cast_sum, Finset.mul_sum, gNormSq_cast, stateNormFn]
     refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
     rw [getD_pack2D, norm_mul, norm_inv, hnorm_q, mul_pow, inv_pow, ← mul_assoc,

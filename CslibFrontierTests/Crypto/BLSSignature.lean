@@ -24,12 +24,15 @@ An ordinary `module` client of `CslibFrontier.Crypto.Computational.Pairing.BLS`,
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`, and
 `CslibFrontier.Crypto.Computational.Pairing.Assumptions`:
 
-1. **Decodable pairing fixture:** imports `primeDecodableFields`
-   (`DecodablePrimeOrderGroupFamily`) and `primeDecodablePairing` (`DecodablePairingGroupFamily`)
-   from `CslibFrontierTests.Crypto.Pairing`.
+1. **Bi-decodable pairing fixtures:** imports `primeDecodableFields`
+   (`DecodablePrimeOrderGroupFamily`), `biDecodablePrimePairing` (`BiDecodablePairingGroupFamily`),
+   and `cofactor2PairingFamily` (`BiDecodablePairingGroupFamily`) from
+   `CslibFrontierTests.Crypto.Pairing`.
 2. **Word/native BLS execution and encoding boundaries:** exercises `blsWordSign`, `blsWordVerify`,
-   prefix-bounded hash reads, rejection of non-canonical bit encodings (`[true, false]`) and
-   out-of-range residues (`Nat.bits 8` modulo `7`), `blsNativeROMScheme_unique_of_canonical`, and
+   nonzero key generation (`(encode₁ d 0, []) ∉ keyGen.support`), strict limit and over-limit reply
+   rejection, canonical `G₁` public-key and non-identity validation (including cofactor-2 torsion
+   and coset-shifted keys), canonical `G₀` digest and scalar validation,
+   `blsNativeROMScheme_unique_of_canonical`, and
    `wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`.
 3. **Banked reduction boundaries:** exercises `blsBankedReductionStep` and
    `blsBankedReductionFinish` both on an aborting signing-query collision (`coin = true` marks
@@ -58,6 +61,7 @@ namespace CslibFrontierTests.Crypto.BLSSignature
 
 open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
 open Cslib.Crypto.PairingGroupFamily Cslib.Crypto.DecodablePairingGroupFamily
+open Cslib.Crypto.BiDecodablePairingGroupFamily
 open Cslib.Crypto.Protocols Cslib.Crypto.Protocols.ROMSignature
 open Turing Turing.MultiTapeTM Turing.MultiTapePTM
 open CslibFrontierTests.Crypto.PrimeFieldGroups CslibFrontierTests.Crypto.Pairing
@@ -70,67 +74,124 @@ private def fixedReply (answer : List Bool) :
     Unit × List Bool → StateT (List (List Bool)) PMF (List Bool) :=
   fun query log => PMF.pure (answer, query.2 :: log)
 
-private theorem runWordSign_fixed (d : primeDecodablePairing.G₀.Desc) (limit : ℕ)
+private theorem runWordSign_fixed (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (limit : ℕ)
     (sk msg answer : List Bool) (log : List (List Bool)) :
-    ProbOracleComp.runWith (fixedReply answer)
-        (primeDecodablePairing.blsWordSign d limit sk msg) log =
-      PMF.pure (primeDecodablePairing.G₀.smul (d, ofBits sk, answer.take limit), msg :: log) := by
-  simp [blsWordSign, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, fixedReply,
-    PMF.pure_map]
+    ProbOracleComp.runWith (fixedReply answer) (P.blsWordSign d limit sk msg) log =
+      PMF.pure
+        (if decide (0 < limit) && P.G₀.isScalarWord d sk && (sk != []) then
+          let hBits := answer.take (limit + 1)
+          (if decide (hBits.length ≤ limit) && P.isElem₀ (d, hBits) then
+            some (P.G₀.smul (d, ofBits sk, hBits))
+          else none, msg :: log)
+        else
+          (none, log)) := by
+  unfold DecodablePairingGroupFamily.blsWordSign
+  cases h1 : decide (0 < limit) && P.G₀.isScalarWord d sk && (sk != [])
+  · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+  · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, fixedReply, PMF.pure_map, PMF.pure_bind, Prod.map_apply,
+      id_eq]
+    split_ifs <;> simp only [ProbOracleComp.runWith_pure]
 
-private theorem runWordVerify_fixed (d : primeDecodablePairing.G₀.Desc) (limit : ℕ)
-    (pk msg sig answer : List Bool) (log : List (List Bool)) :
-    ProbOracleComp.runWith (fixedReply answer)
-        (primeDecodablePairing.blsWordVerify d limit pk msg sig) log =
-      PMF.pure (primeDecodablePairing.isElem₀ (d, sig) &&
-        decide (primeDecodablePairing.pairEncoded (d, answer.take limit, pk) =
-          primeDecodablePairing.pairEncoded
-            (d, sig, primeDecodablePairing.G₁.encode d (primeDecodablePairing.G₁.generator d))),
-        msg :: log) := by
-  simp [blsWordVerify, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, fixedReply,
-    PMF.pure_map]
+private theorem runWordVerify_fixed (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (limit : ℕ) (pk msg sig answer : List Bool) (log : List (List Bool)) :
+    ProbOracleComp.runWith (fixedReply answer) (P.blsWordVerify d limit pk msg sig) log =
+      PMF.pure
+        (if decide (0 < limit) then
+          let hBits := answer.take (limit + 1)
+          (decide (hBits.length ≤ limit) && P.isElem₁ (d, pk) &&
+            (pk != P.G₁.encode d 0) && P.isElem₀ (d, hBits) && P.isElem₀ (d, sig) &&
+            decide (P.pairEncoded (d, hBits, pk) =
+              P.pairEncoded (d, sig, P.G₁.encode d (P.G₁.generator d))),
+            msg :: log)
+        else
+          (false, log)) := by
+  unfold BiDecodablePairingGroupFamily.blsWordVerify
+  cases h1 : decide (0 < limit)
+  · simp only [Bool.false_eq_true, ↓reduceIte, ProbOracleComp.runWith_pure]
+  · simp only [↓reduceIte, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
+      ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, fixedReply, PMF.pure_map,
+      PMF.pure_bind, Prod.map_apply, id_eq]
+
+private theorem isScalarWord_d7_bits5 :
+    primeFields.isScalarWord d7 (Nat.bits 5) = true :=
+  (primeFields.isScalarWord_eq_true_iff d7 (Nat.bits 5)).mpr ⟨(5 : ZMod 7), by decide⟩
+
+private theorem isScalarWord_d7_trailingZero :
+    primeFields.isScalarWord d7 [true, false] = false :=
+  Bool.eq_false_iff.mpr fun h => by
+    obtain ⟨a, ha⟩ := (primeFields.isScalarWord_eq_true_iff d7 [true, false]).mp h
+    revert a
+    decide
+
+private theorem isScalarWord_d7_bits8 :
+    primeFields.isScalarWord d7 (Nat.bits 8) = false :=
+  Bool.eq_false_iff.mpr fun h => by
+    obtain ⟨a, ha⟩ := (primeFields.isScalarWord_eq_true_iff d7 (Nat.bits 8)).mp h
+    revert a
+    decide
 
 -- On `d7`, with secret scalar `5` (pk `Nat.bits 5`) and digest `Nat.bits 3 = [true, true]`,
--- signing produces `5 * 3 = 15 ≡ 1 (mod 7)`, whose canonical encoding is `[true]`, and verification
--- accepts it.
+-- signing produces `some [true]` (`5 * 3 = 15 ≡ 1 mod 7`), and verification accepts it.
 example :
     ProbOracleComp.runWith (fixedReply (Nat.bits 3))
-      (primeDecodablePairing.blsWordSign d7 4 (Nat.bits 5) [true]) [] =
-      PMF.pure ([true], [[true]]) := by
+      (biDecodablePrimePairing.blsWordSign d7 4 (Nat.bits 5) [true]) [] =
+      PMF.pure (some [true], [[true]]) := by
   rw [runWordSign_fixed]
-  have htake : List.take 4 (Nat.bits 3) = primeDecodablePairing.G₀.encode d7 (3 : ZMod 7) := by
+  simp only [isScalarWord_d7_bits5]
+  have htake : (Nat.bits 3).take (4 + 1) = biDecodablePrimePairing.G₀.encode d7 (3 : ZMod 7) := by
     decide
-  rw [htake, ofBits_bits, primeDecodablePairing.G₀.smul_encode]
+  have hcond1 : (decide (0 < 4) && true && (Nat.bits 5 != [])) = true := by decide
+  have hcond2 :
+      (decide ((biDecodablePrimePairing.G₀.encode d7 (3 : ZMod 7)).length ≤ 4) &&
+        biDecodablePrimePairing.isElem₀ (d7, biDecodablePrimePairing.G₀.encode d7 (3 : ZMod 7))) =
+        true := by
+    decide
   have h15 : ((5 : ℕ) : ZMod 7) • (3 : ZMod 7) = (1 : ZMod 7) := by decide
-  rw [h15]
+  simp only [hcond1, ↓reduceIte, htake, hcond2, ofBits_bits]
+  change PMF.pure
+    (some (primeFields.smul (d7, 5, primeFields.encode d7 (3 : ZMod 7))), [[true]]) = _
+  rw [primeFields.smul_encode, h15]
   rfl
 
 example :
     ProbOracleComp.runWith (fixedReply (Nat.bits 3))
-      (primeDecodablePairing.blsWordVerify d7 4 (Nat.bits 5) [true] [true]) [] =
+      (biDecodablePrimePairing.blsWordVerify d7 4 (Nat.bits 5) [true] [true]) [] =
       PMF.pure (true, [[true]]) := by
   rw [runWordVerify_fixed]
   congr 1
 
--- Overlong RO replies are truncated to `limit = 3` bits: `[true, true, false, true]` has 3-bit
--- prefix `[true, true, false]` (`ofBits = 3`), so the signature `[true]` still verifies.
+-- Overlong RO replies (`length = 4 > limit = 3`) are rejected rather than silently truncated by
+-- both `blsWordSign` and `blsWordVerify`, and `limit = 0` is rejected with zero oracle queries.
 example :
     ProbOracleComp.runWith (fixedReply [true, true, false, true])
-      (primeDecodablePairing.blsWordVerify d7 3 (Nat.bits 5) [true] [true]) [] =
-      PMF.pure (true, [[true]]) := by
-  rw [runWordVerify_fixed]
-  congr 1
+      (biDecodablePrimePairing.blsWordSign d7 3 (Nat.bits 5) [true]) [] =
+      PMF.pure (none, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply [true, true, false, true])
+      (biDecodablePrimePairing.blsWordVerify d7 3 (Nat.bits 5) [true] [true]) [] =
+      PMF.pure (false, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordVerify d7 0 (Nat.bits 5) [true] [true]) [] =
+      PMF.pure (false, []) := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_bits5]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
 
 -- Non-canonical encoding boundary: `[true, false]` has `ofBits [true, false] = 1`, so its encoded
 -- pairing matches the public key pairing on `Nat.bits 5` and `Nat.bits 3`, yet `blsWordVerify`
 -- rejects it because `isElem₀ (d7, [true, false]) = false`.
 example :
-    primeDecodablePairing.pairEncoded (d7, Nat.bits 3, Nat.bits 5) =
-      primeDecodablePairing.pairEncoded
+    biDecodablePrimePairing.pairEncoded (d7, Nat.bits 3, Nat.bits 5) =
+      biDecodablePrimePairing.pairEncoded
         (d7, [true, false],
-          primeDecodablePairing.G₁.encode d7 (primeDecodablePairing.G₁.generator d7)) ∧
+          biDecodablePrimePairing.G₁.encode d7 (biDecodablePrimePairing.G₁.generator d7)) ∧
     ProbOracleComp.runWith (fixedReply (Nat.bits 3))
-      (primeDecodablePairing.blsWordVerify d7 4 (Nat.bits 5) [true] [true, false]) [] =
+      (biDecodablePrimePairing.blsWordVerify d7 4 (Nat.bits 5) [true] [true, false]) [] =
       PMF.pure (false, [[true]]) := by
   constructor
   · decide
@@ -141,20 +202,215 @@ example :
 -- `7` yet is rejected by `blsWordVerify` because `8 ∉ [0, 7)`.
 example :
     ProbOracleComp.runWith (fixedReply (Nat.bits 3))
-      (primeDecodablePairing.blsWordVerify d7 4 (Nat.bits 5) [true] (Nat.bits 8)) [] =
+      (biDecodablePrimePairing.blsWordVerify d7 4 (Nat.bits 5) [true] (Nat.bits 8)) [] =
       PMF.pure (false, [[true]]) := by
   rw [runWordVerify_fixed]
   congr 1
 
--- Concrete uniqueness and SUF-CMA = EUF-CMA game equality for `primeDecodablePairing`.
+-- Strict `blsWordSign` input-validation regression checks on `d7`: rejects `limit = 0`, zero
+-- secret key `[]`, non-canonical trailing-zero secret key `[true, false]`, oversized secret key
+-- `Nat.bits 8`, and non-canonical oracle digest `[true, true, false]` / `Nat.bits 10`.
+example :
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordSign d7 0 (Nat.bits 5) [true]) [] =
+      PMF.pure (none, []) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordSign d7 4 [] [true]) [] =
+      PMF.pure (none, []) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordSign d7 4 [true, false] [true]) [] =
+      PMF.pure (none, []) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordSign d7 4 (Nat.bits 8) [true]) [] =
+      PMF.pure (none, []) ∧
+    ProbOracleComp.runWith (fixedReply [true, true, false])
+      (biDecodablePrimePairing.blsWordSign d7 4 (Nat.bits 5) [true]) [] =
+      PMF.pure (none, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 10))
+      (biDecodablePrimePairing.blsWordSign d7 4 (Nat.bits 5) [true]) [] =
+      PMF.pure (none, [[true]]) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_bits5]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [PrimeOrderGroupFamily.isScalarWord_nil]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_trailingZero]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_bits8]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_bits5]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [isScalarWord_d7_bits5]
+    congr 1
+
+-- Nonzero keygen exclusion and identity / non-canonical `G₁` public-key rejection across both
+-- `blsWordVerify` and `blsNativeROMScheme.verify` on `biDecodablePrimePairing` (`d7`).
+example :
+    ((biDecodablePrimePairing.G₁.encode d7 0, []) ∉
+      (biDecodablePrimePairing.blsNativeROMScheme 0 d7).keyGen.support) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordVerify d7 4
+        (biDecodablePrimePairing.G₁.encode d7 0) [true] (biDecodablePrimePairing.G₀.encode d7 0))
+      [] = PMF.pure (false, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordVerify d7 4 (Nat.bits 7) [true]
+        (biDecodablePrimePairing.G₀.encode d7 0)) [] = PMF.pure (false, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordVerify d7 4 (Nat.bits 12) [true] [true]) [] =
+      PMF.pure (false, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (Nat.bits 3))
+      (biDecodablePrimePairing.blsWordVerify d7 4 [true, false, true, false] [true] [true]) [] =
+      PMF.pure (false, [[true]]) ∧
+    (OracleComp.interpret (ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d7))
+      ((biDecodablePrimePairing.blsNativeROMScheme 0 d7).verify
+        (biDecodablePrimePairing.G₁.encode d7 0) [true]
+        (biDecodablePrimePairing.G₀.encode d7 0))).run [([true], (3 : ZMod 7))] =
+      PMF.pure (false, [([true], (3 : ZMod 7))]) ∧
+    (OracleComp.interpret (ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d7))
+      ((biDecodablePrimePairing.blsNativeROMScheme 0 d7).verify
+        (Nat.bits 12) [true] [true])).run [([true], (3 : ZMod 7))] =
+      PMF.pure (false, [([true], (3 : ZMod 7))]) := by
+  have hzero : (biDecodablePrimePairing.G₁.encode d7 0, []) ∉
+      (biDecodablePrimePairing.blsNativeROMScheme 0 d7).keyGen.support := by
+    intro hmem
+    obtain ⟨α, hα, hpk, _⟩ :=
+      biDecodablePrimePairing.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen 0 d7 hmem
+    exact hα (biDecodablePrimePairing.G₁.toFamily.smul_generator_injective d7 (by
+      simpa only [zero_smul] using biDecodablePrimePairing.G₁.encode_injective d7 hpk.symm))
+  have hlook : (ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d7) [true]).run
+      [([true], (3 : ZMod 7))] = PMF.pure ((3 : ZMod 7), [([true], (3 : ZMod 7))]) :=
+    ROMSignature.run_oracle_of_lookup_eq_some (by simp)
+  refine ⟨hzero, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [runWordVerify_fixed]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
+  · simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
+      OracleComp.interpret_query, StateT.run_map, hlook, PMF.monad_map_eq_map, PMF.pure_map,
+      bne_self_eq_false, Bool.and_false, Bool.false_and]
+  · simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
+      OracleComp.interpret_query, StateT.run_map, hlook, PMF.monad_map_eq_map, PMF.pure_map]
+    congr 1
+
+private abbrev d7c : Cofactor2OddPrime := ⟨7, by decide, by decide⟩
+
+-- Cofactor-2 torsion regression checks on `cofactor2PairingFamily` at `q = 7`:
+-- `blsWordSign` rejects non-`G₀` torsion digests for both odd and even secret keys (preventing
+-- `sk % 2` key leakage) while accepting canonical `G₀` digests and round-tripping through
+-- `blsWordVerify`.
+example :
+    ProbOracleComp.runWith (fixedReply (cofactor2TorsionWord d7c))
+      (cofactor2PairingFamily.blsWordSign d7c 6 (Nat.bits 1) [true]) [] =
+      PMF.pure (none, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (cofactor2TorsionWord d7c))
+      (cofactor2PairingFamily.blsWordSign d7c 6 (Nat.bits 2) [true]) [] =
+      PMF.pure (none, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (cofactor2PairingFamily.G₀.encode d7c (3 : ZMod 7)))
+      (cofactor2PairingFamily.blsWordSign d7c 6 (Nat.bits 5) [true]) [] =
+      PMF.pure (some (cofactor2PairingFamily.G₀.encode d7c (1 : ZMod 7)), [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (cofactor2PairingFamily.G₀.encode d7c (3 : ZMod 7)))
+      (cofactor2PairingFamily.blsWordVerify d7c 6
+        (cofactor2PairingFamily.G₁.encode d7c (5 : ZMod 7)) [true]
+        (cofactor2PairingFamily.G₀.encode d7c (1 : ZMod 7))) [] =
+      PMF.pure (true, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (cofactor2TorsionWord d7c))
+      (cofactor2PairingFamily.blsWordVerify d7c 6
+        (cofactor2PairingFamily.G₁.encode d7c (5 : ZMod 7)) [true]
+        (cofactor2PairingFamily.G₀.encode d7c 0)) [] =
+      PMF.pure (false, [[true]]) := by
+  have htors0 : cofactor2PairingFamily.isElem₀ (d7c, cofactor2TorsionWord d7c) = false :=
+    (cofactor2TorsionWord_spec d7c).2
+  have hsc1 : cofactor2PairingFamily.G₀.isScalarWord d7c (Nat.bits 1) = true :=
+    (cofactor2PairingFamily.G₀.isScalarWord_eq_true_iff d7c (Nat.bits 1)).mpr
+      ⟨(1 : ZMod 7), by decide⟩
+  have hsc2 : cofactor2PairingFamily.G₀.isScalarWord d7c (Nat.bits 2) = true :=
+    (cofactor2PairingFamily.G₀.isScalarWord_eq_true_iff d7c (Nat.bits 2)).mpr
+      ⟨(2 : ZMod 7), by decide⟩
+  have hsc5 : cofactor2PairingFamily.G₀.isScalarWord d7c (Nat.bits 5) = true :=
+    (cofactor2PairingFamily.G₀.isScalarWord_eq_true_iff d7c (Nat.bits 5)).mpr
+      ⟨(5 : ZMod 7), by decide⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · rw [runWordSign_fixed]
+    simp only [hsc1,
+      show (cofactor2TorsionWord d7c).take 7 = cofactor2TorsionWord d7c from by decide,
+      htors0, Bool.and_false]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [hsc2,
+      show (cofactor2TorsionWord d7c).take 7 = cofactor2TorsionWord d7c from by decide,
+      htors0, Bool.and_false]
+    congr 1
+  · rw [runWordSign_fixed]
+    simp only [hsc5]
+    congr 1
+  · rw [runWordVerify_fixed]
+    congr 1
+  · rw [runWordVerify_fixed]
+    simp only [
+      show (cofactor2TorsionWord d7c).take 7 = cofactor2TorsionWord d7c from by decide,
+      htors0, Bool.and_false, Bool.false_and]
+    congr 1
+
+-- Cofactor-2 public-key validation regression checks on `cofactor2PairingFamily` at `q = 7`:
+-- both `blsWordVerify` and `blsNativeROMScheme.verify` reject `cofactor2TorsionWord d7c` (even
+-- with `sig = encode₀ 0`) and `cofactor2ShiftedWord d7c 5` (despite matching `pairEncoded`).
+example :
+    ProbOracleComp.runWith (fixedReply (cofactor2PairingFamily.G₀.encode d7c (3 : ZMod 7)))
+      (cofactor2PairingFamily.blsWordVerify d7c 6 (cofactor2TorsionWord d7c) [true]
+        (cofactor2PairingFamily.G₀.encode d7c 0)) [] =
+      PMF.pure (false, [[true]]) ∧
+    ProbOracleComp.runWith (fixedReply (cofactor2PairingFamily.G₀.encode d7c (3 : ZMod 7)))
+      (cofactor2PairingFamily.blsWordVerify d7c 6 (cofactor2ShiftedWord d7c 5) [true]
+        (cofactor2PairingFamily.G₀.encode d7c (1 : ZMod 7))) [] =
+      PMF.pure (false, [[true]]) ∧
+    (OracleComp.interpret (ROMSignature.oracle (cofactor2PairingFamily.G₀.Carrier d7c))
+      ((cofactor2PairingFamily.blsNativeROMScheme 0 d7c).verify (cofactor2TorsionWord d7c) [true]
+        (cofactor2PairingFamily.G₀.encode d7c 0))).run [([true], (3 : ZMod 7))] =
+      PMF.pure (false, [([true], (3 : ZMod 7))]) ∧
+    (OracleComp.interpret (ROMSignature.oracle (cofactor2PairingFamily.G₀.Carrier d7c))
+      ((cofactor2PairingFamily.blsNativeROMScheme 0 d7c).verify (cofactor2ShiftedWord d7c 5) [true]
+        (cofactor2PairingFamily.G₀.encode d7c (1 : ZMod 7)))).run [([true], (3 : ZMod 7))] =
+      PMF.pure (false, [([true], (3 : ZMod 7))]) := by
+  have hlook : (ROMSignature.oracle (cofactor2PairingFamily.G₀.Carrier d7c) [true]).run
+      [([true], (3 : ZMod 7))] = PMF.pure ((3 : ZMod 7), [([true], (3 : ZMod 7))]) :=
+    ROMSignature.run_oracle_of_lookup_eq_some (by simp)
+  have htors : cofactor2PairingFamily.isElem₁ (d7c, cofactor2TorsionWord d7c) = false :=
+    (cofactor2TorsionWord_spec d7c).2
+  have hshift : cofactor2PairingFamily.isElem₁ (d7c, cofactor2ShiftedWord d7c 5) = false :=
+    (cofactor2ShiftedWord_spec d7c 5).2
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [runWordVerify_fixed]
+    simp only [htors, Bool.and_false, Bool.false_and]
+    congr 1
+  · rw [runWordVerify_fixed]
+    simp only [hshift, Bool.and_false, Bool.false_and]
+    congr 1
+  · simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
+      OracleComp.interpret_query, StateT.run_map, hlook, PMF.monad_map_eq_map, PMF.pure_map,
+      htors, Bool.false_and]
+  · simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
+      OracleComp.interpret_query, StateT.run_map, hlook, PMF.monad_map_eq_map, PMF.pure_map,
+      hshift, Bool.false_and]
+
+-- Concrete uniqueness and SUF-CMA = EUF-CMA game equality for `biDecodablePrimePairing`.
 example (n : ℕ) (forger : List Bool → FunctionOracleComp Bool (List Bool × List Bool)) :
     wordSufCmaGame
-        ⟨primeDecodablePairing.G₀.encode d7, primeDecodablePairing.G₀.encode_injective d7⟩
-        (primeDecodablePairing.blsNativeROMScheme n d7) forger =
+        ⟨biDecodablePrimePairing.G₀.encode d7, biDecodablePrimePairing.G₀.encode_injective d7⟩
+        (biDecodablePrimePairing.blsNativeROMScheme n d7) forger =
       wordEufCmaGame
-        ⟨primeDecodablePairing.G₀.encode d7, primeDecodablePairing.G₀.encode_injective d7⟩
-        (primeDecodablePairing.blsNativeROMScheme n d7) forger :=
-  primeDecodablePairing.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame n d7 forger
+        ⟨biDecodablePrimePairing.G₀.encode d7, biDecodablePrimePairing.G₀.encode_injective d7⟩
+        (biDecodablePrimePairing.blsNativeROMScheme n d7) forger :=
+  biDecodablePrimePairing.wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame n d7 forger
 
 /-! ### Banked Coron reduction boundary checks -/
 
@@ -245,27 +501,27 @@ private instance instFintypePrimeCarrier (p : PrimeDesc) :
 -- `[BonehShoup2023]` Theorem 15.1 (which itself fails on `primeFields`, so this checks consistency
 -- of the asymptotic `EUFCMA` and `SUFCMA` endpoints and their application to `nativeForger`).
 example
-    (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
+    (hCoCDH : biDecodablePrimePairing.G₀.CoCDH biDecodablePrimePairing.G₁
       fun n => PMF.pure (bertrandPrime n)) :
     ROMSignature.EUFCMA
-        (fun n => ⟨primeDecodablePairing.G₀.encode (bertrandPrime n),
-          primeDecodablePairing.G₀.encode_injective _⟩)
-        (fun n => primeDecodablePairing.blsNativeROMScheme n (bertrandPrime n)) ∧
+        (fun n => ⟨biDecodablePrimePairing.G₀.encode (bertrandPrime n),
+          biDecodablePrimePairing.G₀.encode_injective _⟩)
+        (fun n => biDecodablePrimePairing.blsNativeROMScheme n (bertrandPrime n)) ∧
       ROMSignature.SUFCMA
-        (fun n => ⟨primeDecodablePairing.G₀.encode (bertrandPrime n),
-          primeDecodablePairing.G₀.encode_injective _⟩)
-        (fun n => primeDecodablePairing.blsNativeROMScheme n (bertrandPrime n)) :=
-  ⟨CoCDH.eufCma_blsNativeROMScheme primeDecodablePairing hCoCDH polynomiallyBounded_bertrandPrime,
-   CoCDH.sufCma_blsNativeROMScheme primeDecodablePairing hCoCDH polynomiallyBounded_bertrandPrime⟩
+        (fun n => ⟨biDecodablePrimePairing.G₀.encode (bertrandPrime n),
+          biDecodablePrimePairing.G₀.encode_injective _⟩)
+        (fun n => biDecodablePrimePairing.blsNativeROMScheme n (bertrandPrime n)) :=
+  ⟨CoCDH.eufCma_blsNativeROMScheme biDecodablePrimePairing hCoCDH polynomiallyBounded_bertrandPrime,
+   CoCDH.sufCma_blsNativeROMScheme biDecodablePrimePairing hCoCDH polynomiallyBounded_bertrandPrime⟩
 
 example
-    (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
+    (hCoCDH : biDecodablePrimePairing.G₀.CoCDH biDecodablePrimePairing.G₁
       fun n => PMF.pure (bertrandPrime n)) :
     Negligible fun n => Game.succProbability (wordSufCmaGame
-      ⟨primeDecodablePairing.G₀.encode (bertrandPrime n),
-        primeDecodablePairing.G₀.encode_injective _⟩
-      (primeDecodablePairing.blsNativeROMScheme n (bertrandPrime n)) (nativeForger n)) :=
-  (CoCDH.sufCma_blsNativeROMScheme primeDecodablePairing hCoCDH
+      ⟨biDecodablePrimePairing.G₀.encode (bertrandPrime n),
+        biDecodablePrimePairing.G₀.encode_injective _⟩
+      (biDecodablePrimePairing.blsNativeROMScheme n (bertrandPrime n)) (nativeForger n)) :=
+  (CoCDH.sufCma_blsNativeROMScheme biDecodablePrimePairing hCoCDH
     polynomiallyBounded_bertrandPrime).negligible nativeForger nativeForger_ppt
 
 /-! ### `Qs = 0, Qro > 0` saved-coin tightness witness and `5.44 < 6` boundary check -/
@@ -328,27 +584,29 @@ example (n : ℕ) :
     ((OracleComp.interpret hashAudit
       ((savedCoinForger hashOnlyMachine encBool 1 10 1 1 2).forge [] [false])).run []).2 =
       [.inr []] ∧
-    (primeDecodablePairing.blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
+    (biDecodablePrimePairing.blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
       (fun _ => 0) (savedCoinBudget 1 10 1 1)).IsPPT ∧
     (Game.succProbability (eufCmaGame
-      (primeDecodablePairing.blsNativeROMScheme n (bertrandPrime n))
+      (biDecodablePrimePairing.blsNativeROMScheme n (bertrandPrime n))
       (savedCoinForger hashOnlyMachine
-        ⟨primeDecodablePairing.G₀.encode (bertrandPrime n),
-          primeDecodablePairing.G₀.encode_injective _⟩ 1 10 1 1 n)) : ℝ) ≤
+        ⟨biDecodablePrimePairing.G₀.encode (bertrandPrime n),
+          biDecodablePrimePairing.G₀.encode_injective _⟩ 1 10 1 1 n)) : ℝ) ≤
       5.44 *
         ((Game.succProbability
-          (primeDecodablePairing.G₀.coCdhGame primeDecodablePairing.G₁
+          (biDecodablePrimePairing.G₀.coCdhGame biDecodablePrimePairing.G₁
             (fun m => PMF.pure (bertrandPrime m))
-            (primeDecodablePairing.blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
+            (biDecodablePrimePairing.blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
               (fun _ => 0) (savedCoinBudget 1 10 1 1)) n) : ℝ) +
-          ((savedCoinBudget 1 10 1 1 n + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+          ((savedCoinBudget 1 10 1 1 n + 1 : ℕ) : ℝ) / 2 ^ n) +
+        (biDecodablePrimePairing.G₀.order (bertrandPrime n) : ℝ)⁻¹ + 1 / 2 ^ n := by
   refine ⟨rfl,
-    primeDecodablePairing.isPPT_blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
+    biDecodablePrimePairing.isPPT_blsBankedCoCDHAdversary hashOnlyMachine 1 10 1 1
       (fun _ => 0) (savedCoinBudget 1 10 1 1) false (by realize_ppt)
       (by realize_ppt [savedCoinBudget]), ?_⟩
-  have h := primeDecodablePairing.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
-    bertrandPrime hashOnlyMachine 1 10 1 1 n (fun _ => 0) (savedCoinBudget 1 10 1 1) false
-    (callBounded_hashOnlyMachine _ 1 10 1 1 n)
+  have h :=
+    DecodablePairingGroupFamily.succProbability_eufCmaGame_blsNativeROMScheme_savedCoin_le_coCdh
+      biDecodablePrimePairing bertrandPrime hashOnlyMachine 1 10 1 1 n (fun _ => 0)
+      (savedCoinBudget 1 10 1 1) false (callBounded_hashOnlyMachine _ 1 10 1 1 n)
   simpa only [blsWithDescForger_false, Nat.zero_add, Nat.cast_one, mul_one] using h
 
 -- Boundary and negative witness: `2 * 2.72 = 5.44 < 6` (`6 / 2.72 = 75 / 34 > 2`), and
@@ -371,18 +629,18 @@ example (n : ℕ) :
 /-- Parameter-aware uniform word forger receiving `(d, pk)`: requests a signature on `[false]`,
 invokes `P.blsWordVerify d` (routed to the hash channel `true`) to self-check the reply using `d`,
 and hashes `[true]` when verification succeeds. -/
-private def verifyingParamForger (P : DecodablePairingGroupFamily) (_ : ℕ)
+private def verifyingParamForger (P : BiDecodablePairingGroupFamily) (_ : ℕ)
     (dp : P.G₀.Desc × List Bool) : FunctionOracleComp Bool (List Bool × List Bool) := do
   let limit := (P.G₀.encDesc dp.1).length + 4
   let sig ← List.take limit <$> ProbOracleComp.query (false, [false])
   let ok ← ProbOracleComp.simulate
-    (fun req => List.take limit <$> ProbOracleComp.query (true, req.2))
+    (fun req => List.take (limit + 1) <$> ProbOracleComp.query (true, req.2))
     (P.blsWordVerify dp.1 limit dp.2 [false] sig)
   let msg := if ok then [true] else []
   let digest ← List.take limit <$> ProbOracleComp.query (true, msg)
   return (msg, digest)
 
-private theorem isOraclePPTOn_verifyingParamForger (P : DecodablePairingGroupFamily) :
+private theorem isOraclePPTOn_verifyingParamForger (P : BiDecodablePairingGroupFamily) :
     IsOraclePPTOn P.G₀.encDiscreteLogInput (encProd encBits encBits)
       (fun input => verifyingParamForger P input.1 input.2) := by
   have : IsOraclePPTOn
@@ -390,7 +648,8 @@ private theorem isOraclePPTOn_verifyingParamForger (P : DecodablePairingGroupFam
       (fun p : (ℕ × P.G₀.Desc × List Bool) × List Bool =>
         ProbOracleComp.simulate
           (fun req =>
-            List.take ((P.G₀.encDesc p.1.2.1).length + 4) <$> ProbOracleComp.query (true, req.2))
+            List.take ((P.G₀.encDesc p.1.2.1).length + 4 + 1) <$>
+              ProbOracleComp.query (true, req.2))
           (P.blsWordVerify p.1.2.1 ((P.G₀.encDesc p.1.2.1).length + 4) p.1.2.2 [false] p.2)) :=
     P.isOraclePPTOn_blsWordVerify.isOraclePPTOn_simulate (operationEncoding := encUnit)
       (prepare := fun p : (ℕ × P.G₀.Desc × List Bool) × List Bool =>
@@ -410,28 +669,29 @@ example :
     ProbOracleComp.runWith
       (fun (q : Bool × List Bool) (log : List (Bool × List Bool)) =>
         PMF.pure (if q.1 then Nat.bits 3 else [true], q :: log))
-      (verifyingParamForger primeDecodablePairing 0 (d7, Nat.bits 5)) [] =
+      (verifyingParamForger biDecodablePrimePairing 0 (d7, Nat.bits 5)) [] =
       PMF.pure (([true], Nat.bits 3),
         [(true, [true]), (true, [false]), (false, [false])]) := by
-  simp only [verifyingParamForger, blsWordVerify, ProbOracleComp.simulate,
-    OracleComp.substitute_eq_interpret, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, OracleComp.interpret_map,
-    OracleComp.interpret_bind, OracleComp.interpret_pure, ProbOracleComp.interpret_query,
-    PMF.pure_bind, PMF.pure_map]
+  simp only [verifyingParamForger, blsWordVerify,
+    show decide (0 < (encPrime d7).length + 4) = true from by decide, ↓reduceIte,
+    ProbOracleComp.simulate, OracleComp.substitute_eq_interpret, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+    OracleComp.interpret_map, OracleComp.interpret_bind, OracleComp.interpret_pure,
+    ProbOracleComp.interpret_query, PMF.pure_bind, PMF.pure_map]
   congr 1
 
 private theorem exists_bertrandSetupBound :
     ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
       ∀ n, ∀ d ∈ (PMF.pure (bertrandPrime n)).support,
-        (primeDecodablePairing.G₀.encDesc d).length ≤ upper n :=
-  ⟨fun n => (primeDecodablePairing.G₀.encDesc (bertrandPrime n)).length,
+        (biDecodablePrimePairing.G₀.encDesc d).length ≤ upper n :=
+  ⟨fun n => (biDecodablePrimePairing.G₀.encDesc (bertrandPrime n)).length,
     polynomiallyBounded_bertrandPrime,
     fun _ _ hd => by simp only [PMF.mem_support_pure_iff] at hd; rw [hd]⟩
 
 -- Generic positive witness for parameter-aware `BLSSetupEUFCMA` and `BLSSetupSUFCMA` over an
--- arbitrary `DecodablePairingGroupFamily` and setup law `setup`, discharging
+-- arbitrary `BiDecodablePairingGroupFamily` and setup law `setup`, discharging
 -- `verifyingParamForger P` (which calls `blsWordVerify` on `d`).
-example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+example (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     [∀ d, Fintype (P.G₀.Carrier d)]
     (hCoCDH : P.G₀.CoCDH P.G₁ setup)
     (hsetup : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
@@ -451,32 +711,34 @@ example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
 example :
     ∃ (k : ℕ) (Control : Type) (_ : Finite Control)
       (machine : MultiTapePTM k Bool Control Bool) (c e keyC keyD : ℕ),
-      (primeDecodablePairing.blsBankedCoCDHAdversary machine c e keyC keyD
+      (biDecodablePrimePairing.blsBankedCoCDHAdversary machine c e keyC keyD
         (withDesc := true)).IsPPT ∧
       ∀ n : ℕ,
         let budget := savedCoinBudget c e keyC keyD n
         (Game.succProbability
-          (primeDecodablePairing.blsSetupEufCmaGame (fun m => PMF.pure (bertrandPrime m))
-            (verifyingParamForger primeDecodablePairing) n) : ℝ) ≤
+          (biDecodablePrimePairing.blsSetupEufCmaGame (fun m => PMF.pure (bertrandPrime m))
+            (verifyingParamForger biDecodablePrimePairing) n) : ℝ) ≤
           5.44 * ((budget + 1 : ℕ) : ℝ) *
             ((Game.succProbability
-              (primeDecodablePairing.G₀.coCdhGame primeDecodablePairing.G₁
+              (biDecodablePrimePairing.G₀.coCdhGame biDecodablePrimePairing.G₁
                 (fun m => PMF.pure (bertrandPrime m))
-                (primeDecodablePairing.blsBankedCoCDHAdversary machine c e keyC keyD
+                (biDecodablePrimePairing.blsBankedCoCDHAdversary machine c e keyC keyD
                   (withDesc := true)) n) : ℝ) +
-              ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) + 1 / 2 ^ n := by
+              ((budget + budget + 1 : ℕ) : ℝ) / 2 ^ n) +
+            ((∑' d, ((PMF.pure (bertrandPrime n) d).toNNReal *
+              (biDecodablePrimePairing.G₀.order d : ℝ≥0)⁻¹) : ℝ≥0) : ℝ) + 1 / 2 ^ n := by
   obtain ⟨k, Control, hfin, machine, c, e, keyC, keyD, hle⟩ :=
-    primeDecodablePairing.exists_blsSetupEufCmaGame_le_coCdh exists_bertrandSetupBound
-      (isOraclePPTOn_verifyingParamForger primeDecodablePairing)
+    biDecodablePrimePairing.exists_blsSetupEufCmaGame_le_coCdh exists_bertrandSetupBound
+      (isOraclePPTOn_verifyingParamForger biDecodablePrimePairing)
   exact ⟨k, Control, hfin, machine, c, e, keyC, keyD,
-    primeDecodablePairing.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true),
+    biDecodablePrimePairing.isPPT_blsBankedCoCDHAdversary machine c e keyC keyD (withDesc := true),
     hle⟩
 
 /-! ### Nonvacuity of `PrimeOrderGroupFamily.CoCDH` and `PairingGroupFamily.DecisionBDH` -/
 
 /-- **Parameter-aware BLS EUF-CMA fails for every fixed group**, since the uniform `0`-query
 forger `blsZeroSigParamForger` succeeds with constant probability at least `(P.G₀.order d)⁻¹`. -/
-public theorem not_blsSetupEufCma_const (P : DecodablePairingGroupFamily)
+public theorem not_blsSetupEufCma_const (P : BiDecodablePairingGroupFamily)
     [∀ d', Fintype (P.G₀.Carrier d')] (d : P.G₀.Desc) :
     ¬ P.BLSSetupEUFCMA (fun _ => PMF.pure d) := by
   intro hEuf
@@ -490,7 +752,7 @@ public theorem not_blsSetupEufCma_const (P : DecodablePairingGroupFamily)
 
 /-- **Parameter-aware BLS SUF-CMA fails for every fixed group**, since `blsZeroSigParamForger`
 succeeds with constant probability at least `(P.G₀.order d)⁻¹`. -/
-public theorem not_blsSetupSufCma_const (P : DecodablePairingGroupFamily)
+public theorem not_blsSetupSufCma_const (P : BiDecodablePairingGroupFamily)
     [∀ d', Fintype (P.G₀.Carrier d')] (d : P.G₀.Desc) :
     ¬ P.BLSSetupSUFCMA (fun _ => PMF.pure d) := by
   intro hSuf
@@ -505,17 +767,17 @@ public theorem not_blsSetupSufCma_const (P : DecodablePairingGroupFamily)
 -- Concrete numeric constant-group break on `d7` (`order d7 = 7`) for both parameter-aware games.
 example (n : ℕ) :
     (1 : ℝ≥0) / 7 ≤ Game.succProbability
-        (primeDecodablePairing.blsSetupEufCmaGame (fun _ => PMF.pure d7)
-          (blsZeroSigParamForger primeDecodablePairing.toPairingGroupFamily) n) ∧
+        (biDecodablePrimePairing.blsSetupEufCmaGame (fun _ => PMF.pure d7)
+          (blsZeroSigParamForger biDecodablePrimePairing.toPairingGroupFamily) n) ∧
       (1 : ℝ≥0) / 7 ≤ Game.succProbability
-        (primeDecodablePairing.blsSetupSufCmaGame (fun _ => PMF.pure d7)
-          (blsZeroSigParamForger primeDecodablePairing.toPairingGroupFamily) n) := by
-  have hord : (primeDecodablePairing.G₀.order d7 : ℝ≥0) = 7 := rfl
+        (biDecodablePrimePairing.blsSetupSufCmaGame (fun _ => PMF.pure d7)
+          (blsZeroSigParamForger biDecodablePrimePairing.toPairingGroupFamily) n) := by
+  have hord : (biDecodablePrimePairing.G₀.order d7 : ℝ≥0) = 7 := rfl
   refine ⟨?_, ?_⟩
   · simpa only [one_div, hord] using
-      primeDecodablePairing.inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig d7 n
+      biDecodablePrimePairing.inv_order_le_succProbability_blsSetupEufCmaGame_zeroSig d7 n
   · simpa only [one_div, hord] using
-      primeDecodablePairing.inv_order_le_succProbability_blsSetupSufCmaGame_zeroSig d7 n
+      biDecodablePrimePairing.inv_order_le_succProbability_blsSetupSufCmaGame_zeroSig d7 n
 
 /-- **Co-CDH fails for every fixed group and companion**, since `CoCDH` implies `DiscreteLog` and
 guessing `0` succeeds with constant probability `1 / q`. -/

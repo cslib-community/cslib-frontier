@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Crypto.Computational.Paillier.Finite
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Foundations.Data.ZMod.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Marginal
@@ -19,10 +18,11 @@ import CslibFrontier.Probability.PMF.Marginal
 /-!
 # Statistical homomorphism of word-encoded Paillier encryption
 
-The word algorithm `Paillier.encrypt` samples a residue using fair coins and replaces nonunits
-by `1`. Its randomness is close to uniform on the units, but is not exactly uniform. This module
-compares that implemented ciphertext distribution with `paillierEncrypt`, which samples a
-uniform unit, and transfers the latter's exact additive homomorphism to statistical closeness.
+The word algorithm `Paillier.encrypt` samples a nontrivial unit `1 < r < N` using capped fair-bit
+rejection sampling (`Paillier.sampleNontrivialUnitMod`). Its randomness is close to uniform on the
+units, but is not exactly uniform. This module compares that implemented ciphertext distribution
+with `paillierEncrypt`, which samples a uniform unit, and transfers the latter's exact additive
+homomorphism to statistical closeness.
 
 For a balanced modulus `N = p * q` with both factors having at least `n` bits, word encryption
 is within `5 / 2 ^ n` of encoded uniform-unit encryption. Multiplying a supported ciphertext of
@@ -53,44 +53,32 @@ namespace Cslib.Crypto.Paillier
 open Probability Turing.MultiTapeTM BalancedModulus
 open scoped ENNReal NNReal
 
-private theorem ciphertext_eq_val (N : ℕ) [NeZero N] (m r : ℕ) (hr : r.Coprime N) :
-    ciphertext N m r =
-      ((oneAddPowHom N (.ofAdd (m : ZMod N)) *
-        powSelfHom N (ZMod.unitOfCoprime r hr) : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val := by
-  have h : (ciphertext N m r : ZMod (N ^ 2)) =
-      (oneAddPowHom N (.ofAdd (m : ZMod N)) *
-        powSelfHom N (ZMod.unitOfCoprime r hr) : (ZMod (N ^ 2))ˣ) := by
-    rw [natCast_ciphertext (NeZero.ne N)]
-    simp only [oneAddPowHom_apply, toAdd_ofAdd, ZMod.val_natCast, ← oneAddUnit_pow_mod,
-      powSelfHom_apply, Units.val_mul, Units.val_pow_eq_pow_val, coe_oneAddUnit, coe_liftUnit,
-      ZMod.coe_unitOfCoprime, ← ZMod.natCast_pow_self_mod]
-  rw [← h, ZMod.val_natCast]
-  simp only [ciphertext, Nat.mod_mod]
-
-/-- Word encryption with the actual dyadic sampler is within `5 / 2 ^ n` of encryption with
-uniform unit randomness, with both laws represented by the same ciphertext words. -/
+/-- Word encryption with the capped nontrivial-unit sampler is within `5 / 2 ^ n` of encryption
+with uniform unit randomness, with both laws represented by the same ciphertext words. -/
 theorem closeTo_encrypt_paillierEncrypt (d : Desc) (n m : ℕ)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
     CloseTo (ProbComp.eval (encrypt n (encNat d.modulus) m))
       ((ProbComp.eval (paillierEncrypt d.modulus (m : ZMod d.modulus))).map
         (fun c : (ZMod (d.modulus ^ 2))ˣ => encNat (c : ZMod (d.modulus ^ 2)).val))
       (5 / 2 ^ n) := by
-  suffices h : CloseTo (ProbComp.eval (encrypt n (encNat d.modulus) m))
-      ((ProbComp.eval (paillierEncrypt d.modulus (m : ZMod d.modulus))).map
-        (fun c : (ZMod (d.modulus ^ 2))ˣ => encNat (c : ZMod (d.modulus ^ 2)).val))
-      (↑((5 : ℝ≥0) / 2 ^ n)) by
+  have h : CloseTo
+      ((ProbComp.eval (sampleNontrivialUnitMod n d.modulus)).map
+        fun r => encNat (ciphertext d.modulus m r))
+      (((PMF.uniformOfFintype (ZMod d.modulus)ˣ).map fun u => u.val.val).map
+        fun r => encNat (ciphertext d.modulus m r))
+      (5 / 2 ^ n) := by
     simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow,
-      ENNReal.coe_ofNat] using h
-  refine Game.closeTo_iff_forall_advantage_bind_le.2 fun test => ?_
-  have h := Game.advantage_sampleModNat_units_le d.property.prime_fst d.property.prime_snd
-    d.property.fst_ne_snd hsize.1 hsize.2
-    (fun r => test (encNat (ciphertext d.modulus m (unitOrOne d.modulus r))))
-  simp only [encrypt, ofBits_encNat, paillierEncrypt, ProbComp.eval_uniform, pmf_norm]
+      ENNReal.coe_ofNat] using
+      (closeTo_sampleNontrivialUnitMod d n hsize.1).map fun r => encNat (ciphertext d.modulus m r)
   convert h using 1
-  congr 2
-  funext u
-  rw [unitOrOne_val_coe_unit, ciphertext_eq_val d.modulus m _ (ZMod.val_coe_unit_coprime u),
-    ZMod.unitOfCoprime_val]
+  · simp only [encrypt, validModulusKey_encNat, d.one_lt_modulus, decide_true, ↓reduceIte,
+      ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map]
+    rfl
+  · simp only [paillierEncrypt, ProbComp.eval_uniform, pmf_norm]
+    congr 1
+    funext u
+    simp only [Function.comp_apply, ciphertext_eq_val d.modulus m _ (ZMod.val_coe_unit_coprime u),
+      ZMod.unitOfCoprime_val]
 
 /-- Multiplying any supported word ciphertext of `m₁` by a fresh word encryption of `m₂` is
 within `10 / 2 ^ n` of fresh word encryption of `m₁ + m₂`. Only the fresh randomness is replaced

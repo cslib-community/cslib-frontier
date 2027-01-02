@@ -65,8 +65,7 @@ theorem frozen_iff_exists_subdivisionDart (I : FixedRotationInput)
       simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen = true ↔
       ∃ d : Dart I.graph, e = (subdivisionDart I d).1 ∧
         (I.orders.getD d.vertex none).isSome = true := by
-  have he : e.val < (subdivide I).length := by
-    simpa only [subdivisionGraph, List.length_map] using e.isLt
+  have he := subdivision_edge_lt I e
   constructor
   · intro hf
     let i := (subdivisionEdgeIndex I e).original

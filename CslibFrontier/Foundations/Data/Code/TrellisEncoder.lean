@@ -43,6 +43,13 @@ variable {σ α β : Type*} (G : Encoder σ α β)
   | nil => rfl
   | cons a u ih => simp [encode, ih]
 
+/-- The labels of a concatenation of two paths. -/
+theorem encode_append (s : σ) (u v : List α) :
+    G.encode s (u ++ v) = G.encode s u ++ G.encode (G.mtr s u) v := by
+  induction u generalizing s with
+  | nil => rfl
+  | cons a u ih => exact congrArg (_ :: ·) (ih _)
+
 /-- Losslessness [Roth2006], §14.1.2. Between fixed endpoints, labels determine the path.
 The outgoing labels at a state need not be distinct. -/
 @[expose] def Lossless : Prop :=

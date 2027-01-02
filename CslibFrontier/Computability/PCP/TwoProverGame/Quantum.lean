@@ -7,9 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import Cslib.Probability.PMF
 public import CslibFrontier.Computability.PCP.TwoProverGame.Seeded.Basic
 public import CslibFrontier.Foundations.Quantum.POVM
-import CslibFrontier.Probability.PMF.Event
 
 /-!
 # Entangled strategies for two-prover one-round games
@@ -49,10 +49,14 @@ formalized.
 ## Main results
 
 * `Cslib.PCP.TwoProverGame.quantumWinProb_eq_sum`: the winning probability as an explicit sum.
+* `Cslib.PCP.TwoProverGame.quantumWinProb_of_map_uniform`: the winning probability as a uniform
+  average over a finite seed space.
 * `Cslib.PCP.TwoProverGame.quantumWinProb_ofDeterministic`: the quantum embedding of a
   deterministic strategy wins with its classical probability.
 * `Cslib.PCP.TwoProverGame.quantumWinProb_le_quantumValue`,
-  `Cslib.PCP.TwoProverGame.quantumValue_le`: `quantumValue` is the least upper bound.
+  `Cslib.PCP.TwoProverGame.quantumValue_le`,
+  `Cslib.PCP.TwoProverGame.exists_quantumStrategy_lt_quantumWinProb`: `quantumValue` is the least
+  upper bound over finite-dimensional strategies.
 * `Cslib.PCP.TwoProverGame.value_le_quantumValue`: entanglement does not hurt.
 
 ## References
@@ -65,7 +69,7 @@ formalized.
 
 namespace Cslib.PCP
 
-open Matrix Quantum
+open Matrix Quantum Cslib.Probability
 open scoped Kronecker
 
 /-- A **quantum strategy** for a game with questions `X`, `Y` and answers `A`, `B` in the
@@ -248,6 +252,39 @@ theorem quantumWinProb_reindex {ι' κ' : Type*} [Fintype ι'] [DecidableEq ι']
     G.quantumWinProb (S.reindex e f) = G.quantumWinProb S :=
   congrArg G.answersWinProb (funext₂ (S.answers_reindex e f))
 
+/-- When a game's question distribution is the pushforward of the uniform distribution on a
+nonempty finite seed space `R` along `q : R → X × Y`, the winning probability of any quantum
+strategy `S` is the uniform average over seeds `r : R`. -/
+theorem quantumWinProb_of_map_uniform {R : Type*} [Fintype R] [Nonempty R]
+    [dec : ∀ x y a b, Decidable (G.accepts x y a b)] (q : R → X × Y)
+    (hq : G.questions = (PMF.uniformOfFintype R).map q)
+    (S : QuantumStrategy X Y A B ι κ) :
+    G.quantumWinProb S =
+      (∑ r : R, ∑ a : A, ∑ b : B,
+        if G.accepts (q r).1 (q r).2 a b then S.prob (q r).1 (q r).2 a b else 0) /
+        (Fintype.card R : ℝ) := by
+  have hpull : G.quantumWinProb S =
+      (G.toSeeded.pullbackSeed (PMF.uniformOfFintype R) q).answersWinProb S.answers := by
+    rw [quantumWinProb, answersWinProb, G.toSeeded.answersWinProb_pullbackSeed _ q S.answers]
+    congr 1
+    cases G with
+    | mk questions accepts =>
+      dsimp only [toSeeded] at hq ⊢
+      subst hq
+      rfl
+  let : ∀ r a b, Decidable ((G.toSeeded.pullbackSeed (PMF.uniformOfFintype R) q).accepts r a b) :=
+    fun r a b => dec (q r).1 (q r).2 a b
+  rw [hpull, SeededGame.answersWinProb_eq_sum]
+  simp only [SeededGame.pullbackSeed, toSeeded, PMF.uniformOfFintype_apply, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, ← Finset.mul_sum, div_eq_inv_mul, Function.comp_apply, id_eq]
+  congr 1
+  refine Finset.sum_congr rfl fun r _ => Finset.sum_congr rfl fun a _ =>
+    Finset.sum_congr rfl fun b _ => ?_
+  split_ifs
+  · rw [QuantumStrategy.answers_apply, ← QuantumStrategy.prob_eq,
+      ENNReal.toReal_ofReal (S.prob_nonneg _ _ _ _)]
+  · rfl
+
 end WinProb
 
 omit [Fintype A] [Fintype B] in
@@ -308,6 +345,17 @@ theorem quantumValue_le_one : G.quantumValue ≤ 1 :=
 theorem quantumValue_nonneg : 0 ≤ G.quantumValue :=
   Real.iSup_nonneg fun _ => Real.iSup_nonneg fun _ => Real.iSup_nonneg fun S =>
     G.quantumWinProb_nonneg S
+
+/-- Any nonnegative threshold strictly below `G.quantumValue` is exceeded by some finite-dimensional
+quantum strategy. -/
+theorem exists_quantumStrategy_lt_quantumWinProb {c : ℝ} (hc : 0 ≤ c) (hlt : c < G.quantumValue) :
+    ∃ (n m : ℕ) (S : QuantumStrategy X Y A B (Fin n) (Fin m)), c < G.quantumWinProb S := by
+  by_contra hall
+  push Not at hall
+  have hle : G.quantumValue ≤ c := G.quantumValue_le hc fun {ι κ} _ _ _ _ S => by
+    rw [← G.quantumWinProb_reindex S (Fintype.equivFin ι) (Fintype.equivFin κ)]
+    exact hall (Fintype.card ι) (Fintype.card κ) _
+  linarith
 
 /-- **Entanglement does not hurt**: the classical value is at most the entangled value. -/
 theorem value_le_quantumValue [Finite X] [Finite Y] [Nonempty A] [Nonempty B] :

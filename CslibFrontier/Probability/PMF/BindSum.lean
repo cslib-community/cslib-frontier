@@ -18,6 +18,8 @@ combinations of alternative continuations, together with a double-`Fin` uniform 
 
 ## Main results
 
+* `Cslib.Probability.PMF.bind_apply_le_sum`: finite-sum `PMF.bind` monotonicity on the support of
+  `μ`.
 * `Cslib.Probability.PMF.bind_apply_le_add_sum`: pointwise union bound across one primary
   continuation plus a finite family of continuations.
 * `Cslib.Probability.PMF.bind_apply_le_mul_add`: pointwise scaled additive bound
@@ -43,6 +45,20 @@ open scoped ENNReal
 private theorem pure_apply_true_le_iff (b : Bool) (x : ℝ≥0∞) :
     (PMF.pure b) true ≤ x ↔ (b = true → 1 ≤ x) := by
   cases b <;> simp [PMF.pure_apply]
+
+/-- Generic `PMF.bind` finite-sum monotonicity: if `f a b ≤ ∑ i ∈ s, g i a b` on the support of
+`μ`, then `μ.bind f b ≤ ∑ i ∈ s, μ.bind (g i) b`. -/
+theorem bind_apply_le_sum {α β ι : Type*} (μ : PMF α) (s : Finset ι)
+    (f : α → PMF β) (g : ι → α → PMF β) (b : β)
+    (h : ∀ a ∈ μ.support, f a b ≤ ∑ i ∈ s, g i a b) :
+    μ.bind f b ≤ ∑ i ∈ s, μ.bind (g i) b := by
+  simp only [PMF.bind_apply]
+  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  refine tsum_le_tsum fun a => ?_
+  by_cases ha : a ∈ μ.support
+  · rw [← Finset.mul_sum]
+    exact mul_le_mul_right (h a ha) _
+  · simp [(μ.apply_eq_zero_iff a).mpr ha]
 
 /-- Pointwise `PMF.bind` union-bound step: if `f a b ≤ g a b + ∑ u, h u a b` for all `a`, then
 `(μ.bind f) b ≤ (μ.bind g) b + ∑ u, (μ.bind (h u)) b`. -/

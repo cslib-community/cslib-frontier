@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.MutualInformation
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.Entropy.FiniteContinuity
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
@@ -59,6 +60,18 @@ private theorem mutualInfo_eq_entropy_add [Finite α] [Finite β] (p : PMF (α �
     mutualInfo p = entropy (p.map Prod.fst) + entropy (p.map Prod.snd) - entropy p := by
   have hid : p.map (fun ab : α × β => (ab.1, ab.2)) = p := PMF.map_id p
   simpa only [hid] using mutualInfo_map p Prod.fst Prod.snd
+
+/-- Joint-law continuity on finite alphabets, including at the boundary of the simplex.
+[PolyanskiyWu2025], CUP prepublication 2024-08-16, Proposition 4.13(a), p. 81,
+in bits and with pointwise convergence of the masses. -/
+theorem tendsto_mutualInfo [Finite α] [Finite β] {ι : Type*} {l : Filter ι}
+    {Q : ι → PMF (α × β)} {P : PMF (α × β)}
+    (hQ : ∀ x, Filter.Tendsto (fun k => (Q k x).toReal) l (nhds (P x).toReal)) :
+    Filter.Tendsto (fun k => mutualInfo (Q k)) l (nhds (mutualInfo P)) := by
+  simp only [mutualInfo_eq_entropy_add]
+  have h := tendsto_entropy_map hQ id
+  simp only [PMF.map_id] at h
+  exact ((tendsto_entropy_map hQ Prod.fst).add (tendsto_entropy_map hQ Prod.snd)).sub h
 
 /-- Symmetry of mutual information: `I(B; A) = I(A; B)`. -/
 theorem mutualInfo_map_swap [Finite α] [Finite β] (p : PMF (α × β)) :

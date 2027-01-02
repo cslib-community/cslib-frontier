@@ -40,6 +40,9 @@ Frobenius–Schur indicator of their unique `2`-dimensional irreducible represen
   characters `χ₁, χ₂` plus one `2`-dimensional matrix representation;
   `completeIrrepSystem_of_four_chars_and_2D` packages the shared irreducibility, pairwise
   non-isomorphism, and `∑ d_i ^ 2 = 8` completeness check once for both groups.
+* The shared `powZ4` helper constructs both 2D matrix representations and their traces from a
+  single order-4 generator `A` (`A * A = -1`) and an anticommuting matrix `B` (`B * B = 1` for
+  `D_8`, `B * B = -1` for `Q_8`).
 * Squaring laws (`d8_sq`, `q8_sq`) let the Frobenius–Schur indicator sums evaluate uniformly without
   per-element case expansion.
 
@@ -69,29 +72,22 @@ private theorem no_common_eigenvector_diag_antidiag {K : Type u} [Field K]
   obtain ⟨lam1, hlam1⟩ := h1
   obtain ⟨lam2, hlam2⟩ := h2
   have ha : a * v 0 = lam1 * v 0 := by
-    have h := congrFun hlam1 0
-    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using h
+    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congrFun hlam1 0
   have hb : b * v 1 = lam1 * v 1 := by
-    have h := congrFun hlam1 1
-    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using h
+    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congrFun hlam1 1
   have hcv : c * v 1 = lam2 * v 0 := by
-    have h := congrFun hlam2 0
-    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using h
+    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congrFun hlam2 0
   have hdv : d * v 0 = lam2 * v 1 := by
-    have h := congrFun hlam2 1
-    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using h
+    simpa [Matrix.mulVec, dotProduct, Fin.sum_univ_two] using congrFun hlam2 1
   by_cases hv0 : v 0 = 0
-  · have hv1 : v 1 ≠ 0 := fun hv1 => hv (by
-      ext k
-      fin_cases k <;> assumption)
+  · have hv1 : v 1 ≠ 0 := fun hv1 => hv (funext fun k => by fin_cases k <;> assumption)
     rw [hv0, mul_zero] at hcv
     exact mul_ne_zero hc hv1 hcv
-  · have hlam1_eq : lam1 = a := by
-      have h : (lam1 - a) * v 0 = 0 := by linear_combination -ha
-      exact sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_right hv0)
+  · have hlam1_eq : lam1 = a := mul_right_cancel₀ hv0 ha.symm
     rw [hlam1_eq] at hb
-    have hba : (a - b) * v 1 = 0 := by linear_combination -hb
-    have hv1 : v 1 = 0 := (mul_eq_zero.mp hba).resolve_left (sub_ne_zero.mpr hab)
+    have hv1 : v 1 = 0 :=
+      (mul_eq_zero.mp (by linear_combination -hb : (a - b) * v 1 = 0)).resolve_left
+        (sub_ne_zero.mpr hab)
     rw [hv1, mul_zero] at hdv
     exact mul_ne_zero hd hv0 hdv
 
@@ -113,23 +109,16 @@ private theorem completeIrrepSystem_of_sum_sq_eq_card_complete
   obtain ⟨r', d', ⟨S'⟩⟩ := exists_completeIrrepSystem K G hcard
   obtain ⟨hd'_props, hsum', _, _, _, _⟩ :=
     schur_second_orthogonality_and_class_functions hcard S'
-  have hd'_pos : ∀ j : Fin r', 1 ≤ d' j := fun j => (hd'_props j).left
   let φ : Fin r → Fin r' := fun i => (S'.complete (rep i) (hirred i)).choose
   have hφ_iso : ∀ i : Fin r, Nonempty ((rep i).Equiv (S'.rep (φ i))) :=
     fun i => (S'.complete (rep i) (hirred i)).choose_spec
-  have hφ_inj : Function.Injective φ := by
-    intro i₁ i₂ heq
+  have hφ_inj : Function.Injective φ := fun i₁ i₂ heq => by
     by_contra hne
-    have hφ2 : Nonempty ((rep i₂).Equiv (S'.rep (φ i₁))) := heq ▸ hφ_iso i₂
-    have hiso : Nonempty ((rep i₁).Equiv (rep i₂)) :=
-      (hφ_iso i₁).elim fun e₁ => hφ2.elim fun e₂ => ⟨e₁.trans e₂.symm⟩
-    exact hpw i₁ i₂ hne hiso
-  have hφ_deg : ∀ i : Fin r, d' (φ i) = d i := by
-    intro i
+    exact hpw i₁ i₂ hne ((hφ_iso i₁).elim fun e₁ =>
+      (heq ▸ hφ_iso i₂).elim fun e₂ => ⟨e₁.trans e₂.symm⟩)
+  have hφ_deg : ∀ i : Fin r, d' (φ i) = d i := fun i => by
     obtain ⟨e, _⟩ := nonempty_equiv_iff.mp (hφ_iso i)
-    have h := e.finrank_eq
-    rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_fin, Fintype.card_fin] at h
-    exact h.symm
+    simpa [Module.finrank_pi] using e.finrank_eq.symm
   have hφ_surj : Function.Surjective φ := by
     by_contra hnot
     rw [Function.Surjective] at hnot
@@ -137,20 +126,15 @@ private theorem completeIrrepSystem_of_sum_sq_eq_card_complete
     obtain ⟨j₀, hj₀⟩ := hnot
     have hsub : Finset.univ.image φ ⊆ Finset.univ.erase j₀ := by
       intro y hy
-      rw [Finset.mem_image] at hy
-      obtain ⟨i, _, rfl⟩ := hy
+      obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hy
       exact Finset.mem_erase.mpr ⟨hj₀ i, Finset.mem_univ _⟩
     have hsum_img : ∑ j ∈ Finset.univ.image φ, d' j ^ 2 = Fintype.card G := by
       rw [Finset.sum_image (fun a _ b _ h => hφ_inj h), ← hsum]
       exact Finset.sum_congr rfl fun i _ => by rw [hφ_deg i]
     have hle : ∑ j ∈ Finset.univ.image φ, d' j ^ 2 ≤ ∑ j ∈ Finset.univ.erase j₀, d' j ^ 2 :=
       Finset.sum_le_sum_of_subset hsub
-    have hadd : d' j₀ ^ 2 + ∑ j ∈ Finset.univ.erase j₀, d' j ^ 2 =
-        ∑ j : Fin r', d' j ^ 2 := Finset.add_sum_erase Finset.univ (fun j => d' j ^ 2)
-          (Finset.mem_univ j₀)
-    have hj₀_pos : 1 ≤ d' j₀ ^ 2 := by
-      have := hd'_pos j₀
-      nlinarith
+    have hadd := Finset.add_sum_erase Finset.univ (fun j => d' j ^ 2) (Finset.mem_univ j₀)
+    have hj₀_pos : 1 ≤ d' j₀ ^ 2 := Nat.one_le_pow 2 _ (hd'_props j₀).1
     omega
   obtain ⟨j, hiso⟩ := S'.complete ρ hρ
   obtain ⟨i, rfl⟩ := hφ_surj j
@@ -171,23 +155,13 @@ private noncomputable def completeIrrepSystem_of_sum_sq_eq_card
   pairwise_noniso := hpw
   complete := completeIrrepSystem_of_sum_sq_eq_card_complete hcard rep hirred hpw hsum
 
-private def rep1D (χ : G →* K) : Representation K G (Fin 1 → K) where
-  toFun g := χ g • LinearMap.id
-  map_one' := by
-    rw [map_one, one_smul]
-    rfl
-  map_mul' g₁ g₂ := by
-    apply LinearMap.ext
-    intro v
-    funext i
-    change χ (g₁ * g₂) * v i = χ g₁ * (χ g₂ * v i)
-    rw [map_mul, mul_assoc]
+private def rep1D (χ : G →* K) : Representation K G (Fin 1 → K) :=
+  (algebraMap K (Module.End K (Fin 1 → K))).toMonoidHom.comp χ
 
 private theorem repChar_rep1D (χ : G →* K) (g : G) :
     (rep1D χ).character g = χ g := by
-  change LinearMap.trace K (Fin 1 → K) (χ g • LinearMap.id) = χ g
-  rw [map_smul, LinearMap.trace_id, Module.finrank_pi, Fintype.card_fin, Nat.cast_one,
-    smul_eq_mul, mul_one]
+  change LinearMap.trace K (Fin 1 → K) (algebraMap K (Module.End K (Fin 1 → K)) (χ g)) = χ g
+  simp [Module.algebraMap_end_eq_smul_id, LinearMap.trace_id]
 
 private theorem isIrred_rep1D (χ : G →* K) : (rep1D χ).IsIrreducible := by
   rw [isIrreducible_iff]
@@ -195,22 +169,12 @@ private theorem isIrred_rep1D (χ : G →* K) : (rep1D χ).IsIrreducible := by
   rcases Nat.eq_zero_or_pos (Module.finrank K W) with h0 | hpos
   · exact Or.inl (Submodule.finrank_eq_zero.mp h0)
   · refine Or.inr (Submodule.eq_top_of_finrank_eq (le_antisymm (Submodule.finrank_le W) ?_))
-    rw [Module.finrank_pi, Fintype.card_fin]
-    exact hpos
+    have htop : Module.finrank K (Fin 1 → K) = 1 := by simp
+    omega
 
 private def rep2D (M : G →* Matrix (Fin 2) (Fin 2) K) :
-    Representation K G (Fin 2 → K) where
-  toFun g := Matrix.mulVecLin (M g)
-  map_one' := by
-    apply LinearMap.ext
-    intro v
-    change (M 1).mulVec v = v
-    rw [map_one, Matrix.one_mulVec]
-  map_mul' g₁ g₂ := by
-    apply LinearMap.ext
-    intro v
-    change (M (g₁ * g₂)).mulVec v = (M g₁).mulVec ((M g₂).mulVec v)
-    rw [map_mul, Matrix.mulVec_mulVec]
+    Representation K G (Fin 2 → K) :=
+  Matrix.mulVecModuleEnd.comp M
 
 private theorem repChar_rep2D
     (M : G →* Matrix (Fin 2) (Fin 2) K) (g : G) :
@@ -232,29 +196,20 @@ private theorem isIrred_rep2D_of_no_common_eigenvector
   rw [isIrreducible_iff]
   refine ⟨⟨⟨fun _ => 1, 0, fun h => one_ne_zero (congrFun h 0)⟩⟩, fun W hW => ?_⟩
   have hle : Module.finrank K W ≤ 2 := by
-    have h := Submodule.finrank_le W
-    rw [Module.finrank_pi, Fintype.card_fin] at h
-    exact h
+    simpa [Module.finrank_pi] using Submodule.finrank_le W
   by_cases h0 : Module.finrank K W = 0
   · exact Or.inl (Submodule.finrank_eq_zero.mp h0)
   · by_cases h2 : Module.finrank K W = 2
-    · right
-      have htop : Module.finrank K W = Module.finrank K (Fin 2 → K) := by
-        rw [Module.finrank_pi, Fintype.card_fin]
-        exact h2
-      exact Submodule.eq_top_of_finrank_eq htop
+    · exact Or.inr (Submodule.eq_top_of_finrank_eq (by simpa [Module.finrank_pi] using h2))
     · exfalso
       have h1 : Module.finrank K W = 1 := by omega
-      have hnt : Nontrivial W := Module.nontrivial_of_finrank_pos (R := K) (by omega)
+      have : Nontrivial W := Module.nontrivial_of_finrank_pos (R := K) (by omega)
       obtain ⟨w, hw_ne⟩ := exists_ne (0 : W)
       have hv_ne : w.val ≠ 0 := fun h => hw_ne (Subtype.ext h)
-      have hspan : Submodule.span K ({w.val} : Set (Fin 2 → K)) = W := by
-        have hle_W : Submodule.span K ({w.val} : Set (Fin 2 → K)) ≤ W :=
-          Submodule.span_le.mpr (Set.singleton_subset_iff.mpr w.property)
-        have hfr : Module.finrank K (Submodule.span K ({w.val} : Set (Fin 2 → K))) =
-            Module.finrank K W := by
-          rw [finrank_span_singleton hv_ne, h1]
-        exact Submodule.eq_of_le_of_finrank_eq hle_W hfr
+      have hspan : Submodule.span K ({w.val} : Set (Fin 2 → K)) = W :=
+        Submodule.eq_of_le_of_finrank_eq
+          (Submodule.span_le.mpr (Set.singleton_subset_iff.mpr w.property))
+          (by rw [finrank_span_singleton hv_ne, h1])
       refine hno w.val hv_ne fun g => ?_
       have hmem : (M g).mulVec w.val ∈ Submodule.span K ({w.val} : Set (Fin 2 → K)) := by
         rw [hspan]
@@ -265,9 +220,8 @@ private theorem isIrred_rep2D_of_no_common_eigenvector
 private theorem not_isIso_of_finrank_ne {V₁ V₂ : Type*}
     [AddCommGroup V₁] [Module K V₁] [AddCommGroup V₂] [Module K V₂]
     {ρ₁ : Representation K G V₁} {ρ₂ : Representation K G V₂}
-    (hne : Module.finrank K V₁ ≠ Module.finrank K V₂) : ¬ Nonempty (ρ₁.Equiv ρ₂) := by
-  rintro ⟨e⟩
-  exact hne e.toLinearEquiv.finrank_eq
+    (hne : Module.finrank K V₁ ≠ Module.finrank K V₂) : ¬ Nonempty (ρ₁.Equiv ρ₂) :=
+  fun ⟨e⟩ => hne e.toLinearEquiv.finrank_eq
 
 private def fourCharsAnd2DFamily (χ1 χ2 : G →* K) (M : G →* Matrix (Fin 2) (Fin 2) K) :
     (idx : Fin 5) → Representation K G (Fin (![1, 1, 1, 1, 2] idx) → K)
@@ -282,39 +236,20 @@ private theorem fourCharsAnd2DFamily_pairwise_noniso
     (g₁ g₂ : G) (h11 : χ1 g₁ = -1) (h21 : χ2 g₁ = 1) (h12 : χ1 g₂ = 1) (h22 : χ2 g₂ = -1)
     (a b : Fin 5) (hab : a ≠ b) :
     ¬ Nonempty ((fourCharsAnd2DFamily χ1 χ2 M a).Equiv (fourCharsAnd2DFamily χ1 χ2 M b)) := by
-  have h1_ne_neg1 : (1 : K) ≠ -1 := fun h => h2 (by linear_combination h)
+  have h1_ne : (1 : K) ≠ -1 := fun h => h2 (by linear_combination h)
   have hfin12 : Module.finrank K (Fin 1 → K) ≠ Module.finrank K (Fin 2 → K) := by
-    rw [Module.finrank_pi, Module.finrank_pi, Fintype.card_fin, Fintype.card_fin]
-    decide
-  have h1D_ne : ∀ (φ ψ : G →* K) (g : G), φ g ≠ ψ g →
-      ¬ Nonempty ((rep1D φ).Equiv (rep1D ψ)) := fun φ ψ g hne h =>
-    hne (by simpa only [repChar_rep1D] using character_eq_of_equiv h g)
-  fin_cases a <;> fin_cases b
-  · exact absurd rfl hab
-  · exact h1D_ne 1 χ1 g₁ (by simpa [h11] using h1_ne_neg1)
-  · exact h1D_ne 1 χ2 g₂ (by simpa [h22] using h1_ne_neg1)
-  · exact h1D_ne 1 (χ1 * χ2) g₁ (by simpa [h11, h21] using h1_ne_neg1)
-  · exact not_isIso_of_finrank_ne hfin12
-  · exact h1D_ne χ1 1 g₁ (by simpa [h11] using h1_ne_neg1.symm)
-  · exact absurd rfl hab
-  · exact h1D_ne χ1 χ2 g₁ (by simpa [h11, h21] using h1_ne_neg1.symm)
-  · exact h1D_ne χ1 (χ1 * χ2) g₂ (by simpa [h12, h22] using h1_ne_neg1)
-  · exact not_isIso_of_finrank_ne hfin12
-  · exact h1D_ne χ2 1 g₂ (by simpa [h22] using h1_ne_neg1.symm)
-  · exact h1D_ne χ2 χ1 g₁ (by simpa [h11, h21] using h1_ne_neg1)
-  · exact absurd rfl hab
-  · exact h1D_ne χ2 (χ1 * χ2) g₁ (by simpa [h11, h21] using h1_ne_neg1)
-  · exact not_isIso_of_finrank_ne hfin12
-  · exact h1D_ne (χ1 * χ2) 1 g₁ (by simpa [h11, h21] using h1_ne_neg1.symm)
-  · exact h1D_ne (χ1 * χ2) χ1 g₂ (by simpa [h12, h22] using h1_ne_neg1.symm)
-  · exact h1D_ne (χ1 * χ2) χ2 g₁ (by simpa [h11, h21] using h1_ne_neg1.symm)
-  · exact absurd rfl hab
-  · exact not_isIso_of_finrank_ne hfin12
-  · exact not_isIso_of_finrank_ne hfin12.symm
-  · exact not_isIso_of_finrank_ne hfin12.symm
-  · exact not_isIso_of_finrank_ne hfin12.symm
-  · exact not_isIso_of_finrank_ne hfin12.symm
-  · exact absurd rfl hab
+    simp
+  have h1D_ne : ∀ (φ ψ : G →* K), (φ g₁ ≠ ψ g₁ ∨ φ g₂ ≠ ψ g₂) →
+      ¬ Nonempty ((rep1D φ).Equiv (rep1D ψ)) := fun φ ψ hne h =>
+    hne.elim
+      (fun h1 => h1 (by simpa only [repChar_rep1D] using character_eq_of_equiv h g₁))
+      (fun h2' => h2' (by simpa only [repChar_rep1D] using character_eq_of_equiv h g₂))
+  fin_cases a <;> fin_cases b <;>
+    first
+    | exact absurd rfl hab
+    | exact not_isIso_of_finrank_ne hfin12
+    | exact not_isIso_of_finrank_ne hfin12.symm
+    | exact h1D_ne _ _ (by simp [h11, h21, h12, h22, h1_ne, h1_ne.symm])
 
 /-- Build a 5-element `CompleteIrrepSystem` of degrees `![1, 1, 1, 1, 2]` for an order-8 group
 from two independent sign characters `χ₁, χ₂` (separated by `g₁, g₂`) and one 2D irrep `M`. -/
@@ -326,9 +261,7 @@ private noncomputable def completeIrrepSystem_of_four_chars_and_2D
     (g₁ g₂ : G) (h11 : χ1 g₁ = -1) (h21 : χ2 g₁ = 1) (h12 : χ1 g₂ = 1) (h22 : χ2 g₂ = -1) :
     CompleteIrrepSystem K G 5 ![1, 1, 1, 1, 2] :=
   have h8ne : (Fintype.card G : K) ≠ 0 := by
-    rw [hcard8, Nat.cast_ofNat]
-    have h8 : (8 : K) = (2 : K) * (2 : K) * (2 : K) := by norm_num
-    rw [h8]
+    rw [hcard8, Nat.cast_ofNat, show (8 : K) = 2 * 2 * 2 by norm_num]
     exact mul_ne_zero (mul_ne_zero h2 h2) h2
   have hirred : ∀ idx : Fin 5, (fourCharsAnd2DFamily χ1 χ2 M idx).IsIrreducible := fun idx => by
     fin_cases idx
@@ -341,6 +274,21 @@ private noncomputable def completeIrrepSystem_of_four_chars_and_2D
     (fourCharsAnd2DFamily_pairwise_noniso h2 χ1 χ2 M g₁ g₂ h11 h21 h12 h22) <| by
       rw [hcard8]
       decide
+
+private theorem frobeniusSchurInd_of_sq_two_val [Fintype G]
+    {V : Type u} [AddCommGroup V] [Module K V]
+    (ρ : Representation K G V) (p : G → Prop) [DecidablePred p] (c₁ c₂ s : K)
+    (hcard : Fintype.card G = 8) (h8 : (8 : K) ≠ 0)
+    (hval : ∀ g : G, ρ.character (g ^ 2) = if p g then c₁ else c₂)
+    (hc1 : (Finset.univ.filter p).card = 2)
+    (hc2 : (Finset.univ.filter fun g => ¬ p g).card = 6)
+    (hsum : 2 * c₁ + 6 * c₂ = 8 * s) :
+    frobeniusSchurInd ρ = s := by
+  dsimp only [frobeniusSchurInd]
+  simp_rw [hval]
+  rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, hc1, hc2, hcard, Nat.cast_ofNat]
+  simp only [nsmul_eq_mul, Nat.cast_ofNat]
+  rw [hsum, ← mul_assoc, inv_mul_cancel₀ h8, one_mul]
 
 end SmallRepBuilders
 
@@ -377,79 +325,119 @@ private theorem sgn4_sub (a b : ZMod 4) : sgn4 (K := K) (a - b) = sgn4 a * sgn4 
   rw [isEvenZ4_sub]
   cases isEvenZ4 a <;> cases isEvenZ4 b <;> norm_num
 
-private def rotGen : Matrix (Fin 2) (Fin 2) K :=
-  !![0, -1; 1, 0]
+private def powZ4 (A : Matrix (Fin 2) (Fin 2) K) (a : ZMod 4) : Matrix (Fin 2) (Fin 2) K :=
+  A ^ a.val
 
-private def refMat0 : Matrix (Fin 2) (Fin 2) K :=
-  !![1, 0; 0, -1]
+private theorem powZ4_zero (A : Matrix (Fin 2) (Fin 2) K) : powZ4 A 0 = 1 := rfl
 
-private theorem rotGen_sq : rotGen (K := K) * rotGen = -(1 : Matrix (Fin 2) (Fin 2) K) := by
+private theorem powZ4_one (A : Matrix (Fin 2) (Fin 2) K) : powZ4 A 1 = A := pow_one A
+
+private theorem powZ4_two {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) : powZ4 A 2 = -1 := by
+  change A ^ 2 = -1
+  rw [sq, hA]
+
+private theorem powZ4_three {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) :
+    powZ4 A 3 = -A := by
+  change A ^ 3 = -A
+  rw [pow_succ, sq, hA, neg_mul, one_mul]
+
+private theorem pow_four_eq_one {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) :
+    A ^ 4 = 1 := by
+  rw [show (4 : ℕ) = 2 + 2 by rfl, pow_add, sq, hA, neg_mul_neg, one_mul]
+
+private theorem powZ4_add {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) (a b : ZMod 4) :
+    powZ4 A (a + b) = powZ4 A a * powZ4 A b := by
+  dsimp only [powZ4]
+  rw [ZMod.val_add, ← pow_eq_pow_mod (a.val + b.val) (pow_four_eq_one hA), pow_add]
+
+private theorem powZ4_conj {A B : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1)
+    (hAB : A * B = -(B * A)) (a : ZMod 4) :
+    powZ4 A a * B = B * powZ4 A (-a) := by
+  have h3 : SemiconjBy B (A ^ 3) A := by
+    change B * A ^ 3 = A * B
+    rw [hAB, pow_succ, sq, hA, neg_mul, one_mul, mul_neg]
+  have hmod : ∀ x : ZMod 4, (3 * x.val) % 4 = (-x).val := by decide
+  dsimp only [powZ4]
+  rw [(h3.pow_right a.val).symm, ← pow_mul, pow_eq_pow_mod (3 * a.val) (pow_four_eq_one hA),
+    hmod a]
+
+private theorem trace_powZ4 {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1)
+    (htrA : A 0 0 + A 1 1 = 0) (a : ZMod 4) :
+    powZ4 A a 0 0 + powZ4 A a 1 1 = if a = 0 then 2 else if a = 2 then -2 else 0 := by
+  have ha : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by
+    revert a
+    decide
+  rcases ha with rfl | rfl | rfl | rfl
+  · rw [powZ4_zero]
+    change (1 : Matrix (Fin 2) (Fin 2) K) 0 0 + (1 : Matrix (Fin 2) (Fin 2) K) 1 1 = 2
+    simp only [Matrix.one_apply_eq]
+    ring
+  · rw [powZ4_one]
+    exact htrA
+  · rw [powZ4_two hA]
+    change (-1 : Matrix (Fin 2) (Fin 2) K) 0 0 + (-1 : Matrix (Fin 2) (Fin 2) K) 1 1 = -2
+    simp only [Matrix.neg_apply, Matrix.one_apply_eq]
+    ring
+  · rw [powZ4_three hA]
+    change (-A) 0 0 + (-A) 1 1 = 0
+    simp only [Matrix.neg_apply]
+    linear_combination -htrA
+
+private theorem trace_mul_powZ4 {A B : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1)
+    (htrB : B 0 0 + B 1 1 = 0) (htrBA : (B * A) 0 0 + (B * A) 1 1 = 0) (a : ZMod 4) :
+    (B * powZ4 A a) 0 0 + (B * powZ4 A a) 1 1 = 0 := by
+  have ha : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by
+    revert a
+    decide
+  rcases ha with rfl | rfl | rfl | rfl
+  · rw [powZ4_zero, mul_one]
+    exact htrB
+  · rw [powZ4_one]
+    exact htrBA
+  · rw [powZ4_two hA, mul_neg, mul_one]
+    simp only [Matrix.neg_apply]
+    linear_combination -htrB
+  · rw [powZ4_three hA, mul_neg]
+    simp only [Matrix.neg_apply]
+    linear_combination -htrBA
+
+private def rotGen : Matrix (Fin 2) (Fin 2) K := !![0, -1; 1, 0]
+private def refMat0 : Matrix (Fin 2) (Fin 2) K := !![1, 0; 0, -1]
+
+private theorem rotGen_sq : rotGen (K := K) * rotGen = -1 := by
   ext p q
   fin_cases p <;> fin_cases q <;> simp [rotGen, Matrix.mul_apply, Fin.sum_univ_two]
 
-private theorem rotGen_pow_four : (rotGen (K := K)) ^ 4 = 1 := by
-  calc (rotGen (K := K)) ^ 4 = (rotGen * rotGen) * (rotGen * rotGen) := by
-        simp [pow_succ, Matrix.mul_assoc]
-    _ = (-1) * (-1) := by rw [rotGen_sq]
-    _ = 1 := by simp
-
-private theorem rotGen_pow_mod (n : ℕ) : (rotGen (K := K)) ^ (n % 4) = rotGen ^ n := by
-  conv_rhs => rw [← Nat.div_add_mod n 4]
-  rw [pow_add, pow_mul, rotGen_pow_four, one_pow, one_mul]
-
-private def rotMat4 (a : ZMod 4) : Matrix (Fin 2) (Fin 2) K :=
-  (rotGen (K := K)) ^ a.val
-
-private theorem rotMat4_mul (a b : ZMod 4) : rotMat4 (K := K) (a + b) = rotMat4 a * rotMat4 b := by
-  dsimp only [rotMat4]
-  rw [ZMod.val_add, rotGen_pow_mod, pow_add]
-
-private theorem rotGen_conj : rotGen (K := K) * refMat0 = refMat0 * rotGen ^ 3 := by
-  have h3 : (rotGen (K := K)) ^ 3 = -rotGen := by
-    rw [pow_succ, sq, rotGen_sq, neg_mul, one_mul]
-  rw [h3]
+private theorem rotGen_anticomm :
+    rotGen (K := K) * refMat0 = -(refMat0 * rotGen) := by
   ext p q
   fin_cases p <;> fin_cases q <;> simp [rotGen, refMat0, Matrix.mul_apply, Fin.sum_univ_two]
-
-private theorem rotGen_pow_conj (n : ℕ) :
-    (rotGen (K := K)) ^ n * refMat0 = refMat0 * rotGen ^ (3 * n) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ', Matrix.mul_assoc, ih, ← Matrix.mul_assoc, rotGen_conj, Matrix.mul_assoc,
-      ← pow_add]
-    congr 2
-    omega
-
-private theorem rotMat4_conj (a : ZMod 4) :
-    rotMat4 (K := K) a * refMat0 = refMat0 * rotMat4 (-a) := by
-  dsimp only [rotMat4]
-  rw [rotGen_pow_conj, ← rotGen_pow_mod (3 * a.val)]
-  have hmod : ∀ x : ZMod 4, (3 * x.val) % 4 = (-x).val := by decide
-  rw [hmod a]
 
 private theorem refMat0_sq : refMat0 (K := K) * refMat0 = 1 := by
   ext p q
   fin_cases p <;> fin_cases q <;> simp [refMat0, Matrix.mul_apply, Fin.sum_univ_two]
 
 private def matD8 : DihedralGroup 4 →* Matrix (Fin 2) (Fin 2) K where
-  toFun := fun
-    | DihedralGroup.r a => rotMat4 a
-    | DihedralGroup.sr a => refMat0 * rotMat4 a
+  toFun
+    | DihedralGroup.r a => powZ4 rotGen a
+    | DihedralGroup.sr a => refMat0 * powZ4 rotGen a
   map_one' := by
-    change rotMat4 (0 : ZMod 4) = 1
-    simp [rotMat4]
+    change powZ4 (rotGen (K := K)) 0 = 1
+    simp [powZ4]
   map_mul' a b := by
     rcases a with a | a <;> rcases b with b | b
-    · exact rotMat4_mul a b
+    · exact powZ4_add rotGen_sq a b
     · simp only [DihedralGroup.r_mul_sr]
-      rw [← Matrix.mul_assoc, rotMat4_conj a, Matrix.mul_assoc, ← rotMat4_mul, neg_add_eq_sub]
+      rw [← Matrix.mul_assoc, powZ4_conj rotGen_sq rotGen_anticomm a, Matrix.mul_assoc,
+        ← powZ4_add rotGen_sq, neg_add_eq_sub]
     · simp only [DihedralGroup.sr_mul_r]
-      rw [Matrix.mul_assoc, ← rotMat4_mul]
+      rw [Matrix.mul_assoc, ← powZ4_add rotGen_sq]
     · simp only [DihedralGroup.sr_mul_sr]
-      rw [Matrix.mul_assoc, ← Matrix.mul_assoc (rotMat4 a) refMat0, rotMat4_conj a,
-        ← Matrix.mul_assoc refMat0 (refMat0 * rotMat4 (-a)), ← Matrix.mul_assoc refMat0 refMat0,
-        refMat0_sq, one_mul, ← rotMat4_mul, neg_add_eq_sub]
+      rw [Matrix.mul_assoc, ← Matrix.mul_assoc (powZ4 rotGen a) refMat0,
+        powZ4_conj rotGen_sq rotGen_anticomm a,
+        ← Matrix.mul_assoc refMat0 (refMat0 * powZ4 rotGen (-a)),
+        ← Matrix.mul_assoc refMat0 refMat0, refMat0_sq, one_mul, ← powZ4_add rotGen_sq,
+        neg_add_eq_sub]
 
 private theorem trace_matD8 (g : DihedralGroup 4) :
     (rep2D (matD8 (K := K))).character g =
@@ -457,136 +445,52 @@ private theorem trace_matD8 (g : DihedralGroup 4) :
       | DihedralGroup.r a => if a = 0 then 2 else if a = 2 then -2 else 0
       | DihedralGroup.sr _ => 0 := by
   rw [repChar_rep2D]
-  have hR0 : rotMat4 (K := K) 0 = 1 := by simp [rotMat4]
-  have hR1 : rotMat4 (K := K) 1 = rotGen := by
-    have hv : (1 : ZMod 4).val = 1 := rfl
-    dsimp only [rotMat4]
-    rw [hv, pow_one]
-  have hR2 : rotMat4 (K := K) 2 = -1 := by
-    have hv : (2 : ZMod 4).val = 2 := rfl
-    dsimp only [rotMat4]
-    rw [hv, sq, rotGen_sq]
-  have hR3 : rotMat4 (K := K) 3 = -rotGen := by
-    have hv : (3 : ZMod 4).val = 3 := rfl
-    dsimp only [rotMat4]
-    rw [hv, pow_succ, sq, rotGen_sq, neg_mul, one_mul]
   rcases g with a | a
-  · fin_cases a
-    · change rotMat4 (K := K) 0 0 0 + rotMat4 (K := K) 0 1 1 = 2
-      rw [hR0]
-      simp only [Matrix.one_apply_eq]
-      ring
-    · change rotMat4 (K := K) 1 0 0 + rotMat4 (K := K) 1 1 1 = 0
-      rw [hR1]
-      simp [rotGen]
-    · change rotMat4 (K := K) 2 0 0 + rotMat4 (K := K) 2 1 1 = -2
-      rw [hR2]
-      simp only [Matrix.neg_apply, Matrix.one_apply_eq]
-      ring
-    · change rotMat4 (K := K) 3 0 0 + rotMat4 (K := K) 3 1 1 = 0
-      rw [hR3]
-      simp [rotGen]
-  · have hsr : ∀ x : ZMod 4, matD8 (K := K) (DihedralGroup.sr x) = refMat0 * rotMat4 x :=
-      fun _ => rfl
-    rw [hsr]
-    have hcases : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by
-      revert a
-      decide
-    rcases hcases with rfl | rfl | rfl | rfl
-    · rw [hR0, mul_one]
-      simp [refMat0]
-    · rw [hR1]
-      simp [refMat0, rotGen, Matrix.mul_apply, Fin.sum_univ_two]
-    · rw [hR2, mul_neg, mul_one]
-      simp [refMat0]
-    · rw [hR3, mul_neg]
-      simp [refMat0, rotGen]
+  · exact trace_powZ4 rotGen_sq (by simp [rotGen]) a
+  · exact trace_mul_powZ4 rotGen_sq (by simp [refMat0])
+      (by simp [refMat0, rotGen, Matrix.mul_apply, Fin.sum_univ_two]) a
 
-private def qIMat (ι : K) : Matrix (Fin 2) (Fin 2) K :=
-  !![ι, 0; 0, -ι]
+private def qIMat (ι : K) : Matrix (Fin 2) (Fin 2) K := !![ι, 0; 0, -ι]
+private def qJMat : Matrix (Fin 2) (Fin 2) K := !![0, 1; -1, 0]
 
-private def qJMat : Matrix (Fin 2) (Fin 2) K :=
-  !![0, 1; -1, 0]
-
-private theorem qIMat_sq (ι : K) (hι : ι ^ 2 = -1) :
-    qIMat ι * qIMat ι = -(1 : Matrix (Fin 2) (Fin 2) K) := by
+private theorem qIMat_sq (ι : K) (hι : ι ^ 2 = -1) : qIMat ι * qIMat ι = -1 := by
   have hι2 : ι * ι = -1 := by rw [← sq, hι]
   ext p q
   fin_cases p <;> fin_cases q <;> simp [qIMat, Matrix.mul_apply, Fin.sum_univ_two, hι2]
 
-private theorem qIMat_pow_four (ι : K) (hι : ι ^ 2 = -1) : (qIMat ι) ^ 4 = 1 := by
-  calc (qIMat ι) ^ 4 = (qIMat ι * qIMat ι) * (qIMat ι * qIMat ι) := by
-        simp [pow_succ, Matrix.mul_assoc]
-    _ = (-1) * (-1) := by rw [qIMat_sq ι hι]
-    _ = 1 := by simp
-
-private theorem qIMat_pow_mod (ι : K) (hι : ι ^ 2 = -1) (n : ℕ) :
-    (qIMat ι) ^ (n % 4) = (qIMat ι) ^ n := by
-  conv_rhs => rw [← Nat.div_add_mod n 4]
-  rw [pow_add, pow_mul, qIMat_pow_four ι hι, one_pow, one_mul]
-
-private def qIMat4 (ι : K) (a : ZMod 4) : Matrix (Fin 2) (Fin 2) K :=
-  (qIMat ι) ^ a.val
-
-private theorem qIMat4_mul (ι : K) (hι : ι ^ 2 = -1) (a b : ZMod 4) :
-    qIMat4 ι (a + b) = qIMat4 ι a * qIMat4 ι b := by
-  dsimp only [qIMat4]
-  rw [ZMod.val_add, qIMat_pow_mod ι hι, pow_add]
-
-private theorem qIMat_conj (ι : K) (hι : ι ^ 2 = -1) :
-    qIMat ι * qJMat = qJMat * (qIMat ι) ^ 3 := by
-  have h3 : (qIMat ι) ^ 3 = -qIMat ι := by
-    rw [pow_succ, sq, qIMat_sq ι hι, neg_mul, one_mul]
-  rw [h3]
+private theorem qIMat_anticomm (ι : K) : qIMat ι * qJMat = -(qJMat * qIMat ι) := by
   ext p q
   fin_cases p <;> fin_cases q <;> simp [qIMat, qJMat, Matrix.mul_apply, Fin.sum_univ_two]
 
-private theorem qIMat_pow_conj (ι : K) (hι : ι ^ 2 = -1) (n : ℕ) :
-    (qIMat ι) ^ n * qJMat = qJMat * (qIMat ι) ^ (3 * n) := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ', Matrix.mul_assoc, ih, ← Matrix.mul_assoc, qIMat_conj ι hι, Matrix.mul_assoc,
-      ← pow_add]
-    congr 2
-    omega
-
-private theorem qIMat4_conj (ι : K) (hι : ι ^ 2 = -1) (a : ZMod 4) :
-    qIMat4 ι a * qJMat = qJMat * qIMat4 ι (-a) := by
-  dsimp only [qIMat4]
-  rw [qIMat_pow_conj ι hι, ← qIMat_pow_mod ι hι (3 * a.val)]
-  have hmod : ∀ x : ZMod 4, (3 * x.val) % 4 = (-x).val := by decide
-  rw [hmod a]
-
-private theorem qJMat_sq : qJMat (K := K) * qJMat = -(1 : Matrix (Fin 2) (Fin 2) K) := by
+private theorem qJMat_sq : qJMat (K := K) * qJMat = -1 := by
   ext p q
   fin_cases p <;> fin_cases q <;> simp [qJMat, Matrix.mul_apply, Fin.sum_univ_two]
 
 private def matQ8 (ι : K) (hι : ι ^ 2 = -1) :
     QuaternionGroup 2 →* Matrix (Fin 2) (Fin 2) K where
-  toFun := fun
-    | QuaternionGroup.a a => qIMat4 ι a
-    | QuaternionGroup.xa a => qJMat * qIMat4 ι a
+  toFun
+    | QuaternionGroup.a a => powZ4 (qIMat ι) a
+    | QuaternionGroup.xa a => qJMat * powZ4 (qIMat ι) a
   map_one' := by
-    change qIMat4 ι (0 : ZMod 4) = 1
-    simp [qIMat4]
+    change powZ4 (qIMat ι) 0 = 1
+    simp [powZ4]
   map_mul' g₁ g₂ := by
+    have hsq := qIMat_sq ι hι
     rcases g₁ with a | a <;> rcases g₂ with b | b
-    · exact qIMat4_mul ι hι a b
+    · exact powZ4_add hsq a b
     · simp only [QuaternionGroup.a_mul_xa]
-      rw [← Matrix.mul_assoc, qIMat4_conj ι hι a, Matrix.mul_assoc, ← qIMat4_mul ι hι,
-        neg_add_eq_sub]
+      rw [← Matrix.mul_assoc, powZ4_conj hsq (qIMat_anticomm ι) a, Matrix.mul_assoc,
+        ← powZ4_add hsq, neg_add_eq_sub]
     · simp only [QuaternionGroup.xa_mul_a]
-      rw [Matrix.mul_assoc, ← qIMat4_mul ι hι]
+      rw [Matrix.mul_assoc, ← powZ4_add hsq]
     · simp only [QuaternionGroup.xa_mul_xa]
-      have h2 : qIMat4 ι (2 : ZMod 4) = -1 := by
-        have hv : (2 : ZMod 4).val = 2 := rfl
-        dsimp only [qIMat4]
-        rw [hv, sq, qIMat_sq ι hι]
-      change qIMat4 ι ((2 : ZMod 4) + b - a) = (qJMat * qIMat4 ι a) * (qJMat * qIMat4 ι b)
-      rw [Matrix.mul_assoc, ← Matrix.mul_assoc (qIMat4 ι a) qJMat, qIMat4_conj ι hι a,
-        ← Matrix.mul_assoc qJMat (qJMat * qIMat4 ι (-a)), ← Matrix.mul_assoc qJMat qJMat,
-        qJMat_sq, ← h2, ← qIMat4_mul ι hι, ← qIMat4_mul ι hι]
+      change powZ4 (qIMat ι) ((2 : ZMod 4) + b - a) =
+        (qJMat * powZ4 (qIMat ι) a) * (qJMat * powZ4 (qIMat ι) b)
+      rw [Matrix.mul_assoc, ← Matrix.mul_assoc (powZ4 (qIMat ι) a) qJMat,
+        powZ4_conj hsq (qIMat_anticomm ι) a,
+        ← Matrix.mul_assoc qJMat (qJMat * powZ4 (qIMat ι) (-a)),
+        ← Matrix.mul_assoc qJMat qJMat, qJMat_sq, ← powZ4_two hsq, ← powZ4_add hsq,
+        ← powZ4_add hsq]
       congr 1
       ring
 
@@ -596,49 +500,10 @@ private theorem trace_matQ8 (ι : K) (hι : ι ^ 2 = -1) (g : QuaternionGroup 2)
       | QuaternionGroup.a a => if a = 0 then 2 else if a = 2 then -2 else 0
       | QuaternionGroup.xa _ => 0 := by
   rw [repChar_rep2D]
-  have hI0 : qIMat4 ι 0 = 1 := by simp [qIMat4]
-  have hI1 : qIMat4 ι 1 = qIMat ι := by
-    have hv : (1 : ZMod 4).val = 1 := rfl
-    dsimp only [qIMat4]
-    rw [hv, pow_one]
-  have hI2 : qIMat4 ι 2 = -1 := by
-    have hv : (2 : ZMod 4).val = 2 := rfl
-    dsimp only [qIMat4]
-    rw [hv, sq, qIMat_sq ι hι]
-  have hI3 : qIMat4 ι 3 = -qIMat ι := by
-    have hv : (3 : ZMod 4).val = 3 := rfl
-    dsimp only [qIMat4]
-    rw [hv, pow_succ, sq, qIMat_sq ι hι, neg_mul, one_mul]
   rcases g with a | a
-  · fin_cases a
-    · change qIMat4 ι 0 0 0 + qIMat4 ι 0 1 1 = 2
-      rw [hI0]
-      simp only [Matrix.one_apply_eq]
-      ring
-    · change qIMat4 ι 1 0 0 + qIMat4 ι 1 1 1 = 0
-      rw [hI1]
-      simp [qIMat]
-    · change qIMat4 ι 2 0 0 + qIMat4 ι 2 1 1 = -2
-      rw [hI2]
-      simp only [Matrix.neg_apply, Matrix.one_apply_eq]
-      ring
-    · change qIMat4 ι 3 0 0 + qIMat4 ι 3 1 1 = 0
-      rw [hI3]
-      simp [qIMat]
-  · have hxa : ∀ x : ZMod 4, matQ8 ι hι (QuaternionGroup.xa x) = qJMat * qIMat4 ι x := fun _ => rfl
-    rw [hxa]
-    have hcases : a = 0 ∨ a = 1 ∨ a = 2 ∨ a = 3 := by
-      revert a
-      decide
-    rcases hcases with rfl | rfl | rfl | rfl
-    · rw [hI0, mul_one]
-      simp [qJMat]
-    · rw [hI1]
-      simp [qJMat, qIMat, Matrix.mul_apply, Fin.sum_univ_two]
-    · rw [hI2, mul_neg, mul_one]
-      simp [qJMat]
-    · rw [hI3, mul_neg]
-      simp [qJMat, qIMat]
+  · exact trace_powZ4 (qIMat_sq ι hι) (by simp [qIMat]) a
+  · exact trace_mul_powZ4 (qIMat_sq ι hι) (by simp [qJMat])
+      (by simp [qJMat, qIMat, Matrix.mul_apply, Fin.sum_univ_two]) a
 
 end Matrices
 
@@ -656,31 +521,21 @@ private def q8ClassAt : Fin 5 → Finset (QuaternionGroup 2)
   | ⟨3, _⟩ => {QuaternionGroup.xa 0, QuaternionGroup.xa 2}
   | ⟨4, _⟩ => {QuaternionGroup.xa 1, QuaternionGroup.xa 3}
 
-private theorem d8ClassAt_mem (idx : Fin 5) :
-    d8ClassAt idx ∈ conjClassesFinset (DihedralGroup 4) := by
-  fin_cases idx <;> decide
-
-private theorem q8ClassAt_mem (idx : Fin 5) :
-    q8ClassAt idx ∈ conjClassesFinset (QuaternionGroup 2) := by
-  fin_cases idx <;> decide
-
 private noncomputable def fin5EquivConjClasses {G : Type v} [Group G] [Fintype G] [DecidableEq G]
     (cls : Fin 5 → Finset G) (hmem : ∀ idx : Fin 5, cls idx ∈ conjClassesFinset G)
     (hinj : Function.Injective cls)
     (hlist : conjClassesFinset G = {cls 0, cls 1, cls 2, cls 3, cls 4}) :
     Fin 5 ≃ conjClassesFinset G :=
   Equiv.ofBijective (fun idx => ⟨cls idx, hmem idx⟩)
-    ⟨fun _ _ hab => hinj (congrArg Subtype.val hab),
-     by
-       rintro ⟨C, hC⟩
-       rw [hlist] at hC
-       simp only [Finset.mem_insert, Finset.mem_singleton] at hC
-       rcases hC with rfl | rfl | rfl | rfl | rfl
-       · exact ⟨0, rfl⟩
-       · exact ⟨1, rfl⟩
-       · exact ⟨2, rfl⟩
-       · exact ⟨3, rfl⟩
-       · exact ⟨4, rfl⟩⟩
+    ⟨fun _ _ hab => hinj (congrArg Subtype.val hab), fun ⟨C, hC⟩ => by
+      rw [hlist] at hC
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hC
+      rcases hC with rfl | rfl | rfl | rfl | rfl
+      · exact ⟨0, rfl⟩
+      · exact ⟨1, rfl⟩
+      · exact ⟨2, rfl⟩
+      · exact ⟨3, rfl⟩
+      · exact ⟨4, rfl⟩⟩
 
 private theorem mem_conjClassesEquivFinset_symm_carrier {G : Type v} [Group G] [Fintype G]
     [DecidableEq G] (C : conjClassesFinset G) (g : G) :
@@ -688,18 +543,17 @@ private theorem mem_conjClassesEquivFinset_symm_carrier {G : Type v} [Group G] [
   obtain ⟨g0, hg0⟩ := ConjClasses.exists_rep ((conjClassesEquivFinset G).symm C)
   have hfin_eq : conjClassFinset g0 = C.val := by
     have h1 := congrArg Subtype.val ((conjClassesEquivFinset G).apply_symm_apply C)
-    rw [← hg0, conjClassesEquivFinset_mk] at h1
-    exact h1
+    rwa [← hg0, conjClassesEquivFinset_mk] at h1
   rw [← hg0, ← conjClassFinset_coe_eq_carrier g0, Finset.mem_coe, hfin_eq]
 
 private noncomputable def d8ClassEquiv : Fin 5 ≃ conjClassesFinset (DihedralGroup 4) :=
-  fin5EquivConjClasses d8ClassAt d8ClassAt_mem
+  fin5EquivConjClasses d8ClassAt (fun idx => by fin_cases idx <;> decide)
     (fun a b hab => by
       revert a b hab
       decide) (by decide)
 
 private noncomputable def q8ClassEquiv : Fin 5 ≃ conjClassesFinset (QuaternionGroup 2) :=
-  fin5EquivConjClasses q8ClassAt q8ClassAt_mem
+  fin5EquivConjClasses q8ClassAt (fun idx => by fin_cases idx <;> decide)
     (fun a b hab => by
       revert a b hab
       decide) (by decide)
@@ -725,18 +579,11 @@ private theorem not_nonempty_mulEquiv_d8_q8 :
   have hinvQ : (Finset.univ.filter fun g : QuaternionGroup 2 => g ^ 2 = 1).card = 2 := by decide
   rintro ⟨φ⟩
   have hcard_eq : (Finset.univ.filter fun g : DihedralGroup 4 => g ^ 2 = 1).card =
-      (Finset.univ.filter fun h : QuaternionGroup 2 => h ^ 2 = 1).card := by
-    refine Finset.card_bij (fun g _ => φ g) ?_ ?_ ?_
-    · intro g hg
-      rw [Finset.mem_filter] at hg ⊢
-      refine ⟨Finset.mem_univ _, ?_⟩
-      rw [← map_pow, hg.right, map_one]
-    · intro _ _ _ _ h
-      exact φ.injective h
-    · intro h hh
-      rw [Finset.mem_filter] at hh
-      refine ⟨φ.symm h, Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩, φ.apply_symm_apply h⟩
-      rw [← map_pow, hh.right, map_one]
+      (Finset.univ.filter fun h : QuaternionGroup 2 => h ^ 2 = 1).card :=
+    Finset.card_equiv φ.toEquiv fun g => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, MulEquiv.toEquiv_eq_coe,
+        EquivLike.coe_coe, ← map_pow]
+      exact (map_eq_one_iff φ φ.injective).symm
   omega
 
 end D8Q8Constructions
@@ -774,20 +621,11 @@ theorem dihedral8_vs_quat8_frobenius_schur_separation {K : Type u} [Field K] [Is
   have hcardD : Fintype.card (DihedralGroup 4) = 8 := by rw [DihedralGroup.card]
   have hcardQ : Fintype.card (QuaternionGroup 2) = 8 := by decide
   have h8ne : (8 : K) ≠ 0 := by
-    have h8 : (8 : K) = (2 : K) * (2 : K) * (2 : K) := by norm_num
-    rw [h8]
+    rw [show (8 : K) = 2 * 2 * 2 by norm_num]
     exact mul_ne_zero (mul_ne_zero h2 h2) h2
   have h1_ne_neg1 : (1 : K) ≠ -1 := fun h => h2 (by linear_combination h)
   -- Pick a square root `ι` of `-1` in `K`.
-  have hdeg_i : (Polynomial.X ^ 2 + 1 : Polynomial K).degree ≠ 0 := by
-    have h : (Polynomial.X ^ 2 + 1 : Polynomial K) = Polynomial.X ^ 2 + Polynomial.C 1 := by simp
-    rw [h, Polynomial.degree_X_pow_add_C (by omega : 0 < 2)]
-    decide
-  obtain ⟨ι, hι_root⟩ := IsAlgClosed.exists_root (Polynomial.X ^ 2 + 1 : Polynomial K) hdeg_i
-  have hι_sq : ι ^ 2 = -1 := by
-    rw [Polynomial.IsRoot.def, Polynomial.eval_add, Polynomial.eval_pow, Polynomial.eval_X,
-      Polynomial.eval_one] at hι_root
-    exact eq_neg_of_add_eq_zero_left hι_root
+  obtain ⟨ι, hι_sq⟩ := IsAlgClosed.exists_pow_nat_eq (-1 : K) (by omega : 0 < 2)
   have hι_ne : ι ≠ 0 := fun h0 => by
     rw [h0, zero_pow (by omega : 2 ≠ 0)] at hι_sq
     exact neg_ne_zero.mpr one_ne_zero hι_sq.symm
@@ -802,24 +640,12 @@ theorem dihedral8_vs_quat8_frobenius_schur_separation {K : Type u} [Field K] [Is
       map_mul' := fun a b => by
         cases a <;> cases b <;>
           first | exact sgn4_add _ _ | exact (sgn4_sub _ _).trans (mul_comm _ _) }
-  have hMD_irred : (rep2D (matD8 (K := K))).IsIrreducible := by
-    refine isIrred_rep2D_of_no_common_eigenvector (matD8 (K := K)) fun v hv hcomm =>
+  have hMD_irred : (rep2D (matD8 (K := K))).IsIrreducible :=
+    isIrred_rep2D_of_no_common_eigenvector (matD8 (K := K)) fun v hv hcomm =>
       no_common_eigenvector_diag_antidiag (1 : K) (-1) (-1) 1 h1_ne_neg1
-        (neg_ne_zero.mpr one_ne_zero) one_ne_zero v hv ?_ ?_
-    · obtain ⟨c, hc⟩ := hcomm (DihedralGroup.sr 0)
-      have hm : matD8 (K := K) (DihedralGroup.sr 0) = !![1, 0; 0, -1] := by
-        change refMat0 * rotMat4 (K := K) (0 : ZMod 4) = refMat0
-        simp [rotMat4]
-      rw [hm] at hc
-      exact ⟨c, hc⟩
-    · obtain ⟨c, hc⟩ := hcomm (DihedralGroup.r 1)
-      have hm : matD8 (K := K) (DihedralGroup.r 1) = !![0, -1; 1, 0] := by
-        change rotMat4 (1 : ZMod 4) = rotGen
-        have hv1 : (1 : ZMod 4).val = 1 := rfl
-        dsimp only [rotMat4]
-        rw [hv1, pow_one]
-      rw [hm] at hc
-      exact ⟨c, hc⟩
+        (neg_ne_zero.mpr one_ne_zero) one_ne_zero v hv
+        (by simpa [matD8, powZ4_zero, refMat0] using hcomm (DihedralGroup.sr 0))
+        (by simpa [matD8, powZ4_one, rotGen] using hcomm (DihedralGroup.r 1))
   let SD : CompleteIrrepSystem K (DihedralGroup 4) 5 ![1, 1, 1, 1, 2] :=
     completeIrrepSystem_of_four_chars_and_2D hcardD h2 χD1 χD2 (matD8 (K := K)) hMD_irred
       (DihedralGroup.sr 0) (DihedralGroup.r 1) rfl rfl rfl rfl
@@ -838,28 +664,16 @@ theorem dihedral8_vs_quat8_frobenius_schur_separation {K : Type u} [Field K] [Is
         · exact sgn4_add a b
         · exact (sgn4_sub b a).trans (mul_comm _ _)
         · exact sgn4_add a b
-        · have hsgn2 : sgn4 (K := K) 2 = 1 := rfl
-          change sgn4 (K := K) ((2 : ZMod 4) + b - a) = sgn4 a * sgn4 b
-          rw [add_sub_assoc, sgn4_add, hsgn2, one_mul, sgn4_sub, mul_comm] }
-  have hMQ_irred : (rep2D (matQ8 ι hι_sq)).IsIrreducible := by
-    have hι_ne_neg : ι ≠ -ι := fun h => mul_ne_zero h2 hι_ne (by linear_combination h)
-    refine isIrred_rep2D_of_no_common_eigenvector (matQ8 ι hι_sq) fun v hv hcomm =>
-      no_common_eigenvector_diag_antidiag ι (-ι) 1 (-1) hι_ne_neg
-        one_ne_zero (neg_ne_zero.mpr one_ne_zero) v hv ?_ ?_
-    · obtain ⟨c, hc⟩ := hcomm (QuaternionGroup.a 1)
-      have hm : matQ8 ι hι_sq (QuaternionGroup.a 1) = !![ι, 0; 0, -ι] := by
-        change qIMat4 ι (1 : ZMod 4) = qIMat ι
-        have hv1 : (1 : ZMod 4).val = 1 := rfl
-        dsimp only [qIMat4]
-        rw [hv1, pow_one]
-      rw [hm] at hc
-      exact ⟨c, hc⟩
-    · obtain ⟨c, hc⟩ := hcomm (QuaternionGroup.xa 0)
-      have hm : matQ8 ι hι_sq (QuaternionGroup.xa 0) = !![0, 1; -1, 0] := by
-        change qJMat * qIMat4 ι (0 : ZMod 4) = qJMat
-        simp [qIMat4]
-      rw [hm] at hc
-      exact ⟨c, hc⟩
+        · change sgn4 (K := K) ((2 : ZMod 4) + b - a) = sgn4 a * sgn4 b
+          rw [add_sub_assoc, sgn4_add, show sgn4 (K := K) 2 = 1 from rfl, one_mul, sgn4_sub,
+            mul_comm] }
+  have hMQ_irred : (rep2D (matQ8 ι hι_sq)).IsIrreducible :=
+    isIrred_rep2D_of_no_common_eigenvector (matQ8 ι hι_sq) fun v hv hcomm =>
+      no_common_eigenvector_diag_antidiag ι (-ι) 1 (-1)
+        (fun h => mul_ne_zero h2 hι_ne (by linear_combination h))
+        one_ne_zero (neg_ne_zero.mpr one_ne_zero) v hv
+        (by simpa [matQ8, powZ4_one, qIMat] using hcomm (QuaternionGroup.a 1))
+        (by simpa [matQ8, powZ4_zero, qJMat] using hcomm (QuaternionGroup.xa 0))
   let SQ : CompleteIrrepSystem K (QuaternionGroup 2) 5 ![1, 1, 1, 1, 2] :=
     completeIrrepSystem_of_four_chars_and_2D hcardQ h2 χQ1 χQ2 (matQ8 ι hι_sq) hMQ_irred
       (QuaternionGroup.xa 0) (QuaternionGroup.a 1) rfl rfl rfl rfl
@@ -869,142 +683,71 @@ theorem dihedral8_vs_quat8_frobenius_schur_separation {K : Type u} [Field K] [Is
   let eQ : Fin 5 ≃ ConjClasses (QuaternionGroup 2) :=
     q8ClassEquiv.trans (conjClassesEquivFinset (QuaternionGroup 2)).symm
   let e : ConjClasses (DihedralGroup 4) ≃ ConjClasses (QuaternionGroup 2) := eD.symm.trans eQ
-  have hmem_eD : ∀ (idx : Fin 5) (g : DihedralGroup 4),
+  have hmem_eD (idx : Fin 5) (g : DihedralGroup 4) :
       g ∈ (eD idx).carrier ↔ g ∈ d8ClassAt idx :=
-    fun idx g => mem_conjClassesEquivFinset_symm_carrier (d8ClassEquiv idx) g
-  have hmem_eQ : ∀ (idx : Fin 5) (h : QuaternionGroup 2),
+    mem_conjClassesEquivFinset_symm_carrier (d8ClassEquiv idx) g
+  have hmem_eQ (idx : Fin 5) (h : QuaternionGroup 2) :
       h ∈ (eQ idx).carrier ↔ h ∈ q8ClassAt idx :=
-    fun idx h => mem_conjClassesEquivFinset_symm_carrier (q8ClassEquiv idx) h
+    mem_conjClassesEquivFinset_symm_carrier (q8ClassEquiv idx) h
   have he_card : ∀ C : ConjClasses (DihedralGroup 4),
-      Nat.card (e C).carrier = Nat.card C.carrier := by
-    intro C
+      Nat.card (e C).carrier = Nat.card C.carrier := fun C => by
     obtain ⟨idx, rfl⟩ := eD.surjective C
     have he_idx : e (eD idx) = eQ idx := by
       change eQ (eD.symm (eD idx)) = eQ idx
       rw [Equiv.symm_apply_apply]
-    rw [he_idx]
-    have hD_set : (eD idx).carrier = (d8ClassAt idx : Set (DihedralGroup 4)) :=
-      Set.ext fun g => hmem_eD idx g
-    have hQ_set : (eQ idx).carrier = (q8ClassAt idx : Set (QuaternionGroup 2)) :=
-      Set.ext fun h => hmem_eQ idx h
-    rw [hD_set, hQ_set, Nat.card_coe_set_eq, Nat.card_coe_set_eq, Set.ncard_coe_finset,
-      Set.ncard_coe_finset]
+    rw [he_idx, Set.ext fun g => hmem_eD idx g, Set.ext fun h => hmem_eQ idx h,
+      Nat.card_coe_set_eq, Nat.card_coe_set_eq, Set.ncard_coe_finset, Set.ncard_coe_finset]
     fin_cases idx <;> decide
+  have hgen_match : ∀ cidx g h, g ∈ d8ClassAt cidx → h ∈ q8ClassAt cidx →
+      χD1 g = χQ1 h ∧ χD2 g = χQ2 h ∧
+      (rep2D (matD8 (K := K))).character g = (rep2D (matQ8 ι hι_sq)).character h := by
+    intro cidx g h hg hh
+    rw [trace_matD8, trace_matQ8]
+    fin_cases cidx <;>
+      simp only [d8ClassAt, q8ClassAt, Finset.mem_insert, Finset.mem_singleton] at hg hh <;>
+      rcases hg with rfl | rfl <;> rcases hh with rfl | rfl <;>
+      exact ⟨rfl, rfl, by
+        simp [show (1 : ZMod 4) ≠ 0 by decide, show (1 : ZMod 4) ≠ 2 by decide,
+          show (3 : ZMod 4) ≠ 0 by decide, show (3 : ZMod 4) ≠ 2 by decide]⟩
   have hchar_match : ∀ (idx : Fin 5) (C : ConjClasses (DihedralGroup 4))
       (g : DihedralGroup 4) (h : QuaternionGroup 2),
       g ∈ C.carrier → h ∈ (e C).carrier →
-        (SD.rep idx).character g = (SQ.rep idx).character h := by
-    intro idx C g h hg hh
+        (SD.rep idx).character g = (SQ.rep idx).character h := fun idx C g h hg hh => by
     obtain ⟨cidx, rfl⟩ := eD.surjective C
-    have hg' : g ∈ d8ClassAt cidx := (hmem_eD cidx g).mp hg
-    have hh' : h ∈ q8ClassAt cidx := by
-      have he_idx : e (eD cidx) = eQ cidx := by
-        change eQ (eD.symm (eD cidx)) = eQ cidx
-        rw [Equiv.symm_apply_apply]
-      rw [he_idx] at hh
-      exact (hmem_eQ cidx h).mp hh
-    have h10 : (1 : ZMod 4) ≠ 0 := by decide
-    have h12 : (1 : ZMod 4) ≠ 2 := by decide
-    have h30 : (3 : ZMod 4) ≠ 0 := by decide
-    have h32 : (3 : ZMod 4) ≠ 2 := by decide
+    obtain ⟨h1, h2, hM⟩ := hgen_match cidx g h ((hmem_eD cidx g).mp hg)
+      ((hmem_eQ cidx h).mp (by simpa only [e, Equiv.trans_apply, Equiv.symm_apply_apply] using hh))
     fin_cases idx
     · change (rep1D (1 : DihedralGroup 4 →* K)).character g =
           (rep1D (1 : QuaternionGroup 2 →* K)).character h
-      rw [repChar_rep1D, repChar_rep1D]
-      rfl
+      simp [repChar_rep1D]
     · change (rep1D χD1).character g = (rep1D χQ1).character h
-      rw [repChar_rep1D, repChar_rep1D]
-      fin_cases cidx <;>
-        simp only [d8ClassAt, q8ClassAt, Finset.mem_insert, Finset.mem_singleton] at hg' hh'
-      · subst hg'
-        subst hh'
-        rfl
-      · subst hg'
-        subst hh'
-        rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
+      rw [repChar_rep1D, repChar_rep1D, h1]
     · change (rep1D χD2).character g = (rep1D χQ2).character h
-      rw [repChar_rep1D, repChar_rep1D]
-      fin_cases cidx <;>
-        simp only [d8ClassAt, q8ClassAt, Finset.mem_insert, Finset.mem_singleton] at hg' hh'
-      · subst hg'
-        subst hh'
-        rfl
-      · subst hg'
-        subst hh'
-        rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
+      rw [repChar_rep1D, repChar_rep1D, h2]
     · change (rep1D (χD1 * χD2)).character g = (rep1D (χQ1 * χQ2)).character h
       rw [repChar_rep1D, repChar_rep1D]
-      fin_cases cidx <;>
-        simp only [d8ClassAt, q8ClassAt, Finset.mem_insert, Finset.mem_singleton] at hg' hh'
-      · subst hg'
-        subst hh'
-        rfl
-      · subst hg'
-        subst hh'
-        rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-    · change (rep2D (matD8 (K := K))).character g = (rep2D (matQ8 ι hι_sq)).character h
-      rw [trace_matD8, trace_matQ8]
-      fin_cases cidx <;>
-        simp only [d8ClassAt, q8ClassAt, Finset.mem_insert, Finset.mem_singleton] at hg' hh'
-      · subst hg'
-        subst hh'
-        rfl
-      · subst hg'
-        subst hh'
-        rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;>
-          simp only [h10, h12, h30, h32, ↓reduceIte]
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
-      · rcases hg' with rfl | rfl <;> rcases hh' with rfl | rfl <;> rfl
+      exact congrArg₂ (· * ·) h1 h2
+    · exact hM
   -- Compute Frobenius–Schur indicators of the 2D irreps: `+1` for `D_8` vs `-1` for `Q_8`.
   have h20 : (2 : ZMod 4) ≠ 0 := by decide
-  have hfsD : frobeniusSchurInd (SD.rep 4) = 1 := by
-    dsimp only [frobeniusSchurInd]
-    have hsq_val : ∀ g : DihedralGroup 4, (SD.rep 4).character (g ^ 2) =
-        if g = DihedralGroup.r 1 ∨ g = DihedralGroup.r 3 then (-2 : K) else 2 := by
-      intro g
-      change (rep2D (matD8 (K := K))).character (g ^ 2) = _
-      rw [d8_sq g]
-      split_ifs <;> simp [trace_matD8, h20]
-    have hcnt2 : (Finset.univ.filter fun g : DihedralGroup 4 =>
-        g = DihedralGroup.r 1 ∨ g = DihedralGroup.r 3).card = 2 := by decide
-    have hcnt6 : (Finset.univ.filter fun g : DihedralGroup 4 =>
-        ¬ (g = DihedralGroup.r 1 ∨ g = DihedralGroup.r 3)).card = 6 := by decide
-    have hsum8 : (∑ g : DihedralGroup 4, (SD.rep 4).character (g ^ 2)) = 8 := by
-      simp_rw [hsq_val]
-      rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, hcnt2, hcnt6]
-      simp only [nsmul_eq_mul]
-      norm_num
-    rw [hsum8, hcardD, Nat.cast_ofNat]
-    exact inv_mul_cancel₀ h8ne
-  have hfsQ : frobeniusSchurInd (SQ.rep 4) = -1 := by
-    dsimp only [frobeniusSchurInd]
-    have hsq_val : ∀ g : QuaternionGroup 2, (SQ.rep 4).character (g ^ 2) =
-        if g = QuaternionGroup.a 0 ∨ g = QuaternionGroup.a 2 then (2 : K) else -2 := by
-      intro g
-      change (rep2D (matQ8 ι hι_sq)).character (g ^ 2) = _
-      rw [q8_sq g]
-      split_ifs <;> simp [trace_matQ8, h20]
-    have hcnt2 : (Finset.univ.filter fun g : QuaternionGroup 2 =>
-        g = QuaternionGroup.a 0 ∨ g = QuaternionGroup.a 2).card = 2 := by decide
-    have hcnt6 : (Finset.univ.filter fun g : QuaternionGroup 2 =>
-        ¬ (g = QuaternionGroup.a 0 ∨ g = QuaternionGroup.a 2)).card = 6 := by decide
-    have hsum8 : (∑ g : QuaternionGroup 2, (SQ.rep 4).character (g ^ 2)) = -8 := by
-      simp_rw [hsq_val]
-      rw [Finset.sum_ite, Finset.sum_const, Finset.sum_const, hcnt2, hcnt6]
-      simp only [nsmul_eq_mul]
-      norm_num
-    rw [hsum8, hcardQ, Nat.cast_ofNat, mul_neg]
-    exact congrArg Neg.neg (inv_mul_cancel₀ h8ne)
+  have hfsD : frobeniusSchurInd (SD.rep 4) = 1 :=
+    frobeniusSchurInd_of_sq_two_val (SD.rep 4)
+      (fun g : DihedralGroup 4 => g = DihedralGroup.r 1 ∨ g = DihedralGroup.r 3)
+      (-2) 2 1 hcardD h8ne
+      (fun g => by
+        change (rep2D (matD8 (K := K))).character (g ^ 2) = _
+        rw [d8_sq g]
+        split_ifs <;> simp [trace_matD8, h20])
+      (by decide) (by decide) (by norm_num)
+  have hfsQ : frobeniusSchurInd (SQ.rep 4) = -1 :=
+    frobeniusSchurInd_of_sq_two_val (SQ.rep 4)
+      (fun g : QuaternionGroup 2 => g = QuaternionGroup.a 0 ∨ g = QuaternionGroup.a 2)
+      2 (-2) (-1) hcardQ h8ne
+      (fun g => by
+        change (rep2D (matQ8 ι hι_sq)).character (g ^ 2) = _
+        rw [q8_sq g]
+        split_ifs <;> simp [trace_matQ8, h20])
+      (by decide) (by decide) (by norm_num)
   exact ⟨hcardD, hcardQ, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, not_nonempty_mulEquiv_d8_q8, SD, SQ, e, he_card, hchar_match, hfsD, hfsQ⟩
 

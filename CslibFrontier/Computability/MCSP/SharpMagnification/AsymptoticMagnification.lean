@@ -33,7 +33,7 @@ import Mathlib.Tactic.Positivity
 /-!
 # Asymptotic Hardness Magnification for Sparse Languages and Explicit Obstructions (CLY22)
 
-This module closes #14011 by lifting the fixed-length sharp-hash steps of `ExpanderWalkHash.lean`
+This module lifts the fixed-length sharp-hash steps of `ExpanderWalkHash.lean`
 and `ClassMagnification.lean` to the full **asymptotic hardness magnification** theorems of
 [Chen, Li, and Yang (CCC 2022, ECCC TR22-086)][ChenLiYang2022] (Theorems 4.1, 4.5, 1.2, and 1.3),
 built directly on the uniform polynomial-time binary-seeded hash family `clyFinalHashB2` /

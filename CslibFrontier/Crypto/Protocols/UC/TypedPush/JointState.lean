@@ -124,41 +124,39 @@ private theorem eval_run_plugSystem_single_of_kernel [DecidableEq Out] [FinEnum 
     (aux : List Bool) (fuel : ℕ) : (run (plugSystem ctx (singleSubSystem C₂)) aux fuel).eval =
       (run (plugSystem ctx (singleSubSystem C₁)) aux fuel).eval := by
   have hFrom : ∀ f ts e nOut (s₁ : C₁.State), (K s₁).bind (fun s₂ =>
-        (runFrom (plugSystem ctx (singleSubSystem C₂)) f ts
-          (liftSingleState ctx C₂ e nOut s₂)).eval.map fun x => x.1.output) =
-      (runFrom (plugSystem ctx (singleSubSystem C₁)) f ts
-        (liftSingleState ctx C₁ e nOut s₁)).eval.map fun x => x.1.output := by
+        runOut (plugSystem ctx (singleSubSystem C₂)) f ts (liftSingleState ctx C₂ e nOut s₂)) =
+      runOut (plugSystem ctx (singleSubSystem C₁)) f ts (liftSingleState ctx C₁ e nOut s₁) := by
     intro f
     induction f with
-    | zero => exact fun _ _ _ _ => by simp [runFrom_zero]
+    | zero => exact fun _ _ _ _ => by simp [runOut_zero]
     | succ f ih =>
       intro ts e nOut s₁
       cases ho : ts.output with
       | some b =>
         have hs : ts.output.isSome := by simp [ho]
-        simp only [runFrom_of_output_isSome _ _ hs, ProbComp.eval_pure, PMF.pure_map,
+        simp only [runOut, runFrom_of_output_isSome _ _ hs, ProbComp.eval_pure, PMF.pure_map,
           PMF.bind_const]
       | none =>
         cases ht : ts.token with
         | env d =>
-          simp only [runFrom_succ_env _ f ho ht, ProbComp.eval_bind, PMF.map_bind]
+          simp only [runOut, runFrom_succ_env _ f ho ht, ProbComp.eval_bind, PMF.map_bind]
           exact (PMF.bind_comm (K s₁) (ctx.env.handle d e).eval _).trans
             (congrArg _ (funext fun ⟨_, e'⟩ => ih _ e' nOut s₁))
         | node i inp =>
           by_cases hh : i ∈ ts.halted
-          · simp only [runFrom_succ_node_of_mem_halted _ f ho ht hh]
+          · simp only [runOut, runFrom_succ_node_of_mem_halted _ f ho ht hh]
             exact ih _ e nOut s₁
           · rcases i with o | u
-            · simp only [runFrom_succ_node _ f ho ht hh, liftSingleState_update_inl,
+            · simp only [runOut, runFrom_succ_node _ f ho ht hh, liftSingleState_update_inl,
                 ProbComp.eval_bind, PMF.map_bind]
               exact (PMF.bind_comm (K s₁) ((ctx.outComp o).handle inp (nOut o)).eval _).trans
                 (congrArg _ (funext fun ⟨_, s'⟩ => ih _ e (Function.update nOut o s') s₁))
-            · simp only [runFrom_succ_node _ f ho ht hh, liftSingleState_update_inr,
+            · simp only [runOut, runFrom_succ_node _ f ho ht hh, liftSingleState_update_inr,
                 ProbComp.eval_bind, PMF.map_bind]
               let cont : PushOutcome bdrySig × C₂.State → PMF (Option Bool) := fun y =>
-                (runFrom (plugSystem ctx (singleSubSystem C₂)) f
+                runOut (plugSystem ctx (singleSubSystem C₂)) f
                   (ts.stepNode (plugSystem ctx (singleSubSystem C₁)).wiring (.inr u) y.1)
-                  (liftSingleState ctx C₂ e nOut y.2)).eval.map fun r => r.1.output
+                  (liftSingleState ctx C₂ e nOut y.2)
               refine (PMF.bind_bind (K s₁) (fun s₂ => (C₂.handle inp s₂).eval) cont).symm.trans ?_
               rw [hStep inp s₁, PMF.bind_bind]
               exact congrArg _ (funext fun ⟨out, s₁'⟩ => (PMF.bind_map ..).trans
@@ -169,8 +167,7 @@ private theorem eval_run_plugSystem_single_of_kernel [DecidableEq Out] [FinEnum 
   refine congrArg _ (funext fun e₀ => congrArg _ (funext fun nOut =>
     congrArg _ (funext fun s₁ => ?_)))
   let rf := fun (C : PushComponent bdrySig) n =>
-    (runFrom (plugSystem ctx (singleSubSystem C)) fuel (SchedulerState.initial aux)
-      ⟨e₀, n⟩).eval.map (·.1.output)
+    runOut (plugSystem ctx (singleSubSystem C)) fuel (SchedulerState.initial aux) ⟨e₀, n⟩
   refine Eq.trans (congrArg (K s₁).bind (funext fun _ =>
       congrArg (rf C₂) (funext fun | .inl _ | .inr _ => rfl)))
     ((hFrom fuel (SchedulerState.initial aux) e₀ nOut s₁).trans
@@ -638,40 +635,6 @@ end JointComp
 
 section PullCompat
 
-private theorem eval_run_execSystem_of_kernel {PIn POut AIn AOut NIn NOut : Type}
-    {P₁ P₂ : PushComponent (pushProtoSig PIn POut NIn NOut)}
-    (A : PushComponent (pushAdvSig AIn AOut NIn NOut))
-    (Z : EnvComponent (pushEnvSig PIn POut AIn AOut))
-    (K : P₁.State → PMF P₂.State) (hInit : P₂.init.eval = P₁.init.eval.bind K)
-    (hStep : ∀ inp s₁, (K s₁).bind (fun s₂ => (P₂.handle inp s₂).eval) =
-      (P₁.handle inp s₁).eval.bind fun y => (K y.2).map fun s₂ => (y.1, s₂))
-    (aux : List Bool) (fuel : ℕ) :
-    (run (execSystem P₂ A Z) aux fuel).eval = (run (execSystem P₁ A Z) aux fuel).eval := by
-  let ctx : AmbientContext (pushEnvSig PIn POut AIn AOut)
-      (fun _ : Unit => pushAdvSig AIn AOut NIn NOut) (pushProtoSig PIn POut NIn NOut) :=
-    { env := Z, outComp := fun _ => A
-      fromEnv := fun | .partyQuery => .toSub .partyQuery | .advQuery => .toOuter () .advQuery
-      fromOuter := fun | (), .advReply => .toEnv .advReply | (), .netQuery => .toSub .netQuery
-      fromSub := fun | .partyReply => .toEnv .partyReply | .netReply => .toNode () .netReply }
-  let e : Unit ⊕ Unit ≃ PushRole :=
-    ⟨fun | .inl () => .adv | .inr () => .proto, fun | .adv => .inl () | .proto => .inr (),
-      fun | .inl () | .inr () => rfl, fun | .adv | .proto => rfl⟩
-  have hsig : (fun j => Sum.elim (fun _ : Unit => pushAdvSig AIn AOut NIn NOut)
-      (fun _ : Unit => pushProtoSig PIn POut NIn NOut) (e.symm j)) =
-      pushNodeSig PIn POut AIn AOut NIn NOut := funext fun | .adv | .proto => rfl
-  have heq : ∀ P, (run (execSystem P A Z) aux fuel).eval =
-      (run (plugSystem ctx (singleSubSystem P)) aux fuel).eval := fun P => by
-    rw [← eval_run_reindexSystem e]
-    refine congrArg ProbComp.eval (run_congr_sig hsig
-      (reindexSystem e (plugSystem ctx (singleSubSystem P))) (execSystem P A Z) rfl
-      (fun | .adv | .proto => HEq.rfl)
-      (fun q => by cases q <;> exact reindexDest_toNode_heq e hsig rfl HEq.rfl)
-      (fun i p₁ p₂ hp => ?_) aux fuel).symm
-    cases i <;> cases eq_of_heq hp <;> cases p₁ <;>
-      first | exact reindexDest_toEnv_heq e hsig | exact reindexDest_toNode_heq e hsig rfl HEq.rfl
-  rw [heq P₂, heq P₁]
-  exact eval_run_plugSystem_single_of_kernel ctx K hInit hStep aux fuel
-
 variable {I : Type} [DecidableEq I] {n : ℕ} {SubIn SubOut BackQ BackR AdvQ AdvR : Type}
 
 /-- Exact `run` agreement at every fuel between `ucProtoComp (F.multiSessionProtocol I) κ C` and
@@ -694,7 +657,7 @@ theorem eval_run_execSystem_ucProtoComp_multiSessionProtocol
       rw [← ProbOracleComp.sample_map] <;> cases s sid <;> simp [map_bind]
   have hcr := UC.handle_corruptRouter_map_state C ((F.multiSession I).toProtocol κ C)
     (F.multiSessionProtocol I κ C) mkS hmap
-  refine (eval_run_execSystem_of_kernel A Z (fun s => PMF.pure (mkS s))
+  refine (eval_run_execSystem_of_protoKernel A Z (fun s => PMF.pure (mkS s))
     (by simp [ucProtoComp, UC.IdealFunctionality.multiSession,
       UC.IdealFunctionality.multiSessionProtocol, UC.IdealFunctionality.toProtocol, mkS])
     (fun inp s => (PMF.pure_bind _ _).trans ?_) aux fuel).symm
@@ -764,11 +727,11 @@ theorem eval_run_execSystem_ucUntagJointProto_pushMultiSession
   let P₁ := ucUntagJointProto (pushMultiSession I uF)
   let ghost : PushComponent S₀ := ⟨P₀.State × List I, pure (fun _ => none, []),
     fun a ⟨s, xs⟩ => (fun y => (y.1, (y.2, (rejTag C a).elim xs (xs ++ [·])))) <$> P₀.handle a s⟩
-  have h1 := eval_run_execSystem_of_kernel (P₁ := ghost) (P₂ := P₀) A Z (PMF.pure ·.1)
+  have h1 := eval_run_execSystem_of_protoKernel (P₁ := P₀) (P₂ := ghost) A Z (PMF.pure ·.1)
     (by simp [P₀, ghost, ucProtoComp, IdealFunctionality.multiSessionProtocol])
     (fun _ ⟨_, _⟩ => (PMF.pure_bind _ _).trans (by simp [ghost, pmf_norm])) aux fuel
   let K : ghost.State → PMF P₁.State := fun p => (samplePending (F.init κ C) p.2 p.1).map (⟨·, ∅⟩)
-  refine (eval_run_execSystem_of_kernel (P₁ := ghost) (P₂ := P₁) A Z K
+  refine (eval_run_execSystem_of_protoKernel (P₁ := P₁) (P₂ := ghost) A Z K
     ((ProbComp.eval_pure _).trans ((PMF.pure_map (fun x => (⟨x, ∅⟩ : P₁.State)) _).symm.trans
       ((PMF.pure_bind (_, []) K).symm.trans (congrArg (·.bind K) (ProbComp.eval_pure _).symm))))
     (fun inp ⟨s, xs⟩ => ?_) aux fuel).trans
@@ -1070,24 +1033,24 @@ private example :
   let st₀ : SystemState sMux :=
     ⟨(), fun | .inl o => o.elim | .inr (.inl ()) => () | .inr (.inr ()) => ⟨fun _ => none, ∅⟩⟩
   obtain ⟨ts, st, hk, ho, ht⟩ : ∃ ts st,
-      (∀ k, (run sMux [] (k + 4)).eval = (runFrom sMux k ts st).eval.map (·.1.output)) ∧
+      (∀ k, (run sMux [] (k + 4)).eval = runOut sMux k ts st) ∧
       ts.output = none ∧ ts.token = .env (.deliver ⟨⟨0, ()⟩, false⟩) := ⟨_, _, fun k => by
       rw [run, ProbComp.eval_map, eval_runFull_of_pure_init sMux [] (k + 4) st₀ rfl
-        (fun | .inl o => o.elim | .inr (.inl ()) | .inr (.inr ()) => rfl),
-        runFrom_succ_env_of_pure _ _ rfl rfl rfl,
-        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
-        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
-        runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl], rfl, rfl⟩
-  refine ⟨?_, by rw [show 4 = 0 + 4 from rfl, hk 0, runFrom_zero, ProbComp.eval_pure,
-      PMF.pure_map, ho], ?_⟩
+        (fun | .inl o => o.elim | .inr (.inl ()) | .inr (.inr ()) => rfl)]
+      change runOut sMux (k + 4) (SchedulerState.initial []) st₀ = _
+      rw [runOut_succ_env sMux rfl rfl rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl,
+        runOut_pure_node sMux _ rfl rfl (Finset.notMem_empty _) rfl], rfl, rfl⟩
+  refine ⟨?_, by rw [show 4 = 0 + 4 from rfl, hk 0, runOut_zero, ho], ?_⟩
   · rw [run, ProbComp.eval_map, eval_runFull_of_pure_init sPar [] 3
-      ⟨(), fun | .inl o => o.elim | .inr _ => false⟩ rfl (fun | .inl o => o.elim | .inr _ => rfl),
-      runFrom_succ_env_of_pure _ _ rfl rfl rfl,
-      runFrom_succ_node_of_pure _ _ rfl rfl (Finset.notMem_empty _) rfl,
-      runFrom_succ_env_of_pure _ _ rfl rfl rfl, runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+      ⟨(), fun | .inl o => o.elim | .inr _ => false⟩ rfl (fun | .inl o => o.elim | .inr _ => rfl)]
+    change runOut sPar 3 (SchedulerState.initial []) _ = _
+    rw [runOut_succ_env sPar rfl rfl rfl,
+      runOut_pure_node sPar _ rfl rfl (Finset.notMem_empty _) rfl,
+      runOut_succ_env sPar rfl rfl rfl, runOut_zero]
     rfl
-  · rw [show 5 = 1 + 4 from rfl, hk 1, runFrom_succ_env_of_pure _ _ ho ht rfl,
-      runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+  · rw [show 5 = 1 + 4 from rfl, hk 1, runOut_succ_env sMux ho ht rfl, runOut_zero]
     rfl
 
 end Witnesses

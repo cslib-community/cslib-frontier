@@ -34,8 +34,8 @@ hops:
    `dcrDistinguisher A b`. In the DCR real game `y = s ^ N` for `s` uniform in
    `(ZMod (N ^ 2))ˣ`, and `s ^ N` depends only on `s mod N`; reduction modulo `N` pushes the
    uniform law on `(ZMod (N ^ 2))ˣ` to the uniform law on `(ZMod N)ˣ`. The encryption
-   randomness is `unitOrOne N r` for `r` from `ProbComp.sampleModNat`, which is within
-   `N / 2 ^ (n + |N|) + (N - φ(N)) / N` of uniform on the units.
+   randomness is drawn by `sampleNontrivialUnitMod`, which is within `5 / 2 ^ n` of uniform on
+   the units.
 2. The DCR real and random games of `dcrDistinguisher A b` differ by its DCR advantage.
 3. The DCR random games for `b = false` and `b = true` are equal: multiplying a uniform unit by
    the unit `(1 + N) ^ m` gives a uniform unit, whatever `m` is.
@@ -47,11 +47,12 @@ On every input that the DCR games give it, the modulus `N` and the least represe
 modulus `N`, with an inadmissible pair answered by `false`. Hop 3 is that reduction's
 `eval_dcrRandomExperiment_paillierToDCR`.
 
-The book's encryption samples `r` uniformly from `ℤ*_N`. Our encryption samples from
-`ProbComp.sampleModNat` and replaces a non-unit by `1`; the extra statistical distance
-`(N - φ(N)) / N ≤ 1 / p + 1 / q` is negligible only when the primes grow with `n`. This is the
-hypothesis `hsize` of `DCR.indcpaOn_paillier`: every modulus the generator outputs at parameter
-`n` has primes of at least `n` bits, as in the book's `GenModulus`.
+The book's encryption samples `r` uniformly from `ℤ*_N`. Our encryption samples a nontrivial unit
+`1 < r < N` via capped fair-bit rejection sampling (`sampleNontrivialUnitMod`); the statistical
+distance `1 / 2 ^ (n + 1) + 1 / φ(N)` from uniform on `ℤ*_N` is at most `5 / 2 ^ n` when the
+primes have at least `n` bits. This is the hypothesis `hsize` of `DCR.indcpaOn_paillier`: every
+modulus the generator outputs at parameter `n` has primes of at least `n` bits, as in the book's
+`GenModulus`.
 
 ## Main results
 
@@ -123,10 +124,8 @@ randomness `s mod N`. -/
 private theorem powMod_mul_val_pow_eq_ciphertext (N : ℕ) [NeZero N] (m : ℕ)
     (s : (ZMod (N ^ 2))ˣ) :
     powMod (N ^ 2) (1 + N) m * ((s ^ N : (ZMod (N ^ 2))ˣ) : ZMod (N ^ 2)).val % N ^ 2 =
-      ciphertext N m (unitOrOne N
-        ((ZMod.unitsMap (dvd_pow_self N two_ne_zero) s : ZMod N)).val) := by
+      ciphertext N m ((ZMod.unitsMap (dvd_pow_self N two_ne_zero) s : ZMod N)).val := by
   have hN2 : N ^ 2 ≠ 0 := pow_ne_zero 2 (NeZero.ne N)
-  rw [unitOrOne_val_coe_unit]
   refine Nat.ModEq.eq_of_lt_of_lt ((ZMod.natCast_eq_natCast_iff _ _ _).mp ?_)
     (Nat.mod_lt _ (Nat.pos_of_ne_zero hN2)) ?_
   · rw [natCast_ciphertext (NeZero.ne N), ZMod.unitsMap_val, ZMod.cast_eq_val, ZMod.val_natCast,
@@ -225,9 +224,8 @@ private theorem advantage_encrypt_dcrReal_le (d : Desc) (n : ℕ)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) (adversary : AdversaryOf ℕ) (state : List Bool)
     (m : ℕ) :
     Game.advantage
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
-        fun r => ProbComp.eval (adversary.guess n state
-          (encNat (ciphertext d.modulus m (unitOrOne d.modulus r)))))
+      ((ProbComp.eval (sampleNontrivialUnitMod n d.modulus)).bind
+        fun r => ProbComp.eval (adversary.guess n state (encNat (ciphertext d.modulus m r))))
       ((PMF.uniformOfFintype (ZMod (d.modulus ^ 2))ˣ).bind fun s =>
         ProbComp.eval (adversary.guess n state
           (encNat (powMod (d.modulus ^ 2) (1 + d.modulus) m *
@@ -235,14 +233,12 @@ private theorem advantage_encrypt_dcrReal_le (d : Desc) (n : ℕ)
               d.modulus ^ 2)))) ≤
       5 / 2 ^ n := by
   let K : ℕ → Game := fun x => ProbComp.eval (adversary.guess n state
-    (encNat (ciphertext d.modulus m (unitOrOne d.modulus x))))
+    (encNat (ciphertext d.modulus m x)))
   -- Reduction modulo `N` sends the uniform unit modulo `N ^ 2` to the uniform unit modulo `N`.
-  convert Game.advantage_sampleModNat_units_le
-    d.property.prime_fst d.property.prime_snd d.property.fst_ne_snd
-    hsize.1 hsize.2 K using 2
+  convert Game.advantage_bind_le_of_closeTo (closeTo_sampleNontrivialUnitMod d n hsize.1) K using 2
   rw [← Probability.PMF.uniformOfFintype_map_monoidHom
     (ZMod.unitsMap (dvd_pow_self d.modulus two_ne_zero)) (ZMod.unitsMap_surjective _),
-    PMF.bind_map]
+    PMF.bind_map, PMF.bind_map]
   exact congrArg _ (funext fun s => by
     simp only [Function.comp_apply, K, powMod_mul_val_pow_eq_ciphertext])
 
@@ -269,7 +265,9 @@ private theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF De
       (dcrRealGame setup (dcrDistinguisher adversary bit) n) ≤ 5 / 2 ^ n := by
   simp only [publicKeyGameOn, encrypt, dcrRealGame, Game.withSetup, dcrRealExperiment,
     dcrDistinguisher, ProbComp.eval_uniform, pmf_norm, apply_ite ProbComp.eval, ofBits_encNat]
-  peel_binds d choice
+  peel_binds d
+  simp only [validModulusKey_encNat, d.one_lt_modulus, decide_true, ↓reduceIte, pmf_norm]
+  peel_binds choice
   by_cases hv : validMessages n (encNat d.modulus) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
     exact advantage_encrypt_dcrReal_le d n (hsize d d_mem) adversary choice.state _

@@ -37,6 +37,11 @@ coefficient.
   bounds for `ThresholdTop`.
 * `Cslib.Circuits.Frontier.exists_quartic_agreement_thresholdTop_le`: quartic witnesses against
   linearly many real thresholds at the matched-pair coefficient.
+
+## References
+
+* [S. Gaspers, *Path Decompositions of Sparse Graphs via Gaussian Sweeps and Faster
+  Exponential Algorithms*][Gaspers2026]
 -/
 
 public section

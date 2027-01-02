@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.StatisticalDistance
 public import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -118,9 +119,7 @@ theorem exists_coupling_toOuterMeasure_eq_tsum_tsub (μ ν : PMF α) :
   · rw [PMF.map_apply, tsum_prod', tsum_comm]
     simp only [ω, tsum_ite_eq']
     exact hrow a
-  · rw [PMF.map_apply, tsum_prod']
-    simp only [ω, tsum_ite_eq']
-    exact hcol b
+  · exact (map_snd_apply ω b).trans (hcol b)
   · have hind (p : α × α) :
         Set.indicator {p : α × α | p.1 ≠ p.2} ω p = (μ p.1 - ν p.1) * (ν p.2 - μ p.2) * δ⁻¹ := by
       by_cases hp : p.1 = p.2

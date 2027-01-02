@@ -550,14 +550,7 @@ theorem DifferentiallyPrivate.zeroConcentratedDP_of_pure
     (h : DifferentiallyPrivate Adj M ε 0) :
     ZeroConcentratedDP Adj M (ε ^ 2 / 2) := by
   refine ⟨by positivity, fun x y hxy α hα => ?_⟩
-  have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp ε) := by
-    calc (1 : ℝ≥0∞) = ∑' r, M x r := (M x).tsum_coe.symm
-      _ ≤ ∑' r, ENNReal.ofReal (Real.exp ε) * M y r :=
-          tsum_le_tsum (DifferentiallyPrivate.iff_apply_le.mp h hxy)
-      _ = ENNReal.ofReal (Real.exp ε) := by rw [ENNReal.tsum_mul_left, (M y).tsum_coe, mul_one]
-  have hε : 0 ≤ ε :=
-    Real.one_le_exp_iff.mp ((ENNReal.ofReal_le_ofReal_iff (Real.exp_pos _).le).mp
-      (ENNReal.ofReal_one ▸ h1))
+  have hε := nonneg_of_apply_le_exp_mul (DifferentiallyPrivate.iff_apply_le.mp h hxy)
   simpa only [show ε ^ 2 / 2 * α = α * ε ^ 2 / 2 by ring] using
     (h.renyiDifferentiallyPrivate_of_pure hAdj hε hα).bound hxy
 

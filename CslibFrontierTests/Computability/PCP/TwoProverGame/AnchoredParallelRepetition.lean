@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredParallelRepetition
+import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
 
 /-!
@@ -20,7 +21,7 @@ Exercises `Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le`,
 
 * Strict decay `< 1` at `n = 1` and arbitrary vanishing `≤ δ` for anchored CHSH at `α = 1 / 2`
   (exercising `anchoredDecayConst_pos` substantively).
-* Fixed-dimension decay via `quantumWinProb_anchored_pow_le` on anchored CHSH over 1-dimensional
+* Fixed-dimension bound via `quantumWinProb_anchored_pow_le` on anchored CHSH over 1-dimensional
   local Hilbert spaces `ι = κ = Unit`, achieving the sharper classical-value single-round bound
   `1 - (1 - α) ^ 2 / 4`.
 * Boundary cases: `n = 0`, `α = 0`, `α = 1`, negative gap `ε = -1` (upper bound `v > 1`),
@@ -46,7 +47,7 @@ open scoped unitInterval Real
 /-- Fixed-dimension anchored parallel repetition (`quantumWinProb_anchored_pow_le`) on `chsh`
 over 1-dimensional local Hilbert spaces `ι = κ = Unit`: every single-round strategy on
 `(Unit, Unit)` is unentangled and wins `chsh` with probability at most `3 / 4`, yielding a
-strictly sharper decay rate than the entangled value `cos²(π / 8)`. -/
+strictly better rate for `0 < α < 1` than using the entangled value `cos²(π / 8)`. -/
 example (α : I) (n : ℕ)
     (S : QuantumStrategy (Fin n → Option Bool) (Fin n → Option Bool)
       (Fin n → Bool) (Fin n → Bool) Unit Unit) :
@@ -140,18 +141,21 @@ example :
     have hle : -(c * (n : ℝ)) ≤ Real.log δ := by linarith [le_max_left (-Real.log δ) 0]
     exact (Real.exp_le_exp.mpr hle).trans_eq (Real.exp_log hδ)
 
-/-- Boundary cases: `n = 0`, `α = 0`, and `α = 1` all reduce cleanly to `≤ 1`. -/
+/-- The bound is trivial at `n = 0` or `α = 0`. Full anchoring gives equality for every `n`. -/
 example (α : I) (n : ℕ) :
     ((chsh.anchored α).pow 0).quantumValue ≤ 1 ∧
       ((chsh.anchored (0 : I)).pow n).quantumValue ≤ 1 ∧
-      ((chsh.anchored (1 : I)).pow n).quantumValue ≤ 1 := by
+      ((chsh.anchored (1 : I)).pow n).quantumValue = 1 := by
   refine ⟨?_, ?_, ?_⟩
-  · simpa using quantumValue_anchored_pow_le chsh α 0
+  · exact (quantumValue_anchored_pow_le chsh α 0).trans_eq (by simp)
   · simpa using quantumValue_anchored_pow_le chsh (0 : I) n
   · have h1 : (chsh.anchored (1 : I)).quantumValue = 1 := by
       rw [quantumValue_anchored]
       norm_num
-    simpa [h1] using quantumValue_anchored_pow_le chsh (1 : I) n
+    refine le_antisymm ?_ ?_
+    · simpa [h1] using quantumValue_anchored_pow_le chsh (1 : I) n
+    · simpa only [h1, one_pow] using
+        (chsh.anchored (1 : I)).pow_quantumValue_le_quantumValue_pow n
 
 /-- Singleton answer alphabets (`|A| = |B| = 1`, so `log (|A| * |B|) = 0`) are handled cleanly
 by the `max (log (|A| * |B|)) 1` denominator with no division by zero. -/

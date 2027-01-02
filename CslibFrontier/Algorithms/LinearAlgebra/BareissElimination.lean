@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Matrix.RowTable
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Bareiss
-public import CslibFrontier.Foundations.Data.Rat.Basic
 public import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Rat.Basic
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.List
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.LinearCombination

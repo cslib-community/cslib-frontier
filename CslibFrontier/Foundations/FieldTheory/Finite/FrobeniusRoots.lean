@@ -40,6 +40,8 @@ distinctness) or domain (for the root list) that is an `F`-algebra, and conjugac
   first `deg` iterates.
 * `Cslib.ncard_isConjRoot`: an element has as many conjugates as its degree.
 * `Cslib.trace_pow_card_pow`: the Frobenius iterates of an element have the same trace.
+* `Cslib.natDegree_minpoly_add_of_coprime`: the sum of two elements of coprime degrees has
+  degree the product of those degrees.
 * `Cslib.irreducible_map_of_coprime_finrank`: an irreducible polynomial over a finite field remains
   irreducible over any finite extension of coprime degree.
 
@@ -160,6 +162,57 @@ theorem trace_pow_card_pow {K : Type*} [Field K] [Algebra F K] (x : K) (s : ℕ)
       LinearMap.zero_apply, LinearMap.zero_apply]
 
 end
+
+/-- **Degree of a coprime-degree sum** (after [Shoup1990], Lemma 2.4): over a finite field, the
+minimal polynomial of the sum of two algebraic elements of coprime degrees has degree equal
+to the product of the degrees. The ambient field need not be finite; a transcendental element
+has minimal polynomial zero by convention. -/
+theorem natDegree_minpoly_add_of_coprime {F E : Type*} [Field F] [Finite F]
+    [Field E] [Algebra F E] {x y : E}
+    (hcop : Nat.Coprime (minpoly F x).natDegree (minpoly F y).natDegree) :
+    (minpoly F (x + y)).natDegree = (minpoly F x).natDegree * (minpoly F y).natDegree := by
+  have hnonint {u v : E} (hu : ¬ IsIntegral F u)
+      (hc : Nat.Coprime (minpoly F u).natDegree (minpoly F v).natDegree) :
+      (minpoly F (u + v)).natDegree = (minpoly F u).natDegree * (minpoly F v).natDegree := by
+    have hv : IsIntegral F v := by
+      by_contra hv
+      simp [minpoly.eq_zero hu, minpoly.eq_zero hv] at hc
+    have huv : ¬ IsIntegral F (u + v) := fun h =>
+      hu (by simpa only [add_sub_cancel_right] using h.sub hv)
+    simp only [minpoly.eq_zero huv, minpoly.eq_zero hu, natDegree_zero, Nat.zero_mul]
+  by_cases hx : ¬ IsIntegral F x
+  · exact hnonint hx hcop
+  by_cases hy : ¬ IsIntegral F y
+  · simpa only [add_comm y x, Nat.mul_comm (minpoly F y).natDegree] using hnonint hy hcop.symm
+  replace hx := not_not.mp hx
+  replace hy := not_not.mp hy
+  let _ : Fintype F := Fintype.ofFinite F
+  let σ := FiniteField.frobeniusAlgHom F E
+  have hperiod {z : E} (hz : IsIntegral F z) {n : ℕ} :
+      IsPeriodicPt σ n z ↔ (minpoly F z).natDegree ∣ n := by
+    rw [IsPeriodicPt, IsFixedPt, show ⇑σ = (· ^ Fintype.card F) from rfl, pow_iterate]
+    exact pow_card_pow_eq_self_iff (minpoly.irreducible hz) (minpoly.aeval F z)
+  have hadd (n : ℕ) (u v : E) : (⇑σ)^[n] (u + v) = (⇑σ)^[n] u + (⇑σ)^[n] v := by
+    induction n with
+    | zero => rfl
+    | succ n ih => simp only [iterate_succ_apply', ih, map_add]
+  have hsum {n : ℕ} (h : IsPeriodicPt σ n (x + y)) :
+      (⇑σ)^[n] x + (⇑σ)^[n] y = x + y :=
+    (hadd n x y).symm.trans h.eq
+  have hpx := (hperiod hx).mpr (dvd_refl _)
+  have hpy := (hperiod hy).mpr (dvd_refl _)
+  refine Nat.dvd_antisymm ((hperiod (hx.add hy)).mp ?_) ?_
+  · have hx' := hpx.mul_const (minpoly F y).natDegree
+    have hy' := hpy.const_mul (minpoly F x).natDegree
+    exact (hadd _ x y).trans (congrArg₂ (· + ·) hx'.eq hy'.eq)
+  · have h := (hperiod (hx.add hy)).mpr (dvd_refl _)
+    have h₁ := hsum (h.const_mul (minpoly F y).natDegree)
+    have h₂ := hsum (h.const_mul (minpoly F x).natDegree)
+    rw [(hpy.mul_const _).eq] at h₁
+    rw [(hpx.mul_const _).eq] at h₂
+    exact hcop.mul_dvd_of_dvd_of_dvd
+      (hcop.dvd_of_dvd_mul_left ((hperiod hx).mp (add_right_cancel h₁)))
+      (hcop.symm.dvd_of_dvd_mul_left ((hperiod hy).mp (add_left_cancel h₂)))
 
 /-- Irreducibility lifting across finite-field extensions of coprime degree: if `p : K[X]` is
 irreducible over a finite field `K` and `Nat.Coprime p.natDegree (Module.finrank K F)`, then

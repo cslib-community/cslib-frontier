@@ -37,6 +37,7 @@ expansion of `f` at `y` are within Lévy distance `δ = 4 · 2ᵏ · ε^(1/5)`:
 public section
 
 open MeasureTheory ProbabilityTheory Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped BigOperators
 
 namespace Cslib.BitString

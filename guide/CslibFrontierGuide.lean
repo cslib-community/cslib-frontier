@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 import VersoManual
 import CslibFrontierGuide.FirstSteps
 import CslibFrontierGuide.Probability
+import CslibFrontierGuide.Automata
 import CslibFrontierGuide.NPCompleteness
 import CslibFrontierGuide.ComplexityClasses
 import CslibFrontierGuide.Reachability
@@ -18,6 +19,7 @@ import CslibFrontierGuide.WordRAM
 import CslibFrontierGuide.Algorithms
 import CslibFrontierGuide.Matching
 import CslibFrontierGuide.Streaming
+import CslibFrontierGuide.PropertyTesting
 import CslibFrontierGuide.BooleanAnalysis
 import CslibFrontierGuide.ErrorCorrectingCodes
 import CslibFrontierGuide.GameTheoryAndLearning
@@ -46,7 +48,8 @@ the build.
 After *First Steps*, *Bit Strings and Probability* introduces tools that many chapters use: strings
 of bits, distributions, independent samples and averages. The other chapters follow four threads:
 
-* *Computational complexity and cryptography:* *NP-Completeness* (encodings, polynomial time,
+* *Computational complexity and cryptography:* *Finite Automata* (alternation, reversal and
+  state complexity), *NP-Completeness* (encodings, polynomial time,
   Cook–Levin, reductions, Schaefer's dichotomy and a full `Clique` proof), *Complexity Beyond NP*
   (space classes, Savitch, Immerman–Szelepcsényi, Reingold, randomized classes, Shamir's
   `IP = PSPACE` and Dinur's PCP theorem), *Reachability* (undirected distances, layered
@@ -62,7 +65,8 @@ of bits, distributions, independent samples and averages. The other chapters fol
 * *Algorithms and data structures:* *Word RAM Programs* (writing a small machine program, counting
   its instructions, proving it correct and polynomial time), *Verified Algorithms* (pure executable
   algorithms, exact `FreeM` query/comparison bounds and machine-certified Word-RAM specifications),
-  *Unweighted Graph Matching*, and *Streaming and Sketching* (the Count-Min sketch).
+  *Unweighted Graph Matching*, *Streaming and Sketching* (the Count-Min sketch), and
+  *Property Testing* (linearity tests, amplification and query costs).
 * *Discrete analysis, economics and learning:* *Analysis of Boolean Functions* (Fourier expansion,
   influences, noise stability, Kalai's proof of Arrow's theorem and Huang's sensitivity theorem),
   *Error-Correcting Codes* (distance, the Hamming and Singleton bounds, Reed–Solomon codes,
@@ -96,6 +100,8 @@ type, docstring and source. Other entry points:
 
 {include 1 CslibFrontierGuide.Probability}
 
+{include 1 CslibFrontierGuide.Automata}
+
 {include 1 CslibFrontierGuide.NPCompleteness}
 
 {include 1 CslibFrontierGuide.ComplexityClasses}
@@ -119,6 +125,8 @@ type, docstring and source. Other entry points:
 {include 1 CslibFrontierGuide.Matching}
 
 {include 1 CslibFrontierGuide.Streaming}
+
+{include 1 CslibFrontierGuide.PropertyTesting}
 
 {include 1 CslibFrontierGuide.BooleanAnalysis}
 

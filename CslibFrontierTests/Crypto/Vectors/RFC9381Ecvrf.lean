@@ -26,7 +26,8 @@ negative-tamper, and cofactor-clearing separation test suite against the canonic
 2. **Negative and tamper-rejection boundaries:**
    Single-bit flips in proof components `Gamma`, `c`, and `s`, input `alpha` tampering, public-key
    bit flip and cross-key substitution, non-canonical scalar boundary `s = ell25519`, wrong proof
-   lengths (`79` and `81` bytes), and truncated 31-byte public keys.
+   lengths (`79` and `81` bytes), truncated 31-byte public keys, and invalid secret-key lengths
+   (`0`, `31`, and `33` bytes) rejected by `ecvrfProve` and `ecvrfProveWithNonce`.
 3. **Order-8 torsion cofactor-clearing separation:**
    On RFC 9381 Example 16 `(PK, alpha = [])` (disjoint from the `counterexampleSK = 0³²` /
    `order2Point` witness in `ECVRF/Spec.lean`), shifting `Gamma` by the canonical order-8 torsion
@@ -363,6 +364,33 @@ theorem rfc9381_noncanonical_s_and_wrong_length_rejected :
       ecvrfVerifyCore (ex16Pk.take 31) [] ex16Pi = false ∧
       ecvrfVerify (ex16Pk.take 31) [] ex16Pi = none := by
   decide +kernel
+
+/-- RFC 9381 Sections 5.1 and 5.5 (RFC 8032 Section 5.1.5) secret-key length enforcement:
+`ecvrfProve` and `ecvrfProveWithNonce` reject empty (`0`-byte), short (`31`-byte), and overlong
+(`33`-byte) secret keys. -/
+theorem rfc9381_invalid_sk_length_rejected :
+    ecvrfProve [] [] = none ∧
+      ecvrfProveWithNonce [] [] 1 = none ∧
+      ecvrfProve (ex16Sk.take 31) [] = none ∧
+      ecvrfProveWithNonce (ex16Sk.take 31) [] 1 = none ∧
+      ecvrfProve (List.replicate 33 0x00) [] = none ∧
+      ecvrfProveWithNonce (List.replicate 33 0x00) [] 1 = none := by
+  decide +kernel
+
+/-- Symbolic secret-key length rejection for fixed invalid lengths (`0`, `31`, and `33` bytes) and
+arbitrary secret keys `sk` with `sk.length ≠ 32`, on arbitrary inputs `alpha` and nonces `k`. -/
+theorem rfc9381_invalid_sk_length_rejected_symbolic (alpha : List Byte) (k : ℕ) :
+    ecvrfProve [] alpha = none ∧
+      ecvrfProveWithNonce [] alpha k = none ∧
+      ecvrfProve (ex16Sk.take 31) alpha = none ∧
+      ecvrfProveWithNonce (ex16Sk.take 31) alpha k = none ∧
+      ecvrfProve (List.replicate 33 0x00) alpha = none ∧
+      ecvrfProveWithNonce (List.replicate 33 0x00) alpha k = none ∧
+      ∀ sk : List Byte, sk.length ≠ 32 →
+        ecvrfProve sk alpha = none ∧ ecvrfProveWithNonce sk alpha k = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ hsk => by
+    simp only [ecvrfProve, ecvrfProveWithNonce, bne_iff_ne, ne_eq, hsk, not_false_eq_true,
+      ↓reduceIte, and_self]⟩
 
 /-! ### 5. Order-8 torsion cofactor-clearing separation on Example 16 -/
 

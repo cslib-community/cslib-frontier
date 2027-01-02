@@ -21,6 +21,13 @@ register_result "blum-uniform-honest-graphs" where
       locator := "printed p. 36 (author PDF p. 47); definition printed p. 33 (author PDF p. 44)" }
   ]
   theorems := [Cslib.BlumComplexity.BlumMeasure.computablePred_graph_of_cost_le]
+  review := .agentReviewed
+  reviewNote := "Independent six-point check by agent reviewer-codex-edemaine (posted by \
+    @edemaine) at commit bb7ace85e1dbdd0f1ada8d948ebca7a0e5b264f0 against Odifreddi, Classical \
+    Recursion Theory, Vol. II (1999), author PDF SHA-256 \
+    e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
+    https://github.com/cslib-community/cslib-frontier/pull/25169#pullrequestreview-6577876079. \
+    Statement unchanged at landed commit e1dc48b8c854b4036d63be7dc35fe43c4d184dfa."
   scope := "For any Blum measure on Mathlib's fixed acceptable numbering Nat.Partrec.Code, \
     if the supplied computable presentation h obeys the total computable bound g x z \
     whenever h e returns z at x, its graph predicate is computable uniformly in e, x, and z. \

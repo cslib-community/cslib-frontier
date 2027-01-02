@@ -49,31 +49,36 @@ register_result "airom-salted-pke-bfrom" where
     preimage-extraction bounds (saltedPKEInvertExperiment) and the T / |R| stage-1/stage-2 split."
 
 register_result "airom-salted-pke-airom" where
-  title := "Concrete and asymptotic AI-ROM IND-CPA bounds for salted random-oracle PKE"
+  title := "Concrete and asymptotic AI-ROM IND-CPA reduction steps for salted random-oracle PKE"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le,
-    Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le_invert,
-    Cslib.Crypto.AIROM.airom_saltedPKERealUniform_le,
-    Cslib.Crypto.AIROM.airom_saltedPKELR_le,
-    Cslib.Crypto.AIROM.airom_saltedPKELR_le_invert,
-    Cslib.Crypto.AIROM.negligible_airom_saltedPKERealIdeal,
-    Cslib.Crypto.AIROM.negligible_airom_saltedPKELR
+    Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le_of_hit_le,
+    Cslib.Crypto.AIROM.airom_saltedPKERealIdeal_le_of_invert_le,
+    Cslib.Crypto.AIROM.airom_saltedPKERealUniform_le_of_hit_le,
+    Cslib.Crypto.AIROM.airom_saltedPKELR_le_of_hit_le,
+    Cslib.Crypto.AIROM.airom_saltedPKELR_le_of_invert_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedPKERealIdeal_of_hit_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedPKELR_of_hit_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.negligible_airom_saltedPKERealIdeal_of_invert,
     Cslib.Crypto.AIROM.negligible_airom_saltedPKELR_of_invert
   ]
   review := .recorded
-  scope := "Library-original AI-ROM lift in CslibFrontier.Crypto.Models.AIROM.SaltedPKE.AIROM \
-    combining the BF-ROM bounds with airom_to_bfrom_distinguish_of_le for every 1 <= P and \
-    0 < slack (with total experiment query count 2 * T + 1), yielding concrete general-(P, slack) \
-    bounds for real-vs-ideal, real-vs-uniform, and left-vs-right IND-CPA in both seed-hitting and \
-    one-wayness forms, plus asymptotic Negligible lifts via negligible_iff_eventually_le_inv_pow \
-    over the polynomial-factor bit-fixing budget family \
-    P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1)."
+  scope := "Conditional AI-ROM reduction steps (not standalone IND-CPA security theorems; \
+    standalone computational IND-CPA security remains open) in \
+    CslibFrontier.Crypto.Models.AIROM.SaltedPKE.AIROM combining the BF-ROM bounds with \
+    airom_to_bfrom_distinguish_of_le for every 1 <= P and 0 < slack (with total experiment query \
+    count 2 * T + 1), yielding concrete general-(P, slack) bounds for real-vs-ideal, \
+    real-vs-uniform, and left-vs-right IND-CPA in both seed-hitting and one-wayness forms, plus \
+    asymptotic Negligible lifts via negligible_iff_eventually_le_inv_pow over the \
+    polynomial-factor bit-fixing budget family \
+    P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1). Every bound is conditioned on \
+    an adversary-indexed BF-ROM premise (hHit or hOW) for a computationally unbounded \
+    AIROMAdversary (query-bounded only, with no adversary efficiency class or PPT reduction \
+    witness)."
 
 register_result "airom-salted-pke-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle hashed-trapdoor PKE"

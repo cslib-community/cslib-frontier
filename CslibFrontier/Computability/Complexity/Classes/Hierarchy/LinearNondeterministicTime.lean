@@ -21,9 +21,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 Proves the tight nondeterministic linear-time hierarchy
 `NTIME encBits id ⊊ NTIME encBits (fun n => n * g n)` for every monotone, unbounded function
 `g : ℕ → ℕ` computable from binary to unary in polynomial time, and instantiates the `log*`-gap
-corollary `NTIME encBits id ⊊ NTIME encBits (fun n => n * (Nat.logStar n + 1))` required by
-Paul–Pippenger–Szemerédi–Trotter (FOCS 1983) [PaulPippengerSzemerediTrotter1983] (following
+corollary `NTIME encBits id ⊊ NTIME encBits (fun n => n * (Nat.logStar n + 1))` (following
 [Cook1973], [SeiferasFischerMeyer1978], and [Zak1983]).
+
+For historical context, [PaulPippengerSzemerediTrotter1983], Lemma 4.2 (printed pp. 434–435,
+PDF pp. 6–7), separates alternating classes of opposite starting polarity for time-constructible
+`f` and `g` with `f = ω(g)`. Their Theorem 4.3 (printed p. 435, PDF p. 7) uses the `k = 4` case
+in the proof that deterministic linear time is strictly contained in nondeterministic linear time.
+This is not the same-polarity nondeterministic hierarchy proved here.
 
 Standard deterministic universal simulation (`O(T log T)`) cannot stay inside `O(n · log* n)` when
 simulating an `O(n)`-time verifier. Instead, below the lazy-diagonal horizon, the nondeterministic
@@ -107,8 +112,7 @@ theorem NTIME_id_ssubset_NTIME_of_unbounded {g : ℕ → ℕ}
   · obtain ⟨K_desc, c_H, hmem⟩ := LinearNTIME.exists_linLazyLanguage_mem_NTIME hg hmono htend
     exact LinearNTIME.linLazyLanguage_notMem_NTIME_id htend K_desc c_H (hsub hmem)
 
-/-- **`log*`-gap linear nondeterministic time hierarchy** ([SeiferasFischerMeyer1978], [Zak1983],
-as used by [PaulPippengerSzemerediTrotter1983]):
+/-- **`log*`-gap linear nondeterministic time hierarchy** ([SeiferasFischerMeyer1978], [Zak1983]):
 `NTIME encBits id ⊂ NTIME encBits (fun n => n * (Nat.logStar n + 1))`. -/
 theorem NTIME_id_ssubset_NTIME_mul_logStar :
     NTIME encBits id ⊂ NTIME encBits (fun n => n * (Nat.logStar n + 1)) :=

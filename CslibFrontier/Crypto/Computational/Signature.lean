@@ -499,6 +499,44 @@ theorem length_le_one_of_mem_support_run_oneTimeSigningOracle (S : SignatureSche
       split_ifs at hmem <;> supp_cases hmem <;> [simp; exact hs])
     prog [] (by simp) result queried (ProbOracleComp.runWith_eq_run_interpret _ _ _ ▸ h)
 
+/-- If two signers agree on all requests satisfying `agree`, then running any adaptive program
+against `oneTimeSigningOracleOn adm` with either signer assigns the same probability to every
+outcome `(a, queried')` whose recorded query log satisfies `agree`. -/
+theorem run_oneTimeSigningOracleOn_apply_eq_of_agree {α : Type} (adm : List Bool → Bool)
+    (sign₁ sign₂ : List Bool → List Bool → ProbComp (List Bool)) (sk₁ sk₂ : List Bool)
+    {agree : List Bool → Prop} (hagree : ∀ req, agree req → sign₁ sk₁ req = sign₂ sk₂ req)
+    (prog : FunctionOracleComp Unit α) (s : List (List Bool)) (a : α)
+    (queried' : List (List Bool)) (hq' : ∀ r ∈ queried', agree r) :
+    ProbOracleComp.runWith (fun q s => ProbComp.eval (oneTimeSigningOracleOn adm sign₁ sk₁ q s))
+        prog s (a, queried') =
+      ProbOracleComp.runWith (fun q s => ProbComp.eval (oneTimeSigningOracleOn adm sign₂ sk₂ q s))
+        prog s (a, queried') := by
+  rw [ProbOracleComp.runWith_eq_run_interpret, ProbOracleComp.runWith_eq_run_interpret]
+  have habsorb (sign : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool)
+      (q : Unit × List Bool) : ∀ t, (¬ ∀ r ∈ t, agree r) →
+      ∀ x ∈ (ProbComp.eval (oneTimeSigningOracleOn adm sign sk q t)).support,
+        ¬ ∀ r ∈ x.2, agree r
+    | [], ht => absurd (fun _ h => nomatch h) ht
+    | _ :: _, ht => fun ⟨_, _⟩ hx => by
+        supp_cases hx [oneTimeSigningOracleOn, List.isEmpty_cons, Bool.and_false,
+          Bool.false_eq_true]
+        exact ht
+  refine (OracleComp.IdenticalUntilBad.sumHandler_lift_left ProbComp.unifOracle
+    (bad := fun t => ¬ ∀ r ∈ t, agree r)
+    ⟨fun ⟨⟨⟩, msg⟩ t _ val t' ht' => ?_, habsorb sign₁ sk₁, habsorb sign₂ sk₂⟩).run_apply
+      prog s a queried' (not_not.mpr hq')
+  simp only [oneTimeSigningOracleOn]
+  split_ifs
+  · by_cases hmsg : agree msg
+    · rw [hagree msg hmsg]
+    · have hzero (sign : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool) :
+          ProbComp.eval (do let sig ← sign sk msg; return (sig, [msg])) (val, t') = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr fun hmem => by
+          supp_cases hmem
+          exact ht' fun h => hmsg (h msg List.mem_cons_self)
+      rw [hzero sign₁ sk₁, hzero sign₂ sk₂]
+  · rfl
+
 /-- If `S.sign sk₁` and `S.sign sk₂` agree on all requests satisfying `agree`, then running any
 adaptive program against `oneTimeSigningOracle` under `sk₁` and `sk₂` assigns the same probability
 to every outcome `(a, queried')` whose recorded query log satisfies `agree`. -/
@@ -515,28 +553,9 @@ theorem run_oneTimeSigningOracle_apply_eq_of_agree (S : SignatureScheme) {α : T
       (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
         (fun q s => ProbComp.eval (S.oneTimeSigningOracle n sk₂ q s))) prog).run s)
       (a, queried') := by
-  have habsorb (sk : List Bool) (q : Unit × List Bool) : ∀ t, (¬ ∀ r ∈ t, agree r) →
-      ∀ x ∈ (ProbComp.eval (S.oneTimeSigningOracle n sk q t)).support, ¬ ∀ r ∈ x.2, agree r
-    | [], ht => absurd (fun _ h => nomatch h) ht
-    | _ :: _, ht => fun ⟨_, _⟩ hx => by
-        supp_cases hx [oneTimeSigningOracle, oneTimeSigningOracleOn, List.isEmpty_cons,
-          Bool.and_false, Bool.false_eq_true]
-        exact ht
-  refine (OracleComp.IdenticalUntilBad.sumHandler_lift_left ProbComp.unifOracle
-    (bad := fun t => ¬ ∀ r ∈ t, agree r)
-    ⟨fun ⟨⟨⟩, msg⟩ t _ val t' ht' => ?_, habsorb sk₁, habsorb sk₂⟩).run_apply
-      prog s a queried' (not_not.mpr hq')
-  simp only [oneTimeSigningOracle, oneTimeSigningOracleOn]
-  split_ifs
-  · by_cases hmsg : agree msg
-    · rw [hagree msg hmsg]
-    · have hzero (sk : List Bool) :
-          ProbComp.eval (do let sig ← S.sign sk msg; return (sig, [msg])) (val, t') = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun hmem => by
-          supp_cases hmem
-          exact ht' fun h => hmsg (h msg List.mem_cons_self)
-      rw [hzero sk₁, hzero sk₂]
-  · rfl
+  rw [← ProbOracleComp.runWith_eq_run_interpret, ← ProbOracleComp.runWith_eq_run_interpret]
+  exact run_oneTimeSigningOracleOn_apply_eq_of_agree (·.length == n) S.sign S.sign sk₁ sk₂ hagree
+    prog s a queried' hq'
 
 /-! ### Reduction from one-time EUF-CMA to full EUF-CMA -/
 

@@ -455,6 +455,32 @@ selects scalar embeddings, then generates the same public encoding and native AP
 declaration, so later policy changes do not alter its encoded words.
 List every type, value and embedding parameter used by the target or selected encodings explicitly
 before the colon; ambient section parameters are rejected.
+For a structure the same command generates the `enc_structure` interface. It resolves each
+field with earlier fields in scope. In an explicit `enc_structure`, a dependent embedding
+such as `row : (encFinFn n encBool)` supplies its own injectivity proof. Keep `using` for a
+word function with a separate proof.
+
+For example, given a nonrecursive `Crease m n` with constructors taking finite coordinates
+and a structure `Map m` with fields `n : ℕ` and `isMountain : Crease m n → Bool`, use
+
+```text
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Policy.Structural
+
+namespace Folding
+open scoped Turing.MultiTapeTM.EncodingPolicy.Structural Turing.MultiTapeTM.EncodingPolicy.UnaryNat
+
+derive_table_encoding encCreaseFn (m : ℕ) (n : ℕ) (α : Type) (e : α ↪ List Bool) : Crease m n → α
+derive_encoding encMap (m : ℕ) : Map m
+end Folding
+```
+
+The table stores a framed tuple in constructor order. Each component tabulates the curried
+constructor arguments from left to right, with `Fin` coordinates in increasing order.
+The structural policy also covers products, sums, lists, options, sigma types and Booleans.
+Use `BinaryNat` instead of `UnaryNat` for binary naturals. Only the unary choice directly pays
+for iterating over a runtime dimension. With `Complexity.PolyTime.Table`, use `flattenFinFn`
+and `unflattenFinFn_word` on dependent field words. The latter takes an explicit padding value.
+
 The core import registers no defaults. A named policy must be imported and activated explicitly:
 
 ```text

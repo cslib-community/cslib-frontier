@@ -7,7 +7,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.SubspaceRankEntropy
-import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Probability.IngletonConeFour.ExtremeRays
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -137,48 +136,6 @@ end Quad4Symmetry
 
 /-! ### Möbius-Inversion Atoms and Four-Variable $I$-Measure Coordinates -/
 
-private def iAtom (h : Finset (Fin 4) → ℝ) (A : Finset (Fin 4)) : ℝ :=
-  Cslib.BitString.subsetMobius (fun T => h Finset.univ - h (Finset.univ \ T)) A
-
-private lemma muToVec_iAtom (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) : muToVec (iAtom h) = h := by
-  funext S
-  let g : Finset (Fin 4) → ℝ := fun T => h Finset.univ - h (Finset.univ \ T)
-  -- Partition the full powerset sum into atoms meeting `S` and atoms inside `univ \ S`.
-  have hsplit :
-      (∑ A ∈ Finset.univ.filter (fun A : Finset (Fin 4) => (A ∩ S).Nonempty), iAtom h A) +
-      (∑ A ∈ (Finset.univ \ S).powerset, iAtom h A) =
-      ∑ A ∈ (Finset.univ : Finset (Fin 4)).powerset, iAtom h A := by
-    rw [← Finset.sum_union]
-    · congr 1
-      ext A
-      simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_powerset]
-      simp only [Finset.mem_univ, true_and, Finset.subset_univ, iff_true]
-      by_cases hne : (A ∩ S).Nonempty
-      · exact Or.inl hne
-      · right
-        intro x hx
-        rw [Finset.mem_sdiff]
-        exact ⟨Finset.mem_univ x, fun hxS => hne ⟨x, Finset.mem_inter.mpr ⟨hx, hxS⟩⟩⟩
-    · rw [Finset.disjoint_left]
-      intro A hA1 hA2
-      rw [Finset.mem_filter] at hA1
-      rw [Finset.mem_powerset] at hA2
-      obtain ⟨x, hx⟩ := hA1.2
-      exact (Finset.mem_sdiff.mp (hA2 (Finset.mem_inter.mp hx).1)).2 (Finset.mem_inter.mp hx).2
-  -- Evaluate both powerset sums via Möbius inversion on `g`.
-  have hfull : ∑ A ∈ (Finset.univ : Finset (Fin 4)).powerset, iAtom h A = g Finset.univ :=
-    Cslib.BitString.sum_powerset_subsetMobius g Finset.univ
-  have hrest : ∑ A ∈ (Finset.univ \ S).powerset, iAtom h A = g (Finset.univ \ S) :=
-    Cslib.BitString.sum_powerset_subsetMobius g (Finset.univ \ S)
-  rw [hfull, hrest] at hsplit
-  have hss : Finset.univ \ (Finset.univ \ S) = S := by
-    ext x
-    simp
-  have huf : Finset.univ \ (Finset.univ : Finset (Fin 4)) = ∅ := by simp
-  simp only [g, hss, huf, h0, sub_zero] at hsplit
-  unfold muToVec
-  linarith
-
 private lemma iAtom_perm (h : Finset (Fin 4) → ℝ) (σ : Equiv.Perm (Fin 4)) (A : Finset (Fin 4)) :
     iAtom (fun S => h (S.image σ)) A = iAtom h (A.image σ) := by
   unfold iAtom Cslib.BitString.subsetMobius
@@ -286,18 +243,18 @@ def IMeas4.ofVec (h : Finset (Fin 4) → ℝ) : IMeas4 where
   t3 := iAtom h {0, 1, 2}
   q := iAtom h Finset.univ
 
+private lemma IMeas4.toAtom_ofVec (h : Finset (Fin 4) → ℝ) :
+    (IMeas4.ofVec h).toAtom = iAtom h := by
+  funext A
+  rcases finset_fin4_cases A with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals simp [IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
+
 /-- Reconstructing a normalized set function (`h ∅ = 0`) from its $I$-measure coordinates recovers
 `h`. -/
 theorem IMeas4.ofVec_toVec (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
     (IMeas4.ofVec h).toVec = h := by
-  conv_rhs => rw [← muToVec_iAtom h h0]
-  unfold IMeas4.toVec muToVec
-  funext S
-  refine Finset.sum_congr rfl fun A _ => ?_
-  rcases finset_fin4_cases A with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl
-  · simp [IMeas4.toAtom, fin4Mask, iAtom, Cslib.BitString.subsetMobius]
-  all_goals simp [IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
+  rw [IMeas4.toVec, IMeas4.toAtom_ofVec, muToVec_iAtom h h0]
 
 /-- Triple atom indexed by the omitted variable `i : Fin 4`. -/
 @[expose] def IMeas4.tAt (m : IMeas4) : Fin 4 → ℝ
@@ -310,19 +267,12 @@ theorem IMeas4.ofVec_toVec (h : Finset (Fin 4) → ℝ) (h0 : h ∅ = 0) :
 theorem IMeas4.pAt_symm (m : IMeas4) (i j : Fin 4) : m.pAt i j = m.pAt j i := by
   simp only [IMeas4.pAt, Finset.pair_comm]
 
-private lemma IMeas4.ofVec_pAt (h : Finset (Fin 4) → ℝ) {i j : Fin 4} (hij : i ≠ j) :
-    (IMeas4.ofVec h).pAt i j = iAtom h {i, j} := by
-  wlog hlt : i < j generalizing i j
-  · rw [IMeas4.pAt_symm, Finset.pair_comm]
-    exact this hij.symm (lt_of_le_of_ne (not_lt.mp hlt) hij.symm)
-  fin_cases i <;> fin_cases j <;> simp_all [IMeas4.pAt, IMeas4.toAtom, IMeas4.ofVec, fin4Mask]
-
 /-- Permuting variables of `h` permutes its pair $I$-measure atoms accordingly. -/
 theorem IMeas4.ofVec_pAt_perm (h : Finset (Fin 4) → ℝ) (σ : Equiv.Perm (Fin 4))
-    {i j : Fin 4} (hij : i ≠ j) :
+    {i j : Fin 4} :
     (IMeas4.ofVec fun S => h (S.image σ)).pAt i j = (IMeas4.ofVec h).pAt (σ i) (σ j) := by
-  rw [IMeas4.ofVec_pAt _ hij, iAtom_perm, Finset.image_insert, Finset.image_singleton,
-    IMeas4.ofVec_pAt h (σ.injective.ne hij)]
+  rw [IMeas4.pAt, IMeas4.pAt, IMeas4.toAtom_ofVec, IMeas4.toAtom_ofVec, iAtom_perm,
+    Finset.image_insert, Finset.image_singleton]
 
 private lemma imeas_toVec_expand (m : IMeas4) (S : Finset (Fin 4)) :
     m.toVec S =

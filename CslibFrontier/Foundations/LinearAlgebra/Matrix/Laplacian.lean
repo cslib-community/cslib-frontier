@@ -32,6 +32,8 @@ such a matrix is the product of its diagonal (`Matrix.det_eq_prod_diag_of_weight
 ## Main results
 
 * `Matrix.laplacian_apply`: the entries of the Laplacian.
+* `Cslib.ForMathlib.Matrix.sum_laplacian_apply_eq_zero_of_balanced`: column sums vanish for
+  balanced weights.
 * `Matrix.det_eq_prod_diag_of_weight`: a matrix whose nonzero off-diagonal entries strictly
   increase a natural-number weight has determinant the product of its diagonal entries.
 * `Matrix.det_submatrix_eq_of_sum_eq_zero`: all `(n - 1) × (n - 1)` principal minors of a matrix
@@ -56,6 +58,13 @@ def laplacian [AddCommGroup R] (A : Matrix κ κ R) : Matrix κ κ R :=
 theorem laplacian_apply [AddCommGroup R] (A : Matrix κ κ R) (u v : κ) :
     A.laplacian u v = (if u = v then ∑ w, A u w else 0) - A u v := by
   rw [laplacian, Matrix.sub_apply, diagonal_apply]
+
+/-- When the outgoing and incoming weights at a vertex agree, its Laplacian column sums to zero. -/
+theorem _root_.Cslib.ForMathlib.Matrix.sum_laplacian_apply_eq_zero_of_balanced [AddCommGroup R]
+    (A : Matrix κ κ R) (v : κ)
+    (hbal : ∑ w, A v w = ∑ u, A u v) : ∑ u, A.laplacian u v = 0 := by
+  simp only [laplacian_apply, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ,
+    ↓reduceIte, hbal, sub_self]
 
 /-- A square matrix whose off-diagonal nonzero entries `M i j` all satisfy `d i < d j` for a
 weight `d` has determinant the product of its diagonal entries. -/
@@ -146,10 +155,9 @@ theorem det_laplacian_submatrix_eq {R V : Type*} [CommRing R] [Fintype V] [Decid
     (A : Matrix V V R) (hbal : ∀ v, ∑ w, A v w = ∑ u, A u v) (u v : V) :
     (A.laplacian.submatrix (Subtype.val : {x // x ≠ u} → V) Subtype.val).det =
       (A.laplacian.submatrix (Subtype.val : {x // x ≠ v} → V) Subtype.val).det := by
-  refine det_submatrix_eq_of_sum_eq_zero A.laplacian (fun x => ?_) (fun y => ?_) u v
-  · simp only [laplacian_apply, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ,
-      ↓reduceIte, sub_self]
-  · simp only [laplacian_apply, Finset.sum_sub_distrib, Finset.sum_ite_eq', Finset.mem_univ,
-      ↓reduceIte, hbal y, sub_self]
+  refine det_submatrix_eq_of_sum_eq_zero A.laplacian (fun x => ?_)
+    (fun y => Cslib.ForMathlib.Matrix.sum_laplacian_apply_eq_zero_of_balanced A y (hbal y)) u v
+  simp only [laplacian_apply, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ,
+    ↓reduceIte, sub_self]
 
 end Matrix

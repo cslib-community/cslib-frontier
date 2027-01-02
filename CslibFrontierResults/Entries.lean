@@ -719,15 +719,17 @@ register_result "goldreich-divisor-not-self-reducible" where
     Cslib.Complexity.divisorSearch_mem_FNP,
     Cslib.Complexity.not_selfReducible_divisorSearch
   ]
-  review := .externalAgentReviewed
-  reviewNote := "fri_soundness_6388. Outside-fleet six-point source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279 \
-    Audit baseline commit 4be2ef9b8cc6."
+  review := .recorded
+  reviewNote := "Reset from prior review (PR #6410, baseline commit 4be2ef9b8cc6) after updating \
+    PolyTimeTuringReducible to quantify over all admissible oracles agreeing with the target on \
+    Set.range encB (pending fresh review)."
   scope := "Numbers in canonical binary (encNat); solutions are the binary digits of a \
     non-trivial divisor. The relation is in FNP (PC). Factoring hardness: no polynomial-time \
     function returns a non-trivial divisor of every composite (equivalently divisorSearch is \
     not in FPSearch). Neither the search problem nor its prefix decision problem S'_R \
-    (PolyTimeTuringReducible) reduces to the composite numbers."
+    (PolyTimeTuringReducible via admissible oracles matching on Set.range encNat, equivalent to \
+    PWithOracle (encNat '' searchDomain divisorSearch) via Decoder.nat) reduces to the composite \
+    numbers."
 
 register_result "goldreich-self-reducibility-not-decision-property" where
   title := "If factoring is hard, two PC relations share a domain with one self-reducible \
@@ -5403,21 +5405,7 @@ register_result "ordered-projection-reducibility" where
     Cslib.Logic.FO.Ordered.QFProjectionReduces.projectionReduces,
     Cslib.Logic.FO.Ordered.QFProjectionReduces.reduces
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    ImmermanLandau1995 (mult.pdf, Section 3, Definitions 3.3 and 3.6, Proposition 3.7, pp. 8-11) \
-    and Immerman1999 (ch0_1_2.pdf pp. 36, 39; tableOfContents.pdf p. xi): faithful match for all 7 \
-    theorems against ImmermanLandau1995 Proposition 3.7. Removed mismatched secondary citation \
-    Immerman1999 Exercise 2.15(1) from sources (in ch0_1_2.pdf it is on p. 39, not p. 36, and \
-    covers <=_fo, <=_log, <=_p rather than projections; Immerman1999 treats first-order \
-    projections in Section 11.2, p. 218 per TOC, Ch. 11 full text not openly hosted). Pinned \
-    sources: https://people.cs.umass.edu/~immerman/pub/mult.pdf (SHA-256 \
-    60996f68383eb8fd9a66e01d57b4ebad762cd8b107ff7a51ce3d7145127ce656); \
-    https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf (SHA-256 \
-    f59c173a8b126df3fdae71a1384ddc96a536bf3e1d12f8ccc8a7105a4f1ec4d6); \
-    https://people.cs.umass.edu/~immerman/book/tableOfContents.pdf (SHA-256 \
-    bdf1eeeb40d2caaba833b2b616a1335f803c1fdd89d4908637f8f063743cf01b)."
+  review := .recorded
   scope := "Queries on canonically ordered relational structures Fin n with n ≥ 2. Projections are \
     positive-dimensional full-tuple interpretations whose output relations are decision trees of \
     numeric guards with constants or single signed input literals at the leaves; first-order \
@@ -5447,21 +5435,7 @@ register_result "ordered-sized-graph-qfp" where
     Cslib.Logic.FO.Ordered.clique_qfProjectionReduces_VertexCover,
     Cslib.Logic.FO.Ordered.vertexCover_qfProjectionReduces_Clique
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, p. 98), Immerman 1999 (ch0_1_2.pdf p. 41; ch7.pdf p. 144), and Immerman-Landau 1995 \
-    (mult.pdf, Section 3, Definition 3.6 and Proposition 3.7, pp. 9-11): faithful. All 6 pairwise \
-    BIT-free quantifier-free projection equivalences among Ordered.IndependentSet, Ordered.Clique, \
-    and Ordered.VertexCover in Ordered/Problems/SizedGraph.lean faithfully formalize edge and size \
-    complementation (with diagonal equality guard x = y). Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman 1999 ch7.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered FO.sizedGraph structures on Fin n (2 ≤ n), where \
     target set cardinality is the cardinality of the unary relation size. Dimension-1 BIT-free \
     quantifier-free projections complement off-diagonal edges (guarding the diagonal by numeric \
@@ -5481,16 +5455,7 @@ register_result "ordered-sat-to-threesat-qfp" where
     Cslib.Logic.FO.Ordered.isQFProjection_satToThreeSATInterpretation,
     Cslib.Logic.FO.Ordered.mem_ThreeSAT_satToThreeSATInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch7.pdf, Section 7.3, Proposition 7.17, p. 151) and Immerman-Landau 1995 (mult.pdf, Section \
-    3, Definitions 3.3 and 3.6, pp. 8-10): faithful. All 3 theorems in Ordered/Problems/CNF.lean \
-    faithfully formalize (and strengthen from <=_fo to BIT-free <=_qfp) Immerman's 2n-clause relay \
-    reduction SAT <= 3-SAT with at most 3 literals per clause. Pinned source: Immerman 1999 \
-    ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered FO.cnf structures on Fin n (2 ≤ n), where ThreeSAT \
     requires at most three literals per clause. A dimension-5 BIT-free quantifier-free \
     projection over order, non-wrapping successor, 0 and max chains positive and negative \
@@ -5516,20 +5481,7 @@ register_result "ordered-sat-to-independent-set-qfp" where
     Cslib.Logic.FO.Ordered.isQFProjection_satToIndependentSetInterpretation,
     Cslib.Logic.FO.Ordered.mem_IndependentSet_satToIndependentSetInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, pp. 97-98), Immerman 1999 (ch0_1_2.pdf, Section 2.3, Example 2.19, pp. 41-42), and \
-    Immerman-Landau 1995 (mult.pdf, Section 3, Definitions 3.3, 3.6 and Proposition 3.7, pp. \
-    8-11): faithful. All 5 theorems in Ordered/Problems/IndependentSetReduction.lean cleanly \
-    formalize (and strengthen to BIT-free <=_qfp) the anchor-vertex \
-    SAT-to-IndependentSet/Clique/VertexCover reductions, emitting simple irreflexive symmetric \
-    graphs on all inputs. Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "A dimension-4 BIT-free quantifier-free projection maps any canonically ordered \
     FO.cnf structure on Fin n (2 ≤ n) to an FO.sizedGraph structure partitioned into n clause \
     cliques plus one top clique with a distinguished anchor vertex and target size n + 1; \
@@ -5634,16 +5586,7 @@ register_result "ordered-eso-qfp-grounding" where
     Cslib.Logic.ESO.Sentence.satisfiable_tupleStructure_groundQFInterpretation_iff,
     Cslib.Logic.ESO.Sentence.mem_SAT_groundQFInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch7.pdf, Section 7.3, Theorem 7.16 proof, pp. 150-151) and Immerman-Landau 1995 (mult.pdf, \
-    Section 3, Definitions 3.3 and 3.6, pp. 8-10): faithful. All 4 theorems in \
-    SecondOrder/Ordered/Grounding.lean cleanly compile arbitrary relational ESO sentences over \
-    L.sum ESO.orderLanguage into certified BIT-free quantifier-free projections to Ordered.SAT. \
-    Pinned source: Immerman 1999 ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, \
-    printed pp. 143-156, SHA-256 7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "For any relational language L and existential second-order sentence Φ over \
     L.sum ESO.orderLanguage, groundQFInterpretation compiles Φ uniformly into a positive-dimension \
     FullTupleInterpretation L FO.cnf certified by IsQFProjection (BIT-free, over qfNumericLanguage \
@@ -5671,21 +5614,7 @@ register_result "immerman-sat-np-complete" where
     Cslib.Logic.FO.Ordered.cnf_polyTimeReducible_orderedSAT,
     Cslib.Logic.FO.Ordered.orderedSAT_polyTimeReducible_cnf
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch0_1_2.pdf Ex. 2.18 p. 40; ch7.pdf Thm. 7.8 p. 146 and Thm. 7.16 pp. 150-151) and \
-    Immerman-Landau 1995 (mult.pdf Sec. 3 Defs. 3.3 and 3.6, pp. 8-10): faithful. All 8 theorems \
-    in Fagin/Ordered/Completeness.lean faithfully formalize (and strengthen from <=_fo to BIT-free \
-    <=_qfp) the NP-completeness of Ordered.SAT, matching Immerman's <A, P, N> CNF encoding and \
-    including exact machine-level NPComplete and bidirectional PolyTimeReducible bridges. Note \
-    that Fagin1974 was not retrieved directly (paywalled), while Immerman 1999 Theorem 7.8 covers \
-    Fagin's theorem. Pinned source: Immerman 1999 ch7.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered finite relational structures Fin n (2 ≤ n) over a \
     finite relational vocabulary v, with source-only encodings at encStructure. Combining the \
     ordered Fagin tableau sentence on a polynomial power structure with BIT-free quantifier-free \
@@ -5732,22 +5661,7 @@ register_result "ordered-np-complete-problems" where
     Cslib.Logic.FO.Ordered.vertexCover_polyTimeReducible_orderedVertexCover,
     Cslib.Logic.FO.Ordered.orderedVertexCover_polyTimeReducible_vertexCover
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, Main Theorem and reductions, pp. 94-98), Immerman 1999 (ch0_1_2.pdf Ex. 2.19 p. 41; \
-    ch7.pdf Thm. 7.16 and Props. 7.17-7.18, pp. 150-153), and Immerman-Landau 1995 (mult.pdf, Sec. \
-    3 Defs. 3.3, 3.6 and Prop. 3.7, pp. 8-11): faithful. All 24 theorems in \
-    Fagin/Ordered/Completeness.lean cleanly establish BIT-free <=_qfp-completeness for ordered NP, \
-    machine-level NPComplete encStructure, and bidirectional PolyTimeReducible bridges to \
-    Complexity.* for all six canonical problems. Note that GareyJohnson1979 was not retrieved \
-    directly (paywalled). Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, \
-    printed pp. 143-156, SHA-256 7cd62b24789f); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Composing ≤_qfp-hardness of Ordered.SAT with the BIT-free quantifier-free gadget \
     projections and downward NP closure under Ordered.Reduces characterizes native NP membership \
     at encStructure by QFProjectionReduces, ProjectionReduces, and Ordered.Reduces to each of \
@@ -15381,21 +15295,16 @@ register_result "goldreich-ip-cook-reduction" where
       locator := "Chapter 9 (printed p. 445, PDF p. 63)" }
   ]
   theorems := [Cslib.Complexity.PolyTimeTuringReducible.mem_IP]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Goldreich2007DraftR5 (r5.pdf, Chapter 9 Exercise 9.2 second part, PDF p. 63 / printed p. 445): \
-    faithful. Opened PolyTimeTuringReducible.mem_IP and IP/PSPACE definitions; all 6 points match \
-    and strictly drop the redundant complement-membership hypothesis via IP = PSPACE and P^PSPACE \
-    subset PSPACE, with completeness 2/3 and soundness 1/3 (equivalent to perfect completeness) \
-    disclosed in scope. Pinned source: Goldreich2007DraftR5 April 2007 draft r5.pdf via Wayback \
-    Machine snapshot 20251216033259 \
-    (https://web.archive.org/web/20251216033259if_/https://www.wisdom.weizmann.ac.il/~oded/CC/\
-    r5.pdf, 124 pp., SHA-256 67616fb473bfdbf3)."
-  scope := "Adaptive polynomial-time Turing reductions to a bitstring language in IP. \
-    The complement-membership hypothesis in the exercise is redundant. Lean uses \
+  review := .recorded
+  reviewNote := "Reset from prior source check (commit f8f729208858, #23185; Goldreich2007DraftR5 \
+    Chapter 9 Exercise 9.2(2), printed p. 445 / PDF p. 63) after updating PolyTimeTuringReducible \
+    to quantify over all admissible oracles agreeing on Set.range encB. On encBits this coincides \
+    with PWithOracle via polyTimeTuringReducible_bits_iff_mem_PWithOracle (pending fresh review)."
+  scope := "Adaptive polynomial-time Turing reductions (via admissible oracles, equivalent to \
+    PWithOracle on encBits) to a bitstring language in IP. The complement-membership hypothesis \
+    in the exercise is redundant because IP = PSPACE and P^PSPACE subset PSPACE. Lean uses \
     completeness 2/3 and soundness 1/3, equivalent to the perfectly complete class. \
-    Outside check: PR #6158, review 5939165280."
+    Prior outside check: PR #6158, review 5939165280."
 
 register_result "goldreich-gap-linear-equations-np-hard" where
   title := "Approximating the maximum satisfied fraction of binary linear equations is NP-hard"

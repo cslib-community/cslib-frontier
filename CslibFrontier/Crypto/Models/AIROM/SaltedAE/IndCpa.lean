@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
+import CslibFrontier.Crypto.Models.AIROM.CylinderDist
 import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
@@ -268,10 +269,6 @@ private theorem abs_saltedAECcaRealLoop_plant_sub_blind_le
           (Finset.sum_le_sum fun r _ =>
             abs_saltedAECcaRealLoop_plant_sub_blind_le H f a k B r' _ _)) (by positivity)
 
-private theorem eval_true_eq_one_of_prob_eq_one {p : ProbComp Bool} (h : Pr[p] = 1) :
-    ProbComp.eval p true = 1 :=
-  (ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)).symm.trans (by rw [h, ENNReal.ofReal_one])
-
 private theorem blindIntCtxtRawLoop_true [Fintype N] [Nonempty N]
     (H : SaltedAEDomain Salt K N n → BitString n) (f : SaltedAEInput N n → BitString n)
     (a : Salt) (B : SaltedAEOnline Salt K N State n) :
@@ -348,58 +345,6 @@ private theorem abs_blindCcaReal_sub_nullDec_le [Fintype N] [Nonempty N]
             exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
           · simpa [hmem, htag] using of_abs (abs_blindCcaReal_sub_nullDec_le H f a B r' log _)
 
-private theorem abs_cylinderAcc_blindEnc_used_le [Fintype N] [DecidableEq N]
-    (J : Finset (SaltedAEInput N n)) (z : SaltedAEInput N n → BitString n)
-    (p : ProbOracleComp (fun _ : SaltedAEInput N n => BitString n) Bool) (q0 : ProbComp Bool) :
-    |cylinderAcc (uniformOracle (SaltedAEInput N n) (BitString n)) J z p -
-      (1 / (2 ^ n : ℝ) ^ J.card) * Pr[q0]| ≤ 1 / (2 ^ n : ℝ) ^ J.card := by
-  have h1 : cylinderAcc (uniformOracle (SaltedAEInput N n) (BitString n)) J z p ≤
-      1 / (2 ^ n : ℝ) ^ J.card :=
-    (cylinderAcc_le_cylinder (uniformOracle (SaltedAEInput N n) (BitString n)) J z p).trans_eq (by
-      rw [uniformOracle_cylinder_toReal]
-      simp [BitString])
-  have h2 : (1 / (2 ^ n : ℝ) ^ J.card) * Pr[q0] ≤ 1 / (2 ^ n : ℝ) ^ J.card :=
-    mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _)
-  exact abs_sub_le_iff.mpr
-    ⟨by linarith [show 0 ≤ (1 / (2 ^ n : ℝ) ^ J.card) * Pr[q0] by positivity],
-     by linarith [cylinderAcc_nonneg (uniformOracle (SaltedAEInput N n) (BitString n)) J z p]⟩
-
-private theorem abs_cylinderAcc_query_unif_le [Fintype N] [DecidableEq N]
-    (e : BitString n ≃ BitString n) (J : Finset (SaltedAEInput N n))
-    (z : SaltedAEInput N n → BitString n) {x : SaltedAEInput N n} (hx : x ∉ J)
-    (p : BitString n → ProbOracleComp (fun _ : SaltedAEInput N n => BitString n) Bool)
-    (q : BitString n → ProbComp Bool) {B : ℝ}
-    (h : ∀ u, |cylinderAcc (uniformOracle (SaltedAEInput N n) (BitString n)) (insert x J)
-        (Function.update z x u) (p u) - (1 / (2 ^ n : ℝ) ^ (J.card + 1)) * Pr[q (e u)]| ≤
-        B / (2 ^ n : ℝ) ^ (J.card + 1)) :
-    |cylinderAcc (uniformOracle (SaltedAEInput N n) (BitString n)) J z
-        (ProbOracleComp.query x >>= p) -
-      (1 / (2 ^ n : ℝ) ^ J.card) * Pr[($ᵗ BitString n) >>= q]| ≤ B / (2 ^ n : ℝ) ^ J.card := by
-  have hcard : (Fintype.card (BitString n) : ℝ) = (2 ^ n : ℝ) := by simp [BitString]
-  change |cylinderAcc _ J z (OracleComp.query (Sum.inr x) >>= p) - _| ≤ _
-  rw [cylinderAcc_split_coord _ z hx, ProbComp.probability_bind, ProbComp.eval_uniform,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard,
-    ← Equiv.sum_comp e (fun c => Pr[q c]), Finset.sum_div, Finset.mul_sum,
-    show ∑ u, (1 / (2 ^ n : ℝ) ^ J.card) * (Pr[q (e u)] / (2 ^ n : ℝ)) =
-      ∑ u, (1 / (2 ^ n : ℝ) ^ (J.card + 1)) * Pr[q (e u)] from
-      Finset.sum_congr rfl fun u _ => by
-        rw [pow_succ, one_div, one_div, div_eq_mul_inv, mul_inv]
-        ring, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans
-    ((Finset.sum_le_card_nsmul Finset.univ _ _ fun u _ => h u).trans_eq ?_)
-  rw [Finset.card_univ, nsmul_eq_mul, hcard, pow_succ]
-  field_simp [(by positivity : (0 : ℝ) < (2 ^ n : ℝ)).ne']
-
-private theorem abs_cylinderAcc_pure_bool [Fintype N] [DecidableEq N]
-    (J : Finset (SaltedAEInput N n)) (z : SaltedAEInput N n → BitString n) (b : Bool) :
-    |cylinderAcc (uniformOracle (SaltedAEInput N n) (BitString n)) J z (pure b) -
-      (1 / (2 ^ n : ℝ) ^ J.card) * Pr[pure b]| = 0 := by
-  cases b <;> simp only [cylinderAcc_pure_false, cylinderAcc_pure_true,
-    uniformOracle_cylinder_toReal, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat, one_div, ProbComp.eval_pure, PMF.pure_apply,
-    Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, ENNReal.toReal_one, mul_zero,
-    mul_one, sub_self, abs_zero]
-
 private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype N] [Nonempty N] [DecidableEq N]
     (H : SaltedAEDomain Salt K N n → BitString n) (a : Salt) (B : SaltedAEOnline Salt K N State n) :
     ∀ (r : ℕ) (used : Finset N) (st : Option (State × SaltedAEReply N n))
@@ -414,58 +359,40 @@ private theorem abs_cylinderAcc_blindNullDec_sub_ideal_le [Fintype N] [Nonempty 
     refine (abs_cylinderAcc_sample_sub_le _ J z _ _ _ fun resp => ?_).trans (by positivity)
     cases resp with
     | inl _ => simp [cylinderAcc_pure_false]
-    | inr b => simpa [run_pure] using (abs_cylinderAcc_pure_bool J z b).le
+    | inr b =>
+      simpa only [run_pure, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+        (abs_cylinderAcc_pure_bool J z b).le
   | r' + 1, used, st, J, z, hinv => by
+    have hcardR : (Fintype.card (BitString n) : ℝ) = (2 ^ n : ℝ) := by simp [BitString]
     rw [blindCcaNullDecLoop, saltedAECcaIdealLoop, run_bind]
     refine abs_cylinderAcc_sample_sub_le _ J z _ _ _ fun resp => ?_
     cases resp with
-    | inr b => simpa [run_pure] using (abs_cylinderAcc_pure_bool J z b).trans_le (by positivity)
+    | inr b =>
+      simpa only [run_pure, hcardR] using (abs_cylinderAcc_pure_bool J z b).trans_le (by positivity)
     | inl qry => cases qry with
       | dec _ _ =>
         exact (abs_cylinderAcc_blindNullDec_sub_ideal_le H a B r' used _ J z hinv).trans
           (by gcongr <;> exact Nat.le_succ r')
       | enc m st' =>
-        let B0 : ℝ := (((used.card + 1) * r' + r'.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ)
-        rw [cylinderAcc_sample_unif_eq, run_bind, run_sample, ProbComp.probability_bind,
-          ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-          div_eq_inv_mul (∑ _, _), mul_left_comm (1 / (2 ^ n : ℝ) ^ J.card),
-          Finset.mul_sum (s := Finset.univ)
-            (a := 1 / (2 ^ n : ℝ) ^ J.card), ← mul_sub, abs_mul, abs_of_nonneg (by positivity),
-          ← Finset.sum_sub_distrib]
-        have hite : ∑ r : N, ((if r ∈ used then (1 : ℝ) else B0) / (2 ^ n : ℝ) ^ J.card) ≤
-            (used.card : ℝ) / (2 ^ n : ℝ) ^ J.card +
-              (Fintype.card N : ℝ) * (B0 / (2 ^ n : ℝ) ^ J.card) := by
-          rw [← Finset.sum_div, Fintype.sum_ite_mem_const, mul_one, add_div, mul_div_assoc]
-          gcongr
-          exact sub_le_self _ (Nat.cast_nonneg (α := ℝ) used.card)
-        refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans <|
-          (Finset.sum_le_sum fun r _ => ?_).trans hite) (by positivity)).trans_eq ?_
-        · by_cases hr : r ∈ used
-          · rw [ite_eq_left hr]
-            apply abs_cylinderAcc_blindEnc_used_le
-          · rw [ite_eq_right hr, run_bind, run_sample]
-            have h1J : Sum.inl r ∉ J := fun h => hr (by simpa using hinv _ h)
-            refine abs_cylinderAcc_query_unif_le (.addLeft m) J z h1J _ _ (B := B0) fun pad => ?_
-            have h2J : Sum.inr (r, m + pad) ∉ insert (.inl r) J := fun h =>
-              (Finset.mem_insert.mp h).elim (by simp) fun hm => hr (by simpa using hinv _ hm)
-            rw [← Finset.card_insert_of_notMem h1J, run_bind, run_sample]
-            refine abs_cylinderAcc_query_unif_le (.refl _) _ _ h2J _ _ (B := B0) fun t => ?_
-            simpa [Finset.card_insert_of_notMem h1J, Finset.card_insert_of_notMem h2J,
-              Finset.card_insert_of_notMem hr, B0, div_div, mul_comm (Fintype.card N : ℝ)] using
-              abs_cylinderAcc_blindNullDec_sub_ideal_le H a B r' (insert r used)
-                (some (st', .inl ⟨r, m + pad, t⟩))
-                (insert (.inr (r, m + pad)) (insert (.inl r) J))
-                (Function.update (Function.update z (.inl r) pad) (.inr (r, m + pad)) t)
-                fun x hx => (Finset.mem_insert.mp hx).elim (fun h => by simp [h]) fun hx1 =>
-                  (Finset.mem_insert.mp hx1).elim (fun h => by simp [h]) fun h =>
-                    Finset.mem_insert_of_mem (hinv _ h)
-        · have hchoose : used.card + ((used.card + 1) * r' + r'.choose 2) =
-              used.card * (r' + 1) + (r' + 1).choose 2 := by
-            nlinarith [Nat.choose_succ_succ r' 1, Nat.choose_one_right r']
-          dsimp only [B0]
-          simp only [← hchoose, Nat.cast_add, Nat.cast_mul]
-          field_simp [Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := N)),
-            pow_ne_zero n (two_ne_zero : (2 : ℝ) ≠ 0)]
+        rw [run_bind, run_sample, ← hcardR]
+        refine abs_cylinderAcc_unifSample_collision_le J z used r' _ _ fun r hr => ?_
+        rw [run_bind, run_sample]
+        have h1J : Sum.inl r ∉ J := fun h => hr (by simpa using hinv _ h)
+        refine abs_cylinderAcc_query_unif_le (.addLeft m) J z h1J _ _ fun pad => ?_
+        have h2J : Sum.inr (r, m + pad) ∉ insert (.inl r) J := fun h =>
+          (Finset.mem_insert.mp h).elim (by simp) fun hm => hr (by simpa using hinv _ hm)
+        rw [← Finset.card_insert_of_notMem h1J, run_bind, run_sample]
+        refine abs_cylinderAcc_query_unif_le (.refl _) _ _ h2J _ _ fun t => ?_
+        simpa only [hcardR, Equiv.coe_addLeft, Function.comp_apply, Equiv.coe_refl, id_eq,
+          Finset.card_insert_of_notMem h1J, Finset.card_insert_of_notMem h2J,
+          Finset.card_insert_of_notMem hr, div_div, mul_comm (Fintype.card N : ℝ)] using
+          abs_cylinderAcc_blindNullDec_sub_ideal_le H a B r' (insert r used)
+            (some (st', .inl ⟨r, m + pad, t⟩))
+            (insert (.inr (r, m + pad)) (insert (.inl r) J))
+            (Function.update (Function.update z (.inl r) pad) (.inr (r, m + pad)) t)
+            fun x hx => (Finset.mem_insert.mp hx).elim (fun h => by simp [h]) fun hx1 =>
+              (Finset.mem_insert.mp hx1).elim (fun h => by simp [h]) fun h =>
+                Finset.mem_insert_of_mem (hinv _ h)
 
 private theorem blindIndCpa_avg_le [Fintype N] [Nonempty N] [DecidableEq N]
     (H : SaltedAEDomain Salt K N n → BitString n) (a : Salt)
@@ -497,17 +424,9 @@ private theorem blindCcaRealLoop_embed_eq [Fintype N] [Nonempty N]
     refine congrArg (fun ν : PMF Bool => (ν true).toReal)
       (Probability.PMF.bind_congr_on_support _ _ _ fun resp hsup => ?_)
     have of_prob_eq {p1 p2 : ProbComp Bool} (h : Pr[p1] = Pr[p2]) :
-        ProbComp.eval p1 = ProbComp.eval p2 := by
-      have ht : ProbComp.eval p1 true = ProbComp.eval p2 true :=
+        ProbComp.eval p1 = ProbComp.eval p2 :=
+      Probability.PMF.ext_bool <|
         (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h
-      have hf : ProbComp.eval p1 false = ProbComp.eval p2 false := by
-        have h1 := (ProbComp.eval p1).tsum_coe
-        have h2 := (ProbComp.eval p2).tsum_coe
-        rw [tsum_bool] at h1 h2
-        exact (ENNReal.add_left_inj (PMF.apply_ne_top (ProbComp.eval p1) true)).mp
-          (ht ▸ h1.trans h2.symm)
-      ext b
-      cases b <;> assumption
     cases resp with
     | inr _ => simp
     | inl qry => cases qry with
@@ -523,56 +442,6 @@ private theorem blindCcaRealLoop_embed_eq [Fintype N] [Nonempty N]
           PMF.mem_support_bind_iff] at hsup
         obtain ⟨r0, _, hr0⟩ := hsup
         cases r0 <;> simp [ProbComp.eval_pure] at hr0
-
-private theorem bfrom_saltedAECca_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype K] [Nonempty K] [DecidableEq K] [Fintype N] [Nonempty N] [DecidableEq N]
-    [Fintype (SaltedAEDomain Salt K N n → BitString n)]
-    {P q : ℕ} (O : BitFixingOracle (SaltedAEDomain Salt K N n) (BitString n) P)
-    (B : SaltedAEOnline Salt K N State n) :
-    (Game.advantage (bfromGame O (saltedAECcaRealExp q) B)
-      (bfromGame O (saltedAECcaIdealExp q) B) : ℝ) =
-      |(Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal *
-          (Pr[(saltedAECcaRealLoop a k B q [] none).run fun x => pure (H x)] -
-            Pr[(saltedAECcaIdealLoop a B q none).run fun x => pure (H x)])| := by
-  have hK : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    bfromGame, bfromGame, evalAgainstOracle, evalAgainstOracle,
-    Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
-  have hr : ∑ H, (O.toPMF H).toReal * Pr[(saltedAECcaRealExp q B).run fun x => pure (H x)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedAECcaRealLoop a k B q [] none).run fun x => pure (H x)] := by
-    simp_rw [saltedAECcaRealExp, run_bind, run_sample, ProbComp.probability_bind,
-      ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul,
-      Finset.mul_sum]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
-      (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
-  have hi : ∑ H, (O.toPMF H).toReal * Pr[(saltedAECcaIdealExp q B).run fun x => pure (H x)] =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-        ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedAECcaIdealLoop a B q none).run fun x => pure (H x)] := by
-    have h1 : ∑ H, (O.toPMF H).toReal * Pr[(saltedAECcaIdealExp q B).run fun x => pure (H x)] =
-        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
-          Pr[(saltedAECcaIdealLoop a B q none).run fun x => pure (H x)] := by
-      simp_rw [saltedAECcaIdealExp, run_bind, run_sample, ProbComp.probability_bind,
-        ProbComp.eval_uniform, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-        div_eq_inv_mul, Finset.mul_sum]
-      rw [Finset.sum_comm]
-      exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
-    rw [h1]
-    congr 1
-    refine Finset.sum_congr rfl fun a _ => ?_
-    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hK.ne']
-  rw [hr, hi, ← mul_sub, ← Finset.sum_sub_distrib]
-  congr 2
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [← mul_sub, ← Finset.sum_sub_distrib]
-  congr 1
-  refine Finset.sum_congr rfl fun _ _ => ?_
-  rw [← Finset.sum_sub_distrib]
-  exact Finset.sum_congr rfl fun _ _ => (mul_sub _ _ _).symm
 
 end BlindCca
 
@@ -598,7 +467,7 @@ public theorem bfrom_saltedAE_indCpa_le {Salt K N State : Type} {n P q T : ℕ}
   have hBe : ∀ c, (Be c).IsQueryBounded T := isQueryBounded_embedSaltedAECpaOnline hB
   change (Game.advantage (bfromGame O (saltedAECcaRealExp q) Be)
     (bfromGame O (saltedAECcaIdealExp q) Be) : ℝ) ≤ _
-  rw [bfrom_saltedAECca_eq_avg O Be]
+  rw [bfromGame, bfromGame, saltedAECcaRealExp, saltedAECcaIdealExp, bfrom_salted_adv_eq_avg O]
   exact bfrom_slice_avg_le O
     (fun a k H => Pr[(saltedAECcaRealLoop a k Be q [] none).run fun x => pure (H x)])
     (fun a H f => Pr[(blindCcaNullDecLoop H a Be q none).run fun x => pure (f x)])
@@ -649,7 +518,7 @@ public theorem bfrom_saltedAE_indCca_le {Salt K N State : Type} {n P q T : ℕ}
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
         (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
   let : Fintype (SaltedAEDomain Salt K N n → BitString n) := Pi.instFintype
-  rw [bfrom_saltedAECca_eq_avg O B]
+  rw [bfromGame, bfromGame, saltedAECcaRealExp, saltedAECcaIdealExp, bfrom_salted_adv_eq_avg O]
   refine (bfrom_slice_avg_le O
     (fun a k H => Pr[(saltedAECcaRealLoop a k B q [] none).run fun x => pure (H x)])
     (fun a H f => Pr[blindCcaRealLoop H f a B q [] none])

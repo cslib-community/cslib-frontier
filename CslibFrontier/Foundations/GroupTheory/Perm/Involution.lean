@@ -12,7 +12,6 @@ public import Mathlib.GroupTheory.Perm.Cycle.Type
 public import Mathlib.Data.Nat.Factorial.DoubleFactorial
 import CslibFrontier.Foundations.Data.Finset.Involution
 import Mathlib.GroupTheory.Perm.Centralizer
-import Mathlib.GroupTheory.Perm.ConjAct
 
 /-!
 # Products of two involutions, and counts of involutions
@@ -47,7 +46,7 @@ public section
 
 namespace Cslib.ForMathlib.Equiv.Perm
 
-open _root_.Equiv _root_.Equiv.Perm Finset
+open _root_.Equiv _root_.Equiv.Perm _root_.Finset
 open scoped Nat
 
 variable {α : Type*}

@@ -13,9 +13,8 @@ public import CslibFrontier.Foundations.Probability.IndependentSumNorm -- shake:
 
 import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.ShiftBounds
-import CslibFrontier.Tactic.RealLog
+import CslibFrontier.Foundations.Probability.Gaussian.WeightMoments
 import Mathlib.Analysis.Calculus.SmoothSeries
-import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Probability.ProbabilityMassFunction.Integrals
 
 /-!
@@ -70,6 +69,7 @@ public section
 noncomputable section
 
 open Module MeasureTheory ProbabilityTheory ZLattice
+open Cslib.ForMathlib.ProbabilityTheory
 open scoped ENNReal RealInnerProductSpace
 
 namespace Cslib.ForMathlib.ZLattice
@@ -77,31 +77,6 @@ namespace Cslib.ForMathlib.ZLattice
 section PointwiseDomination
 
 variable {E : Type*} [NormedAddCommGroup E]
-
-private theorem gaussianWeight_mul_exp_three_quarters (s : ℝ) (x : E) :
-    Real.exp (3 * Real.pi / 4 * (‖x‖ / s) ^ 2) * gaussianWeight s x =
-      gaussianWeight (2 * s) x := by
-  real_log [gaussianWeight]
-
-private theorem norm_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
-    ‖x‖ * gaussianWeight s x ≤ s * gaussianWeight (2 * s) x := by
-  rw [← gaussianWeight_mul_exp_three_quarters s x, ← mul_assoc]
-  set r := ‖x‖ / s
-  have hexp : r ≤ Real.exp (3 * Real.pi / 4 * r ^ 2) := by
-    nlinarith [Real.pi_gt_three, sq_nonneg r, sq_nonneg (r - 1 / 2),
-      Real.add_one_le_exp (3 * Real.pi / 4 * r ^ 2)]
-  exact mul_le_mul_of_nonneg_right ((div_le_iff₀' hs).mp hexp) (gaussianWeight_pos s x).le
-
-private theorem norm_sq_mul_gaussianWeight_le (s : ℝ) (hs : 0 < s) (x : E) :
-    ‖x‖ ^ 2 * gaussianWeight s x ≤ s ^ 2 * gaussianWeight (2 * s) x := by
-  rw [← gaussianWeight_mul_exp_three_quarters s x, ← mul_assoc]
-  set r := ‖x‖ / s
-  have hexp : r ^ 2 ≤ Real.exp (3 * Real.pi / 4 * r ^ 2) := by
-    nlinarith [Real.pi_gt_three, sq_nonneg r, Real.add_one_le_exp (3 * Real.pi / 4 * r ^ 2)]
-  have hexp' : ‖x‖ ^ 2 / s ^ 2 ≤ Real.exp (3 * Real.pi / 4 * r ^ 2) := by
-    rwa [← div_pow]
-  exact mul_le_mul_of_nonneg_right ((div_le_iff₀' (sq_pos_of_pos hs)).mp hexp')
-    (gaussianWeight_pos s x).le
 
 private theorem gaussianWeight_sub_smul_le [NormedSpace ℝ E]
     (s : ℝ) (hs : 0 < s) (x u : E) {t : ℝ} (ht : |t| ≤ 1) :

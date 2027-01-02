@@ -28,8 +28,7 @@ simulator per-call query bound (`simPrefixFreeMD_queryBounded`).
   `P`-call**, ignoring private uniform draws).
 * **Citation status (unregistered step):** `[CoronDodisMalinaudPuniya2005]` is cited as background
   from Crossref/OpenAlex bibliographic metadata only; the primary PDF was not inspected locally, so
-  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted
-  (tracking issue `#5293`).
+  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted.
 
 ## Main definitions
 
@@ -63,14 +62,6 @@ and iterate the compression oracle from `iv`. -/
 @[expose] def prefixFreeMDConstruction {M H B : Type} (iv : H) (pf : M → List B) :
     IndiffConstruction M H (H × B) H :=
   fun m => mdIter iv (pf m)
-
-/-- State of the tree-tracking simulator `simPrefixFreeMD`: recorded compression table `table`
-and partial path map `tree` assigning block sequences to reachable non-leaf chaining values. -/
-structure MDIndiffSimState (H B : Type) where
-  /-- Recorded compression input-output pairs. -/
-  table : List ((H × B) × H)
-  /-- Path label for each non-leaf node reachable from `iv`. -/
-  tree : H → Option (List B)
 
 /-- Explicit tree-tracking simulator (`noncomputable`, with no computational runtime bound) for
 prefix-free Merkle–Damgård: on a fresh compression query `(h, b)`, if `h` lies in the tree with

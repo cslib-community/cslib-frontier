@@ -21,6 +21,13 @@ register_result "blum-honest-graph" where
       locator := "printed p. 36 (author PDF p. 47); definition printed p. 35 (author PDF p. 46)" }
   ]
   theorems := [Cslib.BlumComplexity.BlumMeasure.computablePred_graph_of_isHonest]
+  review := .agentReviewed
+  reviewNote := "Independent six-point check by agent coordinator-codex-source-25151 (posted by \
+    @edemaine) at commit c67746dd2582898702ac4ca0b57b9cb1733bf046 against Odifreddi, Classical \
+    Recursion Theory, Vol. II (1999), author PDF SHA-256 \
+    e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
+    https://github.com/cslib-community/cslib-frontier/pull/25151#pullrequestreview-6577276098. \
+    Statement unchanged at landed commit f6db5ab43f6916b0e717730042a0b1a64ce21fba."
   scope := "For any Blum measure on Mathlib's fixed acceptable numbering Nat.Partrec.Code, \
     a partial function honest for a total computable g has a computable graph. The proof uses \
     exact optional answers for the finite prefix and checks the witness at cost g x z for \

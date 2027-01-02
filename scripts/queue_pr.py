@@ -20,9 +20,12 @@ high-fan-in `CslibFrontier/` hub modules (`>= 500` transitive importers), it com
 the PR rebuilds with the union of those the entries ahead already rebuild. It refuses when more
 than `HUB_PACING_DEPTH` entries are ahead and the PR adds at least 500 modules to that union, unless
 `--allow-hub` is passed; `--hold-hubs` refuses whenever entries are ahead. Otherwise it prints an
-advisory rebuild notice after enqueueing. It then enqueues with `expectedHeadOid` = SHA, so a push
-after the approval can never be queued in its place. Every run prints the queue depth ahead of the
-PR and a rough time to land.
+advisory rebuild notice after enqueueing. It then enqueues with `expectedHeadOid` = SHA, so a push after the approval can never be queued in
+its place; when GitHub rejects GraphQL `enqueuePullRequest` for a `main`-based PR in a native
+GitHub stack, it falls back to `PUT /repos/{owner}/{name}/pulls/{number}/merge-async` with
+`sha` = SHA and `merge_action=merge_queue` (refusing non-`main` bases and `--jump`). When the PR is
+already queued or enqueueing succeeds, it prints the queue depth ahead of the PR and a rough time
+to land (never after a refusal or failed enqueue).
 Whenever it sleeps or replays a non-empty queue prefix, it snapshots the PR discussion beforehand
 and rereads it on the mutation side just before enqueueing. A changed body, comment, submitted
 review or inline thread stops the enqueue so the reviewer can reread and rerun. Check events and
@@ -95,6 +98,7 @@ running, 2 on a `gh` error. Requires an authenticated `gh` with write access to 
 from __future__ import annotations
 
 import argparse
+import bisect
 from collections.abc import Callable
 import contextlib
 import datetime
@@ -209,10 +213,152 @@ mutation($id: ID!, $sha: GitObjectID!) {
   }
 }"""
 ENQUEUE_JUMP = ENQUEUE.replace("expectedHeadOid: $sha", "expectedHeadOid: $sha, jump: true")
+STACKED_ENQUEUE_RE = re.compile(
+    r"part of a stack.*asynchronous merge rest api|asynchronous merge rest api.*part of a stack",
+    re.IGNORECASE,
+)
+ASYNC_MERGE_POLL_ATTEMPTS = 5
+ASYNC_MERGE_POLL_SECONDS = 2.0
 
 
 class GhError(Exception):
     pass
+
+
+def gh_rest_json(method: str, endpoint: str, **fields: str) -> dict:
+    command = [
+        "gh", "api", "--method", method, endpoint,
+        "-H", "Accept: application/vnd.github+json",
+    ]
+    for key, value in fields.items():
+        command += ["-f", f"{key}={value}"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GhError(result.stderr.strip() or result.stdout.strip())
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as error:
+        raise GhError("GitHub returned invalid JSON") from error
+    if not isinstance(data, dict):
+        raise GhError("GitHub returned no REST response object")
+    return data
+
+
+def _valid_queue_position(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def _extract_async_queue_entry(resp: dict) -> dict:
+    details = resp.get("details") if isinstance(resp.get("details"), dict) else {}
+    pos = _valid_queue_position(details.get("position"))
+    if pos is None:
+        pos = _valid_queue_position(resp.get("position"))
+    entry: dict[str, object] = {"state": "QUEUED", "via": "merge-async"}
+    if pos is not None:
+        entry["position"] = pos
+    return entry
+
+
+def _extract_refreshed_queue_entry(refreshed: object, sha: str) -> dict | None:
+    """Confirm a refreshed GraphQL PR payload is OPEN at exact `sha` with a valid queue position."""
+    if not isinstance(refreshed, dict):
+        return None
+    if refreshed.get("state") != "OPEN" or refreshed.get("headRefOid") != sha:
+        return None
+    mq_entry = refreshed.get("mergeQueueEntry")
+    if not isinstance(mq_entry, dict):
+        return None
+    pos = _valid_queue_position(mq_entry.get("position"))
+    if pos is None:
+        return None
+    return {
+        "position": pos,
+        "state": mq_entry.get("state") or "QUEUED",
+        "via": "merge-async",
+    }
+
+
+def enqueue_stacked_async(
+    owner: str,
+    name: str,
+    number: int,
+    sha: str,
+    *,
+    base_ref: str,
+    jump: bool = False,
+) -> dict:
+    """Enqueue a base-`main` PR that belongs to a native GitHub stack via `PUT .../merge-async`.
+
+    Refuses `--jump` (unsupported by `merge-async`) and non-`main` bases (where `merge-async`
+    would also enqueue downstack PRs), pins `sha` and `merge_action=merge_queue` (never passing
+    direct-merge fields), and fails closed on `merged`, `failed`, or unconfirmed `pending`.
+    """
+    if jump:
+        raise GhError(
+            f"#{number} is part of a stack and `--jump` is not supported via the asynchronous "
+            "merge REST API; detach the PR from its stack or wait for the freeze to end."
+        )
+    if base_ref != "main":
+        raise GhError(
+            f"#{number} targets `{base_ref}`, not `main`; refusing the asynchronous merge REST "
+            "API because it enqueues downstack pull requests together. Detach the PR from its "
+            "GitHub stack, retarget it to `main` with `Depends-on:`, and rerun."
+        )
+    endpoint = f"repos/{owner}/{name}/pulls/{number}/merge-async"
+    resp = gh_rest_json("PUT", endpoint, sha=sha, merge_action="merge_queue")
+
+    def interpret(payload: dict, *, allow_statusless_uuid: bool = False) -> tuple[str, dict | None, str]:
+        status = str(payload.get("status") or "").strip().lower()
+        details = payload.get("details") if isinstance(payload.get("details"), dict) else {}
+        uuid = str(details.get("uuid") or payload.get("uuid") or "").strip()
+        msg = str(details.get("message") or payload.get("message") or "").strip()
+        if status == "merged" or payload.get("merged") is True:
+            raise GhError(
+                f"#{number} returned status `merged` from merge-async instead of `enqueued`; "
+                "direct merge bypasses the merge queue."
+            )
+        if status == "enqueued":
+            return "enqueued", _extract_async_queue_entry(payload), uuid
+        if status == "pending" or (allow_statusless_uuid and not status and uuid):
+            return "pending", None, uuid
+        raise GhError(
+            f"#{number} merge-async returned status `{status or 'unknown'}`"
+            + (f": {msg}" if msg else "")
+        )
+
+    state, entry, uuid = interpret(resp, allow_statusless_uuid=True)
+    if state == "pending" and uuid:
+        poll_path = f"{endpoint}/{quote(uuid, safe='')}"
+        for _ in range(ASYNC_MERGE_POLL_ATTEMPTS):
+            time.sleep(ASYNC_MERGE_POLL_SECONDS)
+            poll_resp = gh_rest_json("GET", poll_path)
+            state, entry, _ = interpret(poll_resp, allow_statusless_uuid=False)
+            if state == "enqueued":
+                break
+    if state == "enqueued" and entry is not None:
+        if "position" not in entry:
+            try:
+                confirmed = _extract_refreshed_queue_entry(fetch_pr(owner, name, number), sha)
+                if confirmed is not None:
+                    entry["position"] = confirmed["position"]
+            except GhError:
+                pass
+        return entry
+    if state == "pending":
+        try:
+            confirmed = _extract_refreshed_queue_entry(fetch_pr(owner, name, number), sha)
+            if confirmed is not None:
+                return confirmed
+        except GhError:
+            pass
+        raise GhError(
+            f"#{number} asynchronous merge-queue request is still pending"
+            + (f" (uuid={uuid})" if uuid else "")
+            + "; recheck queue status before assuming it landed."
+        )
+    raise GhError(f"#{number} merge-async did not confirm a queue entry")
 
 
 def gh_graphql(query: str, **variables: str | int) -> dict:
@@ -622,6 +768,19 @@ _EMPHASIS_STAR = re.compile(r"\*+")
 _EMPHASIS_UNDER = re.compile(r"_+")
 _EMPHASIS_UNDER_OPEN_LEFT = frozenset(" \t\r\n([{\"'“‘")
 _EMPHASIS_UNDER_CLOSE_RIGHT = frozenset(" \t\r\n)]}\"'”’.,:;!?—–-")
+_EXCERPT_LIMIT = 100
+_HOLD_EXCERPT_LIMIT = 140
+_HOLD_EXCERPT_LEAD = 48
+_HOLD_EXCERPT_SCAN = 256
+_SENTENCE_BREAK = re.compile(r"[.!?]+[\"')\]”’]*\s+")
+_CLAUSE_BREAK = re.compile(
+    r"(?:;\s+|\s+(?:—|–|--)\s+|,\s+(?=(?:but|however|though|although|yet)\b))",
+    re.IGNORECASE,
+)
+_SENTENCE_ABBREVS = frozenset({
+    "e.g", "i.e", "vs", "cf", "etc", "sec", "thm", "lem", "prop", "cor", "def", "ref", "fig", "eq",
+})
+_SpanSeg = tuple[int, int, int, int, bool]
 LEGACY_HOLD_PATTERNS = (
     # Uppercase HOLD marker (excluding HOLD-RELEASED), e.g. malformed `HOLD owner=...` or `HOLD: ...`.
     re.compile(r"\bHOLD\b(?!-RELEASED\b)"),
@@ -870,8 +1029,19 @@ def _releases(owner: str, by: str, author: str) -> bool:
     return gh_records.releases(owner, by, author)
 
 
-def _strip_inline_code(line: str) -> str:
-    """Replace balanced CommonMark inline backtick code spans in `line` in linear time.
+def _map_span(segs: list[_SpanSeg], start: int, end: int) -> tuple[int, int]:
+    """Map non-empty cleaned slice `[start, end)` back to `[orig_start, orig_end)` via `segs`."""
+    starts = [seg[0] for seg in segs]
+    first = segs[bisect.bisect_right(starts, start) - 1]
+    last = segs[bisect.bisect_right(starts, max(start, end - 1)) - 1]
+    orig_start = first[2] + (start - first[0]) if first[4] else first[2]
+    orig_end = last[2] + (end - last[0]) if last[4] else last[3]
+    return orig_start, orig_end
+
+
+def _strip_inline_code_mapped(line: str) -> tuple[str, list[_SpanSeg]]:
+    """Replace balanced CommonMark inline backtick code spans in `line` in linear time, returning
+    `(cleaned, segments)` so matches in `cleaned` map back to exact spans in `line`.
 
     Target-like spans (`ci-checks`, `#123`, `PR #123`, `@handle`, `CI`) are unwrapped with
     surrounding spaces (`" <target> "`) so `Wait for \\`ci-checks\\`` stays detectable without fusing
@@ -892,10 +1062,12 @@ def _strip_inline_code(line: str) -> str:
         runs.append((pos, width))
         i = end
     if not runs:
-        return line
+        return line, [(0, n, 0, n, True)] if n else []
     out: list[str] = []
+    segs: list[_SpanSeg] = []
     cursors: dict[int, int] = {}
     text_pos = 0
+    c_pos = 0
     run_idx = 0
     while run_idx < len(runs):
         start, width = runs[run_idx]
@@ -907,45 +1079,79 @@ def _strip_inline_code(line: str) -> str:
         if cur < len(positions):
             close_idx = positions[cur]
             close_pos, _ = runs[close_idx]
-            out.append(line[text_pos:start])
+            if start > text_pos:
+                chunk = line[text_pos:start]
+                out.append(chunk)
+                segs.append((c_pos, c_pos + len(chunk), text_pos, start, True))
+                c_pos += len(chunk)
             inner = line[start + width:close_pos].strip()
-            out.append(f" {inner} " if _INLINE_HOLD_TARGET.fullmatch(inner) else " \x00 ")
+            rep = f" {inner} " if _INLINE_HOLD_TARGET.fullmatch(inner) else " \x00 "
+            out.append(rep)
+            segs.append((c_pos, c_pos + len(rep), start, close_pos + width, False))
+            c_pos += len(rep)
             text_pos = close_pos + width
             run_idx = close_idx + 1
         else:
             run_idx += 1
-    out.append(line[text_pos:])
-    return "".join(out)
+    if text_pos < n:
+        chunk = line[text_pos:]
+        out.append(chunk)
+        segs.append((c_pos, c_pos + len(chunk), text_pos, n, True))
+    return "".join(out), segs
 
 
-def _strip_emphasis(line: str) -> str:
-    """Strip Markdown `*`/`_` emphasis markers around words in linear time without touching
-    intraword underscores (e.g. `@user_name`) or whitespace-isolated operators."""
-    def strip_stars(text: str) -> str:
-        end = len(text)
+def _strip_regex_mapped(
+    text: str,
+    pattern: re.Pattern[str],
+    should_strip: Callable[[str, int, int], bool],
+) -> tuple[str, list[_SpanSeg]]:
+    out: list[str] = []
+    segs: list[_SpanSeg] = []
+    prev = 0
+    c_pos = 0
+    for match in pattern.finditer(text):
+        s, e = match.start(), match.end()
+        if not should_strip(text, s, e):
+            continue
+        if s > prev:
+            chunk = text[prev:s]
+            out.append(chunk)
+            segs.append((c_pos, c_pos + len(chunk), prev, s, True))
+            c_pos += len(chunk)
+        prev = e
+    if prev == 0:
+        return text, [(0, len(text), 0, len(text), True)] if text else []
+    if prev < len(text):
+        chunk = text[prev:]
+        out.append(chunk)
+        segs.append((c_pos, c_pos + len(chunk), prev, len(text), True))
+    return "".join(out), segs
 
-        def repl(match: re.Match[str]) -> str:
-            s, e = match.start(), match.end()
-            left = s > 0 and not text[s - 1].isspace()
-            right = e < end and not text[e].isspace()
-            return "" if (left or right) else match.group(0)
 
-        return _EMPHASIS_STAR.sub(repl, text)
+def _strip_stars_mapped(text: str) -> tuple[str, list[_SpanSeg]]:
+    if "*" not in text:
+        return text, [(0, len(text), 0, len(text), True)] if text else []
+    end = len(text)
 
-    def strip_unders(text: str) -> str:
-        end = len(text)
+    def should_strip(src: str, s: int, e: int) -> bool:
+        return (s > 0 and not src[s - 1].isspace()) or (e < end and not src[e].isspace())
 
-        def repl(match: re.Match[str]) -> str:
-            s, e = match.start(), match.end()
-            opening = ((s == 0 or text[s - 1] in _EMPHASIS_UNDER_OPEN_LEFT)
-                       and e < end and not text[e].isspace())
-            closing = (s > 0 and not text[s - 1].isspace()
-                       and (e == end or text[e] in _EMPHASIS_UNDER_CLOSE_RIGHT))
-            return "" if (opening or closing) else match.group(0)
+    return _strip_regex_mapped(text, _EMPHASIS_STAR, should_strip)
 
-        return _EMPHASIS_UNDER.sub(repl, text)
 
-    return strip_unders(strip_stars(line))
+def _strip_unders_mapped(text: str) -> tuple[str, list[_SpanSeg]]:
+    if "_" not in text:
+        return text, [(0, len(text), 0, len(text), True)] if text else []
+    end = len(text)
+
+    def should_strip(src: str, s: int, e: int) -> bool:
+        opening = ((s == 0 or src[s - 1] in _EMPHASIS_UNDER_OPEN_LEFT)
+                   and e < end and not src[e].isspace())
+        closing = (s > 0 and not src[s - 1].isspace()
+                   and (e == end or src[e] in _EMPHASIS_UNDER_CLOSE_RIGHT))
+        return opening or closing
+
+    return _strip_regex_mapped(text, _EMPHASIS_UNDER, should_strip)
 
 
 def _is_negated_hold_match(text: str, start: int) -> bool:
@@ -957,29 +1163,208 @@ def _is_negated_hold_match(text: str, start: int) -> bool:
     return _NEGATED_HOLD_PREFIX.search(text[clause_start:start]) is not None
 
 
-def _is_free_text_hold(line: str, *, strip_verdict_prefix: bool = False) -> bool:
-    """Whether an unfenced non-record `line` expresses an explicit free-text hold or merge wait."""
+def _free_text_hold_span(
+    line: str, *, strip_verdict_prefix: bool = False,
+) -> tuple[int, int] | None:
+    """Exact `(start, end)` span in `line` of the earliest non-negated free-text hold directive,
+    or `None` when `line` expresses no hold."""
+    verdict_offset = 0
     candidate = line
     if strip_verdict_prefix:
-        trimmed = candidate.lstrip()
+        lead = len(line) - len(line.lstrip())
+        trimmed = line[lead:]
         if verdict := VERDICT_LINE.match(trimmed):
+            verdict_offset = lead + verdict.end()
             candidate = trimmed[verdict.end():]
-    cleaned = _strip_inline_code(candidate)
+    no_code, code_segs = _strip_inline_code_mapped(candidate)
+    if not no_code.strip(" \t\x00"):
+        return None
+    bullet_offset = 0
+    if bullet := _LIST_BULLET_PREFIX.match(no_code):
+        bullet_offset = bullet.end()
+        no_bullet = no_code[bullet_offset:]
+    else:
+        no_bullet = no_code
+    no_stars, star_segs = _strip_stars_mapped(no_bullet)
+    cleaned, under_segs = _strip_unders_mapped(no_stars)
     if not cleaned.strip(" \t\x00"):
-        return False
-    cleaned = _LIST_BULLET_PREFIX.sub("", cleaned, count=1)
-    cleaned = _strip_emphasis(cleaned)
-    if not cleaned.strip(" \t\x00"):
-        return False
-    return any(
-        not _is_negated_hold_match(cleaned, match.start())
-        for pattern in LEGACY_HOLD_PATTERNS
-        for match in pattern.finditer(cleaned)
-    )
+        return None
+    best: tuple[int, int] | None = None
+    for pattern in LEGACY_HOLD_PATTERNS:
+        if best is not None and best[0] == 0:
+            found = pattern.match(cleaned)
+            matches = (found,) if found is not None else ()
+        else:
+            matches = pattern.finditer(cleaned)
+        for match in matches:
+            if best is not None and match.start() > best[0]:
+                break
+            if not _is_negated_hold_match(cleaned, match.start()):
+                if best is None or match.start() < best[0] or match.end() > best[1]:
+                    best = (match.start(), match.end())
+                break
+    if best is None:
+        return None
+    s, e = _map_span(under_segs, best[0], best[1])
+    s, e = _map_span(star_segs, s, e)
+    s, e = s + bullet_offset, e + bullet_offset
+    s, e = _map_span(code_segs, s, e)
+    s, e = s + verdict_offset, e + verdict_offset
+    while s < e and line[s].isspace():
+        s += 1
+    while e > s and line[e - 1].isspace():
+        e -= 1
+    for _ in range(3):
+        if s > 0 and line[s - 1] in "*_":
+            s -= 1
+        else:
+            break
+    for _ in range(3):
+        if e < len(line) and line[e] in "*_":
+            e += 1
+        else:
+            break
+    return s, e
+
+
+def _is_free_text_hold(line: str, *, strip_verdict_prefix: bool = False) -> bool:
+    """Whether an unfenced non-record `line` expresses an explicit free-text hold or merge wait."""
+    return _free_text_hold_span(line, strip_verdict_prefix=strip_verdict_prefix) is not None
 
 
 def _excerpt(line: str) -> str:
-    return line if len(line) <= 100 else line[:97] + "..."
+    return line if len(line) <= _EXCERPT_LIMIT else line[:_EXCERPT_LIMIT - 3] + "..."
+
+
+def _is_sentence_break(text: str, match: re.Match[str]) -> bool:
+    punct_start = match.start()
+    if text[punct_start] != ".":
+        return True
+    word_start = punct_start
+    while word_start > 0 and (text[word_start - 1].isalpha() or text[word_start - 1] == "."):
+        word_start -= 1
+    return text[word_start:punct_start].lower() not in _SENTENCE_ABBREVS
+
+
+def _format_excerpt_slice(line: str, start: int, end: int) -> str:
+    while start < end and line[start].isspace():
+        start += 1
+    while end > start and line[end - 1].isspace():
+        end -= 1
+    snippet = line[start:end]
+    prefix = "..." if start > 0 else ""
+    if end < len(line):
+        suffix = " ..." if snippet.endswith(".") else "..."
+    else:
+        suffix = ""
+    return f"{prefix}{snippet}{suffix}"
+
+
+def _free_text_hold_excerpt(
+    line: str,
+    span: tuple[int, int] | None,
+    *,
+    limit: int = _HOLD_EXCERPT_LIMIT,
+) -> str:
+    """Preview for a free-text hold advisory on `line`, centered on the triggering sentence or
+    surrounding condition in bounded time while keeping short lines unchanged."""
+    if len(line) <= _EXCERPT_LIMIT or span is None:
+        return _excerpt(line)
+    match_start, match_end = span
+    n = len(line)
+    lo = max(0, match_start - _HOLD_EXCERPT_SCAN)
+    hi = min(n, match_end + _HOLD_EXCERPT_SCAN)
+
+    sent_start: int | None = 0 if lo == 0 else None
+    for m in _SENTENCE_BREAK.finditer(line, lo, match_start):
+        if _is_sentence_break(line, m):
+            sent_start = m.end()
+
+    sent_end: int | None = n if hi == n else None
+    for m in _SENTENCE_BREAK.finditer(line, match_end, hi):
+        if _is_sentence_break(line, m):
+            sent_end = m.start() + len(m.group(0).rstrip())
+            break
+
+    if sent_start is not None and sent_end is not None:
+        candidate = _format_excerpt_slice(line, sent_start, sent_end)
+        if len(candidate) <= limit:
+            return candidate
+
+    clause_start: int | None = sent_start
+    search_left = sent_start if sent_start is not None else lo
+    for m in _CLAUSE_BREAK.finditer(line, search_left, match_start):
+        clause_start = m.end()
+
+    if clause_start is not None and sent_end is not None:
+        candidate = _format_excerpt_slice(line, clause_start, sent_end)
+        if len(candidate) <= limit:
+            return candidate
+
+    clause_end: int | None = sent_end
+    search_right = sent_end if sent_end is not None else hi
+    for m in _CLAUSE_BREAK.finditer(line, match_end, search_right):
+        clause_end = m.start()
+        break
+
+    if clause_start is not None and clause_end is not None:
+        candidate = _format_excerpt_slice(line, clause_start, clause_end)
+        if len(candidate) <= limit:
+            return candidate
+
+    bound_lo = clause_start if clause_start is not None else 0
+    bound_hi = sent_end if sent_end is not None else n
+    match_len = match_end - match_start
+    inner = limit - 7
+    if match_len >= inner:
+        win_start = match_start
+        max_len = limit - (3 if win_start > 0 else 0)
+        if bound_hi - win_start <= max_len and bound_hi == n:
+            win_end = bound_hi
+        else:
+            win_end = min(bound_hi, win_start + max_len - 4)
+    else:
+        lead_budget = min(_HOLD_EXCERPT_LEAD, (inner - match_len) // 2)
+        win_start = max(bound_lo, match_start - lead_budget)
+        if win_start > bound_lo and win_start < match_start and not line[win_start - 1].isspace():
+            word_start = win_start
+            while (word_start > bound_lo and win_start - word_start <= 16
+                   and not line[word_start - 1].isspace()):
+                word_start -= 1
+            if (win_start - word_start <= 16
+                    and match_end - word_start <= inner):
+                win_start = word_start
+            else:
+                for idx in range(win_start, match_start):
+                    if line[idx].isspace():
+                        win_start = idx + 1
+                        break
+        while win_start < match_start and line[win_start].isspace():
+            win_start += 1
+        # If the left crop landed immediately after a negation prefix (e.g. `no need to ` before
+        # an earlier mention), pull `win_start` back to include it so the preview does not invert
+        # the meaning of the preceding text.
+        if win_start > bound_lo:
+            neg_lo = max(bound_lo, win_start - 32)
+            if neg := _NEGATED_HOLD_PREFIX.search(line[neg_lo:win_start]):
+                neg_start = neg_lo + neg.start()
+                while neg_start < win_start and line[neg_start] in " \t,(":
+                    neg_start += 1
+                if match_end - neg_start <= inner:
+                    win_start = neg_start
+        avail = limit - (3 if win_start > 0 else 0)
+        if bound_hi - win_start <= avail - (4 if bound_hi < n else 0):
+            win_end = bound_hi
+        else:
+            win_end = win_start + avail - 4
+            if win_end < bound_hi and win_end > match_end and not line[win_end].isspace():
+                ws_limit = max(match_end, win_end - 24)
+                for idx in range(win_end - 1, ws_limit - 1, -1):
+                    if line[idx].isspace():
+                        win_end = idx
+                        break
+
+    return _format_excerpt_slice(line, win_start, win_end)
 
 
 def _verdict(post: ReviewPost) -> tuple[str, str, str | None] | None:
@@ -1079,7 +1464,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
         unfenced = _unfenced_lines(post.body)
         has_verdict = _verdict(post) is not None
         saw_non_empty = False
-        free_text = []
+        free_text: list[tuple[str, tuple[int, int]]] = []
         for number, raw in enumerate(unfenced):
             stripped = raw.strip()
             is_verdict_line = False
@@ -1093,8 +1478,12 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                 continue
             record = _record(raw)
             if record is None:
-                if _is_free_text_hold(raw, strip_verdict_prefix=is_verdict_line):
-                    free_text.append(stripped)
+                hold_span = _free_text_hold_span(raw, strip_verdict_prefix=is_verdict_line)
+                if hold_span is not None:
+                    lead = len(raw) - len(raw.lstrip())
+                    adj_start = max(0, min(len(stripped), hold_span[0] - lead))
+                    adj_end = max(adj_start, min(len(stripped), hold_span[1] - lead))
+                    free_text.append((stripped, (adj_start, adj_end)))
                 continue
             kind, match = record
             if not post.writer:
@@ -1127,7 +1516,8 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     claim_releases.append(((index, number), gh_records.clean_id(match[2])))
         start = posts[newest_approval].posted if newest_approval is not None else since
         if free_text and post.posted >= start:
-            advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
+            line_text, line_span = free_text[0]
+            advisories.append(f"{post.url}: {_free_text_hold_excerpt(line_text, line_span)}")
 
     source_passes = [(sp, rev) for sp, dec, _, rev in source_records if dec == "PASS"]
     for src_post, dec, _, src_by in source_records:
@@ -2123,12 +2513,12 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
             time.sleep(delay)
-        if (estimate := queue_estimate(pr, args.pr)) is not None:
-            print(estimate)
         if status == "queued":
             entry = pr["mergeQueueEntry"]
             print(f"#{args.pr} is already queued at {args.sha[:12]} "
                   f"(position {entry['position']}, {entry['state'].lower()}).")
+            if (estimate := queue_estimate(pr, args.pr)) is not None:
+                print(estimate)
             if args.jump and entry["position"] != 1:
                 print("--jump does not move an entry that is already queued; remove it from the "
                       "queue and rerun to enqueue it at the front.")
@@ -2218,8 +2608,18 @@ def main(argv: list[str] | None = None) -> int:
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1
-        entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
-                            sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        try:
+            entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
+                                sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        except GhError as error:
+            if STACKED_ENQUEUE_RE.search(str(error)):
+                entry = enqueue_stacked_async(
+                    owner, name, args.pr, args.sha,
+                    base_ref=str(pr.get("baseRefName") or ""),
+                    jump=args.jump,
+                )
+            else:
+                raise
     except GhError as error:
         print(f"queue_pr: {error}", file=sys.stderr)
         return 2
@@ -2227,7 +2627,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"queue_pr: GitHub returned no queue entry for #{args.pr}; check its state",
               file=sys.stderr)
         return 2
-    print(f"#{args.pr} queued at {args.sha[:12]} (position {entry['position']}).")
+    via_note = " via asynchronous merge REST API" if entry.get("via") == "merge-async" else ""
+    pos = _valid_queue_position(entry.get("position"))
+    if pos is not None:
+        print(f"#{args.pr} queued at {args.sha[:12]} (position {pos}){via_note}.")
+        pr["mergeQueueEntry"] = entry
+    else:
+        print(f"#{args.pr} queued at {args.sha[:12]}{via_note}.")
+    if (estimate := queue_estimate(pr, args.pr)) is not None:
+        print(estimate)
     for notice in notices:
         print(notice)
     return 0

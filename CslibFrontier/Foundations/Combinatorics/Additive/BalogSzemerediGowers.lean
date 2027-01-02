@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
+public import Mathlib.Algebra.Group.Pointwise.Finset.Scalar
 public import Mathlib.Algebra.Group.Pointwise.Set.Basic
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Combinatorics.Additive.Energy
@@ -16,6 +17,7 @@ public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.ZMod.Defs
 public import Mathlib.LinearAlgebra.Span.Defs
 
+import CslibFrontier.Foundations.Combinatorics.Additive.DiffRep
 import Mathlib.Algebra.Group.Pointwise.Set.BigOperators
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
@@ -46,12 +48,15 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
   any finite subset `Γ` of an abelian group with additive energy at least `ξ |Γ|³` contains a
   subset `Γ' ⊆ Γ` of size at least `(1 / 4) ξ |Γ|` with difference-set doubling
   `|Γ' - Γ'| ≤ 16384 ξ⁻⁴ |Γ'|`.
-* **Plünnecke–Ruzsa inequality & Ruzsa covering** (`card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
-  `exists_ruzsa_covering_nsmul_sub_nsmul`): natural-valued sumset/difference-set bounds and
-  iterated-sumset covering via Mathlib's `Finset.ruzsa_covering_add`.
-* **Torsion Freiman bound over `𝔽₂`** (`card_submodule_span_le_of_doubling`): any nonempty finite
-  subset `A` of a finite `𝔽₂`-vector space with `|A + A| ≤ K |A|` generates a subspace of
-  cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
+* **Plünnecke–Ruzsa inequality & Ruzsa covering** (`one_le_of_card_add_le`,
+  `card_nsmul_sub_nsmul_le_of_card_add_le`, `card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
+  `exists_ruzsa_covering_nsmul_sub_nsmul`): doubling-constant lower bound, real- and natural-valued
+  sumset/difference-set bounds, and iterated-sumset covering via Mathlib's
+  `Finset.ruzsa_covering_add`.
+* **Characteristic-2 sumsets & torsion Freiman bound over `𝔽₂`** (`finset_sub_eq_add_zmod2`,
+  `vadd_add_vadd_zmod2`, `card_submodule_span_le_of_doubling`): generic `ZMod 2`-module sumset
+  subtraction/translation identities, and any nonempty finite subset `A` of a finite `𝔽₂`-vector
+  space with `|A + A| ≤ K |A|` generates a subspace of cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
 * **Freiman-homomorphism extraction** (`gowers_freiman_hom_explicit`, `gowers_freiman_hom`): any
   map `φ : (ℤ/2ℤ)^n → (ℤ/4ℤ)^n` whose graph has additive energy at least `ξ (2^n)³` restricts to
   an order-8 Freiman homomorphism on a subset `A ⊆ (ℤ/2ℤ)^n` of size at least
@@ -84,8 +89,12 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
 * `Cslib.test_to_additive_nat`
 * `Cslib.balog_szemeredi_gowers_explicit`
 * `Cslib.balog_szemeredi_gowers`
+* `Cslib.one_le_of_card_add_le`
+* `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`
 * `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le_nat`
 * `Cslib.exists_ruzsa_covering_nsmul_sub_nsmul`
+* `Cslib.finset_sub_eq_add_zmod2`
+* `Cslib.vadd_add_vadd_zmod2`
 * `Cslib.card_submodule_span_le_of_doubling`
 * `Cslib.gowers_freiman_hom_explicit`
 * `Cslib.gowers_freiman_hom`
@@ -246,11 +255,9 @@ theorem test_to_additive_nat {A B : Type*} [AddCommGroup A] [Fintype A] [Decidab
 
 section BSG
 
-variable {G : Type*} [AddCommGroup G] [DecidableEq G]
+open Cslib.Combinatorics.Additive
 
-/-- Number of representations `d = a - b` with `a, b ∈ Γ`. -/
-private def diffRep (Γ : Finset G) (d : G) : ℕ :=
-  ((Γ ×ˢ Γ).filter fun p ↦ p.1 - p.2 = d).card
+variable {G : Type*} [AddCommGroup G] [DecidableEq G]
 
 /-- The elements `a ∈ Γ` with `a - x ∈ Γ`; it has `diffRep Γ x` elements. -/
 private def diffSlice (Γ : Finset G) (x : G) : Finset G :=
@@ -261,20 +268,9 @@ private lemma diffSlice_subset (Γ : Finset G) (x : G) : diffSlice Γ x ⊆ Γ :
 
 private lemma diffSlice_card_eq_diffRep (Γ : Finset G) (x : G) :
     #(diffSlice Γ x) = diffRep Γ x := by
+  rw [diffRep_eq_card]
   refine card_nbij' (fun a ↦ (a, a - x)) Prod.fst ?_ ?_ ?_ ?_ <;>
     simp +contextual [Set.MapsTo, Set.LeftInvOn, diffSlice, sub_eq_iff_eq_add]
-
-private lemma diffRep_neg (Γ : Finset G) (d : G) : diffRep Γ (-d) = diffRep Γ d :=
-  card_equiv (.prodComm _ _) fun ⟨x, y⟩ ↦ by
-    simp only [mem_filter, mem_product, Equiv.prodComm_apply, Prod.swap_prod_mk,
-      and_comm, ← neg_sub x y, neg_eq_iff_eq_neg]
-
-private lemma sum_diffRep_eq_card_sq (Γ : Finset G) :
-    ∑ d ∈ Γ - Γ, diffRep Γ d = #Γ ^ 2 := by
-  rw [sq, ← card_product, ← filter_true_of_mem (s := Γ ×ˢ Γ)
-    (p := fun p : G × G ↦ p.1 - p.2 ∈ Γ - Γ) (by simp +contextual [sub_mem_sub]),
-    ← sum_card_fiberwise_eq_card_filter]
-  rfl
 
 private lemma sum_bad_pairs_eq (Γ : Finset G) (B : Finset (G × G)) (hB : B ⊆ Γ ×ˢ Γ) :
     ∑ x ∈ Γ - Γ, #((diffSlice Γ x ×ˢ diffSlice Γ x).filter (· ∈ B)) =
@@ -282,7 +278,7 @@ private lemma sum_bad_pairs_eq (Γ : Finset G) (B : Finset (G × G)) (hB : B ⊆
   simp_rw [filter_mem_eq_inter, inter_comm _ B, ← filter_mem_eq_inter, card_filter]
   rw [sum_comm]
   refine sum_congr rfl fun p hp ↦ ?_
-  rw [← card_filter]
+  rw [← card_filter, diffRep_eq_card]
   obtain ⟨hp₁, hp₂⟩ := mem_product.mp (hB hp)
   refine card_nbij' (fun x ↦ (p.1 - x, p.2 - x)) (fun q ↦ p.1 - q.1) ?_ ?_ ?_ ?_
   · simp +contextual [Set.MapsTo, diffSlice]
@@ -339,6 +335,7 @@ theorem balog_szemeredi_gowers_explicit (Γ : Finset G) {ξ : ℝ} (hξ : 0 < ξ
     exists_lt_of_sum_lt <| by
       rw [sum_add_distrib, ← mul_sum, ← mul_sum,
         show ∑ x ∈ Γ - Γ, (diffRep Γ x : ℝ) ^ 2 = addEnergy Γ Γ by
+          simp_rw [diffRep_eq_card]
           exact_mod_cast (addEnergy_eq_sum_sub_sq Γ Γ).symm,
         show ∑ x ∈ Γ - Γ, (diffRep Γ x : ℝ) = n ^ 2 by
           rw [hn_def]; exact_mod_cast sum_diffRep_eq_card_sq Γ]
@@ -386,7 +383,7 @@ theorem balog_szemeredi_gowers_explicit (Γ : Finset G) {ξ : ℝ} (hξ : 0 < ξ
       simpa [B, hΓ'_sub hu, diffSlice_subset Γ x hc] using hnc
     have hgood : ∀ c ∈ C, (ξ / 32 * n) ^ 2 ≤ (#(fiber c) : ℝ) := fun c hc ↦ by
       obtain ⟨hcU, hac, hbc⟩ := mem_filter.mp hc
-      rw [card_product, Nat.cast_mul, sq]
+      rw [card_product, ← diffRep_eq_card, ← diffRep_eq_card, Nat.cast_mul, sq]
       exact mul_le_mul (hrep ha hcU hac)
         (show ξ / 32 * n ≤ diffRep Γ (c - b) from
           (neg_sub b c ▸ diffRep_neg Γ (b - c)).symm ▸ hrep hb hcU hbc)
@@ -421,9 +418,18 @@ end BSG
 
 /-! ### Plünnecke–Ruzsa inequalities and Ruzsa covering -/
 
+/-- **Sumset doubling lower bound**: if `|S + T| ≤ K * |S|` for nonempty finite sets `S, T` in a
+right-cancellative additive type, then `1 ≤ K`. -/
+theorem one_le_of_card_add_le {G : Type*} [Add G] [IsRightCancelAdd G] [DecidableEq G]
+    {S T : Finset G} (hS : S.Nonempty) (hT : T.Nonempty) {K : ℝ}
+    (hK : ((S + T).card : ℝ) ≤ K * (S.card : ℝ)) : 1 ≤ K := by
+  have hle : (S.card : ℝ) ≤ ((S + T).card : ℝ) :=
+    Nat.cast_le.mpr (Finset.card_le_card_add_right hT)
+  nlinarith only [hle, hK, Nat.cast_pos (α := ℝ).mpr hS.card_pos]
+
 /-- **Real-valued Plünnecke–Ruzsa inequality (sumset form)**: if `|A + B| ≤ K |A|` for a nonempty
 finite subset `A` of an abelian group, then `|m • B - r • B| ≤ K ^ (m + r) * |A|`. -/
-private theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
+theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
     {A B : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + B).card : ℝ) ≤ K * (A.card : ℝ))
     (m r : ℕ) :
     ((m • B - r • B).card : ℝ) ≤ K ^ (m + r) * (A.card : ℝ) := by
@@ -460,9 +466,7 @@ theorem exists_ruzsa_covering_nsmul_sub_nsmul {G : Type*} [AddCommGroup G] [Deci
     ∃ T ⊆ m • B - r • B,
       T.card ≤ Nat.floor (K ^ (m + r + 1)) ∧ m • B - r • B ⊆ T + (B - B) := by
   have hB : B.Nonempty := Finset.card_pos.mp (hA.card_pos.trans_le hAB)
-  have hK0 : 0 ≤ K := by
-    have hpos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
-    nlinarith [Nat.cast_nonneg (α := ℝ) (A + B).card]
+  have hK0 : 0 ≤ K := zero_le_one.trans (one_le_of_card_add_le hA hB hK)
   have hbound : (((m • B - r • B) + B).card : ℝ) ≤ K ^ (m + r + 1) * (B.card : ℝ) := by
     rw [sub_add_eq_add_sub, ← succ_nsmul]
     refine (card_nsmul_sub_nsmul_le_of_card_add_le hA hK (m + 1) r).trans ?_
@@ -472,6 +476,20 @@ theorem exists_ruzsa_covering_nsmul_sub_nsmul {G : Type*} [AddCommGroup G] [Deci
   exact ⟨T, hTsub, Nat.le_floor hTcard, hTcov⟩
 
 /-! ### Foundational Torsion Freiman Bound over `𝔽₂` -/
+
+/-- Pointwise difference and sumset agree on finite subsets of any `ZMod 2`-module. -/
+theorem finset_sub_eq_add_zmod2 {G : Type*} [AddCommGroup G] [Module (ZMod 2) G]
+    [DecidableEq G] (A B : Finset G) :
+    A - B = A + B := by
+  ext x
+  simp only [Finset.mem_sub, Finset.mem_add, ZModModule.sub_eq_add]
+
+/-- Adding two equal translates cancels the shift in any `ZMod 2`-module:
+`(s +ᵥ A) + (s +ᵥ B) = A + B`. -/
+theorem vadd_add_vadd_zmod2 {G : Type*} [AddCommGroup G] [Module (ZMod 2) G]
+    [DecidableEq G] (s : G) (A B : Finset G) :
+    (s +ᵥ A) + (s +ᵥ B) = A + B := by
+  rw [vadd_add_assoc, add_vadd_comm, vadd_vadd, ZModModule.add_self, zero_vadd]
 
 /-- Every element in the `ZMod p`-submodule generated by a finite set `A` lies in `k • A` for some
 `k : ℕ`. -/

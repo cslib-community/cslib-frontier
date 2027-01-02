@@ -25,8 +25,9 @@ Every move visits a new declared vertex, so the game is finite, and the winner i
 backward induction: with the token at `v` and the vertices `vis` visited, the player to move wins
 (`Cslib.Complexity.Graph.GeographyWins`) exactly when some arc from `v` leads to an unvisited
 declared vertex `w` from which the other player, now to move, does not win. This is the existence
-of a winning strategy for the player to move. `GeneralizedGeography` is the set of graphs with a
-start vertex on which the first player wins.
+of a winning strategy for the player to move
+(`Cslib.Complexity.GeneralizedGeography.mem_iff_exists_isWinning`). `GeneralizedGeography` is the
+set of graphs with a start vertex on which the first player wins.
 
 Boundary cases: arcs to undeclared vertices are never used; the start vertex need not be declared,
 and it is never revisited; a start vertex without usable arcs is a loss for the first player.

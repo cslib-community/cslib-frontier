@@ -238,7 +238,7 @@ private structure IsValidCriticalList {m : ℕ} [NeZero m] (d : ℕ) (I : MultiS
 
 /-- Materialize a domain-product relation `R` on scope `sc` as a `MultiConstraint` with explicit
 tuple table and definitional scope equality `scope = sc`. -/
-private noncomputable def materializeConstraint (d : ℕ) (I : MultiSortedCSP) (sc : List ℕ)
+@[expose] public noncomputable def materializeConstraint (d : ℕ) (I : MultiSortedCSP) (sc : List ℕ)
     (R : Set (∀ i : Fin sc.length, I.domSet d sc[i.val])) : MultiConstraint :=
   ⟨sc, (@Finset.filter (Fin sc.length → Fin d)
     (fun t => ∃ ht : ∀ i, t i ∈ I.domSet d sc[i.val], (fun i => ⟨t i, ht i⟩) ∈ R)
@@ -246,7 +246,7 @@ private noncomputable def materializeConstraint (d : ℕ) (I : MultiSortedCSP) (
       fun t => List.ofFn fun i => (t i).val⟩
 
 /-- Exact relation, domain-product relation, and well-formedness of `materializeConstraint`. -/
-private theorem materializeConstraint_spec {d : ℕ} {I : MultiSortedCSP} {sc : List ℕ}
+public theorem materializeConstraint_spec {d : ℕ} {I : MultiSortedCSP} {sc : List ℕ}
     (R : Set (∀ i : Fin sc.length, I.domSet d sc[i.val])) :
     (∀ t : Fin sc.length → Fin d,
       t ∈ (materializeConstraint d I sc R).relSet d ↔

@@ -1,67 +1,55 @@
 /-
 Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Peter Selinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.GeneralizedGeography
-public import CslibFrontier.Computability.Complexity.Classes.Alternation.MoveBlocks
-public import CslibFrontier.Computability.Complexity.Classes.Alternation.TQBF
-import CslibFrontier.Computability.Complexity.Classes.Alternation.Savitch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Tactic.EncLen
+public import CslibFrontier.Computability.Complexity.Classes.Space.PerfectInfoGame
 import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Generalized Geography is in `PSPACE`
 
-Generalized Geography is a game of polynomially many moves, so it is in `PSPACE` by the
-characterization of `PSPACE` through games of single-bit moves
-(`Cslib.Complexity.IsGameVerifier.mem_PSPACE`). On a graph with `B` arcs, a move of Geography is a
-block of `2 * B` single-bit moves, alternately chosen by the existential and the universal player.
-The bits of the player to move in the block (`Cslib.Complexity.moverBits`:
-the moves at even positions for the first player, at odd positions for the second) name the index
-of the arc taken, as the position of their first `true` bit
-(`Cslib.Complexity.choice`), and the other player's bits in the block do not
-matter. A move naming an arc that does not leave the token for an unvisited declared vertex loses
-(`Cslib.Complexity.GeneralizedGeography.legal`).
+The game of an instance (`Cslib.Complexity.GeneralizedGeography.game`) is a game of perfect
+information whose moves are the vertices the token moves to. After the moves `h`, the vertices
+visited are `h.reverse ++ [start]` (`Cslib.Complexity.GeneralizedGeography.visited`), most recent
+first, so a move `w` visits `w :: visited`, as in the backward induction
+`Cslib.Complexity.Graph.GeographyWins`. A legal play is one whose visited vertices form a path
+along arcs without repetition and whose moves are declared vertices; the start need not be
+declared. The first player moves after an even number of moves, and the player to move at a
+finished play has lost.
 
-Each move visits a new declared vertex, so a play has at most `n` moves for `n` declared vertex
-entries, and one more block decides the loser: the winning condition
-(`Cslib.Complexity.GeneralizedGeography.verifier`) replays `n + 1` blocks
-(`Cslib.Complexity.GeneralizedGeography.step`), and the existential player wins the game of
-single-bit moves exactly when the first player wins Generalized Geography. The replay is a fold
-whose state grows by at most one vertex per block, polynomial-time in the graph and the moves.
+The first player has a winning strategy in this game exactly when the instance is in
+`GeneralizedGeography` (`Cslib.Complexity.GeneralizedGeography.mem_iff_exists_isWinning`), by
+backward induction on the unvisited declared vertices. The moves are distinct declared vertices,
+so a play has at most as many moves as there are declared vertices, the legal moves are the
+declared vertices passing a polynomial-time test, and membership in `PSPACE` is the one of games
+given by computable rules (`Cslib.Complexity.GameFamily.exists_isWinning_mem_PSPACE`).
 
 ## Main definitions
 
-* `Cslib.Complexity.GeneralizedGeography.legal`: a legal move.
-* `Cslib.Complexity.GeneralizedGeography.step`, `Cslib.Complexity.GeneralizedGeography.verifier`:
-  the replay of a play.
+* `Cslib.Complexity.GeneralizedGeography.game`: the game of an instance.
+* `Cslib.Complexity.GeneralizedGeography.legal`: the test of a move.
+* `Cslib.Complexity.GeneralizedGeography.family`: Generalized Geography as a family of games given
+  by computable rules.
 
 ## Main results
 
-* `Cslib.Complexity.GeneralizedGeography.exists_legal_iff`,
-  `Cslib.Complexity.GeneralizedGeography.forall_legal_iff`: the legal arcs are the moves of
-  Generalized Geography.
-* `Cslib.Complexity.GeneralizedGeography.alternation_foldl_step`: the game of single-bit moves is
-  Generalized Geography.
-* `Cslib.Complexity.GeneralizedGeography.isGameVerifier_verifier`: the replay is a game verifier of
-  Generalized Geography.
-* `Cslib.Complexity.GeneralizedGeography.length_encPlay_step_le`: a block adds at most one vertex
-  to a play.
-* `Cslib.Complexity.GeneralizedGeography.computableInPolyTime_verifier`: the replay is
-  polynomial-time.
+* `Cslib.Complexity.GeneralizedGeography.append_mem_tree_iff`: the legal moves.
+* `Cslib.Complexity.GeneralizedGeography.length_le`: a play has at most as many moves as there are
+  declared vertices.
+* `Cslib.Complexity.GeneralizedGeography.mem_iff_exists_isWinning`: an instance is in
+  `GeneralizedGeography` exactly when the first player has a winning strategy in its game.
 * `Cslib.Complexity.GeneralizedGeography_mem_PSPACE`: Generalized Geography is in `PSPACE`.
 
 ## References
 
 * [M. Sipser, *Introduction to the Theory of Computation*, Theorem 8.14][Sipser2013]
 * [D. Lichtenstein, M. Sipser, *GO is polynomial-space hard*][LichtensteinSipser1980]
-* [A. K. Chandra, D. C. Kozen, L. J. Stockmeyer, *Alternation*][ChandraKozenStockmeyer1981]
 -/
 
 @[expose] public section
@@ -70,287 +58,163 @@ namespace Cslib.Complexity
 
 namespace GeneralizedGeography
 
-open Turing.MultiTapeTM
+open GameTheory Turing.MultiTapeTM
 
-/-! ### Choosing an arc -/
+variable {x : GeneralizedGeographyInstance} {h : List ℕ} {a : ℕ}
 
-/-- The arc of index `i`, or `(0, 0)` past the last arc. -/
-def arc (G : Graph) (i : ℕ) : ℕ × ℕ := G.edges.getD i (0, 0)
+/-! ### The game -/
 
-/-- The arc of index `i` is a legal move with the token at `v` and the vertices `vis` visited: it
-leaves `v` for an unvisited declared vertex. -/
-def legal (G : Graph) (vis : List ℕ) (v i : ℕ) : Bool :=
-  decide (i < G.edges.length) && decide ((arc G i).1 = v) && decide ((arc G i).2 ∈ G.vertices) &&
-    !decide ((arc G i).2 ∈ vis)
+/-- The vertices visited after the moves `h`, most recent first. -/
+def visited (x : GeneralizedGeographyInstance) (h : List ℕ) : List ℕ := h.reverse ++ [x.start]
 
-private theorem arc_eq {G : Graph} {i : ℕ} (hi : i < G.edges.length) : arc G i = G.edges[i] :=
-  List.getD_eq_getElem _ _ hi
+/-- The vertex of the token after the moves `h`. -/
+def current (x : GeneralizedGeographyInstance) (h : List ℕ) : ℕ := (visited x h).headD x.start
 
-theorem legal_eq_true_iff {G : Graph} {vis : List ℕ} {v i : ℕ} :
-    legal G vis v i = true ↔ ∃ h : i < G.edges.length,
-      G.edges[i].1 = v ∧ G.edges[i].2 ∈ G.vertices ∧ G.edges[i].2 ∉ vis := by
-  simp only [legal, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true',
-    decide_eq_false_iff_not, and_assoc]
-  exact ⟨fun ⟨hi, h⟩ => ⟨hi, by simpa only [arc_eq hi] using h⟩,
-    fun ⟨hi, h⟩ => ⟨hi, by simpa only [arc_eq hi] using h⟩⟩
+theorem visited_append_singleton : visited x (h ++ [a]) = a :: visited x h := by
+  simp [visited]
 
-/-- Legal arcs are the moves of Generalized Geography. -/
-theorem exists_legal_iff {G : Graph} {vis : List ℕ} {v : ℕ} {R : ℕ → Prop} :
-    (∃ x : List Bool, x.length = G.edges.length ∧ legal G vis v (choice x) = true ∧
-        R (arc G (choice x)).2) ↔
-      ∃ w, (v, w) ∈ G.edges ∧ w ∈ G.vertices ∧ w ∉ vis ∧ R w := by
+theorem current_append_singleton : current x (h ++ [a]) = a := by
+  simp [current, visited_append_singleton]
+
+theorem head?_visited : (visited x h).head? = some (current x h) := by
+  unfold current visited
+  cases h.reverse <;> rfl
+
+/-- The moves `h` are a legal play: the visited vertices form a path along arcs, most recent
+first, without repetition, and the moves are declared vertices. -/
+def IsPlay (x : GeneralizedGeographyInstance) (h : List ℕ) : Prop :=
+  (visited x h).IsChain (fun w v => (v, w) ∈ x.graph.edges) ∧ (visited x h).Nodup ∧
+    ∀ w ∈ h, w ∈ x.graph.vertices
+
+/-- The test of a move `w` after the moves `h`: an arc leads from the token to `w`, a declared
+vertex not visited yet. -/
+def legal (x : GeneralizedGeographyInstance) (h : List ℕ) (w : ℕ) : Bool :=
+  decide ((current x h, w) ∈ x.graph.edges) && decide (w ∈ x.graph.vertices) &&
+    !decide (w ∈ visited x h)
+
+theorem legal_eq_true_iff : legal x h a = true ↔
+    (current x h, a) ∈ x.graph.edges ∧ a ∈ x.graph.vertices ∧ a ∉ visited x h := by
+  simp [legal, and_assoc]
+
+theorem isPlay_append_singleton : IsPlay x (h ++ [a]) ↔ IsPlay x h ∧ legal x h a = true := by
+  simp only [IsPlay, legal_eq_true_iff, visited_append_singleton, List.isChain_cons,
+    head?_visited, Option.mem_def, Option.some.injEq, forall_eq', List.nodup_cons,
+    List.mem_append, List.mem_singleton]
   constructor
-  · rintro ⟨x, -, hlegal, hR⟩
-    obtain ⟨hi, h₁, h₂, h₃⟩ := legal_eq_true_iff.1 hlegal
-    exact ⟨_, h₁ ▸ List.getElem_mem hi, h₂, h₃, arc_eq hi ▸ hR⟩
-  · rintro ⟨w, hvw, hw, hwvis, hR⟩
-    obtain ⟨i, hi, hiw⟩ := List.getElem_of_mem hvw
-    refine ⟨choiceBits G.edges.length i, length_choiceBits hi, ?_, ?_⟩
-    · rw [choice_choiceBits, legal_eq_true_iff]
-      exact ⟨hi, by simp [hiw, hw, hwvis]⟩
-    · rwa [choice_choiceBits, arc_eq hi, hiw]
+  · rintro ⟨⟨he, hc⟩, ⟨hn, hd⟩, hv⟩
+    exact ⟨⟨hc, hd, fun w hw => hv w (.inl hw)⟩, he, hv a (.inr rfl), hn⟩
+  · rintro ⟨⟨hc, hd, hv⟩, he, ha, hn⟩
+    exact ⟨⟨he, hc⟩, ⟨hn, hd⟩, fun w hw => hw.elim (hv w) fun e => e ▸ ha⟩
 
-/-- The second player's legal arcs are the moves of Generalized Geography. -/
-theorem forall_legal_iff {G : Graph} {vis : List ℕ} {v : ℕ} {R : ℕ → Prop} :
-    (∀ y : List Bool, y.length = G.edges.length → legal G vis v (choice y) = true →
-        R (arc G (choice y)).2) ↔
-      ∀ w, (v, w) ∈ G.edges → w ∈ G.vertices → w ∉ vis → R w := by
-  have h := not_iff_not.mpr (exists_legal_iff (G := G) (vis := vis) (v := v) (R := fun w => ¬R w))
-  simpa only [not_exists, not_and, Classical.not_not] using h
+/-- **The game of Generalized Geography**: the moves are the vertices the token moves to, the
+first player moves after an even number of moves, and the player to move at a finished play has
+lost. -/
+def game (x : GeneralizedGeographyInstance) : PerfectInfoGame ℕ where
+  tree := ⟨{h | IsPlay x h}, fun _ _ hh => (isPlay_append_singleton.1 hh).1⟩
+  nil_mem := by simp [IsPlay, visited]
+  turn h := decide (h.length % 2 = 0)
+  winner h := decide (h.length % 2 = 1)
 
-/-! ### Replaying a play -/
+theorem mem_tree : h ∈ (game x).tree ↔ IsPlay x h := Iff.rfl
 
-/-- A play: its outcome once it is over (`some true` when the first player has won), whether the
-first player is to move, the visited vertices and the vertex of the token. -/
-structure Play where
-  /-- The outcome once the play is over (`some true` when the first player has won). -/
-  outcome : Option Bool
-  /-- Whether the first player is to move. -/
-  first : Bool
-  /-- The visited vertices. -/
-  visited : List ℕ
-  /-- The vertex of the token. -/
-  current : ℕ
-  deriving DecidableEq
+/-- **The legal moves**: those passing the test. -/
+theorem append_mem_tree_iff (hh : h ∈ (game x).tree) :
+    h ++ [a] ∈ (game x).tree ↔ legal x h a = true := by
+  rw [mem_tree, isPlay_append_singleton]
+  exact and_iff_right hh
 
-/-- The play after a move by the bits `bits` of the player to move: the token moves along the arc
-they name if it is legal, and otherwise the player to move loses. -/
-def next (G : Graph) (first : Bool) (vis : List ℕ) (v : ℕ) (bits : List Bool) : Play :=
-  if legal G vis v (choice bits) then
-    ⟨none, !first, (arc G (choice bits)).2 :: vis, (arc G (choice bits)).2⟩
-  else ⟨some !first, first, vis, v⟩
+/-- **A play has at most as many moves as there are declared vertices**, since its moves are
+distinct declared vertices. -/
+theorem length_le (hh : h ∈ (game x).tree) : h.length ≤ x.graph.vertices.length := by
+  have hd : h.Nodup := List.nodup_reverse.1 (List.nodup_append.1 hh.2.1).1
+  rw [← List.toFinset_card_of_nodup hd]
+  exact (Finset.card_le_card fun w hw => List.mem_toFinset.2 (hh.2.2 w (List.mem_toFinset.1 hw))
+    ).trans (List.toFinset_card_le _)
 
-/-- **One block of single-bit moves**: a play that is over stays over, and otherwise the player to
-move moves by its bits in the block. -/
-def step (G : Graph) (B : ℕ) (st : Play) (block : List Bool) : Play :=
-  if st.outcome.isSome then st
-  else next G st.first st.visited st.current (moverBits B st.first block)
+/-! ### The game is Generalized Geography -/
 
-/-- A play that is over stays over. -/
-private theorem foldl_step_some (G : Graph) (B : ℕ) (b : Bool) (first : Bool) (vis : List ℕ)
-    (v : ℕ) :
-    ∀ bs : List (List Bool),
-      bs.foldl (step G B) ⟨some b, first, vis, v⟩ = ⟨some b, first, vis, v⟩
-  | [] => rfl
-  | _ :: bs => by
-    rw [List.foldl_cons, step, ite_eq_left (show (some b).isSome = true from rfl)]
-    exact foldl_step_some G B b first vis v bs
+/-- **Backward induction is Generalized Geography**: from a play with fewer than `k` unvisited
+declared vertices, the player to move can force a win within `k` moves exactly when that player
+wins Generalized Geography. -/
+theorem canWin_turn_iff : ∀ k h, h ∈ (game x).tree →
+    (x.graph.vertices.toFinset \ (visited x h).toFinset).card < k →
+    ((game x).CanWin ((game x).turn h) k h ↔ x.graph.GeographyWins (visited x h) (current x h))
+  | 0, _, _, hk => absurd hk (Nat.not_lt_zero _)
+  | k + 1, h, hh, hk => by
+    have hrec (a : ℕ) (ha : legal x h a = true) : (game x).CanWin ((game x).turn h) k (h ++ [a]) ↔
+        ¬x.graph.GeographyWins (a :: visited x h) a := by
+      obtain ⟨-, hv, hn⟩ := legal_eq_true_iff.1 ha
+      have hturn : (game x).turn (h ++ [a]) = !(game x).turn h := by
+        simp only [game, List.length_append, List.length_singleton]
+        rcases Nat.mod_two_eq_zero_or_one h.length with e | e <;> simp [Nat.add_mod, e]
+      have := Graph.card_sdiff_cons_lt hv hn
+      have ih := canWin_turn_iff k (h ++ [a]) ((append_mem_tree_iff hh).2 ha)
+        (by rw [visited_append_singleton]; omega)
+      rw [visited_append_singleton, current_append_singleton, hturn] at ih
+      rw [← ih, PerfectInfoGame.not_canWin_iff, Bool.not_not]
+    have hwin : (game x).winner h ≠ (game x).turn h := by
+      simp only [game]
+      rcases Nat.mod_two_eq_zero_or_one h.length with e | e <;> simp [e]
+    simp only [PerfectInfoGame.CanWin, ↓reduceIte]
+    rw [Graph.geographyWins_iff]
+    constructor
+    · rintro ⟨h1, h2⟩
+      obtain ⟨a, ha, hw⟩ := h2 fun ho => hwin (h1 ho)
+      have hl := (append_mem_tree_iff hh).1 ha
+      obtain ⟨he, hv, hn⟩ := legal_eq_true_iff.1 hl
+      exact ⟨a, he, hv, hn, (hrec a hl).1 hw⟩
+    · rintro ⟨a, he, hv, hn, hw⟩
+      have hl : legal x h a = true := legal_eq_true_iff.2 ⟨he, hv, hn⟩
+      have hno : ¬(game x).IsOver h := fun ho => ho a ((append_mem_tree_iff hh).2 hl)
+      exact ⟨fun ho => absurd ho hno, fun _ => ⟨a, (append_mem_tree_iff hh).2 hl, (hrec a hl).2 hw⟩⟩
 
-/-- **The game of single-bit moves is Generalized Geography**: from a play in progress with fewer
-than `r` unvisited declared vertices, the existential player wins the game of `r` blocks of
-`2 * B` single-bit moves, `B` the number of arcs, exactly when the first player wins Generalized
-Geography from the position (if the first player is to move) or loses it (if the second player is
-to move). -/
-theorem alternation_foldl_step (G : Graph) :
-    ∀ (r : ℕ) (first : Bool) (vis : List ℕ) (v : ℕ),
-      (G.vertices.toFinset \ vis.toFinset).card < r →
-      (Alternation true (List.replicate (2 * G.edges.length * r) 1) (fun z =>
-          ((blocks G.edges.length r z).foldl (step G G.edges.length)
-            ⟨none, first, vis, v⟩).outcome.getD false = true) ↔
-        (first = true ↔ G.GeographyWins vis v))
-  | 0, _, _, _, h => absurd h (Nat.not_lt_zero _)
-  | r + 1, first, vis, v, hr => by
-    set B := G.edges.length
-    let wins (first : Bool) (bits rest : List Bool) : Prop :=
-      ((blocks B r rest).foldl (step G B) (next G first vis v bits)).outcome.getD false = true
-    have hP (z : List Bool) :
-        ((blocks B (r + 1) z).foldl (step G B) ⟨none, first, vis, v⟩).outcome.getD false = true ↔
-          wins first (moverBits B first z) (z.drop (2 * B)) := by
-      rw [blocks_succ, List.foldl_cons, step, ite_eq_right (by simp), moverBits_take]
-    have hstep (bits : List Bool) :
-        Alternation true (List.replicate (2 * B * r) 1) (wins first bits) ↔
-          if legal G vis v (choice bits) = true then
-            ((!first) = true ↔ G.GeographyWins ((arc G (choice bits)).2 :: vis)
-              (arc G (choice bits)).2)
-          else (!first) = true := by
-      by_cases hl : legal G vis v (choice bits) = true
-      · obtain ⟨hi, -, h₂, h₃⟩ := legal_eq_true_iff.1 hl
-        have hlt := Graph.card_sdiff_cons_lt (arc_eq hi ▸ h₂) (arc_eq hi ▸ h₃)
-        simp only [wins, next, ite_eq_left hl]
-        exact alternation_foldl_step G r _ _ _ (by omega)
-      · simp only [wins, next, ite_eq_right hl, foldl_step_some, Option.getD_some,
-          alternation_const]
-    rw [show 2 * B * (r + 1) = 2 * B + 2 * B * r by ring, List.replicate_add,
-      alternation_congr hP]
-    cases first
-    · simp only [alternation_moverBits_false (F := wins false), hstep, Bool.not_false, true_iff,
-        ite_true_right, Bool.false_eq_true, false_iff]
-      exact (forall_legal_iff (R := fun w => G.GeographyWins (w :: vis) w)).trans
-        Graph.not_geographyWins_iff.symm
-    · simp only [alternation_moverBits_true (F := wins true), hstep, Bool.not_true,
-        Bool.false_eq_true, false_iff, ite_false_right, true_iff]
-      exact (exists_legal_iff (R := fun w => ¬G.GeographyWins (w :: vis) w)).trans
-        Graph.geographyWins_iff.symm
-
-/-! ### The game verifier -/
-
-/-- **The winning condition of Generalized Geography as a game of single-bit moves**: on a graph
-with `B` arcs and `n` declared vertex entries, replay `n + 1` blocks of `2 * B` single-bit moves
-from the start vertex, the first player to move; the existential player wins when the first player
-does. -/
-def verifier (x : GeneralizedGeographyInstance × List Bool) : Bool :=
-  ((blocks x.1.graph.edges.length (x.1.graph.vertices.length + 1) x.2).foldl
-    (step x.1.graph x.1.graph.edges.length) ⟨none, true, [x.1.start], x.1.start⟩).outcome.getD false
-
-/-- The arcs and the declared vertex entries of a graph are no more than the length of the encoded
-instance. -/
-private theorem length_le_length_encode (x : GeneralizedGeographyInstance) :
-    x.graph.edges.length ≤ (encGeneralizedGeography x).length ∧
-      x.graph.vertices.length ≤ (encGeneralizedGeography x).length := by
-  have h₁ := length_le_length_encList (encProd encNat encNat) x.graph.edges
-  have h₂ := length_le_length_encList encNat x.graph.vertices
-  rw [encGeneralizedGeography_apply]
-  enc_len [encGraph_apply]
-
-/-- **The replay is a game verifier of Generalized Geography**, with `2 * (n + 1) ^ 2` single-bit
-moves on instances of encoded length `n`. -/
-theorem isGameVerifier_verifier :
-    IsGameVerifier encGeneralizedGeography ((Polynomial.X + 1) ^ 2) verifier
-      GeneralizedGeography := by
-  rintro ⟨G, s⟩
-  obtain ⟨hB, hV⟩ := length_le_length_encode ⟨G, s⟩
-  have hle : 2 * G.edges.length * (G.vertices.length + 1) ≤
-      2 * ((Polynomial.X + 1) ^ 2 : Polynomial ℕ).eval (encGeneralizedGeography ⟨G, s⟩).length := by
-    simp only [Polynomial.eval_pow, Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
-    nlinarith
-  have hcount : (G.vertices.toFinset \ [s].toFinset).card < G.vertices.length + 1 :=
+/-- **Generalized Geography is the existence of a winning strategy**: an instance is in
+`GeneralizedGeography` exactly when the first player has a winning strategy in its game. -/
+theorem mem_iff_exists_isWinning (x : GeneralizedGeographyInstance) :
+    x ∈ GeneralizedGeography ↔ ∃ σ : (game x).Strategy true, σ.IsWinning := by
+  rw [(game x).exists_isWinning_iff_canWin (n := x.graph.vertices.length + 1) fun h hh =>
+    (length_le hh).trans (Nat.le_succ _)]
+  have hk : (x.graph.vertices.toFinset \ (visited x []).toFinset).card <
+      x.graph.vertices.length + 1 :=
     Nat.lt_succ_of_le ((Finset.card_le_card Finset.sdiff_subset).trans (List.toFinset_card_le _))
-  rw [mem_GeneralizedGeography, ← Nat.add_sub_cancel' hle, List.replicate_add,
-    alternation_append_iff fun z => by rw [sum_replicate_one, verifier, verifier, blocks_take]]
-  exact ((alternation_foldl_step G _ true [s] s hcount).trans (by simp)).symm
+  exact (canWin_turn_iff _ [] (game x).nil_mem hk).symm
 
-/-! ### Polynomial time -/
+/-! ### Membership in `PSPACE` -/
 
-section PolyTime
-
-open ComputableInPolyTime
-
-/-- Plays encoded as framed tuples `(outcome, (first, (visited, current)))`: the outcome as a
-silent option (`encSilentOption encBool`), the player to move (`encBool`), the visited vertices in
-binary (`encList encNat`), and the vertex of the token in binary (`encNat`). -/
-enc_structure encPlay : Play where
-  outcome : (encSilentOption encBool), first : encBool, visited : (encList encNat),
-  current : encNat
-
-variable {γ : Type} {encIn : γ ↪ List Bool}
-
-/-- A move is polynomial-time. -/
-private theorem computableInPolyTime_next :
-    ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool =>
-        next p.1.1 p.1.2.first p.1.2.visited p.1.2.current p.2)
-      (encProd (encProd encGraph encPlay) (encList encBool)) encPlay := by
-  have _ : ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool => arc p.1.1 (choice p.2))
-      (encProd (encProd encGraph encPlay) (encList encBool)) (encProd encNat encNat) := by
-    polytime [arc, choice]
-  have hlegal : ComputableInPolyTime
-      (fun p : (Graph × Play) × List Bool =>
-        legal p.1.1 p.1.2.visited p.1.2.current (choice p.2))
-      (encProd (encProd encGraph encPlay) (encList encBool)) encBool := by
-    polytime [legal, choice]
-  unfold next
-  exact ite' hlegal (by polytime) (by polytime)
-
-/-- A target of an arc is no longer in binary than the encoded graph. -/
-private theorem length_encNat_le_of_mem {G : Graph} {e : ℕ × ℕ} (he : e ∈ G.edges) :
-    (encNat e.2).length ≤ (encGraph G).length := by
-  have h₁ := sum_length_le_length_encList (encProd encNat encNat) G.edges
-  have h₂ := List.le_sum_of_mem (List.mem_map_of_mem (f := fun a =>
-    (encProd encNat encNat a).length) he)
-  have h₃ := length_le_encProd_right encNat encNat e
-  enc_len [encGraph_apply] at h₁ h₂ h₃ ⊢
-
-/-- **A block adds at most one vertex to a play.** -/
-theorem length_encPlay_step_le (G : Graph) (B : ℕ) (st : Play) (block : List Bool) :
-    (encPlay (step G B st block)).length ≤ (encPlay st).length + 5 * (encGraph G).length + 4 := by
-  obtain ⟨o, first, vis, v⟩ := st
-  cases o with
-  | some _ =>
-    simp only [step, Option.isSome_some, ↓reduceIte]
-    omega
-  | none =>
-    simp only [step, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, next]
-    split_ifs with hl
-    · obtain ⟨hi, -, -, -⟩ := legal_eq_true_iff.1 hl
-      have hw := length_encNat_le_of_mem (G := G)
-        (List.getElem_mem (l := G.edges) (n := choice (moverBits B first block)) hi)
-      rw [← arc_eq hi] at hw
-      enc_len [encPlay_apply, encList_cons] at hw ⊢
-    · enc_len [encPlay_apply]
-
-/-- The inputs of the verifier: a graph with a start vertex, and the moves. -/
-private abbrev encInput : GeneralizedGeographyInstance × List Bool ↪ List Bool :=
-  encProd encGeneralizedGeography encBits
-
-/-- The inputs of a block of the replay: the input of the verifier, a play and a block. -/
-private abbrev encStep :
-    (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) ↪ List Bool :=
-  encProd (encProd encInput encPlay) encBits
-
-/-- **The replay is polynomial-time**: a fold over the blocks whose state grows by at most one
-vertex per block. -/
-theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encProd encGeneralizedGeography encBits) encBool := by
-  have hblocks : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool =>
-        blocks x.1.graph.edges.length (x.1.graph.vertices.length + 1) x.2)
-      encInput (encList encBits) := by polytime [blocks]
-  have hstep : ComputableInPolyTime
-      (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-        step p.1.1.1.graph p.1.1.1.graph.edges.length p.1.2 p.2)
-      encStep encPlay := by
-    have _ : ComputableInPolyTime
-        (fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          next p.1.1.1.graph p.1.2.first p.1.2.visited p.1.2.current
-            (moverBits p.1.1.1.graph.edges.length p.1.2.first p.2)) encStep encPlay :=
-      computableInPolyTime_next.comp (encIn := encStep)
-        (g := fun p : (((GeneralizedGeographyInstance × List Bool) × Play) × List Bool) =>
-          ((p.1.1.1.graph, p.1.2), moverBits p.1.1.1.graph.edges.length p.1.2.first p.2))
-        (by polytime)
-    polytime [step]
-  have _ := foldlWithInput_of_bounded_growth (encA := encBits) (encL := encList encBits)
-    (step := fun x : GeneralizedGeographyInstance × List Bool =>
-      step x.1.graph x.1.graph.edges.length)
-    (by polytime : ComputableInPolyTime
-      (fun x : GeneralizedGeographyInstance × List Bool =>
-        (⟨none, true, [x.1.start], x.1.start⟩ : Play)) encInput encPlay)
-    ⟨hblocks, hstep, inferInstance, inferInstance⟩
-    (growth := fun x => 5 * (encInput x).length + 4)
-    ⟨by growth_poly, fun x st b _ => (length_encPlay_step_le _ _ st b).trans (by
-      enc_len [encInput, encGeneralizedGeography_apply])⟩
-  polytime [verifier]
-
-end PolyTime
+/-- **Generalized Geography as a family of games given by computable rules**: the candidate moves
+are the declared vertices. -/
+def family : GameFamily GeneralizedGeographyInstance where
+  game := game
+  moves x := x.graph.vertices
+  legal := legal
+  append_mem_tree_iff x h hh a := by
+    rw [append_mem_tree_iff hh]
+    exact ⟨fun hl => ⟨(legal_eq_true_iff.1 hl).2.1, hl⟩, And.right⟩
+  length_le _ _ hh := length_le hh
 
 end GeneralizedGeography
 
 open GeneralizedGeography Turing.MultiTapeTM
 
 /-- **Generalized Geography is in `PSPACE`** [Sipser, Theorem 8.14][Sipser2013]: it is a game of
-polynomially many moves whose winning condition is polynomial-time. -/
+perfect information given by computable rules. -/
 theorem GeneralizedGeography_mem_PSPACE :
-    GeneralizedGeography ∈ PSPACE encGeneralizedGeography :=
-  isGameVerifier_verifier.mem_PSPACE computableInPolyTime_verifier
+    GeneralizedGeography ∈ PSPACE encGeneralizedGeography := by
+  have hlegal : ComputableInPolyTime
+      (fun p : (GeneralizedGeographyInstance × List ℕ) × ℕ => family.legal p.1.1 p.1.2 p.2)
+      (encProd (encProd encGeneralizedGeography (encList encNat)) encNat) encBool := by
+    polytime [family, legal, current, visited]
+  have hturn : ComputableInPolyTime
+      (fun p : GeneralizedGeographyInstance × List ℕ => (family.game p.1).turn p.2)
+      (encProd encGeneralizedGeography (encList encNat)) encBool := by
+    polytime [family, game]
+  have hwinner : ComputableInPolyTime
+      (fun p : GeneralizedGeographyInstance × List ℕ => (family.game p.1).winner p.2)
+      (encProd encGeneralizedGeography (encList encNat)) encBool := by
+    polytime [family, game]
+  convert family.exists_isWinning_mem_PSPACE (fun _ => true)
+    (by polytime [family] : ComputableInPolyTime family.moves encGeneralizedGeography
+      (encList encNat)) hlegal hturn hwinner (by polytime)
+  exact mem_iff_exists_isWinning _
 
 end Cslib.Complexity

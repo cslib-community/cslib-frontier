@@ -4,7 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.CircuitFlip
+import CslibFrontier.Computability.Circuit.Boolean.Formula
 import CslibFrontier.Tactic.PolyTime
 
 /-! Uniform circuit compilation and total-search completeness, including zero vertex width and
@@ -83,5 +84,40 @@ example : endOfLineRel (fun _ : Bool => 0) (fun p => p.2) (fun p => p.2) false [
   simp [endOfLineRel, hasIn, hasOut, zeroVertex]
 example : leafRel (fun _ : Bool => 0) (fun p => p.2) (fun p => p.2) false [] := by
   simp [leafRel, hasOddDegree, undirectedEdge, zeroVertex]
+
+section CircuitFlip
+
+open Cslib.Circuits
+
+private def exampleCircuit : CircuitFlipInstance :=
+  let x : Formula signature 2 := .input 0
+  let y : Formula signature 2 := .input 1
+  let disagree := x.xor y
+  let bothFalse := x.not.and y.not
+  ⟨2, 2, disagree.toCircuit.append bothFalse.toCircuit⟩
+
+-- A one-bit neighbor has cost two; the cheaper input is two flips away.
+example : CircuitFlip exampleCircuit [false, false] ∧
+    CircuitFlip.cost exampleCircuit [true, true] <
+      CircuitFlip.cost exampleCircuit [false, false] := by
+  refine ⟨⟨rfl, fun i hi => ?_⟩, by decide⟩
+  change i < 2 at hi
+  have h : i = 0 ∨ i = 1 := by omega
+  rcases h with rfl | rfl <;> decide
+
+example : ¬ CircuitFlip exampleCircuit [true, false] := by
+  intro h
+  exact (by decide : ¬ CircuitFlip.cost exampleCircuit [true, false] ≤
+    CircuitFlip.cost exampleCircuit (CircuitFlip.flipInput [true, false] 1)) (h.2 1 (by decide))
+
+private def emptyCircuit : CircuitFlipInstance :=
+  ⟨0, 0, Circuit.wiring signature Fin.elim0⟩
+
+example : CircuitFlip emptyCircuit [] := by
+  refine ⟨rfl, fun i hi => ?_⟩
+  change i < 0 at hi
+  omega
+
+end CircuitFlip
 
 end CslibFrontierTests.TFNPCompleteness

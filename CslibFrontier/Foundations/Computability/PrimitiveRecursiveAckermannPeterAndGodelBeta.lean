@@ -24,40 +24,51 @@ import Mathlib.Data.Nat.Prime.Infinite
 import Mathlib.Data.Nat.Prime.Nth
 
 /-!
-# Primitive Recursive Codes, the Ackermann–Grzegorczyk Hierarchy, and Gödel's Beta Function
+# Primitive Recursive Codes, Unary Ackermann-Row Compositions, and Gödel's Beta Function
 
 Computable (`0 noncomputable` definitions), zero-`Real`, and zero-`Complex` formalization built on
-Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `ack`
-(`Mathlib.Computability.Ackermann`), `Nat.beta`/`Nat.unbeta`
-(`Mathlib.Logic.Godel.GodelBetaFunction`), and `Nat.pair`/`Nat.unpair` (`Mathlib.Data.Nat.Pairing`):
+Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `Computable`/`Partrec`
+(`Mathlib.Computability.Partrec`), `ack` (`Mathlib.Computability.Ackermann`),
+`Nat.beta`/`Nat.unbeta` (`Mathlib.Logic.Godel.GodelBetaFunction`), and `Nat.pair`/`Nat.unpair`
+(`Mathlib.Data.Nat.Pairing`):
 
 1. **Skolem (1923) and Gödel's (1931) arity-indexed syntactic codes (`PRCode`):**
    inductive syntax `PRCode : ℕ → Type` (`zero`, `succ`, `proj`, `comp`, `prec`) with computable
    evaluator `evalPR`, exact equivalence `exists_prCode_iff_primrec` with Mathlib's `Primrec` on
    `(Fin k → ℕ) → ℕ` (via `Nat.Primrec'.prim_iff`), and number-theoretic `Primrec` lemmas for
    `Nat.factorial`, `(· ∣ ·)`, `Nat.gcd`, `Nat.Prime`, and `Nat.nth Nat.Prime`.
-2. **Ackermann (1928), Péter (1935), Robinson (1948), and Grzegorczyk's (1953) hierarchy on `ack`:**
+2. **Ackermann (1928), Péter (1935), and Robinson (1948) row bounds and unary composition closure:**
    iteration and nesting laws on Mathlib's `ack`, explicit unary `PRCode 1` implementations
-   `prAckRow m` of every fixed row, bounded-level composition syntax `AckRowComp m` (the
-   composition-closure / substitution core of Grzegorczyk's hierarchy over `ack 0..ack m`, without
-   bounded primitive recursion) with level separation for all `m ≥ 1`, and universal majorization of
-   every `PRCode k` by a fixed row of `ack` at `∑ i, x i`.
-3. **Gödel's (1931) `β`-function, syntactic Gödel numbering, and universal impossibility:**
+   `prAckRow m` of every fixed row, the unary Ackermann-row composition closure `AckRowComp m`
+   (generated only from `0`, `succ`, projections, and unary rows `ack 0..ack m` under composition,
+   with no binary generators and no bounded primitive recursion: single-coordinate dependence
+   `evalAckRowComp_const_or_unary`, non-expressibility of binary addition
+   `not_exists_evalAckRowComp_eq_add`, `m = 1` to `m = 0` semantic collapse
+   `exists_evalAckRowComp_zero_of_one`, and row separation `not_exists_evalAckRowComp_eq_ack_succ`
+   for all `m ≥ 1`), and universal majorization of every `PRCode k` by a fixed row of `ack` at
+   `∑ i, x i`. Classical Grzegorczyk classes `E^m` (whose generator conventions at `m = 0` also
+   vary in the literature) are not formalized in this repository; informal comparisons with `E^m`
+   and the informal characterization of `AckRowComp 2 1` as constants and `n ↦ 2^a * n + b` are
+   not formalized.
+3. **Gödel's (1931) `β`-function, syntactic Gödel numbering, and universal evaluator:**
    primitive recursiveness `primrec₂_nat_beta` and prefix-coding corollary for Mathlib's
    `Nat.beta`/`Nat.unbeta`, computable injective Gödel numbering `encodePRCodeEmb k : PRCode k ↪ ℕ`
-   with left inverse `decodePRCode` over `Nat.pair`/`Encodable.encodeList`, computable total
-   universal evaluator `universalEvalPR` for `PRCode 1`, and Kleene–Cantor diagonalization proving
-   no total universal evaluator for `PRCode 1` (in particular `universalEvalPR`) is `Primrec₂`.
+   and `Encodable (PRCode k)` instance (`instEncodablePRCode`) with left inverse `decodePRCode`
+   over `Nat.pair`/`Encodable.encodeList`, formally proved computability of the general-arity
+   evaluator `universalEvalPRList` and the total unary universal evaluator `universalEvalPR`
+   (`computable₂_universalEvalPR`), and Kleene-Cantor diagonalization proving no total universal
+   evaluator for `PRCode 1` (in particular `universalEvalPR`) is `Primrec₂`.
 
 ## Main definitions
 
 * `PRCode`, `evalPR`: arity-indexed primitive recursive syntax and its computable evaluator.
 * `prAckRow`: computable `PRCode 1` implementing each fixed row `ack m`.
-* `AckRowComp`, `evalAckRowComp`: bounded-level composition syntax over `0`, `succ`, projections,
-  and rows `ack 0..ack m`, and its computable evaluator.
-* `encodePRCode`, `decodePRCode`, `encodePRCodeEmb`, `universalEvalPR`: computable injective Gödel
-  numbering of `PRCode k`, its verified left inverse, and the total computable universal evaluator
-  for `PRCode 1`.
+* `AckRowComp`, `evalAckRowComp`: unary Ackermann-row composition closure over `0`, `succ`,
+  projections, and unary rows `ack 0..ack m`, and its evaluator (cannot express binary `+` by
+  `not_exists_evalAckRowComp_eq_add`; classical Grzegorczyk classes `E^m` are not formalized here).
+* `encodePRCode`, `decodePRCode`, `instEncodablePRCode`, `encodePRCodeEmb`, `universalEvalPRList`,
+  `universalEvalPR`: computable injective Gödel numbering and `Encodable` instance for `PRCode k`,
+  its verified left inverse, and the general-arity and unary universal evaluators.
 
 ## Main results
 
@@ -69,17 +80,22 @@ Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `ack`
 * `ack_succ_eq_iterate`, `ack_iterate_lt`, `ack_add_le`: iteration and nesting laws for `ack`.
 * `evalPR_prAckRow`, `primrec_ack_row`: correctness of `prAckRow m` and primitive recursiveness of
   every fixed row `ack m`.
+* `evalAckRowComp_const_or_unary`, `not_exists_evalAckRowComp_eq_add`,
+  `exists_evalAckRowComp_zero_of_one`: structural properties of the unary Ackermann-row
+  composition closure (single-coordinate dependence, non-expressibility of binary `+`, and
+  semantic collapse of `m = 1` to `m = 0`).
 * `evalAckRowComp_le_iterate`, `evalAckRowComp_eventually_lt_ack_succ`,
   `not_exists_evalAckRowComp_eq_ack_succ`: iteration majorization of `AckRowComp m` and strict
-  composition-core level separation for all `m ≥ 1`.
+  unary Ackermann-row composition level separation for all `m ≥ 1`.
 * `evalPR_lt_ack_sumVec`: universal majorization of every `PRCode k` by a fixed row of `ack` at
   `∑ i, x i`.
 * `primrec₂_nat_beta`, `exists_nat_beta_eq_prefix`: primitive recursiveness of `Nat.beta` and
   prefix sequence coding from `Nat.beta_unbeta_coe`.
 * `decodePRCode_encodePRCode`: exact left-inverse roundtrip for `decodePRCode` and `encodePRCode`.
-* `universalEvalPR_encodePRCode`, `no_primrec_universal_eval`, `not_primrec₂_universalEvalPR`:
-  universality of `universalEvalPR` on `PRCode 1` and Kleene–Cantor diagonal impossibility of any
-  primitive recursive total universal evaluator.
+* `computable_universalEvalPRList`, `computable₂_universalEvalPR`, `universalEvalPR_encodePRCode`,
+  `no_primrec_universal_eval`, `not_primrec₂_universalEvalPR`: formal computability and
+  universality of `universalEvalPR` on `PRCode 1` together with Kleene-Cantor diagonal
+  impossibility of any primitive recursive total universal evaluator.
 
 ## References
 
@@ -299,7 +315,7 @@ theorem primrec_nat_nth_prime : Primrec (Nat.nth Nat.Prime) := by
       have hq_le_j : q ≤ j := (Nat.nth_add_one_le_iff hinf hj_prime).mpr hpj
       omega
 
-/-! ### 2. Ackermann iteration laws, row codes, Grzegorczyk separation, and PR majorization -/
+/-! ### 2. Ackermann iteration laws, row codes, unary row compositions, and PR majorization -/
 
 /-- Each successor row `ack (m + 1) n` equals the `(n + 1)`-fold iterate of `ack m` at `1`. -/
 theorem ack_succ_eq_iterate (m n : ℕ) : ack (m + 1) n = (ack m)^[n + 1] 1 := by
@@ -386,9 +402,20 @@ theorem primrec_ack_row (m : ℕ) : Primrec (ack m) := by
       exact evalPR_prAckRow m (x 0)⟩
   exact hfin.comp (Primrec.fin_curry.mpr Primrec₂.left)
 
-/-- Bounded-level composition syntax generated by `0`, `succ`, projections, and rows `ack 0..ack m`,
-formalizing the composition-closure (substitution) core of Grzegorczyk's (1953) hierarchy without
-bounded primitive recursion. -/
+/-- **Unary Ackermann-row composition closure** at level `m`: syntax generated solely from `0`,
+`succ`, projections, and unary rows `ack 0..ack m` under composition, with no binary generators
+and no bounded primitive recursion.
+
+Formally proved scope properties: every term depends on at most one coordinate
+(`evalAckRowComp_const_or_unary`), binary addition `(x_0, x_1) ↦ x_0 + x_1` is not expressible
+in `AckRowComp m 2` for any `m` (`not_exists_evalAckRowComp_eq_add`), and `AckRowComp 1` collapses
+semantically to `AckRowComp 0` (`exists_evalAckRowComp_zero_of_one`).
+
+Informal context (not formalized): classical Grzegorczyk classes `E^m` and their binary-generator
+substitution closures are not formalized in this repository (and generator conventions for `E^0`
+vary in the literature), so comparisons between `AckRowComp m` and `E^m` are informal only.
+Likewise, non-expressibility of other binary functions such as binary `max` and the affine
+description of `AckRowComp 2 1` as constants and `n ↦ 2^a * n + b` are not formalized here. -/
 inductive AckRowComp (m : ℕ) : ℕ → Type
   /-- Constant `0`. -/
   | zero (k : ℕ) : AckRowComp m k
@@ -401,7 +428,7 @@ inductive AckRowComp (m : ℕ) : ℕ → Type
   /-- Composition `f(g_0(x), ..., g_{r-1}(x))`. -/
   | comp {r k : ℕ} (f : AckRowComp m r) (gs : Fin r → AckRowComp m k) : AckRowComp m k
 
-/-- Computable evaluator for level-`m` Ackermann row compositions `AckRowComp m k`. -/
+/-- Computable evaluator for the unary Ackermann-row composition closure `AckRowComp m k`. -/
 @[expose] def evalAckRowComp {m : ℕ} : {k : ℕ} → AckRowComp m k → (Fin k → ℕ) → ℕ
   | _, .zero _, _ => 0
   | _, .succ, x => x 0 + 1
@@ -409,8 +436,71 @@ inductive AckRowComp (m : ℕ) : ℕ → Type
   | _, .row j _, x => ack j (x 0)
   | _, .comp f gs, x => evalAckRowComp f (fun i => evalAckRowComp (gs i) x)
 
-/-- Every level-`m` composition `c : AckRowComp m k` is dominated by a fixed iterate `(ack m)^[r]`
-applied to the maximum input coordinate `Finset.univ.sup x`. -/
+/-- Every term `c : AckRowComp m k` evaluates to either a constant or a unary function of a single
+coordinate `x i`, because `AckRowComp` has only nullary `zero`, projections, composition, and
+unary generators (`succ` and `ack j`), with no binary generators. -/
+theorem evalAckRowComp_const_or_unary {m k : ℕ} (c : AckRowComp m k) :
+    (∃ C : ℕ, ∀ x : Fin k → ℕ, evalAckRowComp c x = C) ∨
+    (∃ (i : Fin k) (h : ℕ → ℕ), ∀ x : Fin k → ℕ, evalAckRowComp c x = h (x i)) := by
+  induction c with
+  | zero _ => exact Or.inl ⟨0, fun _ => rfl⟩
+  | succ => exact Or.inr ⟨0, Nat.succ, fun _ => rfl⟩
+  | proj i => exact Or.inr ⟨i, id, fun _ => rfl⟩
+  | row j _ => exact Or.inr ⟨0, ack j, fun _ => rfl⟩
+  | comp f gs ihf ihgs =>
+    rcases ihf with ⟨C, hC⟩ | ⟨i, hf, hfi⟩
+    · exact Or.inl ⟨C, fun x => hC _⟩
+    · rcases ihgs i with ⟨D, hD⟩ | ⟨j, hg, hgj⟩
+      · exact Or.inl ⟨hf D, fun x => by simp only [evalAckRowComp, hfi, hD]⟩
+      · exact Or.inr ⟨j, hf ∘ hg, fun x => by
+          simp only [evalAckRowComp, hfi, hgj, Function.comp_apply]⟩
+
+/-- Binary addition `(x_0, x_1) ↦ x_0 + x_1` is not expressible in `AckRowComp m 2` for any `m`.
+Informal context (not formalized): classical Grzegorczyk classes `E^m` (whose generator conventions
+at `m = 0` also vary in the literature) and their binary-generator substitution closures are not
+formalized in this repository. -/
+theorem not_exists_evalAckRowComp_eq_add (m : ℕ) :
+    ¬ ∃ c : AckRowComp m 2, ∀ x : Fin 2 → ℕ, evalAckRowComp c x = x 0 + x 1 := by
+  rintro ⟨c, hc⟩
+  rcases evalAckRowComp_const_or_unary c with ⟨C, hC⟩ | ⟨i, h, hi⟩
+  · have h0 := (hc (fun _ => 0)).symm.trans (hC _)
+    have h1 := (hc (fun _ => 1)).symm.trans (hC _)
+    omega
+  · let x₀ : Fin 2 → ℕ := fun _ => 0
+    let x₁ : Fin 2 → ℕ := fun j => if j.val = i.val then 0 else 1
+    have h0 := (hc x₀).symm.trans (hi x₀)
+    have h1 := (hc x₁).symm.trans (hi x₁)
+    have heq : x₁ i = x₀ i := by simp only [x₀, x₁, ↓reduceIte]
+    have hval : x₁ 0 + x₁ 1 = 1 := by
+      rcases i with ⟨_ | _ | _, hi⟩
+      · simp only [x₁, Fin.val_zero, Fin.val_one, ↓reduceIte, Nat.one_ne_zero]
+      · simp only [x₁, Fin.val_zero, Fin.val_one, ↓reduceIte]
+        split_ifs <;> omega
+      · omega
+    rw [heq] at h1
+    simp only [x₀, add_zero] at h0 h1
+    omega
+
+/-- `AckRowComp 1` collapses semantically to `AckRowComp 0`: every `c : AckRowComp 1 k` has the
+same denotation as some `c₀ : AckRowComp 0 k`, since `ack 1 n = n + 2 = succ (succ n)`. -/
+theorem exists_evalAckRowComp_zero_of_one {k : ℕ} (c : AckRowComp 1 k) :
+    ∃ c₀ : AckRowComp 0 k, ∀ x : Fin k → ℕ, evalAckRowComp c₀ x = evalAckRowComp c x := by
+  induction c with
+  | zero k => exact ⟨.zero k, fun _ => rfl⟩
+  | succ => exact ⟨.succ, fun _ => rfl⟩
+  | proj i => exact ⟨.proj i, fun _ => rfl⟩
+  | row j hj =>
+    match j, hj with
+    | 0, _ => exact ⟨.succ, fun x => (ack_zero (x 0)).symm⟩
+    | 1, _ => exact ⟨.comp .succ (fun _ => .succ), fun x => (ack_one (x 0)).symm⟩
+  | comp f gs ihf ihgs =>
+    obtain ⟨f₀, hf₀⟩ := ihf
+    choose gs₀ hgs₀ using ihgs
+    exact ⟨.comp f₀ gs₀, fun x => by
+      simp only [evalAckRowComp, hf₀, funext (fun i => hgs₀ i x)]⟩
+
+/-- Every term `c : AckRowComp m k` in the unary Ackermann-row composition closure is dominated by
+a fixed iterate `(ack m)^[r]` applied to the maximum input coordinate `Finset.univ.sup x`. -/
 theorem evalAckRowComp_le_iterate {m k : ℕ} (c : AckRowComp m k) :
     ∃ r : ℕ, ∀ x : Fin k → ℕ, evalAckRowComp c x ≤ (ack m)^[r] (Finset.univ.sup x) := by
   induction c with
@@ -440,9 +530,11 @@ theorem evalAckRowComp_le_iterate {m k : ℕ} (c : AckRowComp m k) :
       _ = (ack m)^[rf + rg] (Finset.univ.sup x) :=
           (Function.iterate_add_apply (ack m) rf rg _).symm
 
-/-- **Grzegorczyk Composition-Core Dominance (`m ≥ 1`):** for every `m ≥ 1`, every unary level-`m`
-composition `c : AckRowComp m 1` is eventually strictly dominated by `ack (m + 1)`. The hypothesis
-`1 ≤ m` is sharp since `AckRowComp 0 1` expresses `ack 1 n = n + 2` via two `succ` compositions. -/
+/-- **Unary Ackermann-Row Composition Dominance (`m ≥ 1`):** for every `m ≥ 1`, every unary term
+`c : AckRowComp m 1` in the unary Ackermann-row composition closure is eventually strictly
+dominated by `ack (m + 1)`. The hypothesis `1 ≤ m` is sharp since `AckRowComp 0 1` expresses
+`ack 1 n = n + 2` via two `succ` compositions. (Classical Grzegorczyk classes `E^m` are not
+formalized here.) -/
 theorem evalAckRowComp_eventually_lt_ack_succ {m : ℕ} (hm : 1 ≤ m) (c : AckRowComp m 1) :
     ∃ N : ℕ, ∀ n ≥ N, evalAckRowComp c (fun _ => n) < ack (m + 1) n := by
   obtain ⟨r, hr⟩ := evalAckRowComp_le_iterate c
@@ -472,8 +564,9 @@ theorem evalAckRowComp_eventually_lt_ack_succ {m : ℕ} (hm : 1 ≤ m) (c : AckR
     _ = (ack m)^[n + 1] 1 := by rw [← Function.iterate_add_apply, show r + t = n + 1 by omega]
     _ = ack (m + 1) n := (ack_succ_eq_iterate m n).symm
 
-/-- **Grzegorczyk Composition-Core Level Separation (`m ≥ 1`):** for every `m ≥ 1`, `ack (m + 1)`
-is not expressible in `AckRowComp m 1`. -/
+/-- **Unary Ackermann-Row Composition Level Separation (`m ≥ 1`):** for every `m ≥ 1`,
+`ack (m + 1)` is not expressible in the unary Ackermann-row composition closure `AckRowComp m 1`
+(classical Grzegorczyk classes `E^m` are not formalized here). -/
 theorem not_exists_evalAckRowComp_eq_ack_succ {m : ℕ} (hm : 1 ≤ m) :
     ¬ ∃ c : AckRowComp m 1, ∀ n : ℕ, evalAckRowComp c (fun _ => n) = ack (m + 1) n := by
   rintro ⟨c, hc⟩
@@ -703,6 +796,12 @@ theorem decodePRCode_encodePRCode {k : ℕ} (c : PRCode k) :
     have hpay : p < 5 * p + 4 := by omega
     simp only [hmod, hdiv, hpay, ↓reduceDIte, p, Nat.unpair_pair, ihg, ihh]
 
+/-- Computable `Encodable` instance for `PRCode k` given by `encodePRCode` and `decodePRCode`. -/
+instance instEncodablePRCode (k : ℕ) : Encodable (PRCode k) where
+  encode := encodePRCode
+  decode := decodePRCode k
+  encodek := decodePRCode_encodePRCode
+
 /-- **Computable Injective Gödel Numbering `PRCode k ↪ ℕ`.** -/
 @[expose] def encodePRCodeEmb (k : ℕ) : PRCode k ↪ ℕ where
   toFun := encodePRCode
@@ -712,11 +811,347 @@ theorem decodePRCode_encodePRCode {k : ℕ} (c : PRCode k) :
     rw [h] at h1
     exact Option.some.inj (h1.symm.trans h2)
 
-/-- **Computable Total Universal Evaluator for Unary Primitive Recursive Codes.** -/
+/-- General-arity evaluator for Gödel-numbered `PRCode k` terms on argument lists: returns
+`some (evalPR c (fun i => xs.getD i.val 0))` when `decodePRCode k e = some c`, and `none` when `e`
+is not a valid `PRCode k` Gödel number (proved computable in `computable_universalEvalPRList`). -/
+@[expose] def universalEvalPRList (k e : ℕ) (xs : List ℕ) : Option ℕ :=
+  (decodePRCode k e).map fun c => evalPR c (fun i => xs.getD i.val 0)
+
+/-- **Total Universal Evaluator for Unary Primitive Recursive Codes** (proved `Computable₂` in
+`computable₂_universalEvalPR` and `¬ Primrec₂` in `not_primrec₂_universalEvalPR`). -/
 @[expose] def universalEvalPR (e n : ℕ) : ℕ :=
   match decodePRCode 1 e with
   | some c => evalPR c (fun _ => n)
   | none => 0
+
+private theorem nat_casesOn_encode_option (o : Option ℕ) :
+    Nat.casesOn (Encodable.encode o) none some = o := by
+  cases o <;> rfl
+
+private theorem partrec_ite {α σ : Type*} [Primcodable α] [Primcodable σ]
+    {p : α → Prop} [DecidablePred p] {f g : α →. σ}
+    (hp : PrimrecPred p) (hf : Partrec f) (hg : Partrec g) :
+    Partrec fun a => if p a then f a else g a := by
+  obtain ⟨cf, hcf⟩ := Nat.Partrec.Code.exists_code.mp hf
+  obtain ⟨cg, hcg⟩ := Nat.Partrec.Code.exists_code.mp hg
+  refine Partrec.map_encode_iff.mp <| (Nat.Partrec.Code.eval_part.comp
+    (Primrec.ite hp (.const cf) (.const cg)).to_comp Computable.encode).of_eq fun a => ?_
+  by_cases h : p a <;>
+    simp only [h, ↓reduceIte, hcf, hcg, Encodable.encodek, Part.coe_some, Part.bind_some]
+
+private def prCall (self : Nat.Partrec.Code) (k e : ℕ) (xs : List ℕ) : Part (Option ℕ) :=
+  (self.eval (Encodable.encode (k, e, xs))).map fun r => Nat.casesOn r none some
+
+private theorem partrec_prCall {α : Type*} [Primcodable α]
+    {c : α → Nat.Partrec.Code} {k e : α → ℕ} {xs : α → List ℕ}
+    (hc : Computable c) (hk : Computable k) (he : Computable e) (hxs : Computable xs) :
+    Partrec fun a => prCall (c a) (k a) (e a) (xs a) :=
+  (Nat.Partrec.Code.eval_part.comp hc (Computable.encode.comp (hk.pair (he.pair hxs)))).map
+    ((Primrec.nat_casesOn Primrec.id (.const none)
+      (Primrec.option_some.comp Primrec.snd).to₂).to_comp.comp Computable.snd).to₂
+
+private def prEvalBase (k e : ℕ) (xs : List ℕ) : Option ℕ :=
+  let q := e / 5
+  let p := q.unpair
+  if e % 5 = 0 then if q = k then some 0 else none
+  else if e % 5 = 1 then if k = 1 ∧ q = 0 then some (xs.getD 0 0 + 1) else none
+  else if p.1 = k ∧ p.2 < k then some (xs.getD p.2 0) else none
+
+private theorem primrec_prEvalBase :
+    Primrec fun a : ℕ × ℕ × List ℕ => prEvalBase a.1 a.2.1 a.2.2 := by
+  let he : Primrec fun a : ℕ × ℕ × List ℕ => a.2.1 := Primrec.fst.comp Primrec.snd
+  let hxs : Primrec fun a : ℕ × ℕ × List ℕ => a.2.2 := Primrec.snd.comp Primrec.snd
+  let hq := Primrec.nat_div.comp he (.const 5)
+  let hp := Primrec.unpair.comp hq
+  exact Primrec.ite (Primrec.eq.comp (Primrec.nat_mod.comp he (.const 5)) (.const 0))
+    (Primrec.ite (Primrec.eq.comp hq .fst) (.const (some 0)) (.const none))
+    (Primrec.ite (Primrec.eq.comp (Primrec.nat_mod.comp he (.const 5)) (.const 1))
+      (Primrec.ite ((Primrec.eq.comp .fst (.const 1)).and (Primrec.eq.comp hq (.const 0)))
+        (Primrec.option_some.comp (Primrec.succ.comp ((Primrec.list_getD 0).comp hxs (.const 0))))
+        (.const none))
+      (Primrec.ite ((Primrec.eq.comp (Primrec.fst.comp hp) .fst).and
+        (Primrec.nat_lt.comp (Primrec.snd.comp hp) .fst))
+        (Primrec.option_some.comp ((Primrec.list_getD 0).comp hxs (Primrec.snd.comp hp)))
+        (.const none)))
+
+private def prEvalListPrefix (self : Nat.Partrec.Code) (k e : ℕ) (xs gs : List ℕ) (n : ℕ) :
+    Part (Option (List ℕ)) :=
+  n.rec (Part.some (some [])) fun i ih =>
+    ih.bind fun acc =>
+      Option.casesOn acc (Part.some none) fun ys =>
+        Option.casesOn gs[i]? (Part.some none) fun g =>
+          if g < e then (prCall self k g xs).map fun r => r.map (ys ++ [·])
+          else Part.some none
+
+private def prEvalPrecLoop (self : Nat.Partrec.Code) (k' p₁ p₂ : ℕ) (tl : List ℕ) (n : ℕ) :
+    Part (Option ℕ) :=
+  n.rec (prCall self k' p₁ tl) fun y ih =>
+    ih.bind fun ov =>
+      Option.casesOn ov (Part.some none) fun v => prCall self (k' + 2) p₂ (y :: v :: tl)
+
+private def prEvalPrec (self : Nat.Partrec.Code) (k' p₁ p₂ : ℕ) (xs : List ℕ) : Part (Option ℕ) :=
+  (prCall self (k' + 2) p₂ []).bind fun oh =>
+    Option.casesOn oh (Part.some none) fun _ => prEvalPrecLoop self k' p₁ p₂ xs.tail (xs.getD 0 0)
+
+private def prEvalStep (self : Nat.Partrec.Code) (a : ℕ × ℕ × List ℕ) : Part (Option ℕ) :=
+  let k := a.1
+  let e := a.2.1
+  let xs := a.2.2
+  let q := e / 5
+  let p := q.unpair
+  if e % 5 < 3 then Part.some (prEvalBase k e xs)
+  else if e % 5 = 3 then
+    if q < e then
+      Option.casesOn (Encodable.decode (α := List ℕ) p.2) (Part.some none) fun encGs =>
+        (prEvalListPrefix self k e xs encGs encGs.length).bind fun oy =>
+          Option.casesOn oy (Part.some none) fun ys => prCall self encGs.length p.1 ys
+    else Part.some none
+  else if e % 5 = 4 then
+    if q < e then k.casesOn (Part.some none) fun k' => prEvalPrec self k' p.1 p.2 xs
+    else Part.some none
+  else Part.some none
+
+section UniversalComputable
+
+open Computable
+
+private abbrev ListEnv := ((Nat.Partrec.Code × ℕ) × (ℕ × List ℕ)) × List ℕ
+private abbrev ListRecEnv := ListEnv × ℕ × Option (List ℕ)
+private abbrev ListStepEnv := ListRecEnv × List ℕ
+
+private theorem partrec_prEvalList :
+    Partrec fun a : ListEnv => prEvalListPrefix a.1.1.1 a.1.1.2 a.1.2.1 a.1.2.2 a.2 a.2.length := by
+  let hb : Primrec fun p : ListStepEnv × ℕ => p.1.1.1 :=
+    Primrec.fst.comp (Primrec.fst.comp Primrec.fst)
+  let hstep := Partrec.optionCasesOn_right (snd.comp (snd : Computable fun p : ListRecEnv => p.2))
+    (const none) (Partrec.optionCasesOn_right
+      (list_getElem?.comp (snd.comp (fst.comp (fst : Computable fun p : ListStepEnv => p.1)))
+        (fst.comp (snd.comp (fst : Computable fun p : ListStepEnv => p.1)))) (const none)
+      (partrec_ite (Primrec.nat_lt.comp Primrec.snd (Primrec.fst.comp (Primrec.snd.comp
+        (Primrec.fst.comp hb)))) ((partrec_prCall (fst.comp (fst.comp (fst.comp hb.to_comp)))
+        (snd.comp (fst.comp (fst.comp hb.to_comp))) snd
+        (snd.comp (snd.comp (fst.comp hb.to_comp)))).map
+        (option_map snd (list_concat.comp (snd.comp (fst.comp (fst.comp fst))) snd).to₂).to₂)
+        (Partrec.some.comp (const none))).to₂).to₂
+  exact (Partrec.nat_rec (list_length.comp snd) (Partrec.some.comp (const (some [])))
+    hstep.to₂).of_eq fun _ => rfl
+
+private abbrev PrecEnv := (Nat.Partrec.Code × ℕ) × (ℕ × ℕ) × List ℕ
+private abbrev PrecLoopEnv := PrecEnv × ℕ × Option ℕ
+
+private theorem partrec_prEvalPrecLoop :
+    Partrec fun a : PrecEnv =>
+      prEvalPrecLoop a.1.1 a.1.2 a.2.1.1 a.2.1.2 a.2.2.tail (a.2.2.getD 0 0) := by
+  let htl : Computable fun a : PrecEnv => a.2.2.tail :=
+    Primrec.list_tail.to_comp.comp (snd.comp snd)
+  let hp : Computable fun p : PrecLoopEnv × ℕ => p.1.1 := fst.comp fst
+  let hstep := Partrec.optionCasesOn_right (snd.comp (snd : Computable fun p : PrecLoopEnv => p.2))
+    (const none) (partrec_prCall (fst.comp (fst.comp hp))
+      (Primrec.nat_add.to_comp.comp (snd.comp (fst.comp hp)) (const 2))
+      (snd.comp (fst.comp (snd.comp hp)))
+      (list_cons.comp (fst.comp (snd.comp fst)) (list_cons.comp snd (htl.comp hp)))).to₂
+  exact (Partrec.nat_rec ((Primrec.list_getD 0).to_comp.comp (snd.comp snd) (const 0))
+    (partrec_prCall (fst.comp fst) (snd.comp fst) (fst.comp (fst.comp snd)) htl)
+    hstep.to₂).of_eq fun _ => rfl
+
+private theorem partrec_prEvalPrec :
+    Partrec fun a : PrecEnv => prEvalPrec a.1.1 a.1.2 a.2.1.1 a.2.1.2 a.2.2 := by
+  unfold prEvalPrec
+  refine (partrec_prCall (fst.comp fst)
+    (Primrec.nat_add.to_comp.comp (snd.comp fst) (const 2))
+    (snd.comp (fst.comp snd)) (const [])).bind ?_
+  exact (Partrec.optionCasesOn_right (snd : Computable fun p : PrecEnv × Option ℕ => p.2)
+    (const none) (partrec_prEvalPrecLoop.comp (fst.comp fst)).to₂).to₂
+
+private abbrev StepEnv := Nat.Partrec.Code × ℕ × ℕ × List ℕ
+
+private theorem partrec₂_prEvalStep : Partrec₂ prEvalStep := by
+  let he : Primrec fun p : StepEnv => p.2.2.1 := Primrec.fst.comp (Primrec.snd.comp Primrec.snd)
+  let hq := Primrec.nat_div.comp he (Primrec.const 5)
+  let hr := Primrec.nat_mod.comp he (Primrec.const 5)
+  let hp := Primrec.unpair.comp hq
+  let hp3 : Computable fun s : ((StepEnv × List ℕ) × Option (List ℕ)) × List ℕ => s.1.1.1 :=
+    fst.comp (fst.comp fst)
+  exact (partrec_ite (Primrec.nat_lt.comp hr (Primrec.const 3))
+    (Partrec.some.comp (primrec_prEvalBase.to_comp.comp snd)) <|
+    partrec_ite (Primrec.eq.comp hr (Primrec.const 3)) (partrec_ite (Primrec.nat_lt.comp hq he)
+      (Partrec.optionCasesOn_right (Computable.decode.comp (snd.comp hp.to_comp)) (const none)
+        ((partrec_prEvalList.comp ((((fst.comp fst).pair (fst.comp (snd.comp fst))).pair
+          ((he.to_comp.comp fst).pair (snd.comp (snd.comp (snd.comp fst))))).pair snd)).bind
+          (Partrec.optionCasesOn_right snd (const none) (partrec_prCall (fst.comp hp3)
+            (list_length.comp (snd.comp (fst.comp fst))) (fst.comp (hp.to_comp.comp hp3))
+            snd).to₂).to₂).to₂) (Partrec.some.comp (const none))) <|
+    partrec_ite (Primrec.eq.comp hr (Primrec.const 4)) (partrec_ite (Primrec.nat_lt.comp hq he)
+      (Partrec.nat_casesOn_right (fst.comp snd) (const none) (partrec_prEvalPrec.comp
+        (((fst.comp fst).pair snd).pair
+          ((hp.to_comp.comp fst).pair (snd.comp (snd.comp (snd.comp fst)))))).to₂)
+      (Partrec.some.comp (const none))) (Partrec.some.comp (const none))).of_eq fun _ => rfl
+
+end UniversalComputable
+
+private theorem prEvalListPrefix_spec (self : Nat.Partrec.Code) (k e : ℕ) (xs gs : List ℕ)
+    (ih : ∀ e' < e, ∀ k' xs', prCall self k' e' xs' = Part.some (universalEvalPRList k' e' xs')) :
+    ∀ n ≤ gs.length, prEvalListPrefix self k e xs gs n =
+      Part.some (((gs.take n).mapM fun g => if _ : g < e then decodePRCode k g else none).map
+        fun cs => cs.map fun c => evalPR c (fun i => xs.getD i.val 0))
+  | 0, _ => rfl
+  | n + 1, hn => by
+    have hlt' : n < gs.length := Nat.lt_of_succ_le hn
+    change (prEvalListPrefix self k e xs gs n).bind _ = _
+    rw [List.take_succ_eq_append_getElem hlt', List.mapM_append, List.mapM_cons, List.mapM_nil,
+      prEvalListPrefix_spec self k e xs gs ih n hlt'.le, Part.bind_some, getElem?_pos gs n hlt']
+    cases (gs.take n).mapM (fun g => if _ : g < e then decodePRCode k g else none) with
+    | none => rfl
+    | some cs =>
+      by_cases hlt : gs[n] < e
+      · simp only [hlt, ↓reduceIte, ↓reduceDIte, ih _ hlt, universalEvalPRList, Part.map_some]
+        cases decodePRCode k gs[n] with
+        | none => rfl
+        | some c =>
+          simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
+            List.map_append, List.map_singleton]
+      · simp only [hlt, ↓reduceIte, ↓reduceDIte]
+        rfl
+
+private theorem prEvalComp_spec (self : Nat.Partrec.Code) (k e : ℕ) (xs encGs : List ℕ)
+    (hm : e % 5 = 3) (hpay : e / 5 < e)
+    (hdec : Encodable.decodeList (α := ℕ) (e / 5).unpair.2 = some encGs)
+    (ih : ∀ e' < e, ∀ k' xs', prCall self k' e' xs' = Part.some (universalEvalPRList k' e' xs')) :
+    ((prEvalListPrefix self k e xs encGs encGs.length).bind fun oy =>
+      Option.casesOn oy (Part.some none) fun ys => prCall self encGs.length (e / 5).unpair.1 ys) =
+    Part.some (universalEvalPRList k e xs) := by
+  rw [prEvalListPrefix_spec self k e xs encGs ih encGs.length le_rfl, List.take_length,
+    Part.bind_some, universalEvalPRList, decodePRCode.eq_def]
+  simp only [hm, hpay, ↓reduceDIte, hdec]
+  rcases hmap : encGs.mapM (fun g => if _ : g < e then decodePRCode k g else none) with - | gsList
+  · cases decodePRCode encGs.length (e / 5).unpair.1 <;> rfl
+  · have hlen := (List.mapM_eq_some_iff_forall₂.mp hmap).length_eq.symm
+    simp only [Option.map_some, ih _ ((Nat.unpair_left_le _).trans_lt hpay), universalEvalPRList]
+    rcases decodePRCode encGs.length (e / 5).unpair.1 with - | f
+    · rfl
+    · simp only [Option.map_some, hlen, ↓reduceDIte, evalPR]
+      exact congrArg (Part.some ∘ some ∘ evalPR f) <| funext fun j => by
+        simp only [List.getD_eq_getElem?_getD, List.getElem?_map,
+          List.getElem?_eq_getElem (by omega : j.val < gsList.length), Option.map_some,
+          Option.getD_some]
+
+private theorem prEvalPrecLoop_spec (self : Nat.Partrec.Code) (k' p₁ p₂ : ℕ) (tl : List ℕ)
+    (h : PRCode (k' + 2)) (hh : decodePRCode (k' + 2) p₂ = some h)
+    (h1 : prCall self k' p₁ tl = Part.some (universalEvalPRList k' p₁ tl))
+    (h2 : ∀ ys, prCall self (k' + 2) p₂ ys = Part.some (universalEvalPRList (k' + 2) p₂ ys)) :
+    ∀ n : ℕ, prEvalPrecLoop self k' p₁ p₂ tl n =
+      Part.some ((decodePRCode k' p₁).map fun g =>
+        n.rec (evalPR g (fun i => tl.getD i.val 0)) fun y v =>
+          evalPR h (Fin.cons y (Fin.cons v (fun i => tl.getD i.val 0))))
+  | 0 => h1
+  | y + 1 => by
+    change (prEvalPrecLoop self k' p₁ p₂ tl y).bind _ = _
+    rw [prEvalPrecLoop_spec self k' p₁ p₂ tl h hh h1 h2 y, Part.bind_some]
+    cases decodePRCode k' p₁ with
+    | none => rfl
+    | some g =>
+      simp only [Option.map_some, h2, universalEvalPRList, hh]
+      congr 3
+      funext i
+      exact Fin.cases rfl (fun j => Fin.cases rfl (fun _ => rfl) j) i
+
+private theorem prEvalPrec_spec (self : Nat.Partrec.Code) (k' p₁ p₂ : ℕ) (xs : List ℕ)
+    (h1 : prCall self k' p₁ xs.tail = Part.some (universalEvalPRList k' p₁ xs.tail))
+    (h2 : ∀ ys, prCall self (k' + 2) p₂ ys = Part.some (universalEvalPRList (k' + 2) p₂ ys)) :
+    prEvalPrec self k' p₁ p₂ xs =
+      Part.some ((match decodePRCode k' p₁, decodePRCode (k' + 2) p₂ with
+        | some g, some h => some (PRCode.prec g h)
+        | _, _ => none).map fun c => evalPR c (fun i => xs.getD i.val 0)) := by
+  have htail : Fin.tail (fun i : Fin (k' + 1) => xs.getD i.val 0) = fun i => xs.tail.getD i.val 0 :=
+    funext fun i => by cases xs <;> rfl
+  rw [prEvalPrec, h2 [], universalEvalPRList, Part.bind_some]
+  cases hh : decodePRCode (k' + 2) p₂ with
+  | none => cases decodePRCode k' p₁ <;> rfl
+  | some h =>
+    simp only [Option.map_some, prEvalPrecLoop_spec self k' p₁ p₂ xs.tail h hh h1 h2 (xs.getD 0 0)]
+    cases decodePRCode k' p₁ with
+    | none => rfl
+    | some g => simp only [Option.map_some, evalPR, htail, Fin.val_zero]
+
+private theorem prEvalBase_spec (k e : ℕ) (xs : List ℕ) (hlt : e % 5 < 3) :
+    Part.some (prEvalBase k e xs) = Part.some (universalEvalPRList k e xs) := by
+  rw [universalEvalPRList, decodePRCode.eq_def, prEvalBase]
+  rcases (show e % 5 = 0 ∨ e % 5 = 1 ∨ e % 5 = 2 by omega) with hm | hm | hm
+  · simp only [hm, ↓reduceIte]
+    split_ifs <;> rfl
+  · simp only [hm, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
+    cases k with
+    | zero => rfl
+    | succ k' => cases k' <;> cases (e / 5) <;> rfl
+  · simp only [hm, show (2 : ℕ) ≠ 0 by decide, show (2 : ℕ) ≠ 1 by decide, ↓reduceIte]
+    by_cases h1 : (e / 5).unpair.1 = k <;> by_cases h2 : (e / 5).unpair.2 < k <;>
+      simp only [h1, h2, and_self, and_false, false_and, ↓reduceIte, ↓reduceDIte, evalPR,
+        Option.map_some, Option.map_none]
+
+private theorem prEvalStep_eq_universalEvalPRList (c : Nat.Partrec.Code)
+    (hfix : ∀ k e xs, prCall c k e xs = prEvalStep c (k, e, xs)) (e k : ℕ) (xs : List ℕ) :
+    prCall c k e xs = Part.some (universalEvalPRList k e xs) := by
+  induction e using Nat.strong_induction_on generalizing k xs with
+  | ind e ih =>
+    rw [hfix, prEvalStep]
+    by_cases h3 : e % 5 < 3
+    · simpa only [h3, ↓reduceIte] using prEvalBase_spec k e xs h3
+    · simp only [h3, ↓reduceIte]
+      have hlt5 : e % 5 < 5 := Nat.mod_lt e (by omega)
+      rcases (show e % 5 = 3 ∨ e % 5 = 4 by omega) with hm | hm
+      · by_cases hpay : e / 5 < e
+        · simp only [hm, hpay, ↓reduceIte]
+          cases hdec : Encodable.decode (α := List ℕ) (e / 5).unpair.2 with
+          | none =>
+            rw [universalEvalPRList, decodePRCode.eq_def]
+            simp only [hm, hpay, ↓reduceDIte, show Encodable.decodeList (α := ℕ) _ = none from hdec,
+              Option.map_none]
+          | some encGs => exact prEvalComp_spec c k e xs encGs hm hpay hdec ih
+        · rw [universalEvalPRList, decodePRCode.eq_def]
+          simp only [hm, hpay, ↓reduceIte, ↓reduceDIte, Option.map_none]
+      · rw [universalEvalPRList, decodePRCode.eq_def]
+        by_cases hpay : e / 5 < e
+        · simp only [hm, hpay, show (4 : ℕ) ≠ 3 by decide, ↓reduceIte, ↓reduceDIte]
+          cases k with
+          | zero => rfl
+          | succ k' =>
+            exact prEvalPrec_spec c k' (e / 5).unpair.1 (e / 5).unpair.2 xs
+              (ih _ ((Nat.unpair_left_le _).trans_lt hpay) k' xs.tail)
+              (fun ys => ih _ ((Nat.unpair_right_le _).trans_lt hpay) (k' + 2) ys)
+        · simp only [hm, hpay, show (4 : ℕ) ≠ 3 by decide, ↓reduceIte, ↓reduceDIte, Option.map_none]
+
+/-- The general-arity Gödel-numbered `PRCode` evaluator `universalEvalPRList` is computable. -/
+theorem computable_universalEvalPRList :
+    Computable₂ fun (k : ℕ) (exs : ℕ × List ℕ) => universalEvalPRList k exs.1 exs.2 := by
+  obtain ⟨c, hc⟩ := Nat.Partrec.Code.fixed_point₂ <|
+    ((Computable.decode (α := ℕ × ℕ × List ℕ) |>.comp Computable.snd).ofOption.bind
+      ((partrec₂_prEvalStep.comp (Computable.fst.comp Computable.fst) Computable.snd).map
+        (Computable.encode.comp Computable.snd).to₂).to₂).to₂
+  have hfix : ∀ k e xs, prCall c k e xs = prEvalStep c (k, e, xs) := fun k e xs => by
+    simp only [prCall, hc, Encodable.encodek, Part.coe_some, Part.bind_some, Part.map_map,
+      Function.comp_def, nat_casesOn_encode_option]
+    exact Part.ext fun x => by simp only [Part.mem_map_iff, exists_eq_right]
+  exact (partrec_prCall (.const c) Computable.fst (Computable.fst.comp Computable.snd)
+    (Computable.snd.comp Computable.snd)).of_eq_tot fun ⟨k, e, xs⟩ => by
+    rw [prEvalStep_eq_universalEvalPRList c hfix e k xs]
+    exact Part.mem_some _
+
+/-- **Formal Computability of `universalEvalPR`:** the total unary universal evaluator
+`universalEvalPR` for `PRCode 1` is `Computable₂`. -/
+theorem computable₂_universalEvalPR : Computable₂ universalEvalPR := by
+  refine ((Primrec.option_getD.to_comp.comp
+    (computable_universalEvalPRList.comp (Computable.const 1)
+      (Computable.fst.pair (Computable.list_cons.comp Computable.snd (.const []))))
+    (.const 0))).of_eq fun ⟨e, n⟩ => ?_
+  simp only [universalEvalPRList, universalEvalPR]
+  cases decodePRCode 1 e with
+  | none => rfl
+  | some c =>
+    simp only [Option.map_some, Option.getD_some]
+    congr 1
+    funext i
+    rw [Fin.eq_zero i]
+    rfl
 
 /-- `universalEvalPR` evaluates every unary primitive recursive code `c : PRCode 1` at its Gödel
 number `encodePRCode c`. -/
@@ -724,7 +1159,7 @@ theorem universalEvalPR_encodePRCode (c : PRCode 1) (n : ℕ) :
     universalEvalPR (encodePRCode c) n = evalPR c (fun _ => n) := by
   simp only [universalEvalPR, decodePRCode_encodePRCode]
 
-/-- **Kleene–Cantor Universal Impossibility Theorem:** no binary primitive recursive function
+/-- **Kleene-Cantor Universal Impossibility Theorem:** no binary primitive recursive function
 `U : ℕ → ℕ → ℕ` can enumerate all unary primitive recursive functions represented by `PRCode 1`. -/
 theorem no_primrec_universal_eval (U : ℕ → ℕ → ℕ)
     (hU : ∀ c : PRCode 1, ∃ e : ℕ, ∀ n : ℕ, U e n = evalPR c (fun _ => n)) :
@@ -739,8 +1174,8 @@ theorem no_primrec_universal_eval (U : ℕ → ℕ → ℕ)
   have h2 := hcd (fun _ : Fin 1 => e)
   omega
 
-/-- The computable total universal evaluator `universalEvalPR` for `PRCode 1` is not primitive
-recursive. -/
+/-- The total universal evaluator `universalEvalPR` (proved `Computable₂` in
+`computable₂_universalEvalPR`) is not primitive recursive. -/
 theorem not_primrec₂_universalEvalPR : ¬ Primrec₂ universalEvalPR :=
   no_primrec_universal_eval universalEvalPR fun c =>
     ⟨encodePRCode c, universalEvalPR_encodePRCode c⟩

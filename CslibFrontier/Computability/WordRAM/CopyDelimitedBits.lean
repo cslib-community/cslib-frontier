@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 public import Cslib.Computability.Encoding.Delimit
 import CslibFrontier.Computability.WordRAM.DelimitedBlock
 import CslibFrontier.Computability.WordRAM.ExactNotation
@@ -52,6 +53,9 @@ private def body : Code .exact 6 :=
 def code : Code .exact 6 :=
   .seq (ram_exact[one ← #1; zero ← #0])
     (.seq (.loop (.lt zero count) body) (ram_exact[*dst ← zero; dst ← dst + one]))
+
+/-- The delimiter advances `dst` even when no bits are copied. -/
+theorem regFlow_code : code.regFlow = ⟨{src, dst, count}, {dst, 3, 4}⟩ := by decide +kernel
 
 private theorem step {w a d n : ℕ} (b : Bool) (x : Data 6)
     (ha : x.regs src = a) (hd : x.regs dst = d) (hr : x.regs count = n + 1)

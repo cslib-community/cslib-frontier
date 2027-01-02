@@ -10,10 +10,7 @@ module
 public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
 import Mathlib.Data.List.GetD
-import Mathlib.Data.Rat.Cast.Order
-import Mathlib.LinearAlgebra.Matrix.ConjTranspose
 import Mathlib.LinearAlgebra.Matrix.Integer
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Sparse and envelope `LDLᵀ` certificates, checked by the kernel
@@ -419,6 +416,122 @@ private theorem insertAdd_cons [Add α] (e x : ℕ × α) (r : List (ℕ × α))
 /-- A row with its entries sorted by column and repeated columns merged. -/
 @[expose] def sparseNormalize [Add α] (r : List (ℕ × α)) : List (ℕ × α) :=
   r.foldr insertAdd []
+
+private theorem insertAdd_comm [Add α] {a b : ℕ × α} (hab : a.1 ≠ b.1) (r : List (ℕ × α)) :
+    insertAdd a (insertAdd b r) = insertAdd b (insertAdd a r) := by
+  induction r with
+  | nil =>
+    simp only [insertAdd, cond_eq_ite, Nat.blt_eq, Nat.beq_eq]
+    split_ifs <;> first | rfl | omega
+  | cons x r ih =>
+    rw [insertAdd_cons, insertAdd_cons]
+    split_ifs <;> simp only [insertAdd_cons] <;> split_ifs <;>
+      first | rfl | omega | exact congrArg (x :: ·) ih
+
+private theorem insertAdd_foldr_of_ne [Add α] (e : ℕ × α) (l acc : List (ℕ × α))
+    (hl : ∀ x ∈ l, e.1 ≠ x.1) :
+    insertAdd e (l.foldr insertAdd acc) = l.foldr insertAdd (insertAdd e acc) := by
+  induction l with
+  | nil => rfl
+  | cons x l ih =>
+    simp only [List.foldr_cons]
+    rw [insertAdd_comm (hl x List.mem_cons_self),
+      ih fun y hy => hl y (List.mem_cons_of_mem _ hy)]
+
+private theorem colBle_trans (a b c : ℕ × α) (h₁ : Nat.ble a.1 b.1 = true)
+    (h₂ : Nat.ble b.1 c.1 = true) : Nat.ble a.1 c.1 = true :=
+  Nat.ble_eq.mpr ((Nat.ble_eq.mp h₁).trans (Nat.ble_eq.mp h₂))
+
+private theorem colBle_total (a b : ℕ × α) : (Nat.ble a.1 b.1 || Nat.ble b.1 a.1) = true := by
+  simp only [Bool.or_eq_true, Nat.ble_eq]
+  exact Nat.le_total a.1 b.1
+
+private theorem sparseNormalize_mergeSort [Add α] (r : List (ℕ × α)) :
+    sparseNormalize (r.mergeSort (fun a b => Nat.ble a.1 b.1)) = sparseNormalize r := by
+  induction r with
+  | nil => simp [List.mergeSort_nil]
+  | cons a r ih =>
+    obtain ⟨l₁, l₂, h₁, h₂, hlt⟩ := List.mergeSort_cons colBle_trans colBle_total a r
+    have hne : ∀ b ∈ l₁, a.1 ≠ b.1 := fun b hb heq => by
+      have h := hlt b hb
+      rw [heq, Nat.ble_eq.mpr le_rfl] at h
+      cases h
+    rw [sparseNormalize, h₁, List.foldr_append, List.foldr_cons,
+      ← insertAdd_foldr_of_ne a l₁ _ hne, ← List.foldr_append, ← h₂]
+    exact congrArg (insertAdd a) ih
+
+/-- Tail-recursively merge adjacent entries with equal columns in a reversed column-sorted row,
+preserving the original right-associated `+` order among equal columns. -/
+private def mergeAdjRev [Add α] : List (ℕ × α) → List (ℕ × α) → List (ℕ × α)
+  | [], acc => acc
+  | e :: rest, [] => mergeAdjRev rest [e]
+  | e :: rest, y :: acc =>
+    bif Nat.beq e.1 y.1 then mergeAdjRev rest ((y.1, e.2 + y.2) :: acc)
+    else mergeAdjRev rest (e :: y :: acc)
+
+private theorem mergeAdjRev_append [Add α] (l₁ l₂ acc : List (ℕ × α)) :
+    mergeAdjRev (l₁ ++ l₂) acc = mergeAdjRev l₂ (mergeAdjRev l₁ acc) := by
+  induction l₁ generalizing acc with
+  | nil => rfl
+  | cons e rest ih =>
+    cases acc with
+    | nil => exact ih [e]
+    | cons y acc =>
+      simp only [List.cons_append, mergeAdjRev]
+      cases Nat.beq e.1 y.1 <;> exact ih _
+
+private theorem le_fst_of_mem_insertAdd [Add α] {k : ℕ} {e : ℕ × α} {r : List (ℕ × α)}
+    (he : k ≤ e.1) (hr : ∀ x ∈ r, k ≤ x.1) : ∀ y ∈ insertAdd e r, k ≤ y.1 := by
+  induction r with
+  | nil => simpa [insertAdd] using he
+  | cons x r ih =>
+    rw [insertAdd_cons]
+    split_ifs <;> intro y hy <;> rcases List.mem_cons.1 hy with rfl | hy'
+    · exact he
+    · exact hr y hy'
+    · exact hr x List.mem_cons_self
+    · exact hr y (List.mem_cons_of_mem _ hy')
+    · exact hr y List.mem_cons_self
+    · exact ih (fun z hz => hr z (List.mem_cons_of_mem _ hz)) y hy'
+
+private theorem le_fst_of_mem_sparseNormalize [Add α] {k : ℕ} {s : List (ℕ × α)}
+    (hs : ∀ x ∈ s, k ≤ x.1) : ∀ y ∈ sparseNormalize s, k ≤ y.1 := by
+  induction s with
+  | nil => exact fun _ hy => nomatch hy
+  | cons x s ih =>
+    exact le_fst_of_mem_insertAdd (hs x List.mem_cons_self)
+      (ih fun w hw => hs w (List.mem_cons_of_mem _ hw))
+
+private theorem mergeAdjRev_reverse_of_pairwise [Add α] {s : List (ℕ × α)}
+    (hs : s.Pairwise (fun a b => Nat.ble a.1 b.1 = true)) :
+    mergeAdjRev s.reverse [] = sparseNormalize s := by
+  induction s with
+  | nil => rfl
+  | cons e s ih =>
+    rw [List.pairwise_cons] at hs
+    rw [List.reverse_cons, mergeAdjRev_append, ih hs.2]
+    change mergeAdjRev [e] (sparseNormalize s) = insertAdd e (sparseNormalize s)
+    cases hsn : sparseNormalize s with
+    | nil => rfl
+    | cons y acc =>
+      have hy : e.1 ≤ y.1 := le_fst_of_mem_sparseNormalize
+        (fun x hx => Nat.ble_eq.mp (hs.1 x hx)) y (hsn ▸ List.mem_cons_self)
+      simp only [mergeAdjRev, insertAdd_cons, cond_eq_ite, Nat.beq_eq]
+      split_ifs <;> first | rfl | omega
+
+/-- `O(m log m)` compiler backend for `sparseNormalize`: stably sort entries by column using
+`List.mergeSort`, reverse, and merge adjacent equal columns in a single tail-recursive `O(m)`
+pass. -/
+def sparseNormalizeImpl [Add α] (r : List (ℕ × α)) : List (ℕ × α) :=
+  mergeAdjRev (r.mergeSort (fun a b => Nat.ble a.1 b.1)).reverse []
+
+/-- Proved compiler replacement of `sparseNormalize` by `sparseNormalizeImpl`. -/
+@[csimp] theorem sparseNormalize_eq_sparseNormalizeImpl :
+    @sparseNormalize = @sparseNormalizeImpl := by
+  funext α _ r
+  rw [sparseNormalizeImpl, mergeAdjRev_reverse_of_pairwise, sparseNormalize_mergeSort]
+  exact List.pairwise_mergeSort (le := fun a b : ℕ × α => Nat.ble a.1 b.1)
+    colBle_trans colBle_total r
 
 private theorem sparseGet_insertAdd [AddCommMonoid α] (e : ℕ × α) (r : List (ℕ × α)) (j : ℕ) :
     sparseGet (insertAdd e r) j = sparseGet [e] j + sparseGet r j := by

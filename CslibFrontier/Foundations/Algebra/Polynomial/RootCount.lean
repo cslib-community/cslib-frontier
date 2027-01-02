@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Roots
+public import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
 # Root-counting bounds for univariate polynomials
@@ -27,6 +28,8 @@ an integral domain, bridging Mathlib's multiset bound `Polynomial.card_roots'` t
   less than `#s` is nonzero at some point of `s`.
 * `Cslib.ForMathlib.Polynomial.sum_rootMultiplicity_le_natDegree`:
   `∑ a ∈ s, p.rootMultiplicity a ≤ p.natDegree`.
+* `Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card`: a nonzero polynomial of
+  degree strictly less than `ENat.card R` is nonzero at some point of `R`.
 -/
 
 public section
@@ -94,5 +97,12 @@ theorem sum_rootMultiplicity_le_natDegree (p : R[X]) (s : Finset R) :
     _ = p.roots.card := Multiset.sum_count_eq_card fun a ha =>
         Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ha)
     _ ≤ p.natDegree := card_roots' p
+
+/-- A nonzero polynomial over an integral domain `R` of degree strictly less than `ENat.card R`
+does not vanish everywhere on `R`. -/
+theorem exists_eval_ne_zero_of_natDegree_lt_card {p : R[X]} (hp : p ≠ 0)
+    (hcard : (p.natDegree : ℕ∞) < ENat.card R) : ∃ x : R, p.eval x ≠ 0 :=
+  _root_.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card p hp
+    (Cardinal.natCast_lt_toENat.mp hcard)
 
 end Cslib.ForMathlib.Polynomial

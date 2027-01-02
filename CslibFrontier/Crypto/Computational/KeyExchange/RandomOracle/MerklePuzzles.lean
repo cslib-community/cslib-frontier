@@ -50,8 +50,11 @@ optimality follow-up for random-oracle key exchange.
 * `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles`: explicit `ROMKeyAgreement` instance over
   `Fin N × Bool → Digest` (`rounds = 2`, `speaker = ![false, true]`, `[NeZero q]`, `q ≤ N`).
 * `Cslib.Crypto.KeyExchange.RandomOracle.merkleRealGame`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.merkleBobRealGame`,
   `Cslib.Crypto.KeyExchange.RandomOracle.merkleIdealGame`: transcript-aware real-or-random
-  eavesdropper games passing `(T, kChallenge)` and random-oracle access to `eve`.
+  eavesdropper games instantiating `ROMKeyAgreement.eavRealGame`,
+  `ROMKeyAgreement.eavBobRealGame`, and `ROMKeyAgreement.eavIdealGame` (passing `(T, kChallenge)`
+  and random-oracle access to `eve`).
 
 ## Main results
 
@@ -60,14 +63,18 @@ optimality follow-up for random-oracle key exchange.
   `1 - (1 - q / N) ^ q - 2 * q ^ 2 / |Digest| ≤ P.agreementProb`.
 * `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_agreement_ge_half`: whenever `N ≤ q ^ 2`
   and `16 * q ^ 2 ≤ |Digest|`, `1 / 2 ≤ P.agreementProb`.
-* `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_eav_ror_le`: unregistered milestone toward
-  `#13735` proving that any adaptive `t`-query eavesdropper distinguishes the real session key from
-  an independent uniform key with advantage at most `t / N`. Note that
+* `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_eav_ror_le`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.merklePuzzles_bob_eav_ror_le`: unregistered milestones
+  toward `#13735` proving that any adaptive `t`-query eavesdropper distinguishes either Alice's or
+  Bob's real session key from an independent uniform key with advantage at most `t / N` (including
+  on honest misses, where both parties symmetrically fall back to their first puzzle key
+  `H (a 0, true)` / `H (b 0, true)` instead of a constant key). Note that
   `Cslib.Crypto.KeyDerivation.roAdvantage_le_mul_guessAdvantage` expects `H`-independent side
   information `info : S → X`, whereas public puzzle tags `H (i, false)` correlate with `H` so Bob
   can detect matches in `q` queries; we therefore prove `≤ t / N` directly via
   `ProbOracleComp.identicalUntilBad_withBadFlag` and `Cslib.RandomPermutation.perm_hit_le`.
 * `Cslib.Crypto.KeyExchange.RandomOracle.merkleRealGame_eq_of_keyOnly`,
+  `Cslib.Crypto.KeyExchange.RandomOracle.merkleBobRealGame_eq_of_keyOnly`,
   `Cslib.Crypto.KeyExchange.RandomOracle.merkleIdealGame_eq_of_keyOnly`: exact evaluation forms for
   transcript- and tag-ignoring eavesdroppers (with `merklePuzzles_totalBudget` summarizing total
   honest query cost `3 * q + 1`).
@@ -88,7 +95,7 @@ public section
 namespace Cslib.Crypto.KeyExchange.RandomOracle
 
 open Cslib Cslib.Probability Finset
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal NNReal
 
 /-! ### Protocol Messages, Construction, and `ROMKeyAgreement` Interface -/
 
@@ -128,8 +135,10 @@ private def findTagMatch {q : ℕ} {Digest : Type} [DecidableEq Digest]
   (List.finRange q).find? fun j => decide (∃ r : Fin q, bTags j = tags r)
 
 /-- Bob's round-1 program: sample `q` independent uniform puzzle indices `b : Fin q → Fin N`, query
-their tags, look up the first tag match against `aliceTags`, and query the matched secret key. -/
-private noncomputable def merkleBobRound1 (N q : ℕ) [NeZero N] (Digest : Type)
+their tags, look up the first tag match against `aliceTags`, and query either the matched puzzle's
+secret key `(b j, true)` or, on a miss, his first puzzle's secret key `(b 0, true)` so Bob's
+fallback key is symmetrically unrevealed (staying within the `q + 1` query budget). -/
+private noncomputable def merkleBobRound1 (N q : ℕ) [NeZero N] [NeZero q] (Digest : Type)
     [DecidableEq Digest] :
     List (MerkleMsg q Digest) → ProbOracleComp (ROSpec (Fin N × Bool) Digest)
       (MerkleMsg q Digest × Option Digest)
@@ -140,11 +149,13 @@ private noncomputable def merkleBobRound1 (N q : ℕ) [NeZero N] (Digest : Type)
     | some j => do
       let k ← ProbOracleComp.query (b j, true)
       return (.bobReply (some (bTags j)), some k)
-    | none => return (.bobReply none, none)
+    | none => do
+      let k ← ProbOracleComp.query (b 0, true)
+      return (.bobReply none, some k)
   | _ => pure (.bobReply none, none)
 
-private theorem merkleBobRound1_bounded (N q : ℕ) [NeZero N] (Digest : Type) [DecidableEq Digest]
-    (pref : List (MerkleMsg q Digest)) :
+private theorem merkleBobRound1_bounded (N q : ℕ) [NeZero N] [NeZero q] (Digest : Type)
+    [DecidableEq Digest] (pref : List (MerkleMsg q Digest)) :
     (merkleBobRound1 N q Digest pref).IsQueryBounded (q + 1) := by
   match pref with
   | [.aliceTags tags] =>
@@ -153,7 +164,9 @@ private theorem merkleBobRound1_bounded (N q : ℕ) [NeZero N] (Digest : Type) [
     refine (ProbOracleComp.IsQueryBounded.sample _).bind fun b =>
       (ProbOracleComp.isQueryBounded_pi_query _).bind fun bTags => ?_
     cases findTagMatch tags bTags with
-    | none => exact OracleComp.IsCostBounded.pure _ _
+    | none =>
+      exact (ProbOracleComp.IsQueryBounded.query (spec := ROSpec (Fin N × Bool) Digest)
+        (b 0, true)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
     | some j =>
       exact (ProbOracleComp.IsQueryBounded.query (spec := ROSpec (Fin N × Bool) Digest)
         (b j, true)).bind fun _ => OracleComp.IsCostBounded.pure _ 0
@@ -162,7 +175,9 @@ private theorem merkleBobRound1_bounded (N q : ℕ) [NeZero N] (Digest : Type) [
 /-- Two-turn random-oracle key-agreement protocol (`ROMKeyAgreement`) for Merkle's Puzzles over `N`
 puzzles with `q` queries for Alice (`2 * q` total queries) and `q` candidate puzzle draws for Bob
 (`q + 1` total queries). When `bobReply` is `none`, Alice derives her first puzzle key
-`H (a 0, true)` so the real key stays unrevealed even on honest misses. -/
+`H (a 0, true)` and Bob symmetrically queries and derives his first puzzle key `H (b 0, true)`,
+so neither party falls back to a constant key on honest misses (the `none` state branch in
+`aliceKey` / `bobKey` is unreachable in honest runs). -/
 noncomputable def merklePuzzles (N q : ℕ) [NeZero q] (hle : q ≤ N)
     (Digest : Type) [DecidableEq Digest] [Nonempty Digest] :
     ROMKeyAgreement (Fin N × Bool) Digest (MerkleMsg q Digest) Digest where
@@ -295,13 +310,13 @@ private def merkleTranscript {N q : ℕ} {Digest : Type} [DecidableEq Digest]
   | some j => [.aliceTags tags, .bobReply (some (bTags j))]
   | none => [.aliceTags tags, .bobReply none]
 
-/-- Bob's derived key on `(hTag, hKey, a, b)`. -/
-private noncomputable def merkleBobKey {N q : ℕ} {Digest : Type} [DecidableEq Digest]
-    [Nonempty Digest] (hTag hKey : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N) :
-    Digest :=
+/-- Bob's target puzzle index in `Fin N` selected by `(hTag, a, b)`: his matched draw `b j` when
+`findTagMatch` succeeds, or his first puzzle draw `b 0` otherwise. -/
+private def bobTargetIdx {N q : ℕ} [NeZero q] {Digest : Type} [DecidableEq Digest]
+    (hTag : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N) : Fin N :=
   match findTagMatch (fun r => hTag (a r)) (fun j => hTag (b j)) with
-  | some j => hKey (b j)
-  | none => Classical.arbitrary Digest
+  | some j => b j
+  | none => b 0
 
 /-- Split `(Fin N × Bool → Digest)` into tag oracle `hTag` and key oracle `hKey`. -/
 private def splitOracleEquiv (N : ℕ) (Digest : Type) :
@@ -330,13 +345,13 @@ private theorem eval_merkleAliceRound0_map {N q : ℕ} (hle : q ≤ N) (Digest :
   let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
   simp only [merkleAliceRound0, ProbOracleComp.run_pi_query, ProbComp.eval_uniform, rhl_inline]
 
-private theorem eval_merkleBobRound1_map {N q : ℕ} [NeZero N] {Digest : Type}
+private theorem eval_merkleBobRound1_map {N q : ℕ} [NeZero N] [NeZero q] {Digest : Type}
     [DecidableEq Digest] (H : Fin N × Bool → Digest) (tags : Fin q → Digest) :
     ProbComp.eval ((merkleBobRound1 N q Digest [.aliceTags tags]).run fun x => pure (H x)) =
       (PMF.uniformOfFintype (Fin q → Fin N)).bind fun b =>
         match findTagMatch tags (fun j => H (b j, false)) with
         | some j => PMF.pure (.bobReply (some (H (b j, false))), some (H (b j, true)))
-        | none => PMF.pure (.bobReply none, none) := by
+        | none => PMF.pure (.bobReply none, some (H (b 0, true))) := by
   simp only [merkleBobRound1, ProbOracleComp.run_pi_query, ProbComp.eval_uniform, rhl_inline]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
   cases findTagMatch tags (fun j => H (b j, false)) <;> simp [rhl_inline]
@@ -392,7 +407,7 @@ private theorem execPrefix_merklePuzzles_map {N q : ℕ} [NeZero q] (hle : q ≤
       (PMF.uniformOfFintype (Fin q ↪ Fin N)).bind fun a =>
         (PMF.uniformOfFintype (Fin q → Fin N)).bind fun b =>
           PMF.pure (merkleTranscript hTag a b, hKey (targetIdx hTag a b),
-            merkleBobKey hTag hKey a b) := by
+            hKey (bobTargetIdx hTag a b)) := by
   dsimp only
   let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
   let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
@@ -403,10 +418,10 @@ private theorem execPrefix_merklePuzzles_map {N q : ℕ} [NeZero q] (hle : q ≤
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun a _ =>
     Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun b _ => ?_
   cases hf : findTagMatch (fun r => hTag (a r)) (fun j => hTag (b j)) with
-  | none => simp [splitOracleEquiv, hf, merkleTranscript, targetIdx, merkleBobKey]
+  | none => simp [splitOracleEquiv, hf, merkleTranscript, targetIdx, bobTargetIdx]
   | some j =>
     simp only [splitOracleEquiv, Equiv.coe_fn_symm_mk, Bool.false_eq_true, ite_false, ite_true,
-      hf, PMF.pure_map, merkleTranscript, targetIdx, merkleBobKey, Option.getD_some]
+      hf, PMF.pure_map, merkleTranscript, targetIdx, bobTargetIdx, Option.getD_some]
     cases (List.finRange q).find? fun r => decide (hTag (a r) = hTag (b j)) <;> rfl
 
 /-- Joint execution law for `merklePuzzles` against a uniform random oracle: shared across
@@ -426,7 +441,7 @@ private theorem merklePuzzles_bind_exec {N q : ℕ} [NeZero q] (hle : q ≤ N)
           (PMF.uniformOfFintype (Fin N → Digest)).bind fun hTag =>
             (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
               f ((splitOracleEquiv N Digest).symm (hTag, hKey)) (merkleTranscript hTag a b)
-                (hKey (targetIdx hTag a b)) (merkleBobKey hTag hKey a b) := by
+                (hKey (targetIdx hTag a b)) (hKey (bobTargetIdx hTag a b)) := by
   dsimp only
   let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
   let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
@@ -451,7 +466,7 @@ private theorem merklePuzzles_bind_exec_sample {N q : ℕ} [NeZero q] (hle : q �
           (P.bobKey vB.lastState (List.ofFn T))) =
       (PMF.uniformOfFintype (MerkleSample N q Digest)).bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
         f ((splitOracleEquiv N Digest).symm (hTag, hKey)) (merkleTranscript hTag a b)
-          (hKey (targetIdx hTag a b)) (merkleBobKey hTag hKey a b) := by
+          (hKey (targetIdx hTag a b)) (hKey (bobTargetIdx hTag a b)) := by
   dsimp only
   let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
   let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
@@ -461,12 +476,12 @@ private theorem merklePuzzles_bind_exec_sample {N q : ℕ} [NeZero q] (hle : q �
 /-! ### Honest Agreement Bound (`toOuterMeasure_iid_forall` + Tag Collision Union Bound) -/
 
 private theorem merkle_agree_of_hit_and_noColl {N q : ℕ} [NeZero q] {Digest : Type}
-    [DecidableEq Digest] [Nonempty Digest]
+    [DecidableEq Digest]
     (hTag hKey : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N)
     (hhit : ∃ j : Fin q, b j ∈ Set.range a)
     (hcollA : ∀ r₁ r₂ : Fin q, r₁ ≠ r₂ → hTag (a r₁) ≠ hTag (a r₂))
     (hcollAB : ∀ r₁ r₂ : Fin q, a r₁ ≠ b r₂ → hTag (a r₁) ≠ hTag (b r₂)) :
-    hKey (targetIdx hTag a b) = merkleBobKey hTag hKey a b := by
+    hKey (targetIdx hTag a b) = hKey (bobTargetIdx hTag a b) := by
   rcases hhit with ⟨j₀, r₀, hr₀⟩
   have hsome : (findTagMatch (fun r => hTag (a r)) (fun j => hTag (b j))).isSome :=
     List.find?_isSome.mpr ⟨j₀, List.mem_finRange j₀, decide_eq_true ⟨r₀, congrArg hTag hr₀.symm⟩⟩
@@ -479,7 +494,7 @@ private theorem merkle_agree_of_hit_and_noColl {N q : ℕ} [NeZero q] {Digest : 
   have heq : hTag (a r') = hTag (b j) := by simpa using List.find?_some hr'
   have hr_eq : r' = r := by_contra fun hne => hcollA r' r hne (heq.trans hr)
   subst hr_eq
-  simp only [targetIdx, merkleBobKey, hj, hr']
+  simp only [targetIdx, bobTargetIdx, hj, hr']
   rw [hba]
 
 private theorem noTagColl_fail_le {N q : ℕ} {Digest : Type}
@@ -552,7 +567,7 @@ private theorem merkle_disagree_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle :
       (PMF.uniformOfFintype (Fin q → Fin N)).bind fun b =>
         (PMF.uniformOfFintype (Fin N → Digest)).bind fun hTag =>
           (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
-            PMF.pure (decide (hKey (targetIdx hTag a b) ≠ merkleBobKey hTag hKey a b))) true) ≤
+            PMF.pure (decide (hKey (targetIdx hTag a b) ≠ hKey (bobTargetIdx hTag a b)))) true) ≤
       ENNReal.ofReal ((1 - (q : ℝ) / (N : ℝ)) ^ q) +
         ((2 * q ^ 2 : ℕ) : ℝ≥0∞) / (Fintype.card Digest : ℝ≥0∞) := by
   dsimp only
@@ -599,7 +614,7 @@ theorem merklePuzzles_agreement_ge {N q : ℕ} [NeZero q] (hle : q ≤ N)
             (PMF.uniformOfFintype (Fin N → Digest)).bind fun hTag =>
               (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
                 PMF.pure
-                  (decide (hKey (targetIdx hTag a b) ≠ merkleBobKey hTag hKey a b))) true := by
+                  (decide (hKey (targetIdx hTag a b) ≠ hKey (bobTargetIdx hTag a b)))) true := by
       rw [← Cslib.Probability.PMF.bind_pure_decide_apply_true]
       simpa [P, S, ROMKeyAgreement.jointFullLaw] using congrArg (· true)
         (merklePuzzles_bind_exec hle fun _ _ (kA kB : Digest) => PMF.pure (decide (kA ≠ kB)))
@@ -642,31 +657,32 @@ theorem merklePuzzles_agreement_ge_half {N q : ℕ} [NeZero q] (hle : q ≤ N)
 
 /-! ### Transcript-Aware ROR Security (`IdenticalUntilBad` + `RandomPermutation.perm_hit_le`) -/
 
-/-- Real ROR eavesdropper game for `merklePuzzles`: run honest parties against `H`, then run
-`eve T kAlice` against the same `H`. -/
+/-- Real ROR eavesdropper game for Alice's key in `merklePuzzles`: instantiates
+`ROMKeyAgreement.eavRealGame`, running honest parties against `H` and then `eve T kAlice` against
+the same `H`. -/
 @[expose] noncomputable def merkleRealGame (N q : ℕ) [NeZero q] (hle : q ≤ N)
     (Digest : Type) [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
     (eve : List (MerkleMsg q Digest) → Digest →
-      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) : PMF Bool :=
-  let P := merklePuzzles N q hle Digest
-  (PMF.uniformOfFintype (Fin N × Bool → Digest)).bind fun H =>
-    (ROMKeyAgreement.execPrefix P P.rounds le_rfl H).bind
-      fun ⟨T, vA, _⟩ =>
-        ProbComp.eval ((eve (List.ofFn T) (P.aliceKey vA.lastState (List.ofFn T))).run
-          fun q' => pure (H q'))
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) : _root_.Cslib.Crypto.Game :=
+  (merklePuzzles N q hle Digest).eavRealGame eve
 
-/-- Ideal ROR eavesdropper game for `merklePuzzles`: run honest parties against `H`, draw an
-independent uniform key `kRand`, then run `eve T kRand` against `H`. -/
+/-- Real ROR eavesdropper game for Bob's key in `merklePuzzles`: instantiates
+`ROMKeyAgreement.eavBobRealGame`, running honest parties against `H` and then `eve T kBob` against
+the same `H`. -/
+@[expose] noncomputable def merkleBobRealGame (N q : ℕ) [NeZero q] (hle : q ≤ N)
+    (Digest : Type) [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) : _root_.Cslib.Crypto.Game :=
+  (merklePuzzles N q hle Digest).eavBobRealGame eve
+
+/-- Ideal ROR eavesdropper game for `merklePuzzles`: instantiates `ROMKeyAgreement.eavIdealGame`
+with uniform `Digest` ideal keys, running honest parties against `H`, drawing an independent
+uniform key `kRand`, and then running `eve T kRand` against `H`. -/
 @[expose] noncomputable def merkleIdealGame (N q : ℕ) [NeZero q] (hle : q ≤ N)
     (Digest : Type) [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
     (eve : List (MerkleMsg q Digest) → Digest →
-      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) : PMF Bool :=
-  let P := merklePuzzles N q hle Digest
-  (PMF.uniformOfFintype (Fin N × Bool → Digest)).bind fun H =>
-    (ROMKeyAgreement.execPrefix P P.rounds le_rfl H).bind
-      fun ⟨T, _, _⟩ =>
-        (PMF.uniformOfFintype Digest).bind fun kRand =>
-          ProbComp.eval ((eve (List.ofFn T) kRand).run fun q' => pure (H q'))
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool) : _root_.Cslib.Crypto.Game :=
+  (merklePuzzles N q hle Digest).eavIdealGame (fun _ => PMF.uniformOfFintype Digest) eve
 
 private noncomputable def keyHitHandler {N : ℕ} {Digest : Type}
     (H : Fin N × Bool → Digest) (iStar : Fin N) :
@@ -712,6 +728,14 @@ private theorem targetIdx_perm {N q : ℕ} [NeZero q] {Digest : Type} [Decidable
     dsimp only
     cases (List.finRange q).find? (fun x => decide (hTag (a x) = hTag (b j))) <;> rfl
 
+private theorem bobTargetIdx_perm {N q : ℕ} [NeZero q] {Digest : Type} [DecidableEq Digest]
+    (π : Equiv.Perm (Fin N)) (hTag : Fin N → Digest) (a : Fin q ↪ Fin N) (b : Fin q → Fin N) :
+    bobTargetIdx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) =
+      π.symm (bobTargetIdx hTag a b) := by
+  simp only [bobTargetIdx, Function.comp_def, Function.Embedding.trans_apply,
+    Equiv.coe_toEmbedding, Equiv.apply_symm_apply]
+  cases findTagMatch (fun r => hTag (a r)) (fun j => hTag (b j)) <;> rfl
+
 private def permSampleTriEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)) :
     MerkleTriple N q Digest ≃ MerkleTriple N q Digest where
   toFun | (a, b, hTag) => (a.trans π.symm.toEmbedding, π.symm ∘ b, hTag ∘ π)
@@ -723,12 +747,14 @@ private def permSampleEquiv (N q : ℕ) (Digest : Type) (π : Equiv.Perm (Fin N)
     MerkleSample N q Digest ≃ MerkleSample N q Digest :=
   (permSampleTriEquiv N q Digest π).prodCongr (Equiv.arrowCongr π.symm (Equiv.refl Digest))
 
-private theorem uniform_map_targetIdx {N q : ℕ} [NeZero q] (hle : q ≤ N)
-    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest] :
+private theorem uniform_map_idx {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [Nonempty Digest]
+    (idx : (Fin N → Digest) → (Fin q ↪ Fin N) → (Fin q → Fin N) → Fin N)
+    (hidx : ∀ (π : Equiv.Perm (Fin N)) hTag a b,
+      idx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) = π.symm (idx hTag a b)) :
     let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
     let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-    ((PMF.uniformOfFintype (MerkleTriple N q Digest)).map
-        fun x => targetIdx x.2.2 x.1 x.2.1) =
+    ((PMF.uniformOfFintype (MerkleTriple N q Digest)).map fun x => idx x.2.2 x.1 x.2.1) =
       PMF.uniformOfFintype (Fin N) := by
   classical
   dsimp only
@@ -736,13 +762,42 @@ private theorem uniform_map_targetIdx {N q : ℕ} [NeZero q] (hle : q ≤ N)
   let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
   change _ = PMF.uniformOfFinset Finset.univ Finset.univ_nonempty
   refine Cslib.Probability.PMF.uniformOfFintype_map_eq_uniformOfFinset_of_equiv
-    (fun x : MerkleTriple N q Digest => targetIdx x.2.2 x.1 x.2.1)
+    (fun x : MerkleTriple N q Digest => idx x.2.2 x.1 x.2.1)
     Finset.univ Finset.univ_nonempty (fun _ => Finset.mem_univ _) fun y₁ _ y₂ _ => ?_
   refine ⟨permSampleTriEquiv N q Digest (Equiv.swap y₁ y₂), fun ⟨a, b, hTag⟩ => ?_⟩
-  change targetIdx (hTag ∘ Equiv.swap y₁ y₂)
+  change idx (hTag ∘ Equiv.swap y₁ y₂)
       (a.trans (Equiv.swap y₁ y₂).symm.toEmbedding) ((Equiv.swap y₁ y₂).symm ∘ b) = y₂ ↔
-    targetIdx hTag a b = y₁
-  rw [targetIdx_perm, (Equiv.swap y₁ y₂).symm_apply_eq, Equiv.swap_apply_right]
+    idx hTag a b = y₁
+  rw [hidx, (Equiv.swap y₁ y₂).symm_apply_eq, Equiv.swap_apply_right]
+
+private theorem merkleKeyGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (idx : (Fin N → Digest) → (Fin q ↪ Fin N) → (Fin q → Fin N) → Fin N)
+    (hidx : ∀ (π : Equiv.Perm (Fin N)) hTag a b,
+      idx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) = π.symm (idx hTag a b))
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (evalKey : (Fin N → Digest) → Digest → PMF Bool)
+    (heval : ∀ (H : Fin N × Bool → Digest) T k,
+      ProbComp.eval ((eve T k).run fun q' => pure (H q')) =
+        evalKey (fun i => H (i, true)) k)
+    (G : _root_.Cslib.Crypto.Game)
+    (hG : let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+      let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+      G = (PMF.uniformOfFintype (MerkleSample N q Digest)).bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
+        ProbComp.eval ((eve (merkleTranscript hTag a b) (hKey (idx hTag a b))).run fun q' =>
+          pure ((splitOracleEquiv N Digest).symm (hTag, hKey) q'))) :
+    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+    G = (PMF.uniformOfFintype (Fin N)).bind fun iStar =>
+        (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+          evalKey hKey (hKey iStar) := by
+  classical
+  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+  dsimp only
+  rw [hG, ← Cslib.Probability.PMF.uniformOfFintype_prod,
+    ← uniform_map_idx hle idx hidx (Digest := Digest), PMF.bind_map]
+  simp only [heval, splitOracleEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, pmf_norm, Function.comp_def]
 
 /-- For any eavesdropper `eve` whose output law depends only on the key oracle
 `fun i => H (i, true)` and the challenge key `k` (ignoring the public transcript and tag queries
@@ -760,16 +815,33 @@ theorem merkleRealGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
     merkleRealGame N q hle Digest eve =
       (PMF.uniformOfFintype (Fin N)).bind fun iStar =>
         (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
-          evalKey hKey (hKey iStar) := by
-  classical
-  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
-  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-  dsimp only
-  rw [merkleRealGame, merklePuzzles_bind_exec_sample hle
-    (fun H T kA _ => ProbComp.eval ((eve T kA).run fun q' => pure (H q'))),
-    ← Cslib.Probability.PMF.uniformOfFintype_prod, ← uniform_map_targetIdx hle (Digest := Digest),
-    PMF.bind_map]
-  simp only [heval, splitOracleEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, pmf_norm, Function.comp_def]
+          evalKey hKey (hKey iStar) :=
+  merkleKeyGame_eq_of_keyOnly hle targetIdx targetIdx_perm eve evalKey heval
+    (merkleRealGame N q hle Digest eve)
+    (merklePuzzles_bind_exec_sample hle
+      (fun H T kA _ => ProbComp.eval ((eve T kA).run fun q' => pure (H q'))))
+
+/-- Symmetric key-only evaluation form for `merkleBobRealGame`: for any eavesdropper `eve` whose
+output law depends only on the key oracle `fun i => H (i, true)` and the challenge key `k`,
+`merkleBobRealGame` samples a uniform slot `iStar : Fin N` and uniform key oracle
+`hKey : Fin N → Digest`, returning `evalKey hKey (hKey iStar)`. -/
+theorem merkleBobRealGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (evalKey : (Fin N → Digest) → Digest → PMF Bool)
+    (heval : ∀ (H : Fin N × Bool → Digest) T k,
+      ProbComp.eval ((eve T k).run fun q' => pure (H q')) =
+        evalKey (fun i => H (i, true)) k) :
+    let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+    merkleBobRealGame N q hle Digest eve =
+      (PMF.uniformOfFintype (Fin N)).bind fun iStar =>
+        (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
+          evalKey hKey (hKey iStar) :=
+  merkleKeyGame_eq_of_keyOnly hle bobTargetIdx bobTargetIdx_perm eve evalKey heval
+    (merkleBobRealGame N q hle Digest eve)
+    (merklePuzzles_bind_exec_sample hle
+      (fun H T _ kB => ProbComp.eval ((eve T kB).run fun q' => pure (H q'))))
 
 /-- For any eavesdropper `eve` whose output law depends only on the key oracle
 `fun i => H (i, true)` and the challenge key `k`, `merkleIdealGame` samples a uniform key oracle
@@ -787,12 +859,15 @@ theorem merkleIdealGame_eq_of_keyOnly {N q : ℕ} [NeZero q] (hle : q ≤ N)
       (PMF.uniformOfFintype (Fin N → Digest)).bind fun hKey =>
         (PMF.uniformOfFintype Digest).bind fun kRand =>
           evalKey hKey kRand := by
-  simp only [merkleIdealGame, heval, PMF.bind_const]
+  simp only [merkleIdealGame, ROMKeyAgreement.eavIdealGame, heval, PMF.bind_const]
   rw [uniform_splitOracle_bind]
   simp only [splitOracleEquiv, Equiv.coe_fn_symm_mk, ↓reduceIte, PMF.bind_const]
 
-private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : q ≤ N)
+private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] (hle : q ≤ N)
     {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (idx : (Fin N → Digest) → (Fin q ↪ Fin N) → (Fin q → Fin N) → Fin N)
+    (hidx : ∀ (π : Equiv.Perm (Fin N)) hTag a b,
+      idx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) = π.symm (idx hTag a b))
     (eve : List (MerkleMsg q Digest) → Digest →
       ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
     (t : ℕ) (ht : ∀ T k, (eve T k).IsQueryBounded t) :
@@ -800,7 +875,7 @@ private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : 
     ((PMF.uniformOfFintype (MerkleSample N q Digest)).bind
       fun ⟨⟨a, b, hTag⟩, hKey⟩ => (PMF.uniformOfFintype Digest).bind fun kRand =>
         ProbOracleComp.runWith
-          (keyHitHandler ((splitOracleEquiv N Digest).symm (hTag, hKey)) (targetIdx hTag a b))
+          (keyHitHandler ((splitOracleEquiv N Digest).symm (hTag, hKey)) (idx hTag a b))
           (eve (merkleTranscript hTag a b) kRand) ((), false)).toOuterMeasure
         {z | OracleComp.FlagBad z.2} ≤ (t : ℝ≥0∞) / (N : ℝ≥0∞) := by
   dsimp only
@@ -810,10 +885,10 @@ private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : 
   let mkH (hTag hKey : Fin N → Digest) := (splitOracleEquiv N Digest).symm (hTag, hKey)
   let run (π : Equiv.Perm (Fin N)) (x : MerkleSample N q Digest) (kRand : Digest) :=
     ProbOracleComp.runWith (keyHitHandler (fun q' => mkH x.1.2.2 x.2 (π q'.1, q'.2))
-      (π.symm (targetIdx x.1.2.2 x.1.1 x.1.2.1)))
+      (π.symm (idx x.1.2.2 x.1.1 x.1.2.1)))
       (eve (merkleTranscript x.1.2.2 x.1.1 x.1.2.1) kRand) ((), false)
   rw [show (μAll.bind fun x => (PMF.uniformOfFintype Digest).bind fun kRand =>
-      ProbOracleComp.runWith (keyHitHandler (mkH x.1.2.2 x.2) (targetIdx x.1.2.2 x.1.1 x.1.2.1))
+      ProbOracleComp.runWith (keyHitHandler (mkH x.1.2.2 x.2) (idx x.1.2.2 x.1.1 x.1.2.1))
         (eve (merkleTranscript x.1.2.2 x.1.1 x.1.2.1) kRand) ((), false)) =
       μAll.bind fun x => (PMF.uniformOfFintype Digest).bind fun kRand =>
         μP.bind fun π => run π x kRand from by
@@ -823,22 +898,77 @@ private theorem merkle_bad_hit_prob_le {N q : ℕ} [NeZero N] [NeZero q] (hle : 
     refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨a, b, hTag⟩, hKey⟩ _ =>
       Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun kRand _ => ?_
     simp only [permSampleEquiv, permSampleTriEquiv, Equiv.prodCongr_apply, Prod.map_apply,
-      Equiv.coe_fn_mk, run, merkleTranscript_perm, targetIdx_perm,
+      Equiv.coe_fn_mk, run, merkleTranscript_perm, hidx,
       show mkH (hTag ∘ π) (((Equiv.symm π).arrowCongr (Equiv.refl Digest)) hKey) =
           fun q' => mkH hTag hKey (π q'.1, q'.2) from
         funext fun ⟨_, c⟩ => by cases c <;> rfl]]
   refine Cslib.Probability.PMF.toOuterMeasure_bind_le _ _ _ fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
     Cslib.Probability.PMF.toOuterMeasure_bind_le _ _ _ fun kRand => ?_
   have hperm (π : Equiv.Perm (Fin N)) :
-      keyHitHandler (fun q' => mkH hTag hKey (π q'.1, q'.2)) (π.symm (targetIdx hTag a b)) =
-        RandomPermutation.permHitOracle (mkH hTag hKey) π (targetIdx hTag a b) := by
+      keyHitHandler (fun q' => mkH hTag hKey (π q'.1, q'.2)) (π.symm (idx hTag a b)) =
+        RandomPermutation.permHitOracle (mkH hTag hKey) π (idx hTag a b) := by
     funext q'
     simp [keyHitHandler, RandomPermutation.permHitOracle, Equiv.eq_symm_apply]
   simpa only [μP, run, hperm, Fintype.card_fin] using RandomPermutation.perm_hit_le
-    (mkH hTag hKey) (targetIdx hTag a b) (eve (merkleTranscript hTag a b) kRand) t (ht _ _)
+    (mkH hTag hKey) (idx hTag a b) (eve (merkleTranscript hTag a b) kRand) t (ht _ _)
 
-/-- Transcript-aware ROR security for `merklePuzzles` (unregistered milestone toward `#13735`):
-for any adaptive `t`-query eavesdropper
+private theorem merkle_ror_le_of_perm {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (idx : (Fin N → Digest) → (Fin q ↪ Fin N) → (Fin q → Fin N) → Fin N)
+    (hidx : ∀ (π : Equiv.Perm (Fin N)) hTag a b,
+      idx (hTag ∘ π) (a.trans π.symm.toEmbedding) (π.symm ∘ b) = π.symm (idx hTag a b))
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (realGame : _root_.Cslib.Crypto.Game)
+    (hreal : let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+      let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+      realGame = (PMF.uniformOfFintype (MerkleSample N q Digest)).bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
+        ProbComp.eval ((eve (merkleTranscript hTag a b) (hKey (idx hTag a b))).run fun q' =>
+          pure ((splitOracleEquiv N Digest).symm (hTag, hKey) q')))
+    (t : ℕ) (ht : ∀ T k, (eve T k).IsQueryBounded t) :
+    |(realGame true).toReal - (merkleIdealGame N q hle Digest eve true).toReal| ≤
+      (t : ℝ) / (N : ℝ) := by
+  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
+  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
+  let μAll := PMF.uniformOfFintype (MerkleSample N q Digest)
+  let mkH (hTag hKey : Fin N → Digest) := (splitOracleEquiv N Digest).symm (hTag, hKey)
+  have hreal_upd : realGame = μAll.bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
+      (PMF.uniformOfFintype Digest).bind fun kRand => ProbComp.eval
+        ((eve (merkleTranscript hTag a b) kRand).run fun q' =>
+          pure (Function.update (mkH hTag hKey) (idx hTag a b, true) kRand q')) := by
+    rw [hreal]
+    simp only [μAll, ← Cslib.Probability.PMF.uniformOfFintype_prod (α := MerkleTriple N q Digest),
+      rhl_inline]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, b, hTag⟩ _ => ?_
+    rw [Cslib.Probability.PMF.bind_uniformOfFintype_update (idx hTag a b)]
+    rhl_swap left values to_front
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun hKey _ =>
+      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun kRand _ => ?_
+    simp only [Function.update_self]
+    refine congrArg (fun fn => ProbComp.eval ((eve (merkleTranscript hTag a b) kRand).run
+      fun q' => pure (fn q'))) (funext fun ⟨i, c⟩ => ?_)
+    cases c <;> by_cases hi : i = idx hTag a b <;> simp [mkH, splitOracleEquiv, hi]
+  have hideal_prod : merkleIdealGame N q hle Digest eve = μAll.bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
+      (PMF.uniformOfFintype Digest).bind fun kRand => ProbComp.eval
+        ((eve (merkleTranscript hTag a b) kRand).run fun q' => pure (mkH hTag hKey q')) :=
+    merklePuzzles_bind_exec_sample hle
+      (fun H T _ _ => (PMF.uniformOfFintype Digest).bind fun kRand =>
+        ProbComp.eval ((eve T kRand).run fun q' => pure (H q')))
+  simp only [← PMF.toOuterMeasure_apply_singleton]
+  refine CloseTo.abs_toReal_sub_le (by positivity) (CloseTo.mono ?_
+    ((merkle_bad_hit_prob_le hle idx hidx eve t ht).trans_eq
+      (by simp [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos N))]))) {true}
+  rw [hreal_upd, hideal_prod, PMF.toOuterMeasure_bind_apply]
+  refine CloseTo.bind_right_tsum μAll fun ⟨⟨a, b, hTag⟩, hKey⟩ _ => ?_
+  dsimp only
+  rw [PMF.toOuterMeasure_bind_apply]
+  refine CloseTo.bind_right_tsum _ fun kRand _ => ?_
+  have hub := keyHitHandler_identicalUntilBad (mkH hTag hKey) (idx hTag a b) kRand
+  rw [← runWith_keyHitHandler_map_fst, ← runWith_keyHitHandler_map_fst]
+  until_bad using hub
+
+/-- Transcript-aware ROR security for Alice's key in `merklePuzzles` (unregistered milestone toward
+`#13735`): for any adaptive `t`-query eavesdropper
 `eve : List (MerkleMsg q Digest) → Digest → ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool`
 receiving the full public transcript `T` (`aliceTags`, `bobReply`) and a challenge key, `eve`
 distinguishes `merkleRealGame` from `merkleIdealGame` with advantage at most `t / N`. -/
@@ -849,46 +979,34 @@ theorem merklePuzzles_eav_ror_le {N q : ℕ} [NeZero q] (hle : q ≤ N)
     (t : ℕ) (ht : ∀ T k, (eve T k).IsQueryBounded t) :
     |(merkleRealGame N q hle Digest eve true).toReal -
       (merkleIdealGame N q hle Digest eve true).toReal| ≤
-      (t : ℝ) / (N : ℝ) := by
-  let _ : Nonempty (Fin q ↪ Fin N) := ⟨Fin.castLEEmb hle⟩
-  let _ : NeZero N := ⟨Nat.ne_of_gt (lt_of_lt_of_le (NeZero.pos q) hle)⟩
-  let μAll := PMF.uniformOfFintype (MerkleSample N q Digest)
-  let mkH (hTag hKey : Fin N → Digest) := (splitOracleEquiv N Digest).symm (hTag, hKey)
-  have hreal_upd : merkleRealGame N q hle Digest eve = μAll.bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
-      (PMF.uniformOfFintype Digest).bind fun kRand => ProbComp.eval
-        ((eve (merkleTranscript hTag a b) kRand).run fun q' =>
-          pure (Function.update (mkH hTag hKey) (targetIdx hTag a b, true) kRand q')) := by
-    rw [merkleRealGame, merklePuzzles_bind_exec_sample hle
-      (fun H T kA _ => ProbComp.eval ((eve T kA).run fun q' => pure (H q')))]
-    simp only [μAll, ← Cslib.Probability.PMF.uniformOfFintype_prod (α := MerkleTriple N q Digest),
-      rhl_inline]
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, b, hTag⟩ _ => ?_
-    rw [Cslib.Probability.PMF.bind_uniformOfFintype_update (targetIdx hTag a b)]
-    rhl_swap left values to_front
-    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun hKey _ =>
-      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun kRand _ => ?_
-    simp only [Function.update_self]
-    refine congrArg (fun fn => ProbComp.eval ((eve (merkleTranscript hTag a b) kRand).run
-      fun q' => pure (fn q'))) (funext fun ⟨i, c⟩ => ?_)
-    cases c <;> by_cases hi : i = targetIdx hTag a b <;> simp [mkH, splitOracleEquiv, hi]
-  have hideal_prod : merkleIdealGame N q hle Digest eve = μAll.bind fun ⟨⟨a, b, hTag⟩, hKey⟩ =>
-      (PMF.uniformOfFintype Digest).bind fun kRand => ProbComp.eval
-        ((eve (merkleTranscript hTag a b) kRand).run fun q' => pure (mkH hTag hKey q')) :=
-    merklePuzzles_bind_exec_sample hle
-      (fun H T _ _ => (PMF.uniformOfFintype Digest).bind fun kRand =>
-        ProbComp.eval ((eve T kRand).run fun q' => pure (H q')))
-  simp only [← PMF.toOuterMeasure_apply_singleton]
-  refine CloseTo.abs_toReal_sub_le (by positivity) (CloseTo.mono ?_
-    ((merkle_bad_hit_prob_le hle eve t ht).trans_eq
-      (by simp [ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos N))]))) {true}
-  rw [hreal_upd, hideal_prod, PMF.toOuterMeasure_bind_apply]
-  refine CloseTo.bind_right_tsum μAll fun ⟨⟨a, b, hTag⟩, hKey⟩ _ => ?_
-  dsimp only
-  rw [PMF.toOuterMeasure_bind_apply]
-  refine CloseTo.bind_right_tsum _ fun kRand _ => ?_
-  have hub := keyHitHandler_identicalUntilBad (mkH hTag hKey) (targetIdx hTag a b) kRand
-  rw [← runWith_keyHitHandler_map_fst, ← runWith_keyHitHandler_map_fst]
-  until_bad using hub
+      (t : ℝ) / (N : ℝ) :=
+  merkle_ror_le_of_perm hle targetIdx targetIdx_perm eve (merkleRealGame N q hle Digest eve)
+    (merklePuzzles_bind_exec_sample hle
+      (fun H T kA _ => ProbComp.eval ((eve T kA).run fun q' => pure (H q'))))
+    t ht
+
+/-- Symmetric transcript-aware ROR security for Bob's derived key in `merklePuzzles` (unregistered
+milestone toward `#13735`): for any adaptive `t`-query eavesdropper `eve` receiving the full public
+transcript `T` (`aliceTags`, `bobReply`) and a challenge key, `eve` distinguishes
+`merkleBobRealGame` from `merkleIdealGame` with advantage at most `(t : ℝ≥0) / (N : ℝ≥0)`. In
+particular, `0`-query eavesdroppers have exact distinguishing advantage `0` even on honest misses
+where `bobReply = none`. -/
+theorem merklePuzzles_bob_eav_ror_le {N q : ℕ} [NeZero q] (hle : q ≤ N)
+    {Digest : Type} [Fintype Digest] [DecidableEq Digest] [Nonempty Digest]
+    (eve : List (MerkleMsg q Digest) → Digest →
+      ProbOracleComp (ROSpec (Fin N × Bool) Digest) Bool)
+    (t : ℕ) (ht : ∀ T k, (eve T k).IsQueryBounded t) :
+    _root_.Cslib.Crypto.Game.advantage (merkleBobRealGame N q hle Digest eve)
+        (merkleIdealGame N q hle Digest eve) ≤
+      (t : ℝ≥0) / (N : ℝ≥0) := by
+  rw [← NNReal.coe_le_coe, _root_.Cslib.Crypto.Game.coe_advantage,
+    _root_.Cslib.Crypto.Game.coe_succProbability, _root_.Cslib.Crypto.Game.coe_succProbability,
+    NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_natCast]
+  exact merkle_ror_le_of_perm hle bobTargetIdx bobTargetIdx_perm eve
+    (merkleBobRealGame N q hle Digest eve)
+    (merklePuzzles_bind_exec_sample hle
+      (fun H T _ kB => ProbComp.eval ((eve T kB).run fun q' => pure (H q'))))
+    t ht
 
 /-! ### Concrete Non-Vacuity and Positive-Advantage Witnesses -/
 
@@ -935,5 +1053,37 @@ private example :
       (2 : ℝ≥0∞)⁻¹ from Cslib.Probability.PMF.bind_apply_of_forall _ fun _ => by simp]
   ennreal_to_real
   norm_num
+
+/-- Concrete symmetry witness for Bob's derived key: `merkleBobRealGame` matches `merkleRealGame`
+on key-only eavesdroppers, and a `0`-query eavesdropper checking `bobReply none` against
+`Classical.arbitrary Bool` achieves exact distinguishing advantage `0`. -/
+private example :
+    merkleBobRealGame 2 1 (by omega) Bool (eveQueryKeyZero 1) =
+      merkleRealGame 2 1 (by omega) Bool (eveQueryKeyZero 1) ∧
+    _root_.Cslib.Crypto.Game.advantage
+      (merkleBobRealGame 2 1 (by omega) Bool fun T k =>
+        match T with
+        | [_, .bobReply none] => pure (decide (k = Classical.arbitrary Bool))
+        | _ => pure false)
+      (merkleIdealGame 2 1 (by omega) Bool fun T k =>
+        match T with
+        | [_, .bobReply none] => pure (decide (k = Classical.arbitrary Bool))
+        | _ => pure false) = 0 := by
+  refine ⟨?_, le_antisymm ?_ zero_le⟩
+  · have heval (H : Fin 2 × Bool → Bool) (T : List (MerkleMsg 1 Bool)) (k : Bool) :
+        ProbComp.eval ((eveQueryKeyZero 1 T k).run fun q' => pure (H q')) =
+          PMF.pure (decide (H (0, true) = k)) := by
+      simp [eveQueryKeyZero, ProbOracleComp.run_query, ProbComp.eval_pure]
+    rw [merkleBobRealGame_eq_of_keyOnly (by omega) _ (fun hKey k => PMF.pure (decide (hKey 0 = k)))
+          heval,
+        merkleRealGame_eq_of_keyOnly (by omega) _ (fun hKey k => PMF.pure (decide (hKey 0 = k)))
+          heval]
+  · simpa using merklePuzzles_bob_eav_ror_le (N := 2) (q := 1) (by omega) (Digest := Bool)
+      (fun T k =>
+        match T with
+        | [_, .bobReply none] => pure (decide (k = Classical.arbitrary Bool))
+        | _ => pure false)
+      0 fun T k => by
+        split <;> exact OracleComp.IsCostBounded.pure _ 0
 
 end Cslib.Crypto.KeyExchange.RandomOracle

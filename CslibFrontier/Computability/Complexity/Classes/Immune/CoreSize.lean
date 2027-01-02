@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Classes.Immune.PriorityDiagonal
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Foundations.Data.BitString.ShortWords
+import CslibFrontier.Foundations.Data.List.WordsOfLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PolyTime
 
@@ -241,30 +242,27 @@ theorem IsExpDense.of_injOn_cofinite {r : List Bool → α}
     (hUc : Uᶜ.Finite) (hinj : Set.InjOn r U) :
     IsExpDense enc (r '' U) := by
   classical
-  obtain ⟨c, d, hlen⟩ := hr.polyBounded_length.exists_le
+  obtain ⟨bound, ⟨d, hpow⟩, hlen⟩ := hr.polyBounded_length
+  obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp hpow
   let N₀ : ℕ := hUc.toFinset.sup List.length + 1
-  refine ⟨d + 1, max N₀ c, fun n hn => ?_⟩
-  have hU : (BitString.wordsOfLength n : Set (List Bool)) ⊆ U := by
+  refine ⟨d, max N₀ N, fun n hn => ?_⟩
+  have hU : {w : List Bool | w.length = n} ⊆ U := by
     intro w hw
     by_contra hwc
-    have hwl : w.length = n := BitString.mem_wordsOfLength.mp (Finset.mem_coe.mp hw)
+    have hwl : w.length = n := hw
     have hle := Finset.le_sup (f := List.length) (hUc.mem_toFinset.mpr hwc)
     omega
-  let img : Finset α := (BitString.wordsOfLength n).image r
-  have hsub : (img : Set α) ⊆ {a ∈ r '' U | (enc a).length ≤ (n + 1) ^ (d + 1)} := by
-    intro _ hy
-    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp (Finset.mem_coe.mp hy)
-    have hwl : w.length = n := BitString.mem_wordsOfLength.mp hw
-    have hrle : (enc (r w)).length ≤ c * (n + 1) ^ d := by
-      simpa only [encBits_apply, hwl] using hlen w
-    refine ⟨⟨w, hU hw, rfl⟩, hrle.trans ?_⟩
-    rw [pow_succ']
-    exact Nat.mul_le_mul_right _ (by omega)
-  calc 2 ^ n = (BitString.wordsOfLength n).card := by rw [BitString.card_wordsOfLength]
-    _ = img.card := (Finset.card_image_of_injOn (hinj.mono hU)).symm
-    _ = Set.ncard (img : Set α) := (Set.ncard_coe_finset img).symm
-    _ ≤ census enc (r '' U) ((n + 1) ^ (d + 1)) :=
-        Set.ncard_le_ncard hsub (finite_setOf_length_le (enc := enc) (r '' U) _)
+  unfold census
+  rw [← Fintype.card_bool, ← Cslib.ForMathlib.List.ncard_setOf_length_eq Bool n]
+  refine Set.ncard_le_ncard_of_injOn r ?_ (hinj.mono hU)
+    (finite_setOf_length_le (enc := enc) (r '' U) _)
+  intro w hw
+  refine ⟨⟨w, hU hw, rfl⟩, ?_⟩
+  calc
+    (enc (r w)).length ≤ bound n := by
+      simpa only [encBits_apply, show w.length = n from hw] using hlen w
+    _ ≤ n ^ d := hN n ((le_max_right _ _).trans hn)
+    _ ≤ (n + 1) ^ d := Nat.pow_le_pow_left (Nat.le_succ n) d
 
 end CoreTransport
 

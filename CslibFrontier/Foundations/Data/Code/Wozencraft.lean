@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Linear
+import CslibFrontier.Foundations.Data.Code.CodeEnsemble
 
 /-!
 # Punctured Wozencraft ensembles
@@ -134,18 +135,6 @@ For `d = 0` the radius truncates to zero and both sides vanish. -/
 theorem card_minDist_lt (d : ℕ) :
     #{a : K | minDist (LinearMap.range (encode e hl a) : Set (Fin k ⊕ Fin l → F)) < (d : ℕ∞)} ≤
       Fintype.card F ^ (k - l) * (#{w : Fin k ⊕ Fin l → F | hammingNorm w ≤ d - 1} - 1) := by
-  let ball : Finset _ := {w : Fin k ⊕ Fin l → F | hammingNorm w ≤ d - 1}
-  let codes (w : Fin k ⊕ Fin l → F) : Finset _ := {a : K | w ∈ LinearMap.range (encode e hl a)}
-  have hz : 0 ∈ ball := by simp [ball]
-  rw [mul_comm, ← card_erase_of_mem hz]
-  refine le_trans (card_le_card ?_) (card_biUnion_le_card_mul (ball.erase 0) codes _
-    fun w hw => card_mem_range_le e hl (mem_erase.mp hw).1)
-  intro a ha
-  have h := not_le.mpr (mem_filter.mp ha).2
-  rw [le_minDist_iff_hammingNorm] at h
-  push Not at h
-  obtain ⟨w, hw, hw0, hwd⟩ := h
-  exact mem_biUnion.mpr ⟨w, mem_erase.mpr ⟨hw0, mem_filter.mpr
-    ⟨mem_univ _, Nat.le_sub_one_of_lt (Nat.cast_lt.mp hwd)⟩⟩, mem_filter.mpr ⟨mem_univ _, hw⟩⟩
+  exact card_filter_minDist_lt_le_of_multiplicity_le (fun _ => card_mem_range_le e hl) d
 
 end Cslib.Code.Wozencraft

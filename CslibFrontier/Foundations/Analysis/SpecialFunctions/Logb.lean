@@ -35,6 +35,7 @@ and a real-power bound used by the same calculations.
   `log₂ (b / a) = -log₂ (1 - (b - a) / b)` and `log 2 ≤ 1`, this is the base-two form of
   `-log (1 - t) ≥ t`.
 * `Real.div_logb_monoOn`: `x ↦ x / log_b x` is monotone on `[e, ∞)` for every base `1 < b`.
+* `Cslib.ForMathlib.Real.log_le_logb_two`: `log x ≤ log₂ x` for `1 ≤ x`, since `log 2 < 1`.
 
 `Real.logb_self_pow` is not `@[simp]`: existing `simp` calls in clients would change normal form.
 -/
@@ -112,3 +113,9 @@ theorem Cslib.BitString.logb_card (n : ℕ) :
     Real.logb 2 (Fintype.card (Cslib.BitString n)) = n := by
   rw [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat,
     Real.logb_two_pow]
+
+/-- `log x ≤ log₂ x` for `1 ≤ x`, since `log 2 < 1`. -/
+theorem Cslib.ForMathlib.Real.log_le_logb_two {x : ℝ} (hx : 1 ≤ x) :
+    Real.log x ≤ Real.logb 2 x :=
+  (le_div_iff₀ (Real.log_pos one_lt_two)).2 <|
+    mul_le_of_le_one_right (Real.log_nonneg hx) Real.log_two_lt_one.le

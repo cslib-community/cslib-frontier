@@ -363,7 +363,7 @@ register_result "hunsberger-posenato-stnu-dispatchability" where
     { paper := HunsbergerPosenato2024,
       theorem := "Corollary 1",
       locator := "Definition 1, p. 255; Definitions 3 and 4, p. 257; Algorithms 2-8, \
-        pp. 258-260; Theorem 2, p. 261; Corollary 1, p. 263" }
+        pp. 258-260; Theorem 2, pp. 261-263; Corollary 1, p. 263" }
   ]
   theorems := [
     Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.isDispatchable_iff_runsSucceed
@@ -437,7 +437,8 @@ register_result "morris-stnu-dispatchable-form" where
         claim; Definitions 3 and 4 and Theorems 6 and 7 for the terms and the source's argument" },
     { paper := Morris2016,
       theorem := "Dispatchability of all projections by plus-minus reductions, informal",
-      locator := "Section on temporal uncertainty, p. 251; Theorem 2 for vee-paths" }
+      locator := "Section on temporal uncertainty, pp. 251-252; Theorem 2, pp. 249-251 \
+        (statement on p. 249), for vee-paths" }
   ]
   theorems := [
     Cslib.Algorithms.TemporalNetworks.STNU.isSome_dispatchableForm_iff,
@@ -529,7 +530,7 @@ register_result "stnu-minimum-dispatchable-networks" where
     { paper := HunsbergerPosenato2024Minimal,
       theorem := "Definition 9 and Theorem 6 (background)",
       locator := "Definition 3, p. 291; Definition 9, p. 292; Algorithm 1, p. 294; Theorem 5, \
-        p. 297; Theorem 6, p. 298" }
+        pp. 297-298; Theorem 6, p. 298" }
   ]
   theorems := [
     Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsIrredundant.size_le
@@ -580,8 +581,8 @@ register_result "stnu-entry-removal" where
   sources := [
     { paper := HunsbergerPosenato2024Minimal,
       theorem := "Algorithms 1-3 and Theorems 3-6 (background)",
-      locator := "Algorithms 1 and 2, p. 294; Algorithm 3 and Theorem 3, p. 295; Theorem 4, \
-        p. 296; Theorem 5, p. 297; Theorem 6, p. 298" }
+      locator := "Algorithms 1 and 2, p. 294; Algorithm 3, p. 295; Theorem 3, pp. 295-296; \
+        Theorem 4, p. 296; Theorem 5, pp. 297-298; Theorem 6, p. 298" }
   ]
   theorems := [
     Cslib.Algorithms.TemporalNetworks.ExtendedSTNU.IsDispatchable.shrink,
@@ -631,8 +632,8 @@ register_result "stnu-entry-removal-word-ram" where
   sources := [
     { paper := HunsbergerPosenato2024Minimal,
       theorem := "Algorithms 1-3, Theorems 3-6 and the O(k n^3) running time (background)",
-      locator := "Algorithms 1 and 2, p. 294; Algorithm 3 and Theorem 3, p. 295; Theorem 4, \
-        p. 296; Theorem 5, p. 297; Theorem 6, p. 298" }
+      locator := "Algorithms 1 and 2, p. 294; Algorithm 3, p. 295; Theorem 3, pp. 295-296; \
+        Theorem 4, p. 296; Theorem 5, pp. 297-298; Theorem 6, p. 298" }
   ]
   theorems := [
     Cslib.Algorithms.WordRAM.EntryRemoval.exists_shrink_program,

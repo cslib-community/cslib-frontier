@@ -36,7 +36,9 @@ The architecture has three layers:
    reachability deciding closed-path diagonal membership in native `ComputableInPolyTime`.
 3. `FiniteDomain.CycleConsistency` (this module): `n * d + 1`-round fixpoint closure alternating
    scope/domain tuple filtering with 1-consistency and powerset cycle-consistency domain pruning,
-   linkedness congruence via finite-product path synchronization, and guarded compilation of
+   linkedness congruence via finite-product path synchronization, general fixed-template transfer
+   (`exactCSPSAT_mem_P_of_multiSortedSolver`) from bounded-scope multi-sorted solvers carrying an
+   arbitrary-arity transported polymorphism to `ExactCSPSAT`, and guarded compilation of
    fixed-template semilattice `ExactCSPSAT` into cycle-consistency closure plus local nonemptiness.
 
 ## Scope and limitations
@@ -71,6 +73,9 @@ four-type structure theorem, bridges or reduction soundness, or the full WNU CSP
   polymorphism.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.computableInPolyTime_cycleConsistentClosure`: native
   multi-tape polynomial-time computability of `cycleConsistentClosure d` under `encMultiSortedCSP`.
+* `Cslib.Complexity.FinCSP.exactCSPSAT_mem_P_of_multiSortedSolver`: fixed-template transfer from
+  a bounded-scope multi-sorted solver for a transported arbitrary-arity polymorphism to native
+  `P (encCSP encRel encNat)` membership for `ExactCSPSAT D arity sem`.
 * `Cslib.Complexity.FinCSP.exactCSPSAT_mem_P_of_semilattice`: native `P (encCSP encRel encNat)`
   membership for every fixed finite-domain constraint language with a semilattice polymorphism.
 
@@ -512,11 +517,11 @@ theorem compileToMultiSorted_hasPolymorphism {D : Type*} {d : ℕ} (eD : D ≃ F
     {template : Rel → List (List ℕ)}
     (htsem : ∀ (r : Rel) (a : Fin (arity r) → Fin d),
       List.ofFn (fun i => (a i).val) ∈ template r ↔ sem r (List.ofFn (eD.symm ∘ a)) = true)
-    {s : D → D → D}
-    (hpoly : CSP.HasPolymorphism arity sem (fun x : Fin 2 → D ↦ s (x 0) (x 1)))
+    {J : Type*} {w : (J → D) → D}
+    (hpoly : CSP.HasPolymorphism arity sem w)
     {F : CSP Rel ℕ} (hF : F.WellFormed arity) :
     (compileToMultiSorted d template F).HasPolymorphism d
-      (fun x : Fin 2 → Fin d ↦ eD (s (eD.symm (x 0)) (eD.symm (x 1)))) := by
+      (fun x : J → Fin d ↦ eD (w (eD.symm ∘ x))) := by
   constructor
   · intro x hx _ _
     simp only [compileToMultiSorted] at hx
@@ -539,7 +544,7 @@ theorem compileToMultiSorted_hasPolymorphism {D : Type*} {d : ℕ} (eD : D ≃ F
       rw [← hofFn, htsem] at hj
       exact hj
     rw [CSP.mem_relation_iff] at hmem
-    let g : (Fin 2 → Fin d) → Fin d := fun x => eD (s (eD.symm (x 0)) (eD.symm (x 1)))
+    let g : (J → Fin d) → Fin d := fun x => eD (w (eD.symm ∘ x))
     have hgoal : List.ofFn (fun i : Fin (arity c.rel) =>
         (g (fun j => a j (i.cast hlen.symm))).val) ∈ template c.rel := by
       rw [htsem]
@@ -751,6 +756,13 @@ theorem cycleConsistentClosure_spec (d : ℕ) (I : MultiSortedCSP) (hwf : I.Well
   rw [heq]
   exact hcc
 
+/-- Cycle-consistency closure fixes any well-formed instance that is already cycle-consistent. -/
+theorem cycleConsistentClosure_eq_self_of_isCycleConsistent {d : ℕ} {I : MultiSortedCSP}
+    (hwf : I.WellFormed d) (hcc : I.IsCycleConsistent d) :
+    I.cycleConsistentClosure d = I := by
+  dsimp only [MultiSortedCSP.cycleConsistentClosure]
+  rw [Function.IsFixedPt.iterate (closureRound_eq_self_of_isCycleConsistent hwf hcc)]
+
 /-- **Polymorphism preservation of cycle-consistency closure:** every polymorphism
 `f : (J → Fin d) → Fin d` (of arbitrary arity `J`, including nullary and infinitary operations)
 of a well-formed instance `I` remains a polymorphism of `I.cycleConsistentClosure d`. -/
@@ -802,6 +814,43 @@ attribute [fun_prop] computableInPolyTime_cycleConsistentClosure
 
 end MultiSortedCSP
 
+open Cslib.Logic.PL Turing.MultiTapeTM in
+/-- A bounded-scope multi-sorted solver for a transported polymorphism decides the exact
+fixed-template problem. The solver need not be correct outside its promise. -/
+theorem exactCSPSAT_mem_P_of_multiSortedSolver
+    {D : Type*} [Finite D] {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
+    (arity : Rel → ℕ) (sem : Rel → List D → Bool)
+    {J : Type*} {w : (J → D) → D} (hpoly : CSP.HasPolymorphism arity sem w)
+    (hsolve : ∀ (d : ℕ) (eD : D ≃ Fin d) (r : ℕ),
+      ∃ solve : MultiSortedCSP → Bool, ComputableInPolyTime solve encMultiSortedCSP encBool ∧
+        ∀ I : MultiSortedCSP, I.WellFormed d → (∀ c ∈ I.constraints, c.scope.length ≤ r) →
+          I.HasPolymorphism d (fun x : J → Fin d ↦ eD (w (eD.symm ∘ x))) →
+          ((I.solutionSet d).Nonempty ↔ solve I = true)) :
+    ExactCSPSAT D arity sem ∈ P (encCSP encRel encNat) := by
+  by_cases hD : Nonempty D
+  · obtain ⟨d, ⟨eD⟩⟩ := Finite.exists_equiv_fin D
+    have hd : 0 < d := Fin.pos (eD (Classical.arbitrary D))
+    obtain ⟨template, htwf, htsem⟩ := exists_multiSorted_template eD arity sem
+    obtain ⟨r, hr⟩ := (Set.finite_range arity).bddAbove
+    obtain ⟨solve, hpt, hcorrect⟩ := hsolve d eD r
+    have hred : PolyTimeReducible (encCSP encRel encNat) encBool
+        (ExactCSPSAT D arity sem) {b | b = true} := by
+      refine ExactCSPSAT.polyTimeReducible_of_guard encRel arity sem false
+        (hpt.comp (computableInPolyTime_compileToMultiSorted encRel d template)) ?_ (by decide)
+      intro F hF
+      rw [compileToMultiSorted_sat_iff hd eD htsem hF]
+      refine hcorrect _ (compileToMultiSorted_wellFormed htwf hF) ?_
+        (compileToMultiSorted_hasPolymorphism eD htsem hpoly hF)
+      intro c hc
+      simp only [compileToMultiSorted, CSP.denseRelabel, CSP.relabel, List.mem_map] at hc
+      obtain ⟨_, ⟨c₀, hc₀, rfl⟩, rfl⟩ := hc
+      simp only [Constraint.relabel, List.length_map, hF c₀ hc₀]
+      exact hr (Set.mem_range_self c₀.rel)
+    exact hred.mem_P ⟨id, by polytime, fun _ => Iff.rfl⟩
+  · have hEmpty : Cslib.Complexity.ExactCSPSAT D arity sem = ∅ :=
+      Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨_, σ, _⟩ => hD ⟨σ 0⟩
+    exact hEmpty ▸ Cslib.Complexity.empty_mem_P
+
 set_option linter.style.longLine false in
 /-- **Native `P` tractability for finite-domain semilattice CSPs:** every fixed finite constraint
 language `(arity, sem)` over a finite domain `D` (including empty `D`, singleton `D`, empty `Rel`,
@@ -823,45 +872,20 @@ theorem exactCSPSAT_mem_P_of_semilattice
       (fun x : Fin 2 → D ↦ s (x 0) (x 1))) :
     Cslib.Complexity.ExactCSPSAT D arity sem ∈
       Cslib.Complexity.P (Cslib.Complexity.encCSP encRel Turing.MultiTapeTM.encNat) := by
-  by_cases hD : Nonempty D
-  · obtain ⟨d, ⟨eD⟩⟩ := Finite.exists_equiv_fin D
-    have hd : 0 < d := Fin.pos (eD (Classical.arbitrary D))
-    obtain ⟨template, htwf, htsem⟩ := exists_multiSorted_template eD arity sem
-    let B : Set MultiSortedCSP := {I | (I.cycleConsistentClosure d).isLocallyNonempty = true}
-    let reject : MultiSortedCSP := ⟨0, [], [⟨[], []⟩]⟩
-    have hred : Cslib.Complexity.PolyTimeReducible
-        (Cslib.Complexity.encCSP encRel Turing.MultiTapeTM.encNat) encMultiSortedCSP
-        (Cslib.Complexity.ExactCSPSAT D arity sem) B :=
-      Cslib.Complexity.ExactCSPSAT.polyTimeReducible_of_guard encRel arity sem reject
-        (computableInPolyTime_compileToMultiSorted encRel d template)
-        (fun F hF => by
-          let I := compileToMultiSorted d template F
-          have hwfI : I.WellFormed d := compileToMultiSorted_wellFormed htwf hF
-          obtain ⟨hwfC, hccC, hsolC⟩ := MultiSortedCSP.cycleConsistentClosure_spec d I hwfI
-          let sFin : Fin d → Fin d → Fin d := fun a b => eD (s (eD.symm a) (eD.symm b))
-          have hpolyI : I.HasPolymorphism d (fun x : Fin 2 → Fin d ↦ sFin (x 0) (x 1)) :=
-            compileToMultiSorted_hasPolymorphism eD htsem hpoly hF
-          have hpolyC :=
-            MultiSortedCSP.cycleConsistentClosure_preserves_polymorphism d I hwfI hpolyI
-          rw [compileToMultiSorted_sat_iff hd eD htsem hF, ← hsolC]
-          exact sat_iff_locallyNonempty_of_semilattice hwfC hccC.1 sFin
-            (fun x => by simp only [sFin, hidem, Equiv.apply_symm_apply])
-            (fun x y => by simp only [sFin, hcomm])
-            (fun x y z => by simp only [sFin, Equiv.symm_apply_apply, hassoc])
-            hpolyC)
-        (by
-          simp only [B, Set.mem_ofPred_eq, reject, MultiSortedCSP.cycleConsistentClosure,
-            Nat.zero_mul, Nat.zero_add, Function.iterate_one, closureRound, filterConstraint,
-            List.map_cons, List.filter_nil, List.map_nil, MultiSortedCSP.isLocallyNonempty,
-            List.all_cons, List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.and_false,
-            Bool.false_eq_true, not_false_eq_true])
-    exact hred.mem_P ⟨fun I => (I.cycleConsistentClosure d).isLocallyNonempty,
-      MultiSortedCSP.computableInPolyTime_isLocallyNonempty.comp
-        (MultiSortedCSP.computableInPolyTime_cycleConsistentClosure d),
-      fun _ => Iff.rfl⟩
-  · have hEmpty : Cslib.Complexity.ExactCSPSAT D arity sem = ∅ :=
-      Set.eq_empty_iff_forall_notMem.mpr fun _ ⟨_, σ, _⟩ => hD ⟨σ 0⟩
-    exact hEmpty ▸ Cslib.Complexity.empty_mem_P
+  apply exactCSPSAT_mem_P_of_multiSortedSolver encRel arity sem hpoly
+  intro d eD _
+  refine ⟨fun I => (I.cycleConsistentClosure d).isLocallyNonempty,
+    MultiSortedCSP.computableInPolyTime_isLocallyNonempty.comp
+      (MultiSortedCSP.computableInPolyTime_cycleConsistentClosure d), ?_⟩
+  intro I hwfI _ hpolyI
+  obtain ⟨hwfC, hccC, hsolC⟩ := MultiSortedCSP.cycleConsistentClosure_spec d I hwfI
+  let sFin : Fin d → Fin d → Fin d := fun a b => eD (s (eD.symm a) (eD.symm b))
+  rw [← hsolC]
+  exact sat_iff_locallyNonempty_of_semilattice hwfC hccC.1 sFin
+    (fun x => by simp only [sFin, hidem, Equiv.apply_symm_apply])
+    (fun x y => by simp only [sFin, hcomm])
+    (fun x y z => by simp only [sFin, Equiv.symm_apply_apply, hassoc])
+    (MultiSortedCSP.cycleConsistentClosure_preserves_polymorphism d I hwfI hpolyI)
 
 /-! ### Inline boundary witnesses -/
 

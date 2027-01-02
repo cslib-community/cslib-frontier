@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Languages.GraphGrammars.Treewidth
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
+import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Canonical Hyperedge Replacement Graph Grammars
@@ -299,94 +300,51 @@ private theorem sp_derives_spCloseRhs :
     (fun b hb => match b with | false => rfl | true => absurd rfl hb) rfl
     (fun b => by cases b <;> rfl) (fun _ => rfl)
 
-private theorem mem_range_pathExt_iff (n : ℕ) (v : (pathHypergraph n).V) :
-    v ∈ Set.range (pathHypergraph n).ext ↔ (v : Fin (n + 2)).val = 0 ∨
-      (v : Fin (n + 2)).val = n + 1 := by
-  constructor
-  · rintro ⟨j, rfl⟩
-    fin_cases j
-    · left; rfl
-    · right; rfl
-  · rintro (h0 | hl)
-    · exact ⟨0, Fin.ext h0.symm⟩
-    · exact ⟨1, Fin.ext hl.symm⟩
+open scoped Classical in
+/-- Recover the vertex set from the external pins and the remaining vertices. -/
+private noncomputable def joinPins {k : ℕ} {V : Type} (ext : Fin k ↪ V) :
+    Fin k ⊕ {v // v ∉ Set.range ext} ≃ V :=
+  (Equiv.sumCongr (Equiv.ofInjective ext ext.injective) (Equiv.refl _)).trans
+    (Equiv.sumCompl (· ∈ Set.range ext))
 
+/-- When the outer rule adds one vertex after its pins, put it last in the result. -/
+private noncomputable def joinPinsSucc {k m : ℕ} (ext : Fin k ↪ Fin m) :
+    Fin (k + 1) ⊕ {v // v ∉ Set.range ext} ≃ Fin (m + 1) :=
+  let I := {v // v ∉ Set.range ext}
+  calc
+    Fin (k + 1) ⊕ I ≃ (Fin k ⊕ Fin 1) ⊕ I := Equiv.sumCongr finSumFinEquiv.symm (.refl I)
+    _ ≃ Fin k ⊕ (Fin 1 ⊕ I) := Equiv.sumAssoc _ _ _
+    _ ≃ Fin k ⊕ (I ⊕ Fin 1) := Equiv.sumCongr (.refl _) (Equiv.sumComm _ _)
+    _ ≃ (Fin k ⊕ I) ⊕ Fin 1 := (Equiv.sumAssoc _ _ _).symm
+    _ ≃ Fin m ⊕ Fin 1 := Equiv.sumCongr (joinPins ext) (.refl _)
+    _ ≃ Fin (m + 1) := finSumFinEquiv
+
+/-- The surviving outer edge is last, after all edges of the inserted graph. -/
 private def boolNeFalseSumFinEquiv (m : ℕ) :
-    { b : Bool // b ≠ false } ⊕ Fin m ≃ Fin (m + 1) where
-  toFun
-    | .inl _ => Fin.last m
-    | .inr i => i.castSucc
-  invFun i :=
-    if h : i.val < m then .inr ⟨i.val, h⟩ else .inl ⟨true, Bool.false_ne_true.symm⟩
-  left_inv
-    | .inl ⟨false, h⟩ => absurd rfl h
-    | .inl ⟨true, _⟩ => by simp
-    | .inr i => by simp [i.isLt]
-  right_inv i := by
-    dsimp only
-    split_ifs with h
-    · exact Fin.ext rfl
-    · exact Fin.ext (by simp; omega)
+    { b : Bool // b ≠ false } ⊕ Fin m ≃ Fin (m + 1) :=
+  let one : { b : Bool // b ≠ false } ≃ Fin 1 :=
+    { toFun _ := 0
+      invFun _ := ⟨true, Bool.false_ne_true.symm⟩
+      left_inv
+        | ⟨false, h⟩ => absurd rfl h
+        | ⟨true, _⟩ => rfl
+      right_inv i := (Fin.eq_zero i).symm }
+  (Equiv.sumComm _ _).trans ((Equiv.sumCongr (.refl _) one).trans finSumFinEquiv)
 
 private noncomputable def spStep_replace_path_iso (n : ℕ) :
     spStepRhs.replace false ((pathHypergraph n).ofTerminal spNtRank) ≃ₕ
       (pathHypergraph (n + 1)).ofTerminal spNtRank :=
   let P := (pathHypergraph n).ofTerminal spNtRank
-  let toV : Fin 3 ⊕ P.Internal → Fin (n + 3)
-    | .inl i =>
-      if i = 0 then 0 else if i = 1 then ⟨n + 1, by omega⟩ else Fin.last (n + 2)
-    | .inr u => ⟨(u.val : Fin (n + 2)).val, by omega⟩
-  let invV : Fin (n + 3) → Fin 3 ⊕ P.Internal := fun k =>
-    if h0 : k.val = 0 then .inl 0
-    else if h1 : k.val = n + 1 then .inl 1
-    else if h2 : k.val = n + 2 then .inl 2
-    else .inr ⟨(⟨k.val, by omega⟩ : Fin (n + 2)), fun hmem => by
-      have h := (mem_range_pathExt_iff n (⟨k.val, by omega⟩ : Fin (n + 2))).mp hmem
-      dsimp only at h
-      omega⟩
-  have hglue : ∀ v : Fin (n + 2),
-      toV (spStepRhs.glueMap false P v) = ⟨v.val, by omega⟩ := fun v => by
+  let toV := joinPinsSucc (P.ext : Fin 2 ↪ Fin (n + 2))
+  have hglue : ∀ v : Fin (n + 2), toV (spStepRhs.glueMap false P v) = v.castSucc := by
+    intro v
     by_cases h : (v : P.V) ∈ Set.range P.ext
-    · rcases (mem_range_pathExt_iff n v).mp h with hv0 | hvl
-      · have hg : spStepRhs.glueMap false P v = Sum.inl (0 : Fin 3) := by
-          have hv : (v : P.V) = P.ext (0 : Fin 2) := Fin.ext hv0
-          rw [hv]
-          exact spStepRhs.glueMap_ext false P (0 : Fin 2)
-        rw [hg]
-        exact Fin.ext hv0.symm
-      · have hg : spStepRhs.glueMap false P v = Sum.inl (1 : Fin 3) := by
-          have hv : (v : P.V) = P.ext (1 : Fin 2) := Fin.ext hvl
-          rw [hv]
-          exact spStepRhs.glueMap_ext false P (1 : Fin 2)
-        rw [hg]
-        exact Fin.ext hvl.symm
+    · obtain ⟨i, hi⟩ := h
+      rw [← hi, spStepRhs.glueMap_ext]
+      fin_cases i <;> rfl
     · rw [spStepRhs.glueMap_internal false P ⟨v, h⟩]
-  { vertexEquiv :=
-      { toFun := toV
-        invFun := invV
-        left_inv := fun
-          | .inl i => by
-            fin_cases i
-            · simp [toV, invV]; rfl
-            · simp [toV, invV]; rfl
-            · simp [toV, invV]; rfl
-          | .inr ⟨u, hu⟩ => by
-            have h0 : (u : Fin (n + 2)).val ≠ 0 :=
-              fun h => hu ((mem_range_pathExt_iff n u).mpr (Or.inl h))
-            have h1 : (u : Fin (n + 2)).val ≠ n + 1 :=
-              fun h => hu ((mem_range_pathExt_iff n u).mpr (Or.inr h))
-            have hlt : (u : Fin (n + 2)).val < n + 2 := (u : Fin (n + 2)).isLt
-            have h2 : (u : Fin (n + 2)).val ≠ n + 2 := by omega
-            dsimp only [toV, invV]
-            simp only [h0, h1, h2, ↓reduceDIte]
-            rfl
-        right_inv k := by
-          dsimp only [invV]
-          split_ifs with h0 h1 h2
-          · exact Fin.ext h0.symm
-          · exact Fin.ext h1.symm
-          · exact Fin.ext h2.symm
-          · rfl }
+      rfl
+  { vertexEquiv := toV
     edgeEquiv := boolNeFalseSumFinEquiv (n + 1)
     map_label := fun
       | .inl ⟨false, h⟩ => absurd rfl h
@@ -394,17 +352,14 @@ private noncomputable def spStep_replace_path_iso (n : ℕ) :
       | .inr _ => rfl
     map_att := fun
       | .inl ⟨false, h⟩ => absurd rfl h
-      | .inl ⟨true, _⟩ => by
-        change [⟨n + 1, by omega⟩, Fin.last (n + 2)] =
-          ([Sum.inl (1 : Fin 3), Sum.inl (2 : Fin 3)] : List (Fin 3 ⊕ P.Internal)).map toV
-        rfl
+      | .inl ⟨true, _⟩ => rfl
       | .inr i => by
         let i' : Fin (n + 1) := i
         change [i'.castSucc.castSucc, i'.castSucc.succ] =
           [toV (spStepRhs.glueMap false P i'.castSucc),
             toV (spStepRhs.glueMap false P i'.succ)]
-        exact congrArg₂ List.cons (hglue i'.castSucc).symm
-          (congrArg₂ List.cons (hglue i'.succ).symm rfl)
+        rw [hglue, hglue]
+        rfl
     map_ext j := by
       fin_cases j <;> rfl }
 
@@ -433,54 +388,16 @@ private noncomputable def spClose_replace_path_iso (n : ℕ) :
     spCloseRhs.replace false ((pathHypergraph (n + 1)).ofTerminal spNtRank) ≃ₕ
       (cycleHypergraph n).ofTerminal spNtRank :=
   let P := (pathHypergraph (n + 1)).ofTerminal spNtRank
-  let toV : Fin 2 ⊕ P.Internal → Fin (n + 3)
-    | .inl i => if i = 0 then 0 else Fin.last (n + 2)
-    | .inr u => (u.val : Fin (n + 3))
-  let invV : Fin (n + 3) → Fin 2 ⊕ P.Internal := fun k =>
-    if h0 : k.val = 0 then .inl 0
-    else if h1 : k.val = n + 2 then .inl 1
-    else .inr ⟨k, fun hmem => by
-      have h := (mem_range_pathExt_iff (n + 1) k).mp hmem
-      omega⟩
-  have hglue : ∀ v : Fin (n + 3),
-      toV (spCloseRhs.glueMap false P v) = v := fun v => by
+  let toV := joinPins (P.ext : Fin 2 ↪ Fin (n + 3))
+  have hglue : ∀ v : Fin (n + 3), toV (spCloseRhs.glueMap false P v) = v := by
+    intro v
     by_cases h : (v : P.V) ∈ Set.range P.ext
-    · rcases (mem_range_pathExt_iff (n + 1) v).mp h with hv0 | hvl
-      · have hg : spCloseRhs.glueMap false P v = Sum.inl (0 : Fin 2) := by
-          have hv : (v : P.V) = P.ext (0 : Fin 2) := Fin.ext hv0
-          rw [hv]
-          exact spCloseRhs.glueMap_ext false P (0 : Fin 2)
-        rw [hg]
-        exact Fin.ext hv0.symm
-      · have hg : spCloseRhs.glueMap false P v = Sum.inl (1 : Fin 2) := by
-          have hv : (v : P.V) = P.ext (1 : Fin 2) := Fin.ext hvl
-          rw [hv]
-          exact spCloseRhs.glueMap_ext false P (1 : Fin 2)
-        rw [hg]
-        exact Fin.ext hvl.symm
+    · obtain ⟨i, hi⟩ := h
+      rw [← hi, spCloseRhs.glueMap_ext]
+      fin_cases i <;> rfl
     · rw [spCloseRhs.glueMap_internal false P ⟨v, h⟩]
-  { vertexEquiv :=
-      { toFun := toV
-        invFun := invV
-        left_inv := fun
-          | .inl i => by
-            fin_cases i
-            · simp [toV, invV]; rfl
-            · simp [toV, invV]; rfl
-          | .inr ⟨u, hu⟩ => by
-            have h0 : (u : Fin (n + 3)).val ≠ 0 :=
-              fun h => hu ((mem_range_pathExt_iff (n + 1) u).mpr (Or.inl h))
-            have h1 : (u : Fin (n + 3)).val ≠ n + 2 :=
-              fun h => hu ((mem_range_pathExt_iff (n + 1) u).mpr (Or.inr h))
-            dsimp only [toV, invV]
-            simp only [h0, h1, ↓reduceDIte]
-            rfl
-        right_inv k := by
-          dsimp only [invV]
-          split_ifs with h0 h1
-          · exact Fin.ext h0.symm
-          · exact Fin.ext h1.symm
-          · rfl }
+      rfl
+  { vertexEquiv := toV
     edgeEquiv := boolNeFalseSumFinEquiv (n + 2)
     map_label := fun
       | .inl ⟨false, h⟩ => absurd rfl h
@@ -491,16 +408,15 @@ private noncomputable def spClose_replace_path_iso (n : ℕ) :
       | .inl ⟨true, _⟩ => by
         change (if h : (Fin.last (n + 2)).val < n + 2 then _ else [0, Fin.last (n + 2)]) =
           ([Sum.inl (0 : Fin 2), Sum.inl (1 : Fin 2)] : List (Fin 2 ⊕ P.Internal)).map toV
-        simp [toV]
+        simp only [Fin.val_last, lt_self_iff_false, ↓reduceDIte]
+        rfl
       | .inr i => by
         let i' : Fin (n + 2) := i
         change (if h : i'.castSucc.val < n + 2 then _ else _) =
           [toV (spCloseRhs.glueMap false P i'.castSucc),
             toV (spCloseRhs.glueMap false P i'.succ)]
-        split_ifs with h
-        · exact congrArg₂ List.cons (hglue i'.castSucc).symm
-            (congrArg₂ List.cons (hglue i'.succ).symm rfl)
-        · exact absurd i'.isLt h
+        simp only [Fin.val_castSucc, i'.isLt, ↓reduceDIte, hglue]
+        rfl
     map_ext j := by
       fin_cases j <;> rfl }
 
@@ -710,60 +626,21 @@ private theorem tree_derives_treeStepRhs :
       map_ext _ := rfl }
   exact .head h1 ((Derives.single h2).iso_right hiso)
 
-private theorem mem_range_starExt_iff (n : ℕ) (v : (starHypergraph n).V) :
-    v ∈ Set.range (starHypergraph n).ext ↔ (v : Fin (n + 1)).val = 0 := by
-  constructor
-  · rintro ⟨_, rfl⟩; rfl
-  · intro h; exact ⟨0, Fin.ext h.symm⟩
-
 private noncomputable def treeStep_replace_star_iso (n : ℕ) :
     treeStepRhs.replace false ((starHypergraph n).ofTerminal treeNtRank) ≃ₕ
       (starHypergraph (n + 1)).ofTerminal treeNtRank :=
   let S := (starHypergraph n).ofTerminal treeNtRank
-  let toV : Fin 2 ⊕ S.Internal → Fin (n + 2)
-    | .inl i => if i = 0 then 0 else Fin.last (n + 1)
-    | .inr u => (u.val : Fin (n + 1)).castSucc
-  let invV : Fin (n + 2) → Fin 2 ⊕ S.Internal := fun k =>
-    if h0 : k.val = 0 then .inl 0
-    else if h1 : k.val = n + 1 then .inl 1
-    else .inr ⟨(⟨k.val, by omega⟩ : Fin (n + 1)), fun hmem => by
-      have h := (mem_range_starExt_iff n (⟨k.val, by omega⟩ : Fin (n + 1))).mp hmem
-      dsimp only at h
-      omega⟩
-  have hglue : ∀ v : Fin (n + 1),
-      toV (treeStepRhs.glueMap false S v) = v.castSucc := fun v => by
+  let toV := joinPinsSucc (S.ext : Fin 1 ↪ Fin (n + 1))
+  have hglue : ∀ v : Fin (n + 1), toV (treeStepRhs.glueMap false S v) = v.castSucc := by
+    intro v
     by_cases h : (v : S.V) ∈ Set.range S.ext
-    · have hv0 : v.val = 0 := (mem_range_starExt_iff n v).mp h
-      have hg : treeStepRhs.glueMap false S v = Sum.inl (0 : Fin 2) := by
-        have hv : (v : S.V) = S.ext (0 : Fin 1) := Fin.ext hv0
-        rw [hv]
-        exact treeStepRhs.glueMap_ext false S (0 : Fin 1)
-      rw [hg]
-      exact Fin.ext hv0.symm
+    · obtain ⟨i, hi⟩ := h
+      rw [← hi, treeStepRhs.glueMap_ext]
+      fin_cases i
+      rfl
     · rw [treeStepRhs.glueMap_internal false S ⟨v, h⟩]
-  { vertexEquiv :=
-      { toFun := toV
-        invFun := invV
-        left_inv := fun
-          | .inl i => by
-            fin_cases i
-            · simp [toV, invV]; rfl
-            · simp [toV, invV]; rfl
-          | .inr ⟨u, hu⟩ => by
-            let u' : Fin (n + 1) := u
-            have h0 : u'.val ≠ 0 :=
-              fun h => hu ((mem_range_starExt_iff n u).mpr h)
-            have h1 : u'.val ≠ n + 1 := by omega
-            change invV u'.castSucc = Sum.inr ⟨u, hu⟩
-            dsimp only [invV]
-            simp only [Fin.val_castSucc, h0, h1, ↓reduceDIte]
-            rfl
-        right_inv k := by
-          dsimp only [invV]
-          split_ifs with h0 h1
-          · exact Fin.ext h0.symm
-          · exact Fin.ext h1.symm
-          · rfl }
+      rfl
+  { vertexEquiv := toV
     edgeEquiv := boolNeFalseSumFinEquiv n
     map_label := fun
       | .inl ⟨false, h⟩ => absurd rfl h
@@ -771,17 +648,14 @@ private noncomputable def treeStep_replace_star_iso (n : ℕ) :
       | .inr _ => rfl
     map_att := fun
       | .inl ⟨false, h⟩ => absurd rfl h
-      | .inl ⟨true, _⟩ => by
-        change [0, (Fin.last n).succ] =
-          ([Sum.inl (0 : Fin 2), Sum.inl (1 : Fin 2)] : List (Fin 2 ⊕ S.Internal)).map toV
-        rfl
+      | .inl ⟨true, _⟩ => rfl
       | .inr i => by
         let i' : Fin n := i
         change [0, i'.castSucc.succ] =
           [toV (treeStepRhs.glueMap false S (0 : Fin (n + 1))),
             toV (treeStepRhs.glueMap false S i'.succ)]
-        exact congrArg₂ List.cons (hglue (0 : Fin (n + 1))).symm
-          (congrArg₂ List.cons (hglue i'.succ).symm rfl)
+        rw [hglue, hglue]
+        rfl
     map_ext j := by
       have hj := Fin.eq_zero j
       subst hj

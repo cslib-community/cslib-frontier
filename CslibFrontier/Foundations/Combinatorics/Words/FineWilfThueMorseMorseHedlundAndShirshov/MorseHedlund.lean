@@ -37,6 +37,10 @@ of infinite words together with M. Morse and G. A. Hedlund's (1940) factor-compl
   is eventually periodic iff some length `n` has a factor cover `S : Finset (List α)` with
   `S.card ≤ n`; equivalently, every aperiodic word has at least `n + 1` distinct factors of every
   length `n`.
+* `Cslib.Combinatorics.Words.isEventuallyPeriodic_iff_factorComplexity_bounded`: an infinite word
+  is eventually periodic iff its subword complexity is bounded (Choffrut–Karhumäki, Corollary 9.1).
+* `Cslib.Combinatorics.Words.succ_le_card_of_factorComplexity_unbounded`: unbounded subword
+  complexity is at least `n + 1` at every length `n` (Choffrut–Karhumäki, Theorem 9.1).
 * `Cslib.Combinatorics.Words.isInfWordFactor_wordPow_of_isEventuallyPeriodic`: every eventually
   periodic word contains a nonempty `k`-th power `wordPow u k` for every `k : ℕ`.
 
@@ -44,7 +48,9 @@ of infinite words together with M. Morse and G. A. Hedlund's (1940) factor-compl
 
 * The shared period-multiple shift lemma `isEventuallyPeriodic_shift_mul` is factored once and
   reused in both directions of eventual periodicity (the forward direction of Morse–Hedlund and
-  the periodic power witness `isInfWordFactor_wordPow_of_isEventuallyPeriodic`).
+  the periodic power witness `isInfWordFactor_wordPow_of_isEventuallyPeriodic`). The forward
+  direction goes through the private factor-window lemma (every length-`n` factor starts below
+  `N + p`), which also gives the bounded-complexity half of Corollary 9.1.
 * The reverse direction of Morse–Hedlund locates a complexity plateau `|(F k)| = |(F (k + 1))|`,
   concludes right-uniqueness via `Finset.injOn_of_card_image_eq`, and applies the pigeonhole
   principle on `Fin ((F k).card + 1) → F k`.
@@ -53,6 +59,8 @@ of infinite words together with M. Morse and G. A. Hedlund's (1940) factor-compl
 
 * M. Morse, G. A. Hedlund, *Symbolic dynamics II: Sturmian trajectories*, *Amer. J. Math.* 62
   (1940)
+* [C. Choffrut and J. Karhumäki, *Combinatorics of Words*, Handbook of Formal Languages, Vol. 1,
+  Chapter 6, §9.1][ChoffrutKarhumaki1997]
 -/
 
 public section
@@ -82,6 +90,25 @@ private theorem isEventuallyPeriodic_shift_mul {w : ℕ → α} {N p : ℕ}
     have h1 : t + (k + 1) * p = (t + k * p) + p := by ring
     rw [h1, hper (t + k * p) (by omega), isEventuallyPeriodic_shift_mul hper k t ht]
 
+/-- For every length `n`, the length-`n` factors of a word with preperiod `N` and period `p`
+all start below `N + p`: each lies in the image of `Finset.range (N + p)`. -/
+private theorem wordSlice_mem_image_range_of_period [DecidableEq α] {w : ℕ → α} {N p : ℕ}
+    (hp : 1 ≤ p) (hper : ∀ i : ℕ, N ≤ i → w (i + p) = w i) (n i : ℕ) :
+    wordSlice w i n ∈ (Finset.range (N + p)).image fun j => wordSlice w j n := by
+  by_cases hi : i < N + p
+  · exact Finset.mem_image.mpr ⟨i, Finset.mem_range.mpr hi, rfl⟩
+  · set i₀ := N + (i - N) % p
+    have hi₀_lt : i₀ < N + p := by
+      have := Nat.mod_lt (i - N) (by omega : 0 < p)
+      omega
+    refine Finset.mem_image.mpr ⟨i₀, Finset.mem_range.mpr hi₀_lt, ?_⟩
+    refine wordSlice_ext fun t _ => ?_
+    have hdiv : i + t = (i₀ + t) + ((i - N) / p) * p := by
+      have h := Nat.div_add_mod (i - N) p
+      have hmul : p * ((i - N) / p) = ((i - N) / p) * p := Nat.mul_comm _ _
+      omega
+    rw [hdiv, isEventuallyPeriodic_shift_mul hper ((i - N) / p) (i₀ + t) (by omega)]
+
 /-- **Morse and Hedlund's factor-complexity theorem (Morse–Hedlund 1940):** an infinite word
 `w : ℕ → α` is eventually periodic if and only if there exist `n : ℕ` and `S : Finset (List α)`
 with `S.card ≤ n` containing every length-`n` factor `wordSlice w i n`; hence every aperiodic word
@@ -97,21 +124,8 @@ theorem morse_hedlund_eventuallyPeriodic_iff (w : ℕ → α) :
     constructor
     · -- Forward direction: every slice starting at `i ≥ N + p` repeats an earlier residue mod `p`.
       rintro ⟨N, p, hp, hper⟩
-      refine ⟨N + p, (Finset.range (N + p)).image fun i => wordSlice w i (N + p),
-        Finset.card_image_le.trans (by simp), fun i => ?_⟩
-      by_cases hi : i < N + p
-      · exact Finset.mem_image.mpr ⟨i, Finset.mem_range.mpr hi, rfl⟩
-      · set i₀ := N + (i - N) % p
-        have hi₀_lt : i₀ < N + p := by
-          have := Nat.mod_lt (i - N) (by omega : 0 < p)
-          omega
-        refine Finset.mem_image.mpr ⟨i₀, Finset.mem_range.mpr hi₀_lt, ?_⟩
-        refine wordSlice_ext fun t _ => ?_
-        have hdiv : i + t = (i₀ + t) + ((i - N) / p) * p := by
-          have h := Nat.div_add_mod (i - N) p
-          have hmul : p * ((i - N) / p) = ((i - N) / p) * p := Nat.mul_comm _ _
-          omega
-        rw [hdiv, isEventuallyPeriodic_shift_mul hper ((i - N) / p) (i₀ + t) (by omega)]
+      exact ⟨N + p, (Finset.range (N + p)).image fun j => wordSlice w j (N + p),
+        Finset.card_image_le.trans (by simp), wordSlice_mem_image_range_of_period hp hper (N + p)⟩
     · -- Reverse direction: find a complexity plateau `|F k| = |F (k + 1)|` and apply pigeonhole.
       rintro ⟨n, S, hScard, hSmem⟩
       let _ : ∀ u : List α, Decidable (∃ i : ℕ, wordSlice w i n = u) :=
@@ -245,6 +259,36 @@ theorem morse_hedlund_eventuallyPeriodic_iff (w : ℕ → α) :
   refine ⟨hiff, fun hnot n S hS => ?_⟩
   by_contra hlt
   exact hnot (hiff.mpr ⟨n, S, by omega, hS⟩)
+
+/-- **Ultimately periodic words have bounded subword complexity**
+(`[ChoffrutKarhumaki1997]`, Vol. 1, Chapter 6, §9.1, Corollary 9.1, p. 425): an infinite word
+`w : ℕ → α` is eventually periodic if and only if its subword complexity is bounded, i.e. there is
+a bound `B` such that for every length `n` all length-`n` factors `wordSlice w i n` lie in a finite
+set of at most `B` words. The alphabet may be arbitrary (the source assumes a finite alphabet with
+at least two letters). -/
+theorem isEventuallyPeriodic_iff_factorComplexity_bounded (w : ℕ → α) :
+    IsEventuallyPeriodic w ↔
+      ∃ B : ℕ, ∀ n : ℕ, ∃ S : Finset (List α), S.card ≤ B ∧ ∀ i : ℕ, wordSlice w i n ∈ S := by
+  classical
+  constructor
+  · rintro ⟨N, p, hp, hper⟩
+    exact ⟨N + p, fun n => ⟨(Finset.range (N + p)).image fun j => wordSlice w j n,
+      Finset.card_image_le.trans (by simp), wordSlice_mem_image_range_of_period hp hper n⟩⟩
+  · rintro ⟨B, hB⟩
+    obtain ⟨S, hS, hmem⟩ := hB B
+    exact (morse_hedlund_eventuallyPeriodic_iff w).1.mpr ⟨B, S, hS, hmem⟩
+
+/-- **Unbounded subword complexity is at least `n + 1`** (`[ChoffrutKarhumaki1997]`, Vol. 1,
+Chapter 6, §9.1, Theorem 9.1, p. 425): if the subword complexity of an infinite word `w : ℕ → α`
+is not bounded, then for every length `n` every finite set containing all length-`n` factors of
+`w` has at least `n + 1` elements. This holds for every `n` (the source states `n ≥ 1`) and over
+an arbitrary alphabet (the source assumes a finite alphabet with at least two letters). -/
+theorem succ_le_card_of_factorComplexity_unbounded {w : ℕ → α}
+    (hw : ¬ ∃ B : ℕ, ∀ n : ℕ,
+      ∃ S : Finset (List α), S.card ≤ B ∧ ∀ i : ℕ, wordSlice w i n ∈ S)
+    (n : ℕ) (S : Finset (List α)) (hS : ∀ i : ℕ, wordSlice w i n ∈ S) : n + 1 ≤ S.card :=
+  (morse_hedlund_eventuallyPeriodic_iff w).2
+    (fun h => hw ((isEventuallyPeriodic_iff_factorComplexity_bounded w).mp h)) n S hS
 
 /-- Every eventually periodic word contains a nonempty `k`-th power `wordPow u k` for any `k`. -/
 theorem isInfWordFactor_wordPow_of_isEventuallyPeriodic {w : ℕ → α}

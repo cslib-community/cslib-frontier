@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
 public import Mathlib.LinearAlgebra.Lagrange
 import CslibFrontier.Tactic.NatDegree
+import CslibFrontier.Tactic.TotalDegree
 
 /-!
 # Polynomial interpolation across coordinate slices
@@ -32,6 +33,8 @@ and preserves common degree bounds in all other variables.
   node count minus one.
 * `Cslib.ForMathlib.MvPolynomial.degreeOf_castSucc_interpolateLast_le`: the other individual degree
   bounds are inherited from the input slices.
+* `Cslib.ForMathlib.MvPolynomial.totalDegree_interpolateLast_le`: total-degree bound for the
+  interpolant from slice total-degree bounds.
 * `Cslib.ForMathlib.MvPolynomial.eq_of_specializeLast_eq`: enough slices uniquely determine the
   polynomial.
 * `Cslib.ForMathlib.MvPolynomial.lastVariableEquiv_interpolateLast`: isolating the last variable
@@ -88,6 +91,42 @@ theorem degreeOf_castSucc_interpolateLast_le (s : Finset ι) (x : ι → F)
   refine (degreeOf_sum_le _ _ _).trans (Finset.sup_le fun j hj => ?_)
   rw [Polynomial.coeff_C_mul, Polynomial.coeff_map]
   exact (degreeOf_mul_le _ _ _).trans (by simpa using h j hj)
+
+/-- Interpolating over `s` slices of total degree at most `d` gives a polynomial of total degree
+at most `d + (s.card - 1)`. -/
+theorem totalDegree_interpolateLast_le (s : Finset ι) (x : ι → F)
+    (g : ι → MvPolynomial (Fin m) F) {d : ℕ}
+    (h : ∀ j ∈ s, (g j).totalDegree ≤ d) :
+    (interpolateLast s x g).totalDegree ≤ d + (s.card - 1) := by
+  let p : Polynomial (MvPolynomial (Fin m) F) :=
+    ∑ j ∈ s, Polynomial.C (g j) * (Lagrange.basis s x j).map C
+  have hdeg_p : p.natDegree ≤ s.card - 1 := by
+    have _ (j : ι) (hj : j ∈ s) : (Lagrange.basis s x j).natDegree ≤ s.card - 1 := by
+      have _ (i : ι) : (Lagrange.basisDivisor (x j) (x i)).natDegree ≤ 1 := by
+        nat_degree [Lagrange.basisDivisor]
+      nat_degree [Lagrange.basis]
+      exact (Finset.card_erase_of_mem hj).le
+    nat_degree [p]
+  have hcomp : (lastVariableEquiv F m).toRingHom.comp
+      (rename finSuccEquivLast.symm : MvPolynomial (Option (Fin m)) F →ₐ[F] _).toRingHom =
+      (optionEquivLeft F (Fin m)).toRingHom := by
+    apply ringHom_ext
+    · intro a
+      simp
+    · intro i
+      cases i <;> simp
+  have hinterp : interpolateLast s x g =
+      rename finSuccEquivLast.symm ((optionEquivLeft F (Fin m)).symm p) := by
+    apply (lastVariableEquiv F m).injective
+    have hq := RingHom.congr_fun hcomp ((optionEquivLeft F (Fin m)).symm p)
+    simpa [interpolateLast, p] using hq.symm
+  rw [hinterp]
+  refine (totalDegree_rename_le finSuccEquivLast.symm _).trans ?_
+  refine totalDegree_optionEquivLeft_symm_le p fun k hk => Nat.add_le_add ?_
+    ((Polynomial.le_natDegree_of_mem_supp k hk).trans hdeg_p)
+  rw [Polynomial.finsetSum_coeff]
+  simp_rw [Polynomial.coeff_C_mul, Polynomial.coeff_map]
+  total_degree [h]
 
 omit [DecidableEq ι] in
 /-- Two polynomials of last degree strictly below the number of distinct slices coincide

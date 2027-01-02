@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Na
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -335,7 +336,7 @@ private lemma length_eBitProbeSt_le {k : ℕ} {State : Type} [Fintype State]
   have hcfg : (eCfg (Universal.run df (w.map eBit) r)).length ≤
       (12 * descLen df + 40) * (S + Nat.size T + 1) := by
     have h1 := length_eCfg_set_inputPos_le_space df (w.map eBit) r _ T hpos
-    have := (simSpace_desc eS eBit tm w r).trans_le (RunsInSpace.space_le hs r)
+    have := (simSpace_desc eS eBit tm w r).trans_le (space_le_of_runsInSpace hs r)
     have : df.tapes ≤ descLen df := by enc_len [descLen, eDesc_apply]
     simp only [cfgSpaceBound] at h1
     nlinarith

@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.CopyWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Reader
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelFacts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryBudgetCopy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 
@@ -81,146 +82,50 @@ private lemma symbol_of_drop {k : ℕ} {State : Type} {w rest : List Bool} {a : 
   obtain ⟨ha, hr⟩ := List.cons_eq_cons.mp ((List.drop_eq_getElem_cons hi).symm.trans hd)
   exact ⟨by rw [inputSymbolInner i (by omega) hi, ha], hr⟩
 
-private inductive CopyAfterFrameState
-  | skipMarker
-  | skipBit
-  | copy
-  deriving DecidableEq
+private def skipFrameTM : MultiTapeTM 1 Bool Bool :=
+  MultiTapeTM.ofTr false fun q inp _ =>
+    match q, inp with
+    | false, some true => ⟨1, fun _ => (none, 0), none, some true⟩
+    | true, some _ => ⟨1, fun _ => (none, 0), none, some false⟩
+    | false, some false => ⟨1, fun _ => (none, 0), none, none⟩
+    | _, none => ⟨0, fun _ => (none, 0), none, none⟩
 
-private instance : Finite CopyAfterFrameState :=
-  Finite.of_surjective (fun o : Option Bool =>
-    match o with | none => .copy | some true => .skipMarker | some false => .skipBit)
-    fun q => by cases q; exacts [⟨some true, rfl⟩, ⟨some false, rfl⟩, ⟨none, rfl⟩]
+private noncomputable def copyLenAfterFrameTM : MultiTapeTM 1 Bool (Bool ⊕ Unit) :=
+  skipFrameTM.seq (copyWithUnaryBudget Bool)
 
-/-- One-work-tape machine that skips `delimit u` on the input tape, then copies as many bits as the
-unary length `L` stored on work tape `0` (stopping early at end-of-input if `v.length < L`). -/
-private noncomputable def copyLenAfterFrameTM : MultiTapeTM 1 Bool CopyAfterFrameState :=
-  MultiTapeTM.ofTr .skipMarker fun q inp work =>
-    match q with
-    | .skipMarker =>
-      match inp with
-      | some true =>
-          { inputTape := 1, workTapes := fun _ => (none, 0),
-            output := none, state := some .skipBit }
-      | some false =>
-          { inputTape := 1, workTapes := fun _ => (none, 0),
-            output := none, state := some .copy }
-      | none =>
-          { inputTape := 0, workTapes := fun _ => (none, 0),
-            output := none, state := none }
-    | .skipBit =>
-      match inp with
-      | some _ =>
-          { inputTape := 1, workTapes := fun _ => (none, 0),
-            output := none, state := some .skipMarker }
-      | none =>
-          { inputTape := 0, workTapes := fun _ => (none, 0),
-            output := none, state := none }
-    | .copy =>
-      match work 0, inp with
-      | some true, some b =>
-          { inputTape := 1, workTapes := fun _ => (none, 1),
-            output := some b, state := some .copy }
-      | _, _ =>
-          { inputTape := 0, workTapes := fun _ => (none, 0),
-            output := none, state := none }
+private def frameCfg (input : List Bool) (st : Option Bool)
+    (pos : Fin (input.length + 2)) (w o : List Bool) : Cfg 1 Bool Bool input :=
+  ⟨st, pos, fun _ => tapeOfList w, fun _ => 0, o⟩
 
-private def copyCfg (input : List Bool) (st : Option CopyAfterFrameState)
-    (pos : Fin (input.length + 2)) (w : List Bool) (wp : ℤ) (o : List Bool) :
-    Cfg 1 Bool CopyAfterFrameState input :=
-  ⟨st, pos, fun _ => tapeOfList w, fun _ => wp, o⟩
-
-private theorem runFrom_copyLenAfterFrame_skip (u rest w Lword : List Bool) (i : ℕ)
+private theorem runFrom_skipFrame (u rest w Lword : List Bool) (i : ℕ)
     (hw : w.drop i = delimit u ++ rest) (hi : i + 2 * u.length + 2 < w.length + 2) (o : List Bool) :
-    copyLenAfterFrameTM.runFrom
-      (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) (2 * u.length + 1) =
-      copyCfg w (some .copy) ⟨i + 2 * u.length + 2, hi⟩ Lword 0 o := by
+    skipFrameTM.runFrom
+      (frameCfg w (some false) ⟨i + 1, by omega⟩ Lword o) (2 * u.length + 1) =
+      frameCfg w none ⟨i + 2 * u.length + 2, hi⟩ Lword o := by
   induction u generalizing i with
   | nil =>
-    have h := (symbol_of_drop hw (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) rfl).1
-    have hs : copyLenAfterFrameTM.step (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
-        copyCfg w (some .copy) ⟨i + 2, by simpa using hi⟩ Lword 0 o := by
-      rw [step_of_state rfl, h]
-      tm_step [copyCfg, copyLenAfterFrameTM]
-    exact hs
+    have h := (symbol_of_drop hw (frameCfg w (some false) ⟨i + 1, by omega⟩ Lword o) rfl).1
+    change skipFrameTM.runFrom _ 1 = _
+    rw [runFrom_one, step_of_state rfl, h]
+    tm_step [frameCfg, skipFrameTM, List.length_nil]
   | cons b u ih =>
     simp only [List.length_cons] at hi
     rw [delimit_cons] at hw
-    have h0 := symbol_of_drop hw (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) rfl
-    have h1 := symbol_of_drop h0.2 (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) rfl
-    have hs0 : copyLenAfterFrameTM.step (copyCfg w (some .skipMarker) ⟨i + 1, by omega⟩ Lword 0 o) =
-        copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o := by
+    have h0 := symbol_of_drop hw (frameCfg w (some false) ⟨i + 1, by omega⟩ Lword o) rfl
+    have h1 := symbol_of_drop h0.2 (frameCfg w (some true) ⟨i + 2, by omega⟩ Lword o) rfl
+    have hs0 : skipFrameTM.step (frameCfg w (some false) ⟨i + 1, by omega⟩ Lword o) =
+        frameCfg w (some true) ⟨i + 2, by omega⟩ Lword o := by
       rw [step_of_state rfl, h0.1]
-      tm_step [copyCfg, copyLenAfterFrameTM]
-    have hs1 : copyLenAfterFrameTM.step (copyCfg w (some .skipBit) ⟨i + 2, by omega⟩ Lword 0 o) =
-        copyCfg w (some .skipMarker) ⟨i + 2 + 1, by omega⟩ Lword 0 o := by
+      tm_step [frameCfg, skipFrameTM]
+    have hs1 : skipFrameTM.step (frameCfg w (some true) ⟨i + 2, by omega⟩ Lword o) =
+        frameCfg w (some false) ⟨i + 2 + 1, by omega⟩ Lword o := by
       rw [step_of_state rfl, h1.1]
-      tm_step [copyCfg, copyLenAfterFrameTM]
+      tm_step [frameCfg, skipFrameTM]
     conv_lhs => rw [show 2 * (b :: u).length + 1 = 1 + (1 + (2 * u.length + 1)) by
       simp only [List.length_cons]; omega]
     rw [runFrom_add, runFrom_one, hs0, runFrom_add, runFrom_one, hs1, ih (i + 2) h1.2 (by omega)]
     congr 1
     ext; simp only [List.length_cons]; omega
-
-private theorem runFrom_copyLenAfterFrame_copy (w : List Bool) (L : ℕ) :
-    ∀ (rem : ℕ) (p j : ℕ) (hp : p ≤ w.length), j + rem = L → ∀ (o : List Bool),
-      ∃ t ≤ rem + 1, ∃ pos wp,
-        copyLenAfterFrameTM.runFrom
-          (copyCfg w (some .copy) ⟨p + 1, by omega⟩ (List.replicate L true) (j : ℤ) o) t =
-          copyCfg w none pos (List.replicate L true) wp (o ++ (w.drop p).take rem) := by
-  intro rem
-  induction rem with
-  | zero =>
-    intro p j hp hj o
-    have hjL : j = L := by omega
-    rw [hjL]
-    have hw : tapeOfList (List.replicate L true) (L : ℤ) = none := by
-      simp [tapeOfList]
-    have hstep : copyLenAfterFrameTM.step
-        (copyCfg w (some .copy) ⟨p + 1, by omega⟩ (List.replicate L true) (L : ℤ) o) =
-        copyCfg w none ⟨p + 1, by omega⟩ (List.replicate L true) (L : ℤ) o := by
-      rw [step_of_state rfl]
-      have hws : (copyCfg w (some .copy) ⟨p + 1, by omega⟩
-          (List.replicate L true) (L : ℤ) o).workTapeSymbols 0 = none := by
-        simp [Cfg.workTapeSymbols, copyCfg, hw]
-      cases hinp : (copyCfg w (some .copy) ⟨p + 1, by omega⟩
-          (List.replicate L true) (L : ℤ) o).inputSymbol <;>
-        tm_step [copyCfg, copyLenAfterFrameTM, hws, hinp]
-    exact ⟨1, le_rfl, ⟨p + 1, by omega⟩, (L : ℤ), by simp [runFrom_one, hstep]⟩
-  | succ rem ih =>
-    intro p j hp hj o
-    have hj_lt : j < L := by omega
-    have hw : tapeOfList (List.replicate L true) (j : ℤ) = some true := by
-      simp [tapeOfList, hj_lt]
-    by_cases hpend : p < w.length
-    · have hsym : (copyCfg w (some .copy) ⟨p + 1, by omega⟩
-          (List.replicate L true) (j : ℤ) o).inputSymbol = some w[p] :=
-        inputSymbolInner p (by simp [copyCfg]; omega) hpend
-      have hstep : copyLenAfterFrameTM.step
-          (copyCfg w (some .copy) ⟨p + 1, by omega⟩ (List.replicate L true) (j : ℤ) o) =
-          copyCfg w (some .copy) ⟨p + 2, by omega⟩ (List.replicate L true) ((j + 1 : ℕ) : ℤ)
-            (o ++ [w[p]]) := by
-        rw [Nat.cast_add, Nat.cast_one, step_of_state rfl, hsym]
-        tm_step [copyCfg, copyLenAfterFrameTM, hw]
-      obtain ⟨t, ht, pos, wp, hrec⟩ := ih (p + 1) (j + 1) (by omega) (by omega) (o ++ [w[p]])
-      refine ⟨1 + t, by omega, pos, wp, ?_⟩
-      rw [runFrom_add, runFrom_one, hstep, hrec, List.drop_eq_getElem_cons hpend,
-        List.take_succ_cons, List.append_assoc, List.singleton_append]
-    · have hpeq : p = w.length := by omega
-      subst hpeq
-      have hsym : (copyCfg w (some .copy) ⟨w.length + 1, by omega⟩ (List.replicate L true)
-          (j : ℤ) o).inputSymbol = none :=
-        inputSymbol_eq_none_of_boundary (.inr rfl)
-      have hstep : copyLenAfterFrameTM.step
-          (copyCfg w (some .copy) ⟨w.length + 1, by omega⟩ (List.replicate L true) (j : ℤ) o) =
-          copyCfg w none ⟨w.length + 1, by omega⟩ (List.replicate L true) (j : ℤ) o := by
-        rw [step_of_state rfl, hsym]
-        have hws : (copyCfg w (some .copy) ⟨w.length + 1, by omega⟩ (List.replicate L true)
-            (j : ℤ) o).workTapeSymbols 0 = some true := by
-          simpa [Cfg.workTapeSymbols, copyCfg] using hw
-        tm_step [copyCfg, copyLenAfterFrameTM, hws]
-      exact ⟨1, by omega, ⟨w.length + 1, by omega⟩, (j : ℤ), by
-        simp [runFrom_one, hstep]⟩
 
 private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
     ∃ p : copyLenAfterFrameTM.RunPath (delimit u ++ v),
@@ -228,26 +133,24 @@ private theorem exists_runPath_copyLenAfterFrame (u v : List Bool) (L : ℕ) :
         (fun _ => List.replicate L true) [] ∧
       p.last.Halted ∧ p.last.output = v.take L ∧
       p.time ≤ 2 * u.length + L + 2 ∧ p.space ≤ 2 * u.length + L + 3 := by
-  have hskip := runFrom_copyLenAfterFrame_skip u v (delimit u ++ v) (List.replicate L true) 0
-    (by simp) (by simp; omega) []
-  obtain ⟨t, ht, pos, wp, hcopy⟩ := runFrom_copyLenAfterFrame_copy (delimit u ++ v) L L
-    (2 * u.length + 1) 0 (by simp) (by omega) []
+  let w := delimit u ++ v
+  let budget := List.replicate L true
+  let t := min L v.length + 1
+  have ht : t ≤ L + 1 := by dsimp only [t]; omega
+  have hskip := runFrom_skipFrame u v w budget 0 (by simp [w]) (by simp [w]; omega) []
+  simp only [Nat.zero_add] at hskip
+  have hcopy := runFrom_copyWithUnaryBudget w budget L (2 * u.length + 1) 0 (by simp [w])
+    (by simp [budget]) []
+  have hdrop : w.drop (2 * u.length + 1) = v := by
+    change (delimit u ++ v).drop (2 * u.length + 1) = v
+    rw [← length_delimit u, List.drop_left]
+  have hlen : w.length - (2 * u.length + 1) = v.length := by simp [w, length_delimit]
+  simp only [hlen, hdrop, Nat.zero_add, List.nil_append] at hcopy
   have hcomb : copyLenAfterFrameTM.runFrom
-      (wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
-        (fun _ => List.replicate L true) []) (2 * u.length + 1 + t) =
-      copyCfg (delimit u ++ v) none pos (List.replicate L true) wp (v.take L) := by
-    have hhead_eq : wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
-        (fun _ => List.replicate L true) [] =
-        copyCfg (delimit u ++ v) (some .skipMarker) ⟨0 + 1, by simp⟩
-          (List.replicate L true) 0 [] := by
-      tm_step [copyCfg, copyLenAfterFrameTM]
-    rw [hhead_eq, runFrom_add, hskip]
-    have hdrop : (delimit u ++ v).drop (2 * u.length + 1) = v := by
-      rw [← length_delimit u, List.drop_left]
-    simpa [hdrop] using hcopy
+      (wordsCfg w (some copyLenAfterFrameTM.q₀) (fun _ => budget) []) (2 * u.length + 1 + t) = _ :=
+    runFrom_seq hskip rfl hcopy rfl
   let p := MultiTapeNTM.RunPath.ofDeterministic copyLenAfterFrameTM
-    (wordsCfg (delimit u ++ v) (some copyLenAfterFrameTM.q₀)
-      (fun _ => List.replicate L true) []) (2 * u.length + 1 + t)
+    (wordsCfg w (some copyLenAfterFrameTM.q₀) (fun _ => budget) []) (2 * u.length + 1 + t)
   refine ⟨p, rfl, ?_, ?_, by change 2 * u.length + 1 + t ≤ _; omega, ?_⟩
   · change (copyLenAfterFrameTM.runFrom _ (2 * u.length + 1 + t)).Halted
     rw [hcomb]; rfl

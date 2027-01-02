@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.InvertCert
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor.Regularity
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA
 public import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.CompanionMatrix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
 import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.Data.Fin.Prod
@@ -409,7 +410,8 @@ private theorem galoisLeftMul_root_flLift {w : ℕ} (hw : 1 ≤ w) (bits : List 
         else if r.val = c.val + 1 then 1 else 0 := by
   have : Nontrivial (ZMod (2 ^ w)) := nontrivial_zmod_two_pow hw
   ext r c
-  rw [galoisLeftMulAlgHom_apply hw, leftMulMatrix_adjoinRoot_root (monic_map_monicOf w _)]
+  rw [galoisLeftMulAlgHom_apply hw,
+    Cslib.ForMathlib.Matrix.leftMulMatrix_adjoinRoot_root_apply (monic_map_monicOf w _)]
   simp only [_root_.Matrix.of_apply, finCongr_apply, Fin.val_cast, powerBasis'_dim_fl hw]
   split_ifs with hlast
   · rw [GaloisRingArith.map_monicOf, coeff_add, coeff_X_pow,
@@ -1178,5 +1180,367 @@ theorem computableInPolyTime_wordDecryptWithCore {n mbar w Be B1 : α → ℕ}
     decryptCheckLeft, decryptCheckRight, decryptPayload, trapdoorMaskSum, pkCols]
 
 end PolyTime
+
+/-! ### Array-materialized compiled implementations (`@[csimp]`) -/
+
+/-- Tail-recursively decode up to `k` low-order-first bits from `bs` and push the resulting entry
+onto `out`, returning `(out', rest)`. -/
+private def pushEntryFromBits : ℕ → List Bool → ℕ → ℕ → Array ℕ → Array ℕ × List Bool
+  | 0, bs, _, acc, out => (out.push acc, bs)
+  | _ + 1, [], _, acc, out => (out.push acc, [])
+  | k + 1, b :: bs, pow2, acc, out =>
+    pushEntryFromBits k bs (pow2 + pow2) (if b then acc + pow2 else acc) out
+
+private theorem pushEntryFromBits_fst :
+    ∀ (k : ℕ) (bs : List Bool) (pow2 acc : ℕ) (out : Array ℕ),
+      (pushEntryFromBits k bs pow2 acc out).1 =
+        out.push (acc + pow2 * ((bs ++ List.replicate k false).take k).foldr Nat.bit 0)
+  | 0, _, _, acc, out => by
+    simp only [pushEntryFromBits, List.take_zero, List.foldr_nil, Nat.mul_zero, Nat.add_zero]
+  | k + 1, [], _, acc, out => by
+    simp only [pushEntryFromBits, List.nil_append, List.take_replicate, Nat.min_self,
+      Nat.foldr_bit_replicate_false, Nat.mul_zero, Nat.add_zero]
+  | k + 1, b :: bs, pow2, acc, out => by
+    have htake : (bs ++ List.replicate (k + 1) false).take k =
+        (bs ++ List.replicate k false).take k := by
+      rw [List.replicate_succ', ← List.append_assoc, List.take_append_of_le_length]
+      simp only [List.length_append, List.length_replicate, Nat.le_add_left]
+    rw [pushEntryFromBits, pushEntryFromBits_fst k bs]
+    simp only [List.cons_append, List.take_succ_cons, List.foldr_cons, htake]
+    congr 1
+    cases b
+    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.bit_false]
+      ring
+    · simp only [↓reduceIte, Nat.bit_true]
+      ring
+
+private theorem pushEntryFromBits_snd :
+    ∀ (k : ℕ) (bs : List Bool) (pow2 acc : ℕ) (out : Array ℕ),
+      (pushEntryFromBits k bs pow2 acc out).2 = bs.drop k
+  | 0, _, _, _, _ => rfl
+  | _ + 1, [], _, _, _ => rfl
+  | k + 1, _ :: bs, _, _, _ => by
+    rw [pushEntryFromBits, pushEntryFromBits_snd k bs, List.drop_succ_cons]
+
+/-- Decode `rem` consecutive `w`-bit little-endian entries from `bs`, appending onto `acc`. -/
+private def decodeEntriesAux (w : ℕ) : ℕ → List Bool → Array ℕ → Array ℕ
+  | 0, _, acc => acc
+  | rem + 1, bs, acc =>
+    let step := pushEntryFromBits w bs 1 0 acc
+    decodeEntriesAux w rem step.2 step.1
+
+/-- Pre-decode `count` consecutive `w`-bit little-endian entries from `word` into a flat array. -/
+private def decodeEntries (count w : ℕ) (word : List Bool) : Array ℕ :=
+  decodeEntriesAux w count word (Array.mkEmpty count)
+
+private theorem decodeEntriesAux_toList (w : ℕ) :
+    ∀ (rem : ℕ) (bs : List Bool) (acc : Array ℕ),
+      (decodeEntriesAux w rem bs acc).toList =
+        acc.toList ++ ((List.range rem).map fun idx =>
+          (Cslib.BitString.listRow w idx bs).foldr Nat.bit 0)
+  | 0, _, acc => by
+    simp only [decodeEntriesAux, List.range_zero, List.map_nil, List.append_nil]
+  | rem + 1, bs, acc => by
+    rw [decodeEntriesAux, decodeEntriesAux_toList w rem, pushEntryFromBits_fst,
+      pushEntryFromBits_snd]
+    simp only [Array.toList_push, List.append_assoc, List.singleton_append]
+    congr 1
+    rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+    refine congrArg₂ List.cons ?_ (List.map_congr_left fun idx _ => ?_)
+    · rw [Nat.zero_add, Nat.one_mul, Cslib.BitString.listRow, Nat.zero_mul, List.drop_zero]
+    · simp only [Function.comp_apply, Cslib.BitString.listRow, List.drop_drop, Nat.succ_mul,
+        Nat.add_comm]
+
+private theorem getD_decodeEntries {count cols w : ℕ} (word : List Bool)
+    {i j : ℕ} (hidx : i * cols + j < count) :
+    (decodeEntries count w word).getD (i * cols + j) 0 =
+      Cslib.Matrix.binaryEntry cols w word i j := by
+  rw [Array.getD_eq_getD_getElem?, ← Array.getElem?_toList, decodeEntries,
+    decodeEntriesAux_toList, show (Array.mkEmpty count).toList = [] from rfl, List.nil_append,
+    List.getElem?_map, List.getElem?_range hidx, Option.map_some, Option.getD_some,
+    Cslib.Matrix.binaryEntry]
+
+/-- Tail-recursively prepend the `k` low-order bits of `val` onto `acc`. -/
+private def prependLowBits (val : ℕ) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | k + 1, acc => prependLowBits val k (val.testBit k :: acc)
+
+private theorem prependLowBits_eq (val : ℕ) :
+    ∀ (k : ℕ) (acc : List Bool),
+      prependLowBits val k acc = Cslib.BitString.lowBits k val ++ acc
+  | 0, _ => rfl
+  | k + 1, acc => by
+    simp only [prependLowBits, prependLowBits_eq val k, Cslib.BitString.lowBits,
+      List.range_succ, List.map_append, List.map_singleton, List.append_assoc,
+      List.singleton_append]
+
+/-- Accumulate `trapdoorMaskSum` from a materialized `Array Bool`. -/
+private def trapdoorMaskSumArr (nw off : ℕ) (rArr : Array Bool) (val : ℕ → ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | j + 1, acc =>
+    let acc' := if rArr.getD (j * nw + off) false then acc + val j else acc
+    trapdoorMaskSumArr nw off rArr val j acc'
+
+private theorem trapdoorMaskSumArr_eq (nw off : ℕ) (rWord : List Bool) (val : ℕ → ℕ) :
+    ∀ (rem acc : ℕ),
+      trapdoorMaskSumArr nw off rWord.toArray val rem acc =
+        acc + ((List.range rem).map fun j =>
+          if rWord.getD (j * nw + off) false then val j else 0).sum
+  | 0, acc => by
+    simp only [trapdoorMaskSumArr, List.range_zero, List.map_nil, List.sum_nil, Nat.add_zero]
+  | j + 1, acc => by
+    rw [trapdoorMaskSumArr, trapdoorMaskSumArr_eq nw off rWord val j]
+    simp only [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
+      List.sum_singleton, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+      ← List.getD_eq_getElem?_getD]
+    split_ifs <;> omega
+
+/-- Array-materialized compiler implementation of `trapdoorMaskSum`. -/
+def trapdoorMaskSumImpl (mbar nw off : ℕ) (rWord : List Bool) (val : ℕ → ℕ) : ℕ :=
+  if mbar = 0 then 0 else trapdoorMaskSumArr nw off rWord.toArray val mbar 0
+
+/-- Proved compiler replacement of `trapdoorMaskSum` by `trapdoorMaskSumImpl`. -/
+@[csimp] theorem trapdoorMaskSum_eq_trapdoorMaskSumImpl :
+    @trapdoorMaskSum = @trapdoorMaskSumImpl := by
+  funext mbar nw off rWord val
+  unfold trapdoorMaskSumImpl
+  split_ifs with h0
+  · subst h0
+    simp only [trapdoorMaskSum, List.range_zero, List.map_nil, List.sum_nil]
+  · simp only [trapdoorMaskSum, trapdoorMaskSumArr_eq, Nat.zero_add]
+
+/-- Accumulate `trapdoorMaskSum` against row `rowBase` of a flat pre-decoded `aBarArr`. -/
+private def trapdoorMaskSumRowArr (nw off rowBase : ℕ) (rArr : Array Bool)
+    (aBarArr : Array ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | j + 1, acc =>
+    let acc' :=
+      if rArr.getD (j * nw + off) false then acc + aBarArr.getD (rowBase + j) 0 else acc
+    trapdoorMaskSumRowArr nw off rowBase rArr aBarArr j acc'
+
+private theorem trapdoorMaskSumRowArr_eq {n mbar w : ℕ} (aBarWord rWord : List Bool)
+    {i : ℕ} (hi : i < n) (off : ℕ) :
+    ∀ (rem : ℕ), rem ≤ mbar → ∀ (acc : ℕ),
+      trapdoorMaskSumRowArr (n * w) off (i * mbar) rWord.toArray
+        (decodeEntries (n * mbar) w aBarWord) rem acc =
+        acc + ((List.range rem).map fun j =>
+          if rWord.getD (j * (n * w) + off) false then
+            Cslib.Matrix.binaryEntry mbar w aBarWord i j
+          else 0).sum
+  | 0, _, acc => by
+    simp only [trapdoorMaskSumRowArr, List.range_zero, List.map_nil, List.sum_nil, Nat.add_zero]
+  | j + 1, hrem, acc => by
+    have hidx : i * mbar + j < n * mbar := by
+      have hmul : (i + 1) * mbar ≤ n * mbar := Nat.mul_le_mul_right mbar hi
+      rw [Nat.add_mul, Nat.one_mul] at hmul
+      omega
+    rw [trapdoorMaskSumRowArr, trapdoorMaskSumRowArr_eq aBarWord rWord hi off j (by omega),
+      getD_decodeEntries aBarWord hidx]
+    simp only [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
+      List.sum_singleton, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+      ← List.getD_eq_getElem?_getD]
+    split_ifs <;> omega
+
+private theorem getD_h0Arr (h0Cols : List (List ℕ)) (i r : ℕ) :
+    ((h0Cols.toArray.map List.toArray).getD r #[]).getD i 0 = frdEntry h0Cols i r := by
+  simp only [frdEntry, Array.getD_eq_getD_getElem?, Array.getElem?_map, List.getElem?_toArray,
+    List.getD_eq_getElem?_getD]
+  cases h0Cols[r]? with
+  | none =>
+    simp only [Option.map_none, Option.getD_none, Array.getElem?_empty, List.getElem?_nil]
+  | some col =>
+    simp only [Option.map_some, Option.getD_some, List.getElem?_toArray]
+
+/-- Prepend the `w` right-block entries for FRD column `r` of row `i` onto `acc`. -/
+private def prependRightRowBits (mbar w nw mod rowBase h0Mod : ℕ)
+    (aBarArr : Array ℕ) (rArr : Array Bool) (r : ℕ) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | c + 1, acc =>
+    let off := r * w + c
+    let maskSum := trapdoorMaskSumRowArr nw off rowBase rArr aBarArr mbar 0
+    let entry := ((h0Mod <<< c) % mod + (mod - maskSum % mod)) % mod
+    prependRightRowBits mbar w nw mod rowBase h0Mod aBarArr rArr r c
+      (prependLowBits entry w acc)
+
+private theorem prependRightRowBits_eq {n mbar w : ℕ} (hw : 0 < w) (h0Cols : List (List ℕ))
+    (aBarWord rWord : List Bool) {i : ℕ} (hi : i < n) (r : ℕ) :
+    ∀ (rem : ℕ), rem ≤ w → ∀ (acc : List Bool),
+      prependRightRowBits mbar w (n * w) (2 ^ w) (i * mbar) (frdEntry h0Cols i r % 2 ^ w)
+        (decodeEntries (n * mbar) w aBarWord) rWord.toArray r rem acc =
+        ((List.range rem).flatMap fun c =>
+          Cslib.BitString.lowBits w
+            (modSub w (2 ^ ((r * w + c) % w) * frdEntry h0Cols i ((r * w + c) / w))
+              (trapdoorMaskSum mbar (n * w) (r * w + c) rWord
+                (fun j => Cslib.Matrix.binaryEntry mbar w aBarWord i j)))) ++ acc
+  | 0, _, _ => rfl
+  | c + 1, hrem, acc => by
+    have hc : c < w := by omega
+    have hdiv : (r * w + c) / w = r := by
+      rw [Nat.add_comm, Nat.add_mul_div_right _ _ hw, Nat.div_eq_of_lt hc, Nat.zero_add]
+    have hmod : (r * w + c) % w = c := by
+      rw [Nat.mul_comm r w, Nat.mul_add_mod, Nat.mod_eq_of_lt hc]
+    have hshift : ((frdEntry h0Cols i r % 2 ^ w) <<< c) % 2 ^ w =
+        (2 ^ c * frdEntry h0Cols i r) % 2 ^ w := by
+      rw [Nat.shiftLeft_eq, Nat.mul_comm, Nat.mul_mod_mod]
+    rw [prependRightRowBits,
+      prependRightRowBits_eq hw h0Cols aBarWord rWord hi r c (by omega),
+      prependLowBits_eq, trapdoorMaskSumRowArr_eq aBarWord rWord hi (r * w + c) mbar le_rfl 0,
+      Nat.zero_add]
+    simp only [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, List.append_assoc, trapdoorMaskSum, modSub, hdiv, hmod, hshift]
+
+/-- Prepend all `remR * w` right-block entries of row `i` onto `acc`. -/
+private def prependRightBlock (mbar w nw mod rowBase i : ℕ) (h0Arr : Array (Array ℕ))
+    (aBarArr : Array ℕ) (rArr : Array Bool) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | r + 1, acc =>
+    let h0Mod := ((h0Arr.getD r #[]).getD i 0) % mod
+    let acc1 := prependRightRowBits mbar w nw mod rowBase h0Mod aBarArr rArr r w acc
+    prependRightBlock mbar w nw mod rowBase i h0Arr aBarArr rArr r acc1
+
+private theorem prependRightBlock_eq {n mbar w : ℕ} (hw : 0 < w) (h0Cols : List (List ℕ))
+    (aBarWord rWord : List Bool) {i : ℕ} (hi : i < n) :
+    ∀ (remR : ℕ) (acc : List Bool),
+      prependRightBlock mbar w (n * w) (2 ^ w) (i * mbar) i
+        (h0Cols.toArray.map List.toArray) (decodeEntries (n * mbar) w aBarWord)
+        rWord.toArray remR acc =
+        ((List.range (remR * w)).flatMap fun off =>
+          Cslib.BitString.lowBits w
+            (modSub w (2 ^ (off % w) * frdEntry h0Cols i (off / w))
+              (trapdoorMaskSum mbar (n * w) off rWord
+                (fun j => Cslib.Matrix.binaryEntry mbar w aBarWord i j)))) ++ acc
+  | 0, acc => by
+    simp only [prependRightBlock, Nat.zero_mul, List.range_zero, List.flatMap_nil, List.nil_append]
+  | r + 1, acc => by
+    rw [prependRightBlock, prependRightBlock_eq hw h0Cols aBarWord rWord hi r,
+      getD_h0Arr, prependRightRowBits_eq hw h0Cols aBarWord rWord hi r w le_rfl acc]
+    rw [Nat.add_mul, Nat.one_mul, List.range_add, List.flatMap_append, List.flatMap_map,
+      List.append_assoc]
+
+/-- Prepend the `mbar` entries of `Abar` row `i` onto `acc`. -/
+private def prependAbarRow (w rowBase : ℕ) (aBarArr : Array ℕ) :
+    ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | j + 1, acc =>
+    prependAbarRow w rowBase aBarArr j (prependLowBits (aBarArr.getD (rowBase + j) 0) w acc)
+
+private theorem prependAbarRow_eq {n mbar w : ℕ} (aBarWord : List Bool) {i : ℕ} (hi : i < n) :
+    ∀ (rem : ℕ), rem ≤ mbar → ∀ (acc : List Bool),
+      prependAbarRow w (i * mbar) (decodeEntries (n * mbar) w aBarWord) rem acc =
+        ((List.range rem).flatMap fun j =>
+          Cslib.BitString.lowBits w (Cslib.Matrix.binaryEntry mbar w aBarWord i j)) ++ acc
+  | 0, _, _ => rfl
+  | j + 1, hrem, acc => by
+    have hidx : i * mbar + j < n * mbar := by
+      have hmul : (i + 1) * mbar ≤ n * mbar := Nat.mul_le_mul_right mbar hi
+      rw [Nat.add_mul, Nat.one_mul] at hmul
+      omega
+    rw [prependAbarRow, prependAbarRow_eq aBarWord hi j (by omega), prependLowBits_eq,
+      getD_decodeEntries aBarWord hidx]
+    simp only [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, List.append_assoc]
+
+private theorem pkBuildWordRow_eq (n mbar w : ℕ) (h0Cols : List (List ℕ))
+    (uvecWord aBarWord rWord : List Bool) (i : ℕ) :
+    ((List.range (pkCols n mbar w)).flatMap fun k =>
+      Cslib.BitString.lowBits w
+        (if k = 0 then Cslib.Matrix.binaryEntry n w uvecWord 0 i
+         else if k - 1 < mbar then Cslib.Matrix.binaryEntry mbar w aBarWord i (k - 1)
+         else
+           let off := k - 1 - mbar
+           modSub w (2 ^ (off % w) * frdEntry h0Cols i (off / w))
+             (trapdoorMaskSum mbar (n * w) off rWord
+               (fun j => Cslib.Matrix.binaryEntry mbar w aBarWord i j)))) =
+    Cslib.BitString.lowBits w (Cslib.Matrix.binaryEntry n w uvecWord 0 i) ++
+      (((List.range mbar).flatMap fun j =>
+          Cslib.BitString.lowBits w (Cslib.Matrix.binaryEntry mbar w aBarWord i j)) ++
+        ((List.range (n * w)).flatMap fun off =>
+          Cslib.BitString.lowBits w
+            (modSub w (2 ^ (off % w) * frdEntry h0Cols i (off / w))
+              (trapdoorMaskSum mbar (n * w) off rWord
+                (fun j => Cslib.Matrix.binaryEntry mbar w aBarWord i j))))) := by
+  dsimp only [pkCols]
+  rw [List.range_add, List.range_add, List.flatMap_append, List.flatMap_append, List.flatMap_map,
+    List.flatMap_map, List.append_assoc]
+  refine congrArg₂ (· ++ ·) ?_ (congrArg₂ (· ++ ·) ?_ ?_)
+  · simp only [List.range_one, List.flatMap_cons, List.flatMap_nil, List.append_nil, ↓reduceIte]
+  · refine List.flatMap_congr fun j hj => ?_
+    have hjm : j < mbar := List.mem_range.mp hj
+    simp only [show ¬(1 + j = 0) by omega, Nat.add_sub_cancel_left, hjm, ↓reduceIte]
+  · refine List.flatMap_congr fun off _ => ?_
+    simp only [show ¬(1 + mbar + off = 0) by omega,
+      show ¬(1 + mbar + off - 1 < mbar) by omega,
+      show 1 + mbar + off - 1 - mbar = off by omega, ↓reduceIte]
+
+/-- Tail-recursively prepend rows `0 .. rem - 1` of `[uvec | Abar | H₀ G - Abar R]` onto `acc`. -/
+private def prependPkRows (n mbar w nw mod : ℕ) (h0Arr : Array (Array ℕ))
+    (uvecArr aBarArr : Array ℕ) (rArr : Array Bool) : ℕ → List Bool → List Bool
+  | 0, acc => acc
+  | i + 1, acc =>
+    let rowBase := i * mbar
+    let acc1 := prependRightBlock mbar w nw mod rowBase i h0Arr aBarArr rArr n acc
+    let acc2 := prependAbarRow w rowBase aBarArr mbar acc1
+    let acc3 := prependLowBits (uvecArr.getD i 0) w acc2
+    prependPkRows n mbar w nw mod h0Arr uvecArr aBarArr rArr i acc3
+
+private theorem prependPkRows_eq {n mbar w : ℕ} (hw : 0 < w) (h0Cols : List (List ℕ))
+    (uvecWord aBarWord rWord : List Bool) :
+    ∀ (rem : ℕ), rem ≤ n → ∀ (acc : List Bool),
+      prependPkRows n mbar w (n * w) (2 ^ w)
+        (h0Cols.toArray.map List.toArray) (decodeEntries n w uvecWord)
+        (decodeEntries (n * mbar) w aBarWord) rWord.toArray rem acc =
+        ((List.range rem).flatMap fun i =>
+          (List.range (pkCols n mbar w)).flatMap fun k =>
+            Cslib.BitString.lowBits w
+              (if k = 0 then Cslib.Matrix.binaryEntry n w uvecWord 0 i
+               else if k - 1 < mbar then Cslib.Matrix.binaryEntry mbar w aBarWord i (k - 1)
+               else
+                 let off := k - 1 - mbar
+                 modSub w (2 ^ (off % w) * frdEntry h0Cols i (off / w))
+                   (trapdoorMaskSum mbar (n * w) off rWord
+                     (fun j => Cslib.Matrix.binaryEntry mbar w aBarWord i j)))) ++ acc
+  | 0, _, _ => rfl
+  | i + 1, hrem, acc => by
+    have hi : i < n := by omega
+    rw [prependPkRows, prependPkRows_eq hw h0Cols uvecWord aBarWord rWord i (by omega),
+      prependLowBits_eq, prependAbarRow_eq aBarWord hi mbar le_rfl,
+      prependRightBlock_eq hw h0Cols aBarWord rWord hi n acc]
+    have hu : (decodeEntries n w uvecWord).getD i 0 =
+        Cslib.Matrix.binaryEntry n w uvecWord 0 i := by
+      simpa only [Nat.zero_mul, Nat.zero_add] using
+        getD_decodeEntries (cols := n) uvecWord (i := 0) (j := i) (by simpa only [Nat.zero_mul,
+          Nat.zero_add] using hi)
+    rw [hu, List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil, pkBuildWordRow_eq]
+    simp only [List.append_assoc]
+
+/-- Array-materialized compiler implementation of `pkBuildWord`: pre-decodes `uvecWord`,
+`aBarWord`, `rWord`, and `h0Cols` once upfront into flat arrays and emits all
+`n * (1 + mbar + n * w) * w` bits via tail-recursive prepending without repeated linked-list
+traversals or quadratic list concatenation. -/
+def pkBuildWordImpl (n mbar w : ℕ) (h0Cols : List (List ℕ))
+    (uvecWord aBarWord rWord : List Bool) : List Bool :=
+  if n = 0 then []
+  else if w = 0 then []
+  else
+    let uvecArr := decodeEntries n w uvecWord
+    let aBarArr := decodeEntries (n * mbar) w aBarWord
+    let rArr := rWord.toArray
+    let h0Arr := h0Cols.toArray.map List.toArray
+    prependPkRows n mbar w (n * w) (2 ^ w) h0Arr uvecArr aBarArr rArr n []
+
+/-- Proved compiler replacement of `pkBuildWord` by `pkBuildWordImpl`. -/
+@[csimp] theorem pkBuildWord_eq_pkBuildWordImpl : @pkBuildWord = @pkBuildWordImpl := by
+  funext n mbar w h0Cols uvecWord aBarWord rWord
+  unfold pkBuildWordImpl
+  split_ifs with hn hw
+  · subst hn
+    simp only [pkBuildWord, Cslib.Matrix.buildBinary, List.range_zero, List.flatMap_nil]
+  · subst hw
+    refine List.eq_nil_of_length_eq_zero ?_
+    simp only [pkBuildWord, Cslib.Matrix.length_buildBinary, Nat.mul_zero]
+  · rw [prependPkRows_eq (Nat.pos_of_ne_zero hw) h0Cols uvecWord aBarWord rWord n le_rfl [],
+      List.append_nil]
+    rfl
 
 end Cslib.Crypto.Protocols.MP12.WordInternal

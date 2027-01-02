@@ -13,7 +13,6 @@ public import CslibFrontier.Probability.MutualInformation.KLBridge
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
 import CslibFrontier.Probability.PMF.ExpectCalculus
-import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Mix
 import CslibFrontier.Probability.PMF.Simplex
 import CslibFrontier.Probability.PMF.Support
@@ -224,22 +223,9 @@ private theorem continuous_mutualInfo_channelJoint_ofStdSimplex [Finite α] [Fin
     (W : α → PMF β) :
     Continuous (fun p : Convexity.StdSimplex ℝ α =>
       mutualInfo (channelJoint (ofStdSimplex p) W)) := by
-  let := Fintype.ofFinite α
-  let := Fintype.ofFinite β
-  have heq : (fun p : Convexity.StdSimplex ℝ α =>
-      mutualInfo (channelJoint (ofStdSimplex p) W)) =
-      fun p => (∑ y : β, Real.negMulLog (∑ x : α, p.weights x * (W x y).toReal)) / Real.log 2 -
-        ∑ x : α, p.weights x * entropy (W x) := by
-    funext p
-    rw [mutualInfo_eq_entropy_map_snd_sub_conditionalEntropy, channelJoint, map_snd_bind_pair,
-      conditionalEntropy_bind_pair, entropy_eq_sum]
-    simp only [bind_apply_toReal, toReal_ofStdSimplex]
-  rw [heq]
-  refine ((continuous_finsetSum _ fun y _ => Real.continuous_negMulLog.comp
-    (continuous_finsetSum _ fun x _ =>
-      (Convexity.StdSimplex.continuous_weights_apply ℝ x).mul continuous_const)).div_const _).sub
-    (continuous_finsetSum _ fun x _ =>
-      (Convexity.StdSimplex.continuous_weights_apply ℝ x).mul continuous_const)
+  refine continuous_iff_continuousAt.mpr fun p => tendsto_mutualInfo fun z => ?_
+  simp only [channelJoint, bind_map_prodMk_apply, ENNReal.toReal_mul, toReal_ofStdSimplex]
+  exact ((Convexity.StdSimplex.continuous_weights_apply ℝ z.1).mul continuous_const).tendsto p
 
 /-- **Attainment of finite channel capacity**: on a finite nonempty input alphabet and finite
 output alphabet, some input distribution `p*` attains `infoCapacity W`. -/

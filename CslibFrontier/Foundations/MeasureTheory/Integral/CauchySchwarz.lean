@@ -44,6 +44,25 @@ public section
 
 namespace MeasureTheory
 
+/-- A pointwise integrable majorant of the square bounds the square of the mean. -/
+theorem _root_.Cslib.ForMathlib.MeasureTheory.sq_integral_le_integral_bound
+    {α : Type*} [MeasurableSpace α]
+    {ν : Measure α} [IsProbabilityMeasure ν]
+    {f g : α → ℝ} (hg : Integrable g ν) (h : ∀ y, f y ^ 2 ≤ g y) :
+    (∫ y, f y ∂ν) ^ 2 ≤ ∫ y, g y ∂ν := by
+  by_cases hf : Integrable f ν
+  · let m := ∫ y, f y ∂ν
+    have he := integral_mono ((hf.const_mul (2 * m)).sub (integrable_const (m ^ 2))) hg
+      (show (fun y => 2 * m * f y) - (fun _ => m ^ 2) ≤ g from fun y => by
+        simp only [Pi.sub_apply]
+        nlinarith [h y, sq_nonneg (f y - m)])
+    rw [integral_sub' (hf.const_mul _) (integrable_const _), integral_const_mul, integral_const,
+      probReal_univ, one_smul] at he
+    unfold m at he
+    linarith
+  rw [integral_undef hf, zero_pow (by decide : 2 ≠ 0)]
+  exact integral_nonneg fun y => (sq_nonneg _).trans (h y)
+
 /-- **Cauchy–Schwarz** for real integrals: `(∫ f g)² ≤ (∫ f²) (∫ g²)`. -/
 theorem sq_integral_mul_le {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {f g : Ω → ℝ}
     (hf : Integrable (fun x => f x ^ 2) P) (hg : Integrable (fun x => g x ^ 2) P)

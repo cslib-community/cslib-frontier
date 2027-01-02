@@ -22,6 +22,10 @@ with probability `1` (`eval_exec_comAndHonestEnv`).
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.deliverAuxComEnv`: delivers the `k` auxiliary commitment pairs for a
+  committed-AND proof.
+* `Cslib.Crypto.Protocols.UC.deliverAuxOpenEnv`: queries and delivers the `k` auxiliary linear
+  opening pairs for a committed-AND proof.
 * `Cslib.Crypto.Protocols.UC.comAndHonestEnv`: explicit honest-delivery completeness environment.
 
 ## Main results
@@ -38,56 +42,67 @@ open Cslib.Probability
 
 /-! ### Honest-delivery completeness environment -/
 
-private abbrev qExec := ProbOracleComp.query (spec := ComAndExecSpec)
-private abbrev qBack (sender : Fin 2) (cmd : HComBackdoor) :=
-  qExec (.inr (.inr (.inr (.inr ⟨sender, cmd⟩))))
-
-private def deliverAuxComEnv (sender : Fin 2) (c κ idD : ℕ) :
+/-- Delivers the `k` auxiliary commitment pairs `(andRSlot, andUSlot)` for proof `idD`. -/
+@[expose] def deliverAuxComEnv (sender : Fin 2) (c κ idD : ℕ) :
     ℕ → ProbOracleComp ComAndExecSpec Unit
   | 0 => pure ()
   | k + 1 => do
     deliverAuxComEnv sender c κ idD k
-    let _ ← qBack sender (.deliverCommit (andRSlot c κ idD k))
-    let _ ← qBack sender (.deliverCommit (andUSlot c κ idD k))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverCommit (andRSlot c κ idD k)⟩))))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverCommit (andUSlot c κ idD k)⟩))))
     pure ()
 
-private def deliverAuxOpenEnv (sender : Fin 2) (c κ idD idA idB : ℕ) (es : List Bool) :
+/-- Queries and delivers the `k` auxiliary linear opening pairs `(andLin1, andLin2)` for `idD`. -/
+@[expose] def deliverAuxOpenEnv (sender : Fin 2) (c κ idD idA idB : ℕ) (es : List Bool) :
     ℕ → ProbOracleComp ComAndExecSpec Unit
   | 0 => pure ()
   | k + 1 => do
     deliverAuxOpenEnv sender c κ idD idA idB es k
     let e := es.getD k false
     let l1 := andLin1 c κ idD idA k e
-    let t := match ← qBack sender (.queryOpen l1) with
+    let t := match ← ProbOracleComp.query (spec := ComAndExecSpec)
+        (.inr (.inr (.inr (.inr ⟨sender, .queryOpen l1⟩)))) with
       | .inr (.inr (.inr (some (.openedLin _ v)))) => v
       | _ => false
-    let _ ← qBack sender (.deliverOpen l1)
-    let _ ← qBack sender (.deliverOpen (andLin2 c κ idD idB k e t))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverOpen l1⟩))))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverOpen (andLin2 c κ idD idB k e t)⟩))))
     pure ()
 
 /-- Explicit honest-delivery completeness environment exercising a complete committed-AND proof by
 `sender` for `d = a && b` on distinct slots `(idA, idB, idD)`, returning `true` iff verifier
 `1 - sender` outputs `some (.andVerified sender idA idB idD)`. -/
-def comAndHonestEnv (cap : ℕ → ℕ) (sender : Fin 2) (idA idB idD : ℕ) (a b : Bool) :
+@[expose] def comAndHonestEnv (cap : ℕ → ℕ) (sender : Fin 2) (idA idB idD : ℕ) (a b : Bool) :
     Environment 2 HComAndInput HComAndOutput
       (RoutedNetQ 2 HComAndInput ComAndFullNetQ)
       (RoutedNetR HComAndOutput ComAndFullNetR) :=
   fun κ _ => do
-    let _ ← qExec (.inl (sender, .commit idA a))
-    let _ ← qExec (.inl (sender, .commit idB b))
-    let _ ← qExec (.inl (sender, .commit idD (a && b)))
-    let _ ← qExec (.inl (sender, .proveAnd idA idB idD))
-    let _ ← qExec (.inr (.inr (.inl (.readProof sender idD))))
-    let _ ← qBack sender (.deliverCommit idA)
-    let _ ← qBack sender (.deliverCommit idB)
-    let _ ← qBack sender (.deliverCommit idD)
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec) (.inl (sender, .commit idA a))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec) (.inl (sender, .commit idB b))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec) (.inl (sender, .commit idD (a && b)))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec) (.inl (sender, .proveAnd idA idB idD))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inl (.readProof sender idD))))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverCommit idA⟩))))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverCommit idB⟩))))
+    let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+      (.inr (.inr (.inr (.inr ⟨sender, .deliverCommit idD⟩))))
     deliverAuxComEnv sender (cap κ) κ idD κ
-    match ← qExec (.inr (.inr (.inl (.sendChallenge sender idA idB idD)))) with
+    match ← ProbOracleComp.query (spec := ComAndExecSpec)
+        (.inr (.inr (.inl (.sendChallenge sender idA idB idD)))) with
     | .inr (.inl (.challenge (some es))) =>
-      let _ ← qExec (.inr (.inr (.inl (.deliverChallenge sender idD es))))
+      let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+        (.inr (.inr (.inl (.deliverChallenge sender idD es))))
       deliverAuxOpenEnv sender (cap κ) κ idD idA idB es κ
-      let _ ← qExec (.inr (.inr (.inl (.finishVerify sender idD))))
-      let out ← qExec (.inl (1 - sender, .queryAnd idA idB idD))
+      let _ ← ProbOracleComp.query (spec := ComAndExecSpec)
+        (.inr (.inr (.inl (.finishVerify sender idD))))
+      let out ← ProbOracleComp.query (spec := ComAndExecSpec)
+        (.inl (1 - sender, .queryAnd idA idB idD))
       return decide (out = some (.andVerified sender idA idB idD))
     | _ => return false
 

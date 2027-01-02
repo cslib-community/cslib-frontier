@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.TableRows
-public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 import CslibFrontier.Computability.WordRAM.ExactNotation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
@@ -108,6 +108,10 @@ private def finish : Code .exact 11 :=
 /-- Read-only `O(d)` loop computing `offset tbl g` into `acc`. -/
 def code : Code .exact 11 :=
   .seq init (.seq (.loop (.lt zero rem) stepBody) finish)
+
+/-- The leaf accumulator is initialized even for an empty table. -/
+theorem regFlow_code : code.regFlow = ⟨{tabPtr, rem, pow2, gReg}, {acc, 5, 6, 7}⟩ := by
+  decide +kernel
 
 /-- Both gate and argument tables give a read-only descent. The contents of
 the table may be arbitrary widths whose pairwise sums fit. -/

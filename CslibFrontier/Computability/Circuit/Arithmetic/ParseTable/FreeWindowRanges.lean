@@ -308,6 +308,14 @@ def code : Code .exact 21 :=
   .seq stepFirstCount <| .seq linkPrep <| .seq (slice 11 16 2 2) <| .seq stepGLo <|
     .seq gatePrep <| .seq (slice 10 15 1 4) stepQueryRange
 
+/-- The four leaf searches use the configuration, frame and lane, not old scratch words. -/
+theorem regFlow_code : code.regFlow =
+    ⟨{cfgBase, outFrame, ell}, {2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}⟩ := by
+  have hf : Function.Injective bank := Fin.natAdd_injective 11 10
+  simp only [code, slice, leafBaseTail, leafLenTail, leafToAdvice, Code.regFlow,
+    Code.regFlow_rename hf, FindLeafLoop.regFlow_code]
+  decide +kernel
+
 /-- Word-size bounds for `code`: the header, the output frame, the tables and the values
 computed from the header fit a word. -/
 structure FitsSpec (w cfg0 out0 ℓ : ℕ) (cfg : WindowConfig)

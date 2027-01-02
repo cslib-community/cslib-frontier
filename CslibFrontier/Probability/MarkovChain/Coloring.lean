@@ -80,6 +80,9 @@ off `U`.
 ## References
 
 * [LevinPeres2017], Sections 3.3.1, 14.3 and 14.4.2.
+* Builds directly on `CslibFrontier.Foundations.Combinatorics.SimpleGraph.ProperColoring`
+  (Dan Borkhus), `CslibFrontier.Foundations.Data.Hamming` (Johannes Bausch), and
+  `CslibFrontier.Probability.MarkovChain.Mixing` (Renfei Zhou).
 -/
 
 public section
@@ -104,6 +107,11 @@ noncomputable def recolor (x : V → Fin q) (w : V) : PMF (V → Fin q) :=
 theorem recolor_of_nonempty {x : V → Fin q} {w : V} (h : (allowedColors G x w).Nonempty) :
     recolor G x w = (uniformOfFinset (allowedColors G x w) h).map (Function.update x w) := by
   rw [recolor, dite_eq_left h]
+
+/-- When no color is allowed at `w`, the heat-bath update leaves the coloring unchanged. -/
+theorem recolor_of_not_nonempty {x : V → Fin q} {w : V} (h : ¬ (allowedColors G x w).Nonempty) :
+    recolor G x w = PMF.pure x := by
+  rw [recolor, dite_eq_right h]
 
 /-- **Glauber dynamics updating the vertices of `U`** ([LevinPeres2017], proof of Theorem 14.14):
 recolor a uniformly random vertex of `U` with a uniformly random color absent from its neighbors.

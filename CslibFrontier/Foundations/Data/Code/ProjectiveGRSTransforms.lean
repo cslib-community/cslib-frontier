@@ -132,6 +132,19 @@ def grsProjectiveParityCheck (loc : ι → Option F) (v : ι → F) (r : ℕ) :
   Matrix.of fun j i => (loc i).elim
     (if (j : ℕ) + 1 = r then v i else 0) (fun x => v i * x ^ (j : ℕ))
 
+/-- The entry for a finite locator is the usual one. The column of infinity has its multiplier in
+the last row. -/
+theorem grsProjectiveParityCheck_apply (loc : ι → Option F) (v : ι → F) {r : ℕ} (j : Fin r)
+    (i : ι) : grsProjectiveParityCheck loc v r j i = (loc i).elim
+      (if (j : ℕ) + 1 = r then v i else 0) fun x => v i * x ^ (j : ℕ) := by
+  rfl
+
+/-- Selecting columns selects the locators and multipliers. -/
+theorem grsProjectiveParityCheck_submatrix {κ : Type*} (loc : ι → Option F) (v : ι → F) (r : ℕ)
+    (e : κ → ι) : (grsProjectiveParityCheck loc v r).submatrix id e =
+      grsProjectiveParityCheck (loc ∘ e) (v ∘ e) r := by
+  rfl
+
 /-- Allowing no infinity coordinates recovers the ordinary GRS checks. -/
 theorem grsProjectiveParityCheck_finite (α v : ι → F) (r : ℕ) :
     grsProjectiveParityCheck (some ∘ α) v r = grsParityCheck α v r := by

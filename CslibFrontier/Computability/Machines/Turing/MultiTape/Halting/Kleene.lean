@@ -38,12 +38,21 @@ functions `body : Desc × α → List Bool`,
 `Turing.MultiTapeTM.Universal.exists_polyTime_selfRef` realizes `a ↦ body (e, a)` directly through
 `Universal.specialize` without universal search overhead.
 
+## Main definitions
+
+* `Turing.MultiTapeTM.Universal.paramSelfDesc`: parametric self-application description hardwiring
+  `G` and a parameter `p` ahead of `G`'s remaining input.
+
 ## Main results
 
 * `Turing.MultiTapeTM.Universal.exists_runWord_isSome_iff_halts`,
   `Turing.MultiTapeTM.Universal.runWord_hardwire`,
   `Turing.MultiTapeTM.Universal.runWord_specialize`: halting equivalence and exact step-count
   transfer for `runWord` under `hardwire` and `specialize`.
+* `Turing.MultiTapeTM.Universal.computableInPolyTime_paramSelfDesc_pair`,
+  `Turing.MultiTapeTM.Universal.descLen_paramSelfDesc_le`,
+  `Turing.MultiTapeTM.Universal.runWord_paramSelfDesc`: polynomial-time computability, quadratic
+  description-length bound, and exact step-count transfer for `paramSelfDesc`.
 * `Turing.MultiTapeTM.Universal.exists_desc_of_polyTime`: realizes any polynomial-time bit-output
   function as a `Desc` with an explicit polynomial `runWord` clock.
 * `Turing.MultiTapeTM.Universal.exists_kleene_fixedPoint_param`,
@@ -114,12 +123,16 @@ theorem exists_desc_of_polyTime {α : Type} {enc : α ↪ List Bool} {f : α →
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   exact ⟨desc eS eBit tm, C, K, fun a => runWord_desc_of_computesInTimeAndSpace eS (htm a)⟩
 
-/-! ### Private parametric self-application plumbing -/
+/-! ### Parametric self-application -/
 
-private def paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) : Desc :=
+/-- Hardwire a template description `G` and an encoded parameter `p` ahead of the remaining input
+so that running `paramSelfDesc G encP p` on `x` runs `G` on `encProd eDesc (encProd encP encBits)
+(G, (p, x))`. -/
+@[expose] def paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) : Desc :=
   hardwire G (delimit (eDesc G) ++ delimit (encP p))
 
-private theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α ↪ List Bool) :
+/-- `paramSelfDesc` is computable in polynomial time jointly in `(G, p)`. -/
+theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α ↪ List Bool) :
     ComputableInPolyTime (fun q : Desc × α => paramSelfDesc q.1 encP q.2)
       (encProd eDesc encP) eDesc := by
   have h1 : ComputableInPolyTime (fun q : Desc × α => eDesc q.1) (encProd eDesc encP) encBits :=
@@ -128,7 +141,8 @@ private theorem computableInPolyTime_paramSelfDesc_pair {α : Type} (encP : α �
     ComputableInPolyTime.encoding_comp (ComputableInPolyTime.snd eDesc encP)
   exact computableInPolyTime_hardwire_comp (ComputableInPolyTime.fst eDesc encP) (by polytime)
 
-private theorem descLen_paramSelfDesc_le {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) :
+/-- Quadratic upper bound on the encoded description length of `paramSelfDesc G encP p`. -/
+theorem descLen_paramSelfDesc_le {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α) :
     descLen (paramSelfDesc G encP p) ≤
       2500 * (4 * descLen G + 3) ^ 2 * ((encP p).length + 1) ^ 2 := by
   have hlen : (encProd eDesc encBits (G, delimit (eDesc G) ++ delimit (encP p))).length ≤
@@ -139,7 +153,8 @@ private theorem descLen_paramSelfDesc_le {α : Type} (G : Desc) (encP : α ↪ L
     ((Nat.mul_le_mul_left 2500 (Nat.pow_le_pow_left hlen 2)).trans_eq
       (by rw [Nat.mul_pow, Nat.mul_assoc]))
 
-private theorem runWord_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α)
+/-- Exact `runWord` step-count transfer for `paramSelfDesc G encP p`. -/
+theorem runWord_paramSelfDesc {α : Type} (G : Desc) (encP : α ↪ List Bool) (p : α)
     (x : List Bool) (t : ℕ) :
     runWord (paramSelfDesc G encP p) x
         (4 * descLen G + 4 * (encP p).length + 2 * x.length + 8 + t) =

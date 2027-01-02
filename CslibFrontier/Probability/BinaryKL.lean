@@ -114,12 +114,8 @@ theorem binaryKL_complement (q p : ℝ) : binaryKL (1 - q) (1 - p) = binaryKL q 
 theorem binaryKL_eq_neg_binEntropy_sub {q p : ℝ} (hp0 : 0 < p) (hp1 : p < 1) :
     binaryKL q p = -Real.binEntropy q - q * Real.log p - (1 - q) * Real.log (1 - p) := by
   rw [binaryKL_eq_mul_log hp0 hp1, Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
-  have hlog_div {a b : ℝ} (hb : b ≠ 0) :
-      a * Real.log (a / b) = -Real.negMulLog a - a * Real.log b := by
-    rcases eq_or_ne a 0 with rfl | ha
-    · simp
-    · rw [Real.log_div ha hb, Real.negMulLog]; ring
-  rw [hlog_div hp0.ne', hlog_div (sub_pos.mpr hp1).ne']
+  rw [ForMathlib.mul_log_div_eq_negMulLog_sub hp0.ne',
+    ForMathlib.mul_log_div_eq_negMulLog_sub (sub_pos.mpr hp1).ne']
   ring
 
 private theorem exp_mul_log_eq_pow {y : ℝ} {n : ℕ} (h : 0 < y ∨ n = 0) :

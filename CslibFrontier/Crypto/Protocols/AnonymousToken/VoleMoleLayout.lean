@@ -108,10 +108,12 @@ theorem kp800PrefixEquiv_32_eq : kp800PrefixEquiv 32 (by decide) = kp800StateSpl
 @[expose] def stateBit (s : FixedBytes 100) (i : Fin 800) : Bool :=
   (s ⟨i.val / 8, by omega⟩).val.testBit (i.val % 8)
 
-private lemma toList_length_eq {m : ℕ} (x y : FixedBytes m) : x.toList.length = y.toList.length :=
+/-- Any two `FixedBytes m` values have equal `toList` lengths. -/
+theorem toList_length_eq {m : ℕ} (x y : FixedBytes m) : x.toList.length = y.toList.length :=
   (FixedBytes.length_toList x).trans (FixedBytes.length_toList y).symm
 
-private lemma byte_of_toList {s : FixedBytes 100} {xs : List Byte} (h : s.toList = xs)
+/-- Read byte `i < 100` of a `100`-byte state directly from an explicit `toList` equality. -/
+theorem byte_of_toList {s : FixedBytes 100} {xs : List Byte} (h : s.toList = xs)
     {i : ℕ} (hi : i < 100) :
     s ⟨i, hi⟩ = xs[i]'(h ▸ (FixedBytes.length_toList s).symm ▸ hi) := by
   subst h
@@ -143,7 +145,8 @@ private lemma byte_of_mem {α : Type*} {S : Finset (FixedBytes 100)} {f : α →
     ∀ s ∈ S, s i = b :=
   fun s hs => ((hmem s).mp hs).elim fun a h => h ▸ hf a
 
-private lemma card_range_toFinset {α γ : Type*} [Fintype α] {f : α → γ}
+/-- Cardinality of `(Set.finite_range f).toFinset` equals `Fintype.card α` for injective `f`. -/
+theorem card_range_toFinset {α γ : Type*} [Fintype α] {f : α → γ}
     (hf : Function.Injective f) : (Set.finite_range f).toFinset.card = Fintype.card α := by
   have heq : (Set.finite_range f).toFinset = Finset.univ.map ⟨f, hf⟩ := by
     ext x

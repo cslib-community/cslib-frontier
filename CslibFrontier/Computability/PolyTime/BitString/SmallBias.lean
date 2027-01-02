@@ -292,13 +292,6 @@ square-and-multiply against a multiplication table `tab`. -/
 @[expose] def poweringBit (tab : List (List (List Bool))) (x y : List Bool) (i : ℕ) : Bool :=
   listDot (listRow tab.length 0 (powerWordBinary tab x i)) y
 
-private theorem fieldOfBits_listRow_zero {F : Type*} [Field F] [Algebra (ZMod 2) F] {w : ℕ}
-    (B : Module.Basis (Fin w) (ZMod 2) F) (word : List Bool) :
-    fieldOfBits B (listRow w 0 word) = fieldOfBits B word := by
-  rw [listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm, fieldOfBits,
-    basisEquivBits_symm_apply]
-  rfl
-
 /-- For any multiplication table of a basis `B` in which `[true]` represents `1`,
 `poweringBit tab (List.ofFn x) (List.ofFn y) i` computes `⟨enc (r ^ i), enc s⟩` for every
 index `i : ℕ`. -/

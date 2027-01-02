@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Circuit.Boolean.BarringtonClass
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.TCSubsetNC
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification.Internal.CircuitHelpers
+import CslibFrontier.Computability.Circuit.FanIn.Cost
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Tactic.IntervalCases
 
@@ -507,7 +508,7 @@ private theorem complOracleCircuit_spec {A : Language Bool} {n ℓ : ℕ}
     have hlin : C.program.cost (fun op => (complOracleImpl op).totalFanIn) ≤
         C.size + C.totalFanIn := by
       simpa only [one_mul] using
-        cost_linear_le C (fun op => (complOracleImpl op).totalFanIn) 1 1 fun
+        C.cost_le_linear (fun op => (complOracleImpl op).totalFanIn) 1 1 fun
           | .base _ => by
               simp only [complOracleImpl, Circuit.totalFanIn_oneGate]
               omega

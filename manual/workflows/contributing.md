@@ -93,6 +93,28 @@ returns the same action rows and detailed classifications as
 To compare review methods on the same examples, see
 [scoring review scenarios](../../review/scenarios.md#compare-review-workflows).
 
+### Investigate a pattern across contributions
+
+Why might an approved PR still be waiting? Did a shared lemma simplify its callers?
+Follow the [investigation guide](../../.agents/skills/frontier-investigate/SKILL.md) yourself
+or ask an agent to use `$frontier-investigate`. To test a proposed change, try
+[replaying a CI decision](../../.agents/skills/frontier-investigate/references/replay.md)
+on the same files under two versions of the rules. Keep case notes private and use counts
+to decide which cases to read.
+
+To try the [timeline reader](../../.agents/skills/frontier-investigate/references/contributors.md)
+without an agent or a Lean build, start at the root of a trusted checkout with Python 3 and
+the GitHub CLI signed in to github.com. Replace the example PR number as needed.
+
+```bash
+python3 -B .agents/skills/frontier-investigate/scripts/pr_trace.py 25541
+```
+
+Look for review decisions in both comments and submitted reviews, then follow the links to
+read their context. The JSON omits names and post text. It cannot establish queue eligibility.
+If the PR changes during collection, run the command again. For access errors, check
+`gh auth status` or read the discussion on GitHub.
+
 ## Design the statement before its proof
 
 Specify the model, encodings, resource convention, uniformity and quantifier order. For a claim of correspondence with a published result, identify the source version and locator and map those choices to the source; original mathematics and internal infrastructure need no cited source, provided their names, docstrings and titles state their actual hypotheses and scope without implying a cited endpoint. For a conditional or restricted milestone, state its restriction and preserve the broader objective. Assuming the difficult endpoint is not constructing it.
@@ -147,6 +169,7 @@ Choose the command that answers your question.
 | Question | Command | What to watch for |
 |---|---|---|
 | Did I break a client? | `scripts/check.sh --focused` | Ordinary checkpoint. Defers only an unchanged global axiom leaf. |
+| Will my committed work build on the next pins? | `python3 scripts/preview_bump.py` | [Preview an upgrade](../../scripts/cache/README.md#preview-an-upgrade) in a separate worktree. Pass Lake targets for a smaller build. |
 | Do I need the global test locally too? | `scripts/check.sh --quick --no-full-fallback` | Includes the affected axiom test. Both modes return 3 for unsupported plans. |
 | Does my working tree match the planned PR? | `python3 scripts/pr_preflight.py --title "…" --body-file pr.md` | Includes uncommitted edits. Add `--head HEAD` for committed files and check which steps were skipped. |
 | What can I check while editing? | `python3 scripts/quick_check.py --pre-pr` | Checks changed sources. Some checks need fresh outputs. Duplicate theorem search is omitted. |

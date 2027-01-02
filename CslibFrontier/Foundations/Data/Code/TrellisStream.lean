@@ -78,7 +78,7 @@ variable {ι F : Type*} [Fintype ι] [DecidableEq F] (E : Encoder σ α (ι → 
 two infinite sequences is the supremum of their finite prefix distances. The infimum
 ranges over distinct output sequences, even when multiple inputs give the same output.
 For at most one output sequence the distance is `⊤`, as for `Code.minDist`. -/
-noncomputable def freeDist (s : σ) : ℕ∞ :=
+@[expose] noncomputable def freeDist (s : σ) : ℕ∞ :=
   ⨅ u, ⨅ v, ⨅ _ : E.encodeStream s u ≠ E.encodeStream s v,
     ⨆ l : ℕ, ((∑ i ∈ range l, hammingDist ((E.encodeStream s u).get i)
       ((E.encodeStream s v).get i) : ℕ) : ℕ∞)

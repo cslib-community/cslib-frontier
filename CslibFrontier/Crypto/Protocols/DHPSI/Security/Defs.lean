@@ -18,11 +18,15 @@ import CslibFrontier.Tactic.PolyTime
 # Adaptive random-oracle security definitions for word-level Diffie–Hellman PSI
 
 Defines the adaptive random-oracle environment, party views, simulator inputs, group-valued random
-oracle `dhpsiROOracle`, real and ideal games, and semi-honest security predicates for 2-message and
-3-message word-level Diffie–Hellman Private Set Intersection (`DH-PSI`, classically attributed to
-Meadows (1986) and Huberman–Franklin–Hogg (1999), primary papers not consulted at source), together
-with the core `simp` normalization layer for canonical word lists and blinding
-operations.
+oracle `dhpsiROOracle`, real and ideal games preserving monadic `Option` abort semantics, and
+static semi-honest (passive) security predicates for 2-message and 3-message word-level
+Diffie-Hellman Private Set Intersection (`DH-PSI`, classically attributed to Meadows (1986) and
+Huberman-Franklin-Hogg (1999), primary papers not consulted at source), together with the core
+`simp` normalization layer for canonical word lists and blinding operations.
+
+All four security predicates model static corruption of a single passive (semi-honest) party: the
+corrupted role is fixed in advance and both parties execute the honest protocol code without active
+message deviation.
 
 ## Main definitions
 
@@ -40,17 +44,17 @@ operations.
   group-encoding length bound and lazy group-valued random oracle.
 * `Cslib.Crypto.Protocols.DHPSI.dhpsiClient2RealGame`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiClient2IdealGame`,
-  `Cslib.Crypto.Protocols.DHPSI.DHPSIClient2Secure`,
+  `Cslib.Crypto.Protocols.DHPSI.DHPSIClient2StaticSemiHonestSecure`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiClient3RealGame`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiClient3IdealGame`,
-  `Cslib.Crypto.Protocols.DHPSI.DHPSIClient3Secure`,
+  `Cslib.Crypto.Protocols.DHPSI.DHPSIClient3StaticSemiHonestSecure`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiServer2RealGame`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiServer2IdealGame`,
-  `Cslib.Crypto.Protocols.DHPSI.DHPSIServer2Secure`,
+  `Cslib.Crypto.Protocols.DHPSI.DHPSIServer2StaticSemiHonestSecure`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiServer3RealGame`,
   `Cslib.Crypto.Protocols.DHPSI.dhpsiServer3IdealGame`,
-  `Cslib.Crypto.Protocols.DHPSI.DHPSIServer3Secure`: real/ideal games and semi-honest security
-  predicates.
+  `Cslib.Crypto.Protocols.DHPSI.DHPSIServer3StaticSemiHonestSecure`: real/ideal games and static
+  semi-honest security predicates.
 
 ## Main results
 
@@ -118,13 +122,15 @@ enc_structure encDHPSIChoice : DHPSIChoice where
   clientSet : List (List Bool)
   /-- Client's secret key exponent `α`. -/
   keyExp : ℕ
-  /-- Server's Round 2 response `(echoed, serverBlinded)`. -/
-  response : DHPSIServerResponseWord
+  /-- Server's Round 2 response `(echoed, serverBlinded)`, or `none` if the protocol aborted before
+  Round 2 completed. -/
+  response : Option DHPSIServerResponseWord
   deriving DecidableEq
 
 /-- Framed bit-string encoding of `DHPSIClientView2`. -/
 enc_structure encDHPSIClientView2 : DHPSIClientView2 where
-  clientSet : (encList encBits), keyExp : encNat, response : encDHPSIServerResponseWord
+  clientSet : (encList encBits), keyExp : encNat,
+  response : (encSilentOption encDHPSIServerResponseWord)
 
 /-- Corrupted server's view in 2-message word-level `DH-PSI`. -/
 @[ext] structure DHPSIServerView2 where
@@ -132,13 +138,13 @@ enc_structure encDHPSIClientView2 : DHPSIClientView2 where
   serverSet : List (List Bool)
   /-- Server's secret key exponent `β`. -/
   keyExp : ℕ
-  /-- Client's Round 1 message. -/
-  clientMsg : List (List Bool)
+  /-- Client's Round 1 message, or `none` if the client aborted in Round 1. -/
+  clientMsg : Option (List (List Bool))
   deriving DecidableEq
 
 /-- Framed bit-string encoding of `DHPSIServerView2`. -/
 enc_structure encDHPSIServerView2 : DHPSIServerView2 where
-  serverSet : (encList encBits), keyExp : encNat, clientMsg : (encList encBits)
+  serverSet : (encList encBits), keyExp : encNat, clientMsg : encDHPSIOptWordList
 
 /-- Corrupted client's view in 3-message word-level `DH-PSI`. -/
 @[ext] structure DHPSIClientView3 where
@@ -146,16 +152,18 @@ enc_structure encDHPSIServerView2 : DHPSIServerView2 where
   clientSet : List (List Bool)
   /-- Client's secret key exponent `α`. -/
   keyExp : ℕ
-  /-- Server's Round 2 response. -/
-  response : DHPSIServerResponseWord
-  /-- Client's outgoing Round 3 echoed pairs. -/
-  clientEcho : List DHPSIDoubleBlindedWord
+  /-- Server's Round 2 response, or `none` if the protocol aborted before Round 2 completed. -/
+  response : Option DHPSIServerResponseWord
+  /-- Client's outgoing Round 3 echoed pairs, or `none` if the protocol aborted before Round 3
+  completed. -/
+  clientEcho : Option (List DHPSIDoubleBlindedWord)
   deriving DecidableEq
 
 /-- Framed bit-string encoding of `DHPSIClientView3`. -/
 enc_structure encDHPSIClientView3 : DHPSIClientView3 where
-  clientSet : (encList encBits), keyExp : encNat, response : encDHPSIServerResponseWord,
-  clientEcho : encDHPSIDoubleBlindedWords
+  clientSet : (encList encBits), keyExp : encNat,
+  response : (encSilentOption encDHPSIServerResponseWord),
+  clientEcho : (encSilentOption encDHPSIDoubleBlindedWords)
 
 /-- Corrupted server's view in 3-message word-level `DH-PSI`. -/
 @[ext] structure DHPSIServerView3 where
@@ -163,16 +171,17 @@ enc_structure encDHPSIClientView3 : DHPSIClientView3 where
   serverSet : List (List Bool)
   /-- Server's secret key exponent `β`. -/
   keyExp : ℕ
-  /-- Client's Round 1 message. -/
-  clientMsg : List (List Bool)
-  /-- Client's Round 3 double-blinded pairs. -/
-  clientEcho : List DHPSIDoubleBlindedWord
+  /-- Client's Round 1 message, or `none` if the client aborted in Round 1. -/
+  clientMsg : Option (List (List Bool))
+  /-- Client's Round 3 double-blinded pairs, or `none` if the protocol aborted before Round 3
+  completed. -/
+  clientEcho : Option (List DHPSIDoubleBlindedWord)
   deriving DecidableEq
 
 /-- Framed bit-string encoding of `DHPSIServerView3`. -/
 enc_structure encDHPSIServerView3 : DHPSIServerView3 where
-  serverSet : (encList encBits), keyExp : encNat, clientMsg : (encList encBits),
-  clientEcho : encDHPSIDoubleBlindedWords
+  serverSet : (encList encBits), keyExp : encNat, clientMsg : encDHPSIOptWordList,
+  clientEcho : (encSilentOption encDHPSIDoubleBlindedWords)
 
 /-- Input passed to an environment's second distinguishing stage. -/
 @[ext] structure DHPSIGuessInput (Desc V : Type) where
@@ -184,10 +193,11 @@ enc_structure encDHPSIServerView3 : DHPSIServerView3 where
   state : List Bool
   /-- Corrupted party's protocol view. -/
   view : V
-  /-- Client's delivered output words. -/
-  clientOutput : List (List Bool)
-  /-- Server's delivered output words. -/
-  serverOutput : List (List Bool)
+  /-- Client's delivered output words, or `none` on protocol abort. -/
+  clientOutput : Option (List (List Bool))
+  /-- Server's delivered output words (`none` in 2-message `DH-PSI` or on protocol abort in
+  3-message `DH-PSI`). -/
+  serverOutput : Option (List (List Bool))
   deriving DecidableEq
 
 section GuessInputEnc
@@ -198,7 +208,7 @@ variable {Desc V : Type}
 enc_structure encDHPSIGuessInput (encDesc : Desc ↪ List Bool) (encV : V ↪ List Bool) :
     DHPSIGuessInput Desc V where
   secParam : encUnary, groupParameters : encDesc, state : encBits, view : encV,
-  clientOutput : (encList encBits), serverOutput : (encList encBits)
+  clientOutput : encDHPSIOptWordList, serverOutput : encDHPSIOptWordList
 
 end GuessInputEnc
 
@@ -321,7 +331,8 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
   memoize fun _ =>
     (PMF.uniformOfFintype (ZMod (F.order d))).map fun t => F.encode d (t • F.generator d)
 
-/-- Real-world adaptive ROM game for a corrupted client in 2-message `DH-PSI`. -/
+/-- Real-world adaptive ROM game for a statically corrupted passive client in 2-message `DH-PSI`,
+composing round and finalization `Option` operations monadically so any abort propagates `none`. -/
 @[expose] noncomputable def dhpsiClient2RealGame (setup : ℕ → PMF F.Desc)
     (Z : DHPSIEnvironment F.Desc DHPSIClientView2) (n : ℕ) : Game :=
   (setup n).bind fun d => do
@@ -332,15 +343,19 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     let β ← ProbComp.eval (F.sampleNonzeroExp n d)
     let (hA, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) A₀) st₀
-    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
-    let (respOpt, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
-      (dhpsiServerRound2Word F (dhpsiHashLen F d) d β msg₁ B₀) st₁
-    let resp := respOpt.getD ⟨[], []⟩
-    let clientOut := (dhpsiClientFinalizeWord F d α hA resp).getD []
-    (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, ⟨A₀, α, resp⟩, clientOut, []⟩) st₂).map Prod.fst
+    match dhpsiBlindWords F d α (hA.map Prod.snd) with
+    | none =>
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨A₀, α, none⟩, none, none⟩) st₁).map Prod.fst
+    | some msg₁ =>
+      let (respOpt, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
+        (dhpsiServerRound2Word F (dhpsiHashLen F d) d β msg₁ B₀) st₁
+      let clientOut := respOpt.bind (dhpsiClientFinalizeWord F d α hA)
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨A₀, α, respOpt⟩, clientOut, none⟩) st₂).map Prod.fst
 
-/-- Ideal-world adaptive ROM game for a corrupted client in 2-message `DH-PSI`. -/
+/-- Ideal-world adaptive ROM game for a statically corrupted passive client in 2-message `DH-PSI`:
+the client receives `some inter` and the server receives no output (`none`). -/
 @[expose] noncomputable def dhpsiClient2IdealGame (setup : ℕ → PMF F.Desc)
     (S : DHPSIClientSimInput F.Desc → FunctionOracleComp Unit DHPSIClientView2)
     (Z : DHPSIEnvironment F.Desc DHPSIClientView2) (n : ℕ) : Game :=
@@ -352,10 +367,12 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     let (view, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (S ⟨n, d, A₀, inter, B₀.length⟩) st₀
     (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, view, inter, []⟩) st₁).map Prod.fst
+      (Z.guess ⟨n, d, choice.state, view, some inter, none⟩) st₁).map Prod.fst
 
-/-- Adaptive ROM semi-honest client security for 2-message word-level `DH-PSI`. -/
-@[expose] def DHPSIClient2Secure (setup : ℕ → PMF F.Desc) : Prop :=
+/-- Adaptive ROM static semi-honest (passive) client security for 2-message word-level `DH-PSI`:
+the client corruption role is fixed statically and both parties run honest protocol code without
+active message deviation. -/
+@[expose] def DHPSIClient2StaticSemiHonestSecure (setup : ℕ → PMF F.Desc) : Prop :=
   ∃ S : DHPSIClientSimInput F.Desc → FunctionOracleComp Unit DHPSIClientView2,
     IsOraclePPTOn (encDHPSIClientSimInput F.encDesc) encDHPSIClientView2 S ∧
       ∀ Z : DHPSIEnvironment F.Desc DHPSIClientView2,
@@ -364,7 +381,8 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
             Game.advantage (dhpsiClient2RealGame F setup Z n)
               (dhpsiClient2IdealGame F setup S Z n)
 
-/-- Real-world adaptive ROM game for a corrupted client in 3-message `DH-PSI`. -/
+/-- Real-world adaptive ROM game for a statically corrupted passive client in 3-message `DH-PSI`,
+composing round and finalization `Option` operations monadically so any abort propagates `none`. -/
 @[expose] noncomputable def dhpsiClient3RealGame (setup : ℕ → PMF F.Desc)
     (Z : DHPSIEnvironment F.Desc DHPSIClientView3) (n : ℕ) : Game :=
   (setup n).bind fun d => do
@@ -375,21 +393,26 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     let β ← ProbComp.eval (F.sampleNonzeroExp n d)
     let (hA, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) A₀) st₀
-    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
-    let (hB, st₂) ←
-      ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) B₀) st₁
-    let resp : DHPSIServerResponseWord :=
-      ((dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
-        (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
-        ⟨[], []⟩
-    let clientOut := (dhpsiClientFinalizeWord F d α hA resp).getD []
-    let echoed₂ := (dhpsiClientRound3Word F d α resp).getD []
-    let serverOut := (dhpsiServerFinalizeWord F d β hB echoed₂ msg₁).getD []
-    (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, ⟨A₀, α, resp, echoed₂⟩, clientOut, serverOut⟩) st₂).map
-      Prod.fst
+    match dhpsiBlindWords F d α (hA.map Prod.snd) with
+    | none =>
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨A₀, α, none, none⟩, none, none⟩) st₁).map Prod.fst
+    | some msg₁ =>
+      let (hB, st₂) ←
+        ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) B₀) st₁
+      let respOpt : Option DHPSIServerResponseWord :=
+        (dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
+          (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)
+      let clientOut := respOpt.bind (dhpsiClientFinalizeWord F d α hA)
+      let echoed₂Opt := respOpt.bind (dhpsiClientRound3Word F d α)
+      let serverOut := echoed₂Opt.bind fun echoed₂ =>
+        dhpsiServerFinalizeWord F d β hB echoed₂ msg₁
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨A₀, α, respOpt, echoed₂Opt⟩, clientOut, serverOut⟩) st₂).map
+        Prod.fst
 
-/-- Ideal-world adaptive ROM game for a corrupted client in 3-message `DH-PSI`. -/
+/-- Ideal-world adaptive ROM game for a statically corrupted passive client in 3-message `DH-PSI`:
+both parties receive `some inter`. -/
 @[expose] noncomputable def dhpsiClient3IdealGame (setup : ℕ → PMF F.Desc)
     (S : DHPSIClientSimInput F.Desc → FunctionOracleComp Unit DHPSIClientView3)
     (Z : DHPSIEnvironment F.Desc DHPSIClientView3) (n : ℕ) : Game :=
@@ -401,10 +424,12 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     let (view, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (S ⟨n, d, A₀, inter, B₀.length⟩) st₀
     (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, view, inter, inter⟩) st₁).map Prod.fst
+      (Z.guess ⟨n, d, choice.state, view, some inter, some inter⟩) st₁).map Prod.fst
 
-/-- Adaptive ROM semi-honest client security for 3-message word-level `DH-PSI`. -/
-@[expose] def DHPSIClient3Secure (setup : ℕ → PMF F.Desc) : Prop :=
+/-- Adaptive ROM static semi-honest (passive) client security for 3-message word-level `DH-PSI`:
+the client corruption role is fixed statically and both parties run honest protocol code without
+active message deviation. -/
+@[expose] def DHPSIClient3StaticSemiHonestSecure (setup : ℕ → PMF F.Desc) : Prop :=
   ∃ S : DHPSIClientSimInput F.Desc → FunctionOracleComp Unit DHPSIClientView3,
     IsOraclePPTOn (encDHPSIClientSimInput F.encDesc) encDHPSIClientView3 S ∧
       ∀ Z : DHPSIEnvironment F.Desc DHPSIClientView3,
@@ -413,7 +438,8 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
             Game.advantage (dhpsiClient3RealGame F setup Z n)
               (dhpsiClient3IdealGame F setup S Z n)
 
-/-- Real-world adaptive ROM game for a corrupted server in 2-message `DH-PSI`. -/
+/-- Real-world adaptive ROM game for a statically corrupted passive server in 2-message `DH-PSI`,
+composing round and finalization `Option` operations monadically so any abort propagates `none`. -/
 @[expose] noncomputable def dhpsiServer2RealGame (setup : ℕ → PMF F.Desc)
     (Z : DHPSIEnvironment F.Desc DHPSIServerView2) (n : ℕ) : Game :=
   (setup n).bind fun d => do
@@ -424,16 +450,20 @@ theorem length_dhpsiBlindWord_le (d : F.Desc) (e : ℕ) (w : List Bool) :
     let β ← ProbComp.eval (F.sampleNonzeroExp n d)
     let (hA, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) A₀) st₀
-    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
-    let (respOpt, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
-      (dhpsiServerRound2Word F (dhpsiHashLen F d) d β msg₁ B₀) st₁
-    let resp := respOpt.getD ⟨[], []⟩
-    let clientOut := (dhpsiClientFinalizeWord F d α hA resp).getD []
-    (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, ⟨B₀, β, msg₁⟩, clientOut, []⟩) st₂).map Prod.fst
+    match dhpsiBlindWords F d α (hA.map Prod.snd) with
+    | none =>
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨B₀, β, none⟩, none, none⟩) st₁).map Prod.fst
+    | some msg₁ =>
+      let (respOpt, st₂) ← ProbOracleComp.runWith (dhpsiROOracle F d)
+        (dhpsiServerRound2Word F (dhpsiHashLen F d) d β msg₁ B₀) st₁
+      let clientOut := respOpt.bind (dhpsiClientFinalizeWord F d α hA)
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨B₀, β, some msg₁⟩, clientOut, none⟩) st₂).map Prod.fst
 
-/-- Ideal-world adaptive ROM game for a corrupted server in 2-message `DH-PSI`: the simulator
-receives only `B₀` and `A₀.length`, without `inter`. -/
+/-- Ideal-world adaptive ROM game for a statically corrupted passive server in 2-message `DH-PSI`:
+the simulator receives only `B₀` and `A₀.length`, without `inter`; the client receives `some inter`
+and the server receives no output (`none`). -/
 @[expose] noncomputable def dhpsiServer2IdealGame (setup : ℕ → PMF F.Desc)
     (S : DHPSIServerSimInput2 F.Desc → FunctionOracleComp Unit DHPSIServerView2)
     (Z : DHPSIEnvironment F.Desc DHPSIServerView2) (n : ℕ) : Game :=
@@ -444,10 +474,12 @@ receives only `B₀` and `A₀.length`, without `inter`. -/
     let inter := dhpsiCanonInter A₀ B₀
     let (view, st₁) ← ProbOracleComp.runWith (dhpsiROOracle F d) (S ⟨n, d, B₀, A₀.length⟩) st₀
     (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, view, inter, []⟩) st₁).map Prod.fst
+      (Z.guess ⟨n, d, choice.state, view, some inter, none⟩) st₁).map Prod.fst
 
-/-- Adaptive ROM semi-honest server security for 2-message word-level `DH-PSI`. -/
-@[expose] def DHPSIServer2Secure (setup : ℕ → PMF F.Desc) : Prop :=
+/-- Adaptive ROM static semi-honest (passive) server security for 2-message word-level `DH-PSI`:
+the server corruption role is fixed statically and both parties run honest protocol code without
+active message deviation. -/
+@[expose] def DHPSIServer2StaticSemiHonestSecure (setup : ℕ → PMF F.Desc) : Prop :=
   ∃ S : DHPSIServerSimInput2 F.Desc → FunctionOracleComp Unit DHPSIServerView2,
     IsOraclePPTOn (encDHPSIServerSimInput2 F.encDesc) encDHPSIServerView2 S ∧
       ∀ Z : DHPSIEnvironment F.Desc DHPSIServerView2,
@@ -456,7 +488,8 @@ receives only `B₀` and `A₀.length`, without `inter`. -/
             Game.advantage (dhpsiServer2RealGame F setup Z n)
               (dhpsiServer2IdealGame F setup S Z n)
 
-/-- Real-world adaptive ROM game for a corrupted server in 3-message `DH-PSI`. -/
+/-- Real-world adaptive ROM game for a statically corrupted passive server in 3-message `DH-PSI`,
+composing round and finalization `Option` operations monadically so any abort propagates `none`. -/
 @[expose] noncomputable def dhpsiServer3RealGame (setup : ℕ → PMF F.Desc)
     (Z : DHPSIEnvironment F.Desc DHPSIServerView3) (n : ℕ) : Game :=
   (setup n).bind fun d => do
@@ -467,21 +500,26 @@ receives only `B₀` and `A₀.length`, without `inter`. -/
     let β ← ProbComp.eval (F.sampleNonzeroExp n d)
     let (hA, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) A₀) st₀
-    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
-    let (hB, st₂) ←
-      ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) B₀) st₁
-    let resp : DHPSIServerResponseWord :=
-      ((dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
-        (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
-        ⟨[], []⟩
-    let clientOut := (dhpsiClientFinalizeWord F d α hA resp).getD []
-    let echoed₂ := (dhpsiClientRound3Word F d α resp).getD []
-    let serverOut := (dhpsiServerFinalizeWord F d β hB echoed₂ msg₁).getD []
-    (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, ⟨B₀, β, msg₁, echoed₂⟩, clientOut, serverOut⟩) st₂).map
-      Prod.fst
+    match dhpsiBlindWords F d α (hA.map Prod.snd) with
+    | none =>
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨B₀, β, none, none⟩, none, none⟩) st₁).map Prod.fst
+    | some msg₁ =>
+      let (hB, st₂) ←
+        ProbOracleComp.runWith (dhpsiROOracle F d) (dhpsiQueryHashes (dhpsiHashLen F d) B₀) st₁
+      let respOpt : Option DHPSIServerResponseWord :=
+        (dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
+          (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)
+      let clientOut := respOpt.bind (dhpsiClientFinalizeWord F d α hA)
+      let echoed₂Opt := respOpt.bind (dhpsiClientRound3Word F d α)
+      let serverOut := echoed₂Opt.bind fun echoed₂ =>
+        dhpsiServerFinalizeWord F d β hB echoed₂ msg₁
+      (ProbOracleComp.runWith (dhpsiROOracle F d)
+        (Z.guess ⟨n, d, choice.state, ⟨B₀, β, some msg₁, echoed₂Opt⟩, clientOut, serverOut⟩)
+        st₂).map Prod.fst
 
-/-- Ideal-world adaptive ROM game for a corrupted server in 3-message `DH-PSI`. -/
+/-- Ideal-world adaptive ROM game for a statically corrupted passive server in 3-message `DH-PSI`:
+both parties receive `some inter`. -/
 @[expose] noncomputable def dhpsiServer3IdealGame (setup : ℕ → PMF F.Desc)
     (S : DHPSIServerSimInput3 F.Desc → FunctionOracleComp Unit DHPSIServerView3)
     (Z : DHPSIEnvironment F.Desc DHPSIServerView3) (n : ℕ) : Game :=
@@ -493,10 +531,12 @@ receives only `B₀` and `A₀.length`, without `inter`. -/
     let (view, st₁) ←
       ProbOracleComp.runWith (dhpsiROOracle F d) (S ⟨n, d, B₀, inter, A₀.length⟩) st₀
     (ProbOracleComp.runWith (dhpsiROOracle F d)
-      (Z.guess ⟨n, d, choice.state, view, inter, inter⟩) st₁).map Prod.fst
+      (Z.guess ⟨n, d, choice.state, view, some inter, some inter⟩) st₁).map Prod.fst
 
-/-- Adaptive ROM semi-honest server security for 3-message word-level `DH-PSI`. -/
-@[expose] def DHPSIServer3Secure (setup : ℕ → PMF F.Desc) : Prop :=
+/-- Adaptive ROM static semi-honest (passive) server security for 3-message word-level `DH-PSI`:
+the server corruption role is fixed statically and both parties run honest protocol code without
+active message deviation. -/
+@[expose] def DHPSIServer3StaticSemiHonestSecure (setup : ℕ → PMF F.Desc) : Prop :=
   ∃ S : DHPSIServerSimInput3 F.Desc → FunctionOracleComp Unit DHPSIServerView3,
     IsOraclePPTOn (encDHPSIServerSimInput3 F.encDesc) encDHPSIServerView3 S ∧
       ∀ Z : DHPSIEnvironment F.Desc DHPSIServerView3,
