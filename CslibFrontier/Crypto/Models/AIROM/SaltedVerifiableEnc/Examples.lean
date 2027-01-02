@@ -358,4 +358,47 @@ private example :
   norm_num at hbd ⊢
   linarith
 
+private example :
+    let O : BitFixingOracle (VEncDomain Unit (ZMod 2) Unit 2 1) (VEncRange 2 1) 0 :=
+      { fixed := ∅, card_le := le_rfl, vals := fun _ => (0, fun _ => false) }
+    let B : VEncOnline Unit (ZMod 2) Unit Unit Unit 2 1 := fun _ => pure (.guess false)
+    0 < (Game.succProbability (saltedVEncExtractCDHGame (1 : ZMod 2) 0 O B) : ℝ) := by
+  intro O B
+  rw [Game.coe_succProbability]
+  have hmem : true ∈ (saltedVEncExtractCDHGame (1 : ZMod 2) 0 O B).support := by
+    rw [saltedVEncExtractCDHGame, bfromGame, evalAgainstOracle, PMF.mem_support_bind_iff]
+    obtain ⟨H, hH⟩ := O.toPMF.support_nonempty
+    refine ⟨H, hH, ?_⟩
+    simp only [saltedVEncCDHExp, vencToCDH, run_bind, run_sample, run_pure, pure_bind,
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.mem_support_bind_iff]
+    exact ⟨(), by simp, 0, by simp, 0, by simp, by simp⟩
+  exact ENNReal.toReal_pos hmem (PMF.apply_ne_top _ _)
+
+private example :
+    let A : VEncSoundAdversary Unit (ZMod 2 × ZMod 2) Unit 2 1 0 :=
+      { preprocess := fun _ => Fin.elim0
+        online := fun _ _ => pure ⟨(), (0, 1),
+          { left := fun _ => ⟨0, 0⟩, right := fun _ => ⟨0, 0⟩ },
+          { schnorrCom := 0, shareImg := fun _ => 0,
+            resp := ⟨0, fun _ => 0, fun _ => 0⟩ }⟩ }
+    0 < (Game.succProbability (saltedVEncFalseStmtGame (Salt := Unit) (Lbl := Unit)
+      ((1, 0) : ZMod 2 × ZMod 2) A) : ℝ) := by
+  intro A
+  rw [Game.coe_succProbability]
+  have hmem : true ∈ (saltedVEncFalseStmtGame (Salt := Unit) (Lbl := Unit)
+      ((1, 0) : ZMod 2 × ZMod 2) A).support := by
+    rw [saltedVEncFalseStmtGame, airomGame, PMF.mem_support_bind_iff]
+    let H0 : VEncDomain Unit (ZMod 2 × ZMod 2) Unit 2 1 → VEncRange 2 1 :=
+      fun _ => (0, fun _ => false)
+    refine ⟨H0, ?_, ?_⟩
+    · change uniformOracle (VEncDomain Unit (ZMod 2 × ZMod 2) Unit 2 1) (VEncRange 2 1) H0 ≠ 0
+      simp only [uniformOracle, PMF.uniformOfFintype_apply, ne_eq, ENNReal.inv_eq_zero,
+        ENNReal.natCast_ne_top, not_false_eq_true]
+    · simp only [saltedVEncFalseStmtExp, A, run_bind, run_sample, run_query, run_queryFin,
+        run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+        PMF.mem_support_bind_iff]
+      refine ⟨(), by simp, 0, by simp, ?_⟩
+      simp [H0]
+  exact ENNReal.toReal_pos hmem (PMF.apply_ne_top _ _)
+
 end Cslib.Crypto.AIROM.SaltedVerifiableEnc

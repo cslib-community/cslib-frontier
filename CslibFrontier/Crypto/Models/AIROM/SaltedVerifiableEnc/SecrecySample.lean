@@ -333,6 +333,13 @@ public theorem eval_extractCDH_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableE
   simp only [saltedVEncExtractCDHGame, bfromGame, evalAgainstOracle]
   exact (congrArg (O.toPMF.bind ·) (funext hinner)).trans (PMF.bind_comm ..)
 
+private example :
+    let B : VEncOnline Unit (ZMod 2) Unit Unit Unit 2 1 := fun _ => pure (.guess false)
+    let s : VEncSecSample Unit 2 1 := ⟨(), 0, 0, fun _ => 0, fun _ => 0⟩
+    Pr[(fun w => decide (w = (0 : ZMod 2))) <$>
+      (cdhShiftExperiment (1 : ZMod 2) 0 B s).run fun _ => pure (0, fun _ => false)] = 1 := by
+  simp [cdhShiftExperiment]
+
 end SampleCore
 
 end Cslib.Crypto.AIROM.SaltedVerifiableEnc
