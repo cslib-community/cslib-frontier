@@ -583,7 +583,7 @@ private theorem swapChartHom_comp_self (k : Fin r) :
           (algebraMap _ K))
         (g := (AlgHom.id F K).toRingHom.comp (algebraMap _ K)) ?_ ?_))) x
   · intro c
-    simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_coe, RingHom.coe_coe,
+    simp only [RingHom.comp_apply, AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass,
       ← MvPolynomial.algebraMap_eq, ← IsScalarTower.algebraMap_apply F (MvPolynomial (Fin r) F) K,
       AlgHom.commutes]
   · intro i
@@ -772,7 +772,7 @@ end ResidueDVRHelpers
 private theorem chart_le_adjoin_of_fg {F K : Type*} [Field F] [Field K] [Algebra F K]
     (A : Subalgebra F K) {s : Finset A} (hs : Algebra.adjoin F (s : Set A) = ⊤)
     {T : Subalgebra F K} (hST : (Subtype.val '' (s : Set A)) ⊆ (T : Set K)) : A ≤ T :=
-  fun x hx => Algebra.adjoin_le hST <| (AlgHom.map_adjoin A.val (s : Set A)) ▸
+  fun x hx => Algebra.adjoin_le hST <| (Algebra.map_adjoin A.val (s : Set A)) ▸
     ⟨⟨x, hx⟩, hs ▸ Algebra.mem_top, rfl⟩
 
 /-- Any finite algebraically independent family `f : ι → K` in the fraction field `K` of a
@@ -936,7 +936,7 @@ theorem exists_dominating_dvr_of_finite {F : Type u} {K : Type v} [Field F] [Cha
   have : Algebra.EssFiniteType F W :=
     have := Algebra.EssFiniteType.of_isLocalization W_B Q.primeCompl
     Algebra.EssFiniteType.comp F B W_B
-  have : HasLogPoleBasis F W := HasLogPoleBasis.of_essFiniteType
+  have : HasLogPoleBasis F W := HasLogPoleBasis.of_finite_kaehlerDifferential
   let g : V₀ →ₐ[F] W := (IsScalarTower.toAlgHom F B W_B).comp (IsScalarTower.toAlgHom F V₀ B)
   refine ⟨W, inferInstance, inferInstance, inferInstance, g, ⟨fun a ha => ?_⟩, fun _ => rfl⟩
   by_contra hna
@@ -983,7 +983,7 @@ theorem exists_dominating_dvr_poincareResidue_ne_zero {F : Type u} {K : Type v} 
         (fun h0 => hf.ne_zero 0 (((hg_val _).trans (hφX x₀)).symm.trans (congrArg Subtype.val h0)))
         ((mem_maximalIdeal _).mpr fun hu => ((mem_maximalIdeal _).mp <|
           IsLocalization.AtPrime.map_eq_maximalIdeal P₀ V₀ ▸
-            Ideal.mem_map_of_mem _ (Ideal.subset_span (Set.mem_singleton _)))
+            Ideal.mem_map_of_mem _ (Ideal.subset_span (Set.mem_singleton_self _)))
           (hloc.map_nonunit _ hu))
   let idx : Fin d → u := fun k => ⟨f k.succ, hfu ⟨k.succ, rfl⟩⟩
   have hidx_inj : Function.Injective idx := fun _ _ h =>
@@ -1016,7 +1016,7 @@ theorem exists_chart_height_one_poincareResidue_ne_zero {F : Type u} {K : Type v
     {f : Fin (d + 1) → K} (hω : dlogWedge F K f ≠ 0) :
     ∃ (j : Fin M.numCharts) (q : Ideal (M.chart j)) (_ : q.IsPrime) (hq : q.height = 1),
       haveI : IsDiscreteValuationRing (M.chartDVR j q) := M.chartDVR_isDiscreteValuationRing j q hq
-      haveI : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_essFiniteType
+      haveI : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_finite_kaehlerDifferential
       (∃ i : Fin (d + 1), dvrOrder (M.chartDVR j q) K (f i) ≠ 0) ∧
         poincareResidue F (M.chartDVR j q) K d
           ⟨dlogWedge F K f, dlogWedge_mem_logDiffForms F (M.chartDVR j q) K f⟩ ≠ 0 := by
@@ -1031,7 +1031,7 @@ theorem exists_chart_height_one_poincareResidue_ne_zero {F : Type u} {K : Type v
       mem_regDiffForms_of_forall_height_one_of_locallyFree (B := M.chart j) (d + 1)
         (fun m _ => M.chart_free_kaehler j m) fun q _ hq => ?_
   have := M.chartDVR_isDiscreteValuationRing j q hq
-  have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_essFiniteType
+  have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_finite_kaehlerDifferential
   have hres0 : poincareResidue F (M.chartDVR j q) K d
       ⟨dlogWedge F K f, dlogWedge_mem_logDiffForms F (M.chartDVR j q) K f⟩ = 0 :=
     if hne : ∃ i : Fin (d + 1), dvrOrder (M.chartDVR j q) K (f i) ≠ 0 then
@@ -1226,7 +1226,7 @@ theorem exists_dvrStep_of_algebraicIndependent_one {F : Type u} {K : Type v} [Fi
     ((algebraicIndependent_iff_dlogWedge_ne_zero f).mp hf)
   have : q.IsPrime := hqp
   have := M.chartDVR_isDiscreteValuationRing j q hq
-  have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_essFiniteType
+  have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_finite_kaehlerDifferential
   have : CharZero (ResidueField (M.chartDVR j q)) :=
     charZero_of_injective_algebraMap (algebraMap F _).injective
   obtain ⟨u, hu⟩ := IsDiscreteValuationRing.exists_irreducible (M.chartDVR j q)
@@ -1278,7 +1278,7 @@ theorem exists_dvrChain_of_algebraicIndependent_of_smoothModels {F : Type u} [Fi
       ((algebraicIndependent_iff_dlogWedge_ne_zero f).mp hf)
     have : q.IsPrime := hqp
     have := M.chartDVR_isDiscreteValuationRing j q hq
-    have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_essFiniteType
+    have : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_finite_kaehlerDifferential
     obtain ⟨u, hu⟩ := IsDiscreteValuationRing.exists_irreducible (M.chartDVR j q)
     obtain ⟨_, _, _, hbar_ind, hdet_lift⟩ := euclidean_valuation_reduction_step hu hres_ne
     obtain ⟨L, hLF, hLA, tail, hdet_tail, _, _⟩ :=
@@ -1414,7 +1414,7 @@ private theorem p2_d1_dvr : ∃ (hP : (Ideal.span {(MvPolynomial.X 0 : P2Poly F)
 private theorem p2_global_nonzero [CharZero F] : let M := projectiveSpaceModel F 2 (P2Frac F)
     ∃ (j : Fin M.numCharts) (q : Ideal (M.chart j)) (_ : q.IsPrime) (hq : q.height = 1),
       haveI := M.chartDVR_isDiscreteValuationRing j q hq
-      haveI : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_essFiniteType
+      haveI : HasLogPoleBasis F (M.chartDVR j q) := HasLogPoleBasis.of_finite_kaehlerDifferential
       (∃ i : Fin 2, dvrOrder (M.chartDVR j q) (P2Frac F) (p2F F i) ≠ 0) ∧
         poincareResidue F (M.chartDVR j q) (P2Frac F) 1 ⟨dlogWedge F (P2Frac F) (p2F F),
           dlogWedge_mem_logDiffForms F (M.chartDVR j q) (P2Frac F) (p2F F)⟩ ≠ 0 :=
