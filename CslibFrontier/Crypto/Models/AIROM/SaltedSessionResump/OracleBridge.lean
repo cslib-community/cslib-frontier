@@ -155,10 +155,10 @@ private theorem toPMF_split_toReal {Salt K N RNonce : Type} {n P : ℕ}
     cases h : resumpDomEquiv d with
     | inl x =>
       simpa [splitAE, h ▸ resumpDomEquiv.symm_apply_apply d] using h1 x (Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, by rw [← h, resumpDomEquiv.symm_apply_apply]; exact hd⟩)
+        ⟨Finset.mem_univ _, by rwa [← h, resumpDomEquiv.symm_apply_apply]⟩)
     | inr y =>
       simpa [splitRes, h ▸ resumpDomEquiv.symm_apply_apply d] using h2 y (Finset.mem_filter.mpr
-        ⟨Finset.mem_univ _, by rw [← h, resumpDomEquiv.symm_apply_apply]; exact hd⟩)
+        ⟨Finset.mem_univ _, by rwa [← h, resumpDomEquiv.symm_apply_apply]⟩)
   have hcard_fix := card_splitAE_add_splitRes O
   have hcard_dom : Fintype.card (ResumpDomain Salt K N RNonce n) =
       Fintype.card (SaltedAEDomain Salt K N n) + Fintype.card (ResKdfDomain Salt RNonce n) := by
@@ -333,7 +333,6 @@ public theorem map_ticketToAE_uniformOfFintype {N : Type} {n : ℕ} [Fintype N] 
     Probability.PMF.uniformOfFintype_map_equiv (SessionTicket.equivProd N n)
   rw [← Probability.PMF.uniformOfFintype_prod, ← Probability.PMF.uniformOfFintype_prod] at he
   have hres := congrArg (PMF.map fun (r, c, t) => (⟨r, c, t⟩ : SaltedAECiphertext N n)) he
-  rw [PMF.map_comp, PMF.map_bind] at hres
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hres
   exact hres
 
