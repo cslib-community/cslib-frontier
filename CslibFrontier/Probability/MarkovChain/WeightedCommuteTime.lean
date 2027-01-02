@@ -213,6 +213,8 @@ private example :
       let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) hn (fun _ ↦ le_rfl)
       weightedEffectiveResistance hA hn hc 0 1 = 1 / 2 ∧
         hittingTime P 1 0 + hittingTime P 0 1 = 11 ∧
+        hittingTime P 1 0 = ENNReal.ofReal (9 / 2) ∧
+        hittingTime P 0 1 = ENNReal.ofReal (13 / 2) ∧
         weightedEffectiveResistance hA hn hc 0 1 ≤ (A 0 1)⁻¹ ∧
         weightedEffectiveResistance hA hn hc 0 0 ≤ (A 0 0)⁻¹ := by
   intro A
@@ -232,7 +234,41 @@ private example :
   have hR : weightedEffectiveResistance hA hn hc 0 1 = 1 / 2 := by
     rw [weightedEffectiveResistance_eq_voltage hA hn hc hφ]
     norm_num [φ]
-  refine ⟨hA, hn, hc, hR, ?_,
+  let P := ofSymmetricWeights A (fun x ↦ ∑ y, A x y) hn (fun _ ↦ le_rfl)
+  have hfirst (x v : Fin 2) (hxv : x ≠ v) :
+      (hittingTime P v x).toReal =
+        1 + (A x x / ∑ y, A x y) * (hittingTime P v x).toReal := by
+    have ht : hittingTime P v x ≠ ⊤ := hittingTime_rowSum_ne_top hn hc v x
+    have hstep : hittingTime P v x = 1 + P x x * hittingTime P v x := by
+      have h := hittingTime_eq_of_ne (P := P) hxv
+      rw [sum_eq_single x] at h
+      · exact h
+      · intro y _ hyx
+        have hyv : y = v := by omega
+        rw [hyv, hittingTime_self, mul_zero]
+      · intro hx
+        exact (hx (mem_univ x)).elim
+    have hw := rowSum_pos_of_pos hn (hpos x x)
+    have hp : P x x = ENNReal.ofReal (A x x / ∑ y, A x y) :=
+      ofSymmetricWeights_rowSum_apply_of_pos hn hw x
+    have hr := congrArg ENNReal.toReal hstep
+    rw [ENNReal.toReal_add ENNReal.one_ne_top (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) ht),
+      ENNReal.toReal_one, ENNReal.toReal_mul, hp,
+      ENNReal.toReal_ofReal (div_nonneg (hn x x) hw.le)] at hr
+    exact hr
+  have h01 : hittingTime P 1 0 = ENNReal.ofReal (9 / 2) := by
+    rw [← ENNReal.ofReal_toReal (hittingTime_rowSum_ne_top hn hc 1 0)]
+    congr 1
+    have h := hfirst 0 1 (by decide)
+    norm_num [A, Fin.sum_univ_two] at h
+    linarith only [h]
+  have h10 : hittingTime P 0 1 = ENNReal.ofReal (13 / 2) := by
+    rw [← ENNReal.ofReal_toReal (hittingTime_rowSum_ne_top hn hc 0 1)]
+    congr 1
+    have h := hfirst 1 0 (by decide)
+    norm_num [A, Fin.sum_univ_two] at h
+    linarith only [h]
+  refine ⟨hA, hn, hc, hR, ?_, h01, h10,
     weightedEffectiveResistance_le_inv_of_pos hA hn hc (hpos 0 1),
     weightedEffectiveResistance_le_inv_of_pos hA hn hc (hpos 0 0)⟩
   rw [hittingTime_add_hittingTime_ofSymmetricWeights hA hn hc 0 1, hR]

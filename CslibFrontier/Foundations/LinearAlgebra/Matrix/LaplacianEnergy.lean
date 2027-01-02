@@ -50,9 +50,11 @@ theorem laplacian_mulVec_apply_eq_sum {R : Type*} [Ring R]
 /-- The currents produced by a symmetric weight matrix sum to zero. -/
 theorem sum_laplacian_mulVec_eq_zero {R : Type*} [Ring R] {A : Matrix V V R}
     (hA : A.IsSymm) (φ : V → R) : ∑ x, (A.laplacian *ᵥ φ) x = 0 := by
-  simp only [laplacian_mulVec_apply_eq_sum, mul_sub, Finset.sum_sub_distrib, sub_eq_zero]
+  have hcol (y : V) : ∑ x, A.laplacian x y = 0 :=
+    A.sum_laplacian_apply_eq_zero_of_balanced y (Finset.sum_congr rfl fun x _ ↦ hA.apply x y)
+  simp only [mulVec, dotProduct]
   rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun x _ ↦ Finset.sum_congr rfl fun y _ ↦ by rw [hA.apply x y]
+  simp only [← Finset.sum_mul, hcol, zero_mul, Finset.sum_const_zero]
 
 /-- The quadratic form of a symmetric weight matrix's Laplacian is half the sum of its weighted
 squared potential differences over ordered pairs. The weights need not be nonnegative. -/

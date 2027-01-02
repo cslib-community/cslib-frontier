@@ -65,11 +65,10 @@ noncomputable def effectiveResistance (hG : G.Connected) (u v : V) : ℝ :=
   weightedEffectiveResistance G.isSymm_adjMatrix adjMatrix_nonneg (adjMatrix_pos_reachable hG) u v
 
 /-- Unit-resistor effective resistance is weighted effective resistance for the adjacency matrix. -/
-theorem effectiveResistance_eq_weightedEffectiveResistance (hG : G.Connected) (u v : V)
-    {h_nonneg : ∀ x y, 0 ≤ G.adjMatrix ℝ x y}
-    {h_conn : ∀ x y, Relation.ReflTransGen (fun s t ↦ 0 < G.adjMatrix ℝ s t) x y} :
+theorem effectiveResistance_eq_weightedEffectiveResistance (hG : G.Connected) (u v : V) :
     effectiveResistance hG u v =
-      weightedEffectiveResistance G.isSymm_adjMatrix h_nonneg h_conn u v := by
+      weightedEffectiveResistance G.isSymm_adjMatrix adjMatrix_nonneg
+        (adjMatrix_pos_reachable hG) u v := by
   rw [effectiveResistance]
 
 /-- Any solution of the unit-current Laplacian equation computes the effective resistance. -/
