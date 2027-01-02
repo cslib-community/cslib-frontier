@@ -323,14 +323,6 @@ end Loops
 
 /-! ### Main Outer-Key `BF-ROM` Bound -/
 
-private theorem avg_mem_unit {K : Type} [Fintype K] [Nonempty K]
-    (x : K → ℝ) (hx : ∀ k, 0 ≤ x k ∧ x k ≤ 1) :
-    0 ≤ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ∧ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ≤ 1 := by
-  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-  refine ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun k _ => (hx k).1),
-    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => (hx k).2)
-      (by positivity)).trans_eq (by simp [hK_pos.ne'])⟩
-
 private theorem sum_weight_mul_inv_sum {α β : Type} [Fintype α] [Fintype β]
     (c : ℝ) (w : α → ℝ) (u : β → ℝ) (g : α → β → ℝ) :
     ∑ x, w x * (c * ∑ y, u y * g x y) = c * ∑ y, u y * ∑ x, w x * g x y := by

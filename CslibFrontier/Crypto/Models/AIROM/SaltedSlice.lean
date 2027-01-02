@@ -51,6 +51,7 @@ over `(Salt x K x X -> R)` random oracles:
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
   `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`,
   `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
+* Shared uniform-average helper (`avg_mem_unit`).
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -1330,6 +1331,17 @@ public theorem prob_uniformOracle_majBit_agree {D : Type} [Fintype D] [Decidable
     cases b0 <;> exact_mod_cast majBit_agree_avg _
   rw [hm]
   cases b0 <;> norm_num
+
+/-! ### Uniform-Average Helper -/
+
+/-- A uniform average of `[0, 1]`-valued scores over a nonempty finite type lies in `[0, 1]`. -/
+public theorem avg_mem_unit {K : Type*} [Fintype K] [Nonempty K]
+    (x : K → ℝ) (hx : ∀ k, 0 ≤ x k ∧ x k ≤ 1) :
+    0 ≤ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ∧ (Fintype.card K : ℝ)⁻¹ * ∑ k : K, x k ≤ 1 := by
+  have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
+  refine ⟨mul_nonneg (by positivity) (Finset.sum_nonneg fun k _ => (hx k).1),
+    (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => (hx k).2)
+      (by positivity)).trans_eq (by simp [hK_pos.ne'])⟩
 
 /-! ### Separation Numerical and Asymptotic Helpers -/
 

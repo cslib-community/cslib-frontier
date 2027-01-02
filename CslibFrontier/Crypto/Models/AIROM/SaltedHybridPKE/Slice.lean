@@ -1,0 +1,509 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
+import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
+import CslibFrontier.Probability.PMF.PowerExpect
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.Product.Resample
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+
+/-!
+# Shared Logging Reduction and Slice-Patching Engine for Salted Hybrid KEM-DEM PKE
+
+This internal module collects the shared helpers used by
+`CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Security` and
+`CslibFrontier.Crypto.Models.AIROM.SaltedHybridPKE.Asymptotic`:
+
+* `randLogProb`, `run_hybridInvRed_eq`, `bad_prob_le_mul_inv`: two-stage ideal query-log
+  decomposition and bad-query bound in terms of `hybridInvRed` (`SaltedHybridPKE.Defs`).
+* `patchSlice`, `eval_uniform_patchSlice`, `eval_runLog_eq_of_good`, `abs_run_agree_le_bad`:
+  uniform coordinate resampling (via `PMF.sum_pi_mul_update` and `PMF.pi_uniformOfFintype`) and
+  good-log / identical-until-bad lemmas built on `ProbOracleComp.eval_runLog_apply_eq_of_agree` and
+  `OracleComp.latchHandler`.
+* `avg_salt_pk_bound`, `avg_salt_pk_uniform_bound`, `bfrom_owfInv_eq_avg`: `(a, pk)` averaging
+  helpers for arbitrary and uniform `pkGen`.
+-/
+
+namespace Cslib.Crypto.AIROM
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal ENNReal Probability
+
+section InternalHelpers
+
+variable {Salt PK X State Req β : Type} {n : ℕ}
+
+private theorem run_simulateState_logHandler {Q R α : Type} (H : Q → R)
+    (p : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
+    ((ProbOracleComp.simulateState ProbOracleComp.logHandler p).run log).run (fun x => pure (H x)) =
+      (p.runState fun q s => (fun r => (r, s ++ [(q, r)])) <$> (pure (H q) : ProbComp R)).run
+        log := by
+  rw [ProbOracleComp.run_simulateState]
+  refine congrArg (fun h => (p.runState h).run log) (funext fun q => funext fun s => ?_)
+  change (ProbOracleComp.query q >>= fun r => pure (r, s ++ [(q, r)])).run
+      (fun x => pure (H x)) = _
+  rw [run_bind, run_query, pure_bind, run_pure, map_pure]
+
+/-- Predicate marking oracle queries on slice `(a, pk)` with encapsulated seed `x`. -/
+@[expose] public def hybridBad (a : Salt) (pk : PK) (x : X) :
+    SaltedHybridDomain Salt PK X n → Prop
+  | (a', pk', inp) => a' = a ∧ pk' = pk ∧ Sum.elim id Prod.fst inp = x
+
+public instance instDecidableHybridBad [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
+    (a : Salt) (pk : PK) (x : X) (q : SaltedHybridDomain Salt PK X n) :
+    Decidable (hybridBad a pk x q) := by
+  rcases q with ⟨a', pk', inp⟩
+  exact inferInstanceAs (Decidable (_ ∧ _ ∧ _))
+
+/-- Boolean check whether any logged query satisfies `hybridBad a pk x`. -/
+@[expose] public def hybridBadLog [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
+    (a : Salt) (pk : PK) (x : X)
+    (log : List (SaltedHybridDomain Salt PK X n × BitString n)) : Bool :=
+  log.any fun p => decide (hybridBad a pk x p.1)
+
+/-- Query log distribution of the two-stage ideal run against a fixed oracle `H`. -/
+@[expose] public noncomputable def randLogProb
+    (a : Salt) (pk : PK) (y : X) (B : SaltedHybridOnline Salt PK X State Req β n)
+    (H : SaltedHybridDomain Salt PK X n → BitString n) :
+    ProbComp (List (SaltedHybridDomain Salt PK X n × BitString n)) := do
+  let (resp, log₁) ← (B (a, pk, none)).runLog fun q => pure (H q)
+  match resp with
+  | .inr _ => pure log₁
+  | .inl (_, st) => do
+    let c₁ ← $ᵗ BitString n
+    let tag ← $ᵗ BitString n
+    let (_, log₂) ← (B (a, pk, some (st, ⟨y, c₁, tag⟩))).runLog fun q => pure (H q)
+    pure (log₁ ++ log₂)
+
+/-- Running `hybridInvRed` against `H` factors through `randLogProb`. -/
+public theorem run_hybridInvRed_eq [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    (T : ℕ) (B : SaltedHybridOnline Salt PK X State Req β n)
+    (a : Salt) (pk : PK) (y : X) (H : SaltedHybridDomain Salt PK X n → BitString n) :
+    ((hybridInvRed T B (a, pk, y)).run fun q => pure (H q)) =
+      randLogProb a pk y B H >>= fun log =>
+        match T with
+        | 0 => pure (Classical.choice ‹Nonempty X›)
+        | T' + 1 => ($ᵗ Fin (2 * (T' + 1))) >>= fun idx => pure (extractCand a pk log idx.val) := by
+  unfold hybridInvRed randLogProb
+  simp only [run_bind, run_simulateState_logHandler, bind_assoc]
+  refine congrArg (_ >>= ·) (funext fun (resp, log₁) => ?_)
+  cases resp with
+  | inr _ =>
+    cases T <;> simp [run_sample, run_pure]
+  | inl _ =>
+    cases T <;>
+      simp [runLog, run_sample, run_bind, run_simulateState_logHandler, run_pure, map_pure,
+        bind_assoc, -bind_pure_comp]
+
+private theorem bad_log_le_mul_extract [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    [DecidableEq X] {T : ℕ} (a : Salt) (pk : PK) (x : X)
+    {log : List (SaltedHybridDomain Salt PK X n × BitString n)} (hlen : log.length ≤ 2 * T) :
+    (if hybridBadLog a pk x log then (1 : ℝ) else 0) ≤
+      (2 * T : ℝ) *
+        Pr[match T with
+          | 0 => pure (decide (Classical.choice ‹Nonempty X› = x))
+          | T' + 1 => ($ᵗ Fin (2 * (T' + 1))) >>= fun idx =>
+              pure (decide (extractCand a pk log idx.val = x))] := by
+  by_cases hex : hybridBadLog a pk x log = true
+  · cases T with
+    | zero =>
+      have hnil : log = [] := List.eq_nil_of_length_eq_zero (by omega)
+      simp [hnil, hybridBadLog] at hex
+    | succ T' =>
+      rw [ite_eq_left hex]
+      obtain ⟨p, hp, hbad⟩ := List.any_eq_true.mp hex
+      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hp
+      have hidx_lt : i < 2 * (T' + 1) := lt_of_lt_of_le hi hlen
+      have hmatch : extractCand a pk log i = x := by
+        rcases hq : log[i] with ⟨⟨a', pk', inp⟩, r⟩
+        have hb : a' = a ∧ pk' = pk ∧ Sum.elim id Prod.fst inp = x := by
+          simpa [hq, hybridBad] using hbad
+        simp [extractCand, List.getElem?_eq_getElem hi, hq, hb.1, hb.2.1, hb.2.2]
+      have hcard : (Fintype.card (Fin (2 * (T' + 1))) : ℝ) = (2 * (T' + 1 : ℕ) : ℝ) := by
+        simp [Nat.cast_mul]
+      have hpos : (0 : ℝ) < (2 * (T' + 1 : ℕ) : ℝ) := by positivity
+      simp only [ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, hcard, div_eq_inv_mul]
+      calc (1 : ℝ) = (2 * (T' + 1 : ℕ) : ℝ) * ((2 * (T' + 1 : ℕ) : ℝ)⁻¹ * 1) := by
+              rw [mul_one, mul_inv_cancel₀ hpos.ne']
+        _ ≤ _ := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+              ((by simp [hmatch, ProbComp.eval_pure] :
+                  Pr[pure (decide (extractCand a pk log i = x))] = 1).symm.trans_le
+                (Finset.single_le_sum (f := fun idx : Fin (2 * (T' + 1)) =>
+                    Pr[pure (decide (extractCand a pk log idx.val = x))])
+                  (fun _ _ => ENNReal.toReal_nonneg) (Finset.mem_univ ⟨i, hidx_lt⟩)))
+              (by positivity)) hpos.le
+  · rw [ite_eq_right hex]
+    positivity
+
+/-- The bad-query probability of `randLogProb` is at most `2 * T` times `hybridInvRed`'s win
+probability. -/
+public theorem bad_prob_le_mul_inv [Nonempty X] [DecidableEq Salt] [DecidableEq PK]
+    [DecidableEq X] {T : ℕ} {B : SaltedHybridOnline Salt PK X State Req β n}
+    (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) (pk : PK) (fwd : PK → X → X) (x : X)
+    (H : SaltedHybridDomain Salt PK X n → BitString n) :
+    Pr[randLogProb a pk (fwd pk x) B H >>= fun log => pure (hybridBadLog a pk x log)] ≤
+      (2 * T : ℝ) * Pr[((hybridInvRed T B (a, pk, fwd pk x)).run fun q => pure (H q)) >>=
+        fun x' => pure (decide (x' = x))] := by
+  have hsupp : ∀ log ∈ (ProbComp.eval (randLogProb a pk (fwd pk x) B H)).support,
+      log.length ≤ 2 * T := fun log hlog => by
+    unfold randLogProb at hlog
+    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hlog
+    obtain ⟨⟨resp, log₁⟩, h1, h2⟩ := hlog
+    have hlen1 : log₁.length ≤ T := (hB (a, pk, none)).length_runLog_le (fun q => pure (H q)) _ h1
+    cases resp with
+    | inr _ =>
+      have heq : log = log₁ := by simpa [ProbComp.eval_pure] using h2
+      rw [heq]
+      omega
+    | inl p =>
+      simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff, ProbComp.eval_pure,
+        PMF.mem_support_pure_iff] at h2
+      obtain ⟨c₁, _, tag, _, ⟨_, log₂⟩, hl2, rfl⟩ := h2
+      have hlen2 : log₂.length ≤ T :=
+        (hB (a, pk, some (p.2, ⟨fwd pk x, c₁, tag⟩))).length_runLog_le (fun q => pure (H q)) _ hl2
+      rw [List.length_append]
+      change log₁.length + log₂.length ≤ 2 * T
+      omega
+  have hbind : ∀ {α : Type} (p : ProbComp α) (f : α → ProbComp Bool),
+      Pr[p >>= f] = ∑' a, (ProbComp.eval p a).toReal * Pr[f a] := fun p f => by
+    rw [ProbComp.eval_bind]
+    exact Probability.PMF.bind_apply_toReal_tsum (ProbComp.eval p) (fun a => ProbComp.eval (f a))
+      true
+  rw [run_hybridInvRed_eq, bind_assoc, hbind, hbind, ← tsum_mul_left]
+  refine Summable.tsum_le_tsum (fun log => ?_)
+    (Probability.PMF.summable_toReal_mul_unit (ProbComp.eval _)
+      (fun _ _ => ENNReal.toReal_nonneg) (fun _ _ => Probability.PMF.toReal_apply_le_one _ _))
+    ((Probability.PMF.summable_toReal_mul_unit (ProbComp.eval _)
+      (fun _ _ => ENNReal.toReal_nonneg)
+      (fun _ _ => Probability.PMF.toReal_apply_le_one _ _)).mul_left _)
+  by_cases hmem : log ∈ (ProbComp.eval (randLogProb a pk (fwd pk x) B H)).support
+  · rw [mul_left_comm]
+    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+    have hprob := bad_log_le_mul_extract (T := T) a pk x (hsupp log hmem)
+    have hlhs : Pr[pure (hybridBadLog a pk x log)] =
+        if hybridBadLog a pk x log then (1 : ℝ) else 0 := by
+      cases hybridBadLog a pk x log <;> simp [ProbComp.eval_pure]
+    rw [hlhs]
+    refine hprob.trans_eq (congrArg ((2 * T : ℝ) * ·) ?_)
+    cases T <;> simp
+  · rw [(ProbComp.eval _).apply_eq_zero_iff log |>.mpr hmem, ENNReal.toReal_zero,
+      zero_mul, zero_mul, mul_zero]
+
+/-- Override the mask and challenge-tag coordinates of slice `f` at seed `x`. -/
+@[expose] public def patchSlice [DecidableEq X]
+    (f : SaltedHybridInput X n → BitString n) (x : X) (m c₁ tag : BitString n) :
+    SaltedHybridInput X n → BitString n :=
+  Function.update (Function.update f (Sum.inl x) (m + c₁)) (Sum.inr (x, c₁)) tag
+
+/-- Patching `f` at seed `x` does not change `plantOracle a pk H0 f` outside `hybridBad a pk x`. -/
+public theorem patchSlice_agree [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
+    (H₀ : SaltedHybridDomain Salt PK X n → BitString n) (f : SaltedHybridInput X n → BitString n)
+    (a : Salt) (pk : PK) (x : X) (m c₁ tag : BitString n)
+    (q : SaltedHybridDomain Salt PK X n) (hq : ¬ hybridBad a pk x q) :
+    plantOracle a pk H₀ (patchSlice f x m c₁ tag) q = plantOracle a pk H₀ f q := by
+  rcases q with ⟨a', pk', inp⟩
+  by_cases h : a' = a ∧ pk' = pk
+  · have hx : Sum.elim id Prod.fst inp ≠ x := fun he => hq ⟨h.1, h.2, he⟩
+    have h1 : inp ≠ Sum.inl x := fun he => hx (by simp [he])
+    have h2 : inp ≠ Sum.inr (x, c₁) := fun he => hx (by simp [he])
+    simp [plantOracle, h.1, h.2, patchSlice, h1, h2]
+  · simp [plantOracle, h]
+
+/-- Simultaneously re-sample both patched coordinates `(Sum.inl x, Sum.inr (x, c1))`. -/
+public theorem eval_uniform_patchSlice [Fintype X] [DecidableEq X]
+    (x : X) (m : BitString n) (g : (SaltedHybridInput X n → BitString n) → ℝ) :
+    ∑ f : SaltedHybridInput X n → BitString n,
+      (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal * g f =
+    (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ c₁ : BitString n,
+      (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ tag : BitString n,
+        ∑ f : SaltedHybridInput X n → BitString n,
+          (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal *
+            g (patchSlice f x m c₁ tag) := by
+  have hupd (i : SaltedHybridInput X n) (h : (SaltedHybridInput X n → BitString n) → ℝ) :
+      ∑ f, (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal * h f =
+        (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ v : BitString n,
+          ∑ f, (uniformOracle (SaltedHybridInput X n) (BitString n) f).toReal *
+            h (Function.update f i v) := by
+    rw [show uniformOracle (SaltedHybridInput X n) (BitString n) =
+        Probability.PMF.pi (fun _ => PMF.uniformOfFintype (BitString n)) from
+          Probability.PMF.pi_uniformOfFintype.symm,
+      Probability.PMF.sum_pi_mul_update _ i h]
+    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+  rw [hupd (Sum.inl x), ← Equiv.sum_comp (Equiv.addLeft m)]
+  congr 1
+  refine Finset.sum_congr rfl fun c₁ _ => ?_
+  rw [hupd (Sum.inr (x, c₁))]
+  congr 1
+  refine Finset.sum_congr rfl fun tag _ => Finset.sum_congr rfl fun f _ => ?_
+  have hcomm : Function.update (Function.update f (Sum.inr (x, c₁)) tag) (Sum.inl x) (m + c₁) =
+      patchSlice f x m c₁ tag :=
+    Function.update_comm (by simp) _ _ _
+  simp [hcomm]
+
+/-- Two oracles agreeing outside `hybridBad a pk x` give equal probability to every good log. -/
+public theorem eval_runLog_eq_of_good [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
+    {α : Type} (H₁ H₂ : SaltedHybridDomain Salt PK X n → BitString n)
+    (a : Salt) (pk : PK) (x : X) (hagree : ∀ q, ¬ hybridBad a pk x q → H₁ q = H₂ q)
+    (prog : ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) α)
+    {z : α × List (SaltedHybridDomain Salt PK X n × BitString n)}
+    (hgood : hybridBadLog a pk x z.2 = false) :
+    (ProbComp.eval (prog.runLog fun q => pure (H₁ q)) z).toReal =
+      (ProbComp.eval (prog.runLog fun q => pure (H₂ q)) z).toReal :=
+  congrArg ENNReal.toReal <| ProbOracleComp.eval_runLog_apply_eq_of_agree
+    (bad := hybridBad a pk x)
+    (fun q hq => by rw [ProbComp.eval_pure, ProbComp.eval_pure, hagree q hq]) prog
+    (fun p hp ht => by
+      simp only [hybridBadLog, List.any_eq_false, decide_eq_true_eq] at hgood
+      exact hgood p hp ht)
+
+/-- Two deterministic oracles agreeing outside `bad` differ in acceptance probability by at most
+the probability that `prog` queries a `bad` point under `H₂`, proved via `OracleComp.latchHandler`.
+-/
+public theorem abs_run_agree_le_bad {Q R α : Type} (H₁ H₂ : Q → R) (bad : Q → Prop)
+    [DecidablePred bad] (hagree : ∀ q, ¬ bad q → H₁ q = H₂ q)
+    (prog : ProbOracleComp (fun _ : Q => R) α) (post : α → Bool) :
+    |Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₁ q)] -
+      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H₂ q)]| ≤
+      Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z =>
+        pure (z.2.any fun p => decide (bad p.1))] := by
+  let flag (q : Q) (_ : R) : Bool := decide (bad q)
+  have hid := identicalUntilBad_latchHandler (fun q => PMF.pure (H₁ q))
+    (fun q => PMF.pure (H₂ q)) flag fun q _ hq => by
+      simp [hagree q (by simpa [flag] using hq)]
+  have hprob (H : Q → R) :
+      Pr[(prog >>= fun v => pure (post v)).run fun q => pure (H q)] =
+        ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H q)) flag) prog false).bind
+          (fun z => PMF.pure (post z.1)) true).toReal := by
+    rw [run_bind, ProbComp.eval_bind, ← interpret_pure_eq_eval_run,
+      ← runWith_latchHandler_map_fst (fun q => PMF.pure (H q)) flag prog false, PMF.bind_map]
+    simp [Function.comp_def, ProbComp.eval_pure]
+  have hbad_eq :
+      ((runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) flag) prog false).toOuterMeasure
+        {z | z.2 = true}).toReal =
+        Pr[prog.runLog (fun q => pure (H₂ q)) >>= fun z =>
+          pure (z.2.any fun p => decide (bad p.1))] := by
+    rw [show runWith (OracleComp.latchHandler (fun q => PMF.pure (H₂ q)) flag) prog false =
+        (ProbComp.eval (prog.runLog fun q => pure (H₂ q))).map
+          (fun (v, log) => (v, log.any fun p => decide (bad p.1))) by
+        simpa [flag, ProbComp.eval_pure] using
+          runWith_latchHandler_eq_eval_runLog (fun q => pure (H₂ q)) flag prog,
+      PMF.toOuterMeasure_map_apply, ProbComp.eval_bind, PMF.toOuterMeasure_apply, PMF.bind_apply]
+    exact congrArg ENNReal.toReal (tsum_congr fun z => by
+      simp only [Set.indicator, Set.mem_preimage, Set.mem_ofPred_eq, ProbComp.eval_pure,
+        PMF.pure_apply]
+      by_cases hz : (z.2.any fun p => decide (bad p.1)) = true
+      · rw [ite_eq_left hz, ite_eq_left hz.symm, mul_one]
+      · rw [ite_eq_right hz, ite_eq_right (Ne.symm hz), mul_zero])
+  rw [hprob H₁, hprob H₂, ← hbad_eq]
+  exact hid.bad_eq prog false ▸ hid.abs_sub_le prog false (fun z => PMF.pure (post z.1)) true
+
+/-- Exchange an expectation over `f` with two uniform averages over `(c1, tag)`. -/
+public theorem swap_unif_two {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Fintype ι₂] [Fintype ι₃]
+    (u w : ι₃ → ℝ) (g : ι₁ → ι₂ → ι₃ → ℝ) :
+    ∑ f, u f * (w f * ((Fintype.card ι₁ : ℝ)⁻¹ * ∑ c₁,
+        (Fintype.card ι₂ : ℝ)⁻¹ * ∑ tag, g c₁ tag f)) =
+      (Fintype.card ι₁ : ℝ)⁻¹ * ∑ c₁, (Fintype.card ι₂ : ℝ)⁻¹ * ∑ tag,
+        ∑ f, u f * (w f * g c₁ tag f) := by
+  simp_rw [mul_left_comm (w _) (Fintype.card ι₁ : ℝ)⁻¹, mul_left_comm (u _) (Fintype.card ι₁ : ℝ)⁻¹,
+    Finset.mul_sum]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun _ _ => ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+
+/-- Decompose the bad-query probability of `randLogProb` by round-1 outcome. -/
+public theorem sum_randLogProb_eq [DecidableEq Salt] [DecidableEq PK] [DecidableEq X]
+    (H₀ : SaltedHybridDomain Salt PK X n → BitString n)
+    (a : Salt) (pk : PK) (fwd : PK → X → X) (x : X)
+    (B : SaltedHybridOnline Salt PK X State Req β n)
+    (f : SaltedHybridInput X n → BitString n) :
+    Pr[randLogProb a pk (fwd pk x) B (plantOracle a pk H₀ f) >>= fun log =>
+        pure (hybridBadLog a pk x log)] =
+      ∑' z, (ProbComp.eval ((B (a, pk, none)).runLog
+          fun q => pure (plantOracle a pk H₀ f q)) z).toReal *
+        if hybridBadLog a pk x z.2 then 1
+        else match z.1 with
+          | .inr _ => 0
+          | .inl (_, st) =>
+            (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ c₁,
+              (Fintype.card (BitString n) : ℝ)⁻¹ * ∑ tag,
+                Pr[(B (a, pk, some (st, ⟨fwd pk x, c₁, tag⟩))).runLog
+                  (fun q => pure (plantOracle a pk H₀ f q)) >>= fun z₂ =>
+                    pure (hybridBadLog a pk x z₂.2)] := by
+  unfold randLogProb
+  rw [bind_assoc, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
+  refine tsum_congr fun z => congrArg _ ?_
+  cases hz : hybridBadLog a pk x z.2 with
+  | true =>
+    simp only [↓reduceIte]
+    cases z.1 with
+    | inr _ => simp [hz, ProbComp.eval_pure]
+    | inl _ =>
+      have hany (l : List (SaltedHybridDomain Salt PK X n × BitString n)) :
+          hybridBadLog a pk x (z.2 ++ l) = true := by
+        simpa [hybridBadLog, List.any_append] using Or.inl hz
+      simp only [bind_assoc, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
+      have hone (p : ProbComp ((Req × State ⊕ β) × List (SaltedHybridDomain Salt PK X n ×
+          BitString n))) : Pr[p >>= fun x₂ => pure (hybridBadLog a pk x (z.2 ++ x₂.2))] = 1 := by
+        rw [ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
+        simp_rw [hany, ProbComp.eval_pure, PMF.pure_apply, ite_true, ENNReal.toReal_one,
+          mul_one]
+        exact Probability.PMF.tsum_toReal (ProbComp.eval p)
+      simp_rw [hone]
+      simp [Finset.sum_const]
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    cases z.1 with
+    | inr _ => simp [hz, ProbComp.eval_pure]
+    | inl _ =>
+      have hany (l : List (SaltedHybridDomain Salt PK X n × BitString n)) :
+          hybridBadLog a pk x (z.2 ++ l) = hybridBadLog a pk x l := by
+        rw [hybridBadLog, List.any_append, show (z.2.any _) = false from hz, Bool.false_or,
+          ← hybridBadLog]
+      simp only [bind_assoc, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, hany]
+
+private theorem avg_salt_pk_per_pk_le [Fintype Salt] [Nonempty Salt] {P : ℕ}
+    (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+    (diff invT : Salt → PK → ℝ) (hdiff_le : ∀ a pk, diff a pk ≤ 1)
+    (hinv_nn : ∀ a pk, 0 ≤ invT a pk)
+    (hgood : ∀ a pk, (∀ inp, (a, pk, inp) ∉ O.fixed) → diff a pk ≤ invT a pk) (pk : PK) :
+    let _ := Classical.decEq Salt
+    let _ := Classical.decEq PK
+    (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, diff a pk ≤
+      (((O.fixed.filter fun q => q.2.1 = pk).image Prod.fst).card : ℝ) /
+        (Fintype.card Salt : ℝ) +
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk := by
+  classical
+  let badA : Finset Salt := (O.fixed.filter fun q => q.2.1 = pk).image Prod.fst
+  have hstep (a : Salt) : diff a pk ≤ (if a ∈ badA then (1 : ℝ) else 0) + invT a pk := by
+    by_cases ha : a ∈ badA
+    · simp only [ha, ↓reduceIte]
+      linarith [hdiff_le a pk, hinv_nn a pk]
+    · simp only [ha, ↓reduceIte, zero_add]
+      exact hgood a pk fun inp hin => ha (Finset.mem_image.mpr
+        ⟨(a, pk, inp), Finset.mem_filter.mpr ⟨hin, rfl⟩, rfl⟩)
+  have hsum := mul_le_mul_of_nonneg_left (Finset.sum_le_sum (s := Finset.univ) fun a _ => hstep a)
+    (by positivity : (0 : ℝ) ≤ (Fintype.card Salt : ℝ)⁻¹)
+  simpa only [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul, mul_one, mul_add, inv_mul_eq_div] using hsum
+
+/-- Average a good-slice bound over `(a, pk)` for arbitrary `pkGen`, charging `P / |Salt|`. -/
+public theorem avg_salt_pk_bound [Fintype Salt] [Nonempty Salt] [Fintype PK] {P : ℕ}
+    (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+    (pkGen : ProbComp PK) (diff invT : Salt → PK → ℝ)
+    (hdiff_le : ∀ a pk, diff a pk ≤ 1) (hinv_nn : ∀ a pk, 0 ≤ invT a pk)
+    (hgood : ∀ a pk, (∀ inp, (a, pk, inp) ∉ O.fixed) → diff a pk ≤ invT a pk) :
+    ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+        ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, diff a pk) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+          ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk) := by
+  classical
+  calc _ ≤ ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+          ((P : ℝ) / (Fintype.card Salt : ℝ) +
+            (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk) :=
+        Finset.sum_le_sum fun pk _ => mul_le_mul_of_nonneg_left
+          ((avg_salt_pk_per_pk_le O diff invT hdiff_le hinv_nn hgood pk).trans
+            (add_le_add (div_le_div_of_nonneg_right
+              (Nat.cast_le.mpr ((Finset.card_image_le.trans
+                (Finset.card_filter_le _ _)).trans O.card_le)) (by positivity)) le_rfl))
+          ENNReal.toReal_nonneg
+    _ = _ := by
+        simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul,
+          Probability.PMF.sum_toReal (ProbComp.eval pkGen), one_mul]
+
+/-- Average a good-slice bound over `(a, pk)` for uniform `pkGen`,
+charging `P / (|Salt| * |PK|)`. -/
+public theorem avg_salt_pk_uniform_bound [Fintype Salt] [Nonempty Salt] [Fintype PK] [Nonempty PK]
+    {P : ℕ} (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+    (pkGen : ProbComp PK) (hunif : ProbComp.eval pkGen = PMF.uniformOfFintype PK)
+    (diff invT : Salt → PK → ℝ)
+    (hdiff_le : ∀ a pk, diff a pk ≤ 1) (hinv_nn : ∀ a pk, 0 ≤ invT a pk)
+    (hgood : ∀ a pk, (∀ inp, (a, pk, inp) ∉ O.fixed) → diff a pk ≤ invT a pk) :
+    ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+        ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, diff a pk) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) +
+        ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+          ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk) := by
+  classical
+  have hbad_sum : ∑ pk : PK, ((O.fixed.filter fun q => q.2.1 = pk).image Prod.fst).card ≤ P :=
+    ((Finset.sum_le_sum fun _ _ => Finset.card_image_le).trans_eq
+      (Finset.card_eq_sum_card_fiberwise fun _ _ => Finset.mem_univ _).symm).trans O.card_le
+  calc _ ≤ ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+          ((((O.fixed.filter fun q => q.2.1 = pk).image Prod.fst).card : ℝ) /
+            (Fintype.card Salt : ℝ) +
+            (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk) :=
+        Finset.sum_le_sum fun pk _ => mul_le_mul_of_nonneg_left
+          (avg_salt_pk_per_pk_le O diff invT hdiff_le hinv_nn hgood pk) ENNReal.toReal_nonneg
+    _ = (∑ pk : PK, ((O.fixed.filter fun q => q.2.1 = pk).image Prod.fst).card : ℝ) /
+          ((Fintype.card Salt : ℝ) * (Fintype.card PK : ℝ)) +
+        ∑ pk : PK, (ProbComp.eval pkGen pk).toReal *
+          ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, invT a pk) := by
+        simp_rw [mul_add, Finset.sum_add_distrib]
+        congr 1
+        rw [hunif]
+        simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum,
+          ← Finset.sum_div, inv_mul_eq_div, div_div]
+    _ ≤ _ := by
+        gcongr
+        rw [← Nat.cast_sum]
+        exact Nat.cast_le.mpr hbad_sum
+
+/-- Reorder a three-fold finite weighted sum from `(i, j, k)` to `(k, j, i)`. -/
+public theorem sum_reorder_avg {ι₁ ι₂ ι₃ : Type} [Fintype ι₁] [Fintype ι₂] [Fintype ι₃]
+    (w₁ : ι₁ → ℝ) (c₂ : ℝ) (w₃ : ι₃ → ℝ) (f : ι₁ → ι₂ → ι₃ → ℝ) :
+    ∑ i, w₁ i * (c₂ * ∑ j, ∑ k, w₃ k * f i j k) =
+      ∑ k, w₃ k * (c₂ * ∑ j, ∑ i, w₁ i * f i j k) := by
+  have hL : ∑ i, w₁ i * (c₂ * ∑ j, ∑ k, w₃ k * f i j k) =
+      ∑ i, ∑ j, ∑ k, w₁ i * (c₂ * (w₃ k * f i j k)) :=
+    Finset.sum_congr rfl fun _ _ => by simp_rw [Finset.mul_sum]
+  rw [hL, Finset.sum_comm]
+  conv_lhs =>
+    arg 2
+    ext j
+    rw [Finset.sum_comm]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun _ _ => ?_
+  simp_rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
+
+/-- Expand the `BF-ROM` `saltedOWFInvExperiment` win probability as an average over
+`(pk, a, H, x)`. -/
+public theorem bfrom_owfInv_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype PK] [DecidableEq PK] [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (SaltedHybridDomain Salt PK X n) (BitString n) P)
+    (pkGen : ProbComp PK) (fwd : PK → X → X)
+    (inv : Salt × PK × X →
+      ProbOracleComp (fun _ : SaltedHybridDomain Salt PK X n => BitString n) X) :
+    (Game.succProbability (bfromGame O (saltedOWFInvExperiment pkGen fwd) inv) : ℝ) =
+      ∑ pk : PK, (ProbComp.eval pkGen pk).toReal * ((Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
+        ∑' H : SaltedHybridDomain Salt PK X n → BitString n, (O.toPMF H).toReal *
+          ((Fintype.card X : ℝ)⁻¹ * ∑ x : X,
+            Pr[(inv (a, pk, fwd pk x)).run (fun q => pure (H q)) >>=
+              fun x' => pure (decide (x' = x))])) := by
+  let _ : Fintype (SaltedHybridDomain Salt PK X n → BitString n) := Pi.instFintype
+  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  simp_rw [tsum_fintype, saltedOWFInvExperiment, run_bind, run_sample, run_pure,
+    ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
+  exact sum_reorder_avg (fun H => (O.toPMF H).toReal) (Fintype.card Salt : ℝ)⁻¹
+    (fun pk => (ProbComp.eval pkGen pk).toReal) _
+
+end InternalHelpers
+
+end Cslib.Crypto.AIROM
