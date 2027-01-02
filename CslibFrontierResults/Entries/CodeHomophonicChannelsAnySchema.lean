@@ -40,7 +40,11 @@ register_result "homophonic-channel-neg-omega-zeta" where
     Cslib.Language.FullChannel.outputs_toChannel_generated,
     Cslib.Language.FullChannel.mem_outputs_generated,
     Cslib.Language.AnySchema.isEncoding_neg_iff,
-    Cslib.Language.AnySchema.IsEncoding.bi_of_equiv
+    Cslib.Language.AnySchema.IsEncoding.bi_of_equiv,
+    Cslib.Language.AnySchema.isEncoding_bi_iff,
+    Cslib.Language.AnySchema.isEncoding_bi_nil,
+    Cslib.Language.FullChannel.bi_mem_outputs_generated_nil,
+    Cslib.Language.FullChannel.not_preservesFiniteness_generated
   ]
   review := .agentReviewed
   reviewNote := "Separate-context agent primary-source checks (Claude Code, within the authoring \
@@ -64,16 +68,20 @@ register_result "homophonic-channel-neg-omega-zeta" where
     4e6b032b22 and main at commit 2456f88b2a."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines f-encodings of all word schemata \
-    (Definition 5.1, the relation f ⊆ X × Y* given as a map into languages): a left-infinite \
-    schema is encoded by left-infinite concatenations ending at position 0, a bi-infinite schema \
-    by the bi-infinite concatenations [φ], up to shift (faithful for non-erasing f and g: for \
-    erasing ones the source's [φ] of a bi-infinite schema may be finite or one-sided, which the \
-    definition does not model; the Theorem 5.2 headlines assume f non-erasing and get g \
-    non-erasing from g ⊆ f or the η-code property, and the bridge corollaries stated for arbitrary \
-    g, f do not depend on that case within Definition 5.2, f ⊆ X × Y⁺). Defines the channel \
-    γ_{g,f} on all word schemata (Definition 5.2, g any map X → Y*, inputs and outputs taken at \
-    any time) and unique η-decodability for η = −ω and η = ζ (Definition 5.3; for η = ζ the \
-    decoded schema is unique up to shift, and for a map f it is IsUniquelyZetaDecodable). \
+    (Definition 5.1, the relation f ⊆ X × Y* given as a map into languages, possibly erasing): a \
+    left-infinite schema is encoded by left-infinite concatenations ending at position 0, a \
+    bi-infinite schema by the concatenations [φ] (AnySchema.flatten), up to shift, which are \
+    finite or one-sided when all factors, or all factors on one side, are empty \
+    (isEncoding_bi_nil); for non-erasing f they are the bi-infinite concatenations zetaFlatten φ \
+    (isEncoding_bi_iff). The Theorem 5.2 headlines assume f non-erasing and get g non-erasing \
+    from g ⊆ f or the η-code property; the bridge corollaries outputs_toChannel_generated and \
+    isZetaUniquelyDecodable_singleton_iff assume g non-erasing. Defines the channel γ_{g,f} on \
+    all word schemata (Definition 5.2, g any map X → Y*, so λ ∈ K is allowed, inputs and outputs \
+    taken at any time); if g(a) = λ and f relates a to a nonempty word w, the empty input has the \
+    bi-infinite output ⋯www⋯ (bi_mem_outputs_generated_nil), so P0 fails without g non-erasing \
+    (not_preservesFiniteness_generated). Defines unique η-decodability for η = −ω and η = ζ \
+    (Definition 5.3; for η = ζ the decoded schema is unique up to shift, and for a non-erasing map \
+    f it is IsUniquelyZetaDecodable). \
     Proposition 5.1 on all word schemata: γ_{g,f} is stationary and satisfies P3 (no hypotheses) \
     and P0 (g and f non-erasing). P1 and P2 are not in this entry: on finite and right-infinite \
     word schemata they are in the entry homophonic-channel-correcting, which is the restriction \
@@ -86,4 +94,5 @@ register_result "homophonic-channel-neg-omega-zeta" where
     to the case ω of homophonic-channel-correcting by reversal; the case ζ is proved directly. \
     Both proofs are original adaptations of the source's proof. Definition 4.1 (p. 531) is stated \
     for P-channels; (γ_{g,f}, ζ)-correcting follows Theorem 5.2 as printed, for a channel that \
-    need not be a P-channel (p. 542). Not formalized: the bounded index sets of Definition 5.3."
+    need not be a P-channel (p. 542). The bounded index sets of Definition 5.3 and Theorem 5.2 \
+    are in the entry homophonic-channel-bounded-index-sets."

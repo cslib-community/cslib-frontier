@@ -480,25 +480,15 @@ private theorem isEncoding_neg_iff_withFactors (hf : ∀ a, [] ∉ f a) {s : ωS
       equiv_iff_eq fun _ => by simp [reverse]] at hz
     exact ⟨_, hz.symm, (WordSchema.isEncoding_inf_iff hfr).mpr ⟨_, hw', rfl⟩⟩
 
-private theorem isEncoding_bi_iff_withFactors (hf : ∀ a, [] ∉ f a) {x : ℤ → α}
-    {z : AnySchema β} : IsEncoding f (bi x) z ↔ ∃ w : ℤ → List β,
+private theorem isEncoding_bi_iff_withFactors {x : ℤ → α} {z : AnySchema β} :
+    IsEncoding f (bi x) z ↔ ∃ w : ℤ → List β,
       (∀ i, (bi x).InDom 0 i → w i ∈ f ((bi x).get i)) ∧
         ((bi x).withFactors w).flatten.Equiv z := by
   constructor
-  · rintro ⟨y', rfl, φ, hφ, j, hj⟩
-    refine ⟨φ, fun i _ => by simpa [get, toInst] using hφ i, ?_⟩
-    change (bi φ).flatten.Equiv _
-    rw [flatten_bi fun i h0 => hf _ (h0 ▸ hφ i)]
-    exact ⟨j, hj⟩
+  · rintro ⟨φ, hφ, hE⟩
+    exact ⟨φ, fun i _ => by simpa [get, toInst] using hφ i, hE⟩
   · rintro ⟨w, hw, hz⟩
-    have hw' : ∀ i, w i ∈ f (x i) := fun i => by simpa [get, toInst] using hw i trivial
-    change (bi w).flatten.Equiv _ at hz
-    rw [flatten_bi fun i h0 => hf _ (h0 ▸ hw' i)] at hz
-    rcases z with _ | _ | y'
-    · exact absurd hz (by rintro ⟨⟩)
-    · exact absurd hz (by rintro ⟨⟩)
-    obtain ⟨j, hj⟩ := hz
-    exact ⟨y', rfl, w, hw', j, hj⟩
+    exact ⟨w, fun i => by simpa [get, toInst] using hw i trivial, hz⟩
 
 /-- For a non-erasing relation `f`, the `f`-encodings of `x` are the concatenations of the
 factorizations `w` with the index set of `x` and `w(i) ∈ f(x(i))`, up to equivalence. -/
@@ -507,7 +497,7 @@ theorem isEncoding_iff_withFactors (hf : ∀ a, [] ∉ f a) {x : AnySchema α} {
       (x.withFactors w).flatten.Equiv z := by
   rcases x with (l | s) | s | x
   exacts [isEncoding_fin_iff_withFactors, isEncoding_inf_iff_withFactors hf,
-    isEncoding_neg_iff_withFactors hf, isEncoding_bi_iff_withFactors hf]
+    isEncoding_neg_iff_withFactors hf, isEncoding_bi_iff_withFactors]
 
 /-- For a non-erasing relation `f`, the `f`-encodings of `x` are the word schemata in which words
 `w(i) ∈ f(x(i))`, `i ∈ I_x`, are placed. -/

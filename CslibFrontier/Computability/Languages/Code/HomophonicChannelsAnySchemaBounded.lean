@@ -108,7 +108,7 @@ private theorem kind_eq_of_isEncoding (hf : ∀ a, [] ∉ f a) {x : AnySchema α
     have := WordSchema.IsEncoding.isFin_iff (f := fun a => (f a).reverse)
       (fun a h0 => hf a h0) hz
     rcases z with _ | _ <;> simp_all [kind, WordSchema.IsFin, reverse]
-  · obtain ⟨y', rfl, -⟩ := h
+  · obtain ⟨y', rfl, -⟩ := (isEncoding_bi_iff hf).mp h
     rfl
 
 private theorem equiv_of_isEncoding_fin (h : IsUniquelyDecodable f) {l₁ l₂ : List α}
@@ -198,24 +198,25 @@ theorem isLeZetaUniquelyDecodable_iff :
 
 /-! ### Theorem 5.2 for the bounded index sets -/
 
-private theorem isCorrecting_toChannel_generated_iff {K : Set (List β)} :
+private theorem isCorrecting_toChannel_generated_iff (hg : ∀ a, g a ≠ []) {K : Set (List β)} :
     (generated g f).toChannel.IsCorrecting K ↔ (Channel.generated g f).IsCorrecting K := by
-  simp only [Channel.IsCorrecting, outputs_toChannel_generated]
+  simp only [Channel.IsCorrecting, outputs_toChannel_generated hg]
 
-private theorem isOmegaCorrecting_toChannel_generated_iff {K : Set (List β)} :
+private theorem isOmegaCorrecting_toChannel_generated_iff (hg : ∀ a, g a ≠ [])
+    {K : Set (List β)} :
     (generated g f).toChannel.IsOmegaCorrecting K ↔
       (Channel.generated g f).IsOmegaCorrecting K := by
-  simp only [Channel.IsOmegaCorrecting, outputs_toChannel_generated]
+  simp only [Channel.IsOmegaCorrecting, outputs_toChannel_generated hg]
 
 /-- The component `η = *` of the second statement of Theorem 5.2, for `γ_{g,f}` on all word
 schemata. -/
 private theorem isCorrecting_generated (hu : IsUniquelyDecodable f) (hg : ∀ a, g a ∈ f a) :
     (generated g f).PreservesFiniteness ∧ Function.Injective g ∧
       (generated g f).IsCorrecting (Set.range g) := by
-  have h₀ := preservesFiniteness_generated (fun a h0 => hu.nil_notMem a (h0 ▸ hg a))
-    hu.nil_notMem
+  have hg0 : ∀ a, g a ≠ [] := fun a h0 => hu.nil_notMem a (h0 ▸ hg a)
+  have h₀ := preservesFiniteness_generated hg0 hu.nil_notMem
   obtain ⟨hinj, hc⟩ := hu.isCorrecting_generated hg
-  exact ⟨h₀, hinj, (isCorrecting_iff h₀).mpr (isCorrecting_toChannel_generated_iff.mpr hc)⟩
+  exact ⟨h₀, hinj, (isCorrecting_iff h₀).mpr ((isCorrecting_toChannel_generated_iff hg0).mpr hc)⟩
 
 /-- A `(γ_{g,f}, *)`-correcting code `g(X)` for injective `g` makes `f` uniquely `*`-decodable
 and hence non-erasing, so `γ_{g,f}` satisfies `𝒫₀`. -/
@@ -223,7 +224,7 @@ private theorem isUniquelyDecodable_of_isCorrecting' (hg : Function.Injective g)
     (hg0 : ∀ a, g a ≠ []) (h : (generated g f).IsCorrecting (Set.range g)) :
     IsUniquelyDecodable f ∧ (generated g f).PreservesFiniteness := by
   have hu := isUniquelyDecodable_of_isCorrecting hg
-    (isCorrecting_toChannel_generated_iff.mp h.toChannel)
+    ((isCorrecting_toChannel_generated_iff hg0).mp h.toChannel)
   exact ⟨hu, preservesFiniteness_generated hg0 hu.nil_notMem⟩
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]**, second statement, for `η = ≤ω`: if `f` is
@@ -235,7 +236,7 @@ theorem IsLeOmegaUniquelyDecodable.isLeOmegaCorrecting_generated
   obtain ⟨hu, hω⟩ := isLeOmegaUniquelyDecodable_iff.mp h
   obtain ⟨h₀, hinj, hc⟩ := isCorrecting_generated hu hg
   refine ⟨hinj, (isLeOmegaCorrecting_iff h₀).mpr ⟨hc, (isOmegaCorrecting_iff h₀).mpr ?_⟩⟩
-  exact isOmegaCorrecting_toChannel_generated_iff.mpr
+  exact (isOmegaCorrecting_toChannel_generated_iff fun a h0 => hu.nil_notMem a (h0 ▸ hg a)).mpr
     (hω.isOmegaCorrecting_generated hu.nil_notMem hg).2
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]**, converse direction, for `η = ≤ω`. -/
@@ -245,7 +246,7 @@ theorem isLeOmegaUniquelyDecodable_of_isLeOmegaCorrecting (hg : Function.Injecti
     ⟨h.1.isUniquelyDecodable, fun u hu w hw => h.2 u (Set.image_mono Set.subset_union_left hu)
       w (Set.image_mono Set.subset_union_left hw)⟩
   refine isLeOmegaUniquelyDecodable_iff.mpr ⟨hu, isOmegaUniquelyDecodable_of_isOmegaCorrecting hg
-    (isOmegaCorrecting_toChannel_generated_iff.mp ?_)⟩
+    ((isOmegaCorrecting_toChannel_generated_iff fun a h0 => h.1.1 ⟨a, h0⟩).mp ?_)⟩
   exact (isOmegaCorrecting_iff h₀).mp ((isLeOmegaCorrecting_iff h₀).mp h).2
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]** for `η = ≤ω`: a relation `f` with nonempty
@@ -303,7 +304,7 @@ theorem IsLeZetaUniquelyDecodable.isLeZetaCorrecting_generated
   refine ⟨hinj, (isLeZetaCorrecting_iff h₀).mpr ⟨hc, (isOmegaCorrecting_iff h₀).mpr ?_,
     (hn.isNegOmegaCorrecting_generated hu.nil_notMem hg).2,
     (hz.isZetaCorrecting_generated hu.nil_notMem hg).2⟩⟩
-  exact isOmegaCorrecting_toChannel_generated_iff.mpr
+  exact (isOmegaCorrecting_toChannel_generated_iff fun a h0 => hu.nil_notMem a (h0 ▸ hg a)).mpr
     (hω.isOmegaCorrecting_generated hu.nil_notMem hg).2
 
 /-- **[JurgensenKonstantinidis1997, Theorem 5.2]**, converse direction, for `η = ≤ζ`. -/
@@ -315,7 +316,8 @@ theorem isLeZetaUniquelyDecodable_of_isLeZetaCorrecting (hg : Function.Injective
         (.inl (.inl (Set.image_mono Set.subset_union_left hw)))⟩
   obtain ⟨-, hω, hn, hz⟩ := (isLeZetaCorrecting_iff h₀).mp h
   refine isLeZetaUniquelyDecodable_iff.mpr ⟨hu, isOmegaUniquelyDecodable_of_isOmegaCorrecting hg
-    (isOmegaCorrecting_toChannel_generated_iff.mp ((isOmegaCorrecting_iff h₀).mp hω)),
+    ((isOmegaCorrecting_toChannel_generated_iff fun a h0 => h.1.isOmegaCode.1 ⟨a, h0⟩).mp
+      ((isOmegaCorrecting_iff h₀).mp hω)),
     isNegOmegaUniquelyDecodable_iff.mpr ?_, isZetaUniquelyDecodable_of_isZetaCorrecting hg hz⟩
   exact isOmegaUniquelyDecodable_of_isOmegaCorrecting (g := fun a => (g a).reverse)
     (fun a b hab => hg (List.reverse_injective hab)) (isNegOmegaCorrecting_generated_iff.mp hn)
