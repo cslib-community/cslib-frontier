@@ -17,7 +17,8 @@ public import Mathlib.Algebra.Module.Submodule.Basic
 
 A trustee's reply to a coordinate query must let the reader extract that coordinate of
 its additive piece for each minimal authorized coalition containing it. The dealer can
-correlate these splittings arbitrarily. We use only support privacy: if the record changes
+correlate these splittings arbitrarily. Scalars can belong to any finite ring.
+We use only support privacy: if the record changes
 by a vector that splits inside the local masks in every minimal coalition, every possible
 deal has a matching deal with unchanged projections. The masks are the kernels of the
 approved observations. This condition compares supports, without asserting equality of laws.
@@ -45,14 +46,17 @@ public section
 
 namespace Cslib.Crypto.Protocols.SecretSharing.AccessStructure
 
-variable {ι κ K : Type*} [Field K]
+variable {ι κ K : Type*}
 
 /-- One vector piece per coalition and participant. Nonmembers' entries are ignored. -/
 abbrev Pieces (ι κ K : Type*) := Finset ι → ι → κ → K
 
 /-- Each minimal authorized coalition's pieces sum coordinatewise to the record. -/
-@[expose] def Splits (P : AccessStructure ι) (x : κ → K) (z : Pieces ι κ K) : Prop :=
+@[expose] def Splits [AddCommMonoid K] (P : AccessStructure ι) (x : κ → K)
+    (z : Pieces ι κ K) : Prop :=
   ∀ A, P.IsMinimalAuthorized A → ∀ r, ∑ j ∈ A, z A j r = x r
+
+variable [Ring K]
 
 /-- A record shift invisible to each coalition separately can be realized simultaneously
 on a supported deal, preserving each trustee's observations modulo its mask. -/
@@ -121,27 +125,17 @@ private theorem splitShift (hA : P.IsMinimalAuthorized A) (hT : T ⊆ A) (hi : i
       ∀ j ∈ B, g j ∈ mask (K := K) A T slot (slot i) j := by
     by_cases h : B ⊆ A
     · refine ⟨f, fun hB => ?_⟩
-      have he : B = A := by
-        by_contra hne
-        exact hA.2 B (Finset.ssubset_iff_subset_ne.mpr ⟨h, hne⟩) hB.1
-      subst B
-      refine ⟨fun _ => rfl, fun j hj => ?_⟩
-      exact ⟨fun _ _ ht => ite_eq_right ht, fun hn => (hn hj).elim⟩
+      by_cases he : B = A
+      · subst B
+        exact ⟨fun _ => rfl, fun j hj => ⟨fun _ _ ht => ite_eq_right ht, fun hn => (hn hj).elim⟩⟩
+      exact (hA.2 B (Finset.ssubset_iff_subset_ne.mpr ⟨h, he⟩) hB.1).elim
     · obtain ⟨j, hj, hout⟩ := Finset.not_subset.mp h
-      refine ⟨fun l => if l = j then δ else 0, fun _ => ⟨?_, ?_⟩⟩
-      · intro t
-        rw [Finset.sum_eq_single_of_mem j hj]
-        · simp
-        · intro l _ hl
-          simp [hl]
-      · intro l _
-        change (if l = j then δ else 0) ∈ mask A T slot (slot i) l
-        by_cases hl : l = j
-        · subst l
-          rw [ite_eq_left (rfl : j = j)]
-          exact ⟨fun hin => (hout hin).elim, fun _ a ha => (hc i hi).trans (hc a ha).symm⟩
-        · rw [ite_eq_right hl]
-          exact Submodule.zero_mem _
+      refine ⟨fun l t => if l = j then δ t else 0, fun _ => ⟨fun t => by simp [hj], ?_⟩⟩
+      intro l _
+      by_cases hl : l = j
+      · subst l
+        exact ⟨fun hin => (hout hin).elim, fun _ a ha => by simp [hc i hi, hc a ha]⟩
+      · exact ⟨fun _ _ _ => ite_eq_right hl, fun _ _ _ => by simp [hl]⟩
   exact ⟨δ, fun B => (hex B).choose, fun B hB => ((hex B).choose_spec hB).1,
     fun B hB => ((hex B).choose_spec hB).2, hc⟩
 
@@ -151,7 +145,7 @@ private theorem isolateShift {B : Finset ι} {δ : κ → K} {v : ι → κ → 
     (hi : i ∈ T) (hiA : i ∈ A) (hs : Set.InjOn slot ↑T) (hiB : i ∈ B)
     (hv : ∀ j ∈ B, v j ∈ mask (K := K) A T slot (slot i) j)
     (hsum : ∀ t, ∑ j ∈ B, v j t = δ t) {c : K} (hc : ∀ l ∈ T, δ (slot l) = c)
-    (h : B = A ∨ ¬ T ⊆ B) :
+    (h : B ≠ A → ¬ T ⊆ B) :
     (B = A → v i (slot i) = c) ∧ (B ≠ A → v i (slot i) = 0) := by
   have hin (j : ι) (hj : j ∈ B) (hjA : j ∈ A) (l : ι) (hl : l ∈ T)
       (hne : j ≠ l) : v j (slot l) = 0 :=
@@ -164,7 +158,7 @@ private theorem isolateShift {B : Finset ι} {δ : κ → K} {v : ι → κ → 
       (fun j hj => hin j hj hj i hi)] at eq
     exact eq.trans (hc i hi)
   · intro hne
-    obtain ⟨l, hl, hlB⟩ := Finset.not_subset.mp (h.resolve_left hne)
+    obtain ⟨l, hl, hlB⟩ := Finset.not_subset.mp (h hne)
     have hdiff : ∑ j ∈ B, (v j (slot i) - v j (slot l)) = 0 := by
       rw [Finset.sum_sub_distrib, hsum, hsum, hc i hi, hc l hl, sub_self]
     have same (j : ι) (hj : j ∈ B) (hne' : j ≠ i) : v j (slot i) - v j (slot l) = 0 := by
@@ -183,48 +177,46 @@ private theorem prescribe (hvalid : ∀ x z, allowed x z → P.Splits x z)
     (hpriv : P.HasMaskedSupport allowed) (hne : ∃ x z, allowed x z)
     (r : κ) (goals : Finset (Finset ι)) (target : Finset ι → K)
     (hmin : ∀ B ∈ goals, P.IsMinimalAuthorized B)
-    (hslots : ∀ B ∈ goals, ∃ (T : Finset ι) (slot : ι → κ), T ⊆ B ∧ i ∈ T ∧
-      slot i = r ∧ Set.InjOn slot ↑T ∧ ∀ C ∈ goals, C ≠ B → ¬ T ⊆ C) :
+    (hslots : ∀ B ∈ goals, ∃ T : Finset ι, T ⊆ B ∧ i ∈ T ∧
+      Nonempty (T ↪ κ) ∧ ∀ C ∈ goals, C ≠ B → ¬ T ⊆ C) :
     ∃ x z, allowed x z ∧ ∀ B ∈ goals, z B i r = target B := by
   classical
-  induction goals using Finset.induction_on with
+  suffices ∀ s : Finset (Finset ι), s ⊆ goals →
+      ∃ x z, allowed x z ∧ ∀ B ∈ s, z B i r = target B from this goals Finset.Subset.rfl
+  intro s hsub
+  induction s using Finset.induction_on with
   | empty =>
     obtain ⟨x, z, h⟩ := hne
     exact ⟨x, z, h, by simp⟩
   | insert A s _ ih =>
-    obtain ⟨x, z, hz, hold⟩ := ih (fun B hb => hmin B (Finset.mem_insert_of_mem hb))
-      (by
-        intro B hb
-        obtain ⟨T, f, hT, hi, hr, hf, hall⟩ := hslots B (Finset.mem_insert_of_mem hb)
-        exact ⟨T, f, hT, hi, hr, hf, fun C hc => hall C (Finset.mem_insert_of_mem hc)⟩)
-    obtain ⟨T, f, hT, hi, hr, hf, hmiss⟩ := hslots A (Finset.mem_insert_self A s)
-    have hA := hmin A (Finset.mem_insert_self A s)
-    obtain ⟨δ, w, hw, hm, hc⟩ := splitShift hA hT hi hf (target A - z A i r)
+    obtain ⟨x, z, hz, hold⟩ := ih ((Finset.subset_insert A s).trans hsub)
+    have ha := hsub (Finset.mem_insert_self A s)
+    obtain ⟨T, hT, hi, ⟨e⟩, hmiss⟩ := hslots A ha
+    let g (j : ι) := if hj : j ∈ T then e ⟨j, hj⟩ else r
+    let f := Equiv.swap (g i) r ∘ g
+    have hr : f i = r := Equiv.swap_apply_left (g i) r
+    have hf : Set.InjOn f ↑T := by
+      intro a ha b hb he
+      have eq : g a = g b := (Equiv.swap (g i) r).injective he
+      simp only [g, dite_eq_left (show a ∈ T from ha), dite_eq_left (show b ∈ T from hb)] at eq
+      exact congrArg Subtype.val (e.injective eq)
+    obtain ⟨δ, w, hw, hm, hc⟩ := splitShift (hmin A ha) hT hi hf (target A - z A i r)
     obtain ⟨z', hz', hshift⟩ := hpriv x z hz (mask A T f (f i)) δ w hw hm
     refine ⟨x + δ, z', hz', ?_⟩
     intro B hb
-    have hB := hmin B hb
-    obtain ⟨_, _, hsub, hmem, _⟩ := hslots B hb
-    have hiB := hsub hmem
+    have hB := hmin B (hsub hb)
+    obtain ⟨_, hTB, hmem, _⟩ := hslots B (hsub hb)
     let v := fun j => z' B j - z B j
     have hsum (t : κ) : ∑ j ∈ B, v j t = δ t := by
       simp only [v, Pi.sub_apply, Finset.sum_sub_distrib, hvalid _ _ hz' B hB,
         hvalid _ _ hz B hB, Pi.add_apply, add_sub_cancel_left]
-    have h := isolateShift (A := A) (v := v) hi (hT hi) hf hiB (hshift B hB) hsum hc
-      (by
-        by_cases h : B = A
-        · exact Or.inl h
-        · exact Or.inr (hmiss B hb h))
+    have h := isolateShift (v := v) hi (hT hi) hf (hTB hmem) (hshift B hB) hsum hc
+      (hmiss B (hsub hb))
+    simp only [v, Pi.sub_apply, hr] at h
     by_cases he : B = A
-    · have eq := h.1 he
-      subst B
-      rw [hr] at eq
-      change z' A i r - z A i r = target A - z A i r at eq
-      exact sub_left_inj.mp eq
-    · have eq := h.2 he
-      rw [hr] at eq
-      change z' B i r - z B i r = 0 at eq
-      exact (sub_eq_zero.mp eq).trans (hold B ((Finset.mem_insert.mp hb).resolve_left he))
+    · subst B
+      exact sub_left_inj.mp (h.1 rfl)
+    · exact (sub_eq_zero.mp (h.2 he)).trans (hold B ((Finset.mem_insert.mp hb).resolve_left he))
 
 /-- Support lower bound for a trustee's coordinate reply under local additive extraction.
 For each selected minimal coalition, its active subset must contain the trustee, fit in
@@ -234,8 +226,8 @@ theorem pow_card_le_of_maskedSupport [Fintype K] {Reply : Type*} [Fintype Reply]
     (hvalid : ∀ x z, allowed x z → P.Splits x z) (hpriv : P.HasMaskedSupport allowed)
     (hne : ∃ x z, allowed x z) (r : κ) (goals : Finset (Finset ι))
     (hmin : ∀ B ∈ goals, P.IsMinimalAuthorized B)
-    (hslots : ∀ B ∈ goals, ∃ (T : Finset ι) (slot : ι → κ), T ⊆ B ∧ i ∈ T ∧
-      slot i = r ∧ Set.InjOn slot ↑T ∧ ∀ C ∈ goals, C ≠ B → ¬ T ⊆ C)
+    (hslots : ∀ B ∈ goals, ∃ T : Finset ι, T ⊆ B ∧ i ∈ T ∧
+      Nonempty (T ↪ κ) ∧ ∀ C ∈ goals, C ≠ B → ¬ T ⊆ C)
     (extract : Reply → goals → K)
     (hreply : ∀ x z, allowed x z → ∃ m, ∀ B : goals, extract m B = z B.val i r) :
     Fintype.card K ^ goals.card ≤ Fintype.card Reply := by
@@ -251,23 +243,6 @@ theorem pow_card_le_of_maskedSupport [Fintype K] {Reply : Type*} [Fintype Reply]
     simp [target]
   simpa only [Fintype.card_fun, Fintype.card_coe] using
     Fintype.card_le_of_surjective extract hsurj
-
-/-- Assign distinct coordinates to the active trustees with one prescribed assignment. -/
-private theorem existsSlot [Fintype κ] (r : κ) (ht : T.card ≤ Fintype.card κ) :
-    ∃ slot : ι → κ, slot i = r ∧ Set.InjOn slot ↑T := by
-  classical
-  have hle : Fintype.card T ≤ Fintype.card κ := by
-    rw [Fintype.card_coe]
-    exact ht
-  obtain ⟨e⟩ := Function.Embedding.nonempty_of_card_le hle
-  let f : ι → κ := fun j => if hj : j ∈ T then e ⟨j, hj⟩ else r
-  let p := Equiv.swap (f i) r
-  refine ⟨fun j => p (f j), Equiv.swap_apply_left (f i) r, ?_⟩
-  intro a ha b hb he
-  have h : f a = f b := p.injective he
-  have hab : e ⟨a, ha⟩ = e ⟨b, hb⟩ := by
-    simpa only [f, dite_eq_left (show a ∈ T from ha), dite_eq_left (show b ∈ T from hb)] using h
-  exact congrArg Subtype.val (e.injective hab)
 
 /-- In a threshold policy, every quorum extending a fixed core through the queried
 trustee contributes one scalar to the reply bound. Here `h` can be any positive
@@ -306,8 +281,8 @@ theorem threshold_pow_choose_le_of_maskedSupport [Fintype ι] [Fintype κ] [Fint
       refine (Finset.card_insert_le i (B \ S)).trans ?_
       rw [Finset.card_sdiff_of_subset hSB, hB, hs]
       omega
-    obtain ⟨f, hf, hinj⟩ := existsSlot (i := i) r hU
-    refine ⟨U, f, Finset.insert_subset (hSB hi) Finset.sdiff_subset, hiU, hf, hinj, ?_⟩
+    refine ⟨U, Finset.insert_subset (hSB hi) Finset.sdiff_subset, hiU,
+      Function.Embedding.nonempty_of_card_le (by rwa [Fintype.card_coe]), ?_⟩
     intro C hc hne' hsub
     obtain ⟨hC, hSC⟩ := spec C hc
     have hBC : B ⊆ C := by
@@ -341,11 +316,10 @@ private example [Fintype K] :
     intro C hC
     exact Nat.not_le.mpr ((Finset.card_lt_card hC).trans_eq (hs B hb).1)
   · intro B hb
-    refine ⟨B, id, Finset.Subset.rfl, (hs B hb).2, rfl, ?_, ?_⟩
-    · exact fun _ _ _ _ e => e
-    · intro C hc hne hsub
-      exact hne (Finset.eq_of_subset_of_card_le hsub
-        ((hs C hc).1.trans (hs B hb).1.symm).le).symm
+    refine ⟨B, Finset.Subset.rfl, (hs B hb).2, ⟨⟨Subtype.val, Subtype.val_injective⟩⟩, ?_⟩
+    intro C hc hne hsub
+    exact hne (Finset.eq_of_subset_of_card_le hsub
+      ((hs C hc).1.trans (hs B hb).1.symm).le).symm
   · exact fun _ z _ => ⟨fun B => z B.val 0 0, fun _ => rfl⟩
 
 end Cslib.Crypto.Protocols.SecretSharing.AccessStructure
