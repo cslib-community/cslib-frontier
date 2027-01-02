@@ -12,8 +12,9 @@ public import CslibFrontier.Algorithms.Lean.MaxCut.GoemansWilliamsonCurve
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.InformationConditioning
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.ThresholdRounding
 public import CslibFrontier.Algorithms.Optimization.SDP.GoemansWilliamsonBridge
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Probability.BoundedExpectation
 import CslibFrontier.Foundations.Probability.Gaussian.ThresholdCutRatio
-import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -32,22 +33,22 @@ unconditional `17 / 20 = 0.85` single-edge threshold-rounding ratio).
 
 ## Main definitions
 
-* `AlphaMaxCutInstance`, `MaxBisectionInstance`: weighted-edge (uniform-vertex) loopless undirected
+* `AlphaMaxCutInstance`, `BisectionInstance`: weighted-edge (uniform-vertex) loopless undirected
   graphs with positive total edge weight and target side cardinality `m ∈ {1, …, |V| - 1}` (resp.
-  `|V| = 2 m ≥ 2`).
-* `AlphaMaxCutInstance.alphaMaxCutOpt`, `MaxBisectionInstance.maxBisectionOpt`: optimal cut
+  `|V| = 2 m ≥ 2`, shared by Max-Bisection and Min-Bisection).
+* `AlphaMaxCutInstance.alphaMaxCutOpt`, `BisectionInstance.maxBisectionOpt`: optimal cut
   fractions, bridged to `CardinalityGCSP.balancedOpt`, `maxCutGCSP`, and `MaxCut.cutFraction`.
 * `exactCardCutRounds`, `approxBalanceCutRounds`: explicit `O(poly(1 / δ))` Lasserre round bounds.
 
 ## Main results
 
-* `AlphaMaxCutInstance.exists_cutFrac_ge_avg`, `MaxBisectionInstance.half_lt_maxBisectionOpt`:
+* `AlphaMaxCutInstance.exists_cutFrac_ge_avg`, `BisectionInstance.half_lt_maxBisectionOpt`:
   exact loopless averaging lower bounds (`2 m (N - m) / (N (N - 1))` and `n / (2 n - 1) > 1 / 2`).
-* `MaxBisectionInstance.maxBisection_round_seventeen_twentieths`,
-  `MaxBisectionInstance.maxBisection_lasserreOpt_ratio` (**RT12 Theorem 1.1, Part 1**): exact
+* `BisectionInstance.maxBisection_round_seventeen_twentieths`,
+  `BisectionInstance.maxBisection_lasserreOpt_ratio` (**RT12 Theorem 1.1, Part 1**): exact
   bisection achieving `(17 / 20 - δ) * lasserreOpt r` and `(17 / 20 - δ) * maxBisectionOpt`.
-* `MaxBisectionInstance.maxBisection_near_bipartite_of_sol`,
-  `MaxBisectionInstance.maxBisection_near_bipartite_of_lasserreOpt` (**RT12 Theorem 1.1, Part 2**):
+* `BisectionInstance.maxBisection_near_bipartite_of_sol`,
+  `BisectionInstance.maxBisection_near_bipartite_of_lasserreOpt` (**RT12 Theorem 1.1, Part 2**):
   given value `≥ 1 - ε`, yields an exact bisection achieving `1 - (√2 + 1) * √ε - δ`.
 * `AlphaMaxCutInstance.alphaMaxCut_round_seventeen_twentieths`,
   `AlphaMaxCutInstance.alphaMaxCut_lasserreOpt_ratio`,
@@ -62,16 +63,16 @@ noncomputable distributional/existential or integrality-gap rounding guarantees 
 `O(poly(1 / δ))` round bounds. Polynomial-time SDP solving and algorithmic Gaussian sampling are
 left open. The `17 / 20 = 0.85` Max-Bisection approximation ratio matches Raghavendra--Tan (SODA
 2012, Theorem 1.1; later improved to `0.8776` by Austrin, Benabbas, and Georgiou, SODA 2013).
-`MaxBisectionInstance` and `AlphaMaxCutInstance` theorems guarantee exact uniform-vertex
+`BisectionInstance` and `AlphaMaxCutInstance` theorems guarantee exact uniform-vertex
 cardinality (`S.card = targetCard`), whereas `weightedBalance_maxCut_round_seventeen_twentieths`
 targets `η`-approximate weighted-vertex balance (`CardinalitySpec.IsEpsBalanced η`).
 
 ## Attribution
 
-Clean-room formalization building read-only on merged Apache-2.0 `CslibFrontier` modules by Samuel
-Schlesinger (`Lasserre`, `InformationConditioning`, `ThresholdRounding`, `ThresholdCutRatio`,
-`BasicCSP`, `GoemansWilliamsonBridge`, `WeightedCut`), Renfei Zhou (`WeightedCut`), and Edward
-Lockhart (`GoemansWilliamsonCurve`).
+Clean-room formalization building on Apache-2.0 `CslibFrontier` modules by Christian Reitwiessner
+(`Sqrt`), Samuel Schlesinger (`Sqrt`, `BoundedExpectation`, `Lasserre`, `InformationConditioning`,
+`ThresholdRounding`, `ThresholdCutRatio`, `BasicCSP`, `GoemansWilliamsonBridge`, `WeightedCut`),
+Renfei Zhou (`WeightedCut`), and Edward Lockhart (`GoemansWilliamsonCurve`).
 
 ## References
 
@@ -322,23 +323,24 @@ theorem exists_lasserreSolution_near_opt [DecidableEq V] (G : AlphaMaxCutInstanc
   exact ⟨n, sol, hcard, by rwa [← CardinalityGCSP.lasserreOpt_def] at hv⟩
 end AlphaMaxCutInstance
 
-/-- Max-Bisection instance: `AlphaMaxCutInstance` with even vertex count `|V| = 2 * targetCard`
-[RaghavendraTan2012, Theorem 1.1, p. 3; Definition 3.4, p. 7]. -/
-structure MaxBisectionInstance (V : Type*) [Fintype V] extends AlphaMaxCutInstance V where
+/-- Bisection instance (shared by Max-Bisection and Min-Bisection): `AlphaMaxCutInstance` with
+even vertex count `|V| = 2 * targetCard`
+[RaghavendraTan2012, Theorems 1.1 & 1.2, pp. 3--4; Definition 3.4, p. 7]. -/
+structure BisectionInstance (V : Type*) [Fintype V] extends AlphaMaxCutInstance V where
   /-- Even vertex count `|V| = 2 * targetCard`. -/
   card_eq_two_mul : Fintype.card V = 2 * targetCard
 
-namespace MaxBisectionInstance
+namespace BisectionInstance
 variable {V : Type*} [Fintype V]
-private theorem targetCard_div_card (G : MaxBisectionInstance V) :
+private theorem targetCard_div_card (G : BisectionInstance V) :
     (G.targetCard : ℝ) / Fintype.card V = 1 / 2 := by
   rw [G.card_eq_two_mul, Nat.cast_mul, Nat.cast_ofNat]
   field_simp [Nat.cast_ne_zero.mpr G.targetCard_pos.ne']
-@[simp, scoped grind =] theorem balanceParam_eq_half (G : MaxBisectionInstance V) :
+@[simp, scoped grind =] theorem balanceParam_eq_half (G : BisectionInstance V) :
     G.toAlphaMaxCutInstance.balanceParam = 1 / 2 := by
   rw [AlphaMaxCutInstance.balanceParam_def, G.targetCard_div_card]
   norm_num
-@[simp, scoped grind =] theorem cardSpec_eq_bisection (G : MaxBisectionInstance V) :
+@[simp, scoped grind =] theorem cardSpec_eq_bisection (G : BisectionInstance V) :
     letI : Nonempty V := G.toAlphaMaxCutInstance.nonempty
     G.toAlphaMaxCutInstance.cardSpec = CardinalitySpec.bisection := by
   have : Nonempty V := G.toAlphaMaxCutInstance.nonempty
@@ -349,12 +351,12 @@ private theorem targetCard_div_card (G : MaxBisectionInstance V) :
       norm_num
     · simp [G.targetCard_div_card]
 /-- Optimal Max-Bisection cut fraction over all exact bisections `|S| = |V| / 2`. -/
-noncomputable def maxBisectionOpt [DecidableEq V] (G : MaxBisectionInstance V) : ℝ :=
+noncomputable def maxBisectionOpt [DecidableEq V] (G : BisectionInstance V) : ℝ :=
   sSup (cutFrac G.weight '' {S : Finset V | S.card = G.targetCard})
 @[simp, scoped grind =] theorem maxBisectionOpt_eq_alphaMaxCutOpt [DecidableEq V]
-    (G : MaxBisectionInstance V) : G.maxBisectionOpt = G.toAlphaMaxCutInstance.alphaMaxCutOpt := by
+    (G : BisectionInstance V) : G.maxBisectionOpt = G.toAlphaMaxCutInstance.alphaMaxCutOpt := by
   rw [maxBisectionOpt, AlphaMaxCutInstance.alphaMaxCutOpt]
-end MaxBisectionInstance
+end BisectionInstance
 
 /-! ### Exact loopless averaging lower bounds (`alphaMaxCutOpt` and `maxBisectionOpt > 1 / 2`) -/
 
@@ -456,8 +458,8 @@ theorem AlphaMaxCutInstance.balanceParam_le_alphaMaxCutOpt {V : Type*} [Fintype 
   nlinarith [G.balanceParam_pos, G.balanceParam_le_half, hprod, h2]
 
 /-- Exact loopless bisection lower bound: `maxBisectionOpt ≥ n / (2 n - 1)`. -/
-theorem MaxBisectionInstance.avg_le_maxBisectionOpt {V : Type*} [Fintype V] [DecidableEq V]
-    (G : MaxBisectionInstance V) :
+theorem BisectionInstance.avg_le_maxBisectionOpt {V : Type*} [Fintype V] [DecidableEq V]
+    (G : BisectionInstance V) :
     (G.targetCard : ℝ) / (2 * G.targetCard - 1) ≤ G.maxBisectionOpt := by
   obtain ⟨S, hS, havg⟩ := G.toAlphaMaxCutInstance.exists_cutFrac_ge_avg
   have hm : (G.targetCard : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr G.targetCard_pos.ne'
@@ -472,9 +474,9 @@ theorem MaxBisectionInstance.avg_le_maxBisectionOpt {V : Type*} [Fintype V] [Dec
     ring
   exact heq ▸ havg.trans (G.toAlphaMaxCutInstance.cutFrac_le_alphaMaxCutOpt hS)
 
-/-- Every loopless Max-Bisection instance satisfies `1 / 2 < maxBisectionOpt`. -/
-theorem MaxBisectionInstance.half_lt_maxBisectionOpt {V : Type*} [Fintype V] [DecidableEq V]
-    (G : MaxBisectionInstance V) : (1 / 2 : ℝ) < G.maxBisectionOpt := by
+/-- Every loopless bisection instance satisfies `1 / 2 < maxBisectionOpt`. -/
+theorem BisectionInstance.half_lt_maxBisectionOpt {V : Type*} [Fintype V] [DecidableEq V]
+    (G : BisectionInstance V) : (1 / 2 : ℝ) < G.maxBisectionOpt := by
   have hm : (1 : ℝ) ≤ G.targetCard := Nat.one_le_cast.mpr G.targetCard_pos
   have hstrict : (1 / 2 : ℝ) < (G.targetCard : ℝ) / (2 * G.targetCard - 1) := by
     rw [div_lt_div_iff₀ (by norm_num) (by linarith)]
@@ -486,24 +488,6 @@ end AveragingLowerBound
 /-! ### Reusable Lasserre-to-Algorithm-5.3 rounding and concentration bridges -/
 
 section LasserreAlgorithm53Bridge
-
-/-- Jensen's inequality for `Real.sqrt` over any finite probability weighting. -/
-theorem sum_mul_sqrt_le_sqrt_sum {ι : Type*} [Fintype ι] {w f : ι → ℝ} (hw0 : ∀ i, 0 ≤ w i)
-    (hw1 : ∑ i, w i = 1) (hf0 : ∀ i, 0 ≤ f i) :
-    ∑ i, w i * √(f i) ≤ √(∑ i, w i * f i) := by
-  have hj := (Real.concaveOn_rpow (p := (1 : ℝ) / 2) (by norm_num) (by norm_num)).le_map_sum
-    (t := Finset.univ) (w := w) (p := f) (fun i _ => hw0 i) hw1 (fun i _ => hf0 i)
-  simpa only [smul_eq_mul, ← Real.sqrt_eq_rpow] using hj
-
-/-- Subadditivity `√(a + b) ≤ √a + √b` for all reals `a, b`. -/
-theorem sqrt_add_le_add_sqrt (a b : ℝ) : √(a + b) ≤ √a + √b := by
-  rcases le_or_gt 0 a with ha | ha <;> rcases le_or_gt 0 b with hb | hb
-  · exact Real.sqrt_le_iff.mpr ⟨by positivity, by
-      nlinarith [Real.sq_sqrt ha, Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]⟩
-  · exact (Real.sqrt_le_sqrt (by linarith : a + b ≤ a)).trans (by linarith [Real.sqrt_nonneg b])
-  · exact (Real.sqrt_le_sqrt (by linarith : a + b ≤ b)).trans (by linarith [Real.sqrt_nonneg a])
-  · rw [Real.sqrt_eq_zero_of_nonpos (by linarith)]
-    positivity
 
 variable {V E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
@@ -639,7 +623,7 @@ section MeasurableGaussian
 variable [MeasurableSpace E] [BorelSpace E]
 
 /-- Measurability of `g ↦ cutFrac w (Finset.univ.filter (thresholdRound I v g · = true))`. -/
-theorem measurable_cutFrac_thresholdRound [Fintype V] [DecidableEq V]
+@[fun_prop] theorem measurable_cutFrac_thresholdRound [Fintype V] [DecidableEq V]
     (w : V → V → ℝ) (I : E) (v : V → E) :
     Measurable fun g : E =>
       cutFrac w (Finset.univ.filter fun i => thresholdRound I v g i = true) :=
@@ -647,7 +631,7 @@ theorem measurable_cutFrac_thresholdRound [Fintype V] [DecidableEq V]
     cutFrac w (Finset.univ.filter fun i => σ i = true))).comp (measurable_thresholdRound I v)
 
 /-- Measurability of `weightedBalance W I v`. -/
-theorem measurable_weightedBalance [Fintype V] (W : V → ℝ) (I : E) (v : V → E) :
+@[fun_prop] theorem measurable_weightedBalance [Fintype V] (W : V → ℝ) (I : E) (v : V → E) :
     Measurable (weightedBalance W I v) := by
   have heq : weightedBalance W I v =
       fun g => ∑ i : V, W i * boolSign (thresholdRoundVec I (v i) g) := by
@@ -815,10 +799,11 @@ theorem LasserreSolution.variance_weightedBalance_le_of_isAlphaIndependent [Fint
   have hWprod : ∑ p : V × V, W p.1 * W p.2 = 1 := by
     rw [Fintype.sum_prod_type]
     simp_rw [← Finset.mul_sum, hW1, mul_one, hW1]
-  have hjensen := sum_mul_sqrt_le_sqrt_sum (w := fun p : V × V => W p.1 * W p.2)
+  have hjensen := Cslib.ForMathlib.Finset.sum_mul_sqrt_le_sqrt_sum Finset.univ
+    (w := fun p : V × V => W p.1 * W p.2)
     (f := fun p : V × V => 2 * sol.pairMutualInfo h2 p.1 p.2)
-    (fun p => mul_nonneg (hW0 p.1) (hW0 p.2)) hWprod
-    (fun p => mul_nonneg zero_le_two (sol.pairMutualInfo_nonneg h2 p.1 p.2))
+    (fun p _ => mul_nonneg (hW0 p.1) (hW0 p.2)) hWprod.le
+    (fun p _ => mul_nonneg zero_le_two (sol.pairMutualInfo_nonneg h2 p.1 p.2))
   have hsum : ∑ p : V × V, W p.1 * W p.2 * (2 * sol.pairMutualInfo h2 p.1 p.2) ≤ 2 * α := by
     rw [Fintype.sum_prod_type]
     have heq : ∑ i : V, ∑ j : V, W i * W j * (2 * sol.pairMutualInfo h2 i j) =
@@ -966,21 +951,6 @@ theorem AlphaMaxCutInstance.exists_rebalanced_max_of_alphaIndependent [Fintype V
 
 end MeasurableGaussian
 
-/-- Transfer an `r`-round `LasserreSolution` into finite-dimensional Euclidean space preserving
-`SatisfiesCardinality` and `obj`. -/
-theorem LasserreSolution.exists_euclidean_preserving [Fintype V] [DecidableEq V] {D : Type*}
-    [Fintype D] {r k : ℕ} (sol : LasserreSolution V D r E) (hk : k ≤ r)
-    (spec : CardinalitySpec V D) (hcard : sol.SatisfiesCardinality spec)
-    (I : WeightedGCSP V D k) :
-    ∃ (n : ℕ) (solE : LasserreSolution V D r (EuclideanSpace ℝ (Fin n))),
-      solE.SatisfiesCardinality spec ∧ solE.obj I hk = sol.obj I hk := by
-  classical
-  obtain ⟨n, solE, hdist⟩ := sol.exists_euclidean_same_localDist
-  refine ⟨n, solE, (solE.satisfiesCardinality_iff spec).mpr fun S hS β a => ?_, ?_⟩
-  · simpa only [jointAssignProb_def, LasserreSolution.assignProb_def, hdist] using
-      (sol.satisfiesCardinality_iff spec).mp hcard S hS β a
-  · simp only [LasserreSolution.obj_def, LasserreSolution.constraintDist_def, hdist]
-
 /-- Finite-dimensional Euclidean transfer + RT12 Theorem 4.6 conditioning (maximization) for any
 Boolean `r`-round Lasserre solution (`r ≥ 2 + ⌈2 / α²⌉ + 1`). -/
 theorem LasserreSolution.exists_euclidean_conditioned_max [Fintype V] [DecidableEq V] {r : ℕ}
@@ -1016,62 +986,6 @@ theorem LasserreSolution.exists_euclidean_conditioned_max [Fintype V] [Decidable
     · rw [LasserreSolution.restrict_obj, hobjE]
       linarith
 
-/-- Bounded probabilistic-method extraction (maximization): for measurable `f : Ω → [0, 1]` and
-measurable `A` with `μ.real Aᶜ < 1`, some `ω ∈ A` achieves `E[f] - μ.real Aᶜ ≤ f ω`. -/
-theorem exists_mem_good_score_ge {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    [IsProbabilityMeasure μ] {f : Ω → ℝ} (hf : Measurable f)
-    (h0 : ∀ ω, 0 ≤ f ω) (h1 : ∀ ω, f ω ≤ 1) {A : Set Ω} (hA : MeasurableSet A)
-    (hfail : μ.real Aᶜ < 1) :
-    ∃ ω ∈ A, (∫ ω', f ω' ∂μ) - μ.real Aᶜ ≤ f ω := by
-  set c := (∫ ω', f ω' ∂μ) - μ.real Aᶜ
-  by_contra h
-  push Not at h
-  have hμA_eq : μ.real Aᶜ = 1 - μ.real A := probReal_compl_eq_one_sub hA
-  have hμA : 0 < μ.real A := by linarith
-  have hμA_pos : 0 < μ A := pos_iff_ne_zero.mpr fun h0' => by
-    simp [Measure.real, h0'] at hμA
-  have hAne : A.Nonempty := by
-    by_contra hne
-    rw [Set.not_nonempty_iff_eq_empty] at hne
-    simp [hne] at hμA
-  obtain ⟨ω₁, hω₁⟩ := hAne
-  have hc0 : 0 < c := (h0 ω₁).trans_lt (h ω₁ hω₁)
-  have hint : Integrable f μ :=
-    Integrable.of_bound hf.aestronglyMeasurable 1 (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (h0 ω)]
-      exact h1 ω)
-  have hpos : 0 < ∫ ω in A, (c - f ω) ∂μ := by
-    rw [setIntegral_pos_iff_support_of_nonneg_ae
-      (ae_restrict_of_forall_mem hA fun ω hω => (sub_pos.mpr (h ω hω)).le)
-      ((integrable_const c).sub hint).integrableOn]
-    rwa [Set.inter_eq_right.mpr fun ω hω => (sub_pos.mpr (h ω hω)).ne']
-  rw [integral_sub (integrable_const c).integrableOn hint.integrableOn,
-    setIntegral_const, smul_eq_mul] at hpos
-  have hcompl : ∫ ω in Aᶜ, f ω ∂μ ≤ μ.real Aᶜ := by
-    have hle := setIntegral_mono (s := Aᶜ) hint.integrableOn
-      (integrable_const (1 : ℝ)).integrableOn h1
-    rwa [setIntegral_const, smul_eq_mul, mul_one] at hle
-  have hsplit := integral_add_compl hA hint
-  nlinarith [measureReal_nonneg (μ := μ) (s := Aᶜ)]
-
-/-- Bounded probabilistic-method extraction (minimization): for measurable `f : Ω → [0, 1]` and
-measurable `A` with `μ.real Aᶜ < 1`, some `ω ∈ A` achieves `f ω ≤ E[f] + μ.real Aᶜ`. -/
-theorem exists_mem_good_score_le {Ω : Type*} [MeasurableSpace Ω] {μ : Measure Ω}
-    [IsProbabilityMeasure μ] {f : Ω → ℝ} (hf : Measurable f)
-    (h0 : ∀ ω, 0 ≤ f ω) (h1 : ∀ ω, f ω ≤ 1) {A : Set Ω} (hA : MeasurableSet A)
-    (hfail : μ.real Aᶜ < 1) :
-    ∃ ω ∈ A, f ω ≤ (∫ ω', f ω' ∂μ) + μ.real Aᶜ := by
-  have hint : Integrable f μ :=
-    Integrable.of_bound hf.aestronglyMeasurable 1 (ae_of_all _ fun ω => by
-      rw [Real.norm_eq_abs, abs_of_nonneg (h0 ω)]
-      exact h1 ω)
-  obtain ⟨ω, hω, hge⟩ := exists_mem_good_score_ge (f := fun ω => 1 - f ω)
-    (measurable_const.sub hf) (fun ω => sub_nonneg.mpr (h1 ω)) (fun ω => by linarith [h0 ω])
-    hA hfail
-  rw [integral_sub (integrable_const (1 : ℝ)) hint, integral_const, probReal_univ, smul_eq_mul,
-    one_mul] at hge
-  exact ⟨ω, hω, by linarith⟩
-
 /-- Simultaneous `η`-balanced max and min cut extraction under Algorithm 5.3 on an
 `α`-independent `2`-round Lasserre solution whenever `√(2 α) ≤ t * η²` and `t < 1`. -/
 theorem LasserreSolution.exists_epsBalanced_thresholdRound_cutFrac [Fintype V] [DecidableEq V]
@@ -1099,8 +1013,10 @@ theorem LasserreSolution.exists_epsBalanced_thresholdRound_cutFrac [Fintype V] [
   have hf : Measurable f := measurable_cutFrac_thresholdRound w _ _
   have h0 : ∀ g, 0 ≤ f g := fun g => cutFrac_nonneg hnn _
   have h1 : ∀ g, f g ≤ 1 := fun g => cutFrac_le_one hnn hsym _
-  obtain ⟨g₁, hg₁A, hg₁⟩ := exists_mem_good_score_ge hf h0 h1 hAms (hfail.trans_lt ht1)
-  obtain ⟨g₂, hg₂A, hg₂⟩ := exists_mem_good_score_le hf h0 h1 hAms (hfail.trans_lt ht1)
+  obtain ⟨g₁, hg₁A, hg₁⟩ := exists_mem_ge_integral_sub_mul_measureReal_compl
+    hf.aestronglyMeasurable h0 h1 hAms (hfail.trans_lt ht1)
+  obtain ⟨g₂, hg₂A, hg₂⟩ := exists_mem_le_integral_add_mul_measureReal_compl
+    hf.aestronglyMeasurable h0 h1 hAms (hfail.trans_lt ht1)
   exact ⟨⟨R g₁, hg₁A, by linarith⟩, ⟨R g₂, hg₂A, by linarith⟩⟩
 
 end LasserreAlgorithm53Bridge
@@ -1230,8 +1146,9 @@ theorem AlphaMaxCutInstance.one_sub_integral_cutFrac_le_sqrt [FiniteDimensional 
         = G.normEdgeWeight e * ((√2 + 1) * √(1 - s'.pairCutProb h2 e.1 e.2)) by ring]
     exact mul_le_mul_of_nonneg_left
       (s'.one_sub_prob_thresholdRound_le_sqrt h2 e.1 e.2) (G.normEdgeWeight_nonneg e)
-  have hjensen := sum_mul_sqrt_le_sqrt_sum G.normEdgeWeight_nonneg G.sum_normEdgeWeight
-    (f := fun e : V × V => 1 - s'.pairCutProb h2 e.1 e.2) (fun e => by
+  have hjensen := Cslib.ForMathlib.Finset.sum_mul_sqrt_le_sqrt_sum Finset.univ
+    (fun e _ => G.normEdgeWeight_nonneg e) G.sum_normEdgeWeight.le
+    (f := fun e : V × V => 1 - s'.pairCutProb h2 e.1 e.2) (fun e _ => by
       have hsum := s'.sum_pairProb_right h2 e.1 e.2 true
       have hsum' := s'.sum_pairProb_right h2 e.1 e.2 false
       have h1 := s'.sum_varProb_eq_one (by omega) e.1
@@ -1266,7 +1183,8 @@ theorem AlphaMaxCutInstance.alphaMaxCut_near_bipartite_of_sol (G : AlphaMaxCutIn
   have huncut := G.one_sub_integral_cutFrac_le_sqrt s' le_rfl
   have hsq_sub : √(1 - s'.obj G.toCardinalityGCSP.gcsp le_rfl) ≤
       √ε + √(min 1 ((G.balanceParam * δ / 6) ^ 4)) :=
-    (Real.sqrt_le_sqrt (by linarith [hval, hobj'])).trans (sqrt_add_le_add_sqrt ε _)
+    (Real.sqrt_le_sqrt (by linarith [hval, hobj'])).trans
+      (Cslib.ForMathlib.Real.sqrt_add_le ε _)
   have hC : √2 + 1 ≤ 3 := by
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   exact ⟨S, hScard, by
@@ -1276,7 +1194,7 @@ theorem AlphaMaxCutInstance.alphaMaxCut_near_bipartite_of_sol (G : AlphaMaxCutIn
 /-- **RT12 Theorem 1.1, Part 1** (supplied `r`-round `sol`, [RaghavendraTan2012, pp. 3, 14]).
 Noncomputable existential rounding guarantee; polynomial-time SDP solving and algorithmic Gaussian
 sampling are left open. -/
-theorem MaxBisectionInstance.maxBisection_round_seventeen_twentieths (G : MaxBisectionInstance V)
+theorem BisectionInstance.maxBisection_round_seventeen_twentieths (G : BisectionInstance V)
     {δ : ℝ} (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) δ ≤ r)
     (sol : LasserreSolution V Bool r E)
     (hcard : letI : Nonempty V := G.toAlphaMaxCutInstance.nonempty;
@@ -1292,7 +1210,7 @@ theorem MaxBisectionInstance.maxBisection_round_seventeen_twentieths (G : MaxBis
 /-- **RT12 Theorem 1.1, Part 1** (`0.85 - δ` ratio, [RaghavendraTan2012, pp. 3, 14]).
 Noncomputable existential/integrality-gap rounding guarantee; polynomial-time SDP solving and
 algorithmic Gaussian sampling are left open. -/
-theorem MaxBisectionInstance.maxBisection_lasserreOpt_ratio (G : MaxBisectionInstance V) {δ : ℝ}
+theorem BisectionInstance.maxBisection_lasserreOpt_ratio (G : BisectionInstance V) {δ : ℝ}
     (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) (δ / 4) ≤ r) :
     ∃ S : Finset V, S.card = G.targetCard ∧
       (17 / 20 - δ) * G.toCardinalityGCSP.lasserreOpt r
@@ -1307,7 +1225,7 @@ theorem MaxBisectionInstance.maxBisection_lasserreOpt_ratio (G : MaxBisectionIns
 /-- **RT12 Theorem 1.1, Part 2** (supplied `r`-round `sol`, [RaghavendraTan2012, pp. 3, 14]).
 Noncomputable existential rounding guarantee; polynomial-time SDP solving and algorithmic Gaussian
 sampling are left open. -/
-theorem MaxBisectionInstance.maxBisection_near_bipartite_of_sol (G : MaxBisectionInstance V)
+theorem BisectionInstance.maxBisection_near_bipartite_of_sol (G : BisectionInstance V)
     {ε δ : ℝ} (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) δ ≤ r)
     (sol : LasserreSolution V Bool r E)
     (hcard : letI : Nonempty V := G.toAlphaMaxCutInstance.nonempty;
@@ -1321,7 +1239,7 @@ theorem MaxBisectionInstance.maxBisection_near_bipartite_of_sol (G : MaxBisectio
 /-- **RT12 Theorem 1.1, Part 2** (`lasserreOpt` form, [RaghavendraTan2012, pp. 3, 14]).
 Noncomputable existential/integrality-gap rounding guarantee; polynomial-time SDP solving and
 algorithmic Gaussian sampling are left open. -/
-theorem MaxBisectionInstance.maxBisection_near_bipartite_of_lasserreOpt (G : MaxBisectionInstance V)
+theorem BisectionInstance.maxBisection_near_bipartite_of_lasserreOpt (G : BisectionInstance V)
     {ε δ : ℝ} (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) (δ / 2) ≤ r)
     (hval : 1 - ε ≤ G.toCardinalityGCSP.lasserreOpt r
       ((two_le_exactCardCutRounds _ _).trans hr)) :
@@ -1335,7 +1253,8 @@ theorem MaxBisectionInstance.maxBisection_near_bipartite_of_lasserreOpt (G : Max
   obtain ⟨S, hScard, hS⟩ := G.maxBisection_near_bipartite_of_sol (ε := ε + η) (δ := δ / 2)
     (by positivity) hr sol hcard' (by linarith)
   have hsq : √(ε + η) ≤ √ε + δ / 6 :=
-    (sqrt_add_le_add_sqrt ε η).trans (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
+    (Cslib.ForMathlib.Real.sqrt_add_le ε η).trans
+      (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
   have hC : √2 + 1 ≤ 3 := by
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   exact ⟨S, hScard, by nlinarith [hS, hsq, hC, Real.sqrt_nonneg 2]⟩
@@ -1377,13 +1296,13 @@ theorem weightedBalance_maxCut_round_seventeen_twentieths {w : V → V → ℝ}
 
 end Theorem11
 
-/-! ### Non-vacuous concrete witness (`K₂` Max-Bisection instance) -/
+/-! ### Non-vacuous concrete witness (`K₂` bisection instance) -/
 
-private example : ∃ G : MaxBisectionInstance (Fin 2),
+private example : ∃ G : BisectionInstance (Fin 2),
     (1 / 2 : ℝ) < G.maxBisectionOpt ∧
     ∃ S : Finset (Fin 2), S.card = 1 ∧
       (17 / 20 - 1 / 10 : ℝ) * G.maxBisectionOpt ≤ cutFrac G.weight S := by
-  let k2MaxBisection : MaxBisectionInstance (Fin 2) :=
+  let k2Bisection : BisectionInstance (Fin 2) :=
     { weight u v := if u ≠ v then 1 else 0
       targetCard := 1
       weight_nonneg u v := by split_ifs <;> norm_num
@@ -1395,9 +1314,9 @@ private example : ∃ G : MaxBisectionInstance (Fin 2),
       targetCard_pos := by norm_num
       targetCard_lt_card := by decide
       card_eq_two_mul := by decide }
-  refine ⟨k2MaxBisection, k2MaxBisection.half_lt_maxBisectionOpt, ?_⟩
+  refine ⟨k2Bisection, k2Bisection.half_lt_maxBisectionOpt, ?_⟩
   obtain ⟨S, hcard, _, hopt⟩ :=
-    k2MaxBisection.maxBisection_lasserreOpt_ratio (δ := 1 / 10) (by norm_num) le_rfl
+    k2Bisection.maxBisection_lasserreOpt_ratio (δ := 1 / 10) (by norm_num) le_rfl
   exact ⟨S, hcard, hopt⟩
 
 end Cslib.Algorithms.Optimization.SDP.Cardinality

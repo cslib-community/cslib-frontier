@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Optimization.SDP.Cardinality.MaxBisection
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
+import CslibFrontier.Foundations.Probability.BoundedExpectation
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -32,17 +34,18 @@ Formalizes two Layer-3 convergence results of Raghavendra and Tan [RaghavendraTa
 
 ## Main definitions
 
-* `AlphaBalancedSeparatorInstance`, `MinBisectionInstance`: weighted-edge (uniform-vertex) loopless
-  undirected graphs with `0 < targetCard ≤ |V| / 2` (resp. `|V| = 2 * targetCard`).
+* `AlphaBalancedSeparatorInstance`: weighted-edge (uniform-vertex) loopless undirected graph with
+  `0 < targetCard ≤ |V| / 2`, together with `BisectionInstance.toAlphaBalancedSeparatorInstance`
+  projecting the shared `BisectionInstance` (`|V| = 2 * targetCard`) into it.
 * `AlphaBalancedSeparatorInstance.IsBalancedSeparator`, `alphaBalancedSeparatorOpt`,
-  `MinBisectionInstance.minBisectionOpt`: exact separator predicate and minimization optima.
+  `BisectionInstance.minBisectionOpt`: exact separator predicate and minimization optima.
 * `roundedLabelWeight`, `pairIndicatorCov`: per-label rounded weight and indicator covariance.
 
 ## Main results
 
-* `MinBisectionInstance.minBisection_round_of_sol`,
-  `MinBisectionInstance.minBisection_round_of_lasserreMinOpt`,
-  `MinBisectionInstance.minBisectionOpt_le_sqrt_lasserreMinOpt` (**RT12 Theorem 1.2**).
+* `BisectionInstance.minBisection_round_of_sol`,
+  `BisectionInstance.minBisection_round_of_lasserreMinOpt`,
+  `BisectionInstance.minBisectionOpt_le_sqrt_lasserreMinOpt` (**RT12 Theorem 1.2**).
 * `AlphaBalancedSeparatorInstance.alphaBalancedSeparator_round_of_sol`,
   `AlphaBalancedSeparatorInstance.alphaBalancedSeparator_round_of_lasserreMinOpt`,
   `AlphaBalancedSeparatorInstance.alphaBalancedSeparatorOpt_le_sqrt_lasserreMinOpt`
@@ -58,16 +61,17 @@ Matching `MaxBisection`, `InformationConditioning`, and `GoemansWilliamsonCurve`
 a supplied feasible `r`-round local-moment `LasserreSolution` (or bound `lasserreMinOpt r`) and
 prove noncomputable distributional/existential or integrality-gap rounding guarantees with explicit
 `O(poly(1 / δ))` round bounds. Polynomial-time SDP solving and algorithmic Gaussian sampling are
-left open. `MinBisectionInstance` and `AlphaBalancedSeparatorInstance` theorems guarantee exact
+left open. `BisectionInstance` and `AlphaBalancedSeparatorInstance` theorems guarantee exact
 uniform-vertex cardinality (`S.card = m`), whereas `weightedBalance_minCut_round_of_sol` and
 `cardinalityGCSP_conditioning_and_rounding_{max,min}` target `η`-approximate weighted-vertex
 balance (`CardinalitySpec.IsEpsBalanced η`).
 
 ## Attribution
 
-Clean-room formalization building read-only on merged Apache-2.0 `CslibFrontier` modules by Samuel
-Schlesinger (`Lasserre`, `InformationConditioning`, `ThresholdRounding`, `MaxBisection`,
-`BasicCSP`, `GoemansWilliamsonBridge`, `WeightedCut`) and Renfei Zhou (`WeightedCut`).
+Clean-room formalization building on Apache-2.0 `CslibFrontier` modules by Christian Reitwiessner
+(`Sqrt`), Samuel Schlesinger (`Sqrt`, `BoundedExpectation`, `Lasserre`, `InformationConditioning`,
+`ThresholdRounding`, `MaxBisection`, `BasicCSP`, `GoemansWilliamsonBridge`, `WeightedCut`), and
+Renfei Zhou (`WeightedCut`).
 
 ## References
 
@@ -78,6 +82,7 @@ Schlesinger (`Lasserre`, `InformationConditioning`, `ThresholdRounding`, `MaxBis
 public section
 
 open Finset MeasureTheory ProbabilityTheory Real Set
+open Cslib.ForMathlib.ProbabilityTheory
 open scoped RealInnerProductSpace BigOperators
 
 namespace Cslib.Algorithms.Optimization.SDP.Cardinality
@@ -172,47 +177,40 @@ theorem exists_cutFrac_eq_alphaBalancedSeparatorOpt [DecidableEq V]
   exact ((Set.toFinite _).image (cutFrac G.weight)).isCompact.sInf_mem hne
 end AlphaBalancedSeparatorInstance
 
-/-- Min-Bisection instance: `AlphaBalancedSeparatorInstance` with `|V| = 2 * targetCard`
-[RaghavendraTan2012, Theorem 1.2, p. 4]. -/
-structure MinBisectionInstance (V : Type*) [Fintype V] extends
-    AlphaBalancedSeparatorInstance V where
-  /-- Even vertex count `|V| = 2 * targetCard`. -/
-  card_eq_two_mul : Fintype.card V = 2 * targetCard
-
-namespace MinBisectionInstance
+namespace BisectionInstance
 variable {V : Type*} [Fintype V]
 
-/-- View a `MinBisectionInstance` as a `MaxBisectionInstance`. -/
-def toMaxBisectionInstance (G : MinBisectionInstance V) : MaxBisectionInstance V :=
-  ⟨G.toAlphaMaxCutInstance, G.card_eq_two_mul⟩
-@[scoped grind =] theorem balanceParam_eq_half (G : MinBisectionInstance V) :
-    G.toAlphaMaxCutInstance.balanceParam = 1 / 2 :=
-  G.toMaxBisectionInstance.balanceParam_eq_half
-@[simp, scoped grind =] theorem cardSpec_eq_bisection (G : MinBisectionInstance V) :
-    letI : Nonempty V := G.toAlphaMaxCutInstance.nonempty
-    G.toAlphaMaxCutInstance.cardSpec = CardinalitySpec.bisection :=
-  G.toMaxBisectionInstance.cardSpec_eq_bisection
-theorem isBalancedSeparator_iff_card_eq (G : MinBisectionInstance V) (S : Finset V) :
-    G.IsBalancedSeparator S ↔ S.card = G.targetCard := by
+/-- View a `BisectionInstance` as an `AlphaBalancedSeparatorInstance` (`α = 1 / 2`). -/
+def toAlphaBalancedSeparatorInstance (G : BisectionInstance V) :
+    AlphaBalancedSeparatorInstance V :=
+  ⟨G.toAlphaMaxCutInstance, G.card_eq_two_mul.ge⟩
+@[simp, scoped grind =] theorem toAlphaBalancedSeparatorInstance_toAlphaMaxCutInstance
+    (G : BisectionInstance V) :
+    G.toAlphaBalancedSeparatorInstance.toAlphaMaxCutInstance = G.toAlphaMaxCutInstance := by
+  rw [toAlphaBalancedSeparatorInstance]
+theorem isBalancedSeparator_iff_card_eq (G : BisectionInstance V) (S : Finset V) :
+    G.toAlphaBalancedSeparatorInstance.IsBalancedSeparator S ↔ S.card = G.targetCard := by
   have := G.card_eq_two_mul
   rw [AlphaBalancedSeparatorInstance.isBalancedSeparator_iff]
+  simp only [toAlphaBalancedSeparatorInstance_toAlphaMaxCutInstance]
   omega
 /-- Optimal Min-Bisection cut fraction over all exact bisections `|S| = |V| / 2`. -/
-noncomputable def minBisectionOpt [DecidableEq V] (G : MinBisectionInstance V) : ℝ :=
+noncomputable def minBisectionOpt [DecidableEq V] (G : BisectionInstance V) : ℝ :=
   sInf (cutFrac G.weight '' {S : Finset V | S.card = G.targetCard})
-theorem minBisectionOpt_def [DecidableEq V] (G : MinBisectionInstance V) :
+theorem minBisectionOpt_def [DecidableEq V] (G : BisectionInstance V) :
     G.minBisectionOpt = sInf (cutFrac G.weight '' {S : Finset V | S.card = G.targetCard}) := by rfl
 @[simp, scoped grind =] theorem minBisectionOpt_eq_alphaBalancedSeparatorOpt [DecidableEq V]
-    (G : MinBisectionInstance V) : G.minBisectionOpt = G.alphaBalancedSeparatorOpt := by
+    (G : BisectionInstance V) :
+    G.minBisectionOpt = G.toAlphaBalancedSeparatorInstance.alphaBalancedSeparatorOpt := by
   rw [minBisectionOpt_def, AlphaBalancedSeparatorInstance.alphaBalancedSeparatorOpt_def]
   congr 1
   ext r
   simp [G.isBalancedSeparator_iff_card_eq]
-theorem minBisectionOpt_le_cutFrac [DecidableEq V] (G : MinBisectionInstance V) {S : Finset V}
+theorem minBisectionOpt_le_cutFrac [DecidableEq V] (G : BisectionInstance V) {S : Finset V}
     (hS : S.card = G.targetCard) : G.minBisectionOpt ≤ cutFrac G.weight S :=
   csInf_le ((Set.toFinite _).image (cutFrac G.weight)).bddBelow ⟨S, hS, rfl⟩
 @[scoped grind =] theorem minBisectionOpt_eq_minBalancedOpt [DecidableEq V]
-    (G : MinBisectionInstance V) : G.minBisectionOpt = G.toCardinalityGCSP.minBalancedOpt := by
+    (G : BisectionInstance V) : G.minBisectionOpt = G.toCardinalityGCSP.minBalancedOpt := by
   rw [minBisectionOpt_def, CardinalityGCSP.minBalancedOpt_def,
     AlphaMaxCutInstance.toCardinalityGCSP_cardSpec]
   congr 1
@@ -227,14 +225,14 @@ theorem minBisectionOpt_le_cutFrac [DecidableEq V] (G : MinBisectionInstance V) 
   · rintro ⟨σ, hσ, rfl⟩
     exact ⟨Finset.univ.filter fun i => σ i = true, (G.isBalanced_cardSpec_iff σ).mp hσ,
       (G.eval_toCardinalityGCSP σ).symm⟩
-theorem lasserreMinOpt_le_minBisectionOpt [DecidableEq V] (G : MinBisectionInstance V) (r : ℕ)
+theorem lasserreMinOpt_le_minBisectionOpt [DecidableEq V] (G : BisectionInstance V) (r : ℕ)
     (h2 : 2 ≤ r) : G.toCardinalityGCSP.lasserreMinOpt r h2 ≤ G.minBisectionOpt := by
   obtain ⟨S, hS⟩ := G.exists_exactCard
   rw [minBisectionOpt_eq_minBalancedOpt]
   refine G.toCardinalityGCSP.lasserreMinOpt_le_minBalancedOpt r h2 ⟨fun i => decide (i ∈ S), ?_⟩
   rw [AlphaMaxCutInstance.toCardinalityGCSP_cardSpec]
   exact (G.isBalanced_cardSpec_iff _).mpr (by simpa using hS)
-end MinBisectionInstance
+end BisectionInstance
 
 /-! ### Minimization Algorithm 5.3, conditioning, and rebalancing bridges -/
 
@@ -281,8 +279,9 @@ theorem LasserreSolution.integral_cutFrac_le_sqrt [Fintype V] [DecidableEq V]
     rw [show (√2 + 1) * (nw e * √(sol.pairCutProb h2 e.1 e.2)) =
         nw e * ((√2 + 1) * √(sol.pairCutProb h2 e.1 e.2)) by ring]
     exact mul_le_mul_of_nonneg_left (sol.prob_thresholdRound_le_sqrt h2 e.1 e.2) (hnw0 e)
-  have hjensen := sum_mul_sqrt_le_sqrt_sum hnw0 hnw1
-    (f := fun e : V × V => sol.pairCutProb h2 e.1 e.2) (fun e => by
+  have hjensen := Cslib.ForMathlib.Finset.sum_mul_sqrt_le_sqrt_sum Finset.univ
+    (fun e _ => hnw0 e) hnw1.le
+    (f := fun e : V × V => sol.pairCutProb h2 e.1 e.2) (fun e _ => by
       rw [LasserreSolution.pairCutProb_def, LasserreSolution.pairProb_def,
         LasserreSolution.pairProb_def]
       exact add_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
@@ -379,7 +378,8 @@ theorem AlphaMaxCutInstance.alphaMinCut_round_of_sol (G : AlphaMaxCutInstance V)
   rw [← AlphaMaxCutInstance.toCardinalityGCSP_gcsp] at hcut
   have hsq : √(s'.obj G.toCardinalityGCSP.gcsp le_rfl) ≤
       √ε + √(min 1 ((G.balanceParam * δ / 6) ^ 4)) :=
-    (Real.sqrt_le_sqrt (by linarith [hval, hobj'])).trans (sqrt_add_le_add_sqrt ε _)
+    (Real.sqrt_le_sqrt (by linarith [hval, hobj'])).trans
+      (Cslib.ForMathlib.Real.sqrt_add_le ε _)
   have hC : √2 + 1 ≤ 3 := by
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   exact ⟨S, hScard, by
@@ -390,7 +390,7 @@ theorem AlphaMaxCutInstance.alphaMinCut_round_of_sol (G : AlphaMaxCutInstance V)
 [RaghavendraTan2012, pp. 4, 14]): yields an exact bisection of cut fraction at most
 `(√2 + 1) * √ε + δ`. Noncomputable existential rounding guarantee; polynomial-time SDP solving and
 algorithmic Gaussian sampling are left open. -/
-theorem MinBisectionInstance.minBisection_round_of_sol (G : MinBisectionInstance V) {ε δ : ℝ}
+theorem BisectionInstance.minBisection_round_of_sol (G : BisectionInstance V) {ε δ : ℝ}
     (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) δ ≤ r)
     (sol : LasserreSolution V Bool r E)
     (hcard : letI : Nonempty V := G.toAlphaMaxCutInstance.nonempty;
@@ -418,7 +418,7 @@ theorem AlphaMaxCutInstance.exists_lasserreSolution_near_minOpt (G : AlphaMaxCut
 [RaghavendraTan2012, pp. 4, 14]): if `lasserreMinOpt r ≤ ε`, yields an exact bisection cutting at
 most `(√2 + 1) * √ε + δ`. Noncomputable existential/integrality-gap rounding guarantee;
 polynomial-time SDP solving and algorithmic Gaussian sampling are left open. -/
-theorem MinBisectionInstance.minBisection_round_of_lasserreMinOpt (G : MinBisectionInstance V)
+theorem BisectionInstance.minBisection_round_of_lasserreMinOpt (G : BisectionInstance V)
     {ε δ : ℝ} (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) (δ / 2) ≤ r)
     (hval : G.toCardinalityGCSP.lasserreMinOpt r ((two_le_exactCardCutRounds _ _).trans hr) ≤ ε) :
     ∃ S : Finset V, S.card = G.targetCard ∧ cutFrac G.weight S ≤ (√2 + 1) * √ε + δ := by
@@ -432,7 +432,8 @@ theorem MinBisectionInstance.minBisection_round_of_lasserreMinOpt (G : MinBisect
   obtain ⟨S, hScard, hS⟩ := G.minBisection_round_of_sol (ε := ε + η) (δ := δ / 2)
     (by positivity) hr sol hcard' (by linarith)
   have hsq : √(ε + η) ≤ √ε + δ / 6 :=
-    (sqrt_add_le_add_sqrt ε η).trans (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
+    (Cslib.ForMathlib.Real.sqrt_add_le ε η).trans
+      (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
   have hC : √2 + 1 ≤ 3 := by
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   exact ⟨S, hScard, by nlinarith [hS, hsq, hC, Real.sqrt_nonneg 2]⟩
@@ -440,7 +441,7 @@ theorem MinBisectionInstance.minBisection_round_of_lasserreMinOpt (G : MinBisect
 /-- **Raghavendra--Tan Theorem 1.2** integrality-gap bound for Min-Bisection:
 `minBisectionOpt ≤ (√2 + 1) * √(lasserreMinOpt r) + δ`. Noncomputable integrality-gap guarantee;
 polynomial-time SDP solving and algorithmic Gaussian sampling are left open. -/
-theorem MinBisectionInstance.minBisectionOpt_le_sqrt_lasserreMinOpt (G : MinBisectionInstance V)
+theorem BisectionInstance.minBisectionOpt_le_sqrt_lasserreMinOpt (G : BisectionInstance V)
     {δ : ℝ} (hδ : 0 < δ) {r : ℕ} (hr : exactCardCutRounds (1 / 2) (δ / 2) ≤ r) :
     G.minBisectionOpt ≤
       (√2 + 1) * √(G.toCardinalityGCSP.lasserreMinOpt r
@@ -504,7 +505,8 @@ theorem AlphaBalancedSeparatorInstance.alphaBalancedSeparator_round_of_lasserreM
   obtain ⟨S, hScard, hSbal, hS⟩ := G.alphaBalancedSeparator_round_of_sol hlo hhi (ε := ε + η)
     (δ := δ / 2) (by positivity) hr sol hcard (by linarith)
   have hsq : √(ε + η) ≤ √ε + δ / 6 :=
-    (sqrt_add_le_add_sqrt ε η).trans (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
+    (Cslib.ForMathlib.Real.sqrt_add_le ε η).trans
+      (by rw [Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6)])
   have hC : √2 + 1 ≤ 3 := by
     nlinarith [Real.sq_sqrt (show (0 : ℝ) ≤ 2 by norm_num), Real.sqrt_nonneg 2]
   exact ⟨S, hScard, hSbal, by nlinarith [hS, hsq, hC, Real.sqrt_nonneg 2]⟩
@@ -565,7 +567,7 @@ theorem weightedBalance_minCut_round_of_sol {w : V → V → ℝ}
       min_le_right δ ((δ / 6) ^ 2), hδ']
   have hsq : √(s'.obj (maxCutGCSP id nw) le_rfl) ≤ √ε + δ / 6 :=
     ((Real.sqrt_le_sqrt (by linarith [hval, hobj'])).trans
-      (sqrt_add_le_add_sqrt ε α)).trans
+      (Cslib.ForMathlib.Real.sqrt_add_le ε α)).trans
       (add_le_add le_rfl ((Real.sqrt_le_sqrt hα_le_sq).trans_eq
         (Real.sqrt_sq (by positivity : (0 : ℝ) ≤ δ / 6))))
   have hC : √2 + 1 ≤ 3 := by
@@ -598,7 +600,7 @@ noncomputable def pairIndicatorCov {Ω V D : Type*} [MeasurableSpace Ω] (μ : M
   rw [pairIndicatorCov]
 
 /-- Measurability of `roundedLabelWeight spec R a`. -/
-theorem measurable_roundedLabelWeight {Ω V D : Type*} [Fintype V] [Fintype D]
+@[fun_prop] theorem measurable_roundedLabelWeight {Ω V D : Type*} [Fintype V] [Fintype D]
     [MeasurableSpace Ω] (spec : CardinalitySpec V D) {R : Ω → V → D} {a : D}
     (hR : ∀ i, MeasurableSet {ω | R ω i = a}) :
     Measurable (roundedLabelWeight spec R a) := by
@@ -854,12 +856,12 @@ private theorem extract_balanced_gcsp_of_alphaIndependent {k l : ℕ} (I : Cardi
     simpa only [mul_zero] using I.gcsp.totalWeight_mul_le_eval hw hb (R ω)
   have h1 : ∀ ω, I.gcsp.eval (R ω) ≤ 1 := fun ω =>
     (I.gcsp.eval_le_totalWeight_mul hw hb (R ω)).trans (by linarith)
-  obtain ⟨ω₁, hω₁A, hω₁⟩ := exists_mem_good_score_ge (μ := μ)
-    (measurable_gcsp_eval I.gcsp hmeas) h0 h1 (measurable_isEpsBalanced I.cardSpec η hmeas)
-    (hcompl.symm ▸ hconc.trans_lt hfail_lt)
-  obtain ⟨ω₂, hω₂A, hω₂⟩ := exists_mem_good_score_le (μ := μ)
-    (measurable_gcsp_eval I.gcsp hmeas) h0 h1 (measurable_isEpsBalanced I.cardSpec η hmeas)
-    (hcompl.symm ▸ hconc.trans_lt hfail_lt)
+  obtain ⟨ω₁, hω₁A, hω₁⟩ := exists_mem_ge_integral_sub_mul_measureReal_compl (μ := μ)
+    (measurable_gcsp_eval I.gcsp hmeas).aestronglyMeasurable h0 h1
+    (measurable_isEpsBalanced I.cardSpec η hmeas) (hcompl.symm ▸ hconc.trans_lt hfail_lt)
+  obtain ⟨ω₂, hω₂A, hω₂⟩ := exists_mem_le_integral_add_mul_measureReal_compl (μ := μ)
+    (measurable_gcsp_eval I.gcsp hmeas).aestronglyMeasurable h0 h1
+    (measurable_isEpsBalanced I.cardSpec η hmeas) (hcompl.symm ▸ hconc.trans_lt hfail_lt)
   rw [hcompl] at hω₁ hω₂
   exact ⟨hconc, ⟨ω₁, hω₁A, by linarith⟩, ⟨ω₂, hω₂A, by linarith⟩⟩
 
@@ -933,12 +935,12 @@ theorem cardinalityGCSP_conditioning_and_rounding_min {k l m : ℕ} (I : Cardina
 
 end GeneralCardinalityCSP
 
-/-! ### Non-vacuous concrete witness (`2 K₂` disconnected Min-Bisection instance) -/
+/-! ### Non-vacuous concrete witness (`2 K₂` disconnected bisection instance) -/
 
-private example : ∃ G : MinBisectionInstance (Fin 4),
+private example : ∃ G : BisectionInstance (Fin 4),
     G.minBisectionOpt ≤ 0 ∧
     ∃ S : Finset (Fin 4), S.card = 2 ∧ cutFrac G.weight S ≤ 1 / 10 := by
-  let twoEdgesMinBisection : MinBisectionInstance (Fin 4) :=
+  let twoEdgesBisection : BisectionInstance (Fin 4) :=
     { weight u v := if (u = 0 ∧ v = 1) ∨ (u = 1 ∧ v = 0) ∨ (u = 2 ∧ v = 3) ∨ (u = 3 ∧ v = 2)
         then 1 else 0
       targetCard := 2
@@ -951,22 +953,21 @@ private example : ∃ G : MinBisectionInstance (Fin 4),
         norm_num
       targetCard_pos := by norm_num
       targetCard_lt_card := by decide
-      two_mul_targetCard_le := by decide
       card_eq_two_mul := by decide }
-  have h0 : twoEdgesMinBisection.minBisectionOpt ≤ 0 := by
-    refine (twoEdgesMinBisection.minBisectionOpt_le_cutFrac
+  have h0 : twoEdgesBisection.minBisectionOpt ≤ 0 := by
+    refine (twoEdgesBisection.minBisectionOpt_le_cutFrac
       (S := ({0, 1} : Finset (Fin 4))) (by decide)).trans_eq ?_
-    have hcut0 : Cslib.WeightedCut.cutWeight twoEdgesMinBisection.weight ({0, 1} : Finset (Fin 4)) =
+    have hcut0 : Cslib.WeightedCut.cutWeight twoEdgesBisection.weight ({0, 1} : Finset (Fin 4)) =
         0 := by
-      simp only [Cslib.WeightedCut.cutWeight, twoEdgesMinBisection,
+      simp only [Cslib.WeightedCut.cutWeight, twoEdgesBisection,
         show (Finset.univ : Finset (Fin 4)) \ {0, 1} = {2, 3} by decide]
       refine Finset.sum_eq_zero fun u hu => Finset.sum_eq_zero fun v hv => ?_
       fin_cases u <;> fin_cases v <;> simp_all
     rw [cutFrac_def, hcut0, mul_zero, zero_div]
-  refine ⟨twoEdgesMinBisection, h0, ?_⟩
-  obtain ⟨S, hcard, hcut⟩ := twoEdgesMinBisection.minBisection_round_of_lasserreMinOpt
+  refine ⟨twoEdgesBisection, h0, ?_⟩
+  obtain ⟨S, hcard, hcut⟩ := twoEdgesBisection.minBisection_round_of_lasserreMinOpt
     (ε := 0) (δ := 1 / 10) (by norm_num) le_rfl
-    ((twoEdgesMinBisection.lasserreMinOpt_le_minBisectionOpt _ _).trans h0)
+    ((twoEdgesBisection.lasserreMinOpt_le_minBisectionOpt _ _).trans h0)
   exact ⟨S, hcard, by simpa using hcut⟩
 
 end Cslib.Algorithms.Optimization.SDP.Cardinality
