@@ -97,7 +97,7 @@ theorem relation_append (w w' : List α) :
     S.relation (w ++ w') = S.relation w * S.relation w' := by
   simp only [relation, List.map_append, List.prod_append]
 
-private theorem mem_relation_iff (w : List α) (ξ η : V) :
+theorem mem_relation_iff (w : List α) (ξ η : V) :
     (ξ, η) ∈ S.relation w ↔ ∃ p : ℕ → V, p 0 = ξ ∧
       (∀ i (_ : i < w.length), (p i, p (i + 1)) ∈ S.letter w[i]) ∧ p w.length = η := by
   induction w generalizing ξ with
@@ -289,7 +289,7 @@ variable [Finite H] {S : Set H}
 
 variable (C) in
 /-- The cover for the lanes in `S`, in which the lifts of `A` are the lifts of `Q A Q`. -/
-def restrict (hmem : Q ∈ elementary H) (hQ : IsIdempotentElem Q) (hS : Q.restrict S = 1) :
+private def restrict (hmem : Q ∈ elementary H) (hQ : IsIdempotentElem Q) (hS : Q.restrict S = 1) :
     LinearCover F V S where
   Lifts x A := C.Lifts x (Q * A.extend * Q)
   lifts_mul hx hy := sandwich_mul_sandwich hQ hS _ _ ▸ hx.mul hy
@@ -331,7 +331,8 @@ variable {Symbol K : Type*} (M : TwoWayHaltingDA K Symbol)
 
 /-- Equations (3.1) of the note for one cell that holds `σ`. Here `μ 0 p` is the label of the
 state `p` on this cell, and `μ (-1)` and `μ 1` are the labels on its neighbors. -/
-def cellEquations (σ : TapeSymbol Symbol) : Submodule (ZMod 2) (SignType → K → ZMod 2) where
+@[expose] def cellEquations (σ : TapeSymbol Symbol) :
+    Submodule (ZMod 2) (SignType → K → ZMod 2) where
   carrier := {μ | (∀ p r m, M.tr p σ = .go r m → μ .zero p = μ m r) ∧
     ∀ p, M.tr p σ = .accept → μ .zero p = 0}
   zero_mem' := ⟨fun _ _ _ _ => rfl, fun _ _ => rfl⟩
@@ -341,7 +342,7 @@ def cellEquations (σ : TapeSymbol Symbol) : Submodule (ZMod 2) (SignType → K 
     fun p h => by simp only [Pi.smul_apply, hμ.2 p h, smul_zero]⟩
 
 /-- A labeling of the configurations is consistent if it satisfies the equations of every cell. -/
-def Consistent (w : List Symbol) (label : ℕ → K → ZMod 2) : Prop :=
+@[expose] def Consistent (w : List Symbol) (label : ℕ → K → ZMod 2) : Prop :=
   ∀ i ≤ w.length + 1, (fun m : SignType => label (moveHead m i)) ∈ M.cellEquations (tape w i)
 
 /-- A word is rejected if and only if a consistent labeling puts `1` on the initial configuration

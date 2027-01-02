@@ -81,7 +81,7 @@ variable {F V : Type*} {H : Type} [Field F] [AddCommGroup V] [Module F V] [Finit
 variable (F V) in
 /-- In every linear cover on `V` for at least `h` lanes, and for every choice of lifts, the loss
 of an edge is at least `c`. This plays the part of the inequality `c(h) ≥ c` of the note. -/
-def EdgesLose (h c : ℕ) : Prop :=
+@[expose] def EdgesLose (h c : ℕ) : Prop :=
   ∀ {H : Type} [Finite H] (C : LinearCover F V H) {e a : LinearRelation F V} {u v : H},
     h ≤ Nat.card H → C.IdempotentLift e 1 → u ≠ v → C.Lifts a (addEdge u v) → c ≤ loss e a
 
@@ -100,7 +100,7 @@ private theorem edgesLose_one [FiniteDimensional F V] (h : ℕ) : EdgesLose F V 
 /-! ## The hub -/
 
 /-- `n` sources, `n` targets, and one more lane `z`. Doubling takes `n = 4`. -/
-structure Hub (H : Type*) (n : ℕ) where
+private structure Hub (H : Type*) (n : ℕ) where
   /-- The sources. -/
   sources : Finset H
   /-- The targets. -/
@@ -121,43 +121,45 @@ private theorem nonempty [Finite H] (h : 9 ≤ Nat.card H) : Nonempty (Hub H 4) 
   refine ⟨⟨map lane {0, 1, 2, 3}, map lane {4, 5, 6, 7}, lane 8, ?_, ?_, ?_, ?_, ?_⟩⟩ <;>
     simp only [card_map, forall_mem_map, mem_map'] <;> decide
 
-variable {n : ℕ} (hub : Hub H n) {P : Finset (H × H)} {u v : H}
+variable {n : ℕ} {P : Finset (H × H)} {u v : H}
 
 /-- The edges from sources to targets. -/
-private def edges : Finset (H × H) := hub.sources ×ˢ hub.targets
+private def edges (hub : Hub H n) : Finset (H × H) := hub.sources ×ˢ hub.targets
 
-private theorem card_edges : #hub.edges = n * n := by
+private theorem card_edges (hub : Hub H n) : #(Hub.edges hub) = n * n := by
   rw [edges, card_product, hub.card_sources, hub.card_targets]
 
 /-- The hub's lane is broken, the others run straight, and the edges in `P` have been added. -/
-private def stage (P : Finset (H × H)) : BoolMatrix H := breakLane hub.z ∪ (P : Set (H × H))
+private def stage (hub : Hub H n) (P : Finset (H × H)) : BoolMatrix H :=
+  breakLane hub.z ∪ (P : Set (H × H))
 
-private theorem mem_stage {x y : H} : (x, y) ∈ hub.stage P ↔ (x = y ∧ x ≠ hub.z) ∨ (x, y) ∈ P := by
+private theorem mem_stage {hub : Hub H n} {x y : H} :
+    (x, y) ∈ Hub.stage hub P ↔ (x = y ∧ x ≠ hub.z) ∨ (x, y) ∈ P := by
   simp only [stage, Set.mem_union, mem_breakLane, mem_coe]
 
 /-- The lanes that remain when we ignore the hub, the sources other than `u` and the targets
 other than `v`. -/
-private def remaining (u v : H) : Set H :=
+private def remaining (hub : Hub H n) (u v : H) : Set H :=
   {x | x = u ∨ x = v ∨ (x ≠ hub.z ∧ x ∉ hub.sources ∧ x ∉ hub.targets)}
 
-private theorem separate :
+private theorem separate (hub : Hub H n) :
     (∀ u ∈ hub.sources, u ∉ hub.targets) ∧ hub.z ∉ hub.sources ∧ hub.z ∉ hub.targets :=
   ⟨hub.disjoint, hub.z_notMem_sources, hub.z_notMem_targets⟩
 
-variable {hub}
-
-private theorem ends_of_subset (hP : P ⊆ hub.edges) (x y : H) (h : (x, y) ∈ P) :
+private theorem ends_of_subset {hub : Hub H n} (hP : P ⊆ Hub.edges hub) (x y : H)
+    (h : (x, y) ∈ P) :
     x ∈ hub.sources ∧ y ∈ hub.targets :=
   mem_product.1 (hP h)
 
-private theorem stage_empty : hub.stage ∅ = breakLane hub.z :=
+private theorem stage_empty {hub : Hub H n} : Hub.stage hub ∅ = breakLane hub.z :=
   Set.ext fun ⟨x, y⟩ => by simp only [mem_stage, notMem_empty, or_false, mem_breakLane]
 
-private theorem stage_mul_stage [DecidableEq H] {P' : Finset (H × H)} (hP : P ⊆ hub.edges)
-    (hP' : P' ⊆ hub.edges) : hub.stage P * hub.stage P' = hub.stage (P ∪ P') := by
+private theorem stage_mul_stage {hub : Hub H n} [DecidableEq H] {P' : Finset (H × H)}
+    (hP : P ⊆ Hub.edges hub) (hP' : P' ⊆ Hub.edges hub) :
+    Hub.stage hub P * Hub.stage hub P' = Hub.stage hub (P ∪ P') := by
   have := ends_of_subset hP
   have := ends_of_subset hP'
-  have := hub.separate
+  have := (Hub.separate hub)
   refine Set.ext fun ⟨x, y⟩ => ?_
   simp only [BoolMatrix.mem_mul, mem_stage, mem_union]
   constructor
@@ -165,18 +167,20 @@ private theorem stage_mul_stage [DecidableEq H] {P' : Finset (H × H)} (hP : P �
   · rintro (h | h | h)
     exacts [⟨x, by grind⟩, ⟨y, by grind⟩, ⟨x, by grind⟩]
 
-private theorem stage_idempotent (hP : P ⊆ hub.edges) : IsIdempotentElem (hub.stage P) := by
+private theorem stage_idempotent {hub : Hub H n} (hP : P ⊆ Hub.edges hub) :
+    IsIdempotentElem (Hub.stage hub P) := by
   classical
   rw [IsIdempotentElem, stage_mul_stage hP hP, union_self]
 
 /-- A detour through the hub, between two copies of the current stage, adds exactly one edge
 (equation (5.2) of the note). -/
-private theorem detour [DecidableEq H] (hP : P ⊆ hub.edges) (huv : (u, v) ∈ hub.edges) :
-    hub.stage P * (addEdge u hub.z * addEdge hub.z v) * hub.stage P =
-      hub.stage (insert (u, v) P) := by
+private theorem detour {hub : Hub H n} [DecidableEq H] (hP : P ⊆ Hub.edges hub)
+    (huv : (u, v) ∈ Hub.edges hub) :
+    Hub.stage hub P * (addEdge u hub.z * addEdge hub.z v) * Hub.stage hub P =
+      Hub.stage hub (insert (u, v) P) := by
   have ends := ends_of_subset hP
   obtain ⟨hu, hv⟩ : u ∈ hub.sources ∧ v ∈ hub.targets := mem_product.1 huv
-  have := hub.separate
+  have := (Hub.separate hub)
   refine Set.ext fun ⟨x, y⟩ => ?_
   simp only [BoolMatrix.mem_mul, mem_addEdge, mem_stage, mem_insert, Prod.mk.injEq]
   constructor
@@ -187,7 +191,8 @@ private theorem detour [DecidableEq H] (hP : P ⊆ hub.edges) (huv : (u, v) ∈ 
     · exact ⟨v, ⟨u, by grind, hub.z, by simp only [and_self, or_true]⟩, by grind⟩
     · exact ⟨y, ⟨y, by grind, y, by simp only [and_self, true_or]⟩, by grind⟩
 
-private theorem stage_mem (hP : P ⊆ hub.edges) : hub.stage P ∈ elementary H := by
+private theorem stage_mem {hub : Hub H n} (hP : P ⊆ Hub.edges hub) :
+    Hub.stage hub P ∈ elementary H := by
   classical
   induction P using Finset.induction with
   | empty => exact stage_empty (hub := hub) ▸ breakLane_mem_elementary _
@@ -200,36 +205,38 @@ private theorem stage_mem (hP : P ⊆ hub.edges) : hub.stage P ∈ elementary H 
         (addEdge_mem_elementary (ne_of_mem_of_not_mem hv hub.z_notMem_targets).symm))) (ih hP)
 
 /-- Seven lanes are ignored. -/
-private theorem card_remaining [Finite H] {hub : Hub H 4} (huv : (u, v) ∈ hub.edges) :
-    Nat.card H ≤ Nat.card (hub.remaining u v) + 7 := by
+private theorem card_remaining [Finite H] {hub : Hub H 4} (huv : (u, v) ∈ Hub.edges hub) :
+    Nat.card H ≤ Nat.card (Hub.remaining hub u v) + 7 := by
   classical
   obtain ⟨hu, hv⟩ : u ∈ hub.sources ∧ v ∈ hub.targets := mem_product.1 huv
   let ignored := insert hub.z (hub.sources.erase u ∪ hub.targets.erase v)
   have seven : #ignored ≤ 7 :=
     (card_insert_le _ _).trans <| Nat.succ_le_succ <| (card_union_le _ _).trans <| by
       rw [card_erase_of_mem hu, card_erase_of_mem hv, hub.card_sources, hub.card_targets]
-  have subset : (hub.remaining u v)ᶜ ⊆ ignored := fun x hx => by
+  have subset : (Hub.remaining hub u v)ᶜ ⊆ ignored := fun x hx => by
     simp only [remaining, Set.mem_compl_iff, Set.mem_ofPred_eq, not_or, not_and, not_not] at hx
     simp only [ignored, coe_insert, coe_union, coe_erase, Set.mem_insert_iff, Set.mem_union,
       Set.mem_sdiff, mem_coe, Set.mem_singleton_iff]
     grind
   have := Set.ncard_le_ncard subset
   rw [Set.ncard_coe_finset] at this
-  rw [← Set.ncard_add_ncard_compl (hub.remaining u v), Nat.card_coe_set_eq]
+  rw [← Set.ncard_add_ncard_compl (Hub.remaining hub u v), Nat.card_coe_set_eq]
   omega
 
 /-- Of these edges, only the one from `u` to `v` has both ends among the remaining lanes. -/
-private theorem eq_of_mem_remaining (huv : (u, v) ∈ hub.edges) {p : H × H} (hp : p ∈ hub.edges)
-    (source : p.1 ∈ hub.remaining u v) (target : p.2 ∈ hub.remaining u v) : p = (u, v) := by
+private theorem eq_of_mem_remaining {hub : Hub H n} (huv : (u, v) ∈ Hub.edges hub) {p : H × H}
+    (hp : p ∈ Hub.edges hub) (source : p.1 ∈ Hub.remaining hub u v)
+    (target : p.2 ∈ Hub.remaining hub u v) : p = (u, v) := by
   obtain ⟨hu, hv⟩ : u ∈ hub.sources ∧ v ∈ hub.targets := mem_product.1 huv
   obtain ⟨hx, hy⟩ := mem_product.1 hp
-  have := hub.separate
+  have := (Hub.separate hub)
   simp only [remaining, Set.mem_ofPred_eq] at source target
   ext <;> grind
 
-private theorem z_notMem_remaining (huv : (u, v) ∈ hub.edges) : hub.z ∉ hub.remaining u v := by
+private theorem z_notMem_remaining {hub : Hub H n} (huv : (u, v) ∈ Hub.edges hub) :
+    hub.z ∉ Hub.remaining hub u v := by
   obtain ⟨hu, hv⟩ : u ∈ hub.sources ∧ v ∈ hub.targets := mem_product.1 huv
-  have := hub.separate
+  have := (Hub.separate hub)
   simp only [remaining, Set.mem_ofPred_eq]
   grind
 
@@ -245,10 +252,12 @@ variable [FiniteDimensional F V] {C : LinearCover F V H} {n h c : ℕ}
 ends of the new edge, but neither the hub nor both ends of an earlier edge. On these lanes the step
 adds the first edge to the identity. -/
 private theorem EdgesLose.step [Finite H] [DecidableEq H] (ih : EdgesLose F V h c)
-    {hub : Hub H n} {P : Finset (H × H)} {u v : H} (hP' : insert (u, v) P ⊆ hub.edges) {S : Set H}
+    {hub : Hub H n} {P : Finset (H × H)} {u v : H} (hP' : insert (u, v) P ⊆ Hub.edges hub)
+    {S : Set H}
     (wide : h ≤ Nat.card S) (hu : u ∈ S) (hv : v ∈ S) (hz : hub.z ∉ S)
     (gone : ∀ p ∈ P, p.1 ∈ S → p.2 ∉ S) {q q' : LinearRelation F V}
-    (hq : C.IdempotentLift q (hub.stage P)) (hq' : C.Lifts q' (hub.stage (insert (u, v) P))) :
+    (hq : C.IdempotentLift q (Hub.stage hub P))
+    (hq' : C.Lifts q' (Hub.stage hub (insert (u, v) P))) :
     c ≤ loss q q' := by
   obtain ⟨huv, hP⟩ := insert_subset_iff.1 hP'
   let u' : S := ⟨u, hu⟩
@@ -256,19 +265,19 @@ private theorem EdgesLose.step [Finite H] [DecidableEq H] (ih : EdgesLose F V h 
   have distinct : u' ≠ v' := fun h =>
     hub.disjoint u (mem_product.1 huv).1
       ((show u = v from congrArg Subtype.val h) ▸ (mem_product.1 huv).2)
-  have before : (hub.stage P).restrict S = 1 := by
+  have before : (Hub.stage hub P).restrict S = 1 := by
     refine Set.ext fun ⟨⟨x, hx⟩, ⟨y, hy⟩⟩ => ?_
     have := gone (x, y)
     simp only [mem_restrict, Hub.mem_stage, BoolMatrix.mem_one, Subtype.mk.injEq]
     grind
-  have after : (hub.stage (insert (u, v) P)).restrict S = addEdge u' v' := by
+  have after : (Hub.stage hub (insert (u, v) P)).restrict S = addEdge u' v' := by
     refine Set.ext fun ⟨⟨x, hx⟩, ⟨y, hy⟩⟩ => ?_
     have := gone (x, y)
     simp only [mem_restrict, Hub.mem_stage, mem_addEdge, mem_insert, Prod.mk.injEq,
       Subtype.mk.injEq, u', v']
     grind
-  have absorbs : hub.stage P * hub.stage (insert (u, v) P) * hub.stage P =
-      hub.stage (insert (u, v) P) := by
+  have absorbs : Hub.stage hub P * Hub.stage hub (insert (u, v) P) * Hub.stage hub P =
+      Hub.stage hub (insert (u, v) P) := by
     rw [Hub.stage_mul_stage hP hP', union_eq_right.2 (subset_insert _ _),
       Hub.stage_mul_stage hP' hP, union_eq_left.2 (subset_insert _ _)]
   obtain ⟨C', f, b, hf, hb, hloss⟩ :=
@@ -284,18 +293,18 @@ private theorem Hub.sum_le_codim [DecidableEq H] (hub : Hub H n) {e : LinearRela
     (detours : ∀ u ∈ hub.sources, ∀ v ∈ hub.targets,
       ∃ d, C.Lifts d (addEdge u hub.z * addEdge hub.z v) ∧ Z ≤ fix d)
     (turn cost : H × H → ℕ)
-    (step : ∀ P p, insert p P ⊆ hub.edges → p ∉ P → (∀ p' ∈ P, turn p' ≤ turn p) → ∀ q q',
-      C.IdempotentLift q (hub.stage P) → C.Lifts q' (hub.stage (insert p P)) →
+    (step : ∀ P p, insert p P ⊆ Hub.edges hub → p ∉ P → (∀ p' ∈ P, turn p' ≤ turn p) → ∀ q q',
+      C.IdempotentLift q (Hub.stage hub P) → C.Lifts q' (Hub.stage hub (insert p P)) →
         cost p ≤ loss q q') :
-    ∑ p ∈ hub.edges, cost p ≤ codim (fix e) Z := by
-  obtain ⟨x, hx⟩ := C.exists_lift (Hub.stage_mem (empty_subset hub.edges))
+    ∑ p ∈ (Hub.edges hub), cost p ≤ codim (fix e) Z := by
+  obtain ⟨x, hx⟩ := C.exists_lift (Hub.stage_mem (empty_subset (Hub.edges hub)))
   obtain ⟨m₀, hq₀⟩ := LinearCover.Lifts.exists_idempotent
     (by simpa only [one_mul, mul_one] using he.sandwich hx)
     (Hub.stage_idempotent (hub := hub) (empty_subset _))
   let q₀ := (e * x * e) ^ (m₀ + 1)
   -- As the edges are added, each one costs its dimensions, but the vectors of `Z` stay fixed.
-  have chain (P : Finset (H × H)) (hP : P ⊆ hub.edges) :
-      ∃ q, C.IdempotentLift q (hub.stage P) ∧ fix q ≤ fix q₀ ∧ fix q₀ ⊓ Z ≤ fix q ∧
+  have chain (P : Finset (H × H)) (hP : P ⊆ Hub.edges hub) :
+      ∃ q, C.IdempotentLift q (Hub.stage hub P) ∧ fix q ≤ fix q₀ ∧ fix q₀ ⊓ Z ≤ fix q ∧
         ∑ p ∈ P, cost p ≤ loss q₀ q := by
     induction P using Finset.induction_on_max_value turn with
     | empty => exact ⟨q₀, hq₀, le_rfl, inf_le_left, by simp only [sum_empty, Nat.zero_le]⟩
@@ -311,7 +320,7 @@ private theorem Hub.sum_le_codim [DecidableEq H] (hub : Hub H n) {e : LinearRela
         mem_fix_pow (mem_fix_mul (mem_fix_mul (keeps hξ) (hZ hξ.2)) (keeps hξ)) _, ?_⟩
       rw [sum_insert new, Nat.add_comm, loss, ← codim_add_codim below shrinks]
       exact Nat.add_le_add lost (step P _ hP new last _ _ hq hq'.lifts)
-  obtain ⟨q, -, -, keeps, lost⟩ := chain hub.edges Subset.rfl
+  obtain ⟨q, -, -, keeps, lost⟩ := chain (Hub.edges hub) Subset.rfl
   calc _ ≤ loss q₀ q := lost
     _ ≤ codim (fix q₀) Z := codim_anti_right keeps
     _ ≤ codim (fix e) Z := codim_mono_left (fix_sandwich_pow_le he.idempotent x m₀)
@@ -326,8 +335,9 @@ private theorem EdgesLose.sixteen [Finite H] (ih : EdgesLose F V h c)
       ∃ d, C.Lifts d (addEdge u hub.z * addEdge hub.z v) ∧ Z ≤ fix d) :
     16 * c ≤ codim (fix e) Z := by
   classical
-  refine le_trans (by simp only [sum_const, hub.card_edges, smul_eq_mul, Nat.reduceMul, le_refl])
-    (hub.sum_le_codim he detours 0 (fun _ => c) ?_)
+  refine le_trans
+    (by simp only [sum_const, Hub.card_edges hub, smul_eq_mul, Nat.reduceMul, le_refl])
+    ((Hub.sum_le_codim hub) he detours 0 (fun _ => c) ?_)
   -- With seven lanes ignored, each step adds the first edge to the identity.
   rintro P ⟨u, v⟩ hP' new - q q' hq hq'
   obtain ⟨huv, hP⟩ := insert_subset_iff.1 hP'
@@ -372,7 +382,7 @@ private theorem EdgesLose.double {h c : ℕ} (ih : EdgesLose F V h c) (hh : 2 �
   intro H _ C e₀ a u₀ v₀ hH he₀ huv ha
   obtain ⟨hub⟩ := Hub.nonempty (H := H) (by omega)
   obtain ⟨e, he, cheap⟩ := he₀.exists_all_edges huv ha
-  obtain ⟨Z, atMost, detours⟩ := hub.exists_detours cheap
+  obtain ⟨Z, atMost, detours⟩ := (Hub.exists_detours hub) cheap
   have : 16 * c ≤ 2 * 4 * loss e₀ a := (EdgesLose.sixteen ih hH he detours).trans atMost
   omega
 

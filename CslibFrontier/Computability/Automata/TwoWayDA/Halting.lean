@@ -84,11 +84,11 @@ inductive Action (State : Type*) where
   | .zero, i => i
   | .pos, i => i + 1
 
-@[simp] theorem moveHead_neg (i : ℕ) : moveHead .neg i = i - 1 := rfl
+theorem moveHead_neg (i : ℕ) : moveHead .neg i = i - 1 := rfl
 
-@[simp] theorem moveHead_zero (i : ℕ) : moveHead .zero i = i := rfl
+theorem moveHead_zero (i : ℕ) : moveHead .zero i = i := rfl
 
-@[simp] theorem moveHead_pos (i : ℕ) : moveHead .pos i = i + 1 := rfl
+theorem moveHead_pos (i : ℕ) : moveHead .pos i = i + 1 := rfl
 
 end TwoWayHaltingDA
 
@@ -345,14 +345,14 @@ structure Cfg (State : Type*) where
   pos : ℕ
 
 /-- One transition on the input `w`. -/
-def Step (c c' : Cfg State) : Prop :=
+@[expose] def Step (c c' : Cfg State) : Prop :=
   ∃ m, D.tr c.state (tape w c.pos) = some (c'.state, m) ∧ c'.pos = moveHead m c.pos
 
 /-- Acceptance: a finite computation from the initial configuration reaches an accepting state. If
 `positive` is false, the initial configuration itself counts (time-zero acceptance); if it is
 true, at least one transition is required. This is the `positive` flag of the comparator statement
 of [OpenAI2026OneWayLiveness]. -/
-def Accepts (positive : Bool) (w : List Symbol) : Prop :=
+@[expose] def Accepts (positive : Bool) (w : List Symbol) : Prop :=
   ∃ c, (if positive then Relation.TransGen (D.Step w) else Relation.ReflTransGen (D.Step w))
     ⟨D.start, 0⟩ c ∧ c.state ∈ D.accept
 

@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Computability.NFA
 public import Mathlib.Basic.Rel
+public import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Algebra.FreeMonoid.Basic
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.GroupTheory.Perm.Closure
-import Mathlib.GroupTheory.Perm.Fin
 
 /-!
 # One-way liveness
@@ -316,7 +316,7 @@ private example : [breakLane (0 : Fin 1)] ∉ live id := by
 
 /-- The alphabet `Σ_h` of the note: swap two lanes, rotate all the lanes, add an edge, break a
 lane. The lanes are numbered from `0`. -/
-def fourLetters (h : ℕ) [NeZero h] : Set (BoolMatrix (Fin h)) :=
+@[expose] def fourLetters (h : ℕ) [NeZero h] : Set (BoolMatrix (Fin h)) :=
   {perm (swap 0 1), perm (finRotate h), addEdge 0 1, breakLane 0}
 
 /-- The products of permutation matrices, matrices `I + E_uv` with `u ≠ v` and matrices
