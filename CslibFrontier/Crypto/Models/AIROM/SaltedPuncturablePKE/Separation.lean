@@ -236,6 +236,14 @@ public theorem advantage_unsaltedPunPKETableAdversary_lr_eq {Tag G : Type}
 
 /-! ### Concrete Salted-vs-Unsalted Separation (`T = 0`) -/
 
+private theorem injective_smul_one_zmod (p : ℕ) :
+    Function.Injective (fun k : ZMod p => k • (1 : ZMod p)) := by
+  intro x y h
+  simpa [smul_eq_mul] using h
+
+private theorem log_two_le_one : Real.log 2 ≤ 1 := by
+  linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+
 /-- **Concrete Salted-vs-Unsalted Separation for Tag-Puncturable PKE.**
 At identical parameters `q = 3`, `G = ZMod 3`, `g = 1`, `Tag = Bool`, `mLen = 1`, `S = 9`, and
 `T = 0`: unsalted (`Salt = Unit`) achieves exact advantage `1 / 2` (`PUN-IND$-CPA`) and `1`
@@ -276,18 +284,13 @@ public theorem salted_vs_unsalted_puncturable_pke_separation :
       (Game.advantage (saltedPunPKELRGame 3 (1 : ZMod 3) false A)
         (saltedPunPKELRGame 3 (1 : ZMod 3) true A) : ℝ) < 1 / 4) := by
   have hS : Fintype.card (ZMod 3) * Fintype.card (ZMod 3) ≤ 9 := by simp [ZMod.card]
-  have hg3 : Function.Injective (fun k : ZMod 3 => k • (1 : ZMod 3)) := by
-    have h1 : ∀ z : ZMod 3, z • (1 : ZMod 3) = z := by decide
-    intro x y h
-    simpa only [h1] using h
   have haux {adv : ℝ}
       (h : adv ≤ (512 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (3 : ℝ) ^ 2) +
         2 * (1 - Real.exp (-(Real.log 2 * ((9 : ℝ) + 5) * (1 : ℝ) / (512 : ℝ)))) +
         (2 : ℝ) ^ (-(5 : ℝ))) : adv < 1 / 4 := by
     have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
     have hlin := Real.add_one_le_exp (-(Real.log 2 * ((9 : ℝ) + 5) * (1 : ℝ) / (512 : ℝ)))
-    have hlog : Real.log 2 ≤ 1 := by
-      linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+    have hlog := log_two_le_one
     have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
       rw [Real.rpow_neg zero_le_two]
       norm_num
@@ -298,14 +301,14 @@ public theorem salted_vs_unsalted_puncturable_pke_separation :
     advantage_unsaltedPunPKETableAdversary_realRand_eq _ _ hS,
     advantage_unsaltedPunPKETableAdversary_lr_eq _ _ hS⟩, ?_, ?_⟩
   · intro State A hA
-    have h := airom_saltedPunPKERealRand_of_cdh_le (1 : ZMod 3) hg3 A hA
+    have h := airom_saltedPunPKERealRand_of_cdh_le (1 : ZMod 3) (injective_smul_one_zmod 3) A hA
       (P := 512) (by norm_num) (slack := 5) (by norm_num) (ε := 1) fun _ _ =>
         NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     simp only [Nat.cast_ofNat, Nat.cast_zero, mul_zero, zero_mul, add_zero, zero_add, Nat.cast_one]
       at h
     exact haux h
   · intro State A hA
-    have h := airom_saltedPunPKELR_of_cdh_le (1 : ZMod 3) hg3 A hA
+    have h := airom_saltedPunPKELR_of_cdh_le (1 : ZMod 3) (injective_smul_one_zmod 3) A hA
       (P := 512) (by norm_num) (slack := 5) (by norm_num) (ε := 1) fun _ _ =>
         NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
     simp only [Nat.cast_ofNat, Nat.cast_zero, mul_zero, zero_mul, add_zero, zero_add, Nat.cast_one]
@@ -331,11 +334,6 @@ private example :
       (by decide) 7 m,
     saltedPunPKEDecrypt_of_mem (q := 17) (1 : ZMod 17) H () kp.2 [true]
       (by decide)⟩
-
-private theorem injective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
-    Function.Injective (fun k : ZMod p => k • (1 : ZMod p)) := by
-  intro x y h
-  simpa [smul_eq_mul] using h
 
 private def dummyOnline {Salt Req : Type} {p mLen : ℕ} (req : Req) :
     SaltedPunPKEOnline Salt Bool (ZMod p) Unit Req p mLen
@@ -372,9 +370,8 @@ private theorem support_dummy_ecies_eq_zero {Salt Req : Type} {p mLen : ℕ} [Fa
           (fun d _ => [d]) q).run s).run
         (fun d => pure (H (punDomainEquiv Salt Bool (ZMod p) d))) =
       pure (H (punDomainEquiv Salt Bool (ZMod p) q), [q] ++ s) := by
-    dsimp only [StateT.run]
-    rw [OracleComp.traceHandler_apply]
-    simp only [map_eq_pure_bind, run_bind, run_query, run_pure, pure_bind]
+    simp only [StateT.run, OracleComp.traceHandler_apply, map_eq_pure_bind, run_bind, run_query,
+      run_pure, pure_bind]
   simp only [SaltedECIES.eciesToCDH, wrapPunToECIES, dummyOnline, liftPunQuery,
     simulate_bind, simulate_query, simulate_pure, run_bind, run_sample, run_pure,
     run_simulateState, runState_bind, runState_sample, runState_query, runState_pure,
@@ -406,11 +403,9 @@ private theorem support_dummy_ecies_eq_zero {Salt Req : Type} {p mLen : ℕ} [Fa
     | inl _ =>
       simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind, PMF.mem_support_bind_iff,
         ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hlog
-      rcases hlog with ⟨_, _, hlog'⟩
-      exact hlog'
+      exact hlog.choose_spec.2
   rw [hi, List.getD, hlog_eq, hl1]
-  rcases i with ⟨iv, _⟩
-  cases iv <;> rfl
+  cases i.val <;> rfl
 
 private theorem card_mul_zero_le (p : ℕ) [Fact p.Prime] :
     ((Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card : ℝ) ≤ 2 * (p : ℝ) := by
@@ -422,12 +417,11 @@ private theorem card_mul_zero_le (p : ℕ) [Fact p.Prime] :
     rcases mul_eq_zero.mp hmem with hr | hx
     · exact Finset.mem_union_right _ (Finset.mem_image.mpr ⟨x, Finset.mem_univ _, by simp [hr]⟩)
     · exact Finset.mem_union_left _ (Finset.mem_image.mpr ⟨r, Finset.mem_univ _, by simp [hx]⟩)
-  have hnat : (Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card ≤ p + p :=
+  have hnat : (Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card ≤ 2 * p :=
     (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-      ((add_le_add Finset.card_image_le Finset.card_image_le).trans_eq (by simp [ZMod.card])))
-  have hreal : ((Finset.univ.filter fun zr : ZMod p × ZMod p => zr.2 * zr.1 = 0).card : ℝ) ≤
-      (p : ℝ) + (p : ℝ) := by exact_mod_cast hnat
-  linarith
+      ((add_le_add Finset.card_image_le Finset.card_image_le).trans_eq
+        (by simp [ZMod.card, two_mul])))
+  exact_mod_cast hnat
 
 private theorem prob_dummy_extract_cdh_le {Salt Req : Type} {p mLen P : ℕ}
     [Fact p.Prime] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -531,20 +525,19 @@ private example :
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro r1 r2 A1 A10 A2 A20
   have h1 := airom_saltedPunPKERealRand_of_cdh_le (1 : ZMod 257) (injective_smul_one_zmod 257) A1
-    (dummy_isQueryBounded _ r1) (P := 512) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 257)
+    (dummy_isQueryBounded _ r1) (P := 128) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 257)
     fun O _ => prob_dummy_extract_cdh_le (p := 257) (mLen := 2) O r1
   have h10 := airom_saltedPunPKERealRand_zero_of_cdh_le (1 : ZMod 257) (injective_smul_one_zmod 257)
     A10 (dummy_isQueryBounded _ r1) (ε := 2 / 257)
     (prob_dummy_extract_cdh_le (p := 257) (mLen := 2) _ r1)
   have h2 := airom_saltedPunPKELR_of_cdh_le (1 : ZMod 257) (injective_smul_one_zmod 257) A2
-    (dummy_isQueryBounded _ r2) (P := 512) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 257)
+    (dummy_isQueryBounded _ r2) (P := 128) (by norm_num) (slack := 4) (by norm_num) (ε := 2 / 257)
     fun O _ => prob_dummy_extract_cdh_le (p := 257) (mLen := 2) O r2
   have h20 := airom_saltedPunPKELR_zero_of_cdh_le (1 : ZMod 257) (injective_smul_one_zmod 257) A20
     (dummy_isQueryBounded _ r2) (ε := 2 / 257)
     (prob_dummy_extract_cdh_le (p := 257) (mLen := 2) _ r2)
-  have hlin := Real.add_one_le_exp (-(Real.log 2 * ((4 : ℝ) + 4) * (3 : ℝ) / (512 : ℝ)))
-  have hlog : Real.log 2 ≤ 1 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
+  have hlin := Real.add_one_le_exp (-(Real.log 2 * ((4 : ℝ) + 4) * (3 : ℝ) / (128 : ℝ)))
+  have hlog := log_two_le_one
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]
     norm_num

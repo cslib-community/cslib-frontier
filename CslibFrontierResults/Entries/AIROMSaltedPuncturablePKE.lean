@@ -70,8 +70,10 @@ register_result "airom-salted-puncturable-pke-security" where
     AI-ROM and pure-ROM theorems are intermediate reduction steps (not standalone computational \
     security theorems) whose hcdh hypothesis directly bounds the proof-built query-extraction \
     game saltedPunPKEExtractCDHExperiment for computationally unbounded AIROMAdversary without an \
-    adversary efficiency class or reduction efficiency certificate; for T >= 1, hcdh requires \
-    P < q."
+    adversary efficiency class or reduction efficiency certificate; for T >= 1, cryptographic \
+    plausibility of hcdh against general BF-ROM adversaries requires P < q (more generally P << q, \
+    since a worst-case P-bit-fixing oracle can encode up to P discrete logs), though P < q is not \
+    a formal Lean precondition."
 
 register_result "airom-salted-puncturable-pke-asymptotic" where
   title := "Asymptotic AI-ROM PUN-IND-CPA negligible lifts for salted tag-puncturable PKE"
@@ -89,8 +91,11 @@ register_result "airom-salted-puncturable-pke-asymptotic" where
     theorems are intermediate reduction steps (not standalone computational security theorems) \
     whose hCdhBound hypothesis directly bounds the proof-built query-extraction game \
     saltedPunPKEExtractCDHExperiment for computationally unbounded AIROMAdversary without an \
-    adversary efficiency class or reduction efficiency certificate; for T n >= 1, hCdhBound \
-    requires punPKEBudget S T q n < q n (eventually true for polynomially bounded S, T and \
+    adversary efficiency class or reduction efficiency certificate; for T n >= 1, cryptographic \
+    plausibility of hCdhBound against general BF-ROM adversaries requires \
+    punPKEBudget S T q n < q n (more generally << q n, since a worst-case P-bit-fixing oracle \
+    can encode up to P discrete logs; not a formal Lean precondition, and \
+    punPKEBudget S T q n < q n holds eventually for polynomially bounded S, T and \
     2 ^ n <= q n)."
 
 register_result "airom-salted-puncturable-pke-separation" where
