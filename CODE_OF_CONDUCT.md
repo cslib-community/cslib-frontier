@@ -1,76 +1,43 @@
-# Contributor Covenant Code of Conduct
+# CSLib Frontier Code of Conduct
 
-## Our Pledge
+A counterexample is a contribution. So is pointing out that a proof accepted by Lean
+establishes less than we claim. We welcome good-faith criticism of the library and the
+decisions we make as maintainers.
 
-In the interest of fostering an open and welcoming environment, we as
-contributors and maintainers pledge to making participation in our project and
-our community a harassment-free experience for everyone, regardless of age, body
-size, disability, ethnicity, sex characteristics, gender identity and expression,
-level of experience, education, socio-economic status, nationality, personal
-appearance, race, religion, or sexual identity and orientation.
+This code applies to everyone in Frontier’s project spaces, in private conversations about
+project work, and when representing Frontier elsewhere.
 
-## Our Standards
+## Working together
 
-Examples of behavior that contributes to creating a positive environment
-include:
+You can dispute attribution or argue that we should remove a result from the library.
+Explain your reasoning, give credit, and be willing to correct mistakes. For pull requests,
+see [what to expect from reviewers](review/rubrics/_conduct.md).
 
-* Using welcoming and inclusive language
-* Being respectful of differing viewpoints and experiences
-* Gracefully accepting constructive criticism
-* Focusing on what is best for the community
-* Showing empathy towards other community members
+Treat people with respect regardless of identity, background, experience, or role.
+Harassment, discrimination, threats, personal attacks, and unwelcome sexual attention are
+unacceptable. Respect requests to end private contact. Do not publish someone else’s
+personal information or private correspondence without their permission.
 
-Examples of unacceptable behavior by participants include:
+## Reporting a concern
 
-* The use of sexualized language or imagery and unwelcome sexual attention or
- advances
-* Trolling, insulting/derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or electronic
- address, without explicit permission
-* Other conduct which could reasonably be considered inappropriate in a
- professional setting
+> **Draft.** Before adoption, Frontier needs a private inbox monitored by two maintainers
+> and a separate way to report concerns about either of them. Please keep incident details
+> out of public threads.
 
-## Our Responsibilities
+You can report something you experienced or witnessed. Describe what happened and include
+any relevant links you feel comfortable sharing. Maintainers will share information only
+with those who need it to handle the report. Retaliation for raising a concern in good
+faith or taking part in a review is prohibited.
 
-Project maintainers are responsible for clarifying the standards of acceptable
-behavior and are expected to take appropriate and fair corrective action in
-response to any instances of unacceptable behavior.
+## How we respond
 
-Project maintainers have the right and responsibility to remove, edit, or
-reject comments, commits, code, wiki edits, issues, and other contributions
-that are not aligned to this Code of Conduct, or to ban temporarily or
-permanently any contributor for other behaviors that they deem inappropriate,
-threatening, offensive, or harmful.
+Maintainers with a conflict of interest must step aside. Uninvolved maintainers personally
+review the evidence and give the person whose conduct is at issue a fair chance to respond.
+They may take temporary steps to prevent immediate harm while they review a report.
 
-## Scope
+The response should be proportionate to the conduct and its impact. A request to change
+course may be enough. Serious or repeated misconduct may warrant a temporary suspension
+or a permanent ban.
 
-This Code of Conduct applies both within project spaces and in public spaces
-when an individual is representing the project or its community. Examples of
-representing a project or community include using an official project e-mail
-address, posting via an official social media account, or acting as an appointed
-representative at an online or offline event. Representation of a project may be
-further defined and clarified by project maintainers.
-
-## Enforcement
-
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported by contacting the project maintainers (see <https://github.com/orgs/cs-lean/teams/maintainers>). All
-complaints will be reviewed and investigated and will result in a response that
-is deemed necessary and appropriate to the circumstances. The project team is
-obligated to maintain confidentiality with regard to the reporter of an incident.
-Further details of specific enforcement policies may be posted separately.
-
-Project maintainers who do not follow or enforce the Code of Conduct in good
-faith may face temporary or permanent repercussions as determined by other
-members of the project's leadership.
-
-## Attribution
-
-This Code of Conduct is adapted from the [Contributor Covenant][homepage], version 1.4,
-available at https://www.contributor-covenant.org/version/1/4/code-of-conduct.html
-
-[homepage]: https://www.contributor-covenant.org
-
-For answers to common questions about this code of conduct, see
-https://www.contributor-covenant.org/faq
+Maintainers explain their decision to those involved while protecting everyone’s privacy.
+Either party may ask a maintainer who took no part in the decision to reconsider it.
