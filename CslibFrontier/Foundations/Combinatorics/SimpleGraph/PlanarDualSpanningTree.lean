@@ -52,7 +52,7 @@ incidence exactness for `GraphRotationSystem G`.
 
 ## Attribution
 
-Builds read-only atop in-repo `cslib-community/cslib-frontier` modules at commit
+Builds atop in-repo `cslib-community/cslib-frontier` modules at commit
 `ec416b984e036ac253d5421b5b2241a9bc47e7c6` (Apache-2.0,
 `https://github.com/cslib-community/cslib-frontier`):
 
@@ -274,13 +274,6 @@ structure DualBFSTree (R : GraphRotationSystem G) (f₀ : Finset G.Dart) where
   /-- Depths are non-increasing along `order`. -/
   order_pairwise : order.Pairwise fun f₁ f₂ => depth f₂ ≤ depth f₁
 
-private lemma reachBall_mono_nat {W : Type u} [Fintype W] [DecidableEq W]
-    (H : SimpleGraph W) [DecidableRel H.Adj] (r : W) {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) :
-    reachBall H r k₁ ⊆ reachBall H r k₂ := by
-  induction h with
-  | refl => exact Finset.Subset.rfl
-  | step _ ih => exact ih.trans Finset.subset_union_left
-
 /-- Computable BFS distance from `f₀` to `f` in `dualGraph R` (`0` when `f₀` or `f` is outside
 `dartFaceSet R`, and `(dartFaceSet R).card` for unreachable pairs inside `dartFaceSet R`). -/
 def dualDepth (R : GraphRotationSystem G) (f₀ f : Finset G.Dart) : ℕ :=
@@ -303,7 +296,7 @@ lemma dualDepth_self (R : GraphRotationSystem G) (f₀ : Finset G.Dart) :
   by_cases h : f₀ ∈ dartFaceSet R
   · rw [dualDepth_def, dite_eq_left (And.intro h h), Finset.card_eq_zero,
       Finset.filter_eq_empty_iff]
-    exact fun k _ hn => hn (reachBall_mono_nat _ _ (Nat.zero_le k) (Finset.mem_singleton_self _))
+    exact fun k _ hn => hn (reachBall_mono _ _ (Nat.zero_le k) (Finset.mem_singleton_self _))
   · simp [dualDepth_def, h]
 
 /-- Reachability and minimality characterization of `dualDepth`. -/
@@ -324,7 +317,7 @@ lemma dualDepth_spec (R : GraphRotationSystem G) {f₀ f : Finset G.Dart}
     ext k
     simp only [Finset.mem_filter, Finset.mem_range]
     exact ⟨fun ⟨_, hn⟩ => lt_of_not_ge fun hge =>
-        hn (reachBall_mono_nat _ _ hge (Nat.find_spec hex)),
+        hn (reachBall_mono _ _ hge (Nat.find_spec hex)),
       fun hk => ⟨lt_of_lt_of_le hk (Nat.find_min' hex hball), Nat.find_min hex hk⟩⟩
   have heq : dualDepth R f₀ f = Nat.find hex := by
     rw [dualDepth_def, dite_eq_left (And.intro hf₀ hf), hfilt, Finset.card_range]
@@ -670,21 +663,29 @@ theorem rank_dualIncidence_add_graphCompCount (R : GraphRotationSystem G) :
   change _ = (dartFaceSet R).card + isoCount G
   omega
 
-/-- Euler's formula in `dartFaceSet R` form for a connected genus-`0` map with an edge. -/
-lemma card_vertices_add_dartFaceSet_eq (R : GraphRotationSystem G) (hconn : G.Connected)
-    (hplan : orientableGenus R = 0) (hedge : 0 < G.edgeFinset.card) :
-    Fintype.card V + (dartFaceSet R).card = G.edgeFinset.card + 2 := by
-  have hbasic := rotationSystem_basic_and_bridge_laws G
+omit [DecidableEq V] in
+/-- A connected finite graph with at least one edge has no isolated vertices. -/
+lemma isoCount_eq_zero_of_connected (G : SimpleGraph V) [DecidableRel G.Adj]
+    (hconn : G.Connected) (hedge : 0 < G.edgeFinset.card) :
+    isoCount G = 0 := by
+  classical
   obtain ⟨d₀⟩ := Fintype.card_pos_iff.mp (show 0 < Fintype.card G.Dart by
-    have := hbasic.2.2.1
+    have := (rotationSystem_basic_and_bridge_laws G).2.2.1
     omega)
-  have hiso0 : isoCount G = 0 := isoCount_eq_zero_of_forall_adj G fun v => by
+  exact isoCount_eq_zero_of_forall_adj G fun v => by
     by_cases hv : v = d₀.fst
     · exact ⟨d₀.snd, hv ▸ d₀.adj⟩
     · obtain ⟨p⟩ := hconn v d₀.fst
       cases p with
       | nil => exact absurd rfl hv
       | cons hadj _ => exact ⟨_, hadj⟩
+
+/-- Euler's formula in `dartFaceSet R` form for a connected genus-`0` map with an edge. -/
+lemma card_vertices_add_dartFaceSet_eq (R : GraphRotationSystem G) (hconn : G.Connected)
+    (hplan : orientableGenus R = 0) (hedge : 0 < G.edgeFinset.card) :
+    Fintype.card V + (dartFaceSet R).card = G.edgeFinset.card + 2 := by
+  have hbasic := rotationSystem_basic_and_bridge_laws G
+  have hiso0 : isoCount G = 0 := isoCount_eq_zero_of_connected G hconn hedge
   have hcomp1 : graphCompCount G = 1 := hbasic.2.1.mpr hconn
   have hF_eq : faceCount R = (dartFaceSet R).card := (hbasic.2.2.2 R).2 hiso0
   have heuler := (euler_poincare_and_deleteEdge_laws R).2.2.1

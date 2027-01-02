@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Orientation
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PlanarDualSpanningTree
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.RotationSystemsEulerGenusHeawoodFiveColorAndGrinberg.RotationSystems
 public import Mathlib.Algebra.Field.ZMod
@@ -28,7 +29,7 @@ import Mathlib.Tactic.Lemma
 
 Zero-topology simple-cycle interior decomposition, combinatorial Jordan separation, interior-vertex
 Euler identity, and bottom-up dual-spanning-tree clockwise-odd face orientations (the planar-dual
-face-orbit form of Little (1973) Section 2, Lemma 1 / Theorem 1) for `GraphRotationSystem G`,
+face-orbit counterpart of Little (1973), Section 2, Lemma 1) for `GraphRotationSystem G`,
 re-exporting `PlanarDualSpanningTree`.
 
 ## Main definitions
@@ -36,10 +37,11 @@ re-exporting `PlanarDualSpanningTree`.
 * `Cslib.Combinatorics.PlanarAndRotationSystems.interiorEdges`, `boundaryDarts`,
   `SimpleCycleInterior`, `simpleCycleInterior`, `SimpleCycleInterior.interiorIncidence`,
   `SimpleCycleInterior.complement`: simple-cycle interior decomposition and complement.
-* `Cslib.Combinatorics.PlanarAndRotationSystems.DartOrientation`, `DartOrientation.flipEdge`,
-  `faceForwardCount`, `canonicalDartOrientation`, `boundaryForwardCount`, `orientFromDualTree`,
-  `dualTreeOddDartOrient`: bottom-up dual-spanning-tree clockwise-odd dart orientation (dual
-  face-orbit form of Little (1973) Section 2, Lemma 1 / Theorem 1).
+* `Cslib.Combinatorics.PlanarAndRotationSystems.flipEdge`, `faceForwardCount`,
+  `canonicalOrientation`, `boundaryForwardCount`, `orientFromDualTree`,
+  `dualTreeOddFaceOrientation`: bottom-up dual-spanning-tree clockwise-odd graph orientation on
+  `Cslib.ForMathlib.SimpleGraph.GraphOrientation` (planar-dual face-orbit counterpart of
+  Little (1973), Section 2, Lemma 1).
 
 ## Main results
 
@@ -48,28 +50,31 @@ re-exporting `PlanarDualSpanningTree`.
 * `SimpleCycleInterior.jordan_separation`, `euler_le`, `euler_identity`: combinatorial Jordan
   separation and exact interior-vertex Euler identity `|V_strict_in| + |X| = |E_int| + 1`.
 * `sum_faceForwardCount_eq`, `odd_faceForwardCount_orientFromDualTree`,
-  `odd_faceForwardCount_dualTreeOddDartOrient`, `exists_oddDartOrient`: face-sum identity and
-  dual face-orbit clockwise-odd orientation existence and construction.
+  `odd_faceForwardCount_dualTreeOddFaceOrientation`, `exists_oddFaceOrientation`: face-sum identity
+  and dual face-orbit clockwise-odd orientation existence and construction.
 
 ## Attribution
 
-Builds read-only atop in-repo `cslib-community/cslib-frontier` modules at commit
-`ec416b984e036ac253d5421b5b2241a9bc47e7c6` (Apache-2.0,
+Builds atop in-repo `cslib-community/cslib-frontier` modules at commit
+`5254e8fa416bddf7860043efdfc6f37998daa2e8` (Apache-2.0,
 `https://github.com/cslib-community/cslib-frontier`):
 
-* Samuel Schlesinger: `RotationSystems.lean`, `EulerPoincare.lean`, `CycleCover.lean`, and
-  `FiniteCount.lean` (with maintenance refactors by Win Wang).
+* Samuel Schlesinger: `Orientation.lean`, `RotationSystems.lean`, `EulerPoincare.lean`,
+  `CycleCover.lean`, and `FiniteCount.lean` (with maintenance refactors by Win Wang).
 * Erik Demaine: `EndpointIncidence.lean` (with maintenance refactors by Samuel Schlesinger and
   Brandon Weeks).
 
 ## References
 
 * Charles H. C. Little, *Kasteleyn's Theorem and Arbitrary Graphs*, *Canad. J. Math.*
-  25(4):758-764 (1973), DOI `10.4153/CJM-1973-077-1`, Section 2, Lemma 1 and Theorem 1
-  (pp. 759-760; Cambridge Core open-access PDF, 7 pp.). Little states the primal vertex-outvalency
-  form (every non-root vertex of a connected graph has odd outvalency) and deduces odd orientations
-  relative to a root vertex before applying planar duality; this module proves the dual face-orbit
-  form directly via a rooted dual spanning tree.
+  25(4):758-764 (1973), DOI `10.4153/CJM-1973-077-1`, Section 2, Lemma 1 (printed p. 759;
+  Cambridge Core open-access PDF, 7 pp.). Lemma 1 states the primal vertex-outvalency form (odd
+  outvalency at each non-root vertex of a connected graph); this module proves its planar-dual
+  face-orbit counterpart directly via a rooted dual spanning tree. As background context only,
+  Little's Theorem 1 (pp. 759-760) derives an outgoing boundary parity identity for every non-root
+  vertex subset before passing to planar duality; `sum_faceForwardCount_eq` supplies the counting
+  identity used to derive a face-subset parity statement, while the subset-parity theorem itself
+  is not registered here.
 * Robin Thomas, *A survey of Pfaffian orientations of graphs*, ICM 2006 Vol. III, pp. 963-984,
   European Mathematical Society (2006), DOI `10.4171/022-3/47` (Section 1, Theorem 1.1, p. 2 /
   ICM p. 964; background survey on planar Pfaffian orientations).
@@ -83,6 +88,7 @@ assert_not_exists Complex
 namespace Cslib.Combinatorics.PlanarAndRotationSystems
 
 open scoped BigOperators
+open Cslib.ForMathlib.SimpleGraph (GraphOrientation)
 
 universe u
 
@@ -721,8 +727,8 @@ lemma SimpleCycleInterior.euler_le (I : SimpleCycleInterior R C f₀) (hconn : G
   omega
 
 /-- Complement `SimpleCycleInterior` swapping interior and exterior faces across `C` relative to an
-interior dart `d₁`. -/
-def SimpleCycleInterior.complement (I : SimpleCycleInterior R C f₀) (hconn : G.Connected)
+interior dart `d₁` (assuming only that `G` has no isolated vertices, `isoCount G = 0`). -/
+def SimpleCycleInterior.complement (I : SimpleCycleInterior R C f₀) (hiso : isoCount G = 0)
     {d₁ : G.Dart} (hd₁ : dartFace R d₁ ∈ I.interiorFaces) :
     SimpleCycleInterior R C (dartFace R d₁) where
   root_mem := dartFace_mem_dartFaceSet R d₁
@@ -757,17 +763,18 @@ def SimpleCycleInterior.complement (I : SimpleCycleInterior R C f₀) (hconn : G
     simp only [Finset.mem_sdiff, Finset.mem_univ, true_and]
     refine ⟨fun hu => ⟨fun h => hu (I.cycle_subset_interiorVertices (List.mem_toFinset.mpr h)), ?_⟩,
       fun ⟨huC, d, hdf, hd_out⟩ hu_in => ?_⟩
-    · have huv₀ : u ≠ v₀ := fun h =>
-        hu (I.cycle_subset_interiorVertices (List.mem_toFinset.mpr (h ▸ C.start_mem_support)))
-      obtain ⟨p⟩ := hconn u v₀
-      cases p with
-      | nil => exact absurd rfl huv₀
-      | @cons _ w _ huw _ =>
-        refine ⟨⟨(u, w), huw⟩, rfl, dartFace_mem_dartFaceSet R _, fun hin => hu ?_⟩
-        have huC : u ∉ C.support := fun h =>
-          hu (I.cycle_subset_interiorVertices (List.mem_toFinset.mpr h))
-        exact (Finset.mem_sdiff.mp (I.strictInteriorVertices_eq ▸
-          (I.mem_strictInteriorVertices_iff u).mpr ⟨huC, ⟨(u, w), huw⟩, rfl, hin⟩)).1
+    · have hadj : ∃ w : V, G.Adj u w := by
+        by_contra h
+        have hmem : u ∈ Finset.univ.filter fun v : V => ∀ w : V, ¬ G.Adj v w :=
+          Finset.mem_filter.mpr ⟨Finset.mem_univ u, fun w hw => h ⟨w, hw⟩⟩
+        rw [isoCount, Finset.card_eq_zero] at hiso
+        exact Finset.notMem_empty u (hiso ▸ hmem)
+      obtain ⟨w, huw⟩ := hadj
+      refine ⟨⟨(u, w), huw⟩, rfl, dartFace_mem_dartFaceSet R _, fun hin => hu ?_⟩
+      have huC : u ∉ C.support := fun h =>
+        hu (I.cycle_subset_interiorVertices (List.mem_toFinset.mpr h))
+      exact (Finset.mem_sdiff.mp (I.strictInteriorVertices_eq ▸
+        (I.mem_strictInteriorVertices_iff u).mpr ⟨huC, ⟨(u, w), huw⟩, rfl, hin⟩)).1
     · obtain ⟨-, d', hd'f, hd'_in⟩ := (I.mem_strictInteriorVertices_iff u).mp
         (I.strictInteriorVertices_eq ▸ Finset.mem_sdiff.mpr ⟨hu_in, mt List.mem_toFinset.mp huC⟩)
       have h1 := (I.faceColor_eq_of_notMem_support huC hdf hd'f).trans
@@ -777,14 +784,14 @@ def SimpleCycleInterior.complement (I : SimpleCycleInterior R C f₀) (hconn : G
 /-- Defining equation for `SimpleCycleInterior.complement`'s interior faces. -/
 @[simp, scoped grind =]
 lemma SimpleCycleInterior.complement_interiorFaces (I : SimpleCycleInterior R C f₀)
-    (hconn : G.Connected) {d₁ : G.Dart} (hd₁ : dartFace R d₁ ∈ I.interiorFaces) :
-    (I.complement hconn hd₁).interiorFaces = dartFaceSet R \ I.interiorFaces := by rfl
+    (hiso : isoCount G = 0) {d₁ : G.Dart} (hd₁ : dartFace R d₁ ∈ I.interiorFaces) :
+    (I.complement hiso hd₁).interiorFaces = dartFaceSet R \ I.interiorFaces := by rfl
 
 /-- Defining equation for `SimpleCycleInterior.complement`'s strict interior vertices. -/
 @[simp, scoped grind =]
 lemma SimpleCycleInterior.complement_strictInteriorVertices (I : SimpleCycleInterior R C f₀)
-    (hconn : G.Connected) {d₁ : G.Dart} (hd₁ : dartFace R d₁ ∈ I.interiorFaces) :
-    (I.complement hconn hd₁).strictInteriorVertices = Finset.univ \ I.interiorVertices := by rfl
+    (hiso : isoCount G = 0) {d₁ : G.Dart} (hd₁ : dartFace R d₁ ∈ I.interiorFaces) :
+    (I.complement hiso hd₁).strictInteriorVertices = Finset.univ \ I.interiorVertices := by rfl
 
 /-- Exact interior-vertex Euler identity for any simple cycle `C` in a connected genus-`0`
 rotation system: `|V_strict_in| + |X| = |E_int| + 1`. -/
@@ -801,14 +808,16 @@ theorem SimpleCycleInterior.euler_identity (I : SimpleCycleInterior R C f₀)
     (I.dart_or_symm_mem_boundaryDarts he0).elim
       (fun h => ⟨_, ((I.mem_boundaryDarts_iff_edge_mem _).mp h).2⟩)
       (fun h => ⟨_, ((I.mem_boundaryDarts_iff_edge_mem _).mp h).2⟩)
-  let Iext := I.complement hconn hd₁
+  have hedge : 0 < G.edgeFinset.card :=
+    Finset.card_pos.mpr ⟨C.darts[0].edge, SimpleGraph.mem_edgeFinset.mpr C.darts[0].adj⟩
+  let Iext := I.complement (isoCount_eq_zero_of_connected G hconn hedge) hd₁
   have hV : I.strictInteriorVertices.card + Iext.strictInteriorVertices.card + C.length =
       Fintype.card V := by
     have h1 := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ I.interiorVertices)
     have h2 := Finset.card_sdiff_add_card_eq_card I.cycle_subset_interiorVertices
     rw [← I.strictInteriorVertices_eq, cycle_support_toFinset_card hC] at h2
-    rw [Finset.card_univ, ← h2, ← SimpleCycleInterior.complement_strictInteriorVertices I hconn hd₁]
-      at h1
+    rw [Finset.card_univ, ← h2,
+      ← SimpleCycleInterior.complement_strictInteriorVertices I _ hd₁] at h1
     rw [← h1, add_assoc, Nat.add_left_comm]
   have hF : I.interiorFaces.card + Iext.interiorFaces.card = (dartFaceSet R).card := by
     rw [SimpleCycleInterior.complement_interiorFaces, add_comm]
@@ -846,122 +855,144 @@ theorem SimpleCycleInterior.euler_identity (I : SimpleCycleInterior R C f₀)
       List.toFinset_card_of_nodup hC.edges_nodup, SimpleGraph.Walk.length_edges]
   have h1 := I.euler_le hconn hC
   have h2 := Iext.euler_le hconn hC
-  have heul := card_vertices_add_dartFaceSet_eq R hconn hplan
-    (Finset.card_pos.mpr ⟨C.darts[0].edge, SimpleGraph.mem_edgeFinset.mpr C.darts[0].adj⟩)
+  have heul : Fintype.card V + (dartFaceSet R).card = G.edgeFinset.card + 2 :=
+    card_vertices_add_dartFaceSet_eq R hconn hplan hedge
   omega
 
 end SimpleCycleInteriorLemmas
 
 end CycleInterior
 
-/-! ### Bottom-up dual-tree clockwise-odd dart orientations (dual form of Little 1973) -/
+/-! ### Bottom-up dual-tree clockwise-odd orientations (dual form of Little 1973, Lemma 1) -/
 
 section LittleOddOrientation
 
 variable {V : Type u} {G : SimpleGraph V}
 
-/-- An orientation of the edges of `G` given on darts so that reversing a dart flips its Boolean
-direction. -/
-structure DartOrientation (G : SimpleGraph V) where
-  /-- `true` when dart `d` is oriented forward (`d.fst → d.snd`), `false` when backward. -/
-  forward : G.Dart → Bool
-  /-- Opposite darts of every edge receive opposite orientations. -/
-  forward_symm : ∀ d : G.Dart, forward d.symm = !forward d
+private lemma graphOrientation_arc_symm (D : GraphOrientation G) (d : G.Dart) :
+    D.arc d.snd d.fst = !D.arc d.fst d.snd := by
+  cases h : D.arc d.fst d.snd
+  · exact ((D.adj_iff_arc d.fst d.snd).mp d.adj).resolve_left (by simp [h])
+  · exact D.arc_antisymm d.fst d.snd h
 
-/-- Reverses the orientation of all darts of a single edge `e`. -/
-def DartOrientation.flipEdge [DecidableEq V] (orient : DartOrientation G) (e : Sym2 V) :
-    DartOrientation G where
-  forward d := if d.edge = e then !orient.forward d else orient.forward d
-  forward_symm d := by
-    rw [SimpleGraph.Dart.edge_symm, orient.forward_symm]
-    split_ifs <;> rfl
+/-- Reverses the orientation of a single undirected edge `e` in `D : GraphOrientation G`. -/
+def flipEdge [DecidableEq V] (D : GraphOrientation G) (e : Sym2 V) : GraphOrientation G where
+  arc u v := if s(u, v) = e then D.arc v u else D.arc u v
+  arc_irrefl v := by simp [D.arc_irrefl]
+  arc_antisymm u v huv := by
+    by_cases he : s(u, v) = e
+    · have he' : s(v, u) = e := Sym2.eq_swap.trans he
+      simp only [he, he', ↓reduceIte] at huv ⊢
+      exact D.arc_antisymm v u huv
+    · have he' : s(v, u) ≠ e := fun h => he (Sym2.eq_swap.trans h)
+      simp only [he, he', ↓reduceIte] at huv ⊢
+      exact D.arc_antisymm u v huv
+  adj_iff_arc u v := by
+    by_cases he : s(u, v) = e
+    · have he' : s(v, u) = e := Sym2.eq_swap.trans he
+      simp only [he, he', ↓reduceIte, or_comm]
+      exact D.adj_iff_arc u v
+    · have he' : s(v, u) ≠ e := fun h => he (Sym2.eq_swap.trans h)
+      simp only [he, he', ↓reduceIte]
+      exact D.adj_iff_arc u v
 
-/-- Defining equation for `DartOrientation.flipEdge`. -/
+/-- Defining equation for `flipEdge`. -/
 @[simp, scoped grind =]
-lemma DartOrientation.flipEdge_forward [DecidableEq V] (orient : DartOrientation G) (e : Sym2 V)
-    (d : G.Dart) :
-    (orient.flipEdge e).forward d = if d.edge = e then !orient.forward d else orient.forward d := by
+lemma flipEdge_arc [DecidableEq V] (D : GraphOrientation G) (e : Sym2 V) (u v : V) :
+    (flipEdge D e).arc u v = if s(u, v) = e then D.arc v u else D.arc u v := by
   rfl
 
-/-- Number of forward darts of `orient` in a dart finset `f` (in particular, a face orbit). -/
-def faceForwardCount (orient : DartOrientation G) (f : Finset G.Dart) : ℕ :=
-  (f.filter fun d => orient.forward d = true).card
+/-- Number of forward darts of `D` in a dart finset `f` (in particular, a face orbit). -/
+def faceForwardCount (D : GraphOrientation G) (f : Finset G.Dart) : ℕ :=
+  (f.filter fun d => D.arc d.fst d.snd = true).card
 
 /-- Defining equation for `faceForwardCount`. -/
 @[scoped grind =]
-lemma faceForwardCount_def (orient : DartOrientation G) (f : Finset G.Dart) :
-    faceForwardCount orient f = (f.filter fun d => orient.forward d = true).card := by rfl
+lemma faceForwardCount_def (D : GraphOrientation G) (f : Finset G.Dart) :
+    faceForwardCount D f = (f.filter fun d => D.arc d.fst d.snd = true).card := by rfl
 
 /-- Flipping an edge absent from `f` leaves `faceForwardCount` unchanged. -/
-lemma faceForwardCount_flipEdge_of_notMem [DecidableEq V] (orient : DartOrientation G)
+lemma faceForwardCount_flipEdge_of_notMem [DecidableEq V] (D : GraphOrientation G)
     {f : Finset G.Dart} {e : Sym2 V} (hnot : ∀ d ∈ f, d.edge ≠ e) :
-    faceForwardCount (orient.flipEdge e) f = faceForwardCount orient f := by
+    faceForwardCount (flipEdge D e) f = faceForwardCount D f := by
   simp only [faceForwardCount_def]
   congr 1
   exact Finset.filter_congr fun d hd => by
-    rw [DartOrientation.flipEdge_forward, ite_eq_right (hnot d hd)]
+    rw [flipEdge_arc, show s(d.fst, d.snd) = d.edge from rfl, ite_eq_right (hnot d hd)]
 
 /-- Flipping an edge appearing on a unique dart `d₀ ∈ f` toggles the parity of `faceForwardCount`.
 -/
-lemma faceForwardCount_flipEdge_odd_iff [DecidableEq V] (orient : DartOrientation G)
+lemma faceForwardCount_flipEdge_odd_iff [DecidableEq V] (D : GraphOrientation G)
     {f : Finset G.Dart} {d₀ : G.Dart} (hd₀ : d₀ ∈ f) (huniq : ∀ d ∈ f, d.edge = d₀.edge → d = d₀) :
-    Odd (faceForwardCount (orient.flipEdge d₀.edge) f) ↔ ¬ Odd (faceForwardCount orient f) := by
-  have hsplit : ∀ o : DartOrientation G,
+    Odd (faceForwardCount (flipEdge D d₀.edge) f) ↔ ¬ Odd (faceForwardCount D f) := by
+  have hsplit : ∀ o : GraphOrientation G,
       faceForwardCount o f =
-        faceForwardCount o (f.erase d₀) + if o.forward d₀ = true then 1 else 0 := fun o => by
+        faceForwardCount o (f.erase d₀) + if o.arc d₀.fst d₀.snd = true then 1 else 0 := fun o => by
     simp only [faceForwardCount_def]
     rw [← Finset.insert_erase hd₀, Finset.filter_insert]
     split_ifs <;> simp [Finset.mem_filter]
-  have hrest : faceForwardCount (orient.flipEdge d₀.edge) (f.erase d₀) =
-      faceForwardCount orient (f.erase d₀) :=
-    faceForwardCount_flipEdge_of_notMem orient fun d hd he =>
+  have hrest : faceForwardCount (flipEdge D d₀.edge) (f.erase d₀) =
+      faceForwardCount D (f.erase d₀) :=
+    faceForwardCount_flipEdge_of_notMem D fun d hd he =>
       (Finset.mem_erase.mp hd).1 (huniq d (Finset.mem_of_mem_erase hd) he)
-  rw [hsplit (orient.flipEdge d₀.edge), hsplit orient, hrest, DartOrientation.flipEdge_forward,
-    ite_eq_left rfl]
-  cases orient.forward d₀ <;> simp [Nat.odd_iff] <;> omega
+  rw [hsplit (flipEdge D d₀.edge), hsplit D, hrest, flipEdge_arc,
+    show s(d₀.fst, d₀.snd) = d₀.edge from rfl, ite_eq_left rfl, graphOrientation_arc_symm D d₀]
+  cases D.arc d₀.fst d₀.snd <;> simp [Nat.odd_iff] <;> omega
 
-/-- Canonical computable dart orientation induced by a linear order on `V` (`d.fst < d.snd`). -/
-def canonicalDartOrientation [LinearOrder V] (G : SimpleGraph V) : DartOrientation G where
-  forward d := decide (d.fst < d.snd)
-  forward_symm d := by
-    change decide (d.snd < d.fst) = !decide (d.fst < d.snd)
-    rcases lt_or_gt_of_ne d.fst_ne_snd with h | h <;> simp [h, not_lt_of_gt h]
+/-- Canonical computable orientation of `G` induced by a linear order on `V`
+(`G.Adj u v ∧ u < v`). -/
+def canonicalOrientation [LinearOrder V] (G : SimpleGraph V) [DecidableRel G.Adj] :
+    GraphOrientation G where
+  arc u v := decide (G.Adj u v ∧ u < v)
+  arc_irrefl v := by simp
+  arc_antisymm u v huv := by
+    have h := of_decide_eq_true huv
+    simp [not_lt_of_gt h.2]
+  adj_iff_arc u v := by
+    simp only [decide_eq_true_eq]
+    refine ⟨fun huv => ?_, fun h => h.elim And.left fun h => h.1.symm⟩
+    rcases lt_or_gt_of_ne (G.ne_of_adj huv) with hlt | hgt
+    · exact Or.inl ⟨huv, hlt⟩
+    · exact Or.inr ⟨huv.symm, hgt⟩
 
-/-- Defining equation for `canonicalDartOrientation`. -/
+/-- Defining equation for `canonicalOrientation`. -/
 @[simp, scoped grind =]
-lemma canonicalDartOrientation_forward [LinearOrder V] (G : SimpleGraph V) (d : G.Dart) :
-    (canonicalDartOrientation G).forward d = decide (d.fst < d.snd) := by rfl
+lemma canonicalOrientation_arc [LinearOrder V] (G : SimpleGraph V) [DecidableRel G.Adj] (u v : V) :
+    (canonicalOrientation G).arc u v = decide (G.Adj u v ∧ u < v) := by rfl
 
 variable [Fintype V] [DecidableEq V] [DecidableRel G.Adj]
 
-/-- Number of forward boundary darts of `X` under `orient`. -/
-def boundaryForwardCount (R : GraphRotationSystem G) (orient : DartOrientation G)
+/-- Number of forward boundary darts of `X` under `D`. -/
+def boundaryForwardCount (R : GraphRotationSystem G) (D : GraphOrientation G)
     (X : Finset (Finset G.Dart)) : ℕ :=
-  faceForwardCount orient (boundaryDarts R X)
+  faceForwardCount D (boundaryDarts R X)
 
 /-- Defining equation for `boundaryForwardCount`. -/
 @[scoped grind =]
-lemma boundaryForwardCount_def (R : GraphRotationSystem G) (orient : DartOrientation G)
+lemma boundaryForwardCount_def (R : GraphRotationSystem G) (D : GraphOrientation G)
     (X : Finset (Finset G.Dart)) :
-    boundaryForwardCount R orient X = faceForwardCount orient (boundaryDarts R X) := by rfl
+    boundaryForwardCount R D X = faceForwardCount D (boundaryDarts R X) := by rfl
 
-/-- Exact face-sum identity for any face subset `X ⊆ dartFaceSet R` and any dart orientation:
-`∑ f ∈ X, faceForwardCount orient f = (interiorEdges R X).card + boundaryForwardCount R orient X`.
--/
-theorem sum_faceForwardCount_eq (R : GraphRotationSystem G) (orient : DartOrientation G)
+/-- Exact face-sum identity for any face subset `X ⊆ dartFaceSet R` and any orientation
+`D : GraphOrientation G`:
+`∑ f ∈ X, faceForwardCount D f = (interiorEdges R X).card + boundaryForwardCount R D X`.
+Supplies the counting identity used to derive a face-subset parity statement in the style of
+Little (1973), Section 2, Theorem 1 (pp. 759-760, background context; the subset-parity theorem
+itself is not registered here). -/
+theorem sum_faceForwardCount_eq (R : GraphRotationSystem G) (D : GraphOrientation G)
     {X : Finset (Finset G.Dart)} (hX : X ⊆ dartFaceSet R) :
-    ∑ f ∈ X, faceForwardCount orient f =
-      (interiorEdges R X).card + boundaryForwardCount R orient X := by
+    ∑ f ∈ X, faceForwardCount D f =
+      (interiorEdges R X).card + boundaryForwardCount R D X := by
   let I_X : Finset G.Dart :=
     Finset.univ.filter fun d : G.Dart => dartFace R d ∈ X ∧ dartFace R d.symm ∈ X
-  have hsum_bi : ∑ f ∈ X, faceForwardCount orient f =
-      (X.biUnion fun f => f.filter fun d => orient.forward d = true).card := by
+  have hsum_bi : ∑ f ∈ X, faceForwardCount D f =
+      (X.biUnion fun f => f.filter fun d => D.arc d.fst d.snd = true).card := by
     simp only [faceForwardCount_def]
     exact (Finset.card_biUnion fun f₁ hf₁ f₂ hf₂ hne =>
       Finset.disjoint_filter_filter (dartFace_disjoint_of_ne (hX hf₁) (hX hf₂) hne)).symm
-  have hbi_eq : (X.biUnion fun f => f.filter fun d => orient.forward d = true) =
-      (I_X.filter fun d => orient.forward d = true) ∪
-        ((boundaryDarts R X).filter fun d => orient.forward d = true) := by
+  have hbi_eq : (X.biUnion fun f => f.filter fun d => D.arc d.fst d.snd = true) =
+      (I_X.filter fun d => D.arc d.fst d.snd = true) ∪
+        ((boundaryDarts R X).filter fun d => D.arc d.fst d.snd = true) := by
     ext d
     simp only [Finset.mem_biUnion, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
       I_X, mem_boundaryDarts_iff]
@@ -972,62 +1003,66 @@ theorem sum_faceForwardCount_eq (R : GraphRotationSystem G) (orient : DartOrient
     by_cases hs : dartFace R d.symm ∈ X
     · exact Or.inl ⟨⟨hfd, hs⟩, hfwd⟩
     · exact Or.inr ⟨⟨hfd, hs⟩, hfwd⟩
-  have hdisj_IB : Disjoint (I_X.filter fun d => orient.forward d = true)
-      ((boundaryDarts R X).filter fun d => orient.forward d = true) :=
+  have hdisj_IB : Disjoint (I_X.filter fun d => D.arc d.fst d.snd = true)
+      ((boundaryDarts R X).filter fun d => D.arc d.fst d.snd = true) :=
     Finset.disjoint_left.mpr fun d h1 h2 =>
       ((mem_boundaryDarts_iff R X d).mp (Finset.mem_filter.mp h2).1).2
         (Finset.mem_filter.mp (Finset.mem_filter.mp h1).1).2.2
-  have hcard_I : (I_X.filter fun d => orient.forward d = true).card = (interiorEdges R X).card := by
+  have hcard_I :
+      (I_X.filter fun d => D.arc d.fst d.snd = true).card = (interiorEdges R X).card := by
     refine Finset.card_bij (fun d _ => d.edge)
       (fun d hd => (dart_edge_mem_interiorEdges_iff R X d).mpr
         (Finset.mem_filter.mp (Finset.mem_filter.mp hd).1).2)
       (fun d₁ hd₁ d₂ hd₂ heq => ((SimpleGraph.dart_edge_eq_iff d₁ d₂).mp heq).elim id fun h => by
         subst h
-        have h1 := (Finset.mem_filter.mp hd₁).2
-        rw [orient.forward_symm, (Finset.mem_filter.mp hd₂).2] at h1
+        have h1 : D.arc d₂.snd d₂.fst = true := (Finset.mem_filter.mp hd₁).2
+        rw [D.arc_antisymm _ _ (Finset.mem_filter.mp hd₂).2] at h1
         exact Bool.noConfusion h1)
       (fun e he => ?_)
     let d := edgeDart ⟨e, ((mem_interiorEdges_iff R X e).mp he).1⟩
     have hde : d.edge = e := edgeDart_edge _
     have hboth := (dart_edge_mem_interiorEdges_iff R X d).mp (hde ▸ he)
-    cases hfwd : orient.forward d
+    cases hfwd : D.arc d.fst d.snd
     · exact ⟨d.symm, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-        hboth.2, by simpa using hboth.1⟩, by simp [orient.forward_symm, hfwd]⟩, by simpa using hde⟩
+        hboth.2, by simpa using hboth.1⟩, by
+        simp [SimpleGraph.Dart.symm, graphOrientation_arc_symm D d, hfwd]⟩, by simpa using hde⟩
     · exact ⟨d, Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ _, hboth⟩, hfwd⟩, hde⟩
   rw [hsum_bi, hbi_eq, Finset.card_union_of_disjoint hdisj_IB, hcard_I, boundaryForwardCount_def,
     faceForwardCount_def]
 
 private def orientDualStep {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (orient : DartOrientation G) (f : Finset G.Dart) : DartOrientation G :=
+    (T : DualBFSTree R f₀) (D : GraphOrientation G) (f : Finset G.Dart) : GraphOrientation G :=
   match T.parentDart f with
-  | none => orient
-  | some d => if faceForwardCount orient f % 2 = 0 then orient.flipEdge d.edge else orient
+  | none => D
+  | some d => if faceForwardCount D f % 2 = 0 then flipEdge D d.edge else D
 
-/-- Bottom-up clockwise-odd dart orientation from a rooted dual spanning tree `T`
+/-- Bottom-up clockwise-odd graph orientation from a rooted dual spanning tree `T`
 (`DualBFSTree` accepts any rooted-tree depth; `DualBFSTree.build` supplies exact BFS `dualDepth`).
-Dual face-orbit counterpart of Little (1973) Section 2, Lemma 1 / Theorem 1 (pp. 759-760), which
-states the primal vertex-outvalency form (every non-root vertex has odd outvalency). -/
+Planar-dual face-orbit counterpart of Little (1973), Section 2, Lemma 1 (printed p. 759), which
+states the primal vertex-outvalency form (odd outvalency at each non-root vertex). -/
 def orientFromDualTree {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (base : DartOrientation G) : DartOrientation G :=
+    (T : DualBFSTree R f₀) (base : GraphOrientation G) : GraphOrientation G :=
   T.order.foldl (orientDualStep T) base
 
 /-- Defining equation for `orientFromDualTree`. -/
 lemma orientFromDualTree_def {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (base : DartOrientation G) :
+    (T : DualBFSTree R f₀) (base : GraphOrientation G) :
     orientFromDualTree T base = T.order.foldl (fun o f =>
       match T.parentDart f with
       | none => o
-      | some d => if faceForwardCount o f % 2 = 0 then o.flipEdge d.edge else o) base := by rfl
+      | some d => if faceForwardCount o f % 2 = 0 then flipEdge o d.edge else o) base := by rfl
 
-/-- Dual face-orbit counterpart of Little (1973) Section 2, Lemma 1 / Theorem 1 (pp. 759-760):
+/-- Planar-dual face-orbit counterpart of Little (1973), Section 2, Lemma 1 (printed p. 759):
 `orientFromDualTree T base` makes every non-root face `f ∈ (dartFaceSet R).erase f₀` have odd
-`faceForwardCount`. Whereas Little states the primal vertex-outvalency form (orienting a connected
-graph so every non-root vertex has odd outvalency, then passing to planar duality), this theorem
-proves the dual face-orbit form directly along `T` without a planarity assumption. -/
+`faceForwardCount`. Whereas Little's Lemma 1 states the primal vertex-outvalency form (odd
+outvalency at each non-root vertex of a connected graph), this theorem proves its planar-dual
+face-orbit counterpart directly along `T` without a planarity assumption. (Little's Theorem 1 on
+pp. 759-760, giving the outgoing boundary parity identity for every non-root subset, is background
+context only and is not registered here.) -/
 theorem odd_faceForwardCount_orientFromDualTree {R : GraphRotationSystem G} {f₀ : Finset G.Dart}
-    (T : DualBFSTree R f₀) (base : DartOrientation G) :
+    (T : DualBFSTree R f₀) (base : GraphOrientation G) :
     ∀ f ∈ (dartFaceSet R).erase f₀, Odd (faceForwardCount (orientFromDualTree T base) f) := by
-  have hstep : ∀ (o : DartOrientation G) {f h : Finset G.Dart},
+  have hstep : ∀ (o : GraphOrientation G) {f h : Finset G.Dart},
       f ∈ dartFaceSet R → h ∈ dartFaceSet R → h ≠ f → T.depth h ≤ T.depth f →
       faceForwardCount (orientDualStep T o h) f = faceForwardCount o f := by
     intro o f h hf hh hne hd
@@ -1044,7 +1079,7 @@ theorem odd_faceForwardCount_orientFromDualTree {R : GraphRotationSystem G} {f�
       · rfl
   have hfold : ∀ (l : List (Finset G.Dart)),
       (∀ f ∈ l, f ∈ dartFaceSet R) → l.Nodup → (l.Pairwise fun f₁ f₂ => T.depth f₂ ≤ T.depth f₁) →
-      ∀ (o : DartOrientation G) (f : Finset G.Dart), f ∈ l → f ≠ f₀ →
+      ∀ (o : GraphOrientation G) (f : Finset G.Dart), f ∈ l → f ≠ f₀ →
         Odd (faceForwardCount (l.foldl (orientDualStep T) o) f) := fun l => by
     induction l with
     | nil => exact fun _ _ _ _ _ hf => absurd hf List.not_mem_nil
@@ -1080,40 +1115,41 @@ theorem odd_faceForwardCount_orientFromDualTree {R : GraphRotationSystem G} {f�
   exact hfold T.order (fun y hy => T.order_toFinset ▸ List.mem_toFinset.mpr hy)
     T.order_nodup T.order_pairwise base f (List.mem_toFinset.mp (T.order_toFinset.symm ▸ hfm)) hf0
 
-/-- Computable bottom-up dual-BFS-tree clockwise-odd dart orientation instantiating
-`orientFromDualTree` with `DualBFSTree.build` and `canonicalDartOrientation G`. -/
-def dualTreeOddDartOrient [LinearOrder V] (R : GraphRotationSystem G)
+/-- Computable bottom-up dual-BFS-tree clockwise-odd graph orientation instantiating
+`orientFromDualTree` with `DualBFSTree.build` and `canonicalOrientation G`. -/
+def dualTreeOddFaceOrientation [LinearOrder V] (R : GraphRotationSystem G)
     (hconn : (dualGraph R).Connected) (f₀ : Finset G.Dart) (hf₀ : f₀ ∈ dartFaceSet R) :
-    DartOrientation G :=
-  orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀) (canonicalDartOrientation G)
+    GraphOrientation G :=
+  orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀) (canonicalOrientation G)
 
-/-- Defining equation for `dualTreeOddDartOrient`. -/
+/-- Defining equation for `dualTreeOddFaceOrientation`. -/
 @[scoped grind =]
-lemma dualTreeOddDartOrient_def [LinearOrder V] (R : GraphRotationSystem G)
+lemma dualTreeOddFaceOrientation_def [LinearOrder V] (R : GraphRotationSystem G)
     (hconn : (dualGraph R).Connected) (f₀ : Finset G.Dart) (hf₀ : f₀ ∈ dartFaceSet R) :
-    dualTreeOddDartOrient R hconn f₀ hf₀ =
-      orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀) (canonicalDartOrientation G) := by rfl
+    dualTreeOddFaceOrientation R hconn f₀ hf₀ =
+      orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀) (canonicalOrientation G) := by rfl
 
 /-- Every non-root face of `R` has odd `faceForwardCount` under
-`dualTreeOddDartOrient R hconn f₀ hf₀` (computable specialization of
+`dualTreeOddFaceOrientation R hconn f₀ hf₀` (computable specialization of
 `odd_faceForwardCount_orientFromDualTree` via `DualBFSTree.build`). -/
-theorem odd_faceForwardCount_dualTreeOddDartOrient [LinearOrder V] (R : GraphRotationSystem G)
+theorem odd_faceForwardCount_dualTreeOddFaceOrientation [LinearOrder V] (R : GraphRotationSystem G)
     (hconn : (dualGraph R).Connected) (f₀ : Finset G.Dart) (hf₀ : f₀ ∈ dartFaceSet R) :
     ∀ f ∈ (dartFaceSet R).erase f₀,
-      Odd (faceForwardCount (dualTreeOddDartOrient R hconn f₀ hf₀) f) :=
+      Odd (faceForwardCount (dualTreeOddFaceOrientation R hconn f₀ hf₀) f) :=
   odd_faceForwardCount_orientFromDualTree (DualBFSTree.build R hconn f₀ hf₀)
-    (canonicalDartOrientation G)
+    (canonicalOrientation G)
 
-/-- Order-free existence of a dart orientation making every non-root face of a dual-connected
-rotation system `R` have odd `faceForwardCount` (dual face-orbit form of Little (1973) Lemma 1). -/
-theorem exists_oddDartOrient (R : GraphRotationSystem G) (hconn : (dualGraph R).Connected)
+/-- Order-free existence of a `GraphOrientation G` making every non-root face of a dual-connected
+rotation system `R` have odd `faceForwardCount` (planar-dual face-orbit counterpart of
+Little (1973), Section 2, Lemma 1, printed p. 759). -/
+theorem exists_oddFaceOrientation (R : GraphRotationSystem G) (hconn : (dualGraph R).Connected)
     {f₀ : Finset G.Dart} (hf₀ : f₀ ∈ dartFaceSet R) :
-    ∃ orient : DartOrientation G, ∀ f ∈ (dartFaceSet R).erase f₀,
-      Odd (faceForwardCount orient f) := by
+    ∃ D : GraphOrientation G, ∀ f ∈ (dartFaceSet R).erase f₀,
+      Odd (faceForwardCount D f) := by
   obtain ⟨e⟩ := Fintype.truncEquivFin V
   let _ : LinearOrder V := LinearOrder.lift' e e.injective
-  exact ⟨dualTreeOddDartOrient R hconn f₀ hf₀,
-    odd_faceForwardCount_dualTreeOddDartOrient R hconn f₀ hf₀⟩
+  exact ⟨dualTreeOddFaceOrientation R hconn f₀ hf₀,
+    odd_faceForwardCount_dualTreeOddFaceOrientation R hconn f₀ hf₀⟩
 
 end LittleOddOrientation
 
@@ -1144,7 +1180,7 @@ private example :
       let I := simpleCycleInterior R hdual hplan hC.edges_nodup hf₀
       I.strictInteriorVertices = {3} ∧ I.interiorFaces.card = 3 ∧ I.interiorEdges.card = 3 ∧
         ∀ f ∈ (dartFaceSet R).erase f₀,
-          Odd (faceForwardCount (dualTreeOddDartOrient R hdual f₀ hf₀) f) := by
+          Odd (faceForwardCount (dualTreeOddFaceOrientation R hdual f₀ hf₀) f) := by
   let nxt : Fin 4 → Fin 4 → Fin 4
     | 0, 1 => 2 | 0, 2 => 3 | 0, 3 => 1 | 1, 0 => 3 | 1, 3 => 2 | 1, 2 => 0
     | 2, 0 => 1 | 2, 1 => 3 | 2, 3 => 0 | 3, 0 => 2 | 3, 2 => 1 | 3, 1 => 0 | _, v => v
@@ -1203,7 +1239,7 @@ private example :
   rw [hV3, Finset.card_singleton] at heu
   exact ⟨R, hdual, hplan, C, hC, f₀, hf₀, hV3, show I.interiorFaces.card = 3 by omega,
     show I.interiorEdges.card = 3 by omega,
-    odd_faceForwardCount_dualTreeOddDartOrient R hdual f₀ hf₀⟩
+    odd_faceForwardCount_dualTreeOddFaceOrientation R hdual f₀ hf₀⟩
 
 /-- Boundary witness on `C_4`: the 4-cycle encloses `0` strict interior vertices, `1` interior
 face, and `0` interior edges (`0 + 1 = 0 + 1`), and admits a clockwise-odd dual-BFS orientation. -/
@@ -1214,7 +1250,7 @@ private example :
       let I := simpleCycleInterior R hdual hplan hC.edges_nodup hf₀
       I.strictInteriorVertices = ∅ ∧ I.interiorFaces.card = 1 ∧ I.interiorEdges = ∅ ∧
         ∀ f ∈ (dartFaceSet R).erase f₀,
-          Odd (faceForwardCount (dualTreeOddDartOrient R hdual f₀ hf₀) f) := by
+          Odd (faceForwardCount (dualTreeOddFaceOrientation R hdual f₀ hf₀) f) := by
   let G : SimpleGraph (Fin 4) :=
     { Adj u v := v = u + 1 ∨ v = u + 3
       symm := ⟨fun u v h => by fin_cases u <;> fin_cases v <;> simp_all⟩
@@ -1264,7 +1300,7 @@ private example :
     rw [hV0, hE0, Finset.card_empty, Finset.card_empty] at heu
     omega
   exact ⟨G, inferInstance, R, hdual, hplan, C, hC, f₀, hf₀, hV0, hX1, hE0,
-    odd_faceForwardCount_dualTreeOddDartOrient R hdual f₀ hf₀⟩
+    odd_faceForwardCount_dualTreeOddFaceOrientation R hdual f₀ hf₀⟩
 
 end BoundaryWitnesses
 
