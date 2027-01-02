@@ -290,7 +290,7 @@ private theorem simpleSemigroup_pi_semigroup_eq_sum [∀ i, DecidableEq (γ i)]
       simp] using is_const_of_deriv_eq_zero (fun u => (hφ u).differentiableAt)
         (fun u => (hφ u).deriv) 0 t) x
 
-/-! ### Section 7: Sharp simple-semigroup reverse hypercontractivity (MOS13 Thm 1.12, Cor 7.2) -/
+/-! ### Section 7: Improved simple-semigroup reverse hypercontractivity (MOS13 Thm 1.12, Cor 7.2) -/
 
 private noncomputable def simplePsi (s x : ℝ) : ℝ := (1 + s * x - (1 + x) ^ s) / s
 
@@ -425,7 +425,8 @@ private theorem simpleSemigroup_reverseHC_neg_lt (μ : FinDist ℝ α) (hpos : �
       ((simpleSemigroup μ hpos).semigroup_pos ht0 hf)] at hnorm
   exact le_of_mul_le_mul_left hnorm (inv_pos.mpr hEf)
 
-/-- Sharp reverse HC for a simple semigroup (`q ≤ p ≤ 0`) [MosselOleszkiewiczSen2013, Thm 1.12]. -/
+/-- Improved reverse HC bound for a simple semigroup (`q ≤ p ≤ 0`)
+[MosselOleszkiewiczSen2013, Thm 1.12] (optimality left open; see Remarks 1.13, 7.1). -/
 theorem simpleSemigroup_reverseHC_nonpos (μ : FinDist ℝ α) (hpos : ∀ x, 0 < μ.pmf x)
     {p q t : ℝ} (hqp : q ≤ p) (hp0 : p ≤ 0) (ht : Real.log ((2 - q) / (2 - p)) ≤ t)
     {f : α → ℝ} (hf : ∀ x, 0 < f x) :
@@ -443,7 +444,8 @@ theorem simpleSemigroup_reverseHC_nonpos (μ : FinDist ℝ α) (hpos : ∀ x, 0 
         ((Real.log_le_log (div_pos (by linarith) (by linarith))
           (div_le_div_of_nonneg_left (by linarith) (by linarith) (by linarith))).trans ht) hf)
 
-/-- Sharp reverse HC for a simple semigroup (`0 ≤ q ≤ p < 1`) [MosselOleszkiewiczSen2013, 1.12]. -/
+/-- Improved reverse HC bound for a simple semigroup (`0 ≤ q ≤ p < 1`)
+[MosselOleszkiewiczSen2013, Thm 1.12] (optimality left open; see Remarks 1.13, 7.1). -/
 theorem simpleSemigroup_reverseHC_nonneg (μ : FinDist ℝ α) (hpos : ∀ x, 0 < μ.pmf x)
     {p q t : ℝ} (hq0 : 0 ≤ q) (hqp : q ≤ p) (hp1 : p < 1)
     (ht : Real.log ((1 - q) * (2 - p) / ((1 - p) * (2 - q))) ≤ t)
@@ -467,7 +469,8 @@ theorem simpleSemigroup_reverseHC_nonneg (μ : FinDist ℝ α) (hpos : ∀ x, 0 
   rwa [simpleSemigroup_dist, conjExponent_involutive hp1.ne,
     conjExponent_involutive hq1.ne] at hdual
 
-/-- Sharp reverse HC for products of simple semigroups (`q ≤ p ≤ 0`) [MosselOleszkiewiczSen2013]. -/
+/-- Improved reverse HC bound for products of simple semigroups (`q ≤ p ≤ 0`)
+[MosselOleszkiewiczSen2013, Thm 1.12] (optimality left open; see Remarks 1.13, 7.1). -/
 theorem simpleSemigroup_pi_reverseHC_nonpos (μ : ∀ i, FinDist ℝ (γ i))
     (hpos : ∀ i x, 0 < (μ i).pmf x) {p q t : ℝ} (hqp : q ≤ p) (hp0 : p ≤ 0)
     (ht : Real.log ((2 - q) / (2 - p)) ≤ t) {f : (∀ i, γ i) → ℝ} (hf : ∀ x, 0 < f x) :
@@ -477,7 +480,8 @@ theorem simpleSemigroup_pi_reverseHC_nonpos (μ : ∀ i, FinDist ℝ (γ i))
       ((Real.log_nonneg ((one_le_div (by linarith)).mpr (by linarith))).trans ht)
       (fun i _ hg => simpleSemigroup_reverseHC_nonpos (μ i) (hpos i) hqp hp0 ht hg) hf
 
-/-- Sharp reverse HC for products of simple semigroups (`0 ≤ q ≤ p < 1`). -/
+/-- Improved reverse HC bound for products of simple semigroups (`0 ≤ q ≤ p < 1`)
+[MosselOleszkiewiczSen2013, Thm 1.12] (optimality left open; see Remarks 1.13, 7.1). -/
 theorem simpleSemigroup_pi_reverseHC_nonneg (μ : ∀ i, FinDist ℝ (γ i))
     (hpos : ∀ i x, 0 < (μ i).pmf x) {p q t : ℝ} (hq0 : 0 ≤ q) (hqp : q ≤ p) (hp1 : p < 1)
     (ht : Real.log ((1 - q) * (2 - p) / ((1 - p) * (2 - q))) ≤ t) {f : (∀ i, γ i) → ℝ}
@@ -976,7 +980,8 @@ theorem rhoCorrelatedPi_zero (μ : ∀ i, FinDist ℝ (γ i)) :
     rhoCorrelatedPi μ 0 le_rfl zero_le_one = π[μ].prod π[μ] :=
   FinDist.ext <| funext fun _ => by simp [FinDist.prod_pmf, FinDist.pi_pmf, prod_mul_distrib]
 
-/-- Reverse small-set expansion for `ρ`-correlated product spaces [MosselOleszkiewiczSen2013]. -/
+/-- Improved reverse small-set expansion bound for `ρ`-correlated product spaces
+[MosselOleszkiewiczSen2013, Lemma 7.4] (optimality left open; see Remark 7.7). -/
 theorem rhoCorrelatedPi_reverse_small_set_expansion (μ : ∀ i, FinDist ℝ (γ i)) {ρ ε : ℝ}
     (hρ0 : 0 ≤ ρ) (hρ1 : ρ < 1) (hε0 : 0 ≤ ε) {A B : Set (∀ i, γ i)}
     (hA : ε ≤ π[μ].prob (· ∈ A)) (hB : ε ≤ π[μ].prob (· ∈ B)) :
