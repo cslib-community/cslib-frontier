@@ -276,7 +276,7 @@ private noncomputable def completeIrrepSystem_of_four_chars_and_2D
       decide
 
 private theorem frobeniusSchurInd_of_sq_two_val [Fintype G]
-    {V : Type u} [AddCommGroup V] [Module K V] [FiniteDimensional K V]
+    {V : Type u} [AddCommGroup V] [Module K V]
     (ρ : Representation K G V) (p : G → Prop) [DecidablePred p] (c₁ c₂ s : K)
     (hcard : Fintype.card G = 8) (h8 : (8 : K) ≠ 0)
     (hval : ∀ g : G, ρ.character (g ^ 2) = if p g then c₁ else c₂)
