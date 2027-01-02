@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Karn Seth. All rights reserved.
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Karn Seth
+
+name = "p521-codec"
+version = "0.1.0"
+defaultTargets = ["P521Codec"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+weak.linter.dupNamespace = false
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/AeneasVerif/aeneas"
+rev = "f06cd91e15348b9f52dd41a932ba96f5c3cfbb95"
+subDir = "backends/lean"
+
+[[lean_lib]]
+name = "P521Codec"
+roots = []
+globs = ["P521Codec.+"]
+# `P521Codec.Proofs.CheckAxioms` is a non-module file so `#print axioms` inspects
+# the complete transitive axiom closure across imported modules' private proofs.
+allowNonModules = true
