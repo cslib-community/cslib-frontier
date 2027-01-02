@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.InternalGames
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.InrSlice
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -262,31 +263,80 @@ variable {F G₁ Gₜ Salt W Tag Req State : Type}
 
 omit [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ]
   [DecidableEq Gₜ] [Fintype W] [DecidableEq W] [Fintype Tag] [Nonempty Tag] in
-/-- Mass of salts fixed by a `P`-bit-fixing oracle is at most `P / |Salt|`. -/
-public theorem Internal.fixed_salts_mass_le {P : ℕ}
-    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P) :
-    let bad := O.fixed.image Prod.fst
-    (((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
-        PMF.pure (decide (a ∈ bad))) true).toReal ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
-  intro bad
-  let k : Salt → PMF Bool := fun a => PMF.pure (decide (a ∈ bad))
-  have hm : (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind (fun (a, _, _) => k a) =
-      (PMF.uniformOfFintype Salt).bind k := by
-    rw [show (fun t : Salt × Fˣ × Fˣ => k (match t with | (a, _, _) => a)) = k ∘ Prod.fst from rfl,
-      ← PMF.bind_map (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)) Prod.fst k,
-      Probability.PMF.uniformOfFintype_prod_map_fst]
-  rw [show ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
-      PMF.pure (decide (a ∈ bad))) true = ((PMF.uniformOfFintype Salt).bind k) true from
-      congrArg (· true) hm,
-    Probability.PMF.bind_apply_toReal]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  have hsum : ∑ a : Salt, (k a true).toReal = (bad.card : ℝ) := by
-    have hpt (a : Salt) : (k a true).toReal = if a ∈ bad then 1 else 0 := by
-      by_cases ha : a ∈ bad <;> simp [k, ha]
-    simp_rw [hpt, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [hsum, ← div_eq_inv_mul]
-  exact div_le_div_of_nonneg_right (by exact_mod_cast Finset.card_image_le.trans O.card_le)
-    (by positivity)
+/-- Uniform-draw expectation of `Game.succProbability` equals `Game.succProbability` of the
+bound game, in `ℝ`. -/
+public theorem Internal.succProbability_bind_uniformOfFintype_eq_avg {α : Type}
+    [Fintype α] [Nonempty α] (g : α → Game) :
+    (Game.succProbability ((PMF.uniformOfFintype α).bind g) : ℝ) =
+      (Fintype.card α : ℝ)⁻¹ * ∑ x : α, (Game.succProbability (g x) : ℝ) := by
+  simp only [Game.coe_succProbability, Probability.PMF.bind_apply_toReal,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+
+omit [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ]
+  [DecidableEq Gₜ] [Fintype W] [DecidableEq W] [Fintype Tag] [Nonempty Tag] in
+/-- Salt-averaging bound over `(a, sk, r)` splitting fixed salts (`≤ P / |Salt|`) from unfixed
+salts using `Game.advantage_bind_uniformOfFintype_le_avg` in `ℝ`. -/
+public theorem Internal.advantage_bind_unfixed_salt_le {P : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (G₁_fn G₂_fn : Salt × Fˣ × Fˣ → Game) (rhs : Salt × Fˣ × Fˣ → ℝ)
+    (hnn : ∀ x, 0 ≤ rhs x)
+    (hunfixed : ∀ x, x.1 ∉ O.fixed.image Prod.fst →
+      (Game.advantage (G₁_fn x) (G₂_fn x) : ℝ) ≤ rhs x) :
+    (Game.advantage ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₁_fn)
+      ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₂_fn) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) +
+        (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ * ∑ x : Salt × Fˣ × Fˣ, rhs x := by
+  let bad := O.fixed.image Prod.fst
+  have h1 : (Game.advantage ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₁_fn)
+      ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₂_fn) : ℝ) ≤
+      (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ *
+        ∑ x : Salt × Fˣ × Fˣ, (Game.advantage (G₁_fn x) (G₂_fn x) : ℝ) := by
+    have h := NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg G₁_fn G₂_fn)
+    rwa [NNReal.coe_div, NNReal.coe_sum, NNReal.coe_natCast, div_eq_inv_mul] at h
+  have hsum : ∑ x : Salt × Fˣ × Fˣ, (Game.advantage (G₁_fn x) (G₂_fn x) : ℝ) ≤
+      ∑ x : Salt × Fˣ × Fˣ, (if x.1 ∈ bad then (1 : ℝ) else 0) +
+        ∑ x : Salt × Fˣ × Fˣ, rhs x := by
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun x _ => ?_
+    by_cases ha : x.1 ∈ bad
+    · simp only [ha, ↓reduceIte]
+      have hle1 : (Game.advantage (G₁_fn x) (G₂_fn x) : ℝ) ≤ 1 :=
+        NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
+      linarith [hnn x]
+    · simp only [ha, ↓reduceIte, zero_add]
+      exact hunfixed x ha
+  have hbad : (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ *
+      ∑ x : Salt × Fˣ × Fˣ, (if x.1 ∈ bad then (1 : ℝ) else 0) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) := by
+    have hbadSum : ∑ x : Salt × Fˣ × Fˣ, (if x.1 ∈ bad then (1 : ℝ) else 0) =
+        (bad.card : ℝ) * (Fintype.card (Fˣ × Fˣ) : ℝ) := by
+      rw [Fintype.sum_prod_type]
+      calc ∑ a : Salt, ∑ _ : Fˣ × Fˣ, (if a ∈ bad then (1 : ℝ) else 0)
+          = ∑ a : Salt, (if a ∈ bad then (1 : ℝ) else 0) * (Fintype.card (Fˣ × Fˣ) : ℝ) :=
+            Finset.sum_congr rfl fun a _ => by
+              rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_comm]
+        _ = (bad.card : ℝ) * (Fintype.card (Fˣ × Fˣ) : ℝ) := by
+            rw [← Finset.sum_mul, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    have hcard : (bad.card : ℝ) ≤ (P : ℝ) := by
+      exact_mod_cast Finset.card_image_le.trans O.card_le
+    have hpos : (Fintype.card (Fˣ × Fˣ) : ℝ) ≠ 0 := by positivity
+    rw [hbadSum, Fintype.card_prod, Nat.cast_mul, ← div_eq_inv_mul,
+      mul_div_mul_right _ _ hpos]
+    exact div_le_div_of_nonneg_right hcard (by positivity)
+  calc (Game.advantage ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₁_fn)
+          ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind G₂_fn) : ℝ)
+      ≤ (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ *
+          ∑ x : Salt × Fˣ × Fˣ, (Game.advantage (G₁_fn x) (G₂_fn x) : ℝ) := h1
+    _ ≤ (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ *
+          (∑ x : Salt × Fˣ × Fˣ, (if x.1 ∈ bad then (1 : ℝ) else 0) +
+            ∑ x : Salt × Fˣ × Fˣ, rhs x) :=
+        mul_le_mul_of_nonneg_left hsum (by positivity)
+    _ = (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ *
+          ∑ x : Salt × Fˣ × Fˣ, (if x.1 ∈ bad then (1 : ℝ) else 0) +
+          (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ * ∑ x : Salt × Fˣ × Fˣ, rhs x := mul_add ..
+    _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) +
+          (Fintype.card (Salt × Fˣ × Fˣ) : ℝ)⁻¹ * ∑ x : Salt × Fˣ × Fˣ, rhs x :=
+        add_le_add hbad le_rfl
 
 omit [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
 /-- Pull sampling `(a, sk, r)` outside `O.toPMF` as a single uniform product draw. -/

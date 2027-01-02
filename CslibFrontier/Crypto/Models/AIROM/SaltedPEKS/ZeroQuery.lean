@@ -34,6 +34,42 @@ variable {F G₁ Gₜ Salt W Tag Req State : Type}
   [Field F] [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
+private theorem queriesSatisfy_zero {Query α : Type} {spec : Query → Type}
+    {p : Query → Prop} {program : ProbOracleComp spec α}
+    (h : program.IsQueryBounded 0) : program.QueriesSatisfy p :=
+  h.of_le fun q => by
+    cases q with
+    | inl _ => simp
+    | inr d =>
+      classical
+      simp only [Sum.elim_inr]
+      by_cases hp : p d <;> simp [hp]
+
+private theorem forall_mem_runState_log {Q R α : Type} {p : Q → Prop}
+    (H : Q → R) {prog : ProbOracleComp (fun _ : Q => R) α} (hp : prog.QueriesSatisfy p)
+    {res : α} {log : List (Q × R)}
+    (hm : (res, log) ∈ (ProbComp.eval ((prog.runState fun d l =>
+      pure (H d, l ++ [(d, H d)])).run [])).support) :
+    ∀ e ∈ log, p e.1 := by
+  classical
+  have hcost : OracleComp.IsCostBounded
+      (Sum.elim (fun _ => 0) (fun q => if p q then 0 else 1)) prog 0 :=
+    hp.of_le fun q => by
+      cases q with
+      | inl _ => simp
+      | inr d => by_cases hd : p d <;> simp [hd]
+  have hle := measure_runState_le hcost (fun d l => pure (H d, l ++ [(d, H d)]))
+    (fun l : List (Q × R) => (l.filter fun e => decide (¬ p e.1)).length)
+    (fun d l z hz => by
+      simp only [StateT.run, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hz
+      subst hz
+      simp only [List.filter_append, List.filter_cons, List.filter_nil, List.length_append]
+      by_cases hd : p d <;> simp [hd])
+    [] (res, log) hm
+  simp only [List.filter_nil, List.length_nil, zero_add, Nat.le_zero, List.length_eq_zero_iff,
+    List.filter_eq_nil_iff, decide_eq_true_eq] at hle
+  exact fun e he => not_not.mp (hle e he)
+
 omit [AddCommGroup Gₜ] [Module F Gₜ] in
 private theorem queriesSatisfy_postLoop_zero {a : Salt} {sk : F} {pk : G₁}
     {forbid : Req → W → Bool} {B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State}
@@ -43,10 +79,10 @@ private theorem queriesSatisfy_postLoop_zero {a : Salt} {sk : F} {pk : G₁}
         (fun d : SaltedPEKSDomain Salt W Gₜ => d.2.isLeft = true)
   | 0, _ => by
     unfold saltedPEKSPostLoop
-    exact (hB _).queriesSatisfy_zero.bind fun resp => by cases resp <;> exact .pure _
+    exact (queriesSatisfy_zero (hB _)).bind fun resp => by cases resp <;> exact .pure _
   | rem' + 1, _ => by
     unfold saltedPEKSPostLoop
-    refine (hB _).queriesSatisfy_zero.bind fun resp => ?_
+    refine (queriesSatisfy_zero (hB _)).bind fun resp => ?_
     cases resp with
     | guess _ | challenge _ _ => exact .pure _
     | trapdoor w st' =>
@@ -68,7 +104,7 @@ private theorem queriesSatisfy_trackLoop_zero [Fintype Tag] [Nonempty Tag]
         (fun d : SaltedPEKSDomain Salt W Gₜ => d.2.isLeft = true)
   | rem, log, _ => by
     unfold saltedPEKSTrackLoop
-    refine (hB _).queriesSatisfy_zero.bind fun resp => ?_
+    refine (queriesSatisfy_zero (hB _)).bind fun resp => ?_
     cases resp with
     | guess _ => exact .pure _
     | challenge req stStar =>
@@ -111,8 +147,8 @@ public theorem succProbability_saltedPEKSHit_eq_zero_of_zero_queries
                   simp only [run_pure, ProbComp.eval_pure]
                 | some req =>
                   rw [run_simulateState] at hm
-                  have hsat := QueriesSatisfy.forall_mem_runState_log H
-                    (queriesSatisfy_trackLoop_zero hB q [] none) [] (by simp) hm
+                  have hsat := forall_mem_runState_log H
+                    (queriesSatisfy_trackLoop_zero hB q [] none) hm
                   have hany : (log.any fun p => decide (p.1 = (a, Sum.inr ((r : F) •
                       pair (H (a, Sum.inl (sel req))).1 ((sk : F) • g))))) = false :=
                     List.any_eq_false.mpr fun p hp hEq => by

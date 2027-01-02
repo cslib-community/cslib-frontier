@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Defs
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.FieldTheory.Finite.Basic
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.FalsePositive
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Uniform
@@ -242,46 +243,6 @@ private theorem prob_peksH2_bit_eq_of_ne [Fintype G₁] [Nonempty G₁] [Fintype
     exact pmf_uniform_first_bit_beq (y0.2 0)
   simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
-private theorem prob_peksH1_collision_eq [Fintype G₁] [Nonempty G₁] [DecidableEq G₁]
-    [Fintype W] [DecidableEq W] {kLen : ℕ} (w0 w1 : W) (hne : w1 ≠ w0) :
-    ((uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H1 =>
-      PMF.pure (decide ((H1 w1).1 = (H1 w0).1))) true = (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
-  rw [uniformOracle, Probability.PMF.bind_uniformOfFintype_pi_pair hne
-    (fun y1 y0 : SaltedPEKSOut G₁ (BitString (kLen + 1)) => PMF.pure (decide (y1.1 = y0.1))),
-    PMF.bind_comm, PMF.bind_apply]
-  have hinner (y0 : SaltedPEKSOut G₁ (BitString (kLen + 1))) :
-      ((PMF.uniformOfFintype (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun y1 =>
-        PMF.pure (decide (y1.1 = y0.1))) true =
-        (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
-    rw [show (fun y1 : SaltedPEKSOut G₁ (BitString (kLen + 1)) => PMF.pure (decide (y1.1 = y0.1))) =
-        (fun x : G₁ => PMF.pure (decide (x = y0.1))) ∘ Prod.fst from rfl,
-      ← PMF.bind_map, Probability.PMF.uniformOfFintype_prod_map_fst, PMF.bind_apply,
-      tsum_eq_single y0.1 (fun _ hx => by simp [hx])]
-    simp [PMF.uniformOfFintype_apply]
-  simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
-private theorem uniformOracle_unit_split [Fintype G₁] [Nonempty G₁] [Fintype Gₜ] [DecidableEq Gₜ]
-    [Fintype W] [DecidableEq W] {kLen : ℕ}
-    (k : (SaltedPEKSDomain Unit W Gₜ → SaltedPEKSOut G₁ (BitString (kLen + 1))) → PMF Bool) :
-    (uniformOracle (SaltedPEKSDomain Unit W Gₜ) (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind k =
-      (uniformOracle W (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H1 =>
-        (uniformOracle Gₜ (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H2 =>
-          k fun ⟨_, q⟩ => Sum.elim H1 H2 q := by
-  let Out := SaltedPEKSOut G₁ (BitString (kLen + 1))
-  let e : ((W → Out) × (Gₜ → Out)) ≃ (SaltedPEKSDomain Unit W Gₜ → Out) :=
-    (Equiv.sumArrowEquivProdArrow W Gₜ Out).symm.trans
-      (Equiv.arrowCongr (Equiv.uniqueProd (W ⊕ Gₜ) Unit).symm (Equiv.refl Out))
-  rw [uniformOracle, ← show ((uniformOracle W Out).bind fun H1 =>
-      (uniformOracle Gₜ Out).bind fun H2 => PMF.pure (e (H1, H2))) =
-      PMF.uniformOfFintype (SaltedPEKSDomain Unit W Gₜ → Out) by
-    rw [uniformOracle, uniformOracle]
-    simpa only [PMF.bind_pure] using
-      Probability.PMF.uniformOfFintype_bind_bind_equiv e fun H => PMF.pure H]
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  rfl
-
 private theorem prob_unsalted_lr_bit_match [Fintype G₁] [Fintype Gₜ] [DecidableEq Gₜ]
     [Fintype W] [DecidableEq W] {kLen : ℕ} (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) {g : G₁}
     (hpair : Function.Injective fun x : G₁ => pair x g) {w0 w1 : W} (hne : w0 ≠ w1) (sk r : Fˣ) :
@@ -291,7 +252,8 @@ private theorem prob_unsalted_lr_bit_match [Fintype G₁] [Fintype Gₜ] [Decida
         peksH2 H () ((r : F) • pair (peksH1 H () w0) ((sk : F) • g)) 0)) true =
       2⁻¹ + 2⁻¹ * (Fintype.card G₁ : ℝ≥0∞)⁻¹ := by
   classical
-  rw [uniformOracle_unit_split, PMF.bind_apply]
+  rw [Internal.uniformOracle_equiv_split (Equiv.uniqueProd (W ⊕ Gₜ) Unit), PMF.bind_apply]
+  dsimp only [Equiv.uniqueProd_apply]
   have h2 (H1 : W → SaltedPEKSOut G₁ (BitString (kLen + 1))) :
       ((uniformOracle Gₜ (SaltedPEKSOut G₁ (BitString (kLen + 1)))).bind fun H2 =>
         PMF.pure ((H2 ((r : F) • pair (H1 w1).1 ((sk : F) • g))).2 0 ==
@@ -312,7 +274,7 @@ private theorem prob_unsalted_lr_bit_match [Fintype G₁] [Fintype Gₜ] [Decida
       simp only [peksH1, peksH2, Sum.elim_inl, Sum.elim_inr, h2 H1, mul_add, mul_left_comm]]
   rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
     ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul, ENNReal.tsum_mul_left, ← PMF.bind_apply,
-    prob_peksH1_collision_eq w0 w1 hne.symm]
+    Internal.prob_uniformOracle_coord_eq hne.symm]
 
 /-- **Unsalted Left-vs-Right `IND-CKA` Break.** For distinct challenge keywords `w0 != w1` and
 injective `x |-> pair x g`, the zero-RO-query preprocessing adversary achieves exact advantage

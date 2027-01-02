@@ -57,8 +57,6 @@ the oracle state by at most its cost, a run raises it by at most the program's c
   leaves a log of length at most `n`.
 * `Cslib.ProbOracleComp.forall_mem_runLogWith`, `Cslib.ProbOracleComp.forall_mem_runLog`: every
   logged pair is a reply that the oracle's answering program can produce.
-* `Cslib.ProbOracleComp.QueriesSatisfy.forall_mem_runState_log`: a query predicate satisfied by a
-  program holds for every logged query under a deterministic logging oracle.
 -/
 
 public section
@@ -252,44 +250,5 @@ theorem forall_mem_runLog {Q R α : Type} {O : Q → ProbComp R} {P : Q × R →
     (hz : z ∈ (ProbComp.eval (A.runLog O)).support) : ∀ p ∈ z.2, P p := fun p hp =>
   let _ : Inhabited R := ⟨p.2⟩
   forall_mem_runLogWith (fun _ q _ h => Option.some.inj h ▸ hO q) A (runLogWith_some A O ▸ hz) p hp
-
-/-- Running a program whose external queries all satisfy `p` against a deterministic logging oracle
-preserves `p` across every entry in the resulting log. -/
-theorem QueriesSatisfy.forall_mem_runState_log {Q R α : Type} {p : Q → Prop}
-    (H : Q → R) {prog : ProbOracleComp (fun _ : Q => R) α} (hp : prog.QueriesSatisfy p) :
-    ∀ (pre : List (Q × R)) {res : α} {log : List (Q × R)},
-      (∀ e ∈ pre, p e.1) →
-      (res, log) ∈ (ProbComp.eval ((prog.runState fun d l =>
-        pure (H d, l ++ [(d, H d)])).run pre)).support →
-      ∀ e ∈ log, p e.1 := by
-  induction prog with
-  | pure a =>
-    intro pre res log hpre hm
-    change (res, log) ∈ (ProbComp.eval ((runState (pure a) _).run pre)).support at hm
-    rw [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hm
-    exact hm.2 ▸ hpre
-  | liftBind q cont ih =>
-    intro pre res log hpre hm
-    obtain ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
-    cases q with
-    | inl m =>
-      rw [show runState (PFunctor.FreeM.liftBind (Sum.inl m) cont) _ =
-          runState (_root_.Cslib.ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) _ from rfl,
-        runState_bind, StateT.run_bind, runState_sample, StateT.run_lift, ProbComp.eval_bind,
-        ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_bind] at hm
-      simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.mem_support_bind_iff] at hm
-      obtain ⟨c, _, hc⟩ := hm
-      exact ih c ((hcont c).mono (Nat.zero_sub _).le) pre hpre hc
-    | inr d =>
-      have hd : p d := by
-        classical
-        by_contra hne
-        simp [hne] at hq
-      have hm' : (res, log) ∈ (ProbComp.eval ((runState (cont (H d)) fun d' l =>
-          pure (H d', l ++ [(d', H d')])).run (pre ++ [(d, H d)]))).support := hm
-      exact ih (H d) ((hcont (H d)).mono (Nat.zero_sub _).le) (pre ++ [(d, H d)])
-        (fun e he => (List.mem_append.mp he).elim (hpre e) fun h =>
-          (List.mem_singleton.mp h) ▸ hd) hm'
 
 end Cslib.ProbOracleComp

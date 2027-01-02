@@ -49,8 +49,6 @@ reply type is empty, no oracle exists, and the condition on executions holds vac
   budgets when each request respects its assigned cost.
 * `Cslib.ProbOracleComp.isCostBounded_iff_transcript_cost_le`: the structural budget is the budget
   of every logged execution.
-* `Cslib.ProbOracleComp.IsQueryBounded.queriesSatisfy_zero`: a zero-query program vacuously
-  satisfies any query predicate.
 -/
 
 @[expose] public section
@@ -143,17 +141,6 @@ theorem QueriesSatisfy.mono {p p' : Query → Prop} {program : ProbOracleComp sp
 theorem QueriesSatisfy.of_forall {p : Query → Prop} (hp : ∀ q, p q)
     (program : ProbOracleComp spec α) : program.QueriesSatisfy p :=
   OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> simp [hp]) program
-
-/-- A program making zero external queries vacuously satisfies any query predicate. -/
-theorem IsQueryBounded.queriesSatisfy_zero {p : Query → Prop} {program : ProbOracleComp spec α}
-    (h : program.IsQueryBounded 0) : program.QueriesSatisfy p :=
-  h.of_le fun q => by
-    cases q with
-    | inl _ => simp
-    | inr d =>
-      classical
-      simp only [Sum.elim_inr]
-      by_cases hp : p d <;> simp [hp]
 
 end
 

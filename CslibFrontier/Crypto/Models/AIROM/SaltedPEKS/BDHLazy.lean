@@ -446,6 +446,87 @@ public theorem runWith_lazyHandler_presample {α : Type} (targetIdx : ℕ)
           s.aborted || decide (s.planted.map Prod.fst = some w)⟩)
         (fun _ => rfl) fun _ => by simp [hw]
 
+omit [DecidableEq W] in
+/-- `answer_complete` helper for a cache-hit branch with unchanged cache. -/
+public theorem Internal.complete_step_some {S : Type} [Fintype W]
+    (getCache : S → Cache (fun _ : W => F)) (w : W) (v : F) (s upd : S)
+    (hw : getCache s w = some v) (hc : getCache upd = getCache s) :
+    let d : W → PMF F := fun _ => PMF.uniformOfFintype F
+    let rel : S → PMF (S × (W → F)) := fun st => (complete d (getCache st)).map fun α => (st, α)
+    (PMF.pure (v, upd)).bind (fun p => (rel p.2).map (p.1, ·)) =
+      (complete d (getCache s)).bind fun α => PMF.pure (α w, (upd, α)) := by
+  intro d rel
+  simp only [rel, hc, PMF.pure_bind, PMF.map_comp, Function.comp_def]
+  rw [PMF.map]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun α hα => by
+    simp [complete_agrees d (getCache s) α hα w v hw]
+
+/-- `answer_complete` helper for a fresh-query branch extending the cache at `w`. -/
+public theorem Internal.complete_step_none {S : Type} [Fintype W]
+    (getCache : S → Cache (fun _ : W => F)) (w : W) (s : S)
+    (hw : getCache s w = none) (mk : F → S)
+    (hcache : ∀ v, getCache (mk v) = Function.update (getCache s) w (some v)) :
+    let d : W → PMF F := fun _ => PMF.uniformOfFintype F
+    let rel : S → PMF (S × (W → F)) := fun st => (complete d (getCache st)).map fun α => (st, α)
+    ((PMF.uniformOfFintype F).map fun v => (v, mk v)).bind (fun p => (rel p.2).map (p.1, ·)) =
+      (complete d (getCache s)).bind fun α => PMF.pure (α w, (mk (α w), α)) := by
+  intro d rel
+  have hac := answer_complete d (getCache s) w
+  rw [answer, hw] at hac
+  simpa only [rel, d, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
+    Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using
+    congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
+
+/-- Generic lazy-to-eager completion wrapper derived from a one-step `answer_complete` simulation
+relation. -/
+public theorem Internal.runWith_complete_of_step {S α : Type} [Fintype W]
+    (getCache : S → Cache (fun _ : W => F))
+    (lazyH : (W ⊕ W) → StateT S PMF F)
+    (eagerH : (W → F) → (W ⊕ W) → StateT S PMF F)
+    (s0 : S) (h0 : getCache s0 = fun _ => none)
+    (hstep : ∀ q s,
+      let d : W → PMF F := fun _ => PMF.uniformOfFintype F
+      let rel : S → PMF (S × (W → F)) := fun st => (complete d (getCache st)).map fun α => (st, α)
+      (lazyH q s).bind (fun p => (rel p.2).map (p.1, ·)) =
+        (rel s).bind fun p => (eagerH p.2 q p.1).map fun x => (x.1, (x.2, p.2)))
+    (prog : ProbOracleComp (fun _ : W ⊕ W => F) α) :
+    (ProbOracleComp.runWith lazyH prog s0).bind (fun p =>
+        (complete (fun _ : W => PMF.uniformOfFintype F) (getCache p.2)).map fun α =>
+          (p.1, p.2, α)) =
+      (uniformOracle W F).bind fun α =>
+        (ProbOracleComp.runWith (eagerH α) prog s0).map fun p => (p.1, p.2, α) := by
+  let f₂ : (W ⊕ W) → StateT (S × (W → F)) PMF F := fun q p =>
+    (eagerH p.2 q p.1).map fun x => (x.1, (x.2, p.2))
+  let rel : S → PMF (S × (W → F)) := fun s =>
+    (complete (fun _ : W => PMF.uniformOfFintype F) (getCache s)).map fun α => (s, α)
+  have hsim := runWith_simulation lazyH f₂ rel hstep prog s0
+  rw [show rel s0 = (uniformOracle W F).map fun α => (s0, α) by
+        simp [rel, h0, uniformOracle, complete_empty, PMF.pi_uniformOfFintype],
+    PMF.bind_map] at hsim
+  simp only [rel, PMF.map_comp, Function.comp_def] at hsim
+  refine hsim.trans (congrArg ((uniformOracle W F).bind ·) (funext fun α => ?_))
+  have hpres : ∀ q (p : S × (W → F)), p.2 = α → ∀ v p',
+      (v, p') ∈ (f₂ q p).support → p'.2 = α := fun _ ⟨_, _⟩ hα' _ _ hm => by
+    obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
+    exact (Prod.mk.inj (Prod.mk.inj heq).2).2.symm.trans hα'
+  have hinv := runWith_map_state_of_invariant f₂ (eagerH α) Prod.fst
+    (fun p => p.2 = α) hpres
+    (fun _ ⟨_, _⟩ hα' => by
+      subst hα'
+      simp only [f₂, PMF.map_comp]
+      exact PMF.map_id _)
+    prog (s0, α) rfl
+  have hkeep : (ProbOracleComp.runWith f₂ prog (s0, α)).map (fun (a, s, _) => (a, s, α)) =
+      ProbOracleComp.runWith f₂ prog (s0, α) := by
+    rw [PMF.map]
+    refine (Probability.PMF.bind_congr_on_support _ _ PMF.pure fun ⟨a, s, α'⟩ hx => ?_).trans
+      (PMF.bind_pure _)
+    dsimp only [Function.comp_def]
+    have hα' : α' = α := runWith_invariant f₂ (fun p => p.2 = α) hpres prog _ rfl a (s, α') hx
+    rw [hα']
+  rw [← hkeep, ← hinv, PMF.map_comp]
+  rfl
+
 private theorem lazyHandler_complete_step [Fintype W] (targetIdx : ℕ) (q : W ⊕ W) (s : LazySt W F) :
     let d : W → PMF F := fun _ => PMF.uniformOfFintype F
     let rel : LazySt W F → PMF (LazySt W F × (W → F)) := fun st =>
@@ -454,48 +535,37 @@ private theorem lazyHandler_complete_step [Fintype W] (targetIdx : ℕ) (q : W �
       (rel p.2).map (p.1, ·)) =
     (rel s).bind fun p =>
       (eagerTrackHandler p.2 targetIdx q p.1).map fun x => (x.1, (x.2, p.2)) := by
-  intro d rel
-  have hsome (w : W) (v : F) (hw : s.cache w = some v) (upd : LazySt W F)
-      (hc : upd.cache = s.cache) :
-      (PMF.pure (v, upd)).bind (fun p => (rel p.2).map (p.1, ·)) =
-        (complete d s.cache).bind fun α => PMF.pure (α w, (upd, α)) := by
-    simp only [rel, hc, PMF.pure_bind, PMF.map_comp, Function.comp_def]
-    rw [PMF.map]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun α hα => by
-      simp [complete_agrees d s.cache α hα w v hw]
-  have hnone (w : W) (hw : s.cache w = none) (mk : F → LazySt W F)
-      (hcache : ∀ v, (mk v).cache = Function.update s.cache w (some v)) :
-      ((PMF.uniformOfFintype F).map fun v => (v, mk v)).bind (fun p => (rel p.2).map (p.1, ·)) =
-        (complete d s.cache).bind fun α => PMF.pure (α w, (mk (α w), α)) := by
-    have hac := answer_complete d s.cache w
-    rw [answer, hw] at hac
-    simpa only [rel, d, PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-      Function.comp_def, hcache, PMF.map, PMF.bind_bind, PMF.pure_bind] using
-      congrArg (PMF.map fun z : F × (W → F) => (z.1, (mk z.1, z.2))) hac
-  simp only [rel, PMF.bind_map, Function.comp_def]
+  simp only [PMF.bind_map, Function.comp_def]
   cases q with
   | inl w =>
     dsimp only [lazyHandler, eagerTrackHandler]
     cases hw : s.cache w with
-    | some v => simpa only [hw, PMF.pure_map] using hsome w v hw s rfl
+    | some v =>
+      simpa only [hw, PMF.pure_map] using
+        Internal.complete_step_some LazySt.cache w v s s hw rfl
     | none =>
       by_cases hp : s.planted = none ∧ s.roCount = targetIdx
-      · simpa only [hw, hp, and_self, ↓reduceIte, PMF.pure_map] using hnone w hw
-          (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, some (w, v), s.aborted⟩)
-          fun _ => rfl
-      · simpa only [hw, hp, ↓reduceIte, PMF.pure_map] using hnone w hw
-          (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, s.planted, s.aborted⟩)
-          fun _ => rfl
+      · simpa only [hw, hp, and_self, ↓reduceIte, PMF.pure_map] using
+          Internal.complete_step_none LazySt.cache w s hw
+            (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, some (w, v), s.aborted⟩)
+            fun _ => rfl
+      · simpa only [hw, hp, ↓reduceIte, PMF.pure_map] using
+          Internal.complete_step_none LazySt.cache w s hw
+            (fun v => ⟨Function.update s.cache w (some v), s.roCount + 1, s.planted, s.aborted⟩)
+            fun _ => rfl
   | inr w =>
     dsimp only [lazyHandler, eagerTrackHandler]
     cases hw : s.cache w with
     | some v =>
-      simpa only [hw, PMF.pure_map] using hsome w v hw
-        ⟨s.cache, s.roCount, s.planted, s.aborted || decide (s.planted.map Prod.fst = some w)⟩ rfl
+      simpa only [hw, PMF.pure_map] using
+        Internal.complete_step_some LazySt.cache w v s
+          ⟨s.cache, s.roCount, s.planted, s.aborted || decide (s.planted.map Prod.fst = some w)⟩
+          hw rfl
     | none =>
-      simpa only [hw, PMF.pure_map] using hnone w hw
-        (fun v => ⟨Function.update s.cache w (some v), s.roCount, s.planted,
-          s.aborted || decide (s.planted.map Prod.fst = some w)⟩) fun _ => rfl
+      simpa only [hw, PMF.pure_map] using
+        Internal.complete_step_none LazySt.cache w s hw
+          (fun v => ⟨Function.update s.cache w (some v), s.roCount, s.planted,
+            s.aborted || decide (s.planted.map Prod.fst = some w)⟩) fun _ => rfl
 
 /-- **Coupling 2 (Eager `alpha` = Lazy `lazyHandler ($t F)` + `complete`).** -/
 public theorem runWith_lazyHandler_complete [Fintype W] {α : Type} (targetIdx : ℕ)
@@ -506,42 +576,10 @@ public theorem runWith_lazyHandler_complete [Fintype W] {α : Type} (targetIdx :
             (p.1, p.2, α)) =
       (uniformOracle W F).bind fun α =>
         (ProbOracleComp.runWith (eagerTrackHandler α targetIdx) prog
-          ⟨fun _ => none, 0, none, false⟩).map fun p => (p.1, p.2, α) := by
-  let f₂ : (W ⊕ W) → StateT (LazySt W F × (W → F)) PMF F := fun q p =>
-    (eagerTrackHandler p.2 targetIdx q p.1).map fun x => (x.1, (x.2, p.2))
-  let rel : LazySt W F → PMF (LazySt W F × (W → F)) := fun s =>
-    (complete (fun _ : W => PMF.uniformOfFintype F) s.cache).map fun α => (s, α)
-  have hsim := runWith_simulation (lazyHandler (PMF.uniformOfFintype F) targetIdx) f₂ rel
-    (lazyHandler_complete_step targetIdx) prog ⟨fun _ => none, 0, none, false⟩
-  rw [show rel ⟨fun _ => none, 0, none, false⟩ =
-      (uniformOracle W F).map fun α => (⟨fun _ => none, 0, none, false⟩, α) by
-        simp [rel, uniformOracle, complete_empty, PMF.pi_uniformOfFintype], PMF.bind_map] at hsim
-  have hproj := congrArg (PMF.map fun (a, s, α') => (a, s, α')) hsim
-  simp only [rel, PMF.map_bind, PMF.map_comp, Function.comp_def] at hproj
-  refine hproj.trans (congrArg ((uniformOracle W F).bind ·) (funext fun α => ?_))
-  have hpres : ∀ q (p : LazySt W F × (W → F)), p.2 = α → ∀ v p',
-      (v, p') ∈ (f₂ q p).support → p'.2 = α := fun _ ⟨_, _⟩ hα' _ _ hm => by
-    obtain ⟨_, _, heq⟩ := (PMF.mem_support_map_iff ..).mp hm
-    exact (Prod.mk.inj (Prod.mk.inj heq).2).2.symm.trans hα'
-  have hinv := runWith_map_state_of_invariant f₂ (eagerTrackHandler α targetIdx) Prod.fst
-    (fun p => p.2 = α) hpres
-    (fun _ ⟨_, _⟩ hα' => by
-      subst hα'
-      simp only [f₂, PMF.map_comp]
-      exact PMF.map_id _)
-    prog (⟨fun _ => none, 0, none, false⟩, α) rfl
-  have hkeep : (ProbOracleComp.runWith f₂ prog (⟨fun _ => none, 0, none, false⟩, α)).map
-      (fun (a, s, _) => (a, s, α)) =
-      (ProbOracleComp.runWith f₂ prog (⟨fun _ => none, 0, none, false⟩, α)).map
-        (fun (a, s, α') => (a, s, α')) := by
-    rw [PMF.map, PMF.map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨a, s, α'⟩ hx => ?_
-    have h2 : α' = α := runWith_invariant f₂ (fun p => p.2 = α) hpres prog _ rfl a (s, α') hx
-    dsimp only [Function.comp_def]
-    rw [h2]
-  dsimp only [Function.comp_def]
-  rw [← hkeep, ← hinv, PMF.map_comp]
-  rfl
+          ⟨fun _ => none, 0, none, false⟩).map fun p => (p.1, p.2, α) :=
+  Internal.runWith_complete_of_step LazySt.cache
+    (lazyHandler (PMF.uniformOfFintype F) targetIdx) (fun α => eagerTrackHandler α targetIdx)
+    ⟨fun _ => none, 0, none, false⟩ rfl (lazyHandler_complete_step targetIdx) prog
 
 end LazyCoupling
 

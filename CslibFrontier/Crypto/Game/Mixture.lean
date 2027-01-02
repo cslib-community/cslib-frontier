@@ -22,8 +22,6 @@ stages differ as well, and a pointwise lower-bound transfer for bound games.
 
 * `Cslib.Crypto.Game.coe_advantage_bind_le_tsum`: the advantage between two games with a common
   first stage is at most the expected advantage of the second stages.
-* `Cslib.Crypto.Game.advantage_bind_le_add_two`, `Cslib.Crypto.Game.advantage_bind_le_add_mul`:
-  `ℝ≥0` mixture bounds from pointwise bad-event plus two-term or scaled-game bounds.
 * `Cslib.Crypto.Game.advantage_bind_uniformOfFintype_le_avg`: uniform-draw specialization of
   `coe_advantage_bind_le_tsum` in `ℝ≥0`.
 * `Cslib.Crypto.Game.coe_advantage_bind_bind_le`: replacing both stages costs at most the advantage
@@ -79,53 +77,6 @@ theorem coe_advantage_bind_le_tsum {α : Type*} (d : PMF α) (game1 game2 : α �
     (key game2 game1).trans_eq (congrArg _ (tsum_congr fun a => by rw [advantage_comm]))
   have h := ENNReal.ofReal_le_ofReal (advantage_le_of_apply_le hB (key game1 game2) h21)
   rwa [ENNReal.ofReal_coe_nnreal, ENNReal.ofReal_toReal hB] at h
-
-/-- Mixture bound in `ℝ≥0` from a pointwise bad-event plus two-game bound. -/
-theorem advantage_bind_le_add_two {α : Type*} (μ : PMF α) (g₁ g₂ b h₁ h₂ : α → Game)
-    (hpt : ∀ x, advantage (g₁ x) (g₂ x) ≤
-      succProbability (b x) + (succProbability (h₁ x) + succProbability (h₂ x))) :
-    advantage (μ.bind g₁) (μ.bind g₂) ≤
-      succProbability (μ.bind b) +
-        (succProbability (μ.bind h₁) + succProbability (μ.bind h₂)) := by
-  rw [← ENNReal.coe_le_coe]
-  calc (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞)
-      ≤ ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞) := coe_advantage_bind_le_tsum μ g₁ g₂
-    _ ≤ ∑' x, (μ x * b x true + (μ x * h₁ x true + μ x * h₂ x true)) := tsum_le_tsum fun x => by
-        rw [← mul_add, ← mul_add]
-        refine mul_le_mul_of_nonneg_left ?_ zero_le
-        simpa only [ENNReal.coe_add, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using
-          ENNReal.coe_le_coe.mpr (hpt x)
-    _ = ((succProbability (μ.bind b) +
-          (succProbability (μ.bind h₁) + succProbability (μ.bind h₂)) : ℝ≥0) : ℝ≥0∞) := by
-        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-          Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-          ENNReal.coe_add, ENNReal.coe_add,
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          PMF.bind_apply, PMF.bind_apply, PMF.bind_apply]
-
-/-- Mixture bound in `ℝ≥0` from a pointwise bad-event plus `M`-scaled game bound. -/
-theorem advantage_bind_le_add_mul {α : Type*} (μ : PMF α) (g₁ g₂ b d : α → Game) (M : ℕ)
-    (hpt : ∀ x, advantage (g₁ x) (g₂ x) ≤
-      succProbability (b x) + (M : ℝ≥0) * succProbability (d x)) :
-    advantage (μ.bind g₁) (μ.bind g₂) ≤
-      succProbability (μ.bind b) + (M : ℝ≥0) * succProbability (μ.bind d) := by
-  rw [← ENNReal.coe_le_coe]
-  calc (advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞)
-      ≤ ∑' x, μ x * (advantage (g₁ x) (g₂ x) : ℝ≥0∞) := coe_advantage_bind_le_tsum μ g₁ g₂
-    _ ≤ ∑' x, (μ x * b x true + (M : ℝ≥0∞) * (μ x * d x true)) := tsum_le_tsum fun x => by
-        have h1 : (advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤ b x true + (M : ℝ≥0∞) * d x true := by
-          simpa only [ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-            ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using ENNReal.coe_le_coe.mpr (hpt x)
-        have h2 := mul_le_mul_of_nonneg_left h1 (zero_le : (0 : ℝ≥0∞) ≤ μ x)
-        rwa [mul_add, mul_left_comm (μ x)] at h2
-    _ = ((succProbability (μ.bind b) + (M : ℝ≥0) * succProbability (μ.bind d) : ℝ≥0) : ℝ≥0∞) := by
-        rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-          ENNReal.tsum_mul_left, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          PMF.bind_apply, PMF.bind_apply]
 
 /-- Averaging bound for `advantage` over a uniform finite draw: the distinguishing advantage
 between `(PMF.uniformOfFintype α).bind f` and `(PMF.uniformOfFintype α).bind g` is at most the

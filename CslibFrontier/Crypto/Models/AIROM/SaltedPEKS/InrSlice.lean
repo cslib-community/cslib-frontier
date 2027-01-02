@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.SliceTrack
+public import CslibFrontier.Crypto.Models.AIROM.SliceTrack
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -66,27 +67,13 @@ public theorem run_simulate_inrSliceHandler {α : Type} [DecidableEq Salt]
     (prog : ProbOracleComp (fun _ : Salt × (A ⊕ B) => Out) α) :
     (ProbOracleComp.simulate (inrSliceHandler a H0) prog).run (fun t => pure (f t)) =
       prog.run (fun d => pure (inrPlant a H0 f d)) := by
-  induction prog with
-  | pure _ => rfl
-  | liftBind q cont ih =>
-    cases q with
-    | inl m =>
-      change ProbComp.unifFin m >>= (fun c => ProbOracleComp.run
-        (ProbOracleComp.simulate (inrSliceHandler a H0) (cont c)) _) =
-        ProbComp.unifFin m >>= fun c => ProbOracleComp.run (cont c) _
-      simp_rw [ih]
-    | inr d =>
-      rcases d with ⟨a', w | t⟩
-      · change ProbOracleComp.run (inrSliceHandler a H0 (a', Sum.inl w) >>= fun r =>
-            ProbOracleComp.simulate (inrSliceHandler a H0) (cont r)) _ =
-          ProbOracleComp.run (cont (inrPlant a H0 f (a', Sum.inl w))) _
-        simpa [inrSliceHandler, inrPlant, run_bind, run_pure] using ih (H0 (a', Sum.inl w))
-      · change ProbOracleComp.run (inrSliceHandler a H0 (a', Sum.inr t) >>= fun r =>
-            ProbOracleComp.simulate (inrSliceHandler a H0) (cont r)) _ =
-          ProbOracleComp.run (cont (inrPlant a H0 f (a', Sum.inr t))) _
-        by_cases ha : a' = a
-        · simpa [inrSliceHandler, inrPlant, ha, run_bind, run_query] using ih (f t)
-        · simpa [inrSliceHandler, inrPlant, ha, run_bind, run_pure] using ih (H0 (a', Sum.inr t))
+  rw [ProbOracleComp.run_simulate]
+  congr 1
+  funext ⟨a', q⟩
+  cases q with
+  | inl _ => simp [inrSliceHandler, inrPlant, run_pure]
+  | inr t =>
+    by_cases ha : a' = a <;> simp [inrSliceHandler, inrPlant, ha, run_query, run_pure]
 
 /-- Bridge `bindTrack` over `inrSliceHandler` to `runState` query logging under `inrPlant`. -/
 public theorem run_bindTrack_inrSlice_eq_runState {α β : Type}
@@ -105,57 +92,16 @@ public theorem run_bindTrack_inrSlice_eq_runState {α β : Type}
           (fun t => pure (f t)) =
         ((p.runState fun d l =>
             pure (inrPlant a H0 f d, l ++ [(d, inrPlant a H0 f d)])).run pre) >>=
-          fun (v, l) => k₂ v l := by
-  induction p with
-  | pure v =>
-    intro seen pre hseen hk
-    change (k₁ v seen).run (fun t => pure (f t)) =
-      ((ProbOracleComp.runState (pure v) _).run pre) >>= _
-    simpa [runState_pure, StateT.run_pure] using hk v seen pre hseen
-  | liftBind q cont ih =>
-    intro seen pre hseen hk
-    cases q with
-    | inl m =>
-      change ProbComp.unifFin m >>= (fun c => ProbOracleComp.run
-        (bindTrack (ProbOracleComp.simulate (inrSliceHandler a H0) (cont c)) seen k₁) _) =
-        (ProbComp.unifFin m >>= fun c => (ProbOracleComp.runState (cont c) _).run pre) >>= _
-      rw [bind_assoc]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun c => ih c seen pre hseen hk)
-    | inr d =>
+          fun (v, l) => k₂ v l :=
+  Cslib.Crypto.AIROM.run_bindTrack_simulate_eq_runState (fun t : B => (a, (Sum.inr t : A ⊕ B)))
+    (fun _ _ h => by simpa using h) (inrSliceHandler a H0) (inrPlant a H0 f) f
+    (fun t => by simp [inrSliceHandler, inrPlant])
+    (fun d hne => by
       rcases d with ⟨a', w | t⟩
-      · change ProbOracleComp.run (bindTrack (inrSliceHandler a H0 (a', Sum.inl w) >>= fun r =>
-            ProbOracleComp.simulate (inrSliceHandler a H0) (cont r)) seen k₁) _ =
-          ((ProbOracleComp.runState (cont (inrPlant a H0 f (a', Sum.inl w))) _).run
-            (pre ++ [((a', Sum.inl w), inrPlant a H0 f (a', Sum.inl w))])) >>= _
-        have hs (tStar : B) : decide (tStar ∈ seen) =
-            (pre ++ [((a', Sum.inl w), H0 (a', Sum.inl w))]).any
-              fun q => decide (q.1 = (a, Sum.inr tStar)) := by simp [hseen tStar]
-        simpa [inrSliceHandler, inrPlant] using
-          ih (H0 (a', Sum.inl w)) seen (pre ++ [((a', Sum.inl w), H0 (a', Sum.inl w))]) hs hk
-      · change ProbOracleComp.run (bindTrack (inrSliceHandler a H0 (a', Sum.inr t) >>= fun r =>
-            ProbOracleComp.simulate (inrSliceHandler a H0) (cont r)) seen k₁) _ =
-          ((ProbOracleComp.runState (cont (inrPlant a H0 f (a', Sum.inr t))) _).run
-            (pre ++ [((a', Sum.inr t), inrPlant a H0 f (a', Sum.inr t))])) >>= _
-        by_cases ha : a' = a
-        · subst ha
-          have hs (tStar : B) : decide (tStar ∈ t :: seen) =
-              (pre ++ [((a', Sum.inr t), f t)]).any
-                fun q => decide (q.1 = (a', Sum.inr tStar)) := by
-            simp only [List.mem_cons, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-              Prod.mk.injEq, Sum.inr.injEq, true_and, ← hseen tStar]
-            by_cases ht : tStar = t <;> simp [ht, Ne.symm]
-          have hbt : bindTrack (ProbOracleComp.query t >>= fun r =>
-              ProbOracleComp.simulate (inrSliceHandler a' H0) (cont r)) seen k₁ =
-              ProbOracleComp.query t >>= fun r =>
-                bindTrack (ProbOracleComp.simulate (inrSliceHandler a' H0) (cont r)) (t :: seen)
-                  k₁ := rfl
-          simpa [inrSliceHandler, inrPlant, hbt, run_bind, run_query] using
-            ih (f t) (t :: seen) (pre ++ [((a', Sum.inr t), f t)]) hs hk
-        · have hs (tStar : B) : decide (tStar ∈ seen) =
-              (pre ++ [((a', Sum.inr t), H0 (a', Sum.inr t))]).any
-                fun q => decide (q.1 = (a, Sum.inr tStar)) := by simp [ha, hseen tStar]
-          simpa [inrSliceHandler, inrPlant, ha] using
-            ih (H0 (a', Sum.inr t)) seen (pre ++ [((a', Sum.inr t), H0 (a', Sum.inr t))]) hs hk
+      · simp [inrSliceHandler, inrPlant]
+      · have ha : a' ≠ a := fun h => hne t (by simp [h])
+        simp [inrSliceHandler, inrPlant, ha])
+    p k₁ k₂
 
 /-- Extract all `(a, Sum.inr t)` query inputs from a log, newest first. -/
 @[expose] public def filterInr [DecidableEq Salt] (a : Salt)
@@ -202,7 +148,7 @@ section CylinderProd
 
 /-- Marginalize a `Tag` draw to the second coordinate of a uniform `G1 x Tag` draw under
 `cylinderAcc`. -/
-public theorem cylinderAcc_sample_snd_eq_prod {D G₁ Tag : Type}
+private theorem cylinderAcc_sample_snd_eq_prod {D G₁ Tag : Type}
     [Fintype D] [DecidableEq D] [Fintype G₁] [Nonempty G₁] [DecidableEq G₁]
     [Fintype Tag] [Nonempty Tag] [DecidableEq Tag]
     (J : Finset D) (z : D → G₁ × Tag)

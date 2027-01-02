@@ -39,7 +39,6 @@ bounds; a computational certificate must also account for the encoded sizes of k
 ## Main results
 
 * `RandomOracle.run_interpret_answer_complete`: eager/lazy equivalence of the result and table.
-* `RandomOracle.complete_map_apply_of_none`: marginal of a cache completion at an uncached query.
 * `RandomOracle.uniform_interpret_eq_lazy`: replace a uniformly sampled function by a lazy oracle.
 * `RandomOracle.run_interpret_memoize`: association-list implementation with joint state semantics.
 * `RandomOracle.length_le_of_mem_support_memoize`: one memoized call adds at most one cache entry.
@@ -293,23 +292,6 @@ theorem answer_complete [DecidableEq Query] (distribution : (q : Query) → PMF 
     symm
     exact PMF.map_congr_on_support _ _ _ (fun table htable => by
       rw [complete_agrees distribution cache table htable q value h])
-
-/-- Reading an uncached coordinate of a cache completion samples directly from its designated
-distribution. -/
-theorem complete_map_apply_of_none
-    (distribution : (q : Query) → PMF (Response q))
-    (cache : Cache Response) (q : Query) (h : cache q = none) :
-    (complete distribution cache).map (fun table => table q) = distribution q := by
-  classical
-  have hac := congrArg (PMF.map Prod.fst) (answer_complete distribution cache q)
-  rw [answer_of_none distribution cache q h] at hac
-  simp only [PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-    Function.comp_def] at hac
-  change (distribution q).bind (fun a =>
-    (complete distribution (Function.update cache q (some a))).bind fun _ =>
-      PMF.pure a) = PMF.map (fun x => x q) (complete distribution cache) at hac
-  simp only [PMF.bind_const, PMF.bind_pure] at hac
-  exact hac.symm
 
 /-- Eager/lazy equivalence including the final complete table, for every adaptive program and
 every initial cache. Later continuations can inspect both the result and that table. -/

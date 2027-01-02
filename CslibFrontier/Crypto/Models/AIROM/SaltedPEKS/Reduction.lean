@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.TargetGame
-import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.BDHPlanting
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.H2Slice
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.HitReduction
@@ -152,32 +151,22 @@ public theorem bfrom_saltedPEKSRealSel_le {P q T : ℕ}
   · have h1 := bfrom_saltedPEKSRealSel_le_hit (q := q) O pair g forbid sel B
     rw [succProbability_saltedPEKSHit_eq_zero_of_zero_queries O pair g forbid sel hB] at h1
     simpa using h1
-  · let bad := O.fixed.image Prod.fst
-    let μ := PMF.uniformOfFintype (Salt × Fˣ × Fˣ)
-    let M := ((q + 2) * T + 1) * ((q + 2) * T)
-    have hbd := Game.advantage_bind_le_add_mul μ
+  · let M : ℝ := ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ)
+    rw [bfrom_realSelExp_eq_bind, bfrom_idealForbidExp_eq_bind,
+      saltedPEKSBDHGame_eq_bind_bdhAt hT,
+      Internal.succProbability_bind_uniformOfFintype_eq_avg]
+    have hbd := Internal.advantage_bind_unfixed_salt_le (F := F) O
       (fun (a, sk, r) => peksRealAt O pair g forbid sel q B a (sk : F) (r : F))
       (fun (a, sk, r) => peksIdealAt O g forbid q B a (sk : F) (r : F))
-      (fun (a, _, _) => PMF.pure (decide (a ∈ bad)))
-      (fun (a, sk, r) => bdhAt O pair g forbid q T hT B a sk r) M fun (a, sk, r) => by
-        by_cases ht : a ∈ bad
-        · simpa only [ht, decide_true, Game.succProbability, PMF.pure_apply_self,
-            ENNReal.toNNReal_one] using (Game.advantage_le_one _ _).trans le_self_add
-        · simp only [ht, decide_false, Game.succProbability, PMF.pure_apply, Bool.true_eq_false,
-            ↓reduceIte, ENNReal.toNNReal_zero, zero_add]
-          have h1 := bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid sel B a
-            (sk : F) (r : F) ht
-          have h2 := prob_peksHit_clean_salt_le_bdh (q := q) hT O pair hg forbid sel hforbid hB a
-            sk r ht
-          exact NNReal.coe_le_coe.mp (by
-            rw [NNReal.coe_mul, NNReal.coe_natCast]
-            exact h1.trans h2)
-    have hbdR : (Game.advantage _ _ : ℝ) ≤ _ := NNReal.coe_le_coe.mpr hbd
-    rw [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, Game.coe_succProbability,
-      Game.coe_succProbability] at hbdR
-    rw [bfrom_realSelExp_eq_bind, bfrom_idealForbidExp_eq_bind,
-      saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
-    exact hbdR.trans (add_le_add (fixed_salts_mass_le O) le_rfl)
+      (fun (a, sk, r) => M * (Game.succProbability (bdhAt O pair g forbid q T hT B a sk r) : ℝ))
+      (fun _ => by positivity)
+      (fun x ha => by
+        rcases x with ⟨a, sk, r⟩
+        exact (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid sel B a (sk : F)
+          (r : F) ha).trans (prob_peksHit_clean_salt_le_bdh (q := q) hT O pair hg forbid sel
+            hforbid hB a sk r ha))
+    rw [← Finset.mul_sum, mul_left_comm] at hbd
+    exact hbd
 
 /-- **Concrete `(P, T)`-`BF-ROM` BDOP04 PEKS `IND$-CKA` Reduction.** -/
 public theorem bfrom_saltedPEKSRealIdeal_le {P q T : ℕ}
@@ -210,46 +199,35 @@ public theorem bfrom_saltedPEKSLR_le {P q T : ℕ}
   intro forbid
   rcases Nat.eq_zero_or_pos T with rfl | hT
   · simpa using bfrom_saltedPEKSLR_zero_queries_le O pair g hB
-  · let bad := O.fixed.image Prod.fst
-    let μ := PMF.uniformOfFintype (Salt × Fˣ × Fˣ)
-    let M := 2 * (((q + 2) * T + 1) * ((q + 2) * T))
-    have hbd := Game.advantage_bind_le_add_mul μ
-      (fun (a, sk, r) => peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
-      (fun (a, sk, r) => peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
-      (fun (a, _, _) => PMF.pure (decide (a ∈ bad)))
-      (fun (a, sk, r) => bdhAt O pair g forbid q T hT B a sk r) M fun (a, sk, r) => by
-        by_cases ht : a ∈ bad
-        · simpa only [ht, decide_true, Game.succProbability, PMF.pure_apply_self,
-            ENNReal.toNNReal_one] using (Game.advantage_le_one _ _).trans le_self_add
-        · simp only [ht, decide_false, Game.succProbability, PMF.pure_apply, Bool.true_eq_false,
-            ↓reduceIte, ENNReal.toNNReal_zero, zero_add]
-          have htri := advantage_lr_realAt_le (q := q) O pair g forbid Prod.fst Prod.snd B a
-            (sk : F) (r : F)
-          have hL := (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.fst B a
-            (sk : F) (r : F) ht).trans
-            (prob_peksHit_clean_salt_le_bdh hT O pair hg forbid Prod.fst (fun _ => by simp [forbid])
-              hB a sk r ht)
-          have hR := (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.snd B a
-            (sk : F) (r : F) ht).trans
-            (prob_peksHit_clean_salt_le_bdh hT O pair hg forbid Prod.snd (fun _ => by simp [forbid])
-              hB a sk r ht)
-          exact NNReal.coe_le_coe.mp (by
-            rw [NNReal.coe_mul, NNReal.coe_natCast]
-            dsimp only [M]
-            push_cast at htri hL hR ⊢
-            linarith)
-    have hbdR : (Game.advantage _ _ : ℝ) ≤ _ := NNReal.coe_le_coe.mpr hbd
-    rw [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_natCast, Game.coe_succProbability,
-      Game.coe_succProbability] at hbdR
+  · let M : ℝ := ((((q + 2) * T + 1) * ((q + 2) * T) : ℕ) : ℝ)
     rw [show bfromGame O (saltedPEKSLRExp pair g false q) B = _ from
           bfrom_realSelExp_eq_bind O pair g forbid Prod.fst B,
       show bfromGame O (saltedPEKSLRExp pair g true q) B = _ from
           bfrom_realSelExp_eq_bind O pair g forbid Prod.snd B,
-      saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
-    have hmass := fixed_salts_mass_le (F := F) O
-    dsimp only [M, μ] at hbdR ⊢
-    push_cast at hbdR ⊢
-    linarith
+      saltedPEKSBDHGame_eq_bind_bdhAt hT,
+      Internal.succProbability_bind_uniformOfFintype_eq_avg]
+    have hbd := Internal.advantage_bind_unfixed_salt_le (F := F) O
+      (fun (a, sk, r) => peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
+      (fun (a, sk, r) => peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
+      (fun (a, sk, r) => 2 * M *
+        (Game.succProbability (bdhAt O pair g forbid q T hT B a sk r) : ℝ))
+      (fun _ => by positivity)
+      (fun x ha => by
+        rcases x with ⟨a, sk, r⟩
+        have htri := advantage_lr_realAt_le (q := q) O pair g forbid Prod.fst Prod.snd B a
+          (sk : F) (r : F)
+        have hL := (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.fst B a
+          (sk : F) (r : F) ha).trans
+          (prob_peksHit_clean_salt_le_bdh (q := q) hT O pair hg forbid Prod.fst
+            (fun _ => by simp [forbid]) hB a sk r ha)
+        have hR := (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.snd B a
+          (sk : F) (r : F) ha).trans
+          (prob_peksHit_clean_salt_le_bdh (q := q) hT O pair hg forbid Prod.snd
+            (fun _ => by simp [forbid]) hB a sk r ha)
+        dsimp only [M]
+        linarith)
+    rw [← Finset.mul_sum, mul_left_comm] at hbd
+    exact hbd
 
 end MainBFROM
 

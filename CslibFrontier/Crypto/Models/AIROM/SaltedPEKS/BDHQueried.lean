@@ -44,9 +44,25 @@ queried. -/
       | ((some wStar, log2), ls) =>
         decide (ls.roList[k]? = some wStar ∧ (r : F) • pair (α wStar • g) ((sk : F) • g) ∈ log2)
 
+private theorem complete_map_apply_of_none {Query : Type} [Fintype Query]
+    {Response : Query → Type} [∀ q, Finite (Response q)]
+    (distribution : (q : Query) → PMF (Response q))
+    (cache : Cache Response) (q : Query) (h : cache q = none) :
+    (complete distribution cache).map (fun table => table q) = distribution q := by
+  classical
+  have hac := congrArg (PMF.map Prod.fst) (answer_complete distribution cache q)
+  rw [answer_of_none distribution cache q h] at hac
+  simp only [PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
+    Function.comp_def] at hac
+  change (distribution q).bind (fun a =>
+    (complete distribution (Function.update cache q (some a))).bind fun _ =>
+      PMF.pure a) = PMF.map (fun x => x q) (complete distribution cache) at hac
+  simp only [PMF.bind_const, PMF.bind_pure] at hac
+  exact hac.symm
+
 /-- Coupling 3 combined: `Internal.simHitGame` at fixed `c` equals the non-aborted hitting
 projection of `lazyHandler (PMF.pure c) k`. -/
-public theorem Internal.simHitAt_eq_lazy_noAbort {q : ℕ}
+private theorem simHitAt_eq_lazy_noAbort {q : ℕ}
     (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (sel : Req → W)
     (a : Salt) (sk r : Fˣ) (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag)
     (v1 : W → Tag) (f2 : Gₜ → SaltedPEKSOut G₁ Tag)
@@ -127,7 +143,7 @@ private theorem hit_queried_k_rhs_le {q : ℕ} (pair : G₁ →ₗ[F] G₁ →�
             | none => false
             | some log2 => decide ((r : F) • pair (c • g) ((sk : F) • g) ∈ log2)) true := by
   intro prog
-  rw [Internal.simHitAt_eq_lazy_noAbort pair g forbid sel a sk r H0 v1 f2 B c k,
+  rw [simHitAt_eq_lazy_noAbort pair g forbid sel a sk r H0 v1 f2 B c k,
     PMF.map, PMF.map, PMF.bind_apply, PMF.bind_apply]
   refine tsum_le_tsum fun ⟨⟨chal, log2⟩, st⟩ => ?_
   by_cases hm : ((chal, log2), st) ∈
@@ -283,7 +299,7 @@ public theorem hit_unqueried_le_sim {q T : ℕ} (pair : G₁ →ₗ[F] G₁ →�
   refine congrArg (fun ν : PMF Bool => ν true)
     (congrArg ((PMF.uniformOfFintype F).bind ·) (funext fun c => ?_))
   refine Eq.trans ?_
-    (Internal.simHitAt_eq_lazy_noAbort (q := q) pair g forbid sel a sk r H0 v1 f2 B c N).symm
+    (simHitAt_eq_lazy_noAbort (q := q) pair g forbid sel a sk r H0 v1 f2 B c N).symm
   rw [runWith_lazyHandler_unreached c hcost ⟨fun _ => none, 0, none, false⟩ (by simp [N]),
     PMF.map, PMF.map]
   exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨⟨chal, log2⟩, st⟩ hm => by

@@ -45,53 +45,43 @@ variable {F G₁ Gₜ Salt W Tag : Type}
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
-private theorem uniformOracle_salted_split [Fintype Salt] [DecidableEq Salt]
-    [Fintype W] [DecidableEq W] [Fintype Gₜ] [DecidableEq Gₜ]
-    [Fintype G₁] [Nonempty G₁] [Fintype Tag] [Nonempty Tag]
-    (k : (SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag) → PMF Bool) :
-    (uniformOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag)).bind k =
-      (uniformOracle (Salt × W) (SaltedPEKSOut G₁ Tag)).bind fun H1 =>
-        (uniformOracle (Salt × Gₜ) (SaltedPEKSOut G₁ Tag)).bind fun H2 =>
-          k fun ⟨a, q⟩ => Sum.elim (fun w => H1 (a, w)) (fun t => H2 (a, t)) q := by
-  let Out := SaltedPEKSOut G₁ Tag
-  let e : (((Salt × W) → Out) × ((Salt × Gₜ) → Out)) ≃ (SaltedPEKSDomain Salt W Gₜ → Out) :=
-    (Equiv.sumArrowEquivProdArrow (Salt × W) (Salt × Gₜ) Out).symm.trans
-      (Equiv.arrowCongr (Equiv.prodSumDistrib Salt W Gₜ).symm (Equiv.refl Out))
-  have hm : ((uniformOracle (Salt × W) Out).bind fun H1 =>
-      (uniformOracle (Salt × Gₜ) Out).bind fun H2 => PMF.pure (e (H1, H2))) =
-      uniformOracle (SaltedPEKSDomain Salt W Gₜ) Out := by
+/-- Split a uniform random oracle on `I` along an equivalence `I ≃ A ⊕ B`. -/
+public theorem Internal.uniformOracle_equiv_split {I A B Out : Type}
+    [Fintype I] [DecidableEq I] [Fintype A] [DecidableEq A]
+    [Fintype B] [DecidableEq B] [Fintype Out] [Nonempty Out]
+    (e : I ≃ A ⊕ B) (k : (I → Out) → PMF Bool) :
+    (uniformOracle I Out).bind k =
+      (uniformOracle A Out).bind fun H1 =>
+        (uniformOracle B Out).bind fun H2 =>
+          k fun i => Sum.elim H1 H2 (e i) := by
+  let eqv : ((A → Out) × (B → Out)) ≃ (I → Out) :=
+    (Equiv.sumArrowEquivProdArrow A B Out).symm.trans (Equiv.arrowCongr e.symm (Equiv.refl Out))
+  have hm : ((uniformOracle A Out).bind fun H1 =>
+      (uniformOracle B Out).bind fun H2 => PMF.pure (eqv (H1, H2))) = uniformOracle I Out := by
     simpa only [uniformOracle, PMF.bind_pure] using
-      Probability.PMF.uniformOfFintype_bind_bind_equiv e fun H => PMF.pure H
-  rw [← hm, PMF.bind_bind]
-  refine congrArg ((uniformOracle (Salt × W) Out).bind ·) (funext fun H1 => ?_)
-  rw [PMF.bind_bind]
-  refine congrArg ((uniformOracle (Salt × Gₜ) Out).bind ·) (funext fun H2 => ?_)
-  rw [PMF.pure_bind]
-  congr 1
-  funext ⟨a, q⟩
-  cases q <;> rfl
+      Probability.PMF.uniformOfFintype_bind_bind_equiv eqv fun H => PMF.pure H
+  rw [← hm]
+  simp only [PMF.bind_bind, PMF.pure_bind]
+  rfl
 
-omit [Field F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
-private theorem prob_uniformOracle_coord_eq {ι α β : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] [DecidableEq α] [Fintype β] [Nonempty β]
-    {i₁ i₂ : ι} (hne : i₁ ≠ i₂) :
+/-- Probability that two distinct coordinates of a uniform `α × β`-valued oracle agree on the
+first component, derived from `Probability.PMF.eval_uniformOfFintype_pi_eq_pair`. -/
+public theorem Internal.prob_uniformOracle_coord_eq {ι α β : Type}
+    [Fintype ι] [DecidableEq ι] [Fintype α] [Nonempty α] [DecidableEq α]
+    [Fintype β] [Nonempty β] {i₁ i₂ : ι} (hne : i₁ ≠ i₂) :
     ((uniformOracle ι (α × β)).bind fun f => PMF.pure (decide ((f i₁).1 = (f i₂).1))) true =
       (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  rw [uniformOracle, Probability.PMF.bind_uniformOfFintype_pi_pair hne
-    (fun y₁ y₂ : α × β => PMF.pure (decide (y₁.1 = y₂.1))), PMF.bind_comm, PMF.bind_apply]
-  have hinner (y₂ : α × β) :
-      ((PMF.uniformOfFintype (α × β)).bind fun y₁ => PMF.pure (decide (y₁.1 = y₂.1))) true =
-        (Fintype.card α : ℝ≥0∞)⁻¹ := by
-    rw [show ((PMF.uniformOfFintype (α × β)).bind fun y₁ => PMF.pure (decide (y₁.1 = y₂.1))) =
-        ((PMF.uniformOfFintype (α × β)).map Prod.fst).bind fun x => PMF.pure (decide (x = y₂.1)) by
-          rw [PMF.bind_map]
-          rfl,
-      Probability.PMF.uniformOfFintype_prod_map_fst, PMF.bind_apply, tsum_eq_single y₂.1]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro x hx
-      simp [hx]
-  simp_rw [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  let eSplit : (ι → α × β) ≃ (ι → α) × (ι → β) :=
+    ⟨fun f => (fun i => (f i).1, fun i => (f i).2), fun p i => (p.1 i, p.2 i),
+      fun _ => rfl, fun _ => rfl⟩
+  have hfst : (uniformOracle ι (α × β)).map (fun f i => (f i).1) =
+      PMF.uniformOfFintype (ι → α) := by
+    have he := Probability.PMF.uniformOfFintype_map_equiv eSplit
+    have hm := congrArg (PMF.map Prod.fst) he
+    simpa only [uniformOracle, PMF.map_comp, Function.comp_def,
+      Probability.PMF.uniformOfFintype_prod_map_fst, eSplit, Equiv.coe_fn_mk] using hm
+  rw [← Probability.PMF.eval_uniformOfFintype_pi_eq_pair (α := α) hne, ← hfst, PMF.bind_map]
+  rfl
 
 /-- Uniform-oracle false-positive game testing a ciphertext for `w` against a trapdoor for `w'`. -/
 @[expose] public noncomputable def peksFalsePositiveGame [Fintype Salt] [DecidableEq Salt]
@@ -123,7 +113,8 @@ public theorem prob_peksTest_peksEnc_ne_eq [Fintype Salt] [DecidableEq Salt]
         (uniformOracle (Salt × Gₜ) (SaltedPEKSOut G₁ Tag)).bind fun H2 =>
           PMF.pure (decide ((H2 (a, (r : F) • pair (H1 (a, w')).1 ((sk : F) • g))).2 =
             (H2 (a, (r : F) • pair (H1 (a, w)).1 ((sk : F) • g))).2)) := by
-    rw [peksFalsePositiveGame, PMF.map, uniformOracle_salted_split]
+    rw [peksFalsePositiveGame, PMF.map,
+      Internal.uniformOracle_equiv_split (Equiv.prodSumDistrib Salt W Gₜ)]
     refine congrArg _ (funext fun H1 => congrArg _ (funext fun H2 => ?_))
     dsimp only [Function.comp_def]
     congr 1
@@ -141,7 +132,7 @@ public theorem prob_peksTest_peksEnc_ne_eq [Fintype Salt] [DecidableEq Salt]
     · have htne : (a, (r : F) • pair (H1 (a, w')).1 ((sk : F) • g)) ≠
           (a, (r : F) • pair (H1 (a, w)).1 ((sk : F) • g)) :=
         fun h => heq ((pairing_smul_eq_iff hpair sk r _ _).mp (Prod.mk.inj h).2)
-      have hsnd := prob_uniformOracle_coord_eq (ι := Salt × Gₜ) (α := Tag) (β := G₁) htne
+      have hsnd := Internal.prob_uniformOracle_coord_eq (ι := Salt × Gₜ) (α := Tag) (β := G₁) htne
       let eFun := Equiv.arrowCongr (Equiv.refl (Salt × Gₜ)) (Equiv.prodComm G₁ Tag)
       have hpi : (uniformOracle (Salt × Gₜ) (SaltedPEKSOut G₁ Tag)).map eFun =
           uniformOracle (Salt × Gₜ) (Tag × G₁) :=
@@ -153,7 +144,7 @@ public theorem prob_peksTest_peksEnc_ne_eq [Fintype Salt] [DecidableEq Salt]
         rw [ENNReal.toReal_inv, ENNReal.toReal_natCast])
   have hcoll : ((uniformOracle (Salt × W) (SaltedPEKSOut G₁ Tag)).bind fun H1 =>
       PMF.pure (decide ((H1 (a, w')).1 = (H1 (a, w)).1))) true = (Fintype.card G₁ : ℝ≥0∞)⁻¹ :=
-    prob_uniformOracle_coord_eq (by simp [hne.symm])
+    Internal.prob_uniformOracle_coord_eq (by simp [hne.symm])
   rw [Game.coe_succProbability, hswap, Probability.PMF.bind_apply_toReal]
   simp_rw [hinner, mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
     one_mul, mul_left_comm _ (1 - 1 / (Fintype.card Tag : ℝ)), ← Finset.mul_sum,
