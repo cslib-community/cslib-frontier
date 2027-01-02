@@ -35,11 +35,13 @@ variable {n : ℕ}
 
 private abbrev Poly (n : ℕ) := MvPolynomial (Fin n) ℚ
 
-private def subtractMultiple (ts : List (Term n)) (a : Exponent n) (c : ℚ)
+/-- Subtract a monomial multiple without combining equal powers. -/
+def subtractMultiple (ts : List (Term n)) (a : Exponent n) (c : ℚ)
     (g : List (Term n)) : List (Term n) :=
   g.map (fun u => ⟨a + u.powers, -(c * u.coeff)⟩) ++ ts
 
-private theorem denote_subtractMultiple (ts : List (Term n)) (a : Exponent n) (c : ℚ)
+/-- Sparse subtraction represents subtraction of the corresponding multiple. -/
+theorem denote_subtractMultiple (ts : List (Term n)) (a : Exponent n) (c : ℚ)
     (g : List (Term n)) :
     denote (subtractMultiple ts a c g) =
       denote ts - MvPolynomial.monomial (Finsupp.equivFunOnFinite.symm a) c * denote g := by
