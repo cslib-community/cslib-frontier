@@ -17,11 +17,11 @@ public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 import CslibFrontier.Foundations.BooleanAnalysis.CentralLimit
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
 import CslibFrontier.Foundations.MeasureTheory.Integral.MinkowskiIntegral
+import CslibFrontier.Foundations.Probability.FinDistMeasure
 import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.Analysis.MeanInequalities
 import Mathlib.Data.Fin.Tuple.Basic
-import Mathlib.MeasureTheory.Integral.Bochner.SumMeasure
 import Mathlib.MeasureTheory.Integral.Pi
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Tactic.FieldSimp
@@ -57,10 +57,10 @@ following [MosselODonnellOleszkiewicz2010] (Section 3), [ODonnell2014] (Chapter 
 
 ## Main results
 
-* `Cslib.Probability.ProductSpace.integral_toPMF_toMeasure`,
-  `Cslib.Probability.ProductSpace.lintegral_toPMF_abs_rpow`,
+* `Cslib.Probability.ProductSpace.lintegral_toPMF_abs_rpow`,
   `Cslib.Probability.ProductSpace.prodDist_toPMF_toMeasure`: `MeasureTheory` bridges identifying
-  `FinDist.toPMF.toMeasure` integration and product measures with `FinDist.expect` and `prodDist`.
+  `FinDist.toPMF.toMeasure` Lebesgue `L^q` integration and product measures with `FinDist.expect`
+  and `prodDist` (complementing `Cslib.Probability.FinDist.integral_toPMF_toMeasure`).
 * `Cslib.Probability.ProductSpace.lintegral_evalPoly_noise_le`: tensorization of
   `(p, q, η)`-hypercontractivity across independent `MeasureEnsemble`s
   ([Mossel2010, Proposition 3.14]).
@@ -138,15 +138,6 @@ namespace MeasureEnsemble
 
 end MeasureEnsemble
 
-/-- Bochner integration against `D.toPMF.toMeasure` coincides with `D.expect`. -/
-theorem integral_toPMF_toMeasure {Ω : Type*} [Fintype Ω] [MeasurableSpace Ω]
-    [MeasurableSingletonClass Ω] (D : FinDist ℝ Ω) (f : Ω → ℝ) :
-    ∫ ω, f ω ∂D.toPMF.toMeasure = D.expect f := by
-  rw [integral_fintype .of_finite, FinDist.expect]
-  refine sum_congr rfl fun ω _ => ?_
-  rw [Measure.real_def, PMF.toMeasure_apply_singleton _ _ (measurableSet_singleton ω),
-    D.toPMF_apply_toReal, smul_eq_mul]
-
 /-- Lebesgue integration of `|f| ^ q` against `D.toPMF.toMeasure` equals
 `ENNReal.ofReal (D.expect fun ω => |f ω| ^ q)` for `0 ≤ q`. -/
 theorem lintegral_toPMF_abs_rpow {Ω : Type*} [Fintype Ω] [MeasurableSpace Ω]
@@ -194,7 +185,7 @@ theorem prodDist_toPMF_toMeasure {ι : Type*} [Fintype ι] [DecidableEq ι] {Ω 
   measurable _ := measurable_of_finite _
   memLp_two _ := MemLp.of_discrete
   orthonormal j k := by
-    rw [integral_toPMF_toMeasure]
+    rw [FinDist.integral_toPMF_toMeasure]
     exact E.orthonormal j k
 
 @[simp, scoped grind =]
