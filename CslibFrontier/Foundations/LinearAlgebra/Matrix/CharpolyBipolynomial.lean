@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.SemiringInverse
 public import Mathlib.LinearAlgebra.Matrix.Charpoly.Basic
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PrincipalMinorExpansion
 import Mathlib.LinearAlgebra.Matrix.MvPolynomial
 import Mathlib.Tactic.FinCases
 
@@ -99,28 +99,16 @@ private theorem detp_sub_detp_neg {m : Type*} [Fintype m] [DecidableEq m] {K : T
 of the characteristic bipolynomial. -/
 theorem charpoly_eq_charpolyp_sub_charpolyp {K : Type*} [CommRing K] (A : Matrix n n K) :
     A.charpoly = charpolyp 1 A - charpolyp (-1) A := by
-  nontriviality K
   have h : charpolyp 1 A - charpolyp (-1) A = ∑ t : Finset n,
       C ((-1) ^ t.card * (A.submatrix ((↑) : t → n) (↑)).det) * X ^ (Fintype.card n - t.card) := by
     simp only [charpolyp, ← sum_sub_distrib, ← sub_mul, ← C_sub, one_mul, neg_one_mul,
       detp_sub_detp_neg]
-  rw [h]
-  symm
-  ext j
-  simp only [finsetSum_coeff, coeff_C_mul_X_pow]
-  by_cases hj : j ≤ Fintype.card n
-  · obtain ⟨k, hk, rfl⟩ : ∃ k ≤ Fintype.card n, j = Fintype.card n - k :=
-      ⟨Fintype.card n - j, by omega, by omega⟩
-    rw [Matrix.charpoly_coeff_eq_sum_minors _ _ hk, mul_sum, ← sum_filter]
-    refine sum_congr ?_ fun t ht => ?_
-    · ext t
-      have := card_le_univ t
-      simp only [mem_filter, mem_univ, true_and, mem_powersetCard, subset_univ]
-      omega
-    · rw [(mem_powersetCard.mp ht).2]
-  · rw [coeff_eq_zero_of_natDegree_lt (p := A.charpoly)
-      (by rw [Matrix.charpoly_natDegree_eq_dim]; omega)]
-    exact sum_eq_zero fun t _ => ite_eq_right_iff.2 fun h => absurd h (by omega)
+  rw [h, Matrix.charpoly, Matrix.charmatrix, Matrix.scalar_apply, RingHom.mapMatrix_apply,
+    sub_eq_add_neg, add_comm, det_add_diagonal_eq_sum_principal_minors]
+  refine sum_congr rfl fun t _ => ?_
+  simp only [Matrix.submatrix_neg, Pi.neg_apply, Matrix.det_neg, Fintype.card_coe,
+    ← (C : K →+* K[X]).map_det_submatrix, prod_const, card_compl,
+    map_mul, map_pow, map_neg, map_one]
 
 /-- Applying a semiring homomorphism entrywise commutes with the scalar embedding into square
 matrices: the compatibility hypothesis of `Polynomial.map_aeval_eq_aeval_map` for

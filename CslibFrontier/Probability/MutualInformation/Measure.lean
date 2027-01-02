@@ -68,7 +68,10 @@ theorem measureMutualInfo_swap : measureMutualInfo (P.map Prod.swap) = measureMu
   rw [measureMutualInfo, Measure.fst_map_swap, Measure.snd_map_swap, ← Measure.prod_swap]
   exact klDiv_map_measurableEmbedding MeasurableEquiv.prodComm.measurableEmbedding P _
 
-private lemma prod_marginals_map {f : X → Z} {g : Y → W}
+omit [IsProbabilityMeasure P] in
+/-- Mapping each coordinate commutes with taking the product
+of the marginals. Only the second marginal needs to be s-finite. -/
+lemma prod_marginals_map [SFinite P.snd] {f : X → Z} {g : Y → W}
     (hf : Measurable f) (hg : Measurable g) :
     (P.map (Prod.map f g)).fst.prod (P.map (Prod.map f g)).snd =
       (P.fst.prod P.snd).map (Prod.map f g) := by

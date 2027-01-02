@@ -24,6 +24,9 @@ schemata.
 * `AnySchema.Block`, `AnySchema.IsBlock`, `AnySchema.segment`: the index mappings `ψ` of a
   nonempty index set into `I_φ` (p. 517) are the translations onto convex subsets of `I_φ`; a
   block describes one of them, and `φ.segment b` is the factorization `φψ`.
+* `AnySchema.withFactors`: the factorization with the index set of `φ` and given factors, the
+  shape of an output factorization in `𝒫₁`; with its index set, factors and `Forall`
+  (`AnySchema.inDom_withFactors`, `AnySchema.get_withFactors`, `AnySchema.forall_withFactors`).
 * `FullChannel.IsAdmissible`: Definition 3.2, with the times of `w` and `w'` used for `[φψ]` and
   `[φ'ψ]`, as printed.
 * `FullChannel.HasAdmissibleFactorizations`: condition `𝒫₁` (p. 523), unguarded like the other
@@ -129,6 +132,75 @@ def segment {β : Type*} [Inhabited β] (φ : AnySchema β) : Block → AnySchem
   | .right s => ofSchema (.inf ⟨fun k => φ.get (s + k)⟩)
   | .left s => neg ⟨fun k => φ.get (s - k)⟩
   | .all c => bi fun i => φ.get (c + i)
+
+/-! ### Factorizations with given factors, and blocks -/
+
+/-- The factorization with the index set of `φ` and the factors `w k`. -/
+def withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) : AnySchema γ :=
+  match φ with
+  | ofSchema (.fin L) => ofSchema (.fin ((List.range L.length).map fun k : ℕ => w (k : ℤ)))
+  | ofSchema (.inf _) => ofSchema (.inf ⟨fun k => w k⟩)
+  | neg _ => neg ⟨fun k => w (-(k : ℤ))⟩
+  | bi _ => bi w
+
+theorem inDom_withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) (i : ℤ) :
+    (φ.withFactors w).InDom 0 i ↔ φ.InDom 0 i := by
+  rcases φ with (L | s) | s | y <;> simp [withFactors, InDom]
+
+theorem get_withFactors {β γ : Type*} [Inhabited γ] (φ : AnySchema β) (w : ℤ → γ) {i : ℤ}
+    (hi : φ.InDom 0 i) : (φ.withFactors w).get i = w i := by
+  rcases φ with (L | s) | s | y <;> simp only [InDom, zero_add] at hi <;>
+    simp only [withFactors, get, toInst, sub_zero, zero_sub]
+  · simp [hi.1, show i.toNat < L.length by omega, Int.toNat_of_nonneg hi.1]
+  · simp [hi, Int.toNat_of_nonneg hi]
+  · simp only [hi, ite_true, Option.getD_some]
+    change w (-((-i).toNat : ℤ)) = w i
+    rw [show -((-i).toNat : ℤ) = i by omega]
+  · rfl
+
+theorem forall_withFactors {β γ : Type*} (φ : AnySchema β) (w : ℤ → γ) {p : γ → Prop}
+    (h : ∀ i, φ.InDom 0 i → p (w i)) : (φ.withFactors w).Forall p := by
+  rcases φ with (L | s) | s | y
+  · simp only [withFactors, Forall, WordSchema.Forall, List.mem_map, List.mem_range]
+    rintro _ ⟨k, hk, rfl⟩
+    exact h k ⟨by omega, by omega⟩
+  · exact fun k => h k (show (0 : ℤ) ≤ k by omega)
+  · exact fun k => h _ (show -(k : ℤ) ≤ 0 by omega)
+  · exact fun i => h i trivial
+
+theorem Forall.get_mem {β : Type*} [Inhabited β] {φ : AnySchema β} {p : β → Prop}
+    (h : φ.Forall p) {i : ℤ} (hi : φ.InDom 0 i) : p (φ.get i) := by
+  rcases φ with (L | s) | s | y <;> simp only [InDom, zero_add] at hi
+  · have hL : i.toNat < L.length := by omega
+    simp only [get, toInst, sub_zero, hi.1, ite_true, List.getElem?_eq_getElem hL,
+      Option.getD_some]
+    exact h _ (List.getElem_mem hL)
+  · simp only [get, toInst, sub_zero, hi, ite_true, Option.getD_some]
+    exact h _
+  · simp only [get, toInst, zero_sub, hi, ite_true, Option.getD_some]
+    exact h _
+  · exact h _
+
+theorem exists_inDom_of_ne_nil {β : Type*} {φ : AnySchema β} (h : φ ≠ nil) :
+    ∃ k, φ.InDom 0 k := by
+  rcases φ with ((_ | ⟨a, L⟩) | s) | s | y
+  · exact absurd rfl h
+  · exact ⟨0, by simp [InDom]⟩
+  · exact ⟨0, le_rfl⟩
+  · exact ⟨0, le_rfl⟩
+  · exact ⟨0, trivial⟩
+
+theorem IsBlock.congr {β γ : Type*} {φ : AnySchema β} {ψ : AnySchema γ}
+    (h : ∀ i, φ.InDom 0 i ↔ ψ.InDom 0 i) {b : Block} (hb : φ.IsBlock b) : ψ.IsBlock b := by
+  rcases b with ⟨s, p⟩ | s | s | c
+  · exact ⟨hb.1, fun k hk => (h _).mp (hb.2 k hk)⟩
+  · exact fun k => (h _).mp (hb k)
+  · exact fun k => (h _).mp (hb k)
+  · exact fun i => (h _).mp (hb i)
+
+theorem flatten_segment_fin_one [Inhabited α] (φ : AnySchema (List α)) (k : ℤ) :
+    (φ.segment (.fin k 1)).flatten = ofSchema (.fin (φ.get k)) := by
+  simp [segment, flatten, WordSchema.flatten]
 
 end AnySchema
 
