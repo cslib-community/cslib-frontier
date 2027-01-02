@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
