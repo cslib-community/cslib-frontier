@@ -56,7 +56,7 @@ fixed-parameter `IsPPTOn` efficiency certificates, and a checked two-query key-r
 ## References
 
 * A. Huelsing, D. Butin, S. Gazdag, J. Rijneveld, and A. Mohaisen, *XMSS: eXtended Merkle
-  Signature Scheme*, IETF RFC 8391 (May 2018), Sections 2.5–2.6 and 3.1.
+  Signature Scheme*, IRTF CFRG RFC 8391 (May 2018), Sections 2.5-2.6 and 3.1.
 * [NIST, *Stateless Hash-Based Digital Signature Standard*, Sections 4.4 and 5][NISTFIPS205]
   (for the shared `base2b` bit-slicing layer).
 -/

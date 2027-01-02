@@ -72,6 +72,8 @@ conversions, bitwise operations, concatenation, slicing, and indexing.
 * `Turing.MultiTapeTM.ComputableInPolyTime.byteListToFramed`,
   `Turing.MultiTapeTM.ComputableInPolyTime.framedToByteList`: polynomial-time conversion between
   raw `encByteList` and framed `encList encByte`.
+* `Turing.MultiTapeTM.ComputableInPolyTime.byteList_replicate'`: polynomial-time constant-byte
+  replication on `encByteList`.
 -/
 
 public section
@@ -1104,6 +1106,14 @@ theorem framedToByteList : ComputableInPolyTime (fun xs : List Byte => xs)
     (id' (encIn := encList encByte))
     (byteBitsBE.comp (snd (encList encByte) encByte))).of_enc_eq fun xs =>
     bytesToBitsBE_eq_flatMap xs
+
+/-- Constant-byte replication `List.replicate (count a) b` into a raw byte list (`encByteList`)
+is polynomial-time for every unary count schedule `count` and fixed byte `b`. -/
+@[fun_prop, program_certificate]
+theorem byteList_replicate' {count : α → ℕ}
+    (hcount : ComputableInPolyTime count input encUnary) (b : Byte) :
+    ComputableInPolyTime (fun a => List.replicate (count a) b) input encByteList :=
+  framedToByteList.comp (replicate (encA := encByte) hcount (const b))
 
 /-- Prepending a `UInt8` to a raw `List UInt8` (`encUInt8List`) is polynomial-time. -/
 @[fun_prop, program_certificate]

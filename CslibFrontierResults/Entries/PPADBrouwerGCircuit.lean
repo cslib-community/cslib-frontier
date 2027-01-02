@@ -52,12 +52,13 @@ register_result "brouwer-f1-to-poly3-gcircuit" where
     Cslib.Complexity.GCircuit.decodeBrouwerFromGCircuit_sound,
     Cslib.Complexity.GCircuit.wellFormed_mem_searchDomain_poly3GCircuit
   ]
-  review := .recorded
-  reviewNote := "Registered from manual/sources/ppad-nash.md and verified printed/PDF page \
-    locators in ChenDengTeng2009 arXiv:0704.1678v1 (53 pp., SHA-256 \
-    c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed: Section 5 Lemma 5.6 p. 21 \
-    and Section 8 pp. 34-42) for subsequent separate-context non-author 6-point primary-source \
-    check. Not yet separately audited or human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source check (0 human reviews, posted via \
+    @orbitingflea) on 2027-01-02 at 6db0c1d9ddc8834da03601ced701fdb932c8510c \
+    (https://github.com/cslib-community/cslib-frontier/pull/26178#issuecomment-8306070143) \
+    against ChenDengTeng2009 arXiv:0704.1678v1 (SHA-256 \
+    c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed): §4.1-§4.2, §5 Lemma 5.6 \
+    (p. 21), and §8 (pp. 34-42)."
   scope := "Formalizes Lemma 5.6 and Section 8 of Chen-Deng-Teng (arXiv:0704.1678v1) as the \
     native multi-tape Turing-machine polynomial-time search reduction \
     BrouwerF1_searchReducible_Poly3GCircuit : SearchReducible encBrouwerF1 encGCircuit \

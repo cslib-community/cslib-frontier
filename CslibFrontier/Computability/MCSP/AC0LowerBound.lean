@@ -67,7 +67,7 @@ pseudorandomness proof via Braverman's theorem [Braverman2010]:
   constant-depth circuit separating `GapMCSP[s₁, 2 ^ n / (5 * n)]`.
 * `Cslib.MCSP.not_exists_quasipoly_constDepth_separates_gapMCSP`: no constant-depth eventually
   quasipolynomial-size circuit family eventually separates `GapMCSP[s₁, 2 ^ n / (5 * n)]` for
-  superpolynomial `s₁` eventually bounded by `2 ^ n / (5 * n)`.
+  any superpolynomial `s₁`.
 * `Cslib.MCSP.gapMCSP_yesSet_notMem_AC0`: `GapMCSP.yesSet s ∉ AC⁰` for any superpolynomial `s`
   eventually bounded by `2 ^ n / (5 * n)`.
 * `Cslib.MCSP.mcsp_shannonThreshold_notMem_AC0`: `GapMCSP.yesSet (fun n => 2 ^ n / (5 * n)) ∉ AC⁰`.
@@ -250,12 +250,11 @@ private theorem not_forall_ge_separates_gapMCSP {s₁ : ℕ → ℕ}
 
 /-- **Unconditional constant-depth quasipolynomial-size lower bound for `GapMCSP`**
 (after [AllenderBuhrmanKouckyVanMelkebeekRonneburger2006], via [Braverman2010]):
-for every superpolynomial threshold `s₁` eventually at most `2 ^ n / (5 * n)`, no constant-depth
-circuit family of eventually quasipolynomial size `2 ^ ((Nat.log2 (N + 1) + 1) ^ c)` eventually
-separates `GapMCSP.yesSet s₁` from `GapMCSP.noSet (fun m => 2 ^ m / (5 * m))`. -/
+for every superpolynomial threshold `s₁`, no constant-depth circuit family of eventually
+quasipolynomial size `2 ^ ((Nat.log2 (N + 1) + 1) ^ c)` eventually separates `GapMCSP.yesSet s₁`
+from `GapMCSP.noSet (fun m => 2 ^ m / (5 * m))`. -/
 theorem not_exists_quasipoly_constDepth_separates_gapMCSP {s₁ : ℕ → ℕ}
-    (hsuper : ∀ a : ℕ, ∃ n₀, ∀ n ≥ n₀, n ^ a ≤ s₁ n)
-    (hle : ∀ᶠ n in Filter.atTop, s₁ n ≤ 2 ^ n / (5 * n)) :
+    (hsuper : ∀ a : ℕ, ∃ n₀, ∀ n ≥ n₀, n ^ a ≤ s₁ n) :
     ¬ ∃ (d c : ℕ) (C : ∀ N, Circuit Unbounded.signature N 1),
         (∀ᶠ N in Filter.atTop,
           (C N).depth ≤ d ∧ (C N).size ≤ 2 ^ ((Nat.log2 (N + 1) + 1) ^ c)) ∧
@@ -269,9 +268,8 @@ theorem not_exists_quasipoly_constDepth_separates_gapMCSP {s₁ : ℕ → ℕ}
   rintro ⟨d, c, C, hbound, hsep⟩
   obtain ⟨N₀, hN₀⟩ := eventually_atTop.1 hbound
   obtain ⟨n₁, hn₁⟩ := eventually_atTop.1 hsep
-  obtain ⟨n₂, _⟩ := eventually_atTop.1 hle
   refine not_forall_ge_separates_gapMCSP hsuper (d := d) (c := c)
-    (n₁ := max (max n₁ n₂) (max N₀ 1)) fun n hn => ?_
+    (n₁ := max n₁ (max N₀ 1)) fun n hn => ?_
   have hC := hN₀ (2 ^ n) ((by omega : N₀ ≤ n).trans Nat.lt_two_pow_self.le)
   have hlog : Nat.log2 (2 ^ n + 1) ≤ n := by
     have : 1 ≤ n := by omega

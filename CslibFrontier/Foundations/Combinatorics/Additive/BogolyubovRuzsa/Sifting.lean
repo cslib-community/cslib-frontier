@@ -454,17 +454,12 @@ inside `W` gives `(g ∘_W g)(r + r') = 𝔼 y ∈ W, g (y + r) * g (y + r')` wi
 theorem corrSubspace_add_eq_expect (W : Submodule (ZMod 2) (ι → ZMod 2))
     (g : (ι → ZMod 2) → ℝ) {r r' : ι → ZMod 2} (hr' : r' ∈ W) :
     corrSubspace W g g (r + r') = 𝔼 y ∈ subspaceFinset W, g (y + r) * g (y + r') := by
-  rw [corrSubspace_apply]
-  have hchar2 (x : ι → ZMod 2) : x + r' + r' = x := by
-    funext i
-    have := CharTwo.add_self_eq_zero (r' i)
-    simp only [Pi.add_apply, add_assoc, this, add_zero]
-  refine Finset.expect_nbij' (· + r') (· + r')
-    (fun y hy => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hy) hr'))
-    (fun y hy => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hy) hr'))
-    (fun y _ => hchar2 y) (fun y _ => hchar2 y) fun y _ => ?_
-  have h1 : y + (r + r') = y + r' + r := by abel
-  rw [h1, hchar2 y]
+  rw [corrSubspace_apply, ← expect_subspaceFinset_add_right W _ hr']
+  refine Finset.expect_congr rfl fun y _ => ?_
+  have h1 : y + r' + (r + r') = y + r := by
+    calc y + r' + (r + r') = y + r + (r' + r') := by abel
+      _ = y + r := by rw [ZModModule.add_self, add_zero]
+  rw [h1]
 
 /-- **Exact `𝔽₂^ι` subspace spectral positivity identity**: for any `R ⊆ W`, `g : (ι → ZMod 2) → ℝ`,
 and `q : ℕ`, `𝔼_{r, r' ∈ R} (g ∘_W g)(r + r') ^ q = 𝔼_{y ∈ W^q} (𝔼_{r ∈ R} ∏ j, g (y j + r))²`.
@@ -733,6 +728,21 @@ theorem fourierCoeffSubspace_apply (W : Submodule (ZMod 2) (ι → ZMod 2))
     fourierCoeffSubspace W f r = 𝔼 x ∈ subspaceFinset W, f x * zmod2Char r x := by
   rfl
 
+/-- Translation rule for subspace Fourier coefficients: shifting `f` by `x ∈ W` multiplies
+`fourierCoeffSubspace W f r` by `zmod2Char r x`. -/
+theorem fourierCoeffSubspace_add_right (W : Submodule (ZMod 2) (ι → ZMod 2))
+    (f : (ι → ZMod 2) → ℝ) (r : ι → ZMod 2) {x : ι → ZMod 2} (hx : x ∈ W) :
+    fourierCoeffSubspace W (fun u => f (u + x)) r =
+      zmod2Char r x * fourierCoeffSubspace W f r := by
+  rw [fourierCoeffSubspace_apply, fourierCoeffSubspace_apply,
+    ← expect_subspaceFinset_add_right W (fun u => f u * zmod2Char r u) hx, Finset.mul_expect]
+  refine Finset.expect_congr rfl fun u _ => ?_
+  rw [zmod2Char_add_right]
+  have hsq := zmod2Char_mul_self r x
+  calc f (u + x) * zmod2Char r u
+      = f (u + x) * (zmod2Char r u * (zmod2Char r x * zmod2Char r x)) := by rw [hsq, mul_one]
+    _ = zmod2Char r x * (f (u + x) * (zmod2Char r u * zmod2Char r x)) := by ring
+
 /-- **Subspace Parseval identity** on `W ≤ ι → ZMod 2`:
 `|Wᗮ|⁻¹ * ∑ r, f̂_W(r)² = 𝔼 x ∈ W, f x ^ 2`. -/
 theorem subspace_parseval (W : Submodule (ZMod 2) (ι → ZMod 2)) (f : (ι → ZMod 2) → ℝ) :
@@ -807,22 +817,8 @@ theorem expect_coset_avg_sq_eq_sum_fourierCoeffSubspace
     rw [Finset.expect_comm]
     have hshift (v : ι → ZMod 2) (hv : v ∈ subspaceFinset W') :
         𝔼 a ∈ subspaceFinset W, f (a + v) * zmod2Char r a =
-          zmod2Char r v * fourierCoeffSubspace W f r := by
-      have hvW : v ∈ W := hle (mem_subspaceFinset.mp hv)
-      have hchar2 (a : ι → ZMod 2) : a + v + v = a := by
-        funext i
-        have := CharTwo.add_self_eq_zero (v i)
-        simp only [Pi.add_apply, add_assoc, this, add_zero]
-      rw [fourierCoeffSubspace_apply, Finset.mul_expect]
-      refine Finset.expect_nbij' (· + v) (· + v) ?_ ?_ (fun a _ => hchar2 a)
-        (fun a _ => hchar2 a) fun a _ => ?_
-      · exact fun a ha => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp ha) hvW)
-      · exact fun a ha => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp ha) hvW)
-      · rw [zmod2Char_add_right]
-        have hsq := zmod2Char_mul_self r v
-        calc f (a + v) * zmod2Char r a
-            = f (a + v) * (zmod2Char r a * (zmod2Char r v * zmod2Char r v)) := by rw [hsq, mul_one]
-          _ = zmod2Char r v * (f (a + v) * (zmod2Char r a * zmod2Char r v)) := by ring
+          zmod2Char r v * fourierCoeffSubspace W f r :=
+      fourierCoeffSubspace_add_right W f r (hle (mem_subspaceFinset.mp hv))
     rw [Finset.expect_congr rfl hshift, ← Finset.expect_mul, expect_zmod2Char_subspace]
     split_ifs <;> simp
   rw [← subspace_parseval W h]
@@ -928,18 +924,9 @@ theorem expect_densSubspace_vadd_inter {W W' : Submodule (ZMod 2) (ι → ZMod 2
   rw [Finset.expect_comm]
   refine (Finset.expect_congr rfl fun v hv => ?_).trans
     (Finset.expect_const (subspaceFinset_nonempty W') _)
-  have hvW : v ∈ W := hle (mem_subspaceFinset.mp hv)
-  have hchar2 (a : ι → ZMod 2) : a + v + v = a := by
-    funext i
-    have := CharTwo.add_self_eq_zero (v i)
-    simp only [Pi.add_apply, add_assoc, this, add_zero]
-  have htr : (𝔼 a ∈ subspaceFinset W, if a + v ∈ A then (1 : ℝ) else 0) =
-      𝔼 a ∈ subspaceFinset W, if a ∈ A then (1 : ℝ) else 0 :=
-    Finset.expect_nbij' (· + v) (· + v)
-      (fun a ha => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp ha) hvW))
-      (fun a ha => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp ha) hvW))
-      (fun a _ => hchar2 a) (fun a _ => hchar2 a) (fun _ _ => rfl)
-  rw [htr, Finset.expect_eq_sum_div_card, Finset.sum_boole, Finset.filter_mem_eq_inter,
+  rw [expect_subspaceFinset_add_right W (fun a => if a ∈ A then (1 : ℝ) else 0)
+      (hle (mem_subspaceFinset.mp hv)),
+    Finset.expect_eq_sum_div_card, Finset.sum_boole, Finset.filter_mem_eq_inter,
     Finset.inter_eq_right.mpr hA, densSubspace_eq]
 
 /-- **Chang-driven `𝔽₂^ι` subspace density increment**: if `A, T ⊆ W` are nonempty and the

@@ -7,7 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.Basic
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.AndLowerBound
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.DisjCompLowerBounds
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.CompPmOne
+import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds.MajorityLowerBound
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
@@ -17,7 +21,7 @@ import Mathlib.Tactic.NormNum
 # Tests and non-vacuity / boundary witnesses for probabilistic polynomial sparsity lower bounds
 
 Checks concrete non-vacuity and boundary witnesses for all main results in
-`CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds`:
+`CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds/`:
 1. Exact deterministic `AND_m` monomial witness (`sparsity = 1`, `degree = m`, `error = 0`),
    non-vacuous application of `andBool_degree_error_lb` over `ZMod 6` (arbitrary basis `{1, 4}`
    with zero-divisor gap `4 - 1 = 3`), and a negative-`d` boundary witness for

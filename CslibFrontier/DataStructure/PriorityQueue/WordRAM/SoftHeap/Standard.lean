@@ -30,15 +30,16 @@ import Mathlib.Tactic.FinCases
 /-!
 # Flat `Program .standard` Batch Driver for the Parametric Word-RAM Soft Heap
 
-Single-heap Word-RAM batch driver step toward #8624, after [Chazelle2000], Theorem 1.1 and
-Section 5.1, Lemmas 5.1-5.2 (NECI TR 99-097 preprint, pp. 2, 12-13), and [PettieRamachandran2002],
-Section 2.4, p. 19, Lemma 2.2 and Section 3.2, pp. 21-22, Figure 1 and Lemma 3.3. Packages
-`shInsert`, `shExtractMin`, and a single post-batch `shCollectCorrupted` pass over surviving items
-(without `meld` or arbitrary-handle `delete`) into a single flat deterministic width-blind
-standard-basis program (`Program .standard r`, `¬prog.ReadsWidth`, `prog.IsRandFree`) operating
-directly on `State.init I.encode` under `Fits w I.wordBound`, hiding `shFuelBound` internally and
-certifying `O(N * (r + 1) + M + 1)` (and `O(N * (rankThresholdForEps ε + 1) + M + 1)` for arbitrary
-`0 < ε : ℚ` when `I` supplies `I.rankThreshold = rankThresholdForEps ε`, where
+Single-heap Word-RAM batch driver step toward Pettie–Ramachandran MSF, after [Chazelle2000],
+Theorem 1.1 and Section 5.1, Lemmas 5.1-5.2 (NECI TR 99-097 preprint, pp. 2, 12-13), and
+[PettieRamachandran2002], Section 2.4, p. 19, Lemma 2.2 and Section 3.2, pp. 21-22, Figure 1 and
+Lemma 3.3. Packages `shInsert`, `shExtractMin`, and a single post-batch `shCollectCorrupted` pass
+over surviving items (without `meld` or arbitrary-handle `delete`) into a single flat deterministic
+width-blind standard-basis program (`Program .standard r`, `¬prog.ReadsWidth`, `prog.IsRandFree`)
+operating directly on `State.init I.encode` under `Fits w I.wordBound`, hiding `shFuelBound`
+internally and certifying `O(N * (r + 1) + M + 1)` (and
+`O(N * (rankThresholdForEps ε + 1) + M + 1)` for arbitrary `0 < ε : ℚ` when `I` supplies
+`I.rankThreshold = rankThresholdForEps ε`, where
 `rankThresholdForEps ε = Nat.log 2 (Nat.ceil (12 / ε)) + 1`) native Word-RAM step counts alongside
 per-step corruption bounds, step-coupled `extractedEntries`, multiset-coupled `ckey` monotonicity,
 and online prefix-consistency (causality) of extraction outputs across operation prefixes.
@@ -2371,8 +2372,8 @@ public section
 
 /-! ### Uniform Standard-Basis Lowered Theorems -/
 
-/-- Single-heap batch step toward `#8624` (supporting `insert`, `extractMin`, and a single
-post-batch `collectCorrupted` pass on surviving items, without `meld` or arbitrary-handle
+/-- Single-heap batch step toward Pettie–Ramachandran MSF (supporting `insert`, `extractMin`, and
+a single post-batch `collectCorrupted` pass on surviving items, without `meld` or arbitrary-handle
 `delete`, matching `[PettieRamachandran2002]`, Section 3.2, pp. 21-22, Figure 1 and the remark
 after Lemma 3.3 on p. 22), after `[Chazelle2000]`, Theorem 1.1 and Section 5.1, Lemmas 5.1-5.2
 (NECI TR 99-097 preprint, pp. 2, 12-13), and `[PettieRamachandran2002]`, Section 2.4, p. 19,
@@ -2460,8 +2461,8 @@ theorem exists_singleSoftHeap_batch_standard_program :
     rw [hmem₁, hmem₂, he₁, he₂]
     exact shBatchProg_prefix_consistent I₁ I₂ hrt hpre j hj
 
-/-- Single-heap batch step toward `#8624` (supporting `insert`, `extractMin`, and a single
-post-batch `collectCorrupted` pass on surviving items, without `meld` or arbitrary-handle
+/-- Single-heap batch step toward Pettie–Ramachandran MSF (supporting `insert`, `extractMin`, and
+a single post-batch `collectCorrupted` pass on surviving items, without `meld` or arbitrary-handle
 `delete`, matching `[PettieRamachandran2002]`, Section 3.2, pp. 21-22, Figure 1 and the remark
 after Lemma 3.3 on p. 22), after `[Chazelle2000]`, Theorem 1.1 and Section 5.1, Lemmas 5.1-5.2
 (NECI TR 99-097 preprint, pp. 2, 12-13), and `[PettieRamachandran2002]`, Section 2.4, p. 19,

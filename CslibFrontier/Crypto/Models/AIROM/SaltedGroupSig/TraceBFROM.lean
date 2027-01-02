@@ -16,10 +16,13 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete `BF-ROM` Adaptive Traceability Bounds for Salted Group Signatures
+# Concrete `BF-ROM` Adaptive Traceability Reduction Steps for Salted Group Signatures
 
 This module proves concrete `(P, T)`-`BF-ROM` adaptive `q`-query outsider
-traceability/unforgeability bounds for the salted random-oracle Group Signature scheme defined in
+traceability/unforgeability intermediate reduction steps (not standalone computational
+traceability theorems; for `T >= 1` the bounds are query-bounded reductions over computationally
+unbounded online adversaries without a certified reduction efficiency witness, tracked in #25914)
+for the salted random-oracle Group Signature scheme defined in
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs` and
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games`.
 
@@ -121,8 +124,10 @@ private theorem prob_unfixed_trace_le {P q : ℕ}
   rw [Game.coe_succProbability, Game.coe_succProbability]
   linarith
 
-/-- **BF-ROM Salted Group Signature Adaptive Traceability Bound** (general `mskGen` with max
-public-key probability `pMax`). Holds unconditionally at `P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`. -/
+/-- **BF-ROM Salted Group Signature Adaptive Traceability Reduction Step** (not a standalone
+computational traceability theorem; query-bounded intermediate reduction without a certified
+reduction efficiency witness, tracked in #25914; general `mskGen` with max public-key probability
+`pMax`). Holds unconditionally at `P = 0`, `q = 0`, `T = 0`, `|Salt| = 1`. -/
 public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -193,7 +198,9 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
   rw [Game.coe_succProbability] at hbad
   linarith
 
-/-- **BF-ROM Salted Group Signature Adaptive Traceability Bound** (arbitrary `mskGen`). -/
+/-- **BF-ROM Salted Group Signature Adaptive Traceability Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational traceability theorem; tracked in #25914;
+arbitrary `mskGen`). -/
 public theorem bfrom_saltedGroupSigTrace_le {P q : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)
@@ -208,8 +215,9 @@ public theorem bfrom_saltedGroupSigTrace_le {P q : ℕ}
   simpa only [mul_one] using bfrom_saltedGroupSigTrace_le_of_mpkProb O spec mskGen oskGen
     (pMax := 1) (fun mpk => Probability.PMF.toReal_apply_le_one _ mpk) B
 
-/-- **BF-ROM Salted Group Signature Adaptive Traceability Bound** (uniform `msk`, injective
-`spec.mpkOf`). -/
+/-- **BF-ROM Salted Group Signature Adaptive Traceability Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational traceability theorem; tracked in #25914;
+uniform `msk`, injective `spec.mpkOf`). -/
 public theorem bfrom_saltedGroupSigTrace_le_of_injective [Fintype MSK] [Nonempty MSK] {P q : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P)

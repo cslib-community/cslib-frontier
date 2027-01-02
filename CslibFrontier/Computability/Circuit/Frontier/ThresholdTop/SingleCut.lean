@@ -41,6 +41,15 @@ inner-gate lower bounds for adaptive wire-threshold decision trees.
   `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm`,
   `Cslib.Circuits.Frontier.eventually_lt_innerSize_thresholdTop_hardForm_189399`: asymptotic
   inner-gate lower bounds on quadratic forms and `hardForm`.
+
+## References
+
+* [J. Forster, *A linear lower bound on the unbounded error probabilistic communication
+  complexity*][Forster2002]
+* [S. Gaspers, *Path Decompositions of Sparse Graphs via Gaussian Sweeps and Faster
+  Exponential Algorithms*][Gaspers2026]
+* [A. A. Sherstov, P. Wu, *Near-Optimal Lower Bounds on the Threshold Degree and Sign-Rank of
+  AC⁰*][SherstovWu2019]
 -/
 
 public section

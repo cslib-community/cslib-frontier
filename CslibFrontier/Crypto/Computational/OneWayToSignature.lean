@@ -332,8 +332,9 @@ theorem computableInPolyTime_lamportVerify {f : List Bool → List Bool}
       (encProd encBits (encProd encBits encBits)) encBool := by
   realize_ppt [lamportVerify]
 
+/-- Parsing the framed encoding of a list of words returns the words. -/
 @[simp]
-private theorem frames_encList_bits (l : List (List Bool)) :
+theorem frames_encList_bits (l : List (List Bool)) :
     frames (encList encBits l) = l := by
   rw [frames_encList]
   exact List.map_id l

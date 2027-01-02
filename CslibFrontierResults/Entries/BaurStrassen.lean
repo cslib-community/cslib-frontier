@@ -7,7 +7,7 @@ Authors: Karn Seth, Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound
+import CslibFrontier.Computability.Circuit.Arithmetic.BaurStrassenDegreeBound.NonscalarGradient
 
 /-! # Baur–Strassen lower bounds for arithmetic circuits -/
 

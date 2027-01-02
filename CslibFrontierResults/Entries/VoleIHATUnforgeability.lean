@@ -38,7 +38,11 @@ register_result "vole-ihat-strong-unforgeability" where
     Cslib.Crypto.AnonymousToken.VoleIHAT.isOraclePPTOn_def2SaltedForgerWord,
     Cslib.Crypto.AnonymousToken.VoleIHAT.isOraclePPTOn_def2SaltedForgerSharpWord
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source check (0 human reviews, posted via \
+    @orbitingflea) on 2027-01-02 at f2749d4f8869e28d70f27c0955eb51cd0b91c97e \
+    (https://github.com/cslib-community/cslib-frontier/pull/26102#issuecomment-8305497962) \
+    checking transitive definitions, adversary class, oracle budgets, and scope qualifications."
   scope := "Concrete and uniform strict oracle-PPT reductions for strong multi-show \
     unforgeability of VOLE-IHAT in the classical random-oracle model for (Com, Tag, Derive) and \
     internal Pi_VitH oracle H. Covers the strengthened Definition 2 game romDef2StrongGame \

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertion
 public import CslibFrontier.Computability.Languages.Code.ChannelSynchronization
+public import CslibFrontier.Computability.Languages.Code.ChannelSynchronizationLeOmega
 import CslibFrontier.Computability.Languages.Code.ChannelsAnySchemaOnesInsertionPChannel
 
 /-!
@@ -29,13 +30,18 @@ The channel is `FullChannel.insertOnesEvenTail` (module ChannelsAnySchemaOnesIns
 P-channel by `FullChannel.isPChannel_insertOnesEvenTail`. It inserts `1`s; if the input ends
 with `0` and the output thus with `0 1^k`, the output is received at the time of sending, at
 any time if `k = 0`, or one time unit late if `k` is even. Definition 4.4 concerns finite
-messages, so the decodability notions are those of the part of the channel on finite and
-right-infinite word schemata (`FullChannel.toChannel`). For the code `{0}`, with `u = u' = 0`,
-`x = 01`, `v = 0^d`, `y = 0^d 1`, `w = 0^d` and `w' = 0^d 11`, all hypotheses of Definition 4.4
-hold, but `x w' = 0 1 0^d 11` is received one time unit late (it ends with two `1`s), while
-`01` is never received one time unit late for `0` (it ends with one `1`). The hypothesis that
-`(x)(y)` is admissible for `(u)(v)` holds, as `x y = 0 1 0^d 1` ends with one `1` and is
-therefore only received at the time of sending.
+(`η = *`) or finite and right-infinite (`η = ≤ω`) messages, so the decodability notions are those
+of the part of the channel on finite and right-infinite word schemata (`FullChannel.toChannel`).
+For the code `{0}`, with `u = u' = 0`, `x = 01`, `v = 0^d`, `y = 0^d 1`, `w = 0^d` and
+`w' = 0^d 11`, all hypotheses of Definition 4.4 hold, but `x w' = 0 1 0^d 11` is received one
+time unit late (it ends with two `1`s), while `01` is never received one time unit late for `0`
+(it ends with one `1`). The hypothesis that `(x)(y)` is admissible for `(u)(v)` holds, as
+`x y = 0 1 0^d 1` ends with one `1` and is therefore only received at the time of sending.
+
+The same data refute the remark for `η = ≤ω`. Right `(γ, ≤ω)`-decodability adds the
+right-infinite message `w = 0^ω`: the timing condition does not constrain inputs without a last
+letter, so the outputs on `0^ω` are the right-infinite words that are `0` from some position
+on, and every suffix of such a word is again one.
 
 ## Main results
 
@@ -44,6 +50,11 @@ therefore only received at the time of sending.
   right `(γ, *)`-decodable with every positive delay.
 * `FullChannel.exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable`: Remark 4.1 fails for
   `η = *` over P-channels in the sense of Definition 3.3.
+* `FullChannel.isCorrectingLeOmega_insertOnesEvenTail`,
+  `FullChannel.isRightDecodableLeOmega_insertOnesEvenTail`: the code `{0}` is
+  `(γ, ≤ω)`-correcting and right `(γ, ≤ω)`-decodable with every positive delay.
+* `FullChannel.exists_isPChannel_not_isAdmissibleForTail_of_isRightDecodableLeOmega`: Remark 4.1
+  fails for `η = ≤ω` over P-channels in the sense of Definition 3.3, with the same data.
 
 Definition 4.4 takes `d ∈ ℕ`, the positive integers (p. 516); the counterexample is stated for
 `d ≥ 1`.
@@ -213,6 +224,103 @@ theorem isRightDecodable_insertOnesEvenTail {d : ℕ} (hd : 0 < d) :
   exact ⟨0, 0, toChannel_insertOnesEvenTail_of_count (fun c hc => List.eq_of_mem_replicate hc)
     (by simpa using hW0) (by simp; omega) 0⟩
 
+/-! ### Right-infinite messages -/
+
+open Cslib.ωSequence
+
+private theorem replicate_append_const (c : ℕ) (a : Bool) :
+    List.replicate c a ++ω const a = const a := by
+  induction c with
+  | zero => rfl
+  | succ c ih => rw [List.replicate_succ, cons_append_ωSequence, ih, ← const_eq]
+
+/-- The outputs on `0^ω` are the right-infinite words that are `0` from some position on: the
+timing condition does not constrain inputs without a last letter. -/
+private theorem mem_outputs_const_false_iff {z : WordSchema Bool} :
+    z ∈ insertOnesEvenTail.toChannel.outputs (.inf (const false)) ↔
+      ∃ s N, z = .inf s ∧ ∀ k, N ≤ k → s k = false := by
+  rw [outputs_toChannel]
+  constructor
+  · rintro ⟨n, n', h⟩
+    have h₁ := (insertOnesEvenTail_atTime_iff.mp h).1
+    obtain ⟨s, rfl⟩ : ∃ s, z = .inf s := by
+      have := h₁.sameIndex
+      rcases z with z | s
+      · simp [SameIndex] at this
+      · exact ⟨s, rfl⟩
+    obtain ⟨D, hD, -, g, hg⟩ := h₁
+    obtain ⟨M, hM⟩ := hD.bddAbove
+    refine ⟨s, M.toNat + 1, rfl, fun k hk => ?_⟩
+    have hkD : (k : ℤ) ∉ D := fun h => by have := hM h; omega
+    obtain ⟨i, hi, hgi⟩ := hg.2.2 k (by simp [toInst]) hkD
+    have h₂ := (hg.2.1 i hi).1
+    rw [hgi] at h₂
+    simp only [toInst, sub_zero] at hi h₂
+    split_ifs at hi h₂ with h0
+    · simpa [get_const] using h₂.symm
+    · simp at hi
+  · rintro ⟨s, N, rfl, hs⟩
+    have hd : drop N s = const false := ωSequence.ext fun k => by
+      rw [get_drop, get_const, hs _ (by omega)]
+    refine ⟨0, 0, ?_⟩
+    rw [insertOnesEvenTail_atTime_iff]
+    refine ⟨?_, fun h => (by cases h), .inl rfl⟩
+    have hf := insertsOnes_filter (take N s)
+    rw [List.filter_beq] at hf
+    refine hf.append (InsertsOnes.refl ((ofSchema (.inf (const false))).toInst 0)) ?_ ?_
+    · change some (ofSchema (.inf (_ ++ω const false))) = _
+      rw [replicate_append_const]
+    · change some (ofSchema (.inf (_ ++ω const false))) = _
+      rw [← hd, append_take_drop]
+
+/-- The code `{0}` is `(γ, ≤ω)`-correcting for `γ = insertOnesEvenTail`. -/
+theorem isCorrectingLeOmega_insertOnesEvenTail :
+    insertOnesEvenTail.toChannel.IsCorrectingLeOmega {[false]} := by
+  have hfin : ∀ {u w : WordSchema Bool}, u ∈ finMessages {[false]} →
+      w ∈ omegaMessages {[false]} → Disjoint (insertOnesEvenTail.toChannel.outputs u)
+        (insertOnesEvenTail.toChannel.outputs w) := fun {u w} hu hw => by
+    obtain ⟨L, -, rfl⟩ := hu
+    refine Set.disjoint_left.mpr fun y h h' => ?_
+    obtain ⟨z, rfl⟩ := exists_fin_of_mem_outputs h
+    rw [eq_inf_const_of_mem_omegaMessages_singleton hw, mem_outputs_const_false_iff] at h'
+    obtain ⟨s, N, h, -⟩ := h'
+    cases h
+  refine ⟨isOmegaCode_of_forall_length_eq Nat.one_pos fun w hw => by simp_all, ?_⟩
+  rintro u (hu | hu) w (hw | hw) hne
+  · exact isCorrecting_insertOnesEvenTail.2 u hu w hw hne
+  · exact hfin hu hw
+  · exact (hfin hw hu).symm
+  · exact absurd ((eq_inf_const_of_mem_omegaMessages_singleton hu).trans
+      (eq_inf_const_of_mem_omegaMessages_singleton hw).symm) hne
+
+/-- The code `{0}` is right `(γ, ≤ω)`-decodable with every positive delay for
+`γ = insertOnesEvenTail`. For a finite message `w` this is
+`isRightDecodable_insertOnesEvenTail`; for `w = 0^ω`, every output on `0^ω` is `0` from some
+position on, and so is every suffix of it. -/
+theorem isRightDecodableLeOmega_insertOnesEvenTail {d : ℕ} (hd : 0 < d) :
+    insertOnesEvenTail.toChannel.IsRightDecodableLeOmega {[false]} d := by
+  rintro w (hw | hw) w' x y u rfl u' rfl v hv hvK hxw hy hA
+  · obtain ⟨W, hW, rfl⟩ := hw
+    obtain ⟨t, rfl⟩ := hy
+    obtain ⟨z, hz⟩ := exists_fin_of_mem_outputs hxw
+    obtain ⟨t, rfl⟩ : ∃ t', t = .fin t' := by
+      rcases t with (t | t)
+      · exact ⟨t, rfl⟩
+      · simp [WordSchema.fin_append_inf] at hz
+    obtain ⟨-, h⟩ := isRightDecodable_insertOnesEvenTail hd W.flatten ⟨W, hW, rfl⟩ (y ++ t) x y
+      [false] rfl [false] rfl v hv hvK (by simpa using hxw) (List.prefix_append _ _) hA
+    exact ⟨rfl, by simpa using h⟩
+  · rw [eq_inf_const_of_mem_omegaMessages_singleton hw] at hxw ⊢
+    refine ⟨rfl, ?_⟩
+    rw [WordSchema.fin_append_inf, show [false] ++ω const false = const false from
+      replicate_append_const 1 false, mem_outputs_const_false_iff] at hxw
+    obtain ⟨s, N, hs, hN⟩ := hxw
+    rcases w' with w' | s'
+    · cases hs
+    · rw [WordSchema.fin_append_inf, WordSchema.inf.injEq] at hs
+      refine mem_outputs_const_false_iff.mpr ⟨s', N, rfl, fun k hk => ?_⟩
+      rw [← hN (x.length + k) (by omega), ← hs, get_append_right]
+
 /-! ### The counterexample -/
 
 private theorem endsWithZeroOnes_fin (l : List Bool) (k : ℕ) :
@@ -327,6 +435,33 @@ theorem exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable {d : ℕ} (hd 
     witness_admissible c, fun hA => not_late_zeroOne ?_⟩
   simpa [WordSchema.segment, WordSchema.flatten] using
     hA.2.2 0 1 (by simpa using witness_late c) 0 (some 1) ⟨Nat.one_pos, by simp⟩
+
+/-- **[JurgensenKonstantinidis1997, Remark 4.1] fails for P-channels in the sense of
+Definition 3.3, `η = ≤ω`** (original counterexample): the data of
+`exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable` also refute the remark for
+`η = ≤ω`, as `{0}` is `(γ, ≤ω)`-correcting and right `(γ, ≤ω)`-decodable with every positive
+delay. Definitions 4.1, 4.4 and 3.2 for finite and right-infinite messages are those of the
+part `γ.toChannel` of `γ` on finite and right-infinite word schemata. -/
+theorem exists_isPChannel_not_isAdmissibleForTail_of_isRightDecodableLeOmega {d : ℕ}
+    (hd : 0 < d) :
+    ∃ γ : FullChannel Bool, γ.IsPChannel ∧ ∃ K : Set (List Bool),
+      γ.toChannel.IsCorrectingLeOmega K ∧
+        (∀ d', 0 < d' → γ.toChannel.IsRightDecodableLeOmega K d') ∧
+        ∃ (w w' : WordSchema Bool) (x y u u' : List Bool) (v : List (List Bool)),
+          w ∈ finMessages K ∪ omegaMessages K ∧ u ∈ K ∧ u' ∈ K ∧ v.length = d ∧
+            u = u' ∧ (∀ z ∈ v, z ∈ K) ∧ .fin x ++ w' ∈ γ.toChannel.outputs (.fin u' ++ w) ∧
+              (∃ t, w' = .fin y ++ t) ∧ γ.toChannel.IsAdmissibleFor [x, y] [u, v.flatten] ∧
+                ¬γ.toChannel.IsAdmissibleForTail [x] w' [u] w := by
+  obtain ⟨c, rfl⟩ : ∃ c, d = c + 1 := ⟨d - 1, by omega⟩
+  refine ⟨insertOnesEvenTail, isPChannel_insertOnesEvenTail, {[false]},
+    isCorrectingLeOmega_insertOnesEvenTail,
+    fun d' hd' => isRightDecodableLeOmega_insertOnesEvenTail hd',
+    .fin (List.replicate (c + 1) false), .fin (List.replicate (c + 1) false ++ [true, true]),
+    [false, true], List.replicate (c + 1) false ++ [true], [false], [false],
+    List.replicate (c + 1) [false], .inl ⟨List.replicate (c + 1) [false], by simp, by simp⟩,
+    rfl, rfl, by simp, rfl, fun z hz => List.eq_of_mem_replicate hz, ⟨0, 1, witness_late c⟩,
+    ⟨.fin [true], by simp⟩, witness_admissible c, fun hA => not_late_zeroOne ?_⟩
+  simpa using (hA.2.2 0 1 (by simpa using witness_late c)).1 0 1 Nat.one_pos (by simp)
 
 end FullChannel
 
