@@ -33,8 +33,8 @@ payload, even with polynomial overhead in the padded input, fits every root cloc
 
 ## References
 
-* Y. R. Pei [PeiDelayedPadding2026], `Blocks/TimeScale.lean` (`Delay.scale_time`),
-  `Blocks/Suffix.lean` (`Delay.pack_mem_padded`) and `Blocks/Delay.lean` (`Delay.padded_subexp`).
+* Y. R. Pei [PeiDelayedPadding2026], `Delay.scale_time`, `Delay.pack_mem_padded`
+  and `Delay.padded_subexp`.
   The last argument here uses Frontier's all-paths-halting verifier construction instead of
   assuming a translation of Pei's machines.
 -/
