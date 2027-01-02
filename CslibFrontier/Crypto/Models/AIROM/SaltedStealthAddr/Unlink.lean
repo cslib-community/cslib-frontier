@@ -114,8 +114,8 @@ private theorem sum_fixed_mul_div_le [Fintype Salt] [Nonempty Salt] [DecidableEq
       (P : ℝ) / ((Fintype.card Salt : ℝ) * ((Fintype.card F - 1 : ℕ) : ℝ)) := by
   let f (v : Fˣ) (p : Salt × Fˣ) := (p.1, ((p.2 : F) * (v : F)) • g)
   let e : (Fˣ × F) × (Salt × Fˣ) ≃ Inst Salt F :=
-    ⟨fun q => ⟨q.2.1, q.1.1, q.1.2, q.2.2⟩, fun t => ((t.viewSK, t.spendSK), (t.salt, t.ephemSK)),
-      fun _ => rfl, fun _ => rfl⟩
+    ⟨fun ((v, b), (a, r)) => ⟨a, v, b, r⟩, fun t => ((t.viewSK, t.spendSK), (t.salt, t.ephemSK)),
+      fun ((_, _), (_, _)) => rfl, fun ⟨_, _, _, _⟩ => rfl⟩
   have hfib (v : Fˣ) : ∑ p : Salt × Fˣ, (if f v p ∈ O.fixed then (1 : ℝ) else 0) ≤ (P : ℝ) := by
     rw [Finset.sum_boole]
     exact_mod_cast (Finset.card_le_card_of_injOn (f v) (t := O.fixed)
@@ -124,11 +124,11 @@ private theorem sum_fixed_mul_div_le [Fintype Salt] [Nonempty Salt] [DecidableEq
         (Units.ext (mul_right_cancel₀ (Units.ne_zero v)
           (hg (congrArg (Prod.snd (α := Salt) (β := G)) h))))).trans
       O.card_le
-  rw [← Fintype.sum_equiv e (fun q => if f q.1.1 q.2 ∈ O.fixed then (1 : ℝ) else 0) _
-    (fun _ => rfl), Fintype.sum_prod_type, Fintype.card_congr e.symm,
+  rw [← Fintype.sum_equiv e (fun ((v, _), p) => if f v p ∈ O.fixed then (1 : ℝ) else 0) _
+    (fun ((_, _), (_, _)) => rfl), Fintype.sum_prod_type, Fintype.card_congr e.symm,
     ← congrArg (Nat.cast (R := ℝ)) (Fintype.card_units F)]
   refine (div_le_div_of_nonneg_right
-    (Finset.sum_le_sum (g := fun _ => (P : ℝ)) fun p _ => hfib p.1) (by positivity)).trans_eq ?_
+    (Finset.sum_le_sum (g := fun _ => (P : ℝ)) fun (v, _) _ => hfib v) (by positivity)).trans_eq ?_
   simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_prod, Nat.cast_mul]
   field_simp
 
@@ -308,6 +308,14 @@ private noncomputable def cdhAt {P T : ℕ} (g : G)
   else 0
 
 omit [Nonempty Salt] [DecidableEq F] in
+private theorem cdhAt_nonneg {P T : ℕ} (g : G)
+    (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
+    (B : SaltedStealthUnlinkOnline Salt F G) (t : Inst Salt F) :
+    0 ≤ cdhAt (T := T) g O B t := by
+  dsimp only [cdhAt]
+  split_ifs <;> positivity
+
+omit [Nonempty Salt] [DecidableEq F] in
 private theorem bfrom_unfixed_cdh_le {P T : ℕ} (g : G)
     (hg : Function.Bijective fun k : F => k • g)
     (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
@@ -333,7 +341,8 @@ private theorem bfrom_unfixed_cdh_le {P T : ℕ} (g : G)
   | succ k =>
     have hpos : 0 < k + 1 := Nat.succ_pos k
     have : Nonempty (Fin (k + 1)) := ⟨⟨0, hpos⟩⟩
-    refine ENNReal.toReal_le_of_le_ofReal (by simp only [cdhAt, dite_eq_left hpos]; positivity) ?_
+    refine ENNReal.toReal_le_of_le_ofReal
+      (mul_nonneg (Nat.cast_nonneg _) (cdhAt_nonneg g O B t)) ?_
     rw [cdhAt, dite_eq_left hpos, ENNReal.ofReal_mul (Nat.cast_nonneg _), ENNReal.ofReal_natCast,
       ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), evalAgainstOracle, PMF.bind_apply,
       PMF.toOuterMeasure_bind_apply, ← ENNReal.tsum_mul_left]
@@ -374,7 +383,7 @@ public theorem bfrom_saltedStealthUnlink_le {P T : ℕ} (g : G)
     by_cases hfix : (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ O.fixed
     · rw [ite_eq_left hfix]
       exact (NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)).trans
-        (le_add_of_nonneg_right (by dsimp only [cdhAt]; split_ifs <;> positivity))
+        (le_add_of_nonneg_right (mul_nonneg (Nat.cast_nonneg _) (cdhAt_nonneg g O B t)))
     · rw [ite_eq_right hfix, zero_add]
       exact bfrom_unfixed_cdh_le g hg O B hB t hfix) (by positivity)).trans ?_
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_div, mul_div_assoc]
