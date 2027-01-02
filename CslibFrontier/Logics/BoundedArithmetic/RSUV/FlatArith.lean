@@ -7,19 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.Models
+public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.StringArith
 
 /-!
-# RSUV Flat Binary Arithmetic and `numToStr`
+# RSUV Flat Binary Shift/Halving Primitives and `numToStr`
 
-This module builds intermediate binary-string arithmetic infrastructure inside any two-sorted `V^r`
-model `N` (`N.Str`) for the flat-model direction (`N ↦ N^b`) of the RSUV isomorphism
-([CookNguyen2010], §4C eq. (47) and §8H.2 Definition 8.110): zero (`emptyStr`), one (`oneStr`),
-prefix truncation (`cutStr`), halving (`strHalf`), left shift (`shiftLeft`), powers of two
-(`pow2Str`), carry-lookahead addition (`strAdd`) with commutative monoid and strict order laws,
-borrow-lookahead subtraction (`strSub`), and in any `V^{r+1}` model the `Σ₁ᴮ`-definable
-unary-to-binary numeral embedding `numToStr : N.Num → N.Str` via a shared zero-initialized 2D
-bit-table recursion principle (`exists_zeroInit_bitTable`).
+This module builds RSUV flat-model binary-string primitives inside any two-sorted `V^r` model `N`
+on top of the shared `ViModel` string-arithmetic API in
+`CslibFrontier/Logics/BoundedArithmetic/TwoSorted/StringArith.lean` ([CookNguyen2010], §4C eq. (47)
+and §8H.2 Definition 8.110): halving (`strHalf`), left shift (`shiftLeft`), powers of two
+(`pow2Str`), their interaction laws with `ViModel.strAdd` and `ViModel.strSucc`, and in any
+`V^{r+1}` model the `Σ₁ᴮ`-definable unary-to-binary numeral embedding `numToStr : N.Num → N.Str`
+via a shared zero-initialized 2D bit-table recursion principle (`exists_zeroInit_bitTable`).
 
 Remaining gap for the full bidirectional Theorem 8.112 RSUV isomorphism (left open for follow-up
 modules): multiplication/smash and `N^b ⊨ BASIC`
@@ -32,10 +31,8 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 ## Main definitions
 
-- `Cslib.Logic.BoundedArithmetic.RSUV.emptyStr`, `oneStr`, `cutStr`, `strHalf`, `shiftLeft`,
-  `pow2Str`: `Σ₀ᴮ`-comprehension binary string primitives in any `V^r` model.
-- `Cslib.Logic.BoundedArithmetic.RSUV.strCarry`, `strAdd`, `strSucc`, `strSub`: carry- and
-  borrow-lookahead binary addition, successor, and subtraction on `N.Str`.
+- `Cslib.Logic.BoundedArithmetic.RSUV.strHalf`, `shiftLeft`, `pow2Str`: `Σ₀ᴮ`-comprehension
+  halving, left-shift, and power-of-two string primitives in any `V^r` model.
 - `Cslib.Logic.BoundedArithmetic.RSUV.IsZeroInitBitTable`: zero-initialized 2D bit-table
   recurrence specification for `Σ₁ᴮ` table constructions in `V^{r+1}` models.
 - `Cslib.Logic.BoundedArithmetic.RSUV.isNumToStrF`, `IsNumToStr`, `numToStr`: `Σ₁ᴮ`-definable
@@ -43,9 +40,8 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 ## Main results
 
-- `Cslib.Logic.BoundedArithmetic.RSUV.strAdd_comm`, `strAdd_assoc`, `strAdd_strLe_strAdd_iff`,
-  `strSub_add_cancel`, `isStrSucc_iff_eq_strSucc`, `strHalf_eq_iff`, `shiftLeft_strAdd`: binary
-  string arithmetic laws in `V^r`.
+- `Cslib.Logic.BoundedArithmetic.RSUV.strAdd_self`, `len_strSucc_shiftLeft_one`,
+  `strHalf_eq_iff`, `shiftLeft_strAdd`: shift, halving, and doubling laws in `V^r`.
 - `Cslib.Logic.BoundedArithmetic.RSUV.exists_zeroInit_bitTable`: `Σ₁ᴮ`-induction existence of
   zero-initialized 2D bit tables in `V^{r+1}`.
 - `Cslib.Logic.BoundedArithmetic.RSUV.numToStr_add`, `numToStr_strLt_iff`, `numToStr_strLe_iff`,
@@ -63,8 +59,8 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
     (commit `aae92eda7e6abbb9c14209be41845f4b5377d89f`) and
     `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` / `Arith.lean` (co-authored with
     Samuel Schlesinger, commit `c43304dd18191cf53d0a74e49b3799b7a7a00786`): `L2Interp`,
-    `L2NumTerm`, `BoundedFormula2`, `ViModel`, `ViModel.strLe_trans`, and carry-lookahead
-    binary-string addition conventions.
+    `L2NumTerm`, `BoundedFormula2`, `ViModel`, and binary-string arithmetic reused via
+    `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/StringArith.lean`.
 -/
 
 namespace Cslib.Logic.BoundedArithmetic.RSUV
@@ -75,112 +71,11 @@ universe u
 
 public section
 
-/-! ### 1. `V^r` Binary String Primitives, Carry-Lookahead Addition, and Subtraction -/
-
-/-- Evaluation of a weakened number term ignores the freshly pushed number binding. -/
-theorem eval2_ren_num1 (N : L2Interp.{u}) {Γ : List Sort2} (t : L2NumTerm Γ) (a : N.Num)
-    (ρ : Env N.Num N.Str Γ) :
-    (t.ren ScopedVar.there).eval2 N
-      (ScopedEnv.cons (D := SortCarrier N.Num N.Str) (i := .num) a ρ) =
-      t.eval2 N ρ := by
-  rw [L2NumTerm.eval2_ren]
-  exact congrArg (t.eval2 N) (BoundedFormula2.envPull_eq _ ρ fun _ => rfl)
+/-! ### 1. `V^r` Binary Halving, Left Shift, Powers of Two, and Doubling Laws -/
 
 section FlatArithV0
 
 variable {r : ℕ} (N : ViModel.{u} r)
-
-/-- Two strings of length `≤ L` that agree on all bits `< L` are equal. -/
-theorem str_eq_of_len_le_of_bit_iff {X Y : N.Str} {L : N.Num}
-    (hX : N.le (N.len X) L) (hY : N.le (N.len Y) L)
-    (h : ∀ j : N.Num, N.lt j L → (N.bit X j ↔ N.bit Y j)) : X = Y :=
-  N.str_ext fun j => by
-    by_cases hj : N.lt j L
-    · exact h j hj
-    · exact iff_of_false (fun hx => hj (N.lt_of_lt_of_le (N.l1 X j hx) hX))
-        (fun hy => hj (N.lt_of_lt_of_le (N.l1 Y j hy) hY))
-
-/-- Empty string `∅` in `N`. -/
-noncomputable def emptyStr : N.Str := N.exists_emptyStr.choose
-
-/-- `|emptyStr N| = 0`. -/
-@[simp, scoped grind =]
-theorem emptyStr_len : N.len (emptyStr N) = N.zero := N.exists_emptyStr.choose_spec.1
-
-/-- Every bit of `emptyStr N` is false. -/
-@[simp]
-theorem emptyStr_bit (i : N.Num) : ¬ N.bit (emptyStr N) i := N.exists_emptyStr.choose_spec.2 i
-
-/-- `X = emptyStr N ↔ |X| = 0`. -/
-theorem eq_emptyStr_iff {X : N.Str} : X = emptyStr N ↔ N.len X = N.zero :=
-  ⟨fun h => h ▸ emptyStr_len N, fun h => N.str_ext fun i =>
-    ⟨fun hi => absurd (h ▸ N.l1 X i hi) (N.not_lt_zero i), fun hi => absurd hi (emptyStr_bit N i)⟩⟩
-
-/-- `emptyStr N ≤ X` in the binary string order. -/
-theorem emptyStr_strLe (X : N.Str) : N.strLe (emptyStr N) X :=
-  N.strLe_iff_not_strLt.mpr fun ⟨m, _, hEm, _⟩ => emptyStr_bit N m hEm
-
-private lemma exists_oneStr :
-    ∃ O : N.Str, N.le (N.len O) N.one ∧ ∀ z : N.Num, N.bit O z ↔ z = N.zero := by
-  obtain ⟨O, hlen, hbit⟩ := N.comp0 (.eqNum (.var .here) .zero) (by trivial) ScopedEnv.empty N.one
-  exact ⟨O, hlen, fun z => (hbit z).trans ⟨(·.2), fun h => ⟨h ▸ N.zero_lt_one, h⟩⟩⟩
-
-/-- Singleton string `{0}` representing `1` in binary. -/
-noncomputable def oneStr : N.Str := (exists_oneStr N).choose
-
-/-- Bit specification of `oneStr N`. -/
-@[simp, scoped grind =]
-theorem oneStr_bit (i : N.Num) : N.bit (oneStr N) i ↔ i = N.zero :=
-  (exists_oneStr N).choose_spec.2 i
-
-/-- `|oneStr N| = 1`. -/
-@[simp, scoped grind =]
-theorem oneStr_len : N.len (oneStr N) = N.one :=
-  N.b7 _ _ (exists_oneStr N).choose_spec.1
-    (N.succ_le_of_lt (N.l1 _ N.zero ((oneStr_bit N N.zero).mpr rfl)) |> fun h => by
-      rwa [N.zero_add] at h)
-
-/-- `oneStr N ≠ emptyStr N`. -/
-theorem oneStr_ne_emptyStr : oneStr N ≠ emptyStr N := fun h =>
-  emptyStr_bit N N.zero (h ▸ (oneStr_bit N N.zero).mpr rfl)
-
-/-- `X ≠ emptyStr N → oneStr N ≤ X`. -/
-theorem oneStr_strLe_of_ne_empty {X : N.Str} (hX : X ≠ emptyStr N) : N.strLe (oneStr N) X := by
-  refine N.strLe_iff_not_strLt.mpr fun ⟨m, hnXm, h1m, hhi⟩ => hX (N.str_ext fun j => ?_)
-  have hm0 : m = N.zero := (oneStr_bit N m).mp h1m
-  subst hm0
-  by_cases hj0 : j = N.zero
-  · subst hj0
-    exact ⟨fun h => absurd h hnXm, fun h => absurd h (emptyStr_bit N N.zero)⟩
-  · have h0j : N.lt N.zero j := N.zero_lt_of_ne_zero hj0
-    rw [hhi j h0j, oneStr_bit]
-    exact ⟨fun h => absurd h hj0, fun h => absurd h (emptyStr_bit N j)⟩
-
-private lemma exists_cutStr (X : N.Str) (k : N.Num) :
-    ∃ C : N.Str, N.le (N.len C) k ∧ ∀ i : N.Num, N.bit C i ↔ N.lt i k ∧ N.bit X i :=
-  N.comp0 (.bit (.there .here) (.var .here)) (by trivial) (ScopedEnv.cons X ScopedEnv.empty) k
-
-/-- Prefix truncation `cutStr N X k` keeping bits `< k`. -/
-noncomputable def cutStr (X : N.Str) (k : N.Num) : N.Str := (exists_cutStr N X k).choose
-
-/-- `|cutStr N X k| ≤ k`. -/
-theorem cutStr_len_le (X : N.Str) (k : N.Num) : N.le (N.len (cutStr N X k)) k :=
-  (exists_cutStr N X k).choose_spec.1
-
-/-- Bit specification of `cutStr N X k`. -/
-@[simp, scoped grind =]
-theorem cutStr_bit (X : N.Str) (k i : N.Num) :
-    N.bit (cutStr N X k) i ↔ N.lt i k ∧ N.bit X i := (exists_cutStr N X k).choose_spec.2 i
-
-/-- `cutStr N X 0 = emptyStr N`. -/
-@[simp, scoped grind =]
-theorem cutStr_zero (X : N.Str) : cutStr N X N.zero = emptyStr N :=
-  (eq_emptyStr_iff N).mpr (N.eq_zero_of_le_zero (cutStr_len_le N X N.zero))
-
-/-- `|X| ≤ k → cutStr N X k = X`. -/
-theorem cutStr_of_len_le {X : N.Str} {k : N.Num} (h : N.le (N.len X) k) : cutStr N X k = X :=
-  N.str_ext fun i => (cutStr_bit N X k i).trans
-    ⟨(·.2), fun hi => ⟨N.lt_of_lt_of_le (N.l1 X i hi) h, hi⟩⟩
 
 private lemma exists_strHalf (X : N.Str) :
     ∃ H : N.Str, N.le (N.len H) (N.len X) ∧ ∀ i : N.Num, N.bit H i ↔ N.bit X (N.add i N.one) := by
@@ -201,10 +96,10 @@ theorem strHalf_len_le (X : N.Str) : N.le (N.len (strHalf N X)) (N.len X) :=
 theorem strHalf_bit (X : N.Str) (i : N.Num) :
     N.bit (strHalf N X) i ↔ N.bit X (N.add i N.one) := (exists_strHalf N X).choose_spec.2 i
 
-/-- `strHalf N (emptyStr N) = emptyStr N`. -/
+/-- `strHalf N N.emptyStr = N.emptyStr`. -/
 @[simp, scoped grind =]
-theorem strHalf_empty : strHalf N (emptyStr N) = emptyStr N :=
-  N.str_ext fun i => by simp [strHalf_bit, emptyStr_bit]
+theorem strHalf_empty : strHalf N N.emptyStr = N.emptyStr :=
+  N.str_ext fun i => by simp [strHalf_bit, N.emptyStr_bit]
 
 /-- Monotonicity of `strHalf` in `strLe`. -/
 theorem strHalf_mono {X Y : N.Str} (h : N.strLe X Y) : N.strLe (strHalf N X) (strHalf N Y) := by
@@ -262,18 +157,18 @@ theorem shiftLeft_bit_of_lt (X : N.Str) {k i : N.Num} (h : N.lt i k) :
 theorem shiftLeft_zero (X : N.Str) : shiftLeft N X N.zero = X := N.str_ext fun i => by
   simpa only [N.add_zero] using shiftLeft_bit_add N X N.zero i
 
-/-- `shiftLeft N (emptyStr N) k = emptyStr N`. -/
+/-- `shiftLeft N N.emptyStr k = N.emptyStr`. -/
 @[simp, scoped grind =]
-theorem shiftLeft_empty (k : N.Num) : shiftLeft N (emptyStr N) k = emptyStr N :=
+theorem shiftLeft_empty (k : N.Num) : shiftLeft N N.emptyStr k = N.emptyStr :=
   N.str_ext fun i => by
     rw [shiftLeft_bit]
-    exact ⟨fun ⟨_, _, h⟩ => absurd h (emptyStr_bit N _), fun h => absurd h (emptyStr_bit N i)⟩
+    exact ⟨fun ⟨_, _, h⟩ => absurd h (N.emptyStr_bit _), fun h => absurd h (N.emptyStr_bit i)⟩
 
-/-- `X ≠ emptyStr N → |shiftLeft N X k| = |X| + k`. -/
-theorem shiftLeft_len {X : N.Str} (hX : X ≠ emptyStr N) (k : N.Num) :
+/-- `X ≠ N.emptyStr → |shiftLeft N X k| = |X| + k`. -/
+theorem shiftLeft_len {X : N.Str} (hX : X ≠ N.emptyStr) (k : N.Num) :
     N.len (shiftLeft N X k) = N.add (N.len X) k := by
   refine N.b7 _ _ (shiftLeft_len_le N X k) ?_
-  obtain ⟨p, _, hp⟩ := N.b12 (fun h0 => hX ((eq_emptyStr_iff N).mpr h0))
+  obtain ⟨p, _, hp⟩ := N.b12 (fun h0 => hX (N.eq_emptyStr_iff.mpr h0))
   have hbit : N.bit (shiftLeft N X k) (N.add p k) :=
     (shiftLeft_bit_add N X k p).mpr (N.l2 X p hp)
   have hle := N.succ_le_of_lt (N.l1 _ _ hbit)
@@ -311,275 +206,24 @@ theorem pow2Str_len (k : N.Num) : N.len (pow2Str N k) = N.add k N.one :=
   N.b7 _ _ (exists_pow2Str N k).choose_spec.1
     (N.succ_le_of_lt (N.l1 _ k ((pow2Str_bit N k k).mpr rfl)))
 
-/-- `pow2Str N 0 = oneStr N`. -/
+/-- `pow2Str N 0 = N.oneStr`. -/
 @[simp, scoped grind =]
-theorem pow2Str_zero : pow2Str N N.zero = oneStr N :=
-  N.str_ext fun i => by rw [pow2Str_bit, oneStr_bit]
+theorem pow2Str_zero : pow2Str N N.zero = N.oneStr :=
+  N.str_ext fun i => by rw [pow2Str_bit, N.oneStr_bit]
 
-/-- `pow2Str N k = shiftLeft N (oneStr N) k`. -/
-theorem pow2Str_eq_shiftLeft (k : N.Num) : pow2Str N k = shiftLeft N (oneStr N) k :=
+/-- `pow2Str N k = shiftLeft N N.oneStr k`. -/
+theorem pow2Str_eq_shiftLeft (k : N.Num) : pow2Str N k = shiftLeft N N.oneStr k :=
   N.str_ext fun i => by
     rw [pow2Str_bit, shiftLeft_bit]
-    exact ⟨fun h => ⟨N.zero, by rw [N.zero_add, h], (oneStr_bit N N.zero).mpr rfl⟩,
+    exact ⟨fun h => ⟨N.zero, by rw [N.zero_add, h], (N.oneStr_bit N.zero).mpr rfl⟩,
       fun ⟨j, hj, h1⟩ => by
-        rw [(oneStr_bit N j).mp h1, N.zero_add] at hj
+        rw [(N.oneStr_bit j).mp h1, N.zero_add] at hj
         exact hj.symm⟩
 
-/-- Carry-lookahead predicate `Carry(X, Y, i)` in `N` ([CookNguyen2010], §4C eq. (47)). -/
-@[expose] def strCarry (X Y : N.Str) (i : N.Num) : Prop :=
-  ∃ j : N.Num, N.lt j i ∧ N.bit X j ∧ N.bit Y j ∧
-    ∀ k : N.Num, N.lt j k → N.lt k i → N.bit X k ∨ N.bit Y k
-
-/-- `Σ₀ᴮ` formula for carry-lookahead `Carry(X, Y, i)` in context `Γ`. -/
-@[expose] def strCarryF {Γ : List Sort2} (vi : L2NumTerm Γ) (vX vY : ScopedVar Γ .str) :
-    BoundedFormula2 Γ :=
-  .bExNum vi (.and (.and (.bit (.there vX) (.var .here)) (.bit (.there vY) (.var .here)))
-    (.bAllNum (vi.ren .there) (.imp (.ltNum (.var (.there .here)) (.var .here))
-      (.or (.bit (.there (.there vX)) (.var .here)) (.bit (.there (.there vY)) (.var .here))))))
-
-/-- `strCarryF` is `Σ₀ᴮ`. -/
-theorem strCarryF_isSigma0B {Γ : List Sort2} (vi : L2NumTerm Γ) (vX vY : ScopedVar Γ .str) :
-    (strCarryF vi vX vY).IsSigma0B := by trivial
-
-/-- Realization of `strCarryF` coincides with `strCarry`. -/
-theorem realize_strCarryF {Γ : List Sort2} (vi : L2NumTerm Γ) (vX vY : ScopedVar Γ .str)
-    (ρ : Env N.Num N.Str Γ) :
-    (strCarryF vi vX vY).Realize N.toL2Interp ρ ↔
-      strCarry N (ρ vX) (ρ vY) (vi.eval2 N.toL2Interp ρ) := by
-  simp only [strCarryF, strCarry, BoundedFormula2.Realize, BoundedFormula2.realize_ltNum,
-    L2NumTerm.eval2, env_cons_num_here, env_cons_num_there, eval2_ren_num1]
-  refine exists_congr fun j => and_congr_right fun _ => ?_
-  exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, fun k hjk hki => h3 k hki hjk⟩,
-    fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, fun k hki hjk => h3 k hjk hki⟩⟩
-
-/-- `¬ strCarry N X Y 0`. -/
-@[simp] theorem strCarry_zero (X Y : N.Str) : ¬ strCarry N X Y N.zero :=
-  fun ⟨j, hj, _⟩ => N.not_lt_zero j hj
-
-/-- Disjoint bitsets never generate a carry. -/
-theorem strCarry_disjoint {A B : N.Str} (hdisj : ∀ j : N.Num, ¬ (N.bit A j ∧ N.bit B j))
-    (i : N.Num) : ¬ strCarry N A B i := by
-  rintro ⟨u, _, hAu, hBu, _⟩
-  exact hdisj u ⟨hAu, hBu⟩
-
-/-- Carry vanishes at positions `≥ L + 1` whenever both summands have length `≤ L`. -/
-theorem not_strCarry_of_len_le {X Y : N.Str} {L i : N.Num}
-    (hX : N.le (N.len X) L) (hY : N.le (N.len Y) L) (hi : N.le (N.add L N.one) i) :
-    ¬ strCarry N X Y i := by
-  rintro ⟨j, _, hXj, _, hprop⟩
-  exact (hprop L (N.lt_of_lt_of_le (N.l1 X j hXj) hX)
-    (N.lt_of_lt_of_le (N.lt_succ_self L) hi)).elim
-    (fun h => N.not_lt_of_le hX (N.l1 X L h)) (fun h => N.not_lt_of_le hY (N.l1 Y L h))
-
-/-- Step recurrence for `strCarry`. -/
-theorem strCarry_succ_iff (X Y : N.Str) (k : N.Num) :
-    strCarry N X Y (N.add k N.one) ↔
-      (N.bit X k ∧ N.bit Y k) ∨ ((N.bit X k ∨ N.bit Y k) ∧ strCarry N X Y k) := by
-  constructor
-  · rintro ⟨j, hjk1, hXj, hYj, hprop⟩
-    by_cases hjk : j = k
-    · exact Or.inl (hjk ▸ ⟨hXj, hYj⟩)
-    · have hjlt : N.lt j k := ⟨N.le_of_lt_succ hjk1, hjk⟩
-      exact Or.inr ⟨hprop k hjlt (N.lt_succ_self k), j, hjlt, hXj, hYj,
-        fun t hjt htk => hprop t hjt (N.lt_trans htk (N.lt_succ_self k))⟩
-  · rintro (⟨hXk, hYk⟩ | ⟨hor, j, hjk, hXj, hYj, hprop⟩)
-    · exact ⟨k, N.lt_succ_self k, hXk, hYk, fun t hkt htk1 =>
-        absurd (N.le_of_lt_succ htk1) (N.not_le_of_lt hkt)⟩
-    · refine ⟨j, N.lt_trans hjk (N.lt_succ_self k), hXj, hYj, fun t hjt htk1 => ?_⟩
-      by_cases htk : t = k
-      · exact htk ▸ hor
-      · exact hprop t hjt ⟨N.le_of_lt_succ htk1, htk⟩
-
-/-- Symmetry of `strCarry`. -/
-theorem strCarry_comm (X Y : N.Str) (i : N.Num) : strCarry N X Y i ↔ strCarry N Y X i := by
-  refine exists_congr fun j => and_congr_right fun _ => ?_
-  exact ⟨fun ⟨hX, hY, hp⟩ => ⟨hY, hX, fun k h1 h2 => (hp k h1 h2).symm⟩,
-    fun ⟨hY, hX, hp⟩ => ⟨hX, hY, fun k h1 h2 => (hp k h1 h2).symm⟩⟩
-
-private lemma exists_strAdd (X Y : N.Str) :
-    ∃ S : N.Str, N.le (N.len S) (N.add (N.add (N.len X) (N.len Y)) N.one) ∧
-      ∀ i : N.Num, N.bit S i ↔
-        ((N.bit X i ↔ ¬ N.bit Y i) ↔ ¬ strCarry N X Y i) := by
-  let φ : BoundedFormula2 [.num, .str, .str] :=
-    .iff (.iff (.bit (.there .here) (.var .here))
-        (.not (.bit (.there (.there .here)) (.var .here))))
-      (.not (strCarryF (.var .here) (.there .here) (.there (.there .here))))
-  let b := N.add (N.add (N.len X) (N.len Y)) N.one
-  obtain ⟨S, hlen, hbit⟩ := N.comp0 φ (by trivial)
-    (ScopedEnv.cons X (ScopedEnv.cons Y ScopedEnv.empty)) b
-  refine ⟨S, hlen, fun i => ?_⟩
-  have hreal : φ.Realize N.toL2Interp
-      (ScopedEnv.cons i (ScopedEnv.cons X (ScopedEnv.cons Y ScopedEnv.empty))) ↔
-      ((N.bit X i ↔ ¬ N.bit Y i) ↔ ¬ strCarry N X Y i) := by
-    simp only [φ, BoundedFormula2.Realize, BoundedFormula2.realize_iff, realize_strCarryF,
-      L2NumTerm.eval2, env_cons_num_here]
-    rfl
-  rw [hbit i, hreal]
-  refine ⟨(·.2), fun h => ⟨N.not_le_iff_lt.mp fun hge => ?_, h⟩⟩
-  have hnx : ¬ N.bit X i := fun hX =>
-    N.not_lt_of_le (N.le_trans (N.le_trans (N.b8 _ _) (N.b8 _ _)) hge) (N.l1 X i hX)
-  have hny : ¬ N.bit Y i := fun hY =>
-    N.not_lt_of_le (N.le_trans (N.le_trans (N.le_add_left _ _) (N.b8 _ _)) hge) (N.l1 Y i hY)
-  have hnc := not_strCarry_of_len_le N (N.b8 (N.len X) (N.len Y))
-    (N.le_add_left (N.len X) (N.len Y)) hge
-  simp [hnx, hny, hnc] at h
-
-/-- Carry-lookahead binary string addition on `N.Str`. -/
-noncomputable def strAdd (X Y : N.Str) : N.Str := (exists_strAdd N X Y).choose
-
-/-- Bit specification of `strAdd N X Y`. -/
-theorem strAdd_bit (X Y : N.Str) (i : N.Num) :
-    N.bit (strAdd N X Y) i ↔ ((N.bit X i ↔ ¬ N.bit Y i) ↔ ¬ strCarry N X Y i) :=
-  (exists_strAdd N X Y).choose_spec.2 i
-
-/-- `Σ₀ᴮ` formula asserting `S = strAdd N A B` on all bits `< vBnd`. -/
-@[expose] def strAddEqF {Γ : List Sort2} (vS vA vB : ScopedVar Γ .str) (vBnd : L2NumTerm Γ) :
-    BoundedFormula2 Γ :=
-  .bAllNum vBnd
-    (.iff (.bit (.there vS) (.var .here))
-      (.iff (.iff (.bit (.there vA) (.var .here)) (.not (.bit (.there vB) (.var .here))))
-        (.not (strCarryF (.var .here) (.there vA) (.there vB)))))
-
-/-- Realization of `strAddEqF` coincides with `ρ vS = strAdd N (ρ vA) (ρ vB)` under length
-bounds `≤ vBnd`. -/
-theorem realize_strAddEqF {Γ : List Sort2} (vS vA vB : ScopedVar Γ .str)
-    (vBnd : L2NumTerm Γ) (ρ : Env N.Num N.Str Γ)
-    (hS : N.le (N.len (ρ vS)) (vBnd.eval2 N.toL2Interp ρ))
-    (hAB : N.le (N.len (strAdd N (ρ vA) (ρ vB))) (vBnd.eval2 N.toL2Interp ρ)) :
-    (strAddEqF vS vA vB vBnd).Realize N.toL2Interp ρ ↔
-      ρ vS = strAdd N (ρ vA) (ρ vB) := by
-  let S : N.Str := ρ vS
-  let A : N.Str := ρ vA
-  let B : N.Str := ρ vB
-  simp only [strAddEqF, BoundedFormula2.Realize, BoundedFormula2.realize_iff, realize_strCarryF,
-    L2NumTerm.eval2, env_cons_num_here, env_cons_num_there]
-  change (∀ z : N.Num, N.lt z (vBnd.eval2 N.toL2Interp ρ) →
-      (N.bit S z ↔ ((N.bit A z ↔ ¬ N.bit B z) ↔ ¬ strCarry N A B z))) ↔ S = strAdd N A B
-  exact ⟨fun h => str_eq_of_len_le_of_bit_iff N hS hAB fun i hi =>
-      (h i hi).trans (strAdd_bit N A B i).symm,
-    fun h i _ => by rw [h, strAdd_bit]⟩
-
-/-- If `|X| ≤ L` and `|Y| ≤ L`, then `|strAdd N X Y| ≤ L + 1`. -/
-theorem strAdd_len_le_of_le {X Y : N.Str} {L : N.Num} (hX : N.le (N.len X) L)
-    (hY : N.le (N.len Y) L) : N.le (N.len (strAdd N X Y)) (N.add L N.one) := by
-  refine N.not_lt_iff_le.mp fun hlt => ?_
-  obtain ⟨m, _, hm⟩ := N.b12 (x := N.len (strAdd N X Y)) fun e => N.not_lt_zero _ (e ▸ hlt)
-  have hLm : N.le (N.add L N.one) m := N.le_of_lt_succ (hm.symm ▸ hlt)
-  have hnx : ¬ N.bit X m := fun h =>
-    N.not_lt_of_le (N.le_trans hX (N.le_trans (N.b8 L N.one) hLm)) (N.l1 X m h)
-  have hny : ¬ N.bit Y m := fun h =>
-    N.not_lt_of_le (N.le_trans hY (N.le_trans (N.b8 L N.one) hLm)) (N.l1 Y m h)
-  have hnc := not_strCarry_of_len_le N hX hY hLm
-  have hmbit := (strAdd_bit N X Y m).mp (N.l2 _ m hm)
-  simp [hnx, hny, hnc] at hmbit
-
-/-- Commutativity of `strAdd`. -/
-theorem strAdd_comm (X Y : N.Str) : strAdd N X Y = strAdd N Y X := N.str_ext fun i => by
-  rw [strAdd_bit, strAdd_bit, strCarry_comm]
-  by_cases hX : N.bit X i <;> by_cases hY : N.bit Y i <;> by_cases hc : strCarry N Y X i <;>
-    simp [hX, hY, hc]
-
-/-- `strAdd N X (emptyStr N) = X`. -/
-@[simp, scoped grind =]
-theorem strAdd_empty (X : N.Str) : strAdd N X (emptyStr N) = X := N.str_ext fun i => by
-  rw [strAdd_bit]
-  have hnc : ¬ strCarry N X (emptyStr N) i := fun ⟨_, _, _, h, _⟩ => emptyStr_bit N _ h
-  by_cases hX : N.bit X i <;> simp [emptyStr_bit, hnc, hX]
-
-/-- `strAdd N (emptyStr N) X = X`. -/
-@[simp, scoped grind =]
-theorem empty_strAdd (X : N.Str) : strAdd N (emptyStr N) X = X :=
-  (strAdd_comm N _ X).trans (strAdd_empty N X)
-
-private lemma carry3_step_bool (x y z c1 c2 d1 d2 : Bool)
-    (h1 : (c1 && c2) = (d1 && d2)) (h2 : (c1 || c2) = (d1 || d2)) :
-    let s1 := xor (xor x y) c1
-    let s2 := xor (xor y z) d1
-    let c1' := (x && y) || ((x || y) && c1)
-    let c2' := (s1 && z) || ((s1 || z) && c2)
-    let d1' := (y && z) || ((y || z) && d1)
-    let d2' := (x && s2) || ((x || s2) && d2)
-    ((c1' && c2') = (d1' && d2')) ∧ ((c1' || c2') = (d1' || d2')) ∧
-      (xor (xor s1 z) c2 = xor (xor x s2) d2) := by
-  revert x y z c1 c2 d1 d2 h1 h2
-  decide
-
-private lemma decide_strAdd_bit (A B : N.Str) (k : N.Num)
-    [Decidable (N.bit (strAdd N A B) k)] [Decidable (N.bit A k)]
-    [Decidable (N.bit B k)] [Decidable (strCarry N A B k)] :
-    decide (N.bit (strAdd N A B) k) =
-      xor (xor (decide (N.bit A k)) (decide (N.bit B k))) (decide (strCarry N A B k)) := by
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, strAdd_bit]
-  by_cases ha : N.bit A k <;> by_cases hb : N.bit B k <;> by_cases hc : strCarry N A B k <;>
-    simp [ha, hb, hc]
-
-private lemma decide_strCarry_succ (A B : N.Str) (k : N.Num)
-    [Decidable (strCarry N A B (N.add k N.one))] [Decidable (N.bit A k)]
-    [Decidable (N.bit B k)] [Decidable (strCarry N A B k)] :
-    decide (strCarry N A B (N.add k N.one)) =
-      ((decide (N.bit A k) && decide (N.bit B k)) ||
-        ((decide (N.bit A k) || decide (N.bit B k)) && decide (strCarry N A B k))) := by
-  rw [Bool.eq_iff_iff, decide_eq_true_iff, strCarry_succ_iff]
-  simp
-
-/-- Associativity of binary string addition `strAdd`. -/
-theorem strAdd_assoc (X Y Z : N.Str) :
-    strAdd N (strAdd N X Y) Z = strAdd N X (strAdd N Y Z) := by
-  let S1 := strAdd N X Y
-  let S2 := strAdd N Y Z
-  let c1F : BoundedFormula2 [.num, .str, .str, .str, .str, .str] :=
-    strCarryF (.var .here) (.there .here) (.there (.there .here))
-  let c2F : BoundedFormula2 [.num, .str, .str, .str, .str, .str] :=
-    strCarryF (.var .here) (.there (.there (.there (.there .here))))
-      (.there (.there (.there .here)))
-  let d1F : BoundedFormula2 [.num, .str, .str, .str, .str, .str] :=
-    strCarryF (.var .here) (.there (.there .here)) (.there (.there (.there .here)))
-  let d2F : BoundedFormula2 [.num, .str, .str, .str, .str, .str] :=
-    strCarryF (.var .here) (.there .here) (.there (.there (.there (.there (.there .here)))))
-  let φ : BoundedFormula2 [.num, .str, .str, .str, .str, .str] :=
-    .and (.iff (.and c1F c2F) (.and d1F d2F)) (.iff (.or c1F c2F) (.or d1F d2F))
-  let ρ : Env N.Num N.Str [.str, .str, .str, .str, .str] :=
-    ScopedEnv.cons X (ScopedEnv.cons Y (ScopedEnv.cons Z
-      (ScopedEnv.cons S1 (ScopedEnv.cons S2 ScopedEnv.empty))))
-  have hreal (k : N.Num) : φ.Realize N.toL2Interp (ScopedEnv.cons k ρ) ↔
-      ((strCarry N X Y k ∧ strCarry N S1 Z k ↔ strCarry N Y Z k ∧ strCarry N X S2 k) ∧
-        (strCarry N X Y k ∨ strCarry N S1 Z k ↔ strCarry N Y Z k ∨ strCarry N X S2 k)) := by
-    simp only [φ, c1F, c2F, d1F, d2F, ρ, BoundedFormula2.Realize, BoundedFormula2.realize_iff,
-      realize_strCarryF, L2NumTerm.eval2, env_cons_num_here]
-    rfl
-  have hind (k : N.Num) :
-      (strCarry N X Y k ∧ strCarry N S1 Z k ↔ strCarry N Y Z k ∧ strCarry N X S2 k) ∧
-      (strCarry N X Y k ∨ strCarry N S1 Z k ↔ strCarry N Y Z k ∨ strCarry N X S2 k) :=
-    (hreal k).mp (N.sigmaIB_ind φ ((by trivial : φ.IsSigma0B).toSigmaB r) ρ
-      ((hreal N.zero).mpr (by simp [strCarry_zero]))
-      (fun k ih => (hreal (N.add k N.one)).mpr (by
-        classical
-        obtain ⟨h1, h2⟩ := (hreal k).mp ih
-        have hb := carry3_step_bool (decide (N.bit X k)) (decide (N.bit Y k)) (decide (N.bit Z k))
-          (decide (strCarry N X Y k)) (decide (strCarry N S1 Z k))
-          (decide (strCarry N Y Z k)) (decide (strCarry N X S2 k))
-          (Bool.eq_iff_iff.mpr (by simpa using h1)) (Bool.eq_iff_iff.mpr (by simpa using h2))
-        have h1' := hb.1
-        have h2' := hb.2.1
-        dsimp only [S1, S2] at h1' h2'
-        simp only [← decide_strAdd_bit N, ← decide_strCarry_succ N] at h1' h2'
-        exact ⟨by simpa using Bool.eq_iff_iff.mp h1', by simpa using Bool.eq_iff_iff.mp h2'⟩)) k)
-  refine N.str_ext fun k => ?_
-  classical
-  obtain ⟨h1, h2⟩ := hind k
-  have hb := (carry3_step_bool (decide (N.bit X k)) (decide (N.bit Y k)) (decide (N.bit Z k))
-    (decide (strCarry N X Y k)) (decide (strCarry N S1 Z k))
-    (decide (strCarry N Y Z k)) (decide (strCarry N X S2 k))
-    (Bool.eq_iff_iff.mpr (by simpa using h1)) (Bool.eq_iff_iff.mpr (by simpa using h2))).2.2
-  dsimp only [S1, S2] at hb
-  simp only [← decide_strAdd_bit N] at hb
-  exact (decide_eq_true_iff.symm.trans (iff_of_eq (congrArg (· = true) hb))).trans
-    decide_eq_true_iff
-
-/-- `strAdd N X X = shiftLeft N X 1`. -/
-theorem strAdd_self (X : N.Str) : strAdd N X X = shiftLeft N X N.one := N.str_ext fun i => by
-  rw [strAdd_bit, shiftLeft_bit]
-  have hcarry : strCarry N X X i ↔ ∃ j : N.Num, N.add j N.one = i ∧ N.bit X j := by
+/-- `N.strAdd X X = shiftLeft N X 1`. -/
+theorem strAdd_self (X : N.Str) : N.strAdd X X = shiftLeft N X N.one := N.str_ext fun i => by
+  rw [N.strAdd_bit, shiftLeft_bit]
+  have hcarry : N.strCarry X X i ↔ ∃ j : N.Num, N.add j N.one = i ∧ N.bit X j := by
     constructor
     · rintro ⟨j, hji, hXj, _, hprop⟩
       obtain ⟨p, _, hp⟩ := N.b12 (x := i) fun e => N.not_lt_zero j (e ▸ hji)
@@ -593,83 +237,42 @@ theorem strAdd_self (X : N.Str) : strAdd N X X = shiftLeft N X N.one := N.str_ex
   rw [hcarry]
   by_cases hX : N.bit X i <;> simp [hX]
 
-/-- Binary string successor `strSucc N X = X + 1`. -/
-noncomputable def strSucc (X : N.Str) : N.Str := strAdd N X (oneStr N)
-
-/-- Defining equation of `strSucc`. -/
-theorem strSucc_eq_strAdd (X : N.Str) : strSucc N X = strAdd N X (oneStr N) := by rfl
-
-/-- `strSucc N (emptyStr N) = oneStr N`. -/
-@[simp, scoped grind =]
-theorem strSucc_empty : strSucc N (emptyStr N) = oneStr N := empty_strAdd N (oneStr N)
-
-/-- `strAdd N X (strSucc N Y) = strSucc N (strAdd N X Y)`. -/
-theorem strAdd_strSucc (X Y : N.Str) : strAdd N X (strSucc N Y) = strSucc N (strAdd N X Y) :=
-  (strAdd_assoc N X Y (oneStr N)).symm
-
-/-- Bit specification of `strSucc N A`: bit `j` flips iff all lower bits `< j` of `A` are `1`. -/
-theorem strSucc_bit_iff (A : N.Str) (j : N.Num) :
-    N.bit (strSucc N A) j ↔ (N.bit A j ↔ ¬ ∀ t : N.Num, N.lt t j → N.bit A t) := by
-  unfold strSucc
-  rw [strAdd_bit, oneStr_bit]
-  have hc : strCarry N A (oneStr N) j ↔ N.lt N.zero j ∧ ∀ t : N.Num, N.lt t j → N.bit A t := by
-    constructor
-    · rintro ⟨u, huj, hAu, h1u, hprop⟩
-      have hu0 : u = N.zero := (oneStr_bit N u).mp h1u
-      subst hu0
-      refine ⟨huj, fun t htj => ?_⟩
-      by_cases ht0 : t = N.zero
-      · exact ht0 ▸ hAu
-      · exact (hprop t (N.zero_lt_of_ne_zero ht0) htj).resolve_right
-          fun h => ht0 ((oneStr_bit N t).mp h)
-    · rintro ⟨h0j, hall⟩
-      exact ⟨N.zero, h0j, hall N.zero h0j, (oneStr_bit N N.zero).mpr rfl,
-        fun t _ htj => Or.inl (hall t htj)⟩
-  rw [hc]
-  by_cases hj0 : j = N.zero
-  · subst hj0
-    simp [N.not_lt_zero]
-  · have h0j := N.zero_lt_of_ne_zero hj0
-    by_cases hA : N.bit A j <;> by_cases hall : ∀ t : N.Num, N.lt t j → N.bit A t <;>
-      simp [hj0, h0j, hA, hall]
-
-/-- Bit specification of `strSucc N (shiftLeft N X 1)`. -/
+/-- Bit specification of `N.strSucc (shiftLeft N X 1)`. -/
 theorem strSucc_shiftLeft_one_bit (X : N.Str) (i : N.Num) :
-    N.bit (strSucc N (shiftLeft N X N.one)) i ↔
+    N.bit (N.strSucc (shiftLeft N X N.one)) i ↔
       i = N.zero ∨ ∃ j : N.Num, N.add j N.one = i ∧ N.bit X j := by
-  unfold strSucc
-  rw [strAdd_bit, oneStr_bit, shiftLeft_bit]
-  have hnc : ¬ strCarry N (shiftLeft N X N.one) (oneStr N) i := fun ⟨j, _, hSj, h1j, _⟩ =>
-    shiftLeft_bit_of_lt N X (k := N.one) ((oneStr_bit N j).mp h1j ▸ N.zero_lt_one) hSj
+  rw [N.strSucc_eq_strAdd, N.strAdd_bit, N.oneStr_bit, shiftLeft_bit]
+  have hnc : ¬ N.strCarry (shiftLeft N X N.one) N.oneStr i := fun ⟨j, _, hSj, h1j, _⟩ =>
+    shiftLeft_bit_of_lt N X (k := N.one) ((N.oneStr_bit j).mp h1j ▸ N.zero_lt_one) hSj
   by_cases hi0 : i = N.zero
   · subst hi0
     have hnS : ¬ ∃ j : N.Num, N.add j N.one = N.zero ∧ N.bit X j := fun ⟨j, hj, _⟩ => N.b1 j hj
     simp [hnc, hnS]
   · simp [hi0, hnc]
 
-/-- `|strSucc N (shiftLeft N X 1)| = |X| + 1`. -/
+/-- `|N.strSucc (shiftLeft N X 1)| = |X| + 1`. -/
 @[simp, scoped grind =]
 theorem len_strSucc_shiftLeft_one (X : N.Str) :
-    N.len (strSucc N (shiftLeft N X N.one)) = N.add (N.len X) N.one := by
-  by_cases hX : X = emptyStr N
+    N.len (N.strSucc (shiftLeft N X N.one)) = N.add (N.len X) N.one := by
+  by_cases hX : X = N.emptyStr
   · subst hX
-    rw [shiftLeft_empty, strSucc_empty, oneStr_len, emptyStr_len, N.zero_add]
+    rw [shiftLeft_empty, N.strSucc_empty, N.oneStr_len, N.emptyStr_len, N.zero_add]
   · refine N.b7 _ _ ?_ ?_
     · refine N.not_lt_iff_le.mp fun hlt => ?_
-      obtain ⟨m, _, hm⟩ := N.b12 (x := N.len (strSucc N (shiftLeft N X N.one))) fun e =>
+      obtain ⟨m, _, hm⟩ := N.b12 (x := N.len (N.strSucc (shiftLeft N X N.one))) fun e =>
         N.not_lt_zero _ (e ▸ hlt)
       have hle : N.le (N.add (N.len X) N.one) m := N.le_of_lt_succ (hm.symm ▸ hlt)
       rcases (strSucc_shiftLeft_one_bit N X m).mp (N.l2 _ m hm) with hm0 | ⟨j, hj, hXj⟩
       · exact N.b1 (N.len X) (N.eq_zero_of_le_zero (hm0 ▸ hle))
       · exact N.not_lt_of_le hle (hj ▸ N.add_lt_add_right (N.l1 X j hXj) N.one)
-    · obtain ⟨p, _, hp⟩ := N.b12 (x := N.len X) fun h0 => hX ((eq_emptyStr_iff N).mpr h0)
-      have hbit : N.bit (strSucc N (shiftLeft N X N.one)) (N.add p N.one) :=
+    · obtain ⟨p, _, hp⟩ := N.b12 (x := N.len X) fun h0 => hX (N.eq_emptyStr_iff.mpr h0)
+      have hbit : N.bit (N.strSucc (shiftLeft N X N.one)) (N.add p N.one) :=
         (strSucc_shiftLeft_one_bit N X _).mpr (Or.inr ⟨p, rfl, N.l2 X p hp⟩)
       exact hp ▸ N.succ_le_of_lt (N.l1 _ _ hbit)
 
 /-- Halving characterization: `half(X) = Y ↔ Y + Y = X ∨ S(Y + Y) = X`. -/
 theorem strHalf_eq_iff (X Y : N.Str) :
-    strHalf N X = Y ↔ strAdd N Y Y = X ∨ strSucc N (strAdd N Y Y) = X := by
+    strHalf N X = Y ↔ N.strAdd Y Y = X ∨ N.strSucc (N.strAdd Y Y) = X := by
   rw [strAdd_self]
   constructor
   · rintro rfl
@@ -699,199 +302,13 @@ theorem strHalf_eq_iff (X Y : N.Str) :
       simp only [N.b1 i, false_or]
       exact ⟨fun ⟨j, hj, hYj⟩ => N.b2 j i hj ▸ hYj, fun hYi => ⟨i, rfl, hYi⟩⟩
 
-/-- Strict positivity of addition: `D ≠ 0 → A < A + D`. -/
-theorem strLt_strAdd_of_ne_zero (A : N.Str) {D : N.Str} (hD : D ≠ emptyStr N) :
-    N.strLt A (strAdd N A D) := by
-  have hexD : ∃ p : N.Num, N.bit D p := by
-    obtain ⟨p, _, hp⟩ := N.b12 (x := N.len D) fun h0 => hD ((eq_emptyStr_iff N).mpr h0)
-    exact ⟨p, N.l2 D p hp⟩
-  obtain ⟨p, hDp⟩ := hexD
-  let b := N.add (N.add (N.len A) (N.len D)) N.one
-  have hpb : N.le p b := N.le_trans (N.le_trans (N.l1 D p hDp).1 (N.le_add_left _ _)) (N.b8 _ _)
-  let φ : BoundedFormula2 [.num, .str, .str] :=
-    .or (.bit (.there (.there .here)) (.var .here))
-      (strCarryF (.var .here) (.there .here) (.there (.there .here)))
-  let ρ : Env N.Num N.Str [.str, .str] := ScopedEnv.cons A (ScopedEnv.cons D ScopedEnv.empty)
-  have hreal (k : N.Num) : φ.Realize N.toL2Interp (ScopedEnv.cons k ρ) ↔
-      N.bit D k ∨ strCarry N A D k := by
-    simp only [φ, ρ, BoundedFormula2.Realize, realize_strCarryF, L2NumTerm.eval2, env_cons_num_here]
-    rfl
-  obtain ⟨m, _, hmφ, hmax⟩ := N.sigmaIB_max φ ((by trivial : φ.IsSigma0B).toSigmaB r) ρ hpb
-    ((hreal p).mpr (Or.inl hDp))
-  have hhi (j : N.Num) (hmj : N.lt m j) : ¬ N.bit D j ∧ ¬ strCarry N A D j := by
-    rcases N.b10 j b with hjb | hbj
-    · exact not_or.mp (fun h => hmax j hmj hjb ((hreal j).mpr h))
-    · exact ⟨fun h => N.not_lt_of_le (N.le_trans (N.le_trans (N.le_add_left _ _) (N.b8 _ _)) hbj)
-          (N.l1 D j h), not_strCarry_of_len_le N (N.b8 _ _) (N.le_add_left _ _) hbj⟩
-  have hnc1 : ¬ strCarry N A D (N.add m N.one) := (hhi _ (N.lt_succ_self m)).2
-  rw [strCarry_succ_iff] at hnc1
-  have hmor := (hreal m).mp hmφ
-  have hnAm : ¬ N.bit A m := fun hAm => hnc1 (hmor.elim (fun hDm => Or.inl ⟨hAm, hDm⟩)
-    (fun hcm => Or.inr ⟨Or.inl hAm, hcm⟩))
-  have hSDm : N.bit (strAdd N A D) m := by
-    rw [strAdd_bit]
-    rcases hmor with hDm | hcm
-    · have hncm : ¬ strCarry N A D m := fun hcm => hnc1 (Or.inr ⟨Or.inr hDm, hcm⟩)
-      simp [hnAm, hDm, hncm]
-    · have hnDm : ¬ N.bit D m := fun hDm => hnc1 (Or.inr ⟨Or.inr hDm, hcm⟩)
-      simp [hnAm, hnDm, hcm]
-  refine ⟨m, hnAm, hSDm, fun j hmj => ?_⟩
-  obtain ⟨hnDj, hncj⟩ := hhi j hmj
-  rw [strAdd_bit]
-  by_cases hAj : N.bit A j <;> simp [hAj, hnDj, hncj]
-
-private def strBorrow (Z Y : N.Str) (i : N.Num) : Prop :=
-  ∃ j : N.Num, N.lt j i ∧ ¬ N.bit Z j ∧ N.bit Y j ∧
-    ∀ k : N.Num, N.lt j k → N.lt k i → (N.bit Z k → N.bit Y k)
-
-private def strBorrowF {Γ : List Sort2} (vi : L2NumTerm Γ) (vZ vY : ScopedVar Γ .str) :
-    BoundedFormula2 Γ :=
-  .bExNum vi (.and (.and (.not (.bit (.there vZ) (.var .here))) (.bit (.there vY) (.var .here)))
-    (.bAllNum (vi.ren .there) (.imp (.ltNum (.var (.there .here)) (.var .here))
-      (.imp (.bit (.there (.there vZ)) (.var .here)) (.bit (.there (.there vY)) (.var .here))))))
-
-private lemma realize_strBorrowF {Γ : List Sort2} (vi : L2NumTerm Γ) (vZ vY : ScopedVar Γ .str)
-    (ρ : Env N.Num N.Str Γ) :
-    (strBorrowF vi vZ vY).Realize N.toL2Interp ρ ↔
-      strBorrow N (ρ vZ) (ρ vY) (vi.eval2 N.toL2Interp ρ) := by
-  simp only [strBorrowF, strBorrow, BoundedFormula2.Realize, BoundedFormula2.realize_ltNum,
-    L2NumTerm.eval2, env_cons_num_here, env_cons_num_there, eval2_ren_num1]
-  refine exists_congr fun j => and_congr_right fun _ => ?_
-  exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, fun k hjk hki => h3 k hki hjk⟩,
-    fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, fun k hki hjk => h3 k hjk hki⟩⟩
-
-private lemma strBorrow_succ_iff (Z Y : N.Str) (k : N.Num) :
-    strBorrow N Z Y (N.add k N.one) ↔
-      (¬ N.bit Z k ∧ N.bit Y k) ∨ ((N.bit Z k → N.bit Y k) ∧ strBorrow N Z Y k) := by
-  constructor
-  · rintro ⟨j, hjk1, hnZj, hYj, hprop⟩
-    by_cases hjk : j = k
-    · exact Or.inl (hjk ▸ ⟨hnZj, hYj⟩)
-    · have hjlt : N.lt j k := ⟨N.le_of_lt_succ hjk1, hjk⟩
-      exact Or.inr ⟨hprop k hjlt (N.lt_succ_self k), j, hjlt, hnZj, hYj,
-        fun t hjt htk => hprop t hjt (N.lt_trans htk (N.lt_succ_self k))⟩
-  · rintro (⟨hnZk, hYk⟩ | ⟨himp, j, hjk, hnZj, hYj, hprop⟩)
-    · exact ⟨k, N.lt_succ_self k, hnZk, hYk, fun t hkt htk1 =>
-        absurd (N.le_of_lt_succ htk1) (N.not_le_of_lt hkt)⟩
-    · refine ⟨j, N.lt_trans hjk (N.lt_succ_self k), hnZj, hYj, fun t hjt htk1 => ?_⟩
-      by_cases htk : t = k
-      · exact htk ▸ himp
-      · exact hprop t hjt ⟨N.le_of_lt_succ htk1, htk⟩
-
-private lemma strBorrow_of_len_le {Z Y : N.Str} (hYZ : N.strLe Y Z) {i : N.Num}
-    (hi : N.le (N.len Z) i) : ¬ strBorrow N Z Y i := by
-  rintro ⟨j, hji, hnZj, hYj, hprop⟩
-  rcases hYZ with rfl | ⟨m, hnYm, hZm, hhi⟩
-  · exact hnZj hYj
-  · have hjm : N.lt j m := N.not_le_iff_lt.mp fun hmj => by
-      by_cases heq : m = j
-      · exact hnZj (heq ▸ hZm)
-      · exact hnZj ((hhi j ⟨hmj, heq⟩).mp hYj)
-    exact hnYm (hprop m hjm (N.lt_of_lt_of_le (N.l1 Z m hZm) hi) hZm)
-
-private lemma exists_strSub (Z Y : N.Str) :
-    ∃ D : N.Str, N.le (N.len D) (N.len Z) ∧
-      ∀ i : N.Num, N.lt i (N.len Z) →
-        (N.bit D i ↔ ((N.bit Z i ↔ ¬ N.bit Y i) ↔ ¬ strBorrow N Z Y i)) := by
-  let φ : BoundedFormula2 [.num, .str, .str] :=
-    .iff (.iff (.bit (.there .here) (.var .here))
-        (.not (.bit (.there (.there .here)) (.var .here))))
-      (.not (strBorrowF (.var .here) (.there .here) (.there (.there .here))))
-  obtain ⟨D, hlen, hbit⟩ := N.comp0 φ (by trivial)
-    (ScopedEnv.cons Z (ScopedEnv.cons Y ScopedEnv.empty)) (N.len Z)
-  refine ⟨D, hlen, fun i hi => ?_⟩
-  rw [hbit i]
-  simp only [φ, BoundedFormula2.Realize, BoundedFormula2.realize_iff, realize_strBorrowF,
-    L2NumTerm.eval2, env_cons_num_here, hi, true_and]
-  rfl
-
-/-- Borrow-lookahead binary string difference `strSub N Z Y` (exact when `Y ≤ Z`). -/
-noncomputable def strSub (Z Y : N.Str) : N.Str := (exists_strSub N Z Y).choose
-
-/-- `Y ≤ Z → strAdd N (strSub N Z Y) Y = Z`. -/
-theorem strSub_add_cancel {Y Z : N.Str} (hYZ : N.strLe Y Z) :
-    strAdd N (strSub N Z Y) Y = Z := by
-  let D := strSub N Z Y
-  have hDbit (i : N.Num) : N.bit D i ↔ ((N.bit Z i ↔ ¬ N.bit Y i) ↔ ¬ strBorrow N Z Y i) := by
-    by_cases hi : N.lt i (N.len Z)
-    · exact (exists_strSub N Z Y).choose_spec.2 i hi
-    · have hge : N.le (N.len Z) i := N.not_lt_iff_le.mp hi
-      have hnD : ¬ N.bit D i := fun h =>
-        hi (N.lt_of_lt_of_le (N.l1 D i h) (exists_strSub N Z Y).choose_spec.1)
-      have hnZ : ¬ N.bit Z i := fun h => hi (N.l1 Z i h)
-      have hnY : ¬ N.bit Y i := fun h => hi (N.lt_of_lt_of_le (N.l1 Y i h) (N.len_le_of_strLe hYZ))
-      have hnb : ¬ strBorrow N Z Y i := strBorrow_of_len_le N hYZ hge
-      simp [hnD, hnZ, hnY, hnb]
-  let φ : BoundedFormula2 [.num, .str, .str, .str] :=
-    .iff (strCarryF (.var .here) (.there .here) (.there (.there .here)))
-      (strBorrowF (.var .here) (.there (.there (.there .here))) (.there (.there .here)))
-  let ρ : Env N.Num N.Str [.str, .str, .str] :=
-    ScopedEnv.cons D (ScopedEnv.cons Y (ScopedEnv.cons Z ScopedEnv.empty))
-  have hreal (k : N.Num) : φ.Realize N.toL2Interp (ScopedEnv.cons k ρ) ↔
-      (strCarry N D Y k ↔ strBorrow N Z Y k) := by
-    simp only [φ, ρ, BoundedFormula2.realize_iff, realize_strCarryF, realize_strBorrowF,
-      L2NumTerm.eval2, env_cons_num_here]
-    rfl
-  have hcb (k : N.Num) : strCarry N D Y k ↔ strBorrow N Z Y k :=
-    (hreal k).mp (N.sigmaIB_ind φ ((by trivial : φ.IsSigma0B).toSigmaB r) ρ
-      ((hreal N.zero).mpr (by simp [strCarry_zero, strBorrow, N.not_lt_zero]))
-      (fun k ih => (hreal (N.add k N.one)).mpr (by
-        rw [strCarry_succ_iff, strBorrow_succ_iff, hDbit k, (hreal k).mp ih]
-        by_cases hZ : N.bit Z k <;> by_cases hY : N.bit Y k <;>
-          by_cases hb : strBorrow N Z Y k <;> simp [hZ, hY, hb])) k)
-  refine N.str_ext fun i => ?_
-  rw [strAdd_bit, hDbit i, hcb i]
-  by_cases hZ : N.bit Z i <;> by_cases hY : N.bit Y i <;>
-    by_cases hb : strBorrow N Z Y i <;> simp [hZ, hY, hb]
-
-/-- Strict addition compatibility of `strLt`. -/
-theorem strAdd_strLt_strAdd_right {X Y : N.Str} (hXY : N.strLt X Y) (Z : N.Str) :
-    N.strLt (strAdd N X Z) (strAdd N Y Z) := by
-  have hDne : strSub N Y X ≠ emptyStr N := fun h0 =>
-    N.strLt_irrefl X
-      (((strSub_add_cancel N (Or.inr hXY)).symm.trans (by rw [h0, empty_strAdd])) ▸ hXY)
-  have hY : strAdd N Y Z = strAdd N (strAdd N X Z) (strSub N Y X) :=
-    calc strAdd N Y Z
-      _ = strAdd N (strAdd N (strSub N Y X) X) Z := by rw [strSub_add_cancel N (Or.inr hXY)]
-      _ = strAdd N (strAdd N X Z) (strSub N Y X) := by
-        rw [strAdd_comm N (strSub N Y X) X, strAdd_assoc,
-          strAdd_comm N (strSub N Y X) Z, ← strAdd_assoc]
-  rw [hY]
-  exact strLt_strAdd_of_ne_zero N (strAdd N X Z) hDne
-
-/-- Bidirectional addition compatibility `X + Z ≤ Y + Z ↔ X ≤ Y`. -/
-theorem strAdd_strLe_strAdd_iff (X Y Z : N.Str) :
-    N.strLe (strAdd N X Z) (strAdd N Y Z) ↔ N.strLe X Y :=
-  ⟨fun h => (N.strLt_trichotomy X Y).elim Or.inl fun h' => h'.elim Or.inr fun hyx =>
-      absurd (strAdd_strLt_strAdd_right N hyx Z) (N.strLe_iff_not_strLt.mp h),
-    fun h => h.elim (· ▸ Or.inl rfl) fun hxy => Or.inr (strAdd_strLt_strAdd_right N hxy Z)⟩
-
-/-- `X < strSucc N X`. -/
-theorem strLt_strSucc (X : N.Str) : N.strLt X (strSucc N X) :=
-  strLt_strAdd_of_ne_zero N X (oneStr_ne_emptyStr N)
-
-/-- `strSucc N X ≤ Z ↔ X < Z`. -/
-theorem strLe_strSucc_iff (X Z : N.Str) : N.strLe (strSucc N X) Z ↔ N.strLt X Z := by
-  refine ⟨fun h => h.elim (· ▸ strLt_strSucc N X) (N.strLt_trans (strLt_strSucc N X)), fun h => ?_⟩
-  have hDne : strSub N Z X ≠ emptyStr N := fun h0 =>
-    N.strLt_irrefl X (((strSub_add_cancel N (Or.inr h)).symm.trans (by rw [h0, empty_strAdd])) ▸ h)
-  have h1D : N.strLe (oneStr N) (strSub N Z X) := oneStr_strLe_of_ne_empty N hDne
-  have hsum := (strAdd_strLe_strAdd_iff N (oneStr N) (strSub N Z X) X).mpr h1D
-  rwa [strAdd_comm N (oneStr N) X, strSub_add_cancel N (Or.inr h)] at hsum
-
-/-- `N.IsStrSucc X Y ↔ Y = strSucc N X`. -/
-theorem isStrSucc_iff_eq_strSucc (X Y : N.Str) : N.IsStrSucc X Y ↔ Y = strSucc N X :=
-  ⟨fun ⟨hXY, hmin⟩ => N.strLe_antisymm
-      (hmin _ (strLt_strSucc N X)) ((strLe_strSucc_iff N X Y).mpr hXY),
-    fun h => h ▸ ⟨strLt_strSucc N X, fun _ hZ => (strLe_strSucc_iff N X _).mpr hZ⟩⟩
-
-/-- `shiftLeft` distributes over `strAdd`. -/
+/-- `shiftLeft` distributes over `ViModel.strAdd`. -/
 theorem shiftLeft_strAdd (X Y : N.Str) (k : N.Num) :
-    shiftLeft N (strAdd N X Y) k = strAdd N (shiftLeft N X k) (shiftLeft N Y k) := by
-  have hc_lt (i : N.Num) (hi : N.lt i k) : ¬ strCarry N (shiftLeft N X k) (shiftLeft N Y k) i :=
+    shiftLeft N (N.strAdd X Y) k = N.strAdd (shiftLeft N X k) (shiftLeft N Y k) := by
+  have hc_lt (i : N.Num) (hi : N.lt i k) : ¬ N.strCarry (shiftLeft N X k) (shiftLeft N Y k) i :=
     fun ⟨j, hji, hXj, _, _⟩ => shiftLeft_bit_of_lt N X (N.lt_trans hji hi) hXj
-  have hc_add (j : N.Num) : strCarry N (shiftLeft N X k) (shiftLeft N Y k) (N.add j k) ↔
-      strCarry N X Y j := by
+  have hc_add (j : N.Num) : N.strCarry (shiftLeft N X k) (shiftLeft N Y k) (N.add j k) ↔
+      N.strCarry X Y j := by
     constructor
     · rintro ⟨r, hr, hXr, hYr, hprop⟩
       obtain ⟨r', hr', hXr'⟩ := (shiftLeft_bit N X k r).mp hXr
@@ -917,17 +334,17 @@ theorem shiftLeft_strAdd (X Y : N.Str) (k : N.Num) :
   refine N.str_ext fun i => ?_
   rcases N.b10 k i with hki | hik
   · obtain ⟨j, rfl⟩ := N.exists_add_eq_of_le hki
-    rw [shiftLeft_bit_add, strAdd_bit, strAdd_bit, shiftLeft_bit_add, shiftLeft_bit_add, hc_add]
+    rw [shiftLeft_bit_add, N.strAdd_bit, N.strAdd_bit, shiftLeft_bit_add, shiftLeft_bit_add, hc_add]
   · by_cases heq : i = k
     · subst heq
-      have hL := shiftLeft_bit_add N (strAdd N X Y) i N.zero
+      have hL := shiftLeft_bit_add N (N.strAdd X Y) i N.zero
       have hX := shiftLeft_bit_add N X i N.zero
       have hY := shiftLeft_bit_add N Y i N.zero
       have hC := hc_add N.zero
       rw [N.zero_add] at hL hX hY hC
-      rw [hL, strAdd_bit, strAdd_bit, hX, hY, hC]
+      rw [hL, N.strAdd_bit, N.strAdd_bit, hX, hY, hC]
     · have hlt : N.lt i k := ⟨hik, heq⟩
-      rw [strAdd_bit]
+      rw [N.strAdd_bit]
       simp [shiftLeft_bit_of_lt N _ hlt, hc_lt i hlt]
 
 end FlatArithV0
@@ -941,22 +358,6 @@ section FlatArithV1
     ∀ {s : Sort2}, ScopedVar [.str, .num] s → ScopedVar Γ s
   | .str, .here => vS
   | .num, .there .here => vN
-
-/-- Variable renaming embedding context `[.str, .str]` into `Γ`. -/
-@[expose] def renStrStr {Γ : List Sort2} (v1 v2 : ScopedVar Γ .str) :
-    ∀ {s : Sort2}, ScopedVar [.str, .str] s → ScopedVar Γ s
-  | .str, .here => v1
-  | .str, .there .here => v2
-
-/-- Realization of renamed `ViModel.strLe2`. -/
-theorem realize_strLe2_ren {r : ℕ} (N : ViModel.{u} r) {Γ : List Sort2}
-    (v1 v2 : ScopedVar Γ .str) (ρ : Env N.Num N.Str Γ) :
-    (ViModel.strLe2.ren (renStrStr v1 v2)).Realize N.toL2Interp ρ ↔
-      N.strLe (ρ v1) (ρ v2) := by
-  rw [BoundedFormula2.realize_ren,
-    BoundedFormula2.envPull_eq _ (ScopedEnv.cons (ρ v1) (ScopedEnv.cons (ρ v2) ScopedEnv.empty))
-      (fun {s} v => match s, v with | .str, .here => rfl | .str, .there .here => rfl)]
-  exact N.realize_strLe2 (ρ v1) (ρ v2)
 
 /-- Zero-initialized `(n + 1) × W` bit-table specification with row recurrence `Step T W k j`. -/
 @[expose] def IsZeroInitBitTable {r : ℕ} (N : ViModel.{u} r)
@@ -1106,8 +507,8 @@ theorem exists_zeroInit_bitTable {r : ℕ} (N : ViModel.{u} (r + 1)) {Δ : List 
     exact exists_congr fun _ => ⟨fun ⟨_, h⟩ => h, fun h => ⟨h.1, h⟩⟩
   exact (hφ n).mp (N.sigmaIB_ind φ
     ((BoundedFormula2.hasRank_bExStr_succ _).mpr (htab0.toSigmaB (r + 1))) (ScopedEnv.cons W ρ)
-    ((hφ N.zero).mpr ⟨emptyStr N, by simp [emptyStr_len],
-      fun j _ => emptyStr_bit N j, fun k hk => absurd hk (N.not_lt_zero k)⟩)
+    ((hφ N.zero).mpr ⟨N.emptyStr, by simp [N.emptyStr_len],
+      fun j _ => N.emptyStr_bit j, fun k hk => absurd hk (N.not_lt_zero k)⟩)
     (fun m ih => (hφ (N.add m N.one)).mpr (by
       obtain ⟨T, hT⟩ := (hφ m).mp ih
       exact exists_zeroInit_bitTable_step N stepF hstepF ρ Step hreal hcongr hT)) n)
@@ -1158,7 +559,7 @@ private lemma realize_isSuccTableF {Γ : List Sort2} (vT : ScopedVar Γ .str) (v
       isSuccTableAt N (ρ vT) (vW.eval2 N.toL2Interp ρ) (vn.eval2 N.toL2Interp ρ) := by
   simp only [isSuccTableF, isSuccTableAt, IsZeroInitBitTable, succStep, BoundedFormula2.Realize,
     BoundedFormula2.realize_iff, L2NumTerm.eval2, env_cons_num_here, env_cons_num_there,
-    eval2_ren_num1]
+    L2NumTerm.eval2_ren_num1]
 
 private lemma succTable_row_bound {T : N.Str} {W n : N.Num} (hT : isSuccTableAt N T W n)
     (hW : N.lt n W) :
@@ -1275,7 +676,8 @@ private lemma exists_isNumToStr (n : N.Num) : ∃ X : N.Str, IsNumToStr N n X :=
   obtain ⟨T, hT⟩ := exists_zeroInit_bitTable N succStepF (by trivial) ScopedEnv.empty (succStep N)
     (fun T W k j => by
       simp only [succStepF, succStep, BoundedFormula2.Realize, BoundedFormula2.realize_iff,
-        L2NumTerm.eval2, env_cons_num_here, env_cons_num_there, env_cons_str_here, eval2_ren_num1])
+        L2NumTerm.eval2, env_cons_num_here, env_cons_num_there, env_cons_str_here,
+        L2NumTerm.eval2_ren_num1])
     (fun T T' W m k j hkm hj hlow => iff_congr (hlow k hkm j hj).symm
       (not_congr (forall_congr' fun t =>
         imp_congr_right fun htj => (hlow k hkm t (N.lt_trans htj hj)).symm)))
@@ -1294,7 +696,7 @@ private lemma isNumToStr_unique {n : N.Num} {X₁ X₂ : N.Str}
     (h1 : IsNumToStr N n X₁) (h2 : IsNumToStr N n X₂) : X₁ = X₂ := by
   obtain ⟨hX₁, T₁, hT₁, hb₁⟩ := h1
   obtain ⟨hX₂, T₂, hT₂, hb₂⟩ := h2
-  refine str_eq_of_len_le_of_bit_iff N hX₁ hX₂ fun j hj => ?_
+  refine N.str_eq_of_len_le_of_bit_iff hX₁ hX₂ fun j hj => ?_
   rw [hb₁ j hj, hb₂ j hj]
   exact succTable_unique N hT₁ hT₂ (N.le_refl n) (N.le_refl n)
     (N.lt_succ_self n) (N.lt_succ_self n) n (N.le_refl n) j hj
@@ -1316,13 +718,13 @@ theorem isNumToStr_iff (n : N.Num) (X : N.Str) : IsNumToStr N n X ↔ X = numToS
 theorem numToStr_len_le (n : N.Num) : N.le (N.len (numToStr N n)) n :=
   (isNumToStr_numToStr N n).1
 
-/-- `numToStr N 0 = emptyStr N`. -/
+/-- `numToStr N 0 = N.emptyStr`. -/
 @[simp, scoped grind =]
-theorem numToStr_zero : numToStr N N.zero = emptyStr N :=
-  (eq_emptyStr_iff N).mpr (N.eq_zero_of_le_zero (numToStr_len_le N N.zero))
+theorem numToStr_zero : numToStr N N.zero = N.emptyStr :=
+  N.eq_emptyStr_iff.mpr (N.eq_zero_of_le_zero (numToStr_len_le N N.zero))
 
-/-- `numToStr N (n + 1) = strSucc N (numToStr N n)`. -/
-theorem numToStr_succ (n : N.Num) : numToStr N (N.add n N.one) = strSucc N (numToStr N n) := by
+/-- `numToStr N (n + 1) = N.strSucc (numToStr N n)`. -/
+theorem numToStr_succ (n : N.Num) : numToStr N (N.add n N.one) = N.strSucc (numToStr N n) := by
   obtain ⟨hX1, T1, hT1, hb1⟩ := isNumToStr_numToStr N (N.add n N.one)
   obtain ⟨hX0, T0, hT0, hb0⟩ := isNumToStr_numToStr N n
   let W1 := N.add (N.add n N.one) N.one
@@ -1336,7 +738,7 @@ theorem numToStr_succ (n : N.Num) : numToStr N (N.add n N.one) = strSucc N (numT
         hjn (succTable_row_bound N hT1 (N.lt_succ_self _) n (N.b8 n N.one) j
           (N.lt_trans hj (N.lt_succ_self _)) h)
   refine N.str_ext fun j => ?_
-  rw [strSucc_bit_iff]
+  rw [N.strSucc_bit_iff]
   by_cases hj : N.lt j (N.add n N.one)
   · rw [hb1 j hj, hT1.2.2 n (N.lt_succ_self n) j (N.lt_trans hj (N.lt_succ_self _))]
     unfold succStep
@@ -1352,10 +754,10 @@ theorem numToStr_succ (n : N.Num) : numToStr N (N.add n N.one) = strSucc N (numT
         hj ((N.b11 j n).mp hjn))))
     simp [hn1, hn0, hnall]
 
-/-- `numToStr N 1 = oneStr N`. -/
+/-- `numToStr N 1 = N.oneStr`. -/
 @[simp, scoped grind =]
-theorem numToStr_one : numToStr N N.one = oneStr N := by
-  rw [← N.zero_add N.one, numToStr_succ, numToStr_zero, strSucc_empty]
+theorem numToStr_one : numToStr N N.one = N.oneStr := by
+  rw [← N.zero_add N.one, numToStr_succ, numToStr_zero, N.strSucc_empty]
 
 private def numToStrAddF : BoundedFormula2 [.num, .num, .str] :=
   .bExStr (.add (.var (.there .here)) (.var .here))
@@ -1370,9 +772,9 @@ private def numToStrAddF : BoundedFormula2 [.num, .num, .str] :=
             (.add (.add (.var (.there (.there (.there .here))))
               (.var (.there (.there .here)))) .one)))))
 
-/-- `numToStr N (a + b) = strAdd N (numToStr N a) (numToStr N b)`. -/
+/-- `numToStr N (a + b) = N.strAdd (numToStr N a) (numToStr N b)`. -/
 theorem numToStr_add (a b : N.Num) :
-    numToStr N (N.add a b) = strAdd N (numToStr N a) (numToStr N b) := by
+    numToStr N (N.add a b) = N.strAdd (numToStr N a) (numToStr N b) := by
   let A := numToStr N a
   let ρ : Env N.Num N.Str [.num, .str] := ScopedEnv.cons a (ScopedEnv.cons A ScopedEnv.empty)
   have hχ_rank : numToStrAddF.IsSigmaB (r + 1) :=
@@ -1381,23 +783,23 @@ theorem numToStr_add (a b : N.Num) :
         ⟨⟨by trivial, isNumToStrF_isSigmaB.ren _⟩,
           (by trivial : BoundedFormula2.IsSigma0B _).toSigmaB (r + 1)⟩⟩)
   have hreal (k : N.Num) : numToStrAddF.Realize N.toL2Interp (ScopedEnv.cons k ρ) ↔
-      numToStr N (N.add a k) = strAdd N A (numToStr N k) := by
+      numToStr N (N.add a k) = N.strAdd A (numToStr N k) := by
     have hSlen : N.le (N.len (numToStr N (N.add a k))) (N.add (N.add a k) N.one) :=
       N.le_trans (numToStr_len_le N _) (N.b8 _ _)
-    have hAB : N.le (N.len (strAdd N A (numToStr N k))) (N.add (N.add a k) N.one) :=
-      strAdd_len_le_of_le N (N.le_trans (numToStr_len_le N a) (N.b8 a k))
+    have hAB : N.le (N.len (N.strAdd A (numToStr N k))) (N.add (N.add a k) N.one) :=
+      N.strAdd_len_le_of_le (N.le_trans (numToStr_len_le N a) (N.b8 a k))
         (N.le_trans (numToStr_len_le N k) (N.le_add_left a k))
     simp only [numToStrAddF, ρ, BoundedFormula2.Realize, realize_isNumToStrF_ren, L2NumTerm.eval2,
       env_cons_num_here, env_cons_num_there, env_cons_str_here, env_cons_str_there, isNumToStr_iff]
     exact ⟨fun ⟨_, _, _, _, rfl, ⟨_, _, rfl, rfl⟩, hadd⟩ =>
-        (realize_strAddEqF N _ _ _ _ _ hSlen hAB).mp hadd,
+        (N.realize_strAddEqF _ _ _ _ _ hSlen hAB).mp hadd,
       fun heq => ⟨numToStr N (N.add a k), numToStr_len_le N _, numToStr N k, numToStr_len_le N k,
         rfl, ⟨N.add a k, N.lt_succ_self _, rfl, rfl⟩,
-        (realize_strAddEqF N _ _ _ _ _ hSlen hAB).mpr heq⟩⟩
+        (N.realize_strAddEqF _ _ _ _ _ hSlen hAB).mpr heq⟩⟩
   exact (hreal b).mp (N.sigmaIB_ind numToStrAddF hχ_rank ρ
-    ((hreal N.zero).mpr (by rw [N.add_zero, numToStr_zero, strAdd_empty]))
+    ((hreal N.zero).mpr (by rw [N.add_zero, numToStr_zero, N.strAdd_empty]))
     (fun k ih => (hreal (N.add k N.one)).mpr (by
-      rw [N.b4, numToStr_succ, (hreal k).mp ih, numToStr_succ, strAdd_strSucc])) b)
+      rw [N.b4, numToStr_succ, (hreal k).mp ih, numToStr_succ, N.strAdd_strSucc])) b)
 
 /-- `numToStr N` is strictly order-preserving: `numToStr a < numToStr b ↔ a < b`. -/
 theorem numToStr_strLt_iff (a b : N.Num) :
@@ -1406,10 +808,10 @@ theorem numToStr_strLt_iff (a b : N.Num) :
     obtain ⟨d, hd⟩ := N.exists_add_eq_of_le (N.succ_le_of_lt hxy)
     have hsum : y = N.add x (N.add d N.one) := by rw [← hd, N.add_left_comm]
     rw [hsum, numToStr_add, numToStr_succ]
-    refine strLt_strAdd_of_ne_zero N _ fun h0 => ?_
-    have h1 := strLt_strSucc N (numToStr N d)
+    refine N.strLt_strAdd_of_ne_zero _ fun h0 => ?_
+    have h1 := N.strLt_strSucc (numToStr N d)
     rw [h0] at h1
-    exact N.strLe_iff_not_strLt.mp (emptyStr_strLe N _) h1
+    exact N.strLe_iff_not_strLt.mp (N.emptyStr_strLe _) h1
   refine ⟨fun h => N.not_le_iff_lt.mp fun hba => ?_, hfwd a b⟩
   by_cases heq : b = a
   · exact N.strLt_irrefl _ (heq ▸ h)
