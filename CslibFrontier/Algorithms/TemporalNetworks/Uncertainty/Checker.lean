@@ -7,9 +7,12 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import CslibFrontier.Algorithms.TemporalNetworks.Store
-public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 public import Mathlib.Logic.Equiv.Fin.Basic
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 
 /-!

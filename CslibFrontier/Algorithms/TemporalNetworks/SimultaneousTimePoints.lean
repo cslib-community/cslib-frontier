@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.FinCases
 

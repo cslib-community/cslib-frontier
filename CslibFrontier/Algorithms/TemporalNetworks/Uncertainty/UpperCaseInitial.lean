@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.ShortestPaths.InPlace
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseSize
+import Mathlib.Algebra.Order.Group.Abs
+import Mathlib.Tactic.Zify
 
 /-!
 # The first potential of the upper-case checker

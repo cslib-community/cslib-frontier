@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.Closure
-public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Dispatchability
+public import CslibFrontier.Algorithms.TemporalNetworks.VeeWalk
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
 import Mathlib.Data.Fintype.Order
 import Mathlib.Data.Set.Card
 

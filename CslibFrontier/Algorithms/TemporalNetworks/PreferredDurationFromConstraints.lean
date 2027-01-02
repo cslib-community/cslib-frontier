@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.TemporalNetworks.PreferredDurationSchedule
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.Saturation
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Foundations.Algebra.Order.WithTop
 import CslibFrontier.Foundations.Data.List.FilterMap
 import Mathlib.Algebra.BigOperators.Fin

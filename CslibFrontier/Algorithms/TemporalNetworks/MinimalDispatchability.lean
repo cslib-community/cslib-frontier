@@ -12,6 +12,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import Mathlib.Data.Set.Card
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
 

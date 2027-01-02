@@ -7,11 +7,15 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
-import CslibFrontier.Algorithms.ShortestPaths.Walk
-public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
-import Mathlib.Data.Fintype.Pigeonhole
+public import Mathlib.Data.Finset.Lattice.Fold
+public import Mathlib.Data.Fintype.Option
+public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Order.Bounds.Defs
+import CslibFrontier.Algorithms.ShortestPaths.Walk
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+import Mathlib.Data.Fintype.Pigeonhole
 
 /-!
 # Edge generation in a network without semi-reducible negative loops
