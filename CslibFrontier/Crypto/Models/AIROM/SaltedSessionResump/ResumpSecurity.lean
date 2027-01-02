@@ -126,10 +126,8 @@ public theorem airom_resump_zero_advice_le
     ← airomGame_zero_advice_eq_bfromGame (P := 0) (resumpIdealExp q) A
       (fun _ => 0) (fun _ => false)] at h
   unfold resumpRealGame resumpIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans
-    (by simpa using h)
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  simpa using h
 
 /-- **Exponential `AI-ROM` Cross-Session Resumption Key `IND$` Bound.** -/
 public theorem airom_resump_le_exp {S : ℕ}
@@ -146,14 +144,12 @@ public theorem airom_resump_le_exp {S : ℕ}
           (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ)))) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have h := airom_to_bfrom_distinguish_exp_of_le (resumpRealExp q) (resumpIdealExp q)
+  unfold resumpRealGame resumpIdealGame
+  rw [airomGame_congr_decEq _ inferInstance, airomGame_congr_decEq _ inferInstance]
+  exact airom_to_bfrom_distinguish_exp_of_le (resumpRealExp q) (resumpIdealExp q)
     (fun _ hB => isQueryBounded_resumpRealExp hB)
     (fun _ hB => isQueryBounded_resumpIdealExp hB)
     A hA hP hslack (fun O σ => bfrom_resump_le O (A.online σ) (hA.online_bounded σ))
-  unfold resumpRealGame resumpIdealGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
-  · exact airomGame_congr_decEq _ _ _ _
-  · exact airomGame_congr_decEq _ _ _ _
 
 /-- **Linearized `AI-ROM` Cross-Session Resumption Key `IND$` Bound.** -/
 public theorem airom_resump_le {S : ℕ}
@@ -192,13 +188,8 @@ public theorem airom_resump_sqrt_le {S : ℕ}
         (2 : ℝ) ^ (-slack) := by
   let coeff : ℝ := 1 / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
     (q : ℝ) / ((Fintype.card Salt : ℝ) * (2 ^ n : ℝ))
-  have hcoeff_pos : 0 < coeff := add_pos_of_pos_of_nonneg
-    (by
-      have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by
-        exact_mod_cast Fintype.card_pos (α := Salt)
-      have hK_pos : (0 : ℝ) < Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
-      positivity)
-    (by positivity)
+  have hSalt_pos : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  have hK_pos : (0 : ℝ) < Fintype.card K := Nat.cast_pos.mpr Fintype.card_pos
   have h := airom_sqrt_of_exp_le
     (adv := (Game.advantage (resumpRealGame q A) (resumpIdealGame q A) : ℝ))
     (SK := coeff⁻¹)
@@ -207,20 +198,13 @@ public theorem airom_resump_sqrt_le {S : ℕ}
       ((q + 2 * q * (q + 1) * (T + 1) : ℕ) : ℝ) / (2 ^ n : ℝ) +
       ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) +
       ((q * q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ))
-    (slack := slack) (inv_pos.mpr hcoeff_pos) (by positivity) fun P hP => by
+    (slack := slack) (inv_pos.mpr (by positivity)) (by positivity) fun P hP => by
       have hp := airom_resump_le_exp (q := q) (P := P) A hA hP hslack
-      have h1 : (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-          ((q : ℝ) * (P : ℝ)) / ((Fintype.card Salt : ℝ) * (2 ^ n : ℝ)) =
-          (P : ℝ) / coeff⁻¹ := by
-        dsimp [coeff]
-        rw [div_inv_eq_mul]
-        ring
-      have h2 : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) =
+      have harg : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) =
           Real.log 2 * (((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ)) / (P : ℝ) := by ring
-      rw [h1, h2] at hp
-      exact hp.trans_eq (by ring)
-  dsimp only [coeff] at h
-  simpa only [div_inv_eq_mul, one_mul, add_assoc] using h
+      rw [harg] at hp
+      exact hp.trans_eq (by dsimp only [coeff]; rw [div_inv_eq_mul]; ring)
+  simpa only [coeff, div_inv_eq_mul, one_mul, add_assoc] using h
 
 end AIROM
 
@@ -245,24 +229,15 @@ private theorem resump_err_le (q T KCard NCard RCard len lam : ℕ)
         (2 : ℝ) ^ lam := by
   have hch : q.choose 2 ≤ q * q := Nat.choose_two_right q ▸
     (Nat.div_le_self _ _).trans (Nat.mul_le_mul_left _ (Nat.sub_le _ _))
-  have ht1 : (((q + 1) * T : ℕ) : ℝ) / (KCard : ℝ) ≤
-      (((q + 1) * T : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hKn)
-  have ht2 : ((q + 2 * q * (q + 1) * (T + 1) : ℕ) : ℝ) / (2 ^ len : ℝ) ≤
-      ((q + 2 * q * (q + 1) * (T + 1) : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
-      (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn)
-  have ht3 : ((q.choose 2 : ℕ) : ℝ) / (NCard : ℝ) ≤ ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    (div_le_div_of_nonneg_right (by exact_mod_cast hch) (Nat.cast_nonneg _)).trans
-      (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hNn))
-  have ht4 : ((q * q.choose 2 : ℕ) : ℝ) / (RCard : ℝ) ≤
-      ((q * (q * q) : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-    (div_le_div_of_nonneg_right (by exact_mod_cast Nat.mul_le_mul_left q hch)
-      (Nat.cast_nonneg _)).trans
-      (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hRn))
-  exact (add_le_add (add_le_add (add_le_add ht1 ht2) ht3) ht4).trans_eq (by
-    push_cast
-    simp only [add_div])
+  have hdiv {a b c : ℕ} (ha : a ≤ b) (hc : 2 ^ lam ≤ c) :
+      (a : ℝ) / (c : ℝ) ≤ (b : ℝ) / (2 : ℝ) ^ lam :=
+    (div_le_div_of_nonneg_right (by exact_mod_cast ha) (Nat.cast_nonneg _)).trans
+      (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hc))
+  have hsum := add_le_add
+    (add_le_add (add_le_add (hdiv (a := (q + 1) * T) le_rfl hKn)
+      (hdiv (a := q + 2 * q * (q + 1) * (T + 1)) le_rfl (Nat.pow_le_pow_right two_pos hLenn)))
+      (hdiv hch hNn)) (hdiv (Nat.mul_le_mul_left q hch) hRn)
+  simpa only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, add_div] using hsum
 
 /-- **Asymptotic `AI-ROM` Cross-Session Resumption Key `IND$` Security.** Uses
 `PolyLift.negligible_of_airom_poly` with sharp `Filter.Eventually` hypotheses. -/
@@ -285,26 +260,20 @@ public theorem negligible_airom_resump
     (q lam + 2 * q lam * (q lam + 1) * (T lam + 1)) + q lam * q lam + q lam * (q lam * q lam)
   have hpolyErr : PolynomiallyBounded polyErr := by fun_prop
   let ε : ℕ → ℕ → ℝ≥0 := fun _ lam => (polyErr lam : ℝ≥0) / (2 : ℝ≥0) ^ lam
-  have hε : ∀ d, Negligible (ε d) := fun _ => by
-    simp only [ε, polyErr]
-    negligible
   let denom : ℕ → ℝ≥0 := fun lam =>
     (1 / ((Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0)) +
       (q lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (2 ^ len lam : ℝ≥0)))⁻¹
   have hSD : Negligible fun lam => (S lam : ℝ≥0) / denom lam := by
-    have heq : (fun lam => (S lam : ℝ≥0) / denom lam) = fun lam =>
-        (S lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0)) +
-          ((S lam * q lam : ℕ) : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (2 ^ len lam : ℝ≥0)) :=
-      funext fun lam => by
-        dsimp [denom]
-        rw [div_inv_eq_mul, mul_add]
-        push_cast
-        ring
-    rw [heq]
-    exact hSK.add hSaltLen
+    convert hSK.add hSaltLen using 1
+    funext lam
+    dsimp only [denom, Pi.add_apply]
+    rw [div_inv_eq_mul, mul_add]
+    push_cast
+    ring
   refine negligible_of_airom_poly (T_exp := fun lam => (q lam + 1) * (T lam + 3))
     (denom := denom) (ε := ε) (c := 1) (by fun_prop)
-    (fun lam => Nat.mul_pos (Nat.succ_pos _) (by omega)) hSD hε (fun d => ?_) (fun d => ?_)
+    (fun lam => Nat.mul_pos (Nat.succ_pos _) (by omega)) hSD
+    (fun _ => by simp only [ε]; negligible) (fun d => ?_) (fun d => ?_)
   · filter_upwards [hK, hN, hRNonce, hLen, hA] with lam hKn hNn hRn hLenn hAn hS0
     have hstep {s : ℕ} (hs : s = 0)
         (An : ResumpAdversary (Salt lam) (K lam) (N lam) (RNonce lam) (State lam) (len lam) s)
@@ -312,12 +281,11 @@ public theorem negligible_airom_resump
         (Game.advantage (resumpRealGame (q lam) An) (resumpIdealGame (q lam) An) : ℝ) ≤
           ((1 : ℝ≥0) : ℝ) * (ε d lam : ℝ) := by
       subst hs
-      rw [NNReal.coe_one, one_mul]
       have h0 := airom_resump_zero_advice_le (q := q lam) An hAn'
       have herr := resump_err_le (q lam) (T lam) (Fintype.card (K lam))
         (Fintype.card (N lam)) (Fintype.card (RNonce lam)) (len lam) lam hKn hNn hRn hLenn
-      simp only [ε, polyErr, NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
-      push_cast at h0 herr ⊢
+      simp only [ε, polyErr, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_natCast,
+        NNReal.coe_pow, NNReal.coe_ofNat]
       linarith
     exact hstep hS0 (A lam) hAn
   · filter_upwards [hK, hN, hRNonce, hLen, hA] with lam hKn hNn hRn hLenn hAn _
@@ -331,7 +299,7 @@ public theorem negligible_airom_resump
     have hden : (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
         ((q lam : ℝ) * (P : ℝ)) / ((Fintype.card (Salt lam) : ℝ) * (2 ^ len lam : ℝ)) =
         (P : ℝ) / (denom lam : ℝ) := by
-      dsimp [denom]
+      dsimp only [denom]
       push_cast [div_inv_eq_mul]
       ring
     dsimp only [P] at hb hden ⊢
