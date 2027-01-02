@@ -7,10 +7,11 @@ Authors: Abdulrahman Diaa, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.IntegerProgramming.UnimodularSlice
 public import CslibFrontier.Algorithms.LatticeReduction.LLL
 public import CslibFrontier.Algorithms.LatticeReduction.NearestPlane
+public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
 public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
+public import Mathlib.Tactic.Matrix.OfLists
 
 import CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime
 import CslibFrontier.Computability.Circuit.Rational.Runtime.Determinant
@@ -62,8 +63,7 @@ and polytime), and `banaszczyk_ellipsoid_flatness` atop `minimum_mul_coveringRad
   `0ef58710332415fc6cec5f6f96f57956cb976a29`, Apache-2.0; refactored by Samuel Schlesinger in
   `866c7a39a54c5c32dbddc7ff0e71eaf0afb70314`), rational list sums by Edward Lockhart
   (`CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Rat/Sum.lean`, commit
-  `16a275d9b6dca099ce7a0e928addb0f37d2b719d`, Apache-2.0), `tableToMatrix` by Edward Lockhart and
-  Samuel Schlesinger (`CslibFrontier/Algorithms/IntegerProgramming/UnimodularSlice.lean`),
+  `16a275d9b6dca099ce7a0e928addb0f37d2b719d`, Apache-2.0), `Mathlib.Tactic.Matrix.ofLists`,
   `detRows` (OpenAI, Samuel Schlesinger, Karn Seth), rational multi-tape arithmetic (Christian
   Reitwiessner, Samuel Schlesinger), `RowTable` (OpenAI, Samuel Schlesinger, Karn Seth, Anton
   Kovsharov), `Cslib.ForMathlib.Matrix.gram_mulVec_eq_iff`
@@ -441,23 +441,26 @@ private theorem length_enc_babaiState {B : IntTable} {t : List ℚ} (hval : intT
   obtain ⟨hsq, hwf, _⟩ := (intTableNonsing_iff B).1 hval
   have hBL := length_le_encProd_left IntTable.enc (encList encRat) (B, t)
   have hdL : B.numRows ≤ L := (IntTable.numRows_le_length_enc B).trans hBL
-  have hBeq : B = RowTable.ofMatrix (tableToMatrix B B.numRows B.numRows) :=
+  have hBeq : B = RowTable.ofMatrix (ofLists B.numRows B.numRows B.rows) :=
     RowTable.eq_of_wellFormed_of_entry_eq hwf (RowTable.wellFormed_ofMatrix _) rfl hsq.symm
-      fun r hr c hc => by simp [RowTable.entry_ofMatrix_of_lt _ hr (hsq ▸ hc)]
+      fun r hr c hc => by
+        rw [RowTable.entry_ofMatrix_of_lt _ hr (hsq ▸ hc), ofLists_apply, ofList_apply]
+        rfl
   refine length_encList_le_mul encIntBin ((length_foldl_babaiStep _ _ _ []).trans_le <| by
     simp only [List.length_nil, zero_add, List.length_take, List.length_reverse, List.length_range]
     omega) fun z hz => ?_
   have hmem : ∀ (ks : List ℕ) (acc : List ℤ), z ∈ acc → z ∈ ks.foldl (babaiStep B t) acc :=
     fun ks => ks.recOn (fun _ h => h) fun _ _ ih _ h => ih _ (List.mem_cons_of_mem _ h)
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem (show z ∈ babaiRatTarget (RowTable.ofMatrix
-      (tableToMatrix B B.numRows B.numRows)) t by
+      (ofLists B.numRows B.numRows B.rows)) t by
     rw [← hBeq, babaiRatTarget]
     simp only [hval, ↓reduceIte]
     exact List.take_append_drop s (List.range B.numCols).reverse ▸ List.foldl_append ▸ hmem _ _ hz)
   have hsz := List.getD_eq_getElem _ 0 hj ▸ babaiRatTarget_entry_size_le
-    (B := tableToMatrix B B.numRows B.numRows) (fun i c => Nat.size_le.2
-      ((IntTable.natAbs_entry_lt_two_pow_enc B i.val c.val).trans_le
-        (Nat.pow_le_pow_right (by omega) hBL))) (fun i => (abs_rat_le_natAbs_num _).trans
+    (B := ofLists B.numRows B.numRows B.rows) (fun i c => by
+      simpa only [ofLists_apply, ofList_apply, RowTable.entry] using Nat.size_le.2
+        ((IntTable.natAbs_entry_lt_two_pow_enc B i.val c.val).trans_le
+          (Nat.pow_le_pow_right (by omega) hBL))) (fun i => (abs_rat_le_natAbs_num _).trans
       (by exact_mod_cast (list_getD_rat_bounds
         (length_le_encProd_right IntTable.enc (encList encRat) (B, t))).1)) j
   rw [length_encIntBin]
@@ -587,7 +590,7 @@ theorem lllBabaiBranch_of_zero_rows (origin : List ℚ) {M_inv : RatTable} (h0 :
 private theorem scaleRatTableToInt_eq {d : ℕ} (M : Matrix (Fin d) (Fin d) ℚ) :
     let T := RowTable.ofMatrix M
     let q := tableDenomProd T
-    let B := tableToMatrix (scaleRatTableToInt T q) d d
+    let B := ofLists d d (scaleRatTableToInt T q).rows
     scaleRatTableToInt T q = RowTable.ofMatrix B ∧
       (∀ i j : Fin d, (B i j : ℚ) = (q : ℚ) * M i j) ∧ (B.det : ℚ) = (q : ℚ) ^ d * M.det := by
   intro T q B
@@ -599,8 +602,9 @@ private theorem scaleRatTableToInt_eq {d : ℕ} (M : Matrix (Fin d) (Fin d) ℚ)
         T.rows[i.val][j.val] by rw [RowTable.entry, List.getD_eq_getElem _ _ hi,
           List.getD_eq_getElem _ _ hj]) ▸ den_dvd_rowDenomProd
       (List.mem_flatten.2 ⟨T.rows[i.val], List.getElem_mem hi, List.getElem_mem hj⟩)
-    simpa only [B, tableToMatrix_apply, scaleRatTableToInt, RowTable.numRows_ofMatrix,
-      RowTable.numCols_ofMatrix, RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, T,
+    rw [show B i j = (scaleRatTableToInt T q).entry i.val j.val by simp [B, RowTable.entry]]
+    simpa only [scaleRatTableToInt, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix,
+      RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, T,
       RowTable.entry_ofMatrix_of_lt M i.isLt j.isLt, mul_comm] using
       (show (((T.entry i.val j.val * (q : ℚ)).num : ℤ) : ℚ) = T.entry i.val j.val * (q : ℚ) by
         rw [show T.entry i.val j.val * (q : ℚ) = (((T.entry i.val j.val).num * (k : ℤ) : ℤ) : ℚ) by
@@ -609,7 +613,8 @@ private theorem scaleRatTableToInt_eq {d : ℕ} (M : Matrix (Fin d) (Fin d) ℚ)
   refine ⟨by
     simpa only [scaleRatTableToInt, T, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix] using
       tabulate_eq_ofMatrix _ B fun i j => by
-        simp [B, scaleRatTableToInt, T, RowTable.entry_tabulate_of_lt _ i.isLt j.isLt], hB, by
+        rw [show B i j = (scaleRatTableToInt T q).entry i.val j.val by simp [B, RowTable.entry]]
+        simp [scaleRatTableToInt, T, RowTable.entry_tabulate_of_lt _ i.isLt j.isLt], hB, by
     rw [show (B.det : ℚ) = ((Int.castRingHom ℚ).mapMatrix B).det from (Int.castRingHom ℚ).map_det B,
       show (Int.castRingHom ℚ).mapMatrix B = (q : ℚ) • M from Matrix.ext hB, Matrix.det_smul,
       Fintype.card_fin]⟩
@@ -618,8 +623,8 @@ private theorem ratTableSquareNonsing_ofMatrix {d : ℕ} {M : Matrix (Fin d) (Fi
     ratTableSquareNonsing (RowTable.ofMatrix M) = true ↔ 0 < d ∧ M.det ≠ 0 := by
   have hwf := RowTable.wellFormed_ofMatrix M
   obtain ⟨hscale, _, hBdet⟩ := scaleRatTableToInt_eq M
-  set B := tableToMatrix (scaleRatTableToInt (RowTable.ofMatrix M)
-    (tableDenomProd (RowTable.ofMatrix M))) d d
+  set B := ofLists d d (scaleRatTableToInt (RowTable.ofMatrix M)
+    (tableDenomProd (RowTable.ofMatrix M))).rows
   simp only [ratTableSquareNonsing, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
     decide_eq_true_eq, decide_eq_false_iff_not, RowTable.numRows_ofMatrix,
     RowTable.numCols_ofMatrix, hwf.1, hscale ▸ Cslib.Circuits.Rational.detRows_eq_det_of_rowEntry B
@@ -641,8 +646,8 @@ theorem lllBabaiBranch_dims {d : ℕ} (origin : List ℚ)
   rcases Nat.eq_zero_or_pos d with rfl | hd
   · simp [lllBabaiBranch_of_zero_rows origin (RowTable.numRows_ofMatrix M_inv), lenstraHalfWidth]
   obtain ⟨hscale, _, _⟩ := scaleRatTableToInt_eq M_inv
-  have hBwf := lllIntTableCols_wellFormed_ofMatrix (tableToMatrix
-    (scaleRatTableToInt (RowTable.ofMatrix M_inv) (tableDenomProd (RowTable.ofMatrix M_inv))) d d)
+  have hBwf := lllIntTableCols_wellFormed_ofMatrix (ofLists d d
+    (scaleRatTableToInt (RowTable.ofMatrix M_inv) (tableDenomProd (RowTable.ofMatrix M_inv))).rows)
   simp only [lllBabaiBranch, ratTableSquareNonsing_ofMatrix.2 ⟨hd, hM⟩, ↓reduceIte,
     RowTable.numRows_ofMatrix, ratMulIntTable, ratMatrixInvViaSolve, intToRatTable,
     RowTable.numRows_tabulate, RowTable.numCols_tabulate, List.length_map, List.length_range]
@@ -678,17 +683,20 @@ private theorem unimodular_of_span_cols_eq {d : ℕ} {B B' : Matrix (Fin d) (Fin
 
 private theorem ratMulIntTable_inv_eq {d : ℕ} {A B C : Matrix (Fin d) (Fin d) ℤ}
     (hA : A.det ≠ 0) (hAC : B = A * C) :
-    tableToMatrix (ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix A)))
-      (RowTable.ofMatrix B)) d d = C := Matrix.ext fun i j => by
+    ofLists d d (ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix A)))
+      (RowTable.ofMatrix B)).rows = C := Matrix.ext fun i j => by
   let f := Int.castRingHom ℚ
   have hAQ : (f.mapMatrix A).det ≠ 0 := (f.map_det A) ▸ Int.cast_ne_zero.mpr hA
   have hC_eq : (f.mapMatrix A)⁻¹ * f.mapMatrix B = f.mapMatrix C := by
     rw [hAC, map_mul f.mapMatrix, ← Matrix.mul_assoc,
       Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr hAQ), Matrix.one_mul]
-  simp only [tableToMatrix_apply, ratMulIntTable, ratMatrixInvViaSolve, intToRatTable,
-    RowTable.numRows_tabulate, RowTable.numCols_tabulate, RowTable.numRows_ofMatrix,
-    RowTable.numCols_ofMatrix, RowTable.entry_tabulate_of_lt _ i.isLt j.isLt,
-    ListMatrix.dotProduct_eq, _root_.dotProduct, ofList_apply]
+  rw [ofLists_apply, ofList_apply]
+  change (ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix A)))
+    (RowTable.ofMatrix B)).entry i.val j.val = C i j
+  simp only [ratMulIntTable, ratMatrixInvViaSolve, intToRatTable, RowTable.numRows_tabulate,
+    RowTable.numCols_tabulate, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix,
+    RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, ListMatrix.dotProduct_eq, _root_.dotProduct,
+    ofList_apply]
   exact ((congrArg Rat.num ((Finset.sum_congr rfl fun k _ => congrArg₂ (· * ·)
     (ratMatrixInvViaSolve_entry (f.mapMatrix A) hAQ _ rfl rfl (RowTable.wellFormed_tabulate _ _ _)
       (fun r c => by simp [f, RowTable.entry_tabulate_of_lt _ r.isLt c.isLt]) i k)
@@ -705,9 +713,9 @@ private structure LLLBranchSpec {d : ℕ} (hd : 0 < d) (origin : List ℚ)
   (B'_red : IsReduced (3 / 4) (realCols B'))
   (B'_eq : B' = B_int * U) (B_int_eq' : B_int = B' * Uinv)
   (mul_inv : U * Uinv = 1) (inv_mul : Uinv * U = 1) (abs_det_U : |U.det| = 1)
-  U_tab : tableToMatrix (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodular d d = U
+  U_tab : ofLists d d (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodular.rows = U
   Uinv_tab :
-    tableToMatrix (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodularInv d d = Uinv
+    ofLists d d (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodularInv.rows = Uinv
   t_q_get : ∀ i : Fin d, t_q.getD i.val 0 =
     (q : ℚ) * ((M_inv *ᵥ fun j => origin.getD j.val 0) i + (1 : ℚ) / ((d + 1 : ℕ) : ℚ))
   e_eq : ∀ j : Fin d, e j = (babaiRatTarget (RowTable.ofMatrix B') t_q).getD j.val 0
@@ -725,7 +733,7 @@ private theorem lllBranchCtx_exists {d : ℕ} (hd : 0 < d) (origin : List ℚ)
     ∃ q B_int B' U Uinv t_q e, LLLBranchSpec hd origin M_inv q B_int B' U Uinv t_q e := by
   let q := tableDenomProd (RowTable.ofMatrix M_inv)
   obtain ⟨hscale, hB_eq, hdetQ⟩ := scaleRatTableToInt_eq M_inv
-  let B_int := tableToMatrix (scaleRatTableToInt (RowTable.ofMatrix M_inv) q) d d
+  let B_int := ofLists d d (scaleRatTableToInt (RowTable.ofMatrix M_inv) q).rows
   have hB_det : B_int.det ≠ 0 := fun h0 => mul_ne_zero (pow_ne_zero d
     (Nat.cast_ne_zero.mpr (rowDenomProd_pos _).ne')) hM (hdetQ.symm.trans (by simp [B_int, q, h0]))
   obtain ⟨B', hB'eq, hB'abs, hB'det, hB'span, hB'red, _⟩ :=
@@ -745,7 +753,7 @@ private theorem lllBranchCtx_exists {d : ℕ} (hd : 0 < d) (origin : List ℚ)
     rw [lllBabaiBranch]
     simp only [ratTableSquareNonsing_ofMatrix.2 ⟨hd, hM⟩, ↓reduceIte, RowTable.numRows_ofMatrix]
     rw [hscale, hB'eq]
-  have hU_tab : tableToMatrix (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodular d d =
+  have hU_tab : ofLists d d (lllBabaiBranch origin (RowTable.ofMatrix M_inv)).unimodular.rows =
       U := hres.symm ▸ ratMulIntTable_inv_eq hB_det hB'U
   exact ⟨q, B_int, B', U, Uinv, t_q, e, ⟨rowDenomProd_pos _, rfl, hB_eq, hB_det, hB'det, hB'abs,
     hB'red, hB'U, hBUinv, hUU, hUinvU, hUdet, hU_tab, hres.symm ▸ ratMulIntTable_inv_eq hB'det
@@ -760,16 +768,16 @@ private theorem lllBranchCtx_exists {d : ℕ} (hd : 0 < d) (origin : List ℚ)
         Option.map_some, Option.getD_some, ListMatrix.dotProduct_eq, Matrix.mulVec,
         _root_.dotProduct, ofList_apply]
       exact Finset.sum_congr rfl fun j _ => congrArg (· * _) <| by
-        simpa only [hres, tableToMatrix_apply, RowTable.entry, List.getD_eq_getElem?_getD] using
+        simpa only [hres, ofLists_apply, ofList_apply, List.getD_eq_getElem?_getD] using
           congrFun (congrFun hU_tab i) j, hres ▸ rfl, hres ▸ rfl⟩⟩
 
-/-- **Unimodularity and `sliceSystemEquiv` alignment** of `lllBabaiBranch`: `U * U⁻¹ = 1`,
+/-- **Unimodularity and last-coordinate alignment** of `lllBabaiBranch`: `U * U⁻¹ = 1`,
 `U⁻¹ * U = 1`, `|det U| = 1`, and `(U⁻¹)_{d-1} ᵥ* U = e_{d-1}`. -/
 theorem lllBabaiBranch_unimodular {d : ℕ} (hd : 0 < d) (origin : List ℚ)
     {M_inv : Matrix (Fin d) (Fin d) ℚ} (hM : M_inv.det ≠ 0) :
     let res := lllBabaiBranch origin (RowTable.ofMatrix M_inv)
-    let U := tableToMatrix res.unimodular d d
-    let Uinv := tableToMatrix res.unimodularInv d d
+    let U := ofLists d d res.unimodular.rows
+    let Uinv := ofLists d d res.unimodularInv.rows
     U * Uinv = 1 ∧ Uinv * U = 1 ∧ |U.det| = 1 ∧
       Uinv ⟨d - 1, by omega⟩ ᵥ* U = Pi.single ⟨d - 1, by omega⟩ 1 := by
   obtain ⟨_, _, _, _, _, _, _, D⟩ := lllBranchCtx_exists hd origin hM
@@ -861,10 +869,11 @@ theorem lllBabaiBranch_dichotomy {d : ℕ} (hd : 0 < d) (origin : List ℚ)
     let res := lllBabaiBranch origin (RowTable.ofMatrix M_inv)
     (fun i : Fin d => (res.candidate.getD i.val 0 : ℝ)) ∈ P ∨
       (r * (2 : ℝ) ^ (1 - (d : ℝ) / 2) < ‖gramSchmidt ℝ (fun j : Fin d => WithLp.toLp 2 fun i =>
-          (M_inv.map (Rat.cast : ℚ → ℝ) * (tableToMatrix res.unimodular d d).map (Int.cast : ℤ → ℝ))
+          (M_inv.map (Rat.cast : ℚ → ℝ) *
+            (ofLists d d res.unimodular.rows).map (Int.cast : ℤ → ℝ))
             i j) ⟨d - 1, by omega⟩‖ ∧ ∀ x : Fin d → ℤ, (fun i => (x i : ℝ)) ∈ P →
-          res.kLo ≤ (tableToMatrix res.unimodularInv d d *ᵥ x) ⟨d - 1, by omega⟩ ∧
-          (tableToMatrix res.unimodularInv d d *ᵥ x) ⟨d - 1, by omega⟩ ≤ res.kHi) := by
+          res.kLo ≤ (ofLists d d res.unimodularInv.rows *ᵥ x) ⟨d - 1, by omega⟩ ∧
+          (ofLists d d res.unimodularInv.rows *ᵥ x) ⟨d - 1, by omega⟩ ≤ res.kHi) := by
   refine Classical.or_iff_not_imp_left.2 fun hmem => ?_
   obtain ⟨q, B_int, B', U, Uinv, t_q, e, D⟩ := lllBranchCtx_exists hd origin hM
   set last : Fin d := ⟨d - 1, by omega⟩
@@ -1048,12 +1057,13 @@ theorem lllBabaiBranch_unimodular_size_le {d b : ℕ} (origin : List ℚ)
     have hwf := lllBabaiBranch_wellFormed origin (RowTable.ofMatrix M_inv)
     intro res bound
     have hstep (r c : ℕ) (M : Matrix (Fin d) (Fin d) ℤ) (T : IntTable) (hTwf : T.WellFormed)
-        (hnr : T.numRows = d) (hnc : T.numCols = d) (htab : tableToMatrix T d d = M)
+        (hnr : T.numRows = d) (hnc : T.numCols = d) (htab : ofLists d d T.rows = M)
         (hMsz : ∀ i j : Fin d, (M i j).natAbs.size ≤ bound) :
         (T.entry r c).natAbs.size ≤ bound := by
       by_cases hrc : r < d ∧ c < d
-      · exact (show T.entry r c = M ⟨r, hrc.1⟩ ⟨c, hrc.2⟩ from
-          congrFun (congrFun htab ⟨r, hrc.1⟩) ⟨c, hrc.2⟩) ▸ hMsz ⟨r, hrc.1⟩ ⟨c, hrc.2⟩
+      · exact (show T.entry r c = M ⟨r, hrc.1⟩ ⟨c, hrc.2⟩ by
+          simpa [RowTable.entry] using congrFun (congrFun htab ⟨r, hrc.1⟩) ⟨c, hrc.2⟩) ▸
+          hMsz ⟨r, hrc.1⟩ ⟨c, hrc.2⟩
       · exact hTwf.entry_eq_zero (fun ⟨h1, h2⟩ => hrc ⟨hnr ▸ h1, hnc ▸ h2⟩) ▸ Nat.zero_le _
     have h12 : d * ((d * d + 1) * b) + (d * ((d * d + 1) * b) + d * d + (d + 1) * d.size + 1) +
           (d + 1) * d.size + 1 ≤ bound ∧
@@ -1143,7 +1153,8 @@ theorem lllBabaiBranch_size_le {d b : ℕ} {origin : List ℚ}
         (Int.size_natAbs_sum_le (l := (List.finRange d).map fun j => U ⟨i, hi⟩ j * e j)
           (b := bU + bE) fun z hz => let ⟨j, _, hj⟩ := List.mem_map.mp hz
             hj ▸ (Int.size_natAbs_mul_le _ _).trans (Nat.add_le_add
-              ((congrFun (congrFun D.U_tab ⟨i, hi⟩) j) ▸ hU_all i j.val) (he_sz j))).trans
+              ((by simpa [RowTable.entry] using congrFun (congrFun D.U_tab ⟨i, hi⟩) j) ▸
+                hU_all i j.val) (he_sz j))).trans
           (by simpa using (by omega : bU + bE + d.size ≤ bound))
     else (List.getD_eq_default _ _ (by linarith [(lllBabaiBranch_dims origin hM).2.2.2.2.1])).symm ▸
       Nat.zero_le _,
@@ -1364,8 +1375,8 @@ private example :
     let res := lllBabaiBranch [1 / 2, -1 / 4] (RowTable.ofMatrix M_inv)
     res.unimodular.WellFormed ∧ res.unimodularInv.WellFormed ∧ res.candidate.length = 2 ∧
       res.kHi - res.kLo = 2 * (lenstraHalfWidth 2 : ℤ) ∧
-      tableToMatrix res.unimodular 2 2 * tableToMatrix res.unimodularInv 2 2 = 1 ∧
-      |(tableToMatrix res.unimodular 2 2).det| = 1 := by
+      ofLists 2 2 res.unimodular.rows * ofLists 2 2 res.unimodularInv.rows = 1 ∧
+      |(ofLists 2 2 res.unimodular.rows).det| = 1 := by
   let M_inv : Matrix (Fin 2) (Fin 2) ℚ := ![![10 / 3, 7 / 3], ![1 / 3, 1 / 3]]
   have hdet : M_inv.det ≠ 0 := by
     rw [Matrix.det_fin_two]
