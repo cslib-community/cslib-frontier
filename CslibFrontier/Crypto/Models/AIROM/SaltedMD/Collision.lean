@@ -40,7 +40,7 @@ no redundant `2 ^ n <= |Salt n|` assumption.
   `Cslib.Crypto.AIROM.SaltedMD.saltedMD_collision_of_eval_eq`: extractor correctness and pure
   Merkle-Damgard collision-to-compression-collision reduction.
 * `Cslib.Crypto.AIROM.SaltedMD.bfrom_saltedMDColl_le`: concrete `(P, T)`-`BF-ROM` bound
-  `P / |Salt| + (T + 2 * (L + 1) - 1)^2 / |CV|`.
+  `P / |Salt| + (T + 2 * (L + 1) + 1)^2 / |CV|`.
 * `Cslib.Crypto.AIROM.SaltedMD.airom_saltedMDColl_le`,
   `Cslib.Crypto.AIROM.SaltedMD.airom_saltedMDColl_le_two`,
   `Cslib.Crypto.AIROM.SaltedMD.airom_saltedMDColl_le_of_advice_zero`: `(S, T)`-`AI-ROM` bounds
@@ -279,10 +279,10 @@ private noncomputable def mdCollToRo (iv : CV) (L : ℕ)
       ((CV × MDBlock B L) × (CV × MDBlock B L)) := fun a => do
   let o ← B' a
   let found ← extractMDCollisionM a iv o.msg₁ o.msg₂
-  let d : CV × MDBlock B L := (Classical.arbitrary CV, .len ⟨0, Nat.zero_lt_succ L⟩)
+  let d : CV × MDBlock B L := (iv, .len ⟨0, Nat.zero_lt_succ L⟩)
   return found.getD (d, d)
 
-omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype CV] [Fintype B] in
+omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype CV] [Nonempty CV] [Fintype B] in
 private theorem isQueryBounded_mdCollToRo (iv : CV) {L T : ℕ}
     {B' : Salt → ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) (MDCollOutput B L)}
     (hB : ∀ a, (B' a).IsQueryBounded T) :
@@ -292,7 +292,7 @@ private theorem isQueryBounded_mdCollToRo (iv : CV) {L T : ℕ}
     (isQueryBounded_extractMDCollisionM a iv o.msg₁ o.msg₂).bind fun _ => .pure _ 0).mono
       (by omega)
 
-omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype CV] [Fintype B] in
+omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype CV] [Nonempty CV] [Fintype B] in
 private theorem prob_mdColl_le_collCheck (iv : CV) {L : ℕ}
     (H : OracleDom Salt CV B L → CV) (a : Salt)
     (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) (MDCollOutput B L)) :
@@ -304,7 +304,7 @@ private theorem prob_mdColl_le_collCheck (iv : CV) {L : ℕ}
       Pr[(SaltedCollision.collCheck a (do
         let o ← p
         let found ← extractMDCollisionM a iv o.msg₁ o.msg₂
-        let d : CV × MDBlock B L := (Classical.arbitrary CV, .len ⟨0, Nat.zero_lt_succ L⟩)
+        let d : CV × MDBlock B L := (iv, .len ⟨0, Nat.zero_lt_succ L⟩)
         return found.getD (d, d))).run fun x => pure (H x)] := by
   simp only [SaltedCollision.collCheck, run_bind, run_saltedMDEvalM, run_extractMDCollisionM,
     run_query, run_pure, pure_bind, bind_assoc]
@@ -397,7 +397,7 @@ public theorem airom_saltedMDColl_le_of_advice_zero {S T L : ℕ} (hS : S = 0) (
     (Game.succProbability (saltedMDCollGame iv L A) : ℝ) ≤
       ((T + 2 * (L + 1) + 1 : ℕ) : ℝ) ^ 2 / (Fintype.card CV : ℝ) := by
   subst hS
-  let v₀ : OracleDom Salt CV B L → CV := fun _ => Classical.arbitrary CV
+  let v₀ : OracleDom Salt CV B L → CV := fun _ => iv
   let σ₀ : BitString 0 := fun i => Fin.elim0 i
   have hgame := airomGame_zero_advice_eq_bfromGame (P := 0) (saltedMDCollExp iv L) A v₀ σ₀
   rw [saltedMDCollGame, hgame]

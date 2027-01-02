@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.LazyOracle
+public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.LazyOracle
 
 /-!
 # Coupling Invariant for Secret-IV Salted Merkle-Damgard
@@ -82,7 +82,9 @@ public theorem good_adv_update {a : Salt} {k : CV} {r : RealSt Salt CV B L}
     disjoint := fun cv hcv => by
       rcases q with ⟨qa, qcv, blk⟩
       dsimp only at hfresh
-      unfold updAdv; dsimp only; split_ifs with hqa
+      unfold updAdv
+      dsimp only
+      split_ifs with hqa
       · intro hm
         rcases Finset.mem_insert.mp hm with rfl | hm'
         · exact hfresh.elim (fun h => h hqa) (fun h => h hcv)
@@ -99,11 +101,15 @@ public theorem good_adv_update_tbl {a : Salt} {k : CV} {r : RealSt Salt CV B L}
   { hb with
     tblAgree := fun x hx => by
       by_cases hxq : x = q
-      · subst hxq; simp
+      · subst hxq
+        simp
       · simpa [Function.update_of_ne hxq] using hg.tblAgree x hx
     advAvoid := fun x hx hxa => by
       by_cases hxq : x = q
-      · subst hxq; rcases x with ⟨qa, qcv, blk⟩; dsimp only at hxa; simp [updAdv, hxa]
+      · subst hxq
+        rcases x with ⟨qa, qcv, blk⟩
+        dsimp only at hxa
+        simp [updAdv, hxa]
       · exact hb.advAvoid x (by simpa [Function.update_of_ne hxq] using hx) hxa
     tblData := fun p b cv hp => by
       rcases q with ⟨qa, qcv, blk⟩
@@ -128,7 +134,9 @@ private theorem advTbl_none_of_notMem {a : Salt} {k : CV} {r : RealSt Salt CV B 
   cases ha : s.advTbl (a, (cv', blk)) with
   | none => rfl
   | some _ =>
-    exact absurd (hg.advAvoid _ (by rw [ha]; rfl) rfl) hcv'a
+    exact absurd (hg.advAvoid _ (by
+      rw [ha]
+      rfl) rfl) hcv'a
 
 private theorem good_pref_tblData {a : Salt} {k : CV} {r : RealSt Salt CV B L}
     {s : IdealSt Salt CV B L} (hg : Good a k r s) {p : List B} {b : B} {cv cv' : CV}
@@ -147,7 +155,11 @@ private theorem good_pref_tblData {a : Salt} {k : CV} {r : RealSt Salt CV B L}
     have hpn2 : s.dataTbl ((p ++ [b]) ++ [b₀]) = none := by
       cases h2 : s.dataTbl ((p ++ [b]) ++ [b₀]) with
       | none => rfl
-      | some _ => exact absurd (hg.dataPrefix (p ++ [b]) b₀ (by rw [h2]; rfl)) (by simp [hpn])
+      | some _ =>
+        have h2s : (s.dataTbl ((p ++ [b]) ++ [b₀])).isSome = true := by
+          rw [h2]
+          rfl
+        exact absurd (hg.dataPrefix (p ++ [b]) b₀ h2s) (by simp [hpn])
     have hne2 : (p ++ [b]) ++ [b₀] ≠ p ++ [b] := fun e => by
       simpa using congrArg List.length e
     rw [Function.update_of_ne hne, hg.tblAgree _ (Or.inr hcv's),
@@ -186,6 +198,36 @@ private theorem good_pref_tblOut {a : Salt} {k : CV} {r : RealSt Salt CV B L}
   · rw [Function.update_of_ne (hne c₀),
       hg.tblOut m c₀ (by simpa [Function.update_of_ne he] using h₀)]
 
+omit [DecidableEq Salt] [DecidableEq CV] in
+private theorem good_pref_dataInj {a : Salt} {k : CV} {r : RealSt Salt CV B L}
+    {s : IdealSt Salt CV B L} (hg : Good a k r s) {p : List B} {b : B} {cv' : CV}
+    (hcv's : cv' ∉ s.seen) (p₁ p₂ : List B) (c₀ : CV)
+    (h₁ : Function.update s.dataTbl (p ++ [b]) (some cv') p₁ = some c₀)
+    (h₂ : Function.update s.dataTbl (p ++ [b]) (some cv') p₂ = some c₀) : p₁ = p₂ := by
+  by_cases h1 : p₁ = p ++ [b] <;> by_cases h2 : p₂ = p ++ [b]
+  · exact h1.trans h2.symm
+  · subst h1
+    exact absurd ((Option.some.inj (by simpa using h₁)) ▸
+      hg.dataMem p₂ c₀ (by simpa [Function.update_of_ne h2] using h₂)) hcv's
+  · subst h2
+    exact absurd ((Option.some.inj (by simpa using h₂)) ▸
+      hg.dataMem p₁ c₀ (by simpa [Function.update_of_ne h1] using h₁)) hcv's
+  · exact hg.dataInj p₁ p₂ c₀ (by simpa [Function.update_of_ne h1] using h₁)
+      (by simpa [Function.update_of_ne h2] using h₂)
+
+omit [DecidableEq Salt] [DecidableEq CV] in
+private theorem good_pref_dataPrefix {a : Salt} {k : CV} {r : RealSt Salt CV B L}
+    {s : IdealSt Salt CV B L} (hg : Good a k r s) {p : List B} {b : B} {cv cv' : CV}
+    (hp : s.dataTbl p = some cv) (p₀ : List B) (b₀ : B)
+    (h : (Function.update s.dataTbl (p ++ [b]) (some cv') (p₀ ++ [b₀])).isSome) :
+    (Function.update s.dataTbl (p ++ [b]) (some cv') p₀).isSome := by
+  by_cases he : p₀ ++ [b₀] = p ++ [b]
+  · have hp₀ : p₀ = p := List.append_inj_left' he rfl
+    subst hp₀
+    simp [hp]
+  · have ho := hg.dataPrefix p₀ b₀ (by simpa [Function.update_of_ne he] using h)
+    by_cases hp₀ : p₀ = p ++ [b] <;> simp_all
+
 /-- Preserves `Good` when extending the cached prefix table with a fresh chaining value. -/
 public theorem good_pref_step {a : Salt} {k : CV} {r : RealSt Salt CV B L}
     {s : IdealSt Salt CV B L} (hg : Good a k r s) {p : List B} {b : B} {cv cv' : CV}
@@ -198,56 +240,36 @@ public theorem good_pref_step {a : Salt} {k : CV} {r : RealSt Salt CV B L}
         seen := cv' :: r.seen }
       { s with
         dataTbl := Function.update s.dataTbl (p ++ [b]) (some cv')
-        seen := cv' :: s.seen } := by
-  have hmem' (p₀ : List B) (c₀ : CV)
-      (h : Function.update s.dataTbl (p ++ [b]) (some cv') p₀ = some c₀) :
-      c₀ = cv' ∨ (p₀ ≠ p ++ [b] ∧ s.dataTbl p₀ = some c₀) := by
-    by_cases he : p₀ = p ++ [b]
-    · subst he
-      exact Or.inl (Option.some.inj (by simpa using h)).symm
-    · exact Or.inr ⟨he, by simpa [Function.update_of_ne he] using h⟩
-  refine
-    { rbad := hg.rbad, sbad := hg.sbad, outEq := hg.outEq
-      dataEq := by simp [hg.dataEq], seenEq := by simp [hg.seenEq], advEq := hg.advEq
-      rootEq := by
-        simpa [Function.update_of_ne (by simp : ([] : List B) ≠ p ++ [b])] using hg.rootEq
-      nodup := List.nodup_cons.mpr ⟨hcv's, hg.nodup⟩
-      dataMem := fun p₀ c₀ h => (hmem' p₀ c₀ h).elim (by simp [·])
-        fun ⟨_, hs⟩ => List.mem_cons_of_mem _ (hg.dataMem p₀ c₀ hs)
-      dataInj := fun p₁ p₂ c₀ h₁ h₂ => by
-        by_cases h1 : p₁ = p ++ [b] <;> by_cases h2 : p₂ = p ++ [b]
-        · exact h1.trans h2.symm
-        · subst h1
-          exact absurd ((Option.some.inj (by simpa using h₁)) ▸
-            hg.dataMem p₂ c₀ (by simpa [Function.update_of_ne h2] using h₂)) hcv's
-        · subst h2
-          exact absurd ((Option.some.inj (by simpa using h₂)) ▸
-            hg.dataMem p₁ c₀ (by simpa [Function.update_of_ne h1] using h₁)) hcv's
-        · exact hg.dataInj p₁ p₂ c₀ (by simpa [Function.update_of_ne h1] using h₁)
-            (by simpa [Function.update_of_ne h2] using h₂)
-      dataPrefix := fun p₀ b₀ h => by
-        by_cases he : p₀ ++ [b₀] = p ++ [b]
-        · have hp₀ : p₀ = p := List.append_inj_left' he rfl
-          subst hp₀
-          simp [hp]
-        · have ho := hg.dataPrefix p₀ b₀ (by simpa [Function.update_of_ne he] using h)
-          by_cases hp₀ : p₀ = p ++ [b] <;> simp_all
-      outDom := fun m hm => by
-        have ho := hg.outDom m hm
-        by_cases hm' : m.val = p ++ [b] <;> simp_all
-      tblAgree := fun q hq => by
-        have hne : q ≠ (a, (cv, .data b)) := by
-          rintro rfl
-          exact hq.elim (fun h => h rfl) (fun h => h (List.mem_cons_of_mem _ (hg.dataMem p cv hp)))
-        dsimp only
-        rw [Function.update_of_ne hne]
-        exact hg.tblAgree q (by
-          rcases q with ⟨qa, qcv, blk⟩
-          exact hq.elim Or.inl fun hn => Or.inr fun hm => hn (List.mem_cons_of_mem _ hm))
-      advAvoid := hg.advAvoid
-      disjoint := fun c hc => (List.mem_cons.mp hc).elim (fun h => h ▸ hcv'a) (hg.disjoint c)
-      tblData := good_pref_tblData hg hp hpn hcv's hcv'a
-      tblOut := good_pref_tblOut hg hpn hcv's hcv'a }
+        seen := cv' :: s.seen } :=
+  { rbad := hg.rbad, sbad := hg.sbad, outEq := hg.outEq
+    dataEq := by simp [hg.dataEq], seenEq := by simp [hg.seenEq], advEq := hg.advEq
+    rootEq := by
+      simpa [Function.update_of_ne (by simp : ([] : List B) ≠ p ++ [b])] using hg.rootEq
+    nodup := List.nodup_cons.mpr ⟨hcv's, hg.nodup⟩
+    dataMem := fun p₀ c₀ h => by
+      by_cases he : p₀ = p ++ [b]
+      · subst he
+        exact List.mem_cons.mpr (Or.inl (Option.some.inj (by simpa using h)).symm)
+      · exact List.mem_cons_of_mem _
+          (hg.dataMem p₀ c₀ (by simpa [Function.update_of_ne he] using h))
+    dataInj := good_pref_dataInj hg hcv's
+    dataPrefix := good_pref_dataPrefix hg hp
+    outDom := fun m hm => by
+      have ho := hg.outDom m hm
+      by_cases hm' : m.val = p ++ [b] <;> simp_all
+    tblAgree := fun q hq => by
+      have hne : q ≠ (a, (cv, .data b)) := by
+        rintro rfl
+        exact hq.elim (fun h => h rfl) (fun h => h (List.mem_cons_of_mem _ (hg.dataMem p cv hp)))
+      dsimp only
+      rw [Function.update_of_ne hne]
+      exact hg.tblAgree q (by
+        rcases q with ⟨qa, qcv, blk⟩
+        exact hq.elim Or.inl fun hn => Or.inr fun hm => hn (List.mem_cons_of_mem _ hm))
+    advAvoid := hg.advAvoid
+    disjoint := fun c hc => (List.mem_cons.mp hc).elim (fun h => h ▸ hcv'a) (hg.disjoint c)
+    tblData := good_pref_tblData hg hp hpn hcv's hcv'a
+    tblOut := good_pref_tblOut hg hpn hcv's hcv'a }
 
 /-- Preserves `Good` when recording a length-block finalization output. -/
 public theorem good_out_update {a : Salt} {k : CV} {r : RealSt Salt CV B L}

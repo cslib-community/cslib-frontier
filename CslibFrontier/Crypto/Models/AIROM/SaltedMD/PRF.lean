@@ -10,7 +10,7 @@ module
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Defs
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
-import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Deferred
+import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.Deferred
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.CeilSqrtBalance
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -20,7 +20,7 @@ import Mathlib.Tactic.Ring
 /-!
 # Keyed-PRF Security Bounds for Secret-IV Salted Merkle-Damgard
 
-This module lifts the lazy-table coupling bound from `SaltedMD.Coupling` to unconditional
+This module lifts the lazy-table coupling bound from `SaltedMD.Internal.Deferred` to unconditional
 `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` PRF security bounds for secret-IV salted length-padded
 Merkle-Damgard, together with a balanced square-root bound, a junk-free `S = 0` pure-ROM
 corollary, and a sharp asymptotic `Negligible` lift via `AIROM.PolyLift` (with no redundant
@@ -134,10 +134,12 @@ public theorem airom_saltedMDPRF_le_sqrt {S L q T : ℕ}
     have hprod : aC * bC =
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q * (L + 1) : ℕ) : ℝ) *
           ((q * L + 1 : ℕ) : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card CV : ℝ)) := by
-      dsimp only [aC, bC]; ring
+      dsimp only [aC, bC]
+      ring
     rw [show ((q * L + 1 : ℕ) : ℝ) * (⌈Real.sqrt (bC / aC)⌉₊ : ℝ) /
         ((Fintype.card Salt : ℝ) * (Fintype.card CV : ℝ)) = aC * ⌈Real.sqrt (bC / aC)⌉₊ by
-      dsimp only [aC]; ring] at hb
+      dsimp only [aC]
+      ring] at hb
     rw [← hprod]
     linarith
 
@@ -181,7 +183,8 @@ public theorem negligible_airom_saltedMDPRF
   have hε : ∀ d, Negligible (ε d) := fun _ => by
     have hp : PolynomiallyBounded (fun n => W n * ((q n + 1) * T n) + W n * W n) :=
       (hW.mul ((hq.add (.const 1)).mul hT)).add (hW.mul hW)
-    dsimp only [ε]; negligible
+    dsimp only [ε]
+    negligible
   have hcvTerm : ∀ᶠ n in Filter.atTop,
       (((W n) * ((q n + 1) * T n) + (W n).choose 2 : ℕ) : ℝ) / (Fintype.card (CV n) : ℝ) ≤
         (ε 0 n : ℝ) := by

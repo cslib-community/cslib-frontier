@@ -7,16 +7,18 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.CouplingInv
-public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.LazyOracle
+public import CslibFrontier.Crypto.Models.AIROM.SaltedMD.Internal.CouplingInv
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
 # Until-Bad Coupling for Secret-IV Salted Merkle-Damgard
 
-Internal proof module proving that `realLoop` and `idealLoop` assign identical probabilities
-to every `(output, false)` outcome under the coupling invariant `Good`.
+Internal proof module (not re-exported by `SaltedMD`) proving that `realLoop` and `idealLoop`
+assign identical probabilities to every `(output, false)` outcome under the coupling invariant
+`Good`. Cross-module theorems are stated in terms of `Pr[...]`, without exposing `ProbComp.eval`,
+`PMF`, or `ENNReal`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedMD
@@ -31,19 +33,31 @@ variable {Salt CV B State : Type} {L : ℕ}
   [Fintype CV] [Nonempty CV] [DecidableEq CV]
   [Fintype B] [DecidableEq B]
 
-omit [Fintype Salt] [DecidableEq Salt] [DecidableEq CV] [Fintype B] in
-private theorem eval_bind_uniform_eq_zero {α : Type} (f : CV → ProbComp α) (y : α)
+private theorem eval_bind_eq_zero {β α : Type} (p : ProbComp β) (f : β → ProbComp α) (y : α)
     (h : ∀ v, ProbComp.eval (f v) y = 0) :
-    ProbComp.eval (ProbComp.uniform CV >>= f) y = 0 := by
-  rw [ProbComp.eval_bind, PMF.bind_apply, tsum_fintype]
-  exact Finset.sum_eq_zero fun v _ => by rw [h v, mul_zero]
+    ProbComp.eval (p >>= f) y = 0 := by
+  rw [ProbComp.eval_bind]
+  exact Probability.PMF.bind_apply_eq_zero_of_forall_eq_zero _ fun v _ => h v
 
-omit [Fintype Salt] [DecidableEq Salt] [DecidableEq CV] [Fintype B] in
-private theorem eval_bind_uniform_congr {α : Type} (f g : CV → ProbComp α) (y : α)
+private theorem eval_bind_congr {β α : Type} (p : ProbComp β) (f g : β → ProbComp α) (y : α)
     (h : ∀ v, ProbComp.eval (f v) y = ProbComp.eval (g v) y) :
-    ProbComp.eval (ProbComp.uniform CV >>= f) y = ProbComp.eval (ProbComp.uniform CV >>= g) y := by
+    ProbComp.eval (p >>= f) y = ProbComp.eval (p >>= g) y := by
   rw [ProbComp.eval_bind, ProbComp.eval_bind, PMF.bind_apply, PMF.bind_apply]
   exact tsum_congr fun v => congrArg (_ * ·) (h v)
+
+private theorem prob_bind_decide_eq {α : Type} [DecidableEq α] (p : ProbComp α) (y : α) :
+    Pr[p >>= fun x => pure (decide (x = y))] = (ProbComp.eval p y).toReal := by
+  rw [ProbComp.eval_bind, PMF.bind_apply, tsum_eq_single y]
+  · simp [ProbComp.eval_pure, PMF.pure_apply]
+  · intro x hx
+    simp [ProbComp.eval_pure, PMF.pure_apply, hx]
+
+private theorem eval_eq_of_prob_bind_decide_eq {α : Type} [DecidableEq α]
+    {p q : ProbComp α} {y : α}
+    (h : Pr[p >>= fun x => pure (decide (x = y))] = Pr[q >>= fun x => pure (decide (x = y))]) :
+    ProbComp.eval p y = ProbComp.eval q y := by
+  rw [prob_bind_decide_eq, prob_bind_decide_eq] at h
+  exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h
 
 omit [Fintype Salt] [Fintype B] in
 private theorem runAdvReal_bad_true (a : Salt) {α : Type}
@@ -53,13 +67,15 @@ private theorem runAdvReal_bad_true (a : Salt) {α : Type}
     ∀ r, r.bad = true → ∀ o,
       ProbComp.eval (runAdvReal a p r >>= fun z => cont z.1 z.2) (o, false) = 0 := by
   induction p using OracleComp.induction with
-  | pure x => intro r hr o; simpa [runAdvReal] using hcont x r hr o
+  | pure x =>
+    intro r hr o
+    simpa [runAdvReal] using hcont x r hr o
   | query_bind q kcont ih =>
     intro r hr o
     cases q with
     | inl m =>
-      rw [runAdvReal_query_inl, bind_assoc, eval_bind_unifFin]
-      exact Finset.sum_eq_zero fun i _ => by rw [ih i r hr o, mul_zero]
+      rw [runAdvReal_query_inl, bind_assoc]
+      exact eval_bind_eq_zero _ _ _ fun i => ih i r hr o
     | inr q =>
       rw [runAdvReal_query_inr]
       dsimp only
@@ -67,7 +83,7 @@ private theorem runAdvReal_bad_true (a : Salt) {α : Type}
       | some v => exact ih v _ (by simp [hr]) o
       | none =>
         rw [bind_assoc]
-        exact eval_bind_uniform_eq_zero _ _ fun v => ih v _ (by simp [hr]) o
+        exact eval_bind_eq_zero _ _ _ fun v => ih v _ (by simp [hr]) o
 
 omit [Fintype Salt] [Fintype B] in
 private theorem runAdvIdeal_bad_true (a : Salt) {α : Type}
@@ -77,13 +93,15 @@ private theorem runAdvIdeal_bad_true (a : Salt) {α : Type}
     ∀ s, s.bad = true → ∀ o,
       ProbComp.eval (runAdvIdeal a p s >>= fun z => cont z.1 z.2) (o, false) = 0 := by
   induction p using OracleComp.induction with
-  | pure x => intro s hs o; simpa [runAdvIdeal] using hcont x s hs o
+  | pure x =>
+    intro s hs o
+    simpa [runAdvIdeal] using hcont x s hs o
   | query_bind q kcont ih =>
     intro s hs o
     cases q with
     | inl m =>
-      rw [runAdvIdeal_query_inl, bind_assoc, eval_bind_unifFin]
-      exact Finset.sum_eq_zero fun i _ => by rw [ih i s hs o, mul_zero]
+      rw [runAdvIdeal_query_inl, bind_assoc]
+      exact eval_bind_eq_zero _ _ _ fun i => ih i s hs o
     | inr q =>
       rw [runAdvIdeal_query_inr]
       dsimp only
@@ -91,7 +109,7 @@ private theorem runAdvIdeal_bad_true (a : Salt) {α : Type}
       | some v => exact ih v _ (by simp [hs]) o
       | none =>
         rw [bind_assoc]
-        exact eval_bind_uniform_eq_zero _ _ fun v => ih v _ (by simp [hs]) o
+        exact eval_bind_eq_zero _ _ _ fun v => ih v _ (by simp [hs]) o
 
 omit [Fintype Salt] [Fintype B] in
 private theorem evalPrefReal_bad_true (a : Salt) (p : List B) (cv : CV) :
@@ -101,7 +119,8 @@ private theorem evalPrefReal_bad_true (a : Salt) (p : List B) (cv : CV) :
       ∀ o, ProbComp.eval (evalPrefReal a p cv bs r >>= fun z => cont z.1 z.2) (o, false) = 0
   | [], r, hr, cont, hcont, o => by simpa [evalPrefReal] using hcont cv r hr o
   | b :: bs, r, hr, cont, hcont, o => by
-    unfold evalPrefReal; dsimp only
+    unfold evalPrefReal
+    dsimp only
     cases r.dataTbl (p ++ [b]) with
     | some cv' => exact evalPrefReal_bad_true a (p ++ [b]) cv' bs r hr cont hcont o
     | none =>
@@ -109,7 +128,7 @@ private theorem evalPrefReal_bad_true (a : Salt) (p : List B) (cv : CV) :
       | some cv' => exact evalPrefReal_bad_true a (p ++ [b]) cv' bs _ (by simp [hr]) cont hcont o
       | none =>
         rw [bind_assoc]
-        exact eval_bind_uniform_eq_zero _ _ fun cv' =>
+        exact eval_bind_eq_zero _ _ _ fun cv' =>
           evalPrefReal_bad_true a (p ++ [b]) cv' bs _ (by simp [hr]) cont hcont o
 
 omit [Fintype Salt] [DecidableEq Salt] [Fintype B] in
@@ -120,12 +139,13 @@ private theorem evalPrefIdeal_bad_true (p : List B) (cv : CV) :
       ∀ o, ProbComp.eval (evalPrefIdeal p cv bs s >>= fun z => cont z.1 z.2) (o, false) = 0
   | [], s, hs, cont, hcont, o => by simpa [evalPrefIdeal] using hcont cv s hs o
   | b :: bs, s, hs, cont, hcont, o => by
-    unfold evalPrefIdeal; dsimp only
+    unfold evalPrefIdeal
+    dsimp only
     cases s.dataTbl (p ++ [b]) with
     | some cv' => exact evalPrefIdeal_bad_true (p ++ [b]) cv' bs s hs cont hcont o
     | none =>
       rw [bind_assoc]
-      exact eval_bind_uniform_eq_zero _ _ fun cv' =>
+      exact eval_bind_eq_zero _ _ _ fun cv' =>
         evalPrefIdeal_bad_true (p ++ [b]) cv' bs _ (by simp [hs]) cont hcont o
 
 omit [Fintype Salt] [Fintype B] in
@@ -160,7 +180,7 @@ private theorem msgTailReal_bad_true (a : Salt) (m : MDMsg B L) (cv : CV)
       exact hcont y { r₂ with outTbl := Function.update r₂.outTbl m (some y) } hr₂ o
     | none =>
       rw [bind_assoc]
-      exact eval_bind_uniform_eq_zero _ _ fun y => by
+      exact eval_bind_eq_zero _ _ _ fun y => by
         rw [pure_bind]
         dsimp only
         exact hcont y { r₂ with
@@ -173,7 +193,8 @@ private theorem evalMsgReal_bad_true (a : Salt) (k : CV) (m : MDMsg B L) (r : Re
     (hr : r.bad = true) (cont : CV → RealSt Salt CV B L → ProbComp (Bool × Bool))
     (hcont : ∀ y r', r'.bad = true → ∀ o, ProbComp.eval (cont y r') (o, false) = 0) (o : Bool) :
     ProbComp.eval (evalMsgReal a k m r >>= fun z => cont z.1 z.2) (o, false) = 0 := by
-  unfold evalMsgReal; rw [bind_assoc]
+  unfold evalMsgReal
+  rw [bind_assoc]
   exact evalPrefReal_bad_true a [] k m.val r hr _
     (fun cv r₂ hr₂ o => msgTailReal_bad_true a m cv r₂ hr₂ cont hcont o) o
 
@@ -194,7 +215,7 @@ private theorem msgTailIdeal_bad_true (m : MDMsg B L) (s₂ : IdealSt Salt CV B 
     exact hcont y s₂ hs₂ o
   | none =>
     rw [bind_assoc]
-    exact eval_bind_uniform_eq_zero _ _ fun y => by
+    exact eval_bind_eq_zero _ _ _ fun y => by
       rw [pure_bind]
       dsimp only
       exact hcont y { s₂ with outTbl := Function.update s₂.outTbl m (some y) } hs₂ o
@@ -204,13 +225,13 @@ private theorem evalMsgIdeal_bad_true (k : CV) (m : MDMsg B L) (s : IdealSt Salt
     (hs : s.bad = true) (cont : CV → IdealSt Salt CV B L → ProbComp (Bool × Bool))
     (hcont : ∀ y s', s'.bad = true → ∀ o, ProbComp.eval (cont y s') (o, false) = 0) (o : Bool) :
     ProbComp.eval (evalMsgIdeal k m s >>= fun z => cont z.1 z.2) (o, false) = 0 := by
-  unfold evalMsgIdeal; rw [bind_assoc]
+  unfold evalMsgIdeal
+  rw [bind_assoc]
   exact evalPrefIdeal_bad_true [] k m.val s hs _
     (fun _ s₂ hs₂ o => msgTailIdeal_bad_true m s₂ hs₂ cont hcont o) o
 
 omit [Fintype Salt] [Fintype B] in
-/-- Once `bad = true`, `realLoop` assigns probability `0` to `(o, false)`. -/
-public theorem realLoop_bad_true (a : Salt) (k : CV)
+private theorem eval_realLoop_bad_true (a : Salt) (k : CV)
     (B' : Salt × Option (State × CV) →
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool)) :
     ∀ (rem : ℕ) (st : Option (State × CV)) (r : RealSt Salt CV B L), r.bad = true → ∀ o,
@@ -231,11 +252,19 @@ public theorem realLoop_bad_true (a : Salt) (k : CV)
       | zero => simp [ProbComp.eval_pure, PMF.pure_apply, hr₁]
       | succ rem' =>
         exact evalMsgReal_bad_true a k p.1 r₁ hr₁ _
-          (fun y r₂ hr₂ o => realLoop_bad_true a k B' rem' (some (p.2, y)) r₂ hr₂ o) o
+          (fun y r₂ hr₂ o => eval_realLoop_bad_true a k B' rem' (some (p.2, y)) r₂ hr₂ o) o
 
 omit [Fintype Salt] [Fintype B] in
-/-- Once `bad = true`, `idealLoop` assigns probability `0` to `(o, false)`. -/
-public theorem idealLoop_bad_true (a : Salt) (k : CV)
+/-- Once `bad = true`, `realLoop` assigns probability `0` to `(o, false)`. -/
+public theorem realLoop_bad_true (a : Salt) (k : CV)
+    (B' : Salt × Option (State × CV) →
+      ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool))
+    (rem : ℕ) (st : Option (State × CV)) (r : RealSt Salt CV B L) (hr : r.bad = true) (o : Bool) :
+    Pr[realLoop a k B' rem st r >>= fun x => pure (decide (x = (o, false)))] = 0 := by
+  rw [prob_bind_decide_eq, eval_realLoop_bad_true a k B' rem st r hr o, ENNReal.toReal_zero]
+
+omit [Fintype Salt] [Fintype B] in
+private theorem eval_idealLoop_bad_true (a : Salt) (k : CV)
     (B' : Salt × Option (State × CV) →
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool)) :
     ∀ (rem : ℕ) (st : Option (State × CV)) (s : IdealSt Salt CV B L), s.bad = true → ∀ o,
@@ -256,7 +285,16 @@ public theorem idealLoop_bad_true (a : Salt) (k : CV)
       | zero => simp [ProbComp.eval_pure, PMF.pure_apply, hs₁]
       | succ rem' =>
         exact evalMsgIdeal_bad_true k p.1 s₁ hs₁ _
-          (fun y s₂ hs₂ o => idealLoop_bad_true a k B' rem' (some (p.2, y)) s₂ hs₂ o) o
+          (fun y s₂ hs₂ o => eval_idealLoop_bad_true a k B' rem' (some (p.2, y)) s₂ hs₂ o) o
+
+omit [Fintype Salt] [Fintype B] in
+/-- Once `bad = true`, `idealLoop` assigns probability `0` to `(o, false)`. -/
+public theorem idealLoop_bad_true (a : Salt) (k : CV)
+    (B' : Salt × Option (State × CV) →
+      ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool))
+    (rem : ℕ) (st : Option (State × CV)) (s : IdealSt Salt CV B L) (hs : s.bad = true) (o : Bool) :
+    Pr[idealLoop a k B' rem st s >>= fun x => pure (decide (x = (o, false)))] = 0 := by
+  rw [prob_bind_decide_eq, eval_idealLoop_bad_true a k B' rem st s hs o, ENNReal.toReal_zero]
 
 omit [Fintype Salt] [Fintype B] in
 private theorem runAdv_eq_on_false_hit (a : Salt) {α : Type} (q : OracleDom Salt CV B L)
@@ -296,13 +334,13 @@ private theorem runAdv_eq_on_false_hit (a : Salt) {α : Type} (q : OracleDom Sal
     | some v => exact runAdvReal_bad_true a (kcont v) contR hbadR _ hbr o
     | none =>
       rw [bind_assoc]
-      exact eval_bind_uniform_eq_zero _ _ fun v =>
+      exact eval_bind_eq_zero _ _ _ fun v =>
         runAdvReal_bad_true a (kcont v) contR hbadR _ hbr o
   · cases s.advTbl q with
     | some v => exact runAdvIdeal_bad_true a (kcont v) contS hbadS _ hbs o
     | none =>
       rw [bind_assoc]
-      exact eval_bind_uniform_eq_zero _ _ fun v =>
+      exact eval_bind_eq_zero _ _ _ fun v =>
         runAdvIdeal_bad_true a (kcont v) contS hbadS _ hbs o
 
 omit [Fintype Salt] [Fintype B] in
@@ -318,14 +356,15 @@ private theorem runAdv_eq_on_false (a : Salt) {k : CV} {α : Type}
       ProbComp.eval (runAdvReal a p r >>= fun z => contR z.1 z.2) (o, false) =
         ProbComp.eval (runAdvIdeal a p s >>= fun z => contS z.1 z.2) (o, false) := by
   induction p using OracleComp.induction with
-  | pure x => intro r s hg o; simpa [runAdvReal, runAdvIdeal] using hcont x r s hg o
+  | pure x =>
+    intro r s hg o
+    simpa [runAdvReal, runAdvIdeal] using hcont x r s hg o
   | query_bind q kcont ih =>
     intro r s hg o
     cases q with
     | inl m =>
-      rw [runAdvReal_query_inl, runAdvIdeal_query_inl, bind_assoc, bind_assoc,
-        eval_bind_unifFin, eval_bind_unifFin]
-      exact Finset.sum_congr rfl fun i _ => congrArg (_ * ·) (ih i r s hg o)
+      rw [runAdvReal_query_inl, runAdvIdeal_query_inl, bind_assoc, bind_assoc]
+      exact eval_bind_congr _ _ _ _ fun i => ih i r s hg o
     | inr q =>
       rw [runAdvReal_query_inr, runAdvIdeal_query_inr]
       dsimp only
@@ -341,7 +380,7 @@ private theorem runAdv_eq_on_false (a : Salt) {k : CV} {α : Type}
           simpa [hg.rbad, hg.sbad, hbf, hbfr] using ih v _ _ (good_adv_update hg q hfresh) o
         | none =>
           rw [bind_assoc, bind_assoc]
-          exact eval_bind_uniform_congr _ _ _ fun v => by
+          exact eval_bind_congr _ _ _ _ fun v => by
             simpa [hg.rbad, hg.sbad, hbf, hbfr] using ih v _ _ (good_adv_update_tbl hg q v hfresh) o
 
 omit [Fintype Salt] [Fintype B] in
@@ -370,7 +409,7 @@ private theorem evalPref_eq_on_false (a : Salt) {k : CV}
       exact evalPref_eq_on_false a contR contS hbadR hbadS bs (p ++ [b]) cv' r s hcont' hg hp' o
     | none =>
       rw [hg.tblData p b cv hp, hp', bind_assoc, bind_assoc]
-      refine eval_bind_uniform_congr _ _ _ fun cv' => ?_
+      refine eval_bind_congr _ _ _ _ fun cv' => ?_
       by_cases hb : cv' ∈ s.seen ∨ cv' ∈ s.advCVs
       · exact (evalPrefReal_bad_true a (p ++ [b]) cv' bs _ (by simp [hg.seenEq, hg.advEq, hb])
           contR hbadR o).trans (evalPrefIdeal_bad_true (p ++ [b]) cv' bs _ (by simp [hb])
@@ -401,9 +440,9 @@ private theorem stepLoop_eq_ideal_on_false (a : Salt) (k : CV)
   rw [bind_assoc, bind_assoc]
   refine evalPref_eq_on_false a _ _
     (fun cv r₂ hr₂ o => msgTailReal_bad_true a m cv r₂ hr₂ _
-      (fun y r' hr' o => realLoop_bad_true a k B' rem' (some (st', y)) r' hr' o) o)
+      (fun y r' hr' o => eval_realLoop_bad_true a k B' rem' (some (st', y)) r' hr' o) o)
     (fun _ s₂ hs₂ o => msgTailIdeal_bad_true m s₂ hs₂ _
-      (fun y s' hs' o => idealLoop_bad_true a k B' rem' (some (st', y)) s' hs' o) o)
+      (fun y s' hs' o => eval_idealLoop_bad_true a k B' rem' (some (st', y)) s' hs' o) o)
     m.val [] k r₁ s₁
     (fun cv r₂ s₂ hg₂ hm o => by
       simp only [List.nil_append] at hm
@@ -416,7 +455,7 @@ private theorem stepLoop_eq_ideal_on_false (a : Salt) (k : CV)
         rw [hg₂.tblOut m cv hm, hm']
         dsimp only
         rw [bind_assoc, bind_assoc]
-        exact eval_bind_uniform_congr _ _ _ fun y => by
+        exact eval_bind_congr _ _ _ _ fun y => by
           simpa only [pure_bind, hg₂.outEq] using ih (some (st', y)) _ _ (good_out_update hg₂ hm) o)
     hg₁ hg₁.rootEq o
 
@@ -427,50 +466,47 @@ public theorem realLoop_eq_ideal_on_false (a : Salt) (k : CV)
       ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) ((MDMsg B L × State) ⊕ Bool)) :
     ∀ (rem : ℕ) (st : Option (State × CV)) (r : RealSt Salt CV B L) (s : IdealSt Salt CV B L),
       Good a k r s → ∀ o,
-      ProbComp.eval (realLoop a k B' rem st r) (o, false) =
-        ProbComp.eval (idealLoop a k B' rem st s) (o, false)
+      Pr[realLoop a k B' rem st r >>= fun x => pure (decide (x = (o, false)))] =
+        Pr[idealLoop a k B' rem st s >>= fun x => pure (decide (x = (o, false)))]
   | rem, st, r, s, hg, o => by
+    rw [prob_bind_decide_eq, prob_bind_decide_eq]
+    refine congrArg ENNReal.toReal ?_
     rw [realLoop_eq, idealLoop_eq]
-    let cR (resp : (MDMsg B L × State) ⊕ Bool) (r₁ : RealSt Salt CV B L) :
-        ProbComp (Bool × Bool) := match resp, rem with
-      | Sum.inr b, _ => pure (b, r₁.bad)
-      | Sum.inl _, 0 => pure (false, r₁.bad)
-      | Sum.inl (m, st'), rem' + 1 =>
-        evalMsgReal a k m r₁ >>= fun w => realLoop a k B' rem' (some (st', w.1)) w.2
-    let cS (resp : (MDMsg B L × State) ⊕ Bool) (s₁ : IdealSt Salt CV B L) :
-        ProbComp (Bool × Bool) := match resp, rem with
-      | Sum.inr b, _ => pure (b, s₁.bad)
-      | Sum.inl _, 0 => pure (false, s₁.bad)
-      | Sum.inl (m, st'), rem' + 1 =>
-        evalMsgIdeal k m s₁ >>= fun w => idealLoop a k B' rem' (some (st', w.1)) w.2
-    refine runAdv_eq_on_false a (B' (a, st)) cR cS ?_ ?_ ?_ r s hg o
-    · intro resp r₁ hr₁ o
-      cases resp with
-      | inr _ => simp [cR, ProbComp.eval_pure, PMF.pure_apply, hr₁]
-      | inl p =>
-        cases rem with
-        | zero => simp [cR, ProbComp.eval_pure, PMF.pure_apply, hr₁]
+    refine runAdv_eq_on_false a (B' (a, st))
+      (fun resp r₁ => match resp, rem with
+        | Sum.inr b, _ => pure (b, r₁.bad)
+        | Sum.inl _, 0 => pure (false, r₁.bad)
+        | Sum.inl (m, st'), rem' + 1 =>
+          evalMsgReal a k m r₁ >>= fun w => realLoop a k B' rem' (some (st', w.1)) w.2)
+      (fun resp s₁ => match resp, rem with
+        | Sum.inr b, _ => pure (b, s₁.bad)
+        | Sum.inl _, 0 => pure (false, s₁.bad)
+        | Sum.inl (m, st'), rem' + 1 =>
+          evalMsgIdeal k m s₁ >>= fun w => idealLoop a k B' rem' (some (st', w.1)) w.2)
+      ?_ ?_ ?_ r s hg o
+    · rintro (⟨m, st'⟩ | b) r₁ hr₁ o
+      · cases rem with
+        | zero => simp [ProbComp.eval_pure, PMF.pure_apply, hr₁]
         | succ rem' =>
-          exact evalMsgReal_bad_true a k p.1 r₁ hr₁ _
-            (fun y r₂ hr₂ o => realLoop_bad_true a k B' rem' (some (p.2, y)) r₂ hr₂ o) o
-    · intro resp s₁ hs₁ o
-      cases resp with
-      | inr _ => simp [cS, ProbComp.eval_pure, PMF.pure_apply, hs₁]
-      | inl p =>
-        cases rem with
-        | zero => simp [cS, ProbComp.eval_pure, PMF.pure_apply, hs₁]
+          exact evalMsgReal_bad_true a k m r₁ hr₁ _
+            (fun y r₂ hr₂ o => eval_realLoop_bad_true a k B' rem' (some (st', y)) r₂ hr₂ o) o
+      · simp [ProbComp.eval_pure, PMF.pure_apply, hr₁]
+    · rintro (⟨m, st'⟩ | b) s₁ hs₁ o
+      · cases rem with
+        | zero => simp [ProbComp.eval_pure, PMF.pure_apply, hs₁]
         | succ rem' =>
-          exact evalMsgIdeal_bad_true k p.1 s₁ hs₁ _
-            (fun y s₂ hs₂ o => idealLoop_bad_true a k B' rem' (some (p.2, y)) s₂ hs₂ o) o
-    · intro resp r₁ s₁ hg₁ o
-      cases resp with
-      | inr _ => simp [cR, cS, hg₁.rbad, hg₁.sbad]
-      | inl p =>
-        cases rem with
-        | zero => simp [cR, cS, hg₁.rbad, hg₁.sbad]
+          exact evalMsgIdeal_bad_true k m s₁ hs₁ _
+            (fun y s₂ hs₂ o => eval_idealLoop_bad_true a k B' rem' (some (st', y)) s₂ hs₂ o) o
+      · simp [ProbComp.eval_pure, PMF.pure_apply, hs₁]
+    · rintro (⟨m, st'⟩ | b) r₁ s₁ hg₁ o
+      · cases rem with
+        | zero => simp [hg₁.rbad, hg₁.sbad]
         | succ rem' =>
-          exact stepLoop_eq_ideal_on_false a k B' rem' p.1 p.2 r₁ s₁ hg₁
-            (realLoop_eq_ideal_on_false a k B' rem') o
+          exact stepLoop_eq_ideal_on_false a k B' rem' m st' r₁ s₁ hg₁
+            (fun st r s hg o =>
+              eval_eq_of_prob_bind_decide_eq (realLoop_eq_ideal_on_false a k B' rem' st r s hg o))
+            o
+      · simp [hg₁.rbad, hg₁.sbad]
 
 end Coupling
 

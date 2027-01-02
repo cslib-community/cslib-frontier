@@ -27,7 +27,7 @@ import Mathlib.Tactic.Positivity
 
 This module constructs zero-RO-query preprocessing adversaries breaking unsalted (`Salt = Unit`)
 salted Merkle-Damgard in collision resistance (exact probability `1`), secret-IV keyed PRF
-(`>= 1 - (1 - 1 / |CV|) ^ |CV| - 1 / |CV|`), and prefix-free EUF-CMA
+(`>= 1 - (1 - 1 / |CV|) ^ |CV| - 1 / |CV|`), and EUF-CMA
 (`>= 1 - (1 - 1 / |CV|) ^ |CV|`), proves concrete salted-vs-unsalted separation witnesses
 (`>= 1 / 2` unsalted vs `< 1 / 4` salted), and includes negative witnesses for every game and
 experiment plus closed non-vacuity examples covering `T = 1`, `P = 0`, `L = 0`, and `q = 0`.
@@ -68,7 +68,7 @@ public noncomputable def unsaltedMDCollAdversary [Fintype B]
     pure ⟨p.1, p.2⟩
 
 /-- `unsaltedMDCollAdversary` makes zero online oracle queries. -/
-public theorem isQueryBounded_unsaltedMDCollAdversary [Fintype B]
+@[simp] public theorem isQueryBounded_unsaltedMDCollAdversary [Fintype B]
     {L S : ℕ} (iv : CV) (hS : Fintype.card (MDMsg B L × MDMsg B L) ≤ 2 ^ S) :
     (unsaltedMDCollAdversary iv hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
@@ -134,24 +134,30 @@ public theorem salted_vs_unsalted_md_coll_separation :
     rw [Fintype.card_congr e, Fintype.card_option]
     simp [BitString]
   have hS : Fintype.card (MDMsg (BitString 9) 1 × MDMsg (BitString 9) 1) ≤ 2 ^ 20 := by
-    rw [Fintype.card_prod, hcardMsg]; norm_num
+    rw [Fintype.card_prod, hcardMsg]
+    norm_num
   have hlt : Fintype.card (BitString 9) < Fintype.card (MDMsg (BitString 9) 1) := by
-    rw [hcardMsg]; simp [BitString]
+    rw [hcardMsg]
+    simp [BitString]
   constructor
   · have h1 := succProbability_unsaltedMDColl_eq_one (fun _ => false) hS hlt
-    exact ⟨hS, isQueryBounded_unsaltedMDCollAdversary _ hS, h1, by rw [h1]; norm_num⟩
+    refine ⟨hS, isQueryBounded_unsaltedMDCollAdversary _ hS, h1, ?_⟩
+    rw [h1]
+    norm_num
   · intro A hA
     have h := airom_saltedMDColl_le_two (fun _ => false) A hA (P := 100) (slack := 5)
       (by norm_num) (by norm_num)
     have hSalt : Fintype.card (BitString 14) = 2 ^ 14 := by simp [BitString]
     have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
-    have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by rw [Real.rpow_neg zero_le_two]; norm_num
+    have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
+      rw [Real.rpow_neg zero_le_two]
+      norm_num
     rw [hSalt, hCV, h2pow] at h
     exact lt_of_le_of_lt h (by norm_num)
 
 end UnsaltedCollision
 
-/-! ### Unsalted Keyed-PRF and Prefix-Free MAC Breaks -/
+/-! ### Unsalted Keyed-PRF and MAC Breaks -/
 
 section UnsaltedPRFMAC
 
@@ -160,8 +166,7 @@ variable {CV : Type}
 private def msg0 : MDMsg Unit 1 := ⟨[], by decide⟩
 private def msg1 : MDMsg Unit 1 := ⟨[()], by decide⟩
 
-private theorem msg0_ne_msg1 : msg0 ≠ msg1 := by
-  intro h; have := congrArg (fun m => m.val.length) h; simp [msg0, msg1] at this
+private theorem msg0_ne_msg1 : msg0 ≠ msg1 := by decide
 
 private noncomputable def mdTable [Nonempty CV] (H : OracleDom Unit CV Unit 1 → CV) : CV → CV :=
   open scoped Classical in
@@ -220,7 +225,9 @@ private def mdDomainEquiv : ((CV ⊕ CV) ⊕ CV) ≃ OracleDom Unit CV Unit 1 wh
   right_inv := by
     rintro ⟨⟨⟩, k, blk⟩
     cases blk with
-    | data u => cases u; rfl
+    | data u =>
+      cases u
+      rfl
     | len n => fin_cases n <;> rfl
 
 private theorem expected_md_table_hits_ge
@@ -370,17 +377,21 @@ public theorem salted_vs_unsalted_md_prf_mac_separation :
       show 6 * 2 ^ 6 = 384 by norm_num]
   have hCV : Fintype.card (BitString 6) = 64 := by simp [BitString]
   have hSalt : Fintype.card (BitString 32) = 2 ^ 32 := by simp [BitString]
-  have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(5 : ℝ)) = 1 / 32 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   refine ⟨⟨hS, isQueryBounded_unsaltedMDPrfAdversary hS, ?_,
     isQueryBounded_unsaltedMDMacAdversary hS, ?_⟩, ?_, ?_⟩
   · have hb := advantage_unsaltedMDPrfAdversary_ge hS
     have hpow := one_sub_inv_pow_le_two_fifths
       (by simp [BitString] : 1 ≤ Fintype.card (BitString 6))
-    rw [hCV] at hb hpow; linarith
+    rw [hCV] at hb hpow
+    linarith
   · have hb := succProbability_unsaltedMDMacAdversary_ge hS
     have hpow := one_sub_inv_pow_le_two_fifths
       (by simp [BitString] : 1 ≤ Fintype.card (BitString 6))
-    rw [hCV] at hb hpow; linarith
+    rw [hCV] at hb hpow
+    linarith
   · intro State A hA
     have hb := airom_saltedMDPRF_le (q := 2) A hA (P := 65536) (slack := 5)
       (by norm_num) (by norm_num)
@@ -407,14 +418,17 @@ private example :
   refine ⟨hS, ?_⟩
   rw [unsaltedMDPrf_ideal_eq hS]
   have : Fintype.card (BitString 6) = 64 := by simp [BitString]
-  rw [this]; norm_num
+  rw [this]
+  norm_num
 
 private example :
     (Game.succProbability (bfromGame
       ({ fixed := ∅, card_le := by simp, vals := fun _ => 0 } :
         BitFixingOracle (OracleDom (Fin 1) (Fin 16) Unit 0) (Fin 16) 0)
       (saltedMDCollExp 0 0) fun _ => pure ⟨⟨[], by decide⟩, ⟨[], by decide⟩⟩) : ℝ) ≤ 9 / 16 :=
-  (bfrom_saltedMDColl_le 0 _ _ fun _ => .pure _ 0).trans_eq (by simp; norm_num)
+  (bfrom_saltedMDColl_le 0 _ _ fun _ => .pure _ 0).trans_eq (by
+    simp
+    norm_num)
 
 private example
     (A : AIROMAdversary (OracleDom (BitString 12) (BitString 9) Unit 1) (BitString 9) 4
@@ -424,7 +438,9 @@ private example
     (by norm_num) (by norm_num)
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
   have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   rw [hSalt, hCV, h2pow] at h
   exact lt_of_le_of_lt h (by norm_num)
 
@@ -436,7 +452,9 @@ private example
   have h := airom_saltedMDPRF_le (q := 1) A hA (P := 128) (slack := 4) (by norm_num) (by norm_num)
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
   have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   rw [hSalt, hCV, h2pow] at h
   have hlog : Real.log 2 < 1 := by
     rw [Real.log_lt_iff_lt_exp (by norm_num)]
@@ -453,7 +471,9 @@ private example
   have h := airom_saltedMDMac_le_two (q := 1) A hA (P := 48) (slack := 4) (by norm_num)
   have hSalt : Fintype.card (BitString 12) = 2 ^ 12 := by simp [BitString]
   have hCV : Fintype.card (BitString 9) = 2 ^ 9 := by simp [BitString]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   rw [hSalt, hCV, h2pow] at h
   norm_num [Nat.choose_two_right] at h
   exact lt_of_le_of_lt h (by norm_num)

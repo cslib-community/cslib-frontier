@@ -157,22 +157,26 @@ public theorem negligible_airom_saltedMDMac
       (by exact_mod_cast Nat.add_le_add_right (Nat.add_le_add_left hch _) 1)
       (by positivity)).trans
       (div_le_div_of_nonneg_left (by positivity) (by positivity) (by exact_mod_cast hCVn))
+  have hpCV_eq : (pCV n : ℝ) = 2 * ((W n * ((q n + 2) * T n) + W n * W n + 1 : ℕ) : ℝ) := by
+    simp only [pCV, Nat.cast_mul, Nat.cast_ofNat]
   rw [← NNReal.coe_le_coe]
   simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv, NNReal.coe_pow,
     NNReal.coe_natCast, NNReal.coe_ofNat]
   by_cases hS0 : S n = 0
   · have hb := airom_saltedMDMac_le_of_advice_zero (q := q n) hS0 (A n) (hA n)
     have h2 : ((W n * ((q n + 2) * T n) + W n * W n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n ≤
-        (pCV n : ℝ) / (2 : ℝ) ^ n := by
-      refine div_le_div_of_nonneg_right ?_ (by positivity)
-      simp only [pCV, Nat.cast_mul, Nat.cast_ofNat]
-      linarith [show (0 : ℝ) ≤ ((W n * ((q n + 2) * T n) + W n * W n + 1 : ℕ) : ℝ) by positivity]
+        (pCV n : ℝ) / (2 : ℝ) ^ n :=
+      div_le_div_of_nonneg_right (by
+        linarith [hpCV_eq, Nat.cast_nonneg (α := ℝ) (W n * ((q n + 2) * T n) + W n * W n + 1)])
+        (by positivity)
     linarith [show (0 : ℝ) ≤ (pS n : ℝ) * ((S n : ℝ) /
         ((Fintype.card (Salt n) : ℝ) * (Fintype.card (CV n) : ℝ))) by positivity,
       show (0 : ℝ) ≤ ((2 : ℝ) ^ (n + 1))⁻¹ by positivity]
   · have hS1 : (1 : ℝ) ≤ (S n : ℝ) := by exact_mod_cast Nat.pos_of_ne_zero hS0
     have hb := airom_saltedMDMac_le_two (q := q n) (A n) (hA n) (slack := ((n + 1 : ℕ) : ℝ))
-      (P := (S n + (n + 1)) * Texp n) (by simp only [Texp]; push_cast; rfl)
+      (P := (S n + (n + 1)) * Texp n) (by
+        push_cast [Texp]
+        rfl)
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     have hSTerm : 2 * ((W n : ℝ) * (((S n + (n + 1)) * Texp n : ℕ) : ℝ) /
         ((Fintype.card (Salt n) : ℝ) * (Fintype.card (CV n) : ℝ))) ≤
@@ -182,11 +186,11 @@ public theorem negligible_airom_saltedMDMac
           ((Fintype.card (Salt n) : ℝ) * (Fintype.card (CV n) : ℝ))) =
           2 * ((W n : ℝ) * ((((n : ℝ) + 2) * (S n : ℝ)) * (Texp n : ℝ)) /
             ((Fintype.card (Salt n) : ℝ) * (Fintype.card (CV n) : ℝ))) by
-        simp only [pS, Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat]; ring]
-      push_cast; gcongr
-    have h2 : 2 * (((W n * ((q n + 2) * T n) + W n * W n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n) =
-        (pCV n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [pCV, Nat.cast_mul, Nat.cast_ofNat]; ring
+        push_cast [pS]
+        ring]
+      push_cast
+      gcongr
+    rw [hpCV_eq, mul_div_assoc]
     linarith
 
 end Cslib.Crypto.AIROM.SaltedMD

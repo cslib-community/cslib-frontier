@@ -18,9 +18,12 @@ import Mathlib.Tactic.Ring
 /-!
 # Lazy-Oracle Evaluators for Secret-IV Salted Merkle-Damgard
 
-Internal helper module defining partial-table completion (`completeTbl`), the real, ideal, and
-deferred lazy-oracle evaluators for secret-IV salted length-padded Merkle-Damgard, and exact
-distribution equivalences `eval_realLoop_eq` and `eval_idealLoop_eq`.
+Internal proof module (not re-exported by `SaltedMD`) defining partial-table completion
+(`completeTbl`), `oracleToOpt`, `ProbComp` evaluation and `(Bool x Bool)` difference helpers,
+the real, ideal, and deferred lazy-oracle evaluators for secret-IV salted length-padded
+Merkle-Damgard, and their one-step unfolding lemmas (`realLoop_eq`, `idealLoop_eq`,
+`defLoop_eq`). `completeTbl` is kept locally rather than reusing `SaltedGGM.completeMap` because
+the latter is non-exposed without `oracleToOpt` or `support_of_support_update` lemmas.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedMD
@@ -54,6 +57,8 @@ public theorem completeTbl_support_of_some [Fintype α] (m : α → Option CV) (
     Finset.prod_ne_zero_iff, Finset.mem_univ, forall_const] at hH
   simpa [hm, optDraw, PMF.pure_apply] using hH x
 
+/-- A support table of `completeTbl (Function.update m q (some v))` lies in the support of
+`completeTbl m` and maps `q` to `v`. -/
 public theorem support_of_support_update [Fintype α] [DecidableEq α] (m : α → Option CV)
     {q : α} {v : CV} (hq : m q = none) {H : α → CV}
     (hH : H ∈ (completeTbl (Function.update m q (some v))).support) :
@@ -63,7 +68,8 @@ public theorem support_of_support_update [Fintype α] [DecidableEq α] (m : α �
     Finset.prod_ne_zero_iff, Finset.mem_univ, forall_const] at hH ⊢
   intro x
   by_cases hx : x = q
-  · subst hx; simp [hq, optDraw, PMF.uniformOfFintype_apply]
+  · subst hx
+    simp [hq, optDraw, PMF.uniformOfFintype_apply]
   · simpa [Function.update_of_ne hx] using hH x
 
 /-- Sampling a missing table entry uniformly and completing matches completing directly. -/
@@ -75,8 +81,11 @@ public theorem completeTbl_bind_update_none [Fintype α] [DecidableEq α]
       completeTbl (Function.update m x (some v)) =
         Probability.PMF.pi (Function.update (fun q => optDraw (m q)) x (PMF.pure v)) := by
     unfold completeTbl
-    congr 1; funext q
-    by_cases hq : q = x <;> simp [hq, optDraw]
+    congr 1
+    funext q
+    by_cases hq : q = x
+    · simp [hq, optDraw]
+    · simp [hq, optDraw]
   have h2 := Probability.PMF.bind_pi_function_update
     (fun q => optDraw (m q)) x (PMF.uniformOfFintype CV) PMF.pure
   rw [PMF.bind_pure] at h2
@@ -99,8 +108,11 @@ public theorem completeTbl_bind_update_none [Fintype α] [DecidableEq α]
 public theorem completeTbl_oracleToOpt [Fintype α] [DecidableEq α] {P : ℕ}
     (O : BitFixingOracle α CV P) : completeTbl (oracleToOpt O) = O.toPMF := by
   rw [completeTbl, O.toPMF_eq_pi]
-  congr 1; funext x
-  by_cases hx : x ∈ O.fixed <;> simp [oracleToOpt, hx, optDraw]
+  congr 1
+  funext x
+  by_cases hx : x ∈ O.fixed
+  · simp [oracleToOpt, hx, optDraw]
+  · simp [oracleToOpt, hx, optDraw]
 
 /-- Expand a `ProbComp` uniform query step in `PMF.bind` form. -/
 public theorem eval_bind_unifFin (m : ℕ) (f : Fin (m + 1) → ProbComp β) (x : β) :
@@ -500,7 +512,15 @@ public theorem realLoop_eq (a : Salt) (k : CV)
         | Sum.inl _, 0 => pure (false, z.2.bad)
         | Sum.inl (m, st'), rem' + 1 =>
           evalMsgReal a k m z.2 >>= fun w => realLoop a k B' rem' (some (st', w.1)) w.2 := by
-  cases rem <;> (dsimp only [realLoop]; congr 1; funext ⟨resp, r₁⟩; cases resp <;> rfl)
+  cases rem
+  · dsimp only [realLoop]
+    congr 1
+    funext ⟨resp, r₁⟩
+    cases resp <;> rfl
+  · dsimp only [realLoop]
+    congr 1
+    funext ⟨resp, r₁⟩
+    cases resp <;> rfl
 
 /-- Full coupled ideal PRF loop returning `(output, bad)`. -/
 @[expose] public noncomputable def idealLoop (a : Salt) (k : CV)
@@ -532,7 +552,15 @@ public theorem idealLoop_eq (a : Salt) (k : CV)
         | Sum.inl _, 0 => pure (false, z.2.bad)
         | Sum.inl (m, st'), rem' + 1 =>
           evalMsgIdeal k m z.2 >>= fun w => idealLoop a k B' rem' (some (st', w.1)) w.2 := by
-  cases rem <;> (dsimp only [idealLoop]; congr 1; funext ⟨resp, s₁⟩; cases resp <;> rfl)
+  cases rem
+  · dsimp only [idealLoop]
+    congr 1
+    funext ⟨resp, s₁⟩
+    cases resp <;> rfl
+  · dsimp only [idealLoop]
+    congr 1
+    funext ⟨resp, s₁⟩
+    cases resp <;> rfl
 
 /-- Full deferred ideal loop returning `(dom, advCVs)`. -/
 @[expose] public noncomputable def defLoop (a : Salt)
@@ -561,7 +589,15 @@ public theorem defLoop_eq (a : Salt)
         | Sum.inl _, 0 => pure (d₁.dom, d₁.advCVs)
         | Sum.inl (m, st'), rem' + 1 =>
           evalMsgDef m d₁ >>= fun (y, d₂) => defLoop a B' rem' (some (st', y)) d₂ := by
-  cases rem <;> (dsimp only [defLoop]; congr 1; funext ⟨resp, d₁⟩; cases resp <;> rfl)
+  cases rem
+  · dsimp only [defLoop]
+    congr 1
+    funext ⟨resp, d₁⟩
+    cases resp <;> rfl
+  · dsimp only [defLoop]
+    congr 1
+    funext ⟨resp, d₁⟩
+    cases resp <;> rfl
 
 
 end Evaluators
