@@ -335,6 +335,54 @@ theorem sum_mul_card_monicIrredOfDeg [DecidableEq F] {m : ℕ} (hm : 1 ≤ m) :
     rw [hcongr, Finset.sum_const, smul_eq_mul, mul_comm]
   rw [← hrhs_deg, ← hfac, hlhs_deg]
 
+private theorem mul_card_add_sum_properDivisors [DecidableEq F] {m : ℕ} (hm : 1 ≤ m) :
+    m * (monicIrredOfDeg F m).card +
+      ∑ d ∈ m.properDivisors, d * (monicIrredOfDeg F d).card = Fintype.card F ^ m := by
+  rw [← sum_mul_card_monicIrredOfDeg F hm, ← Nat.insert_self_properDivisors (by omega),
+    Finset.sum_insert Nat.self_notMem_properDivisors]
+
+/-- There are at most `n / 2` proper divisors, each contributing at most `q ^ (n / 2)`. -/
+private theorem sum_properDivisors_le [DecidableEq F] (n : ℕ) :
+    ∑ d ∈ n.properDivisors, d * (monicIrredOfDeg F d).card ≤
+      n / 2 * Fintype.card F ^ (n / 2) := by
+  have hsub : n.properDivisors ⊆ Finset.Icc 1 (n / 2) := by
+    intro d hd
+    refine Finset.mem_Icc.mpr ⟨Nat.pos_of_mem_properDivisors hd, ?_⟩
+    obtain ⟨hdvd, hlt⟩ := Nat.mem_properDivisors.mp hd
+    have := Nat.le_of_dvd (Nat.sub_pos_of_lt hlt) (Nat.dvd_sub hdvd (dvd_refl d))
+    omega
+  have hcard : n.properDivisors.card ≤ n / 2 := by
+    simpa only [Nat.card_Icc, Nat.add_sub_cancel] using Finset.card_le_card hsub
+  refine (Finset.sum_le_card_nsmul _ _ (Fintype.card F ^ (n / 2)) fun d hd => ?_).trans ?_
+  · refine le_trans ?_ (Nat.pow_le_pow_right Fintype.card_pos (Finset.mem_Icc.mp (hsub hd)).2)
+    exact (Nat.le_add_right _ _).trans_eq
+      (mul_card_add_sum_properDivisors F (Nat.pos_of_mem_properDivisors hd))
+  · rw [smul_eq_mul]
+    exact Nat.mul_le_mul_right _ hcard
+
+/-- The number `|I_n|` of monic irreducible polynomials of degree `n` exceeds
+`q ^ n / n - q ^ (n / 2)`, with the exponent `n / 2` rounded down and the denominator cleared.
+This is the lower bound of [Roth2006], Problem 12.10(4), p. 388. -/
+theorem pow_lt_mul_card_monicIrredOfDeg_add [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) :
+    Fintype.card F ^ n <
+      n * (monicIrredOfDeg F n).card + n * Fintype.card F ^ (n / 2) := by
+  have h := sum_properDivisors_le F n
+  have h' : n / 2 * Fintype.card F ^ (n / 2) < n * Fintype.card F ^ (n / 2) :=
+    Nat.mul_lt_mul_of_pos_right (Nat.div_lt_self hn one_lt_two) (pow_pos Fintype.card_pos _)
+  have := mul_card_add_sum_properDivisors F hn
+  omega
+
+/-- The lower bound on the number of monic irreducible polynomials of degree `n` in the form used
+by counting arguments: `K` events of multiplicity at most `k / n` do not exhaust them when
+`k * K ≤ q ^ n - n * q ^ (n / 2)`. -/
+theorem div_mul_lt_card_monicIrredOfDeg [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) {k K : ℕ}
+    (h : k * K + n * Fintype.card F ^ (n / 2) ≤ Fintype.card F ^ n) :
+    k / n * K < (monicIrredOfDeg F n).card := by
+  have hlt := pow_lt_mul_card_monicIrredOfDeg_add F hn
+  refine Nat.lt_of_mul_lt_mul_left (a := n) (lt_of_le_of_lt (b := k * K) ?_ (by omega))
+  rw [← mul_assoc]
+  exact Nat.mul_le_mul_right _ (Nat.mul_div_le _ _)
+
 /-- Uniform constants in the order estimate of [GuruswamiRudraSudan2025, Theorem 5.1.9,
 p. 97]. This also covers degree one and non-prime finite fields. -/
 theorem mul_card_monicIrredOfDeg_bounds [DecidableEq F] {n : ℕ} (hn : 1 ≤ n) :
@@ -342,37 +390,35 @@ theorem mul_card_monicIrredOfDeg_bounds [DecidableEq F] {n : ℕ} (hn : 1 ≤ n)
       Fintype.card F ^ n ≤ 2 * (n * (monicIrredOfDeg F n).card) := by
   set q := Fintype.card F
   have hq : 2 ≤ q := Fintype.one_lt_card
-  have hsum (m : ℕ) (hm : 1 ≤ m) :
-      m * (monicIrredOfDeg F m).card +
-        ∑ d ∈ m.properDivisors, d * (monicIrredOfDeg F d).card = q ^ m := by
-    rw [← sum_mul_card_monicIrredOfDeg F hm, ← Nat.insert_self_properDivisors (by omega),
-      Finset.sum_insert Nat.self_notMem_properDivisors]
-  -- There are at most k = ⌊n/2⌋ proper divisors, each contributing at most q^k.
   let k := n / 2
-  have hsub : n.properDivisors ⊆ Finset.Icc 1 k := by
-    intro d hd
-    refine Finset.mem_Icc.mpr ⟨Nat.pos_of_mem_properDivisors hd, ?_⟩
-    obtain ⟨hdvd, hlt⟩ := Nat.mem_properDivisors.mp hd
-    have := Nat.le_of_dvd (Nat.sub_pos_of_lt hlt) (Nat.dvd_sub hdvd (dvd_refl d))
-    unfold k
-    omega
-  have hcard : n.properDivisors.card ≤ k := by
-    simpa only [Nat.card_Icc, Nat.add_sub_cancel] using Finset.card_le_card hsub
   have hk := (Nat.mul_le_pow (a := 2) (by decide) k).trans (Nat.pow_le_pow_left hq k)
   have hrest : 2 * (∑ d ∈ n.properDivisors, d * (monicIrredOfDeg F d).card) ≤ q ^ n := by
     calc
-      _ ≤ 2 * (n.properDivisors.card • q ^ k) := by
-        refine Nat.mul_le_mul_left _ (Finset.sum_le_card_nsmul _ _ _ fun d hd => ?_)
-        refine le_trans ?_ (Nat.pow_le_pow_right (by omega : 0 < q) (Finset.mem_Icc.mp (hsub hd)).2)
-        exact (Nat.le_add_right _ _).trans_eq (hsum d (Nat.pos_of_mem_properDivisors hd))
+      _ ≤ 2 * (k * q ^ k) := Nat.mul_le_mul_left _ (sum_properDivisors_le F n)
       _ ≤ q ^ k * q ^ k := by
-        rw [smul_eq_mul, ← mul_assoc]
-        exact Nat.mul_le_mul_right _ ((Nat.mul_le_mul_left 2 hcard).trans hk)
+        rw [← mul_assoc]
+        exact Nat.mul_le_mul_right _ hk
       _ ≤ q ^ n := by
         rw [← pow_add]
         exact Nat.pow_le_pow_right (by omega) (by unfold k; omega)
-  have := hsum n hn
+  have h : _ = q ^ n := mul_card_add_sum_properDivisors F hn
   omega
+
+/-- A nonzero polynomial `p` has at most `deg p / n` monic irreducible divisors of degree `n`:
+they are pairwise coprime, so their product divides `p`. -/
+theorem card_filter_monicIrredOfDeg_dvd_mul_le [DecidableEq F] {p : Polynomial F} (hp : p ≠ 0)
+    (n : ℕ) [DecidablePred fun f : Polynomial F => f ∣ p] :
+    ((monicIrredOfDeg F n).filter (· ∣ p)).card * n ≤ p.natDegree := by
+  have hmem {f : Polynomial F} (hf : f ∈ (monicIrredOfDeg F n).filter (· ∣ p)) :=
+    (mem_monicIrredOfDeg_iff F n f).mp (Finset.mem_filter.mp hf).1
+  have hdvd : ∏ f ∈ (monicIrredOfDeg F n).filter (· ∣ p), f ∣ p :=
+    Finset.prod_dvd_of_coprime
+      (fun f hf g hg hne => isCoprime_of_monic_irreducible_ne (hmem hf).1 (hmem hf).2.2
+        (hmem hg).1 (hmem hg).2.2 hne)
+      fun f hf => (Finset.mem_filter.mp hf).2
+  refine le_trans (le_of_eq ?_) (Polynomial.natDegree_le_of_dvd hdvd hp)
+  rw [Polynomial.natDegree_prod_of_monic _ _ fun f hf => (hmem hf).1,
+    Finset.sum_congr rfl fun f hf => (hmem hf).2.1, Finset.sum_const, smul_eq_mul]
 
 /-- Gauss–Dedekind Möbius formula for the number of monic irreducible polynomials of degree `n`
 over a finite field `F` (using Mathlib's `ArithmeticFunction.moebius`), together with positivity

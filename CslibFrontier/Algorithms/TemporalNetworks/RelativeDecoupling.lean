@@ -297,26 +297,6 @@ theorem exists_isRelativeDecoupling_iff (hz : z ∉ W) :
 
 variable [DecidableEq V]
 
-omit [DecidableEq V] in
-/-- Distances stay closed when paths through a new arc from `u` to `v` are taken into account. -/
-private theorem triangle_min_through {d : V → V → WithTop G} (tri : ∀ i j k, d i j ≤ d i k + d k j)
-    {u v : V} {c : WithTop G} (hc : 0 ≤ c + d v u) (i j k : V) :
-    min (d i j) (d i u + c + d v j) ≤
-      min (d i k) (d i u + c + d v k) + min (d k j) (d k u + c + d v j) := by
-  rcases min_choice (d i k) (d i u + c + d v k) with e₁ | e₁ <;>
-    rcases min_choice (d k j) (d k u + c + d v j) with e₂ | e₂ <;> rw [e₁, e₂]
-  · exact (min_le_left _ _).trans (tri i j k)
-  · refine (min_le_right _ _).trans ?_
-    rw [← add_assoc, ← add_assoc]
-    exact add_le_add_left (add_le_add_left (tri i u k) _) _
-  · refine (min_le_right _ _).trans ?_
-    rw [add_assoc (d i u + c)]
-    exact add_le_add_right (tri v j k) _
-  · refine (min_le_right _ _).trans ?_
-    calc d i u + c + d v j ≤ d i u + c + d v j + (c + d v u) := le_add_of_nonneg_right hc
-      _ ≤ d i u + c + d v j + (c + (d v k + d k u)) := by gcongr; exact tri v u k
-      _ = _ := by ac_rfl
-
 /-- Times outside `W` that meet the old distances, and those through the new constraint, extend to a
 schedule of the network with that constraint. -/
 private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks = .inr D') {u v : V}
@@ -326,18 +306,14 @@ private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks 
       s i + (zeroDiag D' i u + δ + zeroDiag D' v j)) :
     ∃ t, (distanceGraph (tightenArc D u v δ)).IsFeasiblePotential (fun _ => True) t ∧
       Set.EqOn t s Wᶜ := by
-  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD
-  have hM := close_eq_inr_self (triangle_min_through hd.tri hδ) ks
+  have hd := (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD).tightenArc hδ
+  have hM := close_eq_inr_self hd.tri ks
   obtain ⟨t, ht, hts⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr hks hM (S := Wᶜ) (t := s)
     fun i hi j hj hij => by
       rw [← min_add_add_left, zeroDiag_of_ne _ hij]
       exact le_min (h₁ i hi j hj hij) (h₂ i hi j hj hij)
   refine ⟨t, isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
-    (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right ?_ _), hts⟩
-  exact (le_tightenArc_iff (M := fun i j => min (zeroDiag D' i j)
-    (zeroDiag D' i u + δ + zeroDiag D' v j))).mpr
-    ⟨fun i j => (min_le_left _ _).trans (hd.le i j),
-      (min_le_right _ _).trans (by simp [zeroDiag])⟩ i j
+    (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right (hd.le i j) _), hts⟩
 
 /-- **Which constraints keep a relative decoupling**: let `D'` and `C'` be the closed matrices of
 `D` and of a relative decoupling `C`. After adding `t v ≤ t u + δ` to `D`, `C` is still a relative

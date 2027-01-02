@@ -17,17 +17,19 @@ import Mathlib.Tactic.Ring
 /-! # Square-root averaging and scaling lemmas
 
 Cauchy–Schwarz bounds the mean square root by the square root of an upper bound on the mean
-(`Finset.sum_sqrt_le_card_mul_sqrt`), `Cslib.ForMathlib.Finset.sum_range_sqrt_le` bounds
-`∑ j ∈ range q, √j ≤ 2 / 3 * q * √q`, `Finset.sum_range_one_div_sqrt_succ_le`,
+(`Finset.sum_sqrt_le_card_mul_sqrt`) and gives weighted Jensen's inequality for square roots
+(`Cslib.ForMathlib.Finset.sum_mul_sqrt_le_sqrt_sum`), `Cslib.ForMathlib.Finset.sum_range_sqrt_le`
+bounds `∑ j ∈ range q, √j ≤ 2 / 3 * q * √q`, `Finset.sum_range_one_div_sqrt_succ_le`,
 `Finset.sum_div_sqrt_cumsum_le`, and `Finset.fixed_step_sq_sum_le` give telescoping
 inverse-square-root and fixed-step square-sum regret bounds, `Real.sqrt_div_mul_add_div_sqrt_div`
 balances `√(a / b) * b + a / √(a / b) = 2 √(b * a)`, and
 `Real.sqrt_mul_div_self` rescales square-root regret bounds to time averages. `Real.natCeil_sqrt_eq`
 writes `⌈√m⌉₊` with the integer square root, the ceiling counterpart of Mathlib's
 `Real.nat_floor_real_sqrt_eq_nat_sqrt`. `Real.sqrt_mul_le_add_div_two` is the two-term AM–GM
-inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals, and
-`Cslib.ForMathlib.Real.one_div_den_le_sqrt_rat` bounds `1 / q.den ≤ √q` for every positive
-rational `q`.
+inequality `√(u v) ≤ (u + v) / 2` for nonnegative reals, `Cslib.ForMathlib.Real.sqrt_add_le` gives
+subadditivity `√(a + b) ≤ √a + √b` for all reals, and
+`Cslib.ForMathlib.Real.one_div_den_le_sqrt_rat` bounds `1 / q.den ≤ √q` for every positive rational
+`q`.
 
 `Real.log_add_one_le_sqrt` is the bound `log (x + 1) ≤ √x` for `x ≥ 0`, which turns a product of
 `deg v + 1` choices into a sum of square roots of degrees. [KhannaPuttermanSong2026] uses it in
@@ -155,6 +157,30 @@ theorem sum_range_sqrt_le (q : ℕ) :
     rw [e]
     positivity
 
+/-- Weighted Jensen inequality for `Real.sqrt` via Cauchy–Schwarz: for sub-probability weights `w`
+on `s` (`0 ≤ w i`, `∑ i ∈ s, w i ≤ 1`) and nonnegative `f`,
+`∑ i ∈ s, w i * √(f i) ≤ √(∑ i ∈ s, w i * f i)`. -/
+theorem sum_mul_sqrt_le_sqrt_sum {ι : Type*} (s : Finset ι) {w f : ι → ℝ}
+    (hw0 : ∀ i ∈ s, 0 ≤ w i) (hw1 : ∑ i ∈ s, w i ≤ 1) (hf0 : ∀ i ∈ s, 0 ≤ f i) :
+    ∑ i ∈ s, w i * Real.sqrt (f i) ≤ Real.sqrt (∑ i ∈ s, w i * f i) := by
+  have hcs := sum_mul_sq_le_sq_mul_sq s (fun i => Real.sqrt (w i))
+    (fun i => Real.sqrt (w i) * Real.sqrt (f i))
+  have h1 : ∑ i ∈ s, Real.sqrt (w i) * (Real.sqrt (w i) * Real.sqrt (f i)) =
+      ∑ i ∈ s, w i * Real.sqrt (f i) :=
+    sum_congr rfl fun i hi => by rw [← mul_assoc, Real.mul_self_sqrt (hw0 i hi)]
+  have h2 : ∑ i ∈ s, Real.sqrt (w i) ^ 2 = ∑ i ∈ s, w i :=
+    sum_congr rfl fun i hi => Real.sq_sqrt (hw0 i hi)
+  have h3 : ∑ i ∈ s, (Real.sqrt (w i) * Real.sqrt (f i)) ^ 2 = ∑ i ∈ s, w i * f i :=
+    sum_congr rfl fun i hi => by
+      rw [mul_pow, Real.sq_sqrt (hw0 i hi), Real.sq_sqrt (hf0 i hi)]
+  rw [h1, h2, h3] at hcs
+  have hwf : 0 ≤ ∑ i ∈ s, w i * f i := sum_nonneg fun i hi => mul_nonneg (hw0 i hi) (hf0 i hi)
+  refine (pow_le_pow_iff_left₀
+    (sum_nonneg fun i hi => mul_nonneg (hw0 i hi) (Real.sqrt_nonneg _))
+    (Real.sqrt_nonneg _) two_ne_zero).mp ?_
+  rw [Real.sq_sqrt hwf]
+  nlinarith
+
 end Cslib.ForMathlib.Finset
 
 /-- Balanced AM–GM tuning identity: for `a > 0` and `b > 0`, choosing `η = √(a / b)` balances
@@ -223,5 +249,15 @@ theorem one_div_den_le_sqrt_rat {q : ℚ} (hq : 0 < q) :
   rw [Rat.cast_def, div_pow, one_pow, sq, ← div_div]
   exact (div_le_self (by positivity) (by exact_mod_cast q.pos)).trans
     (div_le_div_of_nonneg_right hnum_ge hden_pos.le)
+
+/-- Subadditivity of square root: `√(a + b) ≤ √a + √b` for all reals `a, b`. -/
+theorem sqrt_add_le (a b : ℝ) : Real.sqrt (a + b) ≤ Real.sqrt a + Real.sqrt b := by
+  rcases le_or_gt 0 a with ha | ha <;> rcases le_or_gt 0 b with hb | hb
+  · exact Real.sqrt_le_iff.mpr ⟨by positivity, by
+      nlinarith [Real.sq_sqrt ha, Real.sq_sqrt hb, Real.sqrt_nonneg a, Real.sqrt_nonneg b]⟩
+  · exact (Real.sqrt_le_sqrt (by linarith : a + b ≤ a)).trans (by linarith [Real.sqrt_nonneg b])
+  · exact (Real.sqrt_le_sqrt (by linarith : a + b ≤ b)).trans (by linarith [Real.sqrt_nonneg a])
+  · rw [Real.sqrt_eq_zero_of_nonpos (by linarith)]
+    positivity
 
 end Cslib.ForMathlib.Real
