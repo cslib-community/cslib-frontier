@@ -120,35 +120,6 @@ public theorem sum_uniformOracle_polyAEADInput_eq {N Msg HK Tag : Type}
     Fintype.card_prod, Nat.cast_mul, mul_inv]
   ring
 
-/-- Partition a uniform-table cylinder sum on `J` over the value taken at a fresh coordinate
-`iv not in J`. -/
-public theorem sum_uniform_cylinder_split {N α : Type}
-    [Fintype N] [DecidableEq N] [Fintype α] [Nonempty α] [DecidableEq α]
-    (J : Finset N) (z : N → α) {iv : N} (hiv : iv ∉ J) (φ : (N → α) → ℝ) :
-    ∑ f : N → α, (uniformOracle N α f).toReal * (if ∀ x ∈ J, f x = z x then φ f else 0) =
-      ∑ u : α, ∑ f : N → α, (uniformOracle N α f).toReal *
-        (if ∀ x ∈ insert iv J, f x = Function.update z iv u x then φ f else 0) := by
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun f _ => ?_
-  rw [← Finset.mul_sum]
-  congr 1
-  by_cases hJ : ∀ x ∈ J, f x = z x
-  · rw [ite_eq_left hJ, Finset.sum_eq_single (f iv)]
-    · rw [ite_eq_left fun x hx => by
-        rcases Finset.mem_insert.mp hx with rfl | hxJ
-        · simp
-        · simp [show x ≠ iv from fun h => hiv (h ▸ hxJ), hJ x hxJ]]
-    · intro u _ hne
-      exact ite_eq_right fun hall => hne (by
-        simpa using (hall iv (Finset.mem_insert_self _ _)).symm)
-    · intro h
-      exact absurd (Finset.mem_univ _) h
-  · rw [ite_eq_right hJ, Finset.sum_eq_zero]
-    intro u _
-    refine ite_eq_right fun hall => hJ fun x hx => ?_
-    have := hall x (Finset.mem_insert_of_mem hx)
-    simpa [show x ≠ iv from fun h => hiv (h ▸ hx)] using this
-
 private theorem prob_query_bind_unif (d : ℕ) (next : Fin (d + 1) → ProbComp Bool) :
     Pr[OracleComp.query d >>= next] =
       ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
@@ -186,11 +157,7 @@ public noncomputable def cpaCylAvg {N Msg Tag : Type} [Fintype N] [DecidableEq N
     (J : Finset N) (zP : N → Msg) (zT : N → Tag)
     (φ : (N → Msg) → (N → Tag) → ℝ) : ℝ :=
   open scoped Classical in
-  ∑ fPad : N → Msg, (uniformOracle N Msg fPad).toReal *
-    (if ∀ x ∈ J, fPad x = zP x then
-      ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal *
-        (if ∀ x ∈ J, fMask x = zT x then φ fPad fMask else 0)
-    else 0)
+  cylSum J zP fun fPad => cylSum J zT fun fMask => φ fPad fMask
 
 private noncomputable def cpaCylWeight {N Msg Tag : Type} [Fintype N] [DecidableEq N]
     [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
@@ -206,7 +173,7 @@ private theorem cpaCylAvg_eq_sum_weight {N Msg Tag : Type} [Fintype N] [Decidabl
       ∑ pm : (N → Msg) × (N → Tag), cpaCylWeight J zP zT pm * φ pm.1 pm.2 := by
   classical
   rw [Fintype.sum_prod_type]
-  unfold cpaCylAvg
+  unfold cpaCylAvg cylSum
   refine Finset.sum_congr rfl fun fPad _ => ?_
   by_cases hP : ∀ x ∈ J, fPad x = zP x
   · rw [ite_eq_left hP, Finset.mul_sum]
@@ -214,15 +181,12 @@ private theorem cpaCylAvg_eq_sum_weight {N Msg Tag : Type} [Fintype N] [Decidabl
     by_cases hM : ∀ x ∈ J, fMask x = zT x
     · dsimp only [cpaCylWeight]
       rw [ite_eq_left hM, ite_eq_left ⟨hP, hM⟩]
-      simp [mul_assoc]
+      ring
     · dsimp only [cpaCylWeight]
       rw [ite_eq_right hM, ite_eq_right fun h => hM h.2]
-      simp
-  · rw [ite_eq_right hP, mul_zero]
-    exact (Finset.sum_eq_zero fun fMask _ => by
-      dsimp only [cpaCylWeight]
-      rw [ite_eq_right fun h => hP h.1]
-      simp).symm
+      ring
+  · rw [ite_eq_right hP]
+    exact (Finset.sum_eq_zero fun fMask _ => by simp [cpaCylWeight, hP]).symm
 
 /-- Evaluate `cpaCylAvg` on a constant function `fun _ _ => c`. -/
 public theorem cpaCylAvg_const {N Msg Tag : Type} [Fintype N] [DecidableEq N]
@@ -232,11 +196,13 @@ public theorem cpaCylAvg_const {N Msg Tag : Type} [Fintype N] [DecidableEq N]
       (1 / (Fintype.card Msg : ℝ) ^ J.card) * (1 / (Fintype.card Tag : ℝ) ^ J.card) * c := by
   classical
   have hcyl {α : Type} [Fintype α] [Nonempty α] (z : N → α) (a : ℝ) :
-      ∑ f : N → α, (uniformOracle N α f).toReal * (if ∀ x ∈ J, f x = z x then a else 0) =
-        (1 / (Fintype.card α : ℝ) ^ J.card) * a := by
+      cylSum J z (fun _ => a) = (1 / (Fintype.card α : ℝ) ^ J.card) * a := by
     have hp := uniformOracle_cylinder_toReal (D := N) (R := α) J z
     rw [Probability.PMF.toOuterMeasure_apply_toReal] at hp
-    rw [← hp, Finset.sum_mul]
+    rw [show (fun _ : N → α => a) = fun _ => a * 1 by funext _; ring, cylSum_const_mul, mul_comm a]
+    congr 1
+    rw [← hp]
+    unfold cylSum
     exact Finset.sum_congr rfl fun f _ => by by_cases h : ∀ x ∈ J, f x = z x <;> simp [h]
   unfold cpaCylAvg
   simp_rw [hcyl zT _, hcyl zP _, mul_assoc]
@@ -248,7 +214,8 @@ public theorem cpaCylAvg_empty {N Msg Tag : Type} [Fintype N] [DecidableEq N]
     cpaCylAvg ∅ zP zT φ =
       ∑ fPad : N → Msg, (uniformOracle N Msg fPad).toReal *
         ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal * φ fPad fMask := by
-  simp [cpaCylAvg]
+  classical
+  simp [cpaCylAvg, cylSum_empty]
 
 /-- Commute `cpaCylAvg` past a private `ProbComp` bind. -/
 public theorem cpaCylAvg_sample_eq {N Msg Tag α : Type} [Fintype N] [DecidableEq N]
@@ -270,26 +237,16 @@ private theorem cpaCylAvg_split_fresh {N Msg Tag : Type} [Fintype N] [DecidableE
           (φ uP uT) := by
   classical
   unfold cpaCylAvg
-  rw [sum_uniform_cylinder_split J zP hiv]
+  rw [cylSum_split J zP hiv]
   refine Finset.sum_congr rfl fun uP _ => ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun fPad _ => ?_
-  rw [← Finset.mul_sum]
-  congr 1
-  by_cases hP : ∀ x ∈ insert iv J, fPad x = Function.update zP iv uP x
-  · have hfiv : fPad iv = uP := by simpa using hP iv (Finset.mem_insert_self _ _)
-    rw [ite_eq_left hP, sum_uniform_cylinder_split J zT hiv]
-    refine Finset.sum_congr rfl fun uT _ => ?_
-    rw [ite_eq_left hP]
-    refine Finset.sum_congr rfl fun fMask _ => ?_
-    by_cases hTm : ∀ x ∈ insert iv J, fMask x = Function.update zT iv uT x
-    · have hmiv : fMask iv = uT := by simpa using hTm iv (Finset.mem_insert_self _ _)
-      dsimp only
-      rw [ite_eq_left hTm, ite_eq_left hTm, hfiv, hmiv]
-    · rw [ite_eq_right hTm, ite_eq_right hTm]
-  · rw [ite_eq_right hP]
-    symm
-    exact Finset.sum_eq_zero fun uT _ => ite_eq_right hP
+  rw [← cylSum_fin_sum]
+  refine cylSum_congr _ _ fun fPad hP => ?_
+  have hfiv : fPad iv = uP := by simpa using hP iv (Finset.mem_insert_self _ _)
+  rw [cylSum_split J zT hiv]
+  refine Finset.sum_congr rfl fun uT _ => cylSum_congr _ _ fun fMask hM => ?_
+  have hmiv : fMask iv = uT := by simpa using hM iv (Finset.mem_insert_self _ _)
+  dsimp only
+  rw [hfiv, hmiv]
 
 /-- Split a product-table cylinder `cpaCylAvg` at a fresh coordinate `iv not in J`, shift the
 one-time-pad body `m + fPad iv` and tag `s c + fMask iv` via additive group bijections, and
