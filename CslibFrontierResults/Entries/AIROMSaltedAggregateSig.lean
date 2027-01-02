@@ -88,9 +88,9 @@ register_result "airom-salted-aggregate-sig-bfrom-reduction" where
     signing budget q + (maxAgg - 1)) through a query-preserving adapter (including T = 0) and \
     reparameterizes to the trapdoor-free co-CDH target games saltedAggCDHGame / \
     saltedAggKoaCDHGame (receiving only (sk * g0, sk * g1, y)). Proves \
-    P / |Salt| + 1 / |G0| + ((q + maxAgg) * T) * Pr[saltedAggCDHGame] (EUF-CMA) and \
-    P / |Salt| + 1 / |G0| + (maxAgg * T) * Pr[saltedAggKoaCDHGame] (EUF-KOA), valid across all \
-    boundaries P = 0, T = 0, q = 0, maxAgg = 0, and |Salt| = 1."
+    P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + ((q + 1) * T) * Pr[saltedAggCDHGame] (EUF-CMA) \
+    and P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + T * Pr[saltedAggKoaCDHGame] (EUF-KOA), \
+    valid across all boundaries P = 0, T = 0, q = 0, maxAgg = 0, and |Salt| = 1."
 
 register_result "airom-salted-aggregate-sig-airom-bounds" where
   title := "AI-ROM presampling reduction steps and pure-ROM bounds for salted aggregate signatures"

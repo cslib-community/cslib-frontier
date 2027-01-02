@@ -58,11 +58,40 @@ open Cslib.Probability Cslib.ProbOracleComp
 
 /-! ### Rogue-Key Break Without `(pk, m)` Domain Separation -/
 
+section RogueKeyHelpers
+
+/-- Query `H (a, e.msg)` for every entry `e` in `items` in the raw (no-`pk`-binding) model. -/
+@[expose] public def rawAggQueryList {G₀ G₁ Salt M : Type} (a : Salt) :
+    List (SaltedAggEntry G₁ M) →
+      ProbOracleComp (fun _ : Salt × M => G₀) (List (SaltedAggEntry G₁ M × G₀))
+  | [] => pure []
+  | e :: rest => do
+    let h ← ProbOracleComp.query (a, e.msg)
+    let hs ← rawAggQueryList a rest
+    return (e, h) :: hs
+
+/-- Zero-advice (`S = 0`), zero-RO-query (`T = 0`) rogue-key adversary against `rawAggKoaGame`:
+given challenge `(pk1, a)`, chooses rogue key `-pk1` and outputs `[(pk1, m0), (-pk1, m0)]` with
+zero signature `(a, 0)`. -/
+public def rogueKeyAdversary {G₀ G₁ Salt M : Type} [Zero G₀] [Neg G₁] (m0 : M) :
+    AIROMAdversary (Salt × M) G₀ 0 (SaltedAggKoaChallenge G₁ Salt)
+      (List (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀) where
+  preprocess _ := Fin.elim0
+  online _ c := pure ([⟨c.pk, m0⟩, ⟨-c.pk, m0⟩], ⟨c.salt, 0⟩)
+
+/-- `rogueKeyAdversary` makes zero online random-oracle queries. -/
+@[simp] public theorem isQueryBounded_rogueKeyAdversary {G₀ G₁ Salt M : Type} [Zero G₀] [Neg G₁]
+    (m0 : M) :
+    (rogueKeyAdversary (G₀ := G₀) (G₁ := G₁) (Salt := Salt) m0).IsQueryBounded 0 :=
+  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
+
+end RogueKeyHelpers
+
 section RogueKey
 
 variable {F G₀ G₁ Gₜ Salt M : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
+  [CommSemiring F]
+  [AddCommMonoid G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
 
@@ -73,16 +102,6 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
     (items : List (SaltedAggEntry G₁ M)) (sig : SaltedAggSig Salt G₀) : Bool :=
   decide (items.Nodup ∧ sig.salt = a ∧
     pair sig.elem g₁ = (items.map fun e => pair (H (a, e.msg)) e.pk).sum)
-
-/-- Query `H (a, e.msg)` for every entry `e` in `items` in the raw (no-`pk`-binding) model. -/
-@[expose] public def rawAggQueryList (a : Salt) :
-    List (SaltedAggEntry G₁ M) →
-      ProbOracleComp (fun _ : Salt × M => G₀) (List (SaltedAggEntry G₁ M × G₀))
-  | [] => pure []
-  | e :: rest => do
-    let h ← ProbOracleComp.query (a, e.msg)
-    let hs ← rawAggQueryList a rest
-    return (e, h) :: hs
 
 /-- Key-only (`EUF-KOA`) aggregate forgery experiment for the raw scheme omitting `pk` from `H`,
 with max aggregate size `maxAgg` and `items.Nodup` still enforced. -/
@@ -111,20 +130,6 @@ with max aggregate size `maxAgg` and `items.Nodup` still enforced. -/
     (A : AIROMAdversary (Salt × M) G₀ S (SaltedAggKoaChallenge G₁ Salt)
       (List (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀)) : Game :=
   airomGame (rawAggKoaExp pair g₁ maxAgg) A
-
-/-- Zero-advice (`S = 0`), zero-RO-query (`T = 0`) rogue-key adversary against `rawAggKoaGame`:
-given challenge `(pk1, a)`, chooses rogue key `-pk1` and outputs `[(pk1, m0), (-pk1, m0)]` with
-zero signature `(a, 0)`. -/
-public def rogueKeyAdversary (m0 : M) :
-    AIROMAdversary (Salt × M) G₀ 0 (SaltedAggKoaChallenge G₁ Salt)
-      (List (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀) where
-  preprocess _ := Fin.elim0
-  online _ c := pure ([⟨c.pk, m0⟩, ⟨-c.pk, m0⟩], ⟨c.salt, 0⟩)
-
-/-- `rogueKeyAdversary` makes zero online random-oracle queries. -/
-@[simp] public theorem isQueryBounded_rogueKeyAdversary (m0 : M) :
-    (rogueKeyAdversary (G₀ := G₀) (G₁ := G₁) (Salt := Salt) m0).IsQueryBounded 0 :=
-  AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
 /-- **Algebraic Rogue-Key Verification Witness.** Whenever `pk1 != -pk1`, the zero signature
 `(a, 0)` passes `rawAggVerify` on `[(pk1, m0), (-pk1, m0)]` for every oracle `H` and salt `a`. -/

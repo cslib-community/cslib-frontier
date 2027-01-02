@@ -11,8 +11,10 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.SimAdapter
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -31,19 +33,25 @@ reach the trapdoor-free co-CDH target games `saltedAggCDHGame` and `saltedAggKoa
 `P = 0`, `T = 0`, `q = 0`, `maxAgg = 0`, and `|Salt| = 1` uniformly without a separate zero-query
 proof.
 
+**Scope note (tracked in #25914):** These query-bounded `BF-ROM` reductions carry no adversary
+efficiency class or reduction efficiency certificate and target the proof-built co-CDH games
+`saltedAggCDHGame` and `saltedAggKoaCDHGame`.
+
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedAggregateSig.bfrom_saltedAgg_le`: concrete `(P, T)`-`BF-ROM` adaptive
-  aggregate `EUF-CMA` bound `P / |Salt| + 1 / |G0| + ((q + maxAgg) * T) * Pr[saltedAggCDHGame]`.
+  aggregate `EUF-CMA` bound
+  `P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + ((q + 1) * T) * Pr[saltedAggCDHGame]`.
 * `Cslib.Crypto.AIROM.SaltedAggregateSig.bfrom_saltedAggKoa_le`: concrete `(P, T)`-`BF-ROM`
-  key-only (`EUF-KOA`) aggregate bound `P / |Salt| + 1 / |G0| + (maxAgg * T) *
-  Pr[saltedAggKoaCDHGame]`.
+  key-only (`EUF-KOA`) aggregate bound
+  `P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + T * Pr[saltedAggKoaCDHGame]`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAggregateSig
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
+open scoped ENNReal
 
 section MainBFROM
 
@@ -65,34 +73,30 @@ private theorem bfrom_saltedAgg_eq_false_of_zero_or_empty {P : ℕ}
   exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ =>
     saltedAggExp_eq_false_of_zero_or_empty pair g₁ maxAgg q B H hbad).trans (PMF.bind_const _ _)
 
+private noncomputable def cdhStep (g₀ : G₀) (ψ : G₁ →ₗ[F] G₀) (g₁ : G₁) (maxAgg q : ℕ)
+    {P : ℕ} (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
+    (B : SaltedAggOnline G₁ Salt M G₀ State) (a : Salt) (idx : ℕ) : PMF Bool :=
+  (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype G₀).bind fun y =>
+    O.toPMF.bind fun H0 => (uniformOracle (SaltedAggEntry G₁ M) F).bind fun r =>
+      ProbComp.eval do
+        let out ← saltedAggSimLoop g₀ ψ ((sk : F) • g₀) ((sk : F) • g₁) maxAgg a H0 r y idx B
+          q [] none ⟨[], 0, none⟩
+        return match out with | none => false | some w => decide (w = (sk : F) • y)
+
 private noncomputable def cdhSaltSlice {P : ℕ} (g₀ : G₀) (ψ : G₁ →ₗ[F] G₀) (g₁ : G₁)
     (maxAgg q T : ℕ) (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
     (B : SaltedAggOnline G₁ Salt M G₀ State) (a : Salt) : PMF Bool :=
   if hQ : 0 < maxAgg ∧ 0 < T then
-    haveI : Nonempty (Fin ((q + maxAgg) * T)) :=
-      ⟨⟨0, Nat.mul_pos (Nat.add_pos_right q hQ.1) hQ.2⟩⟩
+    haveI : Nonempty (Fin ((q + 1) * T)) := ⟨⟨0, Nat.mul_pos (Nat.succ_pos q) hQ.2⟩⟩
     (PMF.uniformOfFintype Fˣ).bind fun sk =>
       (PMF.uniformOfFintype G₀).bind fun y => O.toPMF.bind fun H0 =>
         (uniformOracle (SaltedAggEntry G₁ M) F).bind fun r =>
-          (PMF.uniformOfFintype (Fin ((q + maxAgg) * T))).bind fun idx =>
+          (PMF.uniformOfFintype (Fin ((q + 1) * T))).bind fun idx =>
             ProbComp.eval do
               let out ← saltedAggSimLoop g₀ ψ ((sk : F) • g₀) ((sk : F) • g₁) maxAgg a H0 r y
                 idx.val B q [] none ⟨[], 0, none⟩
               return match out with | none => false | some w => decide (w = (sk : F) • y)
   else PMF.pure false
-
-private theorem uniform_unit_bind {α : Type} (f : Unit → PMF α) :
-    (PMF.uniformOfFintype Unit).bind f = f () := by
-  have hu : PMF.uniformOfFintype Unit = PMF.pure () := by
-    ext ⟨⟩
-    simp
-  rw [hu, PMF.pure_bind]
-
-private theorem pmf_bind_pull_third {α β γ δ : Type} (p : PMF α) (q : PMF β) (r : PMF γ)
-    (f : α → β → γ → PMF δ) :
-    (p.bind fun a => q.bind fun b => r.bind fun c => f a b c) =
-      r.bind fun c => p.bind fun a => q.bind fun b => f a b c :=
-  (congrArg (PMF.bind p) (funext fun _ => PMF.bind_comm q r _)).trans (PMF.bind_comm p r _)
 
 omit [Nonempty Salt] in
 private theorem goodSalt_aggExp_eq_fdh {P maxAgg q : ℕ} (m0 : M)
@@ -119,61 +123,61 @@ private theorem goodSalt_aggExp_eq_fdh {P maxAgg q : ℕ} (m0 : M)
   refine congrArg (PMF.bind _) (funext fun hHon => ?_)
   simp only [saltedFdhExp, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   refine congrArg (PMF.bind _) (funext fun sk => ?_)
-  rw [uniform_unit_bind, saltedFdhLoop, aggToFdh]
-  refine (eval_aggLoop_eq_fdhCont hpair hψ maxAgg q m0 a H0 rOther hHon sk B q [] none
-    (by simp)).trans ?_
-  congr 3
-  funext resp
-  cases resp with
-  | forge _ _ => simp
-  | sign _ _ => cases (q + (maxAgg - 1)) <;> rfl
+  rw [Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
+  exact eval_aggLoop_eq_fdh hpair hψ maxAgg q m0 a H0 rOther hHon sk B
 
 omit [DecidableEq Gₜ] [Nonempty Salt] in
-private theorem goodSalt_fdhTarget_eq_cdh {P maxAgg q T : ℕ} (hM : 0 < maxAgg) (m0 : M)
+private theorem goodSalt_fdhTarget_le_cdh {P maxAgg q T : ℕ} (hM : 0 < maxAgg) (m0 : M)
     (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
     (ψ : G₁ →ₗ[F] G₀) (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (hψ : ∀ pk : G₁, pair (ψ pk) g₁ = pair g₀ pk)
     (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
-    (B : SaltedAggOnline G₁ Salt M G₀ State) (a : Salt) :
-    (O.toPMF.bind fun H0 => (uniformOracle (SaltedAggEntry G₁ M) F).bind fun rOther =>
-      saltedFdhTargetInvertGame (fun s => blsPerm s) (q + (maxAgg - 1)) T
-        (⟨∅, Finset.card_empty.le, fun _ => 0⟩ : BitFixingOracle (Unit × M) G₀ 0)
-        (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)) =
-      cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a := by
-  have hQeq : (q + (maxAgg - 1) + 1) * T = (q + maxAgg) * T := by
-    rw [show q + (maxAgg - 1) + 1 = q + maxAgg by omega]
+    (B : SaltedAggOnline G₁ Salt M G₀ State) (hB : ∀ c, (B c).IsQueryBounded T) (a : Salt) :
+    (((q + (maxAgg - 1) + 1) * T : ℕ) : ℝ≥0∞) *
+        (O.toPMF.bind fun H0 => (uniformOracle (SaltedAggEntry G₁ M) F).bind fun rOther =>
+          saltedFdhTargetInvertGame (fun s => blsPerm s) (q + (maxAgg - 1)) T
+            (⟨∅, Finset.card_empty.le, fun _ => 0⟩ : BitFixingOracle (Unit × M) G₀ 0)
+            (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)) true ≤
+      (((maxAgg - 1) * T : ℕ) : ℝ≥0∞) * (Fintype.card G₀ : ℝ≥0∞)⁻¹ +
+        (((q + 1) * T : ℕ) : ℝ≥0∞) * (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a) true := by
   by_cases hT : 0 < T
-  · have hQ : 0 < (q + (maxAgg - 1) + 1) * T := hQeq ▸ Nat.mul_pos (Nat.add_pos_right q hM) hT
-    have : Nonempty (Fin ((q + maxAgg) * T)) := ⟨⟨0, Nat.mul_pos (Nat.add_pos_right q hM) hT⟩⟩
-    have : Nonempty (Fin ((q + (maxAgg - 1) + 1) * T)) := ⟨⟨0, hQ⟩⟩
-    unfold saltedFdhTargetInvertGame cdhSaltSlice
-    simp only [dite_eq_left hQ, dite_eq_left (⟨hM, hT⟩ : 0 < maxAgg ∧ 0 < T), uniform_unit_bind]
-    refine (pmf_bind_pull_third _ _ _ _).trans (congrArg (PMF.bind _) (funext fun sk =>
-      (pmf_bind_pull_third _ _ _ _).trans (congrArg (PMF.bind _) (funext fun y =>
-        congrArg (PMF.bind _) (funext fun H0 =>
-          (congrArg (PMF.bind _) (funext fun rOther => ?_)).trans
-            (bind_mergeTable ((sk : F) • g₁) _))))))
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => _) fun H0_fdh _ => ?_).trans
-      (PMF.bind_const _ _)
-    rw [uniformOracle, ← Probability.PMF.uniformOfFintype_map_equiv (scalarTableEquiv g₀ hg₀ sk),
-      PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun rHon => ?_)
-    rw [← Probability.PMF.uniformOfFintype_map_equiv (Fin.castOrderIso hQeq).toEquiv, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun idx => ?_)
-    rw [saltedFdhSimLoop, aggToFdh]
-    simp only [Function.comp_def, RelIso.coe_fn_toEquiv, Fin.castOrderIso_apply, Fin.val_cast]
-    refine Eq.trans ?_ (eval_simLoop_eq_fdhSim hg₀ hpair hψ maxAgg q m0 sk a H0 rOther H0_fdh rHon
-      y idx.val B q [] none ⟨[], 0, none⟩ (by simp)).symm
-    congr 2
-    funext ⟨resp, s'⟩
-    cases resp with
-    | forge _ _ => rfl
-    | sign _ _ =>
-      dsimp only
-      generalize (idx : ℕ) = idxVal
-      cases (q + (maxAgg - 1)) <;> rfl
-  · simp [Nat.eq_zero_of_not_pos hT, saltedFdhTargetInvertGame, cdhSaltSlice]
+  · have : Nonempty (Fin ((q + (maxAgg - 1) + 1) * T)) := ⟨⟨0, Nat.mul_pos (by omega) hT⟩⟩
+    have : Nonempty (Fin ((q + 1) * T)) := ⟨⟨0, Nat.mul_pos (Nat.succ_pos q) hT⟩⟩
+    let step := cdhStep g₀ ψ g₁ maxAgg q O B a
+    have hcomm : _ = (PMF.uniformOfFintype (Fin ((q + (maxAgg - 1) + 1) * T))).bind fun i =>
+        step i.val :=
+      (congrArg (PMF.bind O.toPMF) (funext fun H0 => saltedFdhTarget_aggToFdh_eq g₀ hg₀ ψ g₁
+        (psi_smul_g₁ hpair hψ) maxAgg q T hT m0 a H0 B)).trans ((PMF.bind_comm O.toPMF _ _).trans
+        (congrArg (PMF.bind _) (funext fun idx => (PMF.bind_comm O.toPMF _ _).trans
+          (congrArg (PMF.bind _) (funext fun sk => PMF.bind_comm O.toPMF _ _)))))
+    have hcdh : cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a =
+        (PMF.uniformOfFintype (Fin ((q + 1) * T))).bind fun i => step i.val := by
+      simp only [cdhSaltSlice, dite_eq_left (⟨hM, hT⟩ : 0 < maxAgg ∧ 0 < T), step, cdhStep]
+      exact (congrArg (PMF.bind _) (funext fun sk => (congrArg (PMF.bind _) (funext fun y =>
+        (congrArg (PMF.bind _) (funext fun H0 => PMF.bind_comm _ _ _)).trans
+          (PMF.bind_comm _ _ _))).trans (PMF.bind_comm _ _ _))).trans (PMF.bind_comm _ _ _)
+    have heq : (q + (maxAgg - 1) + 1) * T = (q + 1) * T + (maxAgg - 1) * T := by ring
+    have hL := Probability.PMF.card_mul_uniformOfFintype_bind_apply
+      (α := Fin ((q + (maxAgg - 1) + 1) * T)) (fun i => step i.val) true
+    have hR := Probability.PMF.card_mul_uniformOfFintype_bind_apply
+      (fun i : Fin ((q + 1) * T) => step i.val) true
+    rw [Fintype.card_fin] at hL hR
+    rw [hcomm, hcdh, hL, hR, Fintype.sum_equiv (Fin.castOrderIso heq).toEquiv
+      (fun i : Fin _ => step i.val true) (fun i : Fin _ => step i.val true) (fun _ => rfl),
+      Fin.sum_univ_add, add_comm]
+    refine add_le_add ((Finset.sum_le_sum fun j _ => ?_).trans_eq (by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul])) le_rfl
+    refine Probability.PMF.bind_apply_le_on_support _ fun sk _ => ?_
+    rw [PMF.bind_comm (PMF.uniformOfFintype G₀)]
+    refine Probability.PMF.bind_apply_le_on_support _ fun H0 _ => ?_
+    rw [PMF.bind_comm (PMF.uniformOfFintype G₀)]
+    refine Probability.PMF.bind_apply_le_on_support _ fun r _ => ?_
+    rw [← ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), ← ENNReal.coe_natCast,
+      ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_le_coe]
+    exact saltedAggSimLoop_unplanted_avg_le g₀ ψ g₁ maxAgg q a H0 r sk hB _
+      (Nat.le_add_right _ _)
+  · simp [Nat.eq_zero_of_not_pos hT]
 
 omit [Nonempty Salt] in
 private theorem goodSalt_agg_le {P maxAgg q T : ℕ} (hM : 0 < maxAgg) (m0 : M)
@@ -184,71 +188,74 @@ private theorem goodSalt_agg_le {P maxAgg q T : ℕ} (hM : 0 < maxAgg) (m0 : M)
     (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
     (B : SaltedAggOnline G₁ Salt M G₀ State) (hB : ∀ c, (B c).IsQueryBounded T)
     (a : Salt) (ha : a ∉ O.fixed.image Prod.fst) :
-    (((PMF.uniformOfFintype Fˣ).bind fun sk => O.toPMF.bind fun H =>
+    ((PMF.uniformOfFintype Fˣ).bind fun sk => O.toPMF.bind fun H =>
       ProbComp.eval ((saltedAggLoop pair g₁ maxAgg (sk : F) a B q [] none).run
-        fun x => pure (H x))) true).toReal ≤
-      1 / (Fintype.card G₀ : ℝ) +
-        (((q + maxAgg) * T : ℕ) : ℝ) * (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a true).toReal := by
-  rw [goodSalt_aggExp_eq_fdh m0 g₀ hg₀ ψ pair g₁ hpair hψ O B a ha,
-    ← goodSalt_fdhTarget_eq_cdh hM m0 g₀ hg₀ ψ pair g₁ hpair hψ O B a]
-  simp only [Probability.PMF.bind_apply_toReal]
-  refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left
-    (Finset.sum_le_sum fun rOther _ => mul_le_mul_of_nonneg_left (by
-      simpa only [Game.coe_succProbability, Nat.cast_zero, zero_div, zero_add,
-        show q + (maxAgg - 1) + 1 = q + maxAgg by omega] using
-        bfrom_saltedFdh_le (q := q + (maxAgg - 1)) blsPerm ⟨∅, Finset.card_empty.le, fun _ => 0⟩
-          (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)
-          (isQueryBounded_aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther hB))
-      ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans_eq ?_
-  simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
-    mul_left_comm _ (((q + maxAgg) * T : ℕ) : ℝ), ← Finset.mul_sum]
+        fun x => pure (H x))) true ≤
+      ((1 + (maxAgg - 1) * T : ℕ) : ℝ≥0∞) * (Fintype.card G₀ : ℝ≥0∞)⁻¹ +
+        (((q + 1) * T : ℕ) : ℝ≥0∞) * (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a) true := by
+  rw [goodSalt_aggExp_eq_fdh m0 g₀ hg₀ ψ pair g₁ hpair hψ O B a ha]
+  let c : ℝ≥0∞ := (((q + (maxAgg - 1) + 1) * T : ℕ) : ℝ≥0∞)
+  let t H0 rOther := (saltedFdhTargetInvertGame (fun s => blsPerm s) (q + (maxAgg - 1)) T
+    (⟨∅, Finset.card_empty.le, fun _ => 0⟩ : BitFixingOracle (Unit × M) G₀ 0)
+    (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)) true
+  simp only [PMF.bind_apply]
+  refine (Probability.PMF.tsum_mul_mono_support O.toPMF
+    (g := fun H0 => c * (∑' rO, (uniformOracle (SaltedAggEntry G₁ M) F) rO * t H0 rO) +
+      (Fintype.card G₀ : ℝ≥0∞)⁻¹)
+    fun H0 _ => (Probability.PMF.tsum_mul_mono_support (uniformOracle (SaltedAggEntry G₁ M) F)
+      (g := fun rO => c * t H0 rO + (Fintype.card G₀ : ℝ≥0∞)⁻¹) fun rOther _ => ?_).trans_eq
+      (Probability.PMF.tsum_mul_affine _ _ _ _)).trans
+    (((Probability.PMF.tsum_mul_affine _ _ _ _).trans (add_comm _ _)).le.trans ?_)
+  · have hr := bfrom_saltedFdh_le (q := q + (maxAgg - 1)) blsPerm
+      ⟨∅, Finset.card_empty.le, fun _ => 0⟩ (aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther B)
+      (isQueryBounded_aggToFdh g₀ ψ g₁ maxAgg q m0 a H0 rOther hB)
+    dsimp only [c, t]
+    ennreal_to_real
+    simpa only [Game.coe_succProbability, Nat.cast_zero, zero_div, zero_add, one_div,
+      add_comm (Fintype.card G₀ : ℝ)⁻¹] using hr
+  · simp only [c, t, ← PMF.bind_apply]
+    refine (add_le_add le_rfl (goodSalt_fdhTarget_le_cdh hM m0 g₀ hg₀ ψ pair g₁
+      hpair hψ O B hB a)).trans_eq (by
+        push_cast
+        ring)
 
 omit [DecidableEq G₀] in
 private theorem bfrom_saltedAgg_avg_salt {P maxAgg q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
     (B : SaltedAggOnline G₁ Salt M G₀ State) :
-    (Game.succProbability (bfromGame O (saltedAggExp pair g₁ maxAgg q) B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        (((PMF.uniformOfFintype Fˣ).bind fun sk => O.toPMF.bind fun H =>
+    bfromGame O (saltedAggExp pair g₁ maxAgg q) B =
+      (PMF.uniformOfFintype Salt).bind fun a =>
+        (PMF.uniformOfFintype Fˣ).bind fun sk => O.toPMF.bind fun H =>
           ProbComp.eval ((saltedAggLoop pair g₁ maxAgg (sk : F) a B q [] none).run
-            fun x => pure (H x))) true).toReal := by
-  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle]
-  have hcomm : (O.toPMF.bind fun H => ProbComp.eval ((saltedAggExp pair g₁ maxAgg q B).run
-      fun x => pure (H x))) = (PMF.uniformOfFintype Salt).bind fun a =>
-      (PMF.uniformOfFintype Fˣ).bind fun sk => O.toPMF.bind fun H => ProbComp.eval
-        ((saltedAggLoop pair g₁ maxAgg (sk : F) a B q [] none).run fun x => pure (H x)) := by
-    simp only [saltedAggExp, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [PMF.bind_comm]
-    exact pmf_bind_pull_third _ _ _ _
-  rw [hcomm, Probability.PMF.bind_apply_toReal]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+            fun x => pure (H x)) := by
+  simp only [bfromGame, evalAgainstOracle, saltedAggExp, run_bind, run_sample, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
+  rw [PMF.bind_comm O.toPMF]
+  refine (congrArg (PMF.bind (PMF.uniformOfFintype Fˣ)) (funext fun sk =>
+    PMF.bind_comm O.toPMF _ _)).trans ?_
+  exact PMF.bind_comm (PMF.uniformOfFintype Fˣ) (PMF.uniformOfFintype Salt) _
 
 omit [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ] in
 private theorem saltedAggCDHGame_avg_salt {P maxAgg q T : ℕ}
     (g₀ : G₀) (ψ : G₁ →ₗ[F] G₀) (g₁ : G₁)
     (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
     (B : SaltedAggOnline G₁ Salt M G₀ State) :
-    (Game.succProbability (saltedAggCDHGame g₀ ψ g₁ maxAgg q T O B) : ℝ) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
-        (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a true).toReal := by
+    saltedAggCDHGame g₀ ψ g₁ maxAgg q T O B =
+      (PMF.uniformOfFintype Salt).bind fun a => cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a := by
   by_cases hQ : 0 < maxAgg ∧ 0 < T
-  · have : Nonempty (Fin ((q + maxAgg) * T)) :=
-      ⟨⟨0, Nat.mul_pos (Nat.add_pos_right q hQ.1) hQ.2⟩⟩
-    have hcomm : saltedAggCDHGame g₀ ψ g₁ maxAgg q T O B =
-        (PMF.uniformOfFintype Salt).bind fun a => cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a := by
-      simp only [saltedAggCDHGame, cdhSaltSlice, dite_eq_left hQ]
-      exact pmf_bind_pull_third _ _ _ _
-    rw [Game.coe_succProbability, hcomm, Probability.PMF.bind_apply_toReal]
-    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  · simp [saltedAggCDHGame, cdhSaltSlice, hQ, Game.succProbability]
+  · simp only [saltedAggCDHGame, cdhSaltSlice, dite_eq_left hQ]
+    rw [congrArg (PMF.bind (PMF.uniformOfFintype Fˣ)) (funext fun sk =>
+      PMF.bind_comm (PMF.uniformOfFintype G₀) (PMF.uniformOfFintype Salt) _)]
+    exact PMF.bind_comm (PMF.uniformOfFintype Fˣ) (PMF.uniformOfFintype Salt) _
+  · simp [saltedAggCDHGame, cdhSaltSlice, hQ, PMF.bind_const]
 
 /-- **BF-ROM Salted BGLS Aggregate Signature `EUF-CMA` Reduction.** Against any `P`-bit-fixing
 oracle `O` on `Salt x SaltedAggEntry G1 M -> G0`, every adaptive `q`-signing-query aggregate
 adversary `B` making at most `T` random-oracle queries per round and outputting aggregates of size
 at most `maxAgg` forges in `saltedAggExp` with probability at most
-`P / |Salt| + 1 / |G0| + ((q + maxAgg) * T) * Pr[saltedAggCDHGame]`. Handles `P = 0`, `T = 0`,
-`q = 0`, `maxAgg = 0`, and `|Salt| = 1` cleanly. -/
+`P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + ((q + 1) * T) * Pr[saltedAggCDHGame]`. Handles
+`P = 0`, `T = 0`, `q = 0`, `maxAgg = 0`, and `|Salt| = 1` cleanly. -/
 public theorem bfrom_saltedAgg_le {P maxAgg q T : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
     (ψ : G₁ →ₗ[F] G₀) (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -259,48 +266,48 @@ public theorem bfrom_saltedAgg_le {P maxAgg q T : ℕ}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedAggExp pair g₁ maxAgg q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
-        1 / (Fintype.card G₀ : ℝ) +
-        (((q + maxAgg) * T : ℕ) : ℝ) *
+        ((1 + (maxAgg - 1) * T : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
+        (((q + 1) * T : ℕ) : ℝ) *
           (Game.succProbability (saltedAggCDHGame g₀ ψ g₁ maxAgg q T O B) : ℝ) := by
   by_cases hok : 0 < maxAgg ∧ Nonempty M
   · obtain ⟨hM, ⟨m0⟩⟩ := hok
     let badSalts : Finset Salt := O.fixed.image Prod.fst
-    have hbad_le : (badSalts.card : ℝ) ≤ (P : ℝ) := by
-      exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
-    have hS_ne : (Fintype.card Salt : ℝ) ≠ 0 := by
-      exact_mod_cast Fintype.card_ne_zero (α := Salt)
-    rw [bfrom_saltedAgg_avg_salt pair g₁ O B, saltedAggCDHGame_avg_salt g₀ ψ g₁ O B]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun a =>
-        (if a ∈ badSalts then (1 : ℝ) else 0) + 1 / (Fintype.card G₀ : ℝ) +
-          (((q + maxAgg) * T : ℕ) : ℝ) * (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a true).toReal)
-        fun a _ => by
-          by_cases ha : a ∈ badSalts
-          · rw [ite_eq_left ha]
-            exact le_add_of_le_of_nonneg
-              (le_add_of_le_of_nonneg (Probability.PMF.toReal_apply_le_one _ _) (by positivity))
-              (by positivity)
-          · rw [ite_eq_right ha, zero_add]
-            exact goodSalt_agg_le hM m0 g₀ hg₀ ψ pair g₁ hpair hψ O B hB a ha)
-      (by positivity)).trans ?_
-    rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter,
-      Finset.sum_const, nsmul_eq_mul, mul_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-      ← Finset.mul_sum, mul_add, mul_add, inv_mul_eq_div, ← mul_assoc, inv_mul_cancel₀ hS_ne,
-      one_mul, mul_left_comm]
-    gcongr
-  · have hbad : maxAgg = 0 ∨ IsEmpty M := by
-      by_cases hM : 0 < maxAgg
-      · exact Or.inr (not_nonempty_iff.mp fun h => hok ⟨hM, h⟩)
-      · exact Or.inl (Nat.eq_zero_of_not_pos hM)
-    rw [bfrom_saltedAgg_eq_false_of_zero_or_empty pair g₁ maxAgg q O B hbad]
-    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toNNReal_zero, NNReal.coe_zero]
+    let base : ℝ≥0∞ := ((1 + (maxAgg - 1) * T : ℕ) : ℝ≥0∞) * (Fintype.card G₀ : ℝ≥0∞)⁻¹
+    let k : ℝ≥0∞ := (((q + 1) * T : ℕ) : ℝ≥0∞)
+    have henn : (bfromGame O (saltedAggExp pair g₁ maxAgg q) B) true ≤
+        (P : ℝ≥0∞) * (Fintype.card Salt : ℝ≥0∞)⁻¹ +
+          (base + k * (saltedAggCDHGame g₀ ψ g₁ maxAgg q T O B) true) := by
+      rw [bfrom_saltedAgg_avg_salt, saltedAggCDHGame_avg_salt, PMF.bind_apply, PMF.bind_apply]
+      refine (Probability.PMF.tsum_mul_mono_support (PMF.uniformOfFintype Salt) (g := fun a =>
+        (if a ∈ badSalts then (1 : ℝ≥0∞) else 0) +
+          (base + k * (cdhSaltSlice g₀ ψ g₁ maxAgg q T O B a) true)) fun a _ => ?_).trans ?_
+      · by_cases ha : a ∈ badSalts
+        · exact (PMF.coe_le_one _ _).trans (by rw [ite_eq_left ha]; exact le_self_add)
+        · rw [ite_eq_right ha, zero_add]
+          exact goodSalt_agg_le hM m0 g₀ hg₀ ψ pair g₁ hpair hψ O B hB a ha
+      rw [tsum_congr (fun a => mul_add _ _ _), tsum_add]
+      refine add_le_add ((Probability.PMF.tsum_mul_le_card_mul_add (PMF.uniformOfFintype Salt)
+        (fun a => (PMF.uniformOfFintype_apply (α := Salt) a).le) badSalts (B := 0)
+        fun a => by simp).trans ((add_zero _).trans_le (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr
+          ((Finset.card_image_le (f := Prod.fst)).trans O.card_le)) zero_le)))
+        (le_of_eq (by rw [tsum_congr (fun a => by rw [add_comm base]),
+          Probability.PMF.tsum_mul_affine, add_comm]))
+    rw [Game.coe_succProbability, Game.coe_succProbability]
+    dsimp only [base, k] at henn
+    ennreal_to_real at henn
+    simp only [← div_eq_mul_inv] at henn
+    linarith
+  · rw [bfrom_saltedAgg_eq_false_of_zero_or_empty pair g₁ maxAgg q O B
+      (if hM : 0 < maxAgg then Or.inr (not_nonempty_iff.mp fun h => hok ⟨hM, h⟩)
+       else Or.inl (Nat.eq_zero_of_not_pos hM)), Game.succProbability, PMF.pure_apply,
+      ite_eq_right (by decide : ¬ (true = false)), ENNReal.toNNReal_zero, NNReal.coe_zero]
     positivity
 
 /-- **BF-ROM Salted BGLS Aggregate Signature Key-Only (`EUF-KOA`) Reduction.** Against any
 `P`-bit-fixing oracle `O`, every `T`-query key-only aggregate adversary `B` outputting aggregates
 of size at most `maxAgg` forges in `saltedAggKoaExp` with probability at most
-`P / |Salt| + 1 / |G0| + (maxAgg * T) * Pr[saltedAggKoaCDHGame]`. Handles `P = 0`, `T = 0`,
-`maxAgg = 0`, and `|Salt| = 1` cleanly. -/
+`P / |Salt| + (1 + (maxAgg - 1) * T) / |G0| + T * Pr[saltedAggKoaCDHGame]`. Handles `P = 0`,
+`T = 0`, `maxAgg = 0`, and `|Salt| = 1` cleanly. -/
 public theorem bfrom_saltedAggKoa_le {P maxAgg T : ℕ}
     (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
     (ψ : G₁ →ₗ[F] G₀) (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
@@ -311,15 +318,15 @@ public theorem bfrom_saltedAggKoa_le {P maxAgg T : ℕ}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedAggKoaExp pair g₁ maxAgg) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
-        1 / (Fintype.card G₀ : ℝ) +
-        ((maxAgg * T : ℕ) : ℝ) *
+        ((1 + (maxAgg - 1) * T : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
+        (T : ℝ) *
           (Game.succProbability (saltedAggKoaCDHGame g₀ ψ g₁ maxAgg T O B) : ℝ) := by
   have hExp : bfromGame O (saltedAggKoaExp pair g₁ maxAgg) B =
       bfromGame O (saltedAggExp pair g₁ maxAgg 0) (saltedAggKoaToCma B) := rfl
   have hCdh : saltedAggKoaCDHGame g₀ ψ g₁ maxAgg T O B =
       saltedAggCDHGame g₀ ψ g₁ maxAgg 0 T O (saltedAggKoaToCma B) := rfl
   rw [hExp, hCdh]
-  simpa only [zero_add] using bfrom_saltedAgg_le (q := 0) g₀ hg₀ ψ pair g₁ hpair hψ O
+  simpa only [zero_add, one_mul] using bfrom_saltedAgg_le (q := 0) g₀ hg₀ ψ pair g₁ hpair hψ O
     (saltedAggKoaToCma B) (isQueryBounded_saltedAggKoaToCma hB)
 
 end MainBFROM

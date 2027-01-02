@@ -13,7 +13,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Bounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Data.ZMod.Units -- shake: keep
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Unsalted Preprocessing Forgery Attack and Salted Separation for Aggregate Signatures
@@ -29,7 +28,9 @@ probability `1` for every `1 <= maxAgg` (without assuming injectivity of `k |-> 
 
 In contrast, for the concrete aggregate signature scheme over `ZMod 11` with `M = BitString 4`,
 `S = 35`, `q = 1`, `maxAgg = 2`, and `T = 0`, adding `Salt = BitString 16` forces every
-`(35, 0)`-`AI-ROM` adversary's forgery probability strictly below `1 / 4`.
+`(35, 0)`-`AI-ROM` adversary's forgery probability strictly below `1 / 4`. (This separation relies
+on the unbounded online stage `recoverUnitDlog` via `Function.invFun` and `T = 0` over `ZMod 11`;
+computational-efficiency security remains open, tracked in #25914.)
 
 ## Main definitions
 

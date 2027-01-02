@@ -39,21 +39,20 @@ namespace Cslib.Crypto.AIROM.SaltedAggregateSig
 section Correctness
 
 variable {F G₀ G₁ Gₜ Salt M : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
-  [AddCommGroup Gₜ] [Module F Gₜ]
+  [CommSemiring F]
+  [AddCommMonoid G₀] [Module F G₀]
+  [AddCommMonoid G₁] [Module F G₁]
+  [AddCommMonoid Gₜ] [Module F Gₜ]
+  [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M] [DecidableEq Gₜ]
 
 /-- Exact single-signature verification correctness. -/
-@[simp] public theorem saltedAggVerify_sign [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+@[simp] public theorem saltedAggVerify_sign (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (sk : F) (a : Salt) (m : M) :
     saltedAggVerify pair g₁ H a [⟨sk • g₁, m⟩] (saltedAggSign g₁ H sk a m) = true := by
   simp [saltedAggVerify, saltedAggSign, map_smul]
 
 /-- Order invariance: permuting the `(pk, msg)` list preserves aggregate verification. -/
-public theorem saltedAggVerify_perm [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+public theorem saltedAggVerify_perm (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     {items₁ items₂ : List (SaltedAggEntry G₁ M)} (hperm : items₁.Perm items₂)
     (sig : SaltedAggSig Salt G₀) :
@@ -64,8 +63,7 @@ public theorem saltedAggVerify_perm [DecidableEq Salt] [DecidableEq G₁] [Decid
 /-- **Incremental Re-Aggregation Correctness.** Combining any two verified (individual or
 aggregate) signatures on disjoint item lists via `saltedAggCombineTwo` verifies on `items1 ++
 items2`. -/
-public theorem saltedAggVerify_combineTwo [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+public theorem saltedAggVerify_combineTwo (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     {items₁ items₂ : List (SaltedAggEntry G₁ M)} {sig₁ sig₂ : SaltedAggSig Salt G₀}
     (h₁ : saltedAggVerify pair g₁ H a items₁ sig₁ = true)
@@ -82,8 +80,7 @@ public theorem saltedAggVerify_combineTwo [DecidableEq Salt] [DecidableEq G₁] 
 /-- **Hierarchical List Aggregation Correctness.** Aggregating any list of verified (individual or
 already-aggregated) signatures whose concatenated entries have no duplicates produces a verified
 aggregate signature on the flattened entry list. -/
-public theorem saltedAggVerify_combine_of_verify [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+public theorem saltedAggVerify_combine_of_verify (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     (batches : List (List (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀))
     (hnodup : (batches.map Prod.fst).flatten.Nodup)
@@ -103,8 +100,7 @@ public theorem saltedAggVerify_combine_of_verify [DecidableEq Salt] [DecidableEq
 /-- **Multi-Signer Honest Aggregation Correctness.** Aggregating honest individual signatures for
 any list of `(sk, msg)` pairs whose resulting `(sk * g1, msg)` entries are pairwise distinct
 verifies under `saltedAggVerify`. -/
-public theorem saltedAggVerify_combine_sign [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+public theorem saltedAggVerify_combine_sign (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt) (signers : List (F × M))
     (hnodup : (signers.map fun p => (⟨p.1 • g₁, p.2⟩ : SaltedAggEntry G₁ M)).Nodup) :
     saltedAggVerify pair g₁ H a (signers.map fun p => ⟨p.1 • g₁, p.2⟩)
@@ -127,19 +123,18 @@ public theorem saltedAggVerify_combine_sign [DecidableEq Salt] [DecidableEq G₁
   exact saltedAggVerify_sign pair g₁ H sk a m
 
 /-- Multiset verification coincides with list verification on list coercions. -/
-public theorem saltedAggVerifyMultiset_coe [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
+public theorem saltedAggVerifyMultiset_coe (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     (items : List (SaltedAggEntry G₁ M)) (sig : SaltedAggSig Salt G₀) :
     saltedAggVerifyMultiset pair g₁ H a (items : Multiset (SaltedAggEntry G₁ M)) sig =
       saltedAggVerify pair g₁ H a items sig := by
   simp [saltedAggVerifyMultiset, saltedAggVerify]
 
+omit [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M] [DecidableEq Gₜ] in
 /-- **Multiset Aggregation Correctness.** Aggregating any multiset of verified (individual or
 aggregate) signatures whose combined entry multiset is duplicate-free verifies under
 `saltedAggVerifyMultiset`. -/
-public theorem saltedAggVerifyMultiset_combineMultiset_of_verify [DecidableEq Salt]
-    [DecidableEq G₁] [DecidableEq M] [DecidableEq Gₜ]
+public theorem saltedAggVerifyMultiset_combineMultiset_of_verify
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     (batches : Multiset (Multiset (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀))
@@ -150,19 +145,18 @@ public theorem saltedAggVerifyMultiset_combineMultiset_of_verify [DecidableEq Sa
   classical
   simp only [saltedAggVerifyMultiset, saltedAggCombineMultiset, decide_eq_true_eq] at hver ⊢
   refine ⟨hnodup, trivial, ?_⟩
+  clear hnodup
   induction batches using Multiset.induction_on with
   | zero => simp
   | cons hd tl ih =>
     rcases hver hd (Multiset.mem_cons_self _ _) with ⟨_, _, hpairHd⟩
-    rcases Multiset.nodup_add.mp (by simpa using hnodup) with ⟨_, htlN, _⟩
-    have htl := ih htlN fun b hb => hver b (Multiset.mem_cons_of_mem hb)
+    have htl := ih fun b hb => hver b (Multiset.mem_cons_of_mem hb)
     simp only [Multiset.map_cons, Multiset.sum_cons, Multiset.cons_bind, Multiset.map_add,
       Multiset.sum_add, map_add, LinearMap.add_apply, hpairHd, htl]
 
 /-- **Aggregate Signature Uniqueness.** When `sigma |-> pair sigma g1` is injective, any two
 verified aggregate signatures for the same `(a, items)` are identical. -/
-public theorem saltedAggSig_unique [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
-    [DecidableEq Gₜ] {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
+public theorem saltedAggSig_unique {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt) (items : List (SaltedAggEntry G₁ M))
     {sig₁ sig₂ : SaltedAggSig Salt G₀}

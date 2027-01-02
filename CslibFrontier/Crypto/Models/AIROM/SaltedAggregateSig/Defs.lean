@@ -20,12 +20,16 @@ import Mathlib.Tactic.Ring
 Core domain types, signing, list/incremental/multiset aggregation, pairing verification, adaptive
 aggregate `EUF-CMA` and key-only `EUF-KOA` experiments/games, query-count bounds, and trapdoor-free
 Bellare-Rogaway co-CDH target games for Boneh-Gentry-Lynn-Shacham (`BGLS`) salted random-oracle
-multi-message aggregate signatures over a finite field `F` and bilinear pairing
+multi-message aggregate signatures over a scalar ring/field `F` and bilinear pairing
 `pair : G0 ->_l[F] G1 ->_l[F] Gt`.
 
 Each individual signature on message `m` under secret key `sk : F` (public key `pk = sk * g1`) and
 public salt `a : Salt` is `sk * H (a, (pk, m))` in `G0`, using `(pk, m)` domain separation together
 with distinct-entry verification (`items.Nodup`) to prevent rogue-key and duplicate-entry attacks.
+
+**Scope note (tracked in #25914):** `saltedAggCDHGame` and `saltedAggKoaCDHGame` carry no adversary
+efficiency class or reduction efficiency certificate, so bounding them directly is an intermediate
+reduction step rather than a standalone computational co-CDH assumption.
 
 ## Main definitions
 
@@ -46,7 +50,8 @@ with distinct-entry verification (`items.Nodup`) to prevent rogue-key and duplic
   `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggVerify`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggVerifyMultiset`: signing, list/incremental/
   multiset aggregation, and aggregate pairing verification.
-* `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggQueryList`,
+* `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggKoaToCma`,
+  `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggQueryList`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggFindTarget`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggLoop`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggExp`,
@@ -65,8 +70,11 @@ with distinct-entry verification (`items.Nodup`) to prevent rogue-key and duplic
 
 * `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggFindTarget_isSome_iff`: freshness selection
   characterization.
-* `Cslib.Crypto.AIROM.SaltedAggregateSig.isQueryBounded_saltedAggExp`,
+* `Cslib.Crypto.AIROM.SaltedAggregateSig.isQueryBounded_saltedAggKoaToCma`,
+  `Cslib.Crypto.AIROM.SaltedAggregateSig.isQueryBounded_saltedAggExp`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.isQueryBounded_saltedAggKoaExp`: experiment query bounds.
+* `Cslib.Crypto.AIROM.SaltedAggregateSig.saltedAggExp_eq_false_of_zero_or_empty`: vacuous
+  zero-aggregate and empty-message experiment collapse.
 * `Cslib.Crypto.AIROM.SaltedAggregateSig.succProbability_saltedAggCDHGame_const`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.succProbability_saltedAggKoaCDHGame_const`: trapdoor-free
   constant-adversary sanity checks (`1 / |G0|`).
@@ -154,11 +162,16 @@ public abbrev SaltedAggKoaAdversary (G₁ Salt M G₀ : Type) (S : ℕ) : Type :
 
 section Scheme
 
+/-- Incremental two-signature re-aggregation combining two individual or aggregate signatures. -/
+@[expose] public def saltedAggCombineTwo {G₀ Salt : Type} [Add G₀]
+    (s₁ s₂ : SaltedAggSig Salt G₀) : SaltedAggSig Salt G₀ :=
+  ⟨s₁.salt, s₁.elem + s₂.elem⟩
+
 variable {F G₀ G₁ Gₜ Salt M : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
-  [AddCommGroup Gₜ] [Module F Gₜ]
+  [CommSemiring F]
+  [AddCommMonoid G₀] [Module F G₀]
+  [AddCommMonoid G₁] [Module F G₁]
+  [AddCommMonoid Gₜ] [Module F Gₜ]
 
 /-- Individual salted BGLS signing under secret key `sk` (public key `sk * g1`), public salt `a`,
 and message `m`: outputs `(a, sk * H (a, (sk * g1, m)))`. -/
@@ -170,10 +183,6 @@ and message `m`: outputs `(a, sk * H (a, (sk * g1, m)))`. -/
 @[expose] public def saltedAggCombine (a : Salt) (sigs : List (SaltedAggSig Salt G₀)) :
     SaltedAggSig Salt G₀ :=
   ⟨a, (sigs.map SaltedAggSig.elem).sum⟩
-
-/-- Incremental two-signature re-aggregation combining two individual or aggregate signatures. -/
-@[expose] public def saltedAggCombineTwo (s₁ s₂ : SaltedAggSig Salt G₀) : SaltedAggSig Salt G₀ :=
-  ⟨s₁.salt, s₁.elem + s₂.elem⟩
 
 /-- Multiset aggregation of individual or already-aggregated signatures under public salt `a`. -/
 @[expose] public def saltedAggCombineMultiset (a : Salt)
@@ -191,9 +200,8 @@ iff `items` has pairwise distinct `(pk, msg)` entries, `sig.salt = a`, and
     pair sig.elem g₁ = (items.map fun e => pair (H (a, e)) e.pk).sum)
 
 /-- Multiset aggregate pairing verification under public salt `a`. -/
-@[expose] public noncomputable def saltedAggVerifyMultiset [DecidableEq Salt] [DecidableEq G₁]
-    [DecidableEq M] [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
-    (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
+@[expose] public noncomputable def saltedAggVerifyMultiset (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ)
+    (g₁ : G₁) (H : Salt × SaltedAggEntry G₁ M → G₀) (a : Salt)
     (items : Multiset (SaltedAggEntry G₁ M)) (sig : SaltedAggSig Salt G₀) : Bool :=
   open scoped Classical in
   decide (items.Nodup ∧ sig.salt = a ∧
@@ -260,10 +268,10 @@ end QueryHelpers
 section Experiments
 
 variable {F G₀ G₁ Gₜ Salt M State : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
-  [AddCommGroup Gₜ] [Module F Gₜ]
+  [CommSemiring F]
+  [AddCommMonoid G₀] [Module F G₀]
+  [AddCommMonoid G₁] [Module F G₁]
+  [AddCommMonoid Gₜ] [Module F Gₜ]
 
 /-- Adaptive `r`-signing-query aggregate `EUF-CMA` loop for challenge signer `sk` (public key
 `pk1 = sk * g1`), public salt `a`, and max aggregate size `maxAgg`. Honest signing queries
@@ -439,7 +447,7 @@ section TargetGame
 variable {F G₀ G₁ Salt M State : Type}
   [Field F]
   [AddCommGroup G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
+  [AddCommMonoid G₁] [Module F G₁]
 
 /-- Trapdoor-free Bellare-Rogaway stateful RO handler for salted BGLS aggregate signatures:
 answers off-salt queries `a' != a` from `H0`, answers non-challenge public keys `e.pk != pk1` on
@@ -496,11 +504,11 @@ forgery via `saltedAggPeel`. -/
 /-- Trapdoor-free Bellare-Rogaway aggregate co-CDH target game for adaptive `EUF-CMA`: samples
 uniform `sk <- F*`, uniform target `y <- G0`, public salt `a <- Salt`, base oracle `H0 <- O.toPMF`,
 scalar table `r <- uniformOracle (SaltedAggEntry G1 M) F`, and target index
-`idx <- Fin ((q + maxAgg) * T)`, runs `saltedAggSimLoop` using only `(sk * g0, sk * g1, y)` (never
+`idx <- Fin ((q + 1) * T)`, runs `saltedAggSimLoop` using only `(sk * g0, sk * g1, y)` (never
 `sk`), and accepts iff the peeled output `some w` solves co-CDH `w = (sk : F) * y`. Returns
 `PMF.pure false` when `T = 0` or `maxAgg = 0`. Carries no adversary efficiency class or reduction
 efficiency witness, so bounding it directly is an intermediate reduction step rather than a
-standalone computational co-CDH hardness assumption. -/
+standalone computational co-CDH hardness assumption (tracked in #25914). -/
 @[expose] public noncomputable def saltedAggCDHGame [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M] {P : ℕ}
@@ -508,14 +516,14 @@ standalone computational co-CDH hardness assumption. -/
     (O : BitFixingOracle (Salt × SaltedAggEntry G₁ M) G₀ P)
     (B : SaltedAggOnline G₁ Salt M G₀ State) : Game :=
   if hQ : 0 < maxAgg ∧ 0 < T then
-    haveI : Nonempty (Fin ((q + maxAgg) * T)) :=
-      ⟨⟨0, Nat.mul_pos (Nat.add_pos_right q hQ.1) hQ.2⟩⟩
+    haveI : Nonempty (Fin ((q + 1) * T)) :=
+      ⟨⟨0, Nat.mul_pos (Nat.succ_pos q) hQ.2⟩⟩
     (PMF.uniformOfFintype Fˣ).bind fun sk =>
       (PMF.uniformOfFintype G₀).bind fun y =>
         (PMF.uniformOfFintype Salt).bind fun a =>
           O.toPMF.bind fun H0 =>
             (uniformOracle (SaltedAggEntry G₁ M) F).bind fun r =>
-              (PMF.uniformOfFintype (Fin ((q + maxAgg) * T))).bind fun idx =>
+              (PMF.uniformOfFintype (Fin ((q + 1) * T))).bind fun idx =>
                 ProbComp.eval do
                   let out ← saltedAggSimLoop g₀ ψ ((sk : F) • g₀) ((sk : F) • g₁) maxAgg a H0 r y
                     idx.val B q [] none ⟨[], 0, none⟩
@@ -525,7 +533,8 @@ standalone computational co-CDH hardness assumption. -/
   else PMF.pure false
 
 /-- Trapdoor-free Bellare-Rogaway aggregate co-CDH target game for key-only (`EUF-KOA`) aggregate
-adversaries (`q = 0`, target index `idx <- Fin (maxAgg * T)`). -/
+adversaries (`q = 0`, target index `idx <- Fin T`; intermediate reduction step tracked in #25914).
+-/
 @[expose] public noncomputable def saltedAggKoaCDHGame [Fintype F] [DecidableEq F]
     [Fintype G₀] [DecidableEq G₀] [Fintype G₁] [DecidableEq G₁]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M] {P : ℕ}
@@ -603,7 +612,6 @@ public theorem succProbability_saltedAggCDHGame_const [Fintype F] [DecidableEq F
     (Game.succProbability (saltedAggCDHGame (State := State) g₀ ψ g₁ maxAgg q T O
       fun c => pure (.forge [⟨c.pk, m0⟩] ⟨c.salt, w0⟩)) : ℝ) = 1 / (Fintype.card G₀ : ℝ) := by
   have hQ : 0 < maxAgg ∧ 0 < T := ⟨hM, hT⟩
-  have : Nonempty (Fin ((q + maxAgg) * T)) := ⟨⟨0, Nat.mul_pos (Nat.add_pos_right q hM) hT⟩⟩
   have hsim (sk : Fˣ) (y : G₀) (a : Salt) (H0 : Salt × SaltedAggEntry G₁ M → G₀)
       (r : SaltedAggEntry G₁ M → F) (idx : ℕ) :
       ProbComp.eval (do

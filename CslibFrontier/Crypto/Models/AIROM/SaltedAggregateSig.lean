@@ -39,8 +39,8 @@ verification (hiding internal proof scaffolding in `SaltedAggregateSig.Adapter` 
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Bounds`: concrete `(S, T)`-`AI-ROM`
   presampling reduction steps, junk-free `S = 0` pure-ROM corollaries, and sharp `Filter.Eventually`
   `Negligible` lifts at a single balanced budget `P*` conditioned on the proof-built co-CDH target
-  games (standalone computational co-CDH aggregate security remains open), plus closed `T = 1`
-  non-vacuity and cheating/forgery witnesses.
+  games (standalone computational co-CDH aggregate security remains open; see #25914), plus closed
+  `T = 1` non-vacuity and cheating/forgery witnesses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Separation`: zero-RO-query unsalted
   (`Salt = Unit`) preprocessing forgery adversaries and concrete `ZMod 11` salted-vs-unsalted
   separation witness (`salted_vs_unsalted_aggregate_sig_separation`).
