@@ -1312,9 +1312,16 @@ and `encPair encNat encNat (N, φ(N))`:
 - `keyGen gen n` draws a valid description `(p, q) ← gen n` and emits `pk = encNat N` and
   `sk = encPair encNat encNat (N, φ(N))`. Given `IsPPTOn encUnary encDesc gen`, `isPPTOn_keyGen`
   proves that key generation is uniform strict PPT.
-- `encrypt n pk m` draws a candidate residue using `ProbComp.sampleModNat (n + |N|) N` and maps
-  nonunits to `1` via `unitOrOne N r = if gcd(r, N) = 1 then r else 1`, computing the ciphertext as
-  `c = (1 + N) ^ m * r ^ N mod N ^ 2`. `isPPTOn_encrypt` proves encryption is uniform strict PPT.
+- `encrypt n pk m` validates canonical public keys via `validModulusKey pk`
+  (`encNat (ofBits pk) = pk ∧ 1 < ofBits pk`, failing closed to `pure []` on malformed, `N ≤ 1`,
+  or trailing-`false` padded keys; `encrypt_of_validModulusKey_false`), then draws a nontrivial
+  unit `r ← sampleNontrivialUnitMod n N` via capped fair-bit block rejection
+  (`ProbComp.sampleBlockCapped`, running `3 * (n + 1)` blocks of `(encNat N).length` bits accepting
+  `1 < r ∧ r < N ∧ r.Coprime N` and falling back to `N - 1` when `2 < N` and `1` otherwise;
+  `nontrivial_of_mem_support_sampleNontrivialUnitMod`, excluding the unblinded `r = 1` ciphertext
+  for every balanced modulus via `not_mem_support_encrypt_one`), and outputs
+  `encNat (ciphertext N m r)` with `c = (1 + N) ^ m * r ^ N mod N ^ 2`. `isPPTOn_encrypt` proves
+  encryption is uniform strict PPT.
 - `decrypt sk ct` computes `((c ^ φ(N) mod N ^ 2) - 1) / N * φ(N)⁻¹ mod N` using square-and-multiply
   exponentiation and Euler's totient inversion `φ(N) ^ (φ(N) - 1) mod N` (`gcd(N, φ(N)) = 1` by
   `BalancedModulus.Desc.coprime_totient`, Katz–Lindell Claim 15.7), certified polynomial-time by
@@ -1326,10 +1333,15 @@ and `encPair encNat encNat (N, φ(N))`:
   and `m₂` yields a ciphertext that decrypts to `(m₁ + m₂) mod N`.
 
 For the word scheme only this decryption-side addition identity is established; the second condition
-of Katz–Lindell Definition 15.14—distributional equality between combined ciphertexts and fresh
-encryptions of the sum—does not hold for the dyadic sampler with `unitOrOne` (e.g. at `N = 143`,
-`n = 0`, and `m₁ = m₂ = 0`, fresh `encNat 1` has mass `44 / 256`, whereas multiplying two independent
-encryptions yields mass `2316 / 65536 = 579 / 16384`).
+of Katz-Lindell Definition 15.14 (distributional equality between combined ciphertexts and fresh
+encryptions of the sum) does not hold for the capped nontrivial-unit sampler
+`sampleNontrivialUnitMod`: for any balanced modulus `d` and `m₁ = m₂ = 0`, fresh `encrypt` excludes
+`r = 1` (`not_mem_support_encrypt_one`), so `encNat 1` has mass `0`, whereas multiplying two
+independent encryptions via `addCiphertexts` gives `encNat 1` positive mass whenever
+`r₁ * r₂ ≡ 1 (mod N)` (for example at `N = 35`, `n = 0`, `m₁ = m₂ = 0` with `r₁ = 2` and `r₂ = 18`,
+witnessed in `CslibFrontierTests/Crypto/Paillier.lean`). Instead, `Paillier/Statistical.lean`
+bounds the statistical distance from fresh encryption of the sum by `10 / 2 ^ n` when both prime
+factors have at least `n` bits (`closeTo_addCiphertexts_encrypt`, `closeTo_addCiphertexts`).
 
 [`Paillier/Finite.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/Paillier/Finite.lean) states the
 scheme at one modulus `N` with typed values, as the Diffie–Hellman experiments are stated at one
@@ -1354,7 +1366,8 @@ reduction: on every DCR challenge, `dcrDistinguisher adversary b n` is, as a pro
 modulus, with an inadmissible pair answered by `false` (the private
 `dcrDistinguisher_eq_paillierToDCR` in `Paillier/Security.lean`). That theorem takes its
 random-world step from `eval_dcrRandomExperiment_paillierToDCR`. The typed bound itself is not
-transferred to the word scheme, whose encryption randomness is dyadic.
+transferred to the word scheme, whose encryption randomness comes from capped fair-bit
+nontrivial-unit rejection sampling (`sampleNontrivialUnitMod`) rather than exact uniform units.
 
 IND-CPA security (Katz–Lindell Theorem 15.13) is in
 [`Paillier/Security.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/Paillier/Security.lean).
@@ -1364,13 +1377,16 @@ i.e. `m₀, m₁ < ofBits pk`). `DCR.indcpaOn_paillier` proves
 and the extra hypothesis `hsize`: every description in the support of `gen n` has primes of at least
 `n` bits. The reduction `dcrDistinguisher A b` answers the challenge with `(1 + N) ^ m_b * y mod N ^ 2`
 and is uniform strict PPT (`isPPTOn_dcrDistinguisher`). The book samples the encryption randomness
-uniformly from the units modulo `N`; here `encrypt` uses the dyadic sampler with `unitOrOne`, which is
-within `N / 2 ^ (n + |N|) + (N - φ(N)) / N` of uniform on the units. Under `hsize` this costs at most
-`5 / 2 ^ n` per real hop (`Game.advantage_sampleModNat_units_le` in
-[`UnitSampling.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontier/Crypto/Computational/UnitSampling.lean), which also
-defines `unitOrOne`; both are shared with Goldwasser–Micali below), so the IND-CPA advantage is at most `10 / 2 ^ n` plus the two DCR
-advantages; without a growth condition on the primes the non-unit loss need not be negligible. The
-distributional-homomorphism gap above is unaffected.
+uniformly from the units modulo `N`; here `encrypt` uses the capped fair-bit nontrivial-unit
+rejection sampler `sampleNontrivialUnitMod`, which deliberately excludes `r = 1` (falling back to
+`N - 1` for `2 < N` if all `3 * (n + 1)` blocks reject, with per-block rejection probability at
+most `3 / 4` on every balanced modulus). Its statistical distance from uniform `(ZMod N)ˣ` is at
+most `1 / 2 ^ (n + 1)` from capping failure plus `1 / φ(N)` from excluding `r = 1`. Under `hsize`
+(`n ≤ d.p.size ∧ n ≤ d.q.size`), `2 ^ n ≤ φ(N)` so this costs at most `5 / 2 ^ n` per real hop
+(`closeTo_sampleNontrivialUnitMod` in `Paillier.lean`, lifted via
+`Game.advantage_bind_le_of_closeTo`), making the IND-CPA advantage at most `10 / 2 ^ n` plus the
+two DCR advantages; without a growth condition on the primes, the `1 / φ(N)` loss from excluding
+`r = 1` need not be negligible. The distributional-homomorphism gap above is unaffected.
 [`CslibFrontierTests/Crypto/Paillier.lean`](https://github.com/cslib-community/cslib-frontier/blob/13929006ffbd7ee8f4bb368a5bfa72638d53101d/CslibFrontierTests/Crypto/Paillier.lean) checks the
 concrete parameters of Example 15.12 (`N = 187`, `m = 175`, `r = 83`, `c = 23911`), homomorphic
 decryption to `12` and `7` modulo `143`, validity of `(11, 13)`, uniform strict PPT for a constant

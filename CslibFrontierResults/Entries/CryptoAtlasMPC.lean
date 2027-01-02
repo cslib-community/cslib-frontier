@@ -414,7 +414,20 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
     polytime client set-size schedule nX; server privacy, malicious security, and full \
     two-party protocol security remain open) under Paillier IND-CPA and DCR (with \
     DCR.fnpWordClientPrivate inheriting the prime-size hypothesis hsize on gen)."
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet AI-assisted primary-source delta check (0 human reviews) \
+    by source-check (Gemini, via @orbitingflea) on 2027-01-02 at commit \
+    622c39b7f9394c16d7d88d0548942943f376ce13 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25838#issuecomment-8300493527, hold \
+    released in \
+    https://github.com/cslib-community/cslib-frontier/pull/25838#issuecomment-8300502414; landed \
+    unchanged in ec8aae8e9c72) against FreedmanNissimPinkas2004 \
+    (https://www.pinkas.net/PAPERS/FNP04.pdf, EUROCRYPT 2004 author PDF, 18 pp., SHA-256 \
+    f65d0290c61e9f5b4a47e254bf8b7151f71ee64131f685c673ba55a5cf7d0401): verified all 5 registered \
+    theorems in FNPPSI/Security.lean under the Paillier.validModulusKey and \
+    Paillier.sampleNontrivialUnitMod update against Section 3.2 (PDF p. 4), Section 3.3 (PDF pp. \
+    4-5), Section 4.1 Protocol PM-Semi-Honest Step 1 (PDF pp. 5-6), and Section 4.3 Lemma 2 (PDF \
+    p. 8), with scope restricted to semi-honest client-message privacy."
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
   title := "Concrete semi-honest Circuit-PSI correctness and simulation bounds in the \
