@@ -236,7 +236,7 @@ private example :
         ChildRequests.Layout.outputs, Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff,
         Block.mem_range_cell]
       rintro (h | h)
-      · revert h; decide
+      · exact absurd h (by decide)
       · have := layout.crcwKernels_scratch 40 (by decide) (by decide) (by decide) h
         omega
     rw [frame outside]
