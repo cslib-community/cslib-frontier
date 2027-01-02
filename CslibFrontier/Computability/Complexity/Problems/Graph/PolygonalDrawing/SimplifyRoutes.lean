@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDra
 public import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ReplaceRouteContacts
-import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Simplifying all routes in a regular polygonal drawing

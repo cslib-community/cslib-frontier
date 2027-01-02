@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
 import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ReplaceRouteContacts
-import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Adding a separator edge from an alternate path
