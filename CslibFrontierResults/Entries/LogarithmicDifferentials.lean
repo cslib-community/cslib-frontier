@@ -298,9 +298,12 @@ register_result "smooth-projective-global-nonzero-residue-and-euclidean-reductio
     finitely generated F-subalgebra A subset K with Frac(A) = K and on any scheme-free \
     SmoothProjectiveModel F K (instantiated by projectiveSpaceModel F r for P^r_F), \
     characteristic-free Euclidean GL_{d+1}(Z) vector reduction, the char-0 valuation-reduction \
-    step preserving algebraic independence into the residue field, the unconditional d = 1 \
-    converse valuation theorem, and the iterated DVRChain converse under \
-    HasSmoothModelHierarchy F d K (explicit smooth models at each step, avoiding Hironaka \
+    step preserving algebraic independence into the residue field, the d = 1 converse valuation \
+    theorem (exists_dvrStep_of_algebraicIndependent_one, taking a supplied \
+    SmoothProjectiveModel F K and AlgebraicIndependent F f in characteristic zero, dispensing \
+    with the full HasSmoothModelHierarchy needed by \
+    exists_dvrChain_of_algebraicIndependent_of_smoothModels), and the iterated DVRChain converse \
+    under HasSmoothModelHierarchy F d K (explicit smooth models at each step, avoiding Hironaka \
     resolution). Motivating unrefereed AI-assisted preprint Guo2026DepthFourPIT (ECCC TR26-377, \
     Dec. 16, 2026) is cited honestly as API-alignment context rather than a peer-reviewed source \
     endpoint; Deligne1970, Hartshorne1977 (II.4, II.8), and Stacks Tag 0AY6 are background only."

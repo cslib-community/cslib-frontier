@@ -37,8 +37,8 @@ register_result "tavenas-multiplication-balanced-circuits" where
   sources := [
     { paper := Tavenas2015,
       theorem := "Section 4 Proposition 3 and Section 6 Lemma 3 (degree-cut bound)",
-      locator := "arXiv:1304.5777v2, Section 4 Def. 4 p. 6, Prop. 3 p. 7, Section 5 pp. 7-9, \
-        Section 6 pp. 10-12" }
+      locator := "arXiv:1304.5777v2, Section 2 pp. 3-5, Section 4 Def. 4 p. 6, Prop. 3 p. 7, \
+        Section 5 pp. 7-9, Section 6 pp. 10-12" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.DepthReduction.exists_mulBalancedCircuit_of_homogCircuit,
@@ -49,12 +49,20 @@ register_result "tavenas-multiplication-balanced-circuits" where
   reviewNote := "Recorded from arXiv:1304.5777v2 locators (SHA-256 \
     5ed0c2391e76566f5fae57fb93c6dbdd5e2ec0083fb737e1c01cc2acb1fc2621); awaits independent \
     six-point primary-source check (not human-reviewed)."
-  scope := "Over any commutative semiring K, compiles every homogeneous fan-in-two HomogCircuit of \
-    size S into an equivalent multiplication-balanced MulBalancedCircuit (mul fan-in <= 5, child \
-    degrees <= deg / 2) of size <= (S + n + 1) ^ 4, strengthening Tavenas Prop. 3's \
-    s ^ 6 + s ^ 4 + 1 bound and AgrawalVinay2008 (paywalled/uninspected) directly atop VSBR.lean \
-    without parse trees, and proves t * cutDeg t w + 3 * t <= 8 * deg w yielding cutDeg <= 8 * a \
-    (strengthening Tavenas Lemma 3's 15 * a). Journal/MFCS pagination is paywalled/uninspected."
+  scope := "Over any commutative semiring K, compiles every syntactically homogeneous fan-in-two \
+    HomogCircuit H (binary +, *, and constants in K; size S = H.circuit.size counts \
+    internal/constant gates excluding the n variable leaves) into an equivalent homogeneous \
+    MulBalancedCircuit B over SPCircuit K n (weighted arbitrary-fan-in sum gates SigmaPiOp.add \
+    with scalar weights on incoming wires, and multiplication gates of fan-in <= 5 with child \
+    degrees <= deg / 2; B.circuit.size counts internal/constant gates excluding variable leaves \
+    and folds scalar weights into sums). Proves B.circuit.size <= (S + n + 1) ^ 4 directly atop \
+    VSBR.lean without parse trees; because Tavenas v2 Proposition 3 admits unbounded fan-in sums \
+    at input and counts all nodes including input leaves and explicit scalar-product gates, this \
+    quartic bound is scoped to Lean's internal gate count with weighted sums from a fan-in-two \
+    HomogCircuit rather than claimed as an unqualified numerical strengthening over Tavenas's \
+    s ^ 6 + s ^ 4 + 1 bound. Also proves t * B.cutDeg t w + 3 * t <= 8 * B.deg w yielding \
+    cutDeg <= 8 * a for 1 <= a (tightening Tavenas Lemma 3's 15 * a). AgrawalVinay2008 and \
+    journal/MFCS editions are paywalled/uninspected."
 
 register_result "tavenas-depth-four-chasm" where
   title := "Tavenas homogeneous depth-four chasm, permanent corollary, and determinant upper bound"
@@ -132,9 +140,10 @@ register_result "gkks-depth-five-powering-and-abp-chasm" where
   topic := "algebraic complexity"
   sources := [
     { paper := GuptaKamathKayalSaptharishi2013,
-      theorem := "Section 4.1 Theorem 4.1 and Corollary 4.2, Section 4.2 Lemmas 4.3-4.4 and \
-        Corollary 4.5",
-      locator := "ECCC TR13-026 Revision 1, Sections 4.1-4.2, printed pp. 8-9 (PDF pp. 9-10)" }
+      theorem := "Section 4.1 Theorem 4.1 and Section 4.2 Lemmas 4.3-4.4 (plus sqrt-block and \
+        parameterized ABP-to-depth-five variants; asymptotic Corollaries 4.2 and 4.5 omitted)",
+      locator := "ECCC TR13-026 Revision 1, Section 3 pp. 6-7 (PDF pp. 7-8) and Sections 4.1-4.2, \
+        printed pp. 8-9 (PDF pp. 9-10)" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.DepthReduction.exists_fischer_powering,
@@ -148,12 +157,30 @@ register_result "gkks-depth-five-powering-and-abp-chasm" where
     f11544084f1f39276b3fbc23d81f85dd5f9f29eb97dc6640a9aed56fda36a0cd); awaits independent \
     six-point primary-source check (not human-reviewed)."
   scope := "Proves algebra-element Fischer powering over [Field K] [CharZero K] via \
-    Waring.exists_waring_prod_X_two_pow (paywalled Fischer1994 credited in scope), GKKS Lemma 4.4 \
-    compiling any HomogDepthFourCircuit into a uniform unit-sign DepthFivePoweringCircuit of \
-    size <= 5 * s1 ^ 2 * 2 ^ (a + b) (all a, b : Nat including b = 0), and homogeneous MatrixABP \
-    block splitting into depth-4 (CommRing R, Thm. 4.1 and Cor. 4.2) and depth-5 powering \
-    (CharZero K, Cor. 4.5; non-homogeneous ABP homogenization remains open). FOCS 2013 and \
-    SICOMP 2016 editions are paywalled/uninspected."
+    Waring.exists_waring_prod_X_two_pow using 2 ^ d powers for d + 1 factors (matching GKKS \
+    Lemma 4.3's 2 ^ (d - 1) for d factors; paywalled Fischer1994 is background). Circuit models \
+    and parameters vs GKKS Section 3: DepthFivePoweringCircuit uses bottom affine linear forms \
+    (padding short products with constant 1 to maintain uniform exponents (a, b)), \
+    HomogDepthFourCircuit.size = 1 + topFanIn + numBottomSum + numBottomProd and \
+    DepthFivePoweringCircuit.size = 1 + 2 * outerFanIn + 2 * numInner (= \
+    toPoweringCircuit.internalGateCount) count shared internal gates rather than GKKS Section 3's \
+    wire count (printed p. 6 / PDF p. 7, footnote 11), and MatrixABP K n m is parameterized by \
+    m + 1 vertices rather than ABP wire/edge count s. For GKKS Lemma 4.4, \
+    exists_depthFivePoweringCircuit_of_homogDepthFour requires D.topProdFanIn <= a and \
+    D.bottomDeg <= b (all a, b : Nat including b = 0) and compiles D into a uniform unit-sign \
+    DepthFivePoweringCircuit with outerFanIn <= D.size * 2 ^ a, numInner <= D.size ^ 2 * 2 ^ b, \
+    innerFanIn <= a * D.size * 2 ^ b, and size <= 5 * D.size ^ 2 * 2 ^ (a + b). The three ABP \
+    theorems require homogeneous linear edge labels (IsHomogLinearABP P, zero constant term) and \
+    homogeneous degree-d output (P.poly.IsHomogeneous d; non-homogeneous ABP homogenization \
+    remains open): exists_homogDepthFourCircuit_of_homogMatrixABP (CommRing R, GKKS Theorem 4.1) \
+    and exists_depthFivePoweringCircuit_of_homogMatrixABP (CharZero K) are parameterized by \
+    arbitrary block size t >= 1 with a = ceil(d / t) = (d + t - 1) / t, and \
+    exists_homogDepthFourCircuit_sqrt_of_homogMatrixABP sets the square-root block choice \
+    t = Nat.sqrt d + 1. GKKS Corollaries 4.2 and 4.5 choose a = sqrt(d log n / log s) and state \
+    asymptotic exp(O(sqrt(d log n log s))) wire size; those asymptotic Corollaries 4.2 and 4.5 \
+    are explicitly left without coverage here (the asymptotic homogeneous-ABP depth-three step is \
+    registered in gkks-depth-three-homog-abp-step). FOCS 2013 and SICOMP 2016 editions are \
+    paywalled/uninspected."
 
 register_result "gkks-saxena-duality-and-splitting-extension" where
   title := "GKKS Saxena duality, algebraically closed depth-three compilation, and splitting field"
@@ -161,7 +188,8 @@ register_result "gkks-saxena-duality-and-splitting-extension" where
   sources := [
     { paper := GuptaKamathKayalSaptharishi2013,
       theorem := "Section 4.3 Lemmas 4.6-4.7 and Section 4.3.1 Lemma 4.8",
-      locator := "ECCC TR13-026 Revision 1, Sections 4.3-4.3.1, printed pp. 9-11 (PDF pp. 10-12)" }
+      locator := "ECCC TR13-026 Revision 1, Section 3 pp. 6-7 (PDF pp. 7-8) and Sections \
+        4.3-4.3.1, printed pp. 9-11 (PDF pp. 10-12)" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.DepthReduction.saxena_duality,
@@ -174,11 +202,23 @@ register_result "gkks-saxena-duality-and-splitting-extension" where
     f11544084f1f39276b3fbc23d81f85dd5f9f29eb97dc6640a9aed56fda36a0cd); awaits independent \
     six-point primary-source check (not human-reviewed)."
   scope := "Over any [Field K] [CharZero K], proves Saxena's duality identity in any commutative \
-    K-algebra at any m * d + 1 distinct points (paywalled Saxena2008 credited in scope), GKKS \
-    Lemma 4.7 compiling any DepthFivePoweringCircuit (uniformly across all exponents, including \
-    degenerate zero exponents) into DepthThreeCircuit over any algebraically closed extension \
-    L / K, and Lemma 4.8 constructing a single finite intermediate field L <= AlgebraicClosure K \
-    of degree <= (a * b) ^ a * b (all a : Nat, b >= 1) splitting all \
-    E_a(s * (i + 1) ^ b * t ^ b) for s in {1, -1} and compiling uniform unit-sign depth-5 \
-    circuits over L. Field descent (Lemma 4.9), the base-field depth-3 chasm, and the depth-5 \
-    converse are registered in CslibFrontierResults/Entries/GKKSDepthThree.lean."
+    K-algebra at any m * d + 1 distinct points (paywalled Saxena2008 is background). For GKKS \
+    Lemma 4.7, the paper states homogeneous depth-five input over Q, depth-three output over C, \
+    and a Section 3 wire-size bound; exists_depthThreeCircuit_of_depthFivePowering generalizes \
+    to arbitrary characteristic-zero base fields K, any algebraically closed extension L / K, \
+    and possibly non-homogeneous affine-form circuits with varying exponents (including zero \
+    exponents), proving exact bounds D.topFanIn <= s_2 * (s_2 * a + 1) and T.fanIn <= max 1 \
+    (s_2 * a * b) for every T in D.terms, where s_2 = C.size counts shared internal gates and \
+    a = C.outerDeg, b = C.innerDeg are maximum exponents (comparable to GKKS wire size via the \
+    extra affine input wires per bottom linear form). For GKKS Lemma 4.8, \
+    exists_splittingField_truncExpPoly_pow constructs a single finite intermediate field \
+    L <= AlgebraicClosure K of degree <= (a * b) ^ a * b (all a : Nat, b >= 1) splitting every \
+    E_a(s * ((i + 1 : Nat) : K) ^ b * t ^ b) for i : Nat and s in {1, -1}: this signed \
+    (i + 1) ^ b family is Lean's deterministic interpolation specialization of Lemma 4.8 \
+    matching the unit-sign middle weights from Lemma 4.4 (its unsigned s = 1 part recovers all \
+    nonzero b-th powers c ^ b in K by rescaling the variable t |-> c * t in the i = 0 split \
+    polynomial E_a(t ^ b)), and exists_finite_extension_depthThreeCircuit_of_depthFive compiles \
+    uniform unit-sign depth-5 circuits over L with topFanIn <= C.outerFanIn * (C.innerFanIn * a \
+    + 1) and product fan-in <= max 1 (C.innerFanIn * a * b). Field descent (Lemma 4.9), the \
+    base-field depth-3 chasm, and the depth-5 converse are registered in \
+    CslibFrontierResults/Entries/GKKSDepthThree.lean."
