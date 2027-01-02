@@ -138,9 +138,10 @@ Diffie–Hellman inversion (`OM-Gap-SDHI`) remain tracked in #17987.
   isolation across every reachable state.
 * `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_key_commitment_invariant`: write-once immutability of
   `committedKey` once registered.
-* `Cslib.Crypto.Protocols.UC.POPRF.evalTable_info_domain_separation`,
-  `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_info_domain_separation`: distinct `info₁ ≠ info₂` index
-  independent uniform PRF outputs.
+* `Cslib.Crypto.Protocols.UC.POPRF.eval_evalTable_fst_of_none`,
+  `Cslib.Crypto.Protocols.UC.POPRF.evalTable_info_domain_separation`,
+  `Cslib.Crypto.Protocols.UC.POPRF.fpoprf_info_domain_separation`: fresh-lookup distribution and
+  distinct `info₁ ≠ info₂` domain separation.
 
 ## References
 
@@ -467,6 +468,14 @@ theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
     ∃ table', s' = { s with table := table' } :=
   (evalRandomOracleOn_mem_support _ _ _ _ key s rfl h).elim
     (fun ⟨_, heq⟩ => ⟨s.table, heq⟩) (fun ⟨_, heq⟩ => ⟨(key, y) :: s.table, heq⟩)
+
+/-- When `key` is absent from `s.table`, `evalTable` yields `dyadicSample outBits s.secParam`. -/
+theorem eval_evalTable_fst_of_none {Param : Type} (outBits : ℕ → ℕ)
+    (key : POPRFTableKey) {s : POPRFState Param} (hlu : s.table.lookup key = none) :
+    (evalTable outBits key s).eval.map Prod.fst = (dyadicSample outBits s.secParam).eval := by
+  simp only [evalTable, evalRandomOracleOn, evalRandomOracle, StateT.run,
+    memoize_of_none _ _ _ hlu, bind_assoc, pure_bind, ProbComp.eval_bind, ProbComp.eval_pure,
+    PMF.map_bind, PMF.pure_map, PMF.bind_pure]
 
 /-- **Table-level `info` domain separation:** when `info₁ ≠ info₂` and `(keyTag, info₂, x₂)` is
 not yet cached, evaluating `(keyTag, info₁, x₁)` followed by `(keyTag, info₂, x₂)` yields an

@@ -1,0 +1,291 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.POPRF
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
+
+/-!
+# Plain-Model Two-Message POPRF Schemes
+
+This module defines `PlainPOPRFScheme`, a two-message plain-model partially oblivious PRF with
+public metadata `info` and a server public key `pubKey` passed to `finalize`, its two-party UC
+compilation `PlainPOPRFScheme.toProtocol` against the interface of `fpoprf`
+(`CslibFrontier/Crypto/Protocols/UC/Functionality/POPRF.lean`), and call-budget preservation
+`PlainPOPRFScheme.toProtocol_polyBounded`.
+
+`PlainPOPRFScheme.toProtocol` supports repeated sessions and matches `fpoprf`'s public-key
+interface: delivering the server response to the honest client clears both the transient response
+slot and the pending session so a fresh `eval` can start a new session; per-`info` tickets are
+counted by multiset logs as in `fpoprf`; the server public key lives in a write-once bulletin slot
+(`publishPK` for an honest server, `registerPK` for a corrupted one) mirroring `fpoprf`'s
+`registerKey`; and both `deliverToServer` and `deliverToClient` require a committed public key
+(`s.1.pk = some pk`, with `pk` supplied to `finalize`), matching `fpoprf`'s `committedKey.isSome`
+guard on corrupted-server delivery.
+
+## Main definitions
+
+* `PlainPOPRFNetQ`, `PlainPOPRFNetR`, `PlainPOPRFServerState`, `PlainPOPRFClientState`,
+  `PlainPOPRFSim`, `PlainPOPRFScheme`, `PlainPOPRFScheme.IsPolyBounded`,
+  `PlainPOPRFScheme.correctGame`, `PlainPOPRFScheme.correctProb`,
+  `PlainPOPRFScheme.PerfectlyCorrect`, `PlainPOPRFScheme.toProtocol`: two-message plain-model
+  POPRF interface, scheme record, and UC compilation in namespace `Cslib.Crypto.Protocols.UC.POPRF`.
+
+## Main results
+
+* `PlainPOPRFScheme.toProtocol_polyBounded`: polynomial call budget `pG + pK + pE + pB + pR + pF`.
+-/
+
+namespace Cslib.Crypto.Protocols.UC.POPRF
+
+open Polynomial Probability
+open Cslib.Crypto Cslib.Crypto.Protocols.UC
+open scoped NNReal
+
+/-! ### Plain-model two-message POPRF schemes -/
+
+/-- Network queries of a two-message plain-model POPRF protocol (server `0`, client `1`). -/
+public inductive PlainPOPRFNetQ (BlindedMsg RespMsg : Type) : Type
+  /-- Read the published server public key, if any. -/
+  | readPK
+  /-- Publish the honest server's public key once (no effect if `0 in C` or already set). -/
+  | publishPK
+  /-- Register a corrupted server's public key once (no effect if `0 notin C` or already set). -/
+  | registerPK (pk : List Bool)
+  /-- Read the honest client's posted request `(info, blindedMsg)`, if any. -/
+  | readBlinded
+  /-- Deliver the request `(info, m)` to server `0`. -/
+  | deliverToServer (info : List Bool) (m : BlindedMsg)
+  /-- Read the honest server's posted response message, if any. -/
+  | readResponse
+  /-- Deliver server response `r` to client `1`. -/
+  | deliverToClient (r : RespMsg)
+  deriving DecidableEq, Repr
+
+/-- Network replies of a two-message plain-model POPRF protocol. -/
+public inductive PlainPOPRFNetR (BlindedMsg RespMsg : Type) : Type
+  /-- Currently published server public key. -/
+  | pubKey (pk : Option (List Bool))
+  /-- Currently posted request `(info, blindedMsg)` from client `1`. -/
+  | blindedMsg (req : Option (List Bool × BlindedMsg))
+  /-- Currently posted response message from server `0`. -/
+  | responseMsg (r : Option RespMsg)
+  /-- Delivery acknowledgement. -/
+  | ack
+  deriving DecidableEq, Repr
+
+/-- Local state of server `0` (together with the public-key bulletin slot). -/
+public structure PlainPOPRFServerState (Param KeyState RespMsg : Type) : Type where
+  /-- Public parameter. -/ param : Param
+  /-- Private key state. -/ sk : KeyState
+  /-- Write-once published public key. -/ pk : Option (List Bool) := none
+  /-- Multiset log of metadata authorized by `allow`. -/ allowedLog : List (List Bool) := []
+  /-- Multiset log of metadata answered by `deliverToServer`. -/ usedLog : List (List Bool) := []
+  /-- Posted response awaiting delivery. -/ resp : Option RespMsg := none
+  deriving DecidableEq, Repr
+
+/-- Local state of client `1`. -/
+public structure PlainPOPRFClientState (ClientState BlindedMsg : Type) : Type where
+  /-- Active pending session `((info, blindedMsg), clientState)`. -/
+  pending : Option ((List Bool × BlindedMsg) × ClientState) := none
+  /-- Most recently finalized output ready for `poll`. -/ ready : Option ℕ := none
+  deriving DecidableEq, Repr
+
+/-- Dummy-adversary simulator interface for a plain-model two-message POPRF against `fpoprf`. -/
+public abbrev PlainPOPRFSim (Param BlindedMsg RespMsg : Type) : Type 1 :=
+  Adversary 2
+    (RoutedNetQ 2 POPRFInput (PlainPOPRFNetQ BlindedMsg RespMsg))
+    (RoutedNetR (POPRFOutput Param) (PlainPOPRFNetR BlindedMsg RespMsg))
+    (RoutedNetQ 2 POPRFInput POPRFBackQ)
+    (RoutedNetR (POPRFOutput Param) (POPRFBackR Param))
+
+/-- Two-message plain-model POPRF protocol with public metadata `info` and server public key
+`pubKey` passed to `finalize` (no programmable random oracle or trapdoor in `gen`; the pure plain
+model is `Param := Unit`, `gen := fun _ => pure ()`). -/
+public structure PlainPOPRFScheme (Param KeyState ClientState BlindedMsg RespMsg : Type) : Type
+    where
+  /-- Public-parameter sampler shared with `fpoprf`. -/ gen : ℕ → ProbComp Param
+  /-- Server key generation. -/ keygen : ℕ → Param → ProbComp KeyState
+  /-- Server public key. -/ pubKey : ℕ → Param → KeyState → List Bool
+  /-- Direct server evaluation on `(info, x)`. -/
+  serverEval : ℕ → Param → KeyState → List Bool → List Bool → ProbComp ℕ
+  /-- Client blinding step on `(info, x)`. -/
+  blind : ℕ → Param → List Bool → List Bool → ProbComp (BlindedMsg × ClientState)
+  /-- Blinded response to `(info, m)`. -/
+  serverResp : ℕ → Param → KeyState → List Bool → BlindedMsg → ProbComp RespMsg
+  /-- Finalization against committed server public key `pk`. -/
+  finalize : ℕ → Param → List Bool → ClientState → RespMsg → ProbComp (Option ℕ)
+
+namespace PlainPOPRFScheme
+
+variable {Param KeyState ClientState BlindedMsg RespMsg : Type}
+
+/-- Polynomial call budgets for all six probabilistic algorithms of a `PlainPOPRFScheme`. -/
+public structure IsPolyBounded
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
+    (pG pK pE pB pR pF : Polynomial ℕ) : Prop where
+  /-- `gen`. -/ gen : ∀ κ, (scheme.gen κ).IsQueryBounded (pG.eval κ)
+  /-- `keygen`. -/ keygen : ∀ κ p, (scheme.keygen κ p).IsQueryBounded (pK.eval κ)
+  /-- `serverEval`. -/ serverEval : ∀ κ p sk info x,
+    (scheme.serverEval κ p sk info x).IsQueryBounded (pE.eval κ)
+  /-- `blind`. -/ blind : ∀ κ p info x, (scheme.blind κ p info x).IsQueryBounded (pB.eval κ)
+  /-- `serverResp`. -/ serverResp : ∀ κ p sk info m,
+    (scheme.serverResp κ p sk info m).IsQueryBounded (pR.eval κ)
+  /-- `finalize`. -/ finalize : ∀ κ p pk st r,
+    (scheme.finalize κ p pk st r).IsQueryBounded (pF.eval κ)
+
+/-- Standalone correctness experiment for metadata `info` and input `x` at parameter `kappa`. -/
+@[expose] public noncomputable def correctGame
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
+    (κ : ℕ) (info x : List Bool) : Game :=
+  ProbComp.eval do
+    let p ← scheme.gen κ
+    let sk ← scheme.keygen κ p
+    let pk := scheme.pubKey κ p sk
+    let (m₁, st₁) ← scheme.blind κ p info x
+    let m₂ ← scheme.serverResp κ p sk info m₁
+    let y ← scheme.finalize κ p pk st₁ m₂
+    match y with
+    | some v =>
+      let vs ← scheme.serverEval κ p sk info x
+      return decide (v = vs)
+    | none => return false
+
+/-- Probability that an honest evaluation on `(info, x)` matches `scheme.serverEval`. -/
+@[expose] public noncomputable def correctProb
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg)
+    (κ : ℕ) (info x : List Bool) : ℝ≥0 :=
+  Game.succProbability (scheme.correctGame κ info x)
+
+/-- Perfect correctness: honest evaluation agrees with `serverEval` with probability `1`. -/
+@[expose] public def PerfectlyCorrect
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg) : Prop :=
+  ∀ κ info x, scheme.correctProb κ info x = 1
+
+/-- Compile a `PlainPOPRFScheme` into a two-party UC `Protocol` with static corruptions. -/
+@[expose] public def toProtocol [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+    (scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg) :
+    Protocol 2 POPRFInput (POPRFOutput Param)
+      (PlainPOPRFNetQ BlindedMsg RespMsg) (PlainPOPRFNetR BlindedMsg RespMsg) := fun κ C => {
+  State := PlainPOPRFServerState Param KeyState RespMsg ×
+    PlainPOPRFClientState ClientState BlindedMsg
+  init := do
+    let p ← scheme.gen κ
+    let sk ← scheme.keygen κ p
+    return ({ param := p, sk := sk }, {})
+  handle q s :=
+    match q with
+    | .inl (i, x) =>
+      if i = 0 then
+        match x with
+        | .params => pure (some (.params s.1.param), s)
+        | .publicKey => pure (s.1.pk.map .publicKey, s)
+        | .allow info =>
+          if (0 : Fin 2) ∈ C then pure (none, s)
+          else pure (none, ({ s.1 with allowedLog := info :: s.1.allowedLog }, s.2))
+        | .serverEval info inp =>
+          if (0 : Fin 2) ∈ C then pure (none, s)
+          else do
+            let y ← ProbOracleComp.sample (scheme.serverEval κ s.1.param s.1.sk info inp)
+            return (some (.value y), s)
+        | .eval _ _ | .poll => pure (none, s)
+      else
+        match x with
+        | .params => pure (some (.params s.1.param), s)
+        | .publicKey => pure (s.1.pk.map .publicKey, s)
+        | .eval info inp =>
+          if (1 : Fin 2) ∈ C then pure (none, s)
+          else match s.2.pending with
+            | none => do
+              let (m, st) ← ProbOracleComp.sample (scheme.blind κ s.1.param info inp)
+              return (none, (s.1, { pending := some ((info, m), st), ready := none }))
+            | some _ => pure (none, s)
+        | .poll =>
+          if (1 : Fin 2) ∈ C then pure (none, s)
+          else pure (s.2.ready.map .value, s)
+        | .serverEval _ _ | .allow _ => pure (none, s)
+    | .inr .readPK => pure (.pubKey s.1.pk, s)
+    | .inr .publishPK =>
+      if (0 : Fin 2) ∉ C ∧ s.1.pk = none then
+        pure (.ack, ({ s.1 with pk := some (scheme.pubKey κ s.1.param s.1.sk) }, s.2))
+      else pure (.ack, s)
+    | .inr (.registerPK pk) =>
+      if (0 : Fin 2) ∈ C ∧ s.1.pk = none then pure (.ack, ({ s.1 with pk := some pk }, s.2))
+      else pure (.ack, s)
+    | .inr .readBlinded => pure (.blindedMsg (s.2.pending.map Prod.fst), s)
+    | .inr (.deliverToServer info m) =>
+      if (0 : Fin 2) ∉ C ∧ s.1.pk.isSome ∧ s.1.usedLog.count info < s.1.allowedLog.count info ∧
+          ((1 : Fin 2) ∈ C ∨ (s.1.resp.isNone ∧ s.2.pending.map Prod.fst = some (info, m))) then do
+        let r ← ProbOracleComp.sample (scheme.serverResp κ s.1.param s.1.sk info m)
+        return (.ack, ({ s.1 with usedLog := info :: s.1.usedLog, resp := some r }, s.2))
+      else pure (.ack, s)
+    | .inr .readResponse => pure (.responseMsg s.1.resp, s)
+    | .inr (.deliverToClient r) => match s.1.pk, s.2.pending with
+      | some pk, some (_, st) =>
+        if (1 : Fin 2) ∉ C ∧ ((0 : Fin 2) ∈ C ∨ s.1.resp = some r) then do
+          let y ← ProbOracleComp.sample (scheme.finalize κ s.1.param pk st r)
+          let s₁' := if (0 : Fin 2) ∈ C then s.1 else { s.1 with resp := none }
+          return (.ack, (s₁', { pending := none, ready := y }))
+        else pure (.ack, s)
+      | _, _ => pure (.ack, s) }
+
+/-- If `scheme` has polynomial call budgets, `scheme.toProtocol` has budget `pG+pK+pE+pB+pR+pF`. -/
+public theorem toProtocol_polyBounded [DecidableEq BlindedMsg] [DecidableEq RespMsg]
+    {scheme : PlainPOPRFScheme Param KeyState ClientState BlindedMsg RespMsg}
+    {pG pK pE pB pR pF : Polynomial ℕ} (h : scheme.IsPolyBounded pG pK pE pB pR pF) :
+    scheme.toProtocol.PolyBounded (pG + pK + pE + pB + pR + pF) := fun κ C => by
+  simp only [Polynomial.eval_add]
+  have hinit : ((scheme.toProtocol κ C).init).IsQueryBounded
+      (pG.eval κ + pK.eval κ + pE.eval κ + pB.eval κ + pR.eval κ + pF.eval κ) :=
+    ((h.gen κ).bind fun p => (h.keygen κ p).bind_pure).mono (by omega)
+  refine ⟨hinit, fun q ⟨s₁, s₂⟩ => ?_⟩
+  have h10 : (⟨1, by decide⟩ : Fin 2) ≠ 0 := by decide
+  rcases q with ⟨i, x⟩ | netQ
+  · fin_cases i
+    · by_cases h0 : (0 : Fin 2) ∈ C <;> cases x <;>
+        simp only [toProtocol, StateT.run, h0, ↓reduceIte] <;>
+        first
+        | exact (Machine.isQueryBounded_sample (h.serverEval κ _ _ _ _)).bind_pure.mono (by omega)
+        | exact .pure _ _
+    · by_cases h1 : (1 : Fin 2) ∈ C <;> cases x <;>
+        simp only [toProtocol, StateT.run, h10, h1, ↓reduceIte] <;>
+        first
+        | (cases s₂.pending with
+            | none =>
+              exact (Machine.isQueryBounded_sample (h.blind κ _ _ _)).bind_pure.mono (by omega)
+            | some _ => exact .pure _ _)
+        | exact .pure _ _
+  · cases netQ with
+    | readPK | readBlinded | readResponse => exact .pure _ _
+    | publishPK | registerPK _ =>
+      simp only [toProtocol, StateT.run]
+      split_ifs <;> exact .pure _ _
+    | deliverToServer info m =>
+      simp only [toProtocol, StateT.run]
+      split_ifs
+      · exact (Machine.isQueryBounded_sample (h.serverResp κ _ _ info m)).bind_pure.mono
+          (by omega)
+      · exact .pure _ _
+    | deliverToClient r =>
+      simp only [toProtocol, StateT.run]
+      cases s₁.pk with
+      | none => exact .pure _ _
+      | some pk =>
+        cases s₂.pending with
+        | none => exact .pure _ _
+        | some p =>
+          dsimp only
+          split_ifs <;>
+            first
+            | exact (Machine.isQueryBounded_sample (h.finalize κ _ pk p.2 r)).bind_pure.mono
+                (by omega)
+            | exact .pure _ _
+
+end PlainPOPRFScheme
+
+end Cslib.Crypto.Protocols.UC.POPRF
