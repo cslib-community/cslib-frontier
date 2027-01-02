@@ -108,7 +108,7 @@ private theorem umacAvgCyl_blindTagLoop_le [Fintype KH] [Nonempty KH] [Fintype N
       cases r with
       | zero =>
         simp only [axuAvgCyl, cylinderAcc_pure_false, mul_zero, Finset.sum_const_zero]
-        exact mul_nonneg (zero_le_max_inv_card (ε : ℝ) Tag) (by positivity)
+        positivity
       | succ r' =>
         by_cases hmem : nonce ∈ log.map UmacLogEntry.nonce
         · simp only [hmem, ↓reduceIte]

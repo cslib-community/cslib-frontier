@@ -26,13 +26,10 @@ additively with a uniform per-nonce pad `h kh m + pad` in an arbitrary additive 
   logged history (`-h kh (getMsg e) + getTag e`).
 * `Cslib.Crypto.AIROM.axuAvgCyl`: uniform-hash-key average of `cylinderAcc` over the pad cylinder
   determined by the logged nonces.
-* `Cslib.Crypto.AIROM.zero_le_max_inv_card`: nonnegativity of `max ε (1 / |Tag|)`.
 * `Cslib.Crypto.AIROM.axuAvgCyl_sample_le`: averaging out an oracle-free `ProbComp` step.
 * `Cslib.Crypto.AIROM.axuAvgCyl_fresh_eq`: conditioning on a fresh nonce query by reindexing
   `pad ↦ h kh m + pad`.
-* `Cslib.Crypto.AIROM.axuAvgCyl_forge_mem_le`,
-  `Cslib.Crypto.AIROM.axuAvgCyl_forge_notMem_le`, and
-  `Cslib.Crypto.AIROM.axuAvgCyl_forge_le`: single-attempt forgery probability bound
+* `Cslib.Crypto.AIROM.axuAvgCyl_forge_le`: single-attempt forgery probability bound
   `max ε (1 / |Tag|) * (1 / |Tag| ^ |J|)` for reused and fresh nonces.
 -/
 
@@ -60,11 +57,6 @@ to `-h kh (getMsg e) + getTag e` and any unlogged nonce to `0`. -/
   ∑ kh : KH, (PMF.uniformOfFintype KH kh).toReal *
     cylinderAcc (uniformOracle N Tag) (log.map getNonce).toFinset
       (axuZKey h getMsg getNonce getTag log kh) (p kh)
-
-/-- `max ε (1 / |Tag|)` is always nonnegative. -/
-public theorem zero_le_max_inv_card (ε : ℝ) (Tag : Type) [Fintype Tag] :
-    0 ≤ max ε (1 / (Fintype.card Tag : ℝ)) :=
-  le_trans (by positivity) (le_max_right _ _)
 
 /-- An oracle-free `ProbComp` sampling step preserves any uniform upper bound on `axuAvgCyl`. -/
 public theorem axuAvgCyl_sample_le [Fintype KH] [Nonempty KH] [Fintype N] [DecidableEq N]
@@ -123,7 +115,7 @@ public theorem axuAvgCyl_fresh_eq [Fintype KH] [Nonempty KH] [Fintype N] [Decida
 
 /-- Single forgery attempt at a previously logged nonce is bounded by `max ε (1 / |Tag|)` times
 the current cylinder mass. -/
-public theorem axuAvgCyl_forge_mem_le [Fintype KH] [Nonempty KH] [Fintype N] [DecidableEq N]
+private theorem axuAvgCyl_forge_mem_le [Fintype KH] [Nonempty KH] [Fintype N] [DecidableEq N]
     [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     (h : KH → M → Tag) {ε : ℝ≥0}
     (hAXU : IsDeltaUniversalHash (PMF.uniformOfFintype KH) h ε)
@@ -175,7 +167,7 @@ public theorem axuAvgCyl_forge_mem_le [Fintype KH] [Nonempty KH] [Fintype N] [De
 
 /-- Single forgery attempt at a fresh nonce is bounded by `max ε (1 / |Tag|)` times the current
 cylinder mass. -/
-public theorem axuAvgCyl_forge_notMem_le [Fintype KH] [Nonempty KH] [Fintype N] [DecidableEq N]
+private theorem axuAvgCyl_forge_notMem_le [Fintype KH] [Nonempty KH] [Fintype N] [DecidableEq N]
     [AddGroup Tag] [Fintype Tag] [DecidableEq Tag]
     (h : KH → M → Tag) (ε : ℝ≥0)
     (getMsg : Entry → M) (getNonce : Entry → N) (getTag : Entry → Tag)
