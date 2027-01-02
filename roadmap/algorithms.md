@@ -82,6 +82,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
 ### Algorithmic game theory
 
 - **Computing equilibria:** PLS-completeness of finding a pure Nash equilibrium of a congestion game (Fabrikant–Papadimitriou–Talwar), including the symmetric case, by reduction from local Max-Cut (PLS-complete by Schäffer–Yannakakis or by reductions from `LocalOpt`), through succinct game encodings; polynomial-time algorithms for symmetric network congestion games; exponentially long better-response paths.
+  Milestone: `MaxCut.localMaxCut_searchReducible_pureNash` implements the reduction to explicit congestion games; formalizing hardness of local Max-Cut remains open.
   PPAD-completeness of computing mixed Nash equilibria of finite games.
 - **Bimatrix games and Lemke–Howson** ([#3391](https://github.com/cslib-community/cslib-frontier/issues/3391)): extending the Lemke–Howson parity argument to degenerate bimatrix games by lexicographic perturbation; the Lemke–Howson path as a standalone algorithm; the Savani–von Stengel exponential lower bound.
 - **Equilibrium concepts and dynamics:** last-iterate convergence of no-regret dynamics; bandit feedback and sampled play; convergence time of better-response dynamics in potential games.
