@@ -34,6 +34,36 @@ namespace CslibFrontierTests.Computability.PropertyTesting.Distribution.Interact
 open Cslib.DistributionTesting.Interactive Cslib.Probability.PMF
 open scoped ENNReal
 
+-- Both unshifted products can vanish for every n. Lift a generic MA tester to a proof-free
+-- tester, then run it with a singleton MA proof or an empty AM transcript.
+example (n : ℕ) :
+    (HasCommBound [.prover Unit] 0 ∧ ∃ M : MADistVerifier (Fin n) Unit,
+      IsMADistTester M (isolatedProperty n) (1 / 20) (2 / 3) (1 / 3)) ∧
+    (HasCommBound [] 0 ∧ ∃ V : DistAMVerifier (Fin n) [],
+      IsAMDistIP V (isolatedProperty n) (1 / 20) (2 / 3) (1 / 3)) := by
+  obtain ⟨Proof, M, c, hc, hM, -, -⟩ :=
+    exists_maDistTester_any_property (isolatedProperty n) (ε := 1 / 20) (by norm_num)
+  obtain ⟨T, hT⟩ := ma_lifting_to_tester hc hM
+  have hzero : HasCommBound [.prover Unit] 0 := by
+    simpa only [add_zero] using hasCommBound_nil.cons (t := .prover Unit) inferInstance (by simp)
+  let k := 18 * (c + 2) * M.samples
+  let V : DistAMVerifier (Fin n) [] := ⟨k, (), fun _ => T⟩
+  have hacc (p : PMF (Fin n)) (π : ProverStrategy []) :
+      V.acceptProb p π = Cslib.DistributionTesting.acceptProb T p := by
+    rw [DistAMVerifier.acceptProb_eq_bind, runPublicCoin_nil, PMF.pure_bind,
+      Cslib.DistributionTesting.acceptProb_eq]
+  refine ⟨⟨hzero, ⟨k, fun _ => T⟩, ?_⟩, hasCommBound_nil, V, ?_⟩
+  · refine ⟨fun p hp => ⟨(), ?_⟩, fun p hp _ => ?_⟩
+    · rw [MADistVerifier.acceptProb_eq]
+      exact hT.accept p hp
+    · rw [MADistVerifier.acceptProb_eq]
+      exact hT.reject p hp
+  · refine ⟨fun p hp => ⟨(), ?_⟩, fun p hp π => ?_⟩
+    · rw [hacc]
+      exact hT.accept p hp
+    · rw [hacc]
+      exact hT.reject p hp
+
 -- 1. Cross-track IP vs. AM/MA separation + Perfect HVZK + Malicious-ZK impossibility on
 -- `Fin 1000000` at `ε = 1 / 20`: `isolatedIP` uses 60 samples and `<= 1260` bits (1 round,
 -- Perfect HVZK, NOT malicious-verifier statistical ZK for any budget `qSim`), while positive LHS
