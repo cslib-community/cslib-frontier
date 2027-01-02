@@ -396,10 +396,11 @@ private theorem opposite_side (E : List WeightedEdge)
     rw [Function.update_of_ne h, profileSide_player E _ hw, profileSide_player E s hw,
       Function.update_of_ne hplayer]
 
-/-- Every decoded pure Nash equilibrium of the constructed game gives a cut with no improving
-single-vertex flip. -/
+/-- If the decoded profile is a pure Nash equilibrium of the constructed game, its cut has no
+improving single-vertex flip. The word need not have the prescribed profile length. -/
 theorem localMaxCut_congestionCut (E : List WeightedEdge) (u : List Bool)
-    (hu : (toCongestion E).PureNash u) : LocalMaxCut E (congestionCut E u) := by
+    (hNash : (toCongestion E).toGame.toCostGame.IsPureNash ((toCongestion E).decode u)) :
+    LocalMaxCut E (congestionCut E u) := by
   let c := toCongestion E
   let s := c.decode u
   let side := cutSide E (congestionCut E u)
@@ -408,7 +409,6 @@ theorem localMaxCut_congestionCut (E : List WeightedEdge) (u : List Bool)
     rw [cutSide_map_endpoints E _ hw, CongestionCode.decodeList_eq]
   refine ⟨List.length_map _, fun v hv => ?_⟩
   obtain ⟨a, ha⟩ := opposite_side E s hv
-  have hNash := ((c.pureNash_def u).1 hu).2
   have hmin := (c.isPureNash_toGame_iff s).1 hNash (playerFor E hv) a
   rw [← CongestionCode.profileList_update] at hmin
   have hbefore := potential_add_cutWeight E s
@@ -434,6 +434,7 @@ Lecture 19, Theorem 3.1. -/
 theorem localMaxCut_searchReducible_pureNash :
     SearchReducible encWeightedEdges encCongestion LocalMaxCut CongestionCode.PureNash :=
   SearchReducible.of_isTotalSearch CongestionCode.pureNash_mem_TFNP.2
-    (toCongestion_polyTime .id') congestionCut_polyTime localMaxCut_congestionCut
+    (toCongestion_polyTime .id') congestionCut_polyTime fun E u hu =>
+      localMaxCut_congestionCut E u (((toCongestion E).pureNash_def u).1 hu).2
 
 end Cslib.Complexity.MaxCut

@@ -108,18 +108,16 @@ example :
       12 := by decide
 
 example : LocalMaxCut sparseEdges (congestionCut sparseEdges noncanonicalProfile) := by
-  apply localMaxCut_congestionCut
-  rw [pureNash_iff]
-  decide
+  refine localMaxCut_congestionCut _ _ ?_
+  exact ((pureNash_def _ _).1 ((pureNash_iff _ _).2 (by decide))).2
 
 example : ¬ (toCongestion sparseEdges).PureNash (List.replicate 21 false) := by
   rw [pureNash_iff]
   decide
 
 example : LocalMaxCut [] (congestionCut [] []) := by
-  apply localMaxCut_congestionCut
-  rw [pureNash_iff]
-  decide
+  refine localMaxCut_congestionCut _ _ ?_
+  exact ((pureNash_def _ _).1 ((pureNash_iff _ _).2 (by decide))).2
 
 end LocalMaxCutReduction
 
