@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
-public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -60,7 +59,7 @@ security (tracked in `#25914`). The reduction theorems `bfrom_saltedKhPrf_le` an
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
-open Cslib.Crypto Cslib.Crypto.AIROM.SaltedFDH Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal
 
 /-! ### Trapdoor-Free `BF-ROM` DDH Target Games -/
@@ -78,10 +77,10 @@ variable {q : ℕ} {Salt X G State : Type}
   O.toPMF.bind fun H0 =>
     (finiteMultiDDHRerandomizeLaw q g X u v w).bind fun t =>
       ProbComp.eval ((saltedKhPrfTableLoop a (fun x => (t x).2) B m none).run
-        fun p => pure (plantSlice a H0 (fun x => (t x).1) p))
+        fun p => pure (if p.1 = a then (t p.2).1 else H0 p))
 
 /-- Trapdoor-free `BF-ROM` evaluation of an arbitrary DDH triple `(u, v, w)` via
-`finiteMultiDDHRerandomizeLaw` and `SaltedFDH.plantSlice`. -/
+`finiteMultiDDHRerandomizeLaw` and salt-`a` slice replacement. -/
 @[expose] public noncomputable def saltedKhPrfDDHEval {P : ℕ} (g u v w : G) (m : ℕ)
     (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfOnline Salt X G State) : Game :=
   (PMF.uniformOfFintype Salt).bind fun a => saltedKhPrfDDHEvalAt (q := q) a g u v w m O B
@@ -210,14 +209,32 @@ section SingleBounds
 
 variable {q : ℕ} {Salt X G State : Type}
 
+private def khPlantSlice [DecidableEq Salt]
+    (a : Salt) (H0 : Salt × X → G) (h : X → G) : Salt × X → G :=
+  fun p => if p.1 = a then h p.2 else H0 p
+
+private theorem extend_eq_khPlantSlice [DecidableEq Salt]
+    (a : Salt) (H0 : Salt × X → G) (h : X → G) :
+    Function.extend (fun x : X => (a, x)) h H0 = khPlantSlice a H0 h := by
+  funext ⟨a', x'⟩
+  by_cases ha : a' = a
+  · subst ha
+    have hinj : Function.Injective (fun x : X => (a', x)) := fun _ _ hx => by simpa using hx
+    simp [khPlantSlice, hinj.extend_apply]
+  · have hnot : ¬ ∃ x : X, (a, x) = (a', x') := by
+      rintro ⟨_, hx⟩
+      cases hx
+      exact ha rfl
+    simp [khPlantSlice, ha, Function.extend_apply' _ _ _ hnot]
+
 private theorem eval_realLoop_eq_tableLoop [DecidableEq Salt] [SMul (ZMod q) G]
     (a : Salt) (H0 : Salt × X → G) (h : X → G) (k : ZMod q)
     (B : SaltedKhPrfOnline Salt X G State) :
     ∀ (rem : ℕ) (st : Option (State × G)),
       ProbComp.eval ((saltedKhPrfRealLoop a k B rem st).run
-        fun p => pure (plantSlice a H0 h p)) =
+        fun p => pure (khPlantSlice a H0 h p)) =
       ProbComp.eval ((saltedKhPrfTableLoop a (fun x => k • h x) B rem st).run
-        fun p => pure (plantSlice a H0 h p))
+        fun p => pure (khPlantSlice a H0 h p))
   | 0, _ => rfl
   | rem' + 1, st => by
     rw [saltedKhPrfRealLoop, saltedKhPrfTableLoop, run_bind, run_bind,
@@ -226,7 +243,7 @@ private theorem eval_realLoop_eq_tableLoop [DecidableEq Salt] [SMul (ZMod q) G]
     cases resp with
     | guess _ => rfl
     | eval x st' =>
-      simp only [run_bind, run_query, pure_bind, plantSlice, ↓reduceIte]
+      simp only [run_bind, run_query, pure_bind, khPlantSlice, ↓reduceIte]
       exact eval_realLoop_eq_tableLoop a H0 h k B rem' (some (st', k • h x))
 
 private theorem eval_saltedKhPrfReal_slice_eq_ddhReal
@@ -237,12 +254,12 @@ private theorem eval_saltedKhPrfReal_slice_eq_ddhReal
     ((PMF.uniformOfFintype (ZMod q)).bind fun k =>
       (uniformOracle X G).bind fun h =>
         ProbComp.eval ((saltedKhPrfRealLoop a k B m none).run
-          fun p => pure (plantSlice a H0 h p))) =
+          fun p => pure (khPlantSlice a H0 h p))) =
     ((PMF.uniformOfFintype (ZMod q)).bind fun α =>
       (PMF.uniformOfFintype (ZMod q)).bind fun β =>
         (finiteMultiDDHRerandomizeLaw q g X (α • g) (β • g) ((α * β) • g)).bind fun t =>
           ProbComp.eval ((saltedKhPrfTableLoop a (fun x => (t x).2) B m none).run
-            fun p => pure (plantSlice a H0 (fun x => (t x).1) p))) := by
+            fun p => pure (khPlantSlice a H0 (fun x => (t x).1) p))) := by
   let e : (X → ZMod q) ≃ (X → G) := Equiv.arrowCongr (Equiv.refl X) (Equiv.ofBijective _ hg)
   refine congrArg (PMF.bind _) (funext fun α => ?_)
   simp_rw [finiteMultiDDHRerandomizeLaw_real q g X α, PMF.bind_const, finiteMultiDDHRealTupleLaw,
@@ -262,13 +279,13 @@ private theorem eval_saltedKhPrfIdeal_slice_eq_ddhNonTuple [Fact q.Prime]
     ((uniformOracle X G).bind fun h =>
       (uniformOracle X G).bind fun f =>
         ProbComp.eval ((saltedKhPrfTableLoop a f B m none).run
-          fun p => pure (plantSlice a H0 h p))) =
+          fun p => pure (khPlantSlice a H0 h p))) =
     ((PMF.uniformOfFintype (ZMod q)).bind fun α =>
       (PMF.uniformOfFintype (ZMod q)).bind fun β =>
         (PMF.uniformOfFintype (ZMod q)ˣ).bind fun δ =>
           (finiteMultiDDHRerandomizeLaw q g X (α • g) (β • g) ((α * β + (δ : ZMod q)) • g)).bind
             fun t => ProbComp.eval ((saltedKhPrfTableLoop a (fun x => (t x).2) B m none).run
-              fun p => pure (plantSlice a H0 (fun x => (t x).1) p))) := by
+              fun p => pure (khPlantSlice a H0 (fun x => (t x).1) p))) := by
   let splitEquiv : (X → ZMod q × ZMod q) ≃ (X → ZMod q) × (X → ZMod q) :=
     { toFun := fun f => (Prod.fst ∘ f, Prod.snd ∘ f)
       invFun := fun p x => (p.1 x, p.2 x)
@@ -288,10 +305,10 @@ private theorem eval_saltedKhPrfIdeal_slice_eq_ddhNonTuple [Fact q.Prime]
   have hprod : (PMF.uniformOfFintype (X → G)).bind (fun h =>
       (PMF.uniformOfFintype (X → G)).bind fun f =>
         ProbComp.eval ((saltedKhPrfTableLoop a f B m none).run
-          fun p => pure (plantSlice a H0 h p))) =
+          fun p => pure (khPlantSlice a H0 h p))) =
       (PMF.uniformOfFintype ((X → G) × (X → G))).bind fun p =>
         ProbComp.eval ((saltedKhPrfTableLoop a p.2 B m none).run
-          fun x => pure (plantSlice a H0 p.1 x)) := by
+          fun x => pure (khPlantSlice a H0 p.1 x)) := by
     rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
     simp_rw [PMF.bind_map, Function.comp_def]
   refine hprod.trans ?_
@@ -304,8 +321,8 @@ private theorem salt_slice_eq_of_not_bad
     {P : ℕ} (O : BitFixingOracle (Salt × X) G P) {a : Salt}
     (ha : a ∉ O.fixed.image Prod.fst) (F : (Salt × X → G) → PMF Bool) :
     O.toPMF.bind F = O.toPMF.bind fun H0 => (uniformOracle X G).bind fun h =>
-      F (plantSlice a H0 h) := by
-  simpa only [extend_eq_plantSlice] using (O.toPMF_bind_bind_extend
+      F (khPlantSlice a H0 h) := by
+  simpa only [extend_eq_khPlantSlice] using (O.toPMF_bind_bind_extend
     (e := fun x : X => (a, x)) (fun _ _ h => by simpa using h)
     (fun x hx => ha (Finset.mem_image.mpr ⟨(a, x), hx, rfl⟩)) F).symm
 
@@ -451,7 +468,7 @@ private theorem unfixed_salt_zero_adv_le [Fact q.Prime]
     refine (congrArg (PMF.bind O.toPMF) (funext fun H0 => (PMF.bind_comm _ _ _).trans <|
       congrArg (PMF.bind _) (funext fun k => congrArg (PMF.bind _) (funext fun h => by
         rw [eval_realLoop_eq_tableLoop,
-          eval_tableLoop_zero_eq a (plantSlice a H0 h) H0 (fun x => k • h x) hB])))).trans
+          eval_tableLoop_zero_eq a (khPlantSlice a H0 h) H0 (fun x => k • h x) hB])))).trans
       (PMF.bind_comm _ _ _)
   have hnz (k : ZMod q) (hk : k ≠ 0) :
       (O.toPMF.bind fun H0 => (uniformOracle X G).bind fun h =>
