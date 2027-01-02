@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Alternation.Game
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Reduction
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
+import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString

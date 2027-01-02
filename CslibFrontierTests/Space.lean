@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Space
 import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Nondeterministic
 
 /-! Polynomial-space machine and hierarchy boundary tests:

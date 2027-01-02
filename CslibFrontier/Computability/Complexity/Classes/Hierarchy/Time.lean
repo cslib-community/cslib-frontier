@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Cutoff
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 

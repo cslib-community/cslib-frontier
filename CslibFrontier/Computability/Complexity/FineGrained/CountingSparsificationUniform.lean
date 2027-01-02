@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.FineGrained.CountingSparsifyContex
 import CslibFrontier.Computability.Complexity.FineGrained.SearchStep
 import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast

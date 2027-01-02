@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
+import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
 

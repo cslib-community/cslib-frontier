@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.ResourceBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives

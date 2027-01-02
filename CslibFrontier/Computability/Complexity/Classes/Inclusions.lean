@@ -9,14 +9,14 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.PH
-public import CslibFrontier.Computability.Complexity.Classes.PP.Closure
-public import CslibFrontier.Computability.Complexity.Reduction
-public import CslibFrontier.Computability.Complexity.Classes.Space.Closure
-public import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
+public import CslibFrontier.Computability.Complexity.Classes.Space
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
+import CslibFrontier.Computability.Complexity.Classes.Space.Closure
+import CslibFrontier.Computability.Complexity.Classes.Space.Savitch
 import CslibFrontier.Computability.Complexity.Classes.Space.Time
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
+import CslibFrontier.Computability.Complexity.Reduction
 import CslibFrontier.Computability.Complexity.Reduction.Word
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PolyTime

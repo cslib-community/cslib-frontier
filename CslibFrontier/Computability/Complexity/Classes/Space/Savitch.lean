@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Space
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Savitch
 
 /-!
 # Savitch's theorem: `NPSPACE = PSPACE`

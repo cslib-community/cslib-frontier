@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.SAT
-public import CslibFrontier.Logics.Propositional.CNF.PolyTime
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 
 /-!
