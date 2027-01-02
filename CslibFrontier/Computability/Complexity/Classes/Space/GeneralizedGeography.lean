@@ -26,8 +26,9 @@ has two halves:
   the characterization of `PSPACE` through such games;
 * it is `PSPACE`-hard (`Cslib.Complexity.GeneralizedGeography_pspaceHard`): true quantified Boolean
   formulas in alternating prenex conjunctive normal form (`Cslib.Complexity.TQBFCNF`), which are
-  `PSPACE`-hard, reduce to it by the diamond construction of Sipser's proof, which adapts
-  Schaefer's reduction from quantified formulas to geography games.
+  `PSPACE`-hard, reduce to it by a refinement of the diamond construction of Sipser's proof, which
+  adapts Schaefer's reduction from quantified formulas to geography games; the refined graph is
+  bipartite with small degrees (`Cslib.Complexity.RestrictedGeography_pspaceHard`).
 
 Both are relative to the encoding `encGeneralizedGeography` of a graph, as lists of binary vertices
 and arcs, with a binary start vertex.
