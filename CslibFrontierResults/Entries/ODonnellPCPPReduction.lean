@@ -30,6 +30,17 @@ register_result "odonnell-pcpp-reduction" where
     Cslib.PCP.computableInPolyTime_toThreeORPCPP,
     Cslib.PCP.PCPPReduction.toThreeOR_allThreeOR
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    source-check (Gemini, via @orbitingflea, separate context confirmed in \
+    https://github.com/cslib-community/cslib-frontier/pull/25818#issuecomment-8301136906) on \
+    2027-01-02 at c4cc619667ab8d94410c92ba330c617f73a23091 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25818#issuecomment-8300116625; \
+    landed unchanged after metadata-only restacks in commit f8ae50a3386d) against \
+    ODonnell2014 arXiv:2105.10386v1 (SHA-256 \
+    624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6): §4.6 Exercise 4.13 \
+    (printed pp. 108-109), §7.2 Definition 7.17 (printed pp. 182-183), §7.3 (printed p. 187), \
+    and §7.5 Exercise 7.12 (printed p. 197)."
   scope := "All De Morgan Boolean circuits c : Σ n, Circuit signature n 1 and arbitrary r-query \
     (1 ≤ r) PCPP reductions with proof length ℓ and rejection rate lam > 0. Formalizes Definition \
     7.17 (PCPPDesc, PCPPReduction with deterministic multi-tape TM time and space \
@@ -51,6 +62,16 @@ register_result "odonnell-pcpp-reduction-long-code" where
     Cslib.PCP.computableInO_longCodePCPPDesc,
     Cslib.PCP.longCodeThreeORPCPPReduction_allThreeOR
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    source-check (Gemini, via @orbitingflea, separate context confirmed in \
+    https://github.com/cslib-community/cslib-frontier/pull/25818#issuecomment-8301136906) on \
+    2027-01-02 at c4cc619667ab8d94410c92ba330c617f73a23091 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25818#issuecomment-8300116625; \
+    landed unchanged after metadata-only restacks in commit f8ae50a3386d) against \
+    ODonnell2014 arXiv:2105.10386v1 (SHA-256 \
+    624b33577351086b7d8140d288af81ea9d60150ee1e56c5645060a45b4c9acb6): §7.2 Theorem 7.16 \
+    (printed p. 181) and Theorem 7.18 (printed p. 183), and §7.5 Exercise 7.12 (printed p. 197)."
   scope := "All De Morgan Boolean circuits c : Σ n, Circuit signature n 1 (including n = 0). \
     Formalizes Theorem 7.18 (longCodePCPPDesc, longCodePCPPReduction) as a uniform 3-query PCPP \
     reduction with proof length 2 ^ (2 ^ n), rejection rate 1 / 1000, and deterministic multi-tape \

@@ -34,7 +34,15 @@ register_result "rsuv-sharp-two-basic" where
     Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedL2_strLe_iff,
     Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedL2_isStrSucc_iff
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    source-codex-edemaine-25972 (via @edemaine) on 2027-01-02 at \
+    ab9d19619d0434dd8d5f565e2e2675124eb9c089 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25972#issuecomment-8301973178; \
+    landed unchanged in commit bdfeb53107f1) against CookNguyen2010 Sept. 3, 2008 draft \
+    (SHA-256 ae0be978ea5f64bf541c42ba985454c7b459a003996379fccb61e2ed8313e2c4): Figure 2 \
+    (printed p. 92), §8H.2 Definition 8.108 (printed p. 246), and §8H.5 Exercise 8.126 \
+    (printed p. 253)."
   scope := "For every single-sorted L_{S_2}-structure M modeling S^1_2, toTwoSortedTwoBasic M \
     constructs a TwoBasicModel whose underlying L^2_A-interpretation is toTwoSortedL2 M (witnessed \
     by toTwoSortedTwoBasic_toL2Interp), with number sort Log M = {x | ∃ y, x = |y|}, string sort \
@@ -70,7 +78,14 @@ register_result "rsuv-flat-translation" where
     Cslib.Logic.BoundedArithmetic.RSUV.realize_bitSigma1,
     Cslib.Logic.BoundedArithmetic.RSUV.realize_bitPi1
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (0 human reviews) by \
+    source-codex-edemaine-25972 (via @edemaine) on 2027-01-02 at \
+    ab9d19619d0434dd8d5f565e2e2675124eb9c089 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25972#issuecomment-8301973178; \
+    landed unchanged in commit bdfeb53107f1) against CookNguyen2010 Sept. 3, 2008 draft \
+    (SHA-256 ae0be978ea5f64bf541c42ba985454c7b459a003996379fccb61e2ed8313e2c4): §8H.4 \
+    Exercises 8.116 and 8.118 (printed pp. 250-251)."
   scope := "Formalizes the polarity-aware syntactic flat translation flatFormulaAux / flatSentence \
     (φ ↦ φ^b) and syntactic length-witness term flatNumWitness from two-sorted bounded formulas \
     BoundedFormula2 into single-sorted L_{S_2} formulas, proving witness-length bounding \
