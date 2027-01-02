@@ -25,9 +25,10 @@ Let `A` be the adjacency matrix over `𝔽₂ = ZMod 2` of the Cai–Fürer–Im
   `x (e, 0)` on the edges `e` at `v` sum to `1 + f v`. In the sum over all `v` each edge counts
   twice, which leaves `0 = |V| + ∑ v, f v`.
 * For the twist `0` there is a solution whenever `B` has a proper `2`-coloring and a set of edges
-  that meets every vertex an odd number of times, for example a perfect matching. The equations at
-  the two edge vertices of an edge make a proper `2`-coloring of `B` necessary for every twist, so
-  over a complete graph on at least three vertices no twist has a solution.
+  that meets every vertex an odd number of times, for example a perfect matching. A proper
+  `2`-coloring of `B` is necessary for every twist, by the equations at the two edge vertices and
+  the apex of each edge, so over a complete graph on at least three vertices no twist has a
+  solution.
 
 ## Main results
 

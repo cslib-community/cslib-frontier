@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Complexity.Classes.P.Closure
 import CslibFrontier.Computability.Complexity.Problems.XORSAT
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI.AdjMatrix
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.Separator
 import CslibFrontier.Logics.SecondOrder.Coloring
 import CslibFrontier.Tactic.PolyTime
