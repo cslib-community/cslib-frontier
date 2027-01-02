@@ -54,7 +54,7 @@ Coordinate native graph-algorithm work with [CSLib's graph-algorithm directions]
   Also Karlin–Klein–Oveis Gharan's `3/2 - 10^{-36}`.
   LP-based and primal–dual analyses belong to the primal–dual direction.
 - **Steiner tree:** Kou–Markowsky–Berman's leaf bound `2 (1 - 1/ℓ)` and their pruning steps; Zelikovsky's `11/6` and Robins–Zelikovsky's `1.55` greedy algorithms; and the Byrka–Grandoni–Rothvoß–Sanità LP-rounding bounds (`1.694` and `ln 4 + ε`).
-  Also NP-hardness of the decision version (Karp, within [#2904](https://github.com/cslib-community/cslib-frontier/issues/2904)), even with unit weights by reduction from vertex cover, and a polynomial-time certificate for the heuristic with an executable shortest-path oracle.
+  The decision version with integer weights is NP-complete (`Cslib.Complexity.SteinerTree_npComplete`, Karp's problem 16, [#25817](https://github.com/cslib-community/cslib-frontier/issues/25817)); still open: a polynomial-time certificate for the heuristic with an executable shortest-path oracle.
 - **Metric k-center:** a machine-level running time for Gonzalez's farthest-first 2-approximation, the Hochbaum–Shmoys threshold algorithm, k-supplier and k-median.
 - **State-space search** ([#3669](https://github.com/cslib-community/cslib-frontier/issues/3669)): search problems and two-player games given implicitly by actions, results and goal or terminal tests, as in Russell and Norvig's *Artificial Intelligence: A Modern Approach*.
   Generic best-first search over an abstract frontier with its uninformed instances, A* with admissible and consistent heuristics, and minimax with alpha-beta pruning.

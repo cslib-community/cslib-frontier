@@ -1,0 +1,48 @@
+/-
+Copyright (c) 2026 Samuel Schlesinger, Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Samuel Schlesinger, Olivia Daniels
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Complexity.Problems.SteinerTree.NPComplete
+
+/-! # NP-completeness of Steiner tree (Karp's list) -/
+
+register_result "karp-steiner-tree" where
+  title := "Steiner Tree is NP-complete"
+  topic := "NP-completeness"
+  sources := [
+    { paper := Karp1972, theorem := "Main Theorem, problem 16 (STEINER TREE)",
+      locator := "pp. 95 (problem 16 in the list of the Main Theorem), 99 (EXACT COVER ∝ \
+        STEINER TREE); definitions of ∝, NP and complete on pp. 88, 91 and 93" }
+  ]
+  theorems := [Cslib.Complexity.SteinerTree_npComplete]
+  corollaries := [
+    Cslib.Complexity.SteinerTree.mem_NP,
+    Cslib.Complexity.polyTimeReducible_SetCover_SteinerTree,
+    Cslib.Complexity.SteinerTree_npHard,
+    Cslib.Complexity.SteinerTree.isTreeOn_iff
+  ]
+  review := .recorded
+  reviewNote := "Primary-source check pending (tracking issue \
+    https://github.com/cslib-community/cslib-frontier/issues/25817)."
+  scope := "An instance is a WeightedGraph (declared vertices and integer-weighted edges, whose \
+    parallel entries add up to the weight WeightedGraph.symWeight of their edge), a list of \
+    terminals and an integer bound, under encSteinerTree with the weights and the bound in \
+    binary. A yes-instance has a set U of declared vertices and a set E of edges of the graph \
+    (Graph.toSimpleGraph of WeightedGraph.toGraph) that form a tree on U \
+    (SteinerTree.IsTreeOn: the graph with vertex set U and edge set E is a tree), with every \
+    terminal in U and total weight at most the bound: Karp's subtree containing R. Weights \
+    are integers as in Karp; any integer bound is allowed (Karp takes a positive integer), and \
+    a terminal that is not declared is in no subtree. NP membership selects the edges of the \
+    tree among the listed ones and checks connectivity by forward chaining and the count \
+    |E| + 1 = |U| (SteinerTree.isTreeOn_iff). Hardness is a native polynomial-time Karp \
+    reduction from SetCover with unit weights, on the graph of Karp's reduction (a root, one \
+    vertex per set, one per ground position); Karp's reduction from EXACT COVER, with weights \
+    |S_j| and 0, is not stated separately. Garey and Johnson (Problem ND12) is cited in the \
+    module but was not checked. Concrete witnesses, including a negative-weight instance \
+    whose cheap edge set is not a tree, are checked in \
+    CslibFrontierTests/Computability/Complexity/Problems/SteinerTree.lean."
