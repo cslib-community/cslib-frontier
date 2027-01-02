@@ -16,7 +16,6 @@ public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomialCount
-import Mathlib.Algebra.CharP.Algebra
 
 /-!
 # Explicit binary fields of every degree

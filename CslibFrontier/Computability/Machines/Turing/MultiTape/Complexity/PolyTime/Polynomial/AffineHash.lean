@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BinaryIrreducible.AllDegrees
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.BitString.Prefix
-import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Probability.PairwiseIndependentHash.Shift
 
