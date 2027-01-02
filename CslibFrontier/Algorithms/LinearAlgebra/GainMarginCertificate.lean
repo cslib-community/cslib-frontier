@@ -14,7 +14,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate
 
 For a SISO entry `L = H i j` of the transfer function of a rational model
 `G : Cslib.LinearAlgebra.RatLTI n m p`, read as a loop gain, this module checks the **gain margin**:
-at every phase crossover, a frequency `ω ≥ 0` where `i ω I - A` is invertible and `L (i ω)` is a
+at every phase crossover, a frequency `ω` where `i ω I - A` is invertible and `L (i ω)` is a
 negative real number (`Im L = 0`, `Re L < 0`, that is `arg (-L) = 0`), the gain satisfies
 `‖L‖ ≤ 1 / g`, and the same margin holds for the high-frequency feedthrough limit
 `D i j = lim_{ω → ∞} L (i ω)`. As in `CslibFrontier.Algorithms.LinearAlgebra.MarginCertificate`,
@@ -24,7 +24,7 @@ every check is a Boolean function that the kernel evaluates by `decide +kernel`,
 ## The phase crossovers as polynomial signs
 
 Where `χ (i ω) ≠ 0`, `L (i ω) = (R (ω²) + i ω I (ω²)) / Q (ω²)` with `Q (ω²) = |χ (i ω)|² > 0`
-(`RatLTI.transferFunction_eq_phaseParts`), so for `ω > 0`, `Im L = 0` exactly when `I (ω²) = 0`,
+(`RatLTI.transferFunction_eq_phaseParts`), so for `ω ≠ 0`, `Im L = 0` exactly when `I (ω²) = 0`,
 and then `Re L < 0` exactly when `R (ω²) < 0`. A certificate is a list of
 `Cslib.LinearAlgebra.MarginBand`s with lower edges `0, ω₁, …, ω_k`, which stand for the bands
 `[0, ω₁], [ω₁, ω₂], …, [ω_k, ∞)` (`Cslib.LinearAlgebra.coverBands`); it says, for each band, why
@@ -35,7 +35,7 @@ it holds no phase crossover with too large a gain (`RatLTI.marginBandOk`):
 * `gainBound`: `‖L‖² ≤ γ²` on the band (`RatLTI.gainLe`).
 
 Each kind also checks that `Q` has no root on the band, so `i ω I - A` is invertible for every
-`ω > 0` (`RatLTI.isUnit_of_gainMarginGe`, `RatLTI.isUnit_of_noPhaseCrossover`). For the first two,
+`ω ≠ 0` (`RatLTI.isUnit_of_gainMarginGe`, `RatLTI.isUnit_of_noPhaseCrossover`). For the first two,
 the factor `uᵏ` of `Q` and of `I` at `u = ω² = 0` is removed before the root test, as in
 `RatLTI.crossoverIn`, so the first band may start at `0` for a loop with poles at the origin.
 
@@ -50,7 +50,7 @@ real axis at any finite `ω`. Both checkers therefore test these two boundary po
   checks `0 ≤ R (0)` and `gainMarginGe` checks `-Q (0) ≤ R (0) * (g * k₊)` (which holds whenever
   `0 ≤ R (0)` and otherwise enforces `|L (0)| ≤ 1 / (g k₊)` since `Q (0) > 0`). When `Q (0) = 0`,
   `A` has a pole at the origin (`s = 0`), so `L (0)` is undefined (a junk matrix-inverse value)
-  and the DC test is skipped; the soundness theorems then apply for `ω > 0` only.
+  and the DC test is skipped; the soundness theorems then apply for `ω ≠ 0` only.
 * **Feedthrough (`ω → ∞`)**: `noPhaseCrossover` checks `0 ≤ D i j`
   (`RatLTI.feedthrough_nonneg_of_noPhaseCrossover`) and `gainMarginGe` checks
   `-D i j * (g * k₊) ≤ 1` (`RatLTI.one_add_feedthrough_ne_zero_of_gainMarginGe`).
@@ -61,7 +61,7 @@ For a loop gain `K L₀` with an uncertain real gain `K ∈ [k₋, k₊]`, `k₋
 do not depend on `K`, and `‖K L₀‖ ≤ 1 / g` there for every such `K` once `‖L₀‖ ≤ 1 / (g k₊)`.
 `RatLTI.gainMarginGe G i j bands k₋ k₊ g` checks the DC and feedthrough bounds together with the
 partition at `γ = 1 / (g k₊)`, and `RatLTI.gainMargin_of_gainMarginGe` states the margin at every
-phase crossover `ω ≥ 0` (with `0 < ω ∨ IsUnit (-G.toSystem.A)`) of every `K L₀`. Its consequences
+phase crossover `ω` (with `ω ≠ 0 ∨ IsUnit (-G.toSystem.A)`) of every `K L₀`. Its consequences
 `RatLTI.one_add_ne_zero_of_gainMarginGe` and `RatLTI.one_add_feedthrough_ne_zero_of_gainMarginGe`
 state the margin on the return difference: for every factor `c ∈ (0, g)`, `1 + c K L₀ (i ω) ≠ 0`
 at every such `ω` and `1 + c K D i j ≠ 0` at `ω → ∞`, so no gain increase by less than `g` puts
@@ -70,7 +70,7 @@ at every such `ω` and `1 + c K D i j ≠ 0` at `ω → ∞`, so no gain increas
 The **infinite gain margin** is the case without phase crossovers in the left half-plane:
 `RatLTI.noPhaseCrossover` checks the DC and feedthrough nonnegativity conditions and accepts a
 partition without `gainBound` bands, giving `0 ≤ D i j` and `1 + c L (i ω) ≠ 0` for every `c > 0`
-and every `ω ≥ 0` with `0 < ω ∨ IsUnit (-G.toSystem.A)`
+and every `ω` with `ω ≠ 0 ∨ IsUnit (-G.toSystem.A)`
 (`RatLTI.one_add_ne_zero_of_noPhaseCrossover`).
 
 As for phase margins, a gain margin is not a stability proof: without an encirclement count
@@ -85,7 +85,7 @@ theorem `L` has a positive phase crossover `ω ∈ [a, b]` where `i ω I - A` is
 ruling out junk-inverse values at imaginary-axis poles) and `‖K L‖ > 1 / g`
 (`RatLTI.exists_phaseCrossover_of_gainMarginRefuted`), some factor `c ∈ (0, g)` makes `1 + c K L`
 vanish there (`RatLTI.exists_one_add_eq_zero_of_gainMarginRefuted`), and no `gainMarginGe`
-certificate covering `K` at margin `g` is accepted
+certificate with upper gain bound `k₊ ≥ K` and margin `g' ≥ g` is accepted
 (`RatLTI.gainMarginGe_eq_false_of_gainMarginRefuted`).
 
 ## Main definitions
@@ -166,18 +166,18 @@ private theorem re_im_transferFunction (hc : G.resolventOk = true) (i : Fin p) (
   · simp [div_ofReal_re]
   · simp [div_ofReal_im]
 
-/-- `Q (ω²) ≠ 0` at a positive `ω` of a band where `Q` without its factor `uᵏ` has no root. -/
+/-- `Q (ω²) ≠ 0` at a nonzero `ω` of a band where `Q` without its factor `uᵏ` has no root. -/
 private theorem gainDen_ne_zero_of_strip {B : FreqBand} (hlo : 0 ≤ B.lo)
     (hQ : rootFreeOn (G.gainDen.dropWhile (· == 0)) (B.lo * B.lo) B.sqHi = true) {ω : ℝ}
-    (h0 : 0 < ω) (hω : B.Mem ω) : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
-  refine aeval_ne_zero_of_dropWhile (by positivity) ?_
+    (h0 : ω ≠ 0) (hω : B.Mem ω) : aeval (ω ^ 2) (ofCoeffList G.gainDen) ≠ 0 := by
+  refine aeval_ne_zero_of_dropWhile (pow_ne_zero 2 h0) ?_
   rw [← eval_map_algebraMap]
   exact eval_ne_zero_of_rootFreeOn hQ (FreqBand.sq_mem_bandSet hlo hω)
 
-/-- **Soundness of the check of one band**: at a phase crossover `ω > 0` of the band, the band is
+/-- **Soundness of the check of one band**: at a phase crossover `ω ≠ 0` of the band, the band is
 of the kind `gainBound` and `‖H‖² ≤ γ²`. -/
 private theorem marginBandOk_sound {i : Fin p} {j : Fin m} {γsq : Option ℚ} {B : FreqBand}
-    {k : CrossoverKind} (h : G.marginBandOk i j γsq B k = true) {ω : ℝ} (h0 : 0 < ω)
+    {k : CrossoverKind} (h : G.marginBandOk i j γsq B k = true) {ω : ℝ} (h0 : ω ≠ 0)
     (hω : B.Mem ω) (him : (G.toSystem.transferFunction ((ω : ℂ) * I) i j).im = 0)
     (hre : (G.toSystem.transferFunction ((ω : ℂ) * I) i j).re < 0) :
     ∃ γ ∈ γsq, ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ^ 2 ≤ γ := by
@@ -187,11 +187,11 @@ private theorem marginBandOk_sound {i : Fin p} {j : Fin m} {γsq : Option ℚ} {
     obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, hI⟩ := h
     have hQ' := G.gainDen_ne_zero_of_strip hlo hQ h0 hω
     have hI' : aeval (ω ^ 2) (ofCoeffList (G.phaseParts i j).2) ≠ 0 := by
-      refine aeval_ne_zero_of_dropWhile (by positivity) ?_
+      refine aeval_ne_zero_of_dropWhile (pow_ne_zero 2 h0) ?_
       rw [← eval_map_algebraMap]
       exact eval_ne_zero_of_rootFreeOn hI (FreqBand.sq_mem_bandSet hlo hω)
     rw [(G.re_im_transferFunction hc i j hQ').2] at him
-    exact absurd him (div_ne_zero (mul_ne_zero h0.ne' hI') hQ')
+    exact absurd him (div_ne_zero (mul_ne_zero h0 hI') hQ')
   | rightHalf =>
     simp only [marginBandOk, Bool.and_eq_true, decide_eq_true_eq] at h
     obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, hR⟩ := h
@@ -206,9 +206,9 @@ private theorem marginBandOk_sound {i : Fin p} {j : Fin m} {γsq : Option ℚ} {
     | none => simp [marginBandOk] at h
     | some γ => exact ⟨γ, rfl, G.sq_norm_le_of_gainLe h hω⟩
 
-/-- `i ω I - A` is invertible at a positive `ω` of any accepted margin band. -/
+/-- `i ω I - A` is invertible at a nonzero `ω` of any accepted margin band. -/
 private theorem isUnit_of_marginBandOk {i : Fin p} {j : Fin m} {γsq : Option ℚ} {B : FreqBand}
-    {k : CrossoverKind} (h : G.marginBandOk i j γsq B k = true) {ω : ℝ} (h0 : 0 < ω)
+    {k : CrossoverKind} (h : G.marginBandOk i j γsq B k = true) {ω : ℝ} (h0 : ω ≠ 0)
     (hω : B.Mem ω) :
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ)) := by
@@ -280,10 +280,10 @@ private theorem eq_neg_one_div_of_one_add_mul_eq_zero {c : ℝ} (hc : 0 < c) {w 
     (coverBands MarginBand.lo bands).all fun x =>
       G.marginBandOk i j (some (1 / ((g * kmax) * (g * kmax)))) x.1 x.2.kind
 
-/-- **An accepted gain-margin check excludes positive-frequency poles**: `i ω I - A` is invertible
-at every `ω > 0`, so the transfer function on `(0, ∞)` is not a junk value. -/
+/-- **An accepted gain-margin check excludes nonzero imaginary-axis poles**: `i ω I - A` is
+invertible at every `ω ≠ 0`, so the transfer function away from DC is not a junk value. -/
 theorem isUnit_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginBand}
-    {kmin kmax g : ℚ} (h : G.gainMarginGe i j bands kmin kmax g = true) {ω : ℝ} (h0 : 0 < ω) :
+    {kmin kmax g : ℚ} (h : G.gainMarginGe i j bands kmin kmax g = true) {ω : ℝ} (h0 : ω ≠ 0) :
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ)) := by
   simp only [gainMarginGe, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
@@ -291,14 +291,14 @@ theorem isUnit_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginBand}
   exact G.isUnit_of_marginBandOk (h.2 x hx) h0 hω
 
 /-- **Gain margin at every phase crossover, for every gain in the interval.** If the gain-margin
-check accepts, then for every real `K ∈ [k₋, k₊]` and every `ω ≥ 0` with
-`0 < ω ∨ IsUnit (-G.toSystem.A)` at which `K H (i ω) i j` is a negative real number,
+check accepts, then for every real `K ∈ [k₋, k₊]` and every `ω` with
+`ω ≠ 0 ∨ IsUnit (-G.toSystem.A)` at which `K H (i ω) i j` is a negative real number,
 `‖K H (i ω) i j‖ ≤ 1 / g`. When `A` has a pole at `s = 0` (`Q (0) = 0`), the DC point `ω = 0` is
 excluded by `IsUnit (-G.toSystem.A)`. -/
 theorem gainMargin_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginBand}
     {kmin kmax g : ℚ} (h : G.gainMarginGe i j bands kmin kmax g = true) {K : ℝ}
-    (hK₁ : (kmin : ℝ) ≤ K) (hK₂ : K ≤ kmax) {ω : ℝ} (h0 : 0 ≤ ω)
-    (hω : 0 < ω ∨ IsUnit (-G.toSystem.A))
+    (hK₁ : (kmin : ℝ) ≤ K) (hK₂ : K ≤ kmax) {ω : ℝ}
+    (hω : ω ≠ 0 ∨ IsUnit (-G.toSystem.A))
     (him : ((K : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j).im = 0)
     (hre : ((K : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j).re < 0) :
     ‖(K : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ≤ 1 / g := by
@@ -314,9 +314,9 @@ theorem gainMargin_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginB
   obtain ⟨x, hx, hωB⟩ := exists_mem_coverBands hlo ω
   set y := ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖
   have hy : y ≤ 1 / (g * kmax) := by
-    rcases h0.eq_or_lt with rfl | hpos
+    rcases eq_or_ne ω 0 with rfl | hne
     · obtain ⟨hQne, hQpos, hre0⟩ :=
-        G.dc_re_of_marginBandOk (hB x hx) (hω.resolve_left (lt_irrefl 0))
+        G.dc_re_of_marginBandOk (hB x hx) (hω.resolve_left (not_not.2 rfl))
       have hdc' : -(evalAt G.gainDen 0 : ℝ) ≤
           (evalAt (G.phaseParts i j).1 0 : ℝ) * (g * kmax) := by
         exact_mod_cast hdc.resolve_left hQne
@@ -330,7 +330,7 @@ theorem gainMargin_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginB
       rw [hy_eq, hre0, ← neg_div, div_le_iff₀ hQpos, one_div_mul_eq_div,
         le_div_iff₀ (mul_pos hg' hkmax)]
       linarith
-    · obtain ⟨γ, hγ, hle⟩ := G.marginBandOk_sound (hB x hx) hpos hωB
+    · obtain ⟨γ, hγ, hle⟩ := G.marginBandOk_sound (hB x hx) hne hωB
         ((mul_eq_zero.1 him).resolve_left hK.ne') (neg_of_mul_neg_right hre hK.le)
       rw [Option.mem_def, Option.some.injEq] at hγ
       subst hγ
@@ -344,17 +344,17 @@ theorem gainMargin_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginB
     _ = 1 / g := by field_simp
 
 /-- **The gain margin as a statement about the return difference.** If the gain-margin check
-accepts, then for every `K ∈ [k₋, k₊]`, every factor `c ∈ (0, g)` and every `ω ≥ 0` with
-`0 < ω ∨ IsUnit (-G.toSystem.A)`, `1 + c K H (i ω) i j ≠ 0`. -/
+accepts, then for every `K ∈ [k₋, k₊]`, every factor `c ∈ (0, g)` and every `ω` with
+`ω ≠ 0 ∨ IsUnit (-G.toSystem.A)`, `1 + c K H (i ω) i j ≠ 0`. -/
 theorem one_add_ne_zero_of_gainMarginGe {i : Fin p} {j : Fin m} {bands : List MarginBand}
     {kmin kmax g : ℚ} (h : G.gainMarginGe i j bands kmin kmax g = true) {K : ℝ}
     (hK₁ : (kmin : ℝ) ≤ K) (hK₂ : K ≤ kmax) {c : ℝ} (hc₀ : 0 < c) (hc : c < g) {ω : ℝ}
-    (h0 : 0 ≤ ω) (hω : 0 < ω ∨ IsUnit (-G.toSystem.A)) :
+    (hω : ω ≠ 0 ∨ IsUnit (-G.toSystem.A)) :
     1 + (c : ℂ) * ((K : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j) ≠ 0 := by
   intro h1
   set w := (K : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j with hwdef
   have hw := eq_neg_one_div_of_one_add_mul_eq_zero hc₀ h1
-  have hle := G.gainMargin_of_gainMarginGe h hK₁ hK₂ h0 hω (by rw [← hwdef, hw, ofReal_im])
+  have hle := G.gainMargin_of_gainMarginGe h hK₁ hK₂ hω (by rw [← hwdef, hw, ofReal_im])
     (by rw [← hwdef, hw, ofReal_re]; simp [hc₀])
   rw [← hwdef] at hle
   rw [hw, norm_real, Real.norm_eq_abs, abs_neg, abs_of_pos (by positivity)] at hle
@@ -395,10 +395,10 @@ satisfies `0 ≤ D i j`, the DC endpoint satisfies `0 ≤ R (0)` whenever `Q (0)
     (evalAt G.gainDen 0 == 0 || decide (0 ≤ evalAt (G.phaseParts i j).1 0)) &&
     (coverBands MarginBand.lo bands).all fun x => G.marginBandOk i j none x.1 x.2.kind
 
-/-- **An accepted infinite gain-margin check excludes positive-frequency poles**: `i ω I - A` is
-invertible at every `ω > 0`, so the transfer function on `(0, ∞)` is not a junk value. -/
+/-- **An accepted infinite gain-margin check excludes nonzero imaginary-axis poles**: `i ω I - A`
+is invertible at every `ω ≠ 0`, so the transfer function away from DC is not a junk value. -/
 theorem isUnit_of_noPhaseCrossover {i : Fin p} {j : Fin m} {bands : List MarginBand}
-    (h : G.noPhaseCrossover i j bands = true) {ω : ℝ} (h0 : 0 < ω) :
+    (h : G.noPhaseCrossover i j bands = true) {ω : ℝ} (h0 : ω ≠ 0) :
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
       G.toSystem.A.map (algebraMap ℝ ℂ)) := by
   simp only [noPhaseCrossover, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
@@ -414,38 +414,38 @@ theorem feedthrough_nonneg_of_noPhaseCrossover {i : Fin p} {j : Fin m} {bands : 
     (Rat.cast_nonneg (K := ℝ)).2 h.1.1.2
 
 /-- **Infinite gain margin.** If the check accepts, `H (i ω) i j` is not a negative real number at
-any `ω ≥ 0` with `0 < ω ∨ IsUnit (-G.toSystem.A)`. When `A` has a pole at `s = 0` (`Q (0) = 0`),
+any `ω` with `ω ≠ 0 ∨ IsUnit (-G.toSystem.A)`. When `A` has a pole at `s = 0` (`Q (0) = 0`),
 the DC point `ω = 0` is excluded by `IsUnit (-G.toSystem.A)`. -/
 theorem not_phaseCrossover_of_noPhaseCrossover {i : Fin p} {j : Fin m} {bands : List MarginBand}
-    (h : G.noPhaseCrossover i j bands = true) {ω : ℝ} (h0 : 0 ≤ ω)
-    (hω : 0 < ω ∨ IsUnit (-G.toSystem.A))
+    (h : G.noPhaseCrossover i j bands = true) {ω : ℝ}
+    (hω : ω ≠ 0 ∨ IsUnit (-G.toSystem.A))
     (him : (G.toSystem.transferFunction ((ω : ℂ) * I) i j).im = 0) :
     0 ≤ (G.toSystem.transferFunction ((ω : ℂ) * I) i j).re := by
   simp only [noPhaseCrossover, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq,
     List.all_eq_true] at h
   obtain ⟨⟨⟨hlo, -⟩, hdc⟩, hB⟩ := h
   obtain ⟨x, hx, hωB⟩ := exists_mem_coverBands hlo ω
-  rcases h0.eq_or_lt with rfl | hpos
+  rcases eq_or_ne ω 0 with rfl | hne
   · obtain ⟨hQne, hQpos, hre0⟩ :=
-      G.dc_re_of_marginBandOk (hB x hx) (hω.resolve_left (lt_irrefl 0))
+      G.dc_re_of_marginBandOk (hB x hx) (hω.resolve_left (not_not.2 rfl))
     have hR0 : (0 : ℝ) ≤ evalAt (G.phaseParts i j).1 0 := by exact_mod_cast hdc.resolve_left hQne
     rw [hre0]
     exact div_nonneg hR0 hQpos.le
   · by_contra hre
-    obtain ⟨γ, hγ, -⟩ := G.marginBandOk_sound (hB x hx) hpos hωB him (not_le.1 hre)
+    obtain ⟨γ, hγ, -⟩ := G.marginBandOk_sound (hB x hx) hne hωB him (not_le.1 hre)
     simp at hγ
 
 /-- **Infinite gain margin as a statement about the return difference**: if the check accepts,
-`1 + c H (i ω) i j ≠ 0` for every gain `c > 0` and every `ω ≥ 0` with
-`0 < ω ∨ IsUnit (-G.toSystem.A)`. -/
+`1 + c H (i ω) i j ≠ 0` for every gain `c > 0` and every `ω` with
+`ω ≠ 0 ∨ IsUnit (-G.toSystem.A)`. -/
 theorem one_add_ne_zero_of_noPhaseCrossover {i : Fin p} {j : Fin m} {bands : List MarginBand}
-    (h : G.noPhaseCrossover i j bands = true) {c : ℝ} (hc : 0 < c) {ω : ℝ} (h0 : 0 ≤ ω)
-    (hω : 0 < ω ∨ IsUnit (-G.toSystem.A)) :
+    (h : G.noPhaseCrossover i j bands = true) {c : ℝ} (hc : 0 < c) {ω : ℝ}
+    (hω : ω ≠ 0 ∨ IsUnit (-G.toSystem.A)) :
     1 + (c : ℂ) * G.toSystem.transferFunction ((ω : ℂ) * I) i j ≠ 0 := by
   intro h1
   set w := G.toSystem.transferFunction ((ω : ℂ) * I) i j with hwdef
   have hw := eq_neg_one_div_of_one_add_mul_eq_zero hc h1
-  have := G.not_phaseCrossover_of_noPhaseCrossover h h0 hω (by rw [← hwdef, hw, ofReal_im])
+  have := G.not_phaseCrossover_of_noPhaseCrossover h hω (by rw [← hwdef, hw, ofReal_im])
   rw [← hwdef, hw, ofReal_re] at this
   have : 0 < 1 / c := by positivity
   linarith
@@ -547,17 +547,43 @@ theorem exists_one_add_eq_zero_of_gainMarginRefuted {i : Fin p} {j : Fin m} {a b
     rw [hw]; push_cast
     rw [one_div, mul_neg, inv_mul_cancel₀ hx']; ring
 
-/-- **An accepted gain-margin refutation rules out every gain-margin certificate** whose gain
-interval contains `K`, for the same margin factor `g`. -/
+/-- **An accepted gain-margin refutation rules out every gain-margin certificate** whose upper
+gain bound satisfies `K ≤ kmax` and whose margin factor satisfies `g ≤ g'`, for any lower bound
+`kmin` and band partition `bands`. -/
 theorem gainMarginGe_eq_false_of_gainMarginRefuted {i : Fin p} {j : Fin m}
-    {a b K g kmin kmax : ℚ} (h : G.gainMarginRefuted i j a b K g = true)
-    (hkmin : kmin ≤ K) (hkmax : K ≤ kmax) (bands : List MarginBand) :
-    G.gainMarginGe i j bands kmin kmax g = false := by
+    {a b K g kmin kmax g' : ℚ} (h : G.gainMarginRefuted i j a b K g = true)
+    (hkmax : K ≤ kmax) (hg : g ≤ g') (bands : List MarginBand) :
+    G.gainMarginGe i j bands kmin kmax g' = false := by
   by_contra hc
   rw [Bool.not_eq_false] at hc
   obtain ⟨ω, hωpos, -, -, -, him, hre, hgt⟩ := G.exists_phaseCrossover_of_gainMarginRefuted h
-  have hle := G.gainMargin_of_gainMarginGe hc (by exact_mod_cast hkmin) (by exact_mod_cast hkmax)
-    hωpos.le (Or.inl hωpos) him hre
+  simp only [gainMarginRefuted, Bool.and_eq_true, decide_eq_true_eq] at h
+  have hK : (0 : ℝ) < K := by exact_mod_cast h.1.1.1.1.1.1.2
+  have hgpos : (0 : ℝ) < g := by exact_mod_cast h.1.1.1.1.1.2
+  simp only [gainMarginGe, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at hc
+  obtain ⟨⟨⟨⟨⟨-, -⟩, hlo⟩, -⟩, -⟩, hB⟩ := hc
+  obtain ⟨x, hx, hωB⟩ := exists_mem_coverBands hlo ω
+  rw [im_ofReal_mul] at him
+  rw [re_ofReal_mul] at hre
+  obtain ⟨γ, hγ, hle⟩ := G.marginBandOk_sound (hB x hx) hωpos.ne' hωB
+    ((mul_eq_zero.1 him).resolve_left hK.ne') (neg_of_mul_neg_right hre hK.le)
+  rw [Option.mem_def, Option.some.injEq] at hγ
+  subst hγ
+  push_cast at hle
+  have hkmax' : (K : ℝ) ≤ kmax := by exact_mod_cast hkmax
+  have hg' : (g : ℝ) ≤ g' := by exact_mod_cast hg
+  have hg'pos : (0 : ℝ) < g' := hgpos.trans_le hg'
+  have hkmaxpos : (0 : ℝ) < kmax := hK.trans_le hkmax'
+  have hsq : (1 : ℝ) / ((g' : ℝ) * kmax * (g' * kmax)) = (1 / ((g' : ℝ) * kmax)) ^ 2 := by ring
+  rw [hsq] at hle
+  have hnorm := (pow_le_pow_iff_left₀ (norm_nonneg _) (by positivity) two_ne_zero).1 hle
+  rw [norm_mul, norm_real, Real.norm_of_nonneg hK.le] at hgt
+  have hbound : (K : ℝ) * ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖ ≤ 1 / (g : ℝ) :=
+    calc (K : ℝ) * ‖G.toSystem.transferFunction ((ω : ℂ) * I) i j‖
+        ≤ kmax * (1 / ((g' : ℝ) * kmax)) :=
+          mul_le_mul hkmax' hnorm (norm_nonneg _) hkmaxpos.le
+      _ = 1 / (g' : ℝ) := by field_simp
+      _ ≤ 1 / (g : ℝ) := one_div_le_one_div_of_le hgpos hg'
   linarith
 
 end RatLTI

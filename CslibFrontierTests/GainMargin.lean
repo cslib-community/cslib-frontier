@@ -124,7 +124,7 @@ return difference `1 + c T (i ω)` of `GVCO` does not vanish. -/
 theorem pll2_infinite_gainMargin {c ω : ℝ} (hc : 0 < c) (h0 : 0 < ω) :
     1 + (c : ℂ) * pll2Parsed.netlist.returnRatio 2 pll2Loop (ω * I) ≠ 0 := by
   rw [← LoopCert.transferFunction_loopLTI]
-  exact pll2L.one_add_ne_zero_of_noPhaseCrossover pll2_noCrossover hc h0.le (Or.inl h0)
+  exact pll2L.one_add_ne_zero_of_noPhaseCrossover pll2_noCrossover hc (Or.inl h0.ne')
 
 /-! ### A third-order charge-pump loop with a finite gain margin -/
 
@@ -231,13 +231,13 @@ theorem pll3_one_add_ne_zero {K c ω : ℝ} (hK₁ : 1 / 2 ≤ K) (hK₂ : K ≤
     1 + (c : ℂ) * ((K : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) ≠ 0 := by
   rw [← LoopCert.transferFunction_loopLTI]
   exact pll3L.one_add_ne_zero_of_gainMarginGe pll3_gainMargin (by push_cast; linarith)
-    (by push_cast; linarith) hc₀ (by push_cast; linarith) h0.le (Or.inl h0)
+    (by push_cast; linarith) hc₀ (by push_cast; linarith) (Or.inl h0.ne')
 
 /-- The accepted gain-margin certificate excludes positive-frequency poles of `pll3L`. -/
 theorem pll3_isUnit_pos {ω : ℝ} (h0 : 0 < ω) :
     IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 4) (Fin 4) ℂ) -
       pll3L.toSystem.A.map (algebraMap ℝ ℂ)) :=
-  pll3L.isUnit_of_gainMarginGe pll3_gainMargin h0
+  pll3L.isUnit_of_gainMarginGe pll3_gainMargin h0.ne'
 
 /-- **The refutation about the netlist**: at `K = 3/2`, some positive `ω ∈ [3.06, 3.09] Mrad/s`
 where `i ω I - A` is invertible and some factor `c ∈ (0, 8)` give `1 + c K T (i ω) = 0`. -/
@@ -260,6 +260,12 @@ theorem pll3_exists_one_add_eq_zero :
 /-- No band partition certifies a gain margin of `8` on `[1/2, 3/2]` for `pll3L`. -/
 theorem pll3_gainMargin_eight_false (bands : List MarginBand) :
     pll3L.gainMarginGe 0 0 bands (1 / 2) (3 / 2) 8 = false :=
+  pll3L.gainMarginGe_eq_false_of_gainMarginRefuted pll3_gainMargin_refuted le_rfl le_rfl bands
+
+/-- The refutation at `K = 3/2`, `g = 8` also rules out certificates with any `kmin` (even
+`kmin > 3/2`) and any higher margin `g' ≥ 8`. -/
+example (bands : List MarginBand) (kmin : ℚ) :
+    pll3L.gainMarginGe 0 0 bands kmin 2 10 = false :=
   pll3L.gainMarginGe_eq_false_of_gainMarginRefuted pll3_gainMargin_refuted
     (by norm_num) (by norm_num) bands
 
@@ -499,10 +505,10 @@ theorem dcCrossover_dc_sound {c : ℝ} (hc₀ : 0 < c) (hc : c < 2) :
     dcCrossover.transferFunction_zero_eq_of_dcGain_eq (v := -1 / 2)
       (by decide +kernel) (by decide +kernel)
   have hgm := dcCrossover.gainMargin_of_gainMarginGe dcCrossover_gainMargin (K := 1)
-    (by norm_num) (by norm_num) le_rfl (Or.inr hA)
+    (by norm_num) (by norm_num) (ω := 0) (Or.inr hA)
     (by norm_num [hdc]) (by norm_num [hdc])
   have hne := dcCrossover.one_add_ne_zero_of_gainMarginGe dcCrossover_gainMargin (K := 1)
-    (by norm_num) (by norm_num) hc₀ (by exact_mod_cast hc) le_rfl (Or.inr hA)
+    (by norm_num) (by norm_num) hc₀ (by exact_mod_cast hc) (ω := 0) (Or.inr hA)
   exact ⟨by simpa using hgm, by simpa using hne⟩
 
 /-- Feedthrough soundness at `ω → ∞`: `1 + c K D ≠ 0` for every `c ∈ (0, 2)` on
@@ -512,9 +518,9 @@ theorem feedthroughCrossover_one_add_D_ne_zero {c : ℝ} (hc₀ : 0 < c) (hc : c
   feedthroughCrossover.one_add_feedthrough_ne_zero_of_gainMarginGe
     feedthroughCrossover_gainMargin (by norm_num) (by norm_num) hc₀ (by exact_mod_cast hc)
 
-/-- Soundness of `noPhaseCrossover` at DC (`ω = 0`), feedthrough (`ω → ∞`), and positive
+/-- Soundness of `noPhaseCrossover` at DC (`ω = 0`), feedthrough (`ω → ∞`), and nonzero
 frequencies (`IsUnit`). -/
-theorem firstOrderPos_sound {ω : ℝ} (h0 : 0 < ω) :
+theorem firstOrderPos_sound {ω : ℝ} (h0 : ω ≠ 0) :
     0 ≤ (firstOrderPos.toSystem.transferFunction (((0 : ℝ) : ℂ) * I) 0 0).re ∧
       0 ≤ firstOrderPos.toSystem.D 0 0 ∧
       IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
@@ -531,9 +537,25 @@ theorem firstOrderPos_sound {ω : ℝ} (h0 : 0 < ω) :
     firstOrderPos.transferFunction_zero_eq_of_dcGain_eq (v := 3 / 2)
       (by decide +kernel) (by decide +kernel)
   refine ⟨firstOrderPos.not_phaseCrossover_of_noPhaseCrossover firstOrderPos_noCrossover
-    le_rfl (Or.inr hA) (by norm_num [hdc]),
+    (Or.inr hA) (by norm_num [hdc]),
     firstOrderPos.feedthrough_nonneg_of_noPhaseCrossover firstOrderPos_noCrossover,
     firstOrderPos.isUnit_of_noPhaseCrossover firstOrderPos_noCrossover h0⟩
+
+/-- Negative-frequency symmetry (`ω < 0`): the weakened `ω ≠ 0` hypotheses cover negative
+frequencies directly without requiring `0 ≤ ω`. -/
+example {ω : ℝ} (hneg : ω < 0) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 4) (Fin 4) ℂ) -
+        pll3L.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      1 + (1 : ℂ) * ((1 : ℂ) * pll3L.toSystem.transferFunction ((ω : ℂ) * I) 0 0) ≠ 0 ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
+        firstOrderPos.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      1 + (1 : ℂ) * firstOrderPos.toSystem.transferFunction ((ω : ℂ) * I) 0 0 ≠ 0 :=
+  ⟨pll3L.isUnit_of_gainMarginGe pll3_gainMargin hneg.ne,
+    pll3L.one_add_ne_zero_of_gainMarginGe pll3_gainMargin (K := 1) (by norm_num) (by norm_num)
+      (c := 1) one_pos (by norm_num) (Or.inl hneg.ne),
+    firstOrderPos.isUnit_of_noPhaseCrossover firstOrderPos_noCrossover hneg.ne,
+    firstOrderPos.one_add_ne_zero_of_noPhaseCrossover firstOrderPos_noCrossover
+      (c := 1) one_pos (Or.inl hneg.ne)⟩
 
 /-! ### Pole-on-axis negative witness for `gainMarginRefuted` -/
 
