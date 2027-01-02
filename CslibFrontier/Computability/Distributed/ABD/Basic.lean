@@ -284,10 +284,14 @@ private lemma getElem_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord 
   cases pend? with
   | none => rfl
   | some pend =>
-    dsimp only [deliverHistory]
-    split
-    · exact List.getElem_set_ne (hne pend rfl)
-    · rfl
+    cases hm : matchCompletion pend.kind resp step with
+    | none => simp [deliverHistory, hm]
+    | some stDone =>
+      cases hrec : hist[pend.opId]? with
+      | none => simp [deliverHistory, hm, hrec]
+      | some rec =>
+        simp only [deliverHistory, hm, hrec]
+        exact List.getElem_set_ne (hne pend rfl)
 
 namespace Protocol
 
