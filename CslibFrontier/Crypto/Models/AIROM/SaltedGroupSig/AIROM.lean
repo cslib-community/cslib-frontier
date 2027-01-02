@@ -14,11 +14,14 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete and Pure-ROM `AI-ROM` Security for Salted Group Signatures
+# Concrete and Pure-ROM `AI-ROM` Reduction Steps for Salted Group Signatures
 
-This module lifts the concrete `(P, T)`-`BF-ROM` signer-anonymity bounds of
-`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM` and adaptive traceability bounds of
-`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM` to the `(S, T)`-`AI-ROM`, proving:
+This module lifts the concrete `(P, T)`-`BF-ROM` signer-anonymity reduction steps of
+`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM` and adaptive traceability reduction
+steps of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM` to the `(S, T)`-`AI-ROM`.
+For `T >= 1`, these are query-bounded intermediate reduction steps over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness (not standalone computational
+security theorems; tracked in #25914), proving:
 
 * Junk-free `S = 0` pure-ROM corollaries (no `P`, no `slack`, no `2 ^ (-slack)`).
 * Concrete `(S, T)`-`AI-ROM` full-key-exposure signer-anonymity bounds (real-vs-ideal and
@@ -62,8 +65,9 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
   [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
 
-/-- **Pure-ROM (`S = 0`) Real-vs-Ideal Signer-Anonymity Bound** (zero presampling or slack terms).
--/
+/-- **Pure-ROM (`S = 0`) Real-vs-Ideal Signer-Anonymity Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational anonymity theorem; tracked in #25914; zero
+presampling or slack terms). -/
 public theorem airom_saltedGroupSigAnonRealIdeal_le_of_zero_advice {T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (side : Bool)
@@ -88,8 +92,9 @@ public theorem airom_saltedGroupSigAnonRealIdeal_le_of_zero_advice {T : ℕ}
   simpa only [saltedGroupSigAnonRealGame, saltedGroupSigAnonIdealGame, Nat.cast_zero, zero_div,
     zero_add] using hb
 
-/-- **Pure-ROM (`S = 0`) Left-vs-Right Signer-Anonymity Bound** (zero presampling or slack terms).
--/
+/-- **Pure-ROM (`S = 0`) Left-vs-Right Signer-Anonymity Reduction Step** (query-bounded
+intermediate reduction, not a standalone computational anonymity theorem; tracked in #25914; zero
+presampling or slack terms). -/
 public theorem airom_saltedGroupSigAnonLR_le_of_zero_advice {T : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -113,7 +118,9 @@ public theorem airom_saltedGroupSigAnonLR_le_of_zero_advice {T : ℕ}
         (saltedGroupSigAnonHitExperiment spec mskGen oskGen) A v₀ (fun _ => false)] at hb
   simpa only [saltedGroupSigAnonRealGame, Nat.cast_zero, zero_div, mul_zero, zero_add] using hb
 
-/-- **Pure-ROM (`S = 0`) Adaptive Traceability Bound** (zero presampling or slack terms). -/
+/-- **Pure-ROM (`S = 0`) Adaptive Traceability Reduction Step** (query-bounded intermediate
+reduction, not a standalone computational traceability theorem; tracked in #25914; zero presampling
+or slack terms). -/
 public theorem airom_saltedGroupSigTrace_le_of_zero_advice {q : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -146,8 +153,10 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com]
   [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
 
-/-- **AI-ROM Salted Group Signature Real-vs-Ideal Signer-Anonymity Bound** (opener-seed-hitting
-form). -/
+/-- **Conditional `AI-ROM` Real-vs-Ideal Signer-Anonymity Reduction Step** (not a standalone
+computational anonymity theorem; query-bounded intermediate reduction over computationally
+unbounded `AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+opener-seed-hitting form). -/
 public theorem airom_saltedGroupSigAnonRealIdeal_le {S T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (side : Bool)
@@ -175,8 +184,10 @@ public theorem airom_saltedGroupSigAnonRealIdeal_le {S T P : ℕ}
       (bfrom_saltedGroupSigAnonRealIdeal_le O spec mskGen oskGen side
         (hA.online_bounded σ)).trans (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted Group Signature Real-vs-Ideal Signer-Anonymity Bound** (opener header
-one-wayness inversion form). -/
+/-- **Conditional `AI-ROM` Real-vs-Ideal Signer-Anonymity Reduction Step** (not a standalone
+computational anonymity theorem; query-bounded intermediate reduction over computationally
+unbounded `AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+opener header one-wayness inversion form). -/
 public theorem airom_saltedGroupSigAnonRealIdeal_le_invert {S T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) (side : Bool)
@@ -198,8 +209,10 @@ public theorem airom_saltedGroupSigAnonRealIdeal_le_invert {S T P : ℕ}
     rw [bfrom_saltedGroupSigAnonHit_eq_invert O spec mskGen oskGen (A.online σ)]
     exact hOW O σ
 
-/-- **AI-ROM Salted Group Signature Left-vs-Right Signer-Anonymity Bound** (opener-seed-hitting
-form). -/
+/-- **Conditional `AI-ROM` Left-vs-Right Signer-Anonymity Reduction Step** (not a standalone
+computational anonymity theorem; query-bounded intermediate reduction over computationally
+unbounded `AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+opener-seed-hitting form). -/
 public theorem airom_saltedGroupSigAnonLR_le {S T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -226,8 +239,10 @@ public theorem airom_saltedGroupSigAnonLR_le {S T P : ℕ}
       (bfrom_saltedGroupSigAnonLR_le O spec mskGen oskGen (hA.online_bounded σ)).trans <|
         add_le_add le_rfl (mul_le_mul_of_nonneg_left (hHit O σ) zero_le_two)
 
-/-- **AI-ROM Salted Group Signature Left-vs-Right Signer-Anonymity Bound** (opener header
-one-wayness inversion form). -/
+/-- **Conditional `AI-ROM` Left-vs-Right Signer-Anonymity Reduction Step** (not a standalone
+computational anonymity theorem; query-bounded intermediate reduction over computationally
+unbounded `AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+opener header one-wayness inversion form). -/
 public theorem airom_saltedGroupSigAnonLR_le_invert {S T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -249,8 +264,10 @@ public theorem airom_saltedGroupSigAnonLR_le_invert {S T P : ℕ}
     rw [bfrom_saltedGroupSigAnonHit_eq_invert O spec mskGen oskGen (A.online σ)]
     exact hOW O σ
 
-/-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (general `mskGen` with max
-public-key probability `pMax`, valid for all `1 <= P` and `0 < slack`). -/
+/-- **Conditional `AI-ROM` Adaptive Traceability Reduction Step** (not a standalone computational
+traceability theorem; query-bounded intermediate reduction over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914; general
+`mskGen` with max public-key probability `pMax`, valid for all `1 <= P` and `0 < slack`). -/
 public theorem airom_saltedGroupSigTrace_le_of_mpkProb {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK) {pMax : ℝ}
@@ -273,7 +290,10 @@ public theorem airom_saltedGroupSigTrace_le_of_mpkProb {S q T P : ℕ}
       exact (bfrom_saltedGroupSigTrace_le_of_mpkProb O spec mskGen oskGen hpMax
         (A.online σ)).trans (add_le_add le_rfl (hExt O σ))
 
-/-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (arbitrary `mskGen`). -/
+/-- **Conditional `AI-ROM` Adaptive Traceability Reduction Step** (not a standalone computational
+traceability theorem; query-bounded intermediate reduction over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914; arbitrary
+`mskGen`). -/
 public theorem airom_saltedGroupSigTrace_le {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -291,8 +311,10 @@ public theorem airom_saltedGroupSigTrace_le {S q T P : ℕ}
   simpa only [mul_one] using airom_saltedGroupSigTrace_le_of_mpkProb spec mskGen oskGen (pMax := 1)
     (fun mpk => Probability.PMF.toReal_apply_le_one _ mpk) A hA hP hslack hExt
 
-/-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (uniform `msk`, injective
-`spec.mpkOf`). -/
+/-- **Conditional `AI-ROM` Adaptive Traceability Reduction Step** (not a standalone computational
+traceability theorem; query-bounded intermediate reduction over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914; uniform `msk`,
+injective `spec.mpkOf`). -/
 public theorem airom_saltedGroupSigTrace_le_of_injective [Fintype MSK] [Nonempty MSK] {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (hinj : Function.Injective spec.mpkOf) (oskGen : ProbComp OSK)
@@ -314,8 +336,10 @@ public theorem airom_saltedGroupSigTrace_le_of_injective [Fintype MSK] [Nonempty
       exact (bfrom_saltedGroupSigTrace_le_of_injective O spec hinj oskGen (A.online σ)).trans
         (add_le_add le_rfl (hExt O σ))
 
-/-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (standard-regime `<= 2` form,
-arbitrary `mskGen`). -/
+/-- **Conditional `AI-ROM` Adaptive Traceability Reduction Step** (not a standalone computational
+traceability theorem; query-bounded intermediate reduction over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+standard-regime `<= 2` form, arbitrary `mskGen`). -/
 public theorem airom_saltedGroupSigTrace_le_two {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (mskGen : ProbComp MSK) (oskGen : ProbComp OSK)
@@ -337,8 +361,10 @@ public theorem airom_saltedGroupSigTrace_le_two {S q T P : ℕ}
   exact (airom_saltedGroupSigTrace_le spec mskGen oskGen A hA hP hslack hExt).trans
     (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
-/-- **AI-ROM Salted Group Signature Adaptive Traceability Bound** (standard-regime `<= 2` form,
-uniform `msk` with injective `spec.mpkOf`). -/
+/-- **Conditional `AI-ROM` Adaptive Traceability Reduction Step** (not a standalone computational
+traceability theorem; query-bounded intermediate reduction over computationally unbounded
+`AIROMAdversary` without a certified reduction efficiency witness, tracked in #25914;
+standard-regime `<= 2` form, uniform `msk` with injective `spec.mpkOf`). -/
 public theorem airom_saltedGroupSigTrace_le_two_of_injective [Fintype MSK] [Nonempty MSK]
     {S q T P : ℕ}
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
