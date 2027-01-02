@@ -420,28 +420,6 @@ omit [Inhabited α] in
 `g ⊆ f` and `f` is non-erasing, then `γ_{g,f}` satisfies `𝒫₂` as stated on p. 523. -/
 theorem isContextIndependentOnInputs_generated (hg : ∀ a, g a ∈ f a) (hf : ∀ a, [] ∉ f a) :
     (generated g f).IsContextIndependentOnInputs := by
-  rcases isEmpty_or_nonempty α with hα | hα
-  · have hnil : ∀ {F : α → Language β} {x : AnySchema α} {z : AnySchema β},
-        IsEncoding F x z → z = nil := by
-      intro F x z h
-      rcases x with ((_ | ⟨a, _⟩) | s) | s | x
-      · obtain ⟨z₀, rfl, hz⟩ := h
-        obtain ⟨w, hw, rfl⟩ := WordSchema.isEncoding_fin_iff.mp hz
-        obtain ⟨vs, hvs, rfl⟩ := Language.mem_substWord_iff.mp hw
-        cases hvs
-        rfl
-      all_goals first | exact isEmptyElim a | exact isEmptyElim (s 0) | exact isEmptyElim (x 0)
-    intro u v v' w x x' n n' hx hx' hu hw _ hγ
-    obtain ⟨xv, hxv, hxv'⟩ := generated_atTime.mp hγ
-    obtain ⟨xu, hxu, -⟩ := mem_inputs_generated.mp hu
-    obtain ⟨xw, hxw, -⟩ := mem_inputs_generated.mp hw
-    rw [hnil hxu, hnil hxv, hnil hxw] at hx
-    rw [hnil hxu, hnil hxv', hnil hxw] at hx'
-    have h₃ : append₃ (nil : AnySchema β) nil nil = some nil := rfl
-    rw [h₃, Option.some.injEq] at hx hx'
-    subst hx hx'
-    exact emptyToEmpty_generated n n'
-  let : Inhabited α := Classical.inhabited_of_nonempty hα
   have hg0 : ∀ a, g a ≠ [] := fun a h0 => hf a (h0 ▸ hg a)
   have hgS : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hg0 a (h0 : [] = g a).symm
   have hmono : ∀ a, ∀ w ∈ ({g a} : Language β), w ∈ f a := fun a w hw =>
