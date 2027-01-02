@@ -98,7 +98,7 @@ private theorem realize_max_eq {L : Language} {M : Structure L} {α : Type} (v :
       right_inv := fun ⟨_, .adj⟩ => rfl }
 
 /-- In the graph decoded from an input `a`, the edge from `u` to `v` is entry `v * a.card + u` of
-the only truth table. -/
+the first truth table. -/
 theorem relMap_decode_graphVocabulary (a : EncodedStructure) (u v : Fin a.card) :
     (graphVocabulary.decode a).RelMap Language.adj ![u, v] ↔
       (a.tables.headD []).getD (v * a.card + u) false = true := by

@@ -9,7 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.CaiFurerImmerman
 
-/-! # Infinitary counting logic does not capture polynomial time -/
+/-! # A polynomial-time query that infinitary counting logic does not define -/
 
 register_result "infinitary-counting-logic-noncapture" where
   title := "A polynomial-time query on finite simple graphs outside C^k_∞ω for every k"
@@ -17,7 +17,7 @@ register_result "infinitary-counting-logic-noncapture" where
   original := true
   sources := [
     { paper := CaiFurerImmerman1992,
-      theorem := "Remark 7.2",
+      theorem := "Corollary 7.1 and Remark 7.2",
       locator := "Section 7, p. 19 (authors' copy opt.pdf, printed = PDF pp.)" },
     { paper := AtseriasBulatovDawar2007,
       theorem := "Theorem 4",
@@ -34,12 +34,14 @@ register_result "infinitary-counting-logic-noncapture" where
   scope := "The query asks whether A x = 1 has a solution over the two-element field, where A is \
     the adjacency matrix of a finite simple graph and every right-hand side is one. The class is \
     closed under isomorphism, and its query language under the structure encoding encStructure is \
-    in P on multi-tape Turing machines. For every k, no C^k_∞ω formula without free variables \
-    (k variables in total, disjunctions over any index universe) holds in exactly the graphs of \
-    the class among all finite simple graphs. The sources state the existence of such a query: \
-    Remark 7.2 for inductive logic with counting, and Theorem 4 for C^ω_∞ω with systems of \
-    equations in at most three variables over a non-trivial finite Abelian group. The query here \
-    is a special case of linear systems over the two-element field, with equations of unbounded \
-    length, and neither source states the result for it. Fixed-point logic with counting, its \
-    translation into C^ω_∞ω, and Theorem 4 itself are not formalized. The empty graph is in the \
-    class and the graph with one vertex is not."
+    in P on multi-tape Turing machines. For every k, no C^k_∞ω formula without free variables (k \
+    variables in total, disjunctions over any index universe) holds in exactly the graphs of the \
+    class among all finite simple graphs. The sources have other queries: Corollary 7.1 for \
+    counting sentences with o(n) variables and a graph isomorphism problem, Remark 7.2 for \
+    inductive logic with counting, and Theorem 4 for C^ω_∞ω and systems of equations in at most \
+    three variables over a non-trivial finite Abelian group. The query here is a special case of \
+    linear systems over the two-element field, with equations of unbounded length, and neither \
+    source states the result for it. The proof uses a variant of the graphs of \
+    CaiFurerImmerman1992, with one triangle for each base edge. Fixed-point logic with counting, \
+    its translation into C^ω_∞ω, and Theorem 4 itself are not formalized. The empty graph is in \
+    the class and the graph with one vertex is not."

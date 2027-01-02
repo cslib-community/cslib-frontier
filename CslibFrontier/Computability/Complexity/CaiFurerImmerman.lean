@@ -21,7 +21,7 @@ import CslibFrontier.Logics.SecondOrder.Coloring
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Infinitary counting logic does not capture polynomial time
+# A polynomial-time query that infinitary counting logic does not define
 
 For a finite simple graph `G` with adjacency matrix `A` over `𝔽₂ = ZMod 2`, ask whether the system
 `A x = 1`, with every right-hand side equal to one, has a solution. In terms of the set `S` of
@@ -29,22 +29,24 @@ vertices where `x` is one, every vertex must have an odd number of neighbors in 
 called an *odd total dominating set* [Belmonte and Sau, Appendix A][BelmonteSau2020].
 
 Gaussian elimination decides this query in polynomial time. For no `k` does a sentence of the
-infinitary counting logic `C^k_{∞ω}` define it, even on simple graphs alone. So the logic
-`C^ω_{∞ω}`, the union of all `C^k_{∞ω}`, does not capture polynomial time on unordered structures.
+infinitary counting logic `C^k_{∞ω}` define it, even on simple graphs alone. So some polynomial-time
+query is not definable in `C^ω_{∞ω}`, the union of all `C^k_{∞ω}`.
 
 * **Undefinability.** Over the complete bipartite graph `K_{n,n}` the Cai–Fürer–Immerman graph with
-  twist `0` has a solution, and the graph with a twist of sum one has none
+  twist `0`, in the variant `SimpleGraph.cfiGraphOn` with a triangle for each base edge, has a
+  solution, and the graph with a twist of sum one has none
   (`CslibFrontier.Foundations.Combinatorics.SimpleGraph.CFI.AdjMatrix`). The haven of order `n` on
   `K_{n,n}` gives Duplicator the bijective `k`-pebble game on this pair for `n = 2 * k + 1`.
 * **Membership in `P`.** Simple graphs are first-order definable, and the system of an encoded
   graph is an instance of `Cslib.Complexity.XORSAT` with one equation for each vertex.
 
 The existence of a polynomial-time query outside counting logic is due to Cai, Fürer and Immerman
-[CaiFurerImmerman1992], Remark 7.2, for inductive logic with counting. Atserias, Bulatov and Dawar
-[AtseriasBulatovDawar2007], Theorem 4, prove it for `C^ω_{∞ω}`, with systems of linear equations
-over a finite Abelian group as the query. The query here is not in either source. It is the special
-case of linear systems over `𝔽₂` whose matrix is the adjacency matrix of a graph and whose
-right-hand sides are all one.
+[CaiFurerImmerman1992]: Corollary 7.1 excludes every sequence of counting sentences with `o(n)`
+variables, and Remark 7.2 draws the conclusion for inductive logic with counting. Atserias, Bulatov
+and Dawar [AtseriasBulatovDawar2007], Theorem 4, show that the solvability of linear systems over a
+non-trivial finite Abelian group is not definable in `C^ω_{∞ω}`. The query here is in neither
+source. It is the special case of linear systems over `𝔽₂` whose matrix is the adjacency matrix of a
+graph and whose right-hand sides are all one.
 
 ## Conventions
 
@@ -54,8 +56,9 @@ sentence is a formula without free variables, evaluated at an assignment `Fin k 
 the graph with one vertex does not.
 
 Two nearby choices fail. With closed neighborhoods the system is `(A + 1) x = 1`, which has a
-solution for every graph. Over a complete base graph on at least three vertices, as in
-`SimpleGraph.cfiEven` and `SimpleGraph.cfiOdd`, the system `A x = 1` has no solution for any twist.
+solution for every graph, by a theorem of Sutner. Over a complete base graph on at least three
+vertices, as in `SimpleGraph.cfiEven` and `SimpleGraph.cfiOdd`, the system `A x = 1` has no solution
+for any twist.
 
 ## Main definitions
 
@@ -249,15 +252,16 @@ private theorem isoClosed_adjMatrixSolvableGraphs : IsoClosed AdjMatrixSolvableG
     exact (submatrix_mulVec_equiv _ x f f.toEquiv).symm
   simpa using congrFun h (f.symm w)
 
-/-- **Infinitary counting logic does not capture polynomial time.** The class of finite simple
-graphs for which `A x = 1` has a solution over `𝔽₂`, with `A` the adjacency matrix, is closed under
-isomorphism, and its query language is in `P`. For no `k` is there a sentence of `C^k_{∞ω}`, with
-disjunctions over any index universe, that holds in exactly those finite simple graphs.
+/-- **Infinitary counting logic does not define every polynomial-time query.** The class of finite
+simple graphs for which `A x = 1` has a solution over `𝔽₂`, with `A` the adjacency matrix, is closed
+under isomorphism, and its query language is in `P`. For no `k` is there a sentence of `C^k_{∞ω}`,
+with disjunctions over any index universe, that holds in exactly those finite simple graphs.
 
-The existence of such a class is stated by Cai, Fürer and Immerman [CaiFurerImmerman1992], Remark
-7.2, for inductive logic with counting, and follows for `C^ω_{∞ω}` from Atserias, Bulatov and Dawar
-[AtseriasBulatovDawar2007], Theorem 4. The class itself is a special case of linear systems over
-`𝔽₂`, and neither source states the result for it. -/
+The existence of such a class is due to Cai, Fürer and Immerman [CaiFurerImmerman1992], Corollary
+7.1 and Remark 7.2. Atserias, Bulatov and Dawar [AtseriasBulatovDawar2007], Theorem 4, show that the
+solvability of linear systems over a non-trivial finite Abelian group is not definable in
+`C^ω_{∞ω}`. The class here is a special case of linear systems over `𝔽₂`, and neither source states
+the result for it. -/
 theorem adjMatrixSolvableGraphs_mem_P_not_infinitaryCountingDefinable :
     IsoClosed AdjMatrixSolvableGraphs ∧
       graphVocabulary.queryLanguage AdjMatrixSolvableGraphs ∈ P encStructure ∧
