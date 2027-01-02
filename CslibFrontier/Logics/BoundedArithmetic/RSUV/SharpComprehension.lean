@@ -19,21 +19,17 @@ This module completes the sharp model functor `M ↦ M^#` of the RSUV isomorphis
 
 * `toTwoSortedL2_sigmaIB_lind`, `toTwoSortedL2_sigmaIB_lmax`: derived `Σ_{i+1}ᴮ-LIND` and
   `Σ_{i+1}ᴮ-LMAX` schemes in `M^#` for any single-sorted model `M ⊨ S^{i+1}_2`.
-* Bit-level arithmetic on `M^#` (`s1_log_sub`, `pow2M_succ`, `pow2M_factor_of_lt`,
-  `bitM_mul_pow2_add_lt`, `bitM_mul_pow2_add_ge`, `bitM_pow2M`, `bitM_add_pow2`,
-  `len_add_pow2_le`).
+* `bitM_pow2M`: bit characterization of semantic powers of two `2^k` in `M^#`.
 * `toTwoSortedVi`: `Σ_{i+1}ᴮ-COMP` in `M^#` for `M ⊨ S^{i+1}_2` via `Σ_{i+1}ᴮ-LMAX` on strictly
   increasing witness enumerations, yielding `M^# : ViModel (i + 1)`.
-* `toTwoSortedTVi_sind`, `toTwoSortedTVi`: `Σ_{i+1}ᴮ-SIND` in `M^#` for `M ⊨ T^{i+1}_2` via
-  `Σ^b_{i+1}-IND`, yielding `M^# : TViModel (i + 1)`.
+* `toTwoSortedTVi`: `Σ_{i+1}ᴮ-SIND` in `M^#` for `M ⊨ T^{i+1}_2` via `Σ^b_{i+1}-IND`, yielding
+  `M^# : TViModel (i + 1)`.
 
 All `[CookNguyen2010]` locators follow the September 3, 2008 author draft numbering recorded in
 `manual/sources/bounded-arithmetic.md`.
 
 ## Main definitions
 
-* `Cslib.Logic.BoundedArithmetic.RSUV.IsSortedEnum`: strictly increasing `m × y` bit-matrix
-  enumeration witnessing cardinality `#X = m` for a bitset `X` below `y` in `M^#`.
 * `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedVi`: sharp model `M^# : ViModel (i + 1)` from
   any `M ⊨ S^{i+1}_2`.
 * `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedTVi`: sharp model `M^# : TViModel (i + 1)` from
@@ -43,12 +39,7 @@ All `[CookNguyen2010]` locators follow the September 3, 2008 author draft number
 
 * `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedL2_sigmaIB_lind`, `toTwoSortedL2_sigmaIB_lmax`:
   `Σ_{i+1}ᴮ` length induction and maximization in `M^#` for `M ⊨ S^{i+1}_2`.
-* `Cslib.Logic.BoundedArithmetic.RSUV.bitM_mul_pow2_add_lt`, `bitM_mul_pow2_add_ge`,
-  `bitM_pow2M`, `bitM_add_pow2`: bit decomposition and single-bit addition laws in `M^#`.
-* `Cslib.Logic.BoundedArithmetic.RSUV.isSortedEnum_lt_bound`, `isSortedEnum_insert`: strict
-  cardinality bound and insertion step for sorted bitset enumerations in `M^#`.
-* `Cslib.Logic.BoundedArithmetic.RSUV.toTwoSortedTVi_sind`: `Σ_{i+1}ᴮ-SIND` holds in `M^#` for
-  every `M ⊨ T^{i+1}_2`.
+* `Cslib.Logic.BoundedArithmetic.RSUV.bitM_pow2M`: `Bit(j, 2^k) ↔ j = k` in `M^#`.
 
 ## References
 
@@ -227,8 +218,7 @@ theorem toTwoSortedL2_sigmaIB_lmax {i : ℕ} [hMi : M ⊨ s2Theory (i + 1)] {Δ 
 
 /-! ### 2. `Log(M)` Subtraction and Bit-Decomposition Arithmetic -/
 
-/-- Exact subtraction in `Log(M)`: `a ≤ b → ∃ d ∈ Log(M), a + d = b`. -/
-theorem s1_log_sub {a b : Log M} (h : a.val ≤ₘ b.val) :
+private lemma s1_log_sub {a b : Log M} (h : a.val ≤ₘ b.val) :
     ∃ d : Log M, a.val +ₘ d.val = b.val := by
   have _ : M ⊨ basicTheory := s1_basic
   let φ : BoundedFormula2 [.num, .num] :=
@@ -267,8 +257,7 @@ theorem s1_log_sub {a b : Log M} (h : a.val ≤ₘ b.val) :
           exact basic_add_le_add ((basic_lt_iff_succ_le _ _).mp hdlt) (basic_le_refl o₀))) ) h
   exact ⟨d, hd⟩
 
-/-- `2^(x + 1) = 2 · 2^x` in every model of `S^1_2`. -/
-theorem pow2M_succ (x : Log M) :
+private lemma pow2M_succ (x : Log M) :
     pow2M ((toTwoSortedL2 M).add x (toTwoSortedL2 M).one) = t₀ *ₘ pow2M x := by
   have _ : M ⊨ basicTheory := s1_basic
   rw [pow2M_add x (toTwoSortedL2 M).one,
@@ -279,8 +268,7 @@ theorem pow2M_succ (x : Log M) :
     (basic_half_eq_iff (R := fun _ => PEmpty) o₀ z₀).mpr (Or.inr (by rw [basic_mul_zero]))
   rw [hh1, basic_smash_comm, basic_zero_smash, basic_mul_one, basic_mul_comm]
 
-/-- `a < b → ∃ d ∈ Log(M), 2^b = (2 · 2^d) · 2^a` in every model of `S^1_2`. -/
-theorem pow2M_factor_of_lt {a b : Log M} (hab : a.val <ₘ b.val) :
+private lemma pow2M_factor_of_lt {a b : Log M} (hab : a.val <ₘ b.val) :
     ∃ d : Log M, pow2M b = t₀ *ₘ pow2M d *ₘ pow2M a := by
   have _ : M ⊨ basicTheory := s1_basic
   let a1 : Log M := (toTwoSortedL2 M).add a (toTwoSortedL2 M).one
@@ -294,8 +282,7 @@ theorem pow2M_factor_of_lt {a b : Log M} (hab : a.val <ₘ b.val) :
   rw [hbe, pow2M_add a1 d, pow2M_succ a, ← basic_mul_assoc, basic_mul_comm (pow2M a) (pow2M d),
     basic_mul_assoc]
 
-/-- Low bits of `Q · 2^k + r` (positions `j < k`) depend only on `r`. -/
-theorem bitM_mul_pow2_add_lt {Q r : M} {k j : Log M} (hjk : j.val <ₘ k.val) :
+private lemma bitM_mul_pow2_add_lt {Q r : M} {k j : Log M} (hjk : j.val <ₘ k.val) :
     bitM (Q *ₘ pow2M k +ₘ r) j ↔ bitM r j := by
   have _ : M ⊨ basicTheory := s1_basic
   obtain ⟨d, hpowk⟩ := pow2M_factor_of_lt hjk
@@ -310,8 +297,7 @@ theorem bitM_mul_pow2_add_lt {Q r : M} {k j : Log M} (hjk : j.val <ₘ k.val) :
     fun h => (bitM_iff _ _).mpr ⟨_, rr, hrr, hdec,
       (basic_half_add_two_mul qr _).2.mpr ((bitM_iff_forall r j).mp h qr rr hrr hr')⟩⟩
 
-/-- High bits of `Q · 2^k + r` (`r < 2^k`, position `k + d`) equal bit `d` of `Q`. -/
-theorem bitM_mul_pow2_add_ge {Q r : M} {k : Log M} (hr : r <ₘ pow2M k) (d : Log M) :
+private lemma bitM_mul_pow2_add_ge {Q r : M} {k : Log M} (hr : r <ₘ pow2M k) (d : Log M) :
     bitM (Q *ₘ pow2M k +ₘ r) ((toTwoSortedL2 M).add k d) ↔ bitM Q d := by
   have _ : M ⊨ basicTheory := s1_basic
   obtain ⟨Q', _, s, hs, hQ⟩ := s1_divMod_pow2 Q d
@@ -367,7 +353,7 @@ private lemma bitM_add_pow2_gt {X : M} {p j : Log M} (hnp : ¬ bitM X p) (hpj : 
       basic_mul_comm (pow2M p) qR, basic_mul_comm (pow2M p), basic_mul_assoc Qj]
   have hqeq := (basic_divMod_unique hrp hrR (hXp.symm.trans hcomb)).1
   have hqReven : t₀ *ₘ halfₘ qR = qR := by
-    have h1 := (basic_half_add_two_mul qR (Qj *ₘ pow2M d)).2
+    have h1 := (basic_half_add_two_mul (R := fun _ => PEmpty) qR (Qj *ₘ pow2M d)).2
     have hswap : t₀ *ₘ (Qj *ₘ pow2M d) = Qj *ₘ (t₀ *ₘ pow2M d) := by
       rw [basic_mul_assoc, basic_mul_comm t₀ Qj, ← basic_mul_assoc]
     rw [basic_add_comm qR, hswap, ← hqeq] at h1
@@ -397,8 +383,7 @@ private lemma bitM_add_pow2_gt {X : M} {p j : Log M} (hnp : ¬ bitM X p) (hpj : 
     fun h => (bitM_iff _ _).mpr
       ⟨Qj, Rj +ₘ pow2M p, hR_lt, hX'j, (bitM_iff_forall X j).mp h Qj Rj hRj hXj⟩⟩
 
-/-- Setting an unset bit `p` of `X` by adding `2^p` toggles exactly bit `p`. -/
-theorem bitM_add_pow2 {X : M} {p : Log M} (hnp : ¬ bitM X p) (j : Log M) :
+private lemma bitM_add_pow2 {X : M} {p : Log M} (hnp : ¬ bitM X p) (j : Log M) :
     bitM (X +ₘ pow2M p) j ↔ bitM X j ∨ j = p := by
   have _ : M ⊨ basicTheory := s1_basic
   by_cases hjp : j = p
@@ -420,8 +405,7 @@ theorem bitM_add_pow2 {X : M} {p : Log M} (hnp : ¬ bitM X p) (j : Log M) :
     · rw [basic_add_comm, ← basic_one_mul (R := fun _ => PEmpty) (pow2M p)]
       exact bitM_mul_pow2_add_lt ⟨hjp', fun e => hjp (Subtype.ext e)⟩
 
-/-- Setting an unset bit `p < y` preserves `|X| ≤ y`. -/
-theorem len_add_pow2_le {X : M} {p y : Log M} (hX : lenₘ X ≤ₘ y.val) (hp : p.val <ₘ y.val)
+private lemma len_add_pow2_le {X : M} {p y : Log M} (hX : lenₘ X ≤ₘ y.val) (hp : p.val <ₘ y.val)
     (hnp : ¬ bitM X p) : lenₘ (X +ₘ pow2M p) ≤ₘ y.val :=
   len_le_of_bitM_bound fun j hj => by
     have _ : M ⊨ basicTheory := s1_basic
@@ -431,8 +415,7 @@ theorem len_add_pow2_le {X : M} {p y : Log M} (hX : lenₘ X ≤ₘ y.val) (hp :
 
 /-! ### 3. Sorted Bitset Enumerations and `Σ_{i+1}ᴮ-COMP` (`M^# ⊨ V^{i+1}`) -/
 
-/-- Trichotomy on `Log(M)`: every `a` is either `< p`, `= p`, or `a₀ + 1` with `p ≤ a₀`. -/
-theorem log_split_at (a p : Log M) :
+private lemma log_split_at (a p : Log M) :
     a.val <ₘ p.val ∨ a = p ∨
       ∃ a₀ : Log M, p.val ≤ₘ a₀.val ∧ a = (toTwoSortedL2 M).add a₀ (toTwoSortedL2 M).one := by
   have _ : M ⊨ basicTheory := s1_basic
@@ -459,10 +442,7 @@ private lemma mul_add_lt_mul_of_lt {a b z y : M} [M ⊨ basicTheory]
   exact basic_lt_of_lt_of_le h1 (basic_mul_le_mul (R := fun _ => PEmpty)
     ((basic_lt_iff_succ_le a b).mp hab) (basic_le_refl y))
 
-/-- Bit-matrix row insertion: given `F = q · 2^(p·y) + r` (`r < 2^(p·y)`, `w₀ < y`),
-`F' = (q · 2^y + 2^{w₀}) · 2^(p·y) + r` inserts row `{w₀}` at index `p` and shifts rows `≥ p`
-up by one. -/
-theorem bitM_insertRow {F q r : M} {y p w₀ : Log M} (hw₀y : w₀.val <ₘ y.val)
+private lemma bitM_insertRow {F q r : M} {y p w₀ : Log M} (hw₀y : w₀.val <ₘ y.val)
     (hr : r <ₘ pow2M ((toTwoSortedL2 M).mul p y))
     (hF : F = q *ₘ pow2M ((toTwoSortedL2 M).mul p y) +ₘ r) :
     let c := (toTwoSortedL2 M).mul p y
@@ -507,9 +487,7 @@ theorem bitM_insertRow {F q r : M} {y p w₀ : Log M} (hw₀y : w₀.val <ₘ y.
           ← basic_add_assoc (p.val *ₘ y.val)])
       rw [hL, hR, hge_shift]⟩
 
-/-- Length bound for bit-matrix row insertion: if `|F| ≤ m · y` and `p ≤ m`, then the row-inserted
-matrix `F'` has length `|F'| ≤ (m + 1) · y`. -/
-theorem len_insertRow_le {F q r : M} {y m p w₀ : Log M} (hFlen : lenₘ F ≤ₘ m.val *ₘ y.val)
+private lemma len_insertRow_le {F q r : M} {y m p w₀ : Log M} (hFlen : lenₘ F ≤ₘ m.val *ₘ y.val)
     (hpm : p.val ≤ₘ m.val) (hw₀y : w₀.val <ₘ y.val)
     (hr : r <ₘ pow2M ((toTwoSortedL2 M).mul p y))
     (hF : F = q *ₘ pow2M ((toTwoSortedL2 M).mul p y) +ₘ r) :
@@ -550,9 +528,7 @@ theorem len_insertRow_le {F q r : M} {y m p w₀ : Log M} (hFlen : lenₘ F ≤�
           basic_add_comm c.val y.val, ← basic_add_assoc]
         exact basic_add_lt_add_left hlt
 
-/-- `F` is a strictly increasing `m × y` bit-matrix enumeration of the bitset `X` below `y` in `M^#`
-(witnessing cardinality `#X = m`). -/
-@[expose] def IsSortedEnum (y m : Log M) (X F : M) : Prop :=
+private def IsSortedEnum (y m : Log M) (X F : M) : Prop :=
   lenₘ X ≤ₘ y.val ∧ lenₘ F ≤ₘ m.val *ₘ y.val ∧
   (∀ z : Log M, z.val <ₘ y.val →
     (bitM X z ↔ ∃ r : Log M, r.val <ₘ m.val ∧
@@ -565,8 +541,7 @@ theorem len_insertRow_le {F q r : M} {y m p w₀ : Log M} (hFlen : lenₘ F ≤�
       bitM F ((toTwoSortedL2 M).add ((toTwoSortedL2 M).mul r' y) z₂) →
       (r.val <ₘ r'.val → z₁.val <ₘ z₂.val) ∧ (r = r' → z₁ = z₂))
 
-/-- The empty string `0` has a `0`-element sorted enumeration `0`. -/
-theorem isSortedEnum_zero (y : Log M) : IsSortedEnum y (toTwoSortedL2 M).zero z₀ z₀ := by
+private lemma isSortedEnum_zero (y : Log M) : IsSortedEnum y (toTwoSortedL2 M).zero z₀ z₀ := by
   have _ : M ⊨ basicTheory := s1_basic
   refine ⟨?_, ?_,
     fun z _ => iff_of_false (bitM_zero z) fun ⟨r, hr, _⟩ =>
@@ -578,9 +553,7 @@ theorem isSortedEnum_zero (y : Log M) : IsSortedEnum y (toTwoSortedL2 M).zero z�
   · rw [basic_len_zero]
     exact basic_zero_le _
 
-/-- Strict cardinality bound: if `X` omits some `w₀ < y`, then its enumeration size satisfies
-`m < y`. -/
-theorem isSortedEnum_lt_bound {y m w₀ : Log M} {X F : M}
+private lemma isSortedEnum_lt_bound {y m w₀ : Log M} {X F : M}
     (hw₀y : w₀.val <ₘ y.val) (hseq : IsSortedEnum y m X F) (hnXw₀ : ¬ bitM X w₀) :
     m.val <ₘ y.val := by
   have _ : M ⊨ basicTheory := s1_basic
@@ -640,9 +613,7 @@ theorem isSortedEnum_lt_bound {y m w₀ : Log M} {X F : M}
     ((hge p hpm z hzy hFz).2 ⟨hzp.symm ▸ basic_le_of_lt_succ (hsp.symm ▸ hw₀y),
       fun e => hne (Subtype.ext e.symm)⟩))
 
-/-- Insertion position in a sorted enumeration: finds `p ≤ m` partitioning values `< w₀` and
-`> w₀`. -/
-theorem isSortedEnum_find_pos {y m w₀ : Log M} {X F : M} (hw₀y : w₀.val <ₘ y.val)
+private lemma isSortedEnum_find_pos {y m w₀ : Log M} {X F : M} (hw₀y : w₀.val <ₘ y.val)
     (hseq : IsSortedEnum y m X F) (hnXw₀ : ¬ bitM X w₀) :
     ∃ p : Log M, p.val ≤ₘ m.val ∧
       (∀ r : Log M, r.val <ₘ p.val → ∀ z : Log M, z.val <ₘ y.val →
@@ -746,9 +717,7 @@ private lemma isSortedEnum_insert_mono {y m p w₀ u v zu zv : Log M} {X F F' : 
       ((hFgt u₀ zu hpu₀).mp hFu) ((hFgt v₀ zv hpv₀).mp hFv)).1
       (succ_lt_succ_iff.mp (by simpa only [basic_add_one] using huv))
 
-/-- Inserting a fresh element `w₀ < y` into a sorted enumeration of `X` produces a sorted
-enumeration of `X + 2^{w₀}` of size `m + 1`. -/
-theorem isSortedEnum_insert {y m w₀ : Log M} {X F : M} (hw₀y : w₀.val <ₘ y.val)
+private lemma isSortedEnum_insert {y m w₀ : Log M} {X F : M} (hw₀y : w₀.val <ₘ y.val)
     (hseq : IsSortedEnum y m X F) (hnXw₀ : ¬ bitM X w₀) :
     ∃ F' : M, IsSortedEnum y ((toTwoSortedL2 M).add m (toTwoSortedL2 M).one)
       (X +ₘ pow2M w₀) F' := by
@@ -903,14 +872,14 @@ private theorem toTwoSortedVi_comp {i : ℕ} {M : Type u} [ls2Lang.Structure M]
 ([CookNguyen2010], §8H Theorem 8.112). -/
 @[expose] noncomputable def toTwoSortedVi (i : ℕ) (M : Type u) [ls2Lang.Structure M]
     [hMi : M ⊨ s2Theory (i + 1)] : ViModel.{u} (i + 1) :=
-  haveI : M ⊨ s2Theory 1 := s2Theory_mono (Nat.succ_le_succ (Nat.zero_le i))
+  haveI : M ⊨ s2Theory 1 :=
+    s2RelTheory_mono (R := fun _ => PEmpty) (Nat.succ_le_succ (Nat.zero_le i))
   { toTwoBasicModel := toTwoSortedTwoBasic M
     comp := fun {_} φ hφ ρ y => by exact toTwoSortedVi_comp (i := i) (M := M) φ hφ ρ y }
 
 /-! ### 4. `Σ_{i+1}ᴮ-SIND` in `M^#` (`M^# ⊨ TV^{i+1}`) -/
 
-/-- `Σ_{i+1}ᴮ-SIND` holds in `M^#` for every model `M ⊨ T^{i+1}_2`. -/
-theorem toTwoSortedTVi_sind {i : ℕ} {M : Type u} [ls2Lang.Structure M]
+private theorem toTwoSortedTVi_sind {i : ℕ} {M : Type u} [ls2Lang.Structure M]
     [hTi : M ⊨ t2Theory (i + 1)] [M ⊨ s2Theory 1] {Δ : List Sort2}
     (φ : BoundedFormula2 (.str :: Δ)) (hφ : φ.IsSigmaB (i + 1)) (ρ : Env (Log M) M Δ) (Y : M)
     (h0 : ∀ E : M, (toTwoSortedL2 M).len E = (toTwoSortedL2 M).zero →
@@ -965,11 +934,12 @@ theorem toTwoSortedTVi_sind {i : ℕ} {M : Type u} [ls2Lang.Structure M]
 @[expose] noncomputable def toTwoSortedTVi (i : ℕ) (M : Type u) [ls2Lang.Structure M]
     [hTi : M ⊨ t2Theory (i + 1)] : TViModel.{u} (i + 1) :=
   haveI : M ⊨ s2Theory (i + 1) := t2Rel_models_s2Rel (R := fun _ => PEmpty)
-  haveI : M ⊨ s2Theory 1 := s2Theory_mono (Nat.succ_le_succ (Nat.zero_le i))
+  haveI : M ⊨ s2Theory 1 :=
+    s2RelTheory_mono (R := fun _ => PEmpty) (Nat.succ_le_succ (Nat.zero_le i))
   { toViModel :=
       { toTwoBasicModel := toTwoSortedTwoBasic M
         comp := (toTwoSortedVi i M).toV0Model.comp }
-    sind := fun φ hφ ρ Y h0 hstep => toTwoSortedTVi_sind φ hφ ρ Y h0 hstep }
+    sind := fun φ hφ ρ Y h0 hstep => by exact toTwoSortedTVi_sind φ hφ ρ Y h0 hstep }
 
 end
 

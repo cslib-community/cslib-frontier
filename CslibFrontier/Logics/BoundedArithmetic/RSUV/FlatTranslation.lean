@@ -151,8 +151,7 @@ structure FlatCtx (Γ : List Sort2) (α : Type) (n : ℕ) where
   | .mul a b => ls2Smash (flatNumWitness ctx a) (flatNumWitness ctx b)
   | .len X => ctx.strTerm X
 
-/-- `Σ^b_1` `L_{S_2}` encoding of `Bit(y, X) = 1` given a length witness `w` for `y ≤ |w|`. -/
-@[expose] def bitSigma1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
+private def bitFormula (pol : Bool) {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
     ls2Lang.BoundedFormula α n :=
   let lift3 (t : ls2Lang.Term (α ⊕ Fin n)) :=
     t.relabel (Sum.map id (fun i => i.castSucc.castSucc.castSucc))
@@ -164,26 +163,20 @@ structure FlatCtx (Γ : List Sort2) (α : Type) (n : ℕ) where
   let cond := (ls2Len vU3).bdEqual (lift3 y) ⊓ (ls2LeBD vR3 pU3 ⊓ ∼(vR3.bdEqual pU3)) ⊓
     (lift3 X).bdEqual (ls2Add (ls2Mul vQ3 pU3) vR3)
   let oddQ := vQ3.bdEqual (ls2Succ (ls2Mul (ls2Succ (ls2Succ ls2Zero)) (ls2Half vQ3)))
-  ls2BEx (ls2Smash (ls2Succ ls2Zero) w)
-    (ls2BEx (X.relabel (Sum.map id Fin.castSucc))
-      (ls2BEx (ls2Smash (ls2Succ ls2Zero) vU2) (cond ⊓ oddQ)))
+  let q {m} := if pol then ls2BEx (R := fun _ => PEmpty) (α := α) (n := m) else ls2BAll
+  q (ls2Smash (ls2Succ ls2Zero) w)
+    (q (X.relabel (Sum.map id Fin.castSucc))
+      (q (ls2Smash (ls2Succ ls2Zero) vU2) (if pol then cond ⊓ oddQ else cond ⟹ oddQ)))
+
+/-- `Σ^b_1` `L_{S_2}` encoding of `Bit(y, X) = 1` given a length witness `w` for `y ≤ |w|`. -/
+def bitSigma1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
+    ls2Lang.BoundedFormula α n :=
+  bitFormula true X y w
 
 /-- `Π^b_1` `L_{S_2}` encoding of `Bit(y, X) = 1` given a length witness `w` for `y ≤ |w|`. -/
-@[expose] def bitPi1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
+def bitPi1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n)) :
     ls2Lang.BoundedFormula α n :=
-  let lift3 (t : ls2Lang.Term (α ⊕ Fin n)) :=
-    t.relabel (Sum.map id (fun i => i.castSucc.castSucc.castSucc))
-  let vU2 : ls2Lang.Term (α ⊕ Fin (n + 2)) := Term.var (Sum.inr (Fin.last n).castSucc)
-  let vU3 : ls2Lang.Term (α ⊕ Fin (n + 3)) := Term.var (Sum.inr (Fin.last n).castSucc.castSucc)
-  let vQ3 : ls2Lang.Term (α ⊕ Fin (n + 3)) := Term.var (Sum.inr (Fin.last (n + 1)).castSucc)
-  let vR3 : ls2Lang.Term (α ⊕ Fin (n + 3)) := Term.var (Sum.inr (Fin.last (n + 2)))
-  let pU3 := ls2Smash (ls2Succ ls2Zero) vU3
-  let cond := (ls2Len vU3).bdEqual (lift3 y) ⊓ (ls2LeBD vR3 pU3 ⊓ ∼(vR3.bdEqual pU3)) ⊓
-    (lift3 X).bdEqual (ls2Add (ls2Mul vQ3 pU3) vR3)
-  let oddQ := vQ3.bdEqual (ls2Succ (ls2Mul (ls2Succ (ls2Succ ls2Zero)) (ls2Half vQ3)))
-  ls2BAll (ls2Smash (ls2Succ ls2Zero) w)
-    (ls2BAll (X.relabel (Sum.map id Fin.castSucc))
-      (ls2BAll (ls2Smash (ls2Succ ls2Zero) vU2) (cond ⟹ oddQ)))
+  bitFormula false X y w
 
 /-- Polarity-aware syntactic flat translation `φ ↦ φ^b` from `BoundedFormula2` into `L_{S_2}`
 ([CookNguyen2010], §8H.3). -/
@@ -419,7 +412,7 @@ theorem realize_bitSigma1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fi
     (hyw : yLog.val ≤ₘ lenₘ (w.realize (Sum.elim v xs))) :
     (bitSigma1 X y w).Realize v xs ↔ bitM (X.realize (Sum.elim v xs)) yLog := by
   have _ : M ⊨ basicTheory := s1_basic
-  fo_simp [bitSigma1, ltRel, Fin.snoc_last, Fin.snoc_castSucc, realize_relabel_castSucc,
+  fo_simp [bitSigma1, bitFormula, ltRel, Fin.snoc_last, Fin.snoc_castSucc, realize_relabel_castSucc,
     realize_relabel_castSucc3, hy]
   constructor
   · rintro ⟨u, _, q, _, r, _, ⟨⟨hu, hr⟩, hX⟩, hodd⟩
@@ -438,7 +431,7 @@ theorem realize_bitPi1 {α : Type} {n : ℕ} (X y w : ls2Lang.Term (α ⊕ Fin n
     (hyw : yLog.val ≤ₘ lenₘ (w.realize (Sum.elim v xs))) :
     (bitPi1 X y w).Realize v xs ↔ bitM (X.realize (Sum.elim v xs)) yLog := by
   have _ : M ⊨ basicTheory := s1_basic
-  fo_simp [bitPi1, ltRel, Fin.snoc_last, Fin.snoc_castSucc, realize_relabel_castSucc,
+  fo_simp [bitPi1, bitFormula, ltRel, Fin.snoc_last, Fin.snoc_castSucc, realize_relabel_castSucc,
     realize_relabel_castSucc3, hy]
   constructor
   · intro hall
