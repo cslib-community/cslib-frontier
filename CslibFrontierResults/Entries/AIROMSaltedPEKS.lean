@@ -100,8 +100,9 @@ register_result "airom-salted-peks-bounds" where
   ]
   review := .recorded
   scope := "Intermediate (S, T)-AI-ROM reduction steps (for every 1 <= P and 0 < slack), \
-    junk-free S = 0 pure-ROM corollaries, and sharp Filter.Eventually Negligible lifts at the \
-    single balanced presampling budget saltedPEKSBalancedBudget. Honest scope disclosure \
+    junk-free S = 0 pure-ROM corollaries, and asymptotic Filter.Eventually Negligible lifts \
+    along polynomial-factor bit-fixing budgets P_d(n) = (n + 1)^(d + 1) * (S n + n + 1) * \
+    ((q n + 2) * (T n + 1)) via negligible_of_airom_poly. Honest scope disclosure \
     (tracking issue #25914): these are intermediate reduction steps rather than standalone \
     computational security theorems, since hBdh directly bounds the proof-built target game \
     saltedPEKSBDHGame for computationally unbounded AIROMAdversary without an adversary \

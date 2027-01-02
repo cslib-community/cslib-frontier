@@ -14,9 +14,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.H2Slice
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.HitReduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.ZeroQuery
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete `(P, T)`-`BF-ROM` Reductions for Salted BDOP04 PEKS
@@ -106,85 +104,6 @@ private theorem saltedPEKSBDHGame_eq_bind_bdhAt {P q T : ℕ} (hT : 0 < T)
   exact Probability.PMF.uniformOfFintype_bind_bind_equiv (Equiv.refl (Salt × Fˣ × Fˣ))
     fun (a, sk, r) => bdhAt O pair g forbid q T hT B a sk r
 
-omit [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [AddCommGroup Gₜ] [Module F Gₜ]
-  [Fintype Gₜ] [DecidableEq Gₜ] [Fintype W] [DecidableEq W] [Fintype Tag] [Nonempty Tag] in
-private theorem fixed_salts_mass_le' {P : ℕ}
-    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P) :
-    let bad := O.fixed.image Prod.fst
-    (((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
-        PMF.pure (decide (a ∈ bad))) true).toReal ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
-  intro bad
-  let k : Salt → PMF Bool := fun a => PMF.pure (decide (a ∈ bad))
-  have hm : (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind (fun (a, _, _) => k a) =
-      (PMF.uniformOfFintype Salt).bind k := by
-    rw [show (fun t : Salt × Fˣ × Fˣ => k (match t with | (a, _, _) => a)) = k ∘ Prod.fst from rfl,
-      ← PMF.bind_map (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)) Prod.fst k,
-      Probability.PMF.uniformOfFintype_prod_map_fst]
-  rw [show ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
-      PMF.pure (decide (a ∈ bad))) true = ((PMF.uniformOfFintype Salt).bind k) true from
-      congrArg (· true) hm,
-    Probability.PMF.bind_apply_toReal]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  have hsum : ∑ a : Salt, (k a true).toReal = (bad.card : ℝ) := by
-    have hpt (a : Salt) : (k a true).toReal = if a ∈ bad then 1 else 0 := by
-      by_cases ha : a ∈ bad <;> simp [k, ha]
-    simp_rw [hpt, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
-  rw [hsum, ← div_eq_inv_mul]
-  exact div_le_div_of_nonneg_right (by exact_mod_cast Finset.card_image_le.trans O.card_le)
-    (by positivity)
-
-omit [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
-private theorem sample3_bfrom_eq {P : ℕ}
-    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
-    (loop : Salt → Fˣ → Fˣ →
-      ProbOracleComp (fun _ : SaltedPEKSDomain Salt W Gₜ => SaltedPEKSOut G₁ Tag) Bool) :
-    evalAgainstOracle O.toPMF (do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let sk ← ProbOracleComp.sample ($ᵗ Fˣ)
-      let r ← ProbOracleComp.sample ($ᵗ Fˣ)
-      loop a sk r) =
-    (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
-      O.toPMF.bind fun H => ProbComp.eval ((loop a sk r).run fun d => pure (H d)) := by
-  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  have hprod (H : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag) :
-      ((PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
-        (PMF.uniformOfFintype Fˣ).bind fun r =>
-          ProbComp.eval ((loop a sk r).run fun d => pure (H d))) =
-      (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
-        ProbComp.eval ((loop a sk r).run fun d => pure (H d)) := by
-    refine (congrArg _ (funext fun a => Probability.PMF.uniformOfFintype_bind_bind_equiv
-      (Equiv.refl (Fˣ × Fˣ))
-      fun (sk, r) => ProbComp.eval ((loop a sk r).run fun d => pure (H d)))).trans ?_
-    exact Probability.PMF.uniformOfFintype_bind_bind_equiv
-      (Equiv.refl (Salt × Fˣ × Fˣ))
-      fun (a, sk, r) => ProbComp.eval ((loop a sk r).run fun d => pure (H d))
-  exact (congrArg (O.toPMF.bind ·) (funext hprod)).trans (PMF.bind_comm ..)
-
-private theorem bfrom_mix_le_scaled {α : Type} (μ : PMF α) (g₁ g₂ b d : α → Game) (M : ℕ)
-    (hpt : ∀ x, (Game.advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤ b x true + (M : ℝ≥0∞) * d x true) :
-    (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ) ≤
-      ((μ.bind b) true).toReal + (M : ℝ) * ((μ.bind d) true).toReal := by
-  have hmix : (Game.advantage (μ.bind g₁) (μ.bind g₂) : ℝ≥0∞) ≤
-      (μ.bind b) true + (M : ℝ≥0∞) * (μ.bind d) true := by
-    refine (Game.coe_advantage_bind_le_tsum μ g₁ g₂).trans ?_
-    have hstep (x : α) : μ x * (Game.advantage (g₁ x) (g₂ x) : ℝ≥0∞) ≤
-        μ x * b x true + (M : ℝ≥0∞) * (μ x * d x true) := by
-      have h1 := mul_le_mul_of_nonneg_left (hpt x) (zero_le : (0 : ℝ≥0∞) ≤ μ x)
-      rw [mul_add, mul_left_comm (μ x)] at h1
-      exact h1
-    calc ∑' x, μ x * (Game.advantage (g₁ x) (g₂ x) : ℝ≥0∞)
-        ≤ ∑' x, (μ x * b x true + (M : ℝ≥0∞) * (μ x * d x true)) := tsum_le_tsum hstep
-      _ = _ := by
-          rw [Summable.tsum_add CompleteLattice.summable CompleteLattice.summable,
-            ENNReal.tsum_mul_left, PMF.bind_apply, PMF.bind_apply]
-  have hr := ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) (PMF.apply_ne_top _ _)⟩) hmix
-  rwa [ENNReal.coe_toReal,
-    ENNReal.toReal_add (PMF.apply_ne_top _ _)
-      (ENNReal.mul_ne_top (ENNReal.natCast_ne_top M) (PMF.apply_ne_top _ _)),
-    ENNReal.toReal_mul, ENNReal.toReal_natCast] at hr
-
 /-- **Unconditional Zero-RO-Query (`T = 0`) `BF-ROM` `IND$-CKA` Bound.** Requires no bijectivity
 assumption on `k |-> k * g`. -/
 public theorem bfrom_saltedPEKSRealIdeal_zero_queries_le {P q : ℕ}
@@ -236,7 +155,7 @@ public theorem bfrom_saltedPEKSRealSel_le {P q T : ℕ}
   · let bad := O.fixed.image Prod.fst
     let μ := PMF.uniformOfFintype (Salt × Fˣ × Fˣ)
     let M := ((q + 2) * T + 1) * ((q + 2) * T)
-    have hbd := bfrom_mix_le_scaled μ
+    have hbd := Game.advantage_bind_le_add_mul μ
       (fun (a, sk, r) => peksRealAt O pair g forbid sel q B a (sk : F) (r : F))
       (fun (a, sk, r) => peksIdealAt O g forbid q B a (sk : F) (r : F))
       (fun (a, _, _) => PMF.pure (decide (a ∈ bad)))
@@ -254,16 +173,9 @@ public theorem bfrom_saltedPEKSRealSel_le {P q T : ℕ}
           rw [ENNReal.coe_toReal, ENNReal.toReal_mul, ENNReal.toReal_natCast,
             ← Game.coe_succProbability]
           exact h1.trans h2
-    have hR : bfromGame O (saltedPEKSRealSelExp pair g forbid sel q) B =
-        μ.bind fun (a, sk, r) => peksRealAt O pair g forbid sel q B a (sk : F) (r : F) := by
-      rw [bfromGame, saltedPEKSRealSelExp, sample3_bfrom_eq]
-      rfl
-    have hI : bfromGame O (saltedPEKSIdealForbidExp (F := F) (Gₜ := Gₜ) g forbid q) B =
-        μ.bind fun (a, sk, r) => peksIdealAt O g forbid q B a (sk : F) (r : F) := by
-      rw [bfromGame, saltedPEKSIdealForbidExp, sample3_bfrom_eq]
-      rfl
-    rw [hR, hI, saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
-    exact hbd.trans (add_le_add (fixed_salts_mass_le' O) le_rfl)
+    rw [bfrom_realSelExp_eq_bind, bfrom_idealForbidExp_eq_bind,
+      saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
+    exact hbd.trans (add_le_add (fixed_salts_mass_le O) le_rfl)
 
 /-- **Concrete `(P, T)`-`BF-ROM` BDOP04 PEKS `IND$-CKA` Reduction.** -/
 public theorem bfrom_saltedPEKSRealIdeal_le {P q T : ℕ}
@@ -299,7 +211,7 @@ public theorem bfrom_saltedPEKSLR_le {P q T : ℕ}
   · let bad := O.fixed.image Prod.fst
     let μ := PMF.uniformOfFintype (Salt × Fˣ × Fˣ)
     let M := 2 * (((q + 2) * T + 1) * ((q + 2) * T))
-    have hbd := bfrom_mix_le_scaled μ
+    have hbd := Game.advantage_bind_le_add_mul μ
       (fun (a, sk, r) => peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
       (fun (a, sk, r) => peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
       (fun (a, _, _) => PMF.pure (decide (a ∈ bad)))
@@ -308,18 +220,8 @@ public theorem bfrom_saltedPEKSLR_le {P q T : ℕ}
         · simpa only [ht, decide_true, PMF.pure_apply_self] using
             (ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans le_self_add
         · simp only [ht, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-          have htri : (Game.advantage (peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
-                (peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F)) : ℝ) ≤
-              (Game.advantage (peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
-                (peksIdealAt O g forbid q B a (sk : F) (r : F)) : ℝ) +
-              (Game.advantage (peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
-                (peksIdealAt O g forbid q B a (sk : F) (r : F)) : ℝ) := by
-            have h := Game.advantage_triangle
-              (peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F))
-              (peksIdealAt O g forbid q B a (sk : F) (r : F))
-              (peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F))
-            rw [Game.advantage_comm (peksIdealAt O g forbid q B a (sk : F) (r : F))] at h
-            exact_mod_cast h
+          have htri := advantage_lr_realAt_le (q := q) O pair g forbid Prod.fst Prod.snd B a
+            (sk : F) (r : F)
           have hL := (bfrom_saltedPEKS_unfixed_salt_le_hit (q := q) O pair g forbid Prod.fst B a
             (sk : F) (r : F) ht).trans
             (prob_peksHit_clean_salt_le_bdh hT O pair hg forbid Prod.fst (fun _ => by simp [forbid])
@@ -335,16 +237,12 @@ public theorem bfrom_saltedPEKSLR_le {P q T : ℕ}
           dsimp only [M]
           push_cast at htri hL hR ⊢
           linarith
-    have hL_eq : bfromGame O (saltedPEKSLRExp pair g false q) B =
-        μ.bind fun (a, sk, r) => peksRealAt O pair g forbid Prod.fst q B a (sk : F) (r : F) := by
-      rw [bfromGame, saltedPEKSLRExp, saltedPEKSRealSelExp, sample3_bfrom_eq]
-      rfl
-    have hR_eq : bfromGame O (saltedPEKSLRExp pair g true q) B =
-        μ.bind fun (a, sk, r) => peksRealAt O pair g forbid Prod.snd q B a (sk : F) (r : F) := by
-      rw [bfromGame, saltedPEKSLRExp, saltedPEKSRealSelExp, sample3_bfrom_eq]
-      rfl
-    rw [hL_eq, hR_eq, saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
-    have hmass := fixed_salts_mass_le' (F := F) O
+    rw [show bfromGame O (saltedPEKSLRExp pair g false q) B = _ from
+          bfrom_realSelExp_eq_bind O pair g forbid Prod.fst B,
+      show bfromGame O (saltedPEKSLRExp pair g true q) B = _ from
+          bfrom_realSelExp_eq_bind O pair g forbid Prod.snd B,
+      saltedPEKSBDHGame_eq_bind_bdhAt hT, Game.coe_succProbability]
+    have hmass := fixed_salts_mass_le (F := F) O
     dsimp only [M, μ] at hbd ⊢
     push_cast at hbd ⊢
     linarith

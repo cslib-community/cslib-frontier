@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.Reduction
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.Negligible
 import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
@@ -32,11 +32,12 @@ Lifts the concrete `(P, T)`-`BF-ROM` BDOP04 PEKS reductions of
   `1 <= P` and `0 < slack`.
 * Junk-free `S = 0` pure-ROM corollaries (`airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le`,
   `airom_saltedPEKSLR_zero_advice_le_of_bdh_le`) with zero presampling or slack overhead.
-* Single balanced presampling budget `saltedPEKSBalancedBudget` and sharp `Filter.Eventually`
-  `Negligible` lifts (`negligible_airom_saltedPEKSRealIdeal_of_bdh_le`,
-  `negligible_airom_saltedPEKSLR_of_bdh_le`) requiring only `PolynomiallyBounded q`,
-  `PolynomiallyBounded T`, `Negligible (fun n => (S n + 1) / |Salt n|)`, and a negligible BDH
-  bound at the single balanced budget `saltedPEKSBalancedBudget`.
+* Asymptotic `Filter.Eventually` `Negligible` lifts via `AIROM.negligible_of_airom_poly`
+  (`negligible_airom_saltedPEKSRealIdeal_of_bdh_le`, `negligible_airom_saltedPEKSLR_of_bdh_le`)
+  along the polynomial-factor budget family
+  `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`, requiring
+  `PolynomiallyBounded q`, `PolynomiallyBounded T`, `Negligible (fun n => S n / |Salt n|)`, and
+  negligible BDH bounds along `P_d`.
 * Closed `T = 1` concrete, pure-ROM, asymptotic `Negligible`, and positive-success game witnesses
   covering `saltedPEKSBDHGame` and `saltedPEKSHitGame`.
 
@@ -227,110 +228,25 @@ public theorem airom_saltedPEKSLR_zero_advice_le_of_bdh_le {q T : ℕ}
 
 end ConcreteAIROM
 
-/-! ### Balanced Presampling Budget and Asymptotic `Negligible` Lifts -/
-
-/-- Single balanced presampling budget
-`P* = max 1 (ceil (sqrt ((S + n + 1) * ((q + 2) * (T + 1)) * saltCard)))` balancing `P / saltCard`
-against `2 * (1 - exp(-log 2 * (S + n + 1) * ((q + 2) * (T + 1)) / P))`. -/
-@[expose] public noncomputable def saltedPEKSBalancedBudget (S q T saltCard n : ℕ) : ℕ :=
-  max 1 (Nat.ceil (Real.sqrt (((S + (n + 1)) * ((q + 2) * (T + 1)) * saltCard : ℕ) : ℝ)))
-
-private theorem balanced_exp_bound_le {S q T saltCard n : ℕ} {adv rest : ℝ} (hsalt : 0 < saltCard)
-    (hbd : let P := saltedPEKSBalancedBudget S q T saltCard n
-      adv ≤ ((P : ℝ) / saltCard + rest) +
-        2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + (n + 1 : ℕ)) *
-          ((q + 2) * (T + 1) : ℕ) / P))) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    adv ≤ 3 * Real.sqrt ((((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ) *
-        (((S + 1 : ℕ) : ℝ) / saltCard)) +
-      ((S + 1 : ℕ) : ℝ) / saltCard + rest + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  set P := saltedPEKSBalancedBudget S q T saltCard n
-  set num : ℝ := ((S + (n + 1) : ℕ) : ℝ) * ((q + 2) * (T + 1) : ℕ)
-  have hs : (0 : ℝ) < saltCard := Nat.cast_pos.mpr hsalt
-  have hn : 0 < num := by positivity
-  have hcast : (((S + (n + 1)) * ((q + 2) * (T + 1)) * saltCard : ℕ) : ℝ) = num * saltCard := by
-    simp only [num, Nat.cast_mul]
-  have hP_ge : Real.sqrt (num * saltCard) ≤ P := (Nat.le_ceil _).trans <| by
-    rw [← hcast]
-    exact_mod_cast le_max_right 1 _
-  have hP_le : (P : ℝ) ≤ Real.sqrt (num * saltCard) + 1 := by
-    change ((max 1 (Nat.ceil (Real.sqrt (((S + (n + 1)) * ((q + 2) * (T + 1)) *
-      saltCard : ℕ) : ℝ))) : ℕ) : ℝ) ≤ _
-    rw [Nat.cast_max, Nat.cast_one, hcast]
-    exact max_le (by linarith [Real.sqrt_nonneg (num * saltCard)])
-      (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le
-  have ht1 : (P : ℝ) / saltCard ≤ Real.sqrt (num / saltCard) + 1 / saltCard :=
-    (div_le_div_of_nonneg_right hP_le hs.le).trans_eq <| by
-      rw [add_div, Real.sqrt_div hn.le, Real.sqrt_mul hn.le]
-      field_simp [(Real.sqrt_pos.mpr hs).ne', hs.ne']
-      rw [mul_add, mul_left_comm, Real.mul_self_sqrt hs.le, mul_one]
-  have hdiv : num / P ≤ Real.sqrt (num / saltCard) :=
-    (div_le_div_of_nonneg_left hn.le (Real.sqrt_pos.mpr (mul_pos hn hs)) hP_ge).trans_eq <| by
-      rw [Real.sqrt_mul hn.le, Real.sqrt_div hn.le]
-      field_simp [(Real.sqrt_pos.mpr hn).ne', (Real.sqrt_pos.mpr hs).ne']
-      rw [Real.sq_sqrt hn.le]
-  have hnum_le : num / saltCard ≤
-      (((n + 1) * ((q + 2) * (T + 1)) : ℕ) : ℝ) * (((S + 1 : ℕ) : ℝ) / saltCard) := by
-    rw [mul_div_assoc']
-    refine div_le_div_of_nonneg_right ?_ hs.le
-    have hmul := Nat.mul_le_mul_right ((q + 2) * (T + 1))
-      (by nlinarith : S + (n + 1) ≤ (n + 1) * (S + 1))
-    dsimp only [num]
-    rw [← Nat.cast_mul, ← Nat.cast_mul]
-    exact_mod_cast (hmul.trans_eq (by ring : _ = (n + 1) * ((q + 2) * (T + 1)) * (S + 1)))
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have hlog2 : 1 + 2 * Real.log 2 ≤ 3 := by
-    linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-  have h1s : 1 / (saltCard : ℝ) ≤ ((S + 1 : ℕ) : ℝ) / saltCard :=
-    div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le S)) hs.le
-  dsimp only at hbd
-  rw [show Real.log 2 * ((S : ℝ) + (n + 1 : ℕ)) * ((q + 2) * (T + 1) : ℕ) / P =
-      Real.log 2 * num / P by
-        simp only [num, Nat.cast_add, Nat.cast_mul]
-        ring,
-    Real.rpow_neg zero_le_two, Real.rpow_natCast] at hbd
-  have hlin := Real.add_one_le_exp (-(Real.log 2 * num / P))
-  have ht2 : 2 * (Real.log 2 * num / P) ≤ 2 * Real.log 2 * Real.sqrt (num / saltCard) := by
-    rw [show 2 * (Real.log 2 * num / P) = 2 * Real.log 2 * (num / P) by ring]
-    gcongr
-  have hsq := mul_le_mul hlog2 (Real.sqrt_le_sqrt hnum_le) (Real.sqrt_nonneg _) (by norm_num)
-  linarith
-
-private theorem negligible_of_balanced_airom {S q T saltCard : ℕ → ℕ}
-    {adv eps_bdh : ℕ → ℝ≥0} {c : ℕ} (hsalt : ∀ n, 0 < saltCard n)
-    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (saltCard n : ℝ≥0))
-    (hEps : Negligible eps_bdh)
-    (hev : ∀ᶠ n in Filter.atTop,
-      let P := saltedPEKSBalancedBudget (S n) (q n) (T n) (saltCard n) n
-      (adv n : ℝ) ≤ ((P : ℝ) / saltCard n +
-          ((c * (((q n + 2) * T n + 1) * ((q n + 2) * T n)) : ℕ) : ℝ) * eps_bdh n) +
-        2 * (1 - Real.exp (-(Real.log 2 * ((S n : ℝ) + (n + 1 : ℕ)) *
-          ((q n + 2) * (T n + 1) : ℕ) / P))) + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible adv := by
-  let poly1 : ℕ → ℕ := fun n => (n + 1) * ((q n + 2) * (T n + 1))
-  let poly2 : ℕ → ℕ := fun n => c * (((q n + 2) * T n + 1) * ((q n + 2) * T n))
-  have hpoly1 : PolynomiallyBounded poly1 := by fun_prop
-  have hpoly2 : PolynomiallyBounded poly2 := by fun_prop
-  let ub : ℕ → ℝ≥0 :=
-    ((fun n => 3 * NNReal.sqrt ((poly1 n : ℝ≥0) * (((S n + 1 : ℕ) : ℝ≥0) / saltCard n))) +
-      (fun n => ((S n + 1 : ℕ) : ℝ≥0) / saltCard n)) +
-      (fun n => (poly2 n : ℝ≥0) * eps_bdh n) + fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹
-  have hub : Negligible ub := by
-    have h1 := ((hSalt.polynomiallyBounded_mul hpoly1).sqrt).polynomiallyBounded_mul
-      (PolynomiallyBounded.const 3)
-    have h3 := hEps.polynomiallyBounded_mul hpoly2
-    have h4 : Negligible fun n => ((2 : ℝ≥0) ^ (n + 1))⁻¹ := by negligible
-    simpa only [ub, Nat.cast_ofNat] using ((h1.add hSalt).add h3).add h4
-  refine negligible_of_eventually_le hub ?_
-  filter_upwards [hev] with n hn
-  have hsq (x : ℝ≥0) : (NNReal.sqrt x : ℝ) = Real.sqrt (x : ℝ) := by
-    rw [← Real.sqrt_sq (NNReal.coe_nonneg _), ← NNReal.coe_pow, NNReal.sq_sqrt]
-  apply NNReal.coe_le_coe.mp
-  simpa only [ub, poly1, poly2, Pi.add_apply, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div,
-    NNReal.coe_natCast, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, hsq] using
-    balanced_exp_bound_le (hsalt n) hn
+/-! ### Asymptotic `Negligible` Lifts via Polynomial-Factor Budgets -/
 
 section Asymptotic
+
+private theorem saltedPEKSBDHGame_cast {F G₁ Gₜ Salt W Tag Req State : Type}
+    [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+    [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ] [DecidableEq Gₜ]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype W] [DecidableEq W]
+    [Fintype Tag] [Nonempty Tag] {P P' : ℕ} (hP : P ≤ P')
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (q T : ℕ)
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
+    saltedPEKSBDHGame pair g forbid q T O B =
+      saltedPEKSBDHGame pair g forbid q T ⟨O.fixed, O.card_le.trans hP, O.vals⟩ B := by
+  have hpmf : O.toPMF =
+      (⟨O.fixed, O.card_le.trans hP, O.vals⟩ : BitFixingOracle _ _ P').toPMF := by
+    rw [BitFixingOracle.toPMF_eq_pi, BitFixingOracle.toPMF_eq_pi]
+  unfold saltedPEKSBDHGame
+  simp only [hpmf]
 
 variable {F G₁ Gₜ Salt W Tag State : ℕ → Type} {S q T : ℕ → ℕ}
   [∀ n, Field (F n)] [∀ n, Fintype (F n)] [∀ n, DecidableEq (F n)]
@@ -341,8 +257,10 @@ variable {F G₁ Gₜ Salt W Tag State : ℕ → Type} {S q T : ℕ → ℕ}
   [∀ n, Fintype (W n)] [∀ n, DecidableEq (W n)]
   [∀ n, Fintype (Tag n)] [∀ n, Nonempty (Tag n)]
 
-/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS `IND$-CKA` Reduction Lift** at the single balanced
-budget `saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n`.
+/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS `IND$-CKA` Reduction Lift** along the
+polynomial-factor budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`
+via `Cslib.Crypto.AIROM.negligible_of_airom_poly`.
 
 **Scope disclosure (tracking issue #25914):** Intermediate reduction lift rather than a standalone
 computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
@@ -351,31 +269,78 @@ public theorem negligible_airom_saltedPEKSRealIdeal_of_bdh_le
     (pair : ∀ n, G₁ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
     {g : ∀ n, G₁ n} (hg : ∀ n, Function.Bijective fun k : F n => k • g n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    {eps_bdh : ℕ → ℝ≥0} (hEps : Negligible eps_bdh)
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    {eps_bdh : ℕ → ℕ → ℝ≥0} (hEps : ∀ d, Negligible (eps_bdh d))
     (A : ∀ n, SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n) (W n) (State n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
-    (hBdh : ∀ᶠ n in Filter.atTop,
+    (hBdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
           (SaltedPEKSOut (G₁ n) (Tag n))
-          (saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))))
         (σ : BitString (S n)),
         (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
           (fun wStar w => decide (w = wStar)) (q n) (T n) O ((A n).online σ)) : ℝ) ≤
-          (eps_bdh n : ℝ)) :
+          (eps_bdh d n : ℝ)) :
     Negligible fun n =>
       Game.advantage (saltedPEKSRealGame (pair n) (g n) (q n) (A n))
         (saltedPEKSIdealGame (F := F n) (Gₜ := Gₜ n) (g n) (q n) (A n)) := by
-  refine negligible_of_balanced_airom (c := 1) (fun n => Fintype.card_pos) hq hT hSalt hEps ?_
-  filter_upwards [hA, hBdh] with n hAn hBdhn
-  have hP : 1 ≤ saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n :=
-    le_max_left 1 _
-  simpa only [one_mul] using
-    airom_saltedPEKSRealIdeal_le_of_bdh_le (pair n) (hg n) (A n) hAn hP
+  let M : ℕ → ℕ := fun n => ((q n + 2) * T n + 1) * ((q n + 2) * T n)
+  let T_exp : ℕ → ℕ := fun n => (q n + 2) * (T n + 1)
+  have hM : PolynomiallyBounded M := by fun_prop
+  refine negligible_of_airom_poly (S := S) (T_exp := T_exp)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0))
+    (ε := fun d n => (M n : ℝ≥0) * eps_bdh d n) (c := 1)
+    (by fun_prop) (fun n => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    hSalt (fun d => (hEps d).polynomiallyBounded_mul hM) (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn
+    suffices haux : ∀ {s : ℕ}
+        (As : SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n) (W n) (State n) s),
+        As.IsQueryBounded (T n) →
+        (∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+            (SaltedPEKSOut (G₁ n) (Tag n)) ((n + 1) ^ (d + 1) * (s + n + 1) * T_exp n))
+          (σ : BitString s),
+          (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+            (fun wStar w => decide (w = wStar)) (q n) (T n) O (As.online σ)) : ℝ) ≤
+            (eps_bdh d n : ℝ)) →
+        s = 0 →
+        (Game.advantage (saltedPEKSRealGame (pair n) (g n) (q n) As)
+          (saltedPEKSIdealGame (F := F n) (Gₜ := Gₜ n) (g n) (q n) As) : ℝ) ≤
+          (1 : ℝ) * (((M n : ℝ≥0) * eps_bdh d n : ℝ≥0) : ℝ) from
+      fun hS0 => by simpa only [NNReal.coe_one] using haux (A n) hAn hBdhn hS0
+    intro s As hAs hBs hs
+    subst hs
+    have hzero := airom_saltedPEKSRealIdeal_zero_advice_le_of_bdh_le (pair n) (hg n) As hAs
+      (ε := (eps_bdh d n : ℝ)) fun O0 σ0 => by
+        rw [saltedPEKSBDHGame_cast (Nat.zero_le ((n + 1) ^ (d + 1) * (0 + n + 1) * T_exp n))]
+        exact hBs ⟨O0.fixed, O0.card_le.trans (Nat.zero_le _), O0.vals⟩ σ0
+    simpa only [M, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using hzero
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn _
+    let P := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n
+    have hP : 1 ≤ P := Nat.succ_le_of_lt
+      (Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos n) _) (Nat.succ_pos _))
+        (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
+    have hbd := airom_saltedPEKSRealIdeal_le_of_bdh_le (pair n) (hg n) (A n) hAn hP
       (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn
+    let x : ℝ := Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ)
+    have hx : 2 * (1 - Real.exp (-x)) ≤ 2 * x := by linarith [Real.add_one_le_exp (-x)]
+    have h2x : 2 * x =
+        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) := by
+      dsimp only [x]
+      ring
+    have hgoal : (Game.advantage (saltedPEKSRealGame (pair n) (g n) (q n) (A n))
+        (saltedPEKSIdealGame (F := F n) (Gₜ := Gₜ n) (g n) (q n) (A n)) : ℝ) ≤
+        ((P : ℝ) / (Fintype.card (Salt n) : ℝ) + (M n : ℝ) * (eps_bdh d n : ℝ)) +
+          2 * x + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) := by
+      change (Game.advantage _ _ : ℝ) ≤ ((P : ℝ) / _ + (M n : ℝ) * _) +
+        2 * (1 - Real.exp (-x)) + _ at hbd
+      linarith
+    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
+      hgoal.trans_eq (by rw [h2x])
 
-/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS Left-vs-Right `IND-CKA` Reduction Lift** at the single
-balanced budget `saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n`.
+/-- **Asymptotic `AI-ROM` Salted BDOP04 PEKS Left-vs-Right `IND-CKA` Reduction Lift** along the
+polynomial-factor budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))`
+via `Cslib.Crypto.AIROM.negligible_of_airom_poly`.
 
 **Scope disclosure (tracking issue #25914):** Intermediate reduction lift rather than a standalone
 computational security theorem; `hBdh` directly bounds `saltedPEKSBDHGame` for computationally
@@ -384,29 +349,78 @@ public theorem negligible_airom_saltedPEKSLR_of_bdh_le
     (pair : ∀ n, G₁ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
     {g : ∀ n, G₁ n} (hg : ∀ n, Function.Bijective fun k : F n => k • g n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSalt : Negligible fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    {eps_bdh : ℕ → ℝ≥0} (hEps : Negligible eps_bdh)
+    (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    {eps_bdh : ℕ → ℕ → ℝ≥0} (hEps : ∀ d, Negligible (eps_bdh d))
     (A : ∀ n, SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n)
       (W n × W n) (State n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
-    (hBdh : ∀ᶠ n in Filter.atTop,
+    (hBdh : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
           (SaltedPEKSOut (G₁ n) (Tag n))
-          (saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * (T n + 1))))
         (σ : BitString (S n)),
         (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
           (fun p w => decide (w = p.1 ∨ w = p.2)) (q n) (T n) O ((A n).online σ)) : ℝ) ≤
-          (eps_bdh n : ℝ)) :
+          (eps_bdh d n : ℝ)) :
     Negligible fun n =>
       Game.advantage (saltedPEKSLRGame (pair n) (g n) false (q n) (A n))
         (saltedPEKSLRGame (pair n) (g n) true (q n) (A n)) := by
-  refine negligible_of_balanced_airom (c := 2) (fun n => Fintype.card_pos) hq hT hSalt hEps ?_
-  filter_upwards [hA, hBdh] with n hAn hBdhn
-  have hP : 1 ≤ saltedPEKSBalancedBudget (S n) (q n) (T n) (Fintype.card (Salt n)) n :=
-    le_max_left 1 _
-  have h := airom_saltedPEKSLR_le_of_bdh_le (pair n) (hg n) (A n) hAn hP
-    (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn
-  simpa only [Nat.cast_mul, Nat.cast_ofNat] using h
+  let M : ℕ → ℕ := fun n => ((q n + 2) * T n + 1) * ((q n + 2) * T n)
+  let T_exp : ℕ → ℕ := fun n => (q n + 2) * (T n + 1)
+  have hM : PolynomiallyBounded M := by fun_prop
+  refine negligible_of_airom_poly (S := S) (T_exp := T_exp)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0))
+    (ε := fun d n => (M n : ℝ≥0) * eps_bdh d n) (c := 2)
+    (by fun_prop) (fun n => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    hSalt (fun d => (hEps d).polynomiallyBounded_mul hM) (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn
+    suffices haux : ∀ {s : ℕ}
+        (As : SaltedPEKSAdversary (Salt n) (G₁ n) (Gₜ n) (W n) (Tag n)
+          (W n × W n) (State n) s),
+        As.IsQueryBounded (T n) →
+        (∀ (O : BitFixingOracle (SaltedPEKSDomain (Salt n) (W n) (Gₜ n))
+            (SaltedPEKSOut (G₁ n) (Tag n)) ((n + 1) ^ (d + 1) * (s + n + 1) * T_exp n))
+          (σ : BitString s),
+          (Game.succProbability (saltedPEKSBDHGame (pair n) (g n)
+            (fun p w => decide (w = p.1 ∨ w = p.2)) (q n) (T n) O (As.online σ)) : ℝ) ≤
+            (eps_bdh d n : ℝ)) →
+        s = 0 →
+        (Game.advantage (saltedPEKSLRGame (pair n) (g n) false (q n) As)
+          (saltedPEKSLRGame (pair n) (g n) true (q n) As) : ℝ) ≤
+          (2 : ℝ) * (((M n : ℝ≥0) * eps_bdh d n : ℝ≥0) : ℝ) from
+      fun hS0 => by simpa only [NNReal.coe_ofNat] using haux (A n) hAn hBdhn hS0
+    intro s As hAs hBs hs
+    subst hs
+    have hzero := airom_saltedPEKSLR_zero_advice_le_of_bdh_le (pair n) (hg n) As hAs
+      (ε := (eps_bdh d n : ℝ)) fun O0 σ0 => by
+        rw [saltedPEKSBDHGame_cast (Nat.zero_le ((n + 1) ^ (d + 1) * (0 + n + 1) * T_exp n))]
+        exact hBs ⟨O0.fixed, O0.card_le.trans (Nat.zero_le _), O0.vals⟩ σ0
+    simpa only [M, NNReal.coe_mul, NNReal.coe_natCast, mul_assoc] using hzero
+  · filter_upwards [hA, hBdh d] with n hAn hBdhn _
+    let P := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n
+    have hP : 1 ≤ P := Nat.succ_le_of_lt
+      (Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos n) _) (Nat.succ_pos _))
+        (Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _)))
+    have hbd := airom_saltedPEKSLR_le_of_bdh_le (pair n) (hg n) (A n) hAn hP
+      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hBdhn
+    let x : ℝ := Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ)
+    have hx : 2 * (1 - Real.exp (-x)) ≤ 2 * x := by linarith [Real.add_one_le_exp (-x)]
+    have h2x : 2 * x =
+        2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * (T_exp n : ℝ) / (P : ℝ) := by
+      dsimp only [x]
+      ring
+    have hgoal : (Game.advantage (saltedPEKSLRGame (pair n) (g n) false (q n) (A n))
+        (saltedPEKSLRGame (pair n) (g n) true (q n) (A n)) : ℝ) ≤
+        ((P : ℝ) / (Fintype.card (Salt n) : ℝ) + 2 * (M n : ℝ) * (eps_bdh d n : ℝ)) +
+          2 * x + (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) := by
+      change (Game.advantage _ _ : ℝ) ≤ ((P : ℝ) / _ + 2 * (M n : ℝ) * _) +
+        2 * (1 - Real.exp (-x)) + _ at hbd
+      linarith
+    simpa only [NNReal.coe_ofNat, NNReal.coe_mul, NNReal.coe_natCast] using
+      hgoal.trans_eq <| by
+        rw [h2x]
+        dsimp only [P]
+        ring
 
 end Asymptotic
 
@@ -597,28 +611,28 @@ private example :
   have hp_ge : ∀ n, 2 ^ n ≤ p n := fun n => (Nat.exists_infinite_primes (2 ^ n)).choose_spec.1
   have : ∀ n, Fact (Nat.Prime (p n)) :=
     fun n => ⟨(Nat.exists_infinite_primes (2 ^ n)).choose_spec.2⟩
-  have hSalt : Negligible fun n => ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
+  have hSalt : Negligible fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
     have hcard (n : ℕ) : (Fintype.card (BitString n) : ℝ≥0) = (2 : ℝ≥0) ^ n := by
       simp [BitString]
     simp_rw [hcard, div_eq_mul_inv]
     have hinv : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by negligible
-    simpa only [mul_comm] using
-      hinv.polynomiallyBounded_mul (by fun_prop : PolynomiallyBounded (· + 1))
-  have hEps : Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := by negligible
+    simpa only [mul_comm, id_eq] using
+      hinv.polynomiallyBounded_mul (by fun_prop : PolynomiallyBounded id)
+  have hEps : ∀ _ : ℕ, Negligible fun n => ((2 : ℝ≥0) ^ n)⁻¹ := fun _ => by negligible
   have hbdh {Req : Type} (forbid : ∀ n, Req → Bool → Bool) :
-      ∀ᶠ n in Filter.atTop,
+      ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
         ∀ (O : BitFixingOracle (SaltedPEKSDomain (BitString n) Bool (ZMod (p n)))
             (SaltedPEKSOut (ZMod (p n)) Bool)
-            (saltedPEKSBalancedBudget n 0 1 (Fintype.card (BitString n)) n))
+            ((n + 1) ^ (d + 1) * (n + n + 1) * ((0 + 2) * (1 + 1))))
           (σ : BitString n),
           (Game.succProbability (saltedPEKSBDHGame (LinearMap.mul (ZMod (p n)) (ZMod (p n)))
             (1 : ZMod (p n)) (forbid n) 0 1 O
             ((singleQueryAdv (Salt := BitString n) (F := ZMod (p n)) (Req := Req) n).online σ))
             : ℝ) ≤
-            (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := Filter.Eventually.of_forall fun n O _ => by
+            (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := fun d => Filter.Eventually.of_forall fun n O _ => by
     have h := succProbability_saltedPEKSBDHGame_singleQuery (F := ZMod (p n)) (G₁ := ZMod (p n))
       (Gₜ := ZMod (p n)) (Salt := BitString n) (W := Bool) (Tag := Bool) (Req := Req)
-      (State := Unit) (P := saltedPEKSBalancedBudget n 0 1 (Fintype.card (BitString n)) n)
+      (State := Unit) (P := (n + 1) ^ (d + 1) * (n + n + 1) * ((0 + 2) * (1 + 1)))
       (q := 0) (T := 1) (by omega) (zmod_mul_one_injective (p n)) (forbid n) O
     dsimp only [singleQueryAdv]
     rw [h, ZMod.card, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat, ← one_div]

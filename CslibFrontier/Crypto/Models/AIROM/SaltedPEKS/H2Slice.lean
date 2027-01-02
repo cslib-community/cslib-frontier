@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.InternalGames
 import CslibFrontier.Crypto.Models.AIROM.SaltedPEKS.InrSlice
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
+import Mathlib.Tactic.Positivity
 
 /-!
 # Clean-Salt `H2`-Slice Coupling for Salted PEKS
@@ -244,5 +247,117 @@ public theorem bfrom_saltedPEKS_unfixed_salt_le_hit
     ENNReal.toReal_nonneg
 
 end H2Slice
+
+/-! ### Shared `BF-ROM` Reduction Helpers (Internal) -/
+
+section SharedReductionHelpers
+
+variable {F G₁ Gₜ Salt W Tag Req State : Type}
+  [Field F] [Fintype F] [DecidableEq F]
+  [AddCommGroup G₁] [Module F G₁] [Fintype G₁]
+  [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ] [DecidableEq Gₜ]
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype W] [DecidableEq W]
+  [Fintype Tag] [Nonempty Tag]
+
+omit [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Gₜ]
+  [DecidableEq Gₜ] [Fintype W] [DecidableEq W] [Fintype Tag] [Nonempty Tag] in
+/-- Mass of salts fixed by a `P`-bit-fixing oracle is at most `P / |Salt|`. -/
+public theorem Internal.fixed_salts_mass_le {P : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P) :
+    let bad := O.fixed.image Prod.fst
+    (((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
+        PMF.pure (decide (a ∈ bad))) true).toReal ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
+  intro bad
+  let k : Salt → PMF Bool := fun a => PMF.pure (decide (a ∈ bad))
+  have hm : (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind (fun (a, _, _) => k a) =
+      (PMF.uniformOfFintype Salt).bind k := by
+    rw [show (fun t : Salt × Fˣ × Fˣ => k (match t with | (a, _, _) => a)) = k ∘ Prod.fst from rfl,
+      ← PMF.bind_map (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)) Prod.fst k,
+      Probability.PMF.uniformOfFintype_prod_map_fst]
+  rw [show ((PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, _, _) =>
+      PMF.pure (decide (a ∈ bad))) true = ((PMF.uniformOfFintype Salt).bind k) true from
+      congrArg (· true) hm,
+    Probability.PMF.bind_apply_toReal]
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+  have hsum : ∑ a : Salt, (k a true).toReal = (bad.card : ℝ) := by
+    have hpt (a : Salt) : (k a true).toReal = if a ∈ bad then 1 else 0 := by
+      by_cases ha : a ∈ bad <;> simp [k, ha]
+    simp_rw [hpt, Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+  rw [hsum, ← div_eq_inv_mul]
+  exact div_le_div_of_nonneg_right (by exact_mod_cast Finset.card_image_le.trans O.card_le)
+    (by positivity)
+
+omit [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ] in
+/-- Pull sampling `(a, sk, r)` outside `O.toPMF` as a single uniform product draw. -/
+public theorem Internal.bfrom_sample3_eq {P : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (loop : Salt → Fˣ → Fˣ →
+      ProbOracleComp (fun _ : SaltedPEKSDomain Salt W Gₜ => SaltedPEKSOut G₁ Tag) Bool) :
+    evalAgainstOracle O.toPMF (do
+      let a ← ProbOracleComp.sample ($ᵗ Salt)
+      let sk ← ProbOracleComp.sample ($ᵗ Fˣ)
+      let r ← ProbOracleComp.sample ($ᵗ Fˣ)
+      loop a sk r) =
+    (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
+      O.toPMF.bind fun H => ProbComp.eval ((loop a sk r).run fun d => pure (H d)) := by
+  simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  have hprod (H : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag) :
+      ((PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
+        (PMF.uniformOfFintype Fˣ).bind fun r =>
+          ProbComp.eval ((loop a sk r).run fun d => pure (H d))) =
+      (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
+        ProbComp.eval ((loop a sk r).run fun d => pure (H d)) := by
+    refine (congrArg _ (funext fun a => Probability.PMF.uniformOfFintype_bind_bind_equiv
+      (Equiv.refl (Fˣ × Fˣ))
+      fun (sk, r) => ProbComp.eval ((loop a sk r).run fun d => pure (H d)))).trans ?_
+    exact Probability.PMF.uniformOfFintype_bind_bind_equiv
+      (Equiv.refl (Salt × Fˣ × Fˣ))
+      fun (a, sk, r) => ProbComp.eval ((loop a sk r).run fun d => pure (H d))
+  exact (congrArg (O.toPMF.bind ·) (funext hprod)).trans (PMF.bind_comm ..)
+
+/-- Expand `bfromGame O (saltedPEKSRealSelExp ...)` as a product mixture of `peksRealAt`. -/
+public theorem Internal.bfrom_realSelExp_eq_bind {P q : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (sel : Req → W)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
+    bfromGame O (saltedPEKSRealSelExp pair g forbid sel q) B =
+      (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
+        peksRealAt O pair g forbid sel q B a (sk : F) (r : F) := by
+  rw [bfromGame, saltedPEKSRealSelExp, Internal.bfrom_sample3_eq]
+  rfl
+
+omit [AddCommGroup Gₜ] [Module F Gₜ] in
+/-- Expand `bfromGame O (saltedPEKSIdealForbidExp ...)` as a product mixture of `peksIdealAt`. -/
+public theorem Internal.bfrom_idealForbidExp_eq_bind {P q : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (g : G₁) (forbid : Req → W → Bool)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) :
+    bfromGame O (saltedPEKSIdealForbidExp (F := F) (Gₜ := Gₜ) g forbid q) B =
+      (PMF.uniformOfFintype (Salt × Fˣ × Fˣ)).bind fun (a, sk, r) =>
+        peksIdealAt O g forbid q B a (sk : F) (r : F) := by
+  rw [bfromGame, saltedPEKSIdealForbidExp, Internal.bfrom_sample3_eq]
+  rfl
+
+omit [Fintype F] [DecidableEq F] [Nonempty Salt] in
+/-- Triangle-inequality bound for left-vs-right `peksRealAt` via the shared `peksIdealAt`. -/
+public theorem Internal.advantage_lr_realAt_le {P q : ℕ}
+    (O : BitFixingOracle (SaltedPEKSDomain Salt W Gₜ) (SaltedPEKSOut G₁ Tag) P)
+    (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁) (forbid : Req → W → Bool) (selL selR : Req → W)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) (a : Salt) (sk r : F) :
+    (Game.advantage (peksRealAt O pair g forbid selL q B a sk r)
+      (peksRealAt O pair g forbid selR q B a sk r) : ℝ) ≤
+      (Game.advantage (peksRealAt O pair g forbid selL q B a sk r)
+        (peksIdealAt O g forbid q B a sk r) : ℝ) +
+      (Game.advantage (peksRealAt O pair g forbid selR q B a sk r)
+        (peksIdealAt O g forbid q B a sk r) : ℝ) := by
+  have h := Game.advantage_triangle
+    (peksRealAt O pair g forbid selL q B a sk r)
+    (peksIdealAt O g forbid q B a sk r)
+    (peksRealAt O pair g forbid selR q B a sk r)
+  rw [Game.advantage_comm (peksIdealAt O g forbid q B a sk r)] at h
+  exact_mod_cast h
+
+end SharedReductionHelpers
 
 end Cslib.Crypto.AIROM.SaltedPEKS

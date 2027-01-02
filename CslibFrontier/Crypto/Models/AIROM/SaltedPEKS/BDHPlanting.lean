@@ -102,7 +102,8 @@ public theorem prob_peksHit_clean_salt_le_bdh {P q T : ℕ} (hT : 0 < T)
       bind_succProb_le_mul _ _ _ _ fun f2 => ?_
   have hslice := hit_clean_slice_le_sum_sim (q := q) pair g forbid sel hforbid a sk r H0 v1 f2 hB
   refine hslice.trans ((Finset.sum_le_sum fun i _ =>
-    simHitGame_le_extractGame (q := q) hT pair g forbid a sk r H0 v1 f2 hB i.val).trans_eq ?_)
+    simHitGame_le_extractGame (q := q) hT pair g forbid sel hforbid a sk r H0 v1 f2 hB
+      i.val).trans_eq ?_)
   rw [Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
   simp_rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_fin,
     ← Game.coe_succProbability]

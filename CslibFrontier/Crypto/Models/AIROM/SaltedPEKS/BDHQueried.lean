@@ -204,20 +204,44 @@ was queried. -/
       | ((some wStar, log2), ls) =>
         decide (ls.cache wStar = none ∧ (r : F) • pair (α wStar • g) ((sk : F) • g) ∈ log2)
 
-private theorem complete_map_eval_of_none {F W : Type} [Fintype F] [Nonempty F] [Fintype W]
-    (cache : Cache (fun _ : W => F)) (w : W) (hw : cache w = none) :
-    (complete (fun _ : W => PMF.uniformOfFintype F) cache).map (fun α => α w) =
-      PMF.uniformOfFintype F := by
-  classical
-  let d : W → PMF F := fun _ => PMF.uniformOfFintype F
-  have hac := congrArg (PMF.map Prod.fst) (answer_complete d cache w)
-  rw [answer, hw] at hac
-  simp only [PMF.monad_bind_eq_bind, PMF.map_bind, PMF.bind_map, PMF.map_comp,
-    Function.comp_def] at hac
-  change (d w).bind (fun a => (complete d (Function.update cache w (some a))).bind fun _ =>
-    PMF.pure a) = PMF.map (fun x => x w) (complete d cache) at hac
-  simp only [PMF.bind_const, PMF.bind_pure] at hac
-  exact hac.symm
+private theorem hit_unqueried_complete_le {q : ℕ} (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁)
+    (forbid : Req → W → Bool) (sel : Req → W) (a : Salt) (sk r : Fˣ)
+    (H0 : SaltedPEKSDomain Salt W Gₜ → SaltedPEKSOut G₁ Tag)
+    (v1 : W → Tag) (f2 : Gₜ → SaltedPEKSOut G₁ Tag)
+    (B : SaltedPEKSOnline Salt G₁ Gₜ W Tag Req State) (N : ℕ) :
+    let prog := peksWProg (F := F) g ((sk : F) • g) ((r : F) • g) forbid sel a H0 v1 f2 B q []
+      none []
+    ((ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) N) prog
+      ⟨fun _ => none, 0, none, false⟩).bind fun a =>
+        (complete (fun _ : W => PMF.uniformOfFintype F) a.2.cache).map fun α =>
+          match a.1 with
+          | (none, _) => false
+          | (some wStar, log2) =>
+            decide (a.2.cache wStar = none ∧ (r : F) • pair (α wStar • g) ((sk : F) • g) ∈ log2))
+        true ≤
+      ((PMF.uniformOfFintype F).bind fun c =>
+        (ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) N) prog
+          ⟨fun _ => none, 0, none, false⟩).map fun ((_, log2), _) =>
+            decide ((r : F) • pair (c • g) ((sk : F) • g) ∈ log2)) true := by
+  intro prog
+  simp_rw [PMF.map]
+  rw [PMF.bind_comm, PMF.bind_apply, PMF.bind_apply]
+  refine tsum_le_tsum fun ⟨⟨chal, log2⟩, st⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
+  dsimp only [Function.comp_def]
+  cases chal with
+  | none => simp
+  | some wStar =>
+    by_cases hcw : st.cache wStar = none
+    · have heq : (complete (fun _ : W => PMF.uniformOfFintype F) st.cache).map
+          (fun α => decide (st.cache wStar = none ∧
+            (r : F) • pair (α wStar • g) ((sk : F) • g) ∈ log2)) =
+          (PMF.uniformOfFintype F).map fun c =>
+            decide ((r : F) • pair (c • g) ((sk : F) • g) ∈ log2) := by
+        conv_rhs => rw [← complete_map_apply_of_none (fun _ : W => PMF.uniformOfFintype F)
+          st.cache wStar hcw, PMF.map_comp]
+        exact congrArg (fun fn => PMF.map fn _) (funext fun α => by simp [hcw])
+      exact (congrArg (fun ν : PMF Bool => ν true) heq).le
+    · simp [hcw]
 
 /-- Unqueried challenge-keyword hitting bound at the `Game.succProbability` level. -/
 public theorem hit_unqueried_le_sim {q T : ℕ} (pair : G₁ →ₗ[F] G₁ →ₗ[F] Gₜ) (g : G₁)
@@ -233,36 +257,13 @@ public theorem hit_unqueried_le_sim {q T : ℕ} (pair : G₁ →ₗ[F] G₁ →�
     none []
   have hcost := isCostBounded_peksWProg (F := F) g ((sk : F) • g) ((r : F) • g) forbid sel a H0 v1
     f2 hB q [] none []
-  let predU : (Option W × List Gₜ) × LazySt W F × (W → F) → Bool
-    | ((none, _), _) => false
-    | ((some wStar, log2), (st, α)) =>
-      decide (st.cache wStar = none ∧ (r : F) • pair (α wStar • g) ((sk : F) • g) ∈ log2)
+  let predU : (Option W × List Gₜ) × LazySt W F × (W → F) → Bool := fun p =>
+    match p.1 with
+    | (none, _) => false
+    | (some wStar, log2) =>
+      decide (p.2.1.cache wStar = none ∧ (r : F) • pair (p.2.2 wStar • g) ((sk : F) • g) ∈ log2)
   have hcompl := congrArg (PMF.map predU) (runWith_lazyHandler_complete N prog)
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hcompl
-  have heval_none : ((ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) N) prog
-      ⟨fun _ => none, 0, none, false⟩).bind fun (out, st) =>
-        (complete (fun _ : W => PMF.uniformOfFintype F) st.cache).map fun α =>
-          predU (out, st, α)) true ≤
-      ((PMF.uniformOfFintype F).bind fun c =>
-        (ProbOracleComp.runWith (lazyHandler (PMF.uniformOfFintype F) N) prog
-          ⟨fun _ => none, 0, none, false⟩).map fun ((_, log2), _) =>
-            decide ((r : F) • pair (c • g) ((sk : F) • g) ∈ log2)) true := by
-    simp_rw [PMF.map]
-    rw [PMF.bind_comm, PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun ⟨⟨chal, log2⟩, st⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
-    dsimp only [Function.comp_def]
-    cases chal with
-    | none => simp [predU]
-    | some wStar =>
-      by_cases hcw : st.cache wStar = none
-      · have heq : (complete (fun _ : W => PMF.uniformOfFintype F) st.cache).map
-            (fun α => predU ((some wStar, log2), st, α)) =
-            (PMF.uniformOfFintype F).map fun c =>
-              decide ((r : F) • pair (c • g) ((sk : F) • g) ∈ log2) := by
-          conv_rhs => rw [← complete_map_eval_of_none st.cache wStar hcw, PMF.map_comp]
-          exact congrArg (fun fn => PMF.map fn _) (funext fun α => by simp [predU, hcw])
-        exact (congrArg (fun ν : PMF Bool => ν true) heq).le
-      · simp [predU, hcw]
   simp only [Game.coe_succProbability, Internal.hitUnqueriedGame, Internal.simHitGame]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   have hstep : ((uniformOracle W F).bind fun α =>
@@ -278,8 +279,9 @@ public theorem hit_unqueried_le_sim {q T : ℕ} (pair : G₁ →ₗ[F] G₁ →�
       exact congrArg (fun fn => PMF.map fn _) (funext fun ⟨⟨chal, _⟩, _⟩ => by
         cases chal <;> rfl))
   refine (congrArg (fun ν : PMF Bool => ν true) (hstep.trans hcompl.symm)).trans_le ?_
-  refine heval_none.trans_eq (congrArg (fun ν : PMF Bool => ν true)
-    (congrArg ((PMF.uniformOfFintype F).bind ·) (funext fun c => ?_)))
+  refine (hit_unqueried_complete_le (q := q) pair g forbid sel a sk r H0 v1 f2 B N).trans_eq ?_
+  refine congrArg (fun ν : PMF Bool => ν true)
+    (congrArg ((PMF.uniformOfFintype F).bind ·) (funext fun c => ?_))
   refine Eq.trans ?_
     (Internal.simHitAt_eq_lazy_noAbort (q := q) pair g forbid sel a sk r H0 v1 f2 B c N).symm
   rw [runWith_lazyHandler_unreached c hcost ⟨fun _ => none, 0, none, false⟩ (by simp [N]),

@@ -21,7 +21,6 @@ theorems stay stated at the `Game.succProbability` / `Game.advantage` level with
 namespace Cslib.Crypto.AIROM.SaltedPEKS.Internal
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped Probability
 
 section PointwiseGames
 

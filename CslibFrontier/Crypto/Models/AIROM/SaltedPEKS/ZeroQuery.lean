@@ -28,58 +28,6 @@ namespace Cslib.Crypto.AIROM.SaltedPEKS
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
-section GenericZero
-
-private theorem queriesSatisfy_zero_bounded {ι ρ α : Type} {P : ι → Prop}
-    {p : ProbOracleComp (fun _ : ι => ρ) α} (hp : p.IsQueryBounded 0) :
-    p.QueriesSatisfy P :=
-  hp.of_le fun q => by
-    cases q with
-    | inl _ => simp
-    | inr d =>
-      classical
-      simp only [Sum.elim_inr]
-      by_cases h : P d <;> simp [h]
-
-private theorem queriesSatisfy_runState_log {ι ρ α : Type} {P : ι → Prop}
-    (H : ι → ρ) {prog : ProbOracleComp (fun _ : ι => ρ) α} (hP : prog.QueriesSatisfy P) :
-    ∀ (pre : List (ι × ρ)) (res : α) (log : List (ι × ρ)),
-      (∀ e ∈ pre, P e.1) →
-      (res, log) ∈ (ProbComp.eval ((ProbOracleComp.runState prog fun d l =>
-        pure (H d, l ++ [(d, H d)])).run pre)).support →
-      ∀ e ∈ log, P e.1 := by
-  induction prog with
-  | pure a =>
-    intro pre res log hpre hm
-    change (res, log) ∈ (ProbComp.eval ((ProbOracleComp.runState (pure a) _).run pre)).support at hm
-    rw [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hm
-    exact hm.2 ▸ hpre
-  | liftBind q cont ih =>
-    intro pre res log hpre hm
-    obtain ⟨hq, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hP
-    cases q with
-    | inl m =>
-      rw [show ProbOracleComp.runState (PFunctor.FreeM.liftBind (Sum.inl m) cont) _ =
-          ProbOracleComp.runState (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) _ from rfl,
-        runState_bind, StateT.run_bind, runState_sample, StateT.run_lift, ProbComp.eval_bind,
-        ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_bind] at hm
-      simp only [ProbComp.eval_pure, PMF.pure_bind, PMF.mem_support_bind_iff] at hm
-      obtain ⟨c, _, hc⟩ := hm
-      exact ih c ((hcont c).mono (Nat.zero_sub _).le) pre res log hpre hc
-    | inr d =>
-      have hd : P d := by
-        classical
-        by_contra hne
-        simp [hne] at hq
-      have hm' : (res, log) ∈ (ProbComp.eval ((ProbOracleComp.runState (cont (H d)) fun d' l =>
-          pure (H d', l ++ [(d', H d')])).run (pre ++ [(d, H d)]))).support := hm
-      refine ih (H d) ((hcont (H d)).mono (Nat.zero_sub _).le) (pre ++ [(d, H d)]) res log
-        (fun e he => (List.mem_append.mp he).elim (hpre e) fun h =>
-          (List.mem_singleton.mp h) ▸ hd) hm'
-
-end GenericZero
-
 section ZeroQuery
 
 variable {F G₁ Gₜ Salt W Tag Req State : Type}
@@ -95,10 +43,10 @@ private theorem queriesSatisfy_postLoop_zero {a : Salt} {sk : F} {pk : G₁}
         (fun d : SaltedPEKSDomain Salt W Gₜ => d.2.isLeft = true)
   | 0, _ => by
     unfold saltedPEKSPostLoop
-    exact (queriesSatisfy_zero_bounded (hB _)).bind fun resp => by cases resp <;> exact .pure _
+    exact (hB _).queriesSatisfy_zero.bind fun resp => by cases resp <;> exact .pure _
   | rem' + 1, _ => by
     unfold saltedPEKSPostLoop
-    refine (queriesSatisfy_zero_bounded (hB _)).bind fun resp => ?_
+    refine (hB _).queriesSatisfy_zero.bind fun resp => ?_
     cases resp with
     | guess _ | challenge _ _ => exact .pure _
     | trapdoor w st' =>
@@ -120,7 +68,7 @@ private theorem queriesSatisfy_trackLoop_zero [Fintype Tag] [Nonempty Tag]
         (fun d : SaltedPEKSDomain Salt W Gₜ => d.2.isLeft = true)
   | rem, log, _ => by
     unfold saltedPEKSTrackLoop
-    refine (queriesSatisfy_zero_bounded (hB _)).bind fun resp => ?_
+    refine (hB _).queriesSatisfy_zero.bind fun resp => ?_
     cases resp with
     | guess _ => exact .pure _
     | challenge req stStar =>
@@ -163,8 +111,8 @@ public theorem succProbability_saltedPEKSHit_eq_zero_of_zero_queries
                   simp only [run_pure, ProbComp.eval_pure]
                 | some req =>
                   rw [run_simulateState] at hm
-                  have hsat := queriesSatisfy_runState_log H
-                    (queriesSatisfy_trackLoop_zero hB q [] none) [] (b0, some req) log (by simp) hm
+                  have hsat := QueriesSatisfy.forall_mem_runState_log H
+                    (queriesSatisfy_trackLoop_zero hB q [] none) [] (by simp) hm
                   have hany : (log.any fun p => decide (p.1 = (a, Sum.inr ((r : F) •
                       pair (H (a, Sum.inl (sel req))).1 ((sk : F) • g))))) = false :=
                     List.any_eq_false.mpr fun p hp hEq => by

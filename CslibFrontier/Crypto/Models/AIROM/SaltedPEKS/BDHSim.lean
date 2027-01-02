@@ -336,7 +336,7 @@ private def simToSt (α : W → F) (sim : SaltedPEKSSimState W Gₜ) : SimSt W F
 
 omit [Field F] in
 private theorem simToSt_insert_seen (α : W → F) (sim : SaltedPEKSSimState W Gₜ) (w : W)
-    (hpl : sim.planted ≠ some w) (hseen : w ∉ sim.seen) (rc : ℕ) (l2 : List Gₜ) :
+    (hpl : sim.planted ≠ some w) (rc : ℕ) (l2 : List Gₜ) :
     simToSt α ⟨w :: sim.seen, rc, sim.planted, l2⟩ =
       ⟨Function.update (simToSt α sim).cache w (some (α w)), rc, sim.planted, false⟩ := by
   simp only [simToSt, SimSt.mk.injEq, and_true]
@@ -449,7 +449,7 @@ private theorem runWith_eagerSim_simulateState {β : Type}
                   PMF.pure_bind, ProbComp.eval_pure, runWith_pure] using hih
               · have hih := ih (α w • g, v1 w) ⟨w :: sim.seen, sim.roCount + 1, sim.planted,
                   sim.log2⟩
-                rw [simToSt_insert_seen α sim w hpl hseen (sim.roCount + 1) sim.log2] at hih
+                rw [simToSt_insert_seen α sim w hpl (sim.roCount + 1) sim.log2] at hih
                 simpa only [StateT.run, simToSt, hpl, hseen, hp, ↓reduceIte, PMF.pure_bind,
                   ProbComp.eval_pure, runWith_pure] using hih
         · simpa only [StateT.run, ha, ne_eq, not_false_eq_true, ↓reduceIte, pure_bind, runWith_bind,
@@ -484,7 +484,7 @@ private theorem eagerSim_trapdoor_step {β γ : Type} (α : W → F) (c : F) (ta
   · by_cases hseen : w ∈ sim.seen
     · simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using
         hrec sim (by simp [hseen]) hpl
-    · have hst := simToSt_insert_seen α sim w hpl hseen sim.roCount sim.log2
+    · have hst := simToSt_insert_seen α sim w hpl sim.roCount sim.log2
       have h := hrec ⟨w :: sim.seen, sim.roCount, sim.planted, sim.log2⟩ (by simp [hseen]) hpl
       rw [hst] at h
       simpa only [simToSt, hpl, hseen, ↓reduceIte, PMF.pure_bind] using h

@@ -37,8 +37,9 @@ Umbrella module re-exporting the public API of the salted random-oracle BDOP04 P
 * `Reduction`: concrete `(P, T)`-`BF-ROM` reductions to `saltedPEKSBDHGame` and unconditional
   `T = 0` `BF-ROM` bounds.
 * `Bounds`: concrete `(S, T)`-`AI-ROM` reduction steps, junk-free `S = 0` pure-ROM corollaries,
-  single balanced budget `saltedPEKSBalancedBudget`, sharp `Filter.Eventually` `Negligible` lifts,
-  and closed `T = 1` non-vacuity and game witnesses (tracking issue #25914).
+  asymptotic `Filter.Eventually` `Negligible` lifts along polynomial-factor bit-fixing budgets via
+  `negligible_of_airom_poly`, and closed `T = 1` non-vacuity and game witnesses (tracking issue
+  #25914).
 * `Separation`: zero-RO-query preprocessing break against unsalted (`Salt = Unit`) BDOP04 PEKS and
   concrete unsalted-vs-salted separation witness `salted_vs_unsalted_peks_separation`.
 -/
