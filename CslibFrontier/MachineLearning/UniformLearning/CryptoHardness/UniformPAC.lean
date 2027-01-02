@@ -35,13 +35,15 @@ and Pitt-Warmuth prediction-preserving reductions ([KearnsValiant1994, Section 2
 * `distError`, `sampleRows`: distribution-free error `Pr_{x ~ D}[h x ≠ f x]` and i.i.d. labeled
   batches via `Validation.rows`.
 * `UniformPACLearner`, `UniformPACLearner.ofCircuitCode`, `UniformPACLearner.hypothesis`,
-  `UniformPACLearner.LearnsAt`: uniform strict PPT batch learners (including De Morgan circuits via
-  `Validation.runCode`) and fixed-parameter distribution-free learning.
+  `UniformPACLearner.LearnsOn`, `UniformPACLearner.LearnsAt`: uniform strict PPT batch learners
+  (including De Morgan circuits via `Validation.runCode`) and fixed-distribution /
+  distribution-free learning.
 * `UniformPACLearnableAt`, `WeakUniformPACLearnable`, `UniformPACLearnable`: scheduled, weak, and
   strong uniform PPT distribution-free PAC learnability.
 * `validationSamples`, `validationCutoff`, `UniformPACLearner.validatedPredict`: sample-validation
   wrapper reusing `Validation.check`.
 * `PredictionPreservingReduction`, `PredictionPreservingReduction.mapInput`,
+  `PredictionPreservingReduction.refl`, `PredictionPreservingReduction.trans`,
   `PredictionPreservingReduction.pullbackLearner`: Pitt-Warmuth reductions and pullback learners.
 
 ## Main results
@@ -261,30 +263,56 @@ theorem hypothesis_ofCircuitCode_evalPrefix
       C.eval Circuits.Boolean.interpretation x 0 :=
   Validation.runCode_evalPrefix C x
 
-/-- Distribution-free learning at arity `n` from `m` i.i.d. examples: for every concept `f ∈ C` and
-every input distribution `D : PMF (BitString n)`, `L.learn n` produces a hypothesis of error above
-`ε` with probability at most `δ`. -/
-def LearnsAt (L : UniformPACLearner) (n m : ℕ) (C : ConceptClass (BitString n) Bool)
-    (ε δ : ℝ) : Prop :=
-  ∀ f ∈ C, ∀ D : PMF (BitString n),
-    (((sampleRows D f m).bind fun rows => ProbComp.eval (L.learn n rows)).toOuterMeasure
-      {h | ε < distError D f (L.hypothesis n h)}).toReal ≤ δ
+/-- Fixed-distribution learning of concept `f` under input distribution `D : PMF (BitString n)`
+from `m` i.i.d. examples: `L.learn n` produces a hypothesis of error above `ε` with probability at
+most `δ`. -/
+def LearnsOn (L : UniformPACLearner) {n : ℕ} (D : PMF (BitString n)) (f : BooleanFunction n)
+    (m : ℕ) (ε δ : ℝ) : Prop :=
+  (((sampleRows D f m).bind fun rows => ProbComp.eval (L.learn n rows)).toOuterMeasure
+    {h | ε < distError D f (L.hypothesis n h)}).toReal ≤ δ
 
-/-- Unfold `LearnsAt`. -/
-theorem learnsAt_iff {L : UniformPACLearner} {n m : ℕ} {C : ConceptClass (BitString n) Bool}
-    {ε δ : ℝ} : L.LearnsAt n m C ε δ ↔ ∀ f ∈ C, ∀ D : PMF (BitString n),
+/-- Unfold `LearnsOn`. -/
+theorem learnsOn_iff {L : UniformPACLearner} {n m : ℕ} {D : PMF (BitString n)}
+    {f : BooleanFunction n} {ε δ : ℝ} : L.LearnsOn D f m ε δ ↔
       (((sampleRows D f m).bind fun rows => ProbComp.eval (L.learn n rows)).toOuterMeasure
         {h | ε < distError D f (L.hypothesis n h)}).toReal ≤ δ :=
   Iff.rfl
+
+/-- `LearnsOn` is monotone in larger error and failure bounds. -/
+theorem LearnsOn.mono {L : UniformPACLearner} {n m : ℕ} {D : PMF (BitString n)}
+    {f : BooleanFunction n} {ε ε' δ δ' : ℝ}
+    (hL : L.LearnsOn D f m ε δ) (hε : ε ≤ ε') (hδ : δ ≤ δ') :
+    L.LearnsOn D f m ε' δ' :=
+  (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+    (((sampleRows D f m).bind _).toOuterMeasure.mono fun _ hh => hε.trans_lt hh)).trans
+    (hL.trans hδ)
+
+/-- Distribution-free learning at arity `n` from `m` i.i.d. examples: for every concept `f ∈ C` and
+every input distribution `D : PMF (BitString n)`, `L.learn n` learns `f` on `D` with error `ε` and
+failure probability `δ`. -/
+def LearnsAt (L : UniformPACLearner) (n m : ℕ) (C : ConceptClass (BitString n) Bool)
+    (ε δ : ℝ) : Prop :=
+  ∀ f ∈ C, ∀ D : PMF (BitString n), L.LearnsOn D f m ε δ
+
+/-- Unfold `LearnsAt`. -/
+theorem learnsAt_iff {L : UniformPACLearner} {n m : ℕ} {C : ConceptClass (BitString n) Bool}
+    {ε δ : ℝ} : L.LearnsAt n m C ε δ ↔
+      ∀ f ∈ C, ∀ D : PMF (BitString n), L.LearnsOn D f m ε δ :=
+  Iff.rfl
+
+/-- Specialize `LearnsAt` to a single concept `f ∈ C` and input distribution `D`. -/
+theorem LearnsAt.learnsOn {L : UniformPACLearner} {n m : ℕ}
+    {C : ConceptClass (BitString n) Bool} {ε δ : ℝ}
+    (hL : L.LearnsAt n m C ε δ) {f : BooleanFunction n} (hf : f ∈ C)
+    (D : PMF (BitString n)) : L.LearnsOn D f m ε δ :=
+  hL f hf D
 
 /-- `LearnsAt` is monotone in smaller concept classes and larger error and failure bounds. -/
 theorem LearnsAt.mono {L : UniformPACLearner} {n m : ℕ}
     {C C' : ConceptClass (BitString n) Bool} {ε ε' δ δ' : ℝ}
     (hL : L.LearnsAt n m C ε δ) (hC : C' ⊆ C) (hε : ε ≤ ε') (hδ : δ ≤ δ') :
-    L.LearnsAt n m C' ε' δ' := fun f hf D =>
-  (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (((sampleRows D f m).bind _).toOuterMeasure.mono fun _ hh => hε.trans_lt hh)).trans
-    ((hL f (hC hf) D).trans hδ)
+    L.LearnsAt n m C' ε' δ' := fun _ hf D =>
+  (hL.learnsOn (hC hf) D).mono hε hδ
 
 end UniformPACLearner
 
@@ -669,10 +697,8 @@ private theorem validatedPredict_step_lower {n P k : ℕ} (hP : 0 < P) (L : Unif
         Validation.check L.eval ⟨validationCutoff P k, h, rows⟩ = true}ᶜ =
         {rows | Validation.check L.eval ⟨validationCutoff P k, h, rows⟩ = false} from
       Set.ext fun _ => by simp] at hcomp
-    have hmul := mul_le_mul (show (1 : ℝ) / 2 ≤ acc by linarith)
-      (show (1 : ℝ) / (P : ℝ) ≤ 1 / 2 - e by linarith) (by positivity) hacc0
     have h1 : (1 : ℝ) / (2 * P) = 1 / 2 * (1 / (P : ℝ)) := by ring
-    linarith
+    nlinarith [show (0 : ℝ) ≤ 1 / (P : ℝ) by positivity]
   · simp only [hgood, ↓reduceIte, zero_sub]
     by_cases hmid : e ≤ 1 / 2
     · nlinarith
@@ -680,14 +706,14 @@ private theorem validatedPredict_step_lower {n P k : ℕ} (hP : 0 < P) (L : Unif
       have := distError_le_one D f (L.hypothesis n h)
       nlinarith
 
-/-- **Validated weak-learner prediction lower bound**: if `L` learns `{f}` at `(n, m)` with error
-`1 / 2 - 1 / P` and failure probability `1 - 1 / R`, then training `L` on `m` examples, validating
-with `Validation.check` on `validationSamples P k` holdout examples, and predicting with
+/-- **Validated weak-learner prediction lower bound**: if `L` learns `f` on `D` from `m` examples
+with error `1 / 2 - 1 / P` and failure probability `1 - 1 / R`, then training `L` on `m` examples,
+validating with `Validation.check` on `validationSamples P k` holdout examples, and predicting with
 `L.validatedPredict` agrees with `f` on a fresh draw `x ~ D` with probability at least
 `1 / 2 + 1 / (2 * P * R) - exp(-(k + 2)) / 2`. -/
 theorem prob_validatedPredict_eq_ge {n m P R k : ℕ} (hP : 0 < P)
     (L : UniformPACLearner) (D : PMF (BitString n)) (f : BooleanFunction n)
-    (hL : L.LearnsAt n m {f} (1 / 2 - 1 / (P : ℝ)) (1 - 1 / (R : ℝ))) :
+    (hL : L.LearnsOn D f m (1 / 2 - 1 / (P : ℝ)) (1 - 1 / (R : ℝ))) :
     1 / 2 + 1 / (2 * (P : ℝ) * (R : ℝ)) - Real.exp (-((k + 2 : ℕ) : ℝ)) / 2 ≤
       ((((sampleRows D f m).bind fun trainRows =>
           (ProbComp.eval (L.learn n trainRows)).bind fun h =>
@@ -696,65 +722,48 @@ theorem prob_validatedPredict_eq_ge {n m P R k : ℕ} (hP : 0 < P)
                 (ProbComp.eval (L.validatedPredict (validationCutoff P k) h valRows
                   (List.ofFn x))).map fun b => decide (b = f x)) true).toReal) := by
   classical
-  let μh := (sampleRows D f m).bind fun rows => ProbComp.eval (L.learn n rows)
+  rw [← PMF.bind_bind]
+  set μh := (sampleRows D f m).bind fun rows => ProbComp.eval (L.learn n rows)
   let good : Set (List Bool) := {h | distError D f (L.hypothesis n h) ≤ 1 / 2 - 1 / (P : ℝ)}
   have hgood_prob : 1 / (R : ℝ) ≤ (μh.toOuterMeasure good).toReal := by
     have := PMF.toOuterMeasure_toReal_add_compl μh good
     have heq : goodᶜ = {h | 1 / 2 - 1 / (P : ℝ) < distError D f (L.hypothesis n h)} :=
       Set.ext fun _ => by simp [good]
-    linarith [heq ▸ hL f (Set.mem_singleton_self f) D]
-  rw [show ((sampleRows D f m).bind fun trainRows => (ProbComp.eval (L.learn n trainRows)).bind
-      fun h => (sampleRows D f (validationSamples P k)).bind fun valRows => D.bind fun x =>
+    linarith [heq ▸ UniformPACLearner.learnsOn_iff.mp hL]
+  rw [PMF.bind_apply_toReal_tsum]
+  have hsR : Summable fun h => (μh h).toReal *
+      (((sampleRows D f (validationSamples P k)).bind fun valRows => D.bind fun x =>
         (ProbComp.eval (L.validatedPredict (validationCutoff P k) h valRows (List.ofFn x))).map
-          fun b => decide (b = f x)) =
-      (μh.bind fun h => (sampleRows D f (validationSamples P k)).bind fun valRows => D.bind fun x =>
-        (ProbComp.eval (L.validatedPredict (validationCutoff P k) h valRows (List.ofFn x))).map
-          fun b => decide (b = f x)) by simp [μh, PMF.bind_bind],
-    PMF.bind_apply_toReal_tsum]
-  simp_rw [validatedPredict_fixed_eq]
+          fun b => decide (b = f x)) true).toReal :=
+    PMF.summable_toReal_mul_of_abs_le μh _ (C := 1) fun _ _ =>
+      (abs_of_nonneg ENNReal.toReal_nonneg).trans_le
+        (ENNReal.toReal_le_of_le_ofReal zero_le_one (ENNReal.ofReal_one ▸ PMF.coe_le_one _ _))
+  simp_rw [validatedPredict_fixed_eq] at hsR ⊢
+  have hind : Summable fun h => (μh h).toReal * (if h ∈ good then (1 : ℝ) else 0) :=
+    PMF.summable_toReal_mul_of_abs_le μh _ (C := 1) fun _ _ => by split_ifs <;> norm_num
   have hsL : Summable fun h => (μh h).toReal * (1 / 2 - Real.exp (-((k + 2 : ℕ) : ℝ)) / 2 +
-      (1 / (2 * (P : ℝ))) * (if h ∈ good then (1 : ℝ) else 0)) :=
-    PMF.summable_toReal_mul_of_abs_le μh _ (C := 2) fun _ _ => by
-      have := exp_neg_add_two_le_quarter k
-      have : (0 : ℝ) < Real.exp (-((k + 2 : ℕ) : ℝ)) := Real.exp_pos _
-      have : (0 : ℝ) ≤ 1 / (2 * (P : ℝ)) := by positivity
-      have : (1 : ℝ) ≤ P := by exact_mod_cast hP
-      have : (1 : ℝ) / (2 * P) ≤ 1 := (div_le_one (by positivity)).mpr (by linarith)
-      split_ifs <;> rw [abs_le] <;> constructor <;> linarith
-  have hsR : Summable fun h => (μh h).toReal * (1 / 2 + ((sampleRows D f
-      (validationSamples P k)).toOuterMeasure
-        {rows | Validation.check L.eval ⟨validationCutoff P k, h, rows⟩ = true}).toReal *
-      (1 / 2 - distError D f (L.hypothesis n h))) :=
-    PMF.summable_toReal_mul_of_abs_le μh _ (C := 2) fun h _ => by
-      set acc := ((sampleRows D f (validationSamples P k)).toOuterMeasure
-        {rows | Validation.check L.eval ⟨validationCutoff P k, h, rows⟩ = true}).toReal
-      have : 0 ≤ acc := ENNReal.toReal_nonneg
-      have : acc ≤ 1 := ENNReal.toReal_le_of_le_ofReal zero_le_one
-        (ENNReal.ofReal_one ▸ PMF.toOuterMeasure_le_one _ _)
-      have := distError_nonneg D f (L.hypothesis n h)
-      have := distError_le_one D f (L.hypothesis n h)
-      rw [abs_le]
-      constructor <;> nlinarith
+      (1 / (2 * (P : ℝ))) * (if h ∈ good then (1 : ℝ) else 0)) := by
+    simpa only [mul_add, mul_left_comm _ (1 / (2 * (P : ℝ)))] using
+      ((PMF.summable_toReal μh).mul_right _).add (hind.mul_left _)
   have hmono := PMF.tsum_toReal_mul_mono_support μh hsL hsR fun h _ => by
     have hstep := validatedPredict_step_lower (k := k) hP L D f h
-    by_cases hh : h ∈ good <;>
-      · simp only [hh, ↓reduceIte, mul_one, mul_zero,
-          show distError D f (L.hypothesis n h) ≤ 1 / 2 - 1 / ↑P ↔ h ∈ good from Iff.rfl]
-          at hstep ⊢
+    by_cases hh : distError D f (L.hypothesis n h) ≤ 1 / 2 - 1 / (P : ℝ) <;>
+      · simp only [good, Set.mem_ofPred_eq, hh, ↓reduceIte, mul_one, mul_zero] at hstep ⊢
         linarith
-  rw [PMF.tsum_toReal_mul_affine μh _ _ (PMF.summable_toReal_mul_of_abs_le μh _ (C := 1)
-    fun _ _ => by split_ifs <;> norm_num), tsum_toReal_indicator_eq_toOuterMeasure] at hmono
+  rw [PMF.tsum_toReal_mul_affine μh _ _ hind, tsum_toReal_indicator_eq_toOuterMeasure] at hmono
   have := mul_le_mul_of_nonneg_left hgood_prob (show (0 : ℝ) ≤ 1 / (2 * P) by positivity)
   have : (1 : ℝ) / (2 * P) * (1 / (R : ℝ)) = 1 / (2 * (P : ℝ) * (R : ℝ)) := by ring
   linarith
 
 /-- **Two-sided distinguishing advantage of `validatedPredict`**: when `D = (1/2) D₀ + (1/2) D₁`
-with `f = false` on `D₀.support` and `f = true` on `D₁.support`, running `L` and `validatedPredict`
+with `f = false` on `D₀.support` and `f = true` on `D₁.support`, if `L` learns `f` on `D` with
+error `1 / 2 - 1 / P` and failure probability `1 - 1 / R`, then running `L` and `validatedPredict`
 outputs `true` more often on `D₁` than on `D₀` by at least `1 / (P * R) - exp(-(k + 2))`. -/
 theorem prob_validatedPredict_diff_ge {n m P R k : ℕ} (hP : 0 < P)
     (L : UniformPACLearner) (D₀ D₁ : PMF (BitString n)) (f : BooleanFunction n)
     (hf₀ : ∀ x ∈ D₀.support, f x = false) (hf₁ : ∀ x ∈ D₁.support, f x = true)
-    (hL : L.LearnsAt n m {f} (1 / 2 - 1 / (P : ℝ)) (1 - 1 / (R : ℝ))) :
+    (hL : L.LearnsOn ((PMF.uniformOfFintype Bool).bind fun b => if b then D₁ else D₀) f m
+      (1 / 2 - 1 / (P : ℝ)) (1 - 1 / (R : ℝ))) :
     let D := (PMF.uniformOfFintype Bool).bind fun b => if b then D₁ else D₀
     let run (Dtest : PMF (BitString n)) : PMF Bool :=
       (sampleRows D f m).bind fun trainRows => (ProbComp.eval (L.learn n trainRows)).bind fun h =>
@@ -860,8 +869,8 @@ theorem ofFn_mapInput (n : ℕ) (x : BitString n) :
   mapConcept_mem := Filter.Eventually.of_forall fun _ _ hf => hf
   mapConcept_apply := Filter.Eventually.of_forall fun _ _ _ x => by simp
 
-/-- Composition of two prediction-preserving reductions ([PittWarmuth1990]). -/
-@[expose] def comp {C₃ : ∀ n, ConceptClass (BitString n) Bool}
+/-- Transitive composition of two prediction-preserving reductions ([PittWarmuth1990]). -/
+@[expose] def trans {C₃ : ∀ n, ConceptClass (BitString n) Bool}
     (R₂ : PredictionPreservingReduction C₂ C₃) : PredictionPreservingReduction C₁ C₃ where
   dim n := R₂.dim (R.dim n)
   dim_ppt := R₂.dim_ppt.comp R.dim_ppt
@@ -923,6 +932,34 @@ theorem hypothesis_pullbackLearner (L : UniformPACLearner) (n : ℕ) (code : Lis
     (R.pullbackLearner L).hypothesis n code x = L.hypothesis (R.dim n) code (R.mapInput n x) := by
   simp only [UniformPACLearner.hypothesis, pullbackLearner, List.length_ofFn, ofFn_mapInput]
 
+private theorem pullback_failProb_eq {n m : ℕ} (D : PMF (BitString n)) (f : BooleanFunction n)
+    (learn : List (List Bool × Bool) → ProbComp (List Bool))
+    (eval : List Bool × List Bool → Bool) (ε : ℝ)
+    (happ : ∀ x : BitString n, R.mapConcept n f (R.mapInput n x) = f x) :
+    (((sampleRows D f m).bind fun rows =>
+        ProbComp.eval (learn (rows.map fun r => (R.mapWord n r.1, r.2)))).toOuterMeasure
+      {h | ε < distError D f (fun x => eval (h, R.mapWord n (List.ofFn x)))}).toReal =
+    (((sampleRows (D.map (R.mapInput n)) (R.mapConcept n f) m).bind fun rows =>
+        ProbComp.eval (learn rows)).toOuterMeasure
+      {h | ε < distError (D.map (R.mapInput n)) (R.mapConcept n f)
+        (fun y => eval (h, List.ofFn y))}).toReal := by
+  have hrows := map_sampleRows D f (R.mapInput n) (R.mapWord n) (R.mapConcept n f)
+    (fun x => (R.ofFn_mapInput n x).symm) happ (m := m)
+  have hbind : ((sampleRows D f m).bind fun rows =>
+      ProbComp.eval (learn (rows.map fun r => (R.mapWord n r.1, r.2)))) =
+      ((sampleRows (D.map (R.mapInput n)) (R.mapConcept n f) m).bind fun rows =>
+        ProbComp.eval (learn rows)) := by
+    rw [← hrows, PMF.bind_map]
+    rfl
+  have herr (h : List Bool) :
+      distError D f (fun x => eval (h, R.mapWord n (List.ofFn x))) =
+        distError (D.map (R.mapInput n)) (R.mapConcept n f) (fun y => eval (h, List.ofFn y)) := by
+    rw [distError_map, show R.mapConcept n f ∘ R.mapInput n = f from funext happ]
+    congr 1
+    funext x
+    simp only [Function.comp_apply, ofFn_mapInput]
+  simp only [hbind, herr]
+
 /-- Pointwise preservation of `LearnsAt` along a prediction-preserving reduction. -/
 theorem learnsAt_pullbackLearner (L : UniformPACLearner) {n m : ℕ} {ε δ : ℝ}
     (hmem : ∀ f ∈ C₁ n, R.mapConcept n f ∈ C₂ (R.dim n))
@@ -930,21 +967,15 @@ theorem learnsAt_pullbackLearner (L : UniformPACLearner) {n m : ℕ} {ε δ : �
     (hL : L.LearnsAt (R.dim n) m (C₂ (R.dim n)) ε δ) :
     (R.pullbackLearner L).LearnsAt n m (C₁ n) ε δ := by
   intro f hf D
-  have hrows := map_sampleRows D f (R.mapInput n) (R.mapWord n) (R.mapConcept n f)
-    (fun x => (R.ofFn_mapInput n x).symm) (happ f hf) (m := m)
-  have hbind : ((sampleRows D f m).bind fun rows =>
-      ProbComp.eval ((R.pullbackLearner L).learn n rows)) =
-      ((sampleRows (D.map (R.mapInput n)) (R.mapConcept n f) m).bind fun rows =>
-        ProbComp.eval (L.learn (R.dim n) rows)) := by
-    rw [← hrows, PMF.bind_map]
-    rfl
-  have herr (h : List Bool) :
-      distError D f ((R.pullbackLearner L).hypothesis n h) =
-        distError (D.map (R.mapInput n)) (R.mapConcept n f) (L.hypothesis (R.dim n) h) := by
-    rw [distError_map, show R.mapConcept n f ∘ R.mapInput n = f from funext (happ f hf),
-      show L.hypothesis (R.dim n) h ∘ R.mapInput n = (R.pullbackLearner L).hypothesis n h from
-        funext fun x => (R.hypothesis_pullbackLearner L n h x).symm]
-  simpa only [hbind, herr] using hL (R.mapConcept n f) (hmem f hf) (D.map (R.mapInput n))
+  have heq := R.pullback_failProb_eq D f (L.learn (R.dim n)) L.eval ε (happ f hf) (m := m)
+  have hhyp (h : List Bool) : (R.pullbackLearner L).hypothesis n h =
+      fun x => L.eval (h, R.mapWord n (List.ofFn x)) :=
+    funext fun x => by
+      simp only [R.hypothesis_pullbackLearner, UniformPACLearner.hypothesis_apply, ofFn_mapInput]
+  have hhyp₂ (h : List Bool) : L.hypothesis (R.dim n) h = fun y => L.eval (h, List.ofFn y) := rfl
+  simp only [UniformPACLearner.learnsOn_iff, hhyp]
+  simpa only [pullbackLearner, hhyp₂, heq] using
+    UniformPACLearner.learnsOn_iff.mp (hL.learnsOn (hmem f hf) (D.map (R.mapInput n)))
 
 /-- **Pitt-Warmuth preservation of scheduled uniform PPT PAC learnability** ([PittWarmuth1990]). -/
 theorem uniformPACLearnableAt {ε₁ δ₁ ε₂ δ₂ : ℕ → ℝ} (hL : UniformPACLearnableAt C₂ ε₂ δ₂)
@@ -996,20 +1027,10 @@ theorem uniformPACLearnable (hL : UniformPACLearnable C₂) : UniformPACLearnabl
       (encProd encUnary (encProd encUnary encUnary)) by realize_ppt), ?_⟩
   filter_upwards [R.mapConcept_mem, R.mapConcept_apply, R.dim_tendsto.eventually hLe] with
     n hmem happ hLn a b ha hb f hf D
-  have htr := map_sampleRows D f (R.mapInput n) (R.mapWord n) (R.mapConcept n f)
-    (fun x => (R.ofFn_mapInput n x).symm) (happ f hf) (m := m (R.dim n) a b)
-  have hbind : ((sampleRows D f (m (R.dim n) a b)).bind fun rows =>
-      ProbComp.eval (learn₁ n a b rows)) =
-      ((sampleRows (D.map (R.mapInput n)) (R.mapConcept n f) (m (R.dim n) a b)).bind fun rows =>
-        ProbComp.eval (learn (R.dim n) a b rows)) := by
-    rw [← htr, PMF.bind_map]
-    rfl
-  have herr (h : List Bool) : distError D f (fun x => eval₁ (h, List.ofFn x)) =
-      distError (D.map (R.mapInput n)) (R.mapConcept n f) (fun y => eval (h, List.ofFn y)) := by
-    rw [distError_map, show R.mapConcept n f ∘ R.mapInput n = f from funext (happ f hf),
-      show (fun y => eval (h, List.ofFn y)) ∘ R.mapInput n = fun x => eval₁ (h, List.ofFn x) from
-        funext fun x => by simp [eval₁, List.length_ofFn, ofFn_mapInput]]
-  simpa only [hbind, herr] using hLn a b ha hb (R.mapConcept n f) (hmem f hf) (D.map (R.mapInput n))
+  have heq := R.pullback_failProb_eq D f (learn (R.dim n) a b) eval (1 / (a : ℝ)) (happ f hf)
+    (m := m (R.dim n) a b)
+  simpa only [learn₁, eval₁, List.length_ofFn, heq] using
+    hLn a b ha hb (R.mapConcept n f) (hmem f hf) (D.map (R.mapInput n))
 
 /-- Contrapositive transport of weak uniform PPT PAC unlearnability ([PittWarmuth1990]). -/
 theorem not_weakUniformPACLearnable (hnot : ¬ WeakUniformPACLearnable C₁) :
