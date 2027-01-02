@@ -304,8 +304,7 @@ private theorem eval_postLoop_idx_le_of_step (xStar : X) :
         by_cases hxx : x = xStar
         · simpa [hxx, runState_pure, StateT.run_pure, ProbComp.eval_pure] using hbase
         · simp only [hxx, ↓reduceIte, runState_bind, runState_query, StateT.run_bind]
-          have hrec := eval_postLoop_idx_le_of_step params I g H_aux idxOut sk r a H_in B forge
-            postWin hforge hpost xStar rem' evalLog (x :: fdhLog)
+          have hrec := eval_postLoop_idx_le_of_step xStar rem' evalLog (x :: fdhLog)
             (some (st', .inl (threshOPRFPartialEval (Shamir.share params r (sk : F) server.val)
               ((blind : F) • H_in (a, x)))))
             (log1 ++ [((a, .hashIn x), combineOracle H_in H_aux (a, .hashIn x))])
@@ -329,45 +328,35 @@ public theorem eval_trackLoop_idx_le_of_step
             some (xStar, (sk : F) • H_in (a, xStar))))) ≤
       Game.succProbability (preWin rem evalLog st (extractOutLog a pre)) := by
   refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) ?_
-  let rec go : ∀ (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out)))
-      (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
-      ((ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false (sk : F) r a B rem evalLog
-          st).runState fun d l => pure (combineOracle H_in H_aux d,
-            l ++ [(d, combineOracle H_in H_aux d)])).run pre)).bind fun ⟨⟨_, chal⟩, log⟩ =>
-          match chal with
-          | none => PMF.pure false
-          | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut]? =
-              some (xStar, (sk : F) • H_in (a, xStar))))) true ≤
-      preWin rem evalLog st (extractOutLog a pre) true
-    | rem, evalLog, st, pre => by
-      rw [saltedThreshOPRFTrackLoop_eq, hpre, runState_bind, StateT.run_bind, ProbComp.eval_bind,
-        PMF.bind_bind]
-      refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨resp, log1⟩ _ => ?_
-      dsimp only [oprfTrackBody]
-      cases resp with
-      | guess _ => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
-      | challenge xStar stStar =>
-        by_cases hm : xStar ∈ evalLog
-        · simp [hm, runState_pure, StateT.run_pure, ProbComp.eval_pure]
-        · simp only [hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
-            StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, bind_assoc,
-            ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
-            ProbComp.eval_uniform]
-          exact Probability.PMF.bind_apply_mono_on_support _ true fun yStar _ =>
-            eval_postLoop_idx_le_of_step params I g H_aux idxOut sk r a H_in B forge postWin
-              hforge hpost xStar rem evalLog evalLog (some (stStar, .inr yStar)) log1 hm
-      | eval server x blind st' =>
-        cases rem with
-        | zero => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
-        | succ rem' =>
-          simp only [runState_bind, runState_query, StateT.run_bind]
-          have hrec := go rem' (x :: evalLog)
-            (some (st', .inl (threshOPRFPartialEval (Shamir.share params r (sk : F) server.val)
-              ((blind : F) • H_in (a, x)))))
-            (log1 ++ [((a, .hashIn x), combineOracle H_in H_aux (a, .hashIn x))])
-          rw [extractOutLog_append_hashIn] at hrec
-          exact (le_of_eq (by simp [StateT.run, combineOracle])).trans hrec
-  exact go rem evalLog st pre
+  induction rem using Nat.strong_induction_on generalizing evalLog st pre with
+  | ind rem ih =>
+    rw [saltedThreshOPRFTrackLoop_eq, hpre, runState_bind, StateT.run_bind, ProbComp.eval_bind,
+      PMF.bind_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨resp, log1⟩ _ => ?_
+    dsimp only [oprfTrackBody]
+    cases resp with
+    | guess _ => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
+    | challenge xStar stStar =>
+      by_cases hm : xStar ∈ evalLog
+      · simp [hm, runState_pure, StateT.run_pure, ProbComp.eval_pure]
+      · simp only [hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
+          StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, bind_assoc,
+          ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_bind,
+          ProbComp.eval_uniform]
+        exact Probability.PMF.bind_apply_mono_on_support _ true fun yStar _ =>
+          eval_postLoop_idx_le_of_step params I g H_aux idxOut sk r a H_in B forge postWin
+            hforge hpost xStar rem evalLog evalLog (some (stStar, .inr yStar)) log1 hm
+    | eval server x blind st' =>
+      cases rem with
+      | zero => simp [runState_pure, StateT.run_pure, ProbComp.eval_pure]
+      | succ rem' =>
+        simp only [runState_bind, runState_query, StateT.run_bind]
+        have hrec := ih rem' (Nat.lt_succ_self rem') (x :: evalLog)
+          (some (st', .inl (threshOPRFPartialEval (Shamir.share params r (sk : F) server.val)
+            ((blind : F) • H_in (a, x)))))
+          (log1 ++ [((a, .hashIn x), combineOracle H_in H_aux (a, .hashIn x))])
+        rw [extractOutLog_append_hashIn] at hrec
+        exact (le_of_eq (by simp [StateT.run, combineOracle])).trans hrec
 
 end TrackStep
 

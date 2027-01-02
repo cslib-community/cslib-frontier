@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.Linarith
@@ -62,10 +63,9 @@ private theorem negligible_div_card_div_poly {S polyK : ℕ → ℕ} {Salt : ℕ
     [∀ n, Fintype (Salt n)] (hK : PolynomiallyBounded polyK)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) :
     Negligible fun n => (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / (polyK n : ℝ≥0)) := by
-  have hle : ∀ n, (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) / (polyK n : ℝ≥0)) ≤
-      (polyK n : ℝ≥0) * ((S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)) := fun n => by
-    rw [div_div_eq_mul_div, mul_comm, mul_div_assoc]
-  negligible using hle
+  convert hSaltS.polynomiallyBounded_mul hK using 1
+  funext n
+  rw [div_div_eq_mul_div, mul_comm (S n : ℝ≥0), mul_div_assoc]
 
 private theorem airom_slack_term_le (s sl a b d : ℕ) (hab : a ≤ b) :
     2 * Real.log 2 * ((s : ℝ) + (sl : ℝ)) * (a : ℝ) / (d : ℝ) ≤
@@ -349,13 +349,10 @@ public theorem negligible_airom_saltedKhPrfHashed [∀ n, DecidableEq (G n)]
   have hpolyR : PolynomiallyBounded polyR := by fun_prop
   let ε : ℕ → ℕ → ℝ≥0 := fun _ n =>
     (polyR n : ℝ≥0) / (q n : ℝ≥0) + (polyR n : ℝ≥0) / (q n : ℝ≥0)
-  have hε : ∀ d, Negligible (ε d) := fun _ => by
+  have hε : ∀ d, Negligible (ε d) := fun _ =>
     have h2 : Negligible fun n => (polyR n : ℝ≥0) / (q n : ℝ≥0) := by
-      have hle : ∀ n, (polyR n : ℝ≥0) / (q n : ℝ≥0) ≤
-          (polyR n : ℝ≥0) * ((1 : ℝ≥0) / (q n : ℝ≥0)) := fun _ => by
-        simp [div_eq_mul_inv]
-      negligible using hle
-    exact h2.add h2
+      simpa only [mul_one_div] using hq.polynomiallyBounded_mul hpolyR
+    h2.add h2
   refine negligible_of_airom_poly
     (T_exp := fun n => (m n + 1) * T n + 2 * m n + 1)
     (denom := fun n => (Fintype.card (Salt n) : ℝ≥0)) (ε := ε) (c := 1)
