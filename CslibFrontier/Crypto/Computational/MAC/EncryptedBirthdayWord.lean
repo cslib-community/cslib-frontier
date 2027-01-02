@@ -39,8 +39,9 @@ hash-then-PRF word games, with a loss of at most one ideal reply guess.
 ## Main results
 
 * `exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget` gives one strict
-  oracle-PPT forger with nonnegligible success in the split-key fresh-message game and a
-  signing-query cap of the scheduled budget plus one.
+  oracle-PPT forger with a signing-query cap of `budget (k / 2) + 1` at every total key length `k`
+  and nonnegligible fresh-message success along even total key lengths `2 * n`, where the split
+  produces two independent `n`-bit keys.
 
 * `exists_boundedDistinguisher_encryptedWordPRF_of_polynomialBirthdayBudget` gives one
   strict oracle-PPT distinguisher with nonnegligible advantage in the guarded hash-then-PRF
@@ -605,9 +606,12 @@ open scoped NNReal in
 /-- A scheduled polynomial-time sample budget yields a strict oracle-PPT forger for the split-key
 guarded word MAC when its birthday term is at least an inverse polynomial at infinitely many
 qualifying component-key lengths. It samples a block width and bounds replies with polynomial
-upper bounds. At total key length `k` it uses at most `budget (k / 2) + 1` signing queries, and its
-fresh-message success is nonnegligible. This is a word-model consequence of the finite MAC
-step following Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232
+upper bounds. At every total key length `k` it uses at most `budget (k / 2) + 1` signing queries
+(hence `budget n + 1` at `k = 2 * n`), and its fresh-message success is nonnegligible along even
+total key lengths `2 * n`, where `key.take (key.length / 2)` and `key.drop (key.length / 2)` are
+two independent uniform `n`-bit keys matching `hInner`, `hExtend`, `hOuter`, and `hReply` (ruling
+out odd-length key-split artifacts). This is a word-model consequence of the finite MAC step
+following Theorem 6.5 of [BonehShoup2023], v0.6, §6.5, printed p. 232
 ([#5801](https://github.com/cslib-community/cslib-frontier/issues/5801)). -/
 theorem exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
     (PF F : List Bool → List Bool → List Bool) (digest width cap limit budget : ℕ → ℕ)
@@ -630,10 +634,10 @@ theorem exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
       (F (List.ofFn key.2) (PF (List.ofFn key.1) word)).length ≤ limit n) :
     ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       (∀ k aux, (A k aux).IsQueryBounded (budget (k / 2) + 1)) ∧
-      ¬ Negligible fun k => Game.succProbability (ProbComp.eval (macEufCmaGameOn
+      ¬ Negligible fun n => Game.succProbability (ProbComp.eval (macEufCmaGameOn
         (fun i => PRF.boundedBlockWordValid width cap (i / 2))
         (fun key word => F (key.drop (key.length / 2)) (PF (key.take (key.length / 2)) word))
-        A k)) := by
+        A (2 * n))) := by
   obtain ⟨widthBound, hWidthBound⟩ := hWidth.exists_polynomial_le
   obtain ⟨replyBound, hReplyBound⟩ := hLimit.exists_polynomial_le
   let atWidth (n w : ℕ) := encryptedMACBirthdayForger ⟨budget n, w, replyBound.eval n⟩
@@ -658,21 +662,17 @@ theorem exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
         (ProbComp.sampleDyadicIndex (widthBound.eval (k / 2)))
     simpa only [A, atWidth, Nat.zero_add] using hWidthSample.bind fun w =>
       encryptedMACBirthdayForger_queryBound ⟨budget (k / 2), w, replyBound.eval (k / 2)⟩
-  have hPolyHalf := PolynomiallyBounded.id.mono_of_le (fun k => Nat.div_le_self k 2)
-  have hDyadic := dyadicSize_polynomiallyBounded.comp
-    ((PolynomiallyBounded.polynomial_eval widthBound).comp hPolyHalf)
+  have hDyadic :=
+    dyadicSize_polynomiallyBounded.comp (PolynomiallyBounded.polynomial_eval widthBound)
   apply not_negligible_of_frequently_inv_le
     ((PolynomiallyBoundedNNReal.natCast hDyadic).mul
-      ((PolynomiallyBoundedNNReal.natCast (hP.comp hPolyHalf)).add (.const 32)))
-  refine frequently_atTop.mpr fun k => ?_
-  obtain ⟨n, hkn, hCap, hSpace, hPos, hMargin⟩ := frequently_atTop.mp hGood k
-  refine ⟨n + n, hkn.trans (Nat.le_add_right n n), ?_⟩
+      ((PolynomiallyBoundedNNReal.natCast hP).add (.const 32)))
+  refine hGood.mono fun n ⟨hCap, hSpace, hPos, hMargin⟩ => ?_
   have hn : (n + n) / 2 = n := by omega
   have hPos' : 0 < (P n : ℝ≥0) := by exact_mod_cast hPos
-  simp only [hn]
   refine ⟨mul_pos (by exact_mod_cast dyadicSize_pos (widthBound.eval n))
     (add_pos hPos' (by norm_num)), ?_⟩
-  rw [eval_macEufCmaGameOn_eq_guardedForgeGame (PRF.boundedBlockWordValid width cap)
+  rw [two_mul, eval_macEufCmaGameOn_eq_guardedForgeGame (PRF.boundedBlockWordValid width cap)
     (fun key word => F key.2 (PF key.1 word)) A n]
   simp only [A, hn, eval_guardedForgeGame_sample_bind]
   obtain ⟨s, hs, hPairs, hFinite⟩ :=
@@ -810,9 +810,9 @@ open scoped NNReal in
 private example :
     ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       (∀ k aux, (A k aux).IsQueryBounded 6) ∧
-      ¬ Negligible fun k => Game.succProbability (ProbComp.eval (macEufCmaGameOn
+      ¬ Negligible fun n => Game.succProbability (ProbComp.eval (macEufCmaGameOn
         (fun i => PRF.boundedBlockWordValid (fun _ => 1) (fun _ => 3) (i / 2))
-        (fun _ _ => []) A k)) := by
+        (fun _ _ => []) A (2 * n))) := by
   refine exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
     (fun _ _ => []) (fun _ _ => []) (fun _ => 0) (fun _ => 1) (fun _ => 3) (fun _ => 0)
     (fun _ => 5) (.const 1) (.const 0) (.const 5) (PolynomiallyBounded.const 4)
@@ -829,9 +829,9 @@ private example :
     let PF := fun (key : Word) => firstBlockDigest (birthdayLogWidth key.length) key
     ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       (∀ k aux, (A k aux).IsQueryBounded 6) ∧
-      ¬ Negligible fun k => Game.succProbability (ProbComp.eval (macEufCmaGameOn
+      ¬ Negligible fun n => Game.succProbability (ProbComp.eval (macEufCmaGameOn
         (fun i => PRF.boundedBlockWordValid birthdayLogWidth (fun _ => 4) (i / 2))
-        (fun key word => PF (key.take (key.length / 2)) word) A k)) := by
+        (fun key word => PF (key.take (key.length / 2)) word) A (2 * n))) := by
   intro PF
   refine exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
     PF (fun _ word => word) birthdayLogWidth birthdayLogWidth (fun _ => 4) birthdayLogWidth
@@ -851,6 +851,107 @@ private example :
     dsimp only [PF]
     simpa only [List.length_ofFn, Fintype.card_fin] using
       (firstBlockDigest_length (birthdayLogWidth n) (List.ofFn key.1) word).le
+
+-- Positive even-length witness on a domain-guarded outer permutation `F` whose domain check
+-- depends on `k2.length`.
+open scoped NNReal in
+private example :
+    let PF := fun (key : Word) => firstBlockDigest (birthdayLogWidth key.length) key
+    let F := fun (k2 y : Word) => if y.length == birthdayLogWidth k2.length then y else []
+    ∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
+      (∀ k aux, (A k aux).IsQueryBounded 6) ∧
+      ¬ Negligible fun n => Game.succProbability (ProbComp.eval (macEufCmaGameOn
+        (fun i => PRF.boundedBlockWordValid birthdayLogWidth (fun _ => 4) (i / 2))
+        (fun key word => F (key.drop (key.length / 2)) (PF (key.take (key.length / 2)) word))
+        A (2 * n))) := by
+  intro PF F
+  refine exists_boundedForger_encryptedWordMAC_of_polynomialBirthdayBudget
+    PF F birthdayLogWidth birthdayLogWidth (fun _ => 4) birthdayLogWidth
+    (fun _ => 5) (PolynomiallyBounded.id.mono_of_le (Nat.log_le_self 2))
+    (PolynomiallyBounded.id.mono_of_le (Nat.log_le_self 2)) (.const 5) PolynomiallyBounded.id
+    ?_ ?_ ?_ ?_ ?_
+  · refine eventually_birthdayLogWidth_margin.frequently.mono
+      fun _ ⟨_, hSpace, hPos, hMargin⟩ => ⟨by decide, hSpace, hPos, hMargin.trans ?_⟩
+    exact div_le_div_of_nonneg_left zero_le (by positivity)
+      (mul_le_mul_of_nonneg_right (by norm_num) zero_le)
+  · intro n key word _
+    simpa [PF] using firstBlockDigest_length (birthdayLogWidth n) (List.ofFn key) word
+  · intro n key left right block hl hr _ he
+    simpa [PF] using firstBlockDigest_extend (birthdayLogWidth n) (List.ofFn key) block
+      hl hr (by simpa [PF] using he)
+  · intro n key y hy z hz heq
+    have hy' : y.length = birthdayLogWidth n := hy
+    have hz' : z.length = birthdayLogWidth n := hz
+    simpa [F, hy', hz'] using heq
+  · intro n key word _
+    simp [PF, F, firstBlockDigest_length]
+
+-- Negative odd-vs-even boundary witness: against the same domain-guarded `F`, the 0-query
+-- empty-tag forger wins with probability `1` at odd `k = 7` (where `|key.drop 3| = 4` changes
+-- `birthdayLogWidth`), but has success probability `0` at every even `2 * n` with `2 ≤ n`
+-- (hence `Negligible` along `2 * n`), so it cannot satisfy the even-length conclusion.
+open scoped NNReal in
+private example :
+    let PF := fun (key : Word) => firstBlockDigest (birthdayLogWidth key.length) key
+    let F := fun (k2 y : Word) => if y.length == birthdayLogWidth k2.length then y else []
+    let valid := fun i => PRF.boundedBlockWordValid birthdayLogWidth (fun _ => 4) (i / 2)
+    let tag := fun (key word : Word) =>
+      F (key.drop (key.length / 2)) (PF (key.take (key.length / 2)) word)
+    let A0 : Forger := fun k _ => pure (List.replicate (2 * birthdayLogWidth (k / 2)) false, [])
+    (∀ n, 2 ≤ n → Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tag A0 (2 * n))) = 0) ∧
+    Negligible (fun n =>
+      Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tag A0 (2 * n)))) ∧
+    Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tag A0 7)) = 1 := by
+  intro PF F valid tag A0
+  have hEven : ∀ n, 2 ≤ n →
+      Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tag A0 (2 * n))) = 0 := by
+    intro n hn
+    have hlog : 0 < birthdayLogWidth n := Nat.log_pos (by decide) hn
+    have hEval : ProbComp.eval (macEufCmaGameOn valid tag A0 (2 * n)) = PMF.pure false := by
+      simp only [macEufCmaGameOn, A0, BitString.eval_sampleList, ProbComp.eval_bind,
+        OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun key hkey => ?_).trans (PMF.bind_const _ _)
+      have hlen : key.length = 2 * n := BitString.length_of_mem_support_uniformList hkey
+      have htake : (key.take (key.length / 2)).length = n := by
+        rw [List.length_take, hlen]
+        omega
+      have hdrop : key.length - key.length / 2 = n := by omega
+      have hdig : (PF (key.take (key.length / 2))
+          (List.replicate (2 * birthdayLogWidth n) false)).length = birthdayLogWidth n := by
+        simpa only [PF, htake] using firstBlockDigest_length (birthdayLogWidth n) _ _
+      have htagLen : (tag key (List.replicate (2 * birthdayLogWidth n) false)).length =
+          birthdayLogWidth n := by
+        simp only [tag, F, List.length_drop, hdrop, hdig, beq_self_eq_true, ↓reduceIte]
+      have hne : tag key (List.replicate (2 * birthdayLogWidth n) false) ≠ [] := by
+        intro hemp
+        rw [hemp, List.length_nil] at htagLen
+        omega
+      simp [List.isEmpty_eq_false_iff.mpr hne]
+    rw [hEval]
+    simp [Game.succProbability]
+  have hOdd : Game.succProbability (ProbComp.eval (macEufCmaGameOn valid tag A0 7)) = 1 := by
+    have hlog3 : birthdayLogWidth 3 = 1 := by decide
+    have hlog4 : birthdayLogWidth 4 = 2 := by decide
+    have hEval : ProbComp.eval (macEufCmaGameOn valid tag A0 7) = PMF.pure true := by
+      simp only [macEufCmaGameOn, A0, BitString.eval_sampleList, ProbComp.eval_bind,
+        OracleComp.interpret_pure, StateT.run_pure, ProbComp.eval_pure, PMF.pure_bind]
+      refine (PMF.bind_congr_on_support _ _ _ fun key hkey => ?_).trans (PMF.bind_const _ _)
+      have hlen : key.length = 7 := BitString.length_of_mem_support_uniformList hkey
+      have htake : (key.take (key.length / 2)).length = 3 := by simp [hlen]
+      have hdrop : key.length - key.length / 2 = 4 := by omega
+      have hdig : (PF (key.take (key.length / 2))
+          (List.replicate (2 * birthdayLogWidth (7 / 2)) false)).length = 1 := by
+        simpa only [PF, htake, hlog3] using firstBlockDigest_length 1 _ _
+      have htag : tag key (List.replicate (2 * birthdayLogWidth (7 / 2)) false) = [] := by
+        simp only [tag, F, List.length_drop, hdrop, hdig, hlog4]
+        rfl
+      have hvalid :
+          valid 7 (List.replicate (2 * birthdayLogWidth (7 / 2)) false) = true := by decide
+      simp [hvalid, htag]
+    rw [hEval]
+    simp [Game.succProbability]
+  exact ⟨hEven, negligible_of_eventually_le negligible_zero
+    ((eventually_ge_atTop 2).mono fun n hn => (hEven n hn).le), hOdd⟩
 
 open scoped NNReal in
 private example :
