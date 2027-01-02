@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Reduction.BitHard
 import CslibFrontier.Computability.Complexity.Classes.Padding.Translation
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Composition
 import CslibFrontier.Foundations.Data.Nat.AffineBound
 
 /-!
@@ -56,7 +56,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib Cslib.Complexity Cslib.Probability Turing Turing.MultiTapeTM
+open Cslib Cslib.Complexity Cslib.Probability Turing.MultiTapeTM
 
 /-- **`PromiseBPTIME` under timed deterministic reductions.** If a promise problem `Q` is solvable
 with bounded error within time `O(t₁ m)` on instances whose encoding has length `m`, and `f` is
@@ -68,58 +68,12 @@ theorem preimage_mem_PromiseBPTIME {α β : Type} {enc : α ↪ List Bool} {encB
     (hQ : Q ∈ PromiseBPTIME encB t₁) (hf : ComputableInOWithOutput f enc encB T S)
     (hbound : ∀ a : α, T a + t₁ (encB (f a)).length ≤ C * t₂ (enc a).length + C) :
     Q.preimage f ∈ PromiseBPTIME enc t₂ := by
-  obtain ⟨c₁, c₂, k₂, State₂, hfin₂, m₂, hm₂⟩ := hQ
-  obtain ⟨c_f, k₁, State₁, hfin₁, tm₁, htm₁⟩ := hf.computableInO
-  let m₁ : MultiTapePTM k₁ Bool State₁ := MultiTapePTM.ofDeterministic tm₁
-  let m := m₂.comp m₁ true
-  have h1 (a : α) :
-      let t_f := c_f * (T a + 1)
-      (∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig (enc a)))).support,
-        final.tapes.state = none) ∧
-      ProbComp.eval (m₁.runClosed t_f (enc a)) = PMF.pure (encB (f a)) := by
-    obtain ⟨hhalt, hout⟩ := (htm₁ a).runFrom_of_le le_rfl
-    constructor
-    · intro final hfinal
-      rw [MultiTapePTM.eval_runClosedConfigFrom_ofDeterministic, PMF.support_pure,
-        Set.mem_singleton_iff] at hfinal
-      subst hfinal
-      exact hhalt
-    · rw [MultiTapePTM.eval_runClosed_ofDeterministic, hout]
-  refine ⟨(2 * c_f + c₁) * C + 1, (2 * c_f + c₁) * C + 2 * c_f + c₂ + 4, _, _, inferInstance, m,
-    fun a => ?_⟩
-  set t_f := c_f * (T a + 1)
-  set t_s := c₁ * t₁ (encB (f a)).length + c₂
-  have h1_halt :
-      ∀ final ∈ (ProbComp.eval (m₁.runClosedConfigFrom t_f (m₁.initialConfig (enc a)))).support,
-        final.tapes.state = none := (h1 a).1
-  have h1_out : ProbComp.eval (m₁.runClosed t_f (enc a)) = PMF.pure (encB (f a)) := (h1 a).2
-  have h2_halt : ∀ word ∈ (ProbComp.eval (m₁.runClosed t_f (enc a))).support,
-      ∀ final ∈ (ProbComp.eval (m₂.runClosedConfigFrom t_s (m₂.initialConfig word))).support,
-        final.tapes.state = none := by
-    intro word hword
-    rw [h1_out, PMF.support_pure, Set.mem_singleton_iff] at hword
-    subst hword
-    exact (hm₂ (f a)).1
-  have hcomb_halt := MultiTapePTM.comp_halted m₁ m₂ true (enc a) t_f t_s h1_halt h2_halt
-  have hcomb_eval := MultiTapePTM.eval_comp m₁ m₂ true (enc a) t_f t_s h1_halt h2_halt
-  rw [h1_out, Probability.PMF.monad_bind_eq_bind, PMF.pure_bind] at hcomb_eval
-  have htime_le : t_f + (t_f + 4 + t_s) ≤
-      ((2 * c_f + c₁) * C + 1) * t₂ (enc a).length +
-        ((2 * c_f + c₁) * C + 2 * c_f + c₂ + 4) := by
-    have hb := hbound a
-    have hmul : (2 * c_f + c₁) * (T a + t₁ (encB (f a)).length) ≤
-        (2 * c_f + c₁) * (C * t₂ (enc a).length + C) := Nat.mul_le_mul_left _ hb
-    have hexp : t_f + (t_f + 4 + t_s) = 2 * c_f * T a + c₁ * t₁ (encB (f a)).length +
-        2 * c_f + c₂ + 4 := by
-      dsimp only [t_f, t_s]; ring
-    have hexp2 : (2 * c_f + c₁) * (C * t₂ (enc a).length + C) =
-        (2 * c_f + c₁) * C * t₂ (enc a).length + (2 * c_f + c₁) * C := by ring
-    have hsub : 2 * c_f * T a + c₁ * t₁ (encB (f a)).length ≤
-        (2 * c_f + c₁) * (T a + t₁ (encB (f a)).length) := by nlinarith
-    nlinarith
-  rw [m.eval_runClosedConfigFrom_eq_of_halted _ htime_le hcomb_halt,
-    m.eval_runClosed_eq_of_halted _ htime_le hcomb_halt, hcomb_eval]
-  exact ⟨hcomb_halt, (hm₂ (f a)).2.1, (hm₂ (f a)).2.2⟩
+  obtain ⟨c₁, c₂, k, State, _, m, hm⟩ := hQ
+  obtain ⟨c₁', c₂', k', State', hfinite, m', hm'⟩ :=
+    m.exists_computesInTimeOn_preimage (fun b => (hm b).1) hf hbound
+  refine ⟨c₁', c₂', k', State', hfinite, m', fun a => ⟨(hm' a).2, ?_⟩⟩
+  rw [← (hm' a).1, coe_encBits, PMF.map_id]
+  exact (hm (f a)).2
 
 /-- **Translational padding for `PromiseBPTIME`**: if
 `PromiseBPTIME encBits f₁ ⊆ PromiseBPTIME encBits f₂`, then the collapse transfers along every
