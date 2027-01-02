@@ -43,7 +43,8 @@ private theorem curvature (hi : MemLp id 2 μ) {t : ℝ} (ht : 0 < t) :
   have hs : 0 < W / √t := by positivity
   have hint := integrable_gaussianPosterior_covariance_sq (hi.integrable (by norm_num)) hs b
   rw [show W / √t / √(2 * π) = (√t)⁻¹ by change W / √t / W = _; field_simp] at hint
-  have h := sq_integral_le_integral_bound (hint.const_mul (finrank ℝ E : ℝ))
+  have h := ForMathlib.MeasureTheory.sq_integral_le_integral_bound
+    (hint.const_mul (finrank ℝ E : ℝ))
     (fun y => by
       simpa using ForMathlib.sq_integral_norm_sub_mean_sq_le_covarianceBilin
         (memLp_gaussianPosterior μ hi (W / √t) y) b)
