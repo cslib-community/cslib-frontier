@@ -3769,7 +3769,7 @@ The paper allows real weights and uses only comparisons on the weights (pp. 299�
 The separate §3.3 claim about merging all the lists of a tree in constant time and the remark about failure when a mate is missing remain outside this formalization.
 Other gaps are the running times in §2 (p. 301) and the supersteps of §3.2.
 The §6 bounds for the paper’s comparison model and the linear-processor EREW result of Theorem 6.1 (p. 320) also remain open here.
-Cited in [BoolCREWToNC.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/BoolCREWToNC.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
+Cited in [CREWToWordRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/CREWToWordRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
 ## choukumarsolomon2019

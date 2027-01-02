@@ -9,11 +9,6 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.RazShpilkaPIT
 import CslibFrontier.Computability.Circuit.Boolean.BicliqueCoverAndProjectiveDim
-import CslibFrontier.Init
-import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic
-import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.RingArithmetic
-import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Convolution
-import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.GarnerCRT
 import CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Multiplication
 import CslibFrontier.Computability.Circuit.Boolean.NoisyUniversalRelationAndEIRS
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazAsymptotics

@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.ThresholdMSF
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.LogSpaceMSF
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.CREWToWordRAM
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.BoolCREWToNC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite

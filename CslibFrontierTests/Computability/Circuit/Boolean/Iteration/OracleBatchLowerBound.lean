@@ -7,10 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.QueryTree
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.FiniteBound
-public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.Tradeoff
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.OracleBatchLowerBound.PermOracleCircuit
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FinCases

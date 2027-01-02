@@ -7,11 +7,9 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Defs
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.DerivRank
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Generator
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Hardness
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.OneSparse
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.WhiteBox
 public import Mathlib.Algebra.Field.ZMod

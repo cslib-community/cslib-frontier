@@ -10,7 +10,6 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.ThresholdMSF
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.LogSpaceMSF
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.CREWToWordRAM
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.BoolCREWToNC
 
 /-!
 # Logspace / `L`-uniform `NC²` minimum spanning forest and `CREW` Brent scheduling

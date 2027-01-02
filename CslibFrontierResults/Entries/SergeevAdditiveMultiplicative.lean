@@ -7,10 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveBound
-import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
-import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.UpperBound
 
 register_result "sergeev-2013-lemma-1-additive-matrix" where

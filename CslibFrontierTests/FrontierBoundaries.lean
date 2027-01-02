@@ -15,9 +15,7 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.C
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.WeightedMatching
 import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 import CslibFrontier.Computability.Circuit.Frontier.Protocol
-import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.AverageCase
 import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.HalfspaceComb
-import CslibFrontier.Computability.Circuit.Frontier.ThresholdTop.SingleCut
 import CslibFrontier.Computability.Circuit.Frontier.Witness
 
 /-!

@@ -17,6 +17,11 @@ Core definitions for `Cslib.Circuits.Arithmetic.PoweringGate` and
 `Cslib.Circuits.Arithmetic.PoweringCircuit`, gate operations (`evalWith`, `mapRing`, `renameVars`,
 `assignVars`, `reindex`), bottom-up node recursion (`foldNodes`, `node_induction`), and
 generic/formal/pointwise evaluation (`evalNodeWith`, `evalNode`, `eval`, `evalAtNode`, `evalAt`).
+
+## References
+
+* [N. Limaye, S. Srinivasan, S. Tavenas, *Superpolynomial lower bounds against low-depth algebraic
+  circuits*][LimayeSrinivasanTavenas2021], ECCC TR21-081 revision 1, §1
 -/
 
 public section

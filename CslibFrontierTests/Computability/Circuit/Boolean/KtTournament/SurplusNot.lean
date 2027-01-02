@@ -7,7 +7,6 @@ Authors: Michael Amir
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.Recurrence
 import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.EdgeRigidity
 import CslibFrontier.Computability.Circuit.Boolean.KtTournament.SurplusNot.SixFive
