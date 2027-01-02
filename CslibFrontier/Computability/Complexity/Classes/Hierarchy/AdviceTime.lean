@@ -15,9 +15,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTim
 /-!
 # Native `i.o.` time hierarchy theorem with `n + α(n)` advice via local `Missing-String`
 
-Umbrella module re-exporting the deterministic time hierarchy theorem with `n + α(n)` bits of
-advice from [Vyas and Williams][VyasWilliams2023] (ITCS 2023, LIPIcs vol. 251, pp. 99:1–99:26) on
-canonical `Turing.MultiTapeTM`, `DTIME`, and slice-inhabited `InfinitelyOften` models:
+This module re-exports a dyadic variant of the advice hierarchy of [Vyas and
+Williams][VyasWilliams2023], Theorem 1, on the native `MultiTapeTM` model.
 
 * `AdviceTime.Defs`: input-first advice encoding `Cslib.Complexity.encWithAdvice`, exact-length
   advice class `Cslib.Complexity.DTIMEWithAdvice`, advice-ignoring and zero-advice inclusions, and
@@ -33,8 +32,11 @@ canonical `Turing.MultiTapeTM`, `DTIME`, and slice-inhabited `InfinitelyOften` m
 
 ## Scope note
 
-This development formalizes the **unrelativized (`A = ∅`)** case of [Vyas and
-Williams][VyasWilliams2023], Theorem 1 on native `Turing.MultiTapeTM` (without an oracle tape).
+The construction needs `dyadicBlockExp (α n) (β n) ≤ n` for all sufficiently large `n`.
+At any length where this fails, the block has more than `2 ^ n` positions, so the diagonal
+returns `false` on every input of that length. For example, `α n = 2 ^ (n - 1)` forces the
+exponent above `n` for every positive `n`, regardless of `β`. The full unrelativized version
+of Theorem 1 remains open here.
 Input-first `encWithAdvice` matches a separate advice-tape model in the standard regime `n ≤ t n`.
 The native `MultiTapeTM` universal interpreter charges an explicit absolute polynomial factor
 `(β n + 1) ^ k` in description length and `(α n + β n + 2) ^ k` in per-candidate bit-width.
@@ -51,8 +53,8 @@ The native `MultiTapeTM` universal interpreter charges an explicit absolute poly
   `Cslib.Complexity.DTIMEWithAdvice_zero_eq_DTIME`: basic `DTIMEWithAdvice` properties.
 * `Cslib.Complexity.exists_adviceTimeDiagonal_mem_DTIME`: native `MultiTapeTM` upper bound.
 * `Cslib.Complexity.adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice`: `i.o.` separation.
-* `Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`: general `i.o.`
-  time hierarchy theorem with `n + α(n)` advice ([Vyas and Williams][VyasWilliams2023]).
+* `Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`: dyadic `i.o.`
+  time hierarchy with `n + α(n)` advice.
 
 ## References
 

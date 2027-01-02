@@ -25,9 +25,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Polynomial-time `i.o.` separation with `n + c log n` advice
 
-Derives the unconditional polynomial-time corollary of the Vyas–Williams `i.o.` time hierarchy
-theorem (`Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`,
-[Vyas and Williams][VyasWilliams2023], Theorem 1, unrelativized `A = ∅` case): for all `d ≥ 1`
+Applies the dyadic variant of [Vyas and Williams][VyasWilliams2023], Theorem 1
+(`Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`). Logarithmic advice
+excess and a doubly logarithmic description bound ensure the blocks eventually fit. For all `d ≥ 1`
 and `c : ℕ`, `DTIME encBits (fun n => (n + 1) ^ (d + c + 1))` is not contained in
 `InfinitelyOften encBits` of
 `DTIMEWithAdvice (fun n => (n + 1) ^ d) (fun n => n + c * Nat.log 2 (n + 2))`.
@@ -284,8 +284,8 @@ private theorem eventually_poly_dom_adviceTimeDiagonal (d c k : ℕ) (hd : 1 ≤
     _ = (n + 1) ^ (d + c + 1) := by rw [pow_succ, pow_add]; ring
 
 /-- **Unconditional polynomial-time `i.o.` separation with `n + c log n` advice**
-(corollary of [Vyas and Williams][VyasWilliams2023], Theorem 1):
-for every degree `d ≥ 1` and every `c : ℕ`, uniform `DTIME[(n + 1)^(d + c + 1)]` (with zero
+from the dyadic hierarchy theorem. The proof establishes eventual block feasibility.
+For every degree `d ≥ 1` and every `c : ℕ`, uniform `DTIME[(n + 1)^(d + c + 1)]` (with zero
 advice) is not contained in `i.o.-DTIME[(n + 1)^d] / (n + c * ⌊log₂(n + 2)⌋)`. -/
 theorem DTIME_poly_not_subset_infinitelyOften_DTIMEWithAdvice_log (d c : ℕ) (hd : 1 ≤ d) :
     ¬ DTIME encBits (fun n => (n + 1) ^ (d + c + 1)) ⊆
