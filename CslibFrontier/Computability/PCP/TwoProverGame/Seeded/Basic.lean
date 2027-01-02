@@ -74,6 +74,8 @@ theorem answersWinProb_eq_sum [Fintype R] [Fintype A] [Fintype B]
       if G.accepts r a b then (ans (G.query r).1 (G.query r).2 (a, b)).toReal else 0 := by
   rw [answersWinProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
   refine Finset.sum_congr rfl fun r _ => ?_
+  letI : DecidablePred (· ∈ (fun ab : A × B => (r, ab)) ⁻¹' {z | G.AcceptsRound z}) :=
+    fun ab => ‹∀ r a b, Decidable (G.accepts r a b)› r ab.1 ab.2
   rw [PMF.toOuterMeasure_map_apply,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal, ← Finset.univ_product_univ,
     Finset.sum_product]

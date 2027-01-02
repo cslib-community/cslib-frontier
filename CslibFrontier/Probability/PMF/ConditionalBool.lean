@@ -38,6 +38,7 @@ that a draw `(p, b) ~ S` lands on a conditional bit probability strictly below `
 theorem small_conditionalSnd_bool_le {P : Type*} (S : PMF (P × Bool))
     {τ : ℝ} (hτ0 : 0 ≤ τ) (hτ : τ ≤ 1 / 2) :
     (S.toOuterMeasure {pa | (conditionalSnd S pa.1 pa.2).toReal < τ}).toReal ≤ τ := by
+  classical
   nth_rw 1 [← bind_conditionalSnd S]
   refine ENNReal.toReal_le_of_le_ofReal hτ0 (toOuterMeasure_bind_le _ _ _ fun p => ?_)
   rw [PMF.toOuterMeasure_map_apply]

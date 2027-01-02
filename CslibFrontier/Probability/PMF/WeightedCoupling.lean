@@ -146,7 +146,7 @@ theorem weightedSupportSum_uniformOfFintype_map_le {α β : Type*} [Fintype α] 
   rw [weightedSupportSum_map, weightedSupportSum,
     tsum_eq_single v₀ fun v hv => by simp [honly v hv], uniformOfFintype_apply]
   by_cases hv : Q (F v₀)
-  · rw [Set.indicator_of_mem hv]
+  · rw [Set.indicator_of_mem (show v₀ ∈ {x | Q (F x)} from hv)]
     exact (mul_le_mul_of_nonneg_left (hgood hv) zero_le).trans_eq <| by
       rw [mul_left_comm, ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
         (ENNReal.natCast_ne_top _), mul_one]

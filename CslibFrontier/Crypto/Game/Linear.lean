@@ -380,6 +380,7 @@ theorem advantage_bind_filter_le_two_mul {α : Type*} (p : PMF α) (s : Set α)
         ((p.toOuterMeasure s).toNNReal : ℝ) *
           ((succProbability ((p.filter s hs).bind g₀) : ℝ) -
             succProbability ((p.filter s hs).bind g₁)) := by
+    classical
     simp only [Probability.PMF.bind_apply_toReal_tsum, ENNReal.coe_toNNReal_eq_toReal]
     rw [← (hsum p g₀).tsum_sub (hsum p g₁), ← (hsum _ g₀).tsum_sub (hsum _ g₁), ← tsum_mul_left]
     refine tsum_congr fun a => ?_
