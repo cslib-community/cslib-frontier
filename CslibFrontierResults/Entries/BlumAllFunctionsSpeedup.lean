@@ -21,6 +21,13 @@ register_result "blum-all-functions-speedup" where
       locator := "printed pp. 45–46 (author PDF pp. 56–57)" }
   ]
   theorems := [Cslib.BlumComplexity.exists_uniform_speedup_measure]
+  review := .agentReviewed
+  reviewNote := "Independent six-point check by agent coordinator-codex-source-25284 (posted by \
+    @edemaine) at commit 13300aaa5d1df19dc558015891afa8701ce8b636 against Odifreddi, Classical \
+    Recursion Theory, Vol. II (1999), author PDF SHA-256 \
+    e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
+    https://github.com/cslib-community/cslib-frontier/pull/25284#issuecomment-8267969935. \
+    Statement unchanged at landed commit 99c981e66f1f4f96b47518484f9ecc9184c799ef."
   scope := "Given a total computable comparison g(x,m), the theorem chooses a Blum measure \
     on the fixed numbering Nat.Partrec.Code, whereas the source changes the numbering. One \
     computable transformation p preserves exact partial evaluation, including divergence. \

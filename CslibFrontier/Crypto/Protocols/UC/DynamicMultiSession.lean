@@ -27,7 +27,7 @@ polynomial query budget.
 These results adapt Theorem 22 and Corollaries 23–24 of [Canetti2020] (JACM pp. 28:58–28:59; ePrint
 2000/067, rev. February 11, 2020, pp. 61–62) to dynamically chosen session identifiers `sid : SID`
 with depth-1 subroutine sessions in this library's call-bounded statistical UC model (**not the full
-PPT ITM Theorem 22, which remains open; see `#11047`**). Specifically:
+PPT ITM Theorem 22, which remains open**). Specifically:
 
 1. **Dynamic first-touch `SID` creation vs. recursive ITI spawning.** Calling protocols and
    environments may query arbitrary `sid : SID` (including when `SID` is infinite, e.g., `ℕ` or
@@ -87,6 +87,8 @@ budget `2 * pD + 1`, a single simulator serves every environment budget `pZ` uni
   `Cslib.Crypto.Protocols.UC.dynHybridSim_polyBounded`,
   `Cslib.Crypto.Protocols.UC.dynSessionHopEnv_polyBounded`: call-budget preservation independent of
   any pre-chosen session count.
+* `Cslib.Crypto.Protocols.UC.isCostBounded_liftDynSubNet_zero`: lifting a single-session network
+  program to session `sid` is free under any cost vanishing on that session's subroutine queries.
 * `Cslib.Crypto.Protocols.UC.exec_composeDyn_dummy`: running `composeDyn ρ π` with the dummy
   adversary equals running `dynSessionRouter` against `absorbDynHybrid`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_composeDyn_dynHybridSim_eq_parFin_of_costBounded`,
@@ -345,6 +347,22 @@ private theorem isQueryBounded_liftDynSubNet {SID : Type} {n : ℕ}
   h.interpret fun
     | .inl _ => .query _
     | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
+
+/-- Lifting a single-session network program to session `sid` costs zero under any routed-query cost
+that vanishes on every subroutine query of session `sid` (private samples are free). -/
+theorem isCostBounded_liftDynSubNet_zero {SID : Type} {n : ℕ}
+    {In Out NetQ NetR SubIn SubOut NQ NR α : Type}
+    (cost : RoutedNetQ n In (DynNetQ SID NetQ (RoutedNetQ n SubIn NQ)) → ℕ) (sid : SID)
+    (hsub : ∀ rq, cost (.inr (.sub sid rq)) = 0)
+    (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
+      (liftDynSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) sid program) 0 :=
+  (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) program).interpret
+    (cost' := Sum.elim (fun _ => 0) cost) fun
+      | .inl m => .query (cost := Sum.elim (fun _ => 0) cost) (.inl m)
+      | .inr rq => (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
+            (.inr (.inr (.sub sid rq)))).mono (hsub rq).le)
 
 /-- Wrap a machine `M` so its state is initialized lazily on its first activation. -/
 private def lazyInit {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type} (M : Machine I E) :
@@ -921,7 +939,7 @@ section Composition
 lazy first-touch session creation (`dynHybridSim`).
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem, which remains open (`#11047`). -/
+theorem, which remains open. -/
 theorem EmulatesDummyWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -950,7 +968,7 @@ theorem EmulatesDummyWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
 session creation over an arbitrary `[DecidableEq SID]`.
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem, which remains open (`#11047`). -/
+theorem, which remains open. -/
 theorem EmulatesWithin.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -971,7 +989,7 @@ arbitrary `[DecidableEq SID]`: if `π` emulates `φ` and `ρ`, `π`, `φ` are po
 then `composeDyn ρ π` emulates `composeDyn ρ φ`.
 Adapts Theorem 22 of [Canetti2020] (JACM p. 28:58; ePrint 2000/067, p. 61) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-theorem, which remains open (`#11047`). -/
+theorem, which remains open. -/
 theorem Emulates.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -999,7 +1017,7 @@ theorem Emulates.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
 `composeDyn ρ F.toProtocol` with a protocol `π` realizing `F`.
 Adapts Corollary 23 of [Canetti2020] (JACM p. 28:59; ePrint 2000/067, p. 62) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-corollary, which remains open (`#11047`). -/
+corollary, which remains open. -/
 theorem Realizes.composeDyn {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR BackQ BackR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}
@@ -1016,7 +1034,7 @@ emulation relation against an ideal functionality: if `π` realizes `F` and
 `composeDyn ρ F.toProtocol` realizes `G`, then `composeDyn ρ π` realizes `G`.
 Adapts Corollary 24 of [Canetti2020] (JACM p. 28:59; ePrint 2000/067, p. 62) to static corruptions,
 depth-1 dynamic sessions, and this library's call-bounded statistical model; not the full PPT ITM
-corollary, which remains open (`#11047`). -/
+corollary, which remains open. -/
 theorem Realizes.composeDyn_trans {SID : Type} [DecidableEq SID] {n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR BackQ BackR GQ GR : Type}
     {ρ : DynHybridProtocol SID n In Out NetQ NetR SubIn SubOut}

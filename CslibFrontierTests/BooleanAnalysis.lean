@@ -12,7 +12,9 @@ module
 import CslibFrontier.Computability.Complexity.Problems.TseitinThreeSAT
 import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.PCP.Approximation.MaxCut.ExactAndThreshold
+import CslibFrontier.Computability.PolyTime.CSP.ApproxDistinguish
 import CslibFrontier.Computability.PolyTime.CSP.Derandomize
+import CslibFrontier.Computability.PropertyTesting.LinearPCPP
 import CslibFrontier.Computability.PropertyTesting.LocalTesterExercises
 import CslibFrontier.Computability.PropertyTesting.PCPP
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
@@ -913,6 +915,104 @@ example :
     ExactThreeLinThreshold_npHard (by norm_num) (by norm_num)⟩
 
 end MaxCutExactAndThreshold
+
+section CSPApproxDistinguish
+
+open Cslib.Logic.PL Cslib.Complexity.CSP
+
+-- Exercise 7.10(a): `distinguishOfApprox` accepts on empty instance and at threshold `1 / 2`,
+-- rejects strictly above `1 / 2`, and illustrates why `α ≤ 1` is needed on `F = []`.
+example :
+    distinguishOfApprox MaxCSP.clauseSem false (fun _ => []) (1 : ℚ) [] = true ∧
+    distinguishOfApprox MaxCSP.clauseSem false (fun _ => [(0, true)]) (1 / 2 : ℚ)
+      [⟨[true], [0]⟩, ⟨[false], [0]⟩] = true ∧
+    distinguishOfApprox MaxCSP.clauseSem false (fun _ => [(0, true)]) (3 / 4 : ℚ)
+      [⟨[true], [0]⟩, ⟨[false], [0]⟩] = false ∧
+    distinguishOfApprox MaxCSP.clauseSem false (fun _ => []) (2 : ℚ) [] = true := by
+  norm_num [distinguishOfApprox, satCount, lookupAssign, Constraint.eval, MaxCSP.clauseSem]
+
+-- Exercise 7.10(b): clause restriction detects tautologies, contradictions, and reduced clauses.
+example :
+    restrictClause ⟨[true, false], [0, 1]⟩ 0 true = .tautology ∧
+    restrictClause ⟨[true], [0]⟩ 0 false = .contradiction ∧
+    restrictClause ⟨[true, false], [0, 1]⟩ 0 false = .reduced ⟨[false], [1]⟩ ∧
+    restrictInstance restrictClause [⟨[true, true], [0, 1]⟩, ⟨[false], [0]⟩] 0 true = none ∧
+    restrictInstance restrictClause [⟨[true, true], [0, 1]⟩, ⟨[false], [0]⟩] 0 false =
+      some [⟨[true], [1]⟩] := by
+  simp [restrictClause, restrictInstance, RestrictOutcome.isContradiction,
+    RestrictOutcome.toConstraint?]
+
+-- Exercise 7.20(a),(b),(d): non-vacuous instantiation of randomized and deterministic uniform
+-- approximation algorithms on concrete distinct-variable Max-E3-Sat and Max-3-Lin instances.
+example :
+    (7 / 8 : ℝ) ≤ expectedVal MaxCSP.clauseSem [⟨[true, false, true], [0, 1, 2]⟩]
+      (assignPMF false [⟨[true, false, true], [0, 1, 2]⟩]
+        (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool)) ∧
+    (7 / 8 : ℝ) ≤ CSP.satFraction MaxCSP.clauseSem
+      (lookupAssign false (derandomizeMaxE3Sat [⟨[true, false, true], [0, 1, 2]⟩]))
+      [⟨[true, false, true], [0, 1, 2]⟩] ∧
+    (1 / 2 : ℝ) ≤ CSP.satFraction CSP.paritySem
+      (lookupAssign false (derandomizeMax3Lin [⟨true, [0, 1, 2]⟩])) [⟨true, [0, 1, 2]⟩] :=
+  ⟨(isExpectedApprox_uniform_maxE3Sat 0).approx [⟨[true, false, true], [0, 1, 2]⟩]
+      (by decide) (CSP.optVal_mem_Icc _ _).1,
+   (isApproxAlg_derandomizeMaxE3Sat 0).approx [⟨[true, false, true], [0, 1, 2]⟩]
+      (by decide) (CSP.optVal_mem_Icc _ _).1,
+   (isApproxAlg_derandomizeMax3Lin 0).approx [⟨true, [0, 1, 2]⟩]
+      (by decide) (CSP.optVal_mem_Icc _ _).1⟩
+
+end CSPApproxDistinguish
+
+section LinearPCPP
+
+open Cslib.BitString Cslib.PCP
+
+-- Exercise 7.17(a): `ipPcppTest 2` is a 3-query, proof-length-5 PCPP for `IP_4` at rate `1 / 4`,
+-- accepting `(1, 0, 1, 0)` with some proof and rejecting `0` on every proof with prob `≥ 1 / 8`.
+example :
+    (ipPcppTest 2).IsPCPP (dotProductOneSet 2 : Set (BitString (2 + 2))) (1 / 4) ∧
+    (∃ pf, (ipPcppTest 2).acceptProb (Sum.elim ![true, false, true, false] pf) = 1) ∧
+    (∀ pf, (ipPcppTest 2).acceptProb (Sum.elim (fun _ => false) pf) ≤ 7 / 8) := by
+  have hpcpp := isPCPP_ipPcppTest 2
+  refine ⟨hpcpp, hpcpp.complete ![true, false, true, false] (by decide), fun pf => ?_⟩
+  have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 1 / 2) (by norm_num) ?_ pf
+  · linarith
+  · intro w' hw'
+    have hcard : 2 ≤ hammingDist (fun _ : Fin (2 + 2) => false) w' := by
+      have hall : ∀ u : BitString (2 + 2), u ∈ dotProductOneSet 2 →
+          2 ≤ hammingDist (fun _ : Fin (2 + 2) => false) u := by decide
+      exact hall w' hw'
+    have hcardR : (2 : ℝ) ≤ hammingDist (fun _ : Fin (2 + 2) => false) w' := by exact_mod_cast hcard
+    rw [Fintype.card_fin]
+    linarith
+
+-- Exercise 7.17(b): `cqPcppTest 3` is a 3-query, proof-length-11 PCPP for `CQ_3` at rate `1 / 9`,
+-- accepting `(1, 1, 0)` with some proof and rejecting `0` on every proof with prob `≥ 2 / 27`.
+example :
+    (cqPcppTest 3).IsPCPP (completeQuadraticOneSet 3) (1 / 9) ∧
+    (∃ pf, (cqPcppTest 3).acceptProb (Sum.elim ![true, true, false] pf) = 1) ∧
+    (∀ pf, (cqPcppTest 3).acceptProb (Sum.elim (fun _ => false) pf) ≤ 25 / 27) := by
+  have hpcpp := isPCPP_cqPcppTest 3
+  refine ⟨hpcpp, hpcpp.complete ![true, true, false]
+    ((completeQuadratic_eq_true_iff 3 _).2 (by decide)), fun pf => ?_⟩
+  have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 2 / 3) (by norm_num) ?_ pf
+  · linarith
+  · intro w' hw'
+    have h2 : 2 ≤ #{i : Fin 3 | w' i = true} % 4 := (completeQuadratic_eq_true_iff 3 w').1 hw'
+    have hcard : 2 ≤ hammingDist (fun _ : Fin 3 => false) w' := by
+      have heq : hammingDist (fun _ : Fin 3 => false) w' = #{i : Fin 3 | w' i = true} := by
+        simp [hammingDist]
+      omega
+    have hcardR : (2 : ℝ) ≤ hammingDist (fun _ : Fin 3 => false) w' := by exact_mod_cast hcard
+    rw [Fintype.card_fin]
+    linarith
+
+-- Empty-range witnesses: `IP_0` and `CQ_1` also satisfy `IsPCPP` unconditionally.
+example :
+    (ipPcppTest 0).IsPCPP (dotProductOneSet 0 : Set (BitString (0 + 0))) (1 / 4) ∧
+    (cqPcppTest 1).IsPCPP (completeQuadraticOneSet 1) (1 / 9) :=
+  ⟨isPCPP_ipPcppTest 0, isPCPP_cqPcppTest 1⟩
+
+end LinearPCPP
 
 section AxiomGuards
 

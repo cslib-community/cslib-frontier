@@ -10,9 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Polymorphism.FourTypes.Basic
 public import Mathlib.Algebra.BigOperators.Fin
+public import Mathlib.Algebra.Group.Subgroup.Defs
 public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Foundations.Algebra.Group.ShiftAddSubgroup
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.GroupTheory.SpecificGroups.Cyclic
 import Mathlib.Tactic.Abel
 
@@ -237,11 +239,17 @@ theorem exists_zmod_of_minCover_map_sum {m : ℕ} [NeZero m] {β : Type u}
       simpa only [Finset.sum_const, Finset.card_fin, show m = 2 by omega, two_nsmul,
         add_eq_right] using (hg_op fun _ => ⟨t₁, ht₁s⟩).symm.trans
           (congrArg g (hRsub.subtypeAlg.op_idem (wnuOp m) ⟨t₁, ht₁s⟩))
-    have : Fact (m - 1).minFac.Prime := ⟨Nat.minFac_prime hm3⟩
-    refine ⟨(m - 1).minFac, Fact.out, fun _ => 1, fun _ => ?_, fun _ => by simp⟩
-    have hm1 : (m : ZMod (m - 1).minFac) = 1 := by
-      rw [show m = m - 1 + 1 by omega, Nat.cast_add, Nat.cast_one,
-        (ZMod.natCast_eq_zero_iff _ _).mpr (Nat.minFac_dvd _), zero_add]
+    let p := (m - 1).minFac
+    have hp : p.Prime := Nat.minFac_prime hm3
+    refine ⟨p, hp, fun _ => 1, fun _ => ?_, fun _ => by
+      have : Fact p.Prime := ⟨hp⟩
+      simp⟩
+    have hm1 : (m : ZMod p) = 1 := by
+      have h0 : ((m - 1 : ℕ) : ZMod p) = 0 := (ZMod.natCast_eq_zero_iff _ _).mpr (Nat.minFac_dvd _)
+      have hadd : (m : ZMod p) = ((m - 1 : ℕ) : ZMod p) + 1 :=
+        (congrArg (Nat.cast : ℕ → ZMod p) (Nat.sub_add_cancel (by omega : 1 ≤ m)).symm).trans
+          (Nat.cast_succ (m - 1))
+      rw [hadd, h0, zero_add]
     simpa only [Finset.sum_const, Finset.card_fin, nsmul_eq_mul, mul_one] using hm1.symm
   let H : AddSubgroup G := shiftAddSubgroup (R := Set.range g)
     (fun _ _ _ ⟨ta, ha⟩ ⟨tu, hu⟩ ⟨tb, hb⟩ =>
@@ -280,6 +288,119 @@ theorem exists_zmod_of_minCover_map_sum {m : ℕ} [NeZero m] {β : Type u}
       (map_sum H.subtype (mkH ∘ ts) Finset.univ).symm),
     fun t => ⟨fun h => (hg0 t).mp (congrArg Subtype.val (eH.injective (h.trans eH.map_zero.symm))),
       fun h => (congrArg eH (Subtype.ext ((hg0 t).mpr h))).trans eH.map_zero⟩⟩
+
+/-- Any nonzero `wnuOp m`-to-sum map into `ZMod p` for prime `p` forces `p ∣ m - 1`. -/
+theorem prime_dvd_sub_one_of_nonzero_wnuSum {m p : ℕ} [NeZero m]
+    {α : Type*} (A : IdemAlg (wnuSig m) α) (hp : p.Prime) (f : α → ZMod p)
+    (hf : ∀ u : Fin m → α, f (A.op (wnuOp m) u) = ∑ k : Fin m, f (u k))
+    (hnz : ∃ a : α, f a ≠ 0) : p ∣ m - 1 := by
+  have : Fact p.Prime := ⟨hp⟩
+  obtain ⟨a, ha⟩ := hnz
+  have h1 : (m : ZMod p) * f a = f a := by
+    have h := hf (fun _ => a)
+    rw [A.op_idem, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at h
+    exact h.symm
+  have hm1 : ((m - 1 : ℕ) : ZMod p) * f a = 0 := by
+    rw [Nat.cast_sub (Nat.one_le_iff_ne_zero.mpr (NeZero.ne m)), Nat.cast_one, sub_mul, one_mul,
+      h1, sub_self]
+  exact (ZMod.natCast_eq_zero_iff (m - 1) p).mp ((mul_eq_zero.mp hm1).resolve_right ha)
+
+/-- Any `wnuOp m`-to-sum map `L` (`2 ≤ m`) from `∀ r : Fin k, ZMod (q r)` into `ZMod p` shifts by
+`L 0` to an `AddMonoidHom` `G a = L a - L 0`, which annihilates every prime coordinate `q r ≠ p`
+and acts linearly on coordinates with `q r = p`. -/
+theorem wnuSumMap_shift_spec {m k p : ℕ} (hm : 2 ≤ m)
+    {q : Fin k → ℕ} (hq : ∀ r, (q r).Prime) (hp : p.Prime)
+    (L : (∀ r : Fin k, ZMod (q r)) → ZMod p)
+    (hL : ∀ t : Fin m → (∀ r : Fin k, ZMod (q r)),
+      L (fun r => ∑ i : Fin m, t i r) = ∑ i, L (t i)) :
+    let G : (∀ r : Fin k, ZMod (q r)) → ZMod p := fun a => L a - L 0
+    ∀ a : ∀ r : Fin k, ZMod (q r),
+      L a = L 0 + ∑ r : Fin k,
+        if hr : q r = p then G (Pi.single r (1 : ZMod (q r))) * (hr ▸ a r) else 0 := by
+  have : Fact p.Prime := ⟨hp⟩
+  have hq_ne : ∀ r, NeZero (q r) := fun r => ⟨(hq r).ne_zero⟩
+  have hL0 : m • L 0 = L 0 := by
+    have h := hL (fun _ => 0)
+    rw [show (fun r : Fin k => ∑ _ : Fin m, (0 : ∀ j, ZMod (q j)) r) = 0 from
+      funext fun _ => Finset.sum_const_zero, Finset.sum_const, Finset.card_univ,
+      Fintype.card_fin] at h
+    exact h.symm
+  let G : (∀ r : Fin k, ZMod (q r)) →+ ZMod p :=
+    { toFun := fun a => L a - L 0
+      map_zero' := sub_self _
+      map_add' := fun a b => by
+        let t : Fin m → (∀ r : Fin k, ZMod (q r)) :=
+          fun l => if l.val = 0 then a else if l.val = 1 then b else 0
+        have hsum_t : (fun r : Fin k => ∑ i : Fin m, t i r) = a + b := funext fun r => by
+          simpa only [t, apply_ite (fun f : ∀ j, ZMod (q j) => f r), Pi.zero_apply, Pi.add_apply,
+            sub_zero] using sum_maltsev_eq hm (smul_zero m : m • (0 : ZMod (q r)) = 0)
+              (a r) (b r)
+        have hLt := hL t
+        rw [hsum_t] at hLt
+        have hsum_L : (∑ i : Fin m, L (t i)) = L a - L 0 + L b := by
+          simpa only [t, apply_ite L] using sum_maltsev_eq hm hL0 (L a) (L b)
+        rw [hLt, hsum_L]
+        abel }
+  have hsmul_single (n : ℕ) (r : Fin k) (z : ZMod (q r)) :
+      n • (Pi.single r z : ∀ j, ZMod (q j)) = Pi.single r (n • z) :=
+    (map_nsmul (AddMonoidHom.single (fun j => ZMod (q j)) r) n z).symm
+  have hG_single (r : Fin k) (z : ZMod (q r)) :
+      G (Pi.single r z) =
+        if hr : q r = p then G (Pi.single r (1 : ZMod (q r))) * (hr ▸ z) else 0 := by
+    have := hq_ne r
+    by_cases hr : q r = p
+    · rw [dite_eq_left hr]
+      have hz : Pi.single r z = z.val • (Pi.single r (1 : ZMod (q r)) : ∀ j, ZMod (q j)) := by
+        rw [hsmul_single, nsmul_eq_mul, mul_one, ZMod.natCast_zmod_val]
+      rw [hz, map_nsmul, nsmul_eq_mul, mul_comm]
+      cases hr
+      rw [ZMod.natCast_zmod_val]
+    · rw [dite_eq_right hr]
+      have h0 : (q r) • (Pi.single r z : ∀ j, ZMod (q j)) = 0 := by
+        rw [hsmul_single, nsmul_eq_mul, ZMod.natCast_self, zero_mul, Pi.single_zero]
+      have hq_zero : (q r : ZMod p) * G (Pi.single r z) = 0 := by
+        rw [← nsmul_eq_mul, ← map_nsmul, h0, map_zero]
+      have hcop : (q r : ZMod p) ≠ 0 := fun h => hr <|
+        (((hq r).eq_one_or_self_of_dvd p ((ZMod.natCast_eq_zero_iff (q r) p).mp h)).resolve_left
+          hp.ne_one).symm
+      exact (mul_eq_zero.mp hq_zero).resolve_left hcop
+  dsimp only
+  intro a
+  have hGa : G a = ∑ r : Fin k,
+      if hr : q r = p then G (Pi.single r (1 : ZMod (q r))) * (hr ▸ a r) else 0 := by
+    conv_lhs => rw [← Finset.univ_sum_single a]
+    rw [map_sum]
+    exact Finset.sum_congr rfl fun r _ => hG_single r (a r)
+  exact (add_sub_cancel (L 0) (L a)).symm.trans (congrArg (L 0 + ·) hGa)
+
+/-- Shared shifted-image `AddSubgroup` and idempotent `wnuSig m` sum structure on `ψ '' Sol`
+anchored at `s₀ ∈ Sol`. -/
+theorem exists_shiftedProjSubgroup {m : ℕ} [NeZero m] (hm : 2 ≤ m)
+    {α : Type*} (A : IdemAlg (wnuSig m) α) {Sol : Set α} (hSol : A.IsSubalg Sol)
+    {β : Type*} [AddCommGroup β] (ψ : α → β)
+    (hψ : ∀ t : Fin m → α, ψ (A.op (wnuOp m) t) = ∑ i : Fin m, ψ (t i))
+    {s₀ : α} (hs₀ : s₀ ∈ Sol) :
+    ∃ (H : AddSubgroup β),
+      (∀ z : β, z ∈ H ↔ ψ s₀ + z ∈ ψ '' Sol) ∧
+      (∀ z : H, m • z = z) ∧
+      (∀ {s : Fin m → α} {p : Fin m → H}, (∀ i, ψ (s i) = ψ s₀ + (p i).val) →
+        ψ (A.op (wnuOp m) s) = ψ s₀ + (∑ i : Fin m, p i).val) := by
+  have hM : ∀ t u v : β, t ∈ ψ '' Sol → u ∈ ψ '' Sol → v ∈ ψ '' Sol → t - u + v ∈ ψ '' Sol := by
+    rintro _ _ _ ⟨st, hst, rfl⟩ ⟨su, hsu, rfl⟩ ⟨sv, hsv, rfl⟩
+    exact maltsev_mem_of_map_sum hm hψ hSol hst hsu hsv
+  have hm_sum (s : α) : ∑ _ : Fin m, ψ s = ψ s :=
+    (hψ fun _ => s).symm.trans (congrArg ψ (A.op_idem (wnuOp m) s))
+  have hm_smul (s : α) : m • ψ s = ψ s := by
+    simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin] using hm_sum s
+  let H : AddSubgroup β := shiftAddSubgroup hM ⟨s₀, hs₀, rfl⟩
+  refine ⟨H, fun _ => mem_shiftAddSubgroup, fun z => Subtype.ext ?_, fun {s} {p} hps => ?_⟩
+  · obtain ⟨sz, _, hψz⟩ := mem_shiftAddSubgroup.mp z.property
+    have hm_sz : m • (ψ s₀ + z.val) = ψ s₀ + z.val := hψz ▸ hm_smul sz
+    rw [smul_add, hm_smul s₀] at hm_sz
+    exact add_left_cancel hm_sz
+  · rw [hψ]
+    simp only [hps, Finset.sum_add_distrib, hm_sum s₀]
+    exact (congrArg (ψ s₀ + ·) (map_sum H.subtype p Finset.univ)).symm
 
 end
 
