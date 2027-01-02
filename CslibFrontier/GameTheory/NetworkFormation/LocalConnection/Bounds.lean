@@ -633,58 +633,36 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
       let par : V → V := fun w => if hw : w ≠ v₀ then (hex_par w hw).choose else v₀
       let H₀ : SimpleGraph V := parentGraph par
       have hpar0 : par v₀ = v₀ := by simp [par]
-      have hpar_adj : ∀ x, par x ≠ x → H.Adj (par x) x := fun x hx => by
-        have hx0 : x ≠ v₀ := fun h => hx (h ▸ hpar0)
-        simpa [par, hx0] using (hex_par x hx0).choose_spec.1
+      have hpar (x : V) (hx : x ≠ v₀) :
+          H.Adj (par x) x ∧ H.dist v₀ (par x) + 1 = H.dist v₀ x := by
+        simpa only [par, dite_eq_left hx] using (hex_par x hx).choose_spec
+      have hrank (x : V) (hx : x ≠ v₀) : H.dist v₀ (par x) < H.dist v₀ x :=
+        (hpar x hx).2 ▸ Nat.lt_succ_self _
+      have hH₀_tree : H₀.IsTree := parentGraph_isTree_of_rank (rk := H.dist v₀) hpar0 hrank
+      have hH₀_conn := hH₀_tree.connected
       have hH₀_le : H₀ ≤ H := fun x y hxy => by
-        obtain ⟨hne, hp | hp⟩ := parentGraph_adj.mp hxy
-        · exact hp ▸ (hpar_adj x (hp ▸ hne.symm)).symm
-        · exact hp ▸ hpar_adj y (hp ▸ hne)
-      have hH₀_dist_root : ∀ k : ℕ, ∀ x : V, H.dist v₀ x = k →
-          H₀.Reachable v₀ x ∧ H₀.dist v₀ x ≤ k := by
-        intro k
-        induction k with
-        | zero =>
-          intro x hx
-          obtain rfl := hconn.dist_eq_zero_iff.mp hx
-          exact ⟨.refl v₀, by simp⟩
-        | succ k ih =>
-          intro x hx
-          have hxv : x ≠ v₀ := fun h => by subst x; simp at hx
-          have hspec := (hex_par x hxv).choose_spec
-          have hpar_eq : par x = (hex_par x hxv).choose := by simp [par, hxv]
-          obtain ⟨hr_p, hd_p⟩ := ih (par x) (by rw [hpar_eq]; omega)
-          have hadj₀ : H₀.Adj (par x) x := by
-            rw [parentGraph_adj]
-            exact ⟨by rw [hpar_eq]; exact hspec.1.ne, Or.inr rfl⟩
-          refine ⟨hr_p.trans hadj₀.reachable, ?_⟩
-          have htri := hr_p.dist_triangle_left x
-          have h1 : H₀.dist (par x) x = 1 := dist_eq_one_iff_adj.mpr hadj₀
-          omega
-      have hH₀_conn : H₀.Connected :=
-        ⟨fun x y => (hH₀_dist_root _ x rfl).1.symm.trans (hH₀_dist_root _ y rfl).1⟩
+        rcases (parentGraph_adj_of_rank hpar0 hrank).mp hxy with ⟨hx, rfl⟩ | ⟨hy, rfl⟩
+        · exact (hpar x hx).1.symm
+        · exact (hpar y hy).1
+      have hH₀_dist_root (x : V) : H₀.dist v₀ x ≤ H.dist v₀ x := by
+        induction x using (measure (H.dist v₀)).wf.induction with
+        | h x ih =>
+          rcases eq_or_ne x v₀ with rfl | hx
+          · simp
+          · have hadj₀ : H₀.Adj (par x) x :=
+              (parentGraph_adj_of_rank hpar0 hrank).mpr (Or.inr ⟨hx, rfl⟩)
+            calc H₀.dist v₀ x ≤ H₀.dist v₀ (par x) + H₀.dist (par x) x :=
+                  hH₀_conn.dist_triangle
+              _ ≤ H.dist v₀ (par x) + 1 :=
+                dist_eq_one_iff_adj.mpr hadj₀ ▸ Nat.add_le_add_right (ih _ (hrank x hx)) _
+              _ = H.dist v₀ x := (hpar x hx).2
       have hH₀_diam : ∀ x y : V, (H₀.dist x y : ℝ) ≤ 2 * d := fun x y => by
         have htri := hH₀_conn.dist_triangle (u := x) (v := v₀) (w := y)
         rw [dist_comm (u := x) (v := v₀)] at htri
-        cast_linarith only [htri, (hH₀_dist_root _ x rfl).2, (hH₀_dist_root _ y rfl).2,
-          hd v₀ x, hd v₀ y]
+        cast_linarith only [htri, hH₀_dist_root x, hH₀_dist_root y, hd v₀ x, hd v₀ y]
       classical
-      have hH₀_edges : H₀.edgeFinset.card ≤ Fintype.card V - 1 := by
-        have hsub : H₀.edgeFinset ⊆ (univ.erase v₀).image fun x => s(x, par x) := by
-          intro e he
-          induction e using Sym2.ind with
-          | mk x y =>
-            rw [mem_edgeFinset, mem_edgeSet, parentGraph_adj] at he
-            rw [mem_image]
-            rcases he.2 with hp | hp
-            · exact ⟨x, mem_erase.mpr ⟨fun h => he.1 (h.trans (hpar0.symm.trans (h ▸ hp))),
-                mem_univ x⟩, hp ▸ rfl⟩
-            · exact ⟨y, mem_erase.mpr ⟨fun h => he.1 (((h ▸ hp).symm.trans hpar0).trans h.symm),
-                mem_univ y⟩, by rw [hp, Sym2.eq_swap]⟩
-        calc H₀.edgeFinset.card
-          _ ≤ ((univ.erase v₀).image fun x => s(x, par x)).card := card_le_card hsub
-          _ ≤ (univ.erase v₀).card := card_image_le
-          _ = Fintype.card V - 1 := by rw [card_erase_of_mem (mem_univ v₀), card_univ]
+      have hH₀_edges : H₀.edgeFinset.card ≤ Fintype.card V - 1 :=
+        Nat.le_sub_of_add_le hH₀_tree.card_edgeFinset.le
       let keep : ∀ u : V, LinkSet V u := fun u =>
         LinkSet.ofFinset u ((s u).neighbors.filter fun w => H₀.Adj u w)
       have hdev_bound : ∀ u : V,
