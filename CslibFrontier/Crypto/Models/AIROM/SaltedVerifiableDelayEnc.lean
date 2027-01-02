@@ -1,0 +1,39 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROM
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROMQuery
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Bounds
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Separation
+
+/-!
+# Salted Random-Oracle Verifiable Delay Encryption in `BF-ROM` and `AI-ROM`
+
+Umbrella module re-exporting the unconditional pre-depth-`d` security formalization of salted
+random-oracle iterated-hash verifiable delay encryption / time-lock puzzles:
+
+* `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs`: domain-separated salted
+  oracles `H1(a, (i, x))` and `H2(a, x)`, sequential encryption/decryption, direct transcript
+  verification with completeness and exact soundness, monadic oracle evaluators, two-stage IND-CPA /
+  IND$-CPA games, `Solve` / `Key` games, and query bounds.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROM` and `BFROMQuery`:
+  unconditional `(P, T)`-`BF-ROM` bounds for left-vs-right IND-CPA, real-vs-ideal IND$-CPA,
+  `Solve` (`T < d`), and `Key` (`T <= d`).
+* `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Bounds`: unconditional
+  `(S, T)`-`AI-ROM` bounds, junk-free `S = 0` pure-ROM corollaries, and sharp `Filter.Eventually`
+  `Negligible` lifts via `AIROM.PolyLift`.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Separation`: zero-query unsalted
+  (`Salt = Unit`) preprocessing attacks, concrete salted-vs-unsalted separation witnesses, closed
+  `T = 1` non-vacuity witnesses, and tightness negative witnesses at `T = d` / `T = d + 1`.
+
+Internal bridge modules (`Planting`, `LazyUnlock`, `EndpointGuess`, `BFROMHelpers`, and
+`BFROMStage`) are imported privately and not re-exported by this umbrella module, keeping
+`ENNReal`, `PMF`, and `ProbComp.eval` out of umbrella-exported public signatures.
+-/

@@ -1,0 +1,327 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
+
+/-!
+# Sequential Chain-Planting and Tail-Averaging Helpers for Salted Verifiable Delay Encryption
+
+Provides two internal building blocks used by the lazy-unlocking decoupling engine:
+
+1. `ChainPlanting`: defines `chainVec`, `chainTail`, and `plantChain H a x y`, which overwrites the
+   `d + 1` pairwise-distinct chain half-coordinates `(a, Sum.inl (i, x i.castSucc)).1 := x i.succ`
+   (`i : Fin d`) and `(a, Sum.inr (x last)).2 := y` without requiring injectivity of `x` (no
+   collision term). For any salt `a` untouched by `O.fixed`, `sum_toReal_plantChain_eq` gives the
+   exact marginal law over `O.toPMF`.
+2. `TailAvg`: defines prefix-fixed tail splicing (`mergeTail`) and uniform coordinate-averaging
+   identities (`sum_pi_eq_avg_update`, `avg_eq_coord_eq`).
+
+## Main results
+
+* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.chainVec`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.chainTail`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.chainVec_chainTail`.
+* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.plantChain`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.plantChain_apply_of_ne_salt`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.sum_toReal_plantChain_eq`.
+* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.mergeTail`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.sum_pi_eq_avg_update`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.avg_eq_coord_eq`.
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc
+
+open Cslib.Probability
+
+section ChainPlanting
+
+variable {Salt X : Type} {mLen d : ℕ}
+
+/-- Full chain vector `x : Fin (d + 1) -> X` produced from seed `x0` and step outputs `tail`. -/
+@[expose] public def chainVec (x0 : X) (tail : Fin d → X) : Fin (d + 1) → X :=
+  Fin.cons x0 tail
+
+/-- Step-output vector extracted from `vdeChain H a x0`. -/
+@[expose] public def chainTail (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X) :
+    Fin d → X :=
+  fun i => vdeChain H a x0 (i.val + 1) i.isLt
+
+/-- `chainVec x0 (chainTail H a x0)` agrees with `vdeEvalProof H a x0`. -/
+public theorem chainVec_chainTail (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X) :
+    chainVec x0 (chainTail H a x0) = vdeEvalProof H a x0 := by
+  funext i
+  refine Fin.cases rfl (fun j => rfl) i
+
+/-- Overwrite the `d + 1` pairwise-distinct chain half-coordinates on salt `a`: set
+`(a, Sum.inl (i, x i.castSucc)).1 := x i.succ` for each `i : Fin d`, and
+`(a, Sum.inr (x last)).2 := y`, preserving all complementary half-coordinates and all other salts.
+-/
+@[expose] public def plantChain [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt)
+    (x : Fin (d + 1) → X) (y : BitString mLen) :
+    VdeDomain Salt X d → VdeRange X mLen
+  | (a', Sum.inl (i, xi)) =>
+    if a' = a ∧ xi = x i.castSucc then (x i.succ, (H (a', Sum.inl (i, xi))).2)
+    else H (a', Sum.inl (i, xi))
+  | (a', Sum.inr xd) =>
+    if a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩ then ((H (a', Sum.inr xd)).1, y)
+    else H (a', Sum.inr xd)
+
+/-- `plantChain` leaves every coordinate outside salt `a` untouched. -/
+public theorem plantChain_apply_of_ne_salt [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt)
+    (x : Fin (d + 1) → X) (y : BitString mLen)
+    {q : VdeDomain Salt X d} (hq : q.1 ≠ a) :
+    plantChain H a x y q = H q := by
+  rcases q with ⟨a', body⟩
+  cases body with
+  | inl p =>
+    rcases p with ⟨i, xi⟩
+    simp [plantChain, hq]
+  | inr xd =>
+    simp [plantChain, hq]
+
+private def agreesOnChain (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt)
+    (x : Fin (d + 1) → X) (y : BitString mLen) : Prop :=
+  (∀ i : Fin d, vdeH1 H a i (x i.castSucc) = x i.succ) ∧ vdeH2 H a (x ⟨d, Nat.lt_succ_self d⟩) = y
+
+private theorem agreesOnChain_iff_eq (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt)
+    (x0 : X) (tail : Fin d → X) (y : BitString mLen) :
+    agreesOnChain H a (chainVec x0 tail) y ↔
+      (chainTail H a x0, vdeH2 H a (vdeChain H a x0 d le_rfl)) = (tail, y) := by
+  rw [Prod.mk.injEq]
+  refine ⟨fun ⟨h1, h2⟩ => ?_, fun ⟨ht, hy⟩ => ht ▸ hy ▸ by
+    rw [chainVec_chainTail]
+    exact ⟨fun _ => rfl, rfl⟩⟩
+  have hch : ∀ k (hk : k ≤ d), vdeChain H a x0 k hk = chainVec x0 tail ⟨k, Nat.lt_succ_of_le hk⟩ :=
+    Nat.rec (fun _ => rfl) fun k ih hk => by
+      rw [vdeChain, ih (Nat.le_of_succ_le hk)]
+      exact h1 ⟨k, hk⟩
+  exact ⟨funext fun i => hch (i.val + 1) i.isLt, by rw [hch d le_rfl, h2]⟩
+
+private theorem card_fiber_plantChain [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] (a : Salt) (x : Fin (d + 1) → X) (y : BitString mLen)
+    (H : VdeDomain Salt X d → VdeRange X mLen) (hH : agreesOnChain H a x y) :
+    (Finset.univ.filter fun H' => plantChain H' a x y = H).card =
+      Fintype.card X ^ d * Fintype.card (BitString mLen) := by
+  classical
+  let inv : (Fin d → X) × BitString mLen → VdeDomain Salt X d → VdeRange X mLen
+    | (t, _), (a', .inl (i, xi)) => if a' = a ∧ xi = x i.castSucc
+      then (t i, (H (a', .inl (i, xi))).2) else H (a', .inl (i, xi))
+    | (_, v), (a', .inr xd) => if a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩
+      then ((H (a', .inr xd)).1, v) else H (a', .inr xd)
+  let e : {H' // plantChain H' a x y = H} ≃ ((Fin d → X) × BitString mLen) :=
+    { toFun := fun H' => (fun i => vdeH1 H'.val a i (x i.castSucc),
+        vdeH2 H'.val a (x ⟨d, Nat.lt_succ_self d⟩))
+      invFun := fun data => ⟨inv data, funext fun q => by
+        rcases q with ⟨a', ⟨i, xi⟩ | xd⟩ <;> simp only [plantChain, inv] <;> split_ifs with h
+          <;> first | exact Prod.ext (h.1 ▸ h.2 ▸ (hH.1 i).symm) rfl
+                    | exact Prod.ext rfl (h.1 ▸ h.2 ▸ hH.2.symm) | rfl⟩
+      left_inv := fun ⟨H', hH'⟩ => Subtype.ext <| funext fun q => by
+        have hq := congrFun hH' q
+        rcases q with ⟨a', ⟨i, xi⟩ | xd⟩ <;> simp only [inv] <;> split_ifs with h
+        · rcases h with ⟨rfl, rfl⟩
+          exact Prod.ext rfl (by simpa [plantChain] using congrArg Prod.snd hq.symm)
+        · simpa [plantChain, h] using hq.symm
+        · rcases h with ⟨rfl, rfl⟩
+          exact Prod.ext (by simpa [plantChain] using congrArg Prod.fst hq.symm) rfl
+        · simpa [plantChain, h] using hq.symm
+      right_inv := fun ⟨_, _⟩ =>
+        Prod.ext (funext fun _ => by simp [vdeH1, inv]) (by simp [vdeH2, inv]) }
+  exact (Fintype.card_coe _).symm.trans <|
+    (Fintype.card_congr ((Equiv.subtypeEquivRight fun _ => by simp).trans e)).trans (by simp)
+
+/-- Exact marginal law for `plantChain` on any salt slice `a` untouched by `O.fixed`. -/
+public theorem sum_toReal_plantChain_eq [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P) {a : Salt}
+    (hfree : ∀ q ∈ O.fixed, q.1 ≠ a) (x0 : X)
+    (psi : (Fin (d + 1) → X) → BitString mLen → (VdeDomain Salt X d → VdeRange X mLen) → ℝ) :
+    ∑ H, (O.toPMF H).toReal * psi (vdeEvalProof H a x0) (vdeH2 H a (vdeChain H a x0 d le_rfl)) H =
+      (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ tail, ∑ y, ∑ H,
+        (O.toPMF H).toReal * psi (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) := by
+  classical
+  have hpos : (0 : ℝ) < (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ) :=
+    mul_pos (pow_pos (by exact_mod_cast Fintype.card_pos (α := X)) d)
+      (by exact_mod_cast Fintype.card_pos (α := BitString mLen))
+  have hpmf (H x y) : O.toPMF (plantChain H a x y) = O.toPMF H := by
+    simp only [O.toPMF_eq_pi, PMF.pi_apply]
+    exact Finset.prod_congr rfl fun q _ => by
+      by_cases hq : q ∈ O.fixed
+      · simp [hq, plantChain_apply_of_ne_salt H a x y (hfree q hq)]
+      · simp [hq, PMF.uniformOfFintype_apply]
+  have hslice (tail y) : ∑ H', (O.toPMF H').toReal *
+        psi (chainVec x0 tail) y (plantChain H' a (chainVec x0 tail) y) =
+      (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ) *
+        ∑ H ∈ Finset.univ.filter fun H => agreesOnChain H a (chainVec x0 tail) y,
+          (O.toPMF H).toReal * psi (chainVec x0 tail) y H := by
+    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+      (t := Finset.univ.filter fun H => agreesOnChain H a (chainVec x0 tail) y)
+      (g := fun H' => plantChain H' a (chainVec x0 tail) y) (fun _ _ => Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, fun _ => by simp [vdeH1, plantChain], by simp [vdeH2, plantChain]⟩),
+      Finset.mul_sum]
+    exact Finset.sum_congr rfl fun H hH => by
+      rw [Finset.sum_congr rfl fun H' hH' => by
+          rw [← hpmf H' _ _, (Finset.mem_filter.mp hH').2], Finset.sum_const, nsmul_eq_mul,
+        card_fiber_plantChain a (chainVec x0 tail) y H (Finset.mem_filter.mp hH).2,
+        Nat.cast_mul, Nat.cast_pow]
+  simp_rw [hslice, ← Finset.mul_sum, inv_mul_cancel_left₀ hpos.ne']
+  rw [← Fintype.sum_prod_type', (Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+    (t := Finset.univ) (g := fun H => (chainTail H a x0, vdeH2 H a (vdeChain H a x0 d le_rfl)))
+    (fun _ _ => Finset.mem_univ _) _).symm]
+  refine Finset.sum_congr rfl fun ⟨tail, y⟩ _ => by
+    simp_rw [agreesOnChain_iff_eq]
+    exact Finset.sum_congr rfl fun H hH => by
+      obtain ⟨ht, hy⟩ := Prod.mk.inj (Finset.mem_filter.mp hH).2
+      rw [← chainVec_chainTail H a x0, ht, hy]
+
+end ChainPlanting
+
+
+/-! ### Prefix-Fixed Tail Averaging Helpers -/
+
+section TailAvg
+
+variable {X : Type} {d : ℕ}
+
+/-- Splice a chain tail taking indices `< u` from `pref` and indices `>= u` from `rest`. -/
+@[expose] public def mergeTail (u : ℕ) (pref rest : Fin d → X) : Fin d → X :=
+  fun j => if j.val < u then pref j else rest j
+
+public theorem mergeTail_zero (pref rest : Fin d → X) : mergeTail 0 pref rest = rest := by
+  funext j
+  simp [mergeTail]
+
+public theorem mergeTail_lt {u : ℕ} {pref rest : Fin d → X} {j : Fin d} (hj : j.val < u) :
+    mergeTail u pref rest j = pref j := by
+  simp [mergeTail, hj]
+
+public theorem mergeTail_succ_update {u : ℕ} (hu : u < d) (pref rest : Fin d → X) :
+    mergeTail (u + 1) (Function.update pref ⟨u, hu⟩ (rest ⟨u, hu⟩)) rest =
+      mergeTail u pref rest := by
+  funext j
+  by_cases hj : j.val < u
+  · have hne : j ≠ ⟨u, hu⟩ := fun h => by
+      have := congrArg Fin.val h
+      simp only at this
+      omega
+    simp [mergeTail, hj, Nat.lt_succ_of_lt hj, Function.update_of_ne hne]
+  · by_cases heq : j.val = u
+    · have hj' : j = ⟨u, hu⟩ := Fin.ext heq
+      subst hj'
+      simp [mergeTail]
+    · have hnot : ¬ j.val < u + 1 := by omega
+      simp [mergeTail, hj, hnot]
+
+public theorem mergeTail_update_eq {u : ℕ} (hu : u < d) (pref rest : Fin d → X) (r : X) :
+    mergeTail (u + 1) (Function.update pref ⟨u, hu⟩ r) (Function.update rest ⟨u, hu⟩ r) =
+      mergeTail (u + 1) (Function.update pref ⟨u, hu⟩ r) rest := by
+  funext j
+  by_cases hj : j.val < u + 1
+  · simp [mergeTail, hj]
+  · have hne : j ≠ ⟨u, hu⟩ := fun h => by
+      have := congrArg Fin.val h
+      simp only at this
+      omega
+    simp [mergeTail, hj, Function.update_of_ne hne]
+
+public theorem chainVec_castSucc_eq_of_le (x0 : X) (u : ℕ) (pref rest : Fin d → X)
+    {i : Fin d} (hi : i.val ≤ u) :
+    chainVec x0 (mergeTail u pref rest) i.castSucc =
+      chainVec x0 pref i.castSucc := by
+  rcases i with ⟨iv, hiv⟩
+  cases iv with
+  | zero => rfl
+  | succ k =>
+    change mergeTail u pref rest ⟨k, by omega⟩ = pref ⟨k, by omega⟩
+    refine mergeTail_lt ?_
+    dsimp only at hi ⊢
+    omega
+
+public theorem chainVec_castSucc_eq_rest_of_gt (x0 : X) (u : ℕ) (pref rest : Fin d → X)
+    {i : Fin d} (hi : u < i.val) :
+    chainVec x0 (mergeTail u pref rest) i.castSucc =
+      rest ⟨i.val - 1, by omega⟩ := by
+  rcases i with ⟨iv, hiv⟩
+  cases iv with
+  | zero =>
+    dsimp only at hi
+    omega
+  | succ k =>
+    change mergeTail u pref rest ⟨k, by omega⟩ = rest ⟨k, by omega⟩
+    have hnot : ¬ k < u := by
+      dsimp only at hi
+      omega
+    simp [mergeTail, hnot]
+
+public theorem chainVec_last_eq_rest_of_lt (x0 : X) (u : ℕ) (pref rest : Fin d → X)
+    (hu : u < d) :
+    chainVec x0 (mergeTail u pref rest) ⟨d, Nat.lt_succ_self d⟩ =
+      rest ⟨d - 1, by omega⟩ := by
+  cases d with
+  | zero => omega
+  | succ k =>
+    change mergeTail u pref rest ⟨k, by omega⟩ = rest ⟨k, by omega⟩
+    simp [mergeTail, show ¬ k < u by omega]
+
+public theorem sum_pi_eq_avg_update [Fintype X] [Nonempty X]
+    (idx : Fin d) (f : (Fin d → X) → ℝ) :
+    (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X, f rest =
+      (Fintype.card X : ℝ)⁻¹ * ∑ r : X,
+        (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X, f (Function.update rest idx r) := by
+  classical
+  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
+  have hbij : ∀ r : X, ∑ rest : Fin d → X, f (Function.update rest idx r) =
+      (Fintype.card X : ℝ) * ∑ g ∈ Finset.univ.filter fun g : Fin d → X => g idx = r, f g := by
+    intro r
+    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+      (t := Finset.univ.filter fun g : Fin d → X => g idx = r)
+      (g := fun rest => Function.update rest idx r)
+      (fun rest _ => Finset.mem_filter.mpr ⟨Finset.mem_univ _, Function.update_self ..⟩),
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun g hg => ?_
+    have hcard : (Finset.univ.filter fun rest : Fin d → X => Function.update rest idx r = g).card =
+        Fintype.card X := by
+      have hg_eq : g idx = r := (Finset.mem_filter.mp hg).2
+      let e : {rest : Fin d → X // Function.update rest idx r = g} ≃ X :=
+        { toFun := fun rest => rest.val idx
+          invFun := fun v => ⟨Function.update g idx v, by
+            rw [Function.update_idem, Function.update_eq_self_iff.mpr hg_eq.symm]⟩
+          left_inv := fun ⟨rest, hr⟩ => Subtype.ext <| funext fun j => by
+            by_cases hj : j = idx
+            · subst hj
+              simp
+            · simpa [hj] using (congrFun hr j).symm
+          right_inv := fun v => Function.update_self .. }
+      rw [← Fintype.card_coe]
+      exact Fintype.card_congr ((Equiv.subtypeEquivRight fun _ => by simp).trans e)
+    rw [Finset.sum_congr rfl fun rest hr => by rw [(Finset.mem_filter.mp hr).2],
+      Finset.sum_const, nsmul_eq_mul, hcard]
+  simp_rw [hbij, mul_left_comm (Fintype.card (Fin d → X) : ℝ)⁻¹ (Fintype.card X : ℝ),
+    ← Finset.mul_sum, inv_mul_cancel_left₀ hX.ne']
+  congr 1
+  exact (Finset.sum_fiberwise_of_maps_to (g := fun g : Fin d → X => g idx)
+    (fun _ _ => Finset.mem_univ _) f).symm
+
+public theorem avg_eq_coord_eq [Fintype X] [DecidableEq X]
+    (idx : Fin d) (target : X) :
+    (Fintype.card (Fin d → X) : ℝ)⁻¹ *
+        ∑ rest : Fin d → X, (if target = rest idx then (1 : ℝ) else 0) =
+      (Fintype.card X : ℝ)⁻¹ := by
+  have : Nonempty X := ⟨target⟩
+  have hD : (0 : ℝ) < Fintype.card (Fin d → X) := by
+    have : 0 < Fintype.card (Fin d → X) := Fintype.card_pos
+    exact_mod_cast this
+  rw [sum_pi_eq_avg_update idx]
+  simp only [Function.update_self, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+    inv_mul_cancel_left₀ hD.ne', Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte, mul_one]
+
+end TailAvg
+
+end Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc
