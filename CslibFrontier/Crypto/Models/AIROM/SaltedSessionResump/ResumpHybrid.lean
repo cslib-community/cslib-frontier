@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpMid
+import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.UniformEval
@@ -63,7 +64,7 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
       (c := 1 / (2 ^ n : ℝ) ^ J.card) (C := 0) fun resp => by
         cases resp with
         | query _ _ => simp [run_pure, cylinderAcc_pure_false]
-        | done b => simpa [run_pure] using (abs_cylinderAcc_blindPure_bool J z b).le).trans
+        | done b => simpa [run_pure, BitString] using (abs_cylinderAcc_pure_bool J z b).le).trans
       (by positivity)
   | r' + 1, k, table, st, J, z => by
     let C1 : ℝ := ((J.card * (r' + 1) + (r' + 1).choose 2 : ℕ) : ℝ) /
@@ -89,12 +90,12 @@ private theorem abs_cylinderAcc_blindLoop_sub_ideal_le
       fun resp => ?_
     cases resp with
     | done b =>
-      simpa [run_pure] using (abs_cylinderAcc_blindPure_bool J z b).trans_le (by positivity)
+      simpa [run_pure, BitString] using (abs_cylinderAcc_pure_bool J z b).trans_le (by positivity)
     | query qry st' => cases qry with
       | issue => exact hs' ($ᵗ SessionTicket N n) _ _ fun _ => (hih (k + 1) _ _ J z).trans hmono
       | resume tk n_c =>
         dsimp only
-        cases lookupOpt table tk with
+        cases lookupTicket table tk with
         | none => exact (hih k table _ J z).trans hmono
         | some slot => cases slot with
           | ideal =>
@@ -280,17 +281,6 @@ private theorem bfrom_resump_hybrid_step_le
     (fun a _ H_res => blindResump_avg_le j q rmsVec0 H_ae H_res a B)).trans_eq ?_
   simp [BitString, Fintype.card_bool, Fintype.card_fin]
 
-private theorem advantage_telescope (f : ℕ → Game) :
-    ∀ k : ℕ, (Game.advantage (f 0) (f k) : ℝ) ≤
-      ∑ j ∈ Finset.range k, (Game.advantage (f j) (f (j + 1)) : ℝ)
-  | 0 => by simp
-  | k + 1 => by
-    have htri : (Game.advantage (f 0) (f (k + 1)) : ℝ) ≤
-        (Game.advantage (f 0) (f k) : ℝ) + (Game.advantage (f k) (f (k + 1)) : ℝ) := by
-      exact_mod_cast Game.advantage_triangle (f 0) (f k) (f (k + 1))
-    rw [Finset.sum_range_succ]
-    linarith [advantage_telescope f k]
-
 private noncomputable def hybGame [DecidableEq K] (q : ℕ)
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
     (B : ResumpOnline Salt K N RNonce State n)
@@ -351,10 +341,14 @@ public theorem bfrom_resump_mid_to_ideal_le [Fintype K] [DecidableEq K]
   refine (Game.advantage_bind_le (splitAE O).toPMF _ _ (ε := ∑ _j ∈ Finset.range q,
     ((P : ℝ) / ((Fintype.card Salt : ℝ) * (2 ^ n : ℝ)) +
       ((2 * ((q + 1) * (T + 1)) : ℕ) : ℝ) / (2 ^ n : ℝ) +
-      ((q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ))) fun H_ae =>
-    (advantage_telescope (hybGame q O B H_ae) q).trans
-      (Finset.sum_le_sum fun j hj => ?_)).trans_eq ?_
-  · have hrew (k : ℕ) : hybGame q O B H_ae k =
+      ((q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ))) fun H_ae => ?_).trans_eq ?_
+  · have htel : (Game.advantage (hybGame q O B H_ae 0) (hybGame q O B H_ae q) : ℝ) ≤
+        ∑ j ∈ Finset.range q,
+          (Game.advantage (hybGame q O B H_ae j) (hybGame q O B H_ae (j + 1)) : ℝ) := by
+      simpa only [NNReal.coe_sum] using
+        NNReal.coe_le_coe.mpr (Game.advantage_hybrid_le_sum (hybGame q O B H_ae) q)
+    refine htel.trans (Finset.sum_le_sum fun j hj => ?_)
+    have hrew (k : ℕ) : hybGame q O B H_ae k =
         (PMF.uniformOfFintype (Fin q → BitString n)).bind fun rmsVec0 =>
           hybSliceGame (splitRes O) H_ae B k j (Finset.mem_range.mp hj) rmsVec0 := by
       dsimp only [hybGame, hybSliceGame]

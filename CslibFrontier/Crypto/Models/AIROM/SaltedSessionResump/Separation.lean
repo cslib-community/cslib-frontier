@@ -202,10 +202,10 @@ public theorem salted_vs_unsalted_ticketCpa_separation :
         (ticketCpaRealGame 1 (unsaltedTicketCpaAdversary (K := BitString 6) (RNonce := Unit) hS))
         (ticketCpaIdealGame 1 (unsaltedTicketCpaAdversary (K := BitString 6) (RNonce := Unit) hS)) :
         ℝ)) ∧
-    (∀ (A : AIROMAdversary (ResumpDomain (BitString 32) (BitString 6) Unit Unit 6)
+    (∀ {State : Type} (A : AIROMAdversary (ResumpDomain (BitString 32) (BitString 6) Unit Unit 6)
         (BitString 6) 4096
-        (BitString 32 × Option (Unit × SessionTicket Unit 6))
-        ((BitString 6 × Unit) ⊕ Bool)),
+        (BitString 32 × Option (State × SessionTicket Unit 6))
+        ((BitString 6 × State) ⊕ Bool)),
       A.IsQueryBounded 0 →
       (Game.advantage (ticketCpaRealGame 1 A) (ticketCpaIdealGame 1 A) : ℝ) < 1 / 4) := by
   constructor
@@ -216,7 +216,7 @@ public theorem salted_vs_unsalted_ticketCpa_separation :
     rw [hK] at h
     norm_num at h ⊢
     linarith
-  · intro A hA
+  · intro State A hA
     have h := airom_ticketCpa_le (q := 1) (P := 2 ^ 20) A hA (by norm_num) (slack := 6)
       (by norm_num)
     have hSalt : Fintype.card (BitString 32) = 2 ^ 32 := by simp [BitString]
@@ -360,7 +360,7 @@ public theorem salted_vs_unsalted_resump_separation :
         (resumpRealGame 1 (unsaltedResumpAdversary (K := BitString 4) (RNonce := Unit) hS))
         (resumpIdealGame 1 (unsaltedResumpAdversary (K := BitString 4) (RNonce := Unit) hS)) :
         ℝ)) ∧
-    (∀ (A : ResumpAdversary (BitString 32) (BitString 4) Unit Unit Unit 6 4096),
+    (∀ {State : Type} (A : ResumpAdversary (BitString 32) (BitString 4) Unit Unit State 6 4096),
       A.IsQueryBounded 0 →
       (Game.advantage (resumpRealGame 1 A) (resumpIdealGame 1 A) : ℝ) < 1 / 4) := by
   constructor
@@ -371,7 +371,7 @@ public theorem salted_vs_unsalted_resump_separation :
     rw [hK] at h
     norm_num at h ⊢
     linarith
-  · intro A hA
+  · intro State A hA
     have h := airom_resump_sqrt_le (q := 1) A hA (slack := 6) (by norm_num)
     have hSalt : Fintype.card (BitString 32) = 2 ^ 32 := by simp [BitString]
     have hK : Fintype.card (BitString 4) = 16 := by simp [BitString]

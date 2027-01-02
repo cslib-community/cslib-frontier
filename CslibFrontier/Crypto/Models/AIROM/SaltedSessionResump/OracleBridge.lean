@@ -18,10 +18,9 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 This module splits the session-resumption oracle domain `ResumpDomain Salt K N RNonce n` into
 the AEAD domain `SaltedAEDomain Salt K N n` and the resumption-key domain
 `ResKdfDomain Salt RNonce n = Salt x BitString n x (RNonce x RNonce)`, transports
-`BitFixingOracle` and `uniformOracle` across the sum decomposition (`toPMF_split_eq`,
-`uniformOracle_split_eq`), provides stateless simulation handlers (`aeSimHandler`, `resSimHandler`)
-via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedAEOnline`
-(`toAEResumpOnline`, `isQueryBounded_toAEResumpOnline`).
+`BitFixingOracle` across the sum decomposition (`toPMF_split_eq`), provides stateless simulation
+handlers (`aeSimHandler`, `resSimHandler`) via `ProbOracleComp.simulate`, and adapts `ResumpOnline`
+adversaries to `SaltedAEOnline` (`toAEResumpOnline`, `isQueryBounded_toAEResumpOnline`).
 
 ## Main definitions
 
@@ -43,8 +42,7 @@ via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedA
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedSessionResump.toPMF_split_eq`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.uniformOracle_split_eq`: independent oracle splitting.
+* `Cslib.Crypto.AIROM.SaltedSessionResump.toPMF_split_eq`: independent oracle splitting.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.isQueryBounded_toAEResumpOnline`: query-bound
   preservation for the `SaltedAEOnline` adapter.
 -/
@@ -211,27 +209,6 @@ public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
   · intro H₁' hne
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
     exact fun H₂' => ite_eq_right fun h => hne ((heq H₁' H₂').mp h.symm).1
-
-/-- `uniformOracle` on `ResumpDomain` factors as the independent product of uniform oracles on
-`SaltedAEDomain` and `ResKdfDomain`. -/
-public theorem uniformOracle_split_eq {Salt K N RNonce : Type} {n : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype N] [DecidableEq N] [Fintype RNonce] [DecidableEq RNonce] :
-    uniformOracle (ResumpDomain Salt K N RNonce n) (BitString n) =
-      (uniformOracle (SaltedAEDomain Salt K N n) (BitString n)).bind fun H_ae =>
-        (uniformOracle (ResKdfDomain Salt RNonce n) (BitString n)).map
-          fun H_res => combineOracle H_ae H_res := by
-  let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
-    ⟨∅, le_rfl, fun _ => 0⟩
-  have h1 : (splitAE O0).fixed = ∅ := by
-    ext x
-    simp [splitAE, O0]
-  have h2 : (splitRes O0).fixed = ∅ := by
-    ext y
-    simp [splitRes, O0]
-  have h0 := toPMF_split_eq O0
-  rwa [toPMF_emptyOracle O0 rfl, toPMF_emptyOracle (splitAE O0) h1,
-    toPMF_emptyOracle (splitRes O0) h2] at h0
 
 /-- Stateless handler forwarding AEAD queries to `SaltedAEDomain` and answering `.tagRes` queries
 from a fixed `H_res`. -/

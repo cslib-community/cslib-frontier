@@ -41,8 +41,7 @@ cross-session resumption key `IND$` experiments (`resumpRealExp`, `resumpIdealEx
   `Cslib.Crypto.AIROM.SaltedSessionResump.serverResume`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.sealTicketM`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.openTicketM`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.deriveResumpKeyM`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.serverResumeM`.
+  `Cslib.Crypto.AIROM.SaltedSessionResump.deriveResumpKeyM`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.resumpRealGame`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.resumpIdealGame`.
 
@@ -131,10 +130,10 @@ public instance {N : Type} {n : ℕ} [Fintype N] : Fintype (SessionTicket N n) :
 public instance {N : Type} {n : ℕ} [Nonempty N] : Nonempty (SessionTicket N n) :=
   ⟨⟨Classical.arbitrary N, 0, 0⟩⟩
 
-/-- Look up the stored resumption master secret for `tk` in `table` (newest entry first). -/
-@[expose] public def lookupTicket {N : Type} {n : ℕ} [DecidableEq N]
-    (table : List (SessionTicket N n × BitString n)) (tk : SessionTicket N n) :
-    Option (BitString n) :=
+/-- Look up the stored entry for `tk` in an association list `table` (newest entry first). -/
+@[expose] public def lookupTicket {N : Type} {n : ℕ} {α : Type} [DecidableEq N]
+    (table : List (SessionTicket N n × α)) (tk : SessionTicket N n) :
+    Option α :=
   (table.find? fun p => decide (p.1 = tk)).map Prod.snd
 
 /-- Server seals resumption master secret `rms` into a stateless ticket under salt `a`, key `k_s`,
@@ -232,17 +231,6 @@ public theorem sealTicket_injective {Salt K N RNonce : Type} {n : ℕ} (a : Salt
     ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) (BitString n) :=
   ProbOracleComp.query (a, .tagRes rms n_c n_s)
 
-/-- Stateless server resumption oracle program (`<= 3` oracle queries). -/
-@[expose] public noncomputable def serverResumeM {Salt K N RNonce : Type} {n : ℕ}
-    (a : Salt) (k_s : K) (tk : SessionTicket N n) (n_c n_s : RNonce) :
-    ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n)
-      (Option (BitString n)) := do
-  match ← openTicketM a k_s tk with
-  | none => return none
-  | some rms =>
-    let sk ← deriveResumpKeyM a rms n_c n_s
-    return some sk
-
 /-- `sealTicketM` makes at most `2` oracle queries. -/
 public theorem isQueryBounded_sealTicketM {Salt K N RNonce : Type} {n : ℕ}
     [Fintype N] [Nonempty N] (a : Salt) (k_s : K) (rms : BitString n) :
@@ -268,18 +256,6 @@ public theorem isQueryBounded_deriveResumpKeyM {Salt K N RNonce : Type} {n : ℕ
     (a : Salt) (rms : BitString n) (n_c n_s : RNonce) :
     (deriveResumpKeyM (K := K) (N := N) a rms n_c n_s).IsQueryBounded 1 :=
   IsQueryBounded.query _
-
-/-- `serverResumeM` makes at most `3` oracle queries. -/
-public theorem isQueryBounded_serverResumeM {Salt K N RNonce : Type} {n : ℕ}
-    (a : Salt) (k_s : K) (tk : SessionTicket N n) (n_c n_s : RNonce) :
-    (serverResumeM a k_s tk n_c n_s).IsQueryBounded 3 := by
-  unfold serverResumeM
-  refine ((isQueryBounded_openTicketM a k_s tk).bind (m := 1) fun opt => ?_).mono (by omega)
-  cases opt with
-  | none => exact (OracleComp.IsCostBounded.pure none 0).mono (by omega)
-  | some rms =>
-    exact (isQueryBounded_deriveResumpKeyM a rms n_c n_s).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0
 
 /-- Running `sealTicketM` against a fixed oracle `H` draws uniform `r` and seals `rms`. -/
 @[simp] public theorem run_sealTicketM {Salt K N RNonce : Type} {n : ℕ}
@@ -307,17 +283,6 @@ public theorem isQueryBounded_serverResumeM {Salt K N RNonce : Type} {n : ℕ}
     (deriveResumpKeyM a rms n_c n_s).run (fun x => pure (H x)) =
       pure (deriveResumpKey a H rms n_c n_s) := by
   simp [deriveResumpKeyM, deriveResumpKey]
-
-/-- Running `serverResumeM` against a fixed oracle `H` agrees with `serverResume`. -/
-@[simp] public theorem run_serverResumeM {Salt K N RNonce : Type} {n : ℕ}
-    (H : ResumpDomain Salt K N RNonce n → BitString n) (a : Salt) (k_s : K)
-    (tk : SessionTicket N n) (n_c n_s : RNonce) :
-    (serverResumeM a k_s tk n_c n_s).run (fun x => pure (H x)) =
-      pure (serverResume a k_s H tk n_c n_s) := by
-  simp only [serverResumeM, serverResume, run_bind, run_openTicketM, pure_bind]
-  cases openTicket a k_s H tk with
-  | none => simp
-  | some rms => simp
 
 /-! ### Cross-Session Resumption Key `IND$` Experiments -/
 

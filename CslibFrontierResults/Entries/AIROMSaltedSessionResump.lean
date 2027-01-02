@@ -64,8 +64,8 @@ register_result "airom-salted-session-resump-tickets" where
     stateless ticket INT-CTXT, IND$-CPA, and IND-CCA in BF-ROM and AI-ROM to SaltedAE by \
     splitting ResumpDomain into independent SaltedAEDomain and ResKdfDomain bit-fixing oracles \
     and simulating .tagRes queries via aeSimHandler. Proves concrete (P, T)-BF-ROM bounds, \
-    junk-free pure-ROM and S = 0 AI-ROM corollaries, (S, T)-AI-ROM bounds (1 <= P, 0 < slack), \
-    and asymptotic Negligible theorems."
+    junk-free pure-ROM and S = 0 AI-ROM corollaries, (S, T)-AI-ROM bounds (1 <= P; unconditional \
+    in slack for INT-CTXT, 0 < slack for secrecy), and asymptotic Negligible theorems."
 
 register_result "airom-salted-session-resump-ind" where
   title := "Cross-session resumption key IND$ security in BF-ROM, ROM, and AI-ROM"

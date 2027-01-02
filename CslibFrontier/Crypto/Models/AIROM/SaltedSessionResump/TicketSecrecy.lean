@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
 import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.TicketBridge
 import CslibFrontier.Crypto.Models.AIROM.Transport
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -51,15 +50,6 @@ variable {Salt K N RNonce State : Type} {n P q T : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
   [Fintype RNonce] [DecidableEq RNonce]
 
-private theorem toReal_bind_le_of_forall_le {α : Type} (μ : PMF α) (g : α → Game) {ε : ℝ}
-    (hε : 0 ≤ ε) (h : ∀ a, (Game.succProbability (g a) : ℝ) ≤ ε) :
-    (Game.succProbability (μ.bind g) : ℝ) ≤ ε := by
-  have hle : (μ.bind g) true ≤ ENNReal.ofReal ε := by
-    refine Probability.PMF.bind_apply_le_on_support μ fun a _ => ?_
-    exact (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) hε).mpr (h a)
-  rw [Game.coe_succProbability]
-  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq (ENNReal.toReal_ofReal hε)
-
 /-- **BF-ROM Ticket `INT-CTXT` Bound.** -/
 public theorem bfrom_ticketIntCtxt_le
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
@@ -80,8 +70,9 @@ public theorem bfrom_ticketIntCtxt_le
     simp only [run_bind, run_sample]
     exact congrArg (_ >>= ·) (funext fun a => congrArg (_ >>= ·) (funext fun k_s =>
       run_ticketIntCtxtLoop_eq H_ae H_res a k_s B q [] none false))
-  rw [hsplit]
-  refine toReal_bind_le_of_forall_le (splitRes O).toPMF _ (by positivity) fun H_res => ?_
+  rw [hsplit, ← Game.advantage_pure_false, ← PMF.bind_const (splitRes O).toPMF (PMF.pure false)]
+  refine Game.advantage_bind_le (splitRes O).toPMF _ _ fun H_res => ?_
+  rw [Game.advantage_pure_false]
   exact bfrom_saltedAE_intCtxt_le (splitAE O) (toAETicketOnline H_res B)
     (isQueryBounded_toAETicketOnline H_res hB)
 
@@ -228,23 +219,31 @@ public theorem airom_ticketIntCtxt_zero_advice_le
   rw [airomGame_congr_decEq]
   simpa using h
 
-/-- **AI-ROM Ticket `INT-CTXT` Bound.** -/
+/-- **AI-ROM Ticket `INT-CTXT` Bound.** Valid unconditionally for all real `slack`. -/
 public theorem airom_ticketIntCtxt_le {S : ℕ}
     (A : TicketAdversary Salt K N RNonce State n S)
-    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} (hslack : 0 < slack) :
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack : ℝ} :
     (Game.succProbability (ticketIntCtxtGame q A) : ℝ) ≤
       Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((q * (T + 2) : ℕ) : ℝ) / (P : ℝ)) *
           ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
             ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  classical
-  have h := airom_to_bfrom_search_of_le (ticketIntCtxtExp q)
-    (fun _ hB => isQueryBounded_ticketIntCtxtExp hB) A hA hP hslack fun O σ => by
-      simpa only [Game.coe_succProbability] using
-        bfrom_ticketIntCtxt_le O (A.online σ) (hA.online_bounded σ)
-  unfold ticketIntCtxtGame
-  refine (le_of_eq (congrArg NNReal.toReal (congrArg Game.succProbability ?_))).trans h
-  exact airomGame_congr_decEq _ _ _ _
+  by_cases hslack : 0 < slack
+  · classical
+    have h := airom_to_bfrom_search_of_le (ticketIntCtxtExp q)
+      (fun _ hB => isQueryBounded_ticketIntCtxtExp hB) A hA hP hslack fun O σ => by
+        simpa only [Game.coe_succProbability] using
+          bfrom_ticketIntCtxt_le O (A.online σ) (hA.online_bounded σ)
+    unfold ticketIntCtxtGame
+    refine (le_of_eq (congrArg NNReal.toReal (congrArg Game.succProbability ?_))).trans h
+    exact airomGame_congr_decEq _ _ _ _
+  · have h1 : (Game.succProbability (ticketIntCtxtGame q A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) := Real.one_le_rpow one_le_two (by linarith)
+    have hnn : 0 ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((q * (T + 2) : ℕ) : ℝ) / (P : ℝ)) *
+        ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
+          ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ)) := by positivity
+    linarith
 
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Ticket `IND-CCA` Corollary.** -/
 public theorem airom_ticketCca_zero_advice_le
@@ -398,7 +397,7 @@ public theorem negligible_airom_ticketIntCtxt
     have hP : 1 ≤ P := Nat.mul_pos (Nat.add_pos_right _ (Nat.succ_pos _))
       (Nat.mul_pos (Nat.pos_of_ne_zero hq0) (Nat.succ_pos _))
     have hb := airom_ticketIntCtxt_le (q := q lam) (P := P) (A lam) hAn hP
-      (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity)
+      (slack := ((lam + 1 : ℕ) : ℝ))
     rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
     refine hb.trans ?_
     have hexp : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam : ℝ) + 1)) *

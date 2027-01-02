@@ -12,11 +12,11 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpMid
 /-!
 # Presampled Hybrid Loop for Cross-Session Resumption Key `IND$`
 
-This module defines `lookupOpt` and `resumpPreLoop` (parameterized by an upfront vector of
-resumption master secrets `rmsVec : Fin q -> BitString n` and a hybrid cutoff `j <= q`) and
-establishes the boundary identities at `j = q` (`resumpPreLoop_q_eq_ideal`) and `j = 0`
-(`eval_resumpPreLoop_zero_eq_mid`), together with the coordinate-independence congruence lemmas
-used in the hybrid step.
+This module defines `resumpPreLoop` (parameterized by an upfront vector of
+resumption master secrets `rmsVec : Fin q -> BitString n` and a hybrid cutoff `j <= q`),
+establishes `lookupTicket_map`, and proves the boundary identities at `j = q`
+(`resumpPreLoop_q_eq_ideal`) and `j = 0` (`eval_resumpPreLoop_zero_eq_mid`), together with the
+coordinate-independence congruence lemmas used in the hybrid step.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
@@ -28,32 +28,26 @@ section Presampled
 
 variable {Salt K N RNonce State : Type} {n : ℕ}
 
-/-- Look up the entry for `tk` in an association list `table` (newest entry first). -/
-@[expose] public def lookupOpt {α : Type} [DecidableEq N]
-    (table : List (SessionTicket N n × α)) (tk : SessionTicket N n) : Option α :=
-  (table.find? fun p => decide (p.1 = tk)).map Prod.snd
-
-/-- Mapping values over `table` commutes with `lookupOpt`. -/
-public theorem lookupOpt_map {α β : Type} [DecidableEq N] (f : α → β)
+/-- Mapping values over `table` commutes with `lookupTicket`. -/
+public theorem lookupTicket_map {α β : Type} [DecidableEq N] (f : α → β)
     (table : List (SessionTicket N n × α)) (tk : SessionTicket N n) :
-    lookupOpt (table.map fun p => (p.1, f p.2)) tk = (lookupOpt table tk).map f := by
+    lookupTicket (table.map fun p => (p.1, f p.2)) tk = (lookupTicket table tk).map f := by
   induction table with
   | nil => rfl
   | cons p ps ih =>
-    unfold lookupOpt
+    unfold lookupTicket
     simp only [List.map_cons, List.find?_cons]
     cases decide (p.1 = tk) with
     | true => rfl
     | false => exact ih
 
-/-- Membership in `table.map Prod.fst` is equivalent to `lookupOpt table tk` being `some`. -/
-public theorem mem_fst_iff_lookupOpt_isSome {α : Type} [DecidableEq N]
+private theorem mem_fst_iff_lookupTicket_isSome {α : Type} [DecidableEq N]
     (table : List (SessionTicket N n × α)) (tk : SessionTicket N n) :
-    tk ∈ table.map Prod.fst ↔ (lookupOpt table tk).isSome = true := by
+    tk ∈ table.map Prod.fst ↔ (lookupTicket table tk).isSome = true := by
   induction table with
-  | nil => simp [lookupOpt]
+  | nil => simp [lookupTicket]
   | cons p ps ih =>
-    simp only [lookupOpt, List.map_cons, List.mem_cons, List.find?_cons] at ih ⊢
+    simp only [lookupTicket, List.map_cons, List.mem_cons, List.find?_cons] at ih ⊢
     by_cases h : p.1 = tk
     · simp [h]
     · have hd : decide (p.1 = tk) = false := decide_eq_false h
@@ -79,7 +73,7 @@ issued at index `k < j` are idealized (`none`); entries issued at `k >= j` hold 
         if k < j then none else if hk : k < q then some (rmsVec ⟨k, hk⟩) else none
       resumpPreLoop j q rmsVec a B r' (k + 1) ((tk, entry) :: table) (some (st', .issue tk))
     | .query (.resume tk n_c) st' =>
-      match lookupOpt table tk with
+      match lookupTicket table tk with
       | none => resumpPreLoop j q rmsVec a B r' k table (some (st', .resume none))
       | some none =>
         let n_s ← ProbOracleComp.sample ($ᵗ RNonce)
@@ -90,8 +84,7 @@ issued at index `k < j` are idealized (`none`); entries issued at `k >= j` hold 
         let sk ← deriveResumpKeyM a rms n_c n_s
         resumpPreLoop j q rmsVec a B r' k table (some (st', .resume (some ⟨n_s, sk⟩)))
 
-/-- Congruence of `resumpPreLoop` when two vectors agree on all indices `>= k`. -/
-public theorem resumpPreLoop_congr_ge [Fintype N] [Nonempty N] [DecidableEq N]
+private theorem resumpPreLoop_congr_ge [Fintype N] [Nonempty N] [DecidableEq N]
     [Fintype RNonce] [Nonempty RNonce]
     (j q : ℕ) (rmsVec₁ rmsVec₂ : Fin q → BitString n)
     (a : Salt) (B : ResumpOnline Salt K N RNonce State n) :
@@ -122,7 +115,7 @@ public theorem resumpPreLoop_congr_ge [Fintype N] [Nonempty N] [DecidableEq N]
               fun i hi => hcongr i (by omega)
       | resume tk n_c =>
         dsimp only
-        cases lookupOpt table tk with
+        cases lookupTicket table tk with
         | none =>
           exact resumpPreLoop_congr_ge j q rmsVec₁ rmsVec₂ a B r' k table _ hcongr
         | some opt => cases opt with
@@ -168,7 +161,7 @@ public theorem resumpPreLoop_succ_j_congr [Fintype N] [Nonempty N] [DecidableEq 
             exact resumpPreLoop_succ_j_congr j q rmsVec idx hidx rms_j a B r' (k + 1) _ _
       | resume tk n_c =>
         dsimp only
-        cases lookupOpt table tk with
+        cases lookupTicket table tk with
         | none =>
           exact resumpPreLoop_succ_j_congr j q rmsVec idx hidx rms_j a B r' k table _
         | some opt => cases opt with
@@ -211,19 +204,19 @@ public theorem resumpPreLoop_q_eq_ideal [Fintype N] [Nonempty N] [DecidableEq N]
         exact resumpPreLoop_q_eq_ideal q rmsVec a B r' (k + 1) _ _ hnone'
       | resume tk n_c =>
         dsimp only
-        cases hl : lookupOpt table tk with
+        cases hl : lookupTicket table tk with
         | none =>
           have hnot : tk ∉ table.map Prod.fst := by
-            rw [mem_fst_iff_lookupOpt_isSome, hl]
+            rw [mem_fst_iff_lookupTicket_isSome, hl]
             simp
           simp only [hnot, ↓reduceIte]
           exact resumpPreLoop_q_eq_ideal q rmsVec a B r' k table _ hnone
         | some opt =>
           have hmem : tk ∈ table.map Prod.fst := by
-            rw [mem_fst_iff_lookupOpt_isSome, hl]
+            rw [mem_fst_iff_lookupTicket_isSome, hl]
             rfl
           have hopt : opt = none := by
-            unfold lookupOpt at hl
+            unfold lookupTicket at hl
             cases hf : table.find? fun p => decide (p.1 = tk) with
             | none => simp [hf] at hl
             | some p =>
@@ -294,8 +287,8 @@ public theorem eval_resumpPreLoop_zero_eq_mid [Fintype N] [Nonempty N] [Decidabl
           (some (st', .issue tk))
       | resume tk n_c =>
         dsimp only
-        have hlu : lookupOpt (table0.map fun p => (p.1, some p.2)) tk =
-            (lookupTicket table0 tk).map some := lookupOpt_map some table0 tk
+        have hlu : lookupTicket (table0.map fun p => (p.1, some p.2)) tk =
+            (lookupTicket table0 tk).map some := lookupTicket_map some table0 tk
         rw [hlu]
         cases hl : lookupTicket table0 tk with
         | none =>
