@@ -41,8 +41,15 @@ since ignoring the hub, three sources and three targets leaves one new edge amon
 lanes. Equations cannot imply more independent equations than their number, so
 `c(h + 7) ≥ 2 c(h)`, and the loss of an edge is at most the dimension `2 s`.
 
+## Main definitions
+
+* `Cslib.Automata.OneWayLiveness.EdgesLose`: every edge on at least `h` lanes loses at least `c`
+  equations, in every linear cover on `V` (the note's `c(h) ≥ c`).
+
 ## Main results
 
+* `Cslib.Automata.OneWayLiveness.edgesLose_two_pow`: on `2 + 7 j` lanes the loss of an edge is at
+  least `2 ^ j` (Proposition 5.1 of the note).
 * `Cslib.Automata.OneWayLiveness.LinearCover.two_pow_le_finrank`: a linear cover for `h ≥ 2` lanes
   has dimension at least `2 ^ ⌊(h - 2) / 7⌋` (Theorem 3.6 and Proposition 5.1 of the note).
 * `Cslib.Automata.OneWayLiveness.two_pow_le_two_mul_card`: Theorem 1.1 of the note, for halting
@@ -81,7 +88,7 @@ def EdgesLose (h c : ℕ) : Prop :=
 omit [Finite V] in
 /-- An edge can complete a path, so it cannot be inserted unnoticed, and its loss is at least
 one. -/
-theorem edgesLose_one [FiniteDimensional F V] (h : ℕ) : EdgesLose F V h 1 := by
+private theorem edgesLose_one [FiniteDimensional F V] (h : ℕ) : EdgesLose F V h 1 := by
   intro H _ C e a u v _ he huv ha
   refine Nat.pos_of_ne_zero fun zero => huv ?_
   have unnoticed :=
@@ -117,20 +124,20 @@ private theorem nonempty [Finite H] (h : 9 ≤ Nat.card H) : Nonempty (Hub H 4) 
 variable {n : ℕ} (hub : Hub H n) {P : Finset (H × H)} {u v : H}
 
 /-- The edges from sources to targets. -/
-def edges : Finset (H × H) := hub.sources ×ˢ hub.targets
+private def edges : Finset (H × H) := hub.sources ×ˢ hub.targets
 
-theorem card_edges : #hub.edges = n * n := by
+private theorem card_edges : #hub.edges = n * n := by
   rw [edges, card_product, hub.card_sources, hub.card_targets]
 
 /-- The hub's lane is broken, the others run straight, and the edges in `P` have been added. -/
-def stage (P : Finset (H × H)) : BoolMatrix H := breakLane hub.z ∪ (P : Set (H × H))
+private def stage (P : Finset (H × H)) : BoolMatrix H := breakLane hub.z ∪ (P : Set (H × H))
 
-theorem mem_stage {x y : H} : (x, y) ∈ hub.stage P ↔ (x = y ∧ x ≠ hub.z) ∨ (x, y) ∈ P := by
+private theorem mem_stage {x y : H} : (x, y) ∈ hub.stage P ↔ (x = y ∧ x ≠ hub.z) ∨ (x, y) ∈ P := by
   simp only [stage, Set.mem_union, mem_breakLane, mem_coe]
 
 /-- The lanes that remain when we ignore the hub, the sources other than `u` and the targets
 other than `v`. -/
-def remaining (u v : H) : Set H :=
+private def remaining (u v : H) : Set H :=
   {x | x = u ∨ x = v ∨ (x ≠ hub.z ∧ x ∉ hub.sources ∧ x ∉ hub.targets)}
 
 private theorem separate :
@@ -143,10 +150,10 @@ private theorem ends_of_subset (hP : P ⊆ hub.edges) (x y : H) (h : (x, y) ∈ 
     x ∈ hub.sources ∧ y ∈ hub.targets :=
   mem_product.1 (hP h)
 
-theorem stage_empty : hub.stage ∅ = breakLane hub.z :=
+private theorem stage_empty : hub.stage ∅ = breakLane hub.z :=
   Set.ext fun ⟨x, y⟩ => by simp only [mem_stage, notMem_empty, or_false, mem_breakLane]
 
-theorem stage_mul_stage [DecidableEq H] {P' : Finset (H × H)} (hP : P ⊆ hub.edges)
+private theorem stage_mul_stage [DecidableEq H] {P' : Finset (H × H)} (hP : P ⊆ hub.edges)
     (hP' : P' ⊆ hub.edges) : hub.stage P * hub.stage P' = hub.stage (P ∪ P') := by
   have := ends_of_subset hP
   have := ends_of_subset hP'
@@ -158,13 +165,13 @@ theorem stage_mul_stage [DecidableEq H] {P' : Finset (H × H)} (hP : P ⊆ hub.e
   · rintro (h | h | h)
     exacts [⟨x, by grind⟩, ⟨y, by grind⟩, ⟨x, by grind⟩]
 
-theorem stage_idempotent (hP : P ⊆ hub.edges) : IsIdempotentElem (hub.stage P) := by
+private theorem stage_idempotent (hP : P ⊆ hub.edges) : IsIdempotentElem (hub.stage P) := by
   classical
   rw [IsIdempotentElem, stage_mul_stage hP hP, union_self]
 
 /-- A detour through the hub, between two copies of the current stage, adds exactly one edge
 (equation (5.2) of the note). -/
-theorem detour [DecidableEq H] (hP : P ⊆ hub.edges) (huv : (u, v) ∈ hub.edges) :
+private theorem detour [DecidableEq H] (hP : P ⊆ hub.edges) (huv : (u, v) ∈ hub.edges) :
     hub.stage P * (addEdge u hub.z * addEdge hub.z v) * hub.stage P =
       hub.stage (insert (u, v) P) := by
   have ends := ends_of_subset hP
@@ -180,7 +187,7 @@ theorem detour [DecidableEq H] (hP : P ⊆ hub.edges) (huv : (u, v) ∈ hub.edge
     · exact ⟨v, ⟨u, by grind, hub.z, by simp only [and_self, or_true]⟩, by grind⟩
     · exact ⟨y, ⟨y, by grind, y, by simp only [and_self, true_or]⟩, by grind⟩
 
-theorem stage_mem (hP : P ⊆ hub.edges) : hub.stage P ∈ elementary H := by
+private theorem stage_mem (hP : P ⊆ hub.edges) : hub.stage P ∈ elementary H := by
   classical
   induction P using Finset.induction with
   | empty => exact stage_empty (hub := hub) ▸ breakLane_mem_elementary _
@@ -360,7 +367,7 @@ variable [FiniteDimensional F V]
 
 /-- `c(h + 7) ≥ 2 c(h)`: the equations of eight edges on `h + 7` lanes imply those of sixteen
 edges on `h` lanes. -/
-theorem EdgesLose.double {h c : ℕ} (ih : EdgesLose F V h c) (hh : 2 ≤ h) :
+private theorem EdgesLose.double {h c : ℕ} (ih : EdgesLose F V h c) (hh : 2 ≤ h) :
     EdgesLose F V (h + 7) (2 * c) := by
   intro H _ C e₀ a u₀ v₀ hH he₀ huv ha
   obtain ⟨hub⟩ := Hub.nonempty (H := H) (by omega)

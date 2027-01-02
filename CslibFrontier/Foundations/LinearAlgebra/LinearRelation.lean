@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.LinearAlgebra.Prod
-import CslibFrontier.Foundations.Algebra.AperiodicMonoid
 import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas

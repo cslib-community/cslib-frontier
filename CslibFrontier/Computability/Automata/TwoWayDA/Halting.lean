@@ -152,7 +152,7 @@ theorem moveHead_le {m : SignType} (hi : i ≤ w.length + 1)
 /-! ## CSLib's two-way automata -/
 
 /-- The cell `i` holds `⊣` exactly when it lies beyond the letters. -/
-theorem tape_eq_rightEnd : tape w i = .rightEnd ↔ w.length < i := by
+private theorem tape_eq_rightEnd : tape w i = .rightEnd ↔ w.length < i := by
   match i with
   | 0 => exact ⟨nofun, fun h => absurd h (Nat.not_lt_zero _)⟩
   | i + 1 =>

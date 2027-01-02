@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import Cslib.Computability.Automata.DA.Basic
 public import Mathlib.Computability.NFA
 public import Mathlib.Basic.Rel
-public import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Algebra.FreeMonoid.Basic
 import Mathlib.GroupTheory.GroupAction.MultipleTransitivity
 import Mathlib.GroupTheory.OrderOfElement
 import Mathlib.GroupTheory.Perm.Closure
+import Mathlib.GroupTheory.Perm.Fin
 
 /-!
 # One-way liveness

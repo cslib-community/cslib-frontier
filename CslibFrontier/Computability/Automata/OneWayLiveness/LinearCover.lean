@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Automata.TwoWayDA.Halting
 public import CslibFrontier.Foundations.LinearAlgebra.LinearRelation
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Foundations.Algebra.AperiodicMonoid
-import Mathlib.Algebra.Field.ZMod
 import Mathlib.LinearAlgebra.Dimension.Constructions
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 import Mathlib.Order.Minimal
