@@ -138,20 +138,21 @@ Mathlib revisions pinned there; the earlier selected-results milestone
 Factorization Theorem. Progress is tracked in
 [#25555](https://github.com/cslib-community/cslib-frontier/issues/25555). The dispositions were
 refreshed at Frontier `7c198cf296`, after the review tiers of the chapter's registry entries were
-raised, the rows for Theorems 7.5 and 8.2 at Frontier `41b5b0bd6d`, and the rows for Propositions
-7.1–7.3 at Frontier `97446a6716`.
+raised, the rows for Theorems 7.5 and 8.2 at Frontier `41b5b0bd6d`, the rows for Propositions
+7.1–7.3 at Frontier `97446a6716`, and the rows for Theorems 7.8 and 9.1, Corollary 9.1 and
+Proposition 8.8 at Frontier `fd63ddd5c2`, after their registry entries passed source checks.
 
-**Coverage.** 24 of the 112 formalizable items are covered (21.4%): Theorem 2.1, Proposition 2.1
+**Coverage.** 26 of the 112 formalizable items are covered (23.2%): Theorem 2.1, Proposition 2.1
 (Lyndon factorization), Lemmas 4.1 and 4.2, Theorems 4.1, 4.2 and 4.6, Corollaries 4.1 and 4.4,
 Proposition 4.1, Example 4.9, Theorem 6.1, Corollary 6.1, Theorem 6.2 (the Critical Factorization
 Theorem) and Corollary 6.2 (both source corrected), Example 6.5, Lemma 6.1, Theorems 7.2 (Higman's
 lemma), 7.3, 7.5 (compactness of word equations), 8.1 and 8.2, Proposition 7.2 (unavoidable sets,
-for finite X), and Example 9.2. 18 are partial. Open pull request
-[#25576](https://github.com/cslib-community/cslib-frontier/pull/25576) addresses Theorems 7.8 and
-9.1, Corollary 9.1 and Proposition 8.8. 70 items are not located; the main gaps are word equations
-and their rank (§§4.5–5), ultimately periodic words (§6.4), the converse of Proposition 7.1 and the
-avoidable case of Proposition 7.3 (§7.4), the counting and characterization results on
-repetition-free words (§§8.4–8.5) and subword complexity (§9).
+for finite X), Theorem 9.1 (Morse–Hedlund), Corollary 9.1 and Example 9.2. 17 are partial, among
+them Theorem 7.8 (descending half only) and Proposition 8.8 (i = 1, 2 only). 69 items are not
+located; the main gaps are word equations and their rank (§§4.5–5), ultimately periodic words
+(§6.4), the converse of Proposition 7.1 and the avoidable case of Proposition 7.3 (§7.4), the
+counting and characterization results on repetition-free words (§§8.4–8.5) and the subword
+complexity of iterated morphisms and of the examples of §9.
 
 **Source errors noted.** Corollary 4.2 types the maps wrongly (p : Δ\* → Δ\* should be p : Σ\* →
 Δ\*; counterexample h(a) = xx, h(b) = xy, h(c) = y). Corollary 6.2 fails with l read as the longest
@@ -159,9 +160,10 @@ common factor, as printed (u = ab, v = ba); it holds for a common prefix. The fr
 are named the other way round on p. 355, and the divisibility condition on p. 346 is reversed.
 Example 6.4's local periods of aababaaa are 1, 5, 2, 2, 6, 1, 1, not 1, 5, 2, 6, 6, 1, 1. The
 strictness example after Theorem 7.1 does not work, and the data of Example 7.3 is inconsistent.
-Table 8.1 swaps the abelian entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says SF_n(2) for
-SF_n(3). Proposition 8.3 needs k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details are in the
-rows.
+Theorem 7.8 read literally for the quasi-order ≼_r is false ({aᵏ, bᵏ}, k ≥ 1, are pairwise
+≼_r-equivalent); chains are read strictly, as in the text after it. Table 8.1 swaps the abelian
+entries for (2, 3) and (3, 2) (9 and 7). Theorem 8.4 says SF_n(2) for SF_n(3). Proposition 8.3 needs
+k ≥ 0 and Proposition 8.7 needs w′ overlap-free. Details are in the rows.
 
 **Not reusable (15 items).** Example 2.1 with Figs. 2.3–2.5, Figs. 3.1 and 3.2, Examples 4.4, 5.1,
 7.1, 7.2 and 7.4 work through fixed sets, automata or solutions and state nothing general; Fig. 6.6
@@ -260,7 +262,7 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Example 7.6, An independent system of n⁴ equations in 12n unknowns over a free monoid | Example | 404 | **Not located.** No notion of an independent system of equations. Checked: the family e(i, j, k, l) and the separating solution are printed correctly. |
 | I ch. 6 Theorem 7.7, Independent systems of size Ω(n⁴) (free monoid) and Ω(n³) (free semigroup) | Theorem | 405 | **Not located.** (i) is Example 7.6. (ii) rests on Example 4.8 (p. 365). |
 | I ch. 6 Problem 7.1, Exponentially large independent systems? | Problem | 405 | **Out of scope.** Open problem as printed (1997). |
-| I ch. 6 Theorem 7.8, Chains for the relation ordering ≼_r are finite | Theorem | 405 | **Not located.** No `≼_r` (X ≼_r Y iff there is a bijection φ with R_φ(X) ⊆ R_X). It would follow from `exists_finite_equivalent_subsystem` (entry `ehrenfeucht-finite-test-set`, `.agentReviewed`). |
+| I ch. 6 Theorem 7.8, Chains for the relation ordering ≼_r are finite | Theorem | 405 | **Partial.** Descending half: `Cslib.Language.wellFounded_relationsLT` in [RelationOrder.lean](../CslibFrontier/Computability/Languages/RelationOrder.lean) (registry entry `relation-order-well-founded`, `.externalAgentReviewed`) shows that the strict part of `≼_r` (`Cslib.Language.RelationsLE`: a bijection φ : X ≃ Y with R_φ(X) ⊆ R_X) on finite sets of words is well-founded, by the argument from Theorem 7.5 (`exists_finite_equivalent_subsystem`). Chains are read strictly: read literally for a quasi-order the statement is false, since {aᵏ, bᵏ} for k ≥ 1 are pairwise ≼_r-equivalent. The statement holds over arbitrary alphabets. The ascending half (no infinite strictly ascending chain) is not located; the chapter gives no proof. |
 | I ch. 6 Theorem 7.9, Isomorphism of F-semigroups X⁺, Y⁺ is decidable for finite X, Y | Theorem | 406 | **Not located.** No F-semigroup, relation set R_X or decision procedure. The proof uses Theorem 7.6. |
 | I ch. 6 Theorem 7.10, Strong embeddability of F-semigroups is decidable | Theorem | 406 | **Not located.** |
 | I ch. 6 Theorem 7.11, X ≼_r Y and X ≡_r Y are decidable for finite X, Y | Theorem | 406 | **Not located.** |
@@ -286,14 +288,14 @@ as printed also needs a ≠ b). **Out of scope (6 items).** Problems 4.1, 4.2 an
 | I ch. 6 Proposition 8.6, Fife's theorem: one-way infinite binary 2⁺-free words via descriptions in F and G | Proposition | 420 | **Not located.** No Morse blocks, canonical decompositions or descriptions. |
 | I ch. 6 Fig. 8.5, Fife's automaton A_F recognizes the descriptions of infinite binary 2⁺-free words | Figure | 421 | **Not located.** |
 | I ch. 6 Proposition 8.7, A two-way infinite binary word is 2⁺-free iff it is T(w′) | Proposition | 421 | **Not located.** Source error: w′ must be 2⁺-free. For w′ = ⋯aaa⋯, T(w′) = ⋯abab⋯ contains `ababa`, so "if" fails as printed. No two-way infinite words in the Words library. |
-| I ch. 6 Proposition 8.8, Patterns separating alphabets of sizes i and i + 1, for i = 1, 2, 3 | Proposition | 422 | **Partial.** Avoidability over a fixed alphabet is expressible as `Cslib.Word.IsUnavoidableFor (Set.univ : Set (List (Fin k)))` in [Avoidability.lean](../CslibFrontier/Foundations/Combinatorics/Words/Avoidability.lean). i = 1 (P₁ = xxx) and i = 2 (P₂ = xx) follow from `thueMorse_overlapFree_and_cubeFree`, `binary_square_threshold_four` (no registry entry) and `thueTernary_surjective_and_squareFree` (registry entry `thue-ternary-infinite-square-free-word`) but are not stated. i = 3 (the BMT pattern ABwBCxCAyBAzAC) is not located. |
+| I ch. 6 Proposition 8.8, Patterns separating alphabets of sizes i and i + 1, for i = 1, 2, 3 | Proposition | 422 | **Partial.** i = 1 and i = 2: `Cslib.Word.exists_pattern_separating_fin_succ` in [PatternSeparation.lean](../CslibFrontier/Foundations/Combinatorics/Words/PatternSeparation.lean) (registry entry `patterns-separating-alphabets-one-two`, `.externalAgentReviewed`), with P₁ = xxx (unavoidable over one letter, avoided over two by the Thue–Morse word) and P₂ = xx (unavoidable over two letters, avoided over three by ternary square-free words). Avoidability over k letters is `Cslib.Word.IsUnavoidableFor` on all words over `Fin k`, the finite-word form of p. 338. The source does not name P₁; xxx is our choice. i = 3 (the BMT pattern ABwBCxCAyBAzAC) is not located. |
 | I ch. 6 Fig. 8.6, Tree of avoidable and unavoidable binary patterns over the binary alphabet | Figure | 422 | **Not located.** Zimin's characterization (`Cslib.Word.isUnavoidable_iff_reflects_ziminWord`, entry `zimin-unavoidable-patterns`, `.agentReviewed`) concerns avoidability over *some* finite alphabet, not 2-avoidability. |
 | I ch. 6 Proposition 8.9, Every binary pattern of length ≥ 6 is 2-avoidable | Proposition | 423 | **Not located.** |
 | I ch. 6 Table 8.3, Unavoidable binary patterns and max lengths of binary words avoiding them | Table | 423 | **Partial.** Only x (0), xy (1) and x² (3, `binary_square_threshold_four`, no registry entry). The other eight values are not located. All 11 printed values are correct (exhaustive search). |
 | I ch. 6 Example 9.1, The Kolakoski word; its complexity is unknown | Example | 424 | **Out of scope.** Defines one word and records an open question (not even g(n) = O(n²) is known). Checked: the printed prefix is correct. |
 | I ch. 6 Example 9.2, The Fibonacci word has complexity n + 1 | Example | 424 | **Covered.** Exact match: `Cslib.Combinatorics.Words.fibFactors_mem_and_card` (the length-n factors of `fibWord` number exactly n + 1, with the unique right-special factor) and `fibFinite_and_fibWord_spec` (fixed point of a ↦ ab, b ↦ a with a = `false`) in [FibonacciWord.lean](../CslibFrontier/Foundations/Combinatorics/Words/FineWilfThueMorseMorseHedlundAndShirshov/FibonacciWord.lean) (registry entry `fibonacci-word-complexity`, `.agentReviewed`). |
-| I ch. 6 Theorem 9.1, Morse–Hedlund: unbounded complexity implies g_w(n) ≥ n + 1 | Theorem | 425 | **Partial.** `Cslib.Combinatorics.Words.morse_hedlund_eventuallyPeriodic_iff` in [MorseHedlund.lean](../CslibFrontier/Foundations/Combinatorics/Words/FineWilfThueMorseMorseHedlundAndShirshov/MorseHedlund.lean) (no registry entry) proves g_w(n) ≥ n + 1 for all n under the hypothesis "not eventually periodic". The printed hypothesis "g_w unbounded" needs eventually periodic ⇒ g_w bounded, which is not stated. |
-| I ch. 6 Corollary 9.1, w is ultimately periodic iff g_w is bounded | Corollary | 425 | **Partial.** "Bounded ⇒ ultimately periodic" is immediate from the first conjunct of `morse_hedlund_eventuallyPeriodic_iff` (ultimately periodic ⇔ ∃ n, g_w(n) ≤ n). "Ultimately periodic ⇒ bounded" is not stated. No registry entry. |
+| I ch. 6 Theorem 9.1, Morse–Hedlund: unbounded complexity implies g_w(n) ≥ n + 1 | Theorem | 425 | **Covered.** `Cslib.Combinatorics.Words.succ_le_card_of_factorComplexity_unbounded` in [MorseHedlund.lean](../CslibFrontier/Foundations/Combinatorics/Words/FineWilfThueMorseMorseHedlundAndShirshov/MorseHedlund.lean) (registry entry `morse-hedlund-unbounded-complexity`, `.externalAgentReviewed`): if the factors of w cannot be covered by a bounded number of words, then every set containing all factors of length n has at least n + 1 elements, for every n. This holds over every alphabet and includes n = 0; over a finite alphabet it is g_w(n) ≥ n + 1. |
+| I ch. 6 Corollary 9.1, w is ultimately periodic iff g_w is bounded | Corollary | 425 | **Covered.** `Cslib.Combinatorics.Words.isEventuallyPeriodic_iff_factorComplexity_bounded` in [MorseHedlund.lean](../CslibFrontier/Foundations/Combinatorics/Words/FineWilfThueMorseMorseHedlundAndShirshov/MorseHedlund.lean) (registry entry `ultimately-periodic-iff-bounded-complexity`, `.externalAgentReviewed`): w is eventually periodic iff there is B such that, for every n, its factors of length n lie in a set of at most B words. Over a finite alphabet this is g_w bounded; the statement holds over every alphabet. |
 | I ch. 6 Example 9.3, A Toeplitz word with complexity Θ(n^{log 5/(log 5 − log 3)}) | Example | 426 | **Not located.** Checked: the printed w₁ is correct. Minor slip: w_i has period 5^{i+1}, not 5^i. |
 | I ch. 6 Example 9.4, bin(1)bin(2)⋯ has complexity 2ⁿ | Example | 426 | **Not located.** |
 | I ch. 6 Example 9.5, Cassaigne: an + b is a complexity iff a + b ≥ 1 and 2a + b ≤ (a + b)² | Example | 427 | **Not located.** |
