@@ -11,6 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Statistical simulation from private tests
@@ -182,7 +185,8 @@ theorem ideal_eq (p : P.Probe ν) (s : P.Strategy) :
   have h (a) := P.congr s _ _ (p.hidden a b)
   simp only [h, PMF.map]
   rw [PMF.bind_comm]
-  exact (congrArg (P.ideal s (p.ask b)).bind (funext p.blind)).trans (PMF.bind_const _ _)
+  drop_uniform with v
+  exact p.blind v
 
 /-- The probe converts *any* successful simulation into the same bound on the source. -/
 theorem closeTo (p : P.Probe ν) (hp : P.Private μ ε) : CloseTo μ ν ε := by
@@ -222,14 +226,14 @@ theorem uniform (p : P.Probe ν) (hp : P.Private ν 0) (r t : R) : ν r = ν t :
   let v := P.view (p.ask a) t
   have hr := full r
   rw [← p.blind v] at hr
-  obtain ⟨b, _, hb⟩ := (PMF.mem_support_map_iff ..).mp hr
+  supp_cases hr with ⟨b, _, hb⟩
   have hd : ν.map (P.view (p.ask a)) = ν.map (P.view (p.ask b)) :=
     (eq_of_closeTo_zero (hs _)).trans ((P.congr s _ _ (p.hidden a b)).trans
       (eq_of_closeTo_zero (hs _)).symm)
   have hv : v ∈ (ν.map (P.view (p.ask b))).support := by
     rw [← hd]
     exact (PMF.mem_support_map_iff ..).mpr ⟨t, full t, rfl⟩
-  obtain ⟨w, _, hw⟩ := (PMF.mem_support_map_iff ..).mp hv
+  supp_cases hv with ⟨w, _, hw⟩
   have hwr : w = r := (p.recover b w).symm.trans ((congrArg (p.read b) hw).trans hb)
   have hm (c) := PMF.map_apply_of_injective ν
     (Function.LeftInverse.injective (show Function.LeftInverse (p.read c)
@@ -277,12 +281,9 @@ private theorem strip (q : Q.Probe ρ) (k : R → V) {π : PMF (R × T)} (d : PM
   have hc := CloseTo.bind_right q.draw (fun a _ => (h a).map (Prod.map id (q.read a)))
   have hi : (q.draw.bind fun a => d.map (Prod.map id (q.read a))) =
       (d.map Prod.fst).bind fun v => ρ.map (Prod.mk v) := by
-    rw [PMF.bind_map]
-    unfold PMF.map
-    rw [PMF.bind_comm]
-    congr 1 with vw : 1
-    conv_rhs => rw [← q.blind vw.2, Function.comp_apply, PMF.bind_map]
-    rfl
+    pmf_swap with vw
+    conv_rhs => rw [← q.blind vw.2]
+    pmf_swap
   change CloseTo (π.map fun r => (k r.1, r.2)) _ _
   simpa only [hi, PMF.map_comp, Function.comp_def, Prod.map, id_eq, q.recover,
     PMF.bind_const] using hc

@@ -12,8 +12,10 @@ public import CslibFrontier.Crypto.Protocols.Disclosure
 public import CslibFrontier.Crypto.Protocols.MPC.PSM.Concrete
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.EventCalculus
+import Mathlib.Algebra.Field.ZMod -- shake: keep (field instance for the ZMod 5 example)
 import Mathlib.Tactic.Ring
-import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Exact statistical privacy for private simultaneous messages
@@ -153,12 +155,10 @@ theorem refreshMask_marginals (z : F) :
 
 private theorem refreshMask_uniform :
     (PMF.uniformOfFintype F).bind refreshMask = PMF.uniformOfFintype ((Fˣ × F) × F) := by
-  unfold refreshMask PMF.map
-  rw [PMF.bind_comm, ← uniformOfFintype_prod (Fˣ × F) F]
-  congr 1 with cr : 1
-  have h := uniformOfFintype_map_equiv (Equiv.addLeft cr.2)
-  exact (PMF.map_comp (Equiv.addLeft cr.2) (PMF.uniformOfFintype F) (Prod.mk cr)).symm.trans
-    (by rw [h])
+  unfold refreshMask
+  rw [← uniformOfFintype_prod (Fˣ × F) F]
+  pmf_swap with cr
+  relabel_uniform (Equiv.addLeft cr.2)
 
 /-- The optimal error of the adaptive pair is exactly the bias of the independent
 refresh. Subtracting the old mask recovers the offset. -/
@@ -193,23 +193,17 @@ theorem fknEqThenAdd_reuse_iff :
     ENNReal.coe_natCast]
 
 -- A nonconstant continuation. At these coins the replies are (3, 4), then (2, 0) mod 5.
-section Example
-
-local instance : Fact (Nat.Prime 5) := ⟨by decide⟩
-
 private example :
+    letI : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
     let v := (fknEqThenAdd (ZMod 5)).view
       (![1, 4], fun w => ![w 1, w 0]) ((1, 2), 3)
-    v.1 0 = 3 ∧ v.1 1 = 4 ∧ v.2 0 = 2 ∧ v.2 1 = 0 :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
-private example :
-    ¬ (fknEqThenAdd (ZMod 5)).Private (refreshMask 0) 0 := by
+    v.1 0 = 3 ∧ v.1 1 = 4 ∧ v.2 0 = 2 ∧ v.2 1 = 0 ∧
+      ¬ (fknEqThenAdd (ZMod 5)).Private (refreshMask 0) 0 := by
+  refine ⟨rfl, rfl, rfl, rfl, ?_⟩
+  have : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
   rw [fknEqThenAdd_reuse_iff, ZMod.card]
   rw [tsub_le_iff_right, zero_add, ← NNReal.coe_le_coe]
   norm_num
-
-end Example
 
 end Composition
 

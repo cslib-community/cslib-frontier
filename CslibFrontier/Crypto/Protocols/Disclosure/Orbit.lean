@@ -16,7 +16,7 @@ public import Mathlib.Data.Fintype.Perm
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.StatisticalDistance.Zero
-import Mathlib.Algebra.Group.Units.Equiv
+import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # When does random relabeling have the full error of its source?
@@ -53,10 +53,9 @@ theorem shuffle_private : (shuffle G X).Private (PMF.uniformOfFintype G) 0 := by
   let view (x : X) := (PMF.uniformOfFintype G).map fun g => g • x
   have he : ∀ a b, MulAction.orbitRel G X a b → view a = view b := by
     rintro _ b ⟨g, rfl⟩
-    have hu := uniformOfFintype_map_equiv (Equiv.mulRight g)
     unfold view
-    conv_rhs => rw [← hu, PMF.map_comp]
-    simp [Function.comp_def, mul_smul]
+    relabel_uniform (Equiv.mulRight g) with h
+    simp [mul_smul]
   exact ⟨Quotient.lift view he, fun x => CloseTo.refl (view x)⟩
 
 /-- It suffices that *one* configuration distinguish all group elements. The private
