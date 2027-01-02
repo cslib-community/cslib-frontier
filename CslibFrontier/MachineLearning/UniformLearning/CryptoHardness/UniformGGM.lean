@@ -11,15 +11,16 @@ public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Circuit.Boolean.TC0
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.IteratedArithmetic.Modular
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
-public import CslibFrontier.Crypto.Computational.NaorReingold.PRF
-public import CslibFrontier.Crypto.Computational.OneWayToPRF
+public import CslibFrontier.Crypto.Computational.ElGamal.KDF
+public import CslibFrontier.Crypto.Computational.NaorReingold
+public import CslibFrontier.Crypto.Computational.OneWay
+public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.UniformPRF
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
 import CslibFrontier.Crypto.Computational.GGM.Security
-import CslibFrontier.Crypto.Computational.PseudorandomFunction.TruthTable
-import CslibFrontier.Foundations.Data.BitString.Parity
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Computational.NaorReingold.PRF
+import CslibFrontier.Crypto.Computational.OneWayToPRF
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Data.Nat.Bitwise
 
@@ -30,23 +31,28 @@ Connects the uniform oracle-PPT PRF unlearnability theorem of
 `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.UniformPRF` to polynomial-size
 Boolean circuits (`P/poly`, `SIZE`) and constant-depth polynomial-size threshold circuits (`TC⁰`):
 
-1. **`P/poly` unlearnability from PRFs, PRGs, OWFs, and DDH:**
+1. **`P/poly` forward unlearnability from PRFs, PRGs, OWFs, and DDH:**
    Any uniform `PseudorandomFunction` has first-output-bit functions of polynomial De Morgan
    circuit size (`KabanetsCai.exists_complexity_restriction_le`), so no uniform oracle-PPT learner
    even weakly learns `circuitSizeClass n (s n)` for the resulting polynomially bounded `s`
    (`PseudorandomFunction.exists_polySize_not_weaklyUniformQueryLearnable`). Combining with
-   `PseudorandomGenerator.exists_pseudorandomFunction`, `OneWay.exists_pseudorandomFunction`, and
-   `PrimeOrderGroupFamily.DDH.exists_pseudorandomFunction` gives uniform polynomial-time
+   `PseudorandomGenerator.exists_pseudorandomFunction` ([GGM1986, Sections 3.1-3.3, Theorem 3]),
+   `OneWay.exists_pseudorandomFunction`, and
+   `PrimeOrderGroupFamily.DDH.exists_pseudorandomFunction` gives uniform polynomial-time forward
    unlearnability of `P/poly` from:
-   - any uniform polynomially secure `PseudorandomGenerator`
-     ([Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137];
-     [GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]),
+   - any uniform polynomially secure `PseudorandomGenerator` (forward PRF-to-unlearnability
+     direction motivated by [Valiant1984] and [GGM1986]; [Valiant1984] and [GGM1986] Section 4
+     locators are unchecked),
    - any uniform `OneWay` function, and
    - any deterministic polynomial-time `PrimeOrderGroupFamily` satisfying `DDH`.
-   This closes all three gaps noted in
-   `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM` and tracked on
-   [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927).
-2. **Constant-depth `TC⁰` unlearnability from Schnorr-group DDH:**
+   This supplies the uniform polynomial-time forward PRF-to-unlearnability endpoints addressing the
+   three model and assumption gaps noted in
+   `CslibFrontier.MachineLearning.UniformLearning.CryptoHardness.GGM` (uniform polynomial-time
+   learners, polynomial PRG security, and multi-point testing for weak learners); the converse
+   direction of [GGM1986] (unpredictability to pseudorandomness), supersession of
+   `CryptoHardness.GGM`, and result registration under `CslibFrontierResults/Entries/` remain open
+   on [#4927](https://github.com/cslib-community/cslib-frontier/issues/4927).
+2. **Constant-depth `TC⁰` forward unlearnability from Schnorr-group DDH:**
    Over `schnorrGroups`, for any fixed group description `(p, q, g)`, secret exponents
    `(α₀, α)`, and universal-hash seed `seed`, the 1-bit hashed Naor-Reingold function
    `x ↦ (linearHashKDF 1 size ((d, seed), encode d (naorReingoldEval d α₀ α x))).headD false`
@@ -55,13 +61,16 @@ Boolean circuits (`P/poly`, `SIZE`) and constant-depth polynomial-size threshold
    binary-power subset product `g ^ e % p`), a depth-1 `padWord` framing layer, and
    `Threshold.parityCircuit` for the linear-hash inner product ([NaorReingold2004, Section 4.3,
    Theorem 4.5], author copy `gdh.pdf`, printed p. 21 / PDF p. 22).
-   Under `schnorrGroups.DDH setup` with polynomially bounded descriptions (in particular, any
-   deterministic polynomial-time `desc : ℕ → schnorrGroups.Desc`), the 1-bit hashed Naor-Reingold
-   ensemble is a `BooleanPRF` ([NaorReingold2004, Section 4.1, Constructions 4.1-4.2 and
-   Theorems 4.1 and 4.3]; `schnorrGroups_ddh_booleanPRF_nr`), yielding uniform oracle-PPT
-   weak unlearnability of constant-depth threshold circuits (`thresholdCircuitClass n 199 (s n)`)
-   and constant-depth majority circuits (`majorityCircuitClass n 398 (3 * s n)`) via
-   [GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804].
+   Under `schnorrGroups.DDH setup` with polynomially bounded descriptions, using the internal
+   ideal-key-sampling DDH step
+   `PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal_const` (exact uniform
+   `ZMod d.order` exponents; `#5293`) strictly as an internal hard-distribution witness gives
+   uniform oracle-PPT weak unlearnability of constant-depth threshold circuits
+   (`thresholdCircuitClass n 199 (s n)`) and constant-depth majority circuits
+   (`majorityCircuitClass n 398 (3 * s n)`), in the forward PRF-to-unlearnability direction
+   motivated by [GGM1986] (Section 4 locators unchecked; converse open on `#4927`). Using exact
+   uniform exponents in the internal witness does not weaken either `TC⁰` unlearnability corollary,
+   since every function in its support is computed by `nrTC0Circuit`.
 
 ## Main definitions
 
@@ -71,9 +80,8 @@ Boolean circuits (`P/poly`, `SIZE`) and constant-depth polynomial-size threshold
   unweighted threshold circuit depth at most `d` and size at most `s`.
 * `Cslib.MachineLearning.UniformLearning.majorityCircuitClass`: `n`-bit Boolean functions of
   majority-basis (`TC⁰`) circuit depth at most `d` and size at most `s`.
-* `Cslib.MachineLearning.UniformLearning.schnorrNRBit`,
-  `Cslib.MachineLearning.UniformLearning.schnorrNRBooleanEnsemble`: the 1-bit universal-hash
-  Naor-Reingold function and ensemble over `schnorrGroups`.
+* `Cslib.MachineLearning.UniformLearning.schnorrNRBit`: the 1-bit universal-hash Naor-Reingold
+  function over `schnorrGroups`.
 * `Cslib.MachineLearning.UniformLearning.nrTC0Circuit`: explicit depth-`≤ 199` unweighted
   threshold circuit computing `schnorrNRBit`.
 
@@ -81,34 +89,34 @@ Boolean circuits (`P/poly`, `SIZE`) and constant-depth polynomial-size threshold
 
 * `PseudorandomFunction.exists_polySize_not_weaklyUniformQueryLearnable`: any uniform
   `PseudorandomFunction` implies weak unlearnability of polynomial-size circuits.
-* `PseudorandomGenerator.exists_polySize_not_weaklyUniformQueryLearnable`: uniform polynomial-time
-  Valiant-GGM unlearnability of `P/poly` from any uniform `PseudorandomGenerator`
-  ([Valiant1984, Sections 1 and 3]; [GGM1986, Section 4, Theorem 4 and Corollary]).
+* `PseudorandomGenerator.exists_polySize_not_weaklyUniformQueryLearnable`: forward-only uniform
+  polynomial-time unlearnability of `P/poly` from any uniform `PseudorandomGenerator` (motivated
+  by [Valiant1984] and the forward direction of [GGM1986]; converse open on `#4927`).
 * `OneWay.exists_polySize_not_weaklyUniformQueryLearnable`: uniform polynomial-time unlearnability
   of `P/poly` from any uniform `OneWay` function.
 * `PrimeOrderGroupFamily.DDH.exists_polySize_not_weaklyUniformQueryLearnable`: uniform
   polynomial-time unlearnability of `P/poly` from DDH.
 * `computes_nrTC0Circuit`, `depth_nrTC0Circuit_le`, `size_nrTC0Circuit_le`: correctness and
   depth/size bounds for `nrTC0Circuit`.
-* `schnorrGroups_ddh_booleanPRF_nr`: the 1-bit hashed Naor-Reingold ensemble over `schnorrGroups`
-  is a `BooleanPRF` under `schnorrGroups.DDH`.
 * `schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable`,
-  `schnorrGroups_ddh_exists_majority_tc0_not_weaklyUniformQueryLearnable`,
-  `schnorrGroups_ddh_pure_exists_tc0_not_weaklyUniformQueryLearnable`: uniform polynomial-time weak
-  unlearnability of constant-depth `TC⁰` circuits under Schnorr-group DDH
-  ([NaorReingold2004, Section 4.1 and Section 4.3, Theorem 4.5];
-  [GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]).
+  `schnorrGroups_ddh_exists_majority_tc0_not_weaklyUniformQueryLearnable`: forward-only uniform
+  polynomial-time weak unlearnability of constant-depth `TC⁰` circuits under Schnorr-group DDH
+  (combining the `nrTC0Circuit` evaluation of [NaorReingold2004, Section 4.3, Theorem 4.5] with
+  the internal ideal-key-sampling DDH hard-distribution witness and the forward
+  PRF-to-unlearnability direction motivated by [GGM1986]).
 
 ## References
 
 * [O. Goldreich, S. Goldwasser, S. Micali, *How to Construct Random Functions*][GGM1986],
-  Sections 3-4 (Theorem 3, pp. 799-800; Theorem 4 and Corollary, pp. 802-804).
-* [L. G. Valiant, *A Theory of the Learnable*][Valiant1984], Sections 1 and 3 (CACM 27(11),
-  pp. 1135, 1137).
+  Sections 3.1-3.3, Theorem 3 (J. ACM 33(4), pp. 796-801, PRG-to-PRF construction); background
+  motivation for the forward PRF-to-unlearnability direction (Section 4 locators unchecked;
+  converse remains open on `#4927`).
+* [L. G. Valiant, *A Theory of the Learnable*][Valiant1984] (STOC '84, pp. 436-445; background
+  motivation only, paper uninspected and no section or theorem locator claimed).
 * [M. Naor, O. Reingold, *Number-Theoretic Constructions of Efficient Pseudo-Random
-  Functions*][NaorReingold2004], Section 4.1 (Constructions 4.1-4.2, Theorems 4.1 and 4.3,
-  DDH PRF security) and Section 4.3, Theorem 4.5 (author copy `gdh.pdf`, printed p. 21 / PDF
-  p. 22, `TC⁰` two-subset-product circuit evaluation).
+  Functions*][NaorReingold2004], Section 4.3, Theorem 4.5 (author copy `gdh.pdf`, printed p. 21 /
+  PDF p. 22, `TC⁰` two-subset-product circuit evaluation); background context for the DDH-based
+  PRF construction (Section 4.1 locators unchecked).
 * Reuses in-repo interfaces authored by Josha Dekker, Devon Tuma, Kexing Ying, Karn Seth, and
   Renfei Zhou (`Probability.PMF.Uniform`).
 -/
@@ -215,12 +223,13 @@ theorem PseudorandomFunction.exists_polySize_not_weaklyUniformQueryLearnable
     (Eventually.of_forall fun n key hlen => ?_)
   simpa only [mem_circuitSizeClass_iff, hlen] using hc key n (hlen ▸ le_rfl)
 
-/-- **Uniform Valiant-GGM unlearnability of `P/poly`**
-([Valiant1984, Sections 1 and 3, CACM pp. 1135, 1137];
-[GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]):
-from any uniform polynomially secure `PseudorandomGenerator`, there exists a polynomially bounded
-`s` such that polynomial-size De Morgan circuits (`circuitSizeClass n (s n)`) are not weakly
-uniformly oracle-PPT learnable. -/
+/-- **Uniform forward PRG-to-`P/poly` unlearnability** (forward PRF-to-unlearnability direction
+motivated by [Valiant1984] and [GGM1986], combining the PRG-to-PRF construction of
+[GGM1986, Sections 3.1-3.3, Theorem 3] with `UniformPRF`; [Valiant1984] and [GGM1986] Section 4
+locators are unchecked, and the converse of GGM Theorem 4 remains open on `#4927`): from any
+uniform polynomially secure `PseudorandomGenerator`, there exists a polynomially bounded `s` such
+that polynomial-size De Morgan circuits (`circuitSizeClass n (s n)`) are not weakly uniformly
+oracle-PPT learnable. -/
 theorem PseudorandomGenerator.exists_polySize_not_weaklyUniformQueryLearnable
     {generator : List Bool → List Bool} {length : ℕ → ℕ}
     (hG : PseudorandomGenerator generator length) :
@@ -529,11 +538,11 @@ private theorem polynomiallyBounded_modSubsetProdWireBound {a b : ℕ → ℕ}
       (PolynomiallyBounded.const 20000)
   exact ((hmul.add ((h1.add hmul).add (PolynomiallyBounded.const 20000))).add h2)
 
-/-! ### `BooleanPRF` security and `TC⁰` unlearnability from Schnorr-group DDH -/
+/-! ### `TC⁰` unlearnability from Schnorr-group DDH -/
 
-/-- The 1-bit universal-hash Naor-Reingold `BooleanFunction n` ensemble over `schnorrGroups` for
-group setup distribution `setup`. -/
-@[expose] noncomputable def schnorrNRBooleanEnsemble (setup : ℕ → PMF schnorrGroups.Desc)
+-- Internal hard-distribution witness for the `TC⁰` unlearnability corollaries: draws exact uniform
+-- `ZMod d.order` exponents matching `DDH.negligible_naorReingoldHashedGame_ideal_const` (#5293).
+private noncomputable def schnorrNRBooleanEnsemble (setup : ℕ → PMF schnorrGroups.Desc)
     (n : ℕ) : PMF (BooleanFunction n) :=
   (schnorrGroups.seededSetup setup
     (schnorrGroups.linearHashSeedLen (fun _ => 1) (fun d => d.modulus.size)) n).bind fun ds =>
@@ -613,17 +622,10 @@ private theorem booleanPRFIdealGame_eq_schnorrNR_ideal (setup : ℕ → PMF schn
     dsimp only [OracleComp.sumHandler, booleanOracle, e]
     split_ifs <;> simp [List.ofFn_succ]
 
-/-- **1-bit hashed Naor-Reingold is a `BooleanPRF` under Schnorr-group DDH**
-([NaorReingold2004, Section 4.1, Constructions 4.1-4.2 and Theorems 4.1 and 4.3]): for any setup
-`setup : ℕ → PMF schnorrGroups.Desc` satisfying `schnorrGroups.DDH setup` with polynomially
-bounded encoded descriptions on `(setup n).support`, `schnorrNRBooleanEnsemble setup` is a
-`BooleanPRF`.
-
-Scope note: `schnorrNRBooleanEnsemble` draws exact uniform `ZMod d.order` exponents (matching
-`PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal_const`), which is exact for
-`BooleanPRF` and does not weaken the `TC⁰` unlearnability corollaries because every function in
-its support is computed by `nrTC0Circuit`. -/
-theorem schnorrGroups_ddh_booleanPRF_nr {setup : ℕ → PMF schnorrGroups.Desc}
+-- Internal ideal-key-sampling step (not a cited PRF-security headline; #5293): wraps
+-- `DDH.negligible_naorReingoldHashedGame_ideal_const` to supply a `BooleanPRF` hard-distribution
+-- witness supported on functions computable by `nrTC0Circuit`.
+private theorem schnorrGroups_ddh_booleanPRF_nr {setup : ℕ → PMF schnorrGroups.Desc}
     {descBound : ℕ → ℕ} (hDDH : schnorrGroups.DDH setup)
     (hdesc_poly : PolynomiallyBounded descBound)
     (hdesc : ∀ n, ∀ d ∈ (setup n).support, (schnorrGroups.encDesc d).length ≤ descBound n) :
@@ -638,12 +640,19 @@ theorem schnorrGroups_ddh_booleanPRF_nr {setup : ℕ → PMF schnorrGroups.Desc}
       (descBound := descBound) 1 hDDH ComputableInPolyTime.id' computableInPolyTime_modulus_size
       hdesc_poly hdesc (fun _ d _ x => length_schnorr_encode_le_modulus_size d x) hadv'
 
-/-- **Uniform polynomial-time `TC⁰` unlearnability from Schnorr-group DDH**
-([NaorReingold2004, Section 4.1 and Section 4.3, Theorem 4.5], author copy `gdh.pdf`, printed
-p. 21 / PDF p. 22; [GGM1986, Section 4, Theorem 4 and Corollary, pp. 802-804]): under
-`schnorrGroups.DDH setup` with polynomially bounded descriptions, there exists a polynomially
-bounded `s` such that unweighted threshold circuits of fixed depth `199` and size `s n` are not
-`WeaklyUniformQueryLearnable`. -/
+/-- **Uniform polynomial-time `TC⁰` unlearnability from Schnorr-group DDH** (forward
+PRF-to-unlearnability direction motivated by [GGM1986], Section 4 locators unchecked and converse
+open on `#4927`, combined with the `nrTC0Circuit` evaluation of
+[NaorReingold2004, Section 4.3, Theorem 4.5], author copy `gdh.pdf`, printed p. 21 / PDF p. 22):
+under `schnorrGroups.DDH setup` with polynomially bounded descriptions, there exists a
+polynomially bounded `s` such that unweighted threshold circuits of fixed depth `199` and size `s n`
+are not `WeaklyUniformQueryLearnable`.
+
+The proof uses the ideal-key-sampling DDH step
+`PrimeOrderGroupFamily.DDH.negligible_naorReingoldHashedGame_ideal_const` (exact uniform
+`ZMod d.order` exponents; `#5293`) strictly as an internal hard-distribution witness; this does not
+weaken the unlearnability conclusion because every function in its support is computed by
+`nrTC0Circuit`. -/
 theorem schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable
     {setup : ℕ → PMF schnorrGroups.Desc} {descBound : ℕ → ℕ}
     (hDDH : schnorrGroups.DDH setup) (hdesc_poly : PolynomiallyBounded descBound)
@@ -679,7 +688,8 @@ theorem schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable
 /-- Majority-basis (`TC⁰`) counterpart of
 `schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable`: under `schnorrGroups.DDH setup` with
 polynomially bounded descriptions, there exists a polynomially bounded `s` such that majority
-circuits of fixed depth `398` and size `s n` are not `WeaklyUniformQueryLearnable`. -/
+circuits of fixed depth `398` and size `s n` are not `WeaklyUniformQueryLearnable` (using the same
+internal ideal-key-sampling DDH hard-distribution witness). -/
 theorem schnorrGroups_ddh_exists_majority_tc0_not_weaklyUniformQueryLearnable
     {setup : ℕ → PMF schnorrGroups.Desc} {descBound : ℕ → ℕ}
     (hDDH : schnorrGroups.DDH setup) (hdesc_poly : PolynomiallyBounded descBound)
@@ -691,21 +701,6 @@ theorem schnorrGroups_ddh_exists_majority_tc0_not_weaklyUniformQueryLearnable
   refine ⟨fun n => 3 * s n, by fun_prop, fun hlearn =>
     hnot (hlearn.mono (Eventually.of_forall fun n =>
       thresholdCircuitClass_subset_majorityCircuitClass n 199 (s n)))⟩
-
-/-- Deterministic polynomial-time group-family specialization of
-`schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable`. -/
-theorem schnorrGroups_ddh_pure_exists_tc0_not_weaklyUniformQueryLearnable
-    {desc : ℕ → schnorrGroups.Desc}
-    (hDDH : schnorrGroups.DDH (fun n => PMF.pure (desc n)))
-    (hdesc : ComputableInPolyTime desc encUnary schnorrGroups.encDesc) :
-    ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
-      ¬ WeaklyUniformQueryLearnable (fun n => thresholdCircuitClass n 199 (s n)) :=
-  schnorrGroups_ddh_exists_tc0_not_weaklyUniformQueryLearnable hDDH
-    ((ComputableInPolyTime.encoding_length schnorrGroups.encDesc).comp hdesc).polynomiallyBounded
-    fun n d hd => by
-      simp only [PMF.support_pure, Set.mem_singleton_iff] at hd
-      subst hd
-      exact le_rfl
 
 /-! ### Inline boundary witnesses -/
 
