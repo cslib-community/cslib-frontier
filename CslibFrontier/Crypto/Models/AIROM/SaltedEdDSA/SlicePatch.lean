@@ -23,7 +23,7 @@ Kept self-contained so `SaltedEdDSA` does not depend on `SaltedFDH.Defs` or `Sal
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped ENNReal
 
 /-- Patch the `H_nonce(a, skSeed, -)` slice of `H` with `f : M -> F`, leaving all other
 coordinates untouched. -/
@@ -72,45 +72,48 @@ public theorem card_fixedNonceSeeds_sum_le {Salt Seed G M F : Type} {P : ℕ}
   have hinj : Function.Injective pick := fun ⟨_, _⟩ ⟨_, _⟩ h => by
     have hv := congrArg Subtype.val h
     simp only [pick, Sum.inl.injEq, Prod.mk.injEq] at hv
-    exact Subtype.ext (Prod.ext hv.1 hv.2.1)
+    obtain ⟨ha, hs, -⟩ := hv
+    exact Subtype.ext (Prod.ext ha hs)
   simpa only [Fintype.card_coe] using Fintype.card_le_of_injective pick hinj
 
 private theorem sum_compl_pi_eq {D R : Type} [Fintype D] [DecidableEq D]
     [Fintype R] [DecidableEq R] (p : D → PMF R) (S : Finset D) (H₀ : D → R) :
     ∑ H : D → R, (if ∀ d ∈ Sᶜ, H d = H₀ d then Probability.PMF.pi p H else 0) =
       ∏ d ∈ Sᶜ, p d (H₀ d) := by
-  let w (d : D) (r : R) : ℝ≥0∞ := if d ∈ Sᶜ then (if r = H₀ d then p d r else 0) else p d r
+  let w (d : D) (r : R) : ℝ≥0∞ := if d ∈ Sᶜ ∧ r ≠ H₀ d then 0 else p d r
   have hterm (H : D → R) :
       (if ∀ d ∈ Sᶜ, H d = H₀ d then Probability.PMF.pi p H else 0) = ∏ d, w d (H d) := by
     by_cases hH : ∀ d ∈ Sᶜ, H d = H₀ d
     · rw [ite_eq_left hH, Probability.PMF.pi_apply]
       refine Finset.prod_congr rfl fun d _ => ?_
-      by_cases hd : d ∈ Sᶜ
-      · dsimp only [w]
-        rw [ite_eq_left hd, ite_eq_left (hH d hd)]
-      · dsimp only [w]
-        rw [ite_eq_right hd]
+      dsimp only [w]
+      exact (ite_eq_right fun ⟨hd, hne⟩ => hne (hH d hd)).symm
     · push Not at hH
       obtain ⟨d, hd, hne⟩ := hH
       rw [ite_eq_right (fun h => hne (h d hd))]
       refine (Finset.prod_eq_zero (Finset.mem_univ d) ?_).symm
       dsimp only [w]
-      rw [ite_eq_left hd, ite_eq_right hne]
+      exact ite_eq_left ⟨hd, hne⟩
   calc ∑ H : D → R, (if ∀ d ∈ Sᶜ, H d = H₀ d then Probability.PMF.pi p H else 0)
       = ∏ d, ∑ r : R, w d r :=
         (Finset.sum_congr rfl fun H _ => hterm H).trans (Fintype.prod_sum w).symm
     _ = (∏ d ∈ Sᶜ, ∑ r : R, w d r) * ∏ d ∈ Sᶜᶜ, ∑ r : R, w d r :=
         (Finset.prod_mul_prod_compl Sᶜ _).symm
-    _ = (∏ d ∈ Sᶜ, p d (H₀ d)) * 1 := by
-        refine congrArg₂ (· * ·) (Finset.prod_congr rfl fun d hd => ?_)
-          (Finset.prod_eq_one fun d hd => ?_)
-        · simp only [w, hd, ↓reduceIte, Finset.sum_ite_eq', Finset.mem_univ]
-        · have hts := (p d).tsum_coe
+    _ = ∏ d ∈ Sᶜ, p d (H₀ d) := by
+        rw [Finset.prod_eq_one (s := Sᶜᶜ) fun d hd => by
+          have hts := (p d).tsum_coe
           rw [tsum_fintype] at hts
           exact (Finset.sum_congr rfl fun r _ => by
             dsimp only [w]
-            rw [ite_eq_right (Finset.mem_compl.mp hd)]).trans hts
-    _ = ∏ d ∈ Sᶜ, p d (H₀ d) := mul_one _
+            exact ite_eq_right fun h => Finset.mem_compl.mp hd h.1).trans hts, mul_one]
+        refine Finset.prod_congr rfl fun d hd => ?_
+        rw [Finset.sum_eq_single (H₀ d)]
+        · dsimp only [w]
+          exact ite_eq_right fun h => h.2 rfl
+        · intro r _ hr
+          dsimp only [w]
+          exact ite_eq_left ⟨hd, hr⟩
+        · simp
 
 /-- When `skSeed` is not in `fixedNonceSeeds O a`, resampling the `(a, skSeed)`-nonce slice
 uniformly via `patchNonceSlice` preserves `O.toPMF`. -/
@@ -149,8 +152,9 @@ public theorem toPMF_eq_bind_patchNonceSlice {Salt Seed G M F : Type} {P : ℕ}
     · cases d with
       | inr x => simpa [patchNonceSlice] using (congrFun heq (.inr x)).symm
       | inl t =>
-        have hm : ¬ (t.1 = a ∧ t.2.1 = skSeed) := by simpa [hmem_S] using hd
-        simpa [patchNonceSlice, hm] using (congrFun heq (.inl t)).symm
+        rcases t with ⟨a', s', m⟩
+        have hm : ¬ (a' = a ∧ s' = skSeed) := by simpa [hmem_S] using hd
+        simpa [patchNonceSlice, hm] using (congrFun heq (.inl (a', s', m))).symm
     · cases d with
       | inr x => simpa [patchNonceSlice] using (hH (.inr x) (by simp [hmem_S])).symm
       | inl t =>
@@ -184,7 +188,7 @@ public theorem toPMF_eq_bind_patchNonceSlice {Salt Seed G M F : Type} {P : ℕ}
   (tbl.map Prod.fst).toFinset
 
 /-- `List.find?` returns `none` iff the key is absent from `tblDom tbl`. -/
-public theorem find?_eq_none_iff_not_mem {M F : Type} [DecidableEq M]
+private theorem find?_eq_none_iff_not_mem {M F : Type} [DecidableEq M]
     (tbl : List (M × F)) (m : M) :
     tbl.find? (fun p => decide (p.1 = m)) = none ↔ m ∉ tblDom tbl := by
   simp only [List.find?_eq_none, decide_eq_true_eq, tblDom, List.mem_toFinset, List.mem_map]
@@ -202,7 +206,7 @@ public theorem find?_eq_none_iff_not_mem {M F : Type} [DecidableEq M]
 
 /-- Conditioning `tblFixedOracle tbl` on an unseen key `m notin tblDom tbl` samples `r` uniformly
 and prepends `(m, r)` to `tbl`. -/
-public theorem tblFixedOracle_split {M F : Type} [Fintype M] [DecidableEq M]
+private theorem tblFixedOracle_split {M F : Type} [Fintype M] [DecidableEq M]
     [Fintype F] [Nonempty F] (tbl : List (M × F)) {m : M} (hnotdom : m ∉ tblDom tbl) :
     (tblFixedOracle tbl).toPMF =
       (PMF.uniformOfFintype F).bind fun r => (tblFixedOracle ((m, r) :: tbl)).toPMF := by
@@ -427,6 +431,17 @@ public theorem eval_genericEager_eq_rand {Salt Seed G M F State Resp : Type}
     | some pair =>
       rcases pair with ⟨m, st'⟩
       simp only [lookupOrSampleNonce]
+      have hfix (tbl' : List (M × F)) (r : F)
+          (hfr : ∀ f ∈ (tblFixedOracle tbl').toPMF.support, f m = r) :
+          (tblFixedOracle tbl').toPMF.bind (fun f =>
+            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
+              ((m, ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩) :: log)
+              (some (st', ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩)) H)) =
+          (tblFixedOracle tbl').toPMF.bind (fun f =>
+            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
+              ((m, ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩) :: log)
+              (some (st', ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩)) H)) :=
+        Probability.PMF.bind_congr_on_support _ _ _ fun f hf => by rw [hfr f hf]
       match hfind : tbl.find? (fun p => decide (p.1 = m)) with
       | some (k, r) =>
         have hk : k = m := by simpa using List.find?_some hfind
@@ -434,39 +449,19 @@ public theorem eval_genericEager_eq_rand {Salt Seed G M F State Resp : Type}
           rw [← hk]
           exact List.mem_toFinset.mpr (List.mem_map.mpr
             ⟨(k, r), List.mem_of_find?_eq_some hfind, rfl⟩)
-        have hc : (tblFixedOracle tbl).toPMF.bind (fun f =>
-            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
-              ((m, ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩) :: log)
-              (some (st', ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩)) H)) =
-          (tblFixedOracle tbl).toPMF.bind (fun f =>
-            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
-              ((m, ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩) :: log)
-              (some (st', ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩)) H)) :=
-          Probability.PMF.bind_congr_on_support _ _ _ fun f hf => by
-            have hfr : f m = r := by
-              simpa [tblFixedOracle, hk, hfind] using
-                (BitFixingOracle.mem_support_toPMF_iff (tblFixedOracle tbl) f).mp hf m hdom
-            rw [hfr]
+        have hc := hfix tbl r fun f hf => by
+          simpa [tblFixedOracle, hk, hfind] using
+            (BitFixingOracle.mem_support_toPMF_iff (tblFixedOracle tbl) f).mp hf m hdom
         simpa [hfind, ProbComp.eval_pure, PMF.pure_bind] using hc.trans (ih tbl _ _)
       | none =>
         rw [tblFixedOracle_split tbl ((find?_eq_none_iff_not_mem tbl m).mp hfind), PMF.bind_bind]
         simp only [hfind, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
           PMF.bind_bind, PMF.pure_bind]
         refine Probability.PMF.bind_congr_on_support _ _ _ fun r _ => ?_
-        have hc : (tblFixedOracle ((m, r) :: tbl)).toPMF.bind (fun f =>
-            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
-              ((m, ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩) :: log)
-              (some (st', ⟨f m • g, f m + H (.inr (a, f m • g, sk • g, m)) * sk⟩)) H)) =
-          (tblFixedOracle ((m, r) :: tbl)).toPMF.bind (fun f =>
-            ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem'
-              ((m, ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩) :: log)
-              (some (st', ⟨r • g, r + H (.inr (a, r • g, sk • g, m)) * sk⟩)) H)) :=
-          Probability.PMF.bind_congr_on_support _ _ _ fun f hf => by
-            have hfr : f m = r := by
-              simpa [tblFixedOracle] using
-                (BitFixingOracle.mem_support_toPMF_iff (tblFixedOracle ((m, r) :: tbl)) f).mp
-                  hf m (by simp [tblFixedOracle, tblDom])
-            rw [hfr]
+        have hc := hfix ((m, r) :: tbl) r fun f hf => by
+          simpa [tblFixedOracle] using
+            (BitFixingOracle.mem_support_toPMF_iff (tblFixedOracle ((m, r) :: tbl)) f).mp
+              hf m (by simp [tblFixedOracle, tblDom])
         exact hc.trans (ih ((m, r) :: tbl) _ _)
 
 /-- Split a product measure on a sum domain `A + B` into independent marginals. -/

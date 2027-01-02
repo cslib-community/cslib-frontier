@@ -24,9 +24,10 @@ Umbrella module re-exporting:
   additive `F`-module `(G, g)` with PRF-derived nonce `r = H_nonce(a, (skSeed, m))`, challenge
   `c = H_chal(a, (R, pk, m))`, exact correctness (`eddsaVerify_sign`), response uniqueness
   (`eddsaResponse_unique`), explicit nonce-reuse key recovery (`recoverSecretKey_of_nonce_reuse`),
-  perfect HVZK and commitment unpredictability over any finite field `F`, adaptive
-  `q`-signing-query `EUF-CMA` / `SUF-CMA` experiments and games (deterministic and memoized
-  randomized-nonce twins), nonce-distinguishing experiments/games, and query bounds.
+  perfect HVZK, and commitment unpredictability over any finite field `F`.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games`: adaptive `q`-signing-query
+  `EUF-CMA` / `SUF-CMA` experiments and games (deterministic and memoized randomized-nonce twins),
+  nonce-distinguishing experiments/games, and exact oracle query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding`: unconditional `(P, T)`-`BF-ROM`
   deterministic-vs-randomized nonce indistinguishability
   (`<= P_nonce / (|Salt| * |Seed|) + ((q + 1) * T) / |Seed|`) and deterministic-to-randomized

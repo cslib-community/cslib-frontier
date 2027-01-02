@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.ZeroQuery
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -58,7 +60,7 @@ discrete-logarithm security of salted EdDSA remains open.
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
 open Cslib.Probability
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Bounds -/
 
@@ -266,26 +268,6 @@ variable {Salt Seed G M F State : ℕ → Type}
   [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)] [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
   [∀ n, DecidableEq (F n)]
 
-private theorem sqrt_balance_bounds {num SK : ℝ} (hnum : 0 ≤ num) (hSK : 0 < SK) :
-    let P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-    (P : ℝ) / SK ≤ Real.sqrt (num / SK) + 1 / SK ∧ num / (P : ℝ) ≤ Real.sqrt (num / SK) := by
-  intro P
-  refine ⟨(div_le_div_of_nonneg_right (show (P : ℝ) ≤ Real.sqrt (num * SK) + 1 from by
-      rw [show (P : ℝ) = max 1 (Nat.ceil (Real.sqrt (num * SK)) : ℝ) by simp [P]]
-      exact max_le (by linarith [Real.sqrt_nonneg (num * SK)])
-        (Nat.ceil_lt_add_one (Real.sqrt_nonneg _)).le) hSK.le).trans_eq (by
-      rw [add_div, Real.sqrt_div hnum, Real.sqrt_mul hnum]
-      field_simp [(Real.sqrt_pos.mpr hSK).ne', hSK.ne']
-      rw [mul_add, mul_left_comm, Real.mul_self_sqrt hSK.le, mul_one]), ?_⟩
-  by_cases h0 : num = 0
-  · simp [h0]
-  · have hp : 0 < num := lt_of_le_of_ne hnum (Ne.symm h0)
-    exact (div_le_div_of_nonneg_left hp.le (Real.sqrt_pos.mpr (mul_pos hp hSK))
-      ((Nat.le_ceil _).trans (by exact_mod_cast le_max_right 1 _))).trans_eq (by
-        rw [Real.sqrt_mul hp.le, Real.sqrt_div hp.le]
-        field_simp [(Real.sqrt_pos.mpr hp).ne', (Real.sqrt_pos.mpr hSK).ne']
-        exact (Real.sq_sqrt hp.le).symm)
-
 /-- Sharp asymptotic deterministic-vs-randomized nonce indistinguishability in `AI-ROM` with no
 `2 ^ n <= |Salt n|` assumption and no computational assumption. -/
 public theorem negligible_airom_eddsaDet_vs_rand {S q T : ℕ → ℕ}
@@ -299,60 +281,45 @@ public theorem negligible_airom_eddsaDet_vs_rand {S q T : ℕ → ℕ}
     Negligible fun n =>
       Game.advantage (eddsaDetDistGame (g n) (q n) (A n))
         (eddsaRandDistGame (g n) (q n) (A n)) := by
-  let poly (n : ℕ) : ℕ := (n + 1) * ((q n + 1) * T n + 2 * q n + 1)
-  have hpoly : PolynomiallyBounded poly :=
-    (PolynomiallyBounded.id.add (PolynomiallyBounded.const 1)).mul
-      ((((hq.add (PolynomiallyBounded.const 1)).mul hT).add
-        ((PolynomiallyBounded.const 2).mul hq)).add (PolynomiallyBounded.const 1))
-  let ss (n : ℕ) : ℝ≥0 :=
-    ((S n + 1 : ℕ) : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (Seed n) : ℝ≥0))
-  let inner (n : ℕ) : ℝ≥0 := (poly n : ℝ≥0) * ss n
-  let qSeed (n : ℕ) : ℝ≥0 := (((q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0)
-  have hbound : Negligible fun n => Real.toNNReal (1 + 2 * Real.log 2) * NNReal.sqrt (inner n) +
-      ss n + qSeed n + (2⁻¹ : ℝ≥0) ^ n :=
-    ((((by simpa [inner, ss, mul_comm] using hSaltSeed.mul_polynomiallyBounded hpoly :
-        Negligible inner).sqrt.const_mul _).add hSaltSeed).add
-      (by simpa [qSeed, mul_div_assoc, div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using
-        hSeed.mul_polynomiallyBounded ((hq.add (PolynomiallyBounded.const 1)).mul hT))).add
-      (negligible_geometric (by norm_num : (2⁻¹ : ℝ≥0) < 1))
-  intro c
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds (hbound c)
-    (Filter.Eventually.of_forall fun _ => zero_le) ?_
-  filter_upwards [hA, Filter.eventually_ge_atTop 1] with n hAn hn1
-  refine mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mp ?_) zero_le
-  push_cast
-  rw [Real.coe_toNNReal _ (by positivity)]
-  let SK : ℝ := (Fintype.card (Salt n) : ℝ) * Fintype.card (Seed n)
-  let Texp : ℕ := (q n + 1) * T n + 2 * q n
-  let num : ℝ := ((S n : ℝ) + n) * Texp
-  let P : ℕ := max 1 (Nat.ceil (Real.sqrt (num * SK)))
-  have hSK : 0 < SK := by positivity
-  have hsq : Real.sqrt (num / SK) ≤ Real.sqrt (inner n : ℝ) := Real.sqrt_le_sqrt (by
-    rw [show (inner n : ℝ) = (poly n : ℝ) * (((S n + 1 : ℕ) : ℝ) / SK) by simp [inner, ss, SK],
-      ← mul_div_assoc]
-    have hmul1 : ((S n : ℝ) + n) * Texp ≤ (poly n : ℝ) * ((S n + 1 : ℕ) : ℝ) :=
-      (mul_le_mul (by nlinarith [Nat.cast_nonneg (α := ℝ) (S n), Nat.cast_nonneg (α := ℝ) n] :
-          (S n : ℝ) + n ≤ (n + 1) * (S n + 1)) (by linarith : (Texp : ℝ) ≤ Texp + 1)
-        (Nat.cast_nonneg _) (by positivity)).trans_eq (by
-          dsimp [poly, Texp]
-          push_cast
-          ring)
-    exact div_le_div_of_nonneg_right hmul1 hSK.le)
-  have ⟨h1, h2⟩ := sqrt_balance_bounds (num := num) (SK := SK) (by positivity) hSK
-  have ht1 : (P : ℝ) / SK ≤ Real.sqrt (inner n : ℝ) + ss n := by
-    linarith [div_le_div_of_nonneg_right (by exact_mod_cast Nat.succ_le_succ (Nat.zero_le (S n)) :
-      (1 : ℝ) ≤ ((S n + 1 : ℕ) : ℝ)) hSK.le,
-      show (ss n : ℝ) = ((S n + 1 : ℕ) : ℝ) / SK by simp [ss, SK]]
-  have hmain := airom_eddsaDet_vs_rand_le (q := q n) (P := P) (g n) (A n) hAn (le_max_left 1 _)
-    (show (0 : ℝ) < n by positivity)
-  rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast, ← inv_pow] at hmain
-  have hmul : 2 * Real.log 2 * ((S n : ℝ) + n) * Texp / P ≤
-      2 * Real.log 2 * Real.sqrt (inner n : ℝ) := by
-    simpa [P, num, mul_div_assoc, mul_assoc] using
-      mul_le_mul_of_nonneg_left (h2.trans hsq) (show 0 ≤ 2 * Real.log 2 by positivity)
-  dsimp only [SK, Texp] at ht1 hmul
-  rw [show (qSeed n : ℝ) = (((q n + 1) * T n : ℕ) : ℝ) / Fintype.card (Seed n) by simp [qSeed]]
-  exact hmain.trans (by linarith)
+  let Texp (n : ℕ) : ℕ := (q n + 1) * T n + 2 * q n + 1
+  let ε (_ : ℕ) (n : ℕ) : ℝ≥0 :=
+    (((q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0)
+  have hzeroAux : ∀ (n s : ℕ) (A' : EddsaDistAdversary (Salt n) (Seed n) (G n) (M n) (F n)
+      (State n) s), A'.IsQueryBounded (T n) → s = 0 →
+      (Game.advantage (eddsaDetDistGame (g n) (q n) A')
+        (eddsaRandDistGame (g n) (q n) A') : ℝ) ≤ (1 : ℝ≥0) * (ε 0 n : ℝ) := by
+    rintro n _ A' hA' rfl
+    simpa [ε] using airom_eddsaDet_vs_rand_zero_advice_le (q := q n) (g n) A' hA'
+  refine negligible_of_airom_poly (S := S) (T_exp := Texp) (ε := ε) (c := 1)
+    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (Seed n) : ℝ≥0))
+    ((((hq.add (PolynomiallyBounded.const 1)).mul hT).add
+      ((PolynomiallyBounded.const 2).mul hq)).add (PolynomiallyBounded.const 1))
+    (fun _ => Nat.succ_pos _)
+    (fun c => tendsto_of_tendsto_of_tendsto_of_le_of_le tendsto_const_nhds (hSaltSeed c)
+      (fun _ => zero_le) fun n => mul_le_mul_of_nonneg_left
+        (div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ (S n)) zero_le) zero_le)
+    (fun _ => by
+      simpa [ε, mul_div_assoc, div_eq_mul_inv, mul_comm, mul_left_comm, mul_assoc] using
+        hSeed.mul_polynomiallyBounded ((hq.add (PolynomiallyBounded.const 1)).mul hT))
+    (fun _ => by
+      filter_upwards [hA] with n hAn hS0
+      exact hzeroAux n (S n) (A n) hAn hS0)
+    (fun d => by
+      filter_upwards [hA] with n hAn _
+      let P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
+      have hP : 1 ≤ P := Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos n) _) (by omega))
+        (Nat.succ_pos _)
+      have hmain := airom_eddsaDet_vs_rand_le (q := q n) (P := P) (g n) (A n) hAn hP
+        (show (0 : ℝ) < ((n + 1 : ℕ) : ℝ) by positivity)
+      have hTle : (((q n + 1) * T n + 2 * q n : ℕ) : ℝ) ≤ (Texp n : ℝ) := by
+        exact_mod_cast Nat.le_succ _
+      have hterm := div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_left hTle (show 0 ≤ 2 * Real.log 2 * ((S n : ℝ) + ((n + 1 : ℕ) : ℝ))
+          by positivity)) (Nat.cast_nonneg P)
+      dsimp only
+      simp only [P, ε, NNReal.coe_one, one_mul, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_natCast]
+        at hmain hterm ⊢
+      exact hmain.trans (by linarith))
 
 /-- Sharp asymptotic unconditional `T = 0` `AI-ROM` `SUF-CMA` bound with no `2 ^ n <= |Salt n|`
 hypothesis. -/

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding
-public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.ZeroQuery
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -44,9 +43,6 @@ EdDSA remains open.
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
-
 section ConditionalBFROM
 
 variable {Salt Seed G M F State : Type}
@@ -69,7 +65,8 @@ public theorem bfrom_eddsaEufCma_le_of_rand_le {P q T : ℕ} (g : G)
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
   linarith [bfrom_eddsaEufCma_le_rand (q := q) g O B hB]
 
-/-- Simplified conditional `(P, T)`-`BF-ROM` `EUF-CMA` reduction step (tracking issue #25914). -/
+/-- Simplified conditional `(P, T)`-`BF-ROM` `EUF-CMA` reduction step (tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem bfrom_eddsaEufCma_le_of_rand_le_simple {P q T : ℕ} (g : G)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
     (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
@@ -94,7 +91,8 @@ public theorem bfrom_eddsaSufCma_le_of_rand_le {P q T : ℕ} (g : G)
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
   linarith [bfrom_eddsaSufCma_le_rand (q := q) g O B hB]
 
-/-- Simplified conditional `(P, T)`-`BF-ROM` `SUF-CMA` reduction step (tracking issue #25914). -/
+/-- Simplified conditional `(P, T)`-`BF-ROM` `SUF-CMA` reduction step (tracking issue #25914; no
+adversary efficiency class or reduction efficiency certificate). -/
 public theorem bfrom_eddsaSufCma_le_of_rand_le_simple {P q T : ℕ} (g : G)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
     (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
@@ -123,19 +121,18 @@ public theorem eddsa_fork_pair_recovers_sk {Salt Seed G M F : Type}
     (hc : eddsaChallenge H₁ a R (sk • g) m ≠ eddsaChallenge H₂ a R (sk • g) m) :
     recoverSecretKey s₁ s₂ (eddsaChallenge H₁ a R (sk • g) m)
       (eddsaChallenge H₂ a R (sk • g) m) = sk := by
-  simp only [eddsaVerify, decide_eq_true_eq] at h₁ h₂
-  have hdiff : (s₁ - s₂) • g =
-      (eddsaChallenge H₁ a R (sk • g) m - eddsaChallenge H₂ a R (sk • g) m) • (sk • g) := by
-    rw [sub_smul, h₁.2, h₂.2, add_sub_add_left_eq_sub, sub_smul]
-  have hne : eddsaChallenge H₁ a R (sk • g) m - eddsaChallenge H₂ a R (sk • g) m ≠ 0 :=
-    sub_ne_zero.mpr hc
-  have hpk : recoverSecretKey s₁ s₂ (eddsaChallenge H₁ a R (sk • g) m)
-      (eddsaChallenge H₂ a R (sk • g) m) • g = sk • g := by
-    rw [recoverSecretKey, div_eq_inv_mul, mul_smul, hdiff, inv_smul_smul₀ hne]
-  have h0 : (recoverSecretKey s₁ s₂ (eddsaChallenge H₁ a R (sk • g) m)
-      (eddsaChallenge H₂ a R (sk • g) m) - sk) • g = 0 := by
-    rw [sub_smul, hpk, sub_self]
-  exact sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_right hg)
+  let H : EddsaDomain Salt Seed G Bool → F := fun
+    | .inr (a', R', pk', false) => H₁ (.inr (a', R', pk', m))
+    | .inr (a', R', pk', true) => H₂ (.inr (a', R', pk', m))
+    | .inl _ => 0
+  exact recoverSecretKey_eq_sk hg H a sk false true
+    (by
+      simp only [eddsaVerify, eddsaChallenge] at h₁ ⊢
+      exact h₁)
+    (by
+      simp only [eddsaVerify, eddsaChallenge] at h₂ ⊢
+      exact h₂)
+    (by simpa [eddsaChallenge, H] using hc)
 
 /-- **Strong-unforgeability challenge freshness.** If every entry `(m', sig')` in the signing log
 verifies under `(a, pk)`, then any pair-fresh verifying forgery `(m, sig) notin log` queries a

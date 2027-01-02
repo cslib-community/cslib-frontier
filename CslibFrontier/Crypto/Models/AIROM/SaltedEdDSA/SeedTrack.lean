@@ -23,8 +23,7 @@ deterministic-vs-randomized nonce coupling bound `generic_bfrom_abs_sub_le` used
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open Cslib.Probability
 
 /-! ### Seed-Tracking Execution -/
 
@@ -83,10 +82,8 @@ private theorem mem_support_runTrackSeeds_mono {Salt Seed G M F α : Type}
     seen ⊆ out.2 := by
   induction prog generalizing seen with
   | pure _ =>
-    simp only [runTrackSeeds, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply,
-      ne_eq, ite_eq_right_iff, one_ne_zero, imp_false, not_not] at hout
-    subst hout
-    exact Finset.Subset.rfl
+    simp only [runTrackSeeds, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout
+    subst hout; exact Finset.Subset.rfl
   | liftBind s _ ih =>
     cases s with
     | inl _ =>
@@ -112,9 +109,8 @@ private theorem card_runTrackSeeds_le {Salt Seed G M F α : Type}
   induction hT generalizing seen with
   | pure _ _ =>
     change out ∈ (ProbComp.eval (pure (_, seen))).support at hout
-    simp only [ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply,
-      ne_eq, ite_eq_right_iff, one_ne_zero, imp_false, not_not] at hout
-    rw [hout]
+    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hout
+    subst hout
     exact Nat.le_add_right _ _
   | liftBind s cont n _ ih =>
     cases s with
@@ -132,22 +128,13 @@ private theorem card_runTrackSeeds_le {Salt Seed G M F α : Type}
         omega
       | inl t =>
         rcases t with ⟨a', seed', m⟩
-        by_cases ha : a' = a
-        · have hout' : out ∈ (ProbComp.eval (runTrackSeeds a (cont (H (.inl (a', seed', m))))
-              H (insert seed' seen))).support := by
-            change out ∈ (ProbComp.eval (runTrackSeeds a (cont (H (.inl (a', seed', m))))
-              H (if a' = a then insert seed' seen else seen))).support at hout
-            rwa [ite_eq_left ha] at hout
-          have hstep := ih (H (.inl (a', seed', m))) (insert seed' seen) hout'
-          have hcard := Finset.card_insert_le seed' seen
-          omega
-        · have hout' : out ∈ (ProbComp.eval (runTrackSeeds a (cont (H (.inl (a', seed', m))))
-              H seen)).support := by
-            change out ∈ (ProbComp.eval (runTrackSeeds a (cont (H (.inl (a', seed', m))))
-              H (if a' = a then insert seed' seen else seen))).support at hout
-            rwa [ite_eq_right ha] at hout
-          have hstep := ih (H (.inl (a', seed', m))) seen hout'
-          omega
+        have hstep := ih (H (.inl (a', seed', m)))
+          (if a' = a then insert seed' seen else seen) hout
+        have hcard : (if a' = a then insert seed' seen else seen).card ≤ seen.card + 1 := by
+          split_ifs
+          · exact Finset.card_insert_le seed' seen
+          · omega
+        omega
 
 private theorem runTrackSeeds_nonHit_eq {Salt Seed G M F α : Type}
     [DecidableEq Salt] [DecidableEq Seed]
@@ -214,27 +201,29 @@ private theorem genericTrackLoop_map_fst {Salt Seed G M F State Resp : Type}
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F))
       (H : EddsaDomain Salt Seed G M → F) (seen : Finset Seed),
       (ProbComp.eval (genericTrackLoop g a sk f B onSign finish rem log st H seen)).map Prod.fst =
-        ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem log st H)
-  | 0, _, _, H, seen => by
+        ProbComp.eval (genericEagerLoop g a sk f B onSign finish rem log st H) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ H seen
     rw [genericTrackLoop, genericEagerLoop]
     simp only [ProbComp.eval_bind, PMF.map_bind, ← runTrackSeeds_map_fst a (B _) H seen,
       PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun p _ => ?_
-    rcases p with ⟨resp, _⟩
-    dsimp only [Function.comp_apply]
-    cases h : onSign resp <;> simp
-  | rem + 1, _, _, H, seen => by
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨resp, _⟩ _ => by
+      dsimp only [Function.comp_apply]
+      cases h : onSign resp <;> simp
+  | succ rem ih =>
+    intro _ _ H seen
     rw [genericTrackLoop, genericEagerLoop]
     simp only [ProbComp.eval_bind, PMF.map_bind, ← runTrackSeeds_map_fst a (B _) H seen,
       PMF.bind_map]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun p _ => ?_
-    rcases p with ⟨resp, seen'⟩
-    dsimp only [Function.comp_apply]
-    cases h : onSign resp with
-    | none => simp
-    | some _ =>
-      simp only
-      exact genericTrackLoop_map_fst g a sk f B onSign finish rem _ _ H seen'
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨resp, seen'⟩ _ => by
+      dsimp only [Function.comp_apply]
+      cases h : onSign resp with
+      | none => simp
+      | some _ =>
+        simp only
+        exact ih _ _ H seen'
 
 private theorem mem_support_genericTrackLoop_mono {Salt Seed G M F State Resp : Type}
     [AddCommGroup G] [Field F] [Module F G] [DecidableEq Salt] [DecidableEq Seed]
@@ -246,30 +235,32 @@ private theorem mem_support_genericTrackLoop_mono {Salt Seed G M F State Resp : 
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F))
       (H : EddsaDomain Salt Seed G M → F) (seen : Finset Seed) {out : Bool × Finset Seed},
       out ∈ (ProbComp.eval (genericTrackLoop g a sk f B onSign finish rem log st H seen)).support →
-      seen ⊆ out.2
-  | 0, _, _, H, seen, _, ho => by
+      seen ⊆ out.2 := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ H seen _ ho
     simp only [genericTrackLoop, ProbComp.eval_bind, PMF.mem_support_bind_iff] at ho
     obtain ⟨⟨rp, _⟩, h1, h2⟩ := ho
     have hsn := mem_support_runTrackSeeds_mono a _ H seen h1
     cases h : onSign rp <;>
-      (simp only [h, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply, ne_eq,
-        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at h2
+      (simp only [h, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
        subst h2
        exact hsn)
-  | rem + 1, _, _, H, seen, _, ho => by
+  | succ rem ih =>
+    intro _ _ H seen _ ho
     rw [genericTrackLoop] at ho
     simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at ho
     obtain ⟨⟨rp, sn⟩, h1, h2⟩ := ho
     have hsn := mem_support_runTrackSeeds_mono a _ H seen h1
     cases h : onSign rp with
     | none =>
-      simp only [h, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply, ne_eq,
-        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at h2
+      simp only [h, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
       subst h2
       exact hsn
     | some _ =>
       simp only [h] at h2
-      exact hsn.trans (mem_support_genericTrackLoop_mono g a sk f B onSign finish rem _ _ H sn h2)
+      exact hsn.trans (ih _ _ H sn h2)
 
 private theorem card_genericTrackLoop_le {Salt Seed G M F State Resp : Type}
     [AddCommGroup G] [Field F] [Module F G] [DecidableEq Salt] [DecidableEq Seed]
@@ -282,32 +273,32 @@ private theorem card_genericTrackLoop_le {Salt Seed G M F State Resp : Type}
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F))
       (H : EddsaDomain Salt Seed G M → F) (seen : Finset Seed) {out : Bool × Finset Seed},
       out ∈ (ProbComp.eval (genericTrackLoop g a sk f B onSign finish rem log st H seen)).support →
-      out.2.card ≤ seen.card + (rem + 1) * T
-  | 0, _, _, H, seen, _, hout => by
+      out.2.card ≤ seen.card + (rem + 1) * T := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ H seen _ hout
     simp only [genericTrackLoop, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
     obtain ⟨⟨resp, _⟩, h1, h2⟩ := hout
-    have hc := card_runTrackSeeds_le a (hB _) H seen h1
     cases h : onSign resp <;>
-      (simp only [h, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply, ne_eq,
-        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at h2
+      (simp only [h, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
        subst h2
-       simpa using hc)
-  | rem + 1, _, _, H, seen, _, hout => by
+       simpa using card_runTrackSeeds_le a (hB _) H seen h1)
+  | succ rem ih =>
+    intro _ _ H seen _ hout
     rw [genericTrackLoop] at hout
     simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hout
     obtain ⟨⟨resp, seen'⟩, h1, h2⟩ := hout
     have hc1 := card_runTrackSeeds_le a (hB _) H seen h1
     cases h : onSign resp with
     | none =>
-      simp only [h, ProbComp.eval_pure, PMF.mem_support_iff, PMF.pure_apply, ne_eq,
-        ite_eq_right_iff, one_ne_zero, imp_false, not_not] at h2
+      simp only [h, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at h2
       subst h2
       dsimp only at hc1 ⊢
-      have : T ≤ (rem + 1 + 1) * T := by nlinarith
-      omega
+      nlinarith
     | some _ =>
       simp only [h] at h2
-      have hc2 := card_genericTrackLoop_le g a sk f hB onSign finish rem _ _ H seen' h2
+      have hc2 := ih _ _ H seen' h2
       dsimp only at hc1 hc2 ⊢
       have : (rem + 1 + 1) * T = T + (rem + 1) * T := by ring
       omega
@@ -326,59 +317,48 @@ private theorem genericTrackLoop_nonHit_eq {Salt Seed G M F State Resp : Type}
       ProbComp.eval (genericTrackLoop g a sk f B onSign finish rem log st H seen) out =
         ProbComp.eval (genericTrackLoop g a sk
           (fun m => patchNonceSlice a skSeed H f (.inl (a, skSeed, m)))
-          B onSign finish rem log st (patchNonceSlice a skSeed H f) seen) out
-  | 0, log, st, seen, out, hnot => by
+          B onSign finish rem log st (patchNonceSlice a skSeed H f) seen) out := by
+  have hpure (st : Option (State × EddsaSig G F)) (resp : Resp) (seen seen' : Finset Seed)
+      (b : Bool) (out : Bool × Finset Seed) (hnot : skSeed ∉ out.2) :
+      ProbComp.eval (runTrackSeeds a (B ⟨a, sk • g, st⟩) H seen) (resp, seen') *
+        ProbComp.eval (pure (b, seen')) out =
+      ProbComp.eval (runTrackSeeds a (B ⟨a, sk • g, st⟩) (patchNonceSlice a skSeed H f) seen)
+        (resp, seen') * ProbComp.eval (pure (b, seen')) out := by
+    by_cases heq : out = (b, seen')
+    · rw [runTrackSeeds_nonHit_eq a skSeed H f _ seen (by subst heq; exact hnot)]
+    · simp [heq]
+  intro rem
+  induction rem with
+  | zero =>
+    intro log st seen out hnot
     rw [genericTrackLoop, genericTrackLoop]
     simp only [ProbComp.eval_bind, PMF.bind_apply]
-    refine tsum_congr fun p => ?_
-    rcases p with ⟨resp, seen'⟩
+    refine tsum_congr fun ⟨resp, seen'⟩ => ?_
     cases onSign resp with
-    | none =>
-      by_cases heq : out = (finish log resp H, seen')
-      · rw [← hfin log resp,
-          runTrackSeeds_nonHit_eq a skSeed H f _ seen (by
-            subst heq
-            exact hnot)]
-      · simp only [ProbComp.eval_pure, PMF.pure_apply, ← hfin log resp, heq, ↓reduceIte, mul_zero]
-    | some _ =>
-      by_cases heq : out = (false, seen')
-      · rw [runTrackSeeds_nonHit_eq a skSeed H f _ seen (by
-          subst heq
-          exact hnot)]
-      · simp [heq]
-  | rem + 1, log, st, seen, out, hnot => by
+    | none => simpa [← hfin log resp] using hpure st resp seen seen' (finish log resp H) out hnot
+    | some _ => exact hpure st resp seen seen' false out hnot
+  | succ rem ih =>
+    intro log st seen out hnot
     rw [genericTrackLoop, genericTrackLoop]
     simp only [ProbComp.eval_bind, PMF.bind_apply]
-    refine tsum_congr fun p => ?_
-    rcases p with ⟨resp, seen'⟩
+    refine tsum_congr fun ⟨resp, seen'⟩ => ?_
     cases onSign resp with
-    | none =>
-      by_cases heq : out = (finish log resp H, seen')
-      · rw [← hfin log resp,
-          runTrackSeeds_nonHit_eq a skSeed H f _ seen (by
-            subst heq
-            exact hnot)]
-      · simp only [ProbComp.eval_pure, PMF.pure_apply, ← hfin log resp, heq, ↓reduceIte, mul_zero]
+    | none => simpa [← hfin log resp] using hpure st resp seen seen' (finish log resp H) out hnot
     | some _ =>
-      have hfm1 : ∀ m, patchNonceSlice a skSeed H f (.inl (a, skSeed, m)) = f m := fun m => by
-        simp [patchNonceSlice]
-      have hfm : (fun m => patchNonceSlice a skSeed H f (.inl (a, skSeed, m))) = f :=
-        funext hfm1
-      have hcm : ∀ R m, patchNonceSlice a skSeed H f (.inr (a, R, sk • g, m)) =
-          H (.inr (a, R, sk • g, m)) := fun _ _ => rfl
-      simp only [hfm1, hcm]
+      have hfm1 : ∀ m, patchNonceSlice a skSeed H f (.inl (a, skSeed, m)) = f m :=
+        fun m => by simp [patchNonceSlice]
+      simp only [hfm1, show ∀ R m, patchNonceSlice a skSeed H f (.inr (a, R, sk • g, m)) =
+        H (.inr (a, R, sk • g, m)) from fun _ _ => rfl]
       by_cases hmem : skSeed ∈ seen'
-      · have h0 : ∀ (H' : EddsaDomain Salt Seed G M → F) (f' : M → F)
-            (log' : List (M × EddsaSig G F)) (st' : Option (State × EddsaSig G F)),
-            ProbComp.eval (genericTrackLoop g a sk f' B onSign finish rem log' st' H' seen') out =
-              0 :=
-          fun H' f' log' st' =>
-            not_not.mp (mt (PMF.mem_support_iff _ out).mpr fun hm =>
-              hnot (mem_support_genericTrackLoop_mono g a sk f' B onSign finish rem log' st' H'
-                seen' hm hmem))
+      · have h0 (H' : EddsaDomain Salt Seed G M → F) (f' : M → F) (lg' : _) (st' : _) :
+            ProbComp.eval
+              (genericTrackLoop g a sk f' B onSign finish rem lg' st' H' seen') out = 0 :=
+          not_not.mp (mt (PMF.mem_support_iff _ out).mpr fun hm =>
+            hnot (mem_support_genericTrackLoop_mono g a sk f' B onSign finish rem lg' st' H'
+              seen' hm hmem))
         simp [h0]
-      · rw [genericTrackLoop_nonHit_eq g a sk skSeed H f B onSign finish hfin rem _ _ seen' hnot,
-          runTrackSeeds_nonHit_eq a skSeed H f _ seen hmem, hfm]
+      · rw [ih _ _ seen' hnot, runTrackSeeds_nonHit_eq a skSeed H f _ seen hmem,
+          show (fun m => patchNonceSlice a skSeed H f (.inl (a, skSeed, m))) = f from funext hfm1]
 
 /-! ### Unified `BF-ROM` Coupling Theorem -/
 
@@ -454,8 +434,8 @@ private theorem genericDetLoop_eq_eager {Salt Seed G M F State Resp : Type}
       cases onSign resp with | none => rfl | some _ => exact ih _ _)
 
 /-- Per-`(a, sk)` `(P, T)`-`BF-ROM` coupling bound between deterministic and memoized randomized
-nonces (internal helper module, not re-exported by the `SaltedEdDSA` umbrella). -/
-public theorem generic_pair_abs_sub_le {Salt Seed G M F State Resp : Type} {P q T : ℕ}
+nonces. -/
+private theorem generic_pair_abs_sub_le {Salt Seed G M F State Resp : Type} {P q T : ℕ}
     [AddCommGroup G] [Field F] [Fintype F] [Module F G]
     [Fintype Salt] [DecidableEq Salt] [Fintype Seed] [Nonempty Seed] [DecidableEq Seed]
     [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M]
@@ -530,8 +510,164 @@ public theorem generic_pair_abs_sub_le {Salt Seed G M F State Resp : Type} {P q 
     exact add_le_add le_rfl (div_le_div_of_nonneg_right
       (sum_hit_seed_le (q := q) g O B hB onSign finish a sk) (Nat.cast_nonneg _))
 
-/-- Unified `(P, T)`-`BF-ROM` absolute-difference bound between deterministic and memoized
-randomized nonces across uniform `(a, sk, skSeed)`. -/
+/-- Generic deterministic-nonce oracle loop parameterized by `onSign` and challenge-only
+`finish`. -/
+@[expose] public def genericDetOracleLoop {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Module F G]
+    (g : G) (a : Salt) (sk : F) (skSeed : Seed)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp)
+    (onSign : Resp → Option (M × State))
+    (finish : List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool) :
+    ℕ → List (M × EddsaSig G F) → Option (State × EddsaSig G F) →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Bool
+  | rem, log, st => do
+    let pk := sk • g
+    let resp ← B ⟨a, pk, st⟩
+    match onSign resp with
+    | none =>
+      match finish log resp with
+      | .inr b => return b
+      | .inl (a', R, pk', m, k) =>
+        let c ← ProbOracleComp.query (.inr (a', R, pk', m))
+        return k c
+    | some (m, st') =>
+      match rem with
+      | 0 => return false
+      | rem' + 1 =>
+        let r ← ProbOracleComp.query (.inl (a, skSeed, m))
+        let R := r • g
+        let c ← ProbOracleComp.query (.inr (a, R, pk, m))
+        let sig : EddsaSig G F := ⟨R, r + c * sk⟩
+        genericDetOracleLoop g a sk skSeed B onSign finish rem' ((m, sig) :: log) (some (st', sig))
+
+/-- Generic memoized randomized-nonce oracle loop parameterized by `onSign` and challenge-only
+`finish`. -/
+@[expose] public noncomputable def genericRandOracleLoop {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Fintype F] [Module F G] [DecidableEq M]
+    (g : G) (a : Salt) (sk : F)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp)
+    (onSign : Resp → Option (M × State))
+    (finish : List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool) :
+    ℕ → List (M × F) → List (M × EddsaSig G F) → Option (State × EddsaSig G F) →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Bool
+  | rem, tbl, log, st => do
+    let pk := sk • g
+    let resp ← B ⟨a, pk, st⟩
+    match onSign resp with
+    | none =>
+      match finish log resp with
+      | .inr b => return b
+      | .inl (a', R, pk', m, k) =>
+        let c ← ProbOracleComp.query (.inr (a', R, pk', m))
+        return k c
+    | some (m, st') =>
+      match rem with
+      | 0 => return false
+      | rem' + 1 =>
+        let (r, tbl') ← ProbOracleComp.sample (lookupOrSampleNonce tbl m)
+        let R := r • g
+        let c ← ProbOracleComp.query (.inr (a, R, pk, m))
+        let sig : EddsaSig G F := ⟨R, r + c * sk⟩
+        genericRandOracleLoop g a sk B onSign finish rem' tbl' ((m, sig) :: log) (some (st', sig))
+
+/-- Generic deterministic-nonce `BF-ROM` experiment. -/
+@[expose] public noncomputable def genericDetExp {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Fintype F] [DecidableEq F] [Module F G]
+    [Fintype Salt] [Nonempty Salt] [Fintype Seed] [Nonempty Seed]
+    (g : G) (q : ℕ) (onSign : Resp → Option (M × State))
+    (finish : Salt → F → List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp) :
+    ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let sk ← ProbOracleComp.sample ($ᵗ Fˣ)
+  let skSeed ← ProbOracleComp.sample ($ᵗ Seed)
+  genericDetOracleLoop g a (sk : F) skSeed B onSign (finish a (sk : F)) q [] none
+
+/-- Generic memoized randomized-nonce `BF-ROM` experiment. -/
+@[expose] public noncomputable def genericRandExp {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Fintype F] [DecidableEq F] [Module F G]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq M]
+    (g : G) (q : ℕ) (onSign : Resp → Option (M × State))
+    (finish : Salt → F → List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp) :
+    ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Bool := do
+  let a ← ProbOracleComp.sample ($ᵗ Salt)
+  let sk ← ProbOracleComp.sample ($ᵗ Fˣ)
+  genericRandOracleLoop g a (sk : F) B onSign (finish a (sk : F)) q [] [] none
+
+private theorem eval_genericDetOracleLoop_eq {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Module F G]
+    (g : G) (a : Salt) (sk : F) (skSeed : Seed)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp)
+    (onSign : Resp → Option (M × State))
+    (finish : List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool)
+    (H : EddsaDomain Salt Seed G M → F) :
+    ∀ rem log st,
+      ProbComp.eval ((genericDetOracleLoop g a sk skSeed B onSign finish rem log st).run
+        fun d => pure (H d)) =
+      ProbComp.eval (genericDetLoop g a sk skSeed B onSign
+        (fun lg r H' => match finish lg r with
+          | .inr b => b | .inl (a', R, pk', m, k) => k (H' (.inr (a', R, pk', m))))
+        rem log st H) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _
+    rw [genericDetOracleLoop, genericDetLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
+      ProbComp.eval_bind]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases onSign r with | some _ => simp | none => cases finish _ r <;> simp
+  | succ _ ih =>
+    intro _ _
+    rw [genericDetOracleLoop, genericDetLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
+      ProbComp.eval_bind]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases onSign r with
+      | none => cases finish _ r <;> simp
+      | some _ => simpa [ProbOracleComp.run_query] using ih _ _
+
+private theorem eval_genericRandOracleLoop_eq {Salt Seed G M F State Resp : Type}
+    [AddCommGroup G] [Field F] [Fintype F] [Module F G] [DecidableEq M]
+    (g : G) (a : Salt) (sk : F)
+    (B : EddsaChallenge Salt G F State →
+      ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp)
+    (onSign : Resp → Option (M × State))
+    (finish : List (M × EddsaSig G F) → Resp → (Salt × G × G × M × (F → Bool)) ⊕ Bool)
+    (H : EddsaDomain Salt Seed G M → F) :
+    ∀ rem tbl log st,
+      ProbComp.eval ((genericRandOracleLoop g a sk B onSign finish rem tbl log st).run
+        fun d => pure (H d)) =
+      ProbComp.eval (genericRandLoop g a sk B onSign
+        (fun lg r H' => match finish lg r with
+          | .inr b => b | .inl (a', R, pk', m, k) => k (H' (.inr (a', R, pk', m))))
+        rem tbl log st H) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ _
+    rw [genericRandOracleLoop, genericRandLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
+      ProbComp.eval_bind]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases onSign r with | some _ => simp | none => cases finish _ r <;> simp
+  | succ _ ih =>
+    intro _ _ _
+    rw [genericRandOracleLoop, genericRandLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
+      ProbComp.eval_bind]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases onSign r with
+      | none => cases finish _ r <;> simp
+      | some _ =>
+        simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
+          pure_bind, ProbComp.eval_bind]
+        exact Probability.PMF.bind_congr_on_support _ _ _ fun ⟨_, tbl'⟩ _ => ih tbl' _ _
+
+/-- Unified `(P, T)`-`BF-ROM` distinguishing bound between deterministic and memoized randomized
+nonces across uniform `(a, sk, skSeed)`. -/
 public theorem generic_bfrom_abs_sub_le {Salt Seed G M F State Resp : Type} {P q T : ℕ}
     [AddCommGroup G] [Field F] [Fintype F] [Module F G]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -542,51 +678,55 @@ public theorem generic_bfrom_abs_sub_le {Salt Seed G M F State Resp : Type} {P q
       ProbOracleComp (fun _ : EddsaDomain Salt Seed G M => F) Resp)
     (hB : ∀ c, (B c).IsQueryBounded T)
     (onSign : Resp → Option (M × State))
-    (finish : Salt → F → List (M × EddsaSig G F) → Resp → (EddsaDomain Salt Seed G M → F) → Bool)
-    (hfin : ∀ a sk log resp H H', (∀ x, H (.inr x) = H' (.inr x)) →
-      finish a sk log resp H = finish a sk log resp H') :
-    |((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Seed).bind fun skSeed =>
-          ProbComp.eval
-            (genericDetLoop g a (sk : F) skSeed B onSign (finish a (sk : F)) q [] none H))
-        true).toReal -
-      ((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk =>
-          ProbComp.eval
-            (genericRandLoop g a (sk : F) B onSign (finish a (sk : F)) q [] [] none H))
-        true).toReal| ≤
+    (finish : Salt → F → List (M × EddsaSig G F) → Resp →
+      (Salt × G × G × M × (F → Bool)) ⊕ Bool) :
+    (Game.advantage
+      (bfromGame O (genericDetExp g q onSign finish) B)
+      (bfromGame O (genericRandExp g q onSign finish) B) : ℝ) ≤
       ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  rw [PMF.bind_comm, PMF.bind_comm O.toPMF]
-  have hswap : (PMF.uniformOfFintype Salt).bind (fun a => O.toPMF.bind fun H =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Seed).bind fun skSeed =>
-          ProbComp.eval
-            (genericDetLoop g a (sk : F) skSeed B onSign (finish a (sk : F)) q [] none H)) =
+  let fin' (a : Salt) (sk : F) (lg : List (M × EddsaSig G F)) (r : Resp)
+      (H' : EddsaDomain Salt Seed G M → F) : Bool :=
+    match finish a sk lg r with
+    | .inr b => b | .inl (a', R, pk', m, k) => k (H' (.inr (a', R, pk', m)))
+  have hD : bfromGame O (genericDetExp g q onSign finish) B =
       (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
         (PMF.uniformOfFintype Seed).bind fun skSeed => O.toPMF.bind fun H =>
           ProbComp.eval
-            (genericDetLoop g a (sk : F) skSeed B onSign (finish a (sk : F)) q [] none H) :=
-    Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by
-      rw [PMF.bind_comm]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => PMF.bind_comm _ _ _
-  have hswapR : (PMF.uniformOfFintype Salt).bind (fun a => O.toPMF.bind fun H =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk =>
-          ProbComp.eval
-            (genericRandLoop g a (sk : F) B onSign (finish a (sk : F)) q [] [] none H)) =
+            (genericDetLoop g a (sk : F) skSeed B onSign (fin' a (sk : F)) q [] none H) := by
+    simp only [bfromGame, evalAgainstOracle, genericDetExp, ProbOracleComp.run_bind,
+      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun sk _ => ?_
+    rw [PMF.bind_comm]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun skSeed _ =>
+      Probability.PMF.bind_congr_on_support _ _ _ fun H _ =>
+        eval_genericDetOracleLoop_eq g a (sk : F) skSeed B onSign (finish a (sk : F)) H q [] none
+  have hR : bfromGame O (genericRandExp g q onSign finish) B =
       (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
         (PMF.uniformOfFintype Seed).bind fun _ => O.toPMF.bind fun H =>
           ProbComp.eval
-            (genericRandLoop g a (sk : F) B onSign (finish a (sk : F)) q [] [] none H) :=
-    Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by
-      rw [PMF.bind_comm]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun _ _ => by simp [PMF.bind_const]
-  rw [hswap, hswapR]
+            (genericRandLoop g a (sk : F) B onSign (fin' a (sk : F)) q [] [] none H) := by
+    simp only [bfromGame, evalAgainstOracle, genericRandExp, ProbOracleComp.run_bind,
+      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun a _ => ?_
+    rw [PMF.bind_comm]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun sk _ =>
+      (PMF.bind_const _ _).symm.trans (Probability.PMF.bind_congr_on_support _ _ _ fun _ _ =>
+        Probability.PMF.bind_congr_on_support _ _ _ fun H _ =>
+          eval_genericRandOracleLoop_eq g a (sk : F) B onSign (finish a (sk : F)) H q [] [] none)
+  rw [Game.coe_advantage, hD, hR]
   refine (abs_sub_bind_toReal_le (PMF.uniformOfFintype Salt) _ _
     (fun a => ((fixedNonceSeeds O a).card : ℝ) / (Fintype.card Seed : ℝ) +
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ)) fun a =>
     (abs_sub_bind_toReal_le (PMF.uniformOfFintype Fˣ) _ _ _ fun sk =>
-      generic_pair_abs_sub_le g O B hB onSign (finish a (sk : F)) (hfin a (sk : F)) a sk).trans_eq
+      generic_pair_abs_sub_le g O B hB onSign (fin' a (sk : F))
+        (fun _ _ _ _ heq => by dsimp only [fin']; cases finish a (sk : F) _ _ <;> simp [heq])
+        a sk).trans_eq
       (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal (PMF.uniformOfFintype Fˣ),
         one_mul])).trans ?_
   simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,

@@ -57,8 +57,8 @@ where `H (Sum.inl (a, skSeed, m))` is `H_nonce(a, (skSeed, m))` and `H (Sum.inr 
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open Cslib.Probability
+open scoped ENNReal Probability
 
 /-! ### Domain Types and Adversary Interfaces -/
 

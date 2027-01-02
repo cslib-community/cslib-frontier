@@ -20,7 +20,7 @@ import Mathlib.Tactic.Positivity
 
 For any online adversary making `T = 0` random-oracle queries per round and any `q`-signing-query
 budget, proves sharp unconditional `(P, 0)`-`BF-ROM` unforgeability bounds for both `EUF-CMA` and
-`SUF-CMA` (and for both deterministic-nonce and memoized randomized-nonce variants):
+`SUF-CMA`:
 
 `Pr[bfromGame O (eddsaSufCmaExp g q) B] <= P_chal / (|Salt| * |F^x|) + 1 / |F|`.
 In particular this is at most `P / |Salt| + 1 / |F|`.
@@ -40,7 +40,7 @@ identically.
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped Probability
 
 section ZeroQuery
 
@@ -71,8 +71,9 @@ private theorem card_badChalPairs_le {Salt Seed G M F : Type} {P : ℕ}
     fun ⟨p₁, _⟩ ⟨p₂, _⟩ h => ?_).trans_eq (Fintype.card_coe _))
   have hv := (by simpa [pick] using congrArg Subtype.val h :
     p₁.1 = p₂.1 ∧ _ ∧ (p₁.2 : F) • g = (p₂.2 : F) • g ∧ _)
-  have h0 : ((p₁.2 : F) - (p₂.2 : F)) • g = 0 := by rw [sub_smul, hv.2.2.1, sub_self]
-  exact Subtype.ext (Prod.ext hv.1 (Units.ext
+  rcases hv with ⟨h1, -, hpk, -⟩
+  have h0 : ((p₁.2 : F) - (p₂.2 : F)) • g = 0 := by rw [sub_smul, hpk, sub_self]
+  exact Subtype.ext (Prod.ext h1 (Units.ext
     (sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_right hg))))
 
 /-- Variant of `eddsaDetForgeLoop` with a fixed nonce function `f : M -> F` (never querying
@@ -106,21 +107,23 @@ private theorem prob_detSufLoop_eq_fixedNonce {Salt Seed G M F State : Type}
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F)),
       ProbComp.eval ((eddsaDetForgeLoop true g a sk skSeed B rem log st).run fun d => pure (H d)) =
       ProbComp.eval ((fixedNonceSufLoop g a sk (fun m => H (.inl (a, skSeed, m))) B rem log st).run
-        fun d => pure (H d))
-  | 0, log, st => by
+        fun d => pure (H d)) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _
     rw [eddsaDetForgeLoop, fixedNonceSufLoop, ProbOracleComp.run_bind, ProbOracleComp.run_bind,
       ProbComp.eval_bind, ProbComp.eval_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp <;> simp [checkEddsaFresh]
-  | rem + 1, log, st => by
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases r <;> simp [checkEddsaFresh]
+  | succ rem ih =>
+    intro _ _
     rw [eddsaDetForgeLoop, fixedNonceSufLoop, ProbOracleComp.run_bind, ProbOracleComp.run_bind,
       ProbComp.eval_bind, ProbComp.eval_bind]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp with
-    | forge m sig => simp [checkEddsaFresh]
-    | sign m st' =>
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
-      exact prob_detSufLoop_eq_fixedNonce g a sk skSeed B H rem _ _
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
+      cases r with
+      | forge _ _ => simp [checkEddsaFresh]
+      | sign _ _ => simpa [ProbOracleComp.run_query] using ih _ _
 
 omit [AddCommGroup G] [Module F G] [Nonempty Salt] [Nonempty Seed] in
 /-- Helper: propagate a `cylinderAcc` upper bound past a `0`-query computation `B c`. -/
@@ -137,19 +140,13 @@ private theorem cylinderAcc_bind_zero_le {P : ℕ}
   | pure resp _ => simpa using hk resp
   | liftBind s cont _ _ ih =>
     cases s with
-    | inl n =>
-      simp only [Sum.elim_inl, add_zero] at hm
-      rw [bind_assoc, cylinderAcc_query_inl]
-      have hsum : ∑ v : Fin (n + 1), cylinderAcc O.toPMF K w (cont v >>= k) ≤
-          ∑ _v : Fin (n + 1), b :=
-        Finset.sum_le_sum fun v _ => ih v hm
-      calc ((n + 1 : ℕ) : ℝ)⁻¹ * ∑ v, cylinderAcc O.toPMF K w (cont v >>= k)
-          ≤ ((n + 1 : ℕ) : ℝ)⁻¹ * ((n + 1 : ℕ) : ℝ) * b := by
-            rw [mul_assoc]
-            exact mul_le_mul_of_nonneg_left
-              (by simpa [Finset.sum_const, nsmul_eq_mul] using hsum) (by positivity)
-        _ = b := by rw [inv_mul_cancel₀ (by positivity), one_mul]
     | inr _ => simp at hm
+    | inl n =>
+      rw [bind_assoc, cylinderAcc_query_inl]
+      refine (mul_le_mul_of_nonneg_left
+        (Finset.sum_le_sum fun v _ => ih v (by simpa using hm)) (by positivity)).trans_eq ?_
+      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc]
+      rw [inv_mul_cancel₀ (by positivity), one_mul]
 
 omit [Nonempty Salt] [Nonempty Seed] in
 /-- Helper: bound a single `.forge m sig` step inside `cylinderAcc` under a challenge-free slice. -/
@@ -158,8 +155,7 @@ private theorem cylinderAcc_forge_zero_le {P : ℕ} {g : G} (hg : g ≠ 0)
     (a : Salt) (sk : Fˣ) (f : M → F)
     (hfree : ∀ (R : G) (m : M), Sum.inr (a, R, (sk : F) • g, m) ∉ O.fixed)
     {J : Finset (EddsaDomain Salt Seed G M)} {z : EddsaDomain Salt Seed G M → F}
-    {log : List (M × EddsaSig G F)}
-    (hJI : Disjoint J O.fixed)
+    {log : List (M × EddsaSig G F)} (hJI : Disjoint J O.fixed)
     (hJlog : ∀ d ∈ J, ∃ (R : G) (m : M), d = .inr (a, R, (sk : F) • g, m) ∧
       R = f m • g ∧ (m, ⟨R, f m + z d * (sk : F)⟩) ∈ log)
     (m : M) (sig : EddsaSig G F) :
@@ -172,23 +168,23 @@ private theorem cylinderAcc_forge_zero_le {P : ℕ} {g : G} (hg : g ≠ 0)
   have hpk_ne : (sk : F) • g ≠ 0 := smul_ne_zero sk.ne_zero hg
   let d : EddsaDomain Salt Seed G M := .inr (a, sig.R, (sk : F) • g, m)
   by_cases hdJ : d ∈ J
-  · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= fun c =>
-        pure (decide ((m, sig) ∉ log) &&
-          decide ((sk : F) • g ≠ 0 ∧ sig.s • g = sig.R + c • ((sk : F) • g)))) ≤ _
+  · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= _) ≤ _
     rw [cylinderAcc_query_inr_mem O.toPMF z hdJ]
     obtain ⟨R', m', hd_eq, hRfm, hmem⟩ := hJlog d hdJ
     simp only [d, Sum.inr.injEq, Prod.mk.injEq] at hd_eq
     rcases hd_eq with ⟨-, hReq, -, hmeq⟩
-    subst hReq hmeq
+    subst hReq
+    subst hmeq
     have hfalse : (decide ((m, sig) ∉ log) &&
         decide ((sk : F) • g ≠ 0 ∧ sig.s • g = sig.R + z d • ((sk : F) • g))) = false := by
       rw [Bool.eq_false_iff]
       intro h
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      rcases h with ⟨hnotmem, -, hsig⟩
       have h0 : (sig.s - (f m + z d * (sk : F))) • g = 0 := by
-        rw [sub_smul, h.2.2, hRfm, add_smul, mul_smul, sub_self]
+        rw [sub_smul, hsig, hRfm, add_smul, mul_smul, sub_self]
       have hseq := sub_eq_zero.mp ((smul_eq_zero.mp h0).resolve_right hg)
-      exact h.1 ((by
+      exact hnotmem ((by
         cases sig
         exact congrArg (EddsaSig.mk _) hseq :
         sig = ⟨sig.R, f m + z d * (sk : F)⟩) ▸ hmem)
@@ -196,34 +192,21 @@ private theorem cylinderAcc_forge_zero_le {P : ℕ} {g : G} (hg : g ≠ 0)
     positivity
   · have hhit := cylinderAcc_query_inr_hit_le O (n := 0) (z := z) hJI (hfree sig.R m) hdJ
       (fun c : F => sig.s • g = sig.R + c • ((sk : F) • g))
-      (fun c₁ c₂ h₁ h₂ => sub_eq_zero.mp ((smul_eq_zero.mp (by
+      (fun _ _ h₁ h₂ => sub_eq_zero.mp ((smul_eq_zero.mp (by
         rw [sub_smul]
         exact sub_eq_zero.mpr (add_left_cancel (h₁.symm.trans h₂)))).resolve_right hpk_ne))
-      (fun _ => pure false)
-      (fun _ _ => by simp only [cylinderAcc_pure_false, Nat.cast_zero, zero_div, zero_mul, le_rfl])
-    refine (?_ : cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= fun c =>
-      pure (decide ((m, sig) ∉ log) &&
-        decide ((sk : F) • g ≠ 0 ∧ sig.s • g = sig.R + c • ((sk : F) • g)))) ≤
+      (fun _ => pure false) (fun _ _ => by simp [cylinderAcc_pure_false])
+    refine (?_ : cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= _) ≤
       cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= fun c =>
-        open Classical in if sig.s • g = sig.R + c • ((sk : F) • g)
-          then pure true else pure false)).trans (by
-      dsimp only [d]
-      convert hhit using 1
-      · congr 2
-        funext c
-        split_ifs <;> rfl
-      · simp only [Nat.zero_add, Nat.cast_one])
+        @ite _ (sig.s • g = sig.R + c • ((sk : F) • g)) (Classical.propDecidable _)
+          (pure true) (pure false))).trans
+      (by simpa [d] using hhit)
     rw [cylinderAcc_split_coord O.toPMF z hdJ, cylinderAcc_split_coord O.toPMF z hdJ]
     refine Finset.sum_le_sum fun c _ => ?_
     by_cases hH : sig.s • g = sig.R + c • ((sk : F) • g)
-    · by_cases hnm : (m, sig) ∉ log
-      · simp only [hH, hnm, hpk_ne, decide_true, ne_eq, not_false_eq_true, and_self,
-          Bool.and_self, ↓reduceIte, le_rfl]
-      · simp only [hH, hnm, decide_false, Bool.false_and, ↓reduceIte,
-          cylinderAcc_pure_false, cylinderAcc_pure_true]
-        exact ENNReal.toReal_nonneg
-    · simp only [hH, and_false, decide_false, Bool.and_false, ↓reduceIte,
-        cylinderAcc_pure_false, le_rfl]
+    · by_cases hnm : (m, sig) ∉ log <;> simp [hH, hnm, hpk_ne, cylinderAcc_pure_false,
+        cylinderAcc_pure_true, ENNReal.toReal_nonneg]
+    · simp [hH, cylinderAcc_pure_false]
 
 omit [Nonempty Salt] [Nonempty Seed] in
 /-- On a challenge-free `(a, sk)` slice and any fixed nonce function `f : M -> F`, a `T = 0`
@@ -239,16 +222,18 @@ private theorem cylinderAcc_fixedNonceSufLoop_zero_le {P : ℕ} {g : G} (hg : g 
       (∀ d ∈ J, ∃ (R : G) (m : M), d = .inr (a, R, (sk : F) • g, m) ∧
         R = f m • g ∧ (m, ⟨R, f m + z d * (sk : F)⟩) ∈ log) →
       cylinderAcc O.toPMF J z (fixedNonceSufLoop g a (sk : F) f B rem log st) ≤
-        (1 / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card)
-  | 0, J, z, log, st, hJI, hJlog => by
+        (1 / (Fintype.card F : ℝ)) * (1 / (Fintype.card F : ℝ) ^ J.card) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro J z log st hJI hJlog
     unfold fixedNonceSufLoop
     refine cylinderAcc_bind_zero_le O (hB _) _ J z fun resp => ?_
     cases resp with
-    | sign _ _ =>
-      simp only [cylinderAcc_pure_false]
-      positivity
+    | sign _ _ => simp only [cylinderAcc_pure_false]; positivity
     | forge m sig => exact cylinderAcc_forge_zero_le hg O a sk f hfree hJI hJlog m sig
-  | rem + 1, J, z, log, st, hJI, hJlog => by
+  | succ rem ih =>
+    intro J z log st hJI hJlog
     unfold fixedNonceSufLoop
     refine cylinderAcc_bind_zero_le O (hB _) _ J z fun resp => ?_
     cases resp with
@@ -257,40 +242,24 @@ private theorem cylinderAcc_fixedNonceSufLoop_zero_le {P : ℕ} {g : G} (hg : g 
       let R := f m • g
       let d : EddsaDomain Salt Seed G M := .inr (a, R, (sk : F) • g, m)
       by_cases hdJ : d ∈ J
-      · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= fun c => _) ≤ _
+      · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= _) ≤ _
         rw [cylinderAcc_query_inr_mem O.toPMF z hdJ]
-        refine cylinderAcc_fixedNonceSufLoop_zero_le hg O a sk f hfree hB rem J z _ _ hJI ?_
-        intro d' hd'
-        obtain ⟨R', m', heq, hRfm, hm'⟩ := hJlog d' hd'
-        exact ⟨R', m', heq, hRfm, List.mem_cons_of_mem _ hm'⟩
-      · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= fun c => _) ≤ _
+        exact ih J z _ _ hJI fun d' hd' =>
+          let ⟨R', m', heq, hRfm, hm'⟩ := hJlog d' hd'
+          ⟨R', m', heq, hRfm, List.mem_cons_of_mem _ hm'⟩
+      · change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr d) >>= _) ≤ _
         rw [cylinderAcc_split_coord O.toPMF z hdJ]
-        have hsum : ∑ c : F, cylinderAcc O.toPMF (insert d J) (Function.update z d c)
-            (fixedNonceSufLoop g a (sk : F) f B rem
-              ((m, ⟨R, f m + c * (sk : F)⟩) :: log) (some (st', ⟨R, f m + c * (sk : F)⟩))) ≤
-          ∑ _c : F, (1 / (Fintype.card F : ℝ)) *
-            (1 / (Fintype.card F : ℝ) ^ (J.card + 1)) := by
-          refine Finset.sum_le_sum fun c _ => ?_
-          have hJI' : Disjoint (insert d J) O.fixed :=
-            Finset.disjoint_insert_left.mpr ⟨hfree R m, hJI⟩
-          have hJlog' : ∀ d' ∈ insert d J, ∃ (R' : G) (m' : M),
-              d' = .inr (a, R', (sk : F) • g, m') ∧ R' = f m' • g ∧
-              (m', ⟨R', f m' + Function.update z d c d' * (sk : F)⟩) ∈
-                (m, ⟨R, f m + c * (sk : F)⟩) :: log := by
-            intro d' hd'
-            rcases Finset.mem_insert.mp hd' with rfl | hdJ'
-            · exact ⟨R, m, rfl, rfl, by simp [List.mem_cons]⟩
-            · obtain ⟨R', m', heq, hRfm, hm'⟩ := hJlog d' hdJ'
-              have hne : d' ≠ d := fun h => hdJ (h ▸ hdJ')
-              exact ⟨R', m', heq, hRfm, by simp [hne, List.mem_cons, hm']⟩
+        refine (Finset.sum_le_sum fun c _ => by
           simpa only [Finset.card_insert_of_notMem hdJ] using
-            cylinderAcc_fixedNonceSufLoop_zero_le hg O a sk f hfree hB rem (insert d J)
-              (Function.update z d c) _ _ hJI' hJlog'
-        refine hsum.trans_eq ?_
-        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-        have hF : (Fintype.card F : ℝ) ≠ 0 := by positivity
-        rw [pow_succ]
-        field_simp [hF]
+            ih (insert d J) (Function.update z d c) _ _
+              (Finset.disjoint_insert_left.mpr ⟨hfree R m, hJI⟩) fun d' hd' => by
+                rcases Finset.mem_insert.mp hd' with rfl | hdJ'
+                · exact ⟨R, m, rfl, rfl, by simp [R]⟩
+                · obtain ⟨R', m', heq, hRfm, hm'⟩ := hJlog d' hdJ'
+                  have hne : d' ≠ d := fun h => hdJ (h ▸ hdJ')
+                  exact ⟨R', m', heq, hRfm, by simp [hne, hm']⟩).trans_eq ?_
+        simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
+        field_simp [show (Fintype.card F : ℝ) ≠ 0 by positivity]
 
 /-- On a `0`-query online adversary, `fixedNonceSufLoop` never reads `H_nonce` coordinates. -/
 private theorem fixedNonceSufLoop_eval_indep_inl {Salt Seed G M F State : Type}
@@ -303,14 +272,18 @@ private theorem fixedNonceSufLoop_eval_indep_inl {Salt Seed G M F State : Type}
       ProbComp.eval ((fixedNonceSufLoop g a sk f B rem log st).run
         fun d => pure (Sum.elim hN₁ hC d)) =
       ProbComp.eval ((fixedNonceSufLoop g a sk f B rem log st).run
-        fun d => pure (Sum.elim hN₂ hC d))
-  | 0, _, _ => by
+        fun d => pure (Sum.elim hN₂ hC d)) := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _
     unfold fixedNonceSufLoop
     simp only [ProbOracleComp.run_bind, ProbComp.eval_bind,
       ProbOracleComp.eval_run_eq_of_isQueryBounded_zero (hB _)
         (Sum.elim hN₁ hC) (Sum.elim hN₂ hC)]
     exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by cases r <;> simp
-  | rem + 1, _, _ => by
+  | succ rem ih =>
+    intro _ _
     unfold fixedNonceSufLoop
     simp only [ProbOracleComp.run_bind, ProbComp.eval_bind,
       ProbOracleComp.eval_run_eq_of_isQueryBounded_zero (hB _)
@@ -318,8 +291,7 @@ private theorem fixedNonceSufLoop_eval_indep_inl {Salt Seed G M F State : Type}
     exact Probability.PMF.bind_congr_on_support _ _ _ fun r _ => by
       cases r with
       | forge _ _ => simp
-      | sign _ _ => simpa [ProbOracleComp.run_query] using
-          fixedNonceSufLoop_eval_indep_inl hB f hN₁ hN₂ hC rem _ _
+      | sign _ _ => simpa [ProbOracleComp.run_query] using ih _ _
 
 omit [Nonempty Salt] [Nonempty Seed] in
 /-- Split a bit-fixing oracle `O` on the `H_chal` / `H_nonce` partition: conditioning on any fixed
@@ -344,11 +316,9 @@ private theorem prob_detSufLoop_zero_free_le {P q : ℕ} {g : G} (hg : g ≠ 0)
       (h : (fun d => if d ∈ O'.fixed then PMF.pure (O'.vals d) else PMF.uniformOfFintype F) =
         Sum.elim qN pC) : O'.toPMF = (Probability.PMF.pi qN).bind fun hN =>
         (Probability.PMF.pi pC).map fun hC => Sum.elim hN hC := by
-    rw [BitFixingOracle.toPMF_eq_pi, h]
-    exact pi_sum_eq_bind qN pC
+    rw [BitFixingOracle.toPMF_eq_pi, h]; exact pi_sum_eq_bind qN pC
   rw [hsplit O pN (funext fun d => by cases d <;> rfl), PMF.bind_bind]
-  simp_rw [PMF.bind_map]
-  rw [Probability.PMF.bind_apply_toReal]
+  simp_rw [PMF.bind_map]; rw [Probability.PMF.bind_apply_toReal]
   refine (Finset.sum_le_sum fun hN _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
   have hfeq : ((Probability.PMF.pi pC).bind fun hC => ProbComp.eval
@@ -359,11 +329,10 @@ private theorem prob_detSufLoop_zero_free_le {P q : ℕ} {g : G} (hg : g ≠ 0)
     rw [hsplit O_chal (fun _ => PMF.uniformOfFintype F) (funext fun d => by
       cases d <;> simp [O_chal, pC]), PMF.bind_bind]
     simp_rw [PMF.bind_map]
-    exact (PMF.bind_const (Probability.PMF.pi fun _ : Salt × Seed × M =>
-      PMF.uniformOfFintype F) _).symm.trans (Probability.PMF.bind_congr_on_support _ _ _
-        fun hN' _ => Probability.PMF.bind_congr_on_support _ _ _ fun hC _ =>
-          (prob_detSufLoop_eq_fixedNonce g a (sk : F) skSeed B (Sum.elim hN hC) q [] none).trans
-            (fixedNonceSufLoop_eval_indep_inl hB _ hN hN' hC q [] none))
+    exact (PMF.bind_const _ _).symm.trans (Probability.PMF.bind_congr_on_support _ _ _
+      fun hN' _ => Probability.PMF.bind_congr_on_support _ _ _ fun hC _ =>
+        (prob_detSufLoop_eq_fixedNonce g a (sk : F) skSeed B (Sum.elim hN hC) q [] none).trans
+          (fixedNonceSufLoop_eval_indep_inl hB _ hN hN' hC q [] none))
   change ((Probability.PMF.pi pC).bind (fun hC => ProbComp.eval
     ((eddsaDetForgeLoop true g a (sk : F) skSeed B q [] none).run fun d =>
       pure (Sum.elim hN hC d))) true).toReal ≤ _

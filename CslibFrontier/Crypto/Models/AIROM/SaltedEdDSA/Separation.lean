@@ -7,12 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding
-import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Reduction
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -60,7 +59,6 @@ This module also provides:
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
 
 /-! ### Unsalted Preprocessing Forgery Attack and Negative Witnesses -/
 

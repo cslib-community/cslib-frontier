@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.SeedTrack
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -35,8 +33,7 @@ where `P_nonce = (O.fixed.filter fun d => d.isLeft = true).card <= P`.
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open Cslib.Probability
 
 section PublicTheorems
 
@@ -46,137 +43,121 @@ variable {Salt Seed G M F State : Type}
   [Fintype Seed] [Nonempty Seed] [DecidableEq Seed]
   [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [DecidableEq F]
 
-private theorem prob_detDistLoop_eq_generic {Salt Seed G M F State : Type}
+private theorem detDistLoop_eq_generic {Salt Seed G M F State : Type}
     [AddCommGroup G] [Field F] [Module F G]
     (g : G) (a : Salt) (sk : F) (skSeed : Seed)
-    (B : EddsaDistOnline Salt Seed G M F State) (H : EddsaDomain Salt Seed G M → F) :
+    (B : EddsaDistOnline Salt Seed G M F State) :
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F)),
-      ProbComp.eval ((eddsaDetDistLoop g a sk skSeed B rem st).run fun d => pure (H d)) =
-      ProbComp.eval (genericDetLoop g a sk skSeed B
+      eddsaDetDistLoop g a sk skSeed B rem st =
+      genericDetOracleLoop g a sk skSeed B
         (fun | .sign m s => some (m, s) | .halt _ => none)
-        (fun _ r _ => match r with | .halt b => b | .sign _ _ => false)
-        rem log st H)
-  | 0, _, _ => by
-    rw [eddsaDetDistLoop, genericDetLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
-      ProbComp.eval_bind]
-    dsimp only
-    congr 1
-    funext resp
-    cases resp <;> simp
-  | rem + 1, _, _ => by
-    rw [eddsaDetDistLoop, genericDetLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
-      ProbComp.eval_bind]
-    dsimp only
-    congr 1
-    funext resp
-    cases resp with
-    | halt _ => simp
-    | sign _ _ =>
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
-      exact prob_detDistLoop_eq_generic g a sk skSeed B H rem _ _
+        (fun _ r => .inr (match r with | .halt b => b | .sign _ _ => false))
+        rem log st := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _
+    rw [eddsaDetDistLoop, genericDetOracleLoop]
+    exact congrArg _ (funext fun r => by cases r <;> rfl)
+  | succ _ ih =>
+    intro _ _
+    rw [eddsaDetDistLoop, genericDetOracleLoop]
+    exact congrArg _ (funext fun r => by
+      cases r with
+      | halt _ => rfl
+      | sign _ _ => exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => ih _ _)))
 
-private theorem prob_randDistLoop_eq_generic {Salt Seed G M F State : Type}
+private theorem randDistLoop_eq_generic {Salt Seed G M F State : Type}
     [AddCommGroup G] [Field F] [Fintype F] [Module F G] [DecidableEq M]
     (g : G) (a : Salt) (sk : F)
-    (B : EddsaDistOnline Salt Seed G M F State) (H : EddsaDomain Salt Seed G M → F) :
+    (B : EddsaDistOnline Salt Seed G M F State) :
     ∀ (rem : ℕ) (tbl : List (M × F)) (log : List (M × EddsaSig G F))
       (st : Option (State × EddsaSig G F)),
-      ProbComp.eval ((eddsaRandDistLoop g a sk B rem tbl st).run fun d => pure (H d)) =
-      ProbComp.eval (genericRandLoop g a sk B
+      eddsaRandDistLoop g a sk B rem tbl st =
+      genericRandOracleLoop g a sk B
         (fun | .sign m s => some (m, s) | .halt _ => none)
-        (fun _ r _ => match r with | .halt b => b | .sign _ _ => false)
-        rem tbl log st H)
-  | 0, _, _, _ => by
-    rw [eddsaRandDistLoop, genericRandLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
-      ProbComp.eval_bind]
-    dsimp only
-    congr 1
-    funext resp
-    cases resp <;> simp
-  | rem + 1, _, _, _ => by
-    rw [eddsaRandDistLoop, genericRandLoop, ProbOracleComp.run_bind, ProbComp.eval_bind,
-      ProbComp.eval_bind]
-    dsimp only
-    congr 1
-    funext resp
-    cases resp with
-    | halt _ => simp
-    | sign _ _ =>
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
-        pure_bind, ProbComp.eval_bind]
-      congr 1
-      funext ⟨_, tbl'⟩
-      exact prob_randDistLoop_eq_generic g a sk B H rem tbl' _ _
+        (fun _ r => .inr (match r with | .halt b => b | .sign _ _ => false))
+        rem tbl log st := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ _
+    rw [eddsaRandDistLoop, genericRandOracleLoop]
+    exact congrArg _ (funext fun r => by cases r <;> rfl)
+  | succ _ ih =>
+    intro _ _ _
+    rw [eddsaRandDistLoop, genericRandOracleLoop]
+    exact congrArg _ (funext fun r => by
+      cases r with
+      | halt _ => rfl
+      | sign _ _ =>
+        dsimp only
+        exact congrArg _ (funext fun p => by
+          rcases p with ⟨_, tbl'⟩
+          exact congrArg _ (funext fun _ => ih tbl' _ _)))
 
-private theorem prob_detForgeLoop_eq_generic {Salt Seed G M F State : Type}
+private theorem detForgeLoop_eq_generic {Salt Seed G M F State : Type}
     [AddCommGroup G] [Field F] [Module F G]
     [DecidableEq G] [DecidableEq M] [DecidableEq F]
     (strong : Bool) (g : G) (a : Salt) (sk : F)
-    (skSeed : Seed) (B : EddsaOnline Salt Seed G M F State)
-    (H : EddsaDomain Salt Seed G M → F) :
+    (skSeed : Seed) (B : EddsaOnline Salt Seed G M F State) :
     ∀ (rem : ℕ) (log : List (M × EddsaSig G F)) (st : Option (State × EddsaSig G F)),
-      ProbComp.eval ((eddsaDetForgeLoop strong g a sk skSeed B rem log st).run
-        fun d => pure (H d)) =
-      ProbComp.eval (genericDetLoop g a sk skSeed B
+      eddsaDetForgeLoop strong g a sk skSeed B rem log st =
+      genericDetOracleLoop g a sk skSeed B
         (fun | .sign m s => some (m, s) | .forge _ _ => none)
-        (fun lg r H' => match r with
-          | .forge m sig =>
+        (fun lg r => match r with
+          | .forge m sig => .inl (a, sig.R, sk • g, m, fun c =>
             checkEddsaFresh strong lg m sig &&
-              decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + H' (.inr (a, sig.R, sk • g, m)) • (sk • g))
-          | .sign _ _ => false)
-        rem log st H)
-  | 0, _, _ => by
-    unfold eddsaDetForgeLoop genericDetLoop
-    rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
-    dsimp only
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp <;> simp
-  | rem + 1, _, _ => by
-    unfold eddsaDetForgeLoop genericDetLoop
-    rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
-    dsimp only
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp with
-    | forge _ _ => simp
-    | sign _ _ =>
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_query, pure_bind]
-      exact prob_detForgeLoop_eq_generic strong g a sk skSeed B H rem _ _
+              decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + c • (sk • g)))
+          | .sign _ _ => .inr false)
+        rem log st := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _
+    rw [eddsaDetForgeLoop, genericDetOracleLoop]
+    exact congrArg _ (funext fun r => by cases r <;> rfl)
+  | succ _ ih =>
+    intro _ _
+    rw [eddsaDetForgeLoop, genericDetOracleLoop]
+    exact congrArg _ (funext fun r => by
+      cases r with
+      | forge _ _ => rfl
+      | sign _ _ => exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => ih _ _)))
 
-private theorem prob_randForgeLoop_eq_generic {Salt Seed G M F State : Type}
+private theorem randForgeLoop_eq_generic {Salt Seed G M F State : Type}
     [AddCommGroup G] [Field F] [Fintype F] [Module F G]
     [DecidableEq G] [DecidableEq M] [DecidableEq F]
     (strong : Bool) (g : G) (a : Salt) (sk : F)
-    (B : EddsaOnline Salt Seed G M F State) (H : EddsaDomain Salt Seed G M → F) :
+    (B : EddsaOnline Salt Seed G M F State) :
     ∀ (rem : ℕ) (tbl : List (M × F)) (log : List (M × EddsaSig G F))
       (st : Option (State × EddsaSig G F)),
-      ProbComp.eval ((eddsaRandForgeLoop strong g a sk B rem tbl log st).run fun d => pure (H d)) =
-      ProbComp.eval (genericRandLoop g a sk B
+      eddsaRandForgeLoop strong g a sk B rem tbl log st =
+      genericRandOracleLoop g a sk B
         (fun | .sign m s => some (m, s) | .forge _ _ => none)
-        (fun lg r H' => match r with
-          | .forge m sig =>
+        (fun lg r => match r with
+          | .forge m sig => .inl (a, sig.R, sk • g, m, fun c =>
             checkEddsaFresh strong lg m sig &&
-              decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + H' (.inr (a, sig.R, sk • g, m)) • (sk • g))
-          | .sign _ _ => false)
-        rem tbl log st H)
-  | 0, _, _, _ => by
-    unfold eddsaRandForgeLoop genericRandLoop
-    rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
-    dsimp only
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp <;> simp
-  | rem + 1, _, _, _ => by
-    unfold eddsaRandForgeLoop genericRandLoop
-    rw [ProbOracleComp.run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
-    dsimp only
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun resp _ => ?_
-    cases resp with
-    | forge _ _ => simp
-    | sign _ _ =>
-      simp only [ProbOracleComp.run_bind, ProbOracleComp.run_sample, ProbOracleComp.run_query,
-        pure_bind, ProbComp.eval_bind]
-      congr 1
-      funext ⟨_, tbl'⟩
-      exact prob_randForgeLoop_eq_generic strong g a sk B H rem tbl' _ _
+              decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + c • (sk • g)))
+          | .sign _ _ => .inr false)
+        rem tbl log st := by
+  intro rem
+  induction rem with
+  | zero =>
+    intro _ _ _
+    rw [eddsaRandForgeLoop, genericRandOracleLoop]
+    exact congrArg _ (funext fun r => by cases r <;> rfl)
+  | succ _ ih =>
+    intro _ _ _
+    rw [eddsaRandForgeLoop, genericRandOracleLoop]
+    exact congrArg _ (funext fun r => by
+      cases r with
+      | forge _ _ => rfl
+      | sign _ _ =>
+        dsimp only
+        exact congrArg _ (funext fun p => by
+          rcases p with ⟨_, tbl'⟩
+          exact congrArg _ (funext fun _ => ih tbl' _ _)))
 
 /-- **Unconditional `BF-ROM` deterministic-vs-randomized nonce indistinguishability.** -/
 public theorem bfrom_eddsaDet_vs_rand_le {P q T : ℕ} (g : G)
@@ -187,36 +168,20 @@ public theorem bfrom_eddsaDet_vs_rand_le {P q T : ℕ} (g : G)
       ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  have h := generic_bfrom_abs_sub_le (q := q) g O B hB
-    (fun | .sign m s => some (m, s) | .halt _ => none)
-    (fun _ _ _ r _ => match r with | .halt b => b | .sign _ _ => false)
-    (fun _ _ _ _ _ _ _ => rfl)
-  have h1 : bfromGame O (eddsaDetDistExp g q) B = O.toPMF.bind fun H =>
-      (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
-        (PMF.uniformOfFintype Seed).bind fun skSeed =>
-          ProbComp.eval (genericDetLoop g a (sk : F) skSeed B
-            (fun | .sign m s => some (m, s) | .halt _ => none)
-            (fun _ r _ => match r with | .halt b => b | .sign _ _ => false) q [] none H) := by
-    simp only [bfromGame, evalAgainstOracle, eddsaDetDistExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun H _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun a _ =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun sk _ =>
-          Probability.PMF.bind_congr_on_support _ _ _ fun skSeed _ =>
-            prob_detDistLoop_eq_generic g a (sk : F) skSeed B H q [] none
-  have h2 : bfromGame O (eddsaRandDistExp g q) B = O.toPMF.bind fun H =>
-      (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype Fˣ).bind fun sk =>
-        ProbComp.eval (genericRandLoop g a (sk : F) B
-          (fun | .sign m s => some (m, s) | .halt _ => none)
-          (fun _ r _ => match r with | .halt b => b | .sign _ _ => false) q [] [] none H) := by
-    simp only [bfromGame, evalAgainstOracle, eddsaRandDistExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun H _ =>
-      Probability.PMF.bind_congr_on_support _ _ _ fun a _ =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun sk _ =>
-          prob_randDistLoop_eq_generic g a (sk : F) B H q [] [] none
-  rw [Game.coe_advantage, h1, h2]
-  exact h
+  have h1 : eddsaDetDistExp g q B = genericDetExp g q
+      (fun | .sign m s => some (m, s) | .halt _ => none)
+      (fun _ _ _ r => .inr (match r with | .halt b => b | .sign _ _ => false)) B := by
+    simp only [eddsaDetDistExp, genericDetExp]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      detDistLoop_eq_generic _ _ _ _ _ _ _ _)))
+  have h2 : eddsaRandDistExp g q B = genericRandExp g q
+      (fun | .sign m s => some (m, s) | .halt _ => none)
+      (fun _ _ _ r => .inr (match r with | .halt b => b | .sign _ _ => false)) B := by
+    simp only [eddsaRandDistExp, genericRandExp]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+      randDistLoop_eq_generic _ _ _ _ _ _ _ _))
+  rw [bfromGame_eq, bfromGame_eq, h1, h2, ← bfromGame_eq, ← bfromGame_eq]
+  exact generic_bfrom_abs_sub_le (q := q) g O B hB _ _
 
 /-- Simplified unconditional `BF-ROM` deterministic-vs-randomized nonce indistinguishability. -/
 public theorem bfrom_eddsaDet_vs_rand_le_simple {P q T : ℕ} (g : G)
@@ -228,32 +193,6 @@ public theorem bfrom_eddsaDet_vs_rand_le_simple {P q T : ℕ} (g : G)
   linarith [bfrom_eddsaDet_vs_rand_le (q := q) g O B hB,
     card_filter_div_prod_le (A := Salt) (B := Seed) O Sum.isLeft]
 
-private theorem generic_bfrom_forge_abs_sub_le {P q T : ℕ} (g : G)
-    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
-    (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T) (strong : Bool) :
-    |((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Seed).bind fun skSeed =>
-          ProbComp.eval ((eddsaDetForgeLoop strong g a (sk : F) skSeed B q [] none).run
-            fun d => pure (H d))) true).toReal -
-      ((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk =>
-          ProbComp.eval ((eddsaRandForgeLoop strong g a (sk : F) B q [] [] none).run
-            fun d => pure (H d))) true).toReal| ≤
-      ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
-          ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  simp_rw [prob_detForgeLoop_eq_generic, prob_randForgeLoop_eq_generic]
-  exact generic_bfrom_abs_sub_le (q := q) g O B hB
-    (fun | .sign m s => some (m, s) | .forge _ _ => none)
-    (fun a sk lg r H' => match r with
-      | .forge m sig =>
-        let fresh := if strong then decide ((m, sig) ∉ lg) else decide (m ∉ lg.map Prod.fst)
-        fresh &&
-          decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + H' (.inr (a, sig.R, sk • g, m)) • (sk • g))
-      | .sign _ _ => false)
-    (fun _ _ _ r _ _ heq => by
-      cases r <;> simp [heq])
-
 private theorem bfrom_eddsaForge_le_rand {P q T : ℕ} (strong : Bool) (g : G)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
     (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -264,26 +203,31 @@ private theorem bfrom_eddsaForge_le_rand {P q T : ℕ} (strong : Bool) (g : G)
         ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  have h := generic_bfrom_forge_abs_sub_le (q := q) g O B hB strong
-  have h1 : (Game.succProbability (bfromGame O
-      (if strong then eddsaSufCmaExp g q else eddsaEufCmaExp g q) B) : ℝ) =
-      ((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk => (PMF.uniformOfFintype Seed).bind fun skSeed =>
-          ProbComp.eval ((eddsaDetForgeLoop strong g a (sk : F) skSeed B q [] none).run
-            fun d => pure (H d))) true).toReal := by
-    cases strong <;> simp [Game.coe_succProbability, bfromGame, evalAgainstOracle,
-      eddsaEufCmaExp, eddsaSufCmaExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  have h2 : (Game.succProbability (bfromGame O
-      (if strong then eddsaRandSufCmaExp g q else eddsaRandEufCmaExp g q) B) : ℝ) =
-      ((O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
-        (PMF.uniformOfFintype Fˣ).bind fun sk =>
-          ProbComp.eval ((eddsaRandForgeLoop strong g a (sk : F) B q [] [] none).run
-            fun d => pure (H d))) true).toReal := by
-    cases strong <;> simp [Game.coe_succProbability, bfromGame, evalAgainstOracle,
-      eddsaRandEufCmaExp, eddsaRandSufCmaExp, ProbOracleComp.run_bind,
-      ProbOracleComp.run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
-  rw [h1, h2]
+  let onSign : EddsaQuery G M F State → Option (M × State)
+    | .sign m s => some (m, s) | .forge _ _ => none
+  let fin (a : Salt) (sk : F) (lg : List (M × EddsaSig G F)) (r : EddsaQuery G M F State) :
+      (Salt × G × G × M × (F → Bool)) ⊕ Bool :=
+    match r with
+    | .forge m sig => .inl (a, sig.R, sk • g, m, fun c =>
+        checkEddsaFresh strong lg m sig && decide (sk • g ≠ 0 ∧ sig.s • g = sig.R + c • (sk • g)))
+    | .sign _ _ => .inr false
+  have h1 : (if strong then eddsaSufCmaExp g q else eddsaEufCmaExp g q) B =
+      genericDetExp g q onSign fin B := by
+    cases strong <;> (
+      simp only [Bool.false_eq_true, ↓reduceIte, eddsaEufCmaExp, eddsaSufCmaExp,
+        genericDetExp, onSign, fin]
+      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+        detForgeLoop_eq_generic _ _ _ _ _ _ _ _ _))))
+  have h2 : (if strong then eddsaRandSufCmaExp g q else eddsaRandEufCmaExp g q) B =
+      genericRandExp g q onSign fin B := by
+    cases strong <;> (
+      simp only [Bool.false_eq_true, ↓reduceIte, eddsaRandEufCmaExp, eddsaRandSufCmaExp,
+        genericRandExp, onSign, fin]
+      exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
+        randForgeLoop_eq_generic _ _ _ _ _ _ _ _ _)))
+  have h := generic_bfrom_abs_sub_le (q := q) g O B hB onSign fin
+  rw [Game.coe_advantage] at h
+  rw [bfromGame_eq, bfromGame_eq, h1, h2, ← bfromGame_eq, ← bfromGame_eq]
   linarith [(abs_le.mp h).2]
 
 /-- Unconditional `BF-ROM` reduction from deterministic-nonce `EUF-CMA` salted EdDSA to memoized
