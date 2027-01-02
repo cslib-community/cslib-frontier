@@ -371,6 +371,26 @@ def opVStar {K M : ℕ} (m : OrderParams K M) : Fin M → ℝ :=
 def opV {K M : ℕ} (m : OrderParams K M) : Fin K → ℝ :=
   fun i => m (Sum.inr (Sum.inr (Sum.inr (Sum.inr i))))
 
+/-- Entry `(i, n)` of `opR m`. -/
+theorem opR_apply {K M : ℕ} (m : OrderParams K M) (i : Fin K) (n : Fin M) :
+    opR m i n = m (Sum.inl (i, n)) := by rfl
+
+/-- Entry `(i, k)` of `opQ m`. -/
+theorem opQ_apply {K M : ℕ} (m : OrderParams K M) (i k : Fin K) :
+    opQ m i k = m (Sum.inr (Sum.inl (i, k))) := by rfl
+
+/-- Entry `(n, l)` of `opT m`. -/
+theorem opT_apply {K M : ℕ} (m : OrderParams K M) (n l : Fin M) :
+    opT m n l = m (Sum.inr (Sum.inr (Sum.inl (n, l)))) := by rfl
+
+/-- Entry `n` of `opVStar m`. -/
+theorem opVStar_apply {K M : ℕ} (m : OrderParams K M) (n : Fin M) :
+    opVStar m n = m (Sum.inr (Sum.inr (Sum.inr (Sum.inl n)))) := by rfl
+
+/-- Entry `i` of `opV m`. -/
+theorem opV_apply {K M : ℕ} (m : OrderParams K M) (i : Fin K) :
+    opV m i = m (Sum.inr (Sum.inr (Sum.inr (Sum.inr i)))) := by rfl
+
 /-- Projection `opR` of `mkOrderParams`. -/
 @[simp] theorem opR_mk {K M : ℕ} (R : Matrix (Fin K) (Fin M) ℝ) (Q : Matrix (Fin K) (Fin K) ℝ)
     (T : Matrix (Fin M) (Fin M) ℝ) (vStar : Fin M → ℝ) (v : Fin K → ℝ) :
