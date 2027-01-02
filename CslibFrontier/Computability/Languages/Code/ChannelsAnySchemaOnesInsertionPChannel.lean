@@ -240,13 +240,13 @@ theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
   exists_of_isSome j hj := by
     have hgE := mapsTo_of_isDeletionOf hd
     by_cases hex : ∃ i ∈ {i | (F i).isSome}, j ≤ g i
-    · obtain ⟨hi₀, hji⟩ := deletionCut_spec hE hd.1 hex
+    · obtain ⟨hi₀, hji⟩ := deletionCut_spec hd.1 hex
       obtain ⟨k, hk, hk₁, hk₂⟩ := h.exists_of_isSome _ hi₀
       refine ⟨k, hk, ?_, ?_⟩
       · unfold insertionCut
         split_ifs with h'
         · have : ¬j ≤ g (c k - 1) := fun hle => by
-            have := (deletionCut_le_iff hE hd.1 h').mpr hle
+            have := (deletionCut_le_iff hd.1 h').mpr hle
             omega
           omega
         · exact csInf_le (hB ⟨c k, fun _ hj' => le_of_pred_notMem hE (first_mem h hw hk) h' hj'⟩)
@@ -258,7 +258,7 @@ theorem _root_.Cslib.Language.AnySchema.IsPlacement.of_insertion
       have hbdd : BddAbove {i | (F i).isSome} := ⟨deletionCut {i | (F i).isSome} g j,
         fun i hi => by
           by_contra hlt
-          exact absurd ((deletionCut_le_iff hE hd.1 hi).mp (by omega)) (not_le.mpr (hex i hi))⟩
+          exact absurd ((deletionCut_le_iff hd.1 hi).mp (by omega)) (not_le.mpr (hex i hi))⟩
       have hne' : {i | (F i).isSome}.Nonempty := by
         by_contra hemp
         have := hne (fun i => Option.not_isSome_iff_eq_none.mp fun hi => hemp ⟨i, hi⟩) j
