@@ -127,6 +127,19 @@ open scoped NNReal ENNReal Probability
     [Fintype R] [Nonempty R] : PMF (D → R) :=
   PMF.uniformOfFintype (D → R)
 
+/-- Updating a coordinate of a uniform random oracle with an independent uniform draw preserves
+`uniformOracle D R`. -/
+theorem uniformOracle_bind_update_uniform {D R : Type}
+    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] (q₀ : D) :
+    (uniformOracle D R).bind
+      (fun H => (PMF.uniformOfFintype R).map fun y => Function.update H q₀ y) =
+      uniformOracle D R := by
+  rw [uniformOracle, ← Probability.PMF.pi_uniformOfFintype]
+  refine (Probability.PMF.pi_bind_update_coord
+    (fun _ : D => PMF.uniformOfFintype R) q₀ fun _ => PMF.uniformOfFintype R).trans ?_
+  congr 1
+  exact Function.update_eq_self_iff.mpr (PMF.bind_const _ _)
+
 /-- An `(S, T)`-AI-ROM adversary against oracles `D → R`: an arbitrary offline preprocessing
 function producing `S` advice bits in `Cslib.BitString S`, paired with an online randomized oracle
 algorithm receiving the advice and a challenge input `γ`. -/
@@ -171,6 +184,17 @@ theorem AIROMAdversary.IsQueryBounded.mono {D R γ α : Type} {S T₁ T₂ : ℕ
 theorem evalAgainstOracle_pure {D R : Type} (μ : PMF (D → R)) (b : Bool) :
     evalAgainstOracle μ (pure b) = PMF.pure b := by
   simp [evalAgainstOracle, PMF.bind_const]
+
+/-- Pointwise run-probability monotonicity on `μ.support` lifts to `evalAgainstOracle μ`. -/
+theorem evalAgainstOracle_mono_run {D R : Type} (μ : PMF (D → R))
+    {p₁ p₂ : ProbOracleComp (fun _ : D => R) Bool}
+    (h : ∀ H ∈ μ.support, Pr[p₁.run fun q => pure (H q)] ≤ Pr[p₂.run fun q => pure (H q)]) :
+    Pr[evalAgainstOracle μ p₁] ≤ Pr[evalAgainstOracle μ p₂] := by
+  have hle : evalAgainstOracle μ p₁ true ≤ evalAgainstOracle μ p₂ true :=
+    Probability.PMF.bind_apply_mono_on_support μ true fun H hH => by
+      have h1 := h H hH
+      exact (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp h1
+  exact ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle
 
 /-- Run an oracle experiment `exp` with an `AIROMAdversary` in the `AI-ROM`: sample a uniform
 random oracle `H`, compute `σ := A.preprocess H`, and execute `exp (A.online σ)` against `H`. -/
@@ -1493,6 +1517,30 @@ theorem airom_to_bfrom_search_of_le {S T T_exp P : ℕ}
   rw [evalAgainstOracle_of_decomp _ pieces rem hdecomp]
   linarith
 
+/-- Presampling lift valid for arbitrary real `slack` (no `0 < slack` assumption needed). -/
+theorem airom_search_of_le_any_slack {S T T_exp P : ℕ}
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (hexp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
+    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
+    (hP : 1 ≤ P) (slack : ℝ) {ε : ℝ}
+    (hbf : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
+      Pr[bfromGame O exp (A.online σ)] ≤ ε) :
+    (Game.succProbability (airomGame exp A) : ℝ) ≤
+      Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) * ε +
+        (2 : ℝ) ^ (-slack) := by
+  by_cases hslack : 0 < slack
+  · exact airom_to_bfrom_search_of_le exp hexp A hA hP hslack hbf
+  · have hε : 0 ≤ ε :=
+      ENNReal.toReal_nonneg.trans
+        (hbf ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩ (fun _ => false))
+    have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow (by norm_num) (by linarith)
+    have hg : (Game.succProbability (airomGame exp A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    have hmul : 0 ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) * ε :=
+      mul_nonneg (Real.exp_pos _).le hε
+    linarith
+
 /-- **CDGS Bit-Fixing Presampling Theorem (search, `bfromMaxSucc` form).**
 Lifts any single-stage `BF-ROM` search bound to `(S, T)`-`AI-ROM` adversaries with deterministic
 offline preprocessing ([CorettiDodisGuoSteinberger2018], Section 2.2.3, Theorem 6, printed
@@ -1565,6 +1613,26 @@ theorem airom_to_bfrom_search_two_of_le {S T T_exp P : ℕ}
       simpa only [mul_assoc] using exp_log_two_mul_div_le_two hP_pos hregime
     exact (airom_to_bfrom_search_of_le exp hexp A hA hP hslack hbf).trans
       (add_le_add (mul_le_mul_of_nonneg_right hexp_le hε) le_rfl)
+
+/-- Factor-2 presampling lift valid for arbitrary real `slack`. -/
+theorem airom_search_two_any_slack {S T T_exp P : ℕ}
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (hexp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
+    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
+    (slack : ℝ) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) {ε : ℝ}
+    (hbf : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
+      Pr[bfromGame O exp (A.online σ)] ≤ ε) :
+    (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * ε + (2 : ℝ) ^ (-slack) := by
+  by_cases hslack : 0 < slack
+  · exact airom_to_bfrom_search_two_of_le exp hexp A hA hslack hregime hbf
+  · have hε : 0 ≤ ε :=
+      ENNReal.toReal_nonneg.trans
+        (hbf ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩ (fun _ => false))
+    have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow (by norm_num) (by linarith)
+    have hg : (Game.succProbability (airomGame exp A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    linarith
 
 /-- **CDGS Search Presampling Specialization (`(S + slack) * T_exp ≤ P`).**
 When the presampling budget `P` dominates `(S + slack) * T_exp`, the multiplicative loss is at most

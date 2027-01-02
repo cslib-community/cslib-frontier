@@ -142,13 +142,6 @@ private theorem bfrom_saltedPwdInvPreimg_eq_multiUser [Fintype K] [Nonempty K] [
   exact heq.trans (congrArg (fun μ : PMF (Unit → K) => μ.bind _)
     (uniformOfFintype_inst_eq _ _ _ _))
 
-private theorem col_nonneg (u k : ℕ) : 0 ≤ (u : ℝ) * ((u : ℝ) - 1) / (2 * (k : ℝ)) := by
-  have h : (u : ℝ) * ((u : ℝ) - 1) / (2 * (k : ℝ)) = ((u.choose 2 : ℕ) : ℝ) / (k : ℝ) := by
-    rw [Nat.cast_choose_two (K := ℝ)]
-    ring
-  rw [h]
-  positivity
-
 private theorem pMax_nonneg {PW : Type} (D : ProbComp PW) {pMax : ℝ}
     (hpMax : ∀ x, ((ProbComp.eval D) x).toReal ≤ pMax) : 0 ≤ pMax := by
   obtain ⟨x, _⟩ := PMF.support_nonempty (ProbComp.eval D)
@@ -260,48 +253,6 @@ public theorem bfrom_saltedPwdInvPreimg_le {K PW Out : Type}
 
 /-! ### Main `AI-ROM` Bounds -/
 
-private theorem airom_search_any_slack {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {S T T_exp P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (hexp : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
-      (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
-    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
-    (hP : 1 ≤ P) {slack ε : ℝ} (hε : 0 ≤ ε)
-    (hbf : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
-      Pr[bfromGame O exp (A.online σ)] ≤ ε) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤
-      Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) * ε +
-        (2 : ℝ) ^ (-slack) := by
-  by_cases hslack : 0 < slack
-  · exact airom_to_bfrom_search_of_le exp hexp A hA hP hslack hbf
-  · have h1 := NNReal.coe_le_one.mpr (Game.succProbability_le_one (airomGame exp A))
-    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) := Real.one_le_rpow (by norm_num) (by linarith)
-    have h3 : 0 ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) * ε :=
-      mul_nonneg (Real.exp_pos _).le hε
-    linarith
-
-private theorem airom_search_two_any_slack {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {S T T_exp P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (hexp : ∀ B : γ → ProbOracleComp (fun _ : D => R) α,
-      (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
-    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T) {slack ε : ℝ} (hε : 0 ≤ ε)
-    (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ))
-    (hbf : ∀ (O : BitFixingOracle D R P) (B : γ → ProbOracleComp (fun _ : D => R) α),
-      (∀ c, (B c).IsQueryBounded T) → Pr[bfromGame O exp B] ≤ ε) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * ε + (2 : ℝ) ^ (-slack) := by
-  by_cases hslack : 0 < slack
-  · have hle : bfromMaxSucc D R P T exp ≤ Real.toNNReal ε :=
-      bfromMaxSucc_le fun O B hB => by
-        rw [← NNReal.coe_le_coe]
-        simpa [Real.coe_toNNReal _ hε, Game.coe_succProbability] using hbf O B hB
-    exact (airom_to_bfrom_search_two exp hexp A hA hslack hregime).trans
-      (add_le_add (mul_le_mul_of_nonneg_left
-        (by simpa [Real.coe_toNNReal _ hε] using NNReal.coe_le_coe.mpr hle) zero_le_two) le_rfl)
-  · have h1 := NNReal.coe_le_one.mpr (Game.succProbability_le_one (airomGame exp A))
-    have h2 : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) := Real.one_le_rpow (by norm_num) (by linarith)
-    linarith
-
 /-- **AI-ROM Multi-User Salted Password Recovery Bound (Exact Password).** Valid for all `P >= 1`
 and all real `slack`. -/
 public theorem airom_saltedMultiUserPwd_le {U K PW Out : Type}
@@ -317,10 +268,8 @@ public theorem airom_saltedMultiUserPwd_le {U K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) * pMax) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  have hcol0 := col_nonneg (Fintype.card U) (Fintype.card K)
-  exact airom_search_any_slack (saltedMultiUserPwdExp D)
-    (fun _ hB => isQueryBounded_saltedMultiUserPwdExp D hB) A hA hP (by positivity) fun O σ => by
+  exact airom_search_of_le_any_slack (saltedMultiUserPwdExp D)
+    (fun _ hB => isQueryBounded_saltedMultiUserPwdExp D hB) A hA hP slack fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedMultiUserPwd_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
@@ -338,12 +287,11 @@ public theorem airom_saltedMultiUserPwd_le_two {U K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) * pMax) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  have hcol0 := col_nonneg (Fintype.card U) (Fintype.card K)
   exact airom_search_two_any_slack (saltedMultiUserPwdExp D)
-    (fun _ hB => isQueryBounded_saltedMultiUserPwdExp D hB) A hA (by positivity) hregime
-    fun O B hB => by
-      simpa only [Game.coe_succProbability] using bfrom_saltedMultiUserPwd_le O D hpMax B hB
+    (fun _ hB => isQueryBounded_saltedMultiUserPwdExp D hB) A hA slack hregime
+    fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedMultiUserPwd_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Multi-User Salted Password Cracking Bound (Hash Preimage).** -/
 public theorem airom_saltedMultiUserPwdPreimg_le {U K PW Out : Type}
@@ -359,10 +307,8 @@ public theorem airom_saltedMultiUserPwdPreimg_le {U K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) * pMax + ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  have hcol0 := col_nonneg (Fintype.card U) (Fintype.card K)
-  exact airom_search_any_slack (saltedMultiUserPwdPreimgExp D)
-    (fun _ hB => isQueryBounded_saltedMultiUserPwdPreimgExp D hB) A hA hP (by positivity)
+  exact airom_search_of_le_any_slack (saltedMultiUserPwdPreimgExp D)
+    (fun _ hB => isQueryBounded_saltedMultiUserPwdPreimgExp D hB) A hA hP slack
     fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedMultiUserPwdPreimg_le O D hpMax (A.online σ) (hA.online_bounded σ)
@@ -381,12 +327,11 @@ public theorem airom_saltedMultiUserPwdPreimg_le_two {U K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) * pMax + ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  have hcol0 := col_nonneg (Fintype.card U) (Fintype.card K)
   exact airom_search_two_any_slack (saltedMultiUserPwdPreimgExp D)
-    (fun _ hB => isQueryBounded_saltedMultiUserPwdPreimgExp D hB) A hA (by positivity) hregime
-    fun O B hB => by
-      simpa only [Game.coe_succProbability] using bfrom_saltedMultiUserPwdPreimg_le O D hpMax B hB
+    (fun _ hB => isQueryBounded_saltedMultiUserPwdPreimgExp D hB) A hA slack
+    hregime fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedMultiUserPwdPreimg_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Single-User Salted Password Recovery Bound (Exact Password).** -/
 public theorem airom_saltedPwdInv_le {K PW Out : Type}
@@ -400,9 +345,8 @@ public theorem airom_saltedPwdInv_le {K PW Out : Type}
           ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) * pMax) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  exact airom_search_any_slack (saltedPwdInvExp D)
-    (fun _ hB => isQueryBounded_saltedPwdInvExp D hB) A hA hP (by positivity) fun O σ => by
+  exact airom_search_of_le_any_slack (saltedPwdInvExp D)
+    (fun _ hB => isQueryBounded_saltedPwdInvExp D hB) A hA hP slack fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedPwdInv_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
@@ -418,10 +362,11 @@ public theorem airom_saltedPwdInv_le_two {K PW Out : Type}
       2 * ((P : ℝ) / (Fintype.card K : ℝ) + ((T + 1 : ℕ) : ℝ) * pMax) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
   exact airom_search_two_any_slack (saltedPwdInvExp D)
-    (fun _ hB => isQueryBounded_saltedPwdInvExp D hB) A hA (by positivity) hregime fun O B hB => by
-      simpa only [Game.coe_succProbability] using bfrom_saltedPwdInv_le O D hpMax B hB
+    (fun _ hB => isQueryBounded_saltedPwdInvExp D hB) A hA slack hregime
+    fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedPwdInv_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
 /-- **AI-ROM Single-User Salted Password Cracking Bound (Hash Preimage).** -/
 public theorem airom_saltedPwdInvPreimg_le {K PW Out : Type}
@@ -436,9 +381,8 @@ public theorem airom_saltedPwdInvPreimg_le {K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
-  exact airom_search_any_slack (saltedPwdInvPreimgExp D)
-    (fun _ hB => isQueryBounded_saltedPwdInvPreimgExp D hB) A hA hP (by positivity)
+  exact airom_search_of_le_any_slack (saltedPwdInvPreimgExp D)
+    (fun _ hB => isQueryBounded_saltedPwdInvPreimgExp D hB) A hA hP slack
     fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedPwdInvPreimg_le O D hpMax (A.online σ) (hA.online_bounded σ)
@@ -456,11 +400,11 @@ public theorem airom_saltedPwdInvPreimg_le_two {K PW Out : Type}
             ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
   classical
-  have hp0 := pMax_nonneg D hpMax
   exact airom_search_two_any_slack (saltedPwdInvPreimgExp D)
-    (fun _ hB => isQueryBounded_saltedPwdInvPreimgExp D hB) A hA (by positivity) hregime
-    fun O B hB => by
-      simpa only [Game.coe_succProbability] using bfrom_saltedPwdInvPreimg_le O D hpMax B hB
+    (fun _ hB => isQueryBounded_saltedPwdInvPreimgExp D hB) A hA slack hregime
+    fun O σ => by
+      simpa only [Game.coe_succProbability] using
+        bfrom_saltedPwdInvPreimg_le O D hpMax (A.online σ) (hA.online_bounded σ)
 
 /-! ### Asymptotic Multi-User `AI-ROM` Security -/
 
