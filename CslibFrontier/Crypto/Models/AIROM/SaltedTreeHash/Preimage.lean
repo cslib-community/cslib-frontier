@@ -9,7 +9,7 @@ module
 
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTreeHash.Defs
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.Salted
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -18,24 +18,17 @@ import Mathlib.Tactic.Ring
 /-!
 # Salted Tree-Hash Preimage Resistance in the `BF-ROM` and `AI-ROM`
 
-This module proves the `(P, T)`-`BF-ROM` salted compression random-target preimage bound
-`P / (|K| * |X|) + (T + 1) / |X|` for any salted random oracle `H : K x D -> X`, and reduces
-depth-`d` salted binary tree-hash random-target preimage resistance directly to it.
+This module reduces depth-`d` salted binary tree-hash random-target preimage resistance directly
+to `Salted.bfrom_saltedRoPreimage_le`, proving the `(P, T)`-`BF-ROM` bound
+`P / (|K| * |X|) + (T + 2 ^ d) / |X|`.
 
-We lift the resulting `BF-ROM` bound `P / (|K| * |X|) + (T + 2 ^ d) / |X|` through bit-fixing
-presampling to obtain concrete `(S, T)`-`AI-ROM` bounds and an asymptotic `Negligible` corollary
-assuming `Filter.Eventually` `2 ^ n <= |X n|` and `Negligible (S n / (|K n| * |X n|))` (with no
-redundant `2 ^ n <= |K n|` assumption).
-
-## Main definitions
-
-* `Cslib.Crypto.AIROM.SaltedTreeHash.saltedRoPreimageExp`: salted compression random-target
-  preimage experiment on `K x D -> X`.
+We lift the resulting `BF-ROM` bound through bit-fixing presampling to obtain concrete
+`(S, T)`-`AI-ROM` bounds and an asymptotic `Negligible` corollary assuming `Filter.Eventually`
+`2 ^ n <= |X n|` and `Negligible (S n / (|K n| * |X n|))` (with no redundant `2 ^ n <= |K n|`
+assumption).
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedTreeHash.bfrom_saltedRoPreimage_le`: concrete `(P, T)`-`BF-ROM`
-  salted compression preimage bound `P / (|K| * |X|) + (T + 1) / |X|`.
 * `Cslib.Crypto.AIROM.SaltedTreeHash.bfrom_saltedTreePreimg_le`: concrete `(P, T)`-`BF-ROM`
   tree-hash preimage bound `P / (|K| * |X|) + (T + 2 ^ d) / |X|`.
 * `Cslib.Crypto.AIROM.SaltedTreeHash.airom_saltedTreePreimg_le`,
@@ -49,126 +42,6 @@ namespace Cslib.Crypto.AIROM.SaltedTreeHash
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
-
-/-! ### Salted Compression Random-Target Preimage Bound in the `BF-ROM` -/
-
-/-- Salted random-oracle preimage experiment on `H : K x D -> X`: sample a uniform salt `a <- K`
-and target `y <- X`, run `B (a, y)`, query `H (a, x)`, and accept iff `H (a, x) = y`. -/
-@[expose] public noncomputable def saltedRoPreimageExp {K D X : Type}
-    [Fintype K] [Nonempty K] [Fintype X] [Nonempty X] [DecidableEq X]
-    (B : K × X → ProbOracleComp (fun _ : K × D => X) D) :
-    ProbOracleComp (fun _ : K × D => X) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ K)
-  let y ← ProbOracleComp.sample ($ᵗ X)
-  let x ← B (a, y)
-  let y' ← ProbOracleComp.query (a, x)
-  return decide (y' = y)
-
-section CompressionPreimage
-
-variable {K D X : Type}
-  [Fintype K] [DecidableEq K] [Fintype D] [DecidableEq D]
-  [Fintype X] [Nonempty X] [DecidableEq X]
-
-private noncomputable def saltedHitTarget (a : K) (y : X)
-    (p : ProbOracleComp (fun _ : K × D => X) D) :
-    ProbOracleComp (fun _ : K × D => X) Bool := do
-  let x ← p
-  let y' ← ProbOracleComp.query (a, x)
-  return decide (y' = y)
-
-private theorem cylinderAcc_query_hit_le {P : ℕ} (O : BitFixingOracle (K × D) X P) {a : K} {y : X}
-    {m : ℕ} {J : Finset (K × D)} (hJI : Disjoint J O.fixed) {z : K × D → X} {q : K × D}
-    (hyI : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y) (hyJ : ∀ u ∈ J, u.1 = a → z u ≠ y)
-    (f : X → ProbOracleComp (fun _ : K × D => X) Bool)
-    (hstep : ∀ J' z' r, Disjoint J' O.fixed → (∀ u ∈ J', u.1 = a → z' u ≠ y) → (q.1 = a → r ≠ y) →
-      cylinderAcc O.toPMF J' z' (f r) ≤ (m : ℝ) / (Fintype.card X : ℝ) ^ (J'.card + 1)) :
-    cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr q) >>= f) ≤
-      ((m + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) ^ (J.card + 1) := by
-  have hm := div_le_div_of_nonneg_right (by exact_mod_cast Nat.le_succ m : (m : ℝ) ≤ (m + 1 : ℕ))
-    (show (0 : ℝ) ≤ (Fintype.card X : ℝ) ^ (J.card + 1) by positivity)
-  by_cases hqI : q ∈ O.fixed
-  · rw [cylinderAcc_query_inr_fixed O.toPMF J z (fun _ h => (O.mem_support_toPMF_iff _).mp h) hqI]
-    exact (hstep J z (O.vals q) hJI hyJ (hyI q hqI)).trans hm
-  by_cases hqJ : q ∈ J
-  · rw [cylinderAcc_query_inr_mem O.toPMF z hqJ]
-    exact (hstep J z (z q) hJI hyJ (hyJ q hqJ)).trans hm
-  have hJI' : Disjoint (insert q J) O.fixed := Finset.disjoint_insert_left.mpr ⟨hqI, hJI⟩
-  rw [cylinderAcc_split_coord O.toPMF z hqJ f]
-  refine (Finset.sum_le_sum (g := fun r =>
-    (if r = y then 1 / (Fintype.card X : ℝ) ^ (J.card + 1) else 0) +
-      (m : ℝ) / (Fintype.card X : ℝ) ^ (J.card + 2)) fun r _ => ?_).trans_eq ?_
-  · by_cases hry : r = y
-    · rw [ite_eq_left hry, ← Finset.card_insert_of_notMem hqJ,
-        ← O.toPMF_cylinder_toReal hJI' (Function.update z q r)]
-      exact (cylinderAcc_le_cylinder _ _ _ _).trans (le_add_of_nonneg_right (by positivity))
-    · rw [ite_eq_right hry, zero_add]
-      refine (hstep _ _ r hJI' (fun u hu hua => (Finset.mem_insert.mp hu).elim
-        (fun h => h ▸ by simp [hry]) (fun h => by
-          simp [show u ≠ q from fun e => hqJ (e ▸ h), hyJ u h hua])) (fun _ => hry)).trans_eq
-        (by rw [Finset.card_insert_of_notMem hqJ])
-  · rw [Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.sum_const, Finset.card_univ,
-      nsmul_eq_mul, ite_eq_left (Finset.mem_univ y), pow_succ _ (J.card + 1), ← mul_div_assoc,
-      mul_comm (Fintype.card X : ℝ), mul_div_mul_right _ _ (Nat.cast_ne_zero.mpr
-        Fintype.card_ne_zero), ← add_div, Nat.cast_add, Nat.cast_one, add_comm]
-
-private theorem cylinderAcc_saltedHitTarget_le {P : ℕ} (O : BitFixingOracle (K × D) X P) {a : K}
-    {y : X} (hyI : ∀ u ∈ O.fixed, u.1 = a → O.vals u ≠ y)
-    {p : ProbOracleComp (fun _ : K × D => X) D} {k : ℕ} (hp : p.IsQueryBounded k) :
-    ∀ J, Disjoint J O.fixed → ∀ z, (∀ u ∈ J, u.1 = a → z u ≠ y) →
-      cylinderAcc O.toPMF J z (saltedHitTarget a y p) ≤
-        ((k + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) ^ (J.card + 1) := by
-  induction hp with
-  | pure x n =>
-    intro J hJI z hyJ
-    simp only [saltedHitTarget, pure_bind, ProbOracleComp.query]
-    exact cylinderAcc_query_hit_le (m := n) O hJI hyI hyJ _ fun _ _ _ _ _ hr =>
-      le_of_eq_of_le (by rw [decide_eq_false (hr rfl), cylinderAcc_pure_false]) (by positivity)
-  | liftBind q cont n _ ih =>
-    intro J hJI z hyJ
-    simp only [saltedHitTarget, bind_assoc]
-    cases q with
-    | inl m =>
-      rw [cylinderAcc_query_inl, Sum.elim_inl, add_zero]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => ih c J hJI z hyJ)
-        (by positivity)).trans_eq ?_
-      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, ← mul_assoc,
-        inv_mul_cancel₀ (by positivity), one_mul]
-    | inr q =>
-      exact cylinderAcc_query_hit_le (m := n + 1) O hJI hyI hyJ _ fun J' z' r hJ' hyJ' _ =>
-        ih r J' hJ' z' hyJ'
-
-/-- **BF-ROM Salted Compression Random-Target Preimage Bound.** Against any `P`-bit-fixing
-oracle `O` on `K x D -> X`, every `T`-query algorithm given a uniform salt `a <- K` and target
-`y <- X` finds `x` with `H (a, x) = y` with probability at most
-`P / (|K| * |X|) + (T + 1) / |X|`. -/
-public theorem bfrom_saltedRoPreimage_le [Nonempty K] {P T : ℕ} (O : BitFixingOracle (K × D) X P)
-    (B : K × X → ProbOracleComp (fun _ : K × D => X) D) (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.succProbability (bfromGame O saltedRoPreimageExp B) : ℝ) ≤ (P : ℝ) /
-      ((Fintype.card K : ℝ) * (Fintype.card X : ℝ)) + ((T + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-  let bad : Finset (K × X) := O.fixed.image fun u => (u.1, O.vals u)
-  rw [Game.coe_succProbability, bfromGame, ← cylinderAcc_empty O.toPMF O.vals, saltedRoPreimageExp]
-  simp_rw [cylinderAcc_sample_unif_eq, ← Finset.mul_sum]
-  rw [← mul_assoc, ← mul_inv]
-  change _ * ∑ a, ∑ y, cylinderAcc O.toPMF ∅ O.vals (saltedHitTarget a y (B (a, y))) ≤ _
-  rw [← Fintype.sum_prod_type (f := fun p : K × X =>
-    cylinderAcc O.toPMF ∅ O.vals (saltedHitTarget p.1 p.2 (B p)))]
-  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum (g := fun p => (if p ∈ bad then (1 : ℝ)
-    else 0) + ((T + 1 : ℕ) : ℝ) / Fintype.card X) fun p _ => ?_) (by positivity)).trans ?_
-  · by_cases hp : p ∈ bad
-    · rw [ite_eq_left hp, cylinderAcc_empty]
-      exact (Probability.PMF.toReal_apply_le_one _ _).trans (le_add_of_nonneg_right (by positivity))
-    · rw [ite_eq_right hp, zero_add]
-      exact (cylinderAcc_saltedHitTarget_le O (fun u hu hua hv =>
-        hp (Finset.mem_image.mpr ⟨u, hu, Prod.ext hua hv⟩)) (hB p) ∅
-        (Finset.disjoint_empty_left _) O.vals (by simp)).trans_eq (by simp)
-  · rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
-      Finset.sum_const, Finset.card_univ, Fintype.card_prod, nsmul_eq_mul, nsmul_eq_mul, mul_one,
-      mul_add, inv_mul_eq_div, Nat.cast_mul, ← mul_assoc, inv_mul_cancel₀ (by positivity), one_mul]
-    gcongr
-    exact_mod_cast Finset.card_image_le.trans O.card_le
-
-end CompressionPreimage
 
 /-! ### Reduction of Salted Tree-Hash Preimage Resistance to Compression Preimage -/
 
@@ -215,7 +88,8 @@ public theorem bfrom_saltedTreePreimg_le {P T d : ℕ}
   have hpre := bfrom_saltedRoPreimage_le O (treePreimgToRo d B) (isQueryBounded_treePreimgToRo hB)
   have hpow : 1 ≤ 2 ^ d := Nat.two_pow_pos d
   have hnum : T + (2 ^ d - 1) + 1 = T + 2 ^ d := by omega
-  rwa [hnum] at hpre
+  rw [hnum, add_div, div_div] at hpre
+  exact hpre
 
 /-- **AI-ROM Salted Tree-Hash Preimage Bound.** Every `(S, T)`-`AI-ROM` adversary breaks
 depth-`d` salted tree-hash random-target preimage resistance with probability at most

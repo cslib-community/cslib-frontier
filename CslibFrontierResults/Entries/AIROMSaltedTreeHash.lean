@@ -76,19 +76,17 @@ register_result "airom-salted-treehash-preimage" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedTreeHash.bfrom_saltedRoPreimage_le,
     Cslib.Crypto.AIROM.SaltedTreeHash.bfrom_saltedTreePreimg_le,
     Cslib.Crypto.AIROM.SaltedTreeHash.airom_saltedTreePreimg_le,
     Cslib.Crypto.AIROM.SaltedTreeHash.airom_saltedTreePreimg_le_two,
     Cslib.Crypto.AIROM.SaltedTreeHash.negligible_airom_saltedTreePreimg
   ]
   review := .recorded
-  scope := "Original formalization (original := true, sources := []) proving the concrete \
-    (P, T)-BF-ROM salted compression random-target preimage bound \
-    P / (|K| * |X|) + (T + 1) / |X| on H : K x D -> X, reducing depth-d salted tree-hash \
-    random-target preimage resistance directly to it to obtain P / (|K| * |X|) + (T + 2^d) / |X| \
-    valid for all P, T, d : Nat, concrete (S, T)-AI-ROM presampling lifts (general slack and \
-    regime (S + slack) * (T + 2^d) <= P), and an asymptotic Negligible corollary for polynomially \
+  scope := "Original formalization (original := true, sources := []) reducing depth-d salted \
+    tree-hash random-target preimage resistance privately to Salted.bfrom_saltedRoPreimage_le to \
+    obtain the concrete (P, T)-BF-ROM bound P / (|K| * |X|) + (T + 2^d) / |X| valid for all \
+    P, T, d : Nat, concrete (S, T)-AI-ROM presampling lifts (general slack and regime \
+    (S + slack) * (T + 2^d) <= P), and an asymptotic Negligible corollary for polynomially \
     bounded T and 2^d under Filter.Eventually 2^n <= |X n| and Negligible (S n / (|K n| * |X n|)) \
     with no redundant 2^n <= |K n| assumption."
 
