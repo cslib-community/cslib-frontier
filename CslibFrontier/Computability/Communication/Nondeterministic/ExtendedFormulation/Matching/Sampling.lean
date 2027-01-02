@@ -628,11 +628,6 @@ theorem pMEx_eq (R : MatchingRectangle P) (T : RothvossPartition P)
       (((mallExtEx T H).filter (· ∈ R.matchings)).card : ℝ) / ((mallExtEx T H).card : ℝ) := by
   rfl
 
-/-- Unfolding formula for `pU R T c`. -/
-theorem pU_eq (R : MatchingRectangle P) (T : RothvossPartition P) (c : Finset (Fin P.n)) :
-    pU R T c = (((uallExt T c).filter (· ∈ R.cuts)).card : ℝ) / ((uallExt T c).card : ℝ) := by
-  rfl
-
 /-- Unfolding formula for `pUEx R T c`. -/
 theorem pUEx_eq (R : MatchingRectangle P) (T : RothvossPartition P) (c : Finset (Fin P.n)) :
     pUEx R T c =
@@ -644,10 +639,6 @@ theorem pM_nonneg (R : MatchingRectangle P) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : 0 ≤ pM R T H := by
   unfold pM
   positivity
-
-/-- `pM R T H ≤ 1`. -/
-theorem pM_le_one (R : MatchingRectangle P) (T : RothvossPartition P)
-    (H : Finset (CompleteEdge (Fin P.n))) : pM R T H ≤ 1 := card_div_le_one _ _
 
 /-- `0 ≤ pMEx R T H`. -/
 theorem pMEx_nonneg (R : MatchingRectangle P) (T : RothvossPartition P)
@@ -664,10 +655,6 @@ theorem pU_nonneg (R : MatchingRectangle P) (T : RothvossPartition P)
     (c : Finset (Fin P.n)) : 0 ≤ pU R T c := by
   unfold pU
   positivity
-
-/-- `pU R T c ≤ 1`. -/
-theorem pU_le_one (R : MatchingRectangle P) (T : RothvossPartition P)
-    (c : Finset (Fin P.n)) : pU R T c ≤ 1 := card_div_le_one _ _
 
 /-- `0 ≤ pUEx R T c`. -/
 theorem pUEx_nonneg (R : MatchingRectangle P) (T : RothvossPartition P)
@@ -694,18 +681,6 @@ theorem pUEx_C_eq_pU_C (R : MatchingRectangle P) (T : RothvossPartition P) :
 theorem exists_mem_of_pM_pos {R : MatchingRectangle P} {T : RothvossPartition P}
     {H : Finset (CompleteEdge (Fin P.n))} (h : 0 < pM R T H) :
     ∃ M ∈ mallExt T H, M ∈ R.matchings :=
-  exists_mem_filter_of_card_div_pos h
-
-/-- Positivity of `pMEx R T H` yields a witness `M ∈ mallExtEx T H` with `M ∈ R.matchings`. -/
-theorem exists_mem_of_pMEx_pos {R : MatchingRectangle P} {T : RothvossPartition P}
-    {H : Finset (CompleteEdge (Fin P.n))} (h : 0 < pMEx R T H) :
-    ∃ M ∈ mallExtEx T H, M ∈ R.matchings :=
-  exists_mem_filter_of_card_div_pos h
-
-/-- Positivity of `pU R T c` yields a witness `U ∈ uallExt T c` with `U ∈ R.cuts`. -/
-theorem exists_mem_of_pU_pos {R : MatchingRectangle P} {T : RothvossPartition P}
-    {c : Finset (Fin P.n)} (h : 0 < pU R T c) :
-    ∃ U ∈ uallExt T c, U ∈ R.cuts :=
   exists_mem_filter_of_card_div_pos h
 
 /-- Positivity of `pUEx R T c` yields a witness `U ∈ uallExtEx T c` with `U ∈ R.cuts`. -/

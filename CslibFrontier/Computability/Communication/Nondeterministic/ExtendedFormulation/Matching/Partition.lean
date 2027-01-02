@@ -40,8 +40,7 @@ Enforcing `7 ≤ k` (which includes `k = 501`) ensures `6 - k < 0` and yields th
 
 ## Main results
 
-* `qSet_nonempty`, `qSet_eq_empty_of_even`: exact nonemptiness for odd `ℓ ≤ P.t` and emptiness for
-  even `ℓ`.
+* `qSet_nonempty`: exact nonemptiness of `QSet P ℓ` for odd `ℓ ≤ P.t`.
 * `card_inter_C_mem_three_or_k`: every `U ∈ UallRespect T` satisfies `|U ∩ T.C| ∈ {3, P.k}`.
 * `inter_cutEdges_subset_internalEdges_CD`, `inter_cutEdges_eq_of_bipartite`: cut edges of
   partition-respecting matchings and cuts lie inside `E(C ∪ D)` and match the induced `C × D`
@@ -156,12 +155,6 @@ theorem even_n (P : RothvossParams) : Even P.n := by
   simp only [n_eq, blockSize_eq] at hr ⊢
   rw [hr]
   ring
-
-/-- `4 ≤ P.n`. -/
-theorem four_le_n (P : RothvossParams) : 4 ≤ P.n := by
-  have := P.hk_ge
-  simp only [n_eq]
-  omega
 
 /-- `P.t` is odd. -/
 theorem odd_t (P : RothvossParams) : Odd P.t := by
@@ -374,24 +367,6 @@ theorem mem_qSet_iff {ℓ : ℕ} {p : Finset (Fin P.n) × Finset (CompleteEdge (
     p ∈ QSet P ℓ ↔ p.1 ∈ Uall P ∧ p.2 ∈ Mall P ∧ (p.2 ∩ cutEdges p.1).card = ℓ := by
   simp [QSet, Finset.mem_product, and_assoc]
 
-/-- `Mall P` is nonempty. -/
-theorem mall_nonempty : (Mall P).Nonempty := by
-  obtain ⟨M, hM⟩ := exists_isPerfectMatching_of_even_card (V := Fin P.n) (by simpa using P.even_n)
-  exact ⟨M, mem_mall_iff.2 hM⟩
-
-/-- `Uall P` is nonempty. -/
-theorem uall_nonempty : (Uall P).Nonempty :=
-  ⟨finInterval P.n 0 P.t (by simpa using P.t_le_n),
-    mem_uall_iff.2 (card_finInterval _ _ _ _)⟩
-
-/-- For even `ℓ`, `QSet P ℓ = ∅` by odd-cut parity. -/
-theorem qSet_eq_empty_of_even {ℓ : ℕ} (hℓ : Even ℓ) : QSet P ℓ = ∅ := by
-  rw [Finset.eq_empty_iff_forall_notMem]
-  intro p hp
-  obtain ⟨hU, hM, hcard⟩ := mem_qSet_iff.1 hp
-  exact (Nat.not_even_iff_odd.2
-    (hcard ▸ (mem_mall_iff.1 hM).odd_card_cut (odd_card_of_mem_uall hU))) hℓ
-
 open scoped Classical in
 /-- All `ℓ`-matchings in the complete bipartite graph `C × D`. -/
 noncomputable def bipartiteMatchings (C D : Finset (Fin P.n)) (ℓ : ℕ) :
@@ -524,18 +499,6 @@ theorem qSet_nonempty {ℓ : ℕ} (hℓ_odd : Odd ℓ) (hℓ_le : ℓ ≤ P.t) :
 theorem mu_nonneg (ℓ : ℕ) (R : MatchingRectangle P) : 0 ≤ mu P ℓ R := by
   unfold mu
   positivity
-
-/-- `mu P ℓ R ≤ 1`. -/
-theorem mu_le_one (ℓ : ℕ) (R : MatchingRectangle P) : mu P ℓ R ≤ 1 := by
-  unfold mu
-  by_cases h0 : (QSet P ℓ).card = 0
-  · simp [h0]
-  · rw [div_le_one (by positivity)]
-    exact_mod_cast Finset.card_filter_le _ _
-
-/-- `mu P ℓ R = 0` for even `ℓ`. -/
-theorem mu_eq_zero_of_even {ℓ : ℕ} (hℓ : Even ℓ) (R : MatchingRectangle P) : mu P ℓ R = 0 := by
-  simp [mu, qSet_eq_empty_of_even hℓ]
 
 /-- Characterization of `mu P ℓ R = 0`: no pair in `QSet P ℓ` belongs to `R`. -/
 theorem mu_eq_zero_iff (ℓ : ℕ) (R : MatchingRectangle P) :
@@ -866,14 +829,6 @@ theorem mem_uallRespect_iff {P : RothvossParams} {T : RothvossPartition P}
     U ∈ UallRespect T ↔
       U.card = P.t ∧ U ⊆ T.unionA ∪ T.C ∧ ∀ i, Disjoint U (T.A i) ∨ T.A i ⊆ U := by
   simp [UallRespect]
-
-/-- For `U ∈ UallRespect T`, every `A_i` has `|U ∩ A_i| ∈ {0, |A_i|}` (Rothvoss, Section 3.1). -/
-theorem card_inter_A_eq_zero_or_card {P : RothvossParams} {T : RothvossPartition P}
-    {U : Finset (Fin P.n)} (hU : U ∈ UallRespect T) (i : Fin P.m) :
-    (U ∩ T.A i).card = 0 ∨ (U ∩ T.A i).card = (T.A i).card := by
-  rcases (mem_uallRespect_iff.1 hU).2.2 i with hdisj | hsub
-  · exact .inl (by simp [Finset.disjoint_iff_inter_eq_empty.1 hdisj])
-  · exact .inr (by rw [Finset.inter_eq_right.2 hsub])
 
 private theorem uallRespect_card_decomp {P : RothvossParams} {T : RothvossPartition P}
     {U : Finset (Fin P.n)} (hU : U ∈ UallRespect T) :
