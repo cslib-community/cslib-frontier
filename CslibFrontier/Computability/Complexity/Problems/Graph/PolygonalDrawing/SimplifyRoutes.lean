@@ -77,18 +77,16 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
     let label : Fin (D.route e).segments ↪ D.SegmentIndex :=
       ⟨fun i => ⟨e, i⟩, fun _ _ h =>
         Fin.ext (congrArg (fun s : D.SegmentIndex => s.segment.val) h)⟩
-    refine hD.of_replaced_route_preserving_contacts (A := E) (e := e)
+    refine hD.of_replaced_route_preserving_contacts (A := E) (e := e) (K := K)
       (Function.Embedding.subtype _) rfl (fun f => hold f.val f.property)
       (fun _ _ => rfl) (fun _ _ h => h) (fun _ h => h) (he ▸ hsimple) (he ▸ hq)
-      (he ▸ hcontacts) (fun w hw => .inl ⟨w, hw, rfl⟩) ?_ ?_ label
+      (he ▸ hcontacts) (fun w hw => .inl ⟨w, hw, rfl⟩)
+      (fun f => hprotected f.val f.property) ?_ label
       (fun _ f => f.property.symm) (fun _ => .inl ⟨rfl, rfl⟩)
-    · intro f hf
-      rw [hold f hf]
-      exact hprotected f hf
-    · intro w hw hp
-      obtain ⟨j, t, ht, hEq⟩ := ((D.route e).mem_support_iff _).mp hp
-      obtain ⟨b, _, hb⟩ := hD.vertex_contacts e j t ht w hw hEq
-      exact ⟨b, hb⟩
+    intro w hw hp
+    obtain ⟨j, t, ht, hEq⟩ := ((D.route e).mem_support_iff _).mp hp
+    obtain ⟨b, _, hb⟩ := hD.vertex_contacts e j t ht w hw hEq
+    exact ⟨b, hb⟩
   refine ⟨E, rfl, hreg, he ▸ hsimple, hold, he ▸ hgerm, ?_⟩
   intro f g hfg
   by_cases hf : f = e

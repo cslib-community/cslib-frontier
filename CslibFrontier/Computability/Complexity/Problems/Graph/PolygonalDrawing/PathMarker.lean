@@ -97,12 +97,12 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
     exact .inr (Set.mem_iUnion.mpr
       ⟨⟨edges e, Finset.mem_map.mpr ⟨e, Finset.mem_univ _, rfl⟩⟩, hz⟩)
   have hsides (i : Fin (n + 1)) (b : Bool) (hmem : Dart.vertex ((path i).1, b) ∈ H.vertices) :
-      Dart.vertex ((path i).1, b) = u ∨ Dart.vertex ((path i).1, b) = v := by
+      ∃ a, Dart.vertex (G := J) (0, a) = Dart.vertex ((path i).1, b) := by
     have hport {k : Fin (n + 1 + 1)} (h : Dart.vertex ((path i).1, b) = site k) :
-        Dart.vertex ((path i).1, b) = u ∨ Dart.vertex ((path i).1, b) = v := by
+        ∃ a, Dart.vertex (G := J) (0, a) = Dart.vertex ((path i).1, b) := by
       rcases haway k (h ▸ hmem) with rfl | rfl
-      · exact Or.inl h
-      · exact Or.inr h
+      · exact ⟨false, (hzero false).trans h.symm⟩
+      · exact ⟨true, (hzero true).trans h.symm⟩
     rcases Dart.eq_or_eq_reverse_of_edge_eq (d := ((path i).1, b)) (e := path i) rfl
       with hd | hd
     · exact hport ((congrArg Dart.vertex hd).trans (hfrom i))
@@ -116,36 +116,30 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
     · exact hv
     · exact hdecl w hw
   · obtain ⟨label, hlabel, hends⟩ := D.exists_dartSequenceRoute_segment_embedding path hstep hedges
-    let retained : {f : Fin J.edges.length // f ≠ 0} ↪ Fin G.edges.length :=
-      ⟨fun f => edges (f.val.pred f.property), fun i j h => by
-        apply Subtype.ext
-        simpa only [Fin.succ_pred] using congrArg Fin.succ (edges.injective h)⟩
-    have hret (f : Fin J.edges.length) (hf : f ≠ 0) :
-        A.route f = D.route (retained ⟨f, hf⟩) ∧
-          ∀ b, Dart.vertex (G := G) (retained ⟨f, hf⟩, b) = Dart.vertex (G := J) (f, b) ∧
-            Dart.vertex (G := J) (f, b) ∈ H.vertices := by
-      rcases Fin.eq_zero_or_eq_succ f with rfl | ⟨f, rfl⟩
-      · exact (hf rfl).elim
-      · exact ⟨rfl, fun b => ⟨hEnds f b, RotationSystem.vertex_mem hdecl (f, b)⟩⟩
+    let succ := finSuccAboveEquiv (0 : Fin J.edges.length)
+    let retained := succ.symm.toEmbedding.trans edges
+    have hret (f : {f : Fin J.edges.length // f ≠ 0}) :
+        A.route f.val = D.route (retained f) ∧
+          ∀ b, Dart.vertex (G := G) (retained f, b) = Dart.vertex (G := J) (f.val, b) ∧
+            Dart.vertex (G := J) (f.val, b) ∈ H.vertices := by
+      obtain ⟨i, rfl⟩ := succ.surjective f
+      rw [show retained (succ i) = edges i from congrArg edges (succ.symm_apply_apply i)]
+      exact ⟨rfl, fun b => ⟨hEnds i b, RotationSystem.vertex_mem hdecl (i, b)⟩⟩
     refine hD.of_replaced_route_preserving_contacts (A := A) (e := 0) retained rfl
-      (fun f => (hret f.val f.property).1) (fun f b => ((hret f.val f.property).2 b).1)
-      (fun f b _ => ((hret f.val f.property).2 b).2) hV hsimple hq hcontacts
-      (fun w hw => .inl ⟨w, hV w hw, rfl⟩) ?_ ?_ label ?_ hends
-    · intro f hf
-      rw [(hret f hf).1]
-      exact hobs (f.pred hf)
+      (fun f => (hret f).1) (fun f b => ((hret f).2 b).1)
+      (fun f b _ => ((hret f).2 b).2) hV hsimple hq hcontacts
+      (fun w hw => .inl ⟨w, hV w hw, rfl⟩) (fun f => hobs (succ.symm f)) ?_ label ?_ hends
     · intro w hw hp
       rw [hsupport] at hp
       obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hp
       obtain ⟨j, t, ht, he⟩ := ((D.route (path i).1).mem_support_iff _).mp hi
       obtain ⟨b, _, heq⟩ := hD.vertex_contacts _ j t ht w (hV w hw) he
-      rcases hsides i b (heq.symm ▸ hw) with he | he
-      · exact ⟨false, (hzero false).trans (he.symm.trans heq)⟩
-      · exact ⟨true, (hzero true).trans (he.symm.trans heq)⟩
+      obtain ⟨a, ha⟩ := hsides i b (heq.symm ▸ hw)
+      exact ⟨a, ha.trans heq⟩
     · intro k f
       obtain ⟨i, hi⟩ := hlabel k
       rw [hi]
-      exact hkeep i (f.val.pred f.property)
+      exact hkeep i (succ.symm f)
   · intro b
     obtain ⟨c, hc, he⟩ := hgerm b
     cases b
@@ -166,19 +160,17 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
     push Not at hall
     obtain ⟨t, c, he⟩ := hall
     have hw := he.trans (hEnds e c)
-    have hboundary := hsides i t (hw.symm ▸ RotationSystem.vertex_mem hdecl (e, c))
+    obtain ⟨a, ha⟩ := hsides i t (hw.symm ▸ RotationSystem.vertex_mem hdecl (e, c))
     rcases hc with hind | ⟨b, d, hbd, hm⟩
-    · rcases hboundary with hau | hav
-      · exact (hind false c (hau.symm.trans (hw.trans (hsucc e c).symm))).elim
-      · exact (hind true c (hav.symm.trans (hw.trans (hsucc e c).symm))).elim
-    · right
-      refine ⟨t, c, he, ?_⟩
-      have hside := hbd.trans (hsucc e d)
-      rcases hboundary with hau | hav <;> cases b
-      · exact hau.symm ▸ hm
-      · exact (hno e ⟨c, hw.symm.trans hau⟩ d hside.symm).elim
-      · exact (hno e ⟨d, hside.symm⟩ c (hw.symm.trans hav)).elim
-      · exact hav.symm ▸ hm
+    · exact (hind a c (ha.trans (hw.trans (hsucc e c).symm))).elim
+    · refine .inr ⟨t, c, he, ?_⟩
+      have hport := (ha.trans hw).symm
+      have hside := (hbd.trans (hsucc e d)).symm
+      cases a <;> cases b
+      · exact ha ▸ hm
+      · exact (hno e ⟨c, hport⟩ d hside).elim
+      · exact (hno e ⟨d, hside⟩ c hport).elim
+      · exact ha ▸ hm
   intro e f hef hpair
   rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨i, rfl⟩ <;>
     rcases Fin.eq_zero_or_eq_succ f with rfl | ⟨j, rfl⟩
