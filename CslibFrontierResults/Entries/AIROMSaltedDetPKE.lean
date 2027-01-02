@@ -48,9 +48,7 @@ register_result "airom-salted-det-pke-bfrom" where
   theorems := [
     Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_zero_le,
     Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv1_real_rand_zero_le,
-    Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_le,
     Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_le_of_pke_le,
-    Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv_le,
     Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv_le_of_pke_le
   ]
   corollaries := [
@@ -61,7 +59,7 @@ register_result "airom-salted-det-pke-bfrom" where
   scope := "Concrete (P, T)-BF-ROM bounds for salted EwH using multi-point bit-fixing \
     reprogramming and ProbOracleComp.abs_run_agree_sub_le / sum_predHitProb_le. Proves \
     unconditional T = 0 real-vs-rand bounds q * P * mu / |Salt| (and P * mu / |Salt| for q = 1), \
-    general real-vs-rand reduction steps q * P * mu / |Salt| + q * T * mu + Adv(ewhHitAdv), and \
+    conditional real-vs-rand bounds q * P * mu / |Salt| + q * T * mu + epsPke, and \
     multi-message distinct-tuple PRIV-CDA / PRIV1-CDA bounds 2 * (q * P * mu / |Salt| + q * T * \
     mu) + 3 * epsPke. Scope note (tracking issue #25914): conditional *_of_pke_le theorems assume \
     epsPke directly on basePkeMultiIndCpaGame instantiated with the proof-built reductions \

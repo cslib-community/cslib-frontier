@@ -24,8 +24,9 @@ Proves concrete `(P, T)`-`BF-ROM` security bounds for the salted Bellare-Boldyre
 Encrypt-with-Hash construction (`CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Defs`):
 
 1. **Unconditional `T = 0` bound**: `q * P * mu / |Salt|` (`P * mu / |Salt|` for `q = 1`).
-2. **General `(P, T)` real-vs-rand reduction step**:
-   `q * P * mu / |Salt| + q * T * mu + Adv(basePkeMultiIndCpaGame E (ewhHitAdv ...) false, true)`.
+2. **Conditional `(P, T)` real-vs-rand bound**:
+   `q * P * mu / |Salt| + q * T * mu + epsPke` (under
+   `Adv(basePkeMultiIndCpaGame E (ewhHitAdv ...) false, true) ≤ epsPke`).
 3. **Multi-message distinct-tuple `PRIV-CDA` and single-message `PRIV1-CDA` bounds**:
    `2 * (q * P * mu / |Salt| + q * T * mu) + 3 * epsPke`.
 
@@ -44,10 +45,10 @@ efficiency certificate. Standalone computational `IND-CPA` -> `PRIV-CDA` securit
 
 * `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_zero_le`,
   `bfrom_saltedEwH_priv1_real_rand_zero_le`: unconditional `T = 0` `BF-ROM` bounds.
-* `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_le`,
-  `bfrom_saltedEwH_real_rand_le_of_pke_le`: general `(P, T)`-`BF-ROM` real-vs-rand bounds.
-* `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv_le`,
-  `bfrom_saltedEwH_priv_le_of_pke_le`: multi-message distinct-tuple `(P, T)`-`BF-ROM` `PRIV-CDA`.
+* `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_real_rand_le_of_pke_le`: conditional
+  `(P, T)`-`BF-ROM` real-vs-rand bound.
+* `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv_le_of_pke_le`: conditional multi-message
+  distinct-tuple `(P, T)`-`BF-ROM` `PRIV-CDA` bound.
 * `Cslib.Crypto.AIROM.SaltedDetPKE.bfrom_saltedEwH_priv1_real_rand_le_of_pke_le`,
   `bfrom_saltedEwH_priv1_le_of_pke_le`: single-message `PRIV1-CDA` corollaries.
 -/
@@ -434,7 +435,7 @@ public theorem bfrom_saltedEwH_priv1_real_rand_zero_le
 /-- **Concrete `(P, T)`-`BF-ROM` Real-vs-Rand Reduction Step.** Bounds the distinguishing
 advantage between real `q`-message salted `EwH` and idealized randomized encryption by
 `q * P * mu / |Salt| + q * T * mu` plus the `IND-CPA` advantage of `ewhHitAdv`. -/
-public theorem bfrom_saltedEwH_real_rand_le
+private theorem bfrom_saltedEwH_real_rand_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M)) {mu : ℝ}
     (huniq : IsDistinctTupleSampler msgSamp) (hmax : HasMaxMarginalProb msgSamp mu)
@@ -498,7 +499,7 @@ private theorem bfrom_rand_eq_fwdAdv_side
 
 /-- **Concrete `(P, T)`-`BF-ROM` Multi-Message `PRIV-CDA` Reduction Step.** Combines two
 real-vs-rand hops with one forwarding hop through `basePkeMultiIndCpaGame`. -/
-public theorem bfrom_saltedEwH_priv_le
+private theorem bfrom_saltedEwH_priv_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp₀ msgSamp₁ : ProbComp (Fin q → M)) {mu : ℝ}
     (huniq₀ : IsDistinctTupleSampler msgSamp₀) (huniq₁ : IsDistinctTupleSampler msgSamp₁)
