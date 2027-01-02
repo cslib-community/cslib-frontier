@@ -186,11 +186,16 @@ gh run list -R cslib-community/cslib-frontier -w lean_action_ci.yml --branch bum
   issue or, if none exists yet, in a repair PR. Direct pushes need a claim in the tracking
   issue. If a missing import blocks many modules, repair it first. Search for other callers of
   the changed API and rebuild them to expose errors and warnings hidden by failed imports.
-  Split independent fixes into small PRs and recheck the combined branch.
+  For Lean-only edits on the failed commit, run `scripts/check.sh --focused --base <failed-sha>`
+  in the repair worktree. This checks affected callers without including the pin change against
+  `main`. [Exit 3](contributing.md#choose-a-local-check) means the planner could not select a
+  focused check. Split independent fixes into small PRs and recheck the combined branch.
   Follow the [branch rules](../../policy/build-and-files.md#the-bumpnext-branch). Only the job
   moves pins. Maintainers and agents working under their accounts can push repairs. Other
   contributors send Lean-only PRs into `bump/next` for a maintainer to read and merge.
-  After a repair push, check the new SHA and dispatch any missing run as above.
+  If the failed run saved a [retry artifact](../../scripts/cache/README.md#the-bumpnext-bucket),
+  the next dispatch can reuse it for two days when the failed commit is its first parent and
+  the pins match. After a repair push, check the new SHA and dispatch any missing run as above.
 - A changed Mathlib simp rule can break proofs that never name the lemma. Look for related
   failures in the latest [Mathlib tip canary](https://github.com/cslib-community/cslib-frontier/actions/workflows/mathlib-canary.yml)
   run summary, even when the workflow is green. It can report a failed build or a timeout.
