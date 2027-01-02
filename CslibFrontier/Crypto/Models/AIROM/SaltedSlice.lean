@@ -30,8 +30,7 @@ import Mathlib.Tactic.Positivity
 This module provides generic infrastructure shared across salted `AI-ROM` / `BF-ROM` security proofs
 over `(Salt x K x X -> R)` random oracles:
 
-* `prob_bind_le` (monotonicity under a common first stage without `[Finite _]`), `cylinderAcc` and
-  `uniformOracle` helpers (`cylinderAcc_sample_le`,
+* `cylinderAcc` and `uniformOracle` helpers (`cylinderAcc_sample_le`,
   `abs_cylinderAcc_sample_sub_le`, `abs_cylinderAcc_sample_sub_tsum_le`, `cylinderAcc_or_le`,
   `uniformOracle_cylinder_toReal`, `sum_uniformOracle_sumElim`,
   `blindMacLoop`, `cylinderAcc_verify_le`, `cylinderAcc_blindMacLoop_le`).
@@ -47,6 +46,7 @@ over `(Salt x K x X -> R)` random oracles:
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
   `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`,
   `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
+* `ProbComp` monotonicity under a common first stage (`prob_bind_le` without `[Finite _]`).
 -/
 
 namespace Cslib.Crypto.AIROM
