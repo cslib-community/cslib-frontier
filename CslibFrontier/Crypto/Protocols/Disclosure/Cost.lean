@@ -49,10 +49,11 @@ variable {X R V : Type u} {Y T W : Type u'} {H : Type v} {J : Type w}
 
 /-- Worst total cost over client plans. The last argument of the continuation is
 the set of coins consistent with the chosen transcript, before choosing a source. -/
+-- game-spelling: exempt[ennreal-in-signature] (cost sums may diverge on infinite reply types)
 @[expose] noncomputable def cost (P : Disclosure X R V H) (k : H → V → Set R → ℝ≥0∞) : ℝ≥0∞ :=
   ⨆ x, ∑' v, k (P.release x v) v {r | P.view x r = v}
 
-private theorem sum_choices [Nonempty Y] (f : V → Y → ℝ≥0∞) (s : Finset V) :
+private theorem sum_choices (f : V → Y → ℝ≥0∞) (s : Finset V) :
     (∑ v ∈ s, ⨆ y, f v y) = ⨆ g : V → Y, ∑ v ∈ s, f v (g v) := by
   have he (v : V) : (⨆ y, f v y) = ⨆ g : V → Y, f v (g v) :=
     le_antisymm (iSup_le fun y => le_iSup (fun g : V → Y => f v (g v)) (fun _ => y))
@@ -67,12 +68,8 @@ private theorem sum_choices [Nonempty Y] (f : V → Y → ℝ≥0∞) (s : Finse
 
 private theorem tsum_choices (f : V → Y → ℝ≥0∞) :
     (⨆ g : V → Y, ∑' v, f v (g v)) = ∑' v, ⨆ y, f v y := by
-  refine le_antisymm (iSup_le fun g => tsum_le_tsum fun i => le_iSup (f i) (g i)) ?_
-  cases isEmpty_or_nonempty Y with
-  | inl h => simp
-  | inr h =>
-    simp only [tsum_eq_iSup_sum, sum_choices f]
-    rw [iSup_comm]
+  simp only [tsum_eq_iSup_sum, sum_choices f]
+  rw [iSup_comm]
 
 /-- Along a fixed reply path, the event producing the transcript is a rectangle. -/
 theorem seq_fiber (x : X) (g : V → Y) (v : V) (w : W) :
@@ -84,6 +81,7 @@ theorem seq_fiber (x : X) (g : V → Y) (v : V) (w : W) :
 
 /-- An adaptive continuation may choose a new input independently on every branch.
 The continuation sees a rectangle of coin events, even for correlated sources. -/
+-- game-spelling: exempt[ennreal-in-signature] (composition of unbounded transcript costs)
 theorem cost_seq (k : H × J → V × W → Set (R × T) → ℝ≥0∞) :
     (P.seq Q).cost k = P.cost fun h v A =>
       Q.cost fun j w B => k (h, j) (v, w) (A ×ˢ B) := by
@@ -101,6 +99,7 @@ class TraceComplete (P : Disclosure X R V H) : Prop where
   mass_eq (s : P.Strategy) (x y : X) (v : V) :
     P.release x v = P.release y v → P.ideal s x v = P.ideal s y v
   /-- A single online strategy meets the bounds at every sufficient finite scale. -/
+  -- game-spelling: exempt[ennreal-in-signature] (suffix costs may be infinite before allocation)
   cover (a : H → V → ℝ≥0∞) : ∃ s : P.Strategy, ∀ b : ℝ≥0∞, b ≠ ⊤ →
     P.cost (fun h v _ => a h v) ≤ b → ∀ x v, a (P.release x v) v ≤ b * P.ideal s x v
 
@@ -148,17 +147,20 @@ variable {μ : PMF R} {ε : ℝ≥0}
 
 private theorem tabulate (d : X → PMF V) (he : ∀ x y v,
     P.release x v = P.release y v → d x v = d y v) :
-    ∃ a : H → V → ℝ≥0∞, ∀ x v, a (P.release x v) v = d x v := by
-  refine ⟨fun h v => ⨆ x, ⨆ _ : P.release x v = h, d x v, fun x v => ?_⟩
-  exact le_antisymm (iSup_le fun y => iSup_le fun e => (he y x v e).le)
-    (le_iSup₂ (f := fun y (_ : P.release y v = P.release x v) => d y v) x rfl)
+    ∃ a : H → V → ℝ≥0, ∀ x v, (a (P.release x v) v : ℝ≥0∞) = d x v := by
+  let b h v := ⨆ x, ⨆ _ : P.release x v = h, d x v
+  refine ⟨fun h v => (b h v).toNNReal, fun x v => ?_⟩
+  have e : b (P.release x v) v = d x v :=
+    le_antisymm (iSup_le fun y => iSup_le fun h => (he y x v h).le)
+      (le_iSup₂ (f := fun y (_ : P.release y v = P.release x v) => d y v) x rfl)
+  simp only [e, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
 
 /-- Exact resource condition at any error tolerance. A nonnegative table indexed
 by *released history and transcript* must fit in one unit of mass along every
 adaptive plan and leave at most ε of the real mass uncovered. Neither constraint
 quantifies over simulator strategies. Rewrite both with `cost_seq`. -/
 theorem private_iff_cost [TraceComplete P] :
-    P.Private μ ε ↔ ∃ a : H → V → ℝ≥0∞,
+    P.Private μ ε ↔ ∃ a : H → V → ℝ≥0,
       P.cost (fun h v _ => a h v) ≤ 1 ∧
       P.cost (fun h v A => μ.toOuterMeasure A - a h v) ≤ ε := by
   constructor
@@ -169,7 +171,7 @@ theorem private_iff_cost [TraceComplete P] :
     · simp only [← map_apply_eq_toOuterMeasure, ha]
       exact closeTo_iff_tsum_tsub_le.mp (hs x)
   · rintro ⟨a, ha, he⟩
-    obtain ⟨s, hs⟩ := TraceComplete.cover (P := P) a
+    obtain ⟨s, hs⟩ := TraceComplete.cover (P := P) (fun h v => a h v)
     refine ⟨s, fun x => closeTo_iff_tsum_tsub_le.mpr ?_⟩
     refine le_trans (tsum_le_tsum fun v => ?_) (iSup_le_iff.mp he x)
     rw [map_apply_eq_toOuterMeasure]

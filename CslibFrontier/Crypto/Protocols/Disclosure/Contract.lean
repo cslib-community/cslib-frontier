@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Cost
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Filter
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance.Zero
@@ -23,6 +24,8 @@ sensitive to correlation with a caller, even when both laws work individually.
 
 ## Main results
 
+* `private_seq_zero_iff` extracts the conditional source laws for an arbitrary continuation.
+* `serves_iff` reduces a family of laws to pairs for trace-complete components.
 * `compatible_iff_common` characterizes pairs by a common perfect simulator.
 * `Refines.seq` proves that pair inclusion is preserved under composition.
 * `Refines.private_after` and `refines_iff_switch` show that a single binary
@@ -117,6 +120,88 @@ private theorem slice (π : PMF (T × R)) (A : Set T) :
   refine ⟨(π.filter S ⟨r, hs, hr⟩).map Prod.snd, fun B => ?_⟩
   rw [PMF.toOuterMeasure_map_apply, mul_comm, toOuterMeasure_filter_mul_eq_inter]
   rfl
+
+/-- Conditional laws of the remaining coins that a simulator may face after
+seeing public history j and reply w. Ignore histories of probability zero. -/
+@[expose] def residual (Q : Disclosure Y T W J) (π : PMF (T × R)) (j : J) (w : W) :
+    Set (PMF R) :=
+  {p | ∃ y, Q.release y w = j ∧ ∃ c : ℝ≥0∞, c ≠ 0 ∧ ∀ B : Set R,
+    π.toOuterMeasure ({t | Q.view y t = w} ×ˢ B) = c * p.toOuterMeasure B}
+
+/-- One perfect strategy for a whole family of source laws. The strategy is
+chosen before both the source and the client plan. -/
+@[expose] def Serves (P : Disclosure X R V H) (laws : Set (PMF R)) : Prop :=
+  ∃ s : P.Strategy, ∀ p ∈ laws, ∀ x, p.map (P.view x) = P.ideal s x
+
+/-- A common simulator for every pair already supplies a common simulator for
+the entire family. Empty families are allowed because trace completeness
+provides a default strategy. -/
+theorem serves_iff [TraceComplete P] {laws : Set (PMF R)} :
+    P.Serves laws ↔ ∀ p ∈ laws, ∀ q ∈ laws, P.Compatible p q := by
+  constructor
+  · rintro ⟨s, hs⟩ p hp q hq
+    exact compatible_iff_common.mpr ⟨s, fun x => ⟨hs p hp x, hs q hq x⟩⟩
+  · intro h
+    rcases laws.eq_empty_or_nonempty with rfl | ⟨p, hp⟩
+    · obtain ⟨s, _⟩ := TraceComplete.cover (P := P) (fun _ _ => 0)
+      exact ⟨s, fun q hq => (Set.notMem_empty q hq).elim⟩
+    obtain ⟨s, hs⟩ := compatible_iff_common.mp (h p hp p hp)
+    refine ⟨s, fun q hq x => ?_⟩
+    exact (PMF.ext fun v => compatible_iff.mp (h q hq p hp) x x v rfl).trans (hs x).1
+
+private theorem scale_eq {π : PMF (T × R)} {p : PMF R} {A : Set T} {c : ℝ≥0∞}
+    (h : ∀ B : Set R, π.toOuterMeasure (A ×ˢ B) = c * p.toOuterMeasure B) :
+    c = (π.map Prod.fst).toOuterMeasure A := by
+  have he : A ×ˢ (Set.univ : Set R) = Prod.fst ⁻¹' A := by
+    ext
+    simp
+  have hu := (p.toOuterMeasure_apply_eq_one_iff Set.univ).mpr (Set.subset_univ _)
+  simpa only [he, ← PMF.toOuterMeasure_map_apply, hu, mul_one]
+    using (h Set.univ).symm
+
+private theorem private_seq_of_serves {π : PMF (T × R)}
+    (hp : Q.Private (π.map Prod.fst) 0)
+    (ht : ∀ j w, P.Serves (Q.residual π j w)) : (Q.seq P).Private π 0 := by
+  obtain ⟨s, hs⟩ := hp
+  choose t h using ht
+  simp only [ENNReal.coe_zero, closeTo_zero_iff] at hs
+  refine ⟨(s, t), fun ⟨y, g⟩ => ?_⟩
+  rw [ENNReal.coe_zero, closeTo_zero_iff]
+  ext ⟨w, v⟩
+  rw [map_apply_eq_toOuterMeasure, seq_fiber]
+  obtain ⟨c, _, p, he⟩ := slice π {r | Q.view y r = w}
+  have e : c = Q.ideal s y w := by
+    rw [scale_eq he, ← map_apply_eq_toOuterMeasure, hs]
+  simp only [seq, bind_map_prodMk_apply, he, ← e]
+  by_cases hc : c = 0
+  · simp [hc]
+  · have et := h (Q.release y w) w p ⟨y, rfl, c, hc, he⟩ (g w)
+    rw [← map_apply_eq_toOuterMeasure, et]
+
+/-- At perfect privacy an arbitrary prefix exports exactly a family of remaining
+source laws for each public history and reply. Every member of a family must use
+the same continuation simulator. Neither component needs trace completeness. -/
+theorem private_seq_zero_iff [Nonempty X] {π : PMF (T × R)} :
+    (Q.seq P).Private π 0 ↔ Q.Private (π.map Prod.fst) 0 ∧
+      ∀ j w, P.Serves (Q.residual π j w) := by
+  refine ⟨?_, fun h => private_seq_of_serves h.1 h.2⟩
+  rintro ⟨s, hs⟩
+  simp only [ENNReal.coe_zero, closeTo_zero_iff] at hs
+  have fst (y : Y) : (π.map Prod.fst).map (Q.view y) = Q.ideal s.1 y := by
+    have e := congrArg (PMF.map Prod.fst) (hs (y, fun _ => Classical.arbitrary X))
+    simpa only [seq, map_fst_bind_pair, PMF.map_comp, Function.comp_def] using e
+  refine ⟨⟨s.1, fun y => by rw [fst, ENNReal.coe_zero, closeTo_zero_iff]⟩, ?_⟩
+  rintro j w
+  refine ⟨s.2 j w, ?_⟩
+  rintro p ⟨y, rfl, c, hc, he⟩ x
+  have e : c = Q.ideal s.1 y w := by
+    rw [scale_eq he, ← map_apply_eq_toOuterMeasure, fst]
+  ext v
+  apply (ENNReal.mul_right_inj hc (e ▸ PMF.apply_ne_top _ _)).mp
+  have h := congrArg (fun q : PMF (W × V) => q (w, v)) (hs (y, fun _ => x))
+  rw [map_apply_eq_toOuterMeasure, ← he]
+  simp only [map_apply_eq_toOuterMeasure, seq_fiber] at h
+  simpa only [seq, bind_map_prodMk_apply, e] using h
 
 variable {Z U : Type u} {K : Type*} {D : Disclosure Z R U K}
 
@@ -228,21 +313,20 @@ theorem switch_private_iff [TraceComplete P] :
     · exact h x y v hv
     · exact (h x y v hv).trans (h y y v rfl).symm
 
-/-- Replacing P by D after any trace-complete prefix preserves perfect privacy,
+/-- Replacing P by D after any prefix preserves perfect privacy,
 even when the prefix and the replacement share randomness. -/
 theorem Refines.private_after [Nonempty X] [TraceComplete P] [TraceComplete D]
-    [TraceComplete Q] (h : D.Refines P) {π : PMF (T × R)}
-    (hp : (Q.seq P).Private π 0) : (Q.seq D).Private π 0 :=
-  private_iff_compatible.mpr (h.after Q (private_iff_compatible.mp hp))
+    (h : D.Refines P) {π : PMF (T × R)}
+    (hp : (Q.seq P).Private π 0) : (Q.seq D).Private π 0 := by
+  obtain ⟨hpref, tail⟩ := private_seq_zero_iff.mp hp
+  exact private_seq_of_serves hpref fun j w => serves_iff.mpr fun p hp q hq =>
+    h (serves_iff.mp (tail j w) p hp q hq)
 
 /-- A single context suffices to characterize this preorder.
 The context is fixed independently of both components. Vary only the joint source law. -/
 theorem refines_iff_switch [Nonempty X] [TraceComplete P] [TraceComplete D] :
     D.Refines P ↔ ∀ π : PMF (Bool × R), (switch.seq P).Private π 0 →
       (switch.seq D).Private π 0 := by
-  have : TraceComplete switch := by
-    unfold switch
-    infer_instance
   exact ⟨fun h _ => h.private_after, fun h μ ν hp =>
     switch_private_iff.mp (h (tagged μ ν) (switch_private_iff.mpr hp))⟩
 

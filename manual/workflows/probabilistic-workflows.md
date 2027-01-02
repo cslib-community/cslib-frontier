@@ -245,10 +245,10 @@ law. In particular it might rule out the simulator you need.
 
 | Goal | Use |
 |---|---|
-| A perfect simulator exists | `private_zero_iff` compares two paths. For finite samples `private_iff_count` decides the question. |
+| A perfect simulator exists | `private_zero_iff` compares two paths. For finite evaluators on nonempty samples `private_iff_count` decides the question. |
 | A simulator exists within total variation ε | `private_iff_cost` gives two inequalities on a common table. `private_of_counts` certifies proposed integer allocations. |
-| A component can replace another under shared randomness | `refines_iff_switch` characterizes preservation of perfect privacy after every trace-complete prefix. |
-| Remove a component that admits a probe | `Probe.seq_iff` gives a smaller equivalent problem at the same ε. |
+| A component can replace another under shared randomness | If the original admits a plan, `refines_iff_switch` characterizes preservation of perfect privacy after every prefix. |
+| Remove a suffix with a probe and a perfect reference simulator | `Probe.seq_iff` gives a smaller equivalent problem at the same ε. |
 
 At error zero fix a transcript v. Take two plans with identical releases **along v**.
 The two events on the coins producing v must have the same probability. These
@@ -278,6 +278,11 @@ alphabets give linear feasibility constraints after expanding maxima and positiv
 parts. The development verifies the characterization and checks proposed counts.
 Finding optimal positive-error allocations remains a separate problem.
 
+Error tolerances and table entries are finite. Costs and multiplicative factors
+may be infinite. For example, sending the private input n from the natural numbers
+with no release forces unit demand on every n. No finite multiple of one simulator's
+law can cover all those point masses. The evaluator file checks this example.
+
 ### Run a finite example
 
 The [executable client](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
@@ -302,18 +307,32 @@ so Lean can infer the evaluators. A sampler `Ω → R` wires a uniform, finite,
 nonempty seed into the protocol. Rewrite by `private_iff_count` and use
 `decide +kernel` on small goals. Numerical `#eval` results are separate from proofs.
 
-At zero error `private_seq_offer_iff` lets you check each public branch separately,
-even when the client can select one based on the prefix. At positive error this
-fails. In `offer_gap` a uniform displayed index matches any fixed choice with
-probability 1/n. An adaptive choice always matches and can reveal a private bit.
+At zero error `private_seq_offer_iff` lets you check each branch of a nonempty
+public menu separately, even when the client can select one based on the prefix.
+This works for restricted simulators too. At positive error this fails.
+In `offer_gap` a uniform displayed index matches any fixed choice with probability
+1/n. An adaptive choice always matches and can reveal a private bit.
 Each fixed branch admits error 1/n while the offered choice needs at least 1/2.
+The checked four-index example gives a strict gap at error 1/4.
 
 ### Replace a component in context
 
-[Contract](../../CslibFrontier/Crypto/Protocols/Disclosure/Contract.lean)
-records **pairs** of coin laws. Two laws are compatible if one perfect simulator
-can serve both. A replacement refines a component if it accepts all the original
-pairs. This preserves perfect privacy alone. Check functional correctness separately.
+Start with [`private_seq_zero_iff`](../../CslibFrontier/Crypto/Protocols/Disclosure/Contract.lean).
+Suppose the suffix Q has at least one input plan. For any two components P and Q,
+even with restricted simulators, perfect privacy of `P.seq Q` is equivalent to
+both of the following conditions.
+
+1. P alone is private under its marginal law.
+2. After each public history h and reply v, **one** simulator for Q serves all
+   conditional laws of the remaining coins that could occur there. This is
+   `Q.Serves (P.residual π h v)`. Ignore conditioning events of probability zero.
+   Even at unreachable histories a continuation strategy must exist.
+
+For a trace-complete suffix, `serves_iff` reduces this family to **pairs** of
+coin laws, including equal pairs. Two laws are compatible if one perfect simulator
+can serve both. For trace-complete components a replacement refines a component
+if it accepts all the original pairs. The guarantee concerns perfect privacy.
+Check functional correctness separately.
 
 Why pairs? Two plans can produce the same public history and reply while inducing
 different conditional laws on the remaining coins. Both laws now face the same
@@ -327,9 +346,10 @@ remaining source μ or ν according to b. On a given reply the two values of x p
 the simulator in the same position with opposite underlying source choices.
 `switch_private_iff` makes this equivalent to compatibility of μ and ν.
 Thus testing preservation after this one prefix for **all joint laws** characterizes
-replacement after every trace-complete prefix, assuming the old component has a
-plan. The switch is fixed. The law still varies. The theorem concerns perfect
-privacy in this algebra, without a claim about arbitrary interactive machines.
+replacement after every prefix, assuming the two components are trace-complete
+and the old one has a plan. The switch is fixed. The law still varies. The theorem
+concerns perfect privacy in this algebra, without a claim about arbitrary
+interactive machines.
 
 ### Eliminate a suffix from the proof
 
@@ -419,9 +439,10 @@ For the pair relation compare
 [Bordenabe et al., §5.2 and Theorem 10](https://arxiv.org/pdf/1604.04983#page=10)
 on collateral leakage in hidden Markov models. They compare gains across priors.
 The binary context here tests preservation of perfect simulation. For always-private
-finite components, recording a full-support random plan together with its reply
-gives a channel from coins to observations. Compatibility is then equality of
-the output laws, so inclusion reduces to the kernel order of
+finite components, sample a full-support plan independently of the coins.
+Recording the plan together with its reply gives a channel from coins to
+observations. Compatibility is then equality of the output laws, so inclusion
+reduces to the kernel order of
 [Rosenthal, Theorem 1 and Lemma 2](https://arxiv.org/pdf/2510.08709v3#page=7).
 The XOR leak itself appears with reversed replies in
 [Kawamoto et al., Example 3.15](https://staff.aist.go.jp/yusuke.kawamoto/papers/LMCS2017.pdf#page=12).
@@ -437,10 +458,11 @@ is conditional maximal leakage given the release by
 [Issa et al., Theorem 6](https://arxiv.org/pdf/1807.07878#page=16).
 For a finite sequence with nonempty inputs and common finite reply alphabet,
 compare [Liu, Attias and Roy, Definition 3.1 and Theorem 3.2](https://papers.neurips.cc/paper_files/paper/2024/file/19a94fdf9e1c5b387830e4c4fef6972a-Paper-Conference.pdf#page=5).
-Use reachable releases as contexts and let experts select consistent private inputs
-online. Conditional reply probabilities multiply to the real path mass, with
+Use reachable releases as contexts. If release alphabets differ, take their product
+and read the current coordinate. Experts select consistent private inputs online.
+Conditional reply probabilities multiply to the real path mass, with
 arbitrary predictions after zero-probability prefixes. Maximizing over the experts
-gives `demand`. Summing over replies and maximizing over context trees gives the
+gives the largest demand at that path. Summing over replies and maximizing over context trees gives the
 worst contextual Shtarkov sum. These comparisons are mathematical interpretations.
 The Lean proofs are independent and include no translations to these other models.
 

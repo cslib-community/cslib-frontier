@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.Disclosure.Contract
 public import CslibFrontier.Crypto.Protocols.Disclosure.Evaluate
 import CslibFrontier.Probability.StatisticalDistance.BindBad
+import Mathlib.Tactic.NormNum
 
 /-!
 # Changing the source and offering a public choice
@@ -80,6 +81,7 @@ Every branch has the same input, coin, reply and release types. -/
 variable {F : I → Disclosure X R V H}
 
 /-- A client may pick the most expensive branch before choosing its local plan. -/
+-- game-spelling: exempt[ennreal-in-signature] (supremum of unbounded transcript costs)
 theorem cost_offer (c : I × H → V → Set R → ℝ≥0∞) :
     (offer F).cost c = ⨆ i, (F i).cost (fun h v A => c (i, h) v A) := by
   simp only [cost, iSup_prod, offer]
@@ -100,7 +102,7 @@ instance [∀ i, TraceComplete (F i)] : TraceComplete (offer F) where
   run k := Finset.univ.sup fun i =>
     Evaluator.run (P := F i) fun h v a => k (i, h) v a
   correct k c n hk := by
-    rw [Evaluator.cast_sup, cost_offer, ENNReal.iSup_mul]
+    rw [Internal.cast_sup, cost_offer, ENNReal.iSup_mul]
     exact iSup_congr fun i => Evaluator.correct (P := F i) _ _ _ (fun h v a => hk (i, h) v a)
 
 private theorem checks_offer (k : Set R → Set R → Prop) :
@@ -118,12 +120,35 @@ theorem compatible_offer (μ ν : PMF R) :
     (offer F).Compatible μ ν ↔ ∀ i, (F i).Compatible μ ν :=
   checks_offer _
 
-/-- A branch can be selected after the prefix. At zero error, checking each
-fixed index suffices even with correlated coins and an adaptive branch plan. -/
-theorem private_seq_offer_iff [TraceComplete Q] [∀ i, TraceComplete (F i)] (π : PMF (T × R)) :
+/-- Each public branch receives its own strategy, uniform over the sources. -/
+theorem serves_offer (S : Set (PMF R)) :
+    (offer F).Serves S ↔ ∀ i, (F i).Serves S := by
+  constructor
+  · rintro ⟨s, hs⟩ i
+    exact ⟨s i, fun p hp x => hs p hp (i, x)⟩
+  · intro h
+    choose s hs using h
+    exact ⟨s, fun p hp x => hs x.1 p hp x.2⟩
+
+/-- After an arbitrary prefix, perfect privacy of each fixed branch suffices
+even for adaptive public choices with correlated coins. A nonempty menu
+guarantees a prefix strategy even when no branch has any plans. -/
+theorem private_seq_offer_iff [Nonempty I] (π : PMF (T × R)) :
     (Q.seq (offer F)).Private π 0 ↔ ∀ i, (Q.seq (F i)).Private π 0 := by
-  simp only [private_iff_compatible, Compatible, checks_seq, checks_offer]
-  exact ⟨fun h i x y v e => h x y v e i, fun h x y v e i => h i x y v e⟩
+  constructor
+  · rintro ⟨s, hs⟩ i
+    exact ⟨(s.1, fun j w => s.2 j w i), fun x => hs (x.1, fun w => (i, x.2 w))⟩
+  · intro h
+    let i := Classical.arbitrary I
+    cases isEmpty_or_nonempty X with
+    | inl he =>
+      choose s _ using h
+      refine ⟨((s i).1, fun j w a => (s a).2 j w), fun x => ?_⟩
+      obtain ⟨r, _⟩ := π.support_nonempty
+      exact isEmptyElim (x.2 (Q.view x.1 r.1)).2
+    | inr _ =>
+      simp only [private_seq_zero_iff, serves_offer] at h ⊢
+      exact ⟨(h i).1, fun j w a => (h a).2 j w⟩
 
 /-- Public choices cannot be distributed through sequential composition at
 positive error. Each fixed index is good to 1/n. A client sees the index and
@@ -160,5 +185,19 @@ theorem offer_gap {A : Type} [Fintype A] [Nonempty A] [DecidableEq A] :
       simpa only [π, PMF.map_comp, Function.comp_def, seq, showIndex, branch, x,
         offer, round, ↓reduceIte, hc, u] using d
     exact ENNReal.coe_le_coe.mp (by simpa using hd {false})
+
+-- Four indices give a strict separation at a common nonzero tolerance.
+private example :
+    let showIndex := round (fun _ : Unit => ()) (fun _ (r : Fin 4) => r)
+    let branch (i : Fin 4) := round (fun _ : Bool => ()) (fun b r => if r = i then b else false)
+    let π := (PMF.uniformOfFintype (Fin 4)).map (fun r => (r, r))
+    let ε := (4 : ℝ≥0)⁻¹
+    (∀ i, (showIndex.seq (branch i)).Private π ε) ∧
+      ¬ (showIndex.seq (offer branch)).Private π ε := by
+  obtain ⟨h, d⟩ := offer_gap (A := Fin 4)
+  refine ⟨by simpa using h, fun hbad => ?_⟩
+  have he : (1 : ℝ≥0) ≤ 4⁻¹ + 4⁻¹ := d _ hbad
+  rw [← NNReal.coe_le_coe] at he
+  norm_num at he
 
 end Cslib.Crypto.Disclosure

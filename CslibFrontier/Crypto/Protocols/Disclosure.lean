@@ -301,10 +301,7 @@ theorem seq_iff (q : Q.Probe ρ) (hq : Q.Private ρ 0) {π : PMF (R × T)} :
     obtain ⟨b, _⟩ := q.draw.support_nonempty
     let d := (P.seq Q).ideal s (x, fun _ => q.ask b)
     have hd : d.map Prod.fst = P.ideal s.1 x := by
-      simp only [d, Disclosure.seq, PMF.map_bind, PMF.map_comp, Function.comp_def]
-      conv_rhs => rw [← PMF.bind_pure (P.ideal s.1 x)]
-      congr 1 with v : 1
-      exact PMF.map_const _ _
+      simp only [d, Disclosure.seq, PMF.map_fst_bind_pair]
     rw [← hd]
     apply q.strip
     intro a

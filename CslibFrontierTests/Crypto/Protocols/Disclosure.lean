@@ -61,7 +61,6 @@ example : (showBit.seq chooseBit).Private ((PMF.uniformOfFintype _).map parity) 
   rw [private_iff_count]
   decide +kernel
 
-
 -- Allowing the public branch to depend on the reply buys no power at error zero.
 example : ∀ i : Bool, (showBit.seq
     (mask.supply (fun r : Bool × Bool => if i then r.1 else r.2))).Private
