@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.BlumComplexity.NativeFirstHalt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.VisitedSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.TapeLemmas
 import CslibFrontier.Computability.Machines.Turing.TM2.PartrecToTM2
 
 /-!

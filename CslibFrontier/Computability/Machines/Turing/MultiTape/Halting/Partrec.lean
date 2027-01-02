@@ -460,13 +460,17 @@ theorem primrec_init : Primrec init := by
 /-- Iterating the universal step from the initial configuration and empty output is primitive
 recursive in the description, input, and step count. -/
 theorem primrec_stepOut_iterate :
-    Primrec fun p : Desc × List ℕ × ℕ => (stepOut p.1 p.2.1)^[p.2.2] (init p.1, []) :=
-  Primrec.nat_iterate (Primrec.snd.comp Primrec.snd)
-    (Primrec.pair (primrec_init.comp Primrec.fst) (Primrec.const []))
-    (primrec_stepOut.comp (Primrec.pair
-      (Primrec.pair (Primrec.fst.comp Primrec.fst)
-        (Primrec.fst.comp (Primrec.snd.comp Primrec.fst)))
-      Primrec.snd)).to₂
+    Primrec fun ((d, x, steps) : Desc × List ℕ × ℕ) =>
+      (stepOut d x)^[steps] (init d, []) := by
+  have hiter : Primrec fun p : Desc × List ℕ × ℕ =>
+      (stepOut p.1 p.2.1)^[p.2.2] (init p.1, []) :=
+    Primrec.nat_iterate (Primrec.snd.comp Primrec.snd)
+      (Primrec.pair (primrec_init.comp Primrec.fst) (Primrec.const []))
+      (primrec_stepOut.comp (Primrec.pair
+        (Primrec.pair (Primrec.fst.comp Primrec.fst)
+          (Primrec.fst.comp (Primrec.snd.comp Primrec.fst)))
+        Primrec.snd)).to₂
+  exact hiter.of_eq fun ⟨_, _, _⟩ => rfl
 
 /-- The universal simulator `Universal.simulate` is primitive recursive. -/
 theorem primrec_simulate :
