@@ -92,8 +92,8 @@ section RogueKey
 variable {F G₀ G₁ Gₜ Salt M : Type}
   [CommSemiring F]
   [AddCommMonoid G₀] [Module F G₀]
-  [AddCommGroup G₁] [Module F G₁]
-  [AddCommGroup Gₜ] [Module F Gₜ]
+  [AddCommMonoid G₁] [Module F G₁]
+  [AddCommMonoid Gₜ] [Module F Gₜ]
 
 /-- Raw aggregate verification omitting `pk` from the hash input (`H (a, e.msg)` instead of
 `H (a, e)`), while still enforcing `items.Nodup` and `sig.salt = a`. -/
@@ -130,6 +130,14 @@ with max aggregate size `maxAgg` and `items.Nodup` still enforced. -/
     (A : AIROMAdversary (Salt × M) G₀ S (SaltedAggKoaChallenge G₁ Salt)
       (List (SaltedAggEntry G₁ M) × SaltedAggSig Salt G₀)) : Game :=
   airomGame (rawAggKoaExp pair g₁ maxAgg) A
+
+section RogueKeyBreak
+
+variable {F G₀ G₁ Gₜ Salt M : Type}
+  [CommSemiring F]
+  [AddCommMonoid G₀] [Module F G₀]
+  [AddCommGroup G₁] [Module F G₁]
+  [AddCommGroup Gₜ] [Module F Gₜ]
 
 /-- **Algebraic Rogue-Key Verification Witness.** Whenever `pk1 != -pk1`, the zero signature
 `(a, 0)` passes `rawAggVerify` on `[(pk1, m0), (-pk1, m0)]` for every oracle `H` and salt `a`. -/
@@ -178,6 +186,8 @@ public theorem succProbability_rogueKeyAdversary_eq_one [Fintype F] [DecidableEq
   rw [hgame]
   simp [Game.succProbability]
 
+end RogueKeyBreak
+
 /-! ### Duplicate-Entry Break Without `items.Nodup` -/
 
 /-- `(pk, m)`-domain-separated aggregate verification omitting the `items.Nodup` check. -/
@@ -218,7 +228,7 @@ end RogueKey
 
 /-! ### Closed Concrete Rogue-Key Witness -/
 
-/-- Closed concrete rogue-key break on `ZMod 17` with `Salt = BitString 12`, `S = 0`, `T = 0`,
+/- Closed concrete rogue-key break on `ZMod 17` with `Salt = BitString 12`, `S = 0`, `T = 0`,
 `maxAgg = 2`: omitting `pk` from `H` breaks `rawAggKoaGame` with exact probability `1`. -/
 private example :
     haveI : Fact (Nat.Prime 17) := ⟨by norm_num⟩

@@ -442,28 +442,29 @@ end Experiments
 
 /-! ### Trapdoor-Free Bellare-Rogaway Aggregate Co-CDH Target Games -/
 
-section TargetGame
-
-variable {F G₀ G₁ Salt M State : Type}
-  [Field F]
-  [AddCommGroup G₀] [Module F G₀]
-  [AddCommMonoid G₁] [Module F G₁]
-
 /-- Trapdoor-free Bellare-Rogaway stateful RO handler for salted BGLS aggregate signatures:
 answers off-salt queries `a' != a` from `H0`, answers non-challenge public keys `e.pk != pk1` on
 salt `a` with `r e * g0`, and delegates challenge-key queries `(a, (pk1, m))` to
 `SaltedFDH.saltedFdhPlantOracle` planting the co-CDH target `y : G0` at the `targetIdx`-th fresh
 challenge-key query. Uses only `(g0, pk1)` (never `sk`). -/
-@[expose] public def saltedAggPlantOracle [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
+@[expose] public def saltedAggPlantOracle {F G₀ G₁ Salt M : Type} [SMul F G₀]
+    [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
     (g₀ : G₀) (pk₁ : G₁) (a : Salt) (H0 : Salt × SaltedAggEntry G₁ M → G₀)
     (r : SaltedAggEntry G₁ M → F) (y : G₀) (targetIdx : ℕ) :
     (Salt × SaltedAggEntry G₁ M) → StateT (SaltedFdhSimState M) ProbComp G₀ :=
   fun (a', e) sim =>
     if a' ≠ a then pure (H0 (a', e), sim)
     else if e.pk = pk₁ then
-      saltedFdhPlantOracle (PK := Unit) (fun _ x => x) () () (fun _ => 0)
+      saltedFdhPlantOracle (PK := Unit) (fun _ x => x) () () (fun _ => y)
         (fun m => r ⟨pk₁, m⟩ • g₀) y targetIdx ((), e.msg) sim
     else pure (r e • g₀, sim)
+
+section TargetGame
+
+variable {F G₀ G₁ Salt M State : Type}
+  [Semiring F]
+  [AddCommGroup G₀] [Module F G₀]
+  [AddCommMonoid G₁] [Module F G₁]
 
 /-- Trapdoor-free BGLS aggregate peeling: given an aggregate signature element `elem` and selected
 target `(pk1, target)`, subtracts `r e * psi e.pk` for every other entry `e` in `items.erase
@@ -588,7 +589,7 @@ private theorem uniform_eq_smul_prob [Fintype G₀] [DecidableEq G₀] (sk : Fˣ
       (Fintype.card G₀ : ENNReal)⁻¹ := by
   let e : G₀ ≃ G₀ :=
     { toFun := fun y => (sk : F) • y
-      invFun := fun z => (sk : F)⁻¹ • z
+      invFun := fun z => ((sk⁻¹ : Fˣ) : F) • z
       left_inv := fun y => by simp [← mul_smul]
       right_inv := fun z => by simp [← mul_smul] }
   change ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w0 = e y))) true = _
