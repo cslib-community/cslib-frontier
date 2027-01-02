@@ -1541,32 +1541,6 @@ theorem airom_search_of_le_any_slack {S T T_exp P : ℕ}
       mul_nonneg (Real.exp_pos _).le hε
     linarith
 
-/-- Factor-2 presampling lift valid for arbitrary real `slack` when `1 ≤ T_exp`. -/
-theorem airom_search_two_any_slack {S T T_exp P : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (hexp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
-    (hTexp : 1 ≤ T_exp) (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
-    (slack : ℝ) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) {ε : ℝ}
-    (hbf : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
-      Pr[bfromGame O exp (A.online σ)] ≤ ε) :
-    (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * ε + (2 : ℝ) ^ (-slack) := by
-  have hε : 0 ≤ ε :=
-    ENNReal.toReal_nonneg.trans
-      (hbf ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩ (fun _ => false))
-  by_cases hslack : 0 < slack
-  · have hT_pos : (0 : ℝ) < T_exp := by exact_mod_cast hTexp
-    have hP_pos : (0 : ℝ) < P := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-    have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-    have hexp_le : Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-      simpa only [mul_assoc] using exp_log_two_mul_div_le_two hP_pos hregime
-    exact (airom_to_bfrom_search_of_le exp hexp A hA hP hslack hbf).trans
-      (add_le_add (mul_le_mul_of_nonneg_right hexp_le hε) le_rfl)
-  · have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
-      Real.one_le_rpow (by norm_num) (by linarith)
-    have hg : (Game.succProbability (airomGame exp A) : ℝ) ≤ 1 :=
-      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
-    linarith
-
 /-- **CDGS Bit-Fixing Presampling Theorem (search, `bfromMaxSucc` form).**
 Lifts any single-stage `BF-ROM` search bound to `(S, T)`-`AI-ROM` adversaries with deterministic
 offline preprocessing ([CorettiDodisGuoSteinberger2018], Section 2.2.3, Theorem 6, printed
@@ -1639,6 +1613,26 @@ theorem airom_to_bfrom_search_two_of_le {S T T_exp P : ℕ}
       simpa only [mul_assoc] using exp_log_two_mul_div_le_two hP_pos hregime
     exact (airom_to_bfrom_search_of_le exp hexp A hA hP hslack hbf).trans
       (add_le_add (mul_le_mul_of_nonneg_right hexp_le hε) le_rfl)
+
+/-- Factor-2 presampling lift valid for arbitrary real `slack`. -/
+theorem airom_search_two_any_slack {S T T_exp P : ℕ}
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (hexp : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp B).IsQueryBounded T_exp)
+    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T)
+    (slack : ℝ) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) {ε : ℝ}
+    (hbf : ∀ (O : BitFixingOracle D R P) (σ : BitString S),
+      Pr[bfromGame O exp (A.online σ)] ≤ ε) :
+    (Game.succProbability (airomGame exp A) : ℝ) ≤ 2 * ε + (2 : ℝ) ^ (-slack) := by
+  by_cases hslack : 0 < slack
+  · exact airom_to_bfrom_search_two_of_le exp hexp A hA hslack hregime hbf
+  · have hε : 0 ≤ ε :=
+      ENNReal.toReal_nonneg.trans
+        (hbf ⟨∅, Nat.zero_le P, fun _ => Classical.choice ‹Nonempty R›⟩ (fun _ => false))
+    have hpow : (1 : ℝ) ≤ (2 : ℝ) ^ (-slack) :=
+      Real.one_le_rpow (by norm_num) (by linarith)
+    have hg : (Game.succProbability (airomGame exp A) : ℝ) ≤ 1 :=
+      NNReal.coe_le_one.mpr (Game.succProbability_le_one _)
+    linarith
 
 /-- **CDGS Search Presampling Specialization (`(S + slack) * T_exp ≤ P`).**
 When the presampling budget `P` dominates `(S + slack) * T_exp`, the multiplicative loss is at most

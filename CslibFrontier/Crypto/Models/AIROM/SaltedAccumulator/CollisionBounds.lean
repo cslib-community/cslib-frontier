@@ -466,7 +466,7 @@ theorem airom_saltedAccUniversal_le_two {S maxDepth T P : ℕ}
             (((T + 2 * maxDepth + 3 : ℕ) : ℝ) ^ 2) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack (saltedAccUniversalExp maxDepth)
-    (fun _ hB => isQueryBounded_saltedAccUniversalExp hB) (by omega) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccUniversalExp hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccUniversal_le O (A.online σ) (hA.online_bounded σ)
@@ -499,7 +499,7 @@ theorem airom_saltedAccSetMem_le_two {Sadv maxDepth T P : ℕ} (S : Finset Elem)
             (((T + 4 * S.card + maxDepth + 4 : ℕ) : ℝ) ^ 2) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack (saltedAccSetMemExp S maxDepth)
-    (fun _ hB => isQueryBounded_saltedAccSetMemExp S hB) (by omega) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccSetMemExp S hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccSetMem_le O S (A.online σ) (hA.online_bounded σ)
@@ -532,7 +532,7 @@ theorem airom_saltedAccSetNonMem_le_two {Sadv maxDepth T P : ℕ} (S : Finset El
             (((T + 4 * S.card + maxDepth + 4 : ℕ) : ℝ) ^ 2) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack (saltedAccSetNonMemExp S maxDepth)
-    (fun _ hB => isQueryBounded_saltedAccSetNonMemExp S hB) (by omega) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccSetNonMemExp S hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccSetNonMem_le O S (A.online σ) (hA.online_bounded σ)

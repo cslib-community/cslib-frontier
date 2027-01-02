@@ -467,7 +467,7 @@ theorem airom_saltedAccTargetPreimage_le_two [DecidableEq Elem] {S T P : ℕ}
             ((T + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack saltedAccTargetPreimageExp
-    (fun _ hB => isQueryBounded_saltedAccTargetPreimageExp hB) (Nat.succ_pos T) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccTargetPreimageExp hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccTargetPreimage_le O (A.online σ) (hA.online_bounded σ)
@@ -499,7 +499,7 @@ theorem airom_saltedAccTargetMem_le_two [LinearOrder Elem] {S maxDepth T P : ℕ
             ((T + maxDepth + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack (saltedAccTargetMemExp maxDepth)
-    (fun _ hB => isQueryBounded_saltedAccTargetMemExp hB) (Nat.succ_pos _) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccTargetMemExp hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccTargetMem_le O (A.online σ) (hA.online_bounded σ)
@@ -532,7 +532,7 @@ theorem airom_saltedAccTargetNonMem_le_two [LinearOrder Elem] {S maxDepth T P : 
             ((T + maxDepth + 1 : ℕ) : ℝ) / (Fintype.card Out : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
   airom_search_two_any_slack (saltedAccTargetNonMemExp maxDepth)
-    (fun _ hB => isQueryBounded_saltedAccTargetNonMemExp hB) (Nat.succ_pos _) A hA slack
+    (fun _ hB => isQueryBounded_saltedAccTargetNonMemExp hB) A hA slack
     hregime fun O σ => by
       simpa only [Game.coe_succProbability] using
         bfrom_saltedAccTargetNonMem_le O (A.online σ) (hA.online_bounded σ)
