@@ -120,14 +120,14 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
     let retained := succ.symm.toEmbedding.trans edges
     have hret (f : {f : Fin J.edges.length // f ≠ 0}) :
         A.route f.val = D.route (retained f) ∧
-          ∀ b, Dart.vertex (G := G) (retained f, b) = Dart.vertex (G := J) (f.val, b) ∧
-            Dart.vertex (G := J) (f.val, b) ∈ H.vertices := by
+          ∀ b, Dart.vertex (G := J) (f.val, b) ∈ H.vertices := by
       obtain ⟨i, rfl⟩ := succ.surjective f
       rw [show retained (succ i) = edges i from congrArg edges (succ.symm_apply_apply i)]
-      exact ⟨rfl, fun b => ⟨hEnds i b, RotationSystem.vertex_mem hdecl (i, b)⟩⟩
+      exact ⟨rfl, fun b => RotationSystem.vertex_mem hdecl (i, b)⟩
+    have hne : q.start ≠ q.finish := fun h =>
+      Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
     refine hD.of_replaced_route_preserving_contacts (A := A) (e := 0) retained rfl
-      (fun f => (hret f).1) (fun f b => ((hret f).2 b).1)
-      (fun f b _ => ((hret f).2 b).2) hV hsimple hq hcontacts
+      (fun f => (hret f).1) (fun f b _ => (hret f).2 b) hV hsimple hne hcontacts
       (fun w hw => .inl ⟨w, hV w hw, rfl⟩) (fun f => hobs (succ.symm f)) ?_ label ?_ hends
     · intro w hw hp
       rw [hsupport] at hp

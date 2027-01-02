@@ -74,14 +74,13 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
   have hprotected (f : Fin G.edges.length) (hf : f ≠ e) : (D.route f).support ⊆ K :=
     fun z hz => Or.inr (mem_iUnion.mpr ⟨⟨f, Finset.mem_erase.mpr ⟨hf, Finset.mem_univ _⟩⟩, hz⟩)
   have hreg : E.HasRegularContacts := by
-    let label : Fin (D.route e).segments ↪ D.SegmentIndex :=
-      ⟨fun i => ⟨e, i⟩, fun _ _ h =>
-        Fin.ext (congrArg (fun s : D.SegmentIndex => s.segment.val) h)⟩
+    have hne : q.start ≠ q.finish := fun h =>
+      Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
     refine hD.of_replaced_route_preserving_contacts (A := E) (e := e) (K := K)
       (Function.Embedding.subtype _) rfl (fun f => hold f.val f.property)
-      (fun _ _ => rfl) (fun _ _ h => h) (fun _ h => h) (he ▸ hsimple) (he ▸ hq)
+      (fun _ _ h => h) (fun _ h => h) (he ▸ hsimple) (he ▸ hne)
       (he ▸ hcontacts) (fun w hw => .inl ⟨w, hw, rfl⟩)
-      (fun f => hprotected f.val f.property) ?_ label
+      (fun f => hprotected f.val f.property) ?_ (fun i => ⟨e, i⟩)
       (fun _ f => f.property.symm) (fun _ => .inl ⟨rfl, rfl⟩)
     intro w hw hp
     obtain ⟨j, t, ht, hEq⟩ := ((D.route e).mem_support_iff _).mp hp
