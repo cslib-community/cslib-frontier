@@ -617,19 +617,19 @@ example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
       (MultivariateQuadraticMap (ZMod 257) (Fin (1 + 1)) (Fin 1))
       (Option (Fin (1 + 1) → ZMod 257)) ((Fin 4 → ZMod 257) × ℕ) (Fin 1 → ZMod 257) ℕ) :
     (com257Fin256Scheme.bindingExperiment
-      (detCommitmentBindingReductionFin com257 (idealUOVSystem (ZMod 257) 1 1 derive)
-        (by decide : 0 < 256)
-        (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
-          detPolicy257 256 A))).succProbability = 0 ∧
+      (fun k => clampBindingCollisionFin (by decide : 0 < 256) <$>
+        detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
+          (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+            detPolicy257 256 A) k)).succProbability = 0 ∧
     (com257Scheme.bindingExperiment
       (detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
         (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
           detPolicy257 256 A))).succProbability = 0 := by
   have hfin : ProbComp.eval (com257Fin256Scheme.bindingExperiment
-      (detCommitmentBindingReductionFin com257 (idealUOVSystem (ZMod 257) 1 1 derive)
-        (by decide : 0 < 256)
-        (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
-          detPolicy257 256 A))) = PMF.pure false := by
+      (fun k => clampBindingCollisionFin (by decide : 0 < 256) <$>
+        detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
+          (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+            detPolicy257 256 A) k)) = PMF.pure false := by
     simp only [Crypto.Commitment.Scheme.bindingExperiment, com257Fin256Scheme, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.pure_bind]
     refine (congrArg (PMF.bind _) (funext fun col => congrArg PMF.pure ?_)).trans
@@ -802,10 +802,10 @@ example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
                 idealUOV257SpendClient)))) +
       ((2 + (1 + 2 + 2)).choose 2 : ℝ≥0) * (Fintype.card (Fin 1 → ZMod 257) : ℝ≥0)⁻¹ +
       (com257Fin256Scheme.bindingExperiment
-        (detCommitmentBindingReductionFin com257 (idealUOVSystem (ZMod 257) 1 1 derive)
-          (by decide : 0 < 256)
-          (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
-            detPolicy257 256 idealUOV257SpendClient))).succProbability := by
+        (fun k => clampBindingCollisionFin (by decide : 0 < 256) <$>
+          detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
+            (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+              detPolicy257 256 idealUOV257SpendClient) k)).succProbability := by
   simpa only [Nat.cast_one, Nat.cast_ofNat] using
     romDraftExtractedConservation_detScheme_succProbability_le_of_finBound com257
       (idealUOVSystem (ZMod 257) 1 1 derive) detPolicy257 256 (by decide : 0 < 256)
@@ -854,10 +854,10 @@ example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
                 idealUOV257AgreeOnlyClient)))) +
       ((0 + (0 + 0 + 0)).choose 2 : ℝ≥0) * (Fintype.card (Fin 1 → ZMod 257) : ℝ≥0)⁻¹ +
       (com257Fin256Scheme.bindingExperiment
-        (detCommitmentBindingReductionFin com257 (idealUOVSystem (ZMod 257) 1 1 derive)
-          (by decide : 0 < 256)
-          (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
-            detPolicy257 256 idealUOV257AgreeOnlyClient))).succProbability ∧
+        (fun k => clampBindingCollisionFin (by decide : 0 < 256) <$>
+          detCommitmentBindingReduction com257 (idealUOVSystem (ZMod 257) 1 1 derive)
+            (romDraftBridgeAdversary com257 (detScheme (idealUOVSystem (ZMod 257) 1 1 derive))
+              detPolicy257 256 idealUOV257AgreeOnlyClient) k)).succProbability ∧
     Game.succProbability
         (romDraftExtractedConservationExperiment testCom (detScheme bijectiveSys) draftPolicy16 16
           bijectiveDraftForger) ≤
@@ -1026,11 +1026,12 @@ example (derive : IdealKeyMaterial (ZMod 257) 1 1 → (Fin 1 → ZMod 257) →
                 idealUOV257SaltedSpendClient)))) +
       ((2 * (1 + 2 + 2) + Nat.choose 2 2 : ℕ) : ℝ≥0) * (Fintype.card (Fin 256) : ℝ≥0)⁻¹ +
       (com257Fin256Scheme.bindingExperiment
-        (saltedCommitmentBindingReductionFin (Salt := Fin 256) com257
-          (idealUOVSystem (ZMod 257) 1 1 derive) (by decide : 0 < 256)
-          (romDraftBridgeAdversary com257
-            (saltedScheme (idealUOVSystem (ZMod 257) 1 1 derive) (Fin 256)) detPolicy257 256
-            idealUOV257SaltedSpendClient))).succProbability := by
+        (fun k => clampBindingCollisionFin (by decide : 0 < 256) <$>
+          saltedCommitmentBindingReduction (Salt := Fin 256) com257
+            (idealUOVSystem (ZMod 257) 1 1 derive)
+            (romDraftBridgeAdversary com257
+              (saltedScheme (idealUOVSystem (ZMod 257) 1 1 derive) (Fin 256)) detPolicy257 256
+              idealUOV257SaltedSpendClient) k)).succProbability := by
   refine ⟨bindingExperiment_saltedCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn
       com257 (idealUOVSystem (ZMod 257) 1 1 derive) detPolicy257 256 com257Scheme
       (fun _ _ _ _ _ _ => rfl) com257_injOn_lt_256 idealUOV257SaltedSpendClient, ?_⟩

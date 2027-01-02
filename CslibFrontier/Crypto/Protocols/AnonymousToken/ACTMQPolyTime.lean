@@ -1671,10 +1671,8 @@ variable {Param : Type} {encParam : Param ↪ List Bool}
     Set.InjOn (actEmbed (encodeState d) (refundEmbed d))
       {note : Credit.Note (Nullifier d) (Context d) | NoteInRange (bound n) note})
   (S : WordSignatureScheme)
-  (hClaw : WordStructuredClawUnforgeable encParam setup S Message Tail encMsg decMsg encTail
-    (fun d => UOV.structuredTarget (F d) (G d)))
 
-include hencParam hboundPoly ops hembed hClaw
+include hencParam hboundPoly ops hembed
 
 /-- Domain-restricted asymptotic credit conservation for VOLE-ACT-MQ in the extracted model:
 assuming `WordStructuredClawUnforgeable` on `UOV.structuredTarget F G`, domain-restricted
@@ -1686,6 +1684,8 @@ winning probability in `actMQConservationWordGameOn`. Unlike the unrestricted-op
 non-vacuously to fixed-width or canonical finite-field maps `G` where arbitrary-length raw
 `List Bool` openings trivially collide via truncation or zero-padding. -/
 theorem negligible_actMQConservationWordGameOn_of_wordStructuredClawUnforgeable
+    (hClaw : WordStructuredClawUnforgeable encParam setup S Message Tail encMsg decMsg encTail
+      (fun d => UOV.structuredTarget (F d) (G d)))
     (validOpen : ℕ → Param → List Bool → Bool)
     (validOpenWord : ℕ → List Bool → List Bool → Bool)
     (hvalidOpenPoly : ComputableInPolyTime
@@ -1731,6 +1731,8 @@ openings (which fails for fixed-width, truncated, or zero-padded finite-field ma
 `WordStructuredClawUnforgeable` fails when zero-opening rescaling applies, this bound is
 informative only for `(F, G, S)` instantiations where zero-opening rescaling is blocked. -/
 theorem negligible_actMQConservationWordGame_of_wordStructuredClawUnforgeable
+    (hClaw : WordStructuredClawUnforgeable encParam setup S Message Tail encMsg decMsg encTail
+      (fun d => UOV.structuredTarget (F d) (G d)))
     (hG : CollisionResistantFor encParam setup G)
     (A : Conservation.WordExtractedAdversary) (hA : IsOraclePPT encBits A) :
     Negligible

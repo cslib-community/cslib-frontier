@@ -63,6 +63,8 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   `romDraftExtractedConservationExperiment`: lazy classical-ROM draft-issuer game at
   `tag = Prod.mk`.
 * `romDraftBridgeAdversary`: simulation reduction to `UOV.HashAndSign.ROMExtractedAdversary`.
+* `clampBindingCollisionFin`: pure post-processing clamping unbounded-`ℕ` binding collisions into
+  `Nullifier × Context × Fin bound`.
 
 ## Main results
 
@@ -77,7 +79,6 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   `UOV.HashAndSign.detScheme` and `saltedScheme`.
 * `detCommitmentBindingReduction_romDraftBridge_credit_lt`,
   `saltedCommitmentBindingReduction_romDraftBridge_credit_lt`,
-  `detCommitmentBindingReductionFin`, `saltedCommitmentBindingReductionFin`,
   `romDraftExtractedConservation_detScheme_succProbability_le_of_finBound`,
   `romDraftExtractedConservation_saltedScheme_succProbability_le_of_finBound`,
   `bindingExperiment_detCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn`,
@@ -1054,27 +1055,6 @@ credit coordinates lie below `bound`, falling back to a trivial non-collision ot
       msg₁ := (nf₀, ctx₀, ⟨0, hbound⟩)
       opening₁ := col.opening₀ }
 
-/-- Range-bounded `Fin bound` commitment-binding reduction for deterministic unsalted
-`UOV.HashAndSign.detScheme sys`. -/
-@[expose] noncomputable def detCommitmentBindingReductionFin {bound : ℕ} (hbound : 0 < bound)
-    (A : UOV.HashAndSign.ROMExtractedAdversary Nullifier Context Opening Commitment PK
-      (Option Preimage) (Commitment × ℕ) Target) :
-    K → ProbComp
-      (Crypto.Commitment.BindingCollision (Nullifier × Context × Fin bound) Commitment Opening) :=
-  fun k => clampBindingCollisionFin hbound <$>
-    UOV.HashAndSign.detCommitmentBindingReduction com sys A k
-
-/-- Range-bounded `Fin bound` commitment-binding reduction for salted
-`UOV.HashAndSign.saltedScheme sys Salt`. -/
-@[expose] noncomputable def saltedCommitmentBindingReductionFin {Salt : Type}
-    [DecidableEq Salt] [Fintype Salt] [Nonempty Salt] {bound : ℕ} (hbound : 0 < bound)
-    (A : UOV.HashAndSign.ROMExtractedAdversary Nullifier Context Opening Commitment PK
-      (Salt × Option Preimage) ((Commitment × ℕ) × Salt) Target) :
-    K → ProbComp
-      (Crypto.Commitment.BindingCollision (Nullifier × Context × Fin bound) Commitment Opening) :=
-  fun k => clampBindingCollisionFin hbound <$>
-    UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys A k
-
 private def liftedNatCS {bound : ℕ}
     (CS : Crypto.Commitment.Scheme K (Nullifier × Context × Fin bound) Commitment Opening) :
     Crypto.Commitment.Scheme K (Nullifier × Context × ℕ) Commitment Opening where
@@ -1167,10 +1147,10 @@ theorem romDraftExtractedConservation_detScheme_succProbability_le_of_finBound
                 policy bound A)))) +
       ((q_R + (q_H + q_R + q_R)).choose 2 : ℝ≥0) * (Fintype.card Target : ℝ≥0)⁻¹ +
       (CS.bindingExperiment
-        (detCommitmentBindingReductionFin com sys hbound
-          (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
-            policy bound A))).succProbability := by
-  unfold detCommitmentBindingReductionFin
+        (fun k => clampBindingCollisionFin hbound <$>
+          UOV.HashAndSign.detCommitmentBindingReduction com sys
+            (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+              policy bound A) k)).succProbability := by
   rw [← succProbability_bindingExperiment_clampFin_eq com hbound CS hCS _
     fun k _ hcol hne => detCommitmentBindingReduction_romDraftBridge_credit_lt com sys policy
       bound A k hcol hne]
@@ -1216,11 +1196,11 @@ theorem romDraftExtractedConservation_saltedScheme_succProbability_le_of_finBoun
                 A)))) +
       ((q_R * (q_H + q_R + q_R) + q_R.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹ +
       (CS.bindingExperiment
-        (saltedCommitmentBindingReductionFin (Salt := Salt) com sys hbound
-          (romDraftBridgeAdversary com
-            (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
-            A))).succProbability := by
-  unfold saltedCommitmentBindingReductionFin
+        (fun k => clampBindingCollisionFin hbound <$>
+          UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys
+            (romDraftBridgeAdversary com
+              (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
+              A) k)).succProbability := by
   rw [← succProbability_bindingExperiment_clampFin_eq com hbound CS hCS _
     fun k _ hcol hne => saltedCommitmentBindingReduction_romDraftBridge_credit_lt (Salt := Salt)
       com sys policy bound A k hcol hne]
