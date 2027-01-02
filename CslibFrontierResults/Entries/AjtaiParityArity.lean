@@ -46,13 +46,13 @@ register_result "ajtai-parity-arity" where
     interpretations on n elements. The case b = 1 is the Π¹₁ statement, since a universal \
     sentence is the negation of an existential one. Differences from Theorem 2.1: his relation \
     variables have arity exactly k ≥ 1 in the notation used here; here the arity is at most k, \
-    and unary P (k = 0) is included (for first-order sentences this case is Ajtai's Theorem 1.2′, \
-    p. 13). The positive half (|P| even is Δ¹₁ with variables of arity k + 1 for k ≥ 1) is not \
-    formalized. The second theorem is the form of Fagin1993 and Libkin2004 over all finite \
-    structures, also when only structures with at least n₀ elements count. Tuples are ordered \
-    tuples. Arity 0 for P is excluded because the claim is false there (checked example in the \
-    module). The proof follows Ajtai's plan, but it uses a circuit bound, which comes from the \
-    library's Håstad-Tal Fourier tail bound \
+    and unary P (k = 0) is included (for first-order sentences this case follows from Ajtai's \
+    Theorem 1.2′, p. 13). The positive half (|P| even is Δ¹₁ with variables of arity k + 1 for k \
+    ≥ 1) is not formalized. The second theorem is the form of Fagin1993 and Libkin2004 over all \
+    finite structures, also when only structures with at least n₀ elements count. Tuples are \
+    ordered tuples. Arity 0 for P is excluded because the claim is false there (checked example \
+    in the module). The proof follows Ajtai's plan, but it uses a circuit bound, which comes from \
+    the library's Håstad-Tal Fourier tail bound \
     (hastad-tal-multi-switching-fourier-tail-and-fooling), through the statement that a \
     constant-depth circuit of polynomial size for the parity of m bits needs m / polylog(m) \
     nondeterministic bits (Cslib.Circuits.Boolean.Unbounded.lt_of_existsGuess_eq_parity)."

@@ -93,8 +93,8 @@ private theorem exists_formula_iff_realize (spec : Atom L n → Fin N ⊕ Bool)
 depth.** Let the wiring `spec` read the relations of a structure on `Fin n` from `N` input bits or
 from constants, and let `g` be its functions. Then some unbounded fan-in formula with these `N`
 inputs and `∑ i, n ^ Φ.arity i` guessed bits, one for each relation variable `i` of `Φ` and each
-tuple of its arity, is true for some guess exactly when `Φ` holds. Its depth does not depend on
-`n`, and its size is polynomial in `n`. -/
+tuple of its arity, is true for some guess exactly when `Φ` holds. Its depth is bounded
+independently of `n`, and its size is polynomial in `n`. -/
 theorem exists_formula_existsGuess_iff_realize (Φ : ESO.Sentence L) [Fintype Φ.Var]
     (spec : Atom L n → Fin N ⊕ Bool) (g : ∀ l, L.Functions l → (Fin l → Fin n) → Fin n) :
     ∃ F : Circuits.Formula Unbounded.signature (N + ∑ i, n ^ Φ.arity i),

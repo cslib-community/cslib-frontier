@@ -55,9 +55,10 @@ kind for the parity of `m` bits needs at least `m / (log m) ^ O(1)` guessed bits
 (`Cslib.Circuits.Boolean.Unbounded.lt_of_existsGuess_eq_parity`). For `m = n ^ (k + 1)` and large
 `n` this is more than `v n ^ k`.
 
-For `k = 0` and sentences without relation variables this is the theorem that parity is not
-first-order definable, `Cslib.Circuits.Boolean.ModelChecking.not_forall_realize_iff_even_card`,
-which needs only a worst-case lower bound on the size of circuits for parity.
+The case `k = 0` for sentences without relation variables contains the theorem that parity is not
+first-order definable, `Cslib.Circuits.Boolean.ModelChecking.not_forall_realize_iff_even_card`. That
+theorem has its own proof, which needs only a worst-case lower bound on the size of circuits for
+parity.
 
 ## Main results
 

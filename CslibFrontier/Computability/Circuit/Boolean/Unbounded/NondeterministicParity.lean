@@ -18,9 +18,11 @@ import CslibFrontier.Computability.Circuit.Boolean.Unbounded.MultiSwitchingHasta
 A nondeterministic circuit reads an input `x` of `n` bits and a guess `y` of `p` bits, and accepts
 `x` when some guess makes its output true (`Cslib.Circuits.Boolean.existsGuess`). With `n` guessed
 bits, constant depth and linear size suffice for the parity of `n` bits: guess the parities of all
-prefixes of `x`, and check each step. The theorem of this file says that the number of guessed bits
-must be nearly linear. Up to constants that depend on the depth `d`, a circuit of size `M` needs
-`n / (log M) ^ (d - 1)` of them.
+prefixes of `x`, and check each step. The theorem of this file says that the number `p` of guessed
+bits must be nearly linear for circuits of constant depth and polynomial size. For depth `d` and
+size `M`, `p + d + 1` is at least `n / (log M) ^ (d - 1)`, up to a constant factor that depends on
+`d`. Some bound on the size is necessary, because a circuit of depth two and exponential size
+computes parity without guessed bits.
 
 A worst-case lower bound on the size of circuits for parity does not give this, because the
 circuit `C(·, y)` for one guess `y` need not compute parity. It accepts no input of the wrong
@@ -38,7 +40,7 @@ exponentially small in `n / (log M) ^ (d - 1)`
 ## Main results
 
 * `Cslib.Circuits.Boolean.Unbounded.lt_of_existsGuess_eq_parity`: a lower bound on the number of
-  nondeterministic bits of a constant-depth circuit for parity.
+  nondeterministic bits of a circuit for parity, in terms of its depth and size.
 
 ## References
 
@@ -55,7 +57,8 @@ open BitString Finset
 circuit with `n` input bits and `p` guessed bits, of AND/OR depth at most `d` (negations are free)
 and size at most `M`. If "some guess makes `C` true" is the parity of the `n` input bits, or its
 negation (`b = true`), then `n < 544 (340 max(1, ⌈log₂ M⌉)) ^ (d - 1) (p + d + 1)`. The constants
-are those of the library's form of the Fourier tail bound for `AC⁰` [Tal2017]. -/
+come from the library's explicit form of the tail bound of [Tal][Tal2017] (340, and twice its 272);
+they are not the constants of the paper. -/
 theorem lt_of_existsGuess_eq_parity {n p d M : ℕ} {b : Bool} (C : Circuit signature (n + p) 1)
     (hdepth : C.depthWith andOrCost ≤ d) (hsize : C.size ≤ M)
     (h : ∀ x, existsGuess (fun z => C.eval interpretation z 0) x = (parity n x ^^ b)) :
