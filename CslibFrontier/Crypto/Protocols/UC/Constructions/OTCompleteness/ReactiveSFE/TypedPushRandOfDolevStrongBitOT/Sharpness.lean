@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Rea
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBC
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -181,39 +182,6 @@ private theorem runFrom_back_empty_one {α : Type} {cfg : ReactiveSFEParams} {wR
   cases bq with
   | deliverOpen w p => exact (hnd w p rfl).elim
   | _ => exact ⟨_, he⟩
-
-private theorem authGMWSimWordOfBC_one_startOpen (cap : ℕ → ℕ) {κ : ℕ} (hM : 0 < cap κ)
-    (c₁ c₂ : ℕ) (sAG : AuthGMWSimWordState 1) :
-    ∃ mk : AuthGMWSimWordState 1 → AuthGMWBCRealR 1 × (authGMWSimWordOfBC 1 cap κ ∅).State,
-      ((authGMWSimWordOfBC 1 cap κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run
-          (({ base := { bc := MultiBCState.init c₁ c₂ ∅ } } : Relay1State), sAG) =
-        queryNet (.inr (.queryWire 0 (.gate (.const false)))) >>= fun _ =>
-          queryNet (.inr (.queryOpen 0 0)) >>= fun _ =>
-            mk <$> simStartOpenWord κ (cap κ) ∅ 0 0 0 sAG := by
-  let P := peekSim (authGMWSimWord 1 cap) κ ∅
-  let sP : P.State := sAG
-  let sR₀ : (relayOne cap κ ∅).State := { base := { bc := MultiBCState.init c₁ c₂ ∅ } }
-  let ack : AuthGMWBCRealR 1 := .inr (.inl .ack)
-  refine ⟨fun sAG' => (ack, (sR₀, sAG')), ?_⟩
-  have hr : ((relayOne cap κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run sR₀ =
-      ProbOracleComp.query (.inl (.inr (.queryWire 0 (.gate (.const false))))) >>= fun _ =>
-        ProbOracleComp.query (.inl (.inr (.queryOpen 0 0))) >>= fun _ =>
-          ProbOracleComp.query (.inr (.inr (.outer (.startOpen 0 0 0)))) >>= fun _ =>
-            pure (ack, sR₀) := by
-    dsimp only [relayOne, relay1Outer, relay1OpenReady, relay1BackCall, relay1SimCall,
-      AuthGMWNetQ.bcKey, AuthGMWBCKey.sender, AuthGMWBCKey.valid, AuthGMWWordState.PubState.get,
-      StateT.run, queryNet, sR₀, ack]
-    simp only [Finset.notMem_empty, not_false_eq_true, decide_eq_true hM, and_self, ↓reduceIte,
-      List.contains_nil, Bool.false_eq_true, Bool.false_and, map_eq_pure_bind, bind_assoc,
-      pure_bind, Option.elim_none]
-  change Equiv.prodAssoc _ _ _ <$> P.runFrom
-    (((relayOne cap κ ∅).handle (.inr (.outer (.step (.startOpen 0 0 0))))).run sR₀) sP = _
-  rw [hr]
-  simp only [Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_pure, map_eq_pure_bind,
-    bind_assoc, pure_bind]
-  dsimp only [P, peekSim, authGMWSimWord, handleWord, simNetWord, StateT.run, queryNet]
-  simp only [map_eq_pure_bind, bind_assoc, pure_bind]
-  rfl
 
 private theorem honest_outer_of_isExtQueryBounded {n t : ℕ} {cfg : ReactiveSFEParams}
     {wRand : ℕ → ℕ} {C : ReactiveSFECircuitFamily n (reactiveRandDetCfg cfg wRand)}
@@ -461,11 +429,13 @@ private theorem not_isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT_one_empt
     rw [SimRun, he] at hh
     have hp := OracleComp.IsCostBounded.liftBind_iff.mp hh
     exact ⟨hp.1, _, _, hp.2 (.inr .ack)⟩
-  obtain ⟨mk, hbc⟩ := authGMWSimWordOfBC_one_startOpen cap hM 0 0 sAG
+  have hbc := authGMWSimWordOfBC_one_startOpen cap hM
+    ({ base := { bc := MultiBCState.init 0 0 ∅ } } : Relay1State) rfl sAG
   dsimp only [SimRun] at h0
-  rw [hbc, hf, map_bind] at h0
+  rw [hbc] at h0
   obtain ⟨_, _, _, h1⟩ := hpeel rfl (fun _ _ => by simp) h0
   obtain ⟨_, _, _, h2⟩ := hpeel rfl (fun _ _ => by simp) h1
+  rw [hf, map_bind] at h2
   exact Nat.not_succ_le_zero 0 (hpeel rfl (fun _ _ => by simp) h2).1
 
 private theorem pairReply_witnessHM_open {n : ℕ} {i j : Fin n} (hne : i ≠ j)
@@ -805,29 +775,15 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_univ_probe_threshold
       (∀ fuel₁ fuel₂, 3 ≤ fuel₂ →
         Game.advantage (TypedPush.exec real z fuel₁).eval (TypedPush.exec ideal z fuel₂).eval =
           if fuel₁ ≤ 4 then 1 else 0) := by
-  intro real ideal
-  have hi2 : (TypedPush.run ideal z 2).eval = PMF.pure none :=
-    eval_run_ucTypedPushSystem_eq_pure_of_init fun sA _ sP _ => by
-      rw [runFrom_env_ucSysState rfl rfl rfl,
-        runFrom_succ_node ideal 0 (i := .adv) rfl rfl (Finset.notMem_empty _),
-        ProbComp.eval_map, ProbComp.eval_bind, PMF.map_bind]
-      refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨out, _⟩ _ => ?_
-      cases out <;> simp [runFrom_zero, stepNode, stepEnv, initial]
-  have hihi (fuel) (hf : 3 ≤ fuel) : (TypedPush.run ideal z fuel).eval = PMF.pure (some true) := by
-    have hS : (reactiveRandSimOfDolevStrongBitOT n t cfg wRand C κ
-        Finset.univ).IsExtQueryBounded 0 := by
-      simpa [reactiveRandSimOfDolevStrongBitOTExtBound] using
-        isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT n t cfg wRand C κ Finset.univ
-    rw [eval_run_ucTypedPushSystem _ _ Finset.univ (pushProbeEnv q) κ z (bZ := 1) (tA := 0)
-      ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _))
-      hS hf, eval_exec_pushProbeEnv, PMF.pure_map]
-  refine ⟨fun _ hf => eval_run_eq_pure_none_of_le ideal z hf hi2, hihi, fun f₁ f₂ hf₂ => ?_⟩
-  split_ifs with hf₁
-  · exact adv_exec_of_pure (eval_run_eq_pure_none_of_le real z hf₁
-      (eval_run_typedPush_pushProbeEnv_four _ _ q κ z)) (hihi f₂ hf₂)
-  · have hr : (TypedPush.run real z f₁).eval = PMF.pure (some true) :=
-      eval_run_typedPush_pushProbeEnv_five _ Finset.univ q κ z (by omega)
-    exact adv_exec_of_pure hr (hihi f₂ hf₂)
+  exact eval_run_typedPush_pushProbeEnv_zero_ext_threshold
+    (reactiveRandProtocolOfDolevStrongBitOT n t cfg wRand C)
+    (fReactiveRandSFE n cfg wRand F).toProtocol
+    (reactiveRandSimOfDolevStrongBitOT n t cfg wRand C) Finset.univ q κ z
+    (by
+      have hS := isExtQueryBounded_reactiveRandSimOfDolevStrongBitOT n t cfg wRand C κ Finset.univ
+      rw [show reactiveRandSimOfDolevStrongBitOTExtBound (Finset.univ : Finset (Fin n)) = 0 from
+        ite_eq_left rfl] at hS
+      exact hS)
 
 /-- **All-`bZ` real-side fuel sharpness (every `Cset`):** on
 `repeatPushProbeEnv (.inr (.inr (.inr (.inl ())))) bZ` (the inner `reactiveSFEHybrid` `Unit` port),
@@ -966,56 +922,41 @@ theorem ucTypedPush_reactiveRandOfDolevStrongBitOT_one_startOpen_threshold
     simp only [reactiveRandSimOfDolevStrongBitOT, fullCorruptionSim,
       show (∅ : Finset (Fin 1)) ≠ Finset.univ by decide, ↓reduceIte, S, HonestSimOfDS]
   let sAG₀ := init 1 κ (cap κ) ∅
-  let sBC₀ : (authGMWSimWordOfBC 1 cap κ ∅).State :=
-    ({ base := { bc := .init (authGMWBCCap 1 cap κ) (multiBCBitMsgCap κ) ∅ } }, sAG₀)
-  obtain ⟨mk, hbc⟩ := authGMWSimWordOfBC_one_startOpen cap hM
-    (authGMWBCCap 1 cap κ) (multiBCBitMsgCap κ) sAG₀
-  rw [show simStartOpenWord κ (cap κ) ∅ 0 0 0 sAG₀ = pure sAG₀ by
-    simp [simStartOpenWord, sAG₀, init], map_pure] at hbc
-  obtain ⟨res₁, e1⟩ := runFrom_back_empty_one (C := C) hM
-    (bq := .queryWire 0 (.gate (.const false))) rfl (fun _ _ => by simp)
-    (fun _ => queryNet (.inr (.queryOpen 0 0)) >>= fun _ => pure (mk sAG₀)) (.empty (cap κ) false)
-  choose res₂ he2 using fun r₁ => runFrom_back_empty_one (C := C) hM (bq := .queryOpen 0 0) rfl
-    (fun _ _ => by simp) (fun _ => pure (mk sAG₀)) (res₁ r₁).2
-  have hrb := (congrArg (fun p => runBoth cfg wRand C κ ∅ p (.empty (cap κ) false)) hbc).trans
-    (e1.trans (congrArg (Bind.bind _) (funext he2)))
   let P := (fReactiveRandSFE 1 cfg wRand F).toProtocol
-  have hi (rem : ℕ) (v : Option Bool) (hv : (rem = 0 ∧ v = none) ∨ (rem = 1 ∧ v = some true)) :
-      (TypedPush.run ideal z (rem + 6)).eval = PMF.pure v := by
-    rw [show ideal = ucTypedPushSystem P S ∅ (pushProbeEnv q) κ from
-      ucTypedPushSystem_adv_congr _ _ _ ∅ _ κ hSeq]
-    refine eval_run_ucTypedPushSystem_eq_pure_of_init fun sA hsA sP _ => ?_
-    obtain ⟨sT, sS, hsAeq⟩ := reactiveRandOfDolevStrongBitOT_honest_init_one t cfg wRand C κ hsA
-    have ha := (reactiveRandOfDolevStrongBitOT_honest_handle_outer t cfg wRand C κ ∅
-      (.step (.startOpen 0 0 0)) sT sS sBC₀ (.empty (cap κ) false)).trans ((congrArg (Functor.map _)
-        hrb).trans ((map_bind ..).trans (congrArg (Bind.bind _) (funext fun _ => map_bind ..))))
-    let q0 : ReactiveSFEIdealQ 1 := .inr (.query 0)
-    have hp (s : (P κ ∅).State) : ∃ r, ∃ s' : (P κ ∅).State,
-        (ucProtoComp P κ ∅).handle ⟨.netQuery, q0⟩ s = pure (.emit .netReply r, s') := ⟨_, _, rfl⟩
-    obtain ⟨r₁, sP₁, hp1⟩ := hp sP
-    obtain ⟨r₂, _, hp2⟩ := hp sP₁
-    obtain ⟨st₁, st₂, _, _, ha1, ha2, ha3⟩ :
-        ∃ st₁ st₂ st₃ : UCAdvState 1 _ _ _ _ _ (S κ ∅).State, ∃ rep,
-        (ucAdvComp S κ ∅).handle ⟨.advQuery, q⟩ (.idle sA) = pure (.emit .netQuery q0, st₁) ∧
-        (ucAdvComp S κ ∅).handle ⟨.netReply, r₁⟩ st₁ = pure (.emit .netQuery q0, st₂) ∧
-        (ucAdvComp S κ ∅).handle ⟨.netReply, r₂⟩ st₂ = pure (.emit .advReply rep, st₃) :=
-      ⟨_, _, _, _, (congrArg (fun s => (ucAdvComp S κ ∅).handle ⟨.advQuery, q⟩ (.idle s))
-        hsAeq).trans (congrArg (fun p => ucAdvAction <$> UC.advance p) ha), rfl, rfl⟩
-    have hne := Finset.notMem_empty (α := PushRole)
-    rw [runFrom_env_ucSysState rfl rfl rfl, runFrom_adv_ucSysState rfl rfl (hne _) ha1,
-      runFrom_proto_ucSysState rfl rfl (hne _) hp1, runFrom_adv_ucSysState rfl rfl (hne _) ha2,
-      runFrom_proto_ucSysState rfl rfl (hne _) hp2, runFrom_adv_ucSysState rfl rfl (hne _) ha3]
-    rcases hv with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> try rw [runFrom_env_ucSysState rfl rfl rfl]
-    all_goals simp [runFrom_zero, stepNode, stepEnv, initial]
-  have hilo f (hf : f ≤ 6) := eval_run_eq_pure_none_of_le ideal z hf (hi 0 none (.inl ⟨rfl, rfl⟩))
-  have hihi f (hf : 7 ≤ f) := (eval_run_eq_of_none_eq_zero ideal z
-    (by simp [hi 1 (some true) (.inr ⟨rfl, rfl⟩)]) hf).trans (hi 1 (some true) (.inr ⟨rfl, rfl⟩))
-  refine ⟨hilo, hihi, fun f₁ f₂ hf₁ => ?_⟩
-  have hr : (TypedPush.run real z f₁).eval = PMF.pure (some true) :=
-    eval_run_typedPush_pushProbeEnv_five _ ∅ q κ z hf₁
-  split_ifs with hf₂
-  · exact adv_exec_of_pure hr (hilo f₂ hf₂)
-  · exact adv_exec_of_pure hr (hihi f₂ (by omega))
+  rw [show ideal = ucTypedPushSystem P S ∅ (pushProbeEnv q) κ from
+    ucTypedPushSystem_adv_congr _ _ _ ∅ _ κ hSeq]
+  obtain ⟨hlo, hhi, hadv⟩ := eval_run_typedPush_pushProbeEnv_two_ext_threshold
+    (reactiveRandProtocolOfDolevStrongBitOT 1 t cfg wRand C) P S ∅ q κ z fun sA hsA sP _ => by
+      obtain ⟨sT, sS, hsAeq⟩ := reactiveRandOfDolevStrongBitOT_honest_init_one t cfg wRand C κ hsA
+      let sR₀ : Relay1State :=
+        { base := { bc := MultiBCState.init (authGMWBCCap 1 cap κ) (multiBCBitMsgCap κ) ∅ } }
+      let sBC₀ : (authGMWSimWordOfBC 1 cap κ ∅).State := (sR₀, sAG₀)
+      have hbc := authGMWSimWordOfBC_one_startOpen cap hM sR₀ rfl sAG₀
+      have hsim : simStartOpenWord κ (cap κ) ∅ 0 0 0 sAG₀ = pure sAG₀ := by
+        simp [simStartOpenWord, sAG₀, init]
+      have hz : sR₀.zeroInit = false := rfl
+      rw [hsim] at hbc
+      dsimp only at hbc
+      simp only [hz, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Option.elim_none,
+        map_pure] at hbc
+      let mk : AuthGMWBCRealR 1 × (authGMWSimWordOfBC 1 cap κ ∅).State :=
+        (Sum.inr (Sum.inl AuthGMWNetR.ack), sBC₀)
+      obtain ⟨res₁, e1⟩ := runFrom_back_empty_one (C := C) hM
+        (bq := .queryWire 0 (.gate (.const false))) rfl (fun _ _ => by simp)
+        (fun _ => queryNet (.inr (.queryOpen 0 0)) >>= fun _ => pure mk) (.empty (cap κ) false)
+      choose res₂ he2 using fun r₁ => runFrom_back_empty_one (C := C) hM (bq := .queryOpen 0 0) rfl
+        (fun _ _ => by simp) (fun _ => pure mk) (res₁ r₁).2
+      have hrb := (congrArg (fun p => runBoth cfg wRand C κ ∅ p (.empty (cap κ) false)) hbc).trans
+        (e1.trans (congrArg (Bind.bind _) (funext he2)))
+      have ha := (reactiveRandOfDolevStrongBitOT_honest_handle_outer t cfg wRand C κ ∅
+        (.step (.startOpen 0 0 0)) sT sS sBC₀ (.empty (cap κ) false)).trans
+        ((congrArg (Functor.map _) hrb).trans
+          ((map_bind ..).trans (congrArg (Bind.bind _) (funext fun _ => map_bind ..))))
+      exact ⟨.inr (.query 0), _, sP, fun _ => .inr (.query 0), _, sP, _,
+        hsAeq ▸ ha, rfl, rfl⟩
+  refine ⟨hlo, hhi, fun f₁ f₂ hf₁ => ?_⟩
+  rw [hadv]
+  by_cases hf₂ : f₂ ≤ 6 <;> simp [hf₁, hf₂, show (7 ≤ f₂) ↔ ¬f₂ ≤ 6 by omega]
 
 end Cslib.Crypto.Protocols.UC
 

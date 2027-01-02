@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Rea
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.TypedPushBudgets.OfBC
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.SuppCases
@@ -32,8 +33,8 @@ pull-based simulator `reactiveRandSimOfDolevStrongBitOT` (all `n : ℕ` includin
 arbitrary `ReactiveSFEParams`, `wRand`, and transition-circuit families, no computational hardness
 assumptions, and no corruption-threshold premise). Reuses
 `ComposeStepConcrete.isCostBounded_comp_run`, `isCostBounded_liftSubNet_of_cost`,
-`isCostBounded_foldlM_corrupt`, and
-`AuthGMWSimWordState.QueryWeights.isCostBounded_authGMWSimWord`.
+`isCostBounded_foldlM_corrupt`, `hetOuterCost`, `isCostBounded_hetMulti_outer`,
+`hetSub_handle_outer`, and `isCostBounded_authGMWSimWordOfBC`.
 
 * **Subroutine-query collapse:** `authGMWBCRelay` and `AuthGMWBCRelay.relayOne` answer slot `0`
   (outer broadcast) locally and forward tail slots `j'.succ` to `authGMWSimWord`, which answers
@@ -118,11 +119,6 @@ private def reactiveRealCost {n : ℕ} (Cset : Finset (Fin n)) : ReactiveSFEReal
   | .inr (.inr q) => (reactiveWeights Cset).ideal q
   | _ => 0
 
-private def hetBCOuterCost {n : ℕ} {SubQ : Fin (pairCount n + 2) → Type} (B : ℕ) :
-    RoutedNetQ n (AuthGMWInput n) (HetMultiNetQ (pairCount n + 2) (AuthGMWBCNetQ n) SubQ) → ℕ
-  | .inr (.outer _) => B
-  | _ => 0
-
 private abbrev ExtCB {ι : Type} {S : ι → Type} {α : Type} (c : ι → ℕ) (p : ProbOracleComp S α)
     (b : ℕ) : Prop := OracleComp.IsCostBounded (Sum.elim (fun _ => 0) c) p b
 
@@ -130,100 +126,42 @@ private theorem mapQ {ι : Type} {S : ι → Type} {α : Type} (c : ι → ℕ) 
     ExtCB c (f <$> ProbOracleComp.query q) (c q) :=
   (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.isCostBounded_query c q)
 
-private theorem reactiveReal_le {n : ℕ} (Cset : Finset (Fin n)) :
-    ∀ q : AuthGMWRealQ n, (reactiveWeights Cset).real Cset q ≤ bcOuterBound Cset
-  | .inl _ => Nat.zero_le _
-  | .inr (.sub j _) =>
-    by dsimp only [QueryWeights.real, reactiveWeights]
-       cases j using Fin.cases <;> exact Nat.zero_le _
-  | .inr (.outer nq) => by
-    by_cases he : Cset = ∅
-    · exact he ▸ by cases nq <;> simp only [QueryWeights.real, reactiveWeights, bcOuterBound,
-        Finset.card_empty, Finset.notMem_empty, Nat.mul_zero, Nat.zero_add, ↓reduceIte,
-        or_true] <;> split_ifs <;> omega
-    · have hc : Cset.card ≤ n := by simpa using Finset.card_le_univ Cset
-      cases nq <;> simp only [QueryWeights.real, reactiveWeights, bcOuterBound, he,
-        ↓reduceIte, or_false, Nat.mul_zero, Nat.zero_add] <;> split_ifs <;> omega
-
 private abbrev BCBounded {n : ℕ} {SubQ : Fin (pairCount n + 2) → Type} {R : Type}
     (Cset : Finset (Fin n)) (M : Machine (IdealNetSpec n) (netSpec (RoutedNetQ n (AuthGMWInput n)
       (HetMultiNetQ (pairCount n + 2) (AuthGMWBCNetQ n) SubQ)) R)) : Prop := ∀ q s,
-  ExtCB (reactiveWeights Cset).ideal ((M.handle q).run s) (hetBCOuterCost (bcOuterBound Cset) q)
-
-private theorem isCostBounded_bc_one (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin 1)) :
-    BCBounded Cset (compSim (peekSim (authGMWSimWord 1 cap)) (relayOne cap) κ Cset) := fun q s => by
-  let pc : PeekQ → ℕ := Sum.elim (reactiveWeights Cset).ideal ((reactiveWeights Cset).real Cset)
-  have hS cq : ExtCB pc (relay1SimCall cq) _ := mapQ pc (.inr (.inr cq)) _
-  have hB bq : ExtCB pc (relay1BackCall bq) _ := mapQ pc (.inl (.inr bq)) _
-  refine isCostBounded_comp_run (M := peekSim (authGMWSimWord 1 cap) κ Cset) (c₁ := pc) (fun
-    | .inl iq, _ => mapQ _ iq _
-    | .inr rq, sp => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        ((reactiveWeights Cset).isCostBounded_authGMWSimWord cap κ Cset rq sp)) ?_ s.2
-  rcases q with _ | (nq | ⟨_, _⟩) | ⟨j, sq⟩ <;> try exact .pure _ _
-  · exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (by
-    dsimp only [relay1Outer, relay1OpenReady, hetBCOuterCost]
-    repeat' first
-      | with_reducible refine (OracleComp.isCostBounded_map_iff ..).mpr ?_ | split | exact .pure _ _
-    · exact (hS _).bind_pure.mono (reactiveReal_le Cset (.inr (.outer nq)))
-    · exact ((hB _).bind fun _ => (hB _).bind fun _ => (hS _).bind_pure).mono (by
-        by_cases h0 : (0 : Fin 1) ∈ Cset <;>
-          simp [pc, reactiveWeights, QueryWeights.ideal, QueryWeights.real, bcOuterBound, h0]))
-  · exact Fin.cases (fun _ => .pure _ 0) (fun j' q' => (OracleComp.isCostBounded_map_iff ..).mpr
-      ((hS (.sub j' q')).mono (by cases j' using Fin.cases <;> rfl))) j sq
-
-private theorem isCostBounded_bc_relay {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
-    BCBounded Cset (compSim (authGMWSimWord n cap) (authGMWBCRelay n cap) κ Cset) := fun q s => by
-  have hC cq : ExtCB ((reactiveWeights Cset).real Cset) (relayCall cq) _ := mapQ _ (Sum.inr cq) _
-  have hle nq := reactiveReal_le Cset (.inr (.outer nq))
-  refine isCostBounded_comp_run (M := authGMWSimWord n cap κ Cset)
-    ((reactiveWeights Cset).isCostBounded_authGMWSimWord cap κ Cset) ?_ s.2
-  rcases q with _ | (nq | ⟨_, _⟩) | ⟨j, sq⟩ <;> try exact .pure _ _
-  · refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-    dsimp only [relayOuter, relayPrivate, relayEstablish, hetBCOuterCost]
-    repeat' first
-      | with_reducible refine (OracleComp.isCostBounded_map_iff ..).mpr ?_ | split | exact .pure _ _
-    · exact (hC _).bind_pure.mono (hle _)
-    · exact ((hC _).bind fun _ => (hC _).bind_pure).mono (by
-        simpa only [QueryWeights.real, reactiveWeights, ite_self, Nat.zero_add] using hle nq)
-    · exact ((isCostBounded_foldlM_corrupt Cset 0 _ fun j hj => (hC _).bind_pure.mono
-        (by simp [QueryWeights.real, hj])).bind fun _ => (hC _).bind_pure).mono
-        (by simpa only [Nat.mul_zero, Nat.zero_add] using hle nq)
-    · exact (hC _).mono (hle _)
-    · exact ((hC _).bind fun _ => (OracleComp.isCostBounded_map_iff ..).mpr (hC _)).mono
-        (by simpa only [QueryWeights.real, reactiveWeights, ite_self] using Nat.zero_le _)
-    · exact ((hC _).bind fun _ => (hC _).bind_pure).mono (hle (.startOpen _ 0 ‹_›))
-  · exact Fin.cases (fun _ => .pure _ 0) (fun j' q' => (OracleComp.isCostBounded_map_iff ..).mpr
-      ((hC (.sub j' q')).mono (by cases j' using Fin.cases <;> rfl))) j sq
+  ExtCB (reactiveWeights Cset).ideal ((M.handle q).run s) (hetOuterCost (bcOuterBound Cset) q)
 
 private theorem isCostBounded_authGMWWordSimOfDSBitOT {n : ℕ} (t : ℕ) (cap : ℕ → ℕ) (κ : ℕ)
     (Cset : Finset (Fin n)) : BCBounded Cset (authGMWWordSimOfDolevStrongBitOT n t cap κ Cset) :=
   fun q s => by
-  have hBC : BCBounded Cset (authGMWSimWordOfBC n cap κ Cset) := match n, Cset with
-    | 1, C₁ => isCostBounded_bc_one cap κ C₁
-    | 0, C₀ | _ + 2, C₀ => isCostBounded_bc_relay cap κ C₀
   let B := bcOuterBound Cset
-  have hSub {NQ : Fin (pairCount n + 2) → Type} {R α} j (sq : RoutedNetQ n _ (NQ j)) (f : R → α) :=
-    mapQ (S := netSpec _ R) (hetBCOuterCost
-      (SubQ := fun i => RoutedNetQ n (AuthGMWBCSubIn n i) (NQ i)) B)
-      (Sum.inr (HetMultiNetQ.sub j sq)) f
-  have hSlot q' s' : ExtCB (hetBCOuterCost B)
-      (((authGMWWordSlotSimOfDolevStrong n t cap κ Cset).handle q').run s') (hetBCOuterCost B q') :=
+  have hBC : BCBounded Cset (authGMWSimWordOfBC n cap κ Cset) := fun q' s' =>
+    (isCostBounded_authGMWSimWordOfBC (reactiveWeights Cset) cap κ Cset q' s').mono (by
+      rcases q' with _ | _ | ⟨j, _⟩
+      · exact Nat.zero_le _
+      · have hc : Cset.card ≤ n := by simpa using Finset.card_le_univ Cset
+        simp only [authGMWBCRealCost, authGMWBCRelayCap, reactiveWeights, hetOuterCost,
+          bcOuterBound]
+        split_ifs <;> simp_all
+        omega
+      · dsimp only [authGMWBCRealCost, hetOuterCost]
+        cases j using Fin.cases with
+        | zero => exact Nat.zero_le _
+        | succ j' => cases j' using Fin.cases <;> exact Nat.zero_le _)
+  have hSlot q' s' : ExtCB (hetOuterCost B)
+      (((authGMWWordSlotSimOfDolevStrong n t cap κ Cset).handle q').run s') (hetOuterCost B q') :=
     match q' with
     | .inl _ | .inr (.outer _) => mapQ _ _ _
-    | .inr (.sub j sq) => Fin.cases (fun _ => (OracleComp.IsCostBounded.of_forall_cost_eq_zero
-        (cost := fun _ => 0) (fun _ => rfl) _).interpret (Sum.rec (fun _ => .query (Sum.inl _))
-          fun q₀ => hSub (NQ := AuthGMWBCSubBackQ n) 0 q₀ _))
-        (fun e qₑ => hSub (NQ := AuthGMWBCSubBackQ n) e.succ qₑ _) j sq
-  have hTail : ∀ q' s', ExtCB (hetBCOuterCost B)
-      (((authGMWWordTailSimOfDolevStrongBitOT n t cap κ Cset).handle q').run s')
-      (hetBCOuterCost B q') := by
-    rw [authGMWWordTailSimOfDolevStrongBitOT, hetMultiHybridSim_eq_pkg]
-    rintro (_ | _ | ⟨j, _⟩) s' <;> try exact
-      (OracleComp.isCostBounded_run_lift_map s').mpr (ProbOracleComp.isCostBounded_query _ _)
-    exact (OracleComp.IsCostBounded.of_forall_cost_eq_zero (cost := fun _ => 0) (fun _ => rfl)
-      _).interpret (Sum.rec (fun _ => .query (Sum.inl _)) fun q₀ => hSub j q₀ _)
+    | .inr (.sub j sq) =>
+      let SubQ := fun i => RoutedNetQ n (AuthGMWBCSubIn n i) (AuthGMWBCSubBackQ n i)
+      Fin.cases (fun _ => (OracleComp.IsCostBounded.of_forall_cost_eq_zero
+        (cost := fun _ => 0) (fun _ => rfl) _).interpret fun
+          | .inl _ => .query (Sum.inl _)
+          | .inr q₀ => isCostBounded_hetSub_map (SubQ := SubQ) B 0 q₀ singleSlotSub0ReplyBack)
+        (fun e qₑ => isCostBounded_hetSub_map (SubQ := SubQ) B e.succ qₑ _) j sq
   exact isCostBounded_comp_run (M := authGMWWordSimOfDolevStrong n t cap κ Cset)
-    (fun q' s' => isCostBounded_comp_run hBC (hSlot q' s'.1) s'.2) (hTail q s.1) s.2
+    (fun q' s' => isCostBounded_comp_run hBC (hSlot q' s'.1) s'.2)
+    (isCostBounded_hetMulti_outer _ κ Cset B q s.1) s.2
 
 private theorem isCostBounded_reactiveSFESim {n : ℕ} (cfg : ReactiveSFEParams)
     (C : ReactiveSFECircuitFamily n cfg) (κ : ℕ) (Cset : Finset (Fin n))
@@ -306,7 +244,7 @@ theorem isExtQueryBounded_reactiveRandOfDolevStrongBitOT_midSim {n : ℕ} (t : �
   · refine isCostBounded_liftSubNet_of_cost (fun _ => le_rfl)
       ((isCostBounded_authGMWWordSimOfDSBitOT t _ κ Cset aq s.1).bind_pure.mono ?_)
     rcases aq with _ | _ | _ <;>
-      simp [hetBCOuterCost, bcOuterBound, reactiveRandSimOfDolevStrongBitOTExtBound, hC]
+      simp [hetOuterCost, bcOuterBound, reactiveRandSimOfDolevStrongBitOTExtBound, hC]
 
 /-- **Subroutine-query collapse:** every nested subroutine activation of
 `reactiveRandSimOfDolevStrongBitOT` (outer Dolev-Strong slot `0`, slot-`1`
@@ -410,10 +348,8 @@ theorem reactiveRandOfDolevStrongBitOT_honest_handle_outer {n : ℕ} (t : ℕ)
   let sH₀ : (reactiveRandHonestSim n cfg wRand κ Cset).State := PUnit.unit
   have hT : ∀ st, ((authGMWWordTailSimOfDolevStrongBitOT n t cap κ Cset).handle
       (.inr (.outer nq))).run st =
-      (fun r => (outerReply r, st)) <$> ProbOracleComp.query (.inr (.outer nq)) := by
-    dsimp only [authGMWWordTailSimOfDolevStrongBitOT]
-    rw [hetMultiHybridSim_eq_pkg]
-    exact StateT.run_lift_map outerReply _
+      (fun r => (outerReply r, st)) <$> ProbOracleComp.query (.inr (.outer nq)) :=
+    hetSub_handle_outer _ κ Cset nq
   have hS : ((authGMWWordSlotSimOfDolevStrong n t cap κ Cset).handle (.inr (.outer nq))).run sSlot =
       (fun r => (outerReply r, sSlot)) <$> ProbOracleComp.query (.inr (.outer nq)) := rfl
   have hDS : (DS.handle (.inr (.outer nq))).run (mkDS sBC) =
