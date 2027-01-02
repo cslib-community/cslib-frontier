@@ -66,12 +66,14 @@ register_result "brouwer-f1-to-poly3-gcircuit" where
     ComputableInPolyTime, decoder soundness, and unconditional Poly3GCircuit witness-existence \
     corollaries). Source problem: totalized BrouwerF1 on [0, 7]^d ((d + 1)-colored, f₁ = 3, \
     3 bits per coordinate) over BrouwerF1Instance (unary dim under encUnary and De Morgan \
-    Boolean circuit under encCode, packaged as encBrouwerF1, matching CDT's 0^(3d) input), \
-    with 3d-bit LSB-first grid-point queries and 2d-bit Definition 4.4 case outputs (color 0 \
+    Boolean circuit under encCode, packaged as encBrouwerF1). The separate unary dimension \
+    corresponds to CDT's 0^(3d). This reduction uses Section 8's 3d-bit LSB-first grid-point \
+    queries, not the 4d input bits from the literal Definition 4.4 formula, and uses the \
+    2d-bit Definition 4.4 case outputs (color 0 \
     is CDT's color d + 1 and i.succ is CDT's color i + 1); witnesses are true-tagged \
     (d + 1) * (3 * d)-bit accommodated panchromatic simplices or false-tagged 3d-bit Definition \
-    4.4 violation witnesses (matching Definition 4.5 identically on valid circuits without a \
-    promise subtype). Target problem: Poly3GCircuit over GCircuitCode (unary numNodes K under \
+    4.4 violation witnesses (on valid three-bit circuits only simplex witnesses remain). \
+    Target problem: Poly3GCircuit over GCircuitCode (unary numNodes K under \
     encUnary and list of nine-gate GCircuitGate under encList encGCircuitGate, packaged as \
     encGCircuit), seeking a polynomially bounded encList encRat encoding of a rational \
     1 / K^3-approximate solution to Figure 2's constraints (SatGate, IsApproxSolution), where \
