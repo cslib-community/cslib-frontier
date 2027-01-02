@@ -35,16 +35,15 @@ register_result "jsv-bipartite-matching-inequalities" where
     Cslib.Probability.MarkovChain.Permanent.totalPerfectActivity_eq_permanent,
     Cslib.Probability.MarkovChain.Permanent.exists_inj_near_pair_to_perfect_near
   ]
-  review := .recorded
-  reviewNote := "Recorded against the open-access full-proof preprint ECCC TR00-079 (dated \
-    19 July 2000, published 21 September 2000, 22 pp., \
-    https://eccc.weizmann.ac.il/report/2000/079/, SHA-256 \
-    da63ce7399ffd5e2ace4c068bee247f9d487f09c949f97b1afba83c61a2f6028; also matching the STOC 2001 \
-    author copy perm2.pdf, SHA-256 \
-    86c8b21170e89da3eccead880f5ea2fb44c9853b7b39660d9c4c9ebdd088e9a3, one-to-one on theorem, \
-    lemma, and corollary numbering), as documented in manual/sources/jsv-permanent.md. The \
-    paywalled JACM 2004 PDF (J. ACM 51(4):671--697, 2004, DOI 10.1145/1008731.1008738) was not \
-    opened. No independent review of the revised statements is recorded here."
+  review := .agentReviewed
+  reviewNote := "jsv-exact-sparse-source-receipt (AI agent in an independent context under \
+    the same account; not a human review) checked commit ee329b9013e239f34bfd3ea95af86af6d304792a \
+    against ECCC TR00-079 (dated 19 July 2000, published 21 September 2000, 22 pp., SHA-256 \
+    da63ce7399ffd5e2ace4c068bee247f9d487f09c949f97b1afba83c61a2f6028) and the STOC 2001 author \
+    copy perm2.pdf (10 pp., SHA-256 \
+    86c8b21170e89da3eccead880f5ea2fb44c9853b7b39660d9c4c9ebdd088e9a3). The paywalled JACM \
+    2004 PDF was not opened. Source receipt: \
+    https://github.com/cslib-community/cslib-frontier/pull/25952#issuecomment-8298301753"
   scope := "Complete bipartite graph K_{n,n} (Fin n × Fin n) with real edge activities \
     lam : Fin n → Fin n → ℝ, perfect matchings perfectMatchings n (totalPerfectActivity lam = \
     (Matrix.of lam).permanent via totalPerfectActivity_eq_permanent), near-perfect matchings \
