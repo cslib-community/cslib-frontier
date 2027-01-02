@@ -12,6 +12,7 @@ meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.WindowedAutomorphic
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.RLWE.PublicKey.TFHEAutomorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
+import CslibFrontier.Crypto.Computational.RLWE.TFHE.PBSVariantINDCPAD
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.PBSmanyLUTNoise
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.PublicFuncKSNoise
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.RadixDivNoise
@@ -2867,3 +2868,326 @@ example :
         windowedAutBRNoiseBound, windowedAutMaxSteps])⟩
 
 end PublicKeyTFHEAutomorphicTests
+
+/-! ### 14. Modern TFHE/FHEW PBS Variant `IND-CPA^D = IND-CPA` Witnesses -/
+
+section PBSVariantINDCPAD
+
+open Cslib.Crypto Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CKKSAndTFHE Cslib.Crypto.RLWE.TFHE
+open Cslib.Negacyclic Cslib.Probability
+
+private def pbsWitUnitPoly (d : ℕ) : Negacyclic ℤ d :=
+  ⟨fun i => if i.val = 0 then 1 else 0⟩
+
+private def pbsWitUnitZModPoly (d q : ℕ) : Negacyclic (ZMod q) d :=
+  ⟨fun i => if i.val = 0 then 1 else 0⟩
+
+private theorem abs_pbsWitUnitPoly_le {d : ℕ} (i : Fin d) :
+    |(pbsWitUnitPoly d).coeffs i| ≤ (1 : ℤ) := by
+  dsimp only [pbsWitUnitPoly]
+  split_ifs <;> norm_num
+
+private noncomputable def pbsWitSIn : PMF (Fin 1 → ℤ) := PMF.pure (fun _ => 1)
+private noncomputable def pbsWitSBin : PMF (Fin (1 * 1) → Bool) := PMF.pure (fun _ => true)
+private noncomputable def pbsWitRLWE (d q : ℕ) :
+    PMF (Negacyclic (ZMod q) d) :=
+  PMF.pure (pbsWitUnitZModPoly d q)
+private noncomputable def pbsWitEIn : PMF ℤ := PMF.pure 1
+private noncomputable def pbsWitKskErr (d ℓ : ℕ) : PMF (Fin d → Fin ℓ → ℤ) :=
+  PMF.pure (fun _ _ => 1)
+
+-- Non-vacuous automorphic TFHE PBS witness (`m = 3`, `d = 8`, `n = 1`, `q = 2 ^ 17`, `B = 1`).
+example (ek : AutEvalKey 3 1 (2 ^ 17) 17 17 17)
+    (A : INDCPADAdversary Bool (LWECiphertext 1 (2 ^ 17))
+      (AutEvalKey 3 1 (2 ^ 17) 17 17 17) GateOp Bool) :
+    let bkErr : PMF ((Fin 1 → Fin 17 → Negacyclic ℤ (2 ^ 3)) ×
+      (Fin 1 → Fin 17 → Negacyclic ℤ (2 ^ 3))) :=
+      PMF.pure (fun _ _ => pbsWitUnitPoly _, fun _ _ => pbsWitUnitPoly _)
+    let akErr : PMF ((Fin 17 → Negacyclic ℤ (2 ^ 3)) × (Fin 17 → Negacyclic ℤ (2 ^ 3))) :=
+      PMF.pure (fun _ => pbsWitUnitPoly _, fun _ => pbsWitUnitPoly _)
+    let S := autGatePBSScheme 1 1 1 pbsWitSIn (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn
+      bkErr akErr (pbsWitKskErr (2 ^ 3) 17)
+    (∀ ct ∈ (S.enc ek (fun _ => 1) true).support, S.dec (fun _ => 1) ct = PMF.pure true) ∧
+    indCPADRealGame S false A =
+      indCPAGame S false (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    indCPADAdvantage S A =
+      indCPAAdvantage S (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    Game.guessingAdvantage (indCPADGuessGame S A) =
+      Game.guessingAdvantage (indCPADSimGuessGame S (fun _ b => PMF.pure b) A) := by
+  have hin : ∀ e ∈ pbsWitEIn.support, |e| ≤ ((1 : ℕ) : ℤ) := by simp [pbsWitEIn]
+  have hbk : 1 ≠ 0 → ∀ err ∈ (PMF.pure (fun (_ : Fin 1) (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3),
+      fun (_ : Fin 1) (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3))).support,
+      ∀ k j i, |(err.1 k j).coeffs i| ≤ (1 : ℕ) ∧ |(err.2 k j).coeffs i| ≤ (1 : ℕ) := by
+    intro _ err herr k j i
+    rw [(PMF.mem_support_pure_iff _ _).mp herr]
+    exact ⟨abs_pbsWitUnitPoly_le i, abs_pbsWitUnitPoly_le i⟩
+  have hak : 1 ≠ 0 → ∀ err ∈ (PMF.pure (fun (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3),
+      fun (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3))).support,
+      ∀ j i, |(err.1 j).coeffs i| ≤ (1 : ℕ) ∧ |(err.2 j).coeffs i| ≤ (1 : ℕ) := by
+    intro _ err herr j i
+    rw [(PMF.mem_support_pure_iff _ _).mp herr]
+    exact ⟨abs_pbsWitUnitPoly_le i, abs_pbsWitUnitPoly_le i⟩
+  have hksk : 1 ≠ 0 → ∀ err ∈ (pbsWitKskErr (2 ^ 3) 17).support, ∀ j r, |err j r| ≤ ((1 : ℕ) : ℤ) :=
+    by simp [pbsWitKskErr]
+  have hmargin : ∀ s ∈ pbsWitSIn.support, bootGateMarginOKInt (2 ^ 3) (2 ^ 17)
+      (max 1 (if (1 : ℕ) = 0 then 0 else autPBSNoiseBound 3 1 1 17 1 1 17 1 1 17 1))
+      (1 / 2 + ∑ i : Fin 1, |(s i : ℚ)|) := by
+    intro s hs
+    rw [(PMF.mem_support_pure_iff _ _).mp hs]
+    norm_num [bootGateMarginOKInt, autPBSNoiseBound, autBRNoiseBound]
+  refine ⟨fun ct hct => autGatePBSScheme_dec_enc_eq 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ (pbsWitKskErr (2 ^ 3) 17) hin
+      (by norm_num) ek (fun _ => 1) true hct,
+    indCPADRealGame_autGatePBSScheme_eq_indCPAGame 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hak hksk hmargin false A,
+    indCPADAdvantage_autGatePBSScheme_eq_indCPAAdvantage 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hak hksk hmargin A,
+    indCPADGuessAdvantage_autGatePBSScheme_eq_sim 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hak hksk hmargin A⟩
+
+-- Non-vacuous windowed automorphic PBS witness (`w = 2`, `m = 3`, `n = 1`, `q = 2 ^ 17`, `B = 1`).
+example (ek : WindowedAutEvalKey 2 3 1 (2 ^ 17) 17 17 17)
+    (A : INDCPADAdversary Bool (LWECiphertext 1 (2 ^ 17))
+      (WindowedAutEvalKey 2 3 1 (2 ^ 17) 17 17 17) GateOp Bool) :
+    let bkErr : PMF ((Fin 1 → Fin 17 → Negacyclic ℤ (2 ^ 3)) ×
+      (Fin 1 → Fin 17 → Negacyclic ℤ (2 ^ 3))) :=
+      PMF.pure (fun _ _ => pbsWitUnitPoly _, fun _ _ => pbsWitUnitPoly _)
+    let akErr : Fin 2 → PMF (Negacyclic ℤ (2 ^ 3)) := fun _ => PMF.pure (pbsWitUnitPoly _)
+    let akNegErr : PMF (Negacyclic ℤ (2 ^ 3)) := PMF.pure (pbsWitUnitPoly _)
+    let S := windowedAutGatePBSScheme 17 1 1 1 pbsWitSIn (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn
+      bkErr akErr akNegErr (pbsWitKskErr (2 ^ 3) 17)
+    (∀ ct ∈ (S.enc ek (fun _ => 1) true).support, S.dec (fun _ => 1) ct = PMF.pure true) ∧
+    indCPADRealGame S false A =
+      indCPAGame S false (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    indCPADAdvantage S A =
+      indCPAAdvantage S (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    Game.guessingAdvantage (indCPADGuessGame S A) =
+      Game.guessingAdvantage (indCPADSimGuessGame S (fun _ b => PMF.pure b) A) := by
+  have hin : ∀ e ∈ pbsWitEIn.support, |e| ≤ ((1 : ℕ) : ℤ) := by simp [pbsWitEIn]
+  have hbk : 1 ≠ 0 → ∀ err ∈ (PMF.pure (fun (_ : Fin 1) (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3),
+      fun (_ : Fin 1) (_ : Fin 17) => pbsWitUnitPoly (2 ^ 3))).support,
+      ∀ k j i, |(err.1 k j).coeffs i| ≤ (1 : ℕ) ∧ |(err.2 k j).coeffs i| ≤ (1 : ℕ) := by
+    intro _ err herr k j i
+    rw [(PMF.mem_support_pure_iff _ _).mp herr]
+    exact ⟨abs_pbsWitUnitPoly_le i, abs_pbsWitUnitPoly_le i⟩
+  have hak : 1 ≠ 0 → ∀ (r : Fin 2), ∀ err ∈ (PMF.pure (pbsWitUnitPoly (2 ^ 3))).support,
+      ∀ i, |err.coeffs i| ≤ (1 : ℕ) := fun _ _ _ h i => by
+    rw [(PMF.mem_support_pure_iff _ _).mp h]
+    exact abs_pbsWitUnitPoly_le i
+  have hneg : 1 ≠ 0 → ∀ err ∈ (PMF.pure (pbsWitUnitPoly (2 ^ 3))).support,
+      ∀ i, |err.coeffs i| ≤ (1 : ℕ) := fun _ _ h i => by
+    rw [(PMF.mem_support_pure_iff _ _).mp h]
+    exact abs_pbsWitUnitPoly_le i
+  have hksk : 1 ≠ 0 → ∀ err ∈ (pbsWitKskErr (2 ^ 3) 17).support, ∀ j r, |err j r| ≤ ((1 : ℕ) : ℤ) :=
+    by simp [pbsWitKskErr]
+  have hmargin : ∀ s ∈ pbsWitSIn.support, bootGateMarginOKInt (2 ^ 3) (2 ^ 17)
+      (max 1 (if (1 : ℕ) = 0 then 0 else windowedAutPBSNoiseBound 2 3 1 1 17 1 1 17 1 1 17 1))
+      (1 / 2 + ∑ i : Fin 1, |(s i : ℚ)|) := by
+    intro s hs
+    rw [(PMF.mem_support_pure_iff _ _).mp hs]
+    norm_num [bootGateMarginOKInt, windowedAutPBSNoiseBound, windowedAutBRNoiseBound,
+      windowedAutMaxSteps]
+  refine ⟨fun ct hct => windowedAutGatePBSScheme_dec_enc_eq 17 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ _ (pbsWitKskErr (2 ^ 3) 17) hin
+      (by norm_num) ek (fun _ => 1) true hct,
+    indCPADRealGame_windowedAutGatePBSScheme_eq_indCPAGame 17 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (fun _ => by norm_num) (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      (fun _ => by norm_num) hin hbk hak hneg hksk hmargin false A,
+    indCPADAdvantage_windowedAutGatePBSScheme_eq_indCPAAdvantage 17 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (fun _ => by norm_num) (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      (fun _ => by norm_num) hin hbk hak hneg hksk hmargin A,
+    indCPADGuessAdvantage_windowedAutGatePBSScheme_eq_sim 17 1 1 1 pbsWitSIn
+      (pbsWitRLWE (2 ^ 3) (2 ^ 17)) pbsWitEIn _ _ _ (pbsWitKskErr (2 ^ 3) 17)
+      (fun _ => by norm_num) (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      (fun _ => by norm_num) hin hbk hak hneg hksk hmargin A⟩
+
+-- Non-vacuous multi-bit TFHE PBS witness (`d = 8`, `k = 1`, `β = 1`, `q = 2 ^ 17`, `B = 1`).
+example (ek : MultiBitEvalKey 8 (2 ^ 17) 17 17 1 1)
+    (A : INDCPADAdversary Bool (LWECiphertext (1 * 1) (2 ^ 17))
+      (MultiBitEvalKey 8 (2 ^ 17) 17 17 1 1) GateOp Bool) :
+    let bkErr : Fin 1 → (Fin 1 → Bool) →
+      PMF ((Fin 17 → Negacyclic ℤ 8) × (Fin 17 → Negacyclic ℤ 8)) :=
+      fun _ _ => PMF.pure (fun _ => pbsWitUnitPoly 8, fun _ => pbsWitUnitPoly 8)
+    let S := multiBitGatePBSScheme 1 1 pbsWitSBin (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn
+      bkErr (pbsWitKskErr 8 17)
+    (∀ ct ∈ (S.enc ek (fun _ => 1) true).support, S.dec (fun _ => 1) ct = PMF.pure true) ∧
+    indCPADRealGame S false A =
+      indCPAGame S false (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    indCPADAdvantage S A =
+      indCPAAdvantage S (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    Game.guessingAdvantage (indCPADGuessGame S A) =
+      Game.guessingAdvantage (indCPADSimGuessGame S (fun _ b => PMF.pure b) A) := by
+  have hin : ∀ e ∈ pbsWitEIn.support, |e| ≤ ((1 : ℕ) : ℤ) := by simp [pbsWitEIn]
+  have hbk : 1 ≠ 0 → ∀ (g : Fin 1) (v : Fin 1 → Bool),
+      ∀ err ∈ (PMF.pure (fun (_ : Fin 17) => pbsWitUnitPoly 8,
+        fun (_ : Fin 17) => pbsWitUnitPoly 8)).support,
+      ∀ j i, |(err.1 j).coeffs i| ≤ (1 : ℕ) ∧ |(err.2 j).coeffs i| ≤ (1 : ℕ) := by
+    intro _ _ _ err herr j i
+    rw [(PMF.mem_support_pure_iff _ _).mp herr]
+    exact ⟨abs_pbsWitUnitPoly_le i, abs_pbsWitUnitPoly_le i⟩
+  have hksk : 1 ≠ 0 → ∀ err ∈ (pbsWitKskErr 8 17).support, ∀ j r, |err j r| ≤ ((1 : ℕ) : ℤ) := by
+    simp [pbsWitKskErr]
+  have hmargin : ∀ s ∈ pbsWitSBin.support, bootGateMarginOKInt 8 (2 ^ 17)
+      (max 1 (if (1 : ℕ) = 0 then 0 else pbsNoiseBound 1 8 1 17 (2 ^ 1 * 1) 1 17 1))
+      ((1 + (BitString.weight s : ℚ)) / 2) := by
+    intro s hs
+    rw [(PMF.mem_support_pure_iff _ _).mp hs]
+    norm_num [bootGateMarginOKInt, pbsNoiseBound, BitString.weight]
+  refine ⟨fun ct hct => multiBitGatePBSScheme_dec_enc_eq 1 1 pbsWitSBin
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17) hin
+      (by norm_num) ek (fun _ => 1) true hct,
+    indCPADRealGame_multiBitGatePBSScheme_eq_indCPAGame 1 1 pbsWitSBin
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) hin hbk hksk hmargin false A,
+    indCPADAdvantage_multiBitGatePBSScheme_eq_indCPAAdvantage 1 1 pbsWitSBin
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) hin hbk hksk hmargin A,
+    indCPADGuessAdvantage_multiBitGatePBSScheme_eq_sim 1 1 pbsWitSBin
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) hin hbk hksk hmargin A⟩
+
+-- Non-vacuous FHEW/AP PBS witness (`n = 1`, `d = 8`, `q = 2 ^ 17`, `B_r = 2`, `r = 4`, `B = 1`).
+example (ek : APEvalKey 1 8 (2 ^ 17) 17 17 2 4)
+    (A : INDCPADAdversary Bool (LWECiphertext 1 (2 ^ 17))
+      (APEvalKey 1 8 (2 ^ 17) 17 17 2 4) GateOp Bool) :
+    let bkErr : Fin 1 → Fin 4 → Fin (2 - 1) →
+      PMF ((Fin 17 → Negacyclic ℤ 8) × (Fin 17 → Negacyclic ℤ 8)) :=
+      fun _ _ _ => PMF.pure (fun _ => pbsWitUnitPoly 8, fun _ => pbsWitUnitPoly 8)
+    let S := apGatePBSScheme 1 1 pbsWitSIn (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn
+      bkErr (pbsWitKskErr 8 17)
+    (∀ ct ∈ (S.enc ek (fun _ => 1) true).support, S.dec (fun _ => 1) ct = PMF.pure true) ∧
+    indCPADRealGame S false A =
+      indCPAGame S false (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    indCPADAdvantage S A =
+      indCPAAdvantage S (toPassiveAdversary evalGatePlain (fun _ m => pure m) A) ∧
+    Game.guessingAdvantage (indCPADGuessGame S A) =
+      Game.guessingAdvantage (indCPADSimGuessGame S (fun _ b => PMF.pure b) A) := by
+  have hin : ∀ e ∈ pbsWitEIn.support, |e| ≤ ((1 : ℕ) : ℤ) := by simp [pbsWitEIn]
+  have hbk : 1 ≠ 0 → ∀ (i : Fin 1) (j : Fin 4) (u : Fin (2 - 1)),
+      ∀ err ∈ (PMF.pure (fun (_ : Fin 17) => pbsWitUnitPoly 8,
+        fun (_ : Fin 17) => pbsWitUnitPoly 8)).support,
+      ∀ c idx, |(err.1 c).coeffs idx| ≤ (1 : ℕ) ∧ |(err.2 c).coeffs idx| ≤ (1 : ℕ) := by
+    intro _ _ _ _ err herr c idx
+    rw [(PMF.mem_support_pure_iff _ _).mp herr]
+    exact ⟨abs_pbsWitUnitPoly_le idx, abs_pbsWitUnitPoly_le idx⟩
+  have hksk : 1 ≠ 0 → ∀ err ∈ (pbsWitKskErr 8 17).support, ∀ j c, |err j c| ≤ ((1 : ℕ) : ℤ) := by
+    simp [pbsWitKskErr]
+  have hmargin : ∀ s ∈ pbsWitSIn.support, bootGateMarginOKInt 8 (2 ^ 17)
+      (max 1 (apPBSNoiseBound (1 * 4) 8 1 17 1 1 17 1))
+      ((1 + ((∑ i : Fin 1, (s i).natAbs : ℕ) : ℚ)) / 2) := by
+    intro s hs
+    rw [(PMF.mem_support_pure_iff _ _).mp hs]
+    norm_num [bootGateMarginOKInt, apPBSNoiseBound, pbsNoiseBound]
+  refine ⟨fun ct hct => apGatePBSScheme_dec_enc_eq 1 1 pbsWitSIn
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17) hin
+      (by norm_num) ek (fun _ => 1) true hct,
+    indCPADRealGame_apGatePBSScheme_eq_indCPAGame 1 1 pbsWitSIn
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hksk hmargin false A,
+    indCPADAdvantage_apGatePBSScheme_eq_indCPAAdvantage 1 1 pbsWitSIn
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hksk hmargin A,
+    indCPADGuessAdvantage_apGatePBSScheme_eq_sim 1 1 pbsWitSIn
+      (pbsWitRLWE 8 (2 ^ 17)) pbsWitEIn _ (pbsWitKskErr 8 17)
+      (by norm_num) (fun _ => by norm_num) (fun _ => by norm_num) (fun _ => by norm_num)
+      hin hbk hksk hmargin A⟩
+
+-- Degenerate `n = 0` (`Aut`, `WinAut`, `AP`) and `k = 0` (`MultiBit`) boundary witnesses
+-- at `d = 4` (`m = 2`), `q = 64`, `B_in = 1`, exercising vacuous `n ≠ 0 →` / `k ≠ 0 →` guards.
+example
+    (A₁ : INDCPADAdversary Bool (LWECiphertext 0 64) (AutEvalKey 2 0 64 0 0 0) GateOp Bool)
+    (A₂ : INDCPADAdversary Bool (LWECiphertext 0 64)
+      (WindowedAutEvalKey 0 2 0 64 0 0 0) GateOp Bool)
+    (A₃ : INDCPADAdversary Bool (LWECiphertext (0 * 1) 64)
+      (MultiBitEvalKey 4 64 0 0 0 1) GateOp Bool)
+    (A₄ : INDCPADAdversary Bool (LWECiphertext 0 64) (APEvalKey 0 4 64 0 0 0 0) GateOp Bool) :
+    let s0 : PMF (Fin 0 → ℤ) := PMF.pure Fin.elim0
+    let sb0 : PMF (Fin (0 * 1) → Bool) := PMF.pure (fun i => absurd i.isLt (by omega))
+    let r0 := pbsWitRLWE 4 64
+    let bk0 : PMF ((Fin 0 → Fin 0 → Negacyclic ℤ 4) × (Fin 0 → Fin 0 → Negacyclic ℤ 4)) :=
+      PMF.pure (Fin.elim0, Fin.elim0)
+    let ak0 : PMF ((Fin 0 → Negacyclic ℤ 4) × (Fin 0 → Negacyclic ℤ 4)) :=
+      PMF.pure (Fin.elim0, Fin.elim0)
+    let ks0 : PMF (Fin 4 → Fin 0 → ℤ) := PMF.pure (fun _ => Fin.elim0)
+    let S₁ := autGatePBSScheme 0 0 0 s0 r0 pbsWitEIn bk0 ak0 ks0
+    let S₂ := windowedAutGatePBSScheme 0 0 0 0 s0 r0 pbsWitEIn bk0 Fin.elim0
+      (PMF.pure (pbsWitUnitPoly 4)) ks0
+    let S₃ := multiBitGatePBSScheme 0 0 sb0 r0 pbsWitEIn (fun g => g.elim0) ks0
+    let S₄ := apGatePBSScheme 0 0 s0 r0 pbsWitEIn (fun i => i.elim0) ks0
+    indCPADAdvantage S₁ A₁ =
+      indCPAAdvantage S₁ (toPassiveAdversary evalGatePlain (fun _ m => pure m) A₁) ∧
+    indCPADAdvantage S₂ A₂ =
+      indCPAAdvantage S₂ (toPassiveAdversary evalGatePlain (fun _ m => pure m) A₂) ∧
+    indCPADAdvantage S₃ A₃ =
+      indCPAAdvantage S₃ (toPassiveAdversary evalGatePlain (fun _ m => pure m) A₃) ∧
+    indCPADAdvantage S₄ A₄ =
+      indCPAAdvantage S₄ (toPassiveAdversary evalGatePlain (fun _ m => pure m) A₄) := by
+  have hin : ∀ e ∈ pbsWitEIn.support, |e| ≤ ((1 : ℕ) : ℤ) := by simp [pbsWitEIn]
+  have hm0 : ∀ s ∈ (PMF.pure (Fin.elim0 : Fin 0 → ℤ)).support,
+      bootGateMarginOKInt (2 ^ 2) 64 (max 1 0) (1 / 2 + ∑ i : Fin 0, |(s i : ℚ)|) := by
+    intro s hs
+    norm_num [bootGateMarginOKInt]
+  have hmb0 : ∀ s ∈ (PMF.pure (fun i : Fin (0 * 1) => absurd i.isLt (by omega) :
+      Fin (0 * 1) → Bool)).support,
+      bootGateMarginOKInt 4 64 (max 1 0) ((1 + (BitString.weight s : ℚ)) / 2) := by
+    intro s hs
+    rw [(PMF.mem_support_pure_iff _ _).mp hs]
+    norm_num [bootGateMarginOKInt, BitString.weight]
+  have hap0 : ∀ s ∈ (PMF.pure (Fin.elim0 : Fin 0 → ℤ)).support,
+      bootGateMarginOKInt 4 64 (max 1 (apPBSNoiseBound (0 * 0) 4 0 0 0 0 0 0))
+        ((1 + ((∑ i : Fin 0, (s i).natAbs : ℕ) : ℚ)) / 2) := by
+    intro s hs
+    norm_num [bootGateMarginOKInt, apPBSNoiseBound]
+  refine ⟨indCPADAdvantage_autGatePBSScheme_eq_indCPAAdvantage (B_rgsw := 0) (B_ak := 0)
+      (B_lweks := 0) 0 0 0 _ _ _ _ _ _ (by norm_num) (fun h => absurd rfl h)
+      (fun h => absurd rfl h) (fun h => absurd rfl h) hin
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h) hm0 A₁,
+    indCPADAdvantage_windowedAutGatePBSScheme_eq_indCPAAdvantage (B_rgsw := 0) (B_ak := 0)
+      (B_lweks := 0) 0 0 0 0 _ _ _ _ _ _ _ (fun h => absurd rfl h) (by norm_num)
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h) hin
+      (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+      (fun h => absurd rfl h) hm0 A₂,
+    indCPADAdvantage_multiBitGatePBSScheme_eq_indCPAAdvantage (B_rgsw := 0) (B_lweks := 0)
+      0 0 _ _ _ _ _ (by norm_num) (fun h => absurd rfl h) (fun h => absurd rfl h) hin
+      (fun h => absurd rfl h) (fun h => absurd rfl h) hmb0 A₃,
+    indCPADAdvantage_apGatePBSScheme_eq_indCPAAdvantage (B_rgsw := 0) (B_lweks := 0)
+      0 0 _ _ _ _ _ (by norm_num) (fun h => absurd rfl h) (fun h => absurd rfl h)
+      (fun h => absurd rfl h) hin (fun h => absurd rfl h) (fun h => absurd rfl h) hap0 A₄⟩
+
+-- Exact `e = q / 8` overflow boundary witness (`q = 16`, `e = 2`, `s = ![1]`).
+example :
+    let E : BoolPBSEngine 4 1 16 Unit (Fin 1 → ℤ) :=
+      { secretCast := fun s i => (s i : ZMod 16)
+        pbs := fun _ _ ct => ct
+        keyGen := PMF.pure ⟨(), fun _ => 1⟩
+        eInLaw := PMF.pure ((16 / 8 : ℕ) : ℤ) }
+    let A : INDCPADAdversary Bool (LWECiphertext 1 16) Unit GateOp Bool := fun _ => do
+      let _ ← ProbOracleComp.query (INDCPADQuery.enc false false)
+      let out ← ProbOracleComp.query (INDCPADQuery.dec 0)
+      pure (out.getD false)
+    decodeBoolMod 16 (fun _ : Fin 1 => (1 : ZMod 16))
+      ⟨0, ((boolPhase 16 false + (16 / 8 : ℕ) : ℤ) : ZMod 16)⟩ = true ∧
+    indCPADRealGame E.toScheme false A = PMF.pure true ∧
+    indCPADSimGame E.toScheme E.idealDec false A = PMF.pure false ∧
+    Game.advantage (indCPADRealGame E.toScheme false A)
+      (indCPADSimGame E.toScheme E.idealDec false A) = 1 :=
+  ⟨decodeBoolMod_fails_of_overflow (by norm_num) (fun _ : Fin 1 => (1 : ZMod 16)) _
+      (by simp [LWECiphertext.phase]),
+    BoolPBSEngine.indCPADAdvantage_overflow_eq_one
+      ({ secretCast := fun s i => (s i : ZMod 16)
+         pbs := fun _ _ ct => ct
+         keyGen := PMF.pure ⟨(), fun _ => 1⟩
+         eInLaw := PMF.pure ((16 / 8 : ℕ) : ℤ) } :
+        BoolPBSEngine 4 1 16 Unit (Fin 1 → ℤ)) (by norm_num) (by simp [pmf_norm])⟩
+
+end PBSVariantINDCPAD
