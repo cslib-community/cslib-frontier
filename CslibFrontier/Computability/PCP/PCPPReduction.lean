@@ -13,16 +13,12 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.PCP.LocalTest.Property
 public import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -297,28 +293,9 @@ theorem acceptProb_toLocalTest_eq_countP (d : PCPPDesc) (hwf : d.WellFormed)
   classical
   rw [LocalTest.acceptProb, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
   congr 1
-  have hsum : (∑ idx : Fin d.checks.length,
-      if (d.toLocalTest hwf).Passes (Sum.elim w pf) idx then (1 : ℝ) else 0) =
-      (∑ idx : Fin d.checks.length,
-        if decide (d.checks[idx.val].passesOn (evalPos w pf)) = true then (1 : ℝ) else 0) :=
-    Finset.sum_congr rfl fun idx _ => by
-      simp only [passes_toLocalTest_iff, decide_eq_true_eq]
-  rw [hsum, Finset.sum_boole]
-  congr 1
-  have hall : (List.finRange d.checks.length).toFinset = Finset.univ := by
-    ext x
-    simp
-  have hcnt := ((List.nodup_finRange d.checks.length).card_eq_countP
-    (P := fun idx : Fin d.checks.length =>
-      decide (d.checks[idx.val].passesOn (evalPos w pf)))).symm
-  rw [hall] at hcnt
-  rw [← hcnt]
-  have hmap : d.checks = (List.finRange d.checks.length).map fun idx => d.checks[idx.val] := by
-    apply List.ext_getElem (by simp)
-    intro i hi _
-    simp
-  conv_rhs => rw [hmap, List.countP_map]
-  rfl
+  rw [List.countP_eq_card_filter_getElem, ← Finset.sum_boole]
+  exact Finset.sum_congr rfl fun idx _ => by
+    simp only [passes_toLocalTest_iff, decide_eq_true_eq]; rfl
 
 /-! ### Exercise 7.12: Splitting an `r`-query check into exact 3-OR checks -/
 
@@ -407,36 +384,36 @@ private theorem queries_lt_of_mem_splitClauseChecks {auxStart bound : ℕ} {lits
       · exact hget (t + 1) (by omega)
       · omega
 
+private theorem mem_splitClauseChecks_of_ge_four {auxStart : ℕ} {lits : List (ℕ × Bool)}
+    (hk : 4 ≤ lits.length) {t : ℕ} (ht : t < lits.length - 2) :
+    (if t = 0 then
+        threeORCheck (lits.getD 0 (0, false)).1 (lits.getD 1 (0, false)).1 auxStart
+          (lits.getD 0 (0, false)).2 (lits.getD 1 (0, false)).2 true
+      else if t + 1 = lits.length - 2 then
+        threeORCheck (auxStart + t - 1) (lits.getD (lits.length - 2) (0, false)).1
+          (lits.getD (lits.length - 1) (0, false)).1 false
+          (lits.getD (lits.length - 2) (0, false)).2 (lits.getD (lits.length - 1) (0, false)).2
+      else
+        threeORCheck (auxStart + t - 1) (lits.getD (t + 1) (0, false)).1 (auxStart + t) false
+          (lits.getD (t + 1) (0, false)).2 true) ∈ splitClauseChecks auxStart lits := by
+  unfold splitClauseChecks
+  dsimp only
+  have hne1 : ¬(lits.length ≤ 1) := by omega
+  have hne2 : ¬(lits.length = 2) := by omega
+  have hne3 : ¬(lits.length = 3) := by omega
+  simp only [hne1, hne2, hne3, ↓reduceIte]
+  exact List.mem_map_of_mem (List.mem_range.mpr ht)
+
 private theorem splitClauseChecks_aux_true_of_false {auxStart : ℕ} {lits : List (ℕ × Bool)}
     {σ : ℕ → Bool} (hk : 4 ≤ lits.length)
     (hfalse : ∀ i < lits.length, σ (lits.getD i (0, false)).1 ≠ (lits.getD i (0, false)).2)
     (hall : ∀ chk ∈ splitClauseChecks auxStart lits, chk.passesOn σ) :
     ∀ t < lits.length - 3, σ (auxStart + t) = true := by
-  have hmem_t : ∀ t < lits.length - 2,
-      (if t = 0 then
-          threeORCheck (lits.getD 0 (0, false)).1 (lits.getD 1 (0, false)).1 auxStart
-            (lits.getD 0 (0, false)).2 (lits.getD 1 (0, false)).2 true
-        else if t + 1 = lits.length - 2 then
-          threeORCheck (auxStart + t - 1) (lits.getD (lits.length - 2) (0, false)).1
-            (lits.getD (lits.length - 1) (0, false)).1 false
-            (lits.getD (lits.length - 2) (0, false)).2 (lits.getD (lits.length - 1) (0, false)).2
-        else
-          threeORCheck (auxStart + t - 1) (lits.getD (t + 1) (0, false)).1 (auxStart + t) false
-            (lits.getD (t + 1) (0, false)).2 true).passesOn σ := by
-    intro t ht
-    apply hall
-    unfold splitClauseChecks
-    dsimp only
-    have hne1 : ¬(lits.length ≤ 1) := by omega
-    have hne2 : ¬(lits.length = 2) := by omega
-    have hne3 : ¬(lits.length = 3) := by omega
-    simp only [hne1, hne2, hne3, ↓reduceIte]
-    exact List.mem_map_of_mem (List.mem_range.mpr ht)
   intro t
   induction t with
   | zero =>
     intro _
-    have h := hmem_t 0 (by omega)
+    have h := hall _ (mem_splitClauseChecks_of_ge_four hk (by omega : 0 < lits.length - 2))
     simp only [↓reduceIte, passesOn_threeORCheck] at h
     rcases h with h | h | h
     · exact absurd h (hfalse 0 (by omega))
@@ -445,7 +422,7 @@ private theorem splitClauseChecks_aux_true_of_false {auxStart : ℕ} {lits : Lis
   | succ t ih =>
     intro ht
     have hprev := ih (by omega)
-    have h := hmem_t (t + 1) (by omega)
+    have h := hall _ (mem_splitClauseChecks_of_ge_four hk (by omega : t + 1 < lits.length - 2))
     have hne0 : ¬(t + 1 = 0) := by omega
     have hnel : ¬(t + 1 + 1 = lits.length - 2) := by omega
     simp only [hne0, hnel, ↓reduceIte, passesOn_threeORCheck] at h
@@ -482,33 +459,11 @@ private theorem exists_lit_of_forall_splitClauseChecks {auxStart : ℕ} {lits : 
     · omega
   · have haux := splitClauseChecks_aux_true_of_false (by omega) hfalse hall (lits.length - 4)
       (by omega)
-    have hlast : (threeORCheck (auxStart + (lits.length - 3) - 1)
-        (lits.getD (lits.length - 2) (0, false)).1 (lits.getD (lits.length - 1) (0, false)).1 false
-        (lits.getD (lits.length - 2) (0, false)).2
-        (lits.getD (lits.length - 1) (0, false)).2).passesOn σ := by
-      apply hall
-      unfold splitClauseChecks
-      dsimp only
-      have hne1 : ¬(lits.length ≤ 1) := by omega
-      have hne2 : ¬(lits.length = 2) := by omega
-      have hne3 : ¬(lits.length = 3) := by omega
-      simp only [hne1, hne2, hne3, ↓reduceIte]
-      have hmem := List.mem_map_of_mem
-        (f := fun t => if t = 0 then
-            threeORCheck (lits.getD 0 (0, false)).1 (lits.getD 1 (0, false)).1 auxStart
-              (lits.getD 0 (0, false)).2 (lits.getD 1 (0, false)).2 true
-          else if t + 1 = lits.length - 2 then
-            threeORCheck (auxStart + t - 1) (lits.getD (lits.length - 2) (0, false)).1
-              (lits.getD (lits.length - 1) (0, false)).1 false
-              (lits.getD (lits.length - 2) (0, false)).2 (lits.getD (lits.length - 1) (0, false)).2
-          else
-            threeORCheck (auxStart + t - 1) (lits.getD (t + 1) (0, false)).1 (auxStart + t) false
-              (lits.getD (t + 1) (0, false)).2 true)
-        (List.mem_range.mpr (by omega : lits.length - 3 < lits.length - 2))
-      have hne0 : ¬(lits.length - 3 = 0) := by omega
-      have heql : lits.length - 3 + 1 = lits.length - 2 := by omega
-      simpa only [hne0, heql, ↓reduceIte] using hmem
-    rw [passesOn_threeORCheck] at hlast
+    have hlast := hall _ (mem_splitClauseChecks_of_ge_four (by omega : 4 ≤ lits.length)
+      (by omega : lits.length - 3 < lits.length - 2))
+    have hne0 : ¬(lits.length - 3 = 0) := by omega
+    have heql : lits.length - 3 + 1 = lits.length - 2 := by omega
+    simp only [hne0, heql, ↓reduceIte, passesOn_threeORCheck] at hlast
     have hsub : auxStart + (lits.length - 3) - 1 = auxStart + (lits.length - 4) := by omega
     rw [hsub, haux] at hlast
     rcases hlast with h | h | h

@@ -12,15 +12,14 @@ import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.PropertyTesting.PCPP
-import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -300,6 +299,10 @@ private theorem binaryValue_reverse_lt {bs : List Bool} {N : ℕ} (h : bs.length
   have := BitString.binaryValue_lt_two_pow bs.reverse
   rwa [List.length_reverse, h] at this
 
+private theorem binaryValue_naeBit_lt (n idx : ℕ) (f : ℕ → Bool) :
+    BitString.binaryValue ((Cslib.Radix.baseDigits 6 (2 ^ n) idx).map f).reverse < 2 ^ (2 ^ n) :=
+  binaryValue_reverse_lt (by simp [Cslib.Radix.length_baseDigits])
+
 private theorem wellFormed_longCodePCPPDesc_check (c : Σ n, Circuit signature n 1)
     {chk : PCPPCheck}
     (hchk : chk ∈
@@ -326,17 +329,9 @@ private theorem wellFormed_longCodePCPPDesc_check (c : Σ n, Circuit signature n
     have hy' := List.mem_range.mp hy
     rcases hp with rfl | rfl | rfl <;> omega
   · obtain ⟨idx, _, rfl⟩ := List.mem_map.mp h2
-    have hlen : (Cslib.Radix.baseDigits 6 (2 ^ c.1) idx).length = 2 ^ c.1 :=
-      Cslib.Radix.length_baseDigits 6 (2 ^ c.1) idx
-    have hv0 : BitString.binaryValue
-        ((Cslib.Radix.baseDigits 6 (2 ^ c.1) idx).map naeBit0).reverse < 2 ^ (2 ^ c.1) :=
-      binaryValue_reverse_lt (by simp [hlen])
-    have hv1 : BitString.binaryValue
-        ((Cslib.Radix.baseDigits 6 (2 ^ c.1) idx).map naeBit1).reverse < 2 ^ (2 ^ c.1) :=
-      binaryValue_reverse_lt (by simp [hlen])
-    have hv2 : BitString.binaryValue
-        ((Cslib.Radix.baseDigits 6 (2 ^ c.1) idx).map naeBit2).reverse < 2 ^ (2 ^ c.1) :=
-      binaryValue_reverse_lt (by simp [hlen])
+    have hv0 := binaryValue_naeBit_lt c.1 idx naeBit0
+    have hv1 := binaryValue_naeBit_lt c.1 idx naeBit1
+    have hv2 := binaryValue_naeBit_lt c.1 idx naeBit2
     refine ⟨rfl, fun p hp => ?_, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hp
     rcases hp with rfl | rfl | rfl <;> omega
@@ -417,8 +412,8 @@ private theorem funcEquivFin_symm_circuitTruthTable (c : Σ n, Circuit signature
   have hi : (BitString.equivFin c.1 x).val < bs.length := by simp [bs, hx]
   have htb : (BitString.binaryValue bs.reverse).testBit (BitString.equivFin c.1 x).val =
       bs[(BitString.equivFin c.1 x).val] := by
-    rw [← BitString.getD_lowBits hi, ← BitString.lsbValue_eq_binaryValue_reverse,
-      BitString.lowBits_lsbValue, List.getD_eq_getElem _ _ hi]
+    rw [← BitString.lsbValue_eq_binaryValue_reverse, BitString.testBit_lsbValue,
+      List.getD_eq_getElem _ _ hi]
   simp only [circuitTruthTableNat]
   rw [htb]
   simp only [bs, List.getElem_map, List.getElem_range]
@@ -436,8 +431,8 @@ private theorem funcEquivFin_symm_projNat (n : ℕ) (j : Fin n) :
   have hi : (BitString.equivFin n x).val < bs.length := by simp [bs, hx]
   have htb : (BitString.binaryValue bs.reverse).testBit (BitString.equivFin n x).val =
       bs[(BitString.equivFin n x).val] := by
-    rw [← BitString.getD_lowBits hi, ← BitString.lsbValue_eq_binaryValue_reverse,
-      BitString.lowBits_lsbValue, List.getD_eq_getElem _ _ hi]
+    rw [← BitString.lsbValue_eq_binaryValue_reverse, BitString.testBit_lsbValue,
+      List.getD_eq_getElem _ _ hi]
   simp only [projNat]
   rw [htb]
   simp only [bs, List.getElem_map, List.getElem_range]
@@ -451,32 +446,6 @@ private theorem evalPos_add (n ℓ : ℕ) (w : Fin n → Bool) (pf : Fin ℓ →
   congr 1
   exact Fin.ext (Nat.add_sub_cancel_left n k)
 
-private theorem countP_flatMap_eq_sum {α β : Type*} (l : List α) (f : α → List β)
-    (p : β → Bool) :
-    (l.flatMap f).countP p = (l.map fun a => (f a).countP p).sum := by
-  induction l with
-  | nil => simp
-  | cons a t ih => simp [List.flatMap_cons, List.countP_append, ih]
-
-private theorem sum_list_range (m : ℕ) (f : ℕ → ℝ) :
-    ((List.range m).map f).sum = ∑ i : Fin m, f i.val := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, ih, Fin.sum_univ_castSucc]
-    simp
-
-private theorem countP_range_eq_sum_fin (m : ℕ) (p : ℕ → Bool) :
-    ((List.range m).countP p : ℝ) = ∑ i : Fin m, if p i.val = true then (1 : ℝ) else 0 := by
-  induction m with
-  | zero => simp
-  | succ m ih =>
-    rw [List.range_succ, List.countP_append, Nat.cast_add, ih, Fin.sum_univ_castSucc]
-    simp only [List.countP_cons, List.countP_nil, Fin.val_castSucc, Fin.val_last]
-    by_cases h : p m = true
-    · simp [h]
-    · simp [h]
-
 private theorem countP_blrChecksRaw (n : ℕ) (w : Fin n → Bool)
     (pf : Fin (2 ^ (2 ^ n)) → Bool) :
     ((blrChecksRaw n (2 ^ (2 ^ n))).countP
@@ -487,14 +456,14 @@ private theorem countP_blrChecksRaw (n : ℕ) (w : Fin n → Bool)
       ∑ x : Fin (2 ^ (2 ^ n)), ∑ y : Fin (2 ^ (2 ^ n)),
         if (pf x ^^ pf y) = pf ⟨x.val ^^^ y.val, Nat.xor_lt_two_pow x.isLt y.isLt⟩
         then (1 : ℝ) else 0 := by
-    rw [blrChecksRaw, countP_flatMap_eq_sum, Nat.cast_list_sum, List.map_map]
+    rw [blrChecksRaw, List.countP_flatMap, Nat.cast_list_sum, List.map_map]
     change ((List.range (2 ^ (2 ^ n))).map fun x =>
       (((List.range (2 ^ (2 ^ n))).map fun y =>
           (⟨[n + x, n + y, n + (x ^^^ y)], blrTable⟩ : PCPPCheck)).countP
         (fun chk => decide (chk.passesOn (evalPos w pf))) : ℝ)).sum = _
-    rw [sum_list_range]
+    rw [List.sum_map_range]
     refine Finset.sum_congr rfl fun x _ => ?_
-    rw [List.countP_map, countP_range_eq_sum_fin]
+    rw [List.countP_map, List.countP_range_eq_card_filter, ← Finset.sum_boole]
     refine Finset.sum_congr rfl fun y _ => ?_
     simp only [Function.comp_def, decide_eq_true_eq, passesOn_blrTable,
       evalPos_add n (2 ^ (2 ^ n)) w pf x.isLt, evalPos_add n (2 ^ (2 ^ n)) w pf y.isLt,
@@ -553,9 +522,8 @@ private theorem funcEquivFin_condorcetVotes (n : ℕ) (idx : Fin (6 ^ (2 ^ n))) 
     have hk : k.val < ds.length := hds.symm ▸ k.isLt
     have hki : k.val < bs.length := by simp [bs, hk]
     have htb : v.testBit k.val = bs[k.val] := by
-      rw [← BitString.getD_lowBits hki]
       dsimp only [v]
-      rw [← BitString.lsbValue_eq_binaryValue_reverse, BitString.lowBits_lsbValue,
+      rw [← BitString.lsbValue_eq_binaryValue_reverse, BitString.testBit_lsbValue,
         List.getD_eq_getElem _ _ hki]
     change condorcetVotes (naeEquiv n idx) c x = v.testBit k.val
     rw [htb]
@@ -583,8 +551,8 @@ private theorem countP_naeChecksRaw (n : ℕ) (w : Fin n → Bool)
     ((naeChecksRaw n (2 ^ n) (6 ^ (2 ^ n))).countP
       (fun chk => decide (chk.passesOn (evalPos w pf))) : ℝ) / (6 ^ (2 ^ n)) =
       (naeTest (Fin n → Bool)).acceptProb (pf ∘ funcEquivFin n) := by
-  rw [naeChecksRaw, List.countP_map, countP_range_eq_sum_fin, LocalTest.acceptProb,
-    Fintype.expect_eq_sum_div_card]
+  rw [naeChecksRaw, List.countP_map, List.countP_range_eq_card_filter, ← Finset.sum_boole,
+    LocalTest.acceptProb, Fintype.expect_eq_sum_div_card]
   have hcard : (Fintype.card ((Fin n → Bool) → Equiv.Perm (Fin 3)) : ℝ) = (6 ^ (2 ^ n) : ℝ) := by
     rw [← Fintype.card_congr (naeEquiv n), Fintype.card_fin]
     push_cast
@@ -592,17 +560,9 @@ private theorem countP_naeChecksRaw (n : ℕ) (w : Fin n → Bool)
   rw [hcard]
   congr 1
   refine Fintype.sum_equiv (naeEquiv n) _ _ fun idx => ?_
-  have hlen : (Cslib.Radix.baseDigits 6 (2 ^ n) idx.val).length = 2 ^ n :=
-    Cslib.Radix.length_baseDigits 6 (2 ^ n) idx.val
-  have hv0 : BitString.binaryValue
-      ((Cslib.Radix.baseDigits 6 (2 ^ n) idx.val).map naeBit0).reverse < 2 ^ (2 ^ n) :=
-    binaryValue_reverse_lt (by simp [hlen])
-  have hv1 : BitString.binaryValue
-      ((Cslib.Radix.baseDigits 6 (2 ^ n) idx.val).map naeBit1).reverse < 2 ^ (2 ^ n) :=
-    binaryValue_reverse_lt (by simp [hlen])
-  have hv2 : BitString.binaryValue
-      ((Cslib.Radix.baseDigits 6 (2 ^ n) idx.val).map naeBit2).reverse < 2 ^ (2 ^ n) :=
-    binaryValue_reverse_lt (by simp [hlen])
+  have hv0 := binaryValue_naeBit_lt n idx.val naeBit0
+  have hv1 := binaryValue_naeBit_lt n idx.val naeBit1
+  have hv2 := binaryValue_naeBit_lt n idx.val naeBit2
   simp only [Function.comp_def, decide_eq_true_eq, passesOn_naeTable,
     evalPos_add n (2 ^ (2 ^ n)) w pf hv0, evalPos_add n (2 ^ (2 ^ n)) w pf hv1,
     evalPos_add n (2 ^ (2 ^ n)) w pf hv2, LocalTest.Passes, naeTest, Matrix.cons_val]
@@ -632,8 +592,8 @@ private theorem countP_scChecksRaw (c : Σ n, Circuit signature n 1) (w : Fin c.
         (pf ∘ funcEquivFin c.1) := by
   have hind : circuitTruthTableNat c (2 ^ c.1) < 2 ^ (2 ^ c.1) :=
     binaryValue_reverse_lt (by simp)
-  rw [scChecksRaw, List.countP_map, countP_range_eq_sum_fin, LocalTest.acceptProb,
-    Fintype.expect_eq_sum_div_card]
+  rw [scChecksRaw, List.countP_map, List.countP_range_eq_card_filter, ← Finset.sum_boole,
+    LocalTest.acceptProb, Fintype.expect_eq_sum_div_card]
   have hcard : (Fintype.card ((Fin c.1 → Bool) → Bool) : ℝ) = (2 ^ (2 ^ c.1) : ℝ) := by
     rw [Fintype.card_congr (funcEquivFin c.1), Fintype.card_fin]
     push_cast
@@ -669,14 +629,14 @@ private theorem countP_lcChecksRaw (n : ℕ) (w : Fin n → Bool)
         if (pf y ^^ pf ⟨projNat (2 ^ n) j.val ^^^ y.val,
             Nat.xor_lt_two_pow (binaryValue_reverse_lt (by simp)) y.isLt⟩) = w j
         then (1 : ℝ) else 0 := by
-    rw [lcChecksRaw, countP_flatMap_eq_sum, Nat.cast_list_sum, List.map_map]
+    rw [lcChecksRaw, List.countP_flatMap, Nat.cast_list_sum, List.map_map]
     change ((List.range n).map fun j =>
       (((List.range (2 ^ (2 ^ n))).map fun y =>
           (⟨[j, n + y, n + (projNat (2 ^ n) j ^^^ y)], blrTable⟩ : PCPPCheck)).countP
         (fun chk => decide (chk.passesOn (evalPos w pf))) : ℝ)).sum = _
-    rw [sum_list_range]
+    rw [List.sum_map_range]
     refine Finset.sum_congr rfl fun j _ => ?_
-    rw [List.countP_map, countP_range_eq_sum_fin]
+    rw [List.countP_map, List.countP_range_eq_card_filter, ← Finset.sum_boole]
     refine Finset.sum_congr rfl fun y _ => ?_
     have hpj : projNat (2 ^ n) j.val < 2 ^ (2 ^ n) := binaryValue_reverse_lt (by simp)
     have hxor : projNat (2 ^ n) j.val ^^^ y.val < 2 ^ (2 ^ n) := Nat.xor_lt_two_pow hpj y.isLt
