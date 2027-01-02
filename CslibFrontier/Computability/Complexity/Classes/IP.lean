@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Probabilistic.Oracle
-public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
+import CslibFrontier.Languages.Probabilistic.BitString
 
 /-!
 # Interactive proofs and the class IP

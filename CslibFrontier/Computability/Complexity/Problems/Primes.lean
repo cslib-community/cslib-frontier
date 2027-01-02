@@ -7,8 +7,11 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
-public import CslibFrontier.Algorithms.WordRAM.AKS
+public import CslibFrontier.Computability.Complexity.Classes.P
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
+public import Mathlib.Data.Nat.Prime.Defs
+import CslibFrontier.Algorithms.WordRAM.AKS
+import CslibFrontier.Computability.Complexity.Classes.P.WordRAM
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 
