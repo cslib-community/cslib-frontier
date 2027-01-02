@@ -31,7 +31,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
 open Cslib.Crypto.Protocols.ThresholdPRF
-open scoped ENNReal
 
 section LoopBridge
 

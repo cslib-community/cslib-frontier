@@ -18,7 +18,8 @@ import Mathlib.Tactic.Linarith
 Internal proof-scaffolding module (not re-exported by the public umbrella
 `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF`) providing output-slice planting,
 slice-forwarding simulation, `runState` logging bridges, and `cylinderAcc` coupling inequalities
-consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`.
+consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`, `CDHLoopBridge`, and
+`CDHHitBridge`.
 
 ## Main definitions
 

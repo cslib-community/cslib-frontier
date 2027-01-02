@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.OutSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindSum
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Internal Bridge from `saltedThreshOPRFHitExperiment` to `saltedThreshOPRFCDHGame`
@@ -42,131 +43,65 @@ section HitBridge
 variable {F Party G Salt X Out State : Type}
   [Field F] [Fintype Party] [DecidableEq Party] [AddCommGroup G] [Module F G]
 
-omit [DecidableEq Party] in
-private theorem length_extractOutLog_round_le [DecidableEq Salt] {T : ℕ}
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (sk : F) (r : Shamir.Randomness params) (a : Salt)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G)
-    {B : SaltedThreshOPRFOnline F Party G Salt X Out State params I}
-    (hB : ∀ c, (B c).IsQueryBounded T) (st : Option (State × (G ⊕ Out)))
-    (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
-    {resp : SaltedThreshOPRFAction F Party X State I}
-    {log1 : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)}
-    (h1 : (resp, log1) ∈ (ProbComp.eval (((B ⟨Shamir.Feldman.commit params g r sk,
-      fun i => Shamir.share params r sk i.val, a, st⟩).runState
-      fun d l => pure (combineOracle H_in H_aux d,
-        l ++ [(d, combineOracle H_in H_aux d)])).run pre)).support) :
-    (extractOutLog a log1).length ≤ (extractOutLog a pre).length + T := by
-  classical
-  let chal : SaltedThreshOPRFChallenge F Party G Salt Out State params I :=
-    { commit := Shamir.Feldman.commit params g r sk
-      corruptShares := fun i => Shamir.share params r sk i.val
-      salt := a, reply := st }
-  have hm : (resp, extractOutLog a log1) ∈
-      (ProbComp.eval ((simOprfRo a H_aux (B chal) (extractOutLog a pre)).run
-        fun q => pure (H_in q))).support := by
-    rw [eval_simOprfRo_eq_runState, PMF.mem_support_map_iff]
-    exact ⟨(resp, log1), h1, rfl⟩
-  exact length_outLog_simOprfRo_le a H_aux H_in (hB chal) _ _ hm
+private def hashOutCost {Salt X G : Type} : SaltedThreshOPRFDomain Salt X G → ℕ
+  | (_, .hashOut _ _) => 1
+  | (_, .hashIn _) => 0
 
 omit [DecidableEq Party] in
-private theorem length_extractOutLog_postLoop_le [DecidableEq Salt] [DecidableEq X] {T : ℕ}
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (sk : F) (r : Shamir.Randomness params) (a : Salt)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G)
+private theorem isCostBounded_hashOutCost_postLoop [DecidableEq X] {T : ℕ}
+    (params : Shamir.Params F Party) (I : Finset Party) (g : G) (sk : F)
+    (r : Shamir.Randomness params) (a : Salt)
     {B : SaltedThreshOPRFOnline F Party G Salt X Out State params I}
     (hB : ∀ c, (B c).IsQueryBounded T) (xStar : X) :
-    ∀ (rem : ℕ) (st : Option (State × (G ⊕ Out)))
-      (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
-      (z : Bool × List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
-      z ∈ (ProbComp.eval (((saltedThreshOPRFPostLoop params I g sk r a B xStar rem st).runState
-        fun d l => pure (combineOracle H_in H_aux d,
-          l ++ [(d, combineOracle H_in H_aux d)])).run pre)).support →
-      (extractOutLog a z.2).length ≤ (extractOutLog a pre).length + (rem + 1) * T
-  | rem, st, pre, z, hz => by
-    rw [saltedThreshOPRFPostLoop_eq, runState_bind, StateT.run_bind, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hz
-    obtain ⟨⟨resp, log1⟩, h1, h2⟩ := hz
-    have hlen1 := length_extractOutLog_round_le params I g sk r a H_aux H_in hB st pre h1
-    have hpure (v : Bool)
-        (h : z ∈ (ProbComp.eval (((pure v : ProbOracleComp _ Bool).runState fun d l =>
-          pure (combineOracle H_in H_aux d,
-            l ++ [(d, combineOracle H_in H_aux d)])).run log1)).support) :
-        (extractOutLog a z.2).length ≤ (extractOutLog a pre).length + (rem + 1) * T := by
-      simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-        Set.mem_singleton_iff] at h
-      rw [congrArg Prod.snd h]
-      exact hlen1.trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left T (Nat.succ_pos rem)) _)
+    ∀ (rem : ℕ) (st : Option (State × (G ⊕ Out))),
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) hashOutCost)
+        (saltedThreshOPRFPostLoop params I g sk r a B xStar rem st) ((rem + 1) * T)
+  | rem, st => by
+    rw [saltedThreshOPRFPostLoop_eq]
+    refine (((hB _).of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp [hashOutCost]).bind
+      (m := rem * T) fun resp => ?_).mono (le_of_eq (by ring))
     cases resp with
-    | guess b => exact hpure b h2
-    | challenge _ _ => exact hpure false h2
-    | eval server x blind st' =>
+    | guess _ | challenge _ _ => exact .pure _ _
+    | eval _ x _ _ =>
       cases rem with
-      | zero => exact hpure false h2
+      | zero => exact .pure _ _
       | succ rem' =>
         by_cases hx : x = xStar
-        · exact hpure false (by simpa [hx] using h2)
-        · simp only [hx, ↓reduceIte, runState_bind, runState_query, StateT.run] at h2
-          have h2' := length_extractOutLog_postLoop_le params I g sk r a H_aux H_in hB xStar
-            rem' _ _ z h2
-          rw [extractOutLog_append_hashIn] at h2'
-          linarith
+        · simp [hx, OracleComp.IsCostBounded.pure]
+        · simp only [hx, ↓reduceIte]
+          exact ((isCostBounded_query hashOutCost (a, .hashIn x)).bind fun _ =>
+            isCostBounded_hashOutCost_postLoop params I g sk r a hB xStar rem' _).mono
+              (by simp [hashOutCost])
 
 omit [DecidableEq Party] in
-/-- A `rem`-evaluation-query adaptive loop whose adversary makes at most `T` random-oracle queries
-per round logs at most `(rem + 2) * T` salt-`a` `.hashOut` queries. -/
-public theorem length_extractOutLog_trackLoop_le [Fintype Out] [Nonempty Out]
-    [DecidableEq Salt] [DecidableEq X] {T : ℕ}
-    (params : Shamir.Params F Party) (I : Finset Party) (g : G)
-    (sk : F) (r : Shamir.Randomness params) (a : Salt)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G)
+private theorem isCostBounded_hashOutCost_trackLoop [Fintype Out] [Nonempty Out] [DecidableEq X]
+    {T : ℕ} (params : Shamir.Params F Party) (I : Finset Party) (g : G) (sk : F)
+    (r : Shamir.Randomness params) (a : Salt)
     {B : SaltedThreshOPRFOnline F Party G Salt X Out State params I}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out)))
-      (pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
-      (z : (Bool × Option X) × List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)),
-      z ∈ (ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false sk r a B rem evalLog
-        st).runState fun d l => pure (combineOracle H_in H_aux d,
-          l ++ [(d, combineOracle H_in H_aux d)])).run pre)).support →
-      (extractOutLog a z.2).length ≤ (extractOutLog a pre).length + (rem + 2) * T
-  | rem, evalLog, st, pre, z, hz => by
-    rw [saltedThreshOPRFTrackLoop_eq, runState_bind, StateT.run_bind, ProbComp.eval_bind,
-      PMF.mem_support_bind_iff] at hz
-    obtain ⟨⟨resp, log1⟩, h1, h2⟩ := hz
-    have hlen1 := length_extractOutLog_round_le params I g sk r a H_aux H_in hB st pre h1
-    have hpure (v : Bool × Option X)
-        (h : z ∈ (ProbComp.eval (((pure v : ProbOracleComp _ _).runState fun d l =>
-          pure (combineOracle H_in H_aux d,
-            l ++ [(d, combineOracle H_in H_aux d)])).run log1)).support) :
-        (extractOutLog a z.2).length ≤ (extractOutLog a pre).length + (rem + 2) * T := by
-      simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-        Set.mem_singleton_iff] at h
-      rw [congrArg Prod.snd h]
-      exact hlen1.trans (Nat.add_le_add_left (Nat.le_mul_of_pos_left T (Nat.succ_pos _)) _)
-    dsimp only [oprfTrackBody] at h2
+    ∀ (rem : ℕ) (evalLog : List X) (st : Option (State × (G ⊕ Out))),
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) hashOutCost)
+        (saltedThreshOPRFTrackLoop params I g false sk r a B rem evalLog st) ((rem + 2) * T)
+  | rem, evalLog, st => by
+    rw [saltedThreshOPRFTrackLoop_eq]
+    refine (((hB _).of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp [hashOutCost]).bind
+      (m := (rem + 1) * T) fun resp => ?_).mono (le_of_eq (by ring))
     cases resp with
-    | guess b => exact hpure (b, none) h2
-    | challenge xStar stStar =>
+    | guess _ => exact .pure _ _
+    | challenge xStar _ =>
       by_cases hm : xStar ∈ evalLog
-      · exact hpure (false, none) (by simpa [hm] using h2)
-      · simp only [hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
-          StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
-          Set.mem_singleton_iff] at h2
-        obtain ⟨_, ⟨_, -, rfl⟩, u, hu, hzu⟩ := h2
-        have hpost := length_extractOutLog_postLoop_le params I g sk r a H_aux H_in hB xStar
-          rem _ log1 u hu
-        rw [(Prod.mk.inj hzu).2]
-        linarith
-    | eval server x blind st' =>
+      · simp [oprfTrackBody, hm, OracleComp.IsCostBounded.pure]
+      · simp only [oprfTrackBody, hm, ↓reduceIte, Bool.false_eq_true]
+        exact ((isCostBounded_sample hashOutCost ($ᵗ Out)).bind fun _ =>
+          (isCostBounded_hashOutCost_postLoop params I g sk r a hB xStar rem _).bind fun b =>
+            .pure (b, some xStar) 0).mono (by omega)
+    | eval _ x _ _ =>
       cases rem with
-      | zero => exact hpure (false, none) h2
+      | zero => exact .pure _ _
       | succ rem' =>
-        simp only [runState_bind, runState_query, StateT.run] at h2
-        have hrec := length_extractOutLog_trackLoop_le params I g sk r a H_aux H_in hB rem'
-          (x :: evalLog) _ _ z h2
-        rw [extractOutLog_append_hashIn] at hrec
-        linarith
+        simpa [oprfTrackBody] using ((isCostBounded_query hashOutCost (a, .hashIn x)).bind
+          fun _ => isCostBounded_hashOutCost_trackLoop params I g sk r a hB rem'
+            (x :: evalLog) _).mono (by simp [hashOutCost])
 
 private theorem pmf_bind_apply_le_sum {α ι : Type} [Fintype ι]
     (μ : PMF α) (f : α → Game) (g : ι → α → Game)
@@ -204,9 +139,7 @@ private theorem bfrom_hit_pmf_eq [Fintype F] [DecidableEq F]
   rw [PMF.bind_comm (PMF.uniformOfFintype (Shamir.Randomness params)) (PMF.uniformOfFintype Salt)]
   refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun r =>
     congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, log⟩ => ?_)))
-  cases chal with
-  | none => simp [run_pure, ProbComp.eval_pure]
-  | some xStar => simp [combineOracle, run_query, ProbComp.eval_pure]
+  cases chal <;> simp [combineOracle, run_pure, run_query, ProbComp.eval_pure]
 
 private theorem hit_trackLoop_le_sum_fdh [Fintype F]
     [DecidableEq G] [DecidableEq Salt] [DecidableEq X] [Fintype Out] [Nonempty Out]
@@ -228,45 +161,44 @@ private theorem hit_trackLoop_le_sum_fdh [Fintype F]
         (fun l : J => Shamir.share params r (sk : F) l.val) ((sk : F) • g) a q [] [] none >>=
         fdhRealCont params I J hIJ g q H_aux idxOut.val xDummy sk a B q []).run
           fun p => pure (H_in p))) true := by
-  have hlog : (fun q s => ((logHandler q).run s).run fun d => pure (combineOracle H_in H_aux d)) =
-      fun d l => pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)]) :=
-    funext fun q => funext fun s => by simp [logHandler, StateT.run, run_query]
-  rw [run_simulateState, hlog, PMF.bind_apply]
-  let μ := ProbComp.eval (((saltedThreshOPRFTrackLoop params I g false (sk : F) r a B q []
-    none).runState fun d l => pure (combineOracle H_in H_aux d,
-      l ++ [(d, combineOracle H_in H_aux d)])).run [])
+  rw [run_simulateState, show (fun q s => ((logHandler q).run s).run fun d =>
+      pure (combineOracle H_in H_aux d)) = fun d l =>
+      pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)]) from
+      funext fun _ => funext fun _ => by simp [logHandler, StateT.run, run_query], PMF.bind_apply]
   let gIdx (idxOut : Fin ((q + 2) * T)) :
-      (Bool × Option X) × List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out) → ℝ≥0∞ :=
-    fun ⟨⟨_, chal⟩, log⟩ =>
-      (match chal with
-        | none => PMF.pure false
-        | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut.val]? =
-            some (xStar, (sk : F) • H_in (a, xStar))))) true
-  refine (tsum_le_tsum (g := fun z => μ z * ∑ idxOut : Fin ((q + 2) * T), gIdx idxOut z)
-      fun z => ?_).trans ?_
-  · by_cases hz : z ∈ μ.support
-    · refine mul_le_mul_of_nonneg_left ?_ zero_le
-      rcases z with ⟨⟨b, chal⟩, log⟩
-      cases chal with
-      | none => simp [gIdx]
-      | some xStar =>
-        have hlen := length_extractOutLog_trackLoop_le params I g (sk : F) r a H_aux H_in hB
-          q [] none [] ((b, some xStar), log) hz
-        simpa [gIdx] using Probability.PMF.pure_le_pure_add_sum_decide (col := false) fun hhit =>
-          Or.inr (exists_extractOutLog_getElem?_of_any a log xStar ((sk : F) • H_in (a, xStar))
-            (by simpa [extractOutLog] using hlen) hhit)
-    · have h0 : μ z = 0 := by simpa [PMF.mem_support_iff] using hz
-      rw [show (ProbComp.eval _ z) = 0 from h0, zero_mul]
-      exact zero_le
+      (Bool × Option X) × List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out) → ℝ≥0∞
+    | ⟨⟨_, chal⟩, log⟩ => (match chal with
+      | none => PMF.pure false
+      | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut.val]? =
+          some (xStar, (sk : F) • H_in (a, xStar))))) true
+  refine (Probability.PMF.tsum_mul_mono_support _ (g := fun z => ∑ idxOut, gIdx idxOut z)
+      fun z hz => ?_).trans ?_
+  · rcases z with ⟨⟨_, _ | xStar⟩, log⟩
+    · simp [gIdx]
+    · have hlen : (extractOutLog a log).length ≤ (q + 2) * T := by
+        simpa [extractOutLog] using measure_runState_le
+          (isCostBounded_hashOutCost_trackLoop params I g (sk : F) r a hB q [] none)
+          (fun d l => pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)]))
+          (fun l => (extractOutLog a l).length) (fun d l _ hz' => by
+            simp only [StateT.run, ProbComp.eval_pure, PMF.support_pure,
+              Set.mem_singleton_iff] at hz'
+            rw [congrArg Prod.snd hz', extractOutLog_append, List.length_append]
+            rcases d with ⟨a', _ | ⟨_, _⟩⟩ <;> simp [extractOutLog, hashOutCost]
+            split_ifs <;> simp) [] _ hz
+      simpa [gIdx] using Probability.PMF.pure_le_pure_add_sum_decide (col := false) fun hhit =>
+        Or.inr (exists_extractOutLog_getElem?_of_any a log xStar ((sk : F) • H_in (a, xStar))
+          hlen hhit)
   · simp_rw [Finset.mul_sum]
     rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    exact Finset.sum_le_sum fun idxOut _ => (le_of_eq (by
-      dsimp only [μ, gIdx])).trans (by
-        have hsub := ENNReal.coe_le_coe.mpr (eval_trackLoop_idx_le_fdh params I J hIJ hJ.ge g q
-          H_aux idxOut.val xDummy sk r a H_in B q [] none [])
-        dsimp only [Game.succProbability] at hsub
-        rwa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-          ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hsub)
+    refine Finset.sum_le_sum fun idxOut _ => ?_
+    have hsub := ENNReal.coe_le_coe.mpr (eval_trackLoop_idx_le_fdh params I J hIJ hJ.ge g q
+      H_aux idxOut.val xDummy sk r a H_in B q [] none [])
+    dsimp only [Game.succProbability] at hsub
+    rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), PMF.bind_apply] at hsub
+    exact (le_of_eq (tsum_congr fun ⟨⟨_, chal⟩, _⟩ => by
+      dsimp only [gIdx]
+      cases chal <;> rfl)).trans (hsub.trans_eq (by simp [extractOutLog]))
 
 /-- For `0 < T` and `xDummy : X`, `Pr[HitExperiment]` of an adaptive adversary making at most `T`
 random-oracle queries per round reduces through `SaltedFDH` and `CDHTargetBridge` to
@@ -303,8 +235,7 @@ public theorem bfrom_hit_cdh_pos_le [Fintype F] [DecidableEq F]
         (Game.succProbability (fdhG idxOut H_aux) : ℝ) := by
     have hr := ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _) henn
     rw [ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _] at hr
-    refine hr.trans_eq (Finset.sum_congr rfl fun idxOut _ => ?_)
-    simp only [Probability.PMF.bind_apply_toReal, Game.coe_succProbability]
+    simpa only [Probability.PMF.bind_apply_toReal, Game.coe_succProbability] using hr
   have hinner (idxOut : Fin ((q + 2) * T)) :
       ∑ H_aux, (O.toPMF H_aux).toReal * (Game.succProbability (fdhG idxOut H_aux) : ℝ) ≤
         ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ)) +
@@ -312,11 +243,9 @@ public theorem bfrom_hit_cdh_pos_le [Fintype F] [DecidableEq F]
             (Game.succProbability (saltedFdhTargetInvertGame (fun pk => ⇑(blsPerm pk)) q (3 * T)
               (restrictHashIn O) (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)) :
               ℝ) := by
-    refine (Finset.sum_le_sum fun H_aux _ => mul_le_mul_of_nonneg_left
-      (bfrom_saltedFdh_le (q := q) blsPerm (restrictHashIn O)
-        (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)
-        (isQueryBounded_oprfToFdh hT params I J hIJ g q H_aux idxOut.val xDummy hB))
-      ENNReal.toReal_nonneg).trans_eq ?_
+    refine (Finset.sum_le_sum fun H_aux _ => mul_le_mul_of_nonneg_left (bfrom_saltedFdh_le (q := q)
+      blsPerm (restrictHashIn O) _ (isQueryBounded_oprfToFdh hT params I J hIJ g q H_aux
+        idxOut.val xDummy hB)) ENNReal.toReal_nonneg).trans_eq ?_
     simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
       one_mul, mul_left_comm (O.toPMF _).toReal, ← Finset.mul_sum]
   have havg := mul_le_mul_of_nonneg_left
