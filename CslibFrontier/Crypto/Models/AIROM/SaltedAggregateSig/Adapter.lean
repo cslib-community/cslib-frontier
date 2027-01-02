@@ -17,7 +17,7 @@ import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 # Internal Aggregate-to-FDH Adapter and Slice Decomposition
 
 Internal proof scaffolding for `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction`
-(not re-exported by the public umbrella `SaltedAggregateSig.lean`). Provides:
+(imported privately by `Reduction` and `SimAdapter`). Provides:
 
 * The pairing/homomorphism identity `psi_smul_g₁` (reusing `Cslib.Crypto.AIROM.blsPerm`).
 * Good-salt slice decomposition (`aggAssemble`, `toPMF_bind_aggAssemble`).

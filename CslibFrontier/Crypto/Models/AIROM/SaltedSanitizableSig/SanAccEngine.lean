@@ -12,8 +12,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
 /-!
 # Internal Event-Splitting Engine for Sanitizer-Accountability
 
-Internal proof scaffolding for `SanitizerAccountability.lean` (not re-exported by the umbrella
-module). Defines the single-round loop `sanAccRoundHitLoop` and splits `sanAccLoop` into:
+Internal proof scaffolding for `SanitizerAccountability.lean`. Defines the single-round loop
+`sanAccRoundHitLoop` and splits `sanAccLoop` into:
 
 1. **Event 1 (`saltedSanitProof = none`)**: bounded by `saltedFdhLoop` on `sanitSignToFdh`.
 2. **Event 2 (`saltedSanitProof = some e`)**: forces `H (a, .tag e.nonce m*.fixed m*.mutable) =

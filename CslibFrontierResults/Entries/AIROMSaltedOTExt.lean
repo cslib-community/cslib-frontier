@@ -7,7 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt
+import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Asymptotic
+import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Separation
 
 /-!
 # Collected results: Salted random-oracle IKNP OT extension in `BF-ROM` and `AI-ROM`

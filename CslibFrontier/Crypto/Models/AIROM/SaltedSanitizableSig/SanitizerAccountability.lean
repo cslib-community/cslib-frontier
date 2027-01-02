@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SanAccHit
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.ZeroQuery
 import CslibFrontier.Probability.PMF.UniformEval
@@ -197,10 +196,9 @@ public theorem airom_sanAcc_le_of_targetInvert_le {S q T P : ℕ}
   airom_to_bfrom_search_of_le (sanAccExp fSig fSan q)
     (fun _ hB => isQueryBounded_sanAccExp fSig fSan hB) A hA hP hslack fun O σ => by
       rw [← Game.coe_succProbability]
-      have hb := bfrom_sanAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)
-      have hm := mul_le_mul_of_nonneg_left (hInv O σ)
-        (by positivity : (0 : ℝ) ≤ (((q + 1) * (4 * T) : ℕ) : ℝ))
-      linarith
+      refine (bfrom_sanAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
 `airom_sanAcc_le_of_targetInvert_le` to `(S + slack) * ((q + 1) * (T + 4) + 2) <= P`. -/
@@ -220,12 +218,13 @@ public theorem airom_sanAcc_le_two_of_targetInvert_le {S q T P : ℕ}
             (q : ℝ) * ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Nonce : ℝ)) +
               (((q + 1) * T + 4 * (q - 1) : ℕ) : ℝ) / (Fintype.card Nonce : ℝ) +
               1 / (Fintype.card R : ℝ))) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by positivity : 0 < (q + 1) * (T + 4) + 2) hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_sanAcc_le_of_targetInvert_le fSig fSan A hA hP hslack hInv).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (sanAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sanAccExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sanAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) sanitizer-accountability bound with no presampling budget `P` or `slack`. -/

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccCham
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccTagHit
 import CslibFrontier.Probability.PMF.UniformEval
@@ -264,10 +263,9 @@ public theorem airom_sigAcc_le_of_targetInvert_le {S q T P : ℕ}
   airom_to_bfrom_search_of_le (sigAccExp fSig fSan q)
     (fun _ hB => isQueryBounded_sigAccExp fSig fSan hB) A hA hP hslack fun O σ => by
       rw [← Game.coe_succProbability]
-      have hb := bfrom_sigAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)
-      have hm := mul_le_mul_of_nonneg_left (hInv O σ)
-        (by positivity : (0 : ℝ) ≤ ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ))
-      linarith
+      refine (bfrom_sigAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): specializes
 `airom_sigAcc_le_of_targetInvert_le` to `(S + slack) * ((q + 1) * (T + 3) + 3) <= P`. -/
@@ -285,17 +283,13 @@ public theorem airom_sigAcc_le_two_of_targetInvert_le {S q T P : ℕ}
             else 2 * (P : ℝ) / (Fintype.card Salt : ℝ)) +
             ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
             ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by positivity : 0 < (q + 1) * (T + 3) + 3) hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  have hnn : 0 ≤ (if q = 0 then (P : ℝ) / (Fintype.card Salt : ℝ)
-      else 2 * (P : ℝ) / (Fintype.card Salt : ℝ)) +
-      ((1 + q * (q * (T + 3) + (q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) +
-      ((2 * ((q + 1) * T + 2 * q) : ℕ) : ℝ) * eps_inv := by
-    split_ifs <;> positivity
-  exact (airom_sigAcc_le_of_targetInvert_le fSig fSan A hA hP hslack hInv).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp hnn) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (sigAccExp fSig fSan q)
+    (fun _ hB => isQueryBounded_sigAccExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      refine (bfrom_sigAcc_le (q := q) fSig fSan O (A.online σ) (hA.online_bounded σ)).trans ?_
+      have h := hInv O σ
+      gcongr
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) signer-accountability bound with no presampling budget `P` or `slack`. -/

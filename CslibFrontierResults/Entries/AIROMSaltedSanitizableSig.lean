@@ -7,7 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Immutability
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SanitizerAccountability
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SignerAccountability
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Transparency
+import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.Separation
 
 /-!
 # Collected results: Salted random-oracle Sanitizable Signatures in AI-ROM and BF-ROM

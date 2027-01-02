@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 # Internal Co-CDH Target-Game Simulation Adapter
 
 Internal proof scaffolding for `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction`
-(not re-exported by the public umbrella `SaltedAggregateSig.lean`). Bridges the planted FDH target
+(imported privately by `Reduction`). Bridges the planted FDH target
 game `SaltedFDH.saltedFdhSimLoop` (driven by `aggToFdh`) to the trapdoor-free co-CDH simulation
 loop `saltedAggSimLoop` via scalar-table reparameterization `Cslib.Crypto.AIROM.scalarTableEquiv`.
 -/

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.TargetGames
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.ZeroQuery
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -208,12 +207,12 @@ public theorem airom_immut_le_two_of_targetInvert_le {S q T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             1 / (Fintype.card R : ℝ) +
             (((q + 1) * (4 * T) : ℕ) : ℝ) * eps_inv) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (by omega)) hregime
-  have hε : 0 ≤ eps_inv := le_trans (NNReal.coe_nonneg _)
-    (hInv ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_immut_le_of_targetInvert_le fSig fSan A hA hP hslack hInv).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (immutExp fSig fSan q)
+    (fun _ hB => isQueryBounded_immutExp fSig fSan hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_immut_le fSig fSan O (A.online σ) (hA.online_bounded σ)).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (hInv O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem): junk-free
 pure-ROM (`S = 0`) immutability bound with no presampling budget `P` or failure `slack`. -/
