@@ -894,17 +894,6 @@ theorem expect_conv_subspace_fourier_diff_le {A : Finset (ι → ZMod 2)} (hA : 
     _ = (𝔼 x : ι → ZMod 2, |f x|) * γ ^ k / ((A.card : ℝ) / (2 : ℝ) ^ Fintype.card ι) := by
         rw [sum_expect_zmod2Char_sq hA, ← div_eq_mul_inv]
 
-/-- Averaging pigeonhole for `𝔼` on a nonempty `Finset`. -/
-private theorem exists_ge_of_le_expect {α : Type*} {s : Finset α} (hs : s.Nonempty)
-    {f : α → ℝ} {c : ℝ} (hc : c ≤ 𝔼 x ∈ s, f x) : ∃ x ∈ s, c ≤ f x := by
-  by_contra h
-  push Not at h
-  have hsum : ∑ x ∈ s, f x < ∑ _x ∈ s, c := Finset.sum_lt_sum_of_nonempty hs fun x hx => h x hx
-  have hcard : (0 : ℝ) < (s.card : ℝ) := Nat.cast_pos.mpr hs.card_pos
-  rw [Finset.expect_eq_sum_div_card, le_div_iff₀ hcard] at hc
-  rw [Finset.sum_const, nsmul_eq_mul] at hsum
-  linarith
-
 /-- Averaging extraction from a smoothed subspace convolution: if
 `c ≤ 𝔼 a ∈ A, convSubspace V ((convSet X)^[k] (convSet A f)) a` with `A, X` nonempty, then some
 coset `b + V` attains average at least `c` for `f`. -/
@@ -925,9 +914,10 @@ theorem exists_coset_expect_ge_of_expect_convSubspace_ge {A X : Finset (ι → Z
     refine Finset.expect_congr rfl fun a' _ => Finset.expect_congr rfl fun v _ => by
       congr 1; abel
   rw [hrew] at hc
-  obtain ⟨a, _, ha⟩ := exists_ge_of_le_expect hA hc
-  obtain ⟨t, _, ht⟩ := exists_ge_of_le_expect (Fintype.piFinset_nonempty.mpr fun _ => hX) ha
-  obtain ⟨a', _, ha'⟩ := exists_ge_of_le_expect hA ht
+  obtain ⟨a, _, ha⟩ := Finset.exists_le_of_le_expect hA hc
+  obtain ⟨t, _, ht⟩ :=
+    Finset.exists_le_of_le_expect (Fintype.piFinset_nonempty.mpr fun _ => hX) ha
+  obtain ⟨a', _, ha'⟩ := Finset.exists_le_of_le_expect hA ht
   exact ⟨a + a' + ∑ i, t i, ha'⟩
 
 end Smoothing

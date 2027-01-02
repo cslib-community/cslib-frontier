@@ -47,9 +47,11 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
   any finite subset `Γ` of an abelian group with additive energy at least `ξ |Γ|³` contains a
   subset `Γ' ⊆ Γ` of size at least `(1 / 4) ξ |Γ|` with difference-set doubling
   `|Γ' - Γ'| ≤ 16384 ξ⁻⁴ |Γ'|`.
-* **Plünnecke–Ruzsa inequality & Ruzsa covering** (`card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
-  `exists_ruzsa_covering_nsmul_sub_nsmul`): natural-valued sumset/difference-set bounds and
-  iterated-sumset covering via Mathlib's `Finset.ruzsa_covering_add`.
+* **Plünnecke–Ruzsa inequality & Ruzsa covering** (`one_le_of_card_add_le`,
+  `card_nsmul_sub_nsmul_le_of_card_add_le`, `card_nsmul_sub_nsmul_le_of_card_add_le_nat`,
+  `exists_ruzsa_covering_nsmul_sub_nsmul`): doubling-constant lower bound, real- and natural-valued
+  sumset/difference-set bounds, and iterated-sumset covering via Mathlib's
+  `Finset.ruzsa_covering_add`.
 * **Torsion Freiman bound over `𝔽₂`** (`card_submodule_span_le_of_doubling`): any nonempty finite
   subset `A` of a finite `𝔽₂`-vector space with `|A + A| ≤ K |A|` generates a subspace of
   cardinality at most `K · 2 ^ ⌊K⁴⌋ · |A|`.
@@ -85,6 +87,8 @@ standard Lean axioms (`propext`, `Classical.choice`, `Quot.sound`):
 * `Cslib.test_to_additive_nat`
 * `Cslib.balog_szemeredi_gowers_explicit`
 * `Cslib.balog_szemeredi_gowers`
+* `Cslib.one_le_of_card_add_le`
+* `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`
 * `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le_nat`
 * `Cslib.exists_ruzsa_covering_nsmul_sub_nsmul`
 * `Cslib.card_submodule_span_le_of_doubling`
@@ -410,9 +414,18 @@ end BSG
 
 /-! ### Plünnecke–Ruzsa inequalities and Ruzsa covering -/
 
+/-- **Sumset doubling lower bound**: if `|S + T| ≤ K * |S|` for nonempty finite sets `S, T` in a
+right-cancellative additive type, then `1 ≤ K`. -/
+theorem one_le_of_card_add_le {G : Type*} [Add G] [IsRightCancelAdd G] [DecidableEq G]
+    {S T : Finset G} (hS : S.Nonempty) (hT : T.Nonempty) {K : ℝ}
+    (hK : ((S + T).card : ℝ) ≤ K * (S.card : ℝ)) : 1 ≤ K := by
+  have hle : (S.card : ℝ) ≤ ((S + T).card : ℝ) :=
+    Nat.cast_le.mpr (Finset.card_le_card_add_right hT)
+  nlinarith only [hle, hK, Nat.cast_pos (α := ℝ).mpr hS.card_pos]
+
 /-- **Real-valued Plünnecke–Ruzsa inequality (sumset form)**: if `|A + B| ≤ K |A|` for a nonempty
 finite subset `A` of an abelian group, then `|m • B - r • B| ≤ K ^ (m + r) * |A|`. -/
-private theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
+theorem card_nsmul_sub_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
     {A B : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + B).card : ℝ) ≤ K * (A.card : ℝ))
     (m r : ℕ) :
     ((m • B - r • B).card : ℝ) ≤ K ^ (m + r) * (A.card : ℝ) := by
@@ -449,9 +462,7 @@ theorem exists_ruzsa_covering_nsmul_sub_nsmul {G : Type*} [AddCommGroup G] [Deci
     ∃ T ⊆ m • B - r • B,
       T.card ≤ Nat.floor (K ^ (m + r + 1)) ∧ m • B - r • B ⊆ T + (B - B) := by
   have hB : B.Nonempty := Finset.card_pos.mp (hA.card_pos.trans_le hAB)
-  have hK0 : 0 ≤ K := by
-    have hpos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
-    nlinarith [Nat.cast_nonneg (α := ℝ) (A + B).card]
+  have hK0 : 0 ≤ K := zero_le_one.trans (one_le_of_card_add_le hA hB hK)
   have hbound : (((m • B - r • B) + B).card : ℝ) ≤ K ^ (m + r + 1) * (B.card : ℝ) := by
     rw [sub_add_eq_add_sub, ← succ_nsmul]
     refine (card_nsmul_sub_nsmul_le_of_card_add_le hA hK (m + 1) r).trans ?_

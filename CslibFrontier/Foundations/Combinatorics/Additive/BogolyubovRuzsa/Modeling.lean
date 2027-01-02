@@ -12,9 +12,9 @@ public import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.L
 public import Mathlib.Algebra.Group.Pointwise.Finset.Basic
 public import Mathlib.LinearAlgebra.Dimension.Finrank
 
+import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.SubmoduleFinrank
-import Mathlib.Combinatorics.Additive.PluenneckeRuzsa
 import Mathlib.Combinatorics.Additive.RuzsaCovering
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
@@ -29,10 +29,10 @@ This module provides the finite-field modeling and subspace-extraction toolkit b
 `𝔽₂^m` Bogolyubov-Ruzsa results to small-doubling sets and quasi-polynomial Freiman-Ruzsa (QPFR)
 corollaries over `ι → ZMod 2`:
 
-1. **Characteristic-2 sumset identities** (`add_self_zmod2`, `neg_eq_self_zmod2`,
-   `finset_sub_eq_add_zmod2`, `zero_mem_two_mul_nsmul`, `two_mul_nsmul_subset_of_le`,
-   `vadd_add_vadd_zmod2`, `one_le_doubling_const`): basic `ZMod 2` finset arithmetic and
-   doubling-constant lower bounds.
+1. **Characteristic-2 sumset identities** (`finset_sub_eq_add_zmod2`, `vadd_add_vadd_zmod2`,
+   `zero_mem_two_mul_nsmul`, `two_mul_nsmul_subset_of_le`, `subspaceFinset_sub_self`): pointwise
+   `ZMod 2` finset sumset arithmetic built on Mathlib's `ZModModule` identities (`add_self`,
+   `sub_eq_add`, which hold for arbitrary `ZMod 2`-modules including empty-index `ι → ZMod 2`).
 2. **Ruzsa / Green-Ruzsa minimal linear Freiman `t`-modeling** (`LinearFreimanModel`,
    `exists_minimal_linear_freiman_model`): extending the projection argument of Green and Ruzsa
    (`arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12, which explicitly treats order `2`) to
@@ -47,14 +47,15 @@ corollaries over `ι → ZMod 2`:
    `arXiv:1011.0107v2` p. 25 / `Analysis & PDE` 5(3) p. 651, which extends the order-2 projection
    argument of Green and Ruzsa `arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12), any subspace
    `W ≤ κ → ZMod 2` contained in `4 • φ(A)` pulls back along any linear map `φ` injective on
-   `8 • A` to an isomorphic subspace `V ≤ ι → ZMod 2` contained in `4 • A`.
+   `8 • A` to a subspace `V ≤ ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A`, `V.map φ = W`, and
+   `finrank V = finrank W`.
 4. **Subspace shrinking and QPFR coset-cover / small-span extraction**
    (`exists_subspace_le_card_le`, `CosetCoverAndSmallSpan`,
    `exists_coset_cover_and_small_span_of_subspace_in_four_nsmul`): shrinks any subspace `V ⊆ 4 • A`
    to a sub-subspace `V' ≤ V` of size `min |V| (|A| / 2) ≤ |V'| ≤ |A|`, resolving the
    `|Span(A₀)| ≤ |A|` versus `|V| > |A|` gap between Lovett 2015 Theorem 1.3 (p. 3) and
-   Section 3.1 (p. 6), and extracts both a translate cover `A ⊆ T + V'` and a large subset
-   `A₀ ⊆ A` with `|Span(s + A₀)| ≤ |A|`.
+   Section 3.1 (p. 6), and extracts a translate cover `A ⊆ T + V'` and a large subset `A₀ ⊆ A`
+   with shift `s` satisfying `Span(s +ᵥ A₀) ≤ V'` (hence `|Span(s +ᵥ A₀)| ≤ |A|`).
 
 ## Main definitions
 
@@ -62,16 +63,17 @@ corollaries over `ι → ZMod 2`:
   minimal linear Freiman `t`-model of `A ⊆ ι → ZMod 2`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.CosetCoverAndSmallSpan`: named-field witness
   bundling a shrunk subspace `V'` (`|V'| ≤ |A|`), coset cover `T ⊆ A`, and large subset `A₀ ⊆ A`
-  with shift `s` satisfying `|Span(s + A₀)| ≤ |A|`.
+  with shift `s` satisfying `Span(s +ᵥ A₀) ≤ V'` (hence `|Span(s +ᵥ A₀)| ≤ |A|`).
 
 ## Main results
 
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.exists_minimal_linear_freiman_model`: existence of
   a minimal linear Freiman `t`-model over `𝔽₂^ι`.
 * `Cslib.Combinatorics.Additive.BogolyubovRuzsa.subspace_pullback_of_linear_freiman_8_model`:
-  order-8 local-to-global subspace pullback from `4 • φ(A)` to `4 • A`.
+  order-8 local-to-global subspace pullback from `4 • φ(A)` to `4 • A` retaining `V.map φ = W` and
+  `finrank V = finrank W`.
 * `exists_coset_cover_and_small_span_of_subspace_in_four_nsmul`: extracts a coset cover and
-  shifted small-span subset from any large subspace in `4 • A`.
+  shifted small-span subset from any large subspace `V ⊆ 4 • A`, retaining `w.subspace ≤ V`.
 
 ## References
 
@@ -86,10 +88,11 @@ corollaries over `ι → ZMod 2`:
 * I. Z. Ruzsa, *Generalized arithmetical progressions and sumsets*, Acta Math. Hungar.
   65(4):379-388 (1994).
 * Directly reuses `LargeSpectrum.lean`, `SubmoduleFinrank.lean`, and
-  `CslibFrontier.Foundations.Data.ZMod.Two` (Samuel Schlesinger) and Mathlib's `PluenneckeRuzsa`,
-  `RuzsaCovering`, and `Pointwise.Finset.Basic`, with additive-combinatorics context from
-  `BalogSzemerediGowers.lean` (Edward Lockhart) and `ZModSpace.lean` (Christian Reitwiessner and
-  Samuel Schlesinger).
+  `CslibFrontier.Foundations.Data.ZMod.Two` (Samuel Schlesinger), `BalogSzemerediGowers.lean`
+  (Edward Lockhart, for `Cslib.one_le_of_card_add_le` and
+  `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`), and Mathlib's `ZModModule`, `RuzsaCovering`,
+  `Pointwise.Finset.Basic`, and `Finset.exists_le_of_le_expect`, with additive-combinatorics
+  context from `ZModSpace.lean` (Christian Reitwiessner and Samuel Schlesinger).
 -/
 
 public section
@@ -99,32 +102,17 @@ namespace Cslib.Combinatorics.Additive.BogolyubovRuzsa
 open Finset Module
 open scoped Pointwise
 
-/-! ### Characteristic-2 sumset identities and Plünnecke-Ruzsa bounds -/
+/-! ### Characteristic-2 sumset identities -/
 
 section CharTwoSumsets
 
 variable {ι : Type*}
 
-/-- Every vector in `ι → ZMod 2` is self-inverse under addition. -/
-@[simp, scoped grind =]
-theorem add_self_zmod2 (x : ι → ZMod 2) : x + x = 0 :=
-  funext fun i => CharTwo.add_self_eq_zero (x i)
-
-/-- Negation is the identity on `ι → ZMod 2`. -/
-@[simp, scoped grind =]
-theorem neg_eq_self_zmod2 (x : ι → ZMod 2) : -x = x :=
-  funext fun i => CharTwo.neg_eq (x i)
-
-/-- Subtraction agrees with addition on `ι → ZMod 2`. -/
-@[scoped grind =]
-theorem sub_eq_add_zmod2 (x y : ι → ZMod 2) : x - y = x + y := by
-  rw [sub_eq_add_neg, neg_eq_self_zmod2]
-
 /-- Pointwise difference and sumset agree on `Finset (ι → ZMod 2)`. -/
 theorem finset_sub_eq_add_zmod2 [DecidableEq (ι → ZMod 2)] (A B : Finset (ι → ZMod 2)) :
     A - B = A + B := by
   ext x
-  simp only [Finset.mem_sub, Finset.mem_add, sub_eq_add_zmod2]
+  simp only [Finset.mem_sub, Finset.mem_add, ZModModule.sub_eq_add]
 
 /-- Adding two equal translates cancels the shift in characteristic 2:
 `(s +ᵥ A) + (s +ᵥ B) = A + B`. -/
@@ -136,10 +124,10 @@ theorem vadd_add_vadd_zmod2 [DecidableEq (ι → ZMod 2)] (s : ι → ZMod 2)
   refine ⟨?_, fun ⟨a, ha, b, hb, h⟩ => ⟨s + a, ⟨a, ha, rfl⟩, s + b, ⟨b, hb, rfl⟩, ?_⟩⟩
   · rintro ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, rfl⟩
     refine ⟨a, ha, b, hb, ?_⟩
-    calc a + b = (s + s) + (a + b) := by rw [add_self_zmod2, zero_add]
+    calc a + b = (s + s) + (a + b) := by rw [ZModModule.add_self, zero_add]
       _ = (s + a) + (s + b) := by abel
   · calc (s + a) + (s + b) = (s + s) + (a + b) := by abel
-      _ = x := by rw [add_self_zmod2, zero_add, h]
+      _ = x := by rw [ZModModule.add_self, zero_add, h]
 
 /-- In characteristic 2, `0` lies in every even-order sumset `(2 * t) • A` of a nonempty set `A`.
 -/
@@ -151,7 +139,7 @@ theorem zero_mem_two_mul_nsmul [DecidableEq (ι → ZMod 2)] {A : Finset (ι →
   | succ t ih =>
     rw [Nat.mul_succ, add_nsmul, two_nsmul]
     have h02 : (0 : ι → ZMod 2) ∈ A + A :=
-      Finset.mem_add.mpr ⟨a₀, ha₀, a₀, ha₀, add_self_zmod2 a₀⟩
+      Finset.mem_add.mpr ⟨a₀, ha₀, a₀, ha₀, ZModModule.add_self a₀⟩
     simpa only [add_zero] using Finset.add_mem_add ih h02
 
 /-- Monotonicity of even-order sumsets `(2 * r) • A ⊆ (2 * s) • A` for `r ≤ s` and nonempty `A`.
@@ -170,7 +158,7 @@ theorem subspaceFinset_sub_self [Fintype ι] [DecidableEq ι]
     (V : Submodule (ZMod 2) (ι → ZMod 2)) :
     subspaceFinset V - subspaceFinset V = subspaceFinset V := by
   ext x
-  simp only [Finset.mem_sub, mem_subspaceFinset, sub_eq_add_zmod2]
+  simp only [Finset.mem_sub, mem_subspaceFinset, ZModModule.sub_eq_add]
   exact ⟨fun ⟨a, ha, b, hb, h⟩ => h ▸ V.add_mem ha hb,
     fun hx => ⟨x, hx, 0, V.zero_mem, add_zero x⟩⟩
 
@@ -189,35 +177,6 @@ private theorem nonempty_of_subspaceFinset_subset_nsmul [Fintype ι] [DecidableE
         hV (mem_subspaceFinset.mpr V.zero_mem)
       simp [succ_nsmul] at h0
   · exact hA
-
-/-- Real-valued Plünnecke-Ruzsa sumset bound: if `|A + A| ≤ K * |A|` with `A` nonempty, then
-`|m • A| ≤ K ^ m * |A|`. -/
-private theorem card_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
-    {A : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
-    (m : ℕ) :
-    ((m • A).card : ℝ) ≤ K ^ m * (A.card : ℝ) := by
-  have hsub : m • A - 0 • A = m • A := by simp
-  have hq : (((m • A - 0 • A).card : ℚ≥0) : ℝ) ≤
-      (((((A + A).card : ℚ≥0) / (A.card : ℚ≥0)) ^ (m + 0) * (A.card : ℚ≥0) : ℚ≥0) : ℝ) := by
-    exact_mod_cast Finset.pluennecke_ruzsa_inequality_nsmul_sub_nsmul_add hA A m 0
-  rw [hsub, add_zero] at hq
-  simp only [NNRat.cast_pow, NNRat.cast_div, NNRat.cast_mul, NNRat.cast_natCast] at hq
-  exact hq.trans (mul_le_mul_of_nonneg_right
-    (pow_le_pow_left₀ (by positivity) ((div_le_iff₀ (Nat.cast_pos.mpr hA.card_pos)).mpr hK) _)
-    (Nat.cast_nonneg _))
-
-/-- Any nonempty finite set `A` with `|A + A| ≤ K * |A|` has doubling constant `1 ≤ K`. -/
-theorem one_le_doubling_const {G : Type*} [AddCommGroup G] [DecidableEq G]
-    {A : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
-    1 ≤ K := by
-  obtain ⟨a₀, ha₀⟩ := hA
-  have hle : (A.card : ℝ) ≤ ((A + A).card : ℝ) := by
-    exact_mod_cast (Finset.card_image_of_injective A fun _ _ h => add_right_cancel h).symm.trans_le
-      (Finset.card_le_card fun x hx =>
-        match Finset.mem_image.mp hx with
-        | ⟨a, ha, h⟩ => h ▸ Finset.add_mem_add ha ha₀)
-  have hpos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr (Finset.card_pos.mpr ⟨a₀, ha₀⟩)
-  nlinarith only [hle, hK, hpos]
 
 end CharTwoSumsets
 
@@ -300,11 +259,13 @@ theorem LinearFreimanModel.density_ge_of_doubling {A : Finset (ι → ZMod 2)}
       Finset.image_nonempty.mp (M.image_two_mul_nsmul.symm ▸ Finset.univ_nonempty)
     rw [Finset.not_nonempty_iff_eq_empty.mp hA, Finset.nsmul_empty (by omega : 2 * t ≠ 0)] at hne
     exact Finset.not_nonempty_empty hne
-  have hK1 : 1 ≤ K := one_le_doubling_const hA hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hA hK
   have hKpos : 0 < K := zero_lt_one.trans_le hK1
   have h2m : (2 : ℝ) ^ M.dim ≤ K ^ (2 * t) * (A.card : ℝ) := by
     have hnat : (2 : ℝ) ^ M.dim ≤ (((2 * t) • A).card : ℝ) := by exact_mod_cast M.card_pow_le
-    exact hnat.trans (card_nsmul_le_of_card_add_le hA hK (2 * t))
+    exact hnat.trans (by
+      simpa only [zero_nsmul, sub_zero, add_zero] using
+        Cslib.card_nsmul_sub_nsmul_le_of_card_add_le hA hK (2 * t) 0)
   rw [M.card_image ht, zpow_neg, zpow_natCast]
   calc (K ^ (2 * t))⁻¹ * (2 : ℝ) ^ M.dim
       ≤ (K ^ (2 * t))⁻¹ * (K ^ (2 * t) * (A.card : ℝ)) :=
@@ -398,11 +359,11 @@ theorem exists_minimal_linear_freiman_model {A : Finset (ι → ZMod 2)} (hA : A
         have hsub : projOutVec v i₀ (φ x - φ y) = 0 := by
           rw [map_sub]
           exact sub_eq_zero.mpr hxy
-        rwa [sub_eq_add_zmod2, ← map_add] at hsub
+        rwa [ZModModule.sub_eq_add, ← map_add] at hsub
       rcases (projOutVec_eq_zero_iff hi₀).mp hker with h0 | hv_eq
       · have heq : φ x = φ y := by
           rw [map_add] at h0
-          calc φ x = (φ x + φ y) + φ y := by rw [add_assoc, add_self_zmod2, add_zero]
+          calc φ x = (φ x + φ y) + φ y := by rw [add_assoc, ZModModule.add_self, add_zero]
             _ = φ y := by rw [h0, zero_add]
         exact hφ hx hy heq
       · exfalso
@@ -425,16 +386,17 @@ variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq
 extends the order-2 projection argument of Green and Ruzsa 2007, `arXiv:math/0505198v2`,
 Proposition 6.1, PDF p. 12; tightening [Lovett][Lovett2015], Section 3.2 from `t = 12` to `t = 8`
 without translating `0 ∈ A` first): if `φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2)` is injective on
-`8 • A` and `W ≤ κ → ZMod 2` satisfies `subspaceFinset W ⊆ 4 • (A.image φ)`, then
-`V = {x ∈ 4 • A | φ x ∈ W}` is a `ZMod 2`-subspace of `ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A`
-and `finrank V = finrank W`. -/
+`8 • A` and `W ≤ κ → ZMod 2` satisfies `subspaceFinset W ⊆ 4 • (A.image φ)`, then there exists a
+`ZMod 2`-subspace `V ≤ ι → ZMod 2` (constructed as `{x ∈ 4 • A | φ x ∈ W}`) with
+`subspaceFinset V ⊆ 4 • A`, `V.map φ = W`, and `finrank V = finrank W`. -/
 theorem subspace_pullback_of_linear_freiman_8_model {A : Finset (ι → ZMod 2)}
     (φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2))
     (hφ : Set.InjOn φ ((8 • A : Finset (ι → ZMod 2)) : Set (ι → ZMod 2)))
     (W : Submodule (ZMod 2) (κ → ZMod 2))
     (hW : subspaceFinset W ⊆ 4 • (A.image φ)) :
     ∃ V : Submodule (ZMod 2) (ι → ZMod 2),
-      subspaceFinset V ⊆ 4 • A ∧ Module.finrank (ZMod 2) V = Module.finrank (ZMod 2) W := by
+      subspaceFinset V ⊆ 4 • A ∧ V.map φ = W ∧
+      Module.finrank (ZMod 2) V = Module.finrank (ZMod 2) W := by
   have hA : A.Nonempty :=
     Finset.image_nonempty.mp (nonempty_of_subspaceFinset_subset_nsmul (by omega : 1 ≤ 4) hW)
   have h04 : (0 : ι → ZMod 2) ∈ 4 • A := zero_mem_two_mul_nsmul hA 2
@@ -481,7 +443,7 @@ theorem subspace_pullback_of_linear_freiman_8_model {A : Finset (ι → ZMod 2)}
       ← Submodule.finrank_map_subtype_eq, Submodule.map_comap_subtype, hker, finrank_bot,
       add_zero] at hrn
     exact hrn.symm
-  exact ⟨V, fun x hx => (mem_subspaceFinset.mp hx).1, hfin⟩
+  exact ⟨V, fun x hx => (mem_subspaceFinset.mp hx).1, hmap, hfin⟩
 
 end SubspacePullback
 
@@ -525,7 +487,7 @@ structure CosetCoverAndSmallSpan (A : Finset (ι → ZMod 2)) (M : ℝ) where
   subspace : Submodule (ZMod 2) (ι → ZMod 2)
   /-- Translate set `T ⊆ A` covering `A` by cosets of `subspace`. -/
   translates : Finset (ι → ZMod 2)
-  /-- Large subset `A₀ ⊆ A` lying in a single coset of `subspace`. -/
+  /-- Large subset `A₀ ⊆ A` lying in the coset `shift +ᵥ subspace`. -/
   subset : Finset (ι → ZMod 2)
   /-- Coset shift `s` placing `s +ᵥ subset` inside `subspace`. -/
   shift : ι → ZMod 2
@@ -541,29 +503,39 @@ structure CosetCoverAndSmallSpan (A : Finset (ι → ZMod 2)) (M : ℝ) where
   subset_le : subset ⊆ A
   /-- Large-subset cardinality bound `|A| / M ≤ |subset|`. -/
   subset_card_ge : (A.card : ℝ) / M ≤ (subset.card : ℝ)
-  /-- Exact shifted-span bound `|Span(shift +ᵥ subset)| ≤ |A|`. -/
-  span_shift_card_le :
+  /-- Shifted-span containment `Span(shift +ᵥ subset) ≤ subspace` (equivalently
+  `shift +ᵥ subset ⊆ subspace`, placing `subset` in the single coset `shift +ᵥ subspace`). -/
+  span_shift_le :
+    Submodule.span (ZMod 2) ((shift +ᵥ subset : Finset (ι → ZMod 2)) : Set (ι → ZMod 2)) ≤
+      subspace
+
+/-- Exact shifted-span cardinality bound `|Span(shift +ᵥ subset)| ≤ |A|` derived from
+`span_shift_le` and `subspace_card_le`. -/
+theorem CosetCoverAndSmallSpan.span_shift_card_le {A : Finset (ι → ZMod 2)} {M : ℝ}
+    (w : CosetCoverAndSmallSpan A M) :
     (subspaceFinset
-      (Submodule.span (ZMod 2) ((shift +ᵥ subset : Finset (ι → ZMod 2)) : Set (ι → ZMod 2)))).card
-        ≤ A.card
+      (Submodule.span (ZMod 2)
+        ((w.shift +ᵥ w.subset : Finset (ι → ZMod 2)) : Set (ι → ZMod 2)))).card ≤ A.card :=
+  (Finset.card_le_card (subspaceFinset_mono w.span_shift_le)).trans w.subspace_card_le
 
 /-- **Coset covering and exact shifted small-span extraction from a large subspace in `4 • A`**
 (fixing the `|V| > |A|` gap between [Lovett][Lovett2015] Theorem 1.3, p. 3, and Section 3.1,
 p. 6; shifting by `s` in `|Span(s +ᵥ A₀)| ≤ |A|` also resolves the `0 ∉ A` singleton obstruction,
 where `A = {e₀}` has `|Span(A)| = 2 > 1 = |A|`): given `A ⊆ ι → ZMod 2` with
 `|A + A| ≤ K * |A|` and a subspace `V ≤ ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A` and
-`c * |A| ≤ |V|` (`c > 0`), shrinks `V` to `V' ≤ V` with `|V'| ≤ |A|`, covers `A` by at most
-`M = K ^ 5 / min c (1 / 2)` translates of `V'`, and extracts a subset `A₀ ⊆ A` of size at least
-`|A| / M` and shift `s` with `|Span(s +ᵥ A₀)| ≤ |A|`. -/
+`c * |A| ≤ |V|` (`c > 0`), shrinks `V` to `w.subspace ≤ V` with `|w.subspace| ≤ |A|`, covers `A` by
+at most `M = K ^ 5 / min c (1 / 2)` translates of `w.subspace`, and extracts a subset `A₀ ⊆ A` of
+size at least `|A| / M` and shift `s` with `Span(s +ᵥ A₀) ≤ w.subspace` (hence
+`|Span(s +ᵥ A₀)| ≤ |A|`). -/
 theorem exists_coset_cover_and_small_span_of_subspace_in_four_nsmul
     {A : Finset (ι → ZMod 2)} {K c : ℝ}
     (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) (hc : 0 < c)
     (V : Submodule (ZMod 2) (ι → ZMod 2))
     (hV_sub : subspaceFinset V ⊆ 4 • A)
     (hV_card : c * (A.card : ℝ) ≤ ((subspaceFinset V).card : ℝ)) :
-    Nonempty (CosetCoverAndSmallSpan A (K ^ 5 / min c (1 / 2))) := by
+    ∃ w : CosetCoverAndSmallSpan A (K ^ 5 / min c (1 / 2)), w.subspace ≤ V := by
   have hA : A.Nonempty := nonempty_of_subspaceFinset_subset_nsmul (by omega : 1 ≤ 4) hV_sub
-  have hK1 : 1 ≤ K := one_le_doubling_const hA hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hA hK
   have hA_pos : (0 : ℝ) < (A.card : ℝ) := Nat.cast_pos.mpr hA.card_pos
   have hmin_pos : 0 < min c (1 / 2 : ℝ) := lt_min hc (by norm_num)
   obtain ⟨V', hV'le, hV'card_le, hV'card_ge⟩ := exists_subspace_le_card_le V hA.card_pos
@@ -576,8 +548,9 @@ theorem exists_coset_cover_and_small_span_of_subspace_in_four_nsmul
     have hsub5 : A + subspaceFinset V' ⊆ 5 • A := by
       rw [show (5 : ℕ) = 1 + 4 by rfl, add_nsmul, one_nsmul]
       exact Finset.add_subset_add_left ((subspaceFinset_mono hV'le).trans hV_sub)
-    have h5 := (Nat.cast_le (α := ℝ).mpr (Finset.card_le_card hsub5)).trans
-      (card_nsmul_le_of_card_add_le hA hK 5)
+    have h5 := (Nat.cast_le (α := ℝ).mpr (Finset.card_le_card hsub5)).trans (by
+      simpa only [zero_nsmul, sub_zero, add_zero] using
+        Cslib.card_nsmul_sub_nsmul_le_of_card_add_le hA hK 5 0)
     have hMA : K ^ 5 * (A.card : ℝ) ≤ M * ((subspaceFinset V').card : ℝ) := by
       rw [show M = K ^ 5 / min c (1 / 2 : ℝ) by rfl, div_mul_eq_mul_div,
         le_div_iff₀ hmin_pos]
@@ -596,14 +569,11 @@ theorem exists_coset_cover_and_small_span_of_subspace_in_four_nsmul
       exact Finset.mem_biUnion.mpr
         ⟨t, ht, Finset.mem_inter.mpr ⟨ha, Finset.mem_vadd_finset.mpr ⟨v, hv, rfl⟩⟩⟩
     exact_mod_cast (Finset.card_le_card hbi).trans Finset.card_biUnion_le
-  obtain ⟨s, hsT, hs_card⟩ : ∃ s ∈ T, (A.card : ℝ) / (T.card : ℝ) ≤
-      ((A ∩ (s +ᵥ subspaceFinset V')).card : ℝ) := by
-    by_contra h
-    push Not at h
-    have hTpos : (0 : ℝ) < (T.card : ℝ) := Nat.cast_pos.mpr hT_ne.card_pos
-    have hlt := Finset.sum_lt_sum_of_nonempty hT_ne h
-    rw [Finset.sum_const, nsmul_eq_mul, mul_div_cancel₀ _ hTpos.ne'] at hlt
-    linarith
+  obtain ⟨s, _, hs_card⟩ : ∃ s ∈ T, (A.card : ℝ) / (T.card : ℝ) ≤
+      ((A ∩ (s +ᵥ subspaceFinset V')).card : ℝ) :=
+    Finset.exists_le_of_le_expect hT_ne <| by
+      rw [Finset.expect_eq_sum_div_card]
+      exact div_le_div_of_nonneg_right hsum_ge (Nat.cast_nonneg _)
   let A₀ : Finset (ι → ZMod 2) := A ∩ (s +ᵥ subspaceFinset V')
   have hA₀_ge : (A.card : ℝ) / M ≤ (A₀.card : ℝ) :=
     (div_le_div_of_nonneg_left hA_pos.le (Nat.cast_pos.mpr hT_ne.card_pos) hT_card).trans hs_card
@@ -612,10 +582,10 @@ theorem exists_coset_cover_and_small_span_of_subspace_in_four_nsmul
     refine Submodule.span_le.mpr fun x hx => ?_
     obtain ⟨a, ha, rfl⟩ := Finset.mem_vadd_finset.mp (Finset.mem_coe.mp hx)
     obtain ⟨v, hv, rfl⟩ := Finset.mem_vadd_finset.mp (Finset.mem_inter.mp ha).2
-    simpa only [vadd_eq_add, ← add_assoc, add_self_zmod2, zero_add] using
+    simpa only [vadd_eq_add, ← add_assoc, ZModModule.add_self, zero_add] using
       SetLike.mem_coe.mpr (mem_subspaceFinset.mp hv)
   exact ⟨⟨V', T, A₀, s, hV'card_le, hTA, hT_cov, hT_card, Finset.inter_subset_left, hA₀_ge,
-    (Finset.card_le_card (subspaceFinset_mono hspan_le)).trans hV'card_le⟩⟩
+    hspan_le⟩, hV'le⟩
 
 end SubspaceShrinkingAndCosetCover
 
@@ -654,7 +624,7 @@ private example :
         · left; simp
         · right; simp
         · right; simp
-        · left; exact add_self_zmod2 e₀
+        · left; exact ZModModule.add_self e₀
     exact hstep 16
   have hpow : 2 ^ M.dim ≤ 2 ^ 1 := by
     calc 2 ^ M.dim ≤ ((16 : ℕ) • ({0, e₀} : Finset (Fin 3 → ZMod 2))).card := M.card_pow_le

@@ -15,6 +15,7 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.PiFinset
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
+import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Markov
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
@@ -104,7 +105,8 @@ additive group `G`, reusing the uniform probability-normalized `L^p` norm `Cslib
   `CslibFrontier.Foundations.Analysis.LpNorm` (Samuel Schlesinger and Vincent Liew),
   `CslibFrontier.Foundations.Algebra.BigOperators.PiFinset` (Anthropic, PBC, Aviv Bar Natan,
   and Samuel Schlesinger), `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`
-  (Samuel Schlesinger), `CslibFrontier.Foundations.Data.Finset.Expect` (Samuel Schlesinger and
+  (Samuel Schlesinger), `CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers`
+  (Edward Lockhart), `CslibFrontier.Foundations.Data.Finset.Expect` (Samuel Schlesinger and
   Vincent Liew), `CslibFrontier.Foundations.Data.Finset.Markov` (Samuel Schlesinger), and
   `CslibFrontier.Foundations.Data.Finset.SumAveraging` (Samuel Schlesinger).
 -/
@@ -502,22 +504,6 @@ private theorem ceil_sample_bound {q : ℕ} (hq : 1 ≤ q) {ε : ℝ} (hε : 0 <
   rw [mul_pow, ← pow_mul]
   exact mul_le_mul_of_nonneg_right hhalf (by positivity)
 
-omit [Fintype G] in
-private theorem card_sub_ge_of_nonempty {T₀ : Finset G} (hT₀ : T₀.Nonempty) :
-    T₀.card ≤ (T₀ - T₀).card := by
-  obtain ⟨t₀, ht₀⟩ := hT₀
-  exact (card_image_of_injective T₀ fun _ _ h => sub_left_inj.mp h).symm.trans_le <|
-    card_le_card fun x hx => let ⟨t, ht, h⟩ := mem_image.mp hx; h ▸ Finset.sub_mem_sub ht ht₀
-
-omit [Fintype G] in
-private theorem one_le_of_card_add_le {S T : Finset G} (hS : S.Nonempty) (hT : T.Nonempty)
-    {K : ℝ} (hK : ((S + T).card : ℝ) ≤ K * (S.card : ℝ)) : 1 ≤ K := by
-  obtain ⟨t₀, ht₀⟩ := hT
-  have hle : (S.card : ℝ) ≤ ((S + T).card : ℝ) := by
-    exact_mod_cast (card_image_of_injective S fun _ _ h => add_right_cancel h).symm.trans_le
-      (card_le_card fun x hx => let ⟨s, hs, h⟩ := mem_image.mp hx; h ▸ Finset.add_mem_add hs ht₀)
-  nlinarith only [hle, hK, Nat.cast_pos (α := ℝ).mpr hS.card_pos]
-
 omit [DecidableEq G] in
 private theorem lpNorm_sub_le_of_empConv_good {k q : ℕ} (hq : 1 ≤ q) {δ : ℝ} (hδ : 0 ≤ δ)
     {S : Finset G} {f : G → ℝ} {uStar : Fin k → G} {t₁ t₂ : G}
@@ -562,7 +548,7 @@ theorem croot_sisask_lp_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (h
       IsAlmostPeriodSet S T X f (2 * q) ε
         ((1 / 2 : ℝ) * K ^ (-(⌈64 * (q : ℝ) / ε ^ 2⌉₊ : ℤ))) := by
   set k := ⌈64 * (q : ℝ) / ε ^ 2⌉₊
-  have hK1 : 1 ≤ K := one_le_of_card_add_le hS hT hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hS hT hK
   have hp1 : (1 : ℝ) ≤ 2 * (q : ℝ) := by exact_mod_cast (by omega : 1 ≤ 2 * q)
   obtain ⟨hk_ge1, hsample⟩ := ceil_sample_bound hq hε
   rcases (lpNorm_nonneg (2 * (q : ℝ)) f).eq_or_lt with hf0 | hf_pos
@@ -571,7 +557,7 @@ theorem croot_sisask_lp_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (h
         h ▸ neg_sub a b ▸ Finset.sub_mem_sub hb ha, Subset.rfl, ?_, fun x _ => ?_⟩
     · have hpow : K ^ (-(k : ℤ)) ≤ 1 := by
         simpa only [zpow_neg, zpow_natCast] using inv_le_one_of_one_le₀ (one_le_pow₀ hK1 (n := k))
-      nlinarith only [hpow, Nat.cast_le (α := ℝ).mpr (card_sub_ge_of_nonempty hT),
+      nlinarith only [hpow, Nat.cast_le (α := ℝ).mpr (Finset.card_le_card_sub_self (s := T)),
         Nat.cast_nonneg (α := ℝ) T.card]
     · have h0 := le_antisymm ((lpNorm_convProb_le S hp1 f).trans_eq hf0.symm) (lpNorm_nonneg _ _)
       have hsh : lpNorm (2 * (q : ℝ)) (fun y => convProb S f (y + x)) = 0 :=
@@ -615,7 +601,7 @@ theorem croot_sisask_lp_almost_periodicity {S T : Finset G} (hS : S.Nonempty) (h
     fun _ hx => let ⟨a, ha, b, hb, h⟩ := Finset.mem_sub.mp hx
       h ▸ neg_sub a b ▸ Finset.sub_mem_sub hb ha,
     Finset.sub_subset_sub (filter_subset _ T) (filter_subset _ T),
-    hT₀_card.trans (Nat.cast_le.mpr (card_sub_ge_of_nonempty hT₀_ne)), fun x hx => ?_⟩
+    hT₀_card.trans (Nat.cast_le.mpr Finset.card_le_card_sub_self), fun x hx => ?_⟩
   rcases Finset.mem_sub.mp hx with ⟨t₂, ht₂, t₁, ht₁, rfl⟩
   simpa only [δ, ← mul_assoc, mul_div_cancel₀ ε (two_ne_zero (α := ℝ))] using
     lpNorm_sub_le_of_empConv_good hq (mul_pos (half_pos hε) hf_pos).le
@@ -741,7 +727,7 @@ private theorem sanders_iterated_zero {A S T : Finset G} (hA : A.Nonempty) (hS :
     Subset.rfl, ?_, fun x hx => ?_⟩
   · have hcard : (T.card : ℝ) ≤ (((-T) + T).card : ℝ) := by
       simpa only [sub_eq_add_neg, neg_neg, Finset.card_neg] using
-        Nat.cast_le (α := ℝ).mpr (card_sub_ge_of_nonempty hT.neg)
+        Nat.cast_le (α := ℝ).mpr (Finset.card_le_card_sub_self (s := -T))
     linarith only [hcard, Nat.cast_nonneg (α := ℝ) T.card]
   · rw [zero_nsmul, Finset.mem_zero] at hx
     simpa only [hx, add_zero, expect_ind_add_eq_one hA hS, sub_self, abs_zero] using hε.le
@@ -763,7 +749,7 @@ theorem sanders_iterated_almost_periodicity [Finite G] {A S T : Finset G}
   let : Fintype G := Fintype.ofFinite G
   set q := max 1 ⌈Real.log K⌉₊
   have hq_ge1 : 1 ≤ q := le_max_left _ _
-  have hK1 : 1 ≤ K := one_le_of_card_add_le hA hS hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hS hK
   rcases Nat.eq_zero_or_pos k with rfl | hk
   · refine ⟨(-T) + T, ?_⟩
     simpa only [zero_pow two_ne_zero, mul_zero, zero_div, Nat.ceil_zero, CharP.cast_eq_zero,
@@ -828,7 +814,7 @@ theorem sanders_prop_4_1 [Finite G] {A S : Finset G} (hA : A.Nonempty) (hS : S.N
       k • X ⊆ (-A) + A + S + (-S) ∧
       (1 / 2 : ℝ) * K ^ (-((1024 * max 1 ⌈Real.log K⌉₊ * k ^ 2 + 1 : ℕ) : ℤ)) *
         ((A + S).card : ℝ) ≤ (X.card : ℝ) := by
-  have hK1 : 1 ≤ K := one_le_of_card_add_le hA hS hKA
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hS hKA
   have hK_pos : 0 < K := zero_lt_one.trans_le hK1
   obtain ⟨X, hX⟩ := sanders_iterated_almost_periodicity hA hS hA hKA hKS k
     (ε := 1 / 2) (by norm_num)

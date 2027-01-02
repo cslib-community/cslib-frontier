@@ -8,7 +8,6 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa
-import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.Modeling
 
 /-!
 # Collected results: Sanders's Bogolyubov–Ruzsa theorems and QPFR corollaries over `𝔽₂^ι`
@@ -55,7 +54,8 @@ register_result "linear-freiman-modeling-zmod2" where
     LinearFreimanModel.density_ge_of_doubling yields the explicit Plünnecke–Ruzsa density bound \
     K ^ (-(2 * t)) * 2 ^ dim ≤ |A.image hom|. Modeling order: \
     subspace_pullback_of_linear_freiman_8_model is a Lean refinement pulling any subspace \
-    W ⊆ 4 • (A.image φ) back to an isomorphic subspace V ⊆ 4 • A using injectivity of φ on 8 • A \
+    W ⊆ 4 • (A.image φ) back to a subspace V ⊆ 4 • A with V.map φ = W and equal finrank using \
+    injectivity of φ on 8 • A \
     (order t = 8) without translating 0 ∈ A first (using 0 ∈ 4 • A ⊆ 8 • A in characteristic 2), \
     matching Sanders2012 Appendix A (arXiv p. 25, citing Green and Ruzsa 2007 Proposition 6.1) and \
     tightening Lovett2015 Section 3.2 (p. 7, which uses order t = 12 after translating 0 ∈ A, \
@@ -159,7 +159,8 @@ register_result "sanders-bogolyubov-ruzsa-doubling-zmod2" where
   review := .recorded
   scope := "Characteristic-two setting: finite ZMod 2 vector spaces ι → ZMod 2 ([Fintype ι] \
     [DecidableEq ι]) and nonempty A with |A + A| ≤ K * |A| (which implies 1 ≤ K via \
-    one_le_doubling_const). Explicit quantitative constant (zero O(·)): produces a subspace V \
+    Cslib.one_le_of_card_add_le). Explicit quantitative constant (zero O(·)): produces a \
+    subspace V \
     with subspaceFinset V ⊆ 4 • A and \
     |V| ≥ 2 ^ (-(sandersBogolyubovDoublingConst * (Real.logb 2 (2 * K)) ^ 4)) * |A|, where \
     sandersBogolyubovDoublingConst = 2 ^ 38. Lean uses the uniform Real.logb 2 (2 * K) bound of \
@@ -209,7 +210,9 @@ register_result "sanders-lovett-qpfr-zmod2" where
     covers A ⊆ T + V by |T| ≤ 2 ^ (sandersQPFRConst * (Real.logb 2 (2 * K)) ^ 4) translates of \
     a subspace V with |V| ≤ |A|; sanders_qpfr_subset_span yields A₀ ⊆ A of size \
     |A₀| ≥ 2 ^ (-(sandersQPFRConst * (Real.logb 2 (2 * K)) ^ 4)) * |A| and a shift s with \
-    |Span(s +ᵥ A₀)| ≤ |A|; exists_sanders_qpfr_cover_and_span bundles both with T ⊆ A. Two \
+    |Span(s +ᵥ A₀)| ≤ |A|; exists_sanders_qpfr_cover_and_span bundles both with T ⊆ A and \
+    Span(s +ᵥ A₀) ≤ V' (and exists_coset_cover_and_small_span_of_subspace_in_four_nsmul retains \
+    V' ≤ V). Two \
     refinements over Lovett2015: (1) Lovett Theorem 1.3 (p. 3) states |Span(A₀)| ≤ |A|, whereas \
     Lovett Section 3.1 (p. 6) only proves |Span(A₀)| ≤ 2 |V| ≤ 2 K⁵ |A₀| because V ⊆ 4 • A can \
     have |V| > |A|; here exists_subspace_le_card_le shrinks V to V' ≤ V with \

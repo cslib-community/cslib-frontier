@@ -276,13 +276,9 @@ theorem density_increment_of_quad_corr {n : ℕ} (W A : Finset (Fin n → ZMod 2
 
 /-! ### Core Subspace Rank-Reduction Lemma & Lemma 4.8 (`lem:regularisation`, §4.1, p. 13) -/
 
-/-- Subtraction equals addition in `𝔽₂ⁿ`. -/
-private theorem vec_sub_eq_add {n : ℕ} (a b : Fin n → ZMod 2) : a - b = a + b :=
-  funext fun i => CharTwo.sub_eq_add (a i) (b i)
-
 /-- Left cancellation `a + (b + a) = b` in `𝔽₂ⁿ`. -/
 private theorem vec_add_cancel_left {n : ℕ} (a b : Fin n → ZMod 2) : a + (b + a) = b := by
-  rw [add_comm a, ← vec_sub_eq_add, add_sub_cancel_right]
+  rw [add_comm a, ← ZModModule.sub_eq_add, add_sub_cancel_right]
 
 /-- **Low-rank linear-combination elimination lemma**:
 if a nonzero linear combination `Q = ∑ j, c j * Φ j` of `d + 1` quadratics has rank `< R` on `V`,
@@ -369,7 +365,7 @@ private theorem coset_partition_biUnion {n : ℕ} {V K : Submodule (ZMod 2) (Fin
     rcases Submodule.mem_sup.mp hmem with ⟨u, hu, k, hk, huk⟩
     have h : u.val + k.val = x + orig := by simpa using congrArg Subtype.val huk
     refine ⟨⟨u, hu⟩, ?_⟩
-    rwa [← add_assoc, ← vec_sub_eq_add, ← h, add_sub_cancel_left]
+    rwa [← add_assoc, ← ZModModule.sub_eq_add, ← h, add_sub_cancel_left]
 
 /-- If `∑ j, c j * Φ j` (with `c j₀ = 1`) is constant along `K ≤ V`, and `x, x₀` lie in the same
 `K`-coset inside `orig + V` and agree on all `Φ (j₀.succAbove i)`, then `Φ j₀ x = Φ j₀ x₀`. -/
@@ -383,7 +379,9 @@ private theorem eq_dropped_coord_of_coset_const {n d : ℕ} {orig u x x₀ : Fin
     (hagree : ∀ i : Fin d, Φ (j₀.succAbove i) x = Φ (j₀.succAbove i) x₀) :
     Φ j₀ x = Φ j₀ x₀ := by
   have hx₀V : x₀ + orig ∈ V := by simpa [← add_assoc] using V.sub_mem (hKV hx₀K) huV
-  have hkx : x + x₀ ∈ K := by simpa [vec_sub_eq_add] using K.sub_mem hxK hx₀K
+  have hkx : x + x₀ ∈ K := by
+    have h := K.sub_mem hxK hx₀K
+    rwa [add_sub_add_right_eq_sub, ZModModule.sub_eq_add] at h
   have hQeq : (∑ j, c j * Φ j x) = ∑ j, c j * Φ j x₀ := by
     simpa [vec_add_cancel_left] using hQ_const x₀ hx₀V (x + x₀) hkx
   rw [← add_sum_erase _ _ (mem_univ j₀), ← add_sum_erase _ _ (mem_univ j₀), hcj₀, one_mul,
@@ -656,7 +654,7 @@ private theorem sum_dir_eq_sum_atoms {α : Type*} [AddCommMonoid α]
   have hbij : (∑ v : B.dir, f (B.origin + v.val)) = ∑ x ∈ B.ambient, f x :=
     sum_bij (fun v _ => B.origin + v.val)
       (fun v _ => (B.mem_ambient _).mpr (by
-        rw [add_comm B.origin v.val, ← vec_sub_eq_add, add_sub_cancel_right]
+        rw [add_comm B.origin v.val, ← ZModModule.sub_eq_add, add_sub_cancel_right]
         exact v.property))
       (fun _ _ _ _ h => Subtype.ext (add_left_cancel h))
       (fun x hx => ⟨⟨x + B.origin, (B.mem_ambient x).mp hx⟩, mem_univ _, vec_add_cancel_left _ _⟩)

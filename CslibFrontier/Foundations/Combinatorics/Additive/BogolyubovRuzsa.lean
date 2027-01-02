@@ -212,8 +212,8 @@ theorem corrSubspace_eq_sum_fourierCoeffSubspace (W : Submodule (ZMod 2) (ι →
     refine Finset.expect_nbij' (· + x) (· + x)
       (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hx))
       (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hx))
-      (fun u _ => by rw [add_assoc, add_self_zmod2, add_zero])
-      (fun u _ => by rw [add_assoc, add_self_zmod2, add_zero]) fun u _ => ?_
+      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero])
+      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero]) fun u _ => ?_
     rw [zmod2Char_add_right]
     have hsq := zmod2Char_mul_self r x
     calc f (u + x) * zmod2Char r u
@@ -274,8 +274,8 @@ theorem corrSubspace_balInd_eq_neg_sq_of_not_mem_add
     exact Finset.expect_nbij' (· + x) (· + x)
       (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hxW))
       (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hxW))
-      (fun u _ => by rw [add_assoc, add_self_zmod2, add_zero])
-      (fun u _ => by rw [add_assoc, add_self_zmod2, add_zero]) (fun _ _ => rfl)
+      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero])
+      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero]) (fun _ _ => rfl)
   have hprod (u : ι → ZMod 2) :
       balIndSubspace W A (u + x) * balIndSubspace W A u =
         -(α * (if u + x ∈ A then (1 : ℝ) else 0)) - α * (if u ∈ A then (1 : ℝ) else 0) + α ^ 2 := by
@@ -285,7 +285,7 @@ theorem corrSubspace_balInd_eq_neg_sq_of_not_mem_add
       apply hx
       refine Finset.mem_add.mpr ⟨u + x, h1, u, h2, ?_⟩
       calc (u + x) + u = (u + u) + x := by abel
-        _ = x := by rw [add_self_zmod2, zero_add]
+        _ = x := by rw [ZModModule.add_self, zero_add]
     all_goals simp only [h1, h2, ite_true, ite_false]
     all_goals ring
   rw [corrSubspace_apply]
@@ -520,15 +520,15 @@ theorem card_vadd_subspace_inter_eq (V : Submodule (ZMod 2) (ι → ZMod 2))
     obtain ⟨hxV, hxB⟩ := Finset.mem_inter.mp hx
     obtain ⟨v, hv, rfl⟩ := Finset.mem_vadd_finset.mp hxV
     refine Finset.mem_inter.mpr ⟨?_, Finset.mem_vadd_finset.mpr ⟨b + v, hxB, rfl⟩⟩
-    simpa only [vadd_eq_add, ← add_assoc, add_self_zmod2, zero_add] using hv
+    simpa only [vadd_eq_add, ← add_assoc, ZModModule.add_self, zero_add] using hv
   · intro v hv
     obtain ⟨hvV, hvB⟩ := Finset.mem_inter.mp hv
     obtain ⟨u, huB, hbu⟩ := Finset.mem_vadd_finset.mp hvB
     have hbv : b + v = u := by
-      rw [← hbu, vadd_eq_add, ← add_assoc, add_self_zmod2, zero_add]
+      rw [← hbu, vadd_eq_add, ← add_assoc, ZModModule.add_self, zero_add]
     exact ⟨b + v, Finset.mem_inter.mpr
       ⟨Finset.mem_vadd_finset.mpr ⟨v, hvV, rfl⟩, hbv ▸ huB⟩,
-      by rw [← add_assoc, add_self_zmod2, zero_add]⟩
+      by rw [← add_assoc, ZModModule.add_self, zero_add]⟩
 
 /-- Real-logarithm arithmetic bounding the Chang codimension in the `α ≤ τ ≤ 1` branch by
 `sandersApproxBogolyubovConst * τ⁻¹ ^ 2 * (log₂ (2 / α)) ^ 4`. -/
@@ -704,7 +704,7 @@ theorem sanders_bogolyubov_ruzsa_doubling {A : Finset (ι → ZMod 2)} (hA : A.N
       subspaceFinset V ⊆ 4 • A ∧
       (2 : ℝ) ^ (-(sandersBogolyubovDoublingConst * (Real.logb 2 (2 * K)) ^ 4)) * (A.card : ℝ) ≤
         ((subspaceFinset V).card : ℝ) := by
-  have hK1 : 1 ≤ K := one_le_doubling_const hA hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hA hK
   have hKpos : 0 < K := zero_lt_one.trans_le hK1
   obtain ⟨M⟩ := exists_minimal_linear_freiman_model hA 8
   set α : ℝ := K ^ (-(16 : ℤ))
@@ -713,7 +713,7 @@ theorem sanders_bogolyubov_ruzsa_doubling {A : Finset (ι → ZMod 2)} (hA : A.N
     have h0 := M.density_ge_of_doubling (by omega : 1 ≤ 8) hK
     simpa only [Fintype.card_fin, α, show (-((2 * 8 : ℕ) : ℤ)) = -(16 : ℤ) from rfl] using h0
   obtain ⟨W, hW_sub, hW_cod⟩ := sanders_bogolyubov_ruzsa_dense hα_pos hdens
-  obtain ⟨V, hV_sub, hV_fin⟩ :=
+  obtain ⟨V, hV_sub, -, hV_fin⟩ :=
     subspace_pullback_of_linear_freiman_8_model M.hom M.injOn_nsmul W hW_sub
   refine ⟨V, hV_sub, ?_⟩
   have hlog_le : Real.logb 2 (2 / α) ≤ 16 * Real.logb 2 (2 * K) := by
@@ -762,7 +762,7 @@ theorem exists_sanders_qpfr_cover_and_span {A : Finset (ι → ZMod 2)} (hA : A.
     {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ)) :
     Nonempty (CosetCoverAndSmallSpan A
       ((2 : ℝ) ^ (sandersQPFRConst * (Real.logb 2 (2 * K)) ^ 4))) := by
-  have hK1 : 1 ≤ K := one_le_doubling_const hA hK
+  have hK1 : 1 ≤ K := Cslib.one_le_of_card_add_le hA hA hK
   have hL1 : 1 ≤ Real.logb 2 (2 * K) :=
     (Real.logb_self_eq_one one_lt_two).symm.trans_le
       (Real.logb_le_logb_of_le one_lt_two two_pos (by linarith))
@@ -775,7 +775,7 @@ theorem exists_sanders_qpfr_cover_and_span {A : Finset (ι → ZMod 2)} (hA : A.
       rw [sandersBogolyubovDoublingConst_eq, Nat.cast_one]
       nlinarith [show (1 : ℝ) ≤ (2 : ℝ) ^ 38 by norm_num]
     simpa only [pow_one] using Real.two_rpow_le_half_pow 1 hexp
-  obtain ⟨res⟩ :=
+  obtain ⟨res, -⟩ :=
     exists_coset_cover_and_small_span_of_subspace_in_four_nsmul hK hc_pos V₀ hV₀_sub hV₀_card
   have hM_le : K ^ 5 / min c (1 / 2 : ℝ) ≤
       (2 : ℝ) ^ (sandersQPFRConst * (Real.logb 2 (2 * K)) ^ 4) := by
@@ -805,7 +805,7 @@ theorem exists_sanders_qpfr_cover_and_span {A : Finset (ι → ZMod 2)} (hA : A.
     res.translates_subset, res.cover, res.translates_card_le.trans hM_le, res.subset_le,
     (div_le_div_of_nonneg_left (Nat.cast_nonneg _)
       (div_pos (pow_pos (zero_lt_one.trans_le hK1) 5) (lt_min hc_pos (by norm_num))) hM_le).trans
-      res.subset_card_ge, res.span_shift_card_le⟩⟩
+      res.subset_card_ge, res.span_shift_le⟩⟩
 
 /-- **Sanders's quasi-polynomial Freiman-Ruzsa (QPFR) coset-cover theorem**
 (via [Sanders][Sanders2012], Corollary A.2, p. 26, and [Lovett][Lovett2015], Theorem 1.3 and
@@ -889,7 +889,7 @@ theorem exists_subspace_of_high_addEnergy {A : Finset (ι → ZMod 2)} (hA : A.N
   have hexp_le : sandersBogolyubovDoublingConst * (Real.logb 2 (2 * K)) ^ 4 +
       2 * (Real.logb 2 (2 / ξ)) ^ 4 ≤ sandersBSGConst * (Real.logb 2 (2 / ξ)) ^ 4 := by
     have hK_nn : 0 ≤ Real.logb 2 (2 * K) :=
-      Real.logb_nonneg one_lt_two (by linarith [one_le_doubling_const hA'_ne hA'_dbl])
+      Real.logb_nonneg one_lt_two (by linarith [Cslib.one_le_of_card_add_le hA'_ne hA'_ne hA'_dbl])
     have hpow4 : (Real.logb 2 (2 * K)) ^ 4 ≤ (15 : ℝ) ^ 4 * (Real.logb 2 (2 / ξ)) ^ 4 := by
       simpa only [mul_pow] using pow_le_pow_left₀ hK_nn hlogK 4
     rw [sandersBogolyubovDoublingConst_eq, sandersBSGConst_eq]
@@ -1009,7 +1009,7 @@ private example :
         omega
       exact Submodule.finrank_eq_zero.mp hfr
     have h0 : s + e₀ = 0 := (Submodule.mem_bot (ZMod 2)).mp (hbot ▸ hmem)
-    calc s = (s + e₀) + e₀ := by rw [add_assoc, add_self_zmod2, add_zero]
+    calc s = (s + e₀) + e₀ := by rw [add_assoc, ZModModule.add_self, add_zero]
       _ = e₀ := by rw [h0, zero_add]
   exact ⟨A₀, s, hA₀_eq, hs_eq, hA₀_card, hspan⟩
 
