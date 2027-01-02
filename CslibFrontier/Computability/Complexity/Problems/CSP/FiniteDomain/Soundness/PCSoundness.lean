@@ -550,7 +550,7 @@ theorem pc_soundness_branch_1c {d m : ℕ} [NeZero m] {I J Θ Υ : MultiSortedCS
   obtain ⟨cs', hwfK', h1K', hpolyK', heK', hwK', hK₀_sub, hK'_R', hK'_to_K₀, hmem_K'⟩ :=
     exists_enlarged_bot_attachment hw_idem hwfΘ hpolyΘ hwfK₀ h1K₀ (hpolyK₀_imp hpolyΘ hpolyJ)
       (heJ.comp heK₀J)
-      (hwJ.comp (hwK₀_imp ((expanded_iff_weak_shape h1J h1bot.1 h1bot.2.1 hcrΘ).mp heΘ).1))
+      (hwJ.comp (hwK₀_imp (heΘ.hasWeakCovering h1J h1bot.1 h1bot.2.1 hcrΘ)))
       hinjΘ hdomΘK l (hcrΘ.2 l).1 cK₀ hcK₀ hlen (fun i => (hidx i).choose_spec) hrelK₀ R'
       hR'sub hRR'.subset
   obtain ⟨σ₁, hσ₁bot, hσ₁dom, hσ₁other, a₁', ha₁'R, ha₁'ω⟩ := (hcrΘ.2 l).2.2 R' hR'sub hRR'
@@ -732,7 +732,7 @@ theorem exists_max_proper_pc_hits {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
       exact (show a ∈ cls q_i from by simpa only [box, Function.update_self] using ha).1
     · simp only [box, Function.update_of_ne h, Set.Subset.rfl]
   have hG₀ : Good I₀ (Fin.cast hw₀.1) :=
-    ⟨hf₀, h1₀, hp₀, he₀, ((expanded_iff_weak_shape h1I hbox_ne hbox_sub hcr₀).mp he₀).1⟩
+    ⟨hf₀, h1₀, hp₀, he₀, he₀.hasWeakCovering h1I hbox_ne hbox_sub hcr₀⟩
   have hne₀ : hits I₀ (Fin.cast hw₀.1) ≠ Finset.univ := fun hu =>
     let ⟨τ, hτ, hτb⟩ := (Finset.mem_filter.mp (hu.symm ▸ Finset.mem_univ q_i)).2
     Set.eq_empty_iff_forall_notMem.mp hcr₀.1 τ ⟨hτ, hτb⟩
@@ -818,7 +818,7 @@ theorem soundness_pc_quotient_of_ne_univ
     IsExpandedCovering.of_isWeakeningOf hwfJ' hwJ' fun c hc => by
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
       exact (hcrJ'.2 ⟨j, hj⟩).1
-  have hwJ'_J := ((expanded_iff_weak_shape h1J hDbot.1.1 hDbot.1.2.1 hcrJ').mp heJ'_J).1
+  have hwJ'_J := heJ'_J.hasWeakCovering h1J hDbot.1.1 hDbot.1.2.1 hcrJ'
   have hccJ := heJ.isCycleConsistent h1J hcc
   have hspecJ' (x : Fin J'.numVars) :=
     isSpecialWNUTerm_domWNUAlg_of_domEq (hpolyI := hpoly) (hpolyJ := hpolyJ') hw_idem

@@ -18,19 +18,19 @@ public import CslibFrontier.Logics.Polymorphism.StrongSubalg.Basic
 public import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes.Basic
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Set.Card
-public import Mathlib.Data.ZMod.Defs
 
 /-!
 # Expanded Coverings and Connected Linear-Type Instances
 
 Internal support module for finite-domain CSP reduction soundness defining expanded coverings
-(`IsExpandedCovering`), scope-shape normal form (`ScopeShape`), subdirect solution sets
+(`IsExpandedCovering`), subdirect solution sets
 (`IsSubdirectSolutionSet`), global strong reductions (`IsGlobalStrongReduction`), total box
 cardinality (`totalBoxCard`), and connected linear-type instances (`IsConnectedLinearType`).
 
 It also provides:
 1. Crucial extraction and global-strong-reduction pullback for expanded coverings
-   (`expanded_iff_weak_shape`, `extract_crucial_expanded`, `HasWeakCovering.pull_global`), plus
+   (`IsExpandedCovering.hasWeakCovering`, `extract_crucial_expanded`,
+   `HasWeakCovering.pull_global`), plus
    exact permutation-copy recovery (`exists_original_of_allCovers_violated`,
    `original_coordinate_of_1c`).
 2. Constraint materialization and instance-gluing combinators (`exists_bot_attachment`,
@@ -41,13 +41,12 @@ It also provides:
 * `Cslib.Complexity.FinCSP.totalBoxCard`
 * `Cslib.Complexity.FinCSP.IsGlobalStrongReduction`
 * `Cslib.Complexity.FinCSP.IsExpandedCovering`
-* `Cslib.Complexity.FinCSP.ScopeShape`
 * `Cslib.Complexity.FinCSP.IsSubdirectSolutionSet`
 * `Cslib.Complexity.FinCSP.IsConnectedLinearType`
 
 ## Main results
 
-* `Cslib.Complexity.FinCSP.expanded_iff_weak_shape`
+* `Cslib.Complexity.FinCSP.IsExpandedCovering.hasWeakCovering`
 * `Cslib.Complexity.FinCSP.extract_crucial_expanded`
 * `Cslib.Complexity.FinCSP.HasWeakCovering.pull_global`
 * `Cslib.Complexity.FinCSP.exists_original_of_allCovers_violated`
@@ -98,12 +97,6 @@ single source variable and contains all constant tuples on its domain. -/
     (∃ (hsc : ∀ i : Fin c.scope.length, c.scope[i.val] < J.numVars) (x₀ : Fin I.numVars),
       (∀ i : Fin c.scope.length, S ⟨c.scope[i.val], hsc i⟩ = x₀) ∧
       ∀ a ∈ I.domSet d x₀.val, (fun _ : Fin c.scope.length => a) ∈ c.relSet d)
-
-/-- Every projected constraint scope under `S` is either injective or constant. -/
-@[expose] def ScopeShape (J I : MultiSortedCSP) (S : Fin J.numVars → Fin I.numVars) : Prop :=
-  ∀ c ∈ J.constraints, ∃ h : ∀ i : Fin c.scope.length, c.scope[i.val] < J.numVars,
-    let f := fun i : Fin c.scope.length => S ⟨c.scope[i.val], h i⟩
-    Function.Injective f ∨ ∃ z, ∀ i, f i = z
 
 /-- Every domain value of every variable extends to a global solution of `I`. -/
 @[expose] def IsSubdirectSolutionSet (d : ℕ) (I : MultiSortedCSP) : Prop :=
@@ -233,43 +226,20 @@ private theorem active_of_reflexive (he : IsExpandedCovering d J I S)
 
 public section
 
-/-- On a 1-consistent `I`, an expanded covering crucial in a nonempty pulled-back box is
-equivalent to `HasWeakCovering` together with `ScopeShape`. -/
-theorem expanded_iff_weak_shape (hI : I.Is1Consistent d)
-    (hne : ∀ x, (D x).Nonempty) (hsub : ∀ x, D x ⊆ I.domSet d x.val)
+/-- On a 1-consistent `I`, an expanded covering crucial in a nonempty pulled-back box yields
+a `HasWeakCovering`. -/
+theorem IsExpandedCovering.hasWeakCovering (he : IsExpandedCovering d J I S)
+    (hI : I.Is1Consistent d) (hne : ∀ x, (D x).Nonempty) (hsub : ∀ x, D x ⊆ I.domSet d x.val)
     (hJ : J.IsCrucialFor d w hi hf hp {σ | ∀ x, σ x ∈ D (S x)}) :
-    IsExpandedCovering d J I S ↔ HasWeakCovering d J I S ∧ ScopeShape J I S := by
-  constructor
-  · intro he
-    refine ⟨⟨he.1, fun c hc => ?_⟩, fun c hc => ?_⟩
-    · obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
-      rcases he.2 _ (List.getElem_mem hj) with ⟨h, _, b, hb, g, hidx, hr⟩ | ⟨h, z, hz, hr⟩
-      · exact ⟨b, hb, g, fun i => ⟨h i, (hidx i).symm⟩, hr⟩
-      obtain ⟨b, hb, i, hi'⟩ := active_of_reflexive he hne hsub hJ ⟨j, hj⟩ z hz hr
-      refine ⟨b, hb, fun _ => i, fun l => ⟨h l, (congrArg Fin.val (hz l)).trans hi'.symm⟩, ?_⟩
-      intro t ht
-      exact hr (t i) (hi' ▸ (hI.1 b hb t ht).1 i)
-    · rcases he.2 c hc with ⟨h, hinj, _⟩ | ⟨h, z, hz, _⟩
-      · exact ⟨h, .inl hinj⟩
-      · exact ⟨h, .inr ⟨z, hz⟩⟩
-  · rintro ⟨hw, hs⟩
-    refine ⟨hw.1, fun c hc => ?_⟩
-    obtain ⟨b, hb, g, hidx, hr⟩ := hw.2 c hc
-    obtain ⟨h, hshape⟩ := hs c hc
-    let f := fun i : Fin c.scope.length => S ⟨c.scope[i.val], h i⟩
-    by_cases hinj : Function.Injective f
-    · exact Or.inl ⟨h, hinj, b, hb, g, fun i => (hidx i).choose_spec.symm, hr⟩
-    obtain ⟨z, hz⟩ := hshape.resolve_left hinj
-    have heq (i) : b.scope[(g i).val] = z.val :=
-      (hidx i).choose_spec.symm.trans (congrArg Fin.val (hz i))
-    obtain ⟨i⟩ : Nonempty (Fin c.scope.length) := by
-      by_contra hem
-      exact hinj fun {i} => False.elim (hem ⟨i⟩)
-    refine Or.inr ⟨h, z, hz, fun a ha => ?_⟩
-    obtain ⟨t, ht, hi'⟩ := hI.2 b hb (g i) a (by rwa [heq])
-    rw [show (fun _ : Fin c.scope.length => a) = t ∘ g from funext fun l =>
-      (((hI.1 b hb t ht).2 (g l) (g i) ((heq l).trans (heq i).symm)).trans hi').symm]
-    exact hr t ht
+    HasWeakCovering d J I S := by
+  refine ⟨he.1, fun c hc => ?_⟩
+  obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
+  rcases he.2 _ (List.getElem_mem hj) with ⟨h, _, b, hb, g, hidx, hr⟩ | ⟨h, z, hz, hr⟩
+  · exact ⟨b, hb, g, fun i => ⟨h i, (hidx i).symm⟩, hr⟩
+  obtain ⟨b, hb, i, hi'⟩ := active_of_reflexive he hne hsub hJ ⟨j, hj⟩ z hz hr
+  refine ⟨b, hb, fun _ => i, fun l => ⟨h l, (congrArg Fin.val (hz l)).trans hi'.symm⟩, ?_⟩
+  intro t ht
+  exact hr (t i) (hi' ▸ (hI.1 b hb t ht).1 i)
 
 /-- Composition of expanded coverings requires no consistency premise. -/
 theorem IsExpandedCovering.comp {K : MultiSortedCSP} {T : Fin K.numVars → Fin J.numVars}
@@ -375,7 +345,7 @@ private theorem expanded_of_crucial_weakening {U : Set (Fin J.numVars → Fin d)
 public section
 
 /-- Extract a crucial critical weakening from an expanded covering missing a pulled-back box,
-simultaneously obtaining `IsExpandedCovering`, `HasWeakCovering`, and `ScopeShape`. -/
+simultaneously obtaining `IsExpandedCovering` and `HasWeakCovering`. -/
 theorem extract_crucial_expanded (hI : I.Is1Consistent d)
     (hne : ∀ x, (D x).Nonempty) (hsub : ∀ x, D x ⊆ I.domSet d x.val)
     (he : IsExpandedCovering d J I S) (hwf : J.WellFormed d)
@@ -390,13 +360,12 @@ theorem extract_crucial_expanded (hI : I.Is1Consistent d)
         (J.isLocallyNonempty = true → K.isLocallyNonempty = true ∧
           ∀ c ∈ K.constraints, 2 ≤ c.scope.length) ∧
         K.IsCrucialFor d w hid hk pk {σ | ∀ x, σ x ∈ D (S x)} ∧
-        IsExpandedCovering d K I S ∧ HasWeakCovering d K I S ∧ ScopeShape K I S := by
+        IsExpandedCovering d K I S ∧ HasWeakCovering d K I S := by
   obtain ⟨cs, hk, pk, hw, h1k, hcc, hloc, hcr⟩ :=
     MultiSortedCSP.exists_crucial_weakening J w hid hwf h1 hpoly _ hm
   let K : MultiSortedCSP := ⟨J.numVars, J.domains, cs⟩
   have hexp : IsExpandedCovering d K I S := he.comp (expanded_of_crucial_weakening hw hcr)
-  exact ⟨cs, hk, pk, hw, h1k, hcc, hloc, hcr, hexp,
-    (expanded_iff_weak_shape hI hne hsub hcr).mp hexp⟩
+  exact ⟨cs, hk, pk, hw, h1k, hcc, hloc, hcr, hexp, hexp.hasWeakCovering hI hne hsub hcr⟩
 
 end
 
@@ -785,82 +754,6 @@ end ExpandedBoundary
 
 /-! ### Expanded-covering combinators -/
 
-/-- Build a constraint-free domain frame gluing the variable sets of `J` and `T` at `y` and `u₀`
-(with `S y = φ u₀`), preserving domain bounds, `I`-domain agreement, and projections. -/
-theorem exists_rootGlue_frame {d : ℕ} {I J T : MultiSortedCSP}
-    {S : Fin J.numVars → Fin I.numVars} {φ : Fin T.numVars → Fin I.numVars}
-    (y : Fin J.numVars) (u₀ : Fin T.numVars) (heq : S y = φ u₀)
-    (hwfJ : J.WellFormed d) (hwfT : T.WellFormed d)
-    (hdomJ : ∀ v, J.domSet d v.val = I.domSet d (S v).val)
-    (hdomT : ∀ w, T.domSet d w.val = I.domSet d (φ w).val) :
-    ∃ (K₀ : MultiSortedCSP) (SK : Fin K₀.numVars → Fin I.numVars)
-      (ιJ : Fin J.numVars → Fin K₀.numVars) (ιT : Fin T.numVars → Fin K₀.numVars),
-      K₀.WellFormed d ∧ (∀ z : Fin K₀.numVars, K₀.domSet d z.val = I.domSet d (SK z).val) ∧
-      (∀ v, SK (ιJ v) = S v) ∧ (∀ w, SK (ιT w) = φ w) ∧
-      Function.Injective ιJ ∧ Function.Injective ιT ∧ ιJ y = ιT u₀ ∧
-      (∀ v w, ιJ v = ιT w → v = y ∧ w = u₀) ∧
-      ∀ z : Fin K₀.numVars, (∃ v, ιJ v = z) ∨ (∃ w, ιT w = z) := by
-  let n₂ := T.numVars - 1
-  have hn₂ : n₂ + 1 = T.numVars := Nat.sub_add_cancel (Fin.pos u₀)
-  let u₀' : Fin (n₂ + 1) := u₀.cast hn₂.symm
-  let drop : Fin n₂ → Fin T.numVars := fun k => (u₀'.succAbove k).cast hn₂
-  let ιJ : Fin J.numVars → Fin (J.numVars + n₂) := Fin.castAdd n₂
-  let ιT : Fin T.numVars → Fin (J.numVars + n₂) := fun w =>
-    Fin.insertNth (α := fun _ => Fin (J.numVars + n₂)) u₀' (ιJ y) (Fin.natAdd J.numVars)
-      (w.cast hn₂.symm)
-  let SK : Fin (J.numVars + n₂) → Fin I.numVars := Fin.addCases S (φ ∘ drop)
-  let K₀ : MultiSortedCSP :=
-    ⟨J.numVars + n₂, List.ofFn (Fin.addCases (fun v : Fin J.numVars => J.domains.getD v.val [])
-      (fun k => T.domains.getD (drop k).val [])), []⟩
-  have hglue : ιJ y = ιT u₀ := by simp only [ιT, u₀', Fin.insertNth_apply_same]
-  have hdrop (k : Fin n₂) : ιT (drop k) = Fin.natAdd J.numVars k := by
-    simp only [ιT, drop, Fin.cast_cast, Fin.cast_eq_self, Fin.insertNth_apply_succAbove]
-  have hne_drop {w : Fin T.numVars} (hw : w ≠ u₀) : ∃ k : Fin n₂, drop k = w := by
-    obtain ⟨k, hk⟩ := Fin.exists_succAbove_eq (y := u₀') (x := w.cast hn₂.symm) fun h =>
-      hw (Fin.ext (congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h))
-    exact ⟨k, Fin.ext (congrArg (Fin.val : Fin (n₂ + 1) → ℕ) hk)⟩
-  have hdisj (v : Fin J.numVars) (w : Fin T.numVars) (h : ιJ v = ιT w) : v = y ∧ w = u₀ := by
-    by_cases hw : w = u₀
-    · exact ⟨Fin.castAdd_injective _ _ (h.trans (by rw [hw, ← hglue])), hw⟩
-    · obtain ⟨k, rfl⟩ := hne_drop hw
-      exact (Nat.not_lt.mpr (Nat.le_add_right J.numVars k.val)
-        (show (Fin.natAdd J.numVars k).val < J.numVars from
-          congrArg Fin.val (h.trans (hdrop k)) ▸ v.isLt)).elim
-  have hSKT (w : Fin T.numVars) : SK (ιT w) = φ w := by
-    by_cases hw : w = u₀
-    · exact (congrArg SK (hw ▸ hglue.symm)).trans
-        ((Fin.addCases_left y).trans (heq.trans (congrArg φ hw.symm)))
-    · obtain ⟨k, rfl⟩ := hne_drop hw
-      exact (congrArg SK (hdrop k)).trans (Fin.addCases_right k)
-  have hgetD_lt {M : MultiSortedCSP} (hwf : M.WellFormed d) (x : Fin M.numVars) {a : ℕ}
-      (ha : a ∈ M.domains.getD x.val []) : a < d := by
-    have hx : x.val < M.domains.length := hwf.1.symm ▸ x.isLt
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hx, Option.getD_some] at ha
-    exact hwf.2.1 _ (List.getElem_mem hx) a ha
-  refine ⟨K₀, SK, ιJ, ιT, ⟨List.length_ofFn, fun _ hd _ ha => ?_, fun _ h => by cases h⟩,
-    fun z => ?_, Fin.addCases_left, hSKT, Fin.castAdd_injective _ _, fun w₁ w₂ h => ?_,
-    hglue, hdisj, Fin.addCases (fun v => .inl ⟨v, rfl⟩) (fun k => .inr ⟨drop k, hdrop k⟩)⟩
-  · obtain ⟨z, rfl⟩ := List.mem_ofFn.mp hd
-    revert ha
-    exact Fin.addCases (fun v h => hgetD_lt hwfJ v (by simpa only [Fin.addCases_left] using h))
-      (fun k h => hgetD_lt hwfT (drop k) (by simpa only [Fin.addCases_right] using h)) z
-  · ext a
-    simp only [K₀, MultiSortedCSP.domSet, Set.mem_ofPred_eq, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, z.isLt, ↓reduceDIte, Option.getD_some, Fin.eta]
-    refine Fin.addCases (fun v => ?_) (fun k => ?_) z
-    · simpa only [Fin.addCases_left, SK, MultiSortedCSP.domSet, Set.mem_ofPred_eq,
-        List.getD_eq_getElem?_getD] using Set.ext_iff.mp (hdomJ v) a
-    · simpa only [Fin.addCases_right, SK, Function.comp_apply, MultiSortedCSP.domSet,
-        Set.mem_ofPred_eq, List.getD_eq_getElem?_getD] using Set.ext_iff.mp (hdomT (drop k)) a
-  · by_cases h1 : w₁ = u₀ <;> by_cases h2 : w₂ = u₀
-    · exact h1.trans h2.symm
-    · exact absurd (hdisj y w₂ (hglue.trans (h1 ▸ h))).2 h2
-    · exact absurd (hdisj y w₁ (hglue.trans (h2 ▸ h.symm))).2 h1
-    · obtain ⟨k₁, rfl⟩ := hne_drop h1
-      obtain ⟨k₂, rfl⟩ := hne_drop h2
-      rw [hdrop, hdrop] at h
-      rw [Fin.natAdd_injective _ _ h]
-
 /-- Reindexing `J`'s constraints via `reindexConstraint ιJ` along an injective domain- and
 projection-preserving map transfers well-formedness, 1-consistency, expanded and weak covering,
 constraint satisfaction, and polymorphisms into `K₀`. -/
@@ -1106,84 +999,6 @@ theorem exists_expanded_decomp_of_covering_constraint {d : ℕ} {I T K₀ : Mult
         ⟨_, (hrelT _).mp (hσ.2 cT hcT).2,
           funext fun i => congrArg σ (Fin.ext (hgetF o (i.cast (hlenF o))))⟩⟩⟩
   · exact hpolyF o hpI
-
-/-- Attach a single covering `(T, φ, u₀)` of a 1-consistent instance `I` onto variable `y` of `J`
-(with `S y = φ u₀`), preserving expanded covering, weak covering, well-formedness, 1-consistency,
-polymorphism, `J`'s mapped constraints, and exact gluing of solutions. -/
-theorem exists_attach_single_tree {d : ℕ} {I J T : MultiSortedCSP}
-    {S : Fin J.numVars → Fin I.numVars} {φ : Fin T.numVars → Fin I.numVars}
-    (y : Fin J.numVars) (u₀ : Fin T.numVars) (heq : S y = φ u₀)
-    (h1I : I.Is1Consistent d)
-    (hwfJ : J.WellFormed d) (h1J : J.Is1Consistent d) (heJ : IsExpandedCovering d J I S)
-    (hwfT : T.WellFormed d) (hcovT : T.IsCovering d I φ) :
-    ∃ (K : MultiSortedCSP) (SK : Fin K.numVars → Fin I.numVars)
-      (ιJ : Fin J.numVars → Fin K.numVars) (ιT : Fin T.numVars → Fin K.numVars),
-      K.WellFormed d ∧ K.Is1Consistent d ∧ IsExpandedCovering d K I SK ∧
-      (HasWeakCovering d J I S → HasWeakCovering d K I SK) ∧
-      (∀ v, SK (ιJ v) = S v) ∧ (∀ v, SK (ιT v) = φ v) ∧
-      Function.Injective ιJ ∧ Function.Injective ιT ∧ ιJ y = ιT u₀ ∧
-      (∀ v w, ιJ v = ιT w → v = y ∧ w = u₀) ∧
-      (∀ z : Fin K.numVars, (∃ v, ιJ v = z) ∨ (∃ v, ιT v = z)) ∧
-      (∀ σ : Fin K.numVars → Fin d,
-        σ ∈ K.solutionSet d ↔ (σ ∘ ιJ) ∈ J.solutionSet d ∧ (σ ∘ ιT) ∈ T.solutionSet d) ∧
-      (∀ cJ ∈ J.constraints, reindexConstraint ιJ cJ ∈ K.constraints) ∧
-      (∀ c ∈ K.constraints,
-        (∃ cJ ∈ J.constraints, c = reindexConstraint ιJ cJ) ∨
-        ((∀ i : Fin c.scope.length, ∃ h : c.scope[i.val] < K.numVars,
-            ∃ v : Fin T.numVars, ιT v = ⟨c.scope[i.val], h⟩) ∧
-          ∀ σ : Fin K.numVars → Fin d, (σ ∘ ιT) ∈ T.solutionSet d →
-            ∃ h : ∀ i : Fin c.scope.length, c.scope[i.val] < K.numVars,
-              (fun i : Fin c.scope.length => σ ⟨c.scope[i.val], h i⟩) ∈ c.relSet d)) ∧
-      (∀ {m : ℕ} {w : (Fin m → Fin d) → Fin d},
-        J.HasPolymorphism d w → I.HasPolymorphism d w → K.HasPolymorphism d w) := by
-  obtain ⟨K₀, SK, ιJ, ιT, hwf₀, hdom₀, hSKJ, hSKT, hinjJ, hinjT, hglue, hdisj, hsurj⟩ :=
-    exists_rootGlue_frame y u₀ heq hwfJ hwfT heJ.1 hcovT.1
-  obtain ⟨hwfJ', h1J', heJ', hwJ', hsolJ', hpolyJ'⟩ :=
-    reindexConstraint_props hwfJ h1J heJ hdom₀ hSKJ hinjJ
-  choose csT hwfT' h1T' heT' hwT' hmemT' hrevT' hpolyT' using
-    fun c : {c // c ∈ T.constraints} =>
-      exists_expanded_decomp_of_covering_constraint hdom₀ hSKT h1I hcovT c.property
-  let K : MultiSortedCSP :=
-    ⟨K₀.numVars, K₀.domains,
-      J.constraints.map (reindexConstraint ιJ) ++ T.constraints.attach.flatMap csT⟩
-  have hdomKJ (v : Fin J.numVars) : K₀.domSet d (ιJ v).val = J.domSet d v.val := by
-    rw [hdom₀, hSKJ, heJ.1]
-  have hdomKT (w : Fin T.numVars) : K₀.domSet d (ιT w).val = T.domSet d w.val := by
-    rw [hdom₀, hSKT, hcovT.1]
-  have hsplit {P : MultiConstraint → Prop}
-      (hJ : ∀ c ∈ J.constraints.map (reindexConstraint ιJ), P c)
-      (hT : ∀ cT, ∀ c ∈ csT cT, P c) {c : MultiConstraint} (hc : c ∈ K.constraints) : P c :=
-    (List.mem_append.mp hc).elim (hJ c) fun h =>
-      let ⟨cT, _, hc'⟩ := List.mem_flatMap.mp h
-      hT cT c hc'
-  refine ⟨K, SK, ιJ, ιT,
-    ⟨hwf₀.1, hwf₀.2.1, fun _ => hsplit hwfJ' hwfT'⟩,
-    ⟨fun _ => hsplit h1J'.1 fun cT => (h1T' cT).1, fun _ => hsplit h1J'.2 fun cT => (h1T' cT).2⟩,
-    ⟨hdom₀, fun _ => hsplit heJ'.2 fun cT => (heT' cT).2⟩,
-    fun hwJ => ⟨hdom₀, fun _ => hsplit (hwJ' hwJ).2 fun cT => (hwT' cT).2⟩,
-    hSKJ, hSKT, hinjJ, hinjT, hglue, hdisj, hsurj, fun σ => ?_,
-    fun _ hcJ => List.mem_append_left _ (List.mem_map_of_mem hcJ),
-    fun _ hc => (List.mem_append.mp hc).elim
-      (fun h =>
-        let ⟨cJ, hcJ, e⟩ := List.mem_map.mp h
-        Or.inl ⟨cJ, hcJ, e.symm⟩)
-      fun h =>
-        let ⟨cT, _, hc'⟩ := List.mem_flatMap.mp h
-        Or.inr (hmemT' cT _ hc'),
-    fun {m w} hpJ hpI => ⟨fun z hz a ha => ?_,
-      fun _ => hsplit (hpolyJ' hpJ) fun cT => hpolyT' cT hpI⟩⟩
-  · constructor
-    · rintro ⟨hdom, hcs⟩
-      exact ⟨⟨fun v => hdomKJ v ▸ hdom (ιJ v),
-          (hsolJ' σ).mp fun c hc => hcs c (List.mem_append_left _ hc)⟩,
-        ⟨fun w => hdomKT w ▸ hdom (ιT w), fun cT hcT => hrevT' ⟨cT, hcT⟩ σ fun c hc =>
-          hcs c (List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, List.mem_attach _ _, hc⟩))⟩⟩
-    · rintro ⟨hJ, hT⟩
-      exact ⟨fun z => (hsurj z).elim (fun ⟨v, hv⟩ => hv ▸ (hdomKJ v).symm ▸ hJ.1 v)
-          (fun ⟨w, hw⟩ => hw ▸ (hdomKT w).symm ▸ hT.1 w),
-        fun _ => hsplit ((hsolJ' σ).mpr hJ.2) fun cT c hc => (hmemT' cT c hc).2 σ hT⟩
-  · rw [show K.domSet d z = I.domSet d (SK ⟨z, hz⟩).val from hdom₀ ⟨z, hz⟩] at ha ⊢
-    exact hpI.1 _ (SK ⟨z, hz⟩).isLt a ha
 
 public section
 

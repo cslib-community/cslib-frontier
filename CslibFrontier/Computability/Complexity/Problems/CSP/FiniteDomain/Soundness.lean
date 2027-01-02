@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Tim Huber. All rights reserved.
+Copyright (c) 2027 Tim Huber. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Tim Huber
 -/
@@ -49,10 +49,12 @@ instances (`MultiSortedCSP`) invariant under a special weak near-unanimity (WNU)
    domain-valid assignments into an arbitrary `AddCommGroup β` preserves its value on solutions
    under both binary-absorbing/central and PC-quotient reductions.
 4. **All-covers weakening monotonicity and affine frame recovery**
-   (`MultiSortedCSP.allCoversSolutionSet_subset_of_isWeakeningOf`, `affineFrame_recovery_spec`):
-   duplicate-free constraint weakenings pull back `allCoversSolutionSet`, and universal or shifted
-   nonempty codimension-1 prime-product subalgebras are recovered from the origin and coordinate
-   axes `Pi.single r c`.
+   (`MultiSortedCSP.allCoversSolutionSet_subset_of_isWeakeningOf`, `affineFrame_eq_univ_iff`,
+   `IsEmptyFullOrCodimOne.nonempty_iff_exists_single`):
+   duplicate-free constraint weakenings pull back `allCoversSolutionSet`, universality of a
+   `zmodSumWNUAlg` product subalgebra is equivalent to containing `0` and every standard basis
+   vector `Pi.single r 1`, and any shifted `IsEmptyFullOrCodimOne` set avoiding `0` is nonempty
+   iff it hits some nonzero coordinate-axis vector `Pi.single r c`.
 
 ## Scope and limitations
 
@@ -83,8 +85,10 @@ Re-exported via `public import` of `Soundness.Covers`:
   preservation under polynomially complete congruence-quotient reductions.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.allCoversSolutionSet_subset_of_isWeakeningOf`:
   duplicate-free constraint weakenings pull back `allCoversSolutionSet`.
-* `Cslib.Complexity.FinCSP.affineFrame_recovery_spec`: basis universality and shifted-hyperplane
-  coordinate-axis recovery for prime-product subalgebras.
+* `Cslib.Complexity.FinCSP.affineFrame_eq_univ_iff`: universality of a `zmodSumWNUAlg` product
+  subalgebra via the origin and standard basis vectors `Pi.single r 1`.
+* `Cslib.Complexity.FinCSP.IsEmptyFullOrCodimOne.nonempty_iff_exists_single`: coordinate-axis
+  nonemptiness characterization for shifted `IsEmptyFullOrCodimOne` sets avoiding `0`.
 
 ## References
 
@@ -445,85 +449,90 @@ theorem MultiSortedCSP.allCoversSolutionSet_subset_of_isWeakeningOf
   rw [heq]
   exact hres
 
-/-- Affine frame recovery for prime-product subalgebras: universality is equivalent to containing
-`0` and every standard basis vector `Pi.single r 1`, and a shifted codimension-1 hyperplane
-avoiding `0` is nonempty iff it hits some nonzero coordinate-axis vector `Pi.single r c`. -/
-theorem affineFrame_recovery_spec
+/-- A `zmodSumWNUAlg` product subalgebra `S` is universal iff it contains `0` and every standard
+basis vector `Pi.single r 1`. -/
+theorem affineFrame_eq_univ_iff
     {m k : ℕ} [NeZero m] (hm : 2 ≤ m) {q : Fin k → ℕ}
     (hq_dvd : ∀ r, q r ∣ m - 1)
     {S : Set (∀ r : Fin k, ZMod (q r))}
     (hS : (IdemAlg.pi fun r : Fin k => IdemAlg.zmodSumWNUAlg m (q r) (hq_dvd r)).IsSubalg S) :
-    (S = Set.univ ↔ (0 ∈ S ∧ ∀ r : Fin k, Pi.single r (1 : ZMod (q r)) ∈ S)) ∧
-    (IsEmptyFullOrCodimOne S → (0 : ∀ r : Fin k, ZMod (q r)) ∉ S →
-      (S.Nonempty ↔ ∃ (r : Fin k) (c : ZMod (q r)), c ≠ 0 ∧ Pi.single r c ∈ S)) := by
+    S = Set.univ ↔ (0 ∈ S ∧ ∀ r : Fin k, Pi.single r (1 : ZMod (q r)) ∈ S) := by
   have hq_ne : ∀ r, NeZero (q r) := fun r =>
     ⟨fun h0 => by have hm0 : m - 1 = 0 := zero_dvd_iff.mp (h0 ▸ hq_dvd r); omega⟩
-  refine ⟨⟨fun hU => ⟨hU ▸ Set.mem_univ _, fun _ => hU ▸ Set.mem_univ _⟩,
-      fun ⟨h0, hbasis⟩ => ?_⟩,
-    fun hcodim h0not => ⟨fun hne => ?_, fun ⟨r, c, _, hc⟩ => ⟨Pi.single r c, hc⟩⟩⟩
-  · have hM : ∀ t u v : ∀ r : Fin k, ZMod (q r), t ∈ S → u ∈ S → v ∈ S → t - u + v ∈ S := by
-      intro t u v ht hu hv
-      have hmap : ∀ x : Fin m → (∀ r : Fin k, ZMod (q r)),
-          id ((IdemAlg.pi fun r : Fin k => IdemAlg.zmodSumWNUAlg m (q r) (hq_dvd r)).op
-            (IdemAlg.wnuOp m) x) = ∑ i : Fin m, id (x i) := fun x =>
-        funext fun r => (Finset.sum_apply r Finset.univ x).symm
-      obtain ⟨w, hw, heq⟩ := IdemAlg.maltsev_mem_of_map_sum hm hmap hS ht hu hv
-      exact heq ▸ hw
-    let H : AddSubgroup (∀ r : Fin k, ZMod (q r)) := shiftAddSubgroup hM h0
-    refine Set.eq_univ_of_forall fun a => ?_
-    have ha_eq : a = ∑ r : Fin k, (a r).val • Pi.single r (1 : ZMod (q r)) := by
-      funext r
-      rw [Finset.sum_apply]
-      have hterm : ∀ j : Fin k,
-          ((a j).val • (Pi.single j (1 : ZMod (q j)) : ∀ i, ZMod (q i))) r =
-            if j = r then a r else 0 := fun j => by
-        have := hq_ne j
-        rw [Pi.smul_apply]
-        by_cases hjr : j = r
-        · subst hjr
-          rw [Pi.single_eq_same, nsmul_eq_mul, mul_one, ZMod.natCast_zmod_val, ite_eq_left rfl]
-        · rw [Pi.single_eq_of_ne (Ne.symm hjr), smul_zero, ite_eq_right hjr]
-      simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-    have hmemH : a ∈ H := ha_eq ▸ H.sum_mem fun r _ => H.nsmul_mem
-      (mem_shiftAddSubgroup.mpr (by simpa only [zero_add] using hbasis r)) (a r).val
-    simpa only [H, mem_shiftAddSubgroup, zero_add] using hmemH
-  · rcases hcodim with rfl | rfl | ⟨p, hp, c, b, ⟨r₀, hr₀, hc₀⟩, hiff⟩
-    · exact absurd hne Set.not_nonempty_empty
-    · exact absurd (Set.mem_univ _) h0not
-    · have : Fact p.Prime := ⟨hp⟩
-      have hb0 : b ≠ 0 := fun hb => h0not <| (hiff 0).mpr <| by
-        have hzero : ∀ r : Fin k,
-            (if hr : q r = p then c r hr * (hr ▸ (0 : ∀ r, ZMod (q r)) r) else 0) = 0 := by
-          intro r
-          split_ifs with hr
-          · cases hr; exact mul_zero _
-          · rfl
-        simp only [hzero, Finset.sum_const_zero, hb]
-      let v : ZMod p := (c r₀ hr₀)⁻¹ * b
-      have hv0 : v ≠ 0 := mul_ne_zero (inv_ne_zero hc₀) hb0
-      let v' : ZMod (q r₀) := hr₀.symm ▸ v
-      refine ⟨r₀, v', fun hv' => hv0 (by cases hr₀; exact hv'), (hiff _).mpr ?_⟩
-      have hterm : ∀ r : Fin k,
-          (if hr : q r = p then
-            c r hr * (hr ▸ (Pi.single r₀ v' : ∀ j, ZMod (q j)) r) else 0) =
-            if r = r₀ then b else 0 := fun r => by
-        by_cases hrr : r = r₀
-        · subst hrr
-          rw [dite_eq_left hr₀, ite_eq_left rfl, Pi.single_eq_same]
-          have htr : (hr₀ ▸ v' : ZMod p) = v := by cases hr₀; rfl
-          rw [htr]
-          exact mul_inv_cancel_left₀ hc₀ b
-        · rw [ite_eq_right hrr, Pi.single_eq_of_ne hrr]
-          split_ifs with hr
-          · cases hr; exact mul_zero _
-          · rfl
-      simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  refine ⟨fun hU => ⟨hU ▸ Set.mem_univ _, fun _ => hU ▸ Set.mem_univ _⟩,
+    fun ⟨h0, hbasis⟩ => ?_⟩
+  have hM : ∀ t u v : ∀ r : Fin k, ZMod (q r), t ∈ S → u ∈ S → v ∈ S → t - u + v ∈ S := by
+    intro t u v ht hu hv
+    have hmap : ∀ x : Fin m → (∀ r : Fin k, ZMod (q r)),
+        id ((IdemAlg.pi fun r : Fin k => IdemAlg.zmodSumWNUAlg m (q r) (hq_dvd r)).op
+          (IdemAlg.wnuOp m) x) = ∑ i : Fin m, id (x i) := fun x =>
+      funext fun r => (Finset.sum_apply r Finset.univ x).symm
+    obtain ⟨w, hw, heq⟩ := IdemAlg.maltsev_mem_of_map_sum hm hmap hS ht hu hv
+    exact heq ▸ hw
+  let H : AddSubgroup (∀ r : Fin k, ZMod (q r)) := shiftAddSubgroup hM h0
+  refine Set.eq_univ_of_forall fun a => ?_
+  have ha_eq : a = ∑ r : Fin k, (a r).val • Pi.single r (1 : ZMod (q r)) := by
+    funext r
+    rw [Finset.sum_apply]
+    have hterm : ∀ j : Fin k,
+        ((a j).val • (Pi.single j (1 : ZMod (q j)) : ∀ i, ZMod (q i))) r =
+          if j = r then a r else 0 := fun j => by
+      have := hq_ne j
+      rw [Pi.smul_apply]
+      by_cases hjr : j = r
+      · subst hjr
+        rw [Pi.single_eq_same, nsmul_eq_mul, mul_one, ZMod.natCast_zmod_val, ite_eq_left rfl]
+      · rw [Pi.single_eq_of_ne (Ne.symm hjr), smul_zero, ite_eq_right hjr]
+    simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  have hmemH : a ∈ H := ha_eq ▸ H.sum_mem fun r _ => H.nsmul_mem
+    (mem_shiftAddSubgroup.mpr (by simpa only [zero_add] using hbasis r)) (a r).val
+  simpa only [H, mem_shiftAddSubgroup, zero_add] using hmemH
+
+/-- A shifted `IsEmptyFullOrCodimOne` set avoiding `0` is nonempty iff it hits some nonzero
+coordinate-axis vector `Pi.single r c`. -/
+theorem IsEmptyFullOrCodimOne.nonempty_iff_exists_single
+    {k : ℕ} {q : Fin k → ℕ} {S : Set (∀ r : Fin k, ZMod (q r))}
+    (hS : IsEmptyFullOrCodimOne S) (h0 : (0 : ∀ r : Fin k, ZMod (q r)) ∉ S) :
+    S.Nonempty ↔ ∃ (r : Fin k) (c : ZMod (q r)), c ≠ 0 ∧ Pi.single r c ∈ S := by
+  refine ⟨fun hne => ?_, fun ⟨r, c, _, hc⟩ => ⟨Pi.single r c, hc⟩⟩
+  rcases hS with rfl | rfl | ⟨p, hp, c, b, ⟨r₀, hr₀, hc₀⟩, hiff⟩
+  · exact absurd hne Set.not_nonempty_empty
+  · exact absurd (Set.mem_univ _) h0
+  · have : Fact p.Prime := ⟨hp⟩
+    have hb0 : b ≠ 0 := fun hb => h0 <| (hiff 0).mpr <| by
+      have hzero : ∀ r : Fin k,
+          (if hr : q r = p then c r hr * (hr ▸ (0 : ∀ r, ZMod (q r)) r) else 0) = 0 := by
+        intro r
+        split_ifs with hr
+        · cases hr; exact mul_zero _
+        · rfl
+      simp only [hzero, Finset.sum_const_zero, hb]
+    let v : ZMod p := (c r₀ hr₀)⁻¹ * b
+    have hv0 : v ≠ 0 := mul_ne_zero (inv_ne_zero hc₀) hb0
+    let v' : ZMod (q r₀) := hr₀.symm ▸ v
+    refine ⟨r₀, v', fun hv' => hv0 (by cases hr₀; exact hv'), (hiff _).mpr ?_⟩
+    have hterm : ∀ r : Fin k,
+        (if hr : q r = p then
+          c r hr * (hr ▸ (Pi.single r₀ v' : ∀ j, ZMod (q j)) r) else 0) =
+          if r = r₀ then b else 0 := fun r => by
+      by_cases hrr : r = r₀
+      · subst hrr
+        rw [dite_eq_left hr₀, ite_eq_left rfl, Pi.single_eq_same]
+        have htr : (hr₀ ▸ v' : ZMod p) = v := by cases hr₀; rfl
+        rw [htr]
+        exact mul_inv_cancel_left₀ hc₀ b
+      · rw [ite_eq_right hrr, Pi.single_eq_of_ne hrr]
+        split_ifs with hr
+        · cases hr; exact mul_zero _
+        · rfl
+    simp only [hterm, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
 
 end
 
 /-! ### Inline non-vacuity and boundary witnesses -/
 
-/-- Non-vacuity witness for `IsEmptyFullOrCodimOne` and `affineFrame_recovery_spec`: the shifted
+/-- Non-vacuity witness for `IsEmptyFullOrCodimOne`, `affineFrame_eq_univ_iff`, and
+`IsEmptyFullOrCodimOne.nonempty_iff_exists_single`: the shifted
 codimension-1 hyperplane `S = {a : Fin 2 → ZMod 2 | a 0 + a 1 = 1}` satisfies
 `IsEmptyFullOrCodimOne S`, avoids `0`, contains the nonzero axis point `Pi.single 0 1`, and is
 proper (`S ≠ Set.univ`). -/

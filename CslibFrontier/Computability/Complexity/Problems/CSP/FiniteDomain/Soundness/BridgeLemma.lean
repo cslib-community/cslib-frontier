@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.S
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Soundness.Expanded
 public import CslibFrontier.Logics.Polymorphism.Bridge
 public import CslibFrontier.Logics.Polymorphism.Critical
-public import CslibFrontier.Logics.Polymorphism.Parallelogram
 public import CslibFrontier.Logics.Polymorphism.StrongSubalg.Basic
 public import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes.Basic
 

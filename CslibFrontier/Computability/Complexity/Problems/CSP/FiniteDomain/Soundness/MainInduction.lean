@@ -235,7 +235,7 @@ theorem zhuk_crucial_case1_ba_or_central {d m K : ℕ} [NeZero m]
     exact Or.inl ⟨fun i => (hwf.2.2 _ (List.getElem_mem hk)).1 _ (List.getElem_mem i.isLt),
       fun i l heq => List.nodup_iff_injective_getElem.mp (hcr.2 ⟨k, hk⟩).1 (congrArg Fin.val heq),
       _, List.getElem_mem hk, id, fun _ => rfl, fun _ ht => ht⟩⟩
-  obtain ⟨cs, hJwf, hJpoly, _, hJ1c, hJcc_fn, _, hJcr, hJexp, hJwc, _⟩ :=
+  obtain ⟨cs, hJwf, hJpoly, _, hJ1c, hJcc_fn, _, hJcr, hJexp, hJwc⟩ :=
     extract_crucial_expanded hcc.1 hD₂.1.1 hD₂.1.2.1 hIexp hwf hcc.1 hpoly hw_idem hD₂_unsat
   let J : MultiSortedCSP := ⟨I.numVars, I.domains, cs⟩
   have hJirr : J.IsIrreducible d :=
@@ -800,7 +800,7 @@ theorem exists_indexed_uniqueCover_weakening {d m : ℕ} [NeZero m] {I : MultiSo
     let self : I.IsWeakeningOf d I :=
       ⟨rfl, rfl, fun c hc => ⟨c, hc, id, fun _ => rfl, fun _ ht => ht⟩⟩
     let orig : CritWeakening d I w hw_idem :=
-      ⟨I.constraints, I, rfl, hwf, hpoly, h1, self, fun j => ⟨(hcr.2 j).1, (hcr.2 j).2.1⟩⟩
+      ⟨I, hwf, hpoly, h1, self, fun j => ⟨(hcr.2 j).1, (hcr.2 j).2.1⟩⟩
     ∃ cs : List MultiConstraint,
       let J : MultiSortedCSP := ⟨I.numVars, I.domains, cs⟩
       J.WellFormed d ∧ J.Is1Consistent d ∧ J.HasPolymorphism d w ∧ J.IsWeakeningOf d I ∧
@@ -898,7 +898,7 @@ theorem exists_omega_family {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
   have self : I.IsWeakeningOf d I :=
     ⟨rfl, rfl, fun c hc => ⟨c, hc, id, fun _ => rfl, fun _ ht => ht⟩⟩
   let orig : CritWeakening d I w hw_idem :=
-    ⟨I.constraints, I, rfl, hwf, hpoly, h1, self, fun k => ⟨(hcr.2 k).1, (hcr.2 k).2.1⟩⟩
+    ⟨I, hwf, hpoly, h1, self, fun k => ⟨(hcr.2 k).1, (hcr.2 k).2.1⟩⟩
   by_cases cov : ∀ B ∈ ℬ₀, ∃ S ∈ allMasks, B ∈ S
   case neg =>
     push Not at cov
@@ -953,7 +953,7 @@ theorem exists_omega_family {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
     rintro ⟨s, hs, hd⟩
     exact ⟨s, (MultiSortedCSP.isWeakeningOf_spec weak').2.1 s hs, hd⟩
   let J : CritWeakening d I w hw_idem :=
-    ⟨cs', inst cs', rfl, wf', poly', one', tr, fun k => ⟨(cr.2 k).1, (cr.2 k).2.1⟩⟩
+    ⟨inst cs', wf', poly', one', tr, fun k => ⟨(cr.2 k).1, (cr.2 k).2.1⟩⟩
   refine ⟨J, ?_, lift D₁ sat, fun k => ?_⟩
   · -- J has the original domains by construction, so its index casts reduce to identities.
     change miss cs' = S
@@ -1088,7 +1088,7 @@ theorem exists_separated_oneC_pair {d m K : ℕ} [NeZero m]
     IsExpandedCovering.of_isWeakeningOf J.wf J.weak fun c hc => by
       obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc
       exact (J.crit ⟨j, hj⟩).1
-  have wk := ((expanded_iff_weak_shape cc.1 (red A ha).1.1.1 (red A ha).1.1.2.1 cr).mp ej).1
+  have wk := ej.hasWeakCovering cc.1 (red A ha).1.1.1 (red A ha).1.1.2.1 cr
   have hcc := (MultiSortedCSP.isWeakeningOf_spec J.weak).2.2.2.1 J.oneC cc
   have hirr := MultiSortedCSP.IsIrreducible.of_hasWeakCovering wf
     (fun x => (hD.1.1 x).mono (hD.1.2.1 x)) cc irr wk
@@ -1160,7 +1160,7 @@ theorem zhuk_crucial_case2_subcase1 {d m K : ℕ} [NeZero m]
     attach_separated_tests hwf hcc.1 hD₁ red.1.1 z ℬ₀ hB₀_spec P J inj pr sur miss lift
   obtain ⟨M, v, iv, p, e, cm⟩ :=
     extract_lifted_core hcc.1 hD₁ z hdiv.1.1 fibre P K' iu pu ext no
-  have weak := ((expanded_iff_weak_shape hcc.1 hD₁.1.1 hD₁.1.2.1 cm).mp M.exp).1
+  have weak := M.exp.hasWeakCovering hcc.1 hD₁.1.1 hD₁.1.2.1 cm
   have loc := isLocallyNonempty_of_isOneConsistentFamily M.wf (weak.pull_one hwf M.wf hD₁.1)
   have dom (x) : M.obj.domSet d (v x).val = P.obj.domSet d x.val :=
     ((M.exp.1 _).trans (congrArg (fun y => I.domSet d y.val) (p x))).trans (P.exp.1 _).symm
@@ -1842,29 +1842,24 @@ theorem zhuk_step_soundness_step (d m K : ℕ) [NeZero m]
         (fun x => (hspec x).hasTaylorTerm) hsdJ hsub₁ hD₁.2 hD₂_1c.1 hD₂_sub
         hD₂_kind hJ_D₁_sat hJcr k₀ i₀ (hconnJ.1 _ (List.getElem_mem k₀.isLt) i₀)
         (hconnJ.2.1 k₀ i₀)
-  · have htr (x : Fin J'.numVars) (P : ∀ E : Set (Fin d), IdemAlg (wnuSig m) E → Prop)
-        (hP : P _ (J.domWNUAlg d w hw_idem hJpoly (S x))) :
-        P _ (J'.domWNUAlg d w hw_idem hpolyJ' x) := by
-      let alg (E : Set (Fin d)) (h : ∀ u : Fin m → Fin d, (∀ k, u k ∈ E) → w u ∈ E) :=
-        wnuAlg m (fun a : Fin m → E => ⟨w (fun k => (a k).val), h _ fun k => (a k).property⟩)
-          (fun a => Subtype.ext (hw_idem a.val))
-      have go {E F : Set (Fin d)} (e : E = F) (hE : ∀ u, (∀ k, u k ∈ E) → w u ∈ E)
-          (hF : ∀ u, (∀ k, u k ∈ F) → w u ∈ F) : P F (alg F hF) → P E (alg E hE) := by
-        subst F
-        exact id
-      exact go (hExp.1 x) (hpolyJ'.1 x.val x.isLt) (hJpoly.1 (S x).val (S x).isLt) hP
-    have hsub₁J' : IsSubalgFamily J' w hw_idem hpolyJ' (D₁ ∘ S) := fun x =>
+  · have hsub₁J' : IsSubalgFamily J' w hw_idem hpolyJ' (D₁ ∘ S) := fun x =>
       ⟨(hsub₁ (S x)).1, (hsub₁ (S x)).2.1.trans (hExp.1 x).symm.subset,
-        htr x (fun _ A => A.IsSubalg {a | a.val ∈ D₁ (S x)}) (hsub₁ (S x)).2.2⟩
+        domWNUAlg_prop_of_domEq (hpolyI := hJpoly) (hpolyJ := hpolyJ') hw_idem (hExp.1 x)
+          (fun _ A => A.IsSubalg {a | a.val ∈ D₁ (S x)}) (hsub₁ (S x)).2.2⟩
     have hkindJ' := hD₂_kind.elim
-      (fun hba => Or.inl fun x => htr x (fun _ A => ∀ h : A.IsSubalg {a | a.val ∈ D₁ (S x)},
-        h.subtypeAlg.IsBinAbsorbing {a | a.val.val ∈ D₂ (S x)})
+      (fun hba => Or.inl fun x => domWNUAlg_prop_of_domEq (hpolyI := hJpoly) (hpolyJ := hpolyJ')
+        hw_idem (hExp.1 x)
+        (fun _ A => ∀ h : A.IsSubalg {a | a.val ∈ D₁ (S x)},
+          h.subtypeAlg.IsBinAbsorbing {a | a.val.val ∈ D₂ (S x)})
         (fun _ => hba (S x)) (hsub₁J' x).2.2)
-      (fun hcent => Or.inr fun x => htr x (fun _ A => ∀ h : A.IsSubalg {a | a.val ∈ D₁ (S x)},
-        h.subtypeAlg.IsCentralSubalg {a | a.val.val ∈ D₂ (S x)})
+      (fun hcent => Or.inr fun x => domWNUAlg_prop_of_domEq (hpolyI := hJpoly) (hpolyJ := hpolyJ')
+        hw_idem (hExp.1 x)
+        (fun _ A => ∀ h : A.IsSubalg {a | a.val ∈ D₁ (S x)},
+          h.subtypeAlg.IsCentralSubalg {a | a.val.val ∈ D₂ (S x)})
         (fun _ => hcent (S x)) (hsub₁J' x).2.2)
     have hJ'_unsat := not_solvable_of_oneC_step (hwfJ := hwfJ') (hpolyJ := hpolyJ') hw_idem
-      (fun x => htr x (fun _ A => A.IsSpecialWNUTerm (wnuTerm m)) (hspec (S x)))
+      (fun x => isSpecialWNUTerm_domWNUAlg_of_domEq (hpolyI := hJpoly) (hpolyJ := hpolyJ')
+        hw_idem (hExp.1 x) (hspec (S x)))
       hsub₁J' (fun x => hD₂_sub (S x)) hkindJ' hJ'cr hwfΥ hpolyΥ hnΥ hdΥ hcΥ
       hccΥ hlinkΥ hneΥ hlocΥ hconnΥ
     obtain ⟨τ, hτ, hτD₁⟩ := hJ_D₁_sat

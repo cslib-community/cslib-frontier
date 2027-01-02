@@ -25,7 +25,8 @@ register_result "fin-csp-zhuk-soundness" where
     Cslib.Complexity.FinCSP.MultiSortedCSP.proj_preserved_of_binAbs_or_center,
     Cslib.Complexity.FinCSP.MultiSortedCSP.proj_preserved_of_pc_quotient,
     Cslib.Complexity.FinCSP.MultiSortedCSP.allCoversSolutionSet_subset_of_isWeakeningOf,
-    Cslib.Complexity.FinCSP.affineFrame_recovery_spec
+    Cslib.Complexity.FinCSP.affineFrame_eq_univ_iff,
+    Cslib.Complexity.FinCSP.IsEmptyFullOrCodimOne.nonempty_iff_exists_single
   ]
   review := .recorded
   scope := "Independent formalization of soundness for nonlinear (binary-absorbing, central, and \
@@ -42,7 +43,8 @@ register_result "fin-csp-zhuk-soundness" where
     both nonlinear reduction classes (proj_preserved_of_binAbs_or_center and \
     proj_preserved_of_pc_quotient); (4) duplicate-free weakening monotonicity of \
     allCoversSolutionSet (allCoversSolutionSet_subset_of_isWeakeningOf); and (5) affine frame \
-    universality and shifted-hyperplane coordinate-axis recovery (affineFrame_recovery_spec). \
+    universality (affineFrame_eq_univ_iff) and shifted-hyperplane coordinate-axis recovery \
+    (IsEmptyFullOrCodimOne.nonempty_iff_exists_single). \
     Internally builds on global strong subalgebras, typed step classification, expanded \
     coverings, typed multi-dividing projections, and IdemAlg.IsCongBridge composition across \
     privately imported submodules under Soundness/. The executable top-level polynomial-time \

@@ -16,8 +16,6 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.S
 public import CslibFrontier.Logics.Polymorphism.Bridge
 public import CslibFrontier.Logics.Polymorphism.StrongSubalg.Basic
 public import CslibFrontier.Logics.Polymorphism.StrongSubalgTypes
-public import Mathlib.Algebra.BigOperators.Fin
-public import Mathlib.Data.ZMod.Defs
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.NonlinearStrategy
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.NonlinearStrategy.TreeGlue
@@ -236,21 +234,9 @@ theorem cor_existence_of_tree_coverings {d m : ℕ} [NeZero m] {I : MultiSortedC
     exact ⟨fun u => ⟨σ u, hσ.1 u⟩, hσ, Subtype.ext hσv⟩
   have htT : ∀ v, (A_T v).HasTaylorTerm := fun v =>
     hasTaylorTerm_domWNUAlg_of_domEq hw_idem (hcovT.1 v) (ht (φ v))
-  have hgs_domEq : ∀ {I₁ I₂ : MultiSortedCSP} {hp₁ : I₁.HasPolymorphism d w}
-      {hp₂ : I₂.HasPolymorphism d w} {v₁ : Fin I₁.numVars} {v₂ : Fin I₂.numVars}
-      {S : Set (Fin d)}, I₁.domSet d v₁.val = I₂.domSet d v₂.val →
-      (I₂.domWNUAlg d w hw_idem hp₂ v₂).IsGlobalStrongSubalg Set.univ {a | a.val ∈ S} →
-      (I₁.domWNUAlg d w hw_idem hp₁ v₁).IsGlobalStrongSubalg Set.univ {a | a.val ∈ S} :=
-    fun heq h => isGlobalStrongSubalg_preimage_of_surjHom
-      (A := MultiSortedCSP.domWNUAlg _ d w hw_idem _ _)
-      (A' := MultiSortedCSP.domWNUAlg _ d w hw_idem _ _)
-      (fun a => ⟨a.val, heq.subset a.property⟩)
-      (fun {_} ⟨hn⟩ _ => by
-        cases hn
-        rfl)
-      (fun a => ⟨⟨a.val, heq.symm.subset a.property⟩, rfl⟩) h
   have hgs_top : ∀ v, (A_T v).IsGlobalStrongSubalg Set.univ {a | a.val ∈ D_top (φ v)} :=
-    fun v => hgs_domEq (hcovT.1 v) (hD_top (φ v))
+    fun v => domWNUAlg_prop_of_domEq (hpolyI := hpoly) (hpolyJ := hpolyT) hw_idem (hcovT.1 v)
+      (fun _ A => A.IsGlobalStrongSubalg Set.univ {a | a.val ∈ D_top (φ v)}) (hD_top (φ v))
   let R_top : Set R := {t | ∀ v, (t.val v).val ∈ D_top (φ v)}
   obtain ⟨hwfT', hdomT', _, h1T', hlocT', hacyc_imp, hsolT', _⟩ :=
     restrictAllDoms_covering_spec hwfT hwf h1 hcovT h1C
@@ -288,7 +274,9 @@ theorem cor_existence_of_tree_coverings {d m : ℕ} [NeZero m] {I : MultiSortedC
       (.refl (hR_top_ne.mono (Set.subset_univ _)) (isSubalg_univ _)) hgs_R
     rw [Set.image_univ, hsurj_u₀.range_eq, hproj_eq] at h
     exact h
-  exact hgs_domEq (hφu₀ ▸ (hcovT.1 u₀).symm) hgs_u₀
+  exact domWNUAlg_prop_of_domEq (hpolyI := hpolyT) (hpolyJ := hpoly) hw_idem
+    (hφu₀ ▸ (hcovT.1 u₀).symm)
+    (fun _ A => A.IsGlobalStrongSubalg Set.univ {a | a.val ∈ C x}) hgs_u₀
 
 /-- Build a single connected acyclic covering rooted at `x` simultaneously blocking
 `arcConsistentClosure d I (F b) x` for every `b ∈ s`. -/

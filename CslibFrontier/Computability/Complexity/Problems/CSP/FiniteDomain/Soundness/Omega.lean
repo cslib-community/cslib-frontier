@@ -69,12 +69,8 @@ variables and domains as `I`, duplicate-free critical constraints, well-formed, 
 1-consistent. -/
 structure CritWeakening {m : ℕ} [NeZero m] (d : ℕ) (I : MultiSortedCSP)
     (w : (Fin m → Fin d) → Fin d) (hw_idem : ∀ a : Fin d, w (fun _ => a) = a) where
-  /-- Constraint list of the weakening. -/
-  cs : List MultiConstraint
-  /-- Underlying `MultiSortedCSP` with the same `numVars` and `domains` as `I`. -/
-  toCSP : MultiSortedCSP := ⟨I.numVars, I.domains, cs⟩
-  /-- `toCSP` matches `⟨I.numVars, I.domains, cs⟩`. -/
-  eq_mk : toCSP = ⟨I.numVars, I.domains, cs⟩
+  /-- Underlying `MultiSortedCSP` weakening of `I`. -/
+  toCSP : MultiSortedCSP
   /-- Well-formedness of `toCSP`. -/
   wf : toCSP.WellFormed d
   /-- Polymorphism invariance of `toCSP`. -/
