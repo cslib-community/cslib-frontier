@@ -23,9 +23,9 @@ code and interactive coding library (companion simulation theorems are already r
 * `schulman-tree-code-existence`: infinite constant-alphabet tree-code existence and relative
   suffix-distance characterization.
 * `braverman-rao-binary-block-tree-code`: infinite binary block tree-code existence with block
-  relative distance below `1/2`.
-* `braverman-rao-quarter-impossibility`: robustness forces fixed schedules and the tight `1/4`
-  nonadaptive deterministic impossibility bound.
+  relative distance below `1/2` (Tychonoff compactness extension of Braverman-Rao Theorem 11).
+* `braverman-rao-quarter-impossibility`: robustness forces fixed schedules (assuming at least one
+  halting execution) and the tight `1/4` nonadaptive deterministic impossibility bound.
 
 All entries carry `review := .recorded` pending an independent non-author 6-point primary-source
 check (`policy/statements.md`).
@@ -85,18 +85,23 @@ register_result "braverman-rao-binary-block-tree-code" where
   topic := "coding theory"
   sources := [
     { paper := BravermanRao2014,
-      theorem := "Theorem 11 (existence of infinite binary block tree codes)",
+      theorem := "Theorem 11 (existence of finite-depth d-ary binary-alphabet tree codes of \
+        depth n with block length p = O_{α, d}(1) independent of depth n)",
       locator := "UW author manuscript (2010-12-27), Section 7, p. 10" }
   ]
   theorems := [
     Cslib.Code.TreeCode.exists_binaryBlockTreeCode
   ]
   review := .recorded
-  scope := "For any finite input alphabet α and relative block distance δ ∈ [0, 1/2), proves \
-    existence of a positive constant block length b ≤ (Nat.clog 2 |α| + 1) * Real.log 2 / \
-    (Real.log 2 - Real.binEntropy δ) + 1 (independent of depth) and an infinite-depth binary block \
-    tree code T : TreeCode α (Fin b → Bool) satisfying T.HasBlockDistance δ, proved via \
-    block-matrix Toeplitz convolutional counting over ZMod 2 \
+  scope := "Braverman-Rao Theorem 11 (Section 7, p. 10) proves existence of finite-depth d-ary \
+    binary-alphabet tree codes of depth n with block length p = O_{α, d}(1) independent of depth \
+    n. Lean's Cslib.Code.TreeCode.exists_binaryBlockTreeCode is a Tychonoff compactness extension \
+    (from which every finite-depth instance follows immediately by truncation): for any finite \
+    input alphabet α and relative block distance δ ∈ [0, 1/2), it proves existence of a positive \
+    constant block length b ≤ (Nat.clog 2 |α| + 1) * Real.log 2 / (Real.log 2 - \
+    Real.binEntropy δ) + 1 (independent of depth) and an infinite-depth binary block tree code \
+    T : TreeCode α (Fin b → Bool) satisfying T.HasBlockDistance δ, proved via block-matrix \
+    Toeplitz convolutional counting over ZMod 2 \
     (exists_blockToeplitzTreeCode_hasBlockDistanceUpTo), binary Hamming-ball entropy volume \
     bounds, and Tychonoff compactness. Non-constructive existence only (no polynomial-time \
     construction or decoding bound). Published IEEE TIT 2014 / STOC 2011 typesettings were not \
@@ -128,11 +133,16 @@ register_result "braverman-rao-quarter-impossibility" where
   review := .recorded
   scope := "Deterministic zero-error model. Every robust adaptive protocol (AdaptiveProtocol \
     with compatible turn actions under all inputs and causal StreamChannels) has input- and \
-    noise-independent turn actions (robust_actions_invariant), uniform halting round R \
-    (robust_haltsAt_of_exists), and exact compilation to a fixed-schedule NoisyProtocol \
-    (toNoisyProtocol_run_eq). For any function depending on both inputs (specifically Boolean \
-    xor and nontrivial input exchange Prod.mk), no R-round fixed-schedule or robust adaptive \
-    protocol over any alphabet σ tolerates (R + 2) / 4 causal adversarial corruptions (at most \
-    ⌈R / 4⌉ = (R + 3) / 4 for all R : ℕ). The randomized plain-model > 1/2 failure bound of \
-    Gelles Theorem 2.12 and non-robust adaptive protocols remain open. Published IEEE TIT 2014 / \
-    STOC 2011 / FnT TCS 2017 typesettings were not directly inspected."
+    noise-independent turn actions prior to halting (robust_actions_invariant). Under the \
+    explicit termination premise hHalt : G.HaltsAtOn ch₀ x₀ y₀ R (that at least one execution \
+    halts at round R; an AdaptiveProtocol that never halts can satisfy IsRobust without halting \
+    at any round R), every execution halts uniformly at round R (robust_haltsAt_of_exists) and G \
+    compiles exactly to a fixed-schedule R-round NoisyProtocol (toNoisyProtocol_run_eq). For any \
+    function depending on both inputs (specifically Boolean xor and nontrivial input exchange \
+    Prod.mk), no R-round fixed-schedule NoisyProtocol (and, under hHalt : G.HaltsAtOn ch₀ x₀ y₀ R, \
+    no robust adaptive protocol via exists_withinBudget_ne_of_isRobust) over any alphabet σ \
+    tolerates (R + 2) / 4 causal adversarial corruptions (at most ⌈R / 4⌉ = (R + 3) / 4 for all \
+    R : ℕ). The randomized plain-model impossibility of Gelles Theorem 2.12 (ruling out success \
+    probability > 1/2, i.e., failure probability ≥ 1/2) and non-robust adaptive protocols remain \
+    open. Published IEEE TIT 2014 / STOC 2011 / FnT TCS 2017 typesettings were not directly \
+    inspected."
