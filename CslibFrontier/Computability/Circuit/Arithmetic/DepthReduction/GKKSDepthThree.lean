@@ -15,12 +15,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThree.NewtonHo
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.SaxenaDuality
-import CslibFrontier.Foundations.Data.List.FoldMax
+import CslibFrontier.Foundations.Combinatorics.PartitionCount.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Catalecticant
 import CslibFrontier.Foundations.Data.MvPolynomial.LowestComponent
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Foundations.Data.MvPolynomial.ShiftDerivatives
-import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.CharZero.Infinite
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -46,17 +45,10 @@ Assembles the Track A headline depth-three chasm theorems over every `[Field K] 
    `not_mem_VP_of_depthThree_lower_bound` (machine-uniformity PIT lifting, GKKS Thm. 5.3, is out of
    scope of this non-uniform formalization).
 5. **GKKS §5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`)**: `span_linearForm_pow_eq_top`,
-   `exists_ellison_powering` ([Ellison1969]; GKKS Lemma 5.7 p. 15), `card_distinctParts_le_sqrt`,
-   `card_partition_le_pow_sqrt`, `sumFinDepthFive`, `homogeneousComponent_shift_depthThreeTerm`,
-   `exists_depthFivePoweringCircuit_of_partition_term`,
-   `exists_depthFivePoweringCircuit_of_term_component`,
-   `exists_depthFivePoweringCircuit_of_depthThree`, and
-   `exists_depthFivePoweringCircuit_of_depthThree_rpow`
+   `exists_ellison_powering` ([Ellison1969]; GKKS Lemma 5.7 p. 15),
+   `homogeneousComponent_shift_depthThreeTerm`, `exists_depthFivePoweringCircuit_of_depthThree`,
+   and `exists_depthFivePoweringCircuit_of_depthThree_rpow`
    ([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]).
-
-## Main definitions
-
-* `Cslib.Circuits.Arithmetic.DepthReduction.sumFinDepthFive`
 
 ## Main results
 
@@ -69,7 +61,7 @@ Assembles the Track A headline depth-three chasm theorems over every `[Field K] 
   `Cslib.Circuits.Arithmetic.DepthReduction.not_mem_VP_of_depthThree_lower_bound`,
   `Cslib.Circuits.Arithmetic.DepthReduction.span_linearForm_pow_eq_top`,
   `Cslib.Circuits.Arithmetic.DepthReduction.exists_ellison_powering`,
-  `Cslib.Circuits.Arithmetic.DepthReduction.card_partition_le_pow_sqrt`,
+  `Cslib.Circuits.Arithmetic.DepthReduction.homogeneousComponent_shift_depthThreeTerm`,
   `Cslib.Circuits.Arithmetic.DepthReduction.exists_depthFivePoweringCircuit_of_depthThree`,
   `Cslib.Circuits.Arithmetic.DepthReduction.exists_depthFivePoweringCircuit_of_depthThree_rpow`.
 
@@ -82,15 +74,14 @@ Assembles the Track A headline depth-three chasm theorems over every `[Field K] 
   arXiv:1304.5777v2, §3 Thm. 1 (p. 5) and Cor. 1 (p. 6).
 * [W. J. Ellison, *A 'Waring's problem' for homogeneous forms*][Ellison1969].
 * Reuses `SPCircuit` (`CslibFrontier/Computability/Circuit/Arithmetic/SPCircuit.lean`, author:
-  Karn Seth), `DepthThreeTerm`/`DepthThreeCircuit`
+  Karn Seth), `DepthThreeTerm`, `DepthThreeCircuit`, `DepthThreeCircuit.rename`, and
+  `DepthThreeCircuit.toSPCircuit`
   (`CslibFrontier/Computability/Circuit/Arithmetic/DepthThreeFiniteField/RankSplitting.lean`,
   authors: Karn Seth, Sam Schlesinger), `Cslib.Circuits.DepthThree.Term`
   (`CslibFrontier/Computability/Circuit/Arithmetic/DepthThree.lean`, author: Aviv Bar Natan),
   `detFamily` and `detFamily_mem_VP`
   (`CslibFrontier/Computability/Circuit/Arithmetic/Determinant.lean`, authors: Paul Cadman, Samuel
-  Schlesinger, Aviv Bar Natan), `Cslib.logb_add_choose_le`
-  (`CslibFrontier/Foundations/Data/Nat/Choose/Real.lean`, authors: Samuel Schlesinger, OpenAI,
-  Anthropic, PBC, Erik Demaine), `MvPolynomial.shift`
+  Schlesinger, Aviv Bar Natan), `MvPolynomial.shift`
   (`CslibFrontier/Foundations/Data/MvPolynomial/Shift.lean`, author: Aviv Bar Natan),
   `MvPolynomial.totalDegree_shift_le`
   (`CslibFrontier/Foundations/Data/MvPolynomial/ShiftDerivatives.lean`, authors: lean-canny
@@ -102,9 +93,9 @@ Assembles the Track A headline depth-three chasm theorems over every `[Field K] 
   (`CslibFrontier/Foundations/LinearAlgebra/Matrix/StrictUpperTriangular.lean`, author: Christian
   Reitwiessner), `Hierarchy.AffineLabel`
   (`CslibFrontier/Computability/Circuit/Arithmetic/Hierarchy/Classes.lean`, authors: OpenAI,
-  Samuel Schlesinger), and `multiset_esymm_eq_sum_partition`, `List.foldr_map_max_le_iff`,
-  `cast_multinomial_ne_zero`, `TavenasDepthFour`, `DepthFivePowering`, `SaxenaDuality`, and
-  `FieldDescent` (Samuel Schlesinger).
+  Samuel Schlesinger), and `multiset_esymm_eq_sum_partition`, `Cslib.card_distinctParts_le_sqrt`,
+  `Cslib.card_partition_le_pow_sqrt`, `cast_multinomial_ne_zero`, `TavenasDepthFour`,
+  `DepthFivePowering`, `SaxenaDuality`, and `FieldDescent` (Samuel Schlesinger).
 -/
 
 public section
@@ -194,55 +185,12 @@ private theorem nat_add_one_le_two_rpow_logb (m : ℕ) :
   rw [Real.rpow_logb two_pos one_lt_two.ne' (by positivity), Nat.cast_add, Nat.cast_one]
   linarith
 
-private theorem logb_add_two_ge_one' (x : ℕ) : (1 : ℝ) ≤ Real.logb 2 ((x : ℝ) + 2) :=
-  (Real.logb_self_eq_one one_lt_two).symm.trans_le <|
-    Real.logb_le_logb_of_le one_lt_two (by positivity) (by linarith [Nat.cast_nonneg (α := ℝ) x])
-
 private theorem nat_pow_rpow_le {base exp : ℕ} {u v : ℝ} (hb : (base : ℝ) ≤ (2 : ℝ) ^ u)
     (he : (exp : ℝ) * u ≤ v) : ((base ^ exp : ℕ) : ℝ) ≤ (2 : ℝ) ^ v := by
   rw [Nat.cast_pow, ← Real.rpow_natCast]
   refine (Real.rpow_le_rpow (Nat.cast_nonneg base) hb (Nat.cast_nonneg exp)).trans ?_
   rw [← Real.rpow_mul two_pos.le, mul_comm u]
   exact two_rpow_le he
-
-private theorem choose_add_le_two_rpow_logb {n k : ℕ} {R : ℝ} (hk : 1 ≤ k)
-    (hkR : (k : ℝ) * Real.logb 2 ((n : ℝ) + 2) ≤ R) :
-    ((n + k).choose k : ℝ) ≤ (2 : ℝ) ^ (4 * R) := by
-  rcases le_or_gt k n with hkn | hnk
-  · refine (Real.rpow_logb two_pos one_lt_two.ne'
-      (Nat.cast_pos.mpr (Nat.choose_pos (Nat.le_add_left k n)))).symm.trans_le <|
-      two_rpow_le ((Cslib.logb_add_choose_le hk hkn).trans ?_)
-    have hlog : Real.logb 2 ((n : ℝ) / k) ≤ Real.logb 2 ((n : ℝ) + 2) :=
-      Real.logb_le_logb_of_le one_lt_two (div_pos (by cast_linarith) (by cast_linarith))
-        ((div_le_self (Nat.cast_nonneg n) (by exact_mod_cast hk)).trans (by linarith))
-    nlinarith [logb_add_two_ge_one' n]
-  · exact ((Real.rpow_natCast 2 (n + k)).symm ▸ (by exact_mod_cast Nat.choose_le_two_pow _ k :
-      ((n + k).choose k : ℝ) ≤ (2 : ℝ) ^ (n + k))).trans <|
-      two_rpow_le (by cast_nlinarith [logb_add_two_ge_one' n])
-
-/-- Shared square-root parameter identities for `R = √(d * a * b)`, `α = √(d * b / a)`,
-`β = √(d * a / b)`. -/
-private theorem rpow_sqrt_params {d : ℕ} {a b : ℝ} (hd : 1 ≤ d) (ha : 1 ≤ a) (hb : 1 ≤ b) :
-    let R := √((d : ℝ) * a * b)
-    let α := √((d : ℝ) * b / a)
-    let β := √((d : ℝ) * a / b)
-    1 ≤ R ∧ α * a = R ∧ β * b = R ∧ α * β = d ∧ α ≤ R ∧ β ≤ R := by
-  intro R α β
-  have ha0 : a ≠ 0 := by linarith
-  have hb0 : b ≠ 0 := by linarith
-  refine ⟨by simpa [R] using Real.sqrt_le_sqrt (one_le_mul_of_one_le_of_one_le
-      (one_le_mul_of_one_le_of_one_le (by exact_mod_cast hd : (1 : ℝ) ≤ d) ha) hb), ?_, ?_, ?_,
-    Real.sqrt_le_sqrt <| (div_le_self (by positivity) ha).trans
-      (by nlinarith [show (0 : ℝ) ≤ (d : ℝ) * b by positivity]),
-    Real.sqrt_le_sqrt <| (div_le_self (by positivity) hb).trans
-      (le_mul_of_one_le_right (by positivity) hb)⟩
-  · rw [← Real.sqrt_sq (by linarith : 0 ≤ a), ← Real.sqrt_mul (by positivity)]
-    exact congrArg Real.sqrt (by field_simp [ha0])
-  · rw [← Real.sqrt_sq (by linarith : 0 ≤ b), ← Real.sqrt_mul (by positivity)]
-    exact congrArg Real.sqrt (by field_simp [hb0])
-  · rw [← Real.sqrt_mul (by positivity),
-      show ((d : ℝ) * b / a) * ((d : ℝ) * a / b) = (d : ℝ) ^ 2 by field_simp [ha0, hb0],
-      Real.sqrt_sq (Nat.cast_nonneg d)]
 
 /-- Shared quantitative compiler from `HomogDepthFourCircuit` with exponential bounds in `R ≥ 1`
 into `DepthThreeCircuit` over `[Field K] [CharZero K]` via Lemmas 4.4, 4.8, and 4.9. -/
@@ -318,7 +266,7 @@ private theorem splitting_finrank_bound_tavenas {m s d a b : ℕ} (hd1 : 1 ≤ d
   have hlog2 : ∀ {x : ℝ}, 1 ≤ x → Real.logb 2 x ≤ 2 * x := fun {x} hx =>
     (Real.logb_le_logb_of_le one_lt_two (by linarith)
       (real_le_two_rpow_two_mul (by linarith))).trans_eq (Real.logb_rpow two_pos one_lt_two.ne')
-  have hLm1 := logb_add_two_ge_one' m
+  have hLm1 := logb_add_two_ge_one m
   have hLm_le : L_m ≤ L_s := Real.logb_le_logb_of_le one_lt_two (by positivity)
     (by exact_mod_cast (by nlinarith : m + 2 ≤ (d + 2) * (s + 2)))
   have hLs1 : 1 ≤ L_s := hLm1.trans hLm_le
@@ -364,8 +312,8 @@ theorem exists_depthThreeCircuit_of_circuit [Field K] [CharZero K] {n d : ℕ}
       Real.logb 2 ((n : ℝ) + 2))
     ∃ D : DepthThreeCircuit K (Fin n),
       D.polynomial = c.polynomial 0 ∧ (D.totalSize : ℝ) ≤ (2 : ℝ) ^ (1450 * R) ∧
-      (depthThreeToSPCircuit D).productDepth ≤ 1 ∧
-      ((depthThreeToSPCircuit D).size : ℝ) ≤ (2 : ℝ) ^ (1452 * R) := by
+      D.toSPCircuit.productDepth ≤ 1 ∧
+      (D.toSPCircuit.size : ℝ) ≤ (2 : ℝ) ^ (1452 * R) := by
   intro R
   obtain ⟨m, ι, c', hm_le, hι_inj, hsz_eq, hren⟩ := exists_restricted_arithCircuit c
   have hc'_deg : (c'.polynomial 0).totalDegree ≤ d :=
@@ -379,10 +327,10 @@ theorem exists_depthThreeCircuit_of_circuit [Field K] [CharZero K] {n d : ℕ}
   set L_s := Real.logb 2 (((d + 2) * (c.size + 2) : ℕ) : ℝ)
   set L_m := Real.logb 2 ((m : ℝ) + 2)
   set R' := √((d : ℝ) * L_s * L_m)
-  have hLs1 : 1 ≤ L_s := (logb_add_two_ge_one' m).trans <| Real.logb_le_logb_of_le one_lt_two
+  have hLs1 : 1 ≤ L_s := (logb_add_two_ge_one m).trans <| Real.logb_le_logb_of_le one_lt_two
     (by positivity) (by exact_mod_cast (by nlinarith [hm_le.trans (min_le_right _ _)] :
       m + 2 ≤ (d + 2) * (c.size + 2)))
-  obtain ⟨hR'1, _, _, _, hαR', hβR'⟩ := rpow_sqrt_params hd1 hLs1 (logb_add_two_ge_one' m)
+  obtain ⟨hR'1, _, _, _, hαR', hβR'⟩ := rpow_sqrt_params hd1 hLs1 (logb_add_two_ge_one m)
   have hR'_le_R : R' ≤ R := Real.sqrt_le_sqrt <| mul_le_mul_of_nonneg_left
     (Real.logb_le_logb_of_le one_lt_two (by positivity)
       (by exact_mod_cast Nat.add_le_add_right (hm_le.trans (min_le_left _ _)) 2)) (by positivity)
@@ -392,12 +340,12 @@ theorem exists_depthThreeCircuit_of_circuit [Field K] [CharZero K] {n d : ℕ}
     (by norm_num) (by norm_num) hD4sz (by linarith) (by linarith)
     (splitting_finrank_bound_tavenas (m := m) (s := c.size) hd1 (hm_le.trans (min_le_right _ _))
       hD4top hD4bot)
-  have htot : ((renameDepthThreeCircuit ι D3').totalSize : ℝ) ≤ (2 : ℝ) ^ (1450 * R) :=
-    (totalSize_renameDepthThreeCircuit ι D3').symm ▸ hD3'sz.trans (two_rpow_le (by linarith))
-  refine ⟨renameDepthThreeCircuit ι D3', by rw [polynomial_renameDepthThreeCircuit, hD3'p, hD4p,
-    hren], htot, productDepth_depthThreeToSPCircuit_le _, ?_⟩
-  rw [size_depthThreeToSPCircuit, Nat.cast_add, Nat.cast_ofNat]
-  exact (show ((renameDepthThreeCircuit ι D3').totalSize : ℝ) + 2 ≤ 2 * (2 : ℝ) ^ (1450 * R) by
+  have htot : ((D3'.rename ι).totalSize : ℝ) ≤ (2 : ℝ) ^ (1450 * R) :=
+    (DepthThreeCircuit.totalSize_rename ι D3').symm ▸ hD3'sz.trans (two_rpow_le (by linarith))
+  refine ⟨D3'.rename ι, by rw [DepthThreeCircuit.polynomial_rename, hD3'p, hD4p, hren],
+    htot, DepthThreeCircuit.productDepth_toSPCircuit_le _, ?_⟩
+  rw [DepthThreeCircuit.size_toSPCircuit, Nat.cast_add, Nat.cast_ofNat]
+  exact (show ((D3'.rename ι).totalSize : ℝ) + 2 ≤ 2 * (2 : ℝ) ^ (1450 * R) by
     linarith [(Real.rpow_one 2).symm.trans_le (two_rpow_le (by linarith) :
       (2 : ℝ) ^ (1 : ℝ) ≤ (2 : ℝ) ^ (1450 * R))]).trans <|
     (two_rpow_mul (u := 1) (by norm_num) le_rfl (by positivity)).trans (two_rpow_le (by linarith))
@@ -410,31 +358,9 @@ section ABPAndLowerBoundTransfer
 
 variable {K : Type u}
 
-/-- Direct path-sum expansion of `(M ^ (d + 1)) u v` over `Fin d → Fin N`. -/
-private theorem matrix_pow_succ_eq_sum_paths {R : Type*} [CommSemiring R] {N : ℕ}
-    (M : Matrix (Fin N) (Fin N) R) :
-    ∀ (d : ℕ) (u v : Fin N),
-      (M ^ (d + 1)) u v =
-        ∑ w : Fin d → Fin N, ∏ k : Fin (d + 1),
-          M (if hk0 : k.val = 0 then u else w ⟨k.val - 1, by omega⟩)
-            (if hkd : k.val < d then w ⟨k.val, hkd⟩ else v)
-  | 0, u, v => by simp
-  | d + 1, u, v => by
-    rw [pow_succ, Matrix.mul_apply]
-    conv_rhs =>
-      rw [← (Fin.snocEquiv (fun _ : Fin (d + 1) => Fin N)).sum_comp, Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [matrix_pow_succ_eq_sum_paths M d u z, Finset.sum_mul]
-    refine Finset.sum_congr rfl fun w _ => ?_
-    conv_rhs => rw [Fin.prod_univ_castSucc]
-    refine congrArg₂ (· * ·) (Finset.prod_congr rfl fun k _ => ?_)
-      (by simp [Fin.snocEquiv_apply, Fin.snoc])
-    simp only [Fin.snocEquiv_apply, Fin.val_castSucc, k.isLt, ↓reduceDIte, Fin.snoc, Fin.castLT]
-    split_ifs <;> first | rfl | omega
-
 /-- Direct `DepthThreeCircuit` compilation of a degree-`d` (`1 ≤ d`) homogeneous `MatrixABP` by
 summing over all `(m + 1) ^ (d - 1)` length-`d` paths of linear edge labels. -/
-theorem exists_depthThreeCircuit_of_homogMatrixABP_paths [CommRing K] {n m d : ℕ}
+private theorem exists_depthThreeCircuit_of_homogMatrixABP_paths [CommRing K] {n m d : ℕ}
     (P : MatrixABP K n m) (hlin : IsHomogLinearABP P) (hdeg : P.poly.IsHomogeneous d)
     (hd1 : 1 ≤ d) :
     ∃ D : DepthThreeCircuit K (Fin n),
@@ -458,7 +384,8 @@ theorem exists_depthThreeCircuit_of_homogMatrixABP_paths [CommRing K] {n m d : �
     let ⟨_, hi⟩ := List.mem_ofFn.mp hT
     hi ▸ le_rfl
   refine ⟨D, ?_, by simp [D, DepthThreeCircuit.topFanIn],
-    (totalSize_le_of_fanIn_le hfan).trans_eq (by simp [D, DepthThreeCircuit.topFanIn])⟩
+    (DepthThreeCircuit.totalSize_le_of_fanIn_le hfan).trans_eq
+      (by simp [D, DepthThreeCircuit.topFanIn])⟩
   have hstep (u v : Fin (m + 1)) :
       (∑ r : Fin n, edgeCoeff u v r • X r) + MvPolynomial.C (0 : K) = P.adjPolyMatrix u v := by
     simp only [edgeCoeff, MatrixABP.adjPolyMatrix, map_zero, add_zero]
@@ -466,8 +393,11 @@ theorem exists_depthThreeCircuit_of_homogMatrixABP_paths [CommRing K] {n m d : �
     · simp [Hierarchy.AffineLabel.polynomial, hlin ⟨u, v, hlt⟩, smul_eq_C_mul]
     · simp
   have hd_eq : d - 1 + 1 = d := by omega
-  rw [hpoly, ← hd_eq, matrix_pow_succ_eq_sum_paths P.adjPolyMatrix (d - 1) 0 (Fin.last m)]
-  simp only [D, DepthThreeCircuit.polynomial, List.map_ofFn, List.sum_ofFn, Function.comp_apply]
+  have hsum_ones : (∑ _ : Fin (d - 1 + 1), (1 : ℕ)) = d := by simp [hd_eq]
+  rw [hpoly, ← hsum_ones,
+    matrix_pow_sum_eq_sum_paths P.adjPolyMatrix (d - 1) (fun _ => 1) 0 (Fin.last m)]
+  simp only [D, DepthThreeCircuit.polynomial, List.map_ofFn, List.sum_ofFn, Function.comp_apply,
+    pow_one]
   refine Fintype.sum_equiv e _ _ fun i => ?_
   simp only [mkTerm, DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial]
   exact Fintype.prod_equiv (finCongr hd_eq.symm) _ _ fun k => by
@@ -487,8 +417,8 @@ private theorem exists_depthThreeCircuit_of_homogMatrixABP_mid [Field K] [CharZe
   set R := √((d : ℝ) * L_s * L_n)
   set α := √((d : ℝ) * L_n / L_s)
   set β := √((d : ℝ) * L_s / L_n)
-  have hLs1 : 1 ≤ L_s := logb_add_two_ge_one' m
-  have hLn1 : 1 ≤ L_n := logb_add_two_ge_one' n
+  have hLs1 : 1 ≤ L_s := logb_add_two_ge_one m
+  have hLn1 : 1 ≤ L_n := logb_add_two_ge_one n
   obtain ⟨hR1, hαL, hβL, hαβ, hαR, hβR⟩ := rpow_sqrt_params hd1 hLs1 hLn1
   let t := Nat.floor β
   have ht1 : 1 ≤ t := Nat.floor_pos.mpr (Real.sqrt_one ▸
@@ -512,7 +442,8 @@ private theorem exists_depthThreeCircuit_of_homogMatrixABP_mid [Field K] [CharZe
         (by positivity)).trans (two_rpow_le (by nlinarith))
     exact (show (D4.size : ℝ) ≤ 4 * (2 : ℝ) ^ (4 * R) by
       simp only [HomogDepthFourCircuit.size, Nat.cast_add, Nat.cast_one]
-      linarith [hD4bp ▸ choose_add_le_two_rpow_logb (R := R) ht1 (by nlinarith),
+      linarith [hD4bp ▸ (choose_add_le_two_rpow_universal n t).trans
+          (two_rpow_le (v := 4 * R) (by nlinarith)),
         Real.one_le_rpow (by norm_num : (1 : ℝ) ≤ 2) (by positivity : 0 ≤ 4 * R)]).trans <|
       (two_rpow_mul (u := 2) (by norm_num) le_rfl (by positivity)).trans (two_rpow_le (by linarith))
   have hM : (((a * t) ^ a * t : ℕ) : ℝ) ≤ (2 : ℝ) ^ (8 * R) := by
@@ -549,8 +480,8 @@ theorem exists_depthThreeCircuit_of_homogMatrixABP [Field K] [CharZero K] {n m d
         by simp [R, DepthThreeCircuit.totalSize]⟩
   set L_s := Real.logb 2 ((m : ℝ) + 2)
   set L_n := Real.logb 2 ((n : ℝ) + 2)
-  have hLs1 := logb_add_two_ge_one' m
-  have hLn1 := logb_add_two_ge_one' n
+  have hLs1 := logb_add_two_ge_one m
+  have hLn1 := logb_add_two_ge_one n
   have hd_mul_le {a : ℕ} (ha : (a : ℝ) ≤ (2 : ℝ) ^ (4 * R)) (hdR : (d : ℝ) ≤ R) :
       ((a * (d + 1) : ℕ) : ℝ) ≤ (2 : ℝ) ^ (85 * R) :=
     (Nat.cast_mul (α := ℝ) a (d + 1)).symm ▸ (two_rpow_mul ha (nat_le_two_rpow (e := 4 * R)
@@ -567,7 +498,8 @@ theorem exists_depthThreeCircuit_of_homogMatrixABP [Field K] [CharZero K] {n m d
       · obtain ⟨D, hDp, _, hDsz⟩ := exists_depthThreeCircuit_of_monomials P.poly hdeg.totalDegree_le
         have hdLnR : (d : ℝ) * L_n ≤ R := hsqrt_le (by positivity) h2 (by ring)
         exact ⟨D, hDp, (Nat.cast_le.mpr (by simpa [max_eq_right (Nat.succ_le_of_lt hd1)] using
-          hDsz)).trans (hd_mul_le (choose_add_le_two_rpow_logb hd1 hdLnR) (by nlinarith))⟩
+          hDsz)).trans (hd_mul_le ((choose_add_le_two_rpow_universal n d).trans
+            (two_rpow_le (by linarith))) (by nlinarith))⟩
       · exact exists_depthThreeCircuit_of_homogMatrixABP_mid P hlin hdeg hd1 hdm (by linarith)
           (by linarith)
   · refine ⟨⟨[]⟩, ?_, by simpa [DepthThreeCircuit.totalSize] using (by positivity : (0 : ℝ) ≤ _)⟩
@@ -577,17 +509,6 @@ theorem exists_depthThreeCircuit_of_homogMatrixABP [Field K] [CharZero K] {n m d
       Cslib.ForMathlib.Matrix.strictUpper_pow_eq_zero (isStrictUpperTriangular_adjPolyMatrix P),
       zero_mul, Matrix.zero_apply]
 
-private theorem exists_pow_bound_of_poly {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
-    ∃ M : ℕ, 1 ≤ M ∧ ∀ n : ℕ, 1 ≤ n → f n + 2 ≤ (n + 2) ^ M := by
-  obtain ⟨C, e, hCe⟩ := polynomiallyBounded_iff_le.mp hf
-  refine ⟨C + e + 2, by omega, fun n _ => ?_⟩
-  have h1 : f n + 2 ≤ (C + 2) * (n + 2) ^ e := by
-    nlinarith [Nat.one_le_pow e (n + 2) (by omega),
-      (hCe n).trans (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega : n + 1 ≤ n + 2) e))]
-  have hC : C + 2 ≤ (n + 2) ^ (C + 2) :=
-    (Nat.lt_two_pow_self : C + 2 < 2 ^ (C + 2)).le.trans (Nat.pow_le_pow_left (by omega) _)
-  exact h1.trans ((Nat.mul_le_mul_right _ hC).trans_eq (by rw [← pow_add, Nat.add_right_comm]))
-
 /-- **Asymptotic `VP` depth-three chasm** ([Tavenas2015, §3 Cor. 1, p. 6];
 [GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4 & §4.3.1 pp. 11-12]): over every
 `[Field K] [CharZero K]`, every `f ∈ VP K` has non-homogeneous `DepthThreeCircuit`s (and
@@ -595,22 +516,22 @@ product-depth-`≤ 1` `SPCircuit`s) of size
 `2 ^ (O(√(max 1 (f.poly n).totalDegree) * log₂(n + 2)))`. -/
 theorem exists_depthThreeCircuit_of_mem_VP [Field K] [CharZero K] {f : PolynomialFamily K}
     (hf : f ∈ VP K) :
-    ∃ C : ℝ, 0 < C ∧ ∀ n : ℕ, 1 ≤ n →
+    ∃ C : ℝ, 0 < C ∧ ∀ n : ℕ,
       ∃ D : DepthThreeCircuit K (Fin (f.vars n)),
         D.polynomial = f.poly n ∧
         (D.totalSize : ℝ) ≤
           (2 : ℝ) ^ (C * √((max 1 (f.poly n).totalDegree : ℕ) : ℝ) *
             Real.logb 2 ((n : ℝ) + 2)) ∧
-        (depthThreeToSPCircuit D).productDepth ≤ 1 ∧
-        ((depthThreeToSPCircuit D).size : ℝ) ≤
+        D.toSPCircuit.productDepth ≤ 1 ∧
+        (D.toSPCircuit.size : ℝ) ≤
           (2 : ℝ) ^ (C * √((max 1 (f.poly n).totalDegree : ℕ) : ℝ) *
             Real.logb 2 ((n : ℝ) + 2)) := by
   obtain ⟨⟨hvars, hdeg⟩, c, hc_size, hc_poly⟩ := hf
-  obtain ⟨Mv, _, hMv_le⟩ := exists_pow_bound_of_poly hvars
-  obtain ⟨Md, _, hMd_le⟩ := exists_pow_bound_of_poly hdeg
-  obtain ⟨Ms, _, hMs_le⟩ := exists_pow_bound_of_poly hc_size
+  obtain ⟨Mv, _, hMv_le⟩ := exists_pow_bound_of_polynomiallyBounded hvars
+  obtain ⟨Md, hMd1, hMd_le⟩ := exists_pow_bound_of_polynomiallyBounded hdeg
+  obtain ⟨Ms, _, hMs_le⟩ := exists_pow_bound_of_polynomiallyBounded hc_size
   let C : ℝ := 1452 * √(((Md + Ms + 1) * Mv : ℕ) : ℝ) + 4
-  refine ⟨C, by positivity, fun n hn => ?_⟩
+  refine ⟨C, by positivity, fun n => ?_⟩
   let d := max 1 (f.poly n).totalDegree
   have hd1 : 1 ≤ d := le_max_left 1 _
   obtain ⟨D, hDp, hDsz, hSPpd, hSPsz⟩ :=
@@ -618,21 +539,23 @@ theorem exists_depthThreeCircuit_of_mem_VP [Field K] [CharZero K] {f : Polynomia
   set L := Real.logb 2 ((n : ℝ) + 2)
   set R := √((d : ℝ) * Real.logb 2 (((d + 2) * ((c n).size + 2) : ℕ) : ℝ) *
     Real.logb 2 ((f.vars n : ℝ) + 2))
-  have hL1 := logb_add_two_ge_one' n
+  have hL1 := logb_add_two_ge_one n
   have hLv : Real.logb 2 ((f.vars n : ℝ) + 2) ≤ (Mv : ℝ) * L :=
     (Real.logb_le_logb_of_le one_lt_two (by positivity)
-      (by exact_mod_cast hMv_le n hn : ((f.vars n : ℝ) + 2) ≤ ((n : ℝ) + 2) ^ Mv)).trans
+      (by exact_mod_cast hMv_le n : ((f.vars n : ℝ) + 2) ≤ ((n : ℝ) + 2) ^ Mv)).trans
       (by rw [Real.logb_pow])
   have hLs : Real.logb 2 (((d + 2) * ((c n).size + 2) : ℕ) : ℝ) ≤
       ((Md + Ms + 1 : ℕ) : ℝ) * L := by
     have hd_le : d + 2 ≤ (n + 2) ^ (Md + 1) := by
-      have := hMd_le n hn
+      have := hMd_le n
       have := Nat.pow_le_pow_right (by omega : 1 ≤ n + 2) (by omega : Md ≤ Md + 1)
-      have := (by omega : 3 ≤ n + 2).trans (Nat.le_self_pow (by omega : Md + 1 ≠ 0) (n + 2))
+      have h3 : 3 ≤ (n + 2) ^ (Md + 1) := (by decide : 3 ≤ 2 ^ 2).trans <|
+        (Nat.pow_le_pow_left (by omega : 2 ≤ n + 2) 2).trans
+          (Nat.pow_le_pow_right (by omega : 1 ≤ n + 2) (by omega : 2 ≤ Md + 1))
       simp only [d, max_def]
       split_ifs <;> omega
     exact (Real.logb_le_logb_of_le one_lt_two (by positivity) (by
-      exact_mod_cast (Nat.mul_le_mul hd_le (hMs_le n hn)).trans_eq (by
+      exact_mod_cast (Nat.mul_le_mul hd_le (hMs_le n)).trans_eq (by
         rw [← pow_add, Nat.add_right_comm]) : (((d + 2) * ((c n).size + 2) : ℕ) : ℝ) ≤
         ((n : ℝ) + 2) ^ (Md + Ms + 1))).trans (by rw [Real.logb_pow])
   have hR_le : R ≤ √(((Md + Ms + 1) * Mv : ℕ) : ℝ) * √(d : ℝ) * L := by
@@ -640,7 +563,7 @@ theorem exists_depthThreeCircuit_of_mem_VP [Field K] [CharZero K] {f : Polynomia
       ← Real.sqrt_mul (by positivity)]
     refine Real.sqrt_le_sqrt ?_
     have := mul_le_mul_of_nonneg_left (mul_le_mul hLs hLv
-      (by linarith [logb_add_two_ge_one' (f.vars n)]) (by positivity)) (Nat.cast_nonneg d)
+      (by linarith [logb_add_two_ge_one (f.vars n)]) (by positivity)) (Nat.cast_nonneg d)
     have hcast : (((Md + Ms + 1) * Mv : ℕ) : ℝ) * (d : ℝ) * L ^ 2 =
         (d : ℝ) * ((((Md + Ms + 1 : ℕ) : ℝ) * L) * ((Mv : ℝ) * L)) := by
       push_cast
@@ -663,17 +586,17 @@ theorem exists_depthThreeCircuit_det (K : Type u) [Field K] [CharZero K] :
       ∃ D : DepthThreeCircuit K (Fin (d * d)),
         D.polynomial = (detFamily K).poly d ∧
         (D.totalSize : ℝ) ≤ (2 : ℝ) ^ (C * √(d : ℝ) * Real.logb 2 ((d : ℝ) + 2)) ∧
-        (depthThreeToSPCircuit D).productDepth ≤ 1 ∧
-        ((depthThreeToSPCircuit D).size : ℝ) ≤
+        D.toSPCircuit.productDepth ≤ 1 ∧
+        (D.toSPCircuit.size : ℝ) ≤
           (2 : ℝ) ^ (C * √(d : ℝ) * Real.logb 2 ((d : ℝ) + 2)) := by
   obtain ⟨C, hC, hdet⟩ := exists_depthThreeCircuit_of_mem_VP (detFamily_mem_VP (K := K))
   refine ⟨C, hC, fun d hd => ?_⟩
-  obtain ⟨D, hDp, hDsz, hpd, hSPsz⟩ := hdet d hd
+  obtain ⟨D, hDp, hDsz, hpd, hSPsz⟩ := hdet d
   have hexp : C * √((max 1 ((detFamily K).poly d).totalDegree : ℕ) : ℝ) *
         Real.logb 2 ((d : ℝ) + 2) ≤ C * √(d : ℝ) * Real.logb 2 ((d : ℝ) + 2) :=
     mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
       (Real.sqrt_le_sqrt (by exact_mod_cast max_le hd (totalDegree_det_genericMatrix_le d))) hC.le)
-      (by linarith [logb_add_two_ge_one' d])
+      (by linarith [logb_add_two_ge_one d])
   exact ⟨D, hDp, hDsz.trans (two_rpow_le hexp), hpd, hSPsz.trans (two_rpow_le hexp)⟩
 
 /-- **Finite contrapositive circuit-lower-bound transfer** ([GuptaKamathKayalSaptharishi2013,
@@ -696,7 +619,7 @@ theorem circuit_size_gt_of_depthThree_lower_bound [Field K] [CharZero K] {n d s 
     Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_right
       (mul_le_mul_of_nonneg_left (Real.logb_le_logb_of_le one_lt_two (by positivity)
         (by exact_mod_cast Nat.mul_le_mul_left (d + 2) (Nat.add_le_add_right hle 2)))
-        (Nat.cast_nonneg d)) (by linarith [logb_add_two_ge_one' n]))
+        (Nat.cast_nonneg d)) (by linarith [logb_add_two_ge_one n]))
   exact (hlb D (hDp.trans hc)).not_ge (hDsz.trans (two_rpow_le (by linarith)))
 
 /-- **Asymptotic `VP` contrapositive circuit-lower-bound transfer**
@@ -704,15 +627,15 @@ theorem circuit_size_gt_of_depthThree_lower_bound [Field K] [CharZero K] {n d s 
 depth-three circuits of size super-chasm `2 ^ (ω(√(max 1 deg(f_n)) * log n))` lies outside `VP K`.
 (Machine-uniformity PIT lifting, GKKS Theorem 5.3, is out of scope of this non-uniform model.) -/
 theorem not_mem_VP_of_depthThree_lower_bound [Field K] [CharZero K] (f : PolynomialFamily K)
-    (hlb : ∀ C : ℝ, 0 < C → ∃ n : ℕ, 1 ≤ n ∧
+    (hlb : ∀ C : ℝ, 0 < C → ∃ n : ℕ,
       ∀ D : DepthThreeCircuit K (Fin (f.vars n)), D.polynomial = f.poly n →
         (2 : ℝ) ^ (C * √((max 1 (f.poly n).totalDegree : ℕ) : ℝ) * Real.logb 2 ((n : ℝ) + 2)) <
           (D.totalSize : ℝ)) :
     f ∉ VP K := by
   intro hf
   obtain ⟨C, hC, hub⟩ := exists_depthThreeCircuit_of_mem_VP hf
-  obtain ⟨n, hn, hn_lb⟩ := hlb C hC
-  obtain ⟨D, hDp, hDsz, _, _⟩ := hub n hn
+  obtain ⟨n, hn_lb⟩ := hlb C hC
+  obtain ⟨D, hDp, hDsz, _, _⟩ := hub n
   exact (hn_lb D hDp).not_ge hDsz
 
 end ABPAndLowerBoundTransfer
@@ -746,7 +669,7 @@ private theorem eq_sum_monomial_homogExponents [Field K] {m d : ℕ}
       exact p.property hne, Finset.subset_univ _⟩)
 
 /-- The `d`-th power of a linear form is homogeneous of degree `d`. -/
-theorem isHomogeneous_linearForm_pow [CommSemiring K] {m : ℕ} (c : Fin m → K) (d : ℕ) :
+private theorem isHomogeneous_linearForm_pow [CommSemiring K] {m : ℕ} (c : Fin m → K) (d : ℕ) :
     ((∑ j : Fin m, c j • (X j : MvPolynomial (Fin m) K)) ^ d).IsHomogeneous d := by
   have h1 : (∑ j : Fin m, c j • (X j : MvPolynomial (Fin m) K)).IsHomogeneous 1 :=
     IsHomogeneous.sum (Finset.univ : Finset (Fin m)) (fun j => c j • X j) 1
@@ -758,7 +681,11 @@ entire degree-`d` homogeneous submodule ([Ellison1969];
 [GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.7, p. 15]). -/
 theorem span_linearForm_pow_eq_top [Field K] [CharZero K] (m d : ℕ) :
     Submodule.span K (Set.range fun c : Fin m → K =>
-      (⟨(∑ j : Fin m, c j • X j) ^ d, isHomogeneous_linearForm_pow c d⟩ :
+      (⟨(∑ j : Fin m, c j • X j) ^ d, by
+          rw [MvPolynomial.mem_homogeneousSubmodule]
+          simpa only [one_mul] using (IsHomogeneous.sum (Finset.univ : Finset (Fin m))
+            (fun j => c j • X j) 1 fun j _ =>
+              by simpa [smul_eq_C_mul] using isHomogeneous_C_mul_X (c j) j).pow d⟩ :
         MvPolynomial.homogeneousSubmodule (Fin m) K d)) = ⊤ := by
   classical
   let V := MvPolynomial.homogeneousSubmodule (Fin m) K d
@@ -861,10 +788,8 @@ theorem exists_ellison_powering [Field K] [CharZero K] (m d : ℕ) :
     Module.Basis.mk_apply, ← hcoeff, powV, smul_eq_C_mul] using
     congrArg Subtype.val (bFin.sum_repr ⟨P, hP⟩)
 
-/-- Monomial algebra specialization of `exists_ellison_powering`: any monomial `∏ j, z j ^ a j` of
-degree `d = ∑ j, a j` in `m` algebra elements is a `K`-linear combination of `≤ (d + 1) ^ m`
-`d`-th powers of `K`-linear combinations. -/
-theorem exists_ellison_powering_monomial [Field K] [CharZero K] {m : ℕ} (a : Fin m → ℕ) :
+/-- Monomial algebra specialization of `exists_ellison_powering`. -/
+private theorem exists_ellison_powering_monomial [Field K] [CharZero K] {m : ℕ} (a : Fin m → ℕ) :
     let d := ∑ j : Fin m, a j
     ∃ (r : ℕ) (scale : Fin r → K) (coeff : Fin r → Fin m → K),
       r ≤ (d + 1) ^ m ∧
@@ -880,192 +805,6 @@ theorem exists_ellison_powering_monomial [Field K] [CharZero K] {m : ℕ} (a : F
   refine ⟨r, scale, coeff, hr, fun z => ?_⟩
   simpa only [map_sum, map_mul, map_pow, map_prod, aeval_C, aeval_X, Algebra.smul_def] using
     congrArg (MvPolynomial.aeval z) hscale
-
-/-- Every integer partition of `k` has at most `Nat.sqrt (2 * k)` distinct parts. -/
-theorem card_distinctParts_le_sqrt {k : ℕ} (μ : Nat.Partition k) :
-    μ.parts.toFinset.card ≤ Nat.sqrt (2 * k) := by
-  let S : Finset ℕ := μ.parts.toFinset
-  let L : List ℕ := S.sort (· ≤ ·)
-  have hsort : L.Pairwise (· < ·) := (Finset.sortedLT_sort S).pairwise
-  have hget : ∀ (i : ℕ) (hi : i < L.length), i + 1 ≤ L[i] := by
-    intro i
-    induction i with
-    | zero => exact fun hi => μ.parts_pos (Multiset.mem_toFinset.mp
-        ((Finset.mem_sort _).mp (List.getElem_mem hi)))
-    | succ i ih =>
-      intro hi
-      have := List.pairwise_iff_getElem.mp hsort i (i + 1) (by omega) hi (Nat.lt_succ_self i)
-      have := ih (by omega)
-      omega
-  have hlhs : 2 * ∑ i : Fin L.length, (i.val + 1) = L.length * (L.length + 1) := by
-    rw [Fin.sum_univ_eq_sum_range (fun j => j + 1) L.length]
-    induction L.length with
-    | zero => simp
-    | succ n ih =>
-      rw [Finset.sum_range_succ, mul_add, ih]
-      ring
-  have htri : S.card * (S.card + 1) ≤ 2 * L.sum := by
-    rw [← Finset.length_sort (r := (· ≤ ·)) (s := S), ← hlhs]
-    exact Nat.mul_le_mul_left 2 ((Finset.sum_le_sum fun i _ => hget i.val i.isLt).trans_eq
-      (by rw [← List.sum_ofFn, List.ofFn_getElem]))
-  have hLsum : L.sum ≤ k := by
-    have h1 : L.sum = ∑ x ∈ S, x := by
-      rw [← Multiset.sum_coe]
-      change (S.val.sort (· ≤ ·) : Multiset ℕ).sum = ∑ x ∈ S, x
-      rw [Multiset.sort_eq, Finset.sum_eq_multiset_sum, Multiset.map_id']
-    have h3 : ∑ x ∈ S, μ.parts.count x * x = μ.parts.sum := by
-      simpa [S, smul_eq_mul] using (Finset.sum_multiset_count_of_subset μ.parts S Subset.rfl).symm
-    exact h1 ▸ (Finset.sum_le_sum fun x hx => Nat.le_mul_of_pos_left x
-      (Multiset.count_pos.mpr (Multiset.mem_toFinset.mp hx))).trans_eq (h3.trans μ.parts_sum)
-  exact Nat.le_sqrt.mpr (by nlinarith)
-
-/-- Elementary `2 ^ (O(√k * log k))` upper bound on integer partition numbers:
-`Fintype.card (Nat.Partition k) ≤ (k + 1) ^ (2 * Nat.sqrt (2 * k))`. -/
-theorem card_partition_le_pow_sqrt (k : ℕ) :
-    Fintype.card (Nat.Partition k) ≤ (k + 1) ^ (2 * Nat.sqrt (2 * k)) := by
-  classical
-  let M := Nat.sqrt (2 * k)
-  let encode (μ : Nat.Partition k) : Fin M → Fin (k + 1) × Fin (k + 1) :=
-    let L := μ.parts.toFinset.sort (· ≤ ·)
-    fun i =>
-      if hi : i.val < L.length then
-        let x := L[i.val]
-        have hm : x ∈ μ.parts := Multiset.mem_toFinset.mp
-          ((Finset.mem_sort _).mp (List.getElem_mem hi))
-        have hsum : ∑ y ∈ μ.parts.toFinset, μ.parts.count y * y = k := by
-          simpa [smul_eq_mul] using
-            (Finset.sum_multiset_count_of_subset μ.parts μ.parts.toFinset Subset.rfl).symm.trans
-              μ.parts_sum
-        (⟨x, Nat.lt_succ_of_le (μ.le_of_mem_parts hm)⟩,
-         ⟨μ.parts.count x, Nat.lt_succ_of_le <| (Nat.le_mul_of_pos_right _ (μ.parts_pos hm)).trans
-          ((Finset.single_le_sum (f := fun y => μ.parts.count y * y) (fun _ _ => Nat.zero_le _)
-            (Multiset.mem_toFinset.mpr hm)).trans_eq hsum)⟩)
-      else (⟨0, Nat.succ_pos k⟩, ⟨0, Nat.succ_pos k⟩)
-  have hinj : Function.Injective encode := fun μ₁ μ₂ h => by
-    apply Nat.Partition.ext
-    ext x
-    have hmem (μ : Nat.Partition k) (y : ℕ) :
-        μ.parts.count y =
-          ∑ i : Fin M, if (encode μ i).1.val = y then (encode μ i).2.val else 0 := by
-      let L := μ.parts.toFinset.sort (· ≤ ·)
-      have hnodup : L.Nodup := (Finset.sortedLT_sort μ.parts.toFinset).nodup
-      have hLle : L.length ≤ M := (Finset.length_sort _).trans_le (card_distinctParts_le_sqrt μ)
-      by_cases hy : y ∈ μ.parts
-      · obtain ⟨idx, hidx, hget⟩ :=
-          List.getElem_of_mem ((Finset.mem_sort (· ≤ ·)).mpr (Multiset.mem_toFinset.mpr hy))
-        rw [Finset.sum_eq_single ⟨idx, hidx.trans_le hLle⟩ (fun j _ hne => by
-            simp only [encode]
-            split_ifs with hj heq heq
-            · exact False.elim (hne (Fin.ext (hnodup.getElem_inj_iff.mp (heq.trans hget.symm))))
-            · rfl
-            · exact False.elim (Nat.ne_of_gt (μ.parts_pos hy) heq.symm)
-            · rfl) (fun habs => absurd (Finset.mem_univ _) habs)]
-        simp only [encode, hidx, ↓reduceDIte, hget, ↓reduceIte]
-      · rw [Multiset.count_eq_zero.mpr hy]
-        exact (Finset.sum_eq_zero fun i _ => by
-          by_cases hi : i.val < L.length
-          · simp only [encode, L, hi, ↓reduceDIte]
-            split_ifs with heq
-            · exact False.elim (hy (Multiset.mem_toFinset.mp
-                ((Finset.mem_sort _).mp (heq ▸ List.getElem_mem hi))))
-            · rfl
-          · simp only [encode, L, hi, ↓reduceDIte, ite_self]).symm
-    rw [hmem μ₁ x, hmem μ₂ x, h]
-  refine (Fintype.card_le_of_injective encode hinj).trans ?_
-  rw [Fintype.card_fun, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, ← sq, ← pow_mul]
-
-/-- Disjoint-union sum of a finite family of `DepthFivePoweringCircuit`s. -/
-def sumFinDepthFive {n N : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) : DepthFivePoweringCircuit K n where
-  numInner := ∑ i : Fin N, (Cs i).numInner
-  linearConst idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearConst p.2)
-    (finSigmaFinEquiv.symm idx)
-  linearCoeff idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).linearCoeff p.2)
-    (finSigmaFinEquiv.symm idx)
-  innerExp idx := (fun p : Σ i, Fin (Cs i).numInner => (Cs p.1).innerExp p.2)
-    (finSigmaFinEquiv.symm idx)
-  outerFanIn := ∑ i : Fin N, (Cs i).outerFanIn
-  middleTerms idx := (fun p : Σ i, Fin (Cs i).outerFanIn =>
-    ((Cs p.1).middleTerms p.2).map fun t =>
-      (t.1, finSigmaFinEquiv (n := fun i => (Cs i).numInner) ⟨p.1, t.2⟩))
-    (finSigmaFinEquiv.symm idx)
-  outerExp idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerExp p.2)
-    (finSigmaFinEquiv.symm idx)
-  outerCoeff idx := (fun p : Σ i, Fin (Cs i).outerFanIn => (Cs p.1).outerCoeff p.2)
-    (finSigmaFinEquiv.symm idx)
-
-/-- Number of inner gates of `sumFinDepthFive Cs`. -/
-@[simp, scoped grind =] theorem numInner_sumFinDepthFive {n N : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) :
-    (sumFinDepthFive Cs).numInner = ∑ i : Fin N, (Cs i).numInner := by
-  simp [sumFinDepthFive]
-
-/-- Outer fan-in of `sumFinDepthFive Cs`. -/
-@[simp, scoped grind =] theorem outerFanIn_sumFinDepthFive {n N : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) :
-    (sumFinDepthFive Cs).outerFanIn = ∑ i : Fin N, (Cs i).outerFanIn := by
-  simp [sumFinDepthFive]
-
-/-- `sumFinDepthFive Cs` computes the sum of polynomials `∑ i, (Cs i).polynomial`. -/
-@[simp, scoped grind =] theorem polynomial_sumFinDepthFive [CommSemiring K] {n N : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) :
-    (sumFinDepthFive Cs).polynomial = ∑ i : Fin N, (Cs i).polynomial := by
-  have hinner (i : Fin N) (j : Fin (Cs i).numInner) :
-      (sumFinDepthFive Cs).innerPowPoly (finSigmaFinEquiv ⟨i, j⟩) = (Cs i).innerPowPoly j := by
-    dsimp only [DepthFivePoweringCircuit.innerPowPoly, DepthFivePoweringCircuit.linearPoly,
-      sumFinDepthFive]
-    generalize hp : finSigmaFinEquiv.symm
-      (finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, j⟩) = p
-    rw [Equiv.symm_apply_apply] at hp
-    exact hp ▸ rfl
-  have hmid (i : Fin N) (r : Fin (Cs i).outerFanIn) :
-      (sumFinDepthFive Cs).middlePoly (finSigmaFinEquiv ⟨i, r⟩) = (Cs i).middlePoly r := by
-    have hmt : (sumFinDepthFive Cs).middleTerms (finSigmaFinEquiv ⟨i, r⟩) =
-        ((Cs i).middleTerms r).map (β := K × Fin (sumFinDepthFive Cs).numInner)
-          fun t => (t.1, finSigmaFinEquiv (n := fun k => (Cs k).numInner) ⟨i, t.2⟩) := by
-      dsimp only [sumFinDepthFive]
-      generalize hp : finSigmaFinEquiv.symm
-        (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
-      rw [Equiv.symm_apply_apply] at hp
-      exact hp ▸ rfl
-    dsimp only [DepthFivePoweringCircuit.middlePoly]
-    rw [hmt, List.map_map]
-    exact congrArg List.sum (List.map_congr_left fun t _ => by simp [hinner])
-  let e : Fin (sumFinDepthFive Cs).outerFanIn ≃ Σ i : Fin N, Fin (Cs i).outerFanIn :=
-    finSigmaFinEquiv.symm
-  rw [DepthFivePoweringCircuit.polynomial, Fintype.sum_equiv e _
-    fun p => MvPolynomial.C ((Cs p.1).outerCoeff p.2) * (Cs p.1).outerPowPoly p.2]
-  · exact Fintype.sum_sigma _
-  · intro idx
-    rcases he : e idx with ⟨i, r⟩
-    rw [← Equiv.apply_symm_apply finSigmaFinEquiv idx,
-      show finSigmaFinEquiv.symm idx = ⟨i, r⟩ from he]
-    dsimp only [DepthFivePoweringCircuit.outerPowPoly]
-    rw [hmid i r]
-    dsimp only [sumFinDepthFive]
-    generalize hp : finSigmaFinEquiv.symm
-      (finSigmaFinEquiv (n := fun k => (Cs k).outerFanIn) ⟨i, r⟩) = p
-    rw [Equiv.symm_apply_apply] at hp
-    exact hp ▸ rfl
-
-/-- Inner fan-in bound on `sumFinDepthFive Cs`. -/
-theorem innerFanIn_sumFinDepthFive_le {n N m : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) (h : ∀ i, (Cs i).innerFanIn ≤ m) :
-    (sumFinDepthFive Cs).innerFanIn ≤ m :=
-  (sumFinDepthFive Cs).innerFanIn_le_iff.mpr fun _ => by
-    simpa [sumFinDepthFive] using ((Cs _).length_middleTerms_le_innerFanIn _).trans (h _)
-
-/-- Outer degree bound on `sumFinDepthFive Cs`. -/
-theorem outerDeg_sumFinDepthFive_le {n N d : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) (h : ∀ i, (Cs i).outerDeg ≤ d) :
-    (sumFinDepthFive Cs).outerDeg ≤ d :=
-  (sumFinDepthFive Cs).outerDeg_le_iff.mpr fun _ => ((Cs _).outerExp_le_outerDeg _).trans (h _)
-
-/-- Inner degree bound on `sumFinDepthFive Cs`. -/
-theorem innerDeg_sumFinDepthFive_le {n N d : ℕ}
-    (Cs : Fin N → DepthFivePoweringCircuit K n) (h : ∀ i, (Cs i).innerDeg ≤ d) :
-    (sumFinDepthFive Cs).innerDeg ≤ d :=
-  (sumFinDepthFive Cs).innerDeg_le_iff.mpr fun _ => ((Cs _).innerExp_le_innerDeg _).trans (h _)
 
 private theorem shift_C_eq [CommRing K] {n : ℕ} (a : Fin n → K) (c : K) :
     MvPolynomial.shift a (MvPolynomial.C c) = MvPolynomial.C c := by
@@ -1130,10 +869,8 @@ private theorem partition_sort_identities {k : ℕ} (μ : Nat.Partition k) {R : 
       ← Multiset.prod_coe, ← Multiset.map_coe, hLsort, ← Finset.prod_eq_multiset_prod,
       Finset.prod_multiset_map_count]
 
-/-- **GKKS Section 5.2 single-partition powering compilation** ([GuptaKamathKayalSaptharishi2013,
-§5.2 Lemmas 5.5-5.7, pp. 14-16]): compiles one Newton-Girard partition summand
-`c * ∏_{q ∈ μ} ∑ j, gS j ^ q` into a `DepthFivePoweringCircuit` via Ellison's powering lemma. -/
-theorem exists_depthFivePoweringCircuit_of_partition_term [Field K] [CharZero K] {n k : ℕ}
+/-- Single-partition powering compilation via Ellison's powering lemma. -/
+private theorem exists_depthFivePoweringCircuit_of_partition_term [Field K] [CharZero K] {n k : ℕ}
     (T : DepthThreeTerm K (Fin n)) (a : Fin n → K) (c : K) (μ : Nat.Partition k) :
     let u (j : Fin T.fanIn) : K := (∑ v : Fin n, T.term.coefficients j v * a v) + T.term.constants j
     let gS (j : Fin T.fanIn) : MvPolynomial (Fin n) K :=
@@ -1188,7 +925,7 @@ theorem exists_depthFivePoweringCircuit_of_partition_term [Field K] [CharZero K]
     Nat.mul_le_mul_left T.fanIn hL_le_k,
     hr.trans <| (Nat.pow_le_pow_left (Nat.add_le_add_right hE_le 1) _).trans <|
       Nat.pow_le_pow_right (Nat.succ_pos k) ((Finset.length_sort _).trans_le
-        (card_distinctParts_le_sqrt μ))⟩
+        (Cslib.card_distinctParts_le_sqrt μ))⟩
   rw [(partition_sort_identities μ fun q => ∑ j : Fin T.fanIn, gS j ^ q).2,
     ← hell (fun t => ∑ j : Fin T.fanIn, gS j ^ L[t.val]), Finset.mul_sum,
     DepthFivePoweringCircuit.polynomial]
@@ -1197,11 +934,8 @@ theorem exists_depthFivePoweringCircuit_of_partition_term [Field K] [CharZero K]
   dsimp only [C]
   rw [Algebra.smul_def, MvPolynomial.algebraMap_eq, map_mul, mul_assoc]
 
-/-- **GKKS Section 5.2 term-component compilation** ([GuptaKamathKayalSaptharishi2013,
-§5.2 Lemmas 5.5-5.7, pp. 14-16]): compiles a single shifted degree-`k` component of a
-nonvanishing `DepthThreeTerm` into a `DepthFivePoweringCircuit` via Newton-Girard and
-`sumFinDepthFive`. -/
-theorem exists_depthFivePoweringCircuit_of_term_component [Field K] [CharZero K] {n k : ℕ}
+/-- Term-component compilation via Newton-Girard and `DepthFivePoweringCircuit.sumFin`. -/
+private theorem exists_depthFivePoweringCircuit_of_term_component [Field K] [CharZero K] {n k : ℕ}
     (T : DepthThreeTerm K (Fin n)) (a : Fin n → K)
     (hval : ∀ j : Fin T.fanIn,
       (∑ v : Fin n, T.term.coefficients j v * a v) + T.term.constants j ≠ 0) :
@@ -1210,60 +944,78 @@ theorem exists_depthFivePoweringCircuit_of_term_component [Field K] [CharZero K]
         MvPolynomial.shift (fun v => -a v)
           (MvPolynomial.homogeneousComponent k (MvPolynomial.shift a T.polynomial)) ∧
       C.outerDeg ≤ k ∧ C.innerDeg ≤ k ∧
-      C.numInner ≤ Fintype.card (Nat.Partition k) * (T.fanIn * k) ∧
-      C.outerFanIn ≤ Fintype.card (Nat.Partition k) * (k + 1) ^ Nat.sqrt (2 * k) := by
+      C.numInner ≤ T.fanIn * (k + 1) * (k + 1) ^ (3 * Nat.sqrt (2 * k)) ∧
+      C.outerFanIn ≤ (k + 1) ^ (3 * Nat.sqrt (2 * k)) := by
   classical
   let u (j : Fin T.fanIn) : K := (∑ v : Fin n, T.term.coefficients j v * a v) + T.term.constants j
   let ePart : Fin (Fintype.card (Nat.Partition k)) ≃ Nat.Partition k := (Fintype.equivFin _).symm
   choose Cs hCp hCo hCi hCn hCf using fun idx : Fin (Fintype.card (Nat.Partition k)) =>
     exists_depthFivePoweringCircuit_of_partition_term T a
       ((∏ j : Fin T.fanIn, u j) * Cslib.Circuits.DepthThree.newtonCoeff K (ePart idx)) (ePart idx)
-  refine ⟨sumFinDepthFive Cs, ?_, outerDeg_sumFinDepthFive_le Cs hCo,
-    innerDeg_sumFinDepthFive_le Cs hCi, ?_, ?_⟩
-  · rw [polynomial_sumFinDepthFive, homogeneousComponent_shift_depthThreeTerm T a hval, map_sum,
+  have hP := Cslib.card_partition_le_pow_sqrt k
+  have hpow3 : (k + 1) ^ (2 * Nat.sqrt (2 * k)) * (k + 1) ^ Nat.sqrt (2 * k) =
+      (k + 1) ^ (3 * Nat.sqrt (2 * k)) := by
+    rw [← pow_add]
+    congr 1
+    omega
+  refine ⟨DepthFivePoweringCircuit.sumFin Cs, ?_,
+    DepthFivePoweringCircuit.outerDeg_sumFin_le Cs hCo,
+    DepthFivePoweringCircuit.innerDeg_sumFin_le Cs hCi, ?_, ?_⟩
+  · rw [DepthFivePoweringCircuit.polynomial_sumFin,
+      homogeneousComponent_shift_depthThreeTerm T a hval, map_sum,
       Fintype.sum_equiv ePart _ _ fun idx => ?_]
     rw [hCp idx, map_mul (MvPolynomial.shift _), shift_C_eq, map_multiset_prod, Multiset.map_map]
     congr 2
     exact Multiset.map_congr rfl fun _ _ => by simp [map_sum, map_pow]
-  · rw [numInner_sumFinDepthFive]
-    exact (Finset.sum_le_sum fun idx _ => hCn idx).trans_eq (by simp)
-  · rw [outerFanIn_sumFinDepthFive]
-    exact (Finset.sum_le_sum fun idx _ => hCf idx).trans_eq (by simp)
+  · rw [DepthFivePoweringCircuit.numInner_sumFin]
+    refine (Finset.sum_le_sum fun idx _ => hCn idx).trans ?_
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    exact (Nat.mul_le_mul (hP.trans (Nat.pow_le_pow_right (by omega : 0 < k + 1)
+        (show 2 * Nat.sqrt (2 * k) ≤ 3 * Nat.sqrt (2 * k) by omega)))
+      (Nat.mul_le_mul_left T.fanIn (show k ≤ k + 1 by omega))).trans_eq (by ring)
+  · rw [DepthFivePoweringCircuit.outerFanIn_sumFin]
+    refine (Finset.sum_le_sum fun idx _ => hCf idx).trans ?_
+    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    exact (Nat.mul_le_mul_right _ hP).trans_eq hpow3
 
 /-- Filtering out zero-factor terms and choosing an affine shift point `a` where every surviving
 linear factor is nonzero ([GuptaKamathKayalSaptharishi2013, §5.2, p. 14]). -/
-theorem exists_nonvanishing_shift_depthThreeCircuit [Field K] [Infinite K] {n : ℕ}
+private theorem exists_nonvanishing_shift_depthThreeCircuit [Field K] [Infinite K] {n : ℕ}
     (D : DepthThreeCircuit K (Fin n)) :
     ∃ (surv : List (DepthThreeTerm K (Fin n))) (a : Fin n → K),
       (surv.map DepthThreeTerm.polynomial).sum = D.polynomial ∧
       surv.length ≤ D.topFanIn ∧
-      (∀ T ∈ surv, T ∈ D.terms) ∧
+      (surv.map DepthThreeTerm.fanIn).sum ≤ (D.terms.map DepthThreeTerm.fanIn).sum ∧
       ∀ (i : Fin surv.length) (j : Fin surv[i].fanIn),
         (∑ v : Fin n, surv[i].term.coefficients j v * a v) + surv[i].term.constants j ≠ 0 := by
   classical
   let linFac (T : DepthThreeTerm K (Fin n)) (j : Fin T.fanIn) : MvPolynomial (Fin n) K :=
     (∑ v : Fin n, T.term.coefficients j v • X v) + MvPolynomial.C (T.term.constants j)
-  let surv := D.terms.filter fun T => decide (∀ j : Fin T.fanIn, linFac T j ≠ 0)
+  let p (T : DepthThreeTerm K (Fin n)) : Bool := decide (∀ j : Fin T.fanIn, linFac T j ≠ 0)
+  let surv := D.terms.filter p
   have hfilt : ∀ L : List (DepthThreeTerm K (Fin n)),
-      ((L.filter fun T => decide (∀ j : Fin T.fanIn, linFac T j ≠ 0)).map
-        DepthThreeTerm.polynomial).sum = (L.map DepthThreeTerm.polynomial).sum := by
+      ((L.filter p).map DepthThreeTerm.polynomial).sum = (L.map DepthThreeTerm.polynomial).sum ∧
+      ((L.filter p).map DepthThreeTerm.fanIn).sum ≤ (L.map DepthThreeTerm.fanIn).sum := by
     intro L
     induction L with
     | nil => simp
     | cons T ts ih =>
       by_cases hT : ∀ j : Fin T.fanIn, linFac T j ≠ 0
-      · simp [hT, ih]
+      · simp [p, hT, ih.1, ih.2]
       · obtain ⟨j0, hj0⟩ := not_forall.mp hT
         have hT0 : T.polynomial = 0 := Finset.prod_eq_zero (Finset.mem_univ j0) (not_not.mp hj0)
-        simp [hT, hT0, ih]
+        refine ⟨by simp [p, hT, hT0, ih.1], ?_⟩
+        simp only [List.filter_cons, p, decide_eq_true_eq, hT, ↓reduceIte, List.map_cons,
+          List.sum_cons]
+        exact ih.2.trans (Nat.le_add_left _ _)
   let allFacs := surv.flatMap fun T => List.ofFn (linFac T)
   have hPne : allFacs.prod ≠ 0 := List.prod_ne_zero fun h0 => by
     obtain ⟨T, hT, hfac⟩ := List.mem_flatMap.mp h0
     obtain ⟨j, hj⟩ := List.mem_ofFn.mp hfac
     exact (of_decide_eq_true (List.mem_filter.mp hT).2 j) hj
   obtain ⟨a, ha⟩ := Cslib.ForMathlib.MvPolynomial.exists_eval_ne_zero hPne
-  refine ⟨surv, a, hfilt D.terms, List.length_filter_le _ _,
-    fun _ hT => (List.mem_filter.mp hT).1, fun i j h0 => ha <| by
+  refine ⟨surv, a, (hfilt D.terms).1, List.length_filter_le _ _, (hfilt D.terms).2,
+    fun i j h0 => ha <| by
       rw [map_list_prod]
       exact List.prod_eq_zero (List.mem_map.mpr ⟨linFac surv[i] j,
         List.mem_flatMap.mpr ⟨surv[i], List.getElem_mem i.isLt, List.mem_ofFn.mpr ⟨j, rfl⟩⟩, by
@@ -1272,38 +1024,35 @@ theorem exists_nonvanishing_shift_depthThreeCircuit [Field K] [Infinite K] {n : 
 /-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, exact `ℕ` bound)**
 ([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]): over every
 `[Field K] [CharZero K]`, any `DepthThreeCircuit K (Fin n)` computing a degree-`≤ d` polynomial
-with product fan-in `≤ B` compiles into an equivalent `DepthFivePoweringCircuit K n` of inner and
-outer degree `≤ d` and size
-`≤ 2 * (D.topFanIn + 1) * (B + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2)`. -/
-theorem exists_depthFivePoweringCircuit_of_depthThree [Field K] [CharZero K] {n d B : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d)
-    (hfan : ∀ T ∈ D.terms, T.fanIn ≤ B) :
+compiles into an equivalent `DepthFivePoweringCircuit K n` of inner and outer degree `≤ d` and
+size `≤ 2 * (D.totalSize + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2)`. -/
+theorem exists_depthFivePoweringCircuit_of_depthThree [Field K] [CharZero K] {n d : ℕ}
+    (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d) :
     ∃ C : DepthFivePoweringCircuit K n,
       C.polynomial = D.polynomial ∧
       C.outerDeg ≤ d ∧ C.innerDeg ≤ d ∧
-      C.size ≤ 2 * (D.topFanIn + 1) * (B + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) := by
+      C.size ≤ 2 * (D.totalSize + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) := by
   classical
-  obtain ⟨surv, a, hsurv_poly, hsurv_le, hsurv_mem, hval⟩ :=
+  obtain ⟨surv, a, hsurv_poly, hsurv_le, hsurv_fan, hval⟩ :=
     exists_nonvanishing_shift_depthThreeCircuit D
   let eIdx : Fin (surv.length * (d + 1)) ≃ Fin surv.length × Fin (d + 1) :=
     (Fintype.equivFinOfCardEq (by simp)).symm
-  choose Cs hCp hCo hCi hCn hCf using fun p : Fin (surv.length * (d + 1)) =>
-    exists_depthFivePoweringCircuit_of_term_component (k := (eIdx p).2.val) surv[(eIdx p).1] a
-      (hval (eIdx p).1)
-  refine ⟨sumFinDepthFive Cs, ?_,
-    outerDeg_sumFinDepthFive_le Cs fun p => (hCo p).trans (Nat.lt_succ_iff.mp (eIdx p).2.isLt),
-    innerDeg_sumFinDepthFive_le Cs fun p => (hCi p).trans (Nat.lt_succ_iff.mp (eIdx p).2.isLt), ?_⟩
-  · rw [polynomial_sumFinDepthFive, Fintype.sum_equiv eIdx _
-        (fun q : Fin surv.length × Fin (d + 1) => MvPolynomial.shift (fun v => -a v)
-          (MvPolynomial.homogeneousComponent q.2.val (MvPolynomial.shift a surv[q.1].polynomial)))
-      (fun p => hCp p), Fintype.sum_prod_type_right]
-    simp_rw [← map_sum]
-    rw [← MvPolynomial.shift_neg_shift a D.polynomial]
+  choose Cs hCp hCo hCi hCn hCf using fun q : Fin surv.length × Fin (d + 1) =>
+    exists_depthFivePoweringCircuit_of_term_component (k := q.2.val) surv[q.1] a (hval q.1)
+  let C := DepthFivePoweringCircuit.sumFin (fun p => Cs (eIdx p))
+  refine ⟨C, ?_,
+    DepthFivePoweringCircuit.outerDeg_sumFin_le _ fun p =>
+      (hCo _).trans (Nat.lt_succ_iff.mp (eIdx p).2.isLt),
+    DepthFivePoweringCircuit.innerDeg_sumFin_le _ fun p =>
+      (hCi _).trans (Nat.lt_succ_iff.mp (eIdx p).2.isLt), ?_⟩
+  · rw [DepthFivePoweringCircuit.polynomial_sumFin, eIdx.sum_comp (fun q => (Cs q).polynomial),
+      Finset.sum_congr rfl fun q _ => hCp q, Fintype.sum_prod_type_right]
+    simp_rw [← map_sum,
+      show ∑ i : Fin surv.length, surv[i].polynomial = D.polynomial from
+        (List.sum_ofFn ..).symm.trans <|
+          (congrArg List.sum (List.ext_getElem (by simp) fun _ _ _ => by simp)).trans hsurv_poly]
+    conv_rhs => rw [← MvPolynomial.shift_neg_shift a D.polynomial]
     refine congrArg (MvPolynomial.shift (fun v => -a v)) ?_
-    have hsurv_s : ∑ i : Fin surv.length, surv[i].polynomial = D.polynomial :=
-      (List.sum_ofFn (f := fun i : Fin surv.length => surv[i].polynomial)).symm.trans <|
-        (congrArg List.sum (List.ext_getElem (by simp) fun _ _ _ => by simp)).trans hsurv_poly
-    simp_rw [hsurv_s]
     rw [Fin.sum_univ_eq_sum_range (fun k =>
       MvPolynomial.homogeneousComponent k (MvPolynomial.shift a D.polynomial))]
     conv_rhs => rw [← MvPolynomial.sum_homogeneousComponent (MvPolynomial.shift a D.polynomial)]
@@ -1312,47 +1061,48 @@ theorem exists_depthFivePoweringCircuit_of_depthThree [Field K] [CharZero K] {n 
       MvPolynomial.homogeneousComponent_eq_zero k _
         (Nat.lt_of_succ_le (Nat.le_of_not_lt (Finset.mem_range.not.mp hnot)))).symm
   · set P := (d + 1) ^ (3 * Nat.sqrt (2 * d))
-    have hsum_bd {g : Fin (surv.length * (d + 1)) → ℕ} {M : ℕ} (h : ∀ p, g p ≤ M) :
-        ∑ p, g p ≤ D.topFanIn * (d + 1) * M :=
-      (Finset.sum_le_sum fun p _ => h p).trans (by
-        simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] using
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hsurv_le))
-    have hcardP (k : ℕ) (hk : k ≤ d) :
-        Fintype.card (Nat.Partition k) * (k + 1) ^ Nat.sqrt (2 * k) ≤ P :=
-      (Nat.mul_le_mul_right _ (card_partition_le_pow_sqrt k)).trans <|
-        (pow_add (k + 1) _ _).symm.trans_le <|
-          (Nat.pow_le_pow_left (by omega) _).trans
-            (Nat.pow_le_pow_right (Nat.succ_pos d)
-              (by linarith [Nat.sqrt_le_sqrt (show 2 * k ≤ 2 * d by omega)]))
-    have h2 : (sumFinDepthFive Cs).outerFanIn ≤ D.topFanIn * ((d + 1) * (d + 1) * P) :=
-      ((outerFanIn_sumFinDepthFive Cs).symm ▸ hsum_bd fun p =>
-        (hCf p).trans (hcardP _ (Nat.lt_succ_iff.mp (eIdx p).2.isLt))).trans
-        (mul_assoc D.topFanIn (d + 1) P ▸ Nat.mul_le_mul_left _
-          (Nat.mul_le_mul_right P (by nlinarith)))
-    have h3 : (sumFinDepthFive Cs).numInner ≤ D.topFanIn * B * ((d + 1) * (d + 1) * P) :=
-      ((numInner_sumFinDepthFive Cs).symm ▸ hsum_bd fun p => (hCn p).trans (Nat.mul_le_mul
-        ((Nat.le_mul_of_pos_right _ (Nat.one_le_pow _ _ (Nat.succ_pos _))).trans
-          (hcardP _ (Nat.lt_succ_iff.mp (eIdx p).2.isLt)))
-        (Nat.mul_le_mul (hfan _ (hsurv_mem _ (List.getElem_mem (eIdx p).1.isLt)))
-          (show (eIdx p).2.val ≤ d + 1 by omega)))).trans_eq (by ring)
+    have hPk (k : ℕ) (hk : k ≤ d) : (k + 1) ^ (3 * Nat.sqrt (2 * k)) ≤ P :=
+      (Nat.pow_le_pow_left (by omega) _).trans (Nat.pow_le_pow_right (Nat.succ_pos d)
+        (Nat.mul_le_mul_left 3 (Nat.sqrt_le_sqrt (by omega))))
+    have h2 : C.outerFanIn ≤ D.topFanIn * ((d + 1) * (d + 1) * P) := by
+      rw [DepthFivePoweringCircuit.outerFanIn_sumFin]
+      refine (Finset.sum_le_sum fun p _ => (hCf _).trans
+        (hPk _ (Nat.lt_succ_iff.mp (eIdx p).2.isLt))).trans ?_
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_assoc]
+      exact Nat.mul_le_mul hsurv_le (Nat.mul_le_mul_right P (by nlinarith))
+    have h3 : C.numInner ≤ (D.terms.map DepthThreeTerm.fanIn).sum * ((d + 1) * (d + 1) * P) := by
+      rw [DepthFivePoweringCircuit.numInner_sumFin, eIdx.sum_comp (fun q => (Cs q).numInner),
+        Fintype.sum_prod_type]
+      refine (Finset.sum_le_sum (g := fun i : Fin surv.length =>
+          surv[i].fanIn * ((d + 1) * (d + 1) * P)) fun i _ =>
+        (Finset.sum_le_sum (g := fun _ => surv[i].fanIn * (d + 1) * P) fun k _ =>
+          (hCn (i, k)).trans (Nat.mul_le_mul
+            (Nat.mul_le_mul_left _ (show k.val + 1 ≤ d + 1 by omega))
+            (hPk _ (Nat.lt_succ_iff.mp k.isLt)))).trans_eq (by
+          rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+          ring)).trans ?_
+      rw [← Finset.sum_mul, show ∑ i : Fin surv.length, surv[i].fanIn =
+          (surv.map DepthThreeTerm.fanIn).sum from (List.sum_ofFn ..).symm.trans
+            (congrArg List.sum (List.ext_getElem (by simp) fun _ _ _ => by simp))]
+      exact Nat.mul_le_mul_right _ hsurv_fan
     have hP1 : 1 ≤ P := Nat.one_le_pow _ _ (Nat.succ_pos d)
     rw [DepthFivePoweringCircuit.size, pow_add, sq,
       show (d + 1) ^ (3 * Nat.sqrt (2 * d)) = P from rfl]
+    simp only [DepthThreeCircuit.totalSize, DepthThreeCircuit.topFanIn] at h2 ⊢
     nlinarith [show 1 ≤ (d + 1) * (d + 1) * P by nlinarith]
 
 /-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, `2 ^ (O(√d * log d))` bound)**
 ([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]): real-exponential form of
 `exists_depthFivePoweringCircuit_of_depthThree`. -/
-theorem exists_depthFivePoweringCircuit_of_depthThree_rpow [Field K] [CharZero K] {n d B : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d)
-    (hfan : ∀ T ∈ D.terms, T.fanIn ≤ B) :
+theorem exists_depthFivePoweringCircuit_of_depthThree_rpow [Field K] [CharZero K] {n d : ℕ}
+    (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d) :
     ∃ C : DepthFivePoweringCircuit K n,
       C.polynomial = D.polynomial ∧
       C.outerDeg ≤ d ∧ C.innerDeg ≤ d ∧
       (C.size : ℝ) ≤
-        ((D.topFanIn + 1) * (B + 1) : ℝ) *
+        ((D.totalSize + 1) : ℝ) *
           (2 : ℝ) ^ (9 * √((max 1 d : ℕ) : ℝ) * Real.logb 2 ((d : ℝ) + 2)) := by
-  obtain ⟨C, hCp, hCo, hCi, hCsz⟩ := exists_depthFivePoweringCircuit_of_depthThree D hdeg hfan
+  obtain ⟨C, hCp, hCo, hCi, hCsz⟩ := exists_depthFivePoweringCircuit_of_depthThree D hdeg
   refine ⟨C, hCp, hCo, hCi, (Nat.cast_le.mpr hCsz).trans ?_⟩
   have h1sq : (1 : ℝ) ≤ √(max (1 : ℝ) d) := by simp
   have hsq : (Nat.sqrt (2 * d) : ℝ) ≤ 2 * √(max (1 : ℝ) d) := by
@@ -1363,9 +1113,9 @@ theorem exists_depthFivePoweringCircuit_of_depthThree_rpow [Field K] [CharZero K
   have hpow : (2 : ℝ) * (((d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) : ℕ) : ℝ) ≤
       (2 : ℝ) ^ (9 * √(max (1 : ℝ) d) * Real.logb 2 ((d : ℝ) + 2)) :=
     (two_rpow_mul (u := 1) (by norm_num) (nat_pow_rpow_le (nat_add_one_le_two_rpow_logb d) le_rfl)
-      (by positivity)).trans (two_rpow_le (by cast_nlinarith [logb_add_two_ge_one' d]))
-  rw [show ((2 * (D.topFanIn + 1) * (B + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) : ℕ) : ℝ) =
-      ((D.topFanIn + 1) * (B + 1) : ℝ) * (2 * (((d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) : ℕ) : ℝ)) by
+      (by positivity)).trans (two_rpow_le (by cast_nlinarith [logb_add_two_ge_one d]))
+  rw [show ((2 * (D.totalSize + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) : ℕ) : ℝ) =
+      ((D.totalSize + 1) : ℝ) * (2 * (((d + 1) ^ (3 * Nat.sqrt (2 * d) + 2) : ℕ) : ℝ)) by
     push_cast
     ring]
   simpa [Nat.cast_max, Nat.cast_one] using mul_le_mul_of_nonneg_left hpow (by positivity)
@@ -1388,18 +1138,18 @@ private example :
           (∑ j : Fin 2, MvPolynomial.C (coeff ℓ j) * X j) ^ 2 =
         (X 0 * X 1 : MvPolynomial (Fin 2) ℚ)) ∧
     (∃ (D : DepthThreeCircuit ℚ (Fin 2)) (C5 : DepthFivePoweringCircuit ℚ 2),
-      D.polynomial = X 0 * X 1 ∧ (depthThreeToSPCircuit D).polynomial = X 0 * X 1 ∧
-      (depthThreeToSPCircuit D).productDepth ≤ 1 ∧
+      D.polynomial = X 0 * X 1 ∧ D.toSPCircuit.polynomial = X 0 * X 1 ∧
+      D.toSPCircuit.productDepth ≤ 1 ∧
       C5.polynomial = X 0 * X 1 ∧ C5.outerDeg ≤ 2 ∧ C5.innerDeg ≤ 2) ∧
     (∃ D : DepthThreeCircuit ℚ (Fin 4),
-      D.polynomial = (detFamily ℚ).poly 2 ∧ (depthThreeToSPCircuit D).productDepth ≤ 1) := by
+      D.polynomial = (detFamily ℚ).poly 2 ∧ D.toSPCircuit.productDepth ≤ 1) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · let D0 : DepthThreeCircuit ℚ (Fin 0) := ⟨[]⟩
     obtain ⟨C, hCp, hCo, hCi, hCsz⟩ := exists_depthFivePoweringCircuit_of_depthThree
-      (d := 0) (B := 0) D0 (by simp [D0, DepthThreeCircuit.polynomial]) (by simp [D0])
+      (d := 0) D0 (by simp [D0, DepthThreeCircuit.polynomial])
     exact ⟨C, by simpa [D0, DepthThreeCircuit.polynomial] using hCp,
       Nat.eq_zero_of_le_zero hCo, Nat.eq_zero_of_le_zero hCi,
-      by simpa [D0, DepthThreeCircuit.topFanIn] using hCsz⟩
+      by simpa [D0, DepthThreeCircuit.totalSize] using hCsz⟩
   · obtain ⟨r, coeff, hr, hspan⟩ := exists_ellison_powering (K := ℚ) 2 2
     obtain ⟨scale, hscale⟩ := hspan _ ((isHomogeneous_X ℚ 0).mul (isHomogeneous_X ℚ 1))
     exact ⟨r, coeff, by simpa using hr, scale, hscale⟩
@@ -1410,9 +1160,8 @@ private example :
       hc ▸ (MvPolynomial.totalDegree_mul _ _).trans (by simp [MvPolynomial.totalDegree_X])
     obtain ⟨D, hDp, _, hpd, _⟩ := exists_depthThreeCircuit_of_circuit c (by omega) hdeg
     obtain ⟨C5, hC5p, hC5o, hC5i, _⟩ := exists_depthFivePoweringCircuit_of_depthThree_rpow (d := 2)
-      (B := (D.terms.map DepthThreeTerm.fanIn).foldr max 0) D (hDp ▸ hdeg)
-      (fun T hT => (List.foldr_map_max_le_iff DepthThreeTerm.fanIn).mp le_rfl T hT)
-    exact ⟨D, C5, hDp.trans hc, by rw [polynomial_depthThreeToSPCircuit, hDp, hc], hpd,
+      D (hDp ▸ hdeg)
+    exact ⟨D, C5, hDp.trans hc, by rw [DepthThreeCircuit.polynomial_toSPCircuit, hDp, hc], hpd,
       hC5p.trans (hDp.trans hc), hC5o, hC5i⟩
   · obtain ⟨_, _, hdet⟩ := exists_depthThreeCircuit_det ℚ
     obtain ⟨D, hDp, _, hpd, _⟩ := hdet 2 (by omega)

@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField.RankSplitting
-public import CslibFrontier.Computability.Circuit.Arithmetic.SPCircuit
-public import Mathlib.FieldTheory.PrimitiveElement
-public import Mathlib.LinearAlgebra.Lagrange
-import CslibFrontier.Foundations.Data.List.FoldMax
+public import Mathlib.FieldTheory.Separable
+import CslibFrontier.Computability.Circuit.Arithmetic.DepthReduction.TavenasDepthFour
 import CslibFrontier.Computability.Circuit.Arithmetic.ShiftedPartial.Basic
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.Polynomial.SpecificDegree
+import Mathlib.FieldTheory.PrimitiveElement
+import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -29,44 +30,24 @@ descending a `DepthThreeCircuit L σ` computing a base-field polynomial `f : MvP
 a finite separable extension `L / K` of degree `m = Module.finrank K L` back to an equivalent
 `DepthThreeCircuit K σ` over `K`.
 
-1. **Power-basis lifting (`powerBasisPoly`) and Lagrange projection weights (`descentWeight`)**:
-   given a `PowerBasis K L` (`L = K(θ)` with `pb.dim = m`), every scalar `a : L` lifts uniquely to a
-   polynomial `powerBasisPoly pb a : Polynomial K` of degree `< m` satisfying
-   `Polynomial.aeval pb.gen (powerBasisPoly pb a) = a`. Replacing each coefficient in `C` by its
-   polynomial lift yields `P ∈ (MvPolynomial σ K)[Y]` of degree `≤ (m - 1) * D` evaluating to
+1. **Power-basis lifting and Lagrange projection**: given a `PowerBasis K L` (`L = K(θ)` with
+   `pb.dim = m`), every scalar `a : L` lifts uniquely to a polynomial in `K[X]` of degree `< m`
+   evaluating to `a` at `pb.gen`. Replacing each coefficient in `C` by its polynomial lift yields
+   `P ∈ (MvPolynomial σ K)[Y]` of degree `≤ (m - 1) * D` evaluating to
    `MvPolynomial.map (algebraMap K L) f` at `Y = pb.gen`. Applying Lagrange interpolation at
    `N = (m - 1) * D + 1` distinct base-field points `α : Fin N → K` and projecting onto the `θ ^ 0`
-   basis coordinate (`descentWeight pb α r`) recovers `f` directly over `K`
-   (`eq_sum_descentWeight_eval`).
-2. **Sharp circuit descent (`descendDepthThreeCircuit` and `exists_depthThreeCircuit_descent`)**:
-   combining the Lagrange interpolation weights before reassembling terms produces a
-   `DepthThreeCircuit K σ` of exact `topFanIn = C.topFanIn * ((m - 1) * D + 1)` and max product
-   fan-in `≤ D` (strictly sharpening the printed `O(s₃ * m ^ 2 * D ^ 2)` bound of GKKS Lemma 4.9,
-   while yielding `totalSize ≤ C.topFanIn * ((m - 1) * D + 1) * (D + 1)`). The result holds over
-   every infinite field with a finite separable extension (in particular over every
-   `[Field K] [CharZero K]`, including `ℚ`), and even over finite fields whenever at least
-   `(m - 1) * D + 1` distinct base points exist (`exists_depthThreeCircuit_descent_of_injective`).
-
-## Main definitions
-
-* `Cslib.Circuits.Arithmetic.DepthReduction.powerBasisPoly`: polynomial lift of an element of `L`
-  along a `PowerBasis K L`.
-* `Cslib.Circuits.Arithmetic.DepthReduction.descentWeight`: `θ ^ 0`-coordinate projection of the
-  `r`-th Lagrange basis polynomial evaluated at `pb.gen`.
-* `Cslib.Circuits.Arithmetic.DepthReduction.evalPowerBasisTerm`,
-  `Cslib.Circuits.Arithmetic.DepthReduction.scaleDepthThreeTerm`,
-  `Cslib.Circuits.Arithmetic.DepthReduction.descendDepthThreeCircuit`,
-  `Cslib.Circuits.Arithmetic.DepthReduction.renameDepthThreeCircuit`,
-  `Cslib.Circuits.Arithmetic.DepthReduction.depthThreeToSPCircuit`: explicit base-field
-  evaluation, scalar absorption, Lagrange descent, variable renaming, and `SPCircuit` bridge
-  operators on `DepthThreeTerm` and `DepthThreeCircuit`.
+   basis coordinate recovers `f` directly over `K`.
+2. **Sharp circuit descent (`exists_depthThreeCircuit_descent`)**: combining the Lagrange
+   interpolation weights before reassembling terms produces a `DepthThreeCircuit K σ` of exact
+   `topFanIn = C.topFanIn * ((m - 1) * D + 1)` and max product fan-in `≤ D` (strictly sharpening
+   the printed `O(s₃ * m ^ 2 * D ^ 2)` bound of GKKS Lemma 4.9, while yielding
+   `totalSize ≤ C.topFanIn * ((m - 1) * D + 1) * (D + 1)`). The result holds over every infinite
+   field with a finite separable extension (in particular over every `[Field K] [CharZero K]`,
+   including `ℚ`), and even over finite fields whenever at least `(m - 1) * D + 1` distinct base
+   points exist (`exists_depthThreeCircuit_descent_of_injective`).
 
 ## Main results
 
-* `Cslib.Circuits.Arithmetic.DepthReduction.eq_sum_descentWeight_eval`: general polynomial descent
-  identity over any `PowerBasis K L` and injective interpolation points `α`.
-* `Cslib.Circuits.Arithmetic.DepthReduction.polynomial_descendDepthThreeCircuit`: exact evaluation
-  of `descendDepthThreeCircuit pb α C`.
 * `Cslib.Circuits.Arithmetic.DepthReduction.exists_depthThreeCircuit_descent_of_injective`:
   GKKS §4.3.1 Lemma 4.9 given any `(m - 1) * D + 1` distinct base-field points.
 * `Cslib.Circuits.Arithmetic.DepthReduction.exists_depthThreeCircuit_descent`:
@@ -79,13 +60,15 @@ a finite separable extension `L / K` of degree `m = Module.finrank K L` back to 
 
 * [A. Gupta, P. Kamath, N. Kayal, R. Saptharishi, *Arithmetic Circuits: A Chasm at Depth
   Three*][GuptaKamathKayalSaptharishi2013], ECCC TR13-026 Revision 1, §4.3.1 Lemma 4.9 (pp. 11-12).
-* Reuses `SPCircuit` from `CslibFrontier/Computability/Circuit/Arithmetic/SPCircuit.lean`
-  (author: Karn Seth), `DepthThreeTerm` and `DepthThreeCircuit` from
+* Reuses `DepthThreeTerm`, `DepthThreeTerm.smul`, `DepthThreeCircuit`, and
+  `DepthThreeCircuit.totalSize_le_of_fanIn_le` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthThreeFiniteField/RankSplitting.lean`
   (authors: Karn Seth, Sam Schlesinger), `Cslib.Circuits.DepthThree.Term` from
   `CslibFrontier/Computability/Circuit/Arithmetic/DepthThree.lean` (author: Aviv Bar Natan),
+  `expToList` from
+  `CslibFrontier/Computability/Circuit/Arithmetic/DepthReduction/TavenasDepthFour.lean`,
   `monomialExponentsLe` from
-  `CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/Basic.lean` (Samuel Schlesinger),
+  `CslibFrontier/Computability/Circuit/Arithmetic/ShiftedPartial/Basic.lean`,
   and `List.foldr_map_max_le_iff` from `CslibFrontier/Foundations/Data/List/FoldMax.lean`
   (Samuel Schlesinger).
 -/
@@ -107,12 +90,11 @@ variable {K : Type u} {L : Type v}
 
 /-- Lift `a : L` to the unique polynomial of degree `< pb.dim` in `K[X]` whose evaluation at
 `pb.gen` equals `a`. -/
-noncomputable def powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
+private noncomputable def powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (a : L) : Polynomial K :=
   ∑ j : Fin pb.dim, Polynomial.C (pb.basis.repr a j) * Polynomial.X ^ j.val
 
-/-- Coefficient formula for `powerBasisPoly pb a`. -/
-@[simp, scoped grind =] theorem coeff_powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
+private theorem coeff_powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (a : L) (k : ℕ) :
     (powerBasisPoly pb a).coeff k =
       if hk : k < pb.dim then pb.basis.repr a ⟨k, hk⟩ else 0 := by
@@ -127,24 +109,19 @@ noncomputable def powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
       exact absurd (Finset.mem_univ _) h
   · refine Finset.sum_eq_zero fun j _ => ite_eq_right fun (h : k = j.val) => hk (h ▸ j.isLt)
 
-/-- Evaluating `powerBasisPoly pb a` at `pb.gen` recovers `a`. -/
-@[simp, scoped grind =] theorem aeval_powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
+private theorem aeval_powerBasisPoly [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (a : L) :
     Polynomial.aeval pb.gen (powerBasisPoly pb a) = a := by
   simp only [powerBasisPoly, map_sum, map_mul, map_pow, Polynomial.aeval_C, Polynomial.aeval_X]
   conv_rhs => rw [← pb.basis.sum_repr a]
   exact Finset.sum_congr rfl fun j _ => by rw [pb.basis_eq_pow, Algebra.smul_def]
 
-/-- `powerBasisPoly pb a` has degree at most `pb.dim - 1`. -/
-theorem natDegree_powerBasisPoly_le [CommRing K] [Ring L] [Nontrivial L] [Algebra K L]
+private theorem natDegree_powerBasisPoly_le [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (a : L) :
     (powerBasisPoly pb a).natDegree ≤ pb.dim - 1 := by
   refine Polynomial.natDegree_le_iff_coeff_eq_zero.mpr fun k hk => ?_
   rw [coeff_powerBasisPoly, dite_eq_right]
-  have hpos := pb.dim_pos
   omega
-
-scoped grind_pattern natDegree_powerBasisPoly_le => powerBasisPoly pb a
 
 section FieldLift
 
@@ -152,17 +129,9 @@ variable [Field K] [Field L] [Algebra K L]
 
 /-- Projection of the `r`-th Lagrange basis polynomial evaluated at `pb.gen` onto the `1 = pb.gen^0`
 coordinate of `pb.basis`. -/
-noncomputable def descentWeight (pb : PowerBasis K L) {N : ℕ}
+private noncomputable def descentWeight (pb : PowerBasis K L) {N : ℕ}
     (α : Fin N → K) (r : Fin N) : K :=
   pb.basis.coord ⟨0, pb.dim_pos⟩ (Polynomial.aeval pb.gen (Lagrange.basis Finset.univ α r))
-
-/-- Defining equation for `descentWeight pb α r`. -/
-@[scoped grind =] theorem descentWeight_eq (pb : PowerBasis K L) {N : ℕ}
-    (α : Fin N → K) (r : Fin N) :
-    descentWeight pb α r =
-      pb.basis.coord ⟨0, pb.dim_pos⟩
-        (Polynomial.aeval pb.gen (Lagrange.basis Finset.univ α r)) := by
-  rfl
 
 /-- Coordinate `0` of `pb.basis` acts as a `K`-linear retraction of `algebraMap K L`. -/
 private theorem coord_zero_algebraMap (pb : PowerBasis K L) (c : K) :
@@ -171,10 +140,8 @@ private theorem coord_zero_algebraMap (pb : PowerBasis K L) (c : K) :
   rw [Algebra.algebraMap_eq_smul_one, h1, map_smul, Module.Basis.coord_apply,
     Module.Basis.repr_self, Finsupp.single_eq_same, smul_eq_mul, mul_one]
 
-/-- **General polynomial descent identity**: if `P : Polynomial (MvPolynomial σ K)` of degree `< N`
-evaluates at `pb.gen` to `MvPolynomial.map (algebraMap K L) f`, then `f` is the `descentWeight`
-combination of `P.eval (MvPolynomial.C (α r))` over any `N` distinct nodes `α : Fin N → K`. -/
-theorem eq_sum_descentWeight_eval {σ : Type w} (pb : PowerBasis K L) {N : ℕ}
+/-- General polynomial descent identity via Lagrange interpolation and `θ ^ 0` projection. -/
+private theorem eq_sum_descentWeight_eval {σ : Type w} (pb : PowerBasis K L) {N : ℕ}
     {α : Fin N → K} (hα : Function.Injective α)
     (P : Polynomial (MvPolynomial σ K)) (hP : P.natDegree < N) (f : MvPolynomial σ K)
     (hf : MvPolynomial.map (algebraMap K L) f =
@@ -215,7 +182,7 @@ theorem eq_sum_descentWeight_eval {σ : Type w} (pb : PowerBasis K L) {N : ℕ}
   rw [hpe_aeval, coord_zero_algebraMap, Lagrange.interpolate_apply] at hproj
   rw [hproj, MvPolynomial.coeff_sum]
   simp only [map_sum, map_mul, Polynomial.aeval_C, ← Algebra.smul_def, map_smul, smul_eq_mul,
-    hpe_eval, MvPolynomial.coeff_C_mul, descentWeight_eq]
+    hpe_eval, MvPolynomial.coeff_C_mul, descentWeight]
   exact Finset.sum_congr rfl fun r _ => mul_comm _ _
 
 end FieldLift
@@ -230,130 +197,47 @@ variable {K : Type u} {L : Type v} {σ : Type w}
 
 /-- Evaluate the power-basis lifted polynomials of a `DepthThreeTerm L σ` at a base-field point
 `x : K`, producing a `DepthThreeTerm K σ` of identical `fanIn`. -/
-noncomputable def evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
+private noncomputable def evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (x : K) (T : DepthThreeTerm L σ) : DepthThreeTerm K σ where
   fanIn := T.fanIn
   term :=
     { coefficients := fun j v => (powerBasisPoly pb (T.term.coefficients j v)).eval x
       constants := fun j => (powerBasisPoly pb (T.term.constants j)).eval x }
 
-/-- `evalPowerBasisTerm` preserves product fan-in. -/
-@[simp, scoped grind =] theorem fanIn_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
+private theorem fanIn_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
     (pb : PowerBasis K L) (x : K) (T : DepthThreeTerm L σ) :
-    (evalPowerBasisTerm pb x T).fanIn = T.fanIn := by
-  simp [evalPowerBasisTerm]
-
-/-- Coefficient defining equation for `evalPowerBasisTerm pb x T`. -/
-@[scoped grind =] theorem coefficients_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
-    (pb : PowerBasis K L) (x : K) (T : DepthThreeTerm L σ)
-    (j : Fin (evalPowerBasisTerm pb x T).fanIn) (v : σ) :
-    (evalPowerBasisTerm pb x T).term.coefficients j v =
-      (powerBasisPoly pb
-        (T.term.coefficients (j.cast (fanIn_evalPowerBasisTerm pb x T)) v)).eval x := by
+    (evalPowerBasisTerm pb x T).fanIn = T.fanIn :=
   rfl
 
-/-- Constant-term defining equation for `evalPowerBasisTerm pb x T`. -/
-@[scoped grind =] theorem constants_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
-    (pb : PowerBasis K L) (x : K) (T : DepthThreeTerm L σ)
-    (j : Fin (evalPowerBasisTerm pb x T).fanIn) :
-    (evalPowerBasisTerm pb x T).term.constants j =
-      (powerBasisPoly pb
-        (T.term.constants (j.cast (fanIn_evalPowerBasisTerm pb x T)))).eval x := by
-  rfl
-
-/-- Polynomial evaluation formula for `evalPowerBasisTerm pb x T`. -/
-@[simp, scoped grind =] theorem polynomial_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
+private theorem polynomial_evalPowerBasisTerm [CommRing K] [Ring L] [Algebra K L]
     [Fintype σ] (pb : PowerBasis K L) (x : K) (T : DepthThreeTerm L σ) :
     (evalPowerBasisTerm pb x T).polynomial =
       ∏ j : Fin T.fanIn,
         ((∑ v : σ, (powerBasisPoly pb (T.term.coefficients j v)).eval x • X v) +
-          MvPolynomial.C ((powerBasisPoly pb (T.term.constants j)).eval x)) := by
+          MvPolynomial.C ((powerBasisPoly pb (T.term.constants j)).eval x)) :=
   rfl
-
-/-- Absorb a scalar `c : K` into a `DepthThreeTerm K σ`. For `fanIn = 0`, introduces a single
-constant factor `c`; for `fanIn ≥ 1`, scales the `0`-th affine factor by `c`. -/
-def scaleDepthThreeTerm [CommSemiring K] (c : K) (T : DepthThreeTerm K σ) :
-    DepthThreeTerm K σ :=
-  match T with
-  | ⟨0, _⟩ => ⟨1, ⟨fun _ _ => 0, fun _ => c⟩⟩
-  | ⟨k + 1, t⟩ =>
-    ⟨k + 1,
-      { coefficients := fun j v => if j.val = 0 then c * t.coefficients j v else t.coefficients j v
-        constants := fun j => if j.val = 0 then c * t.constants j else t.constants j }⟩
-
-/-- Product fan-in of `scaleDepthThreeTerm c T` is `max 1 T.fanIn`. -/
-@[simp, scoped grind =] theorem fanIn_scaleDepthThreeTerm [CommSemiring K] (c : K)
-    (T : DepthThreeTerm K σ) : (scaleDepthThreeTerm c T).fanIn = max 1 T.fanIn := by
-  rcases T with ⟨_ | k, t⟩ <;> simp [scaleDepthThreeTerm]
-
-/-- Scaling a `DepthThreeTerm` multiplies its computed polynomial by `MvPolynomial.C c`. -/
-@[simp, scoped grind =] theorem polynomial_scaleDepthThreeTerm [CommRing K] [Fintype σ]
-    (c : K) (T : DepthThreeTerm K σ) :
-    (scaleDepthThreeTerm c T).polynomial = MvPolynomial.C c * T.polynomial := by
-  rcases T with ⟨_ | k, t⟩
-  · change (∏ _ : Fin 1, _) = _
-    rw [Fin.prod_univ_one]
-    simp [scaleDepthThreeTerm, DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial]
-  · change (∏ j : Fin (k + 1),
-        ((∑ v, (if j.val = 0 then c * t.coefficients j v else t.coefficients j v) • X v) +
-          MvPolynomial.C (if j.val = 0 then c * t.constants j else t.constants j))) = _
-    rw [Fin.prod_univ_succ, DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial,
-      Fin.prod_univ_succ]
-    simp only [Fin.val_zero, ↓reduceIte, Fin.val_succ, Nat.succ_ne_zero, ← mul_assoc]
-    congr 1
-    simp_rw [smul_eq_C_mul, map_mul, mul_assoc, ← Finset.mul_sum, ← mul_add]
-
-/-- Every scaled `DepthThreeTerm` has product fan-in at least `1`. -/
-theorem one_le_fanIn_scaleDepthThreeTerm [CommSemiring K] (c : K) (T : DepthThreeTerm K σ) :
-    1 ≤ (scaleDepthThreeTerm c T).fanIn := by
-  rw [fanIn_scaleDepthThreeTerm]
-  exact le_max_left 1 _
-
-scoped grind_pattern one_le_fanIn_scaleDepthThreeTerm => scaleDepthThreeTerm c T
-
-/-- Total size of a `DepthThreeCircuit` with every product fan-in `≤ B` is at most
-`C.topFanIn * (B + 1)`. -/
-theorem totalSize_le_of_fanIn_le {C : DepthThreeCircuit K σ} {B : ℕ}
-    (hB : ∀ T ∈ C.terms, T.fanIn ≤ B) : C.totalSize ≤ C.topFanIn * (B + 1) := by
-  have hsum : ∀ L : List (DepthThreeTerm K σ), (∀ T ∈ L, T.fanIn ≤ B) →
-      (L.map DepthThreeTerm.fanIn).sum ≤ L.length * B := by
-    intro L
-    induction L with
-    | nil => exact fun _ => by simp
-    | cons T tl ih =>
-      intro h
-      simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.add_mul, one_mul]
-      have h1 := h T List.mem_cons_self
-      have h2 := ih fun T' hT' => h T' (.tail T hT')
-      omega
-  have hle := hsum C.terms hB
-  simp only [DepthThreeCircuit.totalSize, DepthThreeCircuit.topFanIn, mul_add, mul_one]
-  omega
 
 /-- Descend a `DepthThreeCircuit L σ` to `K` using `pb : PowerBasis K L` and interpolation nodes
 `α : Fin N → K`. -/
-noncomputable def descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
+private noncomputable def descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
     (pb : PowerBasis K L) {N : ℕ} (α : Fin N → K) (C : DepthThreeCircuit L σ) :
     DepthThreeCircuit K σ where
   terms := C.terms.flatMap fun T =>
     List.ofFn fun r : Fin N =>
-      scaleDepthThreeTerm (descentWeight pb α r) (evalPowerBasisTerm pb (α r) T)
+      (evalPowerBasisTerm pb (α r) T).smul (descentWeight pb α r)
 
-/-- Top fan-in of `descendDepthThreeCircuit pb α C` equals `C.topFanIn * N`. -/
-@[simp, scoped grind =] theorem topFanIn_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
+private theorem topFanIn_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
     (pb : PowerBasis K L) {N : ℕ} (α : Fin N → K) (C : DepthThreeCircuit L σ) :
     (descendDepthThreeCircuit pb α C).topFanIn = C.topFanIn * N := by
   simp [descendDepthThreeCircuit, DepthThreeCircuit.topFanIn, List.length_flatMap, List.map_const']
 
-/-- Every term of `descendDepthThreeCircuit pb α C` has fan-in at most `max 1 B` whenever every
-term of `C` has fan-in at most `B`. -/
-theorem fanIn_le_of_mem_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
+private theorem fanIn_le_of_mem_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L]
     (pb : PowerBasis K L) {N B : ℕ} (α : Fin N → K) {C : DepthThreeCircuit L σ}
     (hB : ∀ T ∈ C.terms, T.fanIn ≤ B) {T' : DepthThreeTerm K σ}
     (hT' : T' ∈ (descendDepthThreeCircuit pb α C).terms) : T'.fanIn ≤ max 1 B := by
   obtain ⟨T, hTC, hmem⟩ := List.mem_flatMap.mp hT'
   obtain ⟨r, rfl⟩ := List.mem_ofFn.mp hmem
-  rw [fanIn_scaleDepthThreeTerm, fanIn_evalPowerBasisTerm]
+  rw [DepthThreeTerm.fanIn_smul, fanIn_evalPowerBasisTerm]
   exact max_le_max_left 1 (hB T hTC)
 
 /-- Polynomial in `(MvPolynomial σ K)[Y]` lifting a single `DepthThreeTerm L σ` along `pb`. -/
@@ -404,10 +288,10 @@ private theorem eval₂_liftTermPoly [Field K] [Field L] [Algebra K L] [Fintype 
     aeval_powerBasisPoly, DepthThreeTerm.polynomial, Cslib.Circuits.DepthThree.Term.polynomial,
     smul_eq_C_mul]
 
-/-- **Correctness of `descendDepthThreeCircuit`**: if `C : DepthThreeCircuit L σ` computes
-`MvPolynomial.map (algebraMap K L) f`, `α : Fin N → K` is injective, and every term `T ∈ C.terms`
-satisfies `(pb.dim - 1) * T.fanIn < N`, then `descendDepthThreeCircuit pb α C` computes `f`. -/
-theorem polynomial_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L] [Fintype σ]
+/-- Correctness of `descendDepthThreeCircuit`: if `C : DepthThreeCircuit L σ` computes
+`MvPolynomial.map (algebraMap K L) f` and every term satisfies `(pb.dim - 1) * T.fanIn < N`,
+then `descendDepthThreeCircuit pb α C` computes `f`. -/
+private theorem polynomial_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L] [Fintype σ]
     (pb : PowerBasis K L) {N : ℕ} {α : Fin N → K} (hα : Function.Injective α)
     {C : DepthThreeCircuit L σ} {f : MvPolynomial σ K}
     (hf : MvPolynomial.map (algebraMap K L) f = C.polynomial)
@@ -440,7 +324,7 @@ theorem polynomial_descendDepthThreeCircuit [Field K] [Field L] [Algebra K L] [F
     rw [eq_sum_descentWeight_eval pb hα P hPdeg f (hf.trans hPeval₂.symm)]
     simp only [descendDepthThreeCircuit, DepthThreeCircuit.polynomial, List.flatMap_def,
       List.map_flatten, List.sum_flatten, List.map_map, List.map_ofFn, List.sum_ofFn,
-      Function.comp_def, polynomial_scaleDepthThreeTerm, hPeval]
+      Function.comp_def, DepthThreeTerm.polynomial_smul, hPeval]
     have hswap : ∀ L : List (DepthThreeTerm L σ),
         (L.map fun T => ∑ r : Fin N, MvPolynomial.C (descentWeight pb α r) *
           (evalPowerBasisTerm pb (α r) T).polynomial).sum =
@@ -501,7 +385,7 @@ theorem exists_depthThreeCircuit_descent_of_injective [Field K] [Field L] [Algeb
     have hC'fan : ∀ T ∈ C'.terms, T.fanIn ≤ 0 := fun T hT => by
       rw [List.mem_replicate.mp hT |>.2]
     exact ⟨C', hC'poly, hC'top, hC'fan,
-      (totalSize_le_of_fanIn_le hC'fan).trans_eq (by rw [hC'top])⟩
+      (DepthThreeCircuit.totalSize_le_of_fanIn_le hC'fan).trans_eq (by rw [hC'top])⟩
   · let pb : PowerBasis K L := Field.powerBasisOfFiniteOfSeparable K L
     have hdim : pb.dim = Module.finrank K L := pb.finrank.symm
     let C' := descendDepthThreeCircuit pb α C
@@ -511,7 +395,7 @@ theorem exists_depthThreeCircuit_descent_of_injective [Field K] [Field L] [Algeb
       topFanIn_descendDepthThreeCircuit pb α C, hfan, ?_⟩
     · rw [hdim]
       exact Nat.lt_succ_of_le (Nat.mul_le_mul_left _ (hD T hT))
-    · exact (totalSize_le_of_fanIn_le hfan).trans_eq
+    · exact (DepthThreeCircuit.totalSize_le_of_fanIn_le hfan).trans_eq
         (by rw [topFanIn_descendDepthThreeCircuit])
 
 /-- **GKKS Lemma 4.9 (arbitrary infinite field / characteristic zero)**
@@ -538,150 +422,11 @@ theorem exists_depthThreeCircuit_descent [Field K] [Infinite K] [Field L] [Algeb
 
 end Lemma49
 
-/-! ### 4. Variable renaming on `DepthThreeCircuit` -/
+/-! ### 4. Direct monomial-sum depth-three compilation -/
 
-section Rename
+section MonomialCompilation
 
 variable {K : Type u}
-
-/-- Rename variables of a `DepthThreeCircuit` along `ι : Fin n → Fin m` (preserving `topFanIn`,
-`totalSize`, and every term's `fanIn`). -/
-def renameDepthThreeCircuit [CommSemiring K] {n m : ℕ} (ι : Fin n → Fin m)
-    (D : DepthThreeCircuit K (Fin n)) : DepthThreeCircuit K (Fin m) :=
-  ⟨D.terms.map fun T =>
-    ⟨T.fanIn, ⟨fun j w => ∑ v : Fin n with ι v = w, T.term.coefficients j v, T.term.constants⟩⟩⟩
-
-/-- `renameDepthThreeCircuit` preserves top fan-in. -/
-@[simp, scoped grind =]
-theorem topFanIn_renameDepthThreeCircuit [CommSemiring K] {n m : ℕ} (ι : Fin n → Fin m)
-    (D : DepthThreeCircuit K (Fin n)) :
-    (renameDepthThreeCircuit ι D).topFanIn = D.topFanIn := by
-  simp [renameDepthThreeCircuit, DepthThreeCircuit.topFanIn]
-
-/-- `renameDepthThreeCircuit` preserves the list of product fan-ins of its terms. -/
-@[simp, scoped grind =]
-theorem map_fanIn_renameDepthThreeCircuit [CommSemiring K] {n m : ℕ} (ι : Fin n → Fin m)
-    (D : DepthThreeCircuit K (Fin n)) :
-    (renameDepthThreeCircuit ι D).terms.map DepthThreeTerm.fanIn =
-      D.terms.map DepthThreeTerm.fanIn := by
-  simp [renameDepthThreeCircuit, List.map_map, Function.comp_def]
-
-/-- Every term of `renameDepthThreeCircuit ι D` has product fan-in at most `B` whenever every
-term of `D` does. -/
-theorem fanIn_le_of_mem_renameDepthThreeCircuit [CommSemiring K] {n m B : ℕ}
-    (ι : Fin n → Fin m) {D : DepthThreeCircuit K (Fin n)}
-    (hB : ∀ T ∈ D.terms, T.fanIn ≤ B) {T' : DepthThreeTerm K (Fin m)}
-    (hT' : T' ∈ (renameDepthThreeCircuit ι D).terms) : T'.fanIn ≤ B := by
-  obtain ⟨T, hTD, rfl⟩ := List.mem_map.mp hT'
-  exact hB T hTD
-
-/-- `renameDepthThreeCircuit` preserves total size. -/
-@[simp, scoped grind =]
-theorem totalSize_renameDepthThreeCircuit [CommSemiring K] {n m : ℕ} (ι : Fin n → Fin m)
-    (D : DepthThreeCircuit K (Fin n)) :
-    (renameDepthThreeCircuit ι D).totalSize = D.totalSize := by
-  rw [DepthThreeCircuit.totalSize, DepthThreeCircuit.totalSize, map_fanIn_renameDepthThreeCircuit]
-  exact congrArg (· + _) (topFanIn_renameDepthThreeCircuit ι D)
-
-/-- `renameDepthThreeCircuit ι D` computes `MvPolynomial.rename ι D.polynomial`. -/
-@[simp, scoped grind =]
-theorem polynomial_renameDepthThreeCircuit [CommRing K] {n m : ℕ} (ι : Fin n → Fin m)
-    (D : DepthThreeCircuit K (Fin n)) :
-    (renameDepthThreeCircuit ι D).polynomial = MvPolynomial.rename ι D.polynomial := by
-  classical
-  simp only [renameDepthThreeCircuit, DepthThreeCircuit.polynomial, map_list_sum, List.map_map]
-  congr 1
-  refine List.map_congr_left fun T _ => ?_
-  simp only [Function.comp_def, DepthThreeTerm.polynomial,
-    Cslib.Circuits.DepthThree.Term.polynomial, map_prod, map_add, map_sum, map_mul,
-    MvPolynomial.rename_C, MvPolynomial.rename_X, smul_eq_C_mul]
-  refine Finset.prod_congr rfl fun j _ => congrArg (· + MvPolynomial.C _) ?_
-  calc ∑ w : Fin m, (∑ v : Fin n with ι v = w, MvPolynomial.C (T.term.coefficients j v)) * X w
-      = ∑ w : Fin m, ∑ v : Fin n with ι v = w,
-          MvPolynomial.C (T.term.coefficients j v) * X (ι v) :=
-        Finset.sum_congr rfl fun w _ => by
-          rw [Finset.sum_mul]
-          exact Finset.sum_congr rfl fun v hv => by rw [(Finset.mem_filter.mp hv).2]
-    _ = ∑ v : Fin n, MvPolynomial.C (T.term.coefficients j v) * X (ι v) :=
-        Finset.sum_fiberwise_of_maps_to (fun _ _ => Finset.mem_univ _) _
-
-/-- Exact compilation of a `DepthThreeCircuit K (Fin n)` into an unbounded-fan-in `SPCircuit K n`
-of `productDepth ≤ 1` and gate count `D.totalSize + 2`. -/
-def depthThreeToSPCircuit [One K] {n : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) : SPCircuit K n :=
-  let l0 : Circuit (sigmaPiSignature K) n (n + 1) :=
-    Circuit.pi fun k : Fin (n + 1) =>
-      if hk : k.val < n then Circuit.wiring (sigmaPiSignature K) fun _ => ⟨k.val, hk⟩
-      else Circuit.oneGate (SigmaPiOp.const (1 : K)) Fin.elim0
-  let M : ℕ := ∑ i : Fin D.topFanIn, D.terms[i].fanIn
-  let l1 : Circuit (sigmaPiSignature K) (n + 1) M :=
-    Circuit.pi fun idx : Fin M =>
-      let p := finSigmaFinEquiv.symm idx
-      Circuit.oneGate (SigmaPiOp.add (n + 1) (Fin.snoc (α := fun _ => K)
-        (D.terms[p.1].term.coefficients p.2) (D.terms[p.1].term.constants p.2))) id
-  let l2 : Circuit (sigmaPiSignature K) M D.topFanIn :=
-    Circuit.pi fun i : Fin D.topFanIn =>
-      Circuit.oneGate (SigmaPiOp.mul D.terms[i].fanIn) fun j => finSigmaFinEquiv ⟨i, j⟩
-  let l3 : Circuit (sigmaPiSignature K) D.topFanIn 1 :=
-    Circuit.oneGate (SigmaPiOp.add D.topFanIn fun _ => (1 : K)) id
-  ((l3.comp l2).comp l1).comp l0
-
-/-- `depthThreeToSPCircuit D` computes the exact same polynomial as `D`. -/
-@[simp, scoped grind =] theorem polynomial_depthThreeToSPCircuit [CommRing K] {n : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) :
-    (depthThreeToSPCircuit D).polynomial = D.polynomial := by
-  unfold depthThreeToSPCircuit SPCircuit.polynomial DepthThreeCircuit.polynomial
-  simp only [Circuit.eval_comp, Circuit.eval_pi, Circuit.eval_oneGate,
-    sigmaPiInterpretationWith_add, sigmaPiInterpretationWith_mul, id_eq, map_one, one_mul]
-  rw [← List.sum_ofFn]
-  refine congrArg List.sum (List.ext_getElem (by simp [DepthThreeCircuit.topFanIn]) fun a ha _ =>
-    ?_)
-  simp only [List.getElem_ofFn, List.getElem_map, DepthThreeTerm.polynomial,
-    Cslib.Circuits.DepthThree.Term.polynomial]
-  refine Finset.prod_congr rfl fun j _ => ?_
-  rw [Fin.sum_univ_castSucc]
-  simp only [Fin.val_castSucc, Fin.isLt, ↓reduceDIte, Fin.snoc_castSucc, Circuit.eval_wiring,
-    Fin.val_last, lt_self_iff_false, Fin.snoc_last, Circuit.eval_oneGate,
-    sigmaPiInterpretationWith_const, map_one, mul_one, Fin.eta, smul_eq_C_mul, Function.comp_apply]
-  have ha' : a < D.terms.length := by simpa [DepthThreeCircuit.topFanIn] using ha
-  have hpair : ∀ p : Σ i : Fin D.topFanIn, Fin D.terms[i].fanIn, p = ⟨⟨a, ha'⟩, j⟩ →
-      (∑ x : Fin n, MvPolynomial.C (D.terms[p.1].term.coefficients p.2 x) * X x) +
-        MvPolynomial.C (D.terms[p.1].term.constants p.2) =
-      (∑ x : Fin n, MvPolynomial.C ((D.terms[a]'ha').term.coefficients j x) * X x) +
-        MvPolynomial.C ((D.terms[a]'ha').term.constants j) := by
-    rintro _ rfl
-    rfl
-  exact hpair _ (Equiv.symm_apply_apply finSigmaFinEquiv _)
-
-/-- Gate count of `depthThreeToSPCircuit D` equals `D.totalSize + 2`. -/
-@[simp, scoped grind =] theorem size_depthThreeToSPCircuit [One K] {n : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) :
-    (depthThreeToSPCircuit D).size = D.totalSize + 2 := by
-  have hM : (∑ i : Fin D.topFanIn, D.terms[i].fanIn) = (D.terms.map DepthThreeTerm.fanIn).sum := by
-    rw [← List.sum_ofFn]
-    exact congrArg List.sum (List.ext_getElem (by simp [DepthThreeCircuit.topFanIn]) fun _ _ _ => by
-      simp)
-  unfold depthThreeToSPCircuit
-  simp only [Circuit.size_comp, Circuit.size_pi, Fin.sum_univ_castSucc, Fin.val_castSucc, Fin.isLt,
-    ↓reduceDIte, Circuit.size_wiring, Finset.sum_const_zero, Fin.val_last, lt_self_iff_false,
-    Circuit.size_oneGate, zero_add, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    smul_eq_mul, mul_one, DepthThreeCircuit.totalSize]
-  rw [hM, DepthThreeCircuit.topFanIn]
-  omega
-
-/-- `depthThreeToSPCircuit D` has product depth at most `1`. -/
-theorem productDepth_depthThreeToSPCircuit_le [One K] {n : ℕ}
-    (D : DepthThreeCircuit K (Fin n)) :
-    (depthThreeToSPCircuit D).productDepth ≤ 1 := by
-  unfold depthThreeToSPCircuit SPCircuit.productDepth
-  refine (Circuit.depthWith_comp_le _ _ _).trans <| Nat.add_le_add (b := 1) (d := 0)
-    ((Circuit.depthWith_comp_le _ _ _).trans <| Nat.add_le_add (b := 1) (d := 0)
-      ((Circuit.depthWith_comp_le _ _ _).trans <| Nat.add_le_add (b := 0) (d := 1) (by simp)
-        (Circuit.depthWith_pi_le _ _ fun _ => by simp))
-      (Circuit.depthWith_pi_le _ _ fun _ => by simp))
-    (Circuit.depthWith_pi_le _ _ fun k => by split_ifs <;> simp)
-
-scoped grind_pattern productDepth_depthThreeToSPCircuit_le => (depthThreeToSPCircuit D).productDepth
 
 /-- Direct monomial-sum `DepthThreeCircuit` for any polynomial of total degree `≤ d` in `n`
 variables (`topFanIn ≤ choose (n + d) d`, `totalSize ≤ choose (n + d) d * (max 1 d + 1)`). -/
@@ -692,20 +437,9 @@ theorem exists_depthThreeCircuit_of_monomials [CommRing K] {n d : ℕ}
       D.topFanIn ≤ Nat.choose (n + d) d ∧
       D.totalSize ≤ Nat.choose (n + d) d * (max 1 d + 1) := by
   classical
-  let expList (e : Fin n →₀ ℕ) : List (Fin n) :=
-    e.support.toList.flatMap fun i => List.replicate (e i) i
-  have hlen (e : Fin n →₀ ℕ) : (expList e).length = e.degree := by
-    simp [expList, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList, Finsupp.degree_apply]
-  have hprod (e : Fin n →₀ ℕ) :
-      ((expList e).map (X : Fin n → MvPolynomial (Fin n) K)).prod = MvPolynomial.monomial e 1 := by
-    simp only [expList, List.flatMap_def, List.map_flatten, List.prod_flatten, List.map_map,
-      Function.comp_def, List.map_replicate, List.prod_replicate]
-    rw [← Multiset.prod_coe, ← Multiset.map_coe, Finset.coe_toList, ← Finset.prod_eq_multiset_prod]
-    simpa only [map_one, one_mul, Finsupp.prod] using
-      (MvPolynomial.monomial_eq (R := K) (s := e) (a := (1 : K))).symm
   let mkMon (e : Fin n →₀ ℕ) : DepthThreeTerm K (Fin n) :=
-    scaleDepthThreeTerm (p.coeff e)
-      ⟨(expList e).length, ⟨fun j v => if v = (expList e)[j] then 1 else 0, fun _ => 0⟩⟩
+    DepthThreeTerm.smul (p.coeff e)
+      ⟨(expToList e).length, ⟨fun j v => if v = (expToList e)[j] then 1 else 0, fun _ => 0⟩⟩
   let D : DepthThreeCircuit K (Fin n) := ⟨p.support.toList.map mkMon⟩
   have hcard : D.topFanIn ≤ Nat.choose (n + d) d := by
     simp only [D, DepthThreeCircuit.topFanIn, List.length_map, Finset.length_toList]
@@ -715,23 +449,28 @@ theorem exists_depthThreeCircuit_of_monomials [CommRing K] {n d : ℕ}
       rw [card_monomialExponentsLe, Fintype.card_fin, Nat.choose_symm_add])
   have hfan : ∀ T ∈ D.terms, T.fanIn ≤ max 1 d := fun _ hT => by
     obtain ⟨e, he, rfl⟩ := List.mem_map.mp hT
-    simp only [mkMon, fanIn_scaleDepthThreeTerm]
-    rw [hlen, Finsupp.degree_apply]
+    simp only [mkMon, DepthThreeTerm.fanIn_smul]
+    rw [length_expToList, Finsupp.degree_apply]
     exact max_le_max_left 1 ((MvPolynomial.le_totalDegree (Finset.mem_toList.mp he)).trans hp)
-  refine ⟨D, ?_, hcard, (totalSize_le_of_fanIn_le hfan).trans (Nat.mul_le_mul_right _ hcard)⟩
+  refine ⟨D, ?_, hcard,
+    (DepthThreeCircuit.totalSize_le_of_fanIn_le hfan).trans (Nat.mul_le_mul_right _ hcard)⟩
   simp only [D, DepthThreeCircuit.polynomial, List.map_map, Function.comp_def, ← Multiset.sum_coe,
     ← Multiset.map_coe, Finset.coe_toList]
   conv_rhs => rw [p.as_sum]
   refine Finset.sum_congr rfl fun e _ => ?_
-  rw [polynomial_scaleDepthThreeTerm, DepthThreeTerm.polynomial,
+  rw [DepthThreeTerm.polynomial_smul, DepthThreeTerm.polynomial,
     Cslib.Circuits.DepthThree.Term.polynomial, ← List.prod_ofFn,
-    show (List.ofFn fun j : Fin (expList e).length =>
-      (∑ v : Fin n, (if v = (expList e)[j] then (1 : K) else 0) • (X v : MvPolynomial (Fin n) K)) +
-        MvPolynomial.C (0 : K)) = (expList e).map X from
+    show (List.ofFn fun j : Fin (expToList e).length =>
+      (∑ v : Fin n, (if v = (expToList e)[j] then (1 : K) else 0) •
+        (X v : MvPolynomial (Fin n) K)) + MvPolynomial.C (0 : K)) = (expToList e).map X from
       List.ext_getElem (by simp) fun _ _ _ => by simp,
-    hprod, ← MvPolynomial.smul_eq_C_mul, MvPolynomial.smul_monomial, smul_eq_mul, mul_one]
+    prod_map_expToList,
+    show (e.prod fun i k => (X i : MvPolynomial (Fin n) K) ^ k) = MvPolynomial.monomial e 1 from by
+      simpa only [map_one, one_mul] using
+        (MvPolynomial.monomial_eq (R := K) (s := e) (a := 1)).symm,
+    ← MvPolynomial.smul_eq_C_mul, MvPolynomial.smul_monomial, smul_eq_mul, mul_one]
 
-end Rename
+end MonomialCompilation
 
 /-! ### 5. Concrete boundary and `ℚ(√2) → ℚ` non-vacuity witnesses -/
 
