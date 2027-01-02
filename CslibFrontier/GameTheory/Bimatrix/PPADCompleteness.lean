@@ -30,8 +30,9 @@ Turing-machine polynomial-time search reductions (`Cslib.Complexity.SearchReduci
 
 and `Poly3GCircuit ≤ BimatrixNash`, combining with `BimatrixNash_mem_PPAD` and
 `Sperner2D_searchComplete` to establish the flagship `PPAD`-completeness theorems of
-[ChenDengTeng2009] (Theorems 1.1-1.3, 4.6, 5.1, and 5.2) together with bit-truncation
-approximation of exact Nash equilibria (Proposition 2.3).
+[ChenDengTeng2009] (Theorems 1.1, 1.2, 4.6, 5.1, and the `PPAD`-completeness clause of
+Theorem 5.2) together with bit-truncation approximation of exact Nash equilibria
+(Proposition 2.3).
 
 ## Main definitions
 
@@ -48,15 +49,22 @@ approximation of exact Nash equilibria (Proposition 2.3).
   `Poly3GCircuit` is `PPAD`-complete ([ChenDengTeng2009], Lemmas 5.6-5.7).
 * `Cslib.GameTheory.BimatrixCode.BimatrixNash_searchHard`,
   `Cslib.GameTheory.BimatrixCode.BimatrixNash_searchComplete`: exact rational two-player Nash
-  equilibrium (`BimatrixNash`) is `PPAD`-complete ([ChenDengTeng2009], Theorems 1.1 and 5.2).
+  equilibrium (`BimatrixNash`) is `PPAD`-complete ([ChenDengTeng2009], Theorem 1.1 and
+  Theorem 5.2, `PPAD`-completeness clause).
 * `Cslib.GameTheory.BimatrixCode.PolyBimatrixNash_searchHard`,
-  `Cslib.GameTheory.BimatrixCode.PolyBimatrixNash_searchComplete`: inverse-polynomial approximate
-  two-player Nash equilibrium (`PolyBimatrixNash num den`) is `PPAD`-complete for every `0 < num`
-  and `den : ℕ` (covering all positive rational exponents `num / den > 0`; [ChenDengTeng2009],
-  Theorems 1.2 and 5.1).
+  `Cslib.GameTheory.BimatrixCode.PolyBimatrixNash_searchComplete`: `PolyBimatrixNash num den` is
+  `PPAD`-complete for every `0 < num` and `den : ℕ` ([ChenDengTeng2009], Theorems 1.2 and 5.1).
+  For `den > 0`, `IsRationalPolyApproxNash num den` encodes `n ^ (-(num / den))`-approximate
+  rational Nash equilibria (via `(n : ℚ) ^ num * (max 0 r) ^ den ≤ 1`), covering all positive
+  rational exponents `num / den > 0`; for `den = 0`, it branches to `r ≤ 0`, i.e., exact
+  rational Nash equilibrium on positively normalized square games (not `n ^ (-(num / 0))`).
 * `Cslib.GameTheory.BimatrixCode.not_PolyBimatrixNash_mem_FPSearch_of_not_PPAD_subset_FPSearch`:
-  no polynomial-time solver (and hence no FPTAS) exists for `PolyBimatrixNash num den` (`0 < num`)
-  unless `PPAD ⊆ FPSearch` ([ChenDengTeng2009], Theorems 1.3 and 5.2).
+  fixed-exponent `FPSearch` exclusion corollary: if `¬ PPAD enc ⊆ FPSearch enc`, then
+  `PolyBimatrixNash num den ∉ FPSearch encBimatrix` for every `0 < num` and `den : ℕ` (with
+  `den > 0` encoding `n ^ (-(num / den))`-approximate Nash and `den = 0` encoding exact rational
+  Nash `r ≤ 0`, both subject to the cubic witness-length bound `witnessPoly`). A formal FPTAS
+  definition and witness-length rounding bridge into `witnessPoly` for `den > 0`
+  ([ChenDengTeng2009], Theorems 1.3 and 5.2) are left open.
 * `Cslib.GameTheory.BimatrixGame.bitApprox_isApproxNash`: the normalized `P`-bit truncation of any
   exact Nash equilibrium of a `[0, 1]`-normalized `M × N` game with `|M|, |N| ≤ 2 ^ P` is a
   `(3 * max |M| |N| / 2 ^ P)`-approximate Nash equilibrium ([ChenDengTeng2009], Proposition 2.3).
@@ -64,8 +72,9 @@ approximation of exact Nash equilibria (Proposition 2.3).
 ## References
 
 * [X. Chen, X. Deng, and S.-H. Teng, *Settling the Complexity of Computing Two-Player Nash
-  Equilibria*][ChenDengTeng2009], Section 1 (Theorems 1.1-1.3, p. 7), Section 2 (Proposition 2.3,
-  p. 14), Section 4.1 (Theorem 4.6, p. 18), and Section 5 (Theorems 5.1-5.2, p. 21).
+  Equilibria*][ChenDengTeng2009], Section 1 (Theorems 1.1 and 1.2, p. 7), Section 2
+  (Proposition 2.3, p. 14), Section 4.1 (Theorem 4.6, p. 18), and Section 5 (Theorem 5.1 and
+  the `PPAD`-completeness clause of Theorem 5.2, p. 21).
 * [C. Daskalakis, P. W. Goldberg, and C. H. Papadimitriou, *The Complexity of Computing a Nash
   Equilibrium*][DaskalakisGoldbergPapadimitriou2009] (historical background).
 * [C. Daskalakis, P. W. Goldberg, and C. H. Papadimitriou, *The Complexity of Computing a Nash
@@ -108,35 +117,48 @@ open Cslib.Complexity
 
 /-! ### `PPAD`-completeness of exact and inverse-polynomial approximate bimatrix Nash -/
 
-/-- **Two-player rational Nash equilibrium is `PPAD`-hard** ([ChenDengTeng2009], Theorem 5.2). -/
+/-- **Two-player rational Nash equilibrium is `PPAD`-hard** ([ChenDengTeng2009], Theorem 5.2,
+`PPAD`-completeness clause). -/
 theorem BimatrixNash_searchHard : SearchHard @PPAD encBimatrix BimatrixNash :=
   Poly3GCircuit_searchHard.trans Poly3GCircuit_searchReducible_BimatrixNash
 
-/-- **Two-player rational Nash equilibrium is `PPAD`-complete** ([ChenDengTeng2009], Theorems 1.1
-and 5.2). -/
+/-- **Two-player rational Nash equilibrium is `PPAD`-complete** ([ChenDengTeng2009], Theorem 1.1
+and Theorem 5.2, `PPAD`-completeness clause). -/
 theorem BimatrixNash_searchComplete : SearchComplete @PPAD encBimatrix BimatrixNash :=
   ⟨BimatrixNash_mem_PPAD, BimatrixNash_searchHard⟩
 
-/-- **Inverse-polynomial approximate bimatrix Nash is `PPAD`-hard** for every `0 < num` and
-`den : ℕ` (covering every positive rational exponent `num / den > 0`; [ChenDengTeng2009],
-Theorems 1.2 and 5.1). -/
+/-- **`PolyBimatrixNash num den` is `PPAD`-hard** for every `0 < num` and `den : ℕ`
+([ChenDengTeng2009], Theorems 1.2 and 5.1). For `den > 0`, `IsRationalPolyApproxNash num den`
+encodes `n ^ (-(num / den))`-approximate rational Nash equilibria (via
+`(n : ℚ) ^ num * (max 0 r) ^ den ≤ 1`), covering every positive rational exponent `num / den > 0`;
+for `den = 0`, it branches to `r ≤ 0`, i.e., exact rational Nash equilibrium on positively
+normalized square games (not `n ^ (-(num / 0))`). -/
 theorem PolyBimatrixNash_searchHard {num den : ℕ} (hnum : 0 < num) :
     SearchHard @PPAD encBimatrix (PolyBimatrixNash num den) :=
   Poly3GCircuit_searchHard.trans
     (Poly3GCircuit_searchReducible_Poly13Bimatrix.trans
       (PolyBimatrixNash_searchReducible_of_pos Nat.one_pos hnum))
 
-/-- **Inverse-polynomial approximate bimatrix Nash is `PPAD`-complete** for every `0 < num` and
-`den : ℕ` (covering every positive rational exponent `num / den > 0`; [ChenDengTeng2009],
-Theorems 1.2 and 5.1). -/
+/-- **`PolyBimatrixNash num den` is `PPAD`-complete** for every `0 < num` and `den : ℕ`
+([ChenDengTeng2009], Theorems 1.2 and 5.1). For `den > 0`, `IsRationalPolyApproxNash num den`
+encodes `n ^ (-(num / den))`-approximate rational Nash equilibria (via
+`(n : ℚ) ^ num * (max 0 r) ^ den ≤ 1`), covering every positive rational exponent `num / den > 0`;
+for `den = 0`, it branches to `r ≤ 0`, i.e., exact rational Nash equilibrium on positively
+normalized square games (not `n ^ (-(num / 0))`). -/
 theorem PolyBimatrixNash_searchComplete {num den : ℕ} (hnum : 0 < num) :
     SearchComplete @PPAD encBimatrix (PolyBimatrixNash num den) :=
   ⟨PolyBimatrixNash_mem_PPAD num den, PolyBimatrixNash_searchHard hnum⟩
 
-/-- **No-FPTAS corollary** ([ChenDengTeng2009], Theorems 1.3 and 5.2): if `PPAD enc ⊈ FPSearch enc`
-for some instance encoding `enc`, then `PolyBimatrixNash num den ∉ FPSearch encBimatrix` for every
-`0 < num` and `den : ℕ` (so two-player Nash admits no FPTAS, since evaluating an FPTAS at
-`ε = n ^ (-(num / den))` would solve `PolyBimatrixNash num den` in polynomial time). -/
+/-- **Fixed-exponent `FPSearch` exclusion corollary:** if `¬ PPAD enc ⊆ FPSearch enc` for some
+instance encoding `enc`, then `PolyBimatrixNash num den ∉ FPSearch encBimatrix` for every
+`0 < num` and `den : ℕ`. For `den > 0`, `IsRationalPolyApproxNash num den` encodes
+`n ^ (-(num / den))`-approximate rational Nash equilibria (via
+`(n : ℚ) ^ num * (max 0 r) ^ den ≤ 1`), whereas for `den = 0` it branches to `r ≤ 0`, i.e., exact
+rational Nash equilibrium on positively normalized square games (not `n ^ (-(num / 0))`).
+Because `PolyBimatrixNash num den` enforces the cubic witness-length bound `witnessPoly` (and
+demands exact rational Nash at `den = 0`), bridging a general FPTAS into `PolyBimatrixNash num den`
+would require defining an FPTAS predicate and rounding witnesses into `witnessPoly` for `den > 0`;
+deriving a formal no-FPTAS theorem ([ChenDengTeng2009], Theorems 1.3 and 5.2) is left open. -/
 theorem not_PolyBimatrixNash_mem_FPSearch_of_not_PPAD_subset_FPSearch
     {α : Type} {enc : α ↪ List Bool} (hnot : ¬ PPAD enc ⊆ FPSearch enc)
     {num den : ℕ} (hnum : 0 < num) :

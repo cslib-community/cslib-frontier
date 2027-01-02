@@ -27,9 +27,14 @@ import Mathlib.Tactic.Ring
 # Bimatrix game padding and exponent amplification (CDT Lemma 5.8)
 
 This module formalizes Lemma 5.8 and Appendix C of Chen, Deng, and Teng [ChenDengTeng2009]
-(pp. 21 and 51): for any `0 < den₁` and `0 < num₂`, the inverse-polynomial approximate bimatrix
-Nash problem `PolyBimatrixNash num₁ den₁` reduces in native multi-tape Turing-machine polynomial
-time to `PolyBimatrixNash num₂ den₂` (`PolyBimatrixNash_searchReducible_of_pos`).
+(pp. 21 and 51): for any `0 < den₁`, `0 < num₂`, and `num₁ den₂ : ℕ`, the inverse-polynomial
+approximate bimatrix Nash problem `PolyBimatrixNash num₁ den₁` (encoding
+`n ^ (-(num₁ / den₁))`-approximate rational Nash via `(n : ℚ) ^ num₁ * (max 0 r) ^ den₁ ≤ 1`)
+reduces in native multi-tape Turing-machine polynomial time to `PolyBimatrixNash num₂ den₂`
+(`PolyBimatrixNash_searchReducible_of_pos`). For `den₂ > 0`, `IsRationalPolyApproxNash num₂ den₂`
+encodes `n ^ (-(num₂ / den₂))`-approximate rational Nash equilibria, whereas for `den₂ = 0` it
+branches to `r ≤ 0`, i.e., exact rational Nash equilibrium on positively normalized square games
+(not `n ^ (-(num₂ / 0))`).
 
 ## Construction (corrected CDT Appendix C)
 
@@ -76,13 +81,16 @@ Given an `n × n` positively normalized game `G = (A, B)`:
   `Cslib.GameTheory.BimatrixCode.isApproxNash_roundSimplex`: simplex preservation, `O(log D)` entry
   bit-length, and `n / D` inner-product / `3 * n / D` regret perturbation bounds.
 * `Cslib.GameTheory.BimatrixCode.isRationalPolyApproxNash_of_isApproxNash`: real-to-rational
-  inverse-polynomial approximate Nash conversion.
+  inverse-polynomial approximate Nash conversion (for `den₁ > 0`).
 * `Cslib.GameTheory.BimatrixCode.padBimatrix_polytime`,
   `Cslib.GameTheory.BimatrixCode.extractPadded_polytime`,
   `Cslib.GameTheory.BimatrixCode.extractPadded_isRationalPolyApproxNash`: polynomial-time
-  computability and rational approximate-Nash soundness.
+  computability and rational approximate-Nash soundness (handling both `den₂ > 0` approximate and
+  `den₂ = 0` exact rational Nash inputs).
 * `Cslib.GameTheory.BimatrixCode.PolyBimatrixNash_searchReducible_of_pos`: CDT Lemma 5.8
-  (`PolyBimatrixNash num₁ den₁ ≤ PolyBimatrixNash num₂ den₂` for every `0 < den₁`, `0 < num₂`).
+  (`PolyBimatrixNash num₁ den₁ ≤ PolyBimatrixNash num₂ den₂` for every `0 < den₁`, `0 < num₂`,
+  and `num₁ den₂ : ℕ`, where `den₂ > 0` encodes `n ^ (-(num₂ / den₂))`-approximate Nash and
+  `den₂ = 0` branches to exact rational Nash `r ≤ 0`).
 
 ## References
 
@@ -1004,8 +1012,9 @@ private lemma isApproxBestResponse₁_perturb {M N : Type*} [Fintype M] [Fintype
   linarith [hbr i]
 
 /-- A rational mixed strategy pair `(x, y)` that is a `(1 / c.rows ^ C)`-approximate Nash
-equilibrium of `c.toGame` satisfies `IsRationalPolyApproxNash num₁ den₁` whenever `0 < den₁` and
-`num₁ ≤ C * den₁`. -/
+equilibrium of `c.toGame` satisfies `IsRationalPolyApproxNash num₁ den₁` (which for `0 < den₁`
+encodes `n ^ (-(num₁ / den₁))`-approximate rational Nash via
+`(n : ℚ) ^ num₁ * (max 0 r) ^ den₁ ≤ 1`) whenever `0 < den₁` and `num₁ ≤ C * den₁`. -/
 theorem isRationalPolyApproxNash_of_isApproxNash {num₁ den₁ C : ℕ}
     (hden₁ : 0 < den₁) (hC : num₁ ≤ C * den₁) {c : BimatrixCode}
     {x y : List ℚ} (hxlen : x.length = c.rows) (hylen : y.length = c.cols)
@@ -1153,9 +1162,15 @@ theorem isApproxNash_roundSimplex {D : ℕ} (hD : 0 < D) {c : BimatrixCode}
   obtain ⟨hy, hbr⟩ := isApproxBestResponse₁_iff_pure.1 hp2_sw
   exact ⟨hy, fun j => by simpa only [swap_A, mulVec_transpose, payoff₁_swap] using hbr j⟩
 
-/-- **Soundness of `extractPadded`:** any `PolyBimatrixNash num₂ den₂` witness for the padded game
+/-- **Soundness of `extractPadded`:** for `0 < den₁`, `0 < num₂`, and arbitrary `num₁ den₂ : ℕ`,
+any `PolyBimatrixNash num₂ den₂` witness for the padded game
 `padBimatrix ((num₁ / den₁ + 4) * den₂ / num₂ + 1) c` extracts via `extractPadded (num₁ / den₁ + 1)`
-to a rational `IsRationalPolyApproxNash num₁ den₁` equilibrium with `O(log D)` entry bit-length. -/
+to a rational `IsRationalPolyApproxNash num₁ den₁` (`n ^ (-(num₁ / den₁))`-approximate Nash, since
+`0 < den₁`) equilibrium with `O(log D)` entry bit-length. For `den₂ > 0`, the input predicate
+`IsRationalPolyApproxNash num₂ den₂` encodes `n ^ (-(num₂ / den₂))`-approximate rational Nash
+equilibria (via `(n : ℚ) ^ num₂ * (max 0 r) ^ den₂ ≤ 1`), whereas for `den₂ = 0` it branches to
+`r ≤ 0`, i.e., exact rational Nash equilibrium on positively normalized square games (not
+`n ^ (-(num₂ / 0))`). -/
 theorem extractPadded_isRationalPolyApproxNash {num₁ den₁ num₂ den₂ : ℕ}
     (hden₁ : 0 < den₁) (hnum₂ : 0 < num₂) {c : BimatrixCode}
     (hc : c.IsPosNormalized) {w : List Bool}
@@ -1297,9 +1312,14 @@ private lemma patchTable_sound {R : BimatrixCode → List Bool → Prop}
           · exact Ne.symm h
           · exact hrest x hx')
 
-/-- **CDT Lemma 5.8 (Padding Bimatrix Games):** for every `0 < den₁` and `0 < num₂`,
-`PolyBimatrixNash num₁ den₁` search-reduces in native multi-tape Turing-machine polynomial time to
-`PolyBimatrixNash num₂ den₂`. -/
+/-- **CDT Lemma 5.8 (Padding Bimatrix Games):** for every `0 < den₁`, `0 < num₂`, and
+`num₁ den₂ : ℕ`, `PolyBimatrixNash num₁ den₁` (encoding `n ^ (-(num₁ / den₁))`-approximate
+rational Nash via `(n : ℚ) ^ num₁ * (max 0 r) ^ den₁ ≤ 1`) search-reduces in native multi-tape
+Turing-machine polynomial time to `PolyBimatrixNash num₂ den₂`. For `den₂ > 0`,
+`IsRationalPolyApproxNash num₂ den₂` encodes `n ^ (-(num₂ / den₂))`-approximate rational Nash
+equilibria (via `(n : ℚ) ^ num₂ * (max 0 r) ^ den₂ ≤ 1`), whereas for `den₂ = 0` it branches to
+`r ≤ 0`, i.e., exact rational Nash equilibrium on positively normalized square games (not
+`n ^ (-(num₂ / 0))`). -/
 theorem PolyBimatrixNash_searchReducible_of_pos {num₁ den₁ num₂ den₂ : ℕ}
     (hden₁ : 0 < den₁) (hnum₂ : 0 < num₂) :
     SearchReducible encBimatrix encBimatrix
