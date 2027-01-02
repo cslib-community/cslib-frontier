@@ -27,12 +27,15 @@ import Mathlib.RingTheory.RootsOfUnity.AlgebraicallyClosed
 This module proves the IQS 2017 blow-up regularity lemma (`d ∣ blowUpRank A d d`, under
 `[Infinite K]` and `(d : K) ≠ 0`, and unconditionally over `[CharZero K]`), the concavity and
 `d + 1 → d` step-down theorems of Derksen and Makam (2017) (the latter under `[Infinite K]` and
-`(d : K) ≠ 0`), unconditional full-rank equivalence and the `d ≥ n - 1` blow-up rank /
-determinant nonvanishing witness bound for `IsFullNCRank` over `[CharZero K]` (blow-up witness
-form of Theorem 1.8), field-extension invariance of `ncRank` over `[CharZero K]`, and the
-explicit `(d² - 1) × (d² - 1)` blow-up lower-bound construction achieving minimum invertible
-blow-up size `⌊√(n + 1)⌋` (blow-up witness form of Theorem 1.10). Matrix semi-invariant rings,
-null cones, and invariant-ring polynomial degree claims are not formalized here.
+`(d : K) ≠ 0`), the non-algorithmic existential blow-up rank characterization (existential part of
+IQS 2017 Theorem 5.11; the deterministic algorithm, `d' ≤ (n + 1)! / (s + 1)!` bound,
+`(n - r)`-shrunk subspace output, and arithmetic/bit-complexity bounds are not formalized here),
+the `d ≥ n - 1` blow-up rank / determinant nonvanishing witness bound for `IsFullNCRank` over
+`[CharZero K]` (blow-up witness form of Theorem 1.8), field-extension invariance of `ncRank` over
+`[CharZero K]`, and the explicit `(d² - 1) × (d² - 1)` blow-up lower-bound construction achieving
+minimum invertible blow-up size `⌊√(n + 1)⌋` (blow-up witness form of Theorem 1.10). Matrix
+semi-invariant rings, null cones, and invariant-ring polynomial degree claims are not formalized
+here.
 
 ## Main definitions and results
 
@@ -49,9 +52,12 @@ null cones, and invariant-ring polynomial degree claims are not formalized here.
   `d + 1 → d` step-down ([DerksenMakam2017, Lemma 2.9, Proposition 2.10, pp. 6-7], the latter
   requiring `[Infinite K]` and `(d : K) ≠ 0`).
 * `exists_blowUpRank_eq_ncRank_mul`, `isFullNCRank_iff_exists_blowUpRank_eq`, `ncRank_map_eq`:
-  exact blow-up characterization and field-extension invariance of `ncRank` over `[CharZero K]`
-  ([IvanyosQiaoSubrahmanyam2017, Theorem 5.11]; [IvanyosQiaoSubrahmanyam2018, Lemma 5.3,
-  arXiv:1512.03531v6 p. 16]).
+  non-algorithmic existential blow-up rank characterization and field-extension invariance of
+  `ncRank` over `[CharZero K]` (existential characterization only from
+  [IvanyosQiaoSubrahmanyam2017, Theorem 5.11, arXiv:1508.00690v2 p. 20]; deterministic algorithm,
+  `d' ≤ (n + 1)! / (s + 1)!` bound, `(n - r)`-shrunk subspace output, and
+  arithmetic/bit-complexity bounds are not formalized here; [IvanyosQiaoSubrahmanyam2018,
+  Lemma 5.3, arXiv:1512.03531v6 p. 16]).
 * `isFullNCRank_iff_blowUpRank_eq`, `isFullNCRank_iff_exists_blowUp_det_ne_zero`,
   `exists_blowUp_det_ne_zero_of_isFullNCRank`: blow-up rank / determinant nonvanishing witness
   upper bound (`d ≥ n - 1`, `[CharZero K]`; blow-up witness form of [DerksenMakam2017,
@@ -634,8 +640,12 @@ theorem blowUpRank_step_down {K : Type u} [Field K] [Infinite K] {ι α : Type*}
   rw [hfull] at hcontra
   nlinarith
 
-/-- **Exact blow-up characterization of `ncRank`** in characteristic zero: there exists `d > 0`
-whose `d × d` blow-up attains rank `ncRank A * d`. -/
+/-- **Non-algorithmic existential blow-up rank characterization of `ncRank`** over characteristic
+zero (existential characterization only from [IvanyosQiaoSubrahmanyam2017, Theorem 5.11,
+arXiv:1508.00690v2 p. 20]): there exists `d > 0` whose `d × d` blow-up attains rank
+`ncRank A * d`. The deterministic algorithm, the explicit `d' ≤ (n + 1)! / (s + 1)!` bound, the
+`(n - r)`-shrunk subspace output when `r < n`, and the arithmetic/bit-complexity bounds of
+Theorem 5.11 are not formalized here. -/
 theorem exists_blowUpRank_eq_ncRank_mul {K : Type u} [Field K] [CharZero K] {ι α : Type*}
     [Fintype ι] [Fintype α] (A : ι → Matrix α α K) :
     ∃ d : ℕ, 0 < d ∧ blowUpRank A d d = ncRank A * d := by
@@ -686,9 +696,12 @@ theorem exists_blowUpRank_eq_ncRank_mul {K : Type u} [Field K] [CharZero K] {ι 
   obtain ⟨d, hd, hge⟩ := hstep (ncRank A) le_rfl
   exact ⟨d, hd, le_antisymm (blowUpRank_le_ncRank_mul A d) hge⟩
 
-/-- **Unconditional full-rank blow-up equivalence** ([IvanyosQiaoSubrahmanyam2017, Theorem 5.11,
-arXiv:1508.00690v2 p. 20]): over any characteristic-zero field, `A` has full noncommutative rank if
-and only if some `d × d` blow-up (`d > 0`) achieves full rank `|α| * d`. -/
+/-- **Non-algorithmic existential full-rank blow-up equivalence** (existential characterization
+only from [IvanyosQiaoSubrahmanyam2017, Theorem 5.11, arXiv:1508.00690v2 p. 20]): over any
+characteristic-zero field, `A` has full noncommutative rank if and only if some `d × d` blow-up
+(`d > 0`) achieves full rank `|α| * d`. The deterministic algorithm, explicit
+`d' ≤ (n + 1)! / (s + 1)!` bound, `(n - r)`-shrunk subspace output, and arithmetic/bit-complexity
+bounds of Theorem 5.11 are not formalized here. -/
 theorem isFullNCRank_iff_exists_blowUpRank_eq {K : Type u} [Field K] [CharZero K] {ι α : Type*}
     [Fintype ι] [Fintype α] (A : ι → Matrix α α K) :
     IsFullNCRank A ↔ ∃ d : ℕ, 0 < d ∧ blowUpRank A d d = Fintype.card α * d := by

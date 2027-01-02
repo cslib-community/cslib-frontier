@@ -53,7 +53,8 @@ register_result "iqs-ncrank-blowup-characterization-and-field-invariance" where
   topic := "algebraic complexity"
   sources := [
     { paper := IvanyosQiaoSubrahmanyam2017,
-      theorem := "Theorem 5.11",
+      theorem := "Theorem 5.11 (existential blow-up rank characterization over characteristic \
+        zero)",
       locator := "arXiv:1508.00690v2, §5.3 p. 20" },
     { paper := IvanyosQiaoSubrahmanyam2018,
       theorem := "Lemma 5.3",
@@ -68,15 +69,19 @@ register_result "iqs-ncrank-blowup-characterization-and-field-invariance" where
     ncRank_map_le
   ]
   review := .recorded
-  scope := "Over any characteristic-zero field K ([CharZero K]), proves that every finite tuple A \
-    of square matrices has some positive blow-up size d attaining blowUpRank A d d = ncRank A * d \
-    (exists_blowUpRank_eq_ncRank_mul), that IsFullNCRank A holds if and only if some d > 0 \
-    satisfies blowUpRank A d d = |α| * d (isFullNCRank_iff_exists_blowUpRank_eq), and that ncRank \
-    is invariant under every field extension φ : K →+* L (ncRank_map_eq; the inequality \
-    ncRank_map_le holds over arbitrary fields). Positive-characteristic and finite-field variants \
-    are not formalized here; ShrunkSubspace.lean and WongSequence.lean endpoints remain tracked \
-    separately under #26030. Paywalled Comput. Complexity 2017/2018 editions were not directly \
-    inspected; locators follow arXiv:1508.00690v2 and arXiv:1512.03531v6."
+  scope := "Over any characteristic-zero field K ([CharZero K]), proves the non-algorithmic \
+    existential blow-up rank characterization: every finite tuple A of square matrices has some \
+    positive blow-up size d attaining blowUpRank A d d = ncRank A * d \
+    (exists_blowUpRank_eq_ncRank_mul), IsFullNCRank A holds if and only if some d > 0 satisfies \
+    blowUpRank A d d = |α| * d (isFullNCRank_iff_exists_blowUpRank_eq), and ncRank is invariant \
+    under every field extension φ : K →+* L (ncRank_map_eq; the inequality ncRank_map_le holds \
+    over arbitrary fields). Explicitly not formalized here from IvanyosQiaoSubrahmanyam2017 \
+    Theorem 5.11: the deterministic algorithm, the explicit d' ≤ (n + 1)! / (s + 1)! blow-up \
+    size bound, the (n - r)-shrunk subspace output when r < n, and the arithmetic and \
+    bit-complexity bounds (nor positive-characteristic or finite-field variants). \
+    ShrunkSubspace.lean and WongSequence.lean endpoints remain tracked separately under #26030. \
+    Paywalled Comput. Complexity 2017/2018 editions were not directly inspected; locators follow \
+    arXiv:1508.00690v2 and arXiv:1512.03531v6."
 
 open Cslib.NoncommutativeRank in
 register_result "derksen-makam-blowup-concavity-and-upper-bound" where
@@ -157,22 +162,31 @@ register_result "ggow-small-norm-integer-blowup-witness" where
   topic := "algebraic complexity"
   sources := [
     { paper := GargGurvitsOliveiraWigderson2020,
-      theorem := "Lemma 2.15 and Corollary 2.16",
-      locator := "arXiv:1511.03730v4, §2.3 pp. 25–26" }
+      theorem := "Corollary 2.16 (integer/real specialization and blow-up determinant step)",
+      locator := "arXiv:1511.03730v4, §2.3 p. 25" }
   ]
   theorems := [
     exists_nonneg_int_blowUp_witness_of_det_ne_zero,
     exists_small_norm_blowUp_witness_of_not_isRankDecreasing
   ]
   review := .recorded
-  scope := "For any integer Kraus tuple A : Fin m → Matrix (Fin n) (Fin n) ℤ, proves that if \
-    some d × d real blow-up is invertible then Alon's Combinatorial Nullstellensatz \
-    (GridNullstellensatz.schauz_lason_grid_coeff) yields nonnegative integer matrices D of size \
-    d × d with det (∑ i, D i ⊗ₖ A i) ≠ 0 and ∑ i, ∑ k, ∑ l, (D i k l)^2 ≤ n^2 * d \
-    (exists_nonneg_int_blowUp_witness_of_det_ne_zero, Lemma 2.15), and combines this with \
-    Derksen-Makam's d = max 1 (n - 1) witness whenever ¬ IsRankDecreasing A 1 \
-    (exists_small_norm_blowUp_witness_of_not_isRankDecreasing, Corollary 2.16). FoCM 2020 \
-    journal pagination was not directly inspected; locators follow arXiv:1511.03730v4."
+  scope := "Formalizes the integer/real specialization of Corollary 2.16 (arXiv:1511.03730v4, \
+    §2.3 p. 25) and its internal blow-up determinant step. For any integer tuple \
+    A : Fin m → Matrix (Fin n) (Fin n) ℤ with an invertible d × d real blow-up, \
+    exists_nonneg_int_blowUp_witness_of_det_ne_zero applies Combinatorial Nullstellensatz \
+    (GridNullstellensatz.schauz_lason_grid_coeff, specializing the background Lemma 2.15 \
+    statement) to produce nonnegative integer matrices D of size d × d with \
+    det (∑ i, D i ⊗ₖ A i) ≠ 0 and ∑ i, ∑ k, ∑ l, (D i k l)^2 ≤ n^2 * d; this proves only the \
+    blow-up determinant specialization used inside the proof of Corollary 2.16, not the general \
+    multivariate complex polynomial Combinatorial Nullstellensatz of Lemma 2.15 over \
+    ℂ[x₁, ..., xₙ]. Combining this step with Derksen-Makam's explicit witness size \
+    d = max 1 (n - 1) yields exists_small_norm_blowUp_witness_of_not_isRankDecreasing whenever \
+    ¬ IsRankDecreasing A 1 over ℝ. Explicitly restricted relative to Corollary 2.16: the paper \
+    applies to arbitrary complex matrices A₁, ..., Aₘ ∈ Mₙ(ℂ), whereas this formalization is \
+    restricted to integer tuples A : Fin m → Matrix (Fin n) (Fin n) ℤ with real \
+    ¬ IsRankDecreasing (while strengthening the witness dimension to explicit d = max 1 (n - 1)). \
+    FoCM 2020 journal pagination was not directly inspected; locator follows arXiv:1511.03730v4 \
+    p. 25."
 
 open Cslib.Circuits.Arithmetic.Noncommutative.OperatorScaling in
 register_result "ggow-unconditional-capacity-lower-bounds" where

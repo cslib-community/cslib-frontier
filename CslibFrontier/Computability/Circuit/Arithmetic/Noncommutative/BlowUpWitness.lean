@@ -28,12 +28,16 @@ all three conditional blow-up steps to establish the unconditional GGOW theorems
 1. **Rank-decrease / shrunk-subspace equivalence:** over `ℝ`, `OperatorScaling.IsRankDecreasing A c`
    holds if and only if `Cslib.NoncommutativeRank.HasShrunkSubspace A c`, whence
    `n - maxRankDecrease A = ncRank A` and `ncRank` is invariant between `ℚ` and `ℝ`.
-2. **Small-norm nonnegative integer blow-up witness (GGOW Lemma 2.15 & Corollary 2.16):** via
-   `GridNullstellensatz.schauz_lason_grid_coeff` applied to the homogeneous determinant polynomial
-   `det (∑ i, X_i ⊗ₖ A_i)`, every rank non-decreasing integer tuple `A` admits nonnegative integer
-   matrices `D_i` of size `d = max 1 (n - 1)` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
-   `∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d` ([GargGurvitsOliveiraWigderson2020, Lemma 2.15 and
-   Corollary 2.16, arXiv:1511.03730v4 pp. 25-26]).
+2. **Small-norm nonnegative integer blow-up witness (GGOW Corollary 2.16, integer/real
+   specialization):** via `GridNullstellensatz.schauz_lason_grid_coeff` (specializing the
+   background Combinatorial Nullstellensatz of Lemma 2.15 to the homogeneous blow-up determinant
+   polynomial `det (∑ i, X_i ⊗ₖ A_i)`, rather than formalizing the general complex polynomial
+   Lemma 2.15 over `ℂ[x₁, ..., xₙ]`), every integer tuple `A` with real `¬ IsRankDecreasing A 1`
+   (restricted from arbitrary complex tuples `M_n(ℂ)` in Corollary 2.16 to integer tuples with real
+   `¬ IsRankDecreasing`, while strengthening the witness size to explicit `d = max 1 (n - 1)`)
+   admits nonnegative integer matrices `D_i` of size `d = max 1 (n - 1)` with
+   `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and `∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d`
+   ([GargGurvitsOliveiraWigderson2020, Corollary 2.16, arXiv:1511.03730v4 p. 25]).
 3. **Unconditional GGOW capacity bounds and exact-arithmetic Algorithm G stopping criterion
    (Theorems 2.18, 2.20, and the exact real-arithmetic stopping criterion of Theorem 2.14):**
    proves `((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A`,
@@ -49,10 +53,15 @@ all three conditional blow-up steps to establish the unconditional GGOW theorems
   `isFullNCRank_iff_not_isRankDecreasing`, `ncRank_rat_eq_real`,
   `sub_maxRankDecreaseVia_eq_ncRank`: exact bridges between `OperatorScaling` and
   `Cslib.NoncommutativeRank`.
-* `exists_nonneg_int_blowUp_witness_of_det_ne_zero`: GGOW Lemma 2.15
-  ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 pp. 25-26]).
-* `exists_small_norm_blowUp_witness_of_not_isRankDecreasing`: GGOW Corollary 2.16
-  ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 p. 26]).
+* `exists_nonneg_int_blowUp_witness_of_det_ne_zero`: blow-up determinant specialization used in
+  the proof of GGOW Corollary 2.16 via `GridNullstellensatz.schauz_lason_grid_coeff`
+  ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 p. 25]; specializes the background
+  Lemma 2.15 Combinatorial Nullstellensatz to integer tuples with an invertible real blow-up,
+  rather than formalizing the general complex polynomial Lemma 2.15).
+* `exists_small_norm_blowUp_witness_of_not_isRankDecreasing`: integer/real specialization of GGOW
+  Corollary 2.16 ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 p. 25]; restricted from
+  complex tuples `M_n(ℂ)` to integer tuples with real `¬ IsRankDecreasing`, with explicit witness
+  dimension `d = max 1 (n - 1)`).
 * `inv_pow_le_capacity_of_not_isRankDecreasing`: unconditional GGOW Theorem 2.18
   ([GargGurvitsOliveiraWigderson2020, pp. 26-27]).
 * `inv_pow_le_capacity_rightNorm_of_not_isRankDecreasing`: unconditional GGOW Theorem 2.20
@@ -111,23 +120,6 @@ private theorem mulVec_transpose_eq_zero_of_cpOp_mulVec_eq_zero {m n : ℕ}
   exact (hX.dotProduct_mulVec_zero_iff (x := (A i)ᵀ *ᵥ w)).mp
     (by simpa only [star_trivial] using hi)
 
-/-- For any real matrix `V`, `(V * Vᵀ).rank = V.rank`. -/
-private theorem rank_mul_transpose_self {n k : ℕ} (V : Matrix (Fin n) (Fin k) ℝ) :
-    (V * Vᵀ).rank = V.rank := by
-  have hker : LinearMap.ker (V * Vᵀ).mulVecLin = LinearMap.ker Vᵀ.mulVecLin := by
-    ext w
-    simp only [LinearMap.mem_ker, mulVecLin_apply]
-    refine ⟨fun h => funext fun j => mul_self_eq_zero.mp ?_,
-      fun h => by rw [← mulVec_mulVec, h, mulVec_zero]⟩
-    have hdot : (Vᵀ *ᵥ w) ⬝ᵥ (Vᵀ *ᵥ w) = 0 := by
-      rw [dotProduct_mulVec, vecMul_transpose, mulVec_mulVec, h, zero_dotProduct]
-    exact (sum_eq_zero_iff_of_nonneg fun l _ => mul_self_nonneg _).mp hdot j (mem_univ j)
-  have hrn1 := LinearMap.finrank_range_add_finrank_ker (V * Vᵀ).mulVecLin
-  have hrn2 := LinearMap.finrank_range_add_finrank_ker Vᵀ.mulVecLin
-  rw [hker, Matrix.finrank_range_mulVecLin] at hrn1
-  rw [Matrix.finrank_range_mulVecLin, Matrix.rank_transpose] at hrn2
-  omega
-
 /-- **Rank-decrease / shrunk-subspace equivalence over `ℝ`**:
 `OperatorScaling.IsRankDecreasing A c ↔ HasShrunkSubspace A c`. -/
 theorem isRankDecreasing_iff_hasShrunkSubspace {m n : ℕ}
@@ -171,7 +163,7 @@ theorem isRankDecreasing_iff_hasShrunkSubspace {m n : ℕ}
     let b := Module.finBasis ℝ U
     let V : Matrix (Fin n) (Fin (Module.finrank ℝ U)) ℝ := Matrix.of fun a j => (b j : Fin n → ℝ) a
     have hX_rk : (V * Vᵀ).rank = Module.finrank ℝ U := by
-      rw [rank_mul_transpose_self, ← Matrix.finrank_span_range_col,
+      rw [Matrix.rank_self_mul_transpose, ← Matrix.finrank_span_range_col,
         show V.col = (U.subtype ∘ b) from rfl,
         finrank_span_eq_card (b.linearIndependent.map' U.subtype (Submodule.ker_subtype U)),
         Fintype.card_fin]
@@ -255,7 +247,7 @@ theorem sub_maxRankDecreaseVia_eq_ncRank
 
 end RankDecreasingBridge
 
-/-! ### GGOW Lemma 2.15 & Corollary 2.16: Small-Norm Integer Blow-up Witness -/
+/-! ### GGOW Corollary 2.16 (integer/real specialization): Small-Norm Blow-up Witness -/
 
 section SmallNormWitness
 
@@ -316,11 +308,14 @@ private theorem blowUpDetPoly_isHomogeneous_and_degreeOf_le {m n d : ℕ}
           simp only [degreeOf_C, add_zero, degreeOf_X, e.injective.eq_iff, Prod.mk.injEq]
           grind).trans_eq <| (Fintype.sum_prod_type _).trans (by simp [apply_ite Finset.card])
 
-/-- **GGOW Lemma 2.15** ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 pp. 25-26]):
-if an integer tuple `A` has an invertible `d × d` blow-up over `ℝ`, then Alon's Combinatorial
-Nullstellensatz (`GridNullstellensatz.schauz_lason_grid_coeff`) produces nonnegative integer
-matrices `D_i` of size `d × d` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
-`∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d`. -/
+/-- **Blow-up determinant specialization for GGOW Corollary 2.16**
+([GargGurvitsOliveiraWigderson2020, §2.3 p. 25]): if an integer tuple `A` has an invertible
+`d × d` blow-up over `ℝ`, then Combinatorial Nullstellensatz
+(`GridNullstellensatz.schauz_lason_grid_coeff`, specializing the background Lemma 2.15 statement)
+produces nonnegative integer matrices `D_i` of size `d × d` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
+`∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d`. This formalizes only the blow-up determinant step used
+inside the proof of Corollary 2.16, not the general multivariate complex polynomial Combinatorial
+Nullstellensatz of Lemma 2.15 over `ℂ[x₁, ..., xₙ]`. -/
 theorem exists_nonneg_int_blowUp_witness_of_det_ne_zero {m n d : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (hdet : ∃ T : Fin m → Matrix (Fin d) (Fin d) ℝ,
@@ -365,10 +360,14 @@ theorem exists_nonneg_int_blowUp_witness_of_det_ne_zero {m n d : ℕ}
           nlinarith [hf_le v, (le_degreeOf_of_mem_support v hμ_supp).trans (hdeg_le v)]
       _ = n ^ 2 * d := by rw [← Finset.mul_sum, hdeg_eq hμ_supp, mul_comm d, ← mul_assoc, ← sq]
 
-/-- **GGOW Corollary 2.16** ([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 p. 26]):
-every rank non-decreasing integer Kraus tuple `A` of size `n ≥ 1` admits a small-norm nonnegative
-integer blow-up witness `D` of size `d = max 1 (n - 1)` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
-`∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d`. -/
+/-- **GGOW Corollary 2.16 (integer/real specialization)**
+([GargGurvitsOliveiraWigderson2020, arXiv:1511.03730v4 p. 25]): every integer tuple `A` whose
+real embedding satisfies `¬ IsRankDecreasing A 1` admits a small-norm nonnegative integer blow-up
+witness `D` of size `d = max 1 (n - 1)` with `det (∑ i, D_i ⊗ₖ A_i) ≠ 0` and
+`∑ i, ∑ k, ∑ l, (D_i k l) ^ 2 ≤ n ^ 2 * d`. Relative to Corollary 2.16 in the paper (which applies
+to arbitrary complex matrices `A₁, ..., Aₘ ∈ M_n(ℂ)`), this theorem is restricted to integer
+tuples with real `¬ IsRankDecreasing`, while strengthening the witness dimension to explicit
+`d = max 1 (n - 1)`. -/
 theorem exists_small_norm_blowUp_witness_of_not_isRankDecreasing {m n : ℕ}
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (hnd : ¬ IsRankDecreasing (fun i => (A i).map (Int.cast : ℤ → ℝ)) 1) :
