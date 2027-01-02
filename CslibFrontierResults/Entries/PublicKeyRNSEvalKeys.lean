@@ -17,8 +17,7 @@ section
 open Cslib.Crypto.RLWE.PublicKey
 
 register_result "public-key-rns-eval-keys" where
-  title := "Full-RNS evaluation-key PPT key generation, conditional IND-CPA, and CKKS \
-    decryption-error games"
+  title := "Full-RNS evaluation-key PPT key generation and CKKS decryption-error games"
   topic := "cryptography"
   original := true
   sources := []
@@ -36,8 +35,6 @@ register_result "public-key-rns-eval-keys" where
     eval_rnsBGVKeyGenWithEvalKeys,
     rnsBGVKeyGenWithEvalKeys_map_pk_sk,
     isPPTOn_rnsBGVKeyGenWithEvalKeys,
-    rnsBFV_indCPAOn_withRelin_of_circularSecure,
-    rnsBGV_indCPAOn_withEvalKeys_of_circularSecure,
     rnsCKKSPhaseWord_eq,
     computableInPolyTime_rnsCKKSPhaseWord,
     ckksDecodePhaseWord_rnsCKKSPhaseWord,
@@ -58,13 +55,11 @@ register_result "public-key-rns-eval-keys" where
     (unary d, binary qs). rnsBFVKeyGenWithRelin and rnsBGVKeyGenWithEvalKeys (covering BGV at \
     η = t and CKKS at η = 1 with rotation or conjugation keys) wrap bfvKeyGenWithRelin and \
     bgvKeyGenWithEvalKeys with RNS encodings, preserving (rpk, rsk) marginals (BFV under the \
-    guard F.d κ ≠ 0 → (F.η κ : ZMod (F.q κ)) = 1, while BGV/CKKS are unconditional). The \
-    conditional Encryption.INDCPAOn F.validMessages theorems introduce no new named hardness \
-    assumption: they reduce directly to bfv_indCPAOn_withRelin_of_circularSecure (under \
-    F.d κ ≠ 0 → (F.η κ : ZMod (F.q κ)) = 1) and bgv_indCPAOn_withEvalKeys_of_circularSecure \
-    (under F.d κ ≠ 0 → Nat.Coprime (F.η κ) (F.q κ)) via PPT adversary lifting, deriving \
-    ComputableInPolyTime F.q from hqs, hqs_eq, and hQ_eq while \
-    keeping CircularSecure strictly separate from rank-1 two-sample DecisionModuleLWEWith. \
+    guard F.d κ ≠ 0 → (F.η κ : ZMod (F.q κ)) = 1, while BGV/CKKS are unconditional). The two \
+    CircularSecure-conditional steps rnsBFV_indCPAOn_withRelin_of_circularSecure and \
+    rnsBGV_indCPAOn_withEvalKeys_of_circularSecure remain in the defining module and are omitted \
+    from this results inventory because BFV.CircularSecure and BGV.CircularSecure are marked novel \
+    in manual/programs-crypto-and-probability/assumptions.md. \
     rnsCKKSPhaseWord computes modular phase residues in uniform polynomial time in (1^κ, rsk, rct) \
     and bridges via noncomputable ckksDecodePhaseWord (using mathematical CKKS.decode over ℂ, not \
     claimed bit-level computable) to CKKS.rnsDecrypt. Evaluation-key decryption-error games \

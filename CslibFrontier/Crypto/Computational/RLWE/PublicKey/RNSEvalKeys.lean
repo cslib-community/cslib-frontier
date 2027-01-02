@@ -68,7 +68,12 @@ word-level RNS CKKS decryption-error games (background: [BajardEynardHasanZucca2
   tail bounds on `2 ≤ F.d κ →`.
 * Multi-level key chains, `IND-CPA^D` security, and bootstrapping are outside scope.
 
-Registered in `CslibFrontierResults.Entries.PublicKeyRNSEvalKeys` (`"public-key-rns-eval-keys"`).
+The 22 unconditional, PPT, and decryption-error game theorems are registered in
+`CslibFrontierResults.Entries.PublicKeyRNSEvalKeys` (`"public-key-rns-eval-keys"`). The two
+`CircularSecure`-conditional steps (`rnsBFV_indCPAOn_withRelin_of_circularSecure` and
+`rnsBGV_indCPAOn_withEvalKeys_of_circularSecure`) are omitted from the results inventory because
+`BFV.CircularSecure` and `BGV.CircularSecure` are marked `novel` in
+`manual/programs-crypto-and-probability/assumptions.md`.
 
 ## Main definitions
 
@@ -498,9 +503,9 @@ private theorem eval_encryptWithAuxKey_eq_of_eta_cast (F : Family) (η' : ℕ �
   · have hpkF : validPKWord (F.d κ) (F.q κ) pk = false := Bool.eq_false_iff.mpr hpk
     rw [F'.encrypt_of_invalid_pk κ pk msg hpkF, F.encrypt_of_invalid_pk κ pk msg hpkF]
 
-/-- **Conditional `IND-CPA` for full-RNS BFV with a public relinearization key**: reduces directly
-to `bfv_indCPAOn_withRelin_of_circularSecure` (keeping `BFV.CircularSecure` strictly separate from
-rank-1 two-sample `DecisionModuleLWEWith`) with no new hardness assumption and guard
+/-- Conditional step deriving full-RNS BFV `IND-CPA` with a public relinearization key: reduces
+directly to `bfv_indCPAOn_withRelin_of_circularSecure` (keeping `BFV.CircularSecure` strictly
+separate from rank-1 two-sample `DecisionModuleLWEWith`) with no new hardness assumption and guard
 `F.d κ ≠ 0 → (F.η κ : ZMod (F.q κ)) = 1`. -/
 theorem rnsBFV_indCPAOn_withRelin_of_circularSecure {F : Family} {k : ℕ → ℕ}
     (B : ∀ κ, RNSBasis (k κ)) (qs : ℕ → List ℕ) {b ℓ : ℕ → ℕ}
@@ -556,8 +561,8 @@ theorem rnsBFV_indCPAOn_withRelin_of_circularSecure {F : Family} {k : ℕ → �
   supp_cases hp
   exact ⟨_, congrArg Prod.snd (Decoder.decode_enc (Decoder.pair Decoder.bits Decoder.bits) (_, _))⟩
 
-/-- **Conditional `IND-CPA` for full-RNS BGV/CKKS with public relinearization and substitution
-keys**: reduces directly to `bgv_indCPAOn_withEvalKeys_of_circularSecure` (keeping
+/-- Conditional step deriving full-RNS BGV/CKKS `IND-CPA` with public relinearization and
+substitution keys: reduces directly to `bgv_indCPAOn_withEvalKeys_of_circularSecure` (keeping
 `BGV.CircularSecure` strictly separate from rank-1 two-sample `DecisionModuleLWEWith`) with no new
 hardness assumption and coprimality guarded on `F.d κ ≠ 0`. -/
 theorem rnsBGV_indCPAOn_withEvalKeys_of_circularSecure {F : Family} {kR : ℕ → ℕ}
