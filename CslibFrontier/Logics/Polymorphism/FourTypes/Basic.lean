@@ -61,10 +61,14 @@ Background algebraic definitions follow [Barto and Kozik][BartoKozik2012],
   subalgebras and congruence quotients.
 * `Cslib.Logic.Polymorphism.IdemAlg.IsCentralSubalg.preimage`: pullback of central subuniverses
   along algebra homomorphisms.
+* `Cslib.Logic.Polymorphism.IdemAlg.IsCentralFree.of_surjHom`: descent of `IsCentralFree` along
+  surjective algebra homomorphisms.
 * `Cslib.Logic.Polymorphism.IdemAlg.IsCentralFree.prod`,
   `Cslib.Logic.Polymorphism.IdemAlg.IsCentralFree.pi`,
   `Cslib.Logic.Polymorphism.IdemAlg.IsCentralFree.pow`: closure of `IsCentralFree` under finite
   products and powers.
+* `Cslib.Logic.Polymorphism.IdemAlg.isCong_linkedRel`: the linkedness relation of a left-total
+  binary subalgebra is a congruence.
 
 ## References
 
@@ -293,6 +297,24 @@ theorem IsCentralSubalg.preimage {sig : AlgSig} {α β : Type*}
     · exact mem_subgen (Or.inr ⟨hx, rfl⟩)
   exact subgen_subset hS hG hmem
 
+/-- Central-freeness descends along every surjective `IdemAlg` homomorphism. -/
+theorem IsCentralFree.of_surjHom {sig : AlgSig} {α β : Type*}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} (f : α → β)
+    (hf : ∀ {n : ℕ} (g : sig.toLanguage.Functions n) (x : Fin n → α),
+      f (A.op g x) = B.op g (f ∘ x))
+    (hsurj : Function.Surjective f) (hA : A.IsCentralFree) :
+    B.IsCentralFree := fun _ hv hnu hc =>
+  hA _ (hv.preimage hsurj)
+    (fun hu => hnu (hsurj.preimage_injective (hu.trans Set.preimage_univ.symm)))
+    (hc.preimage f hf)
+
+/-- The linkedness relation `linkedRel R` of a left-total binary subalgebra `R` is a congruence. -/
+theorem isCong_linkedRel {sig : AlgSig} {α β : Type*}
+    {A : IdemAlg sig α} {B : IdemAlg sig β} {R : SetRel α β}
+    (hR : (A.prod B).IsSubalg R) (hR1 : ∀ a : α, ∃ b : β, (a, b) ∈ R) :
+    A.IsCong (linkedRel R) :=
+  ⟨⟨linkedRel_refl R, linkedRel_symm, linkedRel_trans⟩, isSubalg_linkedRel hR hR1⟩
+
 /-- The direct product of two central-free idempotent algebras is central-free. -/
 theorem IsCentralFree.prod {sig : AlgSig} {α : Type u} {β : Type v}
     {A : IdemAlg sig α} {B : IdemAlg sig β} (hA : A.IsCentralFree) (hB : B.IsCentralFree) :
@@ -353,6 +375,12 @@ theorem eval_starPow_update_of_isWNUTerm {sig : AlgSig} {α : Type*} {A : IdemAl
       simp only [Function.update]
       exact dite_eq_right fun h => ha (congrArg Prod.fst
         (finProdFinEquiv.injective (Fin.ext (congrArg Fin.val h))))
+
+/-- Every special WNU term witnesses `HasTaylorTerm`. -/
+theorem IsSpecialWNUTerm.hasTaylorTerm {sig : AlgSig} {α : Type*}
+    {A : IdemAlg sig α} {k : ℕ} {t : sig.toLanguage.Term (Fin k)}
+    (h : A.IsSpecialWNUTerm t) : A.HasTaylorTerm :=
+  ⟨k, t, isTaylorTerm_of_isWNUTerm h.1⟩
 
 end
 

@@ -49,6 +49,7 @@ proof of Corollary 11.69.
 public section
 
 open MeasureTheory Finset Real
+open Cslib.ForMathlib.MvPolynomial (multilinearEval multilinearEval_def)
 open scoped NNReal
 
 namespace ProbabilityTheory

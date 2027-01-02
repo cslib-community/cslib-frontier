@@ -422,7 +422,7 @@ variable {F K}
 theorem kaehlerMapAlgHom_dlogField {L : Type*} [Field L] [Algebra F L] (φ : K →ₐ[F] L) (x : K) :
     kaehlerMapAlgHom φ (dlogField F K x) = dlogField F L (φ x) := by
   unfold dlogField
-  rw [map_smulₛₗ, kaehlerMapAlgHom_D, AlgHom.toRingHom_eq_coe, RingHom.coe_coe, map_inv₀]
+  rw [map_smulₛₗ, kaehlerMapAlgHom_D, AlgHom.toRingHom_eq_ofClass, RingHom.coe_ofClass, map_inv₀]
 
 /-- Functoriality of `dlogField` along a scalar tower `F → K → L`. -/
 @[simp, scoped grind =]
@@ -612,7 +612,7 @@ private theorem algebraicIndependent_matrix_zpow_of_gl {d : ℕ} {f : Fin d → 
   have hf' : AlgebraicIndependent F f' := AlgebraicIndependent.of_comp L.val hf
   have hmap : Subalgebra.map L.val (Algebra.adjoin F (Set.range g')) =
       Algebra.adjoin F (Set.range g) := by
-    rw [AlgHom.map_adjoin, ← Set.range_comp]
+    rw [Algebra.map_adjoin, ← Set.range_comp]
     rfl
   have halg : Algebra.IsAlgebraic (Algebra.adjoin F (Set.range g')) L := ⟨fun x => by
     obtain ⟨r, hr, s, hs, hdiv⟩ := IntermediateField.mem_adjoin_iff_div.mp x.property

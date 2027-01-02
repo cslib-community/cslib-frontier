@@ -48,6 +48,7 @@ of characteristic zero (`Matrix.isTotallyRegular_cauchyNat`) and over `ZMod q` f
 * `Matrix.IsTotallyRegular.submatrix`, `Matrix.IsTotallyRegular.transpose`,
   `Matrix.IsTotallyRegular.reindex`, `Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale`:
   closure properties.
+* `Cslib.ForMathlib.Matrix.IsTotallyRegular.div_injective`: the ratios of two rows are distinct.
 * `Matrix.IsTotallyRegular.eq_zero_of_mulVec_eq_zero`: square submatrices act injectively.
 * `Matrix.det_cauchy_ne_zero`: square Cauchy matrices are nonsingular.
 * `Matrix.isTotallyRegular_cauchy`: Cauchy matrices are totally regular.
@@ -162,6 +163,19 @@ theorem _root_.Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale [NoZero
     (mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => hb (g j)) hDet)
 
 end CommRing
+
+/-- The ratios of two rows of a totally regular matrix over a field are distinct. -/
+theorem _root_.Cslib.ForMathlib.Matrix.IsTotallyRegular.div_injective {F : Type*} [Field F]
+    {A : Matrix m n F} (hA : A.IsTotallyRegular) {a b : m} (hab : a ≠ b) :
+    Function.Injective fun j => A a j / A b j := by
+  intro i j h
+  by_contra hij
+  refine hA 2 ![a, b] ![i, j] ?_ ?_ ?_
+  · intro c d hcd; fin_cases c <;> fin_cases d <;> simp_all [Ne.symm hab]
+  · intro c d hcd; fin_cases c <;> fin_cases d <;> simp_all [Ne.symm hij]
+  · rw [det_fin_two]
+    simpa using sub_eq_zero.mpr
+      ((div_eq_div_iff (hA.apply_ne_zero b i) (hA.apply_ne_zero b j)).mp h)
 
 /-! ### Cauchy matrices -/
 

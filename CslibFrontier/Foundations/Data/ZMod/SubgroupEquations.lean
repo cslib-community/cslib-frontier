@@ -31,6 +31,9 @@ finitely many homogeneous linear equations `∑ i, c i * v i = 0`.
 * `Cslib.ForMathlib.ZMod.addSubgroup_zmod_prime_eq_inter_dot_zero`: every additive subgroup of
   `ι → ZMod q` (finite `ι`, prime `q`) equals `{v | ∀ c ∈ s, ∑ i, c i * v i = 0}` for some
   `s : Finset (ι → ZMod q)`.
+* `Cslib.ForMathlib.ZMod.exists_linear_extend_of_ker_trivial`: any additive homomorphism into
+  `ZMod p` (`p` prime) factoring through a projection `proj : G →+ (ι → ZMod p)` on a subgroup `K`
+  extends to a global `ZMod p`-linear functional `∑ j, μ j * proj z j`.
 -/
 
 public section
@@ -53,6 +56,49 @@ theorem addSubgroup_zmod_prime_eq_inter_dot_zero {ι : Type*} [Fintype ι] {q : 
     simp only [map_sum, map_smul, smul_eq_mul, mul_comm]
   exact hfv <| (hdot v).symm.trans <| hv _ <| Finset.mem_filter.mpr
     ⟨Finset.mem_univ _, fun w hw => (hdot w).trans (LinearMap.mem_ker.mp (hker hw))⟩
+
+/-- Extend an additive homomorphism `φ : G →+ ZMod p` (`p` prime) factoring through an additive
+projection `proj : G →+ (ι → ZMod p)` on a subgroup `K` to a global `ZMod p`-linear functional
+`∑ j, μ j * proj z j`. -/
+theorem exists_linear_extend_of_ker_trivial {G ι : Type*} [AddGroup G] [Fintype ι]
+    {p : ℕ} (hp : p.Prime) (K : AddSubgroup G) (proj : G →+ (ι → ZMod p))
+    (φ : G →+ ZMod p) (hker : ∀ z ∈ K, proj z = 0 → φ z = 0) :
+    ∃ μ : ι → ZMod p, ∀ z ∈ K, ∑ j : ι, μ j * proj z j = φ z := by
+  classical
+  have : Fact p.Prime := ⟨hp⟩
+  let H_in := K.map proj
+  let gIn : H_in →+ ZMod p :=
+    { toFun := fun v => φ v.property.choose
+      map_zero' := hker _ (0 : H_in).property.choose_spec.1 (0 : H_in).property.choose_spec.2
+      map_add' := fun v₁ v₂ => by
+        have h1 := v₁.property.choose_spec
+        have h2 := v₂.property.choose_spec
+        have h3 := (v₁ + v₂).property.choose_spec
+        refine sub_eq_zero.mp ?_
+        rw [← map_add, ← map_sub]
+        exact hker _ (sub_mem h3.1 (add_mem h1.1 h2.1))
+          (by rw [map_sub, map_add, h3.2, h1.2, h2.2, AddSubgroup.coe_add, sub_self]) }
+  let V : Submodule (ZMod p) (ι → ZMod p) := AddSubgroup.toZModSubmodule p H_in
+  let gL : V →ₗ[ZMod p] ZMod p :=
+    { toFun := fun v => gIn ⟨v.val, v.property⟩
+      map_add' := fun u v => gIn.map_add ⟨u.val, u.property⟩ ⟨v.val, v.property⟩
+      map_smul' := fun r v => by
+        have hr : (⟨r • v.val, V.smul_mem r v.property⟩ : H_in) = r.val • ⟨v.val, v.property⟩ :=
+          Subtype.ext (funext fun j => by
+            simp only [AddSubgroupClass.coe_nsmul, Pi.smul_apply, smul_eq_mul, nsmul_eq_mul,
+              ZMod.natCast_zmod_val])
+        change gIn ⟨r • v.val, V.smul_mem r v.property⟩ = r * gIn ⟨v.val, v.property⟩
+        rw [hr, map_nsmul, nsmul_eq_mul, ZMod.natCast_zmod_val] }
+  obtain ⟨L, hL⟩ := LinearMap.exists_extend gL
+  refine ⟨fun j => L (Pi.single j 1), fun z hz => ?_⟩
+  have hv : proj z ∈ H_in := ⟨z, hz, rfl⟩
+  have hLv : ∑ j : ι, L (Pi.single j 1) * proj z j = L (proj z) := by
+    conv_rhs => rw [pi_eq_sum_univ' (proj z)]
+    simp only [map_sum, map_smul, smul_eq_mul, mul_comm]
+  refine hLv.trans <| (LinearMap.congr_fun hL ⟨proj z, hv⟩).trans <| sub_eq_zero.mp ?_
+  change φ hv.choose - φ z = 0
+  rw [← map_sub]
+  exact hker _ (sub_mem hv.choose_spec.1 hz) (by rw [map_sub, hv.choose_spec.2, sub_self])
 
 end Cslib.ForMathlib.ZMod
 

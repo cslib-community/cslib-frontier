@@ -1719,13 +1719,13 @@ finite graphical game `M` (on an arbitrary graph) and any correlated equilibrium
 `M.toCostGame`, its closed-neighborhood marginals satisfy `M.IsLocalCorrelatedEquilibrium` (and
 `IsEdgeConsistent`), and every player's expected payoff equals its local marginal expectation. -/
 theorem GraphicalGame.isLocalCorrelatedEquilibrium_neighborhoodMarginal [DecidableEq ι]
-    (M : GraphicalGame ι S) {σ : Convexity.StdSimplex ℝ (∀ i, S i)}
+    (M : GraphicalGame ι S) [DecidableRel M.graph.Adj]
+    {σ : Convexity.StdSimplex ℝ (∀ i, S i)}
     (hce : M.toCostGame.IsCorrelatedEquilibrium σ) :
     M.IsLocalCorrelatedEquilibrium (neighborhoodMarginal M.graph σ) ∧
       IsEdgeConsistent M.graph (neighborhoodMarginal M.graph σ) ∧
       ∀ i : ι, σ.weights.sum (fun s w => w * M.payoff i s) =
-        open Classical in ∑ u, neighborhoodMarginal M.graph σ i u * M.localPayoff i u := by
-  classical
+        ∑ u, neighborhoodMarginal M.graph σ i u * M.localPayoff i u := by
   refine ⟨⟨(isCorrelatedEquilibrium_iff_satisfiesLocalCE M σ).mp hce,
       isLocalDistribution_neighborhoodMarginal M.graph σ,
       isIntersectionConsistent_neighborhoodMarginal M.graph σ⟩,
@@ -1740,7 +1740,7 @@ correlated equilibrium `σ` of `M.toCostGame` that is a nonnegative local Markov
 `M.graph`, realizes `q` as its exact closed-neighborhood marginals, and matches every player's
 expected payoff and social welfare. -/
 theorem GraphicalGame.exists_isCorrelatedEquilibrium_of_edgeConsistent [DecidableEq ι]
-    (M : GraphicalGame ι S) (hT : M.graph.IsTree)
+    (M : GraphicalGame ι S) [DecidableRel M.graph.Adj] (hT : M.graph.IsTree)
     {q : ∀ i : ι, (∀ j : ClosedNeighborhood M.graph i, S j.val) → ℝ}
     (hce : M.SatisfiesLocalCE q) (hloc : IsLocalDistribution M.graph q)
     (hedge : IsEdgeConsistent M.graph q) :
@@ -1750,10 +1750,9 @@ theorem GraphicalGame.exists_isCorrelatedEquilibrium_of_edgeConsistent [Decidabl
       (∀ (i : ι) (u : ∀ j : ClosedNeighborhood M.graph i, S j.val),
         neighborhoodMarginal M.graph σ i u = q i u) ∧
       (∀ i : ι, σ.weights.sum (fun s w => w * M.payoff i s) =
-        open Classical in ∑ u, q i u * M.localPayoff i u) ∧
+        ∑ u, q i u * M.localPayoff i u) ∧
       (∑ i : ι, σ.weights.sum (fun s w => w * M.payoff i s) =
-        open Classical in ∑ i : ι, ∑ u, q i u * M.localPayoff i u) := by
-  classical
+        ∑ i : ι, ∑ u, q i u * M.localPayoff i u) := by
   obtain ⟨σ, hmk, hmarg⟩ := treeLift_exists_isLocalMarkovNetwork hT hloc hedge
   have hq_eq : neighborhoodMarginal M.graph σ = q := funext fun i => funext fun u => hmarg i u
   have hσ_ce : M.toCostGame.IsCorrelatedEquilibrium σ :=
@@ -1763,9 +1762,7 @@ theorem GraphicalGame.exists_isCorrelatedEquilibrium_of_edgeConsistent [Decidabl
     intro i
     have h1 := sum_mul_local_eq_sum_neighborhoodMarginal M.graph σ i (M.localPayoff i)
     simpa only [GraphicalGame.payoff_eq_localPayoff, hmarg] using h1
-  refine ⟨σ, hσ_ce, hmk, hmarg, fun i => ?_, ?_⟩
-  · convert hpay i
-  · convert sum_congr rfl fun i _ => hpay i
+  exact ⟨σ, hσ_ce, hmk, hmarg, hpay, sum_congr rfl fun i _ => hpay i⟩
 
 /-- **Theorem 7.14** ([Kearns2007], §7.4.3, p. 175): for any finite tree graphical game `(G, M)`,
 every feasible solution `q` to Kearns's local correlated-equilibrium linear program
@@ -1773,7 +1770,7 @@ every feasible solution `q` to Kearns's local correlated-equilibrium linear prog
 equilibrium `σ` of `M.toCostGame` (represented as a nonnegative local Markov network on `M.graph`)
 with identical closed-neighborhood marginals, per-player expected payoffs, and social welfare. -/
 theorem GraphicalGame.exists_isCorrelatedEquilibrium_of_isLocalCorrelatedEquilibrium
-    [DecidableEq ι] (M : GraphicalGame ι S) (hT : M.graph.IsTree)
+    [DecidableEq ι] (M : GraphicalGame ι S) [DecidableRel M.graph.Adj] (hT : M.graph.IsTree)
     {q : ∀ i : ι, (∀ j : ClosedNeighborhood M.graph i, S j.val) → ℝ}
     (hq : M.IsLocalCorrelatedEquilibrium q) :
     ∃ σ : Convexity.StdSimplex ℝ (∀ i, S i),
@@ -1782,9 +1779,9 @@ theorem GraphicalGame.exists_isCorrelatedEquilibrium_of_isLocalCorrelatedEquilib
       (∀ (i : ι) (u : ∀ j : ClosedNeighborhood M.graph i, S j.val),
         neighborhoodMarginal M.graph σ i u = q i u) ∧
       (∀ i : ι, σ.weights.sum (fun s w => w * M.payoff i s) =
-        open Classical in ∑ u, q i u * M.localPayoff i u) ∧
+        ∑ u, q i u * M.localPayoff i u) ∧
       (∑ i : ι, σ.weights.sum (fun s w => w * M.payoff i s) =
-        open Classical in ∑ i : ι, ∑ u, q i u * M.localPayoff i u) :=
+        ∑ i : ι, ∑ u, q i u * M.localPayoff i u) :=
   M.exists_isCorrelatedEquilibrium_of_edgeConsistent hT hq.1 hq.2.1
     (isEdgeConsistent_of_isIntersectionConsistent_of_isTree hT hq.2.2)
 
@@ -1800,6 +1797,7 @@ theorem GraphicalGame.isLocalCorrelatedEquilibrium_iff_exists_isCorrelatedEquili
         M.toCostGame.IsCorrelatedEquilibrium σ ∧
         ∀ (i : ι) (u : ∀ j : ClosedNeighborhood M.graph i, S j.val),
           neighborhoodMarginal M.graph σ i u = q i u := by
+  classical
   constructor
   · intro hq
     obtain ⟨σ, hce, _, hmarg, _, _⟩ :=

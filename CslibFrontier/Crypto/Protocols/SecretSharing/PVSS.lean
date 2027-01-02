@@ -42,6 +42,8 @@ In Schoenmakers' protocol over a group of prime order `q`:
 
 * `Cslib.Crypto.Protocols.SecretSharing.PVSS.Setup`: PVSS setup parameters (`shamir`, `g`, `h`).
 * `Cslib.Crypto.Protocols.SecretSharing.PVSS.Dealing`: public dealer output (`commit`, `encShare`).
+* `Cslib.Crypto.Protocols.SecretSharing.PVSS.Dealing.ValidOn`: one polynomial explains the
+  commitments and the encrypted shares of a set of parties.
 * `Cslib.Crypto.Protocols.SecretSharing.PVSS.polyVec`,
   `Cslib.Crypto.Protocols.SecretSharing.PVSS.evalPoly`: computable sharing polynomial
   coefficient vector and evaluation, matching `Shamir.share`.
@@ -181,6 +183,14 @@ at party `i`'s Shamir point. -/
 def evalPoly (shamir : Shamir.Params (ZMod q) Party)
     (a : Fin (shamir.threshold + 1) → ZMod q) (i : Party) : ZMod q :=
   ∑ j : Fin (shamir.threshold + 1), a j * shamir.point i ^ j.val
+
+/-- The dealing is valid on the set `s`: one coefficient vector `a` explains every commitment
+`d.commit j = a j • setup.g` and the encrypted share `evalPoly setup.shamir a i • pk i` of every
+party `i ∈ s`. -/
+@[expose] def Dealing.ValidOn {setup : Setup q Party G} (pk : Party → G) (d : Dealing setup)
+    (s : Finset Party) : Prop :=
+  ∃ a : Fin (setup.shamir.threshold + 1) → ZMod q,
+    (∀ j, d.commit j = a j • setup.g) ∧ ∀ i ∈ s, d.encShare i = evalPoly setup.shamir a i • pk i
 
 /-- Dealer commitments `C j = a j • setup.g` for `j : Fin (t + 1)`. -/
 @[expose]

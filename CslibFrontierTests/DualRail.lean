@@ -8,11 +8,10 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Foundations.Control.Except
+meta import CslibFrontier.Languages.Digital.DualRail
 import CslibFrontier.Languages.Digital.DualRailLeakage
 import CslibFrontier.Languages.Digital.NetlistText
-import Mathlib.Data.Rat.Init
-import Mathlib.Algebra.Order.Field.Rat
-import Mathlib.Tactic.NormNum
+meta import CslibFrontier.Languages.Digital.NetlistText
 
 /-! # Tests for dual-rail precharge logic
 
@@ -31,6 +30,10 @@ import Mathlib.Tactic.NormNum
   data. It is not positive, so it is not WDDL with any pairs.
 * **Pin order** (`compoundPins`): a compound gate `AND(a, b)`, `OR(a', b')` is WDDL with the
   operands of the `OR` gate in either order, `(a', b')` or `(b', a')`.
+* **Linear-time WDDL checker**: executable `#guard` checks exercise `DualRailNetlist.isWDDL` across
+  valid and invalid edge cases (empty, duplicate/missing/out-of-range rails, bad flip-flop, LUT4
+  and compound pairs) as well as a 502-gate (`508`-signal) WDDL chain and near-valid negative
+  mutations.
 -/
 
 set_option linter.privateModule false
@@ -268,5 +271,78 @@ def compoundPins (swap : Bool) : DualRailNetlist where
 /-- **The checker does not depend on the order of interchangeable pins.** -/
 theorem compoundPins_isWDDL (swap : Bool) : (compoundPins swap).isWDDL = true := by
   cases swap <;> decide +kernel
+
+/-! ### Executable edge-case and scaling checks for `DualRailNetlist.isWDDL` -/
+
+/-- A valid WDDL chain with `4` inputs, `2` differential registers, and `2 * n` compound gates
+(followed by one LUT4 XOR pair), yielding `6 + 2 * (n + 1)` signals and `3 + (n + 1)` rail pairs.
+-/
+private def bigWddlChain (n : ℕ) : DualRailNetlist :=
+  let compoundGates : List (Op × List ℕ) :=
+    (List.range n).flatMap fun k =>
+      let aT := if k == 0 then 0 else 4 + 2 * k
+      let aF := aT + 1
+      let bT := 2
+      let bF := 3
+      if k % 2 == 0 then
+        [(.and, [aT, bT]), (.or, [bF, aF])]
+      else
+        [(.or, [aT, bF]), (.and, [aF, bT])]
+  let prevT := if n == 0 then 0 else 4 + 2 * n
+  let prevF := prevT + 1
+  let lutGates : List (Op × List ℕ) :=
+    [(.lut4 0xEAC0#16, [3, 2, prevF, prevT]), (.lut4 0xFCA8#16, [3, 2, prevF, prevT])]
+  let lastT := 6 + 2 * n
+  let lastF := lastT + 1
+  { netlist := { inputs := 4, next := [lastT, lastF], gates := compoundGates ++ lutGates }
+    pairs := (List.range (4 + n)).map fun k => ⟨2 * k, 2 * k + 1⟩ }
+
+-- Edge-case checks for `DualRailNetlist.isWDDL` (empty, duplicate/self/missing/out-of-range rails,
+-- bad flip-flops, compound gates, LUT4 pairs, non-positive and non-well-formed netlists).
+set_option linter.hashCommand false in
+#guard
+  let emptyDR : DualRailNetlist := ⟨⟨0, [], []⟩, []⟩
+  let missingPairs : DualRailNetlist := ⟨⟨2, [], []⟩, []⟩
+  let selfPair : DualRailNetlist := ⟨⟨2, [], []⟩, [⟨0, 0⟩]⟩
+  let dupRail : DualRailNetlist := ⟨⟨4, [], []⟩, [⟨0, 1⟩, ⟨1, 2⟩]⟩
+  let missingRail : DualRailNetlist := ⟨⟨4, [], []⟩, [⟨0, 1⟩]⟩
+  let outOfRange : DualRailNetlist := ⟨⟨2, [], []⟩, [⟨0, 2⟩]⟩
+  let extraPair : DualRailNetlist := ⟨⟨2, [], []⟩, [⟨0, 1⟩, ⟨2, 3⟩]⟩
+  let badFF : DualRailNetlist :=
+    ⟨⟨2, [0, 0], []⟩, [⟨0, 1⟩, ⟨2, 3⟩]⟩
+  let badCompound : DualRailNetlist :=
+    ⟨⟨4, [], [(.and, [0, 2]), (.and, [1, 3])]⟩, [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩]⟩
+  let goodLut : DualRailNetlist :=
+    ⟨⟨4, [6, 7], [(.lut4 0xEAC0#16, [3, 2, 1, 0]), (.lut4 0xFCA8#16, [3, 2, 1, 0])]⟩,
+      [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩, ⟨6, 7⟩]⟩
+  let badLut : DualRailNetlist :=
+    ⟨⟨4, [6, 7], [(.lut4 0xEAC0#16, [3, 2, 1, 0]), (.lut4 0xEAC0#16, [3, 2, 1, 0])]⟩,
+      [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩, ⟨6, 7⟩]⟩
+  let nonPos : DualRailNetlist := ⟨xorParsed.netlist, [⟨0, 1⟩]⟩
+  let nonWF : DualRailNetlist :=
+    ⟨⟨4, [], [(.and, [0, 5]), (.or, [1, 3])]⟩, [⟨0, 1⟩, ⟨2, 3⟩, ⟨4, 5⟩]⟩
+  emptyDR.isWDDL && !missingPairs.isWDDL && !selfPair.isWDDL && !dupRail.isWDDL &&
+    !missingRail.isWDDL && !outOfRange.isWDDL && !extraPair.isWDDL && !badFF.isWDDL &&
+    !badCompound.isWDDL && goodLut.isWDDL && !badLut.isWDDL && !nonPos.isWDDL && !nonWF.isWDDL &&
+    halfAdder.isWDDL && acc.isWDDL && (compoundPins false).isWDDL && (compoundPins true).isWDDL
+
+-- Scaling regression: 250 compound pairs + 1 LUT4 pair (`502` gates, `508` signals, `254` pairs)
+-- plus near-valid negative mutations at the tail gate, tail rail pair, and register feedback.
+set_option linter.hashCommand false in
+#guard
+  let big := bigWddlChain 250
+  let badTailGate : DualRailNetlist :=
+    { big with netlist := { big.netlist with
+        gates := big.netlist.gates.dropLast ++ [(.lut4 0xEAC0#16, [3, 2, 505, 504])] } }
+  let badTailPair : DualRailNetlist :=
+    { big with pairs := big.pairs.dropLast ++ [⟨506, 0⟩] }
+  let badRegNext : DualRailNetlist :=
+    { big with netlist := { big.netlist with next := [506, 506] } }
+  big.netlist.gates.length == 502 &&
+    big.netlist.signalCount == 508 &&
+    big.isWDDL &&
+    !badTailGate.isWDDL &&
+    !badTailPair.isWDDL &&
+    !badRegNext.isWDDL
 
 end CslibFrontierTests.DualRail

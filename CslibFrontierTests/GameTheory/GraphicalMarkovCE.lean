@@ -470,7 +470,7 @@ theorem path3ChickenGame_theorem714_lift :
         div_eq_mul_inv, sum_mul]
       exact sum_congr rfl fun u _ => by push_cast; ring
     rw [← hlocal]
-    convert hi
+    exact hi
   have hp0 : σ.weights.sum (fun s w => w * path3ChickenGame.payoff 0 s) = 5 := by
     rw [hpay_val 0, chickenLocalQ_payoff_nat.1]; norm_num
   have hp1 : σ.weights.sum (fun s w => w * path3ChickenGame.payoff 1 s) = 5 := by

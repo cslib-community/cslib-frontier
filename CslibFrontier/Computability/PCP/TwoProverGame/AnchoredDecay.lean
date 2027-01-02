@@ -43,8 +43,8 @@ fixed-dimension exponential parallel-repetition bound:
   good coordinates with the win-loss Markov filter.
 * `Cslib.PCP.AnchoredDependency.exists_quantumWinProbOn_insert_le`: chooses one unchecked
   coordinate achieving the explicit 1/8-root single-step bound.
-* `Cslib.PCP.AnchoredDependency.quantumWinProb_anchored_pow_le_of_le`: exponential decay for a
-  repeated strategy on fixed local Hilbert spaces `(ι, κ)`.
+* `Cslib.PCP.AnchoredDependency.quantumWinProb_anchored_pow_le_of_le`: bound on a repeated strategy
+  on fixed local Hilbert spaces `(ι, κ)`, giving decay for `α > 0` and `v < 1`.
 
 ## References
 

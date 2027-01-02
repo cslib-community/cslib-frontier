@@ -12,19 +12,14 @@ public import CslibFrontier.Computability.Complexity.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace
 public import CslibFrontier.Foundations.Order.BooleanSubalgebra
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 
 /-!
 # Characterizations and closure properties of `PSPACE`
 
-A problem is in `PSPACE` exactly when a Boolean function deciding it is computable within
-some time and space polynomial in the length of the encoded instance, in the quantitative calculus
+A problem is in `PSPACE` exactly when a Boolean function deciding it is computable with some time
+bound and with space polynomial in the length of the encoded instance, in the quantitative calculus
 of `Turing.MultiTapeTM.ComputableInOWithOutput` (`Cslib.Complexity.mem_PSPACE_iff_computableInO`).
 `PSPACE`
 is closed under

@@ -355,20 +355,14 @@ theorem valid_empty_imp_explosion [DecidableEq ι] [IsEmpty ι] (a b : α) :
     Valid ι (imp (conj (atom a) (neg (atom a))) (atom b)) := fun v => by
   cases ha : v a with
   | indet x => exact isEmptyElim x
-  | det ba =>
-    cases hb : v b with
-    | indet y => exact isEmptyElim y
-    | det bb => cases ba <;> cases bb <;> simp [imp, eval, TruthValue.eqv, ha, hb]
+  | det ba => cases ba <;> simp [imp, eval, ha]
 
 /-- When `ι` is empty, the logic validates explosion for general implication. -/
 theorem valid_empty_gimp_explosion [DecidableEq ι] [IsEmpty ι] (a b : α) :
     Valid ι (gimp (conj (atom a) (neg (atom a))) (atom b)) := fun v => by
   cases ha : v a with
   | indet x => exact isEmptyElim x
-  | det ba =>
-    cases hb : v b with
-    | indet y => exact isEmptyElim y
-    | det bb => cases ba <;> cases bb <;> simp [gimp, eval, ha, hb]
+  | det ba => cases ba <;> simp [gimp, eval, ha]
 
 /-- Whenever `ι` is nonempty, the object-language explosion formula `(a ∧ ¬ a) ⇒ b` for determinate
 implication fails single-designated validity `Valid ι` for distinct atoms `a ≠ b`. Because `imp`
@@ -749,21 +743,10 @@ defines classical negation `eqv p bot` and truth-determinacy `box`/`detOp`, neit
 def paraconsistentTruthValue (ι : Type v) [DecidableEq ι] : LogicalMatrix (TruthValue ι) :=
   { truthValue ι with designated := {v : TruthValue ι | v ≠ .det false} }
 
-private theorem eval_congr_ops {ℳ₁ ℳ₂ : LogicalMatrix M}
-    (htop : ℳ₁.top = ℳ₂.top) (hneg : ℳ₁.neg = ℳ₂.neg) (hconj : ℳ₁.conj = ℳ₂.conj)
-    (heqv : ℳ₁.eqv = ℳ₂.eqv) (hiff : ℳ₁.iff = ℳ₂.iff)
-    (v : α → M) (φ : Formula α) : ℳ₁.eval v φ = ℳ₂.eval v φ := by
-  induction φ with
-  | atom _ => rfl
-  | top => exact htop
-  | neg _ ih => simp only [eval, hneg, ih]
-  | conj _ _ ihp ihq => simp only [eval, hconj, ihp, ihq]
-  | eqv _ _ ihp ihq => simp only [eval, heqv, ihp, ihq]
-  | iff _ _ ihp ihq => simp only [eval, hiff, ihp, ihq]
-
-/-- Evaluation in `LogicalMatrix.truthValue ι` agrees with `Formula.eval`. -/
-theorem eval_truthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formula α) :
-    (truthValue ι).eval v φ = φ.eval v := by
+-- Evaluation uses the connective operations alone, independently of the designated values.
+private theorem eval_with_designated [DecidableEq ι] (D : Set (TruthValue ι))
+    (v : α → TruthValue ι) (φ : Formula α) :
+    ({ truthValue ι with designated := D } : LogicalMatrix _).eval v φ = φ.eval v := by
   induction φ with
   | atom _ | top => rfl
   | neg _ ih => exact congrArg TruthValue.neg ih
@@ -771,11 +754,15 @@ theorem eval_truthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formul
   | eqv _ _ ihp ihq => exact congrArg₂ TruthValue.eqv ihp ihq
   | iff _ _ ihp ihq => exact congrArg₂ TruthValue.iff ihp ihq
 
+/-- Evaluation in `LogicalMatrix.truthValue ι` agrees with `Formula.eval`. -/
+theorem eval_truthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formula α) :
+    (truthValue ι).eval v φ = φ.eval v :=
+  eval_with_designated (truthValue ι).designated v φ
+
 /-- Evaluation in `LogicalMatrix.paraconsistentTruthValue ι` agrees with `Formula.eval`. -/
 theorem eval_paraconsistentTruthValue [DecidableEq ι] (v : α → TruthValue ι) (φ : Formula α) :
     (paraconsistentTruthValue ι).eval v φ = φ.eval v :=
-  (eval_congr_ops (ℳ₁ := paraconsistentTruthValue ι) (ℳ₂ := truthValue ι)
-    rfl rfl rfl rfl rfl v φ).trans (eval_truthValue v φ)
+  eval_with_designated (paraconsistentTruthValue ι).designated v φ
 
 /-- Validity in `LogicalMatrix.truthValue ι` coincides with `Formula.Valid ι`. -/
 theorem valid_truthValue [DecidableEq ι] (φ : Formula α) :
@@ -788,27 +775,22 @@ level: contradictory premises `{p, ¬p}` vacuously entail every formula `q`. -/
 theorem truthValue_entails_explosion [DecidableEq ι] (p q : Formula α) :
     (truthValue ι).Entails {p, Formula.neg p} q := by
   intro v hv
-  have hp : p.eval v = .det true := by
-    have h := hv p (Set.mem_insert p _)
-    rwa [eval_truthValue] at h
-  have hnp : (Formula.neg p).eval v = .det true := by
-    have h := hv (Formula.neg p) (Set.mem_insert_of_mem p rfl)
-    rwa [eval_truthValue] at h
-  rw [Formula.eval, hp] at hnp
-  cases hnp
+  have hp := hv p (Set.mem_insert_self _ _)
+  have hn := hv (Formula.neg p) (Set.mem_insert_of_mem _ rfl)
+  change (truthValue ι).eval v p = .det true at hp
+  rw [eval, hp] at hn
+  cases hn
 
 /-- For every `ι`, the single-designated matrix `truthValue ι` is explosive from a conjoined
 contradiction `{p ∧ ¬p}`. -/
 theorem truthValue_entails_conj_explosion [DecidableEq ι] (p q : Formula α) :
     (truthValue ι).Entails {Formula.conj p (Formula.neg p)} q := by
   intro v hv
-  have h : (Formula.conj p (Formula.neg p)).eval v = .det true := by
-    have h' := hv (Formula.conj p (Formula.neg p)) rfl
-    rwa [eval_truthValue] at h'
-  rw [Formula.eval, TruthValue.conj_eq_true_iff, Formula.eval] at h
-  have hnp := h.2
-  rw [h.1] at hnp
-  cases hnp
+  have h := hv (Formula.conj p (Formula.neg p)) rfl
+  rw [eval, eval] at h
+  obtain ⟨hp, hn⟩ := TruthValue.conj_eq_true_iff.mp h
+  rw [hp] at hn
+  cases hn
 
 /-- Whenever `ι` is nonempty, `paraconsistentTruthValue ι` is genuinely paraconsistent at the
 consequence level: for distinct atoms `a ≠ b`, `{a, ¬a}` does not entail `b`
@@ -837,7 +819,7 @@ theorem not_paraconsistentTruthValue_entails_conj_explosion_of_nonempty [Decidab
   refine not_paraconsistentTruthValue_entails_explosion_of_nonempty (ι := ι) hab fun v hv =>
     hent v fun γ hγ => ?_
   rw [Set.mem_singleton_iff.mp hγ, eval_paraconsistentTruthValue, Formula.eval, Formula.eval]
-  have ha := hv (Formula.atom a) (Set.mem_insert _ _)
+  have ha := hv (Formula.atom a) (Set.mem_insert_self _ _)
   have hna := hv (Formula.neg (Formula.atom a)) (Set.mem_insert_of_mem _ rfl)
   rw [eval_paraconsistentTruthValue] at ha hna
   cases h : v a with

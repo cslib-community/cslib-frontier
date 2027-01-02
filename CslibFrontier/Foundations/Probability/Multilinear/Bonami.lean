@@ -60,6 +60,7 @@ Lemma (`E[f⁴] ≤ 9 ^ k E[f²] ^ 2` for `f` of degree at most `k`) is
 public section
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped ENNReal
 
 namespace ProbabilityTheory

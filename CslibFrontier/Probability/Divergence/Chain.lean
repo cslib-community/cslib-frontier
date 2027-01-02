@@ -8,8 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Fin.Tuple.Take
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.MeasureTheory.Constructions.Pi
+public import Mathlib.Probability.Kernel.Composition.MeasureComp
+import CslibFrontier.Foundations.MeasureTheory.MeasurableSpace.Embedding
+import CslibFrontier.Foundations.MeasureTheory.Measure.ProdDensity
+import CslibFrontier.Probability.Divergence.Mixture
 import CslibFrontier.Probability.Divergence.Product
 import CslibFrontier.Probability.PMF.Coin
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
@@ -30,42 +35,11 @@ public section
 
 namespace Cslib.Probability
 
+open Cslib.ForMathlib.MeasureTheory.Measure
 open MeasureTheory ProbabilityTheory InformationTheory
 open scoped ENNReal
 
 variable {A B : Type*} [MeasurableSpace A] [MeasurableSpace B]
-
-private lemma llr_prod_fst {P : Measure (A × B)} {μ : Measure A} {ν : Measure B}
-    [IsFiniteMeasure P] [IsFiniteMeasure μ] [IsProbabilityMeasure ν]
-    (ha : P ≪ μ.prod ν) (hf : P.fst ≪ μ) :
-    P ≪ P.fst.prod ν ∧
-      llr P (μ.prod ν) =ᵐ[P] (llr P.fst μ) ∘ Prod.fst + llr P (P.fst.prod ν) := by
-  have hm : Measurable (fun z : A × B => P.fst.rnDeriv μ z.1) :=
-    (Measure.measurable_rnDeriv P.fst μ).comp measurable_fst
-  have hd : P.fst.prod ν = (μ.prod ν).withDensity (fun z => P.fst.rnDeriv μ z.1) := by
-    rw [← prod_withDensity_left (Measure.measurable_rnDeriv _ _),
-      Measure.withDensity_rnDeriv_eq _ _ hf]
-  have hp := ae_of_ae_map (μ := P) measurable_fst.aemeasurable (Measure.rnDeriv_pos hf)
-  have h : P ≪ P.fst.prod ν := by
-    rw [hd]
-    intro t ht
-    rw [withDensity_apply_eq_zero hm] at ht
-    rw [measure_eq_zero_iff_ae_notMem] at ht ⊢
-    filter_upwards [hp, ht.filter_mono ha.ae_le] with z hz hzt
-    exact fun hmem => hzt ⟨hz.ne', hmem⟩
-  refine ⟨h, ?_⟩
-  have hr : (P.fst.prod ν).rnDeriv (μ.prod ν) =ᵐ[μ.prod ν] fun z => P.fst.rnDeriv μ z.1 := by
-    rw [hd]
-    exact Measure.rnDeriv_withDensity _ hm
-  filter_upwards [ha.ae_eq (Measure.rnDeriv_mul_rnDeriv h), ha.ae_eq hr, hp,
-    Measure.rnDeriv_pos h, (Measure.rnDeriv_ne_top P (P.fst.prod ν)).filter_mono h.ae_le,
-    ae_of_ae_map (μ := P) measurable_fst.aemeasurable
-      ((Measure.rnDeriv_ne_top P.fst μ).filter_mono hf.ae_le)] with z hz hrz hpz hqz hn ht
-  simp only [llr_def, Pi.add_apply, Function.comp_apply, ← hz, Pi.mul_apply, hrz,
-    ENNReal.toReal_mul]
-  erw [Real.log_mul (ENNReal.toReal_pos hqz.ne' hn).ne'
-    (ENNReal.toReal_pos hpz.ne' ht).ne', add_comm]
-  rfl
 
 /-- Splitting off the divergence of the first marginal from a product reference.
 The second factor has unit mass. The joint and the first reference need only be finite. -/
@@ -78,7 +52,9 @@ theorem klDiv_prod_eq_add_fst (P : Measure (A × B)) (μ : Measure A) (ν : Meas
   · simp [ht, top_unique (ht ▸ hle : ⊤ ≤ klDiv P (μ.prod ν))]
   obtain ⟨hf, hi⟩ := klDiv_ne_top_iff.mp ht
   by_cases ha : P ≪ μ.prod ν
-  · obtain ⟨h, he⟩ := llr_prod_fst ha hf
+  · obtain ⟨_, h, hl⟩ := llr_prod_fst ha
+    have he : llr P (μ.prod ν) =ᵐ[P] (llr P.fst μ) ∘ Prod.fst + llr P (P.fst.prod ν) :=
+      hl.mono fun _ hz => (sub_eq_iff_eq_add'.mp hz.symm)
     -- The marginal log likelihood is integrable by data processing. Subtracting
     -- it preserves integrability even when the remaining divergence is infinite.
     have hj := hi.comp_measurable (μ := P) measurable_fst
@@ -171,6 +147,66 @@ theorem klDiv_pi_eq_sum_iff (P : Measure (∀ i, α i)) [IsProbabilityMeasure P]
   · rw [or_iff_right h, ← klDiv_eq_zero_iff]
     simpa only [zero_add] using ENNReal.add_left_inj h
       (b := klDiv P (Measure.pi fun i => P.map (Function.eval i))) (c := 0)
+
+/-- Full divergence chain rule (2.26) for arbitrary versions of the conditional
+laws of each coordinate given the preceding coordinates. The two factorization
+hypotheses express precisely that the kernels disintegrate the prefix laws. Each
+step needs a countable prefix space or a countably generated next coordinate. -/
+theorem klDiv_eq_sum_conditional
+    [hc : ∀ i : Fin n, MeasurableSpace.CountableOrCountablyGenerated
+      (∀ j : Fin i.val, α (Fin.castLE i.isLt.le j)) (α i)]
+    (P Q : Measure (∀ i, α i))
+    [IsProbabilityMeasure P] [IsProbabilityMeasure Q]
+    (K L : ∀ i : Fin n, Kernel (∀ j : Fin i.val, α (Fin.castLE i.isLt.le j)) (α i))
+    [∀ i, IsMarkovKernel (K i)] [∀ i, IsMarkovKernel (L i)]
+    (hK : ∀ i, P.map (fun x => (Fin.take i.val i.isLt.le x, x i)) =
+      P.map (Fin.take i.val i.isLt.le) ⊗ₘ K i)
+    (hL : ∀ i, Q.map (fun x => (Fin.take i.val i.isLt.le x, x i)) =
+      Q.map (Fin.take i.val i.isLt.le) ⊗ₘ L i) :
+    klDiv P Q = ∑ i, ∫⁻ x, klDiv (K i x) (L i x) ∂P.map (Fin.take i.val i.isLt.le) := by
+  induction n with
+  | zero =>
+    have he : P = Q := by
+      ext s hs
+      rcases s.eq_empty_or_nonempty with h | ⟨x, hx⟩
+      · simp [h]
+      · have hu : s = Set.univ := Set.eq_univ_of_forall fun y =>
+          (show x = y from funext fun i => i.elim0) ▸ hx
+        simp [hu]
+    simp [he]
+  | succ n ih =>
+    let g := fun x : ∀ i, α i => fun j : Fin n => x j.castSucc
+    have hg : Measurable g := Measurable.of_eval fun j => measurable_pi_apply j.castSucc
+    have : IsProbabilityMeasure (P.map g) :=
+      (Measure.isProbabilityMeasure_map_iff hg.aemeasurable).mpr inferInstance
+    have : IsProbabilityMeasure (Q.map g) :=
+      (Measure.isProbabilityMeasure_map_iff hg.aemeasurable).mpr inferInstance
+    have ht (i : Fin n) : Measurable (Fin.take (α := fun j : Fin n => α j.castSucc)
+        i.val i.isLt.le) := Measurable.of_eval fun _ => measurable_pi_apply _
+    have : ∀ i : Fin n, MeasurableSpace.CountableOrCountablyGenerated
+        (∀ j : Fin i.val, α (Fin.castLE i.isLt.le j).castSucc) (α i.castSucc) :=
+      fun i => hc i.castSucc
+    have : MeasurableSpace.CountableOrCountablyGenerated (∀ j : Fin n, α j.castSucc)
+        (α (Fin.last n)) := hc (Fin.last n)
+    have hs := ih (α := fun j : Fin n => α j.castSucc) (P.map g) (Q.map g)
+      (fun i => K i.castSucc) (fun i => L i.castSucc)
+      (fun i => by
+        rw [Measure.map_map ((ht i).prodMk (measurable_pi_apply i)) hg, Measure.map_map (ht i) hg]
+        exact hK i.castSucc)
+      (fun i => by
+        rw [Measure.map_map ((ht i).prodMk (measurable_pi_apply i)) hg, Measure.map_map (ht i) hg]
+        exact hL i.castSucc)
+    let split := fun x : ∀ i, α i => (g x, x (Fin.last n))
+    have he : MeasurableEmbedding split := ForMathlib.MeasurableEmbedding.splitLast α
+    have hp : P.map split = P.map g ⊗ₘ K (Fin.last n) := hK (Fin.last n)
+    have hq : Q.map split = Q.map g ⊗ₘ L (Fin.last n) := hL (Fin.last n)
+    rw [← klDiv_map_measurableEmbedding he, hp, hq,
+      klDiv_compProd_eq_add_lintegral, hs, Fin.sum_univ_castSucc]
+    congr 1
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [Measure.map_map (ht i) hg]
+    rfl
 
 -- A fair bit copied twice is dependent. Both divergences in (2.27) are infinite
 -- against a product concentrated at the all-false tuple.

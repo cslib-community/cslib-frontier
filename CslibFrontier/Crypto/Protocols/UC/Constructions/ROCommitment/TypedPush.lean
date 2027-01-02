@@ -10,9 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.ExecCut
 public import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Typed-Push (`UC.TypedPush`) Lift of Random-Oracle UC Bit Commitment
@@ -420,15 +417,13 @@ theorem roCommit_typedPush_execCut_dummy_runtime {saltBits outBits : ℕ → ℕ
           (roCommitSim saltBits outBits) C Z κ') z (fuel₂ κ' z)) draw κ) ≤
         roCommitConcreteDummyError saltBits outBits κ (2 * b.env.steps) := by
   have hw := roCommit_execCut_dummy_concreteWitness hp
-  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, ?_⟩
-  have hbd := hw.bound κ b C Z draw htest
-  dsimp only [Computational.sampled] at hbd ⊢
-  rwa [PMF.bind_congr_on_support _ _ _ fun z hz => eval_exec_ucTypedPushSystem
-      (roCommitProtocol saltBits outBits) (dummyAdversary 2 _ _) C Z κ z
-      (hZb z hz) (Machine.isExtQueryBounded_id _) (hfuel₁ z hz),
-    PMF.bind_congr_on_support _ _ _ fun z hz => eval_exec_ucTypedPushSystem
-      fcom.toProtocol (roCommitSim saltBits outBits) C Z κ z
-      (hZb z hz) (roCommitSim_isExtQueryBounded saltBits outBits κ C) (hfuel₂ z hz)]
+  refine ⟨hw.eligible, hw.carry κ b C Z draw htest, (congrArg₂ Game.advantage
+    (ucTypedPushSampled_eq_sampled (roCommitProtocol saltBits outBits)
+      (dummyAdversary 2 _ _) C Z fuel₁ draw (Machine.isExtQueryBounded_id _)
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₁ z hz⟩)
+    (ucTypedPushSampled_eq_sampled fcom.toProtocol (roCommitSim saltBits outBits)
+      C Z fuel₂ draw (roCommitSim_isExtQueryBounded saltBits outBits κ C)
+      fun z hz => ⟨bZ z, hZb z hz, hfuel₂ z hz⟩)).trans_le (hw.bound κ b C Z draw htest)⟩
 
 /-! ### Asymptotic, `Profile.execCut`, and closed strict-PPT output-law lifts -/
 
@@ -638,68 +633,11 @@ end Asymptotic
 
 /-! ### Exact one-query fuel-timeout sharpness -/
 
-private theorem eval_runFrom_node_one_none {envSig : PortSig} {nodeSig : PushRole → PortSig}
-    (S : TypedSystem envSig nodeSig) {ts : SchedulerState envSig nodeSig}
-    {i : PushRole} {inp : PortInput (nodeSig i)} (st : SystemState S)
-    (ho : ts.output = none) (ht : ts.token = .node i inp) (hh : i ∉ ts.halted) :
-    (runFrom S 1 ts st).eval.map (fun x => x.1.output) = PMF.pure none := by
-  rw [runFrom_succ_node S 0 ho ht hh]
-  simp only [runFrom_zero, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
-  drop_uniform with o
-  cases o.1 <;> exact congrArg PMF.pure ho
-
-section ProbeHelpers
-
-variable {NetQ NetR : Type} (π : Protocol 2 CommitmentInput CommitmentOutput NetQ NetR)
-  (A : ExecAdversary 2 CommitmentInput CommitmentOutput NetQ NetR ROCommitRoutedQ ROCommitRoutedR)
-  (C : Finset (Fin 2)) (q : ROCommitRoutedQ) (κ : ℕ)
-
-private abbrev probeSys := ucTypedPushSystem π A C (repeatPushProbeEnv q 1) κ
-
-variable {π A C q κ}
-
-private theorem eval_runFrom_adv_net_round (f : ℕ) {ts inp}
-    {st : SystemState (probeSys π A C q κ)} {rq : RoutedNetQ 2 CommitmentInput NetQ} {sA'}
-    (ho : ts.output = none) (ht : ts.token = .node .adv inp) (hh : ts.halted = ∅)
-    (hadv : ((probeSys π A C q κ).comp .adv).handle inp (st.node .adv) =
-      pure (.emit .netQuery rq, sA'))
-    (hcont : ∀ (rr : RoutedNetR CommitmentOutput NetR) (sP' : (π κ C).State),
-      (runFrom (probeSys π A C q κ) f
-        ((ts.stepNode (probeSys π A C q κ).wiring .adv (.emit .netQuery rq)).stepNode
-          (probeSys π A C q κ).wiring .proto (.emit .netReply rr))
-        ((st.updateNode .adv sA').updateNode .proto sP')).eval.map (fun x => x.1.output) =
-          PMF.pure none) :
-    (runFrom (probeSys π A C q κ) (f + 2) ts st).eval.map (fun x => x.1.output) =
-      PMF.pure none := by
-  let S := probeSys π A C q κ
-  rw [runFrom_succ_node_of_pure S (f + 1) ho ht (by simp [hh]) hadv,
-    runFrom_succ_node S f (ts := ts.stepNode S.wiring .adv (.emit .netQuery rq))
-      (i := .proto) (input := ⟨.netQuery, rq⟩) ho rfl (by simp [hh])]
-  obtain ⟨p, hp⟩ : ∃ p : ProbComp (RoutedNetR CommitmentOutput NetR × (S.comp .proto).State),
-      (S.comp .proto).handle ⟨.netQuery, rq⟩ ((st.updateNode .adv sA').node .proto) =
-        p >>= fun y => pure (.emit .netReply y.1, y.2) := ⟨_, rfl⟩
-  rw [hp, bind_assoc, ProbComp.eval_bind, PMF.map_bind]
-  drop_uniform with y
-  rw [pure_bind]
-  exact hcont y.1 y.2
-
-private theorem eval_run_probe_of_adv (f : ℕ) (z : List Bool) {out : Option Bool}
-    (hbody : ∀ (sA : (A κ C).State), sA ∈ (A κ C).init.eval.support → ∀ (sP : (π κ C).State),
-      (runFrom (probeSys π A C q κ) f
-        ((SchedulerState.initial z).stepEnv (probeSys π A C q κ).wiring (.emit .advQuery q))
-        ⟨some ⟨.inr q, fun _ => pure true⟩,
-          fun i => PushRole.casesOn i (UCAdvState.idle sA) sP⟩).eval.map (fun x => x.1.output) =
-          PMF.pure out) :
-    (run (probeSys π A C q κ) z (f + 1)).eval = PMF.pure out := by
-  rw [eval_run]
-  refine (PMF.bind_congr_on_support _ _ _ fun st hst => ?_).trans (PMF.bind_const _ (PMF.pure out))
-  rw [eval_init_ucTypedPushSystem] at hst
-  supp_cases hst with ⟨sA, hsA, sP, _, rfl⟩
-  rw [runFrom_succ_env_of_pure (probeSys π A C q κ) f (d := .start z) rfl rfl
-    (out := .emit .advQuery q) rfl]
-  exact hbody sA hsA sP
-
-end ProbeHelpers
+private abbrev probeSys {NetQ NetR : Type}
+    (π : Protocol 2 CommitmentInput CommitmentOutput NetQ NetR)
+    (A : ExecAdversary 2 CommitmentInput CommitmentOutput NetQ NetR ROCommitRoutedQ ROCommitRoutedR)
+    (C : Finset (Fin 2)) (q : ROCommitRoutedQ) (κ : ℕ) :=
+  ucTypedPushSystem π A C (repeatPushProbeEnv q 1) κ
 
 /-- **Exact real-side one-query fuel sharpness (`ucPullBridgeFuel 1 1 = 5`).** On
 `repeatPushProbeEnv (.inl (0, .query)) 1`, the real dummy run times out with probability `1` for
@@ -752,7 +690,7 @@ theorem roCommit_typedPush_ideal_fuel_sharpness (saltBits outBits : ℕ → ℕ)
         (eval_run_probe_of_adv 5 z fun sA hsA _ => ?_)
       obtain rfl : sA = {} := (PMF.mem_support_pure_iff _ _).mp hsA
       refine eval_runFrom_adv_net_round 3 rfl rfl rfl (rq := .inl (0, .commit false)) (by
-          simp only [q, Finset.mem_singleton, one_ne_zero, ↓reduceIte, probeSys, ucTypedPushSystem,
+          simp only [q, Finset.mem_singleton, one_ne_zero, ↓reduceIte, ucTypedPushSystem,
             execSystem, ucAdvComp, roCommitSim, StateT.run]
           rfl) fun _ _ =>
         eval_runFrom_adv_net_round 1 rfl rfl rfl (rq := .inr .deliverCommit) rfl fun _ _ =>
@@ -762,17 +700,15 @@ theorem roCommit_typedPush_ideal_fuel_sharpness (saltBits outBits : ℕ → ℕ)
         (eval_run_probe_of_adv 3 z fun sA hsA _ => ?_)
       obtain rfl : sA = {} := (PMF.mem_support_pure_iff _ _).mp hsA
       refine eval_runFrom_adv_net_round 1 rfl rfl rfl (rq := .inr .query) (by
-          simp only [q, Finset.mem_singleton, zero_ne_one, ↓reduceIte, probeSys, ucTypedPushSystem,
+          simp only [q, Finset.mem_singleton, zero_ne_one, ↓reduceIte, ucTypedPushSystem,
             execSystem, ucAdvComp, roCommitSim, StateT.run]
           rfl) fun _ _ =>
         eval_runFrom_node_one_none _ _ rfl rfl (Finset.notMem_empty _)
-    · exact eval_run_eq_pure_none_of_le _ z (fuel₂ := 2)
-        (Nat.le_of_lt_succ (by simpa [ucPullBridgeFuel, roCommitSimExtQueries] using hfuel₂))
-        (eval_run_probe_of_adv 1 z fun _ _ _ =>
-          eval_runFrom_node_one_none _ _ rfl rfl (Finset.notMem_empty _))
+    · exact (eval_run_repeatPushProbeEnv_of_reply _ _ _ q κ z 1 fun _ => ⟨_, _, rfl⟩).1 _
+        (by simpa [roCommitSimExtQueries] using hfuel₂)
   dsimp only [probeSys] at hI
   exact ⟨by simp [hI], eval_run_fcom_roCommitSim_typedPush_none_eq_zero saltBits outBits
-      ((repeatPushProbeEnv_isQueryBounded q 1 κ z).of_le fun op => by cases op <;> simp) le_rfl,
+      (pushProbeEnv_isExtQueryBounded q κ z) le_rfl,
     (advantage_typedPushGame_of_eval_run_eq_pure
       ((eval_run_repeatPushProbeEnv_dummy _ C q κ z 1).2 _ hfuel₁) hI).trans rfl⟩
 
@@ -853,9 +789,8 @@ private example :
       (dummyAdversary 2 _ _) {0} (repeatPushProbeEnv q 1) :=
     ⟨hZppt, fun _ => (roCommitRealNetPort.query q).length + 1, .const _, fun _ _ =>
       (OracleComp.IsCostBounded.query _).bind fun _ => .pure true 0⟩
-  have hZb : ∀ κ z, ProbOracleComp.IsQueryBounded ((repeatPushProbeEnv q 1 :
-      Environment 2 CommitmentInput CommitmentOutput _ ROCommitRoutedR) κ z) 1 := fun κ z =>
-    (repeatPushProbeEnv_isQueryBounded q 1 κ z).of_le fun op => by cases op <;> simp
+  have hZb := fun κ z => pushProbeEnv_isExtQueryBounded (n := 2) (In := CommitmentInput)
+    (Out := CommitmentOutput) (AdvR := ROCommitRoutedR) q κ z
   have hId : ∀ᶠ κ : ℕ in Filter.atTop, κ ≤ id κ := .of_forall fun _ => le_rfl
   exact ⟨((roCommit_typedPush_dummy_execCut hp hId hId).2 {0} _ hT).2 hZb
       (fun _ _ => by decide) (fun _ _ => by decide),

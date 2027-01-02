@@ -35,11 +35,18 @@ finite-domain CSP instances (`MultiSortedCSP`):
    (`computableInPolyTime_shrunkSubinstance`), preserves well-formedness, arity bounds, encoded
    length, solution projections, and arbitrary-arity idempotent polymorphisms, and strictly drops
    every retained variable's domain cardinality (`shrunkSubinstance_spec`).
-2. **Algorithmic to semantic irreducibility** (`MultiSortedCSP.IsShrunkProjSAT`,
-   `MultiSortedCSP.IsIrreducible`, `MultiSortedCSP.isIrreducible_of_isShrunkProjSAT`): whenever
-   every nontrivial `(x, a)` produces a satisfiable shrunk-projection subinstance on a well-formed
-   instance `I`, every well-formed, 1-consistent, locally nonempty, active-connected, unlinked
-   constraint weakening `J` of `I` has a subdirect solution set on `J`'s domains.
+2. **Algorithmic to semantic irreducibility and active-pin certification**
+   (`MultiSortedCSP.IsShrunkProjSAT`, `MultiSortedCSP.IsIrreducible`,
+   `MultiSortedCSP.isIrreducible_of_subgen_shrunkProjSAT`,
+   `MultiSortedCSP.isIrreducible_of_isShrunkProjSAT`,
+   `MultiSortedCSP.linked_of_failed_active_pin`, `MultiSortedCSP.lift_active_pin`): whenever
+   values passing shrunk-projection satisfiability generate every nontrivial domain under an
+   idempotent polymorphism `w` (or, specializing `w` to the unary identity, whenever every
+   nontrivial `(x, a)` produces a satisfiable shrunk-projection subinstance), every well-formed,
+   1-consistent, locally nonempty, active-connected, unlinked constraint weakening `J` of `I` has a
+   subdirect solution set on `J`'s domains; moreover, on a connected 1-consistent instance, failure
+   of full active shrinkage at even one pin certifies active-variable linkedness, whereas full
+   active shrinkage lifts each projected child solution intact on all active variables.
 3. **Connectivity and linkedness of crucial weakenings**
    (`MultiSortedCSP.crucial_connected_and_linked_of_isIrreducible`): every well-formed,
    1-consistent, locally nonempty crucial critical weakening `J` of an irreducible instance `I`
@@ -82,13 +89,27 @@ subdirect-algebra reduction steps, or the full finite-domain CSP dichotomy algor
 
 ## Main results
 
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.fixVar_spec`: well-formedness, domain inclusion,
+  singleton domain, solution-set restriction, and idempotent polymorphism preservation of
+  `fixVar`.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.computableInPolyTime_shrunkSubinstance`: uniform
   multi-tape polynomial-time computability of `shrunkSubinstance d`.
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.shrunkSubinstance_nodup_and_length`:
+  `shrunkSubinstance` preserves duplicate-free scopes and scope-arity bounds.
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.shrunkSubinstance_spec`: well-formedness, strict
   domain-cardinality drop, arity bound, encoded-length non-increase, solution projection, and
   arbitrary-arity idempotent polymorphism preservation of `shrunkSubinstance d`.
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.linked_of_failed_active_pin`: failure of full active
+  shrinkage at a single active root pin certifies active-variable linkedness on connected
+  1-consistent instances.
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.lift_active_pin`: simultaneous active-assignment lifting
+  of a shrunk-projection child solution when every active variable shrank.
+* `Cslib.Complexity.FinCSP.MultiSortedCSP.isIrreducible_of_subgen_shrunkProjSAT`: subgeneration of
+  every nontrivial domain by shrunk-projection-satisfiable values under an idempotent polymorphism
+  implies semantic `IsIrreducible` (including for arbitrary non-`w`-invariant weakenings).
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.isIrreducible_of_isShrunkProjSAT`: algorithmic
-  `IsShrunkProjSAT` implies semantic `IsIrreducible` on well-formed instances.
+  `IsShrunkProjSAT` implies semantic `IsIrreducible` on well-formed instances (unary identity
+  specialization).
 * `Cslib.Complexity.FinCSP.MultiSortedCSP.crucial_connected_and_linked_of_isIrreducible`:
   nonemptiness, active-connectedness, and full linkedness of crucial weakenings of irreducible
   instances.
@@ -210,7 +231,7 @@ theorem computableInPolyTime_projectVars :
 /-- Structural and semantic specification of `MultiSortedCSP.fixVar`: well-formedness, domain
 inclusion, singleton domain at `x`, exact solution-set restriction, and idempotent polymorphism
 preservation. -/
-theorem fixVar_spec {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d)
+public theorem MultiSortedCSP.fixVar_spec {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d)
     {x : ℕ} (hx : x < I.numVars) {a : Fin d} (ha : a ∈ I.domSet d x) :
     (I.fixVar x a.val).WellFormed d ∧
     (∀ y : ℕ, (I.fixVar x a.val).domSet d y ⊆ I.domSet d y) ∧
@@ -265,7 +286,7 @@ theorem fixVar_spec {d : ℕ} {I : MultiSortedCSP} (hwf : I.WellFormed d)
     split_ifs at hg ⊢ with hyx
     · have hconst : g = fun _ => a := funext fun j => Set.mem_singleton_iff.mp (hg j)
       rw [hconst, hidem]
-      exact Set.mem_singleton a
+      exact Set.mem_singleton_self a
     · exact hpoly.1 y hy g hg
 
 /-- Fixing `x` to an existing domain element `a ∈ I.domSet d x` does not increase the encoded
@@ -414,6 +435,32 @@ theorem projectTo_spec {d n : ℕ} {c : MultiConstraint} (hc : c.WellFormed d n)
         List.any_eq_true.mpr ⟨_, hiS, beq_self_eq_true _⟩⟩, rfl⟩
     obtain ⟨k, hk, hkeq⟩ := List.mem_iff_getElem.mp hmem
     exact ⟨⟨k, hlen.symm ▸ hk⟩, Fin.ext hkeq⟩
+
+/-- Projecting a duplicate-free constraint scope to a variable list `S` preserves duplicate-freeness
+and does not increase scope length. -/
+theorem MultiConstraint.projectTo_nodup_and_length (c : MultiConstraint) (S : List ℕ)
+    (hnd : c.scope.Nodup) :
+    (c.projectTo S).scope.Nodup ∧ (c.projectTo S).scope.length ≤ c.scope.length := by
+  let kept := (c.scope.zipIdx.filter fun (v, _) => S.any (· == v)).map Prod.fst
+  have hsc_eq : (c.projectTo S).scope = kept.map S.idxOf := by
+    simp only [MultiConstraint.projectTo, kept, List.map_map, Function.comp_def]
+    refine List.map_congr_left fun p hp => ?_
+    obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp (List.mem_filter.mp hp).1
+    have hj' : j < c.scope.length := by simpa only [List.length_zipIdx] using hj
+    simp only [List.getElem_zipIdx, zero_add, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem hj', Option.getD_some]
+  have hsub : kept.Sublist c.scope := by
+    simpa only [List.zipIdx_map_fst] using
+      (List.filter_sublist (l := c.scope.zipIdx) (p := fun (v, _) => S.any (· == v))).map Prod.fst
+  rw [hsc_eq]
+  refine ⟨(hsub.nodup hnd).map_on fun u hu v hv huv => ?_,
+    (List.length_map _).trans_le hsub.length_le⟩
+  have hmemS {x : ℕ} (hx : x ∈ kept) : S[S.idxOf x]? = some x := by
+    obtain ⟨⟨x, _⟩, hfx, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨_, htx, hex⟩ := List.any_eq_true.mp (List.mem_filter.mp hfx).2
+    rw [List.getElem?_eq_getElem (List.idxOf_lt_length_of_mem (beq_iff_eq.mp hex ▸ htx)),
+      List.getElem_idxOf]
+  exact Option.some.inj ((hmemS hu).symm.trans ((congrArg (S[·]?) huv).trans (hmemS hv)))
 
 /-- Projecting a well-formed constraint onto a strictly increasing variable list `S` does not
 increase its encoded length under `encMultiConstraint`. -/
@@ -578,7 +625,7 @@ theorem activeVars_subset_shrunkVars_of_unlinked {d : ℕ} {I J : MultiSortedCSP
   let I₁ := K.cycleConsistentClosure d
   have hweak_spec := MultiSortedCSP.isWeakeningOf_spec hweak
   have ha₀I : a₀ ∈ I.domSet d x₀ := hweak_spec.1 x₀ ▸ ha₀
-  obtain ⟨hwfK, hsubK, hdomK_x₀, _, _⟩ := fixVar_spec.{0} hwfI hx₀ ha₀I
+  obtain ⟨hwfK, hsubK, hdomK_x₀, _, _⟩ := MultiSortedCSP.fixVar_spec.{0} hwfI hx₀ ha₀I
   obtain ⟨_, hcc₁, _⟩ := MultiSortedCSP.cycleConsistentClosure_spec d K hwfK
   obtain ⟨hsub₁, _, hcs_mono⟩ := cycleConsistentClosure_monotone_spec d K
   have hsubI (z : ℕ) : I₁.domSet d z ⊆ I.domSet d z := (hsub₁ z).trans (hsubK z)
@@ -622,27 +669,65 @@ theorem activeVars_subset_shrunkVars_of_unlinked {d : ℕ} {I J : MultiSortedCSP
   exact ((mem_shrunkVars_spec hwfI hsubI).2.2.2 y).mpr
     ⟨hy, (Set.ssubset_iff_of_subset (hsubI y)).mpr ⟨b₀, hb₀I, hb₀_not₁⟩⟩
 
-/-- Lifting a solution of `I.shrunkSubinstance d x₀ a₀.val` to a solution of a locally nonempty
-weakening `J` of `I` whose active variables all lie in `S = I.shrunkVars I₁`, assigning target
-variable `x` to `a` (provided `x` active implies `x.val = x₀ ∧ a = a₀`). -/
+/-- Assignments supported by the original relations on each retained scope. -/
+def projectedAssignments (d : ℕ) (I J : MultiSortedCSP) (hwfJ : J.WellFormed d) :
+    Set (Fin J.numVars → Fin d) :=
+  {σ | (∀ y, σ y ∈ J.domSet d y.val) ∧
+    ∀ (c : MultiConstraint) (hc : c ∈ J.constraints), ∀ c₀ ∈ I.constraints,
+      ∀ idx : Fin c.scope.length → Fin c₀.scope.length,
+      (∀ i, c₀.scope[(idx i).val] = c.scope[i.val]) →
+      ∃ t ∈ c₀.relSet d, ∀ i : Fin c.scope.length,
+        σ ⟨c.scope[i.val], (hwfJ.2.2 c hc).1 _ (List.getElem_mem i.isLt)⟩ = t (idx i)}
+
+theorem projectedAssignments_subset {d : ℕ} {I J : MultiSortedCSP} (hwfJ : J.WellFormed d)
+    (hweak : J.IsWeakeningOf d I) : projectedAssignments d I J hwfJ ⊆ J.solutionSet d := by
+  rintro σ ⟨hdom, hs⟩
+  refine ⟨hdom, fun c hc => ?_⟩
+  obtain ⟨c₀, hc₀, idx, he, hr⟩ := hweak.2.2 c hc
+  obtain ⟨t, ht, htσ⟩ := hs c hc c₀ hc₀ idx he
+  exact ⟨fun i => (hwfJ.2.2 c hc).1 _ (List.getElem_mem i.isLt),
+    (funext htσ : _ = t ∘ idx) ▸ hr t ht⟩
+
+theorem projectedAssignments_closed {d m : ℕ} {I J : MultiSortedCSP} (hwfJ : J.WellFormed d)
+    (hweak : J.IsWeakeningOf d I) {w : (Fin m → Fin d) → Fin d} (hpoly : I.HasPolymorphism d w)
+    {σ : Fin m → Fin J.numVars → Fin d} (hs : ∀ k, σ k ∈ projectedAssignments d I J hwfJ) :
+    (fun y => w (fun k => σ k y)) ∈ projectedAssignments d I J hwfJ := by
+  have hd := (MultiSortedCSP.isWeakeningOf_spec hweak).1
+  refine ⟨fun y => ?_, fun c hc c₀ hc₀ idx he => ?_⟩
+  · rw [hd]
+    exact hpoly.1 _ (hweak.1 ▸ y.isLt) _ fun k => hd y.val ▸ (hs k).1 y
+  · choose t ht heq using fun k => (hs k).2 c hc c₀ hc₀ idx he
+    exact ⟨_, hpoly.2 c₀ hc₀ t ht, fun i => congrArg w (funext fun k => heq k i)⟩
+
+/-- Lifting a specific solution `τ` of `I.shrunkSubinstance d x₀ a₀.val` to a projected assignment
+in `projectedAssignments d I J hwfJ` (which is closed under `I`'s polymorphisms and lies in
+`J.solutionSet d`), assigning target variable `x` to `a` (provided `x` active implies
+`x.val = x₀ ∧ a = a₀`) and agreeing with `τ` on every active variable of `J`. Only inactive
+variables outside `S = I.shrunkVars I₁` need nonempty domains. -/
 theorem lift_shrunkSubinstance_solution_to_weakening {d : ℕ} {I J : MultiSortedCSP}
     (hwfI : I.WellFormed d) (hwfJ : J.WellFormed d) (hweak : J.IsWeakeningOf d I)
-    (hlocJ : J.isLocallyNonempty = true)
     {x₀ : ℕ} (hx₀ : x₀ < I.numVars) {a₀ : Fin d} (ha₀ : a₀ ∈ I.domSet d x₀)
     (hWsub : ∀ c ∈ J.constraints, ∀ y ∈ c.scope,
       y ∈ I.shrunkVars ((I.fixVar x₀ a₀.val).cycleConsistentClosure d))
-    (hsat : ((I.shrunkSubinstance d x₀ a₀.val).solutionSet d).Nonempty)
+    (hdom_ne : ∀ y : Fin J.numVars,
+      y.val ∉ I.shrunkVars ((I.fixVar x₀ a₀.val).cycleConsistentClosure d) →
+      (J.domSet d y.val).Nonempty)
+    {τ : Fin (I.shrunkSubinstance d x₀ a₀.val).numVars → Fin d}
+    (hτ : τ ∈ (I.shrunkSubinstance d x₀ a₀.val).solutionSet d)
     (x : Fin J.numVars) (a : Fin d) (ha : a ∈ J.domSet d x.val)
     (hmatch : (∃ c ∈ J.constraints, x.val ∈ c.scope) → x.val = x₀ ∧ a = a₀) :
-    ∃ σ ∈ J.solutionSet d, σ x = a := by
+    let S := I.shrunkVars ((I.fixVar x₀ a₀.val).cycleConsistentClosure d)
+    ∃ σ ∈ projectedAssignments d I J hwfJ, σ x = a ∧
+      ∀ (c : MultiConstraint) (hc : c ∈ J.constraints) (y : ℕ) (hy : y ∈ c.scope)
+        (hylt : y < J.numVars),
+        σ ⟨y, hylt⟩ = τ ⟨S.idxOf y, List.idxOf_lt_length_of_mem (hWsub c hc y hy)⟩ := by
+  dsimp only
   let K := I.fixVar x₀ a₀.val
   let I₁ := K.cycleConsistentClosure d
   let S := I.shrunkVars I₁
-  obtain ⟨hwfK, hsubK, hdomK_x₀, _, _⟩ := fixVar_spec.{0} hwfI hx₀ ha₀
+  obtain ⟨hwfK, hsubK, hdomK_x₀, _, _⟩ := MultiSortedCSP.fixVar_spec.{0} hwfI hx₀ ha₀
   obtain ⟨hwf₁, _, _⟩ := MultiSortedCSP.cycleConsistentClosure_spec d K hwfK
   obtain ⟨hsub₁, _, hcs_mono⟩ := cycleConsistentClosure_monotone_spec d K
-  obtain ⟨τ, hτ⟩ := hsat
-  have hdom_ne := ((MultiSortedCSP.isLocallyNonempty_iff hwfJ).mp hlocJ).1
   have hsubI (y : ℕ) : I₁.domSet d y ⊆ I.domSet d y := (hsub₁ y).trans (hsubK y)
   have hτ_mem {y : ℕ} (hyS : y ∈ S) :
       τ ⟨S.idxOf y, List.idxOf_lt_length_of_mem hyS⟩ ∈ I₁.domSet d y := by
@@ -654,7 +739,7 @@ theorem lift_shrunkSubinstance_solution_to_weakening {d : ℕ} {I J : MultiSorte
     if y = x then a
     else if hyS : y.val ∈ S then
       τ ⟨S.idxOf y.val, List.idxOf_lt_length_of_mem hyS⟩
-    else (hdom_ne y).choose
+    else (hdom_ne y hyS).choose
   have hσ_eq {c : MultiConstraint} (hc : c ∈ J.constraints) {y : ℕ}
       (hy : y ∈ c.scope) (hylt : y < J.numVars) :
       σ ⟨y, hylt⟩ = τ ⟨S.idxOf y, List.idxOf_lt_length_of_mem (hWsub c hc y hy)⟩ := by
@@ -666,28 +751,26 @@ theorem lift_shrunkSubinstance_solution_to_weakening {d : ℕ} {I J : MultiSorte
       simp only [σ, h, ↓reduceIte, haa₀, hτx₀]
     · simp only [σ, h, ↓reduceIte]
       exact dite_eq_left (hWsub c hc y hy)
-  refine ⟨σ, ⟨fun y => ?_, fun c hc => ?_⟩, by simp only [σ, ↓reduceIte]⟩
+  refine ⟨σ, ⟨fun y => ?_, fun c hc c₀ hc₀ idx hidx_sc => ?_⟩, by simp only [σ, ↓reduceIte],
+    fun _ hc _ hy hylt => hσ_eq hc hy hylt⟩
   · by_cases h : y = x
     · simpa only [σ, h, ↓reduceIte] using ha
     · by_cases hyS : y.val ∈ S
       · simpa only [σ, h, ↓reduceIte, hyS, ↓reduceDIte, MultiSortedCSP.domSet, hweak.2.1] using
           hsubI y.val (hτ_mem hyS)
-      · simpa only [σ, h, ↓reduceIte, hyS, ↓reduceDIte] using (hdom_ne y).choose_spec
+      · simpa only [σ, h, ↓reduceIte, hyS, ↓reduceDIte] using (hdom_ne y hyS).choose_spec
   · have hsc : ∀ i : Fin c.scope.length, c.scope[i.val] < J.numVars :=
       fun i => (hwfJ.2.2 c hc).1 _ (List.getElem_mem i.isLt)
-    obtain ⟨c₀, hc₀, idx, hidx_sc, hidx_rel⟩ := hweak.2.2 c hc
     obtain ⟨c₁, hc₁, hsc₁, hsub₁_t⟩ := hcs_mono c₀ hc₀
     rcases c₀ with ⟨sc₀, tp₀⟩; rcases c₁ with ⟨sc₁, tp₁⟩
     cases hsc₁
     obtain ⟨_, ht_p⟩ := hτ.2 _ (List.mem_map_of_mem hc₁)
     obtain ⟨_, _, ⟨p, hp_spec, hp_surj, hrel⟩, _⟩ := projectTo_spec.{0} (hwf₁.2.2 _ hc₁) S
     obtain ⟨t₁, ht₁, ht₁_eq⟩ := hrel ▸ ht_p
-    refine ⟨hsc, (?_ : (fun i : Fin c.scope.length => σ ⟨c.scope[i.val], hsc i⟩) = t₁ ∘ idx) ▸
-      hidx_rel t₁ (hsub₁_t _ ht₁)⟩
-    funext i
+    refine ⟨t₁, hsub₁_t _ ht₁, fun i => ?_⟩
     have hi_mem : c.scope[i.val] ∈ c.scope := List.getElem_mem i.isLt
     obtain ⟨k, hk⟩ := hp_surj (idx i) (hidx_sc i ▸ hWsub c hc _ hi_mem)
-    rw [hσ_eq hc hi_mem (hsc i), Function.comp_apply, ← hk,
+    rw [hσ_eq hc hi_mem (hsc i), ← hk,
       ← Function.comp_apply (f := t₁) (g := p), ht₁_eq]
     have hidx : (MultiConstraint.projectTo S ⟨sc₀, tp₁⟩).scope[k.val] = S.idxOf c.scope[i.val] :=
       (hp_spec k).2.trans (by simp only [hk, hidx_sc i])
@@ -896,7 +979,7 @@ theorem MultiSortedCSP.shrunkSubinstance_spec (d : ℕ) (I : MultiSortedCSP)
     (∀ {K : Type*} {f : (K → Fin d) → Fin d},
       (∀ u : Fin d, f (fun _ => u) = u) → I.HasPolymorphism d f → J.HasPolymorphism d f) := by
   intro J I₁ S
-  obtain ⟨hwfK, hsubK, _, hsolK, hpolyK⟩ := fixVar_spec hwf hx ha
+  obtain ⟨hwfK, hsubK, _, hsolK, hpolyK⟩ := MultiSortedCSP.fixVar_spec hwf hx ha
   obtain ⟨hwf₁, _, hsol₁⟩ := MultiSortedCSP.cycleConsistentClosure_spec d (I.fixVar x a.val) hwfK
   obtain ⟨hsub₁, hcs₁, _⟩ := cycleConsistentClosure_monotone_spec d (I.fixVar x a.val)
   have hsubI (y : ℕ) : I₁.domSet d y ⊆ I.domSet d y := (hsub₁ y).trans (hsubK y)
@@ -921,12 +1004,75 @@ theorem MultiSortedCSP.shrunkSubinstance_spec (d : ℕ) (I : MultiSortedCSP)
     exact hpolyJ (MultiSortedCSP.cycleConsistentClosure_preserves_polymorphism d
       (I.fixVar x a.val) hwfK (hpolyK hidem hpoly))
 
-/-- **Algorithmic to semantic irreducibility:** on a well-formed instance `I`, satisfiability of
-all nontrivial shrunk-projection subinstances (`IsShrunkProjSAT`) implies semantic irreducibility
-(`IsIrreducible`). -/
-theorem MultiSortedCSP.isIrreducible_of_isShrunkProjSAT {d : ℕ} {I : MultiSortedCSP}
-    (hwf : I.WellFormed d) (hshrunk : I.IsShrunkProjSAT d) :
+/-- Every constraint of `I.shrunkSubinstance d x₀ a` inherits duplicate-free scopes and the arity
+bound `r_max` from `I`. -/
+theorem MultiSortedCSP.shrunkSubinstance_nodup_and_length {d r_max : ℕ} {I : MultiSortedCSP}
+    (hnd : ∀ c ∈ I.constraints, c.scope.Nodup ∧ c.scope.length ≤ r_max) (x₀ a : ℕ) :
+    ∀ c' ∈ (I.shrunkSubinstance d x₀ a).constraints,
+      c'.scope.Nodup ∧ c'.scope.length ≤ r_max := by
+  intro c' hc'
+  obtain ⟨c₁, hc₁, rfl⟩ := List.mem_map.mp hc'
+  obtain ⟨c₀, hc₀, hsc₀, _⟩ :=
+    (cycleConsistentClosure_monotone_spec d (I.fixVar x₀ a)).2.1 c₁ hc₁
+  obtain ⟨h1, h2⟩ := MultiConstraint.projectTo_nodup_and_length c₁ _ (hsc₀ ▸ (hnd c₀ hc₀).1)
+  exact ⟨h1, h2.trans (hsc₀ ▸ (hnd c₀ hc₀).2)⟩
+
+/-- A single active root suffices. Failure of full active shrinkage at even one pin
+certifies linkedness on every active variable of a connected, 1-consistent instance. -/
+theorem MultiSortedCSP.linked_of_failed_active_pin {d : ℕ} {I : MultiSortedCSP}
+    (hwf : I.WellFormed d) (h1 : I.Is1Consistent d)
+    (hconn : ∀ c ∈ I.constraints, ∀ x ∈ c.scope, ∀ e ∈ I.constraints, ∀ y ∈ e.scope,
+      ∃ p, I.IsPath x y p)
+    {c₀ : MultiConstraint} (hc₀ : c₀ ∈ I.constraints) {x : ℕ} (hx : x ∈ c₀.scope)
+    (hfail : ¬ ∀ a ∈ I.domSet d x, ∀ c ∈ I.constraints, ∀ y ∈ c.scope,
+      y ∈ I.shrunkVars ((I.fixVar x a.val).cycleConsistentClosure d)) :
+    ∀ c ∈ I.constraints, ∀ z ∈ c.scope,
+      ∀ b ∈ I.domSet d z, ∀ b' ∈ I.domSet d z, (b, b') ∈ I.linkedRel d z := by
+  intro c hc z hz b hb b' hb'
+  by_contra hbad
+  obtain ⟨p, hp⟩ := hconn c hc z hz c₀ hc₀ x hx
+  have hun := (unlinked_propagates_of_is1Consistent h1 hp ⟨b, hb, b', hb', hbad⟩).1
+  have self : I.IsWeakeningOf d I :=
+    ⟨rfl, rfl, fun t ht => ⟨t, ht, id, fun _ => rfl, fun _ h => h⟩⟩
+  exact hfail fun _ ha e he y hy => activeVars_subset_shrunkVars_of_unlinked hwf self h1
+    ((hwf.2.2 c₀ hc₀).1 x hx) ha hun ((hwf.2.2 e he).1 y hy) (hconn c₀ hc₀ x hx e he y hy)
+
+/-- When every active variable shrank, each projected solution lifts with its entire active
+assignment intact. This implication requires neither unlinkedness nor connectivity. -/
+theorem MultiSortedCSP.lift_active_pin {d : ℕ} {I : MultiSortedCSP}
+    (hwf : I.WellFormed d)
+    {x : ℕ} (hx : x < I.numVars) {a : Fin d} (ha : a ∈ I.domSet d x)
+    (hW : ∀ c ∈ I.constraints, ∀ y ∈ c.scope,
+      y ∈ I.shrunkVars ((I.fixVar x a.val).cycleConsistentClosure d))
+    (hne : ∀ y : Fin I.numVars,
+      y.val ∉ I.shrunkVars ((I.fixVar x a.val).cycleConsistentClosure d) →
+      (I.domSet d y.val).Nonempty)
+    {τ : Fin (I.shrunkSubinstance d x a.val).numVars → Fin d}
+    (hτ : τ ∈ (I.shrunkSubinstance d x a.val).solutionSet d) :
+    let S := I.shrunkVars ((I.fixVar x a.val).cycleConsistentClosure d)
+    ∃ σ ∈ I.solutionSet d, σ ⟨x, hx⟩ = a ∧
+      ∀ (c : MultiConstraint) (hc : c ∈ I.constraints) (y : ℕ) (hy : y ∈ c.scope)
+        (hylt : y < I.numVars),
+        σ ⟨y, hylt⟩ = τ ⟨S.idxOf y, List.idxOf_lt_length_of_mem (hW c hc y hy)⟩ := by
+  have self : I.IsWeakeningOf d I :=
+    ⟨rfl, rfl, fun t ht => ⟨t, ht, id, fun _ => rfl, fun _ h => h⟩⟩
+  obtain ⟨σ, hσ, he⟩ := lift_shrunkSubinstance_solution_to_weakening hwf hwf self hx ha
+    hW hne hτ ⟨x, hx⟩ a ha fun _ => ⟨rfl, rfl⟩
+  exact ⟨σ, projectedAssignments_subset hwf self hσ, he⟩
+
+/-- It suffices that values passing shrunk-projection SAT generate each nontrivial domain
+under an idempotent polymorphism. The weakenings themselves need not preserve the operation. -/
+theorem MultiSortedCSP.isIrreducible_of_subgen_shrunkProjSAT
+    {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
+    {w : (Fin m → Fin d) → Fin d} (hw_idem : ∀ a : Fin d, w (fun _ => a) = a)
+    (hwf : I.WellFormed d) (hpoly : I.HasPolymorphism d w)
+    (hsubgen : ∀ (x : Fin I.numVars), (I.domSet d x.val).Nontrivial →
+      ∀ (S : Set (I.domSet d x.val)),
+        (I.domWNUAlg d w hw_idem hpoly x).IsSubalg S →
+        (∀ a : I.domSet d x.val, ((I.shrunkSubinstance d x.val a.val.val).solutionSet d).Nonempty →
+          a ∈ S) → S = Set.univ) :
     I.IsIrreducible d := by
+  classical
   intro J hwfJ hweak h1cJ hlocJ hconn hunl x a ha
   have hdom_eq := (MultiSortedCSP.isWeakeningOf_spec hweak).1
   obtain ⟨c₀, hc₀, x₀, hx₀_sc, hunl₀⟩ := hunl
@@ -953,15 +1099,53 @@ theorem MultiSortedCSP.isIrreducible_of_isShrunkProjSAT {d : ℕ} {I : MultiSort
   have hnt_v : (I.domSet d v).Nontrivial :=
     hdom_eq v ▸ (unlinked_propagates_of_is1Consistent h1cJ (p := []) rfl hunl_v).2.1
   have hbI : b ∈ I.domSet d v := hdom_eq v ▸ hb
-  have hsat := hshrunk v hv hnt_v b hbI
-  have hWsub : ∀ c ∈ J.constraints, ∀ y ∈ c.scope,
-      y ∈ I.shrunkVars ((I.fixVar v b.val).cycleConsistentClosure d) := by
-    intro c hc y hy
-    have hyI : y < I.numVars := hweak.1 ▸ (hwfJ.2.2 c hc).1 y hy
-    exact activeVars_subset_shrunkVars_of_unlinked hwf hweak h1cJ hv hb hunl_v hyI
-      (hreach c hc y hy)
-  exact lift_shrunkSubinstance_solution_to_weakening hwf hwfJ hweak hlocJ hv hbI hWsub hsat
-    x a ha hmatch
+  let active := ∃ c ∈ J.constraints, x.val ∈ c.scope
+  let value := fun z : I.domSet d v => if active then z.val else a
+  let S : Set (I.domSet d v) := {z | ∃ σ ∈ projectedAssignments d I J hwfJ, σ x = value z}
+  have hclosed : (I.domWNUAlg d w hw_idem hpoly ⟨v, hv⟩).IsSubalg S := by
+    rintro n ⟨rfl⟩ t ht
+    choose σ hσ he using ht
+    refine ⟨_, projectedAssignments_closed hwfJ hweak hpoly hσ, ?_⟩
+    rw [funext he]
+    by_cases h : active
+    · simp only [value, ite_eq_left h]; rfl
+    · simp only [value, ite_eq_right h, hw_idem]
+  have htop : S = Set.univ := by
+    refine hsubgen ⟨v, hv⟩ hnt_v S hclosed ?_
+    intro z hsat
+    have hz : z.val ∈ J.domSet d v := (hdom_eq v).symm ▸ z.property
+    have hWsub : ∀ c ∈ J.constraints, ∀ y ∈ c.scope,
+        y ∈ I.shrunkVars ((I.fixVar v z.val.val).cycleConsistentClosure d) := by
+      intro c hc y hy
+      have hyI : y < I.numVars := hweak.1 ▸ (hwfJ.2.2 c hc).1 y hy
+      exact activeVars_subset_shrunkVars_of_unlinked hwf hweak h1cJ hv hz hunl_v hyI
+        (hreach c hc y hy)
+    have hz' : value z ∈ J.domSet d x.val := by
+      by_cases h : active
+      · simpa only [value, ite_eq_left h, (hmatch h).1] using hz
+      · simpa only [value, ite_eq_right h] using ha
+    obtain ⟨τ, hτ⟩ := hsat
+    obtain ⟨σ, hs, he, _⟩ := lift_shrunkSubinstance_solution_to_weakening hwf hwfJ hweak hv
+      z.property hWsub (fun y _ => ((MultiSortedCSP.isLocallyNonempty_iff hwfJ).mp hlocJ).1 y)
+      hτ x (value z) hz' fun h => ⟨(hmatch h).1, ite_eq_left h⟩
+    exact ⟨σ, hs, he⟩
+  obtain ⟨σ, hσ, he⟩ : (⟨b, hbI⟩ : I.domSet d v) ∈ S := htop.symm ▸ Set.mem_univ _
+  refine ⟨σ, projectedAssignments_subset hwfJ hweak hσ, he.trans ?_⟩
+  by_cases h : active
+  · exact (ite_eq_left h).trans (hmatch h).2.symm
+  · exact ite_eq_right h
+
+/-- **Algorithmic to semantic irreducibility:** on a well-formed instance `I`, satisfiability of
+all nontrivial shrunk-projection subinstances (`IsShrunkProjSAT`) implies semantic irreducibility
+(`IsIrreducible`). -/
+theorem MultiSortedCSP.isIrreducible_of_isShrunkProjSAT {d : ℕ} {I : MultiSortedCSP}
+    (hwf : I.WellFormed d) (hshrunk : I.IsShrunkProjSAT d) :
+    I.IsIrreducible d := by
+  let w : (Fin 1 → Fin d) → Fin d := fun t => t 0
+  have hp : I.HasPolymorphism d w := ⟨fun _ _ _ ht => ht 0, fun _ _ _ ht => ht 0⟩
+  refine isIrreducible_of_subgen_shrunkProjSAT (w := w) (fun _ => rfl) hwf hp ?_
+  exact fun x hnt S _ h => Set.eq_univ_of_forall fun a =>
+    h a (hshrunk x.val x.isLt hnt a.val a.property)
 
 /-- **Connectivity and linkedness of crucial weakenings:** every well-formed, 1-consistent,
 locally nonempty crucial critical weakening `J` of an irreducible instance `I` (for a nonempty

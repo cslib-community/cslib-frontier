@@ -369,8 +369,7 @@ private theorem frozenIndex_get (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) :
     ((subdivide I).filter Segment.frozen)[e.val]'(by
       simpa only [frozenGraph, List.length_map] using e.isLt) =
-      (subdivide I)[(frozenIndex I e).val]'(by
-        simpa only [subdivisionGraph, List.length_map] using (frozenIndex I e).isLt) :=
+      (subdivide I)[(frozenIndex I e).val]'(subdivision_edge_lt I (frozenIndex I e)) :=
   (frozenIndexData I).property ⟨e.val, by simpa only [frozenGraph, List.length_map] using e.isLt⟩
 
 private theorem frozenIndex_injective (I : FixedRotationInput) :
@@ -381,9 +380,8 @@ private theorem frozenIndex_injective (I : FixedRotationInput) :
 
 private theorem frozenIndex_flag (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) :
-    ((subdivide I)[(frozenIndex I e).val]'(by
-      simpa only [subdivisionGraph, List.length_map] using
-        (frozenIndex I e).isLt)).frozen = true :=
+    ((subdivide I)[(frozenIndex I e).val]'(subdivision_edge_lt I
+      (frozenIndex I e))).frozen = true :=
   (List.mem_filter.mp (frozenIndex_get I e ▸ List.getElem_mem _)).2
 
 private theorem frozenIndex_vertex (I : FixedRotationInput)
@@ -427,11 +425,10 @@ theorem frozenReferenceDrawing_isEmbedding {I : FixedRotationInput} (hI : Valid 
 
 private theorem frozenIndex_covers {I : FixedRotationInput} (hI : Valid I)
     (e : Fin (subdivisionGraph I).edges.length)
-    (he : ((subdivide I)[e.val]'(by
-      simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen = true) :
+    (he : ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen = true) :
     ∃ f, frozenIndex I f = e := by
   obtain ⟨j, hj, hget⟩ := List.mem_iff_getElem.mp (List.mem_filter.mpr
-    ⟨List.getElem_mem (by simpa only [subdivisionGraph, List.length_map] using e.isLt), he⟩)
+    ⟨List.getElem_mem (subdivision_edge_lt I e), he⟩)
   let f : Fin (frozenGraph I).edges.length :=
     ⟨j, by simpa only [frozenGraph, List.length_map] using hj⟩
   refine ⟨f, by_contra fun hne => ?_⟩

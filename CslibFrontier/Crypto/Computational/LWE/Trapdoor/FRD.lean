@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Data.Matrix.Basic
-public import Mathlib.Data.ZMod.Defs
-public import Mathlib.RingTheory.AdjoinRoot
+public import Mathlib.Data.ZMod.Basic
 
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.CompanionMatrix
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -20,8 +20,8 @@ import Mathlib.FieldTheory.Finite.Basic
 
 This module formalizes the unit-difference (often called full-rank-difference, FRD, in the
 prime-field literature) tag-encoding map over the power-of-two ring `ZMod (2 ^ w)` for
-`CslibFrontier.Crypto.Computational.LWE.Trapdoor` (tracked for the Micciancio–Peikert CCA scheme
-in #13172). In [MicciancioPeikert2012] (numbering following the IACR ePrint 2011/501 full
+`CslibFrontier.Crypto.Computational.LWE.Trapdoor.Basic` (tracked for the Micciancio–Peikert CCA
+scheme in #13172). In [MicciancioPeikert2012] (numbering following the IACR ePrint 2011/501 full
 version), Section 6.1 (p. 30, citing Desmedt–Frankel 1994 and Fehr 1998) constructs the
 companion-matrix ring homomorphism `h : ℤ_q[x] / (f(x)) → ℤ_q^{n × n}` and its unit criterion
 modulo every prime divisor of `q`, and Section 6.3 (p. 35) defines the unit-differences tag subset
@@ -47,8 +47,6 @@ iff its determinant reduces to a unit modulo `2`.
 
 ## Main results
 
-* `Cslib.Crypto.LWE.Trapdoor.leftMulMatrix_adjoinRoot_root`: companion-matrix formula for left
-  multiplication by `AdjoinRoot.root f` over any commutative ring.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_zero`: the zero tag maps to the zero matrix.
 * `Cslib.Crypto.LWE.Trapdoor.frdMatrix_eq_sum_pow`: explicit companion-matrix power sum for
   `frdMatrix w f u` when `f.natDegree = n`.
@@ -103,22 +101,6 @@ private noncomputable def companionHom (hf : f.Monic) (hn : f.natDegree = n) :
 private theorem monic_of_ne_zero {f : (ZMod 2)[X]} (hf : f ≠ 0) : f.Monic :=
   (by decide : ∀ c : ZMod 2, c ≠ 0 → c = 1) _ (leadingCoeff_ne_zero.2 hf)
 
-/-- Left multiplication by `AdjoinRoot.root f` in `AdjoinRoot.powerBasis' hf` is the companion
-matrix of `f` over any commutative ring `R`. -/
-theorem leftMulMatrix_adjoinRoot_root {R : Type*} [CommRing R] {f : R[X]} (hf : f.Monic) :
-    Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis (AdjoinRoot.root f) =
-      Matrix.of fun i j : Fin (AdjoinRoot.powerBasis' hf).dim =>
-        if j.val + 1 = (AdjoinRoot.powerBasis' hf).dim then -f.coeff i.val
-        else if i.val = j.val + 1 then 1 else 0 := by
-  cases subsingleton_or_nontrivial R
-  · exact Subsingleton.elim _ _
-  have hmin := eq_of_monic_of_dvd_of_natDegree_le hf (AdjoinRoot.powerBasis' hf).minpolyGen_monic
-    (AdjoinRoot.mk_eq_zero.mp (by
-      simpa only [AdjoinRoot.powerBasis'_gen, AdjoinRoot.aeval_eq] using
-        (AdjoinRoot.powerBasis' hf).aeval_minpolyGen))
-    (AdjoinRoot.powerBasis' hf).natDegree_minpolyGen.le
-  simpa only [AdjoinRoot.powerBasis'_gen, hmin] using (AdjoinRoot.powerBasis' hf).leftMulMatrix
-
 /-- Explicit companion-matrix power sum for `frdMatrix w f u` when `f.natDegree = n`. -/
 theorem frdMatrix_eq_sum_pow (hn : f.natDegree = n) (u : Fin n → ZMod 2) :
     frdMatrix w f u =
@@ -135,8 +117,10 @@ theorem frdMatrix_eq_sum_pow (hn : f.natDegree = n) (u : Fin n → ZMod 2) :
   rw [companionLift, companionMod2, dite_eq_left (⟨hf, rfl⟩ : f.Monic ∧ f.natDegree = f.natDegree)]
   change liftMod2 w (Algebra.leftMulMatrix (AdjoinRoot.powerBasis' hf).basis (AdjoinRoot.root f)
     ⟨r.val, r.isLt⟩ ⟨c.val, c.isLt⟩) = _
-  rw [leftMulMatrix_adjoinRoot_root hf]
-  simp only [Matrix.of_apply, AdjoinRoot.powerBasis'_dim, CharTwo.neg_eq]
+  rw [Cslib.ForMathlib.Matrix.leftMulMatrix_adjoinRoot_root hf]
+  change liftMod2 w (if c.val + 1 = f.natDegree then -f.coeff r.val
+    else if r.val = c.val + 1 then 1 else 0) = _
+  simp only [Matrix.of_apply, CharTwo.neg_eq]
   split_ifs <;> simp [liftMod2, ZMod.val_one]
 
 /-- The zero tag is encoded by the zero matrix. -/

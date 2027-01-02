@@ -115,9 +115,10 @@ PNG, an SVG (when <= 250 KB) and a CSV (videos are MP4). Serve the directory or 
 `results.html` displays four independent assurance signals on every result, strictly following
 [AGENTS.md](../../AGENTS.md):
 
-1. **Kernel verification:** `0 sorry` (when the Lean census verifies zero `sorryAx` anywhere in
-   the theorem's transitive dependency cone), `Contains sorryAx`, `Partial cone`, or
-   `No .olean census` (on source-only builds).
+1. **Kernel verification:** `Kernel-checked` on per-result cards (and `All N: 0 sorry` on the
+   results index summary when every indexed result has zero `sorryAx` anywhere in its transitive
+   dependency cone), `Contains sorryAx`, `Partial cone`, or `No .olean census` (on source-only
+   builds).
 2. **Formalization model:** `Executable Lean`, `Word RAM`, `FreeM Query`, `ProbComp / Crypto`,
    `Multi-tape TM`, `Circuit`, or `Mathematical`.
 3. **Source-review status:** `Human source-checked`, `Outside-fleet agent check`,
@@ -128,6 +129,29 @@ PNG, an SVG (when <= 250 KB) and a CSV (videos are MP4). Serve the directory or 
 4. **Cryptographic assumptions:** matched entries from
    [`manual/programs-crypto-and-probability/assumptions.md`](../../manual/programs-crypto-and-probability/assumptions.md)
    with their `standard`, `novel`, or `vocabulary` classification and non-vacuity witness links.
+
+## Participation and outcomes
+
+When PR data is available, the [pull request view](https://www.cslib.io/cslib-frontier/viz/prs.html#participation)
+also writes `participation.json` (schema 1). The report reuses existing exports and audit
+history. All times are Unix seconds. Keep each snapshot's observation times when comparing runs.
+
+- **Returning accounts.** At the latest recorded PR opening or merge, take accounts whose
+  first recorded PR was at least 30 and less than 60 days ago. Count those opening another
+  PR at least 7 and less than 30 days after their first. Include closed and unmerged work.
+  Ignore unknown authors and logins ending in `[bot]`. Incomplete history can skew the cohort.
+- **Fixes.** Over seven days ending at that same event, count merged PRs titled `fix:` or
+  `fix(scope):`, distinct authors and the largest author's share of attributed PRs.
+  Count missing authors separately. Accounts may run fleets and other titles can hide repairs.
+- **Textbook coverage.** Compare covered items per book at the latest commit touching Lean
+  files and seven days earlier. Audit changes on days without a Lean commit appear at the
+  next Lean snapshot. The audit includes source corrections. A new audit, a split item or a
+  reclassification can move the total independently of theorems proved.
+- **Review follow-up.** Among observed merges with a submitted change request in the review
+  report, count those with a later approval on a different known commit from the first request.
+  The seven-day window applies to merges. The report includes sample sizes and omits the
+  card for older exports. To measure defect detection and unnecessary requests directly,
+  [compare labelled cases](../../review/scenarios.md#compare-review-workflows).
 
 ## Worker activity
 

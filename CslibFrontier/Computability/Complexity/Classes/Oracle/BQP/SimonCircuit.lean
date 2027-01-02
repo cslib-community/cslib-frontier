@@ -76,10 +76,9 @@ private theorem simonHasKernel_ofFn_iff {m n : ℕ} (zs : Fin m × Fin n → Boo
           congrArg BitString.bitEquiv.symm (congrFun hs0 j)),
       fun r => BitString.bitEquiv.symm.injective (by
         simpa [hmul, BitString.bitEquiv_symm_false] using
-          congrFun (mulVec_kernelVecBits (r := m) (n := n) M (by simp [M, hM_eq])
-            (by simp [M, hM_eq])) r)⟩
+          congrFun (mulVec_kernelVecBits (r := m) (n := n) M (by simp [M, hM_eq])) r)⟩
   · rintro ⟨s, hs_ne, hortho⟩
-    exact kernelVecBits_any_of_exists (r := m) (n := n) M (by simp [M, hM_eq]) (by simp [M, hM_eq])
+    exact kernelVecBits_any_of_exists (r := m) (n := n) M (by simp [M, hM_eq])
       ⟨fun j => BitString.bitEquiv.symm (s j),
         fun hv0 => hs_ne (funext fun j => BitString.bitEquiv.symm.injective (by
           simpa [BitString.bitEquiv_symm_false] using congrFun hv0 j)),
