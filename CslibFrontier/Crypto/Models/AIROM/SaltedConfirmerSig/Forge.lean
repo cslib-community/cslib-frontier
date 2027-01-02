@@ -62,6 +62,21 @@ private theorem pair_eq_iff_blsPerm_eq {F G₀ G₁ Gₜ : Type} [Field F] [AddC
   rw [map_smul, ← LinearMap.map_smul₂, hpair.eq_iff]
   exact blsPerm_eq_iff sk σ h
 
+private def csPlantSlice {Salt M X : Type} [DecidableEq Salt] (a : Salt) (H0 : Salt × M → X)
+    (h : M → X) : Salt × M → X
+  | (a', m') => if a' = a then h m' else H0 (a', m')
+
+private theorem extend_eq_csPlantSlice {Salt M X : Type} [DecidableEq Salt] (a : Salt)
+    (H0 : Salt × M → X) (h : M → X) :
+    Function.extend (fun m : M => (a, m)) h H0 = csPlantSlice a H0 h := by
+  funext ⟨a', m'⟩
+  by_cases ha : a' = a
+  · subst ha
+    have hinj : Function.Injective fun m : M => (a', m) := fun _ _ hm => congrArg Prod.snd hm
+    simp [csPlantSlice, hinj.extend_apply]
+  · have hnot : ¬ ∃ m : M, (a, m) = (a', m') := fun ⟨_, hm⟩ => ha (congrArg Prod.fst hm).symm
+    simp [csPlantSlice, ha, Function.extend_apply' _ _ _ hnot]
+
 private def patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [DecidableEq Salt] (a : Salt)
     (H0 : ConfirmerRoDomain Salt G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F)
     (hAux : ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) (hMsg : M → G₀) :
@@ -92,7 +107,7 @@ private theorem sum_toReal_patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [Finty
   rw [Probability.PMF.sum_bind_mul]
   refine Finset.sum_congr rfl fun H0 _ => congrArg _ ?_
   simp_rw [Probability.PMF.sum_bind_mul,
-    Probability.PMF.sum_pure_toReal_mul (Finset.mem_univ _), extend_eq_plantSlice]
+    Probability.PMF.sum_pure_toReal_mul (Finset.mem_univ _), extend_eq_csPlantSlice]
   let swap : (ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) × (M → G₀) →
       (ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) × (M → G₀) := fun (hAux, hMsg) =>
     (fun
@@ -105,11 +120,11 @@ private theorem sum_toReal_patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [Finty
   simp_rw [Finset.mul_sum]
   rw [← Fintype.sum_prod_type', Fintype.sum_equiv hinv.toPerm _ (fun p =>
       (uniformOracle _ _ p.1).toReal * ((uniformOracle M G₀ p.2).toReal *
-        φ (plantSlice a H0 p.1))) fun p => by
+        φ (csPlantSlice a H0 p.1))) fun p => by
     simp only [Function.Involutive.coe_toPerm, swap, uniformOracle, PMF.uniformOfFintype_apply]
     congr 3
     funext ⟨a', tag⟩
-    by_cases h : a' = a <;> cases tag <;> simp [plantSlice, patchMsgSlice, h],
+    by_cases h : a' = a <;> cases tag <;> simp [csPlantSlice, patchMsgSlice, h],
     Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun _ _ => ?_
   dsimp only

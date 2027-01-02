@@ -100,7 +100,6 @@ public noncomputable def unsaltedConfirmerForgeAdversary {F G₀ G₁ Gₜ M Sta
     ConfirmerForgeAdversary F G₀ G₁ Gₜ Unit M State S where
   preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), ConfirmerRoTag.msg m0)).1
   online σ c :=
-    open scoped Classical in
     let h0 : G₀ := Function.invFun (BitString.fintypeEncodingOfCardLe G₀ hS) σ
     pure (.forge m0 ⟨(), 0, recoverScalar F g₁ c.pkS • h0⟩)
 
@@ -112,7 +111,6 @@ public noncomputable def unsaltedConfirmerInvisRealIdealAdversary {F G₀ G₁ G
     ConfirmerInvisAdversary F G₀ G₁ Gₜ Unit M State M S where
   preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), ConfirmerRoTag.msg m0)).1
   online σ c :=
-    open scoped Classical in
     match c.reply with
     | .start => pure (.challenge m0 st0)
     | .signReply _ _ => pure (.finish false)
@@ -130,7 +128,6 @@ public noncomputable def unsaltedConfirmerInvisLRAdversary {F G₀ G₁ Gₜ M S
     ConfirmerInvisAdversary F G₀ G₁ Gₜ Unit M State (ConfirmerMsgPair M) S where
   preprocess H := BitString.fintypeEncodingOfCardLe G₀ hS (H ((), ConfirmerRoTag.msg m0)).1
   online σ c :=
-    open scoped Classical in
     match c.reply with
     | .start => pure (.challenge ⟨m0, m1⟩ st0)
     | .signReply _ _ => pure (.finish false)
