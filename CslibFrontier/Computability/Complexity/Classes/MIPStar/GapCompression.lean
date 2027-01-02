@@ -20,47 +20,58 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# Gap-preserving compression contract and `RE ⊆ MIP*` reduction
+# Gap-compression hypothesis and conditional `RE ⊆ MIP*` reduction
 
-This module freezes the canonical value-form **gap-preserving compression** contract
-`Cslib.Complexity.MIPStar.GapCompression` (the value-form soundness variant of
-[Ji, Natarajan, Vidick, Wright and Yuen, §12, Theorem 12.1][JNVWY2020],
-[arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), replacing item 2's entanglement lower
-bound `Ent` with value-form soundness) over 9-level conditionally linear normal-form verifiers
-(`Cslib.Complexity.MIPStar.NormalFormVerifier clLevels`), and proves the unconditional master
-reduction showing that any inhabitant of `GapCompression` directly yields `RE ⊆ MIP*`, `MIP* = RE`,
-halting reduction to `TwoProverGame.quantumValue`, and uncomputability of the entangled game value
-([JNVWY2020, §1.2-§1.3 and §12.2, Theorem 12.6 & Corollary 12.9][JNVWY2020]).
+This module defines the assumed value-form **gap-preserving compression** hypothesis
+`Cslib.Complexity.MIPStar.GapCompression` over 9-level conditionally linear normal-form verifiers
+(`Cslib.Complexity.MIPStar.NormalFormVerifier clLevels`), and proves the **conditional reduction**
+showing that `RE ⊆ MIP*`, `MIP* = RE`, a halting reduction to `TwoProverGame.quantumValue`, and
+uncomputability of the entangled game value all follow conditional on an assumed `GapCompression`
+hypothesis.
 
-The reduction implements Lin's value-form compressibility criterion in `Turing.MultiTapeTM`:
-(1) consumes `exists_desc_semidecides_valStar_gt_half` at `n₀ = max C₀ 2` for a zero-gap `> 1/2`
-value semidecider `uW`; (2) builds a self-referential `λ`-bounded `NormalFormVerifier clLevels`
-family via `Universal.paramSelfDesc` and `Universal.computableInO_runWord_dynamic`;
-(3) applies exponential tower induction (`tower n₀ (k + 1) = 2 ^ tower n₀ k`) to rule out `uW`
-halting before `d_A`, giving `val* = 1` on `a ∈ A` and `val* ≤ 1/2` on `a ∉ A`; and (4) compiles
-the family via `familyToGameVerifier` into a polynomial-time `Cslib.Complexity.GameVerifier`.
+For background on the unconditional results in the literature, see
+[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020]
+([arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), Theorem 12.1 p. 184, Theorem 12.6 and
+Corollary 12.9 p. 193). Note the structural distinction: JNVWY Theorem 12.1 proves a concrete
+compressor with an entanglement-dimension lower bound (`Ent`), whereas the Lean `GapCompression`
+structure assumes a compressor with value-form soundness (`val* ≤ 1/2`). This module proves only
+the conditional reduction from an assumed `GapCompression` hypothesis and does not claim an
+unconditional formalization of JNVWY Theorem 12.1, Theorem 12.6, or Corollary 12.9; constructing a
+concrete `GapCompression` inhabitant remains open under `#24666`.
+
+The conditional reduction implements Lin's value-form compressibility criterion in
+`Turing.MultiTapeTM`: (1) consumes `exists_desc_semidecides_valStar_gt_half` at `n₀ = max C₀ 2`
+for a zero-gap `> 1/2` value semidecider `uW`; (2) builds a self-referential `λ`-bounded
+`NormalFormVerifier clLevels` family via `Universal.paramSelfDesc` and
+`Universal.computableInO_runWord_dynamic`; (3) applies exponential tower induction
+(`tower n₀ (k + 1) = 2 ^ tower n₀ k`) to rule out `uW` halting before `d_A`, giving `val* = 1` on
+`a ∈ A` and `val* ≤ 1/2` on `a ∉ A`; and (4) compiles the family via `familyToGameVerifier` into a
+polynomial-time `Cslib.Complexity.GameVerifier`.
 
 ## Main definitions
 
 * `Cslib.Complexity.MIPStar.encCompressInput`: canonical encoding for compression inputs
   `((S_desc, D_desc), lam)`.
-* `Cslib.Complexity.MIPStar.GapCompression`: the value-form gap-preserving compression contract on
-  9-level normal-form verifiers (`clLevels = 9`).
+* `Cslib.Complexity.MIPStar.GapCompression`: assumed value-form gap-preserving compression
+  hypothesis on 9-level normal-form verifiers (`clLevels = 9`); constructing a concrete compressor
+  remains open under `#24666`.
 
 ## Main results
 
-* `Cslib.Complexity.MIPStar_eq_isRE_of_gapCompression`: any `GapCompression` implies
-  `MIPStar enc = {A | IsRE A enc}` for every `(α, enc)`.
-* `Cslib.Complexity.halting_reduces_to_quantumValue_of_gapCompression`: uniform polynomial-time
-  reduction from `haltingProblem` to `TwoProverGame.quantumValue` (`1` vs `≤ 1/2`).
-* `Cslib.Complexity.quantumValue_uncomputable_of_gapCompression`: no computable decider separates
-  entangled value `1` from `≤ 1/2` on polynomial-time `GameVerifier` games.
+* `Cslib.Complexity.MIPStar_eq_isRE_of_gapCompression`: conditional result showing that an assumed
+  `GapCompression` hypothesis implies `MIPStar enc = {A | IsRE A enc}` for every `(α, enc)`.
+* `Cslib.Complexity.halting_reduces_to_quantumValue_of_gapCompression`: conditional result yielding
+  a uniform polynomial-time reduction from `haltingProblem` to `TwoProverGame.quantumValue`
+  (`1` vs `≤ 1/2`) from an assumed `GapCompression` hypothesis.
+* `Cslib.Complexity.quantumValue_uncomputable_of_gapCompression`: conditional result showing that,
+  from an assumed `GapCompression` hypothesis, no computable decider separates entangled value `1`
+  from `≤ 1/2` on polynomial-time `GameVerifier` games.
 
 ## References
 
-* [Z. Ji, A. Natarajan, T. Vidick, J. Wright and H. Yuen, *MIP* = RE*
-  (arXiv:2001.04383v4)][JNVWY2020], §1.2-§1.3, §5.3-§5.4, and §12 (Theorem 12.1, Theorem 12.6, and
-  Corollary 12.9).
+* Background only (not unconditionally formalized here): [Z. Ji, A. Natarajan, T. Vidick,
+  J. Wright and H. Yuen, *MIP* = RE* (arXiv:2001.04383v4)][JNVWY2020], §1.2-§1.3, §5.3-§5.4, and
+  §12 (Theorem 12.1 p. 184; Theorem 12.6 and Corollary 12.9 p. 193).
 * [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013], §6.1.
 * Architectural design of value-form `GapCompression` and Lin's compressibility criterion informed
   by Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
@@ -77,15 +88,20 @@ namespace Cslib.Complexity.MIPStar
 
 open Cslib.PCP Cslib.PCP.CL Cslib.BitString Filter Turing.MultiTapeTM
 
-/-! ## Canonical encoding and `GapCompression` contract -/
+/-! ## Canonical encoding and `GapCompression` hypothesis -/
 
 /-- Canonical encoding for compression inputs `((S_desc, D_desc), lam)`. -/
 abbrev encCompressInput : (Universal.Desc × Universal.Desc) × ℕ ↪ List Bool :=
   encProd (encProd Universal.eDesc Universal.eDesc) encNat
 
-/-- **Value-form Gap-Preserving Compression** (value-form soundness variant of
-[JNVWY2020, §12, Theorem 12.1][JNVWY2020], replacing item 2's entanglement bound `Ent`) over
-9-level conditionally linear normal-form verifiers (`clLevels = 9`).
+/-- **Assumed Value-Form Gap-Preserving Compression Hypothesis** over 9-level conditionally linear
+normal-form verifiers (`clLevels = 9`).
+
+For background, see [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`,
+Theorem 12.1, p. 184). Unlike JNVWY Theorem 12.1, which proves a concrete compressor with an
+entanglement-dimension lower bound (`Ent`), this Lean structure assumes a compressor with
+value-form soundness (`val* ≤ 1/2`) as a hypothesis for the conditional results in this module;
+constructing a concrete inhabitant remains open under `#24666`.
 
 Given any `λ`-bounded normal-form verifier `V`, `compress` produces in polynomial time a new
 decider paired with the `V`-independent 9-level CL sampler `sampler lam` such that at every index
@@ -697,7 +713,7 @@ namespace Cslib.Complexity
 
 open Cslib.Complexity.MIPStar Cslib.PCP Cslib.PCP.CL Turing.MultiTapeTM
 
-/-! ## Master reduction: `GapCompression` implies `RE ⊆ MIP*` and `MIP* = RE` -/
+/-! ## Conditional reduction: `GapCompression` implies `RE ⊆ MIP*` and `MIP* = RE` -/
 
 private theorem isRE_subset_MIPStar_of_gapCompression (GC : GapCompression) {α : Type}
     (enc : α ↪ List Bool) : {A | IsRE A enc} ⊆ MIPStar enc := by
@@ -756,18 +772,30 @@ private theorem isRE_subset_MIPStar_of_gapCompression (GC : GapCompression) {α 
     (hLam (enc a)) (hbound (enc a)) (fun n w => ⟨_, hrun (enc a) n w⟩) huW
   exact ⟨fun ha => hmain.1 ((hdA a).mp ha), fun hna => hmain.2 (mt (hdA a).mpr hna)⟩
 
-/-- **`MIP* = RE` conditional on `GapCompression`**
-([JNVWY2020, §1.2 and §12.2, Corollary 12.9][JNVWY2020]): combines landed `MIPStar_subset_isRE`
+/-- **Conditional result (`MIP* = RE` from `GapCompression`):** conditional on an assumed
+`GapCompression` hypothesis, combines `MIPStar_subset_isRE`
 (`CslibFrontier/Computability/Complexity/Classes/MIPStar/RE.lean`) with the self-referential
-`RE ⊆ MIP*` compression reduction. -/
+`RE ⊆ MIP*` compression reduction to yield `MIPStar enc = {A | IsRE A enc}`.
+
+For background on the unconditional theorem, see
+[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §1.2 and §12.2,
+Corollary 12.9, p. 193); this theorem is a conditional result and does not claim an unconditional
+formalization of JNVWY Corollary 12.9 (constructing a concrete `GapCompression` compressor remains
+open under `#24666`). -/
 theorem MIPStar_eq_isRE_of_gapCompression (GC : GapCompression) {α : Type}
     (enc : α ↪ List Bool) : MIPStar enc = {A | IsRE A enc} :=
   Set.Subset.antisymm (MIPStar_subset_isRE enc) (isRE_subset_MIPStar_of_gapCompression GC enc)
 
-/-- **Native Halting Reduction to Entangled Game Value**
-([JNVWY2020, §12.2, Theorem 12.6][JNVWY2020]): from any `GapCompression`, there is a uniform
-polynomial-time `GameVerifier` on `List Bool × List Bool` whose game has entangled value `1` on
-halting pairs and at most `1/2` on non-halting pairs. -/
+/-- **Conditional result (halting reduction to entangled game value):** conditional on an assumed
+`GapCompression` hypothesis, there is a uniform polynomial-time `GameVerifier` on
+`List Bool × List Bool` whose game has entangled value `1` on halting pairs and at most `1/2` on
+non-halting pairs.
+
+For background on the unconditional halting reduction, see
+[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §12.2, Theorem 12.6,
+p. 193); this theorem is a conditional result and does not claim an unconditional formalization of
+JNVWY Theorem 12.6 (constructing a concrete `GapCompression` compressor remains open under
+`#24666`). -/
 theorem halting_reduces_to_quantumValue_of_gapCompression (GC : GapCompression) :
     ∃ V : GameVerifier (List Bool × List Bool),
       V.IsPolyTime (encProd encBits encBits) ∧
@@ -777,10 +805,16 @@ theorem halting_reduces_to_quantumValue_of_gapCompression (GC : GapCompression) 
   mem_MIPStar.mp
     (isRE_subset_MIPStar_of_gapCompression GC (encProd encBits encBits) isRE_haltingProblem)
 
-/-- **Uncomputability of the Entangled Value** (direct consequence of
-[JNVWY2020, §12.2, Theorem 12.6][JNVWY2020]; see §1.2-§1.3): from any `GapCompression`, there exists
-a polynomial-time `GameVerifier` whose games of entangled value `1` cannot be separated from those
-of entangled value at most `1/2` by any computable Boolean decider. -/
+/-- **Conditional result (uncomputability of entangled game value):** conditional on an assumed
+`GapCompression` hypothesis, there exists a polynomial-time `GameVerifier` whose games of
+entangled value `1` cannot be separated from those of entangled value at most `1/2` by any
+computable Boolean decider.
+
+For background on the unconditional undecidability consequence, see
+[Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §1.2-§1.3 and §12.2,
+Theorem 12.6 and Corollary 12.9, p. 193); this theorem is a conditional result and does not claim
+an unconditional formalization of JNVWY Theorem 12.6 or Corollary 12.9 (constructing a concrete
+`GapCompression` compressor remains open under `#24666`). -/
 theorem quantumValue_uncomputable_of_gapCompression (GC : GapCompression) :
     ∃ V : GameVerifier (List Bool × List Bool),
       V.IsPolyTime (encProd encBits encBits) ∧
