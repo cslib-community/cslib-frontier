@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Bounds
+public import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.BFROM
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.SaltedDetPKE.Bounds
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -325,7 +326,8 @@ public theorem negligible_airom_saltedEwH_priv_of_pke_le
   linarith
 
 /-- Sharp `Filter.Eventually` `Negligible` lift for single-message `PRIV1-CDA` at single balanced
-budget `balancedBudget n (S n) (T n) 1 |Salt n|` (tracking issue #25914). -/
+budget `balancedBudget n (S n) (T n) 1 |Salt n|` (tracking issue #25914; no adversary efficiency
+class or reduction efficiency certificate). -/
 public theorem negligible_airom_saltedEwH_priv1_of_pke_le
     (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
@@ -398,8 +400,39 @@ private theorem advantage_constUnitPKE_eq_zero {M R St : Type} {q : ℕ}
     simp [basePkeMultiIndCpaGame, constUnitPKE]
   simp [heq, Game.advantage]
 
+private noncomputable def halfUniformBitString (k : ℕ) (b : Bool) :
+    ProbComp (BitString (k + 1)) := do
+  let r ← $ᵗ (BitString k)
+  pure (Fin.cons b r)
+
+private theorem eval_halfUniformBitString_le (k : ℕ) (b : Bool) (m : BitString (k + 1)) :
+    (ProbComp.eval (halfUniformBitString k b) m).toReal ≤ ((2 : ℝ) ^ k)⁻¹ := by
+  have heq : ProbComp.eval (halfUniformBitString k b) m =
+      if m 0 = b then ((2 : ENNReal) ^ k)⁻¹ else 0 := by
+    simp only [halfUniformBitString, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+      PMF.bind_apply, PMF.uniformOfFintype_apply, PMF.pure_apply, tsum_fintype, BitString,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+    by_cases hm : m 0 = b
+    · rw [ite_eq_left hm, Finset.sum_eq_single (Fin.tail m)]
+      · simp [← hm, Fin.cons_self_tail]
+      · intro r _ hne
+        simp only [mul_eq_zero, ite_eq_right_iff]
+        right
+        intro h
+        exact absurd (by simpa [Fin.tail_cons] using congrArg Fin.tail h.symm) hne
+      · exact fun h => absurd (Finset.mem_univ _) h
+    · rw [ite_eq_right hm]
+      refine Finset.sum_eq_zero fun r _ => ?_
+      have hne : m ≠ Fin.cons b r := fun h => hm (by simpa using congrFun h 0)
+      simp [hne]
+  rw [heq]
+  split_ifs
+  · simp
+  · positivity
+
 /-- Closed `T = 1` non-vacuity witnesses for `BF-ROM`, `AI-ROM`, and `S = 0` pure-ROM
-`PRIV1-CDA` bounds over `BitString 10` (`mu = 1 / 1024`). -/
+`PRIV1-CDA` bounds over two distinct high-min-entropy samplers on `BitString 10` (fixed first bit
+`false` vs `true`, `mu = 1 / 512`). -/
 private example :
     let E := constUnitPKE (BitString 10) (BitString 4)
     let O : BitFixingOracle (EwHDomain (BitString 10) Unit (BitString 10)) (BitString 4) 16 :=
@@ -412,30 +445,33 @@ private example :
       { preprocess := fun _ _ => false, online := fun _ => B }
     let A0 : SaltedEwH1Adversary (BitString 10) Unit (BitString 10) (BitString 4) Unit 0 :=
       { preprocess := fun _ => Fin.elim0, online := fun _ => B }
-    (Game.advantage (bfromGame O (saltedEwHPriv1Exp E ($ᵗ (BitString 10))) B)
-        (bfromGame O (saltedEwHPriv1Exp E ($ᵗ (BitString 10))) B) : ℝ) < 1 / 16 ∧
-      (Game.advantage (saltedEwHPriv1Game E ($ᵗ (BitString 10)) A)
-        (saltedEwHPriv1Game E ($ᵗ (BitString 10)) A) : ℝ) < 1 / 4 ∧
-      (Game.advantage (saltedEwHPriv1Game E ($ᵗ (BitString 10)) A0)
-        (saltedEwHPriv1Game E ($ᵗ (BitString 10)) A0) : ℝ) ≤ 2 / 1024 := by
-  intro E O B A A0
-  have hmax (m : BitString 10) : (ProbComp.eval ($ᵗ (BitString 10)) m).toReal ≤ 1 / 1024 := by
-    simp [ProbComp.eval_uniform, BitString]
+    let msg₀ := halfUniformBitString 9 false
+    let msg₁ := halfUniformBitString 9 true
+    (Game.advantage (bfromGame O (saltedEwHPriv1Exp E msg₀) B)
+        (bfromGame O (saltedEwHPriv1Exp E msg₁) B) : ℝ) < 1 / 16 ∧
+      (Game.advantage (saltedEwHPriv1Game E msg₀ A)
+        (saltedEwHPriv1Game E msg₁ A) : ℝ) < 1 / 4 ∧
+      (Game.advantage (saltedEwHPriv1Game E msg₀ A0)
+        (saltedEwHPriv1Game E msg₁ A0) : ℝ) ≤ 2 / 512 := by
+  intro E O B A A0 msg₀ msg₁
+  have hmax (b : Bool) (m : BitString 10) :
+      (ProbComp.eval (halfUniformBitString 9 b) m).toReal ≤ 1 / 512 :=
+    (eval_halfUniformBitString_le 9 b m).trans_eq (by norm_num)
   have hB : ∀ ch, (B ch).IsQueryBounded 1 :=
     fun ch => (IsQueryBounded.query (ch.salt, ch.pk, fun _ => false)).bind fun _ => .pure _ 0
-  have h1 := bfrom_saltedEwH_priv1_le_of_pke_le O E ($ᵗ (BitString 10)) ($ᵗ (BitString 10))
-    (epsPke := 0) hmax hmax hB
+  have h1 := bfrom_saltedEwH_priv1_le_of_pke_le O E msg₀ msg₁
+    (epsPke := 0) (hmax false) (hmax true) hB
     (by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
     (by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
     (by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
   have h2 := airom_saltedEwH_priv1_le_of_pke_le (S := 4) (T := 1) (P := 256) (slack := 4)
-    (epsPke := 0) E ($ᵗ (BitString 10)) ($ᵗ (BitString 10)) hmax hmax A
+    (epsPke := 0) E msg₀ msg₁ (hmax false) (hmax true) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ => hB) (by norm_num) (by norm_num)
     (fun _ _ => by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
     (fun _ _ => by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
     (fun _ _ => by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
   have h3 := airom_saltedEwH_priv1_pure_le_of_pke_le (T := 1) (epsPke := 0)
-    E ($ᵗ (BitString 10)) ($ᵗ (BitString 10)) hmax hmax A0
+    E msg₀ msg₁ (hmax false) (hmax true) A0
     (AIROMAdversary.isQueryBounded_of_forall fun _ => hB)
     (by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
     (by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])
@@ -448,32 +484,40 @@ private example :
   exact ⟨by linarith, by linarith, by linarith⟩
 
 /-- Closed `T = 1` asymptotic `Negligible` witness for
-`negligible_airom_saltedEwH_priv1_of_pke_le` on `Salt n = M n = BitString n`, `S n = n`, `T n = 1`.
--/
+`negligible_airom_saltedEwH_priv1_of_pke_le` on two distinct high-min-entropy samplers over
+`Salt n = M n = BitString (n + 1)` (fixed first bit `false` vs `true`), `S n = n`, `T n = 1`. -/
 private example :
-    let E (n : ℕ) := constUnitPKE (BitString n) (BitString 1)
-    let A (n : ℕ) : SaltedEwH1Adversary (BitString n) Unit (BitString n) (BitString 1) Unit n :=
+    let E (n : ℕ) := constUnitPKE (BitString (n + 1)) (BitString 1)
+    let A (n : ℕ) :
+        SaltedEwH1Adversary (BitString (n + 1)) Unit (BitString (n + 1)) (BitString 1) Unit n :=
       { preprocess := fun _ _ => false
         online := fun _ ch => do
           let _ ← ProbOracleComp.query (ch.salt, ch.pk, fun _ => false)
           pure false }
     Negligible fun n =>
-      Game.advantage (saltedEwHPriv1Game (E n) ($ᵗ (BitString n)) (A n))
-        (saltedEwHPriv1Game (E n) ($ᵗ (BitString n)) (A n)) := by
+      Game.advantage (saltedEwHPriv1Game (E n) (halfUniformBitString n false) (A n))
+        (saltedEwHPriv1Game (E n) (halfUniformBitString n true) (A n)) := by
   intro E A
-  have hSaltS : Negligible fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) := by
-    have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
-        (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
+  have hSaltS : Negligible fun n => (n : ℝ≥0) / (Fintype.card (BitString (n + 1)) : ℝ≥0) := by
+    have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString (n + 1)) : ℝ≥0) ≤
+        (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by
+      simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow,
+        Nat.cast_ofNat]
+      exact div_le_div_of_nonneg_left zero_le (by positivity)
+        (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
     negligible using hle
   have hQueryMu : Negligible fun n => (1 : ℝ≥0) * ((2 : ℝ≥0) ^ n)⁻¹ := by negligible
-  have hmax (n : ℕ) (m : BitString n) :
-      (ProbComp.eval ($ᵗ (BitString n)) m).toReal ≤ ((((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ) := by
-    simp [ProbComp.eval_uniform, BitString]
+  have hmax (b : Bool) (n : ℕ) (m : BitString (n + 1)) :
+      (ProbComp.eval (halfUniformBitString n b) m).toReal ≤ ((((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) : ℝ) := by
+    simpa using eval_halfUniformBitString_le n b m
   exact negligible_airom_saltedEwH_priv1_of_pke_le (mu := fun n => ((2 : ℝ≥0) ^ n)⁻¹)
     (epsPke := fun _ => 0) (PolynomiallyBounded.const 1) hSaltS
-    (.of_forall fun n => by simp [BitString]) (by simpa using hQueryMu) (by negligible) E
-    (fun n => $ᵗ (BitString n)) (fun n => $ᵗ (BitString n))
-    (.of_forall hmax) (.of_forall hmax) A
+    (.of_forall fun n => by
+      simp only [BitString, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      exact Nat.pow_le_pow_right two_pos (Nat.le_succ n))
+    (by simpa using hQueryMu) (by negligible) E
+    (fun n => halfUniformBitString n false) (fun n => halfUniformBitString n true)
+    (.of_forall (hmax false)) (.of_forall (hmax true)) A
     (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ ch =>
       (IsQueryBounded.query (ch.salt, ch.pk, fun _ => false)).bind fun _ => .pure _ 0)
     (.of_forall fun _ _ _ => by simp [basePkeIndCpaGame, E, advantage_constUnitPKE_eq_zero])

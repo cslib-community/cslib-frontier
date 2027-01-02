@@ -67,7 +67,7 @@ left-vs-right `IND-CPA` games (`basePkeMultiIndCpaGame`, `basePkeIndCpaGame`).
 namespace Cslib.Crypto.AIROM.SaltedDetPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Base Randomized PKE and Salted `EwH` Construction -/
 
@@ -156,15 +156,20 @@ public theorem hasMaxMarginalProb_of_minEntropy {M : Type} {q : ℕ}
     HasMaxMarginalProb msgSamp ((2 : ℝ) ^ (-k)) :=
   fun i m => (PMF.le_minEntropy_iff _).mp (hmin i) m
 
+/-- Lift a single-message sampler to a `1`-tuple sampler. -/
+@[expose] public def lift1Msg {M : Type} (samp : ProbComp M) : ProbComp (Fin 1 → M) := do
+  let m ← samp
+  pure fun _ => m
+
 /-- A single-message min-entropy lower bound yields `HasMaxMarginalProb` for the lifted `1`-tuple
 sampler. -/
 public theorem hasMaxMarginalProb_of_maxProb {M : Type} (samp : ProbComp M) {mu : ℝ}
     (hmax : ∀ m : M, (ProbComp.eval samp m).toReal ≤ mu) :
-    HasMaxMarginalProb (do let m ← samp; pure fun _ : Fin 1 => m) mu := by
+    HasMaxMarginalProb (lift1Msg samp) mu := by
   intro i m
-  have hmap : (ProbComp.eval (do let m ← samp; pure fun _ : Fin 1 => m)).map (fun ms => ms i) =
+  have hmap : (ProbComp.eval (lift1Msg samp)).map (fun ms => ms i) =
       ProbComp.eval samp := by
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
+    simp only [lift1Msg, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     exact PMF.bind_pure _
   rw [hmap]
   exact hmax m
@@ -209,11 +214,6 @@ public abbrev SaltedEwH1Online (Salt PK M R C : Type) : Type :=
 /-- `(S, T)`-`AI-ROM` adversary for single-message salted `EwH` `PRIV1-CDA`. -/
 public abbrev SaltedEwH1Adversary (Salt PK M R C : Type) (S : ℕ) : Type :=
   AIROMAdversary (EwHDomain Salt PK M) R S (SaltedEwH1Challenge Salt PK C) Bool
-
-/-- Lift a single-message sampler to a `1`-tuple sampler. -/
-@[expose] public def lift1Msg {M : Type} (samp : ProbComp M) : ProbComp (Fin 1 → M) := do
-  let m ← samp
-  pure fun _ => m
 
 /-- Lift a single-message online callback to a `1`-message multi-message callback. -/
 @[expose] public def lift1Online {Salt PK M R C : Type}
@@ -262,7 +262,7 @@ public theorem isQueryBounded_queryVec {D R : Type} :
 
 section Experiments
 
-variable {Salt PK SK M R C : Type} {q S : ℕ}
+variable {Salt PK SK M R C : Type} {q : ℕ}
   [Fintype Salt] [Nonempty Salt] [Fintype R] [Nonempty R]
 
 /-- Real `q`-message salted `EwH` `PRIV-CDA` experiment: sample salt `a`, key pair `(pk, sk)`,

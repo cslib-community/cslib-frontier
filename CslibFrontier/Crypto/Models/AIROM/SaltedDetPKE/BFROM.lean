@@ -200,52 +200,34 @@ private theorem abs_real_rand_pt_le (O : BitFixingOracle (EwHDomain Salt PK M) R
             (B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩) := by
   by_cases hfix : ∃ i : Fin q, (a, pk, ms i) ∈ O.fixed
   · rw [ite_eq_left hfix]
-    have h1 : |Pr[O.toPMF.bind fun H =>
-        ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (H (a, pk, ms i))⟩).run
-          fun x => pure (H x))] -
-      Pr[O.toPMF.bind fun H =>
-        (PMF.uniformOfFintype (Fin q → R)).bind fun rs =>
-          ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩).run
-            fun x => pure (H x))]| ≤ 1 := by
-      simpa only [Game.coe_advantage, Game.coe_succProbability] using
-        NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
-    have hnn : 0 ≤ ∑ H : EwHDomain Salt PK M → R, (O.toPMF H).toReal *
-        ∑ rs : Fin q → R, (PMF.uniformOfFintype (Fin q → R) rs).toReal *
-          predHitProb H (fun x => decide (∃ i : Fin q, x = (a, pk, ms i)))
-            (B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩) :=
-      Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg <|
-        Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg
-    linarith
+    refine le_trans (b := (1 : ℝ)) ?_ (le_add_of_nonneg_right <| Finset.sum_nonneg fun _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg <| Finset.sum_nonneg fun _ _ =>
+        mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+    simpa only [Game.coe_advantage, Game.coe_succProbability] using
+      NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)
   · push Not at hfix
     rw [ite_eq_right (by push Not; exact hfix), zero_add]
+    have hxs_inj : Function.Injective (fun i => (a, pk, ms i)) :=
+      fun _ _ h => hms (by simpa using h)
     have hrep :
         (O.toPMF.bind fun H =>
           ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (H (a, pk, ms i))⟩).run
             fun x => pure (H x))) =
-        O.toPMF.bind fun H0 =>
-          (PMF.uniformOfFintype (Fin q → R)).bind fun rs =>
-            ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩).run
-              fun x => pure (updateMany H0 (fun i => (a, pk, ms i)) rs x)) := by
+        O.toPMF.bind fun H0 => (PMF.uniformOfFintype (Fin q → R)).bind fun rs =>
+          ProbComp.eval ((B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩).run
+            fun x => pure (updateMany H0 (fun i => (a, pk, ms i)) rs x)) := by
       conv_lhs => rw [← toPMF_bind_updateMany_uniform O (fun i => (a, pk, ms i)) hfix]
-      simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-      refine congrArg (PMF.bind _) (funext fun H0 => congrArg (PMF.bind _) (funext fun rs => ?_))
-      have hxs_inj : Function.Injective (fun i => (a, pk, ms i)) :=
-        fun _ _ h => hms (by simpa using h)
-      simp only [updateMany_apply_self H0 hxs_inj rs]
+      simp [PMF.bind_bind, PMF.bind_map, Function.comp_def, updateMany_apply_self _ hxs_inj]
     rw [hrep]
     simp only [Probability.PMF.bind_apply_toReal, ← Finset.sum_sub_distrib]
     refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H0 _ => ?_)
+    rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, ← Finset.sum_sub_distrib]
+    refine mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+      (Finset.sum_le_sum fun rs _ => ?_)) ENNReal.toReal_nonneg
     rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    rw [← Finset.sum_sub_distrib]
-    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun rs _ => ?_)
-    rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    exact abs_run_agree_sub_le
-      (updateMany H0 (fun i => (a, pk, ms i)) rs) H0
-      (fun x => decide (∃ i : Fin q, x = (a, pk, ms i)))
-      (fun x hx => updateMany_apply_of_ne H0 _ rs fun i heq => by simp [heq] at hx)
-      (B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩)
+    exact mul_le_mul_of_nonneg_left (abs_run_agree_sub_le _ H0 _
+      (fun x hx => updateMany_apply_of_ne H0 _ rs fun i heq => by simp [heq] at hx) _)
+      ENNReal.toReal_nonneg
 
 private theorem real_rand_key_le (O : BitFixingOracle (EwHDomain Salt PK M) R P)
     (E : BasePKE PK SK M R C) (msgSamp : ProbComp (Fin q → M)) {mu : ℝ}
@@ -256,16 +238,15 @@ private theorem real_rand_key_le (O : BitFixingOracle (EwHDomain Salt PK M) R P)
         (Game.succProbability (hitKeyGame O E msgSamp B pk false) : ℝ) := by
   let hitTerm (a : Salt) (ms : Fin q → M) : ℝ :=
     ∑ H : EwHDomain Salt PK M → R, (O.toPMF H).toReal * ∑ rs : Fin q → R,
-      (Fintype.card (Fin q → R) : ℝ)⁻¹ *
-        predHitProb H (fun x => decide (∃ i : Fin q, x = (a, pk, ms i)))
-          (B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩)
+      (Fintype.card (Fin q → R) : ℝ)⁻¹ * predHitProb H
+        (fun x => decide (∃ i : Fin q, x = (a, pk, ms i)))
+        (B ⟨a, pk, fun i => E.enc pk (ms i) (rs i)⟩)
   have hhit : (Game.succProbability (hitKeyGame O E msgSamp B pk false) : ℝ) =
       ∑ a : Salt, (Fintype.card Salt : ℝ)⁻¹ *
         ∑ ms : Fin q → M, (ProbComp.eval msgSamp ms).toReal * hitTerm a ms := by
     rw [Game.coe_succProbability, hitKeyGame]
     simp only [Bool.false_eq_true, ↓reduceIte, Probability.PMF.bind_apply_toReal,
-      Probability.PMF.uniformOfFintype_apply_toReal]
-    simp_rw [← predHitProb_eq_map_snd]
+      Probability.PMF.uniformOfFintype_apply_toReal, ← predHitProb_eq_map_snd]
     exact Finset.sum_congr rfl fun _ _ => congrArg _ <| Finset.sum_congr rfl fun _ _ =>
       congrArg _ <| Probability.PMF.sum_toReal_mul_const (ProbComp.eval msgSamp) _
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hhit]
@@ -291,10 +272,7 @@ private theorem real_rand_key_le (O : BitFixingOracle (EwHDomain Salt PK M) R P)
             (if ∃ i : Fin q, (a, pk, ms i) ∈ O.fixed then (1 : ℝ) else 0)) +
         ∑ a : Salt, (Fintype.card Salt : ℝ)⁻¹ *
           ∑ ms : Fin q → M, (ProbComp.eval msgSamp ms).toReal * hitTerm a ms := by
-        rw [← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by
-          rw [← mul_add, ← Finset.sum_add_distrib]
-          exact congrArg _ (Finset.sum_congr rfl fun _ _ => mul_add _ _ _)
+        simp only [mul_add, Finset.sum_add_distrib]
     _ ≤ _ := add_le_add (fixed_hit_mass_le O pk msgSamp hmax) le_rfl
 
 omit [Fintype M] [DecidableEq M] in

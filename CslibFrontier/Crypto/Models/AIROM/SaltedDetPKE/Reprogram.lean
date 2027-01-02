@@ -21,7 +21,7 @@ Proof-internal helpers supporting `CslibFrontier.Crypto.Models.AIROM.SaltedDetPK
 namespace Cslib.Crypto.AIROM.SaltedDetPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped ENNReal
 
 /-! ### Multi-Point Bit-Fixing Reprogramming -/
 
@@ -131,13 +131,11 @@ public theorem toPMF_bind_updateMany_uniform {D R : Type}
 section Helpers
 
 variable {Salt PK M R : Type} {q P T : ℕ}
-  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype PK] [DecidableEq PK]
+  [Fintype Salt] [DecidableEq Salt]
+  [DecidableEq PK]
   [Fintype M] [DecidableEq M]
-  [Fintype R] [Nonempty R]
 
-omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
-  [DecidableEq M] [Fintype R] [Nonempty R] in
+omit [Fintype Salt] [DecidableEq Salt] [DecidableEq PK] [DecidableEq M] in
 private theorem sum_coord_fiber (msgSamp : ProbComp (Fin q → M)) (i : Fin q) (f : M → ℝ) :
     ∑ ms : Fin q → M, (ProbComp.eval msgSamp ms).toReal * f (ms i) =
       ∑ m : M, (((ProbComp.eval msgSamp).map (fun ms => ms i)) m).toReal * f m := by
@@ -160,7 +158,6 @@ private theorem sum_coord_fiber (msgSamp : ProbComp (Fin q → M)) (i : Fin q) (
     simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hms
     rw [hms]
 
-omit [Nonempty Salt] [Fintype PK] [Fintype R] [Nonempty R] in
 private theorem card_fixed_slice_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P) (pk : PK) :
     ∑ a : Salt, ∑ m : M, (if (a, pk, m) ∈ O.fixed then (1 : ℝ) else 0) ≤ (P : ℝ) := by
@@ -175,7 +172,6 @@ private theorem card_fixed_slice_le
   rw [heq]
   exact_mod_cast Finset.card_image_le.trans ((Finset.card_filter_le _ _).trans O.card_le)
 
-omit [Fintype PK] [Fintype R] [Nonempty R] in
 /-- Union bound on the probability that a random salt and message tuple hit `O.fixed`. -/
 public theorem fixed_hit_mass_le
     (O : BitFixingOracle (EwHDomain Salt PK M) R P) (pk : PK)
@@ -242,8 +238,7 @@ public theorem fixed_hit_mass_le
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
         ring
 
-omit [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype PK] [DecidableEq PK]
-  [Fintype M] [DecidableEq M] [Fintype R] [Nonempty R] in
+omit [Fintype Salt] [DecidableEq Salt] [DecidableEq PK] [Fintype M] [DecidableEq M] in
 /-- Express `predHitProb` as the probability that the latch flag equals `true`. -/
 public theorem predHitProb_eq_map_snd
     (H : EwHDomain Salt PK M → R) (pred : EwHDomain Salt PK M → Bool)
@@ -256,7 +251,7 @@ public theorem predHitProb_eq_map_snd
   refine tsum_congr fun ⟨_, flag⟩ => ?_
   cases flag <;> simp
 
-omit [Fintype Salt] [Nonempty Salt] [Fintype PK] [Fintype M] [Fintype R] [Nonempty R] in
+omit [Fintype Salt] [Fintype M] in
 private theorem predHitProb_exists_le_sum
     (H : EwHDomain Salt PK M → R) (a : Salt) (pk : PK) (ms : Fin q → M)
     (prog : ProbOracleComp (fun _ : EwHDomain Salt PK M => R) Bool) :
@@ -302,7 +297,7 @@ private theorem predHitProb_exists_le_sum
           (fun _ _ => zero_le) (Finset.mem_univ i)
   · simp [h]
 
-omit [Fintype Salt] [Nonempty Salt] [Fintype PK] [Fintype R] [Nonempty R] in
+omit [Fintype Salt] in
 /-- For any `T`-query program independent of `ms`, the expected probability of querying some
 `(a, pk, ms i)` is at most `q * T * mu`. -/
 public theorem avg_dummy_hit_le

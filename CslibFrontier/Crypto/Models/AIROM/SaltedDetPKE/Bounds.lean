@@ -42,8 +42,7 @@ certificate). Standalone computational `IND-CPA` -> `PRIV-CDA` security remains 
 
 namespace Cslib.Crypto.AIROM.SaltedDetPKE
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open Cslib.Probability
 
 section ConcreteAIROM
 

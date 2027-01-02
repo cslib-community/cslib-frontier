@@ -49,7 +49,7 @@ computational assumption on `sepBasePKE`).
 namespace Cslib.Crypto.AIROM.SaltedDetPKE
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-- Concrete base PKE exposing the plaintext and randomness `(m, r)` directly. -/
 @[expose] public def sepBasePKE (M : Type) :
