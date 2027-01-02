@@ -35,7 +35,9 @@ The proof combines marginal adjustment preserving the complementary marginal fro
 `CslibFrontier.Probability.StatisticalDistance.OptimalCoupling` (Lemma 9.4), bipartite
 almost-no-signaling rounding with exact error `3 * ε₁ + 2 * ε₂` (Lemma 9.5), single-step
 conditioning via `sum_dist_filter_sideJoint_le` and `sum_sq_dist_map_filter_le` (Lemma 9.6), and
-the `L = 0` recursion `ParallelRepetition.noSignaling_le_pow_of_step` (Lemma 8.6).
+the `L = 0` recursion `ParallelRepetition.noSignaling_le_pow_of_step`, a fixed-constant
+natural-logarithm variant of Lemma 8.6 with `C ^ 2 ≤ 50` and fixed denominator `1000` (leaving open
+the general Lemma 8.6 form with arbitrary `c > 5` under the square root and denominator `10c`).
 
 ## Main definitions
 
@@ -56,8 +58,10 @@ the `L = 0` recursion `ParallelRepetition.noSignaling_le_pow_of_step` (Lemma 8.6
 ## References
 
 * [T. Holenstein, *Parallel repetition: simplifications and the no-signaling case*, Theory of
-  Computing 5(8):141-172, 2009][Holenstein2009] (Section 2.1 Lemma 2.1 eq. (2.4) p. 145, Section 8
-  Lemma 8.6 p. 161, Section 9 Theorem 9.3 and Lemmas 9.4-9.6 pp. 164-166).
+  Computing 5(8):141-172, 2009][Holenstein2009] (Section 2.1 Lemma 2.1 eq. (2.4) p. 145; Section 8
+  Lemma 8.6 p. 161, used in its fixed-constant natural-logarithm variant with `C ^ 2 ≤ 50` and
+  fixed denominator `1000`, leaving open the general `c > 5` / `10c` form; Section 9 Theorem 9.3
+  and Lemmas 9.4-9.6 pp. 164-166).
 * Builds on `CslibFrontier.Probability.PMF.Event` authored by Josha Dekker, Devon Tuma, Kexing
   Ying, Samuel Schlesinger, and Renfei Zhou.
 -/

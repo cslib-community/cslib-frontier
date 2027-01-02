@@ -49,8 +49,10 @@ embedding lemmas establish.
   `p_n ≤ (1 - (1 - v)³ / 6000)^{n / L}`, for `0 ≤ C ≤ 21`.
 * `Cslib.PCP.ParallelRepetition.le_exp_of_step`: the answer-size-independent (`L = 0`) bound
   `p_n ≤ exp (-((1 - v)² n / 3200))` for `C ≤ 20`, used for projection games.
-* `Cslib.PCP.ParallelRepetition.noSignaling_le_pow_of_step`: the `L = 0` power bound
-  `p_n ≤ (1 - (1 - v)² / 1000)^n` for `v ≤ 1` and `C² ≤ 50` (Holenstein Lemma 8.6).
+* `Cslib.PCP.ParallelRepetition.noSignaling_le_pow_of_step`: fixed-constant natural-logarithm
+  variant of Holenstein (2009) Lemma 8.6 (`L = 0`), giving `p_n ≤ (1 - (1 - v)² / 1000)^n` for
+  `v ≤ 1`, `C² ≤ 50`, and fixed denominator `1000` (leaving open the general Lemma 8.6 form with
+  arbitrary `c > 5` under the square root and denominator `10c`).
 * `Cslib.PCP.ParallelRepetition.exists_antitone_chain`: builds a greedy coordinate chain
   `∅ = C₀ ⊂ ⋯ ⊂ Cₙ = univ` for any antitone set function satisfying a one-step insertion bound.
 * `Cslib.PCP.ParallelRepetition.le_pow_of_rpow_step`: Holenstein-style 1/8-root induction for an
@@ -415,12 +417,15 @@ theorem le_exp_of_step (hv : 0 ≤ v) (hv1 : v ≤ 1) (hC : C ≤ 20)
     linarith only [hM_mul, hu2n, hu0, show (0 : ℝ) ≤ u * (n : ℝ) by positivity]
   exact hpn_le_pM.trans (hpM_le.trans hpow_exp)
 
-/-- **Holenstein's `L = 0` recursion** ([Holenstein, Section 8, Lemma 8.6, p. 161][Holenstein2009]),
-proved directly via `le_pow_of_step`: if `p 0 = 1`, `p` is nonnegative and nonincreasing, `v ≤ 1`,
-`C ^ 2 ≤ 50`, and every step satisfies
-`p (m + 1) ≤ p m * (v + C * √(ln (1 / p m) / (n - m)))`, then
-`p n ≤ (1 - (1 - v) ^ 2 / 1000) ^ n`. No lower bound on `v` or sign assumption on `C` is needed:
-`n = 0` gives `1 ≤ 1`, and `n > 0` forces `0 ≤ p 1 ≤ v`. -/
+/-- **Fixed-constant natural-logarithm variant of Holenstein's `L = 0` recursion**
+([Holenstein, Section 8, Lemma 8.6, p. 161][Holenstein2009]), proved directly via `le_pow_of_step`:
+if `p 0 = 1`, `p` is nonnegative and nonincreasing, `v ≤ 1`, `C ^ 2 ≤ 50`, and every step satisfies
+`p (m + 1) ≤ p m * (v + C * √(ln (1 / p m) / (n - m)))` (with the natural logarithm `Real.log`),
+then `p n ≤ (1 - (1 - v) ^ 2 / 1000) ^ n`. Unlike Holenstein's general Lemma 8.6, which takes an
+arbitrary `c > 5` under the square root and concludes denominator `10c`, this variant fixes
+`C ^ 2 ≤ 50` and denominator `1000` (leaving the general `c > 5` / `10c` form open). No lower bound
+on `v` or sign assumption on `C` is needed: `n = 0` gives `1 ≤ 1`, and `n > 0` forces
+`0 ≤ p 1 ≤ v`. -/
 theorem noSignaling_le_pow_of_step (hv1 : v ≤ 1) (hC : C ^ 2 ≤ 50)
     (hp0 : p 0 = 1) (hnn : ∀ m, 0 ≤ p m) (hmono : ∀ m, p (m + 1) ≤ p m)
     (hstep : ∀ m < n, p (m + 1) ≤
