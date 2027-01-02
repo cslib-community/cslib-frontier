@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.DifferentialEntropy.Power
+public import CslibFrontier.Probability.MutualInformation.GaussianMMSE
 import CslibFrontier.Probability.DifferentialEntropy.Maximum
 import CslibFrontier.Probability.Divergence.Continuous
 import CslibFrontier.Probability.Divergence.LowerSemicontinuity
