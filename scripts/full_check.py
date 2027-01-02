@@ -165,6 +165,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/check_semantic_advisory.py --base REF` to see it",
     "lake lint (affected modules)":
         "pull requests only (#5163); local full_check runs whole-library `lake lint` above",
+    "lake build (bump/next compatibility)":
+        "bump/next dispatches and same-repo repair PRs check a subset of the full build first",
     "lake build (merge group, fail fast)":
         "merge groups only; the `lake build` step with `--fail-fast`, so a failing group ends sooner",
     "Sample runner disk use": "hosted-runner disk telemetry",
@@ -198,6 +200,12 @@ CI_ONLY = {
         "optional GitHub Actions publication on a hosted PR after the remote cache missed",
     "Recover a missed bump cache from the verified Actions publication":
         "optional GitHub Actions publication after a matching bump bucket lookup missed",
+    "Recover checked modules from the previous bump attempt":
+        "protected bump dispatch only, after both the bucket and successful publications missed",
+    "Recheck completed modules for a bump retry":
+        "only after a cold staging build or lint failure, with the original job still red",
+    "Save checked modules for the next bump dispatch":
+        "upload a separate short-lived Actions artifact after a successful strict recheck",
     "Fail fast on total PR cache miss":
         "same-repo hosted PRs only; stops before an unintended cold build when all caches miss",
     "Prepare SigSnapshot refactor fast-lane":
@@ -221,6 +229,8 @@ CI_ONLY = {
     "Save .lake/build to the Actions cache": "main pushes only; CI cache",
     "Parallel-definition and duplicate-statement notices (advisory)":
         "advisory; never fails the job. Run `scripts/parallel_defs.py [--theorems]` to see it",
+    "Record interrupted duplication advisory":
+        "pull requests only; records an explicit incomplete notice if the duplication scan step is killed externally",
     "Upload early Lean advisory notices":
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
