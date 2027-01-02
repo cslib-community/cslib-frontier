@@ -380,7 +380,8 @@ private theorem frozenIndex_injective (I : FixedRotationInput) :
 
 private theorem frozenIndex_flag (I : FixedRotationInput)
     (e : Fin (frozenGraph I).edges.length) :
-    ((subdivide I)[(frozenIndex I e).val]'(subdivision_edge_lt I (frozenIndex I e))).frozen = true :=
+    ((subdivide I)[(frozenIndex I e).val]'(subdivision_edge_lt I
+      (frozenIndex I e))).frozen = true :=
   (List.mem_filter.mp (frozenIndex_get I e ▸ List.getElem_mem _)).2
 
 private theorem frozenIndex_vertex (I : FixedRotationInput)
