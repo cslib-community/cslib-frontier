@@ -38,7 +38,8 @@ over surviving items (without `meld` or arbitrary-handle `delete`) into a single
 width-blind standard-basis program (`Program .standard r`, `¬prog.ReadsWidth`, `prog.IsRandFree`)
 operating directly on `State.init I.encode` under `Fits w I.wordBound`, hiding `shFuelBound`
 internally and certifying `O(N * (r + 1) + M + 1)` (and
-`O(N * (rankThresholdForEps ε + 1) + M + 1)` for arbitrary `0 < ε : ℚ` when `I` supplies `I.rankThreshold = rankThresholdForEps ε`, where
+`O(N * (rankThresholdForEps ε + 1) + M + 1)` for arbitrary `0 < ε : ℚ` when `I` supplies
+`I.rankThreshold = rankThresholdForEps ε`, where
 `rankThresholdForEps ε = Nat.log 2 (Nat.ceil (12 / ε)) + 1`) native Word-RAM step counts alongside
 per-step corruption bounds, step-coupled `extractedEntries`, multiset-coupled `ckey` monotonicity,
 and online prefix-consistency (causality) of extraction outputs across operation prefixes.
