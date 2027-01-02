@@ -40,51 +40,18 @@ section GuessingHelpers
 
 private theorem sum_bind_sub_bind_eq {α ι : Type} (s : Finset ι) (μ : PMF α)
     (f g : α → Game) (f' g' : ι → α → Game)
-    (h : ∀ x, ((f x) true).toReal - ((g x) true).toReal =
-      ∑ i ∈ s, (((f' i x) true).toReal - ((g' i x) true).toReal)) :
-    ((μ.bind f) true).toReal - ((μ.bind g) true).toReal =
-      ∑ i ∈ s, (((μ.bind (f' i)) true).toReal - ((μ.bind (g' i)) true).toReal) := by
-  have hs (hFn : α → Game) : Summable fun x => (μ x).toReal * ((hFn x) true).toReal := by
-    have h0 : Summable fun x => (μ x * hFn x true).toReal :=
-      ENNReal.summable_toReal ((PMF.bind_apply μ hFn true) ▸ PMF.apply_ne_top (μ.bind hFn) true)
-    simpa only [ENNReal.toReal_mul] using h0
-  have hd (h1 h2 : α → Game) :
-      ((μ.bind h1) true).toReal - ((μ.bind h2) true).toReal =
-        ∑' x : α, (μ x).toReal * (((h1 x) true).toReal - ((h2 x) true).toReal) := by
-    rw [Probability.PMF.bind_apply_toReal_tsum, Probability.PMF.bind_apply_toReal_tsum,
-      ← Summable.tsum_sub (hs h1) (hs h2)]
-    exact tsum_congr fun x => (mul_sub _ _ _).symm
-  have hs' (i : ι) :
-      Summable fun x => (μ x).toReal * (((f' i x) true).toReal - ((g' i x) true).toReal) :=
-    ((hs (f' i)).sub (hs (g' i))).congr fun x => (mul_sub _ _ _).symm
+    (h : ∀ x, Pr[f x] - Pr[g x] = ∑ i ∈ s, (Pr[f' i x] - Pr[g' i x])) :
+    Pr[μ.bind f] - Pr[μ.bind g] = ∑ i ∈ s, (Pr[μ.bind (f' i)] - Pr[μ.bind (g' i)]) := by
+  have hs (k : α → Game) : Summable fun x => (μ x).toReal * ((k x) true).toReal :=
+    (ENNReal.summable_toReal ((PMF.bind_apply μ k true) ▸ (μ.bind k).apply_ne_top true)).congr
+      fun _ => ENNReal.toReal_mul
+  have hd (k₁ k₂ : α → Game) : ((μ.bind k₁) true).toReal - ((μ.bind k₂) true).toReal =
+      ∑' x, (μ x).toReal * (((k₁ x) true).toReal - ((k₂ x) true).toReal) := by
+    simp_rw [Probability.PMF.bind_apply_toReal_tsum, ← (hs k₁).tsum_sub (hs k₂), ← mul_sub]
   simp_rw [hd]
-  rw [← Summable.tsum_finsetSum fun i _ => hs' i]
+  rw [← Summable.tsum_finsetSum fun i _ =>
+    ((hs (f' i)).sub (hs (g' i))).congr fun _ => (mul_sub _ _ _).symm]
   exact tsum_congr fun x => by rw [h x, Finset.mul_sum]
-
-private theorem hibeAdaptToSel_prev_false {L mLen : ℕ} {G₁ G₂ Gₜ Salt Id State Req : Type}
-    [DecidableEq Id] (idGuess : HibeId L Id)
-    (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen)
-    (a : Salt) (mpk : G₁) (prev : Option (State × SaltedHibeReply G₁ G₂ mLen)) :
-    hibeAdaptToSel idGuess B
-      { salt := a, mpk := mpk, prev := prev.map fun p => ((p.1, false), p.2) } =
-      B { salt := a, mpk := mpk, prev := prev } >>= fun resp =>
-        match resp with
-        | .halt _ => pure (.halt false)
-        | .extract id st' =>
-          if id.isPrefixOf idGuess then pure (.halt false) else pure (.extract id (st', false))
-        | .challenge target req st' =>
-          if target = idGuess then pure (.challenge req (st', true)) else pure (.halt false) := by
-  rcases prev with _ | ⟨st, rep⟩ <;>
-    simp only [hibeAdaptToSel, Option.map_none, Option.map_some] <;>
-    refine congrArg (B _ >>= ·) (funext fun resp => ?_)
-  · cases resp with
-    | halt _ => simp
-    | extract _ _ => simp only [Bool.not_false, Bool.true_and]
-    | challenge _ _ _ => simp
-  · cases resp with
-    | halt _ => simp
-    | extract _ _ => simp only [Bool.not_false, Bool.true_and]
-    | challenge _ _ _ => simp
 
 variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [Field F] [Fintype F]
@@ -92,24 +59,42 @@ variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [AddCommGroup G₂] [Module F G₂]
   [DecidableEq Id]
 
+omit [Field F] [Fintype F] [AddCommGroup G₁] [Module F G₁] [AddCommGroup G₂] [Module F G₂] in
+private theorem hibeAdaptToSel_prev_false (idGuess : HibeId L Id)
+    (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen)
+    (a : Salt) (mpk : G₁) (prev : Option (State × SaltedHibeReply G₁ G₂ mLen)) :
+    hibeAdaptToSel idGuess B
+      { salt := a, mpk := mpk, prev := prev.map fun p => ((p.1, false), p.2) } =
+      B { salt := a, mpk := mpk, prev := prev } >>= fun
+        | .halt _ => pure (.halt false)
+        | .extract id st' =>
+          if id.isPrefixOf idGuess then pure (.halt false) else pure (.extract id (st', false))
+        | .challenge target req st' =>
+          if target = idGuess then pure (.challenge req (st', true)) else pure (.halt false) := by
+  cases prev <;>
+    simp only [hibeAdaptToSel, Option.map_none, Option.map_some] <;>
+    exact congrArg (B _ >>= ·) (funext fun
+      | .halt _ | .challenge _ _ _ => by simp
+      | .extract _ _ => by simp only [Bool.not_false, Bool.true_and])
+
 /-- After the challenge query, `hibeAdaptPostLoop` evaluates identically to `hibePostLoop`
 executed on the wrapped selective adversary `hibeAdaptToSel target B`. -/
 public theorem eval_hibeAdaptPostLoop_eq_post (g₁ : G₁) (target : HibeId L Id) (a : Salt) (msk : F)
     (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
     (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen) :
     ∀ (rem : ℕ) (st : State) (reply : SaltedHibeReply G₁ G₂ mLen),
-      ProbComp.eval ((hibeAdaptPostLoop g₁ target a msk B rem (some (st, reply))).run
-        fun d => pure (H d)) =
-        ProbComp.eval ((hibePostLoop g₁ target a msk (hibeAdaptToSel target B) rem
-          (some ((st, true), reply))).run fun d => pure (H d))
+      evalAgainstOracle (PMF.pure H)
+          (hibeAdaptPostLoop g₁ target a msk B rem (some (st, reply))) =
+        evalAgainstOracle (PMF.pure H)
+          (hibePostLoop g₁ target a msk (hibeAdaptToSel target B) rem (some ((st, true), reply)))
   | 0, st, reply => by
-    simp only [hibeAdaptPostLoop, hibePostLoop, hibeAdaptToSel, run_bind, ProbComp.eval_bind,
-      PMF.bind_bind]
+    simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPostLoop, hibePostLoop, hibeAdaptToSel,
+      run_bind, ProbComp.eval_bind, PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp <;> simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
   | rem + 1, st, reply => by
-    simp only [hibeAdaptPostLoop, hibePostLoop, hibeAdaptToSel, run_bind, ProbComp.eval_bind,
-      PMF.bind_bind]
+    simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPostLoop, hibePostLoop, hibeAdaptToSel,
+      run_bind, ProbComp.eval_bind, PMF.bind_bind]
     refine congrArg (PMF.bind _) (funext fun resp => ?_)
     cases resp with
     | halt _ | challenge _ _ _ => simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
@@ -118,53 +103,14 @@ public theorem eval_hibeAdaptPostLoop_eq_post (g₁ : G₁) (target : HibeId L I
         ProbComp.eval_pure, PMF.pure_bind]
       by_cases hpref : id.isPrefixOf target = true
       · simp only [hpref, ↓reduceIte]
-        exact eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B rem st' (.extractKey none)
+        simpa only [evalAgainstOracle, PMF.pure_bind] using
+          eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B rem st' (.extractKey none)
       · simp only [hpref, Bool.false_eq_true, ↓reduceIte, run_bind, ProbComp.eval_bind]
-        exact congrArg (PMF.bind _) (funext fun sk =>
-          eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B rem st' (.extractKey (some sk)))
+        exact congrArg (PMF.bind _) (funext fun sk => by
+          simpa only [evalAgainstOracle, PMF.pure_bind] using
+            eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B rem st' (.extractKey (some sk)))
 
 variable [AddCommGroup Gₜ] [Module F Gₜ] [Fintype Id]
-
-private theorem adaptPreLoop_challenge_diff_eq (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) (g₁ : G₁)
-    (sel : Req → BitString mLen) (a : Salt) (msk r : F)
-    (H : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen)
-    (B : SaltedHibeAdaptOnline L Salt G₁ G₂ Gₜ Id State Req mLen)
-    (k : ℕ) (queried : List (HibeId L Id)) (target : HibeId L Id) (req : Req) (st' : State) :
-    ((ProbComp.eval ((if queried.any (fun id => id.isPrefixOf target) then pure false
-      else do
-        let ct ← hibeOracleChallenge pair g₁ (some sel) a msk r target req
-        hibeAdaptPostLoop g₁ target a msk B k (some (st', .challengeCT ct))).run
-          fun d => pure (H d))) true).toReal -
-      ((ProbComp.eval ((if queried.any (fun id => id.isPrefixOf target) then pure false
-      else do
-        let ct ← hibeOracleChallenge pair g₁ none a msk r target req
-        hibeAdaptPostLoop g₁ target a msk B k (some (st', .challengeCT ct))).run
-          fun d => pure (H d))) true).toReal =
-      ∑ idGuess ∈ Finset.univ.filter (fun g : HibeId L Id => !queried.any (·.isPrefixOf g)),
-        ((ProbComp.eval ((if target = idGuess then do
-            let ct ← hibeOracleChallenge pair g₁ (some sel) a msk r idGuess req
-            hibePostLoop g₁ idGuess a msk (hibeAdaptToSel idGuess B) k
-              (some ((st', true), .challengeCT ct))
-          else pure false).run fun d => pure (H d)) true).toReal -
-        (ProbComp.eval ((if target = idGuess then do
-            let ct ← hibeOracleChallenge pair g₁ none a msk r idGuess req
-            hibePostLoop g₁ idGuess a msk (hibeAdaptToSel idGuess B) k
-              (some ((st', true), .challengeCT ct))
-          else pure false).run fun d => pure (H d)) true).toReal) := by
-  by_cases hbad : queried.any (fun id => id.isPrefixOf target) = true
-  · simp only [hbad, ↓reduceIte, sub_self]
-    refine (Finset.sum_eq_zero fun idGuess hid => ?_).symm
-    have hne : target ≠ idGuess := fun heq => by
-      subst heq
-      simp [hbad] at hid
-    simp [hne]
-  · rw [Finset.sum_eq_single target]
-    · simp only [hbad, Bool.false_eq_true, ↓reduceIte, run_bind, ProbComp.eval_bind]
-      simp_rw [eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B k st']
-    · intro idGuess _ hne
-      simp [hne.symm]
-    · intro hnot
-      exact absurd (by simp [hbad]) hnot
 
 /-- Pointwise adaptive-to-selective guessing identity on `hibeAdaptPreLoop` against a fixed
 oracle `H`. -/
@@ -184,63 +130,45 @@ public theorem pr_hibeAdaptPreLoop_sub_eq_sum (pair : G₁ →ₗ[F] G₂ →ₗ
           Pr[evalAgainstOracle (PMF.pure H)
             (hibePreLoop pair g₁ none idGuess a msk r (hibeAdaptToSel idGuess B) rem
               (prev.map fun p => ((p.1, false), p.2)))])
-  | 0, prev, queried => by
-    simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPreLoop, hibePreLoop,
-      hibeAdaptToSel_prev_false, run_bind, ProbComp.eval_bind, PMF.bind_bind]
-    refine sum_bind_sub_bind_eq _ _ _ _ _ _ fun resp => ?_
-    cases resp with
-    | halt _ => simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-    | extract id _ =>
-      refine (sub_self _).trans (Finset.sum_eq_zero fun g _ => ?_).symm
+  | rem, prev, queried => by
+    cases rem <;>
+      simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPreLoop, hibePreLoop,
+        hibeAdaptToSel_prev_false, run_bind, ProbComp.eval_bind, PMF.bind_bind] <;>
+      refine sum_bind_sub_bind_eq _ _ _ _ _ _ fun
+        | .halt _ => by simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
+        | .challenge target req st' => by
+          by_cases hbad : queried.any (·.isPrefixOf target) = true
+          · simp only [hbad, ↓reduceIte, sub_self]
+            exact (Finset.sum_eq_zero fun g hg => by
+              simp [show target ≠ g from fun h => by simp [h ▸ hbad] at hg,
+                run_pure, ProbComp.eval_pure, PMF.pure_bind]).symm
+          · rw [Finset.sum_eq_single target
+              (fun g _ hne => by simp [hne.symm, run_pure, ProbComp.eval_pure, PMF.pure_bind])
+              (fun h => absurd (by simp [hbad]) h)]
+            have hpost (k ct) := by simpa only [evalAgainstOracle, PMF.pure_bind] using
+              eval_hibeAdaptPostLoop_eq_post g₁ target a msk H B k st' (.challengeCT ct)
+            simp [hbad, run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, ProbComp.eval_bind,
+              hpost]
+        | .extract id st' => ?_
+    · refine (sub_self _).trans (Finset.sum_eq_zero fun g _ => ?_).symm
       by_cases hp : id.isPrefixOf g = true <;>
         simp [hp, run_pure, ProbComp.eval_pure, PMF.pure_bind]
-    | challenge target req st' =>
-      refine (adaptPreLoop_challenge_diff_eq pair g₁ sel a msk r H B 0 queried target req st').trans
-        (Finset.sum_congr rfl fun idGuess _ => ?_)
-      by_cases heq : target = idGuess <;>
-        simp [heq, run_pure, ProbComp.eval_pure, PMF.pure_bind]
-  | rem + 1, prev, queried => by
-    simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPreLoop, hibePreLoop,
-      hibeAdaptToSel_prev_false, run_bind, ProbComp.eval_bind, PMF.bind_bind]
-    refine sum_bind_sub_bind_eq _ _ _ _ _ _ fun resp => ?_
-    cases resp with
-    | halt _ => simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-    | challenge target req st' =>
-      refine (adaptPreLoop_challenge_diff_eq pair g₁ sel a msk r H B (rem + 1) queried target req
-        st').trans (Finset.sum_congr rfl fun idGuess _ => ?_)
-      by_cases heq : target = idGuess <;>
-        simp [heq, run_pure, ProbComp.eval_pure, PMF.pure_bind]
-    | extract id st' =>
-      have hfilt :
-          (Finset.univ.filter fun g : HibeId L Id => !(id :: queried).any (·.isPrefixOf g)) =
-          (Finset.univ.filter fun g : HibeId L Id => !queried.any (·.isPrefixOf g)).filter
-            (fun g => !id.isPrefixOf g) := by
-        ext g
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and, List.any_cons, Bool.not_or,
-          Bool.and_eq_true, and_comm]
+    · rename_i rem
       rw [run_bind, ProbComp.eval_bind, run_bind, ProbComp.eval_bind,
-        ← Finset.sum_filter_add_sum_filter_not _ (fun g => !id.isPrefixOf g), add_comm,
-        Finset.sum_eq_zero fun g hg => ?_, zero_add, ← hfilt]
-      · refine (sum_bind_sub_bind_eq _ _ _ _
-          (fun g sk => ProbComp.eval ((hibePreLoop pair g₁ (some sel) g a msk r
-            (hibeAdaptToSel g B) rem (some ((st', false), .extractKey (some sk)))).run
-            fun d => pure (H d)))
-          (fun g sk => ProbComp.eval ((hibePreLoop pair g₁ none g a msk r
-            (hibeAdaptToSel g B) rem (some ((st', false), .extractKey (some sk)))).run
-            fun d => pure (H d)))
-          fun sk => ?_).trans (Finset.sum_congr rfl fun g hg => ?_)
-        · simpa only [evalAgainstOracle, PMF.pure_bind, Option.map_some] using
-            pr_hibeAdaptPreLoop_sub_eq_sum pair g₁ sel a msk r H B rem
-              (some (st', .extractKey (some sk))) (id :: queried)
-        · have hp : id.isPrefixOf g = false := by
-            have h1 := (Finset.mem_filter.mp hg).2
-            simp only [List.any_cons, Bool.not_eq_true', Bool.or_eq_false_iff] at h1
-            exact h1.1
-          simp [hp, run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, ProbComp.eval_bind]
-      · have hp : id.isPrefixOf g = true := by
-          have h1 := (Finset.mem_filter.mp hg).2
-          cases h : id.isPrefixOf g <;> simp_all
-        simp [hp, run_pure, ProbComp.eval_pure, PMF.pure_bind]
+        ← Finset.sum_subset (Finset.filter_subset (fun g => !id.isPrefixOf g) _) fun g hg hng => by
+          simp [show id.isPrefixOf g = true by simpa [Finset.mem_filter, hg] using hng,
+            run_pure, ProbComp.eval_pure, PMF.pure_bind],
+        Finset.filter_filter, Finset.filter_congr (q := fun g => !(id :: queried).any
+          (·.isPrefixOf g)) fun g _ => by simp [List.any_cons, and_comm]]
+      let k s g sk := ProbComp.eval ((hibePreLoop pair g₁ s g a msk r (hibeAdaptToSel g B) rem
+        (some ((st', false), .extractKey (some sk)))).run fun d => pure (H d))
+      refine (sum_bind_sub_bind_eq _ _ _ _ (k (some sel)) (k none) fun sk => ?_).trans
+        (Finset.sum_congr rfl fun g hg => ?_)
+      · simpa only [evalAgainstOracle, PMF.pure_bind, Option.map_some] using
+          pr_hibeAdaptPreLoop_sub_eq_sum pair g₁ sel a msk r H B rem
+            (some (st', .extractKey (some sk))) (id :: queried)
+      · have hp := by simpa [List.any_cons, Bool.or_eq_false_iff] using (Finset.mem_filter.mp hg).2
+        simp [k, hp.1, run_pure, ProbComp.eval_pure, PMF.pure_bind, run_bind, ProbComp.eval_bind]
 
 end GuessingHelpers
 
