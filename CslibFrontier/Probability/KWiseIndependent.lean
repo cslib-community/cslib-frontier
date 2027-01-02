@@ -107,6 +107,14 @@ namespace IsKWiseIndependentHash
 
 variable {k : ℕ} {h : ι → X → Y}
 
+/-- If there is a seed and only one possible label, every restriction is uniformly distributed. -/
+theorem of_card_eq_one [Nonempty ι] (hY : Fintype.card Y = 1) : IsKWiseIndependentHash k h where
+  dens_filter_restrict_eq {T} _ y := by
+    obtain ⟨z, hz⟩ := Fintype.card_eq_one_iff.mp hY
+    have hf : ({i | T.restrict (h i) = y} : Finset ι) = univ :=
+      filter_true_of_mem fun _ _ => funext fun _ => (hz _).trans (hz _).symm
+    rw [hf, dens_univ, hY, Nat.cast_one, one_pow, inv_one]
+
 /-- A `k`-wise independent family has a seed. -/
 theorem nonempty (hh : IsKWiseIndependentHash k h) : Nonempty ι :=
   let ⟨i, _⟩ := (dens_ne_zero (s := {i | (∅ : Finset X).restrict (h i) =

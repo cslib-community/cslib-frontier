@@ -16,7 +16,6 @@ public import Mathlib.GroupTheory.OrderOfElement
 public import Mathlib.RingTheory.AdjoinRoot
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.FieldTheory.Finite.PrimitivePolynomialCount
-import Mathlib.Algebra.CharP.Algebra
 
 /-!
 # Explicit binary fields of every degree
@@ -51,6 +50,7 @@ need `w ≠ 0`.
 * `Cslib.BinaryField`: the explicit binary field of degree `w`.
 * `Cslib.BinaryField.basis`: its power basis over `𝔽₂`.
 * `Cslib.BinaryField.equivBits`: its additive equivalence with `BitString w`.
+* `Cslib.BinaryField.quotientEquivBits`: the analogous coordinates for any monic binary modulus.
 * `Cslib.BinaryField.equivFin`: its numbering by `Fin (2 ^ w)`.
 * `Cslib.BinaryField.unitsEquivFin`: numbering of its units by `Fin (2 ^ w - 1)`.
 * `Cslib.BinaryField.embed`: the embedding of bit strings of length `b ≤ w`.
@@ -295,6 +295,21 @@ abbrev BinaryField (w : ℕ) : Type := AdjoinRoot (leastIrreducible w)
 
 namespace BinaryField
 
+/-- The power-basis coordinates of a quotient by a monic binary polynomial of degree `w`. -/
+noncomputable def quotientEquivBits {g : (ZMod 2)[X]} (hg : g.Monic) {w : ℕ}
+    (hw : g.natDegree = w) : AdjoinRoot g ≃+ BitString w :=
+  basisEquivBits ((AdjoinRoot.powerBasisAux' hg).reindex (finCongr hw))
+
+/-- Below the modulus degree, the quotient coordinates are the original polynomial coefficients. -/
+theorem quotientEquivBits_mk {g p : (ZMod 2)[X]} (hg : g.Monic) {w : ℕ}
+    (hw : g.natDegree = w) (hp : p.degree < g.degree) (j : Fin w) :
+    quotientEquivBits hg hw (AdjoinRoot.mk g p) j = bitEquiv (p.coeff j) := by
+  change bitEquiv (((AdjoinRoot.powerBasisAux' hg).reindex (finCongr hw)).repr
+    (AdjoinRoot.mk g p) j) = _
+  rw [Module.Basis.repr_reindex_apply, AdjoinRoot.powerBasisAux'_repr_apply_to_fun,
+    AdjoinRoot.modByMonicHom_mk, (modByMonic_eq_self_iff hg).2 hp]
+  rfl
+
 /-- The modulus is irreducible, so the quotient is a field. -/
 instance (w : ℕ) : Fact (Irreducible (leastIrreducible w)) :=
   ⟨irreducible_leastIrreducible w⟩
@@ -332,7 +347,7 @@ theorem basis_apply {w : ℕ} (hw : w ≠ 0) (i : Fin w) :
 /-- **The encoding by bits**: the `w` coordinates in the power basis, for `w ≠ 0`, as an additive
 equivalence `BinaryField w ≃+ BitString w`. -/
 noncomputable def equivBits {w : ℕ} (hw : w ≠ 0) : BinaryField w ≃+ BitString w :=
-  basisEquivBits (basis hw)
+  quotientEquivBits (monic_leastIrreducible w) (natDegree_leastIrreducible hw)
 
 /-- Bit `j` of an element is its coordinate `j` in the power basis. -/
 theorem equivBits_apply {w : ℕ} (hw : w ≠ 0) (x : BinaryField w) (j : Fin w) :
@@ -355,10 +370,7 @@ theorem equivBits_mk {w : ℕ} (hw : w ≠ 0) {p : (ZMod 2)[X]} (hp : p.degree <
   have hdeg : p.degree < (leastIrreducible w).degree := by
     rwa [degree_eq_natDegree (irreducible_leastIrreducible w).ne_zero,
       natDegree_leastIrreducible hw]
-  rw [equivBits_apply, basis, Module.Basis.repr_reindex_apply,
-    AdjoinRoot.powerBasisAux'_repr_apply_to_fun, AdjoinRoot.modByMonicHom_mk,
-    (modByMonic_eq_self_iff (monic_leastIrreducible w)).2 hdeg]
-  rfl
+  exact quotientEquivBits_mk (monic_leastIrreducible w) (natDegree_leastIrreducible hw) hdeg j
 
 /-- **Numbering of `BinaryField w` by `Fin (2 ^ w)`** via its power-basis bits. -/
 noncomputable def equivFin {w : ℕ} (hw : w ≠ 0) : BinaryField w ≃ Fin (2 ^ w) :=

@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.RingTheory.AdjoinRoot
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.RingTheory.AdjoinRoot
 import Mathlib.Data.List.GetD
 
@@ -207,6 +208,39 @@ theorem BinaryField.natCard_adjoinRoot_append_true (l : List Bool) :
     Nat.card (AdjoinRoot (polyOfBits (l ++ [true]))) = 2 ^ l.length := by
   rw [AdjoinRoot.natCard_of_monic (monic_polyOfBits_append_true l), Nat.card_zmod,
     natDegree_polyOfBits_append_true]
+
+/-- Additive coordinates for the quotient by a binary modulus with implicit leading one. -/
+noncomputable abbrev BinaryField.modulusEquivBits (l : List Bool) :
+    AdjoinRoot (polyOfBits (l ++ [true])) ≃+ BitString l.length :=
+  BinaryField.quotientEquivBits
+    (monic_polyOfBits_append_true l) (natDegree_polyOfBits_append_true l)
+
+/-- A word no longer than the modulus degree is read back from its quotient coordinates, with
+zero padding at the high end. -/
+theorem BinaryField.quotientEquivBits_mk_polyOfBits {g : (ZMod 2)[X]} (hg : g.Monic) {w : ℕ}
+    (hw : g.natDegree = w) {x : List Bool} (hx : x.length ≤ w) (j : Fin w) :
+    BinaryField.quotientEquivBits hg hw (AdjoinRoot.mk g (polyOfBits x)) j =
+      x.getD j.val false := by
+  have hd : (polyOfBits x).degree < g.degree := by
+    rw [degree_eq_natDegree hg.ne_zero, hw]
+    exact (degree_polyOfBits_lt x).trans_le (by exact_mod_cast hx)
+  rw [BinaryField.quotientEquivBits_mk hg hw hd, coeff_polyOfBits]
+  exact bitEquiv.apply_symm_apply _
+
+/-- Embedding a short coefficient word in a monic quotient agrees with zero-padding the word. -/
+theorem BinaryField.mk_polyOfBits_ofFn {g : (ZMod 2)[X]} (hg : g.Monic) {w n : ℕ}
+    (hw : g.natDegree = w) (hn : n ≤ w) (x : BitString n) :
+    AdjoinRoot.mk g (polyOfBits (List.ofFn x)) =
+      (BinaryField.quotientEquivBits hg hw).symm (BitString.zeroExtend x) := by
+  apply (BinaryField.quotientEquivBits hg hw).injective
+  rw [AddEquiv.apply_symm_apply]
+  funext j
+  rw [BinaryField.quotientEquivBits_mk_polyOfBits hg hw
+    (by simpa only [List.length_ofFn] using hn), BitString.zeroExtend]
+  split_ifs with h
+  · exact List.getD_ofFn_of_lt x h false
+  · exact List.getD_eq_default _ _
+      (by simpa only [List.length_ofFn] using Nat.le_of_not_gt h)
 
 /-! ### Reduction modulo a binary polynomial -/
 
