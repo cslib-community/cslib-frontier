@@ -335,6 +335,21 @@ private def exhaustionNC (k : ℕ) : CircuitClassExhaustion (NC k) where
           (Nat.le_mul_of_pos_right _ (Nat.one_le_pow k _ (Nat.succ_pos _)))),
         (hCs.trans hB).trans (Nat.le_add_right _ _)⟩
 
+/-- Outside nonuniform `NC k`, every fixed simultaneous size and depth budget fails at
+arbitrarily large lengths. The exhaustion absorbs the finite prefix and the shifts by one
+in the native resource bounds. -/
+theorem frequently_no_small_circuit_of_notMem_NC {L : Language Bool} {k : ℕ} (h : L ∉ NC k)
+    (d : ℕ) :
+    ∃ᶠ n : ℕ in Filter.atTop, ¬ ∃ C : Circuit signature n 1,
+      C.Computes interpretation (single (L.slice n)) ∧ C.size ≤ n ^ d ∧
+      C.depth ≤ d * Nat.log 2 n ^ k := by
+  refine frequently_atTop.2 fun N => ?_
+  obtain ⟨n, hn, hbad⟩ := exists_ge_notMem_level (exhaustionNC k) h d N
+  refine ⟨n, hn, ?_⟩
+  rintro ⟨C, hC, hs, hd⟩
+  exact hbad ⟨C, hC, hd.trans (Nat.mul_le_mul_left d (Nat.pow_le_pow_left (Nat.le_succ _) k)),
+    hs.trans (Nat.pow_le_pow_left (Nat.le_succ n) d)⟩
+
 private def exhaustionIUnionNC : CircuitClassExhaustion (⋃ k, NC k) where
   Level d n := {f : BooleanFunction n |
     ∃ C : Circuit signature n 1,
