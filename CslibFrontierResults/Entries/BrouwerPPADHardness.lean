@@ -49,7 +49,8 @@ register_result "brouwer-f1-3-ppad-hard" where
     53 pp., SHA-256 c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed, Section 4.1 \
     pp. 16-18 and Section 7.2 pp. 32-34) for subsequent separate source checking. Not yet \
     separately human-reviewed."
-  scope := "PPAD-hardness in a native presentation inspired by Chen-Deng-Teng Theorem 4.6 for f₁ = 3 \
+  scope := "PPAD-hardness in a native presentation inspired by Chen-Deng-Teng \
+    Theorem 4.6 for f₁ = 3 \
     (BrouwerF1_searchHard : SearchHard @PPAD encBrouwerF1 BrouwerF1 via \
     Sperner2D_searchReducible_BrouwerF1 : SearchReducible encSperner2D encBrouwerF1 Sperner2D \
     BrouwerF1 under native multi-tape ComputableInPolyTime); PPAD membership of BrouwerF1, full \
