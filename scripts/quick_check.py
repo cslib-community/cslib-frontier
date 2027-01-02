@@ -1109,9 +1109,9 @@ def _run_full_lake_lint(root: Path, base_ref: str | None = None) -> int:
                           if os.environ.get("GITHUB_ACTIONS") == "true" else "")
             print(f"{annotation}This change does not touch any file with a lint error "
                   f"({', '.join(outside)}). The errors may already be on `main`: check the latest "
-                  "`Daily lint` workflow run and its open issue. If this change adds or edits a "
-                  "simp lemma, check that first, because it can cause `simpNF` errors in other "
-                  "files.", flush=True)
+                  "`Daily lint` workflow run and its open issue. This change can still be the cause "
+                  "if it affects `simp` elsewhere, for example with a new simp lemma, instance or "
+                  "reducibility attribute.", flush=True)
         return result.returncode
 
     wrapper = root / "scripts" / "run_linter.py"

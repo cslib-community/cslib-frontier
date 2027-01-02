@@ -21,6 +21,7 @@ import contextlib
 from dataclasses import dataclass
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -351,8 +352,8 @@ class WorkflowParityTests(unittest.TestCase):
         # `failure()` is false in a job that timed out, so the alert is a job of its own.
         alert = "\n".join(job_lines(text, "alert"))
         self.assertIn("    needs: lint\n", alert)
-        self.assertIn("    if: always() && github.event_name == 'schedule' && "
-                      "needs.lint.result != 'success'\n", alert)
+        self.assertIn("    if: always() && github.event_name == 'schedule'\n", alert)
+        self.assertIn("    permissions:\n      actions: read\n      issues: write\n", alert)
         self.assertNotIn("failure()", "\n".join(str(step.get("if")) for step in steps.values()))
         self.assertEqual(steps["lake build"]["id"], "build")
         reports = {
@@ -383,44 +384,75 @@ class WorkflowParityTests(unittest.TestCase):
                          "steps.build.outcome == 'success' }}")
         self.assertGreater(names.index(shake_name), names.index("lake lint"))
 
-    def test_daily_lint_alert_opens_or_updates_one_issue(self):
+    @unittest.skipUnless(shutil.which("jq"), "the alert script needs jq")
+    def test_daily_lint_alert_opens_and_closes_its_own_issues(self):
         text = (REPO / ".github/workflows/daily-lint.yml").read_text()
         step, = job_steps(text, "alert")
-        script = step["run"]
-        timed_out = "- lake build: cancelled\n- lake lint: skipped"
+        failed, unfinished = (f"<!-- whole-library-lint:{kind} -->" for kind in ("failed", "unfinished"))
+
+        def issue(number, body, login="github-actions[bot]"):
+            return {"number": number, "body": body, "user": {"login": login}}
+
+        others = [issue(1, "<!-- docs-site-build-failure -->"), issue(2, failed, "someone"),
+                  issue(3, f"quoting {failed}"), issue(4, None)]
+        passed, broke, slow = ("success", "success"), ("success", "failure"), ("cancelled", "skipped")
         cases = {
-            # steps reported by the API, open issue, daily run -> the one `gh issue` write expected
-            "lint failed": ("- lake build: success\n- lake lint: failure", "", "false", "create"),
-            "build timed out": (timed_out, "", "false", "create"),
-            "already open, frequent run": (timed_out, "7", "false", None),
-            "already open, daily run": (timed_out, "7", "true", "comment"),
-            "only a report was cut off": ("- lake build: success\n- lake lint: success", "", "true",
-                                          None),
-            "API unavailable": (None, "", "false", "create"),
+            # job result, (build, lint) conclusions, this job's open issues -> expected writes
+            "passed": ("success", passed, [], []),
+            "passed, closes both kinds": ("success", passed, [issue(7, failed), issue(8, unfinished)],
+                                          ["close 7", "close 8"]),
+            "only a report was cut off": ("cancelled", passed, [issue(7, failed)], ["close 7"]),
+            "lint failed": ("failure", broke, [], ["create failed"]),
+            "lint failed, already open": ("failure", broke, [issue(7, failed)], []),
+            "lint failed after an unfinished run": ("failure", broke, [issue(8, unfinished)],
+                                                    ["create failed"]),
+            "build timed out": ("cancelled", slow, [], ["create unfinished"]),
+            "build timed out, already open": ("cancelled", slow, [issue(8, unfinished)], []),
+            "job list unavailable": ("failure", None, [], ["create unfinished"]),
         }
-        for label, (steps, issue, reports, expected) in cases.items():
+        for label, (result, conclusions, mine, expected) in cases.items():
             with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
-                log = root / "writes"
+                if conclusions is not None:
+                    named = zip(("lake build", "lake lint"), conclusions)
+                    (root / "jobs").write_text(json.dumps({"jobs": [
+                        {"name": "alert", "steps": [{"name": "lake lint", "conclusion": "success"}]},
+                        {"name": "lint", "steps": [{"name": "checkout", "conclusion": "success"}]
+                         + [{"name": name, "conclusion": value} for name, value in named]}]}))
+                (root / "issues").write_text(json.dumps(others + mine))
                 (root / "gh").write_text(
-                    "#!/bin/sh\n"
-                    'case "$1 $2" in\n'
-                    + ("  api*) exit 1 ;;\n" if steps is None
-                       else f"  api*) printf '%s\\n' {shlex.quote(steps)} ;;\n")
-                    + f"  'issue list') printf '%s' '{issue}' ;;\n"
-                    f"  *) printf '%s\\n' \"$@\" >> {shlex.quote(str(log))} ;;\n"
-                    "esac\n")
+                    f"#!{sys.executable}\n"
+                    "import json, pathlib, sys\n"
+                    f"root, args = pathlib.Path({str(root)!r}), sys.argv[1:]\n"
+                    "if args[0] == 'api':\n"
+                    "    name = 'jobs' if args[1].endswith('/jobs') else 'issues'\n"
+                    "    sys.stdout.write((root / name).read_text())\n"
+                    "else:\n"
+                    "    with (root / 'writes').open('a') as log:\n"
+                    "        log.write(json.dumps(args) + '\\n')\n")
                 (root / "gh").chmod(0o755)
-                env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "RUN_REPORTS": reports,
-                       "TITLE": "title", "RUN_URL": "https://example.invalid/run",
-                       "LINT_RESULT": "cancelled", "GITHUB_SHA": "abc", "GITHUB_RUN_ID": "1",
-                       "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REPOSITORY": "owner/repo"}
-                done = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True)
+                env = {"PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "LINT_RESULT": result,
+                       "RUN_URL": "https://example.invalid/run", "GITHUB_SHA": "abc",
+                       "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+                       "GITHUB_REPOSITORY": "owner/repo"}
+                done = subprocess.run(["bash", "-c", step["run"]], env=env,
+                                      capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
-                writes = log.read_text() if log.exists() else ""
-                self.assertEqual(writes.split("\n")[1] if writes else None, expected)
-                if expected and steps:
-                    self.assertIn(steps, writes)
+                log = root / "writes"
+                writes = []
+                for args in map(json.loads, log.read_text().splitlines() if log.exists() else []):
+                    self.assertEqual(args[0], "issue")
+                    if args[1] == "close":
+                        writes.append(f"close {args[2]}")
+                        continue
+                    body = args[args.index("--body") + 1]
+                    self.assertIn("https://example.invalid/run", body)
+                    self.assertIn("unknown" if conclusions is None else
+                                  f"- lake build: {conclusions[0]}\n- lake lint: {conclusions[1]}", body)
+                    kind = "failed" if body.startswith(failed) else "unfinished"
+                    self.assertTrue(body.startswith((failed, unfinished)), body)
+                    writes.append(f"{args[1]} {kind}")
+                self.assertEqual(writes, expected)
 
     def test_fused_build_and_tooling_gates(self):
         select_header = "\n".join(job_lines(self.text, "select-checks"))

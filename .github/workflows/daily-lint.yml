@@ -4,8 +4,8 @@ name: Daily lint
 # (`lake lint (affected modules)` in lean_action_ci.yml); merge groups and pushes to `main` do not
 # lint, to keep the merge queue short. This run covers what scoped linting cannot see: non-local
 # linters (`simpNF`, `simpComm`) over the combined environment of changes that were linted apart.
-# A scheduled run whose lint fails, or never finishes, opens an issue (the `alert` job). A manual
-# run lints the branch it is started on and opens no issue.
+# A scheduled run whose lint fails, or never finishes, opens an issue, and the next one that passes
+# closes it (the `alert` job). A manual run lints the branch it is started on and does neither.
 #
 # The 04:23 run and manual runs also print the whole-library security-premise, reduction-witness,
 # named-assumption, missing-import and headline meaning-hash staleness reports, which no run of
@@ -124,39 +124,54 @@ jobs:
   # A separate job: when `lint` times out or is cancelled, its own `failure()` steps do not run.
   alert:
     needs: lint
-    if: always() && github.event_name == 'schedule' && needs.lint.result != 'success'
+    if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
       issues: write
     steps:
-      # One open issue at a time. While it is open, only the 04:23 run comments on it.
-      - name: Open or update the failure issue
+      # One open issue for each kind of trouble, so that an unfinished run never hides a later lint
+      # failure. The markers identify the issues this job opened: it closes no others.
+      - name: Open or close the lint issues
         env:
           GH_TOKEN: ${{ github.token }}
           LINT_RESULT: ${{ needs.lint.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: "ci: whole-library lint did not pass on main"
         run: |
           set -euo pipefail
-          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "lint") | .steps[] | select(.name == "lake build" or .name == "lake lint") | "- \(.name): \(.conclusion)"') || steps=""
-          if grep -qxF -- '- lake lint: success' <<<"$steps"; then
-            echo "Lint passed; the job ended as '$LINT_RESULT' in a later report step."
+          steps=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" |
+            jq -r '.jobs[] | select(.name == "lint") | .steps[] | select(.name == "lake build" or .name == "lake lint") | "- \(.name): \(.conclusion)"') || steps=""
+          open_issues() {
+            gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
+              jq -r --arg marker "$1" '.[] | select(.user.login == "github-actions[bot]" and ((.body // "") | startswith($marker))) | .number'
+          }
+          # The reports after `lake lint` may run out of time without affecting its result.
+          if [ "$LINT_RESULT" = success ] || grep -qxF -- '- lake lint: success' <<<"$steps"; then
+            for number in $(open_issues "<!-- whole-library-lint:"); do
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --comment "Whole-library lint passed at \`$GITHUB_SHA\`: $RUN_URL"
+            done
             exit 0
           fi
-          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")
-          if [ -n "$number" ] && [ "$RUN_REPORTS" != true ]; then
-            echo "Already tracked by issue #$number."
+          if grep -qxF -- '- lake lint: failure' <<<"$steps"; then
+            marker="<!-- whole-library-lint:failed -->"
+            title="ci: whole-library lint failed on main"
+            advice="Merge groups and pushes to \`main\` do not run \`lake lint\`, so the errors are in code that has already landed. Fix the reported declarations in a pull request."
+          else
+            marker="<!-- whole-library-lint:unfinished -->"
+            title="ci: whole-library lint did not finish on main"
+            advice="Lint did not reach a result, so \`main\` may have lint errors that nobody has seen. Look for a failed or very slow step, then rerun the workflow."
+          fi
+          number=$(open_issues "$marker")
+          if [ -n "$number" ]; then
+            echo "Already tracked by issue: $number"
             exit 0
           fi
-          body="The scheduled whole-library \`lake lint\` run did not pass at \`$GITHUB_SHA\` (job result: $LINT_RESULT): $RUN_URL
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$marker
+          The scheduled whole-library \`lake lint\` run did not pass at \`$GITHUB_SHA\` (job result: $LINT_RESULT): $RUN_URL
 
           ${steps:-The state of the build and lint steps is unknown.}
 
-          Merge groups and pushes to \`main\` do not run \`lake lint\`, so a lint failure here is in code that has already landed. If the \`lake lint\` step failed, fix the reported declarations in a pull request. Otherwise lint did not finish: rerun the workflow."
-          if [ -n "$number" ]; then
-            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
-          fi
+          $advice
+
+          Later runs do not comment here. This issue closes itself after the next scheduled run whose lint passes."
