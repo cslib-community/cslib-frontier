@@ -76,7 +76,7 @@ theorem turing_unfold (f : Term Var) (hf : f.LC) :
   have second : FullBeta (middle.app f) (f.app (turing.app f)) := by
     simpa [middle, turing, turingAux, open', openRec] using
       Xi.base (Beta.beta hmiddle hf)
-  exact (Relation.ReflTransGen.single (.appR hf first)).tail second
+  exact (Relation.ReflTransGen.single (.appL hf first)).tail second
 
 private def curryAux : Term Var :=
   (app (bvar 1) (app (bvar 0) (bvar 0))).abs
@@ -110,6 +110,6 @@ theorem curry_join [HasFresh Var] (f : Term Var) (hf : f.LC) :
   have second : FullBeta (w.app w) (f.app (w.app w)) := by
     simpa [w, open', openRec, open_lc 0 w f hf] using
       Xi.base (Beta.beta hw hw)
-  exact ⟨f.app (w.app w), .head first (.single second), .single (.appL hf first)⟩
+  exact ⟨f.app (w.app w), .head first (.single second), .single (.appR hf first)⟩
 
 end Cslib.LambdaCalculus.LocallyNameless.Untyped.Term

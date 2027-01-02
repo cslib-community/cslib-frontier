@@ -82,8 +82,8 @@ private theorem normal_app_fvar_left (x : Var) {u : Term Var}
   rintro ⟨_, h⟩
   cases h with
   | base h => cases h
-  | appL _ hs => exact hu ⟨_, hs⟩
-  | appR _ hs => exact normal_fvar x ⟨_, hs⟩
+  | appL _ hs => exact normal_fvar x ⟨_, hs⟩
+  | appR _ hs => exact hu ⟨_, hs⟩
 
 private theorem normal_selfApp [HasFresh Var] :
     Relation.Normal FullBeta ((app (bvar 0) (bvar 0)).abs : Term Var) := by
@@ -164,8 +164,8 @@ theorem not_normalizable_of_fixedPoint [HasFresh Var] {F : Term Var}
       | base hb =>
         cases hb with
         | beta hlc _ => exact hbeta ⟨_, rfl, hlc⟩
-      | appL _ hs => exact normal_fvar x ⟨_, hs⟩
-      | appR _ hs => exact hN ⟨_, hs⟩
+      | appL _ hs => exact hN ⟨_, hs⟩
+      | appR _ hs => exact normal_fvar x ⟨_, hs⟩
   obtain ⟨u, hFu, hunorm⟩ := hu
   have hxFu : Relation.ReflTransGen FullBeta ((fvar x).app (F.app (fvar x))) ((fvar x).app u) :=
     FullBeta.redex_app_r_cong hFu (.fvar x)

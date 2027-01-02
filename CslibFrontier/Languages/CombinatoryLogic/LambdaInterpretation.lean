@@ -93,7 +93,7 @@ private theorem toLambda_K_app_lcAt (M N : Term Var) (hM : M.LC) (hN : N.LC)
     .base (.beta (toLambda_lc K) hM)
   have second : FullBeta (M.abs.app N) M := by
     simpa only [open', hMopen] using Xi.base (Beta.beta hlam hN)
-  exact (Relation.TransGen.single (.appR hN first)).tail second
+  exact (Relation.TransGen.single (.appL hN first)).tail second
 
 /-- Interpreted `K` discards its second argument by beta reduction. -/
 theorem toLambda_K_app [HasFresh Var] (M N : Term Var) (hM : M.LC) (hN : N.LC) :
@@ -123,7 +123,7 @@ private theorem toLambda_S_app_two_lcAt (M N : Term Var) (hM : M.LC) (hN : N.LC)
   have second : FullBeta (firstBody.app N) secondBody := by
     simpa [firstBody, secondBody, open', openRec, hMopen] using
       Xi.base (Beta.beta hfirst hN)
-  exact (Relation.TransGen.single (.appR hN first)).tail second
+  exact (Relation.TransGen.single (.appL hN first)).tail second
 
 /-- Applying interpreted `S` to two locally closed terms reduces to `λz. (M z) (N z)`. -/
 theorem toLambda_S_app_two [HasFresh Var] (M N : Term Var) (hM : M.LC) (hN : N.LC) :
@@ -147,7 +147,7 @@ private theorem toLambda_S_app_lcAt (M N P : Term Var) (hM : M.LC) (hN : N.LC) (
     rw [hMopen, hNopen]
     exact .app (.app hM (.fvar z)) (.app hN (.fvar z))
   have h12 := (toLambda_S_app_two_lcAt M N hM hN hM₀).lift (p := @FullBeta Var)
-    (fun T => T.app P) fun _ _ step => .appR hP step
+    (fun T => T.app P) fun _ _ step => .appL hP step
   have third : FullBeta (secondBody.app P) ((M.app P).app (N.app P)) := by
     simpa [secondBody, open', openRec, hMopen, hNopen] using
       Xi.base (Beta.beta hsecond hP)
@@ -170,10 +170,10 @@ theorem Red.toLambda {t u : SKI} (h : Red t u) :
   | red_I x => exact .single (toLambda_I_app _ (toLambda_lc x))
   | red_head x x' y _ ih =>
     exact ih.lift (p := @FullBeta Var) (fun M => M.app y.toLambda)
-      fun _ _ step => Xi.appR (toLambda_lc y) step
+      fun _ _ step => Xi.appL (toLambda_lc y) step
   | red_tail x y y' _ ih =>
     exact ih.lift (p := @FullBeta Var) (fun N => x.toLambda.app N)
-      fun _ _ step => Xi.appL (toLambda_lc x) step
+      fun _ _ step => Xi.appR (toLambda_lc x) step
 
 /-- Finite SKI reduction sequences are preserved by the lambda interpretation. -/
 theorem MRed.toLambda {t u : SKI} (h : Relation.ReflTransGen Red t u) :

@@ -37,7 +37,7 @@ example : Relation.Normalizable FullBeta (omega : Term Unit) := by
     .abs {()} fun x hx => (hx (by simp)).elim
   have h₂ : FullBeta ((fvar ()).abs.app selfApp) (fvar ()) := by
     simpa [open', openRec] using Xi.base (Beta.beta hconst hself)
-  refine ⟨fvar (), .head (.appR hself h₁) (.single h₂), ?_⟩
+  refine ⟨fvar (), .head (.appL hself h₁) (.single h₂), ?_⟩
   rintro ⟨_, h⟩
   cases h with
   | base h => cases h

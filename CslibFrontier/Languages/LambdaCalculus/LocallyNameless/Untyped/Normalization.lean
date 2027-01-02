@@ -66,8 +66,8 @@ private theorem normal_app {M N : Term Var} (hna : ¬ IsAbs M)
   rintro ⟨R, h⟩
   cases h with
   | base h => cases h; exact hna (.abs _)
-  | appL _ h => exact hN ⟨_, h⟩
-  | appR _ h => exact hM ⟨_, h⟩
+  | appL _ h => exact hM ⟨_, h⟩
+  | appR _ h => exact hN ⟨_, h⟩
 
 variable [DecidableEq Var] [HasFresh Var]
 
@@ -84,10 +84,10 @@ private theorem normal_abs_of_open {M : Term Var} (x : Var)
 private def appChoice {M N : Term Var} (hM : M.LC) (hN : N.LC) (hna : ¬ IsAbs M)
     (cM : StepOrNormal M) (cN : Unit → StepOrNormal N) : StepOrNormal (.app M N) :=
   match cM with
-  | .step M' h => .step (.app M' N) (.appR hN h)
+  | .step M' h => .step (.app M' N) (.appL hN h)
   | .normal hnM =>
     match cN () with
-    | .step N' h => .step (.app M N') (.appL hM h)
+    | .step N' h => .step (.app M N') (.appR hM h)
     | .normal hnN => .normal (normal_app hna hnM hnN)
 
 /-- Compute a full beta step, or certify that a locally closed term is normal. -/

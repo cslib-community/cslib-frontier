@@ -59,10 +59,10 @@ theorem FullEta.preservation : PreservesTyping (Var := Var) Untyped.Term.FullEta
             exact hm.strengthen (by grind)
   | appL _ _ ih =>
     cases h with
-    | app hf ha => exact .app hf (ih ha)
+    | app hf ha => exact .app (ih hf) ha
   | appR _ _ ih =>
     cases h with
-    | app hf ha => exact .app (ih hf) ha
+    | app hf ha => exact .app hf (ih ha)
   | abs L _ ih =>
     cases h with
     | abs K hs =>
