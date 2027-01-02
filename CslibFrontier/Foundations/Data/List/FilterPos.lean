@@ -18,9 +18,6 @@ Generic list-indexing helpers for positions of elements matching a Boolean predi
   with bounds, strict monotonicity, injectivity, and append equations.
 * `Cslib.ForMathlib.List.filter_getElem_count_take`: the `((cs.take k).filter pred).length`-th
   element of `cs.filter pred` is `cs[k]` whenever `pred cs[k] = true`.
-* `Cslib.ForMathlib.List.filter_strictMono_indices` and
-  `Cslib.ForMathlib.List.map_eq_of_strictMono_surj`: strictly monotone index embeddings for
-  filtered sublists and equality criteria via surjective strictly monotone position maps.
 
 ## Main definitions
 
@@ -287,15 +284,5 @@ theorem map_eq_of_strictMono_surj {β γ : Type*} {src : List β} {dst : List γ
     simpa [hi₁, hi₂] using congrArg (fun l => l[i]?) hrange
   obtain ⟨_, hval⟩ := hvalid src[i] (List.getElem_mem hi₁)
   simp only [List.getElem_map, hval, hpos_i]
-
-/-- Every filtered sublist `l.filter pred` embeds into `l` via a strictly monotone index map. -/
-theorem filter_strictMono_indices {α : Type*} (l : List α) (pred : α → Bool) :
-    ∃ idx : Fin (l.filter pred).length → Fin l.length,
-      (∀ i, (l.filter pred)[i.val] = l[(idx i).val]) ∧
-      (∀ i j, i.val < j.val → (idx i).val < (idx j).val) := by
-  obtain ⟨idx, hidx⟩ := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp
-    (List.filter_sublist (l := l) (p := pred))
-  refine ⟨idx, fun i => ?_, fun i j hij => idx.lt_iff_lt.mpr hij⟩
-  simpa only [List.get_eq_getElem] using hidx i
 
 end Cslib.ForMathlib.List
