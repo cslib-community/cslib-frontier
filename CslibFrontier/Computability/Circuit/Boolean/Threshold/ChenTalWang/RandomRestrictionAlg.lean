@@ -1206,16 +1206,10 @@ private theorem evalIntLTFCode_eq_ltfEval (n : ℕ) (L : IntLTFCode) (x : Fin n 
   exact iff_of_eq (congrArg (L.threshold ≤ ·)
     (Finset.sum_congr rfl fun i _ => by cases x i <;> simp))
 
-private theorem card_kSubsets_eq_choose (n k : ℕ) :
-    Fintype.card {S : Finset (Fin n) // S.card = k} = n.choose k := by
-  rw [Fintype.card_subtype, show (Finset.univ.filter fun S : Finset (Fin n) => S.card = k) =
-    (Finset.univ : Finset (Fin n)).powersetCard k by ext S; simp,
-    Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
-
 private theorem card_kSubsets_mem_eq {n k : ℕ} (hn : 0 < n) (hk : k ≤ n) (i : Fin n) :
     (#{ω : {S : Finset (Fin n) // S.card = k} | i ∈ ω.val} : ℝ) =
       ((k : ℝ) / (n : ℝ)) * (Fintype.card {S : Finset (Fin n) // S.card = k} : ℝ) := by
-  rw [card_kSubsets_eq_choose]
+  rw [Fintype.card_finset_len, Fintype.card_fin]
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
   · have h0 : (Finset.univ.filter fun ω : {S : Finset (Fin n) // S.card = 0} => i ∈ ω.val) = ∅ :=
       Finset.filter_eq_empty_iff.mpr fun ⟨S, hS⟩ _ => by simp [Finset.card_eq_zero.mp hS]
@@ -1277,7 +1271,7 @@ theorem sum_nonForcedCount_sublistsOfLen_le {n k : ℕ} (hn : 0 < n) (hk : k ≤
           (fun h1 => hj ((sublistsOfLen_range_props (List.mem_toFinset.mp I₁.property)).2.2 j h1))
           (fun h2 => hj ((sublistsOfLen_range_props (List.mem_toFinset.mp I₂.property)).2.2 j h2))),
      by rw [Fintype.card_coe, List.toFinset_card_of_nodup hnd_sub, length_sublistsOfLen,
-       List.length_range, card_kSubsets_eq_choose]⟩
+       List.length_range, Fintype.card_finset_len, Fintype.card_fin]⟩
   refine le_of_mul_le_mul_left ?_ (by positivity : (0 : ℝ) < (2 : ℝ) ^ k)
   rw [show (2 : ℝ) ^ k *
         ((sublistsOfLen k (List.range n)).map fun I => (nonForcedCount n I L : ℝ)).sum =
@@ -1294,7 +1288,7 @@ theorem sum_nonForcedCount_sublistsOfLen_le {n k : ℕ} (hn : 0 < n) (hk : k ≤
         sum_card_not_forcedToConst_ltfEval_le a (L.threshold : ℝ) Subtype.val
           (p := (k : ℝ) / (n : ℝ)) (fun i _ => (card_kSubsets_mem_eq hn hk i).le)
     _ ≤ (n.choose k : ℝ) * (2 : ℝ) ^ n * (4 * ((k : ℝ) / (n : ℝ)) * Real.sqrt n) := by
-        rw [card_kSubsets_eq_choose, Fintype.card_fin]; gcongr
+        rw [Fintype.card_finset_len, Fintype.card_fin]; gcongr
         exact_mod_cast (Finset.card_le_univ (ltfSupport a)).trans_eq (Fintype.card_fin n)
     _ = _ := by
         rw [show (2 : ℝ) ^ n = (2 : ℝ) ^ k * (2 : ℝ) ^ (n - k) by

@@ -1319,16 +1319,6 @@ theorem monotoneHalfConjFeature_mul (d k : ℕ) (w : Fin d → Bool)
   simp only [hiff]
   split_ifs <;> simp_all
 
-/-- Cardinality of `k`-element subsets of `Fin d`: `d.choose k`. -/
-private theorem card_finset_card_eq (d k : ℕ) :
-    Fintype.card {S : Finset (Fin d) // S.card = k} = d.choose k := by
-  rw [Fintype.card_subtype]
-  have hfilt : (Finset.univ.filter fun S : Finset (Fin d) => S.card = k) =
-      Finset.powersetCard k (Finset.univ : Finset (Fin d)) := by
-    ext S
-    simp [Finset.mem_powersetCard]
-  rw [hfilt, Finset.card_powersetCard, Finset.card_univ, Fintype.card_fin]
-
 /-- The SDP projection mechanism for pair-indexed monotone `(2 k)`-way conjunctions on `{0, 1}^d`
 (cf. [Vadhan2016, §7.3, p. 64]; exact measure-theoretic projection without runtime bounds or
 boosting to worst-case error; averages over all ordered pairs of `k`-element subsets, so every
@@ -1378,8 +1368,8 @@ theorem integral_avg_l1_evenMonotoneConjMechanism_le_of_le_log [Fintype ι] [Non
       unfold monotoneHalfConjFeature
       split_ifs <;> norm_num)
     (B := 1) zero_le_one hε hδ0 hreg x
-  have hcard : Fintype.card κ ≤ d ^ k :=
-    (card_finset_card_eq d k).le.trans (Nat.choose_le_pow d k)
+  have hcard : Fintype.card κ ≤ d ^ k := by
+    simpa only [κ, Fintype.card_finset_len, Fintype.card_fin] using Nat.choose_le_pow d k
   refine h.trans (Real.sqrt_le_sqrt ?_)
   have hcardR : (Fintype.card κ : ℝ) ≤ (d : ℝ) ^ k := by exact_mod_cast hcard
   have hKpos := Cslib.ForMathlib.Matrix.krivineConstant_pos.le
