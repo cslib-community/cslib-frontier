@@ -305,7 +305,9 @@ variable {q : ℕ} {Salt X G State : Type}
   let k ← ProbOracleComp.sample ($ᵗ ZMod q)
   saltedKhPrfRkRealLoop a k B m none
 
-/-- Ideal adaptive related-key `m`-evaluation-query experiment for `saltedKhPrf`. -/
+/-- Ideal adaptive related-key `m`-evaluation-query experiment for `saltedKhPrf`, answering
+`eval delta x` with the homomorphically shifted value `f x + delta * H (a, x)` rather than
+independent random functions per offset. -/
 @[expose] public noncomputable def saltedKhPrfRkIdealExperiment [Fintype X] [DecidableEq X]
     [Fintype G] (m : ℕ) (B : SaltedKhPrfRkOnline q Salt X G State) :
     ProbOracleComp (fun _ : Salt × X => G) Bool := do
@@ -319,7 +321,9 @@ variable {q : ℕ} {Salt X G State : Type}
     (A : SaltedKhPrfRkAdversary q Salt X G State S) : Game :=
   airomGame (saltedKhPrfRkRealExperiment m) A
 
-/-- Ideal `AI-ROM` related-key adaptive PRF game. -/
+/-- Ideal `AI-ROM` related-key adaptive PRF game (the ideal oracle returns
+`f x + delta * H (a, x)` to reflect the unavoidable key homomorphism, not independent random
+functions per key offset). -/
 @[expose] public noncomputable def saltedKhPrfRkIdealGame [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] {S : ℕ} (m : ℕ)
     (A : SaltedKhPrfRkAdversary q Salt X G State S) : Game :=
@@ -404,8 +408,6 @@ end MkExperiments
 
 namespace Internal
 
-open scoped Probability
-
 /-- Structural query-count induction for `rem`-step adaptive oracle loops. -/
 public theorem isQueryBounded_bind_natLoop {D : Type} {R : D → Type} {S Resp α : Type}
     (L : ℕ → S → ProbOracleComp R α) (B : S → ProbOracleComp R Resp)
@@ -424,7 +426,7 @@ public theorem isQueryBounded_bind_natLoop {D : Type} {R : D → Type} {S Resp �
     obtain ⟨g, hL, hg⟩ := hsucc r' s
       (isQueryBounded_bind_natLoop L B T step hB h0 hsucc r')
     rw [hL]
-    exact ((hB s).bind hg).mono (by ring_nf; omega)
+    exact ((hB s).bind hg).mono (le_of_eq (by ring))
 
 /-- Commute two initial uniform samples past `evalAgainstOracle`'s oracle draw. -/
 public theorem bfromGame_sample2_comm {D R S K : Type} [Fintype D] [DecidableEq D]
@@ -476,7 +478,6 @@ public theorem bfrom_salt_avg_le {Salt D G : Type} [Fintype Salt] [Nonempty Salt
       · simpa [h] using ha a h
   have hbad : (bad.card : ℝ) ≤ (P : ℝ) := by
     exact_mod_cast (Finset.card_image_le (f := Prod.fst)).trans O.card_le
-  have hSne : (Fintype.card Salt : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Salt)
   refine havg.trans ?_
   calc ∑ a : Salt, (PMF.uniformOfFintype Salt a).toReal * (if a ∈ bad then (1 : ℝ) else e a)
       ≤ ∑ a : Salt, (Fintype.card Salt : ℝ)⁻¹ * ((if a ∈ bad then (1 : ℝ) else 0) + e a) :=
@@ -624,16 +625,27 @@ public theorem isQueryBounded_saltedKhPrfMkRealExperiment
     (IsQueryBounded.sample ($ᵗ (Fin nKeys → ZMod q))).bind fun k =>
       isQueryBounded_saltedKhPrfMkHybridLoop 0 a k _ hB m none).mono (by omega)
 
-/-- Query bound for `saltedKhPrfMkIdealExperiment`: `(m + 1) * T + m` queries. -/
+/-- Query bound for `saltedKhPrfMkIdealExperiment`: `(m + 1) * T` queries. -/
 public theorem isQueryBounded_saltedKhPrfMkIdealExperiment
     [Fintype Salt] [Nonempty Salt] [Fintype X] [DecidableEq X]
     [Fintype G] [Nonempty G] [SMul (ZMod q) G] {m T : ℕ}
     {B : SaltedKhPrfMkOnline nKeys Salt X G State} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (saltedKhPrfMkIdealExperiment (q := q) m B).IsQueryBounded ((m + 1) * T + m) := by
+    (saltedKhPrfMkIdealExperiment (q := q) m B).IsQueryBounded ((m + 1) * T) := by
+  have hlast : ∀ (a : Salt) (f : Fin nKeys → X → G) (rem : ℕ) (st : Option (State × G)),
+      (saltedKhPrfMkHybridLoop (q := q) nKeys a (fun _ => 0) f B rem st).IsQueryBounded
+        ((rem + 1) * T) := fun a f => by
+    simpa using Internal.isQueryBounded_bind_natLoop
+      (saltedKhPrfMkHybridLoop (q := q) nKeys a (fun _ => 0) f B)
+      (fun st => B (a, st)) T 0 (fun st => hB (a, st))
+      (fun st => ⟨_, rfl, fun resp => by cases resp <;> exact .pure _ 0⟩)
+      (fun r st ih => ⟨_, rfl, fun resp => by
+        cases resp with
+        | guess _ => exact .pure _ _
+        | eval i x st' => simpa [i.isLt] using ih (some (st', f i x))⟩)
   unfold saltedKhPrfMkIdealExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (Fin nKeys → X → G))).bind fun f =>
-      isQueryBounded_saltedKhPrfMkHybridLoop nKeys a _ f hB m none).mono (by omega)
+      hlast a f m none).mono (by omega)
 
 end QueryBounds
 

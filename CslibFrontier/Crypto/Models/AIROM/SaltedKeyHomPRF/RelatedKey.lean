@@ -12,32 +12,47 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.DDH
 /-!
 # Zero-Loss Related-Key `BF-ROM` Reduction for Salted Key-Homomorphic PRFs
 
-Proves a zero-loss reduction from adaptive related-key PRF security (`eval delta x` returning
-`(k + delta) * H (a, x)`) to single-key PRF security and standard DDH in the `(P, T)`-`BF-ROM`.
+Proves a reduction with zero advantage loss (adding 1 random-oracle query per round) from adaptive
+related-key PRF security (`eval delta x` returning `(k + delta) * H (a, x)`) to single-key PRF
+security and `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` in the `(P, T)`-`BF-ROM`.
+
+**Model note:** The ideal related-key oracle returns the homomorphically shifted value
+`f x + delta * H (a, x)` (reflecting the unavoidable key homomorphism of `saltedKhPrf`), rather than
+independent random functions per key offset `k + delta` as in the Bellare-Kohno RKA-PRF ideal
+model.
+
+**Scope disclosure (intermediate reduction step, issue `#25914`):** `bfrom_saltedKhPrfRk_le`
+conditions directly on the proof-built `BF-ROM` DDH target games for `rkToSingle` without an
+adversary efficiency class or reduction efficiency certificate (tracked in `#25914`).
 
 ## Main definitions
 
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.rkToSingle`: zero-loss related-key to single-key adapter.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.rkToSingle`: zero-advantage-loss related-key to single-key
+  adapter.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_rkToSingle`: adds at most one random-oracle
   query per round.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_eq_single`: exact equality between
+  related-key advantage of `B` and single-key advantage of `rkToSingle B`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le`: concrete `(P, T)`-`BF-ROM`
-  related-key PRF bound from standard DDH for `rkToSingle`.
+  related-key PRF bound conditioned on `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for
+  `rkToSingle`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF
 
-open Cslib.Crypto Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability Cslib.ProbOracleComp
 
 section RelatedKey
 
 variable {q : ℕ} {Salt X G State : Type}
 
-/-- Zero-loss adapter translating a related-key adversary (`eval delta x`) into a single-key PRF
-adversary that queries `H (a, x)` and adds `delta * H (a, x)` to each single-key reply. -/
-@[expose] public def rkToSingle [AddCommMonoid G] [Module (ZMod q) G]
+/-- Zero-advantage-loss adapter translating a related-key adversary (`eval delta x`) into a
+single-key PRF adversary that queries `H (a, x)` and adds `delta * H (a, x)` to each single-key
+reply. -/
+@[expose] public def rkToSingle [Add G] [SMul (ZMod q) G]
     (B : SaltedKhPrfRkOnline q Salt X G State) :
     SaltedKhPrfOnline Salt X G (State × ZMod q × X)
   | (a, none) => B (a, none) >>= fun
@@ -50,7 +65,7 @@ adversary that queries `H (a, x)` and adds `delta * H (a, x)` to each single-key
       | .eval δ' x' st' => pure (.eval x' (st', δ', x'))
 
 /-- `rkToSingle B` adds at most one random-oracle query per round. -/
-public theorem isQueryBounded_rkToSingle [AddCommMonoid G] [Module (ZMod q) G] {T : ℕ}
+public theorem isQueryBounded_rkToSingle [Add G] [SMul (ZMod q) G] {T : ℕ}
     {B : SaltedKhPrfRkOnline q Salt X G State} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ c, (rkToSingle B c).IsQueryBounded (T + 1)
   | (a, none) => by
@@ -67,51 +82,82 @@ public theorem isQueryBounded_rkToSingle [AddCommMonoid G] [Module (ZMod q) G] {
       cases resp <;> exact .pure _ 0
     exact ((IsQueryBounded.query (a, x)).bind hcont).mono (by omega)
 
-private theorem eval_rkReal_aux [AddCommMonoid G] [Module (ZMod q) G]
-    (a : Salt) (H : Salt × X → G) (k : ZMod q)
+private theorem eval_rkLoop_aux [AddCommMonoid G] [Module (ZMod q) G] (isReal : Bool)
+    (a : Salt) (H : Salt × X → G) (k : ZMod q) (f : X → G)
     (B : SaltedKhPrfRkOnline q Salt X G State) :
     ∀ (r : ℕ) (s : State) (δ : ZMod q) (x : X),
-      ProbComp.eval ((saltedKhPrfRealLoop a k (rkToSingle B) r
-        (some ((s, δ, x), k • H (a, x)))).run fun p => pure (H p)) =
-      ProbComp.eval ((saltedKhPrfRkRealLoop a k B r
-        (some (s, (k + δ) • H (a, x)))).run fun p => pure (H p))
+      ProbComp.eval (((if isReal then saltedKhPrfRealLoop a k (rkToSingle B) r
+        (some ((s, δ, x), k • H (a, x)))
+      else saltedKhPrfTableLoop a f (rkToSingle B) r
+        (some ((s, δ, x), f x)))).run fun p => pure (H p)) =
+      ProbComp.eval (((if isReal then saltedKhPrfRkRealLoop a k B r
+        (some (s, (k + δ) • H (a, x)))
+      else saltedKhPrfRkIdealLoop a f B r
+        (some (s, f x + δ • H (a, x))))).run fun p => pure (H p))
   | 0, s, δ, x => by
-    simp only [saltedKhPrfRealLoop, saltedKhPrfRkRealLoop, rkToSingle, run_bind, run_query,
-      pure_bind, ProbComp.eval_bind, PMF.bind_bind, ← add_smul]
-    exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
+    cases isReal <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfRealLoop, saltedKhPrfTableLoop,
+        saltedKhPrfRkRealLoop, saltedKhPrfRkIdealLoop, rkToSingle, run_bind, run_query,
+        pure_bind, ProbComp.eval_bind, PMF.bind_bind, ← add_smul] <;>
+      exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
   | r' + 1, s, δ, x => by
-    simp only [saltedKhPrfRealLoop, saltedKhPrfRkRealLoop, rkToSingle, run_bind, run_query,
-      pure_bind, ProbComp.eval_bind, PMF.bind_bind, ← add_smul]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp with
-    | guess _ => simp [run_pure]
-    | eval δ' x' s' =>
-      simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-      exact eval_rkReal_aux a H k B r' s' δ' x'
+    cases isReal
+    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfTableLoop, saltedKhPrfRkIdealLoop,
+        rkToSingle, run_bind, run_query, pure_bind, ProbComp.eval_bind, PMF.bind_bind]
+      refine congrArg (PMF.bind _) (funext fun resp => ?_)
+      cases resp with
+      | guess _ => simp [run_pure]
+      | eval δ' x' s' =>
+        simpa only [Bool.false_eq_true, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_bind,
+          run_bind, run_query, ProbComp.eval_bind] using eval_rkLoop_aux false a H k f B r' s' δ' x'
+    · simp only [↓reduceIte, saltedKhPrfRealLoop, saltedKhPrfRkRealLoop,
+        rkToSingle, run_bind, run_query, pure_bind, ProbComp.eval_bind, PMF.bind_bind, ← add_smul]
+      refine congrArg (PMF.bind _) (funext fun resp => ?_)
+      cases resp with
+      | guess _ => simp [run_pure]
+      | eval δ' x' s' =>
+        simpa only [↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_bind,
+          run_bind, run_query, ProbComp.eval_bind] using eval_rkLoop_aux true a H k f B r' s' δ' x'
 
-private theorem eval_rkIdeal_aux [AddCommMonoid G] [Module (ZMod q) G]
-    (a : Salt) (H : Salt × X → G) (f : X → G)
+private theorem eval_rk_none_eq [AddCommMonoid G] [Module (ZMod q) G] (isReal : Bool)
+    (a : Salt) (H : Salt × X → G) (k : ZMod q) (f : X → G) (m : ℕ)
     (B : SaltedKhPrfRkOnline q Salt X G State) :
-    ∀ (r : ℕ) (s : State) (δ : ZMod q) (x : X),
-      ProbComp.eval ((saltedKhPrfTableLoop a f (rkToSingle B) r
-        (some ((s, δ, x), f x))).run fun p => pure (H p)) =
-      ProbComp.eval ((saltedKhPrfRkIdealLoop a f B r
-        (some (s, f x + δ • H (a, x)))).run fun p => pure (H p))
-  | 0, s, δ, x => by
-    simp only [saltedKhPrfTableLoop, saltedKhPrfRkIdealLoop, rkToSingle, run_bind, run_query,
-      pure_bind, ProbComp.eval_bind, PMF.bind_bind]
-    exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
-  | r' + 1, s, δ, x => by
-    simp only [saltedKhPrfTableLoop, saltedKhPrfRkIdealLoop, rkToSingle, run_bind, run_query,
-      pure_bind, ProbComp.eval_bind, PMF.bind_bind]
-    refine congrArg (PMF.bind _) (funext fun resp => ?_)
-    cases resp with
-    | guess _ => simp [run_pure]
-    | eval δ' x' s' =>
-      simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-      exact eval_rkIdeal_aux a H f B r' s' δ' x'
+    ProbComp.eval (((if isReal then saltedKhPrfRkRealLoop a k B m none
+      else saltedKhPrfRkIdealLoop a f B m none)).run fun p => pure (H p)) =
+    ProbComp.eval (((if isReal then saltedKhPrfRealLoop a k (rkToSingle B) m none
+      else saltedKhPrfTableLoop a f (rkToSingle B) m none)).run fun p => pure (H p)) := by
+  cases m with
+  | zero =>
+    cases isReal <;>
+      simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfRkRealLoop, saltedKhPrfRkIdealLoop,
+        saltedKhPrfRealLoop, saltedKhPrfTableLoop, rkToSingle, run_bind,
+        ProbComp.eval_bind, PMF.bind_bind] <;>
+      exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
+  | succ r' =>
+    cases isReal
+    · simp only [Bool.false_eq_true, ↓reduceIte, saltedKhPrfRkIdealLoop, saltedKhPrfTableLoop,
+        rkToSingle, run_bind, ProbComp.eval_bind, PMF.bind_bind]
+      exact congrArg (PMF.bind _) (funext fun resp => by
+        cases resp with
+        | guess _ => simp [run_pure]
+        | eval δ x s =>
+          simpa only [Bool.false_eq_true, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_bind,
+            run_bind, run_query, ProbComp.eval_bind] using
+            (eval_rkLoop_aux false a H k f B r' s δ x).symm)
+    · simp only [↓reduceIte, saltedKhPrfRkRealLoop, saltedKhPrfRealLoop,
+        rkToSingle, run_bind, ProbComp.eval_bind, PMF.bind_bind]
+      exact congrArg (PMF.bind _) (funext fun resp => by
+        cases resp with
+        | guess _ => simp [run_pure]
+        | eval δ x s =>
+          simpa only [↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_bind,
+            run_bind, run_query, ProbComp.eval_bind] using
+            (eval_rkLoop_aux true a H k f B r' s δ x).symm)
 
-private theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
+/-- Exact zero-advantage-loss reduction equality: the related-key advantage of `B` (against the
+homomorphically shifted ideal oracle `f x + delta * H (a, x)`) equals the single-key advantage of
+`rkToSingle B`. -/
+public theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
     [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] {P m : ℕ}
     (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfRkOnline q Salt X G State) :
@@ -124,44 +170,20 @@ private theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q)
     congrArg (PMF.bind _) (funext fun H => by
       simp only [saltedKhPrfRkRealExperiment, saltedKhPrfRealExperiment, run_bind, run_sample,
         ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k => ?_))
-      cases m with
-      | zero =>
-        simp only [saltedKhPrfRkRealLoop, saltedKhPrfRealLoop, rkToSingle, run_bind,
-          ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
-      | succ r' =>
-        simp only [saltedKhPrfRkRealLoop, saltedKhPrfRealLoop, rkToSingle, run_bind,
-          ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by
-          cases resp with
-          | guess _ => simp [run_pure]
-          | eval δ x s =>
-            simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-            exact (eval_rkReal_aux a H k B r' s δ x).symm))
+      exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun k =>
+        eval_rk_none_eq true a H k (fun _ => Classical.arbitrary G) m B)))
   have hi : bfromGame O (saltedKhPrfRkIdealExperiment m) B =
       bfromGame O (saltedKhPrfIdealExperiment m) (rkToSingle B) :=
     congrArg (PMF.bind _) (funext fun H => by
       simp only [saltedKhPrfRkIdealExperiment, saltedKhPrfIdealExperiment, run_bind, run_sample,
         ProbComp.eval_bind]
-      refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun f => ?_))
-      cases m with
-      | zero =>
-        simp only [saltedKhPrfRkIdealLoop, saltedKhPrfTableLoop, rkToSingle, run_bind,
-          ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by cases resp <;> simp [run_pure])
-      | succ r' =>
-        simp only [saltedKhPrfRkIdealLoop, saltedKhPrfTableLoop, rkToSingle, run_bind,
-          ProbComp.eval_bind, PMF.bind_bind]
-        exact congrArg (PMF.bind _) (funext fun resp => by
-          cases resp with
-          | guess _ => simp [run_pure]
-          | eval δ x s =>
-            simp only [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-            exact (eval_rkIdeal_aux a H f B r' s δ x).symm))
+      exact congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun f =>
+        eval_rk_none_eq false a H 0 f m B)))
   rw [hr, hi]
 
-/-- Concrete `(P, T)`-`BF-ROM` related-key PRF bound conditioned on DDH for `rkToSingle`. -/
+/-- Intermediate reduction step (`#25914`): concrete `(P, T)`-`BF-ROM` related-key PRF bound
+(against the homomorphically shifted ideal oracle `f x + delta * H (a, x)`) conditioned on
+`saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for `rkToSingle`. -/
 public theorem bfrom_saltedKhPrfRk_le [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [AddCommGroup G] [Module (ZMod q) G]

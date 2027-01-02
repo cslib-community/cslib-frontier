@@ -8,24 +8,20 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Defs
-public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 
 /-!
-# Hashed-Output Salted Key-Homomorphic PRF: Definitions, CDH Game, and `T = 0` Bound
+# Hashed-Output Salted Key-Homomorphic PRF: Definitions and `T = 0` Bound
 
 Models the hashed-output variant `saltedKhPrfHashed H a k x = H (a, x, some (k * H (a, x, none)))`
 over a single random oracle `H : Salt x X x Option G -> G`, together with its adaptive experiments,
-`AI-ROM` games, query-count bounds, trapdoor-free single-target CDH game (`saltedKhPrfCDHGame`
-using `simulateState logHandler`), and unconditional `T = 0` bound `P / |Salt|`.
+`AI-ROM` games, query-count bounds, slice-decomposition and `patchH2` involution helpers, and
+unconditional `T = 0` bound `P / |Salt|`.
 
-The `(P, T)`-`BF-ROM` `CDH`-to-`PRF` reduction is in
+Because the secret key `k` is never exposed unhashed (not even as `k * g`), `saltedKhPrfHashed` is
+information-theoretically (unconditionally) secure in both the `(P, T)`-`BF-ROM` and the
+`(S, T)`-`AI-ROM`. The general `(P, T)`-`BF-ROM` unconditional bound is in
 `CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedBound`.
-
-**Scope disclosure (intermediate reduction step, issue `#25914`):** `saltedKhPrfCDHGame` embeds
-the proof-built query-extraction simulator without an adversary efficiency class or reduction
-efficiency certificate (tracked in `#25914`). For `T >= 1`, bounding it directly requires
-`P < |G|`.
 
 ## Main definitions
 
@@ -41,8 +37,7 @@ efficiency certificate (tracked in `#25914`). For `T >= 1`, bounding it directly
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrfHashedIdealGame`: interface, experiments, and
   games.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.mkHashedOracle`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.saltedKhPrfCDHGame`: oracle assembly and trapdoor-free CDH
-  game.
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.patchH2`: oracle assembly and `H2` patching involution.
 
 ## Main results
 
@@ -161,7 +156,8 @@ private theorem isQueryBounded_hashedRealLoop {q : ℕ} {Salt X G State : Type} 
         exact (IsQueryBounded.query (a, x, none)).bind fun h₁ =>
           (IsQueryBounded.query (a, x, some (k • h₁))).bind fun y => ih (some (st', y))⟩)
 
-public theorem isQueryBounded_hashedTableLoop {Salt X G State : Type} {T : ℕ}
+/-- Query bound for `saltedKhPrfHashedTableLoop`: `(rem + 1) * T` queries. -/
+public theorem Internal.isQueryBounded_hashedTableLoop {Salt X G State : Type} {T : ℕ}
     (a : Salt) (f : X → G) {B : SaltedKhPrfHashedOnline Salt X G State}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (st : Option (State × G)),
@@ -194,9 +190,9 @@ public theorem isQueryBounded_saltedKhPrfHashedIdealExperiment {Salt X G State :
   unfold saltedKhPrfHashedIdealExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (X → G))).bind fun f =>
-      isQueryBounded_hashedTableLoop a f hB m none).mono (by omega)
+      Internal.isQueryBounded_hashedTableLoop a f hB m none).mono (by omega)
 
-/-! ### Oracle Assembly and Trapdoor-Free Single-Target CDH Game -/
+/-! ### Oracle Assembly and Internal Slice Helpers -/
 
 /-- Assemble a hashed-PRF random oracle from base oracle `H0` outside salt `a`, `h1 : X -> G` on
 `none`, and `h2 : X x G -> G` on `some`. -/
@@ -211,49 +207,26 @@ public theorem isQueryBounded_saltedKhPrfHashedIdealExperiment {Salt X G State :
     (k : ZMod q) (h₁ : X → G) (h₂ : X × G → G) (f : X → G) : X × G → G :=
   fun (x, y) => if y = k • h₁ x then f x else h₂ (x, y)
 
-/-- Trapdoor-free single-target CDH extraction game for `saltedKhPrfHashed`: plants
-`H1(a, x) := r x * (beta * g)` (using only `beta * g`, never `alpha` or `beta`), logs queries via
-`simulateState logHandler`, picks a uniformly random query index `idx : Fin ((m + 1) * T)`, and
-accepts iff that query is `(a, x, some w)` with `r x != 0` and `(r x)^-1 * w = (alpha * beta) * g`.
-Returns `PMF.pure false` when `(m + 1) * T = 0`. -/
-@[expose] public noncomputable def saltedKhPrfCDHGame {q : ℕ} {Salt X G State : Type}
-    [NeZero q] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [DecidableEq G]
-    [AddCommGroup G] [Module (ZMod q) G]
-    {P : ℕ} (g : G) (m T : ℕ) (O : BitFixingOracle (SaltedKhPrfHashedDomain Salt X G) G P)
-    (B : SaltedKhPrfHashedOnline Salt X G State) : Game :=
-  if hQ : 0 < (m + 1) * T then
-    haveI : Nonempty (Fin ((m + 1) * T)) := ⟨⟨0, hQ⟩⟩
-    (PMF.uniformOfFintype (ZMod q)).bind fun α =>
-      (PMF.uniformOfFintype (ZMod q)).bind fun β =>
-        (PMF.uniformOfFintype Salt).bind fun a =>
-          O.toPMF.bind fun H0 =>
-            (uniformOracle (X × G) G).bind fun h₂ =>
-              (uniformOracle X (ZMod q)).bind fun r =>
-                (uniformOracle X G).bind fun f =>
-                  (PMF.uniformOfFintype (Fin ((m + 1) * T))).bind fun idx =>
-                    ProbComp.eval do
-                      let (_, log) ← (simulateState logHandler
-                        (saltedKhPrfHashedTableLoop a f B m none)).run []
-                        |>.run fun p => pure (mkHashedOracle a H0 (fun x => r x • (β • g)) h₂ p)
-                      return match log[idx.val]? with
-                        | some ((a', x, some w), _) =>
-                          decide (a' = a ∧ r x ≠ 0 ∧ (r x)⁻¹ • w = (α * β) • g)
-                        | _ => false
-  else PMF.pure false
+namespace Internal
 
-/-- When `T = 0`, `saltedKhPrfCDHGame` returns `PMF.pure false`. -/
-@[simp] public theorem saltedKhPrfCDHGame_zero_queries {q : ℕ} {Salt X G State : Type}
-    [NeZero q] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [DecidableEq G]
-    [AddCommGroup G] [Module (ZMod q) G]
-    {P : ℕ} (g : G) (m : ℕ) (O : BitFixingOracle (SaltedKhPrfHashedDomain Salt X G) G P)
-    (B : SaltedKhPrfHashedOnline Salt X G State) :
-    saltedKhPrfCDHGame (q := q) g m 0 O B = PMF.pure false := by
-  simp [saltedKhPrfCDHGame]
+/-- Per-salt slice of the real hashed-output `BF-ROM` experiment. -/
+@[expose] public noncomputable def hashedRealSliceAt {q : ℕ} {Salt X G State : Type} [NeZero q]
+    [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    [DecidableEq G] [SMul (ZMod q) G] {P : ℕ}
+    (O : BitFixingOracle (SaltedKhPrfHashedDomain Salt X G) G P)
+    (m : ℕ) (B : SaltedKhPrfHashedOnline Salt X G State) (a : Salt) : Game :=
+  O.toPMF.bind fun H => (PMF.uniformOfFintype (ZMod q)).bind fun k =>
+    ProbComp.eval ((saltedKhPrfHashedRealLoop a k B m none).run fun p => pure (H p))
 
-/-! ### Shared Slice-Decomposition and Patch Helpers -/
+/-- Per-salt slice of the ideal hashed-output `BF-ROM` experiment. -/
+@[expose] public noncomputable def hashedIdealSliceAt {Salt X G State : Type}
+    [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    [DecidableEq G] {P : ℕ} (O : BitFixingOracle (SaltedKhPrfHashedDomain Salt X G) G P)
+    (m : ℕ) (B : SaltedKhPrfHashedOnline Salt X G State) (a : Salt) : Game :=
+  O.toPMF.bind fun H => (uniformOracle X G).bind fun f =>
+    ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H p))
 
+/-- Decompose a bit-fixing oracle at an unfixed salt `a` into `(H0, h1, h2)`. -/
 public theorem hashed_slice_decomp {Salt X G : Type}
     [Fintype Salt] [DecidableEq Salt]
     [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [DecidableEq G]
@@ -301,6 +274,7 @@ public theorem hashed_slice_decomp {Salt X G : Type}
   exact congrArg (PMF.bind _) (funext fun h₁ => congrArg (PMF.bind _) (funext fun h₂ =>
     congrArg F (hExt H0 h₁ h₂)))
 
+/-- Rewrite the real hashed-output loop as the table-driven loop at `x |-> h2 (x, k * h1 x)`. -/
 public theorem hashedRealLoop_eq_patched {q : ℕ} {Salt X G State : Type}
     [DecidableEq Salt] [SMul (ZMod q) G]
     (a : Salt) (H0 : SaltedKhPrfHashedDomain Salt X G → G) (k : ZMod q)
@@ -321,6 +295,7 @@ public theorem hashedRealLoop_eq_patched {q : ℕ} {Salt X G State : Type}
       simp only [run_bind, run_query, pure_bind, mkHashedOracle, ↓reduceIte]
       exact hashedRealLoop_eq_patched a H0 k h₁ h₂ B rem' (some (st', h₂ (x, k • h₁ x)))
 
+/-- Involution resampling `(h2, fun x => h2 (x, k * h1 x))` into `(patchH2 k h1 h2 f, f)`. -/
 public theorem uniform_patchH2_eq {q : ℕ} {X G : Type} [Fintype X] [DecidableEq X]
     [Fintype G] [Nonempty G] [DecidableEq G] [SMul (ZMod q) G] (k : ZMod q) (h₁ : X → G)
     (F : (X × G → G) → (X → G) → PMF Bool) :
@@ -360,6 +335,21 @@ public theorem uniform_patchH2_eq {q : ℕ} {X G : Type} [Fintype X] [DecidableE
         rw [hf]
     _ = _ := (hprod _).symm
 
+/-- Decomposes the real and ideal hashed-output `BF-ROM` games over the sampled salt. -/
+public theorem bfrom_hashed_decomp {q : ℕ} {Salt X G State : Type} [NeZero q]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G]
+    [Nonempty G] [DecidableEq G] [SMul (ZMod q) G] {P : ℕ}
+    (O : BitFixingOracle (SaltedKhPrfHashedDomain Salt X G) G P) (m : ℕ)
+    (B : SaltedKhPrfHashedOnline Salt X G State) :
+    bfromGame O (saltedKhPrfHashedRealExperiment (q := q) m) B =
+      (PMF.uniformOfFintype Salt).bind (hashedRealSliceAt (q := q) O m B) ∧
+    bfromGame O (saltedKhPrfHashedIdealExperiment m) B =
+      (PMF.uniformOfFintype Salt).bind (hashedIdealSliceAt O m B) :=
+  ⟨bfromGame_sample2_comm O (fun a k => saltedKhPrfHashedRealLoop a k B m none),
+    bfromGame_sample2_comm O (fun a f => saltedKhPrfHashedTableLoop a f B m none)⟩
+
+end Internal
+
 private theorem eval_hashedTableLoop_zero_eq {Salt X G State : Type}
     (a : Salt) (H H' : SaltedKhPrfHashedDomain Salt X G → G) (f : X → G)
     {B : SaltedKhPrfHashedOnline Salt X G State} (hB : ∀ c, (B c).IsQueryBounded 0) :
@@ -389,17 +379,14 @@ public theorem bfrom_saltedKhPrfHashed_zero_le {q : ℕ} {Salt X G State : Type}
       (bfromGame O (saltedKhPrfHashedIdealExperiment m) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) := by
   let bad : Finset Salt := O.fixed.image Prod.fst
-  let rA (a : Salt) : Game := O.toPMF.bind fun H => (PMF.uniformOfFintype (ZMod q)).bind fun k =>
-    ProbComp.eval ((saltedKhPrfHashedRealLoop a k B m none).run fun p => pure (H p))
-  let iA (a : Salt) : Game := O.toPMF.bind fun H => (uniformOracle X G).bind fun f =>
-    ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H p))
-  have hok (a : Salt) (ha : a ∉ bad) : rA a = iA a := by
+  have hok (a : Salt) (ha : a ∉ bad) :
+      Internal.hashedRealSliceAt (q := q) O m B a = Internal.hashedIdealSliceAt O m B a := by
     change O.toPMF.bind (fun H => (PMF.uniformOfFintype (ZMod q)).bind fun k =>
         ProbComp.eval ((saltedKhPrfHashedRealLoop a k B m none).run fun p => pure (H p))) =
       O.toPMF.bind (fun H => (uniformOracle X G).bind fun f =>
         ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H p)))
-    conv_lhs => rw [hashed_slice_decomp O ha _]
-    conv_rhs => rw [hashed_slice_decomp O ha _]
+    conv_lhs => rw [Internal.hashed_slice_decomp O ha _]
+    conv_rhs => rw [Internal.hashed_slice_decomp O ha _]
     refine congrArg (PMF.bind _) (funext fun H0 => ?_)
     have hinner (k : ZMod q) (h₁ : X → G) :
         ((uniformOracle (X × G) G).bind fun h₂ =>
@@ -407,8 +394,8 @@ public theorem bfrom_saltedKhPrfHashed_zero_le {q : ℕ} {Salt X G State : Type}
             fun p => pure (mkHashedOracle a H0 h₁ h₂ p))) =
         (uniformOracle X G).bind fun f =>
           ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H0 p)) := by
-      simp_rw [hashedRealLoop_eq_patched, eval_hashedTableLoop_zero_eq a _ H0 _ hB]
-      simpa only [PMF.bind_const] using uniform_patchH2_eq k h₁ fun _ f =>
+      simp_rw [Internal.hashedRealLoop_eq_patched, eval_hashedTableLoop_zero_eq a _ H0 _ hB]
+      simpa only [PMF.bind_const] using Internal.uniform_patchH2_eq k h₁ fun _ f =>
         ProbComp.eval ((saltedKhPrfHashedTableLoop a f B m none).run fun p => pure (H0 p))
     have hR' : ((uniformOracle X G).bind fun h₁ => (uniformOracle (X × G) G).bind fun h₂ =>
         (PMF.uniformOfFintype (ZMod q)).bind fun k =>
@@ -424,19 +411,12 @@ public theorem bfrom_saltedKhPrfHashed_zero_le {q : ℕ} {Salt X G State : Type}
         congrArg (PMF.bind (uniformOracle X G)) (funext fun f =>
           eval_hashedTableLoop_zero_eq a (mkHashedOracle a H0 h₁ h₂) H0 f hB m none)))).trans ?_
     simp only [PMF.bind_const]
-  have hrEq : bfromGame O (saltedKhPrfHashedRealExperiment (q := q) m) B =
-      (PMF.uniformOfFintype Salt).bind rA := by
-    rw [bfromGame, saltedKhPrfHashedRealExperiment]
-    exact Internal.bfromGame_sample2_comm O (fun a k => saltedKhPrfHashedRealLoop a k B m none)
-  have hiEq : bfromGame O (saltedKhPrfHashedIdealExperiment m) B =
-      (PMF.uniformOfFintype Salt).bind iA := by
-    rw [bfromGame, saltedKhPrfHashedIdealExperiment]
-    exact Internal.bfromGame_sample2_comm O (fun a f => saltedKhPrfHashedTableLoop a f B m none)
+  obtain ⟨hrEq, hiEq⟩ := Internal.bfrom_hashed_decomp (q := q) O m B
   rw [hrEq, hiEq]
   simpa only [mul_zero, Finset.sum_const_zero, add_zero] using
-    Internal.bfrom_salt_avg_le O rA iA (fun _ => 0) (fun _ => le_rfl) fun a ha => by
-      rw [hok a ha]
-      simp
+    Internal.bfrom_salt_avg_le O (Internal.hashedRealSliceAt O m B)
+      (Internal.hashedIdealSliceAt O m B) (fun _ => 0) (fun _ => le_rfl) fun a ha => by
+        simp [hok a ha]
 
 /-! ### Closed Hashed Experiment Non-Vacuity Witnesses -/
 

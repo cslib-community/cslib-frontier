@@ -12,12 +12,12 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Bounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Algebra.Field.ZMod
+import CslibFrontier.Probability.PMF.UniformPi
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Unsalted Preprocessing Break, Separation, and Negative Game Witnesses
+# Unsalted Preprocessing Break, Separation, and Non-Vacuity Game Witnesses
 
 Without a public salt (`Salt = Unit`), an offline preprocessing adversary knowing `H` stores the
 pair `(H ((), x0), H ((), x1)) : G x G` for two distinct inputs `x0 != x1` in `S` advice bits
@@ -31,7 +31,7 @@ For identical parameters (`G = ZMod 17`, `X = BitString 8`, `S = 9`, `m = 2`, `T
 `Salt = Unit` versus `Salt = BitString 16`, unsalted advantage is at least `16 / 17` whereas every
 `(9, 0)`-`AI-ROM` adversary against salted `saltedKhPrf` achieves advantage strictly below `1 / 4`.
 
-Also provides closed negative / non-vacuity witnesses for all remaining public security games in
+Also provides closed non-vacuity witnesses for all remaining public security games in
 `CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF`.
 
 ## Main definitions
@@ -98,7 +98,7 @@ private theorem card_pair_image_le {q : ℕ} {G : Type} [NeZero q] [Fintype G]
   exact (Finset.card_le_card hsub).trans (Finset.card_image_le.trans_eq (ZMod.card q))
 
 private theorem unsalted_ideal_inner_le {q : ℕ} {X G : Type}
-    [Fact q.Prime] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    [NeZero q] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
     [SMul (ZMod q) G] (hcard : Fintype.card G = q)
     {x0 x1 : X} (hne : x0 ≠ x1) {S : ℕ} (hS : Fintype.card (G × G) ≤ 2 ^ S)
     (H : Unit × X → G) :
@@ -110,64 +110,39 @@ private theorem unsalted_ideal_inner_le {q : ℕ} {X G : Type}
   intro A
   let h0 := H ((), x0)
   let h1 := H ((), x1)
-  let e : (X → G) ≃ (G × G) × ({x : X // x ≠ x0 ∧ x ≠ x1} → G) :=
-    { toFun := fun f => ((f x0, f x1), fun x => f x.val)
-      invFun := fun p x =>
-        if hx0 : x = x0 then p.1.1 else if hx1 : x = x1 then p.1.2 else p.2 ⟨x, hx0, hx1⟩
-      left_inv := fun f => funext fun x => by
-        by_cases h0x : x = x0
-        · simp [h0x]
-        · by_cases h1x : x = x1
-          · simp [h1x, hne.symm]
-          · simp [h0x, h1x]
-      right_inv := fun ⟨⟨_, _⟩, _⟩ =>
-        Prod.ext (Prod.ext (by simp) (by simp [hne.symm]))
-          (funext fun ⟨_, hx0, hx1⟩ => by simp [hx0, hx1]) }
   have hrun (f : X → G) :
       ProbComp.eval ((saltedKhPrfTableLoop () f (A.online (A.preprocess H)) 2 none).run
         fun p => pure (H p)) = PMF.pure (shareScalar q h0 h1 (f x0) (f x1)) := by
     simp only [saltedKhPrfTableLoop, A, unsaltedKhPrfTableAdversary, pure_bind,
       run_pure, ProbComp.eval_pure, h0, h1]
     rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (G × G) hS).injective]
-  have heq : (PMF.uniformOfFintype (X → G)).bind
-      (fun f => PMF.pure (shareScalar q h0 h1 (f x0) (f x1))) =
-      (PMF.uniformOfFintype (G × G)).bind
-        (fun p => PMF.pure (shareScalar q h0 h1 p.1 p.2)) := by
-    rw [← Probability.PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map,
+  have heq := congrArg (fun ν : PMF Bool => (ν true).toReal) (show
+      (PMF.uniformOfFintype (X → G)).bind (fun f => PMF.pure (shareScalar q h0 h1 (f x0) (f x1))) =
+      (PMF.uniformOfFintype (G × G)).bind (fun p => PMF.pure (shareScalar q h0 h1 p.1 p.2)) by
+    rw [Probability.PMF.bind_uniformOfFintype_pi_pair hne
+        (fun y0 y1 => PMF.pure (shareScalar q h0 h1 y0 y1)),
       ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp_rw [PMF.bind_map, Function.comp_def]
-    exact congrArg (PMF.bind _) (funext fun _ => by simp [e, hne.symm, PMF.bind_const])
-  have hprob : (Game.succProbability (ProbComp.eval
-      ((saltedKhPrfIdealExperiment 2 (A.online (A.preprocess H))).run
-        fun p => pure (H p))) : ℝ) =
-      ((Finset.univ.filter fun p : G × G => shareScalar q h0 h1 p.1 p.2 = true).card : ℝ) /
-        ((q : ℝ) * (q : ℝ)) := by
-    simp only [saltedKhPrfIdealExperiment, run_bind, run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform, Game.coe_succProbability, Probability.PMF.bind_apply_toReal,
-      Fintype.sum_unique,
-      show (PMF.uniformOfFintype Unit ()).toReal = 1 by simp, one_mul, hrun]
-    rw [show ∑ f : X → G, (PMF.uniformOfFintype (X → G) f).toReal *
-        (PMF.pure (shareScalar q h0 h1 (f x0) (f x1)) true).toReal =
-        ∑ p : G × G, (PMF.uniformOfFintype (G × G) p).toReal *
-          (PMF.pure (shareScalar q h0 h1 p.1 p.2) true).toReal by
-      simpa only [Probability.PMF.bind_apply_toReal] using
-        congrArg (fun ν : PMF Bool => (ν true).toReal) heq]
-    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, hcard,
-      Nat.cast_mul, mul_inv, ← Finset.mul_sum, PMF.pure_apply, eq_comm (a := true),
-      apply_ite ENNReal.toReal, ENNReal.toReal_one, ENNReal.toReal_zero, Finset.sum_boole]
-    rw [div_eq_inv_mul, mul_inv]
-  rw [hprob]
-  have hqpos : (0 : ℝ) < q := by exact_mod_cast (Fact.out : q.Prime).pos
+    simp_rw [PMF.bind_map, Function.comp_def])
+  simp only [saltedKhPrfIdealExperiment, run_bind, run_sample, ProbComp.eval_bind,
+    ProbComp.eval_uniform, Game.coe_succProbability, Probability.PMF.bind_apply_toReal,
+    Fintype.sum_unique, show (PMF.uniformOfFintype Unit ()).toReal = 1 by simp, one_mul, hrun]
+  rw [show ∑ f : X → G, _ = ∑ p : G × G, (PMF.uniformOfFintype (G × G) p).toReal *
+      (PMF.pure (shareScalar q h0 h1 p.1 p.2) true).toReal by
+    simpa only [Probability.PMF.bind_apply_toReal] using heq]
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_prod, hcard, Nat.cast_mul,
+    mul_inv, ← Finset.mul_sum, PMF.pure_apply, eq_comm (a := true), apply_ite ENNReal.toReal,
+    ENNReal.toReal_one, ENNReal.toReal_zero, Finset.sum_boole]
+  have hqpos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
   have hle : ((Finset.univ.filter fun p : G × G => shareScalar q h0 h1 p.1 p.2 = true).card : ℝ) ≤
       (q : ℝ) := by exact_mod_cast card_pair_image_le h0 h1
-  calc _ ≤ (q : ℝ) / ((q : ℝ) * (q : ℝ)) := by gcongr
+  calc _ ≤ (q : ℝ)⁻¹ * (q : ℝ)⁻¹ * (q : ℝ) := by gcongr
     _ = 1 / (q : ℝ) := by field_simp [hqpos.ne']
 
 /-- **Unsalted `saltedKhPrf` Preprocessing Break.** Whenever `|G| * |G| <= 2 ^ S`, `|G| = q`, and
 `x0 != x1`, `unsaltedKhPrfTableAdversary` achieves exact real-game acceptance `1` and ideal-game
 acceptance at most `1 / q` using `T = 0` random-oracle queries and `m = 2` PRF queries. -/
 public theorem advantage_unsaltedKhPrfTableAdversary_ge {q : ℕ} {X G : Type}
-    [Fact q.Prime] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    [NeZero q] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
     [SMul (ZMod q) G] (hcard : Fintype.card G = q)
     {x0 x1 : X} (hne : x0 ≠ x1) {S : ℕ} (hS : Fintype.card (G × G) ≤ 2 ^ S) :
     Game.succProbability (saltedKhPrfRealGame (Salt := Unit) (q := q) 2
@@ -194,23 +169,18 @@ public theorem advantage_unsaltedKhPrfTableAdversary_ge {q : ℕ} {X G : Type}
     simp only [saltedKhPrfRealLoop, A, unsaltedKhPrfTableAdversary, pure_bind,
       run_bind, run_query, run_pure, ProbComp.eval_pure]
     rw [Function.leftInverse_invFun (BitString.fintypeEncodingOfCardLe (G × G) hS).injective]
-    have hsat : shareScalar q (H ((), x0)) (H ((), x1))
-        (k • H ((), x0)) (k • H ((), x1)) = true := by
+    exact congrArg PMF.pure (by
       simp only [shareScalar, decide_eq_true_eq]
-      exact ⟨k, rfl, rfl⟩
-    exact congrArg PMF.pure hsat
+      exact ⟨k, rfl, rfl⟩)
   have hr1 : Game.succProbability (saltedKhPrfRealGame (Salt := Unit) (q := q) 2 A) = 1 := by
-    rw [hreal]
-    simp [Game.succProbability]
+    simp [hreal, Game.succProbability]
   have hideal : (Game.succProbability (saltedKhPrfIdealGame (Salt := Unit) 2 A) : ℝ) ≤
       1 / (q : ℝ) := by
     rw [Game.coe_succProbability, saltedKhPrfIdealGame, airomGame,
       Probability.PMF.bind_apply_toReal]
-    calc ∑ H, (uniformOracle (Unit × X) G H).toReal * _
-        ≤ ∑ H, (uniformOracle (Unit × X) G H).toReal * (1 / (q : ℝ)) :=
-          Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-            (unsalted_ideal_inner_le hcard hne hS H) ENNReal.toReal_nonneg
-      _ = 1 / (q : ℝ) := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+    exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
+      (unsalted_ideal_inner_le hcard hne hS H) ENNReal.toReal_nonneg).trans_eq
+      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
   refine ⟨hr1, hideal, ?_⟩
   rw [Game.coe_advantage, hr1, NNReal.coe_one]
   linarith [le_abs_self ((1 : ℝ) -
@@ -247,8 +217,8 @@ public theorem salted_vs_unsalted_khprf_separation :
       norm_num
     have hne : (fun _ : Fin 8 => false) ≠ (fun _ : Fin 8 => true) :=
       fun h => Bool.false_ne_true (congr_fun h 0)
-    have hge := (advantage_unsaltedKhPrfTableAdversary_ge (q := 17) (X := BitString 8)
-      (G := ZMod 17) (ZMod.card 17) hne hS).2.2
+    obtain ⟨_, _, hge⟩ := advantage_unsaltedKhPrfTableAdversary_ge (q := 17) (X := BitString 8)
+      (G := ZMod 17) (ZMod.card 17) hne hS
     have h16 : (16 / 17 : ℝ) = 1 - 1 / (17 : ℝ) := by norm_num
     refine ⟨hS, isQueryBounded_unsaltedKhPrfTableAdversary (q := 17) (X := BitString 8)
       (G := ZMod 17) (fun _ => false) (fun _ => true) hS, ?_⟩
@@ -265,7 +235,7 @@ public theorem salted_vs_unsalted_khprf_separation :
     rw [hSalt, h2pow] at h
     linarith
 
-/-! ### Closed Negative / Non-Vacuity Witnesses for Remaining Public Security Games -/
+/-! ### Closed Non-Vacuity Witnesses for Remaining Public Security Games -/
 
 private example :
     haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
