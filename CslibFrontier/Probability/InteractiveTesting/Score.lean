@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.InteractiveTesting.Bias
 public import CslibFrontier.Probability.InteractiveTesting.Reflection
-import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 

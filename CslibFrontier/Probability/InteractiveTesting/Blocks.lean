@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Init
 public import CslibFrontier.Probability.InteractiveTesting.Regret
 public import CslibFrontier.Probability.InteractiveTesting.Mixture
 import Mathlib.Tactic.Linarith

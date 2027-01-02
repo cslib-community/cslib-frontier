@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-public import Mathlib.Analysis.Complex.Exponential
+public import Mathlib.Basic.Real.Basic
 
 /-!
 # Product potentials for adaptive interleavings
