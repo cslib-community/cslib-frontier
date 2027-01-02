@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Topology.Basic
+import CslibFrontier.Probability.Entropy.FiniteContinuity
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Simplex
 
@@ -23,10 +24,6 @@ entropy at most `H(P) + δ`
 the maximum entropy under linear constraints; the proof uses compactness of the standard simplex
 (`Convexity.StdSimplex.compactSpace`) and continuity of the entropy and of the marginals.
 
-The same continuity gives the convergence of the marginals and of their entropies along a
-pointwise convergent sequence of distributions (`Cslib.Probability.PMF.tendsto_map_apply_toReal`,
-`Cslib.Probability.PMF.tendsto_entropy_map`).
-
 In the laser method ([Le Gall][LeGall2014], arXiv:1401.7714v1, end of §3, where
 `Γ_S(P) = max_Q H(Q) − H(P)` over the `Q` compatible with `P`), the hypothesis is `Γ_S(P) = 0`,
 and this file shows that it survives the approximation of `P` by types.
@@ -34,8 +31,6 @@ and this file shows that it survives the approximation of `P` by types.
 ## Main results
 
 * `Cslib.Probability.PMF.exists_entropy_le_of_marginals_close`
-* `Cslib.Probability.PMF.tendsto_map_apply_toReal`
-* `Cslib.Probability.PMF.tendsto_entropy_map`
 
 ## References
 
@@ -47,7 +42,7 @@ public section
 
 namespace Cslib.Probability.PMF
 
-open Convexity Filter
+open Convexity
 
 section Aux
 
@@ -59,17 +54,6 @@ private noncomputable def vecEntropy (q : Ω → ℝ) : ℝ := (∑ ω, Real.neg
 /-- The marginal of a real weight vector along `f`. -/
 private def vecMarg {Ω' : Type*} [DecidableEq Ω'] (f : Ω → Ω') (q : Ω → ℝ) (a : Ω') : ℝ :=
   ∑ ω, if a = f ω then q ω else 0
-
-private theorem continuous_vecEntropy : Continuous (vecEntropy (Ω := Ω)) :=
-  (continuous_finsetSum _ fun ω _ =>
-    Real.continuous_negMulLog.comp (continuous_apply ω)).div_const _
-
-private theorem continuous_vecMarg {Ω' : Type*} [DecidableEq Ω'] (f : Ω → Ω') :
-    Continuous (vecMarg f) :=
-  continuous_pi fun _ => continuous_finsetSum _ fun ω _ => by
-    split_ifs
-    · exact continuous_apply ω
-    · exact continuous_const
 
 /-- The weights of a distribution, as a real vector. -/
 private noncomputable def toVec (Q : PMF Ω) : Ω → ℝ := fun ω => (Q ω).toReal
@@ -207,39 +191,5 @@ theorem exists_entropy_le_of_marginals_close {Ω Ω₁ Ω₂ Ω₃ : Type*} [Fin
   · simpa only [map_rangeFactorization_apply] using h₁ a
   · simpa only [map_rangeFactorization_apply] using h₂ a
   · simpa only [map_rangeFactorization_apply] using h₃ a
-
-section Limits
-
-variable {Ω Ω' : Type*} {Q : ℕ → PMF Ω} {P : PMF Ω}
-
-private theorem tendsto_vecMarg_toVec [Fintype Ω] [DecidableEq Ω']
-    (hQ : ∀ ω, Tendsto (fun k => (Q k ω).toReal) atTop (nhds (P ω).toReal)) (f : Ω → Ω') :
-    Tendsto (fun k => vecMarg f (toVec (Q k))) atTop (nhds (vecMarg f (toVec P))) :=
-  ((continuous_vecMarg f).tendsto _).comp (tendsto_pi_nhds.mpr hQ)
-
-/-- The marginals of a pointwise convergent sequence of distributions converge pointwise. -/
-theorem tendsto_map_apply_toReal [Finite Ω]
-    (hQ : ∀ ω, Tendsto (fun k => (Q k ω).toReal) atTop (nhds (P ω).toReal)) (f : Ω → Ω')
-    (a : Ω') :
-    Tendsto (fun k => (((Q k).map f) a).toReal) atTop (nhds (((P.map f) a).toReal)) := by
-  classical
-  have := Fintype.ofFinite Ω
-  simp only [← vecMarg_toVec]
-  exact tendsto_pi_nhds.mp (tendsto_vecMarg_toVec hQ f) a
-
-/-- The entropies of the marginals of a pointwise convergent sequence of distributions
-converge. -/
-theorem tendsto_entropy_map [Finite Ω] [Finite Ω']
-    (hQ : ∀ ω, Tendsto (fun k => (Q k ω).toReal) atTop (nhds (P ω).toReal)) (f : Ω → Ω') :
-    Tendsto (fun k => entropy ((Q k).map f)) atTop (nhds (entropy (P.map f))) := by
-  classical
-  have := Fintype.ofFinite Ω
-  have := Fintype.ofFinite Ω'
-  have hv : ∀ R : PMF Ω, toVec (R.map f) = vecMarg f (toVec R) :=
-    fun R => funext fun a => (vecMarg_toVec f R a).symm
-  simp only [← vecEntropy_toVec, hv]
-  exact (continuous_vecEntropy.tendsto _).comp (tendsto_vecMarg_toVec hQ f)
-
-end Limits
 
 end Cslib.Probability.PMF

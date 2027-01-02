@@ -47,6 +47,17 @@ single proof.
 
 public section
 
+namespace Cslib.ForMathlib
+
+/-- Split a divergence summand into entropy and cross entropy, including zero mass. -/
+theorem mul_log_div_eq_negMulLog_sub {a b : ℝ} (hb : b ≠ 0) :
+    a * Real.log (a / b) = -Real.negMulLog a - a * Real.log b := by
+  rcases eq_or_ne a 0 with rfl | ha
+  · simp
+  · rw [Real.log_div ha hb, Real.negMulLog]; ring
+
+end Cslib.ForMathlib
+
 namespace Cslib.Probability
 
 open Real Set in
@@ -191,12 +202,10 @@ theorem two_mul_sq_le_mul_log_div {q p : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
 theorem two_mul_sub_half_sq_le_log_two_sub_binEntropy {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     2 * (p - 1 / 2) ^ 2 ≤ Real.log 2 - Real.binEntropy p := by
   have h := two_mul_sq_le_mul_log_div hp0 hp1 (by norm_num : (0 : ℝ) < 1 / 2) (by norm_num)
-  have hterm (t : ℝ) : t * Real.log (t / (1 / 2)) = t * Real.log 2 - Real.negMulLog t := by
-    rcases eq_or_ne t 0 with rfl | ht
-    · simp
-    · rw [show t / (1 / 2 : ℝ) = t * 2 by ring, Real.log_mul ht two_ne_zero, Real.negMulLog]
-      ring
-  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num, hterm p, hterm (1 - p)] at h
+  have half : (1 : ℝ) / 2 ≠ 0 := by norm_num
+  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num,
+    ForMathlib.mul_log_div_eq_negMulLog_sub half,
+    ForMathlib.mul_log_div_eq_negMulLog_sub half, one_div, Real.log_inv] at h
   rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
   linarith
 

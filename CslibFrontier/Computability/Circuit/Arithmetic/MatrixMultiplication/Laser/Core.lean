@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.LaserMethod
 import CslibFrontier.Computability.Circuit.Arithmetic.MatrixMultiplication.Laser.FixedLength
+import CslibFrontier.Probability.Entropy.FiniteContinuity
 import CslibFrontier.Probability.Entropy.MaxEntropyStability
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.ValueOps
 
