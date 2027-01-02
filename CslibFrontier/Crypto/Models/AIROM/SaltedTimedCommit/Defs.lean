@@ -251,15 +251,16 @@ public theorem isQueryBounded_saltedTcRootExperiment {T : ℕ} (chal : R → ℕ
     (hB a).bind (m := 1) fun z => ?_).mono (by omega)
   exact (IsQueryBounded.query _).bind (m := 0) fun _ => .pure _ 0
 
-variable [DecidableEq Salt] [Fintype G] [Fintype R] [Nonempty R] {S : ℕ}
+variable [DecidableEq Salt] [Fintype G] [Fintype R] {S : ℕ}
 
 /-- `AI-ROM` binding game. -/
 @[expose] public noncomputable def saltedTcBindGame [DecidableEq R] (chal : R → ℕ) (t : ℕ)
     (A : SaltedTCBindAdversary Salt G R S) : Game :=
   airomGame (saltedTcBindExperiment chal t) A
 
+omit [AddCommGroup R] in
 /-- `AI-ROM` adaptive-root game. -/
-@[expose] public noncomputable def saltedTcRootGame (chal : R → ℕ) (t : ℕ)
+@[expose] public noncomputable def saltedTcRootGame [Nonempty R] (chal : R → ℕ) (t : ℕ)
     (A : SaltedTCBindAdversary Salt G R S) : Game :=
   airomGame (saltedTcRootExperiment chal t) A
 
@@ -287,10 +288,10 @@ public theorem isQueryBounded_saltedTcHideRealExperiment [AddCommGroup R] {T : �
     (IsQueryBounded.sample ($ᵗ G)).bind fun x =>
       (IsQueryBounded.query _).bind fun _ => hB _).mono (by omega)
 
-variable [Fintype R] [Nonempty R]
+variable [Fintype R]
 
 /-- Ideal hiding experiment: the masked message is uniform and independent of the oracle. -/
-@[expose] public noncomputable def saltedTcHideIdealExperiment
+@[expose] public noncomputable def saltedTcHideIdealExperiment [Nonempty R]
     (B : SaltedTCHideOnline Salt G R) :
     ProbOracleComp (fun _ : SaltedTCDomain Salt G => R) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
@@ -299,7 +300,7 @@ variable [Fintype R] [Nonempty R]
   B (a, ⟨x, c⟩)
 
 /-- Query bound for `saltedTcHideIdealExperiment`: `T` queries. -/
-public theorem isQueryBounded_saltedTcHideIdealExperiment {T : ℕ}
+public theorem isQueryBounded_saltedTcHideIdealExperiment [Nonempty R] {T : ℕ}
     {B : SaltedTCHideOnline Salt G R} (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedTcHideIdealExperiment B).IsQueryBounded T := by
   unfold saltedTcHideIdealExperiment
@@ -311,7 +312,7 @@ variable [DecidableEq Salt] [DecidableEq G]
 
 /-- Mask-point hitting experiment: run the ideal hiding experiment while logging queries, and
 accept iff the adversary queries the mask point `(a, mask, x, eval x t)`. -/
-@[expose] public noncomputable def saltedTcHideHitExperiment (t : ℕ)
+@[expose] public noncomputable def saltedTcHideHitExperiment [Nonempty R] (t : ℕ)
     (B : SaltedTCHideOnline Salt G R) :
     ProbOracleComp (fun _ : SaltedTCDomain Salt G => R) Bool := do
   let a ← ProbOracleComp.sample ($ᵗ Salt)
@@ -321,7 +322,7 @@ accept iff the adversary queries the mask point `(a, mask, x, eval x t)`. -/
   pure (z.2.any fun p => decide (p.1 = (a, .mask, x, eval x t)))
 
 /-- Query bound for `saltedTcHideHitExperiment`: `T` queries. -/
-public theorem isQueryBounded_saltedTcHideHitExperiment {T : ℕ} (t : ℕ)
+public theorem isQueryBounded_saltedTcHideHitExperiment [Nonempty R] {T : ℕ} (t : ℕ)
     {B : SaltedTCHideOnline Salt G R} (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedTcHideHitExperiment t B).IsQueryBounded T := by
   unfold saltedTcHideHitExperiment
@@ -339,12 +340,12 @@ variable {S : ℕ}
   airomGame (saltedTcHideRealExperiment t m) A
 
 /-- Ideal `AI-ROM` hiding game. -/
-@[expose] public noncomputable def saltedTcHideIdealGame (A : SaltedTCHideAdversary Salt G R S) :
-    Game :=
+@[expose] public noncomputable def saltedTcHideIdealGame [Nonempty R]
+    (A : SaltedTCHideAdversary Salt G R S) : Game :=
   airomGame saltedTcHideIdealExperiment A
 
 /-- `AI-ROM` mask-point hitting game. -/
-@[expose] public noncomputable def saltedTcHideHitGame (t : ℕ)
+@[expose] public noncomputable def saltedTcHideHitGame [Nonempty R] (t : ℕ)
     (A : SaltedTCHideAdversary Salt G R S) : Game :=
   airomGame (saltedTcHideHitExperiment t) A
 

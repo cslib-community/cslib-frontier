@@ -121,7 +121,7 @@ private theorem prob_run_saltedTcBind_le_root (chal : R → ℕ) (t : ℕ)
   · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hb
     rw [saltedTcRootWin_of_verify_of_ne hb.left hb.right]
 
-variable [DecidableEq Salt] [Fintype G] [Fintype R] [Nonempty R]
+variable [DecidableEq Salt] [Fintype G] [Fintype R]
 
 /-- **Exact `BF-ROM` reduction.** Against every bit-fixing oracle, binding success is at most the
 adaptive-root success of the same online adversary. -/
@@ -149,7 +149,7 @@ end Reduction
 section Concrete
 
 variable {Salt G R : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [CommGroup G]
-  [Fintype G] [DecidableEq G] [AddCommGroup R] [Fintype R] [Nonempty R] [DecidableEq R]
+  [Fintype G] [DecidableEq G] [AddCommGroup R] [Fintype R] [DecidableEq R]
 
 /-- Intermediate reduction step (not a standalone security theorem): `(P, T)`-`BF-ROM` binding
 from an assumed adaptive-root bound `hRoot` on the same online adversary. -/
@@ -225,7 +225,7 @@ section Asymptotic
 variable {Salt G R : ℕ → Type} {S T : ℕ → ℕ}
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
   [∀ n, CommGroup (G n)] [∀ n, Fintype (G n)] [∀ n, DecidableEq (G n)]
-  [∀ n, AddCommGroup (R n)] [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
+  [∀ n, AddCommGroup (R n)] [∀ n, Fintype (R n)] [∀ n, DecidableEq (R n)]
 
 /-- Intermediate reduction step (not a standalone security theorem): sharp asymptotic `AI-ROM`
 binding from an assumed `Filter.Eventually` adaptive-root bound `hRoot` by a negligible `eps` at
@@ -276,12 +276,12 @@ public theorem saltedTcRootWin_eq_false_of_card_dvd {chal : R → ℕ}
   exact hne hone
 
 variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [AddCommGroup R] [Fintype R]
-  [Nonempty R] [DecidableEq R]
+  [DecidableEq R]
 
 omit [AddCommGroup R] [DecidableEq R] in
 /-- **Divisor-hit adaptive-root soundness in `BF-ROM`.** If every oracle-derived challenge is a
 multiple of `|G|`, the adaptive-root experiment never succeeds against any oracle distribution. -/
-public theorem bfrom_saltedTcRoot_eq_zero_of_card_dvd {P : ℕ} {chal : R → ℕ}
+public theorem bfrom_saltedTcRoot_eq_zero_of_card_dvd [Nonempty R] {P : ℕ} {chal : R → ℕ}
     (hdvd : ∀ r, Fintype.card G ∣ chal r) (t : ℕ)
     (O : BitFixingOracle (SaltedTCDomain Salt G) R P) (B : SaltedTCBindOnline Salt G R) :
     Game.succProbability (bfromGame O (saltedTcRootExperiment chal t) B) = 0 := by
