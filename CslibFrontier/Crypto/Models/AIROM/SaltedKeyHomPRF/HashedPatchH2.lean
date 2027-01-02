@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZeroAux
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
-import CslibFrontier.Probability.PMF.PowerExpect
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -28,8 +27,8 @@ namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
 
 open Cslib.Probability Cslib.ProbOracleComp
 
-/-- Unconditional `patchH2` distinguishing bound averaged over uniform `α : ZMod q` and
-`h₁ : X → G`: bounded by `(m + 1) * T / |G| + (m + 1) * T / q`. -/
+/-- Unconditional `patchH2` distinguishing bound averaged over uniform `alpha : ZMod q` and
+`h1 : X -> G`: bounded by `(m + 1) * T / |G| + (m + 1) * T / q`. -/
 public theorem hashed_patchH2_adv_le {q : ℕ} {Salt X G State : Type} [Fact q.Prime]
     [DecidableEq Salt] [Fintype X] [DecidableEq X]
     [Fintype G] [DecidableEq G] [AddCommGroup G] [Module (ZMod q) G]

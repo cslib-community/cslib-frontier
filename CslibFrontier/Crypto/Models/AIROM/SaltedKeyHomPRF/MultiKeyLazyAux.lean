@@ -25,8 +25,9 @@ Internal helper lemmas supporting
   via `Cslib.Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.mkHybridLoop_congr`: unified congruence lemma
   for `saltedKhPrfMkHybridLoop` (subsuming endpoint and single-coordinate congruences).
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_lazyStep_eq_hybrid`,
-  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_lazyLoop_eq_hybrid`: generic lazy-table
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.swap2_to_outer`: commute two outer `PMF.bind`
+  draws past two inner `PMF.bind` draws.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_lazyStep_eq_hybrid`: generic lazy-table step
   equivalence against `saltedKhPrfMkHybridLoop`.
 -/
 
@@ -75,8 +76,8 @@ public theorem uniform_bind_update {ι α ε : Type} [Fintype ι] [DecidableEq �
 
 /-- Overlaying a uniform slice `fv` at `j` on top of a uniform background table `f` with an empty
 lazy table yields a uniform function table. -/
-public theorem uniform_overlayAt_empty {nKeys : ℕ} {X G : Type} [Fintype X] [DecidableEq X]
-    [Fintype G] [Nonempty G] {j : ℕ} (hj : j < nKeys) (F : (Fin nKeys → X → G) → PMF Bool) :
+public theorem uniform_overlayAt_empty {nKeys : ℕ} {X G ε : Type} [Fintype X] [DecidableEq X]
+    [Fintype G] [Nonempty G] {j : ℕ} (hj : j < nKeys) (F : (Fin nKeys → X → G) → PMF ε) :
     ((PMF.uniformOfFintype (X → G)).bind fun fv =>
       (PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
         F (overlayAt j fv [] f)) =

@@ -18,7 +18,8 @@ import CslibFrontier.Probability.PMF.UniformPi
 # Internal Uniform Masking and Latch Hitting-Probability Helpers
 
 Domain-agnostic helper lemmas supporting
-`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero`:
+`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero` and
+`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedPatchH2`:
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.card_nonzero_pos`: positivity of `{u : G // u ≠ 0}`
   when `1 < |G|`.
@@ -174,20 +175,33 @@ public theorem predHitProb_le_add_of_imp {D R : Type} (H : D → R) (pr pr₁ pr
     (ENNReal.add_ne_top.mpr ⟨latch_outerMeasure_ne_top H pr₁ p, latch_outerMeasure_ne_top H pr₂ p⟩)
     henn
 
-/-- Bounds the uniform average of `predHitProb H (pr i) p` by any worst-case query-log bound `c`
-in `ℝ≥0∞` (converted to `ℝ` at the boundary). -/
+/-- Bounds the uniform average of `predHitProb H (pr i) p` by any worst-case query-log bound `r`
+in `ℝ`. -/
 public theorem avg_predHitProb_le_of_log {D R ι : Type} [Fintype ι] [Nonempty ι]
     (H : D → R) (pr : ι → D → Bool) {Q : ℕ}
-    (p : ProbOracleComp (fun _ : D => R) Bool) (hp : p.IsQueryBounded Q) {c : ℝ≥0∞} {r : ℝ}
-    (hcr : c.toReal ≤ r) (hc_top : c ≠ ⊤)
+    (p : ProbOracleComp (fun _ : D => R) Bool) (hp : p.IsQueryBounded Q) {r : ℝ}
     (hlog : ∀ log : List (D × R), log.length ≤ Q →
-      ∑ i : ι, (PMF.uniformOfFintype ι i) *
-        (if log.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) ≤ c) :
+      ∑ i : ι, (PMF.uniformOfFintype ι i).toReal *
+        (if log.any (fun e => pr i e.1) = true then (1 : ℝ) else 0) ≤ r) :
     ∑ i : ι, (PMF.uniformOfFintype ι i).toReal * predHitProb H (pr i) p ≤ r := by
   let μ := ProbComp.eval (p.runLog fun d => pure (H d))
+  have hr0 : 0 ≤ r :=
+    (Finset.sum_nonneg fun _ _ =>
+      mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num)).trans
+      (hlog [] (Nat.zero_le Q))
+  have hlog_enn (log : List (D × R)) (hlen : log.length ≤ Q) :
+      ∑ i : ι, PMF.uniformOfFintype ι i *
+        (if log.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) ≤ ENNReal.ofReal r := by
+    have hne : ∑ i : ι, PMF.uniformOfFintype ι i *
+        (if log.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) ≠ ⊤ :=
+      ENNReal.sum_ne_top.mpr fun i _ =>
+        ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp)
+    rw [ENNReal.le_ofReal_iff_toReal_le hne hr0, ENNReal.toReal_sum fun i _ =>
+      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp)]
+    simpa [ENNReal.toReal_mul, apply_ite ENNReal.toReal] using hlog log hlen
   have henn : ∑ i : ι, PMF.uniformOfFintype ι i *
       (runWith (OracleComp.latchHandler (fun d => PMF.pure (H d)) (fun d _ => pr i d)) p
-        false).toOuterMeasure {z | z.2 = true} ≤ c := by
+        false).toOuterMeasure {z | z.2 = true} ≤ ENNReal.ofReal r := by
     simp_rw [latch_outerMeasure_eq_tsum, ← ENNReal.tsum_mul_left]
     rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
     calc ∑' z, ∑ i : ι, PMF.uniformOfFintype ι i *
@@ -197,14 +211,14 @@ public theorem avg_predHitProb_le_of_log {D R ι : Type} [Fintype ι] [Nonempty 
           tsum_congr fun z => by
             rw [Finset.mul_sum]
             exact Finset.sum_congr rfl fun _ _ => by ring
-      _ ≤ ∑' z, μ z * c :=
+      _ ≤ ∑' z, μ z * ENNReal.ofReal r :=
           tsum_le_tsum fun z => by
             by_cases hz : z ∈ μ.support
             · gcongr
-              exact hlog z.2 (hp.length_runLog_le _ z hz)
+              exact hlog_enn z.2 (hp.length_runLog_le _ z hz)
             · rw [(μ.apply_eq_zero_iff z).mpr hz]
               simp
-      _ = c := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
+      _ = ENNReal.ofReal r := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
   have hfin (i : ι) : PMF.uniformOfFintype ι i *
       (runWith (OracleComp.latchHandler (fun d => PMF.pure (H d)) (fun d _ => pr i d)) p
         false).toOuterMeasure {z | z.2 = true} ≠ ⊤ :=
@@ -215,7 +229,8 @@ public theorem avg_predHitProb_le_of_log {D R ι : Type} [Fintype ι] [Nonempty 
           false).toOuterMeasure {z | z.2 = true}).toReal := by
     rw [ENNReal.toReal_sum fun i _ => hfin i]
     exact Finset.sum_congr rfl fun i _ => ENNReal.toReal_mul.symm
-  exact htoR.trans_le ((ENNReal.toReal_mono hc_top henn).trans hcr)
+  exact htoR.trans_le ((ENNReal.toReal_mono ENNReal.ofReal_ne_top henn).trans_eq
+    (ENNReal.toReal_ofReal hr0))
 
 /-- For any log of length at most `Q` and partial projection `proj : D → Option X`, the
 probability over uniform `g : X → G` that `g x = 0` for some projected query is at most
@@ -224,10 +239,10 @@ public theorem uniform_exists_zero_log_le {D R X G : Type} [Fintype X] [Decidabl
     [Fintype G] [DecidableEq G] [Zero G] {Q : ℕ} (proj : D → Option X)
     (log : List (D × R)) (hlen : log.length ≤ Q) :
     haveI : Nonempty G := ⟨0⟩
-    ∑ g : X → G, PMF.uniformOfFintype (X → G) g *
+    ∑ g : X → G, (PMF.uniformOfFintype (X → G) g).toReal *
       (if log.any (fun e => (proj e.1).any fun x => decide (g x = 0)) = true
-        then (1 : ℝ≥0∞) else 0) ≤
-      (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by
+        then (1 : ℝ) else 0) ≤
+      (Q : ℝ) / (Fintype.card G : ℝ) := by
   have : Nonempty G := ⟨0⟩
   let K : Finset X := (log.filterMap fun e => proj e.1).toFinset
   let targets : X → List G := fun x => if x ∈ K then [0] else []
@@ -262,10 +277,20 @@ public theorem uniform_exists_zero_log_le {D R X G : Type} [Fintype X] [Decidabl
     simp
   have hKc : K.card ≤ Q :=
     (List.toFinset_card_le _).trans ((List.length_filterMap_le _ _).trans hlen)
-  calc _ = (PMF.uniformOfFintype (X → G)).toOuterMeasure {g | ∃ x : X, g x ∈ targets x} := hprob
-    _ ≤ (∑ x : X, ((targets x).length : ℝ≥0∞)) / (Fintype.card G : ℝ≥0∞) :=
-        Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le targets
-    _ = (K.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by rw [hsum_t]
-    _ ≤ (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by gcongr
+  have henn : ∑ g : X → G, PMF.uniformOfFintype (X → G) g *
+      (if log.any (fun e => (proj e.1).any fun x => decide (g x = 0)) = true
+        then (1 : ℝ≥0∞) else 0) ≤
+      (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) :=
+    calc _ = (PMF.uniformOfFintype (X → G)).toOuterMeasure {g | ∃ x : X, g x ∈ targets x} := hprob
+      _ ≤ (∑ x : X, ((targets x).length : ℝ≥0∞)) / (Fintype.card G : ℝ≥0∞) :=
+          Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le targets
+      _ = (K.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by rw [hsum_t]
+      _ ≤ (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by gcongr
+  have hdiv_ne_top : (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) ≠ ⊤ :=
+    ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+  have htoR := ENNReal.toReal_mono hdiv_ne_top henn
+  rw [ENNReal.toReal_sum fun g _ =>
+    ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp)] at htoR
+  simpa [ENNReal.toReal_mul, ENNReal.toReal_div, apply_ite ENNReal.toReal] using htoR
 
 end Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal

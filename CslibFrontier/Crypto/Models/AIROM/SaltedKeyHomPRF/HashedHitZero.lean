@@ -85,23 +85,19 @@ public theorem avg_hitZeroProb_le [DecidableEq Salt] [Fintype X] [DecidableEq X]
   rw [← hsum]
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm]
+  let proj : SaltedKhPrfHashedDomain Salt X G → Option X
+    | (a', x, _) => if a' = a then some x else none
   have hlog : ∀ log : List (SaltedKhPrfHashedDomain Salt X G × G), log.length ≤ Q →
-      ∑ g : X → G, PMF.uniformOfFintype (X → G) g *
-        (if log.any (fun e => hitZeroPred a g e.1) = true then (1 : ENNReal) else 0) ≤
-        (Q : ENNReal) / (Fintype.card G : ENNReal) := fun log hlen => by
+      ∑ g : X → G, (PMF.uniformOfFintype (X → G) g).toReal *
+        (if log.any (fun e => hitZeroPred a g e.1) = true then (1 : ℝ) else 0) ≤
+        (Q : ℝ) / (Fintype.card G : ℝ) := fun log hlen => by
     simpa only [show ∀ (g : X → G) (e : SaltedKhPrfHashedDomain Salt X G × G),
-      hitZeroPred a g e.1 = ((if e.1.1 = a then some e.1.2.1 else none).any fun x =>
-        decide (g x = 0)) from fun g ⟨⟨a', _, _⟩, _⟩ => by
-          by_cases ha' : a' = a <;> simp [hitZeroPred, ha']] using
-      uniform_exists_zero_log_le
-        (fun d : SaltedKhPrfHashedDomain Salt X G => if d.1 = a then some d.2.1 else none) log hlen
+      hitZeroPred a g e.1 = ((proj e.1).any fun x => decide (g x = 0)) from
+        fun g ⟨⟨a', x, _⟩, _⟩ => by by_cases ha' : a' = a <;> simp [proj, hitZeroPred, ha']] using
+      uniform_exists_zero_log_le proj log hlen
   simp_rw [hpt, mul_left_comm ((PMF.uniformOfFintype (X → G) _).toReal), ← Finset.mul_sum]
   exact (Finset.sum_le_sum fun h₁' _ => mul_le_mul_of_nonneg_left
-    (avg_predHitProb_le_of_log _ (hitZeroPred a) p hp
-      (c := (Q : ENNReal) / (Fintype.card G : ENNReal)) (r := (Q : ℝ) / (Fintype.card G : ℝ))
-      (by simp [ENNReal.toReal_div])
-      (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      hlog) ENNReal.toReal_nonneg).trans_eq
+    (avg_predHitProb_le_of_log _ (hitZeroPred a) p hp hlog) ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
 private theorem card_alpha_hit_le {q : ℕ} [Fact q.Prime] [DecidableEq Salt] [DecidableEq G]
@@ -145,17 +141,13 @@ public theorem avg_hitAlpha_le {q : ℕ} [Fact q.Prime] [DecidableEq Salt] [Deci
     ∑ α : ZMod q, (PMF.uniformOfFintype (ZMod q) α).toReal *
       predHitProb (mkHashedOracle a H0 h₁ h₂) (hitAlphaNZPred a h₁ α) p ≤
       (Q : ℝ) / (q : ℝ) :=
-  avg_predHitProb_le_of_log _ (hitAlphaNZPred a h₁) p hp
-    (c := (Q : ENNReal) / (q : ENNReal)) (r := (Q : ℝ) / (q : ℝ))
-    (by simp [ENNReal.toReal_div])
-    (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) (Nat.cast_ne_zero.mpr (NeZero.ne q)))
-    fun log hlen => by
-      simp_rw [PMF.uniformOfFintype_apply, ZMod.card q, ← Finset.mul_sum, Finset.sum_boole,
-        mul_comm ((q : ENNReal)⁻¹), ← div_eq_mul_inv]
-      have hle : ((Finset.univ.filter fun α : ZMod q =>
-          log.any (fun e => hitAlphaNZPred a h₁ α e.1) = true).card : ENNReal) ≤ (Q : ENNReal) := by
-        exact_mod_cast (card_alpha_hit_le a h₁ log).trans hlen
-      gcongr
+  avg_predHitProb_le_of_log _ (hitAlphaNZPred a h₁) p hp fun log hlen => by
+    simp_rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+      ZMod.card q, ← Finset.mul_sum, Finset.sum_boole, mul_comm ((q : ℝ)⁻¹), ← div_eq_mul_inv]
+    have hle : ((Finset.univ.filter fun α : ZMod q =>
+        log.any (fun e => hitAlphaNZPred a h₁ α e.1) = true).card : ℝ) ≤ (Q : ℝ) := by
+      exact_mod_cast (card_alpha_hit_le a h₁ log).trans hlen
+    gcongr
 
 end Helpers
 
