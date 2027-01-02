@@ -30,8 +30,9 @@ open MeasureTheory
 
 namespace Cslib.Probability.FinDist
 
-/-- Bochner integration against `D.toPMF.toMeasure` coincides with `D.expect`. -/
-@[simp, scoped grind =]
+/-- Bochner integration against `D.toPMF.toMeasure` coincides with `D.expect`.
+Not `simp`: `PMF.integral_toMeasure_fintype` already rewrites the left-hand side. -/
+@[scoped grind =]
 theorem integral_toPMF_toMeasure {α : Type*} [Fintype α] [MeasurableSpace α]
     [MeasurableSingletonClass α] (D : FinDist ℝ α) (f : α → ℝ) :
     ∫ x, f x ∂D.toPMF.toMeasure = D.expect f := by
