@@ -33,17 +33,44 @@ below to avoid duplicates.
 
 open Cslib.ForMathlib.KaehlerForms
 
-register_result "kaehler-forms-localization-jacobian-and-transcendence" where
-  title := "Exterior Kahler forms: localization, Jacobian-minor bridge, and transcendence bases"
+register_result "kaehler-forms-localization" where
+  title := "Exterior Kahler forms: localization compatibility"
   topic := "algebraic complexity"
   sources := [
     { paper := StacksProject,
-      theorem := "Lemma 10.131.8 (Tag 00RT), Lemma 10.131.14 (Tag 00RX), and Section 10.158 \
-        (Tags 031U, 0320-0322)",
-      locator := "Tags 00RT, 00RX, 031U, and 0320-0322 (online reference inspected 2026-12-30)" }
+      theorem := "Lemma 10.131.8 (Tag 00RT), second part (extended to d-th exterior powers)",
+      locator := "Algebra, Section 10.131, Tag 00RT \
+        (https://stacks.math.columbia.edu/tag/00RT)" }
   ]
   theorems := [
-    DiffForm.isLocalizedModule_mapLinear,
+    DiffForm.isLocalizedModule_mapLinear
+  ]
+  review := .recorded
+  reviewNote := "Recorded from Stacks Project Tag 00RT inspected 2026-12-30; awaits independent \
+    six-point primary-source check (not human-reviewed)."
+  scope := "Over any commutative algebra A / R and multiplicative submonoid S : Submonoid A with \
+    [IsLocalization S B], proves IsLocalizedModule S (DiffForm.mapLinear R A B d) for every \
+    d : Nat, i.e., S^{-1} (exteriorPower A d Omega[A/R]) ~= exteriorPower B d Omega[B/R]. At \
+    d = 1 this recovers the second statement of Stacks Project Lemma 10.131.8 (Tag 00RT) \
+    (S^{-1} Omega_{A/R} = Omega_{S^{-1}A/R}, with Stacks's A -> B and S subset B written R -> A \
+    and S subset A); for general d it extends Tag 00RT to d-th exterior powers via \
+    exteriorPower.baseChangeEquiv and formal etaleness of localizations. Does not formalize the \
+    first statement of Lemma 10.131.8 (localizing the base ring R at a submonoid mapping to units \
+    in A). Printed monograph background Hartshorne1977 Prop. II.8.2A is uninspected locally."
+
+register_result "kaehler-forms-jacobian-and-transcendence" where
+  title := "Exterior Kahler forms: Jacobian-minor bridge and char-0 transcendence criteria"
+  topic := "algebraic complexity"
+  original := true
+  sources := [
+    { paper := StacksProject,
+      theorem := "Lemma 10.131.14 (Tag 00RX; degree-1 polynomial basis, background) and \
+        Section 10.158 (Tags 031U, 0320-0322; formal smoothness/separability of fields, \
+        background)",
+      locator := "Algebra, Sections 10.131 and 10.158, Tags 00RX, 031U, and 0320-0322 \
+        (https://stacks.math.columbia.edu)" }
+  ]
+  theorems := [
     DiffForm.mvPolynomialBasis_repr_wedgeD_eq_jacobianMinor,
     DiffForm.wedgeD_ne_zero_iff_exists_jacobian_minor_ne_zero,
     DiffForm.wedgeD_fractionRing_ne_zero_iff_exists_jacobian_minor_ne_zero,
@@ -53,16 +80,23 @@ register_result "kaehler-forms-localization-jacobian-and-transcendence" where
     DiffForm.algebraicIndependent_iff_wedgeD_ne_zero_mvPolynomial
   ]
   review := .recorded
-  reviewNote := "Recorded from Stacks Project online tags inspected 2026-12-30; awaits \
-    independent six-point primary-source check (not human-reviewed)."
-  scope := "Over arbitrary commutative algebras A / R, proves localization compatibility \
-    S^{-1} DiffForm R A d ~= DiffForm R (S^{-1} A) d (Stacks Tag 00RT; cf. Hartshorne1977 Prop. \
-    II.8.2A) and identifies basis coordinates of wedgeD on MvPolynomial (Fin n) R (and its \
-    fraction ring) with d x d minors of jacobianMatrix (Stacks Tag 00RX). Over any \
-    characteristic-zero field extension K / F, characterizes algebraic independence and \
-    transcendence bases via linear independence / spanning of KaehlerDifferential.D and \
-    wedgeD != 0 (generalizing finitely generated statements in Eisenbud1995 Cor. 16.17 and \
-    Hartshorne1977 Thm. II.8.6A; printed monographs uninspected locally)."
+  reviewNote := "Recorded as a derived exterior-power and transcendence-basis formulation with \
+    Stacks Project Tags 00RX, 031U, and 0320-0322 as background ingredients; awaits independent \
+    six-point primary-source check (not human-reviewed)."
+  scope := "Derived exterior-power and transcendence-basis formulation (not a direct endpoint of \
+    the cited Stacks Project tags: Lemma 10.131.14 / Tag 00RX gives only the degree-1 free basis \
+    {dX_i} of Omega_{R[X]/R}, Lemma 10.131.8 / Tag 00RT gives localization, and Section 10.158 / \
+    Tags 031U and 0320-0322 establish formal smoothness and separability of field extensions). \
+    Over any commutative ring R, identifies the mvPolynomialBasis coordinates of \
+    DiffForm.wedgeD R (MvPolynomial (Fin n) R) f with the d x d minors of jacobianMatrix f and \
+    proves wedgeD != 0 in MvPolynomial (Fin n) R (and in its total FractionRing) iff some d x d \
+    Jacobian minor is nonzero. Over any characteristic-zero field extension K / F (arbitrary, \
+    possibly infinite transcendence degree), characterizes AlgebraicIndependent F f via K-linear \
+    independence of KaehlerDifferential.D F K (f i), IsTranscendenceBasis F f via linear \
+    independence and spanning of KaehlerDifferential.D F K (f i), and (for finite tuples \
+    f : Fin d -> K or MvPolynomial sigma F) AlgebraicIndependent F f <-> DiffForm.wedgeD != 0. \
+    Finitely generated textbook statements in Eisenbud1995 (Cor. 16.17) and Hartshorne1977 \
+    (Thm. II.8.6A) are paywalled/uninspected printed background only."
 
 register_result "logarithmic-differentials-gl-and-algebraic-independence" where
   title := "Logarithmic differentials, GL_d(Z) determinant identity, and char-0 independence"
@@ -95,12 +129,15 @@ register_result "logarithmic-differentials-gl-and-algebraic-independence" where
 register_result "dvr-logarithmic-pole-forms-and-regularity" where
   title := "DVR Kahler freeness, logarithmic-pole differential forms, and regularity criterion"
   topic := "algebraic complexity"
+  original := true
   sources := [
     { paper := StacksProject,
-      theorem := "Section 50.15 and Definition 50.15.1 (Tags 0FMU, 0FMV)",
-      locator := "Section 50.15, Tags 0FMU and 0FMV (online reference inspected 2026-12-30)" },
+      theorem := "Section 50.15 and Definition 50.15.1 (Tags 0FMU, 0FMV; scheme-level log-pole \
+        availability definition, background)",
+      locator := "Section 50.15, Tags 0FMU and 0FMV \
+        (https://stacks.math.columbia.edu/tag/0FMV)" },
     { paper := Deligne1970,
-      theorem := "Chapter II, Section 3 (logarithmic-pole differentials; paywalled monograph)",
+      theorem := "Chapter II, Section 3 (logarithmic-pole differentials; paywalled background)",
       locator := unverified }
   ]
   theorems := [
@@ -111,16 +148,26 @@ register_result "dvr-logarithmic-pole-forms-and-regularity" where
     Cslib.ForMathlib.KaehlerForms.dlog_wedge_mem_regDiffForms_iff
   ]
   review := .recorded
-  reviewNote := "Recorded from Stacks Project Tags 0FMU and 0FMV; Deligne1970 is \
-    paywalled/uninspected; awaits independent six-point source check (not human-reviewed)."
-  scope := "Over a characteristic-zero field F, proves freeness of Omega[R/F] and DiffForm F R d \
-    and injectivity of DiffForm.mapLinear F R K d for every DVR R / F with finitely generated \
-    Kahler module [Module.Finite R Omega[R/F]] (including every essentially finite-type DVR), \
-    proves uniformizer-independence of the logarithmic-pole R-submodule logDiffForms F R K d, and \
-    establishes under HasLogPoleBasis F R (instantiated via \
-    HasLogPoleBasis.of_finite_kaehlerDifferential for char-0 DVRs with finite Omega[R/F] and \
-    HasLogPoleBasis.powerSeries for formal power series F[[X]]) the exact regularity criterion \
-    dlog u ^ theta in regDiffForms F R K (d + 1) <-> reduceModMax F R d theta = 0."
+  reviewNote := "Recorded as a derived local DVR formulation using Stacks Project Tags 0FMU and \
+    0FMV as definition background; Deligne1970 is paywalled/uninspected; awaits independent \
+    six-point source check (not human-reviewed)."
+  scope := "Derived local DVR formulation (not a direct source correspondence with Stacks Project \
+    Definition 50.15.1 / Tag 0FMV, which is a scheme-level definition specifying when the de Rham \
+    complex of log poles along an effective Cartier divisor is defined via split-injectivity of \
+    g |-> g df and f-torsion-freeness of Omega^p; Tags 0FMU/0FMV and paywalled Deligne1970 Ch. II \
+    Sec. 3 are definition and motivation background only, and no de Rham exterior differential or \
+    cochain complex is constructed). Distinguishing the local definition used (HasLogPoleBasis F \
+    R: every uniformizer u has an R-linear retraction of g |-> g du and DiffForm.mapLinear F R \
+    (FractionRing R) d is injective for all d) from the derived conclusions proved: (1) over any \
+    characteristic-zero field F and DVR R / F with [Module.Finite R Omega[R/F]] (including every \
+    essentially finite-type DVR), proves freeness of Omega[R/F] and DiffForm F R d and injectivity \
+    of DiffForm.mapLinear F R K d into any fraction field K (yielding \
+    HasLogPoleBasis.of_finite_kaehlerDifferential, complemented by HasLogPoleBasis.powerSeries \
+    for F[[X]] over any field F); (2) over any commutative ring F and DVR R with fraction field K \
+    (unconditionally, without CharZero or HasLogPoleBasis), proves uniformizer-independence of \
+    the logarithmic-pole R-submodule logDiffFormsWith F R K u d; and (3) conditional on \
+    [HasLogPoleBasis F R], proves the exact wedge-regularity criterion dlog u ^ theta in \
+    regDiffForms F R K (d + 1) <-> reduceModMax F R d theta = 0."
 
 register_result "dvr-poincare-residue-exact-sequence-and-wedge-formula" where
   title := "Degreewise DVR Poincare residue sequence, log-wedge formula, and Laurent bridge"

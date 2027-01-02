@@ -62,7 +62,8 @@ register_result "tavenas-depth-four-chasm" where
   sources := [
     { paper := Tavenas2015,
       theorem := "Section 6 Lemma 3 and Section 3 Theorems 1 and 2",
-      locator := "arXiv:1304.5777v2, Section 3 p. 5, Section 6 pp. 10-12" }
+      locator := "arXiv:1304.5777v2, Section 2 pp. 3-5 (Defs. 1-2), Section 3 p. 5, \
+        Section 6 pp. 10-12" }
   ]
   theorems := [
     Cslib.Circuits.Arithmetic.DepthReduction.exists_homogDepthFourCircuit_of_mulBalancedCircuit,
@@ -75,14 +76,32 @@ register_result "tavenas-depth-four-chasm" where
   reviewNote := "Recorded from arXiv:1304.5777v2 locators (SHA-256 \
     5ed0c2391e76566f5fae57fb93c6dbdd5e2ec0083fb737e1c01cc2acb1fc2621); awaits independent \
     six-point primary-source check (not human-reviewed)."
-  scope := "Over any commutative semiring K (and commutative ring K for det), proves Tavenas \
-    Lemma 3 cutting MulBalancedCircuit into HomogDepthFourCircuit with topProdFanIn <= 8 * a and \
-    bottomDeg <= d / a, homogeneous-component and full Theorem 1 compilation of size-s degree <= d \
-    (1 <= d) circuits into 2 ^ (O(sqrt(d * log2((d + 2) * (s + 2)) * log2(n + 2)))) depth-four \
-    circuits (preserving homogeneity when f is homogeneous), Theorem 2 for permFamily under \
-    permFamily K in VP K, and the unconditional 2 ^ (O(sqrt n * log n)) determinant bound. \
-    Historical predecessors AgrawalVinay2008 and Koiran2012 are background; journal/MFCS \
-    editions are paywalled/uninspected."
+  scope := "Over any commutative semiring K (and commutative ring K for det). Circuit model vs \
+    Tavenas v2 Definitions 1-2 and Theorem 1: Lean starts from fan-in-two arithmetic circuits \
+    c : Circuit (arithSignature K) n 1 (binary +, *, and constants in K; c.size counts \
+    internal/constant gates excluding the n variable leaves, whereas Tavenas allows unbounded \
+    fan-in and counts input leaves), and output size D.size = 1 + D.topFanIn + D.numBottomSum + \
+    D.numBottomProd (= D.toSPCircuit.size) counts output/internal gates excluding the n variable \
+    leaves (adding n recovers Tavenas Definition 2's node count). Lemma 3 \
+    (exists_homogDepthFourCircuit_of_mulBalancedCircuit) cuts a MulBalancedCircuit of size S and \
+    degree d (1 <= a <= d) into a homogeneous depth-four circuit with topProdFanIn <= 8 * a \
+    (tightening 15 * a), bottomDeg <= d / a, topFanIn <= choose (S + n + 8 * a) (8 * a), \
+    numBottomSum = S + n, and shared numBottomProd = choose (n + d / a) (d / a). For Theorem 1 \
+    with 1 <= d, Lean uses normalized base-2 logarithms L_s = Real.logb 2 ((d + 2) * (c.size + \
+    2)) and L_n = Real.logb 2 (n + 2) (replacing Tavenas's log(ds) and log n to stay >= 1 at \
+    small parameters), alpha = sqrt(d * L_n / L_s), beta = sqrt(d * L_s / L_n), and R = sqrt(d * \
+    L_s * L_n): exists_homogDepthFourCircuit_component (k <= d) and \
+    exists_homogDepthFourCircuit_of_circuit (totalDegree <= d) prove D.topProdFanIn <= 8 * alpha \
+    + 1, D.bottomDeg <= 2 * beta + 1 (relaxing Tavenas Theorem 1's bottomDeg <= beta to O(beta) \
+    with + 1 slack), and D.size <= 2 ^ (290 * R) (component) or 2 ^ (292 * R) (full polynomial). \
+    Homogeneity preservation in exists_homogDepthFourCircuit_of_circuit is guaranteed \
+    specifically when c.polynomial 0 is homogeneous of degree d (IsHomogeneous d -> \
+    D.IsHomogeneous d; lower-degree homogeneous polynomials use d := deg or the component \
+    theorem). Theorem 2 (permFamily K in VP K) and exists_homogDepthFourCircuit_det give \
+    homogeneous degree-n depth-four circuits for n >= 1 with topProdFanIn, bottomDeg <= C * sqrt \
+    n and D.size <= 2 ^ (C * sqrt n * Real.logb 2 (n + 2)). Historical predecessors \
+    AgrawalVinay2008 and Koiran2012 are background; journal/MFCS editions are \
+    paywalled/uninspected."
 
 register_result "tavenas-depth-four-monomial-lower-bounds" where
   title := "Tavenas monomial-counting depth-four lower bounds"
