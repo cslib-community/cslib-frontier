@@ -68,8 +68,9 @@ register_result "chiesa-gur-ma-lifting" where
   review := .recorded
   scope := "Any (2/3, 1/3) MA distribution tester (or 1-message DistVerifier) on a finite domain \
     with proof complexity at most p bits (HasCommBound [.prover Proof] p) and s samples induces \
-    a proof-free IsTester using 18 * (p + 2) * s samples (hence p * s = Omega(s_P) for every \
-    eps). ITCS 2018 states Theorem 2(1) informally for constant eps and sketches the union-bound \
+    a proof-free IsTester using 18 * (p + 2) * s samples for every eps. Thus (p + 2) * s = \
+    Omega(s_P), which gives p * s = Omega(s_P) for p >= 1. A singleton proof type allows p = 0. \
+    ITCS 2018 states Theorem 2(1) informally for constant eps and sketches the union-bound \
     lifting in Section 5.2 (full ECCC TR17-155 version was not consulted locally)."
 
 register_result "chiesa-gur-ma-uniformity-lower-bound" where

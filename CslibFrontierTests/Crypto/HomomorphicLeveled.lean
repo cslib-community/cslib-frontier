@@ -463,18 +463,18 @@ example : Leveled.secretKeyDecoder.decode artifact.2 = ([false], [true]) := by
 -- Fresh encryption uses the initial false mask and marks the initial endpoint.
 example : ProbComp.eval (Leveled.encrypt tagged 0 artifact.1 true) =
     PMF.pure [false, true, false] := by
-  simp [Leveled.encrypt, artifact, Leveled.keyPair, keys, tagged]
+  simp [Leveled.encrypt, artifact, Leveled.keyPair, keys, links, tagged]
 
 -- A depth-zero circuit still traverses the full budget. The final mask is true, and the
 -- payload now has the base evaluator's tag as well as the wrapper's final-endpoint tag.
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
     ⟨1, wiring⟩ [[false, true, false]]) = PMF.pure [true, false, true] := by
   have hcompile : compile 1 wiring.code = ([], [0]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys,
-    hcompile, padTo, identityLayer, Scheme.evaluateLayers, Scheme.evaluateLayerStep,
-    OracleComp.iterate, Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh,
-    Scheme.encryptBits, links, tagged, evaluatedBit, decryptionCircuits, eval_xorCircuit,
-    decode, BitString.ofList]
+  simp [Leveled.evaluate, Leveled.validTaggedCiphertext,
+    Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys, hcompile, padTo, identityLayer,
+    Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+    Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, links, tagged, evaluatedBit,
+    decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]
 
 -- The same serialized key also evaluates a depth-one OR, with both compiler microlevels.
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
@@ -483,11 +483,11 @@ example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
   have hcompile : compile 2 disjunction.code =
       ([[.copy 0, .copy 1, .const false, .nand 0 0, .nand 1 1],
         [.copy 0, .copy 1, .nand 3 4, .const false, .const false]], [2]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys,
-    hcompile, padTo, Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate,
-    Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh, Scheme.refreshNand,
-    Scheme.encryptBits, links, tagged, evaluatedBit, decryptionCircuits, eval_augmentedXor,
-    eval_xorCircuit, decode, BitString.ofList]
+  simp [Leveled.evaluate, Leveled.validTaggedCiphertext,
+    Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys, hcompile, padTo,
+    Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+    Scheme.evaluateNode, Scheme.refresh, Scheme.refreshNand, Scheme.encryptBits, links, tagged,
+    evaluatedBit, decryptionCircuits, eval_augmentedXor, eval_xorCircuit, decode, BitString.ofList]
 
 -- Decryption must choose different endpoint secrets for these two representations of true.
 example : Leveled.decrypt decryptionCircuits 0 artifact.2 [false, true, false] = true ∧
@@ -501,21 +501,21 @@ example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
   have hcompile : compile 0 constant.code =
       ([[.const false, .const true, .const false],
         [.copy 1, .const false, .const false]], [0]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys,
-    hcompile, padTo, Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate,
-    Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, links,
-    tagged, evaluatedBit, decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]
+  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifact, Leveled.keyPair,
+    keys, hcompile, padTo, Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate,
+    Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, links, tagged,
+    evaluatedBit, decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]
 
 -- Dead depth-two gates do not change the circuit's designated-output depth or its budget use.
 example : deadWiring.program.depth = 2 ∧ deadWiring.depth = 0 := by decide +kernel
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
     ⟨1, deadWiring⟩ [[false, true, false]]) = PMF.pure [true, false, true] := by
   have hcompile : compile 1 deadWiring.code = ([], [0]) := by decide +kernel
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys,
-    hcompile, padTo, identityLayer, Scheme.evaluateLayers, Scheme.evaluateLayerStep,
-    OracleComp.iterate, Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh,
-    Scheme.encryptBits, links, tagged, evaluatedBit, decryptionCircuits, eval_xorCircuit,
-    decode, BitString.ofList]
+  simp [Leveled.evaluate, Leveled.validTaggedCiphertext,
+    Leveled.evaluateCircuit, artifact, Leveled.keyPair, keys, hcompile, padTo, identityLayer,
+    Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+    Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, links, tagged, evaluatedBit,
+    decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]
 
 private def zeroArtifact : List Bool × List Bool :=
   Leveled.keyPair 0 [([true], [true])] []
@@ -534,8 +534,8 @@ private theorem zeroArtifact_supported :
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 0 zeroArtifact.1
     ⟨1, wiring⟩ [[false, false, false]]) = PMF.pure [true, false, false] := by
   have hcompile : compile 1 wiring.code = ([], [0]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, zeroArtifact, Leveled.keyPair,
-    hcompile, padTo, Scheme.evaluateLayers]
+  simp [Leveled.evaluate, Leveled.validTaggedCiphertext,
+    Leveled.evaluateCircuit, zeroArtifact, Leveled.keyPair, hcompile, padTo, Scheme.evaluateLayers]
 example : Leveled.decrypt decryptionCircuits 0 zeroArtifact.2 [true, false, false] = true := by
   simp [Leveled.decrypt, zeroArtifact, Leveled.keyPair, decryptionCircuits,
     eval_xorCircuit, BitString.ofList]
@@ -565,11 +565,11 @@ private theorem artifactTwo_supported :
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 2 artifactTwo.1
     ⟨1, wiring⟩ [[false, true, false]]) = PMF.pure [true, false, true] := by
   have hcompile : compile 1 wiring.code = ([], [0]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, artifactTwo, Leveled.keyPair, keysTwo,
-    hcompile, padTo, identityLayer, Scheme.evaluateLayers, Scheme.evaluateLayerStep,
-    OracleComp.iterate, Scheme.evaluateLayer, Scheme.evaluateNode, Scheme.refresh,
-    Scheme.encryptBits, linksTwo, tagged, evaluatedBit, decryptionCircuits, eval_xorCircuit,
-    decode, BitString.ofList]
+  simp [Leveled.evaluate, Leveled.validTaggedCiphertext,
+    Leveled.evaluateCircuit, artifactTwo, Leveled.keyPair, keysTwo, hcompile, padTo, identityLayer,
+    Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+    Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, linksTwo, tagged, evaluatedBit,
+    decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]
 
 example : wiring.depth = 0 ∧ disjunction.depth = 1 ∧ doubleNegation.depth = 2 := by
   decide +kernel
@@ -596,7 +596,7 @@ example {arity : ℕ} (c : Circuit Boolean.signature arity 1) (hdepth : c.depth 
     tagged_bootstrappable (fun _ => 2) 0 artifactTwo artifactTwo_supported
     ⟨arity, c⟩ hdepth bits (bits.map (fun bit => [false, bit, false])) hbits ?_ output houtput
   simp [Scheme.FreshInputs, List.forall₂_map_right_iff, List.forall₂_same, Leveled.scheme,
-    Leveled.encrypt, artifactTwo, Leveled.keyPair, keysTwo, tagged]
+    Leveled.encrypt, artifactTwo, Leveled.keyPair, keysTwo, linksTwo, tagged]
 
 -- Two-hop evaluation across budget 2 (step₁ = 1, step₂ = 1): hop 1 advances from key 0 ([false])
 -- to key 2 ([false]), and hop 2 advances from key 2 ([false]) to the final key 4 ([true]).
@@ -609,21 +609,340 @@ example : ProbComp.eval (do
       ([[.copy 0, .copy 1, .const false, .nand 0 0, .nand 1 1],
         [.copy 0, .copy 1, .nand 3 4, .const false, .const false]], [2]) := rfl
   have hcompileWire : compile 1 wiring.code = ([], [0]) := rfl
-  simp [Leveled.evaluateHop, Leveled.evaluateCircuit, artifactTwo, Leveled.keyPair, keysTwo,
-    hcompileOr, hcompileWire, padTo, identityLayer, Scheme.evaluateLayers,
-    Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer, Scheme.evaluateNode,
-    Scheme.refresh, Scheme.refreshNand, Scheme.encryptBits, linksTwo, tagged, evaluatedBit,
-    decryptionCircuits, eval_augmentedXor, eval_xorCircuit, decode, BitString.ofList]
+  simp [Leveled.evaluateHop, Leveled.validTaggedCiphertext, Leveled.evaluateCircuit, artifactTwo,
+    Leveled.keyPair, keysTwo, hcompileOr, hcompileWire, padTo, identityLayer,
+    Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+    Scheme.evaluateNode, Scheme.refresh, Scheme.refreshNand, Scheme.encryptBits, linksTwo, tagged,
+    evaluatedBit, decryptionCircuits, eval_augmentedXor, eval_xorCircuit, decode, BitString.ofList]
 
--- Total decoding and circuit-based decryption cover malformed keys and truncated ciphertexts.
+-- Checked framing, width, and tag validation reject malformed keys, ciphertexts, and inputs.
 example : Leveled.decrypt decryptionCircuits 0 [] [] = false := by decide +kernel
-example : Leveled.decrypt decryptionCircuits 0 artifact.2 [true] = true := by
-  simp [Leveled.decrypt, artifact, Leveled.keyPair, keys, decryptionCircuits,
-    eval_xorCircuit, BitString.ofList]
+example : Leveled.decrypt decryptionCircuits 0 artifact.2 [true] = false := by decide +kernel
 example : ProbComp.eval (Leveled.evaluate decryptionCircuits 0 0 [] ⟨1, wiring⟩ []) =
-    PMF.pure [true] := by
-  have hcompile : compile 1 wiring.code = ([], [0]) := rfl
-  simp [Leveled.evaluate, Leveled.evaluateCircuit, hcompile, padTo, Scheme.evaluateLayers]
+    PMF.pure [] := by
+  rw [Leveled.evaluate_of_invalid decryptionCircuits 0 0 ⟨1, wiring⟩ (Or.inl (by decide +kernel)),
+    ProbComp.eval_pure]
+
+/-! ### Framing, width, and tag-validation regression tests -/
+
+private def delimitMalleated : List Bool → List Bool
+  | [] => [true]
+  | b :: w => true :: b :: delimitMalleated w
+
+private theorem delimitMalleated_spec (w : List Bool) :
+    delimitMalleated w ≠ delimit w ∧
+      (delimitMalleated w).length = (delimit w).length ∧
+      undelimit (delimitMalleated w) = w ∧
+      dropDelimited (delimitMalleated w) = [] ∧
+      frames (delimitMalleated w) = [w] := by
+  have hcore :
+      delimitMalleated w ≠ delimit w ∧
+        (delimitMalleated w).length = (delimit w).length ∧
+        undelimit (delimitMalleated w) = w ∧
+        dropDelimited (delimitMalleated w) = [] := by
+    induction w with
+    | nil => exact ⟨by decide, rfl, rfl, rfl⟩
+    | cons b u ih =>
+      obtain ⟨h1, h2, h3, h4⟩ := ih
+      refine ⟨fun h => ?_, ?_, ?_, ?_⟩
+      · simp only [delimitMalleated, delimit_cons, List.cons.injEq, true_and] at h
+        exact h1 h
+      · simp only [delimitMalleated, delimit_cons, List.length_cons, h2]
+      · simp only [delimitMalleated, undelimit_true_cons_cons, h3]
+      · simp only [delimitMalleated, dropDelimited_true_cons_cons, h4]
+  obtain ⟨h1, h2, h3, h4⟩ := hcore
+  have hne : delimitMalleated w ≠ [] := by cases w <;> simp [delimitMalleated]
+  refine ⟨h1, h2, h3, h4, ?_⟩
+  rw [frames_of_ne_nil hne, h3, h4, frames_nil]
+
+private def malleateWordList (ws : List (List Bool)) (hne : ws ≠ []) : List Bool :=
+  encList encBits ws.dropLast ++ delimitMalleated (ws.getLast hne)
+
+private theorem validSecretArtifact_delimitMalleated (w : List Bool) :
+    Leveled.validSecretArtifact (delimitMalleated w) = false := by
+  obtain ⟨hne, -, hund, hdrop, -⟩ := delimitMalleated_spec w
+  rw [Bool.eq_false_iff]
+  intro h
+  rw [Leveled.validSecretArtifact, beq_iff_eq] at h
+  have hdec : Leveled.secretKeyDecoder.decode (delimitMalleated w) = (w, []) := by
+    change (undelimit (delimitMalleated w), dropDelimited (delimitMalleated w)) = (w, [])
+    rw [hund, hdrop]
+  rw [hdec] at h
+  simp only [Leveled.encSecretKey, encProd_apply, encBits_apply, List.append_nil] at h
+  exact hne h.symm
+
+private theorem delimit_getLast? (u : List Bool) : (delimit u).getLast? = some false := by
+  induction u with
+  | nil => rfl
+  | cons b u ih =>
+    rw [delimit_cons, List.getLast?_cons_cons]
+    cases h : delimit u with
+    | nil =>
+      simp only [h, List.getLast?_nil] at ih
+      cases ih
+    | cons x xs => rw [List.getLast?_cons_cons, ← h, ih]
+
+private theorem delimitMalleated_getLast? (u : List Bool) :
+    (delimitMalleated u).getLast? = some true := by
+  induction u with
+  | nil => rfl
+  | cons b u ih =>
+    rw [delimitMalleated, List.getLast?_cons_cons]
+    cases h : delimitMalleated u with
+    | nil =>
+      simp only [h, List.getLast?_nil] at ih
+      cases ih
+    | cons x xs => rw [List.getLast?_cons_cons, ← h, ih]
+
+private theorem validPublicArtifact_delimitMalleated (w : List Bool) :
+    Leveled.validPublicArtifact (delimitMalleated w) = false := by
+  obtain ⟨-, -, hund, hdrop, -⟩ := delimitMalleated_spec w
+  rw [Bool.eq_false_iff]
+  intro h
+  simp only [Leveled.validPublicArtifact, Bool.and_eq_true, beq_iff_eq] at h
+  have hdec : Leveled.publicKeyDecoder.decode (delimitMalleated w) = (frames w, []) := by
+    change ((frames (undelimit (delimitMalleated w))).map id,
+      (frames (dropDelimited (delimitMalleated w))).map (fun u => (frames u).map id)) =
+      (frames w, [])
+    simp only [hund, hdrop, frames_nil, List.map_nil, List.map_id]
+  have hcanon := h.1.1
+  rw [hdec] at hcanon
+  simp only [Leveled.encPublicKey, encProd_apply, encList_nil, List.append_nil] at hcanon
+  have htail := congrArg List.getLast? hcanon
+  rw [delimit_getLast?, delimitMalleated_getLast?] at htail
+  exact Bool.false_ne_true (Option.some.inj htail)
+
+private theorem validPublicArtifact_malleateLinks (pks : List (List Bool))
+    (links : List (List (List Bool))) (hne : links ≠ []) :
+    Leveled.validPublicArtifact
+      (delimit (encList encBits pks) ++
+        malleateWordList (links.map (encList encBits)) (mt List.map_eq_nil_iff.mp hne)) =
+      false := by
+  let encLinks := links.map (encList encBits)
+  have hneEnc : encLinks ≠ [] := mt List.map_eq_nil_iff.mp hne
+  rw [Bool.eq_false_iff]
+  intro h
+  simp only [Leveled.validPublicArtifact, Bool.and_eq_true, beq_iff_eq] at h
+  have hsplit : encLinks = encLinks.dropLast ++ [encLinks.getLast hneEnc] :=
+    (List.dropLast_append_getLast hneEnc).symm
+  have hframes : frames (malleateWordList encLinks hneEnc) = encLinks := by
+    have happend (pre : List (List Bool)) (last : List Bool) :
+        frames (encList encBits pre ++ delimitMalleated last) = pre ++ [last] := by
+      induction pre with
+      | nil => simp [(delimitMalleated_spec last).2.2.2.2]
+      | cons x xs ih =>
+        rw [encList_cons, encBits_apply, List.append_assoc, frames_delimit_append, ih,
+          List.cons_append]
+    rw [malleateWordList, happend]
+    exact hsplit.symm
+  have hdec : Leveled.publicKeyDecoder.decode
+      (delimit (encList encBits pks) ++ malleateWordList encLinks hneEnc) = (pks, links) := by
+    change ((frames (undelimit _)).map id,
+        (frames (dropDelimited _)).map fun u => (frames u).map id) = (pks, links)
+    rw [undelimit_delimit_append, dropDelimited_delimit_append, hframes,
+      frames_encList, List.map_id]
+    refine Prod.ext (by
+      conv_rhs => rw [← List.map_id pks]
+      exact List.map_congr_left fun _ _ => encBits_apply _) ?_
+    simp only [encLinks, List.map_map, Function.comp_def, frames_encList]
+    conv_rhs => rw [← List.map_id links]
+    exact List.map_congr_left fun l _ => by simp only [encBits_apply, List.map_id', id_eq]
+  have hcanon := h.1.1
+  rw [hdec] at hcanon
+  have henc : Leveled.encPublicKey (pks, links) =
+      delimit (encList encBits pks) ++
+        (encList encBits encLinks.dropLast ++ delimit (encLinks.getLast hneEnc)) := by
+    have hpub : Leveled.encPublicKey (pks, links) =
+        delimit (encList encBits pks) ++ encList encBits encLinks := by
+      rw [Leveled.encPublicKey, encProd_apply]
+      exact congrArg (delimit (encList encBits pks) ++ ·)
+        (encList_eq_encList_bits_map (encList encBits) links)
+    rw [hpub]
+    conv_lhs => rw [hsplit]
+    simp only [encList_append, encList_cons, encList_nil, encBits_apply, List.append_nil]
+  rw [henc, malleateWordList] at hcanon
+  exact (delimitMalleated_spec _).1
+    (List.append_cancel_left (List.append_cancel_left hcanon)).symm
+
+-- Regression 1 (universal + concrete): `Leveled.decrypt` rejects same-length `delimitMalleated`
+-- secret-key framing and wrong-length unselected endpoint secrets.
+example {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
+    (D : DecryptionCircuits E secretWidth ciphertextWidth)
+    (n : ℕ) (first last ct : List Bool) :
+    Leveled.decrypt D n (delimitMalleated first) ct = false ∧
+    (last.length ≠ secretWidth n →
+      Leveled.decrypt D n (Leveled.encSecretKey (first, last)) ct = false) ∧
+    (first.length ≠ secretWidth n →
+      Leveled.decrypt D n (Leveled.encSecretKey (first, last)) ct = false) :=
+  ⟨Leveled.decrypt_eq_false_of_invalid D n (Or.inl (validSecretArtifact_delimitMalleated first)),
+    fun hlast => Leveled.decrypt_eq_false_of_invalid D n
+      (Or.inr (Or.inr (Or.inl (by simpa only [Leveled.secretKeyDecoder_decode_enc] using hlast)))),
+    fun hfirst => Leveled.decrypt_eq_false_of_invalid D n
+      (Or.inr (Or.inl (by simpa only [Leveled.secretKeyDecoder_decode_enc] using hfirst)))⟩
+
+example :
+    Leveled.decrypt decryptionCircuits 0 artifact.2 [false, true, false] = true ∧
+    Leveled.decrypt decryptionCircuits 0 (delimitMalleated [false]) [false, true, false] = false ∧
+    Leveled.decrypt decryptionCircuits 0 (delimitMalleated [false] ++ [true]) [false, true, false] =
+      false ∧
+    Leveled.decrypt decryptionCircuits 0 (Leveled.encSecretKey ([false], [])) [false, true, false] =
+      false ∧
+    Leveled.decrypt decryptionCircuits 0 (Leveled.encSecretKey ([], [true])) [true, false, true] =
+      false := by
+  decide +kernel
+
+-- Regression 2 (universal + zero-width + concrete): `Leveled.decrypt` rejects empty ciphertexts
+-- (eliminating `[]` aliasing `[false]`) and trailing ciphertext bits (eliminating 1-query CCA2
+-- padding malleability).
+example {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
+    (D : DecryptionCircuits E secretWidth ciphertextWidth)
+    (n : ℕ) (sk body tail : List Bool) (tag : Bool)
+    (hbody : body.length = ciphertextWidth n) (htail : tail ≠ []) :
+    Leveled.decrypt D n sk [] = false ∧
+    Leveled.decrypt D n sk (tag :: (body ++ tail)) = false := by
+  refine ⟨Leveled.decrypt_eq_false_of_invalid D n (Or.inr (Or.inr (Or.inr (Or.inl rfl)))),
+    Leveled.decrypt_eq_false_of_invalid D n (Or.inr (Or.inr (Or.inr (Or.inr ?_))))⟩
+  have hpos : 0 < tail.length := List.length_pos_iff.mpr htail
+  simp only [List.tail_cons, List.length_append, hbody]
+  omega
+
+private def zeroWidthScheme : Scheme where
+  keyGen _ := pure ([], [])
+  encrypt _ _ _ := pure []
+  decrypt _ _ _ := true
+  evaluate _ _ _ _ := pure []
+  permitted _ _ := True
+
+private def zeroWidthCircuits : DecryptionCircuits zeroWidthScheme (fun _ => 0) (fun _ => 0) where
+  circuit _ := Circuit.oneGate (.const true) Fin.elim0
+  correct _ _ _ _ _ := by simp [Circuit.eval_oneGate, Boolean.interpretation, zeroWidthScheme]
+
+example :
+    Leveled.decrypt zeroWidthCircuits 0 (Leveled.encSecretKey ([], [])) [] = false ∧
+    Leveled.decrypt zeroWidthCircuits 0 (Leveled.encSecretKey ([], [])) [false] = true ∧
+    Leveled.decrypt zeroWidthCircuits 0 (Leveled.encSecretKey ([], [])) [false, false] = false ∧
+    Leveled.decrypt decryptionCircuits 0 artifact.2 [false, true, false, false] = false ∧
+    Leveled.decrypt decryptionCircuits 0 artifact.2 [true, false, true, true] = false := by
+  decide +kernel
+
+-- Regression 3 (universal + concrete): `Leveled.encrypt` rejects unvalidated `pk` framing, empty
+-- keys, `[]` / `[false]` aliasing, and mismatched or odd link tables.
+example (E : Scheme) (n : ℕ) (bit : Bool) (pk0 : List Bool)
+    (pks : List (List Bool)) (links : List (List (List Bool))) (hne : links ≠ []) :
+    Leveled.encrypt E n [] bit = pure [] ∧
+    Leveled.encrypt E n [false] bit = pure [] ∧
+    Leveled.encrypt E n (Leveled.encPublicKey ([], links)) bit = pure [] ∧
+    Leveled.encrypt E n (delimitMalleated pk0) bit = pure [] ∧
+    Leveled.encrypt E n (Leveled.encPublicKey ([pk0], links)) bit = pure [] ∧
+    Leveled.encrypt E n
+      (delimit (encList encBits pks) ++
+        malleateWordList (links.map (encList encBits)) (mt List.map_eq_nil_iff.mp hne)) bit =
+      pure [] := by
+  have hpos : 0 < links.length := List.length_pos_iff.mpr hne
+  have hnilLinks : Leveled.validPublicArtifact (Leveled.encPublicKey ([], links)) = false := by
+    simp only [Leveled.validPublicArtifact_encPublicKey, List.length_nil]
+    have hneq : (0 == links.length + 1) = false := beq_false_of_ne (by omega)
+    simp only [hneq, Bool.false_and]
+  have hsingle : Leveled.validPublicArtifact (Leveled.encPublicKey ([pk0], links)) = false := by
+    simp only [Leveled.validPublicArtifact_encPublicKey, List.length_singleton]
+    have hneq : (1 == links.length + 1) = false := beq_false_of_ne (by omega)
+    simp only [hneq, Bool.false_and]
+  exact ⟨Leveled.encrypt_of_validPublicArtifact_eq_false E n (by decide +kernel) bit,
+    Leveled.encrypt_of_validPublicArtifact_eq_false E n (by decide +kernel) bit,
+    Leveled.encrypt_of_validPublicArtifact_eq_false E n hnilLinks bit,
+    Leveled.encrypt_of_validPublicArtifact_eq_false E n
+      (validPublicArtifact_delimitMalleated pk0) bit,
+    Leveled.encrypt_of_validPublicArtifact_eq_false E n hsingle bit,
+    Leveled.encrypt_of_validPublicArtifact_eq_false E n
+      (validPublicArtifact_malleateLinks pks links hne) bit⟩
+
+example :
+    ProbComp.eval (Leveled.encrypt tagged 0 [] true) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.encrypt tagged 0 [false] true) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.encrypt tagged 0 (Leveled.encPublicKey ([], [])) true) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.encrypt tagged 0 (Leveled.encPublicKey ([[false]], links)) true) =
+      PMF.pure [] ∧
+    ProbComp.eval (Leveled.encrypt tagged 0
+      (Leveled.encPublicKey ([[false], [true]], [[[true, false]]])) true) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.encrypt tagged 0 artifact.1 true) = PMF.pure [false, true, false] := by
+  refine ⟨by rw [Leveled.encrypt_of_validPublicArtifact_eq_false tagged 0 (by decide +kernel),
+        ProbComp.eval_pure],
+    by rw [Leveled.encrypt_of_validPublicArtifact_eq_false tagged 0 (by decide +kernel),
+        ProbComp.eval_pure],
+    by rw [Leveled.encrypt_of_validPublicArtifact_eq_false tagged 0 (by simp), ProbComp.eval_pure],
+    by rw [Leveled.encrypt_of_validPublicArtifact_eq_false tagged 0 (by simp [links]),
+        ProbComp.eval_pure],
+    by rw [Leveled.encrypt_of_validPublicArtifact_eq_false tagged 0 (by simp), ProbComp.eval_pure],
+    by simp [Leveled.encrypt, artifact, Leveled.keyPair, keys, links, tagged]⟩
+
+-- Regression 4 (universal + concrete): `Leveled.evaluate` and `Leveled.evaluateHop` reject wrong
+-- leading input tag bits (`true` at `offset = 0`, `false` at `offset > 0`), empty inputs `[]`,
+-- trailing input payload bits, short chains, over-budget circuits, and malleated public keys.
+example {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
+    (D : DecryptionCircuits E secretWidth ciphertextWidth)
+    (n offset step : ℕ) (hoff : 0 < offset) (pk : List Bool)
+    (c : Σ m, Circuit Boolean.signature m 1)
+    (bodies : List (List Bool)) (hne : bodies ≠ []) :
+    Leveled.evaluate D n step pk c (bodies.map (true :: ·)) = pure [] ∧
+    Leveled.evaluateHop D n 0 step pk c (bodies.map (true :: ·)) = pure [] ∧
+    Leveled.evaluateHop D n offset step pk c (bodies.map (false :: ·)) = pure [] := by
+  cases bodies with
+  | nil => exact absurd rfl hne
+  | cons b bs =>
+    have h0 : Leveled.evaluateHop D n 0 step pk c ((b :: bs).map (true :: ·)) = pure [] :=
+      Leveled.evaluateHop_of_invalid D n 0 step c
+        (Or.inr (Or.inr (Or.inr (Or.inr ⟨true :: b, List.mem_cons_self, by
+          simp [Leveled.validTaggedCiphertext]⟩))))
+    have hpos : Leveled.evaluateHop D n offset step pk c ((b :: bs).map (false :: ·)) = pure [] :=
+      Leveled.evaluateHop_of_invalid D n offset step c
+        (Or.inr (Or.inr (Or.inr (Or.inr ⟨false :: b, List.mem_cons_self, by
+          simp [Leveled.validTaggedCiphertext, Nat.ne_of_gt hoff]⟩))))
+    exact ⟨by simpa only [Leveled.evaluateHop_zero] using h0, h0, hpos⟩
+
+example :
+    ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
+      ⟨1, wiring⟩ [[true, true, false]]) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
+      ⟨1, wiring⟩ [[]]) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
+      ⟨1, wiring⟩ [[false, true, false, false]]) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.evaluate decryptionCircuits 0 1 artifact.1
+      ⟨1, doubleNegation⟩ [[false, true, false]]) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.evaluateHop decryptionCircuits 0 1 1 artifactTwo.1
+      ⟨1, wiring⟩ [[false, false, true]]) = PMF.pure [] ∧
+    ProbComp.eval (Leveled.evaluateHop decryptionCircuits 0 1 1 artifactTwo.1
+      ⟨1, wiring⟩ [[true, true, true]]) = PMF.pure [true, false, true] := by
+  have hcompileWire : compile 1 wiring.code = ([], [0]) := rfl
+  refine ⟨by simp [Leveled.evaluate_of_invalid decryptionCircuits 0 1 ⟨1, wiring⟩
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨[true, true, false], List.mem_cons_self, rfl⟩))))],
+    by simp [Leveled.evaluate_of_invalid decryptionCircuits 0 1 ⟨1, wiring⟩
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨[], List.mem_cons_self, rfl⟩))))],
+    by simp [Leveled.evaluate_of_invalid decryptionCircuits 0 1 ⟨1, wiring⟩
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨[false, true, false, false], List.mem_cons_self, rfl⟩))))],
+    by simp [Leveled.evaluate_of_invalid decryptionCircuits 0 1 ⟨1, doubleNegation⟩
+      (Or.inr (Or.inr (Or.inl (by decide +kernel))))],
+    by simp [Leveled.evaluateHop_of_invalid decryptionCircuits 0 1 1 ⟨1, wiring⟩
+      (Or.inr (Or.inr (Or.inr (Or.inr ⟨[false, false, true], List.mem_cons_self, rfl⟩))))],
+    by simp [Leveled.evaluateHop, Leveled.validTaggedCiphertext, Leveled.evaluateCircuit,
+      artifactTwo, Leveled.keyPair, keysTwo, hcompileWire, padTo, identityLayer,
+      Scheme.evaluateLayers, Scheme.evaluateLayerStep, OracleComp.iterate, Scheme.evaluateLayer,
+      Scheme.evaluateNode, Scheme.refresh, Scheme.encryptBits, linksTwo, tagged, evaluatedBit,
+      decryptionCircuits, eval_xorCircuit, decode, BitString.ofList]⟩
+
+-- Positive polynomial-time certificates for the new validators and `schemeFamily_spec`.
+example :
+    ComputableInPolyTime Leveled.validPublicArtifact encBits encBool ∧
+    ComputableInPolyTime Leveled.validSecretArtifact encBits encBool ∧
+    ComputableInPolyTime (fun p : (Bool × ℕ) × List Bool =>
+      Leveled.validTaggedCiphertext p.1.1 p.1.2 p.2)
+      (encProd (encProd encBool encUnary) encBits) encBool ∧
+    IsPPTOn (encProd encUnary (encProd encUnary
+      (encProd encBits (encProd (Boolean.encCircuit 1) (encList encBits))))) encBits
+      (fun (n, d, pk, C, cts) =>
+        (Leveled.scheme decryptionCircuits (fun _ => d)).evaluate n pk C cts) := by
+  have hfam := Leveled.schemeFamily_spec decryptionCircuits keyGen_ppt encrypt_ppt evaluate_ppt
+    circuits_poly (by fun_prop)
+  exact ⟨by fun_prop, by fun_prop, by fun_prop, hfam.2.2.2.2.2⟩
 
 end CslibFrontierTests.HomomorphicLeveled
 

@@ -1364,36 +1364,57 @@ theorem mul_totalNearActivity_mul_le_totalPerfectActivity_mul (hlam : ∀ i j, 0
 
 /-- **JSV Corollary 7(i)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
 Section 4, Corollary 7(i), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
-`lam u v ≤ idealWeight lam u v` for all positive edge activities `lam` and all `u, v : Fin n`. -/
-theorem le_idealWeight (hlam : ∀ i j, 0 < lam i j) (u v : Fin n) :
+the ideal weight is at least the edge activity whenever the hole mass is positive.
+This includes sparse graphs by setting missing edge activities to zero. -/
+theorem le_idealWeight (hlam : ∀ i j, 0 ≤ lam i j) (u v : Fin n)
+    (huv : 0 < totalNearActivity lam u v) :
     lam u v ≤ idealWeight lam u v := by
-  rw [idealWeight, le_div_iff₀ (totalNearActivity_pos hlam u v)]
-  exact mul_totalNearActivity_le_totalPerfectActivity (fun i j => (hlam i j).le) u v
+  rw [idealWeight, le_div_iff₀ huv]
+  exact mul_totalNearActivity_le_totalPerfectActivity hlam u v
 
 /-- **JSV Corollary 7(ii)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
 Section 4, Corollary 7(ii), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
-`lam u v * idealWeight lam y z ≤ idealWeight lam u z * idealWeight lam y v`. -/
-theorem mul_idealWeight_le_idealWeight_mul (hlam : ∀ i j, 0 < lam i j) (u y v z : Fin n) :
+the product of the two cross-hole weights bounds `lam u v * idealWeight lam y z`.
+Only the two cross-hole masses are required to be positive. For a positive selected edge
+`(u, v)` as in the source, Lemma 6(ii) forces the `(y, z)` hole mass to be positive too;
+for a zero selected activity the term vanishes without using that ratio. -/
+theorem mul_idealWeight_le_idealWeight_mul (hlam : ∀ i j, 0 ≤ lam i j) (u y v z : Fin n)
+    (huz : 0 < totalNearActivity lam u z) (hyv : 0 < totalNearActivity lam y v) :
     lam u v * idealWeight lam y z ≤ idealWeight lam u z * idealWeight lam y v := by
-  have h6 :=
-    mul_totalNearActivity_mul_le_totalPerfectActivity_mul (fun i j => (hlam i j).le) u y v z
+  by_cases huv : lam u v = 0
+  · rw [huv, zero_mul]
+    exact mul_nonneg (idealWeight_nonneg hlam u z) (idealWeight_nonneg hlam y v)
+  have hP := totalPerfectActivity_nonneg hlam
+  have h6 := mul_totalNearActivity_mul_le_totalPerfectActivity_mul hlam u y v z
+  have huv' : 0 < lam u v := lt_of_le_of_ne (hlam u v) (fun h => huv h.symm)
+  have hyz : 0 < totalNearActivity lam y z :=
+    pos_of_mul_pos_right ((mul_pos (mul_pos huv' huz) hyv).trans_le h6) hP
   rw [idealWeight, idealWeight, idealWeight, ← mul_div_assoc, div_mul_div_comm,
-    div_le_div_iff₀ (totalNearActivity_pos hlam y z)
-      (mul_pos (totalNearActivity_pos hlam u z) (totalNearActivity_pos hlam y v))]
+    div_le_div_iff₀ hyz (mul_pos huz hyv)]
   calc lam u v * totalPerfectActivity lam * (totalNearActivity lam u z * totalNearActivity lam y v)
       = totalPerfectActivity lam *
           (lam u v * totalNearActivity lam u z * totalNearActivity lam y v) := by ring
     _ ≤ totalPerfectActivity lam * (totalPerfectActivity lam * totalNearActivity lam y z) :=
-        mul_le_mul_of_nonneg_left h6 (totalPerfectActivity_pos hlam).le
+        mul_le_mul_of_nonneg_left h6 hP
     _ = totalPerfectActivity lam * totalPerfectActivity lam * totalNearActivity lam y z := by ring
 
 /-- **JSV Corollary 7(iii)** — ECCC TR00-079 (dated 19 July 2000, published 21 September 2000),
 Section 4, Corollary 7(iii), p. 14 (full-proof preprint of [JerrumSinclairVigoda2004]):
-`lam u v * lam y z ≤ idealWeight lam u z * idealWeight lam y v`. -/
-theorem mul_le_idealWeight_mul (hlam : ∀ i j, 0 < lam i j) (u y v z : Fin n) :
-    lam u v * lam y z ≤ idealWeight lam u z * idealWeight lam y v :=
-  (mul_le_mul_of_nonneg_left (le_idealWeight hlam y z) (hlam u v).le).trans
-    (mul_idealWeight_le_idealWeight_mul hlam u y v z)
+the product of the two cross-hole weights bounds the product of the selected edge activities.
+The two cross-hole masses must be positive; no ideal weight at `(y, z)` is used. -/
+theorem mul_le_idealWeight_mul (hlam : ∀ i j, 0 ≤ lam i j) (u y v z : Fin n)
+    (huz : 0 < totalNearActivity lam u z) (hyv : 0 < totalNearActivity lam y v) :
+    lam u v * lam y z ≤ idealWeight lam u z * idealWeight lam y v := by
+  rw [idealWeight, idealWeight, div_mul_div_comm, le_div_iff₀ (mul_pos huz hyv)]
+  calc lam u v * lam y z * (totalNearActivity lam u z * totalNearActivity lam y v)
+      = (lam u v * totalNearActivity lam u z * totalNearActivity lam y v) * lam y z := by ring
+    _ ≤ (totalPerfectActivity lam * totalNearActivity lam y z) * lam y z :=
+      mul_le_mul_of_nonneg_right
+        (mul_totalNearActivity_mul_le_totalPerfectActivity_mul hlam u y v z) (hlam y z)
+    _ = totalPerfectActivity lam * (lam y z * totalNearActivity lam y z) := by ring
+    _ ≤ totalPerfectActivity lam * totalPerfectActivity lam :=
+      mul_le_mul_of_nonneg_left (mul_totalNearActivity_le_totalPerfectActivity hlam y z)
+        (totalPerfectActivity_nonneg hlam)
 
 end Lemma6AndCor7
 
@@ -1432,5 +1453,32 @@ private example :
     rw [show lam 0 0 = 2 by simp [lam]] at hcard
     linarith
   exact ⟨hperm, hnear, by rw [idealWeight, hperm, hnear]⟩
+
+private example :
+    let lam : Fin 3 → Fin 3 → ℝ := fun i j => if i = 0 ∧ j = 2 then 0 else 1
+    lam 0 2 = 0 ∧ 0 < lam 1 0 ∧ 0 < lam 0 1 ∧
+      lam 1 0 * lam 0 1 ≤ idealWeight lam 1 1 * idealWeight lam 0 0 := by
+  intro lam
+  have hlam (i j : Fin 3) : 0 ≤ lam i j := by
+    dsimp only [lam]
+    split <;> first | exact le_rfl | exact zero_le_one
+  have hdiag (i : Fin 3) : lam i i = 1 :=
+    ite_eq_right (fun h => (by decide : (0 : Fin 3) ≠ 2) (h.1.symm.trans h.2))
+  have hid : 0 < activity lam (JSVState.ofPerm 1) := by
+    simp only [activity_ofPerm, Equiv.Perm.one_apply, hdiag, Finset.prod_const_one, zero_lt_one]
+  have hnear (i : Fin 3) : 0 < totalNearActivity lam i i := by
+    have hmem : JSVState.ofPerm 1 ∈ (perfectMatchings 3).filter (fun M => (i, i) ∈ M.edges) :=
+      Finset.mem_filter.mpr
+        ⟨mem_perfectMatchings.mpr (JSVState.isPerfect_ofPerm 1),
+          (JSVState.mem_edges_ofPerm 1 i i).mpr rfl⟩
+    have hsum : 0 < ∑ M ∈ (perfectMatchings 3).filter (fun M => (i, i) ∈ M.edges),
+        activity lam M :=
+      hid.trans_le (Finset.single_le_sum (fun M _ => activity_nonneg hlam M) hmem)
+    rwa [sum_activity_perfectMatchings_mem_edge, hdiag, one_mul] at hsum
+  refine ⟨ite_eq_left (by decide), ?_, ?_, mul_le_idealWeight_mul hlam 1 0 0 1 (hnear 1) (hnear 0)⟩
+  · rw [show lam 1 0 = 1 from ite_eq_right (by decide)]
+    exact zero_lt_one
+  · rw [show lam 0 1 = 1 from ite_eq_right (by decide)]
+    exact zero_lt_one
 
 end Cslib.Probability.MarkovChain.Permanent
