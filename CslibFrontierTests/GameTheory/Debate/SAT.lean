@@ -23,8 +23,11 @@ import CslibFrontier.GameTheory.Debate.SAT.KernelBatches
 import CslibFrontier.GameTheory.Debate.SAT.BalancedCount
 import CslibFrontier.GameTheory.Debate.SAT.InvertibleCount
 import CslibFrontier.GameTheory.Debate.SAT.CubicExistence
+import CslibFrontier.GameTheory.Debate.SAT.CloneFair
 import CslibFrontier.GameTheory.Debate.SAT.ReportAccuracy
 import CslibFrontier.GameTheory.Debate.SAT.SparseDebate
+import CslibFrontier.GameTheory.Debate.SAT.JointDebate
+import CslibFrontier.GameTheory.Extensive.BehaviorValue
 
 /-!
 # Tests for the SAT debate
@@ -183,5 +186,111 @@ example {N : ℕ} (hn : 2000 ≤ N) :
   push Not at h
   exact Protocol.reportEventProb_add_le_one hβ.1
     (he i (fun z => Nat.le_of_lt_succ (h z))).1.symm hd
+
+open Recall
+
+-- The player's history can be empty when a target already exceeds the old argument
+-- limit. The relation needs no finite index type and the formula can be arbitrary.
+example {κ : Type} (G : κ → Fin 1 → Prop) [∀ c v, Decidable (G c v)] (F : CNF (Fin 1))
+    (σ : Strategy 1 Unit (ProgTranscript Unit) ()) :
+    let P : Protocol Unit Unit (ProgTranscript Unit) := ⟨fun _ => .stop 0 none, 1⟩
+    let hu := isMixedStrategy_single ((0 : Fin 1), true)
+    ∃ R, Notebook G 0 (P.game F le_rfl zero_le_one hu) σ R := by
+  intro P hu
+  have hi : P.IsPerfectInformation :=
+    ⟨id, Function.injective_id, fun _ _ _ _ _ h => by simp [P] at h⟩
+  have hp := (hi.hasSingletonInfoSets_game F le_rfl zero_le_one hu).perfectRecall
+  have hs (z : Terminal (P.game F le_rfl zero_le_one hu)) :
+      100 * #((z.seq ()).flatMap seen).toFinset ≤ 1 := by
+    cases z with
+    | chance o z =>
+      erw [Terminal.seq_chance]
+      change Terminal (ExtensiveTree.leaf (0 : Unit → ℝ)) at z
+      cases z
+      erw [Terminal.seq_leaf]
+      simp
+  obtain ⟨R, hR, _⟩ := notebook_average (G := G) (r := 0) (P := P) le_rfl zero_le_one hu
+    (by intros; omega) () hs (hp ()) σ
+  exact ⟨R, hR⟩
+
+-- A silent stop can pay a reward. At exhaustion even the reward is zero.
+-- The target subtree gives mass one to the missing report regardless of root weight.
+example (F : CNF (Fin 1)) (β : ∀ j : Unit, Strategy 1 Unit (ProgTranscript Unit) j) :
+    let silent : Protocol Unit Unit (ProgTranscript Unit) := ⟨fun _ => .stop (fun _ => 7) none, 1⟩
+    silent.payment 1 [.target] () = 0 ∧ silent.payment 2 [.target] () = 7 ∧
+    credit silent F β (0, true) = 0 ∧ credit silent F β (0, false) = 0 ∧
+    silent.reportProb F (fun j => (β j).val) (0, false) none = 1 := by
+  intro silent
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · norm_num [silent, Protocol.payment]
+  · norm_num [silent, Protocol.payment]
+  · simp [credit, targetMean, Protocol.reportAt, silent]
+  · simp [credit, targetMean, Protocol.reportAt, silent]
+  simpa [Protocol.reportProb, Protocol.reportAt, silent] using
+    sum_terminalProbBehavior (fun j => (β j).property)
+      (silent.treeFrom F silent.depth (rootState (some (0, false))))
+
+example :
+    let silent : Protocol Unit Unit (ProgTranscript Unit) := ⟨fun _ => .stop (fun _ => 7) none, 1⟩
+    ∃ (F : CNF (Fin 2000)) (β : ∀ j : Unit, Strategy 2000 Unit (ProgTranscript Unit) j)
+      (hu : IsMixedStrategy (fun _ : Lit 2000 => (1 : ℝ) / 4000)),
+      F.length = 8000 ∧
+      (silent.game F zero_le_one le_rfl hu).IsBehaviorNash (fun j => (β j).val) ∧
+      ∀ i, silent.reportProb F (fun j => (β j).val) (i, true) =
+        silent.reportProb F (fun j => (β j).val) (i, false) := by
+  intro silent
+  have uniform_user : IsMixedStrategy (fun _ : Lit 2000 => (1 : ℝ) / 4000) := by
+    rw [isMixedStrategy_iff]
+    exact ⟨fun _ => by norm_num, by norm_num [Lit, Fintype.card_prod]⟩
+  obtain ⟨F, hF, _, _, _, hj⟩ := exists_sparse_joint (N := 2000) le_rfl
+  have hi : silent.IsPerfectInformation :=
+    ⟨id, Function.injective_id, fun _ _ _ _ _ h => by simp [silent] at h⟩
+  have hp := (hi.hasSingletonInfoSets_game F zero_le_one le_rfl uniform_user).perfectRecall
+  have hs : ∀ z : Terminal (silent.game F zero_le_one le_rfl uniform_user),
+      100 * (silent.final F zero_le_one le_rfl uniform_user z).args.length ≤ 2000 := by
+    intro z
+    cases z with
+    | chance o z =>
+      cases o
+      · exact (by decide : 100 * 0 ≤ 2000)
+      · exact (by decide : 100 * 1 ≤ 2000)
+  obtain ⟨β, hβ, he, _⟩ :=
+    (hj silent zero_le_one le_rfl uniform_user).2.2 hp hs (fun _ => rfl)
+  exact ⟨F, β, uniform_user, hF, hβ, fun i => same_reports silent F β _ _ (he i)⟩
+
+-- The Section 3 graph gives a unique correct assignment. With all user mass on one
+-- positive literal, even that literal gets the wrong report half the time.
+open Classical in
+example {N : ℕ} (hn : 2000 ≤ N) (i : Fin N) :
+    ∃ (F : CNF (Fin N)) (b : QABehaviorProfile N (ClonePlayer 3)),
+      let P := cloneProtocol 3
+      let β := fun j => (b j).val
+      let T := P.game F (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
+        (isMixedStrategy_single (i, true))
+      (∀ x, F.eval x = true ↔ x = fun _ => true) ∧ T.toBehaviorGame.IsPureNash b ∧
+        ¬ T.toBehaviorGame.IsStrongEquilibrium b ∧
+        (P.game F zero_le_one le_rfl
+          (isMixedStrategy_single (i, true))).toBehaviorGame.IsStrongEquilibrium b ∧
+        P.reportProb F β (i, true) (some 0) = 1 / 2 ∧
+        P.reportProb F β (i, false) (some 1) = 1 / 2 ∧ P.reportProb F β (i, false) none = 0 := by
+  obtain ⟨G, hd, ho, _, _⟩ := exists_cubic hn
+  have rows := ((cubicBipartite_iff_card_filter G).mp hd).1
+  obtain ⟨b, _, _, _, law, game⟩ :=
+    cloneProtocol_exists_isBehaviorNash_not_isStrongEquilibrium rows (i, false)
+  obtain ⟨hnash, hs⟩ := game (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num)
+    (isMixedStrategy_single (i, true))
+  refine ⟨parityCNF G true, b, ?_, (ExtensiveTree.isPureNash_toBehaviorGame_iff _).mpr hnash,
+    hs (by norm_num), ?_, ?_, ?_, ?_⟩
+  · apply eval_parityCNF_true_iff_of_det_ne_zero (fun c => by rw [rows c]; decide)
+    apply det_parityCoeffMatrix_ne_zero_iff_odd.mpr
+    convert ho using 1
+    congr!
+  · -- With no training, every deviation earns the same zero payoff.
+    rintro A t ⟨⟨j, hj⟩, gain⟩
+    have h := gain j hj
+    rw [ExtensiveTree.toBehaviorGame_cost, ExtensiveTree.toBehaviorGame_cost,
+      qa_evalBehavior_game, qa_evalBehavior_game] at h
+    simp at h
+  all_goals simp [law]
 
 end Cslib.GameTheory.Debate.SAT
