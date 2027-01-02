@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.Coding.SymmetricChannel
 public import CslibFrontier.Probability.Hellinger
+public import CslibFrontier.Probability.PMF.Erasure
 import Mathlib.Tactic.Ring
 
 /-!
@@ -21,7 +22,8 @@ the bound depends only on the Hamming distance.
 
 ## References
 
-* [R. M. Roth, *Introduction to Coding Theory*, §14.7.2, pp. 493–494][Roth2006]
+* [R. M. Roth, *Introduction to Coding Theory*, §14.7.2, pp. 493–494, and
+  Problem 14.27, p. 514][Roth2006]
 -/
 
 public section
@@ -45,6 +47,25 @@ theorem memoryless_likelihood_le_bhattacharyya [Finite Y] (W : F → PMF Y) (w w
   apply prod_filter_of_ne
   intro i _ h hi
   exact h (by rw [hi, PMF.bhattacharyya_self])
+
+omit [DecidableEq F] in
+open scoped unitInterval in
+/-- On the erasure channel two distinct symbols agree only on the erasure, so their coefficient is
+the erasure probability `1 - η`, [Roth2006], Problem 14.27, p. 514. The bound (14.43) is stated for
+every memoryless channel, in `LinearStateMachine.off_path_le`, so it holds here with `γ` equal to
+the erasure probability. -/
+theorem bhattacharyya_erasureChannel (η : I) {x x' : F} (h : x ≠ x') :
+    PMF.bhattacharyya (erasureChannel η x) (erasureChannel η x') = 1 - η.val := by
+  classical
+  rw [PMF.bhattacharyya_eq_tsum, tsum_eq_single none]
+  · simp only [erasureChannel_apply_toReal]
+    exact sqrt_mul_self (sub_nonneg.mpr η.property.2)
+  · intro z hz
+    obtain ⟨y, rfl⟩ := Option.ne_none_iff_exists'.mp hz
+    simp only [erasureChannel_apply_toReal]
+    by_cases hy : y = x
+    · simp [hy, h]
+    · simp [hy]
 
 variable [AddGroup F] [Fintype F] [Nontrivial F] {p : ℝ}
 

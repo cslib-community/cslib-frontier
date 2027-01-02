@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Walk
 public import CslibFrontier.Probability.SmallBias.TaShma.Starter
 import CslibFrontier.Foundations.Algebra.Group.AddChar
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -78,9 +79,10 @@ certified here.
   Section 1 (pp. 2-3), Section 2 (Theorem 8, p. 10), and Section 3 (Theorem 15, pp. 14-17).
 * [O. Gabber, Z. Galil, *Explicit constructions of linear-sized
   superconcentrators*][GabberGalil1981].
-* Builds on `CslibFrontier.Foundations.Combinatorics.Expander.Walk` (Bolton Bailey, Samuel
-  Schlesinger), `CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil` (Edward Lockhart,
-  Samuel Schlesinger), `CslibFrontier.Foundations.Algebra.Group.AddChar`, and
+* Builds on `CslibFrontier.Foundations.Combinatorics.Expander.Walk` and
+  `CslibFrontier.Foundations.Data.Nat.Log` (Bolton Bailey, Samuel Schlesinger),
+  `CslibFrontier.Foundations.Combinatorics.Expander.GabberGalil` (Edward Lockhart, Samuel
+  Schlesinger), `CslibFrontier.Foundations.Algebra.Group.AddChar`, and
   `CslibFrontier.Probability.SmallBias.TaShma.Starter` (Samuel Schlesinger).
 -/
 
@@ -449,6 +451,17 @@ theorem half_pow_expanderWalkPrecision_le {ε : ℝ} (hε : 0 < ε) :
   rw [one_div, inv_pow, inv_le_comm₀ hpow_pos hε]
   exact hceil.trans hlog
 
+/-- Dyadic precision upper bound: `2 ^ expanderWalkPrecision ε ≤ 4 / ε` for `0 < ε ≤ 1`. -/
+theorem two_pow_expanderWalkPrecision_le {ε : ℝ} (hε : 0 < ε) (hε1 : ε ≤ 1) :
+    (2 : ℝ) ^ expanderWalkPrecision ε ≤ 4 / ε := by
+  have h1le : (1 : ℝ) ≤ ε⁻¹ := (one_le_inv₀ hε).mpr hε1
+  have hne : ⌈ε⁻¹⌉₊ ≠ 0 := (Nat.ceil_pos.mpr (inv_pos.mpr hε)).ne'
+  have hpow : (2 : ℝ) ^ expanderWalkPrecision ε ≤ 2 * (⌈ε⁻¹⌉₊ : ℝ) := by
+    exact_mod_cast Nat.pow_clog_le_mul Nat.one_lt_two hne
+  have hceil : (⌈ε⁻¹⌉₊ : ℝ) < ε⁻¹ + 1 := Nat.ceil_lt_add_one (inv_nonneg.mpr hε.le)
+  rw [div_eq_mul_inv]
+  linarith
+
 /-- **Bias bound for Ta-Shma Theorem 8** [Ta-Shma, Theorem 8, pp. 10 and 17][TaShma2017]: for
 every `k : ℕ` and every real `0 < ε`, the `noncomputable` sample space
 `expanderWalkSmallBias k (expanderWalkPrecision ε)` is `ε`-biased (polynomial-time constructibility
@@ -469,25 +482,6 @@ theorem expanderWalkSmallBiasSize_precision_le {k : ℕ} (hk : 1 ≤ k) {ε : �
     (hε1 : ε ≤ 1) :
     (expanderWalkSmallBiasSize k (expanderWalkPrecision ε) : ℝ) ≤
       (2 ^ 32 * 4 ^ expanderWalkExp : ℝ) * k / ε ^ expanderWalkExp := by
-  have h2pow : ((2 : ℝ) ^ expanderWalkPrecision ε) ≤ 4 / ε := by
-    rcases Nat.eq_zero_or_pos (expanderWalkPrecision ε) with h0 | hpos
-    · rw [h0, pow_zero, le_div_iff₀ hε]
-      linarith
-    · have hgt : 1 < ⌈ε⁻¹⌉₊ := by
-        by_contra hle
-        have h0' : expanderWalkPrecision ε = 0 := Nat.clog_of_right_le_one (by omega) 2
-        omega
-      have hlt : 2 ^ (expanderWalkPrecision ε - 1) < ⌈ε⁻¹⌉₊ := by
-        simpa only [expanderWalkPrecision, Nat.pred_eq_sub_one] using
-          Nat.pow_pred_clog_lt_self (b := 2) hgt
-      have hceil_lt : (⌈ε⁻¹⌉₊ : ℝ) < ε⁻¹ + 1 := Nat.ceil_lt_add_one (inv_nonneg.mpr hε.le)
-      have h1le : (1 : ℝ) ≤ ε⁻¹ := (one_le_inv₀ hε).mpr hε1
-      have hsplit : (2 : ℝ) ^ expanderWalkPrecision ε =
-          2 * (2 : ℝ) ^ (expanderWalkPrecision ε - 1) := by
-        rw [← pow_succ']
-        exact congrArg ((2 : ℝ) ^ ·) (by omega)
-      rw [hsplit, div_eq_mul_inv]
-      cast_linarith [hlt, hceil_lt, h1le]
   have hsize : (expanderWalkSmallBiasSize k (expanderWalkPrecision ε) : ℝ) ≤
       (2 ^ 32 : ℝ) * k * ((2 : ℝ) ^ expanderWalkPrecision ε) ^ expanderWalkExp := by
     have hnat : (expanderWalkSmallBiasSize k (expanderWalkPrecision ε) : ℝ) ≤
@@ -498,7 +492,9 @@ theorem expanderWalkSmallBiasSize_precision_le {k : ℕ} (hk : 1 ≤ k) {ε : �
       ← pow_mul, ← pow_mul, mul_comm expanderWalkExp]
   calc (expanderWalkSmallBiasSize k (expanderWalkPrecision ε) : ℝ)
       ≤ (2 ^ 32 : ℝ) * k * ((2 : ℝ) ^ expanderWalkPrecision ε) ^ expanderWalkExp := hsize
-    _ ≤ (2 ^ 32 : ℝ) * k * (4 / ε) ^ expanderWalkExp := by gcongr
+    _ ≤ (2 ^ 32 : ℝ) * k * (4 / ε) ^ expanderWalkExp := by
+        gcongr
+        exact two_pow_expanderWalkPrecision_le hε hε1
     _ = (2 ^ 32 * 4 ^ expanderWalkExp : ℝ) * k / ε ^ expanderWalkExp := by
         rw [div_pow]
         ring

@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Polymorphism.Absorption.Binary
 public import CslibFrontier.Logics.Polymorphism.FourTypes.Basic
 
 import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.NonlinearStrategy.TreeGlue
+import CslibFrontier.Logics.Polymorphism.FourTypes
 import CslibFrontier.Logics.Polymorphism.Parallelogram
 
 /-!
@@ -60,6 +61,7 @@ its core algebraic and covering properties:
 * `Cslib.Complexity.FinCSP.isOneConsistentFamily_top`
 * `Cslib.Complexity.FinCSP.exists_acyclicCovering_blocking_finset`
 * `Cslib.Complexity.FinCSP.arcConsistentClosure_preserves_isAbsorbingInBy`
+* `Cslib.Complexity.FinCSP.arcConsistentClosure_preserves_isCentralSubalg`
 * `Cslib.Complexity.FinCSP.arcConsistentClosure_nonempty_of_binAbs`
 * `Cslib.Complexity.FinCSP.mem_restrictAllDoms_solutionSet_iff`
 * `Cslib.Complexity.FinCSP.restrictAllDoms_covering_spec`
@@ -735,6 +737,91 @@ theorem arcConsistentClosure_preserves_isAbsorbingInBy {d m k : ℕ} [NeZero m]
         rw [Function.iterate_succ_apply']
         simpa only [hDfix] using arcRound_isAbsorbingInBy hw_idem hwf hpoly t ih y
   exact hiter _ x
+
+/-- `arcConsistentClosure` preserves centrality of variable subdomains `F ⊆ D` relative to a
+1-consistent `w`-subalgebra family `D`. -/
+theorem arcConsistentClosure_preserves_isCentralSubalg {d m : ℕ} [NeZero m]
+    {I : MultiSortedCSP} {w : (Fin m → Fin d) → Fin d}
+    (hw_idem : ∀ a : Fin d, w (fun _ => a) = a)
+    (hwf : I.WellFormed d) (hpoly : I.HasPolymorphism d w)
+    {F D : Fin I.numVars → Set (Fin d)}
+    (hD : IsOneConsistentFamily d I D) (hsub : IsSubalgFamily I w hw_idem hpoly D)
+    (hFD_sub : ∀ x : Fin I.numVars, F x ⊆ D x)
+    (hFD : ∀ x : Fin I.numVars,
+      (hsub x).2.2.subtypeAlg.IsCentralSubalg
+        {a : {a : I.domSet d x.val // a.val ∈ D x} | a.val.val ∈ F x})
+    (x : Fin I.numVars) :
+    (hsub x).2.2.subtypeAlg.IsCentralSubalg
+      {a : {a : I.domSet d x.val // a.val ∈ D x} | a.val.val ∈ arcConsistentClosure d I F x} := by
+  classical
+  have hDfix : arcRound d I D = D :=
+    (arcRound_eq_self_iff_isOneConsistent hwf
+      (isLocallyNonempty_of_isOneConsistentFamily hwf hD) hD.1 hD.2.1).mpr hD
+  have h_round : ∀ {G : Fin I.numVars → Set (Fin d)}, (∀ y, G y ⊆ D y) →
+      (∀ y, (hsub y).2.2.subtypeAlg.IsCentralSubalg
+        {a : {a : I.domSet d y.val // a.val ∈ D y} | a.val.val ∈ G y}) →
+      ∀ y, (hsub y).2.2.subtypeAlg.IsCentralSubalg
+        {a : {a : I.domSet d y.val // a.val ∈ D y} | a.val.val ∈ arcRound d I G y} := by
+    intro G hGD hG y
+    let sup (c : MultiConstraint) (i : Fin c.scope.length)
+        (a : {a : I.domSet d y.val // a.val ∈ D y}) : Prop :=
+      ∃ t ∈ c.relSet d, t i = a.val.val ∧
+        (∀ j, t j ∈ I.domSet d c.scope[j.val] ∧
+          ∃ hj : c.scope[j.val] < I.numVars, t j ∈ G ⟨c.scope[j.val], hj⟩) ∧
+        ∀ j₁ j₂, c.scope[j₁.val] = c.scope[j₂.val] → t j₁ = t j₂
+    have h_ci (c : MultiConstraint) (hc : c ∈ I.constraints) (i : Fin c.scope.length)
+        (hi : c.scope[i.val] = y.val) :
+        (hsub y).2.2.subtypeAlg.IsCentralSubalg {a | sup c i a} := by
+      have hsc (j : Fin c.scope.length) : c.scope[j.val] < I.numVars :=
+        (hwf.2.2 c hc).1 _ (List.getElem_mem j.isLt)
+      let T : Set (Fin c.scope.length → Fin d) :=
+        {t | t ∈ c.relSet d ∧ (∀ j, t j ∈ I.domSet d c.scope[j.val] ∧ t j ∈ D ⟨_, hsc j⟩) ∧
+          ∀ j₁ j₂, c.scope[j₁.val] = c.scope[j₂.val] → t j₁ = t j₂}
+      have hT : ((IdemAlg.wnuAlg m w hw_idem).pow c.scope.length).IsSubalg T
+        | _, ⟨rfl⟩, u, hu => ⟨hpoly.2 c hc u fun k => (hu k).1,
+          fun j => ⟨hpoly.1 _ (hsc j) _ fun k => ((hu k).2.1 j).1,
+            (hsub ⟨_, hsc j⟩).2.2.op_mem (IdemAlg.wnuOp m)
+              (fun k => ⟨u k j, ((hu k).2.1 j).1⟩) fun k => ((hu k).2.1 j).2⟩,
+          fun j₁ j₂ hj => congrArg w (funext fun k => (hu k).2.2 j₁ j₂ hj)⟩
+      let S_c : Set T := ⋂ j ∈ (Finset.univ : Finset (Fin c.scope.length)),
+        {t : T | t.val j ∈ G ⟨c.scope[j.val], hsc j⟩}
+      have hSc : hT.subtypeAlg.IsCentralSubalg S_c :=
+        IdemAlg.central_biInter (A := hT.subtypeAlg) Finset.univ fun j _ =>
+          (hG ⟨_, hsc j⟩).preimage (B := (hsub ⟨_, hsc j⟩).2.2.subtypeAlg)
+            (fun t : T => ⟨⟨t.val j, (t.property.2.1 j).1⟩, (t.property.2.1 j).2⟩)
+            fun {n} f _ => match n, f with | _, ⟨rfl⟩ => rfl
+      let R : SetRel T {a : I.domSet d y.val // a.val ∈ D y} := {p | p.1.val i = p.2.val.val}
+      have hR : (hT.subtypeAlg.prod (hsub y).2.2.subtypeAlg).IsSubalg R
+        | _, ⟨rfl⟩, _, hu => congrArg w (funext hu)
+      have hR2 (a : {a : I.domSet d y.val // a.val ∈ D y}) : ∃ t : T, (t, a) ∈ R :=
+        let ⟨t, ht, hti, htd, hteq⟩ := ((congrFun hDfix y).symm.subset a.property).2 c hc i hi
+        ⟨⟨t, ht, fun j => ⟨(htd j).1, (htd j).2.2⟩, hteq⟩, hti⟩
+      have hEq : {a | ∃ t ∈ S_c, (t, a) ∈ R} = {a | sup c i a} := Set.ext fun _ =>
+        ⟨fun ⟨t, htS, hti⟩ => ⟨t.val, t.property.1, hti, fun j =>
+            ⟨(t.property.2.1 j).1, hsc j, Set.mem_iInter₂.mp htS j (Finset.mem_univ j)⟩,
+          t.property.2.2⟩,
+        fun ⟨t, ht, hti, htd, hteq⟩ => ⟨⟨t, ht, fun j => ⟨(htd j).1, hGD _ (htd j).2.2⟩, hteq⟩,
+          Set.mem_iInter₂.mpr fun j _ => (htd j).2.2, hti⟩⟩
+      exact hEq ▸ IdemAlg.central_image hR hR2 hSc
+    have h_all := IdemAlg.central_biInter (A := (hsub y).2.2.subtypeAlg) I.constraints.toFinset
+      fun c hc => IdemAlg.central_biInter
+        (Finset.univ.filter fun i : Fin c.scope.length => c.scope[i.val] = y.val)
+        fun i hi => h_ci c (List.mem_toFinset.mp hc) i (Finset.mem_filter.mp hi).2
+    have h_eq : {a : {a : I.domSet d y.val // a.val ∈ D y} | a.val.val ∈ arcRound d I G y} =
+        {a | a.val.val ∈ G y} ∩ ⋂ c ∈ I.constraints.toFinset,
+          ⋂ i ∈ Finset.univ.filter (fun i : Fin c.scope.length => c.scope[i.val] = y.val),
+            {a | sup c i a} := Set.ext fun a => by
+      simp only [Set.mem_inter_iff, Set.mem_iInter, Finset.mem_filter, Finset.mem_univ, true_and,
+        List.mem_toFinset, Set.mem_ofPred_eq, arcRound, sup, a.val.property, and_true]
+    exact h_eq ▸ IdemAlg.central_inter (hG y) h_all
+  have hiter : ∀ n, (∀ y, (arcRound d I)^[n] F y ⊆ D y) ∧
+      ∀ y, (hsub y).2.2.subtypeAlg.IsCentralSubalg
+        {a : {a : I.domSet d y.val // a.val ∈ D y} | a.val.val ∈ (arcRound d I)^[n] F y} :=
+    Nat.rec ⟨hFD_sub, hFD⟩ fun n ih => by
+      rw [Function.iterate_succ_apply']
+      exact ⟨fun y => (arcRound_subset _ y).trans (Set.inter_subset_left.trans (ih.1 y)),
+        h_round ih.1 ih.2⟩
+  exact (hiter _).2 x
 
 /-- Simultaneous acyclic-covering obstruction for any finite set `s` of domain values pruned by
 `arcConsistentClosure d I D₀` at `y`. -/

@@ -8,8 +8,11 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.Encryption.CCA.Sloppy
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.ENNRealToReal
 
 set_option linter.privateModule false
 
@@ -147,8 +150,10 @@ dropping the `qD` contribution. The connected explicit-coin PKE has one good and
 coin for every message, so both local bad-event probabilities and its global correctness error are
 exactly `1 / 2` rather than vacuous endpoints. Distinct key and coin types make projection order a
 type-level regression. A Bool-prefix execution regression checks that an off-target joint query
-leaves `LD` unchanged and has an independent key from a subsequent target query. A randomized
-challenge-aware client checks the public averaged theorem.
+leaves `LD` unchanged and has an independent key from a subsequent target query. Randomized
+challenge-aware clients check the coupled `(qRO + qD + 1) * δ` bound, probability-`1`
+`G`-consistency of challenge encapsulation over nontrivial keys, and exact `9 / 32` tightness
+witnessing the necessity of the `+ 1` challenge-query term.
 -/
 namespace CslibFrontierTests.SaltedFOCorrectness
 
@@ -445,13 +450,13 @@ private theorem boolOffTargetThenTarget_probability :
     Finset.mem_singleton, or_true, ↓reduceIte, Bool.true_beq, or_false, one_div]
   rw [← mul_add, ENNReal.inv_two_add_inv_two, mul_one]
 
-/-! ### Challenge-aware randomized client -/
+/-! ### Challenge-aware randomized clients, G-consistency, and `+ 1` tightness -/
 
-/-- A genuinely randomized public challenge setup; both games sample this same law. -/
-noncomputable def halfChallengeSetup (_ : Unit) :
-    ProbComp (Ciphertext Bool Bool × Unit) := do
+/-- A genuinely randomized challenge `(message, salt)` setup; both games sample this same law
+and derive `(c*, k*)` and the initial oracle state `st₀` through the joint oracle. -/
+noncomputable def halfChallengeSetup (_ : Unit) : ProbComp (Bool × Bool) := do
   let salt ← ProbComp.uniform Bool
-  return (⟨true, salt⟩, ())
+  return (false, salt)
 
 /-- Fixed-tape program that inspects all three public challenge fields. -/
 def halfChallengeProgram (challenge : KEM.Challenge Unit (Ciphertext Bool Bool) Unit) :
@@ -476,15 +481,315 @@ theorem halfRandomizedAdversary_bounded : halfRandomizedAdversary.QueryBounded 1
       (Query.joint (⟨(), false, challenge.ct.salt⟩ : JointInput Unit Bool Bool))).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
 
-/-- The public randomized theorem accepts a full challenge-aware adversary and a common
-randomized challenge setup without charging challenge construction as an oracle query. -/
+/-- The public randomized theorem accepts a full challenge-aware adversary with challenge
+encapsulation coupled to the initial oracle cache, yielding the `(qRO + qD + 1) * δ` bound. -/
 example :
     (Game.advantage
       (halfErrorScheme.randomizedRealHandlerGame halfChallengeSetup halfRandomizedAdversary)
       (halfErrorScheme.randomizedSimHandlerGame halfChallengeSetup halfRandomizedAdversary) : ℝ) ≤
-      ((1 + 0 : ℕ) : ℝ) * (1 / 2 : ℝ) := by
+      ((1 + 0 + 1 : ℕ) : ℝ) * (1 / 2 : ℝ) := by
   exact halfErrorScheme.advantage_randomizedRealHandler_simHandler_le
     halfChallengeSetup halfRandomizedAdversary halfRandomizedAdversary_bounded
     halfErrorPKE_deltaCorrect_half
+
+/-! ### Quarter-error fixture: `G`-consistency and necessity of the `+ 1` query term -/
+
+/-- Explicit-coin PKE over `Bool` messages and `Fin 4` coins with decryption failure iff
+`coins = 0`, giving `msgFailProb = 1 / 4` and `DeltaCorrect (1 / 4)`. -/
+noncomputable def quarterErrorPKE : ExplicitCoinPKE Unit Unit Bool (Fin 4) Bool where
+  keyGen := pure ((), ())
+  sampleCoins := ProbComp.uniform (Fin 4)
+  encDet _ message coins := if coins = 0 then !message else message
+  dec _ ciphertext := some ciphertext
+
+theorem quarterErrorPKE_msgFailProb (message : Bool) :
+    quarterErrorPKE.msgFailProb () () message = 1 / 4 := by
+  rw [ExplicitCoinPKE.msgFailProb, quarterErrorPKE]
+  simp only [ProbComp.eval_uniform, PMF.toOuterMeasure_apply, tsum_fintype, Fin.sum_univ_four]
+  cases message <;> simp [Set.indicator]
+
+theorem quarterErrorPKE_keyPairMaxFailProb :
+    quarterErrorPKE.keyPairMaxFailProb () () = 1 / 4 := by
+  rw [ExplicitCoinPKE.keyPairMaxFailProb]
+  simp [quarterErrorPKE_msgFailProb]
+
+theorem quarterErrorPKE_deltaCorrect_quarter : quarterErrorPKE.DeltaCorrect (1 / 4) := by
+  have hkg : quarterErrorPKE.keyGen = pure ((), ()) := rfl
+  simp [ExplicitCoinPKE.DeltaCorrect, hkg, quarterErrorPKE_keyPairMaxFailProb]
+
+/-- Salted-FO fixture with uniform `Fin 4` session keys and `1 / 4` decryption-failure rate. -/
+noncomputable def quarterErrorScheme :
+    Scheme Unit Unit Bool (Fin 4) Bool Unit Bool Unit Unit (Fin 4) where
+  pke := quarterErrorPKE
+  sampleKey := ProbComp.uniform (Fin 4)
+  jointPrefix _ := ()
+  rejectionPrefix _ := ()
+  rejectionSecret _ := ()
+
+/-- Challenge `(message, salt)` setup fixing `m* = false` and sampling a uniform Boolean salt. -/
+noncomputable def quarterChallengeSetup (_ : Unit) : ProbComp (Bool × Bool) := do
+  let salt ← ProbComp.uniform Bool
+  return (false, salt)
+
+/-- Adversary that re-queries `G` on the challenge's `(pk, m*, salt*)` and checks that both the
+returned key and re-encrypted ciphertext match the public challenge. -/
+noncomputable def quarterConsistencyAdv :
+    RandomizedAdversary Unit Unit Bool Bool Unit Unit Bool (Fin 4) (Fin 4) where
+  Coins := Unit
+  coins := pure ()
+  run _ challenge := do
+    let reply ← OracleComp.query
+      (Query.joint (quarterErrorScheme.jointInput () false challenge.ct.salt))
+    return (reply.key == challenge.key) &&
+      (quarterErrorPKE.encDet () false reply.coins == challenge.ct.pke)
+
+/-- Challenge encapsulation in `randomizedRealHandlerGame` is `G`-consistent with probability `1`:
+a subsequent adversary `.joint` query on the challenge's `(pk, m*, salt*)` always recovers both
+`challenge.key` and `challenge.ct.pke` (even over nontrivial uniform `Fin 4` keys). -/
+theorem quarterConsistency_real_eq_pure_true :
+    quarterErrorScheme.randomizedRealHandlerGame quarterChallengeSetup quarterConsistencyAdv =
+      PMF.pure true := by
+  have hkg : quarterErrorScheme.pke.keyGen = pure ((), ()) := rfl
+  have henc : quarterErrorScheme.pke.encDet = quarterErrorPKE.encDet := rfl
+  simp only [Scheme.randomizedRealHandlerGame, quarterChallengeSetup, quarterConsistencyAdv, hkg,
+    ProbComp.eval_pure, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ _ fun salt _ => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun init hinit => ?_).trans (PMF.bind_const _ _)
+  simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    OracleComp.run_interpret_pure, Scheme.realHandler, Query.dispatch, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, henc]
+  rw [quarterErrorScheme.realJoint_repeat_of_mem_support () () _ hinit]
+  simp only [PMF.pure_bind, beq_self_eq_true, Bool.and_self]
+
+/-- Challenge encapsulation in `randomizedSimHandlerGame` is likewise `G`-consistent with
+probability `1`. -/
+theorem quarterConsistency_sim_eq_pure_true :
+    quarterErrorScheme.randomizedSimHandlerGame quarterChallengeSetup quarterConsistencyAdv =
+      PMF.pure true := by
+  have hkg : quarterErrorScheme.pke.keyGen = pure ((), ()) := rfl
+  have henc : quarterErrorScheme.pke.encDet = quarterErrorPKE.encDet := rfl
+  simp only [Scheme.randomizedSimHandlerGame, quarterChallengeSetup, quarterConsistencyAdv, hkg,
+    ProbComp.eval_pure, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
+  refine (PMF.bind_congr_on_support _ _ _ fun salt _ => ?_).trans (PMF.bind_const _ _)
+  refine (PMF.bind_congr_on_support _ _ _ fun init hinit => ?_).trans (PMF.bind_const _ _)
+  simp only [OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    OracleComp.run_interpret_pure, Scheme.simHandler, Query.dispatch, PMF.monad_bind_eq_bind,
+    PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, henc]
+  rw [quarterErrorScheme.simJoint_repeat_of_mem_support () _ hinit]
+  simp only [PMF.pure_bind, beq_self_eq_true, Bool.and_self]
+
+/-- Probability-`1` `G`-consistency in both `randomizedRealHandlerGame` and
+`randomizedSimHandlerGame`. -/
+example :
+    Game.succProbability
+        (quarterErrorScheme.randomizedRealHandlerGame quarterChallengeSetup quarterConsistencyAdv) =
+        1 ∧
+      Game.succProbability
+        (quarterErrorScheme.randomizedSimHandlerGame quarterChallengeSetup quarterConsistencyAdv) =
+        1 :=
+  ⟨Game.succProbability_eq_one_iff.mpr quarterConsistency_real_eq_pure_true,
+   Game.succProbability_eq_one_iff.mpr quarterConsistency_sim_eq_pure_true⟩
+
+/-- `1`-query adversary (`qRO = 1`, `qD = 0`) that queries the opposite plaintext `m' = true` under
+the challenge salt and tests whether the returned key collides with `challenge.key`. -/
+noncomputable def quarterCollisionAdv :
+    RandomizedAdversary Unit Unit Bool Bool Unit Unit Bool (Fin 4) (Fin 4) where
+  Coins := Unit
+  coins := pure ()
+  run _ challenge := do
+    let reply ← OracleComp.query
+      (Query.joint (quarterErrorScheme.jointInput () true challenge.ct.salt))
+    return (reply.key == challenge.key)
+
+theorem quarterCollisionAdv_bounded : quarterCollisionAdv.QueryBounded 1 0 := by
+  intro _ challenge
+  refine ⟨?_, ?_⟩ <;>
+    exact (OracleComp.IsCostBounded.query
+      (Query.joint (quarterErrorScheme.jointInput () true challenge.ct.salt))).bind fun _ =>
+        OracleComp.IsCostBounded.pure _ 0
+
+private theorem uniform_fin4_beq_apply_true (k : Fin 4) :
+    ((PMF.uniformOfFintype (Fin 4)).map (fun k' => k' == k)) true = 1 / 4 := by
+  simp only [PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat,
+    tsum_fintype, beq_iff_eq, eq_comm (a := true), Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
+  simp only [one_div]
+
+private theorem quarterCollision_real_step (salt : Bool) (rStar kStar : Fin 4)
+    (dc : List (Ciphertext Bool Bool × Fin 4)) (hdc : dc.lookup ⟨true, salt⟩ = none) :
+    ((quarterErrorScheme.realJoint () () (quarterErrorScheme.jointInput () true salt)
+      { jointCache := [(quarterErrorScheme.jointInput () false salt, ⟨kStar, rStar⟩)],
+        decapsCache := dc }).bind (fun z => PMF.pure (z.1.key == kStar))) true = 1 / 4 := by
+  have hlookup : List.lookup (quarterErrorScheme.jointInput () true salt)
+      [(quarterErrorScheme.jointInput () false salt, JointReply.mk kStar rStar)] = none := by
+    simp [quarterErrorScheme, Scheme.jointInput]
+  have hne : (1 : Fin 4) ≠ 0 ∧ (2 : Fin 4) ≠ 0 ∧ (3 : Fin 4) ≠ 0 := by decide
+  change ((quarterErrorScheme.realJoint () () (quarterErrorScheme.jointInput () true salt) _).map
+    (fun z => z.1.key == kStar)) true = 1 / 4
+  rw [quarterErrorScheme.realJoint_of_lookup_none_eq () () _ _ hlookup rfl,
+    PMF.map_bind, PMF.bind_apply, tsum_fintype, Fin.sum_univ_four]
+  simp only [quarterErrorScheme, quarterErrorPKE, Scheme.jointInput, ProbComp.eval_uniform,
+    PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, Fin.isValue, hne.1, hne.2.1,
+    hne.2.2, ↓reduceIte, Bool.not_true, Option.some.injEq, Bool.false_eq_true, hdc,
+    PMF.map_comp, Function.comp_def, uniform_fin4_beq_apply_true]
+  ennreal_to_real
+  norm_num
+
+private theorem quarterCollision_real_apply_true :
+    (quarterErrorScheme.randomizedRealHandlerGame quarterChallengeSetup quarterCollisionAdv) true =
+      1 / 4 := by
+  have hne : (1 : Fin 4) ≠ 0 ∧ (2 : Fin 4) ≠ 0 ∧ (3 : Fin 4) ≠ 0 := by decide
+  have hsalt (salt : Bool) :
+      ((quarterErrorScheme.realJoint () () (quarterErrorScheme.jointInput () false salt) {}).bind
+        fun init =>
+          let ct : Ciphertext Bool Bool :=
+            ⟨quarterErrorScheme.pke.encDet () false init.1.coins, salt⟩
+          ((OracleComp.interpret (quarterErrorScheme.realHandler () () ct)
+            (do
+              let reply ← OracleComp.query
+                (Query.joint (quarterErrorScheme.jointInput () true salt))
+              return (reply.key == init.1.key))).run init.2).map Prod.fst) true = 1 / 4 := by
+    rw [quarterErrorScheme.realJoint_of_lookup_none_eq () () _ {} rfl rfl]
+    have hcoins : ProbComp.eval quarterErrorScheme.pke.sampleCoins =
+        PMF.uniformOfFintype (Fin 4) := ProbComp.eval_uniform _
+    have hkey : ProbComp.eval quarterErrorScheme.sampleKey =
+        PMF.uniformOfFintype (Fin 4) := ProbComp.eval_uniform _
+    have henc : ∀ r : Fin 4, quarterErrorScheme.pke.encDet () false r =
+        if r = 0 then true else false := fun _ => rfl
+    have hdec : ∀ c : Bool, quarterErrorScheme.pke.dec () c = some c := fun _ => rfl
+    have hmsg : (quarterErrorScheme.jointInput () false salt).message = false := rfl
+    have hslt : (quarterErrorScheme.jointInput () false salt).salt = salt := rfl
+    rw [PMF.bind_bind, PMF.bind_apply, hcoins, tsum_fintype, Fin.sum_univ_four]
+    simp only [hmsg, hslt, henc, hdec, hkey, List.lookup_nil, PMF.uniformOfFintype_apply,
+      Fintype.card_fin, Nat.cast_ofNat, Fin.isValue, hne.1, hne.2.1, hne.2.2, ↓reduceIte,
+      Option.some.injEq, Bool.true_eq_false, PMF.bind_map, Function.comp_def,
+      OracleComp.run_interpret_bind, OracleComp.run_interpret_query, OracleComp.run_interpret_pure,
+      Scheme.realHandler, Query.dispatch, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+      PMF.map_bind, PMF.pure_map]
+    have hdc0 : ([] : List (Ciphertext Bool Bool × Fin 4)).lookup ⟨true, salt⟩ = none := rfl
+    have hdc1 (k : Fin 4) :
+        ([(⟨false, salt⟩, k)] : List (Ciphertext Bool Bool × Fin 4)).lookup
+          ⟨true, salt⟩ = none := by
+      simp
+    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat,
+      tsum_fintype, Fin.sum_univ_four]
+    have h0 (k : Fin 4) := quarterCollision_real_step salt 0 k [] hdc0
+    have h1 (k : Fin 4) := quarterCollision_real_step salt 1 k [(⟨false, salt⟩, k)] (hdc1 k)
+    have h2 (k : Fin 4) := quarterCollision_real_step salt 2 k [(⟨false, salt⟩, k)] (hdc1 k)
+    have h3 (k : Fin 4) := quarterCollision_real_step salt 3 k [(⟨false, salt⟩, k)] (hdc1 k)
+    simp only [PMF.bind_apply] at h0 h1 h2 h3
+    simp only [h0, h1, h2, h3]
+    ennreal_to_real
+    norm_num
+  have hkg : quarterErrorScheme.pke.keyGen = pure ((), ()) := rfl
+  simp only [Scheme.randomizedRealHandlerGame, quarterChallengeSetup, quarterCollisionAdv, hkg,
+    ProbComp.eval_pure, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  simp only [hsalt, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+private theorem quarterCollision_sim_step (salt cStar : Bool) (rStar kStar : Fin 4) :
+    ((quarterErrorScheme.simJoint () (quarterErrorScheme.jointInput () true salt)
+      { jointCache := [(quarterErrorScheme.jointInput () false salt, ⟨kStar, rStar⟩)],
+        decapsCache := [(⟨cStar, salt⟩, kStar)] }).bind
+      (fun z => PMF.pure (z.1.key == kStar))) true =
+      if cStar = false then 7 / 16 else 13 / 16 := by
+  have hlookup : List.lookup (quarterErrorScheme.jointInput () true salt)
+      [(quarterErrorScheme.jointInput () false salt, JointReply.mk kStar rStar)] = none := by
+    simp [quarterErrorScheme, Scheme.jointInput]
+  have hne : (1 : Fin 4) ≠ 0 ∧ (2 : Fin 4) ≠ 0 ∧ (3 : Fin 4) ≠ 0 := by decide
+  have htf : (({ pke := true, salt := salt } : Ciphertext Bool Bool) ==
+      { pke := false, salt := salt }) = false := by simp
+  have hft : (({ pke := false, salt := salt } : Ciphertext Bool Bool) ==
+      { pke := true, salt := salt }) = false := by simp
+  change ((quarterErrorScheme.simJoint () (quarterErrorScheme.jointInput () true salt) _).map
+    (fun z => z.1.key == kStar)) true = _
+  rw [quarterErrorScheme.simJoint_of_lookup_none_eq () _ _ hlookup rfl,
+    PMF.map_bind, PMF.bind_apply, tsum_fintype, Fin.sum_univ_four]
+  cases cStar <;>
+    · simp only [quarterErrorScheme, quarterErrorPKE, Scheme.jointInput, ProbComp.eval_uniform,
+        PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat, Fin.isValue, hne.1, hne.2.1,
+        hne.2.2, ↓reduceIte, Bool.not_true, List.lookup_cons, List.lookup_nil, beq_self_eq_true,
+        htf, hft, PMF.pure_map, PMF.pure_apply, PMF.map_comp, Function.comp_def,
+        uniform_fin4_beq_apply_true, Bool.true_eq_false]
+      ennreal_to_real
+      norm_num
+
+private theorem quarterCollision_sim_apply_true :
+    (quarterErrorScheme.randomizedSimHandlerGame quarterChallengeSetup quarterCollisionAdv) true =
+      17 / 32 := by
+  have hne : (1 : Fin 4) ≠ 0 ∧ (2 : Fin 4) ≠ 0 ∧ (3 : Fin 4) ≠ 0 := by decide
+  have hsalt (salt : Bool) :
+      ((quarterErrorScheme.simJoint () (quarterErrorScheme.jointInput () false salt) {}).bind
+        fun init =>
+          let ct : Ciphertext Bool Bool :=
+            ⟨quarterErrorScheme.pke.encDet () false init.1.coins, salt⟩
+          ((OracleComp.interpret (quarterErrorScheme.simHandler () ct)
+            (do
+              let reply ← OracleComp.query
+                (Query.joint (quarterErrorScheme.jointInput () true salt))
+              return (reply.key == init.1.key))).run init.2).map Prod.fst) true = 17 / 32 := by
+    rw [quarterErrorScheme.simJoint_of_lookup_none_eq () _ {} rfl rfl]
+    have hcoins : ProbComp.eval quarterErrorScheme.pke.sampleCoins =
+        PMF.uniformOfFintype (Fin 4) := ProbComp.eval_uniform _
+    have hkey : ProbComp.eval quarterErrorScheme.sampleKey =
+        PMF.uniformOfFintype (Fin 4) := ProbComp.eval_uniform _
+    have henc : ∀ r : Fin 4, quarterErrorScheme.pke.encDet () false r =
+        if r = 0 then true else false := fun _ => rfl
+    have hmsg : (quarterErrorScheme.jointInput () false salt).message = false := rfl
+    have hslt : (quarterErrorScheme.jointInput () false salt).salt = salt := rfl
+    rw [PMF.bind_bind, PMF.bind_apply, hcoins, tsum_fintype, Fin.sum_univ_four]
+    simp only [hmsg, hslt, henc, hkey, List.lookup_nil, PMF.uniformOfFintype_apply,
+      Fintype.card_fin, Nat.cast_ofNat, Fin.isValue, hne.1, hne.2.1, hne.2.2, ↓reduceIte,
+      PMF.bind_map, Function.comp_def, OracleComp.run_interpret_bind,
+      OracleComp.run_interpret_query, OracleComp.run_interpret_pure, Scheme.simHandler,
+      Query.dispatch, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, PMF.pure_map]
+    simp only [PMF.bind_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, Nat.cast_ofNat,
+      tsum_fintype, Fin.sum_univ_four]
+    have hs := quarterCollision_sim_step salt
+    simp only [PMF.bind_apply] at hs
+    simp only [hs, ↓reduceIte, Bool.true_eq_false]
+    ennreal_to_real
+    norm_num
+  have hkg : quarterErrorScheme.pke.keyGen = pure ((), ()) := rfl
+  simp only [Scheme.randomizedSimHandlerGame, quarterChallengeSetup, quarterCollisionAdv, hkg,
+    ProbComp.eval_pure, ProbComp.eval_bind, PMF.bind_bind, PMF.pure_bind]
+  rw [PMF.bind_apply]
+  simp only [hsalt, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+
+/-- Concrete coupled bound (`(1 + 0 + 1) * (1 / 4) = 1 / 2 < 1`) and exact advantage `9 / 32`,
+strictly exceeding the uncoupled `(1 + 0) * (1 / 4) = 8 / 32` bound and demonstrating that the
+`+ 1` term from challenge encapsulation is necessary. -/
+theorem quarterCollision_bound_and_tightness :
+    let gReal :=
+      quarterErrorScheme.randomizedRealHandlerGame quarterChallengeSetup quarterCollisionAdv
+    let gSim :=
+      quarterErrorScheme.randomizedSimHandlerGame quarterChallengeSetup quarterCollisionAdv
+    (Game.advantage gReal gSim : ℝ) ≤ ((1 + 0 + 1 : ℕ) : ℝ) * (1 / 4 : ℝ) ∧
+      ((1 + 0 + 1 : ℕ) : ℝ) * (1 / 4 : ℝ) < 1 ∧
+      Game.advantage gReal gSim = 9 / 32 ∧
+      ((1 + 0 : ℕ) : ℝ) * (1 / 4 : ℝ) < (Game.advantage gReal gSim : ℝ) := by
+  intro gReal gSim
+  have hle : (Game.advantage gReal gSim : ℝ) ≤ ((1 + 0 + 1 : ℕ) : ℝ) * (1 / 4 : ℝ) :=
+    quarterErrorScheme.advantage_randomizedRealHandler_simHandler_le
+      quarterChallengeSetup quarterCollisionAdv quarterCollisionAdv_bounded
+      quarterErrorPKE_deltaCorrect_quarter
+  have hreal : Game.succProbability gReal = 1 / 4 :=
+    Game.succProbability_eq_iff_apply_true_eq.mpr (by
+      simpa only [ENNReal.coe_div (by norm_num : (4 : NNReal) ≠ 0), ENNReal.coe_one,
+        ENNReal.coe_ofNat] using quarterCollision_real_apply_true)
+  have hsim : Game.succProbability gSim = 17 / 32 :=
+    Game.succProbability_eq_iff_apply_true_eq.mpr (by
+      simpa only [ENNReal.coe_div (by norm_num : (32 : NNReal) ≠ 0), ENNReal.coe_ofNat] using
+        quarterCollision_sim_apply_true)
+  have hle_succ : Game.succProbability gReal ≤ Game.succProbability gSim := by
+    rw [hreal, hsim, ← NNReal.coe_le_coe]
+    norm_num
+  have hadv : Game.advantage gReal gSim = 9 / 32 := by
+    apply NNReal.eq
+    rw [Game.advantage_comm, Game.advantage_eq_tsub_of_le hle_succ, NNReal.coe_sub hle_succ,
+      hsim, hreal]
+    norm_num
+  refine ⟨hle, by norm_num, hadv, ?_⟩
+  rw [hadv]
+  norm_num
 
 end CslibFrontierTests.SaltedFOCorrectness

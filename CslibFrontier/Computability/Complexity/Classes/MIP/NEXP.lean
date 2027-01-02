@@ -67,10 +67,10 @@ $$\mathsf{MIP}_2 \subseteq \mathsf{MIP} \subseteq \mathsf{NEXP}.$$
    deterministic provers is accepted on more than half of the `2 ^ t` coin strings.
 4. **Upward translation from `NP` to `NEXP` (`preimage_mem_NTIME_of_mem_NP`,
    `preimage_pad_mem_NEXP`, `MIP_subset_NEXP`)**:
-   Composing the deterministic exponential-padding machine (`ComputableInOWithOutput.unary_two_pow`)
-   with the halting fair-coin certificate-verifier machine (`IsPPTOn.exists_halting_machine`) via
-   `MultiTapePTM.comp` and converting to `MultiTapeNTM` via `MultiTapePTM.toNTM` places the
-   unpadded language in `NEXP`.
+   Write the exponentially padded instance (`ComputableInOWithOutput.unary_two_pow`), then decide
+   the padded language by a nondeterministic polynomial-time machine
+   (`mem_NP_iff_exists_mem_NTIME`). The pullback `preimage_mem_NTIME` of nondeterministic time along
+   a timed map places the unpadded language in `NEXP`.
 
 The converse uses the arithmetized verification tableau and the two-prover simulation of its
 proof oracle. The umbrella module `Classes.MIP` combines the directions.

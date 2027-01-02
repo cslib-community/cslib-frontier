@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2026 Vincent Liew, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Vincent Liew
+Authors: Vincent Liew, Samuel Schlesinger
 -/
 
 module
@@ -9,14 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LDL
+public import Mathlib.Analysis.RCLike.Basic
 public import Mathlib.LinearAlgebra.Matrix.PosDef
 
 /-!
 # Positive (semi)definiteness criteria
 
 A symmetric `2 × 2` real matrix `!![a, b; b, c]` with `a, c ≥ 0` and `b² ≤ ac` is positive
-semidefinite (`Matrix.posSemidef_fin_two`), and so is a symmetric real matrix that is diagonally
-dominant, `∑_{j ≠ i} |R i j| ≤ R i i` (`Matrix.posSemidef_of_diagDominant`). An `LDLᴴ` product
+semidefinite (`Matrix.posSemidef_fin_two`), and so is any Hermitian matrix over an `RCLike` field
+(such as `ℝ` or `ℂ`) that is diagonally dominant, `∑_{j ≠ i} ‖H i j‖ ≤ RCLike.re (H i i)`
+(`Cslib.ForMathlib.Matrix.posSemidef_of_isHermitian_diagDominant`, specialized to symmetric real
+matrices in `Matrix.posSemidef_of_diagDominant`). An `LDLᴴ` product
 `L * diagonal d * Lᴴ` with `L` unit lower triangular is positive definite exactly when every `d i`
 is positive, and positive semidefinite exactly when every `d i` is nonnegative. Since `L` is
 invertible, this is a case of Sylvester's law of inertia for the congruence by `L`. Conversely,
@@ -29,6 +32,8 @@ positive definite matrices over `RCLike` fields.
 
 * `Matrix.posSemidef_fin_two`: the diagonal-and-determinant criterion for a symmetric `2 × 2` real
   matrix to be positive semidefinite.
+* `Cslib.ForMathlib.Matrix.posSemidef_of_isHermitian_diagDominant`: a Hermitian, diagonally
+  dominant matrix over an `RCLike` field is positive semidefinite.
 * `Matrix.posSemidef_of_diagDominant`: a symmetric, diagonally dominant real matrix is positive
   semidefinite.
 * `Matrix.posDef_mul_diagonal_mul_conjTranspose_iff`,
@@ -58,39 +63,83 @@ theorem posSemidef_fin_two {a b c : ℝ} (ha : 0 ≤ a) (hc : 0 ≤ c) (h : b ^ 
     · refine (mul_nonneg_iff_of_pos_left hapos).1 ?_
       nlinarith [sq_nonneg (a * x 0 + b * x 1), mul_nonneg (sub_nonneg.2 h) (sq_nonneg (x 1))]
 
+end Matrix
+
+namespace Cslib.ForMathlib.Matrix
+
+open _root_.Matrix
+open scoped ComplexOrder
+
+/-- **Hermitian diagonal dominance.** A Hermitian matrix `H` over an `RCLike` field (such as `ℝ` or
+`ℂ`) with `∑_{j ≠ i} ‖H i j‖ ≤ RCLike.re (H i i)` for every `i` is positive semidefinite. -/
+theorem posSemidef_of_isHermitian_diagDominant {n 𝕜 : Type*} [Fintype n] [DecidableEq n]
+    [RCLike 𝕜] {H : Matrix n n 𝕜} (hH : H.IsHermitian)
+    (h : ∀ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ ≤ RCLike.re (H i i)) : H.PosSemidef := by
+  refine PosSemidef.of_dotProduct_mulVec_nonneg hH fun x => ?_
+  rw [RCLike.nonneg_iff]
+  refine ⟨?_, RCLike.conj_eq_iff_im.mp (by
+    simpa [RCLike.star_def] using
+      (show star (star x ⬝ᵥ (H *ᵥ x)) = star x ⬝ᵥ (H *ᵥ x) by
+        rw [← star_dotProduct, star_mulVec, hH.eq, dotProduct_mulVec]))⟩
+  have hnorm_symm (i j : n) : ‖H j i‖ = ‖H i j‖ := by
+    have hij : H j i = star (H i j) := by
+      simpa [Matrix.conjTranspose_apply] using (congrFun (congrFun hH.eq j) i).symm
+    rw [hij, norm_star]
+  have hdiag_re (i : n) :
+      RCLike.re (star (x i) * (H i i * x i)) = RCLike.re (H i i) * ‖x i‖ ^ 2 := by
+    have hHii : (RCLike.re (H i i) : 𝕜) = H i i := RCLike.conj_eq_iff_re.mp (by
+      simpa [Matrix.conjTranspose_apply, RCLike.star_def] using congrFun (congrFun hH.eq i) i)
+    rw [← hHii, mul_left_comm, mul_comm (star (x i)) (x i), RCLike.star_def, RCLike.mul_conj,
+      ← RCLike.ofReal_pow, ← RCLike.ofReal_mul, RCLike.ofReal_re, RCLike.ofReal_re]
+  have hre_split : RCLike.re (star x ⬝ᵥ (H *ᵥ x)) = ∑ i, (RCLike.re (H i i) * ‖x i‖ ^ 2 +
+      ∑ j ∈ Finset.univ.erase i, RCLike.re (star (x i) * (H i j * x j))) := by
+    simp only [dotProduct, mulVec, Finset.mul_sum, map_sum, Pi.star_apply]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), hdiag_re i]
+  have hsum_le : 2 * -(∑ i, ∑ j ∈ Finset.univ.erase i, RCLike.re (star (x i) * (H i j * x j))) ≤
+      ∑ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ * ‖x i‖ ^ 2 +
+        ∑ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ * ‖x j‖ ^ 2 := by
+    simp_rw [← Finset.sum_add_distrib, ← Finset.sum_neg_distrib, Finset.mul_sum]
+    refine Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ => ?_
+    have h1 : -RCLike.re (star (x i) * (H i j * x j)) ≤ ‖H i j‖ * (‖x i‖ * ‖x j‖) := by
+      simpa [norm_mul, norm_star, mul_comm, mul_left_comm, mul_assoc] using
+        (neg_le_abs _).trans (RCLike.abs_re_le_norm (star (x i) * (H i j * x j)))
+    have h2 := mul_le_mul_of_nonneg_left
+      (by nlinarith [sq_nonneg (‖x i‖ - ‖x j‖)] : 2 * (‖x i‖ * ‖x j‖) ≤ ‖x i‖ ^ 2 + ‖x j‖ ^ 2)
+      (norm_nonneg (H i j))
+    linarith
+  have hswap : ∑ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ * ‖x j‖ ^ 2 =
+      ∑ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ * ‖x i‖ ^ 2 := by
+    have hite (f : n → n → ℝ) :
+        ∑ i, ∑ j ∈ Finset.univ.erase i, f i j = ∑ i, ∑ j, if j = i then 0 else f i j :=
+      Finset.sum_congr rfl fun i _ => by
+        rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, ← Finset.filter_ne']
+    rw [hite, hite, Finset.sum_comm]
+    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by
+      by_cases hji : j = i <;> simp [hji, Ne.symm, hnorm_symm]
+  have hdiag_dom : ∑ i, ∑ j ∈ Finset.univ.erase i, ‖H i j‖ * ‖x i‖ ^ 2 ≤
+      ∑ i, RCLike.re (H i i) * ‖x i‖ ^ 2 :=
+    Finset.sum_le_sum fun i _ => by
+      rw [← Finset.sum_mul]
+      exact mul_le_mul_of_nonneg_right (h i) (sq_nonneg _)
+  rw [hre_split, Finset.sum_add_distrib]
+  linarith
+
+end Cslib.ForMathlib.Matrix
+
+namespace Matrix
+
 /-- **Diagonal dominance.** A symmetric real matrix with `∑_{j ≠ i} |R i j| ≤ R i i` for every
 `i` is positive semidefinite. -/
 theorem posSemidef_of_diagDominant {n : Type*} [Fintype n] [DecidableEq n] {R : Matrix n n ℝ}
     (hR : Rᵀ = R) (h : ∀ i, ∑ j, (if i = j then 0 else |R i j|) ≤ R i i) : R.PosSemidef := by
-  rw [posSemidef_iff_dotProduct_mulVec]
-  refine ⟨by rw [IsHermitian, conjTranspose_eq_transpose_of_trivial, hR], fun x => ?_⟩
-  simp only [star_trivial, dotProduct, mulVec, Finset.mul_sum]
-  set c : n → n → ℝ := fun i j => if i = j then 0 else |R i j| with hc
-  have hsymm (i j : n) : R j i = R i j := by rw [← transpose_apply R i j, hR]
-  have hcs (i j : n) : c j i = c i j := by simp only [hc, hsymm, eq_comm]
-  -- each off-diagonal pair is bounded below
-  have hT : ∀ i j, 0 ≤ 2 * (x i * (R i j * x j)) + c i j * x i ^ 2 + c i j * x j ^ 2 -
-      (if i = j then 2 * (x i * (R i j * x j)) else 0) := by
-    intro i j
-    simp only [hc]
-    split_ifs with hij
-    · simp
-    · rcases abs_cases (R i j) with ⟨h1, h2⟩ | ⟨h1, h2⟩ <;> rw [h1]
-      · nlinarith [mul_nonneg h2 (sq_nonneg (x i + x j))]
-      · nlinarith [mul_nonneg (neg_nonneg.2 h2.le) (sq_nonneg (x i - x j))]
-  have hsum := Finset.sum_nonneg fun i (_ : i ∈ Finset.univ) =>
-    Finset.sum_nonneg fun j (_ : j ∈ Finset.univ) => hT i j
-  simp only [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_ite_eq,
-    Finset.mem_univ, ite_true, two_mul] at hsum
-  have hswap : ∑ i, ∑ j, c i j * x j ^ 2 = ∑ i, ∑ j, c i j * x i ^ 2 := by
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => by rw [hcs]
-  have hdiag : ∑ i, ∑ j, c i j * x i ^ 2 ≤ ∑ i, x i * (R i i * x i) := by
-    refine Finset.sum_le_sum fun i _ => ?_
-    rw [← Finset.sum_mul]
-    nlinarith [mul_le_mul_of_nonneg_right (h i) (sq_nonneg (x i))]
-  rw [hswap] at hsum
-  linarith [hsum, hdiag]
+  refine Cslib.ForMathlib.Matrix.posSemidef_of_isHermitian_diagDominant
+    (show Rᴴ = R by rw [conjTranspose_eq_transpose_of_trivial, hR]) fun i => ?_
+  have hsum : ∑ j ∈ Finset.univ.erase i, ‖R i j‖ = ∑ j, if i = j then 0 else |R i j| := by
+    rw [Finset.sum_ite, Finset.sum_const_zero, zero_add, ← Finset.filter_ne]
+    exact Finset.sum_congr rfl fun j _ => Real.norm_eq_abs (R i j)
+  rw [hsum]
+  exact h i
 
 section LDL
 

@@ -13,6 +13,7 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Probability.Product
+import CslibFrontier.Tactic.UpdateSimp
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Freivalds
@@ -245,7 +246,8 @@ private theorem readVec_frame {q len : ℕ} {mem mem' : ℕ → ℕ} {base : ℕ
   simp only [readVec]
   rw [heq _ (by omega) (by omega)]
 
-private theorem readVec_eq_bit_comp_bitsAt {q n : ℕ} {mem : ℕ → ℕ} {base : ℕ}
+/-- A slice of `0`/`1` words at `[base, base + n)` reads as `bit ∘ bitsAt mem base n`. -/
+theorem readVec_eq_bit_comp_bitsAt {q n : ℕ} {mem : ℕ → ℕ} {base : ℕ}
     (hbits : ∀ j < n, mem (base + j) ≤ 1) :
     readVec q mem base n = bit ∘ bitsAt mem base n := by
   funext j
@@ -336,20 +338,20 @@ def mulVecCode : Code .standard 28 := ram[
   mCur ← matPtr;
   ⟪mulVecLoop⟫ ]
 
-private def vecEqBody : Code .standard 28 := ram[
-  addr ← zBase + row;
+private def vecEqBody (zPtr wPtr outReg : Fin 28) : Code .standard 28 := ram[
+  addr ← zPtr + row;
   mVal ← *addr;
-  addr ← wBase + row;
+  addr ← wPtr + row;
   vVal ← *addr;
-  if mVal = vVal then [ acc ← acc ] else [ acc ← zero ];
+  if mVal = vVal then [ outReg ← outReg ] else [ outReg ← zero ];
   row ← row + one ]
 
-private def vecEqLoop : Code .standard 28 := .loop (.lt row lReg) vecEqBody
-
-private def vecEqCode : Code .standard 28 := ram[
-  acc ← one;
+/-- Deterministic entrywise equality check on two length-`lenReg` vectors at `zPtr` and `wPtr`,
+writing `1` (equal) or `0` (not equal) into `outReg` using scratch registers `21, 25, 26, 27`. -/
+def vecEqCode (lenReg zPtr wPtr outReg : Fin 28) : Code .standard 28 := ram[
+  outReg ← one;
   row ← zero;
-  ⟪vecEqLoop⟫ ]
+  ⟪.loop (.lt row lenReg) (vecEqBody zPtr wPtr outReg)⟫ ]
 
 private def sampleVecCode : Code .standard 28 :=
   sampleBits zero one xBase nReg col vVal addr
@@ -370,7 +372,7 @@ private def checkCurrentVec : Code .standard 28 := ram[
   ⟪callMulB⟫;
   ⟪callMulA⟫;
   ⟪callMulC⟫;
-  ⟪vecEqCode⟫;
+  ⟪vecEqCode lReg zBase wBase acc⟫;
   allOk ← allOk &&& acc ]
 
 private def trialBody : Code .standard 28 := ram[
@@ -562,49 +564,81 @@ theorem mulVecCode_spec {w q rows cols mBase vBase oBase : ℕ} [NeZero q]
 
 /-! ### Vector comparison (`vecEqCode`) -/
 
-private theorem vecEqCode_spec {w q l zAddr wAddr : ℕ} [NeZero q]
+/-- Specification of `vecEqCode`: compares `zvec` at `zPtr` and `wvec` at `wPtr` in at most
+`10 * l + 4` instructions without modifying memory, writing `(decide (zvec = wvec)).toNat` into
+`outReg` and preserving every register below `21` other than `outReg`. -/
+theorem vecEqCode_spec {w q l zAddr wAddr : ℕ} [NeZero q]
+    {lenReg zPtr wPtr outReg : Fin 28}
+    (hlen : lenReg.val < 21) (hzp : zPtr.val < 21) (hwp : wPtr.val < 21)
+    (hout : outReg ≠ zero ∧ outReg ≠ one ∧ outReg ≠ lenReg ∧ outReg ≠ zPtr ∧ outReg ≠ wPtr ∧
+      outReg.val ≠ 21 ∧ outReg.val < 25)
     (zvec wvec : Fin l → ZMod q) (x : Data 28)
     (hz : x.regs zero = 0) (ho : x.regs one = 1)
-    (hl : x.regs lReg = l) (hzPtr : x.regs zBase = zAddr) (hwPtr : x.regs wBase = wAddr)
+    (hl : x.regs lenReg = l) (hzPtr : x.regs zPtr = zAddr) (hwPtr : x.regs wPtr = wAddr)
     (hzv : VecAt x.mem zAddr zvec) (hwv : VecAt x.mem wAddr wvec)
     (hw_z : Fits w (zAddr + l)) (hw_w : Fits w (wAddr + l)) :
-    ∃ y, ExecWithin w vecEqCode x y (10 * l + 4) ∧
+    ∃ y, ExecWithin w (vecEqCode lenReg zPtr wPtr outReg) x y (10 * l + 4) ∧
       y.mem = x.mem ∧
-      y.regs acc = (decide (zvec = wvec)).toNat ∧
-      ∀ i : Fin 28, i.val < 21 → y.regs i = x.regs i := by
+      y.regs outReg = (decide (zvec = wvec)).toNat ∧
+      ∀ i : Fin 28, i.val < 21 → i ≠ outReg → y.regs i = x.regs i := by
+  obtain ⟨ho0, ho1, hol, hoz, how, ho21, ho25⟩ := hout
+  have hlt_ne {r s : Fin 28} (hr : r.val < 21) (hs : 21 ≤ s.val) : r ≠ s :=
+    Fin.ne_of_val_ne (by omega)
+  have hrow_ne : row ≠ outReg := Fin.ne_of_val_ne (by dsimp [row]; omega)
+  have haddr_ne : addr ≠ outReg := Fin.ne_of_val_ne (by dsimp [addr]; omega)
+  have hm_ne : mVal ≠ outReg := Fin.ne_of_val_ne (by dsimp [mVal]; omega)
+  have hv_ne : vVal ≠ outReg := Fin.ne_of_val_ne (by dsimp [vVal]; omega)
+  have hpres_body : ∀ (r : Fin 28), r.val < 21 → r ≠ outReg →
+      Code.Preserves r (vecEqBody zPtr wPtr outReg) := fun r hr hro => by
+    simp [vecEqBody, Code.Preserves, Op.bin, Op.dest, hro.symm,
+      (hlt_ne hr (by decide : 21 ≤ addr.val)).symm, (hlt_ne hr (by decide : 21 ≤ mVal.val)).symm,
+      (hlt_ne hr (by decide : 21 ≤ vVal.val)).symm, (hlt_ne hr (by decide : 21 ≤ row.val)).symm]
   let P (j : ℕ) (y : Data 28) : Prop :=
-    y.mem = x.mem ∧ y.regs acc = (decide (∀ i : Fin l, i.val < j → zvec i = wvec i)).toNat
-  wram_exec * [vecEqCode, vecEqLoop]
-  wram_loop_count P limit l cost 8 [hl, decide_true, Bool.toNat_true, Nat.zero_le]
+    y.mem = x.mem ∧ y.regs outReg = (decide (∀ i : Fin l, i.val < j → zvec i = wvec i)).toNat
+  wram_exec * [vecEqCode, hz, ho, ho0, ho1, hrow_ne, hrow_ne.symm]
+  have hlim : ((x.set outReg 1).set row 0).regs lenReg = l := by
+    update_simp [Data.set_regs, hlt_ne hlen (by decide : 21 ≤ row.val), hol.symm]
+    exact hl
+  wram_loop_count P limit l cost 8 [hlim, decide_true, Bool.toNat_true, Nat.zero_le,
+    hrow_ne, hrow_ne.symm]
+  · exact hpres_body lenReg hlen hol.symm
   · intro j hj v_r m_r hj_eq ⟨hym_y, hyacc_y⟩
-    have hzj : m_r (zAddr + j) = (zvec ⟨j, hj⟩).val := by rw [hym_y]; exact hzv ⟨j, hj⟩
-    have hwj : m_r (wAddr + j) = (wvec ⟨j, hj⟩).val := by rw [hym_y]; exact hwv ⟨j, hj⟩
+    set y0 := Data.havoc (vecEqBody zPtr wPtr outReg) ((x.set outReg 1).set row 0) v_r m_r
+    have hv : ∀ (r : Fin 28), r.val < 21 → r ≠ outReg → y0.regs r = x.regs r := fun r hr hro => by
+      rw [Data.havoc_regs_of_preserves (hpres_body r hr hro)]
+      update_simp [Data.set_regs, hlt_ne hr (by decide : 21 ≤ row.val), hro]
+    have hwa : wPtr ≠ addr := hlt_ne hwp (by decide : 21 ≤ addr.val)
+    have hwm : wPtr ≠ mVal := hlt_ne hwp (by decide : 21 ≤ mVal.val)
+    have hmem0 : y0.mem = m_r := Data.havoc_mem _ _ _ _
     by_cases heq : (zvec ⟨j, hj⟩).val = (wvec ⟨j, hj⟩).val
-    · have hzweq : zvec ⟨j, hj⟩ = wvec ⟨j, hj⟩ := ZMod.val_injective q heq
-      wram_exec * [vecEqBody, hj_eq, hzPtr, hwPtr, hzj, hwj, heq, ho, hyacc_y]
-      refine ⟨by wram_simp [hj_eq], by wram_simp [hym_y], ?_⟩
-      wram_simp
-      congr 1
-      refine decide_eq_decide.mpr ⟨fun hprev i hi => ?_, fun hnext i hi => hnext i (by omega)⟩
-      by_cases hij : i.val = j
-      · have h_eq : i = ⟨j, hj⟩ := Fin.ext hij
-        subst h_eq
-        exact hzweq
-      · exact hprev i (by omega)
-    · have hzwne : zvec ⟨j, hj⟩ ≠ wvec ⟨j, hj⟩ := fun h => heq (congrArg ZMod.val h)
-      wram_exec * [vecEqBody, hj_eq, hzPtr, hwPtr, hzj, hwj, heq, hz, ho]
-      refine ⟨by wram_simp [hj_eq], by wram_simp [hym_y], ?_⟩
-      wram_simp
-      have hnot : ¬∀ i : Fin l, i.val < j + 1 → zvec i = wvec i := fun hall =>
-        hzwne (hall ⟨j, hj⟩ (Nat.lt_succ_self j))
-      rw [decide_eq_false hnot]
+    · wram_exec * [vecEqBody, hj_eq, (hv zPtr hzp hoz.symm).trans hzPtr,
+        (hv wPtr hwp how.symm).trans hwPtr, hmem0, hym_y ▸ hzv ⟨j, hj⟩,
+        hym_y ▸ hwv ⟨j, hj⟩, heq, (hv one (by decide) ho1.symm).trans ho, hyacc_y,
+        hrow_ne, hrow_ne.symm, haddr_ne, haddr_ne.symm, hm_ne, hm_ne.symm, hv_ne, hv_ne.symm,
+        hwa, hwa.symm, hwm, hwm.symm]
+      refine ⟨by wram_simp [hj_eq, hrow_ne, haddr_ne, hm_ne, hv_ne],
+        by wram_simp [hmem0, hym_y], ?_⟩
+      wram_simp [hrow_ne, haddr_ne, hm_ne, hv_ne]
+      refine congrArg Bool.toNat (decide_eq_decide.mpr ⟨fun hprev i hi => ?_,
+        fun hnext i hi => hnext i (by omega)⟩)
+      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hi) with hij | hij
+      · exact (Fin.ext hij : i = ⟨j, hj⟩) ▸ ZMod.val_injective q heq
+      · exact hprev i hij
+    · wram_exec * [vecEqBody, hj_eq, (hv zPtr hzp hoz.symm).trans hzPtr,
+        (hv wPtr hwp how.symm).trans hwPtr, hmem0, hym_y ▸ hzv ⟨j, hj⟩,
+        hym_y ▸ hwv ⟨j, hj⟩, heq, (hv zero (by decide) ho0.symm).trans hz,
+        (hv one (by decide) ho1.symm).trans ho, hrow_ne, hrow_ne.symm, haddr_ne, haddr_ne.symm,
+        hm_ne, hm_ne.symm, hv_ne, hv_ne.symm, hwa, hwa.symm, hwm, hwm.symm]
+      refine ⟨by wram_simp [hj_eq, hrow_ne, haddr_ne, hm_ne, hv_ne],
+        by wram_simp [hmem0, hym_y], ?_⟩
+      wram_simp [hrow_ne, haddr_ne, hm_ne, hv_ne]
+      rw [decide_eq_false (fun hall => heq (congrArg ZMod.val (hall ⟨j, hj⟩ (Nat.lt_succ_self j))))]
       rfl
   · intro v_r m_r _ ⟨hym, hyacc⟩
-    refine ⟨by ring_nf; omega, hym, ?_, fun i hi => by
-      fin_cases i <;> first | exact absurd hi (by decide) | wram_simp⟩
-    rw [hyacc]
-    congr 1
-    exact decide_eq_decide.mpr ⟨fun h => funext fun i => h i i.isLt, fun h i _ => congrFun h i⟩
+    refine ⟨by omega, hym, hyacc.trans (congrArg Bool.toNat (decide_eq_decide.mpr
+      ⟨fun h => funext fun i => h i i.isLt, fun h i _ => congrFun h i⟩)), fun i hi hio => ?_⟩
+    rw [Data.havoc_regs_of_preserves (hpres_body i hi hio)]
+    update_simp [Data.set_regs, hlt_ne hi (by decide : 21 ≤ row.val), hio]
 
 /-! ### Persistent frame and one-trial verification -/
 
@@ -693,11 +727,14 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   have hy₃_zvec : VecAt y₃.mem zAddr (A *ᵥ (B *ᵥ (bit ∘ σ))) :=
     vecAt_frame hy₂_vec fun a _ ha => hy₃_out a (by omega)
   -- 4. `vecEqCode` and `allOk ← allOk &&& acc`
-  wram_call (vecEqCode_spec (w := w) (A *ᵥ (B *ᵥ (bit ∘ σ))) (C *ᵥ (bit ∘ σ)) _ ..)
+  wram_call (vecEqCode_spec (w := w) (by decide) (by decide) (by decide) (by decide)
+      (A *ᵥ (B *ᵥ (bit ∘ σ))) (C *ᵥ (bit ∘ σ)) _ ..)
     [hy₃_frame.zero_eq, hy₃_frame.one_eq, hy₃_frame.lReg_eq, hy₃_frame.zBase_eq,
       hy₃_frame.wBase_eq, hy₃_zvec, hy₃_vec]
     with y₄ ⟨hy₄_mem, hy₄_acc, hy₄_regs⟩
-  have hy₄_ok : y₄.regs allOk = curOk.toNat := by regs_frame
+  have hy₄_ok : y₄.regs allOk = curOk.toNat := by
+    rw [hy₄_regs allOk (by decide) (by decide)]
+    regs_frame
   have hand : curOk.toNat &&& (decide (A *ᵥ B *ᵥ bit ∘ σ = C *ᵥ bit ∘ σ)).toNat =
       (curOk && check A B C (bit ∘ σ)).toNat := by
     rw [Matrix.mulVec_mulVec, ← check_eq_decide]

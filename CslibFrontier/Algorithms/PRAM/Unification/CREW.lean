@@ -7,8 +7,9 @@ Authors: Win Wang
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.PRAM.Unification.LabelWorkspace
+public import CslibFrontier.Algorithms.PRAM.Unification.RoundMachine
 public import CslibFrontier.Algorithms.PRAM.ComponentLabeling.ColeProposals
+import CslibFrontier.Algorithms.PRAM.Unification.LabelWorkspace
 import CslibFrontier.Algorithms.PRAM.Unification.ExclusivePublication
 
 /-!

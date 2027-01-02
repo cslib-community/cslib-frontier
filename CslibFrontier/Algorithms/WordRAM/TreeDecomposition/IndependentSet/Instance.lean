@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.IndependentSetFPT
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Data.List.OfFn
 
 /-!
 # Serialized MWIS instance model and FPT word/step bounds
@@ -18,7 +17,8 @@ This module defines the flat word-serializable maximum-weight independent set in
 `MWISInstance`, the bag serialization `encodeBag`, vertex weight/adjacency accessors, space and
 step envelopes (`wordBound`, `stepBound`, `mwisFPTBound`), compilation `MWISInstance.ofRooted`
 from a `RootedTreeDecomposition`, and width-`k` bounds `maxBagLen_ofRooted_le` and
-`stepBound_ofRooted_le`.
+`stepBound_ofRooted_le`. `MWISInstance.encode` carries a pre-materialized dense `m × m` row-major
+adjacency matrix (`Θ(m ^ 2)` words) built externally outside the Word-RAM.
 
 ## Main definitions
 
@@ -49,7 +49,13 @@ open Cslib.Algorithms.Lean.TreeDecomposition
   B.length :: B
 
 /-- Word-encoded instance of maximum-weight independent set over a rooted tree decomposition on
-`numNodes + 1` nodes (`0` is the root) and `numVerts` graph vertices `0, …, numVerts - 1`. -/
+`numNodes + 1` nodes (`0` is the root) and `numVerts` graph vertices `0, …, numVerts - 1`.
+
+The input uses a pre-materialized dense `numVerts × numVerts` (`m × m`) row-major adjacency
+matrix `adjMatrix` (`Θ(m ^ 2)` words in `encode`), constructed externally and uncharged outside
+the Word-RAM. Consequently, Word-RAM runtime bounds in `numNodes` and `maxBagLen` can be
+sublinear in `encode.length` and do not yield `O(2 ^ k · k ^ 2 · n)` time from sparse adjacency
+lists without charging preprocessing. -/
 structure MWISInstance where
   /-- Number of graph vertices `m`. -/
   numVerts : ℕ
@@ -102,7 +108,10 @@ bags.flatMap encodeBag`. -/
 
 /-- Word-value upper bound covering literal constants, peak memory frontier across initial table
 allocation and all `numNodes` scratch `best` allocations, `2 ^ maxBagLen`, and maximum DP table
-value `(numNodes + 1) * maxBagLen * maxWeight`. -/
+value `(numNodes + 1) * maxBagLen * maxWeight`. Because `wordBound` includes `encode.length`
+(`Θ(m ^ 2)` from the dense adjacency matrix), `(2 * n + 1) * 2 ^ M`, and
+`(n + 1) * M * maxWeight`, satisfying `Fits w inst.wordBound` requires `w > maxBagLen` and
+`w = Ω(k + log (n + 1) + log (m + 1) + log (maxWeight + 1))`. -/
 @[expose] def wordBound (inst : MWISInstance) : ℕ :=
   let n := inst.numNodes
   let M := inst.maxBagLen
@@ -118,7 +127,12 @@ value `(numNodes + 1) * maxBagLen * maxWeight`. -/
 
 /-- Compile a graph `G : SimpleGraph V` (`e : V ≃ Fin m`), rooted tree decomposition
 `R : G.RootedTreeDecomposition n`, vertex weights `w : V → ℕ`, and bag lists
-`L : Fin (n + 1) → List V` into a flat `MWISInstance`. -/
+`L : Fin (n + 1) → List V` into a flat `MWISInstance`.
+
+This compilation pre-materializes the dense `m × m` row-major adjacency matrix `adjMatrix`
+(`Θ(m ^ 2)` words) externally in Lean; that preprocessing is uncharged outside the Word-RAM, so
+the Word-RAM runtime bound can be sublinear in `(ofRooted e R w L).encode.length` and does not
+yield `O(2 ^ k · k ^ 2 · n)` time from sparse adjacency lists without charging preprocessing. -/
 @[expose] def ofRooted {V : Type*} {G : SimpleGraph V} [DecidableRel G.Adj]
     {m n : ℕ} (e : V ≃ Fin m) (R : G.RootedTreeDecomposition n) (w : V → ℕ)
     (L : Fin (n + 1) → List V) : MWISInstance where

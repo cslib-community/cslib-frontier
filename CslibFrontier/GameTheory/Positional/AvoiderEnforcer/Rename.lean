@@ -32,33 +32,7 @@ wins with the renamed avoider sets from the renamed position exactly when they w
 position. -/
 theorem avoiderWinsAt_map_iff (e : C ↪ C') (A : J → Finset C) {p : Role} {F M : Finset C} :
     AvoiderWinsAt (fun j => (A j).map e) p (F.map e) (M.map e) ↔ AvoiderWinsAt A p F M := by
-  have hsub (M : Finset C) (j : J) : (A j).map e ⊆ M.map e ↔ A j ⊆ M := Finset.map_subset_map
-  constructor
-  · generalize hF : F.map e = F' at *
-    generalize hM : M.map e = M' at *
-    intro h
-    induction h generalizing F M with
-    | done hF' hl =>
-      subst hF hM
-      exact .done (Finset.map_eq_empty.1 hF') fun j => by simpa [hsub] using hl j
-    | avoider x hx _ ih =>
-      subst hF hM
-      obtain ⟨y, hy, rfl⟩ := Finset.mem_map.1 hx
-      exact .avoider y hy (ih (Finset.map_erase _ _ _) (Finset.map_insert _ _ _))
-    | enforcer hne _ ih =>
-      subst hF hM
-      refine .enforcer (Finset.map_nonempty.1 hne) fun y hy => ?_
-      exact ih (e y) (Finset.mem_map_of_mem _ hy) (Finset.map_erase _ _ _) rfl
-  · intro h
-    induction h with
-    | done hF hl => exact .done (by simp [hF]) fun j => by simpa [hsub] using hl j
-    | avoider x hx _ ih =>
-      refine .avoider (e x) (Finset.mem_map_of_mem _ hx) ?_
-      rwa [← Finset.map_erase, ← Finset.map_insert]
-    | enforcer hne _ ih =>
-      refine .enforcer hne.map fun x hx => ?_
-      obtain ⟨y, hy, rfl⟩ := Finset.mem_map.1 hx
-      rw [← Finset.map_erase]
-      exact ih y hy
+  rw [avoiderWinsAt_iff_ownerWinsAt, avoiderWinsAt_iff_ownerWinsAt]
+  exact ownerWinsAt_map_iff e fun _ => forall_congr' fun _ => not_congr Finset.map_subset_map
 
 end Cslib.GameTheory.Positional

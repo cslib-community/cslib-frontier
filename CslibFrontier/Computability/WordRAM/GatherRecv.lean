@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.MemorySlice
-public import CslibFrontier.Computability.WordRAM.Structured
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 public import CslibFrontier.Computability.WordRAM.TableRows
 import CslibFrontier.Computability.WordRAM.CopyExact
 import CslibFrontier.Computability.WordRAM.ExactNotation
@@ -82,6 +82,11 @@ private def body : Code .exact 17 :=
 /-- Copy the directory and payload blocks of `rem` selected arcs to `dst`, advancing `dst`. -/
 def code : Code .exact 17 :=
   .seq ram_exact[zero ← #0] (.loop (.lt zero rem) body)
+
+/-- The receiver initializes the copy bank itself; only the zero register is always written. -/
+theorem regFlow_code : code.regFlow =
+    ⟨{tblPtr, dirBase, payBase, widthArr, startArr, qDir, sVal, dst, rem}, {9}⟩ := by
+  decide +kernel
 
 /-- A copied prefix holds the words of its source slice. -/
 private theorem holdsList_copyPrefix (mem : ℕ → ℕ) (s d k : ℕ) :

@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.Kernel.Composition.MeasureComp
 public import Mathlib.MeasureTheory.Constructions.BorelSpace.Real
-import Mathlib.Analysis.Real.Cardinality
-import Mathlib.MeasureTheory.MeasurableSpace.Card
+import CslibFrontier.Foundations.MeasureTheory.Constructions.Analytic
 import Mathlib.Probability.Kernel.Posterior
 import Mathlib.Probability.Kernel.Composition.WithDensity
 
@@ -214,44 +213,85 @@ theorem isSufficientStatistic_iff_factorization [StandardBorelSpace X] [Nonempty
     rwa [hh] at ht
 
 open MeasurableSpace Cardinal in
-/-- Without a regularity condition on the common dominator, the factorization
-criterion in [PolyanskiyWu2025, Theorem 3.10] fails. Count the points on the
-graph of a non-Borel Boolean function. Each point mass has a density depending
-only on the first coordinate, but a common reverse kernel would make the
-function measurable. -/
+/-- Counting measure on the graph of a non-Borel indicator gives a counterexample to
+unrestricted domination in [PolyanskiyWu2025, Theorem 3.10]. The densities
+factor through the first coordinate. Even though every prior admits a
+measurable realization and a reverse kernel almost everywhere, no one reverse
+works at every point. This additional observation concerns a family of laws
+which is not itself a Borel kernel in the parameter. -/
 theorem exists_factorization_not_sufficient :
-    ∃ (P : ℝ → Measure (ℝ × Bool)) (μ : Measure (ℝ × Bool))
-    (_ : ∀ t, IsProbabilityMeasure (P t)),
-    (∀ t, P t = μ.withDensity (({t} : Set ℝ).indicator (fun _ => (1 : ℝ≥0∞)) ∘ Prod.fst)) ∧
-    ¬ IsSufficientStatistic P (Kernel.deterministic Prod.fst measurable_fst) := by
+    let B := ℕ → ℕ
+    let K : Kernel (B × Bool) B := Kernel.deterministic Prod.fst measurable_fst
+    ∃ (P : B → Measure (B × Bool)) (μ : Measure (B × Bool))
+      (_ : ∀ t, IsProbabilityMeasure (P t)),
+      (∀ t, P t = μ.withDensity (({t} : Set B).indicator (fun _ => (1 : ℝ≥0∞)) ∘ Prod.fst)) ∧
+      (∀ π : Measure B, ∀ [IsProbabilityMeasure π], ∃ (Q : Kernel B (B × Bool))
+        (_ : IsMarkovKernel Q), (∀ᵐ t ∂π, Q t = P t) ∧ IsSufficientStatistic Q K) ∧
+      ¬ IsSufficientStatistic P K := by
   classical
-  obtain ⟨S, hS⟩ : ∃ S : Set ℝ, ¬ MeasurableSet S := by
-    by_contra! h
-    have hc := cardinal_measurableSet_le_continuum (s := countableGeneratingSet ℝ)
-      ((mk_le_aleph0_iff.mpr countable_countableGeneratingSet).trans aleph0_le_continuum)
-    rw [generateFrom_countableGeneratingSet, show {s : Set ℝ | MeasurableSet s} = Set.univ by
-      ext s; simp [h], mk_univ, mk_set, mk_real] at hc
-    exact (cantor 𝔠).not_ge hc
+  intro B K
+  obtain ⟨S, ha, hS⟩ := Cslib.ForMathlib.MeasureTheory.exists_analyticSet_not_measurableSet
   let P := fun t => Measure.dirac (t, decide (t ∈ S))
   refine ⟨P, Measure.sum P, fun t => inferInstanceAs (IsProbabilityMeasure (Measure.dirac _)),
-    fun t => ?_, ?_⟩
+    fun t => ?_, ?_, ?_⟩
   · rw [withDensity_sum]
     ext U hU
     rw [Measure.sum_apply _ hU, tsum_eq_single t]
     · simp [P, dirac_withDensity]
     intro i hi
     simp [P, dirac_withDensity, hi]
+  · intro π _
+    let U := toMeasurable π S
+    let g : B → B × Bool := fun t => (t, if t ∈ U then true else false)
+    have hg : Measurable g := measurable_id.prodMk
+      (Measurable.ite (measurableSet_toMeasurable π S) measurable_const measurable_const)
+    let Q := Kernel.deterministic g hg
+    refine ⟨Q, inferInstance, ?_, Q, inferInstance, fun t => ?_⟩
+    · have hm := Cslib.ForMathlib.MeasureTheory.AnalyticSet.nullMeasurableSet ha π
+      filter_upwards [hm.toMeasurable_ae_eq] with t ht
+      change t ∈ U ↔ t ∈ S at ht
+      simp [Q, Kernel.deterministic_apply, P, g, ht]
+    simp [Q, K, Kernel.deterministic_apply, Measure.deterministic_comp_eq_map,
+      Measure.compProd_deterministic, g]
   intro hs
   obtain ⟨R, hR, hr⟩ := hs.exists_comp_eq
   have he (t) : R t = P t := by
     have ht := hr t
-    simp only [P, Measure.deterministic_comp_eq_map, Measure.map_dirac] at ht
+    simp only [P, K, Measure.deterministic_comp_eq_map, Measure.map_dirac] at ht
     exact (Measure.dirac_bind R.measurable t).symm.trans ht
   apply hS
-  have hm := R.measurable_coe (show MeasurableSet (Prod.snd ⁻¹' {true} : Set (ℝ × Bool))
+  have hm := R.measurable_coe (show MeasurableSet (Prod.snd ⁻¹' {true} : Set (B × Bool))
     from measurable_snd (measurableSet_singleton _))
   convert measurableSet_eq_fun hm (measurable_const (a := 1)) using 1
   ext t
   simp [he, P, Measure.dirac_apply, Set.indicator]
+
+/-- If the output laws are dominated by an s-finite measure, a common reverse
+channel on each countable subfamily suffices. A single countable subfamily
+determines the joint measure under every output law. -/
+theorem IsSufficientStatistic.of_countable
+    {P : Θ → Measure X} [∀ θ, IsProbabilityMeasure (P θ)]
+    {K : Kernel X T} [IsMarkovKernel K] {ν : Measure T} [SFinite ν]
+    (hν : ∀ θ, K ∘ₘ P θ ≪ ν)
+    (h : ∀ s : Set Θ, s.Countable → IsSufficientStatistic (fun i : s => P i) K) :
+    IsSufficientStatistic P K := by
+  obtain ⟨μ, hμ, hνμ, _⟩ := exists_isFiniteMeasure_absolutelyContinuous ν
+  obtain ⟨s, hs, w, hQ, hd⟩ := finite_mixture μ (fun θ => (K ∘ₘ P θ).rnDeriv μ)
+    (fun θ => Measure.measurable_rnDeriv _ _) (fun θ => K ∘ₘ P θ)
+    (fun θ => (Measure.withDensity_rnDeriv_eq _ _ ((hν θ).trans hνμ)).symm)
+  have := hs.to_subtype
+  obtain ⟨R, hR, hr⟩ := h s hs
+  refine ⟨R, hR, fun θ => ?_⟩
+  obtain ⟨L, hL, hl⟩ := h (insert θ s) (hs.insert θ)
+  let Q := Measure.sum fun i : s => w i • (K ∘ₘ P i)
+  have he : Q ⊗ₘ R = Q ⊗ₘ L := by
+    simp only [Q, Measure.compProd_sum_left, Measure.compProd_smul_left]
+    congr 1
+    funext i
+    rw [hr i, hl ⟨i, Set.mem_insert_of_mem θ i.property⟩]
+  refine Eq.trans ?_ (hl ⟨θ, by simp⟩)
+  rw [← Measure.withDensity_rnDeriv_eq _ Q (hd θ),
+    Measure.withDensity_compProd (Measure.measurable_rnDeriv _ _),
+    Measure.withDensity_compProd (Measure.measurable_rnDeriv _ _), he]
 
 end Cslib.Probability

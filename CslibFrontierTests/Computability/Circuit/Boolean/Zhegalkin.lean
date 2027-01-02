@@ -7,11 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveDefs
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.AdditiveBound
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Basis
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Complexity
+import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.UpperBound
 import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.SectionPairing
 
 /-!
-# Tests for `CslibFrontier.Computability.Circuit.Boolean.Zhegalkin`
+# Tests for `CslibFrontier/Computability/Circuit/Boolean/Zhegalkin/`
 
 Concrete boundary witnesses for:
 - `Matrix.activeSquare` on an asymmetric `2 × 5` Boolean matrix `asymMatrix` (`activeSquare = 5`,

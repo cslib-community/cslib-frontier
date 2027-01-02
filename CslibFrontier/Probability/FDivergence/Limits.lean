@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Data.EReal.Operations
+import CslibFrontier.Foundations.Analysis.Convex.Perspective
 
 /-!
 # Standard Csiszár `f`-divergence boundary limits and perspective duality
@@ -92,35 +93,7 @@ theorem IsStdFDivGen.add_linear {f : ℝ → ℝ} (hf : IsStdFDivGen f) (c : ℝ
 SasonVerdu2016, §II-B, eq. (34)]: `f*(t) = t * f(1 / t)` is convex on `(0, ∞)` with `f*(1) = 0`. -/
 theorem IsStdFDivGen.perspective {f : ℝ → ℝ} (hf : IsStdFDivGen f) :
     IsStdFDivGen (fun t => t * f (1 / t)) where
-  convexOn := by
-    refine ⟨convex_Ioi 0, fun x hx y hy a b ha hb hab => ?_⟩
-    have hx0 : 0 < x := hx
-    have hy0 : 0 < y := hy
-    have hz : 0 < a * x + b * y := by
-      rcases ha.eq_or_lt with rfl | ha'
-      · simp only [zero_mul, zero_add] at hab ⊢
-        rw [hab, one_mul]
-        exact hy0
-      · nlinarith [mul_nonneg hb hy0.le]
-    have hcomb : (a * x / (a * x + b * y)) * (1 / x) + (b * y / (a * x + b * y)) * (1 / y) =
-        1 / (a * x + b * y) := by
-      have h1 : a * x / (a * x + b * y) * (1 / x) = a / (a * x + b * y) := by
-        field_simp [hx0.ne', hz.ne']
-      have h2 : b * y / (a * x + b * y) * (1 / y) = b / (a * x + b * y) := by
-        field_simp [hy0.ne', hz.ne']
-      rw [h1, h2, ← add_div, hab]
-    have hcv := hf.convexOn.2 (Set.mem_Ioi.mpr (one_div_pos.mpr hx0))
-      (Set.mem_Ioi.mpr (one_div_pos.mpr hy0))
-      (div_nonneg (mul_nonneg ha hx0.le) hz.le)
-      (div_nonneg (mul_nonneg hb hy0.le) hz.le)
-      (by rw [← add_div, div_self hz.ne'])
-    simp only [smul_eq_mul, hcomb] at hcv ⊢
-    have hmul := mul_le_mul_of_nonneg_left hcv hz.le
-    have hrhs : (a * x + b * y) *
-        (a * x / (a * x + b * y) * f (1 / x) + b * y / (a * x + b * y) * f (1 / y)) =
-        a * (x * f (1 / x)) + b * (y * f (1 / y)) := by
-      field_simp [hz.ne']
-    linarith
+  convexOn := by simpa only [one_div] using ForMathlib.ConvexOn.perspective hf.convexOn
   map_one := by simp [hf.map_one]
 
 /-- Right limit at `0⁺` under an affine shift `f(t) + c(t - 1)` shifts by `-c`. -/

@@ -72,6 +72,18 @@ freezes its entire first/last segment. Even loops and parallel edges get distinc
     [⟨(source, a), (I.orders.getD source none).isSome⟩,
       ⟨(a, b), false⟩, ⟨(b, target), (I.orders.getD target none).isSome⟩]
 
+/-- Each subdivision segment is one of the three pieces of an indexed original edge. -/
+theorem exists_edge_of_mem_subdivide {I : FixedRotationInput} {s : Segment}
+    (hs : s ∈ subdivide I) :
+    ∃ i : Fin I.graph.edges.length,
+      let e := I.graph.edges[i.val]
+      let a := I.graph.vertices.length + 2 * i.val
+      s = ⟨(e.1, a), (I.orders.getD e.1 none).isSome⟩ ∨
+        s = ⟨(a, a + 1), false⟩ ∨ s = ⟨(a + 1, e.2), (I.orders.getD e.2 none).isSome⟩ := by
+  obtain ⟨⟨⟨u, v⟩, i⟩, he, hs⟩ := List.mem_flatMap.mp hs
+  obtain ⟨hi, hv⟩ := List.mem_zipIdx' he
+  exact ⟨⟨i, hi⟩, by simpa only [← hv, List.mem_cons, List.not_mem_nil, or_false] using hs⟩
+
 /-- Existing listed graph underlying the twice subdivision. -/
 @[expose] def subdivisionGraph (I : FixedRotationInput) : Graph :=
   ⟨List.range (subdivisionSize I), (subdivide I).map Segment.endpoints⟩

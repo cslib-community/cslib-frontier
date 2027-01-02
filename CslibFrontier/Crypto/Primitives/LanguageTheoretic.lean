@@ -41,7 +41,7 @@ advantage `1` in `PKE.cpaExperiment`.
   string-rewriting bit encryption ([WagnerMagyarik1985]; [Oleshchuk1995]; surveyed in [Niemi1997]).
 * `Cslib.Crypto.LanguageTheoretic.randomRewriteStep`,
   `Cslib.Crypto.LanguageTheoretic.randomRewriteWalk`: executable probabilistic bidirectional
-  rewriting walks in `ProbComp`.
+  rewriting walks in `ProbComp` sampling a uniform rule, direction, and split position.
 * `Cslib.Crypto.LanguageTheoretic.thuePKE`: the `Cslib.Crypto.PKE` instantiation for
   string-rewriting bit encryption.
 * `Cslib.Crypto.LanguageTheoretic.wordChoiceAdversary`: a `TwoStage` CPA adversary built from a
@@ -59,9 +59,12 @@ advantage `1` in `PKE.cpaExperiment`.
 ## Main results
 
 * `Cslib.Crypto.LanguageTheoretic.ThueSecretKey.decrypt_of_thueCong`,
-  `Cslib.Crypto.LanguageTheoretic.thuePKE_correct`: exact decryption correctness (`PKE.Correct`)
-  for any rewriting sampler supported inside the public Thue congruence class, specialized to
-  `randomRewriteWalk` in `thuePKE_randomRewriteWalk_correct`.
+  `Cslib.Crypto.LanguageTheoretic.thuePKE_correct`,
+  `Cslib.Crypto.LanguageTheoretic.exists_mem_support_randomRewriteWalk_iff_thueCong`: exact
+  decryption correctness (`PKE.Correct`) for any rewriting sampler supported inside the public
+  Thue congruence class, specialized to `randomRewriteWalk` in
+  `thuePKE_randomRewriteWalk_correct`, together with full Thue-congruence support reachability
+  for `randomRewriteWalk`.
 * `Cslib.Crypto.LanguageTheoretic.cpaAdvantage_thuePKE_eq_one_of_wordChoiceDecider`,
   `Cslib.Crypto.LanguageTheoretic.cpaAdvantage_thuePKE_eq_one_of_public_churchRosser`: any
   decider for the public word-choice problem—and in particular a length-reducing Church–Rosser
@@ -192,8 +195,9 @@ theorem ThueSecretKey.decrypt_of_thueCong {α β : Type} [DecidableEq β]
     simp [hnf.symm, hneq]
 
 /-- One random bidirectional rewriting step from `rules` applied to `w`. If `rules` is empty, `w`
-is returned unchanged; otherwise a rule and direction are drawn uniformly and applied at the
-leftmost matching position (leaving `w` unchanged when the chosen rule does not match). -/
+is returned unchanged; otherwise a rule, direction, and split position `pos : Fin (w.length + 1)`
+are drawn uniformly, replacing `rule.top` with `rule.bottom` at offset `pos` when
+`rule.top <+: w.drop pos.val` and leaving `w` unchanged otherwise. -/
 @[expose] def randomRewriteStep {α : Type} [DecidableEq α] (rules : List (Domino α)) (w : List α) :
     ProbComp (List α) :=
   match h : rules.length with
@@ -201,9 +205,13 @@ leftmost matching position (leaving `w` unchanged when the chosen rule does not 
   | n + 1 => do
     let idx ← ProbComp.unifFin n
     let dir ← ProbComp.unifFin 1
+    let pos ← ProbComp.unifFin w.length
     let d := rules.get (idx.cast h.symm)
     let rule := if dir.val = 0 then d else ⟨d.bottom, d.top⟩
-    return (applyRule? rule w).getD w
+    return if rule.top <+: w.drop pos.val then
+      w.take pos.val ++ rule.bottom ++ (w.drop pos.val).drop rule.top.length
+    else
+      w
 
 /-- Every output of `randomRewriteStep rules w` lies in the Thue congruence class of `w`. -/
 theorem thueCong_of_mem_support_randomRewriteStep {α : Type} [DecidableEq α]
@@ -216,22 +224,60 @@ theorem thueCong_of_mem_support_randomRewriteStep {α : Type} [DecidableEq α]
     subst hv
     exact EqvGen.refl _
   · rename_i n hlen
-    supp_cases hv with ⟨idx, dir, rfl⟩
+    supp_cases hv with ⟨idx, dir, pos, rfl⟩
     set d := rules.get (idx.cast hlen.symm)
     have hd : d ∈ rules := List.get_mem rules _
     set rule : Domino α := if dir.val = 0 then d else ⟨d.bottom, d.top⟩
-    cases hopt : applyRule? rule w with
-    | none => exact EqvGen.refl w
-    | some v' =>
-      obtain ⟨p, s, hw, hv'⟩ := exists_split_of_applyRule?_eq_some rule hopt
+    split_ifs with hpre
+    · obtain ⟨s, hs⟩ := hpre
       have hsym : SymmRules (· ∈ rules) rule := by
         dsimp only [rule]
         split_ifs
         · exact Or.inl hd
         · exact Or.inr hd
-      have hstep : Rewrites (SymmRules (· ∈ rules)) w v' := ⟨p, rule, s, hsym, hw, hv'⟩
-      simpa only [Option.getD_some] using
-        reflTransGen_rewrites_symmRules_iff_thueCong.mp (ReflTransGen.single hstep)
+      have hw : w = w.take pos.val ++ rule.top ++ s := by
+        rw [List.append_assoc, hs, List.take_append_drop]
+      have hv' : w.take pos.val ++ rule.bottom ++ (w.drop pos.val).drop rule.top.length =
+          w.take pos.val ++ rule.bottom ++ s := by
+        rw [← hs, List.drop_left]
+      exact reflTransGen_rewrites_symmRules_iff_thueCong.mp
+        (ReflTransGen.single ⟨w.take pos.val, rule, s, hsym, hw, hv'⟩)
+    · exact EqvGen.refl w
+
+/-- Every single bidirectional rewriting step in `rules` occurs with positive probability in
+`randomRewriteStep rules w`. -/
+theorem mem_support_randomRewriteStep_of_rewrites {α : Type} [DecidableEq α]
+    (rules : List (Domino α)) {w v : List α}
+    (h : Rewrites (SymmRules (· ∈ rules)) w v) :
+    v ∈ (ProbComp.eval (randomRewriteStep rules w)).support := by
+  obtain ⟨p, rule, s, hsym, hw, hv⟩ := h
+  obtain ⟨d, hd, dir, hrule⟩ :
+      ∃ d ∈ rules, ∃ dir : Fin 2, (if dir.val = 0 then d else ⟨d.bottom, d.top⟩) = rule := by
+    rcases hsym with hf | hb
+    · exact ⟨rule, hf, ⟨0, by omega⟩, rfl⟩
+    · exact ⟨⟨rule.bottom, rule.top⟩, hb, ⟨1, by omega⟩, rfl⟩
+  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hd
+  unfold randomRewriteStep
+  split
+  · rename_i h0
+    exact absurd i.isLt (by omega)
+  · rename_i n hlen
+    let idx : Fin (n + 1) := i.cast hlen
+    let pos : Fin (w.length + 1) := ⟨p.length, by
+      have := congrArg List.length hw
+      simp only [List.length_append] at this
+      omega⟩
+    have htake : w.take pos.val = p := by
+      simp only [pos, hw, List.append_assoc, List.take_left]
+    have hdrop : w.drop pos.val = rule.top ++ s := by
+      simp only [pos, hw, List.append_assoc, List.drop_left]
+    have hget : rules.get (idx.cast hlen.symm) = d := by
+      rw [show idx.cast hlen.symm = i from Fin.ext rfl]
+      exact hi
+    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_unifFin,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    refine ⟨idx, by simp, dir, by simp, pos, by simp, ?_⟩
+    simp only [hget, hrule, htake, hdrop, List.prefix_append, ↓reduceIte, List.drop_left, hv]
 
 /-- Apply `steps` consecutive random bidirectional rewriting steps from `rules` starting at `w`. -/
 @[expose] def randomRewriteWalk {α : Type} [DecidableEq α] (rules : List (Domino α)) :
@@ -257,6 +303,27 @@ theorem thueCong_of_mem_support_randomRewriteWalk {α : Type} [DecidableEq α]
     obtain ⟨w', hw', hv'⟩ := hv
     exact (thueCong_of_mem_support_randomRewriteStep rules w w' hw').trans _ _ _
       (thueCong_of_mem_support_randomRewriteWalk rules steps w' v hv')
+
+/-- **Full Thue-congruence reachability**: `randomRewriteWalk rules` reaches `v` from `w` with
+positive probability in finitely many steps if and only if `w` and `v` are Thue-congruent under
+`rules`. -/
+theorem exists_mem_support_randomRewriteWalk_iff_thueCong {α : Type} [DecidableEq α]
+    (rules : List (Domino α)) (w v : List α) :
+    (∃ steps : ℕ, v ∈ (ProbComp.eval (randomRewriteWalk rules steps w)).support) ↔
+      ThueCong (· ∈ rules) w v := by
+  constructor
+  · rintro ⟨steps, hv⟩
+    exact thueCong_of_mem_support_randomRewriteWalk rules steps w v hv
+  · intro hcong
+    have hrt := reflTransGen_rewrites_symmRules_iff_thueCong.mpr hcong
+    clear hcong
+    induction hrt using Relation.ReflTransGen.head_induction_on with
+    | refl => exact ⟨0, by simp [randomRewriteWalk]⟩
+    | head hstep _ ih =>
+      obtain ⟨steps, hmem⟩ := ih
+      refine ⟨steps + 1, ?_⟩
+      simp only [randomRewriteWalk, ProbComp.eval_bind, PMF.mem_support_bind_iff]
+      exact ⟨_, mem_support_randomRewriteStep_of_rewrites rules hstep, hmem⟩
 
 /-- Public-key bit-encryption scheme (`Cslib.Crypto.PKE`) built from a key generator over
 `ThueSecretKey α β` and any public rewriting sampler `encWalk`. -/
@@ -613,6 +680,45 @@ private example :
   exact Morphism.decodePrefix?_lift _
     (fun a _ b _ h => (PRF.IsPrefixFreeEncoding.iff_forall_prefix.mp hpf).2 a b h)
     (fun b _ => by cases b <;> simp)
+
+-- Closed non-degeneracy witness: position-sampling `randomRewriteWalk` traverses interior and
+-- suffix insertions, reaching `[3]` from `word0 = [0]` on `wagnerMagyarikExampleKey` in 2 steps
+-- and suffix-appended ciphertexts with a common last symbol on `oleshchukExampleKey` in 1 step.
+private example :
+    [3] ∈ (ProbComp.eval
+      (randomRewriteWalk wagnerMagyarikExampleKey.pubKey.pubRules 2
+        wagnerMagyarikExampleKey.pubKey.word0)).support ∧
+    [Sum.inl 0, Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0] ∈ (ProbComp.eval
+      (randomRewriteWalk oleshchukExampleKey.pubKey.pubRules 1
+        oleshchukExampleKey.pubKey.word0)).support ∧
+    [Sum.inl 1, Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0] ∈ (ProbComp.eval
+      (randomRewriteWalk oleshchukExampleKey.pubKey.pubRules 1
+        oleshchukExampleKey.pubKey.word1)).support := by
+  have hwm1 : Rewrites (SymmRules (· ∈ wagnerMagyarikExampleKey.pubKey.pubRules))
+      [0] [0, 1, 3] :=
+    ⟨[0], ⟨[], [1, 3]⟩, [], Or.inr (by simp [wagnerMagyarikExampleKey]), rfl, rfl⟩
+  have hwm2 : Rewrites (SymmRules (· ∈ wagnerMagyarikExampleKey.pubKey.pubRules))
+      [0, 1, 3] [3] :=
+    ⟨[], ⟨[0, 1], []⟩, [3], Or.inl (by simp [wagnerMagyarikExampleKey]), rfl, rfl⟩
+  have hol0 : Rewrites (SymmRules (· ∈ oleshchukExampleKey.pubKey.pubRules))
+      [Sum.inl 0] [Sum.inl 0, Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0] :=
+    ⟨[Sum.inl 0], ⟨[], [Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0]⟩, [],
+      Or.inr (by simp [oleshchukExampleKey]), rfl, rfl⟩
+  have hol1 : Rewrites (SymmRules (· ∈ oleshchukExampleKey.pubKey.pubRules))
+      [Sum.inl 1] [Sum.inl 1, Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0] :=
+    ⟨[Sum.inl 1], ⟨[], [Sum.inl 0, Sum.inl 1, Sum.inr 1, Sum.inr 0]⟩, [],
+      Or.inr (by simp [oleshchukExampleKey]), rfl, rfl⟩
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [randomRewriteWalk, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨[0, 1, 3], mem_support_randomRewriteStep_of_rewrites _ hwm1,
+      [3], mem_support_randomRewriteStep_of_rewrites _ hwm2, rfl⟩
+  · simp only [randomRewriteWalk, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨_, mem_support_randomRewriteStep_of_rewrites _ hol0, rfl⟩
+  · simp only [randomRewriteWalk, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    exact ⟨_, mem_support_randomRewriteStep_of_rewrites _ hol1, rfl⟩
 
 end ConcreteInstances
 

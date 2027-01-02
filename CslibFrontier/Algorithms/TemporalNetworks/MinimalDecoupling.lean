@@ -191,24 +191,6 @@ private theorem IsMaxTo.le_add {u v : V → WithTop G} (hu : IsMaxTo z owner d v
 private def newDist (d : V → V → WithTop G) (f g : V → WithTop G) (i j : V) : WithTop G :=
   min (d i j) (f i + g j)
 
-omit [Fintype V] [DecidableEq V] [DecidableEq ι] in
-private theorem isDistanceMatrix_newDist {f g : V → WithTop G} (hd : IsDistanceMatrix d)
-    (h0 : ∀ k, 0 ≤ f k + g k) (hf : ∀ i k, f i ≤ d i k + f k) (hg : ∀ k j, g j ≤ g k + d k j) :
-    IsDistanceMatrix (newDist d f g) := by
-  refine ⟨fun i => ?_, fun i j k => ?_⟩
-  · simp [newDist, hd.self, h0]
-  · unfold newDist
-    rcases min_choice (d i k) (f i + g k) with e₁ | e₁ <;>
-      rcases min_choice (d k j) (f k + g j) with e₂ | e₂ <;> rw [e₁, e₂]
-    · exact (min_le_left _ _).trans (hd.tri i j k)
-    · rw [← add_assoc]
-      exact (min_le_right _ _).trans (add_le_add_left (hf i k) _)
-    · rw [add_assoc]
-      exact (min_le_right _ _).trans (add_le_add_right (hg k j) _)
-    · calc min (d i j) (f i + g j) ≤ f i + g j := min_le_right _ _
-        _ ≤ f i + g j + (f k + g k) := le_add_of_nonneg_right (h0 k)
-        _ = _ := by ac_rfl
-
 omit [Fintype V] [DecidableEq V] [DecidableEq ι] [IsOrderedAddMonoid G] in
 private theorem isFeasiblePotential_of_subsingleton [Subsingleton G] (E : V → V → WithTop G)
     (s : V → G) : (distanceGraph E).IsFeasiblePotential (fun _ => True) s :=
@@ -250,7 +232,7 @@ private theorem isDistanceMatrix_new : IsDistanceMatrix (newDist d f₁ g₁) :=
   have h0 : ∀ k, 0 ≤ f₁ k + c z k := fun k =>
     ((hc.self k).ge.trans (hc.tri k k z)).trans (add_le_add_left (le_f hd hc h k) _)
   have h0' := fun k => (h0 k).trans (add_le_add_right (le_g hd hc h k) _)
-  refine isDistanceMatrix_newDist hd.toIsDistanceMatrix h0'
+  refine hd.toIsDistanceMatrix.min_add_of_le_add h0'
     ((isMaxTo_f hd hc h).le_add hd.toIsDistanceMatrix ((dist_le_of_isDecoupling hd hc h).1 z) h0)
     fun k j => ?_
   rw [add_comm]

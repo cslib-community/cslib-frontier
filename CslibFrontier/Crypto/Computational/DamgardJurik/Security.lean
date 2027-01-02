@@ -44,9 +44,10 @@ expansion parameter `s₀ : ℕ`). Closing the remaining decryption-efficiency, 
 generator, and primary-source theorem-level registration gaps is tracked in `#5293`.
 
 Reusing `Paillier.keyGen` (which outputs public key `encNat d.modulus` and secret key
-`encProd encNat encNat (d.modulus, d.totient)`), word-level Damgård–Jurik encryption `encrypt s`
-draws randomness `r` via `ProbComp.sampleModNat (n + |N|) N`, replaces non-units modulo `N` by `1`
-(`unitOrOne N r`), and outputs `(1 + N) ^ m * r ^ (N ^ s n) mod N ^ (s n + 1)`. Decryption
+`encProd encNat encNat (d.modulus, d.totient)`), word-level Damgard-Jurik encryption `encrypt s`
+validates `Paillier.validModulusKey pk` (failing closed to `pure []` on malformed, `N ≤ 1`, or
+trailing-`false` padded keys), draws a nontrivial unit `r ← Paillier.sampleNontrivialUnitMod n N`,
+and outputs `(1 + N) ^ m * r ^ (N ^ s n) mod N ^ (s n + 1)`. Decryption
 `decrypt` returns `Option (List Bool)`, validating canonical secret-key framing, `1 < N`,
 `Nat.Coprime t N`, factorial unit invertibility
 `(List.range s).all (fun k => decide (Nat.Coprime (k + 1) N))` (equivalent to `s < N.minFac` for
@@ -86,8 +87,9 @@ The IND-CPA security proof composes two explicit uniform strict-PPT reductions:
   whose public-key marginal is negligibly `CloseTo` such a setup law (such as
   `Encryption.orEmptyKeyGen Paillier.nativeKeyGen` with `Paillier.balancedModulusSetup` via
   `Paillier.closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen`).
-* Encryption randomness uses dyadic `ProbComp.sampleModNat` + `unitOrOne` rather than exact uniform
-  sampling from `ℤ_N^*`, which is why `hsize` is needed.
+* Encryption randomness uses the capped fair-bit nontrivial-unit sampler
+  `Paillier.sampleNontrivialUnitMod` rather than exact uniform sampling from `ℤ_N^*`, which is why
+  `hsize` is needed.
 * Efficiency is certified for `encrypt`, `sdcrDistinguisher`, and `sdcrToDcr` (and `Paillier.keyGen`
   is certified by `Paillier.isPPTOn_keyGen`). Polynomial-time certification of `decrypt`
   (`djExtract`), binding to a concrete key generator without an abstract `setup` assumption,
@@ -153,14 +155,24 @@ where `N = ofBits pk`. -/
 @[expose] def ciphertext (N s m r : ℕ) : ℕ :=
   powMod (N ^ (s + 1)) (1 + N) m * powMod (N ^ (s + 1)) r (N ^ s) % N ^ (s + 1)
 
-/-- **Damgård–Jurik encryption** on binary words for expansion schedule `s`: under public key
-`pk = encNat N`, draw `r < N` from `n + |N|` fair coins, replace non-units modulo `N` by `1`, and
-output `(1 + N) ^ m * r' ^ (N ^ s n) mod N ^ (s n + 1)`. -/
+/-- **Damgard-Jurik encryption** on binary words for expansion schedule `s`: validates
+`Paillier.validModulusKey pk` (failing closed to `pure []` on malformed, `N ≤ 1`, or
+trailing-`false` padded keys), draws a nontrivial unit `r ← Paillier.sampleNontrivialUnitMod n N`,
+and outputs `encNat (ciphertext N (s n) m r)`. -/
 @[expose] noncomputable def encrypt (s : ℕ → ℕ) (n : ℕ) (pk : List Bool) (m : ℕ) :
-    ProbComp (List Bool) := do
-  let N := ofBits pk
-  let r ← ProbComp.sampleModNat (n + (encNat N).length) N
-  return encNat (ciphertext N (s n) m (unitOrOne N r))
+    ProbComp (List Bool) :=
+  if Paillier.validModulusKey pk then do
+    let N := ofBits pk
+    let r ← Paillier.sampleNontrivialUnitMod n N
+    return encNat (ciphertext N (s n) m r)
+  else
+    pure []
+
+/-- `encrypt s` on an invalid public key deterministically fails closed to `pure []`. -/
+theorem encrypt_of_validModulusKey_false (s : ℕ → ℕ) (n : ℕ) {pk : List Bool}
+    (hpk : Paillier.validModulusKey pk = false) (m : ℕ) :
+    encrypt s n pk m = pure [] := by
+  simp [encrypt, hpk]
 
 /-- **Damgård-Jurik decryption** on binary words at expansion parameter `s`, under secret key
 `sk = encProd encNat encNat (N, t)` produced by `Paillier.keyGen`. Validates canonical secret-key
@@ -184,7 +196,7 @@ any check fails. -/
 /-! ### Efficiency and correctness of the word-level scheme -/
 
 attribute [local fun_prop] computableInPolyTime_powMod isPPTOn_sampleModNat
-  computableInPolyTime_unitOrOne
+  Paillier.computableInPolyTime_validModulusKey Paillier.isPPTOn_sampleNontrivialUnitMod
 
 /-- `encrypt s` is uniformly strict PPT whenever the expansion schedule `s` is computable in
 polynomial time in unary. -/
@@ -192,7 +204,7 @@ theorem isPPTOn_encrypt {s : ℕ → ℕ} (hs : ComputableInPolyTime s encUnary 
     IsPPTOn (encProd encUnary (encProd encBits encNat)) encBits
       (fun ⟨n, pk, m⟩ => encrypt s n pk m) := by
   have _ := hs
-  realize_ppt [encrypt, ciphertext]
+  refine IsPPTOn.ite (by realize_ppt) (by realize_ppt [ciphertext]) (by realize_ppt)
 
 private theorem natCast_ciphertext {N : ℕ} (hN : N ≠ 0) (s m r : ℕ) :
     (ciphertext N s m r : ZMod (N ^ (s + 1))) =
@@ -262,30 +274,30 @@ theorem decrypt_encrypt {s : ℕ → ℕ} {gen : ℕ → ProbComp Desc} {n : ℕ
     decrypt (s n) keys.2 ct = some (encNat m) := by
   obtain ⟨d, hk⟩ := Paillier.exists_of_mem_support_keyGen hkeys
   simp only [hk, ofBits_encNat] at hs hm hct ⊢
-  simp only [encrypt, ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.support_pure, Set.mem_singleton_iff] at hct
-  obtain ⟨r, _, rfl⟩ := hct
-  set r' := unitOrOne d.modulus r
-  have hr' : r'.Coprime d.modulus := coprime_unitOrOne d.modulus r
+  simp only [encrypt, Paillier.validModulusKey_encNat, d.one_lt_modulus, decide_true, ↓reduceIte,
+    ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff] at hct
+  obtain ⟨r, hr, rfl⟩ := hct
+  have hr' : r.Coprime d.modulus := Paillier.coprime_of_mem_support_sampleNontrivialUnitMod hr
   let rUnit : (ZMod (d.modulus ^ (s n + 1)))ˣ :=
-    ZMod.unitOfCoprime r' (hr'.pow_right (s n + 1))
+    ZMod.unitOfCoprime r (hr'.pow_right (s n + 1))
   have hm_val : ((m : ZMod (d.modulus ^ s n))).val = m := by
     rw [ZMod.val_natCast, Nat.mod_eq_of_lt hm]
-  have hct_cast : (ciphertext d.modulus (s n) m r' : ZMod (d.modulus ^ (s n + 1))) =
+  have hct_cast : (ciphertext d.modulus (s n) m r : ZMod (d.modulus ^ (s n + 1))) =
       enc (n := d.modulus) (s := s n) (m : ZMod (d.modulus ^ s n)) rUnit := by
-    rw [natCast_ciphertext (NeZero.ne _) (s n) m r', enc, hm_val,
+    rw [natCast_ciphertext (NeZero.ne _) (s n) m r, enc, hm_val,
       ZMod.coe_unitOfCoprime]
-  have hmod : ciphertext d.modulus (s n) m r' ≡
-      (1 + d.modulus) ^ m * r' ^ d.modulus ^ s n [MOD d.modulus] :=
+  have hmod : ciphertext d.modulus (s n) m r ≡
+      (1 + d.modulus) ^ m * r ^ d.modulus ^ s n [MOD d.modulus] :=
     ((ZMod.natCast_eq_natCast_iff _ _ _).mp <| by
       simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one] using
-        natCast_ciphertext (NeZero.ne d.modulus) (s n) m r').of_dvd
+        natCast_ciphertext (NeZero.ne d.modulus) (s n) m r).of_dvd
       (dvd_pow_self _ (Nat.succ_ne_zero _))
-  have hcop : (ciphertext d.modulus (s n) m r').Coprime d.modulus := by
+  have hcop : (ciphertext d.modulus (s n) m r).Coprime d.modulus := by
     rw [Nat.Coprime, hmod.gcd_eq]
     exact ((add_comm 1 d.modulus ▸ Nat.coprime_self_add_left.mpr
       (Nat.coprime_one_left _)).pow_left m).mul_left (hr'.pow_left _)
-  have hclt : ciphertext d.modulus (s n) m r' < d.modulus ^ (s n + 1) :=
+  have hclt : ciphertext d.modulus (s n) m r < d.modulus ^ (s n + 1) :=
     Nat.mod_lt _ (pow_pos (Nat.zero_lt_of_lt d.one_lt_modulus) _)
   rw [d.totient_eq, decrypt_encNat (s n) d.one_lt_modulus d.coprime_totient.symm hs hclt hcop,
     hct_cast, dec_enc d.one_lt_modulus hs (dvd_refl _) d.coprime_totient.symm, hm_val]
@@ -1073,11 +1085,10 @@ private theorem powMod_mul_val_pow_eq_ciphertext (N s : ℕ) [NeZero N] (m : ℕ
     (u : (ZMod (N ^ (s + 1)))ˣ) :
     powMod (N ^ (s + 1)) (1 + N) m *
         ((u ^ (N ^ s) : (ZMod (N ^ (s + 1)))ˣ) : ZMod (N ^ (s + 1))).val % N ^ (s + 1) =
-      ciphertext N s m (unitOrOne N
-        ((ZMod.unitsMap (dvd_pow_self N (Nat.succ_ne_zero s)) u : ZMod N)).val) := by
+      ciphertext N s m
+        ((ZMod.unitsMap (dvd_pow_self N (Nat.succ_ne_zero s)) u : ZMod N)).val := by
   have : NeZero (N ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne N)⟩
   have hM : N ^ (s + 1) ≠ 0 := NeZero.ne _
-  rw [unitOrOne_val_coe_unit]
   refine Nat.ModEq.eq_of_lt_of_lt ((ZMod.natCast_eq_natCast_iff _ _ _).mp ?_)
     (Nat.mod_lt _ (Nat.pos_of_ne_zero hM)) ?_
   · rw [natCast_ciphertext (NeZero.ne N) s m, ← coe_liftUnitS N s, ← Units.val_pow_eq_pow_val,
@@ -1107,9 +1118,8 @@ private theorem advantage_encrypt_sDcrReal_le (d : Desc) (s n : ℕ)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) (adversary : AdversaryOf ℕ) (state : List Bool)
     (m : ℕ) :
     Game.advantage
-      ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat d.modulus).length) d.modulus)).bind
-        fun r => ProbComp.eval (adversary.guess n state
-          (encNat (ciphertext d.modulus s m (unitOrOne d.modulus r)))))
+      ((ProbComp.eval (Paillier.sampleNontrivialUnitMod n d.modulus)).bind
+        fun r => ProbComp.eval (adversary.guess n state (encNat (ciphertext d.modulus s m r))))
       ((PMF.uniformOfFintype (ZMod (d.modulus ^ (s + 1)))ˣ).bind fun u =>
         ProbComp.eval (adversary.guess n state
           (encNat (powMod (d.modulus ^ (s + 1)) (1 + d.modulus) m *
@@ -1118,13 +1128,12 @@ private theorem advantage_encrypt_sDcrReal_le (d : Desc) (s n : ℕ)
       5 / 2 ^ n := by
   have : NeZero (d.modulus ^ (s + 1)) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
   let K : ℕ → Game := fun x => ProbComp.eval (adversary.guess n state
-    (encNat (ciphertext d.modulus s m (unitOrOne d.modulus x))))
-  convert Game.advantage_sampleModNat_units_le
-    d.property.prime_fst d.property.prime_snd d.property.fst_ne_snd
-    hsize.1 hsize.2 K using 2
+    (encNat (ciphertext d.modulus s m x)))
+  convert Game.advantage_bind_le_of_closeTo (Paillier.closeTo_sampleNontrivialUnitMod d n hsize.1)
+    K using 2
   rw [← Probability.PMF.uniformOfFintype_map_monoidHom
     (ZMod.unitsMap (dvd_pow_self d.modulus (Nat.succ_ne_zero s))) (ZMod.unitsMap_surjective _),
-    PMF.bind_map]
+    PMF.bind_map, PMF.bind_map]
   exact congrArg _ (funext fun u => by
     simp only [Function.comp_apply, K, powMod_mul_val_pow_eq_ciphertext])
 
@@ -1148,6 +1157,8 @@ private theorem advantage_publicKeyGameOn_sDcrWordRealGame_le {setup : ℕ → P
   simp only [publicKeyGameOn, encrypt, sDcrWordRealGame, Game.withSetup, sdcrDistinguisher_eq_word,
     ProbComp.eval_uniform, pmf_norm, ofBits_encNat]
   peel_binds d
+  simp only [Paillier.validModulusKey_encNat, d.one_lt_modulus, decide_true, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, pmf_norm]
   have hd_valid (u : (ZMod (d.modulus ^ (s n + 1)))ˣ) :
       d.modulus ≠ 0 ∧
         Nat.gcd ((u ^ d.modulus ^ s n : (ZMod (d.modulus ^ (s n + 1)))ˣ) :
@@ -1270,5 +1281,75 @@ private example (s₀ : ℕ) {gen : ℕ → ProbComp Desc}
     (hDCR : DCR fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages fun _ => s₀) encNat (Paillier.keyGen gen) (encrypt fun _ => s₀) :=
   DCR.indcpaOn_damgardJurik (ComputableInPolyTime.const s₀) hsize hDCR
+
+/-- Nontrivial-unit support witness: for every balanced modulus `d`, every supported Damgard-Jurik
+ciphertext uses a nontrivial unit `1 < r < d.modulus`, and the unblinded `r = 1` ciphertext
+`encNat (ciphertext d.modulus (s n) m 1)` never lies in honest support. -/
+private example (d : Desc) (s : ℕ → ℕ) (n m : ℕ) :
+    (∀ ct ∈ (ProbComp.eval (encrypt s n (encNat d.modulus) m)).support,
+      ∃ r : ℕ, 1 < r ∧ r < d.modulus ∧ r.Coprime d.modulus ∧
+        ct = encNat (ciphertext d.modulus (s n) m r)) ∧
+    encNat (ciphertext d.modulus (s n) m 1) ∉
+      (ProbComp.eval (encrypt s n (encNat d.modulus) m)).support := by
+  have h2 : 2 < d.modulus := by
+    have hp := d.property.two_lt_fst
+    have hq := d.property.two_lt_snd
+    change 2 < d.p * d.q
+    nlinarith
+  have hsupp : ∀ ct ∈ (ProbComp.eval (encrypt s n (encNat d.modulus) m)).support,
+      ∃ r : ℕ, 1 < r ∧ r < d.modulus ∧ r.Coprime d.modulus ∧
+        ct = encNat (ciphertext d.modulus (s n) m r) := by
+    intro ct hct
+    simp only [encrypt, Paillier.validModulusKey_encNat, d.one_lt_modulus, decide_true, ↓reduceIte,
+      ofBits_encNat, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.support_pure, Set.mem_singleton_iff] at hct
+    obtain ⟨r, hr, rfl⟩ := hct
+    obtain ⟨hr1, hrN, hcop⟩ := Paillier.nontrivial_of_mem_support_sampleNontrivialUnitMod h2 hr
+    exact ⟨r, hr1, hrN, hcop, rfl⟩
+  refine ⟨hsupp, fun hmem => ?_⟩
+  obtain ⟨r, hr1, hrN, hcop, heq⟩ := hsupp _ hmem
+  have : NeZero (d.modulus ^ s n) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
+  have : NeZero (d.modulus ^ (s n + 1)) := ⟨pow_ne_zero _ (NeZero.ne _)⟩
+  have hcast : (ciphertext d.modulus (s n) m 1 : ZMod (d.modulus ^ (s n + 1))) =
+      (ciphertext d.modulus (s n) m r : ZMod (d.modulus ^ (s n + 1))) :=
+    congrArg Nat.cast (encNat.injective heq)
+  have hu : unitsEquivS d (s n) (Multiplicative.ofAdd (m : ZMod (d.modulus ^ s n)), 1) =
+      unitsEquivS d (s n)
+        (Multiplicative.ofAdd (m : ZMod (d.modulus ^ s n)), ZMod.unitOfCoprime r hcop) := by
+    apply Units.ext
+    rw [natCast_ciphertext (NeZero.ne d.modulus) (s n) m 1,
+      natCast_ciphertext (NeZero.ne d.modulus) (s n) m r] at hcast
+    simpa only [unitsEquivS_apply, Units.val_mul, coe_oneAddPowHom, toAdd_ofAdd, ZMod.val_natCast,
+      pow_eq_pow_mod m (one_add_pow_pow_eq_one d.modulus (s n)), powSelfHomS_apply,
+      Units.val_pow_eq_pow_val, coe_liftUnitS, ZMod.coe_unitOfCoprime, map_one, Units.val_one,
+      Nat.cast_one, one_pow, ZMod.val_natCast_of_lt hrN] using hcast
+  have hrUnit : (1 : (ZMod d.modulus)ˣ) = ZMod.unitOfCoprime r hcop :=
+    (Prod.mk.inj ((unitsEquivS d (s n)).injective hu)).2
+  have hval := congrArg (fun u : (ZMod d.modulus)ˣ => (u : ZMod d.modulus).val) hrUnit
+  have : Fact (1 < d.modulus) := ⟨d.one_lt_modulus⟩
+  rw [Units.val_one, ZMod.val_one d.modulus, ZMod.coe_unitOfCoprime,
+    ZMod.val_natCast_of_lt hrN] at hval
+  omega
+
+/-- Negative regression witness: `encrypt s` fails closed to `pure []` on `[]`, `[true]`, and any
+trailing-`false` aliased public key `w ++ [false]` (including `encNat 35 ++ [false]`). -/
+private example (s : ℕ → ℕ) (n m : ℕ) (w : List Bool) :
+    encrypt s n [] m = pure [] ∧
+    encrypt s n [true] m = pure [] ∧
+    encrypt s n (encNat 35 ++ [false]) m = pure [] ∧
+    encrypt s n (w ++ [false]) m = pure [] := by
+  have hpad : Paillier.validModulusKey (w ++ [false]) = false := by
+    rw [Bool.eq_false_iff]
+    intro hv
+    have hcan := (Paillier.validModulusKey_eq_true_iff.mp hv).1
+    have hof : ofBits (w ++ [false]) = ofBits w := by simp [ofBits]
+    have hle := length_encNat_ofBits_le w
+    have hlen := congrArg List.length hcan
+    rw [hof, List.length_append, List.length_singleton] at hlen
+    omega
+  exact ⟨encrypt_of_validModulusKey_false s n (by decide) m,
+    encrypt_of_validModulusKey_false s n (by decide) m,
+    encrypt_of_validModulusKey_false s n (by decide) m,
+    encrypt_of_validModulusKey_false s n hpad m⟩
 
 end Cslib.Crypto.DamgardJurik

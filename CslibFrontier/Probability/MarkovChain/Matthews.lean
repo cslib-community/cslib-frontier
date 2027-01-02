@@ -25,8 +25,8 @@ printed p. 151 / PDF p. 167, and Proposition 11.4, printed pp. 151–152 / PDF p
   `hittingTime`, `visitTime`, and `coverTime` together with Mathlib's `harmonic`.
 * **Exact last-state decomposition (`visitTime_insert_eq`):**
   `E_x[τ_{insert v A}] = E_x[τ_A] + ∑ y, q_x(A, v, y) * E_y[τ_v]`, where `q_x(A, v, y)` is the
-  probability of first covering `A` at state `y` before hitting `v`. Averaging over
-  `v ∈ B.erase x` yields an elementary inductive harmonic recurrence in `ℝ≥0∞` without
+  probability of first covering `A` at state `y` before hitting `v`. Comparing the last-state
+  probabilities on `B.erase x` with uniform weights gives the harmonic step in `ℝ≥0∞` without
   measure-theoretic overhead or finiteness hypotheses.
 * **Matthews' upper bound (`coverTime_le_harmonic_mul_maxHittingTime`,
   `maxCoverTime_le_harmonic_mul_maxHittingTime`, [LevinPeres2017], Section 11.2, Theorem 11.2,
@@ -117,13 +117,12 @@ private theorem ofReal_harmonic_succ (k : ℕ) :
     ENNReal.ofReal_add (Rat.cast_nonneg.2 (harmonic_nonneg k)) (inv_nonneg.mpr hpos.le),
     ENNReal.ofReal_inv_of_pos hpos, ENNReal.ofReal_natCast]
 
-private theorem mul_ofReal_harmonic_succ (k : ℕ) (c : ℝ≥0∞) :
-    ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic (k + 1) : ℝ) * c) =
-      ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic k : ℝ) * c) + c := by
-  rw [ofReal_harmonic_succ, add_mul, mul_add,
-    ← mul_assoc ((k + 1 : ℕ) : ℝ≥0∞) ((k + 1 : ℕ) : ℝ≥0∞)⁻¹,
-    ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k)) (ENNReal.natCast_ne_top _),
-    one_mul]
+omit [Fintype V] [DecidableEq V] in
+private theorem sum_inv_succ_of_card_eq {s : Finset V} {k : ℕ} (hs : s.card = k + 1) :
+    ∑ _v ∈ s, ((k + 1 : ℕ) : ℝ≥0∞)⁻¹ = 1 := by
+  rw [sum_const, hs, nsmul_eq_mul]
+  exact ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k))
+    (ENNReal.natCast_ne_top _)
 
 private theorem one_le_of_forall_add_visitSurvival {P : MarkovChain V} {B : Finset V} {x : V}
     {s : ℝ≥0∞} (hfin : visitTime P B x ≠ ⊤)
@@ -366,25 +365,6 @@ private theorem one_le_sum_lastAvoidProb_erase (P : MarkovChain V) {B : Finset V
 
 /-! ### Matthews' upper bound (Levin–Peres, Theorem 11.2) -/
 
-omit [Fintype V] [DecidableEq V] in
-private theorem harmonic_step_le {k : ℕ} {s : Finset V} {w : V → ℝ≥0∞} {a c : ℝ≥0∞}
-    (hs : s.card = k + 1) (hw : ∑ v ∈ s, w v ≤ 1)
-    (ha : ∀ v ∈ s, a ≤ ENNReal.ofReal (harmonic k : ℝ) * c + w v * c) :
-    a ≤ ENNReal.ofReal (harmonic (k + 1) : ℝ) * c := by
-  have hmul : ((k + 1 : ℕ) : ℝ≥0∞) * a ≤
-      ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic (k + 1) : ℝ) * c) := by
-    calc ((k + 1 : ℕ) : ℝ≥0∞) * a
-        = ∑ _ ∈ s, a := by rw [sum_const, hs, nsmul_eq_mul]
-      _ ≤ ∑ v ∈ s, (ENNReal.ofReal (harmonic k : ℝ) * c + w v * c) := sum_le_sum ha
-      _ = ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic k : ℝ) * c) +
-            (∑ v ∈ s, w v) * c := by rw [sum_add_distrib, sum_const, hs, nsmul_eq_mul, ← sum_mul]
-      _ ≤ ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic k : ℝ) * c) + 1 * c :=
-          add_le_add_right (mul_le_mul_left hw _) _
-      _ = ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic (k + 1) : ℝ) * c) := by
-          rw [one_mul, mul_ofReal_harmonic_succ]
-  exact (ENNReal.mul_le_mul_iff_right (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k))
-    (ENNReal.natCast_ne_top _)).mp hmul
-
 /-- **Matthews' finite-set upper bound**: the expected time to visit every vertex of `B` starting
 from `x` is at most `H_{|B \ {x}|} * maxHittingTime P`. -/
 theorem visitTime_le_harmonic_card_erase_mul_maxHittingTime (P : MarkovChain V) (B : Finset V)
@@ -403,7 +383,11 @@ theorem visitTime_le_harmonic_card_erase_mul_maxHittingTime (P : MarkovChain V) 
     exact zero_le
   | succ k ih =>
     intro B hk
-    refine harmonic_step_le hk (sum_lastAvoidProb_erase_le_one P B x) fun v hv => ?_
+    have hmass := (sum_lastAvoidProb_erase_le_one P B x).trans_eq
+      (sum_inv_succ_of_card_eq hk).symm
+    obtain ⟨v, hv, hw⟩ := ENNReal.exists_le_of_sum_le (card_pos.mp (by omega)) hmass
+    rw [ofReal_harmonic_succ, add_mul]
+    refine le_trans ?_ (add_le_add le_rfl (mul_le_mul_left hw _))
     have hvB : v ∈ B := (mem_erase.mp hv).2
     have hcard' : ((B.erase v).erase x).card = k := by
       rw [erase_right_comm, card_erase_of_mem hv, hk]
@@ -438,25 +422,6 @@ theorem maxCoverTime_le_harmonic_mul_maxHittingTime (P : MarkovChain V) :
   maxCoverTime_le_iff.mpr fun x => coverTime_le_harmonic_mul_maxHittingTime P x
 
 /-! ### Matthews' subset lower bound (Levin–Peres, Proposition 11.4) -/
-
-omit [Fintype V] [DecidableEq V] in
-private theorem le_harmonic_step {k : ℕ} {s : Finset V} {w : V → ℝ≥0∞} {a c : ℝ≥0∞}
-    (hs : s.card = k + 1) (hw : 1 ≤ ∑ v ∈ s, w v)
-    (ha : ∀ v ∈ s, ENNReal.ofReal (harmonic k : ℝ) * c + w v * c ≤ a) :
-    ENNReal.ofReal (harmonic (k + 1) : ℝ) * c ≤ a := by
-  have hmul : ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic (k + 1) : ℝ) * c) ≤
-      ((k + 1 : ℕ) : ℝ≥0∞) * a := by
-    calc ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic (k + 1) : ℝ) * c)
-        = ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic k : ℝ) * c) + 1 * c := by
-          rw [mul_ofReal_harmonic_succ, one_mul]
-      _ ≤ ((k + 1 : ℕ) : ℝ≥0∞) * (ENNReal.ofReal (harmonic k : ℝ) * c) +
-            (∑ v ∈ s, w v) * c := add_le_add_right (mul_le_mul_left hw _) _
-      _ = ∑ v ∈ s, (ENNReal.ofReal (harmonic k : ℝ) * c + w v * c) := by
-          rw [sum_add_distrib, sum_const, hs, nsmul_eq_mul, ← sum_mul]
-      _ ≤ ∑ _ ∈ s, a := sum_le_sum ha
-      _ = ((k + 1 : ℕ) : ℝ≥0∞) * a := by rw [sum_const, hs, nsmul_eq_mul]
-  exact (ENNReal.mul_le_mul_iff_right (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero k))
-    (ENNReal.natCast_ne_top _)).mp hmul
 
 private theorem visitTime_eq_one_add_of_notMem (P : MarkovChain V) {A : Finset V} (hne : A.Nonempty)
     {x : V} (hx : x ∉ A) : visitTime P A x = 1 + ∑ z, P x z * visitTime P A z := by
@@ -504,8 +469,12 @@ private theorem harmonic_mul_le_visitTime_of_mem (P : MarkovChain V) {m : ℝ≥
     · have hcard_er : (A.erase x).card = k + 1 := by
         rw [card_erase_of_mem hx, hcard]
         exact Nat.pred_succ _
-      have hne_er : A.erase x ≠ ∅ := (card_pos.mp (by omega)).ne_empty
-      refine le_harmonic_step hcard_er (one_le_sum_lastAvoidProb_erase P hne_er hfin) fun v hv => ?_
+      have hne_er : (A.erase x).Nonempty := card_pos.mp (by omega)
+      have hmass := (sum_inv_succ_of_card_eq hcard_er).trans_le
+        (one_le_sum_lastAvoidProb_erase P hne_er.ne_empty hfin)
+      obtain ⟨v, hv, hw⟩ := ENNReal.exists_le_of_sum_le hne_er hmass
+      rw [ofReal_harmonic_succ, add_mul]
+      refine le_trans (add_le_add le_rfl (mul_le_mul_left hw _)) ?_
       obtain ⟨hvx, hvA⟩ := mem_erase.mp hv
       have hcard' : (A.erase v).card = k + 1 := by
         rw [card_erase_of_mem hvA, hcard]

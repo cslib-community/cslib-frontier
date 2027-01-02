@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Scheme
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.GameHop
@@ -23,17 +24,20 @@ import CslibFrontier.Tactic.UniformRelabel
 
 Defines the adaptive random-oracle unforgeability experiment (`lhsUnforgeabilityGame`,
 `LHSSecure`) for the word-level BFKW09 `NCS_1` linearly homomorphic signature scheme
-(`Scheme.lean`) over a `DecodablePairingGroupFamily`, together with:
+(`Scheme.lean`) over a `BiDecodablePairingGroupFamily`, together with:
 
 1. **Hop 1 (`advantage_lhsUnforgeabilityDescGame_uniform_le`):** replacing finite-precision
-   key-generation exponent sampling by exact uniform `ZMod q` draws with statistical loss
-   `(1 + d) / 2 ^ n`.
+   nonzero key-generation exponent sampling (`sampleNonzeroExp`) by exact uniform `ZMod q` draws
+   with statistical loss `(1 + d) * (q⁻¹ + 1 / 2 ^ n)`.
 2. **Hop 2 (`succProbability_lhsRealBody_le_clean`):** replacing `lhsRealOracle` by the
    collision-aborting oracle `lhsNoCollOracle` via `ProbOracleComp.IdenticalUntilBad` and the
    birthday bound `2 * Q.choose 2 / 2 ^ idLen`.
-3. **Real-game invariants (`LHSRealHashInv`, `LHSRealSignedEntryInv`, `LHSRealInv`):**
-   structural invariants preserved by `lhsNoCollOracle`, together with batch tag-filling
-   characterizations (`lhsRealFillTags_fresh_eq`) used by the simulator coupling.
+3. **Real-game invariants and stateful lazy-ROM bridges (`LHSRealHashInv`,
+   `LHSRealSignedEntryInv`, `LHSRealInv`, `runWith_lhsWordSignBasis_realHash`,
+   `runWith_lhsWordVerify_realHash`):** structural invariants preserved by `lhsNoCollOracle`,
+   batch tag-filling characterizations (`lhsRealFillTags_fresh_eq`) used by the simulator
+   coupling, and exact stateful realization lemmas linking `lhsWordSignBasis` and `lhsWordVerify`
+   to `lhsRealHashStep` and `lhsRealFillTags`.
 
 ## Main definitions
 
@@ -53,13 +57,16 @@ Defines the adaptive random-oracle unforgeability experiment (`lhsUnforgeability
 ## Main results
 
 * `Cslib.Crypto.LinearHomomorphicSig.advantage_lhsUnforgeabilityDescGame_uniform_le`: Hop 1
-  distance from word-level key generation to exact uniform exponents.
+  distance from word-level nonzero key generation to exact uniform exponents.
 * `Cslib.Crypto.LinearHomomorphicSig.succProbability_lhsRealBody_le_clean`: Hop 2 collision-free
   reduction with birthday-collision loss.
 * `Cslib.Crypto.LinearHomomorphicSig.lhsNoCollOracle_preserves_inv`: invariant preservation for
   `lhsNoCollOracle`.
 * `Cslib.Crypto.LinearHomomorphicSig.lhsRealFillTags_fresh_eq`: exact batch distribution for
   filling fresh tag indices.
+* `Cslib.Crypto.LinearHomomorphicSig.runWith_lhsWordSignBasis_realHash`,
+  `Cslib.Crypto.LinearHomomorphicSig.runWith_lhsWordVerify_realHash`: stateful lazy-ROM bridges
+  for `lhsWordSignBasis` and `lhsWordVerify` against `lhsRealHashStep`.
 
 ## Implementation notes
 
@@ -162,8 +169,8 @@ structure LHSRealState (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) wh
   PartialDecoder.pair (PartialDecoder.ofDecoder Decoder.bits)
     (PartialDecoder.ofDecoder Decoder.unary)
 
-/-- Partial decoder for `Sign` oracle requests `encList (encList encNat) basis`. -/
-@[expose] def lhsSignReqDecoder : PartialDecoder (encList (encList encNat)) :=
+/-- Partial decoder for `Sign` oracle requests `encLHSBasis basis`. -/
+@[expose] def lhsSignReqDecoder : PartialDecoder encLHSBasis :=
   PartialDecoder.list (PartialDecoder.list (PartialDecoder.ofDecoder Decoder.nat))
 
 /-- Sample a uniform `idLen`-bit identifier as `List Bool`. -/
@@ -189,7 +196,7 @@ for `lhsRealOracle`, `abortOnColl = true` for `lhsNoCollOracle`). -/
     else
       match lhsSignReqDecoder.decode q.2 with
       | some basis =>
-        if isValidBasis d m basis then
+        if isValidBasis (P.G₀.order desc) d m basis then
           (lhsSampleId idLen).bind fun fid =>
             if abortOnColl && st.seenIds.any (· == fid) then
               PMF.pure ([], { st with collided := true })
@@ -223,7 +230,7 @@ for `lhsRealOracle`, `abortOnColl = true` for `lhsNoCollOracle`). -/
 `signedTable`: verification holds, `(w, α) ≠ (0, 0)`, and for every signed `(fid, basis)` matching
 `forgery.id`, `w ≠ ∑ j, α j • basis j` (BFKW09 Section 2 / Section 4.1 `NCS_1`, including
 mismatched-tag forgeries where `w ∈ span (range basis)` with `α` not matching `w`). -/
-@[expose] def lhsIsForgery (P : DecodablePairingGroupFamily)
+@[expose] def lhsIsForgery (P : BiDecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m : ℕ) (pk : LHSWordPublicKey P.G₀)
     (H : List Bool → Fin m → P.G₀.Carrier desc)
     (signedTable : List (List Bool × List (List ℕ))) (forgery : LHSWordForgery) : Bool :=
@@ -237,34 +244,36 @@ mismatched-tag forgeries where `w ∈ span (range basis)` with `α` not matching
 
 /-- Post-adversary evaluation completing `H(forgery.id, 0..m-1)` via `lhsRealFillTags` and
 checking `lhsIsForgery`. -/
-@[expose] noncomputable def lhsRealEvalForgery (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def lhsRealEvalForgery (P : BiDecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m : ℕ) (pk : LHSWordPublicKey P.G₀)
-    (out : LHSWordForgery × LHSRealState P desc) : Game :=
-  (lhsRealFillTags P desc true out.1.id (List.range m) out.2).map fun ⟨_, stF⟩ =>
-    lhsIsForgery P desc d m pk (lhsRealTagMap m stF.hashTable) stF.signedTable out.1
+    (out : LHSWordForgery × LHSRealState P.toDecodablePairingGroupFamily desc) : Game :=
+  (lhsRealFillTags P.toDecodablePairingGroupFamily desc true out.1.id (List.range m) out.2).map
+    fun ⟨_, stF⟩ =>
+      lhsIsForgery P desc d m pk (lhsRealTagMap m stF.hashTable) stF.signedTable out.1
 
 /-- Fixed-description body of `lhsUnforgeabilityGame` using `lhsWordKeyGen`. -/
-@[expose] noncomputable def lhsUnforgeabilityDescGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def lhsUnforgeabilityDescGame (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     Game :=
-  (ProbComp.eval (lhsWordKeyGen P dataDim n desc)).bind fun kp =>
+  (ProbComp.eval (lhsWordKeyGen P.toDecodablePairingGroupFamily dataDim n desc)).bind fun kp =>
     let d := dataDim n
     let m := tagDim n
-    let gs := decode₀Fin P desc kp.publicKey.dataGenerators d
+    let gs := decode₀Fin P.toDecodablePairingGroupFamily desc kp.publicKey.dataGenerators d
     let sk : ZMod (P.G₀.order desc) := (kp.secretKey : ZMod (P.G₀.order desc))
     let pkWord := encLHSWordPublicKey P.G₀ kp.publicKey
-    (ProbOracleComp.runWith (lhsRealOracle P desc d m (idLen n) gs sk)
-      (adversary n pkWord) (lhsRealInit P desc)).bind
+    (ProbOracleComp.runWith
+      (lhsRealOracle P.toDecodablePairingGroupFamily desc d m (idLen n) gs sk)
+      (adversary n pkWord) (lhsRealInit P.toDecodablePairingGroupFamily desc)).bind
       (lhsRealEvalForgery P desc d m kp.publicKey)
 
 /-- Adaptive ROM unforgeability game for word-level BFKW09 signatures. -/
-@[expose] noncomputable def lhsUnforgeabilityGame (P : DecodablePairingGroupFamily)
+@[expose] noncomputable def lhsUnforgeabilityGame (P : BiDecodablePairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (dataDim tagDim idLen : ℕ → ℕ)
     (adversary : LHSAdversary) (n : ℕ) : Game :=
   (setup n).bind (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n)
 
 /-- Adaptive ROM unforgeability against all uniform oracle-PPT word adversaries. -/
-@[expose] def LHSSecure (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
+@[expose] def LHSSecure (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc)
     (dataDim tagDim idLen : ℕ → ℕ) : Prop :=
   ∀ adversary : LHSAdversary,
     IsOraclePPT encLHSWordForgery adversary →
@@ -278,32 +287,34 @@ checking `lhsIsForgery`. -/
   ⟨desc, List.ofFn fun i => P.G₀.encode desc (gs i), P.G₁.encode desc (sk • P.G₁.generator desc)⟩
 
 /-- Real adaptive ROM game body at fixed `(desc, sk, ys)` (`gs i = ys i • g₀`). -/
-@[expose] noncomputable def lhsRealBody (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+@[expose] noncomputable def lhsRealBody (P : BiDecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
     (sk : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc)) : Game :=
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let pk := lhsUniformPK P desc d gs sk
-  (ProbOracleComp.runWith (lhsRealOracle P desc d m idLen gs sk)
-    (adversary n (encLHSWordPublicKey P.G₀ pk)) (lhsRealInit P desc)).bind
+  let pk := lhsUniformPK P.toDecodablePairingGroupFamily desc d gs sk
+  (ProbOracleComp.runWith (lhsRealOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk)
+    (adversary n (encLHSWordPublicKey P.G₀ pk))
+    (lhsRealInit P.toDecodablePairingGroupFamily desc)).bind
     (lhsRealEvalForgery P desc d m pk)
 
 /-- Collision-free non-aborting adaptive ROM game body at fixed `(desc, sk, ys)`. -/
-@[expose] noncomputable def lhsCleanBody (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+@[expose] noncomputable def lhsCleanBody (P : BiDecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
     (sk : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc)) : Game :=
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let pk := lhsUniformPK P desc d gs sk
-  (ProbOracleComp.runWith (lhsNoCollOracle P desc d m idLen gs sk)
-    (adversary n (encLHSWordPublicKey P.G₀ pk)) (lhsRealInit P desc)).bind fun out =>
+  let pk := lhsUniformPK P.toDecodablePairingGroupFamily desc d gs sk
+  (ProbOracleComp.runWith (lhsNoCollOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk)
+    (adversary n (encLHSWordPublicKey P.G₀ pk))
+    (lhsRealInit P.toDecodablePairingGroupFamily desc)).bind fun out =>
       if out.2.collided then PMF.pure false else lhsRealEvalForgery P desc d m pk out
 
 /-! ### Hop 1 (uniform key generation) and Hop 2 (collision-free oracle) -/
 
-private theorem lhsUnforgeabilityGame_desc_eq (P : DecodablePairingGroupFamily)
+private theorem lhsUnforgeabilityGame_desc_eq (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n desc =
-      (ProbComp.eval (P.G₀.sampleExp n desc)).bind fun sk0 =>
-        (PMF.iid (ProbComp.eval (P.G₀.sampleExp n desc)) (dataDim n)).bind fun rs =>
+      (ProbComp.eval (P.G₀.sampleNonzeroExp n desc)).bind fun sk0 =>
+        (PMF.iid (ProbComp.eval (P.G₀.sampleNonzeroExp n desc)) (dataDim n)).bind fun rs =>
           lhsRealBody P desc (dataDim n) (tagDim n) (idLen n) adversary n
             (sk0 : ZMod (P.G₀.order desc)) (fun i => (rs i : ZMod (P.G₀.order desc))) := by
   dsimp only [lhsUnforgeabilityDescGame, lhsWordKeyGen]
@@ -315,7 +326,7 @@ private theorem lhsUnforgeabilityGame_desc_eq (P : DecodablePairingGroupFamily)
     apply List.ext_getElem (by simp)
     intro i hi _
     simp only [List.getElem_map, List.getElem_ofFn, P.G₀.smul_encode]
-  have hdec : decode₀Fin P desc (List.ofFn fun i : Fin (dataDim n) =>
+  have hdec : decode₀Fin P.toDecodablePairingGroupFamily desc (List.ofFn fun i : Fin (dataDim n) =>
       P.G₀.encode desc ((rs i : ZMod (P.G₀.order desc)) • P.G₀.generator desc)) (dataDim n) =
       fun i => (rs i : ZMod (P.G₀.order desc)) • P.G₀.generator desc := by
     ext i
@@ -325,28 +336,41 @@ private theorem lhsUnforgeabilityGame_desc_eq (P : DecodablePairingGroupFamily)
     rw [P.G₁.smul_encode]
   simp only [lhsRealBody, lhsUniformPK, hgs, hpk1, hdec]
 
-/-- **Hop 1:** Replacing finite-precision key-generation exponent sampling by exact uniform
-`ZMod (P.G₀.order desc)` draws incurs advantage at most `(1 + dataDim n) / 2 ^ n`. -/
-theorem advantage_lhsUnforgeabilityDescGame_uniform_le (P : DecodablePairingGroupFamily)
+/-- **Hop 1:** Replacing finite-precision nonzero key-generation exponent sampling
+(`sampleNonzeroExp`) by exact uniform `ZMod (P.G₀.order desc)` draws incurs advantage at most
+`(1 + dataDim n) * ((P.G₀.order desc)⁻¹ + 1 / 2 ^ n)`. -/
+theorem advantage_lhsUnforgeabilityDescGame_uniform_le (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     Game.advantage
       (lhsUnforgeabilityDescGame P dataDim tagDim idLen adversary n desc)
       ((PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun sk =>
         (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) (dataDim n)).bind fun ys =>
           lhsRealBody P desc (dataDim n) (tagDim n) (idLen n) adversary n sk ys) ≤
-      ((1 + dataDim n : ℕ) : ℝ≥0) / 2 ^ n := by
+      ((1 + dataDim n : ℕ) : ℝ≥0) * ((P.G₀.order desc : ℝ≥0)⁻¹ + 1 / 2 ^ n) := by
   rw [lhsUnforgeabilityGame_desc_eq]
+  let ε : ℝ≥0 := (P.G₀.order desc : ℝ≥0)⁻¹ + 1 / 2 ^ n
   let mid : Game := (PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun sk =>
-    (PMF.iid (ProbComp.eval (P.G₀.sampleExp n desc)) (dataDim n)).bind fun rs =>
+    (PMF.iid (ProbComp.eval (P.G₀.sampleNonzeroExp n desc)) (dataDim n)).bind fun rs =>
       lhsRealBody P desc (dataDim n) (tagDim n) (idLen n) adversary n sk
         fun i => (rs i : ZMod (P.G₀.order desc))
   refine (Game.advantage_triangle _ mid _).trans ?_
-  have h1 : Game.advantage _ mid ≤ 1 / 2 ^ n := P.G₀.advantage_bind_sampleExp_le n desc _
-  have h2 : Game.advantage mid _ ≤ (dataDim n : ℝ≥0) / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) _ _ fun sk =>
-      P.G₀.advantage_bind_iid_sampleExp_le n desc (dataDim n) fun ys =>
-        lhsRealBody P desc (dataDim n) (tagDim n) (idLen n) adversary n sk ys
-  simpa only [Nat.cast_add, Nat.cast_one, add_div] using add_le_add h1 h2
+  have h1 : Game.advantage _ mid ≤ ε := P.G₀.advantage_bind_sampleNonzeroExp_le n desc _
+  have hiid : CloseTo
+      ((PMF.iid (ProbComp.eval (P.G₀.sampleNonzeroExp n desc)) (dataDim n)).map
+        fun rs i => (rs i : ZMod (P.G₀.order desc)))
+      (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) (dataDim n))
+      ((dataDim n : ℝ≥0) * ε : ℝ≥0) := by
+    have hcl := (P.G₀.closeTo_sampleNonzeroExp_uniform n desc).symm.iid (dataDim n)
+    rw [PMF.iid_map] at hcl
+    simpa only [ε, ENNReal.coe_mul, ENNReal.coe_natCast] using hcl
+  have h2 : Game.advantage mid _ ≤ (dataDim n : ℝ≥0) * ε :=
+    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (P.G₀.order desc))) _ _ fun sk => by
+      simpa only [PMF.bind_map, Function.comp_def] using
+        Game.advantage_bind_le_of_closeTo hiid
+          (lhsRealBody P desc (dataDim n) (tagDim n) (idLen n) adversary n sk)
+  refine (add_le_add h1 h2).trans_eq ?_
+  push_cast
+  ring
 
 private theorem lhsRealHashStep_collided (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
     (fromHash : Bool) (fid : List Bool) (j : ℕ) (st : LHSRealState P desc)
@@ -402,7 +426,7 @@ private theorem lhsRealOracleStep_support_cases (abortOnColl : Bool)
       (∃ fid j h, q.1 = true ∧ j < m ∧
         (h, x.2) ∈ (lhsRealHashStep P desc true fid j st).support) ∨
       (abortOnColl = true ∧ x.2 = { st with collided := true }) ∨
-      (∃ basis fid hs st1, q.1 = false ∧ isValidBasis d m basis = true ∧
+      (∃ basis fid hs st1, q.1 = false ∧ isValidBasis (P.G₀.order desc) d m basis = true ∧
         (abortOnColl = false ∨ st.seenIds.any (· == fid) = false) ∧
         (hs, st1) ∈ (lhsRealFillTags P desc false fid (List.range m)
           (if abortOnColl then st
@@ -423,7 +447,7 @@ private theorem lhsRealOracleStep_support_cases (abortOnColl : Bool)
         exact Or.inl rfl
       | some basis =>
         simp only [hdec] at hmem
-        by_cases hval : isValidBasis d m basis = true
+        by_cases hval : isValidBasis (P.G₀.order desc) d m basis = true
         · simp only [hval, ↓reduceIte, PMF.support_bind, Set.mem_iUnion] at hmem
           rcases hmem with ⟨fid, _, hmem⟩
           by_cases hcoll : (abortOnColl && st.seenIds.any (· == fid)) = true
@@ -465,7 +489,7 @@ private theorem lhsIdenticalUntilBad_agree (P : DecodablePairingGroupFamily) (de
       cases lhsSignReqDecoder.decode q.2 with
       | none => rfl
       | some basis =>
-        by_cases hval : isValidBasis d m basis = true
+        by_cases hval : isValidBasis (P.G₀.order desc) d m basis = true
         · simp only [hval, ↓reduceIte]
           rw [PMF.bind_apply, PMF.bind_apply]
           refine tsum_congr fun fid => congrArg _ ?_
@@ -555,7 +579,7 @@ private theorem lhsRealOracle_bad_sign_le (P : DecodablePairingGroupFamily) (des
   | none =>
     simp [hcF]
   | some basis =>
-    by_cases hval : isValidBasis d m basis = true
+    by_cases hval : isValidBasis (P.G₀.order desc) d m basis = true
     · simp only [hval, ↓reduceIte, PMF.toOuterMeasure_bind_apply]
       -- Bound the collision probability pointwise by the indicator that `fid` is already seen.
       refine (tsum_le_tsum (g := fun fid : List Bool =>
@@ -643,37 +667,37 @@ private theorem lhsRealOracle_seenIds_grow (P : DecodablePairingGroupFamily) (de
       have hmem : (fid :: st.seenIds).any (· == fid) = true := by simp
       simp [hmem]
 
-private theorem succProbability_lhsNoColl_le_clean (P : DecodablePairingGroupFamily)
+private theorem succProbability_lhsNoColl_le_clean (P : BiDecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
     (sk : ZMod (P.G₀.order desc)) (ys : Fin d → ZMod (P.G₀.order desc)) :
     Game.succProbability
         ((ProbOracleComp.runWith
-            (lhsNoCollOracle P desc d m idLen (fun i => ys i • P.G₀.generator desc) sk)
+            (lhsNoCollOracle P.toDecodablePairingGroupFamily desc d m idLen
+              (fun i => ys i • P.G₀.generator desc) sk)
             (adversary n (encLHSWordPublicKey P.G₀
-              (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk)))
-            (lhsRealInit P desc)).bind
+              (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+                (fun i => ys i • P.G₀.generator desc) sk)))
+            (lhsRealInit P.toDecodablePairingGroupFamily desc)).bind
           (lhsRealEvalForgery P desc d m
-            (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk))) ≤
+            (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+              (fun i => ys i • P.G₀.generator desc) sk))) ≤
       Game.succProbability (lhsCleanBody P desc d m idLen adversary n sk ys) +
         ((ProbOracleComp.runWith
-            (lhsNoCollOracle P desc d m idLen (fun i => ys i • P.G₀.generator desc) sk)
+            (lhsNoCollOracle P.toDecodablePairingGroupFamily desc d m idLen
+              (fun i => ys i • P.G₀.generator desc) sk)
             (adversary n (encLHSWordPublicKey P.G₀
-              (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk)))
-            (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true}).toNNReal := by
-  have hle :
-      ((ProbOracleComp.runWith
-          (lhsNoCollOracle P desc d m idLen (fun i => ys i • P.G₀.generator desc) sk)
-          (adversary n (encLHSWordPublicKey P.G₀
-            (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk)))
-          (lhsRealInit P desc)).bind
-        (lhsRealEvalForgery P desc d m
-          (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk))) true ≤
+              (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+                (fun i => ys i • P.G₀.generator desc) sk)))
+            (lhsRealInit P.toDecodablePairingGroupFamily desc)).toOuterMeasure
+          {x | x.2.collided = true}).toNNReal := by
+  let Pd := P.toDecodablePairingGroupFamily
+  let gs := fun i : Fin d => ys i • P.G₀.generator desc
+  let pk := lhsUniformPK Pd desc d gs sk
+  let run := ProbOracleComp.runWith (lhsNoCollOracle Pd desc d m idLen gs sk)
+    (adversary n (encLHSWordPublicKey P.G₀ pk)) (lhsRealInit Pd desc)
+  have hle : (run.bind (lhsRealEvalForgery P desc d m pk)) true ≤
       (lhsCleanBody P desc d m idLen adversary n sk ys) true +
-        (ProbOracleComp.runWith
-          (lhsNoCollOracle P desc d m idLen (fun i => ys i • P.G₀.generator desc) sk)
-          (adversary n (encLHSWordPublicKey P.G₀
-            (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk)))
-          (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true} := by
+        run.toOuterMeasure {x | x.2.collided = true} := by
     rw [lhsCleanBody, PMF.bind_apply, PMF.bind_apply, PMF.toOuterMeasure_apply, ← tsum_add]
     refine tsum_le_tsum fun out => ?_
     by_cases hc : out.2.collided = true
@@ -681,50 +705,63 @@ private theorem succProbability_lhsNoColl_le_clean (P : DecodablePairingGroupFam
       simp only [hc, ↓reduceIte, PMF.pure_apply, Bool.true_eq_false, mul_zero, zero_add]
       exact mul_le_of_le_one_right (by positivity) (PMF.coe_le_one _ _)
     · rw [Set.indicator_of_notMem hc]
-      simp only [hc, Bool.false_eq_true, ↓reduceIte, add_zero, le_rfl]
+      simp only [hc, Bool.false_eq_true, ↓reduceIte, add_zero]
+      exact le_rfl
   ennreal_to_nnreal [Game.succProbability] using hle
 
 /-- **Hop 2:** Passing from `lhsRealBody` to the collision-free `lhsCleanBody` loses at most
 `2 * Q.choose 2 / 2 ^ idLen`. -/
-theorem succProbability_lhsRealBody_le_clean (P : DecodablePairingGroupFamily)
+theorem succProbability_lhsRealBody_le_clean (P : BiDecodablePairingGroupFamily)
     (desc : P.G₀.Desc) {d : ℕ} (m idLen : ℕ) (adversary : LHSAdversary) (n : ℕ)
     {sk : ZMod (P.G₀.order desc)} (ys : Fin d → ZMod (P.G₀.order desc)) {Q : ℕ}
     (hQ : (adversary n (encLHSWordPublicKey P.G₀
-      (lhsUniformPK P desc d (fun i => ys i • P.G₀.generator desc) sk))).IsQueryBounded Q) :
+      (lhsUniformPK P.toDecodablePairingGroupFamily desc d
+        (fun i => ys i • P.G₀.generator desc) sk))).IsQueryBounded Q) :
     (Game.succProbability (lhsRealBody P desc d m idLen adversary n sk ys) : ℝ) ≤
       (Game.succProbability (lhsCleanBody P desc d m idLen adversary n sk ys) : ℝ) +
         2 * ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen := by
   let gs := fun i : Fin d => ys i • P.G₀.generator desc
-  let pk := lhsUniformPK P desc d gs sk
+  let pk := lhsUniformPK P.toDecodablePairingGroupFamily desc d gs sk
   let prog := adversary n (encLHSWordPublicKey P.G₀ pk)
-  let ub := lhsIdenticalUntilBad P desc d m idLen gs sk
+  let ub := lhsIdenticalUntilBad P.toDecodablePairingGroupFamily desc d m idLen gs sk
   -- Apply `IdenticalUntilBad` and the birthday collision bound on `seenIds.length`.
-  have hadv := ub.advantage_le prog (lhsRealInit P desc) (lhsRealEvalForgery P desc d m pk)
+  have hadv := ub.advantage_le prog (lhsRealInit P.toDecodablePairingGroupFamily desc)
+    (lhsRealEvalForgery P desc d m pk)
   have hbad := ProbOracleComp.toOuterMeasure_bad_choose_two_le
-    (bad := fun st : LHSRealState P desc => st.collided = true)
-    (fun st : LHSRealState P desc => st.seenIds.length) (((2 : ℝ≥0∞) ^ idLen)⁻¹)
-    (lhsRealOracle_bad_step_le P desc d m idLen gs sk)
-    (lhsRealOracle_seenIds_grow P desc d m idLen gs sk) hQ
-    (show ¬(lhsRealInit P desc).collided = true from fun h => by simp [lhsRealInit] at h)
+    (bad := fun st : LHSRealState P.toDecodablePairingGroupFamily desc => st.collided = true)
+    (fun st : LHSRealState P.toDecodablePairingGroupFamily desc => st.seenIds.length)
+    (((2 : ℝ≥0∞) ^ idLen)⁻¹)
+    (lhsRealOracle_bad_step_le P.toDecodablePairingGroupFamily desc d m idLen gs sk)
+    (lhsRealOracle_seenIds_grow P.toDecodablePairingGroupFamily desc d m idLen gs sk) hQ
+    (show ¬(lhsRealInit P.toDecodablePairingGroupFamily desc).collided = true from
+      fun h => by simp [lhsRealInit] at h)
   simp only [lhsRealInit, List.length_nil] at hbad
-  have hbadReal : ((ProbOracleComp.runWith (lhsRealOracle P desc d m idLen gs sk) prog
-      (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true}).toReal ≤
+  have hbadReal : ((ProbOracleComp.runWith
+      (lhsRealOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk) prog
+      (lhsRealInit P.toDecodablePairingGroupFamily desc)).toOuterMeasure
+      {x | x.2.collided = true}).toReal ≤
       ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen := by
     ennreal_to_real at hbad
     simpa only [gs, pk, prog, lhsRealInit, Nat.mul_zero, Nat.zero_add, div_eq_mul_inv] using hbad
   have hnoCollEq :
-      (ProbOracleComp.runWith (lhsRealOracle P desc d m idLen gs sk) prog
-          (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true} =
-        (ProbOracleComp.runWith (lhsNoCollOracle P desc d m idLen gs sk) prog
-          (lhsRealInit P desc)).toOuterMeasure {x | x.2.collided = true} :=
-    ub.bad_eq prog (lhsRealInit P desc)
+      (ProbOracleComp.runWith
+          (lhsRealOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk) prog
+          (lhsRealInit P.toDecodablePairingGroupFamily desc)).toOuterMeasure
+          {x | x.2.collided = true} =
+        (ProbOracleComp.runWith
+          (lhsNoCollOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk) prog
+          (lhsRealInit P.toDecodablePairingGroupFamily desc)).toOuterMeasure
+          {x | x.2.collided = true} :=
+    ub.bad_eq prog (lhsRealInit P.toDecodablePairingGroupFamily desc)
   -- Combine the switching loss with the abort-event probability in `lhsNoCollOracle`.
   have hsucc := succProbability_lhsNoColl_le_clean P desc d m idLen adversary n sk ys
   have h1 := NNReal.coe_le_coe.mpr hsucc
   rw [NNReal.coe_add, ← hnoCollEq] at h1
   have hnoCollLe :
-      (Game.succProbability ((ProbOracleComp.runWith (lhsNoCollOracle P desc d m idLen gs sk)
-          prog (lhsRealInit P desc)).bind (lhsRealEvalForgery P desc d m pk)) : ℝ) ≤
+      (Game.succProbability ((ProbOracleComp.runWith
+          (lhsNoCollOracle P.toDecodablePairingGroupFamily desc d m idLen gs sk)
+          prog (lhsRealInit P.toDecodablePairingGroupFamily desc)).bind
+          (lhsRealEvalForgery P desc d m pk)) : ℝ) ≤
         (Game.succProbability (lhsCleanBody P desc d m idLen adversary n sk ys) : ℝ) +
           ((Q.choose 2 : ℕ) : ℝ) / 2 ^ idLen :=
     h1.trans (add_le_add le_rfl hbadReal)
@@ -749,8 +786,8 @@ structure LHSRealHashInv (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) 
 /-- Per-record invariant for a signed entry `p = (fid, basis)` in `st.signedTable`. -/
 structure LHSRealSignedEntryInv (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) (d m : ℕ)
     (st : LHSRealState P desc) (p : List Bool × List (List ℕ)) : Prop where
-  /-- The signed basis has valid dimensions `(d, m)`. -/
-  validBasis : isValidBasis d m p.2 = true
+  /-- The signed basis has valid canonical entries and dimensions `(d, m)`. -/
+  validBasis : isValidBasis (P.G₀.order desc) d m p.2 = true
   /-- The signed file identifier is recorded in `st.seenIds`. -/
   fid_mem : p.1 ∈ st.seenIds
   /-- Every tag index `j < m` has a `Sign`-allocated hash entry for `p.1`. -/
@@ -989,7 +1026,8 @@ theorem lhsLookupRealHash_eq_none_of_any_false {P : DecodablePairingGroupFamily}
 private theorem lhsNoCollOracle_sign_preserves_inv (P : DecodablePairingGroupFamily)
     (desc : P.G₀.Desc) (d m : ℕ) (fid : List Bool) (basis : List (List ℕ))
     (st : LHSRealState P desc) (hinv : LHSRealInv P desc d m st)
-    (hval : isValidBasis d m basis = true) (hseen : st.seenIds.any (· == fid) = false)
+    (hval : isValidBasis (P.G₀.order desc) d m basis = true)
+    (hseen : st.seenIds.any (· == fid) = false)
     {hs : List (P.G₀.Carrier desc)} {st1 : LHSRealState P desc}
     (h1 : (hs, st1) ∈ (lhsRealFillTags P desc false fid (List.range m) st).support) :
     LHSRealInv P desc d m { st1 with
@@ -1086,5 +1124,120 @@ theorem lhsNoCollOracle_preserves_inv (P : DecodablePairingGroupFamily)
     rw [heq]
     exact lhsNoCollOracle_sign_preserves_inv P desc d m fid basis st hinv hval
       (hseen.resolve_left (by decide)) h1
+
+/-! ### Stateful lazy-ROM bridges for `lhsWordSignBasis` and `lhsWordVerify` -/
+
+private theorem runWith_lhsRealHashStep_mapM (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    (fromHash : Bool) (fid : List Bool) (js : List ℕ) (st : LHSRealState P desc) :
+    OracleComp.runWith (fun p => lhsRealHashStep P desc fromHash p.1 p.2)
+        (js.mapM fun j => OracleComp.query (fid, j)) st =
+      lhsRealFillTags P desc fromHash fid js st := by
+  induction js generalizing st with
+  | nil => simp [lhsRealFillTags, runWith_norm]
+  | cons j js ih =>
+    simp only [List.mapM_cons, lhsRealFillTags, runWith_norm, pmf_norm]
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨h, st'⟩ _ => ?_
+    rw [ih st']
+    rfl
+
+/-- Stateful lazy-ROM bridge for `lhsWordSignBasis`: executing `lhsWordSignBasis` against
+`lhsRealHashStep` (`fromHash = false`) agrees identically in `(Option LHSWordBasisSig ×
+LHSRealState)` with filling tags via `lhsRealFillTags` and forming basis signatures. -/
+theorem runWith_lhsWordSignBasis_realHash (P : BiDecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    {d m limit : ℕ} (sk : ℕ)
+    (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
+    (gs : Fin d → P.G₀.Carrier desc) (hgs : ∀ i, gs i ≠ 0)
+    (hsk : 0 < sk ∧ sk < P.G₀.order desc) (fid : List Bool) {basis : List (List ℕ)}
+    (hbasis : isValidBasis (P.G₀.order desc) d m basis = true)
+    (st : LHSRealState P.toDecodablePairingGroupFamily desc) :
+    ProbOracleComp.runWith
+        (lhsTagOracleWordHandler P.toDecodablePairingGroupFamily desc
+          (fun p => lhsRealHashStep P.toDecodablePairingGroupFamily desc false p.1 p.2))
+        (lhsWordSignBasis P m limit sk
+          (lhsUniformPK P.toDecodablePairingGroupFamily desc d gs (sk : ZMod (P.G₀.order desc)))
+          fid basis) st =
+      (lhsRealFillTags P.toDecodablePairingGroupFamily desc false fid (List.range m) st).map
+        fun (hs, st') =>
+          (some ⟨fid, List.ofFn fun j : Fin m =>
+            P.G₀.encode desc ((sk : ZMod (P.G₀.order desc)) •
+              (∑ i : Fin d, toBasis (q := P.G₀.order desc) d m basis j i • gs i +
+                hs.getD j.val 0))⟩, st') := by
+  rw [lhsUniformPK, runWith_lhsWordSignBasis P desc sk hlim gs hgs hsk _ fid hbasis st,
+    runWith_lhsRealHashStep_mapM]
+  rfl
+
+/-- Stateful lazy-ROM bridge for `lhsWordVerify`: executing `lhsWordVerify` against
+`lhsRealHashStep` (`fromHash = true`) from any state `st` agrees identically in
+`(Bool × LHSRealState)` with completing tags via `lhsRealFillTags` and evaluating
+`lhsVerifyPred` against `lhsRealTagMap m st'.hashTable`. -/
+theorem runWith_lhsWordVerify_realHash (P : BiDecodablePairingGroupFamily) (desc : P.G₀.Desc)
+    (d : ℕ) {m limit : ℕ} (hlim : ∀ h : P.G₀.Carrier desc, (P.G₀.encode desc h).length ≤ limit)
+    (pk : LHSWordPublicKey P.G₀) (forgery : LHSWordForgery)
+    (hwf : (pk.isValid P desc d && forgery.vec.isValid (P.G₀.order desc) d m &&
+      forgery.vec.isNonzero && P.isElem₀ (desc, forgery.signature)) = true)
+    (st : LHSRealState P.toDecodablePairingGroupFamily desc) :
+    ProbOracleComp.runWith
+        (lhsTagOracleWordHandler P.toDecodablePairingGroupFamily desc
+          (fun p => lhsRealHashStep P.toDecodablePairingGroupFamily desc true p.1 p.2))
+        (lhsWordVerify P d m limit pk forgery) st =
+      (lhsRealFillTags P.toDecodablePairingGroupFamily desc true forgery.id (List.range m)
+        st).map fun (_, st') =>
+          (lhsVerifyPred P desc d m pk (lhsRealTagMap m st'.hashTable) forgery, st') := by
+  let P0 := P.toDecodablePairingGroupFamily
+  have hfill : ∀ (js : List ℕ) (st0 : LHSRealState P0 desc) {hs : List (P.G₀.Carrier desc)}
+      {st1 : LHSRealState P0 desc}, js.Nodup →
+      (hs, st1) ∈ (lhsRealFillTags P0 desc true forgery.id js st0).support →
+      (∀ k ∉ js, lhsLookupRealHash st1.hashTable forgery.id k =
+          lhsLookupRealHash st0.hashTable forgery.id k) ∧
+        ∀ (k : ℕ) (hk : k < js.length), ∃ e,
+          lhsLookupRealHash st1.hashTable forgery.id js[k] = some e ∧ e.elem = hs.getD k 0 := by
+    intro js
+    induction js with
+    | nil =>
+      intro st0 hs st1 _ hmem
+      supp_cases hmem [lhsRealFillTags]
+      exact ⟨fun _ _ => rfl, fun _ hk => absurd hk (Nat.not_lt_zero _)⟩
+    | cons j js ih =>
+      intro st0 hs st1 hnd hmem
+      obtain ⟨hjNot, hnd'⟩ := List.nodup_cons.mp hnd
+      supp_cases hmem [lhsRealFillTags] with ⟨⟨h, stMid⟩, h1, ⟨hs1, st2⟩, h2, rfl, rfl⟩
+      obtain ⟨hpres, htail⟩ := ih stMid hnd' h2
+      have hstep : (∃ e, lhsLookupRealHash stMid.hashTable forgery.id j = some e ∧ e.elem = h) ∧
+          (∀ k, k ≠ j → lhsLookupRealHash stMid.hashTable forgery.id k =
+            lhsLookupRealHash st0.hashTable forgery.id k) := by
+        dsimp only [lhsRealHashStep] at h1
+        cases hlu : lhsLookupRealHash st0.hashTable forgery.id j with
+        | some e =>
+          supp_cases h1 [hlu]
+          exact ⟨⟨e, hlu, rfl⟩, fun _ _ => rfl⟩
+        | none =>
+          supp_cases h1 [hlu] with ⟨y, rfl, rfl⟩
+          exact ⟨⟨⟨forgery.id, j, y • P0.G₀.generator desc, true⟩,
+            by simp [lhsLookupRealHash], rfl⟩,
+            fun k hk => by simp [lhsLookupRealHash, Ne.symm hk]⟩
+      refine ⟨fun k hk => (hpres k fun h => hk (List.mem_cons_of_mem _ h)).trans
+          (hstep.2 k fun h => hk (h ▸ List.mem_cons_self)), fun k hk => ?_⟩
+      cases k with
+      | zero => simpa [hpres j hjNot] using hstep.1
+      | succ k' => exact htail k' (Nat.lt_of_succ_lt_succ hk)
+  rw [runWith_lhsWordVerify P desc d hlim _ pk forgery hwf st, runWith_lhsRealHashStep_mapM]
+  refine Probability.PMF.map_congr_on_support _ _ _ fun ⟨hs, st'⟩ hmem => ?_
+  obtain ⟨_, hget⟩ := hfill (List.range m) st List.nodup_range hmem
+  refine Prod.ext ?_ rfl
+  simp only [Prod.map_apply, lhsVerifyPred, hwf, Bool.true_and]
+  have hhv :
+      hashVec (lhsParams P0 desc (decode₀Fin P0 desc pk.dataGenerators d)
+          (fun _ j => hs.getD j.val 0))
+        forgery.id (forgery.vec.toTaggedVec (P.G₀.order desc) d m) =
+      hashVec (lhsParams P0 desc (decode₀Fin P0 desc pk.dataGenerators d)
+          (lhsRealTagMap m st'.hashTable))
+        forgery.id (forgery.vec.toTaggedVec (P.G₀.order desc) d m) := by
+    simp only [hashVec, lhsParams]
+    congr 1
+    refine Finset.sum_congr rfl fun j _ => ?_
+    obtain ⟨e, hlu, hel⟩ := hget j.val (by simp)
+    simp only [List.getElem_range] at hlu
+    simp [lhsRealTagMap, hlu, hel]
+  rw [hhv]
 
 end Cslib.Crypto.LinearHomomorphicSig

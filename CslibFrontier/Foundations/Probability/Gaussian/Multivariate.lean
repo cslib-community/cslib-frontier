@@ -10,10 +10,15 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.Distributions.Gaussian.Multivariate
 public import Mathlib.Probability.Independence.Basic
+import CslibFrontier.Foundations.Probability.Gaussian.Moments
 import CslibFrontier.Foundations.Probability.Gaussian.Real
 import Mathlib.Probability.Distributions.Gaussian.Fernique
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Basic
 import Mathlib.Probability.Distributions.Gaussian.HasGaussianLaw.Independence
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Projections of the standard Gaussian measure
@@ -58,6 +63,10 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
 * `Cslib.ForMathlib.ProbabilityTheory.measurePreserving_rot_prod_gaussianReal`,
   `Cslib.ForMathlib.ProbabilityTheory.gaussianReal_prod_map_rot`: rotational invariance of 2D
   unit-variance Gaussian products.
+* `Cslib.ForMathlib.ProbabilityTheory.integrable_norm_pow_stdGaussian`,
+  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_inner_unit_moments`,
+  `Cslib.ForMathlib.ProbabilityTheory.stdGaussian_norm_sq_moments`: norm-power integrability,
+  unit-direction moments, and squared-norm moments of `stdGaussian`.
 -/
 
 public section
@@ -257,5 +266,108 @@ theorem gaussianReal_prod_map_rot {c s : ℝ} (hcs : c ^ 2 + s ^ 2 = 1) (a b : �
         rw [(measurePreserving_rot_prod_gaussianReal hcs).map_eq]
     _ = (gaussianReal (c * a + s * b) 1).prod (gaussianReal (-s * a + c * b) 1) :=
         (hshift _ _).symm
+
+/-- Every nonnegative integer power `‖g‖ ^ k` is integrable under `stdGaussian E`. -/
+theorem integrable_norm_pow_stdGaussian {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    (k : ℕ) : Integrable (fun g : E => ‖g‖ ^ k) (stdGaussian E) := by
+  rcases eq_or_ne k 0 with rfl | hk
+  · simp
+  · exact (IsGaussian.memLp_id (stdGaussian E) (k : ENNReal) (by simp)).integrable_norm_pow
+      (Nat.cast_ne_zero.mpr hk)
+
+/-- Standard Gaussian directional moments on `E`: for every unit vector `u` (`‖u‖ = 1`),
+`g ↦ ⟪u, g⟫` lies in `L²(stdGaussian E)` with `E[⟪u, g⟫] = 0` and `E[⟪u, g⟫²] = 1`. -/
+theorem stdGaussian_inner_unit_moments {E : Type*} [NormedAddCommGroup E]
+    [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    {u : E} (hu : ‖u‖ = 1) :
+    MemLp (fun g : E => ⟪u, g⟫) 2 (stdGaussian E) ∧
+    (∫ g : E, ⟪u, g⟫ ∂stdGaussian E = 0) ∧
+    (∫ g : E, ⟪u, g⟫ ^ 2 ∂stdGaussian E = 1) := by
+  have hproj : MeasurePreserving (fun g : E => ⟪u, g⟫) (stdGaussian E) (gaussianReal 0 1) :=
+    ⟨by fun_prop, stdGaussian_map_inner_unit hu⟩
+  refine ⟨by simpa [Function.comp_def] using
+      (memLp_id_gaussianReal (μ := (0 : ℝ)) (v := 1) 2).comp_measurePreserving hproj,
+    (integral_map hproj.aemeasurable (f := id) (by fun_prop)).symm.trans (by
+      rw [hproj.map_eq]
+      simp),
+    (integral_map hproj.aemeasurable (f := fun t : ℝ => t ^ 2) (by fun_prop)).symm.trans (by
+      rw [hproj.map_eq, integral_sq_gaussianReal])⟩
+
+/-- First, second, and centered squared moments of `‖u‖² / d` under
+`stdGaussian (EuclideanSpace ℝ (Fin d))` (`1 ≤ d`): `E[‖u‖²] = d`, `E[‖u‖² / d - 1] = 0`, and
+`E[(‖u‖² / d - 1)²] = 2 / d`. -/
+theorem stdGaussian_norm_sq_moments {d : ℕ} (hd : 1 ≤ d) :
+    Integrable (fun u : EuclideanSpace ℝ (Fin d) => ‖u‖)
+      (stdGaussian (EuclideanSpace ℝ (Fin d))) ∧
+    (∫ u : EuclideanSpace ℝ (Fin d), ‖u‖ ^ 2 ∂stdGaussian (EuclideanSpace ℝ (Fin d)) =
+      (d : ℝ)) ∧
+    Integrable (fun u : EuclideanSpace ℝ (Fin d) => ‖u‖ ^ 2 / (d : ℝ) - 1)
+      (stdGaussian (EuclideanSpace ℝ (Fin d))) ∧
+    (∫ u : EuclideanSpace ℝ (Fin d), (‖u‖ ^ 2 / (d : ℝ) - 1)
+      ∂stdGaussian (EuclideanSpace ℝ (Fin d)) = 0) ∧
+    Integrable (fun u : EuclideanSpace ℝ (Fin d) => (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2)
+      (stdGaussian (EuclideanSpace ℝ (Fin d))) ∧
+    (∫ u : EuclideanSpace ℝ (Fin d), (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2
+      ∂stdGaussian (EuclideanSpace ℝ (Fin d)) = 2 / (d : ℝ)) := by
+  let μ := stdGaussian (EuclideanSpace ℝ (Fin d))
+  let e (i : Fin d) : EuclideanSpace ℝ (Fin d) := EuclideanSpace.single i 1
+  have hd0 : (d : ℝ) ≠ 0 := by positivity
+  have h2i := integrable_norm_pow_stdGaussian (E := EuclideanSpace ℝ (Fin d)) 2
+  have h4i := integrable_norm_pow_stdGaussian (E := EuclideanSpace ℝ (Fin d)) 4
+  have hnorm (u : EuclideanSpace ℝ (Fin d)) : ‖u‖ ^ 2 = ∑ i : Fin d, ⟪e i, u⟫ ^ 2 := by
+    simp [e, EuclideanSpace.inner_single_left, EuclideanSpace.real_norm_sq_eq]
+  have h4i1 : Integrable (fun t : ℝ => t ^ 4) (gaussianReal 0 1) := by
+    simpa [Real.norm_eq_abs, Even.pow_abs (by decide : Even 4)] using
+      (memLp_id_gaussianReal (μ := 0) (v := 1) 4).integrable_norm_pow (by norm_num)
+  have hmp (i : Fin d) : MeasurePreserving (fun u => ⟪e i, u⟫) μ (gaussianReal 0 1) :=
+    ⟨by fun_prop, stdGaussian_map_inner_unit (by simp [e])⟩
+  have hci (i : Fin d) := stdGaussian_inner_unit_moments (u := e i) (by simp [e])
+  have h2 : ∫ u : EuclideanSpace ℝ (Fin d), ‖u‖ ^ 2 ∂μ = (d : ℝ) := by
+    simp_rw [hnorm]
+    rw [integral_finsetSum _ fun i _ => (hci i).1.integrable_sq]
+    simp [fun i => (hci i).2.2]
+  have hprod_int (i j : Fin d) :
+      Integrable (fun u : EuclideanSpace ℝ (Fin d) => ⟪e i, u⟫ ^ 2 * ⟪e j, u⟫ ^ 2) μ :=
+    (((hmp i).integrable_comp_of_integrable h4i1).add
+      ((hmp j).integrable_comp_of_integrable h4i1)).mono' (by fun_prop) (ae_of_all _ fun u => by
+        dsimp only [Pi.add_apply, Function.comp_apply]
+        rw [Real.norm_of_nonneg (by positivity)]
+        nlinarith [sq_nonneg (⟪e i, u⟫ ^ 2 - ⟪e j, u⟫ ^ 2)])
+  have h4 : ∫ u : EuclideanSpace ℝ (Fin d), ‖u‖ ^ 4 ∂μ = (d : ℝ) * ((d : ℝ) + 2) := by
+    rw [show (fun u : EuclideanSpace ℝ (Fin d) => ‖u‖ ^ 4) =
+        fun u => ∑ i : Fin d, ∑ j : Fin d, ⟪e i, u⟫ ^ 2 * ⟪e j, u⟫ ^ 2 from funext fun u => by
+          rw [show (4 : ℕ) = 2 * 2 by rfl, pow_mul, hnorm, sq, Finset.sum_mul_sum],
+      integral_finsetSum _ fun i _ => integrable_finsetSum _ fun j _ => hprod_int i j]
+    trans ∑ i : Fin d, ∑ j : Fin d, (1 + if j = i then (2 : ℝ) else 0)
+    · refine Finset.sum_congr rfl fun i _ => (integral_finsetSum _ fun j _ => hprod_int i j).trans
+        (Finset.sum_congr rfl fun j _ => ?_)
+      by_cases hji : j = i
+      · subst hji
+        simpa [show ∀ t : ℝ, t ^ 2 * t ^ 2 = t ^ 4 from fun _ => by ring] using
+          ((integral_map (hmp j).aemeasurable (f := fun t : ℝ => t ^ 4) (by fun_prop)).symm.trans
+            (by rw [(hmp j).map_eq, integral_pow_four_gaussianReal])).trans (by norm_num)
+      · rw [ite_eq_right_iff.mpr (fun h => absurd h hji), add_zero,
+          ← integral_map (φ := fun u => (⟪e i, u⟫, ⟪e j, u⟫))
+            (f := fun p : ℝ × ℝ => p.1 ^ 2 * p.2 ^ 2) (by fun_prop) (by fun_prop),
+          stdGaussian_map_inner_prod (by simp [e, EuclideanSpace.inner_single_left, hji]),
+          show ‖e i‖₊ ^ 2 = 1 by simp [e], show ‖e j‖₊ ^ 2 = 1 by simp [e],
+          integral_prod_mul (f := fun t : ℝ => t ^ 2) (g := fun t : ℝ => t ^ 2),
+          integral_sq_gaussianReal, mul_one]
+    · simp [Finset.sum_add_distrib, mul_add]
+  have hsubi : Integrable (fun u : EuclideanSpace ℝ (Fin d) =>
+      ‖u‖ ^ 4 / (d : ℝ) ^ 2 - 2 / (d : ℝ) * ‖u‖ ^ 2) μ := (h4i.div_const _).sub (h2i.const_mul _)
+  have hexp : (fun u : EuclideanSpace ℝ (Fin d) => (‖u‖ ^ 2 / (d : ℝ) - 1) ^ 2) =
+      fun u => ‖u‖ ^ 4 / (d : ℝ) ^ 2 - 2 / (d : ℝ) * ‖u‖ ^ 2 + 1 := funext fun _ => by ring
+  refine ⟨by simpa only [pow_one] using integrable_norm_pow_stdGaussian (E := _) 1,
+    h2, (h2i.div_const _).sub (integrable_const 1), by
+      rw [integral_sub (h2i.div_const _) (integrable_const 1), integral_div, h2, div_self hd0]
+      simp,
+    hexp ▸ hsubi.add (integrable_const 1), by
+      rw [hexp, integral_add hsubi (integrable_const 1),
+        integral_sub (h4i.div_const _) (h2i.const_mul _), integral_div, integral_const_mul, h4, h2]
+      simp only [integral_const, probReal_univ, smul_eq_mul, mul_one]
+      field_simp [hd0]
+      ring⟩
 
 end Cslib.ForMathlib.ProbabilityTheory

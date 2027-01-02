@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Distributed.CRDT.CmRDT
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Foundations.Data.List.FilterMap
-import CslibFrontier.Foundations.Data.List.FilterPos
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
 
 /-!
@@ -745,7 +744,8 @@ private theorem idxOf_filter_lt_of_lt {γ : Type*} [DecidableEq γ]
     (ha : a ∈ l) (hb : b ∈ l) (hpa : p a = true) (hpb : p b = true)
     (hlt : l.idxOf a < l.idxOf b) :
     (l.filter p).idxOf a < (l.filter p).idxOf b := by
-  obtain ⟨idx, hval, hmono⟩ := Cslib.ForMathlib.List.filter_strictMono_indices l p
+  obtain ⟨idx, hval⟩ := List.sublist_iff_exists_fin_orderEmbedding_get_eq.mp
+    (List.filter_sublist (l := l) (p := p))
   have hfa : (l.filter p).idxOf a < (l.filter p).length :=
     List.idxOf_lt_length_of_mem (List.mem_filter.mpr ⟨ha, hpa⟩)
   have hfb : (l.filter p).idxOf b < (l.filter p).length :=
@@ -757,11 +757,7 @@ private theorem idxOf_filter_lt_of_lt {γ : Type*} [DecidableEq γ]
     (congrArg l.idxOf ((List.getElem_idxOf hfb).symm.trans (hval ⟨_, hfb⟩))).trans
       (hnd.idxOf_getElem _ _)
   rw [hia, hib] at hlt
-  rcases lt_trichotomy ((l.filter p).idxOf a) ((l.filter p).idxOf b) with h | heq | hgt
-  · exact h
-  · have hfin : (⟨(l.filter p).idxOf a, hfa⟩ : Fin _) = ⟨(l.filter p).idxOf b, hfb⟩ := Fin.ext heq
-    exact absurd (hfin ▸ hlt) (lt_irrefl _)
-  · exact absurd (hlt.trans (hmono ⟨_, hfb⟩ ⟨_, hfa⟩ hgt)) (lt_irrefl _)
+  exact idx.lt_iff_lt.mp (show idx ⟨_, hfa⟩ < idx ⟨_, hfb⟩ from hlt)
 
 private theorem toList_getElem?_idxOf {s : RGAState P α} (hwf : s.WellFormed)
     {id : RGAId P} {c : RGACell P α} (hvis : id ∈ s.toVisibleIds) (hcell : s.cell id = some c) :

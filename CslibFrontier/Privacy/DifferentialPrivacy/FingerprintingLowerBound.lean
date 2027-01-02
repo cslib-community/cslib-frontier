@@ -20,16 +20,33 @@ import CslibFrontier.Tactic.ENNRealToReal
 /-!
 # Fingerprinting-code lower bounds for approximate differential privacy
 
-This module establishes the **Bun–Ullman–Vadhan** [BunUllmanVadhan2018] and **Steinke–Ullman**
-[SteinkeUllman2017] sample-complexity and accuracy lower bounds for `(ε, δ)`-differentially private
-one-way marginals (`Cslib.Privacy.oneWayMarginals`, building on Tardos's fingerprinting codes
-[Tardos2008] and the exact finite Beta-binomial code law in
+This module proves explicit finite-sample `n = Ω(√|κ| / (α ε))` sample-complexity and accuracy
+lower bounds for discrete (`PMF`-valued) `(ε, δ)`-differentially private mechanisms answering
+one-way marginals (`Cslib.Privacy.oneWayMarginals`) in the `n · δ ≤ 1 / 48` regime, after the
+fingerprinting-code approach of [BunUllmanVadhan2018] and [SteinkeUllman2017] (building on Tardos's
+fingerprinting codes [Tardos2008] and the exact finite Beta-binomial code law in
 `CslibFrontier.Privacy.DifferentialPrivacy.FingerprintingCodes`).
 
-Whereas the packing lower bound of `CslibFrontier.Privacy.DifferentialPrivacy.Packing`
-[DworkRoth2014] requires pure `(ε, 0)`-differential privacy and yields `n = Ω(|κ| / ε)`,
-fingerprinting codes apply to approximate `(ε, δ)`-differential privacy for `δ = O(1 / n)` and
-prove the optimal `n = Ω(√|κ| / (α ε))` tradeoff:
+### Scope and model notes
+
+* **Omitted `√(log (1 / δ))` factor (partial / intermediate formulation):** Whereas the packing
+  lower bound of `CslibFrontier.Privacy.DifferentialPrivacy.Packing` [DworkRoth2014] applies to
+  pure `(ε, 0)`-differential privacy and yields `n = Ω(|κ| / ε)`, the fingerprinting bounds proved
+  here hold for approximate `(ε, δ)`-differential privacy whenever `n · δ ≤ 1 / 48` and yield
+  `n = Ω(√|κ| / (α ε))`. They do **not** establish the `√(log (1 / δ))` factor of
+  [SteinkeUllman2017] (*Between Pure and Approximate Differential Privacy*, which strengthens the
+  tradeoff to `n = Ω(√(|κ| log (1 / δ)) / (α ε))` up to `Ω(|κ| / (α ε))` in the intermediate `δ`
+  regime). Accordingly, the `n = Ω(√|κ| / (α ε))` bound proved here is not optimal in `δ` for
+  small `δ` (for instance, at `δ = 0` or exponentially small `δ`, pure-DP packing already gives
+  `n = Ω(|κ| / ε)`, and at `δ = n ^ (-2)` the full [SteinkeUllman2017] bound is stronger by
+  `√(log n)`); the `√(log (1 / δ))` interpolation remains open.
+* **Discrete `PMF` mechanism model:** Inheriting `Cslib.Privacy.DifferentiallyPrivate`, every
+  theorem in this module quantifies over mechanisms `M : (ι → κ → Bool) → PMF R` (or
+  `PMF (κ → ℝ)`) with discrete (countably supported) output laws. Continuous `Measure`-valued
+  mechanisms (such as `laplaceMeasure` or continuous Gaussian mechanisms) require a separate
+  discretization / rounding bridge before these theorems apply.
+
+The development proceeds in three steps:
 
 1. **Master expected-error bound**
    (`DifferentiallyPrivate.sqrt_card_mul_le_of_expected_error`):
@@ -321,7 +338,8 @@ private theorem sqrt_card_mul_le_of_expected_error_fin {n : ℕ} (hn : 1 ≤ n)
   linarith [hlb.trans hub]
 
 /-- **Master expected-error fingerprinting bound on an arbitrary nonempty finite row type `ι`**
-[BunUllmanVadhan2018] [SteinkeUllman2017]: if an `(ε, δ)`-differentially private mechanism `M`
+(after [BunUllmanVadhan2018] and [SteinkeUllman2017], without the `√(log (1 / δ))` factor of
+[SteinkeUllman2017]): if a discrete (`PMF`-valued) `(ε, δ)`-differentially private mechanism `M`
 (with `0 ≤ ε`, `δ ≠ ⊤`) and bounded estimator `|proj r j| ≤ 1` achieves expected normalized error
 at most `γ` on every one-way marginal of every dataset on `ι`, then
 `√|κ| · (1 / 6 - γ / 2 - (1 + exp (-ε)) · |ι| · δ) ≤ |ι| · (exp ε - exp (-ε)) / 2`. -/
@@ -357,8 +375,10 @@ variable {ι κ : Type*} [Fintype ι] [Nonempty ι] [Fintype κ]
   {M : (ι → κ → Bool) → PMF (κ → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
 
 /-- **General `(α, β, ε, δ)` high-probability fingerprinting bound for one-way marginals**
-[BunUllmanVadhan2018] [SteinkeUllman2017]: if an `(ε, δ)`-differentially private mechanism answers
-each one-way marginal within additive error `α · |ι|` with probability at least `1 - β`, then
+(after [BunUllmanVadhan2018] and [SteinkeUllman2017], without the `√(log (1 / δ))` factor of
+[SteinkeUllman2017]): if a discrete (`PMF`-valued) `(ε, δ)`-differentially private mechanism
+answers each one-way marginal within additive error `α · |ι|` with probability at least `1 - β`,
+then
 `√|κ| · (1 / 6 - (α + β) / 2 - (1 + exp (-ε)) · |ι| · δ) ≤ |ι| · (exp ε - exp (-ε)) / 2`. -/
 theorem sqrt_card_mul_le_of_oneWayMarginals_prob
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hε : 0 ≤ ε) (hδ : δ ≠ ⊤)
@@ -374,8 +394,9 @@ theorem sqrt_card_mul_le_of_oneWayMarginals_prob
     (fun x j => tsum_clipUnit_error_le_of_toOuterMeasure (M x) x j hα (hp x j))
 
 /-- **Constant-error `(ε, δ)`-DP one-way marginals lower bound (`n = Ω(√|κ| / ε)`)**
-[BunUllmanVadhan2018] [SteinkeUllman2017]: for `0 ≤ ε ≤ 1`, `0 ≤ α`, `α + β ≤ 1 / 6`, and
-`|ι| · δ ≤ 1 / 48`, any `(ε, δ)`-differentially private mechanism answering every one-way marginal
+(after [BunUllmanVadhan2018] and [SteinkeUllman2017], without the `√(log (1 / δ))` factor of
+[SteinkeUllman2017]): for `0 ≤ ε ≤ 1`, `0 ≤ α`, `α + β ≤ 1 / 6`, and `|ι| · δ ≤ 1 / 48`, any
+discrete (`PMF`-valued) `(ε, δ)`-differentially private mechanism answering every one-way marginal
 within additive error `α · |ι|` with probability at least `1 - β` satisfies
 `√|κ| ≤ 36 · |ι| · ε`. -/
 theorem sqrt_card_le_of_oneWayMarginals
@@ -398,9 +419,11 @@ section SmallError
 variable {ι κ : Type*} [Fintype ι] [Fintype κ]
   {M : (ι → κ → Bool) → PMF (κ → ℝ)} {ε : ℝ} {δ : ℝ≥0∞}
 
-/-- **Padded unnormalized-error fingerprinting bound** [BunUllmanVadhan2018] [SteinkeUllman2017]:
-for any active block size `1 ≤ m ≤ |ι|`, padding `m`-row datasets with `|ι| - m` all-`false` rows
-leaves `oneWayMarginals` unchanged and preserves `HammingAdjacent`, yielding
+/-- **Padded unnormalized-error fingerprinting bound** (after [BunUllmanVadhan2018] and
+[SteinkeUllman2017], without the `√(log (1 / δ))` factor of [SteinkeUllman2017]): for any discrete
+(`PMF`-valued) `(ε, δ)`-differentially private mechanism and active block size `1 ≤ m ≤ |ι|`,
+padding `m`-row datasets with `|ι| - m` all-`false` rows leaves `oneWayMarginals` unchanged and
+preserves `HammingAdjacent`, yielding
 `√|κ| · (1 / 6 - (E / m + β) / 2 - (1 + exp (-ε)) · m · δ) ≤ m · (exp ε - exp (-ε)) / 2`. -/
 theorem sqrt_card_mul_le_of_oneWayMarginals_unnormalized
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) (hε : 0 ≤ ε) (hδ : δ ≠ ⊤)
@@ -423,10 +446,11 @@ theorem sqrt_card_mul_le_of_oneWayMarginals_unnormalized
         div_mul_cancel₀ E hm_pos.ne'] using hp (padDataset pos (fun _ => false) y) j
   simpa only [Fintype.card_fin] using hres
 
-/-- **Unnormalized error lower bound for `(ε, δ)`-DP one-way marginals** [BunUllmanVadhan2018]
-[SteinkeUllman2017]: for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`, `0 ≤ E ≤ |ι| / 12`, `β ≤ 1 / 12`, and
-`|ι| · δ ≤ 1 / 48`, any `(ε, δ)`-differentially private mechanism answering every one-way marginal
-within additive error `E` with probability at least `1 - β` satisfies
+/-- **Unnormalized error lower bound for `(ε, δ)`-DP one-way marginals** (after
+[BunUllmanVadhan2018] and [SteinkeUllman2017], without the `√(log (1 / δ))` factor of
+[SteinkeUllman2017]): for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`, `0 ≤ E ≤ |ι| / 12`, `β ≤ 1 / 12`, and
+`|ι| · δ ≤ 1 / 48`, any discrete (`PMF`-valued) `(ε, δ)`-differentially private mechanism answering
+every one-way marginal within additive error `E` with probability at least `1 - β` satisfies
 `√|κ| ≤ 36 · (12 E + 1) · ε`. -/
 theorem sqrt_card_le_of_oneWayMarginals_unnormalized [Nonempty ι]
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ)
@@ -470,10 +494,12 @@ private theorem sqrt_card_le_of_oneWayMarginals_scaled [Nonempty ι]
   linarith
 
 /-- **Small-error `(ε, δ)`-DP one-way marginals sample-complexity lower bound
-(`n = Ω(√|κ| / (α ε))`)** [BunUllmanVadhan2018] [SteinkeUllman2017]: for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`,
-`0 ≤ α ≤ 1 / 12`, `β ≤ 1 / 12`, and `|ι| · δ ≤ 1 / 48`, any `(ε, δ)`-differentially private
-mechanism answering every one-way marginal within additive error `α · |ι|` with probability at
-least `1 - β` satisfies `√|κ| ≤ 504 · α · |ι| · ε`. -/
+(`n = Ω(√|κ| / (α ε))`)** (after [BunUllmanVadhan2018] and [SteinkeUllman2017], omitting the
+`√(log (1 / δ))` factor of [SteinkeUllman2017] and therefore not optimal in `δ` for small `δ`):
+for `1 ≤ |ι|`, `0 ≤ ε ≤ 1`, `0 ≤ α ≤ 1 / 12`, `β ≤ 1 / 12`, and `|ι| · δ ≤ 1 / 48`, any discrete
+(`PMF`-valued) `(ε, δ)`-differentially private mechanism answering every one-way marginal within
+additive error `α · |ι|` with probability at least `1 - β` satisfies
+`√|κ| ≤ 504 · α · |ι| · ε`. -/
 theorem sqrt_card_le_of_oneWayMarginals_small_error [Nonempty ι]
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ)
     (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hδ : δ ≠ ⊤)
@@ -489,10 +515,12 @@ theorem sqrt_card_le_of_oneWayMarginals_small_error [Nonempty ι]
     have h := hM.sqrt_card_le_of_oneWayMarginals_scaled hε0 hε1 hδ hα0 hα hβ hδ_small hp
     nlinarith
 
-/-- **Existential inaccuracy witness for `(ε, δ)`-DP one-way marginals** [BunUllmanVadhan2018]
-[SteinkeUllman2017]: whenever `36 · (12 α |ι| + 1) · ε < √|κ|` (with `0 ≤ ε ≤ 1`,
-`0 ≤ α ≤ 1 / 12`, `|ι| · δ ≤ 1 / 48`), every `(ε, δ)`-differentially private mechanism incurs
-`ℓ∞` error exceeding `α · |ι|` with probability strictly greater than `1 / 12` on some dataset. -/
+/-- **Existential inaccuracy witness for `(ε, δ)`-DP one-way marginals** (after
+[BunUllmanVadhan2018] and [SteinkeUllman2017], without the `√(log (1 / δ))` factor of
+[SteinkeUllman2017]): whenever `36 · (12 α |ι| + 1) · ε < √|κ|` (with `0 ≤ ε ≤ 1`,
+`0 ≤ α ≤ 1 / 12`, `|ι| · δ ≤ 1 / 48`), every discrete (`PMF`-valued) `(ε, δ)`-differentially
+private mechanism incurs `ℓ∞` error exceeding `α · |ι|` with probability strictly greater than
+`1 / 12` on some dataset. -/
 theorem exists_error_gt_of_oneWayMarginals [Nonempty ι]
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ)
     (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) (hδ : δ ≠ ⊤)

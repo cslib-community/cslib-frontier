@@ -34,6 +34,8 @@ via `IsReachableReplyBounded` in `.erasing` mode or `AdaptiveProfile.withRequest
 ## Main definitions and results
 
 * `AdaptiveProfile.withRequestCost`, `DistWriteOnceComposeCuts`.
+* `AdaptiveHasPolyRequestCost.absorbAdaptiveAdversary`,
+  `adversaryRequestCostBounded_adaptiveHybridSim`: request-cost transport.
 * `AdaptiveHasPolyRequestCost.absorbAdaptiveHybrid_toWriteOnce`,
   `adaptiveExecCap_compose_toWriteOnce_of_requestCost`.
 * `distWriteOnceComposeDummy_execCut_of_cuts`, `distWriteOnceCompose_steady_execCut_of_erasing`,
@@ -130,7 +132,9 @@ private theorem poly_scale_le {c d a k x : ℕ} (h : a ≤ k * x) (hx : 1 ≤ x)
     rw [Nat.mul_pow, ← Nat.mul_assoc]
     exact Nat.mul_le_mul (Nat.le_succ _) (Nat.pow_le_pow_right hx (Nat.le_succ d))
 
-private theorem rc_absorbAdv {NQ NR View : Type}
+/-- Absorbing an `AdversaryRequestCostBounded` adaptive adversary preserves
+`AdaptiveHasPolyRequestCost`. -/
+theorem AdaptiveHasPolyRequestCost.absorbAdaptiveAdversary {NQ NR View : Type}
     {aNet : WordPort (AdaptiveNetQ n I NQ) (AdaptiveNetR O NR View)} {control : WordPort Q R}
     {A : AdaptiveAdversary n I O NQ NR View Q R} {Z : AdaptiveEnvironment n I O Q R}
     (hZ : AdaptiveHasPolyRequestCost party control Z)
@@ -181,8 +185,9 @@ private theorem isCostBounded_liftSimSubNet {α : Type} (dVρ : Decoder eVρ) (d
       · exact .pure _ _
     · exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)).mono (Nat.le_add_right _ 1)
 
-private theorem rc_adaptiveHybridSim (mode : CorruptionMode) (C₀ : ℕ → Finset (Fin n))
-    (dVρ : Decoder eVρ) (dV₁ : Decoder eV₁) (dV₂ : Decoder eV₂)
+/-- `adaptiveHybridSim` preserves `AdversaryRequestCostBounded`. -/
+theorem adversaryRequestCostBounded_adaptiveHybridSim (mode : CorruptionMode)
+    (C₀ : ℕ → Finset (Fin n)) (dVρ : Decoder eVρ) (dV₁ : Decoder eV₁) (dV₂ : Decoder eV₂)
     {S_D : AdaptiveAdversary n J K FQ FR V₂ (AdaptiveNetQ n J XQ) (AdaptiveNetR K XR V₁)}
     (hS : AdversaryRequestCostBounded (n := 0) (sub.adaptiveNet nq₂ dV₂)
       (sub.adaptiveNet nq₁ dV₁) (fun κ _ => S_D.machine κ)) :
@@ -341,7 +346,7 @@ theorem adaptiveExecCap_compose_toWriteOnce_of_requestCost
     AdaptiveExecCap mode io.party (raw.sum (subIo.party.sum nq₁))
       (adaptiveHybridViewDecoder dVρ dV₁) ctrl (composeAdaptive (ρ.toWriteOnceAdaptiveHybrid mem) π)
       A Z := fun hA hAinit hArc hZ =>
-  let hZA := rc_absorbAdv hZ hArc
+  let hZA := hZ.absorbAdaptiveAdversary hArc
   ⟨adaptiveAdversaryCap_of_requestCost hA hZ,
     adaptiveProtocolCap_composeAdaptive mode (ρ.toWriteOnceAdaptiveHybrid_viewStableOnCorrupt mem)
       (.of_erasing hπ.1)
@@ -404,7 +409,8 @@ private theorem distWO_cuts_of_requestCost (mode : CorruptionMode) (mem : PartyM
   let dVρ := distributedWriteOnceViewDecoder io.queryDecoder io.replyDecoder dP
   have hρE := hρ.toWriteOnceAdaptiveHybrid mem
   have hZ₁ := hZrc.absorbAdaptiveHybrid_toWriteOnce mode C₀ mem hsub
-  have hZS := rc_absorbAdv hZrc (rc_adaptiveHybridSim mode C₀ dVρ dV₁ dV₂ hSrc)
+  have hZS := hZrc.absorbAdaptiveAdversary
+    (adversaryRequestCostBounded_adaptiveHybridSim mode C₀ dVρ dV₁ dV₂ hSrc)
   have hZ₂ := hZS.absorbAdaptiveHybrid_toWriteOnce mode C₀ mem hsub
   exact ⟨adaptiveParentCap_of_requestCost mode hC₀ dVρ dV₁ (WordPort.computable_partyIndex io) hρE
       hZrc,
@@ -538,7 +544,7 @@ theorem distWriteOnceCompose_steady_execCut_of_requestCost (mode : CorruptionMod
       hSync w₀ ⟨SteadyAdversaryAdmissible.isPPT_compSim hAst
         (hS.adaptiveHybridSim mode hAi io.party raw dVρ), hAi⟩
       (fun _ ⟨hZ, ⟨capA, _⟩, hrc⟩ => ?_) (fun _ ⟨hZ, ⟨capA, _⟩, hrc⟩ _ => ?_)⟩
-  · have hZA := rc_absorbAdv hrc hAst.requestCostBounded
+  · have hZA := hrc.absorbAdaptiveAdversary hAst.requestCostBounded
     obtain ⟨capρ₁, capπ, _, _, _⟩ :=
       distWO_cuts_of_requestCost mode mem hAi hρ hsub hπ hφ hS hSrc hZA
     exact ⟨(hZ.absorbAdaptiveAdversary_of_reachable hA capA).absorbAdaptiveHybrid_of_erasingRouter
@@ -547,7 +553,7 @@ theorem distWriteOnceCompose_steady_execCut_of_requestCost (mode : CorruptionMod
       hZA.absorbAdaptiveHybrid_toWriteOnce mode A.initial mem hsub⟩
   · exact ⟨hZ, distWO_idealCap_compSim mode mem (.of_erasing hφ.1) capA
       (distWO_cuts_of_requestCost mode mem hAi hρ hsub hπ hφ hS hSrc
-        (rc_absorbAdv hrc hAst.requestCostBounded)), hrc⟩
+        (hrc.absorbAdaptiveAdversary hAst.requestCostBounded)), hrc⟩
 
 /-! ### 3. Concrete `AdaptiveProfile.execCut` composition (both `PartyMemory` modes) -/
 
@@ -713,9 +719,9 @@ theorem distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_requestCo
       (hS.adaptiveHybridSim mode hAi io.party raw dVρ), hAi⟩,
     fun _ ⟨hZ, ⟨capA, _⟩, hrc⟩ => ⟨hZ, distWO_idealCap_compSim mode mem (.of_erasing hφ.1) capA
       (distWO_cuts_of_requestCost mode mem hAi hρ hsub hπ hφ hS hSrc
-        (rc_absorbAdv hrc hAst.requestCostBounded)), hrc⟩,
+        (hrc.absorbAdaptiveAdversary hAst.requestCostBounded)), hrc⟩,
     fun κ qZ ⟨Z₀, z⟩ ⟨⟨hZ, ⟨capA, _⟩, hrc⟩, hq⟩ => ?_⟩
-  have hZA := rc_absorbAdv hrc hAst.requestCostBounded
+  have hZA := hrc.absorbAdaptiveAdversary hAst.requestCostBounded
   obtain ⟨capρ₁, capπ, _, _, _⟩ := distWO_cuts_of_requestCost mode mem hAi hρ hsub hπ hφ hS hSrc hZA
   rw [distWO_steady_adv_eq mode mem (.of_erasing hπ.1) (.of_erasing hφ.1) hSync]
   exact hReal κ _ ⟨adaptiveInnerTester mode ρWO A Z₀, z⟩

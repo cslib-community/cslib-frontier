@@ -27,7 +27,8 @@ stages:
   word `5`, then the admission code runs under `BinaryChoice.admission`, which halts rejecting
   when the admission bit is zero.
 * Stage 4: the directory gather `LocalDirectoryGather.code`, with its header address read from
-  header word `6`.
+  header word `6`. `LocalDirectoryGather.mem_fits` keeps the memory words bounded without
+  requiring the caller to initialize the gather's scratch registers.
 * Stage 5: `SegmentIssuer.withPointers` issues the gathered records described by header words
   `7`–`9` and loads the tally and entry pointers from words `10` and `11`.
 * Stages 6 and 7: `TallyCode.finish` runs the tally, then the entry test, and halts with its
@@ -233,8 +234,7 @@ private theorem admLoad_ne {rAdm rCartier : ℕ} {admIn : Fin 13 → Fin rAdm}
 
 /-- The admission stage runs `RegisterLoad.indirect` and then the admission code on its bank.
 Its input bank holds the 13 words at the address in header word `5` and otherwise the caller's
-registers. The scratch register ends at zero, and only the scratch, cursor and admission bank
-change. -/
+registers. The scratch register ends at zero and the top pointer is unchanged. -/
 private theorem admTest_exec {w rAdm rCartier topPtr admPtr admT : ℕ}
     (admCode : Code .exact rAdm) (admIn : Fin 13 → Fin rAdm) (hInj : Function.Injective admIn)
     (vals : Fin 13 → ℕ) (x : Data (totalRegs rAdm rCartier)) (Q : Data rAdm → Prop)
@@ -248,9 +248,7 @@ private theorem admTest_exec {w rAdm rCartier topPtr admPtr admT : ℕ}
         (∀ q, (∀ i, admIn i ≠ q) → z.regs q = x.regs (bankAdm rAdm rCartier q)) ∧
         ExecWithin w admCode z (y.comap (bankAdm rAdm rCartier)) admT) ∧
       Q (y.comap (bankAdm rAdm rCartier)) ∧ y.regs (rTmp rAdm rCartier) = 0 ∧
-      y.regs (rTopHdr rAdm rCartier) = topPtr ∧
-      ∀ i, i ≠ rTmp rAdm rCartier → i ≠ rPtr rAdm rCartier →
-        (∀ j, bankAdm rAdm rCartier j ≠ i) → y.regs i = x.regs i := by
+      y.regs (rTopHdr rAdm rCartier) = topPtr := by
   have hLoad := admLoad_injective (rCartier := rCartier) hInj
   obtain ⟨a, ha, am, a0, a1, -, args⟩ := RegisterLoad.indirect_exec (n := 13) (off := 5)
     (base := admPtr) (x.comap (admLoad (rCartier := rCartier) admIn))
@@ -275,11 +273,7 @@ private theorem admTest_exec {w rAdm rCartier topPtr admPtr admT : ℕ}
       (Data.comap_extend (bankAdm rAdm rCartier).injective y3 x1).symm ▸ hRun3⟩,
     (Data.comap_extend (bankAdm rAdm rCartier).injective y3 x1).symm ▸ hQ,
     (hNot fun _ => by simp [Fin.ext_iff]; omega).trans ((hx1 (Fin.castAdd 13 1)).trans a1),
-    (hNot fun _ => by simp [Fin.ext_iff]; omega).trans hTop1, fun i h1 h2 hb => ?_⟩
-  rw [hNot hb]
-  rcases eq_or_ne i (rTopHdr rAdm rCartier) with rfl | h0
-  · exact hTop1.trans hTop.symm
-  exact Data.extend_regs_of_forall_ne a x _ (admLoad_ne h0.symm h1.symm h2.symm fun j => hb _)
+    (hNot fun _ => by simp [Fin.ext_iff]; omega).trans hTop1⟩
 
 /-! ### Stages 4–7: gather, issue, tally and entry test -/
 
@@ -347,9 +341,7 @@ private theorem body_weight {M : Type u} [AddCommMonoid M]
     (hLam : y.regs (bankAdm rAdm rCartier admLam) = lamIdx)
     (hHdr : y.mem (topPtr + 6) = tcfg.gatherHdr)
     (hRecsEnd : tcfg.recsEnd = tcfg.recsBase + 12 * tcfg.J) (hFitTop : Fits w (topPtr + 11))
-    (hAdm : (y.comap (bankAdm rAdm rCartier)).Bounded w)
-    (hGathFit : ∀ q, q ≠ LocalDirectoryGather.hdrBase → q ≠ LocalDirectoryGather.basePtr →
-      Fits w (y.regs (bankGather rAdm rCartier q)))
+    (hMem : ∀ a, Fits w (y.mem a))
     (hGather : ∀ z : Data (totalRegs rAdm rCartier),
       z.comap (bankAdm rAdm rCartier) = y.comap (bankAdm rAdm rCartier) →
       z.regs (bankGather rAdm rCartier LocalDirectoryGather.hdrBase) = tcfg.gatherHdr →
@@ -391,18 +383,8 @@ private theorem body_weight {M : Type u} [AddCommMonoid M]
   have hTop4 : y4.regs (rTopHdr rAdm rCartier) = topPtr :=
     (Data.extend_regs_of_forall_ne y4Low y1 _ fun _ => by simp [Fin.ext_iff]; omega).trans
       ((hFr1 _ (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff]) (by simp [Fin.ext_iff])).trans hTop)
-  have hBound4 : y4Low.Bounded w := hRun4.bounded ⟨fun q => by
-      rw [Data.comap_regs]
-      by_cases h0 : q = LocalDirectoryGather.hdrBase
-      · rw [h0, hG0, ← hHdr]
-        exact hAdm.2 _
-      by_cases h1 : q = LocalDirectoryGather.basePtr
-      · rw [h1, hG1, ← hLam]
-        exact hAdm.1 admLam
-      rw [hFr1 _ (by simp [Fin.ext_iff]; omega) ((bankGather _ _).injective.ne h0)
-        ((bankGather _ _).injective.ne h1)]
-      exact hGathFit q h0 h1, fun m => hm1 ▸ hAdm.2 m⟩
-  have hEnd := hHdr4.get 1 (by simp) ▸ hBound4.2 (topPtr + 7 + 1)
+  have hMem4 := LocalDirectoryGather.mem_fits hRun4 (fun m => hm1 ▸ hMem m)
+  have hEnd := hHdr4.get 1 (by simp) ▸ hMem4 (topPtr + 7 + 1)
   obtain ⟨y5, t5, ht5, em5, hm5, hT5, hE5⟩ := SegmentIssuer.emit_withPointers
     (issueFrame rAdm rCartier) (pointerFrame cartierCfgReg) rfl rest.append_left segs
     (fun h => hLen ▸ List.length_pos_iff.mpr h) y4
@@ -410,7 +392,7 @@ private theorem body_weight {M : Type u} [AddCommMonoid M]
   have emit := em4.seq em5
   rw [List.nil_append] at emit
   obtain ⟨hLaw, hDepth, hMass⟩ := hEntry (y5.comap (bankEntry rAdm rCartier)) hm5 hE5
-    (fun m => hm5 ▸ hBound4.2 m)
+    (fun m => hm5 ▸ hMem4 m)
   have fin := rest.append_right
   rw [SegmentIssuer.withPointers_length] at fin
   exact spec.finish_weight y y5 t (segs.map Segments.bits) weight emit
@@ -419,7 +401,8 @@ private theorem body_weight {M : Type u} [AddCommMonoid M]
 
 /-- **Stages 3–7 of the local guard tail.** Start from `x`, with the address `topPtr` of the tail
 header `tcfg` in `rTopHdr`, its word `5` (`tcfg.admCfgPtr`) in memory and, at that address, the
-words of the admission header `acfg`. Suppose that the admission code makes `admOk` nonzero
+words of the admission header `acfg`. On admission, only the input registers of `admCode` not
+loaded from the header must already fit. Suppose that the admission code makes `admOk` nonzero
 exactly when `admit` holds and, if it admits, leaves `lamIdx` in `admLam` and `tcfg.gatherHdr` in
 header word `6`; that after the gather, memory holds the records `segs` and header words
 `7`–`11`, whose end of records is `tcfg.recsBase + 12 * tcfg.J`; that `spec` applies to the
@@ -447,9 +430,8 @@ theorem branch_weight {M : Type u} [AddCommMonoid M]
     (hAdmStored : Block.HoldsList tcfg.admCfgPtr acfg.words x.mem)
     (hRecsEnd : tcfg.recsEnd = tcfg.recsBase + 12 * tcfg.J)
     (hFitTop : Fits w (topPtr + 11)) (hFitAdm : Fits w (tcfg.admCfgPtr + 13))
-    (hAdmFit : ∀ q, (∀ i, admIn i ≠ q) → Fits w (x.regs (bankAdm rAdm rCartier q)))
-    (hGathFit : ∀ q, q ≠ LocalDirectoryGather.hdrBase → q ≠ LocalDirectoryGather.basePtr →
-      Fits w (x.regs (bankGather rAdm rCartier q)))
+    (hAdmFit : admit → ∀ q ∈ admCode.regFlow.inputs, (∀ i, admIn i ≠ q) →
+      Fits w (x.regs (bankAdm rAdm rCartier q)))
     (hMemFit : ∀ m, Fits w (x.mem m))
     (hAdmExec : ∀ z : Data rAdm, z.mem = x.mem →
       (∀ i : Fin 13, z.regs (admIn i) = acfg.valAt i) →
@@ -484,8 +466,7 @@ theorem branch_weight {M : Type u} [AddCommMonoid M]
   have hVals (i : Fin 13) : x.mem (tcfg.admCfgPtr + i.val) = acfg.valAt i := by
     simpa only [AdmCfg.words, List.getElem_ofFn] using
       hAdmStored.get i.val (by simp only [AdmCfg.words, List.length_ofFn, Fin.is_lt])
-  obtain ⟨y, ⟨t3, ht3, hExec3⟩, ⟨z, hzm, hzIn, hzFr, hzRun⟩, ⟨hOk, hLam, hHdr⟩, hZero, hTop3,
-      hFr⟩ :=
+  obtain ⟨y, ⟨t3, ht3, hExec3⟩, ⟨z, hzm, hzIn, hzFr, hzRun⟩, ⟨hOk, hLam, hHdr⟩, hZero, hTop3⟩ :=
     admTest_exec (rCartier := rCartier) admCode admIn hAdmInInj acfg.valAt x
       (fun y3 => (y3.regs admOk ≠ 0 ↔ admit) ∧ (admit → y3.regs admLam = lamIdx) ∧
         (admit → y3.mem (topPtr + 6) = tcfg.gatherHdr))
@@ -495,16 +476,15 @@ theorem branch_weight {M : Type u} [AddCommMonoid M]
   by_cases hAd : admit
   · have hne : y.regs (bankAdm rAdm rCartier admOk) ≠ 0 := hOk.mpr hAd
     simp only [hne, hAd, ↓reduceIte]
-    have hZB : z.Bounded w := ⟨fun q => by
-        by_cases hq : ∀ i, admIn i ≠ q
-        · exact (hzFr q hq).symm ▸ hAdmFit q hq
-        · obtain ⟨i, rfl⟩ := not_forall_not.mp hq
-          exact (hzIn i).trans (hVals i).symm ▸ hMemFit _, fun m => hzm ▸ hMemFit m⟩
+    have hInputs (q) (hin : q ∈ admCode.regFlow.inputs) : Fits w (z.regs q) := by
+      by_cases hq : ∀ i, admIn i ≠ q
+      · exact (hzFr q hq).symm ▸ hAdmFit hAd q hin hq
+      · obtain ⟨i, rfl⟩ := not_forall_not.mp hq
+        rw [hzIn, ← hVals]
+        exact hMemFit _
     exact body_weight admLam cartierCode cartierCfgReg cartierOut program weight tcfg spec
       hPointer t segs P law y (admission_contains_body placed) hTop3 (hLam hAd) (hHdr hAd)
-      hRecsEnd hFitTop (hzRun.bounded hZB)
-      (fun q h0 h1 => (hFr _ (by simp [Fin.ext_iff]; omega) (by simp [Fin.ext_iff]; omega)
-        fun j => (gather_ne_adm q j).symm).symm ▸ hGathFit q h0 h1)
+      hRecsEnd hFitTop (hzRun.fits_of_inputs (fun m => hzm ▸ hMemFit m) hInputs).1
       (fun y3a hA h0 h1 => hGatherExec hAd y3a ⟨z, hzm, hzIn, hA ▸ hzRun⟩ h0 h1) (by omega)
   · have h0 : y.regs (bankAdm rAdm rCartier admOk) = 0 := not_not.mp (mt hOk.mp hAd)
     simp only [h0, hAd, ↓reduceIte]

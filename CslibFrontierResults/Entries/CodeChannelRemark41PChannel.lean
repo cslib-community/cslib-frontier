@@ -20,10 +20,10 @@ register_result "channel-remark-4-1-p-channel-counterexample" where
   original := true
   sources := [
     { paper := JurgensenKonstantinidis1997,
-      theorem := "Remark 4.1 (η ∈ {*, ≤ω}), for P-channels restricted to finite and \
-        right-infinite word schemata",
+      theorem := "Remark 4.1 (η ∈ {*, ≤ω}), for the P-channel conditions restricted to finite \
+        and right-infinite word schemata",
       locator := "Section 3, pp. 523–524 (Definitions 3.2, 3.3, remark on time); \
-        Section 4, p. 538; Section 2, p. 516" }
+        Section 4, p. 531 (Definition 4.1), p. 538; Section 2, p. 516" }
   ]
   theorems := [
     Cslib.Language.Channel.exists_isPChannel_not_isAdmissibleFor_of_isRightDecodable,
@@ -40,7 +40,20 @@ register_result "channel-remark-4-1-p-channel-counterexample" where
     Cslib.Language.Channel.isCorrectingLeOmega_onesLateEven,
     Cslib.Language.Channel.isRightDecodableLeOmega_onesLateEven
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check (Claude Code, within the authoring \
+    fleet; not human review) by claude-source-r41 of this entry as on main at commit 9415c6744d, \
+    against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 \
+    10c9ada5…a83bab), printed pp. 516–519, 522–525, 531 and 538 read from rendered page images: \
+    PASS (https://github.com/cslib-community/cslib-frontier/pull/26146#issuecomment-8303628494). \
+    Since commit 9415c6744d the statements, scope and theorem lists of this entry are unchanged; \
+    #26146 (merged as commit 0791f400c6) moved two private helper lemmas of \
+    ChannelSynchronizationPChannel.lean into shared modules (as flatten_const_singleton and \
+    eq_inf_const_of_mem_omegaMessages_singleton), with no existing statement changed. Checked \
+    against main at commit e1f62b7762. After the check the theorem field says 'the P-channel \
+    conditions restricted to' instead of 'P-channels restricted to', and the locator adds p. 531 \
+    (Definition 4.1), both wording the checker suggested as optional points; no new mathematical \
+    claim."
   scope := "Original counterexample and corrected statement, on the channel model of \
     p-channels-error-correcting-codes and the definitions of \
     channel-synchronization-decodability (η = *), channel-decodability-example43 and \
@@ -72,7 +85,8 @@ register_result "channel-remark-4-1-p-channel-counterexample" where
     a P-channel; it refutes the remark for Channel.IsPChannel only. Limitation: Definition 3.3 \
     lets P-channels act on instances of all word types (𝓘(X^♦)), and since the P-channel \
     occurs existentially, restricting it to finite and right-infinite schemata weakens the \
-    hypothesis: Remark 4.1 for Definition 3.3 P-channels stays open here. onesLateEven has no \
+    hypothesis; channel-remark-4-1-full-p-channel-counterexample refutes Remark 4.1 for \
+    Definition 3.3 P-channels with a different channel. onesLateEven has no \
     extension to a Definition 3.3 P-channel on 𝓘(X^♦) (argument in the module documentation, \
     not formalized): from ([01, 0] | [0, 0]), P2 with contexts 0^{-ω} and 0^ω gives \
     ([0^{-ω} 0 1 0^ω, 0] | [0^ζ, m]) for every m, since [0^ζ, m] does not depend on m; P1 for \

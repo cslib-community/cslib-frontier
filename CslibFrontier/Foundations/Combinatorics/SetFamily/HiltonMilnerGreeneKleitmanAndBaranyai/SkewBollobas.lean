@@ -120,25 +120,6 @@ private lemma base_digits_injective {m K M : ℕ} (hKM : K ≤ M) :
     · exact hmod
     · exact congrArg (fun h => (h i).val) htail
 
-/-- Given a `K × m` rational matrix `B` whose `m` columns are linearly independent, there exists a
-row selection `f₀ : Fin m → Fin K` such that the `m × m` submatrix `B.submatrix f₀ id` has
-nonzero determinant. -/
-private lemma exists_row_submatrix_det_ne_zero {K m : ℕ} (B : Matrix (Fin K) (Fin m) ℚ)
-    (hcol : LinearIndependent ℚ fun j : Fin m => fun i : Fin K => B i j) :
-    ∃ f₀ : Fin m → Fin K, (B.submatrix f₀ id).det ≠ 0 := by
-  have hrank : B.rank = m := by
-    rw [← B.finrank_span_range_col, finrank_span_eq_card (show LinearIndependent ℚ B.col from hcol),
-      Fintype.card_fin]
-  obtain ⟨r, c, _, hc, hdet⟩ := B.exists_submatrix_det_ne_zero
-  let e : Fin B.rank ≃ Fin m :=
-    Equiv.ofBijective c ((Fintype.bijective_iff_injective_and_card c).mpr ⟨hc, by simp [hrank]⟩)
-  refine ⟨r ∘ e.symm, ?_⟩
-  have hsub : B.submatrix (r ∘ e.symm) id = (B.submatrix r c).submatrix e.symm e.symm := by
-    ext i j
-    change B (r (e.symm i)) j = B (r (e.symm i)) (e (e.symm j))
-    rw [Equiv.apply_symm_apply]
-  rwa [hsub, Matrix.det_submatrix_equiv_self]
-
 /-- **Kronecker Generic Rational Projection:** given a finite family of full-column-rank
 `K × m` rational matrices `B p`, there exists an `m × K` rational matrix `π` such that
 `(π * B p).det ≠ 0` for every `p`. -/
@@ -154,7 +135,7 @@ private lemma exists_rat_proj_det_ne_zero {J : Type*} [Finite J] {K m : ℕ}
   -- Phase 1: Each determinant polynomial `polyDet p` is nonzero by Kronecker monomial separation.
   have hpoly_ne : ∀ p : J, polyDet p ≠ 0 := by
     intro p
-    obtain ⟨f₀, hf₀⟩ := exists_row_submatrix_det_ne_zero (B p) (hcol p)
+    obtain ⟨f₀, hf₀⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero (B p) (hcol p)
     have hexpand : polyDet p = ∑ f : Fin m → Fin K,
         Polynomial.C ((B p).submatrix f id).det *
           Polynomial.X ^ (∑ r : Fin m, (f r).val * M₀ ^ r.val) := by

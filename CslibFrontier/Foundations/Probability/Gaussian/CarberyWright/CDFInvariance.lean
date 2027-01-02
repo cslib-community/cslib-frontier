@@ -67,6 +67,8 @@ invariance principle on the Boolean hypercube
 public section
 
 open MeasureTheory ProbabilityTheory Finset Real
+open Cslib.ForMathlib.MvPolynomial (multilinearEval multilinearEval_def multilinearPolynomial
+  eval_multilinearPolynomial totalDegree_multilinearPolynomial_le)
 open scoped BigOperators ENNReal NNReal
 
 namespace Cslib.ForMathlib.ProbabilityTheory
@@ -78,29 +80,6 @@ noncomputable section
 section MultilinearCarberyWright
 
 variable {ι : Type*} [Fintype ι]
-
-private def multilinearToMvPoly (c : Finset ι → ℝ) : MvPolynomial ι ℝ :=
-  ∑ S : Finset ι, MvPolynomial.C (c S) * ∏ i ∈ S, MvPolynomial.X i
-
-private theorem eval_multilinearToMvPoly (c : Finset ι → ℝ) (y : ι → ℝ) :
-    MvPolynomial.eval y (multilinearToMvPoly c) = multilinearEval c y := by
-  simp only [multilinearToMvPoly, multilinearEval_def, map_sum, map_mul, map_prod,
-    MvPolynomial.eval_C, MvPolynomial.eval_X]
-
-private theorem totalDegree_multilinearToMvPoly_le {k : ℕ} {c : Finset ι → ℝ}
-    (hc : ∀ S, k < #S → c S = 0) :
-    (multilinearToMvPoly c).totalDegree ≤ k := by
-  classical
-  refine (MvPolynomial.totalDegree_finsetSum Finset.univ _).trans (Finset.sup_le fun S _ => ?_)
-  by_cases hS : #S ≤ k
-  · have hC : (MvPolynomial.C (c S) * ∏ i ∈ S, (MvPolynomial.X i : MvPolynomial ι ℝ)).totalDegree ≤
-        (∏ i ∈ S, (MvPolynomial.X i : MvPolynomial ι ℝ)).totalDegree :=
-      (MvPolynomial.totalDegree_mul _ _).trans (by simp [MvPolynomial.totalDegree_C])
-    have hprod : (∏ i ∈ S, (MvPolynomial.X i : MvPolynomial ι ℝ)).totalDegree ≤ #S :=
-      (MvPolynomial.totalDegree_finsetProd S _).trans (by simp [MvPolynomial.totalDegree_X])
-    exact (hC.trans hprod).trans hS
-  · rw [hc S (not_le.1 hS), map_zero, zero_mul, MvPolynomial.totalDegree_zero]
-    exact Nat.zero_le k
 
 private theorem integral_multilinearEval_gaussian (c : Finset ι → ℝ) :
     ∫ y, multilinearEval c y ∂Measure.pi (fun _ : ι => gaussianReal 0 1) = c ∅ := by
@@ -162,9 +141,9 @@ theorem measureReal_pi_gaussianReal_abs_multilinearEval_sub_le
     (Measure.pi fun _ : ι => gaussianReal 0 1).real
         {y | |multilinearEval c y - t| ≤ ε * √(∑ S with S ≠ ∅, c S ^ 2)} ≤
       13 * (k : ℝ) ^ 2 * ε ^ (1 / (k : ℝ)) := by
-  let p := multilinearToMvPoly c
+  let p := multilinearPolynomial c
   have hp (y : ι → ℝ) : MvPolynomial.eval y p = multilinearEval c y :=
-    eval_multilinearToMvPoly c y
+    eval_multilinearPolynomial c y
   have hmean : ∫ y, MvPolynomial.eval y p ∂Measure.pi (fun _ : ι => gaussianReal 0 1) = c ∅ := by
     simp_rw [hp]
     exact integral_multilinearEval_gaussian c
@@ -176,7 +155,7 @@ theorem measureReal_pi_gaussianReal_abs_multilinearEval_sub_le
     simp_rw [hp]
     exact integral_sub_empty_sq_multilinearEval_gaussian c
   have hmain := carberyWright_gaussian_anticoncentration hk p
-    (totalDegree_multilinearToMvPoly_le hc) (hvar_eq ▸ hvar) t hε
+    (totalDegree_multilinearPolynomial_le hc) (hvar_eq ▸ hvar) t hε
   rw [hvar_eq] at hmain
   simpa only [hp] using hmain
 

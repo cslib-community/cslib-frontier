@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Probabilistic.PPT.AuxClock.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Normalization
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.UnaryBudgetCopy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run.FirstStep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Probability.PMF.Map
@@ -214,107 +215,46 @@ private theorem computesTidily_undelimitPrefixTM (u z : List Bool) :
   exact (congrArg (undelimitPrefixTM.runFrom · _) (by tm_step [undelimitPrefixCfg])).trans
     (hseq.trans (by tm_step))
 
-private def takeFromWorkCore : MultiTapeTM 1 Bool Unit :=
-  ofTr () fun _ inp work =>
-    match work 0 with
-    | some _ =>
-      match inp with
-      | some b => ⟨1, fun _ => (none, 1), some b, some ()⟩
-      | none => ⟨0, fun _ => (none, 1), none, some ()⟩
-    | none => ⟨0, fun _ => (none, 0), none, none⟩
-
 private noncomputable def takeFromWorkTM :
     MultiTapeTM 1 Bool ((Unit ⊕ RewindWorkState) ⊕ RewindState) :=
-  (takeFromWorkCore.seq (MultiTapeTM.rewindWork Bool)).seq
+  ((copyWithUnaryBudget Bool).seq (MultiTapeTM.rewindWork Bool)).seq
     ((MultiTapeTM.rewindInput Bool).extendTapes (noTapes 1))
-
-private def takeFromWorkCfg (x : List Bool) (K : ℕ) (state : Option Unit) (idx : ℕ)
-    (hidx : idx ≤ x.length) (pos : ℕ) (out : List Bool) : Cfg 1 Bool Unit x where
-  state := state
-  inputPos := ⟨idx + 1, by lia⟩
-  workTapes := fun _ => tapeOfList (List.replicate K true)
-  workTapePos := fun _ => (pos : ℤ)
-  output := out
-
-private theorem runFrom_takeFromWorkCore (x : List Bool) (K : ℕ) (rem : ℕ) :
-    ∀ (pos : ℕ) (_hpos : pos + rem = K) (idx : ℕ) (hidx : idx ≤ x.length) (out : List Bool),
-      takeFromWorkCore.runFrom (takeFromWorkCfg x K (some ()) idx hidx pos out) (rem + 1) =
-        takeFromWorkCfg x K none (min (idx + rem) x.length) (Nat.min_le_right _ _)
-          (pos + rem) (out ++ (x.drop idx).take rem) := by
-  induction rem with
-  | zero =>
-    intro pos hpos idx hidx out
-    obtain rfl : pos = K := by omega
-    have hwork : (takeFromWorkCfg x pos (some ()) idx hidx pos out).workTapeSymbols 0 = none := by
-      simp [takeFromWorkCfg, Cfg.workTapeSymbols, tapeOfList]
-    rw [runFrom_one, step_of_state rfl]
-    simp only [takeFromWorkCore, tr_ofTr, hwork]
-    tm_step [takeFromWorkCfg, Nat.min_eq_left hidx]
-  | succ rem ih =>
-    intro pos hpos idx hidx out
-    have hltK : pos < K := by omega
-    have hwork : (takeFromWorkCfg x K (some ()) idx hidx pos out).workTapeSymbols 0 =
-        some true := by
-      simp [takeFromWorkCfg, Cfg.workTapeSymbols, tapeOfList, hltK]
-    by_cases hlt : idx < x.length
-    · have hsym : (takeFromWorkCfg x K (some ()) idx hidx pos out).inputSymbol =
-          some (x[idx]'hlt) :=
-        inputSymbolInner idx (Nat.add_comm _ 1) hlt
-      have hstep : takeFromWorkCore.step (takeFromWorkCfg x K (some ()) idx hidx pos out) =
-          takeFromWorkCfg x K (some ()) (idx + 1) hlt (pos + 1) (out ++ [x[idx]'hlt]) := by
-        rw [step_of_state rfl]
-        simp only [takeFromWorkCore, tr_ofTr, hwork, hsym]
-        tm_step [takeFromWorkCfg]
-      have hdrop : x[idx]'hlt :: (x.drop (idx + 1)).take rem = (x.drop idx).take (rem + 1) := by
-        rw [List.drop_eq_getElem_cons hlt, List.take_succ_cons]
-      rw [runFrom_succ_eq_step, hstep, ih (pos + 1) (by omega) (idx + 1) hlt (out ++ [x[idx]'hlt])]
-      tm_step [takeFromWorkCfg, List.append_assoc, hdrop]
-    · obtain rfl : idx = x.length := by omega
-      have hsym : (takeFromWorkCfg x K (some ()) x.length hidx pos out).inputSymbol = none :=
-        inputSymbol_eq_none_of_boundary (Or.inr (by simp [takeFromWorkCfg]))
-      have hstep : takeFromWorkCore.step (takeFromWorkCfg x K (some ()) x.length hidx pos out) =
-          takeFromWorkCfg x K (some ()) x.length le_rfl (pos + 1) out := by
-        rw [step_of_state rfl]
-        simp only [takeFromWorkCore, tr_ofTr, hwork, hsym]
-        tm_step [takeFromWorkCfg]
-      rw [runFrom_succ_eq_step, hstep, ih (pos + 1) (by omega) x.length le_rfl out]
-      tm_step [takeFromWorkCfg]
 
 private theorem runFrom_takeFromWorkTM (x : List Bool) (K : ℕ) (out₀ : List Bool) :
     takeFromWorkTM.runFrom
       (wordsCfg x (some takeFromWorkTM.q₀) (fun _ => List.replicate K true) out₀) (3 * K + 5) =
       wordsCfg x none (fun _ => List.replicate K true) (out₀ ++ x.take K) := by
   let w := List.replicate K true
-  let p : Fin (x.length + 2) := ⟨min K x.length + 1, by omega⟩
-  have hcore := runFrom_takeFromWorkCore x K K 0 (by omega) 0 (Nat.zero_le _) out₀
-  simp only [Nat.zero_add, List.drop_zero] at hcore
+  let n := min K x.length
+  let p : Fin (x.length + 2) := ⟨n + 1, by dsimp only [n]; omega⟩
+  have hn : n ≤ K := Nat.min_le_left _ _
+  have hcore := runFrom_copyWithUnaryBudget x w K 0 0 (Nat.zero_le _) (by simp [w]) out₀
+  simp only [Nat.sub_zero, Nat.zero_add, List.drop_zero] at hcore
   have hrewW : (MultiTapeTM.rewindWork Bool).runFrom
-      ⟨some (MultiTapeTM.rewindWork Bool).q₀, p, fun _ => tapeOfList w, fun _ => (K : ℤ),
-        out₀ ++ x.take K⟩ (K + 2) =
+      ⟨some (MultiTapeTM.rewindWork Bool).q₀, p, fun _ => tapeOfList w, fun _ => (n : ℤ),
+        out₀ ++ x.take K⟩ (n + 2) =
       ⟨none, p, fun _ => tapeOfList w, fun _ => 0, out₀ ++ x.take K⟩ := by
-    simpa only [w, List.length_replicate] using
-      MultiTapeTM.runFrom_rewindWork_none (input := x) p (tapeOfList w) (out₀ ++ x.take K) rfl
-        le_rfl
+    exact MultiTapeTM.runFrom_rewindWork_none p (tapeOfList w) (out₀ ++ x.take K) rfl
+      (by simpa only [w, List.length_replicate] using hn)
   let rewI : MultiTapeTM 1 Bool RewindState :=
     (MultiTapeTM.rewindInput Bool).extendTapes (noTapes 1)
-  have hrewI_early : rewI.runFrom
+  have hrewI : rewI.runFrom
       ⟨some rewI.q₀, p, fun _ => tapeOfList w, fun _ => 0, out₀ ++ x.take K⟩
-      (min K x.length + 2) = wordsCfg x none (fun _ => w) (out₀ ++ x.take K) := by
+      (n + 2) = wordsCfg x none (fun _ => w) (out₀ ++ x.take K) := by
     rw [runFrom_noTapes, show noTapesCfg (⟨some rewI.q₀, p, fun _ => tapeOfList w, fun _ => 0,
         out₀ ++ x.take K⟩ : Cfg 1 Bool RewindState x) =
         ⟨some (MultiTapeTM.rewindInput Bool).q₀, p, Fin.elim0, Fin.elim0, out₀ ++ x.take K⟩ from
           Cfg.ext_zero_tapes rfl rfl rfl,
-      show min K x.length + 2 = p.val - 1 + 2 by simp [p], MultiTapeTM.runFrom_rewindInput]
+      show n + 2 = p.val - 1 + 2 by simp [p], MultiTapeTM.runFrom_rewindInput]
     exact Cfg.ext rfl rfl rfl rfl rfl
-  have hrewI : rewI.runFrom
-      ⟨some rewI.q₀, p, fun _ => tapeOfList w, fun _ => 0, out₀ ++ x.take K⟩ (K + 2) =
+  have hrun : takeFromWorkTM.runFrom
+      (wordsCfg x (some takeFromWorkTM.q₀) (fun _ => w) out₀) ((n + 1) + (n + 2) + (n + 2)) =
       wordsCfg x none (fun _ => w) (out₀ ++ x.take K) := by
-    rw [runFrom_eq_of_halt rewI _ (by omega : min K x.length + 2 ≤ K + 2)
-      (by rw [hrewI_early]; rfl), hrewI_early]
-  have hseq := runFrom_seq (runFrom_seq hcore rfl hrewW rfl) rfl hrewI rfl
-  rw [show 3 * K + 5 = ((K + 1) + (K + 2)) + (K + 2) by omega]
-  exact (congrArg (takeFromWorkTM.runFrom · _) (by tm_step [takeFromWorkCfg, w])).trans
-    (hseq.trans (by tm_step))
+    have hseq := runFrom_seq (runFrom_seq hcore rfl hrewW rfl) rfl hrewI rfl
+    exact (congrArg (takeFromWorkTM.runFrom · _) (by tm_step [takeFromWorkTM])).trans
+      (hseq.trans (by tm_step))
+  rw [runFrom_eq_of_halt takeFromWorkTM _ (τ := (n + 1) + (n + 2) + (n + 2)) (t := 3 * K + 5)
+    (by omega) (by rw [hrun]; rfl), hrun]
 
 private noncomputable def takePrefixPTM {k : ℕ} {State : Type}
     (budget : MultiTapePTM k Bool State Operation) :

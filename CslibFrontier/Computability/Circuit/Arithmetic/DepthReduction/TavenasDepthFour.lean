@@ -485,13 +485,17 @@ end HomogDepthFourCircuit
 section Lemma3
 variable {K : Type u} [CommSemiring K]
 
-private noncomputable def expToList {σ : Type*} (e : σ →₀ ℕ) : List σ :=
+/-- Expand a finitely supported exponent vector `e : σ →₀ ℕ` into a list repeating each `i`
+exactly `e i` times. -/
+noncomputable def expToList {σ : Type*} (e : σ →₀ ℕ) : List σ :=
   e.support.toList.flatMap fun i => List.replicate (e i) i
 
-private theorem length_expToList {σ : Type*} (e : σ →₀ ℕ) : (expToList e).length = e.degree := by
+/-- Length of `expToList e` equals `e.degree`. -/
+theorem length_expToList {σ : Type*} (e : σ →₀ ℕ) : (expToList e).length = e.degree := by
   simp [expToList, ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList, Finsupp.degree_apply]
 
-private theorem prod_map_expToList {σ R : Type*} [CommMonoid R] (f : σ → R) (e : σ →₀ ℕ) :
+/-- Product of `f` mapped over `expToList e` equals `e.prod (fun i k => f i ^ k)`. -/
+theorem prod_map_expToList {σ R : Type*} [CommMonoid R] (f : σ → R) (e : σ →₀ ℕ) :
     ((expToList e).map f).prod = e.prod fun i k => f i ^ k := by
   have h : ∀ L : List σ, ((L.flatMap fun i => List.replicate (e i) i).map f).prod =
       (L.map fun i => f i ^ e i).prod := fun L => by
@@ -627,11 +631,13 @@ end Lemma3
 
 section UpperBounds
 
-private theorem logb_add_two_ge_one (x : ℕ) : (1 : ℝ) ≤ Real.logb 2 ((x : ℝ) + 2) :=
+/-- `1 ≤ log₂ (x + 2)` for every natural number `x`. -/
+theorem logb_add_two_ge_one (x : ℕ) : (1 : ℝ) ≤ Real.logb 2 ((x : ℝ) + 2) :=
   (Real.logb_self_eq_one one_lt_two).symm.trans_le <|
     Real.logb_le_logb_of_le one_lt_two (by positivity) (by linarith [Nat.cast_nonneg (α := ℝ) x])
 
-private theorem choose_add_le_two_rpow_universal (k l : ℕ) :
+/-- Universal real-exponent binomial bound `choose (k + l) l ≤ 2 ^ (4 * l * log₂ (k + 2))`. -/
+theorem choose_add_le_two_rpow_universal (k l : ℕ) :
     ((k + l).choose l : ℝ) ≤ (2 : ℝ) ^ (4 * (l : ℝ) * Real.logb 2 ((k : ℝ) + 2)) := by
   have hlog1 : (1 : ℝ) ≤ Real.logb 2 ((k : ℝ) + 2) := logb_add_two_ge_one k
   rcases Nat.eq_zero_or_pos l with rfl | hl
@@ -683,6 +689,30 @@ private theorem exists_ofMonomials_eq {K : Type u} [CommSemiring K] {n d : ℕ}
         rw [card_monomialExponentsLe, Fintype.card_fin, Nat.choose_symm_add])
     omega
 
+/-- Shared square-root parameter identities for `R = √(d * a * b)`, `α = √(d * b / a)`, and
+`β = √(d * a / b)` with `1 ≤ d`, `1 ≤ a`, `1 ≤ b`. -/
+theorem rpow_sqrt_params {d : ℕ} {a b : ℝ} (hd : 1 ≤ d) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+    let R := √((d : ℝ) * a * b)
+    let α := √((d : ℝ) * b / a)
+    let β := √((d : ℝ) * a / b)
+    1 ≤ R ∧ α * a = R ∧ β * b = R ∧ α * β = d ∧ α ≤ R ∧ β ≤ R := by
+  intro R α β
+  have ha0 : a ≠ 0 := by linarith
+  have hb0 : b ≠ 0 := by linarith
+  refine ⟨by simpa [R] using Real.sqrt_le_sqrt (one_le_mul_of_one_le_of_one_le
+      (one_le_mul_of_one_le_of_one_le (by exact_mod_cast hd : (1 : ℝ) ≤ d) ha) hb), ?_, ?_, ?_,
+    Real.sqrt_le_sqrt <| (div_le_self (by positivity) ha).trans
+      (by nlinarith [show (0 : ℝ) ≤ (d : ℝ) * b by positivity]),
+    Real.sqrt_le_sqrt <| (div_le_self (by positivity) hb).trans
+      (le_mul_of_one_le_right (by positivity) hb)⟩
+  · rw [← Real.sqrt_sq (by linarith : 0 ≤ a), ← Real.sqrt_mul (by positivity)]
+    exact congrArg Real.sqrt (by field_simp [ha0])
+  · rw [← Real.sqrt_sq (by linarith : 0 ≤ b), ← Real.sqrt_mul (by positivity)]
+    exact congrArg Real.sqrt (by field_simp [hb0])
+  · rw [← Real.sqrt_mul (by positivity),
+      show ((d : ℝ) * b / a) * ((d : ℝ) * a / b) = (d : ℝ) ^ 2 by field_simp [ha0, hb0],
+      Real.sqrt_sq (Nat.cast_nonneg d)]
+
 private theorem tavenas_params_props {n s d : ℕ} (hd : 1 ≤ d) :
     let L_s := tavenasLs s d
     let L_n := tavenasLn n
@@ -695,17 +725,8 @@ private theorem tavenas_params_props {n s d : ℕ} (hd : 1 ≤ d) :
     Real.logb_le_logb_of_le one_lt_two (by positivity)
       (by exact_mod_cast (by nlinarith : 2 ≤ (d + 2) * (s + 2)))
   have hLn1 : 1 ≤ L_n := logb_add_two_ge_one n
-  have hR1 : 1 ≤ R := by
-    simpa [R] using Real.sqrt_le_sqrt (one_le_mul_of_one_le_of_one_le
-      (one_le_mul_of_one_le_of_one_le (by exact_mod_cast hd : (1 : ℝ) ≤ d) hLs1) hLn1)
-  refine ⟨hLs1, hLn1, hR1, ?_, ?_, ?_⟩
-  · rw [← Real.sqrt_sq (by linarith : 0 ≤ L_s), ← Real.sqrt_mul (by positivity)]
-    exact congrArg Real.sqrt (by field_simp)
-  · rw [← Real.sqrt_sq (by linarith : 0 ≤ L_n), ← Real.sqrt_mul (by positivity)]
-    exact congrArg Real.sqrt (by field_simp)
-  · rw [← Real.sqrt_mul (by positivity),
-      show ((d : ℝ) * L_n / L_s) * ((d : ℝ) * L_s / L_n) = (d : ℝ) ^ 2 by field_simp,
-      Real.sqrt_sq (Nat.cast_nonneg d)]
+  obtain ⟨hR1, hαR, hβR, hαβ, -, -⟩ := rpow_sqrt_params hd hLs1 hLn1
+  exact ⟨hLs1, hLn1, hR1, hαR, hβR, hαβ⟩
 
 private theorem tavenas_Ls_le_R {d : ℕ} {L_s L_n : ℝ} (hd1 : 1 ≤ d) (hLs1 : 1 ≤ L_s)
     (hLn1 : 1 ≤ L_n) (hβd : √((d : ℝ) * L_s / L_n) < d) :
@@ -964,20 +985,19 @@ theorem exists_homogDepthFourCircuit_of_circuit {K : Type u} [CommSemiring K] {n
             rw [← Real.rpow_add two_pos, ← Real.rpow_add two_pos]
             exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (by linarith)
 
-private theorem exists_pow_bound_of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
-    ∃ M : ℕ, 3 ≤ M ∧ ∀ n : ℕ, 1 ≤ n → (n + 2) * (f n + 2) ≤ (n + 2) ^ M := by
+/-- Any polynomially bounded function `f : ℕ → ℕ` satisfies `f n + 2 ≤ (n + 2) ^ M` for some
+`1 ≤ M` and all `n : ℕ`. -/
+theorem exists_pow_bound_of_polynomiallyBounded {f : ℕ → ℕ} (hf : PolynomiallyBounded f) :
+    ∃ M : ℕ, 1 ≤ M ∧ ∀ n : ℕ, f n + 2 ≤ (n + 2) ^ M := by
   obtain ⟨C, d, hCd⟩ := polynomiallyBounded_iff_le.mp hf
-  refine ⟨C + d + 3, by omega, fun n _ => ?_⟩
+  refine ⟨C + d + 2, by omega, fun n => ?_⟩
   have h1 : f n + 2 ≤ (C + 2) * (n + 2) ^ d := by
     have := Nat.one_le_pow d (n + 2) (by omega)
     have := (hCd n).trans (Nat.mul_le_mul_left C (Nat.pow_le_pow_left (by omega : n + 1 ≤ n + 2) d))
     nlinarith
   have hC : C + 2 ≤ (n + 2) ^ (C + 2) :=
     (Nat.lt_two_pow_self (n := C + 2)).le.trans (Nat.pow_le_pow_left (by omega) _)
-  calc (n + 2) * (f n + 2) ≤ (n + 2) * ((n + 2) ^ (C + 2) * (n + 2) ^ d) :=
-        Nat.mul_le_mul_left _ (h1.trans (Nat.mul_le_mul_right _ hC))
-    _ = (n + 2) ^ (C + d + 3) := by
-        rw [← pow_add, ← pow_succ', show C + 2 + d + 1 = C + d + 3 by omega]
+  exact h1.trans ((Nat.mul_le_mul_right _ hC).trans_eq (by rw [← pow_add, Nat.add_right_comm]))
 
 private theorem exists_homogDepthFourCircuit_of_polySize {K : Type u} [CommSemiring K]
     (f : ∀ n, MvPolynomial (Fin (n * n)) K) (hhom : ∀ n, (f n).IsHomogeneous n)
@@ -988,7 +1008,9 @@ private theorem exists_homogDepthFourCircuit_of_polySize {K : Type u} [CommSemir
         D.polynomial = f n ∧ D.IsHomogeneous n ∧
         (D.topProdFanIn : ℝ) ≤ C * √(n : ℝ) ∧ (D.bottomDeg : ℝ) ≤ C * √(n : ℝ) ∧
         (D.size : ℝ) ≤ (2 : ℝ) ^ (C * √(n : ℝ) * Real.logb 2 ((n : ℝ) + 2)) := by
-  obtain ⟨M, hM3, hM⟩ := exists_pow_bound_of_polynomiallyBounded hc_size
+  obtain ⟨M₀, hM₀, hM₀_le⟩ := exists_pow_bound_of_polynomiallyBounded hc_size
+  let M : ℕ := M₀ + 1
+  have hM3 : 2 ≤ M := by omega
   let C : ℝ := 292 * √(2 * (M : ℝ)) + 20
   have hC : C = 292 * √(2 * (M : ℝ)) + 20 := rfl
   refine ⟨C, by positivity, fun n hn => ?_⟩
@@ -1001,8 +1023,9 @@ private theorem exists_homogDepthFourCircuit_of_polySize {K : Type u} [CommSemir
   have hLs_ge : L ≤ L_s := Real.logb_le_logb_of_le one_lt_two (by positivity)
     (by exact_mod_cast (by nlinarith : n + 2 ≤ (n + 2) * ((c n).size + 2)))
   have hLs_le : L_s ≤ (M : ℝ) * L := (Real.logb_le_logb_of_le one_lt_two (by positivity)
-    (by exact_mod_cast hM n hn : (((n + 2) * ((c n).size + 2) : ℕ) : ℝ) ≤
-      ((n : ℝ) + 2) ^ M)).trans (by rw [Real.logb_pow])
+    (by exact_mod_cast (Nat.mul_le_mul_left (n + 2) (hM₀_le n)).trans_eq
+          (pow_succ' (n + 2) M₀).symm :
+      (((n + 2) * ((c n).size + 2) : ℕ) : ℝ) ≤ ((n : ℝ) + 2) ^ M)).trans (by rw [Real.logb_pow])
   have hLn_ge : L ≤ L_n := Real.logb_le_logb_of_le one_lt_two (by positivity)
     (by exact_mod_cast (by nlinarith : n + 2 ≤ n * n + 2))
   have hLn_le : L_n ≤ 2 * L := (Real.logb_le_logb_of_le one_lt_two (by positivity)

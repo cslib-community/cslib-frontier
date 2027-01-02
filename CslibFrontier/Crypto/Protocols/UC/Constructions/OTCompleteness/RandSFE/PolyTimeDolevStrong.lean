@@ -57,7 +57,9 @@ from `PolyTime.lean` without modifying either simulator.
    under the retained synchronous-barrier and corruption-threshold
    (`Cset.card ≤ t ∨ Cset = Finset.univ`) boundary (`#1212`)
    (`exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le` and
-   `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le`).
+   `exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_of_card_le`), via the
+   shared transfer `emulatesOn_fsfePolyTime_of_wRand_eq_zero` (also reused by
+   `RandSFE.TypedPushPolyTimeDolevStrong`).
 
 ## Model boundary
 
@@ -124,7 +126,11 @@ open scoped NNReal
 
 /-! ### Shared zero-tape specialization helper -/
 
-private theorem liftEmulatesOnZero {n : ℕ} [NeZero n] {wIn wRand wOut : ℕ → ℕ}
+/-- Zero-tape specialization of `Computational.EmulatesOn`: when `wRand κ = 0` for every `κ`, any
+uncapped and `Computational.Profile.execCut` emulations of `fsfeRandPolyTime n wIn wRand wOut F`
+transfer to the deterministic `fsfePolyTime n wIn wOut F` (same source profiles, controller, and
+protocol `π`). -/
+theorem emulatesOn_fsfePolyTime_of_wRand_eq_zero {n : ℕ} [NeZero n] {wIn wRand wOut : ℕ → ℕ}
     {F : ℕ × List Bool → List Bool} (hwRand : ∀ κ, wRand κ = 0)
     {NetQ NetR AdvQ AdvR : Type} {ctl : WordPort AdvQ AdvR}
     {src : Computational.Profile n (SFEInput (List Bool)) (SFEOutput (List Bool))
@@ -291,7 +297,8 @@ theorem exists_randSFEOfDolevStrong_emulatesOn_fsfePolyTime_of_syncBarrier_of_ca
   obtain ⟨C, hcode, hC, -, -, -, hall⟩ :=
     exists_randSFEOfDolevStrong_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le
       n t hwIn hwR hwOut hF
-  exact ⟨C, hcode, hC, fun ctl => liftEmulatesOnZero hwRand (hall ctl).1 (hall ctl).2.1⟩
+  exact ⟨C, hcode, hC, fun ctl =>
+    emulatesOn_fsfePolyTime_of_wRand_eq_zero hwRand (hall ctl).1 (hall ctl).2.1⟩
 
 /-! ### Part 2: Commitment-free randomized polynomial-time SFE over Dolev–Strong and bit OT -/
 
@@ -417,7 +424,8 @@ theorem exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfePolyTime_of_syncBarrier_
   obtain ⟨C, hcode, hC, -, -, -, hall⟩ :=
     exists_randSFEOfDolevStrongBitOT_emulatesOn_fsfeRandPolyTime_of_syncBarrier_of_card_le
       n t hwIn hwR hwOut hF
-  exact ⟨C, hcode, hC, fun ctl => liftEmulatesOnZero hwRand (hall ctl).1 (hall ctl).2.1⟩
+  exact ⟨C, hcode, hC, fun ctl =>
+    emulatesOn_fsfePolyTime_of_wRand_eq_zero hwRand (hall ctl).1 (hall ctl).2.1⟩
 
 end Protocols
 

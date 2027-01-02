@@ -39,6 +39,13 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
 * `Matrix.exists_eq_mul_rank`: rank factorization `A = C * D` through `Fin A.rank`.
 * `Matrix.exists_submatrix_det_ne_zero`: existence of a nonsingular `A.rank × A.rank` minor.
+* `Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero`: a full-column-rank matrix has a
+  nonsingular square row-submatrix.
+* `Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range`: extending a basis of
+  `range M.mulVecLin` by a vector outside `range M.mulVecLin` gives `M.rank + 1` linearly
+  independent vectors.
+* `Cslib.ForMathlib.Matrix.det_ne_zero_iff_rank_eq_card`: a square matrix over a field has nonzero
+  determinant iff it has full rank.
 * `Matrix.exists_mul_mul_eq_one_rank`: the identity of size `A.rank` factors through `A`.
 * `Matrix.rank_map_of_field`: the rank over a field is invariant under a change of scalars.
 * `Matrix.rank_map_le_rank_map_of_injective`: general specialization-vs.-embedding rank
@@ -331,6 +338,13 @@ end Matrix
 
 namespace Cslib.ForMathlib.Matrix
 
+/-- A square matrix over a field has nonzero determinant iff its rank equals its dimension. -/
+theorem det_ne_zero_iff_rank_eq_card {n K : Type*} [Field K] [Fintype n] [DecidableEq n]
+    (A : Matrix n n K) : A.det ≠ 0 ↔ A.rank = Fintype.card n :=
+  ⟨Matrix.rank_of_det_ne_zero, fun h hd => by
+    obtain ⟨B, hAB⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card h
+    exact zero_ne_one (α := K) <| by simpa [Matrix.det_mul, hd] using congrArg Matrix.det hAB⟩
+
 variable {A F : Type*} [Field F]
 
 /-- A nonzero constant diagonal on the distinguished principal block contributes its full
@@ -367,5 +381,58 @@ theorem rank_le_two_mul_card_of_zero_block [Finite A] (M : Matrix A A F) (s : Fi
     M.rank = (M - R + R).rank := by rw [sub_add_cancel]
     _ ≤ (M - R).rank + R.rank := Cslib.ForMathlib.Matrix.rank_add_le _ _
     _ ≤ 2 * s.card := (Nat.add_le_add hC hR).trans_eq (two_mul s.card).symm
+
+/-- A matrix `B : Matrix m n K` with linearly independent columns has a nonsingular `n × n`
+row-submatrix `B.submatrix row id`. -/
+theorem exists_row_submatrix_det_ne_zero {m n K : Type*} [Field K] [Finite m]
+    [Fintype n] [DecidableEq n] (B : Matrix m n K) (hli : LinearIndependent K B.col) :
+    ∃ row : n → m, (B.submatrix row id).det ≠ 0 := by
+  have hBrank : B.rank = Fintype.card n := by
+    rw [← Matrix.finrank_span_range_col, finrank_span_eq_card hli]
+  obtain ⟨row, col, _, hcol_inj, hdet⟩ := B.exists_submatrix_det_ne_zero
+  let e : Fin B.rank ≃ n :=
+    Equiv.ofBijective col
+      ((Fintype.bijective_iff_injective_and_card col).mpr ⟨hcol_inj, by simp [hBrank]⟩)
+  refine ⟨row ∘ e.symm, ?_⟩
+  have hsub : B.submatrix (row ∘ e.symm) id = (B.submatrix row col).submatrix e.symm e.symm := by
+    ext i j
+    change B (row (e.symm i)) j = B (row (e.symm i)) (e (e.symm j))
+    rw [Equiv.apply_symm_apply]
+  rwa [hsub, Matrix.det_submatrix_equiv_self]
+
+/-- Extending a basis of `range M.mulVecLin` by a vector outside `range M.mulVecLin` yields
+`M.rank + 1` linearly independent vectors. -/
+theorem linearIndependent_snoc_of_not_mem_range {m n K : Type*} [Field K] [Fintype n]
+    (M : Matrix m n K) {v : m → K} (hv : v ∉ LinearMap.range M.mulVecLin) :
+    ∃ w : Fin M.rank → n → K, LinearIndependent K (Fin.snoc (fun j => M.mulVec (w j)) v) := by
+  classical
+  let b := (Module.finBasis K (LinearMap.range M.mulVecLin)).reindex
+    (finCongr M.finrank_range_mulVecLin)
+  have hpre : ∀ j : Fin M.rank, ∃ u : n → K, M.mulVec u = (b j : m → K) := fun j => (b j).property
+  choose w hw using hpre
+  refine ⟨w, ?_⟩
+  rw [Fintype.linearIndependent_iff]
+  intro g hg
+  have hsum : ∑ j : Fin M.rank, g j.castSucc • (b j : m → K) + g (Fin.last M.rank) • v = 0 := by
+    simpa [Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last, hw] using hg
+  have hlast : g (Fin.last M.rank) = 0 := by
+    by_contra hne
+    have hmem : v ∈ LinearMap.range M.mulVecLin := by
+      have heq : v = (-(g (Fin.last M.rank))⁻¹) •
+          ∑ j : Fin M.rank, g j.castSucc • (b j : m → K) := by
+        have h1 : g (Fin.last M.rank) • v = -∑ j : Fin M.rank, g j.castSucc • (b j : m → K) :=
+          eq_neg_of_add_eq_zero_right hsum
+        have h2 := congrArg ((g (Fin.last M.rank))⁻¹ • ·) h1
+        simpa [smul_smul, hne, smul_neg, neg_smul] using h2
+      rw [heq]
+      exact Submodule.smul_mem _ _ (Submodule.sum_mem _ fun j _ =>
+        Submodule.smul_mem _ _ (b j).property)
+    exact hv hmem
+  have hrest : ∑ j : Fin M.rank, g j.castSucc • b j = 0 := by
+    apply Subtype.ext
+    simpa [hlast] using hsum
+  intro k
+  refine Fin.lastCases hlast (fun j => ?_) k
+  exact Fintype.linearIndependent_iff.mp b.linearIndependent (fun j => g j.castSucc) hrest j
 
 end Cslib.ForMathlib.Matrix

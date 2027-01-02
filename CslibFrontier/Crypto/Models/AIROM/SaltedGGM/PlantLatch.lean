@@ -14,7 +14,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 /-!
 # Two-Point Oracle Planting and Latch Hit-Sum Bounds
 
-Helper lemmas for `CslibFrontier.Crypto.Models.AIROM.SaltedGGM`: overwriting the two branch
+Helper lemmas for `Cslib.Crypto.AIROM.SaltedGGM`: overwriting the two branch
 coordinates `(a, false, u)` and `(a, true, u)` of a salted PRG oracle preserves `BitFixingOracle`
 distributions when unfixed, differs from the original oracle by at most the sticky-latch hit
 probability (`ProbOracleComp.identicalUntilBad_latchHandler`), and sums over `u : Seed` to at most

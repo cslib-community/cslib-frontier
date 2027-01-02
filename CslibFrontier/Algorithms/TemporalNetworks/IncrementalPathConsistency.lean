@@ -79,8 +79,7 @@ These results are the correctness part of [PlankenDeWeerdtYorkeSmith2010], Theor
   compared, as in maximum cardinality search. The text of the source says that every vertex is
   visited.
 * **Numbers.** The weights lie in any linearly ordered commutative monoid, instead of the reals. The
-  results on schedules and on the distances of the tightened network assume cancellation. The new
-  bound `c` is finite.
+  results on schedules assume cancellation. The new bound `c` is finite.
 
 ## References
 
@@ -637,30 +636,6 @@ theorem tighten_eq_some {vs : List V} (hΓ : IsChordal Γ) (hD : IsPartiallyPath
     (hT ▸ hmem) (hT ▸ List.suffix_rfl)]
   simp only [hmem, and_true]
 
-omit [DecidableEq V] in
-/-- The distances after tightening one arc. -/
-private theorem isDistanceMatrix_min (hd : IsDistanceMatrix d) (hc : 0 ≤ c + d b a) :
-    IsDistanceMatrix fun i j => min (d i j) (d i a + c + d b j) := by
-  have hback (k : V) : (0 : WithTop G) ≤ d k a + c + d b k :=
-    calc (0 : WithTop G) ≤ c + (d b k + d k a) := hc.trans (add_le_add_right (hd.tri b a k) _)
-      _ = _ := by abel
-  refine ⟨fun i => by simpa [hd.self] using hback i, fun i j k => ?_⟩
-  have h₁ : d i a + c + d b j ≤ d i k + (d k a + c + d b j) :=
-    calc _ ≤ d i k + d k a + c + d b j :=
-          add_le_add_left (add_le_add_left (hd.tri i a k) _) _
-      _ = _ := by simp only [add_assoc]
-  have h₂ : d i a + c + d b j ≤ d i a + c + d b k + d k j :=
-    (add_le_add_right (hd.tri b j k) _).trans_eq (add_assoc _ _ _).symm
-  rcases min_choice (d i k) (d i a + c + d b k) with h | h <;>
-    rcases min_choice (d k j) (d k a + c + d b j) with h' | h' <;> rw [h, h']
-  · exact (min_le_left _ _).trans (hd.tri i j k)
-  · exact (min_le_right _ _).trans h₁
-  · exact (min_le_right _ _).trans h₂
-  · refine (min_le_right _ _).trans ?_
-    calc d i a + c + d b j ≤ (d k a + c + d b k) + (d i a + c + d b j) :=
-          le_add_of_nonneg_left (hback k)
-      _ = _ := by abel
-
 variable {vs : List V} {D' : V → V → WithTop G}
 
 /-- The output is partially path-consistent. It lies below the tightened network, and every distance
@@ -675,26 +650,21 @@ private theorem tighten_spec (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsisten
   have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
   rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
   have hw (i j : V) := (congrFun₂ h i j).symm
-  have hd' := isDistanceMatrix_min hd.toIsDistanceMatrix (hdD b a hab.symm ▸ hc)
+  have hd' := hd.tightenArc (hdD b a hab.symm ▸ hc)
   have hw' {i j : V} (hij : Γ.Adj i j) : D' i j = min (d i j) (d i a + c + d b j) := by
     rw [hw, ite_eq_left hij, hdD i j hij]
   refine ⟨isPartiallyPathConsistent_of_isDistanceMatrix (fun i => by simp [hw, hD.self])
-    (fun i j hij hadj => by simp [hw, hadj, hD.eq_top i j hij]) hd' fun i j hij => (hw' hij).symm,
+    (fun i j hij hadj => by simp [hw, hadj, hD.eq_top i j hij]) hd'.toIsDistanceMatrix
+    fun i j hij => (hw' hij).symm,
     le_tightenArc_iff.mpr ⟨fun i j => ?_, ?_⟩, fun e he hle i j => ?_⟩
   · rw [hw]
     split_ifs
     exacts [min_le_left _ _, le_rfl]
   · simpa [hd.self] using (hw' hab).trans_le (min_le_right _ _)
-  · obtain ⟨heD, hec⟩ := le_tightenArc_iff.mp hle
-    have hed := he.le_of_isRealizedByWalks heD hd.walk
-    rw [hw]
-    split_ifs
-    · refine le_min (heD i j) ?_
-      calc e i j ≤ e i a + (e a b + e b j) :=
-            (he.tri i j a).trans (add_le_add_right (he.tri a j b) _)
-        _ ≤ d i a + (c + d b j) := add_le_add (hed i a) (add_le_add hec (hed b j))
-        _ = _ := (add_assoc _ _ _).symm
-    · exact heD i j
+  · rw [hw]
+    split_ifs with hij
+    · exact hdD i j hij ▸ he.le_of_isRealizedByWalks hle hd'.walk i j
+    · exact (hle i j).trans (tightenArc_le ..)
 
 /-- **Partial path consistency is restored** (compare [PlankenDeWeerdtYorkeSmith2010], Theorem 3).
 -/
@@ -702,6 +672,19 @@ theorem isPartiallyPathConsistent_of_tighten_eq_some (hΓ : IsChordal Γ)
     (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
     (h : tighten Γ vs D a b c = some D') : IsPartiallyPathConsistent Γ D' :=
   (tighten_spec hΓ hD hab hvs h).1
+
+/-- **The output holds the shortest distances of the tightened network**, on the edges. -/
+theorem exists_isShortestDistanceMatrix_of_tighten_eq_some (hΓ : IsChordal Γ)
+    (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
+    (h : tighten Γ vs D a b c = some D') :
+    ∃ e, IsShortestDistanceMatrix (tightenArc D a b (c : WithTop G)) e ∧
+      ∀ i j, Γ.Adj i j → e i j = D' i j := by
+  have := Finite.of_finite_univ (vs.finite_toSet.subset fun v _ => hvs v)
+  obtain ⟨d, hd, hdD⟩ := hD.exists_isShortestDistanceMatrix hΓ
+  have hc : 0 ≤ c + D b a := not_lt.mp fun hc => by simp [tighten, hc] at h
+  rw [tighten_eq_some hΓ hD hd hc hab hvs, Option.some.injEq] at h
+  exact ⟨_, hd.tightenArc (hdD b a hab.symm ▸ hc), fun i j hij => by
+    simp [← h, hij, hdD i j hij]⟩
 
 end Ordered
 
@@ -753,24 +736,6 @@ theorem tighten_eq_none_iff (hΓ : IsChordal Γ) (hD : IsPartiallyPathConsistent
       (tighten_spec hΓ hD hab hvs hD').1.exists_isShortestDistanceMatrix hΓ
     obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d', hd'⟩
     exact h ⟨s, (isFeasiblePotential_iff_of_tighten_eq_some hΓ hD hab hvs hD').mp hs⟩
-
-/-- **The output holds the shortest distances of the tightened network**, on the edges. -/
-theorem exists_isShortestDistanceMatrix_of_tighten_eq_some (hΓ : IsChordal Γ)
-    (hD : IsPartiallyPathConsistent Γ D) (hab : Γ.Adj a b) (hvs : ∀ v, v ∈ vs)
-    (h : tighten Γ vs D a b c = some D') :
-    ∃ e, IsShortestDistanceMatrix (tightenArc D a b (c : WithTop G)) e ∧
-      ∀ i j, Γ.Adj i j → e i j = D' i j := by
-  have := Finite.of_finite_univ (vs.finite_toSet.subset fun v _ => hvs v)
-  obtain ⟨hD', hle, hgreat⟩ := tighten_spec hΓ hD hab hvs h
-  obtain ⟨d', hd', hdD'⟩ := hD'.exists_isShortestDistanceMatrix hΓ
-  obtain ⟨s, hs⟩ := exists_isShortestDistanceMatrix_iff.mp ⟨d', hd'⟩
-  obtain ⟨e, he⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨s,
-    isFeasiblePotential_tightenArc_iff.mpr
-      ((isFeasiblePotential_iff_of_tighten_eq_some hΓ hD hab hvs h).mp hs)⟩
-  refine ⟨e, he, fun i j hij => le_antisymm (hgreat e he.toIsDistanceMatrix he.le i j) ?_⟩
-  rw [← hdD' i j hij]
-  exact hd'.toIsDistanceMatrix.le_of_isRealizedByWalks (fun i j => (hd'.le i j).trans (hle i j))
-    he.walk i j
 
 /-! ### Examples -/
 

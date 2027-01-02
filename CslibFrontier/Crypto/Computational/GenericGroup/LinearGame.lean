@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.GenericGroup.Relabel
 public import CslibFrontier.Crypto.Game
-import CslibFrontier.Foundations.Data.List.SortedAssoc
+import CslibFrontier.Crypto.Computational.GenericGroup.SymbolicTable
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
-import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.EmbeddingPerm
 import CslibFrontier.Probability.PMF.UniformPoint
@@ -25,7 +23,6 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Generic-group games with linear inputs
@@ -182,80 +179,10 @@ theorem succProbability_uniform_linearForm_eq_le [NeZero q] (hq : q.Prime)
   ennreal_to_nnreal [Game.succProbability] using
     (PMF.bind_pure_decide_apply_true _ _).trans_le (toOuterMeasure_uniform_linearForm_eq_le hq h)
 
-/-! ### Tabulating queries -/
-
-/-- Run `act k` for each `k` of the list, in order, and return the table of results, which is `0`
-off the list. -/
-private def tabulateM {I K R : Type} {spec : OracleSpec I} [DecidableEq K] [Zero R]
-    (act : K → OracleComp spec R) : List K → OracleComp spec (K → R)
-  | [] => pure 0
-  | k :: l => do
-    let r ← act k
-    let t ← tabulateM act l
-    return Function.update t k r
-
-private theorem isQueryBounded_tabulateM {I K R : Type} {spec : OracleSpec I} [DecidableEq K]
-    [Zero R] {act : K → OracleComp spec R} (hact : ∀ k, (act k).IsQueryBounded 1) (l : List K) :
-    (tabulateM act l).IsQueryBounded l.length := by
-  induction l with
-  | nil => exact IsCostBounded.pure _ 0
-  | cons k l ih => exact ((hact k).bind fun _ => ih.bind_pure).mono (by simp; omega)
-
-/-- Against deterministic answers, tabulation returns the table of answers on the list. -/
-private theorem interpret_tabulateM_pure {I K R : Type} {spec : OracleSpec I} [DecidableEq K]
-    [Zero R] (h : (i : I) → PMF (spec i)) (act : K → OracleComp spec R) (g : K → R)
-    (hact : ∀ k, OracleComp.interpret h (act k) = PMF.pure (g k)) (l : List K) :
-    OracleComp.interpret h (tabulateM act l) = PMF.pure fun k => if k ∈ l then g k else 0 := by
-  induction l with
-  | nil => simp only [tabulateM, OracleComp.interpret_pure, List.not_mem_nil, ite_false]; rfl
-  | cons k l ih =>
-    simp only [tabulateM, interp_norm, pmf_norm, hact, ih]
-    congr 1 with k' : 1
-    by_cases hk : k' = k <;> simp [hk]
-
-/-- One step of a sequential composition, read through `ψ` and `r`, is a step of another, when the
-first stages correspond through `φ` and `r` and every continuation from a state satisfying `I`
-does. -/
-private theorem map_bind_eq_of_step {A A' B B' σ σ' : Type} (φ : A → A') (ψ : B → B')
-    (r : σ → σ') (I : σ → Prop) {m : PMF (A × σ)} {m' : PMF (A' × σ')}
-    (hm : m.map (fun x => (φ x.1, r x.2)) = m') (hI : ∀ a s, (a, s) ∈ m.support → I s)
-    (f : A × σ → PMF (B × σ)) (f' : A' × σ' → PMF (B' × σ'))
-    (hf : ∀ a s, I s → (f (a, s)).map (fun x => (ψ x.1, r x.2)) = f' (φ a, r s)) :
-    (m.bind f).map (fun x => (ψ x.1, r x.2)) = m'.bind f' := by
-  rw [PMF.map_bind, ← hm, PMF.bind_map]
-  exact PMF.bind_congr_on_support _ _ _ fun x hx => hf x.1 x.2 (hI x.1 x.2 hx)
-
-/-- Tabulation under a stateful handler, read through `φ` entrywise and `r` on states, is
-tabulation under another handler, when each entry is. -/
-private theorem map_run_tabulateM {I I' K R R' Q Q' : Type} {spec : OracleSpec I}
-    {spec' : OracleSpec I'} [DecidableEq K] [Zero R] [Zero R']
-    (h : (i : I) → StateT Q PMF (spec i)) (h' : (i : I') → StateT Q' PMF (spec' i))
-    (act : K → OracleComp spec R) (act' : K → OracleComp spec' R') (φ : R → R') (hφ : φ 0 = 0)
-    (r : Q → Q') (I : Q → Prop)
-    (hpres : ∀ i s, I s → ∀ a s', (a, s') ∈ (h i s).support → I s')
-    (hstep : ∀ k s, I s → ((OracleComp.interpret h (act k)).run s).map
-      (fun x => (φ x.1, r x.2)) = (OracleComp.interpret h' (act' k)).run (r s))
-    (l : List K) (s : Q) (hs : I s) :
-    ((OracleComp.interpret h (tabulateM act l)).run s).map (fun x => (fun k => φ (x.1 k), r x.2)) =
-      (OracleComp.interpret h' (tabulateM act' l)).run (r s) := by
-  induction l generalizing s with
-  | nil => simp [tabulateM, interp_norm, pmf_norm, Pi.zero_def, hφ]
-  | cons k l ih =>
-    simp only [tabulateM, interp_norm, Probability.PMF.monad_bind_eq_bind,
-      Probability.PMF.monad_pure_eq_pure]
-    exact map_bind_eq_of_step φ (fun (t : K → R) k => φ (t k)) r I (hstep k s hs)
-      (OracleComp.run_interpret_invariant h I hpres (act k) s hs) _ _
-      fun a s₁ hs₁ => map_bind_eq_of_step (fun (t : K → R) k => φ (t k))
-        (fun (t : K → R) k => φ (t k)) r I (ih s₁ hs₁)
-        (OracleComp.run_interpret_invariant h I hpres _ s₁ hs₁) _ _ fun t s₂ _ => by
-          rw [PMF.pure_map]
-          congr 2 with k'
-          by_cases hk : k' = k <;> simp [hk]
-
 /-! ### Keyed tables
 
-The core bound follows the book's Games 1 and 2. A *key* `(a, b) : (ι → ZMod q) × ZMod q` stands
-for the linear form `∑ i, a i X i + b`, and a table records (key, label) pairs. Two primitive
+The core bound follows the book's Games 1 and 2. A *key* `K : AffForm ι q` stands for the linear
+form `∑ i, K.coeff i * X i + K.const`, and a table records `(key, label)` pairs. Two primitive
 queries act on a table: `fwd K` asks for the label of the key `K`, and `inv ℓ` for the key of the
 label `ℓ`; a group query is at most three of them (`toPrim`). The *real* handler (`realStep`)
 answers as a lazily sampled permutation of values at `x`. The *symbolic* handler (`symOracle`,
@@ -263,124 +190,27 @@ latched with `symBad`) gives fresh labels to fresh keys and new constants to unk
 looks at `x` only to raise a flag when two distinct keys agree at `x`. The two handlers agree until
 the flag is raised. -/
 
-/-- The value of the linear form `K = (a, b)`, that is `∑ i, a i X i + b`, at `x`. -/
-private def ev (x : ι → ZMod q) (K : (ι → ZMod q) × ZMod q) : ZMod q := ∑ i, K.1 i * x i + K.2
-
-omit [DecidableEq ι] in
-private theorem ev_zero_left (x : ι → ZMod q) (b : ZMod q) : ev x (0, b) = b := by
-  simp [ev]
-
-/-- A table of (key, label) pairs. -/
-private abbrev Tab (ι : Type) (q : ℕ) := List (((ι → ZMod q) × ZMod q) × ZMod q)
+/-- A table of `(key, label)` pairs. -/
+private abbrev Tab (ι : Type) (q : ℕ) := List (AffForm ι q × ZMod q)
 
 /-- The primitive queries on a table: the label of a key, and the key of a label. -/
 private inductive Prim (ι : Type) (q : ℕ) where
-  | fwd (K : (ι → ZMod q) × ZMod q)
+  | fwd (K : AffForm ι q)
   | inv (ℓ : ZMod q)
 
 /-- The reply types of the primitive queries. -/
 private abbrev PrimSpec (ι : Type) (q : ℕ) : OracleSpec (Prim ι q)
   | .fwd _ => ZMod q
-  | .inv _ => (ι → ZMod q) × ZMod q
-
-/-- The cache of a lazily sampled permutation that the table stands for at `x`. -/
-private def rep (x : ι → ZMod q) (tab : Tab ι q) : RandomPermutation.Cache (ZMod q) :=
-  tab.map fun e => (ev x e.1, e.2)
-
-/-- The key of the label `ℓ` in the table. -/
-private def keyOf (tab : Tab ι q) (ℓ : ZMod q) : Option ((ι → ZMod q) × ZMod q) :=
-  (tab.map Prod.swap).lookup ℓ
-
-/-- Some key of the table other than `K` agrees with `K` at `x`. -/
-private def Clash (x : ι → ZMod q) (tab : Tab ι q) (K : (ι → ZMod q) × ZMod q) : Prop :=
-  ∃ e ∈ tab, e.1 ≠ K ∧ ev x e.1 = ev x K
-
-private instance (x : ι → ZMod q) (tab : Tab ι q) (K : (ι → ZMod q) × ZMod q) :
-    Decidable (Clash x tab K) := by
-  unfold Clash; infer_instance
+  | .inv _ => AffForm ι q
 
 /-- A table whose representation at `x` extends to a permutation: a partial bijection between
 values and labels. -/
 private def Consistent (x : ι → ZMod q) (tab : Tab ι q) : Prop :=
-  RandomPermutation.IsPartialBijection (rep x tab)
-
-omit [DecidableEq ι] in
-private theorem invLookup_rep (x : ι → ZMod q) (tab : Tab ι q) (ℓ : ZMod q) :
-    RandomPermutation.invLookup (rep x tab) ℓ = (keyOf tab ℓ).map (ev x) := by
-  unfold RandomPermutation.invLookup rep keyOf
-  induction tab with
-  | nil => rfl
-  | cons e tab ih =>
-    obtain ⟨K, m⟩ := e
-    simp only [List.map_cons, Prod.swap_prod_mk, List.lookup_cons]
-    cases ℓ == m <;> simp only [ih, Option.map_some]
-
-omit [DecidableEq ι] in
-/-- In a consistent table, the value of a key finds the key's own label. -/
-private theorem lookup_rep_of_lookup {x : ι → ZMod q} {tab : Tab ι q}
-    (hcon : Consistent x tab) {K : (ι → ZMod q) × ZMod q} {ℓ : ZMod q}
-    (h : tab.lookup K = some ℓ) : (rep x tab).lookup (ev x K) = some ℓ := by
-  obtain ⟨π, hπ⟩ := hcon
-  have hmem : (ev x K, ℓ) ∈ rep x tab :=
-    List.mem_map.mpr ⟨(K, ℓ), List.mem_of_lookup_eq_some h, rfl⟩
-  cases hlu : (rep x tab).lookup (ev x K) with
-  | none => exact absurd rfl (RandomPermutation.lookup_eq_none_iff.mp hlu _ hmem)
-  | some m => exact congrArg some ((hπ.apply_of_lookup_eq_some hlu).symm.trans (hπ _ hmem))
+  RandomPermutation.IsPartialBijection (tableRep (affEval x) tab)
 
 section Tables
 
 variable [NeZero q]
-
-/-- The labels not in the table. -/
-private def freshLabels (tab : Tab ι q) : Finset (ZMod q) :=
-  Finset.univ.filter fun ℓ => ℓ ∉ tab.map Prod.snd
-
-/-- The constants `b` such that the constant form `(0, b)` is not a key of the table. -/
-private def freshConsts (tab : Tab ι q) : Finset (ZMod q) :=
-  Finset.univ.filter fun b => ((0 : ι → ZMod q), b) ∉ tab.map Prod.fst
-
-/-- The values that no key of the table takes at `x`. -/
-private def freshValues (x : ι → ZMod q) (tab : Tab ι q) : Finset (ZMod q) :=
-  Finset.univ.filter fun y => y ∉ tab.map fun e => ev x e.1
-
-/-- A uniform element of `s`, or of `ZMod q` when `s` is empty. -/
-private noncomputable def draw (s : Finset (ZMod q)) : PMF (ZMod q) :=
-  if h : s.Nonempty then PMF.uniformOfFinset s h else PMF.uniformOfFintype (ZMod q)
-
-omit [DecidableEq ι] in
-/-- An unused value is an unused constant: the constant form `(0, y)` takes the value `y`. -/
-private theorem freshValues_subset_freshConsts (x : ι → ZMod q) (tab : Tab ι q) :
-    freshValues x tab ⊆ freshConsts tab := by
-  intro y hy
-  simp only [freshValues, freshConsts, Finset.mem_filter, Finset.mem_univ, true_and,
-    List.mem_map] at hy ⊢
-  exact fun ⟨e, he, heq⟩ => hy ⟨e, he, by rw [heq, ev_zero_left]⟩
-
-omit [DecidableEq ι] in
-/-- For an unused constant `b`, the constant form `(0, b)` clashes exactly when `b` is a used
-value. -/
-private theorem clash_iff_notMem_freshValues {x : ι → ZMod q} {tab : Tab ι q} {b : ZMod q}
-    (hb : b ∈ freshConsts tab) : Clash x tab (0, b) ↔ b ∉ freshValues x tab := by
-  simp only [Clash, freshConsts, freshValues, Finset.mem_filter, Finset.mem_univ, true_and,
-    not_not, List.mem_map] at hb ⊢
-  exact ⟨fun ⟨e, he, _, heq⟩ => ⟨e, he, by rw [heq, ev_zero_left]⟩,
-    fun ⟨e, he, heq⟩ => ⟨e, he, fun hK => hb ⟨e, he, hK⟩, by rw [heq, ev_zero_left]⟩⟩
-
-omit [DecidableEq ι] in
-private theorem unusedRange_rep (x : ι → ZMod q) (tab : Tab ι q) :
-    RandomPermutation.unusedRange (rep x tab) = freshLabels tab := by
-  ext y
-  simp only [RandomPermutation.unusedRange, freshLabels, Finset.mem_filter, Finset.mem_univ,
-    true_and, RandomPermutation.invLookup_eq_none_iff, rep, List.mem_map, forall_exists_index,
-    and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
-
-omit [DecidableEq ι] in
-private theorem unusedDomain_rep (x : ι → ZMod q) (tab : Tab ι q) :
-    RandomPermutation.unusedDomain (rep x tab) = freshValues x tab := by
-  ext y
-  simp only [RandomPermutation.unusedDomain, freshValues, Finset.mem_filter, Finset.mem_univ,
-    true_and, RandomPermutation.lookup_eq_none_iff, rep, List.mem_map, forall_exists_index,
-    and_imp, forall_apply_eq_imp_iff₂, not_exists, not_and]
 
 /-! #### The two handlers -/
 
@@ -388,8 +218,9 @@ private theorem unusedDomain_rep (x : ι → ZMod q) (tab : Tab ι q) :
 table. -/
 private def symBad (x : ι → ZMod q) (tab : Tab ι q) :
     (p : Prim ι q) → PrimSpec ι q p → Tab ι q → Bool
-  | .fwd K, _, _ => (tab.lookup K).isNone && ((rep x tab).lookup (ev x K)).isSome
-  | .inv ℓ, K, _ => (keyOf tab ℓ).isNone && decide (Clash x tab K)
+  | .fwd K, _, _ =>
+    (tab.lookup K).isNone && ((tableRep (affEval x) tab).lookup (affEval x K)).isSome
+  | .inv ℓ, K, _ => (tableKeyOf tab ℓ).isNone && decide (TableClash (affEval x) tab K)
 
 /-- One step of the real handler, with its flag. It differs from `withLatch symOracle (symBad x)`
 only where the flag is raised: a new key whose value at `x` is already taken gets that value's
@@ -400,67 +231,71 @@ private noncomputable def realStep (x : ι → ZMod q) :
     match tab.lookup K with
     | some ℓ => PMF.pure (ℓ, tab, false)
     | none =>
-      match (rep x tab).lookup (ev x K) with
+      match (tableRep (affEval x) tab).lookup (affEval x K) with
       | some ℓ => PMF.pure (ℓ, tab, true)
-      | none => (draw (freshLabels tab)).map fun ℓ => (ℓ, (K, ℓ) :: tab, false)
+      | none => (draw (tableFreshLabels tab)).map fun ℓ => (ℓ, (K, ℓ) :: tab, false)
   | .inv ℓ, tab =>
-    match keyOf tab ℓ with
+    match tableKeyOf tab ℓ with
     | some K => PMF.pure (K, tab, false)
-    | none => (draw (freshConsts tab)).bind fun b =>
-        if Clash x tab (0, b) then
-          (draw (freshValues x tab)).map fun b' =>
-            (((0 : ι → ZMod q), b'), ((0, b'), ℓ) :: tab, true)
-        else PMF.pure (((0 : ι → ZMod q), b), ((0, b), ℓ) :: tab, false)
+    | none => (draw (tableFreshConsts (fun b => (⟨0, b⟩ : AffForm ι q)) tab)).bind fun b =>
+        if TableClash (affEval x) tab ⟨0, b⟩ then
+          (draw (tableFreshValues (affEval x) tab)).map fun b' =>
+            ((⟨0, b'⟩ : AffForm ι q), (⟨0, b'⟩, ℓ) :: tab, true)
+        else PMF.pure ((⟨0, b⟩ : AffForm ι q), (⟨0, b⟩, ℓ) :: tab, false)
 
 /-- The symbolic handler without its flag. It does not depend on `x`. -/
 private noncomputable def symOracle : (p : Prim ι q) → StateT (Tab ι q) PMF (PrimSpec ι q p)
   | .fwd K => fun tab =>
     match tab.lookup K with
     | some ℓ => PMF.pure (ℓ, tab)
-    | none => (draw (freshLabels tab)).map fun ℓ => (ℓ, (K, ℓ) :: tab)
+    | none => (draw (tableFreshLabels tab)).map fun ℓ => (ℓ, (K, ℓ) :: tab)
   | .inv ℓ => fun tab =>
-    match keyOf tab ℓ with
+    match tableKeyOf tab ℓ with
     | some K => PMF.pure (K, tab)
-    | none => (draw (freshConsts tab)).map fun b => (((0 : ι → ZMod q), b), ((0, b), ℓ) :: tab)
+    | none => (draw (tableFreshConsts (fun b => (⟨0, b⟩ : AffForm ι q)) tab)).map fun b =>
+        ((⟨0, b⟩ : AffForm ι q), (⟨0, b⟩, ℓ) :: tab)
 
 /-! #### One step of each handler -/
 
 omit [DecidableEq ι] in
 /-- A forward step of the real handler, read at `x`, is a forward query to the lazy permutation. -/
 private theorem realStep_fwd_map {x : ι → ZMod q} {tab : Tab ι q}
-    (hcon : Consistent x tab) (K : (ι → ZMod q) × ZMod q) :
-    (realStep x (.fwd K) tab).map (fun y => (y.1, rep x y.2.1)) =
-      RandomPermutation.answer (.forward (ev x K)) (rep x tab) := by
+    (hcon : Consistent x tab) (K : AffForm ι q) :
+    (realStep x (.fwd K) tab).map (fun y => (y.1, tableRep (affEval x) y.2.1)) =
+      RandomPermutation.answer (.forward (affEval x K)) (tableRep (affEval x) tab) := by
   rcases h₁ : tab.lookup K with _ | ℓ
-  · rcases h₂ : (rep x tab).lookup (ev x K) with _ | ℓ
+  · rcases h₂ : (tableRep (affEval x) tab).lookup (affEval x K) with _ | ℓ
     · simp only [realStep, h₁, h₂, PMF.map_comp, RandomPermutation.answer_forward_of_none h₂,
-        unusedRange_rep]
+        unusedRange_tableRep]
       rfl
     · simp only [realStep, h₁, h₂, PMF.pure_map, RandomPermutation.answer_forward_of_some h₂]
   · simp only [realStep, h₁, PMF.pure_map,
-      RandomPermutation.answer_forward_of_some (lookup_rep_of_lookup hcon h₁)]
+      RandomPermutation.answer_forward_of_some (lookup_tableRep_of_lookup hcon h₁)]
 
 omit [DecidableEq ι] in
 /-- An inverse step of the real handler, read at `x`, is an inverse query to the lazy
 permutation: a redrawn constant is uniform among the unused values (`PMF.unifOn_rehash_eq`). -/
 private theorem realStep_inv_map {x : ι → ZMod q} {tab : Tab ι q} (hcon : Consistent x tab)
     (ℓ : ZMod q) :
-    (realStep x (.inv ℓ) tab).map (fun y => (ev x y.1, rep x y.2.1)) =
-      RandomPermutation.answer (.inverse ℓ) (rep x tab) := by
-  rcases h : keyOf tab ℓ with _ | K
-  · have hinv : RandomPermutation.invLookup (rep x tab) ℓ = none := by simp [invLookup_rep, h]
-    have hv : (freshValues x tab).Nonempty :=
-      unusedDomain_rep x tab ▸ hcon.unusedDomain_nonempty hinv
-    have hc : (freshConsts tab).Nonempty := hv.mono (freshValues_subset_freshConsts x tab)
-    rw [RandomPermutation.answer_inverse_of_none hinv, unusedDomain_rep, dite_eq_left hv,
-      ← PMF.unifOn_rehash_eq (freshValues_subset_freshConsts x tab) hc hv, PMF.map_bind]
+    (realStep x (.inv ℓ) tab).map (fun y => (affEval x y.1, tableRep (affEval x) y.2.1)) =
+      RandomPermutation.answer (.inverse ℓ) (tableRep (affEval x) tab) := by
+  rcases h : tableKeyOf tab ℓ with _ | K
+  · have hinv : RandomPermutation.invLookup (tableRep (affEval x) tab) ℓ = none := by
+      simp [invLookup_tableRep, h]
+    have hv : (tableFreshValues (affEval x) tab).Nonempty :=
+      unusedDomain_tableRep (affEval x) tab ▸ hcon.unusedDomain_nonempty hinv
+    have hsub := tableFreshValues_subset_freshConsts (fun b => affEval_zero_left x b) tab
+    have hc : (tableFreshConsts (fun b => (⟨0, b⟩ : AffForm ι q)) tab).Nonempty := hv.mono hsub
+    rw [RandomPermutation.answer_inverse_of_none hinv, unusedDomain_tableRep, dite_eq_left hv,
+      ← PMF.unifOn_rehash_eq hsub hc hv, PMF.map_bind]
     simp only [realStep, h, draw, hc, ↓reduceDIte, PMF.map_bind]
     refine PMF.bind_congr_on_support _ _ _ fun b hb => by
       rw [PMF.mem_support_uniformOfFinset_iff] at hb
-      by_cases hbv : b ∈ freshValues x tab <;>
-        simp [hbv, clash_iff_notMem_freshValues hb, hv, pmf_norm, rep, ev_zero_left]
-  · simp only [realStep, h, PMF.pure_map,
-      RandomPermutation.answer_inverse_of_some (by rw [invLookup_rep x tab ℓ, h]; rfl)]
+      by_cases hbv : b ∈ tableFreshValues (affEval x) tab <;>
+        simp [hbv, tableClash_iff_notMem_freshValues (fun b => affEval_zero_left x b) hb, hv,
+          pmf_norm, tableRep]
+  · simp only [realStep, h, PMF.pure_map, RandomPermutation.answer_inverse_of_some
+      (by rw [invLookup_tableRep (affEval x) tab ℓ, h]; rfl)]
 
 omit [DecidableEq ι] in
 /-- The real handler keeps tables consistent. -/
@@ -469,10 +304,10 @@ private theorem consistent_of_mem_support_realStep {x : ι → ZMod q} {tab : Ta
     (hy : y ∈ (realStep x p tab).support) : Consistent x y.2.1 := by
   cases p with
   | fwd K =>
-    exact RandomPermutation.answer_preserve_isPartialBijection (.forward (ev x K)) _ hcon y.1 _
+    exact RandomPermutation.answer_preserve_isPartialBijection (.forward (affEval x K)) _ hcon y.1 _
       (realStep_fwd_map hcon K ▸ (PMF.support_map _ _).symm ▸ Set.mem_image_of_mem _ hy)
   | inv ℓ =>
-    exact RandomPermutation.answer_preserve_isPartialBijection (.inverse ℓ) _ hcon (ev x y.1) _
+    exact RandomPermutation.answer_preserve_isPartialBijection (.inverse ℓ) _ hcon (affEval x y.1) _
       (realStep_inv_map hcon ℓ ▸ (PMF.support_map _ _).symm ▸ Set.mem_image_of_mem _ hy)
 
 omit [DecidableEq ι] in
@@ -485,38 +320,40 @@ private theorem realStep_agree (x : ι → ZMod q) (p : Prim ι q) (tab : Tab ι
   cases p with
   | fwd K =>
     rcases h₁ : tab.lookup K with _ | ℓ
-    · rcases h₂ : (rep x tab).lookup (ev x K) with _ | ℓ <;>
+    · rcases h₂ : (tableRep (affEval x) tab).lookup (affEval x K) with _ | ℓ <;>
         simp [realStep, symOracle, symBad, h₁, h₂, pmf_norm]
     · simp [realStep, symOracle, symBad, h₁, pmf_norm]
   | inv ℓ =>
-    rcases h : keyOf tab ℓ with _ | K
+    rcases h : tableKeyOf tab ℓ with _ | K
     · simp only [realStep, symOracle, symBad, h, Option.isNone_none, Bool.true_and, Bool.false_or,
         pmf_norm, PMF.bind_apply]
-      exact tsum_congr fun b => congrArg _ (by by_cases hcl : Clash x tab (0, b) <;> simp [hcl])
+      exact tsum_congr fun b => congrArg _
+        (by by_cases hcl : TableClash (affEval x) tab ⟨0, b⟩ <;> simp [hcl])
     · simp [realStep, symOracle, symBad, h, pmf_norm]
 
 omit [DecidableEq ι] in
 /-- A raised flag of the latched symbolic handler means that two distinct keys agree at `x`. -/
 private theorem symFlag_preserve (x : ι → ZMod q) (p : Prim ι q) (s : Tab ι q × Bool)
-    (hs : s.2 = true → HasImageCollision (ev x) s.1) (a : PrimSpec ι q p) (s' : Tab ι q × Bool)
+    (hs : s.2 = true → HasImageCollision (affEval x) s.1) (a : PrimSpec ι q p) (s' : Tab ι q × Bool)
     (h : (a, s') ∈ (withLatch symOracle (symBad x) p s).support) (hb : s'.2 = true) :
-    HasImageCollision (ev x) s'.1 := by
+    HasImageCollision (affEval x) s'.1 := by
   rcases s' with ⟨tab', b'⟩
   obtain ⟨hm, rfl⟩ := mem_support_withLatch_iff.mp h
   cases p with
   | fwd K =>
     rcases h₁ : s.1.lookup K with _ | ℓ <;> supp_cases hm [symOracle, h₁]
     · refine (Bool.or_eq_true_iff.mp hb).elim (fun h => (hs h).mono fun _ => .tail _) fun hf => ?_
-      obtain ⟨_, hlu⟩ : ∃ ℓ, (ev x K, ℓ) ∈ rep x s.1 := by simpa [symBad, h₁] using hf
+      obtain ⟨_, hlu⟩ : ∃ ℓ, (affEval x K, ℓ) ∈ tableRep (affEval x) s.1 := by
+        simpa [symBad, h₁] using hf
       obtain ⟨e, he, heq⟩ := List.mem_map.mp hlu
       exact ⟨e, .tail _ he, (K, _), .head _,
         (bne_iff_ne.mp (List.lookup_eq_none_iff.mp h₁ e he)).symm, (Prod.mk.inj heq).1⟩
     · exact hs ((Bool.or_eq_true_iff.mp hb).resolve_right (by simp [symBad, h₁]))
   | inv ℓ =>
-    rcases h₁ : keyOf s.1 ℓ with _ | K <;> supp_cases hm [symOracle, h₁]
+    rcases h₁ : tableKeyOf s.1 ℓ with _ | K <;> supp_cases hm [symOracle, h₁]
     · refine (Bool.or_eq_true_iff.mp hb).elim (fun h => (hs h).mono fun _ => .tail _) fun hf => ?_
       obtain ⟨e, he, hne, heq⟩ := of_decide_eq_true (by simpa [symBad, h₁] using hf)
-      exact ⟨e, .tail _ he, ((0, _), ℓ), .head _, hne, heq⟩
+      exact ⟨e, .tail _ he, (⟨0, _⟩, ℓ), .head _, hne, heq⟩
     · exact hs ((Bool.or_eq_true_iff.mp hb).resolve_right (by simp [symBad, h₁]))
 
 omit [DecidableEq ι] in
@@ -526,48 +363,21 @@ private theorem length_le_of_mem_support_symOracle (p : Prim ι q) (tab : Tab ι
     tab'.length ≤ tab.length + 1 := by
   cases p with
   | fwd K => cases h₁ : tab.lookup K <;> supp_cases h [symOracle, h₁] <;> simp
-  | inv ℓ => cases h₂ : keyOf tab ℓ <;> supp_cases h [symOracle, h₂] <;> simp
+  | inv ℓ => cases h₂ : tableKeyOf tab ℓ <;> supp_cases h [symOracle, h₂] <;> simp
 
 end Tables
 
 /-! #### Group queries as primitive queries -/
 
-/-- The key of the form `c₁ K₁ + c₂ K₂`. -/
-private def comb (c₁ : ZMod q) (K₁ : (ι → ZMod q) × ZMod q) (c₂ : ZMod q)
-    (K₂ : (ι → ZMod q) × ZMod q) : (ι → ZMod q) × ZMod q :=
-  (c₁ • K₁.1 + c₂ • K₂.1, c₁ * K₁.2 + c₂ * K₂.2)
-
-omit [DecidableEq ι] in
-private theorem ev_comb (x : ι → ZMod q) (c₁ c₂ : ZMod q) (K₁ K₂ : (ι → ZMod q) × ZMod q) :
-    ev x (comb c₁ K₁ c₂ K₂) = c₁ * ev x K₁ + c₂ * ev x K₂ := by
-  simp only [ev, comb, Pi.add_apply, Pi.smul_apply, smul_eq_mul, add_mul, Finset.sum_add_distrib,
-    mul_assoc, ← Finset.mul_sum]
-  ring
-
-/-- The key of an input: the form `1` for the generator (`none`), the form `X i` for the input
-`some i`. -/
-private def startKey : Option ι → (ι → ZMod q) × ZMod q
-  | none => (0, 1)
-  | some i => (Pi.single i 1, 0)
-
-/-- The value at `x` of the input `o`. -/
-private def startVal (x : ι → ZMod q) : Option ι → ZMod q
-  | none => 1
-  | some i => x i
-
-private theorem ev_startKey (x : ι → ZMod q) (o : Option ι) :
-    ev x (startKey o) = startVal x o := by
-  cases o <;> simp [ev, startKey, startVal, Pi.single_apply]
-
 /-- A group query as primitive queries: a labeling query asks for the label of a constant form; a
 group operation asks for the keys of its two labels, then for the label of the combined key. -/
 private def toPrim : (query : GroupQuery q (ZMod q)) →
     OracleComp (PrimSpec ι q) (GroupOracleSpec q (ZMod q) query)
-  | .label β => OracleComp.query (spec := PrimSpec ι q) (.fwd (0, β))
+  | .label β => OracleComp.query (spec := PrimSpec ι q) (.fwd ⟨0, β⟩)
   | .op ℓ₁ ℓ₂ c₁ c₂ => do
     let K₁ ← OracleComp.query (spec := PrimSpec ι q) (.inv ℓ₁)
     let K₂ ← OracleComp.query (spec := PrimSpec ι q) (.inv ℓ₂)
-    let ℓ ← OracleComp.query (spec := PrimSpec ι q) (.fwd (comb c₁ K₁ c₂ K₂))
+    let ℓ ← OracleComp.query (spec := PrimSpec ι q) (.fwd (affComb c₁ K₁ c₂ K₂))
     return some ℓ
 
 /-- A group query as queries to a permutation used as labeling: a labeling query evaluates it; a
@@ -586,12 +396,12 @@ private def toPerm : (query : GroupQuery q (ZMod q)) →
 `1` and `X i`, and each of its outputs is read as the key of that label. -/
 private noncomputable def primGame
     (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) (γ × (κ → ZMod q))) :
-    OracleComp (PrimSpec ι q) (γ × (κ → (ι → ZMod q) × ZMod q)) := do
+    OracleComp (PrimSpec ι q) (γ × (κ → AffForm ι q)) := do
   let u ← tabulateM (R := ZMod q)
-    (fun o => OracleComp.query (spec := PrimSpec ι q) (.fwd (startKey o)))
+    (fun o => OracleComp.query (spec := PrimSpec ι q) (.fwd (affStartKey o)))
     (Finset.univ : Finset (Option ι)).toList
   let out ← OracleComp.interpret toPrim (D (u none) fun i => u (some i))
-  let F ← tabulateM (R := (ι → ZMod q) × ZMod q)
+  let F ← tabulateM (R := AffForm ι q)
     (fun k => OracleComp.query (spec := PrimSpec ι q) (.inv (out.2 k)))
     (Finset.univ : Finset κ).toList
   return (out.1, F)
@@ -603,7 +413,7 @@ private noncomputable def permGame (x : ι → ZMod q)
     OracleComp (RandomPermutation.PermOracleSpec (ZMod q)) (γ × (κ → ZMod q)) := do
   let u ← tabulateM (R := ZMod q)
     (fun o => OracleComp.query (spec := RandomPermutation.PermOracleSpec (ZMod q))
-      (.forward (startVal x o)))
+      (.forward (affStartVal x o)))
     (Finset.univ : Finset (Option ι)).toList
   let out ← OracleComp.interpret toPerm (D (u none) fun i => u (some i))
   let v ← tabulateM (R := ZMod q)
@@ -626,7 +436,7 @@ private theorem isQueryBounded_primGame {T : ℕ}
     | .op _ _ _ _ => (hq _).bind fun _ => (hq _).bind fun _ => (hq _).bind_pure
   refine ((isQueryBounded_tabulateM (R := ZMod q) (fun _ => hq _) _).bind fun _ =>
     (IsCostBounded.interpret htoPrim ((hD _ _).isCostBounded_mul_of_forall_le fun _ => le_rfl)).bind
-      fun _ => (isQueryBounded_tabulateM (R := (ι → ZMod q) × ZMod q)
+      fun _ => (isQueryBounded_tabulateM (R := AffForm ι q)
         (fun _ => hq _) _).bind_pure).mono ?_
   simp only [Finset.length_toList, Finset.card_univ, Fintype.card_option]
   omega
@@ -654,9 +464,9 @@ private theorem interpret_evalPerm_permGame (σ : Equiv.Perm (ZMod q)) (x : ι �
   rw [permGame]
   simp only [interp_norm, pmf_norm, OracleComp.interpret_interpret, interpret_evalPerm_toPerm]
   rw [interpret_tabulateM_pure (spec := RandomPermutation.PermOracleSpec (ZMod q)) (R := ZMod q) _
-    (fun o => OracleComp.query (.forward (startVal x o))) (fun o => σ (startVal x o))
+    (fun o => OracleComp.query (.forward (affStartVal x o))) (fun o => σ (affStartVal x o))
     (fun _ => by simp)]
-  simp only [pmf_norm, Finset.mem_toList, Finset.mem_univ, ite_true, startVal]
+  simp only [pmf_norm, Finset.mem_toList, Finset.mem_univ, ite_true, affStartVal]
   refine (congrArg (PMF.bind _) (funext fun out => by
     rw [interpret_tabulateM_pure (spec := RandomPermutation.PermOracleSpec (ZMod q)) (R := ZMod q) _
       (fun k => OracleComp.query (.inverse (out.2 k))) (fun k => σ.symm (out.2 k))
@@ -677,53 +487,54 @@ private theorem consistent_of_mem_support_withBadFlag (x : ι → ZMod q) (p : P
 
 omit [DecidableEq ι] in
 private theorem realFl_fwd_map {x : ι → ZMod q} {s : Tab ι q × Bool} (hs : Consistent x s.1)
-    (K : (ι → ZMod q) × ZMod q) :
-    ((withBadFlag (realStep x) (.fwd K)).run s).map (fun y => (y.1, rep x y.2.1)) =
-      (RandomPermutation.answer (.forward (ev x K))).run (rep x s.1) := by
-  simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst, Prod.map_snd,
-    id_eq] using realStep_fwd_map hs K
+    (K : AffForm ι q) :
+    ((withBadFlag (realStep x) (.fwd K)).run s).map (fun y => (y.1, tableRep (affEval x) y.2.1)) =
+      (RandomPermutation.answer (.forward (affEval x K))).run (tableRep (affEval x) s.1) :=
+  withBadFlag_map_state (realStep x) (.fwd K) s id (tableRep (affEval x)) (realStep_fwd_map hs K)
 
 omit [DecidableEq ι] in
 private theorem realFl_inv_map {x : ι → ZMod q} {s : Tab ι q × Bool} (hs : Consistent x s.1)
     (ℓ : ZMod q) :
-    ((withBadFlag (realStep x) (.inv ℓ)).run s).map (fun y => (ev x y.1, rep x y.2.1)) =
-      (RandomPermutation.answer (.inverse ℓ)).run (rep x s.1) := by
-  simpa only [StateT.run, withBadFlag, PMF.map_comp, Function.comp_def, Prod.map_fst, Prod.map_snd,
-    id_eq] using realStep_inv_map hs ℓ
+    ((withBadFlag (realStep x) (.inv ℓ)).run s).map
+        (fun y => (affEval x y.1, tableRep (affEval x) y.2.1)) =
+      (RandomPermutation.answer (.inverse ℓ)).run (tableRep (affEval x) s.1) :=
+  withBadFlag_map_state (realStep x) (.inv ℓ) s (affEval x) (tableRep (affEval x))
+    (realStep_inv_map hs ℓ)
 
 omit [DecidableEq ι] in
 /-- The real handler on one group query, read at `x`, is the lazy permutation on that query. -/
 private theorem realGroup_step (x : ι → ZMod q) (query : GroupQuery q (ZMod q))
     (s : Tab ι q × Bool) (hs : Consistent x s.1) :
     ((OracleComp.interpret (withBadFlag (realStep x)) (toPrim query)).run s).map
-        (fun y => (y.1, rep x y.2.1)) =
-      (OracleComp.interpret RandomPermutation.answer (toPerm query)).run (rep x s.1) := by
+        (fun y => (y.1, tableRep (affEval x) y.2.1)) =
+      (OracleComp.interpret RandomPermutation.answer (toPerm query)).run
+        (tableRep (affEval x) s.1) := by
   cases query with
   | label β =>
-    simpa only [toPrim, toPerm, OracleComp.interpret_query, ev_zero_left] using
-      realFl_fwd_map hs (0, β)
+    simpa only [toPrim, toPerm, OracleComp.interpret_query, affEval_zero_left] using
+      realFl_fwd_map hs ⟨0, β⟩
   | op ℓ₁ ℓ₂ c₁ c₂ =>
-    let r (s : Tab ι q × Bool) := rep x s.1
+    let r (s : Tab ι q × Bool) := tableRep (affEval x) s.1
     let I (s : Tab ι q × Bool) : Prop := Consistent x s.1
     simp only [toPrim, toPerm, interp_norm, Probability.PMF.monad_bind_eq_bind,
       Probability.PMF.monad_pure_eq_pure]
-    exact map_bind_eq_of_step (ev x) id r I (realFl_inv_map hs ℓ₁)
+    exact map_bind_eq_of_step (affEval x) id r I (realFl_inv_map hs ℓ₁)
       (consistent_of_mem_support_withBadFlag x (.inv ℓ₁) s hs) _ _ fun K₁ s₁ hs₁ =>
-      map_bind_eq_of_step (ev x) id r I (realFl_inv_map hs₁ ℓ₂)
+      map_bind_eq_of_step (affEval x) id r I (realFl_inv_map hs₁ ℓ₂)
         (consistent_of_mem_support_withBadFlag x (.inv ℓ₂) s₁ hs₁) _ _ fun K₂ s₂ hs₂ =>
       map_bind_eq_of_step id id r (fun _ => True)
-        (ev_comb x c₁ c₂ K₁ K₂ ▸ realFl_fwd_map hs₂ (comb c₁ K₁ c₂ K₂))
+        (affEval_comb x c₁ c₂ K₁ K₂ ▸ realFl_fwd_map hs₂ (affComb c₁ K₁ c₂ K₂))
         (fun _ _ _ => trivial) _ _ fun _ _ _ => by simp only [PMF.pure_map, id]
 
 /-- The real handler on `primGame D`, read at `x`, is the lazy permutation on `permGame x D`. -/
 private theorem real_eq_lazy (x : ι → ZMod q)
     (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) (γ × (κ → ZMod q))) :
     ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D)).run ([], false)).map
-        (fun r => ((r.1.1, fun k => ev x (r.1.2 k)), rep x r.2.1)) =
+        (fun r => ((r.1.1, fun k => affEval x (r.1.2 k)), tableRep (affEval x) r.2.1)) =
       (OracleComp.interpret RandomPermutation.answer (permGame x D)).run [] := by
-  let r (s : Tab ι q × Bool) := rep x s.1
+  let r (s : Tab ι q × Bool) := tableRep (affEval x) s.1
   let I (s : Tab ι q × Bool) : Prop := Consistent x s.1
-  let ψ (b : γ × (κ → (ι → ZMod q) × ZMod q)) := (b.1, fun k => ev x (b.2 k))
+  let ψ (b : γ × (κ → AffForm ι q)) := (b.1, fun k => affEval x (b.2 k))
   have hinv {α : Type} (p : OracleComp (PrimSpec ι q) α) s (hs : I s) :=
     OracleComp.run_interpret_invariant _ I (consistent_of_mem_support_withBadFlag x) p s hs
   simp only [primGame, permGame, interp_norm, Probability.PMF.monad_bind_eq_bind,
@@ -731,16 +542,17 @@ private theorem real_eq_lazy (x : ι → ZMod q)
   refine map_bind_eq_of_step (fun (t : Option ι → ZMod q) o => id (t o)) ψ r I
     (map_run_tabulateM _ _ _ _ id rfl r I (consistent_of_mem_support_withBadFlag x)
       (fun o s hs => by
-        simpa only [OracleComp.interpret_query, id, ev_startKey] using
-          realFl_fwd_map hs (startKey o)) _ ([], false) RandomPermutation.isPartialBijection_nil)
+        simpa only [OracleComp.interpret_query, id, affEval_affStartKey] using
+          realFl_fwd_map hs (affStartKey o)) _ ([], false) RandomPermutation.isPartialBijection_nil)
     (hinv _ _ RandomPermutation.isPartialBijection_nil) _ _ fun u s₁ hs₁ =>
     map_bind_eq_of_step id ψ r I (by
       rw [OracleComp.interpret_interpret, OracleComp.interpret_interpret]
       exact OracleComp.run_interpret_map_state_of_invariant _ _ r I
         (fun q => hinv (toPrim q)) (realGroup_step x) (D (u none) fun i => u (some i)) s₁ hs₁)
       (hinv _ s₁ hs₁) _ _ fun out s₂ hs₂ =>
-    map_bind_eq_of_step (fun (t : κ → (ι → ZMod q) × ZMod q) k => ev x (t k)) ψ r I
-      (map_run_tabulateM _ _ _ _ (ev x) (by simp [ev]) r I (consistent_of_mem_support_withBadFlag x)
+    map_bind_eq_of_step (fun (t : κ → AffForm ι q) k => affEval x (t k)) ψ r I
+      (map_run_tabulateM _ _ _ _ (affEval x) (affEval_zero x) r I
+        (consistent_of_mem_support_withBadFlag x)
         (fun k s hs => by
           simpa only [OracleComp.interpret_query, id] using realFl_inv_map hs (out.2 k))
         _ s₂ hs₂) (hinv _ s₂ hs₂) _ _ fun _ _ _ => PMF.pure_map _ _
@@ -753,7 +565,7 @@ private theorem uniform_interpret_eq_real (x : ι → ZMod q)
         (OracleComp.interpret (fun query => PMF.pure (answer σ query))
           (D (σ 1) fun i => σ (x i))).map fun out => (out.1, fun k => σ.symm (out.2 k))) =
       ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D)).run ([], false)).map
-        fun r => (r.1.1, fun k => ev x (r.1.2 k)) := by
+        fun r => (r.1.1, fun k => affEval x (r.1.2 k)) := by
   simpa only [Probability.PMF.monad_bind_eq_bind, interpret_evalPerm_permGame,
     ← real_eq_lazy x D, PMF.map_comp, Function.comp_def] using
     RandomPermutation.uniform_interpret_eq_lazy (permGame x D)
@@ -773,7 +585,7 @@ private theorem detGame_eq (W : (ι → ZMod q) → γ → (κ → ZMod q) → B
     (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) (γ × (κ → ZMod q))) :
     detGame W D = (PMF.uniformOfFintype (ι → ZMod q)).bind fun x =>
       ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D)).run ([], false)).bind
-        fun r => PMF.pure (W x r.1.1 fun k => ev x (r.1.2 k)) := by
+        fun r => PMF.pure (W x r.1.1 fun k => affEval x (r.1.2 k)) := by
   unfold detGame
   pmf_swap with x
   simpa only [pmf_norm] using
@@ -785,11 +597,11 @@ private theorem real_sym_le (x : ι → ZMod q) (W : (ι → ZMod q) → γ → 
     (D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) (γ × (κ → ZMod q))) :
     let realG :=
       ((OracleComp.interpret (withBadFlag (realStep x)) (primGame D)).run ([], false)).bind
-        fun r => PMF.pure (W x r.1.1 fun k => ev x (r.1.2 k))
+        fun r => PMF.pure (W x r.1.1 fun k => affEval x (r.1.2 k))
     let symG := ((OracleComp.interpret symOracle (primGame D)).run []).bind
-      fun y => PMF.pure (W x y.1.1 fun k => ev x (y.1.2 k))
+      fun y => PMF.pure (W x y.1.1 fun k => affEval x (y.1.2 k))
     let errG := ((OracleComp.interpret symOracle (primGame D)).run []).bind
-      fun y => PMF.pure (decide (HasImageCollision (ev x) y.2))
+      fun y => PMF.pure (decide (HasImageCollision (affEval x) y.2))
     realG true ≤ symG true + errG true ∧ symG true ≤ realG true + errG true := by
   dsimp only
   have hiub := OracleComp.IdenticalUntilBad.of_flag (isFlagMonotone_withBadFlag (realStep x))
@@ -798,9 +610,9 @@ private theorem real_sym_le (x : ι → ZMod q) (W : (ι → ZMod q) → γ → 
     PMF.bind_map, PMF.bind_map]
   have hbad := (PMF.toOuterMeasure_mono
     ((OracleComp.interpret (withLatch symOracle (symBad x)) (primGame D)).run ([], false))
-    (s := {y | FlagBad y.2}) (t := {y | HasImageCollision (ev x) y.2.1})
+    (s := {y | FlagBad y.2}) (t := {y | HasImageCollision (affEval x) y.2.1})
     fun y hy => OracleComp.run_interpret_invariant (withLatch symOracle (symBad x))
-      (fun s => s.2 = true → HasImageCollision (ev x) s.1) (symFlag_preserve x)
+      (fun s => s.2 = true → HasImageCollision (affEval x) s.1) (symFlag_preserve x)
       (primGame D) ([], false) (by simp) y.1 y.2 hy.2 hy.1).trans_eq
     (PMF.bind_pure_decide_apply_true _ _).symm
   exact ⟨(hiub.bind_apply_le (primGame D) ([], false) _ true).trans
@@ -809,60 +621,24 @@ private theorem real_sym_le (x : ι → ZMod q) (W : (ι → ZMod q) → γ → 
 
 end Games
 
-omit [DecidableEq ι] in
-/-- Under any input law `μ` whose pairwise collision probability between distinct linear forms is at
-most `ε`, distinct keys from a set of `n` keys agree with probability at most `n.choose 2 * ε`. -/
-private theorem toOuterMeasure_pairs_le_of_bound (μ : PMF (ι → ZMod q)) {ε : ℝ≥0∞}
-    (hε : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' → μ.toOuterMeasure {x | ev x K = ev x K'} ≤ ε)
-    (s : Finset ((ι → ZMod q) × ZMod q)) :
-    μ.toOuterMeasure {x | ∃ K ∈ s, ∃ K' ∈ s, K ≠ K' ∧ ev x K = ev x K'} ≤
-      (s.card.choose 2 : ℝ≥0∞) * ε := by
-  induction s using Finset.induction_on with
-  | empty => simp
-  | insert K s hK ih =>
-    rw [Finset.card_insert_of_notMem hK, Nat.choose_succ_succ', Nat.choose_one_right,
-      Nat.cast_add, add_mul, add_comm]
-    refine (MeasureTheory.measure_mono (t := {x | ∃ a ∈ s, ∃ b ∈ s, a ≠ b ∧ ev x a = ev x b} ∪
-      ⋃ K' ∈ s, {x | ev x K = ev x K'}) ?_).trans
-        ((MeasureTheory.measure_union_le _ _).trans (add_le_add ih
-          ((MeasureTheory.measure_biUnion_finset_le _ _).trans
-            ((Finset.sum_le_sum fun K' hK' => hε (K := K) (K' := K') fun h => hK (h ▸ hK')).trans_eq
-              (by simp)))))
-    rintro x ⟨a, ha, b, hb, hab, heq⟩
-    simp only [Set.mem_union, Set.mem_iUnion, Set.mem_ofPred_eq, Finset.mem_insert] at ha hb ⊢
-    grind
-
-omit [DecidableEq ι] in
-/-- A table with `n` entries has two distinct keys that agree under `μ` with probability at most
-`n.choose 2 * ε`. -/
-private theorem toOuterMeasure_collides_le_of_bound (μ : PMF (ι → ZMod q)) {ε : ℝ≥0∞}
-    (hε : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' → μ.toOuterMeasure {x | ev x K = ev x K'} ≤ ε)
-    (tab : Tab ι q) :
-    μ.toOuterMeasure {x | HasImageCollision (ev x) tab} ≤ (tab.length.choose 2 : ℝ≥0∞) * ε := by
-  exact (MeasureTheory.measure_mono fun x hx => by
-    simpa only [Set.mem_ofPred_eq, List.mem_toFinset] using
-      (hasImageCollision_iff (ev x) tab).mp hx).trans
-    ((toOuterMeasure_pairs_le_of_bound μ hε (tab.map Prod.fst).toFinset).trans (by
-      have := (List.toFinset_card_le (tab.map Prod.fst)).trans_eq (List.length_map _)
-      gcongr))
-
 /-- Under `μ`, the symbolic run of `primGame D` produces a colliding table with probability at
 most `C(3T + |ι| + 1 + |κ|, 2) * ε`. -/
 private theorem symRun_collision_le [NeZero q] {T : ℕ} (μ : PMF (ι → ZMod q)) {ε : ℝ≥0∞}
-    (hε : ∀ {K K' : (ι → ZMod q) × ZMod q}, K ≠ K' → μ.toOuterMeasure {x | ev x K = ev x K'} ≤ ε)
+    (hε : ∀ {K K' : AffForm ι q}, K ≠ K' → μ.toOuterMeasure {x | affEval x K = affEval x K'} ≤ ε)
     {D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) (γ × (κ → ZMod q))}
     (hD : ∀ g u, (D g u).IsQueryBounded T) :
     (μ.bind fun x => ((OracleComp.interpret symOracle (primGame D)).run []).bind fun y =>
-      PMF.pure (decide (HasImageCollision (ev x) y.2))) true ≤
+      PMF.pure (decide (HasImageCollision (affEval x) y.2))) true ≤
       (((3 * T + Fintype.card ι + 1 + Fintype.card κ).choose 2 : ℕ) : ℝ≥0∞) * ε := by
   classical
   rw [PMF.bind_comm]
   refine PMF.bind_apply_le_on_support _ fun y hy => by
-    rw [PMF.bind_pure_decide_apply_true _ (fun x : ι → ZMod q => HasImageCollision (ev x) y.2)]
+    rw [PMF.bind_pure_decide_apply_true _ (fun x : ι → ZMod q => HasImageCollision (affEval x) y.2)]
     have : y.2.length ≤ 3 * T + Fintype.card ι + 1 + Fintype.card κ := by
       simpa using (isQueryBounded_primGame hD).measure_le symOracle List.length
         length_le_of_mem_support_symOracle (s := []) hy
-    exact (toOuterMeasure_collides_le_of_bound μ hε y.2).trans (by gcongr)
+    exact (Internal.toOuterMeasure_hasImageCollision_le_of_bound μ affEval y.2
+      fun _ _ _ _ h => hε h).trans (by gcongr)
 
 /-- A test that holds on at most an `ε` fraction of the points holds at a uniform point with
 probability at most `ε`. -/
@@ -899,9 +675,12 @@ private theorem detGame_apply_le [NeZero q] (hq : q.Prime) {T : ℕ}
   refine (PMF.bind_apply_le_add_on_support _ true fun x _ => (real_sym_le x W D).1).trans
     (add_le_add ?_ ?_)
   · rw [PMF.bind_comm]
-    exact PMF.bind_apply_le_on_support _ fun y _ => uniform_bind_apply_true_le (hW y.1.1 y.1.2)
+    exact PMF.bind_apply_le_on_support _ fun y _ =>
+      uniform_bind_apply_true_le (hW y.1.1 fun k => ((y.1.2 k).coeff, (y.1.2 k).const))
   · simpa only [mul_one_div] using symRun_collision_le (PMF.uniformOfFintype (ι → ZMod q))
-      (fun h => toOuterMeasure_uniform_linearForm_eq_le hq h) hD
+      (fun {K K'} h => toOuterMeasure_uniform_linearForm_eq_le hq (K := (K.coeff, K.const))
+        (K' := (K'.coeff, K'.const)) fun heq =>
+          h (AffForm.ext (congrArg Prod.fst heq) (congrArg Prod.snd heq))) hD
 
 /-- The replies of the group oracle on labels in `ZMod q` form a finite type. -/
 private instance [NeZero q] (query : GroupQuery q (ZMod q)) :
@@ -1005,7 +784,8 @@ private theorem detDistGame_eq [NeZero q] (μ : PMF (ι → ZMod q))
 private theorem advantage_detDistGame_symDistGame_le [NeZero q] {T : ℕ}
     (μ : PMF (ι → ZMod q)) {ε : ℝ≥0}
     (hμ : ∀ K K' : (ι → ZMod q) × ZMod q, K ≠ K' →
-      Game.succProbability (μ.bind fun x => PMF.pure (decide (ev x K = ev x K'))) ≤ ε)
+      Game.succProbability (μ.bind fun x => PMF.pure (decide (∑ i, K.1 i * x i + K.2 =
+        ∑ i, K'.1 i * x i + K'.2))) ≤ ε)
     {D : ZMod q → (ι → ZMod q) → OracleComp (GroupOracleSpec q (ZMod q)) Bool}
     (hD : ∀ g u, (D g u).IsQueryBounded T) :
     Game.advantage (detDistGame μ D) (symDistGame D) ≤
@@ -1017,8 +797,11 @@ private theorem advantage_detDistGame_symDistGame_le [NeZero q] {T : ℕ}
     real_sym_le x (fun _ b _ => b) D').trans ?_
   ennreal_to_nnreal [Game.succProbability] using by
     simpa only [Fintype.card_empty, add_zero] using symRun_collision_le μ
-      (fun {K K'} hne => (PMF.bind_pure_decide_apply_true μ (fun x => ev x K = ev x K')).symm ▸
-        (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm ▸ ENNReal.coe_le_coe.mpr (hμ K K' hne))
+      (fun {K K'} hne =>
+        (PMF.bind_pure_decide_apply_true μ (fun x => affEval x K = affEval x K')).symm ▸
+        (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).symm ▸ ENNReal.coe_le_coe.mpr
+          (hμ (K.coeff, K.const) (K'.coeff, K'.const) fun heq =>
+            hne (AffForm.ext (congrArg Prod.fst heq) (congrArg Prod.snd heq))))
       (D := D') fun g u => (OracleComp.isCostBounded_map_iff _ _ _).mpr (hD g u)
 
 private theorem distGame_eq_bind_detDistGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]

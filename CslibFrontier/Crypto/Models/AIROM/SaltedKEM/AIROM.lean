@@ -1,0 +1,391 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.Defs
+public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CPA
+import CslibFrontier.Crypto.Models.AIROM.SaltedKEM.CCA
+import CslibFrontier.Tactic.Negligible
+
+/-!
+# Concrete, Pure-ROM, and Asymptotic `AI-ROM` Reduction Steps for Salted Random-Oracle KEM
+
+This module lifts the concrete `(P, T)`-`BF-ROM` IND-CPA, IND$-CPA, IND-CCA, and IND$-CCA bounds
+of `CslibFrontier.Crypto.Models.AIROM.SaltedKEM.{CPA,CCA}` through
+`Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le` to `(S, T)`-`AI-ROM` adversaries:
+
+* Concrete `(P, slack)` reduction steps valid for every `1 <= P` and `0 < slack`, conditioned on a
+  per-adversary uniform `(O, σ)` upper bound `ε` on the forward-only trapdoor-free OWF extraction
+  experiment (`saltedKEMCPAOWFExperiment` or `saltedKEMCCAOWFExperiment`).
+* Junk-free pure-ROM (`S = 0`) corollaries with no `P` or `slack` parameters.
+* Asymptotic `Negligible` reduction steps via `Cslib.Crypto.negligible_iff_eventually_le_inv_pow`
+  over polynomial-factor bit-fixing budgets `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n`.
+
+These conditional `AI-ROM` and asymptotic theorems are reduction steps rather than standalone
+computational OWF security theorems: `AIROMAdversary` is computationally unbounded (query-bounded
+only, with no adversary efficiency class or PPT / `IsOraclePPT` inverter efficiency witness), and
+each theorem assumes a uniform `(O, σ)` upper bound directly on the proof-built OWF extraction
+experiment (`saltedKEMCPAOWFExperiment` or `saltedKEMCCAOWFExperiment`). Standalone computational
+OWF security for salted KEM in `AI-ROM` remains open. Moreover, for `T >= 1`, a non-trivial `hOW`
+premise requires `P < |X|` (when `P >= |X|` and `PK = Unit`, a bit-fixing oracle can encode
+`(f ()).symm` on an auxiliary salt).
+
+## Main results
+
+* `Cslib.Crypto.AIROM.airom_saltedKEMCPARealIdeal_le_of_owf_le`,
+  `Cslib.Crypto.AIROM.airom_saltedKEMCPARealUniform_le_of_owf_le`: concrete `AI-ROM` IND-CPA and
+  IND$-CPA reduction steps.
+* `Cslib.Crypto.AIROM.airom_saltedKEMCCARealUniform_le_of_owf_le`,
+  `Cslib.Crypto.AIROM.airom_saltedKEMCCARealIdeal_le_of_owf_le`: concrete `AI-ROM` explicit-
+  rejection IND$-CCA and IND-CCA reduction steps.
+* `Cslib.Crypto.AIROM.airom_saltedKEMCPARealIdeal_zero_advice_le`,
+  `Cslib.Crypto.AIROM.airom_saltedKEMCPARealUniform_zero_advice_le`,
+  `Cslib.Crypto.AIROM.airom_saltedKEMCCARealUniform_zero_advice_le`,
+  `Cslib.Crypto.AIROM.airom_saltedKEMCCARealIdeal_zero_advice_le`: pure-ROM (`S = 0`) bounds.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedKEMCPARealIdeal_of_owf_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedKEMCPARealUniform_of_owf_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedKEMCCARealUniform_of_owf_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedKEMCCARealIdeal_of_owf_le`: asymptotic `AI-ROM`
+  reduction lifts.
+-/
+
+namespace Cslib.Crypto.AIROM
+
+open Cslib.Probability Cslib.ProbOracleComp
+open scoped NNReal Probability
+
+/-! ### Concrete `(S, T)`-`AI-ROM` Bounds -/
+
+section ConcreteAIROM
+
+variable {Salt PK X State : Type} {kLen : ℕ}
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype PK] [DecidableEq PK] [Fintype X] [Nonempty X] [DecidableEq X]
+
+/-- **AI-ROM Salted KEM IND-CPA Reduction Step** (conditioned on a uniform `BF-ROM` OWF bound `ε`
+for `saltedKEMCPAOWFExperiment`). Valid for all `1 <= P` and `0 < slack`. -/
+public theorem airom_saltedKEMCPARealIdeal_le_of_owf_le {S T P : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCPAAdversary Salt PK X kLen S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hOW : ∀ (O : BitFixingOracle (SaltedKEMDomain Salt PK X) (BitString kLen) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedKEMCPAOWFExperiment pkGen (fun pk => f pk)) (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedKEMCPARealGame pkGen f A) (saltedKEMCPAIdealGame pkGen f A) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) + ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_of_le (saltedKEMCPARealExperiment pkGen f)
+    (saltedKEMCPAIdealExperiment pkGen f)
+    (fun _ hB => isQueryBounded_saltedKEMCPARealExperiment pkGen f hB)
+    (fun _ hB => (isQueryBounded_saltedKEMCPAIdealExperiment pkGen f hB).mono (Nat.le_succ _))
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedKEMCPARealIdeal_le_owf O pkGen f (A.online σ)).trans
+        (add_le_add le_rfl (hOW O σ))
+
+/-- **AI-ROM Salted KEM IND$-CPA Reduction Step** (real vs. uniform `(ct, K)`, not a standalone
+computational security theorem): conditioned on a uniform `BF-ROM` OWF bound `ε` for
+`saltedKEMCPAOWFExperiment` over computationally unbounded `A.online σ`. Valid for all `1 <= P`
+and `0 < slack`. Standalone computational IND$-CPA security remains open. -/
+public theorem airom_saltedKEMCPARealUniform_le_of_owf_le {S T P : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCPAAdversary Salt PK X kLen S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hOW : ∀ (O : BitFixingOracle (SaltedKEMDomain Salt PK X) (BitString kLen) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedKEMCPAOWFExperiment pkGen (fun pk => f pk)) (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedKEMCPARealGame pkGen f A) (saltedKEMCPAUniformGame pkGen A) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card X : ℝ)) + ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * ((T + 1 : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_of_le (saltedKEMCPARealExperiment pkGen f)
+    (saltedKEMCPAUniformExperiment pkGen)
+    (fun _ hB => isQueryBounded_saltedKEMCPARealExperiment pkGen f hB)
+    (fun _ hB => (isQueryBounded_saltedKEMCPAUniformExperiment pkGen hB).mono (Nat.le_succ _))
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedKEMCPARealUniform_le_owf O pkGen f (A.online σ)).trans
+        (add_le_add le_rfl (hOW O σ))
+
+/-- **AI-ROM Salted KEM Explicit-Rejection IND$-CCA Reduction Step** (conditioned on a uniform
+`BF-ROM` OWF bound `ε` for `saltedKEMCCAOWFExperiment`). Valid for all `1 <= P`, `0 < slack`. -/
+public theorem airom_saltedKEMCCARealUniform_le_of_owf_le {S q T P : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCCAAdversary Salt PK X State kLen S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hOW : ∀ (O : BitFixingOracle (SaltedKEMDomain Salt PK X) (BitString kLen) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedKEMCCAOWFExperiment pkGen (fun pk => f pk) q) (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedKEMCCARealGame pkGen f q A)
+      (saltedKEMCCAUniformGame pkGen f q A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + 2 * (q : ℝ) / (2 : ℝ) ^ kLen + ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_of_le (saltedKEMCCARealExperiment pkGen f q)
+    (saltedKEMCCAUniformExperiment pkGen f q)
+    (fun _ hB => isQueryBounded_saltedKEMCCARealExperiment pkGen f hB)
+    (fun _ hB => isQueryBounded_saltedKEMCCAUniformExperiment pkGen f hB)
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedKEMCCARealUniform_le_owf O pkGen f (A.online σ)).trans
+        (add_le_add le_rfl (hOW O σ))
+
+/-- **AI-ROM Salted KEM Explicit-Rejection IND-CCA Reduction Step** (real vs. ideal key, not a
+standalone computational security theorem): conditioned on a uniform `BF-ROM` OWF bound `ε` for
+`saltedKEMCCAOWFExperiment` over computationally unbounded `A.online σ`. Valid for all `1 <= P`
+and `0 < slack`. Standalone computational IND-CCA security remains open. -/
+public theorem airom_saltedKEMCCARealIdeal_le_of_owf_le {S q T P : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCCAAdversary Salt PK X State kLen S)
+    (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
+    (hOW : ∀ (O : BitFixingOracle (SaltedKEMDomain Salt PK X) (BitString kLen) P)
+      (σ : BitString S),
+      (Game.succProbability
+        (bfromGame O (saltedKEMCCAOWFExperiment pkGen (fun pk => f pk) q) (A.online σ)) : ℝ) ≤ ε) :
+    (Game.advantage (saltedKEMCCARealGame pkGen f q A)
+      (saltedKEMCCAIdealGame pkGen f q A) : ℝ) ≤
+      (P : ℝ) / (Fintype.card Salt : ℝ) + 2 * (q : ℝ) / (2 : ℝ) ^ kLen + 2 * ε +
+        2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 2) : ℕ) : ℝ) / (P : ℝ) +
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_distinguish_of_le (saltedKEMCCARealExperiment pkGen f q)
+    (saltedKEMCCAIdealExperiment pkGen f q)
+    (fun _ hB => isQueryBounded_saltedKEMCCARealExperiment pkGen f hB)
+    (fun _ hB => isQueryBounded_saltedKEMCCAIdealExperiment pkGen f hB)
+    A hA hP hslack fun O σ =>
+      (bfrom_saltedKEMCCARealIdeal_le_owf O pkGen f (A.online σ)).trans
+        (add_le_add le_rfl (mul_le_mul_of_nonneg_left (hOW O σ) zero_le_two))
+
+end ConcreteAIROM
+
+/-! ### Pure-ROM (`S = 0`) Corollaries -/
+
+section PureROM
+
+variable {Salt PK X State : Type} {kLen : ℕ}
+  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+  [Fintype PK] [DecidableEq PK] [Fintype X] [Nonempty X] [DecidableEq X]
+
+omit [Nonempty Salt] [Nonempty X] in
+private theorem kem_zero_advice_of_bfrom {γ α : Type}
+    {real ideal owf :
+      (γ → ProbOracleComp (fun _ : SaltedKEMDomain Salt PK X => BitString kLen) α) →
+      ProbOracleComp (fun _ : SaltedKEMDomain Salt PK X => BitString kLen) Bool}
+    (A : AIROMAdversary (SaltedKEMDomain Salt PK X) (BitString kLen) 0 γ α) (bound : ℝ → ℝ)
+    (hbf : ∀ O : BitFixingOracle (SaltedKEMDomain Salt PK X) (BitString kLen) 0,
+      (Game.advantage (bfromGame O real (A.online fun _ => false))
+        (bfromGame O ideal (A.online fun _ => false)) : ℝ) ≤
+        bound (Game.succProbability (bfromGame O owf (A.online fun _ => false)) : ℝ)) :
+    (Game.advantage (airomGame real A) (airomGame ideal A) : ℝ) ≤
+      bound (Game.succProbability (airomGame owf A) : ℝ) := by
+  let v₀ : SaltedKEMDomain Salt PK X → BitString kLen := fun _ _ => false
+  simpa only [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)] using
+    hbf ⟨∅, le_rfl, v₀⟩
+
+/-- **Pure-ROM (`S = 0`) Salted KEM IND-CPA Bound** (no `P` or `slack` terms). -/
+public theorem airom_saltedKEMCPARealIdeal_zero_advice_le
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCPAAdversary Salt PK X kLen 0) :
+    (Game.advantage (saltedKEMCPARealGame pkGen f A) (saltedKEMCPAIdealGame pkGen f A) : ℝ) ≤
+      (Game.succProbability
+        (airomGame (saltedKEMCPAOWFExperiment pkGen (fun pk => f pk)) A) : ℝ) :=
+  kem_zero_advice_of_bfrom A id fun O => by
+    simpa only [id_eq, Nat.cast_zero, zero_div, zero_add] using
+      bfrom_saltedKEMCPARealIdeal_le_owf O pkGen f (A.online fun _ => false)
+
+/-- **Pure-ROM (`S = 0`) Salted KEM IND$-CPA Bound** (no `P` or `slack` terms). -/
+public theorem airom_saltedKEMCPARealUniform_zero_advice_le
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCPAAdversary Salt PK X kLen 0) :
+    (Game.advantage (saltedKEMCPARealGame pkGen f A) (saltedKEMCPAUniformGame pkGen A) : ℝ) ≤
+      (Game.succProbability
+        (airomGame (saltedKEMCPAOWFExperiment pkGen (fun pk => f pk)) A) : ℝ) :=
+  kem_zero_advice_of_bfrom A id fun O => by
+    simpa only [id_eq, Nat.cast_zero, zero_div, zero_add] using
+      bfrom_saltedKEMCPARealUniform_le_owf O pkGen f (A.online fun _ => false)
+
+/-- **Pure-ROM (`S = 0`) Salted KEM Explicit-Rejection IND$-CCA Bound** (no `P` or `slack`). -/
+public theorem airom_saltedKEMCCARealUniform_zero_advice_le {q : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCCAAdversary Salt PK X State kLen 0) :
+    (Game.advantage (saltedKEMCCARealGame pkGen f q A)
+      (saltedKEMCCAUniformGame pkGen f q A) : ℝ) ≤
+      2 * (q : ℝ) / (2 : ℝ) ^ kLen +
+        (Game.succProbability
+          (airomGame (saltedKEMCCAOWFExperiment pkGen (fun pk => f pk) q) A) : ℝ) :=
+  kem_zero_advice_of_bfrom A (2 * (q : ℝ) / (2 : ℝ) ^ kLen + ·) fun O => by
+    simpa only [Nat.cast_zero, zero_div, zero_add] using
+      bfrom_saltedKEMCCARealUniform_le_owf (q := q) O pkGen f (A.online fun _ => false)
+
+/-- **Pure-ROM (`S = 0`) Salted KEM Explicit-Rejection IND-CCA Bound** (no `P` or `slack`). -/
+public theorem airom_saltedKEMCCARealIdeal_zero_advice_le {q : ℕ}
+    (pkGen : ProbComp PK) (f : PK → X ≃ X)
+    (A : SaltedKEMCCAAdversary Salt PK X State kLen 0) :
+    (Game.advantage (saltedKEMCCARealGame pkGen f q A)
+      (saltedKEMCCAIdealGame pkGen f q A) : ℝ) ≤
+      2 * (q : ℝ) / (2 : ℝ) ^ kLen +
+        2 * (Game.succProbability
+          (airomGame (saltedKEMCCAOWFExperiment pkGen (fun pk => f pk) q) A) : ℝ) :=
+  kem_zero_advice_of_bfrom A (2 * (q : ℝ) / (2 : ℝ) ^ kLen + 2 * ·) fun O => by
+    simpa only [Nat.cast_zero, zero_div, zero_add] using
+      bfrom_saltedKEMCCARealIdeal_le_owf (q := q) O pkGen f (A.online fun _ => false)
+
+end PureROM
+
+/-! ### Asymptotic `AI-ROM` Reduction Lifts -/
+
+section Asymptotic
+
+variable {Salt PK X State : ℕ → Type} {kLen S q T : ℕ → ℕ}
+  [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
+  [∀ n, Fintype (PK n)] [∀ n, DecidableEq (PK n)]
+  [∀ n, Fintype (X n)] [∀ n, Nonempty (X n)] [∀ n, DecidableEq (X n)]
+
+/-- Conditional asymptotic `AI-ROM` IND-CPA reduction step (not a standalone computational security
+theorem): lifts `airom_saltedKEMCPARealIdeal_le_of_owf_le` over the polynomial-factor bit-fixing
+budget `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`, assuming `hOW` directly on
+`saltedKEMCPAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND-CPA security remains
+open. -/
+public theorem negligible_airom_saltedKEMCPARealIdeal_of_owf_le
+    (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
+    (hT : PolynomiallyBounded T)
+    (hSX : Negligible fun n =>
+      (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (X n) : ℝ≥0)))
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, SaltedKEMCPAAdversary (Salt n) (PK n) (X n) (kLen n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hOW : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedKEMDomain (Salt n) (PK n) (X n)) (BitString (kLen n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)))
+        (σ : BitString (S n)),
+        Game.succProbability
+          (bfromGame O (saltedKEMCPAOWFExperiment (pkGen n) (fun pk => f n pk))
+            ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
+      Game.advantage (saltedKEMCPARealGame (pkGen n) (f n) (A n))
+        (saltedKEMCPAIdealGame (pkGen n) (f n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => T n + 1) (extra := fun _ => 0) (c := 1)
+    (by fun_prop) (fun _ => Nat.succ_pos _) hSX (by negligible) hε A hA hOW
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedKEMCPARealIdeal_le_owf O (pkGen n) (f n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedKEMCPARealGame, saltedKEMCPAIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
+        airom_saltedKEMCPARealIdeal_le_of_owf_le (pkGen n) (f n) (A n) hAn hP hslack hO)
+
+/-- Conditional asymptotic `AI-ROM` IND$-CPA reduction step (not a standalone computational
+security theorem): real vs. uniform `(ct, K)` lift assuming `hOW` directly on
+`saltedKEMCPAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND$-CPA security remains
+open. -/
+public theorem negligible_airom_saltedKEMCPARealUniform_of_owf_le
+    (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
+    (hT : PolynomiallyBounded T)
+    (hSX : Negligible fun n =>
+      (S n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (X n) : ℝ≥0)))
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, SaltedKEMCPAAdversary (Salt n) (PK n) (X n) (kLen n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hOW : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedKEMDomain (Salt n) (PK n) (X n)) (BitString (kLen n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)))
+        (σ : BitString (S n)),
+        Game.succProbability
+          (bfromGame O (saltedKEMCPAOWFExperiment (pkGen n) (fun pk => f n pk))
+            ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
+      Game.advantage (saltedKEMCPARealGame (pkGen n) (f n) (A n))
+        (saltedKEMCPAUniformGame (pkGen n) (A n)) := by
+  simp_rw [← saltedKEMCPAIdealGame_eq_uniformGame (pkGen _) (f _)]
+  exact negligible_airom_saltedKEMCPARealIdeal_of_owf_le pkGen f hT hSX hε A hA hOW
+
+private theorem negligible_cca_tag_overhead (hq : PolynomiallyBounded q)
+    (hkLen : Negligible fun n => ((2 : ℝ≥0) ^ kLen n)⁻¹) :
+    Negligible fun n => 2 * (q n : ℝ≥0) / (2 : ℝ≥0) ^ kLen n := by
+  have h2q : PolynomiallyBounded fun n => 2 * q n := (PolynomiallyBounded.const 2).mul hq
+  simpa only [Nat.cast_mul, Nat.cast_ofNat, div_eq_mul_inv] using hkLen.polynomiallyBounded_mul h2q
+
+/-- Conditional asymptotic `AI-ROM` explicit-rejection IND$-CCA reduction step (not a standalone
+computational security theorem): lifts `airom_saltedKEMCCARealUniform_le_of_owf_le` over the
+polynomial-factor bit-fixing budget
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 2))`, assuming `hOW` directly on
+`saltedKEMCCAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND$-CCA security remains
+open. -/
+public theorem negligible_airom_saltedKEMCCARealUniform_of_owf_le
+    (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hkLen : Negligible fun n => ((2 : ℝ≥0) ^ kLen n)⁻¹)
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, SaltedKEMCCAAdversary (Salt n) (PK n) (X n) (State n) (kLen n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hOW : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedKEMDomain (Salt n) (PK n) (X n)) (BitString (kLen n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 2))))
+        (σ : BitString (S n)),
+        Game.succProbability
+          (bfromGame O (saltedKEMCCAOWFExperiment (pkGen n) (fun pk => f n pk) (q n))
+            ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
+      Game.advantage (saltedKEMCCARealGame (pkGen n) (f n) (q n) (A n))
+        (saltedKEMCCAUniformGame (pkGen n) (f n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 1) * (T n + 2)) (c := 1)
+    (by fun_prop) (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    hSaltS (negligible_cca_tag_overhead hq hkLen) hε A hA hOW
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_div, NNReal.coe_mul,
+        NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_one, one_mul] using
+        bfrom_saltedKEMCCARealUniform_le_owf (q := q n) O (pkGen n) (f n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedKEMCCARealGame, saltedKEMCCAUniformGame, NNReal.coe_div, NNReal.coe_mul,
+        NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_one, one_mul] using
+        airom_saltedKEMCCARealUniform_le_of_owf_le (pkGen n) (f n) (A n) hAn hP hslack hO)
+
+/-- Conditional asymptotic `AI-ROM` explicit-rejection IND-CCA reduction step (not a standalone
+computational security theorem): real vs. ideal key lift assuming `hOW` directly on
+`saltedKEMCCAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND-CCA security remains
+open. -/
+public theorem negligible_airom_saltedKEMCCARealIdeal_of_owf_le
+    (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hkLen : Negligible fun n => ((2 : ℝ≥0) ^ kLen n)⁻¹)
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, SaltedKEMCCAAdversary (Salt n) (PK n) (X n) (State n) (kLen n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hOW : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (SaltedKEMDomain (Salt n) (PK n) (X n)) (BitString (kLen n))
+          ((n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 2))))
+        (σ : BitString (S n)),
+        Game.succProbability
+          (bfromGame O (saltedKEMCCAOWFExperiment (pkGen n) (fun pk => f n pk) (q n))
+            ((A n).online σ)) ≤ ε d n) :
+    Negligible fun n =>
+      Game.advantage (saltedKEMCCARealGame (pkGen n) (f n) (q n) (A n))
+        (saltedKEMCCAIdealGame (pkGen n) (f n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 1) * (T n + 2)) (c := 2)
+    (by fun_prop) (fun _ => Nat.mul_pos (Nat.succ_pos _) (Nat.succ_pos _))
+    hSaltS (negligible_cca_tag_overhead hq hkLen) hε A hA hOW
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_div, NNReal.coe_mul,
+        NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow] using
+        bfrom_saltedKEMCCARealIdeal_le_owf (q := q n) O (pkGen n) (f n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedKEMCCARealGame, saltedKEMCCAIdealGame, NNReal.coe_div, NNReal.coe_mul,
+        NNReal.coe_ofNat, NNReal.coe_natCast, NNReal.coe_pow] using
+        airom_saltedKEMCCARealIdeal_le_of_owf_le (pkGen n) (f n) (A n) hAn hP hslack hO)
+
+end Asymptotic
+
+end Cslib.Crypto.AIROM

@@ -80,7 +80,7 @@ advantage `1`) as an intermediate `loss = 1` step.
   uniform strict-PPT and finite-control overhead preservation for `dlChameleonToDLAdversary`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonCollisionGame_ideal_controlWithin`,
   `Cslib.Crypto.PrimeOrderGroupFamily.dlChameleonValidCollisionGame_ideal_controlWithin`:
-  concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`).
+  uniform `F`-only concrete finite-control collision-to-DLOG transfers (`loss = 1` and `loss = 2`).
 * `Cslib.Crypto.ChameleonHash.succProbability_collisionGame_trapdoorCollider_eq_one`,
   `PrimeOrderGroupFamily.succProbability_dlWordKeyCollisionGame_trapdoorCollider_eq_one`,
   `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_dlWordTrapdoorCollider`,
@@ -498,9 +498,9 @@ private example :
   exact exists_withinControlProfile_of_isPPTOn hppt
 
 open Probability.ControlTime in
-/-- Explicit finite-control bound for `F.dlChameleonToDLAdversary`: fixed reduction overheads
-`(kGlue, sGlue, c, d)` independent of the adversary and `n` lift any
-`WithinChameleonCollisionControl` adversary to `WithinDiscreteLogControl`. -/
+/-- Existential finite-control bound for `F.dlChameleonToDLAdversary`: fixed `F`-only reduction
+overheads `(kGlue, sGlue, c, d)` independent of the adversary, `n`, setup, and error surface lift
+any `WithinChameleonCollisionControl` adversary to `WithinDiscreteLogControl`. -/
 theorem exists_withinControlProfile_dlChameleonToDLAdversary :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ (n : ℕ) (B : ControlProfile)
@@ -525,18 +525,19 @@ theorem exists_withinControlProfile_dlChameleonToDLAdversary :
 
 open Probability.ControlTime in
 /-- **Concrete finite-control `SuccWithin` transfer (`loss = 1`)** for the uniform-exponent
-ideal game `dlChameleonCollisionGameIdeal`: discrete-logarithm security under
-`WithinDiscreteLogControl` implies collision resistance under `WithinChameleonCollisionControl`.
--/
-theorem dlChameleonCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε) :
+ideal game `dlChameleonCollisionGameIdeal`: fixed `F`-only glue constants
+`(kGlue, sGlue, c, dGlue)` transfer discrete-logarithm security under `WithinDiscreteLogControl`
+to collision resistance under `WithinChameleonCollisionControl` uniformly across all setups
+`setup` and error surfaces `ε`. -/
+theorem dlChameleonCollisionGame_ideal_controlWithin :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.SuccWithin (F.dlChameleonCollisionGameIdeal setup) F.WithinChameleonCollisionControl
-        fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
+      ∀ {setup : ℕ → PMF F.Desc} {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε →
+        Game.SuccWithin (F.dlChameleonCollisionGameIdeal setup) F.WithinChameleonCollisionControl
+          fun n B => ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {setup _} hdlog n B adv hA => ?_⟩
   exact (F.succProbability_dlChameleonCollisionGame_ideal_le_discreteLogGame setup adv n).trans
     (hdlog n _ (F.dlChameleonToDLAdversary adv) (hmap n B adv hA))
 
@@ -618,17 +619,20 @@ theorem succProbability_dlChameleonValidCollisionGame_ideal_le_two_mul_discreteL
 
 open Probability.ControlTime in
 /-- **Concrete finite-control `SuccWithin` transfer (`loss = 2`)** for nonzero-trapdoor keys
-(`dlChameleonValidCollisionGameIdeal`, ideal `dlValidKeyDist` sampling). -/
-theorem dlChameleonValidCollisionGame_ideal_controlWithin {setup : ℕ → PMF F.Desc}
-    {ε : ℕ → ControlProfile → ℝ≥0}
-    (hdlog : Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε) :
+(`dlChameleonValidCollisionGameIdeal`, ideal `dlValidKeyDist` sampling): fixed `F`-only glue
+constants `(kGlue, sGlue, c, dGlue)` transfer discrete-logarithm security under
+`WithinDiscreteLogControl` to valid-key collision resistance uniformly across all setups `setup`
+and error surfaces `ε`. -/
+theorem dlChameleonValidCollisionGame_ideal_controlWithin :
     ∃ kGlue sGlue c dGlue : ℕ, 1 ≤ c ∧ 1 ≤ dGlue ∧
-      Game.SuccWithin (F.dlChameleonValidCollisionGameIdeal setup)
-        F.WithinChameleonCollisionControl
-        fun n B => 2 * ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
+      ∀ {setup : ℕ → PMF F.Desc} {ε : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (F.discreteLogGame setup) (WithinDiscreteLogControl F) ε →
+        Game.SuccWithin (F.dlChameleonValidCollisionGameIdeal setup)
+          F.WithinChameleonCollisionControl
+          fun n B => 2 * ε n (keepPrepPostControlProfile kGlue sGlue c dGlue B) := by
   obtain ⟨kGlue, sGlue, c, dGlue, hc, hd, hmap⟩ :=
     F.exists_withinControlProfile_dlChameleonToDLAdversary
-  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun n B adv hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, dGlue, hc, hd, fun {setup _} hdlog n B adv hA => ?_⟩
   refine le_trans
     (F.succProbability_dlChameleonValidCollisionGame_ideal_le_two_mul_discreteLogGame
       setup adv n) ?_

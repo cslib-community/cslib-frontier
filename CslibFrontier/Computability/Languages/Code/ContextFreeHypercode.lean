@@ -23,7 +23,8 @@ by context-free grammars (a Mathlib `ContextFreeGrammar` with decidable equality
 or a `Cslib.Language.ListGrammar`, which covers the linear grammars) over a finite alphabet. The
 regular case is decided elsewhere (`instDecidableIsHypercodeAccepts`,
 `decidableExistsForallLengthEqAccepts`). The table's unrestricted "always", for any effectively
-given language, is not formalized: read literally, it cannot hold for every such presentation.
+given language, is false: for recursively enumerable languages both properties are undecidable
+(`HypercodeUniformUndecidable`).
 
 `IsHypercode` has no `L ⊆ X⁺` condition, so it holds for `{ε}`, while the source defines `L_h` only
 for subsets of `X⁺`; on such subsets the two agree. `IsUniformCode` excludes `ε`.

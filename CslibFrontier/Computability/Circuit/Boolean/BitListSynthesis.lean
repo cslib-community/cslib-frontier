@@ -15,7 +15,7 @@ public import Cslib.Computability.Circuit.Full
 
 Reusable little-endian bit-list evaluation, 3-to-2 full-adder, 2-to-1 multiplexer, and equality
 comparator primitives over the binary full basis `fullInterpretation (k := 2)`, consumed by
-`CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2`.
+`CslibFrontier.Computability.Circuit.Boolean.FermatNegacyclicB2.Basic` and its siblings.
 
 ## Main definitions
 

@@ -7,7 +7,6 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests of the gain-margin checks and of loops named in a netlist)
 
-import CslibFrontier.Languages.Electrical.ReturnRatio
 import CslibFrontierTests.PLLBanerjee
 import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -36,6 +35,14 @@ are angular, in rad/s, except where a statement says hertz.
   `≥ 45°` with the crossover in `7.59–8.21 MHz`, the margin TI's guide calls "roughly 45°"
   (SLAU518 §2.1, p. 3). Numerically (untrusted): the crossover is at `7.90 MHz` with `46.05°`.
   This moves the phase margin of that pilot from numerical to certified, for the macromodel.
+* **Boundary frequencies (`ω = 0` DC and `ω → ∞` feedthrough)**: negative and positive witnesses
+  showing DC-crossover (`dcCrossover`) and feedthrough-crossover (`feedthroughCrossover`) models
+  are rejected by `noPhaseCrossover` and `gainMarginGe ... 1 1 3` while passing
+  `gainMarginGe ... 1 1 2`, together with DC and feedthrough soundness consequences and a
+  positive `noPhaseCrossover` model (`firstOrderPos`).
+* **Pole-on-axis refutation guard**: `poleAxis` has an imaginary-axis pole at `ω = 1` whose junk
+  matrix inverse mimics a phase crossover, yet `gainMarginRefuted` rejects it and no frequency in
+  `[1/2, 2]` satisfies the strengthened `IsUnit ∧ im = 0` predicate.
 * **Rejections**: a resistor, a missing element, or another element's certificate does not name
   a loop; partitions that do not cover `(0, ∞)` are rejected.
 
@@ -117,7 +124,7 @@ return difference `1 + c T (i ω)` of `GVCO` does not vanish. -/
 theorem pll2_infinite_gainMargin {c ω : ℝ} (hc : 0 < c) (h0 : 0 < ω) :
     1 + (c : ℂ) * pll2Parsed.netlist.returnRatio 2 pll2Loop (ω * I) ≠ 0 := by
   rw [← LoopCert.transferFunction_loopLTI]
-  exact pll2L.one_add_ne_zero_of_noPhaseCrossover pll2_noCrossover hc h0
+  exact pll2L.one_add_ne_zero_of_noPhaseCrossover pll2_noCrossover hc (Or.inl h0.ne')
 
 /-! ### A third-order charge-pump loop with a finite gain margin -/
 
@@ -224,21 +231,43 @@ theorem pll3_one_add_ne_zero {K c ω : ℝ} (hK₁ : 1 / 2 ≤ K) (hK₂ : K ≤
     1 + (c : ℂ) * ((K : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) ≠ 0 := by
   rw [← LoopCert.transferFunction_loopLTI]
   exact pll3L.one_add_ne_zero_of_gainMarginGe pll3_gainMargin (by push_cast; linarith)
-    (by push_cast; linarith) hc₀ (by push_cast; linarith) h0
+    (by push_cast; linarith) hc₀ (by push_cast; linarith) (Or.inl h0.ne')
 
-/-- **The refutation about the netlist**: at `K = 3/2`, some `ω ∈ [3.06, 3.09] Mrad/s` and some
-factor `c ∈ (0, 8)` give `1 + c K T (i ω) = 0`. -/
+/-- The accepted gain-margin certificate excludes positive-frequency poles of `pll3L`. -/
+theorem pll3_isUnit_pos {ω : ℝ} (h0 : 0 < ω) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 4) (Fin 4) ℂ) -
+      pll3L.toSystem.A.map (algebraMap ℝ ℂ)) :=
+  pll3L.isUnit_of_gainMarginGe pll3_gainMargin h0.ne'
+
+/-- **The refutation about the netlist**: at `K = 3/2`, some positive `ω ∈ [3.06, 3.09] Mrad/s`
+where `i ω I - A` is invertible and some factor `c ∈ (0, 8)` give `1 + c K T (i ω) = 0`. -/
 theorem pll3_exists_one_add_eq_zero :
-    ∃ ω : ℝ, 3060000 ≤ ω ∧ ω ≤ 3090000 ∧ ∃ c : ℝ, 0 < c ∧ c < 8 ∧
-      1 + (c : ℂ) * (((3 / 2 : ℝ) : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) =
-        0 := by
-  obtain ⟨ω, h₁, h₂, c, hc₀, hc, h⟩ := pll3L.exists_one_add_eq_zero_of_gainMarginRefuted
-    pll3_gainMargin_refuted
-  refine ⟨ω, by exact_mod_cast h₁, by exact_mod_cast h₂, c, hc₀, by exact_mod_cast hc, ?_⟩
+    ∃ ω : ℝ, 0 < ω ∧ 3060000 ≤ ω ∧ ω ≤ 3090000 ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 4) (Fin 4) ℂ) -
+        pll3L.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      ∃ c : ℝ, 0 < c ∧ c < 8 ∧
+        1 + (c : ℂ) * (((3 / 2 : ℝ) : ℂ) * pll3Parsed.netlist.returnRatio 2 pll3Loop (ω * I)) =
+          0 := by
+  obtain ⟨ω, hωpos, h₁, h₂, hunit, c, hc₀, hc, h⟩ :=
+    pll3L.exists_one_add_eq_zero_of_gainMarginRefuted pll3_gainMargin_refuted
+  refine ⟨ω, hωpos, by exact_mod_cast h₁, by exact_mod_cast h₂, hunit, c, hc₀,
+    by exact_mod_cast hc, ?_⟩
   rw [← LoopCert.transferFunction_loopLTI]
   have e : (((3 / 2 : ℚ) : ℝ) : ℂ) = ((3 / 2 : ℝ) : ℂ) := by push_cast; ring
   rw [e] at h
   exact h
+
+/-- No band partition certifies a gain margin of `8` on `[1/2, 3/2]` for `pll3L`. -/
+theorem pll3_gainMargin_eight_false (bands : List MarginBand) :
+    pll3L.gainMarginGe 0 0 bands (1 / 2) (3 / 2) 8 = false :=
+  pll3L.gainMarginGe_eq_false_of_gainMarginRefuted pll3_gainMargin_refuted le_rfl le_rfl bands
+
+/-- The refutation at `K = 3/2`, `g = 8` also rules out certificates with any `kmin` (even
+`kmin > 3/2`) and any higher margin `g' ≥ 8`. -/
+example (bands : List MarginBand) (kmin : ℚ) :
+    pll3L.gainMarginGe 0 0 bands kmin 2 10 = false :=
+  pll3L.gainMarginGe_eq_false_of_gainMarginRefuted pll3_gainMargin_refuted
+    (by norm_num) (by norm_num) bands
 
 /-! ### The TIPD118 op-amp loop, named by the macromodel's transconductance -/
 
@@ -416,5 +445,178 @@ example : loopText pll3Text "G9" pll3Loop = false := by decide +kernel
 /-- A certificate for one loop is not accepted for another: the certificate of `GVCO` is rejected
 for the charge-pump transconductance `GCP`. -/
 example : loopText pll3Text "GCP" pll3Loop = false := by decide +kernel
+
+/-! ### Boundary-frequency witnesses (`ω = 0` DC and `ω → ∞` feedthrough) -/
+
+/-- A first-order loop `H (s) = -(1/2) / (s + 1)` with a DC phase crossover `H (0) = -1/2` and
+`Im H (i ω) = ω / (2 (1 + ω²)) > 0` for every `ω > 0`. -/
+def dcCrossover : RatLTI 1 1 1 :=
+  ⟨[[-1]], [[1]], [[-1 / 2]], [[0]]⟩
+
+/-- A first-order loop `H (s) = 1 / (s + 1) - 1/2` with `H (0) = 1/2 > 0`,
+`Im H (i ω) = -ω / (1 + ω²) < 0` for every `ω > 0`, and high-frequency feedthrough `D = -1/2`. -/
+def feedthroughCrossover : RatLTI 1 1 1 :=
+  ⟨[[-1]], [[1]], [[1]], [[-1 / 2]]⟩
+
+/-- A first-order loop `H (s) = 1 / (s + 1) + 1/2` with positive DC gain and positive
+feedthrough. -/
+def firstOrderPos : RatLTI 1 1 1 :=
+  ⟨[[-1]], [[1]], [[1]], [[1 / 2]]⟩
+
+/-- Negative witnesses: both DC-crossover and feedthrough-crossover loops are rejected by
+`noPhaseCrossover` and by `gainMarginGe` at margin `3`. -/
+example : dcCrossover.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = false := by decide +kernel
+example : dcCrossover.gainMarginGe 0 0 [⟨0, .noCrossover⟩] 1 1 3 = false := by decide +kernel
+example : feedthroughCrossover.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = false := by
+  decide +kernel
+example : feedthroughCrossover.gainMarginGe 0 0 [⟨0, .noCrossover⟩] 1 1 3 = false := by
+  decide +kernel
+
+/-- Positive witness: `dcCrossover` achieves gain margin `2` (since `H (0) = -1/2`). -/
+theorem dcCrossover_gainMargin :
+    dcCrossover.gainMarginGe 0 0 [⟨0, .noCrossover⟩] 1 1 2 = true := by
+  decide +kernel
+
+/-- Positive witness: `feedthroughCrossover` achieves gain margin `2` (since `D = -1/2`). -/
+theorem feedthroughCrossover_gainMargin :
+    feedthroughCrossover.gainMarginGe 0 0 [⟨0, .noCrossover⟩] 1 1 2 = true := by
+  decide +kernel
+
+/-- Positive witness: `firstOrderPos` passes `noPhaseCrossover`. -/
+theorem firstOrderPos_noCrossover :
+    firstOrderPos.noPhaseCrossover 0 0 [⟨0, .noCrossover⟩] = true := by
+  decide +kernel
+
+/-- At DC (`ω = 0`), `-A` is invertible for `dcCrossover`, so `gainMargin_of_gainMarginGe` and
+`one_add_ne_zero_of_gainMarginGe` cover `ω = 0` directly. -/
+theorem dcCrossover_dc_sound {c : ℝ} (hc₀ : 0 < c) (hc : c < 2) :
+    ‖(1 : ℂ) * dcCrossover.toSystem.transferFunction (((0 : ℝ) : ℂ) * I) 0 0‖ ≤ 1 / 2 ∧
+      1 + (c : ℂ) * ((1 : ℂ) * dcCrossover.toSystem.transferFunction (((0 : ℝ) : ℂ) * I) 0 0) ≠
+        0 := by
+  have hA : IsUnit (-dcCrossover.toSystem.A) := by
+    have h1 : -dcCrossover.toSystem.A = 1 := by
+      ext r s
+      fin_cases r
+      fin_cases s
+      simp [dcCrossover, RatLTI.toSystem, Mathlib.Tactic.Matrix.ofLists_apply,
+        Mathlib.Tactic.Matrix.ofList_apply]
+    exact h1.symm ▸ isUnit_one
+  have hdc : dcCrossover.toSystem.transferFunction 0 0 0 = ((-1 / 2 : ℚ) : ℂ) :=
+    dcCrossover.transferFunction_zero_eq_of_dcGain_eq (v := -1 / 2)
+      (by decide +kernel) (by decide +kernel)
+  have hgm := dcCrossover.gainMargin_of_gainMarginGe dcCrossover_gainMargin (K := 1)
+    (by norm_num) (by norm_num) (ω := 0) (Or.inr hA)
+    (by norm_num [hdc]) (by norm_num [hdc])
+  have hne := dcCrossover.one_add_ne_zero_of_gainMarginGe dcCrossover_gainMargin (K := 1)
+    (by norm_num) (by norm_num) hc₀ (by exact_mod_cast hc) (ω := 0) (Or.inr hA)
+  exact ⟨by simpa using hgm, by simpa using hne⟩
+
+/-- Feedthrough soundness at `ω → ∞`: `1 + c K D ≠ 0` for every `c ∈ (0, 2)` on
+`feedthroughCrossover`. -/
+theorem feedthroughCrossover_one_add_D_ne_zero {c : ℝ} (hc₀ : 0 < c) (hc : c < 2) :
+    1 + c * 1 * feedthroughCrossover.toSystem.D 0 0 ≠ 0 :=
+  feedthroughCrossover.one_add_feedthrough_ne_zero_of_gainMarginGe
+    feedthroughCrossover_gainMargin (by norm_num) (by norm_num) hc₀ (by exact_mod_cast hc)
+
+/-- Soundness of `noPhaseCrossover` at DC (`ω = 0`), feedthrough (`ω → ∞`), and nonzero
+frequencies (`IsUnit`). -/
+theorem firstOrderPos_sound {ω : ℝ} (h0 : ω ≠ 0) :
+    0 ≤ (firstOrderPos.toSystem.transferFunction (((0 : ℝ) : ℂ) * I) 0 0).re ∧
+      0 ≤ firstOrderPos.toSystem.D 0 0 ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
+        firstOrderPos.toSystem.A.map (algebraMap ℝ ℂ)) := by
+  have hA : IsUnit (-firstOrderPos.toSystem.A) := by
+    have h1 : -firstOrderPos.toSystem.A = 1 := by
+      ext r s
+      fin_cases r
+      fin_cases s
+      simp [firstOrderPos, RatLTI.toSystem, Mathlib.Tactic.Matrix.ofLists_apply,
+        Mathlib.Tactic.Matrix.ofList_apply]
+    exact h1.symm ▸ isUnit_one
+  have hdc : firstOrderPos.toSystem.transferFunction 0 0 0 = ((3 / 2 : ℚ) : ℂ) :=
+    firstOrderPos.transferFunction_zero_eq_of_dcGain_eq (v := 3 / 2)
+      (by decide +kernel) (by decide +kernel)
+  refine ⟨firstOrderPos.not_phaseCrossover_of_noPhaseCrossover firstOrderPos_noCrossover
+    (Or.inr hA) (by norm_num [hdc]),
+    firstOrderPos.feedthrough_nonneg_of_noPhaseCrossover firstOrderPos_noCrossover,
+    firstOrderPos.isUnit_of_noPhaseCrossover firstOrderPos_noCrossover h0⟩
+
+/-- Negative-frequency symmetry (`ω < 0`): the weakened `ω ≠ 0` hypotheses cover negative
+frequencies directly without requiring `0 ≤ ω`. -/
+example {ω : ℝ} (hneg : ω < 0) :
+    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 4) (Fin 4) ℂ) -
+        pll3L.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      1 + (1 : ℂ) * ((1 : ℂ) * pll3L.toSystem.transferFunction ((ω : ℂ) * I) 0 0) ≠ 0 ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 1) (Fin 1) ℂ) -
+        firstOrderPos.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      1 + (1 : ℂ) * firstOrderPos.toSystem.transferFunction ((ω : ℂ) * I) 0 0 ≠ 0 :=
+  ⟨pll3L.isUnit_of_gainMarginGe pll3_gainMargin hneg.ne,
+    pll3L.one_add_ne_zero_of_gainMarginGe pll3_gainMargin (K := 1) (by norm_num) (by norm_num)
+      (c := 1) one_pos (by norm_num) (Or.inl hneg.ne),
+    firstOrderPos.isUnit_of_noPhaseCrossover firstOrderPos_noCrossover hneg.ne,
+    firstOrderPos.one_add_ne_zero_of_noPhaseCrossover firstOrderPos_noCrossover
+      (c := 1) one_pos (Or.inl hneg.ne)⟩
+
+/-! ### Pole-on-axis negative witness for `gainMarginRefuted` -/
+
+/-- An undamped oscillator with negative feedthrough, `H (s) = s / (s² + 1) - 2`: it has a pole on
+the imaginary axis at `ω = 1` where Lean's junk matrix inverse yields `H (i) = -2`, while at every
+defined frequency `ω > 0` (`ω ≠ 1`), `Im H (i ω) = ω / (1 - ω²) ≠ 0`. -/
+def poleAxis : RatLTI 2 1 1 :=
+  ⟨[[0, 1], [-1, 0]], [[0], [1]], [[0, 1]], [[-2]]⟩
+
+/-- The refutation checker rejects `poleAxis` on `[1/2, 2]` because of the pole at `ω = 1`. -/
+example : poleAxis.gainMarginRefuted 0 0 (1 / 2) 2 1 1 = false := by decide +kernel
+
+/-- At the pole `ω = 1`, `i I - A` is singular, yet the junk matrix inverse gives `H (i) = -2`,
+showing why the `IsUnit` guard in `exists_phaseCrossover_of_gainMarginRefuted` is essential. -/
+theorem poleAxis_singular_junk_at_one :
+    ¬ IsUnit ((((1 : ℝ) : ℂ) * I) • (1 : Matrix (Fin 2) (Fin 2) ℂ) -
+        poleAxis.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      poleAxis.toSystem.transferFunction (((1 : ℝ) : ℂ) * I) 0 0 = -2 := by
+  set M : Matrix (Fin 2) (Fin 2) ℂ :=
+    (((1 : ℝ) : ℂ) * I) • (1 : Matrix (Fin 2) (Fin 2) ℂ) -
+      poleAxis.toSystem.A.map (algebraMap ℝ ℂ)
+  have hdet : M.det = 0 := by
+    simp [M, Matrix.det_fin_two, poleAxis, RatLTI.toSystem,
+      Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  have hns : ¬ IsUnit M := by
+    rw [Matrix.isUnit_iff_isUnit_det, hdet]
+    exact not_isUnit_zero
+  refine ⟨hns, ?_⟩
+  have hinv : M⁻¹ = 0 := by
+    rw [Matrix.inv_def, hdet, Ring.inverse_zero, zero_smul]
+  change (poleAxis.toSystem.C.map (algebraMap ℝ ℂ) * M⁻¹ *
+    poleAxis.toSystem.B.map (algebraMap ℝ ℂ) +
+    poleAxis.toSystem.D.map (algebraMap ℝ ℂ)) 0 0 = -2
+  rw [hinv, Matrix.mul_zero, Matrix.zero_mul, zero_add]
+  simp [poleAxis, RatLTI.toSystem, Mathlib.Tactic.Matrix.ofLists_apply,
+    Mathlib.Tactic.Matrix.ofList_apply]
+
+/-- No `ω ∈ [1/2, 2]` satisfies the strengthened `IsUnit ∧ im = 0` predicate for `poleAxis`. -/
+theorem poleAxis_not_exists_isUnit_im_eq_zero :
+    ¬ ∃ ω : ℝ, (1 / 2 : ℝ) ≤ ω ∧ ω ≤ 2 ∧
+      IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin 2) (Fin 2) ℂ) -
+        poleAxis.toSystem.A.map (algebraMap ℝ ℂ)) ∧
+      (poleAxis.toSystem.transferFunction ((ω : ℂ) * I) 0 0).im = 0 := by
+  have hres : poleAxis.resolventOk = true := by decide +kernel
+  have hI : (poleAxis.phaseParts 0 0).2 = [1, -1] := by decide +kernel
+  have hQ : poleAxis.gainDen = [1, -2, 1] := by decide +kernel
+  rintro ⟨ω, hlo, -, hU, him⟩
+  have hQne : Polynomial.aeval (ω ^ 2) (Polynomial.ofCoeffList poleAxis.gainDen) ≠ 0 :=
+    (poleAxis.gainDen_ne_zero_iff hres ω).2 hU
+  have hs : Polynomial.aeval ((ω : ℂ) * I) (Polynomial.ofCoeffList poleAxis.charCoeffs) ≠ 0 :=
+    fun h0 => hQne (by rw [RatLTI.gainDen, ← normSq_aeval, h0, map_zero])
+  rw [poleAxis.transferFunction_eq_phaseParts hres 0 0 hs, Fin.val_zero, hI, hQ] at him
+  rw [hQ] at hQne
+  simp only [Polynomial.ofCoeffList_cons, Polynomial.ofCoeffList_nil, map_add, map_mul,
+    Polynomial.aeval_C, Polynomial.aeval_X, mul_zero, mul_one, add_zero, eq_ratCast, Rat.cast_one,
+    Rat.cast_neg, Rat.cast_ofNat] at him hQne
+  simp only [div_ofReal_im, add_im, ofReal_im, zero_add, mul_im, ofReal_re, I_re, mul_zero,
+    I_im, mul_one, add_zero] at him
+  have h1 : 1 - ω ^ 2 ≠ 0 := fun h0 => hQne (by nlinarith)
+  have hnum : ω * (1 + ω ^ 2 * -1) ≠ 0 :=
+    mul_ne_zero (by linarith) (fun h0 => h1 (by linarith))
+  exact div_ne_zero hnum hQne him
 
 end CslibFrontierTests.GainMargin

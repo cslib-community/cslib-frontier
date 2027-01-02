@@ -221,6 +221,19 @@ theorem carryChain_succ {R : Type*} [CommRing R] (w : ℕ) (a b : Fin (w + 1) �
       carryChain w (fun i => a i.succ) (fun i => b i.succ)
         (a 0 * b 0 + (a 0 + b 0) * k) := by rfl
 
+/-- Snoc unfolding of `carryChain`: peeling off the most-significant full-adder stage. -/
+theorem carryChain_snoc {R : Type*} [CommRing R] (n : ℕ) (u v : Fin (n + 1) → R) (c0 : R) :
+    carryChain (n + 1) u v c0 =
+      u (Fin.last n) * v (Fin.last n) + (u (Fin.last n) + v (Fin.last n)) *
+        carryChain n (fun j => u j.castSucc) (fun j => v j.castSucc) c0 := by
+  induction n generalizing c0 with
+  | zero =>
+    rw [carryChain_succ, carryChain_zero, carryChain_zero]
+    rfl
+  | succ n ih =>
+    rw [carryChain_succ, ih (fun j => u j.succ) (fun j => v j.succ), carryChain_succ]
+    rfl
+
 /-- Least-significant sum bit of `sumChain (w + 1)`. -/
 @[simp, scoped grind =] theorem sumChain_succ_zero {R : Type*} [CommRing R]
     (w : ℕ) (a b : Fin (w + 1) → R) (k : R) :

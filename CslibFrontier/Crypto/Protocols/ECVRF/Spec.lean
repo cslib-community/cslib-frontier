@@ -23,9 +23,9 @@ This module formalizes the RFC 9381 ciphersuite `ECVRF-EDWARDS25519-SHA512-TAI` 
    challenge generation `ecvrfChallengeGeneration`, 80-byte proof generation `ecvrfProve`, proof
    decoding `ecvrfDecodeProof`, cofactor-cleared `ecvrfProofToHash` (`[8] • Gamma`), and
    `ecvrfVerify`.
-2. **Honest completeness**: `ecvrfVerify_ecvrfProve` proves that whenever `encodeToCurveTAI` finds
-   a curve point, `ecvrfVerify` accepts the proof produced by `ecvrfProve` and returns
-   `ecvrfProofToHash`.
+2. **Honest completeness**: `ecvrfVerify_ecvrfProve` proves that for any 32-byte secret key
+   (`sk.length = 32`), whenever `encodeToCurveTAI` finds a curve point, `ecvrfVerify` accepts the
+   proof produced by `ecvrfProve` and returns `ecvrfProofToHash`.
 3. **Defensive Counterexample (Missing Cofactor Clearing in `proof_to_hash` Breaks Uniqueness)**:
    `ecvrfVerify_torsionProof_of_even_challenge` proves that adding `Ed25519.order2Point` to `Gamma`
    with any nonce yielding an even 16-byte challenge `c₂` produces a second valid proof `pi₂`
@@ -61,7 +61,8 @@ This module formalizes the RFC 9381 ciphersuite `ECVRF-EDWARDS25519-SHA512-TAI` 
 
 * `Cslib.Crypto.Protocols.ECVRF.mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some`: every point
   returned by `encodeToCurveTAIPoint` lies in `ed25519Subgroup` and is nonzero.
-* `Cslib.Crypto.Protocols.ECVRF.ecvrfVerify_ecvrfProve`: honest completeness of RFC 9381 ECVRF.
+* `Cslib.Crypto.Protocols.ECVRF.ecvrfVerify_ecvrfProve`: honest completeness of RFC 9381 ECVRF for
+  32-byte secret keys.
 * `Cslib.Crypto.Protocols.ECVRF.ecvrfVerify_torsionProof_of_even_challenge`: general torsion-proof
   verification theorem and cofactor-cleared agreement.
 * `Cslib.Crypto.Protocols.ECVRF.ecvrf_uncofactored_breaks_uniqueness`: concrete kernel-checked
@@ -70,7 +71,7 @@ This module formalizes the RFC 9381 ciphersuite `ECVRF-EDWARDS25519-SHA512-TAI` 
 ## References
 
 * S. Goldberg, L. Reyzin, D. Papadopoulos, and J. Včelák, *Verifiable Random Functions (VRFs)*,
-  RFC 9381, February 2023 (locator not verified).
+  RFC 9381, August 2023, Sections 5.1-5.5.
 * [S. Josefsson and I. Liusvaara, *Edwards-Curve Digital Signature Algorithm (EdDSA)*, RFC 8032,
   January 2017][JosefssonLiusvaara2017], Section 5.1.
 -/
@@ -264,34 +265,50 @@ theorem ecvrfChallengeGeneration_lt_ell25519 (pk Henc GammaEnc Uenc Venc : List 
   lt_trans (ecvrfChallengeGeneration_lt_two_pow_128 pk Henc GammaEnc Uenc Venc) (by decide)
 
 /-- RFC 9381 Section 5.1 proof generation with explicit nonce scalar `k` (reduced modulo
-`ell25519`), returning an 80-byte proof `GammaEnc || natToBytesLE 16 c || natToBytesLE 32 s`. -/
+`ell25519`), returning `none` if `sk.length ≠ 32` (RFC 9381 Sections 5.1 and 5.5; RFC 8032
+Section 5.1.5) or if `encodeToCurveTAI` fails, and otherwise returning an 80-byte proof
+`GammaEnc || natToBytesLE 16 c || natToBytesLE 32 s`. -/
 @[expose] def ecvrfProveWithNonce (sk alpha : List Byte) (k : ℕ) : Option (List Byte) :=
-  let h := SHA2.sha512Bytes sk
-  let x := clampScalar (bytesToNatLE (h.take 32))
-  let pk := Ed25519.keygen sk
-  let kMod := k % ell25519
-  (encodeToCurveTAI pk alpha).bind fun Henc =>
-    (decodePoint Henc).bind fun H =>
-      let Hext := extOfAffine H
-      let GammaEnc := encodeExtPoint (extScalarMulBits 255 x Hext)
-      let Uenc := encodeExtPoint (extScalarMulBits 253 kMod extBasePoint)
-      let Venc := encodeExtPoint (extScalarMulBits 253 kMod Hext)
-      let c := ecvrfChallengeGeneration pk Henc GammaEnc Uenc Venc
-      let s := (kMod + c * x) % ell25519
-      some (GammaEnc ++ natToBytesLE 16 c ++ natToBytesLE 32 s)
+  if sk.length != 32 then none
+  else
+    let h := SHA2.sha512Bytes sk
+    let x := clampScalar (bytesToNatLE (h.take 32))
+    let pk := Ed25519.keygen sk
+    let kMod := k % ell25519
+    (encodeToCurveTAI pk alpha).bind fun Henc =>
+      (decodePoint Henc).bind fun H =>
+        let Hext := extOfAffine H
+        let GammaEnc := encodeExtPoint (extScalarMulBits 255 x Hext)
+        let Uenc := encodeExtPoint (extScalarMulBits 253 kMod extBasePoint)
+        let Venc := encodeExtPoint (extScalarMulBits 253 kMod Hext)
+        let c := ecvrfChallengeGeneration pk Henc GammaEnc Uenc Venc
+        let s := (kMod + c * x) % ell25519
+        some (GammaEnc ++ natToBytesLE 16 c ++ natToBytesLE 32 s)
 
 /-- RFC 9381 Section 5.1 `ECVRF_prove` for `ECVRF-EDWARDS25519-SHA512-TAI` using RFC 9381
-Section 5.4.2.2 deterministic nonce generation. -/
+Section 5.4.2.2 deterministic nonce generation, returning `none` if `sk.length ≠ 32` (RFC 9381
+Sections 5.1 and 5.5; RFC 8032 Section 5.1.5) or if `encodeToCurveTAI` fails. -/
 @[expose] def ecvrfProve (sk alpha : List Byte) : Option (List Byte) :=
-  let pk := Ed25519.keygen sk
-  (encodeToCurveTAI pk alpha).bind fun Henc =>
-    ecvrfProveWithNonce sk alpha (ecvrfNonceGeneration sk Henc)
+  if sk.length != 32 then none
+  else
+    let pk := Ed25519.keygen sk
+    (encodeToCurveTAI pk alpha).bind fun Henc =>
+      ecvrfProveWithNonce sk alpha (ecvrfNonceGeneration sk Henc)
+
+private lemma ecvrfProveWithNonce_of_length_ne_32 {sk alpha : List Byte} (k : ℕ)
+    (hsk : sk.length ≠ 32) : ecvrfProveWithNonce sk alpha k = none := by
+  simp only [ecvrfProveWithNonce, bne_iff_ne, ne_eq, hsk, not_false_eq_true, ↓reduceIte]
 
 /-- Every proof returned by `ecvrfProveWithNonce` has length `80` bytes (`32 + 16 + 32`). -/
 theorem length_of_ecvrfProveWithNonce_eq_some {sk alpha pi : List Byte} {k : ℕ}
     (h : ecvrfProveWithNonce sk alpha k = some pi) : pi.length = 80 := by
+  have hsk : sk.length = 32 := by
+    by_contra hne
+    rw [ecvrfProveWithNonce_of_length_ne_32 k hne] at h
+    cases h
   unfold ecvrfProveWithNonce at h
-  dsimp (config := { iota := false }) only at h
+  rw [hsk] at h
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
   cases h1 : encodeToCurveTAI (Ed25519.keygen sk) alpha with
   | none =>
     rw [h1, Option.bind_none] at h
@@ -447,9 +464,10 @@ private lemma ecvrfVerifyCore_of_eq {pk alpha : List Byte} {Y H Gamma U V : Ed25
     ← hcEq]
   exact beq_self_eq_true c
 
-/-- Every proof generated by `ecvrfProveWithNonce` (for any nonce `k`) is accepted by
-`ecvrfVerifyCore`. -/
+/-- Every proof generated by `ecvrfProveWithNonce` for a 32-byte secret key (`sk.length = 32`) and
+any nonce `k` is accepted by `ecvrfVerifyCore`. -/
 theorem ecvrfVerifyCore_ecvrfProveWithNonce {sk alpha : List Byte} {H : Ed25519Point}
+    (hsk : sk.length = 32)
     (htai : encodeToCurveTAIPoint (Ed25519.keygen sk) alpha = some H) (k : ℕ) :
     ∃ pi, ecvrfProveWithNonce sk alpha k = some pi ∧
       ecvrfVerifyCore (Ed25519.keygen sk) alpha pi = true := by
@@ -479,7 +497,8 @@ theorem ecvrfVerifyCore_ecvrfProveWithNonce {sk alpha : List Byte} {H : Ed25519P
   set pi := encodePoint Gamma ++ natToBytesLE 16 c ++ natToBytesLE 32 s
   have hprove : ecvrfProveWithNonce sk alpha k = some pi := by
     unfold ecvrfProveWithNonce
-    dsimp (config := { iota := false }) only
+    rw [hsk]
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     rw [← hx_def, ← hpk_def, ← hkMod_def, htaiEnc, Option.bind_some,
       decodePoint_encodePoint, Option.bind_some,
       encodeExtPoint_eq_encodePoint hG_rep, encodeExtPoint_eq_encodePoint hU_rep,
@@ -508,8 +527,13 @@ private lemma ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some {sk alpha pi : Lis
     extScalarMulBits_represents hk_lt extBasePoint_represents
   have hV_rep : (extScalarMulBits 253 kMod (extOfAffine H)).Represents (kMod • H) :=
     extScalarMulBits_represents hk_lt (extOfAffine_represents H)
+  have hsk : sk.length = 32 := by
+    by_contra hne
+    rw [ecvrfProveWithNonce_of_length_ne_32 k hne] at h
+    cases h
   unfold ecvrfProveWithNonce at h
-  dsimp (config := { iota := false }) only at h
+  rw [hsk] at h
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
   rw [← hx_def, ← hkMod_def, htaiEnc, Option.bind_some,
     decodePoint_encodePoint, Option.bind_some,
     encodeExtPoint_eq_encodePoint hG_rep, encodeExtPoint_eq_encodePoint hU_rep,
@@ -519,10 +543,12 @@ private lemma ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some {sk alpha pi : Lis
   exact ⟨_, _, ecvrfDecodeProof_mk (x • H) (ecvrfChallengeGeneration_lt_two_pow_128 _ _ _ _ _)
     (Nat.mod_lt _ ell25519_prime.pos)⟩
 
-/-- **Completeness of RFC 9381 `ECVRF-EDWARDS25519-SHA512-TAI`**: whenever `encodeToCurveTAIPoint`
-succeeds on `(keygen sk, alpha)`, `ecvrfProve sk alpha` produces a proof `pi` that `ecvrfVerify`
-accepts, returning `ecvrfProofToHash pi`. -/
+/-- **Completeness of RFC 9381 `ECVRF-EDWARDS25519-SHA512-TAI`**: for any 32-byte secret key
+(`sk.length = 32`), whenever `encodeToCurveTAIPoint` succeeds on `(keygen sk, alpha)`,
+`ecvrfProve sk alpha` produces a proof `pi` that `ecvrfVerify` accepts, returning
+`ecvrfProofToHash pi`. -/
 theorem ecvrfVerify_ecvrfProve {sk alpha : List Byte} {H : Ed25519Point}
+    (hsk : sk.length = 32)
     (htai : encodeToCurveTAIPoint (Ed25519.keygen sk) alpha = some H) :
     ∃ pi, ecvrfProve sk alpha = some pi ∧
       ecvrfVerify (Ed25519.keygen sk) alpha pi = ecvrfProofToHash pi ∧
@@ -530,10 +556,11 @@ theorem ecvrfVerify_ecvrfProve {sk alpha : List Byte} {H : Ed25519Point}
   have htaiEnc : encodeToCurveTAI (Ed25519.keygen sk) alpha = some (encodePoint H) := by
     rw [encodeToCurveTAI_eq_map_encodePoint, htai]
     rfl
-  obtain ⟨pi, hpi, hver⟩ := ecvrfVerifyCore_ecvrfProveWithNonce htai
+  obtain ⟨pi, hpi, hver⟩ := ecvrfVerifyCore_ecvrfProveWithNonce hsk htai
     (ecvrfNonceGeneration sk (encodePoint H))
   have hprove : ecvrfProve sk alpha = some pi := by
-    simp only [ecvrfProve, htaiEnc, Option.bind_some, hpi]
+    simp only [ecvrfProve, hsk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, htaiEnc,
+      Option.bind_some, hpi]
   obtain ⟨c, s, hdec⟩ := ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some htai hpi
   refine ⟨pi, hprove, by simp [ecvrfVerify, hver], ?_⟩
   simp only [ecvrfVerify, hver, ↓reduceIte, ecvrfProofToHash_of_decode hdec, Option.isSome_some]
@@ -611,8 +638,9 @@ private lemma ecvrfTorsion_eval {sk alpha : List Byte} {H : Ed25519Point} {k : �
       encodeExtPoint_eq_encodePoint hV]
 
 /-- **General Torsion-Proof Verification and Cofactor-Clearing Agreement Theorem:**
-whenever `encodeToCurveTAIPoint (keygen sk) alpha = some H` and `k` yields an even challenge
-`c₂ % 2 = 0` for `Gamma₂ = x • H + order2Point`:
+for any 32-byte secret key (`sk.length = 32`), whenever
+`encodeToCurveTAIPoint (keygen sk) alpha = some H` and `k` yields an even challenge `c₂ % 2 = 0`
+for `Gamma₂ = x • H + order2Point`:
 1. `ecvrfTorsionProof sk alpha k` produces a valid 80-byte proof `pi₂` accepted by
    `ecvrfVerifyCore` (because `c₂ • order2Point = 0` for every even `c₂`);
 2. With RFC 9381 cofactor clearing `[8] • Gamma`, `ecvrfVerify` outputs the **exact same** 64-byte
@@ -620,7 +648,8 @@ whenever `encodeToCurveTAIPoint (keygen sk) alpha = some H` and `k` yields an ev
 3. Without cofactor clearing, `ecvrfVerifyUncofactored` accepts BOTH proofs, hashing the distinct
    curve points `encodePoint (x • H)` and `encodePoint (x • H + order2Point)`. -/
 theorem ecvrfVerify_torsionProof_of_even_challenge {sk alpha : List Byte} {H : Ed25519Point}
-    {k c₂ : ℕ} (htai : encodeToCurveTAIPoint (Ed25519.keygen sk) alpha = some H)
+    {k c₂ : ℕ} (hsk : sk.length = 32)
+    (htai : encodeToCurveTAIPoint (Ed25519.keygen sk) alpha = some H)
     (hchal : ecvrfTorsionChallenge sk alpha k = some c₂) (heven : c₂ % 2 = 0) :
     ∃ pi₁ pi₂,
       ecvrfProve sk alpha = some pi₁ ∧
@@ -658,11 +687,12 @@ theorem ecvrfVerify_torsionProof_of_even_challenge {sk alpha : List Byte} {H : E
         rw [nsmul_mod_ell25519_of_mem_subgroup
             (mem_ed25519Subgroup_of_encodeToCurveTAIPoint_eq_some htai).1,
           add_nsmul, mul_nsmul', smul_add, hc2_t2, add_zero, add_sub_cancel_right])
-  obtain ⟨pi₁, hpi1_with, hver1⟩ := ecvrfVerifyCore_ecvrfProveWithNonce htai
+  obtain ⟨pi₁, hpi1_with, hver1⟩ := ecvrfVerifyCore_ecvrfProveWithNonce hsk htai
     (ecvrfNonceGeneration sk (encodePoint H))
   rw [← hpk_def] at hver1
   have hpi1 : ecvrfProve sk alpha = some pi₁ := by
-    simp only [ecvrfProve, ← hpk_def, htaiEnc, Option.bind_some, hpi1_with]
+    simp only [ecvrfProve, hsk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, ← hpk_def,
+      htaiEnc, Option.bind_some, hpi1_with]
   obtain ⟨c₁, s₁, hdec1⟩ := ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some htai hpi1_with
   have hdec2 := ecvrfDecodeProof_mk (x • H + order2Point) hc2_lt hs2_lt
   have hne : pi₁ ≠ pi₂ := fun heq => by
@@ -863,14 +893,16 @@ theorem ecvrf_uncofactored_breaks_uniqueness :
       ecvrfVerifyUncofactored pk [] pi₂ = some beta₂ ∧
       beta₁ ≠ beta₂ := by
   intro pk
+  have hsk : counterexampleSK.length = 32 := List.length_replicate
   obtain ⟨pi₁, pi₂, hpi1, hpi2, hne, hver1, hver2, hveq⟩ :=
-    ecvrfVerify_torsionProof_of_even_challenge ceTai_eq ceTorsionChallenge_eq (by decide)
+    ecvrfVerify_torsionProof_of_even_challenge hsk ceTai_eq ceTorsionChallenge_eq (by decide)
   have htaiEnc : encodeToCurveTAI pk [] = some (encodePoint ceH) := by
     rw [encodeToCurveTAI_eq_map_encodePoint, ceTai_eq]
     rfl
   have hdec1 : ∃ c₁ s₁, ecvrfDecodeProof pi₁ = some (ceG1, c₁, s₁) := by
-    simp only [ecvrfProve, show encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] =
-      some (encodePoint ceH) from htaiEnc, Option.bind_some] at hpi1
+    simp only [ecvrfProve, hsk, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
+      show encodeToCurveTAI (Ed25519.keygen counterexampleSK) [] =
+        some (encodePoint ceH) from htaiEnc, Option.bind_some] at hpi1
     obtain ⟨c₁, s₁, h⟩ := ecvrfDecodeProof_of_ecvrfProveWithNonce_eq_some ceTai_eq hpi1
     exact ⟨c₁, s₁, by rwa [show clampScalar (bytesToNatLE
       ((SHA2.sha512Bytes counterexampleSK).take 32)) • ceH = ceG1 from ceG1_eq] at h⟩

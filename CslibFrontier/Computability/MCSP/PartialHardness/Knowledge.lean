@@ -17,8 +17,8 @@ import Mathlib.Tactic.Linarith
 /-!
 # Knowledge sets of a circuit for the CMMSA table
 
-The deterministic core of No soundness for the library's reduction from `GapCMMSA Δ g 1` to
-partial MCSP (issue #4362, route B, milestone H4). The table `FromCMMSA.toInstance I Δ k λ P f`
+The deterministic core of No soundness for the library's randomized reduction from `GapCMMSA Δ g 1`
+to partial MCSP. The table `FromCMMSA.toInstance I Δ k λ P f`
 comes from `CslibFrontier.Computability.MCSP.PartialHardness.Construction`; its Yes completeness
 is `CslibFrontier.Computability.MCSP.PartialHardness.Completeness`. The analysis is the library's
 own; [Hirahara2022] fixes only the problem shape.
@@ -52,7 +52,8 @@ literal at a position `q_τ` whose variable `v_τ` has `f v_τ ∉ cand h v_τ`.
 - The constant `R_τ` goes into the advice bit `c = y₀ + R_τ`, so `f v_τ ∈ cand h v_τ`. This is a
   contradiction.
 
-The union bound over circuits and the probability over `f` are the next milestone of #4362.
+The union bound over circuits and the probability over `f` are formalized in
+`CslibFrontier.Computability.MCSP.PartialHardness.Soundness`.
 
 ## Main definitions
 

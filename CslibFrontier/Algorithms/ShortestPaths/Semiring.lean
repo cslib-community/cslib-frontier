@@ -86,9 +86,6 @@ section IdemAdd
 
 variable {S : Type*}
 
-private theorem add_self_idem [Add S] [IsAddIdempotent S] (a : S) : a + a = a :=
-  IsAddIdempotent.add_idem a
-
 private theorem absorb_trans [AddSemigroup S] {a b c : S} (hab : a + b = a) (hbc : b + c = b) :
     a + c = a := by
   rw [← hab, add_assoc, hbc]
@@ -103,7 +100,7 @@ private theorem absorb_mul [Semiring S] [IsAddIdempotent S] {a a' b b' : S}
     _ = a * b + a * b' + (a' * b + (a' * b' + a' * b')) := by
       rw [add_mul, mul_add, mul_add, add_assoc (a * b + a * b'), add_assoc (a' * b)]
     _ = (a + a') * (b + b') := by
-      rw [add_self_idem, add_mul, mul_add, mul_add]
+      rw [IsAddIdempotent.add_idem, add_mul, mul_add, mul_add]
     _ = a * b := by rw [ha, hb]
 
 private theorem sum_union_of_add_idem {ι : Type*} [DecidableEq ι] [AddCommMonoid S]
@@ -114,14 +111,15 @@ private theorem sum_union_of_add_idem {ι : Type*} [DecidableEq ι] [AddCommMono
   | @insert a A ha ih =>
     rw [Finset.sum_insert ha, Finset.insert_union, add_assoc, ih]
     by_cases hab : a ∈ A ∪ B
-    · rw [Finset.insert_eq_of_mem hab, ← Finset.add_sum_erase _ _ hab, ← add_assoc, add_self_idem]
+    · rw [Finset.insert_eq_of_mem hab, ← Finset.add_sum_erase _ _ hab, ← add_assoc,
+        IsAddIdempotent.add_idem]
     · rw [Finset.sum_insert hab]
 
 private theorem sum_absorb_of_mem {ι : Type*} [AddCommMonoid S] [IsAddIdempotent S]
     {s : Finset ι} (f : ι → S) {a : ι} (ha : a ∈ s) :
     (∑ x ∈ s, f x) + f a = ∑ x ∈ s, f x := by
   classical
-  rw [← Finset.add_sum_erase _ _ ha, add_comm (f a), add_assoc, add_self_idem, add_comm]
+  rw [← Finset.add_sum_erase _ _ ha, add_comm (f a), add_assoc, IsAddIdempotent.add_idem, add_comm]
 
 private theorem absorb_sum {ι : Type*} [AddCommMonoid S] {s : Finset ι} {b : S} {f : ι → S}
     (h : ∀ x ∈ s, b + f x = b) : b + ∑ x ∈ s, f x = b := by
@@ -232,7 +230,7 @@ theorem exists_nodup_walk_absorb {S : Type*} [Semiring S] [IsAddIdempotent S]
   induction l using (_root_.measure List.length).wf.induction with
   | h l ih =>
     by_cases hnd : (i :: l).Nodup
-    · exact ⟨l, hnd, rfl, add_self_idem _⟩
+    · exact ⟨l, hnd, rfl, IsAddIdempotent.add_idem _⟩
     · obtain ⟨u, p, c, s, rfl, hp, hc, hcu⟩ := exists_split_of_not_nodup i l hnd
       have hcpos : 0 < c.length := List.length_pos_iff.2 hc
       obtain ⟨l', hnd', hlast, habs⟩ :=
@@ -546,10 +544,10 @@ private theorem semiringFWInv_withOneDiag (hW : CycleAbsorbed W) :
     · simpa [withOneDiag, h] using simpleWalkSum_absorb_walkWeight hW [j] rfl
   complete i l hnd hP := by
     match l, hnd, hP with
-    | [], _, _ => simp [withOneDiag, add_self_idem]
+    | [], _, _ => simp [withOneDiag, IsAddIdempotent.add_idem]
     | [v], hnd, _ =>
       have hne : i ≠ v := fun h => (List.nodup_cons.mp hnd).1 (by simp [h])
-      simp [withOneDiag, hne, add_self_idem]
+      simp [withOneDiag, hne, IsAddIdempotent.add_idem]
     | v :: _ :: _, _, hP => exact absurd (hP v (by simp)) (Set.notMem_empty _)
 
 private theorem SemiringFWInv.step (hW : CycleAbsorbed W) {P : Set V} {D : Matrix V V S}

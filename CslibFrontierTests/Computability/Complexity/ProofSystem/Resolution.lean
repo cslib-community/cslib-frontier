@@ -431,4 +431,94 @@ example :
     (diamondCert 12).lines.all (fun e => decide (e.clause.length ≤ 3)) = true := by
   decide
 
+/-! ### Sparse-index and arbitrary-layout interpolation extraction witnesses -/
+
+/-- Sparse-index Resolution interpolation witness: on `P = ⟨[([(2 ^ 10, true)], true),
+([(2 ^ 10, false)], false)]⟩` with a 3-line `ProofCert`, `certInterpolantCode` emits exactly `12`
+De Morgan gates over the `1`-element shared variable list `[2 ^ 10]` (independent of `2 ^ 10`),
+decoding to a circuit computing `fun σ => σ (2 ^ 10)`. -/
+example :
+    let P : Cslib.Complexity.PartitionedCNF :=
+      ⟨[([(2 ^ 10, true)], true), ([(2 ^ 10, false)], false)]⟩
+    let cert : ProofCert :=
+      ⟨P.toCNF,
+        [⟨[(2 ^ 10, true)], none⟩, ⟨[(2 ^ 10, false)], none⟩, ⟨[], some ⟨0, 1, 2 ^ 10⟩⟩]⟩
+    (certInterpolantCode P cert).1.length = 12 ∧
+    (certInterpolantCode P { cert with lines := [] }).1.length = 4 ∧
+    ∃ C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature P.sharedVars.length 1,
+      Cslib.Circuits.Circuit.ofCode P.sharedVars.length 1 (certInterpolantCode P cert) = some C ∧
+      C.size = 12 ∧
+      ∀ σ : ℕ → Bool,
+        C.eval Cslib.Circuits.Boolean.interpretation
+          (fun i => σ P.sharedVars[i]) 0 = σ (2 ^ 10) := by
+  intro P cert
+  obtain ⟨C, hC, hsz, hint⟩ := ofCode_certInterpolantCode (P := P) (cert := cert)
+    (by decide) rfl
+  refine ⟨?_, ?_, C, hC, hsz, fun σ => ?_⟩
+  · rw [length_certInterpolantCode]
+    decide
+  · rw [length_certInterpolantCode]
+    decide
+  cases h : σ (2 ^ 10)
+  · exact hint.2 σ (by simpa [P, Cslib.Complexity.PartitionedCNF.right, CNF.eval, Clause.eval,
+      Literal.eval] using h)
+  · exact hint.1 σ (by simpa [P, Cslib.Complexity.PartitionedCNF.left, CNF.eval, Clause.eval,
+      Literal.eval] using h)
+
+/-- Arbitrary-layout Resolution interpolation witness: on an interleaved `B, A, B, A` partition
+whose variables `{1, 5, 9}` are all `≡ 1 (mod 4)`, `ofCode_certInterpolantCode` and
+`proofSystem_hasFeasibleInterpolation` extract a De Morgan circuit over `P.sharedVars = [5]`
+computing `fun σ => σ 5` (exact size `28` from `certInterpolantCode`). -/
+example :
+    let P : Cslib.Complexity.PartitionedCNF :=
+      ⟨[([(5, false), (9, true)], false),
+        ([(1, true), (5, true)], true),
+        ([(9, false)], false),
+        ([(1, false)], true)]⟩
+    let cert : ProofCert :=
+      ⟨P.toCNF,
+        [⟨[(1, true), (5, true)], none⟩,
+         ⟨[(1, false)], none⟩,
+         ⟨[(5, true)], some ⟨0, 1, 1⟩⟩,
+         ⟨[(5, false), (9, true)], none⟩,
+         ⟨[(9, false)], none⟩,
+         ⟨[(5, false)], some ⟨3, 4, 9⟩⟩,
+         ⟨[], some ⟨2, 5, 5⟩⟩]⟩
+    (∃ C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature P.sharedVars.length 1,
+      Cslib.Circuits.Circuit.ofCode P.sharedVars.length 1 (certInterpolantCode P cert) = some C ∧
+      C.size = 28 ∧
+      ∀ σ : ℕ → Bool,
+        C.eval Cslib.Circuits.Boolean.interpretation (fun i => σ P.sharedVars[i]) 0 = σ 5) ∧
+    (∃ p : Polynomial ℕ,
+      ∃ C : Cslib.Circuits.Circuit Cslib.Circuits.Boolean.signature P.sharedVars.length 1,
+        C.size ≤ p.eval ((Cslib.Complexity.encCNF P.toCNF).length + (encProofCert cert).length) ∧
+        P.IsInterpolant fun a =>
+          C.eval Cslib.Circuits.Boolean.interpretation a 0) := by
+  intro P cert
+  have hck : checkCert cert = true := by decide
+  obtain ⟨C, hC, hsz, hint⟩ := ofCode_certInterpolantCode (P := P) (cert := cert) hck rfl
+  obtain ⟨p, hp⟩ := proofSystem_hasFeasibleInterpolation
+  have hpf : proofSystem (encProofCert cert) = P.toCNF := by
+    simp only [proofSystem_apply, proofCertDecoder.decode_enc, evalCert, hck, ↓reduceIte]
+    rfl
+  refine ⟨⟨C, hC, hsz, fun σ => ?_⟩, ⟨p, hp P (encProofCert cert) hpf⟩⟩
+  have hshEq : P.sharedVars = [5] := by decide
+  have hval (i : Fin P.sharedVars.length) : P.sharedVars[i] = 5 := by
+    have hlt : i.val < 1 := by simpa [hshEq] using i.isLt
+    have hi0 : i.val = 0 := by omega
+    simp [hshEq, hi0]
+  cases h5 : σ 5
+  · let τ : ℕ → Bool := fun v => if v = 5 then false else if v = 9 then false else σ v
+    have hsh : (fun i : Fin P.sharedVars.length => σ P.sharedVars[i]) =
+        fun i => τ P.sharedVars[i] := funext fun i => by simp [τ, hval i, h5]
+    rw [hsh]
+    exact hint.2 τ (by simp [P, Cslib.Complexity.PartitionedCNF.right, CNF.eval, Clause.eval,
+      Literal.eval, τ])
+  · let τ : ℕ → Bool := fun v => if v = 5 then true else if v = 1 then false else σ v
+    have hsh : (fun i : Fin P.sharedVars.length => σ P.sharedVars[i]) =
+        fun i => τ P.sharedVars[i] := funext fun i => by simp [τ, hval i, h5]
+    rw [hsh]
+    exact hint.1 τ (by simp [P, Cslib.Complexity.PartitionedCNF.left, CNF.eval, Clause.eval,
+      Literal.eval, τ])
+
 end CslibFrontierTests.ProofSystemResolution

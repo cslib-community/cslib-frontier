@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Maintain
-public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Merge
+public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Layout
+import CslibFrontier.Algorithms.PRAM.Sort.Cole.Maintain
+import CslibFrontier.Algorithms.PRAM.Sort.Cole.Merge
 import CslibFrontier.Computability.PRAM.BlockWrite
 
 /-!
@@ -90,7 +91,7 @@ private theorem Layout.state_preserved (layout : Layout H M) {stage w : ℕ}
 
 /-- A round places buckets, computes cross-ranks, merges keys and updates the
 two rank columns in succession. Each stage includes one barrier. -/
-@[expose] def roundLimit (H M : ℕ) : Usage :=
+def roundLimit (H M : ℕ) : Usage :=
   (bucketLimit H M).thenDo ((crossLimit H M).thenDo ((mergeLimit H M).thenDo
     ((maintainLimit H M).thenDo (maintainLimit H M))))
 

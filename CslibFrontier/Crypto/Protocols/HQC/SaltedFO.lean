@@ -30,7 +30,7 @@ Fujisaki--Okamoto interfaces:
    (`CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.Salted.Correctness`) with
    `HQC.toExplicitCoinPKE P encode decode` and `HQC.pkeDeltaCorrect_fullNoiseFailureProbability`,
    bounding the post-seed-guessing real-to-keyless decapsulation hop by
-   `(qRO + qD) * pkeFullNoiseFailureProbability P` (and `0` under `2 * ω * ωᵣ + ωₑ ≤ Δ`).
+   `(qRO + qD + 1) * pkeFullNoiseFailureProbability P` (and `0` under `2 * ω * ωᵣ + ωₑ ≤ Δ`).
 2. **Plain `FO-notbot` QROM bridge over salted explicit-coin HQC-PKE (`hqcSaltedPKE`,
    `hqcSaltedFOQromScheme`, `hqcSaltedFO_qrom_advantage_le_semiclassical`,
    `hqcSaltedFO_qrom_advantage_le_semiclassical_zero_dfr`)**:
@@ -202,9 +202,10 @@ fused `(key, coins)` oracle `G(jointPrefix pk, m, salt)` and separate rejection 
   rejectionSecret := rejectionSecret
 
 /-- Concrete post-seed-guessing classical salted-FO `CORR` hop for ideal HQC-PKE (after
-[HQC2026], Theorem 6.4, and [GlabushHoevelmannsStebila2025], Theorem 11): the real
-decrypt/re-encrypt handler and the keyless patched-cache handler differ by at most
-`(qRO + qD) * pkeFullNoiseFailureProbability P`. -/
+[HQC2026], Theorem 6.4, and [GlabushHoevelmannsStebila2025], Theorem 11): with challenge
+encapsulation coupled to the initial oracle cache, the real decrypt/re-encrypt handler and the
+keyless patched-cache handler differ by at most `(qRO + qD + 1) * pkeFullNoiseFailureProbability P`,
+where `+ 1` accounts for the challenge encapsulation's joint-oracle query. -/
 theorem hqcSaltedCORR_advantage_le (P : PKEParams)
     (encode : PKEMessage P → Codeword P) (decode : Codeword P → PKEMessage P)
     (hcorrect : DecoderCorrects P encode decode)
@@ -215,7 +216,7 @@ theorem hqcSaltedCORR_advantage_le (P : PKEParams)
     (jointPrefix : PKEPublicKey P → JointPrefix)
     (rejectionPrefix : PKEPublicKey P → RejectPrefix)
     (rejectionSecret : PKESecretKey P → Sigma)
-    (challengeSetup : PKEPublicKey P → ProbComp (Salted.Ciphertext (PKECiphertext P) Salt × K))
+    (challengeSetup : PKEPublicKey P → ProbComp (PKEMessage P × Salt))
     (A : Salted.RandomizedAdversary (PKEPublicKey P) JointPrefix (PKEMessage P) Salt
       RejectPrefix Sigma (PKECiphertext P) K (PKECoins P))
     {qRO qD : ℕ} (hbounds : A.QueryBounded qRO qD) :
@@ -223,7 +224,7 @@ theorem hqcSaltedCORR_advantage_le (P : PKEParams)
     (Game.advantage
       (S.randomizedRealHandlerGame challengeSetup A)
       (S.randomizedSimHandlerGame challengeSetup A) : ℝ) ≤
-      ((qRO + qD : ℕ) : ℝ) * pkeFullNoiseFailureProbability P :=
+      ((qRO + qD + 1 : ℕ) : ℝ) * pkeFullNoiseFailureProbability P :=
   Salted.Scheme.advantage_randomizedRealHandler_simHandler_le
     (hqcSaltedCORRScheme P encode decode jointPrefix rejectionPrefix rejectionSecret)
     challengeSetup A hbounds
@@ -242,7 +243,7 @@ theorem hqcSaltedCORR_advantage_eq_zero_of_weight_bound (P : PKEParams)
     (jointPrefix : PKEPublicKey P → JointPrefix)
     (rejectionPrefix : PKEPublicKey P → RejectPrefix)
     (rejectionSecret : PKESecretKey P → Sigma)
-    (challengeSetup : PKEPublicKey P → ProbComp (Salted.Ciphertext (PKECiphertext P) Salt × K))
+    (challengeSetup : PKEPublicKey P → ProbComp (PKEMessage P × Salt))
     (A : Salted.RandomizedAdversary (PKEPublicKey P) JointPrefix (PKEMessage P) Salt
       RejectPrefix Sigma (PKECiphertext P) K (PKECoins P))
     {qRO qD : ℕ} (hbounds : A.QueryBounded qRO qD) :

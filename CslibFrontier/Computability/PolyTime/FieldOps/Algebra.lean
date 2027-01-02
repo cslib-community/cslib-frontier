@@ -34,6 +34,8 @@ Polynomial-time certificates (`FieldOps.IsPolyTime`) and the `ZMod p` instantiat
 ## Main results
 
 * `Cslib.FieldOps.padd_eq_paddImpl`: unconditional `@[csimp]` refinement for `Cslib.FieldOps.padd`.
+* `Cslib.FieldOps.RingLawful.toRing_foldl_add`: folding `ops.add` over a list corresponds under
+  `toRing` to adding the mapped list sum to the initial element.
 * `Cslib.FieldOps.RingLawful.ofCoeffList_interp`,
   `Cslib.FieldOps.RingLawful.eval_ofCoeffList_interp`,
   `Cslib.FieldOps.RingLawful.isUnit_toRing_basisDen`.
@@ -305,10 +307,16 @@ theorem map_listProd (h : ops.RingLawful toRing) (ls : List α) :
   rw [listProd, List.prod_eq_foldl, ← h.toRing_one,
     List.foldl_map_hom (fun a b => (h.toRing_mul a b).symm)]
 
-private theorem map_foldl_add (h : ops.RingLawful toRing) (ls : List α) :
-    toRing (ls.foldl ops.add ops.zero) = (ls.map toRing).sum := by
-  rw [List.sum_eq_foldl, ← h.toRing_zero,
-    List.foldl_map_hom (fun a b => (h.toRing_add a b).symm)]
+/-- Folding `ops.add` over `ls` starting from `init` corresponds under `toRing` to adding
+`(ls.map fun x => toRing (g x)).sum` to `toRing init`. -/
+theorem toRing_foldl_add {β : Type*} (h : ops.RingLawful toRing) (ls : List β) (g : β → α)
+    (init : α) :
+    toRing (ls.foldl (fun acc x => ops.add acc (g x)) init) =
+      toRing init + (ls.map fun x => toRing (g x)).sum := by
+  induction ls generalizing init with
+  | nil => simp only [List.foldl_nil, List.map_nil, List.sum_nil, add_zero]
+  | cons x ls ih =>
+    rw [List.foldl_cons, List.map_cons, List.sum_cons, ih, h.toRing_add, add_assoc]
 
 /-- Coefficient-list addition represents polynomial addition. -/
 theorem ofCoeffList_padd (h : ops.RingLawful toRing) (P Q : List α) :
@@ -485,7 +493,7 @@ theorem toField_lagrangeEval (h : ops.Lawful toField q) {D : ℕ} (hD : D < q)
       (Lagrange.interpolate (Finset.range (D + 1)) (fun v : ℕ => toField (ops.node v))
         (fun u => toField (ys.getD u ops.zero))).eval (toField z) := by
   have hinj := h.node_injOn_succ hD
-  rw [lagrangeEval, h.map_foldl_add, List.map_map,
+  rw [lagrangeEval, h.toRing_foldl_add _ (fun x => x), h.toRing_zero, zero_add, List.map_map,
     Lagrange.interpolate_apply, ← Polynomial.coe_evalRingHom, map_sum,
     ← List.sum_toFinset _ List.nodup_range, List.toFinset_range]
   refine Finset.sum_congr rfl fun u hu => ?_

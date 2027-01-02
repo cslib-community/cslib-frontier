@@ -18,13 +18,19 @@ import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleReduction
 /-!
 # Post-Quantum Worst-Case `DGS`, `SIVP`, and `GapSVP` Reductions from Prime Decision-LWE
 
-Independent, unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]),
-composing the post-quantum prime-modulus search-to-decision and good-secret amplification
-reductions in `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Quantum` with the
-quantum-oracle single-width `IsHybridQPTOn` worst-case lattice reductions in
-`CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleReduction`. This module is **not**
-registered in `CslibFrontierResults/` and claims no exact theorem-level correspondence with
-[Regev2009]; `#23186` remains open.
+Composes the post-quantum prime-modulus search-to-decision and good-secret amplification reductions
+in `CslibFrontier.Crypto.Computational.LWE.SearchToDecision.Quantum` with the quantum-oracle
+single-width `IsHybridQPTOn` worst-case lattice reductions in
+`CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleReduction` to prove general-schedule
+(`n = ω(log κ)`) post-quantum reductions from `DGS`, `SIVP`, and `GapSVP` to prime Decision-LWE
+([Regev2009], Theorem 1.1 p. 2, Theorem 3.1 p. 18, §3.3 pp. 28-30, Lemmas 4.1-4.4 pp. 30-31, and
+§5 p. 34, in the May 2, 2009 author PDF). Five general-schedule corollaries
+(`exists_hybridQPT_{dgs,sivp,gapSVP}_of_quantumPrimeDecisionLWE_advantage`,
+`quantumPrimeDecisionLWE_of_worstCaseQuantumSIVPHard`, and
+`quantumPrimeDecisionLWE_of_gapSVP_worstCaseQuantumHard`) are registered in
+[CslibFrontierResults/Entries/RegevReduction.lean](https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierResults/Entries/RegevReduction.lean)
+(`regev-2009-worst-case-to-average-case-lwe`), and the rank-indexed (`n = id`) headlines live in
+`Regev2009Headlines`.
 
 Without duplicating either upstream layer, this module proves:
 
@@ -82,15 +88,15 @@ Without duplicating either upstream layer, this module proves:
 
 ## References
 
-Cited only as general background (internal section, definition, theorem, lemma, and page locators
-were not separately audited against the primary PDFs and are omitted):
-
-* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
-  coefficients*][LenstraLenstraLovasz1982], via `RegevQuantumOracleReduction`.
-* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
-  Measures*][MicciancioRegev2007], via `RegevQuantumOracleReduction` and `SIVPFromDGS`.
 * [O. Regev, *On Lattices, Learning with Errors, Random Linear Codes, and
-  Cryptography*][Regev2009].
+  Cryptography*][Regev2009], author's version of May 2, 2009
+  (`https://cims.nyu.edu/~regev/papers/qcrypto.pdf`, 37 pp., SHA-256
+  `15cfcb652725246f647a07bf9e993e723daa9207270fb688d342afbf51a0a656`): Theorem 1.1 (p. 2), §2
+  (pp. 13-17), Theorem 3.1 (p. 18), §3.3 (pp. 28-30), Lemmas 4.1-4.4 (pp. 30-31), and §5 (p. 34).
+* [A. K. Lenstra, H. W. Lenstra Jr., and L. Lovász, *Factoring polynomials with rational
+  coefficients*][LenstraLenstraLovasz1982] (background via `RegevQuantumOracleReduction`).
+* [D. Micciancio and O. Regev, *Worst-Case to Average-Case Reductions Based on Gaussian
+  Measures*][MicciancioRegev2007] (background via `RegevQuantumOracleReduction` and `SIVPFromDGS`).
 -/
 
 public section
@@ -236,12 +242,12 @@ variable {n m q : ℕ → ℕ} {alphaSq : ℕ → ℚ}
 
 include hn_pt hq_pt hm_pt hα_pt hn_grow hα hαq
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a native
-uniform quantum `PrimeLWE.QuantumPrimeDecisionLWE` distinguisher (`UniformOracleCircuitFamily`)
-over discrete `roundedGaussian` noise (not continuous `Ψ_α`) and unary polynomial-time prime moduli
-`q ≤ poly(κ)`, accurate within `1 / (invErr κ + 1)` on every full-rank integer lattice at
-infinitely many `κ`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18, Lemmas 4.1-4.4 pp. 30-31, and §5 p. 34;
+`IsHybridQPTOn` vs. `BQP`, `2 * √n` vs. `√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹`
+distance) from a native uniform quantum `PrimeLWE.QuantumPrimeDecisionLWE` distinguisher
+(`UniformOracleCircuitFamily`) over discrete `roundedGaussian` noise (`Ψ̄_α`) and unary
+polynomial-time prime moduli `q ≤ poly(κ)` at infinitely many `κ`. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fact (Nat.Prime (q κ))]
     {invErr : ℕ → ℕ} (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -263,11 +269,12 @@ theorem exists_hybridQPT_dgs_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fact 
     exists_hybridQPT_dgs_of_singleWidth_quantumAvgSearchLWE hn_pt (unary_to_binary.comp' hq_pt) hM
       (const 2) hα_pt hn_grow (Eventually.of_forall fun _ => by decide) hα hαq hinvErr_pt F_search
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction from a native uniform quantum
-`PrimeLWE.QuantumPrimeDecisionLWE` distinguisher (`UniformOracleCircuitFamily`) over discrete
-`roundedGaussian` noise (not continuous `Ψ_α`) and unary polynomial-time prime moduli
-`q ≤ poly(κ)`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2,
+Theorem 3.1 p. 18, Lemma 3.17 p. 29, Lemmas 4.1-4.4 pp. 30-31, and §5 p. 34; `IsHybridQPTOn` vs.
+`BQP`) from a native uniform quantum `PrimeLWE.QuantumPrimeDecisionLWE` distinguisher
+(`UniformOracleCircuitFamily`) over discrete `roundedGaussian` noise (`Ψ̄_α`) and unary
+polynomial-time prime moduli `q ≤ poly(κ)`. -/
 theorem exists_hybridQPT_sivp_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ}
     (hγ : ∀ C : ℝ, ∀ᶠ κ in atTop,
@@ -288,11 +295,12 @@ theorem exists_hybridQPT_sivp_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fact
       (const 2) hα_pt hn_grow (Eventually.of_forall fun _ => by decide) hα hαq
       (eventually_sivp_factor_of_omega hn_pt hM (const 2) hγ) F_search
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction (with explicit `16 * n ≤ √alphaSq * γ`)
-from a native uniform quantum `PrimeLWE.QuantumPrimeDecisionLWE` distinguisher
-(`UniformOracleCircuitFamily`) over discrete `roundedGaussian` noise (not continuous `Ψ_α`) and
-unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem 3.1 p. 18, §3.3
+pp. 28-30, Lemmas 4.1-4.4 pp. 30-31, and §5 p. 34; `IsHybridQPTOn` vs. `BQP`, explicit
+`16 * n ≤ √alphaSq * γ`, routed via fine-grid primal `BDD`) from a native uniform quantum
+`PrimeLWE.QuantumPrimeDecisionLWE` distinguisher (`UniformOracleCircuitFamily`) over discrete
+`roundedGaussian` noise (`Ψ̄_α`) and unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
 theorem exists_hybridQPT_gapSVP_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ} (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
     (F : UniformOracleCircuitFamily)
@@ -309,11 +317,12 @@ theorem exists_hybridQPT_gapSVP_of_quantumPrimeDecisionLWE_advantage [∀ κ, Fa
     exists_hybridQPT_gapSVP_of_singleWidth_quantumAvgSearchLWE hn_pt (unary_to_binary.comp' hq_pt)
       hM (const 2) hα_pt hn_grow (Eventually.of_forall fun _ => by decide) hα hαq hγ F_search
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `DGS` reduction with `2 * √n` threshold (not `√(2 * n)`) from a native
-uniform quantum good-secret distinguisher (`PrimeLWE.quantumGoodSecretSet`, handling arbitrary sign
-cancellations across secrets) over discrete `roundedGaussian` noise (not continuous `Ψ_α`) and
-unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `DGS` reduction
+([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18 and Lemmas 4.1-4.4 pp. 30-31;
+`IsHybridQPTOn` vs. `BQP`, `2 * √n` vs. `√(2 * n)` threshold, `1 / (invErr κ + 1)` half-`L¹`
+distance) from a native uniform quantum good-secret distinguisher (`PrimeLWE.quantumGoodSecretSet`,
+handling arbitrary sign cancellations across secrets) over discrete `roundedGaussian` noise (`Ψ̄_α`)
+and unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
 -- game-spelling: exempt[ennreal-in-signature] (CloseTo uses ℝ≥0∞; matches RegevReduction)
 theorem exists_hybridQPT_dgs_of_goodFraction_quantumPrimeDecisionLWE [∀ κ, Fact (Nat.Prime (q κ))]
     {invErr : ℕ → ℕ} (hinvErr_pt : ComputableInPolyTime invErr encUnary encUnary)
@@ -340,10 +349,11 @@ theorem exists_hybridQPT_dgs_of_goodFraction_quantumPrimeDecisionLWE [∀ κ, Fa
         hM (const 2) hα_pt hn_grow (Eventually.of_forall fun _ => by decide) hα hαq hinvErr_pt
         F_search
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `SIVP_{ω((n / α) √(log κ))}` reduction from a native uniform quantum
-good-secret distinguisher (`PrimeLWE.quantumGoodSecretSet`) over discrete `roundedGaussian` noise
-(not continuous `Ψ_α`) and unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn`
+`SIVP_{ω((n / α) √(log κ))}` reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18,
+Lemma 3.17 p. 29, and Lemmas 4.1-4.4 pp. 30-31; `IsHybridQPTOn` vs. `BQP`) from a native uniform
+quantum good-secret distinguisher (`PrimeLWE.quantumGoodSecretSet`) over discrete `roundedGaussian`
+noise (`Ψ̄_α`) and unary polynomial-time prime moduli `q ≤ poly(κ)`. -/
 theorem exists_hybridQPT_sivp_of_goodFraction_quantumPrimeDecisionLWE
     [∀ κ, Fact (Nat.Prime (q κ))] {γ : ℕ → ℝ}
     (hγ : ∀ C : ℝ, ∀ᶠ κ in atTop,
@@ -368,11 +378,12 @@ theorem exists_hybridQPT_sivp_of_goodFraction_quantumPrimeDecisionLWE
         hM (const 2) hα_pt hn_grow (Eventually.of_forall fun _ => by decide) hα hαq
         (eventually_sivp_factor_of_omega hn_pt hM (const 2) hγ) F_search
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): asymptotic
-`IsHybridQPTOn` (not `BQP`) `GapSVP_{O(n / α)}` reduction (with explicit `16 * n ≤ √alphaSq * γ`)
-from a native uniform quantum good-secret distinguisher (`PrimeLWE.quantumGoodSecretSet`) over
-discrete `roundedGaussian` noise (not continuous `Ψ_α`) and unary polynomial-time prime moduli
-`q ≤ poly(κ)`. -/
+/-- General-schedule (`n = ω(log κ)`) post-quantum asymptotic `IsHybridQPTOn` `GapSVP_{O(n / α)}`
+reduction ([Regev2009], May 2, 2009 author PDF, Theorem 3.1 p. 18, §3.3 pp. 28-30, and Lemmas
+4.1-4.4 pp. 30-31; `IsHybridQPTOn` vs. `BQP`, explicit `16 * n ≤ √alphaSq * γ`, routed via
+fine-grid primal `BDD`) from a native uniform quantum good-secret distinguisher
+(`PrimeLWE.quantumGoodSecretSet`) over discrete `roundedGaussian` noise (`Ψ̄_α`) and unary
+polynomial-time prime moduli `q ≤ poly(κ)`. -/
 theorem exists_hybridQPT_gapSVP_of_goodFraction_quantumPrimeDecisionLWE
     [∀ κ, Fact (Nat.Prime (q κ))] {γ : ℕ → ℝ}
     (hγ : ∀ᶠ κ in atTop, 16 * (n κ : ℝ) ≤ √(alphaSq κ : ℝ) * γ κ)
@@ -403,13 +414,14 @@ section ContrapositiveQuantumDecisionHardness
 
 variable {n m q : ℕ → ℕ} {alphaSq : ℕ → ℚ}
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): contrapositive
-post-quantum average-case hardness of `PrimeLWE.QuantumPrimeDecisionLWE` against native uniform
-quantum distinguishers (`UniformOracleCircuitFamily`, hence also unitary `UniformCircuitFamily`,
-general `UniformChannelCircuitFamily`, and classical strict-PPT distinguishers) over discrete
-`roundedGaussian` noise (not continuous `Ψ_α`) and unary polynomial-time prime moduli `q ≤ poly(κ)`,
-from `IsHybridQPTOn` (not `BQP`) `WorstCaseQuantumSIVPHard` at `SIVP_{ω((n / α) √(log κ))}` (via
-the internal `2 * √n` `DGS` threshold). -/
+/-- General-schedule (`n = ω(log κ)`) contrapositive post-quantum average-case hardness of
+`PrimeLWE.QuantumPrimeDecisionLWE` ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Lemma
+2.12 p. 17, Theorem 3.1 p. 18, Lemma 3.17 p. 29, Lemma 4.4 p. 31, and §5 p. 34) against native
+uniform quantum distinguishers (`UniformOracleCircuitFamily`, hence also unitary
+`UniformCircuitFamily`, general `UniformChannelCircuitFamily`, and classical strict-PPT
+distinguishers) over discrete `roundedGaussian` noise (`Ψ̄_α`) and unary polynomial-time prime
+moduli `q ≤ poly(κ)`, from `IsHybridQPTOn` (not `BQP`) `WorstCaseQuantumSIVPHard` at
+`SIVP_{ω((n / α) √(log κ))}` (via the internal `2 * √n` `DGS` threshold). -/
 theorem quantumPrimeDecisionLWE_of_worstCaseQuantumSIVPHard [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ}
     (hn_pt : ComputableInPolyTime n encUnary encUnary)
@@ -430,13 +442,14 @@ theorem quantumPrimeDecisionLWE_of_worstCaseQuantumSIVPHard [∀ κ, Fact (Nat.P
     hn_pt hq_pt hm_pt hα_pt hn_grow hα hαq hγ F hnonnegl
   exact hSIVP.2 A hA hfreq
 
-/-- Unregistered rule-2 intermediate step toward `#23186` (background: [Regev2009]): contrapositive
-post-quantum average-case hardness of `PrimeLWE.QuantumPrimeDecisionLWE` against native uniform
-quantum distinguishers (`UniformOracleCircuitFamily`, hence also unitary `UniformCircuitFamily`,
-general `UniformChannelCircuitFamily`, and classical strict-PPT distinguishers) over discrete
-`roundedGaussian` noise (not continuous `Ψ_α`) and unary polynomial-time prime moduli `q ≤ poly(κ)`,
-from `IsHybridQPTOn` (not `BQP`) `GapSVP.WorstCaseQuantumHard` at explicit `16 * n ≤ √alphaSq * γ`
-(`GapSVP_{O(n / α)}`, via the internal `2 * √n` `DGS` threshold). -/
+/-- General-schedule (`n = ω(log κ)`) contrapositive post-quantum average-case hardness of
+`PrimeLWE.QuantumPrimeDecisionLWE` ([Regev2009], May 2, 2009 author PDF, Theorem 1.1 p. 2, Theorem
+3.1 p. 18, §3.3 pp. 28-30, Lemma 4.4 p. 31, and §5 p. 34; routed via fine-grid primal `BDD`)
+against native uniform quantum distinguishers (`UniformOracleCircuitFamily`, hence also unitary
+`UniformCircuitFamily`, general `UniformChannelCircuitFamily`, and classical strict-PPT
+distinguishers) over discrete `roundedGaussian` noise (`Ψ̄_α`) and unary polynomial-time prime
+moduli `q ≤ poly(κ)`, from `IsHybridQPTOn` (not `BQP`) `GapSVP.WorstCaseQuantumHard` at explicit
+`16 * n ≤ √alphaSq * γ` (`GapSVP_{O(n / α)}`, via the internal `2 * √n` `DGS` threshold). -/
 theorem quantumPrimeDecisionLWE_of_gapSVP_worstCaseQuantumHard [∀ κ, Fact (Nat.Prime (q κ))]
     {γ : ℕ → ℝ}
     (hn_pt : ComputableInPolyTime n encUnary encUnary)

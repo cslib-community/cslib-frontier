@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Threshold.Parity
 public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.FanIn
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.FanIn.Cost
 import CslibFrontier.Computability.Circuit.SimulationDepth
 
 /-!
@@ -194,23 +195,17 @@ theorem exists_majorityCircuit_of_thresholdCircuit {n m : ℕ}
       D.depth ≤ 2 * T.depth ∧
       D.size ≤ 3 * T.size ∧
       D.totalFanIn ≤ 2 * T.totalFanIn + 2 * T.size := by
-  let D : Circuit Unbounded.extSignature n m := T.simulate Threshold.majorityCircuit
-  refine ⟨D, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨T.simulate Threshold.majorityCircuit, ?_, ?_, ?_, ?_, ?_⟩
   · exact T.eval_simulate Threshold.majorityCircuit Threshold.computes_majorityCircuit
   · exact (Circuit.depthWith_simulate_le majorityCost T Threshold.majorityCircuit).trans
       (T.depthWith_mono Threshold.depthWith_majorityCircuit_le)
   · exact (T.depth_simulate_le Threshold.majorityCircuit).trans
       (T.depthWith_le_mul_depth fun _ => Threshold.depth_majorityCircuit_le _)
   · exact (T.size_simulate Threshold.majorityCircuit).trans_le
-      ((T.program.cost_mono Threshold.size_majorityCircuit_le).trans_eq (T.program.cost_const 3))
-  · calc D.totalFanIn = T.program.cost (fun op => (Threshold.majorityCircuit op).totalFanIn) :=
-          T.totalFanIn_simulate Threshold.majorityCircuit
-      _ ≤ T.program.cost (fun op => 2 * Threshold.signature.Arity op + 2) :=
-          T.program.cost_mono Threshold.totalFanIn_majorityCircuit_le
-      _ = 2 * T.totalFanIn + 2 * T.size := by
-          unfold Circuit.totalFanIn
-          rw [Program.cost_eq_sum, Program.cost_eq_sum, Finset.sum_add_distrib, ← Finset.mul_sum]
-          simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_comm 2]
+      (T.program.cost_le_mul Threshold.size_majorityCircuit_le)
+  · rw [Circuit.totalFanIn_simulate, Nat.add_comm]
+    exact T.cost_le_linear _ 2 2 fun op =>
+      (Threshold.totalFanIn_majorityCircuit_le op).trans_eq (Nat.add_comm _ _)
 
 /-- **TC⁰ is the class of threshold circuits of polynomial size and constant depth**: majority
 gates are threshold gates, and a threshold gate is a majority gate with constants. -/

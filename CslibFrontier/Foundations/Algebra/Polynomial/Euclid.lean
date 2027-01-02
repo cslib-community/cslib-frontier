@@ -30,6 +30,8 @@ the same updates but returns only the last row with nonzero remainder.
 ## Main results
 
 * `bezout` and `degree_identity` give the Bézout and degree identities.
+* `degree_add_degree_lt`: the difference of the degrees of the remainder and the coefficient of `b`
+  strictly decreases.
 * `exists_mul_approximation` writes every solution of small degree as a multiple of a row, and
   `exists_approximation` recovers reduced solutions up to a common nonzero scalar.
 * `exists_mul_approximation_at_cutoff` and `approximation_at_cutoff` do so at any admissible
@@ -39,7 +41,7 @@ the same updates but returns only the last row with nonzero remainder.
 ## References
 
 * [Roth2006], §6.4, Figure 6.1, Lemma 6.2 and Propositions 6.3–6.4, pp. 191–194, and
-  Problem 6.10, p. 207.
+  Problem 6.10, p. 207. Lemma 10.6, p. 309.
 -/
 
 public section
@@ -132,6 +134,16 @@ theorem degree_identity (hab : b.degree < a.degree) (hi : (row a b i).r ≠ 0) :
     rw [degree_sub_eq_right_of_degree_lt (hlt.trans hmul)]
     refine ⟨?_, hmul⟩
     rw [degree_mul, add_comm _ (row a b (i + 1)).r.degree, ← add_assoc, hq, add_comm, hsum]
+
+/-- [Roth2006], Lemma 10.6, p. 309. The difference `deg rᵢ - deg tᵢ` strictly decreases over the
+source indices `-1,…,ν+1`; the book starts at `0`. The inequality is written without subtraction, so
+it includes the zero remainder at `ν+1`. -/
+theorem degree_add_degree_lt (hab : b.degree < a.degree) (hi : (row a b i).r ≠ 0) :
+    (row a b (i + 1)).r.degree + (row a b i).t.degree <
+      (row a b i).r.degree + (row a b (i + 1)).t.degree := by
+  have ht' := (degree_identity hab hi).2
+  exact (add_le_add_left (degree_step hab i).1 _).trans_lt
+    (WithBot.add_lt_add_left (degree_ne_bot.2 hi) ht')
 
 private theorem natDegree_identity (hab : b.degree < a.degree) (hi : (row a b i).r ≠ 0) :
     (row a b (i + 1)).t.natDegree + (row a b i).r.natDegree = a.natDegree := by
@@ -289,7 +301,7 @@ theorem exists_mul_approximation (hab : b.degree < a.degree) (hra : r.degree < a
 
 /-- [Roth2006], Proposition 6.3, pp. 192–193, including the zero numerator case on
 p. 193. Coprimality, the strict sum of degrees and divisibility are (C1)–(C3).
-The index also satisfies the two inequalities of (6.14). -/
+The index also satisfies the two inequalities of (6.14). See also Proposition 10.7, pp. 309–310. -/
 theorem exists_approximation (hab : b.degree < a.degree) (ht : t ≠ 0) (hc : IsCoprime t r)
     (hs : t.degree + r.degree < a.degree) (hd : a ∣ t * b - r) :
     ∃ i, (row a b (i + 1)).r.degree ≤ r.degree ∧ r.degree < (row a b i).r.degree ∧

@@ -298,9 +298,8 @@ private theorem completelyLabeled_swap :
   simp only [completelyLabeled_iff_forall, swap_A, swap_B, mulVec_transpose, vecMul_transpose,
     or_comm, and_comm]
 
-/-- In a feasible completely labelled pair, `x = 0` iff `y = 0`. -/
-theorem eq_zero_iff_eq_zero_of_completelyLabeled (hx : G.matP *ᵥ x ≤ rhsP M N)
-    (hy : G.matQ *ᵥ y ≤ rhsQ M N)
+/-- In a completely labelled pair, `x = 0` iff `y = 0`, even without feasibility. -/
+theorem eq_zero_iff_eq_zero_of_completelyLabeled
     (hcl : LemkeHowson.CompletelyLabeled G.matP (rhsP M N) G.matQ (rhsQ M N) x y) :
     x = 0 ↔ y = 0 := by
   obtain ⟨hcl₁, hcl₂⟩ := completelyLabeled_iff_forall.1 hcl
@@ -326,7 +325,7 @@ equilibrium `(x / ∑ x, y / ∑ y)` ([vonStengel2007], Section 3.3). -/
 theorem isNash_of_completelyLabeled (hx : G.matP *ᵥ x ≤ rhsP M N) (hy : G.matQ *ᵥ y ≤ rhsQ M N)
     (hcl : LemkeHowson.CompletelyLabeled G.matP (rhsP M N) G.matQ (rhsQ M N) x y)
     (hx0 : x ≠ 0) : G.IsNash ((∑ i, x i)⁻¹ • x) ((∑ j, y j)⁻¹ • y) := by
-  have hy0 : y ≠ 0 := mt (eq_zero_iff_eq_zero_of_completelyLabeled hx hy hcl).2 hx0
+  have hy0 : y ≠ 0 := mt (eq_zero_iff_eq_zero_of_completelyLabeled hcl).2 hx0
   exact isNash_iff.2 ⟨isBestResponse₁_of_completelyLabeled hx hy hcl hx0,
     isBestResponse₁_swap.1
       (isBestResponse₁_of_completelyLabeled (swap_matP_mulVec_le_iff.2 hy)
@@ -419,7 +418,7 @@ private theorem payoff_inv_sum_smul (hx : G.matP *ᵥ x ≤ rhsP M N)
     (hx0 : x ≠ 0) :
     G.payoff₁ ((∑ i, x i)⁻¹ • x) ((∑ j, y j)⁻¹ • y) = (∑ j, y j)⁻¹ ∧
       G.payoff₂ ((∑ i, x i)⁻¹ • x) ((∑ j, y j)⁻¹ • y) = (∑ i, x i)⁻¹ := by
-  have hy0 : y ≠ 0 := fun h => hx0 ((eq_zero_iff_eq_zero_of_completelyLabeled hx hy hcl).2 h)
+  have hy0 : y ≠ 0 := fun h => hx0 ((eq_zero_iff_eq_zero_of_completelyLabeled hcl).2 h)
   exact ⟨payoff₁_inv_sum_smul hx hy hcl hx0, by
     rw [← payoff₁_swap]
     exact payoff₁_inv_sum_smul (swap_matP_mulVec_le_iff.2 hy) (swap_matQ_mulVec_le_iff.2 hx)
@@ -442,11 +441,10 @@ theorem setOf_completelyLabeled_eq (hG : G.IsNondegenerate)
     have hx := hxv.mulVec_le
     have hy := hyv.mulVec_le
     rcases eq_or_ne x 0 with rfl | hx0
-    · exact Or.inl (Prod.mk_eq_zero.2 ⟨rfl,
-        (eq_zero_iff_eq_zero_of_completelyLabeled hx hy hcl).1 rfl⟩)
+    · exact Or.inl (Prod.mk_eq_zero.2 ⟨rfl, (eq_zero_iff_eq_zero_of_completelyLabeled hcl).1 rfl⟩)
     · obtain ⟨hx₀, -⟩ := matP_mulVec_le_iff.1 hx
       obtain ⟨-, hy₀⟩ := matQ_mulVec_le_iff.1 hy
-      have hy0 : y ≠ 0 := mt (eq_zero_iff_eq_zero_of_completelyLabeled hx hy hcl).2 hx0
+      have hy0 : y ≠ 0 := mt (eq_zero_iff_eq_zero_of_completelyLabeled hcl).2 hx0
       have hsx : ∑ i, x i ≠ 0 := fun h =>
         hx0 (funext fun i => (sum_eq_zero_iff_of_nonneg fun k _ => hx₀ k).1 h i (mem_univ _))
       have hsy : ∑ j, y j ≠ 0 := fun h =>

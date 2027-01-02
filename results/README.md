@@ -29,9 +29,9 @@ Books page scores (with a companion section map for Chapter II.9 in
 The [Handbook project issue](https://github.com/cslib-community/cslib-frontier/issues/9974) indexes
 the full 33-chapter plan and further formalization targets.
 
-The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s 75 numbered results alongside the
+The [Open Data Structures audit](morin-2019.md) maps Pat Morin’s numbered results alongside the
 algorithms, definitions and unnumbered claims to Frontier and its pinned dependencies.
-Its [exercise companion](morin-2019-exercises.md) indexes all 170 exercises across the
+Its [exercise companion](morin-2019-exercises.md) indexes the exercises across the
 source editions and explains the numbering differences.
 
 The [Arora–Barak 2007 draft audit](arora-barak-2007.md) records a source-pinned chapter-level
@@ -146,6 +146,11 @@ print(audits.summarize(rows))'
 | Roth (2006), *Introduction to Coding Theory*, Chapter 7 | Coding theory | [roth-2006-chapter-7.md](roth-2006-chapter-7.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 8 | Coding theory | [roth-2006-chapter-8.md](roth-2006-chapter-8.md) |
 | Roth (2006), *Introduction to Coding Theory*, Chapter 9 | Coding theory | [roth-2006-chapter-9.md](roth-2006-chapter-9.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 10 | Coding theory | [roth-2006-chapter-10.md](roth-2006-chapter-10.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 11 | Coding theory | [roth-2006-chapter-11.md](roth-2006-chapter-11.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 12 | Coding theory | [roth-2006-chapter-12.md](roth-2006-chapter-12.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 13 | Coding theory | [roth-2006-chapter-13.md](roth-2006-chapter-13.md) |
+| Roth (2006), *Introduction to Coding Theory*, Chapter 14 | Coding theory | [roth-2006-chapter-14.md](roth-2006-chapter-14.md) |
 | O'Donnell (2014), *Analysis of Boolean Functions* | Boolean analysis | [odonnell-2014.md](odonnell-2014.md) |
 | Guruswami–Rudra–Sudan (2025 draft), *Essential Coding Theory* | Coding theory | [guruswami-rudra-sudan-2025.md](guruswami-rudra-sudan-2025.md) |
 | Boneh–Shoup (v0.6, 2023), *A Graduate Course in Applied Cryptography* | Cryptography | [boneh-shoup-2023.md](boneh-shoup-2023.md) |

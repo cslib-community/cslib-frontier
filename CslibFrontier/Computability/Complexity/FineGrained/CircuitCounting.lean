@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.PolyTime
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
+import CslibFrontier.Computability.Circuit.Encoding.ArgumentBounds
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Tactic.PolyTime
@@ -78,12 +79,8 @@ private def fanInCheck {σ : Signature} {m : ℕ} (k : ℕ) (c : Σ n, Circuit �
   c.2.code.1.all fun g => decide (g.2.length ≤ k)
 
 private theorem fanInCheck_eq_true_iff {σ : Signature} {m k : ℕ} (c : Σ n, Circuit σ n m) :
-    fanInCheck k c = true ↔ c.2.FanInAtMost k := by
-  have hcode : c.2.code.1 = List.ofFn fun j : Fin c.2.size => (c.2.program.lines j).code :=
-    Program.code_eq_ofFn_lines c.2.program
-  rw [fanInCheck, hcode, List.all_eq_true, Circuit.FanInAtMost, Program.fanInAtMost_iff]
-  simp only [List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, decide_eq_true_eq,
-    Line.length_code_snd]
+    fanInCheck k c = true ↔ c.2.FanInAtMost k :=
+  Program.fanInAtMost_iff_code_all.symm
 
 private def linearSizeCheck {σ : Signature} {m : ℕ} (C : ℕ) (c : Σ n, Circuit σ n m) : Bool :=
   decide (c.2.code.1.length ≤ C * c.1 + C)

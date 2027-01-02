@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.CNF.Horn
 public import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
+import CslibFrontier.Foundations.Data.List.IterateStabilize
 
 /-!
 # Horn satisfiability by forward chaining
@@ -113,22 +114,10 @@ theorem forced_le_model {φ : CNF V} (hφ : φ.IsHorn) {σ : V → Bool}
 /-- The loop reaches a fixed point within the number of distinct occurring variables plus one
 passes. The bound is independent of their numerical labels and repeated occurrences. -/
 theorem forced_fixed (φ : CNF V) :
-    step φ (forced φ (φ.numVars + 1)) = forced φ (φ.numVars + 1) := by
-  classical
-  let s (n : ℕ) := (forced φ n).toFinset
-  have hincl (n) : s n ⊆ s (n + 1) := fun v hv =>
-    List.mem_toFinset.mpr (forced_subset_succ φ n (List.mem_toFinset.mp hv))
-  have hbound (n) : (s n).card ≤ φ.numVars := Finset.card_le_card fun v hv =>
-    List.mem_toFinset.mpr ((forced_sublist φ n).subset (List.mem_toFinset.mp hv))
-  have hnext (n) (h : (s n).card = (s (n + 1)).card) : forced φ (n + 1) = forced φ (n + 2) := by
-    have heq := Finset.eq_of_subset_of_card_le (hincl n) h.ge
-    have hm (v) : v ∈ forced φ n ↔ v ∈ forced φ (n + 1) := by
-      simpa only [s, List.mem_toFinset] using Finset.ext_iff.mp heq v
-    simpa only [forced, Function.iterate_succ_apply'] using step_congr φ hm
-  have hc := Nat.stabilises_of_monotone
-    (monotone_nat_of_le_succ fun n => Finset.card_le_card (hincl n)) hbound
-    (fun n h => by simp only [s, hnext n h]) (n := φ.numVars + 1) (by omega)
-  simpa only [forced, Function.iterate_succ_apply'] using (hnext φ.numVars hc.symm).symm
+    step φ (forced φ (φ.numVars + 1)) = forced φ (φ.numVars + 1) :=
+  Cslib.ForMathlib.List.iterate_fixed_of_card_le (step φ) [] (fun _ _ h => step_congr φ h)
+    (forced_subset_succ φ) fun n => Finset.card_le_card fun _ hv =>
+      List.mem_toFinset.mpr ((forced_sublist φ n).subset (List.mem_toFinset.mp hv))
 
 /-- If a model exists, the closed forced assignment satisfies every clause. -/
 theorem eval_assignment_of_satisfiable {φ : CNF V} (hφ : φ.IsHorn)

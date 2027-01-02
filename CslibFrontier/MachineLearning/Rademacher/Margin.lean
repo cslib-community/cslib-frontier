@@ -57,8 +57,10 @@ the real conditional supremum `⨆` in `rademacherAverage`.
   `Cslib.MachineLearning.marginLoss_le_boole`, `Cslib.MachineLearning.marginLoss_mono_of_pos`,
   `Cslib.MachineLearning.empiricalMarginLoss_mono_of_pos`,
   `Cslib.MachineLearning.lipschitzWith_marginLoss`,
-  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`: `[0, 1]` range, indicator sandwich,
-  monotonicity in `ρ > 0`, and `1 / ρ`-Lipschitz continuity of `marginLoss ρ`.
+  `Cslib.MachineLearning.lipschitzWith_marginLoss_nnreal`,
+  `Cslib.MachineLearning.lipschitzWith_marginLoss_signVal_mul`: `[0, 1]` range, indicator
+  sandwich, monotonicity in `ρ > 0`, and `1 / ρ`-Lipschitz continuity of `marginLoss ρ` and
+  `u ↦ marginLoss ρ (signVal y * u)`.
 * `Cslib.MachineLearning.empiricalRademacherComplexity_marginLossClass_le`,
   `Cslib.MachineLearning.rademacherComplexity_marginLossClass_le`: contraction of the `ρ`-margin
   loss class by `1 / ρ`.
@@ -165,7 +167,9 @@ theorem lipschitzWith_marginLoss_nnreal {ρ : ℝ≥0} (hρ : 0 < ρ) :
   have h := lipschitzWith_marginLoss (NNReal.coe_pos.2 hρ)
   rwa [one_div, ← NNReal.coe_inv, Real.toNNReal_coe, ← one_div] at h
 
-private theorem lipschitzWith_marginLoss_signVal_mul {ρ : ℝ} (hρ : 0 < ρ) (y : Bool) :
+/-- For `ρ > 0` and any label `y : Bool`, `u ↦ marginLoss ρ (signVal y * u)` is
+`(1 / ρ)`-Lipschitz. -/
+theorem lipschitzWith_marginLoss_signVal_mul {ρ : ℝ} (hρ : 0 < ρ) (y : Bool) :
     LipschitzWith (1 / ρ).toNNReal (fun u : ℝ => marginLoss ρ (signVal y * u)) := by
   have hsign : LipschitzWith 1 (fun u : ℝ => signVal y * u) := by
     refine LipschitzWith.of_dist_le_mul fun u v => ?_

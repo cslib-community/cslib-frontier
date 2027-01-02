@@ -57,6 +57,13 @@ namespace LocalDirectoryGather
 def innerBody : Code .exact 48 :=
   .seq stepEmitPre (.seq stepEmitHalo stepEmitRecv)
 
+/-- A job reads only loop state before writing; it prepares all its own scratch words. -/
+theorem inputs_innerBody :
+    innerBody.regFlow.inputs = {hdrBase, basePtr, sCur, curRec, idxCur, arenaPtr, one} := by
+  simp only [innerBody, Code.regFlow, regFlow_stepEmitPre, regFlow_stepEmitHalo,
+    regFlow_stepEmitRecv]
+  decide +kernel
+
 /-- Of the loop-state registers, `innerBody` keeps exactly those other than `sCur`, `curRec`,
 `idxCur` and `arenaPtr`. -/
 theorem innerBody_preserves_iff {i : Fin 48} (hi : i.val < 10) :

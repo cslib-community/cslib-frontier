@@ -92,4 +92,4 @@ register_result "extensive-sequence-form-kuhn-theorem" where
     realizationEquivMixed_iff_mixedToRealizationPlan_eq (Proposition 3.11) additionally assumes \
     HasPositiveChance T and NoRepeatedInfoSet T j for opponent players j ≠ i. The \
     zero-sum sequence-form LP is registered separately as extensive-sequence-form-lp-minimax; \
-    Lemke's LCP algorithm remains open in #7789."
+    Lemke's LCP algorithm is not formalized here."

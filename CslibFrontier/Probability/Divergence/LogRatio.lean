@@ -81,10 +81,16 @@ by exchanging the laws unless both densities are infinite. At a common zero both
 noncomputable def logRatioPos (P Q μ : Measure α) (x : α) : ℝ≥0∞ :=
   (extendedLogRatio (P.rnDeriv μ x) (Q.rnDeriv μ x)).toENNReal
 
+/-- Use the signed ratio laws before taking the positive part. -/
+theorem logRatioPos_eq_toENNReal (P Q μ : Measure α) (x : α) :
+    logRatioPos P Q μ x = (extendedLogRatio (P.rnDeriv μ x) (Q.rnDeriv μ x)).toENNReal := by
+  unfold logRatioPos
+  rfl
+
 /-- Positive log likelihood from the quotient, including jointly null points. -/
 theorem logRatioPos_eq (P Q μ : Measure α) (x : α) :
     logRatioPos P Q μ x = (ENNReal.log (P.rnDeriv μ x / Q.rnDeriv μ x)).toENNReal := by
-  rw [logRatioPos, extendedLogRatio_eq]
+  rw [logRatioPos_eq_toENNReal, extendedLogRatio_eq]
   split
   · next h => simp [h.1, h.2]
   · rfl

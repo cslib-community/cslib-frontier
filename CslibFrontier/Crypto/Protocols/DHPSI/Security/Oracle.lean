@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.DHPSI.Security.Defs
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.Birthday
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OptionBind
 import CslibFrontier.Computability.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
@@ -58,9 +59,12 @@ bridges (`CslibFrontier.Crypto.Protocols.DHPSI.Security.PeerBridge`):
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.DHPSI.advantage_bind_noCollision_le`: birthday collision game hop.
-* `Cslib.Crypto.Protocols.DHPSI.dhpsiPrefixComp_noCol_finalize`: collision-free finalization
-  correctness.
+* `Cslib.Crypto.Protocols.DHPSI.advantage_bind_noCollision_le`: combined birthday-collision and
+  zero-output game hop for continuations agreeing on collision-free and zero-free `dhpsiROOracle`
+  cache states.
+* `Cslib.Crypto.Protocols.DHPSI.dhpsiPrefixComp_noCol_finalize`: collision-free and zero-free
+  `Option`-preserving correctness for Round 1 blinding, Round 2 server response, Round 3 client
+  echo, and both 2-message and 3-message finalizations.
 * `Cslib.Crypto.Protocols.DHPSI.runWith_dhpsiROOracle_queryHashes_comm_pairs`,
   `Cslib.Crypto.Protocols.DHPSI.runWith_dhpsiROOracle_queryHashes_filter_of_pairs`: commutation
   and deduplication of random-oracle hash queries.
@@ -629,18 +633,17 @@ private theorem dhpsiNoCollision_finalize_inter (F : DecodablePrimeOrderGroupFam
     (hBmem : ∀ p ∈ hB, (((), p.1), p.2) ∈ s') :
     let eα := (α : ZMod (F.order d)).val
     let eβ := (β : ZMod (F.order d)).val
-    let msg₁ := (dhpsiBlindWords F d eα (hA.map Prod.snd)).getD []
+    let msg₁ := dhpsiSimBlindWords F d eα (hA.map Prod.snd)
     let resp : DHPSIServerResponseWord :=
+      ⟨dhpsiSimDoubleBlindWords F d eβ msg₁, dhpsiSimBlindWords F d eβ (hB.map Prod.snd)⟩
+    let echoed₂ := dhpsiSimDoubleBlindWords F d eα (dhpsiSimBlindWords F d eβ (hB.map Prod.snd))
+    dhpsiBlindWords F d eα (hA.map Prod.snd) = some msg₁ ∧
       ((dhpsiDoubleBlindWords F d eβ msg₁).bind fun echoed =>
-        (dhpsiBlindWords F d eβ (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
-        ⟨[], []⟩
-    let echoed₂ := (dhpsiClientRound3Word F d eα resp).getD []
-    msg₁ = dhpsiSimBlindWords F d eα (hA.map Prod.snd) ∧
-      resp = ⟨dhpsiSimDoubleBlindWords F d eβ (dhpsiSimBlindWords F d eα (hA.map Prod.snd)),
-        dhpsiSimBlindWords F d eβ (hB.map Prod.snd)⟩ ∧
-      echoed₂ = dhpsiSimDoubleBlindWords F d eα (dhpsiSimBlindWords F d eβ (hB.map Prod.snd)) ∧
-      (dhpsiClientFinalizeWord F d eα hA resp).getD [] = dhpsiCanonInter A B ∧
-      (dhpsiServerFinalizeWord F d eβ hB echoed₂ msg₁).getD [] = dhpsiCanonInter A B := by
+        (dhpsiBlindWords F d eβ (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)) =
+        some resp ∧
+      dhpsiClientRound3Word F d eα resp = some echoed₂ ∧
+      dhpsiClientFinalizeWord F d eα hA resp = some (dhpsiCanonInter A B) ∧
+      dhpsiServerFinalizeWord F d eβ hB echoed₂ msg₁ = some (dhpsiCanonInter A B) := by
   obtain ⟨hA0, hpairA, hm1, hm1', hdb1⟩ :=
     dhpsiCacheSet_blinding_spec F d A α β hs hnz hAfst hAmem
   obtain ⟨hB0, hpairB, hsb, hsb', hdb2⟩ :=
@@ -665,11 +668,21 @@ private theorem dhpsiNoCollision_finalize_inter (F : DecodablePrimeOrderGroupFam
     hdb2, Option.bind_some] at h1 h2
   dsimp only
   simp only [hm1, hsb, hdb1, dhpsiClientRound3Word, hdb2, Option.bind_some, Option.map_some,
-    Option.getD_some, h1, h2, and_self]
+    h1, h2, and_self]
+
+private theorem exists_unit_of_mem_sampleNonzeroExp (F : DecodablePrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) {e : ℕ}
+    (he : e ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support) :
+    ∃ u : (ZMod (F.order d))ˣ, (u : ZMod (F.order d)).val = e := by
+  obtain ⟨he1, helt⟩ := F.mem_support_sampleNonzeroExp n d he
+  have hcop : e.Coprime (F.order d) := ((F.prime_order d).coprime_iff_not_dvd.mpr fun hdvd =>
+    absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)).symm
+  exact ⟨ZMod.unitOfCoprime e hcop, by simpa using ZMod.val_natCast_of_lt helt⟩
 
 /-- On any collision-free and zero-free execution of `dhpsiPrefixComp` with nonzero exponents,
-real protocol messages coincide with total simulator blinding and both 2-message client
-finalization and 3-message server finalization equal `dhpsiCanonInter A₀ B₀`. -/
+all monadic `Option` protocol operations succeed with `some`, coinciding with total simulator
+blinding and yielding `some (dhpsiCanonInter ch.clientSet ch.serverSet)` in both 2-message client
+finalization and 3-message server finalization. -/
 theorem dhpsiPrefixComp_noCol_finalize (F : DecodablePrimeOrderGroupFamily)
     (choose : ℕ → F.Desc → FunctionOracleComp Unit DHPSIChoice) (n : ℕ) (d : F.Desc)
     {ch : DHPSIChoice} {hA hB : List (List Bool × List Bool)}
@@ -680,33 +693,26 @@ theorem dhpsiPrefixComp_noCol_finalize (F : DecodablePrimeOrderGroupFamily)
     (hnz : ¬ dhpsiHasZeroOutput F d st₂)
     (hα : α ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support)
     (hβ : β ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support) :
-    let msg₁ := (dhpsiBlindWords F d α (hA.map Prod.snd)).getD []
+    let msg₁ := dhpsiSimBlindWords F d α (hA.map Prod.snd)
     let resp : DHPSIServerResponseWord :=
+      ⟨dhpsiSimDoubleBlindWords F d β msg₁, dhpsiSimBlindWords F d β (hB.map Prod.snd)⟩
+    let echoed₂ := dhpsiSimDoubleBlindWords F d α (dhpsiSimBlindWords F d β (hB.map Prod.snd))
+    dhpsiBlindWords F d α (hA.map Prod.snd) = some msg₁ ∧
       ((dhpsiDoubleBlindWords F d β msg₁).bind fun echoed =>
-        (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)).getD
-        ⟨[], []⟩
-    let echoed₂ := (dhpsiClientRound3Word F d α resp).getD []
-    msg₁ = dhpsiSimBlindWords F d α (hA.map Prod.snd) ∧
-      resp = ⟨dhpsiSimDoubleBlindWords F d β (dhpsiSimBlindWords F d α (hA.map Prod.snd)),
-        dhpsiSimBlindWords F d β (hB.map Prod.snd)⟩ ∧
-      echoed₂ = dhpsiSimDoubleBlindWords F d α (dhpsiSimBlindWords F d β (hB.map Prod.snd)) ∧
-      (dhpsiClientFinalizeWord F d α hA resp).getD [] =
-        dhpsiCanonInter ch.clientSet ch.serverSet ∧
-      (dhpsiServerFinalizeWord F d β hB echoed₂ msg₁).getD [] =
-        dhpsiCanonInter ch.clientSet ch.serverSet := by
+        (dhpsiBlindWords F d β (hB.map Prod.snd)).map (DHPSIServerResponseWord.mk echoed)) =
+        some resp ∧
+      dhpsiClientRound3Word F d α resp = some echoed₂ ∧
+      dhpsiClientFinalizeWord F d α hA resp =
+        some (dhpsiCanonInter ch.clientSet ch.serverSet) ∧
+      dhpsiServerFinalizeWord F d β hB echoed₂ msg₁ =
+        some (dhpsiCanonInter ch.clientSet ch.serverSet) := by
   simp only [dhpsiPrefixComp, ↓reduceIte, runWith_norm] at hmem
   supp_cases hmem with ⟨⟨ch, st₀⟩, hm₀, ⟨hA', st₁⟩, hm₁, ⟨hB', st₂'⟩, hm₂, ⟨rfl, rfl, rfl⟩, rfl⟩
   have hinv₀ := (dhpsiROInv_runWith F d (choose n d) (dhpsiROInv_nil F d) hm₀).1
   obtain ⟨hinv₁, -, hAfst, hAmem⟩ := dhpsiQueryHashes_support_spec F d _ hinv₀ hm₁
   obtain ⟨hinv₂, hsub₂, hBfst, hBmem⟩ := dhpsiQueryHashes_support_spec F d _ hinv₁ hm₂
-  have mkUnit : ∀ e ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support,
-      ∃ u : (ZMod (F.order d))ˣ, (u : ZMod (F.order d)).val = e := fun e he => by
-    obtain ⟨he1, helt⟩ := F.mem_support_sampleNonzeroExp n d he
-    have hcop : e.Coprime (F.order d) := ((F.prime_order d).coprime_iff_not_dvd.mpr fun hdvd =>
-      absurd (Nat.le_of_dvd (by omega) hdvd) (by omega)).symm
-    exact ⟨ZMod.unitOfCoprime e hcop, by simpa using ZMod.val_natCast_of_lt helt⟩
-  obtain ⟨αu, hαeq⟩ := mkUnit α hα
-  obtain ⟨βu, hβeq⟩ := mkUnit β hβ
+  obtain ⟨αu, hαeq⟩ := exists_unit_of_mem_sampleNonzeroExp F n d hα
+  obtain ⟨βu, hβeq⟩ := exists_unit_of_mem_sampleNonzeroExp F n d hβ
   have H := @dhpsiNoCollision_finalize_inter F d ch.clientSet ch.serverSet st₂
     hA hB αu βu hinv₂ hnc hnz (by simpa using hAfst) (fun p hp => hsub₂ _ (hAmem p hp))
     (by simpa using hBfst) hBmem
@@ -1062,7 +1068,7 @@ private theorem isOraclePPTOn_dhpsiPeerSimCore :
 /-- Corrupted-client simulator for 2-message `DH-PSI`. -/
 @[expose] noncomputable def dhpsiClient2Sim (x : DHPSIClientSimInput F.Desc) :
     FunctionOracleComp Unit DHPSIClientView2 :=
-  (fun (A₀, α, _, echoed, serverBlinded) => ⟨A₀, α, ⟨echoed, serverBlinded⟩⟩) <$>
+  (fun (A₀, α, _, echoed, serverBlinded) => ⟨A₀, α, some ⟨echoed, serverBlinded⟩⟩) <$>
     dhpsiPeerSimCore F x
 
 /-- `dhpsiClient2Sim` is uniform strict oracle PPT. -/
@@ -1071,12 +1077,12 @@ theorem isOraclePPTOn_dhpsiClient2Sim :
   (isOraclePPTOn_dhpsiPeerSimCore F).map (by polytime)
 
 /-- Corrupted-client simulator for 3-message `DH-PSI`, derived deterministically from
-`dhpsiClient2Sim`. -/
+`dhpsiClient2Sim` while preserving `Option` abort propagation on `view₂.response`. -/
 @[expose] noncomputable def dhpsiClient3Sim (x : DHPSIClientSimInput F.Desc) :
     FunctionOracleComp Unit DHPSIClientView3 := do
   let view₂ ← dhpsiClient2Sim F x
   return ⟨view₂.clientSet, view₂.keyExp, view₂.response,
-    (dhpsiClientRound3Word F x.groupParameters view₂.keyExp view₂.response).getD []⟩
+    view₂.response.bind (dhpsiClientRound3Word F x.groupParameters view₂.keyExp)⟩
 
 /-- `dhpsiClient3Sim` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_dhpsiClient3Sim :
@@ -1089,7 +1095,7 @@ theorem isOraclePPTOn_dhpsiClient3Sim :
   let β ← ProbOracleComp.sample (F.sampleNonzeroExp x.secParam x.groupParameters)
   let randElems ← ProbOracleComp.sample
     (dhpsiSampleRandElems F x.secParam x.groupParameters x.peerCard)
-  return ⟨dhpsiCanonWords x.serverSet, β, dhpsiCanonWords randElems⟩
+  return ⟨dhpsiCanonWords x.serverSet, β, some (dhpsiCanonWords randElems)⟩
 
 /-- `dhpsiServer2Sim` is uniform strict oracle PPT. -/
 theorem isOraclePPTOn_dhpsiServer2Sim :
@@ -1105,7 +1111,7 @@ theorem isOraclePPTOn_dhpsiServer2Sim :
 /-- Corrupted-server simulator for 3-message `DH-PSI`, reusing `dhpsiPeerSimCore`. -/
 @[expose] noncomputable def dhpsiServer3Sim (x : DHPSIServerSimInput3 F.Desc) :
     FunctionOracleComp Unit DHPSIServerView3 :=
-  (fun (B₀, β, _, echoed₂, msg₁) => ⟨B₀, β, msg₁, echoed₂⟩) <$>
+  (fun (B₀, β, _, echoed₂, msg₁) => ⟨B₀, β, some msg₁, some echoed₂⟩) <$>
     dhpsiPeerSimCore F ⟨x.secParam, x.groupParameters, x.serverSet, x.intersection, x.peerCard⟩
 
 /-- `dhpsiServer3Sim` is uniform strict oracle PPT. -/

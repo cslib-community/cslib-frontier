@@ -8,9 +8,13 @@ module
 -- upstream: local-only (tests)
 
 meta import CslibFrontier.Crypto.Computational.RLWE.KeySwitch.RNSHybrid
+meta import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic.Native
+import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.RLWE.PublicKey.RNSEvalKeys
 import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Probability.PMF.EventCalculus
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Concrete Witnesses and Regression Tests for BEHZ '16 / HPS '19 RNS Arithmetic
@@ -36,6 +40,12 @@ External-module concrete witnesses for `CslibFrontier.Crypto.Computational.RLWE.
    chains (`16`-step `rnsHybridAutomorphKeySwitch` with `g = 5`, `16`-step repeated
    multiplication, and `16`-step repeated squaring), with `P = 13` on the five noisy fixtures and
    `P = 1` on the exact repeated-squaring fixture `relSqN`.
+5. **Hoisted-CRT `rnsDecodePoly` Compiled `#guard` Checks (`section RNSNativeDecode`)**:
+   zero-stdout compiled `#guard` regression tests verifying exact agreement between `rnsDecodePoly`
+   and the scalar reference across edge cases (`d = 0`, `qs = []`, `limbs = []`, mismatched
+   `qs.length` vs `limbs.length`, ragged limbs, non-coprime/unit/zero moduli, unreduced residues),
+   plus a `d = 4,096`, `k = 6` (32-to-59-bit primes, 287-bit modulus `Q`) round-trip and RNS
+   polynomial addition scaling check.
 -/
 
 set_option linter.privateModule false
@@ -315,5 +325,403 @@ private meta def runMaterializedRNSHybrid (steps : ℕ) :
 #eval runMaterializedRNSHybrid 16
 
 end RNSHybrid
+
+section RNSNativeDecode
+
+set_option linter.hashCommand false
+
+private meta def rnsDecodePolyRef (d : ℕ) (qs : List ℕ) (limbs : List (List ℕ)) : List ℕ :=
+  (List.range d).map fun j =>
+    rnsDecodeScalar qs (limbs.map fun limb => limb.getD j 0)
+
+private meta def rnsDecodeEdgeCases : List (ℕ × List ℕ × List (List ℕ)) :=
+  [ (0, [5, 7, 11], [[1, 2], [3, 4], [5, 6]]),
+    (0, [], []),
+    (0, [0, 5], [[1], [2]]),
+    (5, [], [[1, 2, 3], [4, 5]]),
+    (5, [5, 7, 11], []),
+    (5, [5, 7], [[1, 2, 3, 4, 5], [2, 3, 4, 5, 6], [9, 8, 7, 6, 5]]),
+    (5, [5, 7, 11], [[1, 2, 3], [4, 5, 6, 7]]),
+    (6, [5, 7, 11], [[], [1, 2], [3, 4, 5, 6, 7, 8, 9]]),
+    (4, [6, 10], [[1, 3, 5, 0], [3, 7, 9, 2]]),
+    (4, [4, 6, 9], [[3, 2, 1, 0], [5, 4, 3, 2], [8, 7, 6, 5]]),
+    (4, [0, 5], [[1, 2, 3], [4, 5, 6, 7]]),
+    (4, [5, 0], [[1, 2, 3, 4], [5, 6]]),
+    (3, [0], [[1, 2, 3]]),
+    (4, [1, 5], [[0, 7, 2, 3], [4, 1, 0, 2]]),
+    (3, [1, 1], [[2, 3, 4], [5, 6, 7]]),
+    (4, [5, 7, 11], [[17, 120, 300, 42], [9, 250, 14, 199], [400, 0, 384, 77]]) ]
+
+#guard rnsDecodeEdgeCases.all fun (d, qs, limbs) =>
+  rnsDecodePoly d qs limbs == rnsDecodePolyRef d qs limbs
+
+private meta def rnsScalingPrimes : List ℕ :=
+  [4294967291, 1099511627689, 281474976710597,
+   4503599627370449, 72057594037927931, 576460752303423433]
+
+private meta def mkScalingPoly (d Q seed step : ℕ) : List ℕ :=
+  (List.range d).map fun j =>
+    if j = 0 then 0
+    else if j = 1 then Q - 1
+    else if j = 2 then Q / 2
+    else (seed + j * step + j * j * 1000000007) % Q
+
+private meta def checkRnsDecodeScaling : Bool :=
+  let d := 4096
+  let qs := rnsScalingPrimes
+  let Q := qs.prod
+  let stepA := Q / 4097 + 12345678901234567890123456789
+  let stepB := Q / 2053 + 98765432109876543210987654321
+  let polyA := mkScalingPoly d Q 17 stepA
+  let polyB := mkScalingPoly d Q 31 stepB
+  let limbsA := rnsEncodePoly qs polyA
+  let limbsB := rnsEncodePoly qs polyB
+  let decA := rnsDecodePoly d qs limbsA
+  let decSum := rnsDecodePoly d qs (rnsPolyAddResidues qs limbsA limbsB)
+  let expSum := List.zipWith (fun x y => (x + y) % Q) polyA polyB
+  let raggedLimbs := match limbsA with
+    | l0 :: rest => l0.take 2048 :: rest
+    | [] => []
+  let decRagged := rnsDecodePoly d qs raggedLimbs
+  let raggedCheck := [0, 1, 2047, 2048, 4095].all fun j =>
+    decRagged.getD j 0 == rnsDecodeScalar qs (raggedLimbs.map fun limb => limb.getD j 0)
+  decA == polyA && decSum == expSum && raggedCheck
+
+#guard checkRnsDecodeScaling
+
+end RNSNativeDecode
+
+section PublicKeyRNSEvalKeys
+
+open Cslib.Crypto Cslib.Crypto.RLWE.PublicKey Cslib.Negacyclic Probability Turing.MultiTapeTM
+
+private def witRnsBasis1719 : RNSBasis 2 where
+  q := ![17, 19]
+  hq i := by fin_cases i <;> decide
+  hcop i j hij := by fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+
+private def witBasis10091021 : RNSBasis 2 where
+  q := ![1009, 1021]
+  hq i := by fin_cases i <;> decide
+  hcop i j hij := by fin_cases i <;> fin_cases j <;> first | exact absurd rfl hij | decide
+
+private def witBasisEmpty : RNSBasis 0 where
+  q := Fin.elim0
+  hq i := i.elim0
+  hcop i := i.elim0
+
+private noncomputable abbrev witRnsCkksFam (dVal qVal ηVal : ℕ) [NeZero qVal] : Family where
+  d _ := dVal
+  q _ := qVal
+  η _ := ηVal
+  sampleS _ := OracleComp.replicate dVal (ProbComp.sampleModNat 1 2)
+  sampleEPk _ := OracleComp.replicate dVal (ProbComp.sampleModNat 1 2)
+  sampleU _ := OracleComp.replicate dVal (ProbComp.sampleModNat 1 2)
+  sampleE0 _ := OracleComp.replicate dVal (ProbComp.sampleModNat 1 2)
+  sampleE1 _ := OracleComp.replicate dVal (ProbComp.sampleModNat 1 2)
+
+private theorem witMod2_exceeds_le_zero (d q : ℕ) (hq : 2 < q) :
+    Game.succProbability ((ProbComp.eval (OracleComp.replicate d
+      (ProbComp.sampleModNat 1 2))).map (exceedsBoundRes d q 1)) ≤ 0 := by
+  rw [Game.succProbability_map_le_iff_toOuterMeasure_le]
+  refine (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _ fun l hl => ?_).le
+  obtain ⟨hlen, hmem⟩ := (ProbComp.mem_support_replicate_iff d _ l).mp hl
+  have hfalse : exceedsBoundRes d q 1 l = false := by
+    simp only [exceedsBoundRes, List.any_eq_false, List.mem_range, decide_eq_true_eq, not_lt]
+    intro i hi
+    have hlt : i < l.length := hlen ▸ hi
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Option.getD_some]
+    have hm := hmem l[i] (List.getElem_mem hlt)
+    rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hm
+    obtain ⟨x, -, hx⟩ := hm
+    rw [← hx]
+    have hxm : x.val % 2 < 2 := Nat.mod_lt _ (by decide)
+    have : NeZero q := ⟨by omega⟩
+    have hv : ((x.val % 2 : ℕ) : ZMod q).valMinAbs = ((x.val % 2 : ℕ) : ℤ) :=
+      ZMod.valMinAbs_natCast_eq_self.mpr (by omega)
+    rw [valMinAbsResidue_eq, Int.cast_natCast, hv, abs_of_nonneg (Int.natCast_nonneg _)]
+    omega
+  simp [hfalse]
+
+private theorem witRnsCkks_encode_bounds :
+    let z : Fin (4 / 2) → ℂ := ![(1 / 2 : ℂ), -(1 / 2 : ℂ)]
+    let m_poly : Negacyclic ℤ 4 := CKKS.encode (m := 2) (by decide) 256 z
+    (∀ i : Fin 4, |m_poly.coeffs i| ≤ (130 : ℤ)) ∧
+    (∀ j : Fin (4 / 2), ‖CKKS.embedInt (by decide) m_poly j - (256 : ℂ) * z j‖ ≤ 2) := by
+  intro z m_poly
+  have herr (j : Fin (4 / 2)) : ‖CKKS.embedInt (by decide) m_poly j - (256 : ℂ) * z j‖ ≤ 2 :=
+    (CKKS.norm_embedInt_encode_sub_le (m := 2) (by decide) 256 z j).trans (by norm_num)
+  refine ⟨fun i => Int.cast_le (R := ℝ) |>.mp ?_, herr⟩
+  simpa only [Int.cast_abs, Int.cast_ofNat] using
+    CKKS.abs_coeffs_int_le_of_embedInt (m := 2) (by decide) m_poly (fun j => by
+      have hnz : ‖(256 : ℂ) * z j‖ = 128 := by
+        fin_cases j
+        · simp [z]
+          norm_num
+        · simp [z]
+          norm_num
+      exact (norm_le_norm_sub_add _ ((256 : ℂ) * z j)).trans
+        ((add_le_add (herr j) hnz.le).trans (by norm_num))) i
+
+-- Multi-prime KSK round-trip, BFV/BGV evaluation-key game equalities (incl. `η = 324`
+-- where `(η : ZMod 323) = 1` and `η ≠ 1`), and `k = 0, d = 0 (η = 2), ℓ = 0, k_aut = 0` corners.
+example :
+    let ksk : KeySwitchKey 4 witRnsBasis1719.Q 3 := ⟨fun j =>
+      ⟨ofCoeffs ![j.val, j.val + 1, 2, 3], ofCoeffs ![5, j.val + 7, 11, 13]⟩⟩
+    let ksk0 : KeySwitchKey 0 witBasisEmpty.Q 0 := ⟨Fin.elim0⟩
+    let F := witRnsCkksFam 4 323 324
+    let F0 := witRnsCkksFam 0 323 2
+    rnsDecodeKSKWord 4 (List.ofFn witRnsBasis1719.q)
+      (rnsEncodeKSKWord 4 (List.ofFn witRnsBasis1719.q) (encodeKSK ksk)) = encodeKSK ksk ∧
+    rnsDecodeKSKWord 0 [] (rnsEncodeKSKWord 0 [] (encodeKSK ksk0)) = encodeKSK ksk0 ∧
+    rnsPKDecryptErrorGameWithBFVRelin F (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2)
+      (rnsBFVDecryptWord 4 3 [17, 19]) [] [] 0 =
+      rnsPKDecryptErrorGame F (fun _ => [17, 19]) (rnsBFVDecryptWord 4 3 [17, 19]) [] [] 0 ∧
+    rnsPKDecryptErrorGameWithBFVRelin F0 (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2)
+      (rnsBFVDecryptWord 0 3 [17, 19]) [] [] 0 =
+      rnsPKDecryptErrorGame F0 (fun _ => [17, 19]) (rnsBFVDecryptWord 0 3 [17, 19]) [] [] 0 ∧
+    rnsPKDecryptErrorGameWithBGVEvalKeys F (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2)
+      (fun _ => 7) (rnsBGVDecryptWord 4 3 [17, 19]) [] [] 0 =
+      rnsPKDecryptErrorGame F (fun _ => [17, 19]) (rnsBGVDecryptWord 4 3 [17, 19]) [] [] 0 ∧
+    rnsPKDecryptErrorGameWithBGVEvalKeys F (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2)
+      (fun _ => 0) (rnsBGVDecryptWord 4 3 [17, 19]) [] [] 0 =
+      rnsPKDecryptErrorGame F (fun _ => [17, 19]) (rnsBGVDecryptWord 4 3 [17, 19]) [] [] 0 :=
+  ⟨rnsDecodeKSKWord_rnsEncodeKSKWord witRnsBasis1719 _,
+    rnsDecodeKSKWord_rnsEncodeKSKWord witBasisEmpty _,
+    rnsBFVDecryptErrorGameWithRelin_eq _ _ _ _ _ _ _ _ (fun _ => by decide),
+    rnsBFVDecryptErrorGameWithRelin_eq _ _ _ _ _ _ _ _ (fun h => absurd rfl h),
+    rnsBGVDecryptErrorGameWithEvalKeys_eq _ _ _ _ _ _ _ _ _,
+    rnsBGVDecryptErrorGameWithEvalKeys_eq _ _ _ _ _ _ _ _ _⟩
+
+private noncomputable abbrev witOverflowFam (ηVal : ℕ) : Family where
+  d _ := 4
+  q _ := 323
+  η _ := ηVal
+  sampleS _ := pure [0, 0, 0, 0]
+  sampleEPk _ := pure [0, 0, 0, 0]
+  sampleU _ := pure [0, 0, 0, 0]
+  sampleE0 _ := pure [0, 0, 0, 0]
+  sampleE1 _ := pure [80, 0, 0, 0]
+
+private theorem witOverflow_succ_eq_one (ηVal : ℕ)
+    (rdec dec : List Bool → List Bool → Option (List Bool))
+    (msg exp : List Bool) (hmsg : validMsgWord 4 323 msg = true)
+    (heq_game : rnsPKDecryptErrorGame (witOverflowFam ηVal) (fun _ => [17, 19]) rdec msg exp 0 =
+      pkDecryptErrorGame (witOverflowFam ηVal) dec msg exp 0)
+    (hneq : ∀ aL : List ℕ,
+      dec (encList encNat [0, 0, 0, 0]) (encodeCiphertext (encryptDet ηVal
+        (keyGenDet ηVal (decodePolyResidues 4 323 [0, 0, 0, 0])
+          (decodePolyResidues 4 323 aL) (decodePolyResidues 4 323 [0, 0, 0, 0]))
+        (decodePolyResidues 4 323 [0, 0, 0, 0]) (decodePolyResidues 4 323 [0, 0, 0, 0])
+        (decodePolyResidues 4 323 [80, 0, 0, 0])
+        (decodePolyResidues 4 323 ((Decoder.list Decoder.nat).decode msg)))) ≠ some exp) :
+    Game.succProbability
+      (rnsPKDecryptErrorGame (witOverflowFam ηVal) (fun _ => [17, 19]) rdec msg exp 0) = 1 := by
+  rw [heq_game, Game.succProbability]
+  have hg : pkDecryptErrorGame (witOverflowFam ηVal) dec msg exp 0 = PMF.pure true := by
+    simp only [pkDecryptErrorGame, pmf_norm, Family.eval_keyGen,
+      Family.eval_encrypt (witOverflowFam ηVal) 0 _ msg hmsg, witOverflowFam]
+    simp only [show ∀ aL, decide _ = true from fun aL => decide_eq_true (hneq aL), PMF.bind_const]
+  rw [hg]
+  simp
+
+-- Exact `= 1` noise-overflow negative witnesses for `rnsPKDecryptErrorGameWithBFVRelin` and
+-- `rnsPKDecryptErrorGameWithBGVEvalKeys` on `witRnsBasis1719` (`d = 4, t = 3, Q = 323`, zero
+-- secret/ephemeral/errors except `e₁ = [80, 0, 0, 0]`, decrypting `0` to `1 ≠ 0` at coeff `0`).
+example :
+    let msg := encList encNat (coeffResidues (0 : Negacyclic (ZMod 323) 4))
+    let exp := encList encNat (coeffResidues (0 : Negacyclic (ZMod 3) 4))
+    Game.succProbability (rnsPKDecryptErrorGameWithBFVRelin (witOverflowFam 1)
+      (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2) (rnsBFVDecryptWord 4 3 [17, 19]) msg exp 0) =
+        1 ∧
+    Game.succProbability (rnsPKDecryptErrorGameWithBGVEvalKeys (witOverflowFam 3)
+      (fun _ => [17, 19]) (fun _ => 1) (fun _ => 2) (fun _ => 7)
+      (rnsBGVDecryptWord 4 3 [17, 19]) msg exp 0) = 1 := by
+  intro msg exp
+  have hsv (ηVal : ℕ) : ∀ s ∈ (ProbComp.eval ((witOverflowFam ηVal).sampleS 0)).support,
+      validMsgWord 4 323 (encList encNat s) = true := fun s hs => by
+    simp only [pmf_norm, PMF.mem_support_pure_iff] at hs
+    subst hs
+    exact validMsgWord_encList rfl (by decide)
+  have hz : decodePolyResidues 4 323 [0, 0, 0, 0] = 0 := by
+    ext i
+    simp only [coeffs_zero, Pi.zero_apply]
+    fin_cases i
+    · rfl
+    · rfl
+    · rfl
+    · rfl
+  have hdm : decodePolyResidues 4 323 ((Decoder.list Decoder.nat).decode msg) = 0 := by
+    simp only [msg, Decoder.decode_enc, decodePolyResidues_coeffResidues]
+  rw [rnsBFVDecryptErrorGameWithRelin_eq _ _ _ _ _ _ _ _ (fun _ => by decide),
+    rnsBGVDecryptErrorGameWithEvalKeys_eq]
+  refine ⟨witOverflow_succ_eq_one 1 _ (bfvDecryptWord 4 3 323) msg exp
+      (validMsgWord_coeffResidues _)
+      (rnsBFVDecryptErrorGame_eq (witOverflowFam 1) witRnsBasis1719 (fun _ => [17, 19]) 0 3
+        (by decide) rfl (hsv 1) msg exp (validMsgWord_coeffResidues _)) fun aL heq => ?_,
+    witOverflow_succ_eq_one 3 _ (bgvDecryptWord 4 3 323) msg exp (validMsgWord_coeffResidues _)
+      (rnsBGVDecryptErrorGame_eq (witOverflowFam 3) witRnsBasis1719 (fun _ => [17, 19]) 0 3
+        (by decide) rfl (hsv 3) msg exp (validMsgWord_coeffResidues _)) fun aL heq => ?_⟩
+  · rw [bfvDecryptWord_eq _ (validMsgWord_encList (d := 4) (q := 323) rfl (by decide))] at heq
+    have h0 := congrArg (fun l => l.getD 0 0) ((encList encNat).injective (Option.some.inj heq))
+    simp only [hdm, coeffResidues_eq_polyResidues, polyResidues, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, show (0 : ℕ) < 4 by omega, ↓reduceDIte, Option.getD_some, BFV.decrypt,
+      phase_encryptDet_keyGenDet, Nat.cast_one, one_smul, add_zero, hz,
+      zero_mul, zero_add, sub_zero, coeffs_zero, Pi.zero_apply, ZMod.val_zero] at h0
+    have h80 : (decodePolyResidues 4 323 [80, 0, 0, 0]).coeffs ⟨0, by omega⟩ =
+        ((80 : ℤ) : ZMod 323) := by simp [decodePolyResidues]
+    rw [h80, ← ZMod.modulusSwitchResidue_eq_val (by decide) (by decide)] at h0
+    revert h0
+    decide
+  · rw [bgvDecryptWord_eq _ (validMsgWord_encList (d := 4) (q := 323) rfl (by decide))] at heq
+    have h0 := congrArg (fun l => l.getD 0 0) ((encList encNat).injective (Option.some.inj heq))
+    simp only [hdm, coeffResidues_eq_polyResidues, polyResidues, List.getD_eq_getElem?_getD,
+      List.getElem?_ofFn, show (0 : ℕ) < 4 by omega, ↓reduceDIte, Option.getD_some, BGV.decrypt,
+      phase_encryptDet_keyGenDet, add_zero, hz,
+      zero_mul, zero_add, sub_zero, coeffs_zero, Pi.zero_apply, ZMod.val_zero] at h0
+    have h80 : (((3 : ℕ) : ZMod 323) • decodePolyResidues 4 323 [80, 0, 0, 0]).coeffs
+        ⟨0, by omega⟩ = ((240 : ℤ) : ZMod 323) := by
+      simp [decodePolyResidues]
+      norm_num
+    simp only [coeffs_mapPoly, Int.coe_castRingHom, coeffs_centerLiftPoly, h80] at h0
+    revert h0
+    decide
+
+-- Multi-prime `RNSBasis 2` (`[1009, 1021]`, `Q = 1030189`), `d = 4`, 2 distinct nonzero CKKS
+-- slots `z = ![1/2, -(1/2)]`: strict `< 1` passing witness for both games.
+example :
+    let qs : ℕ → List ℕ := fun _ => [1009, 1021]
+    let zAct : Fin (4 / 2) → ℂ := ![(1 / 2 : ℂ), -(1 / 2 : ℂ)]
+    let msg := encList encNat (coeffResidues (castPoly (q := 1030189)
+      (CKKS.encode (m := 2) (by decide) 256 zAct)))
+    let hd : (witRnsCkksFam 4 1030189 1030190).d 0 ≠ 0 := by decide
+    Game.succProbability
+      (rnsCKKSDecryptErrorGame (witRnsCkksFam 4 1030189 1030190) qs 0 hd msg 256 zAct (1 / 4))
+      < 1 ∧
+    Game.succProbability
+      (rnsCKKSDecryptErrorGameWithEvalKeys (witRnsCkksFam 4 1030189 1030190) qs
+        (fun _ => 1) (fun _ => 2) (fun _ => 7) 0 hd msg 256 zAct (1 / 4)) < 1 := by
+  intro qs zAct msg hd
+  obtain ⟨hbd, herr⟩ := witRnsCkks_encode_bounds
+  have h0 := witMod2_exceeds_le_zero 4 1030189 (by decide)
+  have hη : ((witRnsCkksFam 4 1030189 1030190).η 0 :
+      ZMod ((witRnsCkksFam 4 1030189 1030190).q 0)) = 1 := by decide
+  have hle := succProbability_rnsCKKSDecryptErrorGame_le (witRnsCkksFam 4 1030189 1030190)
+    witBasis10091021 qs 0 hd (by decide) (by decide) (CKKS.encode (m := 2) (by decide) 256 zAct)
+    (Δ := 256) (E_m := 2) (ε_target := 1 / 4) zAct 130 1 1 1 1 (fun _ => hη)
+    (fun _ => by norm_num) (fun _ => hbd) herr (fun _ => by decide)
+    (fun _ => by norm_num [witRnsCkksFam, pkNoiseBound])
+    0 0 0 0 0 (fun _ => h0) (fun _ => h0) (fun _ => h0) (fun _ => h0) (fun _ => h0)
+  rw [rnsCKKSDecryptErrorGameWithEvalKeys_eq]
+  exact ⟨hle.trans_lt (by norm_num), hle.trans_lt (by norm_num)⟩
+
+-- Multi-prime `RNSBasis 2` (`[1009, 1021]`, `Q = 1030189`), `d = 4`, 2 distinct nonzero CKKS
+-- slots `z = ![1/2, -(1/2)]`: exact `= 1` target-slot mismatch failure witness for both games.
+example :
+    let qs : ℕ → List ℕ := fun _ => [1009, 1021]
+    let zAct : Fin (4 / 2) → ℂ := ![(1 / 2 : ℂ), -(1 / 2 : ℂ)]
+    let zBad : Fin (4 / 2) → ℂ := ![(3 / 2 : ℂ), -(1 / 2 : ℂ)]
+    let msg := encList encNat (coeffResidues (castPoly (q := 1030189)
+      (CKKS.encode (m := 2) (by decide) 256 zAct)))
+    let hd : (witRnsCkksFam 4 1030189 1030190).d 0 ≠ 0 := by decide
+    Game.succProbability
+      (rnsCKKSDecryptErrorGame (witRnsCkksFam 4 1030189 1030190) qs 0 hd msg 256 zBad (1 / 2))
+      = 1 ∧
+    Game.succProbability
+      (rnsCKKSDecryptErrorGameWithEvalKeys (witRnsCkksFam 4 1030189 1030190) qs
+        (fun _ => 1) (fun _ => 2) (fun _ => 7) 0 hd msg 256 zBad (1 / 2)) = 1 := by
+  intro qs zAct zBad msg hd
+  obtain ⟨hbd, herr⟩ := witRnsCkks_encode_bounds
+  have h0 := witMod2_exceeds_le_zero 4 1030189 (by decide)
+  have hη : ((witRnsCkksFam 4 1030189 1030190).η 0 :
+      ZMod ((witRnsCkksFam 4 1030189 1030190).q 0)) = 1 := by decide
+  have hmis : (1 / 2 : ℝ) + (2 + (4 : ℝ) * (pkNoiseBound 4 1 1 1 1 : ℝ)) / 256 <
+      ‖zAct ⟨0, by decide⟩ - zBad ⟨0, by decide⟩‖ := by
+    have hsub : zAct ⟨0, by decide⟩ - zBad ⟨0, by decide⟩ = -1 := by
+      change (1 / 2 : ℂ) - (3 / 2 : ℂ) = -1
+      norm_num
+    rw [hsub, norm_neg, norm_one]
+    norm_num [pkNoiseBound]
+  have heq1 := succProbability_rnsCKKSDecryptErrorGame_eq_one (witRnsCkksFam 4 1030189 1030190)
+    witBasis10091021 qs 0 hd (by decide) (by decide) (CKKS.encode (m := 2) (by decide) 256 zAct)
+    (by norm_num : (0 : ℝ) < 256) zAct zBad 130 1 1 1 1 hη hbd ⟨0, by decide⟩
+    (herr ⟨0, by decide⟩) (by decide) hmis h0 h0 h0 h0 h0
+  rw [rnsCKKSDecryptErrorGameWithEvalKeys_eq]
+  exact ⟨heq1, heq1⟩
+
+-- Degenerate `d = 1` boundary witness exercising the vacuous `2 ≤ F.d κ →` guard on
+-- `succProbability_rnsCKKSDecryptErrorGame_le` (with `η = 0`, `Δ = -1`, and `0` tail bounds).
+example :
+    let qs : ℕ → List ℕ := fun _ => [17, 19]
+    let z : Fin (1 / 2) → ℂ := fun j => j.elim0
+    let msg := encList encNat (coeffResidues (castPoly (q := 323) (0 : Negacyclic ℤ 1)))
+    Game.succProbability
+      (rnsCKKSDecryptErrorGame (witRnsCkksFam 1 323 0) qs 0 (by decide) msg (-1) z (-1)) ≤ 0 := by
+  intro qs z msg
+  have hle := succProbability_rnsCKKSDecryptErrorGame_le (witRnsCkksFam 1 323 0) witRnsBasis1719
+    qs 0 (by decide) (by decide) (by decide) (0 : Negacyclic ℤ 1) (Δ := -1) (E_m := 0)
+    (ε_target := -1) z 0 0 0 0 0 (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+    (fun h => absurd h (by decide)) (fun j => j.elim0) (fun h => absurd h (by decide))
+    (fun h => absurd h (by decide)) 0 0 0 0 0
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+    (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+    (fun h => absurd h (by decide))
+  simpa only [msg, map_zero, add_zero] using hle
+
+-- Growing uniform poly-time / strict PPT certificates for all new word-level RNS evaluation-key
+-- algorithms and `rnsCKKSPhaseWord`.
+example :
+    let d : ℕ → ℕ := fun κ => 2 * (κ + 1)
+    let qs : ℕ → List ℕ := fun κ => [2 * κ + 3, 2 * κ + 5]
+    let F : Family :=
+      { d := d
+        q := fun κ => (qs κ).prod
+        η := fun _ => 1
+        neZero_q := fun κ => ⟨by
+          simp only [qs, List.prod_cons, List.prod_nil, mul_one]
+          positivity⟩
+        sampleS := fun κ => OracleComp.replicate (d κ) (ProbComp.sampleModNat 1 2)
+        sampleEPk := fun κ => OracleComp.replicate (d κ) (ProbComp.sampleModNat 1 2)
+        sampleU := fun κ => OracleComp.replicate (d κ) (ProbComp.sampleModNat 1 2)
+        sampleE0 := fun κ => OracleComp.replicate (d κ) (ProbComp.sampleModNat 1 2)
+        sampleE1 := fun κ => OracleComp.replicate (d κ) (ProbComp.sampleModNat 1 2) }
+    ComputableInPolyTime (fun p : ℕ × List Bool => rnsEncodeKSKWord (d p.1) (qs p.1) p.2)
+      (encProd encUnary encBits) encBits ∧
+    ComputableInPolyTime (fun p : ℕ × List Bool => rnsDecodeKSKWord (d p.1) (qs p.1) p.2)
+      (encProd encUnary encBits) encBits ∧
+    ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
+      rnsCKKSPhaseWord (d p.1) (qs p.1) p.2.1 p.2.2)
+      (encKeyedInput encBits) (encOption encBits) ∧
+    IsPPTOn (encKeyedInput encBits) encBits
+      (fun ⟨κ, epk, msg⟩ => rnsEncryptWithAuxKey F qs κ epk msg) ∧
+    IsPPTOn encUnary (encProd encBits encBits)
+      (rnsBFVKeyGenWithRelin F qs (fun _ => 1) (fun κ => κ + 1)) ∧
+    IsPPTOn encUnary (encProd encBits encBits)
+      (rnsBGVKeyGenWithEvalKeys F qs (fun _ => 1) (fun κ => κ + 1) (fun κ => 2 * κ + 1)) := by
+  intro d qs F
+  have hd : ComputableInPolyTime d encUnary encUnary := by realize_ppt [d]
+  have hqs : ComputableInPolyTime qs encUnary (encList encNat) := by realize_ppt [qs]
+  have hq : ComputableInPolyTime F.q encUnary encNat :=
+    (by realize_ppt : ComputableInPolyTime (fun κ => (2 * κ + 3) * (2 * κ + 5))
+      encUnary encNat).of_enc_eq fun κ => by
+        simp [F, qs]
+  have hη : ComputableInPolyTime F.η encUnary encNat := ComputableInPolyTime.const 1
+  have hb : ComputableInPolyTime (fun _ : ℕ => 1) encUnary encNat := ComputableInPolyTime.const 1
+  have hℓ : ComputableInPolyTime (fun κ => κ + 1) encUnary encUnary := by realize_ppt
+  have hk : ComputableInPolyTime (fun κ => 2 * κ + 1) encUnary encUnary := by realize_ppt
+  have hS : IsPPTOn encUnary (encList encNat) F.sampleS := by
+    have hbit : IsPPTOn encUnary encNat (fun _ : ℕ => ProbComp.sampleModNat 1 2) :=
+      isPPTOn_sampleModNat (ComputableInPolyTime.const 1) (ComputableInPolyTime.const 2)
+    realize_ppt [F, d]
+  exact ⟨computableInPolyTime_rnsEncodeKSKWord (hd.comp (ComputableInPolyTime.fst _ _))
+      (hqs.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _),
+    computableInPolyTime_rnsDecodeKSKWord (hd.comp (ComputableInPolyTime.fst _ _))
+      (hqs.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _),
+    computableInPolyTime_rnsCKKSPhaseWord hd hqs,
+    isPPTOn_rnsEncryptWithAuxKey hd hq hη hqs hS hS hS,
+    isPPTOn_rnsBFVKeyGenWithRelin hd hq hb hℓ hqs hS hS,
+    isPPTOn_rnsBGVKeyGenWithEvalKeys hd hq hη hb hℓ hk hqs hS hS⟩
+
+end PublicKeyRNSEvalKeys
 
 end CslibFrontierTests.Crypto.RNSArithmetic

@@ -70,7 +70,9 @@ misplaced field, or all missing ones.
 ## Fields whose type depends on an earlier field
 
 A field whose type mentions an earlier field, such as `element : Carrier desc`, is encoded as a word
-by a function of the earlier fields: `element : (encode desc) using (encode_injective desc)` encodes
+by a function of the earlier fields. For an embedding write `element : (encode desc)` and the
+command supplies its injectivity proof. For a word function,
+`element : (encode desc) using (encode_injective desc)` encodes
 it as `encode desc element` in the slot `encBits`, where the term after `using` proves
 `Function.Injective (encode desc)`. Both terms may name earlier fields, including through a listed
 parent field, as in `toElement.desc`; each such name reads the field of the encoded structure. A
@@ -98,7 +100,8 @@ declaration order, listing a parent either as `toParent` or as its fields; the c
 unknown, repeated or misplaced field, or all missing ones. Before `where`,
 `flattened toParent : eParent` declares the encoding of a flattened parent and generates its
 projection rules, provided its encoded word is definitionally the selected field tuple. A field
-whose type depends on earlier fields is written `f : w using hw`, encoding it as the word `w f` for
+whose embedding reads earlier fields can use `f : e`, short for `f : e using e.injective`.
+For an arbitrary word function write `f : w using hw`, encoding it as the word `w f` for
 an injective `w`. Explicit parameters `(p : T)` before the colon become explicit arguments of every
 generated declaration. Add `logspace` before `where` to also generate the logspace rules of the
 fields, after importing `Complexity.LogSpace.Words`; the encoding stays unchanged. An optional
@@ -357,6 +360,7 @@ private def checkFlattenedParents (env : Environment) (s : Name)
       $[$fs:ident : $es:term $[using $hws:term]?],*) :=
     stx | throwUnsupportedSyntax
   -- The syntax declaration parses both as terms; the repeated antiquotations are untyped.
+  let ps : Array Ident := ps.map (⟨·⟩)
   let pts : Array Term := pts.map (⟨·⟩)
   let es : Array Term := es.map (⟨·⟩)
   let parentEncs : Array Term := parentEncs.map (⟨·⟩)
@@ -388,6 +392,21 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let name := eS.getId
   let n := fs.size
   let names := fs.map (·.getId)
+  -- Inspect projection types on a generic record. Local binders, ambient variables and
+  -- namespace components in an ordinary embedding cannot turn it into a dependent slot.
+  let deps ← liftTermElabM do
+    let ctor := getStructureCtor env s
+    let c ← Meta.mkConstWithFreshMVarLevels ctor.name
+    Meta.forallBoundedTelescope (← Meta.inferType c) ctor.numParams fun params _ => do
+      let type := mkAppN (mkConst s c.constLevels!) params
+      Meta.withLocalDeclD `record type fun x =>
+        paths.mapM fun path => do
+          let field ← path.foldlM (fun a b => Meta.mkProjection a b) x
+          return (← Meta.inferType field).containsFVar x.fvarId!
+  let hws : Array (Option Term) ← (Array.range n).mapM fun i => do
+    if let some hw := hws[i]! then return some ⟨hw⟩
+    if deps[i]! then return some (← `(Function.Embedding.injective $(es[i]!)))
+    return none
   -- A dependent field's terms read earlier fields by name, which would shadow a parameter.
   for i in [0:n] do
     if let some hw := hws[i]! then
@@ -402,10 +421,6 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let dependent := hws.any (·.isSome)
   let simple := !dependent && paths.all (·.size == 1)
   let params ← ps.zip pts |>.mapM fun (p, t) => `(bracketedBinder| ($p:ident : $t))
-  let applied (id : Ident) : Term := Syntax.mkApp id (ps.map (fun p => (⟨p.raw⟩ : Term)))
-  let eSTerm := applied eS
-  -- The annotation fixes implicit section parameters even for a field that does not mention them.
-  let encRef : Term ← `(($eSTerm : $S ↪ List Bool))
   -- Binders that callers may name keep plain names, unless the command's own terms use the name.
   let userNames := ps.map (·.getId) ++ identRoots S ++ pts.flatMap (identRoots ·) ++
     es.flatMap (identRoots ·) ++ parentEncs.flatMap (identRoots ·) ++
@@ -432,10 +447,28 @@ private def checkFlattenedParents (env : Environment) (s : Name)
   let wordsA ← liftMacroM <| wordsOf a
   let fieldsOf ← liftMacroM <| tuple wordsA
   let encoding ← liftMacroM <| tupleEncoding slots
-  let fieldsTerm := applied fields
-  let linE : Term ← `(fun a => List.length ($encRef a))
   elabCommand (← `($vis:visibility abbrev $fields:ident $params* := $encoding))
   let fieldsDecl ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo fields
+  -- A section embedding may occur only in the *value* of the tuple encoding. Its domain
+  -- cannot determine that embedding, so pass it by name in generated references.
+  let ambient ← liftTermElabM do
+    let ci ← withoutExporting <| getConstInfo fieldsDecl
+    Meta.forallTelescope ci.type fun xs _ => do
+      let mut args : Array Term := #[]
+      for x in xs.extract 0 (xs.size - ps.size) do
+        let decl ← x.fvarId!.getDecl
+        if decl.binderInfo.isImplicit && decl.type.isAppOf ``Function.Embedding then
+          let p := mkIdent decl.userName
+          let arg ← `(Lean.Parser.Term.namedArgument| ($p:ident := $p))
+          args := args.push ⟨arg.raw⟩
+      return args
+  let applied (id : Ident) : Term :=
+    Syntax.mkApp id (ambient ++ ps.map (fun p => (⟨p.raw⟩ : Term)))
+  let eSTerm := applied eS
+  -- The annotation fixes implicit section parameters even for a field that does not mention them.
+  let encRef : Term ← `(($eSTerm : $S ↪ List Bool))
+  let fieldsTerm := applied fields
+  let linE : Term ← `(fun a => List.length ($encRef a))
   addDocStringCore fieldsDecl s!"The tuple of the fields of `{name}`."
   -- `eSFields` takes every parameter, so that all generated declarations share one argument list.
   -- A parameter that only a dependent field's word or proof uses reaches no slot. Mark

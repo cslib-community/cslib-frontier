@@ -26,7 +26,9 @@ Theorem 4] states: if there is `ε > 0` such that for every small enough `β > 0
 constant `c = 10`, and `Cslib.MCSP.P_ne_NP_of_gapMCSP_hard` adds `P ≠ NP`.
 
 **Proof route.** The statement is OPS's; the proof is not. OPS derive Theorem 1.4 from their
-efficient anti-checker (Lemma 4.1), which is not formalized. Here it follows from the
+efficient anti-checker (Lemma 4.1, formalized separately as
+`Cslib.MCSP.AntiChecker.exists_antiChecker_circuit_of_NP_subset_PPoly` in
+`CslibFrontier/Computability/MCSP/AntiChecker/Efficient.lean`). Here it follows from the
 McKay–Murray–Williams merge tree in `Cslib.MCSP.exists_complexity_yesSet_le_of_NP_subset_PPoly`:
 under `NP ⊆ P/poly`, the `2 ^ n`-bit slice of `MCSP[s]` has circuits of size
 `2^n·c·(n + s + 1)^c` for every `s`, and a circuit for `MCSP[s₂]` separates
@@ -150,8 +152,10 @@ enough `β > 0`, `Gap-MCSP[⌊2^{βn}/10n⌋₊, ⌊2^{βn}⌋₊]` has, for inf
 Boolean function of complexity at most `N^{1+ε}` (`N = 2 ^ n`), then `NP ⊄ P/poly`.
 
 The statement is OPS's; the proof goes through the McKay–Murray–Williams merge tree
-(`exists_gapMCSP_separator_of_NP_subset_PPoly`), not OPS's anti-checker (Lemma 4.1, which is not
-formalized). Circuits are De Morgan circuits counting all gates; see the module docstring. -/
+(`exists_gapMCSP_separator_of_NP_subset_PPoly`), rather than OPS's efficient anti-checker
+(Lemma 4.1, formalized separately as
+`Cslib.MCSP.AntiChecker.exists_antiChecker_circuit_of_NP_subset_PPoly`). Circuits are De Morgan
+circuits counting all gates; see the module docstring. -/
 theorem not_NP_subset_PPoly_of_gapMCSP_hard {ε : ℝ} (hε : 0 < ε)
     (h : ∀ᶠ β : ℝ in 𝓝[>] (0 : ℝ), ∀ N₀ : ℕ, ∃ n ≥ N₀, ∀ F : BooleanFunction (2 ^ n),
       (∀ T : BitString (2 ^ n), List.ofFn T ∈

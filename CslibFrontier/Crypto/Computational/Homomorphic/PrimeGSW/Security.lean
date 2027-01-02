@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.PrimeGSW.Hiding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Size
 import CslibFrontier.Probability.IID.List
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 
@@ -223,14 +224,17 @@ private theorem leveledHybrid_eq_split {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Pr
 private theorem leveledHybrid_zero {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
     (noise : PrimeLWE.BoundedPrimeNoise p) (budget : ℕ → ℕ) (μ : Bool) (κ : ℕ) :
     leveledHybrid k p noise budget μ κ 0 = leveledIdealEncEnsemble k p noise budget μ κ := by
-  rw [leveledHybrid_eq_split noise budget μ κ 0 (2 * budget κ + 1) 0 0
-      (by omega) (by omega) (by omega),
-    iid_map_ofFn_zero, iid_map_ofFn_zero, iid_map_ofFn_succ]
+  rw [leveledHybrid_eq_split noise budget μ κ 0 (2 * budget κ + 1) 0 0 (by omega) (by omega)
+    (by omega), iid_map_ofFn_zero, iid_map_ofFn_zero, iid_map_ofFn_succ]
   unfold leveledIdealEncEnsemble leveledIdealKeyGen
   rw [iid_map_ofFn_succ]
-  simp only [PMF.pure_bind, PMF.bind_map, PMF.bind_bind, PMF.map_comp, Function.comp_def,
-    List.append_nil, List.map_cons, List.getD_cons_zero, Leveled.scheme, Leveled.keyPair,
-    Leveled.encrypt, Leveled.publicKeyDecoder_decode_enc, ProbComp.eval_map, baseScheme]
+  simp only [pmf_norm, List.append_nil, List.map_cons, Leveled.scheme, Leveled.keyPair]
+  refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun rest =>
+    bind_congr_on_support _ _ _ fun links hlinks => ?_))
+  have hlen : links.length = 2 * budget κ := by
+    simpa using ((Scheme.mem_support_encryptKeyLinks_iff ..).mp hlinks).length_eq
+  rw [Leveled.encrypt_encPublicKey _ κ (by simp [hlen]) (by simp [hlen]) μ]
+  simp only [pmf_norm, List.getD_cons_zero, baseScheme]
 
 private theorem leveledHybrid_end_eq {k p : ℕ → ℕ} [∀ κ, Fact (Nat.Prime (p κ))]
     (noise : PrimeLWE.BoundedPrimeNoise p) (budget : ℕ → ℕ) (κ : ℕ) :
@@ -806,19 +810,33 @@ private theorem length_leveledWrap_le {k p budget : ℕ → ℕ} [∀ κ, Fact (
           fun ct => encProd encBits encBits (pk, ct)).support,
       bs.length ≤ leveledEncWidth k p budget κ := by
   intro bs hbs
-  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Leveled.scheme, Leveled.encrypt,
-    Leveled.publicKeyDecoder_decode_enc, ProbComp.eval_map] at hbs
-  obtain ⟨_, ⟨keys, hks, rfl⟩, links, hls, _, ⟨ct, hct, rfl⟩, rfl⟩ := hbs
+  rw [PMF.mem_support_bind_iff] at hbs
+  obtain ⟨_, hkeysMem, hbs⟩ := hbs
+  rw [PMF.mem_support_map_iff] at hkeysMem
+  obtain ⟨keys, hks, rfl⟩ := hkeysMem
+  rw [PMF.mem_support_bind_iff] at hbs
+  obtain ⟨links, hls, hbs⟩ := hbs
   obtain ⟨hlinksLen, hlinksSpec⟩ := Scheme.length_and_mem_of_mem_support_encryptKeyLinks
     (width := secretWidth (k κ) (p κ)) (ctBound := ciphertextWidth (k κ) (p κ))
-    (fun kv hkv => ⟨by obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv; exact (hkeys keys hks i).2.le,
+    (fun kv hkv => ⟨by
+      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv
+      exact (hkeys keys hks i).2.le,
       fun _ _ hct => length_of_mem_support_encryptSerialized hct⟩) hls
+  have hlinksEq : links.length = 2 * budget κ := by
+    simpa only [List.length_ofFn, Nat.add_sub_cancel] using hlinksLen
+  have hchain : ((List.ofFn keys).map Prod.fst).length = links.length + 1 := by
+    simp only [List.length_map, List.length_ofFn, hlinksEq]
+  have heven : links.length % 2 = 0 := by
+    simp only [hlinksEq, Nat.mul_mod_right]
+  simp only [Leveled.scheme, Leveled.encrypt_encPublicKey _ κ hchain heven μ, ProbComp.eval_map,
+    PMF.mem_support_map_iff] at hbs
+  obtain ⟨_, ⟨ct, hct, rfl⟩, rfl⟩ := hbs
   refine length_leveledPublicWord_le κ ((List.ofFn keys).map Prod.fst) links ct (by simp)
     (fun pk hpk => by
       obtain ⟨kv, hkv, rfl⟩ := List.mem_map.mp hpk
       obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hkv
       exact (hkeys keys hks i).1.le)
-    (by simp at hlinksLen; omega) hlinksSpec (length_of_mem_support_encryptSerialized hct)
+    hlinksEq hlinksSpec (length_of_mem_support_encryptSerialized hct)
 
 private theorem leveledEncEnsemble_close_ideal {k p budget : ℕ → ℕ}
     [∀ κ, Fact (Nat.Prime (p κ))] (noise : PrimeLWE.BoundedPrimeNoise p)

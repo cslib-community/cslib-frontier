@@ -52,7 +52,8 @@ theorem encoder_prefix [Semiring F] (s : Fin m → F) (u : ℕ → Fin k → F) 
     rw [output, hs, output]
     rfl
 
-private theorem exists_stream [Zero F] (w : List (Fin k → F)) {l : ℕ} (h : w.length = l) :
+/-- Every finite word of tags is a prefix of a stream. -/
+theorem exists_stream [Zero F] (w : List (Fin k → F)) {l : ℕ} (h : w.length = l) :
     ∃ u : ℕ → Fin k → F, w = List.ofFn fun i : Fin l => u i := by
   subst l
   refine ⟨fun i => if hi : i < w.length then w[i] else 0, ?_⟩

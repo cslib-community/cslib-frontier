@@ -904,25 +904,25 @@ private theorem succProb_uniform_zmod_ne_zero (q : ℕ) [NeZero q] :
     ENNReal.toNNReal_natCast]
 
 private theorem primeDecodableThreshBLSBreaker_verify_eq (α h : ZMod 11) (hα : α ≠ 0) :
-    threshBLSVerifyDigest primeDecodablePairing testDesc
-      (primeDecodablePairing.G₁.encode testDesc (α • (1 : ZMod 11))) h
+    threshBLSVerifyDigest biDecodablePrimePairing testDesc
+      (biDecodablePrimePairing.G₁.encode testDesc (α • (1 : ZMod 11))) h
       ((Turing.MultiTapeTM.ofBits (α • (1 : ZMod 11)).val.bits *
         Turing.MultiTapeTM.ofBits (List.take 4 h.val.bits)) % 11).bits = decide (h ≠ 0) := by
   have hbits : ∀ m : ℕ, Turing.MultiTapeTM.ofBits m.bits = m := fun m =>
     Turing.MultiTapeTM.Decoder.nat.decode_enc m
   have hmul : ((((α • (1 : ZMod 11)).val * h.val) % 11).bits) =
-      primeDecodablePairing.G₀.encode testDesc (α • h) := by
+      biDecodablePrimePairing.G₀.encode testDesc (α • h) := by
     change ((((α * 1).val * h.val) % 11).bits) = ((α * h).val).bits
     simp [ZMod.val_mul]
-  rw [take_four_primeEncode_11 h, show primeDecodablePairing.G₀.encode testDesc h = h.val.bits from
-    rfl, hbits, hbits, hmul]
+  rw [take_four_primeEncode_11 h,
+    show biDecodablePrimePairing.G₀.encode testDesc h = h.val.bits from rfl, hbits, hbits, hmul]
   exact Bool.eq_iff_iff.mpr ((threshBLSVerifyDigest_encode_eq_true_iff ..).trans (by simp [hα]))
 
 private theorem primeDecodableThreshBLSBreaker_inner_eq (α : ZMod 11) (hα : α ≠ 0) :
     ((ROMSignature.oracle (ZMod 11) ([] : List Bool) []).bind fun a =>
       (ROMSignature.oracle (ZMod 11) ([] : List Bool) a.2).map fun x =>
-        threshBLSVerifyDigest primeDecodablePairing testDesc
-          (primeDecodablePairing.G₁.encode testDesc (α • (1 : ZMod 11))) x.1
+        threshBLSVerifyDigest biDecodablePrimePairing testDesc
+          (biDecodablePrimePairing.G₁.encode testDesc (α • (1 : ZMod 11))) x.1
           ((Turing.MultiTapeTM.ofBits (α • (1 : ZMod 11)).val.bits *
             Turing.MultiTapeTM.ofBits (List.take 4 a.1.val.bits)) % 11).bits) =
       (PMF.uniformOfFintype (ZMod 11)).map fun h : ZMod 11 => decide (h ≠ 0) := by
@@ -937,10 +937,10 @@ private theorem primeDecodableThreshBLSBreaker_inner_eq (α : ZMod 11) (hα : α
   rw [hhit, PMF.map, PMF.pure_bind, Function.comp_apply]
   exact congrArg PMF.pure (primeDecodableThreshBLSBreaker_verify_eq α h hα)
 
-/-- Universal zero-signature rejection: for every `DecodablePairingGroupFamily`, schedule `cfg`,
+/-- Universal zero-signature rejection: for every `BiDecodablePairingGroupFamily`, schedule `cfg`,
 and security parameter `n`, `zeroWordThreshBLSForger` achieves exact `Game.succProbability = 0`
 in both `wordThreshBLSEufCmaGame` and `wordThreshBLSQuotaEufCmaGame`. -/
-example (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] (n : ℕ) :
     Game.succProbability (wordThreshBLSEufCmaGame P cfg
       (zeroWordThreshBLSForger P.toPairingGroupFamily) n) = 0 ∧
@@ -967,7 +967,7 @@ example (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGr
   simp [Game.succProbability]
 
 /-- Non-vacuity and broken-group falsification of `StaticPerMessageFreshThreshBLSEUFCMA` and
-`StaticThreshBLSEUFCMA`: over `primeDecodablePairing` at `testDesc` (`q = 11`), `N = 5`, `t = 2`,
+`StaticThreshBLSEUFCMA`: over `biDecodablePrimePairing` at `testDesc` (`q = 11`), `N = 5`, `t = 2`,
 `threshToSingleBLSWordForger` is oracle-PPT, and `primeDecodableThreshBLSBreaker` wins with exact
 probability `10 / 11` (rejecting the `1 / 11` zero-digest mass `h = 0`), refuting both
 `StaticPerMessageFreshThreshBLSEUFCMA` (at `corrupt = [0]`) and `StaticThreshBLSEUFCMA` (at
@@ -977,19 +977,19 @@ example :
     let cfgMax := cfg11 [0, 1] (by decide) (by decide) (by decide)
     IsOraclePPT
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-      (threshToSingleBLSWordForger primeDecodablePairing cfgUnder
-        (zeroWordThreshBLSForger primeDecodablePairing.toPairingGroupFamily)) ∧
-    (∀ n, Game.succProbability (wordThreshBLSEufCmaGame primeDecodablePairing cfgUnder
+      (threshToSingleBLSWordForger biDecodablePrimePairing cfgUnder
+        (zeroWordThreshBLSForger biDecodablePrimePairing.toPairingGroupFamily)) ∧
+    (∀ n, Game.succProbability (wordThreshBLSEufCmaGame biDecodablePrimePairing cfgUnder
         primeDecodableThreshBLSBreaker n) = (10 : ℝ≥0) / 11) ∧
-    ¬ StaticPerMessageFreshThreshBLSEUFCMA primeDecodablePairing cfgUnder ∧
-    ¬ StaticThreshBLSEUFCMA primeDecodablePairing cfgMax := by
+    ¬ StaticPerMessageFreshThreshBLSEUFCMA biDecodablePrimePairing cfgUnder ∧
+    ¬ StaticThreshBLSEUFCMA biDecodablePrimePairing cfgMax := by
   intro cfgUnder cfgMax
   have hprob : ∀ (corrupt : List ℕ) (hnd : corrupt.Nodup) (hlt : ∀ i ∈ corrupt, i < 5)
       (hle : corrupt.length ≤ 2) (n : ℕ),
-      Game.succProbability (wordThreshBLSEufCmaGame primeDecodablePairing
+      Game.succProbability (wordThreshBLSEufCmaGame biDecodablePrimePairing
         (cfg11 corrupt hnd hlt hle) primeDecodableThreshBLSBreaker n) = (10 : ℝ≥0) / 11 := by
     intro corrupt hnd hlt hle n
-    have hgame : wordThreshBLSEufCmaGame primeDecodablePairing (cfg11 corrupt hnd hlt hle)
+    have hgame : wordThreshBLSEufCmaGame biDecodablePrimePairing (cfg11 corrupt hnd hlt hle)
         primeDecodableThreshBLSBreaker n =
         (PMF.uniformOfFintype (ZMod 11)).map fun h : ZMod 11 => decide (h ≠ 0) := by
       unfold wordThreshBLSEufCmaGame primeDecodableThreshBLSBreaker
@@ -997,7 +997,7 @@ example :
         Bool.not_false, Bool.and_true]
       refine (PMF.bind_congr_on_support _ _ _ fun αNat hαMem => ?_).trans (PMF.bind_const _ _)
       have hα : (αNat : ZMod 11) ≠ 0 :=
-        primeDecodablePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n testDesc hαMem
+        biDecodablePrimePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n testDesc hαMem
       refine (PMF.bind_congr_on_support _ _ _ fun rNats _ => ?_).trans (PMF.bind_const _ _)
       have hhead : (List.ofFn fun k : Fin (2 + 1) =>
           (Shamir.Feldman.commit
@@ -1011,7 +1011,7 @@ example :
     rw [hgame, succProb_uniform_zmod_ne_zero 11]
     norm_num
   have h10 : ((10 : ℝ≥0) / 11) ≠ 0 := by positivity
-  refine ⟨isOraclePPT_threshToSingleBLSWordForger primeDecodablePairing cfgUnder
+  refine ⟨isOraclePPT_threshToSingleBLSWordForger biDecodablePrimePairing cfgUnder
       (zeroWordThreshBLSForger_isOraclePPT _),
     hprob [0] _ _ _,
     fun hsec => not_negligible_of_eventually_ge h10
@@ -1019,7 +1019,7 @@ example :
       (hsec _ isOraclePPT_primeDecodableThreshBLSBreaker),
     fun hsec => not_negligible_of_eventually_ge h10
       (Filter.Eventually.of_forall fun n => by
-        rw [wordThreshBLSQuotaGame_eq_of_maximalCorrupt primeDecodablePairing cfgMax
+        rw [wordThreshBLSQuotaGame_eq_of_maximalCorrupt biDecodablePrimePairing cfgMax
           primeDecodableThreshBLSBreaker n rfl]
         exact (hprob [0, 1] _ _ _ n).ge)
       (hsec _ isOraclePPT_primeDecodableThreshBLSBreaker)⟩
@@ -1036,20 +1036,21 @@ example (n : ℕ) :
         fun rNats (k : Fin 2) => (rNats.getD k.val 0 : ZMod 11))
       (PMF.uniformOfFintype (Fin 2 → ZMod 11))
       (((2 : ℝ≥0) / 2 ^ n + (11 : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ∧
-    threshBLSVerifyDigest primeDecodablePairing testDesc
-      (primeDecodablePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
-      (4 : ZMod 11) (primeDecodablePairing.G₀.encode testDesc ((3 : ZMod 11) • (4 : ZMod 11))) =
+    threshBLSVerifyDigest biDecodablePrimePairing testDesc
+      (biDecodablePrimePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
+      (4 : ZMod 11)
+      (biDecodablePrimePairing.G₀.encode testDesc ((3 : ZMod 11) • (4 : ZMod 11))) =
         true ∧
-    threshBLSVerifyDigest primeDecodablePairing testDesc
-      (primeDecodablePairing.G₁.encode testDesc ((0 : ZMod 11) • (1 : ZMod 11)))
-      (4 : ZMod 11) (primeDecodablePairing.G₀.encode testDesc 0) = false ∧
-    threshBLSVerifyDigest primeDecodablePairing testDesc
-      (primeDecodablePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
-      (0 : ZMod 11) (primeDecodablePairing.G₀.encode testDesc 0) = false ∧
-    threshBLSVerifyDigest primeDecodablePairing testDesc
-      (primeDecodablePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
+    threshBLSVerifyDigest biDecodablePrimePairing testDesc
+      (biDecodablePrimePairing.G₁.encode testDesc ((0 : ZMod 11) • (1 : ZMod 11)))
+      (4 : ZMod 11) (biDecodablePrimePairing.G₀.encode testDesc 0) = false ∧
+    threshBLSVerifyDigest biDecodablePrimePairing testDesc
+      (biDecodablePrimePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
+      (0 : ZMod 11) (biDecodablePrimePairing.G₀.encode testDesc 0) = false ∧
+    threshBLSVerifyDigest biDecodablePrimePairing testDesc
+      (biDecodablePrimePairing.G₁.encode testDesc ((3 : ZMod 11) • (1 : ZMod 11)))
       (4 : ZMod 11) [false] = false := by
-  have hbad : primeDecodablePairing.isElem₀ (testDesc, [false]) = false := by decide
+  have hbad : biDecodablePrimePairing.isElem₀ (testDesc, [false]) = false := by decide
   refine ⟨fun hmem => ?_,
     closeTo_sampleShamirTail_uniform primePairing.G₀ n testDesc 2,
     (threshBLSVerifyDigest_encode_eq_true_iff ..).mpr ⟨by decide, by decide, rfl⟩,
@@ -1061,7 +1062,7 @@ example (n : ℕ) :
 
 /-- Polymorphic external `module` client verifying `CoCDH.staticPerMessageFreshThreshBLSEUFCMA` and
 `CoCDH.staticThreshBLSEUFCMA` instantiate cleanly without `import all`. -/
-example (P : DecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily) (cfg : ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))]
     (hmax : ∀ n, (cfg.corrupt n).length = cfg.threshold n)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (cfg.description n)) :
@@ -1075,7 +1076,7 @@ twice on `[]` leaves `|corrupt| + |honestPartialSigners [] log| = 1 + 1 ≤ 2`, 
 per-message freshness in `wordThreshBLSEufCmaGame`. -/
 example (n : ℕ) :
     let cfgUnder := cfg11 [0] (by decide) (by decide) (by decide)
-    let A1 : WordThreshBLSForger primeDecodablePairing.toPairingGroupFamily :=
+    let A1 : WordThreshBLSForger biDecodablePrimePairing.toPairingGroupFamily :=
       fun _ _ commits _ => do
         let _ ← ProbOracleComp.query (ThreshBLSOracleOp.partialSign,
           Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (1, []))
@@ -1084,8 +1085,8 @@ example (n : ℕ) :
         let hWord ← List.take 4 <$> ProbOracleComp.query (ThreshBLSOracleOp.hash, [])
         return ([], ((Turing.MultiTapeTM.ofBits (commits.headD []) *
           Turing.MultiTapeTM.ofBits hWord) % 11).bits)
-    Game.succProbability (wordThreshBLSEufCmaGame primeDecodablePairing cfgUnder A1 n) = 0 ∧
-    Game.succProbability (wordThreshBLSQuotaEufCmaGame primeDecodablePairing cfgUnder A1 n) =
+    Game.succProbability (wordThreshBLSEufCmaGame biDecodablePrimePairing cfgUnder A1 n) = 0 ∧
+    Game.succProbability (wordThreshBLSQuotaEufCmaGame biDecodablePrimePairing cfgUnder A1 n) =
       (10 : ℝ≥0) / 11 := by
   intro cfgUnder A1
   have hdec1 : (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode
@@ -1096,14 +1097,14 @@ example (n : ℕ) :
   have hne1 : (1 : ℕ) ≠ 0 := by decide
   have hq1 : (honestPartialSigners [] [(1, []), (1, [])]).card = 1 := by decide
   refine ⟨?_, ?_⟩
-  · have hz : wordThreshBLSEufCmaGame primeDecodablePairing cfgUnder A1 n = PMF.pure false := by
+  · have hz : wordThreshBLSEufCmaGame biDecodablePrimePairing cfgUnder A1 n = PMF.pure false := by
       simp only [wordThreshBLSEufCmaGame, cfgUnder, cfg11, A1, runWith_norm, wordThreshBLSOracle,
         hdec1, beq_self_eq_true, ↓reduceIte, hlt1, ↓reduceDIte, List.contains_cons, beq_iff_eq,
         hne1, List.contains_nil, Bool.or_false, Bool.true_or, pmf_norm, Bool.not_true,
         Bool.and_false, PMF.map, Function.comp_def, PMF.bind_const]
     rw [hz]
     simp [Game.succProbability]
-  · have hgame : wordThreshBLSQuotaEufCmaGame primeDecodablePairing cfgUnder A1 n =
+  · have hgame : wordThreshBLSQuotaEufCmaGame biDecodablePrimePairing cfgUnder A1 n =
         (PMF.uniformOfFintype (ZMod 11)).map fun h : ZMod 11 => decide (h ≠ 0) := by
       unfold wordThreshBLSQuotaEufCmaGame
       simp only [cfgUnder, cfg11, A1, runWith_norm, wordThreshBLSQuotaOracle, hdec1,
@@ -1112,7 +1113,7 @@ example (n : ℕ) :
         decide_true, Bool.and_true, pmf_norm]
       refine (PMF.bind_congr_on_support _ _ _ fun αNat hαMem => ?_).trans (PMF.bind_const _ _)
       have hα : (αNat : ZMod 11) ≠ 0 :=
-        primeDecodablePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n testDesc hαMem
+        biDecodablePrimePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n testDesc hαMem
       refine (PMF.bind_congr_on_support _ _ _ fun rNats _ => ?_).trans (PMF.bind_const _ _)
       have hhead : (List.ofFn fun k : Fin (2 + 1) =>
           (Shamir.Feldman.commit
@@ -1142,7 +1143,7 @@ parties (`1` and `2`) on `[]` yields `|corrupt| + |honestPartialSigners [] log| 
 and forces `wordThreshBLSQuotaEufCmaGame` to reject with exact `Game.succProbability = 0`. -/
 example (n : ℕ) :
     let cfgUnder := cfg11 [0] (by decide) (by decide) (by decide)
-    let A2 : WordThreshBLSForger primeDecodablePairing.toPairingGroupFamily :=
+    let A2 : WordThreshBLSForger biDecodablePrimePairing.toPairingGroupFamily :=
       fun _ _ _ _ => do
         let _ ← ProbOracleComp.query (ThreshBLSOracleOp.partialSign,
           Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (1, []))
@@ -1150,7 +1151,7 @@ example (n : ℕ) :
           Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (2, []))
         return ([], [])
     Game.succProbability
-      (wordThreshBLSQuotaEufCmaGame primeDecodablePairing cfgUnder A2 n) = 0 := by
+      (wordThreshBLSQuotaEufCmaGame biDecodablePrimePairing cfgUnder A2 n) = 0 := by
   intro cfgUnder A2
   have hdec1 : (Turing.MultiTapeTM.Decoder.nat.pair Turing.MultiTapeTM.Decoder.bits).decode
       (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encBits (1, [])) =
@@ -1165,7 +1166,8 @@ example (n : ℕ) :
   have hne1 : (1 : ℕ) ≠ 0 := by decide
   have hne2 : (2 : ℕ) ≠ 0 := by decide
   have hq2 : (honestPartialSigners [] [(2, []), (1, [])]).card = 2 := by decide
-  have hz : wordThreshBLSQuotaEufCmaGame primeDecodablePairing cfgUnder A2 n = PMF.pure false := by
+  have hz : wordThreshBLSQuotaEufCmaGame biDecodablePrimePairing cfgUnder A2 n =
+      PMF.pure false := by
     simp only [wordThreshBLSQuotaEufCmaGame, cfgUnder, cfg11, A2, runWith_norm,
       wordThreshBLSQuotaOracle, hdec1, hdec2, beq_self_eq_true, ↓reduceIte, hlt1, hlt2, ↓reduceDIte,
       List.contains_cons, beq_iff_eq, hne1, hne2, List.contains_nil, Bool.or_false, hq2,
@@ -1319,8 +1321,8 @@ private theorem take_three_primeEncode_d7 (h : ZMod 7) :
 private theorem primeDecodableBeaconBreaker_inner_eq (α : ZMod 7) (hα : α ≠ 0) :
     ((Protocols.ROMSignature.oracle (ZMod 7) (encNat 0) []).bind fun a =>
       (Protocols.ROMSignature.oracle (ZMod 7) (encNat 0) a.2).map fun x =>
-        BLS.threshBLSVerifyDigest primeDecodablePairing d7
-          (primeDecodablePairing.G₁.encode d7 (α • (1 : ZMod 7))) x.1
+        BLS.threshBLSVerifyDigest biDecodablePrimePairing d7
+          (biDecodablePrimePairing.G₁.encode d7 (α • (1 : ZMod 7))) x.1
           ((ofBits (α • (1 : ZMod 7)).val.bits *
             ofBits (List.take 3 a.1.val.bits)) % 7).bits) =
       (PMF.uniformOfFintype (ZMod 7)).map fun h : ZMod 7 => decide (h ≠ 0) := by
@@ -1335,12 +1337,12 @@ private theorem primeDecodableBeaconBreaker_inner_eq (α : ZMod 7) (hα : α ≠
   have hbits : ∀ m : ℕ, ofBits m.bits = m := fun m => Decoder.nat.decode_enc m
   dsimp only [Function.comp_def]
   rw [hhit, PMF.map, PMF.pure_bind, Function.comp_apply, take_three_primeEncode_d7 h]
-  change PMF.pure (BLS.threshBLSVerifyDigest primeDecodablePairing d7
-      (primeDecodablePairing.G₁.encode d7 (α • (1 : ZMod 7))) h
+  change PMF.pure (BLS.threshBLSVerifyDigest biDecodablePrimePairing d7
+      (biDecodablePrimePairing.G₁.encode d7 (α • (1 : ZMod 7))) h
       ((ofBits (α • (1 : ZMod 7)).val.bits * ofBits h.val.bits) % 7).bits) = _
   rw [hbits, hbits]
   have hmul : ((((α • (1 : ZMod 7)).val * h.val) % 7).bits) =
-      primeDecodablePairing.G₀.encode d7 (α • h) := by
+      biDecodablePrimePairing.G₀.encode d7 (α • h) := by
     change ((((α * 1).val * h.val) % 7).bits) = ((α * h).val).bits
     simp [ZMod.val_mul]
   rw [hmul]
@@ -1348,14 +1350,14 @@ private theorem primeDecodableBeaconBreaker_inner_eq (α : ZMod 7) (hα : α ≠
   exact Bool.eq_iff_iff.mpr ((BLS.threshBLSVerifyDigest_encode_eq_true_iff ..).trans (by simp [hα]))
 
 private theorem primeDecodableBeaconBreaker_game_eq (n : ℕ) :
-    blsBeaconProofUnforgeabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker n =
+    blsBeaconProofUnforgeabilityGame biDecodablePrimePairing cfg7 primeDecodableBeaconBreaker n =
       (PMF.uniformOfFintype (ZMod 7)).map fun h : ZMod 7 => decide (h ≠ 0) := by
   unfold blsBeaconProofUnforgeabilityGame primeDecodableBeaconBreaker
   simp only [cfg7, runWith_norm, wordBLSBeaconOracle, pmf_norm, List.contains_nil,
     Bool.not_false, Bool.and_true]
   refine (PMF.bind_congr_on_support _ _ _ fun αNat hαMem => ?_).trans (PMF.bind_const _ _)
   have hα : (αNat : ZMod 7) ≠ 0 :=
-    primeDecodablePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d7 hαMem
+    biDecodablePrimePairing.G₁.toFamily.natCast_ne_zero_of_mem_sampleNonzeroExp n d7 hαMem
   refine (PMF.bind_congr_on_support _ _ _ fun rNats _ => ?_).trans (PMF.bind_const _ _)
   have hhead : (List.ofFn fun k : Fin (1 + 1) =>
       (Shamir.Feldman.commit
@@ -1367,18 +1369,20 @@ private theorem primeDecodableBeaconBreaker_game_eq (n : ℕ) :
   simpa only [hhead] using primeDecodableBeaconBreaker_inner_eq (αNat : ZMod 7) hα
 
 /-- Independent falsification of `StaticPerRoundFreshBLSBeaconProofUnforgeable` and
-`StaticBLSBeaconProofUnforgeable` on `primeDecodablePairing` at `cfg7`:
+`StaticBLSBeaconProofUnforgeable` on `biDecodablePrimePairing` at `cfg7`:
 `primeDecodableBeaconBreaker` is uniform strict oracle-PPT and wins with exact probability `6 / 7`
 (rejecting the `1 / 7` zero-digest mass `h = 0`). -/
 example (n : ℕ) :
     primeDecodableBeaconBreaker.IsOraclePPT ∧
     Game.succProbability
-      (blsBeaconProofUnforgeabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker n) =
+      (blsBeaconProofUnforgeabilityGame biDecodablePrimePairing cfg7
+        primeDecodableBeaconBreaker n) =
       (6 : ℝ≥0) / 7 ∧
-    ¬ StaticPerRoundFreshBLSBeaconProofUnforgeable primeDecodablePairing cfg7 ∧
-    ¬ StaticBLSBeaconProofUnforgeable primeDecodablePairing cfg7 := by
+    ¬ StaticPerRoundFreshBLSBeaconProofUnforgeable biDecodablePrimePairing cfg7 ∧
+    ¬ StaticBLSBeaconProofUnforgeable biDecodablePrimePairing cfg7 := by
   have hprob : ∀ k, Game.succProbability
-      (blsBeaconProofUnforgeabilityGame primeDecodablePairing cfg7 primeDecodableBeaconBreaker k) =
+      (blsBeaconProofUnforgeabilityGame biDecodablePrimePairing cfg7
+        primeDecodableBeaconBreaker k) =
       (6 : ℝ≥0) / 7 := fun k => by
     rw [primeDecodableBeaconBreaker_game_eq k, Merged_ThresholdBLS.succProb_uniform_zmod_ne_zero 7]
     norm_num
@@ -1389,14 +1393,14 @@ example (n : ℕ) :
       (hsec primeDecodableBeaconBreaker isOraclePPT_primeDecodableBeaconBreaker),
     fun hsec => not_negligible_of_eventually_ge h6
       (Filter.Eventually.of_forall fun k => by
-        rw [blsBeaconQuotaGame_eq_of_maximalCorrupt primeDecodablePairing cfg7
+        rw [blsBeaconQuotaGame_eq_of_maximalCorrupt biDecodablePrimePairing cfg7
           primeDecodableBeaconBreaker k rfl]
         exact (hprob k).ge)
       (hsec primeDecodableBeaconBreaker isOraclePPT_primeDecodableBeaconBreaker)⟩
 
 /-- Universal zero-signature rejection, malformed-payload non-aliasing on `wordBLSBeaconOracle` /
 `wordBLSBeaconQuotaOracle`, and polymorphic `CoCDH` beacon client. -/
-example (P : DecodablePairingGroupFamily) (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
+example (P : BiDecodablePairingGroupFamily) (cfg : BLS.ThreshBLSSchedule P.toPairingGroupFamily)
     [∀ n, Fintype (P.G₀.Carrier (cfg.description n))] (n : ℕ)
     (hmax : ∀ m, (cfg.corrupt m).length = cfg.threshold m)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun m => PMF.pure (cfg.description m)) :

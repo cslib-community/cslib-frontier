@@ -1126,6 +1126,54 @@ class CheckGuideLinksTests(unittest.TestCase):
             "viz/#missing",
         )
 
+    def test_results_viewer_hash_validates_against_assembled_registry(self):
+        viz_dir = self.docs / "viz"
+        viz_dir.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "results": {
+                "results": [
+                    {"id": "markov-bottleneck-ratio-mixing-lower-bound", "title": "a < b"},
+                    {"id": "odonnell-dictator-local-testing"},
+                    {"id": "encoded/id"},
+                ]
+            }
+        }
+        embedded_json = json.dumps(payload, separators=(",", ":")).replace("<", "\\u003c")
+        (viz_dir / "results.html").write_text(
+            '<!doctype html><html><body><main id="results-sec"></main>'
+            f'<script type="application/json" id="data">{embedded_json}</script>'
+            '</body></html>'
+        )
+        (viz_dir / "index.html").write_text('<section id="viz-sec"></section>')
+
+        self.check(
+            "viz/results.html#results-sec",
+            "viz/results.html#r=markov-bottleneck-ratio-mixing-lower-bound",
+            "viz/results.html#r=odonnell-dictator-local-testing&amp;area=PropertyTesting",
+            "viz/results.html#r=encoded%2Fid",
+        )
+        for bad_target in (
+            "viz/results.html#r=missing-result-id",
+            "viz/results.html#r=",
+            "viz/results.html#r=odonnell-dictator-local-testing&r=encoded%2Fid",
+            "viz/results.html#r=odonnell-dictator-local-testing&bogus=1",
+            "viz/results.html#r=%ZZ",
+            "viz/results.html#missing-anchor",
+            "viz/index.html#r=odonnell-dictator-local-testing",
+        ):
+            with self.subTest(target=bad_target):
+                self.assert_failure(
+                    f"Guide links to a missing documentation anchor: {bad_target}",
+                    bad_target,
+                )
+
+        # Fail closed when viz/results.html has no embedded registry data.
+        (viz_dir / "results.html").write_text('<main id="results-sec"></main>')
+        self.assert_failure(
+            "Guide links to a missing documentation anchor: viz/results.html#r=odonnell-dictator-local-testing",
+            "viz/results.html#r=odonnell-dictator-local-testing",
+        )
+
 
 class CompactionAndSubsiteLinkTests(unittest.TestCase):
     """Lossless doc-gen4 HTML compaction and assembled sub-site link validation."""
@@ -1295,6 +1343,45 @@ class CompactionAndSubsiteLinkTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as error:
                     check_docs.check_internal_links(self.docs)
                 self.assertEqual(str(error.exception), expected_msg)
+
+    def test_check_internal_links_validates_results_viewer_result_ids(self):
+        payload = {"results": {"results": [{"id": "afa-reversal-dfa"}]}}
+        self.write(
+            self.docs / "viz/results.html",
+            '<!doctype html><html><body><main id="results-sec"></main>'
+            f'<script id="data" type="application/json">{json.dumps(payload)}</script>'
+            '</body></html>',
+        )
+        guide_page = self.docs / "guide/Automata/index.html"
+        self.write(
+            guide_page,
+            '<head><base href="./../"/></head><body>'
+            '<a href="../viz/results.html#r=afa-reversal-dfa">present</a>'
+            '<a href="../viz/results.html#area=Automata">filter</a>'
+            '<a href="../viz/results.html#results-sec">static</a>'
+            '</body>',
+        )
+        check_docs.check_internal_links(self.docs)
+
+        for bad_href, expected in (
+            (
+                "../viz/results.html#r=absent-result",
+                "Broken internal anchor in guide/Automata/index.html: viz/results.html#r=absent-result",
+            ),
+            (
+                "../viz/results.html#r=",
+                "Broken internal anchor in guide/Automata/index.html: viz/results.html#r=",
+            ),
+            (
+                "../viz/results.html#missing-sec",
+                "Broken internal anchor in guide/Automata/index.html: viz/results.html#missing-sec",
+            ),
+        ):
+            with self.subTest(href=bad_href):
+                self.write(guide_page, f'<head><base href="./../"/></head><body><a href="{bad_href}">x</a></body>')
+                with self.assertRaises(ValueError) as error:
+                    check_docs.check_internal_links(self.docs)
+                self.assertEqual(str(error.exception), expected)
 
     def test_check_internal_links_handles_angle_brackets_in_quoted_attributes(self):
         # Regression for doc-gen4 citation anchors whose `title` contains Wiley SICI DOIs

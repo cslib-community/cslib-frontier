@@ -16,20 +16,19 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Cramer
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Stochastic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Vertex
-import Mathlib.LinearAlgebra.Matrix.Rank
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Ellipsoid Against Hope for correlated equilibria in succinct games
 
-This module formalizes the linear-programming characterization of multiplayer correlated equilibria
-and the **Ellipsoid Against Hope** algorithm of Papadimitriou (2005) and Papadimitriou and
-Roughgarden (2008) ([Papadimitriou2007], Section 2.7.2, Theorem 2.6, pp. 48–49), together with
-conditional-expectation derandomization (Jiang and Leyton-Brown, 2015) yielding exact small-support
-correlated equilibria for integer-cost games.
+This module formalizes the linear-programming characterization of multiplayer correlated
+equilibria, the stationary product oracle (Papadimitriou, 2005; Hart and Schmeidler, 1989),
+conditional-expectation derandomization (Jiang and Leyton-Brown, 2015), and exact-arithmetic
+iteration and existence results for **Ellipsoid Against Hope** (`ellipsoidAgainstHope_approx` for
+bounded real costs, and `ellipsoidAgainstHope_exact` yielding exact small-support correlated
+equilibria for integer-cost games). Papadimitriou's Theorem 2.6 on p. 49 of [Papadimitriou2007]
+(Section 2.7.2, pp. 48-49; Papadimitriou, 2005; Papadimitriou and Roughgarden, 2008) is the
+polynomial-time correlated-equilibrium result under its payoff assumptions; it is cited here as
+context for the exact-arithmetic iteration and existence intermediate step proved in this file.
 
 ## Mathematical structure
 
@@ -53,8 +52,8 @@ equilibria by the linear system `ceMatrix G *ᵥ x ≤ 0`, `x ≥ 0`, `∑ s, x 
    * Given any nonnegative dual vector `y : Deviation ι S → ℝ`, `dualTransitionMatrix y i` is a
      row-stochastic transition matrix on `S i` whose stationary distribution `stationaryProfile y i`
      satisfies flow balance (`stationaryProfile_flow_balance`).
-   * Evaluating the expected-deviation vector `productDeviationVec G p` requires only the
-     expected-cost oracle `G.deviationCost`, and satisfies the exact orthogonality identity
+   * `productDeviationVec G p` is defined directly in terms of `G.deviationCost` (no formal query
+     complexity bound is proved in this file), and satisfies the exact orthogonality identity
      `productDeviationVec G (stationaryProfile y) ⬝ᵥ y = 0`
      (`dotProduct_productDeviationVec_stationaryProfile`).
    * Consequently the correlated-equilibrium dual LP is unconditionally infeasible
@@ -62,29 +61,51 @@ equilibria by the linear system `ceMatrix G *ᵥ x ≤ 0`, `x ≥ 0`, `∑ s, x 
 3. **Conditional-expectation derandomization**:
    * Iterating over players one by one and choosing a pure strategy minimizing
      `productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y` produces a single pure profile
-     `derandomizeProfile G y p` using only `∑ i, |S i|` evaluations of `productDeviationVec`,
-     satisfying `(y ᵥ* ceMatrix G) (derandomizeProfile G y p) ≤ productDeviationVec G p ⬝ᵥ y`
+     `derandomizeProfile G y p` (informally corresponding to `∑ i, |S i|` evaluations of
+     `productDeviationVec`; no formal oracle query bound is proved here), satisfying
+     `(y ᵥ* ceMatrix G) (derandomizeProfile G y p) ≤ productDeviationVec G p ⬝ᵥ y`
      (`derandomizeProfile_le`).
-4. **Exact-arithmetic Ellipsoid Against Hope**:
-   * **Approximate `ε`-CE for arbitrary real costs** (`ellipsoidAgainstHope_approx`): running
+4. **Exact-arithmetic Ellipsoid Against Hope (iteration and existence)**:
+   * **Approximate CE for arbitrary real costs** (`ellipsoidAgainstHope_approx`): running
      `Cslib.Algorithms.Ellipsoid.run` with `productCutOracle G` from the unit ball for
-     `N > 2 m (m + 1) ln (max (6 m) (3 m (2 B + 1) / ε))` steps yields a convex combination of at
-     most `N` visited product distributions `stationaryProfile c_t` that is a
+     `N > 2 m (m + 1) ln (max (6 m) (3 m (2 B + 1) / ε))` steps proves existence of a convex
+     combination supported strictly on nonnegative-center visited product distributions
+     `stationaryProfile c_t` (`α t = 0` whenever `¬ 0 ≤ c_t`) that is a
      `(fun i => 4 * Fintype.card (S i) * ε)`-correlated equilibrium.
    * **Exact (`ε = 0`) CE for integer-cost games** (`ellipsoidAgainstHope_exact`): running
      `Cslib.Algorithms.Ellipsoid.run` with `derandomizedCutOracle G` from the Cramer ball of radius
      `R = 2 m · m! · H^m + 1` (`H = max 1 (2 B)`) for `N > 2 m (m + 1) ln (R / r)` steps
-     (`O(m³ log(m (B + 1)))` iterations, each making polynomial calls to `G.deviationCost`) yields
-     an exact correlated equilibrium supported on at most `min N (m + 1)` visited pure profiles
+     (`O(m³ log(m (B + 1)))` iterations; note that `derandomizedCutOracle` evaluates both
+     `derandomizeProfile` and `ceMatrix G d s` directly, and no formal query bound is proved here)
+     proves existence of an exact correlated equilibrium supported strictly on at most
+     `min N (m + 1)` nonnegative-center visited pure profiles
      `derandomizeProfile G c_t (stationaryProfile c_t)`.
 
 ## Scope note
 
-Like `Cslib.Algorithms.Ellipsoid`, the ellipsoid updates use exact real arithmetic over `ℝ`, so the
-theorems here establish the polynomial iteration count, polynomial expected-utility-oracle query
-structure, and exact/approximate correlated-equilibrium extraction from the visited cuts. A
-finite-precision multi-tape Turing-machine implementation of Khachiyan's ellipsoid method and
-rational linear programming solver remains separate (tracked in #7789).
+Like `Cslib.Algorithms.Ellipsoid`, the ellipsoid updates here use exact real arithmetic over `ℝ`,
+so the theorems in this file prove exact-arithmetic polynomial iteration bounds and the existence
+of approximate or exact correlated equilibria supported on the nonnegative-center visited cuts via
+Farkas duality. Papadimitriou's Theorem 2.6 on p. 49 of [Papadimitriou2007] is the polynomial-time
+correlated-equilibrium result under its payoff assumptions, cited here as context for this
+intermediate step rather than proved end to end.
+
+Finite-precision multitape Turing-machine certificates for integer and rational LP feasibility are
+proved separately in
+`CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan`
+(`Cslib.Complexity.LPFeasibility.mem_P`, `Cslib.Complexity.rationalLPFeasibility_mem_P`, and
+`Cslib.Complexity.realLPFeasibility_mem_P`, built on the rounded fixed-point ellipsoid run in
+`CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint` and
+`CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan`). For the correlated-equilibrium
+runs in this file, three specific gaps remain out of scope here:
+
+* **Finite-precision execution**: executing these game-specific Ellipsoid Against Hope runs with
+  finite-precision arithmetic and machine-level polynomial-time certificates.
+* **Formal query bounds**: proving formal oracle query-complexity bounds for
+  `productDeviationVec` and `derandomizeProfile` (note also that `derandomizedCutOracle` reads
+  `ceMatrix G d s` directly).
+* **LP extraction of the equilibrium**: explicitly solving the primal LP over the collected cuts
+  to extract the equilibrium distribution rather than deriving its existence via Farkas duality.
 
 ## Main definitions
 
@@ -112,18 +133,22 @@ rational linear programming solver remains separate (tracked in #7789).
   product cut against any nonnegative dual vector `y`, and unconditional infeasibility of the dual
   correlated-equilibrium LP.
 * `Cslib.GameTheory.Succinct.derandomizeProfile_le`: conditional-expectation derandomization bound.
-* `Cslib.GameTheory.Succinct.ellipsoidAgainstHope_approx`: `O(m² log(m B / ε))`-step
-  exact-arithmetic Ellipsoid Against Hope extracting an `ε`-correlated equilibrium supported on at
-  most `N` visited product distributions.
+* `Cslib.GameTheory.Succinct.ellipsoidAgainstHope_approx`: `O(m² log(m (B + 1) / ε))`-step (for
+  bounded `ε`) exact-arithmetic Ellipsoid Against Hope iteration theorem proving existence of a
+  `(fun i => 4 * Fintype.card (S i) * ε)`-correlated equilibrium supported on at most `N`
+  nonnegative-center visited product distributions (context: [Papadimitriou2007], Theorem 2.6,
+  p. 49; finite-precision execution, formal query bounds, and LP extraction of the equilibrium are
+  out of scope here).
 * `Cslib.GameTheory.Succinct.ellipsoidAgainstHope_exact`: `O(m³ log(m (B + 1)))`-step
-  derandomized Ellipsoid Against Hope extracting an exact correlated equilibrium supported on at
-  most `min N (m + 1)` visited pure profiles (iteration/oracle step of [Papadimitriou2007],
-  Theorem 2.6, pp. 48–49; finite-precision machine complexity remains open under #7789).
+  exact-arithmetic derandomized Ellipsoid Against Hope iteration theorem proving existence of an
+  exact correlated equilibrium supported on at most `min N (m + 1)` nonnegative-center visited
+  pure profiles (context: [Papadimitriou2007], Theorem 2.6, p. 49; finite-precision execution,
+  formal query bounds, and LP extraction of the equilibrium are out of scope here).
 
 ## References
 
 * [C. H. Papadimitriou, *The Complexity of Finding Nash Equilibria*][Papadimitriou2007],
-  Section 2.7, Theorem 2.6, pp. 46–49
+  Section 2.7, pp. 46-49 (Theorem 2.6 on p. 49 cited as context)
 * [M. Grötschel, L. Lovász, and A. Schrijver, *Geometric Algorithms and Combinatorial
   Optimization*][GrotschelLovaszSchrijver1988], Section 3.1
 -/
@@ -353,8 +378,8 @@ theorem stationaryProfile_flow_balance [∀ i, Nonempty (S i)] {y : Deviation ι
 variable [Fintype ι] [DecidableEq ι]
 
 omit [∀ i, DecidableEq (S i)] in
-/-- The **expected-deviation vector** of a product mixed-strategy profile `p`, evaluated purely via
-the expected-cost oracle `CostGame.deviationCost`:
+/-- The **expected-deviation vector** of a product mixed-strategy profile `p`, defined directly in
+terms of `CostGame.deviationCost`:
 `productDeviationVec G p ⟨i, (a, b)⟩ = p i a * (G.deviationCost p i a - G.deviationCost p i b)`. -/
 def productDeviationVec (G : CostGame ι S) (p : ∀ i, S i → ℝ) : Deviation ι S → ℝ :=
   fun ⟨i, a, b⟩ => p i a * (G.deviationCost p i a - G.deviationCost p i b)
@@ -520,9 +545,10 @@ private theorem derandomizeStep_spec [∀ i, Nonempty (S i)] (G : CostGame ι S)
         · have hj' : j = ⟨k, hk⟩ := Fin.ext heq; subst hj'; simp [derandomizeStep]
 
 /-- **Conditional-expectation derandomization** (Jiang and Leyton-Brown, 2015): given a dual vector
-`y` and mixed profile `p`, deterministically fixes players one by one using only
-`∑ i, Fintype.card (S i)` evaluations of `productDeviationVec G · ⬝ᵥ y` to produce a pure strategy
-profile whose dual evaluation `(y ᵥ* ceMatrix G) s` is at most `productDeviationVec G p ⬝ᵥ y`. -/
+`y` and mixed profile `p`, fixes players one by one by minimizing `productDeviationVec G · ⬝ᵥ y` at
+each step (informally corresponding to `∑ i, Fintype.card (S i)` evaluations; no formal query bound
+is proved here) to produce a pure strategy profile whose dual evaluation `(y ᵥ* ceMatrix G) s` is at
+most `productDeviationVec G p ⬝ᵥ y`. -/
 noncomputable def derandomizeProfile [∀ i, Nonempty (S i)] (G : CostGame ι S)
     (y : Deviation ι S → ℝ) (p : ∀ i, S i → ℝ) : ∀ i, S i :=
   (derandomizeStep G y (Fintype.equivFin ι).symm (Fintype.card ι) le_rfl p).2
@@ -767,7 +793,7 @@ variable {ι : Type*} {S : ι → Type*} [Fintype ι] [DecidableEq ι]
 /-- **Product-cut separation oracle** for Ellipsoid Against Hope on the simplex-bounded dual
 `{y ≥ 0 | ∑ d, y d ≤ 1}`: returns a violated nonnegativity cut `-e_d`, the simplex upper-bound cut
 `1`, `none` if `stationaryProfile z` is already an exact correlated equilibrium
-(`productDeviationVec G (stationaryProfile z) = 0`), or the orthogonal cut
+(`productDeviationVec G (stationaryProfile z) ≤ 0`), or the orthogonal cut
 `-productDeviationVec G (stationaryProfile z)`. -/
 noncomputable def productCutOracle (G : CostGame ι S) (z : Deviation ι S → ℝ) :
     Option (Deviation ι S → ℝ) :=
@@ -778,13 +804,24 @@ noncomputable def productCutOracle (G : CostGame ι S) (z : Deviation ι S → �
     some (fun _ => 1)
   else
     let v := productDeviationVec G (stationaryProfile z)
-    if v = 0 then none else some (-v)
+    if v ≤ 0 then none else some (-v)
+
+omit [∀ i, Nonempty (S i)] in
+/-- `productCutOracle G z` returns `none` iff `z` lies in the bounded nonnegative dual simplex
+`{z ≥ 0 | ∑ d, z d ≤ 1}` and `stationaryProfile z` is an exact correlated equilibrium
+(`productDeviationVec G (stationaryProfile z) ≤ 0`). -/
+theorem productCutOracle_eq_none_iff (G : CostGame ι S) (z : Deviation ι S → ℝ) :
+    productCutOracle G z = none ↔
+      0 ≤ z ∧ ∑ d, z d ≤ 1 ∧ productDeviationVec G (stationaryProfile z) ≤ 0 := by
+  classical
+  simp only [productCutOracle]
+  split_ifs with hneg hsum hv <;> simp_all [Pi.le_def, not_lt]
 
 /-- **Derandomized pure-profile cut oracle** for exact Ellipsoid Against Hope (Jiang and
-Leyton-Brown, 2015): on `z ≥ 0`, runs `derandomizeProfile G z (stationaryProfile z)` using the
-expected-cost oracle to obtain a pure profile `s_z` whose column `u_z = fun d => ceMatrix G d s_z`
-satisfies `u_z ⬝ᵥ z ≤ 0`; returns `none` if `u_z = 0` (so `s_z` is a pure Nash equilibrium) and
-`some (-u_z)` otherwise. -/
+Leyton-Brown, 2015): on `z ≥ 0`, runs `derandomizeProfile G z (stationaryProfile z)` to obtain a
+pure profile `s_z` and reads its column `u_z = fun d => ceMatrix G d s_z` directly from `ceMatrix G`
+(satisfying `u_z ⬝ᵥ z ≤ 0`, with no formal query bound proved here); returns `none` if `u_z ≤ 0`
+(equivalently, `s_z` is a pure Nash equilibrium) and `some (-u_z)` otherwise. -/
 noncomputable def derandomizedCutOracle (G : CostGame ι S) (z : Deviation ι S → ℝ) :
     Option (Deviation ι S → ℝ) :=
   open Classical in
@@ -793,17 +830,36 @@ noncomputable def derandomizedCutOracle (G : CostGame ι S) (z : Deviation ι S 
   else
     let s := derandomizeProfile G z (stationaryProfile z)
     let u : Deviation ι S → ℝ := fun d => ceMatrix G d s
-    if u = 0 then none else some (-u)
+    if u ≤ 0 then none else some (-u)
 
-/-- **Ellipsoid Against Hope for approximate correlated equilibria** (exact-arithmetic central-cut
-form of Papadimitriou, 2005; [Papadimitriou2007], Theorem 2.6, pp. 48–49):
+/-- `derandomizedCutOracle G z` returns `none` iff `0 ≤ z` and the derandomized pure profile
+`derandomizeProfile G z (stationaryProfile z)` is a pure Nash equilibrium of `G` (equivalently,
+its `ceMatrix` column is entrywise nonpositive). -/
+theorem derandomizedCutOracle_eq_none_iff (G : CostGame ι S) (z : Deviation ι S → ℝ) :
+    derandomizedCutOracle G z = none ↔
+      0 ≤ z ∧ G.IsPureNash (derandomizeProfile G z (stationaryProfile z)) := by
+  classical
+  have hne_iff (s : ∀ i, S i) : (fun d => ceMatrix G d s) ≤ 0 ↔ G.IsPureNash s :=
+    ⟨fun h i b => sub_nonpos.1 (by simpa using h ⟨i, (s i, b)⟩),
+      fun h ⟨i, a, b⟩ => by
+        simp only [ceMatrix_apply, Pi.zero_apply]
+        split_ifs <;> linarith [h i b]⟩
+  simp only [derandomizedCutOracle]
+  split_ifs with hneg hu <;> simp_all [Pi.le_def, not_lt]
+
+/-- **Ellipsoid Against Hope for approximate correlated equilibria** (exact-arithmetic iteration
+and existence intermediate step; cited context: Papadimitriou, 2005, and [Papadimitriou2007],
+Theorem 2.6, p. 49, which is the polynomial-time correlated-equilibrium result under its payoff
+assumptions; finite-precision execution, formal query bounds, and LP extraction of the equilibrium
+are left out of scope here):
 
 For any finite cost game `G` with `|G.cost i s| ≤ B`, any `ε > 0`, and any iteration count
 `N > 2 m (m + 1) ln (max (6 m) (3 m (2 B + 1) / ε))` where `m = Fintype.card (Deviation ι S)`,
-running `Cslib.Algorithms.Ellipsoid.run (productCutOracle G) 1 0` for `N` steps visits centers
-`c_t` whose nonnegative stationary product profiles `p_t` admit a convex combination
-`σ = ∑ t : Fin N, α t • productDist (p_t)` that is an `(fun i => 4 * Fintype.card (S i) * ε)`-
-correlated equilibrium of `G`. -/
+running `Cslib.Algorithms.Ellipsoid.run (productCutOracle G) 1 0` for `N` steps proves existence of
+a convex combination `α : Fin N → ℝ` supported strictly on steps with nonnegative center
+(`α t = 0` whenever `¬ 0 ≤ c_t`) whose mixture `σ` of the visited stationary product distributions
+`stationaryProfile c_t` is a `(fun i => 4 * Fintype.card (S i) * ε)`-correlated equilibrium of
+`G`. -/
 theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
     (hcost : ∀ i s, |G.cost i s| ≤ B) (hε : 0 < ε) {N : ℕ}
     (hN : 2 * (Fintype.card (Deviation ι S) : ℝ) *
@@ -811,120 +867,105 @@ theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
         Real.log (max (6 * (Fintype.card (Deviation ι S) : ℝ))
           (3 * (Fintype.card (Deviation ι S) : ℝ) * (2 * B + 1) / ε)) < N) :
     let runState := Cslib.Algorithms.Ellipsoid.run (productCutOracle G) (1 : Matrix _ _ ℝ) 0
-    let visitedProfile : Fin N → ∀ i, S i → ℝ := fun t =>
-      open Classical in
-      if 0 ≤ (runState t.val).center then stationaryProfile (runState t.val).center
-      else stationaryProfile (0 : Deviation ι S → ℝ)
     ∃ (α : Fin N → ℝ), IsMixedStrategy α ∧
-      (∀ t : Fin N, ∀ i, IsMixedStrategy (visitedProfile t i)) ∧
+      (∀ t : Fin N, ¬ 0 ≤ (runState t.val).center → α t = 0) ∧
+      (∀ t : Fin N, 0 ≤ (runState t.val).center →
+        ∀ i, IsMixedStrategy (stationaryProfile (runState t.val).center i)) ∧
       ∃ σ : Convexity.StdSimplex ℝ (∀ i, S i),
-        (∀ s, σ.weights s = ∑ t : Fin N, α t * productWeight (visitedProfile t) s) ∧
+        (∀ s, σ.weights s =
+          ∑ t : Fin N, α t * productWeight (stationaryProfile (runState t.val).center) s) ∧
         G.IsApproxCorrelatedEquilibrium (fun i => 4 * (Fintype.card (S i) : ℝ) * ε) σ := by
   classical
-  intro runState visitedProfile
-  have hvp_mix (t : Fin N) (i : ι) : IsMixedStrategy (visitedProfile t i) := by
-    dsimp only [visitedProfile]; split_ifs with h
-    exacts [stationaryProfile_isMixedStrategy h i, stationaryProfile_isMixedStrategy le_rfl i]
-  suffices ∃ α : Fin N → ℝ, IsMixedStrategy α ∧
-      ∀ d, ∑ t : Fin N, α t * productDeviationVec G (visitedProfile t) d ≤ 4 * ε by
-    obtain ⟨α, hα, hbound⟩ := this
-    let σ := Convexity.StdSimplex.ofFintype
-      (fun s => ∑ t : Fin N, α t * productWeight (visitedProfile t) s)
-      (fun s => sum_nonneg fun t _ => mul_nonneg (hα.nonneg t)
-        (productWeight_nonneg (fun i => (hvp_mix t i).nonneg) s))
-      (by rw [sum_comm]; simp only [← mul_sum,
-          sum_productWeight fun i => (hvp_mix _ i).sum_eq_one, mul_one, hα.sum_eq_one])
-    refine ⟨α, hα, hvp_mix, σ, fun _ => rfl, ?_⟩
-    convert isApproxCorrelatedEquilibrium_of_ceMatrix_mulVec_le (σ := σ) fun d =>
-      (le_of_eq ?_).trans (hbound d) using 2 with i
-    · ring
-    rw [show (fun s => σ.weights s) = ∑ t : Fin N, α t • productWeight (visitedProfile t) from
-        funext fun s => by simp [σ], mulVec_sum, Finset.sum_apply]
-    exact sum_congr rfl fun t _ => by
-      rw [mulVec_smul, Pi.smul_apply, smul_eq_mul,
-        ceMatrix_mulVec_productWeight G fun j => (hvp_mix t j).sum_eq_one]
+  intro runState
+  let p : Fin N → ∀ i, S i → ℝ := fun t => stationaryProfile (runState t.val).center
+  suffices ∃ α : Fin N → ℝ, IsMixedStrategy α ∧ (∀ t : Fin N, ¬ 0 ≤ (runState t.val).center →
+      α t = 0) ∧ ∀ d, ∑ t : Fin N, α t * productDeviationVec G (p t) d ≤ 4 * ε by
+    obtain ⟨α, hα, hzero, hbound⟩ := this
+    have hterm (t : Fin N) : α t = 0 ∨ ∀ i, IsMixedStrategy (p t i) :=
+      (em (α t = 0)).imp_right fun h0 =>
+        stationaryProfile_isMixedStrategy (by_contra fun h => h0 (hzero t h))
+    let σ := Convexity.StdSimplex.ofFintype (fun s => ∑ t : Fin N, α t * productWeight (p t) s)
+      (fun s => sum_nonneg fun t _ => (hterm t).elim (fun h0 => by simp [h0]) fun h =>
+        mul_nonneg (hα.nonneg t) (productWeight_nonneg (fun i => (h i).nonneg) s))
+      (by
+        rw [sum_comm]
+        exact (sum_congr rfl fun t _ => (hterm t).elim (fun h0 => by simp [h0]) fun h => by
+          rw [← mul_sum, sum_productWeight fun i => (h i).sum_eq_one, mul_one]).trans hα.sum_eq_one)
+    refine ⟨α, hα, hzero, fun _ => stationaryProfile_isMixedStrategy, σ, fun _ => rfl, ?_⟩
+    simpa only [mul_left_comm, mul_assoc] using isApproxCorrelatedEquilibrium_of_ceMatrix_mulVec_le
+      (σ := σ) fun d => (le_of_eq <| by
+        rw [show (fun s => σ.weights s) = ∑ t : Fin N, α t • productWeight (p t) from
+            funext fun s => by simp [σ], mulVec_sum, Finset.sum_apply]
+        exact sum_congr rfl fun t _ => (hterm t).elim (fun h0 => by simp [h0]) fun h => by
+          rw [mulVec_smul, Pi.smul_apply, smul_eq_mul,
+            ceMatrix_mulVec_productWeight G fun j => (h j).sum_eq_one]).trans (hbound d)
   by_cases hι : IsEmpty ι
-  · exact ⟨Pi.single ⟨0, by simpa using hN⟩ 1, isMixedStrategy_single _, fun d => isEmptyElim d.1⟩
-  obtain ⟨i₀⟩ := not_isEmpty_iff.1 hι
-  have : Nonempty (Deviation ι S) := ⟨⟨i₀, Classical.arbitrary _, Classical.arbitrary _⟩⟩
+  · exact ⟨Pi.single ⟨0, by simpa using hN⟩ 1, isMixedStrategy_single _,
+      fun _ ht => (ht fun d => isEmptyElim d.1).elim, fun d => isEmptyElim d.1⟩
+  have : Nonempty (Deviation ι S) :=
+    ⟨⟨(not_isEmpty_iff.1 hι).some, Classical.arbitrary _, Classical.arbitrary _⟩⟩
   set m : ℕ := Fintype.card (Deviation ι S)
-  have hm_pos : 0 < m := Fintype.card_pos
   by_cases hearly : ∃ t : Fin N, productCutOracle G (runState t.val).center = none
-  · obtain ⟨t₀, ht₀⟩ := hearly
-    unfold productCutOracle at ht₀; dsimp only at ht₀
-    split_ifs at ht₀ with hneg _ hv0
-    have hnn : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-    refine ⟨Pi.single t₀ 1, isMixedStrategy_single t₀, fun d => ?_⟩
-    simpa [Pi.single_apply, visitedProfile, hnn, hv0] using (by positivity : (0 : ℝ) ≤ 4 * ε)
+  · obtain ⟨t₀, hnn, _, hv⟩ := hearly.imp fun t ht => (productCutOracle_eq_none_iff G _).1 ht
+    exact ⟨Pi.single t₀ 1, isMixedStrategy_single t₀,
+      fun t ht => Pi.single_eq_of_ne (fun h : t = t₀ => ht (h ▸ hnn)) _,
+      fun d => by simpa [Pi.single_apply, p] using (hv d).trans (by positivity)⟩
   push Not at hearly
-  let validSteps : Finset (Fin N) :=
-    univ.filter fun t => 0 ≤ (runState t.val).center ∧ ∑ d, (runState t.val).center d ≤ 1
-  let V : Matrix (Deviation ι S) validSteps ℝ :=
-    Matrix.of fun d t => productDeviationVec G (visitedProfile t.val) d - 4 * ε
+  let valid (t : Fin N) := 0 ≤ (runState t.val).center ∧ ∑ d, (runState t.val).center d ≤ 1
+  let validSteps : Finset (Fin N) := univ.filter valid
+  let V : Matrix _ validSteps ℝ := Matrix.of fun d t => productDeviationVec G (p t.val) d - 4 * ε
   obtain ⟨x, hx0, hx1, hVx⟩ := (exists_prob_mulVec_le_zero_iff V).2 fun ⟨y, hy0, hy1⟩ => by
-    have hs : 0 ≤ ∑ d, y d := sum_nonneg fun d _ => hy0 d
-    set a₁ : ℝ := 6 * (m : ℝ); set a₂ : ℝ := 3 * (m : ℝ) * (2 * B + 1) / ε
-    set r : ℝ := 1 / max a₁ a₂ with hr_def
-    have hr_pos : 0 < r := by positivity
-    have hr_max : r * max a₁ a₂ = 1 := one_div_mul_cancel (by positivity)
-    set denom : ℝ := 1 + 4 * ε * ∑ d, y d
-    have hdenom : 0 < denom := by positivity
-    refine not_exists_dual_of_ellipsoid_cuts (cut := productCutOracle G)
-      (valid := fun t => 0 ≤ (runState t.val).center ∧ ∑ d, (runState t.val).center d ≤ 1)
-      (u := fun t => productDeviationVec G (stationaryProfile (runState t.val).center))
-      (w := (2 * ε / denom) • y) (δ := ε) (K := 2 * B) hr_pos zero_lt_one
-      (smul_nonneg (by positivity) hy0) ?_ ?_ ?_ ?_ ?_ (by rwa [hr_def, one_div_one_div])
-    · simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum]
-      linarith [mul_le_mul_of_nonneg_left (le_max_left a₁ a₂) hr_pos.le,
-        show 2 * ε / denom * ∑ d, y d ≤ 1 / 2 by
-          rw [div_mul_eq_mul_div, div_le_iff₀ hdenom]; linarith]
+    set M := max (6 * (m : ℝ)) (3 * (m : ℝ) * (2 * B + 1) / ε)
+    have hM : 0 < M := lt_of_lt_of_le (by positivity) (le_max_left _ _)
+    have hden : 0 < 1 + 4 * ε * ∑ d, y d := by
+      linarith [mul_nonneg hε.le (sum_nonneg (s := univ) fun d _ => hy0 d)]
+    refine not_exists_dual_of_ellipsoid_cuts (cut := productCutOracle G) (valid := valid)
+      (u := fun t => productDeviationVec G (p t)) (w := (2 * ε / (1 + 4 * ε * ∑ d, y d)) • y)
+      (δ := ε) (K := 2 * B) (one_div_pos.2 hM) zero_lt_one (smul_nonneg (by positivity) hy0)
+      ?_ ?_ ?_ ?_ ?_ (by rwa [one_div_one_div])
+    · simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum, mul_one_div]
+      linarith [((div_le_iff₀ hM).2 (by linarith [show 6 * (m : ℝ) ≤ M from le_max_left _ _]) :
+        3 * (m : ℝ) / M ≤ 1 / 2), (div_mul_eq_mul_div (2 * ε) _ _).trans_le
+        ((div_le_iff₀ hden).2 (by linarith) : (2 * ε * ∑ d, y d) / (1 + 4 * ε * ∑ d, y d) ≤ 1 / 2)]
     · intro t ht
       have h := hy1 ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩
-      simp only [vecMul, dotProduct, V, of_apply, visitedProfile, ht.1, ↓reduceIte, mul_sub,
-        sum_sub_distrib, ← sum_mul] at h
-      rw [dotProduct_smul, dotProduct_comm, smul_eq_mul, div_mul_eq_mul_div,
-        le_div_iff₀ hdenom, dotProduct]
+      simp only [vecMul, dotProduct, V, of_apply, mul_sub, sum_sub_distrib, ← sum_mul] at h
+      rw [dotProduct_smul, dotProduct_comm, smul_eq_mul, div_mul_eq_mul_div, le_div_iff₀ hden,
+        dotProduct]
       exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
     · rintro t ht ⟨i, a, b⟩
       have hp := stationaryProfile_isMixedStrategy (S := S) ht.1
-      have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg)
-        (fun j => (hp j).sum_eq_one) (hcost i) c
+      have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg) (fun j => (hp j).sum_eq_one)
+        (hcost i) c
       rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
       exact (mul_le_mul ((hp i).le_one a) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
         (by linarith [hdev a, hdev b])
-    · have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
-      rw [hr_max, mul_div_assoc', div_le_one hε] at h
-      linarith [show 0 ≤ 3 * (m : ℝ) * r by positivity]
+    · rw [show (m : ℝ) * (2 * B * (3 * (1 / M))) = 6 * m * B / M by ring, div_le_iff₀ hM]
+      linarith [(div_le_iff₀ hε).1 (show 3 * (m : ℝ) * (2 * B + 1) / ε ≤ M from le_max_right _ _)]
     · intro t ht
       have hne := hearly ⟨t, ht⟩
       simp only [one_pow, one_smul]
-      set c := (runState t).center
-      change ∃ a, productCutOracle G c = some a ∧ a ≠ 0 ∧ _
       dsimp only [productCutOracle] at hne ⊢
-      by_cases hneg : ∃ d, c d < 0
-      · exact ⟨_, by simp only [hneg, ↓reduceDIte], (neg_single_cut (Classical.choose_spec hneg)).1,
-          fun y hy _ _ => (neg_single_cut (Classical.choose_spec hneg)).2 y hy⟩
-      simp only [hneg, ↓reduceDIte] at hne ⊢
-      by_cases hsum : 1 < ∑ d, c d
-      · exact ⟨fun _ => 1, by simp only [hsum, ↓reduceIte],
-          fun h0 => by simpa using congrFun h0 (Classical.arbitrary _),
+      split_ifs at hne ⊢ with hneg hsum hv
+      · exact ⟨_, rfl, (neg_single_cut hneg.choose_spec).1, fun y hy _ _ =>
+          (neg_single_cut hneg.choose_spec).2 y hy⟩
+      · exact ⟨fun _ => 1, rfl, fun h0 => by simpa using congrFun h0 (Classical.arbitrary _),
           fun y _ hy_sum _ => by simpa only [dotProduct, one_mul] using hy_sum.trans hsum.le⟩
-      simp only [hsum, ↓reduceIte] at hne ⊢
-      have hv0 : productDeviationVec G (stationaryProfile c) ≠ 0 := fun h => by simp [h] at hne
-      have hc_nn : 0 ≤ c := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-      refine ⟨_, by simp only [hv0, ↓reduceIte], neg_ne_zero.2 hv0, fun y _ _ hy_u => ?_⟩
-      rw [neg_dotProduct, neg_dotProduct, dotProduct_productDeviationVec_stationaryProfile G hc_nn]
-      linarith [hy_u ⟨t, ht⟩ ⟨hc_nn, not_lt.1 hsum⟩]
+      · exact (hne rfl).elim
+      · have hnn : 0 ≤ (runState t).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+        refine ⟨_, rfl, neg_ne_zero.2 fun h0 => hv h0.le, fun y _ _ hy_u => ?_⟩
+        rw [neg_dotProduct, neg_dotProduct, dotProduct_productDeviationVec_stationaryProfile G hnn]
+        linarith [hy_u ⟨t, ht⟩ ⟨hnn, not_lt.1 hsum⟩]
   let α : Fin N → ℝ := fun t => if ht : t ∈ validSteps then x ⟨t, ht⟩ else 0
-  have hα_sum (g : Fin N → ℝ) : ∑ t, α t * g t = ∑ t : validSteps, x t * g t := by
+  have hα_sum (g : Fin N → ℝ) : ∑ t, α t * g t = ∑ t : validSteps, g t.val * x t := by
     rw [← sum_subset (subset_univ validSteps) fun _ _ ht => by simp [α, ht], ← sum_coe_sort]
-    exact sum_congr rfl fun t _ => by simp [α, t.property]
-  refine ⟨α, isMixedStrategy_iff.2 ⟨fun t => by dsimp only [α]; split_ifs; exacts [hx0 _, le_rfl],
-      by simpa only [Pi.one_apply, mul_one, hx1] using hα_sum 1⟩, fun d => ?_⟩
-  have h := hVx d
-  simp only [mulVec, dotProduct, V, of_apply, sub_mul, sum_sub_distrib, ← mul_sum, hx1, mul_one,
-    Pi.zero_apply] at h
-  rw [hα_sum]; simp only [mul_comm (x _)]; linarith
+    exact sum_congr rfl fun t _ => by simp [α, t.property, mul_comm]
+  exact ⟨α, isMixedStrategy_iff.2 ⟨fun t => dite (t ∈ validSteps)
+      (fun ht => by simpa [α, ht] using hx0 ⟨t, ht⟩) (fun ht => by simp [α, ht]),
+      by simpa only [Pi.one_apply, one_mul, mul_one, hx1] using hα_sum 1⟩,
+    fun t ht => dite_eq_right fun h => (ht (mem_filter.1 h).2.1).elim, fun d => sub_nonpos.1 (by
+      simpa only [hα_sum, mulVec, dotProduct, V, of_apply, sub_mul, sum_sub_distrib, ← mul_sum,
+        hx1, mul_one, Pi.zero_apply] using hVx d)⟩
 
 /-- Initial Cramer ball radius for exact derandomized Ellipsoid Against Hope on a game with
 `m = Fintype.card (Deviation ι S)` deviations and integer costs bounded by `B`. -/
@@ -936,17 +977,18 @@ noncomputable def exactInnerRadius (m B : ℕ) : ℝ :=
   1 / (3 * (m : ℝ) * ((max 1 (2 * B) : ℕ) : ℝ))
 
 /-- **Exact Ellipsoid Against Hope with conditional-expectation derandomization**
-(exact-arithmetic iteration/oracle step of [Papadimitriou2007], Theorem 2.6, pp. 48–49, with
-Jiang and Leyton-Brown's 2015 pure-profile derandomization; finite-precision machine complexity
-remains open under #7789):
+(exact-arithmetic iteration and existence intermediate step with Jiang and Leyton-Brown's 2015
+pure-profile derandomization; cited context: [Papadimitriou2007], Theorem 2.6, p. 49, which is the
+polynomial-time correlated-equilibrium result under its payoff assumptions; finite-precision
+execution, formal query bounds, and LP extraction of the equilibrium are left out of scope here):
 
 For any finite game `G : CostGame ι S` with integer costs bounded in absolute value by `B : ℕ`,
 let `m = Fintype.card (Deviation ι S)` and `R = exactCramerRadius m B`, `r = exactInnerRadius m B`.
 Running `Cslib.Algorithms.Ellipsoid.run (derandomizedCutOracle G) (R² • 1) 0` for any
-`N > 2 m (m + 1) ln (R / r)` steps (which is `O(m³ log(m (B + 1)))`) yields an **exact** (`ε = 0`)
-correlated equilibrium `σ` of `G` supported entirely on the visited derandomized pure profiles
-`derandomizeProfile G c_t (stationaryProfile c_t)` (for steps `t < N` with `0 ≤ c_t`), with
-support cardinality at most `min N (m + 1)`. -/
+`N > 2 m (m + 1) ln (R / r)` steps (which is `O(m³ log(m (B + 1)))`) proves existence of an
+**exact** (`ε = 0`) correlated equilibrium `σ` of `G` supported strictly on nonnegative-center
+visited derandomized pure profiles `derandomizeProfile G c_t (stationaryProfile c_t)` (`0 ≤ c_t`),
+with support cardinality at most `min N (m + 1)`. -/
 theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
     (hcost : ∃ costInt : ι → (∀ i, S i) → ℤ,
       (∀ i s, G.cost i s = costInt i s) ∧ (∀ i s, |costInt i s| ≤ B))
@@ -958,117 +1000,103 @@ theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
     let m := Fintype.card (Deviation ι S)
     let R := exactCramerRadius m B
     let runState := Cslib.Algorithms.Ellipsoid.run (derandomizedCutOracle G) ((R ^ 2) • 1) 0
-    let visitedPure : Fin N → (∀ i, S i) := fun t =>
-      open Classical in
-      if 0 ≤ (runState t.val).center then
-        derandomizeProfile G (runState t.val).center (stationaryProfile (runState t.val).center)
-      else
-        fun i => Classical.arbitrary (S i)
     ∃ σ : Convexity.StdSimplex ℝ (∀ i, S i),
       G.IsCorrelatedEquilibrium σ ∧
-      (∀ s ∈ σ.weights.support, ∃ t : Fin N, s = visitedPure t) ∧
+      (∀ s ∈ σ.weights.support, ∃ t : Fin N, 0 ≤ (runState t.val).center ∧
+        s = derandomizeProfile G (runState t.val).center
+          (stationaryProfile (runState t.val).center)) ∧
       σ.weights.support.card ≤ min N (m + 1) := by
   classical
-  intro m R runState visitedPure
-  obtain ⟨costInt, hcost_eq, hcost_le⟩ := hcost
-  suffices ∃ σ₀ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ₀ ∧
-      ∀ s ∈ σ₀.weights.support, ∃ t : Fin N, s = visitedPure t by
-    obtain ⟨σ₀, hσ₀, hsupp₀⟩ := this
-    obtain ⟨σ, hσ, hsub, hcard_m⟩ :=
-      exists_isCorrelatedEquilibrium_support_subset_and_card_le G hσ₀
-    refine ⟨σ, hσ, fun s hs => hsupp₀ s (hsub hs), le_min ?_ hcard_m⟩
-    exact (card_le_card (t := univ.image visitedPure) fun s hs =>
-      let ⟨t, ht⟩ := hsupp₀ s (hsub hs); ht ▸ mem_image_of_mem _ (mem_univ t)).trans
-      (card_image_le.trans_eq (card_fin N))
-  have hsingle (t : Fin N) (ht : G.IsPureNash (visitedPure t)) :
-      ∃ σ₀ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ₀ ∧
-        ∀ s ∈ σ₀.weights.support, ∃ t : Fin N, s = visitedPure t :=
-    ⟨Convexity.StdSimplex.single (visitedPure t), ht.isCorrelatedEquilibrium, fun s hs => ⟨t, by
-      rwa [Convexity.StdSimplex.weights_single, Finsupp.support_single _ one_ne_zero,
-        mem_singleton] at hs⟩⟩
+  intro m R runState
+  let dp : Fin N → ∀ i, S i := fun t =>
+    derandomizeProfile G (runState t.val).center (stationaryProfile (runState t.val).center)
+  have hsingle (t : Fin N) (hnn : 0 ≤ (runState t.val).center) (ht : G.IsPureNash (dp t)) :
+      ∃ σ, G.IsCorrelatedEquilibrium σ ∧ (∀ s ∈ σ.weights.support, ∃ t' : Fin N,
+        0 ≤ (runState t'.val).center ∧ s = dp t') ∧ σ.weights.support.card ≤ min N (m + 1) :=
+    ⟨Convexity.StdSimplex.single (dp t), ht.isCorrelatedEquilibrium,
+      fun s hs => ⟨t, hnn, by simpa [Finsupp.support_single _ one_ne_zero] using hs⟩, by
+      simpa [Finsupp.support_single _ one_ne_zero] using
+        le_min (Nat.succ_le_of_lt (Fin.pos t)) (Nat.le_add_left 1 m)⟩
   by_cases hι : IsEmpty ι
-  · exact hsingle ⟨0, by simpa using hN⟩ fun i => isEmptyElim i
-  obtain ⟨i₀⟩ := not_isEmpty_iff.1 hι
-  have : Nonempty (Deviation ι S) := ⟨⟨i₀, Classical.arbitrary _, Classical.arbitrary _⟩⟩
-  have hm_pos : 0 < m := Fintype.card_pos
-  set H : ℕ := max 1 (2 * B)
-  have hH_ge : 1 ≤ H := le_max_left 1 (2 * B)
-  have hr_pos : 0 < exactInnerRadius m B := by unfold exactInnerRadius; positivity
-  have hR_pos : 0 < R := by unfold R exactCramerRadius; positivity
+  · exact hsingle ⟨0, by simpa using hN⟩ (fun d => isEmptyElim d.1) fun i => isEmptyElim i
+  have : Nonempty (Deviation ι S) :=
+    ⟨⟨(not_isEmpty_iff.1 hι).some, Classical.arbitrary _, Classical.arbitrary _⟩⟩
   by_cases hearly : ∃ t : Fin N, derandomizedCutOracle G (runState t.val).center = none
-  · obtain ⟨t₀, ht₀⟩ := hearly
-    unfold derandomizedCutOracle at ht₀; dsimp only at ht₀
-    split_ifs at ht₀ with hneg hu0
-    have hnn : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-    refine hsingle t₀ fun i b => ?_
-    have h := congrFun hu0 ⟨i, (visitedPure t₀ i, b)⟩
-    simp only [visitedPure, hnn, ↓reduceIte, ceMatrix_apply, Pi.zero_apply, sub_eq_zero] at h
-    simp only [visitedPure, hnn, ↓reduceIte, h, le_refl]
+  · obtain ⟨t₀, hnn, hpne⟩ := hearly.imp fun t ht => (derandomizedCutOracle_eq_none_iff G _).1 ht
+    exact hsingle t₀ hnn hpne
   push Not at hearly
-  let validSteps : Finset (Fin N) := univ.filter fun t => 0 ≤ (runState t.val).center
+  obtain ⟨costInt, hcost_eq, hcost_le⟩ := hcost
   let ceInt : Deviation ι S → (∀ i, S i) → ℤ := fun ⟨i, a, b⟩ s =>
     if s i = a then costInt i s - costInt i (update s i b) else 0
-  have hceInt_cast (d : Deviation ι S) (s : ∀ i, S i) : (ceInt d s : ℝ) = ceMatrix G d s := by
-    rcases d with ⟨i, a, b⟩; simp only [ceInt, ceMatrix_apply]; split_ifs <;> simp [hcost_eq]
-  have hceInt_le (d : Deviation ι S) (s : ∀ i, S i) : |ceInt d s| ≤ (H : ℤ) := by
-    rcases d with ⟨i, a, b⟩; simp only [ceInt]; split_ifs
-    · exact (abs_sub _ _).trans <| (add_le_add (hcost_le _ _) (hcost_le _ _)).trans
-        (by exact_mod_cast (show B + B ≤ H by omega))
-    · simp
-  let U : Matrix validSteps (Deviation ι S) ℤ := Matrix.of fun t d => ceInt d (visitedPure t.val)
+  have hceInt_cast : ∀ d s, (ceInt d s : ℝ) = ceMatrix G d s
+    | ⟨i, a, b⟩, s => by simp only [ceInt, ceMatrix_apply]; split_ifs <;> simp [hcost_eq]
+  have hceInt_le : ∀ d s, |ceInt d s| ≤ (max 1 (2 * B) : ℕ)
+    | ⟨i, a, b⟩, s => by
+      dsimp only [ceInt]
+      split_ifs
+      · exact (abs_sub _ _).trans <| (add_le_add (hcost_le _ _) (hcost_le _ _)).trans
+          (by exact_mod_cast (show B + B ≤ max 1 (2 * B) by omega))
+      · simp
+  let validSteps : Finset (Fin N) := univ.filter fun t => 0 ≤ (runState t.val).center
+  let U : Matrix validSteps (Deviation ι S) ℤ := Matrix.of fun t d => ceInt d (dp t.val)
   obtain ⟨x, hx0, hx1, hUx⟩ :=
     (exists_prob_mulVec_le_zero_iff (U.map (Int.cast : ℤ → ℝ))ᵀ).2 fun ⟨y₀, hy₀_nn, hy₀_ge⟩ => by
       obtain ⟨yStar, hyStar_nn, hyStar_ge, hyStar_le⟩ :=
-        exists_bounded_solution_of_int_ge_one (U := U) hH_ge (fun t d => hceInt_le d _) hy₀_nn
-          (fun t => by simpa [vecMul_transpose] using hy₀_ge t)
+        exists_bounded_solution_of_int_ge_one (U := U) (le_max_left 1 (2 * B))
+          (fun t d => hceInt_le d _) hy₀_nn (fun t => by simpa [vecMul_transpose] using hy₀_ge t)
       refine not_exists_dual_of_ellipsoid_cuts (cut := derandomizedCutOracle G)
-        (valid := fun t => 0 ≤ (runState t.val).center)
-        (u := fun t d => ceMatrix G d (visitedPure t))
-        (w := (2 : ℝ) • yStar) (δ := 1) (K := H) hr_pos hR_pos
+        (valid := fun t => 0 ≤ (runState t.val).center) (u := fun t d => ceMatrix G d (dp t))
+        (w := (2 : ℝ) • yStar) (δ := 1) (K := (max 1 (2 * B) : ℕ))
+        (by unfold exactInnerRadius; positivity) (by unfold exactCramerRadius; positivity)
         (smul_nonneg zero_le_two hyStar_nn) ?_ ?_
         (fun t _ d => by rw [← hceInt_cast]; exact_mod_cast hceInt_le d _)
-        (le_of_eq (by unfold exactInnerRadius; dsimp only [m, H]; field_simp)) ?_ hN
+        (le_of_eq (by unfold exactInnerRadius; field_simp)) ?_ hN
       · have h3mr : 3 * (m : ℝ) * exactInnerRadius m B ≤ 1 := by
           rw [exactInnerRadius, mul_one_div, div_le_one (by positivity)]
-          exact le_mul_of_one_le_right (by positivity) (by exact_mod_cast hH_ge)
-        have hw_le : ∑ d, ((2 : ℝ) • yStar) d ≤ 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) :=
+          exact le_mul_of_one_le_right (by positivity) (by exact_mod_cast le_max_left 1 (2 * B))
+        have hw_le : ∑ d, ((2 : ℝ) • yStar) d ≤ R - 1 :=
           (sum_le_sum fun d _ => mul_le_mul_of_nonneg_left (by simpa using hyStar_le d)
-            zero_le_two).trans_eq (by simp [m]; ring)
-        linarith [show R = 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) + 1 from rfl]
+            zero_le_two).trans_eq (by simp [R, exactCramerRadius, m]; ring)
+        linarith
       · intro t ht
-        have h := hyStar_ge ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩
-        simp only [U, map_apply, of_apply, mulVec, dotProduct, hceInt_cast] at h
-        rw [dotProduct_smul, smul_eq_mul, dotProduct]; linarith
+        rw [dotProduct_smul, smul_eq_mul]
+        linarith [show 1 ≤ (fun d => ceMatrix G d (dp t)) ⬝ᵥ yStar by
+          simpa only [U, map_apply, of_apply, mulVec, dotProduct, hceInt_cast] using
+            hyStar_ge ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩]
       · intro t ht
         have hne := hearly ⟨t, ht⟩
-        set c := (runState t).center
-        change ∃ a, derandomizedCutOracle G c = some a ∧ a ≠ 0 ∧ _
         dsimp only [derandomizedCutOracle] at hne ⊢
-        by_cases hneg : ∃ d, c d < 0
-        · exact ⟨_, by simp only [hneg, ↓reduceDIte],
-            (neg_single_cut (Classical.choose_spec hneg)).1,
-            fun y hy _ _ => (neg_single_cut (Classical.choose_spec hneg)).2 y hy⟩
-        simp only [hneg, ↓reduceDIte] at hne ⊢
-        have hu0 : (fun d => ceMatrix G d (derandomizeProfile G c (stationaryProfile c))) ≠ 0 :=
-          fun h => by simp [h] at hne
-        have hc_nn : 0 ≤ c := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-        refine ⟨_, by simp only [hu0, ↓reduceIte], neg_ne_zero.2 hu0, fun y _ _ hy_u => ?_⟩
-        rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff, dotProduct_comm _ c]
-        exact (derandomizeProfile_stationaryProfile_nonpos G hc_nn).trans
-          (zero_le_one.trans (by simpa [visitedPure, c, hc_nn] using hy_u ⟨t, ht⟩ hc_nn))
-  let w : (∀ i, S i) → ℝ := fun s => ∑ t : validSteps, if visitedPure t.val = s then x t else 0
+        split_ifs at hne ⊢ with hneg hu
+        · exact ⟨_, rfl, (neg_single_cut hneg.choose_spec).1, fun y hy _ _ =>
+            (neg_single_cut hneg.choose_spec).2 y hy⟩
+        · exact (hne rfl).elim
+        · have hnn : 0 ≤ (runState t).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+          refine ⟨_, rfl, neg_ne_zero.2 fun h0 => hu h0.le, fun y _ _ hy_u => ?_⟩
+          rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff, dotProduct_comm _ (runState t).center]
+          exact (derandomizeProfile_stationaryProfile_nonpos G hnn).trans
+            (zero_le_one.trans (hy_u ⟨t, ht⟩ hnn))
+  let w : (∀ i, S i) → ℝ := fun p => ∑ t : validSteps, if dp t.val = p then x t else 0
   let σ₀ := Convexity.StdSimplex.ofFintype w
     (fun _ => sum_nonneg fun t _ => by split_ifs <;> [exact hx0 t; exact le_rfl])
-    (by simp only [w]; rw [sum_comm]; simpa only [sum_ite_eq, mem_univ, ↓reduceIte] using hx1)
-  refine ⟨σ₀, (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ₀).2 fun d =>
-      (le_of_eq ?_).trans (hUx d), fun s hs => ?_⟩
-  · simp only [σ₀, Convexity.StdSimplex.weights_ofFintype, w, mulVec, dotProduct, mul_sum,
-      mul_ite, mul_zero]
-    rw [sum_comm]
-    exact sum_congr rfl fun t _ => by simp [U, hceInt_cast]
-  · rw [Finsupp.mem_support_iff, Convexity.StdSimplex.weights_ofFintype] at hs
-    obtain ⟨t, -, ht⟩ := exists_ne_zero_of_sum_ne_zero hs
-    exact ⟨t.val, by_contra fun h => ht (ite_eq_right fun h' => h h'.symm)⟩
+    (by
+      rw [show ∑ p, w p = ∑ t : validSteps, x t by simp [w, sum_comm]]
+      exact hx1)
+  have hσ₀ : G.IsCorrelatedEquilibrium σ₀ :=
+    (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ₀).2 fun d => (le_of_eq (by
+      simp only [σ₀, Convexity.StdSimplex.weights_ofFintype, w, mulVec, dotProduct, mul_sum,
+        mul_ite, mul_zero]
+      rw [sum_comm]
+      exact sum_congr rfl fun t _ => by simp [U, hceInt_cast])).trans (hUx d)
+  obtain ⟨σ, hσ, hsub, hcard_m⟩ := exists_isCorrelatedEquilibrium_support_subset_and_card_le G hσ₀
+  have hsupp (s) (hs : s ∈ σ.weights.support) : ∃ t : validSteps, s = dp t.val := by
+    obtain ⟨t, -, ht⟩ := exists_ne_zero_of_sum_ne_zero <|
+      by simpa [σ₀] using Finsupp.mem_support_iff.1 (hsub hs)
+    exact ⟨t, by_contra fun h => ht (ite_eq_right fun h' => h h'.symm)⟩
+  exact ⟨σ, hσ, fun s hs =>
+      (hsupp s hs).elim fun t ht => ⟨t.val, (mem_filter.1 t.property).2, ht⟩,
+    le_min ((card_le_card (t := univ.image dp) fun s hs =>
+      (hsupp s hs).elim fun t ht => ht ▸ mem_image_of_mem _ (mem_univ t.val)).trans
+      (card_image_le.trans_eq (card_fin N))) hcard_m⟩
 
 /-- **Polynomial iteration-count upper bound**: for `m ≥ 1` deviations and integer costs bounded by
 `B`, the exact-arithmetic iteration threshold `2 m (m + 1) ln (R / r)` is bounded by

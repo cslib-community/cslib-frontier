@@ -29,7 +29,7 @@ import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredParallelRepetition
 
 register_result "anchored-quantum-parallel-repetition" where
   title := "Anchored quantum parallel repetition theorem \
-    (entangled value and fixed-dimension decay)"
+    (entangled value and fixed-dimension bounds)"
   topic := "nonlocal games"
   sources := [
     { paper := BavarianVidickYuen2022,
@@ -46,15 +46,18 @@ register_result "anchored-quantum-parallel-repetition" where
     Cslib.PCP.TwoProverGame.quantumValue_anchored_pow_le_base
   ]
   review := .recorded
-  scope := "Proves exponential decay under n-fold parallel repetition for the alpha-anchored \
+  scope := "Bounds the entangled value under n-fold parallel repetition for the alpha-anchored \
     variant G.anchored alpha of any finite two-prover game G ([Finite X] [Finite Y] [Fintype A] \
     [Fintype B]) in the finite-dimensional tensor-product quantum model with pure shared states \
-    and arbitrary local POVMs. All four theorems hold unconditionally over alpha in [0, 1], \
+    and arbitrary local POVMs. The inequalities allow alpha in [0, 1], \
     n in Nat (including n = 0), arbitrary real upper bounds v and gaps eps, and possibly empty \
-    or singleton answer alphabets A and B. quantumWinProb_anchored_pow_le preserves exact local \
+    or singleton answer alphabets A and B. These bounds give exponential decay for \
+    alpha > 0 and an anchored value bound v < 1. The base-game bound gives decay for \
+    0 < alpha < 1 and G.quantumValue < 1. With nonempty answer alphabets, full anchoring \
+    gives value 1 for every n. quantumWinProb_anchored_pow_le preserves exact local \
     Hilbert spaces (iota, kappa) without dimension dilation (including asymmetric finite spaces, \
     implying the symmetric entanglement-cost statement E(G^n, p) >= E(G, 1 - eps) of Theorem 6.1 \
-    by contraposition). Strictly sharpens arXiv:1509.07466v2 Theorems 1.3 and 6.1 with explicit \
+    by contraposition). Improves the gap and anchoring powers in Theorems 1.3 and 6.1 with \
     universal constant anchoredDecayConst = 1 / (8192 * 4096 ^ 8) > 0, exponent alpha^16 * \
     (1 - v)^9 (vs alpha^48 * eps^17), natural logarithm max (log (|A| * |B|)) 1 (at most the \
     base-2 logarithm for |A| * |B| >= 2), and no 4 / eps prefactor. Registered as .recorded \

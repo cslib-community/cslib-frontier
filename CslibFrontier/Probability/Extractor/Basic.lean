@@ -9,9 +9,15 @@ module
 
 public import CslibFrontier.Probability.MinEntropy
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Probability.StatisticalDistance.Event
+import Mathlib.Tactic.Positivity
 
 /-!
 # Seeded randomness extractors
@@ -43,6 +49,8 @@ two-source extractors are the two standard ways around this.
 * `Cslib.Probability.IsStrongExtractor.isExtractor`: strong extractors are extractors.
 * `Cslib.Probability.IsExtractor.dist_le_of_isSource`,
   `Cslib.Probability.IsStrongExtractor.dist_le_of_isSource`: extraction from `(k, δ)`-sources.
+* `Cslib.Probability.IsExtractor.card_bad_avgSampler_lt`: Zuckerman's two-sided weak-source
+  averaging sampler ([ChattopadhyayZuckerman2019], Theorem 2.12).
 * `Cslib.Probability.exists_minEntropy_map_eq_pure_bool`: a reusable Boolean-fiber witness.
 * `Cslib.Probability.exists_minEntropy_map_first_eq_pure`: positive-length bit-string witness,
   fixed first output coordinate and distance at least `1 / 2` (Arora–Barak draft, exercise 16.7).
@@ -54,6 +62,8 @@ two-source extractors are the two standard ways around this.
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak07],
   January 8, 2007 draft, Chapter 16, Exercise 7
+* [E. Chattopadhyay, D. Zuckerman, *Explicit Two-Source Extractors and Resilient
+  Functions*][ChattopadhyayZuckerman2019], Theorem 2.12 (p. 670)
 * [N. Nisan, D. Zuckerman, *Randomness is Linear in Space*][NisanZuckerman1996]
 * [S. Vadhan, *Pseudorandomness*][Vadhan2012], Chapter 6
 -/
@@ -138,6 +148,97 @@ theorem IsStrongExtractor.dist_le_of_isSource (h : IsStrongExtractor ext k ε)
   (dist_triangle _
       (close.bind fun x => (PMF.uniformOfFintype Seed).map fun s => (s, ext x s)) _).trans
     (add_le_add ((dist_bind_le source close _).trans hdist) (h close hclose))
+
+/-! ### Weak-source averaging samplers (Zuckerman) -/
+
+section AveragingSampler
+open Finset
+
+private theorem IsExtractor.card_bad_avgSampler_oneSided_lt [DecidableEq Output]
+    (h : IsExtractor ext k ε) (R : Finset Output) (sgn : ℝ) (hsgn : sgn = 1 ∨ sgn = -1) :
+    let D : ℝ := (Fintype.card Seed : ℝ)
+    let μR : ℝ := (#R : ℝ) / Fintype.card Output
+    (#(Finset.univ.filter fun x : Input =>
+      ε * D < sgn * ((#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ) - μR * D)) : ℝ) <
+      (2 : ℝ) ^ k := by
+  classical
+  intro D μR
+  have hD : 0 < D := Nat.cast_pos.mpr Fintype.card_pos
+  let cnt (x : Input) : ℝ := (#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ)
+  by_contra hge
+  push Not at hge
+  let B := Finset.univ.filter fun x : Input => ε * D < sgn * (cnt x - μR * D)
+  have hB_pos : 0 < #B := by exact_mod_cast lt_of_lt_of_le (by positivity : (0 : ℝ) < 2 ^ k) hge
+  have hB_ne : B.Nonempty := Finset.card_pos.mp hB_pos
+  have hU_ent : k ≤ minEntropy (uniformOfFinset B hB_ne) := by
+    rw [minEntropy_uniformOfFinset]
+    simpa [Real.logb_rpow two_pos one_lt_two.ne'] using
+      Real.logb_le_logb_of_le one_lt_two (by positivity) hge
+  let P := (uniformOfFinset B hB_ne).bind fun x => (PMF.uniformOfFintype Seed).map fun s => ext x s
+  have hP_R : (P.toOuterMeasure (R : Set Output)).toReal = (∑ x ∈ B, cnt x / D) / (#B : ℝ) := by
+    rw [toOuterMeasure_toReal_eq_sum_ite, sum_bind_mul]
+    simp_rw [sum_map_mul, PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+      uniformOfFinset_apply_toReal, ite_mul, zero_mul, Finset.sum_ite_mem, Finset.univ_inter,
+      ← Finset.mul_sum, div_eq_inv_mul, Finset.sum_boole]
+    simp only [cnt, Finset.mem_coe, D, inv_mul_eq_div]
+  have hdiff : (∑ x ∈ B, cnt x / D) / (#B : ℝ) - μR =
+      (∑ x ∈ B, (cnt x - μR * D) / D) / (#B : ℝ) := by
+    have hsum : ∑ x ∈ B, (cnt x - μR * D) / D = (∑ x ∈ B, cnt x / D) - (#B : ℝ) * μR := by
+      rw [show (fun x => (cnt x - μR * D) / D) = fun x => cnt x / D - μR from funext fun x => by
+            rw [sub_div, mul_div_cancel_right₀ _ hD.ne'],
+        Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
+    rw [hsum, sub_div, mul_div_cancel_left₀ _ (Nat.cast_ne_zero.mpr hB_pos.ne')]
+  have havg : ε < sgn * ((P.toOuterMeasure (R : Set Output)).toReal - μR) := by
+    rw [hP_R, hdiff, mul_div_assoc', lt_div_iff₀ (Nat.cast_pos.mpr hB_pos), Finset.mul_sum]
+    calc ε * (#B : ℝ) = ∑ _x ∈ B, ε := by rw [Finset.sum_const, nsmul_eq_mul, mul_comm]
+      _ < ∑ x ∈ B, sgn * ((cnt x - μR * D) / D) :=
+        Finset.sum_lt_sum_of_nonempty hB_ne fun x hx => by
+          rw [← mul_div_assoc, lt_div_iff₀ hD]
+          exact (Finset.mem_filter.mp hx).2
+  have hdist := abs_toOuterMeasure_toReal_sub_le_dist P (PMF.uniformOfFintype Output)
+    (R : Set Output)
+  rw [toOuterMeasure_uniformOfFintype_toReal,
+    show (#(Finset.univ.filter fun x => x ∈ (R : Set Output)) : ℝ) / Fintype.card Output = μR by
+      simp [μR]] at hdist
+  have habs : sgn * ((P.toOuterMeasure (R : Set Output)).toReal - μR) ≤
+      |(P.toOuterMeasure (R : Set Output)).toReal - μR| := by
+    rcases hsgn with rfl | rfl
+    · exact (one_mul _).trans_le (le_abs_self _)
+    · exact (neg_one_mul _).trans_le (neg_le_abs _)
+  linarith [h (uniformOfFinset B hB_ne) hU_ent]
+
+/-- **Zuckerman's two-sided weak-source averaging sampler** ([ChattopadhyayZuckerman2019],
+Theorem 2.12, p. 670): for any `(k, ε)`-extractor `ext` and target `R : Finset Output` with
+density `μ_R = #R / |Output|`, fewer than `2 ^ (k + 1)` inputs deviate from `μ_R * |Seed|` by
+strictly more than `ε * |Seed|`. -/
+theorem IsExtractor.card_bad_avgSampler_lt [DecidableEq Output] (h : IsExtractor ext k ε)
+    (R : Finset Output) :
+    let D : ℝ := (Fintype.card Seed : ℝ)
+    let μR : ℝ := (#R : ℝ) / Fintype.card Output
+    (#(Finset.univ.filter fun x : Input =>
+      ε * D < |(#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ) - μR * D|) : ℝ) <
+      (2 : ℝ) ^ (k + 1) := by
+  classical
+  intro D μR
+  let cnt (x : Input) : ℝ := (#(Finset.univ.filter fun s : Seed => ext x s ∈ R) : ℝ)
+  have hsub : (Finset.univ.filter fun x : Input => ε * D < |cnt x - μR * D|) ⊆
+      (Finset.univ.filter fun x : Input => ε * D < (1 : ℝ) * (cnt x - μR * D)) ∪
+        (Finset.univ.filter fun x : Input => ε * D < (-1 : ℝ) * (cnt x - μR * D)) := fun x hx => by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_union] at hx ⊢
+    rcases lt_abs.mp hx with h1 | h2
+    · exact Or.inl (by linarith)
+    · exact Or.inr (by linarith)
+  have hcard : (#(Finset.univ.filter fun x : Input => ε * D < |cnt x - μR * D|) : ℝ) ≤
+      (#(Finset.univ.filter fun x : Input => ε * D < (1 : ℝ) * (cnt x - μR * D)) : ℝ) +
+        (#(Finset.univ.filter fun x : Input => ε * D < (-1 : ℝ) * (cnt x - μR * D)) : ℝ) := by
+    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  have hpow : (2 : ℝ) ^ (k + 1) = (2 : ℝ) ^ k + (2 : ℝ) ^ k := by
+    rw [Real.rpow_add two_pos, Real.rpow_one]
+    ring
+  linarith [h.card_bad_avgSampler_oneSided_lt R 1 (Or.inl rfl),
+    h.card_bad_avgSampler_oneSided_lt R (-1) (Or.inr rfl)]
+
+end AveragingSampler
 
 /-! ### Seedless extraction is impossible -/
 

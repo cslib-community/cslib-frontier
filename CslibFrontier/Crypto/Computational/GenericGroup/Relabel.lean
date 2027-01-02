@@ -82,7 +82,8 @@ noncomputable def relabel {α : Type} (j : ZMod q ↪ S)
     (A : ProbOracleComp (GroupOracleSpec q S) α) : ProbOracleComp (GroupOracleSpec q (ZMod q)) α :=
   ProbOracleComp.simulate (relabelHandler j) A
 
-private theorem partialInv_comp_perm (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q)) (ℓ : S) :
+/-- The partial inverse of `j ∘ σ` maps `ℓ` to `σ.symm` applied to the partial inverse of `j`. -/
+theorem partialInv_comp_perm (j : ZMod q ↪ S) (σ : Equiv.Perm (ZMod q)) (ℓ : S) :
     Function.partialInv (fun β => j (σ β)) ℓ = (Function.partialInv j ℓ).map σ.symm := by
   have hj : Function.IsPartialInv j (Function.partialInv j) := j.injective.isPartialInv
   have hjσ : Function.IsPartialInv (fun β => j (σ β)) (Function.partialInv fun β => j (σ β)) :=

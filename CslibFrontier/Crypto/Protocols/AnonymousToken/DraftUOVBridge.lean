@@ -13,11 +13,11 @@ public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Redundant
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Classical-ROM draft-issuer conservation via UOV hash-and-sign
@@ -40,6 +40,20 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   without invoking `scheme.verify`, and only `.spend` calls execute `scheme.verify` against the RO;
   together `.issue` and `.spend` calls each count `1` toward `q_R` and up to `vQ` RO verification
   queries (`q_H + q_R * vQ`).
+* **Commitment-domain range boundary (`t < bound`)**:
+  `romDraftExtractedConservation_detScheme_succProbability_le` and
+  `romDraftExtractedConservation_saltedScheme_succProbability_le` accept a commitment scheme
+  `CS` typed over unbounded `Nullifier × Context × ℕ`; finite-field commitments reducing `t : ℕ`
+  modulo `q` (such as `t ↦ (t : ZMod q)`) collide trivially at `t = 0` vs `t = q` on unbounded `ℕ`
+  and are only binding on `t < bound` (for `bound ≤ q`). Because `romDraftBridgeAdversary` enforces
+  `t < bound` on every accepted request, `detCommitmentBindingReduction_romDraftBridge_credit_lt`
+  and `saltedCommitmentBindingReduction_romDraftBridge_credit_lt` certify that every non-trivial
+  collision emitted by the binding reductions satisfies `msg₀.2.2 < bound ∧ msg₁.2.2 < bound`,
+  yielding range-bounded `Fin bound` commitment-scheme variants
+  (`romDraftExtractedConservation_detScheme_succProbability_le_of_finBound`,
+  `romDraftExtractedConservation_saltedScheme_succProbability_le_of_finBound`) and zero-binding-term
+  corollaries (`bindingExperiment_detCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn`,
+  `bindingExperiment_saltedCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn`).
 
 ## Main definitions
 
@@ -49,6 +63,8 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   `romDraftExtractedConservationExperiment`: lazy classical-ROM draft-issuer game at
   `tag = Prod.mk`.
 * `romDraftBridgeAdversary`: simulation reduction to `UOV.HashAndSign.ROMExtractedAdversary`.
+* `clampBindingCollisionFin`: pure post-processing clamping unbounded-`ℕ` binding collisions into
+  `Nullifier × Context × Fin bound`.
 
 ## Main results
 
@@ -61,6 +77,13 @@ to deterministic unsalted `UOV.HashAndSign.detScheme` and salted `UOV.HashAndSig
   `romDraftExtractedConservation_saltedScheme_succProbability_le`: concrete classical-ROM
   draft-issuer conservation bounds with loss factor `q_H + 2 * q_R + 1` for
   `UOV.HashAndSign.detScheme` and `saltedScheme`.
+* `detCommitmentBindingReduction_romDraftBridge_credit_lt`,
+  `saltedCommitmentBindingReduction_romDraftBridge_credit_lt`,
+  `romDraftExtractedConservation_detScheme_succProbability_le_of_finBound`,
+  `romDraftExtractedConservation_saltedScheme_succProbability_le_of_finBound`,
+  `bindingExperiment_detCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn`,
+  `bindingExperiment_saltedCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn`:
+  range-bounded (`t < bound`) commitment-binding bridges for finite-field commitments.
 
 ## Implementation notes
 
@@ -513,6 +536,66 @@ theorem romDraftBridgeAdversary_callBounded
         ProbOracleComp.isCostBounded_query UOV.HashAndSign.romDirectHashCost (.inr x))
       A hIn
 
+/-- Exact trace coupling between `runROMDraftExtractedConservation` and
+`UOV.HashAndSign.runROMExtractedConservation` on `romDraftBridgeAdversary`. -/
+private theorem map_runROMDraftExtractedConservation_eq
+    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK Sig Query Digest
+      IssueHint) :
+    (runROMDraftExtractedConservation com scheme policy bound A).map
+        (fun (ctx, _, ist) => (ctx, ist.accepted)) =
+      (UOV.HashAndSign.runROMExtractedConservation com scheme
+        (romDraftBridgeAdversary com scheme policy bound A)).map
+        (fun (ctx, _, accepted) => (ctx, accepted)) := by
+  simp only [runROMDraftExtractedConservation, UOV.HashAndSign.runROMExtractedConservation,
+    romDraftBridgeAdversary, pmf_norm, PMF.map_bind]
+  refine congrArg (PMF.bind scheme.keyGen) (funext fun keys => ?_)
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.map_bind]
+  refine congrArg (PMF.bind (ProbComp.eval policy.init)) (funext fun pst₀ => ?_)
+  let ist₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
+    ⟨pst₀, [], [], []⟩
+  let joint := ProbOracleComp.runWith
+    (romDraftJointStep com scheme policy bound keys) (A keys.1) (ist₀, ([], []))
+  have hlhs :
+      (ProbOracleComp.runWith (romDraftExtractedHandler com scheme policy bound keys)
+          (A keys.1) ([], ist₀)).map (fun (ctx, _, ist) => (ctx, ist.accepted)) =
+        joint.map fun (ctx, _, _, accepted) => (ctx, accepted) := by
+    have h := congrArg (PMF.map fun (ctx, _, accepted) => (ctx, accepted))
+      (ProbOracleComp.runWith_map_state_extra_of_redundant
+        (romDraftJointStep com scheme policy bound keys)
+        (romDraftExtractedHandler com scheme policy bound keys)
+        (fun (ist, cache, _) => (cache, ist))
+        (fun (_, _, accepted) => accepted)
+        (fun t => t.2.accepted)
+        (fun q ⟨ist, cache, accepted⟩ =>
+          romDraftJointStep_map_state com scheme policy bound keys q ist cache accepted)
+        (A keys.1) (ist₀, ([], [])) rfl)
+    rw [PMF.map_comp, PMF.map_comp] at h
+    exact h.symm
+  have hrhs :
+      ((ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
+          (do
+            let (ctx, _) ← (OracleComp.interpret
+              (OracleComp.sumHandler
+                (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
+                (romDraftBridgeHandler com scheme policy bound keys.1))
+              (A keys.1)).run ist₀
+            pure ctx) ([], [])).map fun (ctx, _, accepted) => (ctx, accepted)) =
+        joint.map fun (ctx, _, _, accepted) => (ctx, accepted) := by
+    rw [ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_run_interpret
+        (romDraftBridgeHandler com scheme policy bound keys.1)
+        (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
+        (A keys.1) ist₀ ([], [])]
+    change (((ProbOracleComp.runWith (romDraftJointStep com scheme policy bound keys)
+        (A keys.1) (ist₀, ([], []))).map fun (a, b, c) => ((a, b), c)).bind fun ((ctx, _), s) =>
+        ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
+          (pure ctx) s).map (fun (ctx, _, accepted) => (ctx, accepted)) = _
+    simp only [runWith_norm, pmf_norm, PMF.map]
+    rfl
+  dsimp only [Function.comp_def]
+  rw [hlhs, hrhs]
+
 /-- Exact experiment equivalence between `romDraftExtractedConservationExperiment` and
 `UOV.HashAndSign.romExtractedConservationExperiment` applied to `romDraftBridgeAdversary`:
 relies on `ProbOracleComp.runWith_map_state_extra_of_redundant` and `ROMSignature.oracle`
@@ -524,70 +607,161 @@ theorem eval_romDraftExtractedConservationExperiment_eq
     romDraftExtractedConservationExperiment com scheme policy bound A =
       UOV.HashAndSign.romExtractedConservationExperiment com scheme
         (romDraftBridgeAdversary com scheme policy bound A) := by
-  -- Step 1: couple `(targetCtx, accepted)` traces across both games via `romDraftJointStep`.
-  have htrace :
-      (runROMDraftExtractedConservation com scheme policy bound A).map
-          (fun (ctx, _, ist) => (ctx, ist.accepted)) =
-        (UOV.HashAndSign.runROMExtractedConservation com scheme
-          (romDraftBridgeAdversary com scheme policy bound A)).map
-          (fun (ctx, _, accepted) => (ctx, accepted)) := by
-    simp only [runROMDraftExtractedConservation, UOV.HashAndSign.runROMExtractedConservation,
-      romDraftBridgeAdversary, pmf_norm, PMF.map_bind]
-    refine congrArg (PMF.bind scheme.keyGen) (funext fun keys => ?_)
-    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample, PMF.bind_map, PMF.map_bind]
-    refine congrArg (PMF.bind (ProbComp.eval policy.init)) (funext fun pst₀ => ?_)
-    let ist₀ : IssuerState Nullifier Context Opening Commitment Sig PolicyState :=
-      ⟨pst₀, [], [], []⟩
-    let joint := ProbOracleComp.runWith
-      (romDraftJointStep com scheme policy bound keys) (A keys.1) (ist₀, ([], []))
-    -- Left side: drop redundant `accepted` copy using `romDraftJointStep_map_state`.
-    have hlhs :
-        (ProbOracleComp.runWith (romDraftExtractedHandler com scheme policy bound keys)
-            (A keys.1) ([], ist₀)).map (fun (ctx, _, ist) => (ctx, ist.accepted)) =
-          joint.map fun (ctx, _, _, accepted) => (ctx, accepted) := by
-      have h := congrArg (PMF.map fun (ctx, _, accepted) => (ctx, accepted))
-        (ProbOracleComp.runWith_map_state_extra_of_redundant
-          (romDraftJointStep com scheme policy bound keys)
-          (romDraftExtractedHandler com scheme policy bound keys)
-          (fun (ist, cache, _) => (cache, ist))
-          (fun (_, _, accepted) => accepted)
-          (fun t => t.2.accepted)
-          (fun q ⟨ist, cache, accepted⟩ =>
-            romDraftJointStep_map_state com scheme policy bound keys q ist cache accepted)
-          (A keys.1) (ist₀, ([], [])) rfl)
-      rw [PMF.map_comp, PMF.map_comp] at h
-      exact h.symm
-    -- Right side: collapse nested `runWith` + `run_interpret` into `joint`.
-    have hrhs :
-        ((ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
-            (do
-              let (ctx, _) ← (OracleComp.interpret
-                (OracleComp.sumHandler
-                  (fun k => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin k)))
-                  (romDraftBridgeHandler com scheme policy bound keys.1))
-                (A keys.1)).run ist₀
-              pure ctx) ([], [])).map fun (ctx, _, accepted) => (ctx, accepted)) =
-          joint.map fun (ctx, _, _, accepted) => (ctx, accepted) := by
-      rw [ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_run_interpret
-          (romDraftBridgeHandler com scheme policy bound keys.1)
-          (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
-          (A keys.1) ist₀ ([], [])]
-      change (((ProbOracleComp.runWith (romDraftJointStep com scheme policy bound keys)
-          (A keys.1) (ist₀, ([], []))).map fun (a, b, c) => ((a, b), c)).bind fun ((ctx, _), s) =>
-          ProbOracleComp.runWith (UOV.HashAndSign.romExtractedIssuerHandler com scheme keys)
-            (pure ctx) s).map (fun (ctx, _, accepted) => (ctx, accepted)) = _
-      simp only [runWith_norm, pmf_norm, PMF.map]
-      rfl
-    dsimp only [Function.comp_def]
-    rw [hlhs, hrhs]
-  -- Step 2: apply the conservation win predicate to both equal trace distributions.
   have h1 := congrArg (PMF.map fun (targetCtx, accepted) =>
     decide (Conservation.issuedAmount accepted targetCtx +
       Conservation.grantedRefund accepted targetCtx <
-      Conservation.spentDebit accepted targetCtx)) htrace
+      Conservation.spentDebit accepted targetCtx))
+    (map_runROMDraftExtractedConservation_eq com scheme policy bound A)
   simpa only [romDraftExtractedConservationExperiment,
     UOV.HashAndSign.romExtractedConservationExperiment, PMF.map_comp, Function.comp_def] using h1
+
+private def RequestCreditLt (bound : ℕ) :
+    Conservation.Request Nullifier Context Opening Commitment Sig → Prop
+  | .issue ir => ir.amount < bound
+  | .spend sr => sr.oldCredit < bound ∧ sr.newCredit < bound
+
+private theorem romDraftSpendStep_credit_lt
+    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (keys : PK × SK)
+    (req : DraftSpendRequest Nullifier Context Opening Commitment Sig)
+    (cache : List (Query × Digest))
+    (ist : IssuerState Nullifier Context Opening Commitment Sig PolicyState)
+    (hinv : ∀ r ∈ ist.accepted, RequestCreditLt bound r)
+    {reply ist' cache'}
+    (hstep : ((reply, ist'), cache') ∈
+      ((romDraftStep (M := StateT (List (Query × Digest)) PMF) com policy bound
+        (fun p => StateT.lift (ProbComp.eval p))
+        (fun tgt sig =>
+          OracleComp.interpret (ROMSignature.oracle Digest) (scheme.verify keys.1 tgt sig))
+        (fun creq => do
+          let coins ← StateT.lift (scheme.signCoins keys.2 (creq.signedMessage Prod.mk))
+          let sig ← OracleComp.interpret (ROMSignature.oracle Digest)
+            (scheme.sign keys.2 (creq.signedMessage Prod.mk) coins)
+          pure (some sig))
+        (fun x => ROMSignature.oracle Digest x) (.inl (.spend req)) ist).run cache).support) :
+    ∀ r ∈ ist'.accepted, RequestCreditLt bound r := by
+  by_cases hpre : romDraftSpendPreCond com bound req ist.accepted = true
+  · supp_cases hstep [romDraftStep, hpre, ↓reduceIte, StateT.run_bind] with ⟨⟨ok, c₁⟩, _, ht⟩
+    cases ok
+    · supp_cases ht [Bool.false_eq_true, ↓reduceIte, StateT.run_pure, PMF.monad_pure_eq_pure]
+      exact hinv
+    · supp_cases ht [↓reduceIte, StateT.run_bind, StateT.run_lift] with ⟨⟨⟨ref?, _⟩, _⟩, _, ht2⟩
+      rcases href : acceptedSpendRefund bound ref? with _ | refund
+      · supp_cases ht2 [href, StateT.run_pure, PMF.monad_pure_eq_pure]
+        exact hinv
+      · supp_cases ht2 [href, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          PMF.monad_pure_eq_pure] with ⟨⟨sig?, _⟩, _, ht3⟩
+        cases sig?
+        · supp_cases ht3 [StateT.run_pure, PMF.monad_pure_eq_pure]
+          exact hinv
+        · supp_cases ht3 [commitDraftSpend, StateT.run, Pure.pure, StateT.pure]
+          simp only [romDraftSpendPreCond, DraftSpendRequest.withinRange, Bool.and_eq_true,
+            decide_eq_true_eq] at hpre
+          exact fun r hr => (List.mem_append.mp hr).elim (hinv r) fun h =>
+            List.mem_singleton.mp h ▸ ⟨hpre.1.1.1.2.1, hpre.1.1.1.2.2.2⟩
+  · supp_cases hstep [romDraftStep, hpre, Bool.false_eq_true, ↓reduceIte, StateT.run_pure,
+      PMF.monad_pure_eq_pure]
+    exact hinv
+
+private theorem romDraftExtractedHandler_credit_lt
+    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (keys : PK × SK)
+    (q : DraftQuery Nullifier Context Opening Commitment Sig IssueHint ⊕ Query)
+    (st : List (Query × Digest) ×
+      IssuerState Nullifier Context Opening Commitment Sig PolicyState)
+    (hinv : ∀ r ∈ st.2.accepted, RequestCreditLt bound r)
+    {a st'}
+    (hstep : (a, st') ∈ (romDraftExtractedHandler com scheme policy bound keys q st).support) :
+    ∀ r ∈ st'.2.accepted, RequestCreditLt bound r := by
+  rcases st with ⟨cache, ist⟩
+  supp_cases hstep [romDraftExtractedHandler] with ⟨⟨⟨reply, ist'⟩, cache'⟩, hstep, rfl, rfl⟩
+  rcases q with (⟨ctx, hint⟩ | req | req) | x
+  · supp_cases hstep [romDraftStep, StateT.run_bind, StateT.run_lift] with ⟨⟨⟨a?, p'⟩, _⟩, _, ht⟩
+    simp only [StateT.run, Pure.pure, StateT.pure, PMF.mem_support_pure_iff] at ht
+    rw [show ist' = (agreeIssueTransition ctx a? p' ist).2 from congrArg (·.1.2) ht]
+    cases a? <;> exact hinv
+  · rcases hacc : acceptDraftIssue com bound req ist with _ | creq
+    · supp_cases hstep [romDraftStep, hacc, StateT.run_pure, PMF.monad_pure_eq_pure]
+      exact hinv
+    · supp_cases hstep [romDraftStep, hacc, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+        PMF.monad_pure_eq_pure] with ⟨⟨sig?, _⟩, _, ht⟩
+      cases sig?
+      · supp_cases ht [StateT.run_pure, PMF.monad_pure_eq_pure]
+        exact hinv
+      · supp_cases ht [commitDraftIssue, StateT.run, Pure.pure, StateT.pure]
+        rcases hpend : ist.pending[req.ticket]? with _ | agreed
+        · simp [acceptDraftIssue, hpend] at hacc
+        · simp only [acceptDraftIssue, hpend] at hacc
+          split_ifs at hacc with hcond
+          obtain rfl := Option.some.inj hacc
+          exact fun r hr => (List.mem_append.mp hr).elim (hinv r) fun h =>
+            List.mem_singleton.mp h ▸ hcond.2.2.1
+  · exact romDraftSpendStep_credit_lt com scheme policy bound keys req cache ist hinv hstep
+  · supp_cases hstep [romDraftStep, StateT.run_bind, StateT.run_pure, PMF.monad_pure_eq_pure]
+    exact hinv
+
+private theorem runROMExtractedConservation_romDraftBridge_credit_lt
+    [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK Sig Query Digest
+      IssueHint)
+    {ctx cache accepted}
+    (hsupp : (ctx, cache, accepted) ∈
+      (UOV.HashAndSign.runROMExtractedConservation com scheme
+        (romDraftBridgeAdversary com scheme policy bound A)).support) :
+    ∀ r ∈ accepted, RequestCreditLt bound r := by
+  have hmem : (ctx, accepted) ∈ ((runROMDraftExtractedConservation com scheme policy bound A).map
+      fun (ctx, _, ist) => (ctx, ist.accepted)).support := by
+    rw [map_runROMDraftExtractedConservation_eq]
+    exact (PMF.mem_support_bind_iff _ _ _).mpr ⟨(ctx, cache, accepted), hsupp, by simp⟩
+  supp_cases hmem with ⟨⟨ctx', cache', ist'⟩, hrun, _, rfl⟩
+  supp_cases hrun [runROMDraftExtractedConservation, PMF.monad_bind_eq_bind] with
+    ⟨keys, _, pst₀, _, hsteps⟩
+  exact ProbOracleComp.runWith_invariant (romDraftExtractedHandler com scheme policy bound keys)
+    (fun st => ∀ r ∈ st.2.accepted, RequestCreditLt bound r)
+    (fun q st hinv _ _ => romDraftExtractedHandler_credit_lt com scheme policy bound keys q st hinv)
+    (A keys.1) ([], ⟨pst₀, [], [], []⟩) (by simp) ctx' (cache', ist') hsteps
+
+private theorem romFindBindingCollision_credit_lt
+    [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening]
+    {accepted : List (Conservation.Request Nullifier Context Opening Commitment Sig)}
+    (hacc : ∀ r ∈ accepted, RequestCreditLt bound r) :
+    let col := UOV.HashAndSign.romFindBindingCollision com accepted
+    col.msg₀ ≠ col.msg₁ → col.msg₀.2.2 < bound ∧ col.msg₁.2.2 < bound := by
+  intro col hne
+  dsimp only [col, UOV.HashAndSign.romFindBindingCollision] at hne ⊢
+  rcases hforg : Conservation.findNoteForgery accepted with _ | tok
+  · simp [hforg, Conservation.noteBindingCollisionOrTrivial] at hne
+  · simp only [hforg, Option.bind_some] at hne ⊢
+    rcases hfind : accepted.find? _ with _ | r
+    · simp [hfind, Conservation.noteBindingCollisionOrTrivial] at hne
+    · obtain ⟨s, hs, rfl, _⟩ := Conservation.findNoteForgery_eq_some hforg
+      have h0 : s.oldCredit < bound := (hacc (.spend s) (Conservation.mem_reqs_of_mem_spends hs)).1
+      have h1 : r.outputPayload.message.credit < bound := by
+        have hr := hacc r (List.mem_of_find?_eq_some hfind)
+        cases r with | issue _ => exact hr | spend _ => exact hr.2
+      simpa [hfind, Conservation.noteBindingCollisionOrTrivial, Conservation.noteBindingCollision,
+        Conservation.SpendRequest.inputPayload, Conservation.SpendRequest.inputNote] using ⟨h0, h1⟩
+
+private theorem mem_support_imp_of_map_eq {α : Type} (μ : PMF α) (p q : α → Bool)
+    (hpq : ∀ x, p x = true → q x = true) (heq : (μ.map p) true = (μ.map q) true)
+    {x : α} (hx : x ∈ μ.support) (hq : q x = true) : p x = true := by
+  classical
+  by_contra hnp
+  have hsplit (f : α → Bool) : (μ.map f) true = (if f x = true then μ x else 0) +
+      ∑' a, if a = x then 0 else if f a = true then μ a else 0 := by
+    rw [PMF.map_apply, tsum_eq_add_tsum_ite x]
+    exact congrArg₂ (· + ·) (by cases f x <;> simp)
+      (tsum_congr fun a => by by_cases ha : a = x <;> cases f a <;> simp [ha])
+  simp only [hsplit p, hsplit q, eq_false hnp, hq, ↓reduceIte, zero_add] at heq
+  have hle : (∑' a, if a = x then 0 else if p a = true then μ a else 0) ≤
+      ∑' a, if a = x then 0 else if q a = true then μ a else 0 :=
+    tsum_le_tsum fun a => by
+      split_ifs <;> first | rfl | exact bot_le | exact absurd (hpq a ‹_›) ‹_›
+  have hfin : (∑' a, if a = x then 0 else if q a = true then μ a else 0) ≠ ⊤ :=
+    ne_top_of_le_ne_top (PMF.apply_ne_top (μ.map q) true)
+      ((le_add_left le_rfl).trans_eq (by simpa only [hq, ↓reduceIte] using (hsplit q).symm))
+  exact hx (le_antisymm ((ENNReal.add_le_add_iff_right hfin).mp
+    ((heq ▸ hle).trans_eq (zero_add _).symm)) bot_le)
 
 end DraftTransition
 
@@ -736,5 +910,370 @@ theorem romDraftExtractedConservation_saltedScheme_succProbability_le {Salt : Ty
       hcb
 
 end UOVSpecializations
+
+/-! ### Range-bounded (`t < bound`) commitment-binding bridges -/
+
+section RangeBoundedBinding
+
+variable {K Target Preimage : Type}
+  [DecidableEq Nullifier] [DecidableEq Context] [DecidableEq Commitment]
+  [DecidableEq Target] [Fintype Target] [Nonempty Target] [Finite Preimage]
+  [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Commitment]
+  (com : Nullifier → Context → ℕ → Opening → Commitment)
+  (sys : UOV.HashAndSign.TrapdoorPreimageSystem PK SK Target Preimage)
+  (policy : IssuerPolicy PolicyState Context Nullifier Commitment IssueHint)
+  (bound : ℕ)
+
+private def trivialAnyCS :
+    Crypto.Commitment.Scheme Unit (Nullifier × Context × ℕ) Commitment Opening where
+  keyGen := pure ()
+  commit _ _ := pure (default, default)
+  verify _ _ _ _ := true
+  nontrivial_msg := ⟨(default, default, 0), (default, default, 1), fun h => by simp at h⟩
+
+private def trivialBoundCS (bound : ℕ) :
+    Crypto.Commitment.Scheme Unit (Nullifier × Context × ℕ) Commitment Opening where
+  keyGen := pure ()
+  commit _ _ := pure (default, default)
+  verify _ m _ _ := decide (m.2.2 < bound)
+  nontrivial_msg := ⟨(default, default, 0), (default, default, 1), fun h => by simp at h⟩
+
+private theorem bindingReduction_romDraftBridge_credit_lt
+    {Sig Query Digest : Type} [DecidableEq Query] [Fintype Digest] [Nonempty Digest]
+    (scheme : ROMSignature.Scheme PK SK (Commitment × ℕ) Sig Query Digest)
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK Sig Query Digest
+      IssueHint)
+    (red : Unit → ProbComp
+      (Crypto.Commitment.BindingCollision (Nullifier × Context × ℕ) Commitment Opening))
+    (hEq : ∀ (CS : Crypto.Commitment.Scheme Unit (Nullifier × Context × ℕ) Commitment Opening),
+      UOV.HashAndSign.romBindingExperiment com CS scheme
+        (romDraftBridgeAdversary com scheme policy bound A) =
+        ProbComp.eval (CS.bindingExperiment red))
+    {col} (hcol : col ∈ (ProbComp.eval (red ())).support) (hne : col.msg₀ ≠ col.msg₁) :
+    col.msg₀.2.2 < bound ∧ col.msg₁.2.2 < bound := by
+  let csA := trivialAnyCS (Nullifier := Nullifier) (Context := Context)
+    (Commitment := Commitment) (Opening := Opening)
+  let csB := trivialBoundCS (Nullifier := Nullifier) (Context := Context)
+    (Commitment := Commitment) (Opening := Opening) bound
+  have hrom :
+      UOV.HashAndSign.romBindingExperiment com csB scheme
+          (romDraftBridgeAdversary com scheme policy bound A) =
+        UOV.HashAndSign.romBindingExperiment com csA scheme
+          (romDraftBridgeAdversary com scheme policy bound A) := by
+    simp only [UOV.HashAndSign.romBindingExperiment, csA, csB, trivialAnyCS, trivialBoundCS,
+      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
+    refine PMF.bind_congr_on_support _ _ _ fun ⟨ctx, cache, accepted⟩ hsupp => ?_
+    have hlt := romFindBindingCollision_credit_lt com bound
+      (runROMExtractedConservation_romDraftBridge_credit_lt com scheme policy bound A hsupp)
+    dsimp only [Crypto.Commitment.Scheme.isBindingCollision]
+    by_cases h : (UOV.HashAndSign.romFindBindingCollision com accepted).msg₀ =
+        (UOV.HashAndSign.romFindBindingCollision com accepted).msg₁
+    · simp [h]
+    · obtain ⟨h0, h1⟩ := hlt h
+      simp [h, h0, h1]
+  have hbind : ProbComp.eval (csB.bindingExperiment red) true =
+      ProbComp.eval (csA.bindingExperiment red) true := by
+    rw [← hEq csB, ← hEq csA, hrom]
+  simp only [Crypto.Commitment.Scheme.bindingExperiment, csA, csB, trivialAnyCS, trivialBoundCS,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+    Crypto.Commitment.Scheme.isBindingCollision, Bool.and_true] at hbind
+  change ((ProbComp.eval (red ())).map
+      (fun c => decide (c.msg₀ ≠ c.msg₁) && decide (c.msg₀.2.2 < bound) &&
+        decide (c.msg₁.2.2 < bound))) true =
+    ((ProbComp.eval (red ())).map (fun c => decide (c.msg₀ ≠ c.msg₁))) true at hbind
+  have hok := mem_support_imp_of_map_eq (ProbComp.eval (red ()))
+    (fun c => decide (c.msg₀ ≠ c.msg₁) && decide (c.msg₀.2.2 < bound) &&
+      decide (c.msg₁.2.2 < bound))
+    (fun c => decide (c.msg₀ ≠ c.msg₁))
+    (fun c hc => by
+      simp only [Bool.and_eq_true] at hc
+      exact hc.1.1)
+    hbind hcol (decide_eq_true hne)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hok
+  exact ⟨hok.1.2, hok.2⟩
+
+/-- Every non-trivial collision (`msg₀ ≠ msg₁`) in the support of `detCommitmentBindingReduction`
+applied to `romDraftBridgeAdversary ... bound A` has both credit coordinates strictly below `bound`.
+-/
+theorem detCommitmentBindingReduction_romDraftBridge_credit_lt
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK (Option Preimage)
+      (Commitment × ℕ) Target IssueHint)
+    (k : K) {col}
+    (hcol : col ∈ (ProbComp.eval
+      (UOV.HashAndSign.detCommitmentBindingReduction com sys
+        (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+          policy bound A) k)).support)
+    (hne : col.msg₀ ≠ col.msg₁) :
+    (let (_, _, c₀) := col.msg₀; c₀ < bound) ∧ (let (_, _, c₁) := col.msg₁; c₁ < bound) :=
+  bindingReduction_romDraftBridge_credit_lt com policy bound
+    (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys) A
+    (UOV.HashAndSign.detCommitmentBindingReduction com sys
+      (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+        policy bound A))
+    (fun CS => UOV.HashAndSign.romBindingExperiment_detScheme_eq com CS sys _)
+    hcol hne
+
+/-- Every non-trivial collision (`msg₀ ≠ msg₁`) in the support of `saltedCommitmentBindingReduction`
+applied to `romDraftBridgeAdversary ... bound A` has both credit coordinates strictly below `bound`.
+-/
+theorem saltedCommitmentBindingReduction_romDraftBridge_credit_lt {Salt : Type}
+    [DecidableEq Salt] [Fintype Salt] [Nonempty Salt]
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK
+      (Salt × Option Preimage) ((Commitment × ℕ) × Salt) Target IssueHint)
+    (k : K) {col}
+    (hcol : col ∈ (ProbComp.eval
+      (UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys
+        (romDraftBridgeAdversary com (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+          policy bound A) k)).support)
+    (hne : col.msg₀ ≠ col.msg₁) :
+    (let (_, _, c₀) := col.msg₀; c₀ < bound) ∧ (let (_, _, c₁) := col.msg₁; c₁ < bound) :=
+  bindingReduction_romDraftBridge_credit_lt com policy bound
+    (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) A
+    (UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys
+      (romDraftBridgeAdversary com (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+        policy bound A))
+    (fun CS => UOV.HashAndSign.romBindingExperiment_saltedScheme_eq (Salt := Salt) com CS sys _)
+    hcol hne
+
+/-- Clamp an unbounded-`ℕ` binding collision into `Nullifier × Context × Fin bound` when both
+credit coordinates lie below `bound`, falling back to a trivial non-collision otherwise. -/
+@[expose] def clampBindingCollisionFin {bound : ℕ} (hbound : 0 < bound)
+    (col : Crypto.Commitment.BindingCollision (Nullifier × Context × ℕ) Commitment Opening) :
+    Crypto.Commitment.BindingCollision (Nullifier × Context × Fin bound) Commitment Opening :=
+  let (nf₀, ctx₀, c₀) := col.msg₀
+  let (nf₁, ctx₁, c₁) := col.msg₁
+  if h : c₀ < bound ∧ c₁ < bound then
+    { commitment := col.commitment
+      msg₀ := (nf₀, ctx₀, ⟨c₀, h.1⟩)
+      opening₀ := col.opening₀
+      msg₁ := (nf₁, ctx₁, ⟨c₁, h.2⟩)
+      opening₁ := col.opening₁ }
+  else
+    { commitment := col.commitment
+      msg₀ := (nf₀, ctx₀, ⟨0, hbound⟩)
+      opening₀ := col.opening₀
+      msg₁ := (nf₀, ctx₀, ⟨0, hbound⟩)
+      opening₁ := col.opening₀ }
+
+private def liftedNatCS {bound : ℕ}
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × Fin bound) Commitment Opening) :
+    Crypto.Commitment.Scheme K (Nullifier × Context × ℕ) Commitment Opening where
+  keyGen := CS.keyGen
+  commit _ _ := pure (default, default)
+  verify _ m c o := decide (com m.1 m.2.1 m.2.2 o = c)
+  nontrivial_msg := ⟨(default, default, 0), (default, default, 1), fun h => by simp at h⟩
+
+private theorem succProbability_bindingExperiment_clampFin_eq {bound : ℕ} (hbound : 0 < bound)
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × Fin bound) Commitment Opening)
+    (hCS : ∀ k nf ctx (t : Fin bound) c o,
+      CS.verify k (nf, ctx, t) c o = decide (com nf ctx t.val o = c))
+    (red : K → ProbComp
+      (Crypto.Commitment.BindingCollision (Nullifier × Context × ℕ) Commitment Opening))
+    (hsupp : ∀ k col, col ∈ (ProbComp.eval (red k)).support →
+      col.msg₀ ≠ col.msg₁ → col.msg₀.2.2 < bound ∧ col.msg₁.2.2 < bound) :
+    ((liftedNatCS com CS).bindingExperiment red).succProbability =
+      (CS.bindingExperiment
+        (fun k => clampBindingCollisionFin hbound <$> red k)).succProbability := by
+  have heval : ProbComp.eval ((liftedNatCS com CS).bindingExperiment red) =
+      ProbComp.eval
+        (CS.bindingExperiment (fun k => clampBindingCollisionFin hbound <$> red k)) := by
+    simp only [Crypto.Commitment.Scheme.bindingExperiment, ProbComp.eval_bind, ProbComp.eval_map,
+      ProbComp.eval_pure, PMF.bind_map, liftedNatCS]
+    refine PMF.bind_congr_on_support _ _ _ fun k _ =>
+      PMF.bind_congr_on_support _ _ _ fun col hcol => congrArg PMF.pure ?_
+    by_cases hne : col.msg₀ = col.msg₁
+    · simp only [Crypto.Commitment.Scheme.isBindingCollision, hne, ne_eq, not_true_eq_false,
+        decide_false, Bool.false_and, clampBindingCollisionFin]
+      split_ifs <;> simp
+    · obtain ⟨h0, h1⟩ := hsupp k col hcol hne
+      have hfinNe :
+          (col.msg₀.1, col.msg₀.2.1, (⟨col.msg₀.2.2, h0⟩ : Fin bound)) ≠
+            (col.msg₁.1, col.msg₁.2.1, (⟨col.msg₁.2.2, h1⟩ : Fin bound)) := by
+        intro h
+        rcases Prod.mk.inj h with ⟨h1', h2'⟩
+        rcases Prod.mk.inj h2' with ⟨h2'', h3''⟩
+        exact hne (Prod.ext h1' (Prod.ext h2'' (congrArg Fin.val h3'')))
+      simp only [Crypto.Commitment.Scheme.isBindingCollision, clampBindingCollisionFin, h0, h1,
+        and_self, ↓reduceDIte, hCS, hne, hfinNe, ne_eq, not_false_eq_true, decide_true,
+        Bool.true_and]
+  exact congrArg (fun p => (p true).toNNReal) heval
+
+/-- Range-bounded `Fin bound` commitment-scheme variant of
+`romDraftExtractedConservation_detScheme_succProbability_le`: requires `CS.verify` to match `com`
+only for `t : Fin bound` (supporting finite-field commitments such as `t ↦ (t : ZMod q)` for
+`bound ≤ q`). -/
+theorem romDraftExtractedConservation_detScheme_succProbability_le_of_finBound
+    (hbound : 0 < bound)
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × Fin bound) Commitment Opening)
+    (hCS : ∀ k nf ctx (t : Fin bound) c o,
+      CS.verify k (nf, ctx, t) c o = decide (com nf ctx t.val o = c))
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK (Option Preimage)
+      (Commitment × ℕ) Target IssueHint)
+    {q_R q_H : ℕ} (hA : ROMDraftExtractedCallBounded A q_R q_H) :
+    Game.succProbability
+        (romDraftExtractedConservationExperiment com
+          (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys) policy bound A) ≤
+      (q_H + q_R + q_R + 1 : ℝ≥0) *
+        ((Signature.targetExperiment sys.toRawScheme (fun _ => ProbComp.uniform Target)
+            (UOV.HashAndSign.detInverter sys (q_H + q_R + q_R)
+              (UOV.HashAndSign.romTargetForger com
+                (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                  policy bound A)))).succProbability +
+          (UOV.HashAndSign.psExperimentReal sys
+              (UOV.HashAndSign.detPSOneDistinguisher sys (q_H + q_R + q_R)
+                (UOV.HashAndSign.romTargetForger com
+                  (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                  (romDraftBridgeAdversary com
+                    (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys) policy bound A)))
+              ).advantage
+            (UOV.HashAndSign.psExperimentSim sys
+              (UOV.HashAndSign.detPSOneDistinguisher sys (q_H + q_R + q_R)
+                (UOV.HashAndSign.romTargetForger com
+                  (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                  (romDraftBridgeAdversary com
+                    (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys) policy bound A))))) +
+      (UOV.HashAndSign.psExperimentReal sys
+          (UOV.HashAndSign.detPSDistinguisher sys
+            (UOV.HashAndSign.romTargetForger com
+              (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+              (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                policy bound A)))).advantage
+        (UOV.HashAndSign.psExperimentSim sys
+          (UOV.HashAndSign.detPSDistinguisher sys
+            (UOV.HashAndSign.romTargetForger com
+              (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+              (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+                policy bound A)))) +
+      ((q_R + (q_H + q_R + q_R)).choose 2 : ℝ≥0) * (Fintype.card Target : ℝ≥0)⁻¹ +
+      (CS.bindingExperiment
+        (fun k => clampBindingCollisionFin hbound <$>
+          UOV.HashAndSign.detCommitmentBindingReduction com sys
+            (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+              policy bound A) k)).succProbability := by
+  rw [← succProbability_bindingExperiment_clampFin_eq com hbound CS hCS _
+    fun k _ hcol hne => detCommitmentBindingReduction_romDraftBridge_credit_lt com sys policy
+      bound A k hcol hne]
+  exact romDraftExtractedConservation_detScheme_succProbability_le com (liftedNatCS com CS)
+    (fun _ _ _ _ _ _ => rfl) sys policy bound A hA
+
+/-- Range-bounded `Fin bound` commitment-scheme variant of
+`romDraftExtractedConservation_saltedScheme_succProbability_le`: requires `CS.verify` to match
+`com` only for `t : Fin bound`. -/
+theorem romDraftExtractedConservation_saltedScheme_succProbability_le_of_finBound {Salt : Type}
+    [DecidableEq Salt] [Fintype Salt] [Inhabited Salt]
+    (hbound : 0 < bound)
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × Fin bound) Commitment Opening)
+    (hCS : ∀ k nf ctx (t : Fin bound) c o,
+      CS.verify k (nf, ctx, t) c o = decide (com nf ctx t.val o = c))
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK
+      (Salt × Option Preimage) ((Commitment × ℕ) × Salt) Target IssueHint)
+    {q_R q_H : ℕ} (hA : ROMDraftExtractedCallBounded A q_R q_H) :
+    Game.succProbability
+        (romDraftExtractedConservationExperiment com
+          (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound A) ≤
+      (q_H + q_R + q_R + 1 : ℝ≥0) *
+        (Signature.targetExperiment sys.toRawScheme (fun _ => ProbComp.uniform Target)
+            (UOV.HashAndSign.saltedInverter sys Salt (q_H + q_R + q_R)
+              (UOV.HashAndSign.romTargetForger com
+                (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+                (romDraftBridgeAdversary com
+                  (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
+                  A)))).succProbability +
+      (UOV.HashAndSign.psExperimentReal sys
+          (UOV.HashAndSign.saltedPSDistinguisher sys Salt
+            (UOV.HashAndSign.romTargetForger com
+              (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+              (romDraftBridgeAdversary com
+                (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
+                A)))).advantage
+        (UOV.HashAndSign.psExperimentSim sys
+          (UOV.HashAndSign.saltedPSDistinguisher sys Salt
+            (UOV.HashAndSign.romTargetForger com
+              (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+              (romDraftBridgeAdversary com
+                (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
+                A)))) +
+      ((q_R * (q_H + q_R + q_R) + q_R.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹ +
+      (CS.bindingExperiment
+        (fun k => clampBindingCollisionFin hbound <$>
+          UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys
+            (romDraftBridgeAdversary com
+              (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt) policy bound
+              A) k)).succProbability := by
+  rw [← succProbability_bindingExperiment_clampFin_eq com hbound CS hCS _
+    fun k _ hcol hne => saltedCommitmentBindingReduction_romDraftBridge_credit_lt (Salt := Salt)
+      com sys policy bound A k hcol hne]
+  exact romDraftExtractedConservation_saltedScheme_succProbability_le com (liftedNatCS com CS)
+    (fun _ _ _ _ _ _ => rfl) sys policy bound A hA
+
+omit [Inhabited Nullifier] [Inhabited Context] [Inhabited Opening] [Inhabited Commitment] in
+private theorem bindingExperiment_eq_zero_of_credit_lt_injOn
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × ℕ) Commitment Opening)
+    (hCS : ∀ k nf ctx t c o, CS.verify k (nf, ctx, t) c o = decide (com nf ctx t o = c))
+    (hinj : ∀ nf₁ ctx₁ t₁ o₁ nf₂ ctx₂ t₂ o₂, t₁ < bound → t₂ < bound →
+      com nf₁ ctx₁ t₁ o₁ = com nf₂ ctx₂ t₂ o₂ → nf₁ = nf₂ ∧ ctx₁ = ctx₂ ∧ t₁ = t₂)
+    (red : K → ProbComp
+      (Crypto.Commitment.BindingCollision (Nullifier × Context × ℕ) Commitment Opening))
+    (hsupp : ∀ k col, col ∈ (ProbComp.eval (red k)).support →
+      col.msg₀ ≠ col.msg₁ → col.msg₀.2.2 < bound ∧ col.msg₁.2.2 < bound) :
+    (CS.bindingExperiment red).succProbability = 0 := by
+  have hfalse : ProbComp.eval (CS.bindingExperiment red) = PMF.pure false := by
+    simp only [Crypto.Commitment.Scheme.bindingExperiment, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine (PMF.bind_congr_on_support _ _ _ fun k _ =>
+      (PMF.bind_congr_on_support _ _ _ fun col hcol => congrArg PMF.pure ?_).trans
+        (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+    by_cases hne : col.msg₀ = col.msg₁
+    · simp [Crypto.Commitment.Scheme.isBindingCollision, hne]
+    · obtain ⟨h0, h1⟩ := hsupp k col hcol hne
+      simp only [Crypto.Commitment.Scheme.isBindingCollision, hCS, Bool.and_eq_false_iff,
+        decide_eq_false_iff_not]
+      by_cases hc0 : com col.msg₀.1 col.msg₀.2.1 col.msg₀.2.2 col.opening₀ = col.commitment
+      · right
+        intro hc1
+        obtain ⟨h1', h2', h3'⟩ := hinj _ _ _ _ _ _ _ _ h0 h1 (hc0.trans hc1.symm)
+        exact hne (Prod.ext h1' (Prod.ext h2' h3'))
+      · left
+        exact Or.inr hc0
+  simp [Experiment.succProbability, Game.succProbability, hfalse]
+
+/-- When `com` is injective in `(nf, ctx, t)` on `t < bound`, the commitment-binding term of
+`romDraftExtractedConservation_detScheme_succProbability_le` vanishes identically even if `com`
+collides for `t ≥ bound`. -/
+theorem bindingExperiment_detCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × ℕ) Commitment Opening)
+    (hCS : ∀ k nf ctx t c o, CS.verify k (nf, ctx, t) c o = decide (com nf ctx t o = c))
+    (hinj : ∀ nf₁ ctx₁ t₁ o₁ nf₂ ctx₂ t₂ o₂, t₁ < bound → t₂ < bound →
+      com nf₁ ctx₁ t₁ o₁ = com nf₂ ctx₂ t₂ o₂ → nf₁ = nf₂ ∧ ctx₁ = ctx₂ ∧ t₁ = t₂)
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK (Option Preimage)
+      (Commitment × ℕ) Target IssueHint) :
+    (CS.bindingExperiment
+      (UOV.HashAndSign.detCommitmentBindingReduction com sys
+        (romDraftBridgeAdversary com (UOV.HashAndSign.detScheme (M := Commitment × ℕ) sys)
+          policy bound A))).succProbability = 0 :=
+  bindingExperiment_eq_zero_of_credit_lt_injOn com bound CS hCS hinj _
+    fun k _ hcol hne => detCommitmentBindingReduction_romDraftBridge_credit_lt com sys policy
+      bound A k hcol hne
+
+/-- When `com` is injective in `(nf, ctx, t)` on `t < bound`, the commitment-binding term of
+`romDraftExtractedConservation_saltedScheme_succProbability_le` vanishes identically even if `com`
+collides for `t ≥ bound`. -/
+theorem bindingExperiment_saltedCommitmentBindingReduction_romDraftBridge_eq_zero_of_injOn
+    {Salt : Type} [DecidableEq Salt] [Fintype Salt] [Nonempty Salt]
+    (CS : Crypto.Commitment.Scheme K (Nullifier × Context × ℕ) Commitment Opening)
+    (hCS : ∀ k nf ctx t c o, CS.verify k (nf, ctx, t) c o = decide (com nf ctx t o = c))
+    (hinj : ∀ nf₁ ctx₁ t₁ o₁ nf₂ ctx₂ t₂ o₂, t₁ < bound → t₂ < bound →
+      com nf₁ ctx₁ t₁ o₁ = com nf₂ ctx₂ t₂ o₂ → nf₁ = nf₂ ∧ ctx₁ = ctx₂ ∧ t₁ = t₂)
+    (A : ROMDraftExtractedAdversary Nullifier Context Opening Commitment PK
+      (Salt × Option Preimage) ((Commitment × ℕ) × Salt) Target IssueHint) :
+    (CS.bindingExperiment
+      (UOV.HashAndSign.saltedCommitmentBindingReduction (Salt := Salt) com sys
+        (romDraftBridgeAdversary com (UOV.HashAndSign.saltedScheme (M := Commitment × ℕ) sys Salt)
+          policy bound A))).succProbability = 0 :=
+  bindingExperiment_eq_zero_of_credit_lt_injOn com bound CS hCS hinj _
+    fun k _ hcol hne => saltedCommitmentBindingReduction_romDraftBridge_credit_lt (Salt := Salt)
+      com sys policy bound A k hcol hne
+
+end RangeBoundedBinding
 
 end Cslib.Crypto.AnonymousToken.DraftUOVBridge

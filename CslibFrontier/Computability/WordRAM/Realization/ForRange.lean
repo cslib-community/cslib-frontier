@@ -77,6 +77,21 @@ def forRangeSafe {Env : Type} (body : Env × ℕ → Memory.Prog Unit)
     (w : ℕ) (env : Env) (n : ℕ) (s : Memory.State) : Prop :=
   iterationSafe (forRangeStep body) bodySafe w env n 0 s
 
+/-- It suffices to check the body at each index in states whose frontier is at least the initial
+frontier: memory programs never lower it. -/
+theorem forRangeSafe_of_frontier {Env : Type} {body : Env × ℕ → Memory.Prog Unit}
+    {bodySafe : ℕ → Env × ℕ → Memory.State → Prop}
+    {w n : ℕ} {env : Env} {s : Memory.State}
+    (h : ∀ i < n, ∀ t, s.frontier ≤ t.frontier → bodySafe w (env, i) t) :
+    forRangeSafe body bodySafe w env n s := by
+  unfold forRangeSafe
+  refine iterationSafe_of_invariant (fun i j t => j = i ∧ s.frontier ≤ t.frontier)
+    ⟨rfl, le_rfl⟩ ?_
+  rintro i hi j t ⟨hj, hf⟩
+  subst j
+  exact ⟨h i hi t hf, by simp only [forRangeStep, StateTransitionSpec.clientResult_bind,
+    StateTransitionSpec.clientResult_pure], hf.trans (Memory.frontier_le_clientState (w := 0) _ _)⟩
+
 /-- Paired safety and framed triple specification for `forRangeProg body env n`: each step `k < n`
 receives the invariant `inv k t` and cumulative frame `Memory.Modifies S s t`, discharges
 `bodySafe w (env, k) t`, costs at most `c`, and establishes `inv (k + 1) t'`; the full loop
