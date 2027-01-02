@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Ran
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushOfBitOT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushThresholds
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 
 /-!
@@ -488,17 +489,12 @@ theorem eval_run_ucTypedPushSystem_randSFECompose_univ_probe_threshold {n : ℕ}
       (∀ f, ucPullBridgeFuel bZ 0 ≤ f → (TypedPush.run ideal z f).eval = PMF.pure (some true)) ∧
       ∀ f₁ f₂, ucPullBridgeFuel bZ 0 ≤ f₂ →
         Game.advantage (typedPushGame real z f₁) (typedPushGame ideal z f₂) =
-          if f₁ < ucPullBridgeFuel bZ 1 then 1 else 0 := by
-  intro π Z real ideal
-  obtain ⟨hr₁, hr₂⟩ := eval_run_repeatPushProbeEnv_dummy π Finset.univ (.inr (.inl ())) κ z bZ
-  obtain ⟨hi₁, hi₂⟩ := eval_run_repeatPushProbeEnv_of_reply φ (fullCorruptionSim π S) Finset.univ
-    (.inr (.inl ())) κ z bZ (by
-      rw [show fullCorruptionSim π S κ Finset.univ = localSim π κ Finset.univ from ite_eq_left rfl]
-      exact fun _ => ⟨_, _, rfl⟩)
-  refine ⟨hi₁, hi₂, fun f₁ f₂ hf₂ => ?_⟩
-  split_ifs with hf₁
-  · exact advantage_typedPushGame_of_eval_run_eq_pure (hr₁ f₁ hf₁) (hi₂ f₂ hf₂)
-  · exact advantage_typedPushGame_of_eval_run_eq_pure (hr₂ f₁ (not_lt.mp hf₁)) (hi₂ f₂ hf₂)
+          if f₁ < ucPullBridgeFuel bZ 1 then 1 else 0 :=
+  eval_run_ucTypedPushSystem_univ_probe_threshold (compose (randSFEHybrid n wRand) ρ) φ
+    (fullCorruptionSim (compose (randSFEHybrid n wRand) ρ) S) (by
+      rw [show fullCorruptionSim _ S κ Finset.univ = localSim _ κ Finset.univ from ite_eq_left rfl]
+      exact fun _ _ => ProbOracleComp.IsQueryBounded.sample _)
+    (.inr (.inl ())) bZ z
 
 /-! ### Single-party honest completion and exact real-side threshold -/
 

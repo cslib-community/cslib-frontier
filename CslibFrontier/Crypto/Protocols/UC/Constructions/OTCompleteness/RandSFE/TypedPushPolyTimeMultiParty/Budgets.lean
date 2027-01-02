@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.OfMultiParty
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.TypedPushOfBitOT.Budgets
 import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.RandSFE.HonestSimBudgets
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
@@ -142,14 +143,10 @@ private theorem isExt_gmwSim : (gmwSim wIn wRand wOut C κ Cset).IsExtQueryBound
     (fun κ => wIn κ + wRand κ) wOut (xorRandCircuit n wIn wRand wOut C) κ Cset q s)
     fun c => by rcases c with _ | _ <;> simp
 
-private theorem isExt_honestSim (n : ℕ) (wIn wRand : ℕ → ℕ) (κ : ℕ) (Cset : Finset (Fin n)) :
-    (randSFEHonestSim n wIn wRand κ Cset).IsExtQueryBounded 1 := fun q s =>
-  (OracleComp.isCostBounded_run_lift_map s).mpr
-    (ProbOracleComp.isCostBounded_query (fun _ => 1) (randSFESimQuery (wIn κ) (wRand κ) q))
-
 private theorem Within.zero {α : Type} {p : ProbOracleComp (IdealNetSpec n) α}
     (hp : ProbOracleComp.IsQueryBounded p 0) (b : ℕ) : Within wIn wRand wOut C κ Cset p b :=
-  fun sD => (Machine.isExtQueryBounded_runFrom (isExt_honestSim n wIn wRand κ Cset)
+  fun sD => (Machine.isExtQueryBounded_runFrom
+    (isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset)
     (isExtQueryBounded_liftSubNet (Machine.isExtQueryBounded_runFrom isExt_gmwSim
       (isExtQueryBounded_liftSubNet hp) sD)) _).mono (Nat.zero_le _)
 
@@ -394,7 +391,7 @@ private theorem honSim_handle (q : RoutedNetQ n (AuthGMWInput n) Q) (sS : S.Stat
 private theorem honSim_isExt {b : ℕ} (hb : 1 ≤ b)
     (hS : ∀ q s, Within wIn wRand wOut C κ Cset ((S.handle q).run s) b) :
     (honSim wIn wRand wOut C κ Cset S).IsExtQueryBounded b := by
-  have hH := isExt_honestSim n wIn wRand κ Cset
+  have hH := isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset
   have hm (q) (s : (midSim wIn wRand wOut C κ Cset S).State)
       (h : ProbOracleComp.IsQueryBounded
         (((midSim wIn wRand wOut C κ Cset S).handle q).run s) 0) :=
@@ -545,7 +542,7 @@ private theorem within_qIdealBack (hU : Cset ≠ Finset.univ) {bq : AuthGMWBackQ
 
 private theorem within_query (q : RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n)) :
     Within wIn wRand wOut C κ Cset (queryNet q) (n + 2) := fun sD =>
-  (Machine.isExtQueryBounded_runFrom (isExt_honestSim n wIn wRand κ Cset)
+  (Machine.isExtQueryBounded_runFrom (isExtQueryBounded_randSFEHonestSim n wIn wRand κ Cset)
     (isExtQueryBounded_liftSubNet (Machine.isExtQueryBounded_runFrom isExt_gmwSim
       (isExtQueryBounded_liftSubNet (ProbOracleComp.IsQueryBounded.query q)) sD)) _).mono (by omega)
 
@@ -855,7 +852,7 @@ end SingleParty
 
 private theorem one_le_bitOTExtBound {n : ℕ} {Cset : Finset (Fin n)} (hC : Cset ≠ Finset.univ) :
     1 ≤ randSFESimOfBitOTExtBound Cset := by
-  simp only [randSFESimOfBitOTExtBound, hC, ↓reduceIte]
+  simp only [randSFESimOfBitOTExtBound, maliciousGMWCircuitFamilySimExtBound, hC, ↓reduceIte]
   split_ifs <;> omega
 
 section Generic
@@ -899,7 +896,8 @@ private theorem isLeast_of_iff (hwOut : 0 < wOut κ) (hne0 : Cset.Nonempty)
       (randSFESimOfBitOT n wIn wRand wOut C κ Cset).IsExtQueryBounded b) :
     IsLeast {b | X.IsExtQueryBounded b} (2 * Cset.card + 4) :=
   isLeast_succ (by
-    simpa only [randSFESimOfBitOTExtBound, hneU, hne0.ne_empty, ↓reduceIte] using
+    simpa only [randSFESimOfBitOTExtBound, maliciousGMWCircuitFamilySimExtBound, hneU,
+        hne0.ne_empty, ↓reduceIte] using
       h.mpr (isExtQueryBounded_randSFESimOfBitOT n wIn wRand wOut C κ Cset)) fun h' =>
     not_isExtQueryBounded_randSFESimOfBitOT_pred wIn wRand wOut C hwOut hne0 hneU (h.mp h')
 
