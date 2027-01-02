@@ -185,6 +185,8 @@ _ROOT_METADATA_PROSE_PATHS = frozenset({
     "NOTICE",
     "LICENSE",
     "CLAUDE.md",
+    "CODE_OF_CONDUCT.md",
+    "SECURITY.md",
 })
 
 

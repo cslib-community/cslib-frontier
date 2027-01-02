@@ -19,6 +19,7 @@ class SelectionTests(unittest.TestCase):
         classify = select_checks.classify
         for path in ("policy/review.md", "results/arora-barak.md", "ROADMAP.md",
                      "CITATION.cff", "NOTICE", "LICENSE", "CLAUDE.md",
+                     "CODE_OF_CONDUCT.md", "SECURITY.md",
                      "CslibFrontier/Crypto/AGENTS.md",
                      "CslibFrontier/Crypto/Protocols/UC/AGENTS.md",
                      "manual/README.md", "manual/workflows/contributing.md",
