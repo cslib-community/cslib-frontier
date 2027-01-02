@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2027 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
@@ -66,7 +66,7 @@ learning `k`-juntas from uniform random examples [O'Donnell, Theorem 6.36, p. 15
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*, §6.5, Theorem 6.36, p. 156][ODonnell2014]
+* [R. O'Donnell, *Analysis of Boolean Functions*, §6.4, Theorem 6.36, p. 156][ODonnell2014]
 -/
 
 public section
@@ -254,12 +254,15 @@ section MOSFinder
 /-- `𝔽₂`-polynomial degree threshold `ℓ = ⌊k/4⌋` in Theorem 6.36. -/
 @[expose] def mosF2Degree (k : ℕ) : ℕ := k / 4
 
+/-- The Fourier and `𝔽₂`-polynomial degree thresholds sum to `k`. -/
 theorem mosDegree_add_mosF2Degree (k : ℕ) : mosDegree k + mosF2Degree k = k := by
   unfold mosDegree mosF2Degree; omega
 
+/-- `mosDegree` is monotone in `k`. -/
 theorem mosDegree_mono {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) : mosDegree k₁ ≤ mosDegree k₂ := by
   unfold mosDegree; omega
 
+/-- `mosF2Degree` is monotone in `k`. -/
 theorem mosF2Degree_mono {k₁ k₂ : ℕ} (h : k₁ ≤ k₂) : mosF2Degree k₁ ≤ mosF2Degree k₂ := by
   unfold mosF2Degree; omega
 
@@ -329,6 +332,7 @@ private theorem idxOf_true_lt_and_mem {n : ℕ} {w : List Bool} (hlen : w.length
     List.getElem?_eq_getElem (hlen.symm ▸ hlt), Option.getD_some]
   exact List.getElem_idxOf (hlen.symm ▸ hlt)
 
+/-- Any coordinate index returned by `mosRelevantFinder` is strictly less than `n`. -/
 theorem mosRelevantFinder_lt (q : ℕ × ℕ × ℕ × Dense.System) (j : ℕ)
     (hj : mosRelevantFinder q = some j) : j < q.2.1 := by
   rcases q with ⟨m₁, n, k, rows⟩

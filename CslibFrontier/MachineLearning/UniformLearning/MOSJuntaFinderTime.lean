@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2027 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
@@ -56,7 +56,7 @@ asymptotic running time.
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*, §6.5, Theorem 6.36, p. 156][ODonnell2014]
+* [R. O'Donnell, *Analysis of Boolean Functions*, §6.4, Theorem 6.36, p. 156][ODonnell2014]
 -/
 
 public section
@@ -68,68 +68,8 @@ open scoped Complexity.XORSAT.Dense
 
 /-! ### Section 1: Encoding helpers and linear transducers -/
 
-private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f : α → β} (h : ComputableInPolyTime f encA encB) :
-    ∃ d : ℕ, ComputableInOWithOutput f encA encB
-      (fun a => ((encA a).length + 1) ^ d) (fun a => ((encA a).length + 1) ^ d) := by
-  obtain ⟨T, S, hTb, hSb, hO⟩ := h.exists_computableInO
-  obtain ⟨c₁, d₁, h₁⟩ := hTb.exists_le
-  obtain ⟨c₂, d₂, h₂⟩ := hSb.exists_le
-  refine ⟨max d₁ d₂, hO.mono (c₁ + c₂ + 1) (fun a => ?_) (fun a => ?_)⟩
-  · have ha := h₁ a
-    have hp : ((encA a).length + 1) ^ d₁ ≤ ((encA a).length + 1) ^ max d₁ d₂ :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_left _ _)
-    have hm := Nat.mul_le_mul_left c₁ hp
-    have hc : c₁ * ((encA a).length + 1) ^ max d₁ d₂ ≤
-        (c₁ + c₂ + 1) * ((encA a).length + 1) ^ max d₁ d₂ :=
-      Nat.mul_le_mul_right _ (by omega)
-    exact (ha.trans (hm.trans hc)).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
-  · have ha := h₂ a
-    have hp : ((encA a).length + 1) ^ d₂ ≤ ((encA a).length + 1) ^ max d₁ d₂ :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right _ _)
-    have hm := Nat.mul_le_mul_left c₂ hp
-    have hc : c₂ * ((encA a).length + 1) ^ max d₁ d₂ ≤
-        (c₁ + c₂ + 1) * ((encA a).length + 1) ^ max d₁ d₂ :=
-      Nat.mul_le_mul_right _ (by omega)
-    exact (ha.trans (hm.trans hc)).trans (Nat.mul_le_mul_left _ (Nat.le_succ _))
-
-private theorem length_fst_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
-    (a : α) (b : β) : (e₁ a).length ≤ (encProd e₁ e₂ (a, b)).length := by
-  rw [length_encProd]; dsimp only; omega
-
-private theorem length_snd_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
-    (a : α) (b : β) : (e₂ b).length ≤ (encProd e₁ e₂ (a, b)).length := by
-  rw [length_encProd]; dsimp only; omega
-
-private theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α} {m b : ℕ}
-    (hlen : l.length ≤ m) (helem : ∀ x ∈ l, (enc x).length ≤ b) :
-    (encList enc l).length ≤ m * (2 * b + 1) := by
-  induction l generalizing m with
-  | nil => simp
-  | cons a t ih =>
-    cases m with
-    | zero => simp at hlen
-    | succ m =>
-      have ha : (enc a).length ≤ b := helem a List.mem_cons_self
-      have ht : (encList enc t).length ≤ m * (2 * b + 1) :=
-        ih (by simpa using hlen) fun x hx => helem x (List.mem_cons_of_mem a hx)
-      rw [encList_cons, List.length_append, length_delimit]
-      calc 2 * (enc a).length + 1 + (encList enc t).length
-          ≤ (2 * b + 1) + m * (2 * b + 1) := by omega
-        _ = (m + 1) * (2 * b + 1) := by ring
-
-private theorem length_encList_drop_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
-    (encList enc (l.drop k)).length ≤ (encList enc l).length := by
-  induction l generalizing k with
-  | nil => simp
-  | cons a t ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      simp only [List.drop_succ_cons, encList_cons, List.length_append]
-      exact (ih k).trans (Nat.le_add_left _ _)
-
-private theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
+/-- Taking a prefix of a list cannot increase its `encList`-encoded bit length. -/
+theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
     (encList enc (l.take k)).length ≤ (encList enc l).length := by
   induction l generalizing k with
   | nil => simp
@@ -139,19 +79,6 @@ private theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (k :
     | succ k =>
       simp only [List.take_succ_cons, encList_cons, List.length_append]
       exact Nat.add_le_add_left (ih k) _
-
-private theorem maxRowWidth_le_of_forall {rows : Dense.System} {w : ℕ}
-    (h : ∀ r ∈ rows, r.coeffs.length ≤ w) : Dense.maxRowWidth rows ≤ w := by
-  have hfold : ∀ (acc : ℕ) (l : Dense.System),
-      acc ≤ w → (∀ r ∈ l, r.coeffs.length ≤ w) →
-      l.foldl (fun a r => max a r.coeffs.length) acc ≤ w := by
-    intro acc l hacc hl
-    induction l generalizing acc with
-    | nil => exact hacc
-    | cons r t ih =>
-      exact ih (max acc r.coeffs.length) (max_le hacc (hl r List.mem_cons_self))
-        fun r' hr' => hl r' (List.mem_cons_of_mem r hr')
-  exact hfold 0 rows (Nat.zero_le w) h
 
 private theorem maxRowWidth_take_le (m : ℕ) (rows : Dense.System) :
     Dense.maxRowWidth (rows.take m) ≤ Dense.maxRowWidth rows :=

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2027 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
@@ -72,7 +72,7 @@ Formalizes [O'Donnell, Lemma 6.37, p. 156][ODonnell2014] and its three-part proo
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*, §6.5–6.6, Lemma 6.37 and Exercise 6.31,
+* [R. O'Donnell, *Analysis of Boolean Functions*, §6.4, §6.6, Lemma 6.37 and Exercise 6.31,
   pp. 156, 167–168][ODonnell2014]
 -/
 
@@ -148,12 +148,14 @@ dropping them to obtain a function on `BitString (n - #P)`. -/
     (f : BitString n → Bool) : BitString (n - #P) → Bool :=
   fun y => f (liftCoords P z y)
 
+/-- Dropping coordinates in `P` after lifting a restricted input recovers the input. -/
 @[simp] theorem dropCoords_liftCoords {n : ℕ} (P : Finset (Fin n)) (z : BitString n)
     (y : BitString (n - #P)) :
     dropCoords P (liftCoords P z y) = y := by
   funext j
   simp [dropCoords, liftCoords, (freeIdxEquiv P j).property]
 
+/-- Lifting the projection of an input that agrees with `z` on `P` recovers the input. -/
 theorem liftCoords_dropCoords {n : ℕ} {P : Finset (Fin n)} {z x : BitString n}
     (hx : ∀ i ∈ P, x i = z i) :
     liftCoords P z (dropCoords P x) = x := by
@@ -162,11 +164,13 @@ theorem liftCoords_dropCoords {n : ℕ} {P : Finset (Fin n)} {z x : BitString n}
   · simp [liftCoords, hi, hx i hi]
   · simp [liftCoords, dropCoords, hi]
 
+/-- On fixed coordinates `i ∈ P`, `liftCoords P z y` equals `z i`. -/
 theorem liftCoords_mem {n : ℕ} (P : Finset (Fin n)) (z : BitString n) (y : BitString (n - #P))
     {i : Fin n} (hi : i ∈ P) :
     liftCoords P z y i = z i := by
   simp [liftCoords, hi]
 
+/-- Updating a free coordinate in `y` updates the corresponding coordinate of `liftCoords P z y`. -/
 theorem liftCoords_update {n : ℕ} (P : Finset (Fin n)) (z : BitString n)
     (y : BitString (n - #P)) (j : Fin (n - #P)) (b : Bool) :
     liftCoords P z (Function.update y j b) =
@@ -457,18 +461,17 @@ abbrev encPath : PathConstraint ↪ List Bool := encList (encProd encNat encBool
   rows.flatMap fun r =>
     if matchesPath ρ r.coeffs then [⟨dropByPath n ρ r.coeffs, r.rhs⟩] else []
 
-/-- A `PathConstraint` `ρ` represents `(P, z)` on `BitString n` when its coordinates are
-`P` and every entry `(i, b) ∈ ρ` satisfies `b = z i`. -/
-@[expose] def PathRepresents {n : ℕ} (ρ : PathConstraint) (P : Finset (Fin n))
+private def PathRepresents {n : ℕ} (ρ : PathConstraint) (P : Finset (Fin n))
     (z : BitString n) : Prop :=
   (∀ p ∈ ρ, ∃ h : p.1 < n, ⟨p.1, h⟩ ∈ P ∧ p.2 = z ⟨p.1, h⟩) ∧
   (∀ i ∈ P, (i.val, z i) ∈ ρ)
 
-theorem pathRepresents_nil {n : ℕ} (z : BitString n) : PathRepresents ([] : PathConstraint) ∅ z :=
+private theorem pathRepresents_nil {n : ℕ} (z : BitString n) :
+    PathRepresents ([] : PathConstraint) ∅ z :=
   ⟨by simp, by simp⟩
 
-theorem pathRepresents_cons {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)} {z : BitString n}
-    (hρ : PathRepresents ρ P z) {i : Fin n} (hi : i ∉ P) (b : Bool) :
+private theorem pathRepresents_cons {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
+    {z : BitString n} (hρ : PathRepresents ρ P z) {i : Fin n} (hi : i ∉ P) (b : Bool) :
     PathRepresents ((i.val, b) :: ρ) (insert i P) (Function.update z i b) := by
   refine ⟨fun p hp => ?_, fun j hj => ?_⟩
   · rcases List.mem_cons.mp hp with rfl | hmem
@@ -482,8 +485,8 @@ theorem pathRepresents_cons {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
       rw [Function.update_of_ne hne]
       exact List.mem_cons_of_mem _ (hρ.2 j hP)
 
-theorem matchesPath_ofFn_iff {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)} {z : BitString n}
-    (hρ : PathRepresents ρ P z) (x : BitString n) :
+private theorem matchesPath_ofFn_iff {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
+    {z : BitString n} (hρ : PathRepresents ρ P z) (x : BitString n) :
     matchesPath ρ (List.ofFn x) = true ↔ ∀ i ∈ P, x i = z i := by
   simp only [matchesPath, List.all_eq_true, beq_iff_eq]
   constructor
@@ -514,7 +517,7 @@ private theorem eq_of_perm_of_pairwise_lt {α : Type*} [LinearOrder α] {l₁ l�
       subst hab
       exact congrArg (a :: ·) (ih hp.cons_inv ht₁ ht₂)
 
-theorem freeIndices_eq_ofFn_freeIdxEquiv {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
+private theorem freeIndices_eq_ofFn_freeIdxEquiv {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
     {z : BitString n} (hρ : PathRepresents ρ P z) :
     freeIndices n ρ = List.ofFn fun j : Fin (n - #P) => (freeIdxEquiv P j).val.val := by
   have hsorted₁ : (freeIndices n ρ).Pairwise (· < ·) :=
@@ -545,7 +548,7 @@ theorem freeIndices_eq_ofFn_freeIdxEquiv {n : ℕ} {ρ : PathConstraint} {P : Fi
     have heq : (⟨p.1, h⟩ : Fin n) = (freeIdxEquiv P j).val := Fin.ext hpeq
     exact (freeIdxEquiv P j).property (heq ▸ hP)
 
-theorem dropByPath_ofFn {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)} {z : BitString n}
+private theorem dropByPath_ofFn {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)} {z : BitString n}
     (hρ : PathRepresents ρ P z) (x : BitString n) :
     dropByPath n ρ (List.ofFn x) = List.ofFn (dropCoords P x) := by
   rw [dropByPath, freeIndices_eq_ofFn_freeIdxEquiv hρ, List.map_ofFn]
@@ -558,7 +561,7 @@ theorem dropByPath_ofFn {n : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)} {z 
     (x : Fin N → BitString n) : List (BitString (n - #P)) :=
   ((List.finRange N).filter fun t => decide (∀ i ∈ P, x t i = z i)).map fun t => dropCoords P (x t)
 
-theorem filterRestriction_sampleSystem {n N : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
+private theorem filterRestriction_sampleSystem {n N : ℕ} {ρ : PathConstraint} {P : Finset (Fin n)}
     {z : BitString n} (hρ : PathRepresents ρ P z) (f : BitString n → Bool)
     (x : Fin N → BitString n) :
     filterRestriction n ρ (sampleSystem (examples f x)).rows =

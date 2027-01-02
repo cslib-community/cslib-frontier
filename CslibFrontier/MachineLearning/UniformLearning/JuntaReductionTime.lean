@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2027 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.DenseSolve
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Complexity
 public import CslibFrontier.MachineLearning.UniformLearning.JuntaReduction
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListHead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamFoldFinal
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -44,7 +44,7 @@ decision-tree learner of `CslibFrontier.MachineLearning.UniformLearning.JuntaRed
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*, §6.5–6.6, Lemma 6.37 and Exercise 6.31,
+* [R. O'Donnell, *Analysis of Boolean Functions*, §6.4, §6.6, Lemma 6.37 and Exercise 6.31,
   pp. 156, 167–168][ODonnell2014]
 -/
 
@@ -55,15 +55,18 @@ namespace Cslib.MachineLearning.UniformLearning
 open Turing.MultiTapeTM Complexity.XORSAT
 open scoped Complexity.XORSAT.Dense
 
-private theorem length_fst_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
+/-- The first component of an `encProd`-encoded pair is no longer than the pair encoding. -/
+theorem length_fst_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
     (a : α) (b : β) : (e₁ a).length ≤ (encProd e₁ e₂ (a, b)).length := by
   rw [length_encProd]; dsimp only; omega
 
-private theorem length_snd_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
+/-- The second component of an `encProd`-encoded pair is no longer than the pair encoding. -/
+theorem length_snd_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
     (a : α) (b : β) : (e₂ b).length ≤ (encProd e₁ e₂ (a, b)).length := by
   rw [length_encProd]; dsimp only; omega
 
-private theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α} {m b : ℕ}
+/-- Length bound for `encList` given bounds on list length and per-element encoding length. -/
+theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α} {m b : ℕ}
     (hlen : l.length ≤ m) (helem : ∀ x ∈ l, (enc x).length ≤ b) :
     (encList enc l).length ≤ m * (2 * b + 1) := by
   induction l generalizing m with
@@ -79,6 +82,18 @@ private theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : 
       calc 2 * (enc a).length + 1 + (encList enc t).length
           ≤ (2 * b + 1) + m * (2 * b + 1) := by omega
         _ = (m + 1) * (2 * b + 1) := by ring
+
+/-- Dropping a prefix of a list cannot increase its `encList`-encoded bit length. -/
+theorem length_encList_drop_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
+    (encList enc (l.drop k)).length ≤ (encList enc l).length := by
+  induction l generalizing k with
+  | nil => simp
+  | cons a t ih =>
+    cases k with
+    | zero => simp
+    | succ k =>
+      simp only [List.drop_succ_cons, encList_cons, List.length_append]
+      exact (ih k).trans (Nat.le_add_left _ _)
 
 
 /-- Native multi-tape Turing machine complexity of `constTest`: runs in a single streaming pass
@@ -457,11 +472,12 @@ abbrev encFindInput {π : Type} (encP : π ↪ List Bool) :
     (π × ℕ × ℕ × Dense.System) ↪ List Bool :=
   encProd encP (encProd encUnary (encProd encUnary Dense.encSystem))
 
-/-- Encoding for the BFS path queue `List (Option PathConstraint)`. -/
-abbrev encQueue : List (Option PathConstraint) ↪ List Bool :=
+private abbrev encQueue : List (Option PathConstraint) ↪ List Bool :=
   encList (encSilentOption encPath)
 
-private theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
+/-- Package a `ComputableInPolyTime` witness as a uniform polynomial `ComputableInOWithOutput`
+bound `((encA a).length + 1) ^ d`. -/
+theorem polyTime_inO {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {f : α → β} (h : ComputableInPolyTime f encA encB) :
     ∃ d : ℕ, ComputableInOWithOutput f encA encB
       (fun a => ((encA a).length + 1) ^ d) (fun a => ((encA a).length + 1) ^ d) := by
@@ -496,7 +512,8 @@ private theorem foldl_max_le {rows : Dense.System} {acc w : ℕ} (hacc : acc ≤
     exact ih (Nat.max_le.mpr ⟨hacc, h r List.mem_cons_self⟩)
       fun r' hr' => h r' (List.mem_cons_of_mem _ hr')
 
-private theorem maxRowWidth_le_of_forall {rows : Dense.System} {w : ℕ}
+/-- If every row in `rows` has coefficient length at most `w`, then `Dense.maxRowWidth rows ≤ w`. -/
+theorem maxRowWidth_le_of_forall {rows : Dense.System} {w : ℕ}
     (h : ∀ r ∈ rows, r.coeffs.length ≤ w) : Dense.maxRowWidth rows ≤ w :=
   foldl_max_le (Nat.zero_le w) h
 

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2026 Vincent Liew. All rights reserved.
+Copyright (c) 2027 Vincent Liew. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Vincent Liew
 -/
@@ -36,7 +36,7 @@ Mossel–O'Donnell–Servedio exact `k`-junta learner [O'Donnell, Theorem 6.36, 
 
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*, §6.5, Theorem 6.36, p. 156][ODonnell2014]
+* [R. O'Donnell, *Analysis of Boolean Functions*, §6.4, Theorem 6.36, p. 156][ODonnell2014]
 -/
 
 public section
@@ -81,66 +81,6 @@ theorem mosJuntaLearner_eq_decodeHeapTree_mosJuntaTreeNodes {n k m₀ m₁ m₂ 
     ((n + 1) ^ mosDegree k * B₁ ^ D +
      M₂ ^ 3 + M₂ ^ 2 * (M_find + n + 1) + M₂ * (M_find + 1) ^ 2 +
      M₂ * (M_find + 1) * W ^ D + (M_find + 1) ^ 2 * W)
-
-private theorem length_fst_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
-    (a : α) (b : β) : (e₁ a).length ≤ (encProd e₁ e₂ (a, b)).length := by
-  rw [length_encProd]; dsimp only; omega
-
-private theorem length_snd_le_encProd {α β : Type} (e₁ : α ↪ List Bool) (e₂ : β ↪ List Bool)
-    (a : α) (b : β) : (e₂ b).length ≤ (encProd e₁ e₂ (a, b)).length := by
-  rw [length_encProd]; dsimp only; omega
-
-private theorem length_encList_le_mul {α : Type} (enc : α ↪ List Bool) {l : List α} {m b : ℕ}
-    (hlen : l.length ≤ m) (helem : ∀ x ∈ l, (enc x).length ≤ b) :
-    (encList enc l).length ≤ m * (2 * b + 1) := by
-  induction l generalizing m with
-  | nil => simp
-  | cons a t ih =>
-    cases m with
-    | zero => simp at hlen
-    | succ m =>
-      have ha : (enc a).length ≤ b := helem a List.mem_cons_self
-      have ht : (encList enc t).length ≤ m * (2 * b + 1) :=
-        ih (by simpa using hlen) fun x hx => helem x (List.mem_cons_of_mem a hx)
-      rw [encList_cons, List.length_append, length_delimit]
-      calc 2 * (enc a).length + 1 + (encList enc t).length
-          ≤ (2 * b + 1) + m * (2 * b + 1) := by omega
-        _ = (m + 1) * (2 * b + 1) := by ring
-
-private theorem length_encList_drop_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
-    (encList enc (l.drop k)).length ≤ (encList enc l).length := by
-  induction l generalizing k with
-  | nil => simp
-  | cons a t ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      simp only [List.drop_succ_cons, encList_cons, List.length_append]
-      exact (ih k).trans (Nat.le_add_left _ _)
-
-private theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
-    (encList enc (l.take k)).length ≤ (encList enc l).length := by
-  induction l generalizing k with
-  | nil => simp
-  | cons a t ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      simp only [List.take_succ_cons, encList_cons, List.length_append]
-      exact Nat.add_le_add_left (ih k) _
-
-private theorem maxRowWidth_le_of_forall {rows : Dense.System} {w : ℕ}
-    (h : ∀ r ∈ rows, r.coeffs.length ≤ w) : Dense.maxRowWidth rows ≤ w := by
-  have hfold : ∀ (acc : ℕ) (l : Dense.System),
-      acc ≤ w → (∀ r ∈ l, r.coeffs.length ≤ w) →
-      l.foldl (fun a r => max a r.coeffs.length) acc ≤ w := by
-    intro acc l hacc hl
-    induction l generalizing acc with
-    | nil => exact hacc
-    | cons r t ih =>
-      exact ih (max acc r.coeffs.length) (max_le hacc (hl r List.mem_cons_self))
-        fun r' hr' => hl r' (List.mem_cons_of_mem r hr')
-  exact hfold 0 rows (Nat.zero_le w) h
 
 private theorem length_freeIndices_le (n : ℕ) (ρ : PathConstraint) :
     (freeIndices n ρ).length ≤ n := by

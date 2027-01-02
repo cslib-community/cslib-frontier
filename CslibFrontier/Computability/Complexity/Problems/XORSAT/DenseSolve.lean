@@ -306,6 +306,7 @@ private theorem maxRowWidth_foldl_le (F : System) {init B : ℕ} (hi : init ≤ 
     exact ih (max_le hi (hF e (List.mem_cons_self ..))) fun r hr =>
       hF r (List.mem_cons_of_mem _ hr)
 
+/-- Every row in `F` has coefficient length at most `maxRowWidth F`. -/
 theorem length_coeffs_le_maxRowWidth {F : System} {e : Row} (he : e ∈ F) :
     e.coeffs.length ≤ maxRowWidth F := by
   unfold maxRowWidth
@@ -323,16 +324,17 @@ theorem length_coeffs_le_maxRowWidth {F : System} {e : Row} (he : e ∈ F) :
         | cons x G ihG => intro a b h; exact ihG _ _ (max_le_max_right _ h)
       exact (ih hmem).trans (hmono F 0 _ (Nat.zero_le _))
 
+/-- A width-`n` system has `maxRowWidth F ≤ n`. -/
 theorem maxRowWidth_le_of_width {n : ℕ} {F : System} (hW : Width n F) :
     maxRowWidth F ≤ n :=
   maxRowWidth_foldl_le F (Nat.zero_le n) fun e he => (hW e he).le
 
-theorem maxRowWidth_step_le (F : System) : maxRowWidth (step F) ≤ maxRowWidth F := by
+private theorem maxRowWidth_step_le (F : System) : maxRowWidth (step F) ≤ maxRowWidth F := by
   refine maxRowWidth_foldl_le (step F) (Nat.zero_le _) fun e he => ?_
   obtain ⟨r, hr, rfl⟩ := List.mem_map.mp he
   exact (length_clear_le _ r).trans (length_coeffs_le_maxRowWidth hr)
 
-theorem maxRowWidth_iterate_step_le (i : ℕ) (F : System) :
+private theorem maxRowWidth_iterate_step_le (i : ℕ) (F : System) :
     maxRowWidth (step^[i] F) ≤ maxRowWidth F := by
   induction i with
   | zero => exact le_rfl
@@ -340,22 +342,25 @@ theorem maxRowWidth_iterate_step_le (i : ℕ) (F : System) :
     rw [Function.iterate_succ_apply']
     exact (maxRowWidth_step_le _).trans ih
 
-theorem length_step (F : System) : (step F).length = F.length := by simp [step]
+private theorem length_step (F : System) : (step F).length = F.length := by simp [step]
 
-theorem length_iterate_step (i : ℕ) (F : System) : (step^[i] F).length = F.length := by
+private theorem length_iterate_step (i : ℕ) (F : System) : (step^[i] F).length = F.length := by
   induction i with
   | zero => rfl
   | succ i ih => rw [Function.iterate_succ_apply', length_step, ih]
 
+/-- Exact encoded bit-length of a dense `𝔽₂` row. -/
 theorem length_encRow_eq (e : Row) : (encRow e).length = 2 * e.coeffs.length + 2 := by
   rw [encRow_apply, length_encProd, encBits_apply, encBool_apply, List.length_singleton]
 
+/-- Upper bound on the encoded bit-length of any row in `F`. -/
 theorem length_encRow_le_of_mem {F : System} {e : Row} (he : e ∈ F) :
     (encRow e).length ≤ 2 * maxRowWidth F + 2 := by
   rw [length_encRow_eq]
   have := length_coeffs_le_maxRowWidth he
   omega
 
+/-- Upper bound on the encoded bit-length of a dense `𝔽₂` linear system `F`. -/
 theorem length_encSystem_le (F : System) :
     (encSystem F).length ≤ F.length * (4 * maxRowWidth F + 5) := by
   induction F with
