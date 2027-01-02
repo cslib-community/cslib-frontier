@@ -26,7 +26,6 @@ deriving the slot-by-slot identity (`ddh_slot_eq_tag`) from `AnonDDHCoupleLoop.c
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped Probability
 
 section AnonDDHCouple
 

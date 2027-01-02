@@ -23,8 +23,7 @@ slot-partitioning identity (`pmf_sum_tag_slots`).
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
-open Cslib.Probability Cslib.ProbOracleComp
-open scoped Probability
+open Cslib.Probability
 
 section AnonDDHCoupleLoop
 
