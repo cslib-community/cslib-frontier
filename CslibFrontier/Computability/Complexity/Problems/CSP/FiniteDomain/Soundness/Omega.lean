@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.ExpandedCovering
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.NonlinearStrategy.ArcClosure
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Soundness.Covers
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Soundness.Expanded

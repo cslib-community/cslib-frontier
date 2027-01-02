@@ -362,13 +362,10 @@ theorem zhuk_crucial_case2_parallelogram {d m K : ℕ} [NeZero m]
       hJwc.pull_global hwf hJwf hC_gs
     have hparJ := (ih (totalBoxCard C) (lt_of_lt_of_le hC_lt hK) hw_idem hJwf (hJcc_fn hcc)
       hJirr hJpoly hspec le_rfl hJ_C hJcr).1
-    have hJexp : IsExpandedCovering d J I id := ⟨fun _ => rfl, fun c' hc' => by
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc'
-      obtain ⟨b, hb, g, hidx, hr⟩ := hJweak.2.2 _ (List.getElem_mem hj)
-      exact Or.inl ⟨fun i => (hJwf.2.2 _ (List.getElem_mem hj)).1 _ (List.getElem_mem i.isLt),
-        fun i l heq =>
-          List.nodup_iff_injective_getElem.mp (hJcr.2 ⟨j, hj⟩).1 (congrArg Fin.val heq),
-        b, hb, g, hidx, hr⟩⟩
+    have hJexp : IsExpandedCovering d J I id :=
+      IsExpandedCovering.of_isWeakeningOf hJwf hJweak fun c' hc' => by
+        obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hc'
+        exact (hJcr.2 ⟨j, hj⟩).1
     have hs_cov : s ∈ I.allCoversSolutionSet d w hw_idem hwf hpoly := by
       refine ⟨hds, fun j => ?_⟩
       by_cases hjk : j = k₀
@@ -391,15 +388,8 @@ theorem zhuk_crucial_case2_parallelogram {d m K : ℕ} [NeZero m]
       exact hnot (heq.symm ▸ hsat)
     cases hjk
     obtain ⟨k', hk', rfl⟩ := List.mem_iff_getElem.mp hc'
-    intro S a₀ b₀ c₀ d₀ ha₀ hb₀ hc₀ hS hnS
-    let mk (i : Fin J.constraints[k'].scope.length) (x : I.domSet d c.scope[(e i).val]) :
-        J.domSet d J.constraints[k'].scope[i.val] :=
-      ⟨x.val, (congrArg (I.domSet d) (hidx i)).subset x.property⟩
-    exact (hr _).mpr (hparJ ⟨k', hk'⟩ (e ⁻¹' S) (fun i => mk i (a₀ (e i)))
-      (fun i => mk i (b₀ (e i))) (fun i => mk i (c₀ (e i))) (fun i => mk i (d₀ (e i)))
-      ((hr _).mp ha₀) ((hr _).mp hb₀) ((hr _).mp hc₀)
-      (fun i hi => ⟨congrArg (mk i) (hS (e i) hi).1, congrArg (mk i) (hS (e i) hi).2⟩)
-      (fun i hi => ⟨congrArg (mk i) (hnS (e i) hi).1, congrArg (mk i) (hnS (e i) hi).2⟩))
+    exact hasParallelogram_of_perm e (fun i => congrArg (I.domSet d) (hidx i).symm) hr
+      (hparJ ⟨k', hk'⟩)
 
 /-- Assemble `IsConnectedLinearType I` from coordinate rectangularity and a family of bridges from
 a single linear congruence `σ` on `z` to every `conAt (c.domRelSet d I) i` carrying `pathRel` of a
@@ -1499,87 +1489,6 @@ theorem subcase2_bridge_from_tree {d m : ℕ} [NeZero m] {I M T₀ : MultiSorted
   exact ⟨τ, hτ, ((congrFun hτeq w₀).trans hψw₀).symm ▸ congrArg τ hw₀.symm,
     ((congrFun hτeq vx).trans hψvx).symm ▸ congrArg τ hvx.symm⟩
 
-/-- A dividing variable `z` whose nonempty closed fibres `ℬ₀` are covered by a `D₁`-satisfiable
-family `Ω` of critical weakenings must appear in at least one constraint of `I`. -/
-theorem isActive_of_dividing_omega {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
-    {w : (Fin m → Fin d) → Fin d} {hw_idem : ∀ a : Fin d, w (fun _ => a) = a}
-    (hwf : I.WellFormed d) {D₁ : Fin I.numVars → Set (Fin d)}
-    (hD₁ : IsOneConsistentFamily d I D₁)
-    (z : Fin I.numVars) {σ : SetRel (I.domSet d z.val) (I.domSet d z.val)}
-    (hσ_refl : ∀ a, (a, a) ∈ σ)
-    (ℬ₀ : Finset (Fin I.numVars → Set (Fin d))) (hℬ₀_ne : ℬ₀.Nonempty)
-    (hB₀_spec : ∀ B : Fin I.numVars → Set (Fin d), B ∈ ℬ₀ ↔
-      ∃ a₀ : I.domSet d z.val, a₀.val ∈ D₁ z ∧
-        let cls := {a : Fin d | ∃ ha : a ∈ I.domSet d z.val, a ∈ D₁ z ∧ (a₀, ⟨a, ha⟩) ∈ σ}
-        B = arcConsistentClosure d I (Function.update D₁ z cls) ∧ ∀ x, (B x).Nonempty)
-    (Ω : List (CritWeakening d I w hw_idem))
-    (hΩ_cov : ∀ B ∈ ℬ₀, ∃ J ∈ Ω,
-      J.toCSP.solutionSet d ∩ {σ | ∀ x, σ x ∈ B (x.cast J.weak.1)} = ∅)
-    (hΩ_sat : ∀ J ∈ Ω,
-      (J.toCSP.solutionSet d ∩ {σ | ∀ x, σ x ∈ D₁ (x.cast J.weak.1)}).Nonempty) :
-    ∃ c ∈ I.constraints, z.val ∈ c.scope := by
-  by_contra hno
-  push Not at hno
-  obtain ⟨B, hB⟩ := hℬ₀_ne
-  obtain ⟨a₀, ha₀, hBeq, _⟩ := (hB₀_spec B).mp hB
-  obtain ⟨J, hJΩ, hJmiss⟩ := hΩ_cov B hB
-  obtain ⟨τ, hτJ, hτD⟩ := hΩ_sat J hJΩ
-  let cls := {a : Fin d | ∃ ha : a ∈ I.domSet d z.val, a ∈ D₁ z ∧ (a₀, ⟨a, ha⟩) ∈ σ}
-  let F := Function.update D₁ z cls
-  have hround_D₁ : arcRound d I D₁ = D₁ :=
-    (arcRound_eq_self_iff_isOneConsistent hwf
-      (isLocallyNonempty_of_isOneConsistentFamily hwf hD₁) hD₁.1 hD₁.2.1).mpr hD₁
-  have hF_fix : arcRound d I F = F := funext fun x =>
-    Set.Subset.antisymm ((arcRound_subset (I := I) F x).trans Set.inter_subset_left)
-      fun a ha => by
-      have hdom_a : a ∈ I.domSet d x.val := by
-        by_cases hx : x = z
-        · subst hx
-          exact (by simpa only [F, Function.update_self] using ha : a ∈ cls).choose
-        · exact hD₁.2.1 x (by simpa only [F, Function.update_of_ne hx] using ha)
-      refine ⟨⟨ha, hdom_a⟩, fun c hc i hi => ?_⟩
-      have hxz : x ≠ z := fun h => hno c hc (h ▸ hi ▸ List.getElem_mem i.isLt)
-      have haD : a ∈ D₁ x := by simpa only [F, Function.update_of_ne hxz] using ha
-      have haR : a ∈ arcRound d I D₁ x := by rwa [hround_D₁]
-      obtain ⟨t, ht, hti, htd, hrep⟩ := haR.2 c hc i hi
-      refine ⟨t, ht, hti, fun j => ⟨(htd j).1, (htd j).2.choose, ?_⟩, hrep⟩
-      have hjz : (⟨c.scope[j.val], (htd j).2.choose⟩ : Fin I.numVars) ≠ z := fun h =>
-        hno c hc (congrArg Fin.val h ▸ List.getElem_mem j.isLt)
-      simpa only [F, Function.update_of_ne hjz] using (htd j).2.choose_spec
-  have hiter : ∀ n, (arcRound d I)^[n] F = F := fun n =>
-    Nat.rec rfl (fun _ ih => by rw [Function.iterate_succ_apply', ih, hF_fix]) n
-  have hBF : B = F := hBeq.trans (hiter _)
-  let zJ : Fin J.toCSP.numVars := z.cast J.weak.1.symm
-  let τ' : Fin J.toCSP.numVars → Fin d := Function.update τ zJ a₀.val
-  refine Set.notMem_empty τ' (hJmiss ▸ ⟨⟨fun x => ?_, fun c hc => ?_⟩, fun x => ?_⟩)
-  · by_cases hx : x = zJ
-    · subst hx
-      rw [show τ' zJ = a₀.val from Function.update_self ..]
-      exact ((J.toCSP.isWeakeningOf_spec J.weak).1 zJ.val).symm.subset a₀.property
-    · rw [show τ' x = τ x from Function.update_of_ne hx ..]
-      exact hτJ.1 x
-  · obtain ⟨c₀, hc₀, idx, hidx, _⟩ := J.weak.2.2 c hc
-    obtain ⟨h', ht⟩ := hτJ.2 c hc
-    refine ⟨h', ?_⟩
-    convert ht using 1
-    funext i
-    have hne : (⟨c.scope[i.val], h' i⟩ : Fin J.toCSP.numVars) ≠ zJ := fun h => by
-      have hzv : c₀.scope[(idx i).val] = z.val := (hidx i).trans (congrArg Fin.val h)
-      exact hno c₀ hc₀ (hzv ▸ List.getElem_mem (idx i).isLt)
-    exact Function.update_of_ne hne ..
-  · rw [hBF]
-    by_cases hx : x = zJ
-    · subst hx
-      have hcast : zJ.cast J.weak.1 = z := Fin.ext rfl
-      rw [hcast, show τ' zJ = a₀.val from Function.update_self ..,
-        show F z = cls from Function.update_self ..]
-      exact ⟨a₀.property, ha₀, hσ_refl a₀⟩
-    · have hne : x.cast J.weak.1 ≠ z := fun h =>
-        hx (Fin.ext (congrArg (Fin.val : Fin I.numVars → ℕ) h))
-      rw [show τ' x = τ x from Function.update_of_ne hx ..,
-        show F (x.cast J.weak.1) = D₁ (x.cast J.weak.1) from Function.update_of_ne hne ..]
-      exact hτD x
-
 /-- Nonempty-closure branch, subcase 2: every `J ∈ Ω` satisfies `(1b)` and is satisfiable in `D₁`.
 Combines `subcase2_isLinearCong_sigma`, `subcase2_exists_crucial_union`,
 `subcase2_bridge_from_core`, and `subcase2_bridge_from_tree` via
@@ -1620,8 +1529,6 @@ theorem zhuk_crucial_case2_subcase2 {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
   obtain ⟨T, φ, u₀, M, SK, hwfM, h1M, hpolyM, hTspec, heM, hsdM, hcrM, hMcases⟩ :=
     subcase2_exists_crucial_union hw_idem hwf hcc.1 hpoly hD₁.1 z ℬ₀ hℬ₀_ne hB₀_spec Ω hΩ_cov
       (fun J hJ => (hΩ_1b J hJ).1)
-  have hz_act := isActive_of_dividing_omega hwf hD₁.1 z hdiv.1.1.1.refl ℬ₀ hℬ₀_ne hB₀_spec Ω
-    hΩ_cov hΩ_sat
   have hpair (j : Fin I.constraints.length) (i : Fin I.constraints[j].scope.length) :
       let c := I.constraints[j]
       let hc := (hwf.2.2 c (List.getElem_mem j.isLt)).1

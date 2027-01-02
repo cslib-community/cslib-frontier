@@ -807,8 +807,6 @@ theorem lemma39_exists_strong_class {d m : ℕ} [NeZero m] {I : MultiSortedCSP}
     exact ⟨fun x' => ⟨σ x', hσ.1 x'⟩, hσ, Subtype.ext ha⟩
   have hQ_gs := (isGlobalStrongSubalg_box_proj A ht hSol_sub hSol_sd hDt
     ⟨⟨fun x => ⟨σg x, hσg.1 x⟩, hσg⟩, hσgDt⟩).2 x₀
-  let E₀ : Set (I.domSet d x₀.val) := {a | ∃ b ∈ P₂, (b, a) ∈ ω}
-  let Q_sat : Set (I.domSet d x₀.val) := {a | ∃ b ∈ Q_top, (b, a) ∈ ω}
   have hE₀_gs := isGlobalStrongSubalg_comp_cong (ht x₀) hP₂_gs hirr.1
   have hQ_sat_gs := isGlobalStrongSubalg_comp_cong (ht x₀) hQ_gs hirr.1
   have hS₁_gs := hE₀_gs.trans (isGlobalStrongSubalg_inter_right (ht x₀) hQ_sat_gs hE₀_gs
