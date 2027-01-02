@@ -1,0 +1,62 @@
+name: Gates
+
+# Sweeps every open pull request: posts scan reports, carries decisions across mechanical updates,
+# marks the gates a diff needs, and enqueues what is ready (scripts/gates_sync.py). It runs only
+# trusted code from `main` and reads pull requests through the API. CI on a pull request starts
+# when it is opened, pushed to or marked ready, so `workflow_run` covers those events for forks
+# too; the schedule covers labels, edited descriptions and landed dependencies.
+on:
+  workflow_run:
+    workflows: [Lean Action CI]
+    types: [requested, completed]
+  status:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sweep:
+    if: >-
+      github.repository == 'cslib-community/cslib-frontier' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'status' || startsWith(github.event.context, 'gate/'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Each sweep reads the present state, so one waiting run stands in for all the events since.
+    concurrency:
+      group: gates
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      checks: write
+      contents: read
+      id-token: write
+      pull-requests: read
+      issues: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: scripts
+      # The token that enqueues comes from a GitHub App, because GitHub starts no merge-queue CI
+      # for entries added with `github.token`. Until the App is configured, coordinators enqueue.
+      - name: Get merge queue token
+        id: queue
+        if: vars.QUEUE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.QUEUE_APP_CLIENT_ID }}
+          permission-contents: write
+          permission-merge-queues: write
+          permission-pull-requests: write
+      - name: Sweep open pull requests
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QUEUE_TOKEN: ${{ steps.queue.outputs.token }}
+        run: python3 -B scripts/gates_sync.py

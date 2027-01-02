@@ -191,7 +191,7 @@ class RestackMechanicalTests(unittest.TestCase):
             f"restack_mechanical: approval pre-check: {verdict}" in out or
             f"approval pre-check: head exactly matches approved commit {old[:12]}" in out, out)
         self.assertEqual(sum(line.startswith(verdict) for line in out.splitlines()), 1, out)
-        self.assertIn(f"python3 scripts/queue_pr.py 7 {new}", out)
+        self.assertIn(new, out)
         self.assertEqual(self.git("worktree", "list").count("\n"), 0, "a worktree was left behind")
         return new
 
@@ -445,7 +445,6 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("dry run: nothing pushed", out)
         self.assertIn("Restack check: identical to the approved change", out)
-        self.assertIn("python3 scripts/queue_pr.py 7 ", out)
         fetched = f"{self.remote('refs/heads/main')} commit\trefs/remotes/origin/main"
         after = self.state()
 

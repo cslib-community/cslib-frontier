@@ -9,7 +9,7 @@ PR's head SHA into the current `main` in its own worktree, runs the local check 
 reports the commit of `main`, the PR head, the tree and the command.
 
 It changes nothing on GitHub and is no substitute for the merge queue: a bump still lands
-through `scripts/queue_pr.py` (policy/build-and-files.md, "Landing a pin bump"). Its result is
+through it (policy/build-and-files.md, "Landing a pin bump"). Its result is
 evidence for the owner and reviewers, for example that the head still builds after `main` moved,
 or which fix it needs first.
 
@@ -56,8 +56,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_restack as cr  # noqa: E402
-import queue_pr  # noqa: E402
-from queue_pr import GhError  # noqa: E402
+import gh_records as gr  # noqa: E402
 
 # `{base}` is replaced by the commit of `main` that the tree was merged into.
 DEFAULT_CHECK = "scripts/check.sh --base {base}"
@@ -90,25 +89,25 @@ def run_git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
 def git(*args: str, cwd: Path) -> str:
     result = run_git(*args, cwd=cwd)
     if result.returncode != 0:
-        raise GhError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
+        raise gr.GitHubError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout.strip()
 
 
 def gh_json(*args: str) -> object:
     result = subprocess.run(["gh", "api", *args], capture_output=True, text=True)
     if result.returncode != 0:
-        raise GhError(result.stderr.strip() or result.stdout.strip())
+        raise gr.GitHubError(result.stderr.strip() or result.stdout.strip())
     try:
         return json.loads(result.stdout)
     except ValueError as error:
-        raise GhError("GitHub returned invalid JSON") from error
+        raise gr.GitHubError("GitHub returned invalid JSON") from error
 
 
 def main_sha(owner: str, name: str) -> str:
     data = gh_json(f"repos/{owner}/{name}/git/ref/heads/main")
     sha = data.get("object", {}).get("sha") if isinstance(data, dict) else None
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        raise GhError("GitHub returned no commit for `main`")
+        raise gr.GitHubError("GitHub returned no commit for `main`")
     return sha
 
 
@@ -116,7 +115,7 @@ def check_head(owner: str, name: str, number: int, sha: str) -> None:
     """Refuse unless pull request `number` is open with head `sha`."""
     data = gh_json(f"repos/{owner}/{name}/pulls/{number}")
     if not isinstance(data, dict) or not isinstance(data.get("head"), dict):
-        raise GhError(f"GitHub returned no pull request #{number}")
+        raise gr.GitHubError(f"GitHub returned no pull request #{number}")
     if data.get("state") != "open":
         raise Refused(f"the pull request is {data.get('state')}")
     if data["head"].get("sha") != sha:
@@ -221,7 +220,7 @@ def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, bas
         f"https://github.com/{owner}/{name}.git", base, f"refs/pull/{number}/head", cwd=root)
     for commit in (base, sha):
         if git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}", cwd=root) != commit:
-            raise GhError(f"{commit} is not a commit in this repository after the fetch")
+            raise gr.GitHubError(f"{commit} is not a commit in this repository after the fetch")
     if tree.exists():
         if not own_tree(root, tree):
             raise Refused(f"{tree} exists and is not a detached worktree root that this script "
@@ -246,7 +245,7 @@ def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, bas
     parents = git("rev-list", "--parents", "-n", "1", "HEAD", cwd=tree).split()[1:]
     contained = run_git("merge-base", "--is-ancestor", sha, base, cwd=tree).returncode == 0
     if parents != ([base] if contained else [base, sha]):
-        raise GhError("the local merge commit does not have the two named commits as parents")
+        raise gr.GitHubError("the local merge commit does not have the two named commits as parents")
     if extra := untracked(tree):
         raise Refused(f"{tree} holds files that the reported tree does not account for "
                       "(untracked, or ignored only by a rule of this checkout, or Lean sources "
@@ -307,8 +306,8 @@ def main(argv: list[str] | None = None) -> int:
                              "command gives a diagnosis, not full validation")
     parser.add_argument("--rounds", type=int, default=2, metavar="N",
                         help="how many times to check again when `main` moves (default 2)")
-    parser.add_argument("--repo", default=queue_pr.REPO,
-                        help=f"OWNER/NAME (default {queue_pr.REPO})")
+    parser.add_argument("--repo", default=gr.REPO,
+                        help=f"OWNER/NAME (default {gr.REPO})")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
         parser.error("SHA must be the full 40-character commit hash")
@@ -318,14 +317,14 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--rounds must be at least 1 and --check a command")
     owner, name = args.repo.split("/", 1)
     try:
-        root = common_dir(queue_pr.ROOT).parent
+        root = common_dir(cr.ROOT).parent
         tree = (args.tree or root / ".worktrees" / f"validate-bump-{args.pr}").resolve()
         return validate(owner, name, args.pr, args.sha, root=root, tree=tree, check=args.check,
                         rounds=args.rounds)
     except Refused as refused:
         print(f"#{args.pr} not validated: {refused}.")
         return 1
-    except GhError as error:
+    except gr.GitHubError as error:
         print(f"validate_bump: {error}", file=sys.stderr)
         return 2
 

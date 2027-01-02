@@ -1129,7 +1129,7 @@ class ProofLengthsTests(unittest.TestCase):
         self.assertEqual(by_name_nw["new_cross_200"]["crossed_thresholds"], ())
         self.assertEqual(by_name_nw["cross_100"]["crossed_thresholds"], (100,))
 
-        # `long_proofs()` remains unaffected (physical body_lines > 60 only, preserving queue_pr.py).
+        # `long_proofs()` remains unaffected (physical body_lines > 60 only).
         self.assertEqual(
             [r["name"] for r in pl.long_proofs(old, new)],
             ["new_cross_200"],
@@ -2235,7 +2235,7 @@ class ProofLengthsTests(unittest.TestCase):
                 ("caller_dotted", 30, 65, (60,), [("Ns.dot_helper", 35)]),
             ],
         )
-        # `long_proofs()` remains unaffected (physical body_lines > 60 only, preserving queue_pr.py).
+        # `long_proofs()` remains unaffected (physical body_lines > 60 only).
         self.assertEqual(pl.long_proofs(old, new), [])
 
     def test_single_use_private_splits_moved_file_with_small_helper_edit_has_no_false_positive(self) -> None:

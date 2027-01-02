@@ -117,7 +117,7 @@ Assign review to an agent that did not design or implement the change. For examp
 > Read the statements, definitions and representative callers. Check what the mathematics
 > establishes, what the PR claims, and which declarations or duplicated arguments can go.
 > Gather evidence yourself. Give one verdict and arrange any necessary follow-up.
-> Before queueing, verify holds, authorization and all required CI material at this head.
+> Read the advisory scan of this head first, and record your decision as a gate.
 
 Ask the reviewer to consider whether a different statement, API, invariant or proof strategy
 would make the result clearer to state, prove and use, while preserving its mathematical strength.
@@ -160,15 +160,13 @@ progress.
 ## Direct a coordinator
 
 For a review and landing sweep, invoke the repository skill `$cslib-frontier-coordinator`
-from a current checkout. It assigns one worker per eligible PR and keeps two agents scanning
-for misformalizations and refactoring opportunities. Allow at least four concurrent agent
-slots, including the coordinator, both scanners and one PR worker. State which PRs the sweep
-covers and what the coordinator is authorized to post, repair and queue.
+from a current checkout. Its account needs write access to the repository. State which PRs the sweep
+covers and what the coordinator is authorized to post, repair and queue. Tell it explicitly which
+PRs it may sign with `gate/scope` for you; it never decides that itself.
 
-From trusted current `main`, `./frontier tender --actions --json` runs the existing
+From trusted current `main`, `./frontier tender` runs the
 [tender report](workflows/agent-operations.md#find-ready-stalled-and-finished-work).
-Use `./frontier maintenance` for public signals when you cannot check collaborator permissions.
-Ask a coordinator with write access to verify any review or queue action.
+Use `./frontier maintenance` for public signals without write access.
 
 Make the scope and authority clear. A coordinator request can say:
 
@@ -183,46 +181,25 @@ queues work in flight and starts no long program of its own. Its priorities are 
 tasks from [long-proof triage](../policy/workflow.md#targeting-long-proofs) using
 `scripts/proof_lengths.py --path CslibFrontier/<Area> --top 30`.
 
-Reviewers with write access queue the exact heads they approve using the
-[helper from trusted current main](workflows/agent-operations.md#queue-approved-work-and-keep-its-approval),
-so an approved PR does not wait for a coordinator ([Approve and queue](../AGENTS.md#approve-and-queue)).
+A PR enters the merge queue by itself once its checks and [gates](../policy/review.md#gates) pass, so
+an approved PR does not wait for a coordinator ([Approve and queue](../AGENTS.md#approve-and-queue)).
 Agent review is the gate, so no PR waits for your review. Read and spot-check merged code instead,
-including code upstreamed to CSLib; to stop a particular PR, say so on it as a hold, which agents
-then respect. Agents without write access can prepare
-and review work but cannot queue it. Coordinators queue approved heads still waiting and monitor
-the merge queue through
-landing. [Coordinator duties](../AGENTS.md#coordinators) define the details. Every merge to `main`
+including code upstreamed to CSLib; to stop a particular PR, set its `gate/review` to `failure` or
+`pending` with your reason. Agents without write access can prepare and review work but cannot set a
+gate. Coordinators monitor the merge queue through landing.
+[Coordinator duties](../AGENTS.md#coordinators) define the details. Every merge to `main`
 goes through the merge queue; an agent merges directly only when you explicitly ask for that on
 the PR concerned.
-
-An approval with review still pending is conditional. Its hold is a `HOLD` line with an owner
-and an expiry, which coordinators sweep when it lapses
-([Verdicts, claims and holds](../policy/review.md#verdicts-claims-and-holds)). Ask for a final
-handoff that links the earlier proof/API/caller judgment and resolves the named source and notice
-holds.
-The queue helper's `--wait` option queues automatically when CI passes; do not start it while
-newly produced reports still need inspection. A green check alone does not release
-those holds. Updating `main` does not upgrade an already-running copy; have its owner stop an
-old waiter before replacing it after hold clearance. This needs a coverage decision, not another
-full review of unchanged code.
-
-If discussion changes after a helper starts waiting, its final reread stops that enqueue.
-Have the reviewer inspect the new or edited discussion and any holds before rerunning for the
-still-approved head; no extra approval count is required. The guard covers the PR body,
-comments, submitted reviews and inline threads, including edits and resolution changes. It does
-not inspect linked issues or prevent a change racing with the enqueue mutation. Existing queue
-entries are left in place, so coordinators still need to track review holds through landing.
 
 When the queue ejects a PR whose only conflict is in `references.bib`, the coordinator or author
 can run `python3 scripts/resolve_bib_conflict.py origin/<branch>` after `git fetch origin` to
 write the merge with `main` instead of sending the PR back. It refuses any other conflict and
 pushes nothing. Pushing its commit to the PR branch is a deliberate step by the author or a
-coordinator acting for them, who records the push. Existing approval carries forward when
-`scripts/check_restack.py` passes and CI passes at the new head, as
-[Restacks](../AGENTS.md#restacks) describes. For [supported conflicts](../policy/review.md#restacks),
+coordinator acting for them, who records the push. Automation carries the gates to an
+equivalent head, as [Restacks](../AGENTS.md#restacks) describes. For [supported conflicts](../policy/review.md#restacks),
 `python3 scripts/restack_mechanical.py <PR> --approved-head <SHA>` merges with the repository
 drivers and checks the resulting tree. It pushes only with `--push`, under the same
-rule for who pushes, and prints the queue command without running it.
+rule for who pushes.
 
 When several coordinators share one host, give them a single limit on concurrent Lean builds,
 not only a thread count. Their builds can exhaust the kernel's file handles before its

@@ -13,8 +13,8 @@ Usage: python3 -B scripts/ci/stale_hygiene.py [--repo OWNER/NAME] [--apply]
 Dry-run by default; pass `--apply` to execute actions.
 
 PR cadence:
-- Non-draft PRs are never closed directly: 48h+ unanswered `REQUEST_CHANGES` (from a write-access
-  reviewer at the current head) or 14d+ conflicting PRs without code/author activity are converted
+- Non-draft PRs are never closed directly: 48h+ after an unanswered `failure` of
+  `gate/review` at the current head, or 14d+ conflicting PRs without code/author activity are converted
   to draft with a brief comment.
 - Draft PRs idle >= 7d without a trusted post-activity check-in notice (from the GitHub Actions
   workflow bot or a write-access account) receive one polite check-in comment
@@ -23,14 +23,14 @@ PR cadence:
 - Draft PRs idle >= 14d total, >= 7d after a trusted marked check-in notice with no subsequent
   author activity, and with no active recent linked milestone issue are closed with a
   reopen-anytime comment (keeping the branch intact).
-- PRs in the merge queue, carrying a protected label, or with an active `RELEASED`, live `CLAIM`,
-  or active `HOLD` record are never auto-drafted or auto-closed.
+- PRs in the merge queue, carrying a protected label, or with an open `RELEASED` line,
+  are never auto-drafted or auto-closed.
 
 Issue cadence:
 - After 14 quiet days, ask whether anyone wants the issue kept open. A merged PR counts as
   activity, never proof of completion. Any reply resets the clock. After 21 quiet days and
   at least seven full days since a trusted check-in, close unanswered issues as `not_planned`.
-- Hard permanent protections: `PROTECTED_LABELS` (`keep-open`, `pinned`, `queue-freeze`),
+- Hard permanent protections: `PROTECTED_LABELS`,
   `PROTECTED_ISSUE_AUTHORS` (`github-actions`, `github-actions[bot]`, `app/github-actions`),
   any open same-repo cross-referenced PR (deferred to the next run if that PR closes in this run),
   truncated GraphQL lists (fail-closed), and references in `AGENTS.md`, `CONTRIBUTING.md`,
@@ -58,10 +58,13 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import gh_records as gr  # noqa: E402
 import stale_notices as sn  # noqa: E402
+from gate_rules import REVIEW  # noqa: E402
 
 DEFAULT_REPO = "cslib-community/cslib-frontier"
 STALE_LABEL = "stale"
-PROTECTED_LABELS: frozenset[str] = frozenset({"keep-open", "pinned", "queue-freeze"})
+PROTECTED_LABELS: frozenset[str] = frozenset(
+    {"keep-open", "pinned", "queue-freeze", "hold"}
+)
 WORKFLOW_BOT_LOGINS: frozenset[str] = frozenset(
     {"github-actions", "github-actions[bot]", "app/github-actions"}
 )
@@ -87,6 +90,11 @@ MAX_PER_RUN_DEFAULT = 15
 MAX_PER_RUN_CEILING = 100
 GH_READ_TIMEOUT_SEC = 60
 GH_WRITE_TIMEOUT_SEC = 30
+
+DRAFT_MUTATION = """
+mutation($id: ID!) {
+  convertPullRequestToDraft(input: {pullRequestId: $id}) { pullRequest { isDraft } }
+}"""
 
 PR_TO_DRAFT_CHANGES_COMMENT = (
     "Changes were requested at `{sha}` over {hours}h ago with no subsequent push or author "
@@ -198,22 +206,6 @@ def _is_human_writer(author_obj: object, author_association: object) -> bool:
   return assoc in gr.COORDINATOR_ASSOCIATIONS
 
 
-def _is_writer(
-    author_obj: object,
-    author_association: object,
-    *,
-    repo: str = DEFAULT_REPO,
-) -> bool:
-  login, is_bot = _author_login_and_bot(author_obj)
-  if not login:
-    return False
-  if is_bot:
-    is_graphql_bot = isinstance(author_obj, dict) and author_obj.get("__typename") == "Bot"
-    return gr.is_trusted_reviewer_bot(login, is_graphql_bot, repo=repo)
-  assoc = str(author_association or "").upper()
-  return assoc in gr.COORDINATOR_ASSOCIATIONS
-
-
 def _is_workflow_bot(author_obj: object) -> bool:
   if not isinstance(author_obj, dict):
     return False
@@ -234,29 +226,21 @@ def _is_trusted_notice_author(author_obj: object, author_association: object) ->
   return _is_human_writer(author_obj, author_association) or _is_workflow_bot(author_obj)
 
 
-def _is_trusted_notice_post(
-    post: gr.Post, trusted_notice_seqs: set[int] | None = None
-) -> bool:
-  if trusted_notice_seqs is not None:
-    return post.seq in trusted_notice_seqs
-  return post.writer or post.author.strip().lower() in WORKFLOW_BOT_LOGINS
-
-
 def _has_exact_marker(
     post: gr.Post,
     markers: frozenset[str],
-    trusted_notice_seqs: set[int] | None = None,
+    trusted_notice_seqs: set[int],
 ) -> bool:
-  if post.kind == "body" or not _is_trusted_notice_post(post, trusted_notice_seqs):
+  if post.kind == "body" or post.seq not in trusted_notice_seqs:
     return False
   return any(line.strip() in markers for _, line in post.unfenced_lines())
 
 
 def _is_any_hygiene_notice(
     post: gr.Post,
-    trusted_notice_seqs: set[int] | None = None,
+    trusted_notice_seqs: set[int],
 ) -> bool:
-  if not _is_trusted_notice_post(post, trusted_notice_seqs):
+  if post.seq not in trusted_notice_seqs:
     return False
   return sn.is_notice(post, HYGIENE_MARKER) or sn.is_notice(post, sn.MARKER)
 
@@ -264,12 +248,11 @@ def _is_any_hygiene_notice(
 def _post_from_node(
     node: dict[str, Any],
     *,
-    when: datetime,
+    when: dt.datetime,
     kind: str,
     state: str = "",
     commit: str = "",
     allow_trusted_notice: bool = True,
-    repo: str = DEFAULT_REPO,
 ) -> tuple[gr.Post, bool]:
   author_obj = node.get("author")
   login, _ = _author_login_and_bot(author_obj)
@@ -277,20 +260,16 @@ def _post_from_node(
   post = gr.Post(
       when=when, author=login, body=str(node.get("body") or ""),
       url=str(node.get("url") or ""), kind=kind, state=state, commit=commit,
-      author_association=assoc, writer=_is_writer(author_obj, assoc, repo=repo),
+      author_association=assoc,
   )
   return post, (_is_trusted_notice_author(author_obj, assoc) if allow_trusted_notice else False)
 
 
-def _comment_posts(
-    comments_conn: dict[str, Any],
-    *,
-    repo: str = DEFAULT_REPO,
-) -> list[tuple[gr.Post, bool]]:
+def _comment_posts(comments_conn: dict[str, Any]) -> list[tuple[gr.Post, bool]]:
   found: list[tuple[gr.Post, bool]] = []
   for node in comments_conn.get("nodes") or []:
     if isinstance(node, dict) and (when := parse_iso(node.get("createdAt"))) is not None:
-      found.append(_post_from_node(node, when=when, kind="comment", repo=repo))
+      found.append(_post_from_node(node, when=when, kind="comment"))
   return found
 
 
@@ -301,18 +280,14 @@ def _index_posts(found: list[tuple[gr.Post, bool]]) -> tuple[list[gr.Post], set[
   for idx, (p, trusted) in enumerate(found):
     ordered.append(gr.Post(
         p.when, p.author, p.body, p.url, p.kind, idx, p.state, p.commit,
-        p.author_association, p.writer,
+        p.author_association,
     ))
     if trusted:
       trusted_notice_seqs.add(idx)
   return ordered, trusted_notice_seqs
 
 
-def _build_pr_posts(
-    pr: dict[str, Any],
-    *,
-    repo: str = DEFAULT_REPO,
-) -> tuple[list[gr.Post], set[int], bool]:
+def _build_pr_posts(pr: dict[str, Any]) -> tuple[list[gr.Post], set[int], bool]:
   """Build chronological `gh_records.Post` list and trusted-notice seqs from a GraphQL PR node."""
   comments_conn = pr.get("comments") or {}
   reviews_conn = pr.get("reviews") or {}
@@ -323,9 +298,9 @@ def _build_pr_posts(
   found: list[tuple[gr.Post, bool]] = []
   if (created_dt := parse_iso(pr.get("createdAt"))) is not None:
     found.append(_post_from_node(
-        pr, when=created_dt, kind="body", allow_trusted_notice=False, repo=repo,
+        pr, when=created_dt, kind="body", allow_trusted_notice=False,
     ))
-  found.extend(_comment_posts(comments_conn, repo=repo))
+  found.extend(_comment_posts(comments_conn))
   for node in reviews_conn.get("nodes") or []:
     if not isinstance(node, dict):
       continue
@@ -334,7 +309,7 @@ def _build_pr_posts(
       continue
     commit_oid = str(((node.get("commit") or {}).get("oid")) or "")
     found.append(_post_from_node(
-        node, when=when, kind="review", state=state_raw.lower(), commit=commit_oid, repo=repo,
+        node, when=when, kind="review", state=state_raw.lower(), commit=commit_oid,
     ))
   ordered, trusted_notice_seqs = _index_posts(found)
   return ordered, trusted_notice_seqs, False
@@ -368,7 +343,7 @@ def _pr_activity(
     items: list[gr.Post],
     active_owners: set[str],
     takeover_posts: list[gr.Post],
-    trusted_notice_seqs: set[int] | None = None,
+    trusted_notice_seqs: set[int],
 ) -> tuple[dt.datetime | None, dt.datetime | None, dt.datetime | None, list[dt.datetime]]:
   """Compute `(latest_code_dt, latest_author_dt, latest_human_dt, push_times)` for a PR."""
   created_dt = parse_iso(pr.get("createdAt"))
@@ -417,7 +392,7 @@ def _pr_activity(
       author_times.append(post.when)
       human_times.append(post.when)
       continue
-    if _is_any_hygiene_notice(post, trusted_notice_seqs) or sn.is_record(post):
+    if _is_any_hygiene_notice(post, trusted_notice_seqs):
       continue
     login_lower = post.author.strip().lower()
     if login_lower and login_lower in active_owners:
@@ -433,34 +408,32 @@ def _pr_activity(
 
 
 def _unanswered_change_request(
-    head_oid: str,
+    pr: dict[str, Any],
     items: list[gr.Post],
     push_times: list[dt.datetime],
     active_owners: set[str],
     takeover_posts: list[gr.Post],
-    trusted_notice_seqs: set[int] | None = None,
-) -> gr.Verdict | None:
-  """Return latest write-access `REQUEST_CHANGES` at current head if unanswered."""
-  found = gr.verdicts(items)
-  if not found or found[-1].decision != "REQUEST_CHANGES":
+    trusted_notice_seqs: set[int],
+) -> dt.datetime | None:
+  """Return when `gate/review` failed at the current head, if nothing has answered it."""
+  commits = (pr.get("commits") or {}).get("nodes") or []
+  commit = (commits[-1].get("commit") or {}) if commits else {}
+  review = (commit.get("status") or {}).get("context") or {}
+  requested = parse_iso(review.get("createdAt"))
+  if review.get("state") != "FAILURE" or requested is None:
     return None
-  request = found[-1]
-  if not gr.sha_matches(request.sha, head_oid):
-    return None
-  after = request.post.when
-  if any(t > after for t in push_times):
+  if commit.get("oid") != pr.get("headRefOid") or any(t > requested for t in push_times):
     return None
   takeover_seqs = {p.seq for p in takeover_posts}
   for post in items:
-    if post.seq <= request.post.seq:
+    if post.when <= requested:
       continue
     if post.seq in takeover_seqs:
       return None
-    if _is_any_hygiene_notice(post, trusted_notice_seqs) or sn.is_record(post):
-      continue
-    if post.author.strip().lower() in active_owners:
+    if (post.author.strip().lower() in active_owners
+        and not _is_any_hygiene_notice(post, trusted_notice_seqs)):
       return None
-  return request
+  return requested
 
 
 def _extract_issue_pr_refs(
@@ -645,19 +618,14 @@ def select_stale_prs(
     labels, labels_truncated = _extract_labels(p)
     if labels_truncated or (labels & PROTECTED_LABELS):
       continue
-    items, trusted_notice_seqs, items_truncated = _build_pr_posts(p, repo=repo)
+    items, trusted_notice_seqs, items_truncated = _build_pr_posts(p)
     if items_truncated:
       continue
 
     pr_num = int(p["number"])
     pr_author, _ = _author_login_and_bot(p.get("author"))
 
-    # Honor open author-posted RELEASED, live review CLAIMs, and active HOLDs.
-    if gr.open_release(items, author=pr_author) is not None:
-      continue
-    if any(c.ended_by is None and c.expires > now for c in gr.claims(items)):
-      continue
-    if any(h.state(now) == "active" for h in gr.holds(items)):
+    if gr.open_release(items, pr_author) is not None:
       continue
 
     takeover_posts = _authorized_takeover_posts(items, pr_author)
@@ -695,13 +663,12 @@ def select_stale_prs(
     is_draft = bool(p.get("isDraft"))
 
     if not is_draft:
-      head_oid = str(p.get("headRefOid") or "")
       node_id = str(p.get("id") or "")
-      req = _unanswered_change_request(
-          head_oid, items, push_times, active_owners, takeover_posts, trusted_notice_seqs
+      requested = _unanswered_change_request(
+          p, items, push_times, active_owners, takeover_posts, trusted_notice_seqs
       )
-      if req is not None:
-        req_hours = (now - req.post.when).total_seconds() / 3600.0
+      if requested is not None:
+        req_hours = (now - requested).total_seconds() / 3600.0
         if req_hours >= changes_hours and node_id:
           selected.append({
               "number": pr_num,
@@ -711,7 +678,7 @@ def select_stale_prs(
               "days": int(req_hours // 24),
               "hours": int(req_hours),
               "comment": PR_TO_DRAFT_CHANGES_COMMENT.format(
-                  sha=gr.short(req.sha), hours=int(changes_hours)
+                  sha=gr.short(str(p["headRefOid"])), hours=int(changes_hours)
               ),
           })
           continue
@@ -1025,7 +992,7 @@ def _remove_label(repo: str, num: int, label: str, *, runner: Any = subprocess.r
 
 def _convert_pr_to_draft(node_id: str, *, runner: Any = subprocess.run) -> bool:
   proc = _run_gh_write(
-      ["gh", "api", "graphql", "-f", f"query={sn.DRAFT_MUTATION}", "-f", f"id={node_id}"],
+      ["gh", "api", "graphql", "-f", f"query={DRAFT_MUTATION}", "-f", f"id={node_id}"],
       failure_label="convertPullRequestToDraft failed",
       runner=runner,
   )
@@ -1173,7 +1140,9 @@ query($owner: String!, $name: String!, $cursor: String) {
         createdAt updatedAt authorAssociation
         author { __typename login }
         labels(first: 50) { pageInfo { hasNextPage } nodes { name } }
-        commits(last: 1) { nodes { commit { committedDate } } }
+        commits(last: 1) { nodes { commit {
+          oid committedDate status { context(name: "REVIEW") { state createdAt } }
+        } } }
         comments(last: 100) {
           pageInfo { hasPreviousPage }
           nodes { createdAt body url authorAssociation author { __typename login } }
@@ -1211,7 +1180,7 @@ query($owner: String!, $name: String!, $cursor: String) {
     }
   }
 }
-"""
+""".replace("REVIEW", REVIEW)
 
 ISSUE_QUERY = """
 query($owner: String!, $name: String!, $cursor: String) {

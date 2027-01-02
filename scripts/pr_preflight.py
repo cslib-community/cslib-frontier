@@ -166,7 +166,7 @@ BOILERPLATE_SCRIPT_FILES = frozenset({
     "check_reduction_witnesses.py", "check_security_premises.py",
     "check_hardness_assumptions.py", "check_pr_names.py", "proof_lengths.py",
     "results_registry.py", "parallel_defs.py", "proof_copies.py", "frontier_lint.py",
-    "queue_pr.py", "quick_check.py", "full_check.py", "check.sh",
+    "gates.py", "quick_check.py", "full_check.py", "check.sh",
 })
 
 # Universal core types, standard axioms, and package roots that routinely appear in PR prose
@@ -1164,7 +1164,7 @@ def check_scope_coherence(
             has_fail = True
             for bad in declared.malformed:
                 details.append(
-                    f"Malformed `Depends-on:` line (rejected by queue_pr.py): {bad!r}"
+                    f"Malformed `Depends-on:` line (keeps the pull request out of the merge queue): {bad!r}"
                 )
 
     if stack_depth is not None and stack_depth > max_stack_depth:

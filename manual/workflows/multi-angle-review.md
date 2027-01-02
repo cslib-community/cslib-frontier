@@ -6,8 +6,8 @@ runs four independent read-only review sessions over a pull request against focu
 (`Recommendation: pass | findings | incomplete`) and optionally archives redacted JSON under
 `--archive-dir`.
 
-This Phase A pilot **never posts to GitHub**, **never emits `**APPROVE**` or `**REQUEST_CHANGES**`
-verdict lines** accepted by [`scripts/queue_pr.py`](../../scripts/queue_pr.py), and **never
+This Phase A pilot **never posts to GitHub**, **never sets a
+[gate](../../policy/review.md#gates)**, and **never
 synthesizes canned `policy/review.md` review-record answers**. Automated multi-angle review is
 agent review, never human review ([`policy/review.md`](../../policy/review.md#review-cycle)).
 
@@ -24,7 +24,8 @@ Its operator must load that same file and the applicable policy from a pinned tr
 conflicting instructions and checklist gates. Supply current commits, checks, reviews and
 comments, and reconsider pushed fixes without waiting for an author reply. Verify the
 loaded revision in runner logs and replay the scenarios before enabling posting.
-Allowlisting the App in `queue_pr.py` only controls which review records count.
+Its decisions count only as [gates](../../policy/review.md#gates), so it needs permission to write
+commit statuses.
 
 ## Prerequisites
 
@@ -45,7 +46,7 @@ The runner separates the **trusted checkout** (`--trusted-root`, verified via Gi
 ancestor of `origin/main` distinct from the candidate PR checkout, unless `--allow-local-trusted`
 is explicitly passed for local tests) from the **untrusted candidate PR checkout**:
 
-- All executable helpers (`queue_pr.py`, `proof_lengths.py`, `proof_copies.py`,
+- All executable helpers (`proof_lengths.py`, `proof_copies.py`,
   `audit_packet.py`), all Python imports, all rubrics, `policy/*.md`,
   `AGENTS.md`, `manual/programs-crypto-and-probability/assumptions.md`, and the tactics reference
   (`manual/design-and-assurance/automation.md` and `CslibFrontier/Tactic/`) resolve strictly from

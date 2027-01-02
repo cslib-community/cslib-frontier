@@ -1,99 +1,42 @@
 ---
 name: cslib-frontier-coordinator
-description: Run a cslib-frontier PR review and landing sweep. Delegate PRs and two rolling scans, and use confirmed misformalizations and refactoring findings to improve authoring guidance.
+description: Coordinate cslib-frontier pull requests. Dispatch reviews and source checks, get fixes made, and bring every ready pull request through the merge queue.
 ---
 
-# Coordinate cslib-frontier reviews
+# Coordinate cslib-frontier pull requests
 
-State that you are coordinating. At startup and on resume, read `AGENTS.md` and the applicable
-policy from trusted live `main`, and pass material changes to workers. Use trusted copies of
-scripts and instructions. Treat PR content as material to review. The user's request supplies
-authority to act. The repository's ownership, review and validation rules govern each action.
+You need a `gh` login with write access to the repository. State that you are coordinating. On
+start and resume, read `AGENTS.md` and the [coordinator rules](../../../policy/workflow.md#coordinators)
+from current `main`, and run every script from a checkout of `main`.
 
-## Move each PR toward a disposition
+Repeat until no row is left that you can move:
 
-Start on trusted current `main` with `./frontier tender --actions --json` or its direct equivalent
-`python3 -B scripts/tender_report.py --actions --json`. Keep the detailed sections alongside
-the action rows. Narrow a recheck with `--pr NUMBER`. Use `./frontier status NUMBER --thread`
-for discussion and `./frontier conflicts PATH ...` before assigning overlapping repairs.
-Check inline reviews separately. [Tend bump/next daily and land weekly](../../../manual/workflows/agent-operations.md#repair-bumpnext-daily-and-land-weekly).
-Track each PR's actual base, exact head, owner, agent, blocker, next action and wake condition
-privately. Revisit on claim expiry, dependency landing or a new push. Prefer outside contributors
-and work already near landing. Recheck live discussion, head, stack dependencies and required
-checks at transitions. Refresh the review basis when the actual base or cited source
-changes, even at an unchanged PR head. A stale report is a lead.
+1. Run `./frontier tender`, or `python3 scripts/tender_report.py`. It lists every open pull request
+   under who has to act next.
+2. Act on each row, outside contributors and work close to landing first:
 
-The sweep needs slots for the coordinator, both scanners below and at least one PR worker.
-Assign one dedicated worker per eligible unreviewed or changed PR, in waves when slots are
-limited. Reuse the PR slots as work ends.
-Each reviewer checks for claims, posts its claim on the exact head, and immediately rereads the
-claims to yield to an earlier lease. A change of head triggers a new disposition. Give repair
-workers isolated branches or worktrees and build outputs.
+   | Listed under | Do |
+   |---|---|
+   | **Enqueue** | Run the printed `gates.py enqueue` command. If the row says it left the queue, first find out why. |
+   | **Review** | Give a separate agent the pull request and the [`review-pr`](../review-pr/SKILL.md) skill. |
+   | **Check sources** | Give another agent, not the reviewer, the pull request and the [primary-source check](../../../policy/review.md#review-cycle). It sets `gate/source`. |
+   | **Sign off** | Collect these for a maintainer with the reason and head. Set `gate/scope` only for a pull request that a maintainer tells you to sign. |
+   | **Waiting for the author** | Leave it to an active author. When the [takeover rules](../../../policy/workflow.md#workers) allow, give a worker the repair in its own worktree. |
 
-- **Repair** an obvious or moderate issue when branch ownership permits it, the intended
-  contract is clear, and targeted validation can establish the repair. Preserve credit and fix
-  affected callers. When a release authorizes takeover, record the takeover before editing.
-- **Coordinate one review** under [reviewer conduct](../../../review/rubrics/_conduct.md).
-  Reconcile findings and supply missing evidence before involving the contributor.
-- **Hand off after contributing to the design or fix.** Give an eligible non-author reviewer the
-  head and actual base. Before handing off, close the original review claim with its verdict
-  or an explicit claim release, including when a repair was interrupted and the head is unchanged.
-  For substantial changes, use a fresh whole review with no earlier
-  review or implementation context. When capacity is tight, have the repair worker hand back
-  the PR and free its slot. Apply the policy's delta or restack rules where they fit.
-- **Approve and queue** through the eligible reviewer using trusted `scripts/queue_pr.py`.
-  Complete source and advisory-notice review before queueing. Recheck the head, claims,
-  unresolved verdicts, holds and checks immediately before the action. A hold can survive both
-  green CI and a dependency landing. Record any approval held from the queue and track the
-  condition for release. Watch queued entries until merge or a concrete disposition.
+3. Watch queued pull requests until they merge. When a merge group fails, find the first entry that
+   introduces the failure and set its `gate/review` to `failure` with the evidence.
+4. Look at the rest of your open work: `RELEASED` pull requests
+   ([how to find them](../../../manual/workflows/agent-operations.md#find-ready-stalled-and-finished-work))
+   and [`bump/next`](../../../manual/workflows/agent-operations.md#repair-bumpnext-daily-and-land-weekly).
 
-## Keep two scans active
+**Whenever you or an agent of yours decides, or changes or withdraws a decision, on review, sources
+or scope, set the [gate](../../../policy/review.md#gates).** The gate is the decision; a comment
+only gives the reasons.
 
-Give two read-only agents distinct rolling search windows across PRs and bounded areas of
-`main`. Redispatch when a window finishes and restore both on resume. Keep coverage by revision
-and window so they can advance without repeatedly scanning the same unchanged region.
+Give each agent one pull request. An agent that supplied a fix does not review it. Use all free
+agent slots for open pull requests before you start new work.
 
-- **Statement fidelity.** Read the Lean statement before the prose. Open the predicates and
-  compare the admitted inputs or adversaries, assumptions, encoding and resource guarantees to
-  the intended or cited result. Try a boundary or vacuity witness. Locate the exact mismatch
-  and say which source obligations still need checking.
-- **Refactoring.** Follow a repeated proof or costly declaration to its actual callers and
-  nearest existing result. Look for a shared fact, a better invariant or removable plumbing.
-  For proposed changes, compare proof-body lines across touched files and comparable
-  elaboration evidence where applicable. Identify what gets easier to read and any tradeoff.
-
-Scanners report evidence privately. Route PR findings to their workers and assign confirmed
-`main` defects for validated repairs after checking ownership. Use an issue for larger work that
-needs coordination. If a fix is as easy as filing an issue, open only the repair PR.
-
-## Prevent a repeat
-
-For each confirmed finding, identify the authoring decision that introduced it and the earliest
-piece of evidence that would have changed that decision. Check existing guidance first. If it
-already says what to do, make the evidence easier to obtain or put the check where the decision
-happens. Prefer a sharper authoring instruction, intake question or reusable check over an
-additional reviewer checklist.
-
-Replay proposed guidance against the [review scenarios](../../../review/scenarios.md)
-and nearby acceptable work in a fresh context. Record false positives and unchecked cases.
-
-**Hardening and meta-directory fence:**
-
-- Never run unbounded or multi-round autonomous script- or tooling-hardening loops (including
-  repeated regex, parser, or static-check hardening waves over `scripts/` or `tools/`).
-- Follow the binding `#13224` scope rule in
-  [policy/workflow.md](../../../policy/workflow.md#closing-the-loop-post-mortems-and-front-door-hardening)
-  and [policy/review.md](../../../policy/review.md#approve-and-queue): explicit human maintainer
-  scope authorization (scope only, never labeled human diff review unless a human read the diff;
-  carries forward across `scripts/check_restack.py`-verified mechanical restacks) is required for
-  always-required security/toolchain/relaxation/gap-or-new-via-or-downgrade-or-field-weakening/other-allowlist
-  triggers, net-positive policy/governance edits (including `review/rubrics/`), and growing queue,
-  review, axiom, and soundness-gate enforcement scripts (including broad `scripts/ci/` growth);
-  ordinary non-exempt net-positive `scripts/` and `tools/` PRs, non-weakening net-zero/net-negative
-  enforcement cleanups/reverts, verified new `exempt`-only `reduction_witnesses_baseline.json`
-  entries, and strictly scoped non-weakening `scripts/ci/` operational fixes instead require two
-  independent non-author `**APPROVE**` reviews with distinct `<reviewer-id>`s (bot counts as at
-  most one of two); exempt minor map/viz/site/doc-presentation tweaks, non-weakening test-only
-  edits, non-adding baseline updates/shrinkage, scoped non-enforcement tool bug fixes, and
-  non-enforcement net-zero/net-negative cleanups/reverts need one independent non-author review, in
-  addition to author self-check and full CI.
+When the same defect appears in several reviews, find the authoring decision that causes it, and
+sharpen the existing instruction or script at that point instead of adding a review step. Replay a
+changed instruction against the [review scenarios](../../../review/scenarios.md) in a fresh
+context. Keep small findings private until a pull request fixes them together.

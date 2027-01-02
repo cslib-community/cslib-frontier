@@ -303,7 +303,7 @@ class ValidateTests(unittest.TestCase):
                 code = validate_bump.validate("o", "r", 12, SHA, root=pathlib.Path(tmp),
                                               tree=pathlib.Path(tmp) / "t", check=check,
                                               rounds=rounds)
-            except (validate_bump.Refused, validate_bump.GhError) as error:
+            except (validate_bump.Refused, validate_bump.gr.GitHubError) as error:
                 code = f"{type(error).__name__}: {error}"
         self.assertEqual(runs, [])  # it never runs `gh` to change anything
         return code, out.getvalue(), prepare, checked
@@ -348,7 +348,7 @@ class ValidateTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     def test_exit_statuses_and_arguments(self) -> None:
-        for effect, status in ((validate_bump.Refused("x"), 1), (validate_bump.GhError("x"), 2)):
+        for effect, status in ((validate_bump.Refused("x"), 1), (validate_bump.gr.GitHubError("x"), 2)):
             out = io.StringIO()
             with patch.object(validate_bump, "validate", side_effect=effect), \
                  contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):

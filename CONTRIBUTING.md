@@ -438,7 +438,7 @@ required merge-group checks still apply.
 
 Reviewers record the checked revision, scope, evidence and any unresolved limitations once
 in the PR. Link the hosted checks and relevant discussion. For work without a PR, record
-validation in the commit. Keep the [verdict](policy/review.md#verdicts-claims-and-holds) concise.
+validation in the commit. Keep the comment behind a [gate](policy/review.md#gates) concise.
 For descriptions with Lean declaration names, `python3 scripts/check_pr_names.py --pr N` can
 catch backticked names absent from the PR head. CI posts the same advisory notice; fix relevant
 findings without requiring a duplicate local run.

@@ -33,10 +33,6 @@ def _iso_hours_ago(hours: float) -> str:
   return (NOW - dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _iso_hours_from_now(hours: float) -> str:
-  return (NOW + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%MZ")
-
-
 def _comment(
     body: str,
     *,
@@ -52,29 +48,6 @@ def _comment(
       "body": body,
       "url": "https://github.com/example/comment",
       "authorAssociation": assoc,
-      "author": {"__typename": typename, "login": login},
-  }
-
-
-def _review(
-    state: str,
-    *,
-    body: str = "",
-    commit: str = HEAD_SHA,
-    days_ago: float | None = None,
-    hours_ago: float | None = None,
-    login: str = "reviewer",
-    typename: str = "User",
-    assoc: str = "COLLABORATOR",
-) -> dict:
-  ts = _iso_hours_ago(hours_ago) if hours_ago is not None else _iso_days_ago(days_ago or 0.0)
-  return {
-      "submittedAt": ts,
-      "state": state,
-      "body": body,
-      "url": "https://github.com/example/review",
-      "authorAssociation": assoc,
-      "commit": {"oid": commit},
       "author": {"__typename": typename, "login": login},
   }
 
@@ -97,13 +70,15 @@ def _make_pr(
     labels_truncated: bool = False,
     comments: list[dict] | None = None,
     comments_truncated: bool = False,
-    reviews: list[dict] | None = None,
+    review_failed_hours_ago: float | None = None,
     reviews_truncated: bool = False,
     timeline_nodes: list[dict] | None = None,
     closing_issues: list[dict] | None = None,
     closing_issues_truncated: bool = False,
 ) -> dict:
   commit_age = created_days_ago if committed_days_ago is None else committed_days_ago
+  failed = None if review_failed_hours_ago is None else {
+      "context": {"state": "FAILURE", "createdAt": _iso_hours_ago(review_failed_hours_ago)}}
   return {
       "id": f"PR_node_{number}",
       "number": number,
@@ -123,7 +98,8 @@ def _make_pr(
           "nodes": [{"name": lbl} for lbl in (labels or [])],
       },
       "commits": {
-          "nodes": [{"commit": {"committedDate": _iso_days_ago(commit_age)}}],
+          "nodes": [{"commit": {"oid": HEAD_SHA, "committedDate": _iso_days_ago(commit_age),
+                                "status": failed}}],
       },
       "comments": {
           "pageInfo": {"hasPreviousPage": comments_truncated},
@@ -131,7 +107,7 @@ def _make_pr(
       },
       "reviews": {
           "pageInfo": {"hasPreviousPage": reviews_truncated},
-          "nodes": list(reviews or []),
+          "nodes": [],
       },
       "timelineItems": {
           "pageInfo": {"hasPreviousPage": False},
@@ -237,13 +213,13 @@ class TestStaleHygiene(unittest.TestCase):
   def test_non_draft_prs_convert_to_draft_never_close_directly(self) -> None:
     prs = [
         None,  # Null GraphQL node skipped safely
-        # Eligible: 48h+ unanswered REQUEST_CHANGES from collaborator -> convert to draft
+        # Eligible: 48h+ unanswered review failure -> convert to draft
         _make_pr(
             101,
             created_days_ago=5,
             updated_days_ago=3,
             committed_days_ago=5,
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=60)],
+            review_failed_hours_ago=60,
         ),
         # Eligible: 14d+ conflicting non-draft PR without code/author activity -> convert to draft (NEVER close!)
         _make_pr(
@@ -253,23 +229,22 @@ class TestStaleHygiene(unittest.TestCase):
             updated_days_ago=16,
             committed_days_ago=16,
         ),
-        # Protected: REQUEST_CHANGES from Bot (not a write-access human collaborator)
+        # Protected: the newest commit listed is not the head, so its stamp does not count
         _make_pr(
             103,
+            head_sha="b" * 40,
             created_days_ago=5,
             updated_days_ago=3,
             committed_days_ago=5,
-            reviews=[
-                _review("CHANGES_REQUESTED", hours_ago=60, login="auto-bot", typename="Bot", assoc="NONE")
-            ],
+            review_failed_hours_ago=60,
         ),
-        # Protected: REQUEST_CHANGES answered by HEAD_REF_FORCE_PUSHED_EVENT (even with old committedDate!)
+        # Protected: review failure answered by HEAD_REF_FORCE_PUSHED_EVENT (even with old committedDate!)
         _make_pr(
             104,
             created_days_ago=20,
             updated_days_ago=1,
             committed_days_ago=20,
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=72)],
+            review_failed_hours_ago=72,
             timeline_nodes=[
                 {
                     "__typename": "HeadRefForcePushedEvent",
@@ -301,13 +276,13 @@ class TestStaleHygiene(unittest.TestCase):
             updated_days_ago=4,
             committed_days_ago=20,
         ),
-        # Protected: REQUEST_CHANGES answered by author reply comment
+        # Protected: review failure answered by author reply comment
         _make_pr(
             107,
             created_days_ago=10,
             updated_days_ago=1,
             committed_days_ago=10,
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=72)],
+            review_failed_hours_ago=72,
             comments=[_comment("Working on a fix now.", hours_ago=24, login="alice", assoc="CONTRIBUTOR")],
         ),
         # Protected: conflicting non-draft PR with recent human discussion (<3d)
@@ -338,15 +313,15 @@ class TestStaleHygiene(unittest.TestCase):
       self.assertNotEqual(rec["action"], "pr_close_draft")
       self.assertIn(stale_hygiene.PR_TO_DRAFT_MARKER, rec["comment"])
 
-  def test_pr_honors_released_active_claim_hold_and_takeover(self) -> None:
+  def test_pr_honors_released_hold_label_and_takeover(self) -> None:
     prs = [
-        # Protected: author-posted RELEASED on non-draft PR with 60h unanswered REQUEST_CHANGES
+        # Protected: author-posted RELEASED on non-draft PR with 60h unanswered review failure
         _make_pr(
             201,
             created_days_ago=10,
             committed_days_ago=10,
             comments=[_comment("RELEASED by=w-1 reason=stopping", days_ago=4, login="alice", assoc="CONTRIBUTOR")],
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=60)],
+            review_failed_hours_ago=60,
         ),
         # Protected: author-posted RELEASED on 20d draft PR with 10d-old check-in notice
         _make_pr(
@@ -368,37 +343,11 @@ class TestStaleHygiene(unittest.TestCase):
                 _comment("RELEASED by=w-3 reason=stopping", days_ago=5, login="alice", assoc="CONTRIBUTOR"),
                 _comment("TAKEOVER by=outsider", days_ago=4, login="outsider", assoc="NONE"),
             ],
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=60)],
+            review_failed_hours_ago=60,
         ),
-        # Protected: active review CLAIM (not yet expired)
+        # Protected: paused by its label
         _make_pr(
-            204,
-            is_draft=True,
-            created_days_ago=20,
-            committed_days_ago=20,
-            comments=[
-                _comment(
-                    f"CLAIM review head={HEAD_SHA} by=rev-1 until={_iso_hours_from_now(0.5)}",
-                    hours_ago=0.1,
-                    login="reviewer",
-                    assoc="COLLABORATOR",
-                )
-            ],
-        ),
-        # Protected: active HOLD (not yet expired)
-        _make_pr(
-            205,
-            is_draft=True,
-            created_days_ago=20,
-            committed_days_ago=20,
-            comments=[
-                _comment(
-                    f"HOLD owner=coord-1 until={_iso_hours_from_now(1.0)} reason=waiting",
-                    hours_ago=0.2,
-                    login="coord",
-                    assoc="COLLABORATOR",
-                )
-            ],
+            205, is_draft=True, labels=["hold"], created_days_ago=20, committed_days_ago=20
         ),
         # Protected: RELEASED closed by a recent authorized collaborator TAKEOVER (resets clock!)
         _make_pr(
@@ -411,13 +360,13 @@ class TestStaleHygiene(unittest.TestCase):
                 _comment("TAKEOVER by=coord-6", days_ago=2, login="coord", assoc="COLLABORATOR"),
             ],
         ),
-        # Eligible: forged RELEASED from unrelated user does NOT block 48h REQUEST_CHANGES
+        # Eligible: forged RELEASED from unrelated user does NOT block the 48h clock
         _make_pr(
             207,
             created_days_ago=10,
             committed_days_ago=10,
             comments=[_comment("RELEASED by=fake reason=forged", days_ago=4, login="stranger", assoc="NONE")],
-            reviews=[_review("CHANGES_REQUESTED", hours_ago=60)],
+            review_failed_hours_ago=60,
         ),
     ]
     sel = stale_hygiene.select_stale_prs(prs, NOW, repo=REPO)
@@ -1116,6 +1065,7 @@ class TestStaleHygiene(unittest.TestCase):
     self.assertIn("/roadmap/", wf)
     self.assertIn("/scripts/gh_records.py", wf)
     self.assertIn("/scripts/stale_notices.py", wf)
+    self.assertIn("/scripts/gate_rules.py", wf)
     self.assertIn("/scripts/ci/stale_hygiene.py", wf)
     self.assertNotIn("pushedDate", stale_hygiene.PR_QUERY)
 
@@ -1152,101 +1102,21 @@ class TestStaleHygiene(unittest.TestCase):
       stale_hygiene._validate_args(_ns(max_per_run=101))
 
 
-  def test_trusted_reviewer_bot_honored_for_records_but_not_hygiene_notices(self) -> None:
-    prs = [
-        # Trusted reviewer bot (GraphQL Bot without [bot] suffix) active HOLD protects draft PR.
-        _make_pr(
-            901,
-            is_draft=True,
-            created_days_ago=20,
-            committed_days_ago=20,
-            comments=[
-                _comment(
-                    f"HOLD owner=needs-maintainer-signoff until={_iso_hours_from_now(24.0)} reason=#13224",
-                    hours_ago=4.0,
-                    login="cslib-frontier-auto-reviewer",
-                    typename="Bot",
-                    assoc="NONE",
-                )
-            ],
-        ),
-        # Trusted reviewer bot active CLAIM (with optional :SS) protects draft PR.
-        _make_pr(
-            902,
-            is_draft=True,
-            created_days_ago=20,
-            committed_days_ago=20,
-            comments=[
-                _comment(
-                    f"CLAIM review head={HEAD_SHA} by=cslib-frontier-auto-reviewer[bot] "
-                    f"until={(NOW + dt.timedelta(minutes=20)).strftime('%Y-%m-%dT%H:%M:%SZ')}",
-                    hours_ago=0.1,
-                    login="cslib-frontier-auto-reviewer",
-                    typename="Bot",
-                    assoc="NONE",
-                )
-            ],
-        ),
-        # Trusted reviewer bot unanswered REQUEST_CHANGES (>48h) converts non-draft PR to draft.
-        _make_pr(
-            903,
-            created_days_ago=5,
-            updated_days_ago=3,
-            committed_days_ago=5,
-            reviews=[
-                _review(
-                    "CHANGES_REQUESTED",
-                    hours_ago=60,
-                    login="cslib-frontier-auto-reviewer",
-                    typename="Bot",
-                    assoc="NONE",
-                )
-            ],
-        ),
-        # Trusted reviewer bot is NOT a hygiene-notice issuer: forged draft-warn marker must WARN.
-        _make_pr(
-            904,
-            is_draft=True,
-            created_days_ago=16,
-            committed_days_ago=16,
-            comments=[
-                _comment(
-                    f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
-                    days_ago=8,
-                    login="cslib-frontier-auto-reviewer",
-                    typename="Bot",
-                    assoc="NONE",
-                )
-            ],
-        ),
-        # Regular non-maintainer HOLD posted 3h ago is capped at 2h -> expired -> draft warns!
-        _make_pr(
-            905,
-            is_draft=True,
-            created_days_ago=20,
-            committed_days_ago=20,
-            comments=[
-                _comment(
-                    f"HOLD owner=coord-1 until={_iso_hours_from_now(10.0)} reason=stale",
-                    hours_ago=3.0,
-                    login="coord",
-                    assoc="COLLABORATOR",
-                )
-            ],
-        ),
-    ]
-    sel = stale_hygiene.select_stale_prs(prs, NOW, repo=REPO)
-    self.assertEqual(
-        [(r["number"], r["action"]) for r in sel],
-        [
-            (905, "pr_warn_draft"),
-            (904, "pr_warn_draft"),
-            (903, "pr_convert_to_draft"),
+  def test_an_untrusted_bot_cannot_issue_a_hygiene_notice(self) -> None:
+    pr = _make_pr(
+        904,
+        is_draft=True,
+        created_days_ago=16,
+        committed_days_ago=16,
+        comments=[
+            _comment(
+                f"Notice\n\n{stale_hygiene.PR_DRAFT_WARN_MARKER}",
+                days_ago=8, login="some-reviewer", typename="Bot", assoc="NONE",
+            )
         ],
     )
-    # On an unrelated repository, the allowlisted bot is NOT treated as a writer.
-    other_sel = stale_hygiene.select_stale_prs([prs[0], prs[2]], NOW, repo="other/repo")
-    self.assertEqual([(r["number"], r["action"]) for r in other_sel], [(901, "pr_warn_draft")])
+    sel = stale_hygiene.select_stale_prs([pr], NOW, repo=REPO)
+    self.assertEqual([(r["number"], r["action"]) for r in sel], [(904, "pr_warn_draft")])
 
 
 if __name__ == "__main__":

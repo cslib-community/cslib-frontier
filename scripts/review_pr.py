@@ -2,9 +2,8 @@
 r"""Four-angle Phase A clean-room PR review pilot for cslib-frontier (stdlib only).
 
 Dry-run & `--shadow` runner. Emits a non-verdict Markdown report (`Recommendation: pass | findings
-| incomplete`) and optional redacted JSON archive — never posts to GitHub, never emits `**APPROVE**`
-or `**REQUEST_CHANGES**` lines accepted by `scripts/queue_pr.py`, and never fabricates review-record
-fields.
+| incomplete`) and optional redacted JSON archive — never posts to GitHub or sets a gate, and never
+fabricates review-record fields.
 
 Usage:
     python3 -B scripts/review_pr.py <PR> [--trusted-root /path/to/main] [options]
@@ -17,7 +16,6 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -33,6 +31,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gates  # noqa: E402
 
 # --- Constants and configuration -------------------------------------------
 
@@ -80,7 +81,6 @@ _AUDIT_PACKET_BRIDGE = (
     "import sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); "
     "import audit_packet; raise SystemExit(audit_packet.main(sys.argv[3:], root=Path(sys.argv[2])))"
 )
-_TRUSTED_MODULE_CACHE: dict[tuple[str, str], Any] = {}
 _BWRAP_PROBE_CACHE: bool | None = None
 
 
@@ -191,7 +191,7 @@ def verify_trusted_root(
     """Verify `--trusted-root` and return resolved `(trusted_root, rubrics_dir)`."""
     troot = Path(trusted_root).resolve()
     rdir = (Path(rubrics_dir) if rubrics_dir is not None else troot / "review/rubrics").resolve()
-    for req in (troot / "scripts/queue_pr.py", troot / "policy/review.md", rdir / "_common.md", rdir / "_conduct.md"):
+    for req in (troot / "policy/review.md", rdir / "_common.md", rdir / "_conduct.md"):
         if not req.is_file():
             raise ValueError(f"trusted root missing required file: {req}")
     if candidate_tree is not None:
@@ -316,33 +316,6 @@ def _check_candidate_symlinks(candidate_tree: Path, *, runner: Callable = subpro
     if violations:
         detail = "; ".join(violations[:5]) + (f" (+{len(violations) - 5} more)" if len(violations) > 5 else "")
         raise ValueError(f"refusing unsafe symlink(s) in candidate checkout {ctree}: {detail}")
-
-
-def load_trusted_module(trusted_root: Path, module_name: str) -> Any:
-    """Import `<trusted_root>/scripts/<module_name>.py` strictly from `trusted_root`."""
-    scripts_dir = (Path(trusted_root).resolve() / "scripts").resolve()
-    mod_path = (scripts_dir / f"{module_name}.py").resolve()
-    if not mod_path.is_relative_to(scripts_dir) or not mod_path.is_file():
-        raise FileNotFoundError(f"trusted module not found: {mod_path}")
-    cache_key = (module_name, str(mod_path))
-    if cache_key in _TRUSTED_MODULE_CACHE:
-        return _TRUSTED_MODULE_CACHE[cache_key]
-    uid = f"_cslib_trusted_{module_name}_{hashlib.sha256(str(mod_path).encode()).hexdigest()[:10]}"
-    spec = importlib.util.spec_from_file_location(uid, mod_path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load trusted module spec from {mod_path}")
-    mod, sdir = importlib.util.module_from_spec(spec), str(scripts_dir)
-    sys.path.insert(0, sdir)
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        if sdir in sys.path:
-            sys.path.remove(sdir)
-    _TRUSTED_MODULE_CACHE[cache_key] = mod
-    return mod
-
-
-# --- Token redaction, sanitization, and anti-forgery verdict parsing -------
 
 
 def redact_tokens(text: str) -> str:
@@ -538,33 +511,23 @@ def fetch_pr_metadata(repo: str, pr_number: int, *, runner: Callable = subproces
     }
 
 
-def fetch_ci_status(
-    repo: str, head_sha: str, *, trusted_root: Path = ROOT, runner: Callable = subprocess.run
-) -> dict[str, Any]:
-    """Fetch check-run status for exact `head_sha` via trusted `scripts/queue_pr.py` helpers."""
+def fetch_ci_status(repo: str, head_sha: str, *, runner: Callable = subprocess.run) -> dict[str, Any]:
+    """The state of the required check at `head_sha` and the names of all failed checks."""
     repo = _validate_repo(repo)
     if not head_sha:
-        return {"state": "unknown", "failed_required": [], "failed_other": []}
+        return {"state": "unknown", "failed": []}
     try:
         pages = _gh_paginated_list(f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100", runner=runner)
     except RuntimeError as exc:
-        return {"state": "unknown", "error": str(exc), "failed_required": [], "failed_other": []}
-    runs = [c for p in pages for c in (p["check_runs"] if isinstance(p.get("check_runs"), list) else ([p] if "name" in p else [])) if isinstance(c, dict)]
+        return {"state": "unknown", "error": str(exc), "failed": []}
     nodes = [{
-        "name": run.get("name"), "status": str(run.get("status") or "").upper(),
-        "conclusion": (str(run["conclusion"]).upper() if run.get("conclusion") else None),
-        "startedAt": run.get("started_at"),
-        "checkSuite": ({"app": {"databaseId": aid}} if isinstance(aid := (run.get("app") or {}).get("id"), int) else None),
-    } for run in runs]
-    qpr = load_trusted_module(trusted_root, "queue_pr")
-    payload = {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": nodes}}}}]}}
-    req_state, failed_req = qpr.check_state(payload)
-    failed_other = qpr.failed_other_checks(payload)
-    return {
-        "state": ("failure" if (req_state == "failure" or failed_other) else req_state),
-        "required_checks": list(qpr.REQUIRED_CHECKS.keys()),
-        "failed_required": list(failed_req), "failed_other": list(failed_other),
-    }
+        "name": run["name"], "status": run["status"].upper(), "conclusion": (run["conclusion"] or "").upper(),
+        "startedAt": run["started_at"], "checkSuite": {"app": {"databaseId": run["app"]["id"]}},
+    } for page in pages for run in page["check_runs"]]
+    checks = gates.check_results({"statusCheckRollup": {"contexts": {"nodes": nodes}}})
+    if failed := gates.failed_checks(checks):
+        return {"state": "failure", "failed": failed}
+    return {"state": checks.get((gates.CI_CHECK, gates.ACTIONS_APP), "PENDING").lower(), "failed": []}
 
 
 def ci_status_block(ci_info: dict[str, Any] | None, head_sha: str) -> str:
@@ -575,8 +538,7 @@ def ci_status_block(ci_info: dict[str, Any] | None, head_sha: str) -> str:
     if state == "success":
         return f"{hdr}Commit `{sha}` passed required CI (`ci-checks`) with zero failing checks: every proof elaborates, builds under Lake, and passes axiom/hygiene gates.\n"
     if state == "failure":
-        failed = list(ci_info.get("failed_required") or []) + list(ci_info.get("failed_other") or [])
-        names = ", ".join(f"`{n}`" for n in failed) if failed else "unknown check"
+        names = ", ".join(f"`{n}`" for n in ci_info["failed"])
         return f"{hdr}Commit `{sha}` currently has failing CI checks: {names}. Focus on your rubric's angle.\n"
     return f"{hdr}Commit `{sha}` has required CI checks still pending (`{state}`). Focus on your rubric's semantic angle.\n"
 
@@ -1360,7 +1322,7 @@ def _resolve_target(args: argparse.Namespace, pr_number: int | None) -> tuple[Pa
                 trusted_root, candidate_tree=tree, head_sha=head_sha,
                 rubrics_dir=rubrics_dir, allow_local_trusted=args.allow_local_trusted,
             )
-        return trusted_root, rubrics_dir, tree, pr_meta, fetch_ci_status(args.repo, head_sha, trusted_root=trusted_root), f"PR #{pr_number}"
+        return trusted_root, rubrics_dir, tree, pr_meta, fetch_ci_status(args.repo, head_sha), f"PR #{pr_number}"
     tree = (args.checkout or ROOT).resolve()
     head_sha, merge_base_sha = resolve_local_shas(tree, args.base, args.head)
     verify_checkout_head(tree, head_sha)

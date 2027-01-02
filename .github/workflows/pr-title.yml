@@ -2,7 +2,7 @@ name: PR title
 
 # Runs when a pull request is edited. The `pr-notices` job of `lean_action_ci.yml` runs the same
 # check when a pull request is opened, reopened or pushed to (#13766). Description and base edits
-# run it too: a skipped run would hide an earlier failure from `queue_pr.py`.
+# run it too: a skipped run would hide an earlier failure from `gates.py`.
 on:
   pull_request:
     types: [edited]

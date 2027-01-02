@@ -481,7 +481,7 @@ class WorkflowHardeningTests(unittest.TestCase):
         title = (WORKFLOWS_DIR / "pr-title.yml").read_text(encoding="utf-8")
         ci = (WORKFLOWS_DIR / "lean_action_ci.yml").read_text(encoding="utf-8")
         self.assertIn("\n    types: [edited]\n", title)
-        # A skipped run on a description edit would hide an earlier failure from `queue_pr.py`.
+        # A skipped run on a description edit would hide an earlier failure from `gates.py`.
         self.assertNotIn("\n    if:", title)
         grep = re.compile(r"grep -Eq '([^']+)'")
         patterns = grep.findall(title)
@@ -495,6 +495,14 @@ class WorkflowHardeningTests(unittest.TestCase):
         self.assertTrue(pattern.search("fix: something"))
         for bad in ("Fix something", "feat(X): ends with a period.", "feat(X):no space"):
             self.assertIsNone(pattern.search(bad))
+
+    def test_gates_workflow_runs_the_sweep_from_main_with_separate_tokens(self):
+        text = (WORKFLOWS_DIR / "gates.yml").read_text(encoding="utf-8")
+        self.assertIn("github.ref == 'refs/heads/main'", text)
+        self.assertIn("run: python3 -B scripts/gates_sync.py", text)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", text)
+        self.assertIn("QUEUE_TOKEN: ${{ steps.queue.outputs.token }}", text)
+        self.assertNotRegex(text, r"pull_request|head_sha|head_branch|\n +ref:")
 
     def test_hardened_workflow_jobs_declare_positive_timeout_minutes(self):
         paths = workflow_paths()

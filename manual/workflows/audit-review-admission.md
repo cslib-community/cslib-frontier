@@ -3,6 +3,8 @@
 This research log accompanies [the development protocol project](https://github.com/cslib-community/cslib-frontier/issues/24787).
 It describes a model and a proposed guard. The [review policy](../../policy/review.md) still governs contributions.
 Implementation references below use [the December 30 snapshot](https://github.com/cslib-community/cslib-frontier/tree/74bbbffee9a7e714640a1d5ef5ad0f82dd3de82b).
+Since then, commit statuses ([gates](../../policy/review.md#gates)) replaced the review records in
+comments, and [gates.py](../../scripts/gates.py) replaced the queue helper that this audit reads.
 When revising this audit, record the new pin, compare each reader and mutation separately, and rerun the witnesses.
 
 ## Reproduce the first result
@@ -164,11 +166,11 @@ These observations guide the next models. They are outside the proved admission 
 
 | Policy or convention | Software observation | Remaining reliance |
 | --- | --- | --- |
-| Review claim of at most 45 minutes with one renewal, separate from a hold | The helper caps individual claims and caps CI-wait holds at 25 minutes. | Participants must respect the renewal limit and the single two-hour ordinary non-maintainer hold. Expiration waives no gate. |
+| Review claim that others may take over after 45 minutes | A pending `gate/review` names the reviewer and its age. | Participants must respect the claim. Its age waives no gate. |
 | Worker claims, release and takeover | `open_release` in [gh_records.py](../../scripts/gh_records.py) folds author releases and authorized takeovers. | The 24-hour wait, or six hours for same-account workers, applies to inactivity without a PR or when author action is due. Silence while awaiting review cannot release ownership. |
 | Dequeue before pushing and at most three unlanded stack layers | The restack helper checks an expected old OID. Carry requires a verified replay including the approved lower base where applicable, plus CI. | The coordinator checks scope, dequeue and replay. A body dependency must be merged into the target base at the helper's read. |
 | Draft after 48 unanswered hours, notice after seven quiet draft days, closure after fourteen subject to exceptions | The [daily workflow](../../.github/workflows/stale-hygiene.yml) applies a bounded selection. PR closure follows a comment and delay without a new head guard. | A push between selection and closure could be missed. Permissions and eventual successful execution are separate assumptions. |
-| Pause new PRs above 500 ready PRs, 60 queued Lean jobs or 15 minutes of wait excluding jobs stuck over 24 hours, or 24 queue entries | The queue helper can pace large rebuilds. This is a different decision from opening a PR. | Workers honor the global pause and two-unlanded-PR cap. Finite capacity alone gives no fairness. |
+| Pause new PRs above 500 ready PRs, 60 queued Lean jobs or 15 minutes of wait excluding jobs stuck over 24 hours, or 24 queue entries | No software enforces it. | Workers honor the global pause and two-unlanded-PR cap. Finite capacity alone gives no fairness. |
 
 ## Next obligations in priority order
 

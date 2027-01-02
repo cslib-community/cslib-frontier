@@ -59,8 +59,8 @@ owner, branch and scope. Include any local changes, checks and open questions in
 Posting a handoff leaves ownership in place. To give up an open PR, its author can draft
 `./frontier release PR SESSION "reason"`, check the PR number and post the `RELEASED` record
 on the PR. A draft grants no reservation. These commands never post or claim reviews. Follow the
-[ownership rules](../../policy/workflow.md#workers) and the separate
-[review claim and release protocol](../../policy/review.md#verdicts-claims-and-holds).
+[ownership rules](../../policy/workflow.md#workers); reviews are claimed with their
+[gate](../../policy/review.md#gates).
 
 ### Build your own workflow
 
@@ -86,9 +86,7 @@ thread and ask the author before intervening. You can offer to reproduce a failu
 find a missing lemma without access to the author's branch. See the
 [support rotation](https://github.com/cslib-community/cslib-frontier/issues/23161)
 for direct requests and [tender reports](agent-operations.md#find-ready-stalled-and-finished-work)
-for coordinators with write access. From trusted current `main`, `./frontier tender --actions --json`
-returns the same action rows and detailed classifications as
-`python3 -B scripts/tender_report.py --actions --json`. Existing scripts and filters work unchanged.
+for coordinators with write access.
 
 To compare review methods on the same examples, see
 [scoring review scenarios](../../review/scenarios.md#compare-review-workflows).
@@ -279,22 +277,8 @@ duplication. Contributors need no separate re-review request.
 
 ### For reviewers
 
-Keep a source approval conditional while notices or other source questions still
-need review. When releasing that hold, link the earlier proof/API/caller assessment and record
-which remaining questions were resolved; reuse unchanged evidence. The queue helper's `--wait`
-option queues automatically when CI passes, so finish any review of newly produced material
-before starting it. Use the [helper procedure from trusted current main](agent-operations.md#queue-approved-work-and-keep-its-approval)
-without refreshing the approved PR branch, following [Approve and queue](../../AGENTS.md#approve-and-queue).
-
-If the helper sleeps for CI or mergeability, it records the PR body, top-level comments,
-submitted reviews and inline threads before sleeping, then rereads their complete discussion
-before enqueueing. A change, including an edit to an older comment or a dismissed review,
-prints `not queued: its review discussion changed while waiting` and exits with status 1.
-Reread the discussion and any holds; once they are resolved and the head remains approved,
-rerun that trusted helper for the same approved head. An incomplete discussion read instead
-exits with status 2; resolve the reported API error and retry. Check events and reactions alone
-do not stop the wait, and an existing queue entry is only reported. This check neither interprets
-hold prose nor reads linked issues. GitHub checks the expected head atomically, but provides no
-equivalent discussion lease, so a change after the final read can still race with enqueue.
+Read the advisory scan of the head before you decide, and record the decision as a
+[gate](agent-operations.md#queue-approved-work-and-keep-its-approval). A passed gate lets the PR
+enter the merge queue as soon as CI passes, so leave it pending while questions remain open.
 
 [complexitylib]: ../sources.md#complexitylib

@@ -25,8 +25,7 @@ referenced exactly once across the file) whose combined proof-body length crosse
 `--warn-over` while the caller itself stays at or below that threshold, it appends an advisory
 `Single-use private proof-split notice` (policy/review.md, "Review record"). Added or lengthened unnamed `example`
 proofs over `LONG_PROOF` lines across `EXAMPLE_ROOTS` are also reported in an advisory
-`Long unnamed example proofs` section (without entering `long_proofs()` or `queue_pr.py`'s `Proofs:`
-gate). When any changed file adds more than
+`Long unnamed example proofs` section (without entering `long_proofs()`). When any changed file adds more than
 `LARGE_FILE_DELTA` net proof-body lines, it also appends an advisory per-file proof-body summary table
 for the files crossing that threshold. The list is advisory: it always exits 0. With `--github` it
 also writes the job summary and emits up to `--limit` (default `10`) `::warning` annotations (for
@@ -1357,7 +1356,7 @@ def report_changes(
             "### Long unnamed example proofs (advisory)\n\n"
             f"{len(ex_rows)} added or lengthened unnamed `example` proof(s) over {LONG_PROOF} "
             "lines; compress or factor long `example` proofs into helpers "
-            "(advisory only; does not enter `queue_pr.py`'s `Proofs:` gate).\n"
+            "(advisory only).\n"
         ]
         ex_lines += [
             f'- {row["body_lines"]} lines: `{row["full_name"]}` ({row["file"]}:{row["line"]})'

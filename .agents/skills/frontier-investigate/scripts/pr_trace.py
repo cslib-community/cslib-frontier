@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+from gate_rules import GATES  # noqa: E402
 import gh_records as gr  # noqa: E402
 
 
@@ -43,18 +44,19 @@ def trace(github: gr.GitHub, number: int) -> dict:
                "kind": post.kind, "url": post.url}
         if post.kind == "review":
             row.update(state=post.state, commit=post.commit)
-        verdict = gr.verdict_from_fields(post.body, kind=post.kind, state=post.state,
-                                         commit=post.commit)
-        if verdict:
-            decision, sha, _, formal = verdict
-            row.update(observedVerdict=decision, reviewedAtCommit=sha,
-                       source="review state" if formal else "verdict line")
         rows.append(row)
+    for commit in [event["sha"] for event in events if event["event"] == "committed"]:
+        rows += [{"at": status["created_at"], "kind": "gate", "gate": status["context"],
+                  "state": status["state"], "commit": commit, "reason": status["description"]}
+                 for status in github.get_all(
+                     f"repos/{gr.REPO}/commits/{commit}/statuses?per_page=100")
+                 if status["context"] in GATES]
 
     return {"pr": initial, "collectedAt": gr.utcnow().isoformat(),
             "events": sorted(rows, key=lambda row: gr.parse_time(row["at"])),
-            "limits": "Public records only. Permissions, independence and current applicability "
-                      "are unchecked. Edits and dismissals can obscure earlier decisions."}
+            "limits": "Public records only. Independence and current applicability are unchecked. "
+                      "Gates are read on the commits still in the pull request, not on ones a "
+                      "force push removed."}
 
 
 def main() -> None:

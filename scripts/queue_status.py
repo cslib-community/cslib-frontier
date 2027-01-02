@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Read-only checks for reviewers and the merge-queue tender."""
+"""Report whether the remote Lean cache holds the build of a new toolchain or dependency pin.
+
+Usage: python3 scripts/queue_status.py cache-ready REVISION [--wait MINUTES]
+
+Exit status: 0 when the cache of REVISION (the pin bump's commit on `main`), or of a later `main`
+commit with the same build inputs, is readable; 1 when it is not; 2 on an error.
+"""
 
 from __future__ import annotations
 
@@ -16,24 +22,10 @@ from urllib.request import Request, urlopen
 
 import cache_handoff
 import check_restack as cr
-import queue_pr
-from restack_mechanical import plain_merge
+import gh_records
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "cache"))
 import restore  # noqa: E402
-
-
-QUEUE = """
-query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
-  repository(owner: $owner, name: $name) {
-    ref(qualifiedName: "refs/heads/main") { target { oid } }
-    pullRequest(number: $number) { headRefOid baseRefName state }
-    mergeQueue { entries(first: 100, after: $cursor) {
-      totalCount nodes { position pullRequest { number headRefOid } }
-      pageInfo { endCursor hasNextPage }
-    } }
-  }
-}"""
 
 
 def oid(value: str) -> str:
@@ -42,53 +34,12 @@ def oid(value: str) -> str:
     return value
 
 
-def prefix(owner: str, name: str, number: int, approved: str,
-           graphql=None) -> tuple[str, list[tuple[int, str]]]:
-    """Snapshot the entries ahead of this PR, or the whole queue for a new entry."""
-    call = queue_pr.gh_graphql if graphql is None else graphql
-    return queue_pr.snapshot_queue_prefix(owner, name, number, approved, graphql=call)
-
-
 def fetch_objects(root: Path, repo: str, commits: list[str]) -> None:
     missing = [sha for sha in dict.fromkeys(commits)
                if cr.git(root, "cat-file", "-e", sha + "^{commit}", ok=(0, 1, 128)).returncode]
     if missing:
         cr.git(root, "fetch", "--no-tags", "--no-write-fetch-head", "--no-auto-maintenance",
                "--recurse-submodules=no", f"https://github.com/{repo}.git", *missing)
-
-
-def check_prefix(root: Path, main: str, entries: list[tuple[int, str]], approved: str) -> int:
-    """Reproduce the queue's squash ancestry without moving a branch or creating a worktree."""
-    cr.check_local_attributes(root)
-    if cr.out(root, "rev-parse", "--is-shallow-repository") == "true":
-        raise ValueError("prefix comparison needs full history")
-    tip = main
-    prefixes = [("main", tip)]
-    for n, sha in entries:
-        tree, conflicts = plain_merge(root, tip, sha)
-        if conflicts:
-            print(f"The prefix itself conflicts at #{n}: " + ", ".join(map(repr, sorted(conflicts))))
-            return 1
-        tip = cr.out(root, "-c", "user.name=queue-status", "-c", "user.email=queue@invalid",
-                     "commit-tree", "--no-gpg-sign", tree, "-p", tip, "-m", f"Queue prefix through #{n}")
-        prefixes.append((f"#{n}", tip))
-    label = "main " + main[:12]
-    if entries:
-        label += " plus " + ", ".join(f"#{n}" for n, _ in entries)
-    _, conflicts = plain_merge(root, tip, approved)
-    if conflicts:
-        print(f"Textual conflict against {label}:")
-        remaining = set(conflicts)
-        for name, commit in prefixes:
-            seen = conflicts if commit == tip else plain_merge(root, commit, approved)[1]
-            for path in sorted(remaining & seen):
-                print(f"  {path!r} first conflicts at {name}")
-                remaining.remove(path)
-            if not remaining:
-                break
-        return 1
-    print(f"No textual conflict against {label}.")
-    return 0
 
 
 def published(url: str) -> bool:
@@ -161,54 +112,20 @@ def pin_ready(root: Path, repo: str, revision: str, wait: float) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repo", default=queue_pr.REPO)
-    commands = parser.add_subparsers(dest="command", required=True)
-    check = commands.add_parser("prefix", help="check an exact PR head against the current queue")
-    check.add_argument("pr", type=int)
-    check.add_argument("sha")
-    cache = commands.add_parser("cache-ready", help="report held heads when the new pin is published")
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(required=True, metavar="COMMAND")
+    cache = commands.add_parser("cache-ready", help="whether the cache of a landed pin is published")
     cache.add_argument("revision", help="full SHA of the landed pin bump on main")
-    cache.add_argument("held", nargs="+", metavar="PR@SHA", help="PR number and held full head SHA")
     cache.add_argument("--wait", type=float, default=0, metavar="MINUTES")
     args = parser.parse_args(argv)
+    if not math.isfinite(args.wait) or args.wait < 0:
+        parser.error("--wait must be a finite nonnegative number of minutes")
     try:
-        if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repo, re.ASCII):
-            parser.error("--repo must be OWNER/NAME")
-        owner, name = args.repo.split("/")
-        if args.command == "prefix":
-            approved = oid(args.sha)
-            base, entries = prefix(owner, name, args.pr, approved)
-            fetch_objects(cr.ROOT, args.repo, [base, approved, *(sha for _, sha in entries)])
-            return check_prefix(cr.ROOT, base, entries, approved)
-        if args.repo.lower() not in {queue_pr.REPO.lower(), restore.SCOPE.lower()}:
-            parser.error(f"cache-ready checks the {restore.SCOPE} cache published by {queue_pr.REPO}")
-        args.repo = queue_pr.REPO  # GitHub renamed the repository; Lake retains the old scope.
-        owner, name = args.repo.split("/")
-        if not math.isfinite(args.wait) or args.wait < 0:
-            parser.error("--wait must be a finite nonnegative number of minutes")
         revision = oid(args.revision)
-        heads = []
-        for value in args.held:
-            number, _, sha = value.partition("@")
-            if not (number.isascii() and number.isdigit() and int(number) > 0):
-                parser.error("expected PR@SHA with a positive PR number")
-            heads.append((int(number), oid(sha)))
-        fetch_objects(cr.ROOT, args.repo, [revision])
-        if not pin_ready(cr.ROOT, args.repo, revision, args.wait):
-            return 1
-        for number, sha in heads:
-            pr = queue_pr.fetch_pr(owner, name, number)
-            state, reasons = queue_pr.assess(pr, sha)
-            if state == "queued":
-                entry = pr["mergeQueueEntry"]
-                state = f"queued at position {entry['position']} ({entry['state']})"
-            if state == "ready":
-                state = "recheck discussion and other holds"
-            print(f"#{number} {sha}: {state}" + (" (" + ", ".join(reasons) + ")" if reasons else ""))
-        return 0
+        fetch_objects(cr.ROOT, gh_records.REPO, [revision])
+        return 0 if pin_ready(cr.ROOT, gh_records.REPO, revision, args.wait) else 1
     except (KeyError, TypeError, OSError, ValueError, subprocess.SubprocessError,
-            queue_pr.GhError, cr.GitError) as error:
+            cr.GitError) as error:
         print(f"queue_status: {error}", file=sys.stderr)
         return 2
 

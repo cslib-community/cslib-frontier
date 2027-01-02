@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import datetime
 import io
 import json
 import os
@@ -19,8 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 
-import gh_records  # noqa: E402
-import queue_pr  # noqa: E402
 import review_pr as rp  # noqa: E402
 
 
@@ -460,44 +457,21 @@ class TestTrustBoundary(unittest.TestCase):
             self.assertIn("frontier_lint.py", bundle["shared_text"])
             self.assertIn("Skipped locally", bundle["shared_text"])
 
-    def test_ci_status_imports_trusted_queue_pr_helpers(self) -> None:
-        sha = "a" * 40
-        # 1. Legitimate GitHub Actions ci-checks (app 15368) succeeds.
-        def fake_ok(cmd, **kwargs):
-            payload = {"check_runs": [
-                {"name": "ci-checks", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-12-04T00:00:00Z", "app": {"id": 15368}},
-            ]}
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
+    def test_ci_status_needs_the_required_check_of_its_own_app_and_no_failure(self) -> None:
+        def run(name: str, conclusion: str | None, app: int = 15368) -> dict:
+            return {"name": name, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion,
+                    "started_at": "2026-12-04T00:00:00Z", "app": {"id": app}}
 
-        info = rp.fetch_ci_status("owner/repo", sha, trusted_root=ROOT, runner=fake_ok)
-        self.assertEqual(info["state"], "success")
-        self.assertEqual(info["required_checks"], list(queue_pr.REQUIRED_CHECKS.keys()))
-
-        # 2. Spoofed app ID (99999) is ignored by queue_pr.check_state -> stays pending!
-        def fake_spoof(cmd, **kwargs):
-            payload = {"check_runs": [
-                {"name": "ci-checks", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-12-04T00:00:00Z", "app": {"id": 99999}},
-            ]}
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
-
-        spoof_info = rp.fetch_ci_status("owner/repo", sha, trusted_root=ROOT, runner=fake_spoof)
-        self.assertEqual(spoof_info["state"], "pending")
-
-        # 3. Failed non-required check is flagged via queue_pr.failed_other_checks.
-        def fake_other_fail(cmd, **kwargs):
-            payload = {"check_runs": [
-                {"name": "ci-checks", "status": "completed", "conclusion": "success",
-                 "started_at": "2026-12-04T00:00:00Z", "app": {"id": 15368}},
-                {"name": "docs-check", "status": "completed", "conclusion": "failure",
-                 "started_at": "2026-12-04T00:01:00Z", "app": {"id": 15368}},
-            ]}
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(payload), stderr="")
-
-        fail_info = rp.fetch_ci_status("owner/repo", sha, trusted_root=ROOT, runner=fake_other_fail)
-        self.assertEqual(fail_info["state"], "failure")
-        self.assertEqual(fail_info["failed_other"], ["docs-check"])
+        for runs, state, failed in (
+            ([run("ci-checks", "success")], "success", []),
+            ([run("ci-checks", None)], "pending", []),
+            ([run("ci-checks", "success", app=99999)], "pending", []),
+            ([run("ci-checks", "success"), run("docs-check", "failure")], "failure", ["docs-check"]),
+        ):
+            with self.subTest(state=state, failed=failed):
+                answer = subprocess.CompletedProcess([], 0, stdout=json.dumps({"check_runs": runs}), stderr="")
+                info = rp.fetch_ci_status("owner/repo", "a" * 40, runner=lambda *a, **kw: answer)
+                self.assertEqual((info["state"], info["failed"]), (state, failed))
 
 
 class TestFourAnglesRubricsAndPhasing(unittest.TestCase):
@@ -606,18 +580,6 @@ class TestNonVerdictHonestCoverageAndRedaction(unittest.TestCase):
             self.assertNotIn("Checked long proofs:", report)
             self.assertNotIn("Verified by api-and-generality", report)
             self.assertNotIn("nothing further to remove", report)
-
-            # Confirm neither gh_records nor queue_pr parses the pilot report as a verdict!
-            post = gh_records.Post(
-                when=datetime.datetime(2026, 12, 20, 12, 0, tzinfo=datetime.timezone.utc),
-                author="SamuelSchlesinger", body=report, url="https://example.invalid/1",
-                kind="comment", seq=1, writer=True,
-            )
-            self.assertIsNone(gh_records.verdict_of(post))
-            rpost = queue_pr.ReviewPost(
-                url=post.url, posted="2026-12-20T12:00:00Z", body=report, author="SamuelSchlesinger", writer=True
-            )
-            self.assertIsNone(queue_pr._verdict(rpost))
 
     def test_partial_coverage_never_claims_complete_or_pass(self) -> None:
         sha = "b" * 40

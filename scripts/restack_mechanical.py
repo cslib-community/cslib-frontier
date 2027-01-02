@@ -39,9 +39,8 @@ The default is `--dry-run`: everything except the push. Apart from fetching `ori
 `refs/remotes/origin/main`, a dry run leaves the caller's checkout and every local and remote
 branch as they were; other fetches write only the temporary checkout's `FETCH_HEAD`, and the
 merge commit exists only as an unreferenced object. The script never queues a PR and never posts
-on GitHub: it prints the check's result line and the `scripts/queue_pr.py` command to run once CI
-passes at the new head, and the caller decides what to post and who queues ("Approve and queue"
-in AGENTS.md). A fork's branch needs "Allow edits by maintainers".
+on GitHub: it prints the check's result line, and automation carries the decisions on the old
+head to the new one (policy/review.md, "Gates"). A fork's branch needs "Allow edits by maintainers".
 
 Exit status: 0 when the restack is done (pushed, or ready to push in a dry run) or not needed;
 1 when it is refused or a check reports differences (nothing is pushed); 2 on a usage, `gh` or
@@ -307,14 +306,12 @@ def restack(args: argparse.Namespace, root: Path, tmp: Path) -> int:
     log(f"merged: new head {new}")
     if run_check(main_checkout, approved, new, args.approved_base) != 0:
         raise Refused("check_restack.py did not pass, so nothing is pushed; review its output")
-    queue = f"python3 scripts/queue_pr.py {number} {new}"
     if not args.push:
         log(f"dry run: nothing pushed. With --push it would push {new[:12]} to {branch} "
-            f"(only while it still points at {old[:12]}); then, once CI passes there: {queue}")
+            f"(only while it still points at {old[:12]}); automation then carries its gates there")
         return 0
     push(root, remote, branch, old, new)
-    log(f"pushed {new} to {branch}. Once CI passes at that head, the queueing reviewer runs "
-        f"the check's command again and then: {queue}")
+    log(f"pushed {new} to {branch}; automation carries the pull request's gates there")
     return 0
 
 

@@ -42,7 +42,7 @@ private def help := "Frontier · choose where to start
   ./frontier evaluate < cases.json          Compare reviews on the same labelled cases
 
   From trusted main with write access
-  ./frontier tender --actions [--pr PR]     Get the full coordinator report, including holds
+  ./frontier tender [--pr PR]               List open PRs by who has to act next
   ./frontier tender --help                  All tender_report.py options and native output
 
 Add --json for machine-readable results. Live GitHub lookups use gh.
