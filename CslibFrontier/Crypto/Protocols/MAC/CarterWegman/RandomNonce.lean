@@ -740,9 +740,9 @@ result: if `family` is a `PseudorandomFunction` and `(seed n, hash n)` is an
 `Negligible ε`, then `carterWegmanRandomMAC` satisfies `MACScheme.SUFCMA`.
 
 The hash is assumed to be an `ε n`-DUF with negligible `ε`, that is, a statistical DUF
-([BonehShoup2023], Definition 7.5, p. 269), whose bound holds against every adversary, efficient or
-not. Theorem 7.9 assumes only a computational DUF: negligible advantage in Attack Game 7.3
-(p. 268) for every efficient adversary. See
+([BonehShoup2023], Definition 7.5, pp. 268-269), whose bound holds against every adversary,
+efficient or not. Theorem 7.9 assumes only a computational DUF: negligible advantage in
+Attack Game 7.3 (p. 268) for every efficient adversary. See
 `PseudorandomFunction.sufCma_carterWegmanRandomMAC_of_computationalDUF`. -/
 theorem _root_.Cslib.Crypto.PseudorandomFunction.sufCma_carterWegmanRandomMAC_of_statisticalDUF
     {msgLen : ℕ → ℕ} {seed : ℕ → ProbComp (List Bool)}
