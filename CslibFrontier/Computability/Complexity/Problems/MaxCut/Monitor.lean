@@ -86,6 +86,10 @@ theorem monitor_unnatural_of_fault {prev state next pref : Bool} {w A : ℤ}
   cases state <;> cases prev <;> cases next <;>
     simp_all [monitorGain, StableWithBias, vote] <;> omega
 
+private example :
+    StableWithBias (monitorGain true true true true 8 8) true true ∧
+      0 < monitorGain true true true true 8 9 := by decide
+
 /-- A natural monitor followed by an unnatural one can only be stable if
 its bias prefers the natural state. -/
 theorem monitor_pref_natural_of_next {prev fault pref : Bool} {w A : ℤ}

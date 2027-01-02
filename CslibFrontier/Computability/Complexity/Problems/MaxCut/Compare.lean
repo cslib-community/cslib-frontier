@@ -65,19 +65,12 @@ theorem compareEdges_selector_gain (label : CompareVertex ↪ ℕ) (side : ℕ �
   rw [cutWeight_flip_sub_eq_edgeVotes]
   simp [compareEdges, edgeVote, label.injective.eq_iff]
 
-private theorem compare_relays {s l r d p : Bool} {w : ℤ} (hw : 0 < w)
-    (hl : StableWithBias (vote l s w + vote l r w) l (!p))
-    (hr : StableWithBias (vote r l w + vote r d w) r p)
-    (halign : s = p ∨ d = !p) : l = !p ∧ r = p := by
-  cases s <;> cases l <;> cases r <;> cases d <;> cases p <;>
-    simp_all [StableWithBias, vote] <;> omega
-
 /-- If the score matches the bias at the second relay, or the selector has the
 opposite color, the relay colors are forced. The selector then sees the bias
 color. In reset, the two votes at the score gate cancel when that bias color
 is the reference color. -/
 theorem compareEdges_spec (label : CompareVertex ↪ ℕ) (side : ℕ → Bool)
-    (weight : ℕ) (hweight : 0 < weight) (pref : Bool)
+    (weight : ℕ) (pref : Bool)
     (hl : StableWithBias (vertexGain (compareEdges label weight) side (label .nearScore))
       (side (label .nearScore)) (!pref))
     (hr : StableWithBias (vertexGain (compareEdges label weight) side (label .nearSelector))
@@ -105,8 +98,18 @@ theorem compareEdges_spec (label : CompareVertex ↪ ℕ) (side : ℕ → Bool)
     simp [compareEdges, edgeVote, label.injective.eq_iff]
   rw [gl] at hl
   rw [gr] at hr
-  have hw : 0 < (weight : ℤ) := by exact_mod_cast hweight
-  obtain ⟨hl', hr'⟩ := compare_relays hw hl hr halign
+  have hpath : side (label .score) ≠ !pref ∨ side (label .selector) ≠ !(!pref) := by
+    rcases halign with hs | hd
+    · left
+      rw [hs]
+      cases pref <;> decide
+    · right
+      rw [hd]
+      cases pref <;> decide
+  obtain ⟨hl', hr'⟩ := stableWithBias_pathColors (!pref) (side (label .score))
+    (side (label .selector)) (side (label .nearScore)) (side (label .nearSelector))
+    (Int.natCast_nonneg _) hpath hl (by simpa only [Bool.not_not] using hr)
+  rw [Bool.not_not] at hr'
   refine ⟨hl', hr', ?_, ?_⟩
   · rw [compareEdges_selector_gain, hr']
   · intro href

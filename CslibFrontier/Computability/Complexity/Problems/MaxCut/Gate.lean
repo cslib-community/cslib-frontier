@@ -79,17 +79,19 @@ private abbrev inputArmStable (active x gate monitor a b c u₁ u₂ u₃ u₄ :
   StableWithBias (vote u₃ gate 2 + vote u₃ u₄ 2) u₃ active ∧
   StableWithBias (vote u₄ u₃ 2 + vote u₄ c 2) u₄ (!active)
 
-private theorem pathColors :
-    ∀ p start finish u v : Bool, (start ≠ p ∨ finish ≠ !p) →
-      StableWithBias (vote u start 2 + vote u v 2) u p →
-      StableWithBias (vote v u 2 + vote v finish 2) v (!p) → u = p ∧ v = !p := by
-  intro p start finish
-  cases p <;> cases start <;> cases finish <;> decide
+/-- Equal nonnegative link weights and opposite relay biases force the preferred
+relay colors when at least one endpoint differs from its neighboring relay's bias. -/
+theorem stableWithBias_pathColors (p start finish u v : Bool) {w : ℤ} (hw : 0 ≤ w)
+    (h : start ≠ p ∨ finish ≠ !p)
+    (hu : StableWithBias (vote u start w + vote u v w) u p)
+    (hv : StableWithBias (vote v u w + vote v finish w) v (!p)) : u = p ∧ v = !p := by
+  cases p <;> cases start <;> cases finish <;> cases u <;> cases v <;>
+    simp_all [StableWithBias, vote] <;> omega
 
 private theorem pathColor (p start finish u v : Bool) (h : finish ≠ !p)
     (hu : StableWithBias (vote u start 2 + vote u v 2) u p)
     (hv : StableWithBias (vote v u 2 + vote v finish 2) v (!p)) : u = p :=
-  (pathColors p start finish u v (Or.inr h) hu hv).1
+  (stableWithBias_pathColors p start finish u v (by decide) (Or.inr h) hu hv).1
 
 private theorem inputArm_reset_core :
     ∀ x gate a b c u₁ u₄ : Bool,
@@ -158,7 +160,7 @@ private theorem inputArm_transition_ports {x gate monitor a b c u₁ u₂ u₃ u
     have hn : b ≠ a := by
       rw [ha, hb]
       cases x <;> decide
-    have hu := (pathColors a b gate u₁ u₂ (Or.inl hn) h₁ h₂).2
+    have hu := (stableWithBias_pathColors a b gate u₁ u₂ (by decide) (Or.inl hn) h₁ h₂).2
     simpa only [ha, Bool.not_not] using hu
   have hrev₄ : StableWithBias (vote u₄ c 2 + vote u₄ u₃ 2) u₄ false := by
     simpa only [add_comm, Bool.not_true] using h₄
@@ -178,7 +180,8 @@ private theorem inputArm_transition_ports {x gate monitor a b c u₁ u₂ u₃ u
     cases gate <;> cases x <;> simp_all
   have hc' := hgamma (Or.inl hg.2)
   have hright : u₃ = true := by
-    exact (pathColors false c gate u₄ u₃ (Or.inl (by simp [hc'])) hrev₄ hrev₃).2
+    exact (stableWithBias_pathColors false c gate u₄ u₃ (by decide)
+      (Or.inl (by simp [hc'])) hrev₄ hrev₃).2
   rw [hg.1, hleft, hg.2, hright]
   decide
 
@@ -432,7 +435,9 @@ private theorem lowerArmEdgeGains (label : LowerArmVertex ↪ ℕ) (side : ℕ �
   cases v <;> simp [lowerArmEdges, edgeVote, label.injective.eq_iff, add_assoc]
 
 /-- The preferred internal color in the lower arm. In transition the left path
-uses `!left && !right`, the conjunction of the two upper alpha colors. -/
+uses `!left && !right`, the conjunction of the two upper alpha colors, as required
+by Claim 14 of Elsässer and Tscheuschner. The Type 12 paragraph on p. 11 repeats
+the second alpha where the first is needed. -/
 def LowerArmVertex.preferred (v : LowerArmVertex) (active left right : Bool) : Bool :=
   match v with
   | .leftSigma | .rightSigma | .leftDelta | .rightDelta | .gamma | .u11 => !active
@@ -489,34 +494,25 @@ theorem lowerArmEdges_spec (label : LowerArmVertex ↪ ℕ) (side : ℕ → Bool
         (c .gate = expected → 0 ≤ vertexGain (lowerArmEdges label) side (label .gate))) := by
   dsimp only
   let c (v : LowerArmVertex) := side (label v)
-  have hs₁ : sigmaStable active (c .left) (c .leftSigma) (c .leftTau) := by
-    simpa only [lowerArmEdgeGains, hzero, LowerArmVertex.preferred] using
-      hstable .leftSigma (by decide)
-  have hs₂ : sigmaStable active (c .right) (c .rightSigma) (c .rightTau) := by
-    simpa only [lowerArmEdgeGains, hzero, LowerArmVertex.preferred] using
-      hstable .rightSigma (by decide)
-  have ht₁ : tauStable active (c .leftSigma) (c .leftTau) (c .leftDelta) := by
-    simpa only [lowerArmEdgeGains, hone, LowerArmVertex.preferred] using
-      hstable .leftTau (by decide)
-  have ht₂ : tauStable active (c .rightSigma) (c .rightTau) (c .rightDelta) := by
-    simpa only [lowerArmEdgeGains, hone, LowerArmVertex.preferred] using
-      hstable .rightTau (by decide)
-  have hd₁ : deltaStable active (c .leftTau) (c .leftDelta) (c .rightDelta) (c .beta) := by
-    simpa only [lowerArmEdgeGains, hzero, LowerArmVertex.preferred] using
-      hstable .leftDelta (by decide)
-  have hd₂ : deltaStable active (c .rightTau) (c .rightDelta) (c .leftDelta) (c .beta) := by
-    simpa only [lowerArmEdgeGains, hzero, LowerArmVertex.preferred] using
-      hstable .rightDelta (by decide)
-  have hb : lowerBetaStable active (c .leftDelta) (c .rightDelta) (c .beta) (c .gamma)
-      (c .u9) := by
-    simpa only [lowerArmEdgeGains, LowerArmVertex.preferred] using hstable .beta (by decide)
-  have hg : lowerGammaStable active (c .monitor) (c .beta) (c .gamma) (c .u12) := by
-    simpa only [lowerArmEdgeGains, hone, LowerArmVertex.preferred] using hstable .gamma (by decide)
+  have hs₁ := hstable .leftSigma (by decide)
+  have hs₂ := hstable .rightSigma (by decide)
+  have ht₁ := hstable .leftTau (by decide)
+  have ht₂ := hstable .rightTau (by decide)
+  have hd₁ := hstable .leftDelta (by decide)
+  have hd₂ := hstable .rightDelta (by decide)
+  have hb := hstable .beta (by decide)
+  have hg := hstable .gamma (by decide)
+  simp only [lowerArmEdgeGains, hzero, hone, LowerArmVertex.preferred]
+    at hs₁ hs₂ ht₁ ht₂ hd₁ hd₂ hb hg
+  change deltaStable active (c .leftTau) (c .leftDelta) (c .rightDelta) (c .beta) at hd₁
+  change deltaStable active (c .rightTau) (c .rightDelta) (c .leftDelta) (c .beta) at hd₂
+  change lowerGammaStable active (c .monitor) (c .beta) (c .gamma) (c .u12) at hg
   let p := LowerArmVertex.u9.preferred active (c .left) (c .right)
   have hpaths (hn : c .beta ≠ p ∨ c .gate ≠ !p) : c .u9 = p ∧ c .u10 = !p := by
     have hp : LowerArmVertex.u10.preferred active (c .left) (c .right) = !p := by
       cases active <;> simp [p, LowerArmVertex.preferred]
-    refine pathColors p (c .beta) (c .gate) (c .u9) (c .u10) hn ?_ ?_
+    refine stableWithBias_pathColors p (c .beta) (c .gate) (c .u9) (c .u10) (w := 2)
+      (by decide) hn ?_ ?_
     · simpa only [lowerArmEdgeGains] using hstable .u9 (by decide)
     · rw [← hp]
       simpa only [lowerArmEdgeGains] using hstable .u10 (by decide)
