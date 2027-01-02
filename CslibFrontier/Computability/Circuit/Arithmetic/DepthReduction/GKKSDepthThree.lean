@@ -35,20 +35,26 @@ Assembles the Track A headline depth-three chasm theorems over every `[Field K] 
 `DepthFivePowering.lean`, `SaxenaDuality.lean`, and `FieldDescent.lean`:
 
 1. **Base-field compilation**: `exists_depthThreeCircuit_of_depthFive_base` (GKKS Lemmas 4.8-4.9).
-2. **Tavenas Cor. 1 / sharpened GKKS Thm. 1.1**: `exists_depthThreeCircuit_of_circuit` and
-   `exists_depthThreeCircuit_of_mem_VP` (`2 ^ (O(√(d * log₂((d + 2) * (s + 2)) * log₂(n + 2))))`;
-   [Tavenas2015, §3 Cor. 1, p. 6]; [GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §4.3.1]).
-3. **Homogeneous ABP chasm & determinant headline**: `exists_depthThreeCircuit_of_homogMatrixABP`
-   (`2 ^ (O(√(d * log₂(m + 2) * log₂(n + 2))))`) and `exists_depthThreeCircuit_det`
-   (`2 ^ (O(√d * log₂(d + 2)))` non-homogeneous depth-3 upper bound for `detFamily K`).
+2. **Tavenas Cor. 1 / sharpened GKKS Thm. 1.1 (circuit part)**:
+   `exists_depthThreeCircuit_of_circuit` and `exists_depthThreeCircuit_of_mem_VP`
+   (`2 ^ (O(√(d * log₂((d + 2) * (s + 2)) * log₂(n + 2))))`; [Tavenas2015, §3 Cor. 1, p. 6;
+   Abstract p. 1; Thm. 1 p. 5]; [GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §4.3.1]).
+3. **Homogeneous-ABP step of GKKS Thm. 1.1 (ABP part) & determinant headline**:
+   `exists_depthThreeCircuit_of_homogMatrixABP` (`2 ^ (O(√(d * log₂(m + 2) * log₂(n + 2))))`, a
+   homogeneous-linear ABP step leaving non-homogeneous ABP homogenization open) and
+   `exists_depthThreeCircuit_det` (`2 ^ (O(√d * log₂(d + 2)))` non-homogeneous depth-3 upper bound
+   for `detFamily K`).
 4. **Contrapositive circuit-lower-bound transfer**: `circuit_size_gt_of_depthThree_lower_bound` and
    `not_mem_VP_of_depthThree_lower_bound` (machine-uniformity PIT lifting, GKKS Thm. 5.3, is out of
    scope of this non-uniform formalization).
-5. **GKKS §5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`)**: `span_linearForm_pow_eq_top`,
-   `exists_ellison_powering` ([Ellison1969]; GKKS Lemma 5.7 p. 15),
-   `homogeneousComponent_shift_depthThreeTerm`, `exists_depthFivePoweringCircuit_of_depthThree`,
-   and `exists_depthFivePoweringCircuit_of_depthThree_rpow`
-   ([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]).
+5. **GKKS §5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`) & powering variant**: `span_linearForm_pow_eq_top`,
+   `exists_ellison_powering` (universal `(d + 1) ^ m` variant of GKKS Lemma 5.7 p. 15, leaving the
+   tighter `(d + 1) ^ (m - 1)` exponent for `m ≥ 1` open; historical credit [Ellison1969]),
+   `homogeneousComponent_shift_depthThreeTerm` (GKKS §5.2 Eq. (3) shifted-term partition expansion,
+   p. 15, via Newton's identities rather than the Lemma 5.5 determinant),
+   `exists_depthFivePoweringCircuit_of_depthThree`, and
+   `exists_depthFivePoweringCircuit_of_depthThree_rpow`
+   ([GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.6, pp. 14-16]).
 
 ## Main results
 
@@ -299,13 +305,16 @@ private theorem splitting_finrank_bound_tavenas {m s d a b : ℕ} (hd1 : 1 ≤ d
         nlinarith))
     (nat_le_two_rpow (e := 6 * R) (by linarith)) (by positivity)).trans (two_rpow_le (by linarith))
 
-/-- **Tavenas Corollary 1 / sharpened GKKS Theorem 1.1** ([Tavenas2015, §3 Cor. 1, p. 6];
-[GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §3 p. 7, §4.3.1 pp. 11-12]):
-over every characteristic-zero field `[Field K] [CharZero K]` (including `ℚ`), every fan-in-two
-arithmetic circuit `c` of size `s` computing a degree-`≤ d` (`1 ≤ d`) polynomial in `n` variables
-compiles into an equivalent `DepthThreeCircuit K (Fin n)` of `totalSize ≤ 2 ^ (1450 * R)` (and an
-`SPCircuit K n` of `productDepth ≤ 1` and `size ≤ 2 ^ (1452 * R)`), where
-`R = √(d * log₂((d + 2) * (s + 2)) * log₂(n + 2))`. -/
+/-- **Tavenas Corollary 1 / sharpened GKKS Theorem 1.1 (arithmetic-circuit part)**
+([Tavenas2015, §3 Cor. 1, p. 6; Abstract p. 1; Thm. 1 p. 5];
+[GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §4.3.1 pp. 11-12]):
+over every characteristic-zero field `[Field K] [CharZero K]` (generalizing `ℚ`), every fan-in-two
+arithmetic circuit `c` of size `s` computing a degree-`≤ d` (`1 ≤ d`, no `d = n^{O(1)}` guard)
+polynomial in `n` variables compiles into an equivalent `DepthThreeCircuit K (Fin n)` of
+`totalSize ≤ 2 ^ (1450 * R)` (and an `SPCircuit K n` of `productDepth ≤ 1` and
+`size ≤ 2 ^ (1452 * R)`), where `R = √(d * log₂((d + 2) * (s + 2)) * log₂(n + 2))` (unconditionally
+sharpening GKKS's `√(d * log n * log s * log d)` and matching Tavenas's `log(ds)` factor; recovers
+Tavenas Cor. 1's `log s` whenever `d ≤ poly(s)`). -/
 theorem exists_depthThreeCircuit_of_circuit [Field K] [CharZero K] {n d : ℕ}
     (c : Circuit (arithSignature K) n 1) (hd1 : 1 ≤ d) (hdeg : (c.polynomial 0).totalDegree ≤ d) :
     let R := √((d : ℝ) * Real.logb 2 (((d + 2) * (c.size + 2) : ℕ) : ℝ) *
@@ -458,11 +467,14 @@ private theorem exists_depthThreeCircuit_of_homogMatrixABP_mid [Field K] [CharZe
     (by nlinarith) (by nlinarith) hM
   exact ⟨D3, hD3p.trans hD4p, hD3sz.trans (two_rpow_le (by linarith))⟩
 
-/-- **GKKS Theorem 1.1 for homogeneous ABPs**
-([GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §4.1-4.3.1 pp. 7-12]): over every
-`[Field K] [CharZero K]`, every homogeneous-linear `MatrixABP K n m` computing a homogeneous
-degree-`d` polynomial compiles into an equivalent `DepthThreeCircuit K (Fin n)` of
-`totalSize ≤ 2 ^ (85 * √(d * log₂(m + 2) * log₂(n + 2)))`. -/
+/-- A homogeneous-ABP step of GKKS Theorem 1.1 (ABP part), falling short of the full
+non-homogeneous ABP clause
+([GuptaKamathKayalSaptharishi2013, §1 Thm. 1.1 p. 4, §4 restated Thm. 1.1 & §§4.1-4.3.1 pp. 7-12]):
+restricting input to a homogeneous-linear `MatrixABP K n m` (`IsHomogLinearABP P`, vertex count
+`m + 1`) computing a homogeneous degree-`d` polynomial over any `[Field K] [CharZero K]`
+(generalizing `ℚ`), compiles `P` into an equivalent `DepthThreeCircuit K (Fin n)` of
+`totalSize ≤ 2 ^ (85 * √(d * log₂(m + 2) * log₂(n + 2)))`. Homogenization of arbitrary
+non-homogeneous affine-labeled ABPs (and thus the full ABP clause of GKKS Thm. 1.1) remains open. -/
 theorem exists_depthThreeCircuit_of_homogMatrixABP [Field K] [CharZero K] {n m d : ℕ}
     (P : MatrixABP K n m) (hlin : IsHomogLinearABP P) (hdeg : P.poly.IsHomogeneous d) :
     let R := √((d : ℝ) * Real.logb 2 ((m : ℝ) + 2) * Real.logb 2 ((n : ℝ) + 2))
@@ -741,10 +753,12 @@ theorem span_linearForm_pow_eq_top [Field K] [CharZero K] (m d : ℕ) :
     exact inv_mul_cancel₀ hi0
   exact one_ne_zero (hφ_one.symm.trans hφ_zero)
 
-/-- **Ellison's low-support powering lemma** ([Ellison1969];
-[GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.7, p. 15]): over every `[Field K] [CharZero K]`,
-there exist `r ≤ (d + 1) ^ m` universal `m`-variate linear forms whose `d`-th powers span the
-entire space of degree-`d` homogeneous `m`-variate polynomials over `K`. -/
+/-- Universal-basis `(d + 1) ^ m` variant of GKKS §5.2 Lemma 5.7 (Ellison's low-support powering
+lemma, [GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.7, p. 15]; historical credit [Ellison1969]):
+over every `[Field K] [CharZero K]`, there exist `r ≤ (d + 1) ^ m` universal `m`-variate linear
+forms whose `d`-th powers span all degree-`d` homogeneous `m`-variate polynomials over `K`. Falls
+short of GKKS Lemma 5.7's tightened `(d + 1) ^ (m - 1)` exponent for `m ≥ 1`, which remains open
+(while holding uniformly at `m = 0` and preserving the `2 ^ O(m * log d)` bound). -/
 theorem exists_ellison_powering [Field K] [CharZero K] (m d : ℕ) :
     ∃ (r : ℕ) (coeff : Fin r → Fin m → K),
       r ≤ (d + 1) ^ m ∧
@@ -810,8 +824,9 @@ private theorem shift_C_eq [CommRing K] {n : ℕ} (a : Fin n → K) (c : K) :
     MvPolynomial.shift a (MvPolynomial.C c) = MvPolynomial.C c := by
   simp [MvPolynomial.algebraMap_eq]
 
-/-- **GKKS Section 5.2 Newton-Girard shifted term expansion**
-([GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.5, p. 14]): expands the degree-`k` homogeneous
+/-- **GKKS Section 5.2 shifted-term Newton-Girard expansion** (a step of Lemma 5.6 using
+[GuptaKamathKayalSaptharishi2013, §5.2 Eq. (3), p. 15], via Newton's identities rather than the
+Toeplitz determinant identity of Lemma 5.5, p. 14): expands the degree-`k` homogeneous
 component of `MvPolynomial.shift a T.polynomial` as a partition sum over power-sum products of the
 shifted linear factors whenever every factor is nonzero at `a`. -/
 theorem homogeneousComponent_shift_depthThreeTerm [Field K] [CharZero K] {n k : ℕ}
@@ -1021,11 +1036,12 @@ private theorem exists_nonvanishing_shift_depthThreeCircuit [Field K] [Infinite 
         List.mem_flatMap.mpr ⟨surv[i], List.getElem_mem i.isLt, List.mem_ofFn.mpr ⟨j, rfl⟩⟩, by
         simpa [linFac, map_add, map_sum, smul_eq_C_mul, map_mul, eval_C, eval_X] using h0⟩)⟩
 
-/-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, exact `ℕ` bound)**
-([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]): over every
+/-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, exact `ℕ` gate-count bound)**
+([GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.6, pp. 14-16]): over every
 `[Field K] [CharZero K]`, any `DepthThreeCircuit K (Fin n)` computing a degree-`≤ d` polynomial
 compiles into an equivalent `DepthFivePoweringCircuit K n` of inner and outer degree `≤ d` and
-size `≤ 2 * (D.totalSize + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2)`. -/
+internal gate count `C.size ≤ 2 * (D.totalSize + 1) * (d + 1) ^ (3 * Nat.sqrt (2 * d) + 2)` (note
+`C.size` counts internal gates matching `toPoweringCircuit.internalGateCount`, not wires). -/
 theorem exists_depthFivePoweringCircuit_of_depthThree [Field K] [CharZero K] {n d : ℕ}
     (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d) :
     ∃ C : DepthFivePoweringCircuit K n,
@@ -1091,8 +1107,8 @@ theorem exists_depthFivePoweringCircuit_of_depthThree [Field K] [CharZero K] {n 
     simp only [DepthThreeCircuit.totalSize, DepthThreeCircuit.topFanIn] at h2 ⊢
     nlinarith [show 1 ≤ (d + 1) * (d + 1) * P by nlinarith]
 
-/-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, `2 ^ (O(√d * log d))` bound)**
-([GuptaKamathKayalSaptharishi2013, §5.2 Lemmas 5.5-5.7, pp. 14-16]): real-exponential form of
+/-- **GKKS Section 5.2 converse (`ΣΠΣ → Σ-^-Σ-^-Σ`, `2 ^ (O(√d * log d))` gate-count bound)**
+([GuptaKamathKayalSaptharishi2013, §5.2 Lemma 5.6, pp. 14-16]): real-exponential form of
 `exists_depthFivePoweringCircuit_of_depthThree`. -/
 theorem exists_depthFivePoweringCircuit_of_depthThree_rpow [Field K] [CharZero K] {n d : ℕ}
     (D : DepthThreeCircuit K (Fin n)) (hdeg : D.polynomial.totalDegree ≤ d) :
