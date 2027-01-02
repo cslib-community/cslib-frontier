@@ -38,14 +38,17 @@ over `(Salt x K x X -> R)` random oracles:
 * Presampling balance and asymptotic step helpers (`exp_log_two_le_two`,
   `airom_sqrt_of_exp_le`, `airom_sqrt_of_two_mul_le`, `airom_asymp_step`).
 * Single-salt slice planting and uniform-table cylinder sums (`plantSlice`,
-  `extend_eq_plantSlice`, `cylSum`, `cylSum_empty`, `cylSum_nonneg`, `cylSum_congr`,
-  `cylSum_congr_le`, `cylSum_le`, `cylSum_const_mul`, `cylSum_fin_sum`, `cylSum_split`,
-  `cylSum_split_le`, `cylSum_update_avg`, `cylSum_insert_const`).
+  `extend_eq_plantSlice`, `cylSum`, `cylSum_empty`, `cylSum_zero`, `cylSum_nonneg`,
+  `cylSum_congr`, `cylSum_congr_le`, `cylSum_le`, `cylSum_const_mul`, `cylSum_fin_sum`,
+  `cylSum_split`, `cylSum_split_eval`, `cylSum_split_le`, `cylSum_update_avg`,
+  `cylSum_insert_indep`, `cylSum_insert_const`, `cylSum_tsum_pmf_le`, `cylSum_unifFin_avg_le`).
 * `(a, k)`-slice planting and key-hit flagging (`plantOracle`, `toPMF_bind_plantOracle`,
-  `flagKeyOracle`, `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`,
-  `abs_plant_step_le`, `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`,
-  `bfrom_weighted_resample_le`, `bfrom_slice_avg_diff_le`, `bfrom_slice_avg_le`,
-  `sum_toReal_extend_eq`, `bfrom_salted_adv_eq_avg`).
+  `flagKeyOfOracle`, `evalFlagOf`, `prob_evalFlagOf_inl`, `evalFlagOf_true`,
+  `prob_evalFlagOf_inr`, `abs_plantOf_step_le`, `sum_evalFlagOf_le`, `flagKeyOracle`,
+  `evalFlag`, `prob_evalFlag_inl`, `evalFlag_true`, `prob_evalFlag_inr`, `abs_plant_step_le`,
+  `sum_evalFlag_le`, `sum_toReal_plantOracle_eq`, `bfrom_weighted_resample_le`,
+  `bfrom_slice_avg_diff_le`, `bfrom_slice_avg_le`, `sum_toReal_extend_eq`,
+  `bfrom_salted_adv_eq_avg`).
 * Unsalted-table hitting, embedding, expected-image-size, and 3-way majority-bit helpers
   (`tableEmb`, `prob_uniformOracle_apply_eq`, `prob_uniformOracle_exists_eq`,
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
@@ -487,6 +490,11 @@ public theorem cylSum_empty (z : α → β) (g : (α → β) → ℝ) :
     cylSum ∅ z g = ∑ h : α → β, (uniformOracle α β h).toReal * g h := by
   simp [cylSum]
 
+/-- `cylSum` of the zero function is `0`. -/
+public theorem cylSum_zero (J : Finset α) (z : α → β) :
+    cylSum J z (fun _ => 0) = 0 := by
+  simp [cylSum]
+
 /-- Nonnegativity of `cylSum` when `g` is pointwise nonnegative. -/
 public theorem cylSum_nonneg (J : Finset α) (z : α → β) {g : (α → β) → ℝ}
     (hg : ∀ h, 0 ≤ g h) : 0 ≤ cylSum J z g :=
@@ -570,6 +578,15 @@ public theorem cylSum_split (J : Finset α) (z : α → β) {s : α} (hs : s ∉
         simpa [show u ≠ s from fun e => hs (e ▸ huJ)] using hf u (Finset.mem_insert_of_mem huJ)
     rw [ite_eq_right hnot]
 
+/-- Partition `cylSum J z (fun h => g (h s) h)` along an unfixed coordinate `s ∉ J`. -/
+public theorem cylSum_split_eval (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J)
+    (g : β → (α → β) → ℝ) :
+    cylSum J z (fun h => g (h s) h) =
+      ∑ c : β, cylSum (insert s J) (Function.update z s c) (g c) := by
+  rw [cylSum_split J z hs]
+  exact Finset.sum_congr rfl fun c _ => cylSum_congr _ _ fun f hf => by
+    rw [show f s = c by simpa using hf s (Finset.mem_insert_self s J)]
+
 /-- Split-cylinder congruence-monotonicity helper on `seen : List α`. -/
 public theorem cylSum_split_le (seen : List α) (z : α → β) {s : α} (hs : s ∉ seen)
     {g₁ g₂ : (α → β) → ℝ} {g₁' g₂' : β → (α → β) → ℝ}
@@ -605,12 +622,13 @@ public theorem cylSum_update_avg (J : Finset α) (z : α → β) {s : α} (hs : 
   simp only [f, uniformOracle, hiff]
   split_ifs <;> simp
 
-/-- Mass of a cylinder after inserting one unfixed coordinate `s ∉ J`. -/
-public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β) :
-    cylSum (insert s J) (Function.update z s c) (fun _ => 1) =
-      (Fintype.card β : ℝ)⁻¹ * cylSum J z (fun _ => 1) := by
-  have heq (c' : β) : cylSum (insert s J) (Function.update z s c') (fun _ => 1) =
-      cylSum (insert s J) (Function.update z s c) (fun _ => 1) := by
+/-- Restricting an unfixed coordinate `s ∉ J` to `c` scales `cylSum` by `|β|⁻¹` when `g` ignores
+coordinate `s`. -/
+public theorem cylSum_insert_indep (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β)
+    {g : (α → β) → ℝ} (hg : ∀ f y, g (Function.update f s y) = g f) :
+    cylSum (insert s J) (Function.update z s c) g = (Fintype.card β : ℝ)⁻¹ * cylSum J z g := by
+  have heq (c' : β) : cylSum (insert s J) (Function.update z s c') g =
+      cylSum (insert s J) (Function.update z s c) g := by
     let e := Equiv.piCongrRight fun u : α => if u = s then Equiv.swap c c' else Equiv.refl β
     refine Fintype.sum_equiv e _ _ fun f => ?_
     have hiff : (∀ u ∈ insert s J, e f u = Function.update z s c u) ↔
@@ -618,10 +636,85 @@ public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs 
       rcases Finset.mem_insert.mp hu with rfl | huJ
       · simp [e, Equiv.swap_apply_eq_iff]
       · simp [e, show u ≠ s from fun h => hs (h ▸ huJ)]
-    exact if_congr hiff.symm (by simp [uniformOracle]) rfl
-  have hsp := cylSum_split J z hs (fun _ => 1)
+    have he_upd : e f = Function.update f s (e f s) := by
+      funext u
+      by_cases hu : u = s
+      · subst hu
+        simp
+      · simp [e, hu]
+    exact if_congr hiff.symm (by rw [he_upd, hg]; simp [uniformOracle]) rfl
+  have hsp := cylSum_split J z hs g
   simp_rw [heq, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at hsp
   rw [hsp, ← mul_assoc, inv_mul_cancel₀ (by exact_mod_cast Fintype.card_ne_zero (α := β)), one_mul]
+
+/-- Mass of a cylinder after inserting one unfixed coordinate `s ∉ J`. -/
+public theorem cylSum_insert_const (J : Finset α) (z : α → β) {s : α} (hs : s ∉ J) (c : β) :
+    cylSum (insert s J) (Function.update z s c) (fun _ => 1) =
+      (Fintype.card β : ℝ)⁻¹ * cylSum J z (fun _ => 1) :=
+  cylSum_insert_indep J z hs c fun _ _ => rfl
+
+/-- Pull a `PMF`-weighted `tsum` out of `cylSum` and apply a uniform support bound. -/
+public theorem cylSum_tsum_pmf_le {γ : Type} (ν : PMF γ) (J : Finset α) (z : α → β)
+    (g : γ → (α → β) → ℝ) (hg : ∀ b h, 0 ≤ g b h ∧ g b h ≤ 1) {C : ℝ}
+    (hbound : ∀ b ∈ ν.support, cylSum J z (g b) ≤ C * cylSum J z (fun _ => 1)) :
+    cylSum J z (fun h => ∑' b, (ν b).toReal * g b h) ≤ C * cylSum J z (fun _ => 1) := by
+  have hsw : cylSum J z (fun h => ∑' b, (ν b).toReal * g b h) =
+      ∑' b, (ν b).toReal * cylSum J z (g b) := by
+    unfold cylSum
+    have h1 (h : α → β) : (if ∀ s ∈ J, h s = z s then
+        (uniformOracle α β h).toReal * ∑' b, (ν b).toReal * g b h else 0) =
+        ∑' b, (ν b).toReal * (if ∀ s ∈ J, h s = z s then
+          (uniformOracle α β h).toReal * g b h else 0) := by
+      by_cases hc : ∀ s ∈ J, h s = z s
+      · simp only [ite_eq_left hc, ← tsum_mul_left]
+        exact tsum_congr fun b => by ring
+      · simp only [ite_eq_right hc, mul_zero, tsum_zero]
+    simp_rw [h1]
+    rw [← Summable.tsum_finsetSum]
+    · exact tsum_congr fun b => by rw [← Finset.mul_sum]
+    · intro h _
+      exact Summable.of_nonneg_of_le
+        (fun b => mul_nonneg ENNReal.toReal_nonneg (by
+          split_ifs
+          · exact mul_nonneg ENNReal.toReal_nonneg (hg b h).1
+          · exact le_rfl))
+        (fun b => mul_le_of_le_one_right ENNReal.toReal_nonneg (by
+          split_ifs
+          · exact (mul_le_of_le_one_right ENNReal.toReal_nonneg (hg b h).2).trans
+              (Probability.PMF.toReal_apply_le_one _ _)
+          · exact zero_le_one))
+        (Probability.PMF.summable_toReal ν)
+  rw [hsw]
+  have hsL : Summable fun b => (ν b).toReal * cylSum J z (g b) :=
+    Summable.of_nonneg_of_le
+      (fun b => mul_nonneg ENNReal.toReal_nonneg (cylSum_nonneg J z fun h => (hg b h).1))
+      (fun b => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        ((cylSum_le J z fun h _ => (hg b h).2).trans
+          ((Finset.sum_le_sum fun h _ => by
+            split_ifs
+            · simp
+            · exact ENNReal.toReal_nonneg).trans_eq
+            (Probability.PMF.sum_toReal (uniformOracle α β)))))
+      (Probability.PMF.summable_toReal ν)
+  refine (Summable.tsum_le_tsum (fun b => ?_) hsL
+    ((Probability.PMF.summable_toReal ν).mul_right _)).trans_eq
+    (by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul])
+  by_cases hb : b ∈ ν.support
+  · exact mul_le_mul_of_nonneg_left (hbound b hb) ENNReal.toReal_nonneg
+  · rw [PMF.mem_support_iff, not_not] at hb
+    simp [hb]
+
+/-- Average a cylinder inequality across a uniform `Fin (d + 1)` sample. -/
+public theorem cylSum_unifFin_avg_le {d : ℕ} (J : Finset α) (z : α → β)
+    (g₁ g₂ : Fin (d + 1) → (α → β) → ℝ) {B : ℝ}
+    (h : ∀ c : Fin (d + 1), cylSum J z (g₁ c) ≤ cylSum J z (g₂ c) + B) :
+    cylSum J z (fun f => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), g₁ c f) ≤
+      cylSum J z (fun f => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ c : Fin (d + 1), g₂ c f) + B := by
+  rw [cylSum_const_mul, cylSum_fin_sum, cylSum_const_mul, cylSum_fin_sum]
+  refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun c _ => h c) (by positivity)).trans_eq ?_
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    nsmul_eq_mul, mul_add, ← mul_assoc,
+    inv_mul_cancel₀ (Nat.cast_ne_zero.mpr (Nat.succ_ne_zero d)), one_mul]
 
 end CylSum
 

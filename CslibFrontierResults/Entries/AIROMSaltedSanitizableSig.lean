@@ -112,7 +112,10 @@ register_result "airom-salted-sanitizable-sig-sigacc" where
     (not standalone computational TDP security theorems): each assumes a bound directly on \
     sigAccTargetInvertGame for a computationally unbounded AIROMAdversary without an efficiency \
     class or inverter efficiency witness (tracked in #25914; requiring P n < |R n| when \
-    q + T >= 1). Closed T = 1 concrete, pure-ROM, and asymptotic witnesses are verified."
+    q + T >= 1); moreover, sigAccLoop targets the pkSig-oblivious message-only freshness predicate \
+    m* not in sanLog (not (pkSig*, m*) not in sanLog) because SanitRoQuery and saltedSanitJudge \
+    do not bind pkSig into .cham or .tag. Closed T = 1 concrete, pure-ROM, and asymptotic \
+    witnesses are verified."
 
 register_result "airom-salted-sanitizable-sig-transparency" where
   title := "Unconditional BF-ROM and AI-ROM Transparency of salted RO sanitizable signatures"

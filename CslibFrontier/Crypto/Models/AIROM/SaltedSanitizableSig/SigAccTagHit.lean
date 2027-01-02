@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccProg
 import CslibFrontier.Crypto.Models.AIROM.SaltedSanitizableSig.SigAccTagCyl
+import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -114,13 +116,13 @@ private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Finty
         (st1 : Option (State × Option (SanitSig Salt R)))
         (pst1 : SigAccProgState FixMsg MutMsg R) (sanTags1 : List R),
         ProgTagInv pst1 sanTags1 → TagNoHit seen' h0' sanTags1 →
-        sliceCyl seen' h0' (fun hTag => Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B
-          rem' sanLog' st1 pst1).run fun q => pure (plantTag a H hTag q)]) ≤
+        cylSum seen'.toFinset h0' (fun hTag => Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan
+          a B rem' sanLog' st1 pst1).run fun q => pure (plantTag a H hTag q)]) ≤
         ((tagPot ((rem' + 1) * T) rem' seen'.length sanTags1.length : ℕ) : ℝ) /
-          (Fintype.card R : ℝ) * sliceCyl seen' h0' (fun _ => 1))
+          (Fintype.card R : ℝ) * cylSum seen'.toFinset h0' (fun _ => 1))
     (t' : R) :
     let pot1 : ℝ := ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ)
-    sliceCyl seen' h0' (fun hTag => ∑ r' : R, (Fintype.card R : ℝ)⁻¹ *
+    cylSum seen'.toFinset h0' (fun hTag => ∑ r' : R, (Fintype.card R : ℝ)⁻¹ *
         Pr[(if (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
             then pure false
             else sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B rem'
@@ -130,15 +132,16 @@ private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Finty
                 (⟨m.fixed, sig.tagCom, mMut', t'⟩, h - fwdSan pkSan r') :: pst''.prog⟩).run
           fun q => pure (plantTag a H hTag q)]) ≤
       (if t' ∈ seen'.map h0' then (1 : ℝ) else pot1 / (Fintype.card R : ℝ)) *
-        sliceCyl seen' h0' (fun _ => 1) := by
+        cylSum seen'.toFinset h0' (fun _ => 1) := by
   intro pot1
-  rw [sliceCyl_sum_mul]
+  simp_rw [← Finset.mul_sum]
+  rw [cylSum_const_mul, cylSum_fin_sum]
   by_cases hhit : t' ∈ seen'.map h0'
   · simp only [hhit, ↓reduceIte, one_mul]
     rw [Finset.mul_sum]
     simpa only [Probability.PMF.uniformOfFintype_apply_toReal] using
       Probability.PMF.sum_mul_le (PMF.uniformOfFintype R) _ _ fun _ =>
-        sliceCyl_le_one _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _
+        cylSum_le _ _ fun _ _ => Probability.PMF.toReal_apply_le_one _ _
   · simp only [hhit, ↓reduceIte]
     have hnh'' : TagNoHit seen' h0' (t' :: sanTags) := fun u hu hmem =>
       (List.mem_cons.mp hmem).elim (fun h => hhit (List.mem_map.mpr ⟨u, hu, h⟩))
@@ -149,8 +152,8 @@ private theorem tagCyl_sanit_valid_step [Fintype FixMsg] [Fintype MutMsg] [Finty
         by_cases hseen : (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈
             pst''.seen
         · simp only [hseen, ↓reduceIte, run_pure, ProbComp.eval_pure, PMF.pure_apply,
-            Bool.true_eq_false, ENNReal.toReal_zero, sliceCyl_zero]
-          exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
+            Bool.true_eq_false, ENNReal.toReal_zero, cylSum_zero]
+          exact mul_nonneg (by positivity) (cylSum_nonneg _ _ fun _ => zero_le_one)
         · simp only [hseen, ↓reduceIte]
           refine ih _ _ _ (t' :: sanTags) (fun u v hlu => ?_) hnh''
           unfold lookupProg at hlu
@@ -169,10 +172,10 @@ private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Finty
       (pst : SigAccProgState FixMsg MutMsg R) (sanTags : List R)
       (seenTags : List (TagDom FixMsg MutMsg Nonce)) (h0 : TagDom FixMsg MutMsg Nonce → R),
       ProgTagInv pst sanTags → TagNoHit seenTags h0 sanTags →
-      sliceCyl seenTags h0 (fun hTag => Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B rem
-          sanLog st pst).run fun q => pure (plantTag a H hTag q)]) ≤
+      cylSum seenTags.toFinset h0 (fun hTag => Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan
+          a B rem sanLog st pst).run fun q => pure (plantTag a H hTag q)]) ≤
         ((tagPot ((rem + 1) * T) rem seenTags.length sanTags.length : ℕ) : ℝ) /
-          (Fintype.card R : ℝ) * sliceCyl seenTags h0 (fun _ => 1)
+          (Fintype.card R : ℝ) * cylSum seenTags.toFinset h0 (fun _ => 1)
   | rem, sanLog, st, pst, sanTags, seenTags, h0, hpinv, hnh => by
     rw [show (rem + 1) * T = T + rem * T by ring]
     conv_lhs =>
@@ -190,12 +193,12 @@ private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Finty
       cases rem with
       | zero =>
         simp only [progHitStepCont, run_pure, ProbComp.eval_pure, PMF.pure_apply,
-          Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, sliceCyl_zero]
-        exact mul_nonneg (by positivity) (sliceCyl_nonneg _ _ fun _ => zero_le_one)
+          Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, cylSum_zero]
+        exact mul_nonneg (by positivity) (cylSum_nonneg _ _ fun _ => zero_le_one)
       | succ rem' =>
         simp only [progHitStepCont, run_bind, run_verify_plantTag, ProbComp.eval_bind,
           Probability.PMF.bind_apply_toReal_tsum]
-        refine sliceCyl_tsum_pmf_le _ seen' h0' _
+        refine cylSum_tsum_pmf_le _ seen'.toFinset h0' _
           (fun _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
           fun ⟨⟨h, ver⟩, pst''⟩ hsupp => ?_
         have hpinv'' : ProgTagInv pst'' sanTags :=
@@ -203,30 +206,37 @@ private theorem tagCyl_sigAccProgHit_le [Fintype FixMsg] [Fintype MutMsg] [Finty
         by_cases hv : ver
         · simp only [hv, ↓reduceIte, run_bind, run_sample, ProbComp.probability_bind,
             ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal]
-          rw [sliceCyl_sum_mul]
+          rw [cylSum_fin_sum]
+          simp_rw [cylSum_const_mul]
+          rw [← Finset.mul_sum]
           refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t' _ =>
             tagCyl_sanit_valid_step (T := T) fwdSig fwdSan pkSan a H B rem' sanLog m sig mMut' st'
               h pst'' sanTags seen' h0' hpinv'' hnh' (fun sl st1 p1 stags hi hn =>
                 tagCyl_sigAccProgHit_le fwdSig fwdSan pkSan a H hB rem' sl st1 p1 stags seen' h0'
                   hi hn) t') (by positivity)).trans ?_
           rw [← Finset.sum_mul, ← mul_assoc]
-          have hsum := sum_ite_mem_list_div_le (seen'.map h0') (by
-            positivity : (0 : ℝ) ≤
-              ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ))
-          rw [List.length_map] at hsum
-          refine mul_le_mul_of_nonneg_right
-            ((mul_le_mul_of_nonneg_left hsum (by positivity)).trans_eq ?_)
-            (sliceCyl_nonneg _ _ fun _ => zero_le_one)
-          rw [show (seen'.length : ℝ) +
-              ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ) =
-              ((tagPot ((rem' + 1) * T) (rem' + 1) seen'.length sanTags.length : ℕ) : ℝ) from by
-            exact_mod_cast tagPot_fresh_sanit ((rem' + 1) * T) rem' seen'.length sanTags.length,
+          let p1 : ℝ := ((tagPot ((rem' + 1) * T) rem' seen'.length (sanTags.length + 1) : ℕ) : ℝ)
+          have hsum : ∑ t' : R, (if t' ∈ seen'.map h0' then (1 : ℝ) else p1 / (Fintype.card R : ℝ))
+              ≤ (seen'.length : ℝ) + p1 := by
+            simp_rw [← List.mem_toFinset]
+            rw [Fintype.sum_ite_mem_const, mul_one, sub_mul,
+              mul_div_cancel₀ _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+            have hcard : ((seen'.map h0').toFinset.card : ℝ) ≤ (seen'.length : ℝ) :=
+              Nat.cast_le.mpr ((List.toFinset_card_le _).trans_eq (List.length_map h0'))
+            linarith [show 0 ≤ ((seen'.map h0').toFinset.card : ℝ) * (p1 / (Fintype.card R : ℝ))
+              by positivity]
+          refine mul_le_mul_of_nonneg_right ((mul_le_mul_of_nonneg_left hsum
+            (by positivity)).trans_eq ?_) (cylSum_nonneg _ _ fun _ => zero_le_one)
+          rw [show (seen'.length : ℝ) + p1 =
+              ((tagPot ((rem' + 1) * T) (rem' + 1) seen'.length sanTags.length : ℕ) : ℝ) from
+              (Nat.cast_add seen'.length _).symm.trans (congrArg Nat.cast
+                (tagPot_fresh_sanit ((rem' + 1) * T) rem' seen'.length sanTags.length)),
             div_eq_inv_mul]
         · simp only [hv]
           exact (tagCyl_sigAccProgHit_le fwdSig fwdSan pkSan a H hB rem' sanLog (some (st', none))
             pst'' sanTags seen' h0' hpinv'' hnh').trans (mul_le_mul_of_nonneg_right
               (div_le_div_of_nonneg_right (by exact_mod_cast tagPot_mono le_rfl (Nat.le_succ rem'))
-                (Nat.cast_nonneg _)) (sliceCyl_nonneg _ _ fun _ => zero_le_one))
+                (Nat.cast_nonneg _)) (cylSum_nonneg _ _ fun _ => zero_le_one))
 
 /-- On any good salt `a` outside `O.fixed.image Prod.fst`, the `BF-ROM` acceptance probability of
 the Case-2a loop `sigAccProgModeLoop .progHit` is at most `q * ((q + 1) * T + 1) / |R|`. -/
@@ -248,7 +258,7 @@ public theorem bfrom_sigAcc_goodSalt_progHit_le
         Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B q [] none ⟨[], []⟩).run
           fun q => pure (H q)] =
       ∑ H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R, (O.toPMF H).toReal *
-        sliceCyl [] (fun _ => (0 : R)) (fun hTag =>
+        cylSum ∅ (fun _ => (0 : R)) (fun hTag =>
           Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B q [] none ⟨[], []⟩).run
             fun q => pure (plantTag a H hTag q)]) := by
     have hpmf := congrArg (fun ν : PMF Bool => (ν true).toReal)
@@ -257,10 +267,10 @@ public theorem bfrom_sigAcc_goodSalt_progHit_le
           ((sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B q [] none ⟨[], []⟩).run
             fun q => pure (H q)))
     simp only [Probability.PMF.bind_apply_toReal, extend_eq_plantTag] at hpmf
-    simpa only [sliceCyl, List.not_mem_nil, false_implies, implies_true, ↓reduceIte] using hpmf.symm
+    simpa only [cylSum_empty] using hpmf.symm
   rw [hres]
   have hpt (H : Salt × SanitRoQuery SanPK FixMsg MutMsg Nonce R → R) :
-      sliceCyl [] (fun _ => (0 : R)) (fun hTag =>
+      cylSum ∅ (fun _ => (0 : R)) (fun hTag =>
           Pr[(sigAccProgModeLoop .progHit fwdSig fwdSan pkSan a B q [] none ⟨[], []⟩).run
             fun q => pure (plantTag a H hTag q)]) ≤
         ((q * ((q + 1) * T + 1) : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
@@ -268,7 +278,9 @@ public theorem bfrom_sigAcc_goodSalt_progHit_le
       (fun _ => 0) (by simp [ProgTagInv, lookupProg]) (by simp [TagNoHit])
     have hpot : tagPot ((q + 1) * T) q 0 0 = q * ((q + 1) * T + 1) := by
       simp only [tagPot, zero_add, mul_zero, Nat.sub_zero, Nat.mul_comm]
-    simpa only [sliceCyl_nil_one, mul_one, List.length_nil, hpot] using h1
+    have hmass : cylSum ∅ (fun _ : TagDom FixMsg MutMsg Nonce => (0 : R)) (fun _ => 1) = 1 := by
+      simp [cylSum_empty, Probability.PMF.sum_toReal]
+    simpa only [List.toFinset_nil, hmass, mul_one, List.length_nil, hpot] using h1
   refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hpt H)
     ENNReal.toReal_nonneg).trans_eq ?_
   rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]

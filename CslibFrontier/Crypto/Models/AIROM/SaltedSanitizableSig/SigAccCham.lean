@@ -23,7 +23,7 @@ programmed loop `sigAccProgModeLoop .full`:
 * `prob_sigAcc_zero_eq_prog`: exact zero-loss equality at `q = 0` for every salt `a` and oracle `H`.
 * `bfrom_sigAcc_goodSalt_real_le_prog`: on any unfixed salt `a` outside `O.fixed.image Prod.fst`,
   couples `sigAccLoop` to `sigAccProgModeLoop .full` up to `q * (q * (T + 3)) / |R|` by resampling
-  the `(a, .cham ...)` slice and tracking observed chameleon inputs via `sliceCyl`.
+  the `(a, .cham ...)` slice and tracking observed chameleon inputs via `SaltedSlice.cylSum`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSanitizableSig
@@ -204,20 +204,21 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
         (st1 : Option (State × Option (SanitSig Salt R)))
         (pst1 : SigAccProgState FixMsg MutMsg R) (g01 : ChamInput FixMsg MutMsg R → R),
         ProgInv pst1 g01 → pst1.seen.length + rem' * (T + 3) ≤ M →
-        sliceCyl pst1.seen g01 (fun g => Pr[(sigAccLoop fSig fSan pkSan a B rem' sanLog' st1).run
-          fun q => pure (plantCham a H g q)]) ≤
-        sliceCyl pst1.seen g01 (fun g => Pr[(sigAccProgModeLoop .full (fun pk => fSig pk)
+        cylSum pst1.seen.toFinset g01 (fun g => Pr[(sigAccLoop fSig fSan pkSan a B rem' sanLog'
+          st1).run fun q => pure (plantCham a H g q)]) ≤
+        cylSum pst1.seen.toFinset g01 (fun g => Pr[(sigAccProgModeLoop .full (fun pk => fSig pk)
           (fun pk => fSan pk) pkSan a B rem' sanLog' st1 pst1).run
             fun q => pure (plantCham a H g q)]) +
-          (((rem' * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) * sliceCyl pst1.seen g01 (fun _ => 1)) :
-    sliceCyl pst'.seen g0' (fun g =>
+          (((rem' * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
+            cylSum pst1.seen.toFinset g01 (fun _ => 1)) :
+    cylSum pst'.seen.toFinset g0' (fun g =>
         Pr[sigAccStepCont fSig fSan pkSan a H B (rem' + 1) sanLog
           (.sanit pkSig m sig mMut' st') g]) ≤
-      sliceCyl pst'.seen g0' (fun g =>
+      cylSum pst'.seen.toFinset g0' (fun g =>
         Pr[sigAccProgStepCont fSig fSan pkSan a H B (rem' + 1) sanLog
           (.sanit pkSig m sig mMut' st', pst') g]) +
         ((((rem' + 1) * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
-          sliceCyl pst'.seen g0' (fun _ => 1) := by
+          cylSum pst'.seen.toFinset g0' (fun _ => 1) := by
   have hunfSL (g : ChamInput FixMsg MutMsg R → R) :
       Pr[sigAccStepCont fSig fSan pkSan a H B (rem' + 1) sanLog (.sanit pkSig m sig mMut' st') g] =
         Pr[(ProbOracleComp.run (saltedSanitVerifyOracle (Nonce := Nonce) (fun pk => fSig pk)
@@ -241,14 +242,16 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
   · simp only [sigAccSanitBodyR, sigAccSanitBodyP, hv, ↓reduceIte, run_bind, run_sample, run_query,
       pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
       Probability.PMF.uniformOfFintype_apply_toReal]
-    rw [sliceCyl_sum_mul, sliceCyl_sum_mul]
+    rw [cylSum_fin_sum, cylSum_fin_sum]
+    simp_rw [cylSum_const_mul]
+    rw [← Finset.mul_sum, ← Finset.mul_sum]
     refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun t' _ =>
       chamCyl_sanit_valid_step (M := M) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hinv''
         (fun sl st1 p1 g1 hi hl1 => ih sl st1 p1 g1 hi (by nlinarith)) t')
       (by positivity)).trans ?_
     rw [Finset.sum_add_distrib, mul_add, ← Finset.sum_mul, ← mul_assoc]
     refine add_le_add le_rfl (mul_le_mul_of_nonneg_right ?_
-      (sliceCyl_nonneg _ _ fun _ => zero_le_one))
+      (cylSum_nonneg _ _ fun _ => zero_le_one))
     let P (t' : R) := (⟨m.fixed, sig.tagCom, mMut', t'⟩ : ChamInput FixMsg MutMsg R) ∈ pst''.seen
     let c : ℝ := ((rem' * M : ℕ) : ℝ) / (Fintype.card R : ℝ)
     have hcard : ((Finset.univ.filter P).card : ℝ) ≤ (M : ℝ) := by
@@ -272,7 +275,7 @@ private theorem chamCyl_sigAcc_sanit_step [Fintype FixMsg] [Fintype MutMsg] {T M
   · simp only [sigAccSanitBodyR, sigAccSanitBodyP, hv, Bool.false_eq_true, ↓reduceIte]
     exact (ih _ _ _ _ hinv'' (by nlinarith)).trans (add_le_add le_rfl (mul_le_mul_of_nonneg_right
       (div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.mul_le_mul_right M (Nat.le_succ rem')))
-        (by positivity)) (sliceCyl_nonneg _ _ fun _ => zero_le_one)))
+        (by positivity)) (cylSum_nonneg _ _ fun _ => zero_le_one)))
 
 private theorem chamCyl_sigAcc_sub_prog_le [Fintype FixMsg] [Fintype MutMsg] {T M : ℕ}
     (fSig : SigPK → R ≃ R) (fSan : SanPK → R ≃+ R) (pkSan : SanPK) (a : Salt)
@@ -283,12 +286,13 @@ private theorem chamCyl_sigAcc_sub_prog_le [Fintype FixMsg] [Fintype MutMsg] {T 
       (st : Option (State × Option (SanitSig Salt R)))
       (pst : SigAccProgState FixMsg MutMsg R) (g0 : ChamInput FixMsg MutMsg R → R),
       ProgInv pst g0 → pst.seen.length + rem * (T + 3) ≤ M →
-      sliceCyl pst.seen g0 (fun g => Pr[(sigAccLoop fSig fSan pkSan a B rem sanLog st).run
+      cylSum pst.seen.toFinset g0 (fun g => Pr[(sigAccLoop fSig fSan pkSan a B rem sanLog st).run
           fun q => pure (plantCham a H g q)]) ≤
-        sliceCyl pst.seen g0 (fun g => Pr[(sigAccProgModeLoop .full (fun pk => fSig pk)
+        cylSum pst.seen.toFinset g0 (fun g => Pr[(sigAccProgModeLoop .full (fun pk => fSig pk)
           (fun pk => fSan pk) pkSan a B rem sanLog st pst).run
             fun q => pure (plantCham a H g q)]) +
-          (((rem * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) * sliceCyl pst.seen g0 (fun _ => 1)
+          (((rem * M : ℕ) : ℝ) / (Fintype.card R : ℝ)) *
+            cylSum pst.seen.toFinset g0 (fun _ => 1)
   | rem, sanLog, st, pst, g0, hinv, hlen => by
     conv_lhs =>
       arg 3
@@ -333,17 +337,19 @@ public theorem bfrom_sigAcc_goodSalt_real_le_prog
         ((q * (q * (T + 3)) : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
   have hres (p : ProbOracleComp _ Bool) :
       ∑ H, (O.toPMF H).toReal * Pr[p.run fun q => pure (H q)] =
-        ∑ H, (O.toPMF H).toReal * sliceCyl [] (fun _ => (0 : R))
+        ∑ H, (O.toPMF H).toReal * cylSum ∅ (fun _ => (0 : R))
           fun g => Pr[p.run fun q => pure (plantCham a H g q)] := by
     have hpmf := congrArg (fun ν : PMF Bool => (ν true).toReal)
       (O.toPMF_bind_bind_extend (chamEmbed_injective (SanPK := SanPK) (Nonce := Nonce) a)
         (fun u hu => ha (Finset.mem_image.mpr ⟨chamEmbed a u, hu, rfl⟩))
         fun H => ProbComp.eval (p.run fun q => pure (H q)))
     simp only [Probability.PMF.bind_apply_toReal, extend_eq_plantCham] at hpmf
-    simpa only [sliceCyl, List.not_mem_nil, false_implies, implies_true, ↓reduceIte] using hpmf.symm
+    simpa only [cylSum_empty] using hpmf.symm
   rw [hres, hres]
+  have h1 : cylSum ∅ (fun _ : ChamInput FixMsg MutMsg R => (0 : R)) (fun _ => 1) = 1 := by
+    simp [cylSum_empty, Probability.PMF.sum_toReal]
   refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (by
-    simpa only [sliceCyl_nil_one, mul_one] using
+    simpa only [List.toFinset_nil, h1, mul_one] using
       chamCyl_sigAcc_sub_prog_le (M := q * (T + 3)) fSig fSan pkSan a H hB q [] none ⟨[], []⟩
         (fun _ => 0) (by simp [ProgInv, lookupProg]) (by simp))
     ENNReal.toReal_nonneg).trans_eq ?_

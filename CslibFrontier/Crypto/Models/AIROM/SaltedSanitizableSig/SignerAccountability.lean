@@ -37,13 +37,15 @@ The proof combines three steps:
    pointwise to 1-query `SaltedFDH` on `sigAccProgToFdh` against the sanitizer's homomorphic
    permutation `fSan`.
 
-**Scope disclosure (intermediate reduction steps):** The `AI-ROM`, pure-ROM, and asymptotic
-theorems below fall short of standalone computational TDP/OWP signer-accountability: each assumes
-a bound (`hInv` / `hInvBound`) directly on the proof-built Bellare-Rogaway sanitizer-key
-target-inversion game `sigAccTargetInvertGame` for a computationally unbounded `AIROMAdversary`,
-without an adversary efficiency class or inverter efficiency witness (tracked in `#25914`).
-Standalone computational TDP signer-accountability remains open. For `q + T >= 1`, `hInvBound`
-requires `P n < |R n|`.
+**Scope disclosure (intermediate reduction steps & freshness predicate):** The `AI-ROM`, pure-ROM,
+and asymptotic theorems below fall short of standalone computational TDP/OWP signer-accountability:
+each assumes a bound (`hInv` / `hInvBound`) directly on the proof-built Bellare-Rogaway
+sanitizer-key target-inversion game `sigAccTargetInvertGame` for a computationally unbounded
+`AIROMAdversary`, without an adversary efficiency class or inverter efficiency witness (tracked in
+`#25914`). Standalone computational TDP signer-accountability remains open. For `q + T >= 1`,
+`hInvBound` requires `P n < |R n|`. In addition, as documented in `Games.lean`, `sigAccLoop` models
+the `pkSig`-oblivious message-only freshness predicate `m* not in sanLog` (not `(pkSig*, m*) not in
+sanLog`), since `SanitRoQuery` and `saltedSanitJudge` do not bind `pkSig` into `.cham` or `.tag`.
 
 ## Main results
 
