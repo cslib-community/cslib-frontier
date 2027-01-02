@@ -893,9 +893,9 @@ private theorem isStrongExtractor_twoBlockSplit {n d d₂ ℓ₀ k n_c L : ℕ} 
     simp only [PMF.map_bind, PMF.bind_map, PMF.map_comp, Function.comp_def, eU, ker]
     rfl
   rw [hlaw, ← uniformOfFintype_map_equiv eU, dist_map_of_injective _ _ eU.injective]
-  exact (dist_triangle _ (J'.bind ker) _).trans (by
-    linarith [(dist_bind_le (src.map splitHalf) J' ker).trans hJ'_dist,
-      hJ'_blk.dist_strongExtractor_comp_le hext₁' hext₂'])
+  exact ((dist_triangle _ (J'.bind ker) _).trans
+    (add_le_add ((dist_bind_le (src.map splitHalf) J' ker).trans hJ'_dist)
+      (hJ'_blk.dist_strongExtractor_comp_le hext₁'.isExtractor hext₂'))).trans_eq (by ring)
 private theorem isStrongExtractor_guvStepExt {n d ℓ₀ k : ℕ} {εSub : ℝ}
     (hb : GUVSeedBudget n d ℓ₀) (hk : k ≤ n) (h2d : 2 * d ≤ n)
     (hsub_ge : 2 * d ≤ guvSubK n k ℓ₀)
