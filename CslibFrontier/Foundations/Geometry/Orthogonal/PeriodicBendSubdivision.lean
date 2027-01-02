@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Combinatorics.PeriodicGraph.Incidence
+public import CslibFrontier.Foundations.Geometry.Orthogonal.BendFan
 public import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicCellIndex
+public import CslibFrontier.Foundations.Geometry.Orthogonal.RectangleFan
 import CslibFrontier.Foundations.Data.List.ConsecutivePairs
 import CslibFrontier.Foundations.Geometry.Orthogonal.PeriodicIncidenceRoutes
 import CslibFrontier.Foundations.Geometry.Polygonal.Segment
@@ -104,13 +106,22 @@ structure BendSegment (D : PeriodicDrawing G) where
   /-- The index of the source point of the segment. -/
   index : Fin ((D.protoRoute edge).length - 1)
 
-private theorem BendSegment.eq_of_indices {D : PeriodicDrawing G} {s t : BendSegment D}
-    (he : s.edge = t.edge) (hi : s.index.val = t.index.val) : s = t := by
-  rcases s with ⟨e, i⟩
-  rcases t with ⟨f, j⟩
-  cases he
-  cases Fin.ext hi
-  rfl
+/-- The parent edge index and segment index determine the segment occurrence. -/
+theorem BendSegment.eq_iff_indices_eq {D : PeriodicDrawing G} {s t : BendSegment D} :
+    s = t ↔ s.edge = t.edge ∧ s.index.val = t.index.val := by
+  constructor
+  · rintro rfl
+    exact ⟨rfl, rfl⟩
+  · rintro ⟨he, hi⟩
+    rcases s with ⟨e, i⟩
+    rcases t with ⟨f, j⟩
+    cases he
+    cases Fin.ext hi
+    rfl
+
+instance {D : PeriodicDrawing G} : DecidableEq (BendSegment D) := fun s t =>
+  decidable_of_iff (s.edge = t.edge ∧ s.index.val = t.index.val)
+    (BendSegment.eq_iff_indices_eq (s := s) (t := t)).symm
 
 private def BendSegment.source {D : PeriodicDrawing G} (s : BendSegment D) :
     PeriodicGraph.VertexCopy (V ⊕ Bend D) d :=
@@ -226,10 +237,21 @@ theorem bendSubdivisionDrawing_endpoints (D : PeriodicDrawing G) :
   rw [cellOffset_eq_of_gridSize_eq (D.bendSubdivisionDrawing_gridSize)]
   exact ⟨rfl, rfl⟩
 
+/-- Each lifted subdivision edge is the two-point route between its placed endpoints. -/
+theorem liftRoute_bendSubdivision_eq_endpoints (D : PeriodicDrawing G)
+    (e : D.bendSubdivisionGraph.EdgeCopy) :
+    D.bendSubdivisionDrawing.liftRoute e =
+      [D.bendSubdivisionDrawing.liftPoint e.source,
+        D.bendSubdivisionDrawing.liftPoint e.target] := by
+  have h := D.bendSubdivisionDrawing.liftRoute_endpoints D.bendSubdivisionDrawing_endpoints e
+  simp only [liftRoute, bendSubdivisionDrawing, translate, List.map_cons, List.map_nil] at h ⊢
+  exact congrArg₂ (fun a b => [a, b]) (Option.some.inj h.1) (Option.some.inj h.2)
+
 private def Bend.parentEdge {D : PeriodicDrawing G} (b : Bend D) (z : Fin d → ℤ) : G.EdgeCopy :=
   ⟨b.edge, z - D.cellIndex b.point⟩
 
-private theorem liftPoint_bendSubdivision_original (D : PeriodicDrawing G)
+/-- The lift of an original vertex has the same placement in the bend subdivision. -/
+theorem liftPoint_bendSubdivision_original (D : PeriodicDrawing G)
     (v : PeriodicGraph.VertexCopy V d) :
     D.bendSubdivisionDrawing.liftPoint ⟨Sum.inl v.vertex, v.cell⟩ = D.liftPoint v := by
   change D.vertexPosition v.vertex + D.bendSubdivisionDrawing.cellOffset v.cell =
@@ -406,6 +428,16 @@ theorem BendSegmentCopy.coordinate_span_le {D : PeriodicDrawing G} (hD : D.IsLoc
   simp only [realPoint] at h
   exact_mod_cast h
 
+private theorem BendSegmentCopy.start_ne_finish {D : PeriodicDrawing G} (hD : D.IsDrawing)
+    (s : BendSegmentCopy D) : s.start ≠ s.finish := by
+  obtain ⟨hlen, hS⟩ := hD.simple s.segment.edge
+  let P := toPolygonalRoute (D.protoRoute s.segment.edge) hlen
+  let j : Fin P.segments := ⟨s.segment.index.val, by
+    change s.segment.index.val < (D.protoRoute s.segment.edge).length - 2 + 1
+    have := s.segment.index.isLt
+    omega⟩
+  exact fun h => hS.segment_ne j (congrArg complexPoint (add_right_cancel h))
+
 /-- Two distinct segments of one lifted edge meet only at endpoints of both segments. -/
 theorem BendSegmentCopy.endpointContacts_same_parent {D : PeriodicDrawing G} (hD : D.IsDrawing)
     {s t : BendSegmentCopy D} (hp : s.parent = t.parent) (hne : s ≠ t) :
@@ -531,13 +563,22 @@ private theorem bendSegmentAt_record (D : PeriodicDrawing G)
     simpa only [List.length_map, bendSubdivisionGraph] using i.isLt
   exact List.getElem_map BendSegment.record (h := hi)
 
+private theorem mem_bendSegments (D : PeriodicDrawing G) (s : BendSegment D) : s ∈ D.bendSegments :=
+  List.mem_flatMap.mpr ⟨s.edge, List.mem_finRange _, List.mem_ofFn.mpr ⟨s.index, rfl⟩⟩
+
+private def bendSegmentIndex (D : PeriodicDrawing G) (s : BendSegment D) :
+    Fin D.bendSubdivisionGraph.edges.length :=
+  ⟨D.bendSegments.idxOf s, by
+    simpa only [bendSubdivisionGraph, List.length_map] using
+      List.idxOf_lt_length_iff.mpr (D.mem_bendSegments s)⟩
+
+private theorem bendSegmentAt_bendSegmentIndex (D : PeriodicDrawing G) (s : BendSegment D) :
+    D.bendSegmentAt (D.bendSegmentIndex s) = s :=
+  List.getElem_idxOf (List.idxOf_lt_length_iff.mpr (D.mem_bendSegments s))
+
 private theorem bendSegmentAt_surjective (D : PeriodicDrawing G) :
-    Function.Surjective D.bendSegmentAt := by
-  intro s
-  have hs : s ∈ D.bendSegments :=
-    List.mem_flatMap.mpr ⟨s.edge, List.mem_finRange _, List.mem_ofFn.mpr ⟨s.index, rfl⟩⟩
-  obtain ⟨i, hi⟩ := List.mem_iff_get.mp hs
-  exact ⟨⟨i.val, by simpa only [bendSubdivisionGraph, List.length_map] using i.isLt⟩, hi⟩
+    Function.Surjective D.bendSegmentAt := fun s =>
+  ⟨D.bendSegmentIndex s, D.bendSegmentAt_bendSegmentIndex s⟩
 
 private def BendSegment.endIndex {D : PeriodicDrawing G} (s : BendSegment D) (target : Bool) :
     Fin (D.protoRoute s.edge).length :=
@@ -623,7 +664,7 @@ theorem bendSubdivision_degree_original_le [DecidableEq V] (D : PeriodicDrawing 
     simp only [originalIncidence] at hi hj
     exact hi.trans ((by rw [hedge, hb] : _ = _).trans hj.symm)
   exact Subtype.ext (congrArg₂ PeriodicGraph.Incidence.mk
-    (D.bendSegmentAt_injective (BendSegment.eq_of_indices hedge hindex)) hb)
+    (D.bendSegmentAt_injective (BendSegment.eq_iff_indices_eq.mpr ⟨hedge, hindex⟩)) hb)
 
 /-- A new vertex has at most two incidences, one for each side of the original bend. -/
 private theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [DecidableEq V]
@@ -641,7 +682,8 @@ private theorem Bend.subdivision_degree_le_two {D : PeriodicDrawing G} [Decidabl
     rw [hb] at hi
     omega
   exact Subtype.ext (congrArg₂ PeriodicGraph.Incidence.mk
-    (D.bendSegmentAt_injective (BendSegment.eq_of_indices (hi.1.trans hj.1.symm) hindex)) hb)
+    (D.bendSegmentAt_injective
+      (BendSegment.eq_iff_indices_eq.mpr ⟨hi.1.trans hj.1.symm, hindex⟩)) hb)
 
 private theorem Bend.exists_protoEnd {D : PeriodicDrawing G} (b : Bend D) (target : Bool) :
     ∃ i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b), i.val.atTarget = target := by
@@ -735,13 +777,82 @@ theorem bendSegmentCopy_injective (D : PeriodicDrawing G) :
   rw [sub_left_inj] at hcell
   rw [hcell]
 
+/-- The lifted subdivision edge for a specified segment of an original edge copy. -/
+def BendSegmentCopy.subdivisionEdge {D : PeriodicDrawing G} (s : BendSegmentCopy D) :
+    D.bendSubdivisionGraph.EdgeCopy :=
+  ⟨D.bendSegmentIndex s.segment, s.cell + s.segment.source.cell⟩
+
+private theorem BendSegmentCopy.subdivisionEdge_source_eq {D : PeriodicDrawing G}
+    (s : BendSegmentCopy D) :
+    s.subdivisionEdge.source = s.segment.source.translate s.cell := by
+  rw [subdivisionEdge, PeriodicGraph.EdgeCopy.source]
+  change (⟨(D.bendSubdivisionGraph.edges.get (D.bendSegmentIndex s.segment)).source,
+    s.cell + s.segment.source.cell⟩ : PeriodicGraph.VertexCopy _ _) = _
+  rw [D.bendSegmentAt_record, D.bendSegmentAt_bendSegmentIndex]
+  simp only [BendSegment.record, PeriodicGraph.VertexCopy.translate, add_comm]
+
+private theorem BendSegmentCopy.subdivisionEdge_target_eq {D : PeriodicDrawing G}
+    (s : BendSegmentCopy D) :
+    s.subdivisionEdge.target = s.segment.target.translate s.cell := by
+  rw [subdivisionEdge, PeriodicGraph.EdgeCopy.target]
+  change (⟨(D.bendSubdivisionGraph.edges.get (D.bendSegmentIndex s.segment)).target,
+    s.cell + s.segment.source.cell +
+      (D.bendSubdivisionGraph.edges.get (D.bendSegmentIndex s.segment)).offset⟩ :
+      PeriodicGraph.VertexCopy _ _) = _
+  rw [D.bendSegmentAt_record, D.bendSegmentAt_bendSegmentIndex]
+  simp only [BendSegment.record, PeriodicGraph.VertexCopy.translate]
+  congr 1
+  abel
+
+/-- Consecutive segments of the same original lifted edge share their subdivision vertex. -/
+theorem BendSegmentCopy.subdivisionEdge_target_eq_source {D : PeriodicDrawing G}
+    (e : G.EdgeCopy) (i j : Fin ((D.protoRoute e.index).length - 1)) (h : i.val + 1 = j.val) :
+    (⟨⟨e.index, i⟩, e.cell⟩ : BendSegmentCopy D).subdivisionEdge.target =
+      (⟨⟨e.index, j⟩, e.cell⟩ : BendSegmentCopy D).subdivisionEdge.source := by
+  rw [subdivisionEdge_target_eq, subdivisionEdge_source_eq]
+  apply congrArg (PeriodicGraph.VertexCopy.translate e.cell)
+  apply congrArg (D.bendOccurrence e.index)
+  exact Fin.ext h
+
+/-- The first segment starts at the original lifted source vertex. -/
+theorem BendSegmentCopy.subdivisionEdge_source_first {D : PeriodicDrawing G}
+    (e : G.EdgeCopy) (i : Fin ((D.protoRoute e.index).length - 1)) (hi : i.val = 0) :
+    (⟨⟨e.index, i⟩, e.cell⟩ : BendSegmentCopy D).subdivisionEdge.source =
+      ⟨Sum.inl e.source.vertex, e.source.cell⟩ := by
+  rw [subdivisionEdge_source_eq]
+  simp only [BendSegment.source, bendOccurrence, hi, dite_true,
+    PeriodicGraph.VertexCopy.translate, PeriodicGraph.EdgeCopy.source, zero_add]
+
+/-- The last segment ends at the original lifted target vertex. -/
+theorem BendSegmentCopy.subdivisionEdge_target_last {D : PeriodicDrawing G}
+    (e : G.EdgeCopy) (i : Fin ((D.protoRoute e.index).length - 1))
+    (hi : i.val + 2 = (D.protoRoute e.index).length) :
+    (⟨⟨e.index, i⟩, e.cell⟩ : BendSegmentCopy D).subdivisionEdge.target =
+      ⟨Sum.inl e.target.vertex, e.target.cell⟩ := by
+  rw [subdivisionEdge_target_eq]
+  simp only [BendSegment.target, bendOccurrence, Nat.add_one_ne_zero, dite_false, hi, dite_true,
+    PeriodicGraph.VertexCopy.translate, PeriodicGraph.EdgeCopy.target, add_comm e.cell]
+
+/-- The constructed subdivision edge represents the requested original segment copy. -/
+@[simp] theorem bendSegmentCopy_subdivisionEdge {D : PeriodicDrawing G} (s : BendSegmentCopy D) :
+    D.bendSegmentCopy s.subdivisionEdge = s := by
+  obtain ⟨u, z⟩ := s
+  simp only [BendSegmentCopy.subdivisionEdge, bendSegmentCopy, bendSegmentAt_bendSegmentIndex,
+    add_sub_cancel_right]
+
 /-- Every original segment occurrence is represented by a lifted subdivision edge. -/
 theorem bendSegmentCopy_surjective (D : PeriodicDrawing G) :
-    Function.Surjective D.bendSegmentCopy := by
-  rintro ⟨s, z⟩
-  obtain ⟨i, hi⟩ := D.bendSegmentAt_surjective s
-  refine ⟨⟨i, z + s.source.cell⟩, ?_⟩
-  simp only [bendSegmentCopy, hi, add_sub_cancel_right]
+    Function.Surjective D.bendSegmentCopy := fun s =>
+  ⟨s.subdivisionEdge, bendSegmentCopy_subdivisionEdge s⟩
+
+/-- The inverse indexing of lifted subdivision edges commutes with period translation. -/
+theorem BendSegmentCopy.subdivisionEdge_translate {D : PeriodicDrawing G} (s : BendSegmentCopy D)
+    (z : Fin d → ℤ) :
+    (⟨s.segment, s.cell + z⟩ : BendSegmentCopy D).subdivisionEdge =
+      s.subdivisionEdge.translate z := by
+  simp only [subdivisionEdge, PeriodicGraph.EdgeCopy.translate]
+  congr 1
+  abel
 
 /-- In any period cell, a segment of an original edge is the route of a straight edge
 of the bend subdivision, with both grid endpoints retained. -/
@@ -840,14 +951,7 @@ theorem bendSubdivisionDrawing_simple {D : PeriodicDrawing G} (hD : D.IsDrawing)
   change List.map id (D.bendSubdivisionDrawing.protoRoute i) = s.route at he
   rw [List.map_id] at he
   rw [he]
-  obtain ⟨hlen, hS⟩ := hD.simple s.segment.edge
-  let P := toPolygonalRoute (D.protoRoute s.segment.edge) hlen
-  let j : Fin P.segments := ⟨s.segment.index.val, by
-    change s.segment.index.val < (D.protoRoute s.segment.edge).length - 2 + 1
-    have := s.segment.index.isLt
-    omega⟩
-  have hne : complexPoint s.start ≠ complexPoint s.finish := fun h =>
-    hS.segment_ne j (congrArg complexPoint (add_right_cancel (complexPoint_injective h)))
+  have hne := complexPoint_injective.ne (s.start_ne_finish hD)
   have hr : toPolygonalRoute [s.start, s.finish] (Nat.le_refl 2) =
       Polygonal.Route.line (complexPoint s.start) (complexPoint s.finish) := by
     unfold toPolygonalRoute Polygonal.Route.line
@@ -855,5 +959,382 @@ theorem bendSubdivisionDrawing_simple {D : PeriodicDrawing G} (hD : D.IsDrawing)
     funext k
     exact Fin.cases rfl (fun l => Subsingleton.elim (α := Fin 1) l 0 ▸ rfl) k
   exact ⟨Nat.le_refl 2, hr.symm ▸ Polygonal.Route.isSimple_line hne⟩
+
+/-- The ray of a subdivision edge directed away from the chosen lifted incidence. -/
+@[expose] def bendSubdivisionRay (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) : StraightRay :=
+  let N := D.bendSubdivisionDrawing
+  StraightRay.ofDisplacement
+    (N.liftPoint (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy -
+      N.liftPoint i.vertexCopy)
+
+/-- Translating an incidence by a period preserves its outgoing ray. -/
+theorem bendSubdivisionRay_translate (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) (z : Fin d → ℤ) :
+    D.bendSubdivisionRay (i.translate z) = D.bendSubdivisionRay i := by
+  let N := D.bendSubdivisionDrawing
+  let j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy := ⟨i.edge, !i.atTarget⟩
+  change StraightRay.ofDisplacement
+      (N.liftPoint (j.translate z).vertexCopy - N.liftPoint (i.translate z).vertexCopy) = _
+  rw [PeriodicGraph.Incidence.vertexCopy_translate, PeriodicGraph.Incidence.vertexCopy_translate,
+    liftPoint_translate, liftPoint_translate, add_sub_add_right_eq_sub]
+  rfl
+
+/-- The subdivision's lifted endpoints are the grid endpoints of the represented segment. -/
+theorem bendSubdivisionDrawing_segmentEnds {D : PeriodicDrawing G} (hD : D.HasEndpoints)
+    (e : D.bendSubdivisionGraph.EdgeCopy) :
+    (D.bendSegmentCopy e).start = D.bendSubdivisionDrawing.liftPoint e.source ∧
+      (D.bendSegmentCopy e).finish = D.bendSubdivisionDrawing.liftPoint e.target := by
+  have he := D.bendSubdivisionDrawing.liftRoute_endpoints D.bendSubdivisionDrawing_endpoints e
+  rw [liftRoute_bendSubdivision_eq hD] at he
+  exact ⟨Option.some.inj he.1, Option.some.inj he.2⟩
+
+/-- The two lifted endpoints of a subdivision edge occupy distinct points. -/
+theorem bendSubdivisionDrawing_liftPoint_ne {D : PeriodicDrawing G} (hD : D.IsDrawing)
+    (e : D.bendSubdivisionGraph.EdgeCopy) :
+    D.bendSubdivisionDrawing.liftPoint e.source ≠ D.bendSubdivisionDrawing.liftPoint e.target := by
+  obtain ⟨hs, ht⟩ := bendSubdivisionDrawing_segmentEnds hD.endpoints e
+  rw [← hs, ← ht]
+  exact (D.bendSegmentCopy e).start_ne_finish hD
+
+private theorem bendSubdivisionRay_injOn_of_contacts {D : PeriodicDrawing G} (hD : D.IsDrawing)
+    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d)
+    (contacts : ∀ i j : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy,
+      i.vertexCopy = v → j.vertexCopy = v → i.edge ≠ j.edge →
+      let s := D.bendSegmentCopy i.edge
+      let t := D.bendSegmentCopy j.edge
+      EndpointContacts s.start s.finish t.start t.finish) :
+    Set.InjOn D.bendSubdivisionRay {i | i.vertexCopy = v} := by
+  let N := D.bendSubdivisionDrawing
+  let a (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) := N.liftPoint i.vertexCopy
+  let b (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) :=
+    N.liftPoint (⟨i.edge, !i.atTarget⟩ : PeriodicGraph.Incidence _).vertexCopy
+  have ray_ne (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy) : a i ≠ b i := by
+    obtain ⟨e, _ | _⟩ := i
+    · exact bendSubdivisionDrawing_liftPoint_ne hD e
+    · exact (bendSubdivisionDrawing_liftPoint_ne hD e).symm
+  intro i hi j hj hkey
+  by_contra hij
+  have hv : i.vertexCopy = j.vertexCopy := hi.trans hj.symm
+  have he : i.edge ≠ j.edge := by
+    intro h
+    have hb : i.atTarget ≠ j.atTarget := fun hb => by
+      cases i; cases j
+      exact hij (congrArg₂ PeriodicGraph.Incidence.mk h hb)
+    cases hi : i.atTarget <;> cases hj : j.atTarget
+    · exact hb (hi.trans hj.symm)
+    · exact bendSubdivisionDrawing_liftPoint_ne hD j.edge (congrArg N.liftPoint
+        (by simpa [PeriodicGraph.Incidence.vertexCopy, hi, hj, h] using hv))
+    · exact bendSubdivisionDrawing_liftPoint_ne hD j.edge (congrArg N.liftPoint
+        (by simpa [PeriodicGraph.Incidence.vertexCopy, hi, hj, h] using hv.symm))
+    · exact hb (hi.trans hj.symm)
+  have hc : EndpointContacts (a i) (b i) (a j) (b j) := by
+    have h := contacts i j hi hj he
+    dsimp only at h
+    obtain ⟨hi₀, hi₁⟩ := bendSubdivisionDrawing_segmentEnds hD.endpoints i.edge
+    obtain ⟨hj₀, hj₁⟩ := bendSubdivisionDrawing_segmentEnds hD.endpoints j.edge
+    rw [hi₀, hi₁, hj₀, hj₁] at h
+    rcases i with ⟨e, _ | _⟩ <;> rcases j with ⟨f, _ | _⟩
+    · exact h
+    · exact h.reverse_right
+    · exact h.reverse_left
+    · exact h.reverse_left.reverse_right
+  have ha : a i = a j := congrArg N.liftPoint hv
+  have hnj := ray_ne j
+  change StraightRay.ofDisplacement (b i - a i) = StraightRay.ofDisplacement (b j - a j) at hkey
+  rw [← ha] at hc hnj hkey
+  exact StraightRay.ne_of_endpointContacts (ray_ne i) hnj hc hkey
+
+/-- Distinct ends at a common lifted vertex of a planar bend subdivision have different rays.
+The statement applies to bends whose canonical representatives lie on period seams. -/
+theorem bendSubdivisionRay_injOn {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    (v : PeriodicGraph.VertexCopy (V ⊕ Bend D) d) :
+    Set.InjOn D.bendSubdivisionRay {i | i.vertexCopy = v} :=
+  bendSubdivisionRay_injOn_of_contacts hD.1 v fun _ _ _ _ hne =>
+    BendSegmentCopy.endpointContacts_of_planar hD (D.bendSegmentCopy_injective.ne hne)
+
+/-- The outward ray of a subdivision protoedge end, evaluated at its base vertex copy. -/
+@[expose] def bendSubdivisionProtoRay (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)) : StraightRay :=
+  D.bendSubdivisionRay (D.bendSubdivisionGraph.liftIncidence i 0)
+
+/-- The outgoing ray at every lifted incidence agrees with the protoedge end's ray. -/
+theorem bendSubdivisionRay_liftIncidence (D : PeriodicDrawing G)
+    (i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)) (z : Fin d → ℤ) :
+    D.bendSubdivisionRay (D.bendSubdivisionGraph.liftIncidence i z) =
+      D.bendSubdivisionProtoRay i := by
+  rw [PeriodicGraph.liftIncidence_eq_translate, bendSubdivisionRay_translate]
+  rfl
+
+/-- List the protoedge ends at a subdivision vertex by clockwise outgoing ray. -/
+@[expose] def bendSubdivisionEndsClockwise [DecidableEq V] (D : PeriodicDrawing G)
+    (v : V ⊕ Bend D) :
+    List (PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)) :=
+  let code := fun i => (D.bendSubdivisionProtoRay i).clockwiseCode
+  (D.bendSubdivisionGraph.protoEndsList v).mergeSort fun i j => decide (code i ≤ code j)
+
+/-- The clockwise list contains exactly the incidences at the indicated protovertex. -/
+@[simp] theorem mem_bendSubdivisionEndsClockwise [DecidableEq V] {D : PeriodicDrawing G}
+    {v : V ⊕ Bend D} {i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)} :
+    i ∈ D.bendSubdivisionEndsClockwise v ↔ D.bendSubdivisionGraph.protoVertex i = v := by
+  rw [bendSubdivisionEndsClockwise, List.mem_mergeSort, PeriodicGraph.mem_protoEndsList]
+
+/-- Each incident end occupies one position in the clockwise list. -/
+theorem bendSubdivisionEndsClockwise_length [DecidableEq V] (D : PeriodicDrawing G)
+    (v : V ⊕ Bend D) :
+    (D.bendSubdivisionEndsClockwise v).length = D.bendSubdivisionGraph.degree v := by
+  rw [bendSubdivisionEndsClockwise, List.length_mergeSort, PeriodicGraph.protoEndsList_length]
+
+private theorem bendSubdivisionEndsClockwise_nodup [DecidableEq V] (D : PeriodicDrawing G)
+    (v : V ⊕ Bend D) : (D.bendSubdivisionEndsClockwise v).Nodup :=
+  (List.mergeSort_perm _ _).nodup_iff.mpr (D.bendSubdivisionGraph.protoEndsList_nodup v)
+
+/-- Planarity makes the clockwise order strict, including at inserted seam vertices. -/
+theorem bendSubdivisionEndsClockwise_ordered [DecidableEq V] {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) (v : V ⊕ Bend D) :
+    (D.bendSubdivisionEndsClockwise v).Pairwise fun i j =>
+      (D.bendSubdivisionProtoRay i).clockwiseCode <
+        (D.bendSubdivisionProtoRay j).clockwiseCode := by
+  let H := D.bendSubdivisionGraph
+  let code := fun i => (D.bendSubdivisionProtoRay i).clockwiseCode
+  have hle : (D.bendSubdivisionEndsClockwise v).Pairwise (fun i j => code i ≤ code j) := by
+    simpa only [bendSubdivisionEndsClockwise, decide_eq_true_eq, code] using
+      List.pairwise_mergeSort (le := fun i j => decide (code i ≤ code j))
+        (by
+          simp only [decide_eq_true_eq]
+          exact fun _ _ _ => le_trans)
+        (by
+          simp only [Bool.or_eq_true, decide_eq_true_eq]
+          exact fun _ _ => le_total _ _)
+        (H.protoEndsList v)
+  have hn := D.bendSubdivisionEndsClockwise_nodup v
+  change (D.bendSubdivisionEndsClockwise v).Pairwise (· ≠ ·) at hn
+  rw [List.pairwise_iff_getElem] at hle hn ⊢
+  intro i j hi hj hij
+  apply lt_of_le_of_ne (hle i j hi hj hij)
+  intro he
+  let a := (D.bendSubdivisionEndsClockwise v)[i]
+  let b := (D.bendSubdivisionEndsClockwise v)[j]
+  have ha : H.protoVertex a = v := mem_bendSubdivisionEndsClockwise.mp (List.getElem_mem hi)
+  have hb : H.protoVertex b = v := mem_bendSubdivisionEndsClockwise.mp (List.getElem_mem hj)
+  have h' := H.liftIncidence_vertexCopy a 0
+  have h'' := H.liftIncidence_vertexCopy b 0
+  rw [ha] at h'
+  rw [hb] at h''
+  have hs := bendSubdivisionRay_injOn hD ⟨v, 0⟩ h' h''
+    (StraightRay.clockwiseCode_injective he)
+  exact hn i j hi hj hij
+    (congrArg (fun k : PeriodicGraph.Incidence H.EdgeCopy =>
+      (⟨k.edge.index, k.atTarget⟩ : PeriodicGraph.Incidence (Fin H.edges.length))) hs)
+
+private theorem Bend.clockwise_length [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D) :
+    (D.bendSubdivisionEndsClockwise (Sum.inr b)).length = 2 := by
+  rw [bendSubdivisionEndsClockwise_length, b.subdivision_degree_eq_two]
+
+/-- One of the two actual outgoing rays at a bend, indexed in clockwise order. -/
+@[expose] def Bend.clockwiseRay [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (second : Bool) : StraightRay :=
+  D.bendSubdivisionProtoRay ((D.bendSubdivisionEndsClockwise (Sum.inr b))[second.toNat]'(by
+    rw [b.clockwise_length]
+    cases second <;> decide))
+
+/-- The position of an actual bend incidence in its two-element clockwise list. -/
+@[expose] def Bend.clockwiseSlot [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) : Bool :=
+  decide ((D.bendSubdivisionEndsClockwise (Sum.inr b)).idxOf i.val = 1)
+
+private theorem Bend.clockwiseSlot_toNat [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) :
+    (b.clockwiseSlot i).toNat = (D.bendSubdivisionEndsClockwise (Sum.inr b)).idxOf i.val := by
+  have hm := mem_bendSubdivisionEndsClockwise.mpr i.property
+  have hlt := List.idxOf_lt_length_iff.mpr hm
+  rw [b.clockwise_length] at hlt
+  by_cases he : (D.bendSubdivisionEndsClockwise (Sum.inr b)).idxOf i.val = 1
+  · simp [clockwiseSlot, he]
+  · have hz : (D.bendSubdivisionEndsClockwise (Sum.inr b)).idxOf i.val = 0 := by omega
+    simp [clockwiseSlot, hz]
+
+/-- The two slots distinguish the actual protoedge ends at a bend. -/
+theorem Bend.clockwiseSlot_injective [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D) :
+    Function.Injective b.clockwiseSlot := by
+  intro i j h
+  have hi := mem_bendSubdivisionEndsClockwise.mpr i.property
+  apply Subtype.ext
+  apply (List.idxOf_inj hi).mp
+  simpa only [b.clockwiseSlot_toNat] using congrArg Bool.toNat h
+
+/-- The ray selected by an incidence's clockwise slot is the ray of that incidence. -/
+theorem Bend.clockwiseRay_slot [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (i : D.bendSubdivisionGraph.ProtoEnds (Sum.inr b)) :
+    b.clockwiseRay (b.clockwiseSlot i) = D.bendSubdivisionProtoRay i.val := by
+  unfold clockwiseRay
+  have hi := mem_bendSubdivisionEndsClockwise.mpr i.property
+  have h := List.getElem_idxOf (List.idxOf_lt_length_iff.mpr hi)
+  exact congrArg D.bendSubdivisionProtoRay (by simpa only [b.clockwiseSlot_toNat] using h)
+
+/-- The sign-preserving profile assigned to the two actual rays at an inserted bend. -/
+@[expose] def Bend.fanProfile [DecidableEq V] {D : PeriodicDrawing G}
+    (b : Bend D) : BendFan.Profile :=
+  BendFan.Profile.ofRays (b.clockwiseRay false) (b.clockwiseRay true)
+
+private theorem Bend.liftIncidence_parent {D : PeriodicDrawing G} (b : Bend D)
+    {i : PeriodicGraph.Incidence (Fin D.bendSubdivisionGraph.edges.length)}
+    (hi : D.bendSubdivisionGraph.protoVertex i = Sum.inr b) (z : Fin d → ℤ) :
+    (D.bendSegmentCopy (D.bendSubdivisionGraph.liftIncidence i z).edge).parent =
+      b.parentEdge z := by
+  let s := D.bendSegmentAt i.edge
+  obtain ⟨he, hj⟩ := D.bendIncidence_spec hi
+  change s.edge = b.edge at he
+  change (s.endIndex i.atTarget).val = b.index.val + 1 at hj
+  have hlast : b.index.val + 1 + 1 ≠ (D.protoRoute b.edge).length := by
+    have := b.index.isLt
+    omega
+  have hc : (D.bendOccurrence s.edge (s.endIndex i.atTarget)).cell = D.cellIndex b.point := by
+    simp only [bendOccurrence, he, hj, Nat.add_one_ne_zero, hlast, dite_false, Bend.point]
+  rcases i with ⟨i, _ | _⟩
+  · change PeriodicGraph.EdgeCopy.mk s.edge (z - s.source.cell) = b.parentEdge z
+    exact congrArg₂ PeriodicGraph.EdgeCopy.mk he (congrArg (z - ·) hc)
+  · change PeriodicGraph.EdgeCopy.mk s.edge
+      (z - (D.bendSubdivisionGraph.edges.get i).offset - s.source.cell) = b.parentEdge z
+    rw [D.bendSegmentAt_record]
+    change PeriodicGraph.EdgeCopy.mk s.edge
+      (z - (s.target.cell - s.source.cell) - s.source.cell) = b.parentEdge z
+    rw [sub_sub, sub_add_cancel]
+    exact congrArg₂ PeriodicGraph.EdgeCopy.mk he (congrArg (z - ·) hc)
+
+private theorem Bend.lifted_parent {D : PeriodicDrawing G} (b : Bend D) (z : Fin d → ℤ)
+    (i : PeriodicGraph.Incidence D.bendSubdivisionGraph.EdgeCopy)
+    (hi : i.vertexCopy = ⟨Sum.inr b, z⟩) : (D.bendSegmentCopy i.edge).parent = b.parentEdge z := by
+  let H := D.bendSubdivisionGraph
+  let j := (H.incidenceEquiv ⟨Sum.inr b, z⟩).symm ⟨i, hi⟩
+  have he : H.liftIncidence j.val z = i :=
+    congrArg Subtype.val ((H.incidenceEquiv ⟨Sum.inr b, z⟩).apply_symm_apply ⟨i, hi⟩)
+  rw [← he]
+  exact b.liftIncidence_parent j.property z
+
+/-- Simplicity of the parent route makes both rays at an inserted bend distinct,
+so they determine a valid fan profile. -/
+theorem Bend.fanProfile_valid [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (hD : D.IsDrawing) : b.fanProfile.Valid := by
+  let H := D.bendSubdivisionGraph
+  let ends := D.bendSubdivisionEndsClockwise (Sum.inr b)
+  have hlen : ends.length = 2 := b.clockwise_length
+  have hi : 0 < ends.length := by omega
+  have hj : 1 < ends.length := by omega
+  let i := ends[0]
+  let j := ends[1]
+  have hv (n : Fin ends.length) : H.protoVertex ends[n.val] = Sum.inr b :=
+    mem_bendSubdivisionEndsClockwise.mp (List.getElem_mem n.isLt)
+  have hvi : (H.liftIncidence i 0).vertexCopy = ⟨Sum.inr b, 0⟩ := by
+    rw [H.liftIncidence_vertexCopy, hv ⟨0, hi⟩]
+  have hvj : (H.liftIncidence j 0).vertexCopy = ⟨Sum.inr b, 0⟩ := by
+    rw [H.liftIncidence_vertexCopy, hv ⟨1, hj⟩]
+  have hInj := bendSubdivisionRay_injOn_of_contacts hD ⟨Sum.inr b, 0⟩
+    (fun a c ha hc hne => BendSegmentCopy.endpointContacts_same_parent hD
+      ((b.lifted_parent 0 a ha).trans (b.lifted_parent 0 c hc).symm)
+      (D.bendSegmentCopy_injective.ne hne))
+  apply BendFan.Profile.ofRays_valid
+  intro he
+  have hij := hInj hvi hvj he
+  have hn := D.bendSubdivisionEndsClockwise_nodup (Sum.inr b)
+  exact (by decide : (0 : ℕ) ≠ 1)
+    (hn.getElem_inj_iff.mp (congrArg (fun l : PeriodicGraph.Incidence H.EdgeCopy =>
+      (⟨l.edge.index, l.atTarget⟩ : PeriodicGraph.Incidence (Fin H.edges.length))) hij))
+
+/-- The local orthogonal connector for one of the clockwise ends at an inserted bend. -/
+@[expose] def Bend.fanRoute [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (second : Bool) : Route :=
+  b.fanProfile.route (BendFan.Profile.slot (b.clockwiseRay false) (b.clockwiseRay true) second)
+
+/-- The two connectors of an inserted bend meet only at that bend's local center. -/
+theorem Bend.fanRoutes_contact [DecidableEq V] {D : PeriodicDrawing G} (b : Bend D)
+    (hD : D.IsDrawing) {p : ℝ × ℝ}
+    (h₀ : p ∈ support (b.fanRoute false)) (h₁ : p ∈ support (b.fanRoute true)) :
+    p = realPoint 0 := by
+  let a := b.clockwiseRay false
+  let c := b.clockwiseRay true
+  change p ∈ support (b.fanProfile.route (BendFan.Profile.slot a c false)) at h₀
+  change p ∈ support (b.fanProfile.route (BendFan.Profile.slot a c true)) at h₁
+  rw [BendFan.Profile.slot_true] at h₁
+  cases h : BendFan.Profile.slot a c false
+  · exact BendFan.Profile.routes_contact (b.fanProfile_valid hD)
+      (by simpa only [h] using h₀) (by simpa only [h, Bool.not_false] using h₁)
+  · exact BendFan.Profile.routes_contact (b.fanProfile_valid hD)
+      (by simpa only [h, Bool.not_true] using h₁) (by simpa only [h] using h₀)
+
+/-- The rectangle anchor profile determined by the outgoing rays at a subdivision vertex. -/
+@[expose] def bendSubdivisionAnchors [DecidableEq V] (D : PeriodicDrawing G) (v : V ⊕ Bend D) :
+    RectangleAnchors :=
+  RectangleAnchors.ofRays ((D.bendSubdivisionEndsClockwise v).map D.bendSubdivisionProtoRay)
+
+/-- The anchors are on the sides of the corresponding rays in the clockwise incidence order. -/
+theorem bendSubdivisionAnchors_sides [DecidableEq V] {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    {v : V ⊕ Bend D} (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) :
+    (D.bendSubdivisionAnchors v).points.map RectangleAnchors.sideOfPoint =
+      (D.bendSubdivisionEndsClockwise v).map
+        (fun i => (D.bendSubdivisionProtoRay i).boundarySide) := by
+  rw [RectangleAnchors.points_sides, bendSubdivisionAnchors, RectangleAnchors.ofRays_sides,
+    List.map_map, Function.comp_def]
+  · rw [List.length_map, bendSubdivisionEndsClockwise_length]
+    exact hdegree
+  · exact List.pairwise_map.mpr (bendSubdivisionEndsClockwise_ordered hD v)
+
+/-- A subdivision vertex of degree at most four has one rectangle anchor per incidence. -/
+theorem bendSubdivisionAnchors_length [DecidableEq V] {D : PeriodicDrawing G} (hD : D.IsPlanar)
+    {v : V ⊕ Bend D} (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) :
+    (D.bendSubdivisionAnchors v).points.length = D.bendSubdivisionGraph.degree v := by
+  simpa only [List.length_map, bendSubdivisionEndsClockwise_length] using
+    congrArg List.length (bendSubdivisionAnchors_sides hD hdegree)
+
+/-- The clockwise slot of a specific incident protoedge end at a vertex of degree at most four. -/
+@[expose] def bendSubdivisionAnchorIndex [DecidableEq V] (D : PeriodicDrawing G)
+    {v : V ⊕ Bend D} (hdegree : D.bendSubdivisionGraph.degree v ≤ 4)
+    (i : D.bendSubdivisionGraph.ProtoEnds v) : Fin 4 :=
+  ⟨(D.bendSubdivisionEndsClockwise v).idxOf i.val,
+    (List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)).trans_le
+      (by rwa [bendSubdivisionEndsClockwise_length])⟩
+
+/-- The rectangle connector for an incident end of a subdivision vertex. -/
+@[expose] def bendSubdivisionRectangleRoute [DecidableEq V] (D : PeriodicDrawing G) {v : V ⊕ Bend D}
+    (hdegree : D.bendSubdivisionGraph.degree v ≤ 4)
+    (i : D.bendSubdivisionGraph.ProtoEnds v) : Route :=
+  (D.bendSubdivisionAnchors v).route (D.bendSubdivisionAnchorIndex hdegree i)
+
+/-- The slot of an incident end is occupied in the vertex's rectangle anchor profile. -/
+theorem bendSubdivisionAnchorIndex_lt [DecidableEq V] {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) {v : V ⊕ Bend D}
+    (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) (i : D.bendSubdivisionGraph.ProtoEnds v) :
+    (D.bendSubdivisionAnchorIndex hdegree i).val < (D.bendSubdivisionAnchors v).points.length := by
+  rw [bendSubdivisionAnchors_length hD hdegree, ← bendSubdivisionEndsClockwise_length]
+  exact List.idxOf_lt_length_iff.mpr (mem_bendSubdivisionEndsClockwise.mpr i.property)
+
+/-- Each rectangle connector starts at the center and reaches the anchor of its own incidence. -/
+theorem bendSubdivisionRectangleRoute_endpoints [DecidableEq V] {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) {v : V ⊕ Bend D}
+    (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) (i : D.bendSubdivisionGraph.ProtoEnds v) :
+    (D.bendSubdivisionRectangleRoute hdegree i).head? = some 0 ∧
+      (D.bendSubdivisionRectangleRoute hdegree i).getLast? =
+        (D.bendSubdivisionAnchors v).points[(D.bendSubdivisionAnchorIndex hdegree i).val]? := by
+  have hi := bendSubdivisionAnchorIndex_lt hD hdegree i
+  have hA : (D.bendSubdivisionAnchors v).points.length ≤ 4 := by
+    rwa [bendSubdivisionAnchors_length hD hdegree]
+  exact ⟨RectangleAnchors.route_head _ _, (RectangleAnchors.route_last hA _ hi).trans
+    (List.getElem?_eq_getElem hi).symm⟩
+
+/-- Rectangle connectors for distinct incidence slots meet only at their common vertex. -/
+theorem bendSubdivisionRectangleRoute_contact [DecidableEq V] {D : PeriodicDrawing G}
+    (hD : D.IsPlanar) {v : V ⊕ Bend D}
+    (hdegree : D.bendSubdivisionGraph.degree v ≤ 4) {i j : D.bendSubdivisionGraph.ProtoEnds v}
+    (hij : i ≠ j) {p : ℝ × ℝ} (hi : p ∈ support (D.bendSubdivisionRectangleRoute hdegree i))
+    (hj : p ∈ support (D.bendSubdivisionRectangleRoute hdegree j)) : p = realPoint 0 := by
+  have hA : (D.bendSubdivisionAnchors v).points.length ≤ 4 := by
+    rwa [bendSubdivisionAnchors_length hD hdegree]
+  have hne : D.bendSubdivisionAnchorIndex hdegree i ≠ D.bendSubdivisionAnchorIndex hdegree j := by
+    intro he
+    have hm : i.val ∈ D.bendSubdivisionEndsClockwise v :=
+      mem_bendSubdivisionEndsClockwise.mpr i.property
+    exact hij (Subtype.ext ((List.idxOf_inj hm).mp (congrArg Fin.val he)))
+  exact RectangleAnchors.route_pair_contact hA (bendSubdivisionAnchorIndex_lt hD hdegree i)
+    (bendSubdivisionAnchorIndex_lt hD hdegree j) hne hi hj
 
 end Cslib.Orthogonal.PeriodicDrawing
