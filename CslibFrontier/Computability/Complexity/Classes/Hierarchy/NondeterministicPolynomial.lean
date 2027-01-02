@@ -22,7 +22,7 @@ alphabet, every computation path halting within the bound.
 
 The proof amplifies a hypothetical collapse `NTIME ((n + 1) ^ b) ⊆ NTIME ((n + 1) ^ a)` by
 polynomial padding (`Cslib.Complexity.NTIME_pow_mul_subset_of_subset`), which propagates it to
-`NTIME ((n + 1) ^ (b * k)) ⊆ NTIME ((n + 1) ^ (a * (k + 1) + 1))` for every `k ≥ 1`. Once
+`NTIME ((n + 1) ^ (b * k)) ⊆ NTIME ((n + 1) ^ (a * (k + 1) + 1))` for every `k`. Once
 `3 * a ≤ k`, the degree `a * (k + 3)` is at most `b * k`, and `a * (k + 1) + 1` is at most
 `a * (k + 2)`. So each class at degree `a * (k + 3)` collapses to the class at degree
 `a * (k + 2)`, and every class at a degree `a * j` with `j ≥ 3 * a + 2` collapses to the class at
@@ -69,7 +69,7 @@ theorem NTIME_succ_pow_ssubset_NTIME_succ_pow {a b : ℕ} (ha : 1 ≤ a) (hab : 
         NTIME encBits (fun n => (n + 1) ^ (a * (k + 2))) := by
     have hup : a * (k + 3) ≤ b * k := by nlinarith
     have hdown : a * (k + 1) + 1 ≤ a * (k + 2) := by nlinarith
-    exact (hsub hup).trans ((NTIME_pow_mul_subset_of_subset ha (by omega) (by omega)
+    exact (hsub hup).trans ((NTIME_pow_mul_subset_of_subset ha (by omega)
       hcollapse).trans (hsub hdown))
   -- every degree `a * j` with `j ≥ 3 * a + 2` collapses to degree `a * (3 * a + 2)`
   have htail (j : ℕ) (hj : 3 * a + 2 ≤ j) :

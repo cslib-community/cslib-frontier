@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -18,9 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
-import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
+import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 
 /-!
 # Hartmanis--Immerman--Sewelson equivalence for tally languages in `NP`
@@ -165,33 +166,23 @@ polynomial-time map into binary numbers with values `2 ^ O(n)` on inputs of leng
 theorem preimage_mem_NE_of_mem_NP_encUnary {α : Type} {enc : α ↪ List Bool} {A : Set ℕ}
     {g : α → ℕ} {C : ℕ} (hA : A ∈ NP encUnary) (hg : ComputableInPolyTime g enc encNat)
     (hle : ∀ a, g a ≤ 2 ^ (C * ((enc a).length + 1))) : g ⁻¹' A ∈ NE enc := by
-  obtain ⟨t, s, ht, -, hts⟩ := hg
-  obtain ⟨K, hK⟩ := ht.exists_le_mul_two_pow
-  have hbin : ComputableInOWithOutput g enc encNat (fun a => t (enc a).length)
-      (fun a => s (enc a).length + (encNat (g a)).length) :=
-    .of_bounds hts 1 (fun a => by omega) (fun a => by omega) fun a => by omega
-  have hunary := (ComputableInOWithOutput.natToUnary.comp hbin).of_enc_eq
-    (g := fun a => encUnary (g a)) (encC := encBits) fun _ => rfl
-  have htime (a : α) : t (enc a).length + g a ≤
-      (K + 1) * (2 ^ ((C + 1) * ((enc a).length + 1)) + 1) := by
-    have h₁ : g a ≤ 2 ^ ((C + 1) * ((enc a).length + 1)) :=
-      (hle a).trans (Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right _ C.le_succ))
-    have h₂ := (hK (enc a).length).trans (Nat.mul_le_mul_left K (Nat.pow_le_pow_right two_pos
-      (show (enc a).length ≤ (C + 1) * ((enc a).length + 1) by nlinarith)))
-    linarith
-  obtain ⟨d, hd⟩ := preimage_mem_NTIME_of_mem_NP (image_encUnary_mem_NP_iff.mpr hA)
-    (T₀ := fun m => 2 ^ ((C + 1) * (m + 1)))
-    (hunary.mono (K + 1) htime fun a => Nat.le_trans (Nat.le_succ _)
-      (Nat.le_mul_of_pos_left _ K.succ_pos))
-  have hpre : (fun a => encUnary (g a)) ⁻¹' (encUnary '' A) = g ⁻¹' A := by
-    ext a
-    simp
-  rw [← hpre]
-  refine mem_NE_iff.mpr ⟨(C + 2) * d, NTIME_mono_of_eventually_le ?_ hd⟩
-  filter_upwards [eventually_ge_atTop (C + 2)] with m hm
-  calc (2 ^ ((C + 1) * (m + 1)) + 1) ^ d ≤ (2 ^ ((C + 2) * m)) ^ d :=
-        Nat.pow_le_pow_left (Nat.pow_lt_pow_right one_lt_two (by nlinarith)) d
-    _ = 2 ^ ((C + 2) * d * m) := by rw [← pow_mul]; ring_nf
+  obtain ⟨d, hd⟩ := mem_NP_iff_exists_mem_NTIME.mp hA
+  obtain ⟨T, S, ⟨u, hu, hTu⟩, -, hgO⟩ := hg.exists_computableInO
+  obtain ⟨K, hK⟩ := hu.exists_le_mul_two_pow
+  refine mem_NE_iff.mpr ⟨C * (d + 1) + 1, preimage_mem_NTIME (C := K + 2 * 2 ^ (C * (d + 1))) hd
+    (ComputableInOWithOutput.natToUnary.comp hgO) fun a => ?_⟩
+  set n := (enc a).length
+  have hpow {e : ℕ} (he : e ≤ d + 1) :
+      g a ^ e ≤ 2 ^ (C * (d + 1)) * 2 ^ ((C * (d + 1) + 1) * n) := by
+    refine (Nat.pow_le_pow_left (hle a) e).trans ?_
+    rw [← pow_mul, ← pow_add]
+    exact Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left (C * (n + 1)) he])
+  have h1 := hpow (e := 1) (by omega)
+  have h2 := hpow d.le_succ
+  have h3 := ((hTu a).trans (hK n)).trans (Nat.mul_le_mul_left K (Nat.pow_le_pow_right two_pos
+    (show n ≤ (C * (d + 1) + 1) * n from Nat.le_mul_of_pos_left n (Nat.succ_pos _))))
+  simp only [encUnary_apply, List.length_replicate]
+  exact le_trans (by linarith) (Nat.le_add_right _ _)
 
 /-- **From `NE` to `NP` in unary.** Let `B` be a problem in `NE`, and let `h` be a polynomial-time
 map from unary numbers such that the code of `h n` has length `O(log n)`. Then `h ⁻¹' B` is in
@@ -201,20 +192,19 @@ theorem preimage_mem_NP_encUnary_of_mem_NE {α : Type} {enc : α ↪ List Bool} 
     {h : ℕ → α} {C : ℕ} (hB : B ∈ NE enc) (hh : ComputableInPolyTime h encUnary enc)
     (hlen : ∀ n, (enc (h n)).length ≤ C * (n.size + 1)) : h ⁻¹' B ∈ NP encUnary := by
   obtain ⟨k, hk⟩ := mem_NE_iff.mp hB
-  obtain ⟨V, c, hV, hVB⟩ := exists_verifier_of_mem_NTIME hk
-  have hV' : ComputableInPolyTime V (encProd enc encBits) encBool :=
-    hV.computableInPolyTime (PolyBounded.of_forall_le 1 1 fun _ => by simp)
-      (PolyBounded.of_forall_le 1 1 fun _ => by simp)
-  obtain ⟨q, hq⟩ := (show PolynomiallyBounded fun n => c * (4 * n + 2) ^ (k * C) + c by
-    fun_prop).exists_polynomial_le
-  refine mem_NP.mpr ⟨q, fun x => V (h x.1, x.2), by fun_prop, fun n => hVB (h n) _ ?_⟩
+  obtain ⟨T, S, ⟨u, hu, hTu⟩, -, hhO⟩ := hh.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n => u n + (4 * n + 2) ^ (k * C) by fun_prop)
+  rw [mem_NP_iff_exists_mem_NTIME]
+  refine ⟨d, NTIME_succ_pow_eq encUnary d ▸ preimage_mem_NTIME (C := c) hk hhO fun n => ?_⟩
   have hpow : 2 ^ (k * (enc (h n)).length) ≤ (4 * n + 2) ^ (k * C) :=
     calc 2 ^ (k * (enc (h n)).length) ≤ 2 ^ ((n.size + 1) * (k * C)) :=
           Nat.pow_le_pow_right two_pos (by nlinarith [Nat.mul_le_mul_left k (hlen n)])
       _ ≤ (4 * n + 2) ^ (k * C) := by
           rw [pow_mul]
           exact Nat.pow_le_pow_left (by have := Nat.two_pow_size_le n; rw [pow_succ]; omega) _
-  simpa using (Nat.add_le_add_right (Nat.mul_le_mul_left c hpow) c).trans (hq n).2
+  have hT : T n ≤ u n := by simpa using hTu n
+  simpa using ((Nat.add_le_add hT hpow).trans (hcd n)).trans (Nat.le_add_right _ c)
 
 /-- **`NP` in unary is `NE` in binary.** A set of numbers is in `NP` for the unary encoding exactly
 when it is in `NE` for the binary encoding
