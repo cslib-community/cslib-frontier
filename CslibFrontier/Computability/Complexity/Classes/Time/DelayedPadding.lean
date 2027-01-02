@@ -86,8 +86,11 @@ theorem eventually_paddingCost_le {G : ℕ → ℕ → Prop} (a b r : ℕ) (hr :
   have hbase : n + 2 ^ (m ^ a) + 2 ≤ 3 * (n + 1) * E := by
     have hnE := Nat.le_mul_of_pos_right (n + 1) hp
     have hE := Nat.le_mul_of_pos_left E (Nat.succ_pos n)
-    rw [mul_assoc]
-    omega
+    calc
+      _ = (n + 1) + 2 ^ (m ^ a) + 1 := by omega
+      _ ≤ (n + 1) * E + (n + 1) * E + (n + 1) * E :=
+        Nat.add_le_add (Nat.add_le_add hnE (hmE.trans hE)) ((show 1 ≤ E from hp).trans hE)
+      _ = _ := by rw [mul_assoc, ← two_mul, ← Nat.succ_mul]
   refine (Nat.pow_le_pow_left hbase b).trans ?_
   rw [mul_pow, mul_pow, show E ^ b = 2 ^ (b * Nat.nthRoot (r + 1) n) by
     rw [mul_comm b, pow_mul]]
