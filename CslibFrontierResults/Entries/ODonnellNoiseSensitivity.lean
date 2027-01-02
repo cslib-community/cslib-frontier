@@ -25,6 +25,10 @@ register_result "odonnell-tribes-noise-stability" where
     Cslib.BitString.noiseStability_signVal_tribes,
     Cslib.BitString.noiseSensitivity_tribes
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit cbcbef3f9b848d6d87227ac29934e53a012ccdd9 \
+    on https://github.com/cslib-community/cslib-frontier/pull/23023."
   scope := "Proves Stab_ρ[Tribes_{w,s}] = 4 (1 − 2 · 2^(-w) + ((1 + ρ) / 4)^w)^s − \
     4 (1 − 2^(-w))^s + 1 and NS_δ[Tribes_{w,s}] = 2 (1 − 2^(-w))^s − \
     2 (1 − 2 · 2^(-w) + ((1 − δ) / 2)^w)^s for all w, s : ℕ and all real ρ, δ."
@@ -46,6 +50,10 @@ register_result "odonnell-average-influence-noise-sensitivity" where
     Cslib.BitString.mul_averageInfluence_le_noiseSensitivity,
     Cslib.BitString.noiseSensitivity_le_averageInfluence
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit cbcbef3f9b848d6d87227ac29934e53a012ccdd9 \
+    on https://github.com/cslib-community/cslib-frontier/pull/23023."
   scope := "Defines average influence E[f] = I[f] / |ι| and first-k tail-weight average \
     A_k[f] = (1 / k) ∑_{j=1}^k W^{≥j}[f], proves E[f] = Pr_{x,i}[f(x) ≠ f(x^{⊕i})], \
     (1 − e⁻²) / 2 · A_k[f] ≤ NS_{1/k}[f] ≤ A_k[f] for k ≥ 2 (upper bound for all k : ℕ), and \
@@ -61,6 +69,10 @@ register_result "odonnell-noise-sensitivity-composition" where
       locator := "arXiv:2105.10386v1, §2.6, printed p. 64" }
   ]
   theorems := [Cslib.BitString.noiseSensitivity_comp_le_sum]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit cbcbef3f9b848d6d87227ac29934e53a012ccdd9 \
+    on https://github.com/cslib-community/cslib-frontier/pull/23023."
   scope := "For 0 ≤ δ ≤ 1, any finite index type κ, outer Boolean function g : (κ → Bool) → Bool, \
     and inner functions f : κ → (ι → Bool) → Bool, NS_δ[g ∘ f] ≤ ∑_j NS_δ[f_j] (and hence \
     ≤ ∑_j ε_j whenever NS_δ[f_j] ≤ ε_j)."

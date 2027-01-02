@@ -33,7 +33,10 @@ register_result "simple-semigroup-plogsob-reverse-hypercontractivity" where
   corollaries := [
     Cslib.Probability.ReverseHypercontractivity.simpleSemigroup_semigroup
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 30054ba0b387b6e230e81954d408217c29e7dd32 \
+    on https://github.com/cslib-community/cslib-frontier/pull/25938."
   scope := "Finite state spaces ([Fintype]) with strictly positive stationary distributions \
     (∀ x, 0 < μ.pmf x) and simple reversible generator L f x = f x - E_μ[f] \
     (simpleSemigroup, with closed-form semigroup T_t f x = e^(-t) f x + (1 - e^(-t)) E_μ[f] \
@@ -70,7 +73,10 @@ register_result "simple-semigroup-improved-reverse-hypercontractivity" where
     Cslib.Probability.ReverseHypercontractivity.simpleSemigroup_pi_uniformBool_semigroup_eq_noiseOp,
     Cslib.Probability.ReverseHypercontractivity.noiseOp_reverseHC_zero
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 30054ba0b387b6e230e81954d408217c29e7dd32 \
+    on https://github.com/cslib-community/cslib-frontier/pull/25938."
   scope := "Improved reverse hypercontractivity and small-set expansion bounds (from Theorem \
     1.12, Corollary 7.2, and Lemma 7.4) for single and arbitrary finite product simple reversible \
     semigroups ([Fintype], strictly positive stationary measures μ) and Definition 7.3 \
@@ -112,7 +118,10 @@ register_result "doeblin-product-kernel-reverse-hypercontractivity" where
     Cslib.Probability.ReverseHypercontractivity.bind_doeblinResidual,
     Cslib.Probability.ReverseHypercontractivity.kernelApply_eq_simpleSemigroup_doeblinResidual
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 30054ba0b387b6e230e81954d408217c29e7dd32 \
+    on https://github.com/cslib-community/cslib-frontier/pull/25938."
   scope := "Finite heterogeneous product Markov kernels kernelPi K : (∀ i, α i) → \
     FinDist ℝ (∀ i, β i) and finite heterogeneous coordinate joint laws P i : \
     FinDist ℝ (α i × β i) over arbitrary FinDist marginals (zero-mass states allowed via \
@@ -144,7 +153,10 @@ register_result "correlated-chain-reverse-hypercontractivity" where
     Cslib.Probability.ReverseHypercontractivity.chainApply_reverseHC,
     Cslib.Probability.ReverseHypercontractivity.simpleSemigroup_pi_chain_reverseHC
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 30054ba0b387b6e230e81954d408217c29e7dd32 \
+    on https://github.com/cslib-community/cslib-frontier/pull/25938."
   scope := "Independent library-level k-variate Markov-chain reverse hypercontractivity extension \
     (not a numbered theorem of MosselOleszkiewiczSen2013, which supplies the single-step simple \
     semigroup and Doeblin inputs in Corollary 1.11 and Proposition 8.1). chainApply_reverseHC \

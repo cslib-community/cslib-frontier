@@ -51,10 +51,12 @@ register_result "mittal-kplayer-general-parallel-repetition" where
     Cslib.PCP.KPlayerGame.clone_pow_eq_pow_clone,
     Cslib.PCP.KPlayerGame.value_clone_pow
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Prepared with assistance from Gemini. \
-    Formalizes the unrefereed ECCC TR26-372 preprint (Mittal2026, exposing a proof by Gemini, \
-    2026)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit aa80ae4bbcd2da5ccd3092b9da8d34a1efac8d7c \
+    against arXiv:2612.19512v1 on \
+    https://github.com/cslib-community/cslib-frontier/pull/25105. Formalizes the unrefereed \
+    ECCC TR26-372 preprint (Mittal2026, exposing a proof by Gemini, 2026)."
   scope := "Unconditionally proves exponential parallel repetition for all finite k-player \
     nonlocal games G : KPlayerGame P Q A with [Finite P] [∀ i, Finite (Q i)] [∀ i, Finite (A i)] \
     and G.value < 1, including the k = 0, k = 1, and empty answer alphabet boundaries: there \
@@ -85,11 +87,13 @@ register_result "mittal-anticorrelation-three-cloning-decay" where
   corollaries := [
     Cslib.PCP.KPlayerGame.value_lt_one_of_isRefutable
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Prepared with assistance from Gemini. \
-    Formalizes the explicit 3-step L = 2 cloning refutation from the unrefereed ECCC TR26-372 \
-    preprint (Mittal2026, Appendix A, Proposition A.2, exposing a proof by Gemini, 2026) on the \
-    3-player anti-correlation game of HolmgrenYang2019."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit aa80ae4bbcd2da5ccd3092b9da8d34a1efac8d7c \
+    against arXiv:2612.19512v1 on \
+    https://github.com/cslib-community/cslib-frontier/pull/25105. Formalizes the explicit \
+    3-step L = 2 cloning refutation from the unrefereed ECCC TR26-372 preprint (Mittal2026, \
+    Appendix A, Proposition A.2, exposing a proof by Gemini, 2026) on HolmgrenYang2019."
   scope := "Constructs an explicit 3-step L = 2 player-cloning refutation of antiCorrelationGame \
     3 with T = 8 copies and an unsatisfiable supported query of exact probability 1 / 27, \
     proving ((antiCorrelationGame 3).pow n).value <= Real.exp (-(n : Real) / 216) for all \

@@ -23,6 +23,10 @@ register_result "odonnell-e3lin-no-perfect-completeness-dvnn" where
   theorems := [
     Cslib.Logic.PL.CSP.not_isDictatorVsNoNotables_e3Lin_one
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 922481638ab13358218b828e738dc17295d25807 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24839."
   scope := "For every α : ℝ and every test family T : ∀ n, CSP Bool (Fin n → Bool), T is not an \
     (α, 1)-Dictator-vs.-No-Notables test using the Max-E3-Lin predicates (e3LinArity, paritySem). \
     Any Max-E3-Lin check satisfied by every dictator is also satisfied by every odd parity, while \
@@ -40,6 +44,10 @@ register_result "odonnell-dvnn-folding-trick" where
     Cslib.Logic.PL.CSP.isDictatorVsNoNotables_foldTest,
     Cslib.Logic.PL.CSP.exists_isDictatorVsNoNotables_of_isOdd
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 922481638ab13358218b828e738dc17295d25807 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24839."
   scope := "For any finite predicate set Ψ closed under negating variables (realized by negRel \
     preserving arities and flipping inputs via List.zipWith Bool.xor) with arity bound rMax, \
     foldTest negRel rMax F expands each check uniformly over 2 ^ rMax negation masks, evaluates \
@@ -59,6 +67,10 @@ register_result "odonnell-dvnn-smoothing-trick" where
     Cslib.Logic.PL.CSP.satFraction_dictator_smoothTest,
     Cslib.Logic.PL.CSP.isDictatorVsNoNotables_smoothTest
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 922481638ab13358218b828e738dc17295d25807 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24839."
   scope := "For any rational bit-flip probability a / q (0 < q, a ≤ q, noise rate δ = 2 a / q) \
     and arity bound rMax, smoothTest a q rMax F expands each check uniformly over independent \
     digit tables Fin rMax → Fin n → Fin q, evaluates every h : (Fin n → Bool) → ℝ at \
@@ -78,6 +90,10 @@ register_result "odonnell-dvnn-no-influentials-suffices" where
     Cslib.Logic.PL.CSP.isDictatorVsNoNotables_smoothTest_of_isDictatorVsNoInfluentials,
     Cslib.Logic.PL.CSP.exists_isDictatorVsNoNotables_of_isDictatorVsNoInfluentials
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 922481638ab13358218b828e738dc17295d25807 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24839."
   scope := "For any (α, β)-Dictator-vs.-No-Influentials test (IsDictatorVsNoInfluentials, \
     replacing stableInfluence (1 - ε) i g with ordinary influence i g in Definition 7.37) over a \
     finite predicate set Ψ and any γ > 0 with α < β - γ, smoothing via smoothTest yields an \

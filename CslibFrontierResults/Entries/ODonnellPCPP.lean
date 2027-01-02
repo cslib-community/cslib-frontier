@@ -27,6 +27,10 @@ register_result "odonnell-pcpp-system" where
     Cslib.PCP.LocalTest.IsPCPP.acceptProb_lt_of_far,
     Cslib.PCP.LocalTest.IsPCPP.acceptProb_le_of_far
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 250692a0f0b5ce2e5184dbd947f9677d5f73bebc \
+    on https://github.com/cslib-community/cslib-frontier/pull/24950."
   scope := "General finite index types ι, proof index types π, and finite alphabets Γ with \
     DecidableEq in Cslib.PCP.LocalTest.IsPCPP, matching O'Donnell Definition 7.13 together with \
     rate monotonicity and strict/weak contrapositive soundness."
@@ -44,6 +48,10 @@ register_result "odonnell-pcpp-long-code" where
     Cslib.BitString.isPCPP_longCodePcppTest,
     Cslib.BitString.exists_isPCPP_of_set
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 250692a0f0b5ce2e5184dbd947f9677d5f73bebc \
+    on https://github.com/cslib-community/cslib-frontier/pull/24950."
   scope := "All finite nonempty coordinate types ι and arbitrary string properties \
     C : Set (ι → Bool). Formalizes the 3-query, length-2^(2^|ι|) Long-Code PCPP system combining \
     dictatorSubclassTest with local-correction consistency, achieving O'Donnell's exact rejection \
@@ -63,6 +71,10 @@ register_result "odonnell-affine-subspace-blr-tester" where
     Cslib.BitString.isLocalTester_affineSubspaceBlrTest,
     Cslib.BitString.not_isLocalTester_affineSubspaceBlrTest_of_gt_three_fourths
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 250692a0f0b5ce2e5184dbd947f9677d5f73bebc \
+    on https://github.com/cslib-community/cslib-frontier/pull/24950."
   scope := "All finite coordinate types ι with DecidableEq, subspaces H : Submodule Bool \
     (ι → Bool), and shifts a : ι → Bool. Proves the exact Fourier formula \
     1/2 + 1/2 ∑_{γ ∈ a + Hᗮ} f̂(γ)^3, unconditional local testability at the sharp rejection rate \
@@ -82,6 +94,10 @@ register_result "odonnell-affine-subspace-pcpp" where
   theorems := [
     Cslib.BitString.isPCPP_affineSubspacePcppTest
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 250692a0f0b5ce2e5184dbd947f9677d5f73bebc \
+    on https://github.com/cslib-community/cslib-frontier/pull/24950."
   scope := "All finite nonempty coordinate types ι with DecidableEq, subspaces V : Submodule Bool \
     (ι → Bool), and shifts a : ι → Bool. Formalizes the 3-query, length-2^|ι| Hadamard PCPP \
     system for affineCoset V a = {w | w + a ∈ V} combining affineSubspaceBlrTest (orthogonal V) a \

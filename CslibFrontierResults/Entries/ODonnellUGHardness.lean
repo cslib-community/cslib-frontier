@@ -34,6 +34,10 @@ register_result "odonnell-csp-clone-dedup" where
     Cslib.Logic.PL.CSP.wellFormed_dedupScopes,
     Cslib.Logic.PL.CSP.nodup_of_mem_dedupScopes
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 66be9f7b085e0fb49bf03eb36f171b57fb2c238c \
+    on https://github.com/cslib-community/cslib-frontier/pull/25988."
   scope := "Covers all three parts of Exercise 7.31 for arbitrary Boolean Max-CSP instances of \
     bounded arity r under M-fold variable cloning (cloneCSP r M) and duplicate-scope deletion \
     (dedupScopes): (a) exact equality satFraction_cloneCSP_eq_expectedSatFraction relating \
@@ -73,6 +77,10 @@ register_result "odonnell-ug-hardness-dvnn" where
     Cslib.Complexity.UniqueGames.GapExactThreeLin_npHard_of_uniqueGamesConjecture,
     Cslib.Complexity.UniqueGames.P_eq_NP_of_isApproxAlg_e3Lin
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 66be9f7b085e0fb49bf03eb36f171b57fb2c238c \
+    on https://github.com/cslib-community/cslib-frontier/pull/25988."
   scope := "Formalizes Theorem 7.40, Corollary 7.43, and Corollary 7.44 under the library's \
     UniqueGamesConjecture (arbitrary possibly non-regular, possibly looped Unique Games on Fin L, \
     without assuming the Khot–Regev regularity reduction): degree-balanced multiplicity weighting \
