@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.BlockCipher.AES.SBox
 public import CslibFrontier.Foundations.BooleanAnalysis.DicksonSloaneBerlekampAndBent.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import Mathlib.Data.FinEnum
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.WordOps
 import CslibFrontier.Foundations.Data.Finset.Involution
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
