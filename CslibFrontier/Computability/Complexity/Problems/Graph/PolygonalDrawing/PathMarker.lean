@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.DartSequenceReplacement
 import CslibFrontier.Computability.Complexity.Problems.Graph.DartConnectivity
+import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.ReplaceRouteContacts
 import CslibFrontier.Foundations.Geometry.Polygonal.Germs
-import CslibFrontier.Foundations.Geometry.Polygonal.RoutePath
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!
@@ -39,142 +39,6 @@ private def prependRoute {G H : Graph} (D : PolygonalDrawing G)
       · exact hfirst
       · exact hlast
     · exact (D.endpoint_eq (edges e) b).trans (congrArg D.vertex (hEnds e b))⟩
-
-private theorem prependRoute_hasRegularContacts {G H : Graph} {D : PolygonalDrawing G}
-    (hD : D.HasRegularContacts) (edges : Fin H.edges.length ↪ Fin G.edges.length)
-    (hEnds : ∀ e b, Dart.vertex (G := G) (edges e, b) = Dart.vertex (G := H) (e, b))
-    (hdecl : ∀ w ∈ H.incidenceVertices, w ∈ H.vertices)
-    (hV : ∀ w ∈ H.vertices, w ∈ G.vertices)
-    {u v : ℕ} {q p : Route} (hfirst : q.start = D.vertex u) (hlast : q.finish = D.vertex v)
-    (hsimple : q.IsSimple) (hq : q.HasRegularSelfContacts)
-    {K : Set ℂ} (hcontacts : Route.PreservesContactsOn p q K)
-    (hKvertex : ∀ w ∈ H.vertices, D.vertex w ∈ K)
-    (hKroute : ∀ e, (D.route (edges e)).support ⊆ K)
-    (hpath_vertex : ∀ w ∈ H.vertices, D.vertex w ∈ p.support → w = u ∨ w = v)
-    (label : Fin p.segments ↪ D.SegmentIndex)
-    (hlabel : ∀ k e, (label k).edge ≠ edges e)
-    (hends : ∀ k, (p.point k.castSucc = D.segmentStart (label k) ∧
-        p.point k.succ = D.segmentFinish (label k)) ∨
-      (p.point k.castSucc = D.segmentFinish (label k) ∧
-        p.point k.succ = D.segmentStart (label k))) :
-    (prependRoute D edges hEnds u v q hfirst hlast).HasRegularContacts := by
-  let A := prependRoute D edges hEnds u v q hfirst hlast
-  let old := (edges.sigmaMap (fun _ => Function.Embedding.refl _)).trans
-    D.segmentIndexEquiv.symm.toEmbedding
-  let marker (k : Fin q.segments) : A.SegmentIndex := ⟨0, k⟩
-  have hold {z : ℂ} (e : Fin H.edges.length) (i : Fin (D.route (edges e)).segments)
-      (hi : z ∈ A.segmentInterior ⟨e.succ, i⟩) : z ∈ K :=
-    hKroute e (Set.mem_iUnion.mpr ⟨i, openSegment_subset_segment ℝ _ _ hi⟩)
-  have hseg (k : Fin q.segments) {s : ℝ} (hs : s ∈ Set.Icc 0 1) (hk : q.eval k s ∈ K) :
-      ∃ j : Fin p.segments, ∃ t ∈ Set.Icc (0 : ℝ) 1,
-        (D.route (label j).edge).eval (label j).segment t = q.eval k s ∧
-          (s ∈ Set.Ioo 0 1 ↔ t ∈ Set.Ioo 0 1) := by
-    obtain ⟨j, r, hr, he, ho⟩ := hcontacts.visits k hs hk
-    rcases hends j with ⟨ha, hb⟩ | ⟨ha, hb⟩
-    · refine ⟨j, r, hr, ?_, ho⟩
-      change AffineMap.lineMap (D.segmentStart (label j)) (D.segmentFinish (label j)) r = _
-      rwa [← ha, ← hb]
-    · refine ⟨j, 1 - r, Route.endTime_mem true hr, ?_, ho.trans ?_⟩
-      · change AffineMap.lineMap (D.segmentStart (label j)) (D.segmentFinish (label j)) (1 - r) = _
-        rwa [AffineMap.lineMap_apply_one_sub, ← ha, ← hb]
-      · constructor <;> intro h <;> exact ⟨by linarith [h.2], by linarith [h.1]⟩
-  have hopen (z : ℂ) (hz : z ∈ K) :
-      ∃ lift : {i : A.SegmentIndex // z ∈ A.segmentInterior i} ↪ D.SegmentIndex,
-        ∀ i, z ∈ D.segmentInterior (lift i) ∧ A.segmentLine i.val = D.segmentLine (lift i) := by
-    obtain ⟨f, hf⟩ := hcontacts.open_segments z hz
-    let lift (e : Fin (H.edges.length + 1)) :
-        (k : Fin (A.route e).segments) → z ∈ A.segmentInterior ⟨e, k⟩ → D.SegmentIndex :=
-      Fin.cases (fun k hk => label (f ⟨k, hk⟩).val) (fun e k _ => old ⟨e, k⟩) e
-    refine ⟨⟨fun i => lift i.val.edge i.val.segment i.property, ?_⟩, ?_⟩
-    · rintro ⟨⟨e, i⟩, hi⟩ ⟨⟨g, j⟩, hj⟩ he
-      apply Subtype.ext
-      rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩ <;>
-        rcases Fin.eq_zero_or_eq_succ g with rfl | ⟨g, rfl⟩
-      · have he' : (f ⟨i, hi⟩).val = (f ⟨j, hj⟩).val := label.injective he
-        exact congrArg marker (congrArg Subtype.val (f.injective (Subtype.ext he')))
-      · exact (hlabel (f ⟨i, hi⟩).val g (congrArg SegmentIndex.edge he)).elim
-      · exact (hlabel (f ⟨j, hj⟩).val e (congrArg SegmentIndex.edge he.symm)).elim
-      · exact congrArg (fun k : (e : Fin H.edges.length) ×
-            Fin (D.route (edges e)).segments => (⟨k.1.succ, k.2⟩ : A.SegmentIndex))
-          (old.injective he)
-    · rintro ⟨⟨e, k⟩, hk⟩
-      rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩
-      · let j := (f ⟨k, hk⟩).val
-        have hj := (f ⟨k, hk⟩).property
-        have hs := hf ⟨k, hk⟩
-        change z ∈ openSegment ℝ (p.point j.castSucc) (p.point j.succ) at hj
-        change A.segmentLine (marker k) =
-          affineSpan ℝ ({p.point j.castSucc, p.point j.succ} : Set ℂ) at hs
-        change z ∈ D.segmentInterior (label j) ∧ A.segmentLine (marker k) = D.segmentLine (label j)
-        rw [hs]
-        rcases hends j with ⟨ha, hb⟩ | ⟨ha, hb⟩ <;> rw [ha, hb] at hj ⊢
-        · exact ⟨hj, rfl⟩
-        · rw [openSegment_symm] at hj
-          exact ⟨hj, congrArg (affineSpan ℝ) (Set.pair_comm _ _)⟩
-      · exact ⟨hk, rfl⟩
-  refine hD.of_simple_route_and_segment_lifts (A := A) (e := 0) hsimple hopen ?_ ?_ ?_ ?_ ?_
-  · rintro z hz ⟨e, k⟩ hi
-    rcases Fin.eq_zero_or_eq_succ e with rfl | ⟨e, rfl⟩
-    · rfl
-    · exact (hz (hold e k hi)).elim
-  · intro i j hij s t hs ht he
-    have mixed (e : Fin H.edges.length) (k : Fin q.segments)
-        (l : Fin (D.route (edges e)).segments) {a b : ℝ}
-        (ha : a ∈ Set.Icc 0 1) (hb : b ∈ Set.Icc 0 1)
-        (heq : q.eval k a = (D.route (edges e)).eval l b) :
-        (a ∈ Set.Ioo 0 1 ∧ b ∈ Set.Ioo 0 1) ∨
-          (a ∉ Set.Ioo 0 1 ∧ b ∉ Set.Ioo 0 1 ∧
-            q.eval k a ∈ D.vertex '' {w | w ∈ H.vertices}) := by
-      obtain ⟨j, r, hr, hrEq, hopen⟩ :=
-        hseg k ha (heq.symm ▸ hKroute e ((D.route (edges e)).at_mem_support l hb))
-      rcases hD.edge_contact_cases (label j) ⟨edges e, l⟩ (hlabel j e) hr hb (hrEq.trans heq)
-        with ⟨hr', hb'⟩ | ⟨_, tag, hp, heEnd, _⟩
-      · exact .inl ⟨hopen.mpr hr', hb'⟩
-      · refine .inr ⟨fun h => ?_, fun h => ?_, ?_⟩
-        · exact (D.route (label j).edge).not_atEnd_of_mem_Ioo _ (hopen.mp h) _ hp
-        · exact (D.route (edges e)).not_atEnd_of_mem_Ioo _ h _ heEnd
-        · refine ⟨Dart.vertex (e, tag), RotationSystem.vertex_mem hdecl (e, tag), ?_⟩
-          rw [← hEnds e tag, ← D.endpoint_eq, ← (D.route (edges e)).at_eq_endpoint l hb tag heEnd]
-          exact heq.symm
-    rcases i with ⟨i, k⟩
-    rcases j with ⟨j, l⟩
-    rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨a, rfl⟩ <;>
-      rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨b, rfl⟩
-    · exact (hij rfl).elim
-    · exact mixed b k l hs ht he
-    · rcases mixed a l k ht hs he.symm with ⟨ht', hs'⟩ | ⟨ht', hs', hv'⟩
-      · exact .inl ⟨hs', ht'⟩
-      · exact .inr ⟨hs', ht', he.symm ▸ hv'⟩
-    · change (D.route (edges a)).eval k s = (D.route (edges b)).eval l t at he
-      have hne := edges.injective.ne (fun h => hij (congrArg Fin.succ h))
-      rcases hD.edge_contact_cases ⟨edges a, k⟩ ⟨edges b, l⟩ hne hs ht he
-        with h | ⟨ba, bb, ha, hb, _⟩
-      · exact .inl h
-      · refine .inr ⟨fun h => ?_, fun h => ?_,
-          ⟨Dart.vertex (a, ba), RotationSystem.vertex_mem hdecl (a, ba), ?_⟩⟩
-        · exact (D.route (edges a)).not_atEnd_of_mem_Ioo _ h _ ha
-        · exact (D.route (edges b)).not_atEnd_of_mem_Ioo _ h _ hb
-        · change D.vertex (Dart.vertex (G := H) (a, ba)) = (D.route (edges a)).eval k s
-          rw [← hEnds a ba, ← D.endpoint_eq]
-          exact ((D.route (edges a)).at_eq_endpoint k hs ba ha).symm
-  · exact Fin.cases hq.points_injective (fun e => hD.points_injective (edges e))
-  · intro e
-    refine Fin.cases ?_ (fun e k t ht w hw he => ?_) e
-    · intro k t ht w hw he
-      change q.eval k t = D.vertex w at he
-      have hm : D.vertex w ∈ q.support ∩ K := ⟨he ▸ q.at_mem_support k ht, hKvertex w hw⟩
-      rw [hcontacts.support_eq] at hm
-      have hne : q.start ≠ q.finish := fun h =>
-        Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
-      rcases hpath_vertex w hw hm.1 with rfl | rfl
-      · exact ⟨false, hsimple.atEnd_of_eval_eq_endpoint hne k ht false (he.trans hfirst.symm),
-          rfl⟩
-      · exact ⟨true, hsimple.atEnd_of_eval_eq_endpoint hne k ht true (he.trans hlast.symm),
-          rfl⟩
-    · obtain ⟨b, hb, heq⟩ := hD.vertex_contacts (edges e) k t ht w (hV w hw) he
-      exact ⟨b, hb, (hEnds e b).symm.trans heq⟩
-  · exact Fin.cases (fun k l => ⟨hq.points_avoid_open _ _, hq.points_avoid_open _ _⟩)
-      (fun e k l => hD.endpoints_avoid_interiors ⟨edges e, k⟩ ⟨edges e, l⟩)
 
 /-- Add a marker edge in place of an alternate path. The path meets the retained declarations
 only at its ends, and the retained subgraph has no direct edge between the ends. The resulting
@@ -252,19 +116,36 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
     · exact hv
     · exact hdecl w hw
   · obtain ⟨label, hlabel, hends⟩ := D.exists_dartSequenceRoute_segment_embedding path hstep hedges
-    apply prependRoute_hasRegularContacts hD edges hEnds hdecl hV
-      hfirst hlast hsimple hq hcontacts (fun w hw => .inl ⟨w, hV w hw, rfl⟩) hobs
-      ?_ label ?_ hends
+    let retained : {f : Fin J.edges.length // f ≠ 0} ↪ Fin G.edges.length :=
+      ⟨fun f => edges (f.val.pred f.property), fun i j h => by
+        apply Subtype.ext
+        simpa only [Fin.succ_pred] using congrArg Fin.succ (edges.injective h)⟩
+    have hret (f : Fin J.edges.length) (hf : f ≠ 0) :
+        A.route f = D.route (retained ⟨f, hf⟩) ∧
+          ∀ b, Dart.vertex (G := G) (retained ⟨f, hf⟩, b) = Dart.vertex (G := J) (f, b) ∧
+            Dart.vertex (G := J) (f, b) ∈ H.vertices := by
+      rcases Fin.eq_zero_or_eq_succ f with rfl | ⟨f, rfl⟩
+      · exact (hf rfl).elim
+      · exact ⟨rfl, fun b => ⟨hEnds f b, RotationSystem.vertex_mem hdecl (f, b)⟩⟩
+    refine hD.of_replaced_route_preserving_contacts (A := A) (e := 0) retained rfl
+      (fun f => (hret f.val f.property).1) (fun f b => ((hret f.val f.property).2 b).1)
+      (fun f b _ => ((hret f.val f.property).2 b).2) hV hsimple hq hcontacts
+      (fun w hw => .inl ⟨w, hV w hw, rfl⟩) ?_ ?_ label ?_ hends
+    · intro f hf
+      rw [(hret f hf).1]
+      exact hobs (f.pred hf)
     · intro w hw hp
       rw [hsupport] at hp
       obtain ⟨i, hi⟩ := Set.mem_iUnion.mp hp
       obtain ⟨j, t, ht, he⟩ := ((D.route (path i).1).mem_support_iff _).mp hi
       obtain ⟨b, _, heq⟩ := hD.vertex_contacts _ j t ht w (hV w hw) he
-      simpa only [heq] using hsides i b (heq.symm ▸ hw)
-    · intro k e
+      rcases hsides i b (heq.symm ▸ hw) with he | he
+      · exact ⟨false, (hzero false).trans (he.symm.trans heq)⟩
+      · exact ⟨true, (hzero true).trans (he.symm.trans heq)⟩
+    · intro k f
       obtain ⟨i, hi⟩ := hlabel k
       rw [hi]
-      exact hkeep i e
+      exact hkeep i (f.val.pred f.property)
   · intro b
     obtain ⟨c, hc, he⟩ := hgerm b
     cases b
