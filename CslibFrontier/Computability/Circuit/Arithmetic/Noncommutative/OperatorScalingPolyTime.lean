@@ -68,10 +68,10 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
    vanishing `Formula.noncommPolynomial` forces singularity. Unlike GGOW Appendix A.2 / Theorem
    A.4 ([GargGurvitsOliveiraWigderson2020, pp. 59-61], motivating background), which computes
    exact free-skew-field rank of rectangular matrices of noncommutative polynomials over `ℚ`
-   (already using division-free formulas per Appendix A.1, Def. A.1 & Prop. A.2, p. 57; the
-   paper's rational-expression identity test with division is Corollary 1.10, p. 8), this is a
-   finite-evaluation full-rank decision result restricted to square matrices with integer
-   coefficients (without the free-skew-field rank correspondence).
+   (already using division-free formulas per Appendix A.1, Definition A.1 (p. 57) and Proposition
+   A.2 (p. 58); the paper's rational-expression identity test with division is Corollary 1.10,
+   p. 8), this is a finite-evaluation full-rank decision result restricted to square matrices with
+   integer coefficients (without the free-skew-field rank correspondence).
 
 ## Main definitions
 
@@ -1230,7 +1230,7 @@ with Theorem A.4 as motivating background): `M` is accepted iff `evalFormulaMatr
 invertible over `ℚ` for some finite blow-up size `d > 0` and matrix tuple
 `X : Fin M.numVars → M_d(ℚ)`. Relative to GGOW Appendix A.2 / Theorem A.4 (exact free-skew-field
 rank of rectangular matrices of noncommutative polynomials over `ℚ`, already using division-free
-formulas per Appendix A.1, Definition A.1 and Proposition A.2, p. 57), this predicate is
+formulas per Appendix A.1, Definition A.1 (p. 57) and Proposition A.2 (p. 58)), this predicate is
 restricted to square matrices with integer coefficients, tests finite rational matrix-evaluation
 invertibility, and does not assert a free-skew-field rank correspondence. -/
 def NoncommFormulaMatrixFullRank : Set SquareIntFormulaMatrix :=
@@ -1282,9 +1282,9 @@ in `P`** (inspired by [GargGurvitsOliveiraWigderson2020, Appendix A.2 & Theorem 
 with Theorem A.4 as motivating background): deciding whether a square integer division-free
 noncommutative formula matrix admits an invertible finite rational matrix evaluation belongs to
 `P`. Relative to GGOW Appendix A.2 / Theorem A.4 (which already uses division-free formulas for
-rectangular matrices of noncommutative polynomials over `ℚ` per Appendix A.1, Definition A.1 and
-Proposition A.2, p. 57; the paper's rational-expression identity test with division is Corollary
-1.10, p. 8), this result differs in square shape, integer coefficients, and testing
+rectangular matrices of noncommutative polynomials over `ℚ` per Appendix A.1, Definition A.1
+(p. 57) and Proposition A.2 (p. 58); the paper's rational-expression identity test with division
+is Corollary 1.10, p. 8), this result differs in square shape, integer coefficients, and testing
 finite-evaluation full rank rather than computing exact free-skew-field rank. -/
 theorem noncommFormulaMatrixFullRank_mem_P :
     NoncommFormulaMatrixFullRank ∈ Complexity.P encSquareIntFormulaMatrix :=

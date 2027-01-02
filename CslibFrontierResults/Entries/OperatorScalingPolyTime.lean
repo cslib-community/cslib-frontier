@@ -117,5 +117,5 @@ register_result "noncomm-int-formula-matrix-finite-eval-full-rank-in-p" where
     matrix-evaluation full-rank decision rather than computing exact rank over Cohn's universal \
     free skew field (the free-skew-field rank correspondence is outside scope). Appendix A.2 and \
     Theorem A.4 already use division-free formulas for noncommutative polynomials over ℚ (via \
-    Appendix A.1, Definition A.1 and Proposition A.2, p. 57), whereas the paper's \
+    Appendix A.1, Definition A.1 (p. 57) and Proposition A.2 (p. 58)), whereas the paper's \
     rational-expression identity test with division is Corollary 1.10 (p. 8)."
