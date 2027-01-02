@@ -87,8 +87,10 @@ private theorem eq_one_add_sum_sub {T : ℕ → ℕ} (hT0 : T 0 = 1) {D : ℕ}
   rw [Finset.sum_tsub_distrib _ fun i hi => (hlt i (Finset.mem_range.mp hi)).le]
   omega
 
-/-- Exact maximum width bound for optimal fanout-2 prefix circuits of positive depth:
-`N ≤ 1 + w_2*(c.depth - 1)` ([Sergeev2025PrefixDepth], p. 3, `w_2(D) = w_2*(D - 1)`). -/
+/-- Exact width bound for optimal fanout-2 prefix circuits of positive depth `D`.
+The equality printed after Eq. (3) of [Sergeev2025PrefixDepth], p. 3, gives `w_2*(D - 1)`.
+The segment widths count the inputs appended to the first one, so they sum to `N - 1`.
+Counting all inputs gives `N ≤ 1 + w_2*(D - 1)`. -/
 theorem width_le_one_add_maxCircuitWidthUpper_two {N : ℕ} (hN : 1 ≤ N)
     {c : PrefixCircuit N} (hopt : IsOptimalPrefixCircuit c) (hfan : FanoutAtMost c 2)
     (hD : 1 ≤ c.depth) :
@@ -100,32 +102,15 @@ theorem width_le_one_add_maxCircuitWidthUpper_two {N : ℕ} (hN : 1 ≤ N)
   rw [Nat.sub_add_cancel hD]
   refine Nat.add_le_add_left (Finset.sum_le_sum fun d hd => ?_) 1
   rw [Finset.mem_range] at hd
-  obtain ⟨hTd_lt, I, t, hI_d, _, _, hbud, hfan_t, hd_t, _, hout_at, _, hw_le⟩ := hseg d hd
+  obtain ⟨_, I, t, hI_d, _, _, hbud, hfan_t, hd_t, _, _, _, hw_le⟩ := hseg d hd
   rw [maxConsistentWidth_two]
   have hd_bound : T (d + 1) - T d ≤ 2 ^ d :=
     (I.width_le_two_pow).trans (Nat.pow_le_pow_right (by omega) hI_d)
   have hh_bound : T (d + 1) - T d ≤ 2 ^ (D - 1 - d) := by
-    rcases t with ⟨st, hasOut, r, isMul, child⟩
-    simp only [GenPrefixTree.rootBudget] at hbud
-    obtain ⟨_, hch_fan⟩ := hfan_t
-    have hch_out (i : Fin r) (s : ℕ) : (child i).outAt s ≤ 1 := by
-      have hs := by simpa only [GenPrefixTree.outAt] using hout_at s
-      have := Finset.single_le_sum (f := fun j : Fin r => (child j).outAt s)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-      omega
-    by_cases hr0 : r = 0
-    · subst hr0
-      simp only [GenPrefixTree.outCount, Finset.univ_eq_empty, Finset.sum_empty] at hw_le
-      have h1 : 1 ≤ 2 ^ (D - 1 - d) := Nat.one_le_pow _ _ (by omega)
-      cases hasOut <;> simp only [Bool.false_eq_true, ↓reduceIte] at hw_le <;> omega
-    · obtain rfl : r = 1 := by omega
-      obtain rfl : hasOut = false := Bool.eq_false_iff.mpr fun h => by
-        simp only [h, ↓reduceIte] at hbud; omega
-      simp only [GenPrefixTree.outCount, Bool.false_eq_true, ↓reduceIte,
-        Nat.zero_add, Fin.sum_univ_one] at hw_le
-      have := (Nat.add_le_add_left (GenPrefixTree.child_depth_lt 0) d).trans hd_t
-      exact hw_le.trans (((child 0).outCount_le_two_pow (hch_fan 0) (hch_out 0)).trans
-        (Nat.pow_le_pow_right (by omega) (by omega)))
+    have hpow := t.outCount_le_pow hfan_t (show t.depth ≤ D - 1 - d + 1 by omega)
+    refine (hw_le.trans (hpow.trans (min_le_right _ _))).trans ?_
+    simpa only [Nat.add_sub_cancel, Nat.one_mul] using
+      Nat.mul_le_mul_right (2 ^ (D - 1 - d)) (show t.rootBudget ≤ 1 by omega)
   rcases min_choice d (D - 1 - d) with h | h <;> rw [h]
   exacts [hd_bound, hh_bound]
 
@@ -150,7 +135,7 @@ theorem width_le_maxCircuitWidthUpper_two {N : ℕ} (hN : 1 ≤ N)
     exact Nat.pow_le_pow_right (by omega) (by omega)
 
 
-private theorem width_le_vStar {N k : ℕ} (hk : 3 ≤ k) (hN : 1 ≤ N)
+private theorem width_le_vStar {N k : ℕ} (hk : 2 ≤ k) (hN : 1 ≤ N)
     {c : PrefixCircuit N} (hopt : IsOptimalPrefixCircuit c) (hfan : FanoutAtMost c k) :
     (N : ℝ) ≤ vStar k c.depth := by
   obtain ⟨T, hT0, hTD, hseg⟩ := optimal_segment_decomposition hN hopt hfan
@@ -164,11 +149,11 @@ private theorem width_le_vStar {N k : ℕ} (hk : 3 ≤ k) (hN : 1 ≤ N)
       ∑ d ∈ Finset.range D, V k d (D - d) := by
     refine Finset.sum_le_sum fun d hd => ?_
     rw [Finset.mem_range] at hd
-    obtain ⟨_, I, t, hI_d, hst, hmax, hbud, hfan_t, hd_t, hval, hout_at, hmul_cnt, hw_le⟩ :=
+    obtain ⟨_, I, t, hI_d, _, hmax, hbud, hfan_t, hd_t, hval, hout_at, hmul_cnt, hw_le⟩ :=
       hseg d hd
-    have hW := t.outCount_le_W hk d (D - d) k (T d) (T (d + 1)) I le_rfl hI_d (by omega)
-      hst hmax (by omega) hfan_t hval hout_at hmul_cnt
-    rw [W_eq_V (by omega)] at hW
+    have hW := t.outCount_le_W d (D - d) k (T d) (T (d + 1)) I hI_d (by omega)
+      hmax (by omega) hfan_t hval hout_at hmul_cnt
+    rw [W_eq_V hk] at hW
     exact (Nat.cast_le.mpr hw_le).trans hW
   linarith
 
@@ -292,7 +277,7 @@ theorem width_le_mul_alphaRoot_pow {k : ℕ} (hk : 2 ≤ k) :
     refine ⟨A, hA1, fun {N} hN {c} hopt hfan => ?_⟩
     have hVB := hV_le_B c.depth
     dsimp only [B] at hVB
-    linarith [width_le_vStar hk3 hN hopt hfan,
+    linarith [width_le_vStar hk hN hopt hfan,
       mul_nonneg hb_pos.le (pow_nonneg (by norm_num : (0 : ℝ) ≤ 3 / 2) c.depth)]
 
 /-- Minimal depth `D(N, k)` of an optimal (zero-deficiency) universal prefix circuit on `N` inputs
@@ -430,9 +415,9 @@ theorem optimalPrefixDepth_eq_top_iff {N k : ℕ} (hN : 1 ≤ N) :
       subst hk1
       exact absurd hfan (not_fanoutAtMost_one (by omega) hopt.1)
 
-/-- Exact threshold characterization of `optimalPrefixDepth N 2` for `D ≥ 1` and `N ≥ 1`:
-`optimalPrefixDepth N 2 ≤ D` if and only if `N ≤ 1 + maxCircuitWidthUpper 2 (D - 1)`
-([Sergeev2025PrefixDepth], pp. 2–3, following Eq. (3)). -/
+/-- For `D ≥ 1` and `N ≥ 1`, an optimal fanout-2 prefix circuit of depth at most `D` exists
+exactly when `N ≤ 1 + maxCircuitWidthUpper 2 (D - 1)`. The extra input relative to the segment
+sum in [Sergeev2025PrefixDepth], pp. 2–3, is the starting input of the principal chain. -/
 theorem optimalPrefixDepth_two_le_iff {N D : ℕ} (hN : 1 ≤ N) (hD : 1 ≤ D) :
     optimalPrefixDepth N 2 ≤ D ↔ N ≤ 1 + maxCircuitWidthUpper 2 (D - 1) := by
   constructor
