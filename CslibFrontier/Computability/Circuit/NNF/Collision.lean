@@ -7,8 +7,9 @@ Authors: James W. E. Kavanagh, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.NNF.Rectangle
+public import CslibFrontier.Computability.Circuit.NNF.Basic
 public import CslibFrontier.Computability.Communication.MultiPartition.Collision
+import CslibFrontier.Computability.Circuit.NNF.Rectangle
 
 /-!
 # Separated words accepted by DNNFs
@@ -16,7 +17,7 @@ public import CslibFrontier.Computability.Communication.MultiPartition.Collision
 If a DNNF (`NNF.IsDecomposable`) with `s` nodes on at least two variables accepts every member of
 a separated family `X` of words (`MultiPartition.IsSeparated`: pairwise correlation at most
 `1 / 64`) and accepts `A` in total, then `|X| ^ 2 ≤ 882 s |A|` (`NNF.sq_card_le_of_isDecomposable`)
-[Kavanagh, Lemmas 2.1 and 2.2][Kavanagh2026Readers].
+[Kavanagh, Lemmas 2 and 3][Kavanagh2026Readers].
 
 The accepted words of a DNNF with `s` nodes are covered by `s` balanced rectangles, each for its own
 partition (`NNF.exists_isCover`) [BovaCapelliMengelSlivovsky2016], and the collision lemma
@@ -45,7 +46,7 @@ open Fintype Cslib.Communication.MultiPartition
 
 variable {ι N X : Type*} [DecidableEq ι] [Fintype ι] [Fintype N] [Fintype X]
 
-/-- **Separated words accepted by DNNFs** [Kavanagh, Lemmas 2.1 and 2.2][Kavanagh2026Readers].
+/-- **Separated words accepted by DNNFs** [Kavanagh, Lemmas 2 and 3][Kavanagh2026Readers].
 If a DNNF on at least two variables accepts every member of a separated family `v`, then
 `|X| ^ 2 ≤ 882 s |A|`, where `s` is its number of nodes and `A` its set of accepted words. -/
 theorem sq_card_le_of_isDecomposable {C : NNF ι N} (hC : C.IsDecomposable)

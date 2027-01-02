@@ -7,8 +7,9 @@ Authors: James W. E. Kavanagh, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
+public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
 public import CslibFrontier.Computability.Communication.MultiPartition.Collision
+import CslibFrontier.Computability.BranchingProgram.NondeterministicSubstitution
 import Mathlib.Data.Fintype.Pi
 
 /-!
@@ -18,11 +19,11 @@ Let a syntactically read-once nondeterministic branching program `P` (`NBP.IsRea
 nodes on `D ≥ 3` Boolean variables accept a set `A` of at most `2 ^ ⌊D / 4⌋` words. If `P` accepts
 every member of a separated family `X` (`MultiPartition.IsSeparated`: pairwise correlation at most
 `1 / 64`), then `|X| ^ 2 ≤ 882 n |A|` (`NBP.sq_card_le_of_isReadOnce`)
-[Kavanagh, Lemmas 2.1 and 2.2][Kavanagh2026Readers].
+[Kavanagh, Lemmas 2 and 3][Kavanagh2026Readers].
 
 The *support* of a node is the set of variables tested on its paths to the target, and a node
 *holds* on an input that passes all tests of one of these paths; this depends only on the input on
-the support. The proof [Kavanagh, Lemma 2.2][Kavanagh2026Readers] assigns each member `x` of `X` a
+the support. The proof [Kavanagh, Lemma 3][Kavanagh2026Readers] assigns each member `x` of `X` a
 node whose support `S` has between a quarter and three quarters of the variables, reached along
 wires switched on by `x` from the source. The read-once condition makes the tests on the way to
 the node avoid `S`, so every input that agrees with `x` outside `S` and on which the node holds is
@@ -40,12 +41,16 @@ same reason, and supports shrink along wires, so the walk stops at a node of the
 argument handles any number of wires at a node.
 
 The proof uses the syntactic restriction: the read-once condition concerns every path from the
-source to the target, also those that no input switches on, and the argument does not apply to
-semantically read-once programs [Kavanagh, Section 1][Kavanagh2026Readers]. The source states the
-lemma for programs whose vertices are exits, binary guesses and binary queries, counting all
-vertices. Each becomes a node of `NBP` (exits to the target or to a node without wires), so the
-number of nodes here is at most one more than the source's size; this translation is not
-formalized here.
+source to the target, also those that no input switches on
+[Kavanagh, Section 1][Kavanagh2026Readers], and the source gives no bound for semantically
+read-once programs [Kavanagh, Section 5][Kavanagh2026Readers]. The source states the lemma for
+programs whose vertices are exits, binary guesses and binary queries, counting all vertices. Each
+becomes a node of `NBP` (exits to the target or to a node without wires), so the number of nodes
+here is at most one more than the source's size; this translation is not formalized here.
+
+The descent adapts the module `Research.SupportDescent` of the source's Lean verification package
+(commit `d91e755a9035025c6e59170a80fc57663a7dd5cd`, Apache License 2.0; see `NOTICE`) to the
+routes of `NBP`.
 
 ## Main results
 
@@ -167,7 +172,7 @@ private theorem three_mul_card_le {n : ℕ} {P : NBP ι Bool n}
   have := u.card_le_univ
   omega
 
-/-- **The descent** [Kavanagh, Lemma 2.2][Kavanagh2026Readers]: from a node in context whose
+/-- **The descent** [Kavanagh, Lemma 3][Kavanagh2026Readers]: from a node in context whose
 support has at least a quarter of the variables, walking down reaches a node in context whose
 support has between a quarter and three quarters of them. -/
 private theorem exists_context_balanced {n : ℕ} {P : NBP ι Bool n} (hP : P.IsReadOnce)
@@ -220,7 +225,7 @@ end Sparse
 /-! ### The collision bound -/
 
 /-- **Separated words accepted by sparse read-once programs**
-[Kavanagh, Lemmas 2.1 and 2.2][Kavanagh2026Readers]. Let a syntactically read-once
+[Kavanagh, Lemmas 2 and 3][Kavanagh2026Readers]. Let a syntactically read-once
 nondeterministic branching program with `n` nodes on at least three Boolean variables accept at
 most `2 ^ ⌊D / 4⌋` of the `2 ^ D` words. If it accepts every member of a separated family `v`, then
 `|X| ^ 2 ≤ 882 n |A|`, where `A` is the set of accepted words. The nodes count every node, the

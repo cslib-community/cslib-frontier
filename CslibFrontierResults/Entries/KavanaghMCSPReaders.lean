@@ -19,7 +19,7 @@ register_result "kavanagh-collision-lemma" where
   title := "Kavanagh: a separated family whose same-class hybrids stay in A has |X|^2 ≤ 882 w |A|"
   topic := "meta-complexity"
   sources := [
-    { paper := Kavanagh2026Readers, theorem := "Lemma 2.1",
+    { paper := Kavanagh2026Readers, theorem := "Lemma 2",
       locator := "Section 2 (Readers.tex, lemma label charge), verification package commit \
         d91e755a9035025c6e59170a80fc57663a7dd5cd" }
   ]
@@ -39,14 +39,14 @@ register_result "kavanagh-dnnf-collision" where
     |X|^2 ≤ 882 s |A|"
   topic := "meta-complexity"
   sources := [
-    { paper := Kavanagh2026Readers, theorem := "Lemmas 2.1 and 2.2",
+    { paper := Kavanagh2026Readers, theorem := "Lemmas 2 and 3",
       locator := "Section 2 (Readers.tex, lemma labels charge and descent), verification package \
         commit d91e755a9035025c6e59170a80fc57663a7dd5cd" }
   ]
   theorems := [Cslib.Circuits.NNF.sq_card_le_of_isDecomposable]
   scope := "DNNFs of the library (literal and constant leaves, binary AND with disjoint supports, \
     binary OR, size the number of nodes), on at least two variables. The source composes its \
-    Lemma 2.2 descent, which assumes D ≥ 8 and at most 2^floor(D/4) accepted words, with Lemma \
+    Lemma 3 descent, which assumes D ≥ 8 and at most 2^floor(D/4) accepted words, with Lemma \
     2.1; here the balanced rectangle cover of Bova, Capelli, Mengel and Slivovsky \
     (NNF.exists_isCover) replaces the descent and needs neither hypothesis. This is a step of the \
     source's main theorem; the MCSP bounds are not covered."
@@ -56,7 +56,7 @@ register_result "kavanagh-read-once-collision" where
     |X|^2 ≤ 882 n |A|"
   topic := "meta-complexity"
   sources := [
-    { paper := Kavanagh2026Readers, theorem := "Lemmas 2.1 and 2.2",
+    { paper := Kavanagh2026Readers, theorem := "Lemmas 2 and 3",
       locator := "Section 2 (Readers.tex, lemma labels charge and descent), verification package \
         commit d91e755a9035025c6e59170a80fc57663a7dd5cd" }
   ]

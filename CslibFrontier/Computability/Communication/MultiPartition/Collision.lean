@@ -23,7 +23,7 @@ Identify a word `x : ι → Bool` on `D = |ι|` positions with the unit vector w
 (`MultiPartition.IsSeparated`) when distinct members have correlation at most `1 / 64` in absolute
 value.
 
-**The collision lemma** [Kavanagh, Lemma 2.1][Kavanagh2026Readers]. Let a separated family `X`
+**The collision lemma** [Kavanagh, Lemma 2][Kavanagh2026Readers]. Let a separated family `X`
 lie in a set `A` of words. Assign each member of `X` to one of `w` classes, each with its own set of
 positions `S` such that `S` and its complement both have at least `D / 4` elements, and suppose
 that for two members `x, y` of the same class the word that copies `x` on `S` and `y` elsewhere lies
@@ -43,6 +43,10 @@ A family of `w` balanced rectangles inside `A` that together contain `X` induces
 assignment, whatever their partitions and even when they overlap
 (`MultiPartition.sq_card_le_of_isBalancedRectangle`); the balance of
 `MultiPartition.IsBalanced` (a third on each side) is stronger than the quarter needed here.
+
+The proofs adapt the modules `Research.Crossing`, `Research.HybridList` and `Research.HybridCover`
+of the source's Lean verification package (commit `d91e755a9035025c6e59170a80fc57663a7dd5cd`,
+Apache License 2.0; see `NOTICE`), restated for Frontier's words, Hamming distance and rectangles.
 
 ## Main definitions
 
@@ -282,7 +286,7 @@ private theorem bound {A T : Type*} [Fintype X] [Fintype A] [Fintype T]
 
 variable [DecidableEq ι] {C : Type*}
 
-/-- **The collision lemma** [Kavanagh, Lemma 2.1][Kavanagh2026Readers]. Let `v` be a separated
+/-- **The collision lemma** [Kavanagh, Lemma 2][Kavanagh2026Readers]. Let `v` be a separated
 family of words and `A` a set of words. Assign each member of the family to one of the classes `C`,
 each class `c` with a set of positions `cut c` such that `cut c` and its complement both contain at
 least a quarter of the positions. If for any two members `x, y` of the same class the word that
@@ -306,7 +310,7 @@ theorem sq_card_le_of_forall_piecewise_mem [Nonempty ι] [Fintype X] [Fintype C]
   rw [Fintype.card_coe] at h
   linarith
 
-/-- **The collision lemma for balanced rectangles** [Kavanagh, Lemma 2.1][Kavanagh2026Readers].
+/-- **The collision lemma for balanced rectangles** [Kavanagh, Lemma 2][Kavanagh2026Readers].
 If `k` balanced rectangles, each for its own balanced partition and possibly overlapping, lie in a
 set `A` of words and together contain every member of a separated family, the family has at most
 `√(882 k |A|)` members. -/
