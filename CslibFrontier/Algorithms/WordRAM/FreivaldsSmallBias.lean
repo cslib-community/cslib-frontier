@@ -50,9 +50,9 @@ On input `encode A B C`, storing the dimension `n` followed by the row-major `0`
 3. `genPoweringVecCode` unpacks the seed into `r, s ∈ TrinomialField (trinomialExp n)` and computes
    the AGHP powering probe vector `x_i = ⟨bits (r ^ i), bits s⟩` (`i < n`) iteratively in
    `O(n log n)` instructions using shift-and-XOR field multiplication modulo the trinomial;
-4. `checkVecCode` reuses `Cslib.Algorithms.WordRAM.Freivalds.mulVecCode` three times to evaluate
-   `y = B *ᵥ x`, `z = A *ᵥ y`, and `w = C *ᵥ x` over `ZMod 2`, and compares `z = w` via
-   `Cslib.Algorithms.WordRAM.Freivalds.vecEqCode` in `O(n²)` instructions.
+4. `checkVecCode` specializes `Cslib.Algorithms.WordRAM.Freivalds.checkVecCode` to evaluate
+   `y = B *ᵥ x`, `z = A *ᵥ y`, and `w = C *ᵥ x` over `ZMod 2` and compare `z = w` in `O(n²)`
+   instructions.
 
 Whenever `Fits w (wordBound n)` holds (`wordBound n = O(n³)` by `wordBound_le`, so `O(log n)` word
 bits suffice), `verifyProgram_spec` proves:
@@ -114,10 +114,9 @@ open scoped Matrix ENNReal Polynomial
 open Cslib Cslib.BitString Cslib.WordRAM Cslib.WordRAM.Block Cslib.Probability Polynomial
 open Cslib.Algorithms.Lean.Freivalds (check check_eq_decide)
 open Cslib.Algorithms.WordRAM.Freivalds (encodeMatrix length_encodeMatrix mem_encodeMatrix_lt
-  MatrixAt matrixAt_of_holdsList VecAt readVec readVec_of_vecAt readVec_eq_bit_comp_bitsAt
-  mulVecCode mulVecCode_spec vecEqCode vecEqCode_spec)
-open Cslib.Algorithms.WordRAM.Freivalds.Reg (zero one qReg allOk matPtr vecPtr outPtr rowsReg
-  colsReg)
+  matrixAt_of_holdsList)
+open Cslib.Algorithms.WordRAM.Freivalds.Reg (zero one qReg aBase bBase cBase xBase yBase zBase
+  wBase allOk)
 
 /-! ### Parameters, input encoding, and word bounds -/
 
@@ -260,13 +259,6 @@ private abbrev nReg : Fin 28 := 3
 private abbrev lDegReg : Fin 28 := 4
 private abbrev twoPowL : Fin 28 := 5
 private abbrev modReg : Fin 28 := 6
-private abbrev aBase : Fin 28 := 7
-private abbrev bBase : Fin 28 := 8
-private abbrev cBase : Fin 28 := 9
-private abbrev xBase : Fin 28 := 10
-private abbrev yBase : Fin 28 := 11
-private abbrev zBase : Fin 28 := 12
-private abbrev wBase : Fin 28 := 13
 private abbrev seedBase : Fin 28 := 14
 
 private abbrev s0 : Fin 28 := 16
@@ -370,14 +362,8 @@ private def genPoweringVecCode : Code .standard 28 := ram[
   s3 ← zero;
   ⟪.loop (.lt s3 nReg) genPoweringBody⟫ ]
 
-private def checkVecCode : Code .standard 28 := ram[
-  matPtr ← bBase; vecPtr ← xBase; outPtr ← yBase; rowsReg ← nReg; colsReg ← nReg;
-  ⟪mulVecCode⟫;
-  matPtr ← aBase; vecPtr ← yBase; outPtr ← zBase; rowsReg ← nReg; colsReg ← nReg;
-  ⟪mulVecCode⟫;
-  matPtr ← cBase; vecPtr ← xBase; outPtr ← wBase; rowsReg ← nReg; colsReg ← nReg;
-  ⟪mulVecCode⟫;
-  ⟪vecEqCode nReg zBase wBase allOk⟫ ]
+private def checkVecCode : Code .standard 28 :=
+  Freivalds.checkVecCode nReg nReg nReg allOk
 
 /-- Complete structured small-bias Freivalds verifier over `ZMod 2`. -/
 def verifyCode : Code .standard 28 := ram[
@@ -912,58 +898,12 @@ private theorem checkVecCode_spec {w n : ℕ} (A B C : Matrix (Fin n) (Fin n) (Z
       y.regs allOk = (check A B C (bit ∘ σ)).toNat := by
   intro σ
   unfold wordBound at hw
-  have hlenA := length_encodeMatrix A
-  have hlenB := length_encodeMatrix B
-  have hlenC := length_encodeMatrix C
-  set xAddr := 2 + 3 * (n * n)
-  set yAddr := xAddr + n
-  set zAddr := xAddr + 2 * n
-  set wAddr := xAddr + 3 * n
-  have hxvec : readVec 2 x.mem xAddr n = bit ∘ σ := readVec_eq_bit_comp_bitsAt hbits
-  have hx_fit : ∀ j < n, Fits w (x.mem (xAddr + j)) := fun j hj =>
-    (by fits : Fits w 1).of_le (hbits j hj)
-  unfold checkVecCode
-  wram_exec * [hx.bBase_eq, hx.xBase_eq, hx.yBase_eq, hx.nReg_eq]
-  wram_call (mulVecCode_spec (w := w) (q := 2) (mBase := 2 + n * n) (vBase := xAddr)
-      (oBase := yAddr) B _)
-    [hx.zero_eq, hx.one_eq, hx.qReg_eq, matrixAt_of_holdsList hx.hB, hx_fit]
-    with y₁ ⟨hy₁_vec, hy₁_out, _⟩
-  wram_simp [hxvec] at hy₁_vec hy₁_out
-  have hy₁_frame : Frame A B C y₁ := by
-    have : ∀ a < xAddr, y₁.mem a = x.mem a := fun a ha => hy₁_out a (by omega)
-    struct_frame hx
-  wram_exec * [hy₁_frame.aBase_eq, hy₁_frame.yBase_eq, hy₁_frame.zBase_eq, hy₁_frame.nReg_eq]
-  wram_call (mulVecCode_spec (w := w) (q := 2) (mBase := 2) (vBase := yAddr) (oBase := zAddr) A _)
-    [hy₁_frame.zero_eq, hy₁_frame.one_eq, hy₁_frame.qReg_eq, matrixAt_of_holdsList hy₁_frame.hA,
-      fun j hj => (by fits : Fits w 2).of_le (le_of_lt (hy₁_vec ⟨j, hj⟩ ▸ ZMod.val_lt _))]
-    with y₂ ⟨hy₂_vec, hy₂_out, _⟩
-  wram_simp [readVec_of_vecAt hy₁_vec] at hy₂_vec hy₂_out
-  have hy₂_frame : Frame A B C y₂ := by
-    have : ∀ a < xAddr, y₂.mem a = y₁.mem a := fun a ha => hy₂_out a (by omega)
-    struct_frame hy₁_frame
-  have hy₂_xvec : readVec 2 y₂.mem xAddr n = bit ∘ σ := by
-    funext i; simp only [readVec]; rw [hy₂_out _ (by omega), hy₁_out _ (by omega)]
-    exact congrFun hxvec i
-  have hy₂_xfit : ∀ j < n, Fits w (y₂.mem (xAddr + j)) := fun j hj => by
-    rw [hy₂_out _ (by omega), hy₁_out _ (by omega)]; exact hx_fit j hj
-  wram_exec * [hy₂_frame.cBase_eq, hy₂_frame.xBase_eq, hy₂_frame.wBase_eq, hy₂_frame.nReg_eq]
-  wram_call (mulVecCode_spec (w := w) (q := 2) (mBase := 2 + 2 * (n * n)) (vBase := xAddr)
-      (oBase := wAddr) C _)
-    [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.qReg_eq, matrixAt_of_holdsList hy₂_frame.hC,
-      hy₂_xfit]
-    with y₃ ⟨hy₃_vec, hy₃_out, _⟩
-  wram_simp [hy₂_xvec] at hy₃_vec hy₃_out
-  have hy₃_frame : Frame A B C y₃ := by
-    have : ∀ a < xAddr, y₃.mem a = y₂.mem a := fun a ha => hy₃_out a (by omega)
-    struct_frame hy₂_frame
-  have hy₃_zvec : VecAt y₃.mem zAddr (A *ᵥ (B *ᵥ (bit ∘ σ))) := fun i => by
-    rw [hy₃_out _ (by omega)]; exact hy₂_vec i
-  wram_call (vecEqCode_spec (w := w) (by decide) (by decide) (by decide) (by decide)
-      (A *ᵥ (B *ᵥ (bit ∘ σ))) (C *ᵥ (bit ∘ σ)) _
-      hy₃_frame.zero_eq hy₃_frame.one_eq hy₃_frame.nReg_eq hy₃_frame.zBase_eq hy₃_frame.wBase_eq
-      hy₃_zvec hy₃_vec (by fits) (by fits))
-    with y₄ ⟨_, hy₄_ok, _⟩
-  exact ⟨by ring_nf; omega, by rw [hy₄_ok, check]⟩
+  obtain ⟨y, hy_exec, _, hy_ok, _⟩ := Freivalds.checkVecCode_spec nReg nReg nReg allOk (w := w)
+    (by decide) A B C x hx.zero_eq hx.one_eq hx.qReg_eq hx.nReg_eq hx.nReg_eq hx.nReg_eq
+    hx.aBase_eq hx.bBase_eq hx.cBase_eq hx.xBase_eq hx.yBase_eq hx.zBase_eq hx.wBase_eq
+    (matrixAt_of_holdsList hx.hA) (matrixAt_of_holdsList hx.hB) (matrixAt_of_holdsList hx.hC)
+    hbits (by omega) (by omega) (by omega) (by omega) (by omega) (by omega) (by fits) (by fits)
+  exact ⟨y, hy_exec.mono (by ring_nf; omega), hy_ok⟩
 
 /-! ### Small-bias soundness over `ZMod 2` -/
 

@@ -67,8 +67,9 @@ proves:
   intermediate-value fit.
 * `Cslib.Algorithms.WordRAM.Freivalds.MatrixAt`, `Cslib.Algorithms.WordRAM.Freivalds.VecAt`,
   `Cslib.Algorithms.WordRAM.Freivalds.readVec`: matrix and vector memory views over `ZMod q`.
-* `Cslib.Algorithms.WordRAM.Freivalds.mulVecCode`, `verifyCode`, `verifyProgram`: modular
-  matrix-vector subroutine and structured/compiled randomized word-RAM verifier.
+* `Cslib.Algorithms.WordRAM.Freivalds.mulVecCode`, `vecEqCode`, `checkVecCode`, `verifyCode`,
+  `verifyProgram`: modular matrix-vector subroutines and structured/compiled randomized word-RAM
+  verifier.
 * `Cslib.Algorithms.WordRAM.Freivalds.verifyTime`, `verifySquareTime`: worst-case instruction
   bounds for rectangular and square instances.
 
@@ -77,8 +78,9 @@ proves:
 * `Cslib.Algorithms.WordRAM.Freivalds.matrixAt_of_holdsList`,
   `Cslib.Algorithms.WordRAM.Freivalds.readVec_of_vecAt`: memory-view bridges for `MatrixAt` and
   `VecAt`.
-* `Cslib.Algorithms.WordRAM.Freivalds.mulVecCode_spec`: deterministic modular matrix-vector
-  multiplication contract on `Code .standard`.
+* `Cslib.Algorithms.WordRAM.Freivalds.mulVecCode_spec`, `vecEqCode_spec`, `checkVecCode_spec`:
+  deterministic modular matrix-vector multiplication, vector-equality, and single-vector check
+  contracts on `Code .standard`.
 * `Cslib.Algorithms.WordRAM.Freivalds.verifyCode_law`: structured randomized execution law of
   `verifyCode`.
 * `Cslib.Algorithms.WordRAM.Freivalds.verifyProgram_spec`: worst-case halting, `k * n` `rand`-call
@@ -209,6 +211,17 @@ theorem matrixAt_of_holdsList {q rows cols : ℕ} {mem : ℕ → ℕ} {base : �
       _ ≤ rows * cols := Nat.mul_le_mul_right cols i.isLt
   simpa only [Nat.add_assoc, getElem_encodeMatrix M i j] using h.get (i.val * cols + j.val) hlt
 
+private theorem matrixAt_frame {q rows cols : ℕ} {mem mem' : ℕ → ℕ} {base : ℕ}
+    {M : Matrix (Fin rows) (Fin cols) (ZMod q)} (h : MatrixAt mem base M)
+    (heq : ∀ a, base ≤ a → a < base + rows * cols → mem' a = mem a) :
+    MatrixAt mem' base M := fun i j => by
+  have hlt : i.val * cols + j.val < rows * cols := by
+    calc i.val * cols + j.val < i.val * cols + cols := Nat.add_lt_add_left j.isLt _
+      _ = (i.val + 1) * cols := by ring
+      _ ≤ rows * cols := Nat.mul_le_mul_right cols i.isLt
+  rw [heq _ (by omega) (by omega)]
+  exact h i j
+
 /-- Vector `v : Fin len → ZMod q` is stored at `base` as canonical residues `(v i).val`. -/
 @[expose]
 def VecAt {q len : ℕ} (mem : ℕ → ℕ) (base : ℕ) (v : Fin len → ZMod q) : Prop :=
@@ -260,7 +273,8 @@ theorem readVec_eq_bit_comp_bitsAt {q n : ℕ} {mem : ℕ → ℕ} {base : ℕ}
 /-! ### Registers and structured subroutines
 
 Register allocation for the 28-register Freivalds verifier. Public register names are those
-appearing in `mulVecCode_spec` and `verifyCode_law`; internal scratch registers are private. -/
+appearing in `mulVecCode_spec`, `checkVecCode_spec`, and `verifyCode_law`; internal scratch
+registers are private. -/
 
 namespace Reg
 
@@ -274,13 +288,20 @@ private abbrev kReg : Fin 28 := 3
 private abbrev lReg : Fin 28 := 4
 private abbrev mReg : Fin 28 := 5
 private abbrev nReg : Fin 28 := 6
-private abbrev aBase : Fin 28 := 7
-private abbrev bBase : Fin 28 := 8
-private abbrev cBase : Fin 28 := 9
-private abbrev xBase : Fin 28 := 10
-private abbrev yBase : Fin 28 := 11
-private abbrev zBase : Fin 28 := 12
-private abbrev wBase : Fin 28 := 13
+/-- Base address of matrix `A`. -/
+abbrev aBase : Fin 28 := 7
+/-- Base address of matrix `B`. -/
+abbrev bBase : Fin 28 := 8
+/-- Base address of matrix `C`. -/
+abbrev cBase : Fin 28 := 9
+/-- Base address of probe vector `x`. -/
+abbrev xBase : Fin 28 := 10
+/-- Base address of intermediate product `y = B *ᵥ x`. -/
+abbrev yBase : Fin 28 := 11
+/-- Base address of product `z = A *ᵥ y`. -/
+abbrev zBase : Fin 28 := 12
+/-- Base address of product `w = C *ᵥ x`. -/
+abbrev wBase : Fin 28 := 13
 private abbrev trialIdx : Fin 28 := 14
 /-- Running conjunction of trial outcomes (`1` if all completed trials passed, `0` otherwise). -/
 abbrev allOk : Fin 28 := 15
@@ -356,23 +377,20 @@ def vecEqCode (lenReg zPtr wPtr outReg : Fin 28) : Code .standard 28 := ram[
 private def sampleVecCode : Code .standard 28 :=
   sampleBits zero one xBase nReg col vVal addr
 
-private def callMulB : Code .standard 28 := ram[
+/-- Deterministic single-vector Freivalds check: using dimension registers `lReg`, `mReg`, `nReg`
+and base pointers `aBase` through `wBase`, computes `y = B *ᵥ x`, `z = A *ᵥ y`, and `w = C *ᵥ x`
+modulo `qReg`, then writes `(decide (z = w)).toNat` into `outReg`. -/
+def checkVecCode (lReg mReg nReg outReg : Fin 28) : Code .standard 28 := ram[
   matPtr ← bBase; vecPtr ← xBase; outPtr ← yBase; rowsReg ← mReg; colsReg ← nReg;
-  ⟪mulVecCode⟫ ]
-
-private def callMulA : Code .standard 28 := ram[
+  ⟪mulVecCode⟫;
   matPtr ← aBase; vecPtr ← yBase; outPtr ← zBase; rowsReg ← lReg; colsReg ← mReg;
-  ⟪mulVecCode⟫ ]
-
-private def callMulC : Code .standard 28 := ram[
+  ⟪mulVecCode⟫;
   matPtr ← cBase; vecPtr ← xBase; outPtr ← wBase; rowsReg ← lReg; colsReg ← nReg;
-  ⟪mulVecCode⟫ ]
+  ⟪mulVecCode⟫;
+  ⟪vecEqCode lReg zBase wBase outReg⟫ ]
 
 private def checkCurrentVec : Code .standard 28 := ram[
-  ⟪callMulB⟫;
-  ⟪callMulA⟫;
-  ⟪callMulC⟫;
-  ⟪vecEqCode lReg zBase wBase acc⟫;
+  ⟪checkVecCode lReg mReg nReg acc⟫;
   allOk ← allOk &&& acc ]
 
 private def trialBody : Code .standard 28 := ram[
@@ -640,6 +658,85 @@ theorem vecEqCode_spec {w q l zAddr wAddr : ℕ} [NeZero q]
     rw [Data.havoc_regs_of_preserves (hpres_body i hi hio)]
     update_simp [Data.set_regs, hlt_ne hi (by decide : 21 ≤ row.val), hio]
 
+/-- **Single-vector Freivalds check specification.** Given matrices `A`, `B`, `C` over `ZMod q`
+stored at `aBase`, `bBase`, `cBase` and a `0`/`1` probe vector `x` at `xBase`, with scratch
+buffers `[yAddr, yAddr + m)`, `[zAddr, zAddr + l)`, and `[wAddr, wAddr + l)` laid out past
+the inputs, `checkVecCode lReg mReg nReg outReg` writes
+`(check A B C (bit ∘ bitsAt x.mem xAddr n)).toNat` into `outReg` within
+`12 * (l * m + m * n + l * n) + 10 * m + 30 * l + 31` instructions, preserving memory outside
+`[yAddr, wAddr + l)` and every register below `16` other than `outReg`. -/
+theorem checkVecCode_spec {w q l m n aAddr bAddr cAddr xAddr yAddr zAddr wAddr : ℕ} [NeZero q]
+    (lReg mReg nReg outReg : Fin 28)
+    (hregs : lReg.val < 16 ∧ mReg.val < 16 ∧ nReg.val < 16 ∧
+      outReg ≠ zero ∧ outReg ≠ one ∧ outReg ≠ lReg ∧ outReg ≠ zBase ∧ outReg ≠ wBase ∧
+      outReg.val ≠ 21 ∧ outReg.val < 25)
+    (A : Matrix (Fin l) (Fin m) (ZMod q)) (B : Matrix (Fin m) (Fin n) (ZMod q))
+    (C : Matrix (Fin l) (Fin n) (ZMod q)) (x : Data 28)
+    (hz : x.regs zero = 0) (ho : x.regs one = 1) (hq : x.regs qReg = q)
+    (hl : x.regs lReg = l) (hm : x.regs mReg = m) (hn : x.regs nReg = n)
+    (ha : x.regs aBase = aAddr) (hb : x.regs bBase = bAddr) (hc : x.regs cBase = cAddr)
+    (hxBase : x.regs xBase = xAddr) (hyBase : x.regs yBase = yAddr)
+    (hzBase : x.regs zBase = zAddr) (hwBase : x.regs wBase = wAddr)
+    (hA : MatrixAt x.mem aAddr A) (hB : MatrixAt x.mem bAddr B) (hC : MatrixAt x.mem cAddr C)
+    (hbits : ∀ j < n, x.mem (xAddr + j) ≤ 1)
+    (ha_disj : aAddr + l * m ≤ yAddr) (hb_disj : bAddr + m * n ≤ yAddr)
+    (hc_disj : cAddr + l * n ≤ yAddr) (hx_disj : xAddr + n ≤ yAddr)
+    (hy_disj : yAddr + m ≤ zAddr) (hz_disj : zAddr + l ≤ wAddr)
+    (hw_arith : Fits w (q * q + 2 * q)) (hw_mem : Fits w (wAddr + l)) :
+    ∃ y, ExecWithin w (checkVecCode lReg mReg nReg outReg) x y
+        (12 * (l * m + m * n + l * n) + 10 * m + 30 * l + 31) ∧
+      (∀ a, ¬(yAddr ≤ a ∧ a < wAddr + l) → y.mem a = x.mem a) ∧
+      y.regs outReg = (check A B C (bit ∘ bitsAt x.mem xAddr n)).toNat ∧
+      ∀ i : Fin 28, i.val < 16 → i ≠ outReg → y.regs i = x.regs i := by
+  obtain ⟨hl16, hm16, hn16, hout⟩ := hregs
+  have hset_ne : ∀ (s : Data 28) (a b : Fin 28) (v : ℕ), 16 ≤ a.val → b.val < 16 →
+      (s.set a v).regs b = s.regs b := fun s a b v ha' hb' => by
+    update_simp [Data.set_regs, Fin.ne_of_val_ne (by omega : b.val ≠ a.val)]
+  have hqpos : 0 < q := NeZero.pos q
+  have hxvec : readVec q x.mem xAddr n = bit ∘ bitsAt x.mem xAddr n :=
+    readVec_eq_bit_comp_bitsAt hbits
+  have hx_fit : ∀ j < n, Fits w (x.mem (xAddr + j)) := fun j hj => by
+    have := hbits j hj
+    fits
+  unfold checkVecCode
+  wram_exec * [hset_ne, hb, hxBase, hyBase, hm, hn]
+  wram_call (mulVecCode_spec (w := w) (mBase := bAddr) (vBase := xAddr) (oBase := yAddr) B _)
+    [hz, ho, hq, hB, hx_fit] with y₁ ⟨hy₁_vec, hy₁_out, hy₁_regs⟩
+  wram_simp [hxvec] at hy₁_vec hy₁_out
+  have hy₁_r : ∀ i : Fin 28, i.val < 16 → y₁.regs i = x.regs i := fun i hi => by
+    rw [hy₁_regs i (by omega)]
+    wram_simp [hset_ne]
+  wram_exec * [hset_ne, hy₁_r, ha, hyBase, hzBase, hl, hm]
+  wram_call (mulVecCode_spec (w := w) (mBase := aAddr) (vBase := yAddr) (oBase := zAddr) A _)
+    [hy₁_r, hz, ho, hq, matrixAt_frame hA fun a _ ha' => hy₁_out a (by omega),
+      vecAt_fits (w := w) hy₁_vec (by fits)]
+    with y₂ ⟨hy₂_vec, hy₂_out, hy₂_regs⟩
+  wram_simp [readVec_of_vecAt hy₁_vec] at hy₂_vec hy₂_out
+  have hy₂_r : ∀ i : Fin 28, i.val < 16 → y₂.regs i = x.regs i := fun i hi => by
+    rw [hy₂_regs i (by omega)]
+    wram_simp [hset_ne, hy₁_r i hi]
+  have hy₂_xvec : readVec q y₂.mem xAddr n = bit ∘ bitsAt x.mem xAddr n :=
+    (readVec_frame fun a _ ha' => hy₂_out a (by omega)).trans
+      ((readVec_frame fun a _ ha' => hy₁_out a (by omega)).trans hxvec)
+  wram_exec * [hset_ne, hy₂_r, hc, hxBase, hwBase, hl, hn]
+  wram_call (mulVecCode_spec (w := w) (mBase := cAddr) (vBase := xAddr) (oBase := wAddr) C _)
+    [hy₂_r, hz, ho, hq,
+      matrixAt_frame hC fun a _ ha' => (hy₂_out a (by omega)).trans (hy₁_out a (by omega)),
+      fun (j : ℕ) (hj : j < n) => (hy₂_out (xAddr + j) (by omega)).symm ▸
+        (hy₁_out (xAddr + j) (by omega)).symm ▸ hx_fit j hj]
+    with y₃ ⟨hy₃_vec, hy₃_out, hy₃_regs⟩
+  wram_simp [hy₂_xvec] at hy₃_vec hy₃_out
+  have hy₃_r : ∀ i : Fin 28, i.val < 16 → y₃.regs i = x.regs i := fun i hi => by
+    rw [hy₃_regs i (by omega)]
+    wram_simp [hset_ne, hy₂_r i hi]
+  wram_call (vecEqCode_spec (w := w) (by omega) (by decide) (by decide) hout
+      (A *ᵥ (B *ᵥ (bit ∘ bitsAt x.mem xAddr n))) (C *ᵥ (bit ∘ bitsAt x.mem xAddr n)) _ ..)
+    [hy₃_r, hz, ho, hl, hzBase, hwBase, vecAt_frame hy₂_vec fun a _ ha' => hy₃_out a (by omega),
+      hy₃_vec] with y₄ ⟨hy₄_mem, hy₄_ok, hy₄_regs⟩
+  exact ⟨by ring_nf; omega, fun a ha' => by
+      rw [hy₄_mem, hy₃_out a (by omega), hy₂_out a (by omega), hy₁_out a (by omega)],
+    by rw [hy₄_ok, check], fun i hi hio => (hy₄_regs i (by omega) hio).trans (hy₃_r i hi)⟩
+
 /-! ### Persistent frame and one-trial verification -/
 
 private structure Frame (q k : ℕ) {l m n : ℕ} (A : Matrix (Fin l) (Fin m) (ZMod q))
@@ -681,66 +778,22 @@ private theorem checkCurrentVec_spec {w q k l m n : ℕ} [NeZero q]
   have hlenA := length_encodeMatrix A
   have hlenB := length_encodeMatrix B
   have hlenC := length_encodeMatrix C
-  set xAddr := 6 + l * m + m * n + l * n with hxAddr
-  set yAddr := xAddr + n with hyAddr
-  set zAddr := yAddr + m with hzAddr
-  set wAddr := zAddr + l with hwAddr
-  have hxvec : readVec q x.mem xAddr n = bit ∘ σ := readVec_eq_bit_comp_bitsAt hbits
-  have hx_fit : ∀ j < n, Fits w (x.mem (xAddr + j)) := fun j hj =>
-    (by fits : Fits w 1).of_le (hbits j hj)
-  unfold checkCurrentVec callMulB callMulA callMulC
-  -- 1. `callMulB`: compute `y = B *ᵥ (bit ∘ σ)` at `yAddr`
-  wram_exec * [hx.bBase_eq, hx.xBase_eq, hx.yBase_eq, hx.mReg_eq, hx.nReg_eq]
-  wram_call (mulVecCode_spec (w := w) (mBase := 6 + l * m) (vBase := xAddr) (oBase := yAddr) B _)
-    [hx.zero_eq, hx.one_eq, hx.qReg_eq, matrixAt_of_holdsList hx.hB, hx_fit]
-    with y₁ ⟨hy₁_vec, hy₁_out, _⟩
-  wram_simp [hxvec] at hy₁_vec hy₁_out
-  have hy₁_frame : Frame q k A B C y₁ := by
-    have : ∀ a < xAddr, y₁.mem a = x.mem a := fun a ha => hy₁_out a (by omega)
-    struct_frame hx
-  -- 2. `callMulA`: compute `z = A *ᵥ (B *ᵥ (bit ∘ σ))` at `zAddr`
-  wram_exec * [hy₁_frame.aBase_eq, hy₁_frame.yBase_eq, hy₁_frame.zBase_eq, hy₁_frame.lReg_eq,
-    hy₁_frame.mReg_eq]
-  wram_call (mulVecCode_spec (w := w) (mBase := 6) (vBase := yAddr) (oBase := zAddr) A _)
-    [hy₁_frame.zero_eq, hy₁_frame.one_eq, hy₁_frame.qReg_eq, matrixAt_of_holdsList hy₁_frame.hA,
-      vecAt_fits (w := w) hy₁_vec (by fits)] with y₂ ⟨hy₂_vec, hy₂_out, _⟩
-  wram_simp [readVec_of_vecAt hy₁_vec] at hy₂_vec hy₂_out
-  have hy₂_frame : Frame q k A B C y₂ := by
-    have : ∀ a < xAddr, y₂.mem a = y₁.mem a := fun a ha => hy₂_out a (by omega)
-    struct_frame hy₁_frame
-  have hy₂_xvec : readVec q y₂.mem xAddr n = bit ∘ σ :=
-    (readVec_frame fun a _ ha => hy₂_out a (by omega)).trans
-      ((readVec_frame fun a _ ha => hy₁_out a (by omega)).trans hxvec)
-  -- 3. `callMulC`: compute `w = C *ᵥ (bit ∘ σ)` at `wAddr`
-  wram_exec * [hy₂_frame.cBase_eq, hy₂_frame.xBase_eq, hy₂_frame.wBase_eq, hy₂_frame.lReg_eq,
-    hy₂_frame.nReg_eq]
-  wram_call (mulVecCode_spec (w := w) (mBase := 6 + l * m + m * n) (vBase := xAddr)
-    (oBase := wAddr) C _) [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.qReg_eq,
-      matrixAt_of_holdsList hy₂_frame.hC,
-      fun (j : ℕ) (hj : j < n) => (hy₂_out (xAddr + j) (by omega)).symm ▸
-        (hy₁_out (xAddr + j) (by omega)).symm ▸ hx_fit j hj]
-    with y₃ ⟨hy₃_vec, hy₃_out, _⟩
-  wram_simp [hy₂_xvec] at hy₃_vec hy₃_out
-  have hy₃_frame : Frame q k A B C y₃ := by
-    have : ∀ a < xAddr, y₃.mem a = y₂.mem a := fun a ha => hy₃_out a (by omega)
-    struct_frame hy₂_frame
-  have hy₃_zvec : VecAt y₃.mem zAddr (A *ᵥ (B *ᵥ (bit ∘ σ))) :=
-    vecAt_frame hy₂_vec fun a _ ha => hy₃_out a (by omega)
-  -- 4. `vecEqCode` and `allOk ← allOk &&& acc`
-  wram_call (vecEqCode_spec (w := w) (by decide) (by decide) (by decide) (by decide)
-      (A *ᵥ (B *ᵥ (bit ∘ σ))) (C *ᵥ (bit ∘ σ)) _ ..)
-    [hy₃_frame.zero_eq, hy₃_frame.one_eq, hy₃_frame.lReg_eq, hy₃_frame.zBase_eq,
-      hy₃_frame.wBase_eq, hy₃_zvec, hy₃_vec]
-    with y₄ ⟨hy₄_mem, hy₄_acc, hy₄_regs⟩
-  have hy₄_ok : y₄.regs allOk = curOk.toNat := by
-    rw [hy₄_regs allOk (by decide) (by decide)]
-    regs_frame
-  have hand : curOk.toNat &&& (decide (A *ᵥ B *ᵥ bit ∘ σ = C *ᵥ bit ∘ σ)).toNat =
+  wram_exec [checkCurrentVec]
+  wram_call (checkVecCode_spec lReg mReg nReg acc (w := w) (by decide) A B C _ ..)
+    [hx.zero_eq, hx.one_eq, hx.qReg_eq, hx.lReg_eq, hx.mReg_eq, hx.nReg_eq,
+      hx.aBase_eq, hx.bBase_eq, hx.cBase_eq, hx.xBase_eq, hx.yBase_eq, hx.zBase_eq, hx.wBase_eq,
+      matrixAt_of_holdsList hx.hA, matrixAt_of_holdsList hx.hB, matrixAt_of_holdsList hx.hC, hbits]
+    with y₁ ⟨hy₁_mem, hy₁_acc, hy₁_r⟩
+  have hy₁_ok : y₁.regs allOk = curOk.toNat := (hy₁_r allOk (by decide) (by decide)).trans hok
+  have hand : curOk.toNat &&& (check A B C (bit ∘ σ)).toNat =
       (curOk && check A B C (bit ∘ σ)).toNat := by
-    rw [Matrix.mulVec_mulVec, ← check_eq_decide]
     cases curOk <;> cases check A B C (bit ∘ σ) <;> rfl
-  wram_exec * [hy₄_ok, hy₄_acc, hand]
-  refine ⟨by ring_nf; omega, by struct_frame hy₃_frame, by regs_frame, by wram_simp⟩
+  have hy₁_acc' : y₁.regs acc = (check A B C (bit ∘ σ)).toNat := hy₁_acc
+  wram_exec * [hy₁_ok, hy₁_acc', hand]
+  have : ∀ a < 6 + l * m + m * n + l * n, y₁.mem a = x.mem a := fun a ha => hy₁_mem a (by omega)
+  have : ∀ i : Fin 28, i.val < 16 → y₁.regs i = x.regs i :=
+    fun i hi => hy₁_r i hi (Fin.ne_of_val_ne (by dsimp [acc]; omega))
+  exact ⟨by struct_frame hx, by regs_frame, by wram_simp⟩
 
 /-! ### Randomized vector sampling and multi-trial law -/
 
