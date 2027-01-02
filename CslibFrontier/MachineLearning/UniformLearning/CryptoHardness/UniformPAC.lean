@@ -702,7 +702,7 @@ theorem prob_validatedPredict_eq_ge {n m P R k : ℕ} (hP : 0 < P)
     have := PMF.toOuterMeasure_toReal_add_compl μh good
     have heq : goodᶜ = {h | 1 / 2 - 1 / (P : ℝ) < distError D f (L.hypothesis n h)} :=
       Set.ext fun _ => by simp [good]
-    linarith [heq ▸ hL f (Set.mem_singleton f) D]
+    linarith [heq ▸ hL f (Set.mem_singleton_self f) D]
   rw [show ((sampleRows D f m).bind fun trainRows => (ProbComp.eval (L.learn n trainRows)).bind
       fun h => (sampleRows D f (validationSamples P k)).bind fun valRows => D.bind fun x =>
         (ProbComp.eval (L.validatedPredict (validationCutoff P k) h valRows (List.ofFn x))).map
