@@ -1809,7 +1809,7 @@ class QuickCheckTests(unittest.TestCase):
                      "manual/programs-crypto-and-probability/assumptions.md",
                      "roadmap/area/plan.md", "docbuild/404.html", "policy/taste.md",
                      "review/rubrics/reuse-and-scope.md", "NOTICE", "LICENSE", "CLAUDE.md",
-                     ".gitignore", ".gitattributes", "tools/viz/audits.py",
+                     "CODE_OF_CONDUCT.md", ".gitignore", ".gitattributes", "tools/viz/audits.py",
                      "tools/hw/ctr-drbg8/build.sh", ".agents/notes.md", "sources/index.txt"):
             self.assertTrue(quick.lint_unaffected_path(path), path)
         for path in ("scripts/nolints.json", "scripts/NoLints.json", "scripts/QuickImports.lean",
