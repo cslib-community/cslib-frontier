@@ -21,8 +21,9 @@ import Mathlib.Tactic.Ring
 
 Formalizes Raghavendra's finite-domain dictator test `DICT^ε_{V, μ}` induced by any feasible
 `BasicSdpSolution` of a `WeightedGCSP` instance, its completeness bound, `(β, τ, ε)`-quasirandom
-functions and soundness threshold, and a Boolean specialization bridge onto Vincent Liew's
-`Cslib.Logic.PL.CSP.IsDictatorVsNoNotables` [Raghavendra2009Thesis, Section 7.3, pp. 126--129].
+functions and soundness threshold, a Boolean specialization bridge onto Vincent Liew's
+`Cslib.Logic.PL.CSP.IsDictatorVsNoNotables`, and a threshold Basic SDP integrality-gap curve
+[Raghavendra2009Thesis, Chapter 7, Sections 7.1--7.4, printed pp. 120--133].
 
 ## Main definitions
 
@@ -36,19 +37,22 @@ functions and soundness threshold, and a Boolean specialization bridge onto Vinc
   relative coordinate influences, `(β, τ, ε)`-quasirandomness, and `Soundness_{β, τ, ε}`.
 * `boolMeanToSimplex`, `BooleanSdpEncoding`, `booleanDictatorCSP`:
   Boolean specialization bridge onto `Cslib.Logic.PL.CSP.IsDictatorVsNoNotables`.
-* `IsNormalizedInstanceOf`, `gapCurve`, `gapRatio`: Basic SDP integrality-gap curve `S_Λ(c)`
-  [Raghavendra2009Thesis, Section 7.1, p. 119].
+* `IsNormalizedInstanceOf`, `gapCurve`, `gapRatio`: threshold (`c ≤ I.sdpValue`) Basic SDP
+  integrality-gap curve inspired by `Gap_Λ(c)` [Raghavendra2009Thesis, Section 5.2, p. 79;
+  Section 7.1, p. 120], and worst-case ratio `GapRatio_Λ`.
 
 ## Main results
 
 * `expect_pi_payoffExt`, `dictatorTestConstraint_eq_resamp`: arithmetization of `DICT^ε_{V, μ}`.
 * `expect_noiseCubeDist_eq_noiseOp`: coincidence of `noiseCubeDist` with `ProductSpace.noiseOp`.
 * `le_dictatorTest_dictatorFn`, `dictatorTest_smooth_dictatorFn`, `exists_smooth_euclidean_sdp`:
-  completeness (Lemmas 7.4.1--2) and Euclidean `α`-smooth lifting.
-* `sum_distInfluence_resampNoiseOp_le`: `∑ ℓ, Inf_ℓ(T_{1-ε} F) ≤ 1 / (2 ε)` on `Δ_D`.
+  completeness (Section 7.2.4, Lemma 7.4.1 and Section 7.3.2, Lemma 7.4.2) and Euclidean
+  `α`-smooth lifting.
+* `sum_distInfluence_resampNoiseOp_le`: coordinatewise vector-valued extension of
+  `∑ ℓ, Inf_ℓ(T_{1-ε} F) ≤ 1 / (2 ε)` on `Δ_D` [Raghavendra2009Thesis, Lemma 3.0.2, pp. 40--41].
 * `isDictatorVsNoNotables_of_dictatorSoundness`: bridge onto `CSP.IsDictatorVsNoNotables`.
 * `gapCurve_le_integralOpt`, `gapRatio_le_integralityGap`, `gapRatio_mul_le_gapCurve`:
-  Basic SDP integrality-gap curve monotonicity and ratio bounds.
+  threshold Basic SDP integrality-gap curve monotonicity and ratio bounds.
 
 ## Attribution
 
@@ -62,9 +66,14 @@ Original Lean 4 formalization from the primary sources below. Direct in-repo imp
 ## References
 
 * [P. Raghavendra, *Approximating NP-hard Problems: Efficient Algorithms and their Limits*
-  ][Raghavendra2009Thesis], Chapter 7 (Sections 7.2--7.3, pp. 122--129).
+  ][Raghavendra2009Thesis], Chapter 3 (Section 3.4, printed pp. 40--41), Chapter 5
+  (Section 5.2, printed p. 79), and Chapter 7 (Sections 7.1--7.4, printed pp. 120--133;
+  Section 7.5, printed p. 140). Printed page numbers equal PDF page numbers minus 18 in the
+  314-page author-hosted thesis; the thesis's internal numbering places Lemma 7.4.1 in
+  Section 7.2.4 (pp. 125--126) and Lemma 7.4.2 in Section 7.3.2 (p. 127).
 * [P. Raghavendra, *Optimal Algorithms and Inapproximability Results for Every CSP?*
-  ][Raghavendra2008].
+  ][Raghavendra2008] (bibliographic reference; exact theorem and page locators follow
+  [Raghavendra2009Thesis]).
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Chapter 7 (Definition 7.37).
 -/
 
@@ -81,17 +90,20 @@ namespace Cslib.PCP.Raghavendra
 section DiscreteFns
 
 variable {α D : Type*} [DecidableEq D]
-/-- Constant simplex-valued function placing unit mass on `d₀ : D`. -/
-def constSimplexFn (α : Type*) (d₀ : D) : α → D → ℝ := fun _ a => if a = d₀ then 1 else 0
-/-- Defining equation of `constSimplexFn`. -/
-@[simp, scoped grind =] theorem constSimplexFn_eq (α : Type*) (d₀ : D) (x : α) (a : D) :
-    constSimplexFn α d₀ x a = if a = d₀ then 1 else 0 := by rw [constSimplexFn]
-/-- The `Δ_D`-representation `x ↦ e_{f x}` of `f : α → D` [Raghavendra2009Thesis, Def. 7.2.3]. -/
+/-- The `Δ_D`-representation `x ↦ e_{f x}` of `f : α → D`
+[Raghavendra2009Thesis, Section 7.2.2, Definition 7.2.3, p. 123]. -/
 def ofDiscreteFn (f : α → D) : α → D → ℝ := fun x a => if f x = a then 1 else 0
 /-- Defining equation of `ofDiscreteFn`. -/
 @[simp, scoped grind =] theorem ofDiscreteFn_eq (f : α → D) (x : α) (a : D) :
     ofDiscreteFn f x a = if f x = a then 1 else 0 := by rw [ofDiscreteFn]
-/-- The `j`-th dictator function `x ↦ e_{x j}` on `Fin R → D` [Raghavendra2009Thesis, §7.2.2]. -/
+/-- Constant simplex-valued function placing unit mass on `d₀ : D`. -/
+def constSimplexFn (α : Type*) (d₀ : D) : α → D → ℝ := ofDiscreteFn fun _ : α => d₀
+/-- Defining equation of `constSimplexFn`. -/
+@[simp, scoped grind =] theorem constSimplexFn_eq (α : Type*) (d₀ : D) (x : α) (a : D) :
+    constSimplexFn α d₀ x a = if d₀ = a then 1 else 0 := by
+  rw [constSimplexFn, ofDiscreteFn_eq]
+/-- The `j`-th dictator function `x ↦ e_{x j}` on `Fin R → D`
+[Raghavendra2009Thesis, Section 7.2.2, p. 123]. -/
 def dictatorFn (R : ℕ) (j : Fin R) : (Fin R → D) → D → ℝ := ofDiscreteFn fun x : Fin R → D => x j
 /-- Defining equation of `dictatorFn`. -/
 @[simp, scoped grind =] theorem dictatorFn_eq (R : ℕ) (j : Fin R) (x : Fin R → D) (a : D) :
@@ -101,7 +113,7 @@ end DiscreteFns
 section SimplexPayoff
 variable {α D : Type*} [Fintype D]
 /-- A function `F : α → D → ℝ` is simplex-valued (`Δ_D`) when every output is a probability
-distribution on `D` [Raghavendra2009Thesis, Section 7.2.2]. -/
+distribution on `D` [Raghavendra2009Thesis, Section 7.2.2, pp. 123--124]. -/
 def IsSimplexValued (F : α → D → ℝ) : Prop := ∀ x, (∀ a, 0 ≤ F x a) ∧ ∑ a : D, F x a = 1
 /-- Unfolding characterization of `IsSimplexValued`. -/
 theorem isSimplexValued_iff (F : α → D → ℝ) :
@@ -113,13 +125,6 @@ theorem IsSimplexValued.le_one {F : α → D → ℝ} (hF : IsSimplexValued F) (
 /-- Every entry of a simplex-valued function lies in `[0, 1]`. -/
 theorem IsSimplexValued.mem_Icc {F : α → D → ℝ} (hF : IsSimplexValued F) (x : α) (a : D) :
     F x a ∈ Set.Icc (0 : ℝ) 1 := ⟨(hF x).1 a, hF.le_one x a⟩
-/-- `constSimplexFn` is simplex-valued. -/
-theorem isSimplexValued_constSimplexFn (α : Type*) [DecidableEq D] (d₀ : D) :
-    IsSimplexValued (constSimplexFn α d₀) := fun _ =>
-  ⟨fun a => by
-      rw [constSimplexFn_eq]
-      split_ifs <;> norm_num,
-    by simp [constSimplexFn_eq]⟩
 /-- Every discrete function's `Δ_D`-representation is simplex-valued. -/
 theorem isSimplexValued_ofDiscreteFn [DecidableEq D] (f : α → D) :
     IsSimplexValued (ofDiscreteFn f) := fun x =>
@@ -127,6 +132,9 @@ theorem isSimplexValued_ofDiscreteFn [DecidableEq D] (f : α → D) :
       rw [ofDiscreteFn_eq]
       split_ifs <;> norm_num,
     by simp [ofDiscreteFn_eq]⟩
+/-- `constSimplexFn` is simplex-valued. -/
+theorem isSimplexValued_constSimplexFn (α : Type*) [DecidableEq D] (d₀ : D) :
+    IsSimplexValued (constSimplexFn α d₀) := isSimplexValued_ofDiscreteFn _
 /-- Every dictator function is simplex-valued. -/
 theorem isSimplexValued_dictatorFn [DecidableEq D] (R : ℕ) (j : Fin R) :
     IsSimplexValued (dictatorFn R j : (Fin R → D) → D → ℝ) := isSimplexValued_ofDiscreteFn _
@@ -184,7 +192,8 @@ theorem payoffExt_mem_Icc {k : ℕ} {P : (Fin k → D) → ℝ} {L U : ℝ}
           Finset.sum_le_sum fun σ _ => mul_le_mul_of_nonneg_right (hP σ).2 (hnn σ)
       _ = U := by rw [← Finset.mul_sum, hsum, mul_one]
 /-- Product multilinearity of `payoffExt`: expectation under an independent product distribution
-passes inside each coordinate [Raghavendra2009Thesis, Section 7.2.2 and Section 7.4]. -/
+passes inside each coordinate
+[Raghavendra2009Thesis, Section 7.2.2, p. 124; Section 7.4.1, pp. 131--132]. -/
 theorem expect_pi_payoffExt {k : ℕ} {β : Fin k → Type*} [∀ r, Fintype (β r)]
     (M : ∀ r, FinDist ℝ (β r)) (P : (Fin k → D) → ℝ) (g : ∀ r, β r → D → ℝ) :
     (FinDist.pi M).expect (fun y => payoffExt P fun r => g r (y r)) =
@@ -253,8 +262,9 @@ theorem alpha_le_varDist_scope {S : BasicSdpSolution I E} {α : ℝ} (hα : S.Is
 abbrev ScopeTuple (I : WeightedGCSP V D k) (c : Fin I.constraints.length) : Type _ :=
   {x : Fin k → D // ∀ r s : Fin k, (I.constraints.get c).scope r = (I.constraints.get c).scope s →
     x r = x s}
-/-- The scope-consistent local probability space `Ω_c` of an `α`-smooth `BasicSdpSolution`
-[Raghavendra2009Thesis, Section 7.4.1, p. 133]. -/
+/-- The scope-consistent local probability space `Ω_c` of an `α`-smooth `BasicSdpSolution`,
+whose actual minimum atom (`FiniteProbSpace.minAtom`) is bounded below by `α`
+[Raghavendra2009Thesis, Section 7.4.1, proof of Lemma 7.4.4, p. 133]. -/
 noncomputable def localProbSpace [DecidableEq V] [DecidableEq D] (S : BasicSdpSolution I E)
     {α : ℝ} (hα0 : 0 < α) (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) :
     FiniteProbSpace (ScopeTuple I c) where
@@ -308,7 +318,7 @@ theorem expect_localProbSpace [DecidableEq V] [DecidableEq D] (S : BasicSdpSolut
       (varDist S ((I.constraints.get c).scope r)).expect f :=
   (expect_localProbSpace S hα0 hα c fun x => f (x r)).trans (expect_localFinDist_coord S c r f)
 /-- The single-variable `FiniteProbSpace` `Ω_{s_r}` induced by an `α`-smooth `BasicSdpSolution`
-at position `r` of constraint `c` [Raghavendra2009Thesis, Section 7.3.1]. -/
+at position `r` of constraint `c` [Raghavendra2009Thesis, Section 7.3.1, p. 126]. -/
 noncomputable def scopeVarProbSpace (S : BasicSdpSolution I E) {α : ℝ} (hα0 : 0 < α)
     (hα : S.IsAlphaSmooth α) (c : Fin I.constraints.length) (r : Fin k) :
     FiniteProbSpace D where
@@ -497,8 +507,7 @@ theorem expect_pi_expect_noiseCubeDist (μ : FinDist ℝ D) (ε : ℝ) (hε0 : 0
   simp only [mul_add, Finset.sum_add_distrib, mul_ite, mul_zero, Finset.sum_ite_eq,
     Finset.mem_univ, ↓reduceIte, ← Finset.sum_mul, μ.sum_eq_one, one_mul]
   ring
-/-- Pushforward expectation under a coordinatewise projection on `FinDist.pi`. -/
-theorem expect_pi_comp {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β] {R : ℕ}
+private theorem expect_pi_comp {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β] {R : ℕ}
     (M : Fin R → FinDist ℝ α) (N : Fin R → FinDist ℝ β) (proj : α → β)
     (hpush : ∀ j b, (M j).expect (fun a => if proj a = b then (1 : ℝ) else 0) = (N j).pmf b)
     (g : (Fin R → β) → ℝ) :
@@ -516,12 +525,12 @@ theorem expect_pi_comp {α β : Type*} [Fintype α] [Fintype β] [DecidableEq β
       mul_comm]
     exact congrArg (· * g x) (Finset.prod_congr rfl fun j _ => hpush j (x j))
 end NoiseKernel
-/-! ### 4. Raghavendra's dictator test `DICT^ε_{V, μ}` and completeness (Lemma 7.4.2) -/
+/-! ### 4. Raghavendra's dictator test `DICT^ε_{V, μ}` and completeness (Section 7.3) -/
 section DictatorTestDef
 variable {V D : Type*} [Fintype D] {k : ℕ} {I : WeightedGCSP V D k}
   {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 /-- Per-constraint expected payoff of `DICT^ε_{V, μ}` on `F : (Fin R → D) → D → ℝ`
-[Raghavendra2009Thesis, Section 7.3.1, p. 126]. -/
+[Raghavendra2009Thesis, Section 7.3.1, pp. 126--127]. -/
 noncomputable def dictatorTestConstraint (S : BasicSdpSolution I E) (ε : ℝ) (hε0 : 0 ≤ ε)
     (hε1 : ε ≤ 1) (R : ℕ) (c : Fin I.constraints.length) (F : (Fin R → D) → D → ℝ) : ℝ :=
   (FinDist.pi fun _ : Fin R => localFinDist S c).expect fun z =>
@@ -549,7 +558,8 @@ theorem dictatorTest_eq (S : BasicSdpSolution I E) (ε : ℝ) (hε0 : 0 ≤ ε) 
     dictatorTest S ε hε0 hε1 R F = ∑ c : Fin I.constraints.length,
       (I.constraints.get c).weight * dictatorTestConstraint S ε hε0 hε1 R c F := by
   rw [dictatorTest]
-/-- **Arithmetization of `DICT^ε_{V, μ}`** [Raghavendra2009Thesis, Eq. (7.7), pp. 131--132]:
+/-- **Arithmetization of `DICT^ε_{V, μ}`**
+[Raghavendra2009Thesis, Section 7.4.1, pp. 131--132, Eq. (7.7)]:
 independent coordinate perturbations push inside `payoffExt` as `resampNoiseOp`. -/
 theorem dictatorTestConstraint_eq_resamp (S : BasicSdpSolution I E) (ε : ℝ) (hε0 : 0 ≤ ε)
     (hε1 : ε ≤ 1) (R : ℕ) (c : Fin I.constraints.length) (F : (Fin R → D) → D → ℝ) :
@@ -680,7 +690,8 @@ private theorem abs_dictatorTestConstraint_dictatorFn_sub_le [DecidableEq D]
           rw [abs_mul, abs_of_nonneg ((localFinDist S c).nonneg x)]
           exact mul_le_mul_of_nonneg_left (hpt x) ((localFinDist S c).nonneg x)
     _ = (k : ℝ) * ε * (U - L) := by rw [← Finset.sum_mul, (localFinDist S c).sum_eq_one, one_mul]
-/-- **Completeness of `DICT^ε_{V, μ}`** [Raghavendra2009Thesis, Lemma 7.4.2, p. 127]:
+/-- **Completeness of `DICT^ε_{V, μ}`**
+[Raghavendra2009Thesis, Section 7.3.2, Lemma 7.4.2, p. 127]:
 every dictator function achieves expected payoff at least `S.obj - k * ε * (U - L) * I.totalWeight`
 (yielding `S.obj - 2 * ε * k` for normalized `[-1, 1]`-bounded instances). -/
 theorem le_dictatorTest_dictatorFn [DecidableEq D] (S : BasicSdpSolution I E) (ε : ℝ)
@@ -698,8 +709,9 @@ theorem le_dictatorTest_dictatorFn [DecidableEq D] (S : BasicSdpSolution I E) (�
     exact mul_le_mul_of_nonneg_left (abs_dictatorTestConstraint_dictatorFn_sub_le S ε hε0 hε1 j c
       ((I.payoffBounded_iff_get L U).mp hb c)) (I.nonnegWeights_iff_get.mp hw c)
   linarith [(abs_le.mp hdiff).1]
-/-- **Smoothed dictator-test completeness** combining `BasicSdpSolution.smooth` (Lemma 7.4.1) and
-`le_dictatorTest_dictatorFn` (Lemma 7.4.2) [Raghavendra2009Thesis, pp. 125--127]. -/
+/-- **Smoothed dictator-test completeness** combining `BasicSdpSolution.smooth`
+(Section 7.2.4, Lemma 7.4.1, pp. 125--126) and `le_dictatorTest_dictatorFn`
+(Section 7.3.2, Lemma 7.4.2, p. 127) [Raghavendra2009Thesis]. -/
 theorem dictatorTest_smooth_dictatorFn [Fintype V] [Nonempty D] [DecidableEq D]
     (S : BasicSdpSolution I E) {α ε : ℝ} (hα0 : 0 ≤ α) (hα1 : α * (Fintype.card D : ℝ) ^ k ≤ 1)
     (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1) {R : ℕ} (j : Fin R) {L U : ℝ} (hw : I.NonnegWeights)
@@ -733,8 +745,10 @@ end DictatorTestDef
 section Quasirandomness
 variable {V D : Type*} [Fintype D] {k : ℕ} {I : WeightedGCSP V D k}
   {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-/-- Coordinate influence `Inf_ℓ(F) = ∑ a, E_{x_{-ℓ}}[Var_{x_ℓ}[F(x)_a]]` of `F : (Fin R → D) →
-D → ℝ` under product distribution `μ^R` [Raghavendra2009Thesis, Section 7.3.3]. -/
+/-- Coordinatewise vector-valued coordinate influence
+`Inf_ℓ(F) = ∑ a, E_{x_{-ℓ}}[Var_{x_ℓ}[F(x)_a]]` of `F : (Fin R → D) → D → ℝ` under product
+distribution `μ^R` [Raghavendra2009Thesis, Sections 3.4.3 and 3.4.5, pp. 40--41;
+Section 7.3.3, pp. 127--128]. -/
 noncomputable def distInfluence (μ : FinDist ℝ D) {R : ℕ} (ℓ : Fin R)
     (F : (Fin R → D) → D → ℝ) : ℝ :=
   ∑ a : D, (FinDist.pi fun _ : Fin R => μ).expect fun x =>
@@ -770,8 +784,9 @@ theorem distInfluence_resampNoiseOp_eq_vecInfluence (μ : FinDist ℝ D) {d R : 
   congr 1
   funext x r
   exact resampNoiseOp_eq_noiseOp μ ε hε0 hε1 F x (e.symm r)
-/-- Sum of smoothed coordinate influences for a simplex-valued function is at most `1 / (2 ε)`
-[Raghavendra2009Thesis, Lemma 3.0.2 and Section 7.5]. -/
+/-- Coordinatewise vector-valued extension of the sum-of-influences bound: for a simplex-valued
+function, `∑ ℓ, Inf_ℓ(T_{1-ε} F) ≤ 1 / (2 ε)`
+[Raghavendra2009Thesis, Section 3.4.3, Lemma 3.0.2, pp. 40--41; Section 7.5, p. 140]. -/
 theorem sum_distInfluence_resampNoiseOp_le (μ : FinDist ℝ D) {ε : ℝ} (hε0 : 0 < ε)
     (hε1 : ε ≤ 1) {R : ℕ} {F : (Fin R → D) → D → ℝ} (hF : IsSimplexValued F) :
     ∑ ℓ : Fin R, distInfluence μ ℓ (resampNoiseOp μ ε hε0.le hε1 F) ≤ 1 / (2 * ε) := by
@@ -784,8 +799,9 @@ theorem sum_distInfluence_resampNoiseOp_le (μ : FinDist ℝ D) {ε : ℝ} (hε0
   have hexp : (1 : ℝ) ≤ Real.exp 1 := Real.one_le_exp zero_le_one
   refine (div_le_div_of_nonneg_right hvar (by positivity)).trans ?_
   exact one_div_le_one_div_of_le (by positivity) (by nlinarith)
-/-- Convexity of `distInfluence`: the influence of a mixture is at most the average influence
-[Raghavendra2009Thesis, Proposition 3.0.13]. -/
+/-- Coordinatewise vector-valued convexity of `distInfluence`: the influence of a mixture is at
+most the average influence
+[Raghavendra2009Thesis, Section 3.4.3, Proposition 3.0.13, p. 41; Section 7.5, p. 140]. -/
 theorem distInfluence_expect_le {κ : Type*} [Fintype κ] (μ : FinDist ℝ D) (M : FinDist ℝ κ)
     {R : ℕ} (ℓ : Fin R) (F : κ → (Fin R → D) → D → ℝ) :
     distInfluence μ ℓ (fun x a => M.expect fun t => F t x a) ≤
@@ -794,7 +810,8 @@ theorem distInfluence_expect_le {κ : Type*} [Fintype κ] (μ : FinDist ℝ D) (
   simp_rw [distInfluence_eq_vecInfluence μ e]
   exact vecInfluence_expect_le (fun _ : Fin R => μ) M ℓ fun t x r => F t x (e.symm r)
 /-- **`(τ, ε)`-quasirandomness with respect to constraint `c`**: every variable in `c.scope` has
-all smoothed coordinate influences at most `τ` [Raghavendra2009Thesis, Definition 7.3.2, p. 128]. -/
+all smoothed coordinate influences at most `τ`
+[Raghavendra2009Thesis, Section 7.3.3, Definition 7.3.2, p. 128]. -/
 def IsConstraintQuasirandom (S : BasicSdpSolution I E) (ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (τ : ℝ) (c : Fin I.constraints.length) {R : ℕ} (F : (Fin R → D) → D → ℝ) : Prop :=
   ∀ (r : Fin k) (ℓ : Fin R),
@@ -809,7 +826,7 @@ theorem isConstraintQuasirandom_iff (S : BasicSdpSolution I E) (ε : ℝ) (hε0 
           (resampNoiseOp (varDist S ((I.constraints.get c).scope r)) ε hε0 hε1 F) ≤ τ := Iff.rfl
 /-- **`(β, τ, ε)`-quasirandomness with respect to `(V, μ)`**: the total weight of constraints on
 which `F` fails `(τ, ε)`-quasirandomness is at most `β * I.totalWeight`
-[Raghavendra2009Thesis, Definition 7.3.3, p. 128]. -/
+[Raghavendra2009Thesis, Section 7.3.3, Definition 7.3.3, p. 128]. -/
 def IsQuasirandom (S : BasicSdpSolution I E) (β τ ε : ℝ) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     {R : ℕ} (F : (Fin R → D) → D → ℝ) : Prop :=
   open Classical in
@@ -856,7 +873,8 @@ theorem IsQuasirandom.mono {S : BasicSdpSolution I E} {β₁ β₂ τ₁ τ₂ �
     · exact I.nonnegWeights_iff_get.mp hw c
     · exact le_rfl
 /-- **Soundness threshold `Soundness_{β, τ, ε}(DICT^ε_{V, μ})`**: supremum of `dictatorTest` over
-all simplex-valued `(β, τ, ε)`-quasirandom functions [Raghavendra2009Thesis, Definition 7.3.4]. -/
+all simplex-valued `(β, τ, ε)`-quasirandom functions
+[Raghavendra2009Thesis, Section 7.3.3, Definition 7.3.4, p. 128]. -/
 noncomputable def dictatorSoundness (S : BasicSdpSolution I E) (β τ ε : ℝ) (hε0 : 0 ≤ ε)
     (hε1 : ε ≤ 1) (R : ℕ) : ℝ :=
   sSup {v : ℝ | ∃ F : (Fin R → D) → D → ℝ,
@@ -979,6 +997,20 @@ theorem resampNoiseOp_uniform_boolMeanToSimplex {n : ℕ} (ε : ℝ) (hε0 : 0 �
         ring]
   rw [bernoulliAverage_add, bernoulliAverage_const, bernoulliAverage_const_mul]
   ring
+private theorem finDist_pi_uniform {m : ℕ} (α : Type*) [Fintype α] [Nonempty α] :
+    FinDist.pi (fun _ : Fin m => FinDist.uniform ℝ α) = FinDist.uniform ℝ (Fin m → α) := by
+  ext x
+  simp [FinDist.pi_pmf, FinDist.uniform_pmf]
+private theorem expect_fun_prod {m : ℕ} {α : Type*} [Fintype α] [Nonempty α] (f : Fin m → α → ℝ) :
+    (𝔼 x : Fin m → α, ∏ r : Fin m, f r (x r)) = ∏ r : Fin m, 𝔼 a : α, f r a := by
+  simp_rw [Fintype.expect_eq_sum_div_card, ← FinDist.expect_uniform]
+  rw [← finDist_pi_uniform, FinDist.expect_pi_prod]
+private theorem varDist_eq_uniform_of_balanced {V : Type*} {k : ℕ} {I : WeightedGCSP V Bool k}
+    {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] (S : BasicSdpSolution I E)
+    (hbal : ∀ s a, ‖S.vec s a‖ ^ 2 = 1 / 2) (s : V) :
+    varDist S s = FinDist.uniform ℝ Bool := by
+  ext a
+  simp [varDist_pmf, hbal s a, FinDist.uniform_pmf, Fintype.card_bool]
 /-- **Exact influence bridge**: on the uniform Boolean cube, the smoothed product-space influence
 of `boolMeanToSimplex g` is half `BitString.influence i (BitString.noiseOp (1 - ε) g)`. -/
 theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : ℝ) (hε0 : 0 ≤ ε)
@@ -986,10 +1018,6 @@ theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : �
     distInfluence (FinDist.uniform ℝ Bool) i
       (resampNoiseOp (FinDist.uniform ℝ Bool) ε hε0 hε1 (boolMeanToSimplex g)) =
       1 / 2 * BitString.influence i (BitString.noiseOp (1 - ε) g) := by
-  have hpi : FinDist.pi (fun _ : Fin n => FinDist.uniform ℝ Bool) =
-      FinDist.uniform ℝ (Fin n → Bool) := by
-    ext x
-    simp [FinDist.pi_pmf, FinDist.uniform_pmf, Fintype.card_bool]
   have hvar (h : (Fin n → Bool) → ℝ) (x : Fin n → Bool) :
       (FinDist.uniform ℝ Bool).variance (fun a => h (Function.update x i a)) =
         BitString.derivative i h x ^ 2 := by
@@ -1009,7 +1037,7 @@ theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : �
     simp_rw [hpt, FinDist.expect_const_mul, FinDist.expect_uniform, BitString.influence,
       Fintype.expect_eq_sum_div_card]
   rw [distInfluence_eq]
-  simp_rw [resampNoiseOp_uniform_boolMeanToSimplex, hpi]
+  simp_rw [resampNoiseOp_uniform_boolMeanToSimplex, finDist_pi_uniform Bool]
   have hupd (b : Bool) (x : Fin n → Bool) :
       (FinDist.uniform ℝ Bool).variance
         (fun a => boolMeanToSimplex (BitString.noiseOp (1 - ε) g) (Function.update x i a) b) =
@@ -1020,7 +1048,7 @@ theorem distInfluence_uniform_resampNoiseOp_boolMeanToSimplex {n : ℕ} (ε : �
   rw [Fintype.sum_bool, hterm true, hterm false]
   ring
 /-- For a balanced Boolean SDP solution (`∀ s a, ‖S.vec s a‖² = 1 / 2`), low `(1 - ε)`-stable
-influence implies `(0, τ / 2, ε₀)`-quasirandomness whenever `0 ≤ ε ≤ ε₀ ≤ 1`. -/
+influence implies `(0, τ / 2, ε₀)`-quasirandomness whenever `ε ≤ ε₀` and `0 ≤ ε₀ ≤ 1`. -/
 theorem isQuasirandom_boolMeanToSimplex_of_stableInfluence_le
     {V : Type*} {k : ℕ} {I : WeightedGCSP V Bool k} {E : Type*} [NormedAddCommGroup E]
     [InnerProductSpace ℝ E] (S : BasicSdpSolution I E)
@@ -1029,12 +1057,10 @@ theorem isQuasirandom_boolMeanToSimplex_of_stableInfluence_le
     (hinf : ∀ i, BitString.stableInfluence (1 - ε) i g ≤ τ) :
     IsQuasirandom S 0 (τ / 2) ε₀ hε0 hε1 (boolMeanToSimplex g) := by
   classical
-  have hvar (s : V) : varDist S s = FinDist.uniform ℝ Bool := by
-    ext a
-    simp [varDist_pmf, hbal s a, FinDist.uniform_pmf, Fintype.card_bool]
   have hgood (c : Fin I.constraints.length) :
       IsConstraintQuasirandom S ε₀ hε0 hε1 (τ / 2) c (boolMeanToSimplex g) := fun r i => by
-    rw [hvar, distInfluence_uniform_resampNoiseOp_boolMeanToSimplex]
+    rw [varDist_eq_uniform_of_balanced S hbal,
+      distInfluence_uniform_resampNoiseOp_boolMeanToSimplex]
     have h1 : BitString.influence i (BitString.noiseOp (1 - ε₀) g) ≤
         BitString.stableInfluence (1 - ε₀) i g :=
       BitString.influence_noiseOp_le_stableInfluence (sub_nonneg.mpr hε1) (by linarith) i g
@@ -1164,9 +1190,6 @@ private theorem expect_noiseMask_payoff (enc : BooleanSdpEncoding arity sem I S)
           ((div_le_one (Nat.cast_pos.mpr hq)).mpr (Nat.cast_le.mpr ha)) (boolMeanToSimplex g)
           fun j => enc.drawLocal c (z j) r := by
   have _ : Nonempty (Fin q) := ⟨⟨0, hq⟩⟩
-  have hvar (s : V) : varDist S s = FinDist.uniform ℝ Bool := by
-    ext b
-    simp [varDist_pmf, enc.balanced s b, FinDist.uniform_pmf, Fintype.card_bool]
   have hsat (f : Fin k → Fin n → Bool) :
       Constraint.satProb sem g ⟨enc.constraintRel c, List.ofFn f⟩ =
         payoffExt (I.constraints.get c).payoff fun r => boolMeanToSimplex g (f r) := by
@@ -1179,40 +1202,22 @@ private theorem expect_noiseMask_payoff (enc : BooleanSdpEncoding arity sem I S)
     exact congrArg (_ * ·) (Finset.prod_equiv e0 (by simp) fun r _ => by simp [e0, Fin.cast])
   simp_rw [hsat, payoffExt_eq, Finset.expect_sum_comm, ← Finset.mul_expect]
   refine Finset.sum_congr rfl fun σ _ => congrArg ((I.constraints.get c).payoff σ * ·) ?_
-  let ep : (Fin k → (Fin n → Fin q) × (Fin n → Bool)) ≃
-      (Fin k → Fin n → Fin q) × (Fin k → Fin n → Bool) :=
-    ⟨fun p => (fun r => (p r).1, fun r => (p r).2), fun p r => (p.1 r, p.2 r),
-      fun _ => rfl, fun _ => rfl⟩
-  rw [← Fintype.expect_prod_type (f := fun p : (Fin k → Fin n → Fin q) × (Fin k → Fin n → Bool) =>
-      ∏ r : Fin k, boolMeanToSimplex g (fun j =>
-        if (p.1 r j : ℕ) < a then p.2 r j else enc.drawLocal c (z j) r) (σ r)),
-    ← Fintype.expect_equiv ep (fun p => ∏ r : Fin k, boolMeanToSimplex g (fun j =>
-      if ((p r).1 j : ℕ) < a then (p r).2 j else enc.drawLocal c (z j) r) (σ r)) _ fun _ => rfl,
-    Fintype.expect_eq_sum_div_card,
-    ← FinDist.expect_uniform (R := ℝ) (α := Fin k → (Fin n → Fin q) × (Fin n → Bool))]
-  have hpi : FinDist.uniform ℝ (Fin k → (Fin n → Fin q) × (Fin n → Bool)) =
-      FinDist.pi (fun _ : Fin k => FinDist.uniform ℝ ((Fin n → Fin q) × (Fin n → Bool))) := by
-    ext p
-    simp only [FinDist.pi_pmf, FinDist.uniform_pmf, Fintype.card_fun, Fintype.card_fin,
-      Finset.prod_const, Finset.card_univ, Nat.cast_pow, inv_pow]
-  rw [hpi, FinDist.expect_pi_prod
-    (fun _ : Fin k => FinDist.uniform ℝ ((Fin n → Fin q) × (Fin n → Bool)))
-    (fun r p => boolMeanToSimplex g (fun j =>
-      if (p.1 j : ℕ) < a then p.2 j else enc.drawLocal c (z j) r) (σ r))]
+  refine (Finset.expect_congr rfl fun mask _ => expect_fun_prod (α := Fin n → Bool) fun r b =>
+      boolMeanToSimplex g (fun j =>
+        if (mask r j : ℕ) < a then b j else enc.drawLocal c (z j) r) (σ r)).trans ?_
+  rw [expect_fun_prod (α := Fin n → Fin q) fun r m => 𝔼 b : Fin n → Bool,
+    boolMeanToSimplex g (fun j =>
+      if (m j : ℕ) < a then b j else enc.drawLocal c (z j) r) (σ r)]
   refine Finset.prod_congr rfl fun r _ => ?_
-  rw [FinDist.expect_uniform, ← Fintype.expect_eq_sum_div_card, Fintype.expect_prod_type,
-    expect_noiseMaskCube hq ha (fun j => enc.drawLocal c (z j) r)
-      (fun y => boolMeanToSimplex g y (σ r)), resampNoiseOp_eq, hvar]
+  rw [expect_noiseMaskCube hq ha (fun j => enc.drawLocal c (z j) r)
+      (fun y => boolMeanToSimplex g y (σ r)),
+    resampNoiseOp_eq, varDist_eq_uniform_of_balanced S enc.balanced]
 private theorem expect_drawLocal_eq (enc : BooleanSdpEncoding arity sem I S) {n : ℕ}
     (c : Fin I.constraints.length) (h : (Fin n → Fin k → Bool) → ℝ) :
     (𝔼 z : Fin n → Fin enc.localDraws, h fun j => enc.drawLocal c (z j)) =
       (FinDist.pi fun _ : Fin n => localFinDist S c).expect h := by
   have _ : Nonempty (Fin enc.localDraws) := ⟨⟨0, enc.localDraws_pos⟩⟩
-  have hpi : FinDist.pi (fun _ : Fin n => FinDist.uniform ℝ (Fin enc.localDraws)) =
-      FinDist.uniform ℝ (Fin n → Fin enc.localDraws) := by
-    ext z
-    simp [FinDist.pi_pmf, FinDist.uniform_pmf]
-  rw [Fintype.expect_eq_sum_div_card, ← FinDist.expect_uniform, ← hpi]
+  rw [Fintype.expect_eq_sum_div_card, ← FinDist.expect_uniform, ← finDist_pi_uniform]
   refine expect_pi_comp _ _ (enc.drawLocal c) (fun _ x => ?_) h
   rw [FinDist.expect_uniform, Finset.sum_boole, localFinDist_pmf, enc.localDist_eq,
     Fintype.card_fin]
@@ -1291,7 +1296,7 @@ theorem isDictatorVsNoNotables_of_dictatorSoundness [Finite Rel]
     · linarith [(CSP.expectedSatFraction_mem_Icc sem hg (booleanDictatorCSP enc a q n)).2]
 end BooleanEncoding
 end BooleanBridge
-/-! ### 7. Basic SDP integrality-gap curve `S_Λ(c)` (Thesis Section 7.1, p. 119) -/
+/-! ### 7. Threshold Basic SDP integrality-gap curve (Section 5.2, p. 79; Section 7.1, p. 120) -/
 section GapCurve
 variable {D : Type*} [Fintype D] {k : ℕ}
 /-- A `WeightedGCSP` is a normalized `Λ`-instance if weights are nonnegative, sum to `1`, and
@@ -1303,7 +1308,9 @@ omit [Fintype D] in
 theorem isNormalizedInstanceOf_iff {V : Type*} (Λ : Set ((Fin k → D) → ℝ))
     (I : WeightedGCSP V D k) : IsNormalizedInstanceOf Λ I ↔
       I.NonnegWeights ∧ I.totalWeight = 1 ∧ ∀ c ∈ I.constraints, c.payoff ∈ Λ := Iff.rfl
-/-- **Basic SDP integrality-gap curve `S_Λ(c)`** [Raghavendra2009Thesis, Section 7.1, p. 119]. -/
+/-- **Threshold Basic SDP integrality-gap curve** (using `c ≤ I.sdpValue`), inspired by the
+exact-value `Gap_Λ(c)` (where `sdp(I) = c`)
+[Raghavendra2009Thesis, Section 5.2, p. 79; Section 7.1, p. 120]. -/
 noncomputable def gapCurve (Λ : Set ((Fin k → D) → ℝ)) (c : ℝ) : ℝ :=
   sInf {v : ℝ | ∃ (n : ℕ) (I : WeightedGCSP (Fin n) D k),
     IsNormalizedInstanceOf Λ I ∧ c ≤ I.sdpValue ∧ I.integralOpt = v}
@@ -1311,7 +1318,8 @@ noncomputable def gapCurve (Λ : Set ((Fin k → D) → ℝ)) (c : ℝ) : ℝ :=
 theorem gapCurve_eq (Λ : Set ((Fin k → D) → ℝ)) (c : ℝ) :
     gapCurve Λ c = sInf {v : ℝ | ∃ (n : ℕ) (I : WeightedGCSP (Fin n) D k),
       IsNormalizedInstanceOf Λ I ∧ c ≤ I.sdpValue ∧ I.integralOpt = v} := by rw [gapCurve]
-/-- Worst-case Basic SDP integrality-gap ratio of `Λ` over normalized instances (`sdpValue > 0`). -/
+/-- Worst-case Basic SDP integrality-gap ratio of `Λ` over normalized instances (`sdpValue > 0`),
+matching `GapRatio_Λ` [Raghavendra2009Thesis, Section 7.1, p. 120]. -/
 noncomputable def gapRatio (Λ : Set ((Fin k → D) → ℝ)) : ℝ :=
   sInf {r : ℝ | ∃ (n : ℕ) (I : WeightedGCSP (Fin n) D k),
     IsNormalizedInstanceOf Λ I ∧ 0 < I.sdpValue ∧ I.integralityGap = r}
