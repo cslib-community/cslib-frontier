@@ -18,7 +18,6 @@ import CslibFrontier.Foundations.Geometry.Polygonal.Segment
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 import CslibFrontier.Foundations.Geometry.Polygonal.Concatenate
 import CslibFrontier.Foundations.Geometry.Polygonal.RouteIntersectionParity
-import Mathlib.Data.List.GetD
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.FinCases
 
