@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.InvisDefs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -135,22 +136,6 @@ private theorem eval_ddhLoop_rand_eq [Fintype G₀] (g₀ : G₀)
         rfl
       · simp [hf, run_pure, ProbComp.eval_pure]
 
-private theorem pmf_bind_pull2 {α β γ δ : Type} (μ₁ : PMF α) (μ₂ : PMF β) (ν : PMF γ)
-    (k : α → β → γ → PMF δ) :
-    (μ₁.bind fun x => μ₂.bind fun y => ν.bind fun z => k x y z) =
-      ν.bind fun z => μ₁.bind fun x => μ₂.bind fun y => k x y z := by
-  rw [show (fun x => μ₂.bind fun y => ν.bind fun z => k x y z) =
-      fun x => ν.bind fun z => μ₂.bind fun y => k x y z from funext fun _ => PMF.bind_comm ..,
-    PMF.bind_comm]
-
-private theorem pmf_bind_pull3 {α β γ δ ε : Type} (μ₁ : PMF α) (μ₂ : PMF β) (μ₃ : PMF γ)
-    (ν : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ₁.bind fun x => μ₂.bind fun y => μ₃.bind fun w => ν.bind fun z => k x y w z) =
-      ν.bind fun z => μ₁.bind fun x => μ₂.bind fun y => μ₃.bind fun w => k x y w z := by
-  rw [show (fun x => μ₂.bind fun y => μ₃.bind fun w => ν.bind fun z => k x y w z) =
-      fun x => ν.bind fun z => μ₂.bind fun y => μ₃.bind fun w => k x y w z from
-        funext fun _ => pmf_bind_pull2 .., PMF.bind_comm]
-
 private theorem bfrom_invisSel_eq_ddhReal [DecidableEq F] [Fintype G₀] [DecidableEq G₀]
     [Fintype G₁] [DecidableEq G₁] [Fintype Gₜ] [DecidableEq Gₜ]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype M] [DecidableEq M] {P : ℕ}
@@ -162,13 +147,13 @@ private theorem bfrom_invisSel_eq_ddhReal [DecidableEq F] [Fintype G₀] [Decida
   unfold saltedConfirmerInvisDDHRealGame bfromGame evalAgainstOracle saltedConfirmerInvisSelExp
   simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   symm
-  rw [pmf_bind_pull2]
-  refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
-  rw [pmf_bind_pull2]
-  refine congrArg (PMF.bind _) (funext fun skS => congrArg (PMF.bind _) (funext fun skC => ?_))
+  refine (congrArg (PMF.bind _) (funext fun _ => bind_comm_triple ..)).trans ?_
   rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun a =>
-    eval_ddhLoop_real_eq g₀ g₁ sel fresh skS skC a H B q [] .start)
+  refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
+  rw [PMF.bind_comm]
+  exact congrArg (PMF.bind _) (funext fun skS => congrArg (PMF.bind _) (funext fun skC =>
+    congrArg (PMF.bind _) (funext fun a =>
+      eval_ddhLoop_real_eq g₀ g₁ sel fresh skS skC a H B q [] .start)))
 
 private theorem bfrom_invisIdealSel_eq_ddhRand [DecidableEq F] [Fintype G₀] [DecidableEq G₀]
     [Fintype G₁] [DecidableEq G₁] [Fintype Gₜ] [DecidableEq Gₜ]
@@ -183,13 +168,15 @@ private theorem bfrom_invisIdealSel_eq_ddhRand [DecidableEq F] [Fintype G₀] [D
     saltedConfirmerInvisIdealSelExp
   simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   symm
-  rw [pmf_bind_pull3]
+  refine (congrArg (PMF.bind _) (funext fun _ =>
+    (congrArg (PMF.bind _) (funext fun _ => bind_comm_triple ..)).trans
+      (bind_comm_triple ..))).trans ?_
+  rw [PMF.bind_comm]
   refine congrArg (PMF.bind O.toPMF) (funext fun H => ?_)
-  rw [pmf_bind_pull3]
-  refine congrArg (PMF.bind _) (funext fun skS => congrArg (PMF.bind _) (funext fun skC => ?_))
-  rw [pmf_bind_pull2]
-  exact congrArg (PMF.bind _) (funext fun a =>
-    eval_ddhLoop_rand_eq g₀ hg₀ g₁ sel fresh skS skC a H B q [] .start)
+  rw [PMF.bind_comm]
+  exact congrArg (PMF.bind _) (funext fun skS => congrArg (PMF.bind _) (funext fun skC =>
+    congrArg (PMF.bind _) (funext fun a =>
+      eval_ddhLoop_rand_eq g₀ hg₀ g₁ sel fresh skS skC a H B q [] .start)))
 
 /-- **Conditional `(P, T)`-`BF-ROM` Real-vs-Random Invisibility Reduction Step.** Under `#25914`,
 this is a conditional reduction step given a bound `eps_ddh` on the trapdoor-free DDH target games

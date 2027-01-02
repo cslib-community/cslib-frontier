@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Games
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
@@ -62,21 +63,6 @@ private theorem pair_eq_iff_blsPerm_eq {F G₀ G₁ Gₜ : Type} [Field F] [AddC
   rw [map_smul, ← LinearMap.map_smul₂, hpair.eq_iff]
   exact blsPerm_eq_iff sk σ h
 
-private def csPlantSlice {Salt M X : Type} [DecidableEq Salt] (a : Salt) (H0 : Salt × M → X)
-    (h : M → X) : Salt × M → X
-  | (a', m') => if a' = a then h m' else H0 (a', m')
-
-private theorem extend_eq_csPlantSlice {Salt M X : Type} [DecidableEq Salt] (a : Salt)
-    (H0 : Salt × M → X) (h : M → X) :
-    Function.extend (fun m : M => (a, m)) h H0 = csPlantSlice a H0 h := by
-  funext ⟨a', m'⟩
-  by_cases ha : a' = a
-  · subst ha
-    have hinj : Function.Injective fun m : M => (a', m) := fun _ _ hm => congrArg Prod.snd hm
-    simp [csPlantSlice, hinj.extend_apply]
-  · have hnot : ¬ ∃ m : M, (a, m) = (a', m') := fun ⟨_, hm⟩ => ha (congrArg Prod.fst hm).symm
-    simp [csPlantSlice, ha, Function.extend_apply' _ _ _ hnot]
-
 private def patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [DecidableEq Salt] (a : Salt)
     (H0 : ConfirmerRoDomain Salt G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F)
     (hAux : ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) (hMsg : M → G₀) :
@@ -107,7 +93,7 @@ private theorem sum_toReal_patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [Finty
   rw [Probability.PMF.sum_bind_mul]
   refine Finset.sum_congr rfl fun H0 _ => congrArg _ ?_
   simp_rw [Probability.PMF.sum_bind_mul,
-    Probability.PMF.sum_pure_toReal_mul (Finset.mem_univ _), extend_eq_csPlantSlice]
+    Probability.PMF.sum_pure_toReal_mul (Finset.mem_univ _), extend_eq_plantSlice]
   let swap : (ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) × (M → G₀) →
       (ConfirmerRoTag G₀ G₁ Gₜ M → ConfirmerRoOut G₀ F) × (M → G₀) := fun (hAux, hMsg) =>
     (fun
@@ -120,11 +106,11 @@ private theorem sum_toReal_patchMsgSlice {F G₀ G₁ Gₜ Salt M : Type} [Finty
   simp_rw [Finset.mul_sum]
   rw [← Fintype.sum_prod_type', Fintype.sum_equiv hinv.toPerm _ (fun p =>
       (uniformOracle _ _ p.1).toReal * ((uniformOracle M G₀ p.2).toReal *
-        φ (csPlantSlice a H0 p.1))) fun p => by
+        φ (plantSlice a H0 p.1))) fun p => by
     simp only [Function.Involutive.coe_toPerm, swap, uniformOracle, PMF.uniformOfFintype_apply]
     congr 3
     funext ⟨a', tag⟩
-    by_cases h : a' = a <;> cases tag <;> simp [csPlantSlice, patchMsgSlice, h],
+    by_cases h : a' = a <;> cases tag <;> simp [plantSlice, patchMsgSlice, h],
     Fintype.sum_prod_type]
   refine Finset.sum_congr rfl fun _ _ => ?_
   dsimp only
@@ -346,11 +332,6 @@ private theorem bfrom_forge_eq_avg [DecidableEq F] [Fintype G₀] [DecidableEq G
     Finset.sum_comm.trans (Finset.sum_congr rfl fun H _ => Finset.sum_congr rfl fun skS _ => ?_))
   ring
 
-private theorem sum_pmf_toReal_le {α : Type} [Fintype α] (μ : PMF α) {c : ℝ} {f : α → ℝ}
-    (hf : ∀ x, f x ≤ c) : ∑ x, (μ x).toReal * f x ≤ c :=
-  (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
-    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
-
 private theorem avg_le_const {α : Type} [Fintype α] [Nonempty α] {c : ℝ} {f : α → ℝ}
     (hf : ∀ x, f x ≤ c) : (Fintype.card α : ℝ)⁻¹ * ∑ x : α, f x ≤ c := by
   have hne : (Fintype.card α : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := α)
@@ -377,7 +358,7 @@ private theorem bfrom_forge_salt_split [DecidableEq F] [Fintype G₀] [Decidable
     by_cases ha : a ∈ badSalts
     · rw [ite_eq_left ha]
       have h1 : forgeSaltProb g₀ pair g₁ q O B a ≤ 1 :=
-        avg_le_const fun _ => sum_pmf_toReal_le _ fun _ =>
+        avg_le_const fun _ => Probability.PMF.sum_mul_le _ _ _ fun _ =>
           avg_le_const fun _ => Probability.PMF.toReal_apply_le_one _ _
       linarith [hextra_nn a, show (0 : ℝ) ≤ 1 / (Fintype.card G₀ : ℝ) by positivity]
     · rw [ite_eq_right ha, zero_add]
@@ -518,19 +499,6 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
-private theorem sum_pmf_toReal_add_mul {α : Type} [Fintype α] (μ : PMF α) (c k : ℝ) (f : α → ℝ) :
-    ∑ x, (μ x).toReal * (c + k * f x) = c + k * ∑ x, (μ x).toReal * f x := by
-  simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul,
-    ← mul_assoc, mul_comm _ k, mul_assoc, ← Finset.mul_sum]
-
-private theorem pmf_bind_pull3 {α β γ δ : Type} (μ₁ : PMF α) (μ₂ : PMF β) (ν : PMF γ)
-    (k : α → β → γ → PMF δ) :
-    (μ₁.bind fun x => μ₂.bind fun y => ν.bind fun z => k x y z) =
-      ν.bind fun z => μ₁.bind fun x => μ₂.bind fun y => k x y z := by
-  rw [show (fun x => μ₂.bind fun y => ν.bind fun z => k x y z) =
-      fun x => ν.bind fun z => μ₂.bind fun y => k x y z from funext fun _ => PMF.bind_comm ..,
-    PMF.bind_comm]
-
 omit [AddCommGroup Gₜ] [Module F Gₜ] in
 private theorem avg_fdhTarget_eq_cdhGame {P q T : ℕ} (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
@@ -573,15 +541,10 @@ private theorem avg_fdhTarget_eq_cdhGame {P q T : ℕ} (g₀ : G₀)
               (forgeToFdh g₀ g₁ skC a H0 hAux B) by
       rw [saltedConfirmerForgeCDHGame, dite_eq_left hQ]
       simp_rw [hpt]
-      rw [show (fun skS : Fˣ => (PMF.uniformOfFintype G₀).bind fun y =>
-            (PMF.uniformOfFintype F).bind fun skC => _) =
-          (fun skS : Fˣ => (PMF.uniformOfFintype G₀).bind fun y =>
-            (PMF.uniformOfFintype Salt).bind fun a => (PMF.uniformOfFintype F).bind fun skC => _)
-          from funext fun _ => congrArg (PMF.bind _) (funext fun _ => PMF.bind_comm ..),
-        pmf_bind_pull3]
-      exact congrArg (PMF.bind _) (funext fun _ => (pmf_bind_pull3 ..).trans
-        (congrArg (PMF.bind _) (funext fun _ => (pmf_bind_pull3 ..).trans
-          (congrArg (PMF.bind _) (funext fun _ => pmf_bind_pull3 ..))))),
+      rw [← bind_comm_triple]
+      refine congrArg (PMF.bind _) (funext fun _ => ?_)
+      exact (congrArg (PMF.bind _) (funext fun _ => bind_comm_triple ..)).trans
+        (bind_comm_triple ..),
       Game.coe_succProbability]
     simp_rw [Probability.PMF.bind_apply_toReal, Probability.PMF.uniformOfFintype_apply_toReal,
       ← Finset.mul_sum, Game.coe_succProbability]
@@ -603,7 +566,7 @@ public theorem bfrom_saltedConfirmerForge_zero_le {P q : ℕ} (g₀ : G₀)
   rw [add_zero]
   refine avg_le_const fun skC => ?_
   rw [sum_toReal_patchMsgSlice O a ha]
-  exact sum_pmf_toReal_le _ fun H0 => sum_pmf_toReal_le _ fun hAux => by
+  exact Probability.PMF.sum_mul_le _ _ _ fun H0 => Probability.PMF.sum_mul_le _ _ _ fun hAux => by
     simpa only [mul_zero, Nat.cast_zero, zero_mul, add_zero] using
       good_salt_forge_fdh_le g₀ hpair skC a H0 hAux hB
 
@@ -636,8 +599,9 @@ public theorem bfrom_saltedConfirmerForge_le_of_cdh_le {P q T : ℕ} (g₀ : G�
           ∑ hAux, (uniformOracle _ _ hAux).toReal * (1 / (Fintype.card G₀ : ℝ) +
             (((q + 1) * T : ℕ) : ℝ) * (Game.succProbability (saltedFdhTargetInvertGame
               (fun s => blsPerm s) q T O0 (forgeToFdh g₀ g₁ skC a H0 hAux B)) : ℝ)) by
-      simp_rw [sum_pmf_toReal_add_mul, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-        nsmul_eq_mul, mul_add, ← mul_assoc, inv_mul_cancel₀ hFne, one_mul, ← Finset.mul_sum]
+      simp_rw [Probability.PMF.sum_affine, Finset.sum_add_distrib, Finset.sum_const,
+        Finset.card_univ, nsmul_eq_mul, mul_add, ← mul_assoc, inv_mul_cancel₀ hFne, one_mul,
+        ← Finset.mul_sum]
       dsimp only [cdhAt]
       ring]
     refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun skC _ => ?_) (by positivity)

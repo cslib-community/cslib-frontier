@@ -7,9 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Soundness
+public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Games
 public import CslibFrontier.Crypto.Negligible
+import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Soundness
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.Linarith
@@ -62,22 +65,6 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
-omit [DecidableEq Salt] in
-private theorem sound_two_of_exp {S T P : ℕ} {p slack : ℝ} (hslack : 0 < slack)
-    (hregime : ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) ≤ (P : ℝ))
-    (hexp : 1 ≤ P →
-      p ≤ Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) / (P : ℝ)) *
-            ((P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) +
-          (2 : ℝ) ^ (-slack)) :
-    p ≤ 2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) +
-      (2 : ℝ) ^ (-slack) := by
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (by positivity) hregime
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have h2 : Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) / (P : ℝ)) ≤ 2 :=
-    (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))).trans_eq (Real.exp_log two_pos)
-  exact (hexp (Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos)).trans
-    (add_le_add (mul_le_mul_of_nonneg_right h2 (by positivity)) le_rfl)
-
 omit [Module F G₀] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
   [Nonempty Salt] in
 private theorem sound_zero_of_bfrom {Out : Type} {T : ℕ}
@@ -118,8 +105,11 @@ public theorem airom_saltedConfirmerConfirmSound_le_two {S T P : ℕ} {g₀ : G�
     (Game.succProbability (saltedConfirmerConfirmSoundGame g₀ pair g₁ A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
-  sound_two_of_exp (Salt := Salt) (F := F) hslack hregime fun hP =>
-    airom_saltedConfirmerConfirmSound_le hg₀ pair g₁ A hA hP hslack
+  airom_to_bfrom_search_two_of_le (saltedConfirmerConfirmSoundExp g₀ pair g₁)
+    (fun _ hB => isQueryBounded_saltedConfirmerConfirmSoundExp g₀ pair g₁ hB) A hA hslack hregime
+    fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_saltedConfirmerConfirmSound_le hg₀ pair g₁ O (A.online σ) (hA.online_bounded σ)
 
 /-- **Junk-free pure-ROM (`S = 0`) Confirmation Soundness.** -/
 public theorem airom_saltedConfirmerConfirmSound_zero_le {T : ℕ} {g₀ : G₀} (hg₀ : g₀ ≠ 0)
@@ -154,8 +144,11 @@ public theorem airom_saltedConfirmerDisavowSound_le_two {S T P : ℕ} {g₀ : G�
     (Game.succProbability (saltedConfirmerDisavowSoundGame g₀ pair g₁ A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) +
         (2 : ℝ) ^ (-slack) :=
-  sound_two_of_exp (Salt := Salt) (F := F) hslack hregime fun hP =>
-    airom_saltedConfirmerDisavowSound_le hg₀ pair g₁ A hA hP hslack
+  airom_to_bfrom_search_two_of_le (saltedConfirmerDisavowSoundExp g₀ pair g₁)
+    (fun _ hB => isQueryBounded_saltedConfirmerDisavowSoundExp g₀ pair g₁ hB) A hA hslack hregime
+    fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_saltedConfirmerDisavowSound_le hg₀ pair g₁ O (A.online σ) (hA.online_bounded σ)
 
 /-- **Junk-free pure-ROM (`S = 0`) Disavowal Soundness.** -/
 public theorem airom_saltedConfirmerDisavowSound_zero_le {T : ℕ} {g₀ : G₀} (hg₀ : g₀ ≠ 0)
@@ -335,26 +328,13 @@ private theorem prob_uniform_snd_eq_zero {D : Type} [Fintype D] [DecidableEq D] 
     (d : D) :
     ((uniformOracle D (ConfirmerRoOut G₀ F)).bind fun H =>
       PMF.pure (decide ((H d).2 = 0))) true = (Fintype.card F : ENNReal)⁻¹ := by
-  classical
-  have h1 := Probability.PMF.bind_uniformOfFintype_pi_eval (ι := D) (α := ConfirmerRoOut G₀ F) d
-    (fun p => PMF.pure (decide (p.2 = 0)))
-  rw [uniformOracle, h1, PMF.bind_apply, tsum_fintype]
-  have hcard : (Finset.univ.filter fun p : G₀ × F => p.2 = 0).card = Fintype.card G₀ := by
-    have heq : (Finset.univ.filter fun p : G₀ × F => p.2 = 0) =
-        Finset.univ.image (fun x : G₀ => (x, (0 : F))) := by
-      ext ⟨x, c⟩
-      simp [eq_comm]
-    rw [heq, Finset.card_image_of_injective _ fun _ _ h => (Prod.mk.inj h).1, Finset.card_univ]
-  have hsum : ∑ p : G₀ × F, (PMF.uniformOfFintype (G₀ × F) p) *
-      PMF.pure (decide (p.2 = 0)) true =
-      ((Finset.univ.filter fun p : G₀ × F => p.2 = 0).card : ENNReal) *
-        (Fintype.card (G₀ × F) : ENNReal)⁻¹ := by
-    simp only [PMF.pure_apply, mul_ite, mul_one, mul_zero, ← Finset.sum_filter,
-      PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, eq_comm (a := true),
-      decide_eq_true_eq]
-  rw [hsum, hcard, Fintype.card_prod, Nat.cast_mul, ENNReal.mul_inv (Or.inl (by simp))
-    (Or.inl (ENNReal.natCast_ne_top _)), ← mul_assoc,
-    ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _), one_mul]
+  rw [uniformOracle, Probability.PMF.bind_uniformOfFintype_pi_eval (ι := D)
+      (α := ConfirmerRoOut G₀ F) d (fun p => PMF.pure (decide (p.2 = 0))),
+    show (fun p : ConfirmerRoOut G₀ F => PMF.pure (decide (p.2 = 0))) =
+      (fun c : F => PMF.pure (decide (c = 0))) ∘ Prod.snd from rfl, ← PMF.bind_map,
+    Probability.PMF.uniformOfFintype_prod_map_snd]
+  simpa only [eq_comm (a := (0 : F))] using
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : F)
 
 omit [DecidableEq G₀] [Module F G₀] [DecidableEq Salt] in
 private theorem prob_uniform_bind_salt_skC_snd_eq_zero {D : Type} [Fintype D] [DecidableEq D]

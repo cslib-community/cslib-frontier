@@ -30,7 +30,9 @@ witness.
 Per `#25914`, the `T >= 1` theorems below are conditional reduction steps rather than standalone
 computational co-CDH security theorems, because `hCdh` / `hCdhBound` bounds the proof-built
 trapdoor-free target game `saltedConfirmerForgeCDHGame` without an adversary efficiency class or
-reduction efficiency witness.
+reduction efficiency witness. Moreover, for `T >= 2`, `hCdhBound` requires `P < |F|` (at
+`P >= |G1|` with `|Salt| >= 2`, a bit-fixing oracle `O` can encode dlog tables on an auxiliary
+salt via `.confirm` tags, cf. `CslibFrontier/Crypto/Models/AIROM/SaltedFDH/Bounds.lean`).
 
 ## Main results
 
@@ -62,14 +64,6 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
-private theorem cs_exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (by positivity) hregime
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos,
-    (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))).trans_eq (Real.exp_log two_pos)⟩
-
 /-- **Unconditional Zero-Query (`T = 0`) `AI-ROM` Unforgeability.** In the presampling regime
 `(S + slack) * (q + 1) <= P`, any `(S, 0)`-`AI-ROM` adaptive `q`-signing-query malicious confirmer
 forges with probability at most `2 * (P / |Salt| + 1 / |G0|) + 2 ^ (-slack)` (with no co-CDH term
@@ -82,14 +76,12 @@ public theorem airom_saltedConfirmerForge_zeroQuery_le {S q P : ℕ} (g₀ : G�
     (hregime : ((S : ℝ) + slack) * ((q + 1 : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (saltedConfirmerForgeGame g₀ pair g₁ q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := cs_exp_log_two_le_two hslack (Nat.succ_pos q) hregime
-  have hmain := airom_to_bfrom_search_of_le (saltedConfirmerForgeExp g₀ pair g₁ q)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedConfirmerForgeExp g₀ pair g₁ q)
     (fun _ hB => by simpa using isQueryBounded_saltedConfirmerForgeExp g₀ pair g₁ hB)
-    A hA hP hslack fun O σ => by
+    A hA hslack hregime fun O σ => by
       rw [← Game.coe_succProbability]
       exact bfrom_saltedConfirmerForge_zero_le g₀ hpair O (A.online σ) (hA.online_bounded σ)
-  exact hmain.trans (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
 
 /-- **Conditional `(S, T)`-`AI-ROM` Malicious-Confirmer Unforgeability Reduction Step.** Lifts
 `bfrom_saltedConfirmerForge_le_of_cdh_le` through bit-fixing presampling assuming `hCdh` on
@@ -135,13 +127,13 @@ public theorem airom_saltedConfirmerForge_le_two_of_cdh_le {S q T P : ℕ} (g₀
     (Game.succProbability (saltedConfirmerForgeGame g₀ pair g₁ q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ) +
             (((q + 1) * T : ℕ) : ℝ) * eps_cdh) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := cs_exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
-    hregime
-  have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => (0, 0)⟩ (fun _ => false))
-  exact (airom_saltedConfirmerForge_le_of_cdh_le g₀ hg₀ hpair A hA hP hslack hCdh).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedConfirmerForgeExp g₀ pair g₁ q)
+    (fun _ hB => isQueryBounded_saltedConfirmerForgeExp g₀ pair g₁ hB) A hA hslack hregime
+    fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_saltedConfirmerForge_le_of_cdh_le g₀ hg₀ hpair O (A.online σ)
+        (hA.online_bounded σ) (hCdh O σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) Malicious-Confirmer Unforgeability.** With `0` bits of advice,
 `saltedConfirmerForgeGame` equals the empty-oracle `BF-ROM` game, giving the exact bound
@@ -203,11 +195,12 @@ public theorem negligible_airom_saltedConfirmerForge_of_cdh_le
     [∀ n, DecidableEq (Gₜ n)] [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)]
     [∀ n, DecidableEq (Salt n)] [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
     {S q T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0} (g₀ : ∀ n, G₀ n)
-    (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n)
+    (hg₀ : ∀ᶠ n in Filter.atTop, Function.Bijective fun k : F n => k • g₀ n)
     (pair : ∀ n, G₀ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n) (g₁ : ∀ n, G₁ n)
-    (hpair : ∀ n, Function.Injective fun σ : G₀ n => pair n σ (g₁ n))
+    (hpair : ∀ᶠ n in Filter.atTop, Function.Injective fun σ : G₀ n => pair n σ (g₁ n))
     (A : ∀ n, ConfirmerForgeAdversary (F n) (G₀ n) (G₁ n) (Gₜ n) (Salt n) (M n) (State n) (S n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n)) (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) (hq : PolynomiallyBounded q)
+    (hT : PolynomiallyBounded T)
     (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hG₀ : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0))
     (hEps : Negligible eps_cdh)
@@ -229,19 +222,19 @@ public theorem negligible_airom_saltedConfirmerForge_of_cdh_le
         2 * ((polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
           (1 : ℝ) / (Fintype.card (G₀ n) : ℝ) + (polyQT n : ℝ) * (eps_cdh n : ℝ)) +
         ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hCdhBound] with n hCdh
+    filter_upwards [hg₀, hpair, hA, hCdhBound] with n hg₀n hpairn hAn hCdh
     have hqle : (((q n + 1) * T n : ℕ) : ℝ) ≤ (polyQT n : ℝ) := by
       exact_mod_cast Nat.mul_le_mul_left (q n + 1) (Nat.le_succ (T n))
     by_cases hS0 : S n = 0
     · rw [ite_eq_left hS0] at hCdh
-      have h0 := forge_eq_zero_advice hS0 (g₀ n) (hg₀ n) (hpair n) (A n) (hA n) hCdh
+      have h0 := forge_eq_zero_advice hS0 (g₀ n) hg₀n hpairn (A n) hAn hCdh
       nlinarith [NNReal.coe_nonneg (eps_cdh n),
         show 0 ≤ (polyS n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) by positivity,
         show 0 ≤ (1 : ℝ) / (Fintype.card (G₀ n) : ℝ) by positivity,
         show 0 ≤ ((2 : ℝ) ^ (n + 1))⁻¹ by positivity]
     · rw [ite_eq_right hS0] at hCdh
       have hS1 : 1 ≤ S n := Nat.pos_of_ne_zero hS0
-      have h2 := airom_saltedConfirmerForge_le_two_of_cdh_le (g₀ n) (hg₀ n) (hpair n) (A n) (hA n)
+      have h2 := airom_saltedConfirmerForge_le_two_of_cdh_le (g₀ n) hg₀n hpairn (A n) hAn
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
         (by exact_mod_cast (le_rfl : (S n + (n + 1)) * polyQT n ≤ _)) hCdh
       rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h2

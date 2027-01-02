@@ -126,7 +126,8 @@ register_result "airom-salted-confirmer-sig-airom-forge" where
     #25914, the T >= 1 theorems are conditional reduction steps rather than standalone \
     computational co-CDH security theorems, because hCdh / hCdhBound bounds \
     saltedConfirmerForgeCDHGame directly without an adversary efficiency class or reduction \
-    efficiency certificate."
+    efficiency certificate; moreover, for T >= 2, hCdhBound requires P < |F| (at P >= |G1| with \
+    |Salt| >= 2, O can encode dlog tables on an auxiliary salt via .confirm tags)."
 
 register_result "airom-salted-confirmer-sig-bfrom-invis-zero" where
   title := "Unconditional zero-query BF-ROM invisibility and opacity bounds"
@@ -181,7 +182,8 @@ register_result "airom-salted-confirmer-sig-airom-invis" where
     T >= 1 DDH theorems are conditional reduction steps rather than standalone computational DDH \
     security theorems, because hDdh / hDdhBound bounds (saltedConfirmerInvisDDHRealGame, \
     saltedConfirmerInvisDDHRandGame) without an adversary efficiency class or reduction efficiency \
-    certificate."
+    certificate; moreover, for T >= 2, hDdhBound requires P < |F| (at P >= |G0| with |Salt| >= 2, \
+    O can encode dlog tables on an auxiliary salt via .confirm tags)."
 
 register_result "airom-salted-confirmer-sig-separation" where
   title := "Unsalted preprocessing attacks and concrete 3-way salted separation"

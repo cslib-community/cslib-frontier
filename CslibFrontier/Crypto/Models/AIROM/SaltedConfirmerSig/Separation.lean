@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.ForgeBounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.InvisBounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Tactic.Linarith
@@ -305,10 +306,9 @@ public theorem advantage_unsaltedConfirmerInvisLRAdversary_eq
     have hprod (c : G₀) :
         ((PMF.uniformOfFintype (ConfirmerRoOut G₀ F)).bind fun p =>
           PMF.pure (decide (p.1 = c))) true = (Fintype.card G₀ : ℝ≥0∞)⁻¹ := by
-      rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
-      simp only [PMF.bind_map, Function.comp_def]
-      rw [show (fun a : G₀ => (PMF.uniformOfFintype F).bind fun _ => PMF.pure (decide (a = c))) =
-          fun a => PMF.pure (decide (a = c)) from funext fun _ => PMF.bind_const _ _]
+      rw [show (fun p : ConfirmerRoOut G₀ F => PMF.pure (decide (p.1 = c))) =
+          (fun x : G₀ => PMF.pure (decide (x = c))) ∘ Prod.fst from rfl, ← PMF.bind_map,
+        Probability.PMF.uniformOfFintype_prod_map_fst]
       simpa only [eq_comm (a := c)] using
         Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c
     exact Probability.PMF.bind_apply_of_forall _ fun _ => hprod _

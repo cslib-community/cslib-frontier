@@ -13,7 +13,8 @@ import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.InvisDDH
 import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.InvisZeroQuery
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformPi -- shake: keep
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.Linarith
@@ -35,7 +36,9 @@ closed `T = 1` non-vacuity witness.
 Per `#25914`, the `T >= 1` DDH theorems below are conditional reduction steps rather than
 standalone computational DDH security theorems, because `hDdh` / `hDdhBound` bounds the
 proof-built trapdoor-free DDH target games without an adversary efficiency class or reduction
-efficiency witness.
+efficiency witness. Moreover, for `T >= 2`, `hDdhBound` requires `P < |F|` (at `P >= |G0|` with
+`|Salt| >= 2`, a bit-fixing oracle `O` can encode dlog tables on an auxiliary salt via `.confirm`
+tags, cf. `CslibFrontier/Crypto/Models/AIROM/SaltedFDH/Bounds.lean`).
 
 ## Main results
 
@@ -307,9 +310,9 @@ public theorem negligible_airom_saltedConfirmerInvisRealIdeal_of_ddh_le
     [∀ n, Fintype (Gₜ n)] [∀ n, DecidableEq (Gₜ n)] [∀ n, Fintype (Salt n)]
     [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] [∀ n, Fintype (M n)]
     [∀ n, DecidableEq (M n)] {S q T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0} (g₀ : ∀ n, G₀ n)
-    (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n) (g₁ : ∀ n, G₁ n)
+    (hg₀ : ∀ᶠ n in Filter.atTop, Function.Bijective fun k : F n => k • g₀ n) (g₁ : ∀ n, G₁ n)
     (A : ∀ n, ConfirmerInvisAdversary (F n) (G₀ n) (G₁ n) (Gₜ n) (Salt n) (M n) (State n) (M n)
-      (S n)) (hA : ∀ n, (A n).IsQueryBounded (T n)) (hq : PolynomiallyBounded q)
+      (S n)) (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n)) (hq : PolynomiallyBounded q)
     (hT : PolynomiallyBounded T) (hEps : ∀ d, Negligible (eps_ddh d))
     (hDdhBound : ∀ d, ∀ᶠ n in Filter.atTop,
       let P : ℕ :=
@@ -327,17 +330,17 @@ public theorem negligible_airom_saltedConfirmerInvisRealIdeal_of_ddh_le
         (saltedConfirmerInvisIdealGame (g₀ n) (g₁ n) (q n) (A n)) :=
   negligible_airom_invis_of_cases (S := S) (q := q) (T := T) 1 hq hT hEps
     (fun d => by
-      filter_upwards [hDdhBound d] with n hDdh hS0
+      filter_upwards [hg₀, hDdhBound d] with n hg₀n hDdh hS0
       dsimp only at hDdh
       rw [ite_eq_left hS0] at hDdh
       simpa only [NNReal.coe_one, one_mul] using
-        invisRealIdeal_eq_zero_advice hS0 (g₀ n) (hg₀ n) (g₁ n) (A n) hDdh)
+        invisRealIdeal_eq_zero_advice hS0 (g₀ n) hg₀n (g₁ n) (A n) hDdh)
     (fun d => by
-      filter_upwards [hDdhBound d] with n hDdh hSne hP1
+      filter_upwards [hg₀, hA, hDdhBound d] with n hg₀n hAn hDdh hSne hP1
       dsimp only at hDdh
       rw [ite_eq_right hSne] at hDdh
       simpa only [NNReal.coe_one, one_mul] using
-        airom_saltedConfirmerInvisRealIdeal_le_of_ddh_le (g₀ n) (hg₀ n) (g₁ n) (A n) (hA n) hP1
+        airom_saltedConfirmerInvisRealIdeal_le_of_ddh_le (g₀ n) hg₀n (g₁ n) (A n) hAn hP1
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hDdh)
 
 /-- **Sharp Asymptotic `AI-ROM` Left-vs-Right Invisibility Reduction Step.** Requires only
@@ -352,9 +355,9 @@ public theorem negligible_airom_saltedConfirmerInvisLR_of_ddh_le
     [∀ n, Fintype (Gₜ n)] [∀ n, DecidableEq (Gₜ n)] [∀ n, Fintype (Salt n)]
     [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] [∀ n, Fintype (M n)]
     [∀ n, DecidableEq (M n)] {S q T : ℕ → ℕ} {eps_ddh : ℕ → ℕ → ℝ≥0} (g₀ : ∀ n, G₀ n)
-    (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n) (g₁ : ∀ n, G₁ n)
+    (hg₀ : ∀ᶠ n in Filter.atTop, Function.Bijective fun k : F n => k • g₀ n) (g₁ : ∀ n, G₁ n)
     (A : ∀ n, ConfirmerInvisAdversary (F n) (G₀ n) (G₁ n) (Gₜ n) (Salt n) (M n) (State n)
-      (ConfirmerMsgPair (M n)) (S n)) (hA : ∀ n, (A n).IsQueryBounded (T n))
+      (ConfirmerMsgPair (M n)) (S n)) (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T) (hEps : ∀ d, Negligible (eps_ddh d))
     (hDdhLBound : ∀ d, ∀ᶠ n in Filter.atTop,
       let P : ℕ :=
@@ -385,42 +388,22 @@ public theorem negligible_airom_saltedConfirmerInvisLR_of_ddh_le
         (saltedConfirmerInvisLRGame (g₀ n) (g₁ n) true (q n) (A n)) :=
   negligible_airom_invis_of_cases (S := S) (q := q) (T := T) 2 hq hT hEps
     (fun d => by
-      filter_upwards [hDdhLBound d, hDdhRBound d] with n hL hR hS0
+      filter_upwards [hg₀, hDdhLBound d, hDdhRBound d] with n hg₀n hL hR hS0
       dsimp only at hL hR
       rw [ite_eq_left hS0] at hL hR
       simpa only [NNReal.coe_ofNat] using
-        invisLR_eq_zero_advice hS0 (g₀ n) (hg₀ n) (g₁ n) (A n) hL hR)
+        invisLR_eq_zero_advice hS0 (g₀ n) hg₀n (g₁ n) (A n) hL hR)
     (fun d => by
-      filter_upwards [hDdhLBound d, hDdhRBound d] with n hL hR hSne hP1
+      filter_upwards [hg₀, hA, hDdhLBound d, hDdhRBound d] with n hg₀n hAn hL hR hSne hP1
       dsimp only at hL hR
       rw [ite_eq_right hSne] at hL hR
       simpa only [NNReal.coe_ofNat] using
-        airom_saltedConfirmerInvisLR_le_of_ddh_le (g₀ n) (hg₀ n) (g₁ n) (A n) (hA n) hP1
+        airom_saltedConfirmerInvisLR_le_of_ddh_le (g₀ n) hg₀n (g₁ n) (A n) hAn hP1
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hL hR)
 
 end Asymptotic
 
 /-! ### Negative Witnesses and Closed `T = 1` Non-Vacuity Example -/
-
-private theorem prob_uniform_eq_const {α : Type} [Fintype α] [Nonempty α] [DecidableEq α] (c : α) :
-    ((PMF.uniformOfFintype α).bind fun x => PMF.pure (decide (x = c))) true =
-      (Fintype.card α : ENNReal)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single c]
-  · simp [PMF.uniformOfFintype_apply]
-  · intro x _ hne
-    simp [hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private theorem prob_uniform_fst_eq_const {α β : Type} [Fintype α] [Nonempty α] [DecidableEq α]
-    [Fintype β] [Nonempty β] (c : α) :
-    ((PMF.uniformOfFintype (α × β)).bind fun p => PMF.pure (decide (p.1 = c))) true =
-      (Fintype.card α : ENNReal)⁻¹ := by
-  rw [← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  simp only [PMF.bind_map, Function.comp_def]
-  rw [show (fun a : α => (PMF.uniformOfFintype β).bind fun _ => PMF.pure (decide (a = c))) =
-      fun a => PMF.pure (decide (a = c)) from funext fun _ => PMF.bind_const _ _]
-  exact prob_uniform_eq_const c
 
 /-- Closed distinguishing witness (`= 16 / 17`) for `(saltedConfirmerInvisRealGame,
 saltedConfirmerInvisIdealGame)` on `ZMod 17` (`S = 0, q = 0, T = 1`). -/
@@ -455,8 +438,8 @@ private example :
     have hinner (c d : ZMod 17) :
         ((PMF.uniformOfFintype (ZMod 17)).bind fun v => PMF.pure (decide (v - c = d))) true =
           (17 : ENNReal)⁻¹ := by
-      simpa only [sub_eq_iff_eq_add, ZMod.card 17, Nat.cast_ofNat] using
-        prob_uniform_eq_const (d + c)
+      simpa only [sub_eq_iff_eq_add, eq_comm (a := d + c), ZMod.card 17, Nat.cast_ofNat] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (d + c)
     exact Probability.PMF.bind_apply_of_forall _ fun _ =>
       Probability.PMF.bind_apply_of_forall _ fun _ =>
       Probability.PMF.bind_apply_of_forall _ fun _ =>
@@ -509,7 +492,8 @@ private example :
         ⟨fun heq => eq_of_sub_eq_zero (by linear_combination heq),
           fun heq => by linear_combination heq⟩
       simp_rw [decide_eq_decide.mpr (hiff _ _ _), PMF.bind_const]
-      simpa only [ZMod.card 17, Nat.cast_ofNat] using prob_uniform_eq_const (skC * r)
+      simpa only [eq_comm (a := skC * r), ZMod.card 17, Nat.cast_ofNat] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (skC * r)
     exact Probability.PMF.bind_apply_of_forall _ fun _ =>
       Probability.PMF.bind_apply_of_forall _ fun _ => hpull _ _
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hddhR, hddhI,
@@ -564,7 +548,11 @@ private example :
     have hpair (c : ZMod 17) :
         ((PMF.uniformOfFintype (ConfirmerRoOut (ZMod 17) (ZMod 17))).bind fun p =>
           PMF.pure (decide (p.1 = c))) true = (17 : ENNReal)⁻¹ := by
-      simpa only [ZMod.card 17, Nat.cast_ofNat] using prob_uniform_fst_eq_const (β := ZMod 17) c
+      rw [show (fun p : ConfirmerRoOut (ZMod 17) (ZMod 17) => PMF.pure (decide (p.1 = c))) =
+          (fun x : ZMod 17 => PMF.pure (decide (x = c))) ∘ Prod.fst from rfl, ← PMF.bind_map,
+        Probability.PMF.uniformOfFintype_prod_map_fst]
+      simpa only [eq_comm (a := c), ZMod.card 17, Nat.cast_ofNat] using
+        Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c
     simp only [PMF.bind_const]
     exact Probability.PMF.bind_apply_of_forall _ fun _ => hpair _
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hL, hR,

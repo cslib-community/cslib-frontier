@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Games
-import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.SoundnessCore
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -24,8 +24,8 @@ and disavowal protocols against a malicious confirmer knowing `skC` (who may ada
 * `bfrom_saltedConfirmerConfirmSound_le`: `P / |Salt| + (T + 1) / |F|`.
 * `bfrom_saltedConfirmerDisavowSound_le`: `P / |Salt| + (T + 1) / |F|`.
 
-Both theorems reduce an unfixed salt's `.confirm` / `.disavow` challenge slice to the generic
-empty-oracle unique-bad-challenge bound `bfrom_empty_unique_bad_le`. Concrete `AI-ROM`, pure-ROM
+Both theorems reduce an unfixed salt's `.confirm` / `.disavow` challenge slice to a private
+uniform-oracle unique-bad-challenge bound `(T + 1) / |R|`. Concrete `AI-ROM`, pure-ROM
 (`S = 0`), and asymptotic `Negligible` lifts plus negative witnesses live in
 `CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.SoundnessBounds`.
 
@@ -45,6 +45,82 @@ open scoped Probability
 /-! ### Challenge-Slice Resampling and Reduction to Empty-Oracle Unique-Bad Bound -/
 
 section SliceReduction
+
+private theorem cylinderAcc_unique_bad_le {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] [DecidableEq R] (bad : D → R → Prop)
+    (huniq : ∀ d r₁ r₂, bad d r₁ → bad d r₂ → r₁ = r₂)
+    {B : ProbOracleComp (fun _ : D => R) D} {T : ℕ} (hB : B.IsQueryBounded T) :
+    ∀ (J : Finset D) (z : D → R), (∀ x ∈ J, ¬ bad x (z x)) →
+      cylinderAcc (uniformOracle D R) J z (B >>= fun x => ProbOracleComp.query x >>= fun r =>
+          pure (@decide (bad x r) (Classical.propDecidable _))) ≤
+        (((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ)) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
+  classical
+  let O₀ : BitFixingOracle D R 0 := ⟨∅, le_rfl, fun _ => Classical.arbitrary R⟩
+  rw [← BitFixingOracle.toPMF_empty_eq_uniformOracle (P := 0) (fun _ : D => Classical.arbitrary R)]
+  let chk (x : D) : ProbOracleComp (fun _ : D => R) Bool :=
+    ProbOracleComp.query x >>= fun r => pure (@decide (bad x r) (Classical.propDecidable _))
+  change ∀ J z, (∀ x ∈ J, ¬ bad x (z x)) → cylinderAcc O₀.toPMF J z (B >>= chk) ≤ _
+  induction hB with
+  | pure x n =>
+    intro J z hz
+    rw [pure_bind]
+    by_cases hx : x ∈ J
+    · rw [show chk x = OracleComp.query (Sum.inr x) >>= _ from rfl,
+        cylinderAcc_query_inr_mem O₀.toPMF z hx, decide_eq_false (hz x hx), cylinderAcc_pure_false]
+      positivity
+    · rw [show chk x = OracleComp.query (Sum.inr x) >>= fun r =>
+          if bad x r then pure true else pure false from
+        congrArg (_ >>= ·) (funext fun r => by by_cases h : bad x r <;> simp [h])]
+      refine (cylinderAcc_query_inr_hit_le (n := 0) (z := z) O₀ (Finset.disjoint_empty_right J)
+        (Finset.notMem_empty x) hx (bad x) (huniq x) (fun _ => pure false) fun _ _ => by
+          rw [cylinderAcc_pure_false]
+          positivity).trans ?_
+      gcongr
+      exact Nat.zero_le n
+  | liftBind q cont m _ ih =>
+    intro J z hz
+    cases q with
+    | inl k =>
+      simpa only [Sum.elim_inl, add_zero, bind_assoc] using
+        cylinderAcc_query_inl_le O₀.toPMF J z k _ fun i => ih i J z hz
+    | inr d =>
+      simp only [Sum.elim_inr, bind_assoc]
+      by_cases hd : d ∈ J
+      · rw [cylinderAcc_query_inr_mem O₀.toPMF z hd]
+        refine (ih (z d) J z hz).trans ?_
+        gcongr
+        exact Nat.le_succ m
+      · refine (Finset.sum_le_sum fun H _ => ?_).trans
+          (cylinderAcc_query_inr_hit_le (n := m + 1) (z := z) O₀ (Finset.disjoint_empty_right J)
+            (Finset.notMem_empty d) hd (bad d) (huniq d) (fun r => cont r >>= chk) fun r hr => ?_)
+        · split_ifs with hJ
+          · refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+            rw [prob_run_query_inr, prob_run_query_inr]
+            by_cases hbd : bad d (H d)
+            · rw [ite_eq_left hbd, run_pure, ProbComp.eval_pure, PMF.pure_apply_self,
+                ENNReal.toReal_one]
+              exact Probability.PMF.toReal_apply_le_one _ _
+            · simp [hbd]
+          · exact le_rfl
+        · rw [← Finset.card_insert_of_notMem hd]
+          exact ih r (insert d J) (Function.update z d r) fun u hu => by
+            rcases Finset.mem_insert.mp hu with rfl | huJ
+            · simpa using hr
+            · simpa [Function.update_of_ne (ne_of_mem_of_not_mem huJ hd)] using hz u huJ
+
+private theorem bfrom_empty_unique_bad_le {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [Nonempty R] (bad : D → R → Prop)
+    (huniq : ∀ d r₁ r₂, bad d r₁ → bad d r₂ → r₁ = r₂)
+    {B : ProbOracleComp (fun _ : D => R) D} {T : ℕ} (hB : B.IsQueryBounded T) :
+    Pr[evalAgainstOracle (uniformOracle D R) (do
+      let x ← B
+      let r ← ProbOracleComp.query x
+      return @decide (bad x r) (Classical.propDecidable _))] ≤
+      ((T + 1 : ℕ) : ℝ) / (Fintype.card R : ℝ) := by
+  classical
+  simpa only [cylinderAcc_empty, Finset.card_empty, pow_zero, div_one, mul_one] using
+    cylinderAcc_unique_bad_le bad huniq hB ∅ (fun _ => Classical.arbitrary R)
+      (fun _ hx => (Finset.notMem_empty _ hx).elim)
 
 private noncomputable def patchSub {Salt Tag G₀ F Sub : Type} [DecidableEq Salt]
     (e : Sub → Tag) (a : Salt) (H0 : Salt × Tag → G₀ × F) (hSub : Sub → F) :
@@ -84,9 +160,7 @@ private theorem sum_toReal_patchSub {Salt Tag G₀ F Sub : Type} [Fintype Salt] 
   rw [← Fintype.sum_prod_type', Fintype.sum_equiv hinv.toPerm _ (fun p =>
       (O.toPMF p.1).toReal * ((uniformOracle Sub F p.2).toReal * φ p.1)) fun p => by
     simp [swap, ho, uniformOracle, PMF.uniformOfFintype_apply], Fintype.sum_prod_type]
-  exact Finset.sum_congr rfl fun H _ => by
-    dsimp only
-    rw [← Finset.mul_sum, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  simp_rw [← Finset.mul_sum, ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
 
 private noncomputable def subRoHandler {Salt Tag G₀ F Sub : Type} [DecidableEq Salt]
     (e : Sub → Tag) (a : Salt) (H0 : Salt × Tag → G₀ × F) :
@@ -144,14 +218,12 @@ private theorem good_salt_unique_bad_le {Salt Tag G₀ F Sub Out : Type} [Fintyp
   classical
   have : Fintype Sub := Fintype.ofFinite Sub
   rw [sum_toReal_patchSub O he a ha]
-  refine (Finset.sum_le_sum fun H0 _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
-    (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
+  refine Probability.PMF.sum_mul_le _ _ _ fun H0 => ?_
   let B' := B.simulate (subRoHandler e a H0) >>= fun out => pure (toSub out)
-  have hle := bfrom_empty_unique_bad_le (Classical.arbitrary F) (bad H0) (huniq H0)
-    (B := B') (((hB.simulate (isQueryBounded_subRoHandler e a H0)).bind (m := 0) fun out =>
+  have hle := bfrom_empty_unique_bad_le (bad H0) (huniq H0) (B := B')
+    (((hB.simulate (isQueryBounded_subRoHandler e a H0)).bind (m := 0) fun out =>
       .pure (toSub out) 0).mono (Nat.add_zero T).le)
-  simp only [bfromGame, evalAgainstOracle, Game.coe_succProbability,
-    BitFixingOracle.toPMF_empty_eq_uniformOracle, Probability.PMF.bind_apply_toReal] at hle
+  rw [evalAgainstOracle, Probability.PMF.bind_apply_toReal] at hle
   refine (Finset.sum_le_sum fun hSub _ => mul_le_mul_of_nonneg_left
     (ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_) ENNReal.toReal_nonneg).trans hle
   simp only [B', bind_assoc, pure_bind, run_bind, run_query, run_pure, ProbComp.eval_bind,
@@ -186,8 +258,7 @@ private theorem bfrom_sound_salt_split {Salt Tag G₀ F Out : Type}
       have h1 : (Fintype.card F : ℝ)⁻¹ * ∑ skC : F, ∑ H, (O.toPMF H).toReal *
           Pr[(B ⟨a, skC⟩ >>= fun out => pure (check a skC H out)).run fun q => pure (H q)] ≤ 1 := by
         refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun skC _ =>
-          (Finset.sum_le_sum fun H _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
-            (Probability.PMF.toReal_apply_le_one _ _)).trans_eq (Probability.PMF.sum_toReal _))
+          Probability.PMF.sum_mul_le _ _ _ fun H => Probability.PMF.toReal_apply_le_one _ _)
           (by positivity)).trans_eq ?_
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one, inv_mul_cancel₀ hFne]
       linarith [show (0 : ℝ) ≤ ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ) by positivity]
