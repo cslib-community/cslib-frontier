@@ -371,6 +371,16 @@ public theorem saltedVEncVerifyWith_commit_respond [DecidableEq G] (g : G)
 
 end Scheme
 
+/-- Witness extractor for `saltedVEncSigma`: if two accepting challenges differ in the Schnorr
+component, divides response differences; otherwise adds the opened left and right shares at the
+first slot where the cut-and-choose bits differ. -/
+@[expose] public def saltedVEncExtract {G : Type} {q κ : ℕ} (_ : G) (_ : VEncCommit G q κ)
+    (c : VEncRange q κ) (z : VEncResp q κ) (c' : VEncRange q κ) (z' : VEncResp q κ) : ZMod q :=
+  if c.1 ≠ c'.1 then (c.1 - c'.1)⁻¹ * (z.schnorrResp - z'.schnorrResp)
+  else match (List.finRange κ).find? fun i => c.2 i != c'.2 i with
+    | some i => z.openShare i + z'.openShare i
+    | none => 0
+
 /-! ### Underlying Sigma Protocol, Completeness, and Special Soundness -/
 
 section Sigma
@@ -388,16 +398,6 @@ and oracle `H`): commitment `(schnorrCom, shareImg, ct)`, challenge `(cS, ch)`, 
     (saltedVEncCommit g H a pkT lbl w coins, coins)
   respond w _ coins chal := saltedVEncRespond w coins chal
   verify := saltedVEncVerifyWith g H a pkT lbl
-
-/-- Witness extractor for `saltedVEncSigma`: if two accepting challenges differ in the Schnorr
-component, divides response differences; otherwise adds the opened left and right shares at the
-first slot where the cut-and-choose bits differ. -/
-@[expose] public def saltedVEncExtract (_ : G) (_ : VEncCommit G q κ) (c : VEncRange q κ)
-    (z : VEncResp q κ) (c' : VEncRange q κ) (z' : VEncResp q κ) : ZMod q :=
-  if c.1 ≠ c'.1 then (c.1 - c'.1)⁻¹ * (z.schnorrResp - z'.schnorrResp)
-  else match (List.finRange κ).find? fun i => c.2 i != c'.2 i with
-    | some i => z.openShare i + z'.openShare i
-    | none => 0
 
 /-- **Sigma completeness**: honest transcripts of `saltedVEncSigma` always accept `w * g = stmt`. -/
 public theorem saltedVEncSigma_complete [NeZero q] (g : G)

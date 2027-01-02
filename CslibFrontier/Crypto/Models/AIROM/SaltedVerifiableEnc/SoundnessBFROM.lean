@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 
 This module proves unconditional concrete `(P, T)`-`BF-ROM` bounds for the salted verifiable
 encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Defs`,
-assuming the generator `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`):
+assuming the generator `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`):
 
 * **Decryption extractability (`bfrom_saltedVEncSound_le`)**: for every `P`-bit-fixing oracle `O`
   and every `T`-query adversary `B`, the probability of outputting a verifying `(ct, proof)` whose
@@ -291,7 +291,7 @@ variable {Salt G Lbl : Type} {q κ : ℕ}
   [Fintype Lbl] [DecidableEq Lbl]
 
 /-- **BF-ROM Unconditional Decryption-Extractability / Soundness Bound.**
-Assuming `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`), for every
+Assuming `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`), for every
 `P`-bit-fixing oracle `O` and every `T`-query adversary `B`, the probability of producing a
 verifying `(ct, proof)` for which checked trustee decryption `saltedVEncDecrypt` fails to recover a
 valid discrete logarithm of `stmt` is at most `P / (|Salt| * q) + (T + 1) / 2 ^ kappa`. -/
@@ -320,7 +320,7 @@ public theorem bfrom_saltedVEncSound_le [NeZero q] {P T : ℕ} (g : G)
   simpa only [bfromGame_eq, saltedVEncSoundExp, soundExpTail] using h
 
 /-- **BF-ROM Unconditional False-Statement Soundness Bound (Prime `q`).**
-Assuming `q` is prime and `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`),
+Assuming `q` is prime and `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`),
 the joint Schnorr and cut-and-choose check sharpens the online soundness error on false statements
 `not exists w, w * g = stmt` to `(T + 1) / (q * 2 ^ kappa)`. -/
 public theorem bfrom_saltedVEncFalseStmt_le [Fact q.Prime] {P T : ℕ} (g : G)

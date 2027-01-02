@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Games
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
-import CslibFrontier.Probability.PMF.PowerExpect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -98,7 +97,7 @@ private theorem saltedVEncVerifyWith_extend_proof {Salt G Lbl : Type} {q κ : �
     (chal : VEncRange q κ) (resp : VEncResp q κ) :
     saltedVEncVerifyWith g (Function.extend (proofEmb a pkT) f H0) a pkT lbl stmt com chal resp =
       saltedVEncVerifyWith g H0 a pkT lbl stmt com chal resp := by
-  have henc (eph dh : G) (i : Fin κ) (b : Bool) :
+  have henc {eph dh : G} {i : Fin κ} {b : Bool} :
       Function.extend (proofEmb a pkT) f H0 (a, .enc pkT eph dh lbl i b) =
         H0 (a, .enc pkT eph dh lbl i b) :=
     Function.extend_apply' _ _ _ fun ⟨_, h⟩ => by simp [proofEmb] at h
@@ -127,12 +126,12 @@ private theorem run_simulate_proofSliceHandler {Salt G Lbl α : Type} {q κ : �
     | (a', .proof pk' lbl stmt com) => ?_)
   by_cases h : a' = a ∧ pk' = pkT
   · obtain ⟨rfl, rfl⟩ := h
-    simpa only [proofSliceHandler, and_self, ↓reduceIte, run_query, proofEmb] using
-      congrArg pure
-        ((proofEmb_injective (Salt := Salt) a' pk').extend_apply f H0 ⟨lbl, stmt, com⟩).symm
-  · simpa [proofSliceHandler, h, run_pure] using (Function.extend_apply' _ _ _ fun ⟨_, hk⟩ => by
-      simp only [proofEmb, Prod.mk.injEq, VEncTag.proof.injEq] at hk
-      exact h ⟨hk.1.symm, hk.2.1.symm⟩).symm
+    simpa only [proofSliceHandler, and_self, ↓reduceIte, run_query, proofEmb] using congrArg pure
+      ((proofEmb_injective (Salt := Salt) a' pk').extend_apply f H0 ⟨lbl, stmt, com⟩).symm
+  · rw [proofSliceHandler, ite_eq_right h, run_pure]
+    refine congrArg pure (Function.extend_apply' _ _ _ fun ⟨_, hk⟩ => h ?_).symm
+    cases hk
+    exact ⟨rfl, rfl⟩
 
 private theorem isQueryBounded_simulate_proofSliceHandler {Salt G Lbl α : Type} {q κ T : ℕ}
     [DecidableEq Salt] [DecidableEq G] (a : Salt) (pkT : G)
@@ -140,15 +139,40 @@ private theorem isQueryBounded_simulate_proofSliceHandler {Salt G Lbl α : Type}
     {p : ProbOracleComp (fun _ : VEncDomain Salt G Lbl q κ => VEncRange q κ) α}
     (hp : p.IsQueryBounded T) :
     (p.simulate (proofSliceHandler a pkT H0)).IsQueryBounded T :=
-  hp.simulate fun ⟨a', tag⟩ => by
-    cases tag with
-    | enc _ _ _ _ _ _ => exact OracleComp.IsCostBounded.pure _ 1
-    | proof pk' lbl stmt com =>
-      by_cases h : a' = a ∧ pk' = pkT
-      · simpa [proofSliceHandler, h] using
-          IsQueryBounded.query (spec := fun _ : ProofKey G Lbl q κ => VEncRange q κ)
-            ⟨lbl, stmt, com⟩
-      · simpa [proofSliceHandler, h] using OracleComp.IsCostBounded.pure _ 1
+  hp.simulate fun
+    | (_, .enc _ _ _ _ _ _) => OracleComp.IsCostBounded.pure _ 1
+    | (a', .proof pk' lbl stmt com) => by
+      dsimp only [proofSliceHandler]
+      split_ifs
+      · exact IsQueryBounded.query (spec := fun _ : ProofKey G Lbl q κ => VEncRange q κ) _
+      · exact OracleComp.IsCostBounded.pure _ 1
+
+private theorem cylinderAcc_query_inr_hit_step {K R : Type} [Fintype K] [DecidableEq K]
+    [Fintype R] [Nonempty R] [DecidableEq R] (hit : K → R → Prop) [∀ k r, Decidable (hit k r)]
+    {M tail : ℝ} (htail : 0 ≤ tail) {k : K} {J : Finset K} (hk : k ∉ J) (z : K → R)
+    (hcard : ((Finset.univ.filter fun r : R => hit k r).card : ℝ) ≤ M)
+    (cont : R → ProbOracleComp (fun _ : K => R) Bool)
+    (ht : ∀ r, ¬ hit k r →
+      cylinderAcc (uniformOracle K R) (insert k J) (Function.update z k r) (cont r) ≤
+        tail * (1 / (Fintype.card R : ℝ) ^ (insert k J).card)) :
+    cylinderAcc (uniformOracle K R) J z (OracleComp.query (Sum.inr k) >>= cont) ≤
+      (M / (Fintype.card R : ℝ) + tail) * (1 / (Fintype.card R : ℝ) ^ J.card) := by
+  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
+  rw [cylinderAcc_split_coord _ z hk]
+  set base : ℝ := 1 / (Fintype.card R : ℝ) ^ (insert k J).card
+  refine (Finset.sum_le_sum (g := fun r => (if hit k r then base else 0) + tail * base)
+    fun r _ => by
+      by_cases hr : hit k r
+      · rw [ite_eq_left hr]
+        exact le_add_of_le_of_nonneg ((cylinderAcc_le_cylinder _ _ _ _).trans_eq
+          (uniformOracle_cylinder_toReal _ _)) (mul_nonneg htail (by positivity))
+      · rw [ite_eq_right hr, zero_add]
+        exact ht r hr).trans ?_
+  rw [Finset.sum_add_distrib, ← Finset.sum_filter, Finset.sum_const, Finset.sum_const,
+    Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul]
+  refine (add_le_add (mul_le_mul_of_nonneg_right hcard (by positivity)) le_rfl).trans_eq ?_
+  simp only [base, Finset.card_insert_of_notMem hk, pow_succ]
+  field_simp [hR_pos.ne']
 
 private theorem cylinderAcc_hit_final_le {K R α : Type} [Fintype K] [DecidableEq K]
     [Fintype R] [Nonempty R] [DecidableEq R]
@@ -168,15 +192,11 @@ private theorem cylinderAcc_hit_final_le {K R α : Type} [Fintype K] [DecidableE
     by_cases hk : keyOf x ∈ J
     · rw [cylinderAcc_query_inr_mem _ z hk, decide_eq_false (hJ _ hk), cylinderAcc_pure_false]
       positivity
-    · rw [cylinderAcc_split_coord _ z hk, Finset.sum_congr rfl (g := fun r =>
-          if hit (keyOf x) r then 1 / (Fintype.card R : ℝ) ^ (J.card + 1) else 0) fun r _ => by
-        by_cases hr : hit (keyOf x) r
-        · simp only [hr, decide_true, ↓reduceIte, cylinderAcc_pure_true,
-            uniformOracle_cylinder_toReal, Finset.card_insert_of_notMem hk]
-        · simp only [hr, decide_false, ↓reduceIte, cylinderAcc_pure_false],
-        ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, pow_succ]
-      exact (mul_le_mul_of_nonneg_right ((hcard (keyOf x)).trans (le_mul_of_one_le_left hM
-        (Nat.one_le_cast.mpr (Nat.succ_pos m)))) (by positivity)).trans_eq (by field_simp)
+    · refine (cylinderAcc_query_inr_hit_step hit le_rfl hk z (hcard _) _ fun r hr => by
+        simp [hr, cylinderAcc_pure_false]).trans ?_
+      rw [add_zero]
+      exact mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right (le_mul_of_one_le_left hM
+        (Nat.one_le_cast.mpr (Nat.succ_pos m))) hR_pos.le) (by positivity)
   | liftBind q cont m _ ih =>
     cases q with
     | inl d =>
@@ -187,31 +207,17 @@ private theorem cylinderAcc_hit_final_le {K R α : Type} [Fintype K] [DecidableE
       change cylinderAcc _ _ _ (OracleComp.query (Sum.inr k) >>= _) ≤ _
       by_cases hk : k ∈ J
       · rw [cylinderAcc_query_inr_mem _ z hk]
-        exact (ih (z k) J z hJ).trans (by
-          gcongr
-          exact Nat.le_succ _)
-      · rw [cylinderAcc_split_coord _ z hk]
-        set base : ℝ := 1 / (Fintype.card R : ℝ) ^ (J.card + 1)
-        refine (Finset.sum_le_sum (g := fun r => (if hit k r then base else 0) +
-            (((m + 1 : ℕ) : ℝ) * M / (Fintype.card R : ℝ)) * base) fun r _ => by
-          by_cases hr : hit k r
-          · rw [ite_eq_left hr]
-            refine le_add_of_le_of_nonneg ((cylinderAcc_le_cylinder _ _ _ _).trans_eq ?_)
-              (by positivity)
-            rw [uniformOracle_cylinder_toReal, Finset.card_insert_of_notMem hk]
-          · rw [ite_eq_right hr, zero_add]
-            refine (ih r (insert k J) (Function.update z k r) fun k' hk' => ?_).trans_eq (by
-              simp only [Finset.card_insert_of_notMem hk, base])
+        exact (ih (z k) J z hJ).trans (by gcongr; exact Nat.le_succ _)
+      · refine (cylinderAcc_query_inr_hit_step hit (by positivity) hk z (hcard k) _ fun r hr =>
+          ih r (insert k J) (Function.update z k r) fun k' hk' => by
             rcases Finset.mem_insert.mp hk' with rfl | hk'J
             · simpa using hr
-            · simpa [show k' ≠ k from fun h => hk (h ▸ hk'J)] using hJ k' hk'J).trans ?_
-        rw [Finset.sum_add_distrib, ← Finset.sum_filter, Finset.sum_const, Finset.sum_const,
-          Finset.card_univ, nsmul_eq_mul, nsmul_eq_mul]
-        refine (add_le_add (mul_le_mul_of_nonneg_right (hcard k) (by positivity))
-          le_rfl).trans_eq ?_
-        simp only [base, pow_succ, Nat.cast_add, Nat.cast_one]
-        field_simp [hR_pos.ne']
-        ring
+            · simpa [ne_of_mem_of_not_mem hk'J hk] using hJ k' hk'J).trans ?_
+        refine mul_le_mul_of_nonneg_right ?_ (by positivity)
+        rw [← add_div]
+        refine div_le_div_of_nonneg_right ?_ hR_pos.le
+        push_cast
+        linarith
 
 /-- Per-pair adaptive soundness bound on any unfixed `(a, skT * g)` proof slice. -/
 public theorem prob_unfixed_sound_pair_le {Salt G Lbl : Type} {q κ P T : ℕ}
@@ -262,27 +268,26 @@ public theorem prob_unfixed_sound_pair_le {Salt G Lbl : Type} {q κ P T : ℕ}
           (fun _ => (0, fun _ => false)) (fun _ hk => absurd hk (Finset.notMem_empty _)))
   rw [run_bind, run_bind, ← run_simulate_proofSliceHandler a (skT • g) H0 f (B ⟨a, skT • g⟩),
     ProbComp.probability_bind_tsum, ProbComp.probability_bind_tsum]
+  have hsum (μ : PMF (VEncSoundOutput G Lbl q κ)) (k : VEncSoundOutput G Lbl q κ → ProbComp Bool) :
+      Summable fun x => (μ x).toReal * Pr[k x] :=
+    Summable.of_nonneg_of_le (fun _ => mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)
+      (fun _ => mul_le_of_le_one_right ENNReal.toReal_nonneg
+        (Probability.PMF.toReal_apply_le_one _ _)) (Probability.PMF.summable_toReal μ)
   refine Summable.tsum_le_tsum (fun out => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg)
-    (Probability.PMF.summable_toReal_mul_unit _ (fun _ _ => ENNReal.toReal_nonneg)
-      (fun _ _ => Probability.PMF.toReal_apply_le_one _ _))
-    (Probability.PMF.summable_toReal_mul_unit _ (fun _ _ => ENNReal.toReal_nonneg)
-      (fun _ _ => Probability.PMF.toReal_apply_le_one _ _))
+    (hsum _ _) (hsum _ _)
   rcases out with ⟨lbl, stmt, ct, ⟨sc, si, resp⟩⟩
   rw [htail, run_bind, run_query, pure_bind, run_pure]
-  dsimp only
-  by_cases hwin : (saltedVEncVerify g (Function.extend (proofEmb a (skT • g)) f H0) a (skT • g)
-      lbl stmt ct ⟨sc, si, resp⟩ &&
-    cond (Function.extend (proofEmb a (skT • g)) f H0) a skT ⟨lbl, stmt, ⟨sc, si, ct⟩⟩) = true
+  simp only [ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq]
+  split_ifs with hwin hdec
+  · exact le_rfl
   · obtain ⟨hver, hcond⟩ := Bool.and_eq_true_iff.mp hwin
     rw [hcond_ext] at hcond
-    rw [saltedVEncVerify, saltedVEncVerifyWith_extend_proof] at hver
-    have hval := (proofEmb_injective (Salt := Salt) a (skT • g)).extend_apply f H0
-      ⟨lbl, stmt, ⟨sc, si, ct⟩⟩
-    rw [proofEmb] at hval
-    rw [hval] at hver
-    dsimp only [outToKey]
-    rw [hwin, decide_eq_true ⟨hcond, resp, hver⟩]
-  · rw [Bool.eq_false_iff.mpr hwin]
-    simp [ProbComp.eval_pure, PMF.pure_apply]
+    rw [saltedVEncVerify, saltedVEncVerifyWith_extend_proof,
+      show (a, VEncTag.proof (skT • g) lbl stmt ⟨sc, si, ct⟩) =
+        proofEmb a (skT • g) ⟨lbl, stmt, ⟨sc, si, ct⟩⟩ from rfl,
+      (proofEmb_injective (Salt := Salt) a (skT • g)).extend_apply] at hver
+    exact absurd (decide_eq_true ⟨hcond, resp, hver⟩) hdec
+  · exact zero_le_one
+  · exact le_rfl
 
 end Cslib.Crypto.AIROM.SaltedVerifiableEnc

@@ -64,7 +64,6 @@ unconditional.
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
-open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM Secrecy Bounds -/
@@ -474,7 +473,7 @@ public theorem negligible_airom_saltedVEncLR_of_cdh {S T : ℕ → ℕ} {ε : �
         airom_saltedVEncLR_of_cdh_le (g n) hgn (A n) hAn hP
           (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hcn O σ))
 
-omit [∀ n, DecidableEq (Salt n)] [∀ n, NeZero (q n)] in
+omit [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] [∀ n, NeZero (q n)] in
 private theorem negligible_airom_sound_lift {S T qMul : ℕ → ℕ} {prob tail : ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T) (hqMul : PolynomiallyBounded qMul)
     (hSaltQ : Negligible fun n =>
