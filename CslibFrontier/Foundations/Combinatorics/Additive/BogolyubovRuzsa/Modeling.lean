@@ -16,7 +16,6 @@ import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Data.ZMod.Two
 import CslibFrontier.Foundations.LinearAlgebra.SubmoduleFinrank
 import Mathlib.Combinatorics.Additive.RuzsaCovering
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -29,10 +28,11 @@ This module provides the finite-field modeling and subspace-extraction toolkit b
 `𝔽₂^m` Bogolyubov-Ruzsa results to small-doubling sets and quasi-polynomial Freiman-Ruzsa (QPFR)
 corollaries over `ι → ZMod 2`:
 
-1. **Characteristic-2 sumset identities** (`finset_sub_eq_add_zmod2`, `vadd_add_vadd_zmod2`,
-   `zero_mem_two_mul_nsmul`, `two_mul_nsmul_subset_of_le`, `subspaceFinset_sub_self`): pointwise
-   `ZMod 2` finset sumset arithmetic built on Mathlib's `ZModModule` identities (`add_self`,
-   `sub_eq_add`, which hold for arbitrary `ZMod 2`-modules including empty-index `ι → ZMod 2`).
+1. **Characteristic-2 sumset identities** (`zero_mem_two_mul_nsmul`, `two_mul_nsmul_subset_of_le`,
+   `subspaceFinset_sub_self`): even-order sumset and subspace-difference arithmetic built on
+   Mathlib's `ZModModule` identities (`add_self`, `sub_eq_add`, which hold for arbitrary
+   `ZMod 2`-modules including empty-index `ι → ZMod 2`) alongside the generic `ZMod 2`-module
+   sumset identities in `BalogSzemerediGowers.lean`.
 2. **Ruzsa / Green-Ruzsa minimal linear Freiman `t`-modeling** (`LinearFreimanModel`,
    `exists_minimal_linear_freiman_model`): extending the projection argument of Green and Ruzsa
    (`arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12, which explicitly treats order `2`) to
@@ -90,9 +90,10 @@ corollaries over `ι → ZMod 2`:
 * Directly reuses `LargeSpectrum.lean`, `SubmoduleFinrank.lean`, and
   `CslibFrontier.Foundations.Data.ZMod.Two` (Samuel Schlesinger), `BalogSzemerediGowers.lean`
   (Edward Lockhart, for `Cslib.one_le_of_card_add_le` and
-  `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`), and Mathlib's `ZModModule`, `RuzsaCovering`,
-  `Pointwise.Finset.Basic`, and `Finset.exists_le_of_le_expect`, with additive-combinatorics
-  context from `ZModSpace.lean` (Christian Reitwiessner and Samuel Schlesinger).
+  `Cslib.card_nsmul_sub_nsmul_le_of_card_add_le`), and Mathlib's `ZModModule`,
+  `LinearEquiv.piCongrLeft'`, `RuzsaCovering`, `Pointwise.Finset.Basic`, and
+  `Finset.exists_le_of_le_expect`, with additive-combinatorics context from `ZModSpace.lean`
+  (Christian Reitwiessner and Samuel Schlesinger).
 -/
 
 public section
@@ -107,27 +108,6 @@ open scoped Pointwise
 section CharTwoSumsets
 
 variable {ι : Type*}
-
-/-- Pointwise difference and sumset agree on `Finset (ι → ZMod 2)`. -/
-theorem finset_sub_eq_add_zmod2 [DecidableEq (ι → ZMod 2)] (A B : Finset (ι → ZMod 2)) :
-    A - B = A + B := by
-  ext x
-  simp only [Finset.mem_sub, Finset.mem_add, ZModModule.sub_eq_add]
-
-/-- Adding two equal translates cancels the shift in characteristic 2:
-`(s +ᵥ A) + (s +ᵥ B) = A + B`. -/
-theorem vadd_add_vadd_zmod2 [DecidableEq (ι → ZMod 2)] (s : ι → ZMod 2)
-    (A B : Finset (ι → ZMod 2)) :
-    (s +ᵥ A) + (s +ᵥ B) = A + B := by
-  ext x
-  simp only [Finset.mem_add, Finset.mem_vadd_finset, vadd_eq_add]
-  refine ⟨?_, fun ⟨a, ha, b, hb, h⟩ => ⟨s + a, ⟨a, ha, rfl⟩, s + b, ⟨b, hb, rfl⟩, ?_⟩⟩
-  · rintro ⟨_, ⟨a, ha, rfl⟩, _, ⟨b, hb, rfl⟩, rfl⟩
-    refine ⟨a, ha, b, hb, ?_⟩
-    calc a + b = (s + s) + (a + b) := by rw [ZModModule.add_self, zero_add]
-      _ = (s + a) + (s + b) := by abel
-  · calc (s + a) + (s + b) = (s + s) + (a + b) := by abel
-      _ = x := by rw [ZModModule.add_self, zero_add, h]
 
 /-- In characteristic 2, `0` lies in every even-order sumset `(2 * t) • A` of a nonempty set `A`.
 -/
@@ -217,7 +197,7 @@ theorem LinearFreimanModel.card_pow_le {A : Finset (ι → ZMod 2)} {t : ℕ}
 
 /-- If an additive homomorphism is injective on `t • A`, then it is injective on `s • A` for every
 `s ≤ t`. -/
-theorem injOn_nsmul_of_le {G H : Type*} [AddCommGroup G] [AddCommGroup H] [DecidableEq G]
+private theorem injOn_nsmul_of_le {G H : Type*} [AddCommGroup G] [AddCommGroup H] [DecidableEq G]
     {A : Finset G} {φ : G →+ H} {s t : ℕ} (hst : s ≤ t)
     (hφ : Set.InjOn φ ((t • A : Finset G) : Set G)) :
     Set.InjOn φ ((s • A : Finset G) : Set G) := by
@@ -325,12 +305,8 @@ theorem exists_minimal_linear_freiman_model {A : Finset (ι → ZMod 2)} (hA : A
     ∃ φ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2),
       Set.InjOn φ ((t • A : Finset (ι → ZMod 2)) : Set (ι → ZMod 2))
   have hcard_ex : P (Fintype.card ι) := by
-    let e := Fintype.equivFin ι
-    let φ₀ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin (Fintype.card ι) → ZMod 2) :=
-      ⟨⟨fun x j => x (e.symm j), fun _ _ => rfl⟩, fun _ _ => rfl⟩
-    refine ⟨φ₀, fun x _ y _ hxy => funext fun i => ?_⟩
-    have hi : x (e.symm (e i)) = y (e.symm (e i)) := congrFun hxy (e i)
-    simpa only [Equiv.symm_apply_apply] using hi
+    let e := LinearEquiv.piCongrLeft' (ZMod 2) (fun _ : ι => ZMod 2) (Fintype.equivFin ι)
+    exact ⟨e.toLinearMap, e.injective.injOn⟩
   have hex : ∃ m, P m := ⟨Fintype.card ι, hcard_ex⟩
   have hm_le : Nat.find hex ≤ Fintype.card ι := Nat.find_min' hex hcard_ex
   have hm_spec : P (Nat.find hex) := Nat.find_spec hex

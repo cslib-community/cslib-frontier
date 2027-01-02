@@ -20,6 +20,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.AlmostPeriodicity
 import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
+import Mathlib.Algebra.Group.Action.Pointwise.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
@@ -205,24 +206,10 @@ theorem corrSubspace_eq_sum_fourierCoeffSubspace (W : Submodule (ZMod 2) (ι →
     corrSubspace W f f x =
       ((subspaceFinset (Cslib.BitString.orthogonal W)).card : ℝ)⁻¹ *
         ∑ r : ι → ZMod 2, fourierCoeffSubspace W f r ^ 2 * zmod2Char r x := by
-  have hshift (r : ι → ZMod 2) :
-      fourierCoeffSubspace W (fun u => f (u + x)) r =
-        zmod2Char r x * fourierCoeffSubspace W f r := by
-    rw [fourierCoeffSubspace_apply, fourierCoeffSubspace_apply, Finset.mul_expect]
-    refine Finset.expect_nbij' (· + x) (· + x)
-      (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hx))
-      (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hx))
-      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero])
-      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero]) fun u _ => ?_
-    rw [zmod2Char_add_right]
-    have hsq := zmod2Char_mul_self r x
-    calc f (u + x) * zmod2Char r u
-        = f (u + x) * (zmod2Char r u * (zmod2Char r x * zmod2Char r x)) := by rw [hsq, mul_one]
-      _ = zmod2Char r x * (f (u + x) * (zmod2Char r u * zmod2Char r x)) := by ring
   rw [corrSubspace_apply, ← subspace_plancherel W (fun u => f (u + x)) f]
   congr 1
   refine Finset.sum_congr rfl fun r _ => ?_
-  rw [hshift r]
+  rw [fourierCoeffSubspace_add_right W f r hx]
   ring
 
 /-- Averaging `corrSubspace W f f x` over a subset `B ⊆ W` weights each subspace Fourier square
@@ -269,13 +256,8 @@ theorem corrSubspace_balInd_eq_neg_sq_of_not_mem_add
     rw [Finset.expect_eq_sum_div_card, Finset.sum_boole, Finset.filter_mem_eq_inter,
       Finset.inter_eq_right.mpr hA]
     exact (densSubspace_eq W A).symm
-  have hshift : 𝔼 u ∈ subspaceFinset W, (if u + x ∈ A then (1 : ℝ) else 0) = α := by
-    rw [← hind]
-    exact Finset.expect_nbij' (· + x) (· + x)
-      (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hxW))
-      (fun u hu => mem_subspaceFinset.mpr (W.add_mem (mem_subspaceFinset.mp hu) hxW))
-      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero])
-      (fun u _ => by rw [add_assoc, ZModModule.add_self, add_zero]) (fun _ _ => rfl)
+  have hshift : 𝔼 u ∈ subspaceFinset W, (if u + x ∈ A then (1 : ℝ) else 0) = α :=
+    (expect_subspaceFinset_add_right W (fun u => if u ∈ A then (1 : ℝ) else 0) hxW).trans hind
   have hprod (u : ι → ZMod 2) :
       balIndSubspace W A (u + x) * balIndSubspace W A u =
         -(α * (if u + x ∈ A then (1 : ℝ) else 0)) - α * (if u ∈ A then (1 : ℝ) else 0) + α ^ 2 := by
@@ -498,7 +480,7 @@ theorem sanders_approximate_bogolyubov_f2_of_lt {A : Finset (ι → ZMod 2)} {α
     exact hres.trans (small_tau_total_codim_bound hα hα₀_ge hα1 hτ)
   · obtain ⟨c, hc⟩ := res.inv
     have hadd_sub : res.subset + res.subset ⊆ A + A :=
-      (Finset.add_subset_add hc hc).trans_eq (vadd_add_vadd_zmod2 c A A)
+      (Finset.add_subset_add hc hc).trans_eq (Cslib.vadd_add_vadd_zmod2 c A A)
     exact res.prop.trans (Nat.cast_le.mpr (Finset.card_le_card
       (Finset.inter_subset_inter Subset.rfl hadd_sub)))
 
@@ -512,23 +494,11 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- In characteristic 2, the coset-intersection count `|(b +ᵥ V) ∩ B|` equals `|V ∩ (b +ᵥ B)|`.
 -/
-theorem card_vadd_subspace_inter_eq (V : Submodule (ZMod 2) (ι → ZMod 2))
+private theorem card_vadd_subspace_inter_eq (V : Submodule (ZMod 2) (ι → ZMod 2))
     (B : Finset (ι → ZMod 2)) (b : ι → ZMod 2) :
     ((b +ᵥ subspaceFinset V) ∩ B).card = (subspaceFinset V ∩ (b +ᵥ B)).card := by
-  refine Finset.card_bij (fun x _ => b + x) ?_ (fun _ _ _ _ h => add_left_cancel h) ?_
-  · intro x hx
-    obtain ⟨hxV, hxB⟩ := Finset.mem_inter.mp hx
-    obtain ⟨v, hv, rfl⟩ := Finset.mem_vadd_finset.mp hxV
-    refine Finset.mem_inter.mpr ⟨?_, Finset.mem_vadd_finset.mpr ⟨b + v, hxB, rfl⟩⟩
-    simpa only [vadd_eq_add, ← add_assoc, ZModModule.add_self, zero_add] using hv
-  · intro v hv
-    obtain ⟨hvV, hvB⟩ := Finset.mem_inter.mp hv
-    obtain ⟨u, huB, hbu⟩ := Finset.mem_vadd_finset.mp hvB
-    have hbv : b + v = u := by
-      rw [← hbu, vadd_eq_add, ← add_assoc, ZModModule.add_self, zero_add]
-    exact ⟨b + v, Finset.mem_inter.mpr
-      ⟨Finset.mem_vadd_finset.mpr ⟨v, hvV, rfl⟩, hbv ▸ huB⟩,
-      by rw [← add_assoc, ZModModule.add_self, zero_add]⟩
+  rw [← Finset.card_vadd_finset b ((b +ᵥ subspaceFinset V) ∩ B), Finset.vadd_finset_inter,
+    vadd_vadd, ZModModule.add_self, zero_vadd]
 
 /-- Real-logarithm arithmetic bounding the Chang codimension in the `α ≤ τ ≤ 1` branch by
 `sandersApproxBogolyubovConst * τ⁻¹ ^ 2 * (log₂ (2 / α)) ^ 4`. -/
@@ -858,7 +828,7 @@ theorem exists_subspace_of_high_addEnergy {A : Finset (ι → ZMod 2)} (hA : A.N
     (pow_pos (Nat.cast_pos.mpr hA.card_pos) 3)
   have hL1 : 1 ≤ Real.logb 2 (2 / ξ) := one_le_logb_two ((le_div_iff₀ hξ).mpr (by linarith))
   obtain ⟨A', hA'_sub, hA'_card, hA'_dbl⟩ := Cslib.balog_szemeredi_gowers_explicit A hξ hE
-  rw [finset_sub_eq_add_zmod2] at hA'_dbl
+  rw [Cslib.finset_sub_eq_add_zmod2] at hA'_dbl
   have hA'_ne : A'.Nonempty :=
     Finset.card_pos.mp (Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hA'_card))
   set K : ℝ := 16384 * ξ⁻¹ ^ 4

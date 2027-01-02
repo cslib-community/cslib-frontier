@@ -381,21 +381,6 @@ private theorem exists_linear_section_and_kernel_bound {n : ℕ}
     rw [hcardK₀, ← pow_add, add_comm, LinearMap.finrank_range_add_finrank_ker π₁,
       ← card_submodule_zmod2 (V := U), Fintype.card_subtype]
 
-/-- Translating a finite subset of an `𝔽₂`-vector space turns its sumset into its difference set:
-`(g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ'`. -/
-private theorem vadd_add_vadd_eq_sub_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [DecidableEq E] (g₀ : E) (Γ' : Finset E) :
-    (g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ' := by
-  ext p
-  simp only [Finset.mem_add, Finset.mem_sub, mem_vadd_finset, vadd_eq_add]
-  constructor
-  · rintro ⟨_, ⟨x, hx, rfl⟩, _, ⟨y, hy, rfl⟩, rfl⟩
-    exact ⟨x, hx, y, hy, by
-      rw [ZModModule.sub_eq_add, add_add_add_comm, ZModModule.add_self, zero_add]⟩
-  · rintro ⟨x, hx, y, hy, rfl⟩
-    exact ⟨g₀ + x, ⟨x, hx, rfl⟩, g₀ + y, ⟨y, hy, rfl⟩, by
-      rw [ZModModule.sub_eq_add, add_add_add_comm, ZModModule.add_self, zero_add]⟩
-
 /-- Pigeonhole extraction of a dense affine fiber `p.snd = M p.fst + b` from a graph subset `Γ'`
 whose translated `𝔽₂`-span has bounded doubling `K`. -/
 private theorem exists_affine_graph_fiber {n : ℕ}
@@ -411,7 +396,7 @@ private theorem exists_affine_graph_fiber {n : ℕ}
   let A₀ := g₀ +ᵥ Γ'
   have hA₀_card : A₀.card = Γ'.card := Finset.card_image_of_injective Γ' (add_right_injective g₀)
   have hA₀_dbl : ((A₀ + A₀).card : ℝ) ≤ K * (A₀.card : ℝ) := by
-    rwa [vadd_add_vadd_eq_sub_zmod2, hA₀_card]
+    rwa [Cslib.vadd_add_vadd_zmod2, ← Cslib.finset_sub_eq_add_zmod2, hA₀_card]
   let U := Submodule.span (ZMod 2) (A₀ : Set ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
   have hA₀_inj : ∀ p ∈ A₀, ∀ q ∈ A₀, p.fst = q.fst → p = q := by
     rintro _ hp _ hq hfst
