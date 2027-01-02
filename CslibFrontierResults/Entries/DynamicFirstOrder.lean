@@ -37,12 +37,13 @@ register_result "undirected-reachability-dynfo" where
     class of DattaEtAl2018, with a formula for the answer, which must be correct also before the \
     first change, and with relation symbols only. This is a variant of Theorem 4.1 of \
     PatnaikImmerman1997, with these differences. Their class has a built-in order and BIT, and \
-    initial auxiliary relations that are first-order definable from the size of the universe; \
-    their footnote 2 says how to do without the order. Their input is an undirected graph, and \
-    one request changes (a, b) and (b, a) together; here the input is any binary relation, and \
-    one change inserts or deletes one arc. Their query is Boolean, for two constants that \
-    requests can set; here it is binary. Their program stores a spanning forest and the vertices \
-    on its paths, with separate rules for insertions and deletions; here the program stores which \
-    pairs of vertices the forest connects without a given edge, with one repair rule for both. \
-    The statement of the source is not derived here. Reachability in directed graphs, Theorem 5 \
-    of DattaEtAl2018, is not formalized."
+    initial auxiliary relations that first-order formulas compute from the size of the universe. \
+    For the case without an order, their footnote 2 orders the edges by time of insertion; here \
+    the vertices are ordered by their first appearance in an inserted arc. Their input is an \
+    undirected graph, and one request changes (a, b) and (b, a) together; here the input is any \
+    binary relation, and one change inserts or deletes one arc. Their query is Boolean, for two \
+    constants that requests can set; here it is binary. Their program stores a spanning forest \
+    and the vertices on its paths, with separate rules for insertions and deletions; here the \
+    program stores which pairs of vertices the forest connects without a given edge, with one \
+    repair rule for both. The statement of the source is not derived here. Reachability in \
+    directed graphs, Theorem 5 of DattaEtAl2018, is not formalized."

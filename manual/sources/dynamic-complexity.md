@@ -16,7 +16,7 @@ Sushant Patnaik and Neil Immerman.
 *Journal of Computer and System Sciences* 55(2), 199–209, 1997 (bibliography key `PatnaikImmerman1997`), https://doi.org/10.1006/jcss.1997.1520 (published edition not compared).
 Read firsthand on 2027-01-02 in the authors' copy, https://people.cs.umass.edu/~immerman/pub/dynfo.pdf (19 pp., SHA-256 `897f39f5ed0de816f2817ca5cf249b4f7af48c7ce380c61fd52db2887b02dc87`): Section 2 (p. 3, first-order logic with order and BIT), Section 3.1 (p. 6, Dyn-C and Dyn-FO), and Section 4 with Theorem 4.1 and its proof (pp. 7–9).
 Theorem 4.1 says that reachability in undirected graphs is in Dyn-FO.
-Footnote 2 (p. 8) says that the order of insertion can replace the built-in order in the proof.
+Footnote 2 (p. 8) says that the edges can be ordered by their order of insertion if no order of the vertices is given.
 [Dynamic/UndirectedReachability.lean](../../CslibFrontier/Logics/FirstOrder/Dynamic/UndirectedReachability.lean) proves a variant without a built-in order, in which one change inserts or deletes one arc of a directed graph.
 Its update formulas are not those of the paper.
 Three details have to be added to the printed formulas on pp. 8–9: PV must contain the triples `(x, x, x)` at the start, the rule for PV after an insertion needs the condition that `a` and `b` are not connected, which the text before it states, and the new edge must be chosen among the edges that remain after the deletion.
