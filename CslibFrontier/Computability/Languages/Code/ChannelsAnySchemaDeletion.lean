@@ -317,11 +317,6 @@ private theorem eq_none_of_isSome_left {f₁ f₂ : ℤ → Option α}
     f₂ i = none :=
   Option.not_isSome_iff_eq_none.mp fun h' => lt_irrefl i (h i i hi h')
 
-private theorem eq_none_of_isSome_right {f₁ f₂ : ℤ → Option α}
-    (h : ∀ i j, (f₁ i).isSome → (f₂ j).isSome → i < j) {i : ℤ} (hi : (f₂ i).isSome) :
-    f₁ i = none :=
-  Option.not_isSome_iff_eq_none.mp fun h' => lt_irrefl i (h i i h' hi)
-
 /-- Deletions from the two parts of an ordered union glue to a deletion from the union. -/
 theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f' f₁ f₁' f₂ f₂' : ℤ → Option α}
     (h₁ : IsDeletionOf D₁ g₁ f₁' f₁) (h₂ : IsDeletionOf D₂ g₂ f₂' f₂) (hf : IsOrdSum f f₁ f₂)
@@ -350,7 +345,7 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
         Bool.false_eq_true, and_false, or_false]
       exact ⟨(h₁₁ i hi₁).1, fun h => (h₁₁ i hi₁).2 h.1⟩
     · have hi₂ : (f₂' i).isSome := by simpa [hi₁] using hi
-      have hn := eq_none_of_isSome_right hfo (hs₂ i hi₂)
+      have hn := IsOrdSum.eq_none_left ⟨hfo, hfe⟩ (hs₂ i hi₂) le_rfl
       simp only [Bool.false_eq_true, ite_false, hfe', Option.not_isSome_iff_eq_none.mp hi₁,
         Option.none_or, hfe, hn, Set.mem_union, Set.mem_sep_iff, Option.isSome_none, and_false,
         false_or]
@@ -361,7 +356,7 @@ theorem IsDeletionOf.ordSum {D₁ D₂ : Set ℤ} {g₁ g₂ : ℤ → ℤ} {f f
     · obtain ⟨i, hi, rfl⟩ := h₁₂ _ hj fun h => hjD.1 h hj
       exact ⟨i, by simp [hfe', hi], by simp only [hi, ite_true]⟩
     · obtain ⟨i, hi, rfl⟩ := h₂₂ _ hj fun h => hjD.2 h hj
-      have hi₁ := eq_none_of_isSome_right hfo' hi
+      have hi₁ := IsOrdSum.eq_none_left ⟨hfo', hfe'⟩ hi le_rfl
       exact ⟨i, by simp [hfe', hi], by simp [hi₁]⟩
 
 private theorem isOrdSum_of_inDom {f : ℤ → Option α} {u v : AnySchema α} {a b : ℤ}

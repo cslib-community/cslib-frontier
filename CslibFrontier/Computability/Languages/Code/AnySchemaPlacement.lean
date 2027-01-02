@@ -488,8 +488,7 @@ theorem exists_isPlacement_flatten_bi (ψ : ℤ → List α) :
     simp only [get, toInst, Option.getD_some, sub_zero]
     change ψ (k.toNat : ℤ) = ψ k
     rw [Int.toNat_of_nonneg hk]
-  rw [show (fun p => R.toInst 0 (p + -b)) = R.toInst b by
-    simpa using toInst_shift R 0 b] at hR'
+  rw [toInst_zero_shift] at hR'
   rw [hflat]
   exact hL'.exists_glue (m := 0) hR' hab (by
     have := ordConnected_inDom x 0
