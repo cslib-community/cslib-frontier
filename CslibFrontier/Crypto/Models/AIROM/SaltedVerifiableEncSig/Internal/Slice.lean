@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEncSig.Defs
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Internal Slice-Resampling and Averaging Helpers for Salted VES
@@ -52,7 +51,13 @@ public theorem sum_toReal_le_one {Ω : Type} [Fintype Ω] (μ : PMF Ω) (f : Ω 
 
 /-- Probability of any `ProbComp Bool` is at most `1`. -/
 public theorem prob_le_one (p : ProbComp Bool) : Pr[p] ≤ 1 :=
-  ENNReal.toReal_le_of_le_ofReal zero_le_one (by rw [ENNReal.ofReal_one]; exact PMF.coe_le_one _ _)
+  ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ _)
+
+/-- Expand `Pr[(PMF.uniformOfFintype alpha).bind f]` as a uniform average over `alpha`. -/
+public theorem prob_uniformOfFintype_bind {α : Type} [Fintype α] [Nonempty α] (f : α → PMF Bool) :
+    Pr[(PMF.uniformOfFintype α).bind f] = (Fintype.card α : ℝ)⁻¹ * ∑ x : α, Pr[f x] := by
+  rw [Probability.PMF.bind_apply_toReal,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
 
 /-- Unfold returning a pure value inside `ProbOracleComp.runState`. -/
 public theorem runState_pure_run {D R σ α : Type} (v : α)

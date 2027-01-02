@@ -41,12 +41,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedVerifiableEncSig.Internal
 open scoped NNReal Probability
 
-private theorem eq_smul_iff_inv_smul_eq {F G₀ : Type} [Field F] [AddCommGroup G₀] [Module F G₀]
-    (skS : Fˣ) (u h : G₀) :
-    u = (skS : F) • h ↔ h = (skS : F)⁻¹ • u :=
-  ⟨fun he => by rw [he, ← mul_smul, inv_mul_cancel₀ skS.ne_zero, one_smul],
-   fun he => by rw [he, ← mul_smul, mul_inv_cancel₀ skS.ne_zero, one_smul]⟩
-
 section BFROM
 
 variable {F G₀ G₁ Gₜ Salt M : Type}
@@ -120,11 +114,11 @@ private theorem unforge_term_le {P T : ℕ} (g₀ : G₀) (g₁ : G₁)
             plantWin g₀ g₁ B skS skA a idx.val y (plantSlice a H0 r) := by
       let pkS := (skS : F) • g₁
       let apk := ((skA : F) • g₀, (skA : F) • g₁)
-      have h := avg_plantSlice_unforge_le a H0 (fun mv : M × SaltedVES Salt G₀ => (pkS, mv.1))
-        (fun mv => (skS : F)⁻¹ • vesAdjudicate (skA : F) mv.2)
-        (fun mv => decide (mv.2.salt = a)) (B (pkS, apk, a)) (hB _)
+      have h := avg_plantSlice_unforge_le a H0 (fun ⟨m, _⟩ => (pkS, m))
+        (fun ⟨_, v⟩ => (skS : F)⁻¹ • vesAdjudicate (skA : F) v)
+        (fun ⟨_, v⟩ => decide (v.salt = a)) (B (pkS, apk, a)) (hB _)
       simpa only [unforgeWin, plantWin, plantSlice, ↓reduceIte, ← Bool.decide_and,
-        ← eq_smul_iff_inv_smul_eq skS, and_assoc] using h
+        eq_inv_smul_iff₀ skS.ne_zero, eq_comm, and_assoc] using h
     refine (Finset.sum_le_sum fun H0 _ =>
       mul_le_mul_of_nonneg_left (hinner H0) ENNReal.toReal_nonneg).trans_eq ?_
     simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
@@ -148,14 +142,9 @@ private theorem sum_plantWin_eq_cdh {P T : ℕ} (g₀ : G₀) (g₁ : G₁)
   cases T with
   | zero => simp
   | succ T' =>
-    have hbind_eq : ∀ {α : Type} [Fintype α] [Nonempty α] (f : α → PMF Bool),
-        Pr[(PMF.uniformOfFintype α).bind f] = (Fintype.card α : ℝ)⁻¹ * ∑ x : α, Pr[f x] :=
-      fun f => by
-        rw [Probability.PMF.bind_apply_toReal,
-          Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
     rw [Game.coe_succProbability, vesUnforgeCDHGame]
     dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    simp_rw [hbind_eq, Probability.PMF.bind_apply_toReal]
+    simp_rw [prob_uniformOfFintype_bind, Probability.PMF.bind_apply_toReal]
     simp only [Fintype.card_fin]
     have hTne : ((T' + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.succ_ne_zero T')
     simp_rw [mul_left_comm ((T' + 1 : ℕ) : ℝ) (Fintype.card _ : ℝ)⁻¹, Finset.mul_sum,

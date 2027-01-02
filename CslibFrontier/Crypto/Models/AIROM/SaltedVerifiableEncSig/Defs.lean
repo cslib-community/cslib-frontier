@@ -20,7 +20,7 @@ Formalizes the pairing-based Boneh-Gentry-Lynn-Shacham (BGLS) verifiably encrypt
 scheme with salted message hashing `H(a, (pk, m))` over a finite field `F`, additive `F`-modules
 `G0`, `G1`, `Gt`, and a bilinear pairing `pair : G0 -> G1 -> Gt`, together with exact verification
 and adjudication correctness, key-only unforgeability and opacity experiments in the `AI-ROM` and
-`BF-ROM`, query bounds, and trapdoor-free `@[expose]` CDH/BDH target games.
+`BF-ROM`, query bounds, and trapdoor-free `@[expose]` co-CDH and VES-extraction target games.
 
 ## Main definitions
 
@@ -32,13 +32,14 @@ and adjudication correctness, key-only unforgeability and opacity experiments in
 * `Cslib.Crypto.AIROM.SaltedVerifiableEncSig.VesOpacityOnline`,
   `VesOpacityAdversary`, `vesOpacityExp`, `vesOpacityGame`: opacity (extraction resistance) game.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEncSig.VesSimState`, `vesPlantOracle`,
-  `vesUnforgeCDHGame`, `vesOpacityBDHGame`: trapdoor-free `@[expose]` CDH/BDH target games.
+  `vesUnforgeCDHGame`, `vesOpacityExtractGame`: trapdoor-free `@[expose]` co-CDH and
+  VES-extraction (BGLS Aggregate Extraction) target games.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEncSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Scheme Definitions and Exact Algebraic Correctness -/
 
@@ -204,7 +205,7 @@ public structure VesSimState (X : Type) where
   seen : List X
   /-- Number of distinct slice queries seen so far. -/
   roCount : ℕ
-  /-- Optional query index where the CDH challenge `y` was planted. -/
+  /-- Optional slice query input where the CDH challenge `y` was planted. -/
   planted : Option X
 
 /-- Trapdoor-free target-planting RO handler returning `y` on the `targetIdx`-th distinct query in
@@ -255,8 +256,9 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
     (A : VesUnforgeAdversary G₀ G₁ Salt M S) : Game :=
   airomGame (vesUnforgeExp pair g₀ g₁) A
 
-/-- Salted VES opacity experiment: given an honest encrypted signature on a uniform message `m`,
-the adversary must output a valid ordinary BLS signature on `(a, (pkS, m))`. -/
+/-- Salted VES opacity experiment (single-challenge, no signing or adjudication oracle): given an
+honest encrypted signature on a uniform message `m`, the adversary must output a valid ordinary BLS
+signature on `(a, (pkS, m))`. -/
 @[expose] public noncomputable def vesOpacityExp
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
     (B : VesOpacityOnline G₀ G₁ Salt M) :
@@ -302,11 +304,12 @@ with `vesPlantOracle`, and accepts iff `B` outputs a valid VES on the planted qu
     return decide (v.salt = a ∧ sim'.planted = some (pkS, m) ∧
       vesAdjudicate (skA : F) v = (skS : F) • y)
 
-/-- Trapdoor-free BDH/VES-extraction target game for salted VES opacity: samples `skS`, `skA`,
-salt `a`, message `m`, blinding scalar `r`, target digest `y`, and oracle `H` from `O`, hands `B`
-the VES encryption of `(skS : F) * y`, answers `(a, (pkS, m))` consistently with `y`, and accepts
-iff `B` outputs `(skS : F) * y`. -/
-@[expose] public noncomputable def vesOpacityBDHGame {P : ℕ}
+/-- Trapdoor-free challenge-reprogrammed VES-extraction (BGLS Aggregate Extraction) target game
+for salted VES opacity: samples `skS`, `skA`, salt `a`, message `m`, blinding scalar `r`, target
+digest `y`, and oracle `H` from `O`, hands `B` the VES encryption of `(skS : F) * y`, answers
+`(a, (pkS, m))` consistently with `y`, and accepts iff `B` outputs `(skS : F) * y`. No bilinear
+pairing `pair` or target group `G_t` appears in this game; it is not BDH. -/
+@[expose] public noncomputable def vesOpacityExtractGame {P : ℕ}
     (g₀ : G₀) (g₁ : G₁) (O : BitFixingOracle (Salt × (G₁ × M)) G₀ P)
     (B : VesOpacityOnline G₀ G₁ Salt M) : Game := do
   let skS ← PMF.uniformOfFintype Fˣ

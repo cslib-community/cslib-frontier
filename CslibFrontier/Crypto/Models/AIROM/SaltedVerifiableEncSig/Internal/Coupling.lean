@@ -429,8 +429,9 @@ public theorem prob_seen_queried_le_sum_track [DecidableEq Salt] [DecidableEq X]
               (fun ⟨v, s⟩ => win v && decide (key v ∈ s) && decide (key v ∉ x :: seen))
               fun ⟨v, s⟩ h => by
                 simp only [Bool.and_eq_true, decide_eq_true_eq] at h ⊢
-                exact (em (x = key v)).imp (fun hx => ⟨h.1.1, hx⟩) fun hx =>
-                  ⟨⟨h.1.1, h.1.2⟩, fun hm => (List.mem_cons.mp hm).elim (fun e => hx e.symm) h.2⟩
+                rcases h with ⟨⟨hw, hms⟩, hns⟩
+                exact (em (x = key v)).imp (fun hx => ⟨hw, hx⟩) fun hx =>
+                  ⟨⟨hw, hms⟩, fun hm => (List.mem_cons.mp hm).elim (fun e => hx e.symm) hns⟩
             have hhead := (prob_bind_eq_of_eval_map _ _ _
               (eval_track_map_fst a' H0 r rc (cont (r x)) ⟨x :: seen, rc + 1, some x⟩)
               fun ⟨v, _⟩ => win v && decide (x = key v)).symm.trans (congrArg (fun q => Pr[q]) (by

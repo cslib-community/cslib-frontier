@@ -19,17 +19,19 @@ import Mathlib.Tactic.Positivity
 # `BF-ROM` Opacity Reduction for Salted Verifiably Encrypted Signatures
 
 Proves the concrete `(P, T)`-`BF-ROM` opacity reduction
-`Pr[bfromGame O (vesOpacityExp ...) B] <= P / |Salt| + Pr[vesOpacityBDHGame]` for key-only salted
-BGLS verifiably encrypted signatures.
+`Pr[bfromGame O (vesOpacityExp ...) B] <= P / |Salt| + Pr[vesOpacityExtractGame (F := F) g0 g1 O B]`
+for key-only, single-challenge salted BGLS verifiably encrypted signatures.
 
 **Scope disclosure (intermediate reduction step, `#25914`):** `bfrom_vesOpacity_le` reduces to the
-proof-built `@[expose]` target game `vesOpacityBDHGame` without an adversary efficiency class or
-reduction efficiency certificate; standalone computational BDH security remains open.
+proof-built `@[expose]` challenge-reprogrammed VES-extraction (BGLS Aggregate Extraction) target
+game `vesOpacityExtractGame` (still parametrized by `O` and `B`, with no pairing `pair` or target
+group `G_t`; it is not BDH) without an adversary efficiency class or reduction efficiency
+certificate; standalone computational VES-extraction/BDH security remains open.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedVerifiableEncSig.bfrom_vesOpacity_le`: conditional `(P, T)`-`BF-ROM`
-  opacity reduction to `vesOpacityBDHGame`.
+  opacity reduction to `vesOpacityExtractGame`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEncSig
@@ -124,8 +126,9 @@ private theorem opacity_term_le {P : ℕ} (g₀ : G₀) (g₁ : G₁)
     rw [← h1, sum_toReal_mul_avg_comm O.toPMF G₀]
 
 /-- Concrete `(P, T)`-`BF-ROM` opacity reduction for salted BGLS VES (intermediate `#25914` step):
-bounds `Pr[bfromGame O (vesOpacityExp ...) B]` by `P / |Salt| + Pr[vesOpacityBDHGame]`. Valid for
-all `P` and `T` including `T = 0` and `P = 0`. -/
+bounds `Pr[bfromGame O (vesOpacityExp ...) B]` by
+`P / |Salt| + Pr[vesOpacityExtractGame (F := F) g0 g1 O B]`. Valid for all `P` and `T` including
+`T = 0` and `P = 0`. -/
 public theorem bfrom_vesOpacity_le {P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
@@ -133,7 +136,7 @@ public theorem bfrom_vesOpacity_le {P : ℕ}
     (B : VesOpacityOnline G₀ G₁ Salt M) :
     Pr[bfromGame O (vesOpacityExp pair g₀ g₁) B] ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
-        (Game.succProbability (vesOpacityBDHGame (F := F) g₀ g₁ O B) : ℝ) := by
+        (Game.succProbability (vesOpacityExtractGame (F := F) g₀ g₁ O B) : ℝ) := by
   let badSalts : Finset Salt := O.fixed.image Prod.fst
   have hS : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
   have hbad : (badSalts.card : ℝ) / (Fintype.card Salt : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
@@ -159,12 +162,7 @@ public theorem bfrom_vesOpacity_le {P : ℕ}
     simp_rw [avg_const_eq F, avg_const_eq M, avg_const_eq Fˣ]
     rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one,
       ← div_eq_inv_mul]
-  have hbind_eq : ∀ {α : Type} [Fintype α] [Nonempty α] (f : α → PMF Bool),
-      Pr[(PMF.uniformOfFintype α).bind f] = (Fintype.card α : ℝ)⁻¹ * ∑ x : α, Pr[f x] :=
-    fun f => by
-      rw [Probability.PMF.bind_apply_toReal,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-  have hbdh_eq : (Game.succProbability (vesOpacityBDHGame (F := F) g₀ g₁ O B) : ℝ) =
+  have hext_eq : (Game.succProbability (vesOpacityExtractGame (F := F) g₀ g₁ O B) : ℝ) =
       (Fintype.card Fˣ : ℝ)⁻¹ * ∑ skS : Fˣ,
         (Fintype.card Fˣ : ℝ)⁻¹ * ∑ skA : Fˣ,
           (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
@@ -173,13 +171,13 @@ public theorem bfrom_vesOpacity_le {P : ℕ}
                 (Fintype.card G₀ : ℝ)⁻¹ * ∑ y : G₀, ∑ H : Salt × (G₁ × M) → G₀,
                   (O.toPMF H).toReal * opacityWin g₀ g₁ B skS skA a m r y
                     (Function.update H (a, ((skS : F) • g₁, m)) y) := by
-    rw [Game.coe_succProbability, vesOpacityBDHGame]
+    rw [Game.coe_succProbability, vesOpacityExtractGame]
     dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    simp_rw [hbind_eq, Probability.PMF.bind_apply_toReal]
+    simp_rw [prob_uniformOfFintype_bind, Probability.PMF.bind_apply_toReal]
     simp only [opacityWin, ProbComp.eval_bind, ProbComp.eval_pure,
       Probability.PMF.bind_apply_toReal]
     rfl
-  rw [hbad_eq, ← hbdh_eq]
+  rw [hbad_eq, ← hext_eq]
   linarith
 
 end Opacity

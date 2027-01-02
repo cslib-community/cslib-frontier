@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEncSig.Defs
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEncSig.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEncSig.Internal.Slice
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Unsalted vs. Salted Separation and Closed Witnesses for Salted VES
@@ -23,14 +23,16 @@ Provides:
   probability `1` whenever the entire `pkS -> H((), (pkS, m0))` table fits in `S` advice bits.
 * A concrete `ZMod 11` separation witness (`= 1` unsalted vs `< 1 / 4` salted at `S = 39`, `T = 0`,
   `Salt = BitString 48`).
-* Negative witnesses for `vesOpacityGame`, `vesUnforgeCDHGame`, and `vesOpacityBDHGame` on `ZMod 3`
-  (complementing `succProbability_unsaltedVesForgeAdversary_eq_one` for `vesUnforgeGame`).
-* Closed `T = 1` concrete `ZMod 17` non-vacuity witnesses for `vesUnforgeGame` and `vesOpacityGame`.
+* Negative witnesses for `vesOpacityGame`, `vesUnforgeCDHGame`, and `vesOpacityExtractGame` on
+  `ZMod 3` (complementing `succProbability_unsaltedVesForgeAdversary_eq_one` for `vesUnforgeGame`).
+* Closed `T = 1` concrete `ZMod 17` non-vacuity witnesses for `vesUnforgeGame` and `vesOpacityGame`
+  with non-trivial bounds `<= 2 / 17` and `<= 1 / 17`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEncSig
 
 open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Crypto.AIROM.SaltedVerifiableEncSig.Internal
 open scoped NNReal Probability
 
 /-! ### Unsalted Zero-RO-Query Preprocessing Forger -/
@@ -80,8 +82,7 @@ public theorem succProbability_unsaltedVesForgeAdversary_eq_one {F G₀ G₁ G�
     [AddCommGroup G₁] [Module F G₁] [Fintype G₁] [DecidableEq G₁]
     [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
     [Fintype M] [DecidableEq M] {S : ℕ}
-    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
-    (hg₁ : Function.Injective fun k : F => k • g₁) (m₀ : M)
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁) (m₀ : M)
     (hfit : Fintype.card (G₁ → G₀) ≤ Fintype.card (BitString S)) :
     Game.succProbability (vesUnforgeGame pair g₀ g₁
       (unsaltedVesForgeAdversary (F := F) g₁ m₀ hfit)) = 1 := by
@@ -106,17 +107,19 @@ public theorem succProbability_unsaltedVesForgeAdversary_eq_one {F G₀ G₁ G�
       simp only [Equiv.apply_symm_apply, Fin.isLt, ↓reduceDIte, Fin.eta, Equiv.symm_apply_apply]
     have hsk (skS : Fˣ) :
         (open scoped Classical in
-          if h : ∃ k : F, k • g₁ = (skS : F) • g₁ then Classical.choose h else 0) = (skS : F) := by
+          if h : ∃ k : F, k • g₁ = (skS : F) • g₁ then Classical.choose h else 0) • g₁ =
+          (skS : F) • g₁ := by
       have hex : ∃ k : F, k • g₁ = (skS : F) • g₁ := ⟨skS, rfl⟩
       simp only [hex, ↓reduceDIte]
-      exact hg₁ (Classical.choose_spec hex)
-    have hver (skS skA : Fˣ) :
+      exact Classical.choose_spec hex
+    have hver (skS skA : Fˣ) (k : F) (hk : k • g₁ = (skS : F) • g₁) :
         vesVerify pair g₁ ((skS : F) • g₁) ((skA : F) • g₁) () (H ((), ((skS : F) • g₁, m₀)))
-          ⟨(), (skS : F) • H ((), ((skS : F) • g₁, m₀)), 0⟩ := by
+          ⟨(), k • H ((), ((skS : F) • g₁, m₀)), 0⟩ := by
       refine ⟨rfl, ?_⟩
+      rw [← hk]
       simp [map_smul]
     simp only [vesUnforgeExp, unsaltedVesForgeAdversary, run_bind, run_sample, run_pure, run_query,
-      pure_bind, htbl, hsk, decide_eq_true (hver _ _), ProbComp.probability_bind,
+      pure_bind, htbl, decide_eq_true (hver _ _ _ (hsk _)), ProbComp.probability_bind,
       ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_apply_self, ENNReal.toReal_one,
       mul_one, Probability.PMF.sum_toReal]
   simp_rw [hrun, mul_one, Probability.PMF.sum_toReal]
@@ -152,7 +155,7 @@ public theorem salted_vs_unsalted_ves_separation :
   refine ⟨⟨unsaltedVesForgeAdversary (F := ZMod 11) (1 : ZMod 11) () hfit,
       isQueryBounded_unsaltedVesForgeAdversary (F := ZMod 11) _ _ _,
       succProbability_unsaltedVesForgeAdversary_eq_one (LinearMap.mul (ZMod 11) (ZMod 11)) 1 1
-        (fun a b h => by simpa using h) () hfit⟩,
+        () hfit⟩,
     fun A hA => ?_⟩
   have h := airom_vesUnforge_zero_two_le (P := 44) (slack := 5)
     (LinearMap.mul (ZMod 11) (ZMod 11)) 1 1 (zmodMul_injective 11) A hA (by norm_num) (by norm_num)
@@ -201,15 +204,10 @@ public theorem vesUnforgeCDHGame_negative_witness :
   let B : VesUnforgeOnline (ZMod 3) (ZMod 3) Unit Unit := fun ⟨pkS, _, _⟩ =>
     ProbOracleComp.query ((), (pkS, ())) >>= fun _ => pure ((), ⟨(), 0, 0⟩)
   refine ⟨O, B, fun _ => (IsQueryBounded.query _).bind (m := 0) (fun _ => .pure _ 0), ?_⟩
-  have hbind_eq : ∀ {α : Type} [Fintype α] [Nonempty α] (f : α → PMF Bool),
-      Pr[(PMF.uniformOfFintype α).bind f] = (Fintype.card α : ℝ)⁻¹ * ∑ x : α, Pr[f x] :=
-    fun f => by
-      rw [Probability.PMF.bind_apply_toReal,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
   rw [Game.coe_succProbability]
   unfold vesUnforgeCDHGame
   dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  simp_rw [hbind_eq, Probability.PMF.bind_apply_toReal]
+  simp_rw [prob_uniformOfFintype_bind, Probability.PMF.bind_apply_toReal]
   refine mul_pos (by positivity) (Finset.sum_pos (fun skS _ =>
     mul_pos (by positivity) (Finset.sum_pos (fun skA _ =>
       mul_pos (by positivity) (Finset.sum_pos (fun () _ =>
@@ -226,27 +224,22 @@ public theorem vesUnforgeCDHGame_negative_witness :
     dsimp only [vesPlantOracle, StateT.run]
     simp [ProbComp.eval_pure]
 
-/-- Negative witness: `vesOpacityBDHGame` on `ZMod 3` is non-vacuously winnable by the dummy
+/-- Negative witness: `vesOpacityExtractGame` on `ZMod 3` is non-vacuously winnable by the dummy
 zero-output adversary (wins whenever `y = 0`, giving strictly positive probability). -/
-public theorem vesOpacityBDHGame_negative_witness :
+public theorem vesOpacityExtractGame_negative_witness :
     haveI : Fact (Nat.Prime 3) := ⟨by decide⟩
     ∃ (O : BitFixingOracle (Unit × (ZMod 3 × Unit)) (ZMod 3) 0)
       (B : VesOpacityOnline (ZMod 3) (ZMod 3) Unit Unit),
       (∀ c, (B c).IsQueryBounded 0) ∧
-      0 < (Game.succProbability (vesOpacityBDHGame (F := ZMod 3) (1 : ZMod 3) 1 O B) : ℝ) := by
+      0 < (Game.succProbability (vesOpacityExtractGame (F := ZMod 3) (1 : ZMod 3) 1 O B) : ℝ) := by
   have : Fact (Nat.Prime 3) := ⟨by decide⟩
   let O : BitFixingOracle (Unit × (ZMod 3 × Unit)) (ZMod 3) 0 := ⟨∅, le_rfl, fun _ => 0⟩
   let B : VesOpacityOnline (ZMod 3) (ZMod 3) Unit Unit := fun _ => pure 0
   refine ⟨O, B, fun _ => .pure _ 0, ?_⟩
-  have hbind_eq : ∀ {α : Type} [Fintype α] [Nonempty α] (f : α → PMF Bool),
-      Pr[(PMF.uniformOfFintype α).bind f] = (Fintype.card α : ℝ)⁻¹ * ∑ x : α, Pr[f x] :=
-    fun f => by
-      rw [Probability.PMF.bind_apply_toReal,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
   rw [Game.coe_succProbability]
-  unfold vesOpacityBDHGame
+  unfold vesOpacityExtractGame
   dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-  simp_rw [hbind_eq, Probability.PMF.bind_apply_toReal]
+  simp_rw [prob_uniformOfFintype_bind, Probability.PMF.bind_apply_toReal]
   simp only [B, run_pure, ProbComp.eval_pure]
   refine mul_pos (by positivity) (Finset.sum_pos (fun _ _ =>
     mul_pos (by positivity) (Finset.sum_pos (fun _ _ =>
@@ -269,17 +262,95 @@ public theorem vesOpacityBDHGame_negative_witness :
           Finset.univ_nonempty)) Finset.univ_nonempty)) Finset.univ_nonempty))
     Finset.univ_nonempty)
 
+private theorem zmod17_cdh_le
+    (O : BitFixingOracle (BitString 8 × (ZMod 17 × Unit)) (ZMod 17) 0) :
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    (Game.succProbability (vesUnforgeCDHGame (F := ZMod 17) (G₀ := ZMod 17) (G₁ := ZMod 17)
+      (Salt := BitString 8) (M := Unit) (P := 0) (1 : ZMod 17) (1 : ZMod 17) 1 O
+      fun ⟨pkS, _, a⟩ =>
+        ProbOracleComp.query (a, (pkS, ())) >>= fun _ => pure ((), ⟨a, 0, 0⟩)) : ℝ) ≤ 1 / 17 := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  let B : VesUnforgeOnline (ZMod 17) (ZMod 17) (BitString 8) Unit := fun ⟨pkS, _, a⟩ =>
+    ProbOracleComp.query (a, (pkS, ())) >>= fun _ => pure ((), ⟨a, 0, 0⟩)
+  change (Game.succProbability (vesUnforgeCDHGame (F := ZMod 17) (1 : ZMod 17) (1 : ZMod 17)
+    1 O B) : ℝ) ≤ 1 / 17
+  refine le_of_eq ?_
+  rw [Game.coe_succProbability]
+  unfold vesUnforgeCDHGame
+  dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp_rw [prob_uniformOfFintype_bind]
+  trans (Fintype.card (ZMod 17)ˣ : ℝ)⁻¹ * ∑ _skS : (ZMod 17)ˣ,
+    (Fintype.card (ZMod 17)ˣ : ℝ)⁻¹ * ∑ _skA : (ZMod 17)ˣ,
+      (Fintype.card (BitString 8) : ℝ)⁻¹ * ∑ _a : BitString 8,
+        (Fintype.card (ZMod 17) : ℝ)⁻¹ * ∑ y : ZMod 17,
+          (Fintype.card (Fin 1) : ℝ)⁻¹ * ∑ _idx : Fin 1, (if y = 0 then (1 : ℝ) else 0)
+  · refine congrArg _ (Finset.sum_congr rfl fun skS _ => congrArg _
+      (Finset.sum_congr rfl fun _ _ => congrArg _ (Finset.sum_congr rfl fun a _ =>
+        congrArg _ (Finset.sum_congr rfl fun y _ => congrArg _
+          (Finset.sum_congr rfl fun idx _ => ?_)))))
+    rw [Probability.PMF.bind_apply_toReal]
+    trans ∑ H, (O.toPMF H).toReal * (if y = 0 then (1 : ℝ) else 0)
+    · refine Finset.sum_congr rfl fun H _ => congrArg _ ?_
+      simp only [B, Nat.lt_one_iff.mp idx.isLt, runState_bind, runState_query, runState_pure,
+        StateT.run_bind, StateT.run_pure, vesAdjudicate, smul_eq_mul, mul_one]
+      rw [show (vesPlantOracle a H 0 y (a, ((skS : ZMod 17), ()))).run ⟨[], 0, none⟩ =
+          pure (y, ⟨[((skS : ZMod 17), ())], 1, some ((skS : ZMod 17), ())⟩) by
+        simp [vesPlantOracle, StateT.run]]
+      simp only [pure_bind, ProbComp.eval_pure, PMF.pure_bind]
+      by_cases hy : y = 0 <;> simp [hy, PMF.pure_apply, skS.ne_zero]
+    · rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  · simp_rw [avg_const_eq (Fin 1), Finset.sum_ite_eq', Finset.mem_univ, ite_true, mul_one,
+      avg_const_eq (BitString 8), avg_const_eq (ZMod 17)ˣ, ZMod.card, Nat.cast_ofNat, one_div]
+
+private theorem zmod17_extract_le
+    (O : BitFixingOracle (BitString 8 × (ZMod 17 × Unit)) (ZMod 17) 0) :
+    haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
+    (Game.succProbability (vesOpacityExtractGame (F := ZMod 17) (G₀ := ZMod 17) (G₁ := ZMod 17)
+      (Salt := BitString 8) (M := Unit) (P := 0) (1 : ZMod 17) (1 : ZMod 17) O
+      fun ⟨pkS, _, a, _, _⟩ =>
+        ProbOracleComp.query (a, (pkS, ())) >>= fun _ => pure 0) : ℝ) ≤ 1 / 17 := by
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  let B : VesOpacityOnline (ZMod 17) (ZMod 17) (BitString 8) Unit := fun ⟨pkS, _, a, _, _⟩ =>
+    ProbOracleComp.query (a, (pkS, ())) >>= fun _ => pure 0
+  change (Game.succProbability (vesOpacityExtractGame (F := ZMod 17) (1 : ZMod 17) (1 : ZMod 17)
+    O B) : ℝ) ≤ 1 / 17
+  refine le_of_eq ?_
+  rw [Game.coe_succProbability]
+  unfold vesOpacityExtractGame
+  dsimp only [Bind.bind, Pure.pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
+  simp_rw [prob_uniformOfFintype_bind]
+  trans (Fintype.card (ZMod 17)ˣ : ℝ)⁻¹ * ∑ _skS : (ZMod 17)ˣ,
+    (Fintype.card (ZMod 17)ˣ : ℝ)⁻¹ * ∑ _skA : (ZMod 17)ˣ,
+      (Fintype.card (BitString 8) : ℝ)⁻¹ * ∑ _a : BitString 8,
+        (Fintype.card Unit : ℝ)⁻¹ * ∑ _m : Unit,
+          (Fintype.card (ZMod 17) : ℝ)⁻¹ * ∑ _r : ZMod 17,
+            (Fintype.card (ZMod 17) : ℝ)⁻¹ * ∑ y : ZMod 17, (if y = 0 then (1 : ℝ) else 0)
+  · refine congrArg _ (Finset.sum_congr rfl fun skS _ => congrArg _
+      (Finset.sum_congr rfl fun _ _ => congrArg _ (Finset.sum_congr rfl fun _ _ =>
+        congrArg _ (Finset.sum_congr rfl fun _ _ => congrArg _
+          (Finset.sum_congr rfl fun _ _ => congrArg _ (Finset.sum_congr rfl fun y _ => ?_))))))
+    rw [Probability.PMF.bind_apply_toReal]
+    trans ∑ H, (O.toPMF H).toReal * (if y = 0 then (1 : ℝ) else 0)
+    · refine Finset.sum_congr rfl fun H _ => congrArg _ ?_
+      simp only [B, run_bind, run_query, run_pure]
+      by_cases hy : y = 0 <;> simp [hy, PMF.pure_apply, skS.ne_zero]
+    · rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
+  · simp_rw [Finset.sum_ite_eq', Finset.mem_univ, ite_true, mul_one, avg_const_eq (ZMod 17),
+      avg_const_eq Unit, avg_const_eq (BitString 8), avg_const_eq (ZMod 17)ˣ,
+      ZMod.card, Nat.cast_ofNat, one_div]
+
 /-- Closed `T = 1` concrete non-vacuity witness for `airom_vesUnforge_pure_le_of_cdh_le` and
-`airom_vesOpacity_pure_le_of_bdh_le` on `ZMod 17` (`S = 0`). -/
+`airom_vesOpacity_pure_le_of_extract_le` on `ZMod 17` (`S = 0`) with non-trivial `< 1` bounds
+`<= 2 / 17` and `<= 1 / 17`. -/
 public theorem ves_t1_concrete_witness :
     haveI : Fact (Nat.Prime 17) := ⟨by decide⟩
     ∃ (AU : VesUnforgeAdversary (ZMod 17) (ZMod 17) (BitString 8) Unit 0)
       (AO : VesOpacityAdversary (ZMod 17) (ZMod 17) (BitString 8) Unit 0),
       AU.IsQueryBounded 1 ∧ AO.IsQueryBounded 1 ∧
       (Game.succProbability
-        (vesUnforgeGame (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1 AU) : ℝ) ≤ 1 / 17 + 1 ∧
+        (vesUnforgeGame (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1 AU) : ℝ) ≤ 2 / 17 ∧
       (Game.succProbability
-        (vesOpacityGame (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1 AO) : ℝ) ≤ 1 := by
+        (vesOpacityGame (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1 AO) : ℝ) ≤ 1 / 17 := by
   have : Fact (Nat.Prime 17) := ⟨by decide⟩
   let AU : VesUnforgeAdversary (ZMod 17) (ZMod 17) (BitString 8) Unit 0 :=
     { preprocess := fun _ => Fin.elim0
@@ -296,13 +367,12 @@ public theorem ves_t1_concrete_witness :
     AIROMAdversary.isQueryBounded_of_forall fun _ ⟨pkS, _, a, _, _⟩ =>
       (IsQueryBounded.query (a, (pkS, ()))).bind (m := 0) (fun _ => .pure _ 0)
   refine ⟨AU, AO, hAU, hAO, ?_, ?_⟩
-  · simpa only [ZMod.card, Nat.cast_ofNat, Nat.cast_one, one_mul] using
-      airom_vesUnforge_pure_le_of_cdh_le (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1
-        (zmodMul_injective 17) AU hAU (eps_cdh := 1)
-        (by exact_mod_cast Game.succProbability_le_one _)
-  · exact airom_vesOpacity_pure_le_of_bdh_le (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1
-      (zmodMul_injective 17) AO (eps_bdh := 1)
-      (by exact_mod_cast Game.succProbability_le_one _)
+  · have h := airom_vesUnforge_pure_le_of_cdh_le (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1
+      (zmodMul_injective 17) AU hAU (zmod17_cdh_le ⟨∅, le_rfl, fun _ => 0⟩)
+    simp only [ZMod.card, Nat.cast_ofNat, Nat.cast_one, one_mul] at h
+    linarith
+  · exact airom_vesOpacity_pure_le_of_extract_le (LinearMap.mul (ZMod 17) (ZMod 17)) 1 1
+      (zmodMul_injective 17) AO (zmod17_extract_le ⟨∅, le_rfl, fun _ => 0⟩)
 
 end Concrete
 

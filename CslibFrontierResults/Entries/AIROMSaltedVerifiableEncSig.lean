@@ -39,7 +39,7 @@ register_result "airom-salted-verifiable-enc-sig-defs" where
     exact verification completeness, rerandomization soundness and invariance, universal \
     adjudication soundness, uniqueness under left non-degeneracy, key-only unforgeability and \
     opacity games in BF-ROM and AI-ROM, trapdoor-free @[expose] target games vesUnforgeCDHGame \
-    and vesOpacityBDHGame, and T + 1 experiment query bounds."
+    and vesOpacityExtractGame, and T + 1 experiment query bounds."
 
 register_result "airom-salted-verifiable-enc-sig-unforge" where
   title := "BF-ROM unforgeability bounds for salted BGLS VES"
@@ -65,10 +65,12 @@ register_result "airom-salted-verifiable-enc-sig-opacity" where
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.bfrom_vesOpacity_le
   ]
   review := .recorded
-  scope := "Conditional #25914 (P, T)-BF-ROM opacity reduction P / |Salt| + Pr[vesOpacityBDHGame] \
-    for key-only salted BGLS VES, valid for all P and T including P = 0 and T = 0. Intermediate \
-    reduction step without an adversary efficiency class or reduction efficiency certificate; \
-    standalone computational BDH security remains open."
+  scope := "Conditional #25914 (P, T)-BF-ROM opacity reduction \
+    P / |Salt| + Pr[vesOpacityExtractGame] for key-only, single-challenge salted BGLS VES, valid \
+    for all P and T including P = 0 and T = 0. Intermediate reduction step reducing to the \
+    challenge-reprogrammed VES-extraction (BGLS Aggregate Extraction) target game (no pairing or \
+    target group; not BDH) without an adversary efficiency class or reduction efficiency \
+    certificate; standalone computational VES-extraction/BDH security remains open."
 
 register_result "airom-salted-verifiable-enc-sig-bounds" where
   title := "AI-ROM presampling lifts, pure-ROM corollaries, and Negligible lifts for salted VES"
@@ -82,11 +84,11 @@ register_result "airom-salted-verifiable-enc-sig-bounds" where
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesUnforge_le_of_cdh_le,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesUnforge_le_two_of_cdh_le,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesUnforge_pure_le_of_cdh_le,
-    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_le_of_bdh_le,
-    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_le_two_of_bdh_le,
-    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_pure_le_of_bdh_le,
+    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_le_of_extract_le,
+    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_le_two_of_extract_le,
+    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.airom_vesOpacity_pure_le_of_extract_le,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.negligible_airom_vesUnforge_of_cdh_le,
-    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.negligible_airom_vesOpacity_of_bdh_le
+    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.negligible_airom_vesOpacity_of_extract_le
   ]
   review := .recorded
   scope := "Unconditional T = 0 AI-ROM and junk-free S = 0 pure-ROM unforgeability bounds, \
@@ -94,7 +96,8 @@ register_result "airom-salted-verifiable-enc-sig-bounds" where
     unforgeability and opacity bounds, and sharp Filter.Eventually Negligible lifts via \
     AIROM.negligible_of_airom_poly without super-polynomial sqrt budgets or redundant \
     2 ^ n <= |Salt n| hypotheses. All T >= 1 unforgeability and opacity bounds assume bounds \
-    directly on proof-built vesUnforgeCDHGame / vesOpacityBDHGame without efficiency certificates."
+    directly on proof-built vesUnforgeCDHGame / vesOpacityExtractGame (no pairing or target group; \
+    not BDH) without efficiency certificates."
 
 register_result "airom-salted-verifiable-enc-sig-separation" where
   title := "Unsalted vs. salted separation and closed witnesses for salted BGLS VES"
@@ -106,7 +109,7 @@ register_result "airom-salted-verifiable-enc-sig-separation" where
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.salted_vs_unsalted_ves_separation,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.vesOpacityGame_negative_witness,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.vesUnforgeCDHGame_negative_witness,
-    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.vesOpacityBDHGame_negative_witness,
+    Cslib.Crypto.AIROM.SaltedVerifiableEncSig.vesOpacityExtractGame_negative_witness,
     Cslib.Crypto.AIROM.SaltedVerifiableEncSig.ves_t1_concrete_witness
   ]
   corollaries := [
@@ -116,5 +119,5 @@ register_result "airom-salted-verifiable-enc-sig-separation" where
   scope := "Zero-RO-query preprocessing forger breaking unsalted (Salt = Unit) BGLS VES with \
     probability 1 when |G1 -> G0| <= 2 ^ S, concrete ZMod 11 separation (= 1 unsalted vs < 1 / 4 \
     salted at S = 39, T = 0, Salt = BitString 48), negative witnesses for vesOpacityGame, \
-    vesUnforgeCDHGame, and vesOpacityBDHGame on ZMod 3, and closed T = 1 concrete witnesses on \
-    ZMod 17."
+    vesUnforgeCDHGame, and vesOpacityExtractGame on ZMod 3, and closed T = 1 concrete witnesses \
+    on ZMod 17 (<= 2 / 17 unforgeability, <= 1 / 17 opacity)."
