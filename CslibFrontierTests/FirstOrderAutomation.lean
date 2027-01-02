@@ -500,7 +500,7 @@ example : Bundled.mk (Fin 2) (twoVertices True True) ∈ Clique.{0} ∧
 example : Bundled.mk (Fin 2) (twoVertices False False) ∈ VertexCover.{0} ∧
     Bundled.mk (Fin 2) (twoVertices True False) ∉ VertexCover.{0} := by
   refine ⟨⟨∅, rfl, fun _ _ _ h => h.1.elim⟩, fun ⟨s, hs, hcov⟩ => ?_⟩
-  rw [Set.encard_eq_zero.1 (hs.trans (Set.encard_empty _))] at hcov
+  rw [Set.encard_eq_zero.1 (hs.trans Set.encard_empty)] at hcov
   simpa using hcov 0 1 (by decide) ⟨trivial, by decide⟩
 
 /-! ### Axioms -/

@@ -103,12 +103,12 @@ theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
     congr 1
     ext x
     exact Copies.relMap_copies_one _ x
-  simp only [mem_IndependentSet, encard_eq_iff_ncard_eq]
+  rw [mem_IndependentSet, mem_IndependentSet]
   have := Fintype.ofFinite J
   constructor
   · rintro ⟨S, hS, hind⟩
     have hS : S.ncard = Nat.card J * {x : M | RelMap sizedGraph.size ![x]}.ncard :=
-      hS.trans hsize
+      ((encard_eq_iff_ncard_eq (α := Copies J M)).1 hS).trans hsize
     have hsum : S.ncard = ∑ j, {v : M | (⟨j, v⟩ : Copies J M) ∈ S}.ncard := by
       simp only [← Nat.card_coe_set_eq]
       rw [← Nat.card_sigma]
@@ -122,12 +122,14 @@ theorem independentSet_copies_iff [Finite J] [Finite M] [Nonempty J] :
       (c := {x : M | RelMap sizedGraph.size ![x]}.ncard) <| by
         rw [Finset.card_univ, Nat.cast_id, ← Nat.card_eq_fintype_card, ← hS, hsum]
     obtain ⟨t, hts, ht⟩ := Set.exists_subset_card_eq hj
-    refine ⟨t, ht, fun x hx y hy hxy hadj => ?_⟩
+    refine ⟨t, (encard_eq_iff_ncard_eq (α := M)).2 ht, fun x hx y hy hxy hadj => ?_⟩
     refine hind (hts hx) (hts hy) (fun h => hxy (congrArg Copies.val h)) ?_
     exact (Copies.relMap_copies_two _ _ _).2 ⟨rfl, hadj⟩
   · rintro ⟨s, hs, hind⟩
     refine ⟨{x | x.val ∈ s},
-      ((Copies.ncard_set_val (J := J) (N := M) s).trans (congrArg _ hs)).trans hsize.symm,
+      (encard_eq_iff_ncard_eq (α := Copies J M)).2
+        (((Copies.ncard_set_val (J := J) (N := M) s).trans
+          (congrArg _ ((encard_eq_iff_ncard_eq (α := M)).1 hs))).trans hsize.symm),
       fun x hx y hy hxy hadj => ?_⟩
     obtain ⟨hidx, hadj⟩ := (Copies.relMap_copies_two _ _ _).1 hadj
     refine hind hx hy (fun h => hxy ?_) hadj
@@ -326,11 +328,12 @@ theorem mem_independentSet_iff_satisfiable [Finite M] [Nontrivial M] :
     (Bundled.of (independentSetInterpretation.Model M) : Bundled.{w} sizedGraph.Structure) ∈
       sizedGraph.IndependentSet ↔ Satisfiable M := by
   rw [sizedGraph.mem_IndependentSet]
-  simp only [sizedGraph.encard_eq_iff_ncard_eq]
   change (∃ s : Set (independentSetInterpretation.Model M), _ ∧ _) ↔ _
   constructor
   · rintro ⟨s, hs, hind⟩
-    have hs : s.ncard = Nat.card M := hs.trans ncard_size
+    have hs : s.ncard = Nat.card M :=
+      ((sizedGraph.encard_eq_iff_ncard_eq (α := independentSetInterpretation.Model M)).1 hs).trans
+        ncard_size
     have hind : ∀ ⦃a⦄, a ∈ s → ∀ ⦃b⦄, b ∈ s → a ≠ b → ¬OccEdge a b :=
       fun a ha b hb hab h => hind ha hb hab ((relMap_adj_iff a b).2 h)
     -- every vertex of `s` is an occurrence
@@ -373,7 +376,8 @@ theorem mem_independentSet_iff_satisfiable [Finite M] [Nontrivial M] :
     let f : M → independentSetInterpretation.Model M := fun c => occVertex c (l c) (hl c)
     have hf : Function.Injective f := fun c c' h => congrArg vertexClause h
     refine ⟨Set.range f, ?_, ?_⟩
-    · refine Eq.trans ?_ ncard_size.symm
+    · refine (sizedGraph.encard_eq_iff_ncard_eq (α := independentSetInterpretation.Model M)).2
+        (Eq.trans ?_ ncard_size.symm)
       rw [← Set.image_univ, Set.ncard_image_of_injective _ hf, Set.ncard_univ]
     · rintro _ ⟨c, rfl⟩ _ ⟨c', rfl⟩ hne h
       rcases occEdge_cases ((relMap_adj_iff _ _).1 h) with h | ⟨hb, hx⟩
