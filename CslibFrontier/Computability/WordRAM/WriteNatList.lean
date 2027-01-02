@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 public import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Computability.WordRAM.DelimitedBlock
 import CslibFrontier.Computability.WordRAM.ExactNotation
@@ -123,6 +124,12 @@ private def body : Code .exact 8 :=
 def code : Code .exact 8 :=
   .seq (ram_exact[zero ← #0]) (.loop (.lt zero count) body)
 
+/-- Each call receives its number from memory and its cursor from the caller. -/
+theorem regFlow_code : code.regFlow = ⟨{src, dst, count}, {7}⟩ := by
+  have hf : Function.Injective (![value, dst, 4, 5, 6] : Fin 5 → Fin 8) := by decide
+  simp only [code, body, Code.regFlow, Code.regFlow_rename hf, WriteDelimitedNat.regFlow_code]
+  decide +kernel
+
 private theorem step {w : ℕ} (v n a d : ℕ) (x : Data 8)
     (ha : x.regs src = a) (hd : x.regs dst = d) (hc : x.regs count = n + 1)
     (hz : x.regs zero = 0) (head : x.mem a = v) (half : Fits w (v / 2)) (hn : Fits w n)
@@ -212,6 +219,9 @@ private def writer (indirect : Bool) : Code .exact 7 :=
 
 /-- Write the doubly delimited list code of the memory block at the source cursor. -/
 def code : Code .exact 7 := writer true
+
+/-- The scratch value is loaded before the first bit is read. -/
+theorem regFlow_code : code.regFlow = ⟨{src, dst, count}, {dst, 3, 4}⟩ := by decide +kernel
 
 private theorem digit_step {w d n : ℕ} (x : Data 7)
     (hv : x.regs value = n) (hd : x.regs dst = d) (ho : x.regs one = 1)
@@ -343,6 +353,9 @@ namespace WriteDelimitedRange
 
 /-- Write the doubly delimited list code of the numbers from the source cursor on. -/
 def code : Code .exact 7 := WriteDelimitedNatList.writer false
+
+/-- Reading entries directly from the cursor needs the same registers as the indirect writer. -/
+theorem regFlow_code : code.regFlow = WriteDelimitedNatList.code.regFlow := by decide +kernel
 
 /-- Write `delimit (encList encNat (List.range' start len))` at `d` in
 `((List.range' start len).map fun v => 12 * v.bits.length + 11).sum + 6` ticks, advance the

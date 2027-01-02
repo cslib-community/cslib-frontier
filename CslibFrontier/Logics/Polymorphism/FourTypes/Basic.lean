@@ -376,6 +376,12 @@ theorem eval_starPow_update_of_isWNUTerm {sig : AlgSig} {α : Type*} {A : IdemAl
       exact dite_eq_right fun h => ha (congrArg Prod.fst
         (finProdFinEquiv.injective (Fin.ext (congrArg Fin.val h))))
 
+/-- Every special WNU term witnesses `HasTaylorTerm`. -/
+theorem IsSpecialWNUTerm.hasTaylorTerm {sig : AlgSig} {α : Type*}
+    {A : IdemAlg sig α} {k : ℕ} {t : sig.toLanguage.Term (Fin k)}
+    (h : A.IsSpecialWNUTerm t) : A.HasTaylorTerm :=
+  ⟨k, t, isTaylorTerm_of_isWNUTerm h.1⟩
+
 end
 
 end Cslib.Logic.Polymorphism.IdemAlg

@@ -58,6 +58,7 @@ Corollary 11.67).
 public section
 
 open MeasureTheory ProbabilityTheory Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval multilinearEval_def)
 open Cslib.ForMathlib.MeasurableEmbedding (of_countable)
 open scoped BigOperators
 

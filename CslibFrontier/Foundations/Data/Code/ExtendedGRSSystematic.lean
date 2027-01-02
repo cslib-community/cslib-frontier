@@ -49,6 +49,24 @@ def extendedCauchySystematic (x : Fin k → F) (y : Fin r → F)
     Matrix (Fin k) (Option (Sum (Fin k) (Fin r))) F :=
   Matrix.of fun i j => j.elim (tInfinity / s i) (Matrix.fromCols 1 (scaledCauchy x y s t) i)
 
+@[simp]
+theorem extendedCauchySystematic_apply_none (x : Fin k → F) (y : Fin r → F) (s : Fin k → F)
+    (t : Fin r → F) (tInfinity : F) (i : Fin k) :
+    extendedCauchySystematic x y s t tInfinity i none = tInfinity / s i := by
+  rfl
+
+@[simp]
+theorem extendedCauchySystematic_apply_inl (x : Fin k → F) (y : Fin r → F) (s : Fin k → F)
+    (t : Fin r → F) (tInfinity : F) (i j : Fin k) :
+    extendedCauchySystematic x y s t tInfinity i (some (.inl j)) = if i = j then 1 else 0 := by
+  rfl
+
+@[simp]
+theorem extendedCauchySystematic_apply_inr (x : Fin k → F) (y : Fin r → F) (s : Fin k → F)
+    (t : Fin r → F) (tInfinity : F) (i : Fin k) (j : Fin r) :
+    extendedCauchySystematic x y s t tInfinity i (some (.inr j)) = scaledCauchy x y s t i j := by
+  rfl
+
 /-- Every square submatrix of the extended Cauchy parity block is nonsingular
 [Roth2006], Problem 5.9(2). The unscaled block is the transpose of a Cauchy matrix
 with an all-ones infinity row. -/

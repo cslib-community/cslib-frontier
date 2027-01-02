@@ -381,23 +381,24 @@ theorem advantage_gameOn_totientCPAAdv_eq_one
   have hvalid : validMessages n (encNat d.modulus) 0 1 = true := by
     simp only [validMessages, ofBits_encNat, decide_eq_true_eq]
     exact ⟨Nat.zero_lt_of_lt d.one_lt_modulus, d.one_lt_modulus⟩
-  have hpow (m r : ℕ) :
-      ciphertext d.modulus m (unitOrOne d.modulus r) ^ d.modulus.totient % d.modulus ^ 2 =
+  have hpow (m r : ℕ) (hr : r.Coprime d.modulus) :
+      ciphertext d.modulus m r ^ d.modulus.totient % d.modulus ^ 2 =
         1 + m * d.modulus.totient % d.modulus * d.modulus := by
     rw [← ZMod.val_one_add_natCast_mul d.one_lt_modulus,
-      ← one_add_pow_mul_pow_pow_totient m (coprime_unitOrOne d.modulus r),
+      ← one_add_pow_mul_pow_pow_totient m hr,
       ← natCast_ciphertext (NeZero.ne d.modulus), ← Nat.cast_pow, ZMod.val_natCast]
   refine Game.advantage_eq_one_of_support Bool.false_ne_true.symm (fun b hb => ?_) (fun b hb => ?_)
   all_goals
-    supp_cases hb [Encryption.eval_gameOn, hpk, totientCPAAdv, factorToDCR, encrypt, hvalid,
-      ofBits_encNat]
+    supp_cases hb [Encryption.eval_gameOn, hpk, totientCPAAdv, factorToDCR, hvalid]
+    rename_i ct hct
+    obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt hct
   · simp only [Bool.false_eq_true, ↓reduceIte, ofBits_encNat, dcrTotientTest, NeZero.ne d.modulus,
-      d.totient_eq, hpow, zero_mul, Nat.zero_mod, add_zero, decide_eq_true_eq, and_true]
+      d.totient_eq, hpow _ r hr, zero_mul, Nat.zero_mod, add_zero, decide_eq_true_eq, and_true]
     exact ⟨Nat.one_lt_two.trans d.property.two_lt_fst, Nat.one_lt_two.trans d.property.two_lt_snd⟩
   · have hpos : 0 < d.modulus := Nat.zero_lt_of_lt d.one_lt_modulus
     have hmul : 0 < d.modulus.totient * d.modulus := Nat.mul_pos (Nat.totient_pos.mpr hpos) hpos
-    simp only [↓reduceIte, ofBits_encNat, dcrTotientTest, NeZero.ne d.modulus, d.totient_eq, hpow,
-      one_mul, Nat.mod_eq_of_lt (Nat.totient_lt d.modulus d.one_lt_modulus),
+    simp only [↓reduceIte, ofBits_encNat, dcrTotientTest, NeZero.ne d.modulus, d.totient_eq,
+      hpow _ r hr, one_mul, Nat.mod_eq_of_lt (Nat.totient_lt d.modulus d.one_lt_modulus),
       decide_eq_false_iff_not]
     omega
 

@@ -14,7 +14,8 @@ public import Cslib.Foundations.Data.OmegaSequence.Flatten
 
 Supplements to `Cslib.ωSequence.flatten`: prefixes of constant sequences (`take_const`),
 flattening after prepending a list, regrouping (`flatten_flatten`), sequences of powers of one
-word (`flatten_eq_flatten_const_of_forall_eq_flatten_replicate`), and the transfer of a
+word (`flatten_eq_flatten_const_of_forall_eq_flatten_replicate`), sequences of one-letter words
+(`flatten_map_singleton`, `flatten_const_singleton`), and the transfer of a
 letterwise relation through `take`, `extract` and `flatten`.
 -/
 
@@ -138,5 +139,43 @@ theorem flatten_map_singleton [Inhabited α] (s : ωSequence α) :
   have := flatten_get_cumLen (s.map fun a => [a]) (n := n) fun _ => Nat.one_pos
   rw [hc] at this
   simpa [get_map] using this
+
+/-- Flattening the constant sequence of the one-letter word `[a]` gives `a^ω`. -/
+theorem flatten_const_singleton [Inhabited α] (a : α) : (const [a]).flatten = const a := by
+  simpa [map_const] using flatten_map_singleton (const a)
+
+/-- If the factorization `t` of `t.flatten` consists of nonempty words, every position `p` of
+`t.flatten` lies in a word `t n`, at offset `r`. -/
+theorem exists_cumLen_add_eq {t : ωSequence (List α)} (ht : ∀ k, 0 < (t k).length)
+    (p : ℕ) : ∃ n r, r < (t n).length ∧ t.cumLen n + r = p := by
+  have hm := cumLen_strictMono ht
+  have hl := Nat.segment_lower_bound hm cumLen_zero p
+  have hu := Nat.segment_upper_bound hm cumLen_zero p
+  rw [cumLen_succ] at hu
+  exact ⟨Nat.segment t.cumLen p, p - t.cumLen (Nat.segment t.cumLen p), by omega, by omega⟩
+
+/-- A segment between two word boundaries of a concatenation of nonempty words is the
+concatenation of the words in between. -/
+theorem extract_flatten_cumLen [Inhabited α] {xs : ωSequence (List α)}
+    (hxpos : ∀ k, 0 < (xs k).length) {a b : ℕ} (hab : a ≤ b) :
+    xs.flatten.extract (xs.cumLen a) (xs.cumLen b) = (xs.extract a b).flatten := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
+  clear hab
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    rw [← Nat.add_assoc, ← append_extract_extract ((cumLen_strictMono hxpos).monotone
+        (Nat.le_add_right a d)) (by simp [cumLen_succ]),
+      ih, extract_flatten hxpos, extract_succ_right (Nat.le_add_right a d),
+      List.flatten_append, List.flatten_singleton]
+
+/-- A segment inside one word of a concatenation of nonempty words is a segment of that word. -/
+theorem extract_flatten_cumLen_add [Inhabited α] {s : ωSequence (List α)}
+    (hs : ∀ k, 0 < (s k).length) (k : ℕ) {x y : ℕ} (hxy : x ≤ y) (hy : y ≤ (s k).length) :
+    s.flatten.extract (s.cumLen k + x) (s.cumLen k + y) = ((s k).take y).drop x := by
+  refine List.ext_getElem (by simp; omega) fun t h₁ h₂ => ?_
+  simp only [length_extract] at h₁
+  rw [get_extract h₁, List.getElem_drop, List.getElem_take, add_assoc,
+    flatten_get_add s (by omega) hs]
 
 end Cslib.ωSequence

@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.Duality
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
-import Mathlib.FieldTheory.Finiteness
-import Mathlib.GroupTheory.Coset.Basic
 
 /-!
 # Matrix descriptions and uniform projections of linear codes
@@ -74,17 +72,25 @@ theorem natCard_projection_fiber [Finite ι] (C : Submodule F (ι → F)) (e : �
   rw [Nat.card_congr he, Module.natCard_eq_pow_finrank (K := F),
     show finrank F (LinearMap.ker f) = finrank F C - Fintype.card κ by omega]
 
+/-- Dual distance greater than the number of sampled positions makes the projection onto them
+surjective. -/
+theorem punctureLinear_eq_top_of_card_lt_minDist_orthogonal [DecidableEq F]
+    (C : Submodule F (ι → F)) (e : κ ↪ ι)
+    (hd : (Fintype.card κ : ℕ∞) < minDist (orthogonal C : Set (ι → F))) :
+    punctureLinear C e = ⊤ := by
+  apply Submodule.eq_top_of_finrank_eq
+  have h := finrank_orthogonal_add_finrank (punctureLinear C e)
+  rwa [orthogonal_punctureLinear, shortenLinear_eq_bot_of_card_lt_minDist _ _ hd,
+    finrank_bot, zero_add, ← finrank_pi (R := F)] at h
+
 /-- Dual distance greater than the number of sampled positions gives exact uniformity,
 including the empty projection. -/
 theorem natCard_projection_fiber_of_lt_dual_distance [DecidableEq F]
     (C : Submodule F (ι → F)) (e : κ ↪ ι)
     (hd : (Fintype.card κ : ℕ∞) < minDist (orthogonal C : Set (ι → F))) (v : κ → F) :
     Nat.card {x : C // (x.val ∘ e) = v} = Nat.card F ^ (finrank F C - Fintype.card κ) := by
-  apply natCard_projection_fiber
-  apply Submodule.eq_top_of_finrank_eq
-  have h := finrank_orthogonal_add_finrank (punctureLinear C e)
-  rwa [orthogonal_punctureLinear, shortenLinear_eq_bot_of_card_lt_minDist _ _ hd,
-    finrank_bot, zero_add, ← finrank_pi (R := F)] at h
+  exact natCard_projection_fiber C e
+    (punctureLinear_eq_top_of_card_lt_minDist_orthogonal C e hd) v
 
 omit [Fintype ι] in
 /-- A nonzero entry in a generator column suffices for uniformity in that coordinate. -/

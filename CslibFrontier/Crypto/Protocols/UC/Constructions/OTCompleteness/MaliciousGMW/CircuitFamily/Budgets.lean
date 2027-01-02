@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.QueryBounds
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.Simulator
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStepConcrete
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
@@ -20,7 +21,8 @@ per-query external-query weights and bounds for the `n`-party uniform straight-l
 `maliciousGMWCircuitFamilySim`, together with the single-query `liftSubNet` unfolding and
 `DenseAuthState` pre-state helpers shared by downstream `UC.TypedPush` budget and sharpness proofs
 (such as `RandSFE.HonestSimBudgets`, `RandSFE.TypedPushOfBitOT.Budgets`,
-`RandSFE.TypedPushPolyTimeTwoParty.Budgets`, and `TypedPushPolyTimeSFETwoParty.Budgets`).
+`RandSFE.TypedPushPolyTimeTwoParty.Budgets`, `TypedPushPolyTimeSFETwoParty.Budgets`, and
+`TypedPushPolyTimeSFEMultiParty.Budgets`).
 
 ## Model and scope
 
@@ -47,6 +49,8 @@ authenticated-GMW simulators can reuse it without case-splitting on full corrupt
   external-query budget (`0` at `Finset.univ`, `2` at `∅`, `2 * Cset.card + 4` otherwise).
 * `Cslib.Crypto.Protocols.UC.gmwWeights`: `AuthGMWSimWordState.QueryWeights` profile matching
   `authGMWIdealCost Cset` with caller-supplied private-coin weight `coin`.
+* `Cslib.Crypto.Protocols.UC.gmwFamilyRun`: `liftSubNet` run of an ideal-network computation
+  through `maliciousGMWCircuitFamilySim`.
 * `Cslib.Crypto.Protocols.UC.witnessDense`: explicit `DenseAuthState n` pre-state for sharpness
   proofs.
 
@@ -54,11 +58,15 @@ authenticated-GMW simulators can reuse it without case-splitting on full corrupt
 
 * `Cslib.Crypto.Protocols.UC.gmwFamilyRealCost_le_gmwWeights`: dominance of
   `(gmwWeights coin Cset).ideal` over `gmwFamilyRealCost`.
+* `Cslib.Crypto.Protocols.UC.isCostBounded_authGMWSimWord_extBound`: `authGMWSimWord` charges at
+  most `maliciousGMWCircuitFamilySimExtBound Cset` weighted ideal queries per outer activation and
+  none on party or subroutine activations.
 * `Cslib.Crypto.Protocols.UC.isCostBounded_gmwFamilySim`: each activation of
   `maliciousGMWCircuitFamilySim` on `q` issues at most `gmwFamilyRealCost Cset q` external queries.
 * `Cslib.Crypto.Protocols.UC.runFrom_gmw_query_bind`,
-  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim_handle_abort`: single-query and
-  abort-handler peeling through `maliciousGMWCircuitFamilySim`.
+  `Cslib.Crypto.Protocols.UC.gmwFamilyRun_back_bind`,
+  `Cslib.Crypto.Protocols.UC.maliciousGMWCircuitFamilySim_handle_abort`: single-query,
+  one-backdoor-query, and abort-handler peeling through `maliciousGMWCircuitFamilySim`.
 * `Cslib.Crypto.Protocols.UC.witnessDense_valid`: capacity validity of `witnessDense`.
 * `Cslib.Crypto.Protocols.UC.DenseAuthState.syncHonest_false_eq`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.setRow_update_getD_self`: `DenseAuthState` helpers.
@@ -116,6 +124,34 @@ theorem gmwFamilyRealCost_le_gmwWeights {n : ℕ} (coin : ℕ) (Cset : Finset (F
   split_ifs
   · exact Nat.zero_le _
   · rcases q with ⟨_, x⟩ | bq <;> first | cases x <;> rfl | cases bq <;> rfl
+
+/-- Under the coin-free profile `gmwWeights 0 Cset`, each activation of
+`authGMWSimWord n cap κ Cset` charges at most `maliciousGMWCircuitFamilySimExtBound Cset` on outer
+scheduling queries and `0` on party and subroutine queries (all `n`, `cap`, `κ`, `Cset`, and
+pre-states). -/
+theorem isCostBounded_authGMWSimWord_extBound {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
+    (Cset : Finset (Fin n)) (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (gmwWeights 0 Cset).ideal)
+      (((authGMWSimWord n cap κ Cset).handle q).run s)
+      (hetOuterCost (maliciousGMWCircuitFamilySimExtBound Cset) q) := by
+  refine ((gmwWeights 0 Cset).isCostBounded_authGMWSimWord cap κ Cset q s).mono ?_
+  rcases q with _ | nq | ⟨j, _⟩
+  · exact le_rfl
+  · by_cases hU : Cset = Finset.univ
+    · subst hU
+      cases nq <;> simp [AuthGMWSimWordState.QueryWeights.real, hetOuterCost,
+        maliciousGMWCircuitFamilySimExtBound]
+    · have hB : 2 * Cset.card + 2 ≤ maliciousGMWCircuitFamilySimExtBound Cset := by
+        simp only [maliciousGMWCircuitFamilySimExtBound, hU, ↓reduceIte]
+        by_cases hE : Cset = ∅ <;> simp [hE]
+      cases nq <;>
+        dsimp only [AuthGMWSimWordState.QueryWeights.real, gmwWeights, hetOuterCost] <;>
+        (try split_ifs) <;> try omega
+      simp only [maliciousGMWCircuitFamilySimExtBound, hU, Finset.ne_empty_of_mem ‹_ ∈ Cset›,
+        ↓reduceIte]
+      omega
+  · dsimp only [AuthGMWSimWordState.QueryWeights.real, gmwWeights, hetOuterCost]
+    exact Fin.cases le_rfl (fun _ => le_rfl) j
 
 private theorem isQueryBounded_gmwFamilyFlushCorrupt {n : ℕ} (wIn : ℕ) (Cset : Finset (Fin n))
     (s : DenseAuthState n) :
@@ -193,6 +229,73 @@ theorem runFrom_gmw_query_bind {n : ℕ} {α : Type} (wIn wOut : ℕ → ℕ)
           (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
             (NetQ := Unit) (NetR := Unit) (k (subReply p.1))) p.2 :=
   rfl
+
+/-- Run an ideal-network computation `p` through `maliciousGMWCircuitFamilySim` from state `sD`,
+embedding it via `liftSubNet` over the trivial `Unit` outer channel. -/
+abbrev gmwFamilyRun {n : ℕ} {α : Type} (wIn wOut : ℕ → ℕ)
+    (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)) (κ : ℕ)
+    (Cset : Finset (Fin n))
+    (p : ProbOracleComp (netSpec (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
+      (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) α) (sD : DenseAuthState n) :=
+  (maliciousGMWCircuitFamilySim n wIn wOut C κ Cset).runFrom
+    (liftSubNet (In := SFEInput (List Bool)) (Out := SFEOutput (List Bool))
+      (NetQ := Unit) (NetR := Unit) p) sD
+
+/-- One-backdoor-query reduction through `maliciousGMWCircuitFamilySim`: when
+`Cset ≠ Finset.univ` and any `.deliverOpen` occurs at `Cset = ∅` (so no corrupted-input flush is
+emitted), running `queryNet (.inr bq) >>= k` polls `.inr .query`, syncs honest inputs, issues at
+most one follow-up `SFEBackdoor` query (`.abort` when `bq = .abort` and `Cset.Nonempty`, or
+`.deliver r` when `.deliverOpen w r` finishes opening `r`'s wires), and resumes `k (.inr br)`. -/
+theorem gmwFamilyRun_back_bind {n : ℕ} {α : Type} {wIn wOut : ℕ → ℕ}
+    {C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)}
+    {κ : ℕ} {Cset : Finset (Fin n)} (hneU : Cset ≠ Finset.univ)
+    {bq : AuthGMWBackQ n} (hnoFlush : ∀ w r, bq = .deliverOpen w r → Cset = ∅)
+    (k : RoutedNetR AuthGMWOutput (AuthGMWBackR n) →
+      ProbOracleComp (netSpec (RoutedNetQ n (AuthGMWInput n) (AuthGMWBackQ n))
+        (RoutedNetR AuthGMWOutput (AuthGMWBackR n))) α)
+    (sD : DenseAuthState n) :
+    let M := gmwCodeCap n (wIn κ) (C κ).code
+    let step (s₁ : DenseAuthState n) :
+        Option (SFEBackdoor n) × AuthGMWBackR n × DenseAuthState n :=
+      match bq with
+      | .abort =>
+        if Cset.Nonempty then (some .abort, .ack, { s₁ with aborted := true }) else (none, .ack, s₁)
+      | .deliverOpen w r =>
+        let s₂ := (s₁.stepBackdoor M (.deliverOpen w r)).2
+        let go := (s₂.opened.getD w (fun _ => false) r && !s₁.opened.getD w (fun _ => false) r) &&
+          (gmwCodePartyOpenWires n (wIn κ) (C κ).code r).all
+            (fun u => s₂.opened.toArray.getD u (fun _ => false) r)
+        (if go then some (.deliver r) else none, .ack, s₂)
+      | _ => (none, s₁.stepBackdoor M bq)
+    gmwFamilyRun wIn wOut C κ Cset (queryNet (.inr bq) >>= k) sD =
+      queryNet (.inr .query) >>= fun r₁ =>
+        let sub := match r₁ with | .inr (.status st) => st.submitted | _ => fun _ => false
+        let s₁ := (sD.normalizeCap M).syncHonest M (wIn κ) (gmwCodeWireSpec n (wIn κ) (C κ).code)
+          (gmwCodePartyOpenWires n (wIn κ) (C κ).code) Cset sub
+        match step s₁ with
+        | (none, br, s₂) => gmwFamilyRun wIn wOut C κ Cset (k (.inr br)) s₂
+        | (some bd, br, s₂) =>
+          queryNet (.inr bd) >>= fun _ => gmwFamilyRun wIn wOut C κ Cset (k (.inr br)) s₂ := by
+  intro M step
+  have hfl (l : List (Fin n)) : l.foldlM (m := ProbOracleComp (netSpec
+      (GMWCircuitFamilyIdealQ n) (GMWCircuitFamilyIdealR n))) (fun _ _ => pure ()) () =
+      pure () := List.rec rfl (fun _ _ ih => by simpa only [List.foldlM_cons, pure_bind] using ih) l
+  refine (runFrom_gmw_query_bind wIn wOut C κ Cset (.inr bq) k sD).trans ?_
+  dsimp only [maliciousGMWCircuitFamilySim, maliciousGMWCircuitFamilySimHandle, StateT.run,
+    gmwFamilyPollSubmitted]
+  rw [ite_eq_right hneU, bind_assoc, bind_assoc]
+  refine congrArg _ (funext fun r₁ => ?_)
+  rcases r₁ with _ | (_ | _) <;>
+    · dsimp only [M, step]
+      rw [pure_bind]
+      cases bq with
+      | abort => split_ifs <;> simp only [bind_assoc, pure_bind] <;> rfl
+      | deliverOpen w r =>
+        dsimp only [gmwFamilyDeliverOpenSync, gmwFamilyFlushCorrupt]
+        simp only [hnoFlush w r rfl, Finset.notMem_empty, ↓reduceIte, decide_false, Bool.false_or,
+          hfl, pure_bind, Bool.and_eq_true, ite_and]
+        split_ifs <;> simp only [bind_assoc, pure_bind] <;> rfl
+      | _ => rfl
 
 /-- Unfolding of `maliciousGMWCircuitFamilySim` on backdoor `.abort` when `Cset ≠ Finset.univ`:
 polls `.inr .query`, syncs honest inputs, and if `Cset.Nonempty` issues `.inr .abort` and marks

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.RegisterFlow
 public import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Computability.WordRAM.DelimitedBlock
 import CslibFrontier.Computability.WordRAM.ExactNotation
@@ -53,6 +54,9 @@ private def body : Code .exact 5 :=
 def code : Code .exact 5 :=
   .seq (ram_exact[one ← #1; zero ← #0])
     (.seq (.loop (.lt zero value) body) (ram_exact[*dst ← zero; dst ← dst + one]))
+
+/-- Only the value and cursor are read before a write, even for a multi-bit value. -/
+theorem regFlow_code : code.regFlow = ⟨{value, dst}, {dst, 2, 3}⟩ := by decide +kernel
 
 private theorem step {w d n : ℕ} (x : Data 5)
     (hv : x.regs value = n) (hd : x.regs dst = d)

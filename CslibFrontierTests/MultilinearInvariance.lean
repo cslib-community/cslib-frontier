@@ -21,6 +21,7 @@ and the bound `C / 12 · 9 ^ 0 · ∑ Inf ^ 2 = 0` is tight.
 namespace CslibFrontierTests.MultilinearInvariance
 
 open MeasureTheory ProbabilityTheory Cslib Cslib.BitString Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped BigOperators ENNReal
 
 /-! ### Hypothesis 11.65 -/

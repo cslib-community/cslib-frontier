@@ -67,6 +67,8 @@ left-or-right security under `DecisionLWE` (`lorIndCPA_of_decisionLWE`).
 
 * `Regev.serializeCiphertext`, `Regev.decodeCiphertext`: canonical ciphertext words and total
   decoder.
+* `Regev.encryptEntryImpl`, `Regev.encryptWithCoinsSerializedImpl`: `Array`-materialized `@[csimp]`
+  compiler backends for `encryptEntry` and `encryptWithCoinsSerialized`.
 * `Regev.encryptWithCoinsSerialized`, `Regev.encryptSerialized`, `Regev.decryptResidue`,
   `Regev.decryptSerialized`: word-level encryption and decryption.
 * `Regev.lweDistinguisher`: the uniform single-challenge hidden-bit reduction.
@@ -80,6 +82,9 @@ left-or-right security under `DecisionLWE` (`lorIndCPA_of_decisionLWE`).
 
 ## Main results
 
+* `Regev.encryptEntry_eq_encryptEntryImpl`,
+  `Regev.encryptWithCoinsSerialized_eq_encryptWithCoinsSerializedImpl`: unconditional `@[csimp]`
+  compiler-replacement equalities eliminating linked-list traversal inside serialized encryption.
 * `Regev.decodeCiphertext_serializeCiphertext`, `Regev.encryptWithCoinsSerialized_eq`,
   `Regev.eval_encryptSerialized_toBinary`, `Regev.decryptSerialized_eq`,
   `Regev.keyGenSerialized_encryptSerialized_correct`: exact bridges to typed encryption and
@@ -919,5 +924,102 @@ theorem lorIndCPA_of_decisionLWE {n m w η Q : ℕ → ℕ}
     (isPPT_lorLweDistinguisher hn hm hw hQ hadversary)
   have := negligible_sqrt_pow_two_div_pow_two hmargin
   negligible [hidingError] using lorGameSerialized_advantage_le_two_mul n m w η Q adversary
+
+end Cslib.Crypto.Regev
+
+end
+
+public section
+
+namespace Cslib.Crypto.Regev
+
+/-! ### Array-materialized compiled implementation (`@[csimp]`) -/
+
+/-- Read `k` low-order-first bits from `arr` starting at `base`, folding into `acc`. -/
+private def readRegevBitsArr (arr : Array Bool) (base : ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | k + 1, acc => readRegevBitsArr arr base k (Nat.bit (arr.getD (base + k) false) acc)
+
+private theorem readRegevBitsArr_eq (word : List Bool) (base : ℕ) :
+    ∀ (k acc : ℕ), readRegevBitsArr word.toArray base k acc =
+      ((List.range k).map fun l => word.getD (base + l) false).foldr Nat.bit acc
+  | 0, _ => rfl
+  | k + 1, acc => by
+    simp only [readRegevBitsArr, readRegevBitsArr_eq word base k, List.range_succ, List.map_append,
+      List.map_singleton, List.foldr_append, List.foldr_cons, List.foldr_nil,
+      Array.getD_eq_getD_getElem?, List.getElem?_toArray, ← List.getD_eq_getElem?_getD]
+
+private theorem readRegevBitsArr_eq_binaryEntry (cols w : ℕ) (word : List Bool) (i j : ℕ) :
+    readRegevBitsArr word.toArray ((i * cols + j) * w) w 0 =
+      Cslib.Matrix.binaryEntry cols w word i j := by
+  rw [readRegevBitsArr_eq, Cslib.Matrix.binaryEntry]
+  exact congrArg (List.foldr Nat.bit 0) <| List.ext_getElem (by simp) fun l hl _ => by
+    simpa using (Cslib.BitString.getElem_listRow (by simpa using hl)).symm
+
+/-- Accumulate `∑_{r < rem} (if coins[r] then binaryEntry cols w pub r j else 0)` from
+materialized arrays. -/
+private def sumColumnArr (cols w : ℕ) (pubArr coinsArr : Array Bool) (j : ℕ) : ℕ → ℕ → ℕ
+  | 0, acc => acc
+  | r + 1, acc =>
+    let acc' :=
+      if coinsArr.getD r false then acc + readRegevBitsArr pubArr ((r * cols + j) * w) w 0 else acc
+    sumColumnArr cols w pubArr coinsArr j r acc'
+
+private theorem sumColumnArr_eq (cols w : ℕ) (publicWord coins : List Bool) (j : ℕ) :
+    ∀ (rem acc : ℕ),
+      sumColumnArr cols w publicWord.toArray coins.toArray j rem acc =
+        acc + ((List.range rem).map fun r =>
+          if coins.getD r false then Cslib.Matrix.binaryEntry cols w publicWord r j else 0).sum
+  | 0, acc => by simp [sumColumnArr]
+  | r + 1, acc => by
+    rw [sumColumnArr, sumColumnArr_eq cols w publicWord coins j r]
+    simp only [List.range_succ, List.map_append, List.map_singleton, List.sum_append,
+      List.sum_singleton, Array.getD_eq_getD_getElem?, List.getElem?_toArray,
+      ← List.getD_eq_getElem?_getD, readRegevBitsArr_eq_binaryEntry]
+    split_ifs with hc
+    · omega
+    · simp only [Nat.add_zero]
+
+/-- Array-materialized compiler implementation of `encryptEntry` (`O(|publicWord| + |coins| +
+m * w)` instead of `O(m^2 * n * w)` linked-list traversal). -/
+def encryptEntryImpl (n m w : ℕ) (publicWord : List Bool) (message : Bool) (coins : List Bool)
+    (j : ℕ) : ℕ :=
+  let pubArr := publicWord.toArray
+  let coinsArr := coins.toArray
+  let msgShift := if j = 0 then (if message then 2 ^ (w - 1) else 0) else 0
+  (sumColumnArr (n + 1) w pubArr coinsArr j m 0 + msgShift) % 2 ^ w
+
+/-- Proved compiler replacement of `encryptEntry` by `encryptEntryImpl`. -/
+@[csimp] theorem encryptEntry_eq_encryptEntryImpl :
+    @Regev.encryptEntry = @Regev.encryptEntryImpl := by
+  funext n m w publicWord message coins j
+  simp only [encryptEntry, encryptEntryImpl, sumColumnArr_eq, Nat.zero_add]
+  cases message <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_mul, Nat.one_mul,
+    Bool.false_eq_true, ↓reduceIte]
+
+/-- Array-materialized compiler implementation of `encryptWithCoinsSerialized`: converts
+`publicWord` and `coins` to `Array` once upfront and runs in
+`O(|publicWord| + |coins| + (n + 1) * (m + 1) * w)` time instead of `Theta(m^2 * n^2 * w)`
+linked-list traversal. -/
+def encryptWithCoinsSerializedImpl (n m w : ℕ) (publicWord : List Bool) (message : Bool)
+    (coins : List Bool) : List Bool :=
+  let pubArr := publicWord.toArray
+  let coinsArr := coins.toArray
+  let mod := 2 ^ w
+  let msgShift := if message then 2 ^ (w - 1) else 0
+  (List.range (n + 1)).flatMap fun j =>
+    let entry :=
+      (sumColumnArr (n + 1) w pubArr coinsArr j m 0 + if j = 0 then msgShift else 0) % mod
+    Cslib.BitString.lowBits w entry
+
+/-- Proved compiler replacement of `encryptWithCoinsSerialized` by
+`encryptWithCoinsSerializedImpl`. -/
+@[csimp] theorem encryptWithCoinsSerialized_eq_encryptWithCoinsSerializedImpl :
+    @Regev.encryptWithCoinsSerialized = @Regev.encryptWithCoinsSerializedImpl := by
+  funext n m w publicWord message coins
+  simp only [encryptWithCoinsSerialized, encryptWithCoinsSerializedImpl, encryptEntry,
+    sumColumnArr_eq, Nat.zero_add]
+  cases message <;> simp only [Bool.toNat_false, Bool.toNat_true, Nat.zero_mul, Nat.one_mul,
+    Bool.false_eq_true, ↓reduceIte]
 
 end Cslib.Crypto.Regev

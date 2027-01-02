@@ -291,6 +291,15 @@ private theorem mk_polyOfBits_mulXMod (l r : List Bool) (h : r.length = l.length
   · rw [polyOfBits_take_of_getD hs (Bool.eq_false_iff.mpr htop), polyOfBits_cons,
       bitEquiv_symm_false, map_zero, zero_add]
 
+/-- At a root of the modulus, `mulXMod` multiplies the value of the coefficient word by the
+root. The word has the same width as the lower coefficients of the monic modulus. -/
+theorem aeval_polyOfBits_mulXMod {A : Type*} [Ring A] [Algebra (ZMod 2) A] {x : A}
+    {l r : List Bool} (hr : r.length = l.length) (hx : (polyOfBits (l ++ [true])).aeval x = 0) :
+    (polyOfBits (mulXMod (l ++ [true]) r)).aeval x = x * (polyOfBits r).aeval x := by
+  obtain ⟨q, hq⟩ := AdjoinRoot.mk_eq_mk.mp (mk_polyOfBits_mulXMod l r hr)
+  have h := congrArg (aeval x) hq
+  simpa only [map_sub, map_mul, aeval_X, hx, zero_mul, sub_eq_zero] using h
+
 /-- One step of `modBits`: the next power of `X` modulo `g`, and the partial remainder. -/
 def modStep (g : List Bool) (state : List Bool × List Bool) (b : Bool) :
     List Bool × List Bool :=

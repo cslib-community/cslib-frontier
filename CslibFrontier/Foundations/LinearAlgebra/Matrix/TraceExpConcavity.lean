@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.Matrix.Order
 public import Mathlib.Analysis.Matrix.PosDef
 public import Mathlib.Analysis.SpecialFunctions.ContinuousFunctionalCalculus.ExpLog.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealToComplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Probability.MatrixCalculus
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
@@ -62,52 +63,13 @@ section RealToComplex
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- Entrywise coercion `Matrix ι ι ℝ →⋆ₐ[ℝ] Matrix ι ι ℂ`. -/
-private def ofRealStarAlgHom : Matrix ι ι ℝ →⋆ₐ[ℝ] Matrix ι ι ℂ where
-  toFun A := A.map Complex.ofReal
-  map_one' := by
-    ext i j
-    by_cases h : i = j <;> simp [Matrix.one_apply, h]
-  map_mul' A B := by
-    ext i j
-    simp [Matrix.mul_apply]
-  map_zero' := by
-    ext i j
-    simp
-  map_add' A B := by
-    ext i j
-    simp
-  commutes' r := by
-    ext i j
-    by_cases h : i = j <;> simp [Algebra.algebraMap_eq_smul_one, h]
-  map_star' A := by
-    ext i j
-    simp [Matrix.star_eq_conjTranspose]
-
-private theorem ofRealStarAlgHom_isHermitian {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
-    (ofRealStarAlgHom A).IsHermitian :=
-  (map_star ofRealStarAlgHom A).symm.trans (congrArg ofRealStarAlgHom hA)
-
-private theorem ofRealStarAlgHom_trace_re (A : Matrix ι ι ℝ) :
-    (ofRealStarAlgHom A).trace.re = A.trace := by
-  simp [ofRealStarAlgHom, Matrix.trace]
-
-private theorem ofRealStarAlgHom_posSemidef {A : Matrix ι ι ℝ} (hA : A.PosSemidef) :
-    (ofRealStarAlgHom A).PosSemidef := by
-  obtain ⟨B, hB⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hA.nonneg
-  rw [hB, map_mul, map_star]
-  exact posSemidef_conjTranspose_mul_self _
-
-private theorem ofRealStarAlgHom_cfc {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    ofRealStarAlgHom (cfc f A) = cfc f (ofRealStarAlgHom A) :=
-  StarAlgHom.map_cfc _ f A (Cslib.ForMathlib.Matrix.continuousOn_spectrum_matrix A f)
-    ofRealStarAlgHom.toLinearMap.continuous_of_finiteDimensional hA (hA.isSelfAdjoint.map _)
-
-private theorem ofRealStarAlgHom_exp {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
+private theorem ofRealStarAlgHom_matExp {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
     ofRealStarAlgHom (NormedSpace.exp A) = matExp (ofRealStarAlgHom A) := by
-  rw [← CFC.real_exp_eq_normedSpace_exp hA.isSelfAdjoint, matExp_eq_cfc, ofRealStarAlgHom_cfc hA]
+  rw [ofRealStarAlgHom_exp hA,
+    ← CFC.real_exp_eq_normedSpace_exp (ofRealStarAlgHom_isHermitian hA).isSelfAdjoint,
+    matExp_eq_cfc]
 
-private theorem ofRealStarAlgHom_log {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
+private theorem ofRealStarAlgHom_matLog {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
     ofRealStarAlgHom (CFC.log A) = matLog (ofRealStarAlgHom A) := by
   rw [CFC.log, matLog_eq_cfc, ofRealStarAlgHom_cfc hA]
 
@@ -131,10 +93,10 @@ theorem trace_mul_sub_log_add_one_le_trace_exp {A M : Matrix ι ι ℝ}
   have hklein := klein_inequality (ofRealStarAlgHom_posSemidef hA.posSemidef)
     (posDef_matExp (ofRealStarAlgHom_isHermitian hM))
   rw [Cslib.Quantum.relativeEntropyReal, ← matLog_eq_cfc, ← matLog_eq_cfc,
-    matLog_matExp (ofRealStarAlgHom_isHermitian hM), ← ofRealStarAlgHom_log hA.isHermitian,
-    ← map_sub, ← map_mul, ← ofRealStarAlgHom_exp hM] at hklein
-  simp only [ofRealStarAlgHom_trace_re, Matrix.mul_add, Matrix.mul_sub, Matrix.mul_one,
-    Matrix.trace_add, Matrix.trace_sub] at hklein ⊢
+    matLog_matExp (ofRealStarAlgHom_isHermitian hM), ← ofRealStarAlgHom_matLog hA.isHermitian,
+    ← map_sub, ← map_mul, ← ofRealStarAlgHom_matExp hM] at hklein
+  simp only [ofRealStarAlgHom_trace, Complex.ofReal_re, Matrix.mul_add, Matrix.mul_sub,
+    Matrix.mul_one, Matrix.trace_add, Matrix.trace_sub] at hklein ⊢
   linarith
 
 /-- **Trace-exponential Loewner monotonicity** over `ℝ` [Tropp2012]: if `P` is real symmetric and
@@ -143,7 +105,8 @@ theorem trace_exp_mono_of_le {P Q : Matrix ι ι ℝ} (hP : P.IsHermitian) (hPQ 
     (NormedSpace.exp P).trace ≤ (NormedSpace.exp Q).trace := by
   have hsub := Matrix.le_iff.mp hPQ
   have hQ : Q.IsHermitian := by simpa [sub_add_cancel] using hsub.isHermitian.add hP
-  simpa only [← ofRealStarAlgHom_exp hP, ← ofRealStarAlgHom_exp hQ, ofRealStarAlgHom_trace_re] using
+  simpa only [← ofRealStarAlgHom_matExp hP, ← ofRealStarAlgHom_matExp hQ, ofRealStarAlgHom_trace,
+      Complex.ofReal_re] using
     trace_matExp_mono (ofRealStarAlgHom_isHermitian hP) (ofRealStarAlgHom_isHermitian hQ)
       (map_sub ofRealStarAlgHom Q P ▸ ofRealStarAlgHom_posSemidef hsub)
 
@@ -158,9 +121,9 @@ theorem trace_exp_add_log_sum_le {κ : Type*} [Fintype κ] {H : Matrix ι ι ℝ
   have htr {M : Matrix ι ι ℝ} (hM : M.IsHermitian) :
       (matExp (ofRealStarAlgHom H + matLog (ofRealStarAlgHom M))).trace.re =
         (NormedSpace.exp (H + CFC.log M)).trace := by
-    rw [← ofRealStarAlgHom_log hM, ← map_add,
-      ← ofRealStarAlgHom_exp (hH.add (IsSelfAdjoint.log : (CFC.log M).IsHermitian)),
-      ofRealStarAlgHom_trace_re]
+    rw [← ofRealStarAlgHom_matLog hM, ← map_add,
+      ← ofRealStarAlgHom_matExp (hH.add (IsSelfAdjoint.log : (CFC.log M).IsHermitian)),
+      ofRealStarAlgHom_trace, Complex.ofReal_re]
   simpa only [← map_smul, ← map_sum, htr (hB _).isHermitian,
       htr (posSemidef_sum _ fun k _ => (hB k).posSemidef.smul (hw k)).isHermitian] using
     lieb_concavity (ofRealStarAlgHom_isHermitian hH) w hw hsum (fun k => ofRealStarAlgHom (B k))

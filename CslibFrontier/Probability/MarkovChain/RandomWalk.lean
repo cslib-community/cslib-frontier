@@ -26,6 +26,8 @@ The simple random walk on a finite graph `G` moves from `x` to a uniformly rando
 `P x y = 1 / deg x` for adjacent `x`, `y` and `0` otherwise (`randomWalk_apply`). An isolated
 vertex keeps the walk in place, so `randomWalk G` is a Markov chain for every graph, and the
 expected hitting and return times of `Cslib.Probability.MarkovChain.hittingTime` apply.
+Normalizing the rows of the adjacency matrix gives the same walk, including at isolated vertices
+(`ofSymmetricWeights_adjMatrix_eq_randomWalk`).
 
 The degrees form a stationary measure: `∑ x, deg x * P x y = deg y`
 (`sum_degree_mul_randomWalk`). Since `∑ x, deg x = 2 |E|`, Kac's formula gives
@@ -107,6 +109,31 @@ theorem randomWalk_apply_of_degree_eq_zero [DecidableEq V] {x : V} (hx : G.degre
     randomWalk G x y = if y = x then 1 else 0 := by
   have hne : ¬ (G.neighborFinset x).Nonempty := by simp [← card_pos, hx]
   by_cases h : y = x <;> simp [randomWalk, hne, h, PMF.pure_apply]
+
+/-- Normalizing the rows of the adjacency matrix gives the simple random walk, with the same
+stay-put convention at isolated vertices. -/
+theorem ofSymmetricWeights_adjMatrix_eq_randomWalk [DecidableEq V] (G : SimpleGraph V)
+    [DecidableRel G.Adj] :
+    ofSymmetricWeights (G.adjMatrix ℝ) (fun x ↦ ∑ y, G.adjMatrix ℝ x y)
+      (by
+        intro x y
+        by_cases h : G.Adj x y <;> simp [h]) (fun _ ↦ le_rfl) =
+        randomWalk G := by
+  have hrow (x : V) : (∑ y, G.adjMatrix ℝ x y) = G.degree x := by
+    simpa only [adjMatrix_apply] using (G.degree_eq_sum_if_adj (R := ℝ) x).symm
+  refine MarkovChain.ext fun x ↦ PMF.ext fun y ↦ ?_
+  rcases (G.degree x).eq_zero_or_pos with hx | hx
+  · have hw : (∑ y, G.adjMatrix ℝ x y) = 0 := by simp only [hrow x, hx, Nat.cast_zero]
+    rw [ofSymmetricWeights_apply_of_zero (G.adjMatrix ℝ) _ _ _ hw,
+      randomWalk_apply_of_degree_eq_zero hx]
+  · have hdeg : 0 < (G.degree x : ℝ) := by exact_mod_cast hx
+    have hw : 0 < ∑ y, G.adjMatrix ℝ x y := hrow x ▸ hdeg
+    rw [ofSymmetricWeights_apply_of_pos (G.adjMatrix ℝ) _ _ _ hw, randomWalk_apply hx]
+    simp only [sub_self, ite_self, add_zero, hrow x]
+    by_cases hxy : G.Adj x y
+    · simp only [adjMatrix_apply, hxy, ↓reduceIte, one_div, ENNReal.ofReal_inv_of_pos hdeg,
+        ENNReal.ofReal_natCast]
+    · simp only [adjMatrix_apply, hxy, ↓reduceIte, zero_div, ENNReal.ofReal_zero]
 
 theorem randomWalk_apply_of_adj {x y : V} (h : G.Adj x y) :
     randomWalk G x y = (G.degree x : ℝ≥0∞)⁻¹ := by

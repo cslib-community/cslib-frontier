@@ -957,8 +957,7 @@ namespace BiDecodablePairingGroupFamily
 /-- **Concrete shared-public-key BLS batch-to-single EUF-CMA reduction**: for any batch forger
 `forger` producing at most `bound` entries on supported nonzero keys, winning `batchBLSGame` reduces
 to winning `wordEufCmaGame` via `batchToSingleBLSForger` with loss `2 * bound` and additive
-soundness plus key-generation error
-`((P.G₀.order d - 1)⁻¹ + bound / 2 ^ n) + ((P.G₀.order d)⁻¹ + 2 / 2 ^ n)`. -/
+soundness error `(P.G₀.order d - 1)⁻¹ + bound / 2 ^ n`. -/
 theorem succProbability_batchBLSGame_le (P : BiDecodablePairingGroupFamily)
     (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (limit bound : ℕ)
     (hlim : ∀ h : P.G₀.Carrier d, (P.G₀.encode d h).length ≤ limit)
@@ -972,10 +971,9 @@ theorem succProbability_batchBLSGame_le (P : BiDecodablePairingGroupFamily)
       ((2 * bound : ℕ) : ℝ≥0) * Game.succProbability
         (wordEufCmaGame ⟨P.G₀.encode d, P.G₀.encode_injective d⟩ (P.blsNativeROMScheme n d)
           (batchToSingleBLSForger (fun _ => forger) n)) +
-        (((P.G₀.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0) +
-          ((P.G₀.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n)) := by
+        (((P.G₀.order d - 1 : ℕ) : ℝ≥0)⁻¹ + (bound : ℝ≥0) / (2 ^ n : ℝ≥0)) := by
   let digestEnc : P.G₀.Carrier d ↪ List Bool := ⟨P.G₀.encode d, P.G₀.encode_injective d⟩
-  refine succProbability_bind_nonzeroSigKeyGen_le P.G₁.toFamily n d _ ?_
+  refine succProbability_le_of_pmf_le ?_
   have hlimPos : 0 < limit := Nat.pos_of_ne_zero fun h0 => P.G₀.generator_ne_zero d <|
     P.G₀.encode_injective d <| (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim _))).trans
       (List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (h0 ▸ hlim 0))).symm
@@ -987,36 +985,34 @@ theorem succProbability_batchBLSGame_le (P : BiDecodablePairingGroupFamily)
     (fun pk es hs ws => hs.all (fun h => decide (h.length ≤ limit)) &&
       P.batchBLSCheckShared d pk es hs ws)
     (fun pk es hs ws hg => by
-      simp only [hlimPos, decide_true, Bool.and_true] at hg
-      simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hg])
+      simp [BiDecodablePairingGroupFamily.batchBLSCheckShared,
+        by simpa only [hlimPos, decide_true, Bool.and_true] using hg])
     (fun _ es pairs v => v && es.any (fun e => !(pairs.map Prod.fst).contains e.msg))
     (fun _ _ _ => by simp) forger))) ?_
   have hq'0 : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) ≠ 0 :=
     Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt (P.G₀.prime_order d).one_lt)
   have hcore := batchCore_le_wordEufCma digestEnc (P.blsNativeROMScheme n d) ⟨[], []⟩
     WordBLSBatchEntry.msg WordBLSBatchEntry.sig WordBLSBatchEntry.msg forger (fun _ _ => true)
-    (fun pk e h => P.isElem₀ (d, e.sig) = true ∧
-      P.pairEncoded (d, P.G₀.encode d h, pk) =
-        P.pairEncoded (d, e.sig, P.G₁.encode d (P.G₁.generator d)))
+    (fun pk e h => P.isElem₀ (d, e.sig) = true ∧ P.pairEncoded (d, P.G₀.encode d h, pk) =
+      P.pairEncoded (d, e.sig, P.G₁.encode d (P.G₁.generator d)))
     (fun pk es ds =>
-      (ProbComp.eval (OracleComp.replicate es.length (P.G₀.sampleNonzeroExp n d))).map fun ws =>
-        (ds.map digestEnc).all (fun h => decide (h.length ≤ limit)) &&
+      (ProbComp.eval (OracleComp.replicate es.length (P.G₀.sampleNonzeroExp n d))).map
+        fun ws => (ds.map digestEnc).all (fun h => decide (h.length ≤ limit)) &&
           P.batchBLSCheckShared d pk es (ds.map digestEnc) ws)
-    (fun keys => keys ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support)
+    (fun _ => True)
     (ε := ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ + (((bound : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞))
-    (fun keys _ hok => hbound keys hok)
-    (fun keys hkeys hnotOk entries ds pairs => by
-      rw [(mem_support_schnorrSigKeyGen_cases P.G₁.toFamily n d hkeys).resolve_left hnotOk,
-        PMF.map_comp, PMF.map_apply]
-      simp [Function.comp_def, P.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inr rfl)])
-    (fun keys _ entries cache' i _ _ hval hlook => by
-      simp only [DecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
-        OracleComp.interpret_query, StateT.run_map]
-      change (_ <$> (oracle (P.G₀.Carrier d) entries[i].msg).run cache') = _
-      rw [run_oracle_of_lookup_eq_some hlook]
-      simp only [PMF.monad_map_eq_map, PMF.pure_map, hval.1, hval.2, decide_true, Bool.and_self])
-    (fun keys _ hok entries ds hlen hdsLen hinv => by
-      obtain ⟨α, _, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hok
+    (fun keys hkeys _ => hbound keys hkeys) (fun _ _ hnotOk _ _ _ => absurd trivial hnotOk)
+    (fun keys hkeys entries cache' i _ _ hval hlook => by
+      obtain ⟨α, hα, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
+      have his1 : P.isElem₁ (d, keys.1) = true := hpk ▸ P.G₁Dec.isElem_encode d _
+      have hne : (keys.1 != P.G₁.encode d 0) = true := bne_iff_ne.mpr (hpk ▸ fun h0 =>
+        hα (P.G₁.toFamily.smul_generator_injective d (by
+          simpa only [zero_smul] using P.G₁.encode_injective d h0)))
+      simp only [BiDecodablePairingGroupFamily.blsNativeROMScheme, OracleComp.interpret_map,
+        OracleComp.interpret_query, StateT.run_map, run_oracle_of_lookup_eq_some hlook,
+        PMF.monad_map_eq_map, PMF.pure_map, his1, hne, hval.1, hval.2, decide_true, Bool.and_self])
+    (fun keys hkeys _ entries ds hlen hdsLen hinv => by
+      obtain ⟨α, _, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
       let hFn : Fin entries.length → P.G₀.Carrier d := fun i => ds[i.cast hdsLen.symm]
       rw [show (ds.map digestEnc).all (fun h => decide (h.length ≤ limit)) = true by
         simp [digestEnc, hlim]]
@@ -1052,7 +1048,7 @@ theorem PrimeOrderGroupFamily.CoCDH.batchVerifyBLSWordSharedSecure
     Negligible fun n =>
       Game.succProbability (P.batchBLSGame n (description n) (limit n) (forger n)) := by
   have hsingNeg := (PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme
-    P.toDecodablePairingGroupFamily hCoCDH hdescription).negligible (batchToSingleBLSForger forger)
+    P hCoCDH hdescription).negligible (batchToSingleBLSForger forger)
     (isOraclePPT_batchToSingleBLSForger hforger)
   have hinvOrder : Negligible fun n => (P.G₀.order (description n) : ℝ≥0)⁻¹ :=
     hCoCDH.cdh.negligible_inv_order
@@ -1075,9 +1071,8 @@ theorem PrimeOrderGroupFamily.CoCDH.batchVerifyBLSWordSharedSecure
   negligible using fun n =>
     (P.succProbability_batchBLSGame_le n (description n) (limit n) (bound n) (hlim n) (forger n)
       fun keys hk entries st hent => hboundEntries n keys entries st hk hent).trans
-      (add_le_add le_rfl (add_le_add
+      (add_le_add le_rfl
         (add_le_add (inv_order_sub_one_le_two_mul_inv_order (P.G₀.prime_order (description n)))
-          le_rfl)
-        le_rfl))
+          le_rfl))
 
 end Cslib.Crypto

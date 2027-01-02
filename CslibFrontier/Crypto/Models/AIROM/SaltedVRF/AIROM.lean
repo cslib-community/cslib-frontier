@@ -15,32 +15,40 @@ import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Positivity
 
 /-!
-# Concrete and Asymptotic `AI-ROM` Adaptive Pseudorandomness for Salted Public-Key VRFs
+# Concrete and Asymptotic `AI-ROM` Adaptive Pseudorandomness Reduction Steps for Salted VRFs
 
 This module lifts the concrete `(P, T)`-`BF-ROM` adaptive pseudorandomness bounds of
 `CslibFrontier.Crypto.Models.AIROM.SaltedVRF.BFROM` to `(S, T)`-`AI-ROM` adversaries via
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`, proving:
 
-* Concrete `(P, slack)` bounds for every `1 <= P` and `0 < slack` (both for arbitrary `keyGen` and
-  for uniform secret keys with injective `spec.pkOf`, in proof-hitting and publicly verifiable
-  proof-extraction forms).
-* Asymptotic `Negligible` lifts via `Cslib.Crypto.negligible_iff_eventually_le_inv_pow` over the
-  polynomial-factor bit-fixing budget family
+* Concrete `(P, slack)` reduction steps for every `1 <= P` and `0 < slack` (both for arbitrary
+  `keyGen` and for uniform secret keys with injective `spec.pkOf`, in proof-hitting and publicly
+  verifiable proof-extraction forms).
+* Asymptotic `Negligible` reduction lifts via `Cslib.Crypto.negligible_iff_eventually_le_inv_pow`
+  over the polynomial-factor bit-fixing budget family
   `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1))`, avoiding any
   hardwired exponential `P` in the bit-fixing proof-unpredictability assumption.
 
+These conditional `AI-ROM` and asymptotic theorems are reduction steps rather than standalone
+computational adaptive pseudorandomness theorems: `AIROMAdversary` is computationally unbounded
+(query-bounded only, with no adversary efficiency class or PPT reduction witness), and each theorem
+assumes `hHit` or `hForge` directly on `saltedVrfHitExperiment` / `saltedVrfForgeExperiment` for
+`A.online σ`. Standalone computational adaptive pseudorandomness for salted VRFs in `AI-ROM`
+remains open.
+
 ## Main results
 
-* `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge`,
-  `Cslib.Crypto.AIROM.airom_saltedVrf_le_forge_of_injective`: concrete `(S, T)`-`AI-ROM` bounds.
-* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective`,
+* `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective_of_hit_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le`,
+  `Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le_of_injective`: conditional concrete
+  `(S, T)`-`AI-ROM` reduction steps.
+* `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_hit_le`,
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective_of_hit_le`,
   `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge`,
-  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective`: asymptotic `AI-ROM`
-  adaptive pseudorandomness theorems.
+  `Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective`: conditional asymptotic
+  `AI-ROM` adaptive pseudorandomness reduction lifts.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -57,9 +65,12 @@ variable {Salt PK SK X Out Proof State : Type}
   [Fintype PK] [DecidableEq PK] [Fintype X] [DecidableEq X]
   [Fintype Out] [Nonempty Out] [Fintype Proof] [DecidableEq Proof]
 
-/-- **AI-ROM Salted VRF Adaptive Pseudorandomness Bound** (general `keyGen` with max public-key
-probability `pMax`). -/
-public theorem airom_saltedVrf_le_of_pkProb {S q T P : ℕ}
+/-- Conditional `AI-ROM` reduction step (not a standalone adaptive pseudorandomness theorem):
+lifts `bfrom_saltedVrf_le_of_pkProb` (general `keyGen` with max public-key probability `pMax`)
+assuming `hHit` directly on `saltedVrfHitExperiment` for the computationally unbounded `A.online σ`
+(no adversary efficiency class or PPT reduction witness). Standalone computational adaptive
+pseudorandomness remains open. -/
+public theorem airom_saltedVrf_le_of_pkProb_of_hit_le {S q T P : ℕ}
     (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK) {pMax : ℝ}
     (hpMax : ∀ pk : PK, (ProbComp.eval (spec.pkOf <$> keyGen) pk).toReal ≤ pMax)
     (A : SaltedVRFAdversary Salt PK X Out Proof State S)
@@ -80,8 +91,12 @@ public theorem airom_saltedVrf_le_of_pkProb {S q T P : ℕ}
       (bfrom_saltedVrf_le_of_pkProb O spec keyGen hpMax (A.online σ)).trans
         (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted VRF Adaptive Pseudorandomness Bound** (arbitrary `keyGen`). -/
-public theorem airom_saltedVrf_le {S q T P : ℕ}
+/-- Conditional `AI-ROM` reduction step (not a standalone adaptive pseudorandomness theorem):
+specializes `airom_saltedVrf_le_of_pkProb_of_hit_le` to arbitrary `keyGen`, assuming `hHit`
+directly on `saltedVrfHitExperiment` for the computationally unbounded `A.online σ` (no adversary
+efficiency class or PPT reduction witness). Standalone computational adaptive pseudorandomness
+remains open. -/
+public theorem airom_saltedVrf_le_of_hit_le {S q T P : ℕ}
     (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
     (A : SaltedVRFAdversary Salt PK X Out Proof State S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -93,11 +108,15 @@ public theorem airom_saltedVrf_le {S q T P : ℕ}
       (P : ℝ) / (Fintype.card Salt : ℝ) + ε +
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 2) * T + (q + 1) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) := by
-  simpa only [mul_one] using airom_saltedVrf_le_of_pkProb spec keyGen (pMax := 1)
+  simpa only [mul_one] using airom_saltedVrf_le_of_pkProb_of_hit_le spec keyGen (pMax := 1)
     (fun pk => Probability.PMF.toReal_apply_le_one _ pk) A hA hP hslack hHit
 
-/-- **AI-ROM Salted VRF Adaptive Pseudorandomness Bound** (uniform `sk`, injective `pkOf`). -/
-public theorem airom_saltedVrf_le_of_injective [Fintype SK] [Nonempty SK] {S q T P : ℕ}
+/-- Conditional `AI-ROM` reduction step (not a standalone adaptive pseudorandomness theorem):
+lifts `bfrom_saltedVrf_le_of_injective` (uniform `sk`, injective `pkOf`) assuming `hHit` directly
+on `saltedVrfHitExperiment` for the computationally unbounded `A.online σ` (no adversary efficiency
+class or PPT reduction witness). Standalone computational adaptive pseudorandomness remains
+open. -/
+public theorem airom_saltedVrf_le_of_injective_of_hit_le [Fintype SK] [Nonempty SK] {S q T P : ℕ}
     (spec : SaltedVRFSpec PK SK X Proof) (hinj : Function.Injective spec.pkOf)
     (A : SaltedVRFAdversary Salt PK X Out Proof State S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -117,9 +136,12 @@ public theorem airom_saltedVrf_le_of_injective [Fintype SK] [Nonempty SK] {S q T
       (bfrom_saltedVrf_le_of_injective O spec hinj (A.online σ)).trans
         (add_le_add le_rfl (hHit O σ))
 
-/-- **AI-ROM Salted VRF Adaptive Pseudorandomness Bound** (publicly verifiable proof extraction,
-arbitrary `keyGen`). -/
-public theorem airom_saltedVrf_le_forge {S q T P : ℕ}
+/-- Conditional `AI-ROM` reduction step (not a standalone adaptive pseudorandomness theorem):
+publicly verifiable proof-extraction form for arbitrary `keyGen`, assuming `hForge` directly on
+`saltedVrfForgeExperiment` for the computationally unbounded `A.online σ` (no adversary efficiency
+class or PPT reduction witness). Standalone computational adaptive pseudorandomness remains
+open. -/
+public theorem airom_saltedVrf_le_of_forge_le {S q T P : ℕ}
     (spec : SaltedVRFSpec PK SK X Proof) (keyGen : ProbComp SK)
     (A : SaltedVRFAdversary Salt PK X Out Proof State S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -131,13 +153,17 @@ public theorem airom_saltedVrf_le_forge {S q T P : ℕ}
       (P : ℝ) / (Fintype.card Salt : ℝ) + ε +
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 2) * T + (q + 1) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) :=
-  airom_saltedVrf_le spec keyGen A hA hP hslack fun O σ => by
+  airom_saltedVrf_le_of_hit_le spec keyGen A hA hP hslack fun O σ => by
     rw [bfrom_saltedVrfHit_eq_forge O spec keyGen (A.online σ)]
     exact hForge O σ
 
-/-- **AI-ROM Salted VRF Adaptive Pseudorandomness Bound** (publicly verifiable proof extraction,
-uniform `sk`, injective `pkOf`). -/
-public theorem airom_saltedVrf_le_forge_of_injective [Fintype SK] [Nonempty SK] {S q T P : ℕ}
+/-- Conditional `AI-ROM` reduction step (not a standalone adaptive pseudorandomness theorem):
+publicly verifiable proof-extraction form for uniform `sk` and injective `pkOf`, assuming `hForge`
+directly on `saltedVrfForgeExperiment` for the computationally unbounded `A.online σ` (no adversary
+efficiency class or PPT reduction witness). Standalone computational adaptive pseudorandomness
+remains open. -/
+public theorem airom_saltedVrf_le_of_forge_le_of_injective [Fintype SK] [Nonempty SK]
+    {S q T P : ℕ}
     (spec : SaltedVRFSpec PK SK X Proof) (hinj : Function.Injective spec.pkOf)
     (A : SaltedVRFAdversary Salt PK X Out Proof State S)
     (hA : A.IsQueryBounded T) (hP : 1 ≤ P) {slack ε : ℝ} (hslack : 0 < slack)
@@ -149,13 +175,13 @@ public theorem airom_saltedVrf_le_forge_of_injective [Fintype SK] [Nonempty SK] 
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card SK : ℝ)) + ε +
         2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 2) * T + (q + 1) : ℕ) : ℝ) / (P : ℝ) +
         (2 : ℝ) ^ (-slack) :=
-  airom_saltedVrf_le_of_injective spec hinj A hA hP hslack fun O σ => by
+  airom_saltedVrf_le_of_injective_of_hit_le spec hinj A hA hP hslack fun O σ => by
     rw [bfrom_saltedVrfHit_eq_forge O spec ($ᵗ SK) (A.online σ)]
     exact hForge O σ
 
 end ConcreteAIROM
 
-/-! ### Asymptotic `AI-ROM` Security -/
+/-! ### Asymptotic `AI-ROM` Reduction Lifts -/
 
 section Asymptotic
 
@@ -166,10 +192,14 @@ variable {Salt PK SK X Out Proof State : ℕ → Type} {S q T : ℕ → ℕ}
   [∀ n, Fintype (Out n)] [∀ n, Nonempty (Out n)]
   [∀ n, Fintype (Proof n)] [∀ n, DecidableEq (Proof n)]
 
-/-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (arbitrary `keyGen`,
-proof-hitting form). Uses the polynomial-factor bit-fixing budget family
-`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1))`. -/
-public theorem negligible_airom_saltedVrf
+/-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
+theorem): lifts `airom_saltedVrf_le_of_hit_le` for arbitrary `keyGen` over the polynomial-factor
+bit-fixing budget family
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1))`, assuming `hHit`
+directly on `saltedVrfHitExperiment` for the computationally unbounded `(A n).online σ` (no
+adversary efficiency class or PPT reduction witness). Standalone computational adaptive
+pseudorandomness remains open. -/
+public theorem negligible_airom_saltedVrf_of_hit_le
     (spec : ∀ n, SaltedVRFSpec (PK n) (SK n) (X n) (Proof n))
     (keyGen : ∀ n, ProbComp (SK n))
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -185,23 +215,25 @@ public theorem negligible_airom_saltedVrf
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) (keyGen n) (q n) (A n))
-        (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
-    (by fun_prop) (fun _ => by positivity) hSalt hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedVrf_le O (spec n) (keyGen n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_natCast] using
-      airom_saltedVrf_le (spec n) (keyGen n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
-        (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 2) * T n + (q n + 1))
+    (extra := fun _ => 0) (c := 1) (by fun_prop) (fun _ => by positivity) hSalt (by negligible) hε
+    A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedVrf_le O (spec n) (keyGen n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedVrfRealGame, saltedVrfIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_natCast] using
+        airom_saltedVrf_le_of_hit_le (spec n) (keyGen n) (A n) hAn hP hslack hO)
 
-/-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (uniform `sk`, injective `pkOf`,
-proof-hitting form). Requires only `Negligible (S n / (|Salt n| * |SK n|))` with no lower bound on
-`|Salt n|` beyond `[Nonempty (Salt n)]`. -/
-public theorem negligible_airom_saltedVrf_of_injective
+/-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
+theorem): lifts `airom_saltedVrf_le_of_injective_of_hit_le` (uniform `sk`, injective `pkOf`),
+requiring only `Negligible (S n / (|Salt n| * |SK n|))` and assuming `hHit` directly on
+`saltedVrfHitExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT reduction witness). Standalone computational adaptive pseudorandomness
+remains open. -/
+public theorem negligible_airom_saltedVrf_of_injective_of_hit_le
     [∀ n, Fintype (SK n)] [∀ n, Nonempty (SK n)]
     (spec : ∀ n, SaltedVRFSpec (PK n) (SK n) (X n) (Proof n))
     (hinj : ∀ n, Function.Injective (spec n).pkOf)
@@ -219,21 +251,23 @@ public theorem negligible_airom_saltedVrf_of_injective
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) ($ᵗ SK n) (q n) (A n))
-        (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) := by
-  refine negligible_of_airom_poly (T_exp := fun n => (q n + 2) * T n + (q n + 1)) (c := 1)
-    (by fun_prop) (fun _ => by positivity) hSSK hε (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hHit d] with n hHitn
-    exact advantage_airomGame_le_of_advice_eq_zero (fun O B => by
-      simpa using bfrom_saltedVrf_le O (spec n) ($ᵗ SK n) B) (A n) hHitn
-  · filter_upwards [hA, hHit d] with n hAn hHitn _
-    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) :=
-      Nat.succ_le_of_lt (by positivity)
-    simpa only [NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
-      airom_saltedVrf_le_of_injective (spec n) (hinj n) (A n) hAn hP (slack := ((n + 1 : ℕ) : ℝ))
-        (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHitn O σ)
+        (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) :=
+  negligible_airomGame_of_concrete_le (T_exp := fun n => (q n + 2) * T n + (q n + 1))
+    (extra := fun _ => 0) (c := 1) (by fun_prop) (fun _ => by positivity) hSSK (by negligible) hε
+    A hA hHit
+    (fun n O B => by
+      simpa only [Nat.cast_zero, zero_div, zero_add, NNReal.coe_zero, NNReal.coe_one, one_mul] using
+        bfrom_saltedVrf_le O (spec n) ($ᵗ SK n) B)
+    (fun n hAn hP hslack hO => by
+      simpa only [saltedVrfRealGame, saltedVrfIdealGame, NNReal.coe_zero, add_zero,
+        NNReal.coe_one, one_mul, NNReal.coe_mul, NNReal.coe_natCast] using
+        airom_saltedVrf_le_of_injective_of_hit_le (spec n) (hinj n) (A n) hAn hP hslack hO)
 
-/-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (publicly verifiable proof
-extraction, arbitrary `keyGen`). -/
+/-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
+theorem): publicly verifiable proof-extraction form for arbitrary `keyGen`, assuming `hForge`
+directly on `saltedVrfForgeExperiment` for the computationally unbounded `(A n).online σ` (no
+adversary efficiency class or PPT reduction witness). Standalone computational adaptive
+pseudorandomness remains open. -/
 public theorem negligible_airom_saltedVrf_of_forge
     (spec : ∀ n, SaltedVRFSpec (PK n) (SK n) (X n) (Proof n))
     (keyGen : ∀ n, ProbComp (SK n))
@@ -251,13 +285,16 @@ public theorem negligible_airom_saltedVrf_of_forge
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) (keyGen n) (q n) (A n))
         (saltedVrfIdealGame (spec n) (keyGen n) (q n) (A n)) :=
-  negligible_airom_saltedVrf spec keyGen hq hT hSalt hε A hA fun d =>
+  negligible_airom_saltedVrf_of_hit_le spec keyGen hq hT hSalt hε A hA fun d =>
     (hForge d).mono fun n hO O σ => by
       rw [bfrom_saltedVrfHit_eq_forge O (spec n) (keyGen n) ((A n).online σ)]
       exact hO O σ
 
-/-- **Asymptotic `AI-ROM` Salted VRF Adaptive Pseudorandomness** (publicly verifiable proof
-extraction, uniform `sk`, injective `pkOf`). -/
+/-- Conditional asymptotic `AI-ROM` reduction step (not a standalone adaptive pseudorandomness
+theorem): publicly verifiable proof-extraction form for uniform `sk` and injective `pkOf`, assuming
+`hForge` directly on `saltedVrfForgeExperiment` for the computationally unbounded `(A n).online σ`
+(no adversary efficiency class or PPT reduction witness). Standalone computational adaptive
+pseudorandomness remains open. -/
 public theorem negligible_airom_saltedVrf_of_forge_injective
     [∀ n, Fintype (SK n)] [∀ n, Nonempty (SK n)]
     (spec : ∀ n, SaltedVRFSpec (PK n) (SK n) (X n) (Proof n))
@@ -277,7 +314,7 @@ public theorem negligible_airom_saltedVrf_of_forge_injective
     Negligible fun n =>
       Game.advantage (saltedVrfRealGame (spec n) ($ᵗ SK n) (q n) (A n))
         (saltedVrfIdealGame (spec n) ($ᵗ SK n) (q n) (A n)) :=
-  negligible_airom_saltedVrf_of_injective spec hinj hq hT hSSK hε A hA fun d =>
+  negligible_airom_saltedVrf_of_injective_of_hit_le spec hinj hq hT hSSK hε A hA fun d =>
     (hForge d).mono fun n hO O σ => by
       rw [bfrom_saltedVrfHit_eq_forge O (spec n) ($ᵗ SK n) ((A n).online σ)]
       exact hO O σ

@@ -52,6 +52,9 @@ r` and `a * Q ≡ 1 (mod q)`.
 * `Cslib.ForMathlib.ZMod.primeSplit_of_affineMaltsev`: every nonempty affine-Maltsev-closed
   relation in a product of prime fields with finitely many distinct moduli splits across distinct
   prime blocks.
+* `Cslib.ForMathlib.ZMod.addSubgroup_snd_eq_zero_of_samePrime`: if a subgroup of
+  `(∀ k, ZMod (q k)) × ZMod p` has `z.2 = 0` whenever `z.1 = 0`, then `z.2 = 0` follows from
+  `z.1 k = 0` on the `q k = p` coordinates alone.
 -/
 
 public section
@@ -224,6 +227,33 @@ theorem primeSplit_of_affineMaltsev {κ : Type*} (p : κ → ℕ) [∀ i, Fact (
         · rfl
       exact hproj ▸ primeProj_mem_of_addSubgroup p hp_fin H q hzu
   simpa only [add_sub_cancel] using Cslib.ForMathlib.AddSubgroup.mem_shiftAddSubgroup.mp hmem
+
+/-- If an additive subgroup `K ≤ (∀ k : κ, ZMod (q k)) × ZMod p` (with prime `p` and prime moduli
+`q` of finite range) satisfies `z.2 = 0` whenever `z.1 = 0`, then `z.2 = 0` already follows whenever
+`z.1 k = 0` on every `p`-modulus coordinate `q k = p`. -/
+theorem addSubgroup_snd_eq_zero_of_samePrime {κ : Type*} {q : κ → ℕ}
+    [∀ k, Fact (q k).Prime] (hq_fin : (Set.range q).Finite) {p : ℕ} (hp : p.Prime)
+    (K : AddSubgroup ((∀ k : κ, ZMod (q k)) × ZMod p))
+    (hdet : ∀ z ∈ K, (∀ k : κ, z.1 k = 0) → z.2 = 0)
+    {z : (∀ k : κ, ZMod (q k)) × ZMod p} (hz : z ∈ K)
+    (hpz : ∀ k : κ, q k = p → z.1 k = 0) :
+    z.2 = 0 := by
+  have : Fact p.Prime := ⟨hp⟩
+  let M : ℕ := ∏ r ∈ hq_fin.toFinset.erase p, r
+  have hM_nz : (M : ZMod p) ≠ 0 := by
+    rw [Ne, ZMod.natCast_eq_zero_iff]
+    exact hp.coprime_iff_not_dvd.mp (Nat.Coprime.prod_left fun r hr => by
+      obtain ⟨k, rfl⟩ := hq_fin.mem_toFinset.mp (Finset.mem_of_mem_erase hr)
+      exact (Nat.coprime_primes Fact.out hp).mpr (Finset.ne_of_mem_erase hr)).symm
+  have h2 := hdet (M • z) (nsmul_mem hz M) fun k => by
+    change M • z.1 k = 0
+    by_cases hkp : q k = p
+    · rw [hpz k hkp, smul_zero]
+    · have hdvd : q k ∣ M :=
+        Finset.dvd_prod_of_mem id (Finset.mem_erase.mpr ⟨hkp, hq_fin.mem_toFinset.mpr ⟨k, rfl⟩⟩)
+      rw [nsmul_eq_mul, (ZMod.natCast_eq_zero_iff M _).mpr hdvd, zero_mul]
+  rw [Prod.smul_snd, nsmul_eq_mul, mul_eq_zero] at h2
+  exact h2.resolve_left hM_nz
 
 end Cslib.ForMathlib.ZMod
 

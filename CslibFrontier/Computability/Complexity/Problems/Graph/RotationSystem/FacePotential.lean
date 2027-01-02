@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.PermutationCycles
+import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 
 /-!
 # Boolean potentials along actual face cycles
@@ -77,5 +78,21 @@ theorem faceEven_of_facePotential {G : Graph} (r : RotationSystem G)
       rw [hs]
       simpa only [Bool.zero_eq_false] using BooleanRing.add_self
         (∑ d : Dart G, if (Quotient.mk _ d : r.Face) = face then p d else 0)
+
+/-- A face-dart potential extends over two removed points with zero differences there
+and the original differences on retained darts. The input permutation is the one before
+skipping the two points, not necessarily the original rotation's face permutation. -/
+theorem exists_extend_facePotential {G : Graph} {r : RotationSystem G}
+    {x : Fin G.edges.length → Bool} {p : Dart G → Bool}
+    (hp : ∀ d, x d.1 = (p d ^^ p (r.faceNext d))) (g : Perm (Option (Option (Dart G))))
+    (hg : r.faceNext = removeNone (removeNone g)) :
+    ∃ P : Option (Option (Dart G)) → Bool,
+      P (g none) = P none ∧ P (g (some none)) = P (some none) ∧
+      ∀ d, x d.1 = (P (some (some d)) ^^ P (g (some (some d)))) := by
+  let q := Perm.extendRemoveNone (removeNone g) p false
+  refine ⟨Perm.extendRemoveNone g q false, (Perm.extendRemoveNone_none g q false).symm,
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_none g p false false, fun d => ?_⟩
+  simpa only [q, Perm.extendRemoveNone_some,
+    Perm.extendRemoveNone_extendRemoveNone_apply_some_some, ← hg] using hp d
 
 end Cslib.Complexity.Graph.RotationSystem

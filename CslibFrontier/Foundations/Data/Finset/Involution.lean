@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Group.Even
+public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Finset.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Data.ZMod.Basic
@@ -20,6 +21,8 @@ import Mathlib.Data.ZMod.Basic
 
 * `Finset.even_card_of_involution`: a finite set preserved by a fixed-point-free involution
   has even cardinality.
+* `Cslib.ForMathlib.Finset.sum_sum_eq_zero_of_add_swap`: the entries of a square array with zero
+  diagonal sum to zero if the entries at `(i, j)` and `(j, i)` always cancel.
 -/
 
 public section
@@ -35,3 +38,19 @@ theorem even_card_of_involution {α : Type*} {T : Finset α} (g : α → α)
     (fun x hx => hmem x hx) (fun x hx => hinv x hx)
 
 end Finset
+
+/-- If `F i j + F j i = 0` for all `i` and `j`, and the diagonal entries of the square array `F` are
+zero, then its entries sum to zero. In characteristic two this applies to a symmetric array with
+zero diagonal. -/
+theorem Cslib.ForMathlib.Finset.sum_sum_eq_zero_of_add_swap {ι M : Type*} [AddCommMonoid M]
+    {s : Finset ι} {F : ι → ι → M} (hswap : ∀ i ∈ s, ∀ j ∈ s, F i j + F j i = 0)
+    (hdiag : ∀ i ∈ s, F i i = 0) : ∑ i ∈ s, ∑ j ∈ s, F i j = 0 := by
+  rw [← Finset.sum_product']
+  refine Finset.sum_involution (fun p _ => p.swap) (fun p hp => ?_) (fun p hp hne h => hne ?_)
+    (fun p hp => ?_) fun p _ => p.swap_swap
+  · rw [Finset.mem_product] at hp
+    exact hswap _ hp.1 _ hp.2
+  · rw [Finset.mem_product] at hp
+    exact (congrArg (F p.1) (congrArg Prod.fst h)).trans (hdiag _ hp.1)
+  · rw [Finset.mem_product] at hp ⊢
+    exact hp.symm

@@ -81,7 +81,10 @@ Built by doubling: a table over `n + 1` variables is the table over `n` variable
 `p < n`), or `2 ^ n` zeros followed by `2 ^ n` ones (for `p = n`). -/
 def varWord : ℕ → ℕ → ℕ
   | 0, _ => 0
-  | n + 1, p => if p < n then varWord n p ||| (varWord n p <<< 2 ^ n)
+  | n + 1, p =>
+      if p < n then
+        let w := varWord n p
+        w ||| (w <<< 2 ^ n)
       else if p = n then (2 ^ 2 ^ n - 1) <<< 2 ^ n else 0
 
 /-- `varWord n p` has at most `2 ^ n` bits. -/
@@ -113,7 +116,8 @@ theorem testBit_varWord (n p a : ℕ) :
   | succ n ih =>
     unfold varWord
     split_ifs with hp hpn
-    · rw [Nat.testBit_or_shiftLeft (varWord_lt n p), ih, ih]
+    · dsimp only
+      rw [Nat.testBit_or_shiftLeft (varWord_lt n p), ih, ih]
       split_ifs with ha
       · simp [ha, show a < 2 ^ (n + 1) by rw [Nat.pow_succ]; omega]
       · have hsub : (a - 2 ^ n).testBit p = a.testBit p := by

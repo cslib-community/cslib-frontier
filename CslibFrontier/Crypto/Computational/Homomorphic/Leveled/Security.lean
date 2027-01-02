@@ -183,8 +183,14 @@ theorem eval_game_keyGen (E : Scheme) (budget : ℕ → ℕ)
       ProbComp.eval (E.publicKeyChainHybrid n (2 * budget n) (2 * budget n) >>=
         publicKeyGame E adversary bit n) := by
   rw [ProbComp.eval_bind, E.eval_publicKeyChainHybrid_depth]
-  simp only [rhl_inline, Encryption.game, Encryption.gameOn, ↓reduceIte, keyGen, keyPair, encrypt,
-    publicKeyGame, publicKeyDecoder_decode_enc]
+  simp only [rhl_inline, Encryption.game, Encryption.gameOn, ↓reduceIte, keyGen, keyPair,
+    publicKeyGame]
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun chain hchain => ?_
+  obtain ⟨hkeys, hlinks⟩ := E.lengths_of_mem_support_generateKeyChain hchain
+  have hlen : (chain.1.map Prod.fst).length = chain.2.length + 1 := by
+    simp only [List.length_map, hkeys, hlinks]
+  have heven : chain.2.length % 2 = 0 := by simp only [hlinks, Nat.mul_mod_right]
+  simp only [encrypt_encPublicKey E n hlen heven, rhl_inline]
 
 /-- The zero-link base adversary simulates the entire adaptive chosen-message experiment.
 When the chain is nonempty, a generated secret supplies the unknown first secret's length;

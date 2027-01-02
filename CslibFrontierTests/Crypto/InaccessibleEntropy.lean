@@ -724,6 +724,110 @@ theorem not_exists_adversaryInaccessibleEntropyFamily_dropOneGapData :
     (by simp only [dropOneGapData]; omega) (fun z => drop_one_flipHeadBit (List.ofFn z))
     hnotMem).ge
 
+/-- Non-vacuity check: `dropOneGapData` with singleton accessible sets and the identity
+collision finder `fun _ w => pure w` satisfies `IsAccessibleEntropyWitness` (including both
+`1 ≤ denom n` and exact output-length well-formedness). -/
+theorem isAccessibleEntropyWitness_dropOneGapData_pure :
+    IsAccessibleEntropyWitness dropOneGapData.inLen dropOneGapData.outLen dropOneGapData.denom
+      dropOneGapData.evalWord (fun _ w => pure w) (fun _ z => {z}) := by
+  refine ⟨fun _ z => mem_singleton_self z,
+    fun n => ⟨dropOneGapData.denom_pos n, dropOneGapData.length_evalWord n,
+      fun z => singleton_subset_iff.mpr (self_mem_fiberSet _ z)⟩,
+    ⟨0, fun n _ => ?_⟩, ?_⟩
+  · change accessibleSetExpectation (fun z : BitString (n + 1) => ({z} : Finset _)) ≤
+      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (n + 1))).map fun z =>
+        (wordToFinMap (n + 1) n (fun w => w.drop 1) z, z)) - 1 / ((1 : ℕ) : ℝ)
+    rw [dropOneGapData_conditionalEntropy n]
+    simp only [accessibleSetExpectation, card_singleton, Nat.cast_one, Real.logb_one, mul_zero,
+      sum_const_zero]
+    norm_num
+  · have hzero (n : ℕ) :
+        Game.succProbability (ProbComp.eval
+          (accessibleEscapeGame dropOneGapData.evalWord dropOneGapData.inLen
+            (fun _ z => ({z} : Finset _)) (fun _ w => pure w) n)) = 0 := by
+      simp only [accessibleEscapeGame, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        mem_singleton_self, not_true_eq_false, and_false, decide_false, PMF.bind_const,
+        Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+        ENNReal.toNNReal_zero]
+    simpa only [hzero] using negligible_zero
+
+/-- Negative regression: with `denom := fun _ => 0` and full-fiber `accSet`, self-membership,
+fiber inclusion, exact output length, the collapsed `1 / (0 : ℝ) = 0` entropy inequality, and
+zero escape probability all hold, yet `IsAccessibleEntropyWitness` rejects it via `1 ≤ denom n`. -/
+theorem not_isAccessibleEntropyWitness_zero_denom :
+    let accSet := fun n z =>
+      fiberSet (wordToFinMap (dropOneGapData.inLen n) (dropOneGapData.outLen n)
+        (dropOneGapData.evalWord n))
+        (wordToFinMap (dropOneGapData.inLen n) (dropOneGapData.outLen n)
+          (dropOneGapData.evalWord n) z)
+    (∀ n z, z ∈ accSet n z) ∧
+    (∀ n, accessibleSetExpectation (accSet n) ≤
+      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString (dropOneGapData.inLen n))).map
+        fun z => (wordToFinMap (dropOneGapData.inLen n) (dropOneGapData.outLen n)
+          (dropOneGapData.evalWord n) z, z)) - 1 / ((0 : ℕ) : ℝ)) ∧
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      (accessibleEscapeGame dropOneGapData.evalWord dropOneGapData.inLen accSet
+        flipHeadBitFinder n))) ∧
+    ¬ IsAccessibleEntropyWitness dropOneGapData.inLen dropOneGapData.outLen (fun _ => 0)
+        dropOneGapData.evalWord flipHeadBitFinder accSet := by
+  intro accSet
+  refine ⟨fun n z => self_mem_fiberSet _ z, fun n => ?_, ?_, ?_⟩
+  · rw [fullFiber_accessibleSetExpectation_eq_conditionalEntropy]
+    simp only [Nat.cast_zero, div_zero, sub_zero, le_rfl]
+  · have hzero (n : ℕ) : Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame dropOneGapData.evalWord dropOneGapData.inLen accSet
+          flipHeadBitFinder n)) = 0 :=
+      succProbability_accessibleEscapeGame_fullFiber_eq_zero _ _ _ flipHeadBitFinder n
+    simpa only [hzero] using negligible_zero
+  · rintro ⟨_, hwf, _, _⟩
+    obtain ⟨hdenom, _, _⟩ := hwf 0
+    exact absurd hdenom (by decide)
+
+/-- Negative regression: an injective identity evaluator `evalWord _ w := w` paired with
+`inLen _ := 2` and `outLen _ := 1` is silently truncated to `firstBitProj` by `wordToFinMap`
+(yielding a `1 / 2`-bit gap with zero escape probability against every adversary `A`), yet
+`IsAccessibleEntropyWitness` rejects it (and likewise rejects short zero-padded
+`evalWord _ _ := []`) via exact output-length well-formedness. -/
+theorem not_isAccessibleEntropyWitness_length_mismatch
+    (A : ℕ → List Bool → ProbComp (List Bool)) :
+    (accessibleSetExpectation (fun z : BitString 2 => ({z} : Finset (BitString 2))) ≤
+      PMF.conditionalEntropy ((PMF.uniformOfFintype (BitString 2)).map fun z =>
+        (wordToFinMap 2 1 id z, z)) - 1 / ((2 : ℕ) : ℝ)) ∧
+    Negligible (fun n => Game.succProbability (ProbComp.eval
+      (accessibleEscapeGame (fun _ w => w) (fun _ => 2) (fun _ z => {z}) A n))) ∧
+    ¬ IsAccessibleEntropyWitness (fun _ => 2) (fun _ => 1) (fun _ => 2)
+        (fun _ w => w) A (fun _ z => {z}) ∧
+    ¬ IsAccessibleEntropyWitness (fun _ => 2) (fun _ => 1) (fun _ => 2)
+        (fun _ _ => []) A (fun _ z => {z}) := by
+  have htrunc : wordToFinMap 2 1 id = firstBitProj := by
+    funext z i
+    simp [wordToFinMap, BitString.ofList, firstBitProj, Fin.eq_zero i]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [htrunc]
+    have hgap := firstBitProj_singleton_gap_ge_half
+    norm_num at hgap ⊢
+    linarith
+  · have hzero (n : ℕ) : Game.succProbability (ProbComp.eval
+        (accessibleEscapeGame (fun _ w => w) (fun _ => 2) (fun _ z => {z}) A n)) = 0 := by
+      have hfalse (zWord raw : List Bool) :
+          decide (raw.length = 2 ∧ raw = zWord ∧
+            BitString.ofList 2 raw ∉ ({BitString.ofList 2 zWord} : Finset _)) = false := by
+        simp only [decide_eq_false_iff_not, not_and, not_not, mem_singleton]
+        intro _ hEq
+        exact congrArg (BitString.ofList 2) hEq
+      simp only [accessibleEscapeGame, hfalse, ProbComp.eval_bind, ProbComp.eval_pure,
+        PMF.bind_const, Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+        ENNReal.toNNReal_zero]
+    simpa only [hzero] using negligible_zero
+  · rintro ⟨_, hwf, _, _⟩
+    obtain ⟨_, hlen, _⟩ := hwf 0
+    have := hlen [false, false] rfl
+    simp at this
+  · rintro ⟨_, hwf, _, _⟩
+    obtain ⟨_, hlen, _⟩ := hwf 0
+    have := hlen [false, false] rfl
+    simp at this
+
 private def dropOneGridData : ShrinkingGridData where
   inLen := fun n => n + 2
   outLen := fun n => n + 1

@@ -14,15 +14,15 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
-# Concrete query-bounded security of the variable-length blockwise MAC
+# Query-only concrete security of the variable-length blockwise MAC
 
-This module specializes the blockwise variable-length MAC security theorem
+This module specializes the blockwise variable-length MAC reduction
 (`CslibFrontier.Crypto.Protocols.MAC.VariableLength`) to concrete query-count and
 message-length bounds `(q, maxLen)` via `BlockwiseMACForger.WithinQueries`, proving the query
 expansion `q ↦ q * maxLen` of `MACScheme.blockwiseBoundedReduction` (`Game.WithinQueries`) for
-arbitrary encoders `E : Encoder` and the resulting `Game.SuccWithin` transfer
-(`succWithin_blockwiseGame`), alongside exact `1`- and `2`-query separations against
-`noIndexEncoder`, `noLengthEncoder`, and `noIdentifierEncoder`.
+arbitrary encoders `E : Encoder` and the resulting query-only `Game.SuccWithin` transfer
+(`succWithin_blockwiseGame_of_withinQueries`), alongside exact `1`- and `2`-query separations
+against `noIndexEncoder`, `noLengthEncoder`, and `noIdentifierEncoder`.
 
 ## Main definitions
 
@@ -35,8 +35,8 @@ arbitrary encoders `E : Encoder` and the resulting `Game.SuccWithin` transfer
 * `Cslib.Crypto.isQueryBounded_blockwiseBoundedReduction`: running `blockwiseBoundedReduction E`
   on a forger within `(q, maxLen)` yields a fixed-length forger in
   `Game.WithinQueries (q * maxLen)`.
-* `Cslib.Crypto.succWithin_blockwiseGame`: concrete `Game.SuccWithin` transfer from
-  `Game.WithinQueries`-bounded fixed-length EUF-CMA security to
+* `Cslib.Crypto.succWithin_blockwiseGame_of_withinQueries`: unbounded-time, query-only
+  `Game.SuccWithin` transfer from `Game.WithinQueries`-bounded fixed-length EUF-CMA security to
   `BlockwiseMACForger.WithinQueries`-bounded blockwise security.
 * `Cslib.Crypto.withinQueries_swapBlocksAdversary`,
   `Cslib.Crypto.withinQueries_truncateAdversary`,
@@ -46,6 +46,26 @@ arbitrary encoders `E : Encoder` and the resulting `Game.SuccWithin` transfer
   `Cslib.Crypto.not_succWithin_blockwiseGame_noLength`,
   `Cslib.Crypto.not_succWithin_blockwiseGame_noIdentifier`: explicit concrete `Game.SuccWithin`
   refutations for any sub-1 bound at the `1`- or `2`-query budget.
+
+## Scope
+
+`Game.WithinQueries` and `BlockwiseMACForger.WithinQueries` bound only signing query count
+(and, for blockwise forgers, signing message length), with no running-time, description-size,
+or computability bound on the adversary. Accordingly,
+`succWithin_blockwiseGame_of_withinQueries` is an unbounded-time, query-only
+(information-theoretic) transfer rather than a computational `(t, q, ε)` specialization of
+[KatzLindell2020], Theorem 4.8: for any plain-model deterministic or PRF-based computational
+`MACScheme` (whose keys have bounded polynomial entropy), an unbounded-time adversary making
+queries past the key-entropy threshold can recover a consistent key and forge with high
+probability, so `Game.SuccWithin ... Game.WithinQueries ε` cannot hold with small `ε` past
+that query budget.
+
+For computational uniform strict-oracle-PPT EUF-CMA security of the blockwise construction,
+use `MACScheme.EUFCMA.blockwiseEUFCMA` (`CslibFrontier.Crypto.Protocols.MAC.VariableLength`),
+or the pointwise concrete reduction inequality
+`MACScheme.blockwiseGame_le_blockwiseBoundedReduction`
+(`MACScheme.succProbability_blockwiseGame_le`) directly (concrete finite-control oracle
+resource predicates are tracked under `#5285`).
 
 ## References
 
@@ -99,12 +119,20 @@ theorem isQueryBounded_blockwiseBoundedReduction (M : MACScheme) (E : Encoder)
   unfold Game.WithinQueries MACScheme.blockwiseBoundedReduction
   exact hrun.bind_pure
 
-/-- **Concrete security of the blockwise variable-length MAC**: if `M` satisfies fixed-length
-`Game.SuccWithin` EUF-CMA security against `Game.WithinQueries`-bounded forgers with bound `ε`,
-then any `BlockwiseMACForger` within `(q, maxLen)` queries succeeds against
-`M.blockwiseGame fullEncoder` with probability at most
-`ε n (q * maxLen) + (∑ i ∈ Finset.range q, i) / 2 ^ fieldWidth (M.msgLen n)`. -/
-theorem succWithin_blockwiseGame (M : MACScheme)
+/-- **Query-only (unbounded-time) concrete transfer for the blockwise variable-length MAC**:
+if `M` satisfies fixed-length `Game.SuccWithin` EUF-CMA security against
+`Game.WithinQueries`-bounded forgers with bound `ε`, then any `BlockwiseMACForger` within
+`(q, maxLen)` queries succeeds against `M.blockwiseGame fullEncoder` with probability at most
+`ε n (q * maxLen) + (∑ i ∈ Finset.range q, i) / 2 ^ fieldWidth (M.msgLen n)`.
+
+Because `Game.WithinQueries` and `BlockwiseMACForger.WithinQueries` restrict only query count
+(and message length) with no running-time or description-size bound, this is an
+information-theoretic / query-bounded transfer rather than a computational `(t, q, ε)`
+specialization of [KatzLindell2020], Theorem 4.8: deterministic or PRF-based computational
+`MACScheme`s cannot satisfy `hsuff` with small `ε` past their key-entropy threshold. For
+computational PPT EUF-CMA security, see `MACScheme.EUFCMA.blockwiseEUFCMA` and
+`MACScheme.blockwiseGame_le_blockwiseBoundedReduction`. -/
+theorem succWithin_blockwiseGame_of_withinQueries (M : MACScheme)
     {ε : ℕ → ℕ → ℝ≥0}
     (hsuff : Game.SuccWithin (fun A n => ProbComp.eval (M.eufCmaGame A n)) Game.WithinQueries ε) :
     Game.SuccWithin
