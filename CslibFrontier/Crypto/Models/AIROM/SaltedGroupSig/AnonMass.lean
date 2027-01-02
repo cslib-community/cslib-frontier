@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonHelpers
-public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
+public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -41,7 +41,7 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp : Type}
   [Fintype M] [DecidableEq M] [Fintype Com] [DecidableEq Com] {kLen : ℕ}
 
 /-- Singleton extractor projecting `(a, .enc opk r)` coordinates matching `opk` to `{(a, r)}`. -/
-@[expose] public def encSingleton (opk : OPK)
+private def encSingleton (opk : OPK)
     (d : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen) : Finset (Salt × Rnd) :=
   match d with
   | (a', .enc opk' r') => if opk' = opk then {(a', r')} else ∅
@@ -51,7 +51,7 @@ omit [Nonempty Salt] [Fintype OPK] [Nonempty Rnd] [Fintype MPK] [Fintype CTHead]
   [Fintype Com] in
 /-- For any opener public key `opk`, at most `P` salt-randomness pairs `(a, r)` have
 `(a, .enc opk r)` fixed in a `P`-bit-fixing oracle `O`. -/
-public theorem card_fixed_enc_slice_le {P : ℕ}
+private theorem card_fixed_enc_slice_le {P : ℕ}
     (O : BitFixingOracle (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)
       (BitString kLen) P) (opk : OPK) :
     ∑ a : Salt, ∑ r : Rnd, (if (a, .enc opk r) ∈ O.fixed then 1 else 0) ≤ P := by

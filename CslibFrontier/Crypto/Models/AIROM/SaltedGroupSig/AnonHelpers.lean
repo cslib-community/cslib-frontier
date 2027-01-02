@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
+public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import Mathlib.Tactic.FieldSimp

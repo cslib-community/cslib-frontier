@@ -70,7 +70,7 @@ private theorem traceOpenOk_sign_eq_false [DecidableEq CTHead] [DecidableEq M]
 /-- Final forgery cylinder bound: an unqueried signature coordinate can satisfy `spec.verifyProof`
 for at most one challenge `c0 : BitString kLen`, yielding cylinder probability at most
 `(1 / 2 ^ kLen) * (1 / (2 ^ kLen) ^ J.card)`. -/
-public theorem cylinderAcc_forge_gap_le
+private theorem cylinderAcc_forge_gap_le
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
     [Fintype Com] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)

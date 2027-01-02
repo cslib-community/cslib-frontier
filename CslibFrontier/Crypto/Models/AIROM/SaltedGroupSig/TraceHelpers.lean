@@ -188,7 +188,7 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
 
 /-- Bridge `trackSlice` over a `sigSliceHandler`-simulated program to `runState` logging under
 `plantSigOracle a mpk H0 f`. -/
-public theorem run_trackSlice_simulate_eq_runState {α β : Type}
+private theorem run_trackSlice_simulate_eq_runState {α β : Type}
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (a : Salt) (mpk : MPK)
