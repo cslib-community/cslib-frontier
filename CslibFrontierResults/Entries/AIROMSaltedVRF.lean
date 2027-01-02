@@ -46,35 +46,40 @@ register_result "airom-salted-vrf-bfrom" where
     exact equivalence to publicly verifiable proof extraction (saltedVrfForgeExperiment)."
 
 register_result "airom-salted-vrf-airom" where
-  title := "Concrete and asymptotic AI-ROM adaptive pseudorandomness for salted public-key VRFs"
+  title := "Concrete and asymptotic AI-ROM adaptive pseudorandomness reduction steps for salted \
+    public-key VRFs"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb,
-    Cslib.Crypto.AIROM.airom_saltedVrf_le,
-    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective,
-    Cslib.Crypto.AIROM.negligible_airom_saltedVrf,
-    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_pkProb_of_hit_le,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_hit_le,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_injective_of_hit_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_hit_le,
+    Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_injective_of_hit_le
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.airom_saltedVrf_le_forge,
-    Cslib.Crypto.AIROM.airom_saltedVrf_le_forge_of_injective,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le,
+    Cslib.Crypto.AIROM.airom_saltedVrf_le_of_forge_le_of_injective,
     Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge,
     Cslib.Crypto.AIROM.negligible_airom_saltedVrf_of_forge_injective
   ]
   review := .recorded
-  scope := "Library-original AI-ROM lift in CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM \
-    combining the BF-ROM adaptive pseudorandomness bounds with airom_to_bfrom_distinguish_of_le \
-    for every 1 <= P and 0 < slack (with total experiment query count (q + 2) * T + (q + 1)), \
-    yielding concrete (S, T)-AI-ROM bounds and asymptotic Negligible theorems via \
+  scope := "Conditional AI-ROM reduction steps (not standalone adaptive pseudorandomness \
+    theorems; standalone computational adaptive pseudorandomness remains open) in \
+    CslibFrontier.Crypto.Models.AIROM.SaltedVRF.AIROM combining the BF-ROM adaptive \
+    pseudorandomness bounds with airom_to_bfrom_distinguish_of_le for every 1 <= P and \
+    0 < slack (with total experiment query count (q + 2) * T + (q + 1)), yielding concrete \
+    (S, T)-AI-ROM bounds and asymptotic Negligible lifts via \
     negligible_iff_eventually_le_inv_pow over the polynomial-factor bit-fixing budget family \
     P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 1)) in both \
     proof-hitting and publicly verifiable proof-extraction forms. Every bound is conditional on \
-    an adversary-indexed BF-ROM premise (hHit or hForge): the online stage of the same adversary \
-    must have proof-hitting or proof-extraction probability at most epsilon against every \
-    bit-fixing oracle with P fixed points and every advice string. This premise is assumed, not \
-    derived from a proof-unpredictability assumption on the unique-proof structure."
+    an adversary-indexed BF-ROM premise (hHit or hForge) for a computationally unbounded \
+    AIROMAdversary (query-bounded only, with no adversary efficiency class or PPT reduction \
+    witness): the online stage of the same adversary must have proof-hitting or proof-extraction \
+    probability at most epsilon against every bit-fixing oracle with P fixed points and every \
+    advice string. This premise is assumed, not derived from a proof-unpredictability assumption \
+    on the unique-proof structure."
 
 register_result "airom-salted-vrf-separation" where
   title := "Salted vs. unsalted AI-ROM separation for random-oracle public-key VRFs"

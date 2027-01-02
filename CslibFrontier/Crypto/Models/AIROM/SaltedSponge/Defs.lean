@@ -24,7 +24,7 @@ This module defines the salted ideal-transformation sponge construction over a r
 * The salted sponge collision and random-target preimage experiments and `AI-ROM` games
   (`saltedSpongeCollisionExp`, `saltedSpongeCollisionGame`, `saltedSpongePreimageExp`,
   `saltedSpongePreimageGame`).
-* A deterministic Claim 7.8 generalization ([KatzLindell2020], Section 7.3.3)
+* A deterministic Claim 7.8 generalization ([KatzLindell2020], Section 7.3.3, locator not verified)
   (`badEvent_of_absorbFrom_rate_eq`) showing that any collision in the first rate output block
   between distinct nonempty block sequences from `(0, c0)` triggers a rate collision, a hit on the
   initial capacity `c0`, or a capacity collision among the evaluated inputs.
@@ -277,10 +277,11 @@ theorem IsInputFrom.tail {R C : Type} [AddGroup R] {f : R × C → R × C} {iv :
   obtain ⟨a, m', b, rfl, rfl⟩ := hx
   exact ⟨m :: a, m', b, rfl, rfl⟩
 
-/-- **Generalized Claim 7.8 for `absorbFrom (0, c0)`** ([KatzLindell2020], Section 7.3.3). If two
-distinct nonempty block sequences produce the same rate part after absorbing from `(0, c0)`, then
-among the inputs evaluated while absorbing them either two distinct inputs collide in rate, some
-input outputs capacity `c0`, or two distinct inputs collide in capacity. -/
+/-- **Generalized Claim 7.8 for `absorbFrom (0, c0)`** ([KatzLindell2020], Section 7.3.3;
+locator not verified). If two distinct nonempty block sequences produce the same rate part after
+absorbing from `(0, c0)`, then among the inputs evaluated while absorbing them either two distinct
+inputs collide in rate, some input outputs capacity `c0`, or two distinct inputs collide in
+capacity. -/
 theorem badEvent_of_absorbFrom_rate_eq {R C : Type} [AddGroup R]
     (f : R × C → R × C) (c0 : C) {ms ms' : List R}
     (hne : ms ≠ []) (hne' : ms' ≠ []) (hdiff : ms ≠ ms')

@@ -253,8 +253,12 @@ private theorem zero_advice_owf_le {D M γ α : Type} [Fintype D] [DecidableEq D
   rw [airomGame_zero_advice_eq_bfromGame (P := P) exp A v₀ (fun _ => false)]
   exact NNReal.coe_le_coe.mpr (h ⟨∅, Nat.zero_le P, v₀⟩ fun _ => false)
 
-/-- **Asymptotic `AI-ROM` IND-CPA Reduction Lift** over the polynomial-factor bit-fixing budget
-`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`. -/
+/-- Conditional asymptotic `AI-ROM` IND-CPA reduction step (not a standalone computational security
+theorem): lifts `airom_saltedKEMCPARealIdeal_le_of_owf_le` over the polynomial-factor bit-fixing
+budget `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`, assuming `hOW` directly on
+`saltedKEMCPAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND-CPA security remains
+open. -/
 public theorem negligible_airom_saltedKEMCPARealIdeal_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
     (hT : PolynomiallyBounded T)
@@ -285,7 +289,11 @@ public theorem negligible_airom_saltedKEMCPARealIdeal_of_owf_le
       airom_saltedKEMCPARealIdeal_le_of_owf_le (pkGen n) (f n) (A n) hAn hP
         (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hOWn O σ)
 
-/-- **Asymptotic `AI-ROM` IND$-CPA Reduction Lift** (real vs. uniform `(ct, K)`). -/
+/-- Conditional asymptotic `AI-ROM` IND$-CPA reduction step (not a standalone computational
+security theorem): real vs. uniform `(ct, K)` lift assuming `hOW` directly on
+`saltedKEMCPAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND$-CPA security remains
+open. -/
 public theorem negligible_airom_saltedKEMCPARealUniform_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
     (hT : PolynomiallyBounded T)
@@ -307,8 +315,13 @@ public theorem negligible_airom_saltedKEMCPARealUniform_of_owf_le
   simp_rw [← saltedKEMCPAIdealGame_eq_uniformGame (pkGen _) (f _)]
   exact negligible_airom_saltedKEMCPARealIdeal_of_owf_le pkGen f hT hSX hε A hA hOW
 
-/-- **Asymptotic `AI-ROM` Explicit-Rejection IND$-CCA Reduction Lift** over the polynomial-factor
-bit-fixing budget `P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 2))`. -/
+/-- Conditional asymptotic `AI-ROM` explicit-rejection IND$-CCA reduction step (not a standalone
+computational security theorem): lifts `airom_saltedKEMCCARealUniform_le_of_owf_le` over the
+polynomial-factor bit-fixing budget
+`P_d(n) := (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 1) * (T n + 2))`, assuming `hOW` directly on
+`saltedKEMCCAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND$-CCA security remains
+open. -/
 public theorem negligible_airom_saltedKEMCCARealUniform_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
@@ -361,7 +374,11 @@ public theorem negligible_airom_saltedKEMCCARealUniform_of_owf_le
     simpa only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_one, one_mul, add_assoc] using hbd
 
-/-- **Asymptotic `AI-ROM` Explicit-Rejection IND-CCA Reduction Lift** (real vs. ideal key). -/
+/-- Conditional asymptotic `AI-ROM` explicit-rejection IND-CCA reduction step (not a standalone
+computational security theorem): real vs. ideal key lift assuming `hOW` directly on
+`saltedKEMCCAOWFExperiment` for the computationally unbounded `(A n).online σ` (no adversary
+efficiency class or PPT inverter witness). Standalone computational IND-CCA security remains
+open. -/
 public theorem negligible_airom_saltedKEMCCARealIdeal_of_owf_le
     (pkGen : ∀ n, ProbComp (PK n)) (f : ∀ n, PK n → X n ≃ X n)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
