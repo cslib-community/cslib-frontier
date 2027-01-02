@@ -7,8 +7,11 @@ Authors: Anthropic, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.CommonSubcube.Candidates
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Subcube
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.ThresholdCounting
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.CommonSubcube.Candidates
 import CslibFrontier.Probability.PMF.WithoutReplacement
 import Mathlib.Analysis.Complex.ExponentialBounds
 

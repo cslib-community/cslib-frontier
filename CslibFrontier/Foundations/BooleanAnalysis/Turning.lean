@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
-public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Geometry.Euclidean.Angle.Unoriented.Basic
+public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
+import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # Few bits turn a vector-valued polynomial of low degree
@@ -90,7 +91,7 @@ variable {δ : Type*} [Fintype δ] {E : δ → Type*}
   [∀ p, FiniteDimensional ℝ (E p)]
 
 /-- The tensor product of a family of vectors, in orthonormal coordinates. -/
-private noncomputable def tensor [DecidableEq δ] (v : ∀ p, E p) :
+private noncomputable def tensor (v : ∀ p, E p) :
     EuclideanSpace ℝ (∀ p, Fin (Module.finrank ℝ (E p))) :=
   WithLp.toLp 2 fun a => ∏ p, ⟪stdOrthonormalBasis ℝ (E p) (a p), v p⟫
 

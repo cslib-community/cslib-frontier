@@ -25,7 +25,7 @@ total probability less than one (`CommonSubcube.Parameters.exceptions`).
 Beyond the largest dial that it buys, all of a gate's dials are off, so at the input of
 `CommonSubcube.MostProfitable.exists_input` it has few unsold heavy bits at every level. It
 strikes out the heaviest, about twice as many as it has bought
-(`CommonSubcube.strike_out_largest`). Since few bits are sold, half of all bits survive as
+. Since few bits are sold, half of all bits survive as
 *candidates*, and they take small shares of every margin, singly and in total
 (`CommonSubcube.exists_candidates`). As in the Lean accompanying the paper, the input is chosen
 before the candidates, and heavy bits are counted instead of ranked.
@@ -87,7 +87,7 @@ noncomputable def r (j : ℕ) : ℕ := 2 ^ j * ⌈(P.n / (16 * P.m) : ℝ)⌉₊
 /-- The power of each gate's dial number `j`. -/
 noncomputable def u (j : ℕ) : ℕ := ⌈600 * P.k * √(P.r j / P.n) + 160 * P.L⌉₊
 
-theorem one_le_m : (1 : ℝ) ≤ P.m := Nat.one_le_cast.2 P.m_pos
+private theorem one_le_m : (1 : ℝ) ≤ P.m := Nat.one_le_cast.2 P.m_pos
 
 theorem five_le_L : 5 ≤ P.L := by
   rw [L]
@@ -99,56 +99,56 @@ theorem m_lt_two_rpow_L : (P.m : ℝ) < 2 ^ P.L := by
   rw [L, rpow_logb two_pos one_lt_two.ne' (by linarith [P.one_le_m])]
   linarith [P.one_le_m]
 
-theorem L_sq_le : P.L ^ 2 ≤ P.k := P.k_large
-
-theorem L_le_k : P.L ≤ P.k := by nlinarith [P.five_le_L, P.L_sq_le]
+private theorem L_le_k : P.L ≤ P.k := by
+  have h : P.L ^ 2 ≤ P.k := P.k_large
+  nlinarith [P.five_le_L]
 
 theorem one_le_k : (1 : ℝ) ≤ P.k := by linarith [P.five_le_L, P.L_le_k]
 
-theorem mk_le : (10 ^ 5 * P.m * P.k : ℝ) ≤ P.n := by exact_mod_cast P.n_large
+private theorem mk_le : (10 ^ 5 * P.m * P.k : ℝ) ≤ P.n := by exact_mod_cast P.n_large
 
-theorem m_le : (10 ^ 5 * P.m : ℝ) ≤ P.n := by nlinarith [P.mk_le, P.one_le_k, P.one_le_m]
+private theorem m_le : (10 ^ 5 * P.m : ℝ) ≤ P.n := by nlinarith [P.mk_le, P.one_le_k, P.one_le_m]
 
 theorem k_le : (10 ^ 5 * P.k : ℝ) ≤ P.n := by nlinarith [P.mk_le, P.one_le_k, P.one_le_m]
 
-theorem n_pos : (0 : ℝ) < P.n := by linarith [P.m_le, P.one_le_m]
+private theorem n_pos : (0 : ℝ) < P.n := by linarith [P.m_le, P.one_le_m]
 
 /-! ### Batch sizes -/
 
-theorem r_succ (j : ℕ) : P.r (j + 1) = 2 * P.r j := by rw [r, r]; ring
+private theorem r_succ (j : ℕ) : P.r (j + 1) = 2 * P.r j := by rw [r, r]; ring
 
-theorem r_eq (j : ℕ) : P.r j = 2 ^ j * P.r 0 := by simp [r]
+private theorem r_eq (j : ℕ) : P.r j = 2 ^ j * P.r 0 := by simp [r]
 
-theorem le_r_zero : (P.n : ℝ) ≤ P.r 0 * (16 * P.m) := by
+private theorem le_r_zero : (P.n : ℝ) ≤ P.r 0 * (16 * P.m) := by
   rw [← div_le_iff₀ (by linarith [P.one_le_m]), r, pow_zero, one_mul]
   exact Nat.le_ceil _
 
-theorem r_zero_le : (P.m * P.r 0 : ℝ) ≤ P.n / 16 + P.m := by
+private theorem r_zero_le : (P.m * P.r 0 : ℝ) ≤ P.n / 16 + P.m := by
   have m : (0 : ℝ) < P.m := Nat.cast_pos.2 P.m_pos
   rw [r, pow_zero, one_mul]
   exact (mul_le_mul_of_nonneg_left (Nat.ceil_lt_add_one (by positivity)).le m.le).trans_eq
     (by field_simp)
 
-theorem r_pos (j : ℕ) : 0 < P.r j :=
+private theorem r_pos (j : ℕ) : 0 < P.r j :=
   Nat.mul_pos (Nat.two_pow_pos j) (Nat.ceil_pos.2 (div_pos P.n_pos (by linarith [P.one_le_m])))
 
-theorem exists_lt_r : ∃ j, P.n < P.r j :=
+private theorem exists_lt_r : ∃ j, P.n < P.r j :=
   ⟨P.n, P.r_eq P.n ▸ Nat.lt_two_pow_self.trans_le (Nat.le_mul_of_pos_right _ (P.r_pos 0))⟩
 
 open Classical in
 /-- The number of dials of each gate: it has those whose batch size is at most `n`. -/
 noncomputable def J : ℕ := Nat.find P.exists_lt_r
 
-theorem lt_r_J : P.n < P.r P.J := by classical exact Nat.find_spec P.exists_lt_r
+private theorem lt_r_J : P.n < P.r P.J := by classical exact Nat.find_spec P.exists_lt_r
 
-theorem r_le (hj : j < P.J) : (P.r j : ℝ) ≤ P.n := by
+private theorem r_le (hj : j < P.J) : (P.r j : ℝ) ≤ P.n := by
   classical exact Nat.cast_le.2 (not_lt.1 (Nat.find_min P.exists_lt_r hj))
 
-theorem J_pos : 0 < P.J := Nat.pos_of_ne_zero fun h => by
+private theorem J_pos : 0 < P.J := Nat.pos_of_ne_zero fun h => by
   have : (P.n : ℝ) < P.r 0 := Nat.cast_lt.2 (h ▸ P.lt_r_J)
   nlinarith [P.r_zero_le, P.m_le, P.n_pos, le_mul_of_one_le_left (P.r 0).cast_nonneg P.one_le_m]
 
-theorem J_le_L : P.J ≤ P.L := by
+private theorem J_le_L : P.J ≤ P.L := by
   obtain ⟨j, hj⟩ := Nat.exists_eq_add_one.2 P.J_pos
   have last := (P.r_le (j := j) (by omega)).trans P.le_r_zero
   rw [P.r_eq j, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, mul_comm] at last
@@ -174,14 +174,14 @@ theorem geometric : ∑ j ∈ range P.J, √(P.r j / P.n) ≤ 7 / 2 := by
 
 /-! ### Powers -/
 
-theorem le_u (j : ℕ) : 600 * P.k * √(P.r j / P.n) + 160 * P.L ≤ P.u j := Nat.le_ceil _
+private theorem le_u (j : ℕ) : 600 * P.k * √(P.r j / P.n) + 160 * P.L ≤ P.u j := Nat.le_ceil _
 
-theorem L_le_u (j : ℕ) : 160 * P.L ≤ P.u j :=
+private theorem L_le_u (j : ℕ) : 160 * P.L ≤ P.u j :=
   (le_add_of_nonneg_left (by positivity)).trans (P.le_u j)
 
-theorem u_pos (j : ℕ) : (0 : ℝ) < P.u j := by linarith [P.L_le_u j, P.five_le_L]
+private theorem u_pos (j : ℕ) : (0 : ℝ) < P.u j := by linarith [P.L_le_u j, P.five_le_L]
 
-theorem seven_le_u (j : ℕ) : 7 ≤ P.u j := by
+private theorem seven_le_u (j : ℕ) : 7 ≤ P.u j := by
   exact_mod_cast (by linarith [P.L_le_u j, P.five_le_L] : (7 : ℝ) ≤ P.u j)
 
 /-- **Equation (3.3)**: the total degree is a small fraction of `n`. -/
@@ -198,7 +198,9 @@ theorem total_degree : P.m * ∑ j ∈ range P.J, (P.u j : ℝ) ≤ 23 / 1000 * 
         gcongr
         · exact P.geometric
         · exact P.J_le_L
-    _ ≤ 2261 * P.k := by nlinarith [P.L_sq_le, P.L_le_k]
+    _ ≤ 2261 * P.k := by
+        have h : P.L ^ 2 ≤ P.k := P.k_large
+        nlinarith [P.L_le_k]
   nlinarith [mul_le_mul_of_nonneg_left perGate P.m.cast_nonneg, P.mk_le, P.n_pos]
 
 /-- The exceptions in Lemma 3.3(b) have total probability less than one. -/
@@ -225,12 +227,12 @@ theorem exceptions : P.m * ∑ j ∈ range P.J, (2 / 5 : ℝ) ^ P.u j < 1 := by
     _ < 1 := by norm_num
 
 /-- The second term of the power keeps each share of the margin small. -/
-theorem each_share (j : ℕ) : 40 / (P.u j : ℝ) ≤ 1 / (4 * P.L) := by
+private theorem each_share (j : ℕ) : 40 / (P.u j : ℝ) ≤ 1 / (4 * P.L) := by
   rw [div_le_div_iff₀ (P.u_pos j) (by linarith [P.five_le_L])]
   linarith [P.L_le_u j]
 
 /-- The first term keeps their sum small. -/
-theorem total_share : ∑ j ∈ range P.J, P.r j * (40 / P.u j : ℝ) ≤ P.n / (4 * P.k) := by
+private theorem total_share : ∑ j ∈ range P.J, P.r j * (40 / P.u j : ℝ) ≤ P.n / (4 * P.k) := by
   have n := P.n_pos
   have k : (0 : ℝ) < P.k := by linarith [P.one_le_k]
   have each (j) : P.r j * (40 / P.u j : ℝ) ≤ P.n / (15 * P.k) * √(P.r j / P.n) := by
@@ -255,7 +257,8 @@ variable {ι γ : Type*} [DecidableEq ι]
 /-- Let the numbers `r j` double, and for each `j ≥ j₀` let at most `r j` of the values `y i`
 reach `θ j`. Strike out the `r j₀` largest values. The rest fall into groups of `r j` values below
 `θ j`. -/
-theorem strike_out_largest (y : ι → ℝ) {r : ℕ → ℕ} {θ : ℕ → ℝ} (double : ∀ j, r (j + 1) = 2 * r j)
+private theorem strike_out_largest (y : ι → ℝ) {r : ℕ → ℕ} {θ : ℕ → ℝ}
+    (double : ∀ j, r (j + 1) = 2 * r j)
     (hθ : ∀ j, 0 ≤ θ j) {j₀ N : ℕ} (le : j₀ ≤ N) (U : Finset ι) (hU : #U ≤ r N)
     (few : ∀ j, j₀ ≤ j → j < N → #{i ∈ U | θ j ≤ y i} ≤ r j) :
     ∃ T ⊆ U, #T ≤ r j₀ ∧ (∀ i ∈ U \ T, ∃ j, y i ≤ θ j) ∧
@@ -287,7 +290,7 @@ theorem strike_out_largest (y : ι → ℝ) {r : ℕ → ℕ} {θ : ℕ → ℝ}
 variable [Fintype ι] (P : Parameters) (G : γ → StrictGate ι)
 
 /-- There is a dial `(g, j)` for each gate `g` and each `j < J`. -/
-noncomputable def offers (p : γ × Fin P.J) : Offer ι where
+private noncomputable def offers (p : γ × Fin P.J) : Offer ι where
   gate := G p.1
   size := P.r p.2
   power := P.u p.2
@@ -303,7 +306,7 @@ structure SmallShares (gate : StrictGate ι) (x : ι → Bool) (C : Finset ι) :
 variable {P G} {A : γ × Fin P.J → Finset ι}
 
 omit [DecidableEq ι] in
-theorem SmallShares.mono {gate : StrictGate ι} {x : ι → Bool} {C C' : Finset ι}
+private theorem SmallShares.mono {gate : StrictGate ι} {x : ι → Bool} {C C' : Finset ι}
     (h : SmallShares P gate x C) (sub : C' ⊆ C) : SmallShares P gate x C' :=
   ⟨fun i hi => h.each i (sub hi),
     (sum_le_sum_of_subset_of_nonneg sub fun i _ _ => gate.share_nonneg x i).trans h.total⟩

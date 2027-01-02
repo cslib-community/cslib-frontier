@@ -41,7 +41,9 @@ register_result "parity-threshold-circuit-gate-lower-bound" where
     the same constant; lt_size_of_computes_parity_of_depth_le assumes c.depth ≤ d and d ≤ c.size \
     instead. DEVIATION: the library's depth counts paths that start at gates without arguments \
     as well as at inputs, while the paper counts only paths from input bits; the proof uses only \
-    depth at most d and at least d gates, which both notions of exact depth imply."
+    depth at most d and at least d gates. The library's exact depth implies both; the paper's \
+    implies them after the gates that no input reaches are absorbed as constants into the \
+    thresholds, a pruning that is not formalized here."
 
 register_result "threshold-functions-common-subcube" where
   title := "Any m threshold functions on n ≥ 10⁵ m k bits are constant on a common subcube of \

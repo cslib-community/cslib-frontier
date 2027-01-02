@@ -70,9 +70,6 @@ variable {ι : Type*} [Fintype ι]
 
 /-! ### Margins -/
 
-/-- The weighted sum `∑ i, w i x_i` of the bits of `x`. -/
-noncomputable def weightedSum (w : ι → ℝ) (x : ι → Bool) : ℝ := ∑ i, w i * (x i).toNat
-
 /-- A threshold gate with weights `w` and a threshold `c` that no input meets exactly. -/
 structure StrictGate (ι : Type*) [Fintype ι] where
   /-- The weights. -/
@@ -80,14 +77,14 @@ structure StrictGate (ι : Type*) [Fintype ι] where
   /-- The threshold. -/
   c : ℝ
   /-- No input meets the threshold exactly. -/
-  strict : ∀ x, weightedSum w x ≠ c
+  strict : ∀ x : ι → Bool, ∑ i, w i * ((x i).toNat : ℝ) ≠ c
 
 namespace StrictGate
 
 variable (G : StrictGate ι) (x : ι → Bool)
 
 /-- The weighted sum minus the threshold. Its absolute value is the *margin*. -/
-noncomputable def ℓ : ℝ := weightedSum G.w x - G.c
+noncomputable def ℓ : ℝ := ∑ i, G.w i * ((x i).toNat : ℝ) - G.c
 
 /-- The share of the margin at `x` that a flip of bit `i` could use up. -/
 noncomputable def share (i : ι) : ℝ := |G.w i| / |G.ℓ x|
@@ -98,14 +95,15 @@ theorem share_nonneg (i : ι) : 0 ≤ G.share x i := div_nonneg (abs_nonneg _) (
 
 /-- The gate's sum has degree at most one. -/
 theorem ℓ_mem_lowDegree : G.ℓ ∈ lowDegree ℝ ι 1 := by
-  have hsum : (fun x => weightedSum G.w x) = ∑ i, G.w i • fun x => bitVal ℝ (x i) := by
+  have hsum : (fun x : ι → Bool => ∑ i, G.w i * ((x i).toNat : ℝ)) =
+      ∑ i, G.w i • fun x => bitVal ℝ (x i) := by
     funext x
-    simp only [weightedSum, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
     refine sum_congr rfl fun i _ => ?_
     cases x i <;> simp
-  have h : (fun x => weightedSum G.w x - G.c) =
-      (fun x => weightedSum G.w x) - fun _ => G.c := rfl
-  change (fun x => weightedSum G.w x - G.c) ∈ _
+  have h : (fun x : ι → Bool => ∑ i, G.w i * ((x i).toNat : ℝ) - G.c) =
+      (fun x : ι → Bool => ∑ i, G.w i * ((x i).toNat : ℝ)) - fun _ => G.c := rfl
+  change (fun x : ι → Bool => ∑ i, G.w i * ((x i).toNat : ℝ) - G.c) ∈ _
   rw [h, hsum]
   exact Submodule.sub_mem _
     (sum_mem_lowDegree univ fun i _ => Submodule.smul_mem _ _ (bitVal_mem_lowDegree i))
@@ -116,7 +114,7 @@ theorem abs_ℓ_update_not_sub [DecidableEq ι] (i : ι) :
     |G.ℓ (Function.update x i (!x i)) - G.ℓ x| = |G.w i| := by
   have h : G.ℓ (Function.update x i (!x i)) - G.ℓ x =
       G.w i * ((!x i).toNat - (x i).toNat : ℝ) := by
-    simp only [ℓ, weightedSum, sub_sub_sub_cancel_right]
+    simp only [ℓ, sub_sub_sub_cancel_right]
     rw [← sum_sub_distrib, Fintype.sum_eq_single i fun j hj => by
       rw [Function.update_of_ne hj, sub_self], Function.update_self, mul_sub]
   rw [h]
@@ -130,7 +128,7 @@ theorem pos_iff_of_sum_share_lt_one {S : Finset ι} (h : ∑ i ∈ S, G.share x 
   rw [← sum_div, div_lt_one (G.margin_pos x)] at h
   have move : |G.ℓ y - G.ℓ x| ≤ ∑ i ∈ S, |G.w i| := by
     have : G.ℓ y - G.ℓ x = ∑ i ∈ S, G.w i * ((y i).toNat - (x i).toNat : ℝ) := by
-      simp only [ℓ, weightedSum, sub_sub_sub_cancel_right, ← sum_sub_distrib, ← mul_sub]
+      simp only [ℓ, sub_sub_sub_cancel_right, ← sum_sub_distrib, ← mul_sub]
       exact (sum_subset (subset_univ S) fun i _ hi => by rw [hy i hi, sub_self, mul_zero]).symm
     rw [this]
     refine (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun i _ => ?_)
@@ -153,15 +151,16 @@ threshold no input meets: lower the threshold half way to the largest sum that f
 theorem exists_strictGate_of_isLTF {f : (ι → Bool) → Bool} (hf : IsLTF f) :
     ∃ G : StrictGate ι, ∀ x, f x = true ↔ 0 < G.ℓ x := by
   obtain ⟨w, c, hf⟩ := hf
-  let below (x : ι → Bool) : ℝ := if weightedSum w x < c then weightedSum w x else c - 1
+  let weightedSum (x : ι → Bool) : ℝ := ∑ i, w i * (x i).toNat
+  let below (x : ι → Bool) : ℝ := if weightedSum x < c then weightedSum x else c - 1
   obtain ⟨y, hy⟩ := Finite.exists_max below
   have gap : below y < c := by simp only [below]; split_ifs <;> linarith
-  have apart (x) : weightedSum w x ≤ below y ∨ c ≤ weightedSum w x :=
+  have apart (x) : weightedSum x ≤ below y ∨ c ≤ weightedSum x :=
     (lt_or_ge _ c).imp_left fun h => (ite_eq_left h).ge.trans (hy x)
   refine ⟨⟨w, (below y + c) / 2, fun x _ => by rcases apart x with h | h <;> linarith⟩,
     fun x => ?_⟩
-  have hx : f x = true ↔ c ≤ weightedSum w x := by
-    rw [hf, ltfEval, decide_eq_true_iff]; rfl
+  have hx : f x = true ↔ c ≤ weightedSum x := by
+    rw [hf, ltfEval, decide_eq_true_iff]
   simp only [hx, StrictGate.ℓ]
   rcases apart x with h | h <;> constructor <;> intro <;> linarith
 

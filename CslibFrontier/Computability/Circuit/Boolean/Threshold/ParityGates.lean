@@ -7,10 +7,13 @@ Authors: Anthropic, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Parity
+public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold
+public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Boolean.Threshold.CommonSubcube
+import CslibFrontier.Computability.Circuit.Boolean.Threshold.ImpagliazzoPaturiSaks.Parity
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
 
 /-!
@@ -41,9 +44,11 @@ weighted threshold gate of any fan-in, the size `Circuit.size` counts all gates,
 included, and inputs are free. The depth `Circuit.depth` is the largest number of gates on a path
 to the output, where a path may also start at a gate without arguments; the paper counts only paths
 from input bits. All that the proof uses of the exact depth is that the circuit has depth at most
-`d` and at least `d` gates, which both notions imply (`WeightedThreshold.lt_size_of_computes_parity`
-takes the library's depth, `WeightedThreshold.lt_size_of_computes_parity_of_depth_le` the bound
-on the depth and the size).
+`d` and at least `d` gates. The library's exact depth implies both
+(`WeightedThreshold.lt_size_of_computes_parity`); the paper's implies them once the gates that no
+input bit reaches are replaced by constants absorbed into the thresholds, a pruning that is not
+formalized here. `WeightedThreshold.lt_size_of_computes_parity_of_depth_le` takes the bound on
+the depth and the size directly.
 
 ## Main results
 
@@ -132,10 +137,9 @@ private def ConstantBelow (C : LeveledCircuit n ℝ) (ℓ : ℕ) (z : BitString 
     (F : Finset (Fin n)) : Prop :=
   ∀ g, C.level g < ℓ → ConstOn (fun x => C.eval x g) z F
 
-variable {C : LeveledCircuit n ℝ}
-
 /-- Where the lower levels are constant, a gate computes a threshold function. -/
-private theorem constantBelow_exists_isLTF {ℓ : ℕ} {z : BitString n} {F : Finset (Fin n)}
+private theorem constantBelow_exists_isLTF {C : LeveledCircuit n ℝ} {ℓ : ℕ} {z : BitString n}
+    {F : Finset (Fin n)}
     (h : ConstantBelow C ℓ z F) {g : Fin C.N} (hg : C.level g ≤ ℓ) :
     ∃ f, IsLTF f ∧ ∀ x, AgreesOff F z x → C.eval x g = f x := by
   refine ⟨_, isLTF_gateValue (C.w g) (C.v g) (C.b g) (C.eval z), fun x hx => ?_⟩
@@ -150,7 +154,8 @@ private theorem constantBelow_exists_isLTF {ℓ : ℕ} {z : BitString n} {F : Fi
 
 /-- **One stage**: the next level becomes constant too, on a subcube whose dimension is smaller by
 the factor `max 1 (10⁵ m)`, where `m` is the width of the level. -/
-private theorem constantBelow_succ {ℓ k : ℕ} {z : BitString n} {F : Finset (Fin n)}
+private theorem constantBelow_succ {C : LeveledCircuit n ℝ} {ℓ k : ℕ} {z : BitString n}
+    {F : Finset (Fin n)}
     (h : ConstantBelow C ℓ z F) (pos : 0 < k) (large : logb 2 n ^ 2 ≤ k)
     (card : #F = max 1 (10 ^ 5 * levelWidth C ℓ) * k) :
     ∃ z' F', #F' = k ∧ ConstantBelow C (ℓ + 1) z' F' := by
@@ -285,34 +290,6 @@ theorem lt_size_of_computes_parity_of_depth_le {d : ℕ} (c : Circuit signature 
   rw [Nat.cast_succ, add_sub_cancel_right, one_div]
   nlinarith
 
-/-- A gate has depth at most its index plus one. -/
-private theorem depths_le_add_one {σ : Signature} {g : ℕ} (p : Program σ n g) (k : Fin g) :
-    p.depths k ≤ k + 1 := by
-  obtain ⟨k, hk⟩ := k
-  induction k using Nat.strong_induction_on with
-  | _ k ih =>
-  rw [p.depths_eq_depth_lines, Line.depth_le_add_one_iff]
-  intro a
-  cases hw : (p.lines ⟨k, hk⟩).wires a with
-  | input i => simp
-  | gate j =>
-    have hj : j < (⟨k, hk⟩ : Fin g) := p.lt_of_lines_wires_eq_gate _ a j hw
-    rw [Program.wireDepths_gateWire]
-    have hj' : j.val < k := hj
-    have := ih j.val hj' j.isLt
-    rw [Fin.eta] at this
-    change p.depths j ≤ k
-    omega
-
-/-- A circuit is no deeper than its number of gates. -/
-private theorem depth_le_size {σ : Signature} {m : ℕ} (c : Circuit σ n m) : c.depth ≤ c.size := by
-  rw [← c.depthWith_one, c.depthWith_le_iff]
-  intro j
-  rw [Program.wireDepthsWith_one]
-  cases c.outputs j with
-  | input i => simp
-  | gate k => rw [Program.wireDepths_gateWire]; exact (depths_le_add_one _ k).trans k.isLt
-
 /-- **Theorem 1.1 (how many threshold gates parity needs)**: let `n ≥ 3` and `d ≥ 2`. A weighted
 threshold circuit, with arbitrary real weights, of depth exactly `d` that computes the parity of
 `n` bits has more than `(d - 1) / 10⁵ · (n / ⌈log n⌉²) ^ (1 / (d - 1))` gates
@@ -321,7 +298,7 @@ theorem lt_size_of_computes_parity {d : ℕ} (c : Circuit signature n 1)
     (hc : c.Computes interpretation (single (parity n))) (hn : 3 ≤ n) (hd : 2 ≤ d)
     (hdepth : c.depth = d) :
     ((d : ℝ) - 1) / 10 ^ 5 * ((n : ℝ) / ⌈logb 2 n⌉₊ ^ 2) ^ (1 / ((d : ℝ) - 1)) < c.size :=
-  lt_size_of_computes_parity_of_depth_le c hc hn hd hdepth.le (hdepth ▸ depth_le_size c)
+  lt_size_of_computes_parity_of_depth_le c hc hn hd hdepth.le (hdepth ▸ c.depth_le_size)
 
 /-! ### Examples -/
 
