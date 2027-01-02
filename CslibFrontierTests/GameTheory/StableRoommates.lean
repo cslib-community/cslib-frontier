@@ -101,8 +101,9 @@ example : ¬ ∃ μ : RoommatesMatching 4,
 /-! ### 3. Bipartite vs. non-bipartite separation on `n = 6` -/
 
 /-- Embedding the three-by-three incentive witness into a `6`-agent bipartite roommates instance
-preserves stability and instability exactly (`isStable_toRoommates_ofMatching_iff`), contrasting with the
-general `6`-agent nonexistence witness (`exists_not_exists_isStable_of_four_le`). -/
+preserves stability and instability exactly (`isStable_toRoommates_ofMatching_iff`),
+contrasting with the general `6`-agent nonexistence witness
+(`exists_not_exists_isStable_of_four_le`). -/
 example :
     MatchingMechanism.rothInstance.toRoommates.IsStable
       (RoommatesMatching.ofMatching MatchingMechanism.rothProposerOptimal) ∧
