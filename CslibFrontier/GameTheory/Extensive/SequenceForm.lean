@@ -500,12 +500,17 @@ noncomputable def ExtensiveTree.pureToRealizationPlan [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i) : ℝ :=
   if MatchesSeq s σ.val then 1 else 0
 
-open Classical in
+/-- Decidability of `MatchesSeq` from decidable equality on actions. -/
+instance {i : ι} [∀ h, DecidableEq (Act i h)] (s : PureStrategy H Act i) (σ : Seq H Act i) :
+    Decidable (MatchesSeq s σ) :=
+  inferInstanceAs (Decidable (∀ p ∈ σ, s p.1 = p.2))
+
 /-- Unfolding equation for `ExtensiveTree.pureToRealizationPlan`, whose body is not exposed. -/
 theorem ExtensiveTree.pureToRealizationPlan_def [DecidableEq ι]
-    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i) :
+    (T : ExtensiveTree ι H Act) (i : ι) (s : PureStrategy H Act i) (σ : SeqVar T i)
+    [Decidable (MatchesSeq s σ.val)] :
     T.pureToRealizationPlan i s σ = if MatchesSeq s σ.val then 1 else 0 := by
-  rw [ExtensiveTree.pureToRealizationPlan]
+  by_cases h : MatchesSeq s σ.val <;> simp [ExtensiveTree.pureToRealizationPlan, h]
 
 theorem pureToRealizationPlan_eq_mixedToRealizationPlan [DecidableEq ι]
     (T : ExtensiveTree ι H Act) (i : ι) [Fintype (H i)] [DecidableEq (H i)]
@@ -851,7 +856,10 @@ theorem reducedEquiv_iff_agree_on_reachable [DecidableEq ι]
       simp only [ExtensiveTree.pureToRealizationPlan] at hσ
       by_cases h1 : MatchesSeq s₁ σ.val <;>
         by_cases h2 : MatchesSeq s₂ σ.val <;> simp [h1, h2] at hσ ⊢
-    · simp only [ExtensiveTree.pureToRealizationPlan, hall σ]
+    · simp only [ExtensiveTree.pureToRealizationPlan]
+      by_cases h : MatchesSeq s₁ σ.val
+      · simp [h, (hall σ).mp h]
+      · simp [h, mt (hall σ).mpr h]
   rw [ExtensiveTree.ReducedEquiv, hpt]
   constructor
   · intro hall h hh hm1
@@ -878,17 +886,18 @@ theorem evalPure_eq_of_reducedEquiv [Finite ι] [DecidableEq ι] [∀ j h, Finit
   rw [ExtensiveTree.evalPure_eq_sum_terminal, ExtensiveTree.evalPure_eq_sum_terminal]
   refine sum_congr rfl fun z _ => ?_
   rw [terminalProbPure_eq, terminalProbPure_eq]
-  have h1 : ∀ s' : PureStrategy H Act i,
-      (∏ j, if MatchesSeq (Function.update s i s' j) (z.seq j) then (1 : ℝ) else 0) =
-        (if MatchesSeq s' (z.seq i) then 1 else 0) *
-          ∏ j ∈ univ.erase i, if MatchesSeq (s j) (z.seq j) then 1 else 0 := fun s' =>
-    prod_apply_update_of_mem (mem_univ i)
-      (fun j t => if MatchesSeq t (z.seq j) then 1 else 0) s s'
-  rw [h1 s₁, h1 s₂]
   have hz' : (if MatchesSeq s₁ (z.seq i) then (1 : ℝ) else 0) =
-      if MatchesSeq s₂ (z.seq i) then 1 else 0 :=
-    congrFun heq ⟨z.seq i, z, List.prefix_rfl⟩
-  rw [hz']
+      if MatchesSeq s₂ (z.seq i) then 1 else 0 := by
+    have h := congrFun heq ⟨z.seq i, z, List.prefix_rfl⟩
+    simp only [ExtensiveTree.pureToRealizationPlan] at h
+    convert h
+  congr 2
+  refine prod_congr rfl fun j _ => ?_
+  by_cases hj : j = i
+  · subst hj
+    simp only [Function.update_self]
+    convert hz'
+  · simp only [Function.update_of_ne hj]
 
 theorem mixedToRealizationPlan_eq_sum_pure [DecidableEq ι] (T : ExtensiveTree ι H Act) (i : ι)
     [Fintype (H i)] [DecidableEq (H i)] [∀ j h, Fintype (Act j h)]
