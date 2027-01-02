@@ -29,15 +29,16 @@ Lifts the `(P, T)`-`BF-ROM` derived-session-key secrecy bounds in
 `T = 0` bounds, junk-free `S = 0` pure-ROM corollaries, and sharp `Filter.Eventually` `Negligible`
 lifts.
 
-**Scope disclosure (intermediate reduction steps):** The conditional `T >= 1` theorems below
-(`airom_saltedDKG_le_of_dlog_le`, `airom_saltedDKGHit_le_two_of_dlog_le`,
+**Scope disclosure (intermediate reduction steps, tracked in #25914):** The conditional `T >= 1`
+theorems below (`airom_saltedDKG_le_of_dlog_le`, `airom_saltedDKGHit_le_two_of_dlog_le`,
 `airom_saltedDKG_pure_le_dlog`, `negligible_airom_saltedDKG_of_dlog_le`) fall short of
 standalone computational discrete-log derived-key secrecy. Every conditional theorem assumes a
 bound (`hDLog` / `hDLogBound`) directly on the proof-built trapdoor-free DLog target experiment
 `saltedDKGDLogExp` for a computationally unbounded `AIROMAdversary` without an adversary efficiency
 class or reduction efficiency certificate; standalone computational DLog secrecy of salted DKG
-remains open. At `T = 1`, `saltedDKGDLogExp` inspects only logged query inputs (`a' = a` and
-`x * g = sk * g`), never oracle outputs, so success probability is independent of `O` and `P`
+remains open (see #25914). At `T = 1`, `saltedDKGDLogExp` inspects only logged query inputs
+(`a' = a` and `x * g = sk * g`), never oracle outputs, so success probability is independent of
+`O` and `P`
 (negligible `eps_dlog` requires superpolynomial `|F n|` for the `1 / |F n|` guessing floor, not
 `P n < |F n|`). At `T >= 2`, a budget-`P` bit-fixing oracle can embed `min P |F|` precomputed
 discrete-log table entries on a fixed salt, so `P < |F|` is only necessary for `< 1` bounds, and
@@ -66,6 +67,7 @@ namespace Cslib.Crypto.AIROM.SaltedDKG
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.DKG (DealerCoins)
 open scoped NNReal Probability
 
 /-! ### Unconditional `T = 0` and Conditional `T >= 1` `AI-ROM` Bounds -/
@@ -147,14 +149,14 @@ public theorem airom_saltedDKG_pure_zero_eq
         params I Q hhStarQ g h corrupt extra (hA.online_bounded Fin.elim0)
   exact le_antisymm hle (NNReal.coe_nonneg _)
 
-/-- Intermediate reduction step (not a standalone computational security theorem): after
+/-- Intermediate reduction step (not a standalone computational security theorem; see #25914): after
 `bfrom_saltedDKG_le`, lifts the `(P, T)`-`BF-ROM` salted DKG derived-session-key bound through
 bit-fixing presampling for any `1 <= P` and `0 < slack`, assuming `hDLog` directly on the
 proof-built trapdoor-free `saltedDKGDLogExp` (no adversary efficiency class or reduction efficiency
-certificate). Standalone computational DLog secrecy remains open. At `T = 1`, `hDLog` is independent
-of `O` and `P` (only query inputs are inspected); at `T >= 2`, a budget-`P` oracle can embed
-`min P |F|` discrete-log entries on a fixed salt, so `P < |F|` is necessary for `< 1` bounds and
-small `eps_dlog` requires `P / |F|` small. -/
+certificate). Standalone computational DLog secrecy remains open (tracked in #25914). At `T = 1`,
+`hDLog` is independent of `O` and `P` (only query inputs are inspected); at `T >= 2`, a budget-`P`
+oracle can embed `min P |F|` discrete-log entries on a fixed salt, so `P < |F|` is necessary for
+`< 1` bounds and small `eps_dlog` requires `P / |F|` small. -/
 public theorem airom_saltedDKG_le_of_dlog_le [DecidableEq G] {S T P : ℕ}
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
@@ -181,13 +183,13 @@ public theorem airom_saltedDKG_le_of_dlog_le [DecidableEq G] {S T P : ℕ}
       (bfrom_saltedDKG_le O params I J Q hIJ hJ hhStarQ hg h corrupt extra (A.online σ)).trans
         (add_le_add le_rfl (hDLog O σ))
 
-/-- Intermediate reduction step (not a standalone computational security theorem): lifts the exact
-zero-loss `bfrom_saltedDKGHit_eq_dlog` identity through `airom_to_bfrom_search_two_of_le` in the
-regime `(S + slack) * (2 * T) <= P`, assuming `hDLog` directly on `saltedDKGDLogExp` (no adversary
-efficiency class or reduction efficiency certificate; standalone computational DLog security remains
-open; at `T = 1`, `hDLog` is independent of `O` and `P`, while at `T >= 2` a budget-`P` oracle can
-embed `min P |F|` discrete-log entries on a fixed salt, so `P < |F|` is necessary for `< 1` bounds
-and small `eps_dlog` requires `P / |F|` small). -/
+/-- Intermediate reduction step (not a standalone computational security theorem; see #25914): lifts
+the exact zero-loss `bfrom_saltedDKGHit_eq_dlog` identity through `airom_to_bfrom_search_two_of_le`
+in the regime `(S + slack) * (2 * T) <= P`, assuming `hDLog` directly on `saltedDKGDLogExp` (no
+adversary efficiency class or reduction efficiency certificate; standalone computational DLog
+security remains open, tracked in #25914; at `T = 1`, `hDLog` is independent of `O` and `P`, while
+at `T >= 2` a budget-`P` oracle can embed `min P |F|` discrete-log entries on a fixed salt, so
+`P < |F|` is necessary for `< 1` bounds and small `eps_dlog` requires `P / |F|` small). -/
 public theorem airom_saltedDKGHit_le_two_of_dlog_le [DecidableEq G] {S T P : ℕ}
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
@@ -209,11 +211,11 @@ public theorem airom_saltedDKGHit_le_two_of_dlog_le [DecidableEq G] {S T P : ℕ
         bfrom_saltedDKGHit_eq_dlog O params I J Q hIJ hJ hhStarQ hg h corrupt extra (A.online σ)]
       exact hDLog O σ
 
-/-- Intermediate reduction step (not a standalone computational security theorem): junk-free
-pure-ROM (`S = 0`) salted DKG derived-session-key secrecy corollary with no presampling budget `P`,
-no failure `slack`, and no `BitFixingOracle` or `Fin.elim0` in its signature, directly bounding the
-real-vs-ideal advantage by `saltedDKGDLogGame` (standalone computational DLog secrecy remains open).
--/
+/-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
+junk-free pure-ROM (`S = 0`) salted DKG derived-session-key secrecy corollary with no presampling
+budget `P`, no failure `slack`, and no `BitFixingOracle` or `Fin.elim0` in its signature, directly
+bounding the real-vs-ideal advantage by `saltedDKGDLogGame` (standalone computational DLog secrecy
+remains open, tracked in #25914). -/
 public theorem airom_saltedDKG_pure_le_dlog [DecidableEq G]
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J)
     (hJ : J.card = params.threshold) {hStar : Party} (hhStarQ : hStar ∈ Q)
@@ -247,12 +249,13 @@ variable {F Party G Salt Info Out State : ℕ → Type}
   [∀ n, Fintype (Info n)] [∀ n, DecidableEq (Info n)]
   [∀ n, Fintype (Out n)] [∀ n, Nonempty (Out n)]
 
-/-- Intermediate reduction step (not a standalone computational security theorem): after
+/-- Intermediate reduction step (not a standalone computational security theorem; see #25914): after
 `airom_saltedDKG_le_of_dlog_le` and `negligible_of_airom_poly`, deduces negligible derived-key
 distinguishing advantage from a negligible `Filter.Eventually` upper bound `hDLogBound` assumed
 directly on the proof-built `saltedDKGDLogExp` along the polynomial-factor budget family
 `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (2 * T n + 1)` (no adversary efficiency class or
-reduction efficiency certificate; standalone computational DLog secrecy remains open).
+reduction efficiency certificate; standalone computational DLog secrecy remains open, tracked in
+#25914).
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded T`,
 `Negligible (S n / (|Salt n| * |F n|))`, `forall d, Negligible (eps_dlog d)`, and eventually

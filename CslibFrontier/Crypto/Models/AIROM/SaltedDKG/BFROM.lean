@@ -51,6 +51,7 @@ namespace Cslib.Crypto.AIROM.SaltedDKG
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.DKG (DealerCoins)
 open Cslib.Crypto.AIROM.SaltedDKG.Internal
 open scoped Probability
 
@@ -324,12 +325,12 @@ public theorem succProbability_saltedDKGHitExp_zero {P : ℕ}
       unfold saltedDKGLogBody
       exact congrArg (_ >>= ·) (funext fun (v, l) => by cases v <;> rfl)
     rw [heq]
-    refine prob_simulateState_log_nil_of_zero (hB ⟨view, none⟩) H next ?_
+    refine prob_simulateState_log_nil_of_zero (hB ⟨view, none⟩) (fun x => pure (H x)) next ?_
     rintro (⟨_, st'⟩ | ⟨_⟩)
     · simp only [next, run_bind, run_sample, ProbComp.probability_bind]
       refine Finset.sum_eq_zero fun u _ => mul_eq_zero_of_right _ ?_
       rw [← run_bind]
-      exact prob_simulateState_log_nil_of_zero (hB ⟨view, some (st', u)⟩) H
+      exact prob_simulateState_log_nil_of_zero (hB ⟨view, some (st', u)⟩) (fun x => pure (H x))
         (fun _ l => pure (l.any fun (⟨a', sk', _⟩, _) => decide (a' = a ∧ sk' = sk))) fun _ => by
           simp [run_pure]
     · simp [next, run_pure]

@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Protocol
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDKG.BFROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Bounds
@@ -21,14 +20,10 @@ Key Generation (DKG) formalization over a finite field `F`, additive `F`-module 
 optional Pedersen generator `h : G`), and `params : Shamir.Params F Party` (quorum size
 `t = params.threshold + 1`, static corrupt coalition `I.card <= params.threshold`):
 
-* `CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Protocol`: Feldman and Pedersen dealer rounds,
-  complaint handling, honest completeness under spurious complaints, honest-complaint verification,
-  exact qualified-set share verification, secret reconstruction, public-key consistency,
-  cross-coalition uniqueness, Pedersen DLog witness extraction, and combined Pedersen-Feldman
-  consistency (honest-dealer hiding comes directly from `Shamir.Pedersen.coalitionViewDist_eq`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Defs`: salted RO domain `Salt x F x Info`, DKG
-  transcript views, trapdoor-free DLog transcript simulator, real/ideal/blind-hit/DLog experiments
-  and `AI-ROM` games, and query-count bounds.
+  transcript views (reusing `Cslib.Crypto.Protocols.Threshold.DKG.DealerCoins` and
+  `Cslib.Crypto.Protocols.Threshold.DKG.GJKR.newDKGPublicKey`), trapdoor-free DLog transcript
+  simulator, real/ideal/blind-hit/DLog experiments and `AI-ROM` games, and query-count bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedDKG.BFROM`: concrete `(P, T)`-`BF-ROM` derived-key
   secrecy bounds (`P / (|Salt| * |F|) + Pr[Hit]` with no factor-of-2 loss), exact zero-loss DLog
   equivalence, and unconditional `T = 0` bounds (`<= P / (|Salt| * |F|) <= P / |Salt|`).

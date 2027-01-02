@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDKG.Protocol
+public import CslibFrontier.Crypto.Protocols.Threshold.DKG.GJKR
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 
 /-!
@@ -33,10 +33,10 @@ Both static corrupt dealers `j in Q inter I` (`corrupt`) and extra honest dealer
 `j in Q \ (I union {hStar})` (`extra`) are fixed `DealerCoins` parameters in this module
 (representing the conditioned
 fixed-`extra` experiments; fixing `corrupt` is justified by
-`Protocol.feldman_dealer_existsUnique_poly` whenever `g != 0` and honest parties form an authorized
-set, and because every downstream upper bound holds uniformly for every `extra`, averaging over
-uniform independent `extra` coins preserves every bound). All games are parameterized by `hStar` and
-`Q` (with no `Classical.choose`).
+`Shamir.Feldman.existsUnique_poly_of_verified` whenever `g != 0` and honest parties form an
+authorized set, and because every downstream upper bound holds uniformly for every `extra`,
+averaging over uniform independent `extra` coins preserves every bound). All games are
+parameterized by `hStar` and `Q` (with no `Classical.choose`).
 
 ## Main definitions
 
@@ -68,6 +68,8 @@ namespace Cslib.Crypto.AIROM.SaltedDKG
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.DKG (DealerCoins)
+open Cslib.Crypto.Protocols.Threshold.DKG.GJKR (newDKGPublicKey)
 
 /-! ### Domain, View, and Adversary Interfaces -/
 
@@ -151,7 +153,7 @@ coins `coins`. -/
     else 0
   { salt := a
     qualified := Q
-    publicKey := dkgPublicKey Q feldCommits
+    publicKey := newDKGPublicKey Q feldCommits
     feldCommits := feldCommits
     pedCommits := pedCommits
     corruptValShares := fun j i => if j ∈ Q then
@@ -230,7 +232,7 @@ public theorem dkgViewSim_eq_dkgViewOf (params : Shamir.Params F Party) (I J Q :
       Shamir.Feldman.commit params g r_a a₀ := by
     rw [hsub]
     exact Shamir.Feldman.interpCoeffCommitOfShares_eq_commit params g hJ a₀ r_a
-  have hpk : dkgPublicKey Q (fun j => if j ∈ Q then
+  have hpk : newDKGPublicKey Q (fun j => if j ∈ Q then
       Shamir.Feldman.commit params g
         (dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩ j).secretTail
         (dkgAllCoins params I hStar corrupt extra ⟨a₀, r_a, b₀, r_b⟩ j).secret else 0) =
@@ -383,8 +385,8 @@ uniform session key `u <- $^t Out`. -/
 `skStar`), simulates `hStar`'s Feldman/Pedersen view via `dkgViewSim` from uniform shares
 `sigma_J : J -> F`, runs `B` with `logHandler` and uniform `u <- $^t Out`, and accepts iff any
 logged query `(a', x, _)` satisfies `a' = a and x * g = pkStar`. Carries no adversary efficiency
-class or reduction efficiency witness, so bounding it directly is an intermediate reduction step
-rather than a standalone computational DLog hardness assumption. -/
+class or reduction efficiency witness (tracked in #25914), so bounding it directly is an
+intermediate reduction step rather than a standalone computational DLog hardness assumption. -/
 @[expose] public noncomputable def saltedDKGDLogExp [DecidableEq Salt] [DecidableEq G]
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J) (hStar : Party)
     (g h : G) (corrupt extra : Party → DealerCoins params)
@@ -424,7 +426,8 @@ variable [DecidableEq Salt] [DecidableEq F] [Fintype Info] [DecidableEq Info]
     (A : SaltedDKGAdversary F Party G Salt Info Out State params I S) : Game :=
   airomGame (saltedDKGHitExp params I Q hStar g h corrupt extra) A
 
-/-- The `AI-ROM` trapdoor-free DLog target game for salted Feldman/Pedersen DKG. -/
+/-- The `AI-ROM` trapdoor-free DLog target game for salted Feldman/Pedersen DKG (carries no
+adversary efficiency class or reduction efficiency certificate; see #25914). -/
 @[expose] public noncomputable def saltedDKGDLogGame [DecidableEq G] {S : ℕ}
     (params : Shamir.Params F Party) (I J Q : Finset Party) (hIJ : I ⊆ J) (hStar : Party)
     (g h : G) (corrupt extra : Party → DealerCoins params)

@@ -47,6 +47,7 @@ namespace Cslib.Crypto.AIROM.SaltedDKG
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
+open Cslib.Crypto.Protocols.Threshold.DKG (DealerCoins)
 
 /-! ### Checked Negative Witnesses for All Public `AI-ROM` Games -/
 

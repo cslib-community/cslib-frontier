@@ -13,42 +13,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedDKG
 # Collected results: Salted random-oracle Feldman/Pedersen DKG in BF-ROM and AI-ROM
 -/
 
-register_result "airom-salted-dkg-protocol" where
-  title := "Threshold Feldman and Pedersen DKG complaint handling and qualified-set consistency"
-  topic := "cryptography"
-  original := true
-  sources := []
-  theorems := [
-    Cslib.Crypto.AIROM.SaltedDKG.feldmanDealerQualified_honest,
-    Cslib.Crypto.AIROM.SaltedDKG.pedersenDealerQualified_honest,
-    Cslib.Crypto.AIROM.SaltedDKG.verifyShare_feldmanEffShare_of_qualified,
-    Cslib.Crypto.AIROM.SaltedDKG.verifyShare_pedersenEffShare_of_qualified,
-    Cslib.Crypto.AIROM.SaltedDKG.feldman_dealer_existsUnique_poly,
-    Cslib.Crypto.AIROM.SaltedDKG.feldman_dealer_reconstruct_eq,
-    Cslib.Crypto.AIROM.SaltedDKG.dkg_reconstruct_smul_eq_pk,
-    Cslib.Crypto.AIROM.SaltedDKG.dkg_reconstruct_eq_of_verified,
-    Cslib.Crypto.AIROM.SaltedDKG.dkg_honest_reconstruct_eq,
-    Cslib.Crypto.AIROM.SaltedDKG.pedersen_dkg_reconstruct_eq_pk,
-    Cslib.Crypto.AIROM.SaltedDKG.pedersen_dkg_extractDLog,
-    Cslib.Crypto.AIROM.SaltedDKG.pedersen_feldman_dkg_consistent
-  ]
-  corollaries := [
-    Cslib.Crypto.AIROM.SaltedDKG.verifyShare_dkgPartyShare,
-    Cslib.Crypto.AIROM.SaltedDKG.verifyShare_pedersen_dkgPartyShare,
-    Cslib.Crypto.AIROM.SaltedDKG.dkg_reconstruct_eq_sum
-  ]
-  review := .recorded
-  scope := "Library-original formalization of n-party threshold Feldman and Pedersen DKG over a \
-    field F, Shamir.Params F Party (quorum t = params.threshold + 1), and additive F-module \
-    (G, g) (with optional Pedersen base h : G), reusing Shamir.Feldman and Shamir.Pedersen. Covers \
-    complaint verification and effective shares, honest dealer completeness under spurious \
-    complaints, honest-complaint verification for qualified dealers, per-dealer polynomial \
-    soundness for g != 0, exact qualified-set verification, secret reconstruction, public-key \
-    consistency, cross-coalition secret uniqueness, Pedersen blinding consistency and discrete-log \
-    witness extraction, and combined Pedersen-Feldman qualified-set consistency. Honest-dealer \
-    perfect hiding is provided directly by Shamir.Pedersen.coalitionViewDist_eq. Does not \
-    formalize synchronous interactive rushing rounds."
-
 register_result "airom-salted-dkg-bfrom" where
   title := "BF-ROM derived-session-key secrecy bounds and DLog equivalence for salted DKG"
   topic := "cryptography"
@@ -101,8 +65,9 @@ register_result "airom-salted-dkg-airom-bounds" where
     airomGame_zero_advice_eq_bfromGame, and PolyLift.negligible_of_airom_poly. Every conditional \
     T >= 1 theorem assumes a per-adversary bound directly on the proof-built saltedDKGDLogExp \
     without an adversary efficiency class or reduction efficiency certificate; standalone \
-    computational DLog secrecy remains open. At T = 1, saltedDKGDLogExp inspects only query \
-    inputs and is independent of O and P (requiring superpolynomial |F n| for the 1 / |F n| \
+    computational DLog secrecy remains open (tracked in #25914). At T = 1, saltedDKGDLogExp \
+    inspects only query inputs and is independent of O and P (requiring superpolynomial |F n| for \
+    the 1 / |F n| \
     guessing floor); at T >= 2, a budget-P oracle can embed min(P, |F|) DLog entries on a fixed \
     salt, so P < |F| is necessary for < 1 bounds and negligible eps_dlog requires P_d(n) / |F n| \
     negligible. Closed T = 1 concrete (2-out-of-3 ZMod 257 in BF-ROM and AI-ROM) and asymptotic \

@@ -73,10 +73,21 @@ This complements the existing flagging and logging primitives in
   `List.any` equals `withLatch` for any query-reply predicate.
 * `Cslib.ProbOracleComp.runWith_latchHandler_map_fst`: forgetting the flag of `latchHandler`
   recovers memoryless `OracleComp.interpret`.
+* `Cslib.ProbOracleComp.runWith_latchHandler_pure_map_fst`: deterministic-oracle specialization
+  recovering `ProbComp.eval`.
+* `Cslib.ProbOracleComp.runWith_latchHandler_true_apply_false`: starting `latchHandler` at `true`
+  gives probability `0` to every outcome ending at `false`.
+* `Cslib.ProbOracleComp.runWith_latchHandler_apply_false_eq`: handlers agreeing off `bad` assign
+  equal probability to every unflagged outcome `(r, false)`.
 * `Cslib.ProbOracleComp.identicalUntilBad_latchHandler`: two `latchHandler` handlers sharing `bad`
   are `IdenticalUntilBad` for `(· = true)` when they agree on every unflagged reply.
+* `Cslib.ProbOracleComp.runWith_latchHandler_eq_eval_runState_log`: bridge from `latchHandler`
+  at any initial log flag to `ProbOracleComp.runState` with an append-only logger via `List.any`.
 * `Cslib.ProbOracleComp.runWith_latchHandler_eq_eval_runLog`: bridge from `latchHandler` to
   `ProbOracleComp.runLog` via `List.any`.
+* `Cslib.ProbOracleComp.pmf_map_fst_true_mem_Icc_of_apply_false_eq`,
+  `Cslib.ProbOracleComp.abs_pmf_map_fst_sub_le_map_snd`: two-sided latch-sandwich inequalities
+  on `PMF (Bool x Bool)` without a factor-of-2 loss.
 * `Cslib.ProbOracleComp.closeTo_eval_run_of_agree_latch`: `CloseTo` bound for two oracles agreeing
   on unflagged replies, bounded by `ProbOracleComp.runLog` hitting `bad`.
 * `Cslib.ProbOracleComp.runWith_firstHitHandler_map_isSome`: projecting `firstHitHandler` along
@@ -328,6 +339,30 @@ theorem runWith_latchHandler_map_fst
     (fun _ _ => (PMF.map_comp _ _ _).trans (PMF.map_id _)) program b).trans
     (OracleComp.evalWith_eq_interpret _ _)
 
+/-- Forgetting the Boolean flag of `OracleComp.latchHandler` over a deterministic oracle recovers
+`ProbComp.eval` of the underlying program run. -/
+theorem runWith_latchHandler_pure_map_fst {D R : Type}
+    (H : D → R) (bad : D → R → Bool)
+    (program : ProbOracleComp (fun _ : D => R) α) (b : Bool) :
+    (runWith (latchHandler (fun q => PMF.pure (H q)) bad) program b).map Prod.fst =
+      ProbComp.eval (program.run fun x => pure (H x)) := by
+  rw [runWith_latchHandler_map_fst, eval_run]
+  simp [OracleComp.interpret]
+
+/-- Once `OracleComp.latchHandler` starts with flag `true`, it assigns probability `0` to every
+outcome ending with flag `false`. -/
+theorem runWith_latchHandler_true_apply_false
+    (oracle : (q : Query) → PMF (spec q))
+    (bad : (q : Query) → spec q → Bool)
+    (program : ProbOracleComp spec α) (r : α) :
+    runWith (latchHandler oracle bad) program true (r, false) = 0 :=
+  (PMF.apply_eq_zero_iff _ _).mpr fun hmem =>
+    Bool.noConfusion <| runWith_invariant (latchHandler oracle bad) (fun b => b = true)
+      (fun _ _ hb _ _ hm => by
+        obtain ⟨_, -, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hm
+        exact (Prod.mk.inj heq).2.symm.trans (by simp [hb]))
+      program true rfl r false hmem
+
 /-- Two memoryless `PMF` handlers wrapped with the same `OracleComp.latchHandler` predicate are
 `IdenticalUntilBad` for `(· = true)` whenever they assign equal probability to every reply where
 `bad` returns `false`. -/
@@ -351,6 +386,37 @@ theorem identicalUntilBad_latchHandler
     rw [ite_eq_left hr, ite_eq_left hr, hagree q r hbf.symm]
   · rw [ite_eq_right hr, ite_eq_right hr]
 
+/-- Two memoryless `PMF` handlers wrapped with the same `OracleComp.latchHandler` predicate assign
+equal probability to every unflagged outcome `(r, false)` when they agree on all unflagged
+replies. -/
+theorem runWith_latchHandler_apply_false_eq
+    (first second : (q : Query) → PMF (spec q))
+    (bad : (q : Query) → spec q → Bool)
+    (hagree : ∀ q r, bad q r = false → first q r = second q r)
+    (program : ProbOracleComp spec α) (r : α) :
+    runWith (latchHandler first bad) program false (r, false) =
+      runWith (latchHandler second bad) program false (r, false) :=
+  (identicalUntilBad_latchHandler first second bad hagree).run_apply
+    program false r false (by decide)
+
+/-- Running `OracleComp.latchHandler` against a memoryless `ProbComp` oracle from the initial flag
+`log.any (fun p => bad p.1 p.2)` matches `ProbOracleComp.runState` with an append-only logger
+starting from `log`, collapsed by `List.any`. -/
+theorem runWith_latchHandler_eq_eval_runState_log {Q R α : Type}
+    (oracle : Q → ProbComp R) (bad : Q → R → Bool)
+    (program : ProbOracleComp (fun _ : Q => R) α) (log : List (Q × R)) :
+    runWith (latchHandler (fun q => ProbComp.eval (oracle q)) bad) program
+        (log.any fun p => bad p.1 p.2) =
+      (ProbComp.eval ((program.runState fun q s =>
+          (fun r => (r, s ++ [(q, r)])) <$> oracle q).run log)).map
+        (fun (a, l) => (a, l.any fun p => bad p.1 p.2)) := by
+  rw [eval_runState]
+  symm
+  refine runWith_map_state _ _ (fun l : List (Q × R) => l.any fun p => bad p.1 p.2)
+    (fun q l => ?_) program log
+  simp only [OracleComp.latchHandler_apply, ProbComp.eval_map, PMF.monad_map_eq_map, PMF.map_comp,
+    Function.comp_def, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+
 /-- Running `OracleComp.latchHandler` against the evaluated replies of a memoryless `ProbComp`
 oracle from `false` matches `ProbOracleComp.runLog` with its log collapsed by `List.any`. -/
 theorem runWith_latchHandler_eq_eval_runLog {Q R α : Type}
@@ -359,12 +425,50 @@ theorem runWith_latchHandler_eq_eval_runLog {Q R α : Type}
     runWith (latchHandler (fun q => ProbComp.eval (oracle q)) bad) program false =
       (ProbComp.eval (program.runLog oracle)).map
         (fun (a, log) => (a, log.any fun p => bad p.1 p.2)) := by
-  rw [runLog, eval_runState]
-  symm
-  refine runWith_map_state _ _ (fun log : List (Q × R) => log.any fun p => bad p.1 p.2)
-    (fun q log => ?_) program []
-  simp only [OracleComp.latchHandler_apply, ProbComp.eval_map, PMF.monad_map_eq_map, PMF.map_comp,
-    Function.comp_def, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+  rw [runLog]
+  exact runWith_latchHandler_eq_eval_runState_log oracle bad program []
+
+/-- If `mu` and `nu` on `Bool x Bool` assign equal probability to every unflagged pair `(x, false)`,
+then `mu.map Prod.fst true` lies in
+`[nu (true, false), nu (true, false) + nu.map Prod.snd true]`. -/
+theorem pmf_map_fst_true_mem_Icc_of_apply_false_eq {μ ν : PMF (Bool × Bool)}
+    (h : ∀ x, μ (x, false) = ν (x, false)) :
+    μ.map Prod.fst true ∈ Set.Icc (ν (true, false)) (ν (true, false) + ν.map Prod.snd true) := by
+  have hm (ρ : PMF (Bool × Bool)) :
+      ρ.map Prod.snd true = 1 - (ρ (true, false) + ρ (false, false)) :=
+    ENNReal.eq_sub_of_add_eq (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
+      (by
+        have hs := ρ.tsum_coe
+        rw [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type]
+        rw [tsum_fintype, Fintype.sum_prod_type] at hs
+        simp only [Fintype.sum_bool, ↓reduceIte, Bool.true_eq_false, add_zero] at hs ⊢
+        rw [← hs]
+        ac_rfl)
+  rw [show μ.map Prod.fst true = μ (true, false) + μ (true, true) by
+        simp [PMF.map_apply, tsum_fintype, Fintype.sum_prod_type, add_comm], h true]
+  exact ⟨le_self_add, add_le_add le_rfl (by
+    simp [hm ν, ← h true, ← h false, ← hm μ, PMF.map_apply, tsum_fintype, Fintype.sum_prod_type])⟩
+
+/-- Two-sided latch-sandwich inequality: if `mu1` and `mu2` on `Bool x Bool` both agree with `nu`
+on unflagged outcomes `(x, false)`, then their `Prod.fst = true` probabilities differ by at most
+`nu.map Prod.snd true` (no factor-of-2 loss). -/
+theorem abs_pmf_map_fst_sub_le_map_snd {μ₁ μ₂ ν : PMF (Bool × Bool)}
+    (h₁ : ∀ x, μ₁ (x, false) = ν (x, false))
+    (h₂ : ∀ x, μ₂ (x, false) = ν (x, false)) :
+    |(μ₁.map Prod.fst true).toReal - (μ₂.map Prod.fst true).toReal| ≤
+      (ν.map Prod.snd true).toReal := by
+  have htoReal {μ : PMF (Bool × Bool)} (h : ∀ x, μ (x, false) = ν (x, false)) :
+      (ν (true, false)).toReal ≤ (μ.map Prod.fst true).toReal ∧
+        (μ.map Prod.fst true).toReal ≤ (ν (true, false)).toReal + (ν.map Prod.snd true).toReal :=
+    let hI := pmf_map_fst_true_mem_Icc_of_apply_false_eq h
+    ⟨ENNReal.toReal_mono (PMF.apply_ne_top _ _) hI.1,
+      (ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩)
+        hI.2).trans_eq (ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))⟩
+  have b₁ := htoReal h₁
+  have b₂ := htoReal h₂
+  refine abs_sub_le_iff.mpr ⟨sub_le_iff_le_add.mpr ?_, sub_le_iff_le_add.mpr ?_⟩
+  · exact b₁.2.trans ((add_comm _ _).trans_le (add_le_add_right b₂.1 _))
+  · exact b₂.2.trans ((add_comm _ _).trans_le (add_le_add_right b₁.1 _))
 
 /-- Two probabilistic oracles that assign equal probability to every unflagged reply induce
 `CloseTo` executions within the probability that `ProbOracleComp.runLog` against the first oracle
