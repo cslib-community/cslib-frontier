@@ -45,7 +45,10 @@ register_result "monomer-dimer-canonical-paths-mixing" where
     Cslib.Probability.MarkovChain.conductance_monomerDimerBaseChain_ge,
     Cslib.Probability.MarkovChain.spectralGap_monomerDimerBaseChain_ge
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 0346160afdc968574c32009e9465a7d6a839d3d6 \
+    on https://github.com/cslib-community/cslib-frontier/pull/26048."
   scope := "Any finite simple graph G = (V, E) with positive real edge weights c : Sym2 V → ℝ \
     (∀ e ∈ G.edgeFinset, 0 < c e), extremal weights C_max = maxEdgeWeight G c = max(1, max_{e ∈ E} \
     c e) and c_min = minEdgeWeight G c = min(1, min_{e ∈ E} c e), Gibbs distribution \

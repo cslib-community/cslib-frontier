@@ -38,7 +38,10 @@ register_result "explicit-hypergraph-partition-system" where
     Cslib.PCP.HypergraphPartitionSystem.toSetSystem_coverable,
     Cslib.PCP.HypergraphPartitionSystem.exists_same_partition_of_isCover_toSetSystem
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 2d41e2a57f4a87bd764fe604497ce9b2f5d7a121 \
+    on https://github.com/cslib-community/cslib-frontier/pull/26045."
   scope := "Selected-size explicit variant of Moshkovitz (2015, Lemma 4.9; background definitions \
     in Feige 1998 and Dinur-Steurer 2014, arXiv:1305.1979v3, Definition 6.5) with executable \
     Stage 3 materialization bounds and multi-tape polynomial-time certificates. For every \

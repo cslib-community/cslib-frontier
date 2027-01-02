@@ -22,8 +22,7 @@ import CslibFrontier.Computability.PolyTime.BitString.TaShmaSmallBias
 # Collected results: Ta-Shma s-wide replacement product, near-optimal small-bias sets, and codes
 
 Registers the four primary endpoints of the Ta-Shma (2017) `s`-wide replacement small-bias and
-near-Gilbert-Varshamov balanced binary linear code formalization under `review := .recorded`
-pending an independent non-author 6-point primary-source check.
+near-Gilbert-Varshamov balanced binary linear code formalization.
 
 ## References
 
@@ -72,9 +71,11 @@ register_result "tashma17-expander-walk-parity-sampling" where
     Cslib.BitString.expanderWalkSmallBiasBitExec_eq,
     Cslib.BitString.computableInPolyTime_expanderWalkSmallBiasBitExec
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Pending independent non-author 6-point \
-    primary-source check against ECCC TR17-041 (SHA-256 2976a36c)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit bdb8932f64819d6409b99a6d6d263af67e577fee \
+    against ECCC TR17-041 (SHA-256 2976a36c) on \
+    https://github.com/cslib-community/cslib-frontier/pull/26043."
   scope := "Formalizes ordinary expander-walk parity sampling (Theorem 15(1)-(5)), \
     Rozenman-Wigderson one-edge amplification (Section 1 pp. 2-3), and the non-algorithmic bias \
     and support-size bounds of the linear-in-k polynomial-in-(1/eps) small-bias construction \
@@ -124,9 +125,11 @@ register_result "tashma17-swide-replacement-contraction" where
     Cslib.BitString.isSmallBias_sWideParityWalk_sharp,
     Cslib.BitString.isSmallBias_sWideParityWalk
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Pending independent non-author 6-point \
-    primary-source check against ECCC TR17-041 (SHA-256 2976a36c)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit bdb8932f64819d6409b99a6d6d263af67e577fee \
+    against ECCC TR17-041 (SHA-256 2976a36c) on \
+    https://github.com/cslib-community/cslib-frontier/pull/26043."
   scope := "Pure finite-rotation-map operator analysis of s-wide replacement walks (building on \
     local inversion and operator averaging from Ben-Aroya and Ta-Shma, SIAM J. Comput. 40(2), \
     2011, Definition 4 and Claim 6, p. 276). Records two clarifications relative to TR17-041: \
@@ -175,9 +178,11 @@ register_result "tashma17-near-optimal-small-bias" where
     Cslib.BitString.computableInPolyTime_taShmaSampleWordExec,
     Cslib.BitString.computableInPolyTime_taShmaInvEpsBitExec
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Pending independent non-author 6-point \
-    primary-source check against ECCC TR17-041 (SHA-256 2976a36c)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit bdb8932f64819d6409b99a6d6d263af67e577fee \
+    against ECCC TR17-041 (SHA-256 2976a36c) on \
+    https://github.com/cslib-community/cslib-frontier/pull/26043."
   scope := "Instantiates Ta-Shma's s-wide replacement small-bias construction using powered \
     Gabber-Galil outer expanders (replacing LPS Ramanujan graphs and Dirichlet prime gaps), \
     TrinomialField AGHP inner Cayley expanders (trinomialInnerCayley, avoiding irreducible-\
@@ -236,9 +241,11 @@ register_result "tashma17-near-gv-balanced-binary-codes" where
     Cslib.BitString.taShmaSampleBitExec_eq_generatorEntry,
     Cslib.BitString.taShmaInvEpsBitExec_eq_generatorEntry
   ]
-  review := .recorded
-  reviewNote := "AI-audited only (not human-reviewed). Pending independent non-author 6-point \
-    primary-source check against ECCC TR17-041 (SHA-256 2976a36c)."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit bdb8932f64819d6409b99a6d6d263af67e577fee \
+    against ECCC TR17-041 (SHA-256 2976a36c) on \
+    https://github.com/cslib-community/cslib-frontier/pull/26043."
   scope := "Formalizes the exact bidirectional equivalence between eps-biased sample spaces on \
     BitString k and full-rank eps-balanced binary linear codes (Submodule (ZMod 2) (Fin N -> \
     ZMod 2), finrank = k for eps < 1) with relative minimum Hamming distance >= (1 - eps) / 2 \

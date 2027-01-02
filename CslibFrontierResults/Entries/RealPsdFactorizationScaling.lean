@@ -32,11 +32,12 @@ register_result "lrs-psd-factorization-rescaling" where
   theorems := [
     Cslib.ForMathlib.Matrix.exists_balanced_realPsdFactorization
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "Real symmetric r x r PSD factorizations (RealPsdFactorization M r, \
     HasRealPsdFactorization M r) for finite row index m ([Finite m]), arbitrary column index n, \
     and any B >= 0 with M i j <= B for all i, j (entrywise nonnegativity 0 <= M i j follows from \
@@ -64,11 +65,12 @@ register_result "lrs-psd-factorization-scaling" where
     Cslib.ForMathlib.Matrix.ScaledRealPsdFactorization.opNorm_left_le,
     Cslib.ForMathlib.Matrix.ScaledRealPsdFactorization.right_le_smul_uniform
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "Real symmetric r x r PSD matrices (Matrix (Fin r) (Fin r) R), matching \
     LeeRaghavendraSteurer2015 Definition 1.7 (p. 8) and Section 3.1 (p. 18, A_i, B_j in \
     R^{r x r}). Assumes [Fintype m] [Nonempty m] (matching [p] with p >= 1 so the uniform row \
@@ -102,11 +104,12 @@ register_result "lrs-single-test-density-matrix-approx" where
   corollaries := [
     Cslib.ForMathlib.Matrix.isRealDensityMatrix_polySqState
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "Finite-dimensional real inner-product space indexed by [Fintype i] [DecidableEq i], \
     real symmetric test matrix F (F.IsHermitian), real density matrix Q (IsRealDensityMatrix Q, \
     which forces Nonempty i), natural-logarithm relative entropy realRelativeEntropy Q \
@@ -135,11 +138,12 @@ register_result "lrs-gibbs-variational-single-test" where
   theorems := [
     Cslib.ForMathlib.Matrix.trace_mul_gibbsState_le
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "For [Fintype i] [DecidableEq i], any real symmetric matrix F (F.IsHermitian), any \
     real density matrix Q (IsRealDensityMatrix Q), and any lam > 0, proves \
     Tr(F * gibbsState ((-lam) • F)) <= Tr(F * Q) + realRelativeEntropy Q (uniformDensityMatrix \
@@ -158,11 +162,12 @@ register_result "lrs-gibbs-poly-square-trace-norm" where
   theorems := [
     Cslib.ForMathlib.Matrix.traceNorm_gibbsState_sub_polySqState_le
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "For [Fintype i] [DecidableEq i] [Nonempty i], any real symmetric matrix F \
     (F.IsHermitian) whose eigenvalues lie in Set.Icc a b, any univariate polynomial p, and any \
     delta < 1 with |exp(x / 2) - p.eval x| <= delta * exp(x / 2) on Set.Icc a b (0 <= delta is \
@@ -190,11 +195,12 @@ register_result "lrs-sparse-mirror-descent-gibbs-approx" where
   theorems := [
     Cslib.ForMathlib.Matrix.exists_mirrorDescent_gibbs_approx
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "For [Fintype i] [DecidableEq i], Delta > 0, epsilon > 0, any set T of real symmetric \
     matrices (A.IsHermitian) with uniform operator-norm bound ||toEuclideanCLM A|| <= Delta, any \
     real density matrix Q (IsRealDensityMatrix Q), and any positive-definite unit-trace matrix \
@@ -223,11 +229,12 @@ register_result "lrs-convex-family-poly-square-approx" where
   theorems := [
     Cslib.ForMathlib.Matrix.exists_poly_convex_approx
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "For [Fintype i] [DecidableEq i], epsilon > 0, a nonempty convex set T of real \
     symmetric matrices (T.Nonempty, Convex R T, A.IsHermitian) with uniform Euclidean \
     operator-norm bound ||toEuclideanCLM A|| <= Delta for all A in T, and any real density \
@@ -258,11 +265,12 @@ register_result "lrs-hypercube-low-degree-square-approx" where
   theorems := [
     Cslib.ForMathlib.Matrix.exists_lowDegree_square_hypercube_approx
   ]
-  review := .recorded
-  reviewNote := "Recorded from module docstrings against pinned LeeRaghavendraSteurer2015 \
-    arXiv:1411.6317v1 (manual/sources/conic-extension.md, SHA-256 \
-    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be). Pending separate \
-    independent source review; not human-reviewed."
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 21c57e61e87c94eb6127fd4751b0eeaf6c6d7423 \
+    against LeeRaghavendraSteurer2015 arXiv:1411.6317v1 (SHA-256 \
+    df6ea7e760c17f439588d384e6432f3491961f5ba55948388cf8556d26c970be) on \
+    https://github.com/cslib-community/cslib-frontier/pull/25975."
   scope := "Matrix-valued functions on the Boolean hypercube (Fin n -> Bool) -> Matrix (Fin r) \
     (Fin r) R, with entrywise multilinear degree membership Cslib.BitString.lowDegree R (Fin n) \
     D (equivalent to multilinear polynomial degree <= D on {0, 1}^n or {-1, 1}^n, matching \

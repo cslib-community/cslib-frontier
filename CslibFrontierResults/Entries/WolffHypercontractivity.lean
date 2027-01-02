@@ -34,7 +34,10 @@ register_result "wolff-finite-space-hypercontractivity" where
     Cslib.Probability.ProductSpace.exists_nonneg_latala_minimizer,
     Cslib.Probability.ProductSpace.latala_minimizer_card_image_le_two
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 5c7f69b8b0ab028a97370cebf9c2193122adf6e6 \
+    on https://github.com/cslib-community/cslib-frontier/pull/26008."
   scope := "Single finite probability space (Ω, P : FiniteProbSpace Ω) with strictly positive \
     atom masses (excluding empty spaces and zero-mass atoms), finite exponents 1 < p ≤ 2 and \
     2 ≤ q (including the p = 2 / q = 2 endpoint and omitting the limiting q = ∞ endpoint), \
@@ -72,7 +75,10 @@ register_result "wolff-hypercontractivity-q3" where
   corollaries := [
     Cslib.Probability.ProductSpace.wolffEta_le_inv_sqrt
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 5c7f69b8b0ab028a97370cebf9c2193122adf6e6 \
+    on https://github.com/cslib-community/cslib-frontier/pull/26008."
   scope := "Covers the exact q = 3 algebraic formula \
     wolffEta 3 α = (((1 - α) / α) ^ (1 / 3) + ((1 - α) / α) ^ (-(1 / 3))) ^ (-(1 / 2)) \
     (wolffEta_three) and the explicit lower bound (1 / 2) * α ^ (1 / 6) ≤ wolffEta 3 α \

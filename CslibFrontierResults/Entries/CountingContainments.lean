@@ -32,6 +32,10 @@ register_result "few-subset-spp" where
       locator := "July 12, 1992 author manuscript, p. 20; Definitions 2.4 and 5.1, pp. 7 and 16" }
   ]
   theorems := [Cslib.Complexity.Few_subset_SPP]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit e03e8f8c57003ba7597dc1cbfe71ceb65e63a811 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24946."
   scope := "The source treats ordinary languages over words. Lean uses encoded languages, \
     specializing to bit strings with the identity encoding. Verifier counts and their \
     differences have existing native counting-machine characterizations. The deterministic \
@@ -100,6 +104,10 @@ register_result "awpp-subset-app" where
       locator := "June 16, 2003 author manuscript, §1, p. 3 and §3.2, p. 11" }
   ]
   theorems := [Cslib.Complexity.AWPP_subset_APP]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 0b8abff01b77b1df35117a1a89c0c57c79ebfd68 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24979."
   scope := "Fenner's June 16, 2003 author manuscript \
     (https://www.cse.sc.edu/~fenner/papers/awpp.pdf, \
     SHA-256 123f7b365cb6e589584b5196d8a1d019a50f9a742c03792f7c1b63b454e5e4fc). \
@@ -117,6 +125,10 @@ register_result "app-subset-pp" where
       locator := "June 16, 2003 author manuscript, §1, p. 3 and §3.2, p. 11" }
   ]
   theorems := [Cslib.Complexity.APP_subset_PP]
+  review := .agentReviewed
+  reviewNote := "Independent non-author separate-context agent 6-point primary-source check \
+    (not human review) passed (SOURCE PASS) at commit 0b8abff01b77b1df35117a1a89c0c57c79ebfd68 \
+    on https://github.com/cslib-community/cslib-frontier/pull/24979."
   scope := "Direct sign test after choosing constant error exponent two and using APP's \
     witnesses at the encoded input length. This does not claim Li's stronger PP-lowness result."
 
