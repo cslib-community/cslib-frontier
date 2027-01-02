@@ -10,11 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.OnlineSGD.Drift
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
 import Mathlib.Analysis.Calculus.Deriv.Prod
-import Mathlib.Analysis.Calculus.MeanValue
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
