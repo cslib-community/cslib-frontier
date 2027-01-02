@@ -194,52 +194,14 @@ theorem support_runFrom_adaptiveProtoComp_toWriteOnce_mono
       (mode = .static → (st'.node .proto).corrupted = (st.node .proto).corrupted) ∧
       (∀ j, ((P.toWriteOnceAdaptive mem).corruptionReport κ j (st'.node .proto)).history =
         none) := by
-  have hwo : ∀ (f : ℕ) {ts₀ : SchedulerState _ _}
-      {st₀ : SystemState
-        (execSystem (adaptiveProtoComp mode (P.toWriteOnceAdaptive mem) κ C₀) A Z)},
-      (ts', st') ∈
-        (runFrom (execSystem (adaptiveProtoComp mode (P.toWriteOnceAdaptive mem) κ C₀) A Z)
-          f ts₀ st₀).eval.support →
-      (st₀.node .proto).inner.TapePrefix (st'.node .proto).inner ∧
-        ∀ j, ((st'.node .proto).inner.inner.parties j).initRecord =
-          ((st₀.node .proto).inner.inner.parties j).initRecord := by
-    intro f
-    induction f with
-    | zero =>
-      intro ts₀ st₀ hm
-      supp_cases hm [runFrom_zero]
-      exact ⟨.refl _, fun _ => rfl⟩
-    | succ f ih =>
-      intro ts₀ st₀ hm
-      rw [runFrom_succ] at hm
-      supp_cases hm with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
-      obtain ⟨htp₂, hir₂⟩ := ih h₂
-      suffices hstep : (st₀.node .proto).inner.TapePrefix (st₁.node .proto).inner ∧
-          ∀ j, ((st₁.node .proto).inner.inner.parties j).initRecord =
-            ((st₀.node .proto).inner.inner.parties j).initRecord from
-        ⟨hstep.1.trans htp₂, fun j => (hir₂ j).trans (hstep.2 j)⟩
-      cases ho : ts₀.output with
-      | some _ =>
-        supp_cases h₁ [step, ho]
-        exact ⟨.refl _, fun _ => rfl⟩
-      | none =>
-        cases ht : ts₀.token with
-        | env _ =>
-          supp_cases h₁ [step, ho, ht] with ⟨⟨_, _⟩, _, rfl, rfl⟩
-          exact ⟨.refl _, fun _ => rfl⟩
-        | node r inp =>
-          by_cases hh : r ∈ ts₀.halted
-          · supp_cases h₁ [step, ho, ht, hh, ↓reduceIte]
-            exact ⟨.refl _, fun _ => rfl⟩
-          · supp_cases h₁ [step, ho, ht, hh, ↓reduceIte] with ⟨⟨_, s'⟩, hs, rfl, rfl⟩
-            cases r with
-            | adv =>
-              rw [SystemState.updateNode_node_ne st₀ (by decide : PushRole.proto ≠ .adv)]
-              exact ⟨UC.WriteOnceState.TapePrefix.refl (st₀.node .proto).inner, fun _ => rfl⟩
-            | proto =>
-              simpa only [SystemState.updateNode_node_self] using
-                support_adaptiveProtoComp_toWriteOnce_step mode P mem κ C₀ inp _ hs
-  obtain ⟨htp, hir⟩ := hwo fuel hmem
+  obtain ⟨htp, hir⟩ := support_runFrom_adaptiveProtoComp_rel mode
+    (P.toWriteOnceAdaptive mem) κ C₀ A Z
+    (fun a b => a.inner.TapePrefix b.inner ∧
+      ∀ j, (b.inner.inner.parties j).initRecord = (a.inner.inner.parties j).initRecord)
+    (fun _ => ⟨.refl _, fun _ => rfl⟩)
+    (fun h₁ h₂ => ⟨h₁.1.trans h₂.1, fun j => (h₂.2 j).trans (h₁.2 j)⟩)
+    (fun inp _ _ _ hs => support_adaptiveProtoComp_toWriteOnce_step mode P mem κ C₀ inp _ hs)
+    fuel hmem
   obtain ⟨hcor, _, hstat⟩ := support_runFrom_adaptiveProtoComp_mono mode
     (P.toWriteOnceAdaptive mem) κ C₀ A Z fuel hmem
   exact ⟨htp, hir, hcor, hstat, fun _ => rfl⟩

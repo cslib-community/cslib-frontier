@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.DistributedWriteOnce.PPTLaws
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -494,16 +495,10 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
   obtain ⟨hElig, hCarry, hInd⟩ :=
     distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_erasing mode hρ hρB hπE hφE hρR
       hπR hφR hS hSR hSync hAB hAel hReal
-  refine ⟨hElig, hCarry, fun qZ κ q t ⟨hq, hTest, hW⟩ => ?_⟩
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
-    (hW.of_le fun u => by cases u <;> simp).mono hq
-  have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
-    fun u s => ((hAB κ).2 u s).of_le fun v => by cases v <;> simp
-  have hSext := isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext
-  dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ qZ)]
-  exact hInd κ q t ⟨hTest, hW⟩
+  exact ⟨hElig, hCarry, indistinguishableWithin_typedPushGame_of_adaptiveWorld hInd
+    (fun _ _ _ h => h.2) (fun κ => (hAB κ).isExtQueryBounded)
+    (fun κ => isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) (hAB κ).isExtQueryBounded)
+    hf₁ hf₂⟩
 
 /-- Concrete `steadyExecCut.withRequestCost` + `AdaptiveEnvWithin` composition (both `.erasing` and
 `.nonErasing` modes) lifted onto `typedPushGame (adaptiveTypedPushSystem ..)` with exact
@@ -557,16 +552,10 @@ theorem adaptiveTypedPush_distWriteOnceCompose_steady_execCut_indistinguishableW
   obtain ⟨hElig, hCarry, hInd⟩ :=
     distWriteOnceCompose_steady_execCut_indistinguishableWithin_of_requestCost mode mem hρ hsub hρB
       hπ hφ hS hSrc hSync hAB hAel hReal
-  refine ⟨hElig, hCarry, fun qZ κ q t ⟨hq, hTest, hW⟩ => ?_⟩
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
-    (hW.of_le fun u => by cases u <;> simp).mono hq
-  have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
-    fun u s => ((hAB κ).2 u s).of_le fun v => by cases v <;> simp
-  have hSext := isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext
-  dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext hSext (hf₂ κ qZ)]
-  exact hInd κ q t ⟨hTest, hW⟩
+  exact ⟨hElig, hCarry, indistinguishableWithin_typedPushGame_of_adaptiveWorld hInd
+    (fun _ _ _ h => h.2) (fun κ => (hAB κ).isExtQueryBounded)
+    (fun κ => isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) (hAB κ).isExtQueryBounded)
+    hf₁ hf₂⟩
 
 end ExecCutLift
 

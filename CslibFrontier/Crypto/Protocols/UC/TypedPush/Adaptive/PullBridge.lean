@@ -62,10 +62,11 @@ statistical, unbounded-local-computation, call-bounded, snapshot adaptive-corrup
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_adaptiveProtoComp_mono`,
-  `support_runFull_adaptiveProtoComp_corrupted`: multi-step corruption-set monotonicity, snapshot
-  trace-prefix monotonicity, `.static`-mode freeze, and `.adv` wire-log provenance for arbitrary
-  native adversaries and environments.
+* `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_adaptiveProtoComp_rel`,
+  `Cslib.Crypto.Protocols.UC.TypedPush.support_runFrom_adaptiveProtoComp_mono`,
+  `support_runFull_adaptiveProtoComp_corrupted`: generic protocol-state relation lifting,
+  multi-step corruption-set monotonicity, snapshot trace-prefix monotonicity, `.static`-mode
+  freeze, and `.adv` wire-log provenance for arbitrary native adversaries and environments.
 * `Cslib.Crypto.Protocols.UC.TypedPush.eval_init_adaptiveTypedPushSystem`,
   `eval_run_adaptiveTypedPushSystem_of_cost`, `eval_run_adaptiveTypedPushSystem`,
   `eval_exec_adaptiveTypedPushSystem`, `eval_run_adaptiveTypedPushSystem_none_eq_zero`,
@@ -239,12 +240,12 @@ Unmatched `(input, state)` pairs yield control back to the environment. -/
 
 section CorruptionEvolution
 
-variable {n : ℕ} {In Out NetQ NetR View AdvQ AdvR : Type}
+variable {n : ℕ} {In Out NetQ NetR View : Type}
+  (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
+  (κ : ℕ) (C₀ : Finset (Fin n))
 
 /-- Single-step corruption-set and snapshot-trace evolution for `adaptiveProtoComp`. -/
 theorem support_adaptiveProtoComp_handle
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (κ : ℕ) (C₀ : Finset (Fin n))
     (inp : PortInput (adaptiveProtoSig n In Out NetQ NetR View))
     (rs : UC.AdaptiveRouterState (P.machine κ).State View n)
     {out : PushOutcome (adaptiveProtoSig n In Out NetQ NetR View)}
@@ -298,60 +299,77 @@ theorem support_adaptiveProtoComp_handle
     · exact hbind ((P.machine κ).handle (.inr nq) rs.inner) UC.AdaptiveNetR.net
         (fun y => .emit .netReply y) hmem
 
-private theorem support_step_adaptiveProtoComp
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (κ : ℕ) (C₀ : Finset (Fin n))
-    (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
+variable {AdvQ AdvR : Type}
+  (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
+  (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
+
+private theorem support_step_adaptiveProtoComp_proto
     {ts ts' : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
       (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR)}
     {st st' : SystemState (execSystem (adaptiveProtoComp mode P κ C₀) A Z)}
     (hmem : (ts', st') ∈
       (step (execSystem (adaptiveProtoComp mode P κ C₀) A Z) ts st).eval.support) :
     ts.wireLog <+: ts'.wireLog ∧
-      (st.node .proto).corrupted ⊆ (st'.node .proto).corrupted ∧
-      (∀ j, (st.node .proto).trace j <+: (st'.node .proto).trace j) ∧
-      (∀ i ∈ (st'.node .proto).corrupted, i ∈ (st.node .proto).corrupted ∨
-        (mode = .adaptive ∧ ts.token = .node .proto ⟨.netQuery, .corrupt i⟩)) := by
-  have hkeep : ∀ {w} {Q : Fin n → Prop}, ts.wireLog <+: w →
-      ts.wireLog <+: w ∧ (st.node .proto).corrupted ⊆ (st.node .proto).corrupted ∧
-      (∀ j, (st.node .proto).trace j <+: (st.node .proto).trace j) ∧
-      ∀ i ∈ (st.node .proto).corrupted, i ∈ (st.node .proto).corrupted ∨ Q i := fun hw =>
-    ⟨hw, Finset.Subset.refl _, fun _ => List.prefix_rfl, fun _ hi => Or.inl hi⟩
+      (st'.node .proto = st.node .proto ∨
+        ∃ inp out, ts.token = .node .proto inp ∧
+          (out, st'.node .proto) ∈
+            ((adaptiveProtoComp mode P κ C₀).handle inp (st.node .proto)).eval.support) := by
   cases ho : ts.output with
   | some _ =>
     supp_cases hmem [step, ho]
-    exact hkeep List.prefix_rfl
+    exact ⟨List.prefix_rfl, Or.inl rfl⟩
   | none =>
     cases ht : ts.token with
     | env d =>
       supp_cases hmem [step, ho, ht] with ⟨⟨out, _⟩, _, rfl, rfl⟩
-      exact hkeep (ts.wireLog_prefix_stepEnv _ out)
+      exact ⟨ts.wireLog_prefix_stepEnv _ out, Or.inl rfl⟩
     | node r inp =>
       by_cases hh : r ∈ ts.halted
       · supp_cases hmem [step, ho, ht, hh, ↓reduceIte]
-        exact hkeep List.prefix_rfl
+        exact ⟨List.prefix_rfl, Or.inl rfl⟩
       · supp_cases hmem [step, ho, ht, hh, ↓reduceIte] with ⟨⟨out, s'⟩, hs, rfl, rfl⟩
         cases r with
         | adv =>
-          simpa only [SystemState.updateNode_node_ne st (by decide : PushRole.proto ≠ .adv)] using
-            hkeep (ts.wireLog_prefix_stepNode _ .adv out)
+          exact ⟨ts.wireLog_prefix_stepNode _ .adv out,
+            Or.inl (SystemState.updateNode_node_ne st (by decide : PushRole.proto ≠ .adv))⟩
         | proto =>
-          obtain ⟨hsub, htr, hnew⟩ := support_adaptiveProtoComp_handle mode P κ C₀ inp _ hs
-          simp only [SystemState.updateNode_node_self]
-          refine ⟨ts.wireLog_prefix_stepNode _ .proto out, hsub, htr, fun i hi => ?_⟩
-          exact (hnew i hi).imp_right fun ⟨hm, hinp⟩ => ⟨hm, hinp ▸ rfl⟩
+          exact ⟨ts.wireLog_prefix_stepNode _ .proto out,
+            Or.inr ⟨inp, out, rfl, by simpa only [SystemState.updateNode_node_self] using hs⟩⟩
+
+/-- **Multi-step protocol-state relation lifting**: for *arbitrary* native push adversaries `A`
+and environments `Z`, any reflexive-transitive relation `R` on `UC.AdaptiveRouterState` preserved
+by `(adaptiveProtoComp mode P κ C₀).handle` is preserved across every `runFrom` execution of
+`execSystem (adaptiveProtoComp mode P κ C₀) A Z`. -/
+theorem support_runFrom_adaptiveProtoComp_rel
+    (R : UC.AdaptiveRouterState (P.machine κ).State View n →
+      UC.AdaptiveRouterState (P.machine κ).State View n → Prop)
+    (hRefl : ∀ rs, R rs rs) (hTrans : ∀ {a b c}, R a b → R b c → R a c)
+    (hHandle : ∀ inp rs out rs',
+      (out, rs') ∈ ((adaptiveProtoComp mode P κ C₀).handle inp rs).eval.support → R rs rs')
+    (fuel : ℕ)
+    {ts ts' : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
+      (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR)}
+    {st st' : SystemState (execSystem (adaptiveProtoComp mode P κ C₀) A Z)}
+    (hmem : (ts', st') ∈
+      (runFrom (execSystem (adaptiveProtoComp mode P κ C₀) A Z) fuel ts st).eval.support) :
+    R (st.node .proto) (st'.node .proto) := by
+  induction fuel generalizing ts st with
+  | zero =>
+    supp_cases hmem [runFrom_zero]
+    exact hRefl _
+  | succ fuel ih =>
+    rw [runFrom_succ] at hmem
+    supp_cases hmem with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
+    rcases (support_step_adaptiveProtoComp_proto mode P κ C₀ A Z h₁).2 with
+      heq | ⟨inp, out, _, hs⟩
+    · exact heq ▸ ih h₂
+    · exact hTrans (hHandle inp _ out _ hs) (ih h₂)
 
 /-- **Multi-step corruption-set and snapshot-trace monotonicity**: for *arbitrary* native push
 adversaries `A` and environments `Z`, every `runFrom` execution of
 `execSystem (adaptiveProtoComp mode P κ C₀) A Z` only enlarges `corrupted`, only appends to each
 party's snapshot `trace`, and keeps `corrupted` completely unchanged when `mode = .static`. -/
-theorem support_runFrom_adaptiveProtoComp_mono
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (κ : ℕ) (C₀ : Finset (Fin n))
-    (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
-    (fuel : ℕ)
+theorem support_runFrom_adaptiveProtoComp_mono (fuel : ℕ)
     {ts ts' : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
       (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR)}
     {st st' : SystemState (execSystem (adaptiveProtoComp mode P κ C₀) A Z)}
@@ -359,31 +377,25 @@ theorem support_runFrom_adaptiveProtoComp_mono
       (runFrom (execSystem (adaptiveProtoComp mode P κ C₀) A Z) fuel ts st).eval.support) :
     (st.node .proto).corrupted ⊆ (st'.node .proto).corrupted ∧
       (∀ j, (st.node .proto).trace j <+: (st'.node .proto).trace j) ∧
-      (mode = .static → (st'.node .proto).corrupted = (st.node .proto).corrupted) := by
-  induction fuel generalizing ts st with
-  | zero =>
-    supp_cases hmem [runFrom_zero]
-    exact ⟨Finset.Subset.refl _, fun _ => List.prefix_rfl, fun _ => rfl⟩
-  | succ fuel ih =>
-    rw [runFrom_succ] at hmem
-    supp_cases hmem with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
-    obtain ⟨_, hsub₁, htr₁, hnew₁⟩ := support_step_adaptiveProtoComp mode P κ C₀ A Z h₁
-    obtain ⟨hsub₂, htr₂, hstat₂⟩ := ih h₂
-    refine ⟨hsub₁.trans hsub₂, fun j => (htr₁ j).trans (htr₂ j), fun hm => ?_⟩
-    refine (hstat₂ hm).trans (Finset.Subset.antisymm (fun i hi => ?_) hsub₁)
-    exact (hnew₁ i hi).resolve_right fun ⟨ha, _⟩ => by cases hm.symm.trans ha
+      (mode = .static → (st'.node .proto).corrupted = (st.node .proto).corrupted) :=
+  support_runFrom_adaptiveProtoComp_rel mode P κ C₀ A Z
+    (fun a b => a.corrupted ⊆ b.corrupted ∧ (∀ j, a.trace j <+: b.trace j) ∧
+      (mode = .static → b.corrupted = a.corrupted))
+    (fun _ => ⟨Finset.Subset.refl _, fun _ => List.prefix_rfl, fun _ => rfl⟩)
+    (fun h₁ h₂ => ⟨h₁.1.trans h₂.1, fun j => (h₁.2.1 j).trans (h₂.2.1 j),
+      fun hm => (h₂.2.2 hm).trans (h₁.2.2 hm)⟩)
+    (fun inp _ _ _ hs =>
+      let ⟨hsub, htr, hnew⟩ := support_adaptiveProtoComp_handle mode P κ C₀ inp _ hs
+      ⟨hsub, htr, fun hm => Finset.Subset.antisymm (fun i hi =>
+        (hnew i hi).resolve_right fun ⟨ha, _⟩ => by cases hm.symm.trans ha) hsub⟩)
+    fuel hmem
 
 /-- **Reachable corruption-set evolution and adversary wire-log provenance**: for *arbitrary* native
 push adversaries `A` and environments `Z`, every reachable configuration of
 `runFull (execSystem (adaptiveProtoComp mode P κ C₀) A Z) aux fuel` contains `C₀`, freezes at `C₀`
 in `.static` mode, and in `.adaptive` mode contains a party `i ∉ C₀` only if `.adv` previously
 emitted `TraceEntry.fromNode .adv .netQuery (.corrupt i)` in `ts.wireLog`. -/
-theorem support_runFull_adaptiveProtoComp_corrupted
-    (mode : UC.CorruptionMode) (P : UC.AdaptiveProtocol n In Out NetQ NetR View)
-    (κ : ℕ) (C₀ : Finset (Fin n))
-    (A : PushComponent (adaptiveAdvSig n In Out NetQ NetR View AdvQ AdvR))
-    (Z : EnvComponent (adaptiveEnvSig n In Out AdvQ AdvR))
-    (aux : List Bool) (fuel : ℕ)
+theorem support_runFull_adaptiveProtoComp_corrupted (aux : List Bool) (fuel : ℕ)
     {ts : SchedulerState (adaptiveEnvSig n In Out AdvQ AdvR)
       (adaptiveNodeSig n In Out NetQ NetR View AdvQ AdvR)}
     {st : SystemState (execSystem (adaptiveProtoComp mode P κ C₀) A Z)}
@@ -414,15 +426,20 @@ theorem support_runFull_adaptiveProtoComp_corrupted
     rw [hsplit] at hmem
     supp_cases hmem with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
     obtain ⟨hC₁, hstat₁, hprov₁⟩ := ih h₁
-    obtain ⟨hw, hsub, _, hnew⟩ := support_step_adaptiveProtoComp mode P κ C₀ A Z h₂
-    refine ⟨hC₁.trans hsub, fun hm => ?_, fun i hi => ?_⟩
-    · refine Finset.Subset.antisymm (fun i hi => ?_) (hC₁.trans hsub)
-      have hi₁ := (hnew i hi).resolve_right fun ⟨ha, _⟩ => by cases hm.symm.trans ha
-      exact hstat₁ hm ▸ hi₁
-    · rcases hnew i hi with hi₁ | ⟨_, htok⟩
-      · exact (hprov₁ i hi₁).imp_right fun h => hw.subset h
-      · have hlast := support_pushWiring_proto_netQuery_from_adv S rfl aux fuel (.corrupt i) h₁ htok
-        exact Or.inr (hw.subset (List.mem_of_getLast? hlast))
+    obtain ⟨hw, hproto⟩ := support_step_adaptiveProtoComp_proto mode P κ C₀ A Z h₂
+    rcases hproto with heq | ⟨inp, _, htok, hs⟩
+    · rw [heq]
+      exact ⟨hC₁, hstat₁, fun i hi => (hprov₁ i hi).imp_right fun h => hw.subset h⟩
+    · obtain ⟨hsub, _, hnew⟩ := support_adaptiveProtoComp_handle mode P κ C₀ inp _ hs
+      refine ⟨hC₁.trans hsub, fun hm => ?_, fun i hi => ?_⟩
+      · refine Finset.Subset.antisymm (fun i hi => ?_) (hC₁.trans hsub)
+        have hi₁ := (hnew i hi).resolve_right fun ⟨ha, _⟩ => by cases hm.symm.trans ha
+        exact hstat₁ hm ▸ hi₁
+      · rcases hnew i hi with hi₁ | ⟨_, rfl⟩
+        · exact (hprov₁ i hi₁).imp_right fun h => hw.subset h
+        · have hlast := support_pushWiring_proto_netQuery_from_adv S rfl aux fuel (.corrupt i)
+            h₁ htok
+          exact Or.inr (hw.subset (List.mem_of_getLast? hlast))
 
 end CorruptionEvolution
 

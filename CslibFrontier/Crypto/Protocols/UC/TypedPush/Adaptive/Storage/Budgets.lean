@@ -116,37 +116,13 @@ theorem support_runFrom_adaptiveProtoComp_withWriteOnce_tapePrefix
       (st.node .proto).corrupted ⊆ (st'.node .proto).corrupted ∧
       (∀ j, (st.node .proto).trace j <+: (st'.node .proto).trace j) ∧
       (mode = .static → (st'.node .proto).corrupted = (st.node .proto).corrupted) := by
-  refine ⟨?_, support_runFrom_adaptiveProtoComp_mono mode (P.withWriteOnce mem) κ C₀ A Z fuel hmem⟩
-  induction fuel generalizing ts st with
-  | zero =>
-    supp_cases hmem [runFrom_zero]
-    exact UC.WriteOnceState.TapePrefix.refl _
-  | succ fuel ih =>
-    rw [runFrom_succ] at hmem
-    supp_cases hmem with ⟨⟨ts₁, st₁⟩, h₁, h₂⟩
-    have hstep : (st.node .proto).inner.TapePrefix (st₁.node .proto).inner := by
-      cases ho : ts.output with
-      | some _ =>
-        supp_cases h₁ [step, ho]
-        exact UC.WriteOnceState.TapePrefix.refl _
-      | none =>
-        cases ht : ts.token with
-        | env d =>
-          supp_cases h₁ [step, ho, ht] with ⟨⟨_, _⟩, _, rfl, rfl⟩
-          exact UC.WriteOnceState.TapePrefix.refl _
-        | node r inp =>
-          by_cases hh : r ∈ ts.halted
-          · supp_cases h₁ [step, ho, ht, hh, ↓reduceIte]
-            exact UC.WriteOnceState.TapePrefix.refl _
-          · supp_cases h₁ [step, ho, ht, hh, ↓reduceIte] with ⟨⟨_, _⟩, hs, rfl, rfl⟩
-            cases r with
-            | adv =>
-              rw [SystemState.updateNode_node_ne st (by decide : PushRole.proto ≠ .adv)]
-              exact UC.WriteOnceState.TapePrefix.refl _
-            | proto =>
-              rw [SystemState.updateNode_node_self]
-              exact support_adaptiveProtoComp_withWriteOnce_step mode P mem κ C₀ inp _ hs
-    exact hstep.trans (ih h₂)
+  ⟨support_runFrom_adaptiveProtoComp_rel mode (P.withWriteOnce mem) κ C₀ A Z
+    (fun a b => a.inner.TapePrefix b.inner)
+    (fun _ => UC.WriteOnceState.TapePrefix.refl _)
+    (fun h₁ h₂ => h₁.trans h₂)
+    (fun inp _ _ _ hs => support_adaptiveProtoComp_withWriteOnce_step mode P mem κ C₀ inp _ hs)
+    fuel hmem,
+   support_runFrom_adaptiveProtoComp_mono mode (P.withWriteOnce mem) κ C₀ A Z fuel hmem⟩
 
 /-- Reachable-run sampling budget for `adaptiveTypedPushSystem` over `P.withWriteOnce mem`, with
 zero overhead relative to `P`. -/

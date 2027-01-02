@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
 public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridge
-import CslibFrontier.Crypto.Protocols.UC.AdaptiveConcrete
+public import CslibFrontier.Crypto.Protocols.UC.TypedPush.Concrete
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.SuppCases
 
@@ -54,11 +55,16 @@ duplicated here.
   `Cslib.Crypto.Protocols.UC.TypedPush.isQueryBounded_run_adaptiveTypedPushSystem`: component-level
   and single-step budget preservation, plus the all-fuel reachable-run sampling-call budget for
   `adaptiveTypedPushSystem`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.indistinguishableWithin_typedPushGame_of_adaptiveWorld`:
+  lifts a pull-world `Game.IndistinguishableWithin` bound directly to
+  `typedPushGame (adaptiveTypedPushSystem ...)`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.UC.TypedPush
+
+open scoped NNReal
 
 section Budgets
 
@@ -265,5 +271,33 @@ theorem isQueryBounded_run_adaptiveTypedPushSystem
     (fun _ _ h => nomatch h), (fun _ h => nomatch h)⟩
 
 end Budgets
+
+/-- Lift a pull-world `Game.IndistinguishableWithin` bound on `UC.adaptiveWorld` directly to
+`typedPushGame (adaptiveTypedPushSystem ...)` once each side's fuel meets `ucPullBridgeFuel`. -/
+theorem indistinguishableWithin_typedPushGame_of_adaptiveWorld
+    {n : ℕ} {In Out NQ₁ NR₁ V₁ NQ₂ NR₂ V₂ AdvQ AdvR : Type} {mode : UC.CorruptionMode}
+    {P : UC.AdaptiveProtocol n In Out NQ₁ NR₁ V₁} {Q : UC.AdaptiveProtocol n In Out NQ₂ NR₂ V₂}
+    {A : UC.AdaptiveAdversary n In Out NQ₁ NR₁ V₁ AdvQ AdvR}
+    {S : UC.AdaptiveAdversary n In Out NQ₂ NR₂ V₂ AdvQ AdvR}
+    {Within : ℕ → ℕ → UC.AdaptiveTest n In Out AdvQ AdvR → Prop} {ε : ℕ → ℕ → ℝ≥0}
+    (hInd : Game.IndistinguishableWithin
+      (UC.adaptiveWorld mode P A) (UC.adaptiveWorld mode Q S) Within ε)
+    (hEnv : ∀ κ q t, Within κ q t → UC.AdaptiveEnvWithin κ q t)
+    {tA tS : ℕ → ℕ} {fuel₁ fuel₂ : ℕ → ℕ → ℕ}
+    (hA : ∀ κ, (A.machine κ).IsExtQueryBounded (tA κ))
+    (hS : ∀ κ, (S.machine κ).IsExtQueryBounded (tS κ))
+    (hf₁ : ∀ κ qZ, ucPullBridgeFuel qZ (tA κ) ≤ fuel₁ κ qZ)
+    (hf₂ : ∀ κ qZ, ucPullBridgeFuel qZ (tS κ) ≤ fuel₂ κ qZ) :
+    ∀ qZ, Game.IndistinguishableWithin
+      (fun t κ => typedPushGame (adaptiveTypedPushSystem mode P A t.env κ) t.aux (fuel₁ κ qZ))
+      (fun t κ => typedPushGame (adaptiveTypedPushSystem mode Q S t.env κ) t.aux (fuel₂ κ qZ))
+      (fun κ q t => q ≤ qZ ∧ Within κ q t) ε := by
+  intro qZ κ q t ⟨hq, hW⟩
+  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
+    ((hEnv κ q t hW).of_le fun u => by cases u <;> simp).mono hq
+  dsimp only [typedPushGame]
+  rw [eval_exec_adaptiveTypedPushSystem mode P A t.env κ t.aux hZext (hA κ) (hf₁ κ qZ),
+    eval_exec_adaptiveTypedPushSystem mode Q S t.env κ t.aux hZext (hS κ) (hf₂ κ qZ)]
+  exact hInd κ q t hW
 
 end Cslib.Crypto.Protocols.UC.TypedPush

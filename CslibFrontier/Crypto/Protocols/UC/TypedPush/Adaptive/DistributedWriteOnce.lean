@@ -17,6 +17,7 @@ import CslibFrontier.Crypto.Protocols.UC.AdaptiveCompositionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.DistributedWriteOnceExecCut.Separations
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Compose
 import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.Emulation
+import CslibFrontier.Crypto.Protocols.UC.TypedPush.Adaptive.PullBridgeConcrete
 
 /-!
 # Per-Party Write-Once Distributed Adaptive UC Composition in `UC.TypedPush.Adaptive`
@@ -178,15 +179,9 @@ theorem adaptiveTypedPush_compose_toWriteOnce_dummy_indistinguishableWithin_of_c
   intro ρWO D S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_dummy_indistinguishableWithin_of_corruptSync mem
     hπ_view hφ_view hSync hρ hSD hReal
-  refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
-    (hW.of_le fun u => by cases u <;> simp).mono hq
-  dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ D t.env κ t.aux hZext
-      (UC.Machine.isExtQueryBounded_id _) (hf₁ κ qZ),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_adaptiveHybridSim mode C₀ (htD κ)) (hf₂ κ qZ)]
-  exact hInd κ q t hW
+  exact ⟨hSB, indistinguishableWithin_typedPushGame_of_adaptiveWorld hInd (fun _ _ _ h => h)
+    (fun _ => UC.Machine.isExtQueryBounded_id _)
+    (fun κ => isExtQueryBounded_adaptiveHybridSim mode C₀ (htD κ)) hf₁ hf₂⟩
 
 /-- Concrete `Game.IndistinguishableWithin` composition for `ρ.toWriteOnceAdaptiveHybrid mem`
 against an arbitrary outer adversary `A` (both modes) in `adaptiveTypedPushSystem` under
@@ -222,16 +217,10 @@ theorem adaptiveTypedPush_compose_toWriteOnce_indistinguishableWithin_of_corrupt
   intro ρWO S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_indistinguishableWithin_of_corruptSync mem A
     hπ_view hφ_view hSync hρ hSD hA hReal
-  refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
-    (hW.of_le fun u => by cases u <;> simp).mono hq
-  have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
-    fun u s => ((hA κ).2 u s).of_le fun v => by cases v <;> simp
-  dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ qZ)]
-  exact hInd κ q t hW
+  exact ⟨hSB, indistinguishableWithin_typedPushGame_of_adaptiveWorld hInd (fun _ _ _ h => h)
+    (fun κ => (hA κ).isExtQueryBounded)
+    (fun κ => isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) (hA κ).isExtQueryBounded)
+    hf₁ hf₂⟩
 
 /-- Unconditional (no `CorruptSync`) concrete `Game.IndistinguishableWithin` composition for
 `ρ.toWriteOnceAdaptiveHybrid mem` (both modes) in `adaptiveTypedPushSystem` against an arbitrary
@@ -266,16 +255,10 @@ theorem adaptiveTypedPush_compose_toWriteOnce_indistinguishableWithin
   intro ρWO S_out
   obtain ⟨hSB, hInd⟩ := UC.compose_toWriteOnce_indistinguishableWithin mem A
     hπ_view hφ_view hρ hSD hA hReal
-  refine ⟨hSB, fun qZ κ q t ⟨hq, hW⟩ => ?_⟩
-  have hZext : ProbOracleComp.IsQueryBounded (t.env κ t.aux) qZ :=
-    (hW.of_le fun u => by cases u <;> simp).mono hq
-  have hAext : (A.machine κ).IsExtQueryBounded (qA κ) :=
-    fun u s => ((hA κ).2 u s).of_le fun v => by cases v <;> simp
-  dsimp only [typedPushGame]
-  rw [eval_exec_adaptiveTypedPushSystem mode _ A t.env κ t.aux hZext hAext (hf₁ κ qZ),
-    eval_exec_adaptiveTypedPushSystem mode _ S_out t.env κ t.aux hZext
-      (isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) hAext) (hf₂ κ qZ)]
-  exact hInd κ q t hW
+  exact ⟨hSB, indistinguishableWithin_typedPushGame_of_adaptiveWorld hInd (fun _ _ _ h => h)
+    (fun κ => (hA κ).isExtQueryBounded)
+    (fun κ => isExtQueryBounded_compAdaptiveHybridSim mode (htD κ) (hA κ).isExtQueryBounded)
+    hf₁ hf₂⟩
 
 end StatisticalTypedPush
 
