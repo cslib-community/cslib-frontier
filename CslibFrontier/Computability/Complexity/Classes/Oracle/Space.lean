@@ -19,8 +19,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Repla
 # Polynomial time relative to an oracle in polynomial space
 
 Relative to an oracle language decided within polynomial space, polynomial time and
-nondeterministic polynomial time are within polynomial space [Arora and Barak, Theorem
-3.7][AroraBarak09]: `NP^A ⊆ NPSPACE = PSPACE` for `A ∈ PSPACE`.
+nondeterministic polynomial time are within polynomial space. The proofs are direct; see
+[Arora and Barak, §§3.4 and 4.1][AroraBarak09] for background on oracles and space bounds.
 
 A computation in polynomial time relative to `A` is the clocked run, with every coin fixed to
 `false`, of a finite oracle machine (`Cslib.Probability.IsOraclePPTOn.exists_fin_run_pure_false`).
@@ -106,9 +106,8 @@ theorem PWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBi
   let ⟨T, S, hS, h⟩ := hf.exists_computableInO hA
   mem_PSPACE_iff_computableInO.mpr ⟨f, T, S, h, hS, hL⟩
 
-/-- **`NP` relative to an oracle in `PSPACE` is within `PSPACE`** [Arora and Barak, Theorem
-3.7][AroraBarak09]: the verifier runs within polynomial space, and its certificates are searched
-within polynomial space. -/
+/-- **`NP` relative to an oracle in `PSPACE` is within `PSPACE`.** The direct proof simulates the
+verifier in polynomial space and searches for an accepting certificate by reusing workspace. -/
 theorem NPWithOracle_subset_PSPACE {A : Set (List Bool)} (hA : A ∈ PSPACE encBits) :
     NPWithOracle A enc ⊆ PSPACE enc := fun _ hL =>
   let ⟨_, _, hV, hL⟩ := mem_NPWithOracle.1 hL
