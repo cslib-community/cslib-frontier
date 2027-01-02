@@ -18,7 +18,7 @@ import Mathlib.Tactic.Ring
 
 An instance of **Hilbert's tenth problem** (over the natural numbers) is a polynomial with integer
 coefficients in the unknowns `x₀, x₁, …`; the question is whether it has a zero in natural numbers
-[Matiyasevich1993, Chapter 1]. A polynomial is given to an algorithm as the list of its terms
+[Matiyasevich1993]. A polynomial is given to an algorithm as the list of its terms
 (`IntPolynomial`): the pair `(c, l)` is the term `c · ∏_{i ∈ l} xᵢ`, the list `l` naming each
 unknown once for each factor. Every polynomial of `MvPolynomial ℕ ℤ` has such a presentation
 (`IntPolynomial.exists_eval_eq`).

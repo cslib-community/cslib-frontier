@@ -75,12 +75,12 @@ variable {α : Type} {M : Gadget α (Fin 3)}
 /-! ### Polynomials as linear forms in their monomials -/
 
 /-- The value of a monomial, given as the list of its factors. -/
-@[expose] def monomialValue (ξ : ℕ → ℕ) (l : List ℕ) : ℕ := (l.map ξ).prod
+private def monomialValue (ξ : ℕ → ℕ) (l : List ℕ) : ℕ := (l.map ξ).prod
 
 /-- A polynomial as a linear form in its monomials. -/
 @[expose] def formInMonomials (p : IntPolynomial) : AffineForm (List ℕ) := ⟨p.terms, 0⟩
 
-theorem eval_formInMonomials (p : IntPolynomial) (ξ : ℕ → ℕ) :
+private theorem eval_formInMonomials (p : IntPolynomial) (ξ : ℕ → ℕ) :
     (formInMonomials p).eval (monomialValue ξ) = p.eval ξ := by
   simp [formInMonomials, AffineForm.eval, IntPolynomial.eval, monomialValue]
 
@@ -161,32 +161,11 @@ private example [Nonempty α] (hM : M.Defines fun ξ => ξ 2 = ξ 0 * ξ 1) :
 
 /-! ### The reduction is computable -/
 
-/-- Gadgets as pairs of their equations and their constraints. -/
-def Gadget.equivProd (α ι : Type) :
-    Gadget α ι ≃ List (WordEquation (α ⊕ ℕ)) × List (AffineForm (ι ⊕ ℕ)) where
-  toFun G := (G.equations, G.constraints)
-  invFun p := ⟨p.1, p.2⟩
-
-instance {ι : Type} [Primcodable α] [Primcodable ι] : Primcodable (Gadget α ι) :=
-  Primcodable.ofEquiv _ (Gadget.equivProd α ι)
-
 section Computable
 
 open Primrec
 
 variable [Primcodable α] {β ι κ : Type} [Primcodable β] [Primcodable ι] [Primcodable κ]
-
-private theorem primrec_equations :
-    Primrec (Gadget.equations : Gadget α ι → List (WordEquation (α ⊕ ℕ))) :=
-  fst.comp (of_equiv (e := Gadget.equivProd α ι))
-
-private theorem primrec_constraints :
-    Primrec (Gadget.constraints : Gadget α ι → List (AffineForm (ι ⊕ ℕ))) :=
-  snd.comp (of_equiv (e := Gadget.equivProd α ι))
-
-private theorem primrec₂_gadget : Primrec₂ (Gadget.mk :
-    List (WordEquation (α ⊕ ℕ)) → List (AffineForm (ι ⊕ ℕ)) → Gadget α ι) :=
-  (of_equiv_symm (e := Gadget.equivProd α ι)).comp₂ Primrec₂.pair
 
 /-- `Sum.elim` of two primitive recursive functions of a parameter. -/
 private theorem primrec₂_sumElim {γ δ σ : Type} [Primcodable γ] [Primcodable δ] [Primcodable σ]
@@ -238,10 +217,10 @@ private theorem primrec_concat {s : β → List (WordEquation (α ⊕ ℕ))} (hs
 private theorem primrec_copy {G : β → Gadget α ι} {φ : β → ι → κ ⊕ ℕ} {ρ : β → ℕ → ℕ}
     (hG : Primrec G) (hφ : Primrec₂ φ) (hρ : Primrec₂ ρ) :
     Primrec fun b => (G b).copy (φ b) (ρ b) :=
-  primrec₂_gadget.comp
-    (list_map (primrec_equations.comp hG)
+  Gadget.primrec₂_mk.comp
+    (list_map (Gadget.primrec_equations.comp hG)
       (primrec_rename (hρ.comp (fst.comp fst) snd).to₂ snd).to₂)
-    (list_map (primrec_constraints.comp hG)
+    (list_map (Gadget.primrec_constraints.comp hG)
       (primrec_formRename (primrec₂_sumElim (hφ.comp (fst.comp fst) snd).to₂
         (sumInr.comp (hρ.comp (fst.comp fst) snd)).to₂) snd).to₂)
 
@@ -250,13 +229,13 @@ private theorem primrec_and {G G' : β → Gadget α ι} (hG : Primrec G) (hG' :
   have even := primrec_copy (κ := ι) hG (sumInl.comp snd).to₂ (nat_mul.comp (const 2) snd).to₂
   have odd := primrec_copy (κ := ι) hG' (sumInl.comp snd).to₂
     (succ.comp (nat_mul.comp (const 2) snd)).to₂
-  exact primrec₂_gadget.comp
-    (list_append.comp (primrec_equations.comp even) (primrec_equations.comp odd))
-    (list_append.comp (primrec_constraints.comp even) (primrec_constraints.comp odd))
+  exact Gadget.primrec₂_mk.comp
+    (list_append.comp (Gadget.primrec_equations.comp even) (Gadget.primrec_equations.comp odd))
+    (list_append.comp (Gadget.primrec_constraints.comp even) (Gadget.primrec_constraints.comp odd))
 
 private theorem primrec_linear {f : β → AffineForm ι} (hf : Primrec f) :
     Primrec fun b => (Gadget.linear (f b) : Gadget α ι) :=
-  primrec₂_gadget.comp (const [])
+  Gadget.primrec₂_mk.comp (const [])
     (list_cons.comp (primrec_formRename (sumInl.comp snd).to₂ hf) (const []))
 
 private theorem primrec_all {l : β → List κ} {G : β → κ → Gadget α ι} (hl : Primrec l)
@@ -300,14 +279,14 @@ private theorem primrec_polynomialGadget (M : Gadget α (Fin 3)) :
     (primrec_linear (primrec_formRename (sumInr.comp snd).to₂ .id)))
 
 private theorem primrec_toEquation : Primrec (Gadget.toEquation : Gadget α ℕ → _) := by
-  have system := list_map (primrec_equations (α := α) (ι := ℕ))
+  have system := list_map (Gadget.primrec_equations (α := α) (ι := ℕ))
     (primrec_rename (succ.comp (nat_mul.comp (const 2) snd)).to₂ snd).to₂
   exact (ConstrainedEquation.primrec₂_mk (α := α)).comp (primrec_concat system)
     (list_append.comp
       (list_map system
         (primrec_formSub (primrec_lengthForm.comp (WordEquation.primrec_lhs.comp snd))
           (primrec_lengthForm.comp (WordEquation.primrec_rhs.comp snd))).to₂)
-      (list_map primrec_constraints (primrec_formRename (primrec₂_sumElim
+      (list_map Gadget.primrec_constraints (primrec_formRename (primrec₂_sumElim
         (nat_mul.comp (const 2) snd).to₂ (succ.comp (nat_mul.comp (const 2) snd)).to₂) snd).to₂))
 
 private theorem primrec_pad : Primrec (ConstrainedEquation.pad : ConstrainedEquation α → _) := by

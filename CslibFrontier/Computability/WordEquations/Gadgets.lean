@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.WordEquations.Arithmetic
 
+import CslibFrontier.Foundations.Combinatorics.Words.Power
+import Mathlib.Data.List.PeriodicityLemma
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -59,6 +61,7 @@ namespace Cslib.WordEquations
 
 open Combinatorics.Words (WordEquation)
 open Combinatorics.Words.WordEquation
+open Combinatorics.Words (wordPow wordPow_succ wordPow_succ' wordPow_length)
 
 variable {α ι κ : Type}
 
@@ -81,6 +84,33 @@ namespace Gadget
 structure Defines (G : Gadget α ι) (R : (ι → ℕ) → Prop) : Prop where
   regular : (concat G.equations).IsStrictlyRegular
   solvable_iff : ∀ ξ, (∃ σ, G.IsSolution ξ σ) ↔ R ξ
+
+/-- Gadgets as pairs of their equations and their constraints. -/
+def equivProd (α ι : Type) :
+    Gadget α ι ≃ List (WordEquation (α ⊕ ℕ)) × List (AffineForm (ι ⊕ ℕ)) where
+  toFun G := (G.equations, G.constraints)
+  invFun p := ⟨p.1, p.2⟩
+
+instance [Primcodable α] [Primcodable ι] : Primcodable (Gadget α ι) :=
+  Primcodable.ofEquiv _ (equivProd α ι)
+
+section Primrec
+
+variable [Primcodable α] [Primcodable ι]
+
+theorem primrec_equations :
+    Primrec (Gadget.equations : Gadget α ι → List (WordEquation (α ⊕ ℕ))) :=
+  Primrec.fst.comp (Primrec.of_equiv (e := equivProd α ι))
+
+theorem primrec_constraints :
+    Primrec (Gadget.constraints : Gadget α ι → List (AffineForm (ι ⊕ ℕ))) :=
+  Primrec.snd.comp (Primrec.of_equiv (e := equivProd α ι))
+
+theorem primrec₂_mk : Primrec₂ (Gadget.mk :
+    List (WordEquation (α ⊕ ℕ)) → List (AffineForm (ι ⊕ ℕ)) → Gadget α ι) :=
+  (Primrec.of_equiv_symm (e := equivProd α ι)).comp₂ Primrec₂.pair
+
+end Primrec
 
 variable {G G' : Gadget α ι} {R R' : (ι → ℕ) → Prop}
 
@@ -235,6 +265,16 @@ section Letters
 
 variable {β : Type} {a b : α}
 
+/-- The word `u z = z v` has period `|u|`, so the first letter of `v` is the letter of `u` in
+position `|z| mod |u|`. -/
+private theorem letter_of_period {u v z : List α} (h : u ++ z = z ++ v) (pos : 0 < u.length) :
+    u[z.length % u.length]? = v[0]? := by
+  have period : (u ++ z).HasPeriod u.length := by
+    simpa [List.HasPeriod] using ⟨v, h.symm⟩
+  rw [← List.getElem?_append_left (Nat.mod_lt _ pos) (l₂ := z),
+    period.getElem?_mod _ _ _ (by simpa using pos), h]
+  simp [List.getElem?_append_right]
+
 /-- **Lemma 6.1.** A rotation that preserves both `aX` and `bX` fixes the one position where they
 differ. -/
 theorem divides_iff (ab : a ≠ b) {u v : ℤ} : Divides u v ↔ ∃ X Y Z₁ Z₂ : List α,
@@ -246,9 +286,10 @@ theorem divides_iff (ab : a ≠ b) {u v : ℤ} : Divides u v ↔ ∃ X Y Z₁ Z�
       ⟨.replicate (u - 1).toNat a, by simp; omega⟩
     obtain ⟨v, rfl⟩ := Int.eq_ofNat_of_zero_le hv
     obtain ⟨q, rfl⟩ := Int.natCast_dvd_natCast.1 dvd
-    obtain ⟨Z₁, h₁, l₁⟩ := exists_commuting_power (a :: X) q
-    obtain ⟨Z₂, h₂, l₂⟩ := exists_commuting_power (b :: X) q
-    exact ⟨X, X, Z₁, Z₂, ⟨h₁, h₂.symm⟩, by simp [l₁, l₂]⟩
+    have comm (u : List α) : u ++ wordPow u q = wordPow u q ++ u :=
+      (wordPow_succ' u q).symm.trans (wordPow_succ u q)
+    exact ⟨X, X, wordPow (a :: X) q, wordPow (b :: X) q, ⟨comm _, (comm _).symm⟩,
+      by simp [wordPow_length, mul_comm]⟩
   · rintro ⟨X, Y, Z₁, Z₂, ⟨h₁, h₂⟩, lX, rfl, l₂⟩
     obtain rfl : u = (X.length + 1 : ℕ) := by omega
     refine ⟨by omega, by omega, Int.natCast_dvd_natCast.2 (Nat.dvd_of_mod_eq_zero ?_)⟩
@@ -374,7 +415,7 @@ private theorem divides [Nontrivial α] (hu : Affine u) (hv : Affine v) :
   · fin_cases k <;> simp only [Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Matrix.cons_val] <;>
     affine [hu, hv]
   · simp only [List.cons_append, divisibilitySystem, List.mem_cons, List.not_mem_nil, or_false,
-      isSolution_substitute_iff, forall_eq_or_imp, substitute_cons_inl, substitute_cons_inr,
+      WordEquation.IsSolution, forall_eq_or_imp, substitute_cons_inl, substitute_cons_inr,
       Language.Hom.map_nil, List.append_nil, ↓forallImpEq, forall_const, Nat.succ_eq_add_one,
       Nat.reduceAdd, Fin.forall_fin_succ, Fin.isValue, Fin.coe_ofNat_eq_mod, Nat.zero_mod,
       Matrix.cons_val_zero, Fin.val_succ, Matrix.cons_val_succ, zero_add, Fin.val_eq_zero,
@@ -393,13 +434,13 @@ private theorem borderSystem (a : Fin 3 → α) (hm : Affine m) (hP : ∀ i, Aff
     simp only [lengths, Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Matrix.cons_val] <;>
     affine [hm, hP _]
   · refine ⟨([A 0, A 1, A 2, B 0, B 1, B 2, L 0, L 1, L 2, V 0, V 1, V 2].getD · []), ?_, ?_⟩
-    · simp [borderEquations, isSolution_substitute_iff, eqA, eqB]
+    · simp [borderEquations, WordEquation.IsSolution, eqA, eqB]
     · simp [lengths, Fin.forall_fin_succ, hA, hB, hL]
   · rintro ⟨σ, solves, hσ⟩
     simp only [borderEquations, Fin.isValue, List.flatMap_cons, Fin.coe_ofNat_eq_mod,
       Nat.zero_mod, add_zero, zero_add, Nat.one_mod, Nat.reduceAdd, Fin.reduceAdd, Nat.mod_succ,
       List.flatMap_nil, List.append_nil, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false, isSolution_substitute_iff, forall_eq_or_imp, substitute_cons_inr,
+      List.not_mem_nil, or_false, WordEquation.IsSolution, forall_eq_or_imp, substitute_cons_inr,
       substitute_cons_inl, Language.Hom.map_nil, ↓forallImpEq, forall_const, Nat.succ_eq_add_one,
       Fin.forall_fin_succ, Matrix.cons_val_zero, Fin.val_succ, Matrix.cons_val_succ,
       Fin.val_eq_zero, Matrix.cons_val_fin_one, lengths] at solves hσ

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.Words.DefectEquations
 public import Mathlib.Computability.Primrec.List
 
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -213,12 +214,9 @@ variable {α : Type*} {σ : ℕ → List α} {ρ : ℕ → ℕ}
 
 variable {E : WordEquation (α ⊕ ℕ)} {system system' : List (WordEquation (α ⊕ ℕ))}
 
-theorem isSolution_substitute_iff :
-    E.IsSolution (substitute σ) ↔ substitute σ E.lhs = substitute σ E.rhs := Iff.rfl
-
 @[simp] theorem isSolution_rename :
     (E.rename ρ).IsSolution (substitute σ) ↔ E.IsSolution (substitute fun n => σ (ρ n)) := by
-  simp [isSolution_substitute_iff, rename]
+  simp [IsSolution, rename]
 
 @[simp] theorem vars_rename : (E.rename ρ).vars = E.vars.map ρ := by
   simp [vars, rename]
@@ -250,10 +248,10 @@ theorem isSolution_concat_iff :
         ∀ E ∈ system, (substitute σ E.lhs).length = (substitute σ E.rhs).length) ↔
       ∀ E ∈ system, E.IsSolution (substitute σ) := by
   induction system with
-  | nil => simp [concat, isSolution_substitute_iff]
+  | nil => simp [concat, IsSolution]
   | cons E system ih =>
     simp only [List.forall_mem_cons, ← ih]
-    simp only [concat, isSolution_substitute_iff, List.flatMap_cons, Language.Hom.map_append]
+    simp only [concat, IsSolution, List.flatMap_cons, Language.Hom.map_append]
     exact ⟨fun ⟨h, first, rest⟩ => ⟨(List.append_inj h first).1, (List.append_inj h first).2,
       rest⟩, fun ⟨first, h, rest⟩ => ⟨by rw [first, h], by rw [first], rest⟩⟩
 
@@ -294,20 +292,10 @@ equation. -/
 
 variable {I : ConstrainedEquation α} {σ : ℕ → List α}
 
-private theorem le_sum_of_mem {l : List ℕ} {n : ℕ} (h : n ∈ l) : n ≤ l.sum := by
-  induction l with
-  | nil => simp at h
-  | cons a l ih =>
-    rcases List.mem_cons.1 h with rfl | h
-    · simp
-    · have := ih h
-      simp only [List.sum_cons]
-      omega
-
 theorem isSolution_pad : I.pad.IsSolution σ ↔ I.IsSolution σ := by
-  simp [pad, IsSolution, WordEquation.isSolution_substitute_iff]
+  simp [pad, IsSolution, WordEquation.IsSolution]
 
-theorem vars_subset_pad : I.equation.vars ⊆ I.pad.equation.vars := by
+private theorem vars_subset_pad : I.equation.vars ⊆ I.pad.equation.vars := by
   intro n
   simp only [pad, WordEquation.vars, occurrences_append, List.mem_append]
   tauto
@@ -326,7 +314,7 @@ theorem isStrictlyRegular_pad (h : I.equation.IsStrictlyRegular) : I.pad.IsStric
       refine List.mem_append_left _ ?_
       simp only [pad, occurrences_append, occurrences_map_inr]
       exact List.mem_append_left _ (List.mem_filter.2 ⟨List.mem_range.2
-        (Nat.lt_succ_of_le (le_sum_of_mem mentioned)),
+        (Nat.lt_succ_of_le (List.single_le_sum (fun _ _ => Nat.zero_le _) _ mentioned)),
         decide_eq_true ⟨mentioned, old⟩⟩)
 
 /-- The equation `X₀X₀ = abab` over `Bool` (with `a = true`, `b = false`) with the constraint
@@ -336,10 +324,10 @@ private def repeated : ConstrainedEquation Bool :=
 
 /-- `X₀ = ab` solves it, `X₀ = aa` does not, and the equation is not regular. -/
 private example : repeated.IsSolution fun _ => [true, false] := by
-  simp [repeated, IsSolution, WordEquation.isSolution_substitute_iff, AffineForm.eval]
+  simp [repeated, IsSolution, WordEquation.IsSolution, AffineForm.eval]
 
 private example : ¬repeated.IsSolution fun _ => [true, true] := by
-  simp [repeated, IsSolution, WordEquation.isSolution_substitute_iff]
+  simp [repeated, IsSolution, WordEquation.IsSolution]
 
 private example : ¬repeated.equation.IsRegular := by
   simp [repeated, WordEquation.IsRegular]
