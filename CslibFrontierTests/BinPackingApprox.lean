@@ -133,15 +133,19 @@ example (x : BinPackingDecisionInstance) :
     encBinPackingDecisionUnary x = encProd encBinPackingUnary encUnary (x.packing, x.bins) := rfl
 
 /-- Items `3, 3, 4` fill one bin of capacity `10`. -/
-example : (⟨⟨[3, 3, 4], 10⟩, 1⟩ : BinPackingDecisionInstance) ∈ BinPacking := by
-  refine ⟨fun _ => 0, fun _ _ => Nat.one_pos, fun b => ?_⟩
-  rcases Nat.eq_zero_or_pos b with rfl | hb
-  · decide
-  · rw [load_eq_zero fun _ _ => hb.ne]
-    exact Nat.zero_le _
+example : (⟨⟨[3, 3, 4], 10⟩, 1⟩ : BinPackingDecisionInstance) ∈ BinPacking :=
+  ⟨[[3, 3, 4]], ⟨by decide, by decide⟩, le_rfl⟩
 
-/-- They do not fit into one bin of capacity `9`. -/
+/-- They do not fit into one bin of capacity `9`: the volume bound. -/
 example : (⟨⟨[3, 3, 4], 9⟩, 1⟩ : BinPackingDecisionInstance) ∉ BinPacking := by
+  rintro ⟨Q, hQ, hlen⟩
+  have h := hQ.sum_le_mul_length
+  simp only [List.sum_cons, List.sum_nil] at h hlen
+  omega
+
+/-- Nor with assignments: every item goes into bin `0`, which overflows. -/
+example : (⟨⟨[3, 3, 4], 9⟩, 1⟩ : BinPackingDecisionInstance) ∉ BinPacking := by
+  rw [BinPacking.mem_iff]
   rintro ⟨f, hf, hload⟩
   have h := hload 0
   rw [load_congr (g := fun _ => 0) fun i hi => Nat.lt_one_iff.1 (hf i hi)] at h
@@ -149,8 +153,8 @@ example : (⟨⟨[3, 3, 4], 9⟩, 1⟩ : BinPackingDecisionInstance) ∉ BinPack
 
 /-- Several items may share a bin, and bins may stay empty: four items in three bins. -/
 example : (⟨⟨[3, 3, 2, 2], 5⟩, 3⟩ : BinPackingDecisionInstance) ∈ BinPacking := by
-  refine ⟨fun i => if i = 0 ∨ i = 2 then 0 else 1, fun i _ => by dsimp only; split <;> omega,
-    fun b => ?_⟩
+  refine BinPacking.mem_iff.2 ⟨fun i => if i = 0 ∨ i = 2 then 0 else 1,
+    fun i _ => by dsimp only; split <;> omega, fun b => ?_⟩
   obtain rfl | rfl | hb : b = 0 ∨ b = 1 ∨ 2 ≤ b := by omega
   · decide
   · decide

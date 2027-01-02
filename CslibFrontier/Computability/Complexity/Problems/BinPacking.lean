@@ -22,10 +22,12 @@ import CslibFrontier.Tactic.PolyTime
 `BinPacking` is the decision problem `BIN PACKING` of [Garey and Johnson, Problem
 SR1][GareyJohnson1979]. An instance (`Cslib.Complexity.BinPackingDecisionInstance`) is a
 `BinPackingInstance` (item sizes and a bin capacity) with a number of bins. It is in the problem
-when the items, the positions of the list, can be put into bins below the number of bins so that
-no bin holds more than the capacity. The load of a bin is the sum of the sizes of its items
-(`Cslib.Complexity.BinPacking.load`). Items of equal size are different items, and any natural
-numbers are allowed.
+when its items have a packing (`Cslib.Algorithms.Lean.BinPacking.IsPacking`) into at most that
+many bins of the capacity. Equivalently (`Cslib.Complexity.BinPacking.mem_iff`), the items, the
+positions of the list, can be put into bins below the number of bins so that no bin's load, the
+sum of the sizes of its items (`Cslib.Complexity.BinPacking.load`), exceeds the capacity; the
+proofs work with this form. Items of equal size are different items, and any natural numbers are
+allowed.
 
 The problem is `NP`-complete in the strong sense: with every number in unary
 (`Cslib.Complexity.encBinPackingDecisionUnary`, `BinPacking_npComplete_unary`), and so also in
@@ -56,6 +58,7 @@ binary (`Cslib.Complexity.encBinPackingDecision`, `BinPacking_npComplete`).
 
 ## Main results
 
+* `Cslib.Complexity.BinPacking.mem_iff`: packings as assignments of bins to items.
 * `Cslib.Complexity.BinPacking.mem_NP`, `Cslib.Complexity.BinPacking.mem_NP_unary`.
 * `Cslib.Complexity.polyTimeReducible_ThreePartition_BinPacking_unary`,
   `Cslib.Complexity.BinPacking_npComplete_unary`: strong `NP`-completeness.
@@ -114,10 +117,11 @@ def load (items : List ℕ) (f : ℕ → ℕ) (b : ℕ) : ℕ :=
 end BinPacking
 
 /-- **Bin packing** [Garey and Johnson, Problem SR1][GareyJohnson1979]: the instances whose items
-can be put into bins below `bins`, each of load at most the capacity. -/
+have a packing (`Cslib.Algorithms.Lean.BinPacking.IsPacking`) into at most `bins` bins of the
+capacity. `Cslib.Complexity.BinPacking.mem_iff` states it with an assignment of bins to items. -/
 def BinPacking : Set BinPackingDecisionInstance :=
-  {x | ∃ f : ℕ → ℕ, (∀ i < x.packing.items.length, f i < x.bins) ∧
-    ∀ b, BinPacking.load x.packing.items f b ≤ x.packing.capacity}
+  {x | ∃ Q, Algorithms.Lean.BinPacking.IsPacking x.packing.capacity x.packing.items Q ∧
+    Q.length ≤ x.bins}
 
 /-- The instances of [Garey and Johnson, Problem SR1][GareyJohnson1979]: positive item sizes, a
 positive capacity and a positive number of bins. -/
@@ -178,6 +182,100 @@ theorem sum_load {items : List ℕ} {f : ℕ → ℕ} {m : ℕ} (hf : ∀ i < it
         Finset.sum_congr rfl fun i _ => by simp [Finset.sum_ite_eq, hf i i.isLt]
     _ = items.sum := Fin.sum_univ_getElem items
 
+private theorem map_getD_range (l : List ℕ) :
+    (List.range l.length).map (fun i => l.getD i 0) = l := by
+  refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h₂]
+
+private theorem load_cons (a : ℕ) (l : List ℕ) (f : ℕ → ℕ) (b : ℕ) :
+    load (a :: l) f b = (if f 0 = b then a else 0) + load l (fun i => f (i + 1)) b := by
+  unfold load
+  rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map]
+  split <;> simp_all [Function.comp_def, List.map_map]
+
+/-! ### Packings and assignments -/
+
+/-- The bins of an assignment `f` of bins below `m` to the items: bin `b` holds the items that `f`
+puts into it. -/
+private def binsOf (items : List ℕ) (f : ℕ → ℕ) (m : ℕ) : List (List ℕ) :=
+  (List.range m).map fun b =>
+    ((List.range items.length).filter fun i => decide (f i = b)).map fun i => items.getD i 0
+
+private theorem isPacking_binsOf {items : List ℕ} {f : ℕ → ℕ} {m C : ℕ}
+    (hf : ∀ i < items.length, f i < m) (hload : ∀ b, load items f b ≤ C) :
+    Algorithms.Lean.BinPacking.IsPacking C items (binsOf items f m) := by
+  refine ⟨?_, fun B hB => ?_⟩
+  · -- Each position lies in exactly one bin.
+    have hP : ((List.range m).flatMap fun b =>
+        (List.range items.length).filter fun i => decide (f i = b)).Perm
+          (List.range items.length) := by
+      refine (List.perm_ext_iff_of_nodup ?_ List.nodup_range).2 fun i => ?_
+      · refine List.nodup_flatMap.2 ⟨fun b _ => List.nodup_range.filter _, ?_⟩
+        refine List.nodup_range.pairwise_of_forall_ne fun b _ c _ hbc => ?_
+        exact List.disjoint_left.2 fun {i} hi hc => by
+          simp only [List.mem_filter, decide_eq_true_eq] at hi hc
+          exact hbc (hi.2.symm.trans hc.2)
+      · simp only [List.mem_flatMap, List.mem_filter, List.mem_range, decide_eq_true_eq]
+        exact ⟨fun ⟨_, _, h, _⟩ => h, fun h => ⟨f i, hf i h, h, rfl⟩⟩
+    unfold binsOf
+    rw [← List.flatMap_def]
+    simpa only [List.map_flatMap, map_getD_range] using hP.map fun i => items.getD i 0
+  · unfold binsOf at hB
+    obtain ⟨b, -, rfl⟩ := List.mem_map.1 hB
+    exact hload b
+
+/-- Items that the bins `Q` hold can be assigned to bins below `Q.length`, each bin `b` loaded by
+at most the size of `Q`'s bin `b`. -/
+private theorem exists_assignment :
+    ∀ (items : List ℕ) (Q : List (List ℕ)), Q.flatten.Perm items →
+      ∃ f : ℕ → ℕ, (∀ i < items.length, f i < Q.length) ∧ ∀ b, load items f b ≤ (Q.getD b []).sum
+  | [], _, _ => ⟨fun _ => 0, fun _ h => absurd h (Nat.not_lt_zero _), fun _ => by simp [load]⟩
+  | a :: l, Q, hQ => by
+    obtain ⟨B, hB, haB⟩ := List.mem_flatten.1 (hQ.mem_iff.2 List.mem_cons_self)
+    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hB
+    -- Take `a` out of bin `c` and assign the rest.
+    have hperm : Q.flatten.Perm (a :: (Q.set c (Q[c].erase a)).flatten) := by
+      conv_lhs => rw [← List.take_append_drop c Q, List.drop_eq_getElem_cons hc]
+      rw [List.set_eq_take_append_cons_drop, ite_eq_left hc]
+      simp only [List.flatten_append, List.flatten_cons]
+      exact (((List.perm_cons_erase haB).append_right _).append_left _).trans List.perm_middle
+    obtain ⟨f, hf, hload⟩ := exists_assignment l _ ((List.perm_cons a).1 (hperm.symm.trans hQ))
+    refine ⟨fun | 0 => c | j + 1 => f j, fun i hi => ?_, fun b => ?_⟩
+    · rcases i with - | j
+      · exact hc
+      · simpa using hf j (by simpa using hi)
+    · rw [load_cons]
+      by_cases hb : c = b
+      · subst hb
+        have e₁ : (Q.set c (Q[c].erase a)).getD c [] = Q[c].erase a := by simp [hc]
+        have e₂ : Q.getD c [] = Q[c] := by simp [hc]
+        have h := hload c
+        rw [e₁] at h
+        rw [e₂, ← List.sum_erase haB, ite_eq_left rfl]
+        exact Nat.add_le_add_left h a
+      · have e : (Q.set c (Q[c].erase a)).getD b [] = Q.getD b [] := by
+          simp [hb]
+        have h := hload b
+        rw [e] at h
+        rw [ite_eq_right hb, Nat.zero_add]
+        exact h
+
+/-- **Packings are assignments**: an instance is in `BinPacking` exactly when its items can be put
+into bins below `bins`, each of load at most the capacity. -/
+theorem mem_iff {x : BinPackingDecisionInstance} :
+    x ∈ BinPacking ↔ ∃ f : ℕ → ℕ, (∀ i < x.packing.items.length, f i < x.bins) ∧
+      ∀ b, load x.packing.items f b ≤ x.packing.capacity := by
+  constructor
+  · rintro ⟨Q, hQ, hlen⟩
+    obtain ⟨f, hf, hload⟩ := exists_assignment _ Q hQ.perm
+    refine ⟨f, fun i hi => (hf i hi).trans_le hlen, fun b => (hload b).trans ?_⟩
+    rw [List.getD_eq_getElem?_getD]
+    cases h : Q[b]? with
+    | none => simp
+    | some B => simpa using hQ.sum_le B (List.mem_iff_getElem?.2 ⟨b, h⟩)
+  · rintro ⟨f, hf, hload⟩
+    exact ⟨_, isPacking_binsOf hf hload, by simp [binsOf]⟩
+
 /-! ### Membership in `NP` -/
 
 /-- The numbers of an instance side by side, for the check. -/
@@ -223,14 +321,15 @@ theorem mem_NP : BinPacking ∈ NP encBinPackingDecision := by
     computableInPolyTime_check ?_ ?_
   · intro x cs h
     have h := (check_eq_true_iff x cs).1 h
-    refine ⟨fun j => cs.getD j 0, fun i hi => (h i hi).1, fun b => ?_⟩
+    refine mem_iff.2 ⟨fun j => cs.getD j 0, fun i hi => (h i hi).1, fun b => ?_⟩
     by_cases hb : ∃ i < x.packing.items.length, cs.getD i 0 = b
     · obtain ⟨i, hi, rfl⟩ := hb
       exact (h i hi).2
     · push Not at hb
       rw [load_eq_zero hb]
       exact Nat.zero_le _
-  · rintro x ⟨f, hf, hload⟩
+  · intro x hx
+    obtain ⟨f, hf, hload⟩ := mem_iff.1 hx
     have hlen₁ : x.packing.items.length ≤ (encBinPacking x.packing).length := by
       rw [encBinPacking_apply]
       exact (length_le_length_encList _ _).trans
@@ -332,6 +431,7 @@ theorem toBinPacking_mem_iff (x : ThreePartitionInstance) :
   by_cases hv : validBool x
   · have hV := (validBool_eq_true_iff x).1 hv
     rw [ite_eq_left hv]
+    rw [BinPacking.mem_iff]
     constructor
     · rintro ⟨f, hf, hload⟩
       -- The loads are at most `target` and add up to `numGroups * target`, so all equal `target`.
@@ -360,7 +460,8 @@ theorem toBinPacking_mem_iff (x : ThreePartitionInstance) :
       · rw [BinPacking.load_eq_zero fun i hi => by simp only [hi, dite_true]; omega]
         exact Nat.zero_le _
   · rw [ite_eq_right hv]
-    refine ⟨fun ⟨f, _, hload⟩ => ?_, fun h => absurd ((validBool_eq_true_iff x).2 h.1) hv⟩
+    refine ⟨fun h => ?_, fun h => absurd ((validBool_eq_true_iff x).2 h.1) hv⟩
+    obtain ⟨f, -, hload⟩ := BinPacking.mem_iff.1 h
     have := (BinPacking.size_le_load (items := [2]) (f := f) (i := 0) (by simp)).trans (hload _)
     simp at this
 
@@ -421,11 +522,6 @@ private theorem sum_map_filter_add_sum_map_filter_not (L : List ℕ) (h : ℕ �
     cases hp : p a <;> simp only [List.filter_cons, hp, Bool.not_true, Bool.not_false, ite_true,
       ite_false, Bool.false_eq_true, List.map_cons, List.sum_cons] <;> omega
 
-private theorem map_getD_range (l : List ℕ) :
-    (List.range l.length).map (fun i => l.getD i 0) = l := by
-  refine List.ext_getElem (by simp) fun i h₁ h₂ => ?_
-  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h₂]
-
 /-- With two bins, the loads of the two bins add up to the total size. -/
 private theorem load_zero_add_load_one {items : List ℕ} {f : ℕ → ℕ}
     (hf : ∀ i < items.length, f i < 2) : load items f 0 + load items f 1 = items.sum := by
@@ -469,7 +565,7 @@ private theorem load_toBinPacking (l : List ℕ) (f : ℕ → ℕ) (b : ℕ) :
 /-- **Correctness of the reduction to `BinPacking`**: two loads of at most the total, on the
 doubled numbers, are both exactly half of it. -/
 theorem toBinPacking_mem_iff (l : List ℕ) : toBinPacking l ∈ BinPacking ↔ l ∈ Partition := by
-  rw [mem_Partition_iff_sublist]
+  rw [BinPacking.mem_iff, mem_Partition_iff_sublist]
   constructor
   · rintro ⟨f, hf, hload⟩
     have hf2 : ∀ i < l.length, f i < 2 := by simpa [toBinPacking] using hf
