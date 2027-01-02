@@ -95,6 +95,12 @@ private abbrev sepScratch (n : ℕ) : ℕ :=
 abbrev sepWorkspace (n : ℕ) : ℕ :=
   2 + 3 * n + n * n + 2 * ((n + n + 2) * (n + n + 2)) + 2 * (n + n + 2) + n + n
 
+/-- The split-network word bound fits the separator workspace and one additional word. -/
+theorem sepWorkspace_succ_fits {n w : ℕ} (h : Fits w (ekBound (n + n + 2) (n + 1))) :
+    Fits w (sepWorkspace n + 1) := h.of_le (by
+  dsimp only [sepWorkspace, ekBound]
+  nlinarith [Nat.zero_le (n * n * n), Nat.zero_le (n * n)])
+
 /-- The memory-operation budget for constructing, solving and decoding a split network. -/
 abbrev sepInPlaceCost (n : ℕ) : ℕ :=
   let nv := n + n + 2
@@ -289,8 +295,7 @@ private theorem sepEdgeOuterLoop_realizes :
 /-- Exact Word-RAM realization of the allocation-free separator subroutine. -/
 theorem sepInPlace_realizes :
     Realizes .exact sepInPlace (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w n _ => Fits w (sepWorkspace n) ∧ Fits w (ekBound (n + n + 2) (n + 1)))
-      (fun _ _ => 0) := by
+      (fun w n _ => Fits w (ekBound (n + n + 2) (n + 1))) (fun _ _ => 0) := by
   have hvertLoop := realizes_sepRange (body := sepVertBody)
     (by
       unfold sepVertBody
@@ -315,27 +320,25 @@ theorem sepInPlace_realizes :
   realize [realizes_fillConstProg_of_fits, hvertLoop, sepEdgeOuterLoop_realizes,
     ekProg_realizes, hexLoop]
   all_goals
-    obtain ⟨hw, hwB⟩ := h
+    have hw := (sepWorkspace_succ_fits h).of_le (Nat.le_succ _)
     first | exact hw | wram_omega
 
 private theorem sepMain_realizes :
     Realizes .exact sepMain (WordEncoding.encode (α := ℕ)) (WordEncoding.encode (α := ℕ))
-      (fun w n _ => Fits w (sepWorkspace n) ∧ Fits w (ekBound (n + n + 2) (n + 1)))
-      (fun _ _ => 0) := by
+      (fun w n _ => Fits w (ekBound (n + n + 2) (n + 1))) (fun _ _ => 0) := by
   unfold sepMain
   realize [sepInPlace_realizes]
   all_goals
-    obtain ⟨hw, hwB⟩ := h
+    have hw := sepWorkspace_succ_fits h
     wram_omega
 
 private theorem sepProg_realizes :
     Realizes .exact sepProg (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := ℕ))
-      (fun w _ st => Fits w (sepWorkspace (st.mem 1)) ∧
-        Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1))) (fun _ _ => 0) := by
+      (fun w _ st => Fits w (ekBound (st.mem 1 + st.mem 1 + 2) (st.mem 1 + 1))) (fun _ _ => 0) := by
   unfold sepProg
   realize [sepMain_realizes]
   all_goals
-    obtain ⟨hw, hwB⟩ := h
+    have hw := sepWorkspace_succ_fits h
     wram_omega
 
 private theorem sepCost_le (n : ℕ) :
@@ -745,9 +748,7 @@ theorem exists_minSeparator_program :
     sepProg_realizes.exists_standard_init_program_state_from_words 0
   refine ⟨R, 5203 * C₀ + 1, pc, by omega, prog, ?_⟩
   intro n w G _ Z A B hwB
-  have hw : Fits w (sepWorkspace n) := hwB.of_le (by
-    dsimp only [sepWorkspace, ekBound]
-    nlinarith)
+  have hw : Fits w (sepWorkspace n) := (sepWorkspace_succ_fits hwB).of_le (Nat.le_succ _)
   set st := Memory.State.init (encodeSepInput G Z A B)
   have hfr : st.frontier = 2 + 3 * n + n * n := by
     simp only [st, Memory.State.init, length_encodeSepInput]
@@ -763,7 +764,7 @@ theorem exists_minSeparator_program :
     exact validHistory_read_bind (by omega) (h1.symm ▸ hvh_m)
   obtain ⟨y, steps, hruns, hhalt, hmem, _, hbound⟩ :=
     hprog w () (encodeSepInput G Z A B) (fun j => Fin.elim0 j) (Nat.zero_le _) hlen
-      (inputFits_encodeSepInput G Z A B hw) ⟨h1.symm ▸ hw, h1.symm ▸ hwB⟩ hvh
+      (inputFits_encodeSepInput G Z A B hw) (h1.symm ▸ hwB) hvh
   rw [clientState_width w, sepProg, clientState_bind_read, h1] at hmem
   rw [clientResult_width w, sepProg, clientResult_bind_read, h1] at hhalt
   have hymem : y.mem = ((Memory.spec 0).clientState st (sepMain n)).mem :=

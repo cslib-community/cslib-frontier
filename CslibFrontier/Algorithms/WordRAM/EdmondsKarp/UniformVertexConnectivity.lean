@@ -23,7 +23,6 @@ import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.ValidProg
 import CslibFrontier.Tactic.WramOmega
-import Mathlib.Tactic.Linarith
 
 /-!
 # Recognizing vertex connectivity on the Word-RAM
@@ -130,11 +129,6 @@ private abbrev connectivityMainBudget (n : ℕ) : ℕ := ((checkRowBudget n * n 
 private abbrev connectivityBudget (n : ℕ) : ℕ := (connectivityMainBudget n + 1) + 1
 
 attribute [local wram_arith] vertexAdjAddr sepWorkspace sepMatBase ekBound
-
-private theorem workspace_fits {n w : ℕ} (h : Fits w (ekBound (n + n + 2) (n + 1))) :
-    Fits w (sepWorkspace n + 1) := h.of_le (by
-  dsimp only [sepWorkspace, ekBound]
-  nlinarith [Nat.zero_le (n * n * n), Nat.zero_le (n * n)])
 
 @[local simp] private theorem length_connectivityInput {n : ℕ} (G : SimpleGraph (Fin n))
     [DecidableRel G.Adj] (k : ℕ) : (encodeVertexConnectivityInput G k).length = sepMatBase n := by
@@ -256,12 +250,12 @@ private theorem vertexConnectivityProg_realizes :
     realize [realizes_checkRows]
     all_goals
       obtain ⟨hb, hf⟩ := h
-      have hw := workspace_fits hb
+      have hw := sepWorkspace_succ_fits hb
       first | omega | wram_omega
   unfold vertexConnectivityProg
   realize [hmain]
   all_goals
-    have hw := workspace_fits h.1
+    have hw := sepWorkspace_succ_fits h.1
     wram_omega
 
 private def graphStored {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
@@ -468,7 +462,7 @@ private theorem vertexConnectivityProg_framed {n k w : ℕ} (G : SimpleGraph (Fi
     Memory.FramedTriple w s (vertexConnectivityProg ()) (connectivityBudget n)
       (checkRegion n) fun r _ => r ≤ 1 ∧ (r = 1 ↔ IsVertexConnected G k) := by
   set s := Memory.State.init (encodeVertexConnectivityInput G k)
-  have hw := workspace_fits hwB
+  have hw := sepWorkspace_succ_fits hwB
   have hfr : s.frontier = sepMatBase n + 1 := by
     simp only [s, Memory.State.init, length_connectivityInput]
   have h1 : s.mem 1 = n := by simp [s, Memory.State.init, encodeVertexConnectivityInput]
@@ -559,7 +553,7 @@ theorem exists_vertexConnectivity_program :
   have hfr : sepMatBase n < s.frontier := by
     simp only [s, words, Memory.State.init, length_connectivityInput]
     exact Nat.lt_succ_self _
-  have hw := workspace_fits hwB
+  have hw := sepWorkspace_succ_fits hwB
   have hlen : Fits w (words.length + 1) := by
     change Fits w ((encodeVertexConnectivityInput G k).length + 1)
     rw [length_connectivityInput]
