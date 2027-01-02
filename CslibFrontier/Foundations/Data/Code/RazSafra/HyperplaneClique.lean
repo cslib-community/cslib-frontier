@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.RazSafra.Hyperplane
-public import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.Finset.SumAveraging
 import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
+import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
 import CslibFrontier.Foundations.Data.MvPolynomial.SchwartzZippel
 import CslibFrontier.Tactic.FinsetCard
-import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -39,8 +38,6 @@ Reed–Muller codeword `g ∈ reedMuller F (k + 3) d`.
   hyperplanes sharing a common line direction.
 * `Cslib.Code.RazSafra.eqOn_hyperplane_of_card_agree_gt`: uniqueness of degree-`≤ d` hyperplane
   functions agreeing on more than `d * |F| ^ (k + 1)` points.
-* `Cslib.Code.RazSafra.totalDegree_interpolateLast_le`: total-degree bound for multivariate
-  Lagrange interpolation in the last coordinate.
 * `Cslib.Code.RazSafra.exists_reedMuller_eq_on_hyperplane_clique`: unified hyperplane clique
   lifting in every dimension `k + 3`.
 
@@ -59,8 +56,7 @@ Reed–Muller codeword `g ∈ reedMuller F (k + 3) d`.
   `CslibFrontier/Foundations/Data/MvPolynomial/SchwartzZippel.lean` (Samuel Schlesinger,
   lean-canny contributors, Erik Demaine, Christian Reitwiessner, Phillipp Schoppmann),
   `CslibFrontier/Foundations/Data/Finset/SumAveraging.lean` (Samuel Schlesinger),
-  `CslibFrontier/Tactic/FinsetCard.lean` (Samuel Schlesinger),
-  `CslibFrontier/Tactic/TotalDegree.lean` (Samuel Schlesinger), and `CslibFrontier/Init.lean`
+  `CslibFrontier/Tactic/FinsetCard.lean` (Samuel Schlesinger), and `CslibFrontier/Init.lean`
   (Samuel Schlesinger).
 -/
 
@@ -313,44 +309,6 @@ theorem eqOn_hyperplane_of_card_agree_gt {H : AffineHyperplane F (k + 3)}
   exact (hbij ▸ card_reedMuller_eq_le ((isDegLeOnHyperplane_iff H d _).mp hd₁)
     ((isDegLeOnHyperplane_iff H d _).mp hd₂) hne_g).not_gt hgt
 
-omit [DecidableEq F] [Fintype F] in
-/-- Total-degree bound for `interpolateLast`: interpolating `#s ≤ d + 1` slices of degree `≤ d`
-gives a polynomial of total degree `≤ 2 * d`. -/
-theorem totalDegree_interpolateLast_le {ι : Type*} [DecidableEq ι] {n d : ℕ} (s : Finset ι)
-    (x : ι → F) (P : ι → MvPolynomial (Fin n) F) (hinj : Set.InjOn x s) (hcard : #s ≤ d + 1)
-    (hP : ∀ i ∈ s, (P i).totalDegree ≤ d) :
-    (Cslib.ForMathlib.MvPolynomial.interpolateLast s x P).totalDegree ≤ 2 * d := by
-  let G := interpolateLast s x P
-  have hG_last : G.degreeOf (Fin.last n) ≤ d :=
-    (degreeOf_last_interpolateLast_le hinj P).trans (by omega)
-  have hcoeff (j : ℕ) : ((lastVariableEquiv F n G).coeff j).totalDegree ≤ d := by
-    rw [show G = interpolateLast s x P from rfl, lastVariableEquiv_interpolateLast,
-      Polynomial.finsetSum_coeff]
-    refine MvPolynomial.totalDegree_finsetSum_le fun i hi => ?_
-    rw [Polynomial.coeff_C_mul, Polynomial.coeff_map]
-    total_degree [hP i hi]
-  rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-  intro μ hμ
-  set r := μ (Fin.last n)
-  have hr_le : r ≤ d := degreeOf_le_iff.mp hG_last μ hμ
-  let ν : Fin n →₀ ℕ := Finsupp.equivFunOnFinite.symm (Fin.init μ)
-  have hν_mem : ν ∈ ((lastVariableEquiv F n G).coeff r).support := by
-    rw [mem_support_iff, coeff_coeff_lastVariableEquiv]
-    have hsn : Finsupp.equivFunOnFinite.symm (Fin.snoc (ν : Fin n → ℕ) r) = μ := by
-      ext i
-      simp [ν, r, Fin.snoc_init_self]
-    rw [hsn]
-    exact mem_support_iff.mp hμ
-  have hν_le : ν.degree ≤ d := (le_totalDegree hν_mem).trans (hcoeff r)
-  have hdeg : (μ.sum fun _ e => e) = ν.degree + r := by
-    rw [Finsupp.sum_fintype _ _ (fun _ => rfl), Fin.sum_univ_castSucc]
-    have hνd : ν.degree = ∑ i : Fin n, μ i.castSucc := by
-      rw [Finsupp.degree_apply,
-        Finset.sum_subset (subset_univ _) (fun i _ hi => Finsupp.notMem_support_iff.mp hi)]
-      rfl
-    rw [hνd]
-  omega
-
 private theorem exists_mvPolynomial_two_mul_on_vertical_hyperplanes
     (S : Finset (AffineHyperplane F (k + 3)))
     (h : AffineHyperplane F (k + 3) → (Fin (k + 3) → F) → F)
@@ -378,8 +336,9 @@ private theorem exists_mvPolynomial_two_mul_on_vertical_hyperplanes
     exact ⟨P, hPd, fun u => by simpa [Φ, add_comm] using congrFun hPe u⟩
   choose Pslice hP_deg hP_ev using hslice
   let G := interpolateLast (univ : Finset SubPar) (fun H => H.val.offset) Pslice
-  refine ⟨G, totalDegree_interpolateLast_le univ _ Pslice hinj_sub
-    (by simp [hSubPar_card]) fun H _ => hP_deg H, fun H hH_S hH_e0 x hx => ?_⟩
+  refine ⟨G, (totalDegree_interpolateLast_le univ _ Pslice fun H _ => hP_deg H).trans (by
+    simp only [card_univ, Fintype.card_coe, hSubPar_card]
+    omega), fun H hH_S hH_e0 x hx => ?_⟩
   set y := Φ.symm x
   set u := Fin.init y
   have hx_eq : Φ (Fin.snoc u (y (Fin.last (k + 2)))) = x := by

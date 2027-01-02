@@ -13,15 +13,15 @@ public import CslibFrontier.Foundations.LinearAlgebra.KernelVector
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Basic.Real.Basic
-import CslibFrontier.Foundations.Data.MvPolynomial.AffineLine
-import CslibFrontier.Foundations.Data.MvPolynomial.InterpolateLast
+import CslibFrontier.Foundations.Data.MvPolynomial.LastVariable
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Tactic.TotalDegree
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Affine flats, canonical hyperplanes, plane tables, and point–hyperplane mixing
+# Affine flats, canonical hyperplanes, and point–hyperplane mixing
 
 Formalizes the affine-geometry, degree-`≤ d` restriction, and mixing foundations for the
 Raz–Safra subconstant-error low-degree test (R. Raz and S. Safra, Proc. 29th ACM STOC 1997,
@@ -32,15 +32,13 @@ noting Raz–Safra [30], and Appendix B Theorem 21 pp. 134–135).
 ## Main definitions
 
 * `Cslib.Code.RazSafra.AffineFlatParam`, `Cslib.Code.RazSafra.AffineFlat` (specializing to
-  `AffinePlane` and `AffineCube`): parameterized and geometric affine `k`-flats in `F ^ m`.
+  `AffinePlane`): parameterized and geometric affine `k`-flats in `F ^ m`.
 * `Cslib.Code.RazSafra.AffineHyperplane`: canonical normalized affine hyperplanes with linear
   coordinate maps `dirMap`, `projMap`, `embed`, and intersection `interHyperplane`.
 * `Cslib.Code.RazSafra.affinePlaneThreeEquivHyperplane`: canonical bijection
   `AffinePlane F 3 ≃ AffineHyperplane F 3`.
 * `Cslib.Code.RazSafra.IsDegLeOnHyperplane`, `Cslib.Code.RazSafra.IsDegLeOnFlat`: affine-invariant
   degree-`≤ d` restrictions.
-* `Cslib.Code.RazSafra.PlaneTable`: table assigning a degree-`≤ d` function to every affine plane,
-  together with `PlaneTable.Consistent` and `PlaneTable.AgreesWith`.
 
 ## Main results
 
@@ -61,10 +59,10 @@ noting Raz–Safra [30], and Appendix B Theorem 21 pp. 134–135).
   Theorem 18 (p. 72, noting Raz–Safra [30]), and Appendix B Theorem 21 (pp. 134–135).
 * Directly imports `CslibFrontier/Foundations/Data/Code/ReedMuller.lean` (Samuel Schlesinger,
   Brandon Weeks), `CslibFrontier/Foundations/LinearAlgebra/KernelVector.lean` (Samuel Schlesinger,
-  Tim Huber), `CslibFrontier/Foundations/Data/MvPolynomial/AffineLine.lean` (Christian
-  Reitwiessner, Erik Demaine, Vincent Liew, Samuel Schlesinger),
-  `CslibFrontier/Foundations/Data/MvPolynomial/InterpolateLast.lean` (Christian Reitwiessner,
-  Samuel Schlesinger), `CslibFrontier/Tactic/TotalDegree.lean` (Samuel Schlesinger), and
+  Tim Huber), `CslibFrontier/Foundations/Data/MvPolynomial/LastVariable.lean` (Christian
+  Reitwiessner, Samuel Schlesinger),
+  `CslibFrontier/Foundations/Data/MvPolynomial/Substitution.lean` (Samuel Schlesinger),
+  `CslibFrontier/Tactic/TotalDegree.lean` (Samuel Schlesinger), and
   `CslibFrontier/Init.lean` (Samuel Schlesinger).
 -/
 
@@ -75,7 +73,7 @@ namespace Cslib.Code.RazSafra
 open Finset MvPolynomial Cslib.Code Cslib.LinearAlgebra
 open scoped BigOperators Matrix
 
-/-! ### Parameterized and geometric affine flats, planes, and 3D cubes -/
+/-! ### Parameterized and geometric affine flats and planes -/
 
 /-- A parameterized `k`-dimensional affine flat `origin + ∑ j, u j • dirs j` in `F ^ m`. -/
 structure AffineFlatParam (F : Type*) (m k : ℕ) where
@@ -86,9 +84,6 @@ structure AffineFlatParam (F : Type*) (m k : ℕ) where
 
 /-- Parameterized affine 2-plane in `F ^ m`. -/
 abbrev PlaneParam (F : Type*) (m : ℕ) := AffineFlatParam F m 2
-
-/-- Parameterized 3D affine cube in `F ^ m`. -/
-abbrev CubeParam (F : Type*) (m : ℕ) := AffineFlatParam F m 3
 
 section FlatDefs
 
@@ -155,9 +150,6 @@ structure AffineFlat (F : Type*) [Field F] [Fintype F] [DecidableEq F] (m k : �
 
 /-- Geometric 2-dimensional affine plane in `F ^ m`. -/
 abbrev AffinePlane (F : Type*) [Field F] [Fintype F] [DecidableEq F] (m : ℕ) := AffineFlat F m 2
-
-/-- Geometric 3-dimensional affine cube in `F ^ m`. -/
-abbrev AffineCube (F : Type*) [Field F] [Fintype F] [DecidableEq F] (m : ℕ) := AffineFlat F m 3
 
 /-- Every geometric `k`-flat contains `|F| ^ k` points. -/
 @[simp, scoped grind =]
@@ -722,18 +714,11 @@ theorem affinePlaneThreeEquivHyperplane_toPlane_inv (H : AffineHyperplane F 3) :
 
 end HyperplanesFinite
 
-/-! ### Degree-`≤ d` restrictions, plane tables, mixing, and common neighbors -/
+/-! ### Degree-`≤ d` restrictions, mixing, and common neighbors -/
 
 section DegreeAffine
 
 variable {F : Type*} [Field F] {m k d : ℕ}
-
-private theorem eval_aeval_eq (u : Fin k → F) (g : Fin m → MvPolynomial (Fin k) F)
-    (P : MvPolynomial (Fin m) F) : eval u (aeval g P) = eval (fun i => eval u (g i)) P := by
-  induction P using MvPolynomial.induction_on with
-  | C a => simp
-  | add p q hp hq => simp [map_add, hp, hq]
-  | mul_X p i hp => simp [map_mul, hp]
 
 /-- Pulling back a Reed–Muller codeword along an affine map `u ↦ c + L u` preserves degree `≤ d`. -/
 theorem reedMuller_comp_linearMap {f : (Fin m → F) → F} (hf : f ∈ reedMuller F m d)
@@ -748,7 +733,8 @@ theorem reedMuller_comp_linearMap {f : (Fin m → F) → F} (hf : f ∈ reedMull
   refine mem_reedMuller.mpr ⟨aeval g P,
     (Cslib.ForMathlib.MvPolynomial.totalDegree_aeval_le hg P).trans hP, ?_⟩
   funext u
-  rw [eval_aeval_eq]
+  rw [← aeval_eq_eval, comp_aeval_apply]
+  simp only [aeval_eq_eval]
   have harg : (fun i => eval u (g i)) = c + L u := by
     funext i
     have hLu : L u = ∑ j : Fin k, u j • L (Pi.single j 1) := by
@@ -854,7 +840,7 @@ theorem exists_poly_on_hyperplane_line [DecidableEq F] {H : AffineHyperplane F (
 
 end DegreeAffine
 
-section DegreeAndTables
+section DegreeAndMixing
 
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F] {m k d : ℕ}
 
@@ -912,39 +898,6 @@ theorem isDegLeOnFlat_toPlane_iff (H : AffineHyperplane F 3) (d : ℕ) (h : (Fin
     ext x; simp only [AffineFlatParam.mem_points, AffineHyperplane.toPlane_points,
       AffineHyperplane.mem_points, H.toPlaneParam_evalVec]
     exact ⟨fun ⟨u, hu⟩ => hu ▸ H.dotProduct_embed u, fun hx => ⟨H.projMap x, H.embed_projMap hx⟩⟩
-
-/-- A plane table assigning a degree-`≤ d` function to every affine plane in `F ^ m`. -/
-structure PlaneTable (F : Type*) [Field F] [Fintype F] [DecidableEq F] (m d : ℕ) where
-  /-- Function assigned to each affine plane. -/
-  eval : AffinePlane F m → (Fin m → F) → F
-  /-- Each plane entry has total degree at most `d`. -/
-  isDegLe : ∀ P, IsDegLeOnFlat P d (eval P)
-
-/-- Two plane entries are consistent if they agree on every point of `P₁ ∩ P₂`. -/
-def PlaneTable.Consistent (T : PlaneTable F m d) (P₁ P₂ : AffinePlane F m) : Prop :=
-  ∀ x ∈ P₁.points ∩ P₂.points, T.eval P₁ x = T.eval P₂ x
-
-/-- Defining equivalence for `PlaneTable.Consistent`. -/
-@[simp, scoped grind =]
-theorem PlaneTable.consistent_iff (T : PlaneTable F m d) (P₁ P₂ : AffinePlane F m) :
-    T.Consistent P₁ P₂ ↔ ∀ x ∈ P₁.points ∩ P₂.points, T.eval P₁ x = T.eval P₂ x := by rfl
-
-instance (T : PlaneTable F m d) (P₁ P₂ : AffinePlane F m) : Decidable (T.Consistent P₁ P₂) :=
-  decidable_of_iff _ (T.consistent_iff P₁ P₂).symm
-
-/-- `T.eval P` agrees with a global function `g` on every point of `P`. -/
-def PlaneTable.AgreesWith (T : PlaneTable F m d) (P : AffinePlane F m) (g : (Fin m → F) → F) :
-    Prop :=
-  ∀ x ∈ P.points, T.eval P x = g x
-
-/-- Defining equivalence for `PlaneTable.AgreesWith`. -/
-@[simp, scoped grind =]
-theorem PlaneTable.agreesWith_iff (T : PlaneTable F m d) (P : AffinePlane F m)
-    (g : (Fin m → F) → F) : T.AgreesWith P g ↔ ∀ x ∈ P.points, T.eval P x = g x := by rfl
-
-instance (T : PlaneTable F m d) (P : AffinePlane F m) (g : (Fin m → F) → F) :
-    Decidable (T.AgreesWith P g) :=
-  decidable_of_iff _ (T.agreesWith_iff P g).symm
 
 /-! ### Point-hyperplane mixing and common-neighbor bound -/
 
@@ -1261,6 +1214,6 @@ theorem card_agreeOn_inter_hyperplanes_le {k d : ℕ}
     have hpart := card_filter_add_card_filter_not (s := Good) (p := fun H₃ => H₃.normal = H₁.normal)
     linarith
 
-end DegreeAndTables
+end DegreeAndMixing
 
 end Cslib.Code.RazSafra
