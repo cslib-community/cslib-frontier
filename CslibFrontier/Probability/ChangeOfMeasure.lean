@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+import Mathlib.MeasureTheory.Measure.Prod
+import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 
 /-!
 # The change-of-measure inequality
@@ -38,6 +40,8 @@ PAC-Bayes bound into an Occam bound.
 
 ## Main results
 
+* `Cslib.Probability.measure_ofReal_div_le_lintegral_le_of_measurable` bounds the probability
+  that a prior average exceeds a threshold by combining Tonelli and Markov.
 * `Cslib.Probability.integral_le_toReal_klDiv_add_log_integral_exp`: the change-of-measure
   inequality.
 * `Cslib.Probability.integrable_of_lintegral_exp_ne_top`: integrability of nonnegative `f` with
@@ -158,5 +162,28 @@ theorem toReal_klDiv_dirac [IsProbabilityMeasure ν] {a : α} (ha : ν {a} ≠ 0
     ENNReal.eq_inv_of_mul_eq_one_left hmass, ENNReal.toReal_inv, Real.log_inv, measureReal_def]
 
 end Dirac
+
+open scoped ENNReal in
+/-- **Markov's inequality over a prior on an arbitrary measurable space**: if the nonnegative
+kernel `F : Ω → ι → ℝ≥0∞` is jointly measurable (`Measurable (Function.uncurry F)`), every
+hypothesis `i` has `𝔼_ω F ω i ≤ B`, and the prior `P` does not depend on `ω`, then
+`𝔼_ω 𝔼_{i∼P} F ω i ≤ B` by Tonelli's theorem, so the prior average reaches `B / δ` with
+probability at most `δ`. -/
+theorem measure_ofReal_div_le_lintegral_le_of_measurable
+    {Ω ι : Type*} [MeasurableSpace Ω] [MeasurableSpace ι] (μ : Measure Ω) [SFinite μ]
+    (P : Measure ι) [IsProbabilityMeasure P] {F : Ω → ι → ℝ≥0∞}
+    (hFm : Measurable (Function.uncurry F)) {B : ℝ}
+    (hB : ∀ i, ∫⁻ ω, F ω i ∂μ ≤ ENNReal.ofReal B) (hB0 : 0 < B) {δ : ℝ} (hδ : 0 < δ) :
+    μ {ω | ENNReal.ofReal (B / δ) ≤ ∫⁻ i, F ω i ∂P} ≤ ENNReal.ofReal δ := by
+  have hswap : ∫⁻ ω, ∫⁻ i, F ω i ∂P ∂μ ≤ ENNReal.ofReal B := by
+    rw [lintegral_lintegral_swap hFm.aemeasurable]
+    calc ∫⁻ i, ∫⁻ ω, F ω i ∂μ ∂P ≤ ∫⁻ _, ENNReal.ofReal B ∂P := lintegral_mono hB
+      _ = ENNReal.ofReal B := by simp
+  refine (meas_ge_le_lintegral_div hFm.lintegral_prod_right.aemeasurable
+    (ENNReal.ofReal_pos.2 (div_pos hB0 hδ)).ne' ENNReal.ofReal_ne_top).trans ?_
+  refine (ENNReal.div_le_div_right hswap _).trans_eq ?_
+  rw [← ENNReal.ofReal_div_of_pos (div_pos hB0 hδ)]
+  congr 1
+  field_simp
 
 end Cslib.Probability

@@ -39,6 +39,12 @@ variable {ι : Type*} [Fintype ι]
 
 namespace Cslib.ForMathlib.EuclideanSpace
 
+/-- The real dot product of a vector with itself is its squared Euclidean norm. -/
+theorem dotProduct_self_eq_norm_sq (x : ι → ℝ) :
+    x ⬝ᵥ x = ‖WithLp.toLp 2 x‖ ^ 2 := by
+  rw [EuclideanSpace.real_norm_sq_eq]
+  simp [dotProduct, sq]
+
 /-- The squared norm of a vector as a quadratic form: `ψ† ψ = ‖ψ‖²`. -/
 theorem star_dotProduct_self_eq_norm_sq (ψ : EuclideanSpace ℂ ι) :
     star ψ.ofLp ⬝ᵥ ψ.ofLp = (‖ψ‖ : ℂ) ^ 2 := by
