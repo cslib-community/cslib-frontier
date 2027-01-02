@@ -50,7 +50,14 @@ register_result "braverman-rao-const-alphabet-interactive-coding" where
     Cslib.Communication.InteractiveCoding.constAlphabetBlockProtocol_correct,
     Cslib.Communication.InteractiveCoding.constAlphabetOverhead_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    source-codex-edemaine-26140 (via @edemaine) on 2027-01-02 at \
+    175cff18124caf4e0aa707a7ab680670ea46ea37 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26140#issuecomment-8305955757) \
+    against BravermanRao2014 ECCC TR10-166 (SHA-256 \
+    22f874601ff4ab37d1d6947ea5c18cd26bfc77625e9f1faa9a30d1419c7a7060), §1.1 Theorem 1 (p. 2) \
+    and §5 (pp. 6-9)."
   scope := "Deterministic interactive coding over causal adversarial channels (ECCC TR10-166 \
     preprint, SHA-256 22f874601ff4ab37d1d6947ea5c18cd26bfc77625e9f1faa9a30d1419c7a7060, \
     Section 1.1 p. 2 and Section 5 pp. 6-9; historically crediting Schulman STOC 1993 / IEEE \

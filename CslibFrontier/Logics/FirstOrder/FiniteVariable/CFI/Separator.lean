@@ -57,6 +57,8 @@ of `CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI` to arbitrary base graphs
 * `SimpleGraph.Haven`: a Seymour-Thomas haven of order `t` in a simple graph `B`.
 * `SimpleGraph.Haven.top`: the canonical haven of order `t ≤ Fintype.card V` on the complete graph
   `⊤ : SimpleGraph V`.
+* `Cslib.ForMathlib.SimpleGraph.Haven.completeBipartite`: the haven of order `t ≤ min |V| |W|` on
+  the complete bipartite graph with sides `V` and `W`.
 * `Cslib.Logic.FO.coloredGraphLanguage`, `Cslib.Logic.FO.coloredGraphStructure`: the first-order
   language and structure of vertex-colored simple graphs.
 
@@ -164,6 +166,38 @@ theorem le_card {V : Type*} [Fintype V] {B : SimpleGraph V} {t : ℕ} (H : B.Hav
   have huniv : (Finset.univ : Finset V).card < t := by rwa [Finset.card_univ]
   obtain ⟨v, hv⟩ := H.nonempty huniv
   exact H.disjoint huniv v hv (Finset.mem_univ v)
+
+/-- The complete bipartite graph with sides `V` and `W` admits a haven of every order
+`t ≤ min |V| |W|`, sending each separator to its complement: fewer than `t` vertices exhaust
+neither side, so any two remaining vertices are adjacent or have a remaining common neighbor. -/
+def completeBipartite {V W : Type*} [Fintype V] [Fintype W] (t : ℕ) (hV : t ≤ Fintype.card V)
+    (hW : t ≤ Fintype.card W) : (completeBipartiteGraph V W).Haven t where
+  β S := {v | v ∉ S}
+  disjoint _ _ hv := hv
+  nonempty {S} hS := by
+    obtain ⟨v, -, hv⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (s := S) (t := Finset.univ.map .inl) (by simpa using hS.trans_le hV)
+    exact ⟨v, hv⟩
+  connected {S} hS := by
+    obtain ⟨l, hl, hlS⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (s := S) (t := Finset.univ.map .inl) (by simpa using hS.trans_le hV)
+    obtain ⟨r, hr, hrS⟩ := Finset.exists_mem_notMem_of_card_lt_card
+      (s := S) (t := Finset.univ.map .inr) (by simpa using hS.trans_le hW)
+    obtain ⟨l, -, rfl⟩ := Finset.mem_map.1 hl
+    obtain ⟨r, -, rfl⟩ := Finset.mem_map.1 hr
+    rintro (u | u) hu (v | v) hv
+    · exact ⟨.cons (v := .inr r) (by simp) (.cons (by simp) .nil), by simp_all⟩
+    · exact ⟨.cons (by simp) .nil, by simp_all⟩
+    · exact ⟨.cons (by simp) .nil, by simp_all⟩
+    · exact ⟨.cons (v := .inl l) (by simp) (.cons (by simp) .nil), by simp_all⟩
+  closed _ _ _ _ hv _ := hv
+  anti h _ _ hv hS := hv (h hS)
+
+/-- Membership in the haven of a complete bipartite graph. -/
+@[simp] theorem mem_completeBipartite_β {V W : Type*} [Fintype V] [Fintype W] {t : ℕ}
+    (hV : t ≤ Fintype.card V) (hW : t ≤ Fintype.card W) (S : Finset (V ⊕ W)) (v : V ⊕ W) :
+    v ∈ (completeBipartite t hV hW).β S ↔ v ∉ S :=
+  Iff.rfl
 
 end Cslib.ForMathlib.SimpleGraph.Haven
 

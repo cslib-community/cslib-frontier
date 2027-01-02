@@ -35,6 +35,9 @@ of the whole experiment.
   lift of salt-indexed `(P, T)`-`BF-ROM` distinguishing bounds.
 * `Cslib.Crypto.AIROM.negligible_of_airom_poly`: concrete `AI-ROM` bounds along `P_d` give a
   negligible advantage whenever `T_exp` is polynomially bounded and `S n / denom n` is negligible.
+* `Cslib.Crypto.AIROM.negligible_airomGame_of_concrete_le`: lifts concrete `BF-ROM` (`P = 0`) and
+  `AI-ROM` bounds (with optional negligible additive overhead `extra` and hitting-term multiplier
+  `c`) directly to `Negligible` `airomGame` advantage.
 * `Cslib.Crypto.AIROM.negligible_of_airom_inv_bound`: optimized salt-collision `AI-ROM` bounds with
   an abstract negligible third summand `e` give a negligible game success probability.
 -/
@@ -197,6 +200,64 @@ public theorem negligible_of_airom_poly
     simp only [rem, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast,
       NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] at hrem_r
     linarith
+
+/-- **Generic asymptotic `AI-ROM` lift from concrete `BF-ROM` (`P = 0`) and `AI-ROM` bounds.**
+Combines `negligible_of_airom_poly` with the `S = 0` transfer, an optional negligible additive
+overhead `extra`, and hitting-term multiplier `c`. -/
+public theorem negligible_airomGame_of_concrete_le
+    {D M γ α : ℕ → Type}
+    [∀ n, Fintype (D n)] [∀ n, DecidableEq (D n)] [∀ n, Fintype (M n)] [∀ n, Nonempty (M n)]
+    {S T T_exp : ℕ → ℕ} {denom extra : ℕ → ℝ≥0} {ε : ℕ → ℕ → ℝ≥0} {c : ℝ≥0}
+    {real ideal hit : ∀ n,
+      (γ n → ProbOracleComp (fun _ : D n => M n) (α n)) →
+        ProbOracleComp (fun _ : D n => M n) Bool}
+    (hT : PolynomiallyBounded T_exp) (hT0 : ∀ n, 0 < T_exp n)
+    (hSD : Negligible fun n => (S n : ℝ≥0) / denom n)
+    (hextra : Negligible extra) (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, AIROMAdversary (D n) (M n) (S n) (γ n) (α n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hHit : ∀ d, ∀ᶠ n in Filter.atTop,
+      ∀ (O : BitFixingOracle (D n) (M n) ((n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n))
+        (σ : BitString (S n)),
+        Game.succProbability (bfromGame O (hit n) ((A n).online σ)) ≤ ε d n)
+    (hbf0 : ∀ n (O : BitFixingOracle (D n) (M n) 0)
+      (B : γ n → ProbOracleComp (fun _ : D n => M n) (α n)),
+      (Game.advantage (bfromGame O (real n) B) (bfromGame O (ideal n) B) : ℝ) ≤
+        (extra n : ℝ) + (c : ℝ) * (Game.succProbability (bfromGame O (hit n) B) : ℝ))
+    (hconc : ∀ {P : ℕ} {slack e : ℝ} (n : ℕ), (A n).IsQueryBounded (T n) → 1 ≤ P → 0 < slack →
+      (∀ (O : BitFixingOracle (D n) (M n) P) (σ : BitString (S n)),
+        (Game.succProbability (bfromGame O (hit n) ((A n).online σ)) : ℝ) ≤ e) →
+      (Game.advantage (airomGame (real n) (A n)) (airomGame (ideal n) (A n)) : ℝ) ≤
+        (P : ℝ) / (denom n : ℝ) + (extra n : ℝ) + (c : ℝ) * e +
+          2 * Real.log 2 * ((S n : ℝ) + slack) * (T_exp n : ℝ) / (P : ℝ) +
+          (2 : ℝ) ^ (-slack)) :
+    Negligible fun n => Game.advantage (airomGame (real n) (A n)) (airomGame (ideal n) (A n)) := by
+  refine negligible_of_airom_poly (T_exp := T_exp) (denom := denom)
+    (ε := fun d n => extra n + c * ε d n) (c := 1) hT hT0 hSD
+    (fun d => hextra.add (by have := hε d; negligible)) (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hHit d] with n hHitn hS0
+    have hstep {s : ℕ} (hs : s = 0) (An : AIROMAdversary (D n) (M n) s (γ n) (α n))
+        (hO : ∀ (O : BitFixingOracle (D n) (M n) ((n + 1) ^ (d + 1) * (s + n + 1) * T_exp n))
+          (σ : BitString s), Game.succProbability (bfromGame O (hit n) (An.online σ)) ≤ ε d n) :
+        (Game.advantage (airomGame (real n) An) (airomGame (ideal n) An) : ℝ) ≤
+          ((1 : ℝ≥0) : ℝ) * ((extra n + c * ε d n : ℝ≥0) : ℝ) := by
+      subst hs
+      let v₀ : D n → M n := fun _ => Classical.arbitrary (M n)
+      have hb := hbf0 n ⟨∅, le_rfl, v₀⟩ (An.online fun _ => false)
+      have hh := hO ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false
+      rw [← airomGame_zero_advice_eq_bfromGame (P := 0) (real n) An v₀ (fun _ => false),
+        ← airomGame_zero_advice_eq_bfromGame (P := 0) (ideal n) An v₀ (fun _ => false),
+        ← airomGame_zero_advice_eq_bfromGame (P := 0) (hit n) An v₀ (fun _ => false)] at hb
+      rw [← airomGame_zero_advice_eq_bfromGame (P := _) (hit n) An v₀ (fun _ => false)] at hh
+      simpa only [NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul] using hb.trans
+        (add_le_add le_rfl (mul_le_mul_of_nonneg_left (NNReal.coe_le_coe.mpr hh) c.coe_nonneg))
+    exact hstep hS0 (A n) hHitn
+  · filter_upwards [hA, hHit d] with n hAn hHitn _
+    have hP : 1 ≤ (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n :=
+      Nat.succ_le_of_lt (mul_pos (mul_pos (pow_pos (Nat.succ_pos _) _) (Nat.succ_pos _)) (hT0 n))
+    have hbd := hconc (slack := ((n + 1 : ℕ) : ℝ)) n hAn hP (by positivity) fun O σ =>
+      NNReal.coe_le_coe.mpr (hHitn O σ)
+    simpa only [NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul, add_assoc] using hbd
 
 /-- **Asymptotic `AI-ROM` lift for optimized salt-collision bounds.** If a game family eventually
 satisfies

@@ -7,7 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
-import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.PRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Combiner
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.DomSepCombiner
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Separation
 
 /-!
 # Collected results: Salted random-oracle dual-PRF and key combiner in BF-ROM and AI-ROM

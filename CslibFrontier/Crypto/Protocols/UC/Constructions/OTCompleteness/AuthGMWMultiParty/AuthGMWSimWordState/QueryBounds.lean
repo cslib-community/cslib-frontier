@@ -42,6 +42,9 @@ certificate do not rebuild when query-budget helpers evolve.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.isCostBounded_foldlM_corrupt`: corrupt-party `foldlM` cost bound.
+* `Cslib.Crypto.Protocols.UC.peel_foldlM_corrupt`,
+  `Cslib.Crypto.Protocols.UC.peel_foldlM_corrupt_le`: peel `Cset.card` unit steps from a
+  corrupt-party `foldlM` (the latter also recording `Cset.card ≤ b`).
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.QueryWeights.isCostBounded_authGMWSimWord`:
   weighted per-activation cost bound for `authGMWSimWord n cap κ Cset`.
 * `Cslib.Crypto.Protocols.UC.exists_sendOpen_witness_sim`: pre-state sharpness witness for
@@ -86,6 +89,47 @@ theorem isCostBounded_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} 
       · simpa only [hj, ↓reduceIte, decide_false, Bool.false_eq_true, Nat.add_zero,
           pure_bind] using ih
   exact countP_finRange_mem Cset ▸ hlist (List.finRange n)
+
+/-- Peel `Cset.card` unit steps from a `List.finRange n` fold guarded by `· ∈ Cset`. -/
+theorem peel_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
+    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
+    (step : Fin n → OracleComp spec Unit)
+    (hstep : ∀ j ∈ Cset, ∀ (k : OracleComp spec α) b, P (step j >>= fun _ => k) b → P k (b - 1))
+    (k : Unit → OracleComp spec α) {b : ℕ}
+    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
+      b) : P (k ()) (b - Cset.card) := by
+  suffices haux : ∀ (l : List (Fin n)) {m : ℕ},
+      P (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k) m →
+      P (k ()) (m - l.countP fun x => decide (x ∈ Cset)) from
+    countP_finRange_mem Cset ▸ haux (List.finRange n) h
+  intro l
+  induction l with
+  | nil => exact fun hm => by simpa using hm
+  | cons j l ih =>
+    intro m hm
+    simp only [List.foldlM_cons, List.countP_cons] at hm ⊢
+    by_cases hj : j ∈ Cset
+    · simp only [hj, ↓reduceIte, decide_true, bind_assoc] at hm ⊢
+      simpa only [Nat.sub_sub, Nat.add_comm 1] using ih (hstep j hj _ m hm)
+    · simp only [hj, ↓reduceIte, decide_false, pure_bind] at hm ⊢
+      exact ih hm
+
+/-- `peel_foldlM_corrupt` for steps that each certify `1 ≤ b`, additionally recording
+`Cset.card ≤ b`. -/
+theorem peel_foldlM_corrupt_le {n : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
+    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
+    (step : Fin n → OracleComp spec Unit)
+    (hstep : ∀ j ∈ Cset, ∀ (k : OracleComp spec α) b,
+      P (step j >>= fun _ => k) b → 1 ≤ b ∧ P k (b - 1))
+    (k : Unit → OracleComp spec α) {b : ℕ}
+    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
+      b) : Cset.card ≤ b ∧ P (k ()) (b - Cset.card) := by
+  have h' := peel_foldlM_corrupt Cset (fun p m => Cset.card ≤ m ∧ P p (m - Cset.card)) step
+    (fun j hj k' m hm => by
+      obtain ⟨h1, hk⟩ := hstep j hj k' _ hm.right
+      exact ⟨by omega, by rwa [Nat.sub_right_comm]⟩) k (b := b + Cset.card)
+    ⟨Nat.le_add_left _ _, by rwa [Nat.add_sub_cancel]⟩
+  simpa only [Nat.add_sub_cancel] using h'
 
 namespace AuthGMWSimWordState
 

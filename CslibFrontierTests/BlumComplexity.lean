@@ -16,6 +16,7 @@ import CslibFrontier.Computability.BlumComplexity.HonestEnumeration
 import CslibFrontier.Computability.BlumComplexity.NativeVisitedSpace
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partrec
+import CslibFrontier.Computability.Machines.Turing.MultiTape.HaltsAt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Space
 
 /-!

@@ -200,19 +200,43 @@ theorem hasGradientAt_log_gaussianEvidence (μ : Measure E) [IsFiniteMeasure μ]
     ← show gaussianEvidence μ s y = (∫ x, gaussianWeight s (y - x) ∂μ) from rfl,
     smul_comm (gaussianEvidence μ s y)⁻¹]
 
+omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
+private lemma radial_moment_le (s : ℝ) (y : E) (r : E → ℝ) (hr : Integrable r μ)
+    (hn : ∀ x, 0 ≤ r x) (k : ℝ → ℝ) (hk : AntitoneOn k (Set.Ici 0))
+    (he : ∀ x, gaussianWeight s (y - x) = k (r x)) :
+    (∫ x, gaussianWeight s (y - x) * r x ∂μ) ≤ gaussianEvidence μ s y * ∫ x, r x ∂μ := by
+  let a := ∫ x, r x ∂μ
+  let w := fun x => gaussianWeight s (y - x)
+  have hw : Integrable w μ := integrable_gaussianWeight_sub μ s y
+  have hm := (continuous_weight_sub s y).aestronglyMeasurable (μ := μ)
+  have hb : ∀ᵐ x ∂μ, ‖w x‖ ≤ 1 := Filter.Eventually.of_forall fun x => norm_weight_le _ _
+  have ha : 0 ≤ a := integral_nonneg hn
+  have h := integral_mono (hr.bdd_mul hm hb)
+    ((hw.mul_const a).add ((hr.sub (integrable_const a)).const_mul (k a))) (fun x => by
+      change w x * r x ≤ w x * a + k a * (r x - a)
+      have heq : w x = k (r x) := he x
+      rw [heq]
+      rcases le_total (r x) a with h | h
+      · nlinarith [hk (hn x) ha h]
+      · nlinarith [hk ha (hn x) h])
+  simp only [Pi.add_apply] at h
+  erw [integral_add (hw.mul_const a) ((hr.sub (integrable_const a)).const_mul (k a)),
+    integral_mul_const, integral_const_mul, integral_sub hr (integrable_const a),
+    integral_const, probReal_univ, one_smul, show (∫ x, r x ∂μ) = a from rfl,
+    sub_self, mul_zero, add_zero] at h
+  exact h
+
 /-- Likelihood weighting reduces the mean distance from the observation.
 Compare every distance with the unweighted mean, using that the likelihood
 is decreasing in the distance. -/
 theorem norm_gaussianWeightedMean_sub_le (s : ℝ) (hi : Integrable (fun x => x) μ) (y : E) :
     ‖gaussianWeightedMean μ s y - y‖ ≤ ∫ x, ‖x - y‖ ∂μ := by
   let r := fun x : E => ‖x - y‖
-  let a := ∫ x, r x ∂μ
   let w := fun x => gaussianWeight s (y - x)
-  have hw : Integrable w μ := integrable_gaussianWeight_sub μ s y
-  have hm := (continuous_weight_sub s y).aestronglyMeasurable (μ := μ)
-  have hb : ∀ᵐ x ∂μ, ‖w x‖ ≤ 1 := Filter.Eventually.of_forall fun x => norm_weight_le _ _
   have hr : Integrable r μ := (hi.sub (integrable_const y)).norm
   have hp := gaussianEvidence_pos μ s y
+  have hm := (continuous_weight_sub s y).aestronglyMeasurable (μ := μ)
+  have hb : ∀ᵐ x ∂μ, ‖w x‖ ≤ 1 := Filter.Eventually.of_forall fun x => norm_weight_le _ _
   rw [gaussianWeightedMean_sub s y (hi.bdd_smul 1 hm hb), norm_smul,
     Real.norm_of_nonneg (inv_pos.mpr hp).le,
     inv_mul_le_iff₀ hp]
@@ -227,21 +251,20 @@ theorem norm_gaussianWeightedMean_sub_le (s : ℝ) (hi : Integrable (fun x => x)
     exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right
       (mul_le_mul_of_nonpos_left (pow_le_pow_left₀ hu huv 2) (neg_nonpos.mpr Real.pi_pos.le))
       (sq_nonneg _))
-  have ha : 0 ≤ a := integral_nonneg fun _ => norm_nonneg _
-  have h := integral_mono (hr.bdd_mul hm hb)
-    ((hw.mul_const a).add ((hr.sub (integrable_const a)).const_mul (k a))) (fun x => by
-      change w x * r x ≤ w x * a + k a * (r x - a)
-      have heq : w x = k (r x) := by simp only [w, k, r, gaussianWeight, norm_sub_rev y x]
-      rw [heq]
-      rcases le_total (r x) a with h | h
-      · nlinarith [hk (norm_nonneg _) ha h]
-      · nlinarith [hk ha (norm_nonneg _) h])
-  simp only [Pi.add_apply] at h
-  erw [integral_add (hw.mul_const a) ((hr.sub (integrable_const a)).const_mul (k a)),
-    integral_mul_const, integral_const_mul, integral_sub hr (integrable_const a),
-    integral_const, probReal_univ, one_smul, show (∫ x, r x ∂μ) = a from rfl,
-    sub_self, mul_zero, add_zero] at h
-  exact h
+  exact radial_moment_le s y r hr (fun _ => norm_nonneg _) k hk
+    (fun x => by simp only [r, k, gaussianWeight, norm_sub_rev y x])
+
+omit [InnerProductSpace ℝ E] [FiniteDimensional ℝ E] in
+/-- Gaussian weighting decreases the second moment of distance from the
+observation, even when the input distribution has unbounded support. -/
+theorem integral_gaussianWeight_mul_norm_sub_sq_le (s : ℝ) (hi : MemLp id 2 μ) (y : E) :
+    (∫ x, gaussianWeight s (y - x) * ‖y - x‖ ^ 2 ∂μ) ≤
+      gaussianEvidence μ s y * ∫ x, ‖y - x‖ ^ 2 ∂μ := by
+  refine radial_moment_le s y _ ((memLp_const y).sub hi).norm.integrable_sq
+    (fun _ => sq_nonneg _) (fun t => Real.exp (-Real.pi * t / s ^ 2)) ?_ (fun _ => rfl)
+  intro u _ v _ huv
+  exact Real.exp_le_exp.mpr (div_le_div_of_nonneg_right
+    (mul_le_mul_of_nonpos_left huv (neg_nonpos.mpr Real.pi_pos.le)) (sq_nonneg _))
 
 /-- A linear growth bound for the score, strengthening the coefficients
 in (3.28) of [PolyanskiyWu2025], CUP prepublication 2024-08-16, p. 60. -/

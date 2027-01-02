@@ -46,10 +46,6 @@ private theorem copy_agree {w η relay : Bool}
     η = !w := by
   cases w <;> cases η <;> cases relay <;> simp_all [vote]
 
-private theorem vote_not_add (a b : Bool) (w : ℤ) :
-    vote a (!b) w + vote a b w = 0 := by
-  cases a <;> cases b <;> simp [vote]
-
 private theorem conditional_copy {d w₁ w₂ x η relay μ θ₁ θ₂ : Bool} {p : ℤ} (hp : 4 ≤ p)
     (h₁ : vote θ₁ d p + vote θ₁ false p + vote θ₁ w₁ 2 + vote θ₁ η 4 ≤ 0)
     (h₂ : vote θ₂ (!d) 4 + vote θ₂ true 4 + vote θ₂ w₂ 2 + vote θ₂ η 4 ≤ 0)

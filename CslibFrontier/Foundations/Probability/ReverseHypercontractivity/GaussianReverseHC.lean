@@ -121,7 +121,9 @@ private theorem rpow_le_max_bounds {r c M x : ℝ} (hc : 0 ≤ c) (hcp : r < 0 �
     (fun h => (Real.rpow_le_rpow_of_nonpos (hcp h) hx.1 h.le).trans (le_max_right _ _))
     fun h => (Real.rpow_le_rpow (hc.trans hx.1) hx.2 h).trans (le_max_left _ _)
 
-private theorem integrable_abs_rpow_of_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
+/-- A measurable function bounded in `[c, M]` (`0 ≤ c`, and `0 < c` when `r < 0`) has integrable
+`x ↦ |u x| ^ r` under any probability measure. -/
+theorem integrable_abs_rpow_of_bounds {α : Type*} [MeasurableSpace α] {μ : Measure α}
     [IsProbabilityMeasure μ] {r c M : ℝ} (hc : 0 ≤ c) (hcp : r < 0 → 0 < c) {u : α → ℝ}
     (hum : Measurable u) (hu : ∀ x, c ≤ u x ∧ u x ≤ M) : Integrable (fun x => |u x| ^ r) μ :=
   Integrable.of_bound (measurable_abs_rpow hum r).aestronglyMeasurable (max (M ^ r) (c ^ r))

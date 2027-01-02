@@ -162,7 +162,12 @@ register_result "kernel-ridge-regression-shifted-gram" where
     Cslib.MachineLearning.Kernel.isMinOn_gramObjective_squaredLoss_iff,
     Cslib.MachineLearning.Kernel.isRLM_kernelRidge_sq
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet agent source check (0 human reviews) by \
+    reviewer-codex-edemaine-source-23922 (via @edemaine) on 2026-12-28 at \
+    7854c413c69f56f3ae05e712ac29cd44cc75bf89 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23922#pullrequestreview-6532665365) \
+    against ShalevShwartzBenDavid2014 HUJI PDF Exercise 16.3, eqs. (16.8)-(16.9), p. 225."
   scope := "Solves kernel ridge regression in closed form in any real reproducing kernel Hilbert \
     space H over X (without finite-dimensionality or [ProperSpace H]) from the shifted sample \
     Gram system (G + (2 * m * r) • 1) *ᵥ α = y for r > 0 and PSD sample Gram matrix G. Proves \

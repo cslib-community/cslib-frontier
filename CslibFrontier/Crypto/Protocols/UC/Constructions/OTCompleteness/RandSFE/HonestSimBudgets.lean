@@ -32,8 +32,6 @@ arbitrary width schedules, circuit families, and `DenseAuthState n` pre-states (
 * `Cslib.Crypto.Protocols.UC.runFrom_randSFEHonestSim_query_bind`,
   `Cslib.Crypto.Protocols.UC.peel_randSFEHonest_query`: peel one `queryNet` call through
   `randSFEHonestSim`.
-* `Cslib.Crypto.Protocols.UC.peel_foldlM_corrupt`: peel `Cset.card` unit steps from a `finRange`
-  fold.
 * `Cslib.Crypto.Protocols.UC.peel_randSFE_gmw_poll`,
   `Cslib.Crypto.Protocols.UC.peel_randSFE_deliverOpen_witness`,
   `Cslib.Crypto.Protocols.UC.not_isQueryBounded_randSFE_deliverOpen_zeroBarrier_one`,
@@ -93,34 +91,6 @@ theorem peel_randSFEHonest_query {n : ℕ} {α : Type} {wIn wRand : ℕ → ℕ}
           (k (subReply (randSFESimReply (.inr (.inr q)) r)))) PUnit.unit) (b - 1) := by
   rw [runFrom_randSFEHonestSim_query_bind] at h
   exact OracleComp.IsCostBounded.liftBind_iff.mp h
-
-/-- Peel `Cset.card` unit steps from a `List.finRange n` fold guarded by `· ∈ Cset`. -/
-theorem peel_foldlM_corrupt {n : ℕ} {ι : Type} {spec : ι → Type} {α : Type}
-    (Cset : Finset (Fin n)) (P : OracleComp spec α → ℕ → Prop)
-    (step : Fin n → OracleComp spec Unit)
-    (hstep : ∀ j ∈ Cset, ∀ (k : OracleComp spec α) b, P (step j >>= fun _ => k) b → P k (b - 1))
-    (k : Unit → OracleComp spec α) {b : ℕ}
-    (h : P ((List.finRange n).foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k)
-      b) : P (k ()) (b - Cset.card) := by
-  have hcnt : (List.finRange n).countP (fun x => decide (x ∈ Cset)) = Cset.card := by
-    have hf : (Finset.univ.filter (· ∈ Cset)).card = Cset.card := by simp
-    rw [← hf, Finset.card_def, Finset.filter_val,
-      show (Finset.univ : Finset (Fin n)).val = ↑(List.finRange n) from rfl,
-      Multiset.filter_coe, Multiset.coe_card, List.countP_eq_length_filter]
-  suffices haux : ∀ (l : List (Fin n)) {m : ℕ},
-      P (l.foldlM (fun _ j => if j ∈ Cset then step j else pure ()) () >>= k) m →
-      P (k ()) (m - l.countP fun x => decide (x ∈ Cset)) from hcnt ▸ haux (List.finRange n) h
-  intro l
-  induction l with
-  | nil => exact fun hm => by simpa using hm
-  | cons j l ih =>
-    intro m hm
-    simp only [List.foldlM_cons, List.countP_cons] at hm ⊢
-    by_cases hj : j ∈ Cset
-    · simp only [hj, ↓reduceIte, decide_true, bind_assoc] at hm ⊢
-      simpa only [Nat.sub_sub, Nat.add_comm 1] using ih (hstep j hj _ m hm)
-    · simp only [hj, ↓reduceIte, decide_false, pure_bind] at hm ⊢
-      exact ih hm
 
 /-- Peel the initial `gmwFamilyPollSubmitted` query through `maliciousGMWCircuitFamilySim` and
 `randSFEHonestSim` on a `Valid` `DenseAuthState` pre-state (feeding `.inr .ack`, so `syncHonest`

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.OmegaCodes
+import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # Channels and error-correcting codes
@@ -241,6 +242,13 @@ def finMessages (K : Set (List α)) : Set (WordSchema α) :=
 /-- The right-infinite messages over `K`, the word schemata in `S(K^ω)`. -/
 def omegaMessages [Inhabited α] (K : Set (List α)) : Set (WordSchema α) :=
   {y | ∃ ls : ωSequence (List α), (∀ k, ls k ∈ K) ∧ y = .inf ls.flatten}
+
+/-- The only right-infinite message over `{a}` is `a^ω`. -/
+theorem eq_inf_const_of_mem_omegaMessages_singleton [Inhabited α] {a : α} {w : WordSchema α}
+    (hw : w ∈ omegaMessages ({[a]} : Set (List α))) : w = .inf (const a) := by
+  obtain ⟨ls, hls, rfl⟩ := hw
+  obtain rfl : ls = const [a] := ωSequence.ext fun k => hls k
+  rw [flatten_const_singleton]
 
 /-- A channel over `α` [JurgensenKonstantinidis1997, Definition 3.1], restricted to instances of
 finite and right-infinite word schemata: `γ y' y` means `(y' | y) ∈ γ`, that is, upon input `y`

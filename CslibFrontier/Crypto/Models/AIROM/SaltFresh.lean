@@ -39,6 +39,8 @@ independent uniform values.
 
 * `Cslib.Crypto.AIROM.bfrom_salted_search_le`: `Pr[O, salted body] <= P / |Salt| + eps`.
 * `Cslib.Crypto.AIROM.bfrom_salted_dist_le`: `Adv[O, salted bodies] <= P / |Salt| + eps`.
+* `Cslib.Crypto.AIROM.prob_sample_bind`, `Cslib.Crypto.AIROM.avg_le_of_bad`,
+  `Cslib.Crypto.AIROM.card_image_fst_le`: salt-averaging and bad-salt counting helpers.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -75,7 +77,9 @@ private theorem evalAgainstOracle_sample_bind (μ : PMF (Salt × E → R))
   exact PMF.bind_comm _ _ _
 
 omit [DecidableEq Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
-private theorem prob_sample_bind (μ : PMF (Salt × E → R))
+/-- Success probability of a uniformly salted experiment is the salt-average of the salt-indexed
+success probabilities. -/
+public theorem prob_sample_bind (μ : PMF (Salt × E → R))
     (body : Salt → ProbOracleComp (fun _ : Salt × E => R) Bool) :
     Pr[evalAgainstOracle μ (ProbOracleComp.sample ($ᵗ Salt) >>= body)] =
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, Pr[evalAgainstOracle μ (body a)] := by
@@ -103,7 +107,7 @@ private theorem dropSalt_eq {P : ℕ} (O : BitFixingOracle (Salt × E) R P) {a :
 omit [DecidableEq Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
 /-- Averaging core: salts outside a `P`-element bad set contribute at most `eps`, the others at most
 `1`. -/
-private theorem avg_le_of_bad {P : ℕ} (bad : Finset Salt) (hbad : bad.card ≤ P) (f : Salt → ℝ)
+public theorem avg_le_of_bad {P : ℕ} (bad : Finset Salt) (hbad : bad.card ≤ P) (f : Salt → ℝ)
     {ε : ℝ} (hε : 0 ≤ ε) (hf1 : ∀ a, f a ≤ 1) (hf : ∀ a, a ∉ bad → f a ≤ ε) :
     (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, f a ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by
   classical
@@ -124,7 +128,8 @@ private theorem avg_le_of_bad {P : ℕ} (bad : Finset Salt) (hbad : bad.card ≤
     _ ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by gcongr
 
 omit [Fintype Salt] [Nonempty Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
-private theorem card_image_fst_le {P : ℕ} (O : BitFixingOracle (Salt × E) R P) :
+/-- A `P`-bit-fixing oracle fixes coordinates at no more than `P` distinct salts. -/
+public theorem card_image_fst_le {P : ℕ} (O : BitFixingOracle (Salt × E) R P) :
     (O.fixed.image Prod.fst).card ≤ P :=
   Finset.card_image_le.trans O.card_le
 

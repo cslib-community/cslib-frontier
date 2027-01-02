@@ -24,6 +24,7 @@ import CslibFrontier.Tactic.ENNRealToNNReal
 import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.RLWEZeroSecret
 meta import CslibFrontier.Crypto.Computational.RLWE.MultiKey.Basic
+meta import CslibFrontier.Crypto.Computational.RLWE.SlotBatching.Native
 
 /-!
 # Concrete Witnesses and Non-Vacuity Tests for BFV Scale-Invariant RLWE FHE
@@ -57,6 +58,11 @@ External-module witnesses for `CslibFrontier.Crypto.Computational.RLWE.BFV`:
    multi-output shared-DAG witness exercising all four gate types (`add`, `mul`, `const`,
    `automorph`) with fan-out at least 2, boundary cases (`d = 0`, `q = 0`, `q = 1`, `t = 0`,
    `t = 1`, `m = 0`, `g = 0`, `o = 0`, `n = 0`), and closed `≠` guard-separation witnesses.
+9. **Compiled `@[csimp]` SIMD slot batching scaling and fallback regressions**
+   (`section SlotBatchingNativeScaling`): compiled `#guard` checks on `slotDecodeResidues` and
+   `slotEncodeResidues` at Fermat-prime RLWE dimensions `d = 64, 128, 256` (`t = 65537`), plus
+   degenerate and non-NTT fallback edge cases (`d = 0, 1, 6`, `t = 0, 1, 2`, non-root `ζ`,
+   unreduced residues, and mismatched row lengths).
 -/
 
 set_option linter.privateModule false
@@ -529,82 +535,190 @@ example :
   · exact succProbability_bfvThresholdDecodeErrorGame_shift_eq_one Finset.univ (by decide)
       (by decide) s s_share hs a m (by decide)
 
-/-- Concrete non-vacuous finite-control transfer from uniform-noise rank-1 `ModuleLWE` (checking
-the resulting bound `< 1` at `κ = 0`). -/
+private theorem bfvThreshold_polyUniform1_zero {d q B_sm : ℕ}
+    (hmargin : 2 * (2 * (1 + (Finset.univ : Finset (Fin 2)).card * B_sm) + (q % 2) * (2 - 1)) < q)
+    (s : Negacyclic (ZMod q) d) (s_share : Fin 2 → Negacyclic (ZMod q) d)
+    (hs : ∑ i : Fin 2, s_share i = s) (a : Negacyclic (ZMod q) d)
+    (m : Negacyclic (ZMod 2) d) :
+    (bfvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) B_sm s s_share a
+      (polyUniformPMF d 1) m).succProbability = 0 := by
+  refine le_antisymm (succProbability_bfvThresholdDecodeErrorGame_le Finset.univ s s_share hs a
+    (polyUniformPMF d 1) m (B_e := 1) hmargin (δ_e := 0) ?_) zero_le
+  rw [ENNReal.coe_zero, nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff]
+  exact Set.disjoint_left.mpr fun e he hnot => hnot ((mem_support_polyUniformPMF d 1 e).mp he)
+
+/-- Concrete joint correctness-and-confidentiality finite-control transfer at `d = 1, t = 2, q = 17`
+(`BFV.delta 17 2 = 8`, `17 % 2 = 1`) with bounded decryptable noise `|e| ≤ 1` (`polyUniformPMF 1 1`,
+`B_sm = 1`) and distinct BFV-scaled plaintexts `m₀ = 0`, `m₁ = Δ • 1 = 8`: threshold BFV decryption
+succeeds with error `0`, and `corruptShareCt_controlWithin_of_moduleLWE` yields an unconditional
+concrete bound `bound κ B < 1` for every `κ`. -/
 example :
-    let secret : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (2 ^ (κ + 4))) :=
-      fun _ => PMF.uniformOfFintype _
-    let error : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod (2 ^ (κ + 4))) :=
-      fun _ => PMF.uniformOfFintype _
+    let errLaw : PMF (Negacyclic ℤ 1) := polyUniformPMF 1 1
+    let secret : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 17) := fun _ => PMF.uniformOfFintype _
+    let error : (κ : ℕ) → PMF (Fin 1 → Fin 1 → ZMod 17) :=
+      fun _ => errLaw.map fun e _ => (castPoly e).coeffs
+    let m₀ : Negacyclic (ZMod 17) 1 :=
+      castPoly ((BFV.delta 17 2 : ℤ) • BFV.plainLift (0 : Negacyclic (ZMod 2) 1))
+    let m₁ : Negacyclic (ZMod 17) 1 :=
+      castPoly ((BFV.delta 17 2 : ℤ) • BFV.plainLift (1 : Negacyclic (ZMod 2) 1))
+    (BFV.decrypt 2 (0 : Negacyclic (ZMod 17) 1) ⟨0, m₀⟩ = 0 ∧
+      BFV.decrypt 2 (0 : Negacyclic (ZMod 17) 1) ⟨0, m₁⟩ = 1 ∧
+      (0 : Negacyclic (ZMod 2) 1) ≠ 1) ∧
+    (∀ (s : Negacyclic (ZMod 17) 1) (s_share : Fin 2 → Negacyclic (ZMod 17) 1),
+        ∑ i : Fin 2, s_share i = s →
+        ∀ (a : Negacyclic (ZMod 17) 1) (m : Negacyclic (ZMod 2) 1),
+          (bfvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) 1
+            s s_share a errLaw m).succProbability = 0) ∧
     ∃ bound : ℕ → ControlProfile → ℝ≥0,
-      (∀ B, bound 0 B < 1) ∧
+      (∀ κ B, bound κ B < 1) ∧
       Game.IndistinguishableWithin
         (fun W κ => distinguishingGame
-          (corruptShareCtEnsemble (fun _ => 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 2)
-            secret error (fun _ => 0) (fun _ => {0}) κ) (W κ))
+          (corruptShareCtEnsemble (fun _ => 1) (fun _ => 17) (fun _ => 2)
+            secret error (fun _ => m₀) (fun _ => {0}) κ) (W κ))
         (fun W κ => distinguishingGame
-          (corruptShareCtEnsemble (fun _ => 1) (fun κ => 2 ^ (κ + 4)) (fun _ => 2)
-            secret error (fun _ => 1) (fun _ => {0}) κ) (W κ))
+          (corruptShareCtEnsemble (fun _ => 1) (fun _ => 17) (fun _ => 2)
+            secret error (fun _ => m₁) (fun _ => {0}) κ) (W κ))
         WithinDistinguisherControl bound := by
-  intro secret error
-  have hpow : ComputableInPolyTime (fun κ => (2 : ℕ) ^ (κ + 4)) encUnary encNat := by polytime
-  have hm0 : ComputableInPolyTime (fun κ => coeffResidues (0 : Negacyclic (ZMod (2 ^ (κ + 4))) 1))
-      encUnary (encList encNat) := by
-    have heq : (fun κ => coeffResidues (0 : Negacyclic (ZMod (2 ^ (κ + 4))) 1)) =
-        fun _ => [0] := funext fun κ => by
-      simp [coeffResidues, flattenPolyVec, Function.uncurry]
-    rw [heq]
-    polytime
-  have hm1 : ComputableInPolyTime (fun κ => coeffResidues (1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1))
-      encUnary (encList encNat) := by
-    have heq : (fun κ => coeffResidues (1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1)) =
-        fun _ => [1] := funext fun κ => by
-      have : Fact (1 < 2 ^ (κ + 4)) := ⟨Nat.one_lt_pow (by omega) (by decide)⟩
-      simp only [coeffResidues, flattenPolyVec, Function.comp_apply, Function.uncurry, mul_one,
-        List.ofFn_succ, List.ofFn_zero, List.cons.injEq, and_true]
-      have h1 : ∀ i : Fin 1,
-          ((1 : Negacyclic (ZMod (2 ^ (κ + 4))) 1).coeffs i).val = 1 := fun i => by
-        rw [Fin.eq_zero i]
-        simpa using ZMod.val_one (2 ^ (κ + 4))
-      exact h1 _
-    rw [heq]
-    polytime
-  obtain ⟨kGlue, sGlue, c, dGlue, _, _, htrans⟩ :=
-    corruptShareCt_controlWithin_of_moduleLWE (fun _ => 1) (fun κ => 2 ^ (κ + 4))
-      (fun _ => 2) (fun κ => κ + 2) (fun _ => 0) (fun _ => 1) (fun _ => {0})
-      (fun _ => by decide) (by polytime) hpow (by polytime) hm0 hm1
-  have hLWE : Game.IndistinguishableWithin
-      (fun W κ => distinguishingGame
-        (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun κ => 2 ^ (κ + 4)) secret error κ) (W κ))
-      (fun W κ => distinguishingGame
-        (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun κ => 2 ^ (κ + 4)) κ) (W κ))
-      WithinDistinguisherControl (fun _ _ => 0) := by
-    intro κ _ W _
-    have heq : ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-        (fun κ => 2 ^ (κ + 4)) secret error κ =
-        ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
-          (fun κ => 2 ^ (κ + 4)) κ := by
-      have hsample : ModuleLWE.sampleLaw (secret κ) (error κ) =
-          PMF.uniformOfFintype _ := by
-        have hinner (s : Fin 1 → Fin 1 → ZMod (2 ^ (κ + 4)))
-            (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod (2 ^ (κ + 4)))) :
-            ((error κ).bind fun e => PMF.pure (A, ModuleLWE.sample A s e)) =
-            (PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod (2 ^ (κ + 4)))).map (A, ·) := by
-          dsimp only [error, ModuleLWE.sample]
-          exact PMF.uniformOfFintype_bind_add_left (moduleSISMap A s)
-            (fun b => PMF.pure (A, b))
-        unfold ModuleLWE.sampleLaw
-        simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-        simp_rw [hinner]
-        rw [PMF.bind_const, ← PMF.uniformOfFintype_prod]
-      rw [ModuleLWE.realEnsemble, hsample]
-      rfl
+  intro errLaw secret error m₀ m₁
+  have hdec_dist : BFV.decrypt 2 (0 : Negacyclic (ZMod 17) 1) ⟨0, m₀⟩ = 0 ∧
+      BFV.decrypt 2 (0 : Negacyclic (ZMod 17) 1) ⟨0, m₁⟩ = 1 ∧
+      (0 : Negacyclic (ZMod 2) 1) ≠ 1 := by
+    simp only [m₀, m₁, BFV.decrypt, ZMod.modulusSwitch,
+      ZMod.round_scale_eq_div (by decide : 0 < 17)]
+    decide
+  have : Fact (Nat.Prime 17) := ⟨by decide⟩
+  obtain ⟨_, _, _, _, _, _, htrans⟩ :=
+    corruptShareCt_controlWithin_of_moduleLWE (fun _ => 1) (fun _ => 17) (fun _ => 2)
+      (fun κ => κ + 3) (fun _ => m₀) (fun _ => m₁) (fun _ => {0})
+      (fun _ => by decide) (by polytime) (by polytime) (by polytime) (by polytime) (by polytime)
+  refine ⟨hdec_dist, bfvThreshold_polyUniform1_zero (by decide),
+    fun κ _ => 2 * (1 / 17 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ (κ + 3), fun κ _ => ?_,
+    htrans secret error (fun _ _ => (1 / 17 : ℝ≥0)) ?_⟩
+  · exact (add_le_add le_rfl (mul_le_mul_of_nonneg_left
+      (pow_le_pow_of_le_one zero_le (by norm_num) (by omega : 3 ≤ κ + 3)) zero_le)).trans_lt
+      (by norm_num)
+  · intro κ _ W _
+    let g₁ (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 17)) : Game :=
+      (secret κ).bind fun s => (error κ).bind fun e =>
+        ProbComp.eval (W κ (ModuleLWE.encodeSample (A, ModuleLWE.sample A s e)))
+    let g₂ (A : _root_.Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 17)) : Game :=
+      (PMF.uniformOfFintype (Fin 1 → Fin 1 → ZMod 17)).bind fun b =>
+        ProbComp.eval (W κ (ModuleLWE.encodeSample (A, b)))
+    have hreal : distinguishingGame (ModuleLWE.realEnsemble (fun _ => 1) (fun _ => 1) (fun _ => 1)
+        (fun _ => 17) secret error κ) (W κ) = (PMF.uniformOfFintype _).bind g₁ := by
+      simp only [distinguishingGame, Game.withSetup, ModuleLWE.realEnsemble, ModuleLWE.sampleLaw,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, PMF.bind_bind,
+        PMF.pure_bind, Function.comp_def, g₁]
+      exact PMF.bind_comm _ _ _
+    have hunif : distinguishingGame (ModuleLWE.uniformEnsemble (fun _ => 1) (fun _ => 1)
+        (fun _ => 1) (fun _ => 17) κ) (W κ) = (PMF.uniformOfFintype _).bind g₂ := by
+      unfold distinguishingGame Game.withSetup ModuleLWE.uniformEnsemble
+      rw [← PMF.uniformOfFintype_prod]
+      simp only [PMF.bind_map, PMF.bind_bind, Function.comp_def, g₂]
+    have hcard : Fintype.card (_root_.Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 17)) = 17 := by decide
     dsimp only
-    rw [heq, Game.advantage_self]
-  exact ⟨fun κ _ => 2 * (0 : ℝ≥0) + 2 * (1 / 2 : ℝ≥0) ^ (κ + 2),
-    fun _ => by norm_num, htrans secret error (fun _ _ => 0) hLWE⟩
+    rw [hreal, hunif]
+    refine (Game.advantage_bind_uniformOfFintype_of_notMem_le
+      ({0} : Finset (_root_.Matrix (Fin 1) (Fin 1) (Fin 1 → ZMod 17))) g₁ g₂
+      fun A hA => ?_).trans_eq (by simp [hcard])
+    have ha0 : A 0 0 0 ≠ 0 := fun h => hA (Finset.mem_singleton.mpr (by
+      ext i j k
+      simpa [Fin.eq_zero i, Fin.eq_zero j, Fin.eq_zero k] using h))
+    refine (PMF.bind_comm (secret κ) (error κ) _).trans <|
+      (congrArg ((error κ).bind ·) (funext fun e => ?_)).trans (PMF.bind_const _ _)
+    let eqv : (Fin 1 → Fin 1 → ZMod 17) ≃ (Fin 1 → Fin 1 → ZMod 17) :=
+      ⟨fun s => ModuleLWE.sample A s e, fun b _ _ => (A 0 0 0)⁻¹ * (b 0 0 - e 0 0),
+        fun s => funext fun i => funext fun j => by
+          simp [Fin.eq_zero i, Fin.eq_zero j, ModuleLWE.sample, moduleSISMap, Matrix.mulVec,
+            dotProduct, negacyclicMul, rotMatrix, inv_mul_cancel_left₀ ha0],
+        fun b => funext fun i => funext fun j => by
+          simp [Fin.eq_zero i, Fin.eq_zero j, ModuleLWE.sample, moduleSISMap, Matrix.mulVec,
+            dotProduct, negacyclicMul, rotMatrix, mul_inv_cancel_left₀ ha0]⟩
+    simpa only [secret, g₂, eqv, Equiv.coe_fn_mk, PMF.bind_map, Function.comp_def] using
+      congrArg (·.bind fun b => ProbComp.eval (W κ (ModuleLWE.encodeSample (A, b))))
+        (PMF.uniformOfFintype_map_equiv eqv)
+
+/-- Conditional joint correctness-and-confidentiality witness on growing ring dimension
+`d κ = κ + 1`, `q = 2048`, `t = 2`, bounded error `|e| ≤ 1` (`polyUniformPMF (κ + 1) 1`), and
+smudging `B_sm = 64`: under rank-1 `DecisionModuleLWEWith`, the exact same bounded-noise ensemble
+simultaneously satisfies `bfvThresholdDecodeErrorGame.succProbability = 0` (`< 1`) and asymptotic
+`ComputationallyIndistinguishable` on distinct BFV-scaled plaintexts `0` and `Δ • 1` via
+`corruptShareCt_indistinguishable_of_moduleLWEWith`. -/
+example (secret : (κ : ℕ) → PMF (Fin 1 → Fin (κ + 1) → ZMod 2048))
+    (hLWE : DecisionModuleLWEWith (fun _ => 1) (fun _ => 1) (fun κ => κ + 1) (fun _ => 2048)
+      secret (fun κ => (polyUniformPMF (κ + 1) 1).map fun e _ => (castPoly e).coeffs)) :
+    let d : ℕ → ℕ := fun κ => κ + 1
+    let q : ℕ → ℕ := fun _ => 2048
+    let errLaw : (κ : ℕ) → PMF (Negacyclic ℤ (d κ)) := fun κ => polyUniformPMF (d κ) 1
+    let error : (κ : ℕ) → PMF (Fin 1 → Fin (d κ) → ZMod (q κ)) :=
+      fun κ => (errLaw κ).map fun e _ => (castPoly e).coeffs
+    let m₀ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ) :=
+      fun κ => castPoly ((BFV.delta (q κ) 2 : ℤ) • BFV.plainLift (0 : Negacyclic (ZMod 2) (d κ)))
+    let m₁ : (κ : ℕ) → Negacyclic (ZMod (q κ)) (d κ) :=
+      fun κ => castPoly ((BFV.delta (q κ) 2 : ℤ) • BFV.plainLift (1 : Negacyclic (ZMod 2) (d κ)))
+    (∀ κ (s : Negacyclic (ZMod (q κ)) (d κ)) (s_share : Fin 2 → Negacyclic (ZMod (q κ)) (d κ)),
+        ∑ i : Fin 2, s_share i = s →
+        ∀ (a : Negacyclic (ZMod (q κ)) (d κ)) (m : Negacyclic (ZMod 2) (d κ)),
+          (bfvThresholdDecodeErrorGame (Finset.univ : Finset (Fin 2)) 64
+            s s_share a (errLaw κ) m).succProbability = 0) ∧
+      (∀ κ, (0 : Negacyclic (ZMod 2) (d κ)) ≠ 1) ∧
+      ComputationallyIndistinguishable
+        (corruptShareCtEnsemble d q (fun _ => 2) secret error m₀ (fun _ => {0}))
+        (corruptShareCtEnsemble d q (fun _ => 2) secret error m₁ (fun _ => {0})) := by
+  intro d q errLaw error m₀ m₁
+  have hm0 : ComputableInPolyTime (fun κ => coeffResidues (m₀ κ)) encUnary (encList encNat) := by
+    have heq : (fun κ => coeffResidues (m₀ κ)) = fun κ => List.replicate (κ + 1) 0 :=
+      funext fun κ => by
+        have hm0_eq : m₀ κ = 0 := by simp [m₀]
+        rw [hm0_eq]
+        exact List.ext_getElem (by simp [coeffResidues, d]) fun i hi _ => by
+          simp only [coeffResidues, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
+            Function.uncurry, Negacyclic.coeffs_zero, Pi.zero_apply, ZMod.val_zero,
+            List.getElem_replicate]
+    rw [heq]
+    polytime
+  have hm1 : ComputableInPolyTime (fun κ => coeffResidues (m₁ κ)) encUnary (encList encNat) := by
+    have heq : (fun κ => coeffResidues (m₁ κ)) = fun κ => 1024 :: List.replicate κ 0 :=
+      funext fun κ => by
+        have hpl : BFV.plainLift (1 : Negacyclic (ZMod 2) (d κ)) = 1 := by
+          ext i
+          by_cases hi : i = 0
+          · simp only [BFV.coeffs_plainLift, Negacyclic.coeffs_one, Fin.val_eq_zero_iff, hi,
+              ↓reduceIte, ZMod.val_one, Nat.cast_one]
+          · simp [BFV.plainLift, Negacyclic.coeffs_one, hi]
+        have hcoeff (i : Fin (d κ)) :
+            (m₁ κ).coeffs i = if i = 0 then (1024 : ZMod 2048) else 0 := by
+          have hm1_eq : m₁ κ = ((1024 : ℕ) : ℤ) • (1 : Negacyclic (ZMod 2048) (d κ)) := by
+            simp only [m₁, hpl, q, BFV.delta, Nat.reduceDiv, map_zsmul, map_one]
+          rw [hm1_eq, Negacyclic.coeffs_smul]
+          by_cases hi : i = 0 <;> simp [Negacyclic.coeffs_one, hi]
+        refine List.ext_getElem (by simp [coeffResidues, d]) fun i hi _ => ?_
+        have hid : i < d κ := by
+          simp only [coeffResidues, List.length_ofFn, one_mul] at hi
+          exact hi
+        cases i with
+        | zero =>
+          have hmod0 : (⟨0, by simpa [one_mul] using hid⟩ : Fin (1 * d κ)).modNat = 0 :=
+            Fin.ext (Nat.zero_mod _)
+          simp only [coeffResidues, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
+            Function.uncurry, finProdFinEquiv_symm_apply, hmod0, hcoeff, ↓reduceIte,
+            List.getElem_cons_zero]
+          decide
+        | succ j =>
+          have hmod_ne : (⟨j + 1, by simpa [one_mul] using hid⟩ : Fin (1 * d κ)).modNat ≠ 0 :=
+            fun h => Nat.succ_ne_zero j
+              (by simpa [Fin.modNat, Nat.mod_eq_of_lt hid] using congrArg Fin.val h)
+          simp only [coeffResidues, List.getElem_ofFn, flattenPolyVec, Function.comp_apply,
+            Function.uncurry, finProdFinEquiv_symm_apply, hcoeff, hmod_ne, ↓reduceIte,
+            ZMod.val_zero, List.getElem_cons_succ, List.getElem_replicate]
+    rw [heq]
+    polytime
+  refine ⟨fun κ => bfvThreshold_polyUniform1_zero (by decide), fun κ h => ?_,
+    corruptShareCt_indistinguishable_of_moduleLWEWith d q (fun _ => 2) secret error m₀ m₁
+      (fun _ => {0}) (fun _ => by decide) (by polytime) (by polytime) hm0 hm1 hLWE⟩
+  have h0 := congrArg (fun p : Negacyclic (ZMod 2) (d κ) => p.coeffs ⟨0, Nat.succ_pos κ⟩) h
+  simp only [Negacyclic.coeffs_zero, Pi.zero_apply, Negacyclic.coeffs_one, ↓reduceIte] at h0
+  exact absurd h0 (by decide)
 
 /-- Concrete positive witness: statistical and computational indistinguishability on full-transcript
 ensembles (including public `(q κ, cts κ, targets κ)`) with nonzero mask `ct.mask = 1` and
@@ -719,8 +833,13 @@ example :
       (fun _ => 1) s cts targets (fun _ => {0}) (fun _ => by decide) (fun _ => Nat.zero_lt_one)
       hne (fun _ _ => ⟨0, by norm_num⟩)⟩
 
-/-- Concrete PPT word-level non-degenerate uniform-secret full-corruption break. -/
+/-- Concrete PPT word-level non-degenerate uniform-secret full-corruption break on distinct
+BFV-scaled plaintexts `m₀ = 0` and `m₁ = Δ • 1 = 2` (`t = 2, q = 4, d = 1`). -/
 example :
+    let m₁ : Negacyclic (ZMod 4) 1 :=
+      castPoly ((BFV.delta 4 2 : ℤ) • BFV.plainLift (1 : Negacyclic (ZMod 2) 1))
+    BFV.decrypt 2 (0 : Negacyclic (ZMod 4) 1) ⟨0, 0⟩ ≠
+      BFV.decrypt 2 (0 : Negacyclic (ZMod 4) 1) ⟨0, m₁⟩ ∧
     ¬ Game.IndistinguishableWithin
       (fun W κ => distinguishingGame
         (corruptShareCtEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1)
@@ -728,16 +847,19 @@ example :
           (fun _ => Finset.univ) κ) (W κ))
       (fun W κ => distinguishingGame
         (corruptShareCtEnsemble (fun _ => 1) (fun _ => 4) (fun _ => 1)
-          (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.pure 0) (fun _ => 1)
+          (fun _ => PMF.uniformOfFintype _) (fun _ => PMF.pure 0) (fun _ => m₁)
           (fun _ => Finset.univ) κ) (W κ))
-      WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) :=
-  not_corruptShareCt_controlWithin_fullCorrupt (fun _ => 4) (by polytime)
-    (fun _ => PMF.uniformOfFintype _) (fun _ => 1)
+      WithinDistinguisherControl (fun _ _ => (2⁻¹ : ℝ≥0)) := by
+  intro m₁
+  refine ⟨?_, not_corruptShareCt_controlWithin_fullCorrupt (fun _ => 4) (by polytime)
+    (fun _ => PMF.uniformOfFintype _) (fun _ => m₁)
     (fun _ h => by
       have h0 := congrArg (fun p : Negacyclic (ZMod 4) 1 => p.coeffs 0) h
-      simp only [Negacyclic.coeffs_one, Negacyclic.coeffs_zero] at h0
+      simp only [m₁, castPoly, BFV.delta, BFV.plainLift, Negacyclic.coeffs_zero] at h0
       exact absurd h0 (by decide))
-    (fun _ _ => ⟨0, by norm_num⟩)
+    (fun _ _ => ⟨0, by norm_num⟩)⟩
+  simp only [m₁, BFV.decrypt, ZMod.modulusSwitch, ZMod.round_scale_eq_div (by decide : 0 < 4)]
+  decide
 
 end ThresholdFHEConcrete
 
@@ -2071,5 +2193,79 @@ private example :
         (fun h => absurd rfl h) (fun _ => he₁) (fun h => absurd rfl h) (fun _ h => absurd rfl h)⟩
 
 end MultiKeyBootstrapIndCPADTests
+
+/-! ### Compiled `@[csimp]` SIMD Slot Batching Scaling and Fallback Regressions -/
+
+section SlotBatchingNativeScaling
+
+open Cslib.Crypto.RLWE.SlotBatching
+
+private def checkSlotBatchingScaling (m t ζ : ℕ) : Bool :=
+  let d := 2 ^ m
+  let half := d / 2
+  let p := (List.range d).map fun i => (73 * i * i + 19 * i + 5) % t
+  let q := (List.range d).map fun i => (41 * i * i + 23 * i + 11) % t
+  let r0 := (List.range half).map fun c => (131 * c + 7) % t
+  let r1 := (List.range half).map fun c => (257 * c + 29) % t
+  let decP := slotDecodeResidues t ζ p
+  let decQ := slotDecodeResidues t ζ q
+  let decSum := slotDecodeResidues t ζ (addResidues t p q)
+  let addRows (u v : List ℕ) := (u.zip v).map fun xy => (xy.1 + xy.2) % t
+  let encSlots := slotEncodeResidues t ζ (r0, r1)
+  (powMod t ζ d == t - 1) &&
+    (decP.1.length == half) &&
+    (decP.2.length == half) &&
+    (slotEncodeResidues t ζ decP == p) &&
+    (slotDecodeResidues t ζ encSlots == (r0, r1)) &&
+    (decSum == (addRows decP.1 decQ.1, addRows decP.2 decQ.2)) &&
+    (slotDecodeResidues t ζ (slotRotateColResidues t 3 p) == slotRotatePlainResidues 3 decP) &&
+    (slotDecodeResidues t ζ (slotSwapRowsResidues t p) == decP.swap)
+
+private def checkSlotBatchingEdgeAndFallback : Bool :=
+  let refDecode (t ζ : ℕ) (p : List ℕ) : List ℕ × List ℕ :=
+    let d := p.length
+    let half := d / 2
+    ((List.range half).map fun c => crtEvalSlot d t ζ (slotIndexNat d 0 c) p % t,
+     (List.range half).map fun c => crtEvalSlot d t ζ (slotIndexNat d 1 c) p % t)
+  let refEncode (t ζ : ℕ) (slots : List ℕ × List ℕ) : List ℕ :=
+    let half := slots.1.length
+    if half = 0 then []
+    else
+      let d := 2 * half
+      let crtVec := (List.range d).map fun j =>
+        ((List.range half).map fun c =>
+          (if slotIndexNat d 0 c = j then slots.1.getD c 0 % t else 0) +
+          (if slotIndexNat d 1 c = j then slots.2.getD c 0 % t else 0)).sum % t
+      negacyclicInvEvalResidues d t ζ crtVec
+  let nonPow2P := [3, 14, 25, 7, 19, 31]
+  let nonPow2S := ([5, 11, 20], [8, 22])
+  let unredP := [18, 36, 54, 72]
+  let unredS := ([32, 28], [33, 30])
+  (slotDecodeResidues 17 2 [] == ([], [])) &&
+    (slotDecodeResidues 17 2 [9] == ([], [])) &&
+    (slotEncodeResidues 17 2 ([], [4, 5]) == []) &&
+    (slotDecodeResidues 0 2 [3, 5, 7, 11] == ([26, 26], [26, 26])) &&
+    (slotEncodeResidues 0 2 ([3, 5], [7, 11]) == [26, 26, 26, 26]) &&
+    (slotDecodeResidues 1 2 [3, 5, 7, 11] == ([0, 0], [0, 0])) &&
+    (slotEncodeResidues 1 2 ([3, 5], [7, 11]) == [0, 0, 0, 0]) &&
+    (slotDecodeResidues 2 1 [1, 0, 1, 1] == refDecode 2 1 [1, 0, 1, 1]) &&
+    (slotEncodeResidues 2 1 ([1, 0], [1, 1]) == refEncode 2 1 ([1, 0], [1, 1])) &&
+    (slotDecodeResidues 17 2 nonPow2P == refDecode 17 2 nonPow2P) &&
+    (slotEncodeResidues 17 2 nonPow2S == refEncode 17 2 nonPow2S) &&
+    (slotDecodeResidues 17 1 [1, 2, 3, 4] == refDecode 17 1 [1, 2, 3, 4]) &&
+    (slotEncodeResidues 17 1 ([15, 11], [16, 13]) == refEncode 17 1 ([15, 11], [16, 13])) &&
+    (slotDecodeResidues 17 2 unredP == ([15, 11], [16, 13])) &&
+    (slotEncodeResidues 17 2 unredS == [1, 2, 3, 4]) &&
+    (slotDecodeResiduesImpl 17 2 [1, 2, 3, 4] == ([15, 11], [16, 13])) &&
+    (slotEncodeResiduesImpl 17 2 ([15, 11], [16, 13]) == [1, 2, 3, 4])
+
+-- Nontrivial Fermat-prime RLWE SIMD scaling (`t = 65537`, generator `3`): `d = 64, 128, 256`
+-- (including the `d = 256` degree that timed out under the naive `Theta(d^3)+` linked-list spec).
+#guard checkSlotBatchingScaling 6 65537 (powMod 65537 3 512)
+#guard checkSlotBatchingScaling 7 65537 (powMod 65537 3 256)
+#guard checkSlotBatchingScaling 8 65537 (powMod 65537 3 128)
+#guard checkSlotBatchingEdgeAndFallback
+
+end SlotBatchingNativeScaling
 
 end CslibFrontierTests.Crypto.BFV

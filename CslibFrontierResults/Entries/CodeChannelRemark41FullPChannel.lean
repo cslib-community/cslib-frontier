@@ -63,4 +63,41 @@ register_result "channel-remark-4-1-full-p-channel-counterexample" where
     channel-remark-4-1-p-channel-counterexample, whose channel acts on 𝓘(X^{≤ω}) only and has no \
     extension to a Definition 3.3 P-channel; the corrected statement (the remark up to times, over \
     every channel) is recorded there. Definition 4.4 takes d ∈ ℕ, the positive integers (p. 516); \
-    d = 0 is not covered. Not covered: the η = ≤ω reading for this channel."
+    d = 0 is not covered. The η = ≤ω reading for this channel is \
+    channel-remark-4-1-full-p-channel-counterexample-le-omega."
+
+register_result "channel-remark-4-1-full-p-channel-counterexample-le-omega" where
+  title := "Remark 4.1 fails for P-channels in the sense of Definition 3.3 (all word \
+    schemata), η = ≤ω"
+  topic := "formal languages"
+  original := true
+  sources := [
+    { paper := JurgensenKonstantinidis1997,
+      theorem := "Remark 4.1 (η = ≤ω), over P-channels (Definition 3.3)",
+      locator := "Section 2, pp. 516–519; Section 3, pp. 522–524 (Definitions 3.1–3.3); \
+        Section 4, p. 531 (Definition 4.1), p. 538 (Definition 4.4, Remark 4.1)" }
+  ]
+  theorems := [
+    Cslib.Language.FullChannel.exists_isPChannel_not_isAdmissibleForTail_of_isRightDecodableLeOmega
+  ]
+  corollaries := [
+    Cslib.Language.FullChannel.isCorrectingLeOmega_insertOnesEvenTail,
+    Cslib.Language.FullChannel.isRightDecodableLeOmega_insertOnesEvenTail
+  ]
+  review := .recorded
+  scope := "Original counterexample (source corrected), the η = ≤ω companion of \
+    channel-remark-4-1-full-p-channel-counterexample: same model (Definitions 3.1–3.3 on the \
+    instances of all word schemata, FullChannel), same channel insertOnesEvenTail, a P-channel in \
+    the sense of Definition 3.3, and the definitions of channel-synchronization-le-omega for \
+    η = ≤ω (Definitions 4.1(b) and 4.4 with finite or right-infinite messages, admissibility \
+    Channel.IsAdmissibleForTail), applied to the part γ.toChannel of the channel on finite and \
+    right-infinite schemata. Remark 4.1 of the source (p. 538, no proof given) covers η ∈ {*, ≤ω} \
+    (Definition 4.4). The code {0} is (γ, ≤ω)-correcting and right (γ, ≤ω)-decodable with every \
+    positive delay: the outputs on 0^ω are exactly the right-infinite words that are 0 from some \
+    position on, since the timing condition does not constrain inputs without a last letter, so a \
+    suffix of an output on 0^ω is again an output on 0^ω. For every d ≥ 1 the finite data of the \
+    η = * entry (u = u' = 0, x = 01, v = 0^d, y = 0^d 1, w = 0^d, w' = 0^d 11) satisfy all \
+    hypotheses of Definition 4.4 for η = ≤ω, and (x)(w') is not γ-admissible for (u)(w). The \
+    erratum is relative to the time convention of Definition 3.2 as printed (p. 523), as in the \
+    η = * entry. Definition 4.4 takes d ∈ ℕ, the positive integers (p. 516); d = 0 is not \
+    covered."

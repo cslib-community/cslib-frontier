@@ -43,8 +43,9 @@ private lemma measurable_weight (s : ℝ) :
   unfold gaussianWeight
   fun_prop
 
+omit [IsProbabilityMeasure μ] in
 /-- Measurability of the normalizing factor for the Gaussian posterior. -/
-@[fun_prop] theorem measurable_gaussianEvidence (s : ℝ) :
+@[fun_prop] theorem measurable_gaussianEvidence [SFinite μ] (s : ℝ) :
     Measurable (gaussianEvidence μ s) :=
   ((measurable_weight (E := E) s).stronglyMeasurable.integral_prod_right' (ν := μ)).measurable
 
@@ -54,7 +55,9 @@ noncomputable def gaussianPosterior (s : ℝ) : Kernel E E :=
   (Kernel.const E μ).withDensity fun y x =>
     ENNReal.ofReal (gaussianWeight s (y - x) / gaussianEvidence μ s y)
 
-private lemma measurable_posterior_weight (s : ℝ) :
+omit [IsProbabilityMeasure μ] in
+/-- The normalized likelihood is jointly measurable in the observation and input. -/
+theorem measurable_gaussianPosterior_weight [SFinite μ] (s : ℝ) :
     Measurable (Function.uncurry fun y x : E =>
       ENNReal.ofReal (gaussianWeight s (y - x) / gaussianEvidence μ s y)) :=
   ((measurable_weight s).div ((measurable_gaussianEvidence μ s).comp measurable_fst)).ennreal_ofReal
@@ -63,7 +66,7 @@ private lemma measurable_posterior_weight (s : ℝ) :
 theorem gaussianPosterior_apply (s : ℝ) (y : E) :
     gaussianPosterior μ s y = μ.withDensity fun x =>
       ENNReal.ofReal (gaussianWeight s (y - x) / gaussianEvidence μ s y) := by
-  rw [gaussianPosterior, Kernel.withDensity_apply _ (measurable_posterior_weight μ s),
+  rw [gaussianPosterior, Kernel.withDensity_apply _ (measurable_gaussianPosterior_weight μ s),
     Kernel.const_apply]
 
 instance (s : ℝ) : IsMarkovKernel (gaussianPosterior μ s) where

@@ -17,7 +17,7 @@ This low-fan-out module provides generic `ProbOracleComp` query tracking (`bindT
 injective-embedding simulation bridge (`run_bindTrack_simulate_eq_runState`), and the one-point
 oracle override combinator (`overrideHandler`) shared across salted `AI-ROM` reductions such as
 `CslibFrontier.Crypto.Models.AIROM.SaltedVRF` and
-`CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig`.
+`Cslib.Crypto.AIROM.SaltedGroupSig`.
 
 ## Main definitions
 

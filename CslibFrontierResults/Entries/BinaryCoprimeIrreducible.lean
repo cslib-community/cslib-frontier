@@ -18,7 +18,13 @@ register_result "shoup-binary-coprime-irreducible" where
   sources := []
   theorems := [Cslib.binaryCoprimeIrreducibleBits_spec]
   corollaries := [Cslib.computableInPolyTime_binaryCoprimeIrreducibleBits]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent source check (0 human reviews) by shoup-coprime-source \
+    on 2027-01-02 at dcb24ff7d7bf00431a329523301535c644ef7ab2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/25866#issuecomment-8295117534) \
+    against Shoup's 1989-01-31 author manuscript (SHA-256 \
+    b3cac4c635367732dbc9ab1a2b0e900b74a63a91e9c2f87bbff185374ff6de8a), §2 Lemma 2.4 & Step 2, \
+    p. 7."
   scope := "Binary construction after Shoup1990, Lemma 2.4 and the pairwise combination in \
     §2, Step 2 (author manuscript dated 1989-01-31, p. 7). Given the lower coefficient \
     lists of two monic binary irreducibles of coprime \

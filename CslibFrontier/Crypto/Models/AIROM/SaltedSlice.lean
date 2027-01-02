@@ -52,7 +52,7 @@ over `(Salt x K x X -> R)` random oracles:
 * Unsalted-table hitting, embedding, expected-image-size, and 3-way majority-bit helpers
   (`tableEmb`, `prob_uniformOracle_apply_eq`, `prob_uniformOracle_exists_eq`,
   `expected_image_card_uniformOracle`, `image_card_le_sum_extend`,
-  `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`,
+  `prob_uniformOracle_majBit_agree`, `one_sub_inv_pow_le_two_fifths`, `salted_sep_arith`,
   `negligible_bitString_two_pow`, `bind_comm_triple`, `pmf_uniform_first_bit_beq`).
 -/
 
@@ -1531,6 +1531,22 @@ public theorem one_sub_inv_pow_le_two_fifths {n : ℕ} (hn : 1 ≤ n) :
     norm_num [Finset.sum_range_succ, Nat.factorial] at hs
     linarith
   exact (h2.trans_eq h3).trans ((inv_le_comm₀ (Real.exp_pos 1) (by norm_num)).mpr (by linarith))
+
+/-- Concrete `AI-ROM` separation arithmetic: bounds `Real.log 2 ≤ 1` and `(2 : ℝ) ^ (-4) = 1 / 16`
+to deduce `adv < 1 / 4` from a concrete `(P, slack = 4)` `AI-ROM` bound and a purely rational
+inequality. -/
+public theorem salted_sep_arith {adv base S Texp P : ℝ}
+    (h : adv ≤ base + 2 * Real.log 2 * (S + 4) * Texp / P + (2 : ℝ) ^ (-(4 : ℝ)))
+    (hP : 0 < P) (hS : 0 ≤ S) (hT : 0 ≤ Texp)
+    (hnum : base + 2 * (S + 4) * Texp / P + 1 / 16 < 1 / 4) :
+    adv < 1 / 4 := by
+  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
+  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
+  have hterm : 2 * Real.log 2 * (S + 4) * Texp / P ≤ 2 * (S + 4) * Texp / P := by
+    have hfac : 0 ≤ (S + 4) * Texp := by positivity
+    exact div_le_div_of_nonneg_right (by nlinarith) hP.le
+  rw [h2pow] at h
+  linarith
 
 /-- `2 ^ n / (|BitString n| * |BitString n|) = 1 / 2 ^ n` is negligible. -/
 public theorem negligible_bitString_two_pow :

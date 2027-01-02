@@ -224,17 +224,6 @@ end UnsaltedAttack
 
 /-! ### Concrete Salted-vs-Unsalted Separation and Non-Vacuity Witnesses -/
 
-private theorem sep_arith {adv : ℝ}
-    (h : adv ≤ (4096 : ℝ) / ((Fintype.card (BitString 20) : ℝ) * (Fintype.card (BitString 2) : ℝ)) +
-      0 + 2 * Real.log 2 * ((8 : ℝ) + 4) * ((2 * 0 + 1 : ℕ) : ℝ) / (4096 : ℝ) +
-      (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hR : Fintype.card (BitString 2) = 4 := by norm_num [BitString.card]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, hR, h2pow] at h
-  linarith
-
 private theorem sep_flip_inj (pk : Bool) :
     Function.Injective (fun r : BitString 2 => if pk then r + (fun _ => true) else r) := by
   cases pk
@@ -283,18 +272,20 @@ public theorem salted_vs_unsalted_pke_separation :
   refine ⟨⟨hS, isQueryBounded_unsaltedPKETableAdversary f _ hS,
     advantage_unsaltedPKETableAdversary_realIdeal_eq ($ᵗ Bool) (fun pk _ => sep_flip_inj pk) hS,
     advantage_unsaltedPKETableAdversary_lr_eq ($ᵗ Bool) (fun pk _ => sep_flip_inj pk) hS⟩,
-    fun A hA => sep_arith <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedPKERealIdeal_le_of_hit_le (P := 4096) (ε := 0)
-        ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+    fun A hA => salted_sep_arith
+      (airom_saltedPKERealIdeal_le_of_hit_le (P := 4096) (ε := 0) ($ᵗ Bool) f A hA
+        (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedPKEHit_eq_zero_of_zero_queries O ($ᵗ Bool) f
             (hA.online_bounded σ)]
-          simp,
-    fun A hA => sep_arith <| by
-      simpa only [Nat.cast_ofNat, mul_zero] using airom_saltedPKELR_le_of_hit_le (P := 4096)
-        (ε := 0) ($ᵗ Bool) f A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+          simp)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card]),
+    fun A hA => salted_sep_arith
+      (airom_saltedPKELR_le_of_hit_le (P := 4096) (ε := 0) ($ᵗ Bool) f A hA
+        (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedPKEHit_eq_zero_of_zero_queries O ($ᵗ Bool) f
             (hA.online_bounded σ)]
-          simp⟩
+          simp)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])⟩
 
 /-- Non-vacuity check: boundary case `P = 0`, `T = 0`, `Salt = Unit` (`|Salt| = 1`). -/
 private example :
