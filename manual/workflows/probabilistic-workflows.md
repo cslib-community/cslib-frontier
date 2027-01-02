@@ -201,6 +201,428 @@ In multi-hop security proofs, chain `Game.advantage_comm`, `Game.advantage_trian
 `negligible` (or `negligible using hbound` after applying each hardness assumption to obtain the
 negligibility of `Adv(Bᵢ A, ·)`).
 
+## Prove statistical simulation with correlated coins
+
+Suppose a referee sees two messages for an equality test. A client sees those replies
+and chooses the inputs to an addition. Can the two protocols share randomness?
+The answer depends on the **joint** law. In the
+[worked example](../../CslibFrontier/Crypto/Protocols/MPC/PSM/Disclosure.lean)
+both calls have the right marginal coins even if they reuse the same additive mask.
+Over a field of size q, reuse costs exactly 1 − 1/q in total variation. Adding an
+independent offset to the old mask makes the cost equal to the distance of the offset
+law from uniform. An offset concentrated at one value gives no improvement.
+
+### Specify the interaction
+
+Use [Disclosure](../../CslibFrontier/Crypto/Protocols/Disclosure.lean) for a fixed number
+of passive, statistical calls with deterministic behavior once the coins are supplied.
+
+1. Write `Disclosure.round leak send`. The client chooses `x` and receives `send x r`.
+   A simulator gets just `leak x`. It can output any distribution on the reply type.
+2. Use `P.seq Q` for feedback. The client supplies a first input and a function from the
+   first reply to the next input. The simulator commits to the first reply before seeing
+   the next release. Its continuation can use the first public history and reply.
+   `seq_assoc` lets you rebracket a sequence by reindexing the joint source.
+   Use `Disclosure.together` for two fixed sends with both releases available up front.
+3. Supply the joint law π once at the end. `Private π ε` asks for **one** simulator
+   for all plans. It may depend on π. Each plan's full transcript law must be within
+   ε of its simulated law, in event total variation. On independent coins,
+   `Private.seq` adds the two tolerances.
+
+The raw structure only equates ideal laws of plans with identical public behavior on
+every hypothetical transcript. The constructors enforce online access. If you define
+a new constructor, check this order explicitly. The client here chooses all inputs.
+There are no corrupted parties, concurrent sessions, delivery schedules, aborts or time
+budgets. Establish output correctness separately. For machine emulation and adversarial
+network access, use the [UC workflow](uc-tcb-audit.md).
+
+### Work backwards from a privacy goal
+
+Start with the rules below for any expression built from rounds with inhabited reply
+types, sequences, deterministic resource maps and public choices. Lean derives
+`TraceComplete` for these constructors. A raw `Disclosure` only has an extensionality
+law. In particular it might rule out the simulator you need.
+
+| Goal | Use |
+|---|---|
+| A perfect simulator exists | `private_zero_iff` compares two paths. For finite evaluators on nonempty samples `private_iff_count` decides the question. |
+| A simulator exists within total variation ε | `private_iff_cost` gives two inequalities on a common table. `private_of_counts` certifies proposed integer allocations. |
+| A component can replace another under shared randomness | If the original admits a plan, `refines_iff_switch` characterizes preservation of perfect privacy after every prefix. |
+| Remove a suffix with a probe and a perfect reference simulator | `Probe.seq_iff` gives a smaller equivalent problem at the same ε. |
+
+At error zero fix a transcript v. Take two plans with identical releases **along v**.
+The two events on the coins producing v must have the same probability. These
+equalities alone suffice to construct one online simulator. At a sequence,
+`checks_seq` combines event pairs by forming rectangles. Fixing the first reply
+fixes which continuation to use, so this test no longer involves functions from
+first replies to subsequent inputs. The joint source assigns each rectangle its
+actual mass. Multiplying marginal probabilities would silently assume independence.
+
+At arbitrary error, [Cost](../../CslibFrontier/Crypto/Protocols/Disclosure/Cost.lean)
+takes a continuation k(h, v, A) of the public history, transcript and corresponding
+coin event. A round sums over replies and takes the supremum over inputs. A sequence
+runs that calculation backwards. For each prefix path, compute the suffix cost,
+passing the combined history, replies and rectangle to k. Then aggregate those
+costs in the prefix. This is `cost_seq`.
+
+For source π, seek one nonnegative table a(h, v) satisfying both conditions.
+
+1. With terminal cost a(h, v), the result is at most 1.
+2. With terminal cost max(π(A) − a(h, v), 0), the result is at most ε.
+
+The first check lets an online simulator **dominate** the table. Allocate each
+prefix reply the supremum of its continuation demands, then normalize inside
+each branch. The second check bounds the missing probability for every client plan.
+Conversely an actual simulator's path probabilities form such a table. Finite
+alphabets give linear feasibility constraints after expanding maxima and positive
+parts. The development verifies the characterization and checks proposed counts.
+Finding optimal positive-error allocations remains a separate problem.
+
+Error tolerances and table entries are finite. Costs and multiplicative factors
+may be infinite. For example, sending the private input n from the natural numbers
+with no release forces unit demand on every n. No finite multiple of one simulator's
+law can cover all those point masses. The evaluator file checks this example.
+
+### Run a finite example
+
+The [executable client](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+starts from two uniform bits. Reveal a bit of side information. Then let the client
+publicly choose one mask and privately choose the message to mask. Use
+[`offer` and `supply`](../../CslibFrontier/Crypto/Protocols/Disclosure/Choice.lean)
+to express the choice and the two projections of the same source. No probe can
+recover both coins from the one-bit reply of a branch.
+
+| First reply | `factorCount` on four seeds | Optimal multiplicative factor | Perfect privacy |
+|---|---:|---:|---|
+| Parity | 4 | 1 | Yes |
+| First bit | 8 | 2 | No |
+
+The [evaluator](../../CslibFrontier/Crypto/Protocols/Disclosure/Evaluate.lean)
+computes the least b such that one simulator gives every real transcript at least
+1/b of its real probability on each plan, for nonempty finite examples. It nests
+two cost evaluations. For each history and transcript find the largest matching
+real mass, then compute the worst total demand. This can revisit many paths.
+Use executable round functions and reducible names such as `abbrev` for expressions
+so Lean can infer the evaluators. A sampler `Ω → R` wires a uniform, finite,
+nonempty seed into the protocol. Rewrite by `private_iff_count` and use
+`decide +kernel` on small goals. Numerical `#eval` results are separate from proofs.
+
+At zero error `private_seq_offer_iff` lets you check each branch of a nonempty
+public menu separately, even when the client can select one based on the prefix.
+This works for restricted simulators too. At positive error this fails.
+In `offer_gap` a uniform displayed index matches any fixed choice with probability
+1/n. An adaptive choice always matches and can reveal a private bit.
+Each fixed branch admits error 1/n while the offered choice needs at least 1/2.
+The checked four-index example gives a strict gap at error 1/4.
+
+### Replace a component in context
+
+Start with [`private_seq_zero_iff`](../../CslibFrontier/Crypto/Protocols/Disclosure/Contract.lean).
+Suppose the suffix Q has at least one input plan. For any two components P and Q,
+even with restricted simulators, perfect privacy of `P.seq Q` is equivalent to
+both of the following conditions.
+
+1. P alone is private under its marginal law.
+2. After each public history h and reply v, **one** simulator for Q serves all
+   conditional laws of the remaining coins that could occur there. This is
+   `Q.Serves (P.residual π h v)`. Ignore conditioning events of probability zero.
+   Even at unreachable histories a continuation strategy must exist.
+
+For a trace-complete suffix, `serves_iff` reduces this family to **pairs** of
+coin laws, including equal pairs. Two laws are compatible if one perfect simulator
+can serve both. For trace-complete components a replacement refines a component
+if it accepts all the original pairs. The guarantee concerns perfect privacy.
+Check functional correctness separately.
+
+Why pairs? Two plans can produce the same public history and reply while inducing
+different conditional laws on the remaining coins. Both laws now face the same
+continuation simulator. The proof of `Refines.after` conditions on those two
+events, treating zero probabilities separately. `Refines.seq` proves preservation
+on both sides of a sequence for components with inhabited original plan spaces.
+
+Conversely, test with a single prefix `switch`. It takes a private bit x and replies
+with x XOR b for a random bit b, with no release. Sample b fairly and choose the
+remaining source μ or ν according to b. On a given reply the two values of x put
+the simulator in the same position with opposite underlying source choices.
+`switch_private_iff` makes this equivalent to compatibility of μ and ν.
+Thus testing preservation after this one prefix for **all joint laws** characterizes
+replacement after every prefix, assuming the two components are trace-complete
+and the old one has a plan. The switch is fixed. The law still varies. The theorem
+concerns perfect privacy in this algebra, without a claim about arbitrary
+interactive machines.
+
+The [mask example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+checks a strict replacement. If returning **both** masked copies of a message is
+private after some prefix, letting the client publicly select **one** of them is
+also private after that prefix. Project the equal reply laws on each compatible
+pair of sources. The converse fails. Take independent uniform bits b and z. Hide
+the first message with b and the next one with z and z XOR b. Either second mask
+alone is fresh. Seeing both replies gives their parity b and hence the first
+message. The client proves the two privacy judgements with `private_iff_count`.
+
+### Reuse a simulator across UC protocols
+
+Suppose you have proved a protocol secure for every setting of a parameter.
+Could those proofs have given the simulator the parameter for free?
+
+[UniformEmulates](../../CslibFrontier/Crypto/Protocols/UC/Uniform.lean)
+takes a real and an ideal protocol indexed by the same type W. A selection
+`w : ℕ → W` fixes the member at each security parameter k. The choice `w k`
+persists throughout one execution. It can affect the caller and the subroutine.
+There is no selection port. The simulator can still learn through its usual
+interface. For each allowed adversary choose a simulator **before** quantifying
+over selections. Distinguish these two goals.
+
+| Goal | When the simulator is chosen |
+| --- | --- |
+| Every selected protocol emulates the selected ideal | After the selection |
+| The family satisfies `UniformEmulates` | Before the selection |
+
+Take W to be `Unit`. The equivalences `uniformEmulates_const` and
+[`uniformEmulatesOn_const`](../../CslibFrontier/Crypto/Protocols/UC/UniformComputational.lean)
+recover Frontier's `UC.Emulates` and `Computational.EmulatesOn` exactly. The first
+bounds calls and leaves local computation unrestricted. The second keeps the
+same strict-PPT profiles, tester restrictions and auxiliary-input samplers.
+For `Computational.Realizes` also check honest efficiency, unrestricted profiles
+and canonical port encodings. See the
+[UC audit](uc-tcb-audit.md) for the differences from
+[Canetti, Definition 9](https://par.nsf.gov/servlets/purl/10256860).
+Both results use Frontier's static corruption and typed ports. A hidden index
+can select arbitrary code at each k. The theorem gives no efficiency certificate
+for the selected family. For an external service shared with other protocols
+see [Canetti, Dodis, Pass and Walfish](https://cs.nyu.edu/~dodis/ps/uc-global.pdf)
+on global setup. The index carries no shared mutable state.
+
+There is a close precedent in secure compilation.
+[Abate et al., §4.1](https://arxiv.org/pdf/1807.04603v6#page=8)
+use one source context per target context across all programs (RrHC).
+Their comparison is equality of trace sets.
+[Patrignani et al.](https://squera.github.io/pdf/uc-is-sc-j.pdf)
+connect UC and robust compilation.
+[Computational RHC, Definition 6](https://arxiv.org/pdf/2401.15041v1#page=4)
+allows the source context to depend on the program. The question here is how
+to check uniformity across UC executions when a member can vary with k.
+
+For a **fixed** ideal F, use `uniformEmulates_iff_anchor`.
+
+1. Pick one member and prove its ordinary UC emulation of F.
+2. Compare each real member with that reference using the forwarding adversary
+   on both sides. One negligible error per environment budget must work across
+   all members. This comparison no longer involves F or a simulator.
+
+Both steps are necessary. An alternative is `uniformEmulates_iff_reference`.
+Jointly simulate each selection with a reference selection. Each pair may have
+its own simulator and polynomial bound. Any two valid simulators for the
+reference give indistinguishable results there, so one of them works throughout.
+This is the same [difunctional relation](../../CslibFrontier/Crypto/Protocols/Simulation.lean)
+argument as `Disclosure.serves_iff_reference`. For the classical rectangle law
+see [Backhouse and Oliveira, equation 24](https://people.cs.nott.ac.uk/psarb2/MPC/OnDifunctions.pdf#page=7).
+The computational version `uniformEmulatesOn_iff_anchor` compares real executions
+for each eligible adversary and admitted test, retaining the original samplers.
+It does not assume a computational dummy-adversary theorem.
+
+To replace a subroutine, use `UniformEmulates.compose` with a common polynomial
+call bound on the callers. In the [AND example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean),
+compose a family realizing bit oblivious transfer (OT) with `ReceiverAnd.inOT`.
+Apply `UniformEmulates.trans` with the existing
+[`realizes_receiverAnd`](../../CslibFrontier/Crypto/Protocols/UC/Constructions/ReceiverAnd.lean)
+lifted by `uniformEmulates_const`. The outer simulator works for all choices
+of OT implementation. A family proof for the OT implementations is a premise.
+For strict-PPT profiles, `UniformEmulatesOn.oneChild` still requires the
+dummy adversary and composed simulator eligibility proofs, plus admission
+and return of the absorbed test for each selection. An arbitrary selection can
+make the absorbed caller inefficient. The premises may use the fact that the
+child simulator works for the entire family.
+
+### Test the quantifiers on one network bit
+
+The [flag service](../../CslibFrontier/Crypto/Protocols/UC/UniformExamples.lean)
+returns a bit on every network request and stays silent on the party port.
+Against a fixed ideal flag, any one sequence of bits can be replayed perfectly
+by a simulator that knows the sequence. In contrast, a single simulator for
+the two constant sequences would force a one-query reader to see the same bit
+in both worlds.
+
+* **Infinite families.** Member i raises its flag only at k = i. Every finite
+  subfamily shares a simulator. Selecting i = k defeats any bound uniform in i.
+  `pulse_iff` gives the exact boundedness criterion. This explains the use of
+  arbitrary selections in `execClose_along_iff`. Picking a near-worst member at
+  each k turns bounds for all selections into one uniform bound.
+* **Least disclosure.** A label can select an entire simulator before execution,
+  including its call bound. This is a mathematical choice with no algorithmic
+  cost claim. If every selection can emulate a fixed ideal, a label suffices
+  exactly when the real dummy executions within each label are indistinguishable.
+  For the flag it is enough and necessary to know the sequence up to finitely
+  many positions. This statement concerns an advance label on the entire
+  selection, distinct from the online releases in `Disclosure.seq`.
+  The equal-label condition resembles [declassified noninterference](https://software.imdea.org/~ab/Publications/wyliwyl.pdf#page=5).
+  Here the observations are equivalence classes of real UC executions.
+  Compare [Haagh et al., Theorem 1](https://arxiv.org/pdf/1806.07197v1#page=6)
+  on passive MPC, where a simulator can run a compatible input obtained by
+  inversion. Here a compatible representative is selected by mathematical
+  choice and individual emulatability supplies its simulator.
+* **Varying ideals.** Consider (real, ideal) flag pairs (0,0), (1,1), (1,0).
+  One label reveals the real bit. Another just says whether the bits match,
+  allowing forwarding on a match and replay of 1 otherwise. A label coarser
+  than both must identify all three. The same ideal 0 would then need to
+  simulate both real bits. `no_least_release` lifts this obstruction to all
+  sequence pairs. There the second label hides the real sequence on a match
+  and reveals it on a mismatch.
+
+### Turn a finite privacy check into a UC theorem
+
+The [fresh service](../../CslibFrontier/Crypto/Protocols/Disclosure/UC.lean)
+takes a whole plan and returns a transcript in one activation. Requests
+may depend on earlier replies. Every request draws fresh coins. Equality of
+one-request laws implies equality of all these executions by a state kernel.
+Conversely, a test for any one transcript at the honest port detects a fixed
+difference forever, regardless of the simulator.
+
+For a nonempty family of samplable sources, `serves_iff_uniformEmulates`
+therefore characterizes `Serves` by emulation of one such sampler whose
+reply law matches a single legal strategy on every plan. A real sampler
+for any one source can implement the common law. The ideal sampler sees
+the plan. Its **law** has to match the online strategy. The implementation
+does not acquire the strategy's information restrictions.
+
+For one sampler, rewrite ordinary realization of some such ideal by
+`← private_iff_realizes`, then use `private_iff_count`. The
+[checked example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+reduces the criterion for **every** wiring from two uniform bits to
+`factorCount wire ≤ 4`. Parity gives 4 and projection gives 8. The conclusion
+allows arbitrary bounded UC interaction between requests. Interruptions inside
+a plan, reused coins across requests and the delivery of a particular intended
+functionality require separate proofs.
+
+### Eliminate a suffix from the proof
+
+For a suffix Q, prove perfect privacy at a reference source ρ. Then construct a
+`Probe`. It samples a private challenge and chooses a plan with three properties.
+
+- All challenges have the same public history along each fixed transcript.
+- Decoding a real reply with its challenge recovers the effective coins pointwise.
+- For **every** fixed reply, decoding with a fresh challenge gives ρ. Cover even
+  replies that an honest execution could never produce.
+
+Now apply `Probe.seq_iff`. For any prefix P and joint coins (r, t) with law π,
+you only need to simulate the following pair to within the original tolerance.
+
+| Real comparison | Ideal comparison |
+|---|---|
+| The reply of P on r, paired with the unused t | One prefix simulator's reply, paired with an independent sample from ρ |
+
+This equivalence keeps correlations between the prefix and the remaining coins. It
+requires neither a probe nor perfect simulation for P. For necessity, try the private
+challenge as a constant continuation and decode the last reply. In the real run the
+decoder returns t. In the ideal run even conditioning on both replies leaves the
+challenge hidden. For sufficiency, use the prefix reply to choose the next input,
+apply Q to the retained coins and use its perfect reference simulator.
+For two rounds, `Probe.seq_iff_together` also equates online and simultaneous privacy.
+
+The construction `Probe.seq` pairs independent challenges for two tested components.
+For two single rounds, `Probe.together` pairs their tests against the unrestricted
+joint simulator of `Disclosure.together`. The **real** coins can have any joint law.
+With perfect reference simulation, `Probe.private_iff` gives a necessary and sufficient
+condition at each ε. The real law must be within ε of the product reference.
+`Probe.finite` shows that a probe by itself forces finitely many effective coin values.
+`Probe.uniform` shows that perfect reference simulation then forces equiprobability.
+Project away unused randomness before looking for a probe. Finding a probe remains a proof task.
+
+### Check the boundaries
+
+- In the [PSM client](../../CslibFrontier/Crypto/Protocols/MPC/PSM/Disclosure.lean),
+  `fknEqProbe` uses random unequal inputs. Even a simulator returning a zero-sum reply
+  must pass the fixed-reply test. `asUnit` maps that exceptional sum to one before
+  dividing by the private difference. `fknEqThenAdd_iff_add` reduces the adaptive
+  experiment to the existing one-call `PSMScheme.IsStatisticallyPrivate` predicate
+  for addition with the offset as its randomness. The file includes a kernel-checked
+  execution modulo five. The distributional definitions use noncomputable PMFs.
+- In the [separation](../../CslibFrontier/Crypto/Protocols/Disclosure/Separation.lean),
+  a first call shows a uniform index and bit. A second flips the bit only when asked
+  for that index. Both calls in isolation perfectly hide the request. With the same coins
+  a fixed request changes the bit with probability at most 1/n. An adaptive client
+  can force either outcome relative to the first bit. One simulator covering both
+  choices must incur error at least 1/2. Four indices already separate the models.
+  Conversely, `exists_probe_separation` keeps a probe but drops perfect reference
+  simulation. Two bits agree with probability 3/4. The client can suppress the last
+  bit or test it against the first. Even with the probe, simultaneous simulation at
+  error 1/4 succeeds and adaptive simulation at that error fails.
+- For [random relabeling](../../CslibFrontier/Crypto/Protocols/Disclosure/Orbit.lean),
+  the client chooses a configuration and the simulator learns its orbit. On a nonempty
+  space, equality of simulation and source error **for every law and tolerance** holds
+  exactly when some configuration distinguishes all group elements. Without such a
+  configuration, the identity shuffle gives a strict counterexample. For words over
+  n + 1 symbols the threshold is length n. One missing symbol is forced by bijectivity,
+  while two missing symbols can be swapped.
+
+### Recognize related results
+
+For finite one-round experiments the optimization is the directed comparison of a
+release channel with a reply channel by stochastic postprocessing. See
+[Raginsky, equation (3)](https://maxim.ece.illinois.edu/pubs/raginsky_ISIT11.pdf#page=2)
+on Le Cam deficiency, allowing for the normalization of variation. In particular,
+[Torgersen, Theorem 1(ii)](https://scispace.com/pdf/comparison-of-translation-experiments-47ab0w9hmn.pdf#page=7)
+covers the translation case. On a finite group, convolving any law with uniform leaves
+uniform. Comparing the uninformative uniform experiment with translated copies of a
+law thus yields its distance from uniform. See also
+[Paterson's treatment](https://www.cambridge.org/core/journals/canadian-journal-of-mathematics/article/amenability-and-translation-experiments/AC1376E8EC59E0676EDF4D045F553763).
+The probe proof uses a fixed-reply obligation that works against every allowed simulator
+and preserves an arbitrary correlated prefix.
+
+There are two useful comparisons for the online part.
+[De Oliveira, Definition 2](https://henriquedeoliveira.com/wp-content/uploads/2020/12/blackwells-informativeness-theorem-using-diagrams.pdf#page=6)
+formalizes adapted postprocessing of signals. Here a later input can depend on the simulated
+reply. [Wilde et al., Definition 36 and Theorem 37](https://arxiv.org/pdf/1808.01498#page=41)
+recover an environment state to compare channels. The probe must additionally produce
+a specified reference law against *every fixed reply* of any simulator.
+For the adaptive matching idea in a different privacy model, compare
+[Bun, Gaboardi and Wagaman, section 1.3](https://drops.dagstuhl.de/storage/00lipics/lipics-vol368-forc2026/html/LIPIcs.FORC.2026.22/LIPIcs.FORC.2026.22.html#S1.SS3).
+
+For the pair relation compare
+[Bordenabe et al., §5.2 and Theorem 10](https://arxiv.org/pdf/1604.04983#page=10)
+on collateral leakage in hidden Markov models. They compare gains across priors.
+The binary context here tests preservation of perfect simulation. For finite trace-complete
+components that are private for every law and admit a plan, sample a full-support
+plan independently of the coins.
+Recording the plan together with its reply gives a channel from coins to
+observations. Compatibility is then equality of the output laws, so inclusion
+reduces to the kernel order of
+[Rosenthal, Theorem 1 and Lemma 2](https://arxiv.org/pdf/2510.08709v3#page=7).
+The XOR leak itself appears with reversed replies in
+[Kawamoto et al., Example 3.15](https://staff.aist.go.jp/yusuke.kawamoto/papers/LMCS2017.pdf#page=12).
+
+For fixed finite interactive systems the positive-part recursion specializes
+[Lyu, Appendix A.1.1, equations (19) and (24)–(26)](https://arxiv.org/pdf/2207.09397#page=14)
+at zero log ratio. For scaled domination compare the quantum strategy result of
+[Gutoski and Watrous, Theorem 9](https://arxiv.org/pdf/quant-ph/0611234#page=14).
+Here both cost constraints must hold for one release-indexed table.
+
+In a finite single round with full input support the logarithm of the factor
+is conditional maximal leakage given the release by
+[Issa et al., Theorem 6](https://arxiv.org/pdf/1807.07878#page=16).
+For a finite sequence with nonempty inputs and common finite reply alphabet,
+compare [Liu, Attias and Roy, Definition 3.1 and Theorem 3.2](https://papers.neurips.cc/paper_files/paper/2024/file/19a94fdf9e1c5b387830e4c4fef6972a-Paper-Conference.pdf#page=5).
+Use reachable releases as contexts. If release alphabets differ, take their product
+and read the current coordinate. Experts select consistent private inputs online.
+Conditional reply probabilities multiply to the real path mass, with
+arbitrary predictions after zero-probability prefixes. Maximizing over the experts
+gives the largest demand at that path. Summing over replies and maximizing over
+context trees gives the worst contextual Shtarkov sum. These comparisons are
+mathematical interpretations. The Lean proofs are independent and include no
+translations to these other models.
+
+The PSM model comes from [Feige, Kilian and Naor](https://doi.org/10.1145/195058.195408).
+For the equality construction compare
+[Zhao and Sun, sections 3 and 4.3](https://www.mdpi.com/1099-4300/23/11/1461).
+For uniform orbit simulation see
+[Hiwatashi and Eriguchi, Proposition 3](https://drops.dagstuhl.de/storage/00lipics/lipics-vol362-itcs2026/html/LIPIcs.ITCS.2026.76/LIPIcs.ITCS.2026.76.html#S4.SS1).
+[Alon and Lovett, section 1.1](https://theoryofcomputing.org/articles/v009a015/v009a015.pdf#page=6)
+study closeness to distributions uniform on an action.
+[Burness, Examples 5.2](https://seis.bristol.ac.uk/~tb13602/docs/burness_proceedings_4.pdf#page=38)
+gives the classical group-theoretic threshold. The Lean results concern the optimal
+simulation error over arbitrary coin laws. These comparisons are mathematical context,
+with no formal translation between libraries or models.
+
 ## Compare two runs one step at a time
 
 To relate two iterative or stateful computations without inducting on full transcripts by hand:
