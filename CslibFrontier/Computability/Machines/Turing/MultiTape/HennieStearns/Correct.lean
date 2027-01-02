@@ -11,23 +11,32 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearn
 import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.MoveHistory
 public import Mathlib.Data.Nat.Log
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Simulate
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 
 /-!
-# The Hennie–Stearns theorem
+# Native Hennie–Stearns simulation with two work tapes
 
-The two-work-tape machine `hennieStearns tm` simulates the first `t` transitions of a
-`k`-work-tape source within `(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps. The theorem
-`hennieStearns_recorded_prefix` starts from finitely supported work tapes, and
-`hennieStearns_prefix` includes the boot from the ordinary blank work tapes. Both cover finite
-prefixes of halting and infinite runs.
+This is a native formulation of the Hennie–Stearns construction. [HennieStearns1966],
+Theorem 1 (printed p. 541), sets input and output aside and counts two tapes. The native
+simulator `hennieStearns tm` has two work tapes in addition to a read-only input tape and a
+write-only output tape. No bridge to the paper's I/O-free model is proved here.
 
-The machine represents each step of `tm` (`rep_step`) in time `1 + ∑ 80 · 2 ^ j` over the levels
-`j` of the moves of the moving tracks. Along the run, the moves of each track have the levels of
-a run of moves of a balanced track (`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the
-weights `2 ^ j` of these moves on each track is at most `t (log₂ (t + 1) + 1)`.
+The simulator realizes the first `t` transitions of a `k`-work-tape source within
+`(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps. For a source with finitely supported work tapes,
+`hennieStearns_recorded_prefix` starts the simulator with marked, preloaded zones.
+`hennieStearns_prefix` includes the boot from ordinary blank work tapes. Both cover finite
+prefixes up to and including the first halt, as well as finite prefixes of infinite runs.
+
+For a source transition with a live successor, `rep_step` gives a representation of that
+successor in at most `1 + ∑ 80 · 2 ^ j` simulator steps, summing over the move levels `j` of the
+moving tracks. For a terminal source transition, `step_halt` gives one simulator step that halts
+with the source's cumulative output mapped by `Sum.inl`; it does not claim a representation of
+the terminal configuration.
+
+Along the run, the moves of each track have the levels of a run of moves of a balanced track
+(`ZTrack.SameLen`). By `ZTrack.cost_le`, the sum of the weights `2 ^ j` of these moves on each
+track is at most `t (log₂ (t + 1) + 1)`.
 
 At each live source observation, `Rep` identifies the simulator’s actual tape contents, input
 head, control state, and cumulative output. The simulator’s finite control and alphabet depend
@@ -38,15 +47,15 @@ fits in the interval of cells the source head has already visited.
 
 ## Main results
 
-* `Turing.MultiTapeTM.hennieStearns_recorded_prefix` proves the time simulation of
-  [HennieStearns1966], Theorem 1, p. 541. The same observation also bounds visited space
-  and recovers the output and halt status.
+* `Turing.MultiTapeTM.hennieStearns_recorded_prefix` bounds time and visited work space and
+  recovers cumulative output and halt status at the same simulator observation.
 * `Turing.MultiTapeTM.hennieStearns_spec` specializes the clock and output to halting runs.
 
 ## References
 
 * [F. C. Hennie and R. E. Stearns, *Two-tape simulation of multitape Turing
   machines*][HennieStearns1966]
+  ([public copy](https://www.ccs.neu.edu/home/viola/classes/papers/HennieStearns66.pdf))
 -/
 
 public section
@@ -227,17 +236,18 @@ noncomputable def recordedCfg (c₀ : Cfg k Symbol State x) (J : ℕ) :
 
 end HennieStearns
 
-/-- **Hennie–Stearns prefix simulation** ([HennieStearns1966], §3, pp. 535–541).
-A single preloaded configuration simulates all prefixes of a source with finitely many recorded
-symbols on each tape. Its initial level boundaries enclose the recorded tapes. The paper starts
-with unmarked zones. Time and visited space are measured from the preloaded configuration. The
-paper gives `a n log₂ n` for `n > 1`.
+/-- **Native prefix simulation from marked preloaded zones.**
+A single preloaded configuration of the simulator, with two work tapes and separate input and
+output tapes, serves every prefix through the first halt of a source with finitely supported
+work tapes. Time and visited space are measured from that configuration, whose marked level
+boundaries enclose the recorded data. In contrast, the construction of [HennieStearns1966],
+Theorem 1 (printed p. 541), starts with unmarked zones and sets I/O aside.
 
 At a live observation the simulator represents the source's work tapes relative to their heads,
-input position, state and output. The paper's stopping operation leaves its configuration fixed.
-A native transition to `none` may emit a symbol and move a head. At that step the observation
-recovers cumulative output and halt status. The same time bounds visited work cells by `320 s + 10`
-for source visited space `s`. -/
+input position and state. At every observation, including the first halt, it recovers cumulative
+output and halt status and has visited at most `320 * s + 10` work cells, where `s` is the source's
+visited work space. A native transition to `none` may emit a symbol and move a head, unlike the
+paper's stopping operation, which leaves its configuration unchanged. -/
 theorem hennieStearns_recorded_prefix (c₀ : Cfg k Symbol State x)
     (finite : ∀ i, {z | c₀.workTapes i z ≠ none}.Finite) :
     ∃ J, Rep c₀ (fun i => ZTrack.ofTape (c₀.workTapes i) (c₀.workTapePos i)) J (recordedCfg c₀ J) ∧
@@ -253,9 +263,9 @@ theorem hennieStearns_recorded_prefix (c₀ : Cfg k Symbol State x)
   change |(![0, 1] : Fin 2 → ℤ) i| + 0 ≤ 2
   fin_cases i <;> decide
 
-/-- With ordinary blank work tapes the simulator boots on `x.map Sum.inl` and the clock includes
-that boot. Each finite prefix through the first halt has the joint bounds of `PrefixRun`, including
-prefixes of an infinite computation. -/
+/-- From ordinary blank work tapes the native simulator boots on `x.map Sum.inl`, and the clock
+includes that boot. The joint bounds of `PrefixRun` hold for each finite prefix up to and
+including the first halt, and for each finite prefix of an infinite run. -/
 theorem hennieStearns_prefix {n : ℕ}
     (live : ∀ m < n, (tm.runFrom (tm.initCfg x) m).state ≠ none) :
     ∃ T, PrefixRun tm (tm.initCfg x) ((hennieStearns tm).initCfg (x.map Sum.inl)) n T :=
@@ -263,8 +273,9 @@ theorem hennieStearns_prefix {n : ℕ}
     fun _ => blankTrack_balanced, fun _ => by change |(0 : ℤ)| + 1 ≤ 2; decide⟩ live
 
 /-- Halting-run corollary of `hennieStearns_prefix`. If the source halts on `x` within `t` steps,
-the two-work-tape simulator halts on `x.map Sum.inl` with the mapped source output within
-`(80 k + 2) (t + 1) (log₂ (t + 1) + 1)` steps. -/
+the native simulator, with two work tapes and separate input and output tapes, halts on
+`x.map Sum.inl` with the mapped source output within `(80 k + 2) (t + 1) (log₂ (t + 1) + 1)`
+steps. -/
 theorem hennieStearns_spec {t : ℕ} (hhalt : (tm.runFrom (tm.initCfg x) t).Halted) :
     ∃ T ≤ (80 * k + 2) * (t + 1) * (Nat.log 2 (t + 1) + 1),
       ((hennieStearns tm).runFrom ((hennieStearns tm).initCfg (x.map Sum.inl)) T).Halted ∧
