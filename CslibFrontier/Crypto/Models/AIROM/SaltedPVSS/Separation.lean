@@ -53,7 +53,6 @@ namespace Cslib.Crypto.AIROM.SaltedPVSS
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped Probability
 
 /-! ### Fixed-Point Counting Helper for Uniform Random Oracles -/
 
