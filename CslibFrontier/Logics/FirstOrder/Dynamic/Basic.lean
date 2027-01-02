@@ -171,7 +171,7 @@ def MaintainsOn (q : Query.{u, v, w} L k) (s : State L Aux A) (H : Set (List (Ch
     (P.runFrom s ds).Holds P.answer x ↔ x ∈ @q A (inputAfter s.input ds)
 
 /-- A program does not influence its input. -/
-theorem input_runFrom (s : State L Aux A) (ds : List (Change L A)) :
+private theorem input_runFrom (s : State L Aux A) (ds : List (Change L A)) :
     (P.runFrom s ds).input = inputAfter s.input ds := by
   induction ds generalizing s with
   | nil => rfl
