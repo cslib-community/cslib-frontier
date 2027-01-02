@@ -37,15 +37,16 @@ register_result "airom-salted-group-ka-scheme" where
   ]
   review := .recorded
   scope := "Library-original formalization of salted random-oracle m-party Burmester-Desmedt \
-    cyclic-ring Diffie-Hellman authenticated group key agreement over an additive F-module (G, g) \
-    indexed by ZMod m ([NeZero m]) with salted key derivation K = H(a, (transcript, sharedKey)). \
-    Proves exact multi-party raw secret agreement (bdDeriveShared_transcript) and identical \
-    session-key derivation across all m participants (bdDeriveKey_transcript, bdDeriveKey_eq_all), \
-    round-2 cyclic telescoping consistency (sum_bdRound2_eq_zero), generator-injectivity-free \
-    round-1 determination of transcripts and shared secrets, adaptive multi-session real-vs-random \
-    and left-vs-right session-key indistinguishability experiments/games (with up to q adaptive \
-    honest execute queries on sid != testSid before and after test), standalone trapdoor-free \
-    BD-CDH and blind hitting/extraction experiments, and exact experiment query bounds."
+    cyclic-ring Diffie-Hellman unauthenticated group key agreement over an additive F-module \
+    (G, g) indexed by ZMod m ([NeZero m]) with salted key derivation \
+    K = H(a, (transcript, sharedKey)). Proves exact multi-party raw secret agreement \
+    (bdDeriveShared_transcript) and identical session-key derivation across all m participants \
+    (bdDeriveKey_transcript, bdDeriveKey_eq_all), round-2 cyclic telescoping consistency \
+    (sum_bdRound2_eq_zero), generator-injectivity-free round-1 determination of transcripts and \
+    shared secrets, adaptive multi-session real-vs-random and left-vs-right session-key \
+    indistinguishability experiments/games (with up to q adaptive passive honest execute queries \
+    on sid != testSid before and after test), standalone trapdoor-free BD-CDH and blind \
+    hitting/extraction experiments, and exact experiment query bounds."
 
 register_result "airom-salted-group-ka-bfrom" where
   title := "BF-ROM bounds and conditional BD-CDH reduction steps for salted group key agreement"
