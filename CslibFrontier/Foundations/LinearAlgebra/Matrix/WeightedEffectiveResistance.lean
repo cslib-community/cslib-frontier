@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.LaplacianEnergy
 public import Mathlib.Logic.Relation
 import Mathlib.LinearAlgebra.FiniteDimensional.Basic
-import Mathlib.LinearAlgebra.Matrix.ToLin
+import Mathlib.LinearAlgebra.Matrix.ToLin -- shake: keep
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 

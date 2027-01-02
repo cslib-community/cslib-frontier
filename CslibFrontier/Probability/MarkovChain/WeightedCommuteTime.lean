@@ -11,7 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.WeightedEffectiveResistance
 public import CslibFrontier.Probability.MarkovChain.Conductance
 public import CslibFrontier.Probability.MarkovChain.HittingTime
-import Mathlib.LinearAlgebra.Matrix.Notation
+import CslibFrontier.Tactic.ENNRealToReal
+import Mathlib.LinearAlgebra.Matrix.Notation -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -94,16 +95,14 @@ private theorem laplacian_mulVec_hittingTime_toReal (hA : A.IsSymm)
   change A.laplacian *ᵥ H = _
   have hoff (x : V) (hxv : x ≠ v) : (A.laplacian *ᵥ H) x = w x := by
     have hwx : 0 < w x := rowSum_pos_of_reachable_ne h_nonneg (h_conn x v) hxv
-    have hterm (y : V) : P x y * hittingTime P v y ≠ ⊤ :=
-      ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (hittingTime_rowSum_ne_top h_nonneg h_conn v y)
+    have htime (y : V) : hittingTime P v y ≠ ⊤ := hittingTime_rowSum_ne_top h_nonneg h_conn v y
     have hprob (y : V) : (P x y).toReal = A x y / w x :=
       (congrArg ENNReal.toReal (ofSymmetricWeights_rowSum_apply_of_pos h_nonneg hwx y)).trans
         (ENNReal.toReal_ofReal (div_nonneg (h_nonneg x y) hwx.le))
     have hstep : H x = 1 + ∑ y, A x y / w x * H y := by
-      have h := congrArg ENNReal.toReal (hittingTime_eq_of_ne (P := P) hxv)
-      rw [ENNReal.toReal_add ENNReal.one_ne_top (ENNReal.sum_ne_top.mpr fun y _ ↦ hterm y),
-        ENNReal.toReal_one, ENNReal.toReal_sum fun y _ ↦ hterm y] at h
-      simpa only [H, ENNReal.toReal_mul, hprob] using h
+      have h := hittingTime_eq_of_ne (P := P) hxv
+      ennreal_to_real at h
+      simpa only [H, hprob] using h
     have hcancel (y : V) : w x * (A x y / w x * H y) = A x y * H y := by
       rw [← mul_assoc, mul_comm (w x), div_mul_cancel₀ _ hwx.ne']
     have hscaled := congrArg (w x * ·) hstep

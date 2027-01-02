@@ -11,8 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Laplacian
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.LinearAlgebra.Matrix.Symmetric
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.LinearAlgebra.Matrix.Notation
+import Mathlib.Algebra.Order.BigOperators.Group.Finset -- shake: keep
+import Mathlib.LinearAlgebra.Matrix.Notation -- shake: keep
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring

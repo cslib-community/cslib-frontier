@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Quantile
 import CslibFrontier.Tactic.ENNRealToReal
-import Mathlib.Data.Finset.Max
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
