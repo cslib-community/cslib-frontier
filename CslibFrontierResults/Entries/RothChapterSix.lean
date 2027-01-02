@@ -51,8 +51,9 @@ register_result "roth-grs-syndrome-runs" where
     the support, and one nonzero locator there is enough. For the sharpness the multipliers and \
     all locators are nonzero on the prescribed support. A window that starts at zero needs no \
     nonzero locator. The syndrome entries are defined for all exponents, so the windows are not \
-    limited to the first d - 1 entries. The single-error formula needs none of these conditions \
-    and also holds for the zero word."
+    limited to the first d - 1 entries. The single-error formula requires a nonzero error symbol \
+    and nonzero column multiplier at that position, and needs no distinctness or nonzero-locator \
+    condition."
 
 register_result "roth-binary-error-pair" where
   title := "The locator and evaluator of a binary error under narrow-sense checks"

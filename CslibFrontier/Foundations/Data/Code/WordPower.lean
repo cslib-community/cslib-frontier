@@ -132,7 +132,7 @@ theorem hammingDist_parityPower_le_iff (hm : Odd m) (x y u v : ι → ZMod 2) :
 
 /-- The tuple power preserves cardinality and has the distance obtained by counting
 all tuples outside the agreement set of a closest pair. -/
-theorem tuplePower_parameters [DecidableEq α] (hm : 0 < m) {C : Set (ι → α)}
+theorem tuplePower_parameters [Finite α] [DecidableEq α] (hm : 0 < m) {C : Set (ι → α)}
     {d : ℕ} (hd : minDist C = d) :
     (tuplePower m '' C).ncard = C.ncard ∧
     minDist (tuplePower m '' C) = ↑(Fintype.card ι ^ m - (Fintype.card ι - d) ^ m) := by
@@ -140,8 +140,10 @@ theorem tuplePower_parameters [DecidableEq α] (hm : 0 < m) {C : Set (ι → α)
     ENat.natCast_ne_top d (hd.symm.trans (minDist_eq_top_iff.mpr h))
   obtain ⟨x, hx, y, hy, hn, hxy⟩ := exists_hammingDist_eq_minDist hc
   have he := Nat.cast_injective (R := ℕ∞) (hxy.trans hd)
-  refine ⟨Set.ncard_image_of_injective _ (tuplePower_injective hm), le_antisymm ?_
-    (le_minDist_iff.mpr ?_)⟩
+  have hC : C.Finite := Set.toFinite C
+  refine ⟨by rw [Set.ncard_eq_toFinset_card _ (hC.image _), Set.ncard_eq_toFinset_card _ hC,
+      Set.Finite.toFinset_image, Finset.card_image_of_injective _ (tuplePower_injective hm)],
+    le_antisymm ?_ (le_minDist_iff.mpr ?_)⟩
   · rw [← he, ← hammingDist_tuplePower]
     exact minDist_le_hammingDist (Set.mem_image_of_mem _ hx) (Set.mem_image_of_mem _ hy)
       ((tuplePower_injective hm).ne hn)

@@ -96,19 +96,16 @@ theorem exists_support_grs_syndrome_eq_zero {J : Finset (Fin n)} {i : ℕ}
     rw [pow_add]
     field_simp [hv l hl, hp l hl]
 
-/-- [Roth2006], Problem 6.1(3), p. 204. The first two syndrome entries of a word with at most one
-nonzero symbol determine all others. -/
-theorem grs_syndrome_of_single (i : Fin n)
+/-- [Roth2006], Problem 6.1(3), p. 204. The first two syndrome entries of a word of weight one
+with nonzero column multiplier at its nonzero position determine all others. -/
+theorem grs_syndrome_of_single (i : Fin n) (he0 : e i ≠ 0) (hv0 : v i ≠ 0)
     (he : ∀ l, l ≠ i → e l = 0) (j : ℕ) :
     let S := fun j => ∑ l, (e * v) l * loc l ^ j
     S j = S 0 * (S 1 / S 0) ^ j := by
   intro S
   have h (j : ℕ) : S j = e i * v i * loc i ^ j :=
     sum_eq_single i (fun l _ hl => by rw [Pi.mul_apply, he l hl, zero_mul, zero_mul]) (by simp)
-  rw [h, h 0, h 1, pow_zero, mul_one, pow_one]
-  by_cases h0 : e i * v i = 0
-  · rw [h0, zero_mul, zero_mul]
-  · rw [mul_div_cancel_left₀ _ h0]
+  rw [h, h 0, h 1, pow_zero, mul_one, pow_one, mul_div_cancel_left₀ _ (mul_ne_zero he0 hv0)]
 
 variable [DecidableEq F]
 

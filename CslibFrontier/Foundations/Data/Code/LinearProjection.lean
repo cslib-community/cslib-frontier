@@ -57,7 +57,7 @@ theorem exists_min_matrix_representation (C : Submodule F (ι → F)) :
 
 omit [Fintype ι] in
 /-- Number of words over a fixed pattern on any surjectively projected coordinates. -/
-theorem natCard_projection_fiber [Finite ι] (C : Submodule F (ι → F)) (e : κ → ι)
+theorem natCard_projection_fiber [Finite ι] [Finite F] (C : Submodule F (ι → F)) (e : κ → ι)
     (h : punctureLinear C e = ⊤) (v : κ → F) :
     Nat.card {x : C // (x.val ∘ e) = v} = Nat.card F ^ (finrank F C - Fintype.card κ) := by
   let f := (LinearMap.funLeft F F e).domRestrict C
@@ -69,7 +69,10 @@ theorem natCard_projection_fiber [Finite ι] (C : Submodule F (ι → F)) (e : �
   rw [LinearMap.range_eq_top.mpr hs, finrank_top, finrank_pi] at hr
   have he : {x : C // (x.val ∘ e) = v} ≃ LinearMap.ker f :=
     AddMonoidHom.fiberEquivKerOfSurjective (f := f.toAddMonoidHom) hs v
-  rw [Nat.card_congr he, Module.natCard_eq_pow_finrank (K := F),
+  have : Fintype F := Fintype.ofFinite F
+  have : Fintype (LinearMap.ker f) := Fintype.ofFinite _
+  rw [Nat.card_congr he, Nat.card_eq_fintype_card, Nat.card_eq_fintype_card,
+    Module.card_eq_pow_finrank (K := F),
     show finrank F (LinearMap.ker f) = finrank F C - Fintype.card κ by omega]
 
 /-- Dual distance greater than the number of sampled positions makes the projection onto them
@@ -85,7 +88,7 @@ theorem punctureLinear_eq_top_of_card_lt_minDist_orthogonal [DecidableEq F]
 
 /-- Dual distance greater than the number of sampled positions gives exact uniformity,
 including the empty projection. -/
-theorem natCard_projection_fiber_of_lt_dual_distance [DecidableEq F]
+theorem natCard_projection_fiber_of_lt_dual_distance [Finite F] [DecidableEq F]
     (C : Submodule F (ι → F)) (e : κ ↪ ι)
     (hd : (Fintype.card κ : ℕ∞) < minDist (orthogonal C : Set (ι → F))) (v : κ → F) :
     Nat.card {x : C // (x.val ∘ e) = v} = Nat.card F ^ (finrank F C - Fintype.card κ) := by
@@ -94,7 +97,7 @@ theorem natCard_projection_fiber_of_lt_dual_distance [DecidableEq F]
 
 omit [Fintype ι] in
 /-- A nonzero entry in a generator column suffices for uniformity in that coordinate. -/
-theorem natCard_coordinate_fiber [Finite ι] (G : Matrix κ ι F) {i : ι} {j : κ}
+theorem natCard_coordinate_fiber [Finite ι] [Finite F] (G : Matrix κ ι F) {i : ι} {j : κ}
     (h : G j i ≠ 0) (a : F) :
     Nat.card {x : LinearMap.range G.vecMulLinear // x.val i = a} =
       Nat.card F ^ (finrank F (LinearMap.range G.vecMulLinear) - 1) := by

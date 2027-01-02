@@ -200,9 +200,9 @@ register_result "grs-word-powers" where
   reviewNote := "Independent Codex agent source_check compared the definitions and statements \
     with the 26 August 2025 draft. The scope records deviations and resource limits."
   scope := "Symbol expansion uses a block bijection or extension-field basis. \
-    Powers use nontrivial codes with finite minimum distance. Tuple \
-    powering gives a general code with unchanged cardinality. Odd \
-    binary parity powers preserve dimension and raise signed weight \
+    Powers use nontrivial codes over a finite alphabet with finite minimum \
+    distance. Tuple powering gives a general code with unchanged cardinality. \
+    Odd binary parity powers preserve dimension and raise signed weight \
     imbalance to the corresponding power."
 
 register_result "grs-iterated-plotkin" where
