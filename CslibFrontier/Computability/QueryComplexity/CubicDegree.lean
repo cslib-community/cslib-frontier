@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.QueryComplexity.Degree
 import CslibFrontier.Computability.DecisionTree.CompositionLowerBound
 import CslibFrontier.Computability.QueryComplexity.Midrijanis
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
-import Mathlib.Algebra.Order.Archimedean.Real.Basic
 
 /-!
 # The factor-free cubic degree bound for deterministic query complexity
