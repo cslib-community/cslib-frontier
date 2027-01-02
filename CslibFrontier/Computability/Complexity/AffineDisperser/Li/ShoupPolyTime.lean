@@ -15,6 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
 import CslibFrontier.Computability.Complexity.AffineDisperser.PolyTime
@@ -33,6 +34,9 @@ Berlekamp factoring, and Shoup construction algorithms in
 
 * `Cslib.AffineDisperser.Li.computableInPolyTime_primeDeg`: `primeDeg` is computable in
   polynomial time on unary inputs.
+* `Cslib.AffineDisperser.Li.computableInPolyTime_shoupPrimePowerIrreducibleBits`:
+  the generalized constructor runs in polynomial time with the base prime and requested
+  degree both encoded in unary.
 * `Cslib.AffineDisperser.Li.computableInPolyTime_shoupIrreducibleBits`: `shoupIrreducibleBits` is
   computable in polynomial time from unary `q` to bit-list coefficients.
 
@@ -49,13 +53,6 @@ open Turing.MultiTapeTM ComputableInPolyTime
 open Cslib.BitString (listDot)
 
 /-! ### Local `fun_prop` and size-bound helpers -/
-
-@[local fun_prop]
-private theorem polyTime_xor {α : Type} {enc : α ↪ List Bool} {a b : α → Bool}
-    (ha : ComputableInPolyTime a enc encBool) (hb : ComputableInPolyTime b enc encBool) :
-    ComputableInPolyTime (fun x => a x ^^ b x) enc encBool :=
-  (of_finite (fun p : Bool × Bool => p.1 ^^ p.2)
-    (encIn := encProd encBool encBool) (encOut := encBool)).comp (ha.prod hb)
 
 @[local fun_prop]
 private theorem polyTime_bitsIsEmpty {α : Type} {enc : α ↪ List Bool} {l : α → List Bool}
@@ -716,19 +713,25 @@ section ShoupIrreducibleSection
 attribute [local irreducible] shoupCyclicFactor shoupBetaBounded shoupPowersBounded
   shoupMinPolyMatrix kernelVecBits ordTwoMod qAdicValTwoPowSubOne
 
-/-- `shoupIrreducibleBits` is computable in polynomial time. -/
+/-- The prime-power constructor is polynomial in the unary sizes of both the base prime
+and the requested degree, not the unary size of the prime-power exponent. -/
 @[fun_prop]
-theorem computableInPolyTime_shoupIrreducibleBits :
-    ComputableInPolyTime shoupIrreducibleBits encUnary encBits := by
-  have hf := polyTime_shoupCyclicFactorBounded
-  have hβ := polyTime_shoupBetaBounded.comp (id'.prod hf)
-  have hpows := polyTime_shoupPowersBounded.comp ((id'.prod hf).prod hβ)
+theorem computableInPolyTime_shoupPrimePowerIrreducibleBits :
+    ComputableInPolyTime (fun p : ℕ × ℕ => shoupPrimePowerIrreducibleBits p.1 p.2)
+      (encProd encUnary encUnary) encBits := by
+  have hq := fst encUnary encUnary
+  have hd := snd encUnary encUnary
+  have hf := polyTime_shoupCyclicFactorBounded.comp hq
+  have hβ := polyTime_shoupBetaBounded.comp (hd.prod hf)
+  have hpows := polyTime_shoupPowersBounded.comp ((hd.prod hf).prod hβ)
   have hmat := polyTime_shoupMinPolyMatrix.comp
-    ((id'.prod computableInPolyTime_ordTwoMod).prod hpows)
-  have hvec := computableInPolyTime_kernelVecBits.comp
-    ((by polytime : ComputableInPolyTime (fun q : ℕ => q + 1) encUnary encUnary).prod hmat)
-  convert ite' polyTime_primeGeThree hvec (.const []) using 1
-  funext q; unfold shoupIrreducibleBits
+    ((hd.prod (computableInPolyTime_ordTwoMod.comp hq)).prod hpows)
+  have hsucc : ComputableInPolyTime (fun d : ℕ => d + 1) encUnary encUnary := by polytime
+  have hvec := computableInPolyTime_kernelVecBits.comp ((hsucc.comp hd).prod hmat)
+  convert ite' (polyTime_primeGeThree.comp hq) hvec (.const []) using 1
+  funext p
+  obtain ⟨q, d⟩ := p
+  unfold shoupPrimePowerIrreducibleBits
   by_cases h : q.Prime ∧ 3 ≤ q
   · simp only [h, and_self, decide_true, ↓reduceIte, Function.comp_def]
     obtain ⟨htrim, _, _, _, hlen⟩ := shoupCyclicFactor_spec h.1 h.2
@@ -742,6 +745,12 @@ theorem computableInPolyTime_shoupIrreducibleBits :
           unfold shoupCyclicFactor; rfl,
       shoupBetaBounded_eq hne, shoupPowersBounded_eq _ hne]
   · simp [h]
+
+/-- `shoupIrreducibleBits` is computable in polynomial time. -/
+@[fun_prop]
+theorem computableInPolyTime_shoupIrreducibleBits :
+    ComputableInPolyTime shoupIrreducibleBits encUnary encBits :=
+  computableInPolyTime_shoupPrimePowerIrreducibleBits.comp (id'.prod id')
 
 end ShoupIrreducibleSection
 

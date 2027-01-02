@@ -176,6 +176,7 @@ import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Density
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.BitFreeCapture
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Converse
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.Ordered
@@ -221,7 +222,9 @@ import CslibFrontier.Computability.Complexity.FineGrained.Schoening
 import CslibFrontier.Computability.Complexity.FineGrained.SchoeningMachine
 import CslibFrontier.Computability.Complexity.FineGrained.Sparsification
 import CslibFrontier.Computability.Complexity.Gradel
+import CslibFrontier.Computability.Complexity.Gradel.OrderOnly
 import CslibFrontier.Computability.Complexity.ImmermanVardi
+import CslibFrontier.Computability.Complexity.ImmermanVardi.OrderOnly
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
 import CslibFrontier.Computability.Complexity.Problems.BoundedTermination
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
@@ -716,15 +719,17 @@ register_result "goldreich-divisor-not-self-reducible" where
     Cslib.Complexity.divisorSearch_mem_FNP,
     Cslib.Complexity.not_selfReducible_divisorSearch
   ]
-  review := .externalAgentReviewed
-  reviewNote := "fri_soundness_6388. Outside-fleet six-point source check: \
-    https://github.com/cslib-community/cslib-frontier/pull/6410#pullrequestreview-5953910279 \
-    Audit baseline commit 4be2ef9b8cc6."
+  review := .recorded
+  reviewNote := "Reset from prior review (PR #6410, baseline commit 4be2ef9b8cc6) after updating \
+    PolyTimeTuringReducible to quantify over all admissible oracles agreeing with the target on \
+    Set.range encB (pending fresh review)."
   scope := "Numbers in canonical binary (encNat); solutions are the binary digits of a \
     non-trivial divisor. The relation is in FNP (PC). Factoring hardness: no polynomial-time \
     function returns a non-trivial divisor of every composite (equivalently divisorSearch is \
     not in FPSearch). Neither the search problem nor its prefix decision problem S'_R \
-    (PolyTimeTuringReducible) reduces to the composite numbers."
+    (PolyTimeTuringReducible via admissible oracles matching on Set.range encNat, equivalent to \
+    PWithOracle (encNat '' searchDomain divisorSearch) via Decoder.nat) reduces to the composite \
+    numbers."
 
 register_result "goldreich-self-reducibility-not-decision-property" where
   title := "If factoring is hard, two PC relations share a domain with one self-reducible \
@@ -1872,27 +1877,44 @@ register_result "middle-slice-mod-two" where
     middle-slice-lower-bound-mod-two."
 
 register_result "rank-property-natural-ac0-2" where
-  title := "Razborov's rank property is a P/poly-natural property useful against AC⁰[2]"
+  title := "Razborov's rank property is an NC²-natural property useful against AC⁰[2]"
   topic := "circuit complexity"
   sources := [
-    { paper := RazborovRudich1997, theorem := unverified, locator := "Section 3.2, p. 27" },
-    { paper := CarmosinoImpagliazzoKabanetsKolokolova2016, theorem := "Theorem 5.3",
-      locator := "p. 10:19; p = 2 property p. 10:20" }
+    { paper := RazborovRudich1997,
+      theorem := "Section 3.2 abstract rank-property naturalization of Razborov's AC^0[2] lower \
+        bound (unnumbered)",
+      locator := "JCSS 55(1), 1997, Section 3.2, pp. 27-28" },
+    { paper := CarmosinoImpagliazzoKabanetsKolokolova2016,
+      theorem := "Theorem 5.3 (p = 2 case)",
+      locator := "CCC 2016 (LIPIcs 50), Section 5.2, Theorem 5.3 p. 10:19; p = 2 property p. \
+        10:20" }
   ]
   theorems := [
+    Cslib.Circuits.Boolean.Razborov.isNatural_NC_two_and_isUseful_AC0Mod_two_rankProperty,
     Cslib.Circuits.Boolean.Razborov.isNatural_PPoly_and_isUseful_AC0Mod_two_rankProperty,
     Cslib.Circuits.Boolean.Razborov.isUseful_AC0Mod_two_rankProperty,
     Cslib.Circuits.Boolean.Razborov.notMem_rankProperty_rankLength_of_computes,
     Cslib.Circuits.Boolean.Razborov.rankLength_add_one_le
   ]
-  scope := "Along the level ⌈n/2⌉ - ⌊√(n + 1)/10⌋, the GF(2) rank property (a variant: one square \
-    matrix, threshold C(n, a)/2) is large, its truth tables are decided by De Morgan circuits of \
-    173·8^n gates (P/poly; size only, depth not certified, not the sources' NC²), and it is useful \
-    against AC⁰[2] (NOT, unbounded fan-in AND/OR and MOD_2 gates; nonuniform). Explicitly, at \
-    the input length m = rankLength d x, which satisfies m + 1 ≤ 401·2^(2d(2d+7))·x^(2d) for \
-    x ≥ 1, no circuit of depth at most d with at most 2^x gates computes a function with the \
-    property. p = 2 only; the constants are this library's. \
-    The query-count and hypothesis-size step toward Corollary 5.4 for p = 2 is in \
+  corollaries := [
+    Cslib.Circuits.Boolean.Razborov.truthTableLanguage_rankProperty_mem_NC_two,
+    Cslib.Circuits.Boolean.Razborov.isNatural_NC_two_rankProperty
+  ]
+  review := .recorded
+  scope := "Along the level sliceLevel n = ⌈n/2⌉ - ⌊√(n + 1)/10⌋, the GF(2) rank property (a \
+    variant: one square C(n, a) x C(n, a) symmetric zero-sum matrix over ZMod 2, threshold \
+    C(n, a)/2) has explicit density at least 1/2 for every n (2^(2^n) ≤ 2 * \
+    (rankProperty sliceLevel n).ncard), is NC²-constructive on N = 2^n-bit truth tables via \
+    fan-in-2 De Morgan circuits of depth ≤ 280·(n + 1)² = O(log² N) and size ≤ 14000000·N^16 \
+    (using balanced XOR trees feeding mulmuleyRankCircuit over Berkowitz's determinant circuit; \
+    truthTableLanguage_rankProperty_mem_NC_two and isNatural_NC_two_rankProperty hold along any \
+    level function a), and is useful against AC⁰[2] (NOT, unbounded fan-in AND/OR and MOD_2 \
+    gates; nonuniform). Sequential P/poly circuits of size 173·8^n are also preserved \
+    (isNatural_PPoly_and_isUseful_AC0Mod_two_rankProperty). Explicitly, at input length \
+    m = rankLength d x, which satisfies m + 1 ≤ 401·2^(2d(2d+7))·x^(2d) for x ≥ 1, no circuit of \
+    depth at most d with at most 2^x gates computes a function with the property. Covers p = 2 \
+    only (odd primes p stay separate); the constants are this library's. The query-count and \
+    hypothesis-size step toward Corollary 5.4 for p = 2 is in \
     MachineLearning/UniformLearning/CIKK/AC0Mod.lean (not registered; running time is not \
     certified)."
 
@@ -3442,26 +3464,49 @@ register_result "multi-mcsp-np-hard" where
     source."
 
 register_result "magnification" where
-  title := "McKay–Murray–Williams: barely superlinear circuit lower bounds for MCSP separate P \
-    from NP"
+  title := "McKay-Murray-Williams: barely superlinear size-and-depth circuit lower bounds for \
+    search-MCSP separate P from NP"
   topic := "meta-complexity"
   sources := [
-    { paper := McKayMurrayWilliams2019, theorem := unverified, locator := unverified }
+    { paper := McKayMurrayWilliams2019,
+      theorem := "Theorem 1.4 (third bullet) and Lemma 3.1 (oracle-free A = empty case)",
+      locator := "STOC 2019 author copy (MCSP-MKTP-stoc19.pdf), Section 1 Theorem 1.4 p. 3, \
+        Section 2.1, Lemma 3.1, and Section 5 p. 9" }
   ]
   theorems := [
+    Cslib.MCSP.SolvesSearchMCSP.exists_circuit,
+    Cslib.MCSP.exists_circuit_searchMCSP_le_of_NP_subset_PPoly,
+    Cslib.MCSP.exists_circuit_searchMCSP_of_le_of_NP_subset_PPoly,
+    Cslib.MCSP.not_NP_subset_PPoly_of_searchMCSP_hard,
+    Cslib.MCSP.not_NP_subset_PPoly_of_searchMCSP_hard_of_le,
+    Cslib.MCSP.P_ne_NP_of_searchMCSP_hard_of_le,
+    Cslib.MCSP.exists_circuit_yesSet_le_of_NP_subset_PPoly,
+    Cslib.MCSP.not_NP_subset_PPoly_of_yesSet_size_depth_hard,
+    Cslib.MCSP.not_NP_subset_PPoly_of_yesSet_hard,
+    Cslib.MCSP.P_ne_NP_of_yesSet_hard,
     Cslib.MCSP.not_NP_subset_PPoly_of_yesSet_pow_hard,
     Cslib.MCSP.P_ne_NP_of_yesSet_pow_hard,
     Cslib.MCSP.exists_complexity_yesSet_le_of_NP_subset_PPoly,
     Cslib.MCSP.exists_complexity_yesSet_pow_le_of_NP_subset_PPoly
   ]
-  scope := "If NP ⊆ P/poly (bit-string languages, native multi-tape NP), decision MCSP[s] on \
-    2^n-bit truth tables in standard binary order has De Morgan circuits of size \
-    2^n·c·(n + s(n) + 1)^c, counting all operation gates. Hence if for some k and every c > 0 \
-    some 2^n-bit slice of MCSP[n^k] needs more than 2^n·c·(n + 1)^c gates, then NP ⊄ P/poly \
-    and P ≠ NP. Relative to McKay–Murray–Williams Theorem 1.4 (third bullet), this assumes a \
-    stronger lower-bound hypothesis: decision MCSP[s] (with no oracle, A = ∅) rather than \
-    search-MCSP^A[s], and a size-only lower bound rather than a simultaneous size-and-depth \
-    lower bound."
+  review := .recorded
+  scope := "If NP ⊆ P/poly (bit-string languages, native multi-tape NP), both search-MCSP[s] \
+    (SolvesSearchMCSP n s, whose soundness bridge SolvesSearchMCSP.exists_circuit decodes the \
+    output certificate on every yes-instance via readCertificate and Circuit.ofCode to a De \
+    Morgan circuit of size at most s computing f) and decision MCSP[s] (GapMCSP.yesSet s) on \
+    2^n-bit truth tables in standard binary order have fan-in-2 De Morgan circuits of \
+    simultaneous size at most 2^n·c·(n + s + 1)^c and depth at most c·(n + s + 1)^c (counting \
+    all operation gates via Circuit.size and Circuit.depth), simplifying to simultaneous size at \
+    most 2^n·c·(s + 1)^c and depth at most c·(s + 1)^c whenever n ≤ s. Taking the contrapositive \
+    magnifies simultaneous size-and-depth lower bounds for search-MCSP[s] \
+    (not_NP_subset_PPoly_of_searchMCSP_hard, not_NP_subset_PPoly_of_searchMCSP_hard_of_le, \
+    P_ne_NP_of_searchMCSP_hard_of_le) and decision MCSP[s] \
+    (not_NP_subset_PPoly_of_yesSet_size_depth_hard) to NP ⊄ P/poly and P ≠ NP; size-only \
+    decision corollaries for general s and s(n) = n^k are also preserved. Relative to \
+    McKay-Murray-Williams Theorem 1.4 (third bullet), the search simultaneous size-and-depth \
+    theorems fix two source-allowed parameter choices: no oracle (A = ∅, a valid instance of \
+    A ∈ PH, rather than arbitrary A ∈ PH) and fan-in-2 De Morgan circuits counting all gates; \
+    the decision and size-only corollaries assume stronger lower-bound hypotheses."
 
 register_result "gap-mcsp-magnification" where
   title := "Oliveira–Pich–Santhanam: N^(1+ε) lower bounds for Gap-MCSP imply NP ⊄ P/poly"
@@ -4296,17 +4341,13 @@ register_result "fundamental-theorem-statistical-learning" where
     Cslib.MachineLearning.PACLearning.isPACLearnable_univ_iff_hasFiniteVCDim,
     Cslib.MachineLearning.PACLearning.isPACLearnable_realizableDistributions_iff_hasFiniteVCDim
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    ShalevShwartzBenDavid2014 (Section 6.4, Theorem 6.7, p. 72): tfae_hasFiniteVCDim and its \
-    agnostic and realizable iff corollaries match all six equivalent statements of Theorem 6.7 on \
-    countable domains with measurable singletons, with all formal-setting choices documented in \
-    scope. Pinned source: Shalev-Shwartz & Ben-David (2014), author PDF \
-    https://www.cs.huji.ac.il/~shais/UnderstandingMachineLearning/\
-    understanding-machine-learning-theory-algorithms.pdf (449 pp., SHA-256 5ad0c69c922e)."
+  review := .recorded
+  reviewNote := "Reset to recorded after strengthening IsRepresentative with explicit 0 < m and \
+    IsProbabilityMeasure D guards in UniformConvergence.lean; pending separate-context delta \
+    primary-source review."
   scope := "Binary classes with the 0-1 loss on a countable domain with measurable singletons. \
-    Uniform convergence and learnability by every ERM use one sample-size threshold for all \
+    Uniform convergence uses IsRepresentative (requiring 0 < m and IsProbabilityMeasure D), and \
+    both uniform convergence and learnability by every ERM use one sample-size threshold for all \
     ERMs, where the source lets it depend on the ERM rule; the equivalence is unaffected. \
     Agnostic learnability implies finite VC dimension on every domain with measurable \
     singletons (IsPACLearnable.hasFiniteVCDim_of_univ). The quantitative bounds of Theorem 6.8 \
@@ -4425,8 +4466,10 @@ register_result "srm-nonuniform-learnability" where
   review := .recorded
   reviewNote := "Updated Lean statements so IsNonuniformLearnable directly uses fixed-learner \
     Definition 7.1 quantifier order (∃ A, IsNonuniformLearnerFor A C 𝒟), ucSampleComplexity is \
-    ℕ∞-valued, ucRate is the pointwise infimum at fixed (m, δ), and Theorem 7.5 gives the \
-    Basel-weighted SRM bound; pending separate-context delta primary-source review."
+    ℕ∞-valued, ucRate takes the infimum over {1} union the nonnegative accuracies with failure \
+    probability at most δ (under IsRepresentative with explicit 0 < m and IsProbabilityMeasure D \
+    guards), and Theorem 7.5 gives the Basel-weighted SRM bound; pending separate-context delta \
+    primary-source review."
   scope := "IsNonuniformLearnable C 𝒟 is defined directly as ∃ A, IsNonuniformLearnerFor A C 𝒟 \
     (matching Definition 7.1's single (ε, δ)-independent rule A, with no weakened (ε, δ)-dependent \
     companion) and is proved for countable unions of uniformly convergent classes via a \
@@ -4437,9 +4480,22 @@ register_result "srm-nonuniform-learnability" where
     1-indexed 6 / (π² n²)), ucSampleComplexity is ℕ∞-valued (⊤ when no finite threshold exists, \
     finite for uniformly convergent classes at positive ε, δ via \
     HasUniformConvergence.ucSampleComplexity_lt_top), and ucRate is the pointwise infimum at \
-    fixed (m, δ) of nonnegative accuracies ε with failure probability at most δ under every \
-    D ∈ 𝒟 (bounded above by Equation (7.1)'s inf {ε : m^{UC}(ε, δ) ≤ m} via \
-    ucRate_le_of_ucSampleComplexity_le). Bridged through SRM.lean's \
+    fixed (m, δ) of {1} union the nonnegative accuracies ε with failure probability at most δ \
+    under every probability measure D ∈ 𝒟 (using IsRepresentative, which requires 0 < m and \
+    IsProbabilityMeasure D; for m > 0 this is the minimal nonnegative accuracy, while at m = 0 and \
+    δ < 1 including 1 keeps ucRate equal to 1 whenever 𝒟 contains a probability measure, whereas \
+    if 𝒟 contains no probability measure, in particular 𝒟 = ∅, every nonnegative accuracy \
+    satisfies the tail condition vacuously so the infimum is 0). By \
+    ucRate_le_of_ucSampleComplexity_le, ucRate H 𝒟 m δ is bounded above by every nonnegative ε \
+    with ucSampleComplexity H 𝒟 ε δ ≤ m (forcing 0 < m), and hence by the infimum over those Lean \
+    candidates {ε ≥ 0 : ucSampleComplexity H 𝒟 ε δ ≤ m} when that set is nonempty. By contrast, \
+    Shalev-Shwartz & Ben-David (2014, Section 7.2, Equation (7.1), p. 86) defines a minimum over \
+    accuracies ε ∈ (0, 1) (with δ ∈ (0, 1)) and specifies neither the extended ε ≥ 0 domain nor \
+    the m = 0 fallback; consequently, ucRate_le_of_ucSampleComplexity_le bounds ucRate above by \
+    Equation (7.1)'s minimum over ε ∈ (0, 1) whenever that minimum exists and satisfies the Lean \
+    sample-size premise, keeping the ε ≥ 0 extension and m = 0 fallback separate from \
+    Equation (7.1). \
+    Bridged through SRM.lean's \
     IsSRM.measure_pi_exists_lt_error_le, IsSRM.measure_pi_lt_error_le_of_ucSampleComplexity_le \
     and IsSRM.measure_pi_lt_error_le_basel prove that Pr[error(A(S)) > error(h) + ε] ≤ δ for \
     every h ∈ H n and any given SRM rule A with ucRate penalties whenever the sample-size premise \
@@ -4573,19 +4629,16 @@ register_result "agnostic-vc-sharp-rate" where
     Cslib.MachineLearning.PACLearning.isPACLearnerFor_univ_of_chainingSampleSize_le,
     Cslib.MachineLearning.PACLearning.sampleComplexity_univ_le_chainingSampleSize
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    ShalevShwartzBenDavid2014 (Section 6.4, Theorem 6.8, pp. 72-73): formalizes the sharp O((d + \
-    log(1/delta)) / eps^2) upper bounds of items 1 (uniform convergence) and 2 (agnostic PAC \
-    learning) on countable domains with measurable singletons, with explicit constants and partial \
-    scope clearly stated. Pinned source: Shalev-Shwartz & Ben-David (2014), author PDF \
-    https://www.cs.huji.ac.il/~shais/UnderstandingMachineLearning/\
-    understanding-machine-learning-theory-algorithms.pdf (449 pp., SHA-256 5ad0c69c922e)."
+  review := .recorded
+  reviewNote := "Reset to recorded after strengthening IsRepresentative with explicit 0 < m and \
+    IsProbabilityMeasure D guards in UniformConvergence.lean; pending separate-context delta \
+    primary-source review."
   scope := "Upper bounds of items 1 and 2 only, on countable domains with measurable \
-    singletons ([Countable α] [MeasurableSingletonClass α]): uniform convergence and agnostic \
-    PAC learning by ERM from (16384 d + 32 log (4/δ)) / ε² and (65536 d + 128 log (4/δ)) / ε² \
-    examples, where d bounds the shattered finite sets. The constants are explicit and \
+    singletons ([Countable α] [MeasurableSingletonClass α]): uniform convergence (via \
+    measure_pi_not_isRepresentative_le_of_chainingSampleSize_le and IsRepresentative, which \
+    requires 0 < m and IsProbabilityMeasure D) and agnostic PAC learning by ERM from \
+    (16384 d + 32 log (4/δ)) / ε² and (65536 d + 128 log (4/δ)) / ε² examples, where d bounds \
+    the shattered finite sets. The constants are explicit and \
     unoptimized. Lower bounds for items 2 and 3 are registered separately under \
     pac-quantitative-sample-complexity-lower-bounds; realizable item 3 upper bounds, the \
     item 1 uniform-convergence lower bound, and uncountable-domain upper bounds (requiring a \
@@ -5033,24 +5086,47 @@ register_result "facility-location-moulin-interval" where
     MoulinScheme.eval. Moulin 1980 primary paper uninspected here."
 
 register_result "facility-location-schummer-vohra-trees" where
-  title := "Schummer–Vohra characterization of strategyproof location rules on trees"
+  title := "Schummer-Vohra characterization of strategyproof location rules on trees"
   topic := "game theory"
   sources := [
-    { paper := SchummerVohra2002, theorem := "Theorem 1",
-      locator := "Section 3, p. 15 of the January 2001 author preprint" }
+    { paper := SchummerVohra2002,
+      theorem := "Proposition 3 and Theorem 1",
+      locator := "Section 3.1, pp. 12-15 (eqs. (2)-(3) p. 12, Proposition 3 pp. 13-15, \
+        Theorem 1 p. 15) of the January 23, 2001 author preprint" }
   ]
   theorems := [
+    Cslib.GameTheory.FacilityLocation.isStrategyProof_and_surjective_iff_exists_treePathEMVS,
+    Cslib.GameTheory.FacilityLocation.TreePathEMVS.existsUnique_criticalPoint,
+    Cslib.GameTheory.FacilityLocation.TreePathEMVS.eval_isGroupStrategyProof,
+    Cslib.GameTheory.FacilityLocation.TreePathEMVS.eval_injective,
+    Cslib.GameTheory.FacilityLocation.TreeEMVS.toTreePathEMVS_eval,
+    Cslib.GameTheory.FacilityLocation.TreePathEMVS.eval_eq_toTreeEMVS_eval,
+    Cslib.GameTheory.FacilityLocation.TreePathEMVS.toTreeEMVS_toTreePathEMVS,
+    Cslib.GameTheory.FacilityLocation.TreeEMVS.toTreePathEMVS_toTreeEMVS_win_iff,
     Cslib.GameTheory.FacilityLocation.TreeEMVS.eval_isGroupStrategyProof,
     Cslib.GameTheory.FacilityLocation.isStrategyProof_and_surjective_iff_exists_treeEMVS,
     Cslib.GameTheory.FacilityLocation.isGroupStrategyProof_of_isStrategyProof_of_surjective_tree
   ]
-  scope := "Any finite nonempty agent set ι and finite connected positive-weighted tree metric \
-    graph (W.graph.IsTree, MetricGraph W) with Borel measurable space. Deterministic onto \
-    strategyproof rules coincide with extended median voter schemes TreeEMVS and are strongly \
-    group strategyproof; majority-of-3 on star3 in CslibFrontierTests.SchummerVohra shows \
-    non-dictatorial rules exist. TreeEMVS represents the source's extended median voter schemes \
-    by branch-winning coalitions instead of consistent path schemes. Strong group \
-    strategyproofness is proved here and is not part of the source's Theorem 1."
+  review := .recorded
+  scope := "Any finite agent set ι and finite connected positive-weighted tree metric graph \
+    (W.graph.IsTree, MetricGraph W) with Borel measurable space ([MeasurableSpace (MetricGraph \
+    W)], [OpensMeasurableSpace (MetricGraph W)]). Formalizes both Schummer-Vohra's path-based \
+    definition TreePathEMVS (consistent leaf-to-leaf families of MoulinScheme path GMVSs \
+    satisfying orientation reversal and pairwise consistency eqs. (2)-(3), evaluated at the \
+    unique critical point via Proposition 3, TreePathEMVS.existsUnique_criticalPoint) and the \
+    branch-winning-coalition representation TreeEMVS, and proves exact bidirectional equivalence \
+    between them for [Nonempty V] [Nonempty ι] (TreeEMVS.toTreePathEMVS_eval, \
+    TreePathEMVS.eval_eq_toTreeEMVS_eval, TreePathEMVS.toTreeEMVS_toTreePathEMVS, \
+    TreeEMVS.toTreePathEMVS_toTreeEMVS_win_iff) as well as injectivity of TreePathEMVS.eval. \
+    Deterministic onto strategyproof rules coincide with TreePathEMVS.eval without requiring \
+    [Nonempty ι] or [Nonempty V] beyond W.graph.IsTree \
+    (isStrategyProof_and_surjective_iff_exists_treePathEMVS) and, for nonempty finite ι and V, \
+    with TreeEMVS.eval (isStrategyProof_and_surjective_iff_exists_treeEMVS); majority-of-3 on \
+    star3 and a Figure 1(c) non-consistent witness in CslibFrontierTests.SchummerVohra show \
+    non-dictatorial rules and consistency separation. Strong group strategyproofness \
+    (TreePathEMVS.eval_isGroupStrategyProof, TreeEMVS.eval_isGroupStrategyProof, \
+    isGroupStrategyProof_of_isStrategyProof_of_surjective_tree) is proved here and is not part \
+    of the source's Theorem 1."
 
 /-!
 ## Descriptive complexity and finite model theory
@@ -5062,45 +5138,88 @@ are not registered.
 -/
 
 register_result "immerman-vardi" where
-  title := "Immerman–Vardi: FO(LFP) captures polynomial time on ordered structures"
+  title := "Immerman-Vardi: FO(LFP) and FO(IFP) capture polynomial time on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1986, theorem := "Theorem 1", locator := "Section 3" }
+    { paper := Immerman1986, theorem := "Theorem 1", locator := "Section 3, pp. 6-8" },
+    { paper := Gradel2007, theorem := "Theorem 3.3.16 (LFP) and Proposition 3.3.46 (IFP)",
+      locator := "Section 3.3.2, p. 157 and Section 3.3.8, p. 174" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.orderLFPDefinable_iff_encodedLanguage_mem_P,
+    Cslib.Logic.FO.Ordered.orderIFPDefinable_iff_encodedLanguage_mem_P
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.lfpDefinable_iff_encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.LFPDefinable.of_encodedLanguage_mem_P
   ]
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1986 \
+    (query.pdf, Section 3, Theorem 1, pp. 6-8) and Gradel2007 (FMTbook-Chapter3.pdf, Section \
+    3.3.2 Theorem 3.3.16 p. 157 and Section 3.3.8 Proposition 3.3.46 p. 174): faithful. Verified \
+    OrderLFPDefinable (positivity-checked LFP.Formula) and OrderIFPDefinable (unrestricted \
+    IFP.Formula, no positivity check) over pure orderLanguage L = (L, <=) with zero hidden BIT, \
+    succ, 0, 1, or max, capturing native P under source-only encStructure. Historical credit to \
+    Vardi1982 (STOC 1982, pp. 137-146; scanned stoc82.pdf without text layer, locator unverified) \
+    and GurevichShelah1986 (paywalled, locator unverified) is kept outside sources. Pinned \
+    sources: Immerman1986 query.pdf (https://people.cs.umass.edu/~immerman/pub/query.pdf, \
+    SHA-256 f47e9e244634); Gradel2007 FMTbook-Chapter3.pdf \
+    (https://www.logic.rwth-aachen.de/pub/graedel/FMTbook-Chapter3.pdf, SHA-256 33a61c7dfe37)."
   scope := "Queries over a finite relational vocabulary on canonically ordered structures Fin n \
-    with n ≥ 2. Order, BIT, 0, 1 and max are canonical numeric symbols computed from n, not \
-    input tables. A query is defined by one checked FO(LFP) sentence iff its language is in \
-    native P under encStructure (unary cardinality, then framed truth tables); malformed \
-    table shapes and universes below two are rejected."
+    with n ≥ 2. OrderLFPDefinable uses one positivity-checked FO(LFP) sentence (LFP.Formula), \
+    whereas OrderIFPDefinable uses one unrestricted FO(IFP) sentence (IFP.Formula, without a \
+    positivity check), both over the BIT-free order-only vocabulary orderLanguage L = (L, <=) \
+    (adjoining only weak linear order <=, without built-in BIT, 0, 1, max, or succ); \
+    orderLFPDefinable_iff_encodedLanguage_mem_P and orderIFPDefinable_iff_encodedLanguage_mem_P \
+    capture native P under source-only encStructure (unary cardinality, then framed truth \
+    tables; historical credit to Vardi1982 and GurevichShelah1986). The corollaries \
+    lfpDefinable_iff_encodedLanguage_mem_P and LFPDefinable.of_encodedLanguage_mem_P retain the \
+    equivalent full numeric-vocabulary form over Ordered.language L (with canonical <=, BIT, 0, \
+    1, and max computed from n, not supplied as input tables). Malformed table shapes and \
+    universes below two are rejected."
 
 register_result "gradel-so-horn-captures-p" where
-  title := "Grädel (BIT-proviso form): SO∃-Horn with canonical numeric symbols captures P on \
-    ordered structures"
+  title := "Grädel: SO∃-Horn captures P on ordered structures"
   topic := "descriptive complexity"
-  original := true
   sources := [
-    { paper := Gradel2007, theorem := "Theorems 3.2.17-3.2.18 and Exercise 3.2.20 (background)",
-      locator := "Section 3.2.3, pp. 147-148" },
-    { paper := Gradel1992, theorem := unverified, locator := unverified }
+    { paper := Gradel2007, theorem := "Theorem 3.2.18 (Sigma^1_1-HORN) and Exercise 3.2.20",
+      locator := "Section 3.2.3, p. 148" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succHornDefinable_iff_encodedLanguage_mem_P,
+    Cslib.Logic.FO.Ordered.orderHornDefinable_iff_encodedLanguage_mem_P
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.hornDefinable_iff_encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.HornDefinable.encodedLanguage_mem_P,
     Cslib.Logic.FO.Ordered.HornDefinable.of_encodedLanguage_mem_P
   ]
-  scope := "BIT-proviso formulation for queries over a finite relational vocabulary on canonically \
-    ordered structures Fin n with n ≥ 2. HornDefinable asks for one SO∃-Horn sentence with \
-    quantifier-free guards over language (succLanguage L), retaining primitive non-wrapping \
-    successor alongside the canonical numeric symbols (order, BIT, 0, 1 and max); \
-    hornDefinable_iff_exists_sentence identifies this fragment with arbitrary first-order guards \
-    over language L (which also retain built-in BIT). A query is HornDefinable iff its language \
-    is in native P under encStructure; malformed table shapes and universes below two are \
-    rejected. The BIT-free endpoints of Gradel2007 (Theorem 3.2.18 over FO[<] without BIT and \
-    Exercise 3.2.20 over {succ, 0, max} without BIT) and Gradel1992 remain open."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Gradel2007 \
+    (FMTbook-Chapter3.pdf, Section 3.2.3, Theorem 3.2.18 and Exercise 3.2.20, p. 148): faithful \
+    for the existential fragment Sigma^1_1-HORN (ESO.Horn.Sentence). Verified SuccHornDefinable \
+    over pure succEndpointLanguage L = (L, succ, 0, max) (IsQF guards, DNF-equivalent to Exercise \
+    3.2.20 literal conjunctions, zero hidden BIT, <=, or 1) and OrderHornDefinable over pure \
+    orderLanguage L = (L, <=) (arbitrary FO guards, zero hidden BIT, succ, or constants), both \
+    capturing native P under source-only encStructure. Historical credit to Gradel1992 (paywalled, \
+    abstract-only consultation, locator unverified) is kept outside sources. Pinned source: \
+    Gradel2007 FMTbook-Chapter3.pdf \
+    (https://www.logic.rwth-aachen.de/pub/graedel/FMTbook-Chapter3.pdf, SHA-256 33a61c7dfe37)."
+  scope := "Queries over a finite relational vocabulary on canonically ordered structures Fin n \
+    with n ≥ 2, capturing native P under source-only encStructure (unary cardinality, then \
+    framed truth tables; malformed table shapes and universes below two are rejected). Lean \
+    formalizes the existential fragment Sigma^1_1-HORN (ESO.Horn.Sentence, without universal \
+    second-order quantifiers of full SO-HORN). Both BIT-free endpoints are formalized: \
+    SuccHornDefinable uses one SO∃-Horn sentence with quantifier-free guards (IsQF guards, \
+    equivalent via DNF clause splitting to Exercise 3.2.20's literal conjunctions) over \
+    succEndpointLanguage L = (L, succ, 0, max) (no built-in BIT, <=, or 1; Gradel2007 Exercise \
+    3.2.20, historical credit to Gradel1992), and OrderHornDefinable uses one SO∃-Horn sentence \
+    with arbitrary first-order guards over orderLanguage L = (L, <=) (no built-in BIT, succ, or \
+    constants; Gradel2007 Theorem 3.2.18). The corollaries retain the equivalent HornDefinable \
+    formulation with quantifier-free guards over language (succLanguage L) (canonical <=, BIT, 0, \
+    1, max, and non-wrapping succ)."
 
 register_result "fo-tc-nl" where
   title := "FO(TC) is contained in NL on ordered structures"
@@ -5138,18 +5257,41 @@ register_result "immerman-nl-capture" where
   title := "Immerman: FO(TC) and FO(positive TC) capture NL on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1987, theorem := "Theorem 3.1", locator := unverified },
-    { paper := Immerman1988, theorem := "Corollary 3", locator := unverified }
+    { paper := Immerman1987, theorem := "Theorem 3.1 and Lemma 3.2",
+      locator := "Section 3, pp. 6-7" },
+    { paper := Immerman1988, theorem := "Corollary 3(1)", locator := "p. 4" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succTCDefinable_iff_encodedLanguage_mem_NL,
+    Cslib.Logic.FO.Ordered.succPosTCDefinable_iff_encodedLanguage_mem_NL,
+    Cslib.Logic.FO.Ordered.succTCDefinable_iff_succPosTCDefinable
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.tcDefinable_iff_encodedLanguage_mem_NL,
     Cslib.Logic.FO.Ordered.posTCDefinable_iff_encodedLanguage_mem_NL
   ]
-  scope := "Canonically ordered finite structures over a finite relational vocabulary, with \
-    universes Fin n, n ≥ 2, and numeric symbols order, BIT, zero, one and maximum computed \
-    from the size. One FO(TC) sentence defines the query iff its source-only encoded language \
-    (encStructure) is in native NL; positive closures suffice. Malformed table shapes and \
-    universes below two are rejected."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1987 \
+    (capture.pdf, Section 3, Theorem 3.1 and Lemma 3.2, pp. 6-7) and Immerman1988 (space.pdf, \
+    Corollary 3(1), p. 4): faithful. Verified SuccTCDefinable and SuccPosTCDefinable over pure \
+    non-wrapping succLanguage L = (L, succ) with zero hidden BIT, <=, 0, 1, or max, capturing \
+    native NL under source-only encStructure (Corollary 3(2) single-TC normal form is not \
+    formalized here). Pinned sources: Immerman1987 capture.pdf \
+    (https://people.cs.umass.edu/~immerman/pub/capture.pdf, SHA-256 d3790a48e149); Immerman1988 \
+    space.pdf (https://people.cs.umass.edu/~immerman/pub/space.pdf, SHA-256 c4c9cbffb1dd)."
+  scope := "Canonically ordered finite structures over a finite relational vocabulary with \
+    universes Fin n, n ≥ 2, under source-only encStructure (malformed table shapes and universes \
+    below two are rejected). SuccTCDefinable and SuccPosTCDefinable formalize the BIT-free \
+    capture over the pure non-wrapping successor vocabulary succLanguage L = (L, succ) with no \
+    built-in BIT, <=, 0, 1, or max (eliminating numeric symbols via Immerman1987 Lemma 3.2 and \
+    BitReachability, and omitting 0 and max since both are FO-definable from successor on Fin n, \
+    n ≥ 2): one FO(TC) or positive FO(TC) sentence over succLanguage L defines the query iff its \
+    encoded language is in native NL, and positive closures suffice \
+    (succTCDefinable_iff_succPosTCDefinable; Immerman1988 Corollary 3(2)'s single quantifier-free \
+    TC normal form is not formalized here). The corollaries retain the equivalent full \
+    numeric-vocabulary capture over Ordered.language L (with canonical <=, BIT, 0, 1, and max \
+    computed from n)."
 
 register_result "immerman-reach-nl-complete" where
   title := "Immerman: REACH is NL-complete under ordered first-order reductions"
@@ -5215,17 +5357,37 @@ register_result "immerman-l-capture" where
   title := "Immerman: FO(DTC) captures L on ordered structures"
   topic := "descriptive complexity"
   sources := [
-    { paper := Immerman1987, theorem := "Theorem 4.2", locator := unverified }
+    { paper := Immerman1987, theorem := "Theorem 4.2(1) and Lemma 3.2",
+      locator := "Section 4, p. 11 (Theorem 4.2(1), proof p. 12) and Section 3, pp. 6-7 \
+        (Lemma 3.2)" }
   ]
   theorems := [
+    Cslib.Logic.FO.Ordered.succDTCDefinable_iff_encodedLanguage_mem_L
+  ]
+  corollaries := [
     Cslib.Logic.FO.Ordered.dtcDefinable_iff_encodedLanguage_mem_L
   ]
-  scope := "Canonically ordered finite structures over a finite relational vocabulary, with \
-    universes Fin n, n ≥ 2, and numeric symbols order, BIT, zero, one and maximum computed \
-    from the size. One FO(DTC) sentence defines the query iff its source-only encoded \
-    language (encStructure) is in native L. Deterministic closure is reflexive transitive \
-    closure of the deterministic reduct on tuples of fixed width. Malformed table shapes and \
-    universes below two are rejected."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI 6-point primary-source check (Gemini, 2026-12-30, \
+    commit 6318b7d710c1, #23185 / #23641; 0 human reviews, not human review) against Immerman1987 \
+    (capture.pdf, Section 4 Theorem 4.2(1) p. 11, proof p. 12, and Section 3 Lemma 3.2 pp. 6-7): \
+    faithful. Verified SuccDTCDefinable over pure non-wrapping succLanguage L = (L, succ) with \
+    zero hidden BIT, <=, 0, 1, or max and DTC.interpretation matching phi_d / TC(phi_d) verbatim, \
+    capturing native L under source-only encStructure (Theorem 4.2(2) 1GAP FO-completeness is not \
+    formalized here). Pinned source: Immerman1987 capture.pdf \
+    (https://people.cs.umass.edu/~immerman/pub/capture.pdf, SHA-256 d3790a48e149)."
+  scope := "Canonically ordered finite structures over a finite relational vocabulary with \
+    universes Fin n, n ≥ 2, under source-only encStructure (malformed table shapes and universes \
+    below two are rejected). SuccDTCDefinable formalizes the BIT-free capture over the pure \
+    non-wrapping successor vocabulary succLanguage L = (L, succ) with no built-in BIT, <=, 0, 1, \
+    or max (eliminating numeric symbols via Immerman1987 Lemma 3.2 and BitReachability, and \
+    omitting 0 and max since both are FO-definable from successor on Fin n, n ≥ 2): one FO(DTC) \
+    sentence over succLanguage L defines the query iff its encoded language is in native L \
+    (Immerman1987 Theorem 4.2(1); Theorem 4.2(2)'s 1GAP first-order completeness is not \
+    formalized here). Deterministic closure is reflexive transitive closure of the deterministic \
+    reduct on tuples of fixed width. The corollary dtcDefinable_iff_encodedLanguage_mem_L retains \
+    the equivalent full numeric-vocabulary capture over Ordered.language L (with canonical <=, \
+    BIT, 0, 1, and max computed from n)."
 
 register_result "ordered-projection-reducibility" where
   title := "Immerman-Landau: ordered FO and QF projections compose and refine FO reductions"
@@ -5243,21 +5405,7 @@ register_result "ordered-projection-reducibility" where
     Cslib.Logic.FO.Ordered.QFProjectionReduces.projectionReduces,
     Cslib.Logic.FO.Ordered.QFProjectionReduces.reduces
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    ImmermanLandau1995 (mult.pdf, Section 3, Definitions 3.3 and 3.6, Proposition 3.7, pp. 8-11) \
-    and Immerman1999 (ch0_1_2.pdf pp. 36, 39; tableOfContents.pdf p. xi): faithful match for all 7 \
-    theorems against ImmermanLandau1995 Proposition 3.7. Removed mismatched secondary citation \
-    Immerman1999 Exercise 2.15(1) from sources (in ch0_1_2.pdf it is on p. 39, not p. 36, and \
-    covers <=_fo, <=_log, <=_p rather than projections; Immerman1999 treats first-order \
-    projections in Section 11.2, p. 218 per TOC, Ch. 11 full text not openly hosted). Pinned \
-    sources: https://people.cs.umass.edu/~immerman/pub/mult.pdf (SHA-256 \
-    60996f68383eb8fd9a66e01d57b4ebad762cd8b107ff7a51ce3d7145127ce656); \
-    https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf (SHA-256 \
-    f59c173a8b126df3fdae71a1384ddc96a536bf3e1d12f8ccc8a7105a4f1ec4d6); \
-    https://people.cs.umass.edu/~immerman/book/tableOfContents.pdf (SHA-256 \
-    bdf1eeeb40d2caaba833b2b616a1335f803c1fdd89d4908637f8f063743cf01b)."
+  review := .recorded
   scope := "Queries on canonically ordered relational structures Fin n with n ≥ 2. Projections are \
     positive-dimensional full-tuple interpretations whose output relations are decision trees of \
     numeric guards with constants or single signed input literals at the leaves; first-order \
@@ -5287,21 +5435,7 @@ register_result "ordered-sized-graph-qfp" where
     Cslib.Logic.FO.Ordered.clique_qfProjectionReduces_VertexCover,
     Cslib.Logic.FO.Ordered.vertexCover_qfProjectionReduces_Clique
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, p. 98), Immerman 1999 (ch0_1_2.pdf p. 41; ch7.pdf p. 144), and Immerman-Landau 1995 \
-    (mult.pdf, Section 3, Definition 3.6 and Proposition 3.7, pp. 9-11): faithful. All 6 pairwise \
-    BIT-free quantifier-free projection equivalences among Ordered.IndependentSet, Ordered.Clique, \
-    and Ordered.VertexCover in Ordered/Problems/SizedGraph.lean faithfully formalize edge and size \
-    complementation (with diagonal equality guard x = y). Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman 1999 ch7.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered FO.sizedGraph structures on Fin n (2 ≤ n), where \
     target set cardinality is the cardinality of the unary relation size. Dimension-1 BIT-free \
     quantifier-free projections complement off-diagonal edges (guarding the diagonal by numeric \
@@ -5321,16 +5455,7 @@ register_result "ordered-sat-to-threesat-qfp" where
     Cslib.Logic.FO.Ordered.isQFProjection_satToThreeSATInterpretation,
     Cslib.Logic.FO.Ordered.mem_ThreeSAT_satToThreeSATInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch7.pdf, Section 7.3, Proposition 7.17, p. 151) and Immerman-Landau 1995 (mult.pdf, Section \
-    3, Definitions 3.3 and 3.6, pp. 8-10): faithful. All 3 theorems in Ordered/Problems/CNF.lean \
-    faithfully formalize (and strengthen from <=_fo to BIT-free <=_qfp) Immerman's 2n-clause relay \
-    reduction SAT <= 3-SAT with at most 3 literals per clause. Pinned source: Immerman 1999 \
-    ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered FO.cnf structures on Fin n (2 ≤ n), where ThreeSAT \
     requires at most three literals per clause. A dimension-5 BIT-free quantifier-free \
     projection over order, non-wrapping successor, 0 and max chains positive and negative \
@@ -5356,20 +5481,7 @@ register_result "ordered-sat-to-independent-set-qfp" where
     Cslib.Logic.FO.Ordered.isQFProjection_satToIndependentSetInterpretation,
     Cslib.Logic.FO.Ordered.mem_IndependentSet_satToIndependentSetInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, pp. 97-98), Immerman 1999 (ch0_1_2.pdf, Section 2.3, Example 2.19, pp. 41-42), and \
-    Immerman-Landau 1995 (mult.pdf, Section 3, Definitions 3.3, 3.6 and Proposition 3.7, pp. \
-    8-11): faithful. All 5 theorems in Ordered/Problems/IndependentSetReduction.lean cleanly \
-    formalize (and strengthen to BIT-free <=_qfp) the anchor-vertex \
-    SAT-to-IndependentSet/Clique/VertexCover reductions, emitting simple irreflexive symmetric \
-    graphs on all inputs. Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "A dimension-4 BIT-free quantifier-free projection maps any canonically ordered \
     FO.cnf structure on Fin n (2 ≤ n) to an FO.sizedGraph structure partitioned into n clause \
     cliques plus one top clique with a distinguished anchor vertex and target size n + 1; \
@@ -5474,16 +5586,7 @@ register_result "ordered-eso-qfp-grounding" where
     Cslib.Logic.ESO.Sentence.satisfiable_tupleStructure_groundQFInterpretation_iff,
     Cslib.Logic.ESO.Sentence.mem_SAT_groundQFInterpretation
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch7.pdf, Section 7.3, Theorem 7.16 proof, pp. 150-151) and Immerman-Landau 1995 (mult.pdf, \
-    Section 3, Definitions 3.3 and 3.6, pp. 8-10): faithful. All 4 theorems in \
-    SecondOrder/Ordered/Grounding.lean cleanly compile arbitrary relational ESO sentences over \
-    L.sum ESO.orderLanguage into certified BIT-free quantifier-free projections to Ordered.SAT. \
-    Pinned source: Immerman 1999 ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, \
-    printed pp. 143-156, SHA-256 7cd62b24789f); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "For any relational language L and existential second-order sentence Φ over \
     L.sum ESO.orderLanguage, groundQFInterpretation compiles Φ uniformly into a positive-dimension \
     FullTupleInterpretation L FO.cnf certified by IsQFProjection (BIT-free, over qfNumericLanguage \
@@ -5511,21 +5614,7 @@ register_result "immerman-sat-np-complete" where
     Cslib.Logic.FO.Ordered.cnf_polyTimeReducible_orderedSAT,
     Cslib.Logic.FO.Ordered.orderedSAT_polyTimeReducible_cnf
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Immerman 1999 \
-    (ch0_1_2.pdf Ex. 2.18 p. 40; ch7.pdf Thm. 7.8 p. 146 and Thm. 7.16 pp. 150-151) and \
-    Immerman-Landau 1995 (mult.pdf Sec. 3 Defs. 3.3 and 3.6, pp. 8-10): faithful. All 8 theorems \
-    in Fagin/Ordered/Completeness.lean faithfully formalize (and strengthen from <=_fo to BIT-free \
-    <=_qfp) the NP-completeness of Ordered.SAT, matching Immerman's <A, P, N> CNF encoding and \
-    including exact machine-level NPComplete and bidirectional PolyTimeReducible bridges. Note \
-    that Fagin1974 was not retrieved directly (paywalled), while Immerman 1999 Theorem 7.8 covers \
-    Fagin's theorem. Pinned source: Immerman 1999 ch7.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch7.pdf, printed pp. 143-156, SHA-256 \
-    7cd62b24789f); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Queries on canonically ordered finite relational structures Fin n (2 ≤ n) over a \
     finite relational vocabulary v, with source-only encodings at encStructure. Combining the \
     ordered Fagin tableau sentence on a polynomial power structure with BIT-free quantifier-free \
@@ -5572,22 +5661,7 @@ register_result "ordered-np-complete-problems" where
     Cslib.Logic.FO.Ordered.vertexCover_polyTimeReducible_orderedVertexCover,
     Cslib.Logic.FO.Ordered.orderedVertexCover_polyTimeReducible_vertexCover
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Karp 1972 \
-    (karp.pdf, Main Theorem and reductions, pp. 94-98), Immerman 1999 (ch0_1_2.pdf Ex. 2.19 p. 41; \
-    ch7.pdf Thm. 7.16 and Props. 7.17-7.18, pp. 150-153), and Immerman-Landau 1995 (mult.pdf, Sec. \
-    3 Defs. 3.3, 3.6 and Prop. 3.7, pp. 8-11): faithful. All 24 theorems in \
-    Fagin/Ordered/Completeness.lean cleanly establish BIT-free <=_qfp-completeness for ordered NP, \
-    machine-level NPComplete encStructure, and bidirectional PolyTimeReducible bridges to \
-    Complexity.* for all six canonical problems. Note that GareyJohnson1979 was not retrieved \
-    directly (paywalled). Pinned source: Karp 1972 karp.pdf \
-    (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, scanned PDF pp. 85-103, SHA-256 \
-    778c8b350762); Immerman 1999 ch7.pdf (https://people.cs.umass.edu/~immerman/book/ch7.pdf, \
-    printed pp. 143-156, SHA-256 7cd62b24789f); Immerman 1999 ch0_1_2.pdf \
-    (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf, Feb 25, 2015 author recompile, \
-    SHA-256 f59c173a8b12); Immerman & Landau 1995 mult.pdf \
-    (https://people.cs.umass.edu/~immerman/pub/mult.pdf, SHA-256 60996f68383e)."
+  review := .recorded
   scope := "Composing ≤_qfp-hardness of Ordered.SAT with the BIT-free quantifier-free gadget \
     projections and downward NP closure under Ordered.Reduces characterizes native NP membership \
     at encStructure by QFProjectionReduces, ProjectionReduces, and Ordered.Reduces to each of \
@@ -10591,45 +10665,49 @@ register_result "pedersen-commitment-hiding-native" where
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.pedersenScheme_statisticalHiding
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Pedersen1991 \
-    (CRYPTO '91 LNCS 576, Section 3, p. 131, Theorem 3.1 first sentence) and BonehShoup2023 \
-    (Version 0.6, Section 8.12, pp. 344 and 346, cited in scope): faithful on all six criteria; \
-    uses the scheme's own fair-coin samplers and transparently states the generated-key h = 0 and \
-    4/2^n statistical distance deviations. Pinned source: Wayback copy of \
-    https://link.springer.com/content/pdf/10.1007/3-540-46766-1_9.pdf (CRYPTO '91 LNCS 576, pp. \
-    129-140; SHA-256 79c0634a04b7); \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6; SHA-256 \
-    67bc4507f755)."
+  review := .recorded
   scope := "A statistical variant of the first sentence of Theorem 3.1, whose exact form is \
     pedersen-commitment-hiding, stated directly as CommitmentScheme.StatisticalHiding for \
     pedersenScheme under pedersenKeyDistProb, with both keys and commitments drawn by the \
-    scheme's own fair-coin samplers. Pedersen fixes g and h, chosen so that nobody knows log_g h, \
-    by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly and \
-    concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, p. 130). \
-    Here the group is any prime-order group family, written additively, so the commitment is \
-    m·g + r·h, and the conclusion is a negligible game advantage, not an equality of \
-    distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
-    the group d from an arbitrary setup law, with no efficiency condition, then the key h = α·g \
-    with α from the fair-coin program sampleExp (pedersenKeyGenProb), and gives the adversary \
-    the encoded key (d, h). The adversary chooses two words and receives the commitment string, \
-    without the opening, for the word selected by the hidden bit, with r drawn by \
-    pedersenScheme.commitDist n = ProbComp.eval (pedersenCommitProb n), again by sampleExp; each \
-    draw is within statistical distance 1/2^n of uniform on Z_q. Messages are canonical binary \
-    words of naturals below q, read as elements of Z_q; if either word is not one, both worlds \
-    commit to the first word. This is the hiding experiment of [BonehShoup2023], Section 8.12 \
-    (p. 344), for a scheme with a public key (Section 8.12's schemes have none), played against \
-    every Encryption.WordAdversary with no efficiency bound, as in unconditional hiding (p. 346). \
-    The key h = 0, drawn with probability about 1/q, is the only loss besides 4/2^n of sampling \
-    error: advantage_pedersenHidingGame_le bounds the advantage by 1/m + 4/2^n when every group \
-    in the setup's support has order at least m. The theorem therefore asks that every group in \
-    the support at parameter n have order at least m n > 0 with 1/m n negligible, where Pedersen \
-    asks only that q be a large prime; it does not apply to groups of bounded order, which the \
-    exact statement covers. At a fixed key h ≠ 0 the fair-coin bound is 2/2^n \
-    (advantage_pedersenHidingForKey_le_of_ne_zero). The samplers in the game are the ones proved \
-    correct (pedersenVerify_of_mem_support_pedersenCommitProb) and strict PPT \
-    (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb)."
+    scheme's own fair-coin nonzero samplers. Pedersen fixes g and h, chosen so that nobody knows \
+    log_g h, by a trusted center or a coin-flipping protocol (p. 131), draws t exactly uniformly \
+    and concludes that E(s, t) is uniform on G_q, the order-q subgroup of Z_p^* (Section 2, \
+    p. 130). Here the group is any prime-order group family, written additively, so the \
+    commitment is m·g + r·h, and the conclusion is a negligible game advantage, not an equality \
+    of distributions. The hiding game pedersenScheme.hidingGame (pedersenKeyDistProb setup) draws \
+    the group d from an arbitrary setup law, with no efficiency condition, then \
+    the non-identity key h = α·g with nonzero α from the fair-coin program \
+    sampleNonzeroExp (pedersenKeyGenProb, within statistical distance 1/2^n of \
+    uniform on (Z_q)ˣ via advantage_bind_pedersenKeyGenProb_units_le, \
+    guaranteeing key.element ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), \
+    and gives the adversary the encoded key (d, h). The adversary chooses two \
+    words and receives the commitment string, without the opening, for the word \
+    selected by the hidden bit, with r drawn by pedersenScheme.commitDist n = \
+    (ProbComp.eval (pedersenCommitProb n)).map (·.getD ([], [])), where \
+    pedersenCommitProb validates validPedersenMessageBool (returning pure none \
+    on invalid or non-canonical messages) and samples nonzero blinding r via \
+    sampleNonzeroExp (within 1/q + 1/2^n of uniform on Z_q, matched by \
+    deterministic public evaluation in pedersenPublicOperations). Messages are \
+    canonical binary words of naturals below q, read as elements of Z_q; if \
+    either word is not one, both worlds commit to the first word (yielding \
+    ([], []) when msg₀ itself is invalid). This is the hiding experiment of \
+    [BonehShoup2023], Section 8.12 (p. 344), for a scheme with a public key \
+    (Section 8.12's schemes have none), played against every \
+    Encryption.WordAdversary with no efficiency bound, as in unconditional \
+    hiding (p. 346). Because every generated key has h ≠ 0, there is no \
+    zero-key loss: at any fixed key h ≠ 0 the fair-coin bound is \
+    2 * (order d)⁻¹ + 2 / 2 ^ n (advantage_pedersenHidingForKey_le_of_ne_zero), \
+    and advantage_pedersenHidingGame_le (with concrete wrapper \
+    indistinguishableWithin_pedersenHidingGame) bounds the advantage by \
+    2 / m + 2 / 2 ^ n when every group in the setup's support has order at \
+    least m > 0. The theorem therefore asks that every group in the support at \
+    parameter n have order at least m n > 0 with 1/m n negligible, where \
+    Pedersen asks only that q be a large prime; it does not apply to groups of \
+    bounded order, which the exact statement covers. The samplers and native \
+    hiding experiment in the game are proved correct with valid messages and \
+    nonzero openings (pedersenVerify_of_mem_support_pedersenCommitProb) and \
+    strict PPT (isPPTOn_pedersenCommitProb, isPPTOn_pedersenKeyGenProb, \
+    isPPTOn_pedersenHidingProbExperiment)."
 
 register_result "pedersen-commitment-binding" where
   title := "Pedersen commitments are computationally binding under the discrete-logarithm \
@@ -10637,77 +10715,72 @@ register_result "pedersen-commitment-binding" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 10.4 and Fact 10.3",
-      locator := "Section 10.6.1, pp. 414–415; binding: Section 8.12, pp. 344 and 346" },
+      locator := "Section 10.6.1, pp. 414-415; binding: Section 8.12, pp. 344 and 346" },
     { paper := Pedersen1991, theorem := "Theorem 3.1 (second sentence)",
       locator := "Section 3, p. 131" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.pedersenScheme_binding_pedersenKeyDistProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against Boneh-Shoup \
-    v0.6 (Jan. 2023), Section 10.6.1, Fact 10.3 and Theorem 10.4 (printed pp. 414-415, PDF pp. \
-    430-431) with Section 8.12 binding (pp. 344, 346), and Pedersen 1991 (CRYPTO '91, LNCS 576), \
-    Section 3, Theorem 3.1 second sentence (printed p. 131, PDF p. 3, SHA-256 verified). Verified \
-    that pedersenScheme_binding_pedersenKeyDistProb faithfully formalizes computational binding \
-    under PrimeOrderGroupFamily.DiscreteLog with certified PPT extraction. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Version 0.6, Jan. 2023; \
-    SHA-256 67bc4507f755); https://reaction.la/security/pedersons_secret_sharing.pdf (Pedersen, \
-    CRYPTO '91, Springer LNCS 576, pp. 129-140, byte-identical to publisher PDF recorded in \
-    manual/sources.md; SHA-256 79c0634a04b7)."
+  review := .recorded
   scope := "Over any prime-order group family and setup law for the group, under the \
     discrete-logarithm assumption DiscreteLog for that setup law (Attack Game 10.4 and \
     Definition 10.6, p. 409), Pedersen's scheme pedersenScheme is binding \
     (CommitmentScheme.Binding, the binding experiment of Section 8.12, p. 344) under the key \
-    law pedersenKeyDistProb: draw the group d, then h = α·g with α from the fair-coin program \
-    sampleExp, within statistical distance 1/2^n of uniform on Z_q, where Theorem 10.4 draws h \
-    uniformly. Adversaries are uniform strict PPT word programs reading 1^n and the encoded key \
-    (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and both openings \
-    verify. Messages must be canonical binary words of naturals below q, while openings may be \
-    any words, read modulo q, which admits more adversaries than canonical openings would. A \
-    binding break is a collision of H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's \
-    commitment from a collision-resistant hash (p. 346) with the hash H_dl of Section 10.6.1; \
-    the explicit reduction pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is \
-    certified strict PPT (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently \
-    samplable; the assumption is Boneh–Shoup's when it is. Asymptotic; the per-parameter bound \
-    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds 1/2^n to the \
-    discrete-logarithm success probability. The second sentence of [Pedersen1991], \
-    Theorem 3.1, is the extraction identity: if s ≠ s' and E(s, t) = E(s', t'), then \
-    t ≠ t' mod q and log_g h = (s − s')/(t' − t) mod q, which is what pedersenToDLAdversary \
-    computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads it as binding unless the \
-    committer can find log_g h, for g and h chosen so that nobody knows log_g h (p. 131); the \
-    binding game and the discrete-logarithm assumption are Boneh–Shoup's."
+    law pedersenKeyDistProb: draw the group d, then h = α·g with nonzero α from the fair-coin \
+    program sampleNonzeroExp (pedersenKeyGenProb), within statistical distance 1/2^n of uniform \
+    on (Z_q)ˣ (guaranteeing h ≠ 0 on support via mem_support_pedersenKeyGenProb_iff), where \
+    Theorem 10.4 draws h uniformly. Adversaries are uniform strict PPT word programs reading 1^n \
+    and the encoded key (d, h) and outputting (c, (m₀, o₀), (m₁, o₁)); they win when m₀ ≠ m₁ and \
+    both openings verify. Messages must be canonical binary words of naturals below q \
+    (validPedersenMessageBool), while openings may be any words, read modulo q, which admits more \
+    adversaries than canonical openings would. A binding break is a collision of \
+    H_dl(m, o) = g^m h^o, so the scheme is Section 8.12's commitment from a collision-resistant \
+    hash (p. 346) with the hash H_dl of Section 10.6.1; the explicit reduction \
+    pedersenToDLAdversary computes the logarithm as in Fact 10.3 and is certified strict PPT \
+    (isPPTOn_pedersenToDLAdversary). The setup law need not be efficiently samplable; the \
+    assumption is Boneh-Shoup's when it is. Asymptotic; the per-parameter bound \
+    succProbability_pedersenBindingGame_pedersenKeyDistProb_le adds only 1/2^n (with zero \
+    1/q loss) to the discrete-logarithm success probability: \
+    advantage_bind_pedersenKeyGenProb_units_le replaces pedersenKeyGenProb with uniform \
+    (Z_q)ˣ at cost 1/2^n, and because isBindingCollision_pedersenScheme_zero_eq_false rules \
+    out binding collisions at h = 0 (so pedersenToDLAdversary outputs 0 = α with probability \
+    1 at α = 0), uniform_units_bind_le_uniform_zmod bridges uniform (Z_q)ˣ to uniform Z_q \
+    with zero extra loss (complemented by the converse reduction in \
+    pedersen-commitment-hiding-sharpness-and-converse-dl). The second sentence of \
+    [Pedersen1991], Theorem 3.1, is the extraction identity: if s ≠ s' and \
+    E(s, t) = E(s', t'), then t ≠ t' mod q and log_g h = (s - s')/(t' - t) mod q, which is \
+    what pedersenToDLAdversary computes (extractNat_eq_of_pedersenCommit_eq). Pedersen reads \
+    it as binding unless the committer can find log_g h, for g and h chosen so that nobody \
+    knows log_g h (p. 131); the binding game and the discrete-logarithm assumption are \
+    Boneh-Shoup's."
 
 register_result "dlog-from-two-representations" where
   title := "Two different representations of one group element relative to g and h give \
-    log_g h = (α − α′)/(β′ − β)"
+    log_g h = (α - α′)/(β′ - β)"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414–415" }
+    { paper := BonehShoup2023, theorem := "Fact 10.3", locator := "Section 10.6.1, pp. 414-415" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_pedersenCommit_eq,
     Cslib.Crypto.PrimeOrderGroupFamily.extractNat_eq_of_isBindingCollision_pedersenScheme
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 10.6.1, Fact 10.3, printed pp. 414-415): verified \
-    extractNat_eq_of_pedersenCommit_eq and extractNat_eq_of_isBindingCollision_pedersenScheme \
-    (with computableInPolyTime_extractNat in DiscreteLog/Extract.lean) match Fact 10.3. Pinned \
-    source: https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A \
-    Graduate Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
+  review := .recorded
   scope := "In the group of any description d of a PrimeOrderGroupFamily, of prime order q with \
     generator g and written additively, a representation of an element relative to g and h is \
     a pair (m, r) with m·g + r·h equal to it (pedersenCommit d h m r), the book's g^α h^β. \
     extractNat_eq_of_pedersenCommit_eq: if h = α·g and two pairs (m₀, r₀) ≠ (m₁, r₁), natural \
     numbers read in Z_q, represent the same element, then extractNat q r₁ m₀ r₀ m₁, which is \
-    (r₁ − r₀)⁻¹(m₀ − m₁) in Z_q, the book's (α − α′)/(β′ − β), equals α. \
+    (r₁ - r₀)⁻¹(m₀ - m₁) in Z_q, the book's (α - α′)/(β′ - β), equals α. \
     extractNat_eq_of_isBindingCollision_pedersenScheme states the same for a word-level binding \
-    collision of pedersenScheme, whose two messages are distinct canonical numbers below q. \
-    extractNat computes on natural numbers and inverts by Fermat's little theorem; \
-    computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
+    collision of pedersenScheme, whose two messages are distinct canonical binary words of \
+    naturals below q (validated by validPedersenMessageBool) and whose honest sampler \
+    pedersenCommitProb emits nonzero openings in {1, ..., q - 1} via sampleNonzeroExp \
+    (pedersenVerify_of_mem_support_pedersenCommitProb), while pedersenVerify accepts arbitrary \
+    opening words read modulo q and isBindingCollision_pedersenScheme_zero_eq_false rules out \
+    collisions at h = 0. extractNat computes on natural numbers and inverts by Fermat's little \
+    theorem; computableInPolyTime_extractNat, in DiscreteLog/Extract.lean, certifies that it is \
     polynomial time in the group description and the four binary numbers, which is the book's \
     'efficiently compute'. It is not listed because the theorems of one entry share a defining \
     module."
@@ -10958,34 +11031,37 @@ register_result "elgamal-ddh-ind-cpa" where
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcpaOn_elGamalGroupEncryptProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(a), printed p. 459): verified \
-    DDH.indcpaOn_elGamalGroupEncryptProb matches asymptotic semantic security of multiplicative \
-    ElGamal under DDH using executable fair-coin samplers, with the open concrete 2*eps bound \
-    clearly noted in scope. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of the exercise, encrypting a group element m as \
-    (β·g, β·u + m) in additive notation, over a decodable prime-order group family, whose \
-    membership test is polynomial time (the efficiently recognizable groups of \
-    Definition 10.9(1), p. 413). The group is a deterministic polynomial-time schedule d, the \
-    group at parameter n being d n, in place of a randomized system parameterization; DDH \
-    (Attack Game 10.6 and Definition 10.8, pp. 410–411) is assumed for the point-mass setup at d, \
-    which is efficiently samplable, and the public key word carries d n alongside u. Key \
-    generation and encryption are the scheme's own fair-coin strict PPT programs \
-    (elGamalKeyGenProb, elGamalEncryptProb), which draw each exponent with sampleExp, within \
-    statistical distance 1/2^n of uniform on Z_q. The notion is single-challenge IND-CPA \
-    (INDCPAOn: Attack Game 11.1 and Definition 11.2, pp. 436–437) against uniform strict PPT \
-    two-stage adversaries reading 1^n. Equipping each public group F.Carrier (d n) with a \
-    constant effective-length function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
-    pp. 30–31; Definition 11.3(2), pp. 437–438), a challenge pair is admissible under Attack \
-    Game 11.1's equal-effective-length condition whenever both words encode elements of d n \
-    (elGamalGroupValid), as distinguished from equality of serialized bit lengths; an \
-    inadmissible pair makes both experiments output false. Decryption correctness on the same \
-    programs is elGamalDecryptDet_elGamalEncryptProb. Asymptotic; the exercise's exact concrete \
-    forward bound 2ε remains open."
+  review := .recorded
+  scope := "The scheme E_MEG of the exercise, encrypting a group element m \
+    as (β·g, β·u + m) in additive notation, over a decodable \
+    prime-order group family, whose membership test is polynomial \
+    time (the efficiently recognizable groups of Definition \
+    10.9(1), p. 413). The group is a deterministic polynomial-time \
+    schedule d, the group at parameter n being d n, in place of a \
+    randomized system parameterization; DDH (Attack Game 10.6 and \
+    Definition 10.8, pp. 410-411) is assumed for the point-mass \
+    setup at d, which is efficiently samplable, and the public key \
+    word carries d n alongside u. Key generation and encryption \
+    are the scheme's own fair-coin strict PPT programs \
+    (elGamalKeyGenProb, elGamalEncryptProb), which draw each \
+    nonzero exponent with sampleNonzeroExp (within statistical \
+    distance 1/q + 1/2^n of uniform on Z_q, excluding zero secret \
+    keys and identity ephemerals) and validate canonical \
+    non-identity public keys via isWellFormedElGamalPublicKey \
+    (failing closed on malformed or identity public keys). The \
+    notion is single-challenge IND-CPA (INDCPAOn: Attack Game 11.1 \
+    and Definition 11.2, pp. 436-437) against uniform strict PPT \
+    two-stage adversaries reading 1^n. Equipping each public group \
+    F.Carrier (d n) with a constant effective-length function \
+    (Section 2.3.2, Definition 2.9 and Example 2.13(4), pp. 30-31; \
+    Definition 11.3(2), pp. 437-438), a challenge pair is \
+    admissible under Attack Game 11.1's equal-effective-length \
+    condition whenever both words encode elements of d n \
+    (elGamalGroupValid), as distinguished from equality of \
+    serialized bit lengths; an inadmissible pair makes both \
+    experiments output false. Decryption correctness on the same \
+    programs is elGamalDecryptDet_elGamalEncryptProb. Asymptotic; \
+    the exercise's exact concrete forward bound 2ε remains open."
 
 register_result "dh-anonymous-key-exchange-iff-cdh" where
   title := "Diffie–Hellman anonymous key exchange is key-guessing secure if and only if CDH holds"
@@ -11042,42 +11118,48 @@ register_result "elgamal-ind-cpa-iff-ddh" where
   title := "Multiplicative ElGamal is semantically secure if and only if DDH holds"
   topic := "cryptography"
   sources := [
-    { paper := BonehShoup2023, theorem := "Exercise 11.5(a)–(b)",
+    { paper := BonehShoup2023, theorem := "Exercise 11.5(a)-(b)",
       locator := "Section 11.8, p. 459" }
   ]
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.indcpaOn_elGamalGroupEncryptProb_iff_ddh,
     Cslib.Crypto.PrimeOrderGroupFamily.ddh_of_indcpaOn_elGamalGroupEncryptProb
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(a)-(b), printed p. 459): verified \
-    ddh_of_indcpaOn_elGamalGroupEncryptProb and indcpaOn_elGamalGroupEncryptProb_iff_ddh match \
-    both directions asymptotically with certified strict-PPT reductions. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation ((β·g, β·u + m) under \
-    public key u = α·g) at a deterministic polynomial-time group schedule d : ℕ → F.Desc, with \
-    fair-coin strict PPT key generation and encryption (elGamalKeyGenProb, elGamalEncryptProb, \
-    drawing exponents with sampleExp) and deterministic decryption correctness \
-    elGamalDecryptDet_elGamalEncryptProb. Equipping each public group F.Carrier (d n) with a \
-    constant effective-length function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
-    pp. 30–31; Definition 11.3(2), pp. 437–438), Attack Game 11.1's equal-effective-length \
-    condition (pp. 436–437) admits every pair of encoded group elements at d n—distinguishing \
-    constant effective length on the group from equality of serialized wire lengths, so the \
-    reverse reduction's pair (encode 0, encode (c·g)) is admissible even when serialized wire \
-    lengths differ. In ddh_of_indcpaOn_elGamalGroupEncryptProb (part (b), whose contrapositive mt \
-    gives ¬ DDH → ¬ INDCPAOn), single-challenge IND-CPA (INDCPAOn) against uniform strict PPT \
-    two-stage adversaries for any admissibility predicate admitting all encoded group-element \
-    pairs at d n implies DDH (Attack Game 10.6 and Definition 10.8, pp. 410–411) on the \
-    point-mass setup PMF.pure (d n), via the certified strict-PPT reduction \
-    ddhWordToElGamalAdversary (isPPT_ddhWordToElGamalAdversary) and quantitative bound \
-    advantage_ddhGame_le_gameOn (+ 5/2^n from fair-coin sampleExp). Combining with \
+  review := .recorded
+  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation \
+    ((β·g, β·u + m) under public key u = α·g) at a deterministic \
+    polynomial-time group schedule d : ℕ → F.Desc, with fair-coin \
+    strict PPT key generation and encryption (elGamalKeyGenProb, \
+    elGamalEncryptProb, drawing nonzero exponents with \
+    sampleNonzeroExp and validating canonical non-identity public \
+    keys) and deterministic decryption correctness \
+    elGamalDecryptDet_elGamalEncryptProb. Equipping each public \
+    group F.Carrier (d n) with a constant effective-length \
+    function (Section 2.3.2, Definition 2.9 and Example 2.13(4), \
+    pp. 30-31; Definition 11.3(2), pp. 437-438), Attack Game \
+    11.1's equal-effective-length condition (pp. 436-437) admits \
+    every pair of encoded group elements at d n, distinguishing \
+    constant effective length on the group from equality of \
+    serialized wire lengths, so the reverse reduction's pair \
+    (encode 0, encode (c·g)) is admissible even when serialized \
+    wire lengths differ. In \
+    ddh_of_indcpaOn_elGamalGroupEncryptProb (part (b), whose \
+    contrapositive mt gives ¬ DDH → ¬ INDCPAOn), single-challenge \
+    IND-CPA (INDCPAOn) against uniform strict PPT two-stage \
+    adversaries for any admissibility predicate admitting all \
+    encoded group-element pairs at d n implies DDH (Attack Game \
+    10.6 and Definition 10.8, pp. 410-411) on the point-mass setup \
+    PMF.pure (d n), via the certified strict-PPT reduction \
+    ddhWordToElGamalAdversary (isPPT_ddhWordToElGamalAdversary) \
+    and quantitative bound advantage_ddhGame_le_gameOn (+ 4/q + \
+    5/2^n from fair-coin sampleNonzeroExp and sampleExp, with 1/q \
+    negligibility discharged from INDCPAOn via a unit-exponent \
+    distinguisher). Combining with \
     DDH.indcpaOn_elGamalGroupEncryptProb (part (a)) yields \
-    indcpaOn_elGamalGroupEncryptProb_iff_ddh over any DecodablePrimeOrderGroupFamily with \
-    admissibility elGamalGroupValid. Asymptotic; the exact concrete forward bound 2ε of \
-    Exercise 11.5(a) remains open."
+    indcpaOn_elGamalGroupEncryptProb_iff_ddh over any \
+    DecodablePrimeOrderGroupFamily with admissibility \
+    elGamalGroupValid. Asymptotic; the exact concrete forward \
+    bound 2ε of Exercise 11.5(a) remains open."
 
 register_result "elgamal-multiplicative-homomorphism" where
   title := "Multiplicative ElGamal ciphertexts combine homomorphically"
@@ -11092,26 +11174,25 @@ register_result "elgamal-multiplicative-homomorphism" where
     Cslib.Crypto.PrimeOrderGroupFamily.elGamalEncrypt_add,
     Cslib.Crypto.PrimeOrderGroupFamily.elGamalDecrypt_add
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.8, Exercise 11.5(c), printed p. 459): verified algebraic, support-membership, \
-    decryption, and polynomial-time word-level combination theorems match the homomorphic property \
-    of multiplicative ElGamal. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation over a \
-    PrimeOrderGroupFamily F. Algebraically, componentwise addition on F.Carrier d × F.Carrier d \
-    sends encryptions under u with plaintexts m₁, m₂ and exponents β₁, β₂ to the encryption of \
-    m₁ + m₂ with exponent β₁ + β₂ (elGamalEncrypt_add) and commutes with decryption \
-    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd encBits encBits (encode v, \
-    encode e), elGamalAddCiphertext applies F.add to both components in deterministic polynomial \
-    time (computableInPolyTime_elGamalAddCiphertext). For any honest key pair in the support of \
-    elGamalKeyGenProb d n and any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb for \
-    encode m₁ and encode m₂, elGamalAddCiphertext (d n) ct₁ ct₂ lies in the support of \
-    elGamalEncryptProb for encode (m₁ + m₂) (elGamalAddCiphertext_mem_support_elGamalEncryptProb) \
-    and decrypts via elGamalDecryptDet to encode (m₁ + m₂) \
-    (elGamalDecryptDet_elGamalAddCiphertext)."
+  review := .recorded
+  scope := "The scheme E_MEG of Exercise 11.5 in additive group notation \
+    over a PrimeOrderGroupFamily F. Algebraically, componentwise \
+    addition on F.Carrier d × F.Carrier d sends encryptions under \
+    u with plaintexts m₁, m₂ and exponents β₁, β₂ to the \
+    encryption of m₁ + m₂ with exponent β₁ + β₂ \
+    (elGamalEncrypt_add) and commutes with decryption \
+    (elGamalDecrypt_add). On framed bit-word ciphertexts encProd \
+    encBits encBits (encode v, encode e), elGamalAddCiphertext \
+    applies F.add to both components in deterministic polynomial \
+    time (computableInPolyTime_elGamalAddCiphertext). For any \
+    honest key pair in the support of elGamalKeyGenProb d n and \
+    any ciphertexts ct₁, ct₂ in the supports of elGamalEncryptProb \
+    for encode m₁ and encode m₂, elGamalAddCiphertext (d n) ct₁ \
+    ct₂ decrypts via elGamalDecryptDet to encode (m₁ + m₂) \
+    unconditionally (elGamalDecryptDet_elGamalAddCiphertext), and \
+    lies in the support of elGamalEncryptProb for encode (m₁ + m₂) \
+    whenever the combined ephemeral component is non-identity \
+    (elGamalAddCiphertext_mem_support_elGamalEncryptProb)."
 
 register_result "projective-hash-universal" where
   title := "The Cramer–Shoup projective hash is universal and its tagged form universal₂: exact \
@@ -11203,44 +11284,51 @@ register_result "hashed-elgamal-ddh-kdf-cpa" where
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Theorem 11.5 (for the variant E′_EG of Remark 11.1)",
-      locator := "Section 11.5.2, Theorem 11.5, pp. 449–451; Section 11.5, Remark 11.1, p. 446" }
+      locator := "Section 11.5.2, Theorem 11.5, pp. 449-451; Section 11.5, Remark 11.1, p. 446" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.wordINDCPA_hybrid_hashedElGamal,
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.indcpaOn_hybrid_hashedElGamal,
     Cslib.Crypto.PrimeOrderGroupFamily.DDH.indcpaOf_hybrid_hashedElGamal
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 11.5, Remark 11.1, p. 446; Section 11.5.2, Attack Game 11.3, Def 11.5, Theorem \
-    11.5, pp. 448-451): verified DDH.indcpaOf/indcpaOn/wordINDCPA_hybrid_hashedElGamal and helper \
-    definitions. Uses the scheme's fair-coin sampleExp, E'_EG variant, and standard DDH, \
-    SecureKDF, and one-time DEM assumptions. Pinned source: BonehShoup2023 v0.6 (Jan 2023), \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (SHA-256 67bc4507f755)."
-  scope := "Asymptotic, standard model. The scheme is the variant E′_EG of Remark 11.1: \
-    encapsulation (hashedElGamalEncapsProb) sends v = b • g and derives the key H(d, w) from \
-    w = b • u alone, where Theorem 11.5's E_EG hashes (v, w). Remark 11.1 states that the \
-    security results of Chapter 11 hold for E′_EG as well as for E_EG. The group comes from a \
-    PrimeOrderGroupFamily through a deterministic group schedule d : ℕ → F.Desc computable in \
-    polynomial time from unary n: the system parameterization P(λ) of Section 10.5.2 (p. 413) \
-    taken deterministic, so randomized parameter generation is not covered. Key generation and \
-    encapsulation draw exponents with the fair-coin sampler sampleExp, within statistical \
-    distance 1/2^n of uniform, and are uniform strict PPT; H is polynomial-time and the \
-    symmetric cipher is uniform strict PPT with uniform keyLen n-bit keys. Hypotheses: DDH for \
-    the setup PMF.pure (d n) (Attack Game 10.6); SecureKDF for H, which is Attack Game 11.3 for \
-    the hash of one group element, with two independent uniform group elements public and keys \
-    uniform keyLen n-bit words; and one-time semantic security of the cipher (Attack Game 2.1). \
-    Conclusion: single-challenge IND-CPA (Attack Game 11.1, two-experiment advantage) of the \
-    KEM–DEM hybrid against uniform strict PPT two-stage adversaries. \
-    wordINDCPA_hybrid_hashedElGamal holds the cipher and the scheme to the source's equal-length \
-    rule on bit-word messages; indcpaOn_hybrid_hashedElGamal takes for both any polynomial-time \
-    admissibility predicate that ignores the public key; indcpaOf_hybrid_hashedElGamal admits \
-    every pair for both, the source's notion when all messages have one length. The proof \
-    applies DDH and SecureKDF to certified uniform strict PPT reductions to obtain KEM security \
-    of E′_EG (DDH.kemINDCPA_hashedElGamalEncapsProb, Games 0–2 of the proof of Theorem 11.5), \
-    then the KEM–DEM composition of Exercise 11.9(b) (p. 461). No concrete bound in the form \
-    of (11.14) is stated for the encryption scheme."
+  review := .recorded
+  scope := "Asymptotic, standard model. The scheme is the variant E′_EG of \
+    Remark 11.1: encapsulation (hashedElGamalEncapsProb) validates \
+    canonical non-identity public keys via \
+    isWellFormedElGamalPublicKey (with polynomial-time subgroup \
+    predicate isElem), sends v = b • g, and derives the key H(d, \
+    w) from w = b • u alone, where Theorem 11.5's E_EG hashes (v, \
+    w). Remark 11.1 states that the security results of Chapter 11 \
+    hold for E′_EG as well as for E_EG. The group comes from a \
+    PrimeOrderGroupFamily through a deterministic group schedule d \
+    : ℕ → F.Desc computable in polynomial time from unary n: the \
+    system parameterization P(λ) of Section 10.5.2 (p. 413) taken \
+    deterministic, so randomized parameter generation is not \
+    covered. Key generation and encapsulation draw nonzero \
+    exponents with the fair-coin sampler sampleNonzeroExp, within \
+    statistical distance 1/q + 1/2^n of uniform on Z_q, and are \
+    uniform strict PPT; H and isElem are polynomial-time and the \
+    symmetric cipher is uniform strict PPT with uniform keyLen \
+    n-bit keys. Hypotheses: DDH for the setup PMF.pure (d n) \
+    (Attack Game 10.6); SecureKDF for H, which is Attack Game 11.3 \
+    for the hash of one group element, with two independent \
+    uniform group elements public and keys uniform keyLen n-bit \
+    words; and one-time semantic security of the cipher (Attack \
+    Game 2.1). Conclusion: single-challenge IND-CPA (Attack Game \
+    11.1, two-experiment advantage) of the KEM-DEM hybrid against \
+    uniform strict PPT two-stage adversaries. \
+    wordINDCPA_hybrid_hashedElGamal holds the cipher and the \
+    scheme to the source's equal-length rule on bit-word messages; \
+    indcpaOn_hybrid_hashedElGamal takes for both any \
+    polynomial-time admissibility predicate that ignores the \
+    public key; indcpaOf_hybrid_hashedElGamal admits every pair \
+    for both, the source's notion when all messages have one \
+    length. The proof applies DDH and SecureKDF to certified \
+    uniform strict PPT reductions to obtain KEM security of E′_EG \
+    (DDH.kemINDCPA_hashedElGamalEncapsProb, Games 0-2 of the proof \
+    of Theorem 11.5), then the KEM-DEM composition of Exercise \
+    11.9(b) (p. 461). No concrete bound in the form of (11.14) is \
+    stated for the encryption scheme."
 
 register_result "leftover-hash-secure-kdf" where
   title := "Binary matrix hashing with a public random seed is an unconditionally secure KDF for \
@@ -11298,7 +11386,7 @@ register_result "cramer-shoup-ddh-cca" where
   sources := [
     { paper := BonehShoup2023, theorem := "Exercise 12.27",
       locator := "Section 12.11, pp. 521–522; proof method of Theorem 12.9, Section 12.5.3, \
-        p. 489; Theorem 12.1, p. 468, and its extension to associated data, p. 502" }
+        pp. 489-493; Theorem 12.1, p. 468, and its extension to associated data, p. 502" }
   ]
   theorems := [
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2ADOn_cramerShoup_bitStringAD,
@@ -11330,17 +11418,22 @@ register_result "cramer-shoup-ddh-cca" where
     sampleNonzeroExp (nonzero modulo q, each within statistical distance 1/q + 1/2^n of \
     uniform on Z_q) and sample the three secret-key pairs with sampleCramerShoupNonzeroSK \
     (each pair within 1/q + 2/2^n of uniform on Z_q^2, ensuring non-identity public-key \
-    elements u, h, h₁, h₂ for every prime order q ≥ 2), encryption validates canonical \
-    public-key framing, canonical group membership (F.isElem) of u, h, h₁, h₂, and \
-    non-identity components via isWellFormedCramerShoupPublicKey (returning [] on malformed, \
-    non-subgroup, or degenerate public keys), and deterministic polynomial-time \
+    elements u, h, h₁, h₂ for every prime order q ≥ 2), encryption (cramerShoupADEncryptProb and \
+    cramerShoupEncryptProb) validates both the public key (canonical framing, canonical group \
+    membership F.isElem of u, h, h₁, h₂, and non-identity components via \
+    isWellFormedCramerShoupPublicKey) and plaintext membership (F.isElem), returning [] on \
+    malformed, non-subgroup, or degenerate public keys or out-of-group plaintexts, and \
+    deterministic polynomial-time \
     decryption checks canonical secret-key framing, canonical ranges and non-degeneracy \
     (isValidCramerShoupSK), ciphertext framing, group membership of v, w and e, and \
     non-identity v and w. The premises 0 < m n ≤ q(d n) with 1/m n negligible add no \
     assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
-    CDH.negligible_inv_order), so m n = q(d n) meets them. A challenge \
-    pair is admissible when both words encode group \
-    elements (cramerShoupValid); an inadmissible pair makes both experiments output false. \
+    CDH.negligible_inv_order), so m n = q(d n) meets them. A challenge pair is admissible when \
+    cramerShoupValid holds, checking isWellFormedCramerShoupPublicKey on pk alongside F.isElem \
+    on both challenge plaintexts (always true on cramerShoupKeyGenProb.support, so admissible \
+    pairs on honest keys are unchanged while cramerShoupValid itself rejects malformed, \
+    non-subgroup, or degenerate pk words); an inadmissible pair makes both experiments output \
+    false. \
     Notions, all against uniform strict oracle-PPT adversaries reading 1^n: \
     indcca2ADOn_cramerShoup_bitStringAD is 1CCA security with associated data in {0,1}* \
     (Definition 12.7, pp. 501–502, one challenge), the exercise's statement in the one-challenge \
@@ -11366,34 +11459,39 @@ register_result "elgamal-strongly-unpredictable-ciphertexts" where
     Cslib.Crypto.PrimeOrderGroupFamily.stronglyUnpredictable_elGamalEncryptProb,
     Cslib.Crypto.PrimeOrderGroupFamily.stronglyUnpredictable_hybrid_hashedElGamal
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 21.4.1, printed p. 872): verified stronglyUnpredictable_elGamalEncryptProb and \
-    stronglyUnpredictable_hybrid_hashedElGamal match the strongly-unpredictable-ciphertexts \
-    definition and remark for ElGamal-based encryption. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "StronglyUnpredictable (Encryption/StronglyUnpredictable.lean) is the definition of \
-    Section 21.4.1: one negligible ε such that at every n, for every public key word pk, \
-    including malformed or adversarially chosen ones, every message m and every non-error \
-    ciphertext c, Pr[E(pk, m) = c] ≤ ε(n). The book's error output is none; these schemes \
-    never produce it. stronglyUnpredictable_iff_forall, in that module, shows that when the \
-    key, message and ciphertext types are nonempty at each parameter, the single ε is \
-    equivalent to negligibility along every sequence (pk, m, c). The schemes are the \
-    library's ElGamal programs over a PrimeOrderGroupFamily with a deterministic group \
-    schedule d, the group at n being d n: elGamalEncryptProb, the multiplicative ElGamal \
-    scheme E_MEG of Exercise 11.5 (p. 459), for any message encoding; and hybridEncrypt \
-    (hashedElGamalEncapsProb H d) encryptSym, the KEM–DEM form of the variant E′_EG of \
-    Remark 11.1 (p. 446), which hashes w alone, for any hash H and any symmetric encryption \
-    algorithm. E_EG itself, which hashes (v, w), is not an instance, although the argument does \
-    not depend on the hash. Hypothesis: 1/q(d n) is negligible, a condition on the parameters \
-    that CDH or DDH at the point-mass setup implies (CDH.negligible_inv_order and \
-    DDH.negligible_expected_inv_order, DiffieHellman/Order.lean). Both schemes draw the \
-    ephemeral exponent β with the fair-coin sampler sampleExp, and the first ciphertext \
-    component β·g determines β mod q, so ciphertextHitBound_elGamalEncryptProb and \
-    ciphertextHitBound_hybrid_hashedElGamal, in the same module, bound every hit probability by \
-    1/q + 1/2^n. The collision bound of Section 21.9.6 (p. 897) is not part of this entry."
+  review := .recorded
+  scope := "StronglyUnpredictable (Encryption/StronglyUnpredictable.lean) \
+    is the definition of Section 21.4.1: one negligible ε such \
+    that at every n, for every public key word pk, including \
+    malformed or adversarially chosen ones, every message m and \
+    every non-error ciphertext c, Pr[E(pk, m) = c] ≤ ε(n). The \
+    book's error output is none, returned whenever \
+    isWellFormedElGamalPublicKey rejects pk. \
+    stronglyUnpredictable_iff_forall, in that module, shows that \
+    when the key, message and ciphertext types are nonempty at \
+    each parameter, the single ε is equivalent to negligibility \
+    along every sequence (pk, m, c). The schemes are the library's \
+    ElGamal programs over a PrimeOrderGroupFamily with a \
+    deterministic group schedule d, the group at n being d n: \
+    elGamalEncryptProb, the multiplicative ElGamal scheme E_MEG of \
+    Exercise 11.5 (p. 459), for any subgroup predicate isElem and \
+    message encoding; and hybridEncrypt (hashedElGamalEncapsProb \
+    isElem H d) encryptSym, the KEM-DEM form of the variant E′_EG \
+    of Remark 11.1 (p. 446), which hashes w alone, for any isElem, \
+    hash H and symmetric encryption algorithm. E_EG itself, which \
+    hashes (v, w), is not an instance, although the argument does \
+    not depend on the hash. Hypothesis: 1/q(d n) is negligible, a \
+    condition on the parameters that CDH or DDH at the point-mass \
+    setup implies (CDH.negligible_inv_order and \
+    DDH.negligible_expected_inv_order, DiffieHellman/Order.lean). \
+    On valid public keys both schemes draw the nonzero ephemeral \
+    exponent β with the fair-coin sampler sampleNonzeroExp, and \
+    the first ciphertext component β·g determines β mod q, so \
+    ciphertextHitBound_elGamalEncryptProb and \
+    ciphertextHitBound_hybrid_hashedElGamal, in the same module, \
+    bound every non-error hit probability by 1/(q - 1) + 1/2^n. \
+    The collision bound of Section 21.9.6 (p. 897) is not part of \
+    this entry."
 
 register_result "ddh-even-order-parity-attack" where
   title := "DDH does not hold in cyclic groups of even order"
@@ -12711,14 +12809,7 @@ register_result "indexed-signature-counter-nonce" where
   theorems := [
     Cslib.Crypto.IndexedSignatureScheme.IndexedEUFCMA.counterEUFCMA
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 14.6.4, pp. 602-603; Section 14.6.1, Def 14.6, p. 597): verified \
-    IndexedSignatureScheme, counterSigningOracle, counterVerify, counterEufCmaGame, \
-    isOraclePPT_counterForger, and IndexedEUFCMA.counterEUFCMA. Faithful to the counter-nonce \
-    construction. Pinned source: BonehShoup2023 v0.6 (Jan 2023), \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (SHA-256 67bc4507f755)."
+  review := .recorded
   scope := "Premise: IndexedEUFCMA S, Definition 14.6 (p. 597): a q-indexed signature on the \
     message space {1, …, q} × M, secure against efficient adversaries whose signing queries \
     use distinct indices and who win with a valid signature on a new pair (u, m). Here \
@@ -12731,11 +12822,14 @@ register_result "indexed-signature-counter-nonce" where
     forger can predict these refusals, so the notions agree. A forgery counts only at an \
     index u < q. Conclusion: CounterEUFCMA S, the nonce-based use of Section 14.6.4 with the \
     nonce a counter (p. 603): the signing oracle signs its j-th request at index j and \
-    answers the word (j, σ), refuses every request once j = q, and a forger wins with a valid \
-    signature on a message it never had signed, at an index below q read from the signature \
-    word. This is existential unforgeability for a nonce never used twice, as Section 14.6.4 \
-    states it (p. 602). Same message space, refusals and index range as the premise. Forgers \
-    in both games are uniform strict oracle-PPT machines. The proof's reduction \
+    answers the word encProd encUnary encBits (j, σ), refuses every request once j = q, and \
+    counterVerify decodes (u, σ) with requestDecoder, requires canonical \
+    encProd encUnary encBits (u, σ) framing (rejecting non-canonical unary encodings and \
+    malformed words), and checks verify pk u msg σ. A forger wins with a valid canonically framed \
+    signature on a message it never had signed, at an index below q read from the signature word. \
+    This is existential unforgeability for a nonce never used twice, as Section 14.6.4 states it \
+    (p. 602). Same message space, refusals and index range as the premise. Forgers in both games \
+    are uniform strict oracle-PPT machines. The proof's reduction \
     counterForger answers the j-th request by one indexed query at index j and forwards the \
     forgery with its index; it is certified oracle PPT (isOraclePPT_counterForger) and has \
     loss 1 (succProbability_counterEufCmaGame_le, in the same module). Asymptotic."
@@ -14212,7 +14306,7 @@ register_result "elgamal-one-way-cdh" where
   sources := [
     { paper := BonehShoup2023,
       theorem := "one-wayness of multiplicative ElGamal under CDH (unnumbered)",
-      locator := "Section 12.6.2, pp. 499–500; Attack Game 12.6 and Definition 12.5, p. 495" }
+      locator := "Section 12.6.2, pp. 499-500; Attack Game 12.6 and Definition 12.5, p. 495" }
   ]
   theorems := [
     Cslib.Crypto.PrimeOrderGroupFamily.CDH.elGamal_oneWay,
@@ -14220,39 +14314,44 @@ register_result "elgamal-one-way-cdh" where
     Cslib.Crypto.PrimeOrderGroupFamily.advantage_elGamalOWProbGame_cdhGame_le,
     Cslib.Crypto.owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 12.6.2, printed pp. 499-500; Attack Game 12.6 and Definition 12.5, printed p. \
-    495): verified owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage, \
-    isPPT_elGamalOWToCDHAdversary, advantage_elGamalOWProbGame_cdhGame_le, and CDH.elGamal_oneWay \
-    match the source. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "Over a PrimeOrderGroupFamily with any setup law setup (which need not be efficiently \
-    samplable; the assumption is the book's when an efficient system parameterization algorithm \
-    samples it, Definition 10.9, p. 413), the scheme at security parameter n and group d is \
-    elGamalProbExplicitCoinPKE n d, written additively over F.Carrier d: key generation and \
-    encryption draw their exponents from (Nat.cast : ℕ → ZMod q) <$> sampleExp n d (certified \
-    strict PPT via isPPTOn_elGamalKeyGenProb and isPPTOn_elGamalEncryptProb, which realize it on \
-    encoded group elements by eval_fst_elGamalKeyGenProb and eval_elGamalEncryptProb_encode), \
-    and decryption is correct by elGamalExplicitCoinPKEWith_correct. In Attack Game 12.6 \
-    (elGamalOWProbGame, p. 495), the challenge message is drawn from sampleGroupElem n d \
-    (certified strict PPT via isPPTOn_encode_sampleGroupElem). Typed adversaries A : \
-    ElGamalOWAdversary read (1^n, d, u, v, y) and write an encoded group element in uniform \
-    strict PPT (ElGamalOWAdversary.IsPPT, matching CDHAdversary.IsPPT; a word-level predicate \
-    would need a group decoder, which a general PrimeOrderGroupFamily lacks). The reduction \
-    elGamalOWToCDHAdversary A draws y ← sampleGroupElem n d, runs A on u and (v, y), and outputs \
-    y − x (computed on encodings via decodeElGamal with secret key 1), certified strict PPT by \
-    isPPT_elGamalOWToCDHAdversary. Deviation from Definition 2.8 (p. 30, negligible runtime \
-    overflow): strict fair-coin sampleExp sampling adds 3/2^n from the challenger's three draws \
-    and 1/2^n from the reduction's draw, giving Game.advantage ≤ 4/2^n \
-    (advantage_elGamalOWProbGame_cdhGame_le) and negligible success under F.CDH setup \
-    (CDH.elGamal_oneWay); owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage gives the exact \
-    fixed-group equality under uniform exponents."
+  review := .recorded
+  scope := "Over a PrimeOrderGroupFamily with any setup law setup (which \
+    need not be efficiently samplable; the assumption is the \
+    book's when an efficient system parameterization algorithm \
+    samples it, Definition 10.9, p. 413), the scheme at security \
+    parameter n and group d is elGamalProbExplicitCoinPKE n d, \
+    written additively over F.Carrier d: key generation and \
+    encryption draw their nonzero exponents from (Nat.cast : ℕ → \
+    ZMod q) <$> sampleNonzeroExp n d (certified strict PPT via \
+    isPPTOn_elGamalKeyGenProb and isPPTOn_elGamalEncryptProb, \
+    which realize it on encoded group elements by \
+    eval_fst_elGamalKeyGenProb and \
+    eval_elGamalEncryptProb_encode), and decryption is correct by \
+    elGamalExplicitCoinPKEWith_correct. In Attack Game 12.6 \
+    (elGamalOWProbGame, p. 495), the challenge message is drawn \
+    from sampleGroupElem n d (certified strict PPT via \
+    isPPTOn_encode_sampleGroupElem). Typed adversaries A : \
+    ElGamalOWAdversary read (1^n, d, u, v, y) and write an encoded \
+    group element in uniform strict PPT (ElGamalOWAdversary.IsPPT, \
+    matching CDHAdversary.IsPPT; a word-level predicate would need \
+    a group decoder, which a general PrimeOrderGroupFamily lacks). \
+    The reduction elGamalOWToCDHAdversary A draws y ← \
+    sampleGroupElem n d, runs A on u and (v, y), and outputs y − x \
+    (computed on encodings via decodeElGamal with secret key 1), \
+    certified strict PPT by isPPT_elGamalOWToCDHAdversary. \
+    Deviation from Definition 2.8 (p. 30, negligible runtime \
+    overflow): strict fair-coin sampleNonzeroExp and sampleExp \
+    sampling adds 2 * E[1/q] + 3/2^n from the challenger's three \
+    draws and 1/2^n from the reduction's draw, giving \
+    Game.advantage ≤ 2 * E[1/q] + 4/2^n \
+    (advantage_elGamalOWProbGame_cdhGame_le) and negligible \
+    success under F.CDH setup (CDH.elGamal_oneWay); \
+    owAdvantage_elGamalExplicitCoinPKE_eq_cdhAdvantage gives the \
+    exact fixed-group equality under uniform exponents."
 
 register_result "elgamal-unpredictable-cdh" where
-  title := "Multiplicative ElGamal is (1/q + 1/2^n)-unpredictable, and unpredictable under CDH"
+  title := "Multiplicative ElGamal is (1/(q - 1) + 1/2^n)-unpredictable, and unpredictable under \
+    CDH"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023,
@@ -14265,31 +14364,32 @@ register_result "elgamal-unpredictable-cdh" where
     Cslib.Crypto.PrimeOrderGroupFamily.epsilonUnpredictable_elGamalProbExplicitCoinPKE,
     Cslib.Crypto.epsilonUnpredictable_elGamalExplicitCoinPKE
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against BonehShoup2023 \
-    v0.6 (Section 12.6.2, printed p. 500; Definition 12.6, printed p. 495): verified \
-    epsilonUnpredictable_elGamalExplicitCoinPKE, epsilonUnpredictable_elGamalProbExplicitCoinPKE, \
-    and CDH.elGamal_unpredictable match the source. Pinned source: \
-    https://crypto.stanford.edu/~dabo/cryptobook/BonehShoup_0_6.pdf (Boneh and Shoup, A Graduate \
-    Course in Applied Cryptography, v0.6, Jan 2023; SHA-256 67bc4507f755)."
-  scope := "Unpredictability is Definition 12.6 (p. 495): PKE.EpsilonUnpredictable and \
-    Encryption.Unpredictable (where rejected ciphertexts are unconstrained; multiplicative \
-    ElGamal never rejects and is correct by elGamalExplicitCoinPKEWith_correct, so this agrees \
-    with the book's default-message convention). Over any fixed ZMod q-module G with injective \
-    β ↦ β·g and exact uniform coins (elGamalExplicitCoinPKE q g), the first ciphertext component \
+  review := .recorded
+  scope := "Unpredictability is Definition 12.6 (p. 495): \
+    PKE.EpsilonUnpredictable and Encryption.Unpredictable (where \
+    rejected ciphertexts are unconstrained; multiplicative ElGamal \
+    never rejects and is correct by \
+    elGamalExplicitCoinPKEWith_correct, so this agrees with the \
+    book's default-message convention). Over any fixed ZMod \
+    q-module G with injective β ↦ β·g and exact uniform coins \
+    (elGamalExplicitCoinPKE q g), the first ciphertext component \
     β·g determines β, giving exact 1/q-unpredictability \
-    (epsilonUnpredictable_elGamalExplicitCoinPKE). Over a PrimeOrderGroupFamily at security \
-    parameter n and group d, the fair-coin scheme elGamalProbExplicitCoinPKE n d (realized on \
-    encoded group elements by elGamalKeyGenProb, elGamalEncryptProb and elGamalDecryptDet) draws \
-    its encryption coins via sampleExp n d, relaxing exact 1/q (under Definition 2.8's negligible \
-    runtime-overflow model, p. 30) to (1/q + 1/2^n)-unpredictability \
-    (epsilonUnpredictable_elGamalProbExplicitCoinPKE). Along a deterministic group schedule d \
-    (fixing one scheme per security parameter as Encryption.Unpredictable requires; the CDH \
-    assumption is the book's when d is computable in polynomial time), F.CDH at the point-mass \
-    setup makes 1/q negligible (CDH.negligible_inv_order), so (elGamalProbExplicitCoinPKE n \
-    (d n)).toPKE is unpredictable (CDH.elGamal_unpredictable). Strong unpredictability on all \
-    public-key words (§21.4.1) is in elgamal-strongly-unpredictable-ciphertexts."
+    (epsilonUnpredictable_elGamalExplicitCoinPKE). Over a \
+    PrimeOrderGroupFamily at security parameter n and group d, the \
+    fair-coin scheme elGamalProbExplicitCoinPKE n d (realized on \
+    encoded group elements by elGamalKeyGenProb, \
+    elGamalEncryptProb and elGamalDecryptDet) draws its nonzero \
+    encryption coins via sampleNonzeroExp n d, giving (1/(q - 1) + \
+    1/2^n)-unpredictability \
+    (epsilonUnpredictable_elGamalProbExplicitCoinPKE). Along a \
+    deterministic group schedule d (fixing one scheme per security \
+    parameter as Encryption.Unpredictable requires; the CDH \
+    assumption is the book's when d is computable in polynomial \
+    time), F.CDH at the point-mass setup makes 1/q negligible \
+    (CDH.negligible_inv_order), so (elGamalProbExplicitCoinPKE n \
+    (d n)).toPKE is unpredictable (CDH.elGamal_unpredictable). \
+    Strong unpredictability on all public-key words (§21.4.1) is \
+    in elgamal-strongly-unpredictable-ciphertexts."
 
 open Cslib.Crypto.PrimeOrderGroupFamily in
 register_result "dlog-self-reduction-iterated" where
@@ -15195,21 +15295,16 @@ register_result "goldreich-ip-cook-reduction" where
       locator := "Chapter 9 (printed p. 445, PDF p. 63)" }
   ]
   theorems := [Cslib.Complexity.PolyTimeTuringReducible.mem_IP]
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    Goldreich2007DraftR5 (r5.pdf, Chapter 9 Exercise 9.2 second part, PDF p. 63 / printed p. 445): \
-    faithful. Opened PolyTimeTuringReducible.mem_IP and IP/PSPACE definitions; all 6 points match \
-    and strictly drop the redundant complement-membership hypothesis via IP = PSPACE and P^PSPACE \
-    subset PSPACE, with completeness 2/3 and soundness 1/3 (equivalent to perfect completeness) \
-    disclosed in scope. Pinned source: Goldreich2007DraftR5 April 2007 draft r5.pdf via Wayback \
-    Machine snapshot 20251216033259 \
-    (https://web.archive.org/web/20251216033259if_/https://www.wisdom.weizmann.ac.il/~oded/CC/\
-    r5.pdf, 124 pp., SHA-256 67616fb473bfdbf3)."
-  scope := "Adaptive polynomial-time Turing reductions to a bitstring language in IP. \
-    The complement-membership hypothesis in the exercise is redundant. Lean uses \
+  review := .recorded
+  reviewNote := "Reset from prior source check (commit f8f729208858, #23185; Goldreich2007DraftR5 \
+    Chapter 9 Exercise 9.2(2), printed p. 445 / PDF p. 63) after updating PolyTimeTuringReducible \
+    to quantify over all admissible oracles agreeing on Set.range encB. On encBits this coincides \
+    with PWithOracle via polyTimeTuringReducible_bits_iff_mem_PWithOracle (pending fresh review)."
+  scope := "Adaptive polynomial-time Turing reductions (via admissible oracles, equivalent to \
+    PWithOracle on encBits) to a bitstring language in IP. The complement-membership hypothesis \
+    in the exercise is redundant because IP = PSPACE and P^PSPACE subset PSPACE. Lean uses \
     completeness 2/3 and soundness 1/3, equivalent to the perfectly complete class. \
-    Outside check: PR #6158, review 5939165280."
+    Prior outside check: PR #6158, review 5939165280."
 
 register_result "goldreich-gap-linear-equations-np-hard" where
   title := "Approximating the maximum satisfied fraction of binary linear equations is NP-hard"

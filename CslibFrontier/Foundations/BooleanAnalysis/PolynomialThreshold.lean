@@ -28,11 +28,11 @@ function of degree at most `k`* if `T` is the family of sets of at most `k` coor
 The book writes `f = sgn(p)` with `sgn(0) = 1`, and insists that `p` vanish nowhere in the proof
 of Chow's theorem [O'Donnell, Theorem 5.1][ODonnell2014]. For degree at most `k` the two notions
 agree, since adding a small constant to `p` removes its zeros without changing its signs or its
-degree (this equivalence is not proved here); at `k = 1` they are the *linear threshold
-functions* `sgn(a₀ + a₁ x₁ + ⋯ + aₙ xₙ)` [O'Donnell, Definition 2.5][ODonnell2014]. For a general
-family `T` not containing `∅` the constant cannot be adjusted, and `IsPTFOn T` is strictly
-narrower than the book's notion: `x₁ + x₂` represents a function over `{{1}, {2}}` that no such `p`
-without zeros represents.
+degree (see `isPTF_iff_exists_signRound_weak` in `PolynomialThresholdSignRound`); at `k = 1` they
+are the *linear threshold functions* `sgn(a₀ + a₁ x₁ + ⋯ + aₙ xₙ)`
+[O'Donnell, Definition 2.5][ODonnell2014]. For a general family `T` not containing `∅` the constant
+cannot be adjusted, and `IsPTFOn T` is strictly narrower than the book's notion: `x₁ + x₂`
+represents a function over `{{1}, {2}}` that no such `p` without zeros represents.
 
 Since `F p = |p| ≥ G p` pointwise for any Boolean `G`, with equality only where `G = F` because
 `p` vanishes nowhere, Plancherel's identity shows that a polynomial threshold function over `T` is
@@ -66,6 +66,10 @@ sets is `BitString.one_le_sum_abs_fourierCoeff_signVal`.
 ## Main results
 
 * `Cslib.BitString.isPTF_iff`: the degree form with `∀ S, k < #S → p̂(S) = 0`.
+* `Cslib.BitString.IsPTF.apply_eq_of_zero`: every degree-`0` polynomial threshold function is
+  constant.
+* `Cslib.BitString.isPTF_one_iff_exists_linear`: explicit linear-weight characterization of
+  `IsPTF 1`.
 * `Cslib.BitString.isPTFOn_of_fourierCoeff_eq_zero`, `Cslib.BitString.isPTF_card`: a Boolean
   function whose coefficients vanish outside `T` is a polynomial threshold function over `T`, so
   every Boolean function on `n` coordinates has degree at most `n`.
@@ -116,6 +120,58 @@ theorem isPTF_iff {k : ℕ} {f : (ι → Bool) → Bool} :
     IsPTF k f ↔ ∃ p : (ι → Bool) → ℝ,
       (∀ S : Finset ι, k < #S → fourierCoeff p S = 0) ∧ ∀ x, 0 < signVal (f x) * p x := by
   simp only [IsPTF, IsPTFOn, mem_filter, mem_univ, true_and, not_le]
+
+/-- Every degree-`0` polynomial threshold function is constant. -/
+theorem IsPTF.apply_eq_of_zero {f : (ι → Bool) → Bool} (hf : IsPTF 0 f) (x y : ι → Bool) :
+    f x = f y := by
+  obtain ⟨p, hpdeg, hp⟩ := isPTF_iff.1 hf
+  have hpconst (z : ι → Bool) : p z = fourierCoeff p ∅ := by
+    rw [← sum_fourierCoeff_mul_chi p z,
+      sum_eq_single ∅ (fun S _ hS => by
+        rw [hpdeg S (card_pos.2 (ne_empty_iff_nonempty.1 hS)), zero_mul])
+        (fun h => absurd (mem_univ ∅) h),
+      chi_empty, mul_one]
+  by_contra hne
+  have hx := hpconst x ▸ hp x
+  have hy := hpconst y ▸ hp y
+  rw [Bool.eq_not_of_ne hne, signVal_not, neg_mul] at hx
+  linarith
+
+/-- **Explicit weight form of a linear threshold function**: `IsPTF 1 f` holds iff there exist a
+constant `a₀ : ℝ` and linear weights `a : ι → ℝ` with
+`0 < signVal (f x) * (a₀ + ∑ i, a i * signVal (x i))` for all `x`. -/
+theorem isPTF_one_iff_exists_linear {f : (ι → Bool) → Bool} :
+    IsPTF 1 f ↔
+      ∃ (a₀ : ℝ) (a : ι → ℝ), ∀ x : ι → Bool,
+        0 < signVal (f x) * (a₀ + ∑ i, a i * signVal (x i)) := by
+  rw [isPTF_iff]
+  constructor
+  · rintro ⟨p, hpdeg, hp⟩
+    refine ⟨fourierCoeff p ∅, fun i => fourierCoeff p {i}, fun x => ?_⟩
+    have hsplit : ({S : Finset ι | #S ≤ 1} : Finset (Finset ι)) =
+        insert ∅ (univ.image fun i : ι => ({i} : Finset ι)) := by
+      ext S
+      simp only [mem_filter, mem_univ, true_and, mem_insert, mem_image,
+        Nat.le_one_iff_eq_zero_or_eq_one, card_eq_zero, card_eq_one, eq_comm]
+    have hexp : p x = fourierCoeff p ∅ + ∑ i, fourierCoeff p {i} * signVal (x i) := by
+      rw [← sum_fourierCoeff_mul_chi p x, ← sum_subset (subset_univ ({S : Finset ι | #S ≤ 1}))
+        fun S _ hS => by
+          simp only [mem_filter, mem_univ, true_and, not_le] at hS
+          rw [hpdeg S hS, zero_mul],
+        hsplit, sum_insert (by simp), sum_image (fun _ _ _ _ h => singleton_injective h),
+        chi_empty, mul_one]
+      simp only [chi_singleton]
+    rw [← hexp]
+    exact hp x
+  · rintro ⟨a₀, a, hpos⟩
+    refine ⟨fun x => a₀ + ∑ i, a i * signVal (x i), fun S hS => ?_, hpos⟩
+    have h1 : (fun x : ι → Bool => a₀ + ∑ i, a i * signVal (x i)) =
+        fun x => a₀ + ∑ i, a i * chi ℝ {i} x := funext fun x => by simp only [chi_singleton]
+    rw [h1, fourierCoeff_add, fourierCoeff_const, fourierCoeff_sum_mul,
+      ite_eq_right (card_pos.1 (by omega : 0 < #S)).ne_empty, zero_add]
+    refine sum_eq_zero fun i _ => ?_
+    rw [fourierCoeff_chi,
+      ite_eq_right (ne_of_apply_ne Finset.card ((card_singleton i).symm ▸ ne_of_lt hS)), mul_zero]
 
 /-- Enlarging the family preserves being a polynomial threshold function. -/
 theorem IsPTFOn.mono {T U : Finset (Finset ι)} {f : (ι → Bool) → Bool} (hTU : T ⊆ U)

@@ -18,17 +18,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.BindBad
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -565,14 +563,13 @@ private theorem eval_sampleNontrivialUnit_eq_bind (d : ModulusDesc) (n : ℕ) :
       ((zmodPredEquivUnits p (x : ZMod (p - 1)) : (ZMod p)ˣ) : ZMod p).val = x + 1 := by
     have : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
     rw [val_zmodPredEquivUnits, ZMod.val_natCast_of_lt hx, ZMod.val_natCast_of_lt (by omega)]
-  simp only [sampleNontrivialUnit, sampleUnitZMod, ProbComp.eval_bind, ProbComp.eval_map,
-    PMF.bind_map]
+  simp only [sampleNontrivialUnit, sampleUnitZMod, rhl_inline]
   refine PMF.bind_congr_on_support _ _ _ fun xp hxp =>
     PMF.bind_congr_on_support _ _ _ fun xq hxq => ?_
-  simp only [sampleNontrivialUnitStep, Function.comp_apply,
+  simp only [sampleNontrivialUnitStep,
     hval (ProbComp.lt_of_mem_support_sampleModNat (by have := d.two_lt_p; omega) hxp),
     hval (ProbComp.lt_of_mem_support_sampleModNat (by have := d.two_lt_q; omega) hxq)]
-  split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
+  split_ifs <;> simp only [rhl_inline, PMF.map]
 
 private theorem bad_trivialRoots_toOuterMeasure_le (d : ModulusDesc) (n : ℕ) (hn : 3 ≤ n)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
@@ -620,7 +617,7 @@ theorem closeTo_sampleNontrivialUnit (d : ModulusDesc) (n : ℕ)
       rw [eval_sampleNontrivialUnit_eq_bind d n, ← Probability.PMF.uniformOfFintype_prod,
         PMF.bind_bind, hhalf]
       refine CloseTo.bind (closeTo_sampleUnitZMod_two_pow n) fun up _ => ?_
-      simpa only [PMF.bind_map, Function.comp_def] using
+      simpa only [rhl_inline] using
         (closeTo_sampleUnitZMod_two_pow n).bind_left fun uq =>
           sampleNontrivialUnitStep d n (up, uq)
     have hstep2 : CloseTo
@@ -656,8 +653,7 @@ private theorem closeTo_keyGen_idealPublicKeyLaw {gen : ℕ → ProbComp Modulus
     CloseTo ((ProbComp.eval (keyGen gen n)).map Prod.fst)
       (idealPublicKeyLaw (fun k => ProbComp.eval (gen k)) n)
       ((5 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  simp only [keyGen, idealPublicKeyLaw, pmf_norm, ProbComp.eval_uniform, PMF.map,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def]
+  simp only [keyGen, idealPublicKeyLaw, rhl_inline, ProbComp.eval_uniform, PMF.map]
   refine CloseTo.bind_right (ProbComp.eval (gen n)) fun d hd => ?_
   let post (usePos : Bool) (r : ℕ) : List Bool :=
     let sq := r * r % (d.p * d.q)
@@ -678,7 +674,7 @@ private theorem closeTo_keyGen_idealPublicKeyLaw {gen : ℕ → ProbComp Modulus
     simp only [Function.comp_def, post, signedSq_nat_eq]
   rw [hright]
   refine CloseTo.bind_right (PMF.uniformOfFintype Bool) fun usePos _ => ?_
-  simpa only [pmf_norm, PMF.map, Function.comp_def, post] using
+  simpa only [rhl_inline, PMF.map, post] using
     (closeTo_sampleNontrivialUnit d n (hsize d hd)).map (post usePos)
 
 /-! ### Encryption, decryption, and bitwise lifting -/
@@ -841,26 +837,20 @@ theorem decrypt_eq_none_iff {sk ct : List Bool} :
 @[expose] noncomputable def encryptWord (n : ℕ) (pk bits : List Bool) : ProbComp (List Bool) :=
   Encryption.bitwiseEncrypt encrypt n pk bits
 
-/-- Bitwise multi-bit validated Cocks decryption: checks secret-key validity
+/-- Bitwise multi-bit validated Cocks decryption
+(`Encryption.bitwiseDecryptOpt isValidSecretKey decrypt`): checks secret-key validity
 (`isValidSecretKey sk`) and canonical `encList encBits` framing on the bit-ciphertext list
 `frames ct`, then runs `List.mapM (decrypt sk)`, returning `none` on an invalid secret key,
 framing mismatch, or any rejected bit ciphertext. -/
 @[expose] def decryptWord (sk ct : List Bool) : Option (List Bool) :=
-  let cts := frames ct
-  if isValidSecretKey sk && (ct == encList encBits cts) then
-    cts.mapM (decrypt sk)
-  else
-    none
+  Encryption.bitwiseDecryptOpt isValidSecretKey decrypt sk ct
 
 /-- On a valid secret key and canonically framed list of bit ciphertexts, `decryptWord sk` runs
 `List.mapM (decrypt sk)`. -/
 @[simp] theorem decryptWord_encList {sk : List Bool} (hsk : isValidSecretKey sk = true)
     (cts : List (List Bool)) :
     decryptWord sk (encList encBits cts) = cts.mapM (decrypt sk) := by
-  have hframes : frames (encList encBits cts) = cts := by
-    rw [frames_encList]
-    exact List.map_id cts
-  simp only [decryptWord, hsk, hframes, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  simp only [decryptWord, Encryption.bitwiseDecryptOpt_encList, hsk, ↓reduceIte]
 
 /-- `encryptBitNat` is computable in polynomial time. -/
 theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
@@ -906,44 +896,9 @@ theorem isPPTOn_encryptWord :
 /-- `decryptWord` is computable in polynomial time under `encSilentOption encBits`. -/
 theorem computableInPolyTime_decryptWord :
     ComputableInPolyTime (fun x : List Bool × List Bool => decryptWord x.1 x.2)
-      (encProd encBits encBits) (encSilentOption encBits) := by
-  have hdec := computableInPolyTime_decrypt
-  have hvsk : ComputableInPolyTime (fun x : List Bool × List Bool => isValidSecretKey x.1)
-      (encProd encBits encBits) encBool :=
-    computableInPolyTime_isValidSecretKey.comp (ComputableInPolyTime.fst encBits encBits)
-  have hcts : ComputableInPolyTime (fun x : List Bool × List Bool => frames x.2)
-      (encProd encBits encBits) (encList encBits) :=
-    computableInPolyTime_frames.comp (ComputableInPolyTime.snd encBits encBits)
-  have hframe : ComputableInPolyTime
-      (fun x : List Bool × List Bool => x.2 == encList encBits (frames x.2))
-      (encProd encBits encBits) encBool :=
-    (ComputableInPolyTime.snd encBits encBits).beq hcts.encoding_comp
-  have hvalid : ComputableInPolyTime
-      (fun x : List Bool × List Bool =>
-        isValidSecretKey x.1 && (x.2 == encList encBits (frames x.2)))
-      (encProd encBits encBits) encBool :=
-    ComputableInPolyTime.bool_and.comp (hvsk.prod hframe)
-  have hall : ComputableInPolyTime
-      (fun x : List Bool × List Bool => (frames x.2).all fun c => (decrypt x.1 c).isSome)
-      (encProd encBits encBits) encBool :=
-    ComputableInPolyTime.allWithInput hcts (by realize_ppt)
-  have hmap : ComputableInPolyTime
-      (fun x : List Bool × List Bool =>
-        Encryption.bitwiseDecrypt (fun sk c => (decrypt sk c).getD false) x.1 x.2)
-      (encProd encBits encBits) encBits :=
-    Encryption.computableInPolyTime_bitwiseDecrypt (by realize_ppt)
-  refine ((ComputableInPolyTime.bool_and.comp (hvalid.prod hall)).ite
-      ((ComputableInPolyTime.optionSome encBits).comp hmap) (.const none)).of_enc_eq
-    fun ⟨sk, ct⟩ => ?_
-  dsimp only [decryptWord, Encryption.bitwiseDecrypt, Function.comp_apply]
-  rw [Cslib.ForMathlib.Option.list_mapM_eq_if_all_isSome false]
-  congr 1
-  rcases Bool.eq_false_or_eq_true (isValidSecretKey sk && (ct == encList encBits (frames ct)))
-      with h₁ | h₁ <;>
-    rcases Bool.eq_false_or_eq_true ((frames ct).all fun c => (decrypt sk c).isSome)
-      with h₂ | h₂ <;>
-    simp only [h₁, h₂, Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
-      ↓reduceIte]
+      (encProd encBits encBits) (encSilentOption encBits) :=
+  Encryption.computableInPolyTime_bitwiseDecryptOpt
+    computableInPolyTime_isValidSecretKey computableInPolyTime_decrypt
 
 /-! ### Ideal encryption closeness and CRT-boundary decryption-error analysis -/
 
@@ -1268,8 +1223,8 @@ private theorem closeTo_sampleJacobiSign_pair (d : ModulusDesc)
   have hsum : ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) + ((1 / 2 ^ (n + 1) : ℝ≥0) : ℝ≥0∞) =
       ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := ENNReal.coe_inj.mpr (NNReal.eq (by push_cast; ring))
   rw [← hsum]
-  simpa only [pmf_norm, PMF.map, Function.comp_def, encryptPairOpt, Option.isSome_some,
-    Bool.and_self, ↓reduceIte, Option.getD_some] using
+  simpa only [rhl_inline, PMF.map, encryptPairOpt, Option.isSome_some, Bool.and_self, ↓reduceIte,
+    Option.getD_some] using
     CloseTo.bind (closeTo_encryptBitNat_idealEncryptBit d m₁ n x₁) fun c₁ _ =>
       (closeTo_encryptBitNat_idealEncryptBit d m₂ n x₂).map (encryptPairOpt c₁)
 
@@ -1311,9 +1266,8 @@ theorem closeTo_encrypt_idealEncrypt (d : ModulusDesc) {a : (ZMod (d.p * d.q))ˣ
   have hmap := (closeTo_sampleJacobiSign_pair d m m n a.val (-a.val)).map finish
   rw [encrypt, isValidPublicKey_publicKey_unit d ha]
   simpa only [↓reduceIte, encryptPairNat, publicKey, undelimit_encProd, dropDelimited_encProd,
-    ofBits_encNat, ← val_neg_zmod a.val, idealEncryptPair, finish, pmf_norm, PMF.map,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def, Option.elim_some,
-    apply_ite ProbComp.eval, ProbComp.eval_pure, ← apply_ite PMF.pure,
+    ofBits_encNat, ← val_neg_zmod a.val, idealEncryptPair, finish, rhl_inline, PMF.map,
+    Option.elim_some, apply_ite ProbComp.eval, ← apply_ite PMF.pure,
     ite_isSome_eq_elim_encryptPairOpt (encryptBitNat (d.p * d.q) a.val.val)
       (encryptBitNat (d.p * d.q) (-a.val).val) (encProd encNat encNat) []] using hmap
 
@@ -1471,10 +1425,10 @@ theorem toOuterMeasure_decrypt_idealEncryptPair_ne_le_of_bad_le (d : ModulusDesc
             (encryptBit (-(a : ZMod (d.p * d.q))) s.val).val)
             else ((encryptBit (a : ZMod (d.p * d.q)) s.val).val,
             (encryptBit (-(a : ZMod (d.p * d.q))) t.val).val)) := by
-    simp only [idealEncryptPair, idealEncryptBit, pmf_norm]
     cases usePos
-    · pmf_swap
-    · rfl
+    · simp only [idealEncryptPair, idealEncryptBit, Bool.false_eq_true, ↓reduceIte, rhl_inline]
+      rhl_swap right s to_front
+    · simp only [idealEncryptPair, idealEncryptBit, ↓reduceIte, rhl_inline, PMF.map]
   rw [hrew]
   refine (Probability.PMF.toOuterMeasure_bind_le_add _ _ bad _ 0 fun t _ ht => ?_).trans
     ((add_zero _).trans_le hbad)
@@ -1623,7 +1577,7 @@ private theorem toOuterMeasure_decryptWord_ne_some_le {n : ℕ} {pk sk : List Bo
       {cts : List (List Bool) | cts.mapM (decrypt sk) ≠ some (b :: bs)}
       ((bs.length : ℝ≥0∞) * ε)
       fun c₀ _ hc₀ => (PMF.toOuterMeasure_map_apply _ _ _).trans_le (hstep c₀ (not_not.mp hc₀))
-    simp only [List.mapM_cons, pmf_norm, PMF.map, Function.comp_def] at hbind ⊢
+    simp only [List.mapM_cons, rhl_inline, PMF.map] at hbind ⊢
     refine hbind.trans ((add_le_add (herr b) le_rfl).trans_eq ?_)
     simp only [List.length_cons, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
 
@@ -1744,15 +1698,14 @@ private theorem eval_qrGame_eq (setup : ℕ → PMF ModulusDesc)
         (qrMix setup adversary isReal bit n).map (· ^^ bit) := by
   cases isReal <;>
     · simp only [qrRealGame, qrIdealGame, qrDistinguisher, qrMix, qrMixBody,
-        Bool.false_eq_true, ↓reduceIte, pmf_norm, ProbComp.eval_uniform, PMF.monad_bind_eq_bind]
-      pmf_swap
+        Bool.false_eq_true, ↓reduceIte, rhl_inline, ProbComp.eval_uniform, PMF.map]
+      rhl_swap left bit to_front
 
 private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
     (adversary : Encryption.Adversary) (n : ℕ) :
     Game.advantage (qrMix setup adversary false false n)
       (qrMix setup adversary false true n) ≤ (1 / 2 ^ n : ℝ≥0) := by
-  simp only [qrMix, Bool.false_eq_true, ↓reduceIte, qrMixBody, qrChallenge, pmf_norm,
-    PMF.monad_bind_eq_bind]
+  simp only [qrMix, Bool.false_eq_true, ↓reduceIte, qrMixBody, qrChallenge, rhl_inline]
   peel_binds d y usePos choice
   let N := d.p * d.q
   let cont (cY : Option ℕ) : Game :=
@@ -1769,7 +1722,7 @@ private theorem advantage_qrMix_false_le (setup : ℕ → PMF ModulusDesc)
         (((idealEncryptBit d y.val.val false).map fun c => some c.val).bind cont) ≤
         (1 / 2 ^ (n + 1) : ℝ≥0) := by
     rw [idealEncryptBit_eq_of_mem_positiveNonresidues d y.property false b]
-    simpa only [PMF.bind_map, Function.comp_def, N] using
+    simpa only [rhl_inline, N] using
       Game.advantage_bind_le_of_closeTo
         (closeTo_encryptBitNat_idealEncryptBit d b n y.val.val) cont
   simp only [ite_isSome_pair_map_fst usePos (encryptBitNat (d.p * d.q) y.val.val.val)]
@@ -1792,11 +1745,12 @@ private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
     o.elim [] fun p => encProd encNat encNat (if usePos then p else (p.2, p.1))
   let idealLhs : Game :=
     ((idealEncryptBit d y.val m).bind fun cY =>
-      (idealEncryptBit d (-y.val) false).map fun cNegY => some (cY.val, cNegY.val)).bind (k ∘ mkCT)
+      (idealEncryptBit d (-y.val) false).bind fun cNegY =>
+        PMF.pure (some (cY.val, cNegY.val))).bind (k ∘ mkCT)
   have hstep1 : Game.advantage
       (ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m st)) idealLhs ≤
       (1 / 2 ^ n : ℝ≥0) := by
-    simpa only [qrChallenge, idealLhs, pmf_norm, ← val_neg_zmod y.val, k, mkCT, Function.comp_def,
+    simpa only [qrChallenge, idealLhs, rhl_inline, ← val_neg_zmod y.val, k, mkCT,
       ite_isSome_eq_elim_encryptPairOpt (encryptBitNat (d.p * d.q) y.val.val)
         (encryptBitNat (d.p * d.q) (-y.val).val)
         (fun p => encProd encNat encNat (if usePos then p else (p.2, p.1))) []] using
@@ -1809,11 +1763,10 @@ private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
     rw [show idealEncryptBit d (-y.val) false = idealEncryptBit d (-y.val) m by
       simpa only [Units.val_neg] using idealEncryptBit_eq_of_mem_positiveNonresidues d
         (neg_mem_positiveNonresidues_of_mem_quadResidueSet d.p d.q hblum hy) false m]
-    simp only [pmf_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def,
-      Option.elim_some]
+    simp only [rhl_inline, Option.elim_some]
     cases usePos
     · simp only [Bool.false_eq_true, ↓reduceIte, Units.val_neg, neg_neg]
-      pmf_swap
+      rhl_swap left cNegY to_front
     · simp only [↓reduceIte]
   have hstep2 : Game.advantage idealLhs
       ((ProbComp.eval (encrypt n (publicKey (d.p * d.q)
@@ -1835,7 +1788,7 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
       (Encryption.publicKeyGame (idealPublicKeyLaw setup n) encrypt adversary bit n) ≤
       (2 / 2 ^ n : ℝ≥0) := by
   simp only [qrMix, ↓reduceIte, qrMixBody, Encryption.publicKeyGame, Encryption.publicKeyGameOn,
-    idealPublicKeyLaw, pmf_norm, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ↓reduceIte]
+    idealPublicKeyLaw, rhl_inline]
   peel_binds d
   have hrew_gen (body : (ZMod (d.p * d.q))ˣ → Game) :
       ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).bind fun a => body a.val) =
@@ -1846,7 +1799,7 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
         ((PMF.uniformOfFintype (jacobiPosSet d.p d.q)).map Subtype.val).bind body by
           rw [PMF.bind_map]; rfl,
       ← uniform_bool_quadResidueSet_eq_jacobiPosSet d (hblum d d_mem)]
-    simp only [pmf_norm]
+    simp only [rhl_inline]
   rw [hrew_gen fun a =>
     (ProbComp.eval (adversary.choose n (publicKey (d.p * d.q) a.val.val))).bind fun choice =>
       (ProbComp.eval (encrypt n (publicKey (d.p * d.q) a.val.val)

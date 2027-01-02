@@ -7,22 +7,13 @@ Authors: Mayank Rathee, Erik Demaine, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
 meta import CslibFrontier.Computability.PolyTime.FieldOps.ListDecoding
-import CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding
 meta import CslibFrontier.Computability.PolyTime.FieldOps.WeightedListDecoding
-import CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary
 meta import CslibFrontier.Computability.PolyTime.FieldOps.ListDecodingBinary
-import CslibFrontier.Foundations.Algebra.Polynomial.Bivariate
-import CslibFrontier.Foundations.Data.Code.GuruswamiSudan
-import CslibFrontier.Foundations.Data.Code.ListDecoding
+import CslibFrontier.Computability.PolyTime.FieldOps.BinaryExtListDecoding
+meta import CslibFrontier.Computability.PolyTime.FieldOps.BinaryExtListDecoding
+import CslibFrontier.Foundations.FieldTheory.Finite.RabinCertificate
 import CslibFrontier.Foundations.Data.Code.ListDecoding.ListRecovery
-import CslibFrontier.Foundations.Data.Code.ReedSolomon
-import Mathlib.Algebra.Field.ZMod
-import Mathlib.Data.Rat.Defs
-import Mathlib.Data.ZMod.Basic
-import Mathlib.FieldTheory.Finite.Basic
-import Mathlib.Tactic.ComputeDegree
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
@@ -62,7 +53,8 @@ Exercises `CslibFrontier.Foundations.Algebra.Polynomial.Bivariate`,
    `exists_eq_C_mul_prod_irreducible`, `sum_weightedDegree_le_of_eq_C_mul_prod`,
    `Sudan.add_mul_add_one_le_of_mul` (both `S = 0` and nonzero `S = C X + Y`),
    `IsInterpolant.rootMultiplicity_le_of_min`, zero handling of `weightedInterpolant`, and
-   `card_guruswamiSudan_le` at `k = 1`.
+   non-vacuous `k = 1` (`d = 0`) decoding (`0 ∈ guruswamiSudan points7 word7 2 1 5`,
+   `C 1 ∉ guruswamiSudan points7 word7 2 1 5`, `1 ≤ #list ≤ 5`).
 8. **Executable `FieldOps` Sudan and Guruswami–Sudan interpolation over `zmodBinOps`.** Checks
    concrete `decide` evaluations, `IsWeightedInterpolant` / `IsInterpolant` / `Sudan.IsInterpolant`
    certificates, `(Y - C P)` root vanishing, least-`Y`-degree minimality, and the
@@ -339,7 +331,7 @@ example :
   have hineq : Fintype.card (Fin 5) * (2 - 1) * 2 * (2 + 1) < (5 + 1) * (5 + 2) := by decide
   have hmon : Fintype.card (Fin 5) * (2 * (2 + 1) / 2) < #(Sudan.monomials 1 5) :=
     card_mul_lt_card_monomials_of_lt (by omega) hineq
-  have hinterp := isInterpolant_interpolant pointsQ wordQ (by omega) hmon
+  have hinterp := isInterpolant_interpolant pointsQ wordQ hmon
   have hagree0 : #{i | (0 : ℚ[X]).eval (pointsQ i) = wordQ i} = 3 := by
     have hfun : ({i | (0 : ℚ[X]).eval (pointsQ i) = wordQ i} : Finset (Fin 5)) = {0, 3, 4} := by
       ext i
@@ -354,7 +346,7 @@ example :
     decide
   have hm0 : (0 : ℚ[X]) ∈ guruswamiSudan pointsQ wordQ 2 2 5 :=
     (mem_guruswamiSudan_iff_of_lt pointsQ_injective (by omega) hineq).2
-      ⟨by rw [degree_zero]; exact WithBot.bot_lt_coe _, by omega⟩
+      ⟨degree_zero.trans_lt (WithBot.bot_lt_coe _), by omega⟩
   have hmX : (X : ℚ[X]) ∈ guruswamiSudan pointsQ wordQ 2 2 5 :=
     (mem_guruswamiSudan_iff_of_lt pointsQ_injective (by omega) hineq).2
       ⟨by compute_degree!, by omega⟩
@@ -430,9 +422,9 @@ example :
   have hsum : ∑ i : Fin 5, mult i * (mult i + 1) / 2 < #(Sudan.monomials 1 3) := by
     decide
   have hQ : IsWeightedInterpolant points5of7 w mult 1 3 Q :=
-    isWeightedInterpolant_weightedInterpolant points5of7 w (by omega) hsum
+    isWeightedInterpolant_weightedInterpolant points5of7 w hsum
   have hmin : ∀ Q', IsWeightedInterpolant points5of7 w mult 1 3 Q' → Q.natDegree ≤ Q'.natDegree :=
-    fun _ hQ' => natDegree_weightedInterpolant_le points5of7 w (by omega) hQ'
+    fun _ hQ' => natDegree_weightedInterpolant_le points5of7 w hQ'
   have hagree : 3 < ∑ i ∈ {i | (X : (ZMod 7)[X]).eval (points5of7 i) = w i}, mult i := by
     have hfilt : ({i | (X : (ZMod 7)[X]).eval (points5of7 i) = w i} : Finset (Fin 5)) = {0, 1} := by
       ext i
@@ -522,19 +514,17 @@ example :
   exact ⟨(hfs R hR).1, (hfs R hR).2.1, (hfs R hR).2.2,
     Polynomial.Bivariate.weightedDegree_le_iff.1 ((hwd_fs R hR).trans hwQ.le)⟩
 
-/-- Least-`Y`-degree root multiplicity bound (`≤ m`) on an elimination interpolant, non-vacuous
-`k = 1` list-size bound `≤ D`, and zero handling of `interpolant` when no nonzero solution exists
-(`D = 0`). -/
+/-- Least-`Y`-degree root multiplicity bound (`≤ m`) on an elimination interpolant and zero
+handling of `interpolant` when no nonzero solution exists (`D = 0`). -/
 example :
     (interpolant points7 word7 5 2 19).rootMultiplicity 0 ≤ 5 ∧
-    #(guruswamiSudan points7 word7 2 1 5) ≤ 5 ∧
     VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) ∧
     interpolant points7 word7 1 1 0 = 0 := by
   have hcard5 : Fintype.card (Fin 7) * (5 * (5 + 1) / 2) < #(Sudan.monomials 2 19) := by decide
-  have hQ := isInterpolant_interpolant points7 word7 (by omega) hcard5
+  have hQ := isInterpolant_interpolant points7 word7 hcard5
   have hmin : ∀ Q', IsInterpolant points7 word7 5 2 19 Q' →
       (interpolant points7 word7 5 2 19).natDegree ≤ Q'.natDegree :=
-    fun _ hQ' => natDegree_weightedInterpolant_le points7 word7 (by omega) hQ'
+    fun _ hQ' => natDegree_weightedInterpolant_le points7 word7 hQ'
   have hvan0 : VanishesToOrder 1 (points7 0) (word7 0) (interpolant points7 word7 1 1 0) :=
     vanishesToOrder_weightedInterpolant points7 word7 (fun _ => 1) 1 0 0
   have hzero0 : interpolant points7 word7 1 1 0 = 0 := by
@@ -561,7 +551,45 @@ example :
     · by_contra hne
       have := hwd0 a b hne
       omega
-  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, card_guruswamiSudan_le, hvan0, hzero0⟩
+  exact ⟨hQ.rootMultiplicity_le_of_min hmin 0, hvan0, hzero0⟩
+
+/-- Genuine non-vacuous `k = 1` (`d = 0`) repetition-code decoding over `ZMod 7`:
+`7 * 3 = 21 < 36 = #(Sudan.monomials 0 5)`, so `interpolant points7 word7 2 0 5` is a nonzero
+multiplicity-`2` interpolant, `0` (4 agreements, `2 * 4 = 8 > 5`) is decoded, `C 1` (1 agreement,
+`2 * 1 = 2 ≤ 5`) is rejected, and `1 ≤ #(guruswamiSudan points7 word7 2 1 5) ≤ 5`. -/
+example :
+    IsInterpolant points7 word7 2 0 5 (interpolant points7 word7 2 0 5) ∧
+    (0 : (ZMod 7)[X]) ∈ guruswamiSudan points7 word7 2 1 5 ∧
+    (C 1 : (ZMod 7)[X]) ∉ guruswamiSudan points7 word7 2 1 5 ∧
+    1 ≤ #(guruswamiSudan points7 word7 2 1 5) ∧
+    #(guruswamiSudan points7 word7 2 1 5) ≤ 5 := by
+  have hcard : Fintype.card (Fin 7) * (2 * (2 + 1) / 2) < #(Sudan.monomials (1 - 1) 5) := by
+    decide
+  have hQ : IsInterpolant points7 word7 2 0 5 (interpolant points7 word7 2 0 5) :=
+    isInterpolant_interpolant points7 word7 hcard
+  have hagree0 : #{i | (0 : (ZMod 7)[X]).eval (points7 i) = word7 i} = 4 := by
+    have heq : Finset.univ.filter (fun i : Fin 7 => (0 : (ZMod 7)[X]).eval (points7 i) = word7 i) =
+        Finset.univ.filter (fun i : Fin 7 => (0 : ZMod 7) = word7 i) := by
+      ext i
+      simp
+    rw [heq]
+    decide
+  have hagree1 : #{i | (C 1 : (ZMod 7)[X]).eval (points7 i) = word7 i} = 1 := by
+    have heq : Finset.univ.filter
+          (fun i : Fin 7 => (C 1 : (ZMod 7)[X]).eval (points7 i) = word7 i) =
+        Finset.univ.filter (fun i : Fin 7 => (1 : ZMod 7) = word7 i) := by
+      ext i
+      simp
+    rw [heq]
+    decide
+  have h0_mem : (0 : (ZMod 7)[X]) ∈ guruswamiSudan points7 word7 2 1 5 :=
+    (mem_guruswamiSudan_iff points7_injective le_rfl hcard).2
+      ⟨degree_zero.trans_lt (WithBot.bot_lt_coe _), by omega⟩
+  have h1_notMem : (C 1 : (ZMod 7)[X]) ∉ guruswamiSudan points7 word7 2 1 5 := by
+    intro hmem
+    have hlt := (degree_lt_and_lt_mul_card_of_mem_guruswamiSudan hmem).2
+    omega
+  exact ⟨hQ, h0_mem, h1_notMem, Finset.one_le_card.2 ⟨0, h0_mem⟩, card_guruswamiSudan_le⟩
 
 /-- `Sudan.add_mul_add_one_le_of_mul` checks at both the `S = 0` boundary and the nonzero quotient
 `S = C X + Y`, verifying exact degree saturation `= 2` on tight monomials `(1, 0)` and
@@ -1055,7 +1083,7 @@ example :
       rw [ite_eq_right hcond, ite_eq_left rfl]
       congr 2
     rw [heq, Cslib.ProbComp.eval_pure, PMF.support_pure]
-    exact Set.mem_singleton _
+    exact Set.mem_singleton_self _
   exact ⟨FieldOps.sudanDecodeBin_none_lt (p := 65537) 2 1 1 pts65537, hhalf,
     FieldOps.gsDecodeBin_none_lt (p := 65537) 2 1 2 pts65537,
     FieldOps.gsSoftDecodeBin_none_lt (p := 65537) 2 8 1 wpts65537,
@@ -1129,5 +1157,182 @@ example :
     omega⟩
 
 end ListDecodingBinaryTests
+
+/-! ### 11. Deterministic `F_{2^r}` Reed-Solomon list decoders (`FieldOps.BinaryExtListDecoding`) -/
+
+section BinaryExtListDecodingTests
+
+/-- Lower coefficients of the irreducible `GF(16)` modulus `x^4 + x + 1` (code `19`). -/
+private def tail16 : List Bool := [true, true, false, false]
+
+/-- Lower coefficients of the irreducible AES `GF(256)` modulus `x^8 + x^4 + x^3 + x + 1`
+(code `283`). -/
+private def tail256 : List Bool := [true, true, false, true, true, false, false, false]
+
+private theorem irred_tail16 : Irreducible (polyOfBits (tail16 ++ [true])) := by
+  have hbits : polyOfBits (tail16 ++ [true]) = polyOfCode 19 := by
+    rw [← polyOfBits_bits]
+    rfl
+  rw [hbits]
+  exact (isIrreducibleCode_iff 19).mp (by decide)
+
+private theorem irred_tail256 : Irreducible (polyOfBits (tail256 ++ [true])) := by
+  have hbits : polyOfBits (tail256 ++ [true]) = polyOfCode 283 := by
+    rw [← polyOfBits_bits]
+    rfl
+  rw [hbits]
+  exact irreducible_polyOfCode_of_rabin_pow2 (e := 3) (m := 283) (rHalf := 94) (u := 19) (v := 81)
+    (by decide) (by rw [natDegree_polyOfCode (by decide)]; decide)
+    (by decide) (by decide) (by decide)
+
+local instance : Fact (Irreducible (polyOfBits (tail16 ++ [true]))) := ⟨irred_tail16⟩
+local instance : Fact (Irreducible (polyOfBits (tail256 ++ [true]))) := ⟨irred_tail256⟩
+
+-- `GF(16)` (`x^4 + x + 1`): deterministic Sudan (`m = 1`, `n = 5`, `k = 2`, `e = 1`) recovers
+-- `α * X + (α^2 + 1)` despite a non-canonical coordinate `[3, 2, 5, 0] ≡ [1, 0, 1, 0]` and an error
+-- at `x = α^3`.
+/-- info: [[[1, 0, 1, 0], [0, 1, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.sudanDecodeGF2 tail16 2 1
+  [([0, 0, 0, 0], [3, 2, 5, 0]),
+   ([1, 0, 0, 0], [1, 1, 1, 0]),
+   ([0, 1, 0, 0], [1, 0, 0, 0]),
+   ([0, 0, 1, 0], [1, 0, 1, 1]),
+   ([0, 0, 0, 1], [0, 0, 0, 0])]
+
+-- `GF(16)`: deterministic Guruswami-Sudan (`n = 5`, `k = 2`, `e = 2`, strictly beyond Sudan's
+-- `2 * 5 * 1 < 9` threshold) recovers both `0` and `α * X` without randomness.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rows := FieldOps.gsDecodeGF2 tail16 2 2
+    [([0, 0, 0, 0], [0, 0, 0, 0]),
+     ([1, 0, 0, 0], [0, 0, 0, 0]),
+     ([0, 1, 0, 0], [0, 0, 0, 0]),
+     ([0, 0, 1, 0], [0, 0, 0, 1]),
+     ([0, 0, 0, 1], [1, 1, 0, 0])]
+  rows.length == 2 &&
+    rows.contains [[0, 0, 0, 0], [0, 0, 0, 0]] &&
+    rows.contains [[0, 0, 0, 0], [0, 1, 0, 0]]
+
+-- `GF(16)`: deterministic multi-symbol weighted soft-decision decoding (`k = 2`, `T = 8`) recovers
+-- `X + α` across multiple symbols at `x = 0` and `x = 1`, including non-canonical `[3, 1, 0, 0]`.
+/-- info: [[[0, 1, 0, 0], [1, 0, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.gsSoftDecodeGF2 tail16 2 8
+  [⟨[0, 0, 0, 0], [0, 1, 0, 0], 3⟩,
+   ⟨[0, 0, 0, 0], [0, 0, 0, 0], 1⟩,
+   ⟨[1, 0, 0, 0], [3, 1, 0, 0], 3⟩,
+   ⟨[1, 0, 0, 0], [1, 0, 0, 0], 1⟩,
+   ⟨[0, 1, 0, 0], [0, 0, 0, 0], 2⟩,
+   ⟨[0, 0, 1, 0], [0, 1, 1, 0], 2⟩,
+   ⟨[0, 0, 0, 1], [1, 1, 1, 1], 1⟩]
+
+-- `GF(16)`: deterministic Reed-Solomon list recovery (`n = 5`, `k = 2`, `l = 2`, `e = 1`) recovers
+-- both `X` and `X + 1`, deduplicating non-canonical `[2, 1, 0, 0] ≡ α` at `x = α`.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rpts : List (FieldOps.RecoveryPoint (List ℕ)) :=
+    [⟨[0, 0, 0, 0], [[0, 0, 0, 0], [1, 0, 0, 0]]⟩,
+     ⟨[1, 0, 0, 0], [[1, 0, 0, 0], [0, 0, 0, 0]]⟩,
+     ⟨[0, 1, 0, 0], [[0, 1, 0, 0], [1, 1, 0, 0], [2, 1, 0, 0]]⟩,
+     ⟨[0, 0, 1, 0], [[0, 0, 1, 0], [1, 0, 1, 0]]⟩,
+     ⟨[0, 0, 0, 1], [[0, 0, 0, 1], [1, 1, 1, 1]]⟩]
+  let rows := FieldOps.rsListRecoverGF2 tail16 2 1 rpts
+  rows.length == 2 &&
+    rows.contains [[0, 0, 0, 0], [1, 0, 0, 0]] &&
+    rows.contains [[1, 0, 0, 0], [1, 0, 0, 0]]
+
+-- `GF(256)` (AES polynomial `x^8 + x^4 + x^3 + x + 1`): deterministic Sudan (`n = 5`, `k = 2`,
+-- `e = 1`) recovers `α * X + 1` using only the 8 power-basis Frobenius-trace samples, exercising
+-- modular reduction `α * α^7 = α^4 + α^3 + α + 1`.
+/-- info: [[[1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0]]] -/
+#guard_msgs in
+#eval FieldOps.sudanDecodeGF2 tail256 2 1
+  [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+   ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+   ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+   ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+   ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]
+
+-- `GF(256)` (AES polynomial): deterministic Guruswami-Sudan (`n = 5`, `k = 2`, `e = 2`) recovers
+-- both `0` and `α * X` without enumerating `256` field elements.
+/-- info: true -/
+#guard_msgs in
+#eval
+  let rows := FieldOps.gsDecodeGF2 tail256 2 2
+    [([0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([1, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]),
+     ([0, 0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0, 0, 1]),
+     ([0, 0, 0, 0, 0, 0, 0, 1], [1, 1, 0, 1, 1, 0, 0, 0])]
+  rows.length == 2 &&
+    rows.contains
+      [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]] &&
+    rows.contains
+      [[0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 0, 0, 0, 0, 0]]
+
+-- Kernel-verified `decide` witnesses over `GF(16)` and `GF(256)`: `k = 1` support-only decoding
+-- (including non-canonical coordinates and `k = 1, T = 0`), list recovery at `k = 1`, and the
+-- impossible-threshold guard `T = 10 ^ 20`.
+example :
+    FieldOps.sudanDecodeGF2 tail16 1 1
+      [([0, 0, 0, 0], [0, 1, 0, 0]), ([1, 0, 0, 0], [2, 3, 0, 0]), ([0, 1, 0, 0], [1, 0, 0, 0])] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsDecodeGF2 tail16 1 1
+      [([0, 0, 0, 0], [0, 1, 0, 0]), ([1, 0, 0, 0], [2, 3, 0, 0]), ([0, 1, 0, 0], [1, 0, 0, 0])] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsSoftDecodeGF2 tail16 1 3
+      [⟨[0, 0, 0, 0], [0, 1, 0, 0], 2⟩, ⟨[0, 0, 0, 0], [1, 0, 0, 0], 1⟩,
+       ⟨[1, 0, 0, 0], [2, 3, 0, 0], 2⟩, ⟨[0, 1, 0, 0], [0, 0, 1, 0], 0⟩] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.rsListRecoverGF2 tail16 1 1
+      [⟨[0, 0, 0, 0], [[0, 1, 0, 0], [1, 0, 0, 0]]⟩,
+       ⟨[1, 0, 0, 0], [[2, 3, 0, 0], [0, 0, 1, 0]]⟩,
+       ⟨[0, 1, 0, 0], [[0, 0, 0, 1], [0, 1, 0, 0]]⟩] =
+      [[[0, 1, 0, 0]]] ∧
+    FieldOps.sudanDecodeGF2 tail16 1 2 [([0, 0, 0, 0], [0, 1, 0, 0])] = [[[0, 1, 0, 0]]] ∧
+    FieldOps.gsSoftDecodeGF2 tail16 2 (10 ^ 20) [⟨[0, 0, 0, 0], [1, 0, 0, 0], 2⟩] = [] ∧
+    FieldOps.sudanDecodeGF2 tail256 1 1
+      [([0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 0]),
+       ([1, 0, 0, 0, 0, 0, 0, 0], [2, 0, 0, 3, 5, 0, 0, 0]),
+       ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0])] =
+      [[[0, 0, 0, 1, 1, 0, 0, 0]]] := by
+  decide
+
+-- Non-vacuous theorem-level witnesses over `GF(16)` and `GF(256)`: deterministic `≠ none`
+-- bivariate root finding and list-size bounds instantiate cleanly under `irred_tail16` and
+-- `irred_tail256`.
+example :
+    (FieldOps.gf2Ops tail16).rrRootsOfSamples (2 ^ tail16.length)
+        (FieldOps.gf2BasisSamples tail16.length) [] 2 ≠ none ∧
+    (FieldOps.gf2Ops tail256).rrRootsOfSamples (2 ^ tail256.length)
+        (FieldOps.gf2BasisSamples tail256.length) [] 2 ≠ none ∧
+    (FieldOps.sudanDecodeGF2 tail16 2 1
+      [([0, 0, 0, 0], [1, 0, 1, 0]), ([1, 0, 0, 0], [1, 1, 1, 0]),
+       ([0, 1, 0, 0], [1, 0, 0, 0]), ([0, 0, 1, 0], [1, 0, 1, 1]),
+       ([0, 0, 0, 1], [0, 0, 0, 0])]).length ≤ 3 ∧
+    (FieldOps.sudanDecodeGF2 tail256 2 1
+      [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+       ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+       ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+       ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+       ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]).length ≤ 3 := by
+  have h16 := FieldOps.length_sudanDecodeGF2_mul_le (tail := tail16) 2 1
+    [([0, 0, 0, 0], [1, 0, 1, 0]), ([1, 0, 0, 0], [1, 1, 1, 0]),
+     ([0, 1, 0, 0], [1, 0, 0, 0]), ([0, 0, 1, 0], [1, 0, 1, 1]),
+     ([0, 0, 0, 1], [0, 0, 0, 0])]
+  have h256 := FieldOps.length_sudanDecodeGF2_mul_le (tail := tail256) 2 1
+    [([0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0]),
+     ([1, 0, 0, 0, 0, 0, 0, 0], [1, 1, 0, 0, 0, 0, 0, 0]),
+     ([0, 1, 0, 0, 0, 0, 0, 0], [1, 0, 1, 0, 0, 0, 0, 0]),
+     ([0, 0, 0, 0, 0, 0, 0, 1], [0, 1, 0, 1, 1, 0, 0, 0]),
+     ([0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0])]
+  simp only [List.length_cons, List.length_nil] at h16 h256
+  exact ⟨FieldOps.gf2Ops_rrRootsOfSamples_ne_none tail16 [] 2,
+    FieldOps.gf2Ops_rrRootsOfSamples_ne_none tail256 [] 2, by omega, by omega⟩
+
+end BinaryExtListDecodingTests
 
 end CslibFrontierTests.Code

@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.KeyExchange
 import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
-import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -125,8 +125,8 @@ structure CSIDHTranscript where
 /-- Encoding of a CSIDH transcript (`encCSIDHTranscript_apply`). -/
 enc_structure encCSIDHTranscript (F : GroupActionFamily) : CSIDHTranscript F where
   params : F.encDesc,
-  aliceShare : (F.encElem params) using ((F.encElem params).injective),
-  bobShare : (F.encElem params) using ((F.encElem params).injective)
+  aliceShare : (F.encElem params),
+  bobShare : (F.encElem params)
 
 /-- A CSIDH shared key is a set element in the space named by the transcript. -/
 abbrev CSIDHKey (t : F.CSIDHTranscript) : Type :=
@@ -337,8 +337,7 @@ private theorem advantage_csidhRealGame_prob_ideal_le (setup : ℕ → PMF F.Des
     (adversary : Eavesdropper F.CSIDHTranscript F.CSIDHKey) (n : ℕ) :
     Game.advantage ((F.csidhKeyExchangeProb setup).realGame adversary n)
       ((F.csidhKeyExchange setup).realGame adversary n) ≤ 2 * F.sampleErr n := by
-  simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+  simpa only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView, rhl_inline] using
     F.advantage_bind_csidhKeyExchangeProb_le setup n
       (fun outcome => ProbComp.eval (adversary n ⟨outcome.transcript, outcome.aliceKey⟩))
 
@@ -350,8 +349,7 @@ private theorem advantage_csidhIdealGame_prob_ideal_le (setup : ℕ → PMF F.De
       ((F.csidhKeyExchangeProb setup).idealGame (fun _ => F.csidhIdealKey) adversary n)
       ((F.csidhKeyExchange setup).idealGame (fun _ => F.csidhIdealKey) adversary n) ≤
       2 * F.sampleErr n := by
-  simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind] using
+  simpa only [KeyExchange.idealGame, Game.withSetup, KeyExchange.idealView, rhl_inline] using
     F.advantage_bind_csidhKeyExchangeProb_le setup n
       (fun outcome => (F.csidhIdealKey outcome.transcript).bind
         fun key => ProbComp.eval (adversary n ⟨outcome.transcript, key⟩))
@@ -448,11 +446,10 @@ theorem map_aliceView_csidhMitmExecution (d : F.Desc) :
 /-- Bob's view under the active MITM attack has the exact law of an honest execution. -/
 theorem map_bobView_csidhMitmExecution (d : F.Desc) :
     (F.csidhMitmExecution d).map CSIDHMitmOutcome.bobView = realView (F.csidhExecution d) := by
-  simp only [pmf_norm, csidhMitmExecution, realView, csidhExecution, PMF.bind_const]
-  pmf_hoist (occ := 2) (PMF.uniformOfFintype (F.Group d))
-  pmf_swap with a b
-  dsimp only [act]
-  rw [(F.space d).act_comm b a]
+  simp only [csidhMitmExecution, realView, csidhExecution, PMF.map, PMF.bind_const, rhl_inline]
+  rhl_swap left a' to_front
+  peel_binds a b
+  simp only [act, (F.space d).act_comm b a]
 
 /-! ### Negative attack witnesses (leaking-secret CSIDH & dummy non-vacuity) -/
 
@@ -471,9 +468,9 @@ structure LeakingCSIDHTranscript where
 enc_structure encLeakingCSIDHTranscript (F : GroupActionFamily) :
     LeakingCSIDHTranscript F where
   params : F.encDesc,
-  aliceShare : (F.encElem params) using ((F.encElem params).injective),
-  bobShare : (F.encElem params) using ((F.encElem params).injective),
-  leakedAliceSecret : (F.encGroup params) using ((F.encGroup params).injective)
+  aliceShare : (F.encElem params),
+  bobShare : (F.encElem params),
+  leakedAliceSecret : (F.encGroup params)
 
 /-- Key type for the broken leaking-secret CSIDH variant. -/
 abbrev LeakingCSIDHKey (t : F.LeakingCSIDHTranscript) : Type :=
@@ -660,7 +657,7 @@ theorem advantage_zmodCSIDHEavesdropper_const (q : zmodTranslationFamily.Desc) (
         zmodCSIDHEavesdropper n)
       ((zmodTranslationFamily.csidhKeyExchange (fun _ => PMF.pure q)).idealGame
         (fun _ => zmodTranslationFamily.csidhIdealKey) zmodCSIDHEavesdropper n) =
-      1 - (PNat.val q : ℝ≥0)⁻¹ := by
+      1 - ((Pos.val q : ℕ) : ℝ≥0)⁻¹ := by
   rw [zmodTranslationFamily.realGame_csidhKeyExchange,
     zmodTranslationFamily.idealGame_csidhKeyExchange]
   exact advantage_gaDDH_zmodGADDHAttacker_const q n
@@ -668,7 +665,7 @@ theorem advantage_zmodCSIDHEavesdropper_const (q : zmodTranslationFamily.Desc) (
 /-- **Negative attack witness on trivial group-action CSIDH**: CSIDH over `zmodTranslationFamily`
 is not `EavSecureForTarget` whenever every supported modulus satisfies `2 ≤ q`. -/
 theorem not_eavSecure_zmodCSIDHKeyExchange {setup : ℕ → PMF zmodTranslationFamily.Desc}
-    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
+    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ Pos.val q) :
     ¬ (zmodTranslationFamily.csidhKeyExchange setup).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript zmodTranslationFamily.encCSIDHKey
         fun _ => zmodTranslationFamily.csidhIdealKey := by
@@ -683,7 +680,7 @@ theorem not_eavSecure_zmodCSIDHKeyExchange {setup : ℕ → PMF zmodTranslationF
 `csidhKeyExchangeProb` over `zmodTranslationFamily` is not `EavSecureForTarget` whenever every
 supported modulus satisfies `2 ≤ q`. -/
 theorem not_eavSecure_zmodCSIDHKeyExchangeProb {setup : ℕ → PMF zmodTranslationFamily.Desc}
-    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ PNat.val q) :
+    (hq : ∀ n, ∀ q ∈ (setup n).support, 2 ≤ Pos.val q) :
     ¬ (zmodTranslationFamily.csidhKeyExchangeProb setup).EavSecureForTarget
         zmodTranslationFamily.encCSIDHTranscript zmodTranslationFamily.encCSIDHKey
         fun _ => zmodTranslationFamily.csidhIdealKey := by

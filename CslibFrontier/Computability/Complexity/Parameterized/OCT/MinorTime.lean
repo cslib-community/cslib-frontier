@@ -7,6 +7,7 @@ Authors: SiliconRaven
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Complexity.Parameterized.OCT.MinorEncoding
 public import CslibFrontier.Computability.Complexity.Parameterized.OCT.Weights
 public import CslibFrontier.Computability.PolyTime.Int.Table
 import CslibFrontier.Computability.Complexity.Parameterized.OCT.TransferTime
@@ -99,8 +100,7 @@ theorem computableInPolyTime_minorTable {α : Type} {enc : α ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary) (hw : ComputableInPolyTime w enc encUnary)
     (hl : ∀ rev, ComputableInPolyTime
       (fun p : TableIndex α => label p.ctx rev p.row p.col) (encTableIndex enc) encIntBin) :
-    ComputableInPolyTime (fun x => minorTable (n x) (w x) (label x)) enc
-      (encList (encList (encProd (encList encIntBin) (encList encIntBin)))) := by
+    ComputableInPolyTime (fun x => minorTable (n x) (w x) (label x)) enc encMinorTable := by
   have read (rev : Bool) : ComputableInPolyTime (fun q : TableIndex ((α × ℕ) × ℕ) =>
       label q.ctx.1.1 rev q.row q.col) (encTableIndex (encProd (encProd enc encUnary) encUnary))
       encIntBin :=

@@ -15,7 +15,7 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Subsingleton
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform
-import CslibFrontier.Tactic.UniformRelabel
+import CslibFrontier.Tactic.PRHL
 
 /-!
 # Concrete Game-Based Security for Linear All-or-Nothing Transforms
@@ -95,11 +95,7 @@ private theorem aontObsGame_eq_bind_observedDist {F : ℕ → Type*} [∀ n, Sem
     aontObsGame M O b adv n =
       (adv.choosePair n).bind fun pair =>
         (observedDist (M n) (O n) (cond b pair.2 pair.1)).bind (adv.distinguish n pair) := by
-  unfold aontObsGame observedDist
-  congr 1
-  funext pair
-  simp only [PMF.bind_map]
-  rfl
+  simp only [aontObsGame, observedDist, rhl_inline]
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` secrecy whenever `observedDist` is
 message-independent (`∀ n m₀ m₁, observedDist (M n) (O n) m₀ = observedDist (M n) (O n) m₁`). -/
@@ -112,12 +108,11 @@ theorem indistinguishableWithin_aontObsGame_of_observedDist_eq {Resource : Type*
     Game.IndistinguishableWithin (aontObsGame M O false) (aontObsGame M O true) Within
       (fun _ _ => 0) := by
   intro n _ adv _
-  have heq : aontObsGame M O false adv n = aontObsGame M O true adv n := by
-    rw [aontObsGame_eq_bind_observedDist, aontObsGame_eq_bind_observedDist]
-    congr 1
-    funext pair
-    simp only [Bool.cond_false, Bool.cond_true, hobs n pair.1 pair.2]
-  rw [heq, Game.advantage_self]
+  rhl_prob_le
+  rw [aontObsGame_eq_bind_observedDist, aontObsGame_eq_bind_observedDist]
+  rhl_bind with pair
+  simp only [Bool.cond_false, Bool.cond_true, hobs n pair.1 pair.2]
+  rhl_step
 
 private theorem transform_revVandermonde_eq_eval {F : Type*} [CommRing F] {k r : ℕ}
     (α : Fin (k + r) → F) (m : Fin k → F) (rVec : Fin r → F) (i : Fin (k + r)) :
@@ -204,32 +199,29 @@ private theorem revVandermonde_observedDist_eq_zero {F : Type*} [CommRing F] [Fi
   rcases O.eq_empty_or_nonempty with rfl | hOne
   · exact PMF.eq_of_subsingleton _ _
   obtain ⟨shift, heval_eq⟩ := revVandermonde_exists_shift α hOne hcard m
-  have hmap_shift :
-      (fun rVec (i : O) => transform (revVandermonde α) m rVec i.val) =
-        (fun rVec' (i : O) => transform (revVandermonde α) 0 rVec' i.val) ∘
-          (fun rVec => rVec + shift) := by
-    funext rVec ⟨i, hi⟩
-    have hm_split := transform_revVandermonde_eq_eval α m rVec i
-    have h0_split := transform_revVandermonde_eq_eval α 0 (rVec + shift) i
-    have hm0 := transform_revVandermonde_eq_eval α m 0 i
-    have h0s := transform_revVandermonde_eq_eval α 0 shift i
-    have hlin : (∑ b : Fin r, Polynomial.C (rVec b + shift b) *
-          Polynomial.X ^ (r - 1 - b.val)).eval (α i) =
-        (∑ b : Fin r, Polynomial.C (rVec b) * Polynomial.X ^ (r - 1 - b.val)).eval (α i) +
-        (∑ b : Fin r, Polynomial.C (shift b) * Polynomial.X ^ (r - 1 - b.val)).eval (α i) := by
-      have hev : ∀ p : Polynomial F, p.eval (α i) = Polynomial.evalRingHom (α i) p := fun _ => rfl
-      simp only [hev, map_sum, map_mul, map_pow]
-      simp only [← hev, Polynomial.eval_C, Polynomial.eval_X, add_mul, Finset.sum_add_distrib]
-    dsimp only [Function.comp_apply]
-    rw [hm_split, h0_split, Polynomial.eval_add, Polynomial.eval_add]
-    simp_rw [Pi.add_apply]
-    rw [hlin]
-    simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, zero_add,
-      Polynomial.eval_zero] at h0s ⊢
-    simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, add_zero] at hm0
-    rw [← hm0, heval_eq i hi, h0s, add_comm]
-  rw [observedDist, observedDist, hmap_shift, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_map_add_right]
+  simp only [observedDist]
+  rhl_prob_le
+  rhl_rnd using Equiv.addRight shift with rVec
+  rhl_pure
+  funext ⟨i, hi⟩
+  have hm_split := transform_revVandermonde_eq_eval α m rVec i
+  have h0_split := transform_revVandermonde_eq_eval α 0 (rVec + shift) i
+  have hm0 := transform_revVandermonde_eq_eval α m 0 i
+  have h0s := transform_revVandermonde_eq_eval α 0 shift i
+  have hlin : (∑ b : Fin r, Polynomial.C (rVec b + shift b) *
+        Polynomial.X ^ (r - 1 - b.val)).eval (α i) =
+      (∑ b : Fin r, Polynomial.C (rVec b) * Polynomial.X ^ (r - 1 - b.val)).eval (α i) +
+      (∑ b : Fin r, Polynomial.C (shift b) * Polynomial.X ^ (r - 1 - b.val)).eval (α i) := by
+    have hev : ∀ p : Polynomial F, p.eval (α i) = Polynomial.evalRingHom (α i) p := fun _ => rfl
+    simp only [hev, map_sum, map_mul, map_pow]
+    simp only [← hev, Polynomial.eval_C, Polynomial.eval_X, add_mul, Finset.sum_add_distrib]
+  rw [hm_split, h0_split, Polynomial.eval_add, Polynomial.eval_add]
+  simp_rw [Pi.add_apply]
+  rw [hlin]
+  simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, zero_add,
+    Polynomial.eval_zero] at h0s ⊢
+  simp only [Pi.zero_apply, map_zero, zero_mul, Finset.sum_const_zero, add_zero] at hm0
+  rw [← hm0, heval_eq i hi, h0s, add_comm]
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` threshold secrecy for the column-reversed
 Vandermonde `(k, r)`-AONT over any commutative ring whenever `(O n).card ≤ r n`. -/
@@ -310,14 +302,8 @@ theorem indistinguishableWithin_oneAontCoordGame_of_inv_ne_zero {Resource : Type
     Game.IndistinguishableWithin (oneAontRealGame M i j₀) (oneAontIdealGame F s j₀) Within
       (fun _ _ => 0) := by
   intro n _ dist _
-  have heq : oneAontRealGame M i j₀ dist n = oneAontIdealGame F s j₀ dist n := by
-    have hmap : oneAontRealGame M i j₀ dist n =
-        ((PMF.uniformOfFintype (Fin (s n) → F n)).map
-          (fun x => (puncture (j₀ n) (M n *ᵥ x), x (i n)))).bind (dist n) := by
-      simp only [oneAontRealGame, PMF.bind_map]
-      rfl
-    rw [hmap, map_puncture_coord_eq_uniform (hdet n) (hinv n), oneAontIdealGame]
-  rw [heq, Game.advantage_self]
+  simp only [oneAontRealGame, oneAontIdealGame, ← map_puncture_coord_eq_uniform (hdet n) (hinv n),
+    rhl_inline, Game.advantage_self, le_refl]
 
 /-- Concrete `0`-error `Game.IndistinguishableWithin` coordinate secrecy for every
 `IsLinearOneAONT` matrix family. -/
@@ -450,11 +436,10 @@ theorem indistinguishableWithin_oneAontCoordGame_offDiagOnes {Resource : Type*}
       (oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀)
       (oneAontIdealGame F s j₀) Within (fun _ _ => 0) := by
   intro n _ dist _
-  have heq : oneAontRealGame (fun n => offDiagOnes (F n) (s n)) i j₀ dist n =
-      oneAontIdealGame F s j₀ dist n := by
-    simp only [oneAontRealGame, oneAontIdealGame]
-    relabel_uniform (offDiagOnesPunctureCoordEquiv (hs2 n))
-  rw [heq, Game.advantage_self]
+  rhl_prob_le
+  simp only [oneAontRealGame, oneAontIdealGame]
+  rhl_rnd using offDiagOnesPunctureCoordEquiv (hs2 n)
+  exact Game.PRHL.rhl_rnd_eq _
 
 /-- Deterministic `recoverCoord`-based distinguisher comparing `recoverCoord M⁻¹ i j₀ v` against
 the challenge field element `u`. -/
@@ -468,11 +453,9 @@ private theorem oneAontIdealGame_recoverCoordDist {F : ℕ → Type*} [∀ n, Co
     (M : ∀ n, Matrix (Fin (s n)) (Fin (s n)) (F n)) (i j₀ : ∀ n, Fin (s n)) (n : ℕ) :
     (oneAontIdealGame F s j₀ (fun m => recoverCoordDist (M m) (i m) (j₀ m)) n) true =
       (Fintype.card (F n) : ℝ≥0∞)⁻¹ := by
-  rw [oneAontIdealGame, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
-  refine Cslib.Probability.PMF.bind_apply_of_forall _ fun v => ?_
-  simpa only [PMF.bind_map, Function.comp_def, recoverCoordDist] using
-    Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true
-      (recoverCoord (M n)⁻¹ (i n) (j₀ n) v)
+  simp only [oneAontIdealGame, ← PMF.uniformOfFintype_prod, rhl_inline, recoverCoordDist]
+  exact Cslib.Probability.PMF.bind_apply_of_forall _ fun _ =>
+    Cslib.Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true _
 
 /-- Coordinate-recovery attack when `(M n)⁻¹ (i n) (j₀ n) = 0`: `recoverCoordDist` distinguishes
 `oneAontRealGame` from `oneAontIdealGame` with advantage `1 - |F n|⁻¹`, refuting
@@ -491,10 +474,9 @@ theorem not_indistinguishableWithin_oneAontCoordGame_of_inv_zero {Resource : Typ
   let dist : ∀ m, ({j : Fin (s m) // j ≠ j₀ m} → F m) × F m → PMF Bool :=
     fun m => recoverCoordDist (M m) (i m) (j₀ m)
   have hreal : oneAontRealGame M i j₀ dist n = PMF.pure true := by
-    rw [oneAontRealGame]
-    drop_uniform with x
-    simp only [dist, recoverCoordDist,
-      recoverCoord_puncture_eq (Matrix.nonsing_inv_mul (M n) hdet) hzero x, decide_true]
+    simp only [oneAontRealGame, dist, recoverCoordDist,
+      recoverCoord_puncture_eq (Matrix.nonsing_inv_mul (M n) hdet) hzero, decide_true,
+      PMF.bind_const]
   refine Game.IndistinguishableWithin.not_of_lt n r₀ dist hWithin ?_
   rw [hreal, Game.advantage_pure_true_left, Game.failProbability_eq,
     (Game.succProbability_eq_iff_apply_true_eq (c := (Fintype.card (F n) : ℝ≥0)⁻¹)).mpr (by
