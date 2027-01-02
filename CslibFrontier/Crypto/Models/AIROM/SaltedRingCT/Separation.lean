@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
-public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Anon
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSimCore
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Bounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -530,12 +530,8 @@ private example :
     simp only [O, Finset.image_empty, Finset.notMem_empty, ↓reduceIte, anonAttackOnline,
       run_pure, ProbComp.eval_pure, Bool.false_eq_true, Internal.runSimAnon, run_bind, run_query,
       pure_bind, combineSlice_inl, PMF.bind_const, Fin.isValue, smul_eq_mul, mul_one,
-      recoverDlogZ_one_17]
-    have hunit : PMF.uniformOfFintype Unit = PMF.pure () := by
-      ext u
-      obtain ⟨⟩ := u
-      simp [PMF.uniformOfFintype_apply]
-    rw [hunit, PMF.pure_bind, PMF.bind_comm]
+      recoverDlogZ_one_17, Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
+    rw [PMF.bind_comm]
     refine congrArg (PMF.bind _) (funext fun πStar => ?_)
     by_cases h0 : πStar = 0
     · subst h0
@@ -543,17 +539,13 @@ private example :
         hvalid, Bool.true_and, decide_true, PMF.bind_const]
       cases ds
       · simp
-      · simp only [↓reduceIte]
-        rw [show (PMF.uniformOfFintype (Fin 2 → ZMod 17)).bind (fun x =>
-            (PMF.uniformOfFintype (ZMod 17)).bind fun bPt =>
-            (PMF.uniformOfFintype (ZMod 17)).bind fun C =>
-            PMF.pure (decide (C = x 0 * bPt))) =
-            (PMF.uniformOfFintype (ZMod 17)).bind (fun x0 =>
-            (PMF.uniformOfFintype (ZMod 17)).bind fun bPt =>
-            (PMF.uniformOfFintype (ZMod 17)).map fun C => decide (C = x0 * bPt)) by
-          rw [← Probability.PMF.pi_map_eval (fun _ : Fin 2 => PMF.uniformOfFintype (ZMod 17)) 0,
-            Probability.PMF.pi_uniformOfFintype, PMF.bind_map]
-          rfl]
+      · simp only [↓reduceIte, ← Probability.PMF.pi_uniformOfFintype]
+        have h0 := (Probability.PMF.pi_map_eval
+          (fun _ : Fin 2 => PMF.uniformOfFintype (ZMod 17)) 0).symm
+        exact ((congrArg (fun μ => μ.bind fun x0 =>
+          (PMF.uniformOfFintype (ZMod 17)).bind fun bPt =>
+            (PMF.uniformOfFintype (ZMod 17)).map fun C => decide (C = x0 * bPt)) h0).trans
+          (PMF.bind_map _ _ _)).symm
     · simp [h0, Ne.symm h0, PMF.bind_const]
   have hf : ((ringCTDDHGame (1 : ZMod 17) (1 : ZMod 17) (Equiv.refl _) false false O
       anonAttackOnline) true).toReal = 1 / 2 := by

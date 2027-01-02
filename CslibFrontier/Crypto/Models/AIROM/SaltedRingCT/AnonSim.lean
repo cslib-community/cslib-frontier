@@ -9,11 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSimCore
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 /-!
 # Exact Zero-Knowledge Cyclic Programming Bound for Salted RingCT
@@ -44,7 +46,7 @@ private theorem q_inv_mul_cancel : (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) = 1 
     (ENNReal.natCast_ne_top _)
 
 omit [DecidableEq M] in
-private theorem real_weight_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
+private theorem real_weight_le (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
     (π : Fin n) (x z : ZMod q) (hpk : (tx.ring π).pk = x • g)
     (hbal : balanceDiff g tx π = z • h)
     (comp : (RingCTChalInput G M q n k → ZMod q) → ℝ≥0∞)
@@ -53,203 +55,88 @@ private theorem real_weight_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTT
     (c : Fin n → ZMod q) (hc0 : c 0 = σ.c0)
     (hstep : ∀ i : Fin n, hc (simCtx g h hp tx (x • hp (tx.ring π).pk) c σ.sKey σ.sBal i) =
       c (i + 1)) :
-    (q : ℝ≥0∞)⁻¹ ^ (2 * n) * comp hc =
-      (∑' hc', comp hc' *
-        (∑' uK, (q : ℝ≥0∞)⁻¹ * ∑' uB, (q : ℝ≥0∞)⁻¹ * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
-          ∑' sB, (open scoped Classical in
-            if (σ, hc) = (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB,
-              hc') then (q : ℝ≥0∞)⁻¹ ^ n else 0))) := by
+    (q : ℝ≥0∞)⁻¹ ^ (2 * n) * comp hc ≤
+      ∑' hc', comp hc' * ∑' uK, (q : ℝ≥0∞)⁻¹ * ∑' uB, (q : ℝ≥0∞)⁻¹ * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
+        ∑' sB, (open scoped Classical in
+          if (σ, hc) = (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB,
+            hc') then (q : ℝ≥0∞)⁻¹ ^ n else 0) := by
   classical
-  have hcard (f : Fin n → ZMod q) :
-      (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i).card = q := by
-    rw [show (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i) =
-        Finset.univ.image (Function.update f π) by
-      ext s
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-      exact ⟨fun hs => ⟨s π, funext fun i => by by_cases hi : i = π <;> simp [hi, hs]⟩,
-        fun ⟨_, hs⟩ i hi => hs ▸ Function.update_of_ne hi _ f⟩,
-      Finset.card_image_of_injective _ (fun _ _ h => by simpa using congrFun h π),
-      Finset.card_univ, ZMod.card]
-  rw [tsum_eq_single hc (fun hc' hne => by
-    have hneq : ∀ uK uB sK sB,
-        (σ, hc) ≠ (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB,
-          hc') := fun _ _ _ _ heq => hne (Prod.mk.inj heq).2.symm
-    simp only [hneq, ↓reduceIte, tsum_zero, mul_zero]), mul_comm (comp hc)]
-  congr 1
-  simp only [tsum_fintype, Prod.mk.injEq, and_true, eq_comm (a := σ),
-    mlsagSign_eq_iff g h a hp tx π x z hpk hbal hc σ hsalt hI c hc0 hstep]
-  rw [Finset.sum_eq_single (σ.sKey π + c π * x) (fun _ _ he => by simp [he]) (by simp),
-    Finset.sum_eq_single (σ.sBal π + c π * z) (fun _ _ he => by simp [he]) (by simp)]
-  have hinner (sK : Fin n → ZMod q) :
-      (∑ sB : Fin n → ZMod q,
-        if (∀ i ≠ π, sK i = σ.sKey i) ∧ (∀ i ≠ π, sB i = σ.sBal i) then (q : ℝ≥0∞)⁻¹ ^ n
-        else 0) =
-      if (∀ i ≠ π, sK i = σ.sKey i) then (q : ℝ≥0∞)⁻¹ ^ n * q else 0 := by
-    by_cases hs : ∀ i ≠ π, sK i = σ.sKey i
-    · rw [ite_eq_left hs, Finset.sum_congr rfl fun _ _ => if_congr (and_iff_right hs) rfl rfl,
-        Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, hcard,
-        mul_comm (q : ℝ≥0∞)]
-    · simp [hs]
-  simp only [true_and]
-  rw [← Finset.mul_sum, Finset.sum_congr rfl fun sK _ => hinner sK, ← Finset.sum_filter,
-    Finset.sum_const, nsmul_eq_mul, hcard]
-  calc (q : ℝ≥0∞)⁻¹ ^ (2 * n)
-      = ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)) *
-          (q : ℝ≥0∞)⁻¹ ^ (2 * n) := by rw [q_inv_mul_cancel, one_mul, one_mul]
-    _ = _ := by
-        rw [show 2 * n = n + n by omega, pow_add]
+  let uK₀ := σ.sKey π + c π * x
+  let uB₀ := σ.sBal π + c π * z
+  let term hc' uK uB sK sB : ℝ≥0∞ :=
+    if (σ, hc) = (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB, hc')
+    then (q : ℝ≥0∞)⁻¹ ^ n else 0
+  have hinj (f : Fin n → ZMod q) : Function.Injective (Function.update f π) :=
+    fun _ _ h => by simpa using congrFun h π
+  have hsum : (∑' _ : ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * ∑' _ : ZMod q, (q : ℝ≥0∞)⁻¹ ^ n) ≤
+      ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB, term hc uK₀ uB₀ sK sB :=
+    (tsum_le_tsum fun rK => mul_le_mul_of_nonneg_left ((tsum_le_tsum fun rB => by
+        have hm := (mlsagSign_eq_iff g h a hp tx π x z hpk hbal hc σ hsalt hI c hc0
+          hstep _ _ _ _).mpr ⟨rfl, rfl, fun i hi => Function.update_of_ne hi rK σ.sKey,
+            fun i hi => Function.update_of_ne hi rB σ.sBal⟩
+        exact le_of_eq (Eq.symm (show term hc uK₀ uB₀ (Function.update σ.sKey π rK)
+          (Function.update σ.sBal π rB) = (q : ℝ≥0∞)⁻¹ ^ n by
+          dsimp only [term]
+          rw [hm]
+          simp only [↓reduceIte]))).trans
+      (tsum_comp_le_tsum_of_injective (hinj σ.sBal) _)) zero_le).trans
+      (tsum_comp_le_tsum_of_injective (hinj σ.sKey)
+        fun sK => (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB, term hc uK₀ uB₀ sK sB)
+  have heq : (q : ℝ≥0∞)⁻¹ ^ (2 * n) * comp hc = comp hc * ((q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞)⁻¹ *
+      ∑' _ : ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * ∑' _ : ZMod q, (q : ℝ≥0∞)⁻¹ ^ n)) := by
+    simp only [tsum_fintype, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul]
+    rw [show 2 * n = n + n by omega, pow_add, mul_comm _ (comp hc)]
+    exact congrArg (comp hc * ·) (by
+      have hq : (q : ℝ≥0∞)⁻¹ * ((q : ℝ≥0∞)⁻¹ * (q * ((q : ℝ≥0∞)⁻¹ ^ n * (q * (q : ℝ≥0∞)⁻¹ ^ n)))) =
+          ((q : ℝ≥0∞)⁻¹ * q) * ((q : ℝ≥0∞)⁻¹ * q) * ((q : ℝ≥0∞)⁻¹ ^ n * (q : ℝ≥0∞)⁻¹ ^ n) := by
         ring
+      rw [hq, q_inv_mul_cancel, one_mul, one_mul])
+  rw [heq]
+  exact le_trans (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_left hsum zero_le) zero_le) zero_le)
+    (le_trans (mul_le_mul_of_nonneg_left (le_trans (mul_le_mul_of_nonneg_left
+      (le_tsum (fun uB => (q : ℝ≥0∞)⁻¹ * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB, term hc uK₀ uB sK sB)
+        uB₀) zero_le)
+      (le_tsum (fun uK => (q : ℝ≥0∞)⁻¹ * ∑' uB, (q : ℝ≥0∞)⁻¹ * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
+        ∑' sB, term hc uK uB sK sB) uK₀)) zero_le)
+      (le_tsum (fun hc' => comp hc' * ∑' uK, (q : ℝ≥0∞)⁻¹ * ∑' uB, (q : ℝ≥0∞)⁻¹ *
+        ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB, term hc' uK uB sK sB) hc))
 
-private theorem sim_good_term_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
+private theorem sim_good_term_le (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
     (I : G) (Q : Finset (RingCTChalInput G M q n k)) (σ : RingCTSig Salt G q n)
-    (hc : RingCTChalInput G M q n k → ZMod q) (hsalt : σ.salt = a) (hI : σ.keyImage = I)
-    (c : Fin n → ZMod q) (hc0 : c 0 = σ.c0)
+    (hc : RingCTChalInput G M q n k → ZMod q) (c : Fin n → ZMod q) (hc0 : c 0 = σ.c0)
     (hstep : ∀ i : Fin n, hc (simCtx g h hp tx I c σ.sKey σ.sBal i) = c (i + 1))
-    (hunc : ∀ i : Fin n, simCtx g h hp tx I c σ.sKey σ.sBal i ∉ Q)
-    (hinj : Function.Injective (simCtx g h hp tx I c σ.sKey σ.sBal))
     (hcBase : RingCTChalInput G M q n k → ZMod q) :
-    (∑' c', (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK', (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB', (q : ℝ≥0∞)⁻¹ ^ n *
+    (∑' c', (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK', (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB',
       (open scoped Classical in
         if simGoodTuple g h hp tx I Q c' sK' sB' ∧
           (⟨a, I, c' 0, sK', sB'⟩, programRing (simCtx g h hp tx I c' sK' sB') c' hcBase) =
-          (σ, hc) then (1 : ℝ≥0∞) else 0)) =
+          (σ, hc) then (q : ℝ≥0∞)⁻¹ ^ n else 0)) ≤
       (q : ℝ≥0∞)⁻¹ ^ (3 * n) *
-        (open scoped Classical in
-          if programRing (simCtx g h hp tx I c σ.sKey σ.sBal) c hcBase = hc then 1 else 0) := by
+        (if programRing (simCtx g h hp tx I c σ.sKey σ.sBal) c hcBase = hc then 1 else 0) := by
   classical
-  rw [tsum_eq_single c (fun c' hcne =>
-    mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun sK' =>
-      mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun sB' =>
-        mul_eq_zero_of_right _ (ite_eq_right fun ⟨⟨_, hi'⟩, heq⟩ => by
-          have hsig := (Prod.mk.inj heq).1
-          have hsK := congrArg RingCTSig.sKey hsig
-          have hsB := congrArg RingCTSig.sBal hsig
-          subst hsK hsB
-          exact hcne (simCtx_chain_unique g h hp tx I (congrArg RingCTSig.c0 hsig) hc0
-            (fun i => by
-              have h1 := (congrFun (Prod.mk.inj heq).2
-                (simCtx g h hp tx I c' σ.sKey σ.sBal i)).symm
-              rwa [programRing_apply_of_injective hi'] at h1)
-            hstep))))),
+  rw [tsum_eq_single c (fun c' hcne => by
+      simp only [tsum_eq_zero_iff, mul_eq_zero]
+      refine Or.inr fun sK' => Or.inr fun sB' => ite_eq_right fun ⟨⟨_, hi'⟩, heq⟩ => ?_
+      obtain ⟨hsig, hpr⟩ := Prod.mk.inj heq
+      cases congrArg RingCTSig.sKey hsig
+      cases congrArg RingCTSig.sBal hsig
+      exact hcne (simCtx_chain_unique g h hp tx I (congrArg RingCTSig.c0 hsig) hc0
+        (fun i => by simpa [programRing_apply_of_injective hi'] using
+          (congrFun hpr (simCtx g h hp tx I c' σ.sKey σ.sBal i)).symm) hstep)),
     tsum_eq_single σ.sKey (fun sK' hne => by
       simp [Prod.mk.injEq, show (⟨a, I, c 0, sK', _⟩ : RingCTSig Salt G q n) ≠ σ from
         fun hs => hne (congrArg RingCTSig.sKey hs)]),
     tsum_eq_single σ.sBal (fun sB' hne => by
       simp [Prod.mk.injEq, show (⟨a, I, c 0, σ.sKey, sB'⟩ : RingCTSig Salt G q n) ≠ σ from
-        fun hs => hne (congrArg RingCTSig.sBal hs)])]
-  have hsig_eq : (⟨a, I, c 0, σ.sKey, σ.sBal⟩ : RingCTSig Salt G q n) = σ := by
-    cases σ
-    simp_all
-  simp only [hsig_eq, show simGoodTuple g h hp tx I Q c σ.sKey σ.sBal from ⟨hunc, hinj⟩,
-    true_and, Prod.mk.injEq, ← mul_assoc, ← pow_add]
-  congr 2
-  omega
-
-omit [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n] in
-private theorem sum_simGood_compl_le (hCard : Fintype.card G = q) (g h : G) (hg : g ≠ 0)
-    (hp : G → G) (tx : RingCTTx G M q n k) (I : G)
-    (Q : Finset (RingCTChalInput G M q n k)) :
-    let sumGood : ℝ≥0∞ :=
-      ∑ c : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * ∑ sK : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-        ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-          (open scoped Classical in if simGoodTuple g h hp tx I Q c sK sB then (1 : ℝ≥0∞) else 0)
-    (1 - sumGood).toReal ≤ ((n * Q.card + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) := by
-  classical
-  intro sumGood
-  have hpow : (q : ℝ≥0∞) ^ n * (q : ℝ≥0∞)⁻¹ ^ n = 1 := by
-    rw [← mul_pow, mul_comm, q_inv_mul_cancel, one_pow]
-  let badSum : ℝ≥0∞ := ∑ c : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-    ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-      (PMF.uniformOfFintype (Fin n → ZMod q)).toOuterMeasure
-        {sK | ¬ simGoodTuple g h hp tx I Q c sK sB}
-  have htot : sumGood + badSum = 1 := by
-    dsimp only [sumGood, badSum]
-    rw [← Finset.sum_add_distrib]
-    trans (∑ _c : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-      ∑ _sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * 1)
-    · refine Finset.sum_congr rfl fun c _ => ?_
-      rw [← mul_add, show (∑ sK : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-          ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-            if simGoodTuple g h hp tx I Q c sK sB then (1 : ℝ≥0∞) else 0) =
-          ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-            ∑ sK : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-              if simGoodTuple g h hp tx I Q c sK sB then (1 : ℝ≥0∞) else 0 by
-        simp_rw [Finset.mul_sum]
-        exact Finset.sum_comm, ← Finset.sum_add_distrib]
-      refine congrArg _ (Finset.sum_congr rfl fun sB _ => ?_)
-      rw [← mul_add, PMF.toOuterMeasure_apply, tsum_fintype, ← Finset.sum_add_distrib]
-      refine congrArg _ ((Finset.sum_congr rfl (g := fun _ => (q : ℝ≥0∞)⁻¹ ^ n)
-        fun sK _ => ?_).trans (by simp [Finset.sum_const, ZMod.card, nsmul_eq_mul, hpow]))
-      rw [Set.indicator_apply, PMF.uniformOfFintype_apply]
-      by_cases hgt : simGoodTuple g h hp tx I Q c sK sB <;> simp [hgt, ZMod.card, ENNReal.inv_pow]
-    · simp [Finset.sum_const, ZMod.card, nsmul_eq_mul, hpow]
-  have hqf : (q : ℝ≥0∞)⁻¹ ^ n ≠ ⊤ :=
-    ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero))
-  have htf (c : Fin n → ZMod q) :
-      (q : ℝ≥0∞)⁻¹ ^ n * ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-        (PMF.uniformOfFintype (Fin n → ZMod q)).toOuterMeasure
-          {sK | ¬ simGoodTuple g h hp tx I Q c sK sB} ≠ ⊤ :=
-    ENNReal.mul_ne_top hqf (ENNReal.sum_ne_top.mpr fun _ _ =>
-      ENNReal.mul_ne_top hqf (Probability.PMF.toOuterMeasure_ne_top _ _))
-  rw [← htot, ENNReal.add_sub_cancel_left
-    (ne_top_of_le_ne_top ENNReal.one_ne_top (htot ▸ le_self_add)),
-    ENNReal.toReal_sum (fun c _ => htf c)]
-  have hrow (c : Fin n → ZMod q) :
-      ((q : ℝ≥0∞)⁻¹ ^ n * ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-        (PMF.uniformOfFintype (Fin n → ZMod q)).toOuterMeasure
-          {sK | ¬ simGoodTuple g h hp tx I Q c sK sB}).toReal ≤
-      ((q : ℝ≥0∞)⁻¹ ^ n).toReal * ∑ _sB : Fin n → ZMod q, ((q : ℝ≥0∞)⁻¹ ^ n).toReal *
-        (((n * Q.card + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ)) := by
-    rw [ENNReal.toReal_mul, ENNReal.toReal_sum fun _ _ =>
-      ENNReal.mul_ne_top hqf (Probability.PMF.toOuterMeasure_ne_top _ _)]
-    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun sB _ => ?_) ENNReal.toReal_nonneg
-    rw [ENNReal.toReal_mul]
-    exact mul_le_mul_of_nonneg_left
-      (prob_sim_bad_le hCard g h hg hp tx I Q c sB) ENNReal.toReal_nonneg
-  refine (Finset.sum_le_sum fun c _ => hrow c).trans_eq ?_
-  have hqpow : (q : ℝ) ^ n * ((q : ℝ≥0∞)⁻¹ ^ n).toReal = 1 := by
-    rw [ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_pow,
-      mul_inv_cancel₀ (by exact_mod_cast (Fact.out : q.Prime).ne_zero), one_pow]
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-    ZMod.card, nsmul_eq_mul, Nat.cast_pow, ← mul_assoc, hqpow, one_mul]
-
-private theorem tsum_simGood_mass_eq (g h : G) (a : Salt) (hp : G → G)
-    (tx : RingCTTx G M q n k) (I : G) (Q : Finset (RingCTChalInput G M q n k))
-    (comp : PMF (RingCTChalInput G M q n k → ZMod q)) :
-    (∑' y : RingCTSig Salt G q n × (RingCTChalInput G M q n k → ZMod q),
-      ∑' hc0, comp hc0 * ∑' c, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
-        ∑' sB, (q : ℝ≥0∞)⁻¹ ^ n *
-          (open scoped Classical in
-            if simGoodTuple g h hp tx I Q c sK sB ∧
-              (⟨a, I, c 0, sK, sB⟩, programRing (simCtx g h hp tx I c sK sB) c hc0) = y
-            then (1 : ℝ≥0∞) else 0)) =
-      ∑ c : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * ∑ sK : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-        ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-          (open scoped Classical in if simGoodTuple g h hp tx I Q c sK sB then 1 else 0) := by
-  classical
-  have hswap {β γ : Type} [Fintype β] (w : ℝ≥0∞) (f : β → γ → ℝ≥0∞) (g : β → ℝ≥0∞)
-      (hg : ∀ b, (∑' y, f b y) = g b) : (∑' y : γ, ∑' b : β, w * f b y) = ∑ b : β, w * g b := by
-    rw [tsum_comm, tsum_fintype]
-    exact Finset.sum_congr rfl fun b _ => by rw [ENNReal.tsum_mul_left, hg b]
-  rw [tsum_comm]
-  have hrow (hc0 : RingCTChalInput G M q n k → ZMod q) :
-      (∑' y, comp hc0 * ∑' c, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
-        ∑' sB, (q : ℝ≥0∞)⁻¹ ^ n *
-          if simGoodTuple g h hp tx I Q c sK sB ∧
-            ((⟨a, I, c 0, sK, sB⟩ : RingCTSig Salt G q n),
-              programRing (simCtx g h hp tx I c sK sB) c hc0) = y then 1 else 0) =
-      comp hc0 * ∑ c : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n * ∑ sK : Fin n → ZMod q,
-        (q : ℝ≥0∞)⁻¹ ^ n * ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
-          if simGoodTuple g h hp tx I Q c sK sB then 1 else 0 := by
-    rw [ENNReal.tsum_mul_left]
-    exact congrArg (comp hc0 * ·) (hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun c =>
-      hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sK =>
-        hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sB => by
-          rw [tsum_eq_single ((⟨a, I, c 0, sK, sB⟩ : RingCTSig Salt G q n),
-            programRing (simCtx g h hp tx I c sK sB) c hc0)
-            (fun _ hne => by simp [Ne.symm hne])]
-          simp)
-  rw [tsum_congr hrow, ENNReal.tsum_mul_right, comp.tsum_coe, one_mul]
+        fun hs => hne (congrArg RingCTSig.sBal hs)]),
+    show 3 * n = n + n + n by omega, pow_add, pow_add, mul_assoc, mul_assoc]
+  exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+    (by
+      by_cases hpr : programRing (simCtx g h hp tx I c σ.sKey σ.sBal) c hcBase = hc
+      · simp only [hpr, ↓reduceIte, mul_one]
+        split_ifs <;> simp
+      · simp [hpr]) zero_le) zero_le
 
 /-- Exact stage-2 zero-knowledge simulation bound conditioned on stage-1 cache `cache` supported
 on `Q`. -/
@@ -278,57 +165,72 @@ public theorem real_sim_stage2_adv_le (hCard : Fintype.card G = q) (g h : G) (hg
       ((n * Q.card + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ) := by
   classical
   intro I comp pReal pSim
-  let Good (y : RingCTSig Salt G q n × (RingCTChalInput G M q n k → ZMod q)) : Prop :=
-    y.1.salt = a ∧ y.1.keyImage = I ∧
-      ∃ c : Fin n → ZMod q, c 0 = y.1.c0 ∧
-        (∀ i : Fin n, y.2 (simCtx g h hp tx I c y.1.sKey y.1.sBal i) = c (i + 1)) ∧
-        simGoodTuple g h hp tx I Q c y.1.sKey y.1.sBal
-  let w (y : RingCTSig Salt G q n × (RingCTChalInput G M q n k → ZMod q)) : ℝ≥0∞ :=
-    if Good y then (q : ℝ≥0∞)⁻¹ ^ (2 * n) * comp y.2 else 0
-  let pGood (y : RingCTSig Salt G q n × (RingCTChalInput G M q n k → ZMod q)) : ℝ≥0∞ :=
-    ∑' hc0, comp hc0 * ∑' c, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sB, (q : ℝ≥0∞)⁻¹ ^ n *
-      if simGoodTuple g h hp tx I Q c sK sB ∧
-        (⟨a, I, c 0, sK, sB⟩, programRing (simCtx g h hp tx I c sK sB) c hc0) = y then 1 else 0
-  have hw_real : ∀ y, w y ≤ pReal y := fun ⟨σ, hc⟩ => by
-    by_cases hy : Good (σ, hc)
-    · have ⟨hsalt, hI, c, hc0, hstep, _⟩ := hy
-      simp only [w, ite_eq_left hy, pReal, PMF.bind_apply, PMF.map_apply,
-        PMF.uniformOfFintype_apply, ZMod.card, Fintype.card_fun, Fintype.card_fin,
-        Nat.cast_pow, ENNReal.inv_pow]
-      exact (real_weight_eq g h a hp tx π x z hpk hbal comp σ hc hsalt hI c hc0 hstep).le
-    · simp [w, hy]
-  have hpGood_eq_w : ∀ y, pGood y = w y := fun ⟨σ, hc⟩ => by
-    by_cases hy : Good (σ, hc)
-    · have ⟨hsalt, hI, c, hc0, hstep, hunc, hinj⟩ := hy
-      simp only [pGood, w, ite_eq_left hy]
-      simp_rw [sim_good_term_eq g h a hp tx I Q σ hc hsalt hI c hc0 hstep hunc hinj,
-        mul_left_comm (comp _)]
-      rw [ENNReal.tsum_mul_left, sum_complete_programRing cache Q hQ _ c hc hstep hunc hinj,
+  let τ := (RingCTChalInput G M q n k → ZMod q) × (Fin n → ZMod q) ×
+    (Fin n → ZMod q) × (Fin n → ZMod q)
+  let out (t : τ) := ((⟨a, I, t.2.1 0, t.2.2.1, t.2.2.2⟩ : RingCTSig Salt G q n),
+    programRing (simCtx g h hp tx I t.2.1 t.2.2.1 t.2.2.2) t.2.1 t.1)
+  let bad (t : τ) : Bool := decide (¬ simGoodTuple g h hp tx I Q t.2.1 t.2.2.1 t.2.2.2)
+  let ν : PMF τ := comp.bind fun hc0 => (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun c =>
+    (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun sK =>
+    (PMF.uniformOfFintype (Fin n → ZMod q)).map fun sB => (hc0, c, sK, sB)
+  have hgood (y) : (ν.map fun t => decide (bad t = false ∧ out t = y)) true ≤ pReal y := by
+    rcases y with ⟨σ, hc⟩
+    by_cases hy : ∃ t, bad t = false ∧ out t = (σ, hc)
+    · obtain ⟨⟨hc0, c, sK, sB⟩, hgb, heq⟩ := hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq.symm
+      obtain ⟨hunc, hinj⟩ := not_not.mp (of_decide_eq_false hgb)
+      have hstep i := programRing_apply_of_injective hinj c hc0 i
+      simp only [ν, out, bad, PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.bind_apply,
+        PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card,
+        Nat.cast_pow, ENNReal.inv_pow, eq_comm (a := true), decide_eq_true_eq,
+        decide_eq_false_iff_not, not_not]
+      refine (tsum_le_tsum fun hcBase => mul_le_mul_of_nonneg_left
+        (sim_good_term_le g h a hp tx I Q _ _ c rfl hstep hcBase) zero_le).trans ?_
+      rw [(tsum_congr fun hcBase => mul_left_comm (comp hcBase) ((q : ℝ≥0∞)⁻¹ ^ (3 * n)) _).trans
+          ENNReal.tsum_mul_left, sum_complete_programRing cache Q hQ _ c _ hstep hunc hinj,
         show 3 * n = 2 * n + n by omega, pow_add, mul_assoc, ← mul_assoc ((q : ℝ≥0∞)⁻¹ ^ n),
         ← mul_pow, q_inv_mul_cancel, one_pow, one_mul]
-    · simp only [pGood, w, ite_eq_right hy]
-      refine tsum_eq_zero_iff.mpr fun hc0 => mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun c' =>
-        mul_eq_zero_of_right _ (tsum_eq_zero_iff.mpr fun sK' => mul_eq_zero_of_right _
-          (tsum_eq_zero_iff.mpr fun sB' => mul_eq_zero_of_right _
-            (ite_eq_right fun ⟨⟨hunc', hinj'⟩, heq⟩ => hy ?_))))
-      obtain ⟨hsig, hpr⟩ := Prod.mk.inj heq
-      have hsK : sK' = σ.sKey := congrArg RingCTSig.sKey hsig
-      have hsB : sB' = σ.sBal := congrArg RingCTSig.sBal hsig
-      subst hsK hsB
-      exact ⟨(congrArg RingCTSig.salt hsig).symm, (congrArg RingCTSig.keyImage hsig).symm, c',
-        congrArg RingCTSig.c0 hsig,
-        fun i => hpr ▸ programRing_apply_of_injective hinj' c' hc0 i, hunc', hinj'⟩
-  have hw_sim : ∀ y, w y ≤ pSim y := fun y => by
-    rw [← hpGood_eq_w]
-    simp only [pGood, pSim, PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply,
-      Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, ENNReal.inv_pow]
-    refine tsum_le_tsum fun hc0 => mul_le_mul_of_nonneg_left (tsum_le_tsum fun c' =>
-      mul_le_mul_of_nonneg_left (tsum_le_tsum fun sK' => mul_le_mul_of_nonneg_left
-        (tsum_le_tsum fun sB' => by split_ifs <;> simp_all) zero_le) zero_le) zero_le
-  refine advantage_le_of_sub_pmf pReal pSim w stage2 hw_real hw_sim ?_
-  rw [show ∑' y, w y = _ from (tsum_congr fun y => (hpGood_eq_w y).symm).trans
-    (tsum_simGood_mass_eq g h a hp tx I Q comp)]
-  exact sum_simGood_compl_le hCard g h hg hp tx I Q
+      simpa only [pReal, PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, ZMod.card,
+        Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, ENNReal.inv_pow] using
+        real_weight_le g h a hp tx π x z hpk hbal comp _ _ rfl rfl c rfl hstep
+    · rw [PMF.map_apply]
+      refine le_trans (le_of_eq (tsum_eq_zero_iff.mpr fun t =>
+        ite_eq_right fun ht => hy ⟨t, of_decide_eq_true (Eq.symm ht)⟩)) zero_le
+  have hbad : (ν.map bad) true ≤
+      ENNReal.ofReal (((n * Q.card + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ)) := by
+    simp only [ν, bad, PMF.map_bind, PMF.map_comp, Function.comp_def]
+    refine Probability.PMF.bind_apply_le_on_support _ fun _ _ =>
+      Probability.PMF.bind_apply_le_on_support _ fun c _ => ?_
+    simp_rw [← PMF.bind_pure_comp]
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_apply_le_on_support _ fun sB _ => ?_
+    dsimp only [Function.comp_def]
+    rw [show ((PMF.uniformOfFintype (Fin n → ZMod q)).bind fun sK =>
+        PMF.pure (decide (¬ simGoodTuple g h hp tx I Q c sK sB))) true =
+        (PMF.uniformOfFintype (Fin n → ZMod q)).toOuterMeasure
+          {sK | ¬ simGoodTuple g h hp tx I Q c sK sB} by
+      simp [PMF.bind_apply, PMF.pure_apply, Set.indicator_apply],
+      ← ENNReal.ofReal_toReal (Probability.PMF.toOuterMeasure_ne_top _ _)]
+    exact ENNReal.ofReal_le_ofReal (prob_sim_bad_le hCard g h hg hp tx I Q c sB)
+  have hclose : CloseTo pSim pReal
+      (ENNReal.ofReal (((n * Q.card + n.choose 2 : ℕ) : ℝ) / (Fintype.card G : ℝ))) :=
+    closeTo_iff_tsum_tsub_le.mpr <| le_trans ((tsum_le_tsum fun y => tsub_le_iff_left.mpr <|
+      (show pSim y = (ν.map fun t => decide (bad t = false ∧ out t = y)) true +
+          ∑' t, ν t * if bad t = true ∧ out t = y then 1 else 0 by
+        rw [show pSim = ν.map out by
+            simp [pSim, ν, out, PMF.map_bind, PMF.map_comp, Function.comp_def],
+          PMF.map_apply, PMF.map_apply, ← tsum_add]
+        exact tsum_congr fun t => by
+          cases bad t <;> by_cases ho : y = out t <;> simp [ho, eq_comm]).le.trans
+        (add_le_add (hgood y) le_rfl)).trans_eq <| by
+      rw [tsum_comm, PMF.map_apply]
+      refine tsum_congr fun t => ?_
+      rw [ENNReal.tsum_mul_left, tsum_eq_single (out t) (fun _ hne => by simp [Ne.symm hne])]
+      cases bad t <;> simp) hbad
+  have htoR := ENNReal.toReal_mono ENNReal.ofReal_ne_top
+    (Game.coe_advantage_bind_le_of_closeTo hclose.symm stage2)
+  rw [ENNReal.toReal_ofReal (by positivity)] at htoR
+  exact_mod_cast htoR
 
 end AnonSimMain
 

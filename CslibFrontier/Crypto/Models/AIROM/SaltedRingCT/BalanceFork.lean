@@ -12,7 +12,8 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceExtract
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceSlice
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -54,26 +55,6 @@ private noncomputable def ringCTForkRun [Fact q.Prime] [DecidableEq Salt]
     (fun _ => OracleComp.forkingAlgorithm (0 : ZMod q) (t + 1)
       (fun _ => ringCTForkProg g h e extractTx sideCond i₀ k₀.val a H0 hp prog) ())
 
-private theorem jensen_sqrt_pmf {α : Type} (m : ℕ) (ν : PMF α)
-    (f : α → ℝ) (hf0 : ∀ x, 0 ≤ f x) (hf1 : ∀ x, f x ≤ 1) :
-    ∑' x, (ν x).toReal * √((m : ℝ) * f x) ≤ √((m : ℝ) * ∑' x, (ν x).toReal * f x) := by
-  have hsq := Probability.PMF.sq_tsum_le_tsum_sq ν
-    (fun x => Real.sqrt_nonneg (f x)) (fun x => Real.sqrt_le_one.mpr (hf1 x))
-  have hts2 : ∑' x, (ν x).toReal * (√(f x)) ^ 2 = ∑' x, (ν x).toReal * f x :=
-    tsum_congr fun x => by rw [Real.sq_sqrt (hf0 x)]
-  rw [hts2] at hsq
-  have h1 : ∑' x, (ν x).toReal * √((m : ℝ) * f x) = √(m : ℝ) * ∑' x, (ν x).toReal * √(f x) := by
-    rw [← tsum_mul_left]
-    exact tsum_congr fun x => by
-      rw [Real.sqrt_mul (Nat.cast_nonneg m)]
-      ring
-  rw [h1, Real.sqrt_mul (Nat.cast_nonneg m)]
-  exact mul_le_mul_of_nonneg_left
-    (le_of_sq_le_sq
-      (by rwa [Real.sq_sqrt (tsum_nonneg fun x => mul_nonneg ENNReal.toReal_nonneg (hf0 x))])
-      (Real.sqrt_nonneg _))
-    (Real.sqrt_nonneg _)
-
 private theorem table_bind_interpret_bind {Query : Type} {spec : Query → Type}
     [∀ q, Fintype (spec q)] {τ α β : Type} (μ : PMF τ)
     (table : τ → (q : Query) → spec q) (prog : ProbOracleComp spec α)
@@ -102,35 +83,6 @@ private theorem bind_toReal_le_const {α : Type} (ν : PMF α) (f : α → PMF B
       rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
       exact ENNReal.ofReal_le_ofReal (h x))
 
-private theorem bind_toReal_le_affine_enn {α : Type} (ν : PMF α) (f : α → PMF Bool)
-    (g : α → ℝ≥0∞) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hg : ∀ x, g x ≤ 1)
-    (h : ∀ x, (f x true).toReal ≤ a + b * (g x).toReal) :
-    ((ν.bind f) true).toReal ≤ a + b * ∑' x, (ν x).toReal * (g x).toReal := by
-  have hle : (ν.bind f) true ≤ ENNReal.ofReal a + ENNReal.ofReal b * ∑' x, ν x * g x := by
-    rw [PMF.bind_apply, ← ENNReal.tsum_mul_left,
-      ← show ∑' x, ν x * ENNReal.ofReal a = ENNReal.ofReal a by
-        rw [ENNReal.tsum_mul_right, ν.tsum_coe, one_mul], ← tsum_add]
-    refine tsum_le_tsum fun x => ?_
-    rw [← mul_left_comm, ← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    have hgf : g x ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (hg x)
-    rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top (f x) true),
-      ← ENNReal.ofReal_toReal hgf, ← ENNReal.ofReal_mul hb,
-      ← ENNReal.ofReal_add ha (mul_nonneg hb ENNReal.toReal_nonneg)]
-    exact ENNReal.ofReal_le_ofReal (h x)
-  have hsum_fin : ∑' x, ν x * g x ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top
-      ((tsum_le_tsum fun x => by
-        simpa only [mul_one] using mul_le_mul_of_nonneg_left (hg x) zero_le).trans_eq ν.tsum_coe)
-  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr
-    ⟨ENNReal.ofReal_ne_top, ENNReal.mul_ne_top ENNReal.ofReal_ne_top hsum_fin⟩) hle
-  rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (ENNReal.mul_ne_top ENNReal.ofReal_ne_top hsum_fin),
-    ENNReal.toReal_ofReal ha, ENNReal.toReal_mul, ENNReal.toReal_ofReal hb] at hr
-  refine hr.trans_eq (congrArg (fun s => a + b * s) ?_)
-  rw [ENNReal.tsum_toReal_eq fun x =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top ν x) (ne_top_of_le_ne_top ENNReal.one_ne_top (hg x))]
-  exact tsum_congr fun x => ENNReal.toReal_mul
-
 private theorem bind_if_pure_eq_map {α : Type} (ν : PMF α) (p q : α → Bool) :
     (ν.bind fun x => if p x = true then PMF.pure (q x) else PMF.pure false) =
       ν.map fun x => decide (p x = true ∧ q x = true) := by
@@ -139,35 +91,6 @@ private theorem bind_if_pure_eq_map {α : Type} (ν : PMF α) (p q : α → Bool
   change (if p x = true then PMF.pure (q x) else PMF.pure false) =
     PMF.pure (decide (p x = true ∧ q x = true))
   cases hp : p x <;> cases hq : q x <;> simp
-
-private theorem bind_toReal_le_affine_sqrt {α : Type} (m : ℕ) (ν : PMF α)
-    (f g : α → PMF Bool) {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (h : ∀ x, (f x true).toReal ≤ a + b * √((m : ℝ) * (g x true).toReal)) :
-    ((ν.bind f) true).toReal ≤ a + b * √((m : ℝ) * ((ν.bind g) true).toReal) := by
-  have h1 := bind_toReal_le_affine_enn ν f (fun x => ENNReal.ofReal (√(g x true).toReal))
-    ha (mul_nonneg hb (Real.sqrt_nonneg _))
-    (fun x => ENNReal.ofReal_le_one.mpr (Real.sqrt_le_one.mpr
-      (Probability.PMF.toReal_apply_le_one (g x) true)))
-    (fun x => by
-      have hx := h x
-      rw [Real.sqrt_mul (Nat.cast_nonneg m), ← mul_assoc] at hx
-      rwa [ENNReal.toReal_ofReal (Real.sqrt_nonneg _)])
-  have hj := jensen_sqrt_pmf m ν (fun x => (g x true).toReal)
-    (fun _ => ENNReal.toReal_nonneg) (fun x => Probability.PMF.toReal_apply_le_one (g x) true)
-  have hbind : ((ν.bind g) true).toReal = ∑' x, (ν x).toReal * (g x true).toReal := by
-    rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun x =>
-      ENNReal.mul_ne_top (PMF.apply_ne_top ν x) (PMF.apply_ne_top (g x) true)]
-    exact tsum_congr fun x => ENNReal.toReal_mul
-  rw [← hbind] at hj
-  have hpull : b * √(m : ℝ) * ∑' x, (ν x).toReal * (ENNReal.ofReal (√(g x true).toReal)).toReal =
-      b * ∑' x, (ν x).toReal * √((m : ℝ) * (g x true).toReal) := by
-    rw [mul_assoc, ← tsum_mul_left]
-    refine congrArg (b * ·) (tsum_congr fun x => ?_)
-    rw [ENNReal.toReal_ofReal (Real.sqrt_nonneg _), Real.sqrt_mul (Nat.cast_nonneg m)]
-    ring
-  exact h1.trans (by
-    rw [hpull]
-    exact add_le_add le_rfl (mul_le_mul_of_nonneg_left hj hb))
 
 private theorem bfrom_ringCT_generic_zero [Fact q.Prime]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -219,37 +142,27 @@ private theorem bfrom_ringCT_generic_zero [Fact q.Prime]
         add_le_add (div_le_div_of_nonneg_right (by exact_mod_cast hbad_card) (Nat.cast_nonneg _))
           le_rfl
 
-private theorem pmf_map_isSome_le {α : Type} (μ : PMF (Option α)) (p : Option α → Bool)
-    (hp : ∀ x ∈ μ.support, x.isSome = true → p x = true) :
-    (μ.map Option.isSome) true ≤ (μ.map p) true := by
-  simp only [PMF.map_apply]
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ μ.support
-  · by_cases hs : x.isSome = true
-    · simp [hs, hp x hx hs]
-    · simp [hs]
-  · have h0 : μ x = 0 := not_not.mp fun hnz => hx ((PMF.mem_support_iff _ _).mpr hnz)
-    simp [h0]
-
 private theorem jensen_sqrt_uniform_avoid {α : Type} [Fintype α] [Nonempty α] [DecidableEq α]
     (m : ℕ) (bad : Finset α) (d : α → Game) :
     (Fintype.card α : ℝ)⁻¹ * ∑ a : α, (if a ∉ bad then √((m : ℝ) * (d a true).toReal) else 0) ≤
       √((m : ℝ) * (((PMF.uniformOfFintype α).bind d) true).toReal) := by
-  have h1 := jensen_sqrt_pmf m (PMF.uniformOfFintype α) (fun a => (d a true).toReal)
-    (fun _ => ENNReal.toReal_nonneg) (fun a => Probability.PMF.toReal_apply_le_one (d a) true)
-  rw [show (((PMF.uniformOfFintype α).bind d) true).toReal =
-      ∑' a, (PMF.uniformOfFintype α a).toReal * (d a true).toReal by
-    rw [PMF.bind_apply_toReal]
-    exact (tsum_fintype _).symm] at *
+  have h1 := Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum (PMF.uniformOfFintype α) (m : ℝ)
+    (f := fun a => (m : ℝ) * (d a true).toReal)
+    (fun _ => mul_nonneg (Nat.cast_nonneg m) ENNReal.toReal_nonneg)
+    (fun a => (mul_le_mul_of_nonneg_left (Probability.PMF.toReal_apply_le_one (d a) true)
+      (Nat.cast_nonneg m)).trans_eq (mul_one _))
+  rw [show ∑' a, (PMF.uniformOfFintype α a).toReal * ((m : ℝ) * (d a true).toReal) =
+      (m : ℝ) * (((PMF.uniformOfFintype α).bind d) true).toReal by
+    rw [PMF.bind_apply_toReal, tsum_fintype, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun _ _ => by ring] at h1
   refine le_trans ?_ h1
   rw [tsum_fintype, Finset.mul_sum]
   refine Finset.sum_le_sum fun a _ => ?_
-  simp only [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast]
-  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
-  by_cases ha : a ∉ bad
-  · rw [ite_eq_left ha]
-  · rw [ite_eq_right ha]
+  by_cases ha : a ∈ bad
+  · simp only [PMF.uniformOfFintype_apply, ha, not_true_eq_false, ↓reduceIte, mul_zero]
     positivity
+  · simp only [PMF.uniformOfFintype_apply, ha, not_false_eq_true, ↓reduceIte,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast, le_rfl]
 
 private theorem avg_avoid_sqrt_le {α : Type} [Fintype α] [Nonempty α]
     {P m : ℕ} (bad : Finset α) (hbad : bad.card ≤ P) (c coeff : ℝ) (hc : 0 ≤ c)
@@ -335,6 +248,10 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
   let constPart : ℝ := ((n * (t + 1 + n) : ℕ) : ℝ) / (q : ℝ) +
     ((n * (t + 1) : ℕ) : ℝ) * (((t + 1 : ℕ) : ℝ) / (q : ℝ))
   have hcp : 0 ≤ constPart := by positivity
+  let kCoeff : ℝ := ((n * (t + 1) : ℕ) : ℝ) ^ 2 * ((t + 1 : ℕ) : ℝ)
+  have hsq_eq (p : ℝ) :
+      ((n * (t + 1) : ℕ) : ℝ) * √(((t + 1 : ℕ) : ℝ) * p) = √(kCoeff * p) := by
+    simp only [kCoeff, mul_assoc, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (Nat.cast_nonneg _)]
   have hbase (a : Salt) (ha : a ∉ badSalts) :
       ((μ.bind fun c => O.toPMF.bind fun H =>
         (OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun d => PMF.pure (H d)))
@@ -342,12 +259,17 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
           if sideCond c o then PMF.pure (mlsagVerify g (hFn c) (hashToPoint H) (hashToChal e H) a
             (extractTx o).1 (extractTx o).2) else PMF.pure false) true).toReal ≤
       constPart + ((n * (t + 1) : ℕ) : ℝ) * √(((t + 1 : ℕ) : ℝ) * (dlogSalt a true).toReal) := by
-    refine bind_toReal_le_affine_sqrt (t + 1) μ _ _ hcp (Nat.cast_nonneg _) fun c => ?_
+    rw [hsq_eq]
+    refine Probability.PMF.bind_apply_toReal_le_add_sqrt μ _ _ true true (k := kCoeff)
+      (by positivity) fun c _ => ?_
     rw [Internal.bitFixing_bind_good_salt e O ha]
-    refine bind_toReal_le_affine_sqrt (t + 1) O.toPMF _ _ hcp (Nat.cast_nonneg _) fun H0 => ?_
-    refine bind_toReal_le_affine_sqrt (t + 1) _ _ _ hcp (Nat.cast_nonneg _) fun hp => ?_
+    refine Probability.PMF.bind_apply_toReal_le_add_sqrt O.toPMF _ _ true true (k := kCoeff)
+      (by positivity) fun H0 _ => ?_
+    refine Probability.PMF.bind_apply_toReal_le_add_sqrt _ _ _ true true (k := kCoeff)
+      (by positivity) fun hp _ => ?_
     rw [table_bind_interpret_bind]
-    refine bind_toReal_le_affine_sqrt (t + 1) _ _ _ hcp (Nat.cast_nonneg _) fun ω => ?_
+    refine Probability.PMF.bind_apply_toReal_le_add_sqrt _ _ _ true true (k := kCoeff)
+      (by positivity) fun ω _ => ?_
     simp_rw [bind_if_pure_eq_map]
     have hfrk : (((PMF.uniformOfFintype (Fin n × Fin (t + 1))).bind fun ⟨i₀, k₀⟩ =>
         (ringCTForkRun g (hFn c) e extractTx (sideCond c) i₀ k₀ a H0 hp
@@ -358,13 +280,14 @@ private theorem bfrom_ringCT_generic_succ [Fact q.Prime]
       ENNReal.toReal_mono (PMF.apply_ne_top _ _) (by
         simp only [PMF.bind_apply]
         exact tsum_le_tsum fun ⟨i₀, k₀⟩ => mul_le_mul_of_nonneg_left
-          (pmf_map_isSome_le _ _ (hdlog a c H0 hp ω i₀ k₀)) zero_le)
+          (Probability.PMF.map_true_mono _ (hdlog a c H0 hp ω i₀ k₀)) zero_le)
     have hslice := Internal.bfrom_ringCT_slice_succ g (hFn c) e extractTx (sideCond c) (hpk c)
       a H0 hp (fixCoins (B a c) ω) (isQueryBounded_fixCoins (hB a c) ω)
     have hsq := Real.sqrt_le_sqrt
       (mul_le_mul_of_nonneg_left hfrk (Nat.cast_nonneg (t + 1)))
     have hstep := hslice.trans (add_le_add le_rfl
       (mul_le_mul_of_nonneg_left (add_le_add le_rfl hsq) (Nat.cast_nonneg _)))
+    rw [← hsq_eq]
     dsimp only [constPart]
     linarith
   rw [PMF.bind_apply_toReal, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div]

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Crypto.Protocols.LinkableRingSig
+import CslibFrontier.Crypto.Protocols.LinkableRingSig
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Data.Fin.Basic

@@ -38,7 +38,7 @@ variable {q n k : ℕ} {Salt G M State : Type} [Fact q.Prime]
   [Fintype M] [DecidableEq M] [NeZero n]
 
 /-- Continuation law for stage 2 of the anonymity experiment with fixed slice `(a, H0, hp)`. -/
-@[expose] public noncomputable def stage2Law (e : G ≃ ZMod q) (a : Salt) (pks : Fin n → G)
+private noncomputable def stage2Law (e : G ≃ ZMod q) (a : Salt) (pks : Fin n → G)
     (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (B : RingCTAnonOnline Salt G M State q n k) (st : State)
     (y : RingCTSig Salt G q n × (RingCTChalInput G M q n k → ZMod q)) : Game :=
@@ -175,25 +175,7 @@ variable {q n k : ℕ} {Salt G M : Type} [DecidableEq Salt]
   [AddCommGroup G] [Module (ZMod q) G] [NeZero n]
 
 omit [DecidableEq Salt] in
-private theorem mlsagWalk_congr_slice [Fact q.Prime] (g h : G) (e : G ≃ ZMod q) (a : Salt)
-    (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
-    (hc : RingCTChalInput G M q n k → ZMod q) (tx : RingCTTx G M q n k) (I : G)
-    (sK sB : Fin n → ZMod q) (start : Fin n) (cStart : ZMod q) :
-    ∀ j : ℕ,
-      mlsagWalk g h (hashToPoint (combineSlice e a H0 hp hc))
-        (hashToChal e (combineSlice e a H0 hp hc)) a tx I sK sB start cStart j =
-      mlsagWalk g h (fun d => hp d.2) (fun d => hc d.2) a tx I sK sB start cStart j
-  | 0 => rfl
-  | j + 1 => by
-    change mlsagStep g h (hashToPoint (combineSlice e a H0 hp hc))
-        (hashToChal e (combineSlice e a H0 hp hc)) a tx I _ _ _ _ =
-      mlsagStep g h (fun d => hp d.2) (fun d => hc d.2) a tx I _ _ _ _
-    rw [mlsagWalk_congr_slice g h e a H0 hp hc tx I sK sB start cStart j]
-    simp only [mlsagStep, hashToPoint, hashToChal, combineSlice_inl, combineSlice_inr,
-      Equiv.apply_symm_apply]
-
-omit [DecidableEq Salt] in
-private theorem mlsagSign_congr_slice [Fact q.Prime] (g h : G) (e : G ≃ ZMod q) (a : Salt)
+private theorem mlsagSign_congr_slice (g h : G) (e : G ≃ ZMod q) (a : Salt)
     (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
     (hc : RingCTChalInput G M q n k → ZMod q) (tx : RingCTTx G M q n k) (π : Fin n)
     (x z uK uB : ZMod q) (sK sB : Fin n → ZMod q) :
@@ -314,7 +296,9 @@ public theorem real_vs_sim_fixed_slice {T : ℕ} (g h : G) (hg : g ≠ 0) (e : G
                 ⟨fun i => ⟨pks i, req.comms i⟩, req.outs, req.fee, req.msg⟩
               ProbComp.eval ((mlsagSignOracle g h e a tx π (x π) z).run
                   (fun d => pure (combineSlice e a H0 hp hc d))) >>=
-                fun σ => stage2Law e a pks H0 hp B st (σ, hc)
+                fun σ => ProbComp.eval ((B ⟨a, pks, some (st, σ)⟩).run
+                  (fun d => pure (combineSlice e a H0 hp hc d))) >>=
+                  fun r2 => match r2 with | .guess b => PMF.pure b | .sign _ _ => PMF.pure false
             else PMF.pure false)
       ((PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
         ProbComp.eval ((B ⟨a, pks, none⟩).run (fun d => pure (combineSlice e a H0 hp hc d))) >>=
@@ -400,7 +384,8 @@ private theorem ringCTDDHSlice_eq {P : ℕ} (g h : G) (e : G ≃ ZMod q)
             (fun d => pure (combineSlice e a H0 hp hc d))) >>=
             fun r1 => ddhBranch g h e side a x H0 hp hc πStar C B r1
   dsimp only [ddhBranch] at hpi ⊢
-  rw [hpi, PMF.bind_comm]
+  refine hpi.trans ?_
+  rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun hp => ?_)
   rw [PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun hc => ?_)
@@ -525,22 +510,39 @@ public theorem sim_sub_rand_eq_n_mul_ddh {P : ℕ} (g h : G) (e : G ≃ ZMod q)
     (n : ℝ) * (((ringCTDDHSlice g h e side false a O B) true).toReal -
       ((ringCTDDHSlice g h e side true a O B) true).toReal) := by
   have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast NeZero.ne n
-  have hrand0 : (O.toPMF.bind fun H0 => anonRandSlice g h e a H0 B) =
-      (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun x =>
-      O.toPMF.bind fun H0 =>
-      (PMF.uniformOfFintype (G → G)).bind fun hp =>
-      (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
-      ProbComp.eval ((B ⟨a, fun i => x i • g, none⟩).run
-        (fun d => pure (combineSlice e a H0 hp hc d))) >>= fun r1 =>
-        match r1 with
-        | .guess b => PMF.pure b
-        | .sign req st =>
-          if ringCTAnonReqValid g h req then
-            (PMF.uniformOfFintype G).bind fun I =>
-              runSimAnon g h e a (fun i => x i • g) H0 hp hc I B st
-                ⟨fun i => ⟨x i • g, req.comms i⟩, req.outs, req.fee, req.msg⟩
-          else PMF.pure false := by
-    simp only [anonRandSlice]
+  let wrap (f : RingCTAnonReq G M q n k → State → (Fin n → ZMod q) →
+      (RingCTDomain Salt G M q n k → G) → (G → G) →
+      (RingCTChalInput G M q n k → ZMod q) → PMF Bool) :=
+    (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun x =>
+    O.toPMF.bind fun H0 =>
+    (PMF.uniformOfFintype (G → G)).bind fun hp =>
+    (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
+    ProbComp.eval ((B ⟨a, fun i => x i • g, none⟩).run
+      (fun d => pure (combineSlice e a H0 hp hc d))) >>= fun r1 =>
+      match r1 with | .guess b => PMF.pure b | .sign req st => f req st x H0 hp hc
+  let fSim req st (x : Fin n → ZMod q) H0 hp hc :=
+    if ringCTAnonReqValid g h req then
+      runSimAnon g h e a (fun i => x i • g) H0 hp hc
+        (x (if side then req.i1 else req.i0) • hp (x (if side then req.i1 else req.i0) • g)) B st
+        ⟨fun i => ⟨x i • g, req.comms i⟩, req.outs, req.fee, req.msg⟩
+    else PMF.pure false
+  let fRand req st (x : Fin n → ZMod q) H0 hp hc :=
+    if ringCTAnonReqValid g h req then
+      (PMF.uniformOfFintype G).bind fun I =>
+        runSimAnon g h e a (fun i => x i • g) H0 hp hc I B st
+          ⟨fun i => ⟨x i • g, req.comms i⟩, req.outs, req.fee, req.msg⟩
+    else PMF.pure false
+  have hsim_eq : (O.toPMF.bind fun H0 => anonSimSlice g h e side a H0 B) = wrap fSim := by
+    simp only [anonSimSlice, wrap, fSim]
+    rw [PMF.bind_comm O.toPMF]
+    refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun H0 =>
+      congrArg (PMF.bind _) (funext fun hp => congrArg (PMF.bind _) (funext fun hc =>
+        congrArg (PMF.bind _) (funext fun r1 => by
+          cases r1 with
+          | guess _ => rfl
+          | sign req st => by_cases hv : ringCTAnonReqValid g h req = true <;> simp [hv])))))
+  have hrand_eq : (O.toPMF.bind fun H0 => anonRandSlice g h e a H0 B) = wrap fRand := by
+    simp only [anonRandSlice, wrap, fRand]
     rw [PMF.bind_comm O.toPMF]
     refine congrArg (PMF.bind _) (funext fun x => congrArg (PMF.bind _) (funext fun H0 =>
       congrArg (PMF.bind _) (funext fun hp => congrArg (PMF.bind _) (funext fun hc => ?_))))
@@ -550,20 +552,7 @@ public theorem sim_sub_rand_eq_n_mul_ddh {P : ℕ} (g h : G) (e : G ≃ ZMod q)
     cases r1 with
     | guess b => simp [PMF.bind_const]
     | sign req st => by_cases hv : ringCTAnonReqValid g h req <;> simp [hv, PMF.bind_const]
-  have hsim_sp := split_guess_sign g e a O B fun req st x H0 hp hc =>
-    if ringCTAnonReqValid g h req then
-      let π := if side then req.i1 else req.i0
-      runSimAnon g h e a (fun i => x i • g) H0 hp hc (x π • hp (x π • g)) B st
-        ⟨fun i => ⟨x i • g, req.comms i⟩, req.outs, req.fee, req.msg⟩
-    else PMF.pure false
-  have hrand_sp := split_guess_sign g e a O B fun req st x H0 hp hc =>
-    if ringCTAnonReqValid g h req then
-      (PMF.uniformOfFintype G).bind fun I =>
-        runSimAnon g h e a (fun i => x i • g) H0 hp hc I B st
-          ⟨fun i => ⟨x i • g, req.comms i⟩, req.outs, req.fee, req.msg⟩
-    else PMF.pure false
-  simp only [anonSimSlice]
-  rw [PMF.bind_comm O.toPMF, hrand0, hsim_sp, hrand_sp,
+  rw [hsim_eq, hrand_eq, split_guess_sign g e a O B fSim, split_guess_sign g e a O B fRand,
     ringCTDDHSlice_apply_true, ringCTDDHSlice_apply_true,
     ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     ← mul_sub, ← mul_assoc, mul_inv_cancel₀ hn0, one_mul]

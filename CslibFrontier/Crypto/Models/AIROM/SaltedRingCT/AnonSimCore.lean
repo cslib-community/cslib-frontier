@@ -12,16 +12,15 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Linarith
 
 /-!
 # Core Lemmas for Zero-Knowledge Cyclic Programming in Salted RingCT
 
 Helper lemmas for `AnonSim.lean`, `AnonHybrids.lean`, and `Separation.lean`: signing oracle law
-(`eval_mlsagSignOracle_eq`), sub-PMF advantage bounding, bad-event union bounds on simulated MLSAG
-challenge contexts (`prob_sim_bad_le`), `programRing` lookup rules, cyclic chain uniqueness
-(`simCtx_chain_unique`), signing characterization (`mlsagSign_eq_iff`), and the completion sum
-identity (`sum_complete_programRing`).
+(`eval_mlsagSignOracle_eq`), bad-event union bounds on simulated MLSAG challenge contexts
+(`prob_sim_bad_le`), `programRing` lookup rules, cyclic chain uniqueness (`simCtx_chain_unique`),
+signing characterization (`mlsagSign_eq_iff`), and the completion sum identity
+(`sum_complete_programRing`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedRingCT.Internal
@@ -105,45 +104,6 @@ public theorem eval_mlsagSignOracle_eq [Fact q.Prime] [AddCommGroup G] [Module (
     show (π - (π + 1)).val ≤ n - 1 by omega, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     mlsagSign, mlsagSignChal, hashToPoint, hashToChal, PMF.map, Function.comp_def]
-
-/-- Bound the distinguishing advantage of `p.bind f` vs `r.bind f` by `1 - sum' x, w x` for any
-common lower bound `w <= p, r`. -/
-public theorem advantage_le_of_sub_pmf {α : Type} (p r : PMF α) (w : α → ℝ≥0∞)
-    (f : α → PMF Bool) {δ : ℝ} (hw_p : ∀ x, w x ≤ p x) (hw_r : ∀ x, w x ≤ r x)
-    (hbad : (1 - ∑' x, w x).toReal ≤ δ) :
-    (Game.advantage (p.bind f) (r.bind f) : ℝ) ≤ δ := by
-  have hw_le_one : ∑' x, w x ≤ 1 := (tsum_le_tsum hw_r).trans_eq r.tsum_coe
-  have hw_sum : (∑' x, w x) + (1 - ∑' x, w x) = 1 := add_tsub_cancel_of_le hw_le_one
-  have hmass_ge (b : Bool) (μ : PMF α) (hμ : ∀ x, w x ≤ μ x) :
-      (∑' x, w x * f x b) ≤ (μ.bind f) b := by
-    rw [PMF.bind_apply]
-    exact tsum_le_tsum fun x => mul_le_mul_of_nonneg_right (hμ x) zero_le
-  have hsum_wf : (∑' x, w x * f x true) + (∑' x, w x * f x false) = ∑' x, w x := by
-    rw [← tsum_add]
-    exact tsum_congr fun x => by
-      rw [← mul_add, show f x true + f x false = 1 by simpa [tsum_bool] using (f x).tsum_coe,
-        mul_one]
-  have hpt (μ ν : PMF α) (hμ : ∀ x, w x ≤ μ x) (hν : ∀ x, w x ≤ ν x) :
-      ((μ.bind f) true).toReal - ((ν.bind f) true).toReal ≤ δ := by
-    have h1 : (μ.bind f) true + (μ.bind f) false = 1 := by
-      simpa [tsum_bool] using (μ.bind f).tsum_coe
-    have hwf_ne : (∑' x, w x * f x false) ≠ ⊤ :=
-      ne_top_of_le_ne_top (PMF.apply_ne_top (μ.bind f) false) (hmass_ge false μ hμ)
-    have htot : (μ.bind f) true + ∑' x, w x * f x false ≤
-        ((∑' x, w x * f x true) + (1 - ∑' x, w x)) + ∑' x, w x * f x false := by
-      calc (μ.bind f) true + ∑' x, w x * f x false
-          ≤ (μ.bind f) true + (μ.bind f) false := add_le_add le_rfl (hmass_ge false μ hμ)
-        _ = 1 := h1
-        _ = (∑' x, w x) + (1 - ∑' x, w x) := hw_sum.symm
-        _ = _ := by rw [← hsum_wf, add_right_comm]
-    have hdiff : (μ.bind f) true ≤ (ν.bind f) true + (1 - ∑' x, w x) :=
-      (ENNReal.le_of_add_le_add_right hwf_ne htot).trans (add_le_add (hmass_ge true ν hν) le_rfl)
-    have hr := ENNReal.toReal_mono
-      (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, ENNReal.sub_ne_top ENNReal.one_ne_top⟩) hdiff
-    rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (ENNReal.sub_ne_top ENNReal.one_ne_top)] at hr
-    linarith
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, abs_le]
-  exact ⟨by linarith [hpt r p hw_r hw_p], hpt p r hw_p hw_r⟩
 
 section AnonSimBad
 
@@ -260,7 +220,7 @@ public theorem programRing_apply_of_injective [DecidableEq G] [DecidableEq M] [N
       (List.find?_some (p := fun j => decide (ctx j = ctx i)) hf))]
 
 /-- Evaluating `programRing` off its programmed contexts falls through to `hc`. -/
-public theorem programRing_apply_of_not_mem [DecidableEq G] [DecidableEq M] [NeZero n]
+private theorem programRing_apply_of_not_mem [DecidableEq G] [DecidableEq M] [NeZero n]
     {ctx : Fin n → RingCTChalInput G M q n k}
     (c : Fin n → ZMod q) (hc : RingCTChalInput G M q n k → ZMod q)
     {x : RingCTChalInput G M q n k} (hx : ∀ i, ctx i ≠ x) :

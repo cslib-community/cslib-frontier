@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -115,18 +116,6 @@ outside `S`. -/
         σ.sKey σ.sBal (Fin.ofNat n j) c m.val
       unqStepCtx g h hp tx σ idx cm ∉ S)
 
-private theorem pmf_map_true_le_of_support {α : Type} (μ : PMF α) (p r : α → Bool)
-    (h : ∀ x ∈ μ.support, p x = true → r x = true) :
-    μ.map p true ≤ μ.map r true := by
-  simp only [PMF.map_apply]
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ μ.support
-  · by_cases hp : p x = true
-    · simp [hp, h x hx hp]
-    · simp [hp]
-  · have h0 : μ x = 0 := not_not.mp fun hnz => hx ((PMF.mem_support_iff _ _).mpr hnz)
-    simp [h0]
-
 omit [AddCommGroup G] [Module (ZMod q) G] in
 private theorem toPMF_eq_bind_update_oracle [Fact q.Prime] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] {P : ℕ}
@@ -145,18 +134,16 @@ private theorem toPMF_eq_bind_update_oracle [Fact q.Prime] [Fintype G] [Decidabl
         Function.update vals ctx y⟩ :
         BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) (P + 1)).toPMF hc = 0 := by
       by_contra hnz
-      have hall := (BitFixingOracle.mem_support_toPMF_iff _ hc).mp
-        ((PMF.mem_support_iff _ _).mpr hnz)
-      exact hne (by simpa using (hall ctx (Finset.mem_insert_self ctx S)).symm)
+      have hall := ((BitFixingOracle.mem_support_toPMF_iff _ hc).mp
+        ((PMF.mem_support_iff _ _).mpr hnz)) ctx (Finset.mem_insert_self ctx S)
+      exact hne (by simpa using hall.symm)
     simp [h0])]
   simp only [BitFixingOracle.toPMF_eq_pi, Probability.PMF.pi_apply, PMF.uniformOfFintype_apply]
   rw [← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ ctx),
     ← Finset.mul_prod_erase Finset.univ _ (Finset.mem_univ ctx)]
   simp only [hmem, ↓reduceIte, Finset.mem_insert_self, Function.update_self, PMF.pure_apply_self,
     one_mul, PMF.uniformOfFintype_apply]
-  refine congrArg ((Fintype.card (ZMod q) : ℝ≥0∞)⁻¹ * ·) (Finset.prod_congr rfl fun x hx => ?_)
-  have hne : x ≠ ctx := (Finset.mem_erase.mp hx).1
-  simp [hne]
+  exact congrArg _ (Finset.prod_congr rfl fun x hx => by simp [(Finset.mem_erase.mp hx).1])
 
 private theorem unqueried_shift_walk [NeZero n]
     (g h : G) (hp : G → G) (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n)
@@ -198,111 +185,75 @@ private theorem bitFixing_toPMF_heq [Fact q.Prime] [Fintype G] [DecidableEq G]
   ext hc
   simp [BitFixingOracle.toPMF_eq_pi]
 
-private theorem prob_unqueried_not_mem_one [Fact q.Prime] [Fintype G] [DecidableEq G]
-    [Fintype M] [DecidableEq M] [NeZero n] (g h : G) (hp : G → G)
-    (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n)
-    {j : ℕ} (hrem : j + 1 = n)
-    (S : Finset (RingCTChalInput G M q n k)) (vals : RingCTChalInput G M q n k → ZMod q)
-    (c : ZMod q) (hmem : unqStepCtx g h hp tx σ ⟨j, by omega⟩ c ∉ S) :
-    let O : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) S.card := ⟨S, le_rfl, vals⟩
-    (O.toPMF.map (unqueriedEvent g h hp tx σ S j 1 hrem c) true).toReal ≤ 1 / (q : ℝ) := by
-  intro O
-  let ctx := unqStepCtx g h hp tx σ ⟨j, by omega⟩ c
-  rw [show O.toPMF = _ from toPMF_eq_bind_update_oracle S le_rfl vals hmem]
-  simp only [PMF.map_bind, PMF.bind_apply_toReal]
-  rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, ZMod.card]
-  refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg q)
-  calc ∑ y : ZMod q, _
-      ≤ ∑ y : ZMod q, if y = σ.c0 then (1 : ℝ) else 0 := Finset.sum_le_sum fun y _ => by
-        by_cases hy : y = σ.c0
-        · simp only [hy, ↓reduceIte]
-          exact Probability.PMF.toReal_apply_le_one _ true
-        · simp only [hy, ↓reduceIte]
-          let O' : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) (S.card + 1) :=
-            ⟨insert ctx S, (Finset.card_insert_of_notMem hmem).le, Function.update vals ctx y⟩
-          have hle0 : O'.toPMF.map (unqueriedEvent g h hp tx σ S j 1 hrem c) true ≤
-              O'.toPMF.map (fun _ => false) true :=
-            pmf_map_true_le_of_support O'.toPMF _ _ fun hc hhc hev => by
-              have hvy : hc ctx = y := by
-                simpa [O'] using ((BitFixingOracle.mem_support_toPMF_iff O' hc).mp hhc)
-                  ctx (Finset.mem_insert_self ctx S)
-              have hjf : Fin.ofNat n j = ⟨j, by omega⟩ := Fin.ext (Nat.mod_eq_of_lt (by omega))
-              have hwalk : mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) σ.salt tx
-                  σ.keyImage σ.sKey σ.sBal (Fin.ofNat n j) c 1 = y := by
-                simp only [mlsagWalk, mlsagStep, hjf]
-                simpa [ctx, unqStepCtx, balanceDiff] using hvy
-              exact absurd (hwalk.symm.trans (of_decide_eq_true hev).1) hy
-          have hzero : (O'.toPMF.map (unqueriedEvent g h hp tx σ S j 1 hrem c) true).toReal = 0 :=
-            le_antisymm
-              (by simpa [PMF.map_const] using ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle0)
-              ENNReal.toReal_nonneg
-          exact hzero.le
-    _ = 1 := by simp
-
 private theorem prob_unqueried_step_not_mem [Fact q.Prime] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] [NeZero n] (g h : G) (hp : G → G)
     (tx : RingCTTx G M q n k) (σ : RingCTSig Salt G q n)
-    (hpk : ∀ i : Fin n, (tx.ring i).pk ≠ 0) {r j : ℕ} (hrem : j + (r + 2) = n)
+    (hpk : ∀ i : Fin n, (tx.ring i).pk ≠ 0) {rem j : ℕ} (hrem : j + (rem + 1) = n)
     (S : Finset (RingCTChalInput G M q n k)) (vals : RingCTChalInput G M q n k → ZMod q)
     (c : ZMod q) (hmem : unqStepCtx g h hp tx σ ⟨j, by omega⟩ c ∉ S)
-    (ih :
-      let ctx := unqStepCtx g h hp tx σ ⟨j, by omega⟩ c
-      let S' := insert ctx S
-      ∀ y, ((⟨S', le_rfl, Function.update vals ctx y⟩ :
+    (ih : ∀ y,
+      let S' := insert (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) S
+      ((⟨S', le_rfl, Function.update vals (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) y⟩ :
         BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) S'.card).toPMF.map
-        (unqueriedEvent g h hp tx σ S' (j + 1) (r + 1) (by omega) y) true).toReal ≤
-        unqueriedBound q S'.card (r + 1)) :
+        (unqueriedEvent g h hp tx σ S' (j + 1) rem (by omega) y) true).toReal ≤
+        unqueriedBound q S'.card rem) :
     ((⟨S, le_rfl, vals⟩ : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) S.card).toPMF.map
-      (unqueriedEvent g h hp tx σ S j (r + 2) hrem c) true).toReal ≤
-      unqueriedBound q S.card (r + 2) := by
+      (unqueriedEvent g h hp tx σ S j (rem + 1) hrem c) true).toReal ≤
+      unqueriedBound q S.card (rem + 1) := by
   let ctx := unqStepCtx g h hp tx σ ⟨j, by omega⟩ c
   let S' : Finset (RingCTChalInput G M q n k) := insert ctx S
   have hScard : S'.card = S.card + 1 := Finset.card_insert_of_notMem hmem
-  let bad (y : ZMod q) : Prop := unqStepCtx g h hp tx σ ⟨j + 1, by omega⟩ y ∈ S'
+  let O' (y : ZMod q) : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) (S.card + 1) :=
+    ⟨S', hScard.le, Function.update vals ctx y⟩
+  let bad (y : ZMod q) : Bool := match rem with
+    | 0 => decide (y = σ.c0)
+    | _ + 1 => decide (unqStepCtx g h hp tx σ ⟨j + 1, by omega⟩ y ∈ S')
   rw [toPMF_eq_bind_update_oracle S le_rfl vals hmem]
   simp only [PMF.map_bind, PMF.bind_apply_toReal]
   rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, ZMod.card]
-  have hcard := card_filter_hit_set_le (S := S') g h hp tx σ ⟨j + 1, by omega⟩ (hpk _)
-  rw [hScard] at hcard
-  have hpt (y : ZMod q) :
-      ((⟨S', hScard.le, Function.update vals ctx y⟩ :
-          BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) (S.card + 1)).toPMF.map
-        (unqueriedEvent g h hp tx σ S j (r + 2) hrem c) true).toReal ≤
-      (if bad y then (1 : ℝ) else 0) + unqueriedBound q (S.card + 1) (r + 1) := by
-    let O1 : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) (S.card + 1) :=
-      ⟨S', hScard.le, Function.update vals ctx y⟩
-    by_cases hby : bad y
+  have hsum := div_le_div_of_nonneg_right (Finset.sum_le_sum (s := Finset.univ) fun y _ => show
+      ((O' y).toPMF.map (unqueriedEvent g h hp tx σ S j (rem + 1) hrem c) true).toReal ≤
+      (if bad y then (1 : ℝ) else 0) + unqueriedBound q (S.card + 1) rem by
+    by_cases hby : bad y = true
     · simp only [hby, ↓reduceIte]
       linarith [Probability.PMF.toReal_apply_le_one
-        (O1.toPMF.map (unqueriedEvent g h hp tx σ S j (r + 2) hrem c)) true,
-        unqueriedBound_nonneg q (S.card + 1) (r + 1)]
-    · simp only [hby, ↓reduceIte, zero_add]
-      have hle := pmf_map_true_le_of_support O1.toPMF
-        (unqueriedEvent g h hp tx σ S j (r + 2) hrem c)
-        (unqueriedEvent g h hp tx σ S' (j + 1) (r + 1) (by omega) y) fun hc hhc hev => by
+        ((O' y).toPMF.map (unqueriedEvent g h hp tx σ S j (rem + 1) hrem c)) true,
+        unqueriedBound_nonneg q (S.card + 1) rem]
+    · simp only [Bool.not_eq_true] at hby
+      simp only [hby, Bool.false_eq_true, ↓reduceIte, zero_add]
+      have hle := Probability.PMF.map_true_mono (O' y).toPMF
+        (E := unqueriedEvent g h hp tx σ S j (rem + 1) hrem c)
+        (F := unqueriedEvent g h hp tx σ S' (j + 1) rem (by omega) y) fun hc hhc hev => by
           have hvy : hc ctx = y := by
-            have hm := ((BitFixingOracle.mem_support_toPMF_iff O1 hc).mp hhc)
+            simpa [O'] using ((BitFixingOracle.mem_support_toPMF_iff _ hc).mp hhc)
               ctx (Finset.mem_insert_self ctx S)
-            simpa [O1] using hm
           have hsh := unqueried_shift_walk g h hp tx σ (by omega) c y hc hvy
-          have hj1 : Fin.ofNat n (j + 1) = ⟨j + 1, by omega⟩ :=
-            Fin.ext (Nat.mod_eq_of_lt (by omega))
-          exact decide_eq_true ⟨(hsh (r + 1)).symm.trans (of_decide_eq_true hev).1,
-            ⟨0, Nat.succ_pos r⟩, by simpa [hj1, mlsagWalk, S', ctx, bad] using hby⟩
+          cases rem with
+          | zero =>
+            exact absurd ((by simpa [mlsagWalk] using (hsh 0).symm : y = _).trans
+              (of_decide_eq_true hev).1) (by simpa [bad] using hby)
+          | succ r =>
+            have hj1 : Fin.ofNat n (j + 1) = ⟨j + 1, by omega⟩ :=
+              Fin.ext (Nat.mod_eq_of_lt (by omega))
+            exact decide_eq_true ⟨(hsh (r + 1)).symm.trans (of_decide_eq_true hev).1,
+              ⟨0, Nat.succ_pos r⟩, by simpa [hj1, mlsagWalk, S', ctx, bad] using hby⟩
       have hiy := ih y
+      dsimp only at hiy
       rw [bitFixing_toPMF_heq S' le_rfl hScard.le (Function.update vals ctx y)] at hiy
-      exact (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle).trans (hiy.trans_eq (by rw [hScard]))
-  calc (∑ y : ZMod q, _) / (q : ℝ)
-      ≤ (∑ y : ZMod q, ((if bad y then (1 : ℝ) else 0) +
-          unqueriedBound q (S.card + 1) (r + 1))) / (q : ℝ) :=
-        div_le_div_of_nonneg_right (Finset.sum_le_sum fun y _ => hpt y) (Nat.cast_nonneg q)
-    _ = (((Finset.univ.filter bad).card : ℕ) : ℝ) / (q : ℝ) +
-          unqueriedBound q (S.card + 1) (r + 1) := by
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
-          add_div, mul_div_cancel_left₀ _ (by exact_mod_cast (Fact.out : q.Prime).ne_zero)]
-        simp
-    _ ≤ ((S.card + 1 : ℕ) : ℝ) / (q : ℝ) + unqueriedBound q (S.card + 1) (r + 1) :=
-        add_le_add (div_le_div_of_nonneg_right (by exact_mod_cast hcard) (Nat.cast_nonneg q)) le_rfl
+      exact (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle).trans (hiy.trans_eq (by rw [hScard])))
+    (Nat.cast_nonneg q)
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, ZMod.card, nsmul_eq_mul,
+    add_div, mul_div_cancel_left₀ _ (by exact_mod_cast (Fact.out : q.Prime).ne_zero)] at hsum
+  cases rem with
+  | zero => simpa [bad, unqueriedBound] using hsum
+  | succ r =>
+    have hcard := card_filter_hit_set_le (S := S') g h hp tx σ ⟨j + 1, by omega⟩ (hpk _)
+    rw [hScard] at hcard
+    rw [show (∑ x : ZMod q, if bad x then (1 : ℝ) else 0) =
+        ((Finset.univ.filter fun y =>
+          unqStepCtx g h hp tx σ ⟨j + 1, by omega⟩ y ∈ S').card : ℝ) by simp [bad]] at hsum
+    exact hsum.trans (add_le_add (div_le_div_of_nonneg_right
+      (by exact_mod_cast hcard) (Nat.cast_nonneg q)) le_rfl)
 
 private theorem prob_unqueried_from_le [Fact q.Prime] [Fintype G] [DecidableEq G]
     [Fintype M] [DecidableEq M] [NeZero n] (g h : G) (hp : G → G)
@@ -319,9 +270,9 @@ private theorem prob_unqueried_from_le [Fact q.Prime] [Fintype G] [DecidableEq G
     intro O
     let ctx := unqStepCtx g h hp tx σ ⟨j, by omega⟩ c
     by_cases hmem : ctx ∈ S
-    · have hle := pmf_map_true_le_of_support O.toPMF
-        (unqueriedEvent g h hp tx σ S j (rem + 1) hrem c)
-        (unqueriedEvent g h hp tx σ S (j + 1) rem (by omega) (vals ctx)) fun hc hhc hev => by
+    · have hle := Probability.PMF.map_true_mono O.toPMF
+        (E := unqueriedEvent g h hp tx σ S j (rem + 1) hrem c)
+        (F := unqueriedEvent g h hp tx σ S (j + 1) rem (by omega) (vals ctx)) fun hc hhc hev => by
           have hval : hc ctx = vals ctx :=
             ((BitFixingOracle.mem_support_toPMF_iff O hc).mp hhc) ctx hmem
           have hsh := unqueried_shift_walk g h hp tx σ (by omega) c (vals ctx) hc hval
@@ -338,11 +289,8 @@ private theorem prob_unqueried_from_le [Fact q.Prime] [Fintype G] [DecidableEq G
       exact (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hle).trans
         ((prob_unqueried_from_le g h hp tx σ hpk rem (j + 1) (by omega) S vals (vals ctx)).trans
           (unqueriedBound_mono_rem q S.card))
-    · cases rem with
-      | zero => exact prob_unqueried_not_mem_one g h hp tx σ hrem S vals c hmem
-      | succ r =>
-        exact prob_unqueried_step_not_mem g h hp tx σ hpk hrem S vals c hmem fun y =>
-          prob_unqueried_from_le g h hp tx σ hpk (r + 1) (j + 1) (by omega) _ _ y
+    · exact prob_unqueried_step_not_mem g h hp tx σ hpk hrem S vals c hmem fun y =>
+        prob_unqueried_from_le g h hp tx σ hpk rem (j + 1) (by omega) _ _ y
 
 /-- Closed upper bound on verifying an `n`-step MLSAG walk while leaving at least one challenge
 step outside `S`. -/

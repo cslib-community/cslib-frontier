@@ -64,33 +64,27 @@ public theorem bitFixing_bind_good_salt [Fact q.Prime]
       right_inv := fun g => by
         funext u
         cases u <;> simp }
-  have hprod : (PMF.uniformOfFintype (G → G)).bind (fun hp =>
-      (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).map fun hc => (hp, hc)) =
-      PMF.uniformOfFintype ((G → G) × (RingCTChalInput G M q n k → ZMod q)) := by
-    ext ⟨fp, fc⟩
-    have hG : ((Fintype.card G : ℝ≥0∞) ^ Fintype.card G) ≠ 0 :=
-      pow_ne_zero _ (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-    have hGt : ((Fintype.card G : ℝ≥0∞) ^ Fintype.card G) ≠ ⊤ :=
-      ENNReal.pow_ne_top (ENNReal.natCast_ne_top _)
-    simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-      Fintype.card_prod, Fintype.card_pi, Finset.prod_const, Finset.card_univ, ZMod.card,
-      Prod.mk.injEq, Nat.cast_mul, Nat.cast_pow, ENNReal.mul_inv (Or.inl hG) (Or.inl hGt)]
-    simp [ite_and]
-  have hmap : (PMF.uniformOfFintype (G → G)).bind (fun hp =>
-      (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).map fun hc => equiv (hp, hc)) =
-      (PMF.uniformOfFintype ((G → G) × (RingCTChalInput G M q n k → ZMod q))).map equiv := by
-    rw [← hprod, PMF.map_bind]
-    simp [PMF.map_comp, Function.comp_def]
-  have hu : (PMF.uniformOfFintype (G → G)).bind (fun hp =>
-      (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).map fun hc => equiv (hp, hc)) =
-      uniformOracle (G ⊕ RingCTChalInput G M q n k) G :=
-    hmap.trans (Probability.PMF.uniformOfFintype_map_equiv equiv)
   rw [hdec]
   congr 1 with H0 : 1
-  rw [← hu, PMF.bind_bind]
-  congr 1 with hp : 1
-  rw [PMF.bind_map]
-  rfl
+  exact (Probability.PMF.uniformOfFintype_bind_bind_equiv equiv _).symm
+
+/-- `mlsagWalk` under `combineSlice` agrees with walking directly on the `(hp, hc)` slices. -/
+public theorem mlsagWalk_congr_slice [NeZero n] (g h : G) (e : G ≃ ZMod q)
+    (a : Salt) (H0 : RingCTDomain Salt G M q n k → G) (hp : G → G)
+    (hc : RingCTChalInput G M q n k → ZMod q)
+    (tx : RingCTTx G M q n k) (I : G) (sK sB : Fin n → ZMod q) (start : Fin n) (cStart : ZMod q) :
+    ∀ j : ℕ,
+      mlsagWalk g h (hashToPoint (combineSlice e a H0 hp hc))
+        (hashToChal e (combineSlice e a H0 hp hc)) a tx I sK sB start cStart j =
+      mlsagWalk g h (fun p => hp p.2) (fun p => hc p.2) a tx I sK sB start cStart j
+  | 0 => rfl
+  | j + 1 => by
+    change mlsagStep g h (hashToPoint (combineSlice e a H0 hp hc))
+        (hashToChal e (combineSlice e a H0 hp hc)) a tx I _ _ _ _ =
+      mlsagStep g h (fun p => hp p.2) (fun p => hc p.2) a tx I _ _ _ _
+    rw [mlsagWalk_congr_slice g h e a H0 hp hc tx I sK sB start cStart j]
+    simp only [mlsagStep, hashToPoint, hashToChal, combineSlice_inl, combineSlice_inr,
+      Equiv.apply_symm_apply]
 
 /-! ### Memo-Table Invariants and Lazy-Completion Law -/
 
