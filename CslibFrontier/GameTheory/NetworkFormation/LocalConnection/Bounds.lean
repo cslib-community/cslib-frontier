@@ -668,7 +668,8 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
           exact formedGraph_adj.mpr ((formedGraph_adj.mp (hH₀_le hab)).imp
             (fun hb => hmem hb hab) (fun ha => hmem ha hab.symm))
         have hne_u := hs.playerCost_le hα₀ fun x => (hH₀_conn u x).mono hle_dev
-        rw [playerCost_def α s_dev u, show s_dev u = keep u from Function.update_self _ _ _] at hne_u
+        rw [playerCost_def α s_dev u,
+          show s_dev u = keep u from Function.update_self _ _ _] at hne_u
         exact hne_u.trans (add_le_add_right (sum_le_card_sub_one_mul (u := u) (by simp) fun x _ =>
           (Nat.cast_le.mpr ((hH₀_conn u x).dist_anti hle_dev)).trans (hH₀_diam u x)) _)
       have hsum_keep : ∑ u : V, (keep u).neighbors.card ≤ Fintype.card V - 1 := by
@@ -690,7 +691,8 @@ theorem IsPureNash.socialCost_le_three_mul_sub_one_of_dist_le {α : ℝ} (hα₀
         _ ≤ ∑ u : V, (α * ((keep u).neighbors.card : ℝ) +
             ((Fintype.card V - 1 : ℕ) : ℝ) * (2 * d)) := sum_le_sum fun u _ => hdev_bound u
         _ ≤ (3 * d - 1) * socialCost α s' := by
-            simp only [sum_add_distrib, ← mul_sum, ← Nat.cast_sum, sum_const, card_univ, nsmul_eq_mul]
+            simp only [sum_add_distrib, ← mul_sum, ← Nat.cast_sum, sum_const, card_univ,
+              nsmul_eq_mul]
             have hkeep := mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hsum_keep :
               (↑(∑ u : V, (keep u).neighbors.card) : ℝ) ≤ (Fintype.card V - 1 : ℕ)) hα₀
             have hbuy := mul_le_mul_of_nonneg_right (by linarith : 1 ≤ 3 * d - 1)
