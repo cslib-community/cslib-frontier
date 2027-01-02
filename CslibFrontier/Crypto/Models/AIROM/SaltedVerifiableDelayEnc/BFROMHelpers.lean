@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.LazyUnlock
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 
 /-!
@@ -164,6 +162,183 @@ public theorem abs_tsum_pmf_sub_le {α : Type} (μ : PMF α) (f g : α → ℝ) 
   · rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     exact mul_le_mul_of_nonneg_left (hfg a) ENNReal.toReal_nonneg
   · rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul]
+
+/-- Uniform average bound for differences over a nonempty finite type. -/
+public theorem abs_avg_sub_le {α : Type} [Fintype α] [Nonempty α]
+    (f g : α → ℝ) {C : ℝ} (h : ∀ a, |f a - g a| ≤ C) :
+    |(Fintype.card α : ℝ)⁻¹ * ∑ a : α, f a - (Fintype.card α : ℝ)⁻¹ * ∑ a : α, g a| ≤ C := by
+  have hA : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos (α := α)
+  rw [← mul_sub, ← Finset.sum_sub_distrib, abs_mul, abs_of_nonneg (inv_nonneg.mpr hA.le)]
+  exact (mul_le_mul_of_nonneg_left
+    ((Finset.abs_sum_le_sum_abs _ _).trans
+      (Finset.sum_le_card_nsmul Finset.univ _ C fun a _ => h a))
+    (inv_nonneg.mpr hA.le)).trans_eq
+      (by rw [nsmul_eq_mul, Finset.card_univ, inv_mul_cancel_left₀ hA.ne'])
+
+/-- Uniform average of a `[0, 1]`-valued function over two finite types lies in `[0, 1]`. -/
+public theorem avg2_mem_Icc {α β : Type} [Fintype α] [Nonempty α] [Fintype β] [Nonempty β]
+    (f : α → β → ℝ) (hf : ∀ a b, 0 ≤ f a b ∧ f a b ≤ 1) :
+    0 ≤ (Fintype.card α : ℝ)⁻¹ * ∑ a : α, (Fintype.card β : ℝ)⁻¹ * ∑ b : β, f a b ∧
+      (Fintype.card α : ℝ)⁻¹ * ∑ a : α, (Fintype.card β : ℝ)⁻¹ * ∑ b : β, f a b ≤ 1 := by
+  have h1 : ∀ a, 0 ≤ (Fintype.card β : ℝ)⁻¹ * ∑ b : β, f a b ∧
+      (Fintype.card β : ℝ)⁻¹ * ∑ b : β, f a b ≤ 1 := fun a =>
+    ⟨mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)) (Finset.sum_nonneg fun b _ => (hf a b).1),
+      (mul_le_mul_of_nonneg_left
+        (Finset.sum_le_card_nsmul Finset.univ _ 1 fun b _ => (hf a b).2)
+        (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq (by
+          have hB : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos (α := β)
+          simp [hB.ne'])⟩
+  exact ⟨mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _)) (Finset.sum_nonneg fun a _ => (h1 a).1),
+    (mul_le_mul_of_nonneg_left
+      (Finset.sum_le_card_nsmul Finset.univ _ 1 fun a _ => (h1 a).2)
+      (inv_nonneg.mpr (Nat.cast_nonneg _))).trans_eq (by
+        have hA : (0 : ℝ) < Fintype.card α := by exact_mod_cast Fintype.card_pos (α := α)
+        simp [hA.ne'])⟩
+
+/-- Pulls a uniform sample out of the `Sum.inl` branch of a two-stage `B none` match. -/
+public theorem eval_match_sample_eq_avg {γ : Type} [Fintype γ] [Nonempty γ]
+    (H : VdeDomain Salt X d → VdeRange X mLen)
+    (B : VdeOnline Salt X State mLen d)
+    (f : ((BitString mLen × BitString mLen) × State) → γ →
+      ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) Bool) :
+    Pr[(do
+      match ← B none with
+      | .inr b => pure b
+      | .inl p =>
+        let g ← ProbOracleComp.sample ($ᵗ γ)
+        f p g).run fun q => pure (H q)] =
+      (Fintype.card γ : ℝ)⁻¹ * ∑ g : γ,
+        (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
+          match r with
+          | .inr b => PMF.pure b
+          | .inl p => ProbComp.eval ((f p g).run fun q => pure (H q))) true).toReal := by
+  have hG : (0 : ℝ) < Fintype.card γ := by exact_mod_cast Fintype.card_pos (α := γ)
+  rw [run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
+  have hrew : ∀ r : ((BitString mLen × BitString mLen) × State) ⊕ Bool,
+      (((match r with
+          | Sum.inr b => pure b
+          | Sum.inl p => do let g ← ProbOracleComp.sample ($ᵗ γ); f p g).run
+            fun q => pure (H q)).eval true).toReal =
+        (Fintype.card γ : ℝ)⁻¹ * ∑ g : γ,
+          ((match r with
+            | Sum.inr b => PMF.pure b
+            | Sum.inl p => ProbComp.eval ((f p g).run fun q => pure (H q))) true).toReal := by
+    intro r
+    cases r with
+    | inr b =>
+      simp only [run_pure, ProbComp.eval_pure, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        inv_mul_cancel_left₀ hG.ne']
+    | inl p =>
+      simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
+        Probability.PMF.bind_apply_toReal, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
+        div_eq_inv_mul]
+  refine (tsum_congr fun r => congrArg ((((B none).run fun q => pure (H q)).eval r).toReal * ·)
+    (hrew r)).trans ?_
+  rw [show (∑' r, _ * ((Fintype.card γ : ℝ)⁻¹ * _)) =
+      (Fintype.card γ : ℝ)⁻¹ * ∑' r, _ * ∑ g : γ, _ from by
+    rw [← tsum_mul_left]; exact tsum_congr fun _ => by ring]
+  rw [← tsum_pmf_mul_sum (C := 1) _ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩]
+  exact congrArg ((Fintype.card γ : ℝ)⁻¹ * ·)
+    (Finset.sum_congr rfl fun _ _ => (Probability.PMF.bind_apply_toReal_tsum _ _ _).symm)
+
+/-- Rewrites a `bfromGame` probability with a uniform salt sampled in the `Sum.inl` branch. -/
+public theorem prob_bfrom_match_eq [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
+    [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
+    (B : VdeOnline Salt X State mLen d)
+    (f : ((BitString mLen × BitString mLen) × State) → Salt →
+      ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) Bool) :
+    Pr[bfromGame O (fun B' => do
+      match ← B' none with
+      | .inr b => pure b
+      | .inl p => let a ← ProbOracleComp.sample ($ᵗ Salt); f p a) B] =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
+        (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
+          match r with
+          | .inr b => PMF.pure b
+          | .inl p => ProbComp.eval ((f p a).run fun q => pure (H q))) true).toReal := by
+  rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  simp_rw [eval_match_sample_eq_avg _ B f,
+    mul_left_comm (O.toPMF _).toReal (Fintype.card Salt : ℝ)⁻¹, ← Finset.mul_sum]
+  exact congrArg _ (by simp_rw [Finset.mul_sum]; exact Finset.sum_comm)
+
+/-- Rearranges the `sum_toReal_plantChain_eq` sum to average over `H` outside `(y, tail)`. -/
+public theorem sum_plantChain_swap [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
+    (a : Salt) (x0 : X)
+    (ψ : (Fin (d + 1) → X) → BitString mLen → (VdeDomain Salt X d → VdeRange X mLen) → ℝ) :
+    ((Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹) *
+        ∑ tail : Fin d → X, ∑ y : BitString mLen, ∑ H, (O.toPMF H).toReal *
+          ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) =
+      ∑ H, (O.toPMF H).toReal * ((Fintype.card (BitString mLen) : ℝ)⁻¹ *
+        ∑ y : BitString mLen, (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
+          ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y)) := by
+  have hcast : ((Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹) =
+      (Fintype.card (BitString mLen) : ℝ)⁻¹ * (Fintype.card (Fin d → X) : ℝ)⁻¹ := by
+    simp [mul_inv_rev]
+  have hswap : ∑ tail : Fin d → X, ∑ y : BitString mLen, ∑ H, (O.toPMF H).toReal *
+        ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) =
+      ∑ H, (O.toPMF H).toReal * ∑ y : BitString mLen, ∑ tail : Fin d → X,
+        ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) := by
+    simp_rw [Finset.sum_comm (s := (Finset.univ : Finset (Fin d → X)))]
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun H _ => by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
+  rw [hcast, hswap, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun H _ => by simp_rw [← Finset.mul_sum]; ring
+
+/-- Rewrites a `O.toPMF`-weighted expectation on an unfixed salt to average over `(y, tail)`. -/
+public theorem sum_toReal_plantChain_avg_eq [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
+    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
+    {a : Salt} (ha : a ∉ badSalts O) (x0 : X)
+    (ψ : (Fin (d + 1) → X) → BitString mLen → (VdeDomain Salt X d → VdeRange X mLen) → ℝ) :
+    ∑ H, (O.toPMF H).toReal *
+        ψ (vdeEvalProof H a x0) (vdeH2 H a (vdeChain H a x0 d le_rfl)) H =
+      ∑ H, (O.toPMF H).toReal * ((Fintype.card (BitString mLen) : ℝ)⁻¹ *
+        ∑ y : BitString mLen, (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
+          ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y)) :=
+  (sum_toReal_plantChain_eq O (not_mem_badSalts_free O ha) x0 ψ).trans
+    (sum_plantChain_swap O a x0 ψ)
+
+/-- Swaps a `PMF` expectation inside a double finite uniform average. -/
+public theorem avg2_tsum_pmf_mul {α β γ : Type} [Fintype β] [Fintype γ]
+    (μ : PMF α) (g : α → β → γ → ℝ) (hg : ∀ a b c, 0 ≤ g a b c ∧ g a b c ≤ 1) :
+    (Fintype.card β : ℝ)⁻¹ * ∑ b : β, (Fintype.card γ : ℝ)⁻¹ * ∑ c : γ,
+        ∑' a : α, (μ a).toReal * g a b c =
+      ∑' a : α, (μ a).toReal *
+        ((Fintype.card β : ℝ)⁻¹ * ∑ b : β, (Fintype.card γ : ℝ)⁻¹ * ∑ c : γ, g a b c) := by
+  have hinner : ∀ b, ∑ c : γ, ∑' a : α, (μ a).toReal * g a b c =
+      ∑' a : α, (μ a).toReal * ∑ c : γ, g a b c := fun b =>
+    tsum_pmf_mul_sum (C := 1) μ (fun a c => g a b c) (fun a c => hg a b c)
+  simp_rw [hinner]
+  have hmid : ∀ b, (Fintype.card γ : ℝ)⁻¹ * ∑' a : α, (μ a).toReal * ∑ c : γ, g a b c =
+      ∑' a : α, (μ a).toReal * ((Fintype.card γ : ℝ)⁻¹ * ∑ c : γ, g a b c) := fun b => by
+    rw [← tsum_mul_left]; exact tsum_congr fun _ => by ring
+  simp_rw [hmid]
+  rw [tsum_pmf_mul_sum (C := (Fintype.card γ : ℝ)⁻¹ * (Fintype.card γ : ℝ)) μ
+    (fun a b => (Fintype.card γ : ℝ)⁻¹ * ∑ c : γ, g a b c)
+    (fun a b => ⟨mul_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
+        (Finset.sum_nonneg fun c _ => (hg a b c).1),
+      mul_le_mul_of_nonneg_left
+        ((Finset.sum_le_card_nsmul Finset.univ _ 1 fun c _ => (hg a b c).2).trans_eq (by simp))
+        (inv_nonneg.mpr (Nat.cast_nonneg _))⟩),
+    ← tsum_mul_left]
+  exact tsum_congr fun _ => by ring
+
+/-- Evaluates a nested double uniform `PMF.bind` at `c` as a swapped double average. -/
+public theorem bind_uniform2_swap_toReal {α β γ : Type}
+    [Fintype α] [Nonempty α] [Fintype β] [Nonempty β]
+    (f : α → β → PMF γ) (c : γ) :
+    (((PMF.uniformOfFintype α).bind fun a =>
+        (PMF.uniformOfFintype β).bind fun b => f a b) c).toReal =
+      (Fintype.card β : ℝ)⁻¹ * ∑ b : β, (Fintype.card α : ℝ)⁻¹ * ∑ a : α, (f a b c).toReal := by
+  simp_rw [Probability.PMF.bind_apply_toReal,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring
 
 end Helpers
 

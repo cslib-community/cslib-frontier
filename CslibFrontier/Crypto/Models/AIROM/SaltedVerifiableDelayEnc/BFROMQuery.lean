@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROMStage
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.EndpointGuess
-import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -34,32 +33,6 @@ open Cslib.Probability Cslib.ProbOracleComp Cslib.OracleComp
 open scoped NNReal Probability
 
 section QueryHelpers
-
-private theorem sum_plantChain_swap {Salt X : Type} {mLen d P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [Fintype X] [Nonempty X] [DecidableEq X]
-    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
-    (a : Salt) (x0 : X)
-    (ψ : (Fin (d + 1) → X) → BitString mLen → (VdeDomain Salt X d → VdeRange X mLen) → ℝ) :
-    ((Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹) *
-        ∑ tail : Fin d → X, ∑ y : BitString mLen, ∑ H, (O.toPMF H).toReal *
-          ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) =
-      ∑ H, (O.toPMF H).toReal * ((Fintype.card (BitString mLen) : ℝ)⁻¹ *
-        ∑ y : BitString mLen, (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
-          ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y)) := by
-  have hcast : ((Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹) =
-      (Fintype.card (BitString mLen) : ℝ)⁻¹ * (Fintype.card (Fin d → X) : ℝ)⁻¹ := by
-    simp [mul_inv_rev]
-  have hswap : ∑ tail : Fin d → X, ∑ y : BitString mLen, ∑ H, (O.toPMF H).toReal *
-        ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) =
-      ∑ H, (O.toPMF H).toReal * ∑ y : BitString mLen, ∑ tail : Fin d → X,
-        ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) := by
-    simp_rw [Finset.sum_comm (s := (Finset.univ : Finset (Fin d → X)))]
-    rw [Finset.sum_comm]
-    exact Finset.sum_congr rfl fun H _ => by
-      rw [Finset.mul_sum]
-      exact Finset.sum_congr rfl fun _ _ => (Finset.mul_sum ..).symm
-  rw [hcast, hswap, Finset.mul_sum]
-  exact Finset.sum_congr rfl fun H _ => by simp_rw [← Finset.mul_sum]; ring
 
 private theorem avg_bad_good_le {Salt X : Type} {mLen d P : ℕ}
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -92,7 +65,6 @@ private theorem solve_good_salt_le {Salt X : Type} {mLen d P T : ℕ}
       ((T + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
   have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
   have hB' : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-  have hfree := not_mem_badSalts_free O ha
   refine (mul_le_mul_of_nonneg_left
     (Finset.sum_le_card_nsmul Finset.univ _ (((T + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ))
       fun x0 _ => ?_)
@@ -102,7 +74,7 @@ private theorem solve_good_salt_le {Salt X : Type} {mLen d P T : ℕ}
         fun q => pure (H' q)]
     change (∑ H, (O.toPMF H).toReal *
         ψ (vdeEvalProof H a x0) (vdeH2 H a (vdeChain H a x0 d le_rfl)) H) ≤ _
-    rw [sum_toReal_plantChain_eq O hfree x0 ψ, sum_plantChain_swap O a x0 ψ]
+    rw [sum_toReal_plantChain_avg_eq O ha x0 ψ]
     refine (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
       ((mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun y _ =>
         prob_plantChain_eq_last_le H a x0 y (B (a, x0)) (hB (a, x0)) hTd)
@@ -121,36 +93,28 @@ private theorem key_stub_avg_eq {Salt X : Type} {mLen d : ℕ}
           (((ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail))
             (do let y' ← p; return decide (y' = y)) 0).map Prod.fst) true).toReal =
       (Fintype.card (BitString mLen) : ℝ)⁻¹ := by
-  have hM : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
   have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
-  have hinner : ∀ tail : Fin d → X,
-      ∑ y : BitString mLen,
+  have hinner : ∀ tail : Fin d → X, ∑ y : BitString mLen,
+      (((ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail))
+        (do let y' ← p; return decide (y' = y)) 0).map Prod.fst) true).toReal = 1 := fun tail => by
+    let μ := (ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail)) p 0).map Prod.fst
+    have heq_y : ∀ y : BitString mLen,
         (((ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail))
-          (do let y' ← p; return decide (y' = y)) 0).map Prod.fst) true).toReal = 1 :=
-    fun tail => by
-      let μ := (ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail)) p 0).map Prod.fst
-      have heq_y : ∀ y : BitString mLen,
-          (((ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail))
-            (do let y' ← p; return decide (y' = y)) 0).map Prod.fst) true).toReal =
-          (μ y).toReal := fun y => by
+          (do let y' ← p; return decide (y' = y)) 0).map Prod.fst) true).toReal = (μ y).toReal :=
+      fun y => by
         have hm : (ProbOracleComp.runWith (stubNoYStep H a (chainVec x0 tail))
             (do let y' ← p; return decide (y' = y)) 0).map Prod.fst =
             μ.bind fun y' => PMF.pure (decide (y' = y)) := by
           rw [ProbOracleComp.runWith_bind, PMF.map_bind]
           simp only [ProbOracleComp.runWith_pure, μ, PMF.bind_map, Function.comp_def]
-          exact congrArg (PMF.bind _) (funext fun x => by
-            ext b; simp [PMF.pure_apply])
+          exact congrArg (PMF.bind _) (funext fun _ => by ext _; simp [PMF.pure_apply])
         rw [hm, PMF.bind_apply, tsum_eq_single y]
         · simp [PMF.pure_apply]
-        · intro y' hy'
-          have hne : decide (y' = y) = false := decide_eq_false hy'
-          simp [PMF.pure_apply, hne]
-      simp_rw [heq_y]
-      exact Probability.PMF.sum_toReal μ
-  rw [← Finset.mul_sum, Finset.sum_comm]
-  simp_rw [hinner]
+        · intro y' hy'; simp [PMF.pure_apply, decide_eq_false hy']
+    simp_rw [heq_y]; exact Probability.PMF.sum_toReal μ
+  rw [← Finset.mul_sum, Finset.sum_comm]; simp_rw [hinner]
   rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_one]
-  field_simp [hT.ne', hM.ne']
+  field_simp [hT.ne']
 
 private theorem key_good_salt_le {Salt X : Type} {mLen d P T : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype X] [Nonempty X] [DecidableEq X]
@@ -165,7 +129,6 @@ private theorem key_good_salt_le {Salt X : Type} {mLen d P T : ℕ}
       (T : ℝ) / (Fintype.card X : ℝ) + (Fintype.card (BitString mLen) : ℝ)⁻¹ := by
   have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
   have hM : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-  have hfree := not_mem_badSalts_free O ha
   let c : ℝ := (T : ℝ) / (Fintype.card X : ℝ) + (Fintype.card (BitString mLen) : ℝ)⁻¹
   refine (mul_le_mul_of_nonneg_left
     (Finset.sum_le_card_nsmul Finset.univ _ c fun x0 _ => ?_) (by positivity)).trans_eq ?_
@@ -173,7 +136,7 @@ private theorem key_good_salt_le {Salt X : Type} {mLen d P T : ℕ}
       fun _ y H' => Pr[(do let y' ← B (a, x0); return decide (y' = y)).run fun q => pure (H' q)]
     change (∑ H, (O.toPMF H).toReal *
         ψ (vdeEvalProof H a x0) (vdeH2 H a (vdeChain H a x0 d le_rfl)) H) ≤ _
-    rw [sum_toReal_plantChain_eq O hfree x0 ψ, sum_plantChain_swap O a x0 ψ]
+    rw [sum_toReal_plantChain_avg_eq O ha x0 ψ]
     have hHbd : ∀ H : VdeDomain Salt X d → VdeRange X mLen,
         (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ y : BitString mLen,
           (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,

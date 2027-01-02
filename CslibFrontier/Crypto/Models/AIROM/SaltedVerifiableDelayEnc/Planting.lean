@@ -8,10 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
-import CslibFrontier.Probability.PMF.UniformEval
-import Mathlib.Tactic.Positivity
 
 /-!
 # Sequential Chain-Planting and Lazy-Unlocking Engine for Salted Verifiable Delay Encryption
@@ -27,11 +23,11 @@ Unconditional pre-depth-`d` oracle decoupling on any unfixed salt slice `a` of a
 2. `realStep` and `stubNoYStep` are stateful oracle handlers tracking the unlocked prefix length
    `u : Nat`, coupled via `OracleComp.withLatch` and `chainBad` using
    `ProbOracleComp.identicalUntilBad_withLatch`.
-3. `stubBadProb_le` proves by induction on `IsQueryBounded T` (with `u + T <= d`) that the
+3. `stubBadMass_le` proves by induction on `IsQueryBounded T` (with `u + T <= d`) that the
    probability of latching `chainBad` (querying any step `i > u` with `x = x_i`, or querying
    `Sum.inr x_d` with `u < d`) is at most `T / |X|` (with no factor of `d` and no collision term).
-4. `prob_stubNoY_eq_last_le` proves that for `T < d`, any `T`-query program recovers `x_d` under
-   `stubNoYStep` with exact probability at most `1 / |X|`.
+4. `prob_plantChain_eq_last_le` proves that for `T < d`, any `T`-query program recovers `x_d` under
+   `plantChain` with probability at most `(T + 1) / |X|`.
 
 ## Main results
 
@@ -124,31 +120,20 @@ private theorem agreesOnChain_iff_eq
     (x0 : X) (tail : Fin d → X) (y : BitString mLen) :
     agreesOnChain H a (chainVec x0 tail) y ↔
       chainTail H a x0 = tail ∧ vdeH2 H a (chainVec x0 tail ⟨d, Nat.lt_succ_self d⟩) = y := by
-  constructor
-  · rintro ⟨h1, h2⟩
-    refine ⟨funext fun i => ?_, h2⟩
-    have hstep : ∀ (k : ℕ) (hk : k ≤ d),
+  refine ⟨fun ⟨h1, h2⟩ => ⟨funext fun i => ?_, h2⟩, fun ⟨ht, hy⟩ => ⟨fun i => ?_, hy⟩⟩
+  · have hstep : ∀ k (hk : k ≤ d),
         vdeChain H a x0 k hk = chainVec x0 tail ⟨k, Nat.lt_succ_of_le hk⟩ := by
-      intro k
-      induction k with
+      intro k; induction k with
       | zero => intro _; rfl
-      | succ k ih =>
-        intro hk
-        rw [vdeChain, ih (Nat.le_of_succ_le hk)]
-        exact h1 ⟨k, hk⟩
+      | succ k ih => intro hk; rw [vdeChain, ih (Nat.le_of_succ_le hk)]; exact h1 ⟨k, hk⟩
     exact hstep (i.val + 1) i.isLt
-  · rintro ⟨ht, hy⟩
-    refine ⟨fun i => ?_, hy⟩
-    have hch : ∀ (k : ℕ) (hk : k ≤ d),
-        vdeChain H a x0 k hk = chainVec x0 tail ⟨k, Nat.lt_succ_of_le hk⟩ := by
-      intro k hk
+  · have hch : ∀ k (hk : k ≤ d),
+        vdeChain H a x0 k hk = chainVec x0 tail ⟨k, Nat.lt_succ_of_le hk⟩ := fun k hk => by
       cases k with
       | zero => rfl
       | succ k => exact congrFun ht ⟨k, hk⟩
-    change vdeH1 H a i (chainVec x0 tail ⟨i.val, Nat.lt_succ_of_le (Nat.le_of_lt i.isLt)⟩) =
-      chainVec x0 tail ⟨i.val + 1, Nat.lt_succ_of_le i.isLt⟩
-    rw [← hch i.val (Nat.le_of_lt i.isLt)]
-    exact hch (i.val + 1) i.isLt
+    exact (congrArg (vdeH1 H a i) (hch i.val (Nat.le_of_lt i.isLt)).symm).trans
+      (hch (i.val + 1) i.isLt)
 
 private def plantChainInv [DecidableEq Salt] [DecidableEq X]
     (a : Salt) (x : Fin (d + 1) → X)
@@ -174,45 +159,29 @@ private theorem card_fiber_plantChain [Fintype Salt] [DecidableEq Salt]
     { toFun := fun H' => (fun i => vdeH1 H'.val a i (x i.castSucc),
         vdeH2 H'.val a (x ⟨d, Nat.lt_succ_self d⟩))
       invFun := fun data => ⟨plantChainInv a x H data, funext fun q => by
-        rcases q with ⟨a', body⟩
-        cases body with
-        | inl p =>
-          rcases p with ⟨i, xi⟩
-          by_cases h : a' = a ∧ xi = x i.castSucc
+        rcases q with ⟨a', ⟨i, xi⟩ | xd⟩
+        · by_cases h : a' = a ∧ xi = x i.castSucc
           · rcases h with ⟨rfl, rfl⟩
-            simp only [plantChain, plantChainInv, and_self, ↓reduceIte]
-            exact Prod.ext (hH.1 i).symm rfl
+            exact Prod.ext (by simp [plantChain, plantChainInv, vdeH1, (hH.1 i).symm])
+              (by simp [plantChain, plantChainInv])
           · simp [plantChain, plantChainInv, h]
-        | inr xd =>
-          by_cases h : a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩
+        · by_cases h : a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩
           · rcases h with ⟨rfl, rfl⟩
-            simp only [plantChain, plantChainInv, and_self, ↓reduceIte]
-            exact Prod.ext rfl hH.2.symm
+            exact Prod.ext (by simp [plantChain, plantChainInv])
+              (by simp [plantChain, plantChainInv, vdeH2, hH.2.symm])
           · simp [plantChain, plantChainInv, h]⟩
       left_inv := fun ⟨H', hH'⟩ => Subtype.ext <| funext fun q => by
         have hq := congrFun hH' q
-        rcases q with ⟨a', body⟩
-        cases body with
-        | inl p =>
-          rcases p with ⟨i, xi⟩
-          by_cases h : a' = a ∧ xi = x i.castSucc
+        rcases q with ⟨a', ⟨i, xi⟩ | xd⟩
+        · by_cases h : a' = a ∧ xi = x i.castSucc
           · rcases h with ⟨rfl, rfl⟩
-            have h2 : (H (a', Sum.inl (i, x i.castSucc))).2 =
-                (H' (a', Sum.inl (i, x i.castSucc))).2 := by
-              rw [← hq]; simp [plantChain]
-            exact Prod.ext (by simp [vdeH1, plantChainInv]) (by simp [plantChainInv, h2])
-          · simp only [plantChainInv, h, ↓reduceIte]
-            simpa [plantChain, h] using hq.symm
-        | inr xd =>
-          by_cases h : a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩
+            simp [plantChainInv, vdeH1, ← hq, plantChain]
+          · simp only [plantChainInv, h, ↓reduceIte]; simpa [plantChain, h] using hq.symm
+        · by_cases h : a' = a ∧ xd = x ⟨d, Nat.lt_succ_self d⟩
           · rcases h with ⟨rfl, rfl⟩
-            have h1 : (H (a', Sum.inr (x ⟨d, Nat.lt_succ_self d⟩))).1 =
-                (H' (a', Sum.inr (x ⟨d, Nat.lt_succ_self d⟩))).1 := by
-              rw [← hq]; simp [plantChain]
-            exact Prod.ext (by simp [plantChainInv, h1]) (by simp [vdeH2, plantChainInv])
-          · simp only [plantChainInv, h, ↓reduceIte]
-            simpa [plantChain, h] using hq.symm
-      right_inv := fun ⟨g, b⟩ => Prod.ext (funext fun i => by simp [vdeH1, plantChainInv])
+            simp [plantChainInv, vdeH2, ← hq, plantChain]
+          · simp only [plantChainInv, h, ↓reduceIte]; simpa [plantChain, h] using hq.symm
+      right_inv := fun ⟨_, _⟩ => Prod.ext (funext fun _ => by simp [vdeH1, plantChainInv])
         (by simp [vdeH2, plantChainInv]) }
   rw [← Fintype.card_coe]
   exact (Fintype.card_congr ((Equiv.subtypeEquivRight fun _ => by simp).trans e)).trans (by simp)
@@ -248,63 +217,46 @@ public theorem sum_toReal_plantChain_eq [Fintype Salt] [DecidableEq Salt]
           ∑ H, (O.toPMF H).toReal *
             ψ (chainVec x0 tail) y (plantChain H a (chainVec x0 tail) y) := by
   classical
-  have hpos : (0 : ℝ) < (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ) := by
-    have hX : 0 < Fintype.card X := Fintype.card_pos
-    have hB : 0 < Fintype.card (BitString mLen) := Fintype.card_pos
-    positivity
-  have hslice : ∀ (tail : Fin d → X) (y : BitString mLen),
+  have hpos : (0 : ℝ) < (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ) :=
+    mul_pos (pow_pos (by exact_mod_cast Fintype.card_pos (α := X)) d)
+      (by exact_mod_cast Fintype.card_pos (α := BitString mLen))
+  have hslice : ∀ tail y,
       ∑ H', (O.toPMF H').toReal *
           ψ (chainVec x0 tail) y (plantChain H' a (chainVec x0 tail) y) =
         (Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ) *
           ∑ H ∈ Finset.univ.filter fun H => agreesOnChain H a (chainVec x0 tail) y,
-            (O.toPMF H).toReal * ψ (chainVec x0 tail) y H := by
-    intro tail y
-    let ag := Finset.univ.filter fun H : VdeDomain Salt X d → VdeRange X mLen =>
-      agreesOnChain H a (chainVec x0 tail) y
-    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := ag)
+            (O.toPMF H).toReal * ψ (chainVec x0 tail) y H := fun tail y => by
+    rw [← Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+      (t := Finset.univ.filter fun H => agreesOnChain H a (chainVec x0 tail) y)
       (g := fun H' => plantChain H' a (chainVec x0 tail) y)
       (fun H' _ => Finset.mem_filter.mpr
         ⟨Finset.mem_univ _, agreesOnChain_plantChain H' a (chainVec x0 tail) y⟩),
       Finset.mul_sum]
     refine Finset.sum_congr rfl fun H hH => ?_
-    have hterm : ∀ H' ∈ Finset.univ.filter (fun H' =>
-        plantChain H' a (chainVec x0 tail) y = H),
-        (O.toPMF H').toReal * ψ (chainVec x0 tail) y (plantChain H' a (chainVec x0 tail) y) =
-        (O.toPMF H).toReal * ψ (chainVec x0 tail) y H := fun H' hH' => by
-      have heq := (Finset.mem_filter.mp hH').2
-      rw [← toPMF_plantChain_eq O hfree H' (chainVec x0 tail) y, heq]
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, nsmul_eq_mul,
+    rw [Finset.sum_congr rfl fun H' hH' => by
+        rw [← toPMF_plantChain_eq O hfree H' (chainVec x0 tail) y, (Finset.mem_filter.mp hH').2],
+      Finset.sum_const, nsmul_eq_mul,
       card_fiber_plantChain a (chainVec x0 tail) y H (Finset.mem_filter.mp hH).2]
-    push_cast
-    rfl
+    push_cast; rfl
   simp_rw [hslice, ← Finset.mul_sum, inv_mul_cancel_left₀ hpos.ne']
-  rw [← Fintype.sum_prod_type']
-  have hfib := (Finset.sum_fiberwise_of_maps_to (s := Finset.univ) (t := Finset.univ)
-    (g := fun H : VdeDomain Salt X d → VdeRange X mLen =>
+  rw [← Fintype.sum_prod_type', (Finset.sum_fiberwise_of_maps_to (s := Finset.univ)
+    (t := Finset.univ) (g := fun H : VdeDomain Salt X d → VdeRange X mLen =>
       (chainTail H a x0, vdeH2 H a (vdeChain H a x0 d le_rfl)))
-    (fun _ _ => Finset.mem_univ _)
-    (fun H => (O.toPMF H).toReal *
-      ψ (vdeEvalProof H a x0) (vdeH2 H a (vdeChain H a x0 d le_rfl)) H)).symm
-  rw [hfib]
+    (fun _ _ => Finset.mem_univ _) _).symm]
   refine Finset.sum_congr rfl fun ⟨tail, y⟩ _ => ?_
   have hset : Finset.univ.filter (fun H => agreesOnChain H a (chainVec x0 tail) y) =
       Finset.univ.filter (fun H : VdeDomain Salt X d → VdeRange X mLen =>
         (chainTail H a x0, vdeH2 H a (vdeChain H a x0 d le_rfl)) = (tail, y)) := by
     ext H
     simp only [Finset.mem_filter, Finset.mem_univ, true_and, agreesOnChain_iff_eq, Prod.mk.injEq]
-    constructor
-    · rintro ⟨ht, hy⟩
-      have hvec : chainVec x0 tail ⟨d, Nat.lt_succ_self d⟩ = vdeChain H a x0 d le_rfl := by
-        rw [← ht, chainVec_chainTail]; rfl
-      exact ⟨ht, hvec ▸ hy⟩
-    · rintro ⟨ht, hy⟩
-      have hvec : chainVec x0 tail ⟨d, Nat.lt_succ_self d⟩ = vdeChain H a x0 d le_rfl := by
-        rw [← ht, chainVec_chainTail]; rfl
-      exact ⟨ht, hvec.symm ▸ hy⟩
+    refine and_congr_right fun ht => ?_
+    have hv : chainVec x0 tail ⟨d, Nat.lt_succ_self d⟩ = vdeChain H a x0 d le_rfl := by
+      rw [← ht, chainVec_chainTail]; rfl
+    rw [hv]
   rw [hset]
-  refine Finset.sum_congr rfl fun H hH => ?_
-  have ⟨ht, hy⟩ := Prod.mk.inj (Finset.mem_filter.mp hH).2
-  rw [← chainVec_chainTail H a x0, ht, hy]
+  exact Finset.sum_congr rfl fun H hH => by
+    obtain ⟨ht, hy⟩ := Prod.mk.inj (Finset.mem_filter.mp hH).2
+    rw [← chainVec_chainTail H a x0, ht, hy]
 
 end ChainPlanting
 
@@ -343,6 +295,16 @@ public theorem mergeTail_succ_update {u : ℕ} (hu : u < d) (pref rest : Fin d �
       simp [mergeTail]
     · have hnot : ¬ j.val < u + 1 := by omega
       simp [mergeTail, hj, hnot]
+
+public theorem mergeTail_update_eq {u : ℕ} (hu : u < d) (pref rest : Fin d → X) (r : X) :
+    mergeTail (u + 1) (Function.update pref ⟨u, hu⟩ r) (Function.update rest ⟨u, hu⟩ r) =
+      mergeTail (u + 1) (Function.update pref ⟨u, hu⟩ r) rest := by
+  funext j
+  by_cases hj : j.val < u + 1
+  · simp [mergeTail, hj]
+  · have hne : j ≠ ⟨u, hu⟩ := fun h => by
+      have := congrArg Fin.val h; simp only at this; omega
+    simp [mergeTail, hj, Function.update_of_ne hne]
 
 public theorem chainVec_castSucc_eq_of_le (x0 : X) (u : ℕ) (pref rest : Fin d → X)
     {i : Fin d} (hi : i.val ≤ u) :

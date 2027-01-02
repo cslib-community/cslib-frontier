@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Bounds
-import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
@@ -92,6 +90,25 @@ public theorem isQueryBoundedTwo_unsaltedVdeLRAdversary {X : Type} [Fintype X]
     (unsaltedVdeLRAdversary (d := d) hm hS).IsQueryBoundedTwo 0 0 :=
   fun _ => ⟨.pure _ 0, fun _ _ => .pure _ 0⟩
 
+private theorem unsaltedVdeLRGame_eq_pure {X : Type} [Fintype X] [Nonempty X]
+    [DecidableEq X] {mLen d S : ℕ} (hm : 1 ≤ mLen)
+    (hS : Fintype.card (X → BitString mLen) ≤ 2 ^ S) (side : Bool) :
+    saltedVdeLRGame side d (unsaltedVdeLRAdversary hm hS) = PMF.pure side := by
+  unfold saltedVdeLRGame airomGame saltedVdeLRExp saltedVdeStage2 unsaltedVdeLRAdversary
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun H _ => ?_).trans
+    (PMF.bind_const _ _)
+  simp only [run_bind, run_pure, run_sample, run_vdeEncryptM, pure_bind, ProbComp.eval_bind,
+    ProbComp.eval_uniform, ProbComp.eval_pure]
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun _ _ => ?_).trans
+    (PMF.bind_const _ _)
+  refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun x0 _ => ?_).trans
+    (PMF.bind_const _ _)
+  have hinv := Function.leftInverse_invFun
+    (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS).injective
+    (fun x => vdeH2 H () (vdeChain H () x d le_rfl))
+  simp only [vdeEncrypt, hinv, BitString.add_cancel_right]
+  cases side <;> simp
+
 /-- **Unsalted LR IND-CPA break.** Without salt (`Salt = Unit`), `unsaltedVdeLRAdversary` achieves
 exact left-vs-right advantage `1` with zero online queries whenever
 `|X -> BitString mLen| <= 2 ^ S`. -/
@@ -101,27 +118,7 @@ public theorem advantage_unsaltedVdeLR_eq_one {X : Type} [Fintype X] [Nonempty X
     (hS : Fintype.card (X → BitString mLen) ≤ 2 ^ S) :
     Game.advantage (saltedVdeLRGame false d (unsaltedVdeLRAdversary hm hS))
       (saltedVdeLRGame true d (unsaltedVdeLRAdversary hm hS)) = 1 := by
-  have hgame : ∀ side : Bool,
-      saltedVdeLRGame side d (unsaltedVdeLRAdversary hm hS) = PMF.pure side := by
-    intro side
-    unfold saltedVdeLRGame airomGame saltedVdeLRExp saltedVdeStage2 unsaltedVdeLRAdversary
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun H _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [run_bind, run_pure, run_sample, run_vdeEncryptM, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun _ _ => ?_).trans
-      (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure side) fun x0 _ => ?_).trans
-      (PMF.bind_const _ _)
-    have hinv : Function.invFun (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS)
-        (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS
-          (fun x => vdeH2 H () (vdeChain H () x d le_rfl))) =
-        fun x => vdeH2 H () (vdeChain H () x d le_rfl) :=
-      Function.leftInverse_invFun
-        (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS).injective _
-    simp only [vdeEncrypt, hinv, BitString.add_cancel_right]
-    cases side <;> simp
-  rw [hgame false, hgame true]
+  rw [unsaltedVdeLRGame_eq_pure hm hS false, unsaltedVdeLRGame_eq_pure hm hS true]
   simp [Game.advantage, Game.succProbability]
 
 /-- **Unsalted real-vs-ideal IND$-CPA break.** Without salt (`Salt = Unit`),
@@ -133,30 +130,9 @@ public theorem advantage_unsaltedVdeRealIdeal_eq {X : Type} [Fintype X] [Nonempt
     (hS : Fintype.card (X → BitString mLen) ≤ 2 ^ S) :
     Game.advantage (saltedVdeLRGame false d (unsaltedVdeLRAdversary hm hS))
       (saltedVdeIdealGame d (unsaltedVdeLRAdversary hm hS)) = 1 / 2 := by
-  have hR : saltedVdeLRGame false d (unsaltedVdeLRAdversary hm hS) = PMF.pure false := by
-    unfold saltedVdeLRGame airomGame saltedVdeLRExp saltedVdeStage2 unsaltedVdeLRAdversary
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ => ?_).trans
-      (PMF.bind_const _ _)
-    simp only [run_bind, run_pure, run_sample, run_vdeEncryptM, pure_bind, ProbComp.eval_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun a _ => ?_).trans
-      (PMF.bind_const _ _)
-    cases a
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun x0 _ =>
-      ?_).trans (PMF.bind_const _ _)
-    have hinv : Function.invFun (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS)
-        (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS
-          (fun x => vdeH2 H () (vdeChain H () x d le_rfl))) =
-        fun x => vdeH2 H () (vdeChain H () x d le_rfl) :=
-      Function.leftInverse_invFun
-        (BitString.fintypeEncodingOfCardLe (X → BitString mLen) hS).injective _
-    simp only [vdeEncrypt, hinv, Pi.add_apply]
-    change PMF.pure (false + vdeH2 H () (vdeChain H () x0 d le_rfl) ⟨0, hm⟩ +
-      vdeH2 H () (vdeChain H () x0 d le_rfl) ⟨0, hm⟩) = PMF.pure false
-    cases vdeH2 H () (vdeChain H () x0 d le_rfl) ⟨0, hm⟩ <;> rfl
   have hI : Game.succProbability (saltedVdeIdealGame d (unsaltedVdeLRAdversary hm hS)) = 1 / 2 := by
     have hpmf : saltedVdeIdealGame d (unsaltedVdeLRAdversary hm hS) =
-        (PMF.uniformOfFintype Bool) := by
+        PMF.uniformOfFintype Bool := by
       unfold saltedVdeIdealGame airomGame saltedVdeIdealExp saltedVdeStage2 unsaltedVdeLRAdversary
       refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.uniformOfFintype Bool)
         fun H _ => ?_).trans (PMF.bind_const _ _)
@@ -172,23 +148,21 @@ public theorem advantage_unsaltedVdeRealIdeal_eq {X : Type} [Fintype X] [Nonempt
       let p : PMF Bool := (PMF.uniformOfFintype (BitString mLen)).bind fun r =>
         PMF.pure ((r + tbl x0) ⟨0, hm⟩)
       have hsym : p true = p false := by
-        dsimp only [p]
-        simp only [PMF.bind_apply]
+        dsimp only [p]; simp only [PMF.bind_apply]
         let mask : BitString mLen := fun i => decide (i.val = 0)
         rw [← Equiv.tsum_eq (Equiv.addRight mask)]
         refine tsum_congr fun r => ?_
-        simp only [PMF.uniformOfFintype_apply, Equiv.coe_addRight, PMF.pure_apply]
         have hflip : ((r + mask) + tbl x0) ⟨0, hm⟩ = !((r + tbl x0) ⟨0, hm⟩) := by
           change ((r ⟨0, hm⟩) + true) + tbl x0 ⟨0, hm⟩ = !((r ⟨0, hm⟩) + tbl x0 ⟨0, hm⟩)
           cases r ⟨0, hm⟩ <;> cases tbl x0 ⟨0, hm⟩ <;> decide
-        rw [hflip]
+        simp only [PMF.uniformOfFintype_apply, Equiv.coe_addRight, PMF.pure_apply, hflip]
         cases (r + tbl x0) ⟨0, hm⟩ <;> simp
-      have hsum : p true + p false = 1 := by
+      have hsum : (2 : ENNReal) * p true = 1 := by
         have ht := p.tsum_coe
-        rwa [tsum_fintype, Fintype.sum_bool] at ht
-      have h2 : (2 : ENNReal) * p true = 1 := by simpa [two_mul, ← hsym] using hsum
+        rw [tsum_fintype, Fintype.sum_bool, ← hsym, ← two_mul] at ht
+        exact ht
       have hpt : p true = 2⁻¹ := by
-        have h := congrArg (fun x : ENNReal => (2 : ENNReal)⁻¹ * x) h2
+        have h := congrArg ((2 : ENNReal)⁻¹ * ·) hsum
         rw [← mul_assoc, ENNReal.inv_mul_cancel (by norm_num) (by norm_num), one_mul,
           mul_one] at h
         exact h
@@ -200,8 +174,8 @@ public theorem advantage_unsaltedVdeRealIdeal_eq {X : Type} [Fintype X] [Nonempt
     rw [Game.succProbability, hpmf]
     simp [PMF.uniformOfFintype_apply, ENNReal.toNNReal_ofNat]
   apply NNReal.coe_injective
-  rw [Game.coe_advantage, Game.coe_succProbability, hR, show Pr[PMF.pure false] = (0 : ℝ) by simp,
-    hI]
+  rw [Game.coe_advantage, Game.coe_succProbability, unsaltedVdeLRGame_eq_pure hm hS false,
+    show Pr[PMF.pure false] = (0 : ℝ) by simp, hI]
   norm_num
 
 /-- Zero-query preprocessing adversary against unsalted (`Salt = Unit`) `Solve`: stores the

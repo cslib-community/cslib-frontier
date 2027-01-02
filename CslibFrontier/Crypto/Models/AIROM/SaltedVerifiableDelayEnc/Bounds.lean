@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROMQuery
-import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity

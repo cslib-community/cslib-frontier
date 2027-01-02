@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Planting
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -295,173 +294,188 @@ private theorem stubBadMass_le_of_not_hit {α : Type} [Fintype X] [Nonempty X]
   rw [Finset.sum_add_distrib, mul_add, avg_eq_coord_eq idx target] at hsum
   exact hsum.trans (add_le_add le_rfl hB)
 
-private theorem stubBadMass_inl_le {α : Type} [Fintype X] [Nonempty X]
+private theorem stubNoY_withLatch_query_eq {α : Type} [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x : Fin (d + 1) → X)
+    (q : VdeDomain Salt X d)
+    (cont : VdeRange X mLen → ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α)
+    (u u' : ℕ) (r : VdeRange X mLen) (flag : Bool)
+    (hs : stubNoYStep H a x q u = PMF.pure (r, u'))
+    (hb : chainBad a x u q r u' = flag) :
+    runWith (OracleComp.withLatch (stubNoYStep H a x) (chainBad a x))
+        (OracleComp.query (Sum.inr q) >>= cont) (u, false) =
+      runWith (OracleComp.withLatch (stubNoYStep H a x) (chainBad a x))
+        (cont r) (u', flag) := by
+  simpa [hb] using runWith_withLatch_inr_pure (stubNoYStep H a x) (chainBad a x)
+    cont u u' false r hs
+
+/-- Averaged evaluation of a functional `eval` over the unlocked chain suffix `rest` under
+`OracleComp.withLatch (stubNoYStep ...) (chainBad ...)`. -/
+@[expose] public noncomputable def stubLatchAvg {α : Type}
+    [Fintype X] [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X)
+    (eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ) (u : ℕ) (pref : Fin d → X)
+    (p : ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α) : ℝ :=
+  (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
+    eval rest (runWith (OracleComp.withLatch
+      (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
+      (chainBad a (chainVec x0 (mergeTail u pref rest)))) p (u, false))
+
+private theorem stubLatchAvg_step_eq {α : Type} [Fintype X] [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X)
+    (eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ) (u : ℕ) (pref : Fin d → X)
+    (q : VdeDomain Salt X d) (r : VdeRange X mLen)
+    (cont : VdeRange X mLen → ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α)
+    (hs : ∀ rest, stubNoYStep H a (chainVec x0 (mergeTail u pref rest)) q u = PMF.pure (r, u))
+    (hb : ∀ rest, chainBad a (chainVec x0 (mergeTail u pref rest)) u q r u = false) :
+    stubLatchAvg H a x0 eval u pref (OracleComp.query (Sum.inr q) >>= cont) =
+      stubLatchAvg H a x0 eval u pref (cont r) :=
+  congrArg ((Fintype.card (Fin d → X) : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun rest _ => by
+    rw [stubNoY_withLatch_query_eq H a _ q cont u u r false (hs rest) (hb rest)])
+
+private theorem stubLatchAvg_flag_le {α : Type} [Fintype X] [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X)
+    (eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ) (u : ℕ) (pref : Fin d → X)
+    (q : VdeDomain Salt X d) (idx : Fin d) (target : X)
+    (cont : VdeRange X mLen → ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α)
+    (hs : ∀ rest, stubNoYStep H a (chainVec x0 (mergeTail u pref rest)) q u = PMF.pure (H q, u))
+    (hb : ∀ rest, chainBad a (chainVec x0 (mergeTail u pref rest)) u q (H q) u =
+      decide (target = rest idx))
+    {step B : ℝ}
+    (h_flag : (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
+      eval rest (runWith (OracleComp.withLatch
+        (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
+        (chainBad a (chainVec x0 (mergeTail u pref rest))))
+        (cont (H q)) (u, decide (target = rest idx))) ≤ step + B) :
+    stubLatchAvg H a x0 eval u pref (OracleComp.query (Sum.inr q) >>= cont) ≤ step + B :=
+  (congrArg ((Fintype.card (Fin d → X) : ℝ)⁻¹ * ·) (Finset.sum_congr rfl fun rest _ => by
+    rw [stubNoY_withLatch_query_eq H a _ q cont u u (H q) (decide (target = rest idx))
+      (hs rest) (hb rest)])).le.trans h_flag
+
+private theorem avg_le_of_forall {β : Type} [Fintype β] [Nonempty β] (f : β → ℝ) {B : ℝ}
+    (h : ∀ b, f b ≤ B) : (Fintype.card β : ℝ)⁻¹ * ∑ b : β, f b ≤ B := by
+  have hβ : (0 : ℝ) < Fintype.card β := by exact_mod_cast Fintype.card_pos (α := β)
+  exact (mul_le_mul_of_nonneg_left (Finset.sum_le_card_nsmul Finset.univ _ B fun b _ => h b)
+    (inv_nonneg.mpr hβ.le)).trans_eq (by simp [nsmul_eq_mul])
+
+private theorem stubLatchAvg_inl_unlock_le {α : Type} [Fintype X] [Nonempty X]
     [DecidableEq Salt] [DecidableEq X]
     (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X)
-    {u T : ℕ} (pref : Fin d → X) (a' : Salt) (i : Fin d) (xi : X)
+    (eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ)
+    {u guard : ℕ} (_hgu : u < guard) (_hgd : guard ≤ d) (pref : Fin d → X)
+    (i : Fin d) (hi : i.val = u) (xi : X) (hxi : xi = chainVec x0 pref i.castSucc)
     (cont : VdeRange X mLen → ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α)
-    (ih : ∀ r u' pref', u' + (T - 1) ≤ d → stubBadMass H a x0 u' pref' (cont r) ≤
-      ((T - 1 : ℕ) : ℝ) / (Fintype.card X : ℝ))
-    (hT : 1 ≤ T) (hu : u + T ≤ d) :
-    stubBadMass H a x0 u pref (ProbOracleComp.query (a', Sum.inl (i, xi)) >>= cont) ≤
-      (T : ℝ) / (Fintype.card X : ℝ) := by
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have hstep : ((T - 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) ≤ (T : ℝ) / (Fintype.card X : ℝ) := by
-    gcongr; omega
-  have hadd : (Fintype.card X : ℝ)⁻¹ + ((T - 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) =
-      (T : ℝ) / (Fintype.card X : ℝ) := by
-    rw [inv_eq_one_div, ← add_div]
-    congr 1
-    exact_mod_cast (by omega : 1 + (T - 1) = T)
-  by_cases ha : a' = a
-  · subst ha
-    by_cases hle : i.val ≤ u
-    · have hci := fun rest => chainVec_castSucc_eq_of_le x0 u pref rest hle
-      by_cases hxi : xi = chainVec x0 pref i.castSucc
-      · by_cases hlt : i.val < u
-        · have hmax : max u (i.val + 1) = u := max_eq_left (by omega)
-          have heq : stubBadMass H a' x0 u pref
-              (ProbOracleComp.query (a', Sum.inl (i, xi)) >>= cont) =
-              stubBadMass H a' x0 u pref
-                (cont (chainVec x0 pref i.succ, (H (a', Sum.inl (i, xi))).2)) := by
-            unfold stubBadMass
-            congr 1
-            refine Finset.sum_congr rfl fun rest _ => ?_
-            have hsucc : chainVec x0 (mergeTail u pref rest) i.succ = chainVec x0 pref i.succ := by
-              simp [chainVec, mergeTail, hlt]
-            simp [OracleComp.withLatch_apply, stubNoYStep, chainBad, hci, hxi, hle, hsucc, hmax,
-              show ¬ u < i.val by omega]
-          exact heq.le.trans ((ih _ u pref (by omega)).trans hstep)
-        · have hne : i.val = u := by omega
-          have hi_eq : i = ⟨u, by omega⟩ := Fin.ext hne
-          have hmax : max u (i.val + 1) = u + 1 := by omega
-          unfold stubBadMass
-          have hrew : ∀ rest : Fin d → X,
-              ((runWith (OracleComp.withLatch
-                  (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-                  (chainBad a' (chainVec x0 (mergeTail u pref rest))))
-                (OracleComp.query (Sum.inr (a', Sum.inl (i, xi))) >>= cont)
-                (u, false)).toOuterMeasure {z | z.2.2 = true}).toReal =
-              ((runWith (OracleComp.withLatch (stubNoYStep H a' (chainVec x0 (mergeTail (u + 1)
-                    (Function.update pref ⟨u, by omega⟩ (rest ⟨u, by omega⟩)) rest)))
-                  (chainBad a' (chainVec x0 (mergeTail (u + 1)
-                    (Function.update pref ⟨u, by omega⟩ (rest ⟨u, by omega⟩)) rest))))
-                (cont (rest ⟨u, by omega⟩, (H (a', Sum.inl (i, xi))).2))
-                (u + 1, false)).toOuterMeasure {z | z.2.2 = true}).toReal := fun rest => by
-            have hsucc : chainVec x0 (mergeTail u pref rest) i.succ = rest ⟨u, by omega⟩ := by
-              change mergeTail u pref rest i = rest ⟨u, by omega⟩
-              simp [mergeTail, hi_eq]
-            have hstep' := runWith_withLatch_inr_pure
-              (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-              (chainBad a' (chainVec x0 (mergeTail u pref rest)))
-              (q := (a', Sum.inl (i, xi))) cont u (u + 1) false
-              (rest ⟨u, by omega⟩, (H (a', Sum.inl (i, xi))).2)
-              (by simp [stubNoYStep, hci, hxi, hle, hsucc, hmax])
-            have hbad0 : chainBad a' (chainVec x0 (mergeTail u pref rest)) u
-                (a', Sum.inl (i, xi))
-                (rest ⟨u, by omega⟩, (H (a', Sum.inl (i, xi))).2) (u + 1) = false := by
-              simp [chainBad, show ¬ u < i.val by omega]
-            rw [hbad0, Bool.false_or] at hstep'
-            rw [show (runWith (OracleComp.withLatch
-                    (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-                    (chainBad a' (chainVec x0 (mergeTail u pref rest))))
-                  (OracleComp.query (Sum.inr (a', Sum.inl (i, xi))) >>= cont)
-                  (u, false)).toOuterMeasure {z | z.2.2 = true} = _ from
-                congrArg (fun μ => μ.toOuterMeasure {z | z.2.2 = true}) hstep',
-              mergeTail_succ_update (by omega) pref rest]
-          refine (congrArg ((Fintype.card (Fin d → X) : ℝ)⁻¹ * ·)
-            (Finset.sum_congr rfl fun rest _ => hrew rest)).le.trans ?_
-          rw [sum_pi_eq_avg_update ⟨u, by omega⟩]
-          have hsimp : ∀ r : X,
-              (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
-                ((runWith (OracleComp.withLatch (stubNoYStep H a' (chainVec x0 (mergeTail (u + 1)
-                      (Function.update pref ⟨u, by omega⟩ (Function.update rest ⟨u, by omega⟩ r
-                        ⟨u, by omega⟩)) (Function.update rest ⟨u, by omega⟩ r))))
-                    (chainBad a' (chainVec x0 (mergeTail (u + 1)
-                      (Function.update pref ⟨u, by omega⟩ (Function.update rest ⟨u, by omega⟩ r
-                        ⟨u, by omega⟩)) (Function.update rest ⟨u, by omega⟩ r)))))
-                  (cont (Function.update rest ⟨u, by omega⟩ r ⟨u, by omega⟩,
-                    (H (a', Sum.inl (i, xi))).2))
-                  (u + 1, false)).toOuterMeasure {z | z.2.2 = true}).toReal =
-              stubBadMass H a' x0 (u + 1) (Function.update pref ⟨u, by omega⟩ r)
-                (cont (r, (H (a', Sum.inl (i, xi))).2)) := fun r => by
-            unfold stubBadMass
-            refine congrArg ((Fintype.card (Fin d → X) : ℝ)⁻¹ * ·)
-              (Finset.sum_congr rfl fun rest _ => ?_)
-            have hmt : mergeTail (u + 1) (Function.update pref ⟨u, by omega⟩ r)
-                (Function.update rest ⟨u, by omega⟩ r) =
-                mergeTail (u + 1) (Function.update pref ⟨u, by omega⟩ r) rest := by
-              funext j
-              by_cases hj : j.val < u + 1
-              · simp [mergeTail, hj]
-              · have hne' : j ≠ ⟨u, by omega⟩ := fun h => by
-                  have := congrArg Fin.val h; simp only at this; omega
-                simp [mergeTail, hj, Function.update_of_ne hne']
-            rw [Function.update_self, hmt]
-          simp_rw [hsimp]
-          refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
-            (ih _ (u + 1) _ (by omega)).trans hstep) (by positivity)).trans_eq ?_
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hX.ne']
-      · have heq : stubBadMass H a' x0 u pref
-            (OracleComp.query (Sum.inr (a', Sum.inl (i, xi))) >>= cont) =
-            stubBadMass H a' x0 u pref (cont (H (a', Sum.inl (i, xi)))) := by
-          unfold stubBadMass
-          congr 1
-          refine Finset.sum_congr rfl fun rest _ => ?_
-          have hstep' := runWith_withLatch_inr_pure
-            (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-            (chainBad a' (chainVec x0 (mergeTail u pref rest)))
-            (q := (a', Sum.inl (i, xi))) cont u u false (H (a', Sum.inl (i, xi)))
-            (by simp [stubNoYStep, hci, hxi])
-          have hbad0 : chainBad a' (chainVec x0 (mergeTail u pref rest)) u
-              (a', Sum.inl (i, xi)) (H (a', Sum.inl (i, xi))) u = false := by
-            simp [chainBad, show ¬ u < i.val by omega]
-          rw [hbad0, Bool.false_or] at hstep'
-          exact congrArg (fun μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal) hstep'
-        exact heq.le.trans ((ih _ u pref (by omega)).trans hstep)
-    · have hgt : u < i.val := Nat.lt_of_not_ge hle
-      have heq : stubBadMass H a' x0 u pref
-          (OracleComp.query (Sum.inr (a', Sum.inl (i, xi))) >>= cont) =
-          (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
-            ((runWith (OracleComp.withLatch (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-                (chainBad a' (chainVec x0 (mergeTail u pref rest))))
-              (cont (H (a', Sum.inl (i, xi))))
-              (u, decide (xi = rest ⟨i.val - 1, by omega⟩))).toOuterMeasure
-                {z | z.2.2 = true}).toReal := by
-        unfold stubBadMass
-        congr 1
-        refine Finset.sum_congr rfl fun rest _ => ?_
-        have hci := chainVec_castSucc_eq_rest_of_gt x0 u pref rest hgt
-        have hstep' := runWith_withLatch_inr_pure
-          (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-          (chainBad a' (chainVec x0 (mergeTail u pref rest)))
-          (q := (a', Sum.inl (i, xi))) cont u u false (H (a', Sum.inl (i, xi)))
-          (by simp [stubNoYStep, hle])
-        have hbad1 : chainBad a' (chainVec x0 (mergeTail u pref rest)) u
-            (a', Sum.inl (i, xi)) (H (a', Sum.inl (i, xi))) u =
-            decide (xi = rest ⟨i.val - 1, by omega⟩) := by
-          simp [chainBad, hgt, hci]
-        rw [hbad1, Bool.false_or] at hstep'
-        exact congrArg (fun μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal) hstep'
-      exact heq.le.trans ((stubBadMass_le_of_not_hit H a' x0 u pref ⟨i.val - 1, by omega⟩ xi
-        (cont (H (a', Sum.inl (i, xi)))) (ih _ u pref (by omega))).trans_eq hadd)
-  · have heq : stubBadMass H a x0 u pref
-        (OracleComp.query (Sum.inr (a', Sum.inl (i, xi))) >>= cont) =
-        stubBadMass H a x0 u pref (cont (H (a', Sum.inl (i, xi)))) := by
-      unfold stubBadMass
-      congr 1
-      refine Finset.sum_congr rfl fun rest _ => ?_
-      have hstep' := runWith_withLatch_inr_pure
-        (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
-        (chainBad a (chainVec x0 (mergeTail u pref rest)))
-        (q := (a', Sum.inl (i, xi))) cont u u false (H (a', Sum.inl (i, xi)))
-        (by simp [stubNoYStep, ha])
-      have hbad0 : chainBad a (chainVec x0 (mergeTail u pref rest)) u
-          (a', Sum.inl (i, xi)) (H (a', Sum.inl (i, xi))) u = false := by
-        simp [chainBad, ha]
-      rw [hbad0, Bool.false_or] at hstep'
-      exact congrArg (fun μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal) hstep'
-    exact heq.le.trans ((ih _ u pref (by omega)).trans hstep)
+    (h_upd : ∀ rest r μ, eval (Function.update rest ⟨u, by omega⟩ r) μ = eval rest μ)
+    {B : ℝ} (hih : ∀ r pref', stubLatchAvg H a x0 eval (u + 1) pref' (cont r) ≤ B) :
+    stubLatchAvg H a x0 eval u pref (OracleComp.query (Sum.inr (a, Sum.inl (i, xi))) >>= cont) ≤
+      B := by
+  let idx : Fin d := ⟨u, by omega⟩
+  unfold stubLatchAvg
+  conv_lhs =>
+    arg 2
+    arg 2
+    ext rest
+    rw [stubNoY_withLatch_query_eq H a _ (a, Sum.inl (i, xi)) cont u (u + 1)
+      (rest idx, (H (a, Sum.inl (i, xi))).2) false
+      (by
+        have hci := chainVec_castSucc_eq_of_le x0 u pref rest (by omega : i.val ≤ u)
+        have hsucc : chainVec x0 (mergeTail u pref rest) i.succ = rest idx := by
+          have hi_eq : i = idx := Fin.ext hi
+          change mergeTail u pref rest i = rest idx
+          simp [mergeTail, hi_eq, idx]
+        simp [stubNoYStep, hci, hxi, show i.val ≤ u by omega, hsucc,
+          show max u (i.val + 1) = u + 1 by omega])
+      (by simp [chainBad, show ¬ u < i.val by omega]),
+      ← mergeTail_succ_update (by omega) pref rest]
+  rw [sum_pi_eq_avg_update idx]
+  dsimp only [idx]
+  simp_rw [Function.update_self, mergeTail_update_eq (by omega : u < d) pref _ _, h_upd]
+  exact avg_le_of_forall _ fun r => hih _ _
+
+/-- Unified query-bounded induction engine for `stubNoYStep` under `OracleComp.withLatch`. -/
+public theorem stubLatchAvg_le {α : Type} [Fintype X] [Nonempty X]
+    [DecidableEq Salt] [DecidableEq X]
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X)
+    (eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ)
+    {guard T u : ℕ} (hgd : guard ≤ d) (base step : ℝ) (hstep_nn : 0 ≤ step)
+    (h_pure : ∀ u' (_pref' : Fin d → X) v, u' ≤ guard →
+      (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
+        eval rest (PMF.pure (v, u', false)) ≤ base)
+    (h_sample : ∀ rest m (μ : unifSpec m → PMF (α × ℕ × Bool)),
+      eval rest ((PMF.uniformOfFintype (unifSpec m)).bind μ) =
+        (Fintype.card (unifSpec m) : ℝ)⁻¹ * ∑ r : unifSpec m, eval rest (μ r))
+    (h_upd : ∀ u' (hu' : u' < guard) rest r μ,
+      eval (Function.update rest ⟨u', Nat.lt_of_lt_of_le hu' hgd⟩ r) μ = eval rest μ)
+    (h_flag : ∀ u' pref' (idx : Fin d) target q B, u' ≤ guard →
+      stubLatchAvg H a x0 eval u' pref' q ≤ B →
+      (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
+        eval rest (runWith (OracleComp.withLatch
+          (stubNoYStep H a (chainVec x0 (mergeTail u' pref' rest)))
+          (chainBad a (chainVec x0 (mergeTail u' pref' rest))))
+          q (u', decide (target = rest idx))) ≤ step + B)
+    (pref : Fin d → X)
+    {p : ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α}
+    (hp : p.IsQueryBounded T) (hu : u + T ≤ guard) :
+    stubLatchAvg H a x0 eval u pref p ≤ base + (T : ℝ) * step := by
+  induction hp generalizing u pref with
+  | pure v n =>
+    exact (show stubLatchAvg H a x0 eval u pref (pure v) ≤ base by
+      simpa [stubLatchAvg, runWith_pure] using h_pure u pref v (by omega)).trans
+      (by linarith [mul_nonneg (Nat.cast_nonneg n) hstep_nn])
+  | liftBind q cont n hcont ih =>
+    cases q with
+    | inl m =>
+      unfold stubLatchAvg
+      rw [Finset.sum_congr rfl fun rest _ => by rw [runWith_inl_bind, h_sample]]
+      simp_rw [← Finset.mul_sum]
+      rw [mul_left_comm, Finset.sum_comm, Finset.mul_sum]
+      simp only [Sum.elim_inl, add_zero]
+      exact avg_le_of_forall _ fun r => ih r pref (by simpa using hu)
+    | inr dq =>
+      simp only [Sum.elim_inr] at hu ⊢
+      have hmono : base + (n : ℝ) * step ≤ base + ((n + 1 : ℕ) : ℝ) * step := by
+        push_cast
+        linarith
+      have hadd : step + (base + (n : ℝ) * step) = base + ((n + 1 : ℕ) : ℝ) * step := by
+        push_cast
+        ring
+      rcases dq with ⟨a', body⟩
+      by_cases ha : a' = a
+      · subst ha
+        rcases body with ⟨i, xi⟩ | xd
+        · by_cases hle : i.val ≤ u
+          · by_cases hxi : xi = chainVec x0 pref i.castSucc
+            · by_cases hlt : i.val < u
+              · rw [stubLatchAvg_step_eq H a' x0 eval u pref _
+                  (chainVec x0 pref i.succ, (H (a', Sum.inl (i, xi))).2) cont
+                  (fun r => by
+                    rw [stubNoYStep, ite_eq_left ⟨rfl, hle, by
+                      rw [chainVec_castSucc_eq_of_le x0 u pref r hle, hxi]⟩,
+                      max_eq_left (by omega : i.val + 1 ≤ u)]
+                    simp [chainVec, mergeTail, hlt])
+                  (fun _ => by simp [chainBad, show ¬ u < i.val by omega])]
+                exact (ih _ pref (by omega)).trans hmono
+              · exact (stubLatchAvg_inl_unlock_le H a' x0 eval (by omega) hgd pref i (by omega)
+                  xi hxi cont (h_upd u (by omega)) fun r pref' => ih r pref' (by omega)).trans hmono
+            · rw [stubLatchAvg_step_eq H a' x0 eval u pref _ (H (a', Sum.inl (i, xi))) cont
+                (fun r => by simp [stubNoYStep, chainVec_castSucc_eq_of_le x0 u pref r hle, hxi])
+                (fun _ => by simp [chainBad, show ¬ u < i.val by omega])]
+              exact (ih _ pref (by omega)).trans hmono
+          · exact (stubLatchAvg_flag_le H a' x0 eval u pref _ ⟨i.val - 1, by omega⟩ xi cont
+              (fun _ => by simp [stubNoYStep, hle])
+              (fun r => by simp [chainBad, Nat.lt_of_not_ge hle,
+                chainVec_castSucc_eq_rest_of_gt x0 u pref r (Nat.lt_of_not_ge hle)])
+              (h_flag u pref ⟨i.val - 1, by omega⟩ xi _ _ (by omega)
+                (ih _ pref (by omega)))).trans_eq hadd
+        · exact (stubLatchAvg_flag_le H a' x0 eval u pref _ ⟨d - 1, by omega⟩ xd cont
+            (fun _ => by simp [stubNoYStep])
+            (fun r => by simp [chainBad, show u < d by omega,
+              chainVec_last_eq_rest_of_lt x0 u pref r (by omega)])
+            (h_flag u pref ⟨d - 1, by omega⟩ xd _ _ (by omega)
+              (ih _ pref (by omega)))).trans_eq hadd
+      · rw [stubLatchAvg_step_eq H a x0 eval u pref _ (H (a', body)) cont
+          (fun _ => by cases body <;> simp [stubNoYStep, ha])
+          (fun _ => by cases body <;> simp [chainBad, ha])]
+        exact (ih _ pref (by omega)).trans hmono
 
 /-- **Sharp `T / |X|` bad-latch bound.** For any `T`-query program with `u + T <= d`, the
 probability of latching `chainBad` under `stubNoYStep` is at most `T / |X|` (no factor of `d`,
@@ -473,114 +487,59 @@ public theorem stubBadMass_le {α : Type} [Fintype X] [Nonempty X]
     {p : ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α}
     (hp : p.IsQueryBounded T) (hu : u + T ≤ d) :
     stubBadMass H a x0 u pref p ≤ (T : ℝ) / (Fintype.card X : ℝ) := by
-  induction hp generalizing u pref with
-  | pure v n =>
-    have hz : stubBadMass H a x0 u pref (pure v) = 0 := by
-      unfold stubBadMass
-      have h0 : ∀ rest : Fin d → X,
-          (runWith (OracleComp.withLatch (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
-            (chainBad a (chainVec x0 (mergeTail u pref rest)))) (pure v) (u, false)).toOuterMeasure
-              {z | z.2.2 = true} = 0 := fun rest => by
-        rw [runWith_pure, PMF.toOuterMeasure_apply]
-        simp [PMF.pure_apply]
-      simp only [h0, ENNReal.toReal_zero, Finset.sum_const_zero, mul_zero]
-    rw [hz]
-    positivity
-  | liftBind q cont n hcont ih =>
-    cases q with
-    | inl m =>
-      have hcard : (0 : ℝ) < Fintype.card (unifSpec m) := by
-        exact_mod_cast Fintype.card_pos (α := unifSpec m)
-      have hrew : stubBadMass H a x0 u pref (OracleComp.query (Sum.inl m) >>= cont) =
-          (Fintype.card (unifSpec m) : ℝ)⁻¹ * ∑ r : unifSpec m,
-            stubBadMass H a x0 u pref (cont r) := by
-        unfold stubBadMass
-        have hterm : ∀ rest : Fin d → X,
-            ((runWith (OracleComp.withLatch (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
-                (chainBad a (chainVec x0 (mergeTail u pref rest))))
-              (OracleComp.query (Sum.inl m) >>= cont) (u, false)).toOuterMeasure
-                {z | z.2.2 = true}).toReal =
-            (Fintype.card (unifSpec m) : ℝ)⁻¹ * ∑ r : unifSpec m,
-              ((runWith (OracleComp.withLatch
-                  (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
-                  (chainBad a (chainVec x0 (mergeTail u pref rest))))
-                (cont r) (u, false)).toOuterMeasure {z | z.2.2 = true}).toReal := fun rest => by
-          rw [runWith_inl_bind, PMF.toOuterMeasure_bind_apply, tsum_fintype,
-            ENNReal.toReal_sum fun r _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-              (ne_top_of_le_ne_top ENNReal.one_ne_top (by
-                rw [PMF.toOuterMeasure_apply]
-                exact (tsum_le_tsum fun z => Set.indicator_le_self _ _ z).trans_eq
-                  (PMF.tsum_coe _)))]
-          simp_rw [ENNReal.toReal_mul]
-          rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-        simp_rw [hterm, ← Finset.mul_sum, mul_left_comm (Fintype.card (Fin d → X) : ℝ)⁻¹]
-        rw [Finset.sum_comm]
-      rw [hrew]
-      refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun r _ =>
-        ih r pref (by simpa using hu)) (by positivity)).trans_eq ?_
-      simp only [Sum.elim_inl, add_zero, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-        inv_mul_cancel_left₀ hcard.ne']
-    | inr dq =>
-      simp only [Sum.elim_inr] at hu ⊢
-      rcases dq with ⟨a', body⟩
-      cases body with
-      | inl ip =>
-        exact stubBadMass_inl_le H a x0 pref a' ip.1 ip.2 cont
-          (fun r u' pref' hu' => ih r pref' (by omega)) (by omega) hu
-      | inr xd =>
-        have hlt : u < d := by omega
-        have hadd : (Fintype.card X : ℝ)⁻¹ + (n : ℝ) / (Fintype.card X : ℝ) =
-            ((n + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-          rw [inv_eq_one_div, ← add_div]
-          push_cast; ring
-        by_cases ha : a' = a
-        · subst ha
-          have heq : stubBadMass H a' x0 u pref
-              (OracleComp.query (Sum.inr (a', Sum.inr xd)) >>= cont) =
-              (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ rest : Fin d → X,
-                ((runWith (OracleComp.withLatch
-                    (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-                    (chainBad a' (chainVec x0 (mergeTail u pref rest))))
-                  (cont (H (a', Sum.inr xd)))
-                  (u, decide (xd = rest ⟨d - 1, by omega⟩))).toOuterMeasure
-                    {z | z.2.2 = true}).toReal := by
-            unfold stubBadMass
-            congr 1
-            refine Finset.sum_congr rfl fun rest _ => ?_
-            have hlast := chainVec_last_eq_rest_of_lt x0 u pref rest hlt
-            have hstep' := runWith_withLatch_inr_pure
-              (stubNoYStep H a' (chainVec x0 (mergeTail u pref rest)))
-              (chainBad a' (chainVec x0 (mergeTail u pref rest)))
-              (q := (a', Sum.inr xd)) cont u u false (H (a', Sum.inr xd))
-              (by simp [stubNoYStep])
-            have hbad1 : chainBad a' (chainVec x0 (mergeTail u pref rest)) u
-                (a', Sum.inr xd) (H (a', Sum.inr xd)) u =
-                decide (xd = rest ⟨d - 1, by omega⟩) := by
-              simp [chainBad, hlt, hlast]
-            rw [hbad1, Bool.false_or] at hstep'
-            exact congrArg (fun μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal) hstep'
-          exact heq.le.trans ((stubBadMass_le_of_not_hit H a' x0 u pref ⟨d - 1, by omega⟩ xd
-            (cont (H (a', Sum.inr xd))) (ih _ pref (by omega))).trans_eq hadd)
-        · have heq : stubBadMass H a x0 u pref
-              (OracleComp.query (Sum.inr (a', Sum.inr xd)) >>= cont) =
-              stubBadMass H a x0 u pref (cont (H (a', Sum.inr xd))) := by
-            unfold stubBadMass
-            congr 1
-            refine Finset.sum_congr rfl fun rest _ => ?_
-            have hstep' := runWith_withLatch_inr_pure
-              (stubNoYStep H a (chainVec x0 (mergeTail u pref rest)))
-              (chainBad a (chainVec x0 (mergeTail u pref rest)))
-              (q := (a', Sum.inr xd)) cont u u false (H (a', Sum.inr xd))
-              (by simp [stubNoYStep])
-            have hbad0 : chainBad a (chainVec x0 (mergeTail u pref rest)) u
-                (a', Sum.inr xd) (H (a', Sum.inr xd)) u = false := by
-              simp [chainBad, ha]
-            rw [hbad0, Bool.false_or] at hstep'
-            exact congrArg (fun μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal) hstep'
-          have hstep : (n : ℝ) / (Fintype.card X : ℝ) ≤
-              ((n + 1 : ℕ) : ℝ) / (Fintype.card X : ℝ) := by
-            gcongr; omega
-          exact heq.le.trans ((ih _ pref (by omega)).trans hstep)
+  let eval : (Fin d → X) → PMF (α × ℕ × Bool) → ℝ :=
+    fun _ μ => (μ.toOuterMeasure {z | z.2.2 = true}).toReal
+  have h := stubLatchAvg_le H a x0 eval (guard := d) le_rfl 0 (Fintype.card X : ℝ)⁻¹
+    (by positivity)
+    (fun u' _ v _ => by
+      have hz : ∀ rest : Fin d → X, eval rest (PMF.pure (v, u', false)) = 0 := fun rest => by
+        rw [show eval rest _ = ((PMF.pure (v, u', false)).toOuterMeasure {z | z.2.2 = true}).toReal
+          from rfl, PMF.toOuterMeasure_apply, tsum_eq_single (v, u', false)]
+        · simp
+        · intro z hz; simp [PMF.pure_apply, hz]
+      simp [hz])
+    (fun _ m μ => by
+      dsimp only [eval]
+      rw [PMF.toOuterMeasure_bind_apply, tsum_fintype,
+        ENNReal.toReal_sum fun _ _ => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+          (ne_top_of_le_ne_top ENNReal.one_ne_top (by
+            rw [PMF.toOuterMeasure_apply]
+            exact (tsum_le_tsum fun z => Set.indicator_le_self _ _ z).trans_eq (PMF.tsum_coe _)))]
+      simp_rw [ENNReal.toReal_mul]
+      rw [Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul])
+    (fun _ _ _ _ _ => rfl)
+    (fun u' pref' idx target q _ _ hB => stubBadMass_le_of_not_hit H a x0 u' pref' idx target q hB)
+    pref hp hu
+  simpa only [stubLatchAvg, stubBadMass, eval, zero_add, div_eq_mul_inv] using h
+
+/-- Pointwise decoupling bound comparing `plantChain` with `stubNoYStep` for any post-processing
+`k : alpha -> PMF Bool`. -/
+public theorem abs_plantChain_bind_sub_stubNoY_le {α : Type}
+    [DecidableEq Salt] [DecidableEq X] {T : ℕ}
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x : Fin (d + 1) → X)
+    (y : BitString mLen)
+    (p : ProbOracleComp (fun _ : VdeDomain Salt X d => VdeRange X mLen) α)
+    (k : α → PMF Bool) (hp : p.IsQueryBounded T) (hTd : T ≤ d) :
+    |((ProbComp.eval (p.run fun q => pure (plantChain H a x y q))).bind k true).toReal -
+        (((runWith (stubNoYStep H a x) p 0).map Prod.fst).bind k true).toReal| ≤
+      ((runWith (OracleComp.withLatch (stubNoYStep H a x) (chainBad a x)) p
+          (0, false)).toOuterMeasure {z | match z with | (_, _, flag) => flag = true}).toReal := by
+  have hiub := identicalUntilBad_realStep_stubStep H a x y
+  have hdiff := hiub.abs_sub_le p (0, false) (fun z => k z.1) true
+  have hbind (h : (q : VdeDomain Salt X d) → StateT ℕ PMF (VdeRange X mLen)) :
+      ((runWith (OracleComp.withLatch h (chainBad a x)) p (0, false)).bind fun z => k z.1) =
+        ((runWith h p 0).map Prod.fst).bind k := by
+    have hm : ((runWith (OracleComp.withLatch h (chainBad a x)) p (0, false)).bind
+        fun z => k z.1) =
+        (((runWith (OracleComp.withLatch h (chainBad a x)) p (0, false)).map
+          (Prod.map id Prod.fst)).map Prod.fst).bind k := by
+      rw [PMF.map_comp, PMF.bind_map]; rfl
+    rw [hm, runWith_withLatch_map_fst]
+  rw [hbind (realStep H a x y), runWith_realStep_map_fst,
+    runWith_stubStep_eq_noY H a x y hp (by omega) false,
+    hbind (stubNoYStep H a x), hiub.bad_eq p (0, false),
+    runWith_stubStep_eq_noY H a x y hp (by omega) false] at hdiff
+  exact hdiff
 
 /-- **Core pre-depth-`d` decoupling lemma.** For any `T`-query Boolean program with `T <= d`,
 replacing `plantChain H a (chainVec x0 tail) y` with the mask-free lazy oracle `stubNoYStep`
@@ -596,51 +555,19 @@ public theorem abs_plantChain_sub_stubNoY_le [Fintype X] [Nonempty X]
         ((Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
           (((runWith (stubNoYStep H a (chainVec x0 tail)) p 0).map Prod.fst) true).toReal)| ≤
       (T : ℝ) / (Fintype.card X : ℝ) := by
-  have hpoint : ∀ tail : Fin d → X,
-      |Pr[p.run fun q => pure (plantChain H a (chainVec x0 tail) y q)] -
-          (((runWith (stubNoYStep H a (chainVec x0 tail)) p 0).map Prod.fst) true).toReal| ≤
-        ((runWith (OracleComp.withLatch (stubNoYStep H a (chainVec x0 tail))
-            (chainBad a (chainVec x0 tail))) p (0, false)).toOuterMeasure
-          {z | z.2.2 = true}).toReal := fun tail => by
-    let x := chainVec x0 tail
-    have hiub := identicalUntilBad_realStep_stubStep H a x y
-    have hdiff := hiub.abs_sub_le p (0, false) (fun z => PMF.pure z.1) true
-    have hreal : ((runWith (OracleComp.withLatch (realStep H a x y) (chainBad a x)) p
-          (0, false)).bind fun z => PMF.pure z.1) =
-        ProbComp.eval (p.run fun q => pure (plantChain H a x y q)) := by
-      have hm : ((runWith (OracleComp.withLatch (realStep H a x y) (chainBad a x)) p
-          (0, false)).bind fun z => PMF.pure z.1) =
-          ((runWith (OracleComp.withLatch (realStep H a x y) (chainBad a x)) p (0, false)).map
-            (Prod.map id Prod.fst)).map Prod.fst := by
-        rw [PMF.map_comp]
-        rfl
-      rw [hm, runWith_withLatch_map_fst, runWith_realStep_map_fst]
-    have hstub : ((runWith (OracleComp.withLatch (stubStep H a x y) (chainBad a x)) p
-          (0, false)).bind fun z => PMF.pure z.1) =
-        (runWith (stubNoYStep H a x) p 0).map Prod.fst := by
-      rw [runWith_stubStep_eq_noY H a x y hp (by omega) false]
-      have hm : ((runWith (OracleComp.withLatch (stubNoYStep H a x) (chainBad a x)) p
-          (0, false)).bind fun z => PMF.pure z.1) =
-          ((runWith (OracleComp.withLatch (stubNoYStep H a x) (chainBad a x)) p (0, false)).map
-            (Prod.map id Prod.fst)).map Prod.fst := by
-        rw [PMF.map_comp]
-        rfl
-      rw [hm, runWith_withLatch_map_fst]
-    rw [hreal, hstub, hiub.bad_eq p (0, false),
-      runWith_stubStep_eq_noY H a x y hp (by omega) false] at hdiff
-    exact hdiff
   rw [← mul_sub, ← Finset.sum_sub_distrib, abs_mul,
     abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card (Fin d → X) : ℝ)⁻¹)]
   refine (mul_le_mul_of_nonneg_left
-    ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun tail _ => hpoint tail))
+    ((Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun tail _ => by
+      simpa only [PMF.bind_pure] using
+        abs_plantChain_bind_sub_stubNoY_le H a (chainVec x0 tail) y p PMF.pure hp hTd))
     (by positivity)).trans ?_
   have heq : (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
         ((runWith (OracleComp.withLatch (stubNoYStep H a (chainVec x0 tail))
             (chainBad a (chainVec x0 tail))) p (0, false)).toOuterMeasure
           {z | z.2.2 = true}).toReal =
       stubBadMass H a x0 0 (fun _ => x0) p := by
-    unfold stubBadMass
-    simp_rw [mergeTail_zero]
+    unfold stubBadMass; simp_rw [mergeTail_zero]
   exact heq.le.trans (stubBadMass_le H a x0 (fun _ => x0) hp (by omega))
 
 

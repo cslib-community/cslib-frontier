@@ -10,35 +10,19 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.LazyUnlock
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableDelayEnc.BFROMHelpers
-import CslibFrontier.Languages.Probabilistic.Oracle.RunProb
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
-# Unconditional `(P, T)`-`BF-ROM` Pre-Depth-`d` Security for Salted Verifiable Delay Encryption
+# Stage-1 and Fresh-Salt Hybrid Engine for `(P, T)`-`BF-ROM` Salted Verifiable Delay Encryption
 
-Proves unconditional `(P, T)`-`BF-ROM` bounds (zero computational assumptions, no collision term,
-no factor of `d`) for salted random-oracle verifiable delay encryption using:
-
-* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.sum_toReal_plantChain_eq` (`Planting.lean`) and
-  `abs_plantChain_sub_stubNoY_le` / `prob_plantChain_eq_last_le` (`LazyUnlock.lean`,
-  `EndpointGuess.lean`).
-* `Cslib.ProbOracleComp.identicalUntilBad_latchHandler` and `sum_predHitProb_le` from
-  `CslibFrontier.Languages.Probabilistic.Oracle.Latch` to decouple stage 1 from the fresh per-puzzle
-  salt `a`.
-
-## Main results
-
-* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.bfrom_saltedVdeLR_le`: for any `T1 : Nat` and
-  `T2 <= d`, left-vs-right IND-CPA advantage is at most `(P + 2 * T1) / |Salt| + 2 * T2 / |X|`.
-* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.bfrom_saltedVdeRealIdeal_le`: same bound for
-  real-vs-ideal IND$-CPA.
-* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.bfrom_saltedVdeSolve_le`: for any `T < d`,
-  chain-endpoint recovery probability is at most `P / |Salt| + (T + 1) / |X|`.
-* `Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc.bfrom_saltedVdeKey_le`: for any `T <= d`,
-  mask recovery probability is at most `P / |Salt| + T / |X| + 1 / |BitString mLen|`.
+Internal hybrid bridge proving:
+* `saltExpProb` (generalizing `realSaltProb` over any message selector `mOf`), `idealSaltProb`,
+  and `stubMidProb`.
+* `abs_avg_saltExp_sub_stubMid_le` and `abs_avg_realSalt_sub_stubMid_le`.
+* `bfrom_saltedVde_avg_bound`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableDelayEnc
@@ -65,17 +49,25 @@ variable {Salt X State : Type} {mLen d : ℕ}
             (runWith (stubNoYStep H a (chainVec x0 tail))
               (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true |>.toReal
 
-/-- Real left/right experiment acceptance probability conditioned on oracle `H` and salt `a`. -/
-@[expose] public noncomputable def realSaltProb [Fintype X] [Nonempty X]
-    (side : Bool) (B : VdeOnline Salt X State mLen d)
+/-- Real experiment acceptance probability for an arbitrary stage-1 message selector `mOf`,
+conditioned on oracle `H` and salt `a`. -/
+@[expose] public noncomputable def saltExpProb [Fintype X] [Nonempty X]
+    (mOf : ((BitString mLen × BitString mLen) × State) → BitString mLen)
+    (B : VdeOnline Salt X State mLen d)
     (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) : ℝ :=
   Pr[(do
     match ← B none with
     | .inr b => pure b
-    | .inl ((m0, m1), st) =>
+    | .inl p =>
       let x0 ← ProbOracleComp.sample ($ᵗ X)
-      let ct ← vdeEncryptM a x0 (if side then m1 else m0)
-      saltedVdeStage2 B st ct).run fun q => pure (H q)]
+      let ct ← vdeEncryptM a x0 (mOf p)
+      saltedVdeStage2 B p.2 ct).run fun q => pure (H q)]
+
+/-- Real left/right experiment acceptance probability conditioned on oracle `H` and salt `a`. -/
+@[expose] public noncomputable def realSaltProb [Fintype X] [Nonempty X]
+    (side : Bool) (B : VdeOnline Salt X State mLen d)
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) : ℝ :=
+  saltExpProb (fun ((m0, m1), _) => if side then m1 else m0) B H a
 
 /-- Ideal experiment acceptance probability conditioned on oracle `H` and salt `a`. -/
 @[expose] public noncomputable def idealSaltProb [Fintype X] [Nonempty X]
@@ -89,120 +81,75 @@ variable {Salt X State : Type} {mLen d : ℕ}
       let r ← ProbOracleComp.sample ($ᵗ BitString mLen)
       saltedVdeStage2 B st ⟨a, x0, r⟩).run fun q => pure (H q)]
 
-private theorem realSaltProb_eq_avg [Fintype Salt] [DecidableEq Salt]
+/-- Expands `saltExpProb` by pulling out the uniform initial seed `x0 : X`. -/
+public theorem saltExpProb_eq_x0_avg [Fintype X] [Nonempty X]
+    (mOf : ((BitString mLen × BitString mLen) × State) → BitString mLen)
+    (B : VdeOnline Salt X State mLen d)
+    (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) :
+    saltExpProb mOf B H a =
+      (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+        (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
+          match r with
+          | .inr b => PMF.pure b
+          | .inl p =>
+            ProbComp.eval ((saltedVdeStage2 B p.2
+              ⟨a, x0, mOf p + vdeH2 H a (vdeChain H a x0 d le_rfl)⟩).run
+                fun q => pure (H q))) true).toReal := by
+  unfold saltExpProb
+  exact (eval_match_sample_eq_avg H B fun p x0 => do
+    let ct ← vdeEncryptM a x0 (mOf p)
+    saltedVdeStage2 B p.2 ct).trans (by
+      simp only [run_bind, run_vdeEncryptM, pure_bind, vdeEncrypt]
+      rfl)
+
+private theorem saltExpProb_eq_avg [Fintype Salt] [DecidableEq Salt]
     [Fintype X] [Nonempty X] [DecidableEq X] {P : ℕ}
     (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
-    (side : Bool) (B : VdeOnline Salt X State mLen d) {a : Salt}
-    (ha : a ∉ badSalts O) :
-    ∑ H, (O.toPMF H).toReal * realSaltProb side B H a =
+    (mOf : ((BitString mLen × BitString mLen) × State) → BitString mLen)
+    (B : VdeOnline Salt X State mLen d) {a : Salt} (ha : a ∉ badSalts O) :
+    ∑ H, (O.toPMF H).toReal * saltExpProb mOf B H a =
       ∑ H, (O.toPMF H).toReal *
         ((Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
-          (Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ *
-            ∑ tail : Fin d → X, ∑ y : BitString mLen,
+          (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ y : BitString mLen,
+            (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
               (((ProbComp.eval ((B none).run fun q =>
                   pure (plantChain H a (chainVec x0 tail) y q))).bind fun r =>
                 match r with
                 | .inr b => PMF.pure b
-                | .inl ((m0, m1), st) =>
-                  ProbComp.eval ((saltedVdeStage2 B st
-                    ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
+                | .inl p =>
+                  ProbComp.eval ((saltedVdeStage2 B p.2
+                    ⟨a, x0, mOf p + y⟩).run fun q =>
                       pure (plantChain H a (chainVec x0 tail) y q))) true).toReal) := by
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have hfree := not_mem_badSalts_free O ha
-  have hinner : ∀ H : VdeDomain Salt X d → VdeRange X mLen,
-      realSaltProb side B H a =
-        (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
-          (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
-            match r with
-            | .inr b => PMF.pure b
-            | .inl ((m0, m1), st) =>
-              ProbComp.eval ((saltedVdeStage2 B st
-                ⟨a, x0, (if side then m1 else m0) +
-                  vdeH2 H a (vdeChain H a x0 d le_rfl)⟩).run
-                  fun q => pure (H q))) true).toReal := by
-    intro H
-    unfold realSaltProb
-    rw [run_bind, ProbComp.eval_bind, Probability.PMF.bind_apply_toReal_tsum]
-    have hrew : ∀ r : ((BitString mLen × BitString mLen) × State) ⊕ Bool,
-        (((match r with
-            | Sum.inr b => pure b
-            | Sum.inl ((m0, m1), st) => do
-              let x0 ← ProbOracleComp.sample ($ᵗ X)
-              let ct ← vdeEncryptM a x0 (if side then m1 else m0)
-              saltedVdeStage2 B st ct).run fun q => pure (H q)).eval true).toReal =
-          (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
-            ((match r with
-              | Sum.inr b => PMF.pure b
-              | Sum.inl ((m0, m1), st) =>
-                ProbComp.eval ((saltedVdeStage2 B st
-                  ⟨a, x0, (if side then m1 else m0) +
-                    vdeH2 H a (vdeChain H a x0 d le_rfl)⟩).run fun q => pure (H q)))
-                true).toReal := by
-      intro r
-      cases r with
-      | inr b =>
-        simp only [run_pure, ProbComp.eval_pure, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
-          inv_mul_cancel_left₀ hX.ne']
-      | inl p =>
-        rcases p with ⟨⟨m0, m1⟩, st⟩
-        simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
-          Probability.PMF.bind_apply_toReal, Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-          div_eq_inv_mul, run_vdeEncryptM, pure_bind, vdeEncrypt]
-    simp_rw [hrew]
-    rw [show (∑' r, _ * ((Fintype.card X : ℝ)⁻¹ * _)) =
-        (Fintype.card X : ℝ)⁻¹ * ∑' r, _ * ∑ x0 : X, _ from by
-      rw [← tsum_mul_left]; exact tsum_congr fun _ => by ring]
-    rw [← tsum_pmf_mul_sum (C := 1) _ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩]
-    congr 1
-    exact Finset.sum_congr rfl fun x0 _ => (Probability.PMF.bind_apply_toReal_tsum _ _ _).symm
-  conv_lhs => arg 2; ext H; rw [hinner H, Finset.mul_sum, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  conv_rhs => arg 2; ext H; rw [← mul_assoc, Finset.mul_sum]
-  conv_rhs => rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun x0 _ => ?_
-  simp_rw [show ∀ (a b c : ℝ), a * (b * c) = b * (a * c) from fun _ _ _ => by ring,
+  simp_rw [saltExpProb_eq_x0_avg mOf B _ a, mul_left_comm (O.toPMF _).toReal (Fintype.card X : ℝ)⁻¹,
     ← Finset.mul_sum]
-  conv_rhs =>
-    rw [Finset.mul_sum]
-    arg 2; ext i
-    rw [show ∀ (u v w z : ℝ), u * (v * w * z) = w * (u * (v * z)) from fun _ _ _ _ => by ring]
-  rw [← Finset.mul_sum]
-  refine congrArg ((Fintype.card X : ℝ)⁻¹ * ·) ?_
-  let ψ : (Fin (d + 1) → X) → BitString mLen → (VdeDomain Salt X d → VdeRange X mLen) → ℝ :=
-    fun _ y H' =>
+  refine congrArg ((Fintype.card X : ℝ)⁻¹ * ·) (by
+    rw [show (∑ H, (O.toPMF H).toReal * ∑ x0, _) = ∑ x0, ∑ H, (O.toPMF H).toReal * _ by
+      simp_rw [Finset.mul_sum]
+      exact Finset.sum_comm]
+    refine (Finset.sum_congr rfl fun x0 _ => sum_toReal_plantChain_avg_eq O ha x0 fun _ y H' =>
       (((ProbComp.eval ((B none).run fun q => pure (H' q))).bind fun r =>
         match r with
         | .inr b => PMF.pure b
-        | .inl ((m0, m1), st) =>
-          ProbComp.eval ((saltedVdeStage2 B st
-            ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q => pure (H' q))) true).toReal
-  have hpl := sum_toReal_plantChain_eq O hfree x0 ψ
-  refine hpl.trans ?_
-  have hcast : ((Fintype.card X ^ d * Fintype.card (BitString mLen) : ℝ)⁻¹) =
-      (Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ := by
-    simp [mul_inv_rev, mul_comm]
-  rw [hcast]
-  simp_rw [Finset.mul_sum]
-  rw [Finset.sum_comm]
-  conv_lhs => arg 2; ext tail; rw [Finset.sum_comm]
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm
+        | .inl p => ProbComp.eval ((saltedVdeStage2 B p.2 ⟨a, x0, mOf p + y⟩).run fun q =>
+            pure (H' q))) true).toReal).trans ?_
+    rw [Finset.sum_comm]
+    exact Finset.sum_congr rfl fun _ _ => by simp_rw [← Finset.mul_sum])
 
-private theorem abs_avg_stage1_real_sub_stub_le [Fintype X] [Nonempty X]
+private theorem abs_avg_stage1_sub_stub_le [Fintype X] [Nonempty X]
     [DecidableEq Salt] [DecidableEq X] {T₂ : ℕ}
-    (side : Bool) (B : VdeOnline Salt X State mLen d)
+    (mOf : ((BitString mLen × BitString mLen) × State) → BitString mLen)
+    (B : VdeOnline Salt X State mLen d)
     (hT₂ : ∀ st ct, (B (some (st, ct))).IsQueryBounded T₂)
     (hTd : T₂ ≤ d) (H : VdeDomain Salt X d → VdeRange X mLen) (a : Salt) (x0 : X) :
-    |((Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ *
-          ∑ tail : Fin d → X, ∑ y : BitString mLen,
+    |((Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ y : BitString mLen,
+          (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
             (((ProbComp.eval ((B none).run fun q =>
                 pure (plantChain H a (chainVec x0 tail) y q))).bind fun r =>
               match r with
               | .inr b => PMF.pure b
-              | .inl ((m0, m1), st) =>
-                ProbComp.eval ((saltedVdeStage2 B st
-                  ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-                    pure (plantChain H a (chainVec x0 tail) y q))) true).toReal) -
+              | .inl p =>
+                ProbComp.eval ((saltedVdeStage2 B p.2 ⟨a, x0, mOf p + y⟩).run fun q =>
+                  pure (plantChain H a (chainVec x0 tail) y q))) true).toReal) -
         (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
           match r with
           | .inr b => PMF.pure b
@@ -213,200 +160,96 @@ private theorem abs_avg_stage1_real_sub_stub_le [Fintype X] [Nonempty X]
                   (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal| ≤
       stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ) := by
   let μ₁ := ProbComp.eval ((B none).run fun q => pure (H q))
-  let mid : ℝ := (Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ *
-    ∑ tail : Fin d → X, ∑ y : BitString mLen,
-      ((μ₁.bind fun r =>
-        match r with
-        | .inr b => PMF.pure b
-        | .inl ((m0, m1), st) =>
-          ProbComp.eval ((saltedVdeStage2 B st
-            ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-              pure (plantChain H a (chainVec x0 tail) y q))) true).toReal
-  have h1 : |((Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ *
-          ∑ tail : Fin d → X, ∑ y : BitString mLen,
-            (((ProbComp.eval ((B none).run fun q =>
-                pure (plantChain H a (chainVec x0 tail) y q))).bind fun r =>
-              match r with
-              | .inr b => PMF.pure b
-              | .inl ((m0, m1), st) =>
-                ProbComp.eval ((saltedVdeStage2 B st
-                  ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-                    pure (plantChain H a (chainVec x0 tail) y q))) true).toReal) - mid| ≤
-      stage1HitProb H a B := by
-    rw [← mul_sub, ← Finset.sum_sub_distrib]
-    simp_rw [← Finset.sum_sub_distrib]
-    rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card (Fin d → X) : ℝ)⁻¹ *
-      (Fintype.card (BitString mLen) : ℝ)⁻¹)]
-    have hpt := fun tail y => abs_run_stage1_plantChain_sub_le H a (chainVec x0 tail) y B
-      (fun r => match r with
-        | .inr b => PMF.pure b
-        | .inl ((m0, m1), st) =>
-          ProbComp.eval ((saltedVdeStage2 B st
-            ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-              pure (plantChain H a (chainVec x0 tail) y q)))
-    refine (mul_le_mul_of_nonneg_left
-      ((Finset.abs_sum_le_sum_abs _ Finset.univ).trans <| Finset.sum_le_sum fun tail _ =>
-        (Finset.abs_sum_le_sum_abs _ Finset.univ).trans <| Finset.sum_le_sum fun y _ => hpt tail y)
-      (by positivity : (0 : ℝ) ≤ (Fintype.card (Fin d → X) : ℝ)⁻¹ *
-        (Fintype.card (BitString mLen) : ℝ)⁻¹)).trans_eq ?_
-    have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
-    have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-    field_simp [hT.ne', hB.ne']
-  have h2 : |mid - ((μ₁.bind fun r =>
-        match r with
-        | .inr b => PMF.pure b
-        | .inl (_, st) =>
-          (PMF.uniformOfFintype (Fin d → X)).bind fun tail =>
-            (PMF.uniformOfFintype (BitString mLen)).bind fun c =>
-              (runWith (stubNoYStep H a (chainVec x0 tail))
-                (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal| ≤
+  let k : BitString mLen → (Fin d → X) → ((BitString mLen × BitString mLen) × State) ⊕ Bool →
+      PMF Bool := fun y tail r => match r with
+    | .inr b => PMF.pure b
+    | .inl p => ProbComp.eval ((saltedVdeStage2 B p.2 ⟨a, x0, mOf p + y⟩).run fun q =>
+        pure (plantChain H a (chainVec x0 tail) y q))
+  let mid : ℝ := (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ y,
+    (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail, ((μ₁.bind (k y tail)) true).toReal
+  have h1 : _ ≤ stage1HitProb H a B :=
+    abs_avg_sub_le _ _ fun y => abs_avg_sub_le _ _ fun tail =>
+      abs_run_stage1_plantChain_sub_le H a (chainVec x0 tail) y B (k y tail)
+  let fL := fun r => (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ y,
+    (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail, (k y tail r true).toReal
+  have hmid : mid = ∑' r, (μ₁ r).toReal * fL r := by
+    dsimp only [mid, fL]; simp_rw [Probability.PMF.bind_apply_toReal_tsum]
+    exact avg2_tsum_pmf_mul μ₁ (fun r y tail => (k y tail r true).toReal)
+      (fun _ _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩)
+  have h2 : |mid - ((μ₁.bind fun r => match r with
+      | .inr b => PMF.pure b
+      | .inl (_, st) => (PMF.uniformOfFintype (Fin d → X)).bind fun tail =>
+          (PMF.uniformOfFintype (BitString mLen)).bind fun c =>
+            (runWith (stubNoYStep H a (chainVec x0 tail))
+              (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal| ≤
       (T₂ : ℝ) / (Fintype.card X : ℝ) := by
-    have hmid : mid = ∑' r, (μ₁ r).toReal *
-        match r with
-        | .inr b => (PMF.pure b true).toReal
-        | .inl ((m0, m1), st) =>
-          (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ c : BitString mLen,
-            (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
-              Pr[(saltedVdeStage2 B st ⟨a, x0, c⟩).run fun q =>
-                pure (plantChain H a (chainVec x0 tail) (c + (if side then m1 else m0)) q)] := by
-      dsimp only [mid]
-      let g : ((BitString mLen × BitString mLen) × State) ⊕ Bool →
-          (Fin d → X) → BitString mLen → ℝ := fun r tail y =>
-        ((match r with
-          | .inr b => PMF.pure b
-          | .inl ((m0, m1), st) =>
-            ProbComp.eval ((saltedVdeStage2 B st
-              ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-                pure (plantChain H a (chainVec x0 tail) y q))) true).toReal
-      have hg01 : ∀ r tail y, 0 ≤ g r tail y ∧ g r tail y ≤ 1 :=
-        fun _ _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩
-      have hswap1 : ∀ tail : Fin d → X,
-          ∑ y : BitString mLen,
-            ((μ₁.bind fun r =>
-              match r with
-              | .inr b => PMF.pure b
-              | .inl ((m0, m1), st) =>
-                ProbComp.eval ((saltedVdeStage2 B st
-                  ⟨a, x0, (if side then m1 else m0) + y⟩).run fun q =>
-                    pure (plantChain H a (chainVec x0 tail) y q))) true).toReal =
-            ∑' r, (μ₁ r).toReal * ∑ y : BitString mLen, g r tail y := fun tail => by
-        simp_rw [Probability.PMF.bind_apply_toReal_tsum]
-        exact tsum_pmf_mul_sum (C := 1) μ₁ (fun r y => g r tail y) (fun r y => hg01 r tail y)
-      simp_rw [hswap1]
-      rw [tsum_pmf_mul_sum (C := (Fintype.card (BitString mLen) : ℝ)) μ₁
-        (fun r tail => ∑ y : BitString mLen, g r tail y)
-        (fun r tail => ⟨Finset.sum_nonneg fun y _ => (hg01 r tail y).1,
-          (Finset.sum_le_card_nsmul Finset.univ _ 1 fun y _ => (hg01 r tail y).2).trans_eq
-            (by simp)⟩)]
-      · rw [← tsum_mul_left]
-        refine tsum_congr fun r => ?_
-        cases r with
-        | inr b =>
-          have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
-          have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-          simp only [g, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-          field_simp [hT.ne', hB.ne']
-        | inl p =>
-          rcases p with ⟨⟨m0, m1⟩, st⟩
-          let m := if side then m1 else m0
-          have hrew : ∑ tail : Fin d → X, ∑ y : BitString mLen,
-                Pr[(saltedVdeStage2 B st ⟨a, x0, m + y⟩).run fun q =>
-                  pure (plantChain H a (chainVec x0 tail) y q)] =
-              ∑ c : BitString mLen, ∑ tail : Fin d → X,
-                Pr[(saltedVdeStage2 B st ⟨a, x0, c⟩).run fun q =>
-                  pure (plantChain H a (chainVec x0 tail) (c + m) q)] := by
-            rw [Finset.sum_comm]
-            refine (Equiv.sum_comp (Equiv.addRight m) fun y =>
-              ∑ tail : Fin d → X, Pr[(saltedVdeStage2 B st ⟨a, x0, m + y⟩).run fun q =>
-                pure (plantChain H a (chainVec x0 tail) y q)]).symm.trans ?_
-            refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun tail _ => ?_
-            have h1' : m + (c + m) = c := by rw [add_comm c m, ← add_assoc]; simp
-            simp [h1']
-          rw [show (Fintype.card (Fin d → X) : ℝ)⁻¹ * (Fintype.card (BitString mLen) : ℝ)⁻¹ *
-              ((μ₁ (Sum.inl ((m0, m1), st))).toReal *
-                ∑ tail : Fin d → X, ∑ y : BitString mLen,
-                  Pr[(saltedVdeStage2 B st ⟨a, x0, m + y⟩).run fun q =>
-                    pure (plantChain H a (chainVec x0 tail) y q)]) =
-              (μ₁ (Sum.inl ((m0, m1), st))).toReal *
-                ((Fintype.card (BitString mLen) : ℝ)⁻¹ * (Fintype.card (Fin d → X) : ℝ)⁻¹ *
-                  ∑ tail : Fin d → X, ∑ y : BitString mLen,
-                    Pr[(saltedVdeStage2 B st ⟨a, x0, m + y⟩).run fun q =>
-                      pure (plantChain H a (chainVec x0 tail) y q)]) by ring, hrew]
-          simp_rw [← Finset.mul_sum]
-          ring
-    have hrhs : ((μ₁.bind fun r =>
-          match r with
-          | .inr b => PMF.pure b
-          | .inl (_, st) =>
-            (PMF.uniformOfFintype (Fin d → X)).bind fun tail =>
-              (PMF.uniformOfFintype (BitString mLen)).bind fun c =>
-                (runWith (stubNoYStep H a (chainVec x0 tail))
-                  (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal =
-        ∑' r, (μ₁ r).toReal *
-          match r with
-          | .inr b => (PMF.pure b true).toReal
-          | .inl (_, st) =>
-            (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ c : BitString mLen,
-              (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
-                (((runWith (stubNoYStep H a (chainVec x0 tail))
-                  (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal := by
-      rw [Probability.PMF.bind_apply_toReal_tsum]
-      refine tsum_congr fun r => ?_
-      cases r with
-      | inr b => rfl
-      | inl p =>
-        congr 1
-        simp_rw [Probability.PMF.bind_apply_toReal,
-          Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, Finset.mul_sum]
-        rw [Finset.sum_comm]
-        simp_rw [← Finset.mul_sum]
-        ring
-    rw [hmid, hrhs]
-    refine abs_tsum_pmf_sub_le μ₁ _ _ ?_ ?_ ?_
-    · intro r
-      cases r with
-      | inr b => exact ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩
-      | inl _ =>
-        have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
-        have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-        refine ⟨by positivity, ?_⟩
-        refine (mul_le_mul_of_nonneg_left
-          (Finset.sum_le_card_nsmul Finset.univ _ 1 fun _ _ =>
-            (mul_le_mul_of_nonneg_left
-              (Finset.sum_le_card_nsmul Finset.univ _ 1 fun _ _ =>
-                pmf_toReal_le_one _ _) (by positivity)).trans_eq (by simp))
-          (by positivity)).trans_eq (by simp)
-    · intro r
-      cases r with
-      | inr b => exact ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩
-      | inl _ =>
-        have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
-        have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-        refine ⟨by positivity, ?_⟩
-        refine (mul_le_mul_of_nonneg_left
-          (Finset.sum_le_card_nsmul Finset.univ _ 1 fun _ _ =>
-            (mul_le_mul_of_nonneg_left
-              (Finset.sum_le_card_nsmul Finset.univ _ 1 fun _ _ =>
-                pmf_toReal_le_one _ _) (by positivity)).trans_eq (by simp))
-          (by positivity)).trans_eq (by simp)
-    · intro r
-      cases r with
-      | inr _ => simp only [PMF.pure_apply, Bool.true_eq, sub_self, abs_zero]; positivity
-      | inl p =>
-        rcases p with ⟨⟨m0, m1⟩, st⟩
-        rw [← mul_sub, ← Finset.sum_sub_distrib, abs_mul,
-          abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card (BitString mLen) : ℝ)⁻¹)]
-        refine (mul_le_mul_of_nonneg_left
-          ((Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun c _ =>
-            abs_plantChain_sub_stubNoY_le H a x0 (c + if side then m1 else m0)
-              (saltedVdeStage2 B st ⟨a, x0, c⟩)
-              (isQueryBounded_saltedVdeStage2 (hT₂ st ⟨a, x0, c⟩)) hTd)
-          (by positivity : (0 : ℝ) ≤ (Fintype.card (BitString mLen) : ℝ)⁻¹)).trans_eq ?_
-        have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hB.ne']
+    rw [hmid, Probability.PMF.bind_apply_toReal_tsum]
+    refine abs_tsum_pmf_sub_le μ₁ fL _
+      (fun r => avg2_mem_Icc (fun y tail => (k y tail r true).toReal)
+        (fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩))
+      (fun _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩) fun r => ?_
+    cases r with
+    | inr _ =>
+      have hT : (0 : ℝ) < Fintype.card (Fin d → X) := by exact_mod_cast Fintype.card_pos
+      have hB : (0 : ℝ) < Fintype.card (BitString mLen) := by exact_mod_cast Fintype.card_pos
+      simp only [fL, k, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
+        inv_mul_cancel_left₀ hT.ne', inv_mul_cancel_left₀ hB.ne', sub_self, abs_zero]
+      positivity
+    | inl p =>
+      have hL : fL (.inl p) = (Fintype.card (BitString mLen) : ℝ)⁻¹ * ∑ c : BitString mLen,
+          (Fintype.card (Fin d → X) : ℝ)⁻¹ * ∑ tail : Fin d → X,
+            Pr[(saltedVdeStage2 B p.2 ⟨a, x0, c⟩).run fun q =>
+              pure (plantChain H a (chainVec x0 tail) (c + mOf p) q)] := by
+        dsimp only [fL, k]; congr 1
+        exact (Equiv.sum_comp (Equiv.addRight (mOf p)) _).symm.trans <|
+          Finset.sum_congr rfl fun c _ => congrArg _ (Finset.sum_congr rfl fun _ _ => by
+            simp [show mOf p + (c + mOf p) = c by rw [add_comm c, ← add_assoc]; simp])
+      rw [hL, bind_uniform2_swap_toReal]
+      exact abs_avg_sub_le _ _ fun c =>
+        abs_plantChain_sub_stubNoY_le H a x0 (c + mOf p) (saltedVdeStage2 B p.2 ⟨a, x0, c⟩)
+          (isQueryBounded_saltedVdeStage2 (hT₂ p.2 ⟨a, x0, c⟩)) hTd
   exact (abs_sub_le _ mid _).trans (add_le_add h1 h2)
 
+/-- Bounds the distance between `saltExpProb mOf` and `stubMidProb` on any unfixed salt `a`. -/
+public theorem abs_avg_saltExp_sub_stubMid_le [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [Nonempty X] [DecidableEq X] {P T₂ : ℕ}
+    (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
+    (mOf : ((BitString mLen × BitString mLen) × State) → BitString mLen)
+    (B : VdeOnline Salt X State mLen d)
+    (hT₂ : ∀ st ct, (B (some (st, ct))).IsQueryBounded T₂) (hTd : T₂ ≤ d)
+    {a : Salt} (ha : a ∉ badSalts O) :
+    |∑ H, (O.toPMF H).toReal * (saltExpProb mOf B H a - stubMidProb B H a)| ≤
+      ∑ H, (O.toPMF H).toReal *
+        (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) := by
+  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
+  simp_rw [mul_sub, Finset.sum_sub_distrib]
+  rw [saltExpProb_eq_avg O mOf B ha, ← Finset.sum_sub_distrib]
+  have hstub : ∀ H, stubMidProb B H a = (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
+      (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
+        match r with
+        | .inr b => PMF.pure b
+        | .inl (_, st) => (PMF.uniformOfFintype (Fin d → X)).bind fun tail =>
+            (PMF.uniformOfFintype (BitString mLen)).bind fun c =>
+              (runWith (stubNoYStep H a (chainVec x0 tail))
+                (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal := fun H => by
+    unfold stubMidProb; simp_rw [Probability.PMF.bind_apply_toReal_tsum]
+    rw [tsum_pmf_mul_sum (C := 1) _ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩,
+      ← tsum_mul_left]
+    refine tsum_congr fun r => ?_
+    cases r with
+    | inr _ =>
+      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+      field_simp [hX.ne']
+    | inl _ =>
+      simp_rw [Probability.PMF.bind_apply_toReal,
+        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]; ring
+  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
+  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, hstub H]
+  exact mul_le_mul_of_nonneg_left
+    (abs_avg_sub_le _ _ fun x0 => abs_avg_stage1_sub_stub_le mOf B hT₂ hTd H a x0)
+    ENNReal.toReal_nonneg
+
+/-- Bounds the distance between `realSaltProb side` and `stubMidProb` on any unfixed salt `a`. -/
 public theorem abs_avg_realSalt_sub_stubMid_le [Fintype Salt] [DecidableEq Salt]
     [Fintype X] [Nonempty X] [DecidableEq X] {P T₂ : ℕ}
     (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
@@ -415,53 +258,10 @@ public theorem abs_avg_realSalt_sub_stubMid_le [Fintype Salt] [DecidableEq Salt]
     {a : Salt} (ha : a ∉ badSalts O) :
     |∑ H, (O.toPMF H).toReal * (realSaltProb side B H a - stubMidProb B H a)| ≤
       ∑ H, (O.toPMF H).toReal *
-        (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) := by
-  have hX : (0 : ℝ) < Fintype.card X := by exact_mod_cast Fintype.card_pos (α := X)
-  have hsub : ∑ H, (O.toPMF H).toReal * (realSaltProb side B H a - stubMidProb B H a) =
-      (∑ H, (O.toPMF H).toReal * realSaltProb side B H a) -
-      (∑ H, (O.toPMF H).toReal * stubMidProb B H a) := by
-    rw [← Finset.sum_sub_distrib]
-    exact Finset.sum_congr rfl fun _ _ => by ring
-  rw [hsub, realSaltProb_eq_avg O side B ha, ← Finset.sum_sub_distrib]
-  have hstub_rew : ∀ H, stubMidProb B H a =
-      (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X,
-        (((ProbComp.eval ((B none).run fun q => pure (H q))).bind fun r =>
-          match r with
-          | .inr b => PMF.pure b
-          | .inl (_, st) =>
-            (PMF.uniformOfFintype (Fin d → X)).bind fun tail =>
-              (PMF.uniformOfFintype (BitString mLen)).bind fun c =>
-                (runWith (stubNoYStep H a (chainVec x0 tail))
-                  (saltedVdeStage2 B st ⟨a, x0, c⟩) 0).map Prod.fst) true).toReal := by
-    intro H
-    unfold stubMidProb
-    simp_rw [Probability.PMF.bind_apply_toReal_tsum]
-    rw [show (Fintype.card X : ℝ)⁻¹ * ∑ x0 : X, ∑' r,
-          (ProbComp.eval ((B none).run fun q => pure (H q)) r).toReal * _ =
-        (Fintype.card X : ℝ)⁻¹ * ∑' r,
-          (ProbComp.eval ((B none).run fun q => pure (H q)) r).toReal * ∑ x0 : X, _ by
-      congr 1
-      exact tsum_pmf_mul_sum (C := 1) _ _ fun _ _ => ⟨ENNReal.toReal_nonneg, pmf_toReal_le_one _ _⟩,
-      ← tsum_mul_left]
-    refine tsum_congr fun r => ?_
-    cases r with
-    | inr b =>
-      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      field_simp [hX.ne']
-    | inl p =>
-      simp_rw [Probability.PMF.bind_apply_toReal,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul]
-      ring
-  refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H _ => ?_)
-  rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  rw [hstub_rew H, ← mul_sub, ← Finset.sum_sub_distrib, abs_mul,
-    abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card X : ℝ)⁻¹)]
-  refine (mul_le_mul_of_nonneg_left
-    ((Finset.abs_sum_le_sum_abs _ _).trans <| Finset.sum_le_sum fun x0 _ =>
-      abs_avg_stage1_real_sub_stub_le side B hT₂ hTd H a x0) (by positivity)).trans_eq ?_
-  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hX.ne']
+        (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) :=
+  abs_avg_saltExp_sub_stubMid_le O (fun p => if side then p.1.2 else p.1.1) B hT₂ hTd ha
 
+/-- Combines the bad-salt and good-salt bounds across all salts `a : Salt`. -/
 public theorem bfrom_saltedVde_avg_bound [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype X] [Nonempty X] [DecidableEq X] {P T₁ T₂ : ℕ}
     (O : BitFixingOracle (VdeDomain Salt X d) (VdeRange X mLen) P)
@@ -478,71 +278,52 @@ public theorem bfrom_saltedVde_avg_bound [Fintype Salt] [Nonempty Salt] [Decidab
         2 * (T₂ : ℝ) / (Fintype.card X : ℝ) := by
   have hS : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℝ) ≤ (Fintype.card Salt : ℝ)⁻¹)]
+  let err : Salt → ℝ := fun a => ∑ H, (O.toPMF H).toReal *
+    (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ))
   have hterm : ∀ a : Salt,
       |∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a)| ≤
-        (if a ∈ badSalts O then (1 : ℝ) else 0) +
-          2 * ∑ H, (O.toPMF H).toReal *
-            (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) := fun a => by
+        (if a ∈ badSalts O then (1 : ℝ) else 0) + 2 * err a := fun a => by
     by_cases ha : a ∈ badSalts O
     · simp only [ha, ↓reduceIte]
-      have h1 : |∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a)| ≤ 1 := by
-        refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-        refine (Finset.sum_le_sum fun H _ => ?_).trans_eq
-          (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
-        rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
-        refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        have hr0 : 0 ≤ realSaltProb false B H a := ENNReal.toReal_nonneg
-        have hr1 : realSaltProb false B H a ≤ 1 := pmf_toReal_le_one _ _
-        have ht := htarget01 H a
-        exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
-      have hnn : 0 ≤ ∑ H, (O.toPMF H).toReal *
-          (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) :=
-        Finset.sum_nonneg fun H _ => mul_nonneg ENNReal.toReal_nonneg
-          (add_nonneg ENNReal.toReal_nonneg (by positivity))
+      have h1 : |∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a)| ≤ 1 :=
+        (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum fun H _ => by
+          rw [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
+          have hr1 : realSaltProb false B H a ≤ 1 := pmf_toReal_le_one _ _
+          have hr0 : 0 ≤ realSaltProb false B H a := ENNReal.toReal_nonneg
+          have ht := htarget01 H a
+          exact mul_le_of_le_one_right ENNReal.toReal_nonneg
+            (abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩)).trans_eq
+              (Probability.PMF.sum_toReal O.toPMF)
+      have hnn : 0 ≤ err a := Finset.sum_nonneg fun _ _ =>
+        mul_nonneg ENNReal.toReal_nonneg (add_nonneg ENNReal.toReal_nonneg (by positivity))
       linarith
     · simp only [ha, ↓reduceIte, zero_add]
-      have hsplit : ∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a) =
+      have hsp : ∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a) =
           (∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - stubMidProb B H a)) -
           (∑ H, (O.toPMF H).toReal * (target H a - stubMidProb B H a)) := by
-        rw [← Finset.sum_sub_distrib]
-        exact Finset.sum_congr rfl fun _ _ => by ring
-      rw [hsplit]
+        rw [← Finset.sum_sub_distrib]; exact Finset.sum_congr rfl fun _ _ => by ring
+      rw [hsp]
       linarith [abs_sub
         (∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - stubMidProb B H a))
         (∑ H, (O.toPMF H).toReal * (target H a - stubMidProb B H a)),
         abs_avg_realSalt_sub_stubMid_le O false B hB.2 hTd ha, htarget a ha]
-  have hsum : |∑ a : Salt, ∑ H, (O.toPMF H).toReal * (realSaltProb false B H a - target H a)| ≤
-      ∑ a : Salt, ((if a ∈ badSalts O then (1 : ℝ) else 0) +
-        2 * ∑ H, (O.toPMF H).toReal *
-          (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ))) :=
-    (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun a _ => hterm a)
+  have hsum := (Finset.abs_sum_le_sum_abs _ _).trans
+    (Finset.sum_le_sum (s := Finset.univ) fun a _ => hterm a)
   rw [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const,
     nsmul_eq_mul, mul_one, ← Finset.mul_sum] at hsum
-  have hhit : ∑ a : Salt, ∑ H, (O.toPMF H).toReal *
-        (stage1HitProb H a B + (T₂ : ℝ) / (Fintype.card X : ℝ)) ≤
+  have hhit : ∑ a : Salt, err a ≤
       (T₁ : ℝ) + (Fintype.card Salt : ℝ) * ((T₂ : ℝ) / (Fintype.card X : ℝ)) := by
+    dsimp only [err]
     rw [Finset.sum_comm]
-    calc ∑ H, ∑ a : Salt, (O.toPMF H).toReal * _
-        = ∑ H, (O.toPMF H).toReal *
-            ((∑ a : Salt, stage1HitProb H a B) +
-              (Fintype.card Salt : ℝ) * ((T₂ : ℝ) / (Fintype.card X : ℝ))) :=
-          Finset.sum_congr rfl fun H _ => by
-            rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
-              nsmul_eq_mul]
-      _ ≤ ∑ H, (O.toPMF H).toReal *
-            ((T₁ : ℝ) + (Fintype.card Salt : ℝ) * ((T₂ : ℝ) / (Fintype.card X : ℝ))) :=
-          Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left
-            (add_le_add (sum_stage1HitProb_le H hB.1) le_rfl) ENNReal.toReal_nonneg
-      _ = _ := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
+    refine (Finset.sum_le_sum fun H _ => ?_).trans_eq
+      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    exact mul_le_mul_of_nonneg_left (add_le_add (sum_stage1HitProb_le H hB.1) le_rfl)
+      ENNReal.toReal_nonneg
   have hbad : ((badSalts O).card : ℝ) ≤ (P : ℝ) := by exact_mod_cast card_badSalts_le O
-  have htot := mul_le_mul_of_nonneg_left
+  exact (mul_le_mul_of_nonneg_left
     (hsum.trans (add_le_add hbad (mul_le_mul_of_nonneg_left hhit (by norm_num : (0 : ℝ) ≤ 2))))
-    (by positivity : (0 : ℝ) ≤ (Fintype.card Salt : ℝ)⁻¹)
-  refine htot.trans_eq ?_
-  push_cast
-  field_simp [hS.ne']
-  ring
-
+    (by positivity)).trans_eq (by push_cast; field_simp [hS.ne']; ring)
 
 end Helpers
 
