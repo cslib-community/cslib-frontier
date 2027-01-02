@@ -92,14 +92,22 @@ theorem eq_minimax_of_isMaxOn_extendedEntropy {S : Set (PMF X)} {p q : PMF X}
   exact ((crossEntropy_eq_iff p q).mp
     (le_antisymm (hle.trans hm) (extendedEntropy_le_crossEntropy p q))).resolve_left hf
 
-omit [Countable X] in
+omit [MeasurableSpace X] [Countable X] [MeasurableSingletonClass X] in
 /-- On finite alphabets the minimax law has entropy equal to the supremum,
 even if the family is not closed. Thus when feasible it is the unique maximizer. -/
 theorem extendedEntropy_eq_iSup_of_minimax [Finite X] {S : Set (PMF X)} {q : PMF X}
-    (hne : S.Nonempty) (hc : (⨆ r ∈ S, extendedEntropy r) ≠ ⊤)
+    (hne : S.Nonempty)
     (he : (⨆ r ∈ S, crossEntropy r q) = ⨆ r ∈ S, extendedEntropy r) :
     extendedEntropy q = ⨆ r ∈ S, extendedEntropy r := by
   let C := ⨆ r ∈ S, extendedEntropy r
+  let : MeasurableSpace X := ⊤
+  have : DiscreteMeasurableSpace X := ⟨fun _ => trivial⟩
+  let := Fintype.ofFinite X
+  have hc : C ≠ ⊤ := by
+    refine ne_top_of_le_ne_top (ENNReal.ofReal_ne_top (r := Real.logb 2 (Fintype.card X))) ?_
+    refine iSup_le fun p => iSup_le fun _ => ?_
+    rw [extendedEntropy_eq_ofReal]
+    exact ENNReal.ofReal_le_ofReal (entropy_le_log_card p)
   let c := ENNReal.ofReal (Real.log 2)
   obtain ⟨u, _, hu, hmem⟩ :=
     exists_seq_tendsto_sSup (hne.image extendedEntropy) (OrderTop.bddAbove _)

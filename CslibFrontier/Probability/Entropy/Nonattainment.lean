@@ -7,7 +7,9 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.Entropy.Minimax
+public import CslibFrontier.Probability.Entropy.CrossEntropy
+public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Probability.Entropy.Minimax
 import CslibFrontier.Probability.Entropy.Infinite
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
