@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EntryRemoval
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.LinkGroups
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
 import CslibFrontier.Foundations.Algebra.Order.WithTop
+import Mathlib.Data.Fin.VecNotation
 
 /-!
 # A quicker test for removing entries from networks with uncertain durations

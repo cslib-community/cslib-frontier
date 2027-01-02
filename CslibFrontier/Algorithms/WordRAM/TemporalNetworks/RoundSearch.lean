@@ -58,6 +58,22 @@ word_enc_structure searchMemoryWords : SearchMemory where
   heap : nativeMethods.handleWords,
   table : blockWords
 
+/-- **The adjacency arrays of the search edges are those of the reduced graph.** -/
+private theorem edgeAdjacency_searchEdges (A : List (Fin n × Fin n × ℤ)) (h Δ : Fin n → ℤ)
+    (S : List (Fin n × ℤ)) (C : ℤ) :
+    edgeAdjacency (STNU.Tables.searchEdges A h Δ S C) =
+      reducedGraph (STNU.Tables.arcsOut A) h Δ S C := by
+  funext u
+  refine Fin.lastCases ?_ (fun q => ?_) u
+  · simp [edgeAdjacency, STNU.Tables.searchEdges, reducedGraph_last, List.filter_map,
+      Function.comp_def, Fin.castSucc_ne_last]
+  · have hq : (List.finRange n).filter (fun p => decide (p = q)) = [q] := by
+      refine List.perm_singleton.mp ((List.perm_ext_iff_of_nodup
+        ((List.nodup_finRange n).filter _) (List.nodup_singleton q)).mpr fun p => ?_)
+      simp
+    simp [edgeAdjacency, STNU.Tables.searchEdges, reducedGraph_castSucc, STNU.Tables.arcsOut,
+      List.filter_map, Function.comp_def, (Fin.castSucc_ne_last q).symm, hq]
+
 /-- **The search on stored edges finds the distances of `boundedSearch`.** -/
 private theorem edgeListSearchProg_searchEdges {K V w base : ℕ} {e : HeapLayout}
     (hV : ValidHeap w (n + 1) K e) {T : Block} (hT : Dictionary.Memory.Valid T w (n + 1) V)
@@ -85,7 +101,7 @@ private theorem edgeListSearchProg_searchEdges {K V w base : ℕ} {e : HeapLayou
         161 * (es.length + (n + 1) * (Nat.log 2 (n + 1) + 1)) + heapPotential (n + 1) e s := by
   intro es hes hbase hfit hsmall hheap hTs hdisj x p s'
   have hg : edgeAdjacency es = reducedGraph (STNU.Tables.arcsOut A) h Δ S C :=
-    STNU.Tables.edgeAdjacency_searchEdges A h Δ S C
+    edgeAdjacency_searchEdges A h Δ S C
   have hmem {u v c} (hc : (v, c) ∈ edgeAdjacency es u) : (u, v, c) ∈ es := by
     simp only [edgeAdjacency, List.mem_map, List.mem_filter, decide_eq_true_eq] at hc
     obtain ⟨⟨_, _⟩, ⟨hc, rfl⟩, rfl⟩ := hc

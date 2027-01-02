@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 public import Mathlib.Data.List.TFAE
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Card

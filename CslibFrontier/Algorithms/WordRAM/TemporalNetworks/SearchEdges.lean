@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.WordRAM.AdjacencyArrays
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ReducedArcs
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.Realize
@@ -16,7 +17,7 @@ import CslibFrontier.Tactic.Realize
 
 `closingEdgesProg` and `repairEdgesProg` write the edges of the graphs on which the two searches of
 a round run: the bounds, the first distances and the arcs. `adjacencyArraysProg` turns them into
-those graphs (`STNU.Tables.edgeAdjacency_searchEdges`).
+those graphs (`adjacencyArraysProg_spec`).
 
 ## Main results
 

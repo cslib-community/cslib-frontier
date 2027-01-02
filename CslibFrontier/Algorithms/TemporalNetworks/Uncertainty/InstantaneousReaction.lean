@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.BaseChange
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Checker
 public import Mathlib.Algebra.Order.Monoid.Lex
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Controllability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Algebra.Order.Monoid.Prod

@@ -10,6 +10,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 

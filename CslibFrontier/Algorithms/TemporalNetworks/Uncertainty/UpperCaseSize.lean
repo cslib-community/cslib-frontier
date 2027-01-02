@@ -9,6 +9,9 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseArcs
 import Mathlib.Data.Int.Interval
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Zify
 
 /-!
 # The numbers in the upper-case checker stay small

@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.WorstDistance
-public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.VeeProjection
+import Mathlib.Data.Fin.VecNotation
 
 /-!
 # Removing entries from networks with uncertain durations
@@ -460,12 +461,21 @@ section Examples
 /-- The activation `2` and the end `3` of a link of duration between `1` and `5`. Time-point `0`
 waits `2` for it, and `1` waits `3`. There are deadlines for `1` from `0`, `2` and `3`. -/
 @[expose] public def threeDeadlines : ExtendedSTNU (Fin 4) (Fin 1) ℤ where
-  req := ![![⊤, 9, ⊤, ⊤], ![⊤, ⊤, ⊤, ⊤], ![2, 11, ⊤, ⊤], ![0, 9, ⊤, ⊤]]
+  req
+    | 0, 1 => 9
+    | 2, 0 => 2
+    | 2, 1 => 11
+    | 3, 0 => 0
+    | 3, 1 => 9
+    | _, _ => ⊤
   act _ := 2
   tgt _ := 3
   lower _ := 1
   upper _ := 5
-  wait := ![![-2], ![-3], ![⊤], ![⊤]]
+  wait
+    | 0, 0 => -2
+    | 1, 0 => -3
+    | _, _ => ⊤
 
 /-- The conditions of `IsDispatchable.shrink` hold. -/
 private example : threeDeadlines.WellFormed ∧ threeDeadlines.IsDispatchable := by

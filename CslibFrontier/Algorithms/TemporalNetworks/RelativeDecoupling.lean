@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.FinCases

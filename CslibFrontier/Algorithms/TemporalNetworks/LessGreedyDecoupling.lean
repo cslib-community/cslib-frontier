@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Set.Card
 public import Mathlib.Logic.Relation
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.VeeWalk
 import Mathlib.Data.Fintype.Order
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 public import CslibFrontier.Computability.Complexity.Problems.SmallestTemporalNetwork
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
 import CslibFrontier.Computability.Complexity.Problems.VertexCover
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Foundations.Algebra.Order.WithTop

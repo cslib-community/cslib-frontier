@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.Dijkstra.BoundedReduced
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseChecker
-public import CslibFrontier.Algorithms.WordRAM.AdjacencyArrays
 
 /-!
 # The arcs of the two searches of the upper-case checker
@@ -33,8 +32,6 @@ from these tables.
 
 * `STNU.Tables.lists_closingArcs`, `STNU.Tables.lists_repairArcs`: these are the right arcs.
 * `STNU.Tables.Represents.reduce`: the tables follow the checker's square table through a round.
-* `STNU.Tables.edgeAdjacency_searchEdges`: the graph of these edges is the reduced graph on which
-  the search on natural lengths runs.
 -/
 
 public section
@@ -325,21 +322,6 @@ and the arcs with their reduced lengths. -/
     (Fin.last n, Fin.last n, 1) ::
       (S.map fun (p, w) => (Fin.last n, p.castSucc, (h p + w - C).toNat)) ++
     A.map fun (q, p, w) => (q.castSucc, p.castSucc, (h p + w - h q).toNat)
-
-/-- **The adjacency arrays of these edges are those of the reduced graph.** -/
-theorem edgeAdjacency_searchEdges (A : List (Fin n × Fin n × ℤ)) (h Δ : Fin n → ℤ)
-    (S : List (Fin n × ℤ)) (C : ℤ) :
-    WordRAM.edgeAdjacency (searchEdges A h Δ S C) = reducedGraph (arcsOut A) h Δ S C := by
-  funext u
-  refine Fin.lastCases ?_ (fun q => ?_) u
-  · simp [WordRAM.edgeAdjacency, searchEdges, reducedGraph_last, List.filter_map,
-      Function.comp_def, Fin.castSucc_ne_last]
-  · have hq : (List.finRange n).filter (fun p => decide (p = q)) = [q] := by
-      refine List.perm_singleton.mp ((List.perm_ext_iff_of_nodup
-        ((List.nodup_finRange n).filter _) (List.nodup_singleton q)).mpr fun p => ?_)
-      simp
-    simp [WordRAM.edgeAdjacency, searchEdges, reducedGraph_castSucc, arcsOut, List.filter_map,
-      Function.comp_def, (Fin.castSucc_ne_last q).symm, hq]
 
 end Tables
 

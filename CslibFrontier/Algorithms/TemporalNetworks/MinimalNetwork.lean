@@ -7,7 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.TemporalNetworks.SimpleTemporalNetwork
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import Mathlib.Order.SupClosed
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Foundations.Algebra.Order.WithTop
