@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Internal.LazyTable
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Flagged Real and Simulated Loops for Salted FROST
@@ -285,22 +286,6 @@ private theorem realSession_eq_writeSession
         (update_rhoTable_eq_writeSession tbl1 parties hp_mem quorum (sk • g) m B _ rho c))
     · simp
 
-private theorem bind_quad_swap {A B C D α : Type}
-    (μA : PMF A) (μB : PMF B) (μC : PMF C) (μD : PMF D)
-    (f : A → B → C → D → PMF α) :
-    (μA.bind fun a => μB.bind fun b => μC.bind fun c => μD.bind fun d => f a b c d) =
-    (μD.bind fun d => μC.bind fun c => μB.bind fun b => μA.bind fun a => f a b c d) := by
-  calc _ = μA.bind fun a => μD.bind fun d => μC.bind fun c => μB.bind fun b => f a b c d := by
-          simp_rw [PMF.bind_comm μC μD]
-          refine congrArg _ (funext fun a => ?_)
-          rw [PMF.bind_comm]
-          exact congrArg _ (funext fun d => PMF.bind_comm _ _ _)
-    _ = μD.bind fun d => μA.bind fun a => μC.bind fun c => μB.bind fun b => f a b c d :=
-          PMF.bind_comm _ _ _
-    _ = _ := congrArg _ (funext fun d => by
-          rw [PMF.bind_comm]
-          exact congrArg _ (funext fun c => PMF.bind_comm _ _ _))
-
 /-- **Exact Real-to-Sim equality**: the flagged real loop and the trapdoor-free flagged simulated
 loop have the same law. -/
 public theorem realBadLoop_eq_simBadLoop
@@ -341,27 +326,21 @@ public theorem realBadLoop_eq_simBadLoop
               corruptCommits tbl1 d e fun rho c tbl3 =>
                 frostRealBadLoop params I g sk r a H0 parties Badv rem' (m :: log)
                   (some (mkRep d e rho c)) tbl3))) ?_
-          rw [bind_quad_swap]
-          refine congrArg _ (funext fun c => congrArg _ (funext fun rho =>
-            congrArg _ (funext fun e => ?_)))
+          pmf_hoist (occ := 2) (PMF.uniformOfFintype (Party → F))
+          pmf_hoist (occ := 3) (PMF.uniformOfFintype (Party → F))
+          pmf_swap with c rho e
           let shift := Equiv.addRight fun i => e i * rho i + lam i * share i * c
-          conv_rhs => rw [← Probability.PMF.uniformOfFintype_map_equiv shift, PMF.bind_map]
+          conv_rhs => rw [← Probability.PMF.uniformOfFintype_bind_equiv shift]
           refine congrArg _ (funext fun d => ?_)
-          have hCi (i : Party) : (⟨shift d i • g - rho i • (e i • g) -
-              (c * shamirWeight params quorum i) • Shamir.Feldman.evalCommit
-                (Shamir.Feldman.commit params g r sk) (params.point i), e i • g⟩ : CommitPair G) =
-              commitNonces g ⟨d i, e i⟩ :=
-            Shamir.Feldman.evalCommit_commit params g r sk i ▸
-              shift_commit_eq g (d i) (e i) (rho i) (lam i) (share i) c
+          have hCi (i : Party) := Shamir.Feldman.evalCommit_commit params g r sk i ▸
+            shift_commit_eq g (d i) (e i) (rho i) (shamirWeight params quorum i) (share i) c
           have hP : mkRep d e (fun i => if i ∈ quorum then rho i else 0) c =
               ⟨nextState,
                 fun i => if i ∈ quorum ∧ i ∉ I then some (commitNonces g ⟨d i, e i⟩) else none,
                 fun i => if i ∈ quorum ∧ i ∉ I then some (shift d i) else none⟩ :=
             congrArg (FrostSignReply.mk nextState _) (funext fun i => by
-              by_cases hi : i ∈ quorum ∧ i ∉ I
-              · simp [hi, partialSign, effectiveNonce, shift, add_assoc]
-              · simp [hi])
-          simp only [Function.comp_def, hCi, hP]
+              split_ifs with hi <;> simp_all [partialSign, effectiveNonce, shift, add_assoc])
+          simp only [hP, shift, Equiv.coe_addRight, Pi.add_apply, lam, hCi]
           split_ifs
           · rfl
           · exact realBadLoop_eq_simBadLoop params I g sk r a H0 parties hp_nodup hp_mem Badv

@@ -31,7 +31,7 @@ list and group commitment injectively, so at most `tableCard tbl` values of `z_i
 
 namespace Cslib.Crypto.AIROM.SaltedFROST.Internal
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.Probability Cslib.Probability.PMF Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal ENNReal
 
@@ -47,18 +47,16 @@ private theorem bind_uniform_bad_le {F Party β : Type} [Fintype F] [Nonempty F]
     ((PMF.uniformOfFintype (Party → F)).bind fun z => if bad z then PMF.pure bot else rest z) y ≤
       (K : ℝ≥0∞) / Fintype.card F + B := by
   classical
-  rw [← Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => iStar)
-    (fun _ _ => rfl)]
-  refine Probability.PMF.bind_apply_le_on_support _ fun z0 _ => by
-    rw [PMF.bind_apply, div_eq_mul_inv]
-    refine (Probability.PMF.tsum_mul_le_card_mul_add _ (fun v => (PMF.uniformOfFintype_apply v).le)
-      (Finset.univ.filter fun v : F => bad (Function.update z0 iStar v) = true) (B := B)
-      fun v => ?_).trans (add_le_add (mul_le_mul_left (Nat.cast_le.mpr (hK z0)) _) le_rfl)
-    cases hv : bad (Function.update z0 iStar v)
-    · simpa only [hv, Bool.false_eq_true, ↓reduceIte, Finset.mem_filter, Finset.mem_univ,
-        and_false, zero_add] using hrest _ hv
-    · simpa only [hv, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and] using
-        (PMF.coe_le_one _ _).trans le_self_add
+  rw [← uniformOfFintype_bind_bind_adaptiveUpdate (fun _ => iStar) fun _ _ => rfl]
+  refine bind_apply_le_on_support _ fun z0 _ => ?_
+  rw [PMF.bind_apply, div_eq_mul_inv]
+  refine (tsum_mul_le_card_mul_add _ (fun v => (PMF.uniformOfFintype_apply v).le)
+    (Finset.univ.filter fun v : F => bad (Function.update z0 iStar v) = true) fun v => ?_).trans
+    (add_le_add (mul_le_mul_left (Nat.cast_le.mpr (hK z0)) _) le_rfl)
+  cases hv : bad (Function.update z0 iStar v)
+  · simpa [hv] using hrest _ hv
+  · simp only [hv, ↓reduceIte, Finset.mem_filter, Finset.mem_univ, true_and]
+    exact (PMF.coe_le_one _ _).trans le_self_add
 
 section RealSim
 
@@ -89,40 +87,32 @@ private theorem card_sessionBad_le {F Party G M : Type}
         (groupCommit quorum (commitsOf v) rho) = true).card ≤ tableCard tbl := by
   classical
   intro commitsOf
-  have hB_inj : Function.Injective fun v : F => toCommitList quorum (commitsOf v) := fun _ _ h => by
-    have h1 := congrFun h iStar
-    simp only [toCommitList, hiQ, ↓reduceIte, Option.some.injEq, commitsOf, mergeCommits, hiI,
-      CommitPair.ext_iff, Function.update_self] at h1
-    exact smul_left_injective F hg (sub_left_injective (sub_left_injective h1.1))
+  have hB_inj : Function.Injective fun v : F => toCommitList quorum (commitsOf v) := fun _ _ h =>
+    smul_left_injective F hg (by
+      simpa [toCommitList, hiQ, commitsOf, mergeCommits, hiI] using
+        congrArg (Option.map CommitPair.D) (congrFun h iStar))
   have hR_inj : Function.Injective fun v : F => groupCommit quorum (commitsOf v) rho :=
-    fun v1 v2 heq => by
-      simp only [groupCommit] at heq
-      rw [← Finset.add_sum_erase quorum _ hiQ, ← Finset.add_sum_erase quorum _ hiQ] at heq
-      have hrest : ∑ x ∈ quorum.erase iStar, boundCommit (commitsOf v1 x) (rho x) =
-          ∑ x ∈ quorum.erase iStar, boundCommit (commitsOf v2 x) (rho x) :=
-        Finset.sum_congr rfl fun j hj => by
-          simp only [commitsOf, mergeCommits, Function.update_of_ne (Finset.mem_erase.mp hj).1]
-      rw [hrest, add_right_cancel_iff] at heq
-      simp only [boundCommit, commitsOf, mergeCommits, hiI, ↓reduceIte, Function.update_self] at heq
-      exact smul_left_injective F hg
-        (sub_left_injective (sub_left_injective (add_right_cancel heq)))
+    fun v1 v2 h => by
+    simp only [groupCommit] at h
+    rw [← Finset.add_sum_erase _ _ hiQ, ← Finset.add_sum_erase _ _ hiQ,
+      Finset.sum_congr rfl fun j hj => show boundCommit (commitsOf v1 j) (rho j) =
+        boundCommit (commitsOf v2 j) (rho j) by
+        simp only [commitsOf, mergeCommits, Function.update_of_ne (Finset.mem_erase.mp hj).1]] at h
+    exact smul_left_injective F hg (by
+      simpa [boundCommit, commitsOf, mergeCommits, hiI] using add_right_cancel h)
   let key (v : F) : FrostROInput Party G M :=
     if h : ∃ i ∈ quorum, (tbl (.rho i m (toCommitList quorum (commitsOf v)))).isSome then
       .rho h.choose m (toCommitList quorum (commitsOf v))
     else .sig pk (groupCommit quorum (commitsOf v) rho) m
-  refine (Finset.card_le_card_of_injOn (t := Finset.univ.filter fun x => (tbl x).isSome) key
-    (fun v hv => by
+  rw [tableCard]
+  refine Finset.card_le_card_of_injOn key (fun v hv => by
       simp only [Finset.coe_filter, Finset.mem_univ, true_and, key] at hv ⊢
-      split_ifs with h
-      · exact (Exists.choose_spec h).2
-      · simpa [sessionBad, h] using hv)
+      split_ifs with h <;> first | exact (Exists.choose_spec h).2 | simpa [sessionBad, h] using hv)
     fun _ _ _ _ heq => by
       simp only [key] at heq
-      split_ifs at heq
-      all_goals first
-        | exact hB_inj (match FrostROInput.rho.inj heq with | ⟨_, _, hB⟩ => hB)
-        | exact hR_inj (match FrostROInput.sig.inj heq with | ⟨_, hR, _⟩ => hR)).trans
-    (by simp [tableCard])
+      split_ifs at heq <;> first
+        | exact hB_inj (FrostROInput.rho.inj heq).2.2
+        | exact hR_inj (FrostROInput.sig.inj heq).2.1
 
 private theorem prob_simBadLoop_bad_le
     (params : Shamir.Params F Party) (I : Finset Party) (hI : I.card ≤ params.threshold)
@@ -137,11 +127,11 @@ private theorem prob_simBadLoop_bad_le
           Fintype.card F
   | rem, log, reply, tbl => by
     rw [frostSimBadLoop]
-    refine Probability.PMF.bind_apply_le_on_support _ fun ⟨resp, tbl1⟩ hmem => ?_
+    refine bind_apply_le_on_support _ fun ⟨resp, tbl1⟩ hmem => ?_
     have hcard := tableCard_le_of_mem_support_runWith_lazyReal a H0 (hB _) hmem
     cases resp with
     | forge => simp
-    | sign quorum m corruptCommits _ =>
+    | sign quorum m cc _ =>
       cases rem with
       | zero => simp
       | succ rem' =>
@@ -149,22 +139,18 @@ private theorem prob_simBadLoop_bad_le
         · obtain ⟨iStar, hiQ, hiI⟩ := Finset.not_subset.mp fun hsub => not_lt_of_ge
             (Finset.card_le_card hsub) (lt_of_le_of_lt hI (Nat.lt_of_succ_le hauth))
           simp only [hauth, ↓reduceIte]
-          refine Probability.PMF.bind_apply_le_on_support _ fun c _ =>
-            Probability.PMF.bind_apply_le_on_support _ fun rho _ =>
-              Probability.PMF.bind_apply_le_on_support _ fun e _ => ?_
+          refine bind_apply_le_on_support _ fun c _ => bind_apply_le_on_support _ fun rho _ =>
+            bind_apply_le_on_support _ fun e _ => ?_
           refine (bind_uniform_bad_le iStar (K := tableCard tbl1) _ (fun z0 => ?_) _ _ _
             (B := ((rem' * (tableCard tbl1 + Fintype.card Party + 1 +
               rem' * (T + Fintype.card Party + 1)) : ℕ) : ℝ≥0∞) / Fintype.card F)
-            fun z _ => ?_).trans ?_
-          · exact card_sessionBad_le params I hg tbl1 quorum pk m _ corruptCommits c rho e hiQ hiI
-              z0
-          · refine (prob_simBadLoop_bad_le params I hI hg pk C cs a H0 hB rem' _ _ _).trans ?_
-            gcongr
-            exact tableCard_writeSession_le _ _ _ _ _ _ _ _
-          · rw [ENNReal.div_add_div_same]
-            gcongr
-            norm_cast
-            nlinarith [Nat.mul_le_mul_left rem' hcard]
+            fun _ _ => (prob_simBadLoop_bad_le params I hI hg pk C cs a H0 hB rem' _ _ _).trans
+              (ENNReal.div_le_div_right (Nat.cast_le.mpr (Nat.mul_le_mul_left _
+                (Nat.add_le_add_right (tableCard_writeSession_le _ _ _ _ _ _ _ _) _))) _)).trans ?_
+          · exact card_sessionBad_le params I hg tbl1 quorum pk m _ cc c rho e hiQ hiI z0
+          · rw [ENNReal.div_add_div_same, ← Nat.cast_add]
+            exact ENNReal.div_le_div_right (Nat.cast_le.mpr (by
+              nlinarith [Nat.mul_le_mul_left rem' hcard])) _
         · simp [hauth]
 
 /-- **Real-to-Sim Hop for Salted FROST**: on any fixed `(sk, r, a, H0)`, the single-round
@@ -172,43 +158,35 @@ sequential `EUF-CMA` win probability over a uniform salt-`a` oracle slice is at 
 trapdoor-free simulated win probability plus `q * (q * (T + |Party| + 1)) / |F|`. -/
 public theorem prob_frostSlice_le_sim_add_bad {q T : ℕ}
     (params : Shamir.Params F Party) (I : Finset Party) (hI : I.card ≤ params.threshold)
-    {g : G} (hg : g ≠ 0) (sk : Fˣ) (r : Shamir.Randomness params) (a : Salt)
+    {g : G} (hg : g ≠ 0) (sk : F) (r : Shamir.Randomness params) (a : Salt)
     (H0 : Salt × FrostROInput Party G M → F)
     {Badv : SaltedFrostOnline F Party G Salt M State params I}
     (hB : ∀ c, (Badv c).IsQueryBounded T) :
     (Fintype.card (FrostROInput Party G M → F) : ℝ)⁻¹ *
         ∑ h : FrostROInput Party G M → F,
-          Pr[(frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList
+          Pr[(frostLoop params I g sk r a (Finset.univ : Finset Party).toList
               Badv q [] none).run fun x => pure (plantFrostSlice a H0 h x)] ≤
-      (frostSimBadLoop params I g ((sk : F) • g) (Shamir.Feldman.commit params g r (sk : F))
-        (fun i => Shamir.share params r (sk : F) i.val) a H0 Badv q [] none
+      (frostSimBadLoop params I g (sk • g) (Shamir.Feldman.commit params g r sk)
+        (fun i => Shamir.share params r sk i.val) a H0 Badv q [] none
         (fun _ => none) (true, false)).toReal +
       ((q * (q * (T + Fintype.card Party + 1))) : ℝ) / (Fintype.card F : ℝ) := by
+  let ps := (Finset.univ : Finset Party).toList
+  let t0 : FrostTable Party G M F := fun _ => none
   have hlazy := congrArg (fun ν : PMF Bool => (ν true).toReal)
-    (runWith_lazyReal_eq_uniform a H0
-      (frostLoop params I g (sk : F) r a (Finset.univ : Finset Party).toList Badv q [] none)
-      (fun _ => none))
-  simp_rw [show ∀ h : FrostROInput Party G M → F, mergeFrostTable (fun _ => none) h = h from
-      fun _ => rfl, Probability.PMF.bind_apply_toReal,
-    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum] at hlazy
+    (runWith_lazyReal_eq_uniform a H0 (frostLoop params I g sk r a ps Badv q [] none) t0)
+  simp_rw [show ∀ h : FrostROInput Party G M → F, mergeFrostTable t0 h = h from fun _ => rfl,
+    bind_apply_toReal, uniformOfFintype_apply_toReal, ← Finset.mul_sum] at hlazy
   rw [← hlazy]
-  have hle := realLoop_le_realBadLoop params I g (sk : F) r a H0
-    (Finset.univ : Finset Party).toList Badv q [] none (fun _ => none)
-  rw [realBadLoop_eq_simBadLoop params I g (sk : F) r a H0
-    (Finset.univ : Finset Party).toList (Finset.nodup_toList _)
-    (fun _ => Finset.mem_toList.mpr (Finset.mem_univ _)) Badv q [] none (fun _ => none)] at hle
-  have hbad_e := prob_simBadLoop_bad_le params I hI hg ((sk : F) • g)
-    (Shamir.Feldman.commit params g r (sk : F))
-    (fun i => Shamir.share params r (sk : F) i.val) a H0 hB q [] none (fun _ => none)
-  have hF : (Fintype.card F : ENNReal) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := F)
-  have hr := ENNReal.toReal_mono (ENNReal.div_ne_top (ENNReal.natCast_ne_top _) hF) hbad_e
-  rw [show tableCard (Party := Party) (G := G) (M := M) (F := F) (fun _ => none) = 0 by
-    simp [tableCard], zero_add, ENNReal.toReal_div, ENNReal.toReal_natCast,
+  have hle := (realBadLoop_eq_simBadLoop params I g sk r a H0 ps (Finset.nodup_toList _)
+    (fun _ => Finset.mem_toList.mpr (Finset.mem_univ _)) Badv q [] none t0) ▸
+    realLoop_le_realBadLoop params I g sk r a H0 ps Badv q [] none t0
+  have hr := ENNReal.toReal_mono (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
+      (by exact_mod_cast Fintype.card_ne_zero (α := F)))
+    (prob_simBadLoop_bad_le params I hI hg (sk • g) (Shamir.Feldman.commit params g r sk)
+      (fun i => Shamir.share params r sk i.val) a H0 hB q [] none t0)
+  simp only [show tableCard t0 = 0 by simp [tableCard, t0], zero_add, ENNReal.toReal_div,
     ENNReal.toReal_natCast] at hr
-  have hr' : (frostSimBadLoop params I g ((sk : F) • g) (Shamir.Feldman.commit params g r (sk : F))
-      (fun i => Shamir.share params r (sk : F) i.val) a H0 Badv q [] none
-      (fun _ => none) (false, true)).toReal ≤
-      ((q * (q * (T + Fintype.card Party + 1))) : ℝ) / (Fintype.card F : ℝ) := by exact_mod_cast hr
+  push_cast at hr
   ennreal_to_real at hle
   linarith
 

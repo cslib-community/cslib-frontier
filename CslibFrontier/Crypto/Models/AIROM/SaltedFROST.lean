@@ -35,9 +35,9 @@ signature challenge `H_sig(a, (pk, R, m))`:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Reduction`: concrete `(P, T)`-`BF-ROM` reductions
   to the target games via a lazy-table Real-to-Sim hop and the general forking lemma.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Bounds`: concrete `(S, T)`-`AI-ROM` bounds,
-  pure-ROM (`S = 0`) corollaries, and `Filter.Eventually` `Negligible` lifts along the
-  polynomial-factor budget family of `Cslib.Crypto.AIROM.negligible_of_airom_poly`, conditioned on
-  the proof-built target games (standalone computational DLog security remains open, see #25914).
+  pure-ROM (`S = 0`) corollaries, and `Filter.Eventually` `Negligible` lifts at the single
+  bit-fixing budget `(S n + n + 1) * T_exp n`, conditioned on the proof-built target games
+  (standalone computational DLog security remains open, see #25914).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Separation`: zero-query unsalted (`Salt = Unit`)
   preprocessing forgers and a concrete 2-out-of-3 `ZMod 17` salted-vs-unsalted separation.
 

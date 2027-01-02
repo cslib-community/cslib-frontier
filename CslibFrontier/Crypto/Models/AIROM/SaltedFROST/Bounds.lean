@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.TargetGames
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedFROST.Reduction
-import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Negligible.Dyadic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -23,9 +22,7 @@ Lifts the `(P, T)`-`BF-ROM` bounds `bfrom_frost_le` / `bfrom_frostKoa_le` throug
 presampling theorem `Cslib.Crypto.AIROM.airom_to_bfrom_search_two_of_le` to concrete
 `(S, T)`-`AI-ROM` bounds, proves pure-ROM (`S = 0`) corollaries stated against the pure-ROM DLog
 target games `frostRomDLogGame` / `frostKoaRomDLogGame`, and lifts both to `Filter.Eventually`
-`Negligible` statements along the polynomial-factor bit-fixing budget family
-`P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n` of
-`Cslib.Crypto.AIROM.negligible_of_airom_poly`.
+`Negligible` statements at the single bit-fixing budget `P n = (S n + n + 1) * T_exp n`.
 
 ## Scope
 
@@ -101,27 +98,45 @@ private theorem frostKoa_tail_le (T k : ℕ) (e : ℝ≥0) :
     nlinarith [mul_nonneg (Nat.cast_nonneg T : (0 : ℝ) ≤ T) hk]
   · exact le_of_eq (by ring)
 
-private theorem le_of_two_mul_le {adv P s tail E L r : ℝ}
-    (h : adv ≤ 2 * (P / s + tail) + r) (ht : tail ≤ E) (hL : 0 ≤ L) :
-    adv ≤ P / (s / 2) + 2 * E + L + r := by
-  have hs : P / (s / 2) = 2 * (P / s) := by ring
-  linarith
-
-private theorem cast_regime_le (S n d X : ℕ) :
-    ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * (X : ℝ) ≤ (((n + 1) ^ (d + 1) * (S + n + 1) * X : ℕ) : ℝ) := by
-  have h1 : 1 ≤ (n + 1) ^ (d + 1) := Nat.one_le_pow _ _ n.succ_pos
-  have h2 : (S + (n + 1)) * X ≤ (n + 1) ^ (d + 1) * (S + n + 1) * X :=
-    calc (S + (n + 1)) * X = 1 * ((S + n + 1) * X) := by ring
-      _ ≤ (n + 1) ^ (d + 1) * ((S + n + 1) * X) := Nat.mul_le_mul_right _ h1
-      _ = (n + 1) ^ (d + 1) * (S + n + 1) * X := by ring
-  exact_mod_cast h2
-
-private theorem negligible_div_half {S N : ℕ → ℕ}
-    (h : Negligible fun n => (S n : ℝ≥0) / (N n : ℝ≥0)) :
-    Negligible fun n => (S n : ℝ≥0) / ((N n : ℝ≥0) / 2) := by
-  refine (h.const_mul 2).congr' (Filter.Eventually.of_forall fun n => ?_)
-  dsimp only
-  rw [div_div_eq_mul_div, mul_comm (S n : ℝ≥0) 2, mul_div_assoc]
+private theorem negligible_of_search_two {S T_exp N : ℕ → ℕ} {E adv : ℕ → ℝ≥0}
+    (hT : PolynomiallyBounded T_exp)
+    (hSN : Negligible fun n => (S n : ℝ≥0) / (N n : ℝ≥0)) (hE : Negligible E)
+    (hzero : ∀ᶠ n in Filter.atTop, S n = 0 → (adv n : ℝ) ≤ (E n : ℝ))
+    (hpos : ∀ᶠ n in Filter.atTop, 1 ≤ S n →
+      (adv n : ℝ) ≤ 2 * ((((S n + n + 1) * T_exp n : ℕ) : ℝ) / (N n : ℝ) + (E n : ℝ)) +
+        (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible adv := by
+  let B : ℕ → ℝ≥0 := fun n =>
+    ((2 * (n + 2) * T_exp n : ℕ) : ℝ≥0) * ((S n : ℝ≥0) / (N n : ℝ≥0)) +
+      2 * E n + ((2 : ℝ≥0) ^ n)⁻¹
+  have hB : Negligible B :=
+    ((hSN.polynomiallyBounded_mul (by fun_prop)).add_fun (hE.const_mul 2)).add_fun
+      negligible_inv_two_pow
+  refine negligible_of_eventually_le hB ?_
+  filter_upwards [hzero, hpos] with n hz hp
+  apply NNReal.coe_le_coe.mp
+  by_cases hS : S n = 0
+  · refine (hz hS).trans (NNReal.coe_le_coe.mpr ?_)
+    dsimp only [B]
+    exact le_trans (le_mul_of_one_le_left zero_le one_le_two)
+      ((le_add_of_nonneg_left zero_le).trans (le_add_of_nonneg_right zero_le))
+  · have hS1 : 1 ≤ S n := Nat.one_le_iff_ne_zero.mpr hS
+    have hnum : (S n + n + 1) * T_exp n ≤ (n + 2) * T_exp n * S n := by
+      have : S n + n + 1 ≤ (n + 2) * S n := by nlinarith
+      calc (S n + n + 1) * T_exp n ≤ (n + 2) * S n * T_exp n := Nat.mul_le_mul_right _ this
+        _ = (n + 2) * T_exp n * S n := by ring
+    have hdiv : (((S n + n + 1) * T_exp n : ℕ) : ℝ) / (N n : ℝ) ≤
+        (((n + 2) * T_exp n : ℕ) : ℝ) * ((S n : ℝ) / (N n : ℝ)) := by
+      rw [← mul_div_assoc]
+      exact div_le_div_of_nonneg_right (by exact_mod_cast hnum) (Nat.cast_nonneg _)
+    have hpow : (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ)) ≤ (((2 : ℝ≥0) ^ n)⁻¹ : ℝ≥0) := by
+      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast, NNReal.coe_inv, NNReal.coe_pow,
+        NNReal.coe_ofNat]
+      exact inv_anti₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (Nat.le_succ n))
+    have hbd := hp hS1
+    dsimp only [B]
+    push_cast at hdiv hpow hbd ⊢
+    linarith
 
 /-! ### Pure-ROM DLog Target Games -/
 
@@ -333,107 +348,94 @@ variable {F Party G Salt M State : ℕ → Type}
   [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
   [∀ n, Fintype (M n)] [∀ n, DecidableEq (M n)]
 
-/-- **Asymptotic `AI-ROM` adaptive `EUF-CMA` reduction step for salted FROST.** Along the
-polynomial-factor budget family `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n` with
-`T_exp n = (q n + 1) * T n + q n * (|Party n| + 1) + 1`, if every DLog target game
-`frostDLogGame` at budget `P_d(n)` is eventually bounded by `eps d n` with each `eps d` negligible,
-then the forging probability is negligible. Zero-advice indices use the pure-ROM bound, so no
-lower bound on `|Salt n|` beyond `S n / |Salt n|` negligible is needed; `|F n|` enters only through
-`1 / |F n|` negligible. This is an intermediate reduction step conditioned on the DLog target game,
-not standalone computational DLog security (see the module docstring). -/
-public theorem negligible_airom_frost_of_dlog_le {S q T : ℕ → ℕ} {eps : ℕ → ℕ → ℝ≥0}
+/-- **Asymptotic `AI-ROM` adaptive `EUF-CMA` reduction step for salted FROST.** At the single
+bit-fixing budget `P n = (S n + n + 1) * T_exp n` with
+`T_exp n = (q n + 1) * T n + q n * (|Party n| + 1) + 1`, if every DLog target game `frostDLogGame`
+at budget `P n` is eventually bounded by a negligible `eps n`, then the forging probability is
+negligible. Zero-advice indices use the pure-ROM bound, so no lower bound on `|Salt n|` beyond
+`S n / |Salt n|` negligible is needed; `|F n|` enters only through `1 / |F n|` negligible. This is
+an intermediate reduction step conditioned on the DLog target game, not standalone computational
+DLog security (see the module docstring). -/
+public theorem negligible_airom_frost_of_dlog_le {S q T : ℕ → ℕ} {eps : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hParty : PolynomiallyBounded fun n => Fintype.card (Party n))
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hF : Negligible fun n => ((Fintype.card (F n) : ℝ≥0))⁻¹)
-    (heps : ∀ d, Negligible (eps d))
+    (heps : Negligible eps)
     (params : ∀ n, Shamir.Params (F n) (Party n))
     (I J : ∀ n, Finset (Party n)) (hIJ : ∀ n, I n ⊆ J n)
     (hJ : ∀ n, (J n).card = (params n).threshold) (g : ∀ n, G n) (hg : ∀ n, g n ≠ 0)
     (A : ∀ n, SaltedFrostAdversary (F n) (Party n) (G n) (Salt n) (M n) (State n)
       (params n) (I n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
-    (hDLog : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+    (hDLog : ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (Salt n × FrostROInput (Party n) (G n) (M n)) (F n)
-          ((n + 1) ^ (d + 1) * (S n + n + 1) *
-            ((q n + 1) * T n + q n * (Fintype.card (Party n) + 1) + 1)))
+          ((S n + n + 1) * ((q n + 1) * T n + q n * (Fintype.card (Party n) + 1) + 1)))
         (σ : BitString (S n)),
         Game.succProbability (frostDLogGame (params n) (I n) (J n) (hIJ n) (g n) (q n) (T n) O
-          ((A n).online σ)) ≤ eps d n) :
+          ((A n).online σ)) ≤ eps n) :
     Negligible fun n => Game.succProbability (frostGame (params n) (I n) (g n) (q n) (A n)) := by
-  refine negligible_of_airom_poly (S := S)
+  refine negligible_of_search_two (S := S)
     (T_exp := fun n => (q n + 1) * T n + q n * (Fintype.card (Party n) + 1) + 1)
-    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2) (c := 2)
-    (ε := fun d n => ((q n * (q n * (T n + Fintype.card (Party n) + 1)) +
+    (N := fun n => Fintype.card (Salt n))
+    (E := fun n => ((q n * (q n * (T n + Fintype.card (Party n) + 1)) +
         ((q n + 1) * T n + 1) : ℕ) : ℝ≥0) * ((Fintype.card (F n) : ℝ≥0))⁻¹ +
-      NNReal.sqrt ((((q n + 1) * T n + 1 : ℕ) : ℝ≥0) * eps d n))
-    (by fun_prop) (fun _ => Nat.succ_pos _) (negligible_div_half hSalt) (fun d => ?_)
-    (fun d => ?_) (fun d => ?_)
-  · exact Negligible.add_fun (hF.polynomiallyBounded_mul (by fun_prop))
-      ((heps d).polynomiallyBounded_mul (by fun_prop)).sqrt
-  · filter_upwards [hA, hDLog d] with n hAn hDn hS0
-    have h := frostGame_le_of_advice_eq_zero hS0 (params n) (I n) (J n) (hIJ n) (hJ n) (hg n)
-      (A n) hAn fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)
-    have ht := frost_tail_le (q n) (T n) (Fintype.card (Party n)) (Fintype.card (F n)) (eps d n)
-    rw [NNReal.coe_ofNat]
-    linarith [NNReal.coe_nonneg (((q n * (q n * (T n + Fintype.card (Party n) + 1)) +
-        ((q n + 1) * T n + 1) : ℕ) : ℝ≥0) * ((Fintype.card (F n) : ℝ≥0))⁻¹ +
-      NNReal.sqrt ((((q n + 1) * T n + 1 : ℕ) : ℝ≥0) * eps d n))]
-  · filter_upwards [hA, hDLog d] with n hAn hDn _
+      NNReal.sqrt ((((q n + 1) * T n + 1 : ℕ) : ℝ≥0) * eps n))
+    (by fun_prop) hSalt
+    (Negligible.add_fun (hF.polynomiallyBounded_mul (by fun_prop))
+      (heps.polynomiallyBounded_mul (by fun_prop)).sqrt) ?_ ?_
+  · filter_upwards [hA, hDLog] with n hAn hDn hS0
+    exact (frostGame_le_of_advice_eq_zero hS0 (params n) (I n) (J n) (hIJ n) (hJ n) (hg n)
+      (A n) hAn fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)).trans
+      (frost_tail_le (q n) (T n) (Fintype.card (Party n)) (Fintype.card (F n)) (eps n))
+  · filter_upwards [hA, hDLog] with n hAn hDn _
     have h := airom_frost_le_two_of_dlog_le (params n) (I n) (J n) (hIJ n) (hJ n) (hg n) (A n)
-      hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (cast_regime_le _ _ d _)
+      hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
+      (by exact_mod_cast le_of_eq (congrArg (· * _) (add_assoc (S n) n 1).symm))
       fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)
-    dsimp only
-    simp only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_ofNat]
-    exact le_of_two_mul_le h (frost_tail_le _ _ _ _ _) (by positivity)
+    linarith [frost_tail_le (q n) (T n) (Fintype.card (Party n)) (Fintype.card (F n)) (eps n)]
 
-/-- **Asymptotic `AI-ROM` key-only `EUF-KOA` reduction step for salted FROST.** Along the
-polynomial-factor budget family `P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)`, if every
-DLog target game `frostKoaDLogGame` at budget `P_d(n)` is eventually bounded by `eps d n` with each
-`eps d` negligible, then the forging probability is negligible. Needs no size assumption on
-`Party n` and no lower bound on `|Salt n|` beyond `S n / |Salt n|` negligible. This is an
-intermediate reduction step conditioned on the DLog target game, not standalone computational DLog
-security (see the module docstring). -/
-public theorem negligible_airom_frostKoa_of_dlog_le {S T : ℕ → ℕ} {eps : ℕ → ℕ → ℝ≥0}
+/-- **Asymptotic `AI-ROM` key-only `EUF-KOA` reduction step for salted FROST.** At the single
+bit-fixing budget `P n = (S n + n + 1) * (T n + 1)`, if every DLog target game `frostKoaDLogGame`
+at budget `P n` is eventually bounded by a negligible `eps n`, then the forging probability is
+negligible. Needs no size assumption on `Party n` and no lower bound on `|Salt n|` beyond
+`S n / |Salt n|` negligible. This is an intermediate reduction step conditioned on the DLog target
+game, not standalone computational DLog security (see the module docstring). -/
+public theorem negligible_airom_frostKoa_of_dlog_le {S T : ℕ → ℕ} {eps : ℕ → ℝ≥0}
     (hT : PolynomiallyBounded T)
     (hSalt : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
     (hF : Negligible fun n => ((Fintype.card (F n) : ℝ≥0))⁻¹)
-    (heps : ∀ d, Negligible (eps d))
+    (heps : Negligible eps)
     (params : ∀ n, Shamir.Params (F n) (Party n))
     (I J : ∀ n, Finset (Party n)) (hIJ : ∀ n, I n ⊆ J n)
     (hJ : ∀ n, (J n).card = (params n).threshold) (g : ∀ n, G n) (hg : ∀ n, g n ≠ 0)
     (A : ∀ n, SaltedFrostKoaAdversary (F n) (Party n) (G n) (Salt n) (M n)
       (params n) (I n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
-    (hDLog : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+    (hDLog : ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (Salt n × FrostROInput (Party n) (G n) (M n)) (F n)
-          ((n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1)))
+          ((S n + n + 1) * (T n + 1)))
         (σ : BitString (S n)),
         Game.succProbability (frostKoaDLogGame (params n) (I n) (J n) (hIJ n) (g n) (T n) O
-          ((A n).online σ)) ≤ eps d n) :
+          ((A n).online σ)) ≤ eps n) :
     Negligible fun n => Game.succProbability (frostKoaGame (params n) (I n) (g n) (A n)) := by
-  refine negligible_of_airom_poly (S := S) (T_exp := fun n => T n + 1)
-    (denom := fun n => (Fintype.card (Salt n) : ℝ≥0) / 2) (c := 2)
-    (ε := fun d n => ((T n + 1 : ℕ) : ℝ≥0) * ((Fintype.card (F n) : ℝ≥0))⁻¹ +
-      NNReal.sqrt (((T n + 1 : ℕ) : ℝ≥0) * eps d n))
-    (by fun_prop) (fun _ => Nat.succ_pos _) (negligible_div_half hSalt) (fun d => ?_)
-    (fun d => ?_) (fun d => ?_)
-  · exact Negligible.add_fun (hF.polynomiallyBounded_mul (by fun_prop))
-      ((heps d).polynomiallyBounded_mul (by fun_prop)).sqrt
-  · filter_upwards [hA, hDLog d] with n hAn hDn hS0
-    have h := frostKoaGame_le_of_advice_eq_zero hS0 (params n) (I n) (J n) (hIJ n) (hJ n) (hg n)
-      (A n) hAn fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)
-    have ht := frostKoa_tail_le (T n) (Fintype.card (F n)) (eps d n)
-    rw [NNReal.coe_ofNat]
-    linarith [NNReal.coe_nonneg (((T n + 1 : ℕ) : ℝ≥0) * ((Fintype.card (F n) : ℝ≥0))⁻¹ +
-      NNReal.sqrt (((T n + 1 : ℕ) : ℝ≥0) * eps d n))]
-  · filter_upwards [hA, hDLog d] with n hAn hDn _
+  refine negligible_of_search_two (S := S) (T_exp := fun n => T n + 1)
+    (N := fun n => Fintype.card (Salt n))
+    (E := fun n => ((T n + 1 : ℕ) : ℝ≥0) * ((Fintype.card (F n) : ℝ≥0))⁻¹ +
+      NNReal.sqrt (((T n + 1 : ℕ) : ℝ≥0) * eps n))
+    (by fun_prop) hSalt
+    (Negligible.add_fun (hF.polynomiallyBounded_mul (by fun_prop))
+      (heps.polynomiallyBounded_mul (by fun_prop)).sqrt) ?_ ?_
+  · filter_upwards [hA, hDLog] with n hAn hDn hS0
+    exact (frostKoaGame_le_of_advice_eq_zero hS0 (params n) (I n) (J n) (hIJ n) (hJ n) (hg n)
+      (A n) hAn fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)).trans
+      (frostKoa_tail_le (T n) (Fintype.card (F n)) (eps n))
+  · filter_upwards [hA, hDLog] with n hAn hDn _
     have h := airom_frostKoa_le_two_of_dlog_le (params n) (I n) (J n) (hIJ n) (hJ n) (hg n)
-      (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) (cast_regime_le _ _ d _)
+      (A n) hAn (slack := ((n + 1 : ℕ) : ℝ)) (by positivity)
+      (by exact_mod_cast le_of_eq (congrArg (· * _) (add_assoc (S n) n 1).symm))
       fun O σ => NNReal.coe_le_coe.mpr (hDn O σ)
-    dsimp only
-    simp only [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_ofNat]
-    exact le_of_two_mul_le h (frostKoa_tail_le _ _ _) (by positivity)
+    linarith [frostKoa_tail_le (T n) (Fintype.card (F n)) (eps n)]
 
 end Asymptotic
 
@@ -599,16 +601,16 @@ private example :
     Negligible fun n =>
       Game.succProbability (frostGame (wParamsFam n) {0} (1 : ZMod (wPrime n)) 1 (wAdvFam n)) :=
   negligible_airom_frost_of_dlog_le (q := fun _ => 1) (T := fun _ => 1)
-    (eps := fun _ n => ((Fintype.card (ZMod (wPrime n)) : ℝ≥0))⁻¹)
+    (eps := fun n => ((Fintype.card (ZMod (wPrime n)) : ℝ≥0))⁻¹)
     (.const 1) (.const 1) (.const _) negligible_div_card_bitString negligible_inv_card_wPrime
-    (fun _ => negligible_inv_card_wPrime) wParamsFam (fun _ => {0}) (fun _ => {0})
+    negligible_inv_card_wPrime wParamsFam (fun _ => {0}) (fun _ => {0})
     (fun _ => Finset.Subset.refl _) (fun _ => rfl) (fun _ => 1) (fun _ => one_ne_zero) wAdvFam
     (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
       (IsQueryBounded.query _).bind fun _ => .pure _ 0)
-    fun _ => .of_forall fun n O _ => NNReal.coe_le_coe.mp
+    (.of_forall fun n O _ => NNReal.coe_le_coe.mp
       ((succProbability_frostDLogGame_guess Nat.one_pos (wParamsFam n) {0} {0}
         (Finset.Subset.refl _) one_ne_zero O ()).le.trans_eq
-        (by rw [one_div, NNReal.coe_inv, NNReal.coe_natCast]))
+        (by rw [one_div, NNReal.coe_inv, NNReal.coe_natCast])))
 
 /-- Closed `T = 1` asymptotic key-only witness (`S n = n`) via
 `negligible_airom_frostKoa_of_dlog_le`. -/
@@ -616,15 +618,15 @@ private example :
     Negligible fun n =>
       Game.succProbability (frostKoaGame (wParamsFam n) {0} (1 : ZMod (wPrime n)) (wKoaAdvFam n)) :=
   negligible_airom_frostKoa_of_dlog_le (T := fun _ => 1)
-    (eps := fun _ n => ((Fintype.card (ZMod (wPrime n)) : ℝ≥0))⁻¹)
+    (eps := fun n => ((Fintype.card (ZMod (wPrime n)) : ℝ≥0))⁻¹)
     (.const 1) negligible_div_card_bitString negligible_inv_card_wPrime
-    (fun _ => negligible_inv_card_wPrime) wParamsFam (fun _ => {0}) (fun _ => {0})
+    negligible_inv_card_wPrime wParamsFam (fun _ => {0}) (fun _ => {0})
     (fun _ => Finset.Subset.refl _) (fun _ => rfl) (fun _ => 1) (fun _ => one_ne_zero)
     wKoaAdvFam (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ =>
       (IsQueryBounded.query _).bind fun _ => .pure _ 0)
-    fun _ => .of_forall fun n O _ => NNReal.coe_le_coe.mp
+    (.of_forall fun n O _ => NNReal.coe_le_coe.mp
       ((succProbability_frostKoaDLogGame_guess Nat.one_pos (wParamsFam n) {0} {0}
         (Finset.Subset.refl _) one_ne_zero O ()).le.trans_eq
-        (by rw [one_div, NNReal.coe_inv, NNReal.coe_natCast]))
+        (by rw [one_div, NNReal.coe_inv, NNReal.coe_natCast])))
 
 end Cslib.Crypto.AIROM.SaltedFROST

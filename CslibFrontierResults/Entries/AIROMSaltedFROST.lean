@@ -116,14 +116,14 @@ register_result "airom-salted-frost-airom-bounds" where
   scope := "Intermediate reduction steps (not standalone computational DLog security theorems, \
     issue #25914). Concrete (S, T)-AI-ROM bounds lift the BF-ROM reductions through \
     airom_to_bfrom_search_two_of_le; the S = 0 pure-ROM corollaries are stated directly against \
-    frostRomDLogGame / frostKoaRomDLogGame with no presampling budget. The Negligible lifts use \
-    negligible_of_airom_poly along P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * T_exp n, with \
-    zero-advice indices handled by the pure-ROM corollaries, under exactly: PolynomiallyBounded \
-    q, T, and |Party n| (EUF-CMA; only T for EUF-KOA), Negligible (S n / |Salt n|), Negligible \
-    (1 / |F n|), and for every d an eventual bound eps d n on the target game at budget P_d(n) \
-    with each eps d negligible. No lower bound on |Salt n| is assumed. A bit-fixing oracle can \
-    embed discrete-log table entries for about |F| - 1 keys, which an adversary with T >= 2 \
-    online queries can read, so small target-game bounds require P / |F| small."
+    frostRomDLogGame / frostKoaRomDLogGame with no presampling budget. The Negligible lifts work \
+    at the single bit-fixing budget P n = (S n + n + 1) * T_exp n, with zero-advice indices \
+    handled by the pure-ROM corollaries, under exactly: PolynomiallyBounded q, T, and |Party n| \
+    (EUF-CMA; only T for EUF-KOA), Negligible (S n / |Salt n|), Negligible (1 / |F n|), and an \
+    eventual negligible bound eps n on the target game at budget P n. No lower bound on |Salt n| \
+    is assumed. A bit-fixing oracle can embed discrete-log table entries for about |F| - 1 keys, \
+    which an adversary with T >= 2 online queries can read, so small target-game bounds require \
+    P / |F| small."
 
 register_result "airom-salted-frost-unsalted-separation" where
   title := "Unsalted preprocessing forgery attack and salted separation for FROST"
