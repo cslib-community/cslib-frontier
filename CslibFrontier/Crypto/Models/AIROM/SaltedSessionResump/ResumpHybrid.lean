@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpMid
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Models.AIROM.CylinderDist
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.UniformEval

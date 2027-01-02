@@ -184,59 +184,6 @@ public theorem uniformOracle_cylinder_toReal {D R : Type} [Fintype D] [Decidable
     PMF.uniformOfFintype_apply]
   simp
 
-/-- Trivial `cylinderAcc` difference bound against any scaled `ProbComp` on a used coordinate. -/
-public theorem abs_cylinderAcc_used_le {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R]
-    (J : Finset D) (z : D → R) (p : ProbOracleComp (fun _ : D => R) Bool) (q0 : ProbComp Bool) :
-    |cylinderAcc (uniformOracle D R) J z p -
-      (1 / (Fintype.card R : ℝ) ^ J.card) * Pr[q0]| ≤ 1 / (Fintype.card R : ℝ) ^ J.card := by
-  have h1 : cylinderAcc (uniformOracle D R) J z p ≤ 1 / (Fintype.card R : ℝ) ^ J.card :=
-    (cylinderAcc_le_cylinder (uniformOracle D R) J z p).trans_eq
-      (uniformOracle_cylinder_toReal J z)
-  have h2 : (1 / (Fintype.card R : ℝ) ^ J.card) * Pr[q0] ≤ 1 / (Fintype.card R : ℝ) ^ J.card :=
-    mul_le_of_le_one_right (by positivity) (Probability.PMF.toReal_apply_le_one _ _)
-  exact abs_sub_le_iff.mpr
-    ⟨by linarith [show 0 ≤ (1 / (Fintype.card R : ℝ) ^ J.card) * Pr[q0] by positivity],
-     by linarith [cylinderAcc_nonneg (uniformOracle D R) J z p]⟩
-
-/-- One-step `cylinderAcc` coupling bound for a fresh oracle query `x ∉ J` against a uniform
-sample `($ᵗ R)`, reindexed by a bijection `e : R ≃ R`. -/
-public theorem abs_cylinderAcc_query_unif_le {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R]
-    (e : R ≃ R) (J : Finset D) (z : D → R) {x : D} (hx : x ∉ J)
-    (p : R → ProbOracleComp (fun _ : D => R) Bool) (q : R → ProbComp Bool) {B : ℝ}
-    (h : ∀ u, |cylinderAcc (uniformOracle D R) (insert x J) (Function.update z x u) (p u) -
-      (1 / (Fintype.card R : ℝ) ^ (J.card + 1)) * Pr[q (e u)]| ≤
-      B / (Fintype.card R : ℝ) ^ (J.card + 1)) :
-    |cylinderAcc (uniformOracle D R) J z (ProbOracleComp.query x >>= p) -
-      (1 / (Fintype.card R : ℝ) ^ J.card) * Pr[($ᵗ R) >>= q]| ≤
-      B / (Fintype.card R : ℝ) ^ J.card := by
-  have hR_pos : (0 : ℝ) < (Fintype.card R : ℝ) := by exact_mod_cast Fintype.card_pos (α := R)
-  change |cylinderAcc _ J z (OracleComp.query (Sum.inr x) >>= p) - _| ≤ _
-  rw [cylinderAcc_split_coord _ z hx, ProbComp.probability_bind, ProbComp.eval_uniform,
-    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div,
-    ← Equiv.sum_comp e (fun c => Pr[q c]), Finset.sum_div, Finset.mul_sum,
-    show ∑ u, (1 / (Fintype.card R : ℝ) ^ J.card) * (Pr[q (e u)] / (Fintype.card R : ℝ)) =
-      ∑ u, (1 / (Fintype.card R : ℝ) ^ (J.card + 1)) * Pr[q (e u)] from
-      Finset.sum_congr rfl fun u _ => by
-        rw [pow_succ, one_div, one_div, div_eq_mul_inv, mul_inv]
-        ring, ← Finset.sum_sub_distrib]
-  refine (Finset.abs_sum_le_sum_abs _ _).trans
-    ((Finset.sum_le_card_nsmul Finset.univ _ _ fun u _ => h u).trans_eq ?_)
-  rw [Finset.card_univ, nsmul_eq_mul, pow_succ]
-  field_simp [hR_pos.ne']
-
-/-- Exact `cylinderAcc` cancellation for a pure Boolean computation under `uniformOracle`. -/
-public theorem abs_cylinderAcc_pure_bool {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [DecidableEq R]
-    (J : Finset D) (z : D → R) (b : Bool) :
-    |cylinderAcc (uniformOracle D R) J z (pure b) -
-      (1 / (Fintype.card R : ℝ) ^ J.card) * Pr[pure b]| = 0 := by
-  cases b <;> simp only [cylinderAcc_pure_false, cylinderAcc_pure_true,
-    uniformOracle_cylinder_toReal, one_div, ProbComp.eval_pure, PMF.pure_apply,
-    Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, ENNReal.toReal_one, mul_zero,
-    mul_one, sub_self, abs_zero]
-
 /-- Split a uniform random oracle over a sum domain `A + B` into independent uniform functions
 on `A` and `B` via `Sum.elim`. -/
 public theorem sum_uniformOracle_sumElim {A B R : Type}

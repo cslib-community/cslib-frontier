@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpPresample
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.OracleBridge
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Crypto.Models.AIROM.CylinderDist
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
@@ -445,7 +446,7 @@ public theorem abs_cylinderAcc_freshNonce_step_le {RNonce : Type} {n : ℕ}
       exact hused.trans (div_le_div_of_nonneg_right (by linarith [show 0 ≤ B0 by positivity])
         (by positivity))
     · simpa [hm, hcard] using abs_cylinderAcc_query_unif_le (.refl _) J z hm (F n_s) (G n_s)
-        (B := B0) (fun sk => by
+        (B0 := B0) (fun sk => by
           simpa [Finset.card_insert_of_notMem hm, B0, hcard, div_div,
             mul_comm (Fintype.card RNonce : ℝ)] using hF n_s sk hm)
   · have hch : J.card + ((J.card + 1) * r' + r'.choose 2) =
