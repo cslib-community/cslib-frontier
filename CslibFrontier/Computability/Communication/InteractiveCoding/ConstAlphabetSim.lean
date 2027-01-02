@@ -37,7 +37,8 @@ proving `(1/4 - ε)` resilience and output correctness (`p.run x y` at both part
 same constructed `NoisyProtocol` object, while downstream binary block simulations reuse the same
 parametric engine verbatim at `κ = Fin b`, `γ = Bool`.
 
-Two Section 5 formalization details and strengthenings relative to the preprint are recorded here:
+Four Section 5 formalization details and source-scope distinctions relative to the preprint are
+recorded here:
 
 * **Grandparent-offset repair in Lemmas 7 and 8 (p. 8):** the preprint writes `t(k - 1)` throughout
   Lemmas 7 and 8, whereas Alice and Bob alternate depths along the protocol path so edge `k`'s
@@ -47,12 +48,22 @@ Two Section 5 formalization details and strengthenings relative to the preprint 
   `delim_lemma8_stride2` repair this via exact per-edge completion indices (`delimFinish`) and a
   unified stride-2 parity-capped telescoping induction (`parityCap`), bounding the even- and
   odd-parity offset sums separately by `r` (total offset sum `≤ 2 * r`).
-* **Explicit quantitative strengthening (Theorem 1):** where [BravermanRao2014, Theorem 1] states
-  asymptotic `O_ε(1)` alphabet size and `O_ε(|π|)` simulation length,
-  `exists_constAlphabet_interactiveCoding` proves explicit universal constants
+* **Explicit quantitative constants (bound in structural depth):** where
+  [BravermanRao2014, Theorem 1] states asymptotic `O_ε(1)` alphabet size and `O_ε(|π|)` simulation
+  length, `exists_constAlphabet_interactiveCoding` proves explicit universal constants
   `q ≤ 2 * 36 ^ (1 / (2 * ε)) + 2` and `C ≤ (6 + 8 * Real.log (8 / ε)) / ε + 4` (independent of
-  protocol depth and input/output types `X, Y, Z`) with `2 * C * p.depth + C` rounds and
+  structural depth `p.depth` and input/output types `X, Y, Z`) with `2 * C * p.depth + C` rounds
+  (a round-count bound in structural depth `p.depth`) and
   `Nat.floor ((1 / 4 - ε) * (2 * C * p.depth + C))` adversarial corruptions.
+* **Transcript vs. leaf label:** [BravermanRao2014, Section 1.1 and Theorem 1] recover the
+  transcript `π(x, y)`. Lean recovers `p.run x y`, the reached leaf's label in `Protocol X Y Z`;
+  transcript recovery follows immediately by specializing the leaf-label type `Z` to root-to-leaf
+  paths (labeling each leaf with its transcript).
+* **Maximum actual communication `|π|` vs. structural depth `p.depth`:**
+  [BravermanRao2014, Section 1.1 and Theorem 1] measure `|π|` as the maximum communication over
+  actual inputs `(x, y)`. Lean measures rounds against structural tree depth `p.depth`, which may
+  count unreachable branches, so the overhead `2 * C * p.depth + C` is explicitly a bound in
+  structural depth.
 
 ## Main definitions
 
@@ -1229,15 +1240,27 @@ private theorem unboxUnitProtocol_run {X Y Z γ : Type*} [DecidableEq γ] {R : �
       congrFun hs t, congrFun hr t]
 
 /-- **Braverman-Rao Theorem 1: constant-alphabet `(1/4 - ε)`-resilient interactive coding**
-[BravermanRao2014, Section 5, Theorem 1] (strictly implying Schulman's constant-rate constant-
-resilience adversarial simulation theorem [Schulman1993], [Schulman1996]).
+[BravermanRao2014, Section 1.1 and Section 5, Theorem 1] (strictly implying Schulman's
+constant-rate constant-resilience adversarial simulation theorem [Schulman1993], [Schulman1996]).
 
-* **Explicit quantitative strengthening:** where the source states asymptotic `O_ε(1)` alphabet
-  size and `O_ε(|π|)` simulation length, this theorem proves explicit universal constants
-  `q ≤ 2 * 36 ^ (1 / (2 * ε)) + 2` and `C ≤ (6 + 8 * Real.log (8 / ε)) / ε + 4` (independent of
-  protocol depth `p.depth` and input/output types `X, Y, Z`), compiling every `p : Protocol X Y Z`
-  to a `(2 * C * p.depth + C)`-round `NoisyProtocol` over `Fin q` resilient to
-  `Nat.floor ((1 / 4 - ε) * (2 * C * p.depth + C))` causal adversarial corruptions.
+* **Explicit quantitative constants (bound in structural depth):** where the source states
+  asymptotic `O_ε(1)` alphabet size and `O_ε(|π|)` simulation length, this theorem proves explicit
+  universal constants `q ≤ 2 * 36 ^ (1 / (2 * ε)) + 2` and
+  `C ≤ (6 + 8 * Real.log (8 / ε)) / ε + 4` (independent of structural depth `p.depth` and
+  input/output types `X, Y, Z`), compiling every `p : Protocol X Y Z` to a
+  `(2 * C * p.depth + C)`-round `NoisyProtocol` over `Fin q` (a linear round overhead bounded in
+  **structural depth** `p.depth`) resilient to `Nat.floor ((1 / 4 - ε) * (2 * C * p.depth + C))`
+  causal adversarial corruptions.
+* **Transcript vs. leaf label (output convention):** [BravermanRao2014, Section 1.1 and Theorem 1]
+  recover the transcript `π(x, y)`. Lean recovers `p.run x y`, the reached leaf's label in
+  `Protocol X Y Z`. Transcript recovery follows immediately by specializing the leaf-label type `Z`
+  to root-to-leaf paths (labeling each leaf of `Protocol X Y Z` with its root-to-leaf transcript).
+* **Maximum actual communication `|π|` vs. structural depth `p.depth`:**
+  [BravermanRao2014, Section 1.1 and Theorem 1] measure `|π|` as the maximum communication over
+  actual inputs `(x, y)`. Lean measures rounds against structural tree depth `p.depth`, which may
+  count branches unreachable by any input pair `(x, y)`. Accordingly, the overhead
+  `2 * C * p.depth + C` is explicitly a bound in **structural depth** rather than reachable-input
+  communication `|π|`.
 * **Parametric instantiation:** proved by instantiating the general finite-block simulation
   `constAlphabetBlockProtocol` (over arbitrary `[Fintype κ]`) at `κ = Unit` with a 5-ary tree code
   from `exists_treeCode_constant_alphabet` and unboxing `Unit → Fin q` to `Fin q`, so the same
