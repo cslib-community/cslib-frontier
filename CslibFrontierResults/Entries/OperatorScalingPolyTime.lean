@@ -1,0 +1,81 @@
+/-
+Copyright (c) 2027 Swarat Chaudhuri, Alexey Cherepanov, Karn Seth,
+  Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Swarat Chaudhuri, Alexey Cherepanov, Karn Seth, Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.OperatorScalingPolyTime
+
+/-!
+# Operator scaling: deterministic polynomial-time Algorithm `G'`, `SINGULAR`, and `nc_rank`
+
+Registers the newly proved published headline results in `OperatorScalingPolyTime.lean`
+(`review := .recorded`), disjoint from `OperatorScaling.lean`, `OperatorScalingDecision.lean`,
+and `NoncommutativeRankBlowUp.lean`.
+
+## References
+
+* [A. Garg, L. Gurvits, R. Oliveira, and A. Wigderson, *Operator scaling: theory and
+  applications*][GargGurvitsOliveiraWigderson2020], Found. Comput. Math. 20(2):223-290, 2020
+  (arXiv:1511.03730v4, SHA-256 `f840d941bc2a1e3fdda124c784eca6a70d8f6a32ef5ae678e486a0c3c5d6ea20`).
+* [M. Fortin and C. Reutenauer, *Commutative/noncommutative rank of linear matrices and subspaces
+  of matrices of low rank*][FortinReutenauer2004], Sem. Lothar. Combin. 52:B52f, 2004.
+* Registers declarations read-only from `https://github.com/cslib-community/cslib-frontier` at
+  commit `6ab053a743d1c016aea1cea3ee4a809e0f954bd9` (Apache-2.0) and
+  `OperatorScalingPolyTime.lean` (Swarat Chaudhuri, Alexey Cherepanov, Karn Seth,
+  Samuel Schlesinger).
+-/
+
+open Cslib.Circuits.Arithmetic.Noncommutative.OperatorScaling in
+register_result "ggow-noncommutative-rank-in-p" where
+  title := "Deterministic polynomial-time algorithms for SINGULAR, noncommutative rank, factor-2 \
+    commutative rank approximation, NoncommSDIT, and formula-matrix full rank"
+  topic := "algebraic complexity"
+  sources := [
+    { paper := GargGurvitsOliveiraWigderson2020,
+      theorem := "Theorem 1.1, Theorem 1.18, Theorem 1.20, Corollary 1.21, Section 4.2 \
+        Algorithm 2 (G'), and Appendix A.2 Theorem A.4 (square full-rank case)",
+      locator := "arXiv:1511.03730v4, pp. 3-4, 10, 40-42, 60-61" },
+    { paper := FortinReutenauer2004, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    algGPrimeTable_eq_true_iff,
+    algGPrimeTable_computableInPolyTime,
+    noncommFullRank_mem_P,
+    noncommSingular_mem_P,
+    ncRankCompute_eq_ncRank,
+    ncRankCompute_computableInPolyTime,
+    commRankApprox_computableInPolyTime,
+    noncommSDIT_mem_P,
+    noncommFormulaMatrixFullRank_mem_P
+  ]
+  corollaries := [
+    algGPrimeTable_eq_algGPrimeDecide,
+    length_enc_truncSeqU_le,
+    isFullNCRank_barKrausTuple_iff,
+    maxRank_le_ncRankCompute,
+    ncRankCompute_le_two_mul_maxRank,
+    mem_noncommSDIT_of_mem_SDIT,
+    algGPrimeTable_higmanLinearize_eq_true_iff,
+    evalZ_eq_zero_of_noncommPolynomial_eq_zero,
+    not_mem_noncommFormulaMatrixFullRank_of_row_noncommPolynomial_eq_zero,
+    not_mem_noncommFormulaMatrixFullRank_single_of_noncommPolynomial_eq_zero
+  ]
+  review := .recorded
+  scope := "Certifies multi-tape Turing machine ComputableInPolyTime and Complexity.P membership \
+    over ℚ/ℤ for executable RatTable Algorithm G' (algGPrimeTable), SINGULAR (Theorem 1.1), exact \
+    nc_rank via barKrausTuple (Theorem 1.18, using Appendix A.3 Lemma A.5), factor-2 commutative \
+    maxRank approximation (Corollary 1.21 via Fortin-Reutenauer / GGOW Theorem 1.20), \
+    noncommutative Edmonds' problem NoncommSDIT on SymbolicLinearMatrix, and full \
+    matrix-evaluation rank of square integer division-free formula matrices via higmanLinearize \
+    (Appendix A.2 Theorem A.4, square full-rank case). Encodings use unary matrix dimensions and \
+    binary integer entries (encIntMatrixTuple, encUnary, encSymbolicLinearMatrix, \
+    encSquareIntFormulaMatrix). Pinned to arXiv:1511.03730v4 (SHA-256 \
+    f840d941bc2a1e3fdda124c784eca6a70d8f6a32ef5ae678e486a0c3c5d6ea20); FortinReutenauer2004 text \
+    and paywalled FoCM 2020 were not directly inspected. General rectangular formula-matrix \
+    nc-rank computation (GGOW Lemma A.3 / Algorithm 5), Cohn's universal free skew field \
+    embedding, division gates, and complex or non-integer entries are outside scope."
