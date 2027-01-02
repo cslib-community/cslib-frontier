@@ -18,6 +18,7 @@ public import Mathlib.Combinatorics.Additive.Energy
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Combinatorics.Additive.BalogSzemerediGowers
 import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.AlmostPeriodicity
+import CslibFrontier.Foundations.Combinatorics.Additive.RuzsaEntropy
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.Abel
 import Mathlib.Tactic.FieldSimp
@@ -97,9 +98,10 @@ and its quasi-polynomial Freiman-Ruzsa (QPFR) and Balog-Szemerédi-Gowers coroll
   Geom. Funct. Anal. 20(6):1367-1396 (2010)][CrootSisask2010]
 * M.-C. Chang, *A polynomial bound in Freiman's theorem*, Duke Math. J. 113(3):399-419 (2002).
 * Directly reuses `AlmostPeriodicity.lean`, `LargeSpectrum.lean`, `Sifting.lean`, `Modeling.lean`,
-  and `Logb.lean` (Samuel Schlesinger), `BalogSzemerediGowers.lean` (Edward Lockhart), and
-  `ZModSpace.lean` / `DotProductOrthogonal.lean` (Christian Reitwiessner and Samuel Schlesinger),
-  with transitive reuse of `Subspace.lean` / `LevelWeight.lean` (Vincent Liew).
+  `RuzsaEntropy.lean`, and `Logb.lean` (Samuel Schlesinger), `BalogSzemerediGowers.lean` (Edward
+  Lockhart), and `ZModSpace.lean` / `DotProductOrthogonal.lean` (Christian Reitwiessner and
+  Samuel Schlesinger), with transitive reuse of `Subspace.lean` / `LevelWeight.lean` (Vincent
+  Liew).
 -/
 
 public section
@@ -846,30 +848,6 @@ theorem sanders_qpfr_subset_span {A : Finset (ι → ZMod 2)} (hA : A.Nonempty)
   refine ⟨res.subset, res.shift, res.subset_le, ?_, res.span_shift_card_le⟩
   simpa only [Real.rpow_neg two_pos.le, inv_mul_eq_div] using res.subset_card_ge
 
-/-- Trivial upper bound `Finset.addEnergy A A ≤ |A| ^ 3` in any abelian group. -/
-theorem addEnergy_le_card_cube {G : Type*} [AddCommGroup G] [DecidableEq G]
-    (A : Finset G) : Finset.addEnergy A A ≤ A.card ^ 3 := by
-  rw [Finset.addEnergy_eq_card_filter]
-  have hinj : (((A ×ˢ A) ×ˢ (A ×ˢ A)).filter fun p => p.1.1 + p.1.2 = p.2.1 + p.2.2).card ≤
-      (A ×ˢ (A ×ˢ A)).card := by
-    refine Finset.card_le_card_of_injOn (fun p => (p.1.1, p.1.2, p.2.1))
-      (fun p hp => by
-        obtain ⟨hpA, _⟩ := Finset.mem_filter.mp (Finset.mem_coe.mp hp)
-        obtain ⟨h12, h34⟩ := Finset.mem_product.mp hpA
-        obtain ⟨h1, h2⟩ := Finset.mem_product.mp h12
-        obtain ⟨h3, _⟩ := Finset.mem_product.mp h34
-        exact Finset.mem_coe.mpr (Finset.mem_product.mpr ⟨h1, Finset.mem_product.mpr ⟨h2, h3⟩⟩))
-      fun p hp q hq heq => by
-        have hp_eq := (Finset.mem_filter.mp (Finset.mem_coe.mp hp)).2
-        have hq_eq := (Finset.mem_filter.mp (Finset.mem_coe.mp hq)).2
-        dsimp only at heq
-        have h1 : p.1.1 = q.1.1 := congrArg (fun t => t.1) heq
-        have h2 : p.1.2 = q.1.2 := congrArg (fun t => t.2.1) heq
-        have h3 : p.2.1 = q.2.1 := congrArg (fun t => t.2.2) heq
-        have h4 : p.2.2 = q.2.2 := add_left_cancel (h3 ▸ (hp_eq.symm.trans (by rw [h1, h2, hq_eq])))
-        exact Prod.ext (Prod.ext h1 h2) (Prod.ext h3 h4)
-  exact hinj.trans_eq (by simp only [Finset.card_product]; ring)
-
 /-- **BSG + Bogolyubov-Ruzsa high-energy subspace extraction**: composing
 `Cslib.balog_szemeredi_gowers_explicit` with `sanders_bogolyubov_ruzsa_doubling`, any nonempty
 `A ⊆ ι → ZMod 2` with `addEnergy A A ≥ ξ * |A| ^ 3` (`ξ > 0`) has a subspace `V ≤ ι → ZMod 2`
@@ -881,8 +859,11 @@ theorem exists_subspace_of_high_addEnergy {A : Finset (ι → ZMod 2)} (hA : A.N
       subspaceFinset V ⊆ 4 • A ∧
       (2 : ℝ) ^ (-(sandersBSGConst * (Real.logb 2 (2 / ξ)) ^ 4)) * (A.card : ℝ) ≤
         ((subspaceFinset V).card : ℝ) := by
+  have hE_le : Finset.addEnergy A A ≤ A.card ^ 3 := by
+    simpa only [min_self, pow_succ, pow_zero, one_mul] using
+      Cslib.Combinatorics.Additive.addEnergy_le_card_mul_card_mul_min A A
   have hξ1 : ξ ≤ 1 := le_of_mul_le_mul_right
-    (hE.trans (by exact_mod_cast addEnergy_le_card_cube A) |>.trans_eq (one_mul _).symm)
+    (hE.trans (by exact_mod_cast hE_le) |>.trans_eq (one_mul _).symm)
     (pow_pos (Nat.cast_pos.mpr hA.card_pos) 3)
   have hL1 : 1 ≤ Real.logb 2 (2 / ξ) := one_le_logb_two_div hξ hξ1
   obtain ⟨A', hA'_sub, hA'_card, hA'_dbl⟩ := Cslib.balog_szemeredi_gowers_explicit A hξ hE
@@ -994,6 +975,52 @@ private example :
           ≤ ({0} : Finset (Fin 2 → ZMod 2)).card :=
   sanders_qpfr_subset_span (A := ({0} : Finset (Fin 2 → ZMod 2))) (Finset.singleton_nonempty 0)
     (K := 1) (by simp)
+
+-- Shifted-span boundary witness (`0 ∉ A`, `K = 1`): on `A = {e₀} ⊆ Fin 2 → ZMod 2`,
+-- `sanders_qpfr_subset_span` yields `A₀ = {e₀}` and forces the nonzero shift `s = e₀` so that
+-- `|Span(s +ᵥ A₀)| = 1 ≤ |A|` (whereas `|Span(A)| = 2 > 1`).
+private example :
+    let e₀ : Fin 2 → ZMod 2 := Pi.single 0 1
+    (0 : Fin 2 → ZMod 2) ∉ ({e₀} : Finset (Fin 2 → ZMod 2)) ∧
+    ∃ (A₀ : Finset (Fin 2 → ZMod 2)) (s : Fin 2 → ZMod 2),
+      A₀ = {e₀} ∧ s = e₀ ∧
+      (2 : ℝ) ^ (-(sandersQPFRConst * (Real.logb 2 (2 * (1 : ℝ))) ^ 4)) *
+        (({e₀} : Finset (Fin 2 → ZMod 2)).card : ℝ) ≤ (A₀.card : ℝ) ∧
+      (subspaceFinset
+        (Submodule.span (ZMod 2) ((s +ᵥ A₀ : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2)))).card
+          ≤ ({e₀} : Finset (Fin 2 → ZMod 2)).card := by
+  intro e₀
+  have he₀ : e₀ ≠ 0 := fun h =>
+    (one_ne_zero : (1 : ZMod 2) ≠ 0)
+      (by simpa only [e₀, Pi.single_eq_same, Pi.zero_apply] using congrFun h 0)
+  refine ⟨by simpa only [Finset.mem_singleton] using he₀.symm, ?_⟩
+  obtain ⟨A₀, s, hA₀_sub, hA₀_card, hspan⟩ :=
+    sanders_qpfr_subset_span (A := ({e₀} : Finset (Fin 2 → ZMod 2)))
+      (Finset.singleton_nonempty e₀) (K := 1) (by simp)
+  have hA₀_ne : A₀.Nonempty :=
+    Finset.card_pos.mp (Nat.cast_pos.mp (lt_of_lt_of_le (by positivity) hA₀_card))
+  have hA₀_eq : A₀ = {e₀} :=
+    (Finset.subset_singleton_iff.mp hA₀_sub).resolve_left hA₀_ne.ne_empty
+  have hs_eq : s = e₀ := by
+    have hmem : s + e₀ ∈ Submodule.span (ZMod 2)
+        ((s +ᵥ A₀ : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2)) :=
+      Submodule.subset_span (Finset.mem_coe.mpr
+        (Finset.mem_vadd_finset.mpr ⟨e₀, hA₀_eq ▸ Finset.mem_singleton_self e₀, rfl⟩))
+    have hbot : Submodule.span (ZMod 2)
+        ((s +ᵥ A₀ : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2)) = ⊥ := by
+      rw [card_subspaceFinset, Finset.card_singleton] at hspan
+      have hfr : Module.finrank (ZMod 2) (Submodule.span (ZMod 2)
+          ((s +ᵥ A₀ : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2))) = 0 := by
+        by_contra hnz
+        have h2 : 2 ^ 1 ≤ 2 ^ Module.finrank (ZMod 2) (Submodule.span (ZMod 2)
+            ((s +ᵥ A₀ : Finset (Fin 2 → ZMod 2)) : Set (Fin 2 → ZMod 2))) :=
+          Nat.pow_le_pow_right two_pos (Nat.pos_of_ne_zero hnz)
+        omega
+      exact Submodule.finrank_eq_zero.mp hfr
+    have h0 : s + e₀ = 0 := (Submodule.mem_bot (ZMod 2)).mp (hbot ▸ hmem)
+    calc s = (s + e₀) + e₀ := by rw [add_assoc, add_self_zmod2, add_zero]
+      _ = e₀ := by rw [h0, zero_add]
+  exact ⟨A₀, s, hA₀_eq, hs_eq, hA₀_card, hspan⟩
 
 -- BitString boundary witness (`α = 1`, `Fin 2 → Bool`) for `sanders_bogolyubov_ruzsa_bool`.
 private example :

@@ -31,8 +31,8 @@ corollaries over `ι → ZMod 2`:
 
 1. **Characteristic-2 sumset identities** (`add_self_zmod2`, `neg_eq_self_zmod2`,
    `finset_sub_eq_add_zmod2`, `zero_mem_two_mul_nsmul`, `two_mul_nsmul_subset_of_le`,
-   `vadd_add_vadd_zmod2`, `card_nsmul_le_of_card_add_le`): basic `ZMod 2` finset arithmetic and
-   real-valued Plünnecke-Ruzsa sumset bounds.
+   `vadd_add_vadd_zmod2`, `one_le_doubling_const`): basic `ZMod 2` finset arithmetic and
+   doubling-constant lower bounds.
 2. **Ruzsa / Green-Ruzsa minimal linear Freiman `t`-modeling** (`LinearFreimanModel`,
    `exists_minimal_linear_freiman_model`): for every nonempty `A ⊆ ι → ZMod 2` and `t : ℕ`,
    produces a minimal dimension `m ≤ |ι|` and a `ZMod 2`-linear map
@@ -171,7 +171,7 @@ theorem subspaceFinset_sub_self [Fintype ι] [DecidableEq ι]
 
 /-- If a subspace `V ≤ ι → ZMod 2` is contained in `k • A` for some `1 ≤ k`, then `A` is
 nonempty. -/
-theorem nonempty_of_subspaceFinset_subset_nsmul [Fintype ι] [DecidableEq ι]
+private theorem nonempty_of_subspaceFinset_subset_nsmul [Fintype ι] [DecidableEq ι]
     {A : Finset (ι → ZMod 2)} {V : Submodule (ZMod 2) (ι → ZMod 2)} {k : ℕ} (hk : 1 ≤ k)
     (hV : subspaceFinset V ⊆ k • A) :
     A.Nonempty := by
@@ -187,7 +187,7 @@ theorem nonempty_of_subspaceFinset_subset_nsmul [Fintype ι] [DecidableEq ι]
 
 /-- Real-valued Plünnecke-Ruzsa sumset bound: if `|A + A| ≤ K * |A|` with `A` nonempty, then
 `|m • A| ≤ K ^ m * |A|`. -/
-theorem card_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
+private theorem card_nsmul_le_of_card_add_le {G : Type*} [AddCommGroup G] [DecidableEq G]
     {A : Finset G} (hA : A.Nonempty) {K : ℝ} (hK : ((A + A).card : ℝ) ≤ K * (A.card : ℝ))
     (m : ℕ) :
     ((m • A).card : ℝ) ≤ K ^ m * (A.card : ℝ) := by
