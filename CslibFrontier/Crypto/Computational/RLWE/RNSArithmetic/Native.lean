@@ -30,10 +30,12 @@ semantic bridges to `CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic` and
 `CslibFrontier.Crypto.Computational.RLWE.BGV`:
 
 1. **Scalar and polynomial RNS/CRT conversions** (`rnsEncodeScalar`, `rnsDecodeScalar`,
-   `rnsEncodePoly`, `rnsDecodePoly`): forward modular reduction and CRT reconstruction using
-   `BinaryGcd.modInv` for local cofactor inverses, proved equal to `rnsRingEquiv`,
-   `(rnsRingEquiv B).symm`, `rnsPolyEquiv`, and `(rnsPolyEquiv B d).symm` via `polyResidues`,
-   with binary `encNat` / `encList encNat` polynomial-time certificates.
+   `rnsEncodePoly`, `rnsDecodePoly`, `rnsDecodePolyImpl`): forward modular reduction and CRT
+   reconstruction using `BinaryGcd.modInv` for local cofactor inverses, proved equal to
+   `rnsRingEquiv`, `(rnsRingEquiv B).symm`, `rnsPolyEquiv`, and `(rnsPolyEquiv B d).symm` via
+   `polyResidues`, with binary `encNat` / `encList encNat` polynomial-time certificates and an
+   `Array`-backed hoisted-CRT `@[csimp]` compiler implementation (`rnsDecodePolyImpl`) for
+   `rnsDecodePoly`.
 2. **BEHZ fast base conversion** (`fastBconvResidues`, `fastBconvCenteredResidues`): unsigned and
    centered fast base conversion from an RNS basis `qs` to an arbitrary target modulus `p`,
    matching `fastBconv` and `fastBconvCentered` and certified in polynomial time with binary
@@ -62,8 +64,9 @@ No `CslibFrontierResults/` entry is claimed.
 ## Main definitions
 
 * `Cslib.Crypto.RLWE.rnsEncodeScalar`, `Cslib.Crypto.RLWE.rnsDecodeScalar`,
-  `Cslib.Crypto.RLWE.rnsEncodePoly`, `Cslib.Crypto.RLWE.rnsDecodePoly`: native scalar and
-  polynomial RNS/CRT forward and inverse conversions.
+  `Cslib.Crypto.RLWE.rnsEncodePoly`, `Cslib.Crypto.RLWE.rnsDecodePoly`,
+  `Cslib.Crypto.RLWE.rnsDecodePolyImpl`: native scalar and polynomial RNS/CRT forward and inverse
+  conversions, together with the hoisted-CRT `Array`-backed `@[csimp]` backend for `rnsDecodePoly`.
 * `Cslib.Crypto.RLWE.fastBconvResidues`, `Cslib.Crypto.RLWE.fastBconvCenteredResidues`: native
   unsigned and centered BEHZ fast base conversion on residue lists.
 * `Cslib.Crypto.RLWE.bgvRNSModDownResidues`, `Cslib.Crypto.RLWE.bgvRNSModDownPolyResidues`:
@@ -77,8 +80,9 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.rnsEncodeScalar_eq`, `Cslib.Crypto.RLWE.rnsDecodeScalar_eq`,
   `Cslib.Crypto.RLWE.rnsDecodeScalar_rnsEncodeScalar`, `Cslib.Crypto.RLWE.rnsEncodePoly_eq`,
-  `Cslib.Crypto.RLWE.rnsDecodePoly_eq`, `Cslib.Crypto.RLWE.rnsDecodePoly_rnsEncodePoly`: exact
-  equivalences and round-trip identities for native RNS/CRT conversions.
+  `Cslib.Crypto.RLWE.rnsDecodePoly_eq`, `Cslib.Crypto.RLWE.rnsDecodePoly_rnsEncodePoly`,
+  `Cslib.Crypto.RLWE.rnsDecodePoly_eq_rnsDecodePolyImpl`: exact equivalences, round-trip
+  identities, and `@[csimp]` compiler replacement for native RNS/CRT conversions.
 * `Cslib.Crypto.RLWE.fastBconvResidues_eq`, `Cslib.Crypto.RLWE.fastBconvCenteredResidues_eq`:
   exact equivalences with `fastBconv` and `fastBconvCentered`.
 * `Cslib.Crypto.RLWE.bgvRNSModDownResidues_eq`,
@@ -170,10 +174,78 @@ modulus in `qs`, returning `qs.length` limb residue lists. -/
   qs.map fun q => a.map (· % q)
 
 /-- Native polynomial CRT reconstruction of degree `d` from RNS basis `qs` and limb residue lists
-`limbs`, returning the `d` reconstructed coefficients modulo `qs.prod`. -/
+`limbs`, returning the `d` reconstructed coefficients modulo `qs.prod`. Replaced in compiled code by
+`rnsDecodePolyImpl` via `@[csimp]` `rnsDecodePoly_eq_rnsDecodePolyImpl`. -/
 @[expose] def rnsDecodePoly (d : ℕ) (qs : List ℕ) (limbs : List (List ℕ)) : List ℕ :=
   (List.range d).map fun j =>
     rnsDecodeScalar qs (limbs.map fun limb => limb.getD j 0)
+
+private structure RnsDecodeLimb where
+  q : ℕ
+  cof : ℕ
+  inv : ℕ
+  limb : Array ℕ
+
+private def rnsDecodeTable (Q : ℕ) (qs : List ℕ) (limbs : List (List ℕ)) :
+    Array RnsDecodeLimb :=
+  ((qs.zip limbs).map fun pair =>
+    let q := pair.1
+    let cof := Q / q
+    { q := q, cof := cof, inv := BinaryGcd.modInv cof q, limb := pair.2.toArray }).toArray
+
+private def rnsDecodeCoeff (Q : ℕ) (table : Array RnsDecodeLimb) (j : ℕ) : ℕ :=
+  (table.foldl (init := 0) fun acc e =>
+    acc + (e.limb.getD j 0 * e.inv % e.q) * e.cof) % Q
+
+private def rnsDecodePolyLoop (Q : ℕ) (table : Array RnsDecodeLimb) :
+    ℕ → List ℕ → List ℕ
+  | 0, acc => acc
+  | j + 1, acc => rnsDecodePolyLoop Q table j (rnsDecodeCoeff Q table j :: acc)
+
+/-- Hoisted-CRT `Array`-backed compiler implementation of `rnsDecodePoly`: precomputes
+`Q := qs.prod`, each cofactor `Q / q_i`, each modular inverse `BinaryGcd.modInv (Q / q_i) q_i`,
+and each `Array ℕ` limb table once before looping over coefficient indices `j < d`. -/
+def rnsDecodePolyImpl (d : ℕ) (qs : List ℕ) (limbs : List (List ℕ)) : List ℕ :=
+  if d = 0 then []
+  else if qs.isEmpty || limbs.isEmpty then List.replicate d 0
+  else
+    let Q := qs.prod
+    let table := rnsDecodeTable Q qs limbs
+    rnsDecodePolyLoop Q table d []
+
+private theorem rnsDecodePolyLoop_eq (Q : ℕ) (table : Array RnsDecodeLimb) :
+    ∀ (n : ℕ) (acc : List ℕ),
+      rnsDecodePolyLoop Q table n acc = (List.range n).map (rnsDecodeCoeff Q table) ++ acc
+  | 0, acc => by simp [rnsDecodePolyLoop]
+  | n + 1, acc => by
+      rw [rnsDecodePolyLoop, rnsDecodePolyLoop_eq, List.range_succ, List.map_append,
+        List.map_singleton, List.append_assoc, List.singleton_append]
+
+/-- Compiled code replaces `rnsDecodePoly` with `rnsDecodePolyImpl`, hoisting `qs.prod`,
+cofactors, modular inverses, and `Array ℕ` limb conversions outside the degree-`d` loop. -/
+@[csimp] theorem rnsDecodePoly_eq_rnsDecodePolyImpl :
+    @rnsDecodePoly = @rnsDecodePolyImpl := by
+  funext d qs limbs
+  by_cases hd : d = 0
+  · subst hd
+    simp [rnsDecodePoly, rnsDecodePolyImpl]
+  by_cases hemp : qs.isEmpty || limbs.isEmpty
+  · simp only [rnsDecodePoly, rnsDecodePolyImpl, hd, ↓reduceIte, hemp]
+    rcases Bool.or_eq_true_iff.mp hemp with hq | hl
+    · rw [List.isEmpty_iff.mp hq]
+      simp [rnsDecodeScalar, fastBconvResidues]
+    · rw [List.isEmpty_iff.mp hl]
+      simp [rnsDecodeScalar, fastBconvResidues]
+  · simp only [rnsDecodePoly, rnsDecodePolyImpl, hd, ↓reduceIte, hemp, Bool.false_eq_true,
+      rnsDecodePolyLoop_eq, List.append_nil]
+    refine List.map_congr_left fun j _ => ?_
+    have hget : ∀ limb : List ℕ, limb.toArray.getD j 0 = limb.getD j 0 := fun limb => by
+      by_cases hj : j < limb.length
+      · simp [Array.getD, List.getD_eq_getElem?_getD, hj]
+      · simp [Array.getD, List.getD_eq_getElem?_getD, hj]
+    simp only [rnsDecodeScalar, fastBconvResidues, rnsDecodeCoeff, rnsDecodeTable,
+      List.foldl_toArray, List.sum_eq_foldl, List.foldl_map, List.zip_map_right,
+      Prod.map_fst, Prod.map_snd, id_eq, hget]
 
 /-- `rnsEncodeScalar` on `x.val` equals the canonical residues of `rnsRingEquiv B x`. -/
 theorem rnsEncodeScalar_eq {k : ℕ} (B : RNSBasis k) (x : ZMod B.Q) :

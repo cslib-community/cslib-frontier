@@ -166,9 +166,9 @@ private theorem lhsSimOracle_with_lists (P : DecodablePairingGroupFamily) (tagDi
       lhsSimOracle tagDim idLen P c :=
   rfl
 
-private theorem lhsExtractFromSim_with_lists (P : DecodablePairingGroupFamily)
-    (tagDim : ℕ → ℕ) (c : LHSSimCaller P) (out : LHSWordForgery × LHSSimState)
-    (aL bL cs es : List ℕ)
+private theorem lhsExtractFromSim_with_lists (P : BiDecodablePairingGroupFamily)
+    (tagDim : ℕ → ℕ) (c : LHSSimCaller P.toDecodablePairingGroupFamily)
+    (out : LHSWordForgery × LHSSimState) (aL bL cs es : List ℕ)
     (ha : aL.map (fun a : ℕ => (a : ZMod (P.G₀.order c.desc)).val) = c.aList)
     (hb : bL.map (fun b : ℕ => (b : ZMod (P.G₀.order c.desc)).val) = c.bList) :
     lhsExtractFromSim P tagDim { c with aList := aL, bList := bL } out cs es =
@@ -176,20 +176,23 @@ private theorem lhsExtractFromSim_with_lists (P : DecodablePairingGroupFamily)
         (cs.map fun x : ℕ => (x : ZMod (P.G₀.order c.desc)).val)
         (es.map fun x : ℕ => (x : ZMod (P.G₀.order c.desc)).val) := by
   have hq : P.G₀.order c.desc ≠ 0 := (P.G₀.prime_order c.desc).ne_zero
-  let c' : LHSSimCaller P := { c with aList := aL, bList := bL }
+  let c' : LHSSimCaller P.toDecodablePairingGroupFamily := { c with aList := aL, bList := bL }
   have hres :
       (List.range (tagDim c.secParam)).map
-          (fun j => lhsResolveTag P c' out.2.hashTable out.1.id j cs es) =
+          (fun j => lhsResolveTag P.toDecodablePairingGroupFamily c' out.2.hashTable out.1.id j
+            cs es) =
         (List.range (tagDim c.secParam)).map
-          (fun j => lhsResolveTag P c out.2.hashTable out.1.id j
+          (fun j => lhsResolveTag P.toDecodablePairingGroupFamily c out.2.hashTable out.1.id j
             (cs.map fun x : ℕ => (x : ZMod (P.G₀.order c.desc)).val)
             (es.map fun x : ℕ => (x : ZMod (P.G₀.order c.desc)).val)) :=
-    List.map_congr_left fun j _ => (lhsResolveTag_modEq P c out.2.hashTable out.1.id j cs es).symm
+    List.map_congr_left fun j _ =>
+      (lhsResolveTag_modEq P.toDecodablePairingGroupFamily c out.2.hashTable out.1.id j cs es).symm
   dsimp only [lhsExtractFromSim]
   rw [hres]
   change (if !lhsVerifySim P c _ out.1 || out.2.collided then P.G₀.encode c.desc 0
-    else P.elem₀OrZero c.desc (if _ then lhsExtractType1 P c' _ out.1
-      else lhsExtractType2 P c' _ out.1)) = _
+    else P.elem₀OrZero c.desc (if _ then
+      lhsExtractType1 P.toDecodablePairingGroupFamily c' _ out.1
+      else lhsExtractType2 P.toDecodablePairingGroupFamily c' _ out.1)) = _
   split_ifs with hbad his
   · rfl
   · congr 1
@@ -287,7 +290,7 @@ private theorem lhsExactCaller_gensEnc_of_raw (P : DecodablePairingGroupFamily)
   simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn, P.G₀.smul_encode,
     P.G₀.add_encode]
 
-private noncomputable def lhsCoCDHRealDesc (P : DecodablePairingGroupFamily)
+private noncomputable def lhsCoCDHRealDesc (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     Game :=
   let d := dataDim n
@@ -300,9 +303,11 @@ private noncomputable def lhsCoCDHRealDesc (P : DecodablePairingGroupFamily)
     (PMF.uniformOfFintype (ZMod (P.G₀.order desc))).bind fun β =>
       μD.bind fun aVec =>
         μD.bind fun bVec =>
-          let c := lhsExactCaller P n desc d α β aVec bVec
+          let c := lhsExactCaller P.toDecodablePairingGroupFamily n desc d α β aVec bVec
           let pkWord := encLHSWordPublicKey P.G₀ ⟨desc, c.gensEnc, c.u₁Word⟩
-          (ProbOracleComp.runWith (fun q st => ProbComp.eval (lhsSimOracle tagDim idLen P c q st))
+          (ProbOracleComp.runWith
+            (fun q st => ProbComp.eval
+              (lhsSimOracle tagDim idLen P.toDecodablePairingGroupFamily c q st))
             (adversary n pkWord) ⟨[], [], [], false⟩).bind fun out =>
               μM.bind fun cs =>
                 μM.map fun es =>
@@ -311,7 +316,7 @@ private noncomputable def lhsCoCDHRealDesc (P : DecodablePairingGroupFamily)
                     (List.ofFn fun j => (es j).val))).getD 0 =
                     (α * β) • P.G₀.generator desc)
 
-private theorem eval_coCdhExperiment_lhsToCoCDHAdversary_eq (P : DecodablePairingGroupFamily)
+private theorem eval_coCdhExperiment_lhsToCoCDHAdversary_eq (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc) :
     ProbComp.eval (coCdhExperiment (P.G₀.order desc) (P.G₀.generator desc) (P.G₁.generator desc)
         (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc)) =
@@ -320,12 +325,14 @@ private theorem eval_coCdhExperiment_lhsToCoCDHAdversary_eq (P : DecodablePairin
   simp only [pmf_norm, ProbComp.eval_uniform, ProbComp.eval_replicate_iid,
     ProbOracleComp.eval_runState]
   peel_binds α β aRaw bRaw
-  let c := lhsExactCaller P n desc (dataDim n) α β
+  let c := lhsExactCaller P.toDecodablePairingGroupFamily n desc (dataDim n) α β
     (fun i => (aRaw i : ZMod (P.G₀.order desc)))
     (fun i => (bRaw i : ZMod (P.G₀.order desc)))
-  have hge := lhsExactCaller_gensEnc_of_raw P n desc (dataDim n) α β aRaw bRaw
+  have hge := lhsExactCaller_gensEnc_of_raw P.toDecodablePairingGroupFamily n desc (dataDim n) α β
+    aRaw bRaw
   have hcall : { c with aList := List.ofFn aRaw, bList := List.ofFn bRaw } =
-      LHSSimCaller.mk n desc (P.G₀.encode desc (α • P.G₀.generator desc))
+      LHSSimCaller.mk (P := P.toDecodablePairingGroupFamily) n desc
+        (P.G₀.encode desc (α • P.G₀.generator desc))
         (P.G₁.encode desc (α • P.G₁.generator desc))
         (P.G₀.encode desc (β • P.G₀.generator desc))
         (List.ofFn aRaw) (List.ofFn bRaw)
@@ -347,13 +354,12 @@ private theorem eval_coCdhExperiment_lhsToCoCDHAdversary_eq (P : DecodablePairin
 /-- **Hop 4:** Replacing finite-precision `sampleExp` calls in `lhsToCoCDHAdversary` by exact
 uniform `ZMod (P.G₀.order desc)` draws incurs advantage at most
 `(2 * dataDim n + Q * (2 + tagDim n) + 2 * tagDim n) / 2 ^ n`. -/
-theorem advantage_lhsCoCDHExactDesc_coCdhExperiment_le (P : DecodablePairingGroupFamily)
+theorem advantage_lhsCoCDHExactDesc_coCdhExperiment_le (P : BiDecodablePairingGroupFamily)
     (dataDim tagDim idLen : ℕ → ℕ) (adversary : LHSAdversary) (n : ℕ) (desc : P.G₀.Desc)
     {Q : ℕ}
     (hQ : ∀ α β (aVec bVec : Fin (dataDim n) → ZMod (P.G₀.order desc)),
-      (adversary n (encLHSWordPublicKey P.G₀
-        ⟨desc, (lhsExactCaller P n desc (dataDim n) α β aVec bVec).gensEnc,
-          (lhsExactCaller P n desc (dataDim n) α β aVec bVec).u₁Word⟩)).IsQueryBounded Q) :
+      let c := lhsExactCaller P.toDecodablePairingGroupFamily n desc (dataDim n) α β aVec bVec
+      (adversary n (encLHSWordPublicKey P.G₀ ⟨desc, c.gensEnc, c.u₁Word⟩)).IsQueryBounded Q) :
     Game.advantage (lhsCoCDHExactDesc P dataDim tagDim idLen adversary n desc)
       (ProbComp.eval (coCdhExperiment (P.G₀.order desc) (P.G₀.generator desc) (P.G₁.generator desc)
         (lhsToCoCDHAdversary P dataDim tagDim idLen adversary n desc))) ≤
@@ -374,7 +380,8 @@ theorem advantage_lhsCoCDHExactDesc_coCdhExperiment_le (P : DecodablePairingGrou
       Probability.CloseTo.bind hD fun bVec _ =>
         Probability.CloseTo.bind
           (ProbOracleComp.closeTo_runWith_of_isQueryBounded
-            (closeTo_lhsSimOracle P tagDim idLen (lhsExactCaller P n desc d α β aVec bVec))
+            (closeTo_lhsSimOracle P.toDecodablePairingGroupFamily tagDim idLen
+              (lhsExactCaller P.toDecodablePairingGroupFamily n desc d α β aVec bVec))
             (hQ α β aVec bVec) ⟨[], [], [], false⟩) fun out _ =>
           Probability.CloseTo.bind hM fun cs _ => hM.map _
   have herr : (d : ℝ≥0∞) * (1 / 2 ^ n : ℝ≥0) + ((d : ℝ≥0∞) * (1 / 2 ^ n : ℝ≥0) +

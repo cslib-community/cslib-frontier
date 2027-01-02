@@ -20,9 +20,12 @@ high-fan-in `CslibFrontier/` hub modules (`>= 500` transitive importers), it com
 the PR rebuilds with the union of those the entries ahead already rebuild. It refuses when more
 than `HUB_PACING_DEPTH` entries are ahead and the PR adds at least 500 modules to that union, unless
 `--allow-hub` is passed; `--hold-hubs` refuses whenever entries are ahead. Otherwise it prints an
-advisory rebuild notice after enqueueing. It then enqueues with `expectedHeadOid` = SHA, so a push
-after the approval can never be queued in its place. Every run prints the queue depth ahead of the
-PR and a rough time to land.
+advisory rebuild notice after enqueueing. It then enqueues with `expectedHeadOid` = SHA, so a push after the approval can never be queued in
+its place; when GitHub rejects GraphQL `enqueuePullRequest` for a `main`-based PR in a native
+GitHub stack, it falls back to `PUT /repos/{owner}/{name}/pulls/{number}/merge-async` with
+`sha` = SHA and `merge_action=merge_queue` (refusing non-`main` bases and `--jump`). When the PR is
+already queued or enqueueing succeeds, it prints the queue depth ahead of the PR and a rough time
+to land (never after a refusal or failed enqueue).
 Whenever it sleeps or replays a non-empty queue prefix, it snapshots the PR discussion beforehand
 and rereads it on the mutation side just before enqueueing. A changed body, comment, submitted
 review or inline thread stops the enqueue so the reviewer can reread and rerun. Check events and
@@ -63,8 +66,8 @@ head has a `Scope:` line that leads, through verdicts with `Scope: delta from SH
 `Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
 (policy/review.md, "Review record"). Verdicts posted before `RECORD_REQUIRED_SINCE` are accepted
 without these lines. The `Proofs:` answers along that way must also name every proof that
-`proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
-verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
+`proof_lengths.long_proofs` lists for the PR (read at GitHub's merge base and the specified head),
+unless the verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
 Free-text holds cannot be parsed: posts since the approval (outside fenced code blocks, inline
 code spans, structured records, and verdict headers) that use explicit hold, wait, or do-not-merge
 wording are listed as an advisory.
@@ -98,6 +101,7 @@ import argparse
 from collections.abc import Callable
 import contextlib
 import datetime
+import hashlib
 import io
 import json
 import os
@@ -208,10 +212,152 @@ mutation($id: ID!, $sha: GitObjectID!) {
   }
 }"""
 ENQUEUE_JUMP = ENQUEUE.replace("expectedHeadOid: $sha", "expectedHeadOid: $sha, jump: true")
+STACKED_ENQUEUE_RE = re.compile(
+    r"part of a stack.*asynchronous merge rest api|asynchronous merge rest api.*part of a stack",
+    re.IGNORECASE,
+)
+ASYNC_MERGE_POLL_ATTEMPTS = 5
+ASYNC_MERGE_POLL_SECONDS = 2.0
 
 
 class GhError(Exception):
     pass
+
+
+def gh_rest_json(method: str, endpoint: str, **fields: str) -> dict:
+    command = [
+        "gh", "api", "--method", method, endpoint,
+        "-H", "Accept: application/vnd.github+json",
+    ]
+    for key, value in fields.items():
+        command += ["-f", f"{key}={value}"]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GhError(result.stderr.strip() or result.stdout.strip())
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as error:
+        raise GhError("GitHub returned invalid JSON") from error
+    if not isinstance(data, dict):
+        raise GhError("GitHub returned no REST response object")
+    return data
+
+
+def _valid_queue_position(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def _extract_async_queue_entry(resp: dict) -> dict:
+    details = resp.get("details") if isinstance(resp.get("details"), dict) else {}
+    pos = _valid_queue_position(details.get("position"))
+    if pos is None:
+        pos = _valid_queue_position(resp.get("position"))
+    entry: dict[str, object] = {"state": "QUEUED", "via": "merge-async"}
+    if pos is not None:
+        entry["position"] = pos
+    return entry
+
+
+def _extract_refreshed_queue_entry(refreshed: object, sha: str) -> dict | None:
+    """Confirm a refreshed GraphQL PR payload is OPEN at exact `sha` with a valid queue position."""
+    if not isinstance(refreshed, dict):
+        return None
+    if refreshed.get("state") != "OPEN" or refreshed.get("headRefOid") != sha:
+        return None
+    mq_entry = refreshed.get("mergeQueueEntry")
+    if not isinstance(mq_entry, dict):
+        return None
+    pos = _valid_queue_position(mq_entry.get("position"))
+    if pos is None:
+        return None
+    return {
+        "position": pos,
+        "state": mq_entry.get("state") or "QUEUED",
+        "via": "merge-async",
+    }
+
+
+def enqueue_stacked_async(
+    owner: str,
+    name: str,
+    number: int,
+    sha: str,
+    *,
+    base_ref: str,
+    jump: bool = False,
+) -> dict:
+    """Enqueue a base-`main` PR that belongs to a native GitHub stack via `PUT .../merge-async`.
+
+    Refuses `--jump` (unsupported by `merge-async`) and non-`main` bases (where `merge-async`
+    would also enqueue downstack PRs), pins `sha` and `merge_action=merge_queue` (never passing
+    direct-merge fields), and fails closed on `merged`, `failed`, or unconfirmed `pending`.
+    """
+    if jump:
+        raise GhError(
+            f"#{number} is part of a stack and `--jump` is not supported via the asynchronous "
+            "merge REST API; detach the PR from its stack or wait for the freeze to end."
+        )
+    if base_ref != "main":
+        raise GhError(
+            f"#{number} targets `{base_ref}`, not `main`; refusing the asynchronous merge REST "
+            "API because it enqueues downstack pull requests together. Detach the PR from its "
+            "GitHub stack, retarget it to `main` with `Depends-on:`, and rerun."
+        )
+    endpoint = f"repos/{owner}/{name}/pulls/{number}/merge-async"
+    resp = gh_rest_json("PUT", endpoint, sha=sha, merge_action="merge_queue")
+
+    def interpret(payload: dict, *, allow_statusless_uuid: bool = False) -> tuple[str, dict | None, str]:
+        status = str(payload.get("status") or "").strip().lower()
+        details = payload.get("details") if isinstance(payload.get("details"), dict) else {}
+        uuid = str(details.get("uuid") or payload.get("uuid") or "").strip()
+        msg = str(details.get("message") or payload.get("message") or "").strip()
+        if status == "merged" or payload.get("merged") is True:
+            raise GhError(
+                f"#{number} returned status `merged` from merge-async instead of `enqueued`; "
+                "direct merge bypasses the merge queue."
+            )
+        if status == "enqueued":
+            return "enqueued", _extract_async_queue_entry(payload), uuid
+        if status == "pending" or (allow_statusless_uuid and not status and uuid):
+            return "pending", None, uuid
+        raise GhError(
+            f"#{number} merge-async returned status `{status or 'unknown'}`"
+            + (f": {msg}" if msg else "")
+        )
+
+    state, entry, uuid = interpret(resp, allow_statusless_uuid=True)
+    if state == "pending" and uuid:
+        poll_path = f"{endpoint}/{quote(uuid, safe='')}"
+        for _ in range(ASYNC_MERGE_POLL_ATTEMPTS):
+            time.sleep(ASYNC_MERGE_POLL_SECONDS)
+            poll_resp = gh_rest_json("GET", poll_path)
+            state, entry, _ = interpret(poll_resp, allow_statusless_uuid=False)
+            if state == "enqueued":
+                break
+    if state == "enqueued" and entry is not None:
+        if "position" not in entry:
+            try:
+                confirmed = _extract_refreshed_queue_entry(fetch_pr(owner, name, number), sha)
+                if confirmed is not None:
+                    entry["position"] = confirmed["position"]
+            except GhError:
+                pass
+        return entry
+    if state == "pending":
+        try:
+            confirmed = _extract_refreshed_queue_entry(fetch_pr(owner, name, number), sha)
+            if confirmed is not None:
+                return confirmed
+        except GhError:
+            pass
+        raise GhError(
+            f"#{number} asynchronous merge-queue request is still pending"
+            + (f" (uuid={uuid})" if uuid else "")
+            + "; recheck queue status before assuming it landed."
+        )
+    raise GhError(f"#{number} merge-async did not confirm a queue entry")
 
 
 def gh_graphql(query: str, **variables: str | int) -> dict:
@@ -1517,6 +1663,56 @@ def unnamed_proofs_refusal(owner: str, name: str, number: int, sha: str,
             "policy/review.md#review-record")
 
 
+def _local_proof_sources(ref: str, paths: dict[str, str | None]) -> dict[str, str]:
+    """Batch regular files at one immutable GitHub commit. Misses take the usual REST path."""
+    if not paths or not re.fullmatch(r"[a-f0-9]{40}", ref):
+        return {}
+
+    def git(*args: str, data: bytes = b"") -> bytes:
+        # Never consult replacements or fetch from a checkout's configured remote.
+        return subprocess.run(
+            ["git", "--no-replace-objects", "--no-lazy-fetch", *args], cwd=ROOT,
+            input=data, capture_output=True, check=True, timeout=30,
+        ).stdout
+
+    try:
+        # Only send object IDs to cat-file. A path can contain newlines. GitHub's
+        # Contents API can follow symlinks, so leave those entirely to GitHub.
+        tree = git("ls-tree", "-rz", ref, "--", "CslibFrontier/")
+        blobs = {}
+        for entry in tree.split(b"\0"):
+            if entry:
+                info, raw_path = entry.split(b"\t", 1)
+                mode, kind, oid = info.split()
+                path = raw_path.decode()
+                if path not in paths or mode not in (b"100644", b"100755") or kind != b"blob":
+                    continue
+                # GitHub's changed-file records also identify the new blobs.
+                if paths[path] is None or paths[path] == oid.decode("ascii"):
+                    blobs[path] = oid
+        if not blobs:
+            return {}
+        stream = io.BytesIO(git("cat-file", "--batch", data=b"\n".join(blobs.values()) + b"\n"))
+        result = {}
+        for path, oid in blobs.items():
+            header = stream.readline()
+            if header == oid + b" missing\n":
+                continue
+            actual, kind, size = header.split()
+            if actual != oid or kind != b"blob" or not size.isdigit():
+                return {}
+            raw = stream.read(int(size))
+            if len(raw) != int(size) or stream.read(1) != b"\n":
+                return {}
+            if hashlib.sha1(b"blob " + size + b"\0" + raw).hexdigest().encode() != oid:
+                return {}
+            # Match subprocess.run(text=True) on the raw Contents API response.
+            result[path] = io.StringIO(raw.decode("utf-8"), newline=None).read()
+        return result if not stream.read(1) else {}
+    except (OSError, ValueError, OverflowError, subprocess.SubprocessError):
+        return {}
+
+
 def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
     """The rows of `proof_lengths.long_proofs` for the PR's files at its merge base and `sha`."""
     scripts_dir = str(Path(__file__).resolve().parent)
@@ -1533,24 +1729,26 @@ def pr_long_proofs(owner: str, name: str, number: int, sha: str) -> list[dict]:
             raise GhError(result.stderr.strip() or result.stdout.strip())
         return result.stdout
 
-    def source(path: str, ref: str) -> str:
-        return gh("-H", "Accept: application/vnd.github.raw+json",
-                  f"repos/{owner}/{name}/contents/{quote(path)}?ref={ref}")
+    def sources(paths: dict[str, str | None], ref: str) -> dict[str, str]:
+        local = _local_proof_sources(ref, paths)
+        return {path: local[path] if path in local else gh(
+            "-H", "Accept: application/vnd.github.raw+json",
+            f"repos/{owner}/{name}/contents/{quote(path)}?ref={ref}") for path in paths}
 
-    base, old, new = None, {}, {}
+    old, new = {}, {}
     try:
         for item in gh_rest_items(f"repos/{owner}/{name}/pulls/{number}/files?per_page=100"):
             path, status = item["filename"], item["status"]
             before = item.get("previous_filename") or path
             if (status != "added" and item["changes"] and before.startswith("CslibFrontier/")
                     and before.endswith(".lean")):
-                base = base or gh(f"repos/{owner}/{name}/compare/main...{sha}?per_page=1",
-                                  "--jq", ".merge_base_commit.sha").strip()
-                old[before] = source(before, base)
+                old[before] = None
             if (status != "removed" and item["changes"]
                     and path.startswith("CslibFrontier/") and path.endswith(".lean")):
-                new[path] = source(path, sha)
-        return proof_lengths.long_proofs(old, new)
+                new[path] = item.get("sha")
+        base = gh(f"repos/{owner}/{name}/compare/main...{sha}?per_page=1",
+                  "--jq", ".merge_base_commit.sha").strip() if old else ""
+        return proof_lengths.long_proofs(sources(old, base), sources(new, sha))
     except (AttributeError, KeyError, TypeError) as error:
         raise GhError("GitHub returned a malformed file entry") from error
     except ValueError as error:
@@ -2070,12 +2268,12 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
             time.sleep(delay)
-        if (estimate := queue_estimate(pr, args.pr)) is not None:
-            print(estimate)
         if status == "queued":
             entry = pr["mergeQueueEntry"]
             print(f"#{args.pr} is already queued at {args.sha[:12]} "
                   f"(position {entry['position']}, {entry['state'].lower()}).")
+            if (estimate := queue_estimate(pr, args.pr)) is not None:
+                print(estimate)
             if args.jump and entry["position"] != 1:
                 print("--jump does not move an entry that is already queued; remove it from the "
                       "queue and rerun to enqueue it at the front.")
@@ -2165,8 +2363,18 @@ def main(argv: list[str] | None = None) -> int:
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1
-        entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
-                            sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        try:
+            entry = (gh_graphql(ENQUEUE_JUMP if args.jump else ENQUEUE, id=pr["id"],
+                                sha=args.sha).get("enqueuePullRequest") or {}).get("mergeQueueEntry")
+        except GhError as error:
+            if STACKED_ENQUEUE_RE.search(str(error)):
+                entry = enqueue_stacked_async(
+                    owner, name, args.pr, args.sha,
+                    base_ref=str(pr.get("baseRefName") or ""),
+                    jump=args.jump,
+                )
+            else:
+                raise
     except GhError as error:
         print(f"queue_pr: {error}", file=sys.stderr)
         return 2
@@ -2174,7 +2382,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"queue_pr: GitHub returned no queue entry for #{args.pr}; check its state",
               file=sys.stderr)
         return 2
-    print(f"#{args.pr} queued at {args.sha[:12]} (position {entry['position']}).")
+    via_note = " via asynchronous merge REST API" if entry.get("via") == "merge-async" else ""
+    pos = _valid_queue_position(entry.get("position"))
+    if pos is not None:
+        print(f"#{args.pr} queued at {args.sha[:12]} (position {pos}){via_note}.")
+        pr["mergeQueueEntry"] = entry
+    else:
+        print(f"#{args.pr} queued at {args.sha[:12]}{via_note}.")
+    if (estimate := queue_estimate(pr, args.pr)) is not None:
+        print(estimate)
     for notice in notices:
         print(notice)
     return 0

@@ -175,12 +175,15 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
     indiffAdvantage (emdConstruction iv₁ iv₂ env enc) (indiffEagerUniformFunc (H × B) H)
       (indiffLazyUniformRO M H) (simEMD iv₁ iv₂ env encInv) D ≤
       ((Q * (Q + 1) : ℕ) : ℝ) / Fintype.card H := by
-  refine indiffAdvantage_le_of_coupled (emdConstruction iv₁ iv₂ env enc)
+  have hB : ((Q * (Q + 1) : ℕ) : ℝ≥0∞) * (Fintype.card H : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
+      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
+  refine le_of_le_of_eq (indiffAdvantage_le_of_coupled_bound (emdConstruction iv₁ iv₂ env enc)
     (PMF.uniformOfFintype (H × B → H)) (fun f p => f p) (indiffLazyUniformRO M H)
     (simEMD iv₁ iv₂ env encInv) D (emdCoupledRun iv₁ iv₂ env enc encInv D)
     (fun s => s.bad = true) (fun f s => ∀ p ∈ s.table, f p.1 = p.2)
     (fun f s => emdConsistent iv₁ iv₂ env enc f s)
-    (fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length) Fintype.card_pos
+    (fun s => (Fintype.card H : ℝ≥0∞) ^ s.table.length) hB
     (emdCoupledRun_map_fst iv₁ iv₂ env enc encInv D)
     (fun _ s hsupp hgood => by
       have hinv := (emdCoupledRun_good_inv_and_done hiv hencInv D hsupp
@@ -226,7 +229,9 @@ theorem indiffAdvantage_emd_le {M H B T : Type} [DecidableEq M]
       simpa only [emdCoupledRun, emdCoupledFrom, mdIndiffCoupledInit, emdPending,
         mdIndiffPendingCount, List.length_nil, List.filter_nil, add_zero, pow_zero, mul_one]
         using hw)
-    (Internal.emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)
+    (Internal.emdCoupledRun_bad_le iv₁ iv₂ env enc encInv hQ)) ?_
+  rw [ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
+    div_eq_mul_inv]
 
 /-- Bit-string instantiation of `indiffAdvantage_emd_le` with chaining/digest space `BitString c`,
 compression block space `BitString (c + d)`, tail space `BitString d`, block splitter

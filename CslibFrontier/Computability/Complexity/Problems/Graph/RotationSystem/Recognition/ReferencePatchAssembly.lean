@@ -643,8 +643,7 @@ theorem exists_reference_patch_assembly {I : FixedRotationInput} (hI : Valid I) 
   classical
   let D := referenceDrawing I
   let E := Fin (subdivisionGraph I).edges.length
-  let F (e : E) : Bool :=
-    ((subdivide I)[e.val]'(by simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen
+  let F (e : E) : Bool := ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen
   let C : Set ℂ := referenceCrossingPoints I
   let X (z : C) := {e : E // z.val ∈ (D.route e).support}
   let Z (e : E) := {z : ℂ // z ∈ C ∧ z ∈ (D.route e).support}

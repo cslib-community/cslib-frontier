@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.SuppCases
 
 This module defines the two-phase coupled execution (`emdCoupledRun`) for Enveloped Merkle-Damgard
 indifferentiability over the shared Merkle-Damgard tree-simulator core in
-`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.MDTreeSim`, proves that its marginal
+`CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PlainMD`, proves that its marginal
 matches the ideal game `(indiffLazyUniformRO, simEMD)` (`emdCoupledRun_map_fst`), proves the
 quadratic bad-event bound `Q * (Q + 1) / |H|` (`Internal.emdCoupledRun_bad_le`), and proves
 preservation of the structural invariants `EMDGoodInv` on good executions

@@ -26,28 +26,30 @@ register_result "bfkw-ncs1-linear-homomorphic-sig-security" where
     Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.lhsSecure,
     Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.lhsSecure_of_description
   ]
-  review := .agentReviewed
-  reviewNote := "Checked 2026-12-11 at commit eced5af688 by reviewer-t1-1c-wave2a (agent review, \
-    not human review) against BonehFreemanKatzWaters2009 authors' full version netcode.pdf \
-    (SHA-256 49074d99, Oct. 21, 2008: §3.1 Def. 2 & Lemma 3 p. 7, Def. 4 p. 8, §3.2 Def. 5 \
-    pp. 8–9, §4 NCS_1 pp. 9–11, Theorem 6 p. 11, Lemma 7 p. 13; paywalled PKC 2009 LNCS 5443 \
-    PDF not inspected) and Lean declarations lhsSecure / isPPT_lhsToCoCDHAdversary."
+  review := .recorded
   scope := "Adaptive ROM unforgeability (LHSSecure, covering Type 1 forgeries on unsigned \
     identifiers and Type 2 forgeries on signed identifiers with w ≠ ∑ j, α j • basis j, \
     including mismatched-tag forgeries) for the word-level BFKW09 NCS_1 scheme over an \
-    asymmetric Type-3 DecodablePairingGroupFamily without requiring a G₂ → G₁ isomorphism ϕ, \
-    reducing to PrimeOrderGroupFamily.CoCDH (BonehShoup2023 §15.5.1). Proves uniform strict-PPT \
-    reduction lhsToCoCDHAdversary (isPPT_lhsToCoCDHAdversary), concrete bound \
-    succProbability_lhsUnforgeabilityGame_le with factor-2 co-CDH loss plus \
+    asymmetric Type-3 BiDecodablePairingGroupFamily without requiring a G₂ → G₁ isomorphism ϕ, \
+    reducing to PrimeOrderGroupFamily.CoCDH (BonehShoup2023 §15.5.1). Key generation \
+    (lhsWordKeyGen) draws nonzero secret key and data-generator exponents via sampleNonzeroExp, \
+    lhsVerifyPred / lhsWordVerify / lhsVerifySim enforce canonical non-identity G₀/G₁ keys \
+    (LHSWordPublicKey.isValid), canonical < q nonzero tagged vectors, canonical G₀ signatures, \
+    and bounded canonical tag-oracle replies, lhsWordSignBasis returns Option LHSWordBasisSig \
+    after checking key/basis validity, and lhsWordCombine returns Option after validating \
+    canonical nonzero inputs and output. Proves uniform strict-PPT reduction lhsToCoCDHAdversary \
+    (isPPT_lhsToCoCDHAdversary), concrete bound succProbability_lhsUnforgeabilityGame_le with \
+    factor-2 co-CDH loss plus (1 + dataDim n) * E[(P.G₀.order desc)⁻¹] nonzero-keygen loss, \
     (1 + 5 * dataDim n + 2 * Q * (2 + tagDim n) + 4 * tagDim n) / 2^n finite-precision \
-    sampling/simulation loss and 2 * Q.choose 2 / 2^idLen n identifier-collision loss, and \
-    asymptotic CoCDH.lhsSecure / CoCDH.lhsSecure_of_description for poly-time parameter \
-    schedules dataDim, tagDim, idLen with negligible 1 / 2^idLen n and polynomially bounded \
-    descriptor encoding lengths. Differs from netcode.pdf Definition 4 / Theorem 6 by fixing \
-    dataDim n, tagDim n, idLen n as schedules of n (rather than adversary-chosen N and per-query \
-    subspace dimension m), adding the finite-precision 1 / 2^n sampling loss, and incurring a \
-    factor-2 co-CDH loss. Standard-model scheme NCS_2 (Theorem 8) and the signature-length lower \
-    bound (Theorem 9) are not formalized."
+    sampling/simulation loss, and 2 * Q.choose 2 / 2^idLen n identifier-collision loss, and \
+    asymptotic CoCDH.lhsSecure / CoCDH.lhsSecure_of_description (discharging the expected \
+    inverse-order term via CDH.negligible_expected_inv_order) for poly-time parameter schedules \
+    dataDim, tagDim, idLen with negligible 1 / 2^idLen n and polynomially bounded descriptor \
+    encoding lengths. Differs from netcode.pdf Definition 4 / Theorem 6 by fixing dataDim n, \
+    tagDim n, idLen n as schedules of n (rather than adversary-chosen N and per-query subspace \
+    dimension m), adding the finite-precision 1 / 2^n sampling and inverse-order losses, and \
+    incurring a factor-2 co-CDH loss. Standard-model scheme NCS_2 (Theorem 8) and the \
+    signature-length lower bound (Theorem 9) are not formalized."
 
 register_result "bgls-verifiably-encrypted-sig-unforgeability" where
   title := "BGLS03 Type-3 verifiably encrypted signature adaptive EUF-CMA unforgeability from \

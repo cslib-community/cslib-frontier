@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.SpongeInv
 
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Probability.PMF.WeightedCoupling
 import CslibFrontier.Tactic.PRHL
 import CslibFrontier.Tactic.SuppCases
 
@@ -91,23 +92,6 @@ private theorem spongeCard_inv_mul_rc {R C : Type} [Fintype R] [Nonempty R]
     ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _),
     mul_one,
     ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _)]
-
-private theorem spongeFilter_length_flip_one {α β : Type}
-    {l : List (α × β)} (hnd : l.Pairwise (fun a b => a.1 ≠ b.1))
-    {P Q : α × β → Bool} {p : α × β} (hp : p ∈ l) (hP : P p = true) (hQ : Q p = false)
-    (hother : ∀ q ∈ l, q.1 ≠ p.1 → Q q = P q) :
-    (l.filter Q).length + 1 = (l.filter P).length := by
-  induction l with
-  | nil => exact absurd hp List.not_mem_nil
-  | cons a rest ih =>
-    rcases List.pairwise_cons.mp hnd with ⟨ha, hrest⟩
-    rcases List.mem_cons.mp hp with rfl | hr
-    · have hflt := List.filter_congr fun q hq =>
-        hother q (List.mem_cons_of_mem _ hq) (Ne.symm (ha q hq))
-      simp [hP, hQ, hflt]
-    · have hih := ih hrest hr (fun q hq => hother q (List.mem_cons_of_mem _ hq))
-      simp only [List.filter_cons, hother a List.mem_cons_self (ha p hr)]
-      cases P a <;> simp <;> omega
 
 private theorem spongeWalk_cons_fwd_isNone_of_ne {M R C : Type} [DecidableEq M]
     [AddGroup R] [Zero C] [DecidableEq R] [DecidableEq C] {k : ℕ} {pad : M → List R}
@@ -316,7 +300,7 @@ private theorem spongeFwdStep_weighted {M R C : Type} [DecidableEq M]
             (eval (.forward x)).2 _ (fun _ hne hq => hne (congrArg Prod.snd hq.2)) fun hq => ?_
           have hp : spongePending pad (spongeStepFwdOnTree st x blks (yr, (eval (.forward x)).2)) +
               1 = spongePending pad st :=
-            spongeFilter_length_flip_one hc.2.1.cacheF_nodup (List.mem_of_lookup_eq_some hcm)
+            indiffFilter_length_flip_one hc.2.1.cacheF_nodup (List.mem_of_lookup_eq_some hcm)
               (by simp [hblks, blks, spongeWalk_concat, hc.2.1.capTree_walk x.2 pair.1 pair.2 hct,
                 add_neg_cancel_left, hl])
               (by simp [spongeStepFwdOnTree, hblks, hnew]) fun _ _ hne =>
@@ -735,7 +719,6 @@ theorem spongeRF_indifferentiable {M R C : Type} [DecidableEq M]
       (Q : ℝ) ^ 2 / Fintype.card C := by
   let evalF : (R × C → R × C) → PermQuery (R × C) → R × C := fun f q =>
     match q with | .forward x => f x | .inverse _ => (0, 0)
-  rw [← Nat.cast_pow]
   refine indiffAdvantage_le_of_coupled (spongeRFConstruction pad k)
     (PMF.uniformOfFintype (R × C → R × C)) (fun f p => f p)
     (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRF k padInv) D
@@ -779,9 +762,8 @@ theorem spongeRP_indifferentiable {M R C : Type} [DecidableEq M]
         (Q : ℝ) * ((Q : ℝ) - 1) / (2 * Fintype.card R * Fintype.card C) := by
   have hsharp : indiffAdvantage (spongeRPConstruction pad k) (indiffEagerUniformPerm (R × C))
       (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv) D ≤
-      (Q : ℝ) ^ 2 / Fintype.card C := by
-    rw [← Nat.cast_pow]
-    exact indiffAdvantage_le_of_coupled (spongeRPConstruction pad k)
+      (Q : ℝ) ^ 2 / Fintype.card C :=
+    indiffAdvantage_le_of_coupled (spongeRPConstruction pad k)
       (PMF.uniformOfFintype (Equiv.Perm (R × C))) evalPerm
       (indiffLazyUniformRO M (Fin (k + 1) → R)) (simSpongeRP k padInv) D
       (spongeCoupledRun pad k padInv D) (fun s => s.bad = true)

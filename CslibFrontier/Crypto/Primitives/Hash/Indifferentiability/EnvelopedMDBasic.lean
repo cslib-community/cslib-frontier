@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.MDTreeSim
+public import CslibFrontier.Crypto.Primitives.Hash.Indifferentiability.PlainMD
 
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 
