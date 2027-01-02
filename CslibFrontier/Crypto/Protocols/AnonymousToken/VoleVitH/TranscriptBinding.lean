@@ -42,11 +42,10 @@ VOLE-in-the-Head (`VoleVitH`) construction in `vole-mole-rs` (commit `653e0e88`,
 
 ## Main results
 
-* `decodeAllChallenge_injective`, `exists_tree_ne_of_decodeAllChallenge_ne`: injectivity of
-  grinding-checked challenge decoding (`mod.rs:461`).
-* `bavc_opening_eq_or_twoBlockCollision`, `bavc_diff_delta_exposes_hidden_leaf`: exact OneTree
-  opening injectivity up to localized 2-block collisions and hidden-leaf exposure across distinct
-  challenges.
+* `decodeAllChallenge_injective`: injectivity of grinding-checked challenge decoding
+  (`mod.rs:461`).
+* `bavc_opening_eq_or_twoBlockCollision`: exact OneTree opening injectivity up to localized
+  2-block collisions.
 * `voleVitH_h11_match_eq_or_collision`: full statement-and-proof uniqueness on matched `H_11`
   queries under injective `Relation::hash_instance`.
 * `strongSE_fails_without_openPaddingCheck`, `strongSE_fails_without_ctr_binding`,
@@ -60,8 +59,11 @@ VOLE-in-the-Head (`VoleVitH`) construction in `vole-mole-rs` (commit `653e0e88`,
 
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], BAVC, small-VOLE,
   and QuickSilver transcript specifications.
-* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026],
-  `src/voleith/{mod,bavc,vole,kos,qs,params}.rs` (audited at commit `653e0e88`).
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], background C++ VOLEitH reference
+  (`cloudflareresearch/vole-mole`, pinned at `87af6871`).
+* `Moderation-of-unLinkable-Endorsements/vole-mole-rs` (Rust implementation audited at commit
+  `653e0e88`, `src/voleith/{mod,bavc,vole,kos,qs,params}.rs`), which provides the concrete Rust
+  locators formalized here beyond the pinned [VoleMole2026] (`87af6871`) revision.
 -/
 
 public section
@@ -176,19 +178,6 @@ theorem decodeAllChallenge_injective (p : ChallengeParams)
     have hb₂ := (grindingAccepted_eq_true_iff p d₂).mp hg₂ ⟨k.val - p.nonGrindingBits, hjlt⟩
     rw [hfin] at hb₁ hb₂
     exact hb₁.trans hb₂.symm
-
-/-- Contrapositive of `decodeAllChallenge_injective`: distinct accepting `delta_1 ≠ delta_2`
-differ in at least one tree index `i : Fin p.tau`. -/
-theorem exists_tree_ne_of_decodeAllChallenge_ne (p : FaestBavcParams)
-    {d₁ d₂ : BitString p.lambdaBits}
-    {i₁ i₂ : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val)}
-    (hne : d₁ ≠ d₂)
-    (h₁ : decodeAllChallenge p.chal d₁ = some i₁)
-    (h₂ : decodeAllChallenge p.chal d₂ = some i₂) :
-    ∃ i : Fin p.tau, i₁ i ≠ i₂ i := by
-  by_contra hall
-  push Not at hall
-  exact hne (decodeAllChallenge_injective p.chal h₁ h₂ (funext hall))
 
 end ProofAndChallenge
 
@@ -508,31 +497,6 @@ theorem bavc_opening_eq_or_twoBlockCollision {Seed LeafDig : Type} [DecidableEq 
       simp only [bavcReconstructLeafDigests, hji, ↓reduceIte] at hd
       refine ⟨i, j, hji, ?_, hd⟩
       simpa only [bavcReconstructLeafSeeds, hji, ↓reduceIte] using hleaf_ne
-
-/-- **Hidden-leaf exposure across distinct accepting challenges**: if two openings under distinct
-accepting challenges `d_1 ≠ d_2` yield identical leaf-digest tables, then at some tree `i` where
-`i_1 i ≠ i_2 i`, the second opening's reconstructed leaf seed at `(i, i_1 i)` hashes to the first
-opening's hidden-leaf digest `openHidden_1 i`. -/
-theorem bavc_diff_delta_exposes_hidden_leaf {Seed LeafDig : Type}
-    (zeroSeed : Seed) (p : FaestBavcParams)
-    (expand₁ expand₂ : Seed → ℕ → Seed × Seed)
-    (leafHash₁ leafHash₂ : Fin p.tau → Seed → LeafDig)
-    {d₁ d₂ : BitString p.lambdaBits}
-    {i₁ i₂ : ∀ i : Fin p.tau, Fin (2 ^ p.treeDepth i.val)}
-    (hne : d₁ ≠ d₂)
-    (hdec₁ : decodeAllChallenge p.chal d₁ = some i₁)
-    (hdec₂ : decodeAllChallenge p.chal d₂ = some i₂)
-    (openHidden₁ openHidden₂ : Fin p.tau → LeafDig)
-    (openSeeds₁ openSeeds₂ : Fin p.tOpen → Seed)
-    (hdig : bavcReconstructLeafDigests zeroSeed p expand₁ leafHash₁ i₁ openHidden₁ openSeeds₁ =
-            bavcReconstructLeafDigests zeroSeed p expand₂ leafHash₂ i₂ openHidden₂ openSeeds₂) :
-    ∃ i : Fin p.tau, i₁ i ≠ i₂ i ∧
-      leafHash₂ i (bavcReconstructLeafSeeds zeroSeed p expand₂ i₂ openSeeds₂ i (i₁ i)) =
-        openHidden₁ i := by
-  obtain ⟨i, hi⟩ := exists_tree_ne_of_decodeAllChallenge_ne p hne hdec₁ hdec₂
-  have hcell := congrFun (congrFun hdig i) (i₁ i)
-  simp only [bavcReconstructLeafDigests, ↓reduceIte, hi] at hcell
-  exact ⟨i, hi, hcell.symm⟩
 
 end BavcCanonicality
 

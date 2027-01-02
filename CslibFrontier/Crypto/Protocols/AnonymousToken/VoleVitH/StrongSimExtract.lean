@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.StrongSEModel
 import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.StrongSEInvariant
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Tactic.ENNRealToReal
@@ -21,9 +22,9 @@ import Mathlib.Tactic.Ring
 # Strong Simulation Extractability for `vole-mole-rs` `VoleVitH` in the ROM + Bidirectional ICM
 
 Proves adaptive strong simulation extractability (`StrongSimExtWin`, closing part of
-https://github.com/cslib-community/cslib-frontier/issues/24661) for `vole-mole-rs` `VoleVitH`
-(`653e0e88`, `src/voleith/{mod,bavc,vole,kos,qs,hash,params}.rs`) in the finite-state ROM +
-bidirectional ICM under per-channel `OracleComp.IsCostBounded` budgets.
+https://github.com/cslib-community/cslib-frontier/issues/24661) for the Rust
+`Moderation-of-unLinkable-Endorsements/vole-mole-rs` `VoleVitH` (`653e0e88`,
+`src/voleith/{mod,bavc,vole,kos,qs,hash,params}.rs`) in the finite-state ROM + bidirectional ICM.
 
 ## Main results
 * `voleVitH_strongSimExt_bound`: adaptive strong SE bound in `ℝ` (`StrongSimExtWin`, `epsStrongSE`).
@@ -33,7 +34,7 @@ bidirectional ICM under per-channel `OracleComp.IsCostBounded` budgets.
 ## Scope and references
 Finite-state ROM + bidirectional ICM bound in `ℝ` (no PPT/Word-RAM runtime certificates), assuming
 injective `encodeStmt`, `iv`-injective `ctrBlock`, `HasBitnessConstraints`, and injective `W`.
-Refs: C. Baum et al. (*FAEST v3*, 2026); C. Patton and T. Zhang (*vole-mole*, `653e0e88`).
+Refs: [BaumEtAl2026FAEST]; background [VoleMole2026] (`87af6871`); Rust `vole-mole-rs` (`653e0e88`).
 -/
 
 public section
@@ -78,8 +79,8 @@ private theorem not_mem_map_right {α β : Type*} {l₁ : List β} {l₂ : List 
 private theorem lookup_sub_cons {α β : Type*} [DecidableEq α] {l : List (α × β)} {k : α} {v : β}
     (hnd : (l.map Prod.fst).Nodup) (hl : l.lookup k = none) :
     ∀ a b, l.lookup a = some b → ((k, v) :: l).lookup a = some b := fun _ _ hab =>
-  lookup_eq_some_of_nodup (nodup_cons_of_lookup_none hnd hl)
-    (List.mem_cons_of_mem _ (mem_of_lookup_eq_some hab))
+  (List.lookup_eq_some_iff_mem (nodup_cons_of_lookup_none hnd hl)).mpr
+    (List.mem_cons_of_mem _ (List.mem_of_lookup_eq_some hab))
 
 private theorem vithKosEta_nonneg (cF len cK : ℕ) : 0 ≤ vithKosEta cF len cK :=
   add_nonneg (by positivity) (mul_nonneg (by positivity) (le_min zero_le_one (by positivity)))
@@ -992,8 +993,8 @@ private theorem stepH11_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
       have huniq10 : ∀ q10 c2 pre, (q10, c2, pre) ∈ st.h10 → c2 = q.chal2 →
           (q10, c2, pre) = (q10', c2', pre') := fun q10 c2 pre he heq => by
         have hk : q10 = q10' := hg.coll10 he hm10 (heq.trans hc2.symm)
-        have h1 := lookup_eq_some_of_nodup hg.nodup10 he
-        rw [hk, lookup_eq_some_of_nodup hg.nodup10 hm10] at h1
+        have h1 := (List.lookup_eq_some_iff_mem hg.nodup10).mpr he
+        rw [hk, (List.lookup_eq_some_iff_mem hg.nodup10).mpr hm10] at h1
         exact Prod.ext hk (Option.some.inj h1.symm)
       refine (MeasureTheory.measure_mono (t := h11BadDeltaSet cfg q (q10', c2', pre')) ?_).trans
         (stepH11_badDelta_le cfg hg q hm10 hc2)

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.StrongSEModel
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import Mathlib.Tactic.Ring
 
 /-!
@@ -29,14 +30,15 @@ https://github.com/cslib-community/cslib-frontier/issues/24661).
 
 * `prefixCached_mono`, `transcriptVerify_mono`: monotonicity of cached verifier transcripts under
   `StateExtends`.
-* `eq_of_h11_match_on_good`, `accKosOpening_of_good`, `extractWitness_of_kosLine_zero`,
-  `lineErrorVec_eq_zero_of_unprog`, `strongSE_sound_of_goodState`: deterministic strong SE
-  soundness on any `StrongSEGoodState`.
+* `strongSE_sound_of_goodState`: deterministic strong SE soundness on any `StrongSEGoodState`.
 
 ## References
 
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST].
-* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], commit `653e0e88`.
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], background C++ VOLEitH reference
+  (`cloudflareresearch/vole-mole`, pinned at `87af6871`).
+* `Moderation-of-unLinkable-Endorsements/vole-mole-rs` (Rust implementation audited at commit
+  `653e0e88`), distinct from the pinned [VoleMole2026] (`87af6871`) revision.
 -/
 
 public section
@@ -324,34 +326,10 @@ theorem oraclesOfState_h10_eq {st : StrongSEState cfg} {q : cfg.H10In}
   simp [oraclesOfState, h]
 
 /-- Evaluating `oraclesOfState.h11` on a cached key returns its table challenge. -/
-theorem oraclesOfState_h11_eq {st : StrongSEState cfg} {q : cfg.H11In}
+private theorem oraclesOfState_h11_eq {st : StrongSEState cfg} {q : cfg.H11In}
     {v : BitString cfg.p.lambdaBits × Bool × Bool}
     (h : st.h11.lookup q = some v) : (oraclesOfState cfg st).h11 q = v.1 := by
   simp [oraclesOfState, h]
-
-/-- Membership implied by `List.lookup a = some b`. -/
-theorem mem_of_lookup_eq_some {α β : Type*} [DecidableEq α] {l : List (α × β)}
-    {a : α} {b : β} (h : l.lookup a = some b) : (a, b) ∈ l := by
-  obtain ⟨_, _, hl, _⟩ := List.lookup_eq_some_iff.mp h
-  simp [hl]
-
-/-- `List.lookup` recovers any pair in a key-nodup association list. -/
-theorem lookup_eq_some_of_nodup {α β : Type*} [DecidableEq α] {l : List (α × β)}
-    (hnd : (l.map Prod.fst).Nodup) {a : α} {b : β} (hm : (a, b) ∈ l) : l.lookup a = some b := by
-  induction l with
-  | nil => cases hm
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hnd
-    simp only [List.lookup_cons]
-    rcases List.mem_cons.mp hm with hhead | htl
-    · rcases Prod.mk.inj hhead with ⟨rfl, rfl⟩
-      simp
-    · have hne : (a == k) = false := by
-        simp only [beq_eq_false_iff_ne]
-        exact fun heq => hnd.1 ⟨(a, b), htl, heq⟩
-      rw [hne]
-      exact ih hnd.2 htl
 
 /-- Prepending an absent key preserves key-nodup. -/
 theorem nodup_cons_of_lookup_none {α β : Type*} [DecidableEq α] {l : List (α × β)}
@@ -360,7 +338,7 @@ theorem nodup_cons_of_lookup_none {α β : Type*} [DecidableEq α] {l : List (α
   simp only [List.map_cons, List.nodup_cons, List.mem_map]
   refine ⟨?_, hnd⟩
   rintro ⟨⟨a', b'⟩, hmem, rfl⟩
-  have hsome := lookup_eq_some_of_nodup hnd hmem
+  have hsome := (List.lookup_eq_some_iff_mem hnd).mpr hmem
   rw [h] at hsome
   cases hsome
 
@@ -392,9 +370,9 @@ theorem coll3_cons {α β γ : Type*} {l : List (α × β × γ)} {k : α} {v : 
     · exact hc ha hb heq
 
 /-- Lookup in `icmTable t k` yields membership in `t`. -/
-theorem icmTable_mem_of_lookup {t : ICMState Block Block} {k x y : Block}
+private theorem icmTable_mem_of_lookup {t : ICMState Block Block} {k x y : Block}
     (h : (icmTable t k).lookup x = some y) : (k, x, y) ∈ t := by
-  have hm := mem_of_lookup_eq_some h
+  have hm := List.mem_of_lookup_eq_some h
   simp only [icmTable, List.mem_filterMap] at hm
   obtain ⟨⟨k', e⟩, hmem, hif⟩ := hm
   split_ifs at hif with hk
@@ -406,7 +384,7 @@ omit [Nonempty K64] [Nonempty MuDig] [Nonempty CheckDig] [DecidableEq F] [Decida
   [DecidableEq EncStmt] [DecidableEq MuDig] [DecidableEq CheckDig] [DecidableEq CMult]
   [DecidableEq IVPre] in
 /-- Both forward records of a cached `icmTwoBlock` belong to `t`. -/
-theorem icm_mem_of_twoBlockCached {t : ICMState Block Block} {iv s : Block} {tw : ℕ}
+private theorem icm_mem_of_twoBlockCached {t : ICMState Block Block} {iv s : Block} {tw : ℕ}
     (h : icmTwoBlockCached cfg t iv s tw = true) :
     (s, cfg.ctrBlock iv false tw, (icmTwoBlock cfg t iv s tw).1) ∈ t ∧
     (s, cfg.ctrBlock iv true tw, (icmTwoBlock cfg t iv s tw).2) ∈ t := by
@@ -726,7 +704,7 @@ theorem lookupH09Pre_spec (st : StrongSEState cfg) (hg : StrongSEGoodState cfg s
     cases h04 : st.h04.lookup (q.ivPre, q.mu) with
     | none =>
       refine Or.inr (Or.inr fun iv _ _ hm04 => ?_)
-      have hs := lookup_eq_some_of_nodup hg.nodup04 hm04
+      have hs := (List.lookup_eq_some_iff_mem hg.nodup04).mpr hm04
       rw [h04] at hs
       cases hs
     | some iv =>
@@ -741,7 +719,7 @@ theorem lookupH09Pre_spec (st : StrongSEState cfg) (hg : StrongSEGoodState cfg s
         by_cases hex : ∃ x : Stmt, cfg.encodeStmt x = enc
         · obtain ⟨x, rfl⟩ := hex
           rw [cfg.encodeStmt_inj.extend_apply]
-          exact ⟨hm08, mem_of_lookup_eq_some h04, hm01⟩
+          exact ⟨hm08, List.mem_of_lookup_eq_some h04, hm01⟩
         · rw [Function.extend_apply' _ _ _ hex]
           exact Or.inl fun x hx => hex ⟨x, hg.coll08 _ _ hx hm08 rfl⟩
 
@@ -776,7 +754,7 @@ private theorem exists_nonHidden_leaf_of_hnDelta
     omega
 
 /-- Key extraction from an `H_01` ICM snapshot agrees with any forward leaf pair in `st.icm`. -/
-theorem extractKey_snap_eq_of_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
+private theorem extractKey_snap_eq_of_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
     {digs : BAVCLeafTable cfg.p (Block × Block)} {chk : CheckDig} {snapIcm : ICMState Block Block}
     (he01 : (digs, chk, snapIcm) ∈ st.h01) {p04 : IVPre × MuDig} {iv : Block}
     (he04 : (p04, iv) ∈ st.h04) {i : Fin cfg.p.tau} {j : Fin (2 ^ cfg.p.treeDepth i.val)}
@@ -804,7 +782,7 @@ theorem extractKey_snap_eq_of_good {st : StrongSEState cfg} (hg : StrongSEGoodSt
 
 /-- On `StrongSEGoodState`, matching `H_11` queries for two cached verifying transcripts force
 exact equality `(x₁, prf₁) = (x₂, prf₂)`. -/
-theorem eq_of_h11_match_on_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
+private theorem eq_of_h11_match_on_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
     {x₁ x₂ : Stmt} {prf₁ prf₂ : cfg.Proof}
     {i₁ i₂ : ∀ i : Fin cfg.p.tau, Fin (2 ^ cfg.p.treeDepth i.val)}
     (hdec₁ : decodeAllChallenge cfg.p.chal prf₁.delta = some i₁)
@@ -839,22 +817,22 @@ theorem eq_of_h11_match_on_good {st : StrongSEState cfg} (hg : StrongSEGoodState
     have hO04₂ := oraclesOfState_h04_eq cfg (hO08₂ ▸ hiv₂)
     rcases hcol with ⟨hne, heq⟩ | ⟨hne, heq⟩ | ⟨hne, heq⟩ | ⟨hne, heq⟩ |
         ⟨hiv, hi, u, hult, hunm, hsne, hsexp⟩ | ⟨hiv, hi, i, j, hji, hsne, hslf⟩
-    · exact hne (hg.coll10 (mem_of_lookup_eq_some hc10₁) (mem_of_lookup_eq_some hc10₂)
+    · exact hne (hg.coll10 (List.mem_of_lookup_eq_some hc10₁) (List.mem_of_lookup_eq_some hc10₂)
         ((oraclesOfState_h10_eq cfg hc10₁).symm.trans
           (heq.trans (oraclesOfState_h10_eq cfg hc10₂))))
-    · exact hne (hg.coll09 (mem_of_lookup_eq_some hc09₁) (mem_of_lookup_eq_some hc09₂)
+    · exact hne (hg.coll09 (List.mem_of_lookup_eq_some hc09₁) (List.mem_of_lookup_eq_some hc09₂)
         ((oraclesOfState_h09_eq cfg hc09₁).symm.trans
           (heq.trans (oraclesOfState_h09_eq cfg hc09₂))))
-    · exact hne (hg.coll08 _ _ (mem_of_lookup_eq_some hmu₁) (mem_of_lookup_eq_some hmu₂)
+    · exact hne (hg.coll08 _ _ (List.mem_of_lookup_eq_some hmu₁) (List.mem_of_lookup_eq_some hmu₂)
         (hO08₁.symm.trans (heq.trans hO08₂)))
-    · exact hne (hg.coll01 (mem_of_lookup_eq_some hc01₁) (mem_of_lookup_eq_some hc01₂)
+    · exact hne (hg.coll01 (List.mem_of_lookup_eq_some hc01₁) (List.mem_of_lookup_eq_some hc01₂)
         ((oraclesOfState_h01_eq cfg hc01₁).symm.trans
           (heq.trans (oraclesOfState_h01_eq cfg hc01₂))))
     · subst hi
       have hm₁ := (icm_mem_of_twoBlockCached cfg (hp₁.hint u hult hunm)).1
       have hm₂ := (icm_mem_of_twoBlockCached cfg (hp₂.hint u hult hunm)).1
       have hctr : isCtrInput cfg st (cfg.ctrBlock iv₁ false u.val) :=
-        ⟨_, mem_of_lookup_eq_some hiv₁, false, ⟨u.val, by omega⟩, rfl⟩
+        ⟨_, List.mem_of_lookup_eq_some hiv₁, false, ⟨u.val, by omega⟩, rfl⟩
       have hiv_eq : iv₁ = iv₂ := by
         simpa [O, oraclesOfState_encodeStmt, hO08₁, hO08₂, hO04₁, hO04₂] using hiv
       have hy := congrArg Prod.fst hsexp
@@ -867,7 +845,7 @@ theorem eq_of_h11_match_on_good {st : StrongSEState cfg} (hg : StrongSEGoodState
       have hm₁ := (icm_mem_of_twoBlockCached cfg (hp₁.hlf i j hji)).1
       have hm₂ := (icm_mem_of_twoBlockCached cfg (hp₂.hlf i j hji)).1
       have hctr : isCtrInput cfg st (cfg.ctrBlock iv₁ false (cfg.p.totalLeavesL - 1 + i.val)) :=
-        ⟨_, mem_of_lookup_eq_some hiv₁, false, ⟨cfg.p.totalLeavesL - 1 + i.val, by omega⟩, rfl⟩
+        ⟨_, List.mem_of_lookup_eq_some hiv₁, false, ⟨cfg.p.totalLeavesL - 1 + i.val, by omega⟩, rfl⟩
       have hiv_eq : iv₁ = iv₂ := by
         simpa [O, oraclesOfState_encodeStmt, hO08₁, hO08₂, hO04₁, hO04₂] using hiv
       have hy := congrArg Prod.fst hslf
@@ -881,7 +859,7 @@ omit [Nonempty K64] [Nonempty MuDig] [Nonempty CheckDig] [DecidableEq K64] [Deci
   [DecidableEq MuDig] [DecidableEq CheckDig] [DecidableEq CMult] [DecidableEq IVPre] in
 /-- Unpacking `accKosLineOpt = some line`: gives two distinct-challenge openings and interpolation
 on all accepted openings. -/
-theorem accKosLineOpt_spec {iv : Block} {digs : BAVCLeafTable cfg.p (Block × Block)}
+private theorem accKosLineOpt_spec {iv : Block} {digs : BAVCLeafTable cfg.p (Block × Block)}
     {snapIcm : ICMState Block Block} {q09 : cfg.H09In} {q10 : cfg.H10In}
     {line : KOSLine (Fin (cfg.n + (cfg.D - 1)) → F)}
     (h : accKosLineOpt cfg iv digs snapIcm q09 q10 = some line) :
@@ -899,7 +877,7 @@ theorem accKosLineOpt_spec {iv : Block} {digs : BAVCLeafTable cfg.p (Block × Bl
 
 /-- Leaf-table extraction from `st.icm` agrees with extraction from the `H_01` snapshot `snapIcm`.
 -/
-theorem icmExtractLeafTable_snap_eq {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
+private theorem icmExtractLeafTable_snap_eq {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
     {iv : Block} {digs : BAVCLeafTable cfg.p (Block × Block)} {chk : CheckDig}
     {snapIcm : ICMState Block Block} {e04 : (IVPre × MuDig) × Block}
     (he04 : e04 ∈ st.h04) (hiv : e04.2 = iv) (he01 : (digs, chk, snapIcm) ∈ st.h01) :
@@ -930,7 +908,7 @@ theorem icmExtractLeafTable_snap_eq {st : StrongSEState cfg} (hg : StrongSEGoodS
 
 /-- On `StrongSEGoodState`, the current proof's reconstructed opening belongs to `accKosOpenings`
 at the `H_01` ICM snapshot. -/
-theorem accKosOpening_of_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
+private theorem accKosOpening_of_good {st : StrongSEState cfg} (hg : StrongSEGoodState cfg st)
     {x : Stmt} {prf : cfg.Proof} {iDelta : ∀ i : Fin cfg.p.tau, Fin (2 ^ cfg.p.treeDepth i.val)}
     {mu : MuDig} {iv : Block} {chk : CheckDig} {snapIcm : ICMState Block Block}
     {chal1 : VithKosKey F K64} {digs : BAVCLeafTable cfg.p (Block × Block)}
@@ -1027,7 +1005,7 @@ theorem accKosOpening_of_good {st : StrongSEState cfg} (hg : StrongSEGoodState c
 
 /-- Witness extraction succeeds whenever the unique KOS line has zero constraint error
 `lineErrorVec = 0` under `HasBitnessConstraints`. -/
-theorem extractWitness_of_kosLine_zero {st : StrongSEState cfg}
+private theorem extractWitness_of_kosLine_zero {st : StrongSEState cfg}
     (hg : StrongSEGoodState cfg st) {x : Stmt} {prf : cfg.Proof}
     {iDelta : ∀ i : Fin cfg.p.tau, Fin (2 ^ cfg.p.treeDepth i.val)}
     {mu : MuDig} {iv : Block} {chk : CheckDig} {snapIcm : ICMState Block Block}
@@ -1222,28 +1200,28 @@ theorem strongSE_sound_of_goodState {st : StrongSEState cfg}
     exact (oraclesOfState_h11_eq cfg hc11).symm.trans hdet.2
   by_cases hprog : isProg = true
   · obtain ⟨r, hr_mem, iR, hdecR, hq11R⟩ :=
-      hg.progComesFromSim (mem_of_lookup_eq_some hc11) hprog
+      hg.progComesFromSim (List.mem_of_lookup_eq_some hc11) hprog
     obtain ⟨hx_eq, hprf_eq⟩ := eq_of_h11_match_on_good cfg hg hdec hdecR
       ⟨hdet, iDelta, hdec, hpref, hh11⟩ (hg.simRecsOk r hr_mem).1 hq11R.symm
     exact (hfresh (by simpa [hx_eq, hprf_eq] using hr_mem)).elim
-  · have hunp := hg.h11UnprogOk (mem_of_lookup_eq_some hc11) (Bool.eq_false_iff.mpr hprog)
+  · have hunp := hg.h11UnprogOk (List.mem_of_lookup_eq_some hc11) (Bool.eq_false_iff.mpr hprog)
     cases hasC2 with
     | false =>
       simp only [↓reduceIte] at hunp
-      exact (hunp _ _ _ (mem_of_lookup_eq_some hc10) hO10.symm).elim
+      exact (hunp _ _ _ (List.mem_of_lookup_eq_some hc10) hO10.symm).elim
     | true =>
       simp only [Bool.true_eq_false, ↓reduceIte] at hunp
-      have hunp10 := hunp _ _ _ (mem_of_lookup_eq_some hc10) hO10.symm
-      have h10ok := hg.h10PreOk (mem_of_lookup_eq_some hc10)
+      have hunp10 := hunp _ _ _ (List.mem_of_lookup_eq_some hc10) hO10.symm
+      have h10ok := hg.h10PreOk (List.mem_of_lookup_eq_some hc10)
       rcases pre10 with _ | ⟨q09', pre09'⟩
-      · exact (h10ok _ _ _ (mem_of_lookup_eq_some hc09) hO09.symm).elim
+      · exact (h10ok _ _ _ (List.mem_of_lookup_eq_some hc09) hO09.symm).elim
       · have hq09_eq : q09' = voleVitHH09Query O x prf iDelta :=
-          hg.coll09 h10ok.1 (mem_of_lookup_eq_some hc09) hO09
+          hg.coll09 h10ok.1 (List.mem_of_lookup_eq_some hc09) hO09
         subst hq09_eq
         have hpre09_eq : pre09' = pre09 := congrArg Prod.snd <| Option.some.inj <|
-          (lookup_eq_some_of_nodup hg.nodup09 h10ok.1).symm.trans hc09
+          ((List.lookup_eq_some_iff_mem hg.nodup09).mpr h10ok.1).symm.trans hc09
         subst hpre09_eq
-        have h09ok := hg.h09PreOk (mem_of_lookup_eq_some hc09)
+        have h09ok := hg.h09PreOk (List.mem_of_lookup_eq_some hc09)
         have hq09_mu : (voleVitHH09Query O x prf iDelta).mu = mu := hO08
         have hq09_chk : (voleVitHH09Query O x prf iDelta).check = chk := by
           unfold voleVitHH09Query
@@ -1251,8 +1229,8 @@ theorem strongSE_sound_of_goodState {st : StrongSEState cfg}
           rw [oraclesOfState_encodeStmt, oraclesOfState_zeroSeed, hO08, hO04, hO01]
         rcases pre09' with _ | ⟨x', iv', digs', snapIcm'⟩
         · rcases h09ok with hno08 | hno01 | hnoIcm
-          · exact (hno08 x (hq09_mu.symm ▸ mem_of_lookup_eq_some hmu)).elim
-          · exact (hno01 _ snapIcm (hq09_chk.symm ▸ mem_of_lookup_eq_some hc01')).elim
+          · exact (hno08 x (hq09_mu.symm ▸ List.mem_of_lookup_eq_some hmu)).elim
+          · exact (hno01 _ snapIcm (hq09_chk.symm ▸ List.mem_of_lookup_eq_some hc01')).elim
           · obtain ⟨i, j, hji⟩ := exists_nonHidden_leaf_of_hnDelta cfg iDelta
             have hm := (icm_mem_of_twoBlockCached cfg (hpref.hlf i j hji)).1
             let s := bavcReconstructLeafSeeds cfg.zeroSeed cfg.p (O.expandNode iv) iDelta
@@ -1260,24 +1238,25 @@ theorem strongSE_sound_of_goodState {st : StrongSEState cfg}
             have hcell : (digs i j).1 =
                 (icmTwoBlock cfg st.icm iv s (cfg.p.totalLeavesL - 1 + i.val)).1 := by
               simp [digs, s, bavcReconstructLeafDigests, hji, O, oraclesOfState_leafHash]
-            have hforb := hnoIcm iv digs snapIcm (hq09_mu.symm ▸ mem_of_lookup_eq_some hiv_mu)
-              (hq09_chk.symm ▸ mem_of_lookup_eq_some hc01') i j s
+            have hforb := hnoIcm iv digs snapIcm (hq09_mu.symm ▸ List.mem_of_lookup_eq_some hiv_mu)
+              (hq09_chk.symm ▸ List.mem_of_lookup_eq_some hc01') i j s
             rw [hcell] at hforb
             exact (hforb (by simpa [s, O, hO08, hO04] using hm)).elim
         · have hx'_eq : x' = x := cfg.encodeStmt_inj <|
-            hg.coll08 _ _ h09ok.1 (mem_of_lookup_eq_some hmu) hq09_mu
+            hg.coll08 _ _ h09ok.1 (List.mem_of_lookup_eq_some hmu) hq09_mu
           subst x'
           have hiv'_eq : iv' = iv := Option.some.inj <|
-            (lookup_eq_some_of_nodup hg.nodup04 h09ok.2.1).symm.trans (hq09_mu.symm ▸ hiv_mu)
+            ((List.lookup_eq_some_iff_mem hg.nodup04).mpr h09ok.2.1).symm.trans
+              (hq09_mu.symm ▸ hiv_mu)
           subst iv'
           have hdigs'_eq : digs' = digs :=
-            hg.coll01 h09ok.2.2.1 (mem_of_lookup_eq_some hc01') hq09_chk
+            hg.coll01 h09ok.2.2.1 (List.mem_of_lookup_eq_some hc01') hq09_chk
           subst digs'
           have hsnap'_eq : snapIcm' = snapIcm := congrArg Prod.snd <| Option.some.inj <|
-            (lookup_eq_some_of_nodup hg.nodup01 h09ok.2.2.1).symm.trans hc01'
+            ((List.lookup_eq_some_iff_mem hg.nodup01).mpr h09ok.2.2.1).symm.trans hc01'
           subst snapIcm'
           obtain ⟨hagree, hopCur_acc⟩ := accKosOpening_of_good cfg hg hdec hO08 hO04 hO09 rfl
-            (mem_of_lookup_eq_some hiv_mu) (mem_of_lookup_eq_some hc01')
+            (List.mem_of_lookup_eq_some hiv_mu) (List.mem_of_lookup_eq_some hc01')
             (by simpa [O, hO08, hO04] using hpref.hlf)
           have hunp_cur := hunp10 iDelta (hd_eq ▸ hdec)
           cases hlineOpt : accKosLineOpt cfg iv digs snapIcm (voleVitHH09Query O x prf iDelta)
@@ -1296,7 +1275,7 @@ theorem strongSE_sound_of_goodState {st : StrongSEState cfg}
                   show (voleVitHH11Query (oraclesOfState cfg st) x prf iDelta).qsProof =
                     prf.qsProof from rfl] using hunp_cur)
             exact extractWitness_of_kosLine_zero cfg hg hdec hO08 hO04 rfl
-              (mem_of_lookup_eq_some hiv_mu) (mem_of_lookup_eq_some hc01') hlineOpt herr0
+              (List.mem_of_lookup_eq_some hiv_mu) (List.mem_of_lookup_eq_some hc01') hlineOpt herr0
 
 end InvariantAndSoundness
 
@@ -1427,30 +1406,11 @@ theorem icmTable_cons_lookup [DecidableEq Block]
       have h1 := hπ (a, b) (by simp [icmTable])
       have h2 := hπ (x, y) (by
         simp only [icmTable, List.filterMap_cons, ↓reduceIte, List.mem_cons]
-        exact Or.inr (mem_of_lookup_eq_some h))
+        exact Or.inr (List.mem_of_lookup_eq_some h))
       rw [beq_iff_eq.mp hx] at h2
       exact congrArg some (h1.symm.trans h2)
     | false => exact h
   · simpa [icmTable, hk] using h
-
-/-- Support characterization for a single lazy random-oracle step. -/
-theorem lazyRoStep_support {α β γ σ : Type} [DecidableEq β] [Fintype α] [Nonempty α]
-    {l : List (β × γ)} {k : β} {proj : γ → α} {st : σ} {mk : α → σ} {a : α} {st' : σ}
-    (h : (a, st') ∈ (match l.lookup k with
-      | some v => PMF.pure (proj v, st)
-      | none => (PMF.uniformOfFintype α).map fun x => (x, mk x)).support) :
-    (st' = st ∧ ∃ v, l.lookup k = some v ∧ proj v = a) ∨
-    (l.lookup k = none ∧ st' = mk a) := by
-  cases hl : l.lookup k with
-  | some v =>
-    rw [hl] at h
-    simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-    exact Or.inl ⟨h.2, v, rfl, h.1.symm⟩
-  | none =>
-    rw [hl, PMF.mem_support_map_iff] at h
-    obtain ⟨x, _, hx⟩ := h
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hx
-    exact Or.inr ⟨rfl, rfl⟩
 
 /-- Support characterization for `stepIcm`: capacity bound, monotonicity, and forward cache hit. -/
 theorem stepIcm_support [Fintype Block] [Nonempty Block] [DecidableEq Block]

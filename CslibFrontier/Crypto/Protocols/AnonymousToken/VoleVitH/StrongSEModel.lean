@@ -11,6 +11,13 @@ public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.TranscriptB
 public import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.SuppCases
+import CslibFrontier.Tactic.TotalDegree
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.NormNum
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Concrete `VoleVitH` Strong SE Model, Simulator, and Straight-Line Extractor
@@ -44,8 +51,11 @@ https://github.com/cslib-community/cslib-frontier/issues/24661.
 
 * [C. Baum et al., *FAEST v3: Algorithm Specifications*][BaumEtAl2026FAEST], BAVC, small-VOLE
   conversion, KOS check, and QuickSilver polynomial verification.
-* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026],
-  `src/voleith/{mod,bavc,vole,kos,qs,params}.rs` (audited at commit `653e0e88`).
+* [C. Patton and T. Zhang, *vole-mole*][VoleMole2026], background C++ VOLEitH reference
+  (`cloudflareresearch/vole-mole`, pinned at `87af6871`).
+* `Moderation-of-unLinkable-Endorsements/vole-mole-rs` (Rust implementation audited at commit
+  `653e0e88`, `src/voleith/{mod,bavc,vole,kos,qs,hash,params}.rs`), which provides the concrete
+  Rust verifier contracts modeled here beyond the pinned [VoleMole2026] (`87af6871`) revision.
 -/
 
 public section
@@ -612,7 +622,10 @@ returning `q11` (used identically by `stepSim` and `warmVerifyProof`). -/
 /-- **Witness-free single-point `H_11`-programming simulator `Sim_P(x)`**: samples fresh transcript
 components and an accepted challenge `delta`, evaluates all prior real oracles via
 `warmTranscriptPrefix`, and programs `H_11` at the single fresh point `q11 ↦ delta` (aborting
-cleanly with `none` if `q11` was already queried). -/
+cleanly with `none` if `q11` was already queried). Note that `stepSim` samples `ctr` uniformly from
+`BitString 32` (rather than geometrically as in a real grinding prover), which is sufficient for
+proving strong SE with respect to `stepSim` without claiming zero-knowledge indistinguishability of
+`stepSim` from a real grinding prover. -/
 @[expose] noncomputable def stepSim (x : Stmt) :
     StateT (StrongSEState cfg) PMF (Option cfg.Proof) := fun st =>
   (PMF.uniformOfFintype (Fin cfg.p.tau → Block × Block)).bind fun openHidden =>
@@ -757,5 +770,343 @@ end HandlersAndExperiment
   hasAcceptedChal := em128f_exists_acceptedChallenge
 
 end ConcreteStrongSEModel
+
+/-! ### 2. Concrete Non-Vacuity, Cheating Negative Witness, and `< 1` Bound Check -/
+
+section NonVacuityWitness
+
+open scoped ENNReal
+
+private theorem em128f_treeDepth_pos {i : ℕ} (hi : 0 < i) :
+    em128fBavcParams.treeDepth i = 7 := by
+  have hnot : ¬ i < 1 := by omega
+  simp [FaestBavcParams.treeDepth, ChallengeParams.blockWidth, em128fBavcParams,
+    em128fChalParams, ChallengeParams.largeCount, ChallengeParams.nonGrindingBits,
+    ChallengeParams.largeWidth, hnot]
+
+private noncomputable def em128fConcreteW :
+    (∀ i : Fin em128fBavcParams.tau,
+      Fin (em128fBavcParams.treeDepth i.val) → ZMod 2) →ₗ[ZMod 2] BinaryField 128 :=
+  let pack : (∀ i : Fin em128fBavcParams.tau,
+      Fin (em128fBavcParams.treeDepth i.val) → ZMod 2) →ₗ[ZMod 2] (Fin 128 → ZMod 2) :=
+    { toFun := fun f k =>
+        if h8 : k.val < 8 then
+          f ⟨0, by decide⟩ ⟨k.val, (by decide : em128fBavcParams.treeDepth 0 = 8).symm ▸ h8⟩
+        else if h120 : k.val < 120 then
+          let q := (k.val - 8) / 7
+          f ⟨q + 1, by rw [em128fBavcParams_tau]; omega⟩
+            ⟨(k.val - 8) % 7,
+              (em128f_treeDepth_pos (Nat.succ_pos q)).symm ▸
+                Nat.mod_lt (k.val - 8) (by decide : 0 < 7)⟩
+        else 0
+      map_add' := fun _ _ => funext fun _ => by
+        simp only [Pi.add_apply]
+        split_ifs <;> simp
+      map_smul' := fun _ _ => funext fun _ => by
+        simp only [Pi.smul_apply, smul_eq_mul, RingHom.id_apply]
+        split_ifs <;> simp }
+  (BinaryField.basis (by decide : 128 ≠ 0)).equivFun.symm.toLinearMap.comp pack
+
+private theorem em128fConcreteW_injective : Function.Injective em128fConcreteW := by
+  intro f g h
+  dsimp only [em128fConcreteW, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap] at h
+  have hfun := (BinaryField.basis (by decide : 128 ≠ 0)).equivFun.symm.injective h
+  funext i lvl
+  by_cases hi : i.val = 0
+  · have hi0 : i = ⟨0, by decide⟩ := Fin.ext hi
+    subst hi0
+    have hlt : lvl.val < 8 := (by decide : em128fBavcParams.treeDepth 0 = 8) ▸ lvl.isLt
+    have hk := congrFun hfun ⟨lvl.val, by omega⟩
+    simp only [LinearMap.coe_mk, AddHom.coe_mk, hlt, ↓reduceDIte] at hk
+    exact hk
+  · have htd := em128f_treeDepth_pos (Nat.pos_of_ne_zero hi)
+    have hlvl : lvl.val < 7 := htd ▸ lvl.isLt
+    have hi17 : i.val < 17 := i.isLt
+    let k : Fin 128 := ⟨8 + (i.val - 1) * 7 + lvl.val, by omega⟩
+    have hnot8 : ¬ k.val < 8 := by
+      dsimp only [k]
+      omega
+    have hk120 : k.val < 120 := by
+      dsimp only [k]
+      omega
+    have hk := congrFun hfun k
+    simp only [LinearMap.coe_mk, AddHom.coe_mk, hnot8, hk120, ↓reduceDIte] at hk
+    have hcast : ∀ (i' : Fin em128fBavcParams.tau) (l' : Fin (em128fBavcParams.treeDepth i'.val)),
+        i'.val = i.val → l'.val = lvl.val → f i' l' = g i' l' → f i lvl = g i lvl := by
+      intro i' l' hi' hl' heq
+      cases Fin.ext hi'
+      exact (Fin.ext hl' : l' = lvl) ▸ heq
+    have hq : (k.val - 8) / 7 + 1 = i.val := by
+      dsimp only [k]
+      omega
+    have hr : (k.val - 8) % 7 = lvl.val := by
+      dsimp only [k]
+      omega
+    exact hcast _ _ hq hr hk
+
+private noncomputable def em128fConcreteC :
+    Bool → Fin 2 → MvPolynomial (Fin 1) (BinaryField 128)
+  | true, ⟨0, _⟩ => MvPolynomial.X 0 * (MvPolynomial.X 0 + 1)
+  | true, ⟨1, _⟩ => MvPolynomial.X 0
+  | false, ⟨0, _⟩ => MvPolynomial.X 0 * (MvPolynomial.X 0 + 1)
+  | false, ⟨1, _⟩ => 1
+
+private theorem em128fConcreteC_deg (x : Bool) (r : Fin 2) :
+    (em128fConcreteC x r).totalDegree ≤ 2 := by
+  fin_cases r <;> cases x <;> dsimp only [em128fConcreteC] <;> total_degree
+
+private noncomputable def em128fConcreteConfig :
+    VoleVitHStrongSEConfig (BinaryField 128) (BitString 64) (BitString 128) Bool Bool
+      (BitString 256) (BitString 256) Unit (BitString 128) :=
+  em128fStrongSEConfig (D := 2) (by decide)
+    (BinaryField.embed (by decide : 128 ≠ 0) (by decide : 64 ≤ 128))
+    (fun _ => false)
+    (fun iv b t k => xor (iv k) (if k.val = 0 then b else t.testBit k.val))
+    (fun _ _ _ _ h => funext fun k => Bool.xor_left_inj.mp (congrFun h k))
+    id Function.injective_id
+    em128fConcreteW em128fConcreteW_injective
+    (fun s _ => s ⟨0, by decide⟩)
+    (fun _ _ _ _ _ => 0) (fun _ _ _ _ _ _ => rfl)
+    (fun _ _ _ _ _ => 0) (fun _ _ _ _ _ _ => rfl)
+    em128fConcreteC em128fConcreteC_deg
+    (fun x => hasBitnessConstraints_of_bitPolys _ fun j =>
+      ⟨0, by fin_cases j; cases x <;> rfl⟩)
+
+private theorem foldlM_stateT_preserves {α σ : Type} (l : List α)
+    (f : Unit → α → StateT σ PMF Unit) (P : σ → Prop)
+    (hstep : ∀ a st st', P st → ((), st') ∈ (f () a st).support → P st')
+    {st st' : σ} (hP : P st) (h : ((), st') ∈ (l.foldlM f () st).support) : P st' := by
+  induction l generalizing st with
+  | nil =>
+    have : st' = st := by simpa [StateT.pure, pure] using h
+    exact this ▸ hP
+  | cons a tl ih =>
+    supp_cases h [List.foldlM_cons, bind, StateT.bind] with ⟨⟨_, st₁⟩, h1, h2⟩
+    exact ih (hstep a st st₁ hP h1) h2
+
+private theorem warmBavcIcm_tables {F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre : Type}
+    [Field F] [CharP F 2] [Module (ZMod 2) F] [Fintype Block] [Nonempty Block] [DecidableEq Block]
+    [DecidableEq F] [DecidableEq K64] [DecidableEq EncStmt] [DecidableEq MuDig]
+    [DecidableEq CheckDig] [DecidableEq CMult] [DecidableEq IVPre] [Nonempty MuDig]
+    [Nonempty CheckDig] [Nonempty K64]
+    (cfg : VoleVitHStrongSEConfig F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre)
+    (iv : Block) (iDelta : ∀ i : Fin cfg.p.tau, Fin (2 ^ cfg.p.treeDepth i.val))
+    (openSeeds : Fin cfg.p.tOpen → Block) {st st' : StrongSEState cfg}
+    (h : ((), st') ∈ (warmBavcIcm cfg iv iDelta openSeeds st).support) :
+    st'.h08 = st.h08 ∧ st'.h04 = st.h04 ∧ st'.h01 = st.h01 ∧ st'.h09 = st.h09 ∧
+    st'.h10 = st.h10 ∧ st'.h11 = st.h11 ∧ st'.simRecs = st.simRecs := by
+  let P (s : StrongSEState cfg) : Prop :=
+    s.h08 = st.h08 ∧ s.h04 = st.h04 ∧ s.h01 = st.h01 ∧ s.h09 = st.h09 ∧
+    s.h10 = st.h10 ∧ s.h11 = st.h11 ∧ s.simRecs = st.simRecs
+  have hIcm : ∀ q s s' a, P s → (a, s') ∈ (stepIcm cfg q s).support → P s' := by
+    intro q s s' a hs hm
+    supp_cases hm [stepIcm]
+    exact hs
+  have hbranch : ∀ (c : Prop) [Decidable c] q₁ q₂ s s', P s →
+      ((), s') ∈ (if c then PMF.pure ((), s) else (stepIcm cfg q₁ s).bind fun (_, s₁) =>
+        (stepIcm cfg q₂ s₁).map fun (_, s₂) => ((), s₂)).support → P s' := by
+    intro c _ q₁ q₂ s s' hs hm
+    supp_cases hm with ⟨_, rfl⟩ | ⟨_, ⟨_, s₁⟩, ha, ⟨_, s₂⟩, hb, rfl⟩
+    · exact hs
+    · exact hIcm _ _ _ _ (hIcm _ _ _ _ hs ha) hb
+  supp_cases h [warmBavcIcm] with ⟨⟨_, st₁⟩, h1, h2⟩
+  exact foldlM_stateT_preserves _ _ P (fun _ _ _ => hbranch _ _ _ _ _)
+    (foldlM_stateT_preserves _ _ P (fun _ _ _ => hbranch _ _ _ _ _)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ h1) h2
+
+private theorem strongSEExperiment_single_unsat_prob
+    {F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre : Type}
+    [Field F] [CharP F 2] [Module (ZMod 2) F] [Fintype F] [Fintype K64] [Nonempty K64]
+    [Fintype Block] [Nonempty Block] [Fintype MuDig] [Nonempty MuDig] [Fintype CheckDig]
+    [Nonempty CheckDig] [Fintype CMult] [Nonempty CMult] [Fintype IVPre] [Nonempty IVPre]
+    [DecidableEq F] [DecidableEq K64] [DecidableEq Block] [DecidableEq EncStmt]
+    [DecidableEq MuDig] [DecidableEq CheckDig] [DecidableEq CMult] [DecidableEq IVPre]
+    (cfg : VoleVitHStrongSEConfig F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre)
+    (x : Stmt) (hunsat : ∀ w, ¬ cfg.rel x w) (prf : cfg.Proof)
+    (iDelta : ∀ i : Fin cfg.p.tau, Fin (2 ^ cfg.p.treeDepth i.val))
+    (hdec : decodeAllChallenge cfg.p.chal prf.delta = some iDelta)
+    (hpad : bavcOpenPaddingOk cfg.zeroSeed cfg.p iDelta prf.openSeeds = true) :
+    let adv : ProbOracleComp (StrongSESpec cfg) {l : List (Stmt × cfg.Proof) // l.length ≤ 1} :=
+      pure ⟨[(x, prf)], by simp⟩
+    ((strongSEExperiment cfg 1 adv).toOuterMeasure
+        {r | StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg r.2))
+          (extractWitnessStrongSE cfg r.2) r.2.simRecs r.1}).toReal =
+      (2 ^ cfg.p.lambdaBits : ℝ)⁻¹ := by
+  intro adv
+  have hrun : strongSEExperiment cfg 1 adv =
+      (warmTranscriptPrefix cfg x prf iDelta (StrongSEState.empty cfg)).bind fun p =>
+        (stepH11 cfg p.1 p.2).map fun r => ([(x, prf)], r.2) := by
+    rw [strongSEExperiment, ProbOracleComp.runWith_pure, PMF.pure_bind]
+    simp only [warmVerifyOutputs, List.foldlM_cons, List.foldlM_nil, bind, StateT.bind, pure,
+      StateT.pure, Prod.mk.eta, PMF.bind_pure, warmVerifyProof, hdec, PMF.map_bind, PMF.map_comp]
+    rfl
+  have hpref_ok : ∀ p ∈ (warmTranscriptPrefix cfg x prf iDelta (StrongSEState.empty cfg)).support,
+      p.2.h11 = [] ∧ p.2.simRecs = [] ∧
+        voleVitHH11Query (oraclesOfState cfg p.2) x prf iDelta = p.1 := by
+    rintro ⟨q11, st6⟩ hmem
+    supp_cases hmem [warmTranscriptPrefix] with
+      ⟨⟨mu, st1⟩, h1, ⟨iv, st2⟩, h2, ⟨_, st3⟩, h3, ⟨chk, st4⟩, h4, ⟨chal1, st5⟩, h5,
+        ⟨chal2, st6'⟩, h6, rfl, rfl⟩
+    supp_cases h1 [stepH08, StrongSEState.empty, List.lookup_nil]
+    supp_cases h2 [stepH04, List.lookup_nil]
+    obtain ⟨h38, h34, h31, h39, h310, h311, h3s⟩ :=
+      warmBavcIcm_tables cfg iv iDelta prf.openSeeds h3
+    supp_cases h4 [stepH01, h31, List.lookup_nil]
+    supp_cases h5 [stepH09, h39, List.lookup_nil]
+    supp_cases h6 [stepH10, h310, List.lookup_nil]
+    exact ⟨h311, h3s, by
+      simp [voleVitHH11Query, voleVitHH10Query, voleVitHH09Query, oraclesOfState, h38, h34, h31]⟩
+  have henn : (strongSEExperiment cfg 1 adv).toOuterMeasure
+      {r | StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg r.2))
+        (extractWitnessStrongSE cfg r.2) r.2.simRecs r.1} = (2 ^ cfg.p.lambdaBits : ℝ≥0∞)⁻¹ := by
+    rw [hrun, PMF.toOuterMeasure_bind_apply]
+    trans ∑' p, warmTranscriptPrefix cfg x prf iDelta (StrongSEState.empty cfg) p *
+        (2 ^ cfg.p.lambdaBits : ℝ≥0∞)⁻¹
+    · refine tsum_congr fun p => ?_
+      by_cases hp : p ∈ (warmTranscriptPrefix cfg x prf iDelta (StrongSEState.empty cfg)).support
+      · obtain ⟨hh11, hsim, hq11⟩ := hpref_ok p hp
+        congr 1
+        rw [stepH11, hh11, List.lookup_nil, PMF.map_comp, PMF.toOuterMeasure_map_apply]
+        have hset : ((fun r : BitString cfg.p.lambdaBits × StrongSEState cfg => ([(x, prf)], r.2)) ∘
+            fun d : BitString cfg.p.lambdaBits =>
+              (d, { p.2 with h11 := [(p.1, d, false,
+                p.2.h10.any (fun (_, c2, _) => decide (c2 = p.1.chal2)))] })) ⁻¹'
+            {r | StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg r.2))
+              (extractWitnessStrongSE cfg r.2) r.2.simRecs r.1} = {prf.delta} := by
+          ext d
+          let st7 : StrongSEState cfg :=
+            { p.2 with h11 := [(p.1, d, false,
+                p.2.h10.any (fun (_, c2, _) => decide (c2 = p.1.chal2)))] }
+          change StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg st7))
+              (extractWitnessStrongSE cfg st7) st7.simRecs [(x, prf)] ↔ d = prf.delta
+          simp only [StrongSimExtWin, List.mem_singleton, exists_eq_left,
+            show st7.simRecs = [] from hsim, List.not_mem_nil, not_false_eq_true, true_and,
+            voleVitHVerifyDet, hdec, show (oraclesOfState cfg st7).zeroSeed = cfg.zeroSeed from rfl,
+            hpad, Bool.true_and, decide_eq_true_eq,
+            show voleVitHH11Query (oraclesOfState cfg st7) x prf iDelta = p.1 from hq11,
+            show (oraclesOfState cfg st7).h11 p.1 = d by simp [oraclesOfState, st7]]
+          exact ⟨fun h => h.1, fun hd => ⟨hd, fun ⟨w, _, hw⟩ => hunsat w hw⟩⟩
+        rw [hset, PMF.toOuterMeasure_uniformOfFintype]
+        simp [Finset.filter_eq']
+      · simp [(PMF.apply_eq_zero_iff _ _).mpr hp]
+    · rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  ennreal_to_real at henn
+  exact henn
+
+/-- Concrete non-vacuity and negative-witness check for `VoleVitHStrongSEConfig` and
+`strongSEExperiment` on `FAEST-EM-128f` parameters: instantiates `em128fStrongSEConfig` with both
+a satisfiable (`true`) and an unsatisfiable (`false`) statement, and proves a concrete 0-query
+adversary achieves strictly positive (`= 2⁻¹²⁸ > 0`) `StrongSimExtWin` probability in
+`strongSEExperiment`. -/
+private example :
+    let cfg := em128fConcreteConfig
+    let d0 := Classical.choose em128f_exists_acceptedChallenge
+    let prf0 : cfg.Proof :=
+      ⟨0, (), 0, 0, 0, fun _ => (cfg.zeroSeed, cfg.zeroSeed), fun _ => cfg.zeroSeed,
+        d0, cfg.zeroSeed, fun _ => false⟩
+    let adv : ProbOracleComp (StrongSESpec cfg)
+        {l : List (Bool × cfg.Proof) // l.length ≤ 1} :=
+      pure ⟨[(false, prf0)], by decide⟩
+    (∃ w, cfg.rel true w) ∧
+    (∀ w, ¬ cfg.rel false w) ∧
+    (0 : ℝ) < ((strongSEExperiment cfg 1 adv).toOuterMeasure
+        {r | StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg r.2))
+          (extractWitnessStrongSE cfg r.2) r.2.simRecs r.1}).toReal := by
+  intro cfg d0 prf0 adv
+  have hsat : ∃ w, cfg.rel true w := by
+    change ∃ w : Fin 1 → ZMod 2, ∀ r : Fin 2,
+      MvPolynomial.eval (fun j => zmod2ToField (w j)) (em128fConcreteC true r) = 0
+    refine ⟨fun _ => 0, fun r => ?_⟩
+    fin_cases r
+    · dsimp only [em128fConcreteC]
+      rw [map_mul, map_add, MvPolynomial.eval_X, map_zero, zero_mul]
+    · dsimp only [em128fConcreteC]
+      rw [MvPolynomial.eval_X, map_zero]
+  have hunsat : ∀ w, ¬ cfg.rel false w := by
+    change ∀ w : Fin 1 → ZMod 2, ¬ ∀ r : Fin 2,
+      MvPolynomial.eval (fun j => zmod2ToField (w j)) (em128fConcreteC false r) = 0
+    intro w hw
+    have h1 := hw 1
+    dsimp only [em128fConcreteC] at h1
+    rw [map_one] at h1
+    exact one_ne_zero h1
+  obtain ⟨iDelta0, hdec0, hacc0⟩ := Classical.choose_spec em128f_exists_acceptedChallenge
+  have hpad0 : bavcOpenPaddingOk cfg.zeroSeed cfg.p iDelta0 prf0.openSeeds = true := by
+    simp [bavcOpenPaddingOk, cfg, em128fConcreteConfig, em128fStrongSEConfig, hacc0, prf0]
+  have hprob : ((strongSEExperiment cfg 1 adv).toOuterMeasure
+      {r | StrongSimExtWin cfg.rel (voleVitHVerifyDet (oraclesOfState cfg r.2))
+        (extractWitnessStrongSE cfg r.2) r.2.simRecs r.1}).toReal = (2 ^ 128 : ℝ)⁻¹ :=
+    strongSEExperiment_single_unsat_prob cfg false hunsat prf0 iDelta0 hdec0 hpad0
+  refine ⟨hsat, hunsat, ?_⟩
+  rw [hprob]
+  positivity
+
+/-- Concrete non-vacuity evaluation of `epsStrongSE < 1` and the ICM denominator guard `hIcm` on
+`em128fConcreteConfig` at admitted non-zero budgets `B.q* = 1`. -/
+private example :
+    let cfg := em128fConcreteConfig
+    let B : StrongSEBudget := ⟨1, 1, 1, 1, 1, 1, 1, 1, 1⟩
+    (B.qIcm + 4 * cfg.p.totalLeavesL * (B.qSim + B.qOut) < Fintype.card (BitString 128)) ∧
+    epsStrongSE cfg B < 1 := by
+  intro cfg B
+  have hL : em128fBavcParams.totalLeavesL = 2304 := by decide
+  have hIcm : B.qIcm + 4 * cfg.p.totalLeavesL * (B.qSim + B.qOut) <
+      Fintype.card (BitString 128) := by
+    change B.qIcm + 4 * em128fBavcParams.totalLeavesL * (B.qSim + B.qOut) < _
+    rw [hL, BitString.card]
+    norm_num [B]
+  refine ⟨hIcm, ?_⟩
+  have hF : Fintype.card (BinaryField 128) = 2 ^ 128 := BinaryField.card (by decide)
+  have hKos : Fintype.card (VithKosKey (BinaryField 128) (BitString 64)) =
+      (2 ^ 128) ^ 8 * 2 ^ 64 := by
+    rw [Fintype.card_congr (vithKosKeyEquiv _ _)]
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, hF]
+    ring
+  have hQs : Fintype.card (VithQsKey (BinaryField 128) (BitString 64)) =
+      (2 ^ 128) ^ 3 * 2 ^ 64 := by
+    rw [Fintype.card_congr (vithQsKeyEquiv _ _)]
+    simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, hF]
+    ring
+  have hterm5 : ((2 ^ 120 : ℕ).choose 3 : ℝ) * vithKosEta (2 ^ 128) (1 + (2 - 1)) (2 ^ 64) ≤
+      2 / 2 ^ 128 := by
+    have hch : (((2 ^ 120 : ℕ).choose 3 : ℕ) : ℝ) ≤ (2 ^ 120 : ℝ) ^ 3 := by
+      exact_mod_cast (Nat.choose_eq_descFactorial_div_factorial _ _).le.trans <|
+        (Nat.div_le_self _ _).trans (Nat.descFactorial_le_pow _ _)
+    have heta : vithKosEta (2 ^ 128) 2 (2 ^ 64) ≤ 2 / (2 ^ 128 : ℝ) ^ 4 := by
+      unfold vithKosEta
+      have hmin : min (1 : ℝ) (((2 - 1 : ℕ) : ℝ) / (2 ^ 64 : ℕ)) ≤ 1 := min_le_left _ _
+      calc (((2 ^ 128 : ℕ) : ℝ) ^ 4)⁻¹ +
+            (((2 - 1 : ℕ) : ℝ) / (2 ^ 128 : ℕ)) ^ 4 * min 1 (((2 - 1 : ℕ) : ℝ) / (2 ^ 64 : ℕ))
+          ≤ (((2 ^ 128 : ℕ) : ℝ) ^ 4)⁻¹ + (((2 - 1 : ℕ) : ℝ) / (2 ^ 128 : ℕ)) ^ 4 * 1 := by
+            gcongr
+        _ = 2 / (2 ^ 128 : ℝ) ^ 4 := by
+            push_cast
+            ring
+    have hnn : 0 ≤ vithKosEta (2 ^ 128) 2 (2 ^ 64) := by
+      unfold vithKosEta
+      positivity
+    exact (mul_le_mul hch heta hnn (by positivity)).trans (by norm_num)
+  have htau : em128fBavcParams.tau = 17 := rfl
+  have hnd : em128fBavcParams.nDelta = 120 := by decide
+  have hlam : em128fBavcParams.lambdaBits = 128 := rfl
+  have hkos : (6 : ℝ) / ((2 ^ 128 : ℝ) ^ 8 * 2 ^ 64) ≤ 6 / 2 ^ 128 := by
+    gcongr
+    norm_num
+  have hqs : (6 : ℝ) / ((2 ^ 128 : ℝ) ^ 3 * 2 ^ 64) ≤ 6 / 2 ^ 128 := by
+    gcongr
+    norm_num
+  have hmu : (3 : ℝ) * 6 / 2 ^ 256 ≤ 18 / 2 ^ 128 := by norm_num
+  have hicm_lt : ((18433 : ℝ) * 46177) / ((2 ^ 128 - 18433 : ℕ) : ℝ) < 1 / 2 := by norm_num
+  have hrest_lt : (18 : ℝ) / 2 ^ 128 + 3 * (2 * 2320 * 18433) / 2 ^ 128 + 18 / 2 ^ 128 +
+      3 * (6 / 2 ^ 128 + 2 / 2 ^ 128) + 3 * (6 / 2 ^ 128 + 2 / 2 ^ 128) + 4 / 2 ^ 128 < 1 / 2 := by
+    norm_num
+  unfold epsStrongSE
+  dsimp only [B, cfg, em128fConcreteConfig, em128fStrongSEConfig]
+  rw [hL, htau, hnd, hlam, hF, hKos, hQs, BitString.card, BitString.card, BitString.card,
+    show (2 ^ 128 - (1 + 4 * 2304 * (1 + 1)) : ℕ) = 2 ^ 128 - 18433 by norm_num]
+  push_cast
+  linarith
+
+end NonVacuityWitness
 
 end Cslib.Crypto.AnonymousToken.VoleVitH
