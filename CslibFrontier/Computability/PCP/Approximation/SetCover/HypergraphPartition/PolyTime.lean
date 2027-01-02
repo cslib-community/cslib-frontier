@@ -21,14 +21,18 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Explicit hypergraph partition systems: polynomial-time certificates
 
-This module defines the `SetSystem` materialization (`HypergraphPartitionSystem.toSetSystem`) and
-certifies multi-tape Turing-machine polynomial-time computability
-(`Turing.MultiTapeTM.ComputableInPolyTime`) for every stage of the explicit three-stage hypergraph
-partition system defined in
+This module defines the `SetSystem` materialization (`HypergraphPartitionSystem.toSetSystem`),
+bridges `Cslib.Complexity.SetSystem` coverability and covers to `HypergraphPartitionSystem`
+separation (`HypergraphPartitionSystem.toSetSystem_coverable`,
+`HypergraphPartitionSystem.exists_same_partition_of_isCover_toSetSystem`), and certifies multi-tape
+Turing-machine polynomial-time computability (`Turing.MultiTapeTM.ComputableInPolyTime`) for every
+stage of the explicit three-stage hypergraph partition system defined in
 `CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition.Core`, together with
-the fuel-capped `SetSystem` encoder `explicitPartitionSetSystemCapped`. It serves as an
-intermediate polynomial-time gadget layer toward `(1 - α) ln N` Set Cover inapproximability
-reductions rather than a standalone Set Cover inapproximability theorem.
+the fuel-capped `SetSystem` encoder `explicitPartitionSetSystemCapped`. Paired with
+`CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition`, it supplies the
+executable materialization and polynomial-time certificates for the selected-size explicit variant
+of [Moshkovitz2015], Lemma 4.9; the arbitrary prescribed universe-size extension and downstream
+`(1 - α) ln N` Set Cover inapproximability reductions remain open.
 
 ## Main definitions
 
@@ -40,6 +44,13 @@ reductions rather than a standalone Set Cover inapproximability theorem.
 
 ## Main results
 
+* `Cslib.PCP.HypergraphPartitionSystem.length_toSetSystem_sets`,
+  `Cslib.PCP.HypergraphPartitionSystem.mem_toSetSystem_sets_getElem`,
+  `Cslib.PCP.HypergraphPartitionSystem.toSetSystem_coverable`,
+  `Cslib.PCP.HypergraphPartitionSystem.exists_same_partition_of_isCover_toSetSystem`: semantic
+  `SetSystem` indexing, partition coverability (`optCoverSize ≤ P.numParts`), and anti-cover
+  bridge connecting `Cslib.Complexity.SetSystem.IsCover` to
+  `HypergraphPartitionSystem.exists_same_partition_of_covers`.
 * `Cslib.PCP.explicitPartitionSetSystemCapped_eq`: exact equality with
   `(explicitPartitionSystem p hD).toSetSystem` once the unary cap `M` dominates Stage 3 and `u`.
 * `Cslib.PCP.computableInPolyTime_stage1Primes`, `Cslib.PCP.computableInPolyTime_stage2Prime`,
@@ -88,6 +99,114 @@ theorem toSetSystem_eq (P : HypergraphPartitionSystem) :
         (List.range P.numPartitions).flatMap fun i =>
           (List.range P.numParts).map fun j =>
             (List.range P.size).filter fun x => decide (P.part x i = j)⟩ := by rfl
+
+private theorem flatMap_range_map_length {α : Type*} (L D : ℕ) (f : ℕ → ℕ → α) :
+    ((List.range L).flatMap fun i => (List.range D).map (f i)).length = L * D := by
+  induction L with
+  | zero => simp
+  | succ L ih =>
+    simp [List.range_succ, List.flatMap_append, ih, Nat.succ_mul]
+
+private theorem flatMap_range_map_getElem {α : Type*} (L D : ℕ) (f : ℕ → ℕ → α) {k : ℕ}
+    (hk : k < ((List.range L).flatMap fun i => (List.range D).map (f i)).length) :
+    ((List.range L).flatMap fun i => (List.range D).map (f i))[k]'hk = f (k / D) (k % D) := by
+  induction L with
+  | zero => simp at hk
+  | succ L ih =>
+    have hlt : k < (L + 1) * D := flatMap_range_map_length (L + 1) D f ▸ hk
+    have hlen : ((List.range L).flatMap fun i => (List.range D).map (f i)).length = L * D :=
+      flatMap_range_map_length L D f
+    simp only [List.range_succ, List.flatMap_append, List.flatMap_cons, List.flatMap_nil,
+      List.append_nil]
+    rw [List.getElem_append]
+    split_ifs with h
+    · exact ih h
+    · have hD : 0 < D := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hlt
+      have hge : L * D ≤ k := hlen ▸ Nat.le_of_not_lt h
+      have hrem : k - L * D < D := by rw [Nat.succ_mul] at hlt; omega
+      have hdecomp : k = D * L + (k - L * D) := by rw [Nat.mul_comm]; omega
+      have hdiv : k / D = L := by
+        conv_lhs => rw [hdecomp]
+        rw [Nat.mul_add_div hD, Nat.div_eq_of_lt hrem, Nat.add_zero]
+      have hmod : k % D = k - L * D := by
+        conv_lhs => rw [hdecomp]
+        rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hrem]
+      simp [hlen, hdiv, hmod]
+
+/-- `P.toSetSystem.sets` has exact length `P.numPartitions * P.numParts`. -/
+@[simp, scoped grind =]
+theorem length_toSetSystem_sets (P : HypergraphPartitionSystem) :
+    P.toSetSystem.sets.length = P.numPartitions * P.numParts := by
+  rw [toSetSystem_eq]
+  exact flatMap_range_map_length P.numPartitions P.numParts _
+
+/-- Element membership in the `k`-th block of `P.toSetSystem.sets`: index `k` encodes partition
+`k / P.numParts` and block `k % P.numParts`. -/
+theorem mem_toSetSystem_sets_getElem (P : HypergraphPartitionSystem)
+    (k : Fin P.toSetSystem.sets.length) (x : ℕ) :
+    x ∈ P.toSetSystem.sets[k] ↔
+      x < P.size ∧ P.part x ((k : ℕ) / P.numParts) = (k : ℕ) % P.numParts := by
+  have hk : (k : ℕ) < ((List.range P.numPartitions).flatMap fun i =>
+      (List.range P.numParts).map fun j =>
+        (List.range P.size).filter fun y => decide (P.part y i = j)).length :=
+    k.isLt
+  change x ∈ ((List.range P.numPartitions).flatMap fun i =>
+      (List.range P.numParts).map fun j =>
+        (List.range P.size).filter fun y => decide (P.part y i = j))[k.val]'hk ↔ _
+  rw [flatMap_range_map_getElem]
+  simp
+
+/-- Each partition of `P` covers `P.toSetSystem` with `P.numParts` blocks, so whenever
+`0 < P.numPartitions`, `P.toSetSystem` is coverable with `optCoverSize ≤ P.numParts`. -/
+theorem toSetSystem_coverable {P : HypergraphPartitionSystem} (hL : 0 < P.numPartitions) :
+    P.toSetSystem.Coverable ∧ P.toSetSystem.optCoverSize ≤ P.numParts := by
+  let f : Fin P.numParts ↪ Fin P.toSetSystem.sets.length :=
+    ⟨fun j => ⟨j.val, by
+      rw [length_toSetSystem_sets]
+      exact j.isLt.trans_le (Nat.le_mul_of_pos_left _ hL)⟩,
+      fun _ _ h => Fin.ext (congrArg (Fin.val : Fin P.toSetSystem.sets.length → ℕ) h)⟩
+  let C : Finset (Fin P.toSetSystem.sets.length) := Finset.univ.map f
+  have hcov : P.toSetSystem.IsCover C := by
+    intro x hx
+    have hx' : x < P.size := by simpa [toSetSystem_eq] using hx
+    have hj : P.part x 0 < P.numParts := P.part_lt x hx' 0 hL
+    refine ⟨f ⟨P.part x 0, hj⟩, Finset.mem_map_of_mem f (Finset.mem_univ _), ?_⟩
+    rw [mem_toSetSystem_sets_getElem]
+    exact ⟨hx', by
+      change P.part x (P.part x 0 / P.numParts) = P.part x 0 % P.numParts
+      rw [Nat.div_eq_of_lt hj, Nat.mod_eq_of_lt hj]⟩
+  have hcard : C.card = P.numParts := by
+    simp [C]
+  exact ⟨⟨C, hcov⟩, (Cslib.Complexity.SetSystem.optCoverSize_le hcov).trans_eq hcard⟩
+
+/-- **Set-system anti-cover bridge**: if `P.Separates ℓ`, then every cover `C` of `P.toSetSystem`
+of size at most `ℓ` contains two distinct blocks from the same partition
+(`(k₁ : ℕ) / P.numParts = (k₂ : ℕ) / P.numParts` and
+`(k₁ : ℕ) % P.numParts ≠ (k₂ : ℕ) % P.numParts`). -/
+theorem exists_same_partition_of_isCover_toSetSystem {P : HypergraphPartitionSystem} {ℓ : ℕ}
+    (hsep : P.Separates ℓ) {C : Finset (Fin P.toSetSystem.sets.length)}
+    (hcov : P.toSetSystem.IsCover C) (hcard : C.card ≤ ℓ) :
+    ∃ k₁ ∈ C, ∃ k₂ ∈ C,
+      (k₁ : ℕ) / P.numParts = (k₂ : ℕ) / P.numParts ∧
+      (k₁ : ℕ) % P.numParts ≠ (k₂ : ℕ) % P.numParts := by
+  let C' : Finset (ℕ × ℕ) :=
+    C.image fun k : Fin P.toSetSystem.sets.length => ((k : ℕ) / P.numParts, (k : ℕ) % P.numParts)
+  have hC' : ∀ p ∈ C', p.1 < P.numPartitions := by
+    intro p hp
+    obtain ⟨k, _, rfl⟩ := Finset.mem_image.1 hp
+    have hk : (k : ℕ) < P.numPartitions * P.numParts := by
+      simpa [length_toSetSystem_sets] using k.isLt
+    exact Nat.div_lt_of_lt_mul (Nat.mul_comm P.numPartitions P.numParts ▸ hk)
+  have hcov' : ∀ x < P.size, ∃ p ∈ C', P.part x p.1 = p.2 := by
+    intro x hx
+    obtain ⟨k, hkC, hxk⟩ := hcov x (by simpa [toSetSystem_eq] using hx)
+    exact ⟨((k : ℕ) / P.numParts, (k : ℕ) % P.numParts),
+      Finset.mem_image_of_mem _ hkC, ((mem_toSetSystem_sets_getElem P k x).1 hxk).2⟩
+  obtain ⟨p, hp, q, hq, h1, h2⟩ :=
+    P.exists_same_partition_of_covers hsep C' hC' (Finset.card_image_le.trans hcard) hcov'
+  obtain ⟨k₁, hk₁, rfl⟩ := Finset.mem_image.1 hp
+  obtain ⟨k₂, hk₂, rfl⟩ := Finset.mem_image.1 hq
+  exact ⟨k₁, hk₁, k₂, hk₂, h1, h2⟩
 
 end HypergraphPartitionSystem
 
@@ -845,18 +964,21 @@ end
 
 namespace Cslib.PCP
 
--- Non-vacuity check: capped `SetSystem` materialization respects the universe cap and matches
--- `(explicitPartitionSystem p hD).toSetSystem` once the cap dominates the construction sizes.
+-- Non-vacuity check: capped `SetSystem` materialization respects the universe cap, matches
+-- `(explicitPartitionSystem p hD).toSetSystem` once the cap dominates the construction sizes,
+-- and satisfies partition coverability (`optCoverSize ≤ p.numParts`).
 private example :
     let p : PartitionParams := ⟨4, 3, 2, 1, 1, 1⟩
     let r := stage1Bound p.numPartitions p.target
     let M :=
       max (max ((r * p.numParts) ^ min r p.bucketCap) (stage3Size r p.numParts p.bucketCap))
         (max (explicitSize p) p.numPartitions)
+    let P := explicitPartitionSystem p (by decide)
     (explicitPartitionSetSystemCapped p 5).ground.length ≤ 5 ∧
-      explicitPartitionSetSystemCapped p M =
-        (explicitPartitionSystem p (by decide)).toSetSystem := by
-  refine ⟨?_, ?_⟩
+      explicitPartitionSetSystemCapped p M = P.toSetSystem ∧
+      P.toSetSystem.Coverable ∧
+      P.toSetSystem.optCoverSize ≤ 3 := by
+  refine ⟨?_, ?_, ?_⟩
   · rw [explicitPartitionSetSystemCapped_eq_def]
     simp
   · exact explicitPartitionSetSystemCapped_eq (by decide)
@@ -864,5 +986,7 @@ private example :
       ((le_max_right _ _).trans (le_max_left _ _))
       ((le_max_left _ _).trans (le_max_right _ _))
       ((le_max_right _ _).trans (le_max_right _ _))
+  · simpa using HypergraphPartitionSystem.toSetSystem_coverable
+      (P := explicitPartitionSystem ⟨4, 3, 2, 1, 1, 1⟩ (by decide)) (by simp)
 
 end Cslib.PCP

@@ -23,20 +23,27 @@ This module publicly re-exports
 `CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition.Core` and
 `CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition.PolyTime` and
 establishes the asymptotic parameter selector (`explicitParams`, `explicitThreshold`) and tight
-logarithmic universe bounds (`explicitPartitionSystem_asymptotic`) for the explicit three-stage
-hypergraph partition system `B(u, L, D, ℓ)` ([Feige1998]; [Moshkovitz2015], Lemma 4.9;
-[DinurSteurer2014], Definition 6.5). It serves as an intermediate gadget and asymptotic-bound
-building block toward `(1 - α) ln N` Set Cover inapproximability reductions rather than a
-standalone Set Cover inapproximability theorem.
+logarithmic universe bounds (`explicitPartitionSystem_asymptotic`) for the **selected-size explicit
+variant** of the hypergraph partition system `B(u, L, D, ℓ)` ([Feige1998]; [Moshkovitz2015],
+Lemma 4.9; [DinurSteurer2014], Definition 6.5) together with executable Stage 3 materialization
+bounds.
 
-Once `ℓ ≥ explicitThreshold L D s`, `1 ≤ s`, and `8 * s ≤ D`, the explicit construction over
-`[0, T₁) × [0, P^{2m}) × [0, u₁^b)` has universe size `u = explicitSize (explicitParams L D s ℓ)`
-simultaneously satisfying:
+Once `ℓ ≥ explicitThreshold L D s`, `1 ≤ s`, and `8 * s ≤ D`, the explicit three-stage
+construction over `[0, T₁) × [0, P^{2m}) × [0, u₁^b)` at the selected universe size
+`u = explicitSize (explicitParams L D s ℓ)` simultaneously satisfies:
 
 * `(explicitPartitionSystem p hD).Separates ℓ`,
 * `(ℓ : ℝ) / D ≤ Real.log u`,
 * `(1 - 1 / s) * D * Real.log u ≤ ℓ`, and
-* both Stage 3 fuel dominance bounds `(r * D) ^ min r t ≤ u` and `stage3Size r D t ≤ u`.
+* both Stage 3 materialization dominance bounds `(r * D) ^ min r t ≤ u` and `stage3Size r D t ≤ u`
+  (discharging the fuel hypotheses of `explicitPartitionSetSystemCapped_eq` and
+  `computableInPolyTime_explicitPartitionSetSystemCapped`).
+
+Unlike [Moshkovitz2015], Lemma 4.9, which quantifies over every sufficiently large prescribed
+universe size `u`, `explicitPartitionSystem_asymptotic` constructs the partition system only at the
+single selected size `u = explicitSize (explicitParams L D s ℓ)`. The arbitrary prescribed
+universe-size extension of [Moshkovitz2015], Lemma 4.9 remains open, as do downstream
+`(1 - α) ln N` Set Cover inapproximability reductions.
 
 ## Main definitions
 
@@ -50,8 +57,9 @@ simultaneously satisfying:
 * `Cslib.PCP.stage3_tuples_le_explicitSize`, `Cslib.PCP.stage3Size_le_explicitSize`:
   Stage 3 size dominance bounds relative to `explicitSize p`.
 * `Cslib.PCP.explicitParams_separates`: Stage 2 Bellare–Rompel separation for `explicitParams`.
-* `Cslib.PCP.explicitPartitionSystem_asymptotic`: combined separation, tight logarithmic universe
-  bounds, and Stage 3 polynomial-time dominance guarantees.
+* `Cslib.PCP.explicitPartitionSystem_asymptotic`: selected-size explicit variant of
+  [Moshkovitz2015], Lemma 4.9 combining separation, tight logarithmic universe bounds, and
+  executable Stage 3 materialization bounds.
 
 ## References
 
@@ -84,12 +92,6 @@ and separation target `ℓ`. -/
   bucketCap := ((8 * s + 1) * ℓ) / (8 * s * Nat.sqrt ℓ) + 2
   halfIndep := Nat.clog 2 (2 * Nat.sqrt ℓ + 1) + 2
   target := ℓ
-
-/-- Defining equation for `explicitParams`. -/
-theorem explicitParams_eq (L D s ℓ : ℕ) :
-    explicitParams L D s ℓ =
-      ⟨L, D, Nat.sqrt ℓ, ((8 * s + 1) * ℓ) / (8 * s * Nat.sqrt ℓ) + 2,
-        Nat.clog 2 (2 * Nat.sqrt ℓ + 1) + 2, ℓ⟩ := by rfl
 
 private theorem stage3Size_ge_exp {r D t : ℕ} (hD : 2 ≤ D) (ht : t ≤ r) :
     Real.exp ((t : ℝ) / (D : ℝ)) ≤ (stage3Size r D t : ℝ) := by
@@ -268,29 +270,34 @@ theorem explicitPartitionSystem_log_upper {p : PartitionParams} (hD : 2 ≤ p.nu
   rw [hcast, Nat.cast_mul, Nat.cast_ofNat]
   linarith
 
-/-- Stage 3 tuple count bound: whenever `D * Real.log (r * D) ≤ b` and `t ≤ r`,
+/-- Stage 3 tuple count bound: whenever `2 ≤ D` and `D * Real.log (r * D) ≤ b`,
 `(r * D) ^ min r t ≤ explicitSize p`. -/
 theorem stage3_tuples_le_explicitSize {p : PartitionParams} (hD : 2 ≤ p.numParts)
-    (htr : p.bucketCap ≤ stage1Bound p.numPartitions p.target)
     (hlog : (p.numParts : ℝ) *
       Real.log ((stage1Bound p.numPartitions p.target * p.numParts : ℕ) : ℝ) ≤ (p.buckets : ℝ)) :
     (stage1Bound p.numPartitions p.target * p.numParts) ^
         min (stage1Bound p.numPartitions p.target) p.bucketCap ≤ explicitSize p := by
   set r := stage1Bound p.numPartitions p.target
-  rw [Nat.min_eq_right htr]
+  let p' : PartitionParams := { p with bucketCap := min r p.bucketCap }
+  have hex : explicitSize p' = explicitSize p := by
+    rw [explicitSize_eq, explicitSize_eq]
+    dsimp only [p']
+    rw [stage3Size_eq, stage3Size_eq, Nat.min_eq_right (Nat.min_le_left r p.bucketCap)]
   have hr8 : 8 ≤ r := eight_le_stage1Bound _ _
-  have hlog_pow : Real.log (((r * p.numParts) ^ p.bucketCap : ℕ) : ℝ) ≤
+  have hlog_pow : Real.log (((r * p.numParts) ^ min r p.bucketCap : ℕ) : ℝ) ≤
       Real.log (explicitSize p : ℝ) := by
     rw [Nat.cast_pow, Real.log_pow]
     have h1 : Real.log ((r * p.numParts : ℕ) : ℝ) ≤ (p.buckets : ℝ) / (p.numParts : ℝ) :=
       (le_div_iff₀ (by positivity : (0 : ℝ) < p.numParts)).2 (by linarith)
-    calc (p.bucketCap : ℝ) * Real.log ((r * p.numParts : ℕ) : ℝ)
-        ≤ (p.bucketCap : ℝ) * ((p.buckets : ℝ) / (p.numParts : ℝ)) :=
+    calc ((min r p.bucketCap : ℕ) : ℝ) * Real.log ((r * p.numParts : ℕ) : ℝ)
+        ≤ ((min r p.bucketCap : ℕ) : ℝ) * ((p.buckets : ℝ) / (p.numParts : ℝ)) :=
           mul_le_mul_of_nonneg_left h1 (Nat.cast_nonneg _)
-      _ = ((p.buckets * p.bucketCap : ℕ) : ℝ) / (p.numParts : ℝ) := by
+      _ = ((p.buckets * min r p.bucketCap : ℕ) : ℝ) / (p.numParts : ℝ) := by
           rw [Nat.cast_mul]
           ring
-      _ ≤ Real.log (explicitSize p : ℝ) := explicitPartitionSystem_log_lower hD htr
+      _ ≤ Real.log (explicitSize p' : ℝ) :=
+          explicitPartitionSystem_log_lower (p := p') hD (Nat.min_le_left r p.bucketCap)
+      _ = Real.log (explicitSize p : ℝ) := by rw [hex]
   exact Nat.cast_le.1 ((Real.log_le_log_iff (by positivity)
     (Nat.cast_pos.2 (explicitSize_pos hD))).1 hlog_pow)
 
@@ -515,10 +522,13 @@ private theorem explicitParams_log_rD_small {L D s ℓ : ℕ} (hs : 1 ≤ s) (hD
   nlinarith only [mul_le_mul_of_nonneg_left hlog_le (by positivity : (0 : ℝ) ≤ D),
     Real.mul_self_sqrt (by positivity : (0 : ℝ) ≤ b), hsd, Real.sqrt_nonneg (b : ℝ)]
 
-/-- **Headline asymptotic theorem for `explicitParams L D s ℓ`**: for `1 ≤ s`, `8 * s ≤ D`, and
-`ℓ ≥ explicitThreshold L D s`, the explicit three-stage partition system separates `ℓ` partitions
-and satisfies `(ℓ : ℝ) / D ≤ Real.log u`, `(1 - 1 / s) * D * Real.log u ≤ ℓ`, and the Stage 3
-polynomial-time size bounds `(r * D) ^ min r t ≤ u` and `stage3Size ≤ u`. -/
+/-- **Selected-size explicit variant of [Moshkovitz2015], Lemma 4.9, with executable Stage 3
+materialization bounds**: for `1 ≤ s`, `8 * s ≤ D`, and `ℓ ≥ explicitThreshold L D s`, the
+three-stage explicit partition system at the selected universe size
+`u = explicitSize (explicitParams L D s ℓ)` separates `ℓ` partitions and satisfies
+`(ℓ : ℝ) / D ≤ Real.log u`, `(1 - 1 / s) * D * Real.log u ≤ ℓ`, and the Stage 3 materialization
+dominance bounds `(r * D) ^ min r t ≤ u` and `stage3Size r D t ≤ u`. The arbitrary prescribed
+universe-size extension of [Moshkovitz2015], Lemma 4.9 remains open. -/
 theorem explicitPartitionSystem_asymptotic {L D s ℓ : ℕ} (hs : 1 ≤ s) (hD : 8 * s ≤ D)
     (hℓ : explicitThreshold L D s ≤ ℓ) :
     let p := explicitParams L D s ℓ
@@ -578,7 +588,7 @@ theorem explicitPartitionSystem_asymptotic {L D s ℓ : ℕ} (hs : 1 ≤ s) (hD 
     by nlinarith [mul_le_mul_of_nonneg_left hDlog
         (sub_nonneg.2 (div_le_one_of_le₀ (by exact_mod_cast hs : (1 : ℝ) ≤ s) (by positivity))),
       sq_nonneg (1 / (s : ℝ)), Nat.cast_nonneg (α := ℝ) ℓ],
-    stage3_tuples_le_explicitSize (p := p) hD2 htr
+    stage3_tuples_le_explicitSize (p := p) hD2
       (hsmall.trans (div_le_self (by positivity) (by cast_linarith))),
     stage3Size_le_explicitSize (p := p) hb_pos⟩
 
@@ -596,7 +606,8 @@ private example :
     p.numPartitions = 10 ∧ p.numParts = 32 ∧ p.target = 100 ∧ 0 < explicitSize p :=
   ⟨rfl, rfl, rfl, explicitSize_pos (by decide)⟩
 
--- Non-vacuity check: `explicitPartitionSystem_asymptotic` instantiates at `L = 10, D = 16, s = 2`.
+-- Non-vacuity check: `explicitPartitionSystem_asymptotic` instantiates at `L = 10, D = 16, s = 2`
+-- (where `1 - 1 / s = 1 / 2 > 0`) and chains directly into the `SetSystem` anti-cover bridge.
 private example :
     let L := 10
     let D := 16
@@ -604,11 +615,20 @@ private example :
     let ℓ := explicitThreshold L D s
     let p := explicitParams L D s ℓ
     let r := stage1Bound L ℓ
-    (explicitPartitionSystem p (by decide)).Separates ℓ ∧
+    let P := explicitPartitionSystem p (by decide)
+    P.Separates ℓ ∧
       (ℓ : ℝ) / (D : ℝ) ≤ Real.log (explicitSize p) ∧
       (1 - 1 / (s : ℝ)) * (D : ℝ) * Real.log (explicitSize p) ≤ (ℓ : ℝ) ∧
       (r * D) ^ min r p.bucketCap ≤ explicitSize p ∧
-      stage3Size r D p.bucketCap ≤ explicitSize p :=
-  explicitPartitionSystem_asymptotic (by decide) (by decide) le_rfl
+      stage3Size r D p.bucketCap ≤ explicitSize p ∧
+      ∀ C : Finset (Fin P.toSetSystem.sets.length), P.toSetSystem.IsCover C → C.card ≤ ℓ →
+        ∃ k₁ ∈ C, ∃ k₂ ∈ C,
+          (k₁ : ℕ) / D = (k₂ : ℕ) / D ∧ (k₁ : ℕ) % D ≠ (k₂ : ℕ) % D := by
+  obtain ⟨hsep, hlow, hup, hW, hu1⟩ :=
+    explicitPartitionSystem_asymptotic (L := 10) (D := 16) (s := 2)
+      (ℓ := explicitThreshold 10 16 2) (by decide) (by decide) le_rfl
+  exact ⟨hsep, hlow, hup, hW, hu1, fun _ hcov hcard => by
+    have h := HypergraphPartitionSystem.exists_same_partition_of_isCover_toSetSystem hsep hcov hcard
+    simpa [explicitParams] using h⟩
 
 end Cslib.PCP
