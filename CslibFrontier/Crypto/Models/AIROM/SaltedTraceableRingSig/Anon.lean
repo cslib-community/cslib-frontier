@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonDDHCouple
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -38,8 +39,8 @@ signature:
 * `airom_saltedTrsAnon_le_of_ddh_le`, `airom_saltedTrsAnon_zero_le_of_ddh_le`,
   `negligible_airom_saltedTrsAnon_of_ddh_le`: concrete `(S, T)`-`AI-ROM` reduction step (`1 <= P`,
   `0 < slack`), junk-free `S = 0` pure-ROM corollary, and sharp `Filter.Eventually` `Negligible`
-  lift at the single balanced budget `trsDistBudget (S k) (T_exp k) (Fintype.card (Salt k)) k`
-  where `T_exp k = (qSign k + 2) * T k + 3 * (qSign k + 1)`.
+  lift via `Cslib.Crypto.AIROM.negligible_of_airom_poly` over the polynomial-factor budget family
+  `P_d(k) = (k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))`.
 
 ## Scope disclosure (intermediate reduction steps)
 
@@ -234,10 +235,10 @@ private theorem anon_zero_advice_lift {s T P : ℕ} (hs : s = 0) (hnq : n < q) {
 
 end AnonBounds
 
-/-- **Asymptotic `AI-ROM` adaptive distinct-issue signer-anonymity reduction step** at the single
-balanced budget `P* k = trsDistBudget (S k) (T_exp k) (Fintype.card (Salt k)) k` where
-`T_exp k = (qSign k + 2) * T k + 3 * (qSign k + 1)`. Intermediate reduction step, not a standalone
-computational DDH theorem (#25914). -/
+/-- **Asymptotic `AI-ROM` adaptive distinct-issue signer-anonymity reduction step** via
+`Cslib.Crypto.AIROM.negligible_of_airom_poly` over the polynomial-factor bit-fixing budget family
+`P_d(k) = (k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))`.
+Intermediate reduction step, not a standalone computational DDH theorem (#25914). -/
 public theorem negligible_airom_saltedTrsAnon_of_ddh_le
     {Salt Issue M G State : ℕ → Type} {q n S T qSign : ℕ → ℕ}
     [∀ k, Fintype (Salt k)] [∀ k, Nonempty (Salt k)] [∀ k, DecidableEq (Salt k)]
@@ -252,61 +253,58 @@ public theorem negligible_airom_saltedTrsAnon_of_ddh_le
     (hq : Negligible fun k => (1 : ℝ≥0) / (q k : ℝ≥0))
     (A : ∀ k, SaltedTRSAnonAdversary (Salt k) (Issue k) (M k) (G k) (State k) (q k) (n k) (S k))
     (hA : ∀ᶠ k in Filter.atTop, (A k).IsQueryBounded (T k))
-    {ddhBound : ℕ → ℝ≥0} (hddhNeg : Negligible ddhBound)
-    (hDDH : ∀ᶠ k in Filter.atTop,
-      let P := trsDistBudget (S k) ((qSign k + 2) * T k + 3 * (qSign k + 1))
-        (Fintype.card (Salt k)) k
+    {ddhBound : ℕ → ℕ → ℝ≥0} (hddhNeg : ∀ d, Negligible (ddhBound d))
+    (hDDH : ∀ d : ℕ, ∀ᶠ k in Filter.atTop,
       ∀ (O : BitFixingOracle (SaltedTRSDomain (Salt k) (Issue k) (M k) (G k) (n k))
-          (SaltedTRSOut (G k) (q k)) P) (σ : BitString (S k)) (side : Bool),
+          (SaltedTRSOut (G k) (q k))
+          ((k + 1) ^ (d + 1) * (S k + k + 1) * ((qSign k + 2) * T k + 3 * (qSign k + 1))))
+        (σ : BitString (S k)) (side : Bool),
         Game.advantage (saltedTrsAnonDDHGame (q k) (n k) (g k) (qSign k) (T k) true side O
           ((A k).online σ))
           (saltedTrsAnonDDHGame (q k) (n k) (g k) (qSign k) (T k) false side O
-            ((A k).online σ)) ≤ ddhBound k) :
+            ((A k).online σ)) ≤ ddhBound d k) :
     Negligible fun k =>
       Game.advantage (saltedTrsAnonGame (q k) (n k) (g k) false (qSign k) (A k))
         (saltedTrsAnonGame (q k) (n k) (g k) true (qSign k) (A k)) := by
   let T_exp : ℕ → ℕ := fun k => (qSign k + 2) * T k + 3 * (qSign k + 1)
   let loss : ℕ → ℕ := fun k => n k * ((qSign k + 1) * (T k + 1))
   let polyQ : ℕ → ℕ := fun k => 2 * ((qSign k + 1) * (qSign k + 1 + (qSign k + 2) * T k))
+  let denom : ℕ → ℝ≥0 := fun k => (Fintype.card (Salt k) : ℝ≥0) / ((1 + 2 * loss k : ℕ) : ℝ≥0)
   have hT_exp : PolynomiallyBounded T_exp := by fun_prop
-  have hpolyQ : PolynomiallyBounded polyQ := by fun_prop
   have hloss : PolynomiallyBounded loss := by fun_prop
-  let base : ℕ → ℝ≥0 := fun k =>
-    (polyQ k : ℝ≥0) * ((1 : ℝ≥0) / (q k : ℝ≥0)) + ((2 * loss k : ℕ) : ℝ≥0) * ddhBound k
-  have hbase : Negligible base := by negligible
-  let P_star : ℕ → ℕ := fun k => trsDistBudget (S k) (T_exp k) (Fintype.card (Salt k)) k
-  let saltTerm : ℕ → ℝ≥0 := fun k =>
-    if S k = 0 then 0 else (P_star k : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0)
-  have hsaltTerm : Negligible saltTerm := by
-    refine negligible_trs_dist (S := S) (T_exp := T_exp)
-      (saltCard := fun k => Fintype.card (Salt k)) hT_exp (fun _ => Fintype.card_pos) hSalt
-      (by negligible : Negligible fun _ => (0 : ℝ≥0))
-      (Filter.Eventually.of_forall fun k hS => by simp [saltTerm, hS])
-      (Filter.Eventually.of_forall fun k hS1 => by
-        have hS0 : S k ≠ 0 := Nat.one_le_iff_ne_zero.mp hS1
-        simp only [saltTerm, P_star, hS0, ↓reduceIte, NNReal.coe_zero, NNReal.coe_div,
-          NNReal.coe_natCast, add_zero]
-        have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-        linarith [show 0 ≤ 2 * Real.log 2 * ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) * (T_exp k : ℝ) /
-          (trsDistBudget (S k) (T_exp k) (Fintype.card (Salt k)) k : ℝ) by positivity,
-          show 0 ≤ (2 : ℝ) ^ (-((k + 1 : ℕ) : ℝ)) by positivity])
-  let rest : ℕ → ℝ≥0 := fun k => (2 * loss k : ℝ≥0) * saltTerm k + base k
-  have hrest : Negligible rest := by negligible
-  refine negligible_trs_dist (S := S) (T_exp := T_exp)
-    (saltCard := fun k => Fintype.card (Salt k)) hT_exp (fun _ => Fintype.card_pos) hSalt hrest
-    ?_ ?_
-  · filter_upwards [hnq, hg, hA, hDDH] with k hnqk hgk hAk hdk hS0
-    simpa only [rest, saltTerm, base, polyQ, loss, hS0, ↓reduceIte, mul_zero, zero_add,
-      NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast, mul_one_div] using
+  have hpolyQ : PolynomiallyBounded polyQ := by fun_prop
+  have hSD : Negligible fun k => (S k : ℝ≥0) / denom k := by
+    have h1 : PolynomiallyBounded fun k => 1 + 2 * loss k := by fun_prop
+    have hmul : Negligible fun k =>
+        ((1 + 2 * loss k : ℕ) : ℝ≥0) * ((S k : ℝ≥0) / (Fintype.card (Salt k) : ℝ≥0)) := by
+      negligible
+    exact hmul.congr fun k => by
+      dsimp only [denom]
+      rw [div_div_eq_mul_div, mul_comm ((S k : ℝ≥0)), mul_div_assoc]
+  refine negligible_of_airom_poly (S := S) (T_exp := T_exp) (denom := denom) (c := 1)
+    (ε := fun d k => (polyQ k : ℝ≥0) * ((1 : ℝ≥0) / (q k : ℝ≥0)) +
+      ((2 * loss k : ℕ) : ℝ≥0) * ddhBound d k)
+    hT_exp (fun k => by dsimp only [T_exp]; omega) hSD
+    (fun d => by have := hddhNeg d; negligible)
+    (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hnq, hg, hA, hDDH d] with k hnqk hgk hAk hdk hS0
+    simpa only [polyQ, loss, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul,
+      NNReal.coe_div, NNReal.coe_natCast, mul_one_div] using
       anon_zero_advice_lift hS0 hnqk hgk (qSign k) (A k) hAk hdk
-  · filter_upwards [hnq, hg, hA, hDDH] with k hnqk hgk hAk hdk hS1
-    have hS0 : S k ≠ 0 := Nat.one_le_iff_ne_zero.mp hS1
-    have h := airom_saltedTrsAnon_le_of_ddh_le (P := P_star k) hnqk hgk (qSign k) (A k) hAk
-      (Nat.succ_pos _) (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) (epsDDH := (ddhBound k : ℝ))
+  · filter_upwards [hnq, hg, hA, hDDH d] with k hnqk hgk hAk hdk _
+    set P : ℕ := (k + 1) ^ (d + 1) * (S k + k + 1) * T_exp k
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by dsimp only [P, T_exp]; positivity)
+    have h := airom_saltedTrsAnon_le_of_ddh_le (P := P) hnqk hgk (qSign k) (A k) hAk hP
+      (slack := ((k + 1 : ℕ) : ℝ)) (by positivity) (epsDDH := (ddhBound d k : ℝ))
       fun O σ side => by exact_mod_cast hdk O σ side
-    simp only [rest, saltTerm, base, polyQ, loss, T_exp, P_star, hS0, ↓reduceIte, NNReal.coe_add,
-      NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one, NNReal.coe_natCast, NNReal.coe_ofNat,
-      mul_one_div, Nat.cast_add, Nat.cast_one, Nat.cast_mul, Nat.cast_ofNat] at h ⊢
+    have hden : (P : ℝ) / (denom k : ℝ) =
+        ((1 + 2 * loss k : ℕ) : ℝ) * ((P : ℝ) / (Fintype.card (Salt k) : ℝ)) := by
+      simp only [denom, NNReal.coe_div, NNReal.coe_natCast]
+      rw [div_div_eq_mul_div, mul_comm (P : ℝ), mul_div_assoc]
+    dsimp only at h ⊢
+    rw [hden]
+    simp only [polyQ, loss, T_exp, NNReal.coe_one, one_mul, NNReal.coe_add, NNReal.coe_mul,
+      NNReal.coe_div, NNReal.coe_natCast, mul_one_div] at h ⊢
     linarith
 
 end Cslib.Crypto.AIROM.SaltedTraceableRingSig

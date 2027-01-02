@@ -33,7 +33,9 @@ Internal proof scaffolding under `SaltedTraceableRingSig/Internal/` is intention
   bijection (`saltedTrsSimSignEquiv`).
 * `Games`: the four single-stage oracle experiments and `(S, T)`-`AI-ROM` games
   (`saltedTrsTagLink*`, `saltedTrsForge*`, `saltedTrsExculp*`, `saltedTrsAnon*`), exact
-  query-count bounds, and single balanced presampling budgets (`trsSearchBudget`, `trsDistBudget`).
+  query-count bounds, and the search presampling budget (`trsSearchBudget`).
+* `Reductions`: transparently exposed (`@[expose]`) shared two-channel oracle, forking DLog, and
+  DDH distinguisher game components used by `Forge`, `Exculp`, `Anon`, and `Internal/*`.
 * `TagLink`: unconditional `(P, T)`-`BF-ROM` and `(S, T)`-`AI-ROM` tag-linkability bounds,
   junk-free `S = 0` pure-ROM corollary, asymptotic `Negligible` theorem, and uniform-RO
   probabilistic tracing correctness bounds.
@@ -43,7 +45,8 @@ Internal proof scaffolding under `SaltedTraceableRingSig/Internal/` is intention
 * `Exculp`: trapdoor-free forking DLog game (`saltedTrsExculpDLogGame`) and concrete/asymptotic
   adaptive exculpability (framing resistance) reduction steps (#25914).
 * `Anon`: trapdoor-free DDH game (`saltedTrsAnonDDHGame`) and concrete/asymptotic adaptive
-  distinct-issue signer-anonymity reduction steps (#25914).
+  distinct-issue signer-anonymity reduction steps (asymptotic lift via
+  `Cslib.Crypto.AIROM.negligible_of_airom_poly`, #25914).
 * `Separation`: zero-RO-query unsalted (`Salt = Unit`) preprocessing forger, concrete 2-member
   ring separation (`salted_vs_unsalted_trs_separation`, `n = 2, q = 11, T = 0`), and closed
   `private example` non-vacuity and winning/distinguishing witnesses for every public game and

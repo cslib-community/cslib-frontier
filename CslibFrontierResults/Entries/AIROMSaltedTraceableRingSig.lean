@@ -122,8 +122,9 @@ register_result "airom-salted-traceable-ring-sig-anonymity" where
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM and (S, T)-AI-ROM adaptive qSign-signing-query distinct-issue \
-    signer-anonymity reduction steps for salted TRS, with a single balanced presampling budget \
-    trsDistBudget (S k) (T_exp k) |Salt k| k in the asymptotic lift. Reduces via special-HVZK \
+    signer-anonymity reduction steps for salted TRS, using PolyLift.negligible_of_airom_poly over \
+    the polynomial-factor bit-fixing budget family P_d(k) = (k + 1)^(d + 1) * (S k + k + 1) * \
+    ((qSign k + 2) * T k + 3 * (qSign k + 1)) in the asymptotic lift. Reduces via special-HVZK \
     signing simulation and lazy single-point planting on H_1 (n * (qSign + 1) * (T + 1) slots, \
     or 0 when n = 0) to the trapdoor-free DDH game saltedTrsAnonDDHGame. Intermediate reduction \
     steps, not standalone computational DDH security theorems (tracked in #25914); for T >= 1, \

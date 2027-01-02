@@ -42,7 +42,7 @@ bounds:
 * `isQueryBounded_saltedTrsForgeExperiment`: `(qSign + 1) * (T + 3)` total queries.
 * `isQueryBounded_saltedTrsExculpExperiment`: `(qSign + 1) * T + 3 * qSign + 5` total queries.
 * `isQueryBounded_saltedTrsAnonExperiment`: `(qSign + 2) * T + 3 * (qSign + 1)` total queries.
-* `trsSearchBudget`, `trsDistBudget`: single balanced presampling budgets for asymptotic lifts.
+* `trsSearchBudget`: single balanced presampling budget for search asymptotic lifts.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
@@ -563,15 +563,10 @@ public theorem isQueryBounded_saltedTrsAnonExperiment [Fintype Salt] [Nonempty S
 
 end Anon
 
-/-! ### Single Balanced Presampling Budgets for Asymptotic Lifts -/
+/-! ### Single Balanced Presampling Budget for Search Asymptotic Lifts -/
 
 /-- Single balanced presampling budget `P*` for search games: `(S + k + 1) * T_exp`. -/
 @[expose] public def trsSearchBudget (S T_exp k : ℕ) : ℕ :=
   (S + (k + 1)) * T_exp
-
-/-- Single balanced presampling budget `P*` for distinguishing games:
-`Nat.sqrt ((S + k + 1) * T_exp * saltCard) + 1`. -/
-@[expose] public def trsDistBudget (S T_exp saltCard k : ℕ) : ℕ :=
-  Nat.sqrt ((S + (k + 1)) * T_exp * saltCard) + 1
 
 end Cslib.Crypto.AIROM.SaltedTraceableRingSig

@@ -19,7 +19,6 @@ import CslibFrontier.Probability.PMF.SqrtExpect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -35,8 +34,8 @@ Internal proof scaffolding shared across `TagLink`, `ForkEngine`, `Forge`, `Excu
   `BitFixingOracle.toPMF_bind_bind_extend`.
 * Single-coordinate oracle routing (`routeChalSnd`, `routeMsgFst`) for lazy-oracle simulation
   (the underlying lazy/planting/latch lemmas live in `LazyEngine`).
-* Balanced-budget `Negligible` helpers (`negligible_trs_search`, `negligible_trs_search_sqrt`,
-  `negligible_trs_dist`) and zero-advice oracle-widening helpers.
+* Balanced-budget `Negligible` helpers (`negligible_trs_search`, `negligible_trs_search_sqrt`) and
+  zero-advice oracle-widening helpers.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
@@ -534,100 +533,6 @@ public theorem negligible_trs_search {S T_exp saltCard : ℕ → ℕ} {rest : �
       simp only [poly, Nat.cast_mul, Nat.cast_ofNat]
       simp only [Nat.cast_mul] at hdiv
       linarith
-  negligible eventually hle
-
-private theorem sqrt_balance_le {num sc : ℕ} (hsc : 0 < sc) :
-    let P : ℕ := Nat.sqrt (num * sc) + 1
-    (P : ℝ) / (sc : ℝ) + 2 * Real.log 2 * (num : ℝ) / (P : ℝ) ≤
-      3 * Real.sqrt ((num : ℝ) / (sc : ℝ)) + 1 / (sc : ℝ) := by
-  intro P
-  have hsc_pos : (0 : ℝ) < sc := Nat.cast_pos.mpr hsc
-  have hP_pos : (0 : ℝ) < P := Nat.cast_pos.mpr (Nat.succ_pos _)
-  have hle_sqrt : (Nat.sqrt (num * sc) : ℝ) ≤ Real.sqrt ((num : ℝ) * (sc : ℝ)) := by
-    rw [Real.le_sqrt (Nat.cast_nonneg _) (by positivity), ← Nat.cast_mul, ← Nat.cast_pow]
-    exact Nat.cast_le.mpr (by simpa [sq] using Nat.sqrt_le (num * sc))
-  have hgt_sqrt : Real.sqrt ((num : ℝ) * (sc : ℝ)) ≤ (P : ℝ) := by
-    rw [Real.sqrt_le_left hP_pos.le, ← Nat.cast_mul, ← Nat.cast_pow]
-    exact Nat.cast_le.mpr (by simpa [sq] using (Nat.lt_succ_sqrt (num * sc)).le)
-  have ht1 : (P : ℝ) / (sc : ℝ) ≤ Real.sqrt ((num : ℝ) / (sc : ℝ)) + 1 / (sc : ℝ) := by
-    have hP_eq : (P : ℝ) = (Nat.sqrt (num * sc) : ℝ) + 1 := by simp [P]
-    rw [hP_eq, add_div]
-    refine add_le_add ((div_le_div_of_nonneg_right hle_sqrt hsc_pos.le).trans_eq ?_) le_rfl
-    rw [Real.sqrt_mul (Nat.cast_nonneg _), Real.sqrt_div (Nat.cast_nonneg _)]
-    field_simp [(Real.sqrt_pos.mpr hsc_pos).ne']
-    rw [Real.sq_sqrt hsc_pos.le]
-  have ht2 : (num : ℝ) / (P : ℝ) ≤ Real.sqrt ((num : ℝ) / (sc : ℝ)) := by
-    by_cases hn0 : num = 0
-    · simp [hn0]
-    · have hn_pos : (0 : ℝ) < num := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hn0)
-      refine (div_le_div_of_nonneg_left hn_pos.le
-        (Real.sqrt_pos.mpr (mul_pos hn_pos hsc_pos)) hgt_sqrt).trans_eq ?_
-      rw [Real.sqrt_mul hn_pos.le, Real.sqrt_div hn_pos.le]
-      field_simp [(Real.sqrt_pos.mpr hn_pos).ne', (Real.sqrt_pos.mpr hsc_pos).ne']
-      rw [Real.sq_sqrt hn_pos.le]
-  have hlog : 0 ≤ Real.log 2 ∧ Real.log 2 ≤ 1 :=
-    ⟨Real.log_nonneg (by norm_num), by linarith [Real.log_le_sub_one_of_pos two_pos]⟩
-  rw [mul_div_assoc]
-  have hmul : 2 * Real.log 2 * ((num : ℝ) / (P : ℝ)) ≤ 2 * Real.sqrt ((num : ℝ) / (sc : ℝ)) := by
-    nlinarith [show 0 ≤ (num : ℝ) / (P : ℝ) by positivity]
-  linarith
-
-/-- Balanced-budget distinguishing `Negligible` lift combining the `S = 0` pure-ROM bound with the
-linearized presampling bound at the single balanced budget `trsDistBudget`. -/
-public theorem negligible_trs_dist {S T_exp saltCard : ℕ → ℕ} {rest : ℕ → ℝ≥0} {g : ℕ → ℝ≥0}
-    (hT : PolynomiallyBounded T_exp) (hsc : ∀ k, 0 < saltCard k)
-    (hSalt : Negligible fun k => (S k : ℝ≥0) / (saltCard k : ℝ≥0))
-    (hrest : Negligible rest)
-    (hzero : ∀ᶠ k in Filter.atTop, S k = 0 → (g k : ℝ) ≤ (rest k : ℝ))
-    (hpos : ∀ᶠ k in Filter.atTop, 1 ≤ S k →
-      let P := trsDistBudget (S k) (T_exp k) (saltCard k) k
-      (g k : ℝ) ≤ (P : ℝ) / (saltCard k : ℝ) + (rest k : ℝ) +
-        2 * Real.log 2 * ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) * (T_exp k : ℝ) / (P : ℝ) +
-        (2 : ℝ) ^ (-((k + 1 : ℕ) : ℝ))) :
-    Negligible g := by
-  let poly : ℕ → ℕ := fun k => (k + 2) * T_exp k
-  have hpoly : PolynomiallyBounded poly := by fun_prop
-  have hps : Negligible fun k => (poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) := by
-    negligible
-  have hsq : Negligible fun k =>
-      NNReal.sqrt ((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0))) := hps.sqrt
-  have hle : ∀ᶠ k in Filter.atTop,
-      (g k : ℝ) ≤ 3 * (NNReal.sqrt
-          ((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0))) : ℝ) +
-        ((S k : ℝ≥0) / (saltCard k : ℝ≥0) : ℝ) + (rest k : ℝ) + ((2 : ℝ) ^ (k + 1))⁻¹ := by
-    filter_upwards [hzero, hpos] with k hz hp
-    rw [Real.coe_sqrt]
-    by_cases hS : S k = 0
-    · have hsq_nn : 0 ≤ Real.sqrt
-          (((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) : ℝ≥0) : ℝ) := Real.sqrt_nonneg _
-      linarith [hz hS, hsq_nn,
-        show (0 : ℝ) ≤ ((S k : ℝ≥0) / (saltCard k : ℝ≥0) : ℝ) by positivity,
-        show (0 : ℝ) ≤ ((2 : ℝ) ^ (k + 1))⁻¹ by positivity]
-    · have hS1_nat : 1 ≤ S k := Nat.one_le_iff_ne_zero.mpr hS
-      have h1 := hp hS1_nat
-      dsimp only at h1
-      have hbal := sqrt_balance_le (num := (S k + (k + 1)) * T_exp k) (hsc k)
-      have hnum : ((((S k + (k + 1)) * T_exp k : ℕ) : ℝ) / (saltCard k : ℝ)) ≤
-          (((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) : ℝ≥0) : ℝ) := by
-        simp only [poly, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_natCast]
-        rw [← mul_div_assoc]
-        refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg _)
-        push_cast
-        have hS1 : (1 : ℝ) ≤ S k := Nat.one_le_cast.mpr hS1_nat
-        have hsn : (S k : ℝ) + ((k : ℝ) + 1) ≤ ((k : ℝ) + 2) * (S k : ℝ) := by nlinarith
-        nlinarith [Nat.cast_nonneg (α := ℝ) (T_exp k)]
-      have hinv : 1 / (saltCard k : ℝ) ≤ ((S k : ℝ≥0) / (saltCard k : ℝ≥0) : ℝ) := by
-        simp only [NNReal.coe_natCast]
-        exact div_le_div_of_nonneg_right (Nat.one_le_cast.mpr hS1_nat) (Nat.cast_nonneg _)
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h1
-      have hcast : 2 * Real.log 2 * ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) * (T_exp k : ℝ) =
-          2 * Real.log 2 * (((S k + (k + 1)) * T_exp k : ℕ) : ℝ) := by
-            push_cast
-            ring
-      rw [hcast] at h1
-      dsimp only at hbal
-      rw [trsDistBudget] at h1
-      linarith [Real.sqrt_le_sqrt hnum]
   negligible eventually hle
 
 /-- View a `0`-bit-fixing oracle as a `P`-bit-fixing oracle with identical distribution. -/
