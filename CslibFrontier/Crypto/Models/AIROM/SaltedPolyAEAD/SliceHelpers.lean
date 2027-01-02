@@ -18,7 +18,8 @@ import Mathlib.Tactic.FieldSimp
 
 Internal probability lemmas splitting a uniform per-key slice
 `PolyAEADInput N -> PolyAEADOut Msg HK Tag` into independent uniform `(fPad, fKey, fMask)` tables,
-re-sampling a single coordinate of a uniform table, and conditioning on finite cylinder events.
+re-sampling a single coordinate of a uniform table, conditioning on finite and product cylinder
+events, and evaluating fresh-nonce one-time-pad shifts.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
@@ -253,5 +254,150 @@ public theorem sum_mul_prob_bind_le {X α : Type} [Fintype X]
       (by positivity)).trans_eq ?_
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
       inv_mul_cancel_left₀ (by positivity)]
+
+/-- Product-table expectation conditioned on both `fPad` and `fMask` agreeing with `(zP, zT)` on
+the cylinder `J`. -/
+public noncomputable def cpaCylAvg {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag)
+    (φ : (N → Msg) → (N → Tag) → ℝ) : ℝ :=
+  open scoped Classical in
+  ∑ fPad : N → Msg, (uniformOracle N Msg fPad).toReal *
+    (if ∀ x ∈ J, fPad x = zP x then
+      ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal *
+        (if ∀ x ∈ J, fMask x = zT x then φ fPad fMask else 0)
+    else 0)
+
+private noncomputable def cpaCylWeight {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (pm : (N → Msg) × (N → Tag)) : ℝ :=
+  open scoped Classical in
+  (uniformOracle N Msg pm.1).toReal * (uniformOracle N Tag pm.2).toReal *
+    (if (∀ x ∈ J, pm.1 x = zP x) ∧ (∀ x ∈ J, pm.2 x = zT x) then 1 else 0)
+
+private theorem cpaCylAvg_eq_sum_weight {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (φ : (N → Msg) → (N → Tag) → ℝ) :
+    cpaCylAvg J zP zT φ =
+      ∑ pm : (N → Msg) × (N → Tag), cpaCylWeight J zP zT pm * φ pm.1 pm.2 := by
+  classical
+  rw [Fintype.sum_prod_type]
+  unfold cpaCylAvg
+  refine Finset.sum_congr rfl fun fPad _ => ?_
+  by_cases hP : ∀ x ∈ J, fPad x = zP x
+  · rw [ite_eq_left hP, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun fMask _ => ?_
+    by_cases hM : ∀ x ∈ J, fMask x = zT x
+    · dsimp only [cpaCylWeight]
+      rw [ite_eq_left hM, ite_eq_left ⟨hP, hM⟩]
+      simp [mul_assoc]
+    · dsimp only [cpaCylWeight]
+      rw [ite_eq_right hM, ite_eq_right fun h => hM h.2]
+      simp
+  · rw [ite_eq_right hP, mul_zero]
+    exact (Finset.sum_eq_zero fun fMask _ => by
+      dsimp only [cpaCylWeight]
+      rw [ite_eq_right fun h => hP h.1]
+      simp).symm
+
+/-- Evaluate `cpaCylAvg` on a constant function `fun _ _ => c`. -/
+public theorem cpaCylAvg_const {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (c : ℝ) :
+    cpaCylAvg J zP zT (fun _ _ => c) =
+      (1 / (Fintype.card Msg : ℝ) ^ J.card) * (1 / (Fintype.card Tag : ℝ) ^ J.card) * c := by
+  classical
+  unfold cpaCylAvg
+  simp_rw [sum_uniform_cylinder_const J zT _, sum_uniform_cylinder_const J zP _, mul_assoc]
+
+/-- Unfold `cpaCylAvg` on the empty cylinder `∅`. -/
+public theorem cpaCylAvg_empty {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (zP : N → Msg) (zT : N → Tag) (φ : (N → Msg) → (N → Tag) → ℝ) :
+    cpaCylAvg ∅ zP zT φ =
+      ∑ fPad : N → Msg, (uniformOracle N Msg fPad).toReal *
+        ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal * φ fPad fMask := by
+  simp [cpaCylAvg]
+
+/-- Commute `cpaCylAvg` past a private `ProbComp` bind. -/
+public theorem cpaCylAvg_sample_eq {N Msg Tag α : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (p : ProbComp α)
+    (g : α → (N → Msg) → (N → Tag) → ProbComp Bool) (h : α → ProbComp Bool) {c : ℝ}
+    (hpt : ∀ v, cpaCylAvg J zP zT (fun fPad fMask => Pr[g v fPad fMask]) = c * Pr[h v]) :
+    cpaCylAvg J zP zT (fun fPad fMask => Pr[p >>= fun v => g v fPad fMask]) = c * Pr[p >>= h] := by
+  simp_rw [cpaCylAvg_eq_sum_weight] at hpt ⊢
+  exact sum_mul_prob_bind_eq (cpaCylWeight J zP zT) p (fun v pm => g v pm.1 pm.2) h hpt
+
+private theorem cpaCylAvg_split_fresh {N Msg Tag : Type} [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) {iv : N} (hiv : iv ∉ J)
+    (φ : Msg → Tag → (N → Msg) → (N → Tag) → ℝ) :
+    cpaCylAvg J zP zT (fun fPad fMask => φ (fPad iv) (fMask iv) fPad fMask) =
+      ∑ uP : Msg, ∑ uT : Tag,
+        cpaCylAvg (insert iv J) (Function.update zP iv uP) (Function.update zT iv uT)
+          (φ uP uT) := by
+  classical
+  unfold cpaCylAvg
+  rw [sum_uniform_cylinder_split J zP hiv]
+  refine Finset.sum_congr rfl fun uP _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun fPad _ => ?_
+  rw [← Finset.mul_sum]
+  congr 1
+  by_cases hP : ∀ x ∈ insert iv J, fPad x = Function.update zP iv uP x
+  · have hfiv : fPad iv = uP := by simpa using hP iv (Finset.mem_insert_self _ _)
+    rw [ite_eq_left hP, sum_uniform_cylinder_split J zT hiv]
+    refine Finset.sum_congr rfl fun uT _ => ?_
+    rw [ite_eq_left hP]
+    refine Finset.sum_congr rfl fun fMask _ => ?_
+    by_cases hTm : ∀ x ∈ insert iv J, fMask x = Function.update zT iv uT x
+    · have hmiv : fMask iv = uT := by simpa using hTm iv (Finset.mem_insert_self _ _)
+      dsimp only
+      rw [ite_eq_left hTm, ite_eq_left hTm, hfiv, hmiv]
+    · rw [ite_eq_right hTm, ite_eq_right hTm]
+  · rw [ite_eq_right hP]
+    symm
+    exact Finset.sum_eq_zero fun uT _ => ite_eq_right hP
+
+/-- Split a product-table cylinder `cpaCylAvg` at a fresh coordinate `iv not in J`, shift the
+one-time-pad body `m + fPad iv` and tag `s c + fMask iv` via additive group bijections, and
+recombine into uniform draws over `Msg` and `Tag`. -/
+public theorem cpaCylAvg_fresh_shift_eq {N Msg Tag : Type}
+    [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [AddCommGroup Msg]
+    [Fintype Tag] [Nonempty Tag] [AddCommGroup Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) {iv : N} (hiv : iv ∉ J)
+    (m : Msg) (s : Msg → Tag)
+    (F : Msg → Tag → (N → Msg) → (N → Tag) → ProbComp Bool)
+    (G : Msg → Tag → ProbComp Bool)
+    (hsplit : ∀ uP uT,
+      cpaCylAvg (insert iv J) (Function.update zP iv uP) (Function.update zT iv uT)
+        (fun fPad fMask => Pr[F (m + uP) (s (m + uP) + uT) fPad fMask]) =
+        (1 / (Fintype.card Msg : ℝ) ^ (insert iv J).card) *
+          (1 / (Fintype.card Tag : ℝ) ^ (insert iv J).card) *
+          Pr[G (m + uP) (s (m + uP) + uT)]) :
+    cpaCylAvg J zP zT (fun fPad fMask =>
+      let c := m + fPad iv
+      Pr[F c (s c + fMask iv) fPad fMask]) =
+      (1 / (Fintype.card Msg : ℝ) ^ J.card) * (1 / (Fintype.card Tag : ℝ) ^ J.card) *
+        Pr[ProbComp.uniform Msg >>= fun c => ProbComp.uniform Tag >>= fun t => G c t] := by
+  have hM : (Fintype.card Msg : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hT : (Fintype.card Tag : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  rw [cpaCylAvg_split_fresh J zP zT hiv
+    (fun uP uT fPad fMask => Pr[F (m + uP) (s (m + uP) + uT) fPad fMask])]
+  simp_rw [hsplit, Finset.card_insert_of_notMem hiv, pow_succ, ← Finset.mul_sum]
+  have hshiftT (uP : Msg) :
+      ∑ uT : Tag, Pr[G (m + uP) (s (m + uP) + uT)] = ∑ t : Tag, Pr[G (m + uP) t] :=
+    Equiv.sum_comp (Equiv.addLeft (s (m + uP))) (fun t => Pr[G (m + uP) t])
+  have hshiftM :
+      ∑ uP : Msg, ∑ uT : Tag, Pr[G (m + uP) (s (m + uP) + uT)] =
+        ∑ c : Msg, ∑ t : Tag, Pr[G c t] := by
+    simp_rw [hshiftT]
+    exact Equiv.sum_comp (Equiv.addLeft m) (fun c => ∑ t : Tag, Pr[G c t])
+  rw [hshiftM]
+  simp_rw [ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, ← Finset.mul_sum]
+  field_simp [hM, hT]
 
 end Cslib.Crypto.AIROM.SaltedPolyAEAD
