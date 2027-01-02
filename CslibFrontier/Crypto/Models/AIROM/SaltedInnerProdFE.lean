@@ -31,10 +31,9 @@ DDH-based Inner-Product Functional Encryption (IPFE) formalization over an addit
   pre-challenge mask-hitting bound (`bfrom_saltedIPFEPreHit_le`), and conditional `#25914`
   `(P, T)`-`BF-ROM` selective IND-CPA reduction to the trapdoor-free DDH target games.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.AIROM`: unconditional `T = 0` and
-  conditional `#25914` `(S, T)`-`AI-ROM` bounds, pre-challenge mask-hitting `AI-ROM` lift via
-  `AIROM.airom_to_bfrom_search_two_of_le`, junk-free `S = 0` pure-ROM corollaries, sharp
-  `Filter.Eventually` `Negligible` lifts via `AIROM.PolyLift`, and closed `T = 1` concrete and
-  asymptotic non-vacuity witnesses.
+  conditional `#25914` `(S, T)`-`AI-ROM` bounds, direct unconditional pre-challenge mask-hitting
+  `AI-ROM` bound, junk-free `S = 0` pure-ROM corollaries, sharp `Filter.Eventually` `Negligible`
+  lifts, and closed `T = 1` concrete and asymptotic non-vacuity witnesses.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedInnerProdFE.Separation`: zero-RO-query unsalted
   (`Salt = Unit`) preprocessing attack with exact advantage `1`, concrete `ZMod 2` (`ell = 2`,
   `S = 8`, `T = 0`) salted-vs-unsalted separation (`1` vs `< 1 / 4`), and negative witnesses for

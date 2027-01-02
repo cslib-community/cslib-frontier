@@ -44,8 +44,9 @@ RO IPFE remains open, and for `T >= 1` bounding those target games requires `P <
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedInnerProdFE.bfrom_saltedIPFEPreHit_le`: unconditional `(P, T)`-`BF-ROM`
-  pre-challenge mask-hitting bound `(q + 2) * T / |F|`.
+* `Cslib.Crypto.AIROM.SaltedInnerProdFE.prob_saltedIPFEPreHitExp_le`,
+  `Cslib.Crypto.AIROM.SaltedInnerProdFE.bfrom_saltedIPFEPreHit_le`: unconditional fixed-oracle
+  and `(P, T)`-`BF-ROM` pre-challenge mask-hitting bounds `(q + 2) * T / |F|`.
 * `Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDDHRealGame_eq_bfrom`,
   `Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDDHRandGame_false_eq_true`: exact game
   identities for the selective DDH hybrid.
@@ -126,7 +127,7 @@ private noncomputable def preHitBody (g : G) (q : ℕ) (a : Salt) (s : Fin ell �
 
 omit [Fintype G] [Fintype Salt] [Nonempty Salt] in
 private theorem preHitBody_fixed_le [Finite G] {q T : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
+    {g : G} (hg : Function.Injective fun k : F => k • g)
     (B : SaltedIPFEOnline F G Salt State ell) (hB : ∀ c, (B c).IsQueryBounded T)
     (H : SaltedIPFEDomain Salt G ell → G) (a : Salt) (s : Fin ell → F) :
     (Fintype.card F : ℝ)⁻¹ * ∑ r : F,
@@ -136,10 +137,10 @@ private theorem preHitBody_fixed_le [Finite G] {q T : ℕ}
   let mpk := saltedIPFEMpkGen g s
   let proj : SaltedIPFEDomain Salt G ell → Option G := fun (qa, (qmpk, qc0), _) =>
     if qa = a ∧ qmpk = mpk then some qc0 else none
-  let e : F ≃ G := Equiv.ofBijective (fun r : F => r • g) hg
+  let f : F → G := fun r => r • g
   have hrew (r : F) :
       Pr[(preHitBody g q a s r B).run fun x => pure (H x)] =
-      ProbOracleComp.predHitProb H (fun d => decide (proj d = some (e r)))
+      ProbOracleComp.predHitProb H (fun d => decide (proj d = some (f r)))
         (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B) := by
     have hp : (fun (d : SaltedIPFEDomain Salt G ell) (_ : G) => match d with
         | (qa, (qmpk, qc0), _) => decide (qa = a ∧ qmpk = mpk ∧ qc0 = r • g)) =
@@ -149,50 +150,68 @@ private theorem preHitBody_fixed_le [Finite G] {q T : ℕ}
       · simp [proj, h]
       · simp only [proj, h, ↓reduceIte]
         rw [decide_eq_false (fun ⟨ha, hm, _⟩ => h ⟨ha, hm⟩), decide_eq_false (by simp)]
-    simpa only [preHitBody, mpk, hp, e, Equiv.ofBijective_apply] using
+    simpa only [preHitBody, mpk, hp, f] using
       prob_simulateState_latch_eq_predHitProb H (fun d => decide (proj d = some (r • g)))
         (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B)
   simp_rw [hrew]
-  rw [e.sum_comp (fun c0 => ProbOracleComp.predHitProb H (fun d => decide (proj d = some c0))
-    (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B)), div_eq_inv_mul]
-  exact mul_le_mul_of_nonneg_left (ProbOracleComp.sum_predHitProb_le H proj
-    (isQueryBounded_saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q hB)) (by positivity)
+  rw [div_eq_inv_mul]
+  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+  calc ∑ r : F, ProbOracleComp.predHitProb H (fun d => decide (proj d = some (f r)))
+        (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B)
+      = ∑ c0 ∈ Finset.univ.image f,
+          ProbOracleComp.predHitProb H (fun d => decide (proj d = some c0))
+            (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B) := by
+        rw [Finset.sum_image fun _ _ _ _ h => hg h]
+    _ ≤ ∑ c0 : G, ProbOracleComp.predHitProb H (fun d => decide (proj d = some c0))
+          (saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q B) :=
+        Finset.sum_le_univ_sum_of_nonneg fun _ => ENNReal.toReal_nonneg
+    _ ≤ (((q + 2) * T : ℕ) : ℝ) :=
+        ProbOracleComp.sum_predHitProb_le H proj
+          (isQueryBounded_saltedIPFEPreCore a mpk (saltedIPFEKeyGen s) q hB)
 
-/-- **Unconditional `(P, T)`-`BF-ROM` Pre-Challenge Mask-Hitting Bound.** For every bit-fixing
-oracle `O` and every `T`-query adversary `B`, the probability that `B` queries any coordinate of
+omit [Fintype G] in
+/-- **Pointwise Fixed-Oracle Pre-Challenge Mask-Hitting Bound.** For every fixed oracle `H` and
+every `T`-query adversary `B`, the probability that `B` queries any coordinate of
 `(a, (mpk, r * g), *)` before requesting `.challenge` is at most `(q + 2) * T / |F|`, proved via
 `Cslib.ProbOracleComp.sum_predHitProb_le`. -/
-public theorem bfrom_saltedIPFEPreHit_le {P q T : ℕ}
-    {g : G} (hg : Function.Bijective fun k : F => k • g)
-    (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P)
+public theorem prob_saltedIPFEPreHitExp_le [Finite G] {q T : ℕ}
+    {g : G} (hg : Function.Injective fun k : F => k • g)
+    (H : SaltedIPFEDomain Salt G ell → G)
     (B : SaltedIPFEOnline F G Salt State ell)
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.succProbability (bfromGame O (saltedIPFEPreHitExp g q) B) : ℝ) ≤
+    Pr[(saltedIPFEPreHitExp g q B).run fun x => pure (H x)] ≤
       (((q + 2) * T : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
   have hS : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hF : (0 : ℝ) < Fintype.card (Fin ell → F) := by
     exact_mod_cast Fintype.card_pos (α := Fin ell → F)
-  have havg (H : SaltedIPFEDomain Salt G ell → G) :
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card (Fin ell → F) : ℝ)⁻¹ *
-        ∑ s : Fin ell → F, (Fintype.card F : ℝ)⁻¹ * ∑ r : F,
-          Pr[(preHitBody g q a s r B).run fun x => pure (H x)] ≤
-      (((q + 2) * T : ℕ) : ℝ) / (Fintype.card F : ℝ) :=
+  change Pr[(do
+      let a ← ProbOracleComp.sample ($ᵗ Salt)
+      let s ← ProbOracleComp.sample ($ᵗ (Fin ell → F))
+      let r ← ProbOracleComp.sample ($ᵗ F)
+      preHitBody g q a s r B).run fun x => pure (H x)] ≤ _
+  simp only [run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_apply_toReal]
+  simpa only [Finset.mul_sum] using
     (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ =>
       (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun s _ =>
         preHitBody_fixed_le hg B hB H a s) (inv_nonneg.mpr hF.le)).trans_eq <| by
           rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hF.ne'])
       (inv_nonneg.mpr hS.le)).trans_eq <| by
         rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, inv_mul_cancel_left₀ hS.ne']
-  rw [Game.coe_succProbability]
-  change (O.toPMF.bind (fun H => ProbComp.eval ((do
-      let a ← ProbOracleComp.sample ($ᵗ Salt)
-      let s ← ProbOracleComp.sample ($ᵗ (Fin ell → F))
-      let r ← ProbOracleComp.sample ($ᵗ F)
-      preHitBody g q a s r B).run fun x => pure (H x))) true).toReal ≤ _
-  simp only [Probability.PMF.bind_apply_toReal, run_bind, run_sample, ProbComp.probability_bind,
-    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
-  exact Probability.PMF.sum_mul_le O.toPMF _ _ fun H => by
-    simpa only [Finset.mul_sum] using havg H
+
+/-- **Unconditional `(P, T)`-`BF-ROM` Pre-Challenge Mask-Hitting Bound.** For every bit-fixing
+oracle `O` and every `T`-query adversary `B`, the probability that `B` queries any coordinate of
+`(a, (mpk, r * g), *)` before requesting `.challenge` is at most `(q + 2) * T / |F|`, proved by
+averaging `prob_saltedIPFEPreHitExp_le` over `O.toPMF`. -/
+public theorem bfrom_saltedIPFEPreHit_le {P q T : ℕ}
+    {g : G} (hg : Function.Injective fun k : F => k • g)
+    (O : BitFixingOracle (SaltedIPFEDomain Salt G ell) G P)
+    (B : SaltedIPFEOnline F G Salt State ell)
+    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (Game.succProbability (bfromGame O (saltedIPFEPreHitExp g q) B) : ℝ) ≤
+      (((q + 2) * T : ℕ) : ℝ) / (Fintype.card F : ℝ) := by
+  rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+  exact Probability.PMF.sum_mul_le O.toPMF _ _ fun H => prob_saltedIPFEPreHitExp_le hg H B hB
 
 end PreHit
 
@@ -309,7 +328,13 @@ private theorem eval_saltedIPFEDDHBody_reparam (g : G) (q : ℕ) (side : Bool)
     have hkey (y : Fin ell → F) (hadm : dotProduct y x0 = dotProduct y x1) :
         saltedIPFEKeyGen s' y = saltedIPFEKeyGen (shift s') y := by
       change dotProduct y s' = dotProduct y (s' + alpha • delta)
-      rw [dotProduct_add, dotProduct_smul, dotProduct_diff_eq_zero hadm side, smul_zero, add_zero]
+      have hdelta : dotProduct y delta = 0 := by
+        cases side
+        · change dotProduct y (x1 - x0) = 0
+          rw [dotProduct_sub, hadm, sub_self]
+        · change dotProduct y (x0 - x1) = 0
+          rw [dotProduct_sub, hadm, sub_self]
+      rw [dotProduct_add, dotProduct_smul, hdelta, smul_zero, add_zero]
     have hmsg (i : Fin ell) :
         (if side then x1 else x0) i + e * delta i =
           x0 i + (if side then 1 - e else e) * (x1 i - x0 i) := by

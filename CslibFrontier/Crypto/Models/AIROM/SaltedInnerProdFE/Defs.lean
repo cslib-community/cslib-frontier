@@ -52,7 +52,6 @@ the pre-challenge mask-hitting experiment `saltedIPFEPreHitExp`, the trapdoor-fr
 
 ## Main results
 
-* `dotProduct_diff_eq_zero`: admissibility implies orthogonality to `x0 - x1` and `x1 - x0`.
 * `saltedIPFEDecrypt_encrypt`, `saltedIPFEDecrypt_encrypt_wrong_salt`: exact correctness and
   salt-binding mismatch identity.
 * `isQueryBounded_saltedIPFEExp`, `isQueryBounded_saltedIPFEPreHitExp`,
@@ -112,19 +111,6 @@ public abbrev SaltedIPFEOnline (F G Salt State : Type) (ell : ℕ) : Type :=
 public abbrev SaltedIPFEAdversary (F G Salt State : Type) (ell S : ℕ) : Type :=
   AIROMAdversary (SaltedIPFEDomain Salt G ell) G S
     (SaltedIPFEInput F G Salt State ell) (SaltedIPFEAction F ell State)
-
-/-- Admissibility check `dotProduct y x0 = dotProduct y x1` implies `dotProduct y delta = 0` for
-both `x1 - x0` and `x0 - x1`. -/
-public theorem dotProduct_diff_eq_zero {F : Type} [CommRing F] {ell : ℕ}
-    {y x0 x1 : Fin ell → F} (hadm : dotProduct y x0 = dotProduct y x1) (side : Bool) :
-    dotProduct y (fun i => if side then x0 i - x1 i else x1 i - x0 i) = 0 := by
-  cases side
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    change dotProduct y (x1 - x0) = 0
-    rw [dotProduct_sub, hadm, sub_self]
-  · simp only [↓reduceIte]
-    change dotProduct y (x0 - x1) = 0
-    rw [dotProduct_sub, hadm, sub_self]
 
 /-! ### Scheme Definition and Exact Correctness -/
 
@@ -440,7 +426,7 @@ public theorem isQueryBounded_saltedIPFEPostLoop {T : ℕ}
     | _ => exact .pure _ _
 
 /-- Query bound for `saltedIPFEPreLoop`: at most `(rem + 2) * T + ell` RO queries. -/
-public theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
+private theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
     (c0 : G) (encOf : (Fin ell → G) → SaltedIPFECiphertext G ell)
     {B : SaltedIPFEOnline F G Salt State ell} (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -481,7 +467,7 @@ public theorem isQueryBounded_saltedIPFEPreLoop {T : ℕ}
     | _ => exact .pure _ _
 
 /-- Query bound for `saltedIPFEPreCoreLoop`: at most `(rem + 1) * T` RO queries. -/
-public theorem isQueryBounded_saltedIPFEPreCoreLoop {T : ℕ}
+private theorem isQueryBounded_saltedIPFEPreCoreLoop {T : ℕ}
     (x0 x1 : Fin ell → F) (a : Salt) (mpk : Fin ell → G) (keyOf : (Fin ell → F) → F)
     {B : SaltedIPFEOnline F G Salt State ell} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (lastKey : Option F) (st : State),

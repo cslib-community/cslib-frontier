@@ -19,7 +19,6 @@ register_result "airom-salted-inner-prod-fe-defs" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedInnerProdFE.dotProduct_diff_eq_zero,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDecrypt_encrypt,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.saltedIPFEDecrypt_encrypt_wrong_salt,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.isQueryBounded_saltedIPFEExp,
@@ -51,7 +50,7 @@ register_result "airom-salted-inner-prod-fe-zero-query" where
   scope := "Unconditional T = 0 (P, 0)-BF-ROM selective IND-CPA bound \
     P / (|Salt| * |F| ^ (ell + 1)) for salted RO IPFE via \
     Cslib.Crypto.AIROM.toPMF_bind_plantOracle (from SaltedSlice.lean; no DDH assumption, no \
-    bound on q, requires only g != 0)."
+    bound on q, and no g != 0 requirement)."
 
 register_result "airom-salted-inner-prod-fe-bfrom" where
   title := "BF-ROM pre-hit and selective DDH bounds for salted IPFE"
@@ -84,7 +83,6 @@ register_result "airom-salted-inner-prod-fe-airom-bounds" where
     Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFE_zero_queries_le,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFE_zero_zero_eq_zero,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFEPreHit_le,
-    Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFEPreHit_zero_advice_le,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFE_le_of_ddh_le,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.airom_saltedIPFE_zero_advice_le_of_ddh_le,
     Cslib.Crypto.AIROM.SaltedInnerProdFE.negligible_airom_saltedIPFE_zero_queries,
@@ -94,17 +92,19 @@ register_result "airom-salted-inner-prod-fe-airom-bounds" where
   corollaries := []
   review := .recorded
   scope := "Concrete (S, T)-AI-ROM bounds, junk-free S = 0 pure-ROM corollaries, and sharp \
-    Filter.Eventually Negligible lifts via AIROM.PolyLift.negligible_of_airom_poly and \
-    AIROM.airom_to_bfrom_search_two_of_le. Unconditional T = 0 asymptotic IND-CPA security holds \
-    whenever ell is polynomially bounded, g n != 0, and S n / (|Salt n| * |F n| ^ (ell n + 1)) is \
-    negligible (no DDH assumption and no bound on q). Unconditional pre-challenge mask-hitting \
-    negligibility holds whenever ((q n + 2) * T n) / |F n| is negligible. For T >= 1, the \
-    selective IND-CPA theorems are intermediate reduction steps conditioned directly on \
-    saltedIPFEDDHRealGame vs saltedIPFEDDHRandGame (with hDDHZero in \
-    negligible_airom_saltedIPFE_of_ddh_le bounded once against eps_ddh 0) without an adversary \
-    efficiency class or reduction efficiency certificate (see #25914); computational DDH security \
-    remains open, and for T >= 1 hDDHBound requires P_d(n) < |F n|. Includes closed T = 1 concrete \
-    (ZMod 257) and asymptotic (prime-order ZMod (p n)) non-vacuity witnesses."
+    Filter.Eventually Negligible lifts. Unconditional T = 0 asymptotic IND-CPA security holds via \
+    AIROM.PolyLift.negligible_of_airom_poly whenever ell is polynomially bounded and \
+    S n / (|Salt n| * |F n| ^ (ell n + 1)) is negligible (no DDH assumption, no g n != 0 \
+    requirement, and no bound on q). Unconditional pre-challenge mask-hitting bound \
+    (q + 2) * T / |F| holds directly for every S >= 0 with no presampling budget or slack, giving \
+    negligibility whenever ((q n + 2) * T n) / |F n| is negligible and g n != 0. For T >= 1, the \
+    selective IND-CPA theorems hold over any [CommRing F] as intermediate reduction steps \
+    conditioned directly on saltedIPFEDDHRealGame vs saltedIPFEDDHRandGame (with hDDHZero in \
+    negligible_airom_saltedIPFE_of_ddh_le bounded once against eps_ddh 0, requiring no polynomial \
+    bounds on q/T/ell or S/denom) without an adversary efficiency class or reduction efficiency \
+    certificate (see #25914); computational DDH security remains open, and for T >= 1 hDDHBound \
+    requires P_d(n) < |F n|. Includes closed T = 1 concrete (ZMod 257) and asymptotic (prime-order \
+    ZMod (p n)) non-vacuity witnesses."
 
 register_result "airom-salted-inner-prod-fe-unsalted-separation" where
   title := "Unsalted preprocessing attack and salted separation for inner-product FE"

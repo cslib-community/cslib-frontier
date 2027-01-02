@@ -53,7 +53,7 @@ bits, commits `(0, e_0)`, requests the challenge ciphertext, recovers `r` by inv
 `_ * g`, strips the mask from `c1 0`, and outputs `true` iff the recovered message coordinate is
 `1`. -/
 @[expose] public noncomputable def unsaltedIPFEAttackAdversary
-    (g : G) (_hg : Function.Bijective fun k : F => k • g) (hell : 0 < ell)
+    (g : G) (hell : 0 < ell)
     (hcard : Fintype.card ((Fin ell → G) × G → G) ≤ Fintype.card (BitString S)) :
     SaltedIPFEAdversary F G Unit Unit ell S :=
   let e : ((Fin ell → G) × G → G) ↪ BitString S :=
@@ -72,9 +72,9 @@ bits, commits `(0, e_0)`, requests the challenge ciphertext, recovers `r` by inv
 
 /-- `unsaltedIPFEAttackAdversary` makes zero online random-oracle queries. -/
 public theorem isQueryBounded_unsaltedIPFEAttackAdversary
-    (g : G) (hg : Function.Bijective fun k : F => k • g) (hell : 0 < ell)
+    (g : G) (hell : 0 < ell)
     (hcard : Fintype.card ((Fin ell → G) × G → G) ≤ Fintype.card (BitString S)) :
-    (unsaltedIPFEAttackAdversary g hg hell hcard).IsQueryBounded 0 :=
+    (unsaltedIPFEAttackAdversary (F := F) g hell hcard).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ inp => by
     dsimp only [unsaltedIPFEAttackAdversary]
     cases inp.mpk with
@@ -86,20 +86,18 @@ public theorem isQueryBounded_unsaltedIPFEAttackAdversary
 /-- Exact probability `1` attack on `side = true` and `0` on `side = false` for
 `unsaltedIPFEAttackAdversary`, yielding exact selective IND-CPA advantage `1`. -/
 public theorem advantage_unsaltedIPFEAttack_eq_one [Fintype F] [DecidableEq F] {q : ℕ}
-    (g : G) (hg : Function.Bijective fun k : F => k • g) (hell : 0 < ell)
+    (g : G) (hg : g ≠ 0) (hell : 0 < ell)
     (hcard : Fintype.card ((Fin ell → G) × G → G) ≤ Fintype.card (BitString S)) :
     Game.advantage
-      (saltedIPFEGame g q false (unsaltedIPFEAttackAdversary g hg hell hcard))
-      (saltedIPFEGame g q true (unsaltedIPFEAttackAdversary g hg hell hcard)) = 1 := by
-  let A := unsaltedIPFEAttackAdversary g hg hell hcard
+      (saltedIPFEGame g q false (unsaltedIPFEAttackAdversary (F := F) g hell hcard))
+      (saltedIPFEGame g q true (unsaltedIPFEAttackAdversary (F := F) g hell hcard)) = 1 := by
+  let A := unsaltedIPFEAttackAdversary (F := F) g hell hcard
   let i0 : Fin ell := ⟨0, hell⟩
   have hinv_e (e : ((Fin ell → G) × G → G) ↪ BitString S) (f : (Fin ell → G) × G → G) :
       Function.invFun (e : ((Fin ell → G) × G → G) → BitString S) (e f) = f :=
     Function.leftInverse_invFun e.injective f
   have hinv_g (r : F) : Function.invFun (fun k : F => k • g) (r • g) = r :=
-    Function.leftInverse_invFun hg.1 r
-  have hg_ne : (1 : F) • g ≠ (0 : F) • g := fun h => one_ne_zero (hg.1 h)
-  have hg0 : (0 : G) ≠ g := by simpa only [zero_smul, one_smul] using hg_ne.symm
+    Function.leftInverse_invFun (smul_left_injective F hg) r
   have hrun (side : Bool) (H : SaltedIPFEDomain Unit G ell → G) (a : Unit)
       (s : Fin ell → F) (r : F) :
       Pr[(saltedIPFEBody g q side a s r (A.online (A.preprocess H))).run
@@ -109,25 +107,17 @@ public theorem advantage_unsaltedIPFEAttack_eq_one [Fintype F] [DecidableEq F] {
     dsimp only [A, unsaltedIPFEAttackAdversary]
     simp only [run_bind, run_pure, ProbComp.eval_pure, ProbOracleComp.run_pi_query, pure_bind,
       hinv_e, hinv_g]
-    cases side
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      have h0 : r • saltedIPFEMpkGen g s i0 + (0 : F) • g +
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) - r • saltedIPFEMpkGen g s i0 -
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) = (0 : F) • g := by abel
-      change (PMF.pure (decide (r • saltedIPFEMpkGen g s i0 + (0 : F) • g +
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) - r • saltedIPFEMpkGen g s i0 -
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) = (1 : F) • g)) true).toReal = 0
-      rw [h0]
-      simp [PMF.pure_apply, hg0]
-    · simp only [↓reduceIte]
-      have h1 : r • saltedIPFEMpkGen g s i0 + (1 : F) • g +
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) - r • saltedIPFEMpkGen g s i0 -
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) = (1 : F) • g := by abel
-      change (PMF.pure (decide (r • saltedIPFEMpkGen g s i0 + (1 : F) • g +
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) - r • saltedIPFEMpkGen g s i0 -
-          H ((), (saltedIPFEMpkGen g s, r • g), i0) = (1 : F) • g)) true).toReal = 1
-      rw [h1]
-      simp [PMF.pure_apply]
+    have hcancel (x : F) :
+        r • saltedIPFEMpkGen g s i0 + x • g + H ((), (saltedIPFEMpkGen g s, r • g), i0) -
+          r • saltedIPFEMpkGen g s i0 - H ((), (saltedIPFEMpkGen g s, r • g), i0) = x • g := by
+      abel
+    change (PMF.pure (decide (r • saltedIPFEMpkGen g s i0 +
+        (if side then fun i => if i = i0 then (1 : F) else 0 else fun _ => 0) i0 • g +
+        H ((), (saltedIPFEMpkGen g s, r • g), i0) - r • saltedIPFEMpkGen g s i0 -
+        H ((), (saltedIPFEMpkGen g s, r • g), i0) = (1 : F) • g)) true).toReal =
+      if side then 1 else 0
+    rw [hcancel]
+    cases side <;> simp [PMF.pure_apply, hg.symm]
   have hside (side : Bool) :
       Game.succProbability (saltedIPFEGame g q side A) = if side then 1 else 0 := by
     rw [← NNReal.coe_inj, Game.coe_succProbability]
@@ -149,10 +139,6 @@ private theorem card_zmod2_table_le :
     Fintype.card ((Fin 2 → ZMod 2) × ZMod 2 → ZMod 2) ≤ Fintype.card (BitString 8) := by
   simp [BitString, ZMod.card]
 
-private theorem bijective_smul_one_zmod2 :
-    Function.Bijective fun k : ZMod 2 => k • (1 : ZMod 2) := by
-  simp [smul_eq_mul]
-
 /-- **Concrete Unsalted vs. Salted Separation Witness.** Over `F = G = ZMod 2`, `g = 1`, `ell = 2`,
 `q = 1`, `T = 0`, `S = 8`:
 
@@ -171,14 +157,13 @@ public theorem salted_vs_unsalted_inner_prod_fe_separation :
       (Game.advantage (saltedIPFEGame (1 : ZMod 2) 1 false B)
         (saltedIPFEGame (1 : ZMod 2) 1 true B) : ℝ) < 1 / 4 := by
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
-  refine ⟨⟨unsaltedIPFEAttackAdversary (1 : ZMod 2) bijective_smul_one_zmod2 (by decide)
+  refine ⟨⟨unsaltedIPFEAttackAdversary (F := ZMod 2) (1 : ZMod 2) (by decide) card_zmod2_table_le,
+    isQueryBounded_unsaltedIPFEAttackAdversary (F := ZMod 2) (1 : ZMod 2) (by decide)
       card_zmod2_table_le,
-    isQueryBounded_unsaltedIPFEAttackAdversary (1 : ZMod 2) bijective_smul_one_zmod2 (by decide)
-      card_zmod2_table_le,
-    advantage_unsaltedIPFEAttack_eq_one (1 : ZMod 2) bijective_smul_one_zmod2 (by decide)
-      card_zmod2_table_le⟩, fun B hB => ?_⟩
+    advantage_unsaltedIPFEAttack_eq_one (F := ZMod 2) (1 : ZMod 2) (one_ne_zero : (1 : ZMod 2) ≠ 0)
+      (by decide) card_zmod2_table_le⟩, fun B hB => ?_⟩
   have h := airom_saltedIPFE_zero_queries_le (S := 8) (q := 1) (P := 384) (slack := 4)
-    (one_ne_zero : (1 : ZMod 2) ≠ 0) B hB (by norm_num) (by norm_num)
+    (1 : ZMod 2) B hB (by norm_num) (by norm_num)
   have hSalt : Fintype.card (BitString 10) = 1024 := by simp [BitString]
   have hZ : Fintype.card (ZMod 2) = 2 := ZMod.card 2
   have hlog : Real.log 2 < 7 / 10 := by
