@@ -21,10 +21,10 @@ import Mathlib.Tactic.Positivity
 # Concrete `AI-ROM`, Pure-ROM (`S = 0`), and Asymptotic `Negligible` Threshold OPRF Bounds
 
 Lifts the `(P, T)`-`BF-ROM` evaluation-hitting bound (`BFROM.bfrom_saltedThreshOPRF_hit_le`),
-zero-query bound (`BFROM.bfrom_saltedThreshOPRF_zero_le`), and threshold-CDH reduction
-(`ThresholdCDH.bfrom_saltedThreshOPRF_cdh_le`) through the CDGS bit-fixing presampling engine
-(`Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`) and polynomial-factor lift
-(`Cslib.Crypto.AIROM.negligible_of_airom_poly`) to:
+zero-query hitting bound (`BFROM.succProbability_saltedThreshOPRFHit_zero_queries`), and
+threshold-CDH reduction (`ThresholdCDH.bfrom_saltedThreshOPRF_cdh_le`) through the CDGS bit-fixing
+presampling engine (`Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le`) and polynomial-factor
+lift (`Cslib.Crypto.AIROM.negligible_of_airom_poly`) to:
 1. Concrete `(S, T)`-`AI-ROM` distinguishing bounds (`1 <= P`, `0 < slack`), including the
    unconditional `T = 0` bound.
 2. Junk-free `S = 0` pure-ROM corollaries (no `P`, no `slack`, routed directly through
@@ -62,7 +62,6 @@ hardness is tracked separately in `#25914`.
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 
-open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped NNReal
 
@@ -531,11 +530,9 @@ private example :
       (saltedThreshOPRFRealGame (params n) I (1 : ZMod (p n)) n (A n))
       (saltedThreshOPRFIdealGame (params n) I (1 : ZMod (p n)) n (A n))) := by
   intro p params I A
-  have (n : ℕ) : Fact (Nat.Prime (p n)) :=
-    ⟨(Classical.choose_spec (Nat.exists_infinite_primes (max 4 (2 ^ n)))).2⟩
-  have hpGe (n : ℕ) : 2 ^ n ≤ p n :=
-    (le_max_right 4 (2 ^ n)).trans
-      (Classical.choose_spec (Nat.exists_infinite_primes (max 4 (2 ^ n)))).1
+  have hpSpec (n : ℕ) := Classical.choose_spec (Nat.exists_infinite_primes (max 4 (2 ^ n)))
+  have (n : ℕ) : Fact (Nat.Prime (p n)) := ⟨(hpSpec n).2⟩
+  have hpGe (n : ℕ) : 2 ^ n ≤ p n := (le_max_right 4 (2 ^ n)).trans (hpSpec n).1
   have hSaltS : Negligible (fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
     have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
         (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]

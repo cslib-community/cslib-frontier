@@ -31,8 +31,7 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Crypto.Protocols.ThresholdPRF
-open scoped ENNReal Probability
+open scoped ENNReal
 
 section TargetBridge
 
@@ -334,7 +333,6 @@ public theorem avg_fdhTarget_le_cdhGame [Fintype F] [DecidableEq F]
     (g : G) (hg : Function.Bijective fun k : F => k • g) (xDummy : X)
     (O : BitFixingOracle (SaltedThreshOPRFDomain Salt X G) (OPRFOReply G Out) P)
     (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I) :
-    haveI : Nonempty (Fin ((q + 2) * T)) := ⟨⟨0, Nat.mul_pos (Nat.succ_pos (q + 1)) hT⟩⟩
     (((q + 2) * T : ℕ) : ℝ)⁻¹ * ∑ idxOut : Fin ((q + 2) * T),
         ∑ H_aux, (O.toPMF H_aux).toReal *
           (Game.succProbability (saltedFdhTargetInvertGame (fun s => blsPerm s) q (3 * T)

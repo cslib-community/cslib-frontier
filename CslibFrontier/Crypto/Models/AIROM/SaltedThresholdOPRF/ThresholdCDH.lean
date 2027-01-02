@@ -10,8 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHGame
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHHitBridge
-import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHTargetBridge
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 
 /-!
 # `BF-ROM` Threshold-CDH Reductions for Salted Threshold OPRF Pseudorandomness
@@ -24,11 +22,9 @@ threshold CDH target game `saltedThreshOPRFCDHGame`.
 
 The reduction combines:
 1. Exact bit-fixing oracle factorization (`OracleFactor.toPMF_bind_restrictHashIn_combine`) and
-   zero-loss Shamir/Feldman share simulation (`CDHHitBridge.bfrom_hit_le_sum_fdh`) into
-   `SaltedFDH.bfrom_saltedFdh_le` on the restricted `hashIn` oracle.
-2. Exact target-game equivalence for every `y != 0` plus `Pr[y = 0] = 1 / |G|`
-   (`CDHTargetBridge.avg_fdhTarget_le_cdhGame`).
-3. The direct evaluation-hitting bound `BFROM.bfrom_saltedThreshOPRF_hit_le` and zero-query bound
+   zero-loss Shamir/Feldman share simulation through `SaltedFDH` and `CDHTargetBridge`
+   (`CDHHitBridge.bfrom_hit_cdh_pos_le`).
+2. The direct evaluation-hitting bound `BFROM.bfrom_saltedThreshOPRF_hit_le` and zero-query bound
    `BFROM.succProbability_saltedThreshOPRFHit_zero_queries`.
 
 All bounds handle `P = 0`, `T = 0`, `q = 0`, `|Salt| = 1`, and even empty input domain `IsEmpty X`
@@ -50,9 +46,7 @@ separately in `#25914`.
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 
 open Cslib.Probability Cslib.ProbOracleComp
-open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
-open scoped Probability
 
 section MainCDH
 
@@ -83,9 +77,10 @@ private theorem saltedThreshOPRFHit_eq_false_of_isEmpty {P q : ℕ}
   simp [hgame, Game.succProbability]
 
 /-- **BF-ROM Salted Threshold OPRF Evaluation-Hitting Reduction to `saltedThreshOPRFCDHGame`.**
-Against any `P`-bit-fixing oracle `O` and static corrupt coalition `I subseteq J`
-(`J.card = params.threshold < t`), every adaptive `q`-partial-evaluation-query adversary `B` making
-at most `T` random-oracle queries per round satisfies
+Against any `P`-bit-fixing oracle `O`, generator bijection `hg : Function.Bijective (fun k : F =>
+k * g)`, and static corrupt coalition `I subseteq J` (`J.card = params.threshold < t`), every
+adaptive `q`-partial-evaluation-query adversary `B` making at most `T` random-oracle queries per
+round satisfies
 `Pr[Hit] <= ((q + 2) * T) * (P / |Salt| + ((q + 1) * (3 * T) + 1) / |G| + ((q + 1) * (3 * T)) *
 Pr[saltedThreshOPRFCDHGame])`. Handles `P = 0`, `T = 0`, `q = 0`, `|Salt| = 1`, and empty `X`. -/
 public theorem bfrom_saltedThreshOPRFHit_cdh_le {P q T : ℕ}
@@ -104,47 +99,7 @@ public theorem bfrom_saltedThreshOPRFHit_cdh_le {P q T : ℕ}
   by_cases hT : 0 < T
   · by_cases hX : Nonempty X
     · obtain ⟨xDummy⟩ := hX
-      have hOut_pos : (0 : ℝ) < (((q + 2) * T : ℕ) : ℝ) := by
-        exact_mod_cast Nat.mul_pos (Nat.succ_pos (q + 1)) hT
-      have hsum := bfrom_hit_le_sum_fdh (q := q) params I J hIJ hJ g xDummy O hB
-      let fdhP (idxOut : Fin ((q + 2) * T)) (H_aux : SaltedThreshOPRFDomain Salt X G →
-          OPRFOReply G Out) : ℝ :=
-        (Game.succProbability (bfromGame (restrictHashIn O) (saltedFdhExp blsPerm q)
-          (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)) : ℝ)
-      let tgtP (idxOut : Fin ((q + 2) * T)) (H_aux : SaltedThreshOPRFDomain Salt X G →
-          OPRFOReply G Out) : ℝ :=
-        (Game.succProbability (saltedFdhTargetInvertGame (fun s => blsPerm s) q (3 * T)
-          (restrictHashIn O) (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)) : ℝ)
-      have hfdh (idxOut : Fin ((q + 2) * T)) (H_aux) : fdhP idxOut H_aux ≤
-          ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ)) +
-            (((q + 1) * (3 * T) : ℕ) : ℝ) * tgtP idxOut H_aux :=
-        bfrom_saltedFdh_le (q := q) blsPerm (restrictHashIn O)
-          (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)
-          (isQueryBounded_oprfToFdh hT params I J hIJ g q H_aux idxOut.val xDummy hB)
-      have hinner (idxOut : Fin ((q + 2) * T)) :
-          ∑ H_aux, (O.toPMF H_aux).toReal * fdhP idxOut H_aux ≤
-            ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ)) +
-              (((q + 1) * (3 * T) : ℕ) : ℝ) * ∑ H_aux, (O.toPMF H_aux).toReal * tgtP idxOut H_aux
-          := by
-        refine (Finset.sum_le_sum fun H_aux _ =>
-          mul_le_mul_of_nonneg_left (hfdh idxOut H_aux) ENNReal.toReal_nonneg).trans_eq ?_
-        simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
-          one_mul, mul_left_comm (O.toPMF _).toReal, ← Finset.mul_sum]
-      have hstep : ∑ idxOut, ∑ H_aux, (O.toPMF H_aux).toReal * fdhP idxOut H_aux ≤
-          (((q + 2) * T : ℕ) : ℝ) * ((P : ℝ) / (Fintype.card Salt : ℝ) +
-            1 / (Fintype.card G : ℝ)) + (((q + 1) * (3 * T) : ℕ) : ℝ) *
-            ∑ idxOut, ∑ H_aux, (O.toPMF H_aux).toReal * tgtP idxOut H_aux := by
-        refine (Finset.sum_le_sum fun idxOut _ => hinner idxOut).trans_eq ?_
-        rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-          nsmul_eq_mul, ← Finset.mul_sum]
-      have havg := mul_le_mul_of_nonneg_left
-        (avg_fdhTarget_le_cdhGame (q := q) hT params I J hIJ g hg xDummy O B) hOut_pos.le
-      rw [← mul_assoc, mul_inv_cancel₀ hOut_pos.ne', one_mul] at havg
-      have hcomb := hsum.trans (hstep.trans (add_le_add le_rfl
-        (mul_le_mul_of_nonneg_left havg (by positivity))))
-      refine hcomb.trans_eq ?_
-      push_cast
-      ring
+      exact bfrom_hit_cdh_pos_le hT params I J hIJ hJ g hg xDummy O hB
     · have hEmpty : IsEmpty X := not_nonempty_iff.mp hX
       rw [saltedThreshOPRFHit_eq_false_of_isEmpty params I g hEmpty O B]
       positivity
@@ -154,10 +109,11 @@ public theorem bfrom_saltedThreshOPRFHit_cdh_le {P q T : ℕ}
     simp
 
 /-- **BF-ROM Salted Threshold OPRF Adaptive Pseudorandomness Reduction to
-`saltedThreshOPRFCDHGame`.** Against any `P`-bit-fixing oracle `O` and static corrupt coalition
-`I subseteq J` (`J.card = params.threshold < t`), every adaptive `q`-partial-evaluation-query
-adversary `B` making at most `T` random-oracle queries per round has distinguishing advantage at
-most `(((q + 2) * T + 1) * P) / |Salt| + ((q + 2) * T * ((q + 1) * (3 * T) + 1)) / |G| +
+`saltedThreshOPRFCDHGame`.** Against any `P`-bit-fixing oracle `O`, generator bijection
+`hg : Function.Bijective (fun k : F => k * g)`, and static corrupt coalition `I subseteq J`
+(`J.card = params.threshold < t`), every adaptive `q`-partial-evaluation-query adversary `B` making
+at most `T` random-oracle queries per round has distinguishing advantage at most
+`(((q + 2) * T + 1) * P) / |Salt| + ((q + 2) * T * ((q + 1) * (3 * T) + 1)) / |G| +
 ((q + 2) * T * ((q + 1) * (3 * T))) * Pr[saltedThreshOPRFCDHGame]`. Collapses cleanly to
 `P / |Salt|` at `T = 0`, and handles `P = 0`, `q = 0`, `|Salt| = 1`, and empty `X`. -/
 public theorem bfrom_saltedThreshOPRF_cdh_le {P q T : ℕ}

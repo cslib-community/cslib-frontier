@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.SliceTrack
 import Mathlib.Tactic.Linarith
 
@@ -26,12 +25,19 @@ consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`.
   of a base oracle `H0` by `f : X x G -> OPRFOReply G Out` while keeping `.hashIn` fixed.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.outSliceHandler`: oracle handler forwarding salt-`a`
   `.hashOut` queries to `X x G -> OPRFOReply G Out` and answering all other queries from `H0`.
+* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.oprfTrackBody`: continuation body of
+  `saltedThreshOPRFTrackLoop` after one adversary action.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.hitOutSliceLoop`: slice-level evaluation-hitting loop.
 
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.extend_eq_plantOutSlice`: `Function.extend` identity.
+* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.sum_toReal_plantOutSlice_eq`: unfixed `.hashOut`-slice
+  resampling expectation identity for a `BitFixingOracle`.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.run_simulate_outSliceHandler`: simulation bridge.
+* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.saltedThreshOPRFPostLoop_eq`,
+  `Cslib.Crypto.AIROM.SaltedThresholdOPRF.saltedThreshOPRFTrackLoop_eq`: uniform one-step loop
+  unfoldings.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.run_hitOutSliceLoop_eq_runState`: `runState` logging
   bridge.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.abs_cylinderAcc_oprfLoop_sub_le`: `cylinderAcc`
@@ -134,6 +140,18 @@ public theorem run_simulate_outSliceHandler {α : Type} [DecidableEq Salt]
             ih (H₀ (a', .hashOut x N))
 
 omit [AddCommGroup G] in
+private theorem seen_append_ne [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
+    (a : Salt) {seen : List (X × G)}
+    {pre : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)}
+    {d : SaltedThreshOPRFDomain Salt X G} {r : OPRFOReply G Out}
+    (hseen : ∀ pStar : X × G, decide (pStar ∈ seen) =
+      pre.any fun q => decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)))
+    (hne : ∀ pStar : X × G, d ≠ (a, OPRFORequest.hashOut pStar.1 pStar.2)) :
+    ∀ pStar : X × G, decide (pStar ∈ seen) =
+      (pre ++ [(d, r)]).any fun q => decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)) :=
+  fun pStar => by simp [List.any_append, hne pStar, hseen pStar]
+
+omit [AddCommGroup G] in
 private theorem run_bindTrack_outSlice_eq_runState {α β : Type}
     [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
     (a : Salt) (H₀ : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out)
@@ -177,24 +195,18 @@ private theorem run_bindTrack_outSlice_eq_runState {α β : Type}
           (pre ++ [((a', req), plantOutSlice a H₀ f (a', req))])) >>= _
       cases req with
       | hashIn x =>
-        have hseen' (pStar : X × G) : decide (pStar ∈ seen) =
-            (pre ++ [((a', OPRFORequest.hashIn x), H₀ (a', .hashIn x))]).any fun q =>
-              decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)) := by
-          simp [List.any_append, hseen pStar]
         simpa [outSliceHandler, plantOutSlice, pure_bind, run_bind, run_pure] using
-          ih (H₀ (a', .hashIn x)) seen (pre ++ [((a', .hashIn x), H₀ (a', .hashIn x))]) hseen' hk
+          ih (H₀ (a', .hashIn x)) seen (pre ++ [((a', .hashIn x), H₀ (a', .hashIn x))])
+            (seen_append_ne a hseen fun _ h => by simp at h) hk
       | hashOut x N =>
         by_cases ha : a' = a
         · have hseen' (pStar : X × G) : decide (pStar ∈ (x, N) :: seen) =
               (pre ++ [((a', OPRFORequest.hashOut x N), f (x, N))]).any fun q =>
                 decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)) := by
-            simp only [List.mem_cons, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-              Prod.mk.injEq, OPRFORequest.hashOut.injEq, ha, true_and, ← hseen pStar]
-            by_cases hx : pStar = (x, N)
-            · simp [hx]
-            · have hne : ¬ (x = pStar.1 ∧ N = pStar.2) := fun ⟨h1, h2⟩ =>
-                hx (Prod.ext h1.symm h2.symm)
-              simp [hx, hne]
+            rw [List.any_append, List.any_cons, List.any_nil, Bool.or_false, ← hseen pStar]
+            simp only [List.mem_cons, ha, OPRFORequest.hashOut.injEq, Prod.ext_iff, Bool.decide_or,
+              eq_comm (a := x), eq_comm (a := N)]
+            exact Bool.or_comm _ _
           have hbt : bindTrack (ProbOracleComp.query (x, N) >>= fun r =>
               ProbOracleComp.simulate (outSliceHandler a H₀) (cont r)) seen k₁ =
               ProbOracleComp.query (x, N) >>= fun r =>
@@ -202,15 +214,10 @@ private theorem run_bindTrack_outSlice_eq_runState {α β : Type}
                   ((x, N) :: seen) k₁ := rfl
           simpa [outSliceHandler, plantOutSlice, ha, hbt, run_bind, run_query] using
             ih (f (x, N)) ((x, N) :: seen) (pre ++ [((a', .hashOut x N), f (x, N))]) hseen' hk
-        · have hne (pStar : X × G) : (a', OPRFORequest.hashOut x N) ≠
-              (a, OPRFORequest.hashOut pStar.1 pStar.2) := fun h => ha (Prod.mk.inj h).1
-          have hseen' (pStar : X × G) : decide (pStar ∈ seen) =
-              (pre ++ [((a', OPRFORequest.hashOut x N), H₀ (a', .hashOut x N))]).any fun q =>
-                decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)) := by
-            simp [List.any_append, hne pStar, hseen pStar]
-          simpa [outSliceHandler, plantOutSlice, ha, pure_bind, run_bind, run_pure] using
+        · simpa [outSliceHandler, plantOutSlice, ha, pure_bind, run_bind, run_pure] using
             ih (H₀ (a', .hashOut x N)) seen
-              (pre ++ [((a', .hashOut x N), H₀ (a', .hashOut x N))]) hseen' hk
+              (pre ++ [((a', .hashOut x N), H₀ (a', .hashOut x N))])
+              (seen_append_ne a hseen fun _ h => ha (Prod.mk.inj h).1) hk
 
 /-- Uniform one-step unfolding of `saltedThreshOPRFPostLoop`. -/
 public theorem saltedThreshOPRFPostLoop_eq [DecidableEq X]
@@ -416,25 +423,16 @@ public theorem run_hitOutSliceLoop_eq_runState [Fintype Out] [Nonempty Out]
       cases rem with
       | zero => simp [runState_pure, StateT.run_pure]
       | succ rem' =>
-        have hseen'' (pStar : X × G) : decide (pStar ∈ seen') =
-            (pre' ++ [((a, OPRFORequest.hashIn x), H₀ (a, .hashIn x))]).any fun q =>
-              decide (q.1 = (a, OPRFORequest.hashOut pStar.1 pStar.2)) := by
-          simp [List.any_append, hseen' pStar]
         simp only [hashIn, runState_bind, runState_query, StateT.run_bind]
-        change (hitOutSliceLoop params I g sk r a H₀ B rem' (x :: evalLog) seen'
-            (some (st', .inl _))).run (fun q => pure (f q)) =
-          (pure (H₀ (a, .hashIn x), pre' ++ [((a, .hashIn x), H₀ (a, .hashIn x))]) >>= fun pair =>
-            let rep := pair.1
-            let log := pair.2
-            ((saltedThreshOPRFTrackLoop params I g false sk r a B rem' (x :: evalLog)
-              (some (st', .inl (threshOPRFPartialEval (Shamir.share params r sk server.val)
-                ((blind : F) • rep.groupElem))))).runState logH).run log) >>= _
+        dsimp only [logH, StateT.run, plantOutSlice]
         rw [pure_bind]
         exact run_hitOutSliceLoop_eq_runState params I g sk r a H₀ f B rem' (x :: evalLog)
-          (some (st', .inl _)) seen' (pre' ++ [((a, .hashIn x), H₀ (a, .hashIn x))]) hseen''
+          (some (st', .inl _)) seen' (pre' ++ [((a, .hashIn x), H₀ (a, .hashIn x))])
+          (seen_append_ne a hseen' fun _ h => by simp at h)
 
+omit [AddCommGroup G] in
 private theorem cylinderAcc_sample_out_eq_reply [Fintype X] [DecidableEq X] [Fintype G]
-    [DecidableEq G] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Nonempty G] [DecidableEq G] [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (J : Finset (X × G)) (z : X × G → OPRFOReply G Out)
     (post : Out → ProbOracleComp (fun _ : X × G => OPRFOReply G Out) Bool) :
     cylinderAcc (uniformOracle (X × G) (OPRFOReply G Out)) J z
@@ -457,8 +455,9 @@ private theorem cylinderAcc_sample_out_eq_reply [Fintype X] [DecidableEq X] [Fin
     mul_comm (Fintype.card G : ℝ)⁻¹, mul_assoc, ← mul_assoc (Fintype.card G : ℝ)⁻¹,
     inv_mul_cancel₀ hGne, one_mul]
 
+omit [AddCommGroup G] in
 private theorem abs_cylinderAcc_challenge_step_le [Fintype X] [DecidableEq X]
-    [Fintype G] [DecidableEq G] [Fintype Out] [Nonempty Out] [DecidableEq Out]
+    [Fintype G] [Nonempty G] [DecidableEq G] [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (pStar : X × G) (post : Out → ProbOracleComp (fun _ : X × G => OPRFOReply G Out) Bool)
     (J : Finset (X × G)) (z : X × G → OPRFOReply G Out) (seen : List (X × G))
     (hpMem : pStar ∈ J → pStar ∈ seen) :
@@ -539,6 +538,53 @@ public theorem abs_cylinderAcc_oprfLoop_sub_le [Fintype X] [DecidableEq X]
       | succ rem' =>
         exact abs_cylinderAcc_oprfLoop_sub_le params I g sk r a H₀ B rem' (x :: evalLog) _ J' z'
           seen' hinv'
+
+private theorem sum_toReal_bind_map_eq {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
+    (μ : PMF α) (ν : PMF β) (g : α → β → γ) (φ : γ → ℝ) :
+    ∑ c, ((μ.bind fun a => ν.map fun b => g a b) c).toReal * φ c =
+      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * φ (g a b) := by
+  classical
+  have hcoord (c : γ) : ((μ.bind fun a => ν.map fun b => g a b) c).toReal =
+      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * (if c = g a b then (1 : ℝ) else 0) := by
+    rw [Probability.PMF.bind_apply_toReal]
+    refine Finset.sum_congr rfl fun a _ => congrArg ((μ a).toReal * ·) ?_
+    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ => by
+      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]]
+    exact Finset.sum_congr rfl fun b _ => by split_ifs <;> simp
+  simp_rw [hcoord, Finset.sum_mul]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  simp_rw [mul_assoc, ← Finset.mul_sum, Finset.sum_mul]
+  refine congrArg ((μ a).toReal * ·) ?_
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun b _ => by simp [Finset.sum_ite_eq']
+
+omit [AddCommGroup G] in
+/-- Resampling an unfixed salt-`a` `.hashOut` slice of `O.toPMF` via `plantOutSlice` preserves
+expectations. -/
+public theorem sum_toReal_plantOutSlice_eq [Fintype Salt] [DecidableEq Salt]
+    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [DecidableEq G]
+    [Fintype Out] [Nonempty Out] {P : ℕ}
+    (O : BitFixingOracle (SaltedThreshOPRFDomain Salt X G) (OPRFOReply G Out) P)
+    (a : Salt) (hfree : ∀ p : X × G, (a, OPRFORequest.hashOut p.1 p.2) ∉ O.fixed)
+    (φ : (SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) → ℝ) :
+    ∑ H, (O.toPMF H).toReal * φ H =
+      ∑ H₀, (O.toPMF H₀).toReal *
+        ∑ f : X × G → OPRFOReply G Out,
+          (uniformOracle (X × G) (OPRFOReply G Out) f).toReal * φ (plantOutSlice a H₀ f) := by
+  classical
+  have hinj : Function.Injective fun p : X × G => (a, OPRFORequest.hashOut p.1 p.2) := by
+    intro ⟨x₁, N₁⟩ ⟨x₂, N₂⟩ h
+    simp only [Prod.mk.injEq, OPRFORequest.hashOut.injEq, true_and] at h
+    exact Prod.ext h.1 h.2
+  have hpmf : (O.toPMF.bind fun H₀ =>
+      (uniformOracle (X × G) (OPRFOReply G Out)).map fun f => plantOutSlice a H₀ f) = O.toPMF := by
+    simp_rw [← extend_eq_plantOutSlice]
+    simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
+      O.toPMF_bind_bind_extend hinj hfree PMF.pure
+  conv_lhs => rw [← hpmf]
+  exact sum_toReal_bind_map_eq O.toPMF (uniformOracle (X × G) (OPRFOReply G Out))
+    (plantOutSlice a) φ
 
 end OutSlice
 

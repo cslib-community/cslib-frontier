@@ -14,10 +14,11 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 /-!
 # Salted Random-Oracle Threshold OPRF: Adaptive Pseudorandomness Experiments and Query Bounds
 
-Adaptive pre- and post-challenge `q`-partial-evaluation-query pseudorandomness experiments,
-evaluation-hitting experiment, `AI-ROM` games, and query-count bounds for the salted `t`-out-of-`n`
-threshold OPRF defined in `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Scheme` against
-any static corrupt coalition `I : Finset Party` of `< t` servers (`I.card <= params.threshold`).
+Adaptive pre- and post-challenge known-input / honestly-blinded `q`-partial-evaluation-query
+pseudorandomness experiments, evaluation-hitting experiment, `AI-ROM` games, and query-count bounds
+for the salted `t`-out-of-`n` threshold OPRF defined in
+`CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Scheme` against any static corrupt coalition
+`I : Finset Party` of `< t` servers (`I.card <= params.threshold`).
 
 ## Main definitions
 
@@ -96,7 +97,7 @@ variable {F Party G Salt X Out State : Type}
 
 /-- Post-challenge adaptive partial-evaluation loop with remaining evaluation budget `rem`:
 answers `.eval server x blind st'` whenever `x != xStar` using honest server `server`'s share on
-`blind * H_in(a, x)`, and returns `false` on forbidden `.eval _ xStar _`, duplicate `.challenge`,
+`blind * H_in(a, x)`, and returns `false` on forbidden `.eval _ xStar _ _`, duplicate `.challenge`,
 or budget exhaustion. -/
 @[expose] public noncomputable def saltedThreshOPRFPostLoop [DecidableEq X]
     (params : Shamir.Params F Party) (I : Finset Party) (g : G)
@@ -434,7 +435,7 @@ private noncomputable def dlogRecoverOnline {F Party Salt X Out : Type}
       pure (.guess (decide (yStar = repOut.output)))
     | some (_, .inl _) => pure (.guess false)
 
-/-- Negative witness: recovering `sk` from `c.commit 0 = sk • 1` lets `dlogRecoverOnline` win
+/-- Negative witness: recovering `sk` from `c.commit 0 = sk * 1` lets `dlogRecoverOnline` win
 `saltedThreshOPRFRealExperiment` with exact probability `1`. -/
 private example :
     haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
@@ -458,8 +459,8 @@ private example :
       decide_true, PMF.bind_const]
   simp [hgame, Game.succProbability]
 
-/-- Negative witness: `dlogRecoverOnline` wins `saltedThreshOPRFIdealExperiment` with probability
-`1 / 2` (`0 < succProbability`). -/
+/-- Negative witness: `dlogRecoverOnline` wins `saltedThreshOPRFIdealExperiment` with exact
+probability `1 / 2`. -/
 private example :
     haveI : Fact (Nat.Prime 5) := ⟨by decide⟩
     let params := Shamir.zmodShamirParams (t := 1) (k := 3) (p := 5) (by decide) (by decide)
@@ -468,8 +469,8 @@ private example :
         (OPRFOReply (ZMod 5) Bool) 0 :=
       { fixed := ∅, card_le := by simp, vals := fun _ => ⟨0, false⟩ }
     let B := dlogRecoverOnline (Salt := Unit) (X := Unit) (Out := Bool) params I ()
-    0 < (Game.succProbability
-      (bfromGame O (saltedThreshOPRFIdealExperiment params I (1 : ZMod 5) 0) B) : ℝ) := by
+    (Game.succProbability
+      (bfromGame O (saltedThreshOPRFIdealExperiment params I (1 : ZMod 5) 0) B) : ℝ) = 1 / 2 := by
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
   intro params I O B
   have hbool (b : Bool) :

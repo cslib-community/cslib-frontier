@@ -49,13 +49,23 @@ standalone computational CDH hardness is tracked separately in `#25914`.
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.SecretSharing
 open scoped ENNReal Probability
 
 private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
     [DecidableEq α] [Fintype β] : Fintype (α → β) :=
   @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
+
+private theorem noHashOut_append_hashIn {Salt X G Out : Type}
+    {l : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)}
+    (hl : ∀ entry ∈ l, ∀ a' x' N', entry.1 ≠ (a', OPRFORequest.hashOut x' N'))
+    (a : Salt) (x : X) (rep : OPRFOReply G Out) :
+    ∀ entry ∈ l ++ [((a, OPRFORequest.hashIn x), rep)],
+      ∀ a' x' N', entry.1 ≠ (a', OPRFORequest.hashOut x' N') := fun entry h a' x' N' =>
+  (List.mem_append.mp h).elim (fun h1 => hl entry h1 a' x' N') fun h2 => by
+    simp only [List.mem_singleton] at h2
+    simp [h2]
 
 section MainBFROM
 
@@ -65,50 +75,18 @@ variable {F Party G Salt X Out State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype X] [DecidableEq X] [Fintype Out] [Nonempty Out]
 
-private theorem sum_toReal_bind_map_eq {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
-    (μ : PMF α) (ν : PMF β) (g : α → β → γ) (φ : γ → ℝ) :
-    ∑ c, ((μ.bind fun a => ν.map fun b => g a b) c).toReal * φ c =
-      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * φ (g a b) := by
-  classical
-  have hcoord (c : γ) : ((μ.bind fun a => ν.map fun b => g a b) c).toReal =
-      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * (if c = g a b then (1 : ℝ) else 0) := by
-    rw [Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_congr rfl fun a _ => congrArg ((μ a).toReal * ·) ?_
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ => by
-      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]]
-    refine Finset.sum_congr rfl fun b _ => ?_
-    split_ifs <;> simp
-  simp_rw [hcoord, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  simp_rw [mul_assoc, ← Finset.mul_sum, Finset.sum_mul]
-  refine congrArg ((μ a).toReal * ·) ?_
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  simp [Finset.sum_ite_eq']
-
-omit [Nonempty Salt] in
-private theorem sum_toReal_plantOutSlice_eq {P : ℕ}
-    (O : BitFixingOracle (SaltedThreshOPRFDomain Salt X G) (OPRFOReply G Out) P)
-    (a : Salt) (hfree : ∀ p : X × G, (a, OPRFORequest.hashOut p.1 p.2) ∉ O.fixed)
-    (φ : (SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) → ℝ) :
-    ∑ H, (O.toPMF H).toReal * φ H =
-      ∑ H₀, (O.toPMF H₀).toReal *
-        ∑ f : X × G → OPRFOReply G Out,
-          (uniformOracle (X × G) (OPRFOReply G Out) f).toReal * φ (plantOutSlice a H₀ f) := by
-  classical
-  have hinj : Function.Injective fun p : X × G => (a, OPRFORequest.hashOut p.1 p.2) := by
-    intro ⟨x₁, N₁⟩ ⟨x₂, N₂⟩ h
-    simp only [Prod.mk.injEq, OPRFORequest.hashOut.injEq, true_and] at h
-    exact Prod.ext h.1 h.2
-  have hpmf : (O.toPMF.bind fun H₀ =>
-      (uniformOracle (X × G) (OPRFOReply G Out)).map fun f => plantOutSlice a H₀ f) = O.toPMF := by
-    simp_rw [← extend_eq_plantOutSlice]
-    simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
-      O.toPMF_bind_bind_extend hinj hfree PMF.pure
-  conv_lhs => rw [← hpmf]
-  exact sum_toReal_bind_map_eq O.toPMF (uniformOracle (X × G) (OPRFOReply G Out))
-    (plantOutSlice a) φ
+private noncomputable def oprfHitRun
+    (params : Shamir.Params F Party) (I : Finset Party) (g : G) (q : ℕ)
+    (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
+    (sk : F) (r : Shamir.Randomness params) (a : Salt)
+    (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) : Game :=
+  ProbComp.eval (((simulateState logHandler
+    (saltedThreshOPRFTrackLoop params I g false sk r a B q [] none)).run []).run
+      fun d => pure (H d)) >>= fun ⟨⟨_, chal⟩, log⟩ =>
+    match chal with
+    | none => PMF.pure false
+    | some xStar => PMF.pure (log.any fun entry =>
+        decide (entry.1 = (a, OPRFORequest.hashOut xStar (sk • hashIn H a xStar))))
 
 omit [Fintype F] [DecidableEq F] [Nonempty Salt] in
 private theorem adv_unfixed_salt_le {P : ℕ}
@@ -117,15 +95,6 @@ private theorem adv_unfixed_salt_le {P : ℕ}
     (B : SaltedThreshOPRFOnline F Party G Salt X Out State params I)
     (sk : F) (r : Shamir.Randomness params) (a : Salt)
     (hfree : ∀ p : X × G, (a, OPRFORequest.hashOut p.1 p.2) ∉ O.fixed) :
-    let hitRun (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) : Game :=
-      ProbComp.eval (((simulateState logHandler
-        (saltedThreshOPRFTrackLoop params I g false sk r a B q [] none)).run []).run
-          fun d => pure (H d)) >>= fun ⟨⟨_, chal⟩, log⟩ =>
-        match chal with
-        | none => PMF.pure false
-        | some xStar =>
-          PMF.pure (log.any fun entry =>
-            decide (entry.1 = (a, OPRFORequest.hashOut xStar (sk • hashIn H a xStar))))
     (Game.advantage
       (O.toPMF.bind fun H => ProbComp.eval
         ((Prod.fst <$> saltedThreshOPRFTrackLoop params I g true sk r a B q [] none).run
@@ -133,30 +102,25 @@ private theorem adv_unfixed_salt_le {P : ℕ}
       (O.toPMF.bind fun H => ProbComp.eval
         ((Prod.fst <$> saltedThreshOPRFTrackLoop params I g false sk r a B q [] none).run
           fun d => pure (H d))) : ℝ) ≤
-      (Game.succProbability (O.toPMF.bind hitRun) : ℝ) := by
-  intro hitRun
-  have hhit_eq (H₀ : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out)
-      (f : X × G → OPRFOReply G Out) :
+      (Game.succProbability (O.toPMF.bind (oprfHitRun params I g q B sk r a)) : ℝ) := by
+  have hhit_eq (H₀) (f) :
       Pr[(hitOutSliceLoop params I g sk r a H₀ B q [] [] none).run fun p => pure (f p)] =
-        (hitRun (plantOutSlice a H₀ f) true).toReal :=
+        (oprfHitRun params I g q B sk r a (plantOutSlice a H₀ f) true).toReal :=
     congrArg (fun ν : Game => (ν true).toReal) <| by
-      dsimp only [hitRun]
-      rw [run_hitOutSliceLoop_eq_runState params I g sk r a H₀ f B q [] none [] [] (by simp),
-        ProbComp.eval_bind, run_simulateState]
+      rw [oprfHitRun, run_hitOutSliceLoop_eq_runState params I g sk r a H₀ f B q [] none [] []
+        (by simp), ProbComp.eval_bind, run_simulateState]
       refine congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, _⟩ => ?_)
       cases chal with
       | none => simp [ProbComp.eval_pure]
       | some xStar =>
         simp only [hashIn, plantOutSlice, ProbComp.eval_pure]
-        congr 2
+        rfl
   simp only [Game.coe_advantage, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
-  rw [sum_toReal_plantOutSlice_eq O a hfree (fun H =>
-        Pr[(Prod.fst <$> saltedThreshOPRFTrackLoop params I g true sk r a B q [] none).run
-          fun d => pure (H d)]),
-    sum_toReal_plantOutSlice_eq O a hfree (fun H =>
-        Pr[(Prod.fst <$> saltedThreshOPRFTrackLoop params I g false sk r a B q [] none).run
-          fun d => pure (H d)]),
-    sum_toReal_plantOutSlice_eq O a hfree (fun H => (hitRun H true).toReal),
+  have hrw (b : Bool) := sum_toReal_plantOutSlice_eq O a hfree fun H =>
+    Pr[(Prod.fst <$> saltedThreshOPRFTrackLoop params I g b sk r a B q [] none).run
+      fun d => pure (H d)]
+  rw [hrw true, hrw false,
+    sum_toReal_plantOutSlice_eq O a hfree fun H => (oprfHitRun params I g q B sk r a H true).toReal,
     ← Finset.sum_sub_distrib]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun H₀ _ => ?_)
   rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
@@ -179,28 +143,17 @@ private theorem bind_comm_triple_pmf {α β γ δ ε : Type} (μ : PMF α) (ν�
   rw [PMF.bind_comm]
   exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
 
-omit [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G] [Fintype X] [DecidableEq X]
-  [Fintype Out] [Nonempty Out] in
+omit [Fintype F] [DecidableEq F] [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
+  [Fintype X] [DecidableEq X] [Fintype Out] [Nonempty Out] in
 private theorem bad_salts_mass_le {P : ℕ}
-    (O : BitFixingOracle (SaltedThreshOPRFDomain Salt X G) (OPRFOReply G Out) P)
-    (params : Shamir.Params F Party) :
-    let bad := O.fixed.image Prod.fst
-    let μ : PMF (Fˣ × Shamir.Randomness params × Salt) :=
-      (PMF.uniformOfFintype Fˣ).bind fun sk =>
-        (PMF.uniformOfFintype (Shamir.Randomness params)).bind fun r =>
-          (PMF.uniformOfFintype Salt).bind fun a => PMF.pure (sk, r, a)
-    ((μ.bind fun ⟨_, _, a⟩ => PMF.pure (decide (a ∈ bad))) true).toReal ≤
+    (O : BitFixingOracle (SaltedThreshOPRFDomain Salt X G) (OPRFOReply G Out) P) :
+    (((Probability.PMF.uniformOfFintype Salt).bind fun a =>
+        PMF.pure (decide (a ∈ O.fixed.image Prod.fst))) true).toReal ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) := by
-  intro bad μ
-  have heval : (μ.bind fun ⟨_, _, a⟩ => PMF.pure (decide (a ∈ bad))) true =
-      ((PMF.uniformOfFintype Salt).bind fun a => PMF.pure (decide (a ∈ bad))) true := by
-    simp only [μ, PMF.bind_bind, PMF.pure_bind]
-    exact Probability.PMF.bind_apply_of_forall _ fun _ =>
-      Probability.PMF.bind_apply_of_forall _ fun _ => rfl
-  rw [heval, PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true), decide_eq_true_eq,
-    mul_comm ((Fintype.card Salt : ℝ≥0∞)⁻¹), ← Finset.sum_mul, Finset.sum_ite_mem,
-    Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
+  rw [PMF.bind_apply, tsum_fintype]
+  simp only [Probability.PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true),
+    decide_eq_true_eq, mul_comm ((Fintype.card Salt : ℝ≥0∞)⁻¹), ← Finset.sum_mul,
+    Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul, mul_one]
   rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv, ENNReal.toReal_natCast,
     ← div_eq_mul_inv]
   exact div_le_div_of_nonneg_right
@@ -221,24 +174,17 @@ public theorem bfrom_saltedThreshOPRF_hit_le {P q : ℕ}
           (bfromGame O (saltedThreshOPRFHitExperiment params I g q) B) : ℝ) := by
   let bad := O.fixed.image Prod.fst
   let μ : PMF (Fˣ × Shamir.Randomness params × Salt) :=
-    (PMF.uniformOfFintype Fˣ).bind fun sk =>
-      (PMF.uniformOfFintype (Shamir.Randomness params)).bind fun r =>
-        (PMF.uniformOfFintype Salt).bind fun a => PMF.pure (sk, r, a)
+    (Probability.PMF.uniformOfFintype Fˣ).bind fun sk =>
+      (Probability.PMF.uniformOfFintype (Shamir.Randomness params)).bind fun r =>
+        (Probability.PMF.uniformOfFintype Salt).bind fun a => PMF.pure (sk, r, a)
   let expAt (b : Bool) : Fˣ × Shamir.Randomness params × Salt → Game := fun ⟨sk, r, a⟩ =>
     O.toPMF.bind fun H => ProbComp.eval ((Prod.fst <$>
       saltedThreshOPRFTrackLoop params I g b (sk : F) r a B q [] none).run fun d => pure (H d))
-  let hitAt : Fˣ × Shamir.Randomness params × Salt → Game := fun ⟨sk, r, a⟩ =>
-    O.toPMF.bind fun H =>
-      ProbComp.eval (((simulateState logHandler
-        (saltedThreshOPRFTrackLoop params I g false (sk : F) r a B q [] none)).run []).run
-          fun d => pure (H d)) >>= fun ⟨⟨_, chal⟩, log⟩ =>
-        match chal with
-        | none => PMF.pure false
-        | some xStar => PMF.pure (log.any fun entry =>
-            decide (entry.1 = (a, OPRFORequest.hashOut xStar ((sk : F) • hashIn H a xStar))))
+  let hitAt : Fˣ × Shamir.Randomness params × Salt → Game :=
+    fun ⟨sk, r, a⟩ => O.toPMF.bind (oprfHitRun params I g q B (sk : F) r a)
   have hpt : ∀ p : Fˣ × Shamir.Randomness params × Salt,
       (Game.advantage (expAt true p) (expAt false p) : ℝ≥0∞) ≤
-        (match p with | ⟨_, _, a⟩ => PMF.pure (decide (a ∈ bad)) true) + hitAt p true := by
+        PMF.pure (decide (p.2.2 ∈ bad)) true + hitAt p true := by
     rintro ⟨sk, r, a⟩
     by_cases hp : a ∈ bad
     · simpa only [hp, decide_true, PMF.pure_apply_self] using
@@ -254,28 +200,37 @@ public theorem bfrom_saltedThreshOPRF_hit_le {P q : ℕ}
       (tsum_le_tsum fun p => (mul_le_mul_of_nonneg_left (hpt p) zero_le).trans_eq
         (mul_add ..)).trans (by rw [tsum_add, ← PMF.bind_apply, ← PMF.bind_apply]))
   rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _), ENNReal.coe_toReal] at hr
-  rw [show bfromGame O (saltedThreshOPRFRealExperiment params I g q) B = μ.bind (expAt true) by
-        simpa only [bfromGame, evalAgainstOracle, saltedThreshOPRFRealExperiment, run_bind,
-          run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
-          bind_comm_triple_pmf O.toPMF _ _ _ _,
-    show bfromGame O (saltedThreshOPRFIdealExperiment params I g q) B = μ.bind (expAt false) by
-        simpa only [bfromGame, evalAgainstOracle, saltedThreshOPRFIdealExperiment, run_bind,
-          run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
-          bind_comm_triple_pmf O.toPMF _ _ _ _,
+  have hbad : (μ.bind fun p => PMF.pure (decide (p.2.2 ∈ bad))) true =
+      ((Probability.PMF.uniformOfFintype Salt).bind fun a => PMF.pure (decide (a ∈ bad))) true := by
+    simp only [μ, PMF.bind_bind, PMF.pure_bind]
+    exact Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ => rfl
+  have hexp (b : Bool) : (O.toPMF.bind fun H => ProbComp.eval
+      ((do
+        let sk ← ProbOracleComp.sample ($ᵗ Fˣ)
+        let r ← ProbOracleComp.sample ($ᵗ Shamir.Randomness params)
+        let a ← ProbOracleComp.sample ($ᵗ Salt)
+        Prod.fst <$> saltedThreshOPRFTrackLoop params I g b (sk : F) r a B q [] none).run
+          fun d => pure (H d))) = μ.bind (expAt b) := by
+    simpa only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
+      bind_comm_triple_pmf O.toPMF _ _ _ _
+  rw [show bfromGame O (saltedThreshOPRFRealExperiment params I g q) B = μ.bind (expAt true) from
+      hexp true,
+    show bfromGame O (saltedThreshOPRFIdealExperiment params I g q) B = μ.bind (expAt false) from
+      hexp false,
     show bfromGame O (saltedThreshOPRFHitExperiment params I g q) B = μ.bind hitAt by
-        simpa only [bfromGame, evalAgainstOracle, saltedThreshOPRFHitExperiment, run_bind,
-          run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
-          (bind_comm_triple_pmf O.toPMF _ _ _ _).trans
-            (congrArg (PMF.bind μ) (funext fun ⟨sk, r, a⟩ =>
-              congrArg (PMF.bind O.toPMF) (funext fun H =>
-                congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, _⟩ => by
-                  cases chal with
-                  | none => simp [run_pure, ProbComp.eval_pure]
-                  | some xStar =>
-                    simp only [hashIn]
-                    congr 2)))),
+      simp only [bfromGame, evalAgainstOracle, saltedThreshOPRFHitExperiment, run_bind, run_sample,
+        ProbComp.eval_bind, ProbComp.eval_uniform]
+      rw [bind_comm_triple_pmf O.toPMF]
+      refine congrArg (PMF.bind μ) (funext fun ⟨sk, r, a⟩ => congrArg (PMF.bind O.toPMF)
+        (funext fun H => congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, _⟩ => by
+          cases chal with
+          | none => simp [run_pure, ProbComp.eval_pure]
+          | some _ =>
+            simp only [hashIn]
+            congr 2))),
     Game.coe_succProbability]
-  exact hr.trans (add_le_add (bad_salts_mass_le O params) le_rfl)
+  exact hr.trans (add_le_add (hbad ▸ bad_salts_mass_le O) le_rfl)
 
 private theorem runState_log_eq_of_zero {Q R α : Type} (H : Q → R)
     {p : ProbOracleComp (fun _ : Q => R) α} (hp : p.IsQueryBounded 0)
@@ -309,36 +264,24 @@ private theorem runState_postLoop_no_hashOut
       PMF.mem_support_bind_iff] at hz
     obtain ⟨w, hw, hzw⟩ := hz
     have hwl : w.2 = l := runState_log_eq_of_zero H (hB _) l hw
+    have hpure (v : Bool)
+        (h : z ∈ (ProbComp.eval (((pure v : ProbOracleComp _ Bool).runState
+          fun d m => pure (H d, m ++ [(d, H d)])).run w.2)).support) := by
+      simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
+        Set.mem_singleton_iff] at h
+      exact (Prod.mk.inj h).2 ▸ hwl ▸ hl
     cases hresp : w.1 with
-    | guess b =>
-      simp only [hresp, runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-        Set.mem_singleton_iff] at hzw
-      exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
-    | challenge _ _ =>
-      simp only [hresp, runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-        Set.mem_singleton_iff] at hzw
-      exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
+    | guess b => exact hpure b (by simpa [hresp] using hzw)
+    | challenge _ _ => exact hpure false (by simpa [hresp] using hzw)
     | eval server x blind st' =>
       cases rem with
-      | zero =>
-        simp only [hresp, runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-          Set.mem_singleton_iff] at hzw
-        exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
+      | zero => exact hpure false (by simpa [hresp] using hzw)
       | succ rem' =>
         by_cases hx : x = xStar
-        · simp only [hresp, hx, ↓reduceIte, runState_pure, StateT.run_pure, ProbComp.eval_pure,
-            PMF.support_pure, Set.mem_singleton_iff] at hzw
-          exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
-        · simp only [hresp, hx, ↓reduceIte, runState_bind, runState_query, StateT.run_bind] at hzw
-          change z ∈ (ProbComp.eval (pure (H (a, .hashIn x),
-            w.2 ++ [((a, .hashIn x), H (a, .hashIn x))]) >>= _)).support at hzw
-          rw [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hzw
-          refine runState_postLoop_no_hashOut params I g sk r a hB xStar H rem' _ _ z
-            (fun entry hentry a' x' N' => ?_) hzw
-          rcases List.mem_append.mp hentry with h1 | h2
-          · exact hl entry (hwl ▸ h1) a' x' N'
-          · simp only [List.mem_singleton] at h2
-            simp [h2]
+        · exact hpure false (by simpa [hresp, hx] using hzw)
+        · simp only [hresp, hx, ↓reduceIte, runState_bind, runState_query, StateT.run] at hzw
+          exact runState_postLoop_no_hashOut params I g sk r a hB xStar H rem' _ _ z
+            (noHashOut_append_hashIn (hwl ▸ hl) a x (H (a, .hashIn x))) hzw
 
 omit [Fintype F] [DecidableEq F] [Fintype G] [DecidableEq G] [Fintype Salt] [Nonempty Salt]
   [DecidableEq Salt] [Fintype X] in
@@ -360,43 +303,32 @@ private theorem runState_trackLoop_no_hashOut
       PMF.mem_support_bind_iff] at hz
     obtain ⟨w, hw, hzw⟩ := hz
     have hwl : w.2 = l := runState_log_eq_of_zero H (hB _) l hw
+    have hpure (v : Bool × Option X)
+        (h : z ∈ (ProbComp.eval (((pure v : ProbOracleComp _ _).runState
+          fun d m => pure (H d, m ++ [(d, H d)])).run w.2)).support) := by
+      simp only [runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
+        Set.mem_singleton_iff] at h
+      exact (Prod.mk.inj h).2 ▸ hwl ▸ hl
     dsimp only [oprfTrackBody] at hzw
     cases hresp : w.1 with
-    | guess b =>
-      simp only [hresp, runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-        Set.mem_singleton_iff] at hzw
-      exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
+    | guess b => exact hpure (b, none) (by simpa [hresp] using hzw)
     | challenge xStar stStar =>
       by_cases hm : xStar ∈ evalLog
-      · simp only [hresp, hm, ↓reduceIte, runState_pure, StateT.run_pure, ProbComp.eval_pure,
-          PMF.support_pure, Set.mem_singleton_iff] at hzw
-        exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
+      · exact hpure (false, none) (by simpa [hresp, hm] using hzw)
       · simp only [hresp, hm, ↓reduceIte, Bool.false_eq_true, runState_bind, runState_sample,
           StateT.run_bind, StateT.run_lift, runState_pure, StateT.run_pure, ProbComp.eval_bind,
-          ProbComp.eval_pure, PMF.mem_support_bind_iff] at hzw
-        obtain ⟨yStar, hyStar, u, hu, hzu⟩ := hzw
-        simp only [PMF.support_pure, Set.mem_singleton_iff] at hyStar hzu
-        obtain ⟨y0, -, hyEq⟩ := hyStar
+          ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.support_pure,
+          Set.mem_singleton_iff] at hzw
+        obtain ⟨_, ⟨_, -, rfl⟩, u, hu, hzu⟩ := hzw
         rw [(Prod.mk.inj hzu).2]
-        rw [hyEq] at hu
         exact runState_postLoop_no_hashOut params I g sk r a hB xStar H rem _ w.2 u (hwl ▸ hl) hu
     | eval server x blind st' =>
       cases rem with
-      | zero =>
-        simp only [hresp, runState_pure, StateT.run_pure, ProbComp.eval_pure, PMF.support_pure,
-          Set.mem_singleton_iff] at hzw
-        exact (Prod.mk.inj hzw).2 ▸ hwl ▸ hl
+      | zero => exact hpure (false, none) (by simpa [hresp] using hzw)
       | succ rem' =>
-        simp only [hresp, runState_bind, runState_query, StateT.run_bind] at hzw
-        change z ∈ (ProbComp.eval (pure (H (a, .hashIn x),
-          w.2 ++ [((a, .hashIn x), H (a, .hashIn x))]) >>= _)).support at hzw
-        rw [ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hzw
-        refine runState_trackLoop_no_hashOut params I g sk r a hB H rem' (x :: evalLog) _ _ z
-          (fun entry hentry a' x' N' => ?_) hzw
-        rcases List.mem_append.mp hentry with h1 | h2
-        · exact hl entry (hwl ▸ h1) a' x' N'
-        · simp only [List.mem_singleton] at h2
-          simp [h2]
+        simp only [hresp, runState_bind, runState_query, StateT.run] at hzw
+        exact runState_trackLoop_no_hashOut params I g sk r a hB H rem' (x :: evalLog) _ _ z
+          (noHashOut_append_hashIn (hwl ▸ hl) a x (H (a, .hashIn x))) hzw
 
 /-- Any `0`-RO-query online adversary has zero hitting probability in
 `saltedThreshOPRFHitExperiment`, even with arbitrarily many adaptive pre- and post-challenge

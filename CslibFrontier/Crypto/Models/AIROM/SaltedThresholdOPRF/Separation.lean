@@ -12,7 +12,6 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.AIROM
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Unsalted Preprocessing Break and Salted Separation for Threshold OPRF

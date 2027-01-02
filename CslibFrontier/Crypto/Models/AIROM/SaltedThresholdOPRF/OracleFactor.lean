@@ -76,10 +76,8 @@ private def domainEquivSum (Salt X G : Type) :
   invFun
     | .inl (a, x) => (a, .hashIn x)
     | .inr (a, x, N) => (a, .hashOut x N)
-  left_inv := by
-    rintro ⟨a, x | ⟨x, N⟩⟩ <;> rfl
-  right_inv := by
-    rintro (⟨a, x⟩ | ⟨a, x, N⟩) <;> rfl
+  left_inv := by rintro ⟨_, _ | _⟩ <;> rfl
+  right_inv := by rintro (_ | _) <;> rfl
 
 private theorem coord_hashIn_marginal [Fintype Salt] [DecidableEq Salt] [Fintype X] [DecidableEq X]
     [Fintype G] [Nonempty G] [DecidableEq G] [Fintype Out] [Nonempty Out] [DecidableEq Out]
@@ -97,15 +95,13 @@ private theorem coord_hashIn_marginal [Fintype Salt] [DecidableEq Salt] [Fintype
   have hmem : (a, x) ∈ (restrictHashIn O).fixed ↔ (a, OPRFORequest.hashIn x) ∈ O.fixed := by
     simp [restrictHashIn]
   by_cases hd : (a, OPRFORequest.hashIn x) ∈ O.fixed
-  · dsimp only [cIn, cO]
-    rw [ite_eq_left (hmem.mpr hd), ite_eq_left hd,
-      Finset.sum_eq_single (O.vals (a, .hashIn x))
-        (fun _ _ hne => by simp [PMF.pure_apply, hne])
-        (fun h => absurd (Finset.mem_univ _) h)]
-    simp only [restrictHashIn, PMF.pure_apply, ite_true, one_mul]
+  · simp only [cIn, cO, hmem.mpr hd, hd, ↓reduceIte]
+    rw [Finset.sum_eq_single (O.vals (a, .hashIn x)) (fun _ _ h => by simp [PMF.pure_apply, h])
+      (fun h => absurd (Finset.mem_univ _) h)]
     rcases r with ⟨g1, o1⟩
-    rcases O.vals (a, .hashIn x) with ⟨g2, o2⟩
-    by_cases hg : g1 = g2 <;> by_cases ho : o1 = o2 <;> simp [hg, ho, Ne.symm]
+    rcases hval : O.vals (a, .hashIn x) with ⟨g2, o2⟩
+    by_cases hg : g1 = g2 <;> by_cases ho : o1 = o2 <;>
+      simp [restrictHashIn, PMF.pure_apply, hval, hg, ho, Ne.symm]
   · have hcnt : ∑ u : OPRFOReply G Out, (if u.output = r.output then (1 : ℝ≥0∞) else 0) =
         (Fintype.card G : ℝ≥0∞) := by
       rw [Fintype.sum_equiv (OPRFOReply.equivProd G Out)
@@ -133,17 +129,12 @@ public theorem toPMF_bind_restrictHashIn_combine [Fintype Salt] [DecidableEq Sal
     | (a, .hashOut x N), u => u = H (a, .hashOut x N)
   have hiff (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G) :
       H = combineOracle H_in H_aux ↔ H_in = H_in0 ∧ ∀ d, pred d (H_aux d) := by
-    refine ⟨fun h => ⟨funext fun ⟨a, x⟩ => ?_, fun ⟨a, req⟩ => ?_⟩,
-      fun ⟨h1, h2⟩ => h1 ▸ funext fun ⟨a, req⟩ => ?_⟩
-    · simpa [combineOracle, H_in0] using
-        congrArg OPRFOReply.groupElem (congrFun h (a, .hashIn x)).symm
-    · cases req with
-      | hashIn x =>
-        simpa [combineOracle, pred] using
-          congrArg OPRFOReply.output (congrFun h (a, .hashIn x)).symm
-      | hashOut x N =>
-        simpa [combineOracle, pred] using (congrFun h (a, .hashOut x N)).symm
-    · cases req with
+    constructor
+    · rintro rfl
+      exact ⟨funext fun ⟨_, _⟩ => rfl, fun ⟨_, req⟩ => by cases req <;> rfl⟩
+    · rintro ⟨rfl, h2⟩
+      funext ⟨a, req⟩
+      cases req with
       | hashIn x =>
         rcases hh : H (a, .hashIn x) with ⟨g1, o1⟩
         simpa [combineOracle, H_in0, pred, hh] using (h2 (a, .hashIn x)).symm
@@ -151,12 +142,11 @@ public theorem toPMF_bind_restrictHashIn_combine [Fintype Salt] [DecidableEq Sal
   have hinner (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) :
       ((restrictHashIn O).toPMF.map fun H_in => combineOracle H_in H_aux) H =
         (restrictHashIn O).toPMF H_in0 * (if ∀ d, pred d (H_aux d) then 1 else 0) := by
-    rw [PMF.map_apply, tsum_fintype, Finset.sum_eq_single H_in0]
-    · by_cases hp : ∀ d, pred d (H_aux d)
-      · rw [ite_eq_left ((hiff H_aux H_in0).mpr ⟨rfl, hp⟩), ite_eq_left hp, mul_one]
-      · rw [ite_eq_right (fun h => hp ((hiff _ _).mp h).2), ite_eq_right hp, mul_zero]
-    · exact fun _ _ hne => ite_eq_right fun h => hne ((hiff _ _).mp h).1
-    · exact fun h => absurd (Finset.mem_univ _) h
+    rw [PMF.map_apply, tsum_fintype]
+    refine (Finset.sum_eq_single H_in0
+      (fun _ _ hne => ite_eq_right fun h => hne ((hiff _ _).mp h).1)
+      (fun h => absurd (Finset.mem_univ _) h)).trans ?_
+    by_cases hp : ∀ d, pred d (H_aux d) <;> simp [hiff, hp]
   simp only [PMF.bind_apply, tsum_fintype, hinner, mul_left_comm (O.toPMF _), ← Finset.mul_sum]
   let cO (d : SaltedThreshOPRFDomain Salt X G) : PMF (OPRFOReply G Out) :=
     if d ∈ O.fixed then PMF.pure (O.vals d) else PMF.uniformOfFintype (OPRFOReply G Out)
@@ -178,13 +168,13 @@ public theorem toPMF_bind_restrictHashIn_combine [Fintype Salt] [DecidableEq Sal
     Probability.PMF.pi_apply, Fintype.prod_equiv (domainEquivSum Salt X G) _
       (fun s => cO ((domainEquivSum Salt X G).symm s) (H ((domainEquivSum Salt X G).symm s)))
       (fun _ => by simp [cO]), Fintype.prod_sum_type]
-  congr 1
-  · exact Finset.prod_congr rfl fun ⟨a, x⟩ _ => coord_hashIn_marginal O a x (H (a, .hashIn x))
-  · exact Finset.prod_congr rfl fun ⟨a, x, N⟩ _ => by
+  refine congrArg₂ (· * ·)
+    (Finset.prod_congr rfl fun ⟨a, x⟩ _ => coord_hashIn_marginal O a x (H (a, .hashIn x)))
+    (Finset.prod_congr rfl fun ⟨a, x, N⟩ _ => by
       dsimp only [domainEquivSum, Equiv.coe_fn_symm_mk, pred]
       rw [Finset.sum_eq_single (H (a, .hashOut x N)) (fun _ _ h => by simp [h])
         (fun h => absurd (Finset.mem_univ _) h)]
-      simp
+      simp)
 
 end OracleFactor
 
@@ -213,6 +203,13 @@ public theorem extractOutLog_append [DecidableEq Salt] (a : Salt)
     · exact ih
     · by_cases ha : a' = a <;> simp [extractOutLog, ha, ih]
 
+/-- Appending a `.hashIn` query leaves `extractOutLog a` unchanged. -/
+public theorem extractOutLog_append_hashIn [DecidableEq Salt] (a a' : Salt) (x : X)
+    (rep : OPRFOReply G Out)
+    (l : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out)) :
+    extractOutLog a (l ++ [((a', OPRFORequest.hashIn x), rep)]) = extractOutLog a l := by
+  simp [extractOutLog_append, extractOutLog]
+
 /-- Membership in `extractOutLog a l` agrees with the `List.any` predicate in
 `saltedThreshOPRFHitExperiment`. -/
 public theorem mem_extractOutLog_iff [DecidableEq Salt] [DecidableEq X] [DecidableEq G]
@@ -227,12 +224,8 @@ public theorem mem_extractOutLog_iff [DecidableEq Salt] [DecidableEq X] [Decidab
     · by_cases ha : a' = a
       · subst ha
         simp only [extractOutLog, ↓reduceIte, List.mem_cons, List.any_cons, Bool.or_eq_true,
-          decide_eq_true_eq, Prod.mk.injEq, OPRFORequest.hashOut.injEq, true_and, ih]
-        constructor <;> rintro (⟨h1, h2⟩ | h)
-        · exact Or.inl ⟨h1.symm, h2.symm⟩
-        · exact Or.inr h
-        · exact Or.inl ⟨h1.symm, h2.symm⟩
-        · exact Or.inr h
+          decide_eq_true_eq, Prod.mk.injEq, OPRFORequest.hashOut.injEq, true_and, ih,
+          eq_comm (a := x), eq_comm (a := N)]
       · simp [extractOutLog, ha, ih]
 
 /-- Simulate a domain-separated threshold OPRF oracle computation over a `hashIn`-only oracle
@@ -345,12 +338,9 @@ public theorem eval_simOprfRo_eq_runState [DecidableEq Salt] {α : Type} (a : Sa
       exact congrArg (PMF.bind _) (funext fun c => ih c pre)
     | inr d =>
       rcases d with ⟨a', x | ⟨x, N⟩⟩
-      · have hlog : extractOutLog a (pre ++ [((a', .hashIn x),
-            combineOracle H_in H_aux (a', .hashIn x))]) = extractOutLog a pre := by
-          simp [extractOutLog_append, extractOutLog]
-        have hstep := ih ⟨H_in (a', x), (H_aux (a', .hashIn x)).output⟩
+      · have hstep := ih ⟨H_in (a', x), (H_aux (a', .hashIn x)).output⟩
           (pre ++ [((a', .hashIn x), combineOracle H_in H_aux (a', .hashIn x))])
-        rw [hlog] at hstep
+        rw [extractOutLog_append_hashIn] at hstep
         change ProbComp.eval ((simOprfRo a H_aux
           (cont ⟨H_in (a', x), (H_aux (a', .hashIn x)).output⟩) (extractOutLog a pre)).run
             fun q => pure (H_in q)) =
