@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme
-public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.ForkCommon
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
@@ -16,8 +15,6 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PowerExpect
-import CslibFrontier.Probability.StatisticalDistance.Product
-import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -76,7 +73,8 @@ target, isolating extraction on the nontrivial branch requires `ipaRound1AcceptG
 ## Main definitions
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.IPAStepTranscriptWord`, `IPAStepAdversary`,
-  `ipaStepSoundGame`, `ipaStepToDLAdversary`: 4-transcript single-step soundness game and reduction.
+  `ipaStepSoundGame`, `ipaStepToVectorRelAdversary`, `ipaStepToDLAdversary`: 4-transcript
+  single-step soundness game and reduction.
 * `Cslib.Crypto.PrimeOrderGroupFamily.IPARound1Prover`, `ipaRound1AcceptGameOn`,
   `ipaRound1AcceptGame`, `ipaTreeExtract`, `ipaExtractSuccGame`, `ipaTreeExtractSuccGame`,
   `ipaTreeExtractFailGame`, `proverToStepAdversary`, `honestRound1Prover`: 1-round (`2 → 1`)
@@ -85,7 +83,8 @@ target, isolating extraction on the nontrivial branch requires `ipaRound1AcceptG
 
 ## Main results
 
-* `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaStepToDLAdversary`,
+* `Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_ipaStepToVectorRelPost`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_ipaStepToDLAdversary`,
   `succProbability_ipaStepSoundGame_le`, `DiscreteLog.negligible_ipaStepSoundGame`:
   strict-PPT single-step soundness reduction to `DiscreteLog`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.ipaRound1AcceptProp_iff_ipaVerifyWord`,
@@ -277,11 +276,33 @@ private lemma computableInPolyTime_tr_extractStepWord {α : Type} {enc : α ↪ 
 
 /-- Lift a single-step 4-transcript IPA adversary `A` to a `VectorRelAdversary` on
 `2 * 2 ^ (k n + 1) + 1` generators. -/
-private noncomputable def ipaStepToVectorRelAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary) :
+@[expose] noncomputable def ipaStepToVectorRelAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary) :
     F.VectorRelAdversary := fun n input => do
   let gw := ipaGensFromList (2 ^ (k n + 1)) input.2
   let tr ← A n (input.1, gw)
-  return (F.ipaStepRelWord? input.1 tr).elim ⟨0, []⟩ ipaDecompWordToVectorRel
+  return (F.ipaExtractStepWord input.1
+    (tr.challenges.getD 0 0) (tr.challenges.getD 1 0)
+    (tr.challenges.getD 2 0) (tr.challenges.getD 3 0)
+    (tr.witnesses.getD 0 ⟨[], []⟩) (tr.witnesses.getD 1 ⟨[], []⟩)
+    (tr.witnesses.getD 2 ⟨[], []⟩) (tr.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
+    ⟨0, []⟩ ipaDecompWordToVectorRel
+
+/-- Polynomial-time post-processing mapping `(d, tr)` to its extracted `VectorRelWord`. -/
+theorem computableInPolyTime_ipaStepToVectorRelPost :
+    ComputableInPolyTime
+      (fun r : F.Desc × IPAStepTranscriptWord =>
+        (F.ipaExtractStepWord r.1
+          (r.2.challenges.getD 0 0) (r.2.challenges.getD 1 0)
+          (r.2.challenges.getD 2 0) (r.2.challenges.getD 3 0)
+          (r.2.witnesses.getD 0 ⟨[], []⟩) (r.2.witnesses.getD 1 ⟨[], []⟩)
+          (r.2.witnesses.getD 2 ⟨[], []⟩) (r.2.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
+          ⟨0, []⟩ ipaDecompWordToVectorRel)
+      (encProd F.encDesc encIPAStepTranscriptWord) encVectorRelWord := by
+  change ComputableInPolyTime
+    (fun r : F.Desc × IPAStepTranscriptWord =>
+      (F.ipaStepRelWord? r.1 r.2).elim ⟨0, []⟩ ipaDecompWordToVectorRel)
+    (encProd F.encDesc encIPAStepTranscriptWord) encVectorRelWord
+  realize_ppt [ipaStepRelWord?, ipaDecompWordToVectorRel]
 
 private theorem isPPTOn_ipaStepToVectorRelAdversary {k : ℕ → ℕ}
     (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary)
@@ -292,8 +313,9 @@ private theorem isPPTOn_ipaStepToVectorRelAdversary {k : ℕ → ℕ}
       by rw [Nat.pow_succ, Nat.mul_comm]
   have _ : IsPPTOn (encProd encUnary (encProd F.encDesc encIPAGensWord)) encIPAStepTranscriptWord
       (fun input => A input.1 input.2) := hA
+  have _ := F.computableInPolyTime_ipaStepToVectorRelPost
   realize_ppt [VectorRelAdversary.IsPPT, ipaStepToVectorRelAdversary, ipaGensFromList,
-    ipaStepRelWord?, ipaDecompWordToVectorRel]
+    ipaDecompWordToVectorRel]
 
 /-- Discrete-logarithm adversary constructed from a single-step IPA adversary `A`: embeds `h` via
 `(c, β)` into `2 * 2 ^ (k n + 1) + 1` IPA generators using `vectorRelationToDLAdversary` and, when
@@ -338,8 +360,7 @@ theorem eval_ipaStepToDLAdversary (k : ℕ → ℕ) (A : F.IPAStepAdversary)
             (tr.witnesses.getD 2 ⟨[], []⟩) (tr.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
             ⟨0, []⟩ fun rel => ⟨0, rel.a ++ rel.b ++ [rel.z]⟩)
         n input) := by
-  unfold ipaStepToDLAdversary ipaStepToVectorRelAdversary ipaStepRelWord? trExtractWord
-    ipaDecompWordToVectorRel
+  unfold ipaStepToDLAdversary ipaStepToVectorRelAdversary ipaDecompWordToVectorRel
   rfl
 
 private theorem ipaStepSoundGame_le_vectorRelationGame (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
@@ -370,7 +391,9 @@ private theorem ipaStepSoundGame_le_vectorRelationGame (setup : ℕ → PMF F.De
           ((F.ipaExtractStepWord_wordToWitness_tr d x tr hch hws).symm.trans hext)
         exact (PMF.coe_le_one _ true).trans_eq (by
           rw [decide_eq_true ⟨v, rfl, by
-            simpa [ipaStepRelWord?, hext, IPAExtractResultWord.relation?] using
+            change F.IsVectorRelation d v
+              ((F.trExtractWord d tr).relation?.elim ⟨0, []⟩ ipaDecompWordToVectorRel)
+            simpa [hext, IPAExtractResultWord.relation?] using
               F.isVectorRelation_ipaDecompWordToVectorRel d (2 ^ (k n + 1)) v rfl⟩,
           PMF.pure_apply_self])
     · rw [F.vectorSampleGensWord_of_lt n d (by omega),
@@ -804,51 +827,6 @@ theorem ipaTreeExtractFailGame_eq_zero_of_respond_foldWitness (setup : ℕ → P
   rw [hstep] at hrel
   simp [IPAExtractResultWord.relation?] at hrel
 
-private noncomputable def forkIdealGame (setup : ℕ → PMF F.Desc)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop)
-    (P : F.IPARound1Prover) (n : ℕ) : Game := do
-  let d ← setup n
-  let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
-  let (targetWord, roundWord, st) ← ProbComp.eval (P.commit n (d, gensWord))
-  let x0 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x1 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x2 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x3 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let w0 ← ProbComp.eval (P.respond n (d, gensWord) st x0.val.val)
-  let w1 ← ProbComp.eval (P.respond n (d, gensWord) st x1.val.val)
-  let w2 ← ProbComp.eval (P.respond n (d, gensWord) st x2.val.val)
-  let w3 ← ProbComp.eval (P.respond n (d, gensWord) st x3.val.val)
-  let xs : Fin 4 → (ZMod (F.order d))ˣ := ![x0, x1, x2, x3]
-  let ws : Fin 4 → IPAWitnessWord := ![w0, w1, w2, w3]
-  return open Classical in
-    decide (Q d gensWord targetWord ∧
-      ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gensWord ∧
-        Pairwise (fun i j => (xs i).val ^ 2 ≠ (xs j).val ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens targetWord roundWord (xs j) (ws j))
-
-private noncomputable def forkAllAcceptGame (setup : ℕ → PMF F.Desc)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop)
-    (P : F.IPARound1Prover) (n : ℕ) : Game := do
-  let d ← setup n
-  let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
-  let (targetWord, roundWord, st) ← ProbComp.eval (P.commit n (d, gensWord))
-  let x0 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x1 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x2 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let x3 ← PMF.uniformOfFintype (ZMod (F.order d))ˣ
-  let w0 ← ProbComp.eval (P.respond n (d, gensWord) st x0.val.val)
-  let w1 ← ProbComp.eval (P.respond n (d, gensWord) st x1.val.val)
-  let w2 ← ProbComp.eval (P.respond n (d, gensWord) st x2.val.val)
-  let w3 ← ProbComp.eval (P.respond n (d, gensWord) st x3.val.val)
-  let xs : Fin 4 → (ZMod (F.order d))ˣ := ![x0, x1, x2, x3]
-  let ws : Fin 4 → IPAWitnessWord := ![w0, w1, w2, w3]
-  return open Classical in
-    decide (Q d gensWord targetWord ∧
-      ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gensWord ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens targetWord roundWord (xs j) (ws j))
-
 private noncomputable def forkProbGame (setup : ℕ → PMF F.Desc)
     (Q : F.Desc → IPAGensWord → List Bool → Prop)
     (P : F.IPARound1Prover) (n : ℕ) : Game := do
@@ -860,389 +838,89 @@ private noncomputable def forkProbGame (setup : ℕ → PMF F.Desc)
       ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
         gens.toWord F d = gensWord ∧ F.ipaStepTranscriptsProp d 0 gens tr)
 
-private lemma tsum_pmf_prod4 {α : Type*} (μ0 μ1 μ2 μ3 : PMF α) (f0 f1 f2 f3 : α → ℝ≥0∞) :
-    (∑' x0, μ0 x0 * ∑' x1, μ1 x1 * ∑' x2, μ2 x2 * ∑' x3, μ3 x3 *
-        (f0 x0 * f1 x1 * f2 x2 * f3 x3)) =
-      (∑' x0, μ0 x0 * f0 x0) * (∑' x1, μ1 x1 * f1 x1) *
-        (∑' x2, μ2 x2 * f2 x2) * (∑' x3, μ3 x3 * f3 x3) := by
-  have pullL (μ : PMF α) (c : ℝ≥0∞) (f : α → ℝ≥0∞) :
-      (∑' x, μ x * (c * f x)) = c * ∑' x, μ x * f x := by
-    rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun x => by ring
-  have pullR (μ : PMF α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :
-      (∑' x, μ x * (f x * c)) = (∑' x, μ x * f x) * c := by
-    rw [← ENNReal.tsum_mul_right]; exact tsum_congr fun x => by ring
-  simp_rw [pullL μ3 _ f3, mul_assoc (f0 _ * f1 _), pullL μ2, pullR μ2 f2,
-    mul_assoc (f0 _), pullL μ1, pullR μ1 f1, mul_assoc, pullR μ0 f0]
+private lemma ipaStepTranscriptsProp_of_four_round1Accept (d : F.Desc) (gw : IPAGensWord)
+    (tw : List Bool) (rw : IPARoundWord) (f : Fin 4 → (ZMod (F.order d))ˣ)
+    (hsq : Pairwise fun i j : Fin 4 => (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2)
+    (w0 w1 w2 w3 : IPAWitnessWord)
+    (hacc : ∀ j : Fin 4, ∃ g : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+      g.toWord F d = gw ∧ F.ipaRound1AcceptProp d g tw rw (f j) (![w0, w1, w2, w3] j)) :
+    ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+      gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
+        ⟨tw, rw, [(f 0 : ZMod (F.order d)).val, (f 1 : ZMod (F.order d)).val,
+          (f 2 : ZMod (F.order d)).val, (f 3 : ZMod (F.order d)).val], [w0, w1, w2, w3]⟩ := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  obtain ⟨gens, hgens, t0, r0, ht0, hr0, _, _, _⟩ := hacc 0
+  have injR : ∀ {a b : IPARound (F.Carrier d)}, a.toWord F d = b.toWord F d → a = b :=
+    fun {a b} hab => by
+      cases a; cases b
+      exact congrArg₂ IPARound.mk (F.encode_injective d (congrArg IPARoundWord.leftCommit hab))
+        (F.encode_injective d (congrArg IPARoundWord.rightCommit hab))
+  refine ⟨gens, hgens, t0, r0, f, hsq, ht0, hr0, rfl, rfl, (fun j => by fin_cases j <;> simp),
+    (fun j => by obtain ⟨_, _, _, _, _, _, ha, hb, _⟩ := hacc j; fin_cases j <;> exact ⟨ha, hb⟩),
+    fun j => by
+      obtain ⟨gj, hgj, tj, rj, htj, hrj, _, _, hv⟩ := hacc j
+      rw [F.toWord_injective d 2 (hgj.trans hgens.symm), F.encode_injective d (htj.symm.trans ht0),
+        injR (hrj.symm.trans hr0)] at hv
+      fin_cases j <;> exact hv⟩
 
-private lemma forkAllAccept_point_split
-    (s : F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool)
-    (x0 x1 x2 x3 : (ZMod (F.order s.1))ˣ) (w0 w1 w2 w3 : IPAWitnessWord) :
-    let p (x : (ZMod (F.order s.1))ˣ) (w : IPAWitnessWord) : ℝ≥0∞ := open Classical in
-      PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-        gens.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 x w)) true
-    (PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-      gens.toWord F s.1 = s.2.1 ∧
-      ∀ j : Fin 4, F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 (![x0, x1, x2, x3] j)
-        (![w0, w1, w2, w3] j)))) true =
-      p x0 w0 * p x1 w1 * p x2 w2 * p x3 w3 := by
-  classical
-  intro p
-  have heq : (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-        gens.toWord F s.1 = s.2.1 ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 (![x0, x1, x2, x3] j)
-          (![w0, w1, w2, w3] j)) ↔
-      (∃ g0, g0.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 g0 s.2.2.1 s.2.2.2.1 x0 w0) ∧
-      (∃ g1, g1.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 g1 s.2.2.1 s.2.2.2.1 x1 w1) ∧
-      (∃ g2, g2.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 g2 s.2.2.1 s.2.2.2.1 x2 w2) ∧
-      (∃ g3, g3.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 g3 s.2.2.1 s.2.2.2.1 x3 w3) := by
-    constructor
-    · rintro ⟨g0, hg0, hall⟩; exact ⟨⟨g0, hg0, hall 0⟩, ⟨g0, hg0, hall 1⟩, ⟨g0, hg0, hall 2⟩,
-        ⟨g0, hg0, hall 3⟩⟩
-    · rintro ⟨⟨g0, hg0, h0⟩, ⟨g1, hg1, h1'⟩, ⟨g2, hg2, h2'⟩, ⟨g3, hg3, h3'⟩⟩
-      refine ⟨g0, hg0, fun j => ?_⟩
-      fin_cases j
-      · exact h0
-      · rwa [F.toWord_injective s.1 2 (hg1.trans hg0.symm)] at h1'
-      · rwa [F.toWord_injective s.1 2 (hg2.trans hg0.symm)] at h2'
-      · rwa [F.toWord_injective s.1 2 (hg3.trans hg0.symm)] at h3'
-  by_cases q0 : ∃ g0, g0.toWord F s.1 = s.2.1 ∧
-      F.ipaRound1AcceptProp s.1 g0 s.2.2.1 s.2.2.2.1 x0 w0 <;>
-    by_cases q1 : ∃ g1, g1.toWord F s.1 = s.2.1 ∧
-      F.ipaRound1AcceptProp s.1 g1 s.2.2.1 s.2.2.2.1 x1 w1 <;>
-    by_cases q2 : ∃ g2, g2.toWord F s.1 = s.2.1 ∧
-      F.ipaRound1AcceptProp s.1 g2 s.2.2.1 s.2.2.2.1 x2 w2 <;>
-    by_cases q3 : ∃ g3, g3.toWord F s.1 = s.2.1 ∧
-      F.ipaRound1AcceptProp s.1 g3 s.2.2.1 s.2.2.2.1 x3 w3 <;>
-    simp [p, heq, q0, q1, q2, q3]
-
-private theorem forkAllAccept_inner_eq_pow_four (P : F.IPARound1Prover) (n : ℕ)
-    (s : F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool) :
-    let acc (x : (ZMod (F.order s.1))ˣ) : Game := do
-      let wWord ← ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x.val.val)
-      return open Classical in decide (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-        gens.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 x wWord)
-    ((PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x0 =>
-      (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x1 =>
-      (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x2 =>
-      (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x3 =>
-      (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x0.val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x1.val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x2.val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x3.val.val)).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-        gens.toWord F s.1 = s.2.1 ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 (![x0, x1, x2, x3] j)
-          (![w0, w1, w2, w3] j)))) true =
-    (((PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind acc) true) ^ 4 := by
-  classical
-  intro acc
-  let R := fun x : (ZMod (F.order s.1))ˣ =>
-    ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x.val.val)
-  let p (x : (ZMod (F.order s.1))ˣ) (w : IPAWitnessWord) : ℝ≥0∞ :=
-    PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-      gens.toWord F s.1 = s.2.1 ∧ F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 x w)) true
-  let f (x : (ZMod (F.order s.1))ˣ) : ℝ≥0∞ := ∑' w, R x w * p x w
-  have hw (x0 x1 x2 x3) := tsum_pmf_prod4 (R x0) (R x1) (R x2) (R x3) (p x0) (p x1) (p x2) (p x3)
-  simp only [PMF.bind_apply, F.forkAllAccept_point_split s]
-  dsimp only [R, p] at hw ⊢
-  simp_rw [hw]
-  rw [tsum_pmf_prod4 _ _ _ _ f f f f]
-  have hacc : ∀ x, (acc x) true = f x := fun x => by
-    simp only [acc, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_apply, R, f, p]
-  rw [show f = fun x => (acc x) true from funext fun x => (hacc x).symm]
-  ring
-
-private theorem pow_four_ipaRound1AcceptGame_le_forkAll (setup : ℕ → PMF F.Desc)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover) (n : ℕ) :
-    (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
-      Game.succProbability (F.forkAllAcceptGame setup Q P n) := by
-  classical
-  let fst : PMF (F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool) := do
-    let d ← setup n
-    let gensWord ← ProbComp.eval (F.ipaSampleGensWord n d 2)
-    let (targetWord, roundWord, st) ← ProbComp.eval (P.commit n (d, gensWord))
-    return (d, gensWord, targetWord, roundWord, st)
-  let acc (s : F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool)
-      (x : (ZMod (F.order s.1))ˣ) : Game := do
-    let wWord ← ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x.val.val)
-    return decide (Q s.1 s.2.1 s.2.2.1 ∧
-      ∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2,
-        gens.toWord F s.1 = s.2.1 ∧
-        F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1 x wWord)
-  let g (s : F.Desc × IPAGensWord × List Bool × IPARoundWord × List Bool) : ℝ :=
-    (((PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind (acc s)) true).toReal
-  have h1 : F.ipaRound1AcceptGameOn setup Q P n true =
-      (fst.bind fun s => (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind (acc s)) true := by
-    simp only [ipaRound1AcceptGameOn, fst, acc, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind]
-  have hfork : (F.forkAllAcceptGame setup Q P n true).toReal =
-      ∑' s, (fst s).toReal * g s ^ 4 := by
-    have hrew : F.forkAllAcceptGame setup Q P n true =
-        ∑' s, fst s * ((((PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind (acc s)) true) ^ 4) := by
-      have hf : F.forkAllAcceptGame setup Q P n = fst.bind fun s =>
-          (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x0 =>
-          (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x1 =>
-          (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x2 =>
-          (PMF.uniformOfFintype (ZMod (F.order s.1))ˣ).bind fun x3 =>
-          (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x0.val.val)).bind fun w0 =>
-          (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x1.val.val)).bind fun w1 =>
-          (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x2.val.val)).bind fun w2 =>
-          (ProbComp.eval (P.respond n (s.1, s.2.1) s.2.2.2.2 x3.val.val)).bind fun w3 =>
-          PMF.pure (decide (Q s.1 s.2.1 s.2.2.1 ∧
-            ∃ gens : IPAGens (ZMod (F.order s.1)) (F.Carrier s.1) 2, gens.toWord F s.1 = s.2.1 ∧
-              ∀ j : Fin 4, F.ipaRound1AcceptProp s.1 gens s.2.2.1 s.2.2.2.1
-                (![x0, x1, x2, x3] j) (![w0, w1, w2, w3] j))) := by
-        simp only [forkAllAcceptGame, fst, pmf_norm]
-      rw [hf, PMF.bind_apply]
-      refine tsum_congr fun s => congrArg (fst s * ·) ?_
-      by_cases hQ : Q s.1 s.2.1 s.2.2.1
-      · simp only [acc, hQ, true_and]
-        exact F.forkAllAccept_inner_eq_pow_four P n s
-      · simp [acc, hQ]
-    rw [hrew, ENNReal.tsum_toReal_eq]
-    · exact tsum_congr fun s => by simp only [ENNReal.toReal_mul, ENNReal.toReal_pow, g]
-    · exact fun s =>
-        ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (ENNReal.pow_ne_top (PMF.apply_ne_top _ _))
-  have hrhs1 : (F.ipaRound1AcceptGameOn setup Q P n true).toReal = ∑' s, (fst s).toReal * g s := by
-    rw [h1, PMF.bind_apply, ENNReal.tsum_toReal_eq]
-    · exact tsum_congr fun s => ENNReal.toReal_mul
-    · exact fun s => ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-  simp only [Game.coe_succProbability, hrhs1, hfork]
-  simpa only [pow_one] using Probability.PMF.pow_four_pow_tsum_le fst 1
-    (fun _ => ENNReal.toReal_nonneg)
-    fun s => ENNReal.toReal_le_of_le_ofReal zero_le_one
-      ((PMF.coe_le_one _ true).trans_eq ENNReal.ofReal_one.symm)
-
-private theorem forkAll_le_forkIdeal_inner (P : F.IPARound1Prover) (n : ℕ)
-    (d : F.Desc) (gw : IPAGensWord) (targetWord : List Bool)
-    (roundWord : IPARoundWord) (st : List Bool) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x0 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x1 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x2 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x3 =>
-      (ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st x1.val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st x2.val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st x3.val.val)).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens targetWord roundWord (![x0, x1, x2, x3] j)
-          (![w0, w1, w2, w3] j)))) true ≤
-    ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x0 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x1 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x2 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x3 =>
-      (ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st x1.val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st x2.val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st x3.val.val)).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        Pairwise (fun i j => (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens targetWord roundWord (![x0, x1, x2, x3] j)
-          (![w0, w1, w2, w3] j)))) true +
-    (12 : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞) := by
-  classical
-  refine le_trans ?_ (add_le_add le_rfl (badFourPairs_units_le (F.order d)))
-  refine Probability.PMF.bind_apply_le_add_on_support _ true fun x0 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun x1 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun x2 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun x3 _ => ?_
-  have hconst1 : PMF.pure (decide (¬ Pairwise fun i j : Fin 4 =>
-      ((![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2))) true =
-      ((ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun _ =>
-        (ProbComp.eval (P.respond n (d, gw) st x1.val.val)).bind fun _ =>
-        (ProbComp.eval (P.respond n (d, gw) st x2.val.val)).bind fun _ =>
-        (ProbComp.eval (P.respond n (d, gw) st x3.val.val)).bind fun _ =>
-        PMF.pure (decide (¬ Pairwise fun i j : Fin 4 =>
-          ((![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2)))) true := by
-    simp [PMF.bind_const]
-  rw [hconst1]
-  refine Probability.PMF.bind_apply_le_add_on_support _ true fun w0 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun w1 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun w2 _ =>
-    Probability.PMF.bind_apply_le_add_on_support _ true fun w3 _ => ?_
-  by_cases hp : Pairwise fun i j : Fin 4 =>
-      (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2
-  · simp [hp]
-  · simp only [hp, false_and, and_false, exists_false, decide_false, not_false_eq_true,
-      decide_true, PMF.pure_apply_self, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-    split_ifs <;> norm_num
-
-private theorem forkAll_le_forkIdeal_add (setup : ℕ → PMF F.Desc)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover)
-    (n m : ℕ) (hm1 : 1 < m) (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    (Game.succProbability (F.forkAllAcceptGame setup Q P n) : ℝ) ≤
-      Game.succProbability (F.forkIdealGame setup Q P n) + 12 / ((m : ℝ) - 1) := by
-  classical
-  have henn : F.forkAllAcceptGame setup Q P n true ≤
-      F.forkIdealGame setup Q P n true + (12 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) := by
-    dsimp only [forkAllAcceptGame, forkIdealGame]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine Probability.PMF.bind_apply_le_add_const_on_support (setup n) true fun d hd =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ true fun gw _ =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ true fun p _ => ?_
-    rcases p with ⟨tw, rw, st⟩
-    by_cases hQ : Q d gw tw
-    · simp only [hQ, true_and]
-      have hm_le : (12 : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞) ≤
-          (12 : ℝ≥0∞) / ((m - 1 : ℕ) : ℝ≥0∞) := by
-        gcongr; exact hm d hd
-      exact (F.forkAll_le_forkIdeal_inner P n d gw tw rw st).trans (add_le_add le_rfl hm_le)
-    · simp [hQ]
-  have hm0 : (m - 1 : ℕ) ≠ 0 := by omega
-  ennreal_to_real at henn
-  simpa only [Game.coe_succProbability, Nat.cast_sub hm1.le, Nat.cast_one] using henn
-
-private theorem forkIdeal_le_forkProb_inner (P : F.IPARound1Prover) (n : ℕ)
-    (d : F.Desc) (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool)
-    (y0 y1 y2 y3 : ℕ) (h0 : (y0 : ZMod (F.order d)) ≠ 0) (h1 : (y1 : ZMod (F.order d)) ≠ 0)
-    (h2 : (y2 : ZMod (F.order d)) ≠ 0) (h3 : (y3 : ZMod (F.order d)) ≠ 0) :
-    let u0 := Units.mk0 (y0 : ZMod (F.order d)) h0
-    let u1 := Units.mk0 (y1 : ZMod (F.order d)) h1
-    let u2 := Units.mk0 (y2 : ZMod (F.order d)) h2
-    let u3 := Units.mk0 (y3 : ZMod (F.order d)) h3
-    ((ProbComp.eval (P.respond n (d, gw) st u0.val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st u1.val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st u2.val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st u3.val.val)).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        Pairwise (fun i j => (![u0, u1, u2, u3] i).val ^ 2 ≠ (![u0, u1, u2, u3] j).val ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![u0, u1, u2, u3] j)
-          (![w0, w1, w2, w3] j)))) true ≤
-    ((ProbComp.eval (P.respond n (d, gw) st (y0 % F.order d))).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st (y1 % F.order d))).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st (y2 % F.order d))).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st (y3 % F.order d))).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        F.ipaStepTranscriptsProp d 0 gens
-          ⟨tw, rw, [y0 % F.order d, y1 % F.order d, y2 % F.order d, y3 % F.order d],
-            [w0, w1, w2, w3]⟩))) true := by
-  classical
-  have hval (y : ℕ) (hy : (y : ZMod (F.order d)) ≠ 0) :
-      (Units.mk0 (y : ZMod (F.order d)) hy).val.val = y % F.order d := by
-    simp [ZMod.val_natCast]
-  simp only [hval]
-  refine Probability.PMF.bind_apply_mono_on_support _ _ fun w0 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun w1 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun w2 _ =>
-    Probability.PMF.bind_apply_mono_on_support _ _ fun w3 _ => ?_
-  let u : Fin 4 → (ZMod (F.order d))ˣ :=
-    ![Units.mk0 _ h0, Units.mk0 _ h1, Units.mk0 _ h2, Units.mk0 _ h3]
-  by_cases hpre : ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-      gens.toWord F d = gw ∧
-      Pairwise (fun i j => (u i).val ^ 2 ≠ (u j).val ^ 2) ∧
-      ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (u j) (![w0, w1, w2, w3] j)
-  · rw [decide_eq_true hpre, PMF.pure_apply_self]
-    obtain ⟨gens, hgens, hx, hall⟩ := hpre
-    obtain ⟨t0, r0, ht0, hr0, ha0, hb0, hv0⟩ := hall 0
-    have injR : ∀ a b : IPARound (F.Carrier d), a.toWord F d = b.toWord F d → a = b := by
-      rintro ⟨la, ra⟩ ⟨lb, rb⟩ hab
-      simp only [IPARound.toWord, IPARoundWord.mk.injEq] at hab
-      rw [F.encode_injective d hab.1, F.encode_injective d hab.2]
-    suffices hs : F.ipaStepTranscriptsProp d 0 gens
-        ⟨tw, rw, [y0 % F.order d, y1 % F.order d, y2 % F.order d, y3 % F.order d],
-          [w0, w1, w2, w3]⟩ by
-      rw [decide_eq_true ⟨gens, hgens, hs⟩, PMF.pure_apply_self]
-    refine ⟨t0, r0, u, hx, ht0, hr0, rfl, rfl,
-      (fun j => by fin_cases j <;> simp [u, ZMod.natCast_mod]),
-      (fun j => by
-        obtain ⟨_, _, _, _, ha, hb, _⟩ := hall j
-        fin_cases j <;> exact ⟨ha, hb⟩),
-      fun j => by
-        obtain ⟨_, _, ht, hr, _, _, hv⟩ := hall j
-        fin_cases j <;>
-          rwa [F.encode_injective d (ht.symm.trans ht0), injR _ _ (hr.symm.trans hr0)] at hv⟩
-  · rw [decide_eq_false hpre, PMF.pure_apply]; simp
-
-private lemma forkIdeal_le_forkProb_step (P : F.IPARound1Prover) (n : ℕ) (d : F.Desc)
-    (gw : IPAGensWord) (tw : List Bool) (rw : IPARoundWord) (st : List Bool) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x0 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x1 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x2 =>
-      (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x3 =>
-      (ProbComp.eval (P.respond n (d, gw) st x0.val.val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st x1.val.val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st x2.val.val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st x3.val.val)).bind fun w3 =>
-      PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        Pairwise (fun i j => (![x0, x1, x2, x3] i).val ^ 2 ≠ (![x0, x1, x2, x3] j).val ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (![x0, x1, x2, x3] j)
-          (![w0, w1, w2, w3] j)))) true ≤
-      ((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
+private theorem pow_four_ipaRound1Accept_inner_le (Q : F.Desc → IPAGensWord → List Bool → Prop)
+    (P : F.IPARound1Prover) (n : ℕ) (d : F.Desc) (gw : IPAGensWord) (tw : List Bool)
+    (rw : IPARoundWord) (st : List Bool) :
+    ((((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind fun x =>
+        (ProbComp.eval (P.respond n (d, gw) st x.val.val)).bind fun wWord =>
+        PMF.pure (open Classical in decide (Q d gw tw ∧
+          ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+            gens.toWord F d = gw ∧ F.ipaRound1AcceptProp d gens tw rw x wWord))) true).toReal) ^ 4 ≤
+      (((ProbComp.eval (OracleComp.replicate 4 (F.sampleNonzeroExp n d))).bind fun xs =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 0 0 % F.order d))).bind fun w0 =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 1 0 % F.order d))).bind fun w1 =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 2 0 % F.order d))).bind fun w2 =>
         (ProbComp.eval (P.respond n (d, gw) st (xs.getD 3 0 % F.order d))).bind fun w3 =>
-        PMF.pure (open Classical in decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-          gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
-            ⟨tw, rw, [xs.getD 0 0 % F.order d, xs.getD 1 0 % F.order d,
-              xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩))) true +
-      (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+        PMF.pure (open Classical in decide (Q d gw tw ∧
+          ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+            gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
+              ⟨tw, rw, [xs.getD 0 0 % F.order d, xs.getD 1 0 % F.order d,
+                xs.getD 2 0 % F.order d, xs.getD 3 0 % F.order d], [w0, w1, w2, w3]⟩)))
+        true).toReal + (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) := by
   classical
-  let S := ProbComp.eval (F.sampleNonzeroExp n d)
-  let hK (z : Fin 4 → ZMod (F.order d)) : Game :=
-    if hz : ∀ i, z i ≠ 0 then
-      (ProbComp.eval (P.respond n (d, gw) st (z 0).val)).bind fun w0 =>
-      (ProbComp.eval (P.respond n (d, gw) st (z 1).val)).bind fun w1 =>
-      (ProbComp.eval (P.respond n (d, gw) st (z 2).val)).bind fun w2 =>
-      (ProbComp.eval (P.respond n (d, gw) st (z 3).val)).bind fun w3 =>
-      PMF.pure (decide (∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
-        gens.toWord F d = gw ∧
-        Pairwise (fun i j => (z i) ^ 2 ≠ (z j) ^ 2) ∧
-        ∀ j : Fin 4, F.ipaRound1AcceptProp d gens tw rw (Units.mk0 (z j) (hz j))
-          (![w0, w1, w2, w3] j)))
-    else PMF.pure false
-  have hhop := (Game.apply_true_le_of_advantage_le
-    (Game.advantage_bind_le_of_closeTo ((F.closeTo_sampleNonzeroExp_units n d).iid 4).symm hK)).1
-  refine le_trans (le_of_eq ?_) (hhop.trans (add_le_add ?_ (le_of_eq (by
-    congr 1; simp only [Nat.cast_ofNat, mul_one_div]))))
-  · rw [← Probability.PMF.bind_uniformOfFintype_fin_four, ← Probability.PMF.iid_uniformOfFintype,
-      Probability.PMF.iid_map, PMF.bind_map]
-    refine congrArg (· true) (Probability.PMF.bind_congr_on_support _ _ _ fun x _ => ?_)
-    have hz (i) : (x i).val ≠ 0 := (x i).ne_zero
-    have hmk (j) : Units.mk0 (x j).val (hz j) = x j := Units.ext rfl
-    have hvec (j : Fin 4) : (![x 0, x 1, x 2, x 3] j) = x j := by fin_cases j <;> rfl
-    simp only [hK, dite_eq_left_of_eq_true (eq_true hz), Function.comp_apply, hmk, hvec]
-  · rw [Probability.PMF.iid_map, PMF.bind_map, ProbComp.eval_replicate_iid, PMF.bind_map]
-    refine Probability.PMF.bind_apply_mono_on_support _ _ fun y hy => ?_
-    have hz (i) : (y i : ZMod (F.order d)) ≠ 0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp
-      n d ((Probability.PMF.mem_support_iid_iff S y).mp hy i)
-    have hget : (List.ofFn y).getD 0 0 = y 0 ∧ (List.ofFn y).getD 1 0 = y 1 ∧
-        (List.ofFn y).getD 2 0 = y 2 ∧ (List.ofFn y).getD 3 0 = y 3 := by simp
-    have hvec (j : Fin 4) : (![Units.mk0 (y 0 : ZMod (F.order d)) (hz 0),
-        Units.mk0 (y 1 : ZMod (F.order d)) (hz 1), Units.mk0 (y 2 : ZMod (F.order d)) (hz 2),
-        Units.mk0 (y 3 : ZMod (F.order d)) (hz 3)] j) =
-        Units.mk0 (y j : ZMod (F.order d)) (hz j) := by fin_cases j <;> rfl
-    simp only [hK, Function.comp_apply, dite_eq_left_of_eq_true (eq_true hz),
-      hget.1, hget.2.1, hget.2.2.1, hget.2.2.2, ZMod.val_natCast]
-    simpa only [Units.val_mk0, ZMod.val_natCast, hvec] using
-      F.forkIdeal_le_forkProb_inner P n d gw tw rw st (y 0) (y 1) (y 2) (y 3)
-        (hz 0) (hz 1) (hz 2) (hz 3)
-
-private theorem forkIdeal_le_forkProb_add (setup : ℕ → PMF F.Desc)
-    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover) (n : ℕ) :
-    (Game.succProbability (F.forkIdealGame setup Q P n) : ℝ) ≤
-      Game.succProbability (F.forkProbGame setup Q P n) + 4 / 2 ^ n := by
-  classical
-  have henn : F.forkIdealGame setup Q P n true ≤
-      F.forkProbGame setup Q P n true + (((4 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-    simp only [forkIdealGame, forkProbGame, proverToStepAdversary, pmf_norm,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    refine Probability.PMF.bind_apply_le_add_const_on_support (setup n) true fun d _ =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ true fun gw _ =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ true fun p _ => ?_
-    rcases p with ⟨tw, rw, st⟩
-    by_cases hQ : Q d gw tw
-    · simp only [hQ, true_and]
-      exact F.forkIdeal_le_forkProb_step P n d gw tw rw st
-    · simp [hQ]
-  ennreal_to_real at henn
-  simpa only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_pow] using
-    henn
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let br (x : (ZMod (F.order d))ˣ) : PMF Bool :=
+    (ProbComp.eval (P.respond n (d, gw) st x.val.val)).bind fun wWord =>
+      PMF.pure (decide (Q d gw tw ∧
+        ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+          gens.toWord F d = gw ∧ F.ipaRound1AcceptProp d gens tw rw x wWord))
+  let K (y : Fin 4 → ZMod (F.order d)) : PMF Bool :=
+    (ProbComp.eval (P.respond n (d, gw) st (y 0).val)).bind fun w0 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y 1).val)).bind fun w1 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y 2).val)).bind fun w2 =>
+    (ProbComp.eval (P.respond n (d, gw) st (y 3).val)).bind fun w3 =>
+    PMF.pure (decide (Q d gw tw ∧
+      ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
+        gens.toWord F d = gw ∧ F.ipaStepTranscriptsProp d 0 gens
+          ⟨tw, rw, [(y 0).val, (y 1).val, (y 2).val, (y 3).val], [w0, w1, w2, w3]⟩))
+  have hfork := F.pow_four_uniformUnits_bind_le_sampleNonzeroExp_four n d br K fun f hsq => by
+    rw [Fin.prod_univ_four, ← Probability.PMF.toReal_bind_and4]
+    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+    simp only [br, K, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun w0 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun w1 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun w2 _ =>
+      Probability.PMF.bind_apply_mono_on_support _ true fun w3 _ => ?_
+    simp only [PMF.pure_apply, Bool.true_eq, Bool.and_eq_true, decide_eq_true_eq]
+    split_ifs with hA hB
+    all_goals first | exact le_rfl | exact zero_le | (
+      rcases hA with ⟨⟨⟨⟨hQ, h0⟩, ⟨_, h1⟩⟩, ⟨_, h2⟩⟩, ⟨_, h3⟩⟩
+      exact absurd ⟨hQ, F.ipaStepTranscriptsProp_of_four_round1Accept d gw tw rw f hsq w0 w1 w2 w3
+        fun j => by fin_cases j <;> assumption⟩ hB)
+  rw [PMF.iid_map, PMF.bind_map] at hfork
+  rw [ProbComp.eval_replicate_iid, PMF.bind_map]
+  refine hfork.trans_eq ?_
+  rw [add_assoc]
+  congr 2
+  refine congrArg (· true) (Probability.PMF.bind_congr_on_support _ _ _ fun y _ => ?_)
+  simp only [K, Function.comp_apply, ZMod.val_natCast, List.ofFn_succ, List.ofFn_zero,
+    List.getD_cons_zero, List.getD_cons_succ, Fin.isValue]
+  rfl
 
 private lemma forkProb_point_cases (d : F.Desc) (gw : IPAGensWord) (tr : IPAStepTranscriptWord)
     (htr : ∃ gens : IPAGens (ZMod (F.order d)) (F.Carrier d) 2,
@@ -1339,6 +1017,27 @@ private theorem forkProb_le_succ_add_fail (setup : ℕ → PMF F.Desc)
       F.exists_commit_of_mem_support_proverToStep P n (d, gw) htr_supp, target, w, hT, hW, hC⟩
   · exact Or.inr hrel
 
+private theorem pow_four_ipaRound1AcceptGameOn_le_forkProb_err (setup : ℕ → PMF F.Desc)
+    (Q : F.Desc → IPAGensWord → List Bool → Prop) (P : F.IPARound1Prover) (n : ℕ)
+    {err : F.Desc → ℝ} {B : ℝ}
+    (herr0 : ∀ d ∈ (setup n).support, 0 ≤ err d) (herr1 : ∀ d ∈ (setup n).support, err d ≤ 1)
+    (herrB : ∀ d ∈ (setup n).support,
+      min 1 (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n) ≤ err d)
+    (hE : ∑' d, ((setup n) d).toReal * err d ≤ B) :
+    (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤
+      Game.succProbability (F.forkProbGame setup Q P n) + B := by
+  classical
+  have hpow : ((F.ipaRound1AcceptGameOn setup Q P n) true).toReal ^ 4 ≤
+      ((F.forkProbGame setup Q P n) true).toReal + ∑' d, ((setup n) d).toReal * err d := by
+    simp only [ipaRound1AcceptGameOn, forkProbGame, proverToStepAdversary, pmf_norm]
+    simpa only [pow_one] using Probability.PMF.pow_four_pow_bind_bool_le_expect (setup n) 1
+      _ _ herr0 herr1 fun d hd =>
+      Probability.PMF.pow_four_pow_bind_bool_min_le _ 1 _ _ (herrB d hd) fun gw _ =>
+        Probability.PMF.pow_four_pow_bind_bool_le _ 1 _ _ fun ⟨tw, rw, st⟩ _ => by
+          simpa only [pow_one] using F.pow_four_ipaRound1Accept_inner_le Q P n d gw tw rw st
+  rw [Game.coe_succProbability, Game.coe_succProbability]
+  linarith
+
 /-- **Target-predicated 1-round (`2 → 1`) tree-forking extraction inequality**: for any target
 predicate `Q` (including non-PPT or typed-target-induced predicates), 1-round prover `P`, and lower
 bound `1 < m ≤ F.order d` across `(setup n).support`, single-run acceptance `ε` on targets
@@ -1353,15 +1052,26 @@ theorem pow_four_succProbability_ipaRound1AcceptGameOn_le (setup : ℕ → PMF F
       Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) +
         Game.succProbability (F.ipaTreeExtractFailGame setup P n) +
         12 / ((m : ℝ) - 1) + 4 / 2 ^ n := by
-  have h1 := F.pow_four_ipaRound1AcceptGame_le_forkAll setup Q P n
-  have h2 := F.forkAll_le_forkIdeal_add setup Q P n m hm1 hm
-  have h3 := F.forkIdeal_le_forkProb_add setup Q P n
-  have h4 : (Game.succProbability (F.forkProbGame setup Q P n) : ℝ) ≤
-      Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) +
-        Game.succProbability (F.ipaTreeExtractFailGame setup P n) := by
-    simpa only [NNReal.coe_add] using
-      NNReal.coe_le_coe.mpr (F.forkProb_le_succ_add_fail setup Q P n)
-  linarith
+  let B : ℝ := 12 / ((m : ℝ) - 1) + 4 / (2 : ℝ) ^ n
+  have hmpos : 0 < (m : ℝ) - 1 := sub_pos.mpr (by exact_mod_cast hm1)
+  by_cases hB1 : 1 ≤ B
+  · have h1 : (Game.succProbability (F.ipaRound1AcceptGameOn setup Q P n) : ℝ) ^ 4 ≤ 1 :=
+      pow_le_one₀ (NNReal.coe_nonneg _) (by exact_mod_cast Game.succProbability_le_one _)
+    linarith [NNReal.coe_nonneg (Game.succProbability
+        (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n)),
+      NNReal.coe_nonneg (Game.succProbability (F.ipaTreeExtractFailGame setup P n))]
+  · have hle := F.pow_four_ipaRound1AcceptGameOn_le_forkProb_err setup Q P n (err := fun _ => B)
+      (B := B) (fun _ _ => by positivity) (fun _ _ => le_of_not_ge hB1)
+      (fun d hd => (min_le_right _ _).trans (add_le_add
+        (div_le_div_of_nonneg_left (by norm_num) hmpos
+          (sub_le_sub_right (by exact_mod_cast hm d hd) 1)) le_rfl))
+      (by rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul])
+    have hfp : (Game.succProbability (F.forkProbGame setup Q P n) : ℝ) ≤
+        Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) +
+          Game.succProbability (F.ipaTreeExtractFailGame setup P n) := by
+      simpa only [NNReal.coe_add] using
+        NNReal.coe_le_coe.mpr (F.forkProb_le_succ_add_fail setup Q P n)
+    linarith
 
 /-- **Unpredicated 1-round (`2 → 1`) tree-forking extraction inequality**: `Q := fun _ _ _ => True`
 specialization of `pow_four_succProbability_ipaRound1AcceptGameOn_le`, bounding extraction of some
@@ -1398,47 +1108,21 @@ theorem DiscreteLog.succProbability_ipaRound1AcceptGameOn_pow_four_le
   have herr : Negligible err := by dsimp only [err]; negligible
   refine ⟨fun n => Game.succProbability (F.ipaTreeExtractFailGame setup P n) + err n,
     hfail.add herr, fun Q n => ?_⟩
-  have h1 := F.pow_four_ipaRound1AcceptGame_le_forkAll setup Q P n
-  have h2_enn : F.forkAllAcceptGame setup Q P n true ≤
-      F.forkIdealGame setup Q P n true +
-        24 * F.discreteLogGame setup F.dlogZeroGuesser n true := by
-    classical
-    rw [discreteLogGame_dlogZeroGuesser_eq, ← ENNReal.tsum_mul_left]
-    dsimp only [forkAllAcceptGame, forkIdealGame]
-    simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-    rw [PMF.bind_apply, PMF.bind_apply, ← tsum_add]
-    refine tsum_le_tsum fun d => ?_
-    rw [mul_left_comm 24 (setup n d), ← mul_add]
-    refine mul_le_mul_of_nonneg_left
-      (Probability.PMF.bind_apply_le_add_const_on_support _ true fun gw _ =>
-        Probability.PMF.bind_apply_le_add_const_on_support _ true fun p _ => ?_) zero_le
-    rcases p with ⟨tw, rw, st⟩
-    by_cases hQ : Q d gw tw
-    · simp only [hQ, true_and]
-      have h2q : (2 : ℕ) ≤ F.order d := (F.prime_order d).two_le
-      have hq0 : (F.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-      have hqm0 : ((F.order d - 1 : ℕ) : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-      have hinv_le : (12 : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞) ≤
-          24 * (F.order d : ℝ≥0∞)⁻¹ := by
-        rw [ENNReal.div_le_iff_le_mul (Or.inl hqm0) (Or.inl (ENNReal.natCast_ne_top _)),
-          mul_right_comm, ← div_eq_mul_inv,
-          ENNReal.le_div_iff_mul_le (Or.inl hq0) (Or.inl (ENNReal.natCast_ne_top _))]
-        exact_mod_cast (by omega : 12 * F.order d ≤ 24 * (F.order d - 1))
-      exact (F.forkAll_le_forkIdeal_inner P n d gw tw rw st).trans (add_le_add le_rfl hinv_le)
-    · simp [hQ]
-  have h2 : (Game.succProbability (F.forkAllAcceptGame setup Q P n) : ℝ) ≤
-      Game.succProbability (F.forkIdealGame setup Q P n) +
-        24 * Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) := by
-    ennreal_to_real at h2_enn
-    simpa only [Game.coe_succProbability] using h2_enn
-  have h3 := F.forkIdeal_le_forkProb_add setup Q P n
-  have h4 : (Game.succProbability (F.forkProbGame setup Q P n) : ℝ) ≤
+  have hle := F.pow_four_ipaRound1AcceptGameOn_le_forkProb_err setup Q P n
+    (err := fun d => min 1 (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n))
+    (fun d _ => le_min zero_le_one (add_nonneg (div_nonneg (by norm_num)
+      (sub_nonneg.mpr (by exact_mod_cast (F.prime_order d).one_lt.le))) (by positivity)))
+    (fun _ _ => min_le_left _ _) (fun _ _ => le_rfl)
+    (by simpa only [one_mul, mul_one] using
+      F.sum_setup_fourFork_err_le_zeroGuesser setup 1 zero_le_one n)
+  have hfp : (Game.succProbability (F.forkProbGame setup Q P n) : ℝ) ≤
       Game.succProbability (F.ipaExtractSuccGame setup Q P (F.ipaTreeExtract P) n) +
         Game.succProbability (F.ipaTreeExtractFailGame setup P n) := by
     simpa only [NNReal.coe_add] using
       NNReal.coe_le_coe.mpr (F.forkProb_le_succ_add_fail setup Q P n)
   have herr_coe : (err n : ℝ) =
-      24 * Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) + 4 / 2 ^ n := by
+      24 * Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) +
+        4 / (2 : ℝ) ^ n := by
     simp only [err, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_div,
       NNReal.coe_pow]
   rw [NNReal.coe_add, herr_coe]

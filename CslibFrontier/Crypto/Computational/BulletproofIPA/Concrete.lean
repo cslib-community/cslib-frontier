@@ -199,67 +199,6 @@ theorem polynomiallyBounded_ipaStepToDLSteps {c d : ℕ} {t : ℕ → ℕ}
     Cslib.PolynomiallyBounded (ipaStepToDLSteps c d t) :=
   polynomiallyBounded_vectorRelControlSteps (polynomiallyBounded_keepPrepPostSteps ht)
 
-private noncomputable def ipaStepVecAdapter (k : ℕ → ℕ) (A : F.IPAStepAdversary) :
-    F.VectorRelAdversary := fun n inp => do
-  let gw := ipaGensFromList (2 ^ (k n + 1)) inp.2
-  let tr ← A n (inp.1, gw)
-  return (F.ipaExtractStepWord inp.1
-    (tr.challenges.getD 0 0) (tr.challenges.getD 1 0)
-    (tr.challenges.getD 2 0) (tr.challenges.getD 3 0)
-    (tr.witnesses.getD 0 ⟨[], []⟩) (tr.witnesses.getD 1 ⟨[], []⟩)
-    (tr.witnesses.getD 2 ⟨[], []⟩) (tr.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
-    ⟨0, []⟩ fun rel => ⟨0, rel.a ++ rel.b ++ [rel.z]⟩
-
-private theorem ipaStepVecAdapter_prep {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
-    ComputableInPolyTime
-      (fun p : ℕ × F.Desc × List (List Bool) =>
-        (p.1, (p.2.1, ipaGensFromList (2 ^ (k p.1 + 1)) p.2.2)))
-      (encProd encUnary (encProd F.encDesc (encList encBits)))
-      (encProd encUnary (encProd F.encDesc encIPAGensWord)) := by
-  have hk1 : ComputableInPolyTime (fun n => 2 ^ (k n + 1)) encUnary encUnary :=
-    (by polytime : ComputableInPolyTime (fun n => 2 * 2 ^ k n) encUnary encUnary).of_enc_eq
-      fun n => by rw [Nat.pow_succ, Nat.mul_comm]
-  realize_ppt [ipaGensFromList]
-
-private theorem ipaStepVecAdapter_post :
-    ComputableInPolyTime
-      (fun r : F.Desc × IPAStepTranscriptWord =>
-        (F.ipaExtractStepWord r.1
-          (r.2.challenges.getD 0 0) (r.2.challenges.getD 1 0)
-          (r.2.challenges.getD 2 0) (r.2.challenges.getD 3 0)
-          (r.2.witnesses.getD 0 ⟨[], []⟩) (r.2.witnesses.getD 1 ⟨[], []⟩)
-          (r.2.witnesses.getD 2 ⟨[], []⟩) (r.2.witnesses.getD 3 ⟨[], []⟩)).relation?.elim
-          ⟨0, []⟩ fun rel => ⟨0, rel.a ++ rel.b ++ [rel.z]⟩)
-      (encProd F.encDesc encIPAStepTranscriptWord) encVectorRelWord := by
-  have _ := F.computableInPolyTime_ipaExtractStepWord
-    (enc := encProd F.encDesc encIPAStepTranscriptWord)
-    (d := fun r => r.1) (x0 := fun r => r.2.challenges.getD 0 0)
-    (x1 := fun r => r.2.challenges.getD 1 0) (x2 := fun r => r.2.challenges.getD 2 0)
-    (x3 := fun r => r.2.challenges.getD 3 0)
-    (w0 := fun r => r.2.witnesses.getD 0 ⟨[], []⟩)
-    (w1 := fun r => r.2.witnesses.getD 1 ⟨[], []⟩)
-    (w2 := fun r => r.2.witnesses.getD 2 ⟨[], []⟩)
-    (w3 := fun r => r.2.witnesses.getD 3 ⟨[], []⟩)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  realize_ppt
-
-private theorem exists_withinVectorRelControl_ipaStepVecAdapter {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime (fun n => 2 ^ k n) encUnary encUnary) :
-    ∃ kVec sVec c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      ∀ (n : ℕ) (B : ControlProfile) (A : F.IPAStepAdversary),
-        F.WithinIPAStepControl n B A →
-        F.WithinVectorRelControl n (keepPrepPostControlProfile kVec sVec c d B)
-          (F.ipaStepVecAdapter k A) := by
-  have hkeep : ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) => p.2.1)
-      (encProd encUnary (encProd F.encDesc (encList encBits))) F.encDesc := by realize_ppt
-  obtain ⟨kVec, sVec, c, d, hc, hd, hlift⟩ :=
-    exists_withinControlProfile_keepPrepPost hkeep (F.ipaStepVecAdapter_prep hk)
-      F.ipaStepVecAdapter_post
-  refine ⟨kVec, sVec, c, d, hc, hd, fun n B A hA => (hlift n B _ hA).congr fun p => ?_⟩
-  simp only [ipaStepVecAdapter, ProbComp.eval_bind, ProbComp.eval_pure]
-
 /-- **Finite-control single-step IPA reduction.** Fixed reduction overheads `(kGlue, sGlue, c, d)`
 independent of `A`, `B`, and `n` lift any `WithinIPAStepControl` bound on `A` through
 `F.ipaStepToDLAdversary k A`. -/
@@ -275,14 +214,25 @@ theorem exists_withinDiscreteLogControl_ipaStepToDLAdversary {k : ℕ → ℕ}
       fun n => by rw [Nat.pow_succ, Nat.mul_comm]
   have hlen : ComputableInPolyTime (fun n => 2 * 2 ^ (k n + 1) + 1) encUnary encUnary := by
     polytime
-  obtain ⟨kVec, sVec, cv, dv, hcv, hdv, hvec⟩ :=
-    F.exists_withinVectorRelControl_ipaStepVecAdapter hk
+  have hprep : ComputableInPolyTime
+      (fun p : ℕ × F.Desc × List (List Bool) =>
+        (p.1, (p.2.1, ipaGensFromList (2 ^ (k p.1 + 1)) p.2.2)))
+      F.encVectorChallengeInput (encProd encUnary (encProd F.encDesc encIPAGensWord)) := by
+    realize_ppt [ipaGensFromList]
+  obtain ⟨kVec, sVec, cv, dv, hcv, hdv, hlift⟩ := exists_withinControlProfile_keepPrepPost
+    (show ComputableInPolyTime (fun p : ℕ × F.Desc × List (List Bool) => p.2.1)
+      F.encVectorChallengeInput F.encDesc by realize_ppt)
+    hprep F.computableInPolyTime_ipaStepToVectorRelPost
   obtain ⟨kDL, sDL, cd, dd, hcd, hdd, hdl⟩ :=
     F.exists_withinControlProfile_vectorRelationToDLAdversary hlen
   let c := cv + cd
   let d := dv + dd
   refine ⟨kVec + kDL, sVec + sDL, c, d, by omega, by omega, fun n B A hA => ?_⟩
-  refine ((hdl n _ _ (hvec n B A hA)).mono
+  have hvec : F.WithinVectorRelControl n (keepPrepPostControlProfile kVec sVec cv dv B)
+      (F.ipaStepToVectorRelAdversary k A) :=
+    (hlift n B _ hA).congr fun p => by
+      simp only [ipaStepToVectorRelAdversary, ProbComp.eval_bind, ProbComp.eval_pure]
+  refine ((hdl n _ _ hvec).mono
     (by dsimp [ipaStepToDLControlProfile, vectorRelControlProfile, keepPrepPostControlProfile]
         omega)
     (by dsimp [ipaStepToDLControlProfile, vectorRelControlProfile, keepPrepPostControlProfile]

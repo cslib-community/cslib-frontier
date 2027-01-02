@@ -8,14 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.Extract
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
+import CslibFrontier.Probability.PMF.PowerExpect
+import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.IntervalCases
 
 /-!
 # Shared Word-Level Forking and Vector-Relation Helpers for Bulletproofs IPA
@@ -29,9 +32,13 @@ Low-level shared definitions and lemmas used across `BulletproofIPA.Security`,
   `exists_units_of_allFourSquaresDistinct`, `four_distinct_sq_false_of_prime_le_seven`, and
   `allFourSquaresDistinct_false_of_le_seven`: decidable 4-challenge nonzero distinct-squares check
   and its `q ≤ 7` pigeonhole impossibility.
-* `badFourPairs_units_le`, `badFourPairs_units_toReal_le`, and
-  `sum_uniformUnits_four_prod_le`: uniform-unit `12 / (q - 1)` union and product bounds for
-  4-fold colliding-squares challenges.
+* `badFourPairs_units_le`, `badFourPairs_units_toReal_le`,
+  `sum_uniformUnits_four_prod_le`, `pow_four_pow_succ_uniformUnits_bind_le_sampleNonzeroExp_four`,
+  `pow_four_uniformUnits_bind_le_sampleNonzeroExp_four`, and
+  `sum_setup_fourFork_err_le_zeroGuesser`: uniform-unit `12 / (q - 1)` union and product bounds,
+  single-step and recursive `4 ^ (r + 1)` 4-forking inequalities against `4` i.i.d.
+  `sampleNonzeroExp` draws, and `setup`-weighted `dlogZeroGuesser` lift for 4-fold
+  colliding-squares challenges.
 -/
 
 public section
@@ -391,5 +398,92 @@ theorem sum_uniformUnits_four_prod_le (q : ℕ) [Fact q.Prime]
     ENNReal.toReal_nonneg).trans ?_
   simp only [mul_add, Finset.sum_add_distrib]
   exact add_le_add le_rfl (badFourPairs_units_toReal_le q)
+
+open Classical in
+/-- Recursive-step `4`-forking inequality: lift a `4 ^ r` branch bound under uniform unit
+challenges `(ZMod (F.order d))ˣ` and a distinct-squares `4`-product kernel bound `K` to a
+`4 ^ (r + 1)` bound under `4` i.i.d. `F.sampleNonzeroExp n d` draws, with slack
+`4 * errR + 12 / (q - 1) + 4 / 2 ^ n`. -/
+theorem pow_four_pow_succ_uniformUnits_bind_le_sampleNonzeroExp_four (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (r : ℕ) {errR : ℝ} (herrR : 0 ≤ errR)
+    (brRun brTree : (ZMod (F.order d))ˣ → PMF Bool)
+    (K : (Fin 4 → ZMod (F.order d)) → PMF Bool)
+    (hbranch : ∀ x : (ZMod (F.order d))ˣ,
+      ((brRun x) true).toReal ^ (4 ^ r) ≤ ((brTree x) true).toReal + errR)
+    (hK : ∀ f : Fin 4 → (ZMod (F.order d))ˣ,
+      Pairwise (fun i j : Fin 4 => (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2) →
+      (∏ i : Fin 4, ((brTree (f i)) true).toReal) ≤
+        (K (fun i => (f i : ZMod (F.order d))) true).toReal) :
+    ((((Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind brRun) true).toReal) ^
+        (4 ^ (r + 1)) ≤
+      (((Probability.PMF.iid ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+          (Nat.cast : ℕ → ZMod (F.order d))) 4).bind K) true).toReal +
+        4 * errR + 12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n := by
+  have : Fact (Nat.Prime (F.order d)) := ⟨F.prime_order d⟩
+  rw [Probability.PMF.bind_apply_toReal_tsum, tsum_fintype]
+  have h1 := Probability.PMF.sum_pow_four_pow_succ_le_iid_bool
+    (Probability.PMF.uniformOfFintype _) r herrR brRun brTree hbranch
+  have h2 := sum_uniformUnits_four_prod_le (F.order d) brTree K hK
+  rw [← PMF.iid_uniformOfFintype, ← PMF.iid_map] at h2
+  have hhop := (Game.apply_true_le_of_advantage_le (Game.advantage_bind_le_of_closeTo
+    (Probability.CloseTo.iid (F.closeTo_sampleNonzeroExp_units n d) 4).symm K)).1
+  ennreal_to_real at hhop
+  push_cast at hhop
+  rw [mul_one_div] at hhop
+  linarith [h1, h2, hhop]
+
+open Classical in
+/-- Single-step (`r = 0`) specialization of
+`pow_four_pow_succ_uniformUnits_bind_le_sampleNonzeroExp_four`: lift a distinct-squares
+`4`-product bound on `br : (ZMod (F.order d))ˣ → PMF Bool` to a `4`th-power bound under `4` i.i.d.
+`F.sampleNonzeroExp n d` draws, with slack `12 / (q - 1) + 4 / 2 ^ n`. -/
+theorem pow_four_uniformUnits_bind_le_sampleNonzeroExp_four (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (br : (ZMod (F.order d))ˣ → PMF Bool)
+    (K : (Fin 4 → ZMod (F.order d)) → PMF Bool)
+    (hK : ∀ f : Fin 4 → (ZMod (F.order d))ˣ,
+      Pairwise (fun i j : Fin 4 => (f i : ZMod (F.order d)) ^ 2 ≠ (f j : ZMod (F.order d)) ^ 2) →
+      (∏ i : Fin 4, ((br (f i)) true).toReal) ≤
+        (K (fun i => (f i : ZMod (F.order d))) true).toReal) :
+    ((((Probability.PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind br) true).toReal) ^ 4 ≤
+      (((Probability.PMF.iid ((ProbComp.eval (F.sampleNonzeroExp n d)).map
+          (Nat.cast : ℕ → ZMod (F.order d))) 4).bind K) true).toReal +
+        12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n := by
+  simpa only [zero_add, pow_one, mul_zero, add_zero] using
+    F.pow_four_pow_succ_uniformUnits_bind_le_sampleNonzeroExp_four n d 0 le_rfl br br K
+      (fun _ => by simp) hK
+
+/-- Lift a `setup`-weighted `4`-forking error `min 1 (c * (12 / (q - 1) + 4 / 2 ^ n))` to
+`24 * c * succProbability (discreteLogGame setup dlogZeroGuesser n) + 4 * c / 2 ^ n` using
+`12 / (q - 1) ≤ 24 * q⁻¹` for prime `q ≥ 2` and `discreteLogGame_dlogZeroGuesser_eq`. -/
+theorem sum_setup_fourFork_err_le_zeroGuesser (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (c : ℝ) (hc : 0 ≤ c) (n : ℕ) :
+    ∑' d, ((setup n) d).toReal *
+        min 1 (c * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) ≤
+      24 * c * (Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) : ℝ) +
+        4 * c / (2 : ℝ) ^ n := by
+  have hzd : (Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) : ℝ) =
+      ∑' d, ((setup n) d).toReal * (F.order d : ℝ)⁻¹ := by
+    rw [Game.coe_succProbability, F.discreteLogGame_dlogZeroGuesser_eq setup n,
+      ENNReal.tsum_toReal_eq fun d => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+        (ENNReal.inv_ne_top.mpr (by exact_mod_cast (F.prime_order d).ne_zero))]
+    exact tsum_congr fun d => by ennreal_to_real
+  have hq2 : ∀ d, (2 : ℝ) ≤ (F.order d : ℝ) := fun d => by exact_mod_cast (F.prime_order d).two_le
+  have hf := Probability.PMF.summable_toReal_mul_unit (setup n)
+    (f := fun d => min 1 (c * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)))
+    (fun d _ => le_min zero_le_one (by
+      have : 0 < (F.order d : ℝ) - 1 := by linarith [hq2 d]
+      positivity)) fun _ _ => min_le_left _ _
+  have hg := Probability.PMF.summable_toReal_mul_unit (setup n) (f := fun d => (F.order d : ℝ)⁻¹)
+    (fun _ _ => by positivity) fun d _ => inv_le_one_of_one_le₀ (by linarith [hq2 d])
+  have haff := Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n) hf hg
+      (a := 4 * c / (2 : ℝ) ^ n) (b := 24 * c) fun d _ => by
+    have hinv : 12 / ((F.order d : ℝ) - 1) ≤ 24 * (F.order d : ℝ)⁻¹ := by
+      rw [div_le_iff₀ (by linarith [hq2 d]), mul_assoc, ← div_eq_inv_mul, mul_div_assoc',
+        le_div_iff₀ (by linarith [hq2 d])]
+      linarith [hq2 d]
+    exact (min_le_right _ _).trans ((mul_le_mul_of_nonneg_left (add_le_add hinv le_rfl)
+      hc).trans_eq (by ring))
+  rw [hzd]
+  exact haff.trans_eq (by ring)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

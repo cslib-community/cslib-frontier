@@ -10,23 +10,16 @@ module
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.ForkCommon
 public import CslibFrontier.Crypto.Computational.BulletproofIPA.Scheme.TreeExtract
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
 import CslibFrontier.Crypto.Game.AttackReplay
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.PowerExpect
-import CslibFrontier.Probability.PMF.RealExpect
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 
 /-!
 # Multi-Round Computational Soundness and Constant-Round Extraction for Bulletproofs IPA
@@ -757,31 +750,25 @@ private theorem pow_ipaKForkSubtree_le_succ (P : F.IPAKProver) (n : ℕ) (d : F.
       ENNReal.toReal_zero, zero_pow (pow_ne_zero (r + 1) (by decide : 4 ≠ 0))]
     positivity
   | some round =>
-    rw [Probability.PMF.bind_apply_toReal_tsum, tsum_fintype]
     let brTree (x : (ZMod (F.order d))ˣ) : PMF Bool :=
       (P.nextState n (d, msg.state, (x : ZMod (F.order d)).val)).eval.bind fun stN =>
         (F.ipaKForkSubtree P n d r stN).eval.bind fun opt => PMF.pure (decide
           (F.ipaKForkTreeAccepts d (ipaFoldGenerators gens x) (ipaFoldTarget target round x) opt))
-    have h1 := Probability.PMF.sum_pow_four_pow_succ_le_iid_bool
-      (Probability.PMF.uniformOfFintype _) r (by positivity) _ brTree fun x =>
-        Probability.PMF.pow_four_pow_bind_bool_le _ r _ _ fun _ _ => ih _ _ _
-    have h2 := sum_uniformUnits_four_prod_le (F.order d) brTree
-      (F.forkKernelPMF P n d r gens target round msg.state) fun f hsq => by
+    have hfork := F.pow_four_pow_succ_uniformUnits_bind_le_sampleNonzeroExp_four n d r
+      (by positivity) _ brTree (F.forkKernelPMF P n d r gens target round msg.state)
+      (fun x => Probability.PMF.pow_four_pow_bind_bool_le _ r _ _ fun _ _ => ih _ _ _)
+      fun f hsq => by
         dsimp only [forkKernelPMF, brTree]
         rw [dite_eq_left_of_eq_true (eq_true ⟨hsq, fun i => (f i).ne_zero⟩)]
         simp only [show ∀ i : Fin 4, Units.mk0 (f i : ZMod (F.order d)) (f i).ne_zero = f i from
           fun _ => Units.ext rfl, Probability.PMF.toReal_bind_and4, Fin.prod_univ_four]
         exact le_rfl
-    rw [← PMF.iid_uniformOfFintype, ← PMF.iid_map] at h2
-    have hhop := (Game.apply_true_le_of_advantage_le (Game.advantage_bind_le_of_closeTo
-      (Probability.CloseTo.iid (F.closeTo_sampleNonzeroExp_units n d) 4).symm
-      (F.forkKernelPMF P n d r gens target round msg.state))).1
-    ennreal_to_real at hhop; push_cast at hhop; rw [mul_one_div] at hhop
-    rw [show (geomFour (r + 1) : ℝ) = 4 * geomFour r + 1 by simp only [geomFour]; push_cast; ring]
     have hfk := ENNReal.toReal_mono (PMF.apply_ne_top _ _)
       (F.forkKernelPMF_le_subtree P n d r gens target round msg.state)
     rw [(F.roundOfWord?_eq_some_iff d _ _).mp hro] at hfk
-    linarith [h1, h2, hhop, hfk]
+    rw [show (geomFour (r + 1) : ℝ) = 4 * geomFour r + 1 by
+      simp only [geomFour, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, Nat.cast_one]]
+    linarith [hfork, hfk]
 
 private theorem pow_ipaKForkSubtree_le (P : F.IPAKProver) (n : ℕ) (d : F.Desc) :
     ∀ (r : ℕ) (gens : IPAGens (ZMod (F.order d)) (F.Carrier d) (2 ^ r))
@@ -912,37 +899,6 @@ theorem pow_succProbability_ipaKAcceptGame_le (setup : ℕ → PMF F.Desc) (k₀
       (div_le_div_of_nonneg_left (by norm_num) hmpos
         (sub_le_sub_right (by exact_mod_cast hm d hd) 1)) le_rfl) (Nat.cast_nonneg _))
 
-private theorem sum_setup_err_le_zeroGuesser (setup : ℕ → PMF F.Desc) (k₀ n : ℕ) :
-    ∑' d, ((setup n) d).toReal *
-        min 1 ((geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)) ≤
-      24 * (geomFour k₀ : ℝ) *
-        (Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) : ℝ) +
-        4 * (geomFour k₀ : ℝ) / (2 : ℝ) ^ n := by
-  have hzd : (Game.succProbability (F.discreteLogGame setup F.dlogZeroGuesser n) : ℝ) =
-      ∑' d, ((setup n) d).toReal * (F.order d : ℝ)⁻¹ := by
-    rw [Game.coe_succProbability, F.discreteLogGame_dlogZeroGuesser_eq setup n,
-      ENNReal.tsum_toReal_eq fun d => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
-        (ENNReal.inv_ne_top.mpr (by exact_mod_cast (F.prime_order d).ne_zero))]
-    exact tsum_congr fun d => by ennreal_to_real
-  have hq2 : ∀ d, (2 : ℝ) ≤ (F.order d : ℝ) := fun d => by exact_mod_cast (F.prime_order d).two_le
-  have hf := Probability.PMF.summable_toReal_mul_unit (setup n)
-    (f := fun d => min 1 ((geomFour k₀ : ℝ) * (12 / ((F.order d : ℝ) - 1) + 4 / (2 : ℝ) ^ n)))
-    (fun d _ => le_min zero_le_one (by
-      have : 0 < (F.order d : ℝ) - 1 := by linarith [hq2 d]
-      positivity)) fun _ _ => min_le_left _ _
-  have hg := Probability.PMF.summable_toReal_mul_unit (setup n) (f := fun d => (F.order d : ℝ)⁻¹)
-    (fun _ _ => by positivity) fun d _ => inv_le_one_of_one_le₀ (by linarith [hq2 d])
-  have haff := Probability.PMF.tsum_toReal_mul_le_affine_of_support (setup n) hf hg
-      (a := 4 * (geomFour k₀ : ℝ) / (2 : ℝ) ^ n) (b := 24 * (geomFour k₀ : ℝ)) fun d _ => by
-    have hinv : 12 / ((F.order d : ℝ) - 1) ≤ 24 * (F.order d : ℝ)⁻¹ := by
-      rw [div_le_iff₀ (by linarith [hq2 d]), mul_assoc, ← div_eq_inv_mul, mul_div_assoc',
-        le_div_iff₀ (by linarith [hq2 d])]
-      linarith [hq2 d]
-    exact (min_le_right _ _).trans ((mul_le_mul_of_nonneg_left (add_le_add hinv le_rfl)
-      (Nat.cast_nonneg _)).trans_eq (by ring))
-  rw [hzd]
-  exact haff.trans_eq (by ring)
-
 /-- **Asymptotic constant-round extraction under `DiscreteLog`**: for fixed `k₀ : ℕ` and any
 PPT `P`, `(accProb) ^ (4 ^ k₀) ≤ extractSucc + ν n` for negligible `ν` (no min-order assumption). -/
 theorem DiscreteLog.succProbability_ipaKAcceptGame_pow_le {F : PrimeOrderGroupFamily}
@@ -961,7 +917,8 @@ theorem DiscreteLog.succProbability_ipaKAcceptGame_pow_le {F : PrimeOrderGroupFa
     (fun d _ => le_min zero_le_one (mul_nonneg (Nat.cast_nonneg _) (add_nonneg (div_nonneg
       (by norm_num) (sub_nonneg.mpr (by exact_mod_cast (F.prime_order d).one_lt.le)))
       (by positivity))))
-    (fun _ _ => min_le_left _ _) (fun _ _ => le_rfl) (F.sum_setup_err_le_zeroGuesser setup k₀ n)
+    (fun _ _ => min_le_left _ _) (fun _ _ => le_rfl)
+    (F.sum_setup_fourFork_err_le_zeroGuesser setup (geomFour k₀) (Nat.cast_nonneg _) n)
   simpa [ν, NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_pow,
     NNReal.coe_natCast, add_assoc] using h2
 
