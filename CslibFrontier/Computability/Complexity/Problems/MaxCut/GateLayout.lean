@@ -511,4 +511,61 @@ private example :
       vertexGain (last.armEdges ++ last.chainEdges) (fun _ => false) boundary = 512 := by
   decide
 
+private example :
+    let first := cutGateMonitorEdges false 2 []
+    let second := cutGateMonitorEdges true 2 []
+    let side : ℕ → Bool := fun _ => false
+    vertexGain (first ++ second) side 2 = 20 ∧
+      vertexGain first side 2 = 16 ∧ vertexGain second side 2 = 4 := by
+  decide
+
+private theorem not_mem_endpoints_gateBlock_of_ne (g : GateLayout) {v : ℕ}
+    (hslot : ∀ j s, s < 29 → v ≠ gateSlot g.copy j s)
+    (hz : v ≠ 0) (ho : v ≠ 1) :
+    v ∉ endpoints (g.armEdges ++ g.chainEdges) := by
+  simp only [GateLayout.armEdges, endpoints_append, endpoints_scaleWeights, List.mem_append,
+    not_or]
+  simp (disch := decide) [endpoints, inputArmEdges, lowerArmEdges, GateLayout.upperLabel,
+    GateLayout.lowerLabel, GateLayout.upperAux, GateLayout.lowerAux, GateLayout.chainEdges,
+    cutWire, cutY, cutZ, hslot, hz, ho]
+
+private theorem not_mem_endpoints_cutGateMonitorEdges_of_ne {v : ℕ}
+    (other : Bool) (firstWire : ℕ) (rows : List (ℕ × ℕ))
+    (hslot : ∀ j s, s < 29 → v ≠ gateSlot other j s)
+    (hz : v ≠ 0) (ho : v ≠ 1) (hsel : ∀ b, v ≠ cutSelector b) :
+    v ∉ endpoints (cutGateMonitorEdges other firstWire rows) := by
+  simp only [cutGateMonitorEdges, endpoints_append, List.mem_append, not_or]
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · simp (disch := decide) [monitorHeadEdges, endpoints, cutY, hslot, hz, ho]
+  · rw [endpoints, List.flatMap_assoc]
+    intro hm
+    obtain ⟨g, hg, hm⟩ := List.mem_flatMap.mp hm
+    obtain ⟨_, rfl⟩ := mem_gateLayouts_iff.mp hg
+    exact not_mem_endpoints_gateBlock_of_ne _ hslot hz ho hm
+  · simp (disch := decide) [cutMonitorTailEdges, monitorTailEdges, cutTailLabel,
+      endpoints, cutY, cutZ, hslot, hz, ho, hsel]
+
+/-- A valid slot has no endpoints in the other copy's gate tier. -/
+theorem slot_not_mem_cutGateMonitorEdges_other (copy other : Bool)
+    (firstWire : ℕ) (rows : List (ℕ × ℕ)) (i slot : ℕ) (hs : slot < 64)
+    (hne : copy ≠ other) :
+    gateSlot copy i slot ∉ endpoints (cutGateMonitorEdges other firstWire rows) := by
+  apply not_mem_endpoints_cutGateMonitorEdges_of_ne other firstWire rows
+  · intro j s ht he
+    exact hne ((gateSlot_eq_iff hs (by omega)).mp he).1
+  · exact gateSlot_ne_of_lt copy i slot (by decide : 0 < 128)
+  · exact gateSlot_ne_of_lt copy i slot (by decide : 1 < 128)
+  · intro b
+    apply gateSlot_ne_of_lt
+    cases b <;> decide
+
+private example :
+    let first := cutGateMonitorEdges false 2 []
+    let second := cutGateMonitorEdges true 2 []
+    let side : ℕ → Bool := fun _ => false
+    let v := gateSlot false 0 65
+    v ∈ endpoints second ∧ gateSlot true 0 1 ∈ endpoints second ∧
+      vertexGain (first ++ second) side v = 32 ∧ vertexGain first side v = 0 := by
+  decide
+
 end Cslib.Complexity.MaxCut
