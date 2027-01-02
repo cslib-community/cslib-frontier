@@ -70,12 +70,13 @@ arbitrary-round public-coin AM (and MA) distribution testers
 
 * `Cslib.DistributionTesting.Interactive.am_lower_bound_isolatedProperty`,
   `Cslib.DistributionTesting.Interactive.sqrt_div_log_le_of_isAMDistIP_isolatedProperty`:
-  `c * s = Ω(√n / log n)` lower bound for every `r`-round public-coin AM tester of
+  `(c + 3) * s = Ω(√n / log n)` lower bound for every `r`-round public-coin AM tester of
   `isolatedProperty n` at `ε ≤ 1 / 20`, combining `am_lifting_to_tester` and
   `bpp_lower_bound_isolatedProperty`.
 * `Cslib.DistributionTesting.Interactive.ma_lower_bound_isolatedProperty`,
   `Cslib.DistributionTesting.Interactive.sqrt_div_log_le_of_isMADistTester_isolatedProperty`:
-  `p * s = Ω(√n / log n)` lower bound for every MA tester of `isolatedProperty n` at `ε ≤ 1 / 20`.
+  `(p + 2) * s = Ω(√n / log n)` lower bound for every MA tester of `isolatedProperty n` at
+  `ε ≤ 1 / 20`.
 * `Cslib.DistributionTesting.Interactive.exponential_separation_ip_vs_am`: flagship cross-track
   Chiesa-Gur Theorems 4 + 5 separation combined with `isolatedIP_isPerfectHVZK`: for
   `isolatedProperty n`, `isolatedIP` is a 1-round private-coin, Perfect HVZK distribution IP with
@@ -169,10 +170,14 @@ testers** [ChiesaGur2018, Theorems 4 and 5, p. 53:5]: for every domain size `n �
    and Perfect HVZK with simulator budget `qSim = k` (zero extra samples).
 2. Every `r`-round public-coin AM distribution tester for `isolatedProperty n` at proximity `ε`
    with communication bound `c` bits and `s` samples satisfies
-   `(√n / 17 - 1) / Nat.clog 2 n ≤ 18 * (c + 3) * s` (`c * s = Ω(√n / log n)`).
+   `(√n / 17 - 1) / Nat.clog 2 n ≤ 18 * (c + 3) * s`.
 3. Every MA distribution tester for `isolatedProperty n` at proximity `ε` with proof bound `p` bits
    and `s` samples satisfies
-   `(√n / 17 - 1) / Nat.clog 2 n ≤ 18 * (p + 2) * s` (`p * s = Ω(√n / log n)`). -/
+   `(√n / 17 - 1) / Nat.clog 2 n ≤ 18 * (p + 2) * s`.
+
+For `c ≥ 1` or `p ≥ 1`, respectively, the additive constants can be absorbed into the bit bounds.
+At zero bits, a proof-free tester can use an empty AM transcript or a single MA proof of type
+`Unit`, so the unshifted products vanish regardless of sample complexity. -/
 theorem exponential_separation_ip_vs_am {n : ℕ} (hn : 2 ≤ n) {ε : ℝ}
     (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 20) :
     let k : ℕ := ⌈3 / ε⌉₊
