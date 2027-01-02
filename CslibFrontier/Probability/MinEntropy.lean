@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
 
@@ -185,13 +186,7 @@ theorem le_minEntropy_map_snd [Fintype α] (Q : PMF (α × β))
   have hcard_pos : (0 : ℝ) < Fintype.card α := Nat.cast_pos.mpr Fintype.card_pos
   rw [le_minEntropy_iff] at hQ ⊢
   intro y
-  have hsum : ((Q.map Prod.snd) y).toReal = ∑ a : α, (Q (a, y)).toReal := by
-    rw [show (Q.map Prod.snd) y = ∑ a : α, Q (a, y) by
-      rw [PMF.map_apply, tsum_prod', tsum_fintype]
-      exact Finset.sum_congr rfl fun a _ => by
-        rw [tsum_eq_single y (fun b hb => ite_eq_right (Ne.symm hb)), ite_eq_left rfl],
-      ENNReal.toReal_sum fun a _ => PMF.apply_ne_top Q (a, y)]
-  rw [hsum]
+  rw [map_snd_apply, tsum_fintype, ENNReal.toReal_sum fun a _ => PMF.apply_ne_top Q (a, y)]
   calc ∑ a : α, (Q (a, y)).toReal
       ≤ ∑ _a : α, (2 : ℝ) ^ (-(k + Real.logb 2 (Fintype.card α))) :=
         Finset.sum_le_sum fun a _ => hQ (a, y)

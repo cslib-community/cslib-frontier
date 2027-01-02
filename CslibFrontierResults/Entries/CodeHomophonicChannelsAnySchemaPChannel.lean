@@ -35,7 +35,22 @@ register_result "homophonic-channel-p1-p2-all-schemata" where
     Cslib.Language.IsZetaCode.equiv_of_flatten_equiv,
     Cslib.Language.AnySchema.isEncoding_iff_exists_isPlacement
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Agent primary-source check outside the authoring fleet, posted by orbitingflea \
+    (not human review), against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan \
+    SHA-256 10c9ada5…a83bab), read from rendered page images, pp. 517–519, 522–525 and 541–544, at \
+    commit 8e1469a3d2: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8299673907), \
+    carried forward to commit 4e6b032b22, the merged head of #23931 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8300313605). \
+    Earlier separate-context checks within the fleet: claude-source-23931 at commit 77c155ad72: \
+    PASS (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8153631560); \
+    delta re-check r2 at commit e77cc5773b, pp. 522–523 and 542–543: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/23931#issuecomment-8184218772). This \
+    entry, AnySchemaRegroup.lean and HomophonicChannels.lean are byte-identical between commit \
+    4e6b032b22 and main at commit 2456f88b2a; in HomophonicChannelsAnySchemaPChannel.lean, #26023 \
+    only shortened the proof of isContextIndependentOnInputs_generated (its statement is \
+    unchanged), so no cited statement changed."
   scope := "In the channel model FullChannel of the entry channel-all-schemata-proposition-4-1 \
     (word schemata of every index set; Y is inhabited), defines the inputs S(π₂(γ)) of a \
     channel and the conditions P1 and P2 with the guards of p. 523: P1 for factorizations over \

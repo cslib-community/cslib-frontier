@@ -60,3 +60,8 @@ This is a library application of those results.
 It sums coefficients at equal exponents before testing divisibility.
 Given exactly the leading exponents of the nonzero divisors, `findReducible?` returns a reducible exponent or certifies `IsNormalRem` from [Buchberger.lean](../../CslibFrontier/Foundations/RingTheory/DicksonLemmaBuchbergerGroebnerAndHilbertPolynomial/Buchberger.lean).
 The check alone does not establish congruence modulo an ideal or implement valued-field division.
+
+[Leading.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Leading.lean) computes the lexicographic leading term with variable zero first.
+It compares only exponents whose combined coefficient survives cancellation.
+For a list of sparse divisors, `mem_leadingPowers_iff` discharges the leading-exponent condition of `findReducible?_spec`.
+Zero polynomials contribute no exponent, while nonzero constants contribute the zero vector.
