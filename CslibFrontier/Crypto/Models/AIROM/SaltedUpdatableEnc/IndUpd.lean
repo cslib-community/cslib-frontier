@@ -9,8 +9,10 @@ module
 
 public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.IndCpa
 import CslibFrontier.Tactic.Negligible
+import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -20,7 +22,9 @@ This module defines the adaptive `IND-UPD` (fresh-vs-updated ciphertext unlinkab
 and `AI-ROM` game for symmetric-epoch salted random-oracle updatable encryption and proves concrete
 and asymptotic `BF-ROM`, pure-`ROM`, and `AI-ROM` bounds by reducing directly to `IND$-CPA`.
 
-In `ueIndUpdExp corrupt tokSet eStar q side B`:
+In `ueIndUpdExp corrupt tokSet eStar q side B` (where `corrupt`, `tokSet`, and `eStar` are
+statically fixed and encryption/update-token oracle queries occur only post-challenge, with no
+pre-challenge oracle phase):
 1. The adversary receives `(salt, corruptKeys)` and chooses `(srcEpoch, msgUpdated, msgFresh, st0)`.
 2. The challenger draws fresh nonces `r0, rStar : N` and computes `ct0 = ueEnc a (ks srcEpoch) H
    r0 msgUpdated`.
@@ -60,7 +64,7 @@ reduction valid for every `srcEpoch : Fin E` (including corrupted epochs).
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Adaptive `IND-UPD` Interface, Experiment, and Game -/
 
@@ -305,7 +309,6 @@ private theorem run_ueCpaRealLoop_running {Salt K N State : Type} {E mLen : ℕ}
             (some (st', _))))
       | upd _ _ _ =>
         dsimp only
-        classical
         split_ifs
         · simp only [run_bind, run_sample]
           exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
@@ -377,7 +380,6 @@ private theorem run_ueCpaIdealLoop_running {Salt K N State : Type} {E mLen : ℕ
             run_ueCpaIdealLoop_running corrupt tokSet eStar side a ks H ct0 ctStar st0 B rem
               (some (st', _)))
       | upd e₁ e₂ _ =>
-        classical
         by_cases hedge : (e₁, e₂) ∈ tokSet
         · simp only [hedge, ↓reduceIte, run_bind, run_sample]
           refine congrArg _ (funext fun _ => ?_)
@@ -534,12 +536,10 @@ public theorem airom_saltedUE_indUpd_zero_advice_le {q T : ℕ}
             (Fintype.card K : ℝ) +
           (((q + 2) * (q + 2) : ℕ) : ℝ) / (Fintype.card N : ℝ)) := by
   let σ0 : BitString 0 := fun i => i.elim0
-  have hconst (side : Bool) : ueIndUpdGame corrupt tokSet eStar q side A =
-      evalAgainstOracle (uniformOracle (UEDomain Salt K N) (BitString mLen))
-        (ueIndUpdExp corrupt tokSet eStar q side (A.online σ0)) :=
-    congrArg ((uniformOracle (UEDomain Salt K N) (BitString mLen)).bind ·) (funext fun H =>
-      by rw [show A.preprocess H = σ0 from Subsingleton.elim _ _])
-  rw [hconst false, hconst true]
+  rw [ueIndUpdGame, ueIndUpdGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) σ0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) σ0]
+  simp only [bfromGame_eq, BitFixingOracle.toPMF_empty_eq_uniformOracle]
   exact rom_saltedUE_indUpd_le corrupt tokSet eStar hClean (A.online σ0) (hA.online_bounded σ0)
 
 /-- **`AI-ROM` Salted Updatable Encryption `IND-UPD` Bound (general `1 <= P`).** -/
@@ -565,8 +565,9 @@ public theorem airom_saltedUE_indUpd_le {S q T P : ℕ}
     (fun _ hB => isQueryBounded_ueIndUpdExp corrupt tokSet eStar true hB) A hA hP hslack fun O σ =>
       bfrom_saltedUE_indUpd_le O corrupt tokSet eStar hClean (A.online σ) (hA.online_bounded σ)
 
-/-- **Balanced Square-Root `AI-ROM` `IND-UPD` Bound.** Optimizes `P` via
-`Cslib.Crypto.AIROM.airom_sqrt_of_exp_le` for all `S, q, T : Nat` and `0 < slack`. -/
+/-- **Balanced Square-Root `AI-ROM` `IND-UPD` Bound.** Optimizes `P` directly in
+`airom_saltedUE_indUpd_le` via `Cslib.Crypto.AIROM.airom_sqrt_of_exp_le` for all `S, q, T : Nat`
+and `0 < slack`. -/
 public theorem airom_saltedUE_indUpd_sqrt_le {S q T : ℕ}
     (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (eStar : Fin E)
     (hClean : ∀ e ∈ corrupt, ¬ ueReachable tokSet eStar e)
@@ -575,29 +576,46 @@ public theorem airom_saltedUE_indUpd_sqrt_le {S q T : ℕ}
     (Game.advantage
       (ueIndUpdGame corrupt tokSet eStar q false A)
       (ueIndUpdGame corrupt tokSet eStar q true A) : ℝ) ≤
-      2 * ((1 + 2 * Real.log 2) *
-          Real.sqrt (((ueComponent tokSet eStar).card : ℝ) * ((S : ℝ) + slack) *
-            (((q + 3) * T + 2 * (q + 2) : ℕ) : ℝ) /
+      (1 + 2 * Real.log 2) *
+          Real.sqrt (2 * ((ueComponent tokSet eStar).card : ℝ) * ((S : ℝ) + slack) *
+            (((q + 2) * T + 2 * q + 3 : ℕ) : ℝ) /
             ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ))) +
-        ((ueComponent tokSet eStar).card : ℝ) /
+        2 * ((ueComponent tokSet eStar).card : ℝ) /
           ((Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)) +
-        ((ueComponent tokSet eStar).card : ℝ) * (((q + 3) * T + 2 * (q + 2) : ℕ) : ℝ) /
-          (Fintype.card K : ℝ) +
-        (((q + 2) * (q + 2) : ℕ) : ℝ) / (Fintype.card N : ℝ) +
-        (2 : ℝ) ^ (-slack)) := by
-  let emb (side : Bool) : UECpaAdversary Salt K E corrupt N (EmbedUpdState N mLen State) mLen S :=
-    { preprocess := A.preprocess, online := fun σ => embedUpdToCpa eStar side (A.online σ) }
-  have hbound (side : Bool) := airom_saltedUE_indCpa_sqrt_le (q := q + 2) corrupt tokSet eStar
-    hClean (emb side) (AIROMAdversary.isQueryBounded_of_forall fun σ =>
-      isQueryBounded_embedUpdToCpa eStar side (hA.online_bounded σ)) hslack
-  have hq3 : q + 2 + 1 = q + 3 := by omega
-  have hf := hbound false
-  have ht := hbound true
-  rw [ueIndUpdGame_eq_embed corrupt tokSet eStar q false A,
-    ueIndUpdGame_eq_embed corrupt tokSet eStar q true A]
-  refine (NNReal.coe_le_coe.mpr
-    (adv_le_add_of_mid_eq (ueCpaIdealGame_embed_eq corrupt tokSet eStar q A))).trans ?_
-  simp only [NNReal.coe_add, hq3] at hf ht ⊢
+        2 * (((ueComponent tokSet eStar).card : ℝ) * (((q + 3) * T + 2 * (q + 2) : ℕ) : ℝ) /
+            (Fintype.card K : ℝ) +
+          (((q + 2) * (q + 2) : ℕ) : ℝ) / (Fintype.card N : ℝ)) +
+        (2 : ℝ) ^ (-slack) := by
+  have hU_pos : (0 : ℝ) < (ueComponent tokSet eStar).card := by
+    exact_mod_cast Finset.card_pos.mpr ⟨eStar, self_mem_ueComponent tokSet eStar⟩
+  have hSK_pos : (0 : ℝ) < (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ) := by
+    exact_mod_cast Nat.mul_pos (Fintype.card_pos (α := Salt)) (Fintype.card_pos (α := K))
+  set uC : ℝ := ((ueComponent tokSet eStar).card : ℝ)
+  set SK : ℝ := (Fintype.card Salt : ℝ) * (Fintype.card K : ℝ)
+  set tU : ℝ := (((q + 2) * T + 2 * q + 3 : ℕ) : ℝ)
+  set tU' : ℝ := (((q + 3) * T + 2 * (q + 2) : ℕ) : ℝ)
+  have h := airom_sqrt_of_exp_le
+    (adv := (Game.advantage (ueIndUpdGame corrupt tokSet eStar q false A)
+      (ueIndUpdGame corrupt tokSet eStar q true A) : ℝ))
+    (SK := SK / (2 * uC)) (num := ((S : ℝ) + slack) * tU)
+    (rest := 2 * (uC * tU' / (Fintype.card K : ℝ) + (((q + 2) * (q + 2) : ℕ) : ℝ) /
+      (Fintype.card N : ℝ)))
+    (slack := slack) (div_pos hSK_pos (by positivity)) (by positivity) fun P hP => by
+      have hp := airom_saltedUE_indUpd_le (q := q) corrupt tokSet eStar hClean A hA hP hslack
+      have h1 : 2 * (uC * (P : ℝ) / SK) = (P : ℝ) / (SK / (2 * uC)) := by
+        field_simp [hU_pos.ne', hSK_pos.ne']
+      have h2 : Real.log 2 * ((S : ℝ) + slack) * tU / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * tU) / (P : ℝ) := by ring
+      change _ ≤ 2 * (uC * (P : ℝ) / SK + uC * tU' / (Fintype.card K : ℝ) +
+          (((q + 2) * (q + 2) : ℕ) : ℝ) / (Fintype.card N : ℝ)) +
+          2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * tU / (P : ℝ)))) +
+          (2 : ℝ) ^ (-slack) at hp
+      rw [h2] at hp
+      linarith
+  have hrad : ((S : ℝ) + slack) * tU / (SK / (2 * uC)) = 2 * uC * ((S : ℝ) + slack) * tU / SK := by
+    field_simp [hU_pos.ne', hSK_pos.ne']
+  have hinv : 1 / (SK / (2 * uC)) = 2 * uC / SK := by field_simp [hU_pos.ne', hSK_pos.ne']
+  rw [hrad, hinv] at h
   linarith
 
 end MainBounds

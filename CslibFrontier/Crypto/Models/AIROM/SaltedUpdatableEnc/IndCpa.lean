@@ -11,6 +11,7 @@ public import Cslib.Crypto.Negligible
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Collision
+import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Hybrid
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -51,7 +52,7 @@ unconditional `(P, T)`-`BF-ROM` bound
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Concrete and Asymptotic `IND$-CPA` Security Theorems -/
 
@@ -125,13 +126,10 @@ public theorem airom_saltedUE_indCpa_zero_advice_le {q T : ℕ}
           (Fintype.card K : ℝ) +
         ((q * q : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
   let σ0 : BitString 0 := fun i => i.elim0
-  have hconst (exp : UECpaOnline Salt K E corrupt N State mLen →
-      ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) Bool) :
-      airomGame exp A = evalAgainstOracle (uniformOracle (UEDomain Salt K N) (BitString mLen))
-        (exp (A.online σ0)) := by
-    refine congrArg ((uniformOracle (UEDomain Salt K N) (BitString mLen)).bind ·) (funext fun H =>
-      by rw [show A.preprocess H = σ0 from Subsingleton.elim _ _])
-  rw [ueCpaRealGame, ueCpaIdealGame, hconst, hconst]
+  rw [ueCpaRealGame, ueCpaIdealGame,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) σ0,
+    airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) σ0]
+  simp only [bfromGame_eq, BitFixingOracle.toPMF_empty_eq_uniformOracle]
   exact rom_saltedUE_indCpa_le corrupt tokSet eStar hClean (A.online σ0) (hA.online_bounded σ0)
 
 /-- **`AI-ROM` Salted Updatable Encryption `IND$-CPA` Bound (general `1 <= P`).** -/
@@ -199,7 +197,8 @@ public theorem airom_saltedUE_indCpa_sqrt_le {S q T : ℕ}
           ((q * q : ℕ) : ℝ) / (Fintype.card N : ℝ) +
           2 * (1 - Real.exp (-(Real.log 2 * ((S : ℝ) + slack) * tE / (P : ℝ)))) +
           (2 : ℝ) ^ (-slack) at hp
-      rw [h1, h2] at hp; linarith
+      rw [h1, h2] at hp
+      linarith
   have hrad : ((S : ℝ) + slack) * tE / (SK / uC) = uC * ((S : ℝ) + slack) * tE / SK := by
     field_simp [hU_pos.ne', hSK_pos.ne']
   have hinv : 1 / (SK / uC) = uC / SK := by field_simp [hU_pos.ne', hSK_pos.ne']
@@ -238,7 +237,9 @@ private theorem ueCpa_asymp_step {E Ucard S q T Scard Kcard Ncard n : ℕ} {adv 
         ((E * ((q + 1) * T + 2 * q) : ℕ) : ℝ) *
           ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) +
             ((n + 1 : ℕ) : ℝ) / ((Scard : ℝ) * (Kcard : ℝ))) := by
-      simp only [tE]; push_cast; ring
+      simp only [tE]
+      push_cast
+      ring
     exact h1.trans (h2.le.trans (by gcongr))
   have hts : (1 + 2 * Real.log 2) * Real.sqrt ((Ucard : ℝ) * ((S : ℝ) + ((n + 1 : ℕ) : ℝ)) * tE /
       ((Scard : ℝ) * (Kcard : ℝ))) ≤
@@ -252,7 +253,9 @@ private theorem ueCpa_asymp_step {E Ucard S q T Scard Kcard Ncard n : ℕ} {adv 
   have hsum : (E : ℝ) / (2 : ℝ) ^ n + (E : ℝ) * tE / (2 : ℝ) ^ n +
       ((q * q : ℕ) : ℝ) / (2 : ℝ) ^ n =
       ((E + E * ((q + 1) * T + 2 * q) + q * q : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    simp only [tE]; push_cast; ring
+    simp only [tE]
+    push_cast
+    ring
   linarith
 
 /-- **Asymptotic `AI-ROM` Salted Updatable Encryption `IND$-CPA` Security.** For polynomially

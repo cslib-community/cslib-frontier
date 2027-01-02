@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.IndUpd
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Crypto.Models.AIROM.SaltedUpdatableEnc.IndCpa
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -54,7 +54,7 @@ followed by closed non-vacuity and edge-case examples.
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Unsalted Oracle-Table Encoding and Membership Test -/
 
@@ -147,6 +147,22 @@ private theorem sum_pmf_le_const {α : Type} [Fintype α] (μ : PMF α) (f : α 
   (Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
+private theorem avg_unif_bool_le {α : Type} [Fintype α] [Nonempty α] (p : α → Bool)
+    (s : Finset α) {c : ℝ} (hsub : ∀ x, p x = true → x ∈ s) (hcard : (s.card : ℝ) ≤ c) :
+    ∑ x : α, ((PMF.uniformOfFintype α) x).toReal * ((PMF.pure (p x)) true).toReal ≤
+      c / (Fintype.card α : ℝ) := by
+  classical
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, PMF.pure_apply,
+    apply_ite ENNReal.toReal, ENNReal.toReal_one, ENNReal.toReal_zero]
+  rw [inv_mul_eq_div]
+  refine div_le_div_of_nonneg_right ?_ (by positivity)
+  have hle : ((Finset.univ.filter fun x => p x = true).card : ℝ) ≤ c :=
+    (by exact_mod_cast Finset.card_le_card fun x hx =>
+      hsub x (Finset.mem_filter.mp hx).2 : _ ≤ (s.card : ℝ)).trans hcard
+  refine (le_of_eq ?_).trans hle
+  rw [← Finset.sum_boole]
+  exact Finset.sum_congr rfl fun x _ => by by_cases h : p x = true <;> simp [h, eq_comm]
+
 private theorem prob_unsaltedCpaIdeal_le {K N : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype N] [Nonempty N] [DecidableEq N]
     {E mLen S : ℕ} (corrupt : Finset (Fin E)) (tokSet : Finset (Fin E × Fin E)) (eStar : Fin E)
@@ -163,24 +179,15 @@ private theorem prob_unsaltedCpaIdeal_le {K N : Type}
     have hinv := Function.leftInverse_invFun (unsaltedTableEmb hS).injective tbl
     simp only [ueCpaIdealExp, ueCpaIdealLoop, unsaltedUECpaTableAdversary, self_mem_ueComponent,
       ↓reduceIte, run_bind, run_sample, run_pure, pure_bind, ProbComp.probability_bind,
-      ProbComp.eval_uniform, show Function.invFun (unsaltedTableEmb hS)
+      ProbComp.eval_uniform, ProbComp.eval_pure, show Function.invFun (unsaltedTableEmb hS)
         (unsaltedTableEmb hS fun p => H ((), p.1, p.2)) = tbl from hinv]
-    have havg (r : N) :
-        ∑ u : BitString mLen,
-          ((PMF.uniformOfFintype (BitString mLen)) u).toReal *
-            ((PMF.pure (unsaltedMemPred tbl ⟨r, u⟩)) true).toReal ≤
-          (Fintype.card K : ℝ) / (2 : ℝ) ^ mLen := by
-      simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, BitString.card, Nat.cast_pow,
-        Nat.cast_ofNat, ← Finset.mul_sum, PMF.pure_apply, apply_ite ENNReal.toReal,
-        ENNReal.toReal_one, ENNReal.toReal_zero]
-      rw [inv_mul_eq_div]
-      refine (div_le_div_of_nonneg_right (le_of_eq ?_) (by positivity)).trans
-        (div_le_div_of_nonneg_right (card_filter_unsaltedMemPred_le tbl r) (by positivity))
-      rw [← Finset.sum_boole]
-      exact Finset.sum_congr rfl fun x _ => by
-        by_cases h : unsaltedMemPred tbl ⟨r, x⟩ = true <;> simp [h, eq_comm]
     exact sum_pmf_le_const _ _ fun _ => sum_pmf_le_const _ _ fun _ => sum_pmf_le_const _ _
-      fun r => by simpa only [ProbComp.eval_pure] using havg r
+      fun r => by
+        simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+          avg_unif_bool_le (fun u => unsaltedMemPred tbl ⟨r, u⟩)
+            (Finset.univ.filter fun u => unsaltedMemPred tbl ⟨r, u⟩ = true)
+            (fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+            (card_filter_unsaltedMemPred_le tbl r)
   rw [ueCpaIdealGame, airomGame, Probability.PMF.bind_apply_toReal]
   exact sum_pmf_le_const _ _ hinner
 
@@ -252,61 +259,11 @@ private theorem prob_unsaltedUpdFalse_eq_one {K N : Type}
           ⟨rStar, H ((), ks srcEpoch, r0) + (H ((), ks srcEpoch, r0) + H ((), ks eStar, rStar))⟩ =
           true :=
       decide_eq_true ⟨ks eStar, BitString.add_cancel_left _ _⟩
-    simp_rw [hmem, PMF.pure_apply, ite_true, ENNReal.toReal_one, mul_one]
-    simp
+    simp_rw [hmem, PMF.pure_apply, ite_true, ENNReal.toReal_one, mul_one,
+      ← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
   rw [ueIndUpdGame, airomGame, Probability.PMF.bind_apply_toReal]
   simp_rw [hinner, mul_one]
   exact Probability.PMF.sum_toReal _
-
-private theorem prob_unsaltedUpd_pair_eq {K N : Type}
-    [Fintype K] [DecidableEq K] [Fintype N] [DecidableEq N]
-    {mLen : ℕ} (k k' : K) (r : N) (hne : k' ≠ k) :
-    ∑ H : UEDomain Unit K N → BitString mLen,
-      (uniformOracle (UEDomain Unit K N) (BitString mLen) H).toReal *
-        (if (fun _ => true) + H ((), k, r) = H ((), k', r) then (1 : ℝ) else 0) =
-      1 / (2 : ℝ) ^ mLen := by
-  let emb : Fin 2 ↪ UEDomain Unit K N :=
-    ⟨fun i => if i = 0 then ((), k, r) else ((), k', r), fun i j hij => by
-      fin_cases i <;> fin_cases j <;> simp_all [Ne.symm hne]⟩
-  have hmarg := Probability.PMF.uniformOfFintype_pi_map_comp_embedding
-    (α := BitString mLen) emb
-  have heq : (uniformOracle (UEDomain Unit K N) (BitString mLen)).bind
-      (fun H => PMF.pure (decide ((fun _ => true) + H ((), k, r) = H ((), k', r)))) =
-    (PMF.uniformOfFintype (Fin 2 → BitString mLen)).bind
-      (fun g => PMF.pure (decide ((fun _ => true) + g 0 = g 1))) := by
-    rw [show uniformOracle (UEDomain Unit K N) (BitString mLen) =
-        PMF.uniformOfFintype (UEDomain Unit K N → BitString mLen) from rfl, ← hmarg,
-      PMF.bind_map]
-    rfl
-  have hval := congrArg (fun p : PMF Bool => (p true).toReal) heq
-  rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal] at hval
-  refine (Eq.trans ?_ hval).trans ?_
-  · exact Finset.sum_congr rfl fun H _ => by
-      by_cases h : (fun _ => true) + H ((), k, r) = H ((), k', r) <;>
-        simp [h, PMF.pure_apply, eq_comm]
-  · simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, PMF.pure_apply,
-      apply_ite ENNReal.toReal, ENNReal.toReal_one, ENNReal.toReal_zero]
-    have hcard : (Fintype.card (Fin 2 → BitString mLen) : ℝ) = ((2 : ℝ) ^ mLen) ^ 2 := by
-      simp [sq]
-    have hflt : (Finset.univ.filter fun g : Fin 2 → BitString mLen =>
-        (fun _ => true) + g 0 = g 1).card = 2 ^ mLen := by
-      refine (Finset.card_bij (fun g _ => g 0) (fun _ _ => Finset.mem_univ _)
-        (fun g₁ hg₁ g₂ hg₂ h0 => by
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg₁ hg₂
-          funext i; fin_cases i
-          · exact h0
-          · simp [← hg₁, ← hg₂, h0])
-        (fun x _ => ⟨fun i => if i = 0 then x else (fun _ => true) + x, by simp, by simp⟩)).trans
-        (by rw [Finset.card_univ, BitString.card])
-    have hsum_eq : (∑ x : Fin 2 → BitString mLen,
-        @ite ℝ (true = decide ((fun _ => true) + x 0 = x 1))
-          (Classical.propDecidable _) (1 : ℝ) 0) = (2 : ℝ) ^ mLen := by
-      refine (Finset.sum_congr rfl (g := fun x =>
-        if (fun _ => true) + x 0 = x 1 then (1 : ℝ) else 0) fun x _ => by
-          by_cases h : (fun _ => true) + x 0 = x 1 <;> simp [h]).trans ?_
-      rw [Finset.sum_boole, hflt, Nat.cast_pow, Nat.cast_ofNat]
-    rw [hcard, hsum_eq]
-    field_simp [show (2 : ℝ) ^ mLen ≠ 0 by positivity]
 
 private theorem prob_unsaltedUpd_hit_le {K N : Type}
     [Fintype K] [DecidableEq K] [Fintype N] [DecidableEq N]
@@ -317,43 +274,39 @@ private theorem prob_unsaltedUpd_hit_le {K N : Type}
           ⟨r, (fun _ => true) + H ((), k, r)⟩)) true).toReal ≤
       (Fintype.card K : ℝ) / (2 : ℝ) ^ mLen := by
   classical
+  have : Nonempty K := ⟨k⟩
+  have : Nonempty N := ⟨r⟩
   set m1 : BitString mLen := fun _ => true
-  calc ∑ H, (uniformOracle _ _ H).toReal *
-          ((PMF.pure (unsaltedMemPred (fun p => H ((), p.1, p.2))
-            ⟨r, m1 + H ((), k, r)⟩)) true).toReal
-      ≤ ∑ H, (uniformOracle _ _ H).toReal *
-          ∑ k' : K, if m1 + H ((), k, r) = H ((), k', r) then (1 : ℝ) else 0 := by
-        refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        by_cases hex : ∃ k' : K, m1 + H ((), k, r) = H ((), k', r)
-        · obtain ⟨k', hk'⟩ := hex
-          have hpred : unsaltedMemPred (fun p => H ((), p.1, p.2)) ⟨r, m1 + H ((), k, r)⟩ =
-              true := decide_eq_true ⟨k', hk'⟩
-          rw [hpred, PMF.pure_apply_self, ENNReal.toReal_one]
-          exact (Finset.single_le_sum (fun _ _ => by split_ifs <;> norm_num)
-            (Finset.mem_univ k')).trans_eq' (by simp [hk'])
-        · simp [unsaltedMemPred, hex, PMF.pure_apply]
-    _ = ∑ k' : K, ∑ H, (uniformOracle _ _ H).toReal *
-          (if m1 + H ((), k, r) = H ((), k', r) then (1 : ℝ) else 0) := by
-        simp_rw [Finset.mul_sum]; exact Finset.sum_comm
-    _ ≤ ∑ _ : K, (1 / (2 : ℝ) ^ mLen) := by
-        refine Finset.sum_le_sum fun k' _ => ?_
-        by_cases hk' : k' = k
-        · subst hk'
-          by_cases hm : mLen = 0
-          · subst hm
-            simp only [pow_zero, div_one]
-            exact sum_pmf_le_const _ _ fun _ => by split_ifs <;> norm_num
-          · have hm1 : m1 ≠ 0 := fun h0 => by
-              have hbit := congrFun h0 ⟨0, Nat.pos_of_ne_zero hm⟩; simp [m1] at hbit
-            have hzero (H : UEDomain Unit K N → BitString mLen) :
-                (if m1 + H ((), k', r) = H ((), k', r) then (1 : ℝ) else 0) = 0 :=
-              ite_eq_right_iff.mpr fun heq => absurd (by
-                have := congrArg (· + H ((), k', r)) heq
-                simpa [BitString.add_cancel_right] using this) hm1
-            simp_rw [hzero, mul_zero, Finset.sum_const_zero]; positivity
-        · exact (prob_unsaltedUpd_pair_eq k k' r hk').le
-    _ = (Fintype.card K : ℝ) / (2 : ℝ) ^ mLen := by
-        rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]; ring
+  by_cases hm : mLen = 0
+  · subst hm
+    have hK1 : (1 : ℝ) ≤ Fintype.card K := by exact_mod_cast Fintype.card_pos (α := K)
+    simp only [pow_zero, div_one]
+    exact (sum_pmf_le_const _ _ fun _ => Probability.PMF.toReal_apply_le_one _ _).trans hK1
+  · have hm1 : m1 ≠ 0 := fun h0 => by simpa [m1] using congrFun h0 ⟨0, Nat.pos_of_ne_zero hm⟩
+    let x₀ : UEDomain Unit K N := ((), k, r)
+    let pred (H : UEDomain Unit K N → BitString mLen) :=
+      unsaltedMemPred (fun p => H ((), p.1, p.2)) ⟨r, m1 + H x₀⟩
+    have hval := congrArg (fun p : PMF Bool => (p true).toReal)
+      (Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
+        (p := fun _ : UEDomain Unit K N → BitString mLen => x₀) (fun _ _ => rfl)
+        (fun H => PMF.pure (pred H))).symm
+    rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal] at hval
+    rw [show uniformOracle (UEDomain Unit K N) (BitString mLen) = PMF.uniformOfFintype _ from rfl,
+      hval]
+    refine sum_pmf_le_const _ _ fun H => ?_
+    rw [Probability.PMF.bind_apply_toReal]
+    simpa only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] using
+      avg_unif_bool_le (fun v => pred (Function.update H x₀ v))
+        (Finset.univ.image fun k' : K => m1 + H ((), k', r)) (fun v hv => by
+          simp only [pred, unsaltedMemPred, decide_eq_true_eq, Function.update_self] at hv
+          obtain ⟨k', hk'⟩ := hv
+          have hne : k' ≠ k := fun heq => hm1 (by
+            subst heq
+            simpa [x₀, BitString.add_cancel_right] using congrArg (· + v) hk')
+          rw [Function.update_of_ne (fun h => hne (by simpa [x₀] using h))] at hk'
+          exact Finset.mem_image.mpr ⟨k', Finset.mem_univ k', by
+            simpa [BitString.add_cancel_left] using (congrArg (m1 + ·) hk').symm⟩)
+        (by exact_mod_cast Finset.card_image_le)
 
 private theorem prob_unsaltedUpdTrue_le {K N : Type}
     [Fintype K] [Nonempty K] [DecidableEq K] [Fintype N] [Nonempty N] [DecidableEq N]
@@ -363,52 +316,34 @@ private theorem prob_unsaltedUpdTrue_le {K N : Type}
       (unsaltedUEUpdTableAdversary corrupt srcEpoch hS)] ≤
       (Fintype.card K : ℝ) / (2 : ℝ) ^ mLen := by
   classical
-  have hN_ne : (Fintype.card N : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := N)
-  have hKs_ne : (Fintype.card (Fin E → K) : ℝ) ≠ 0 := by
-    exact_mod_cast Fintype.card_ne_zero (α := Fin E → K)
   set m1 : BitString mLen := fun _ => true
-  rw [ueIndUpdGame, airomGame, Probability.PMF.bind_apply_toReal]
-  have hsimp (H : UEDomain Unit K N → BitString mLen) :
+  have hinner (H : UEDomain Unit K N → BitString mLen) :
       Pr[(ueIndUpdExp corrupt tokSet eStar 0 true
         ((unsaltedUEUpdTableAdversary corrupt srcEpoch hS).online
           ((unsaltedUEUpdTableAdversary corrupt srcEpoch hS).preprocess H))).run
         fun x => pure (H x)] =
-      (Fintype.card (Fin E → K) : ℝ)⁻¹ * ∑ ks : Fin E → K,
-        (Fintype.card N : ℝ)⁻¹ * ∑ rStar : N,
+      ∑ ks : Fin E → K, (PMF.uniformOfFintype (Fin E → K) ks).toReal *
+        ∑ rStar : N, (PMF.uniformOfFintype N rStar).toReal *
           ((PMF.pure (unsaltedMemPred (fun p => H ((), p.1, p.2))
             ⟨rStar, m1 + H ((), ks eStar, rStar)⟩)) true).toReal := by
     have hinv := Function.leftInverse_invFun (unsaltedTableEmb hS).injective
       (fun p : K × N => H ((), p.1, p.2))
+    have hN_ne : (Fintype.card N : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := N)
     simp only [ueIndUpdExp, ueCpaRealLoop, unsaltedUEUpdTableAdversary, ueEncM, ↓reduceIte,
       run_bind, run_sample, run_query, run_pure, pure_bind, ProbComp.probability_bind,
-      ProbComp.eval_uniform, ProbComp.eval_pure, hinv,
-      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one,
-      inv_one, one_mul, Finset.univ_unique, PUnit.default_eq_unit, Finset.sum_singleton,
-      ← Finset.mul_sum]
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum,
+      ProbComp.eval_uniform, ProbComp.eval_pure, hinv, Fintype.sum_unique,
+      Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, Nat.cast_one, inv_one,
+      one_mul, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       inv_mul_cancel_left₀ hN_ne, m1]
-  simp_rw [hsimp, Finset.mul_sum]
+  rw [ueIndUpdGame, airomGame, Probability.PMF.bind_apply_toReal]
+  simp_rw [hinner, Finset.mul_sum]
   rw [Finset.sum_comm]
-  refine (Finset.sum_le_sum
-    (g := fun _ => (Fintype.card (Fin E → K) : ℝ)⁻¹ * ((Fintype.card K : ℝ) / (2 : ℝ) ^ mLen))
-    fun ks _ => ?_).trans_eq (by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_inv_cancel_left₀ hKs_ne])
+  simp_rw [mul_left_comm _ ((PMF.uniformOfFintype (Fin E → K) _).toReal), ← Finset.mul_sum]
+  refine sum_pmf_le_const _ _ fun ks => ?_
+  simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm]
-  refine (Finset.sum_le_sum
-    (g := fun _ => (Fintype.card (Fin E → K) : ℝ)⁻¹ *
-      ((Fintype.card N : ℝ)⁻¹ * ((Fintype.card K : ℝ) / (2 : ℝ) ^ mLen)))
-    fun rStar _ => ?_).trans_eq (by
-    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_left_comm _
-      (Fintype.card (Fin E → K) : ℝ)⁻¹, mul_inv_cancel_left₀ hN_ne])
-  refine (Finset.sum_congr rfl fun H _ => (by ring : _ =
-    (Fintype.card (Fin E → K) : ℝ)⁻¹ * ((Fintype.card N : ℝ)⁻¹ *
-      ((uniformOracle (UEDomain Unit K N) (BitString mLen) H).toReal *
-        ((PMF.pure (unsaltedMemPred (fun p => H ((), p.1, p.2))
-          ⟨rStar, m1 + H ((), ks eStar, rStar)⟩)) true).toReal)))).trans_le ?_
-  rw [← Finset.mul_sum, ← Finset.mul_sum]
-  exact mul_le_mul_of_nonneg_left
-    (mul_le_mul_of_nonneg_left (prob_unsaltedUpd_hit_le (ks eStar) rStar) (by positivity))
-    (by positivity)
+  simp_rw [mul_left_comm _ ((PMF.uniformOfFintype N _).toReal), ← Finset.mul_sum]
+  exact sum_pmf_le_const _ _ fun rStar => prob_unsaltedUpd_hit_le (ks eStar) rStar
 
 /-- **Unsalted `IND-UPD` Fixed-Advice Break.** Whenever `|K| * |N| * mLen <= S`, the zero-RO-query
 `unsaltedUEUpdTableAdversary` breaks unsalted (`Salt = Unit`) updatable encryption `IND-UPD` at
@@ -472,13 +407,16 @@ public theorem salted_vs_unsalted_ue_separation :
     | tail _ hadj => simp [ueTokAdj, tokSet] at hadj
   have hUcard : (ueComponent tokSet eStar).card = 1 := by
     have heq : ueComponent tokSet eStar = {eStar} := by
-      ext e; simp only [mem_ueComponent_iff, Finset.mem_singleton]
+      ext e
+      simp only [mem_ueComponent_iff, Finset.mem_singleton]
       exact ⟨fun hr => by cases hr with | refl => rfl | tail _ h => simp [ueTokAdj, tokSet] at h,
         fun h => h ▸ Relation.ReflTransGen.refl⟩
     rw [heq, Finset.card_singleton]
   have hS : Fintype.card (BitString 7) * Fintype.card (BitString 7) * 9 ≤ S := by simp [S]
   have hlog2 : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by rw [Real.rpow_neg zero_le_two]; norm_num
+  have h2pow : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by
+    rw [Real.rpow_neg zero_le_two]
+    norm_num
   have hsq_le {c : ℝ} (hc : c ≤ (1 / 256 : ℝ) ^ 2) :
       (1 + 2 * Real.log 2) * Real.sqrt c ≤ 3 * (1 / 256) :=
     mul_le_mul (by linarith) ((Real.sqrt_le_sqrt hc).trans_eq (Real.sqrt_sq (by norm_num)))
@@ -487,11 +425,13 @@ public theorem salted_vs_unsalted_ue_separation :
     isQueryBounded_unsaltedUEUpdTableAdversary _ _ hS, ?_⟩, ?_, ?_⟩
   · have h := advantage_unsaltedUECpaTableAdversary_ge (N := BitString 7) corrupt tokSet eStar hS
     simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at h
-    norm_num at h ⊢; linarith
+    norm_num at h ⊢
+    linarith
   · have h := advantage_unsaltedUEUpdTableAdversary_ge (N := BitString 7) corrupt tokSet eStar
       (0 : Fin 2) hS
     simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat] at h
-    norm_num at h ⊢; linarith
+    norm_num at h ⊢
+    linarith
   · intro A hA
     have h := airom_saltedUE_indCpa_sqrt_le (q := 1) corrupt tokSet eStar hClean A hA (slack := 6)
       (by norm_num)
@@ -499,15 +439,17 @@ public theorem salted_vs_unsalted_ue_separation :
     simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one, S] at h
     have hsq := hsq_le (c := 1 * ((147456 : ℝ) + 6) * ((1 + 1) * 0 + 2 * 1) / (2 ^ 32 * 2 ^ 7))
       (by norm_num)
-    norm_num at h hsq ⊢; linarith
+    norm_num at h hsq ⊢
+    linarith
   · intro A hA
     have h := airom_saltedUE_indUpd_sqrt_le (q := 0) corrupt tokSet eStar hClean A hA (slack := 6)
       (by norm_num)
     rw [hUcard, h2pow] at h
     simp only [BitString.card, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one, S] at h
     have hsq := hsq_le
-      (c := 1 * ((147456 : ℝ) + 6) * ((0 + 3) * 0 + 2 * (0 + 2)) / (2 ^ 32 * 2 ^ 7)) (by norm_num)
-    norm_num at h hsq ⊢; linarith
+      (c := 2 * 1 * ((147456 : ℝ) + 6) * ((0 + 2) * 0 + 2 * 0 + 3) / (2 ^ 32 * 2 ^ 7)) (by norm_num)
+    norm_num at h hsq ⊢
+    linarith
 
 /-! ### Non-vacuity and Edge-Case Witnesses -/
 
@@ -608,25 +550,13 @@ private example :
   norm_num at h ⊢
   linarith
 
-private theorem negligible_two_pow_bitString :
-    Negligible (fun n : ℕ => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) := by
-  have heq : (fun n : ℕ => ((2 ^ n : ℕ) : ℝ≥0) /
-      ((Fintype.card (BitString n) : ℝ≥0) * (Fintype.card (BitString n) : ℝ≥0))) =
-      fun n : ℕ => ((2 : ℝ≥0) ^ n)⁻¹ := funext fun n => by
-    rw [show (Fintype.card (BitString n) : ℝ≥0) = (2 : ℝ≥0) ^ n by simp,
-      Nat.cast_pow, Nat.cast_ofNat]
-    field_simp [show (2 : ℝ≥0) ^ n ≠ 0 by positivity]
-  rw [heq]
-  negligible
-
 private example
     (A : ∀ n, UECpaAdversary (BitString n) (BitString n) (n + 1) ∅ (BitString n) Unit n (2 ^ n))
     (hA : ∀ n, (A n).IsQueryBounded n) :
     Negligible (fun n => Game.advantage
       (ueCpaRealGame ∅ ∅ n (A n)) (ueCpaIdealGame ∅ ∅ (0 : Fin (n + 1)) n (A n))) :=
   negligible_airom_saltedUE_indCpa (PolynomiallyBounded.id.add (.const 1))
-    PolynomiallyBounded.id PolynomiallyBounded.id negligible_two_pow_bitString
+    PolynomiallyBounded.id PolynomiallyBounded.id negligible_bitString_two_pow
     (Filter.Eventually.of_forall fun n => by simp)
     (Filter.Eventually.of_forall fun n => by simp)
     (fun _ => ∅) (fun _ => ∅) (fun _ => 0)
@@ -640,7 +570,7 @@ private example
       (ueIndUpdGame ∅ ∅ (0 : Fin (n + 1)) n false (A n))
       (ueIndUpdGame ∅ ∅ (0 : Fin (n + 1)) n true (A n))) :=
   negligible_airom_saltedUE_indUpd (PolynomiallyBounded.id.add (.const 1))
-    PolynomiallyBounded.id PolynomiallyBounded.id negligible_two_pow_bitString
+    PolynomiallyBounded.id PolynomiallyBounded.id negligible_bitString_two_pow
     (Filter.Eventually.of_forall fun n => by simp)
     (Filter.Eventually.of_forall fun n => by simp)
     (fun _ => ∅) (fun _ => ∅) (fun _ => 0)

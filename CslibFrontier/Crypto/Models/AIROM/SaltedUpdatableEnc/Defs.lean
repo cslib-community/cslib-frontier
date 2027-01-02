@@ -14,9 +14,10 @@ public import Mathlib.Logic.Relation
 /-!
 # Salted Random-Oracle Updatable Encryption: Definitions and Correctness
 
-This module defines a symmetric-epoch salted random-oracle updatable encryption scheme over a
-random oracle `H : Salt x K x N -> BitString mLen`, together with its token-graph corruption
-boundary, adaptive `IND$-CPA` security experiments and `AI-ROM` games, and query bounds.
+This module defines a ciphertext-dependent symmetric-epoch salted random-oracle updatable
+encryption scheme over a random oracle `H : Salt x K x N -> BitString mLen`, together with its
+token-graph corruption boundary, adaptive `IND$-CPA` security experiments and `AI-ROM` games, and
+query bounds.
 
 For a public uniform salt `a : Salt`, independent uniform epoch keys `ks : Fin E -> K`, fresh
 nonce `r : N`, and message `m : BitString mLen`:
@@ -26,13 +27,16 @@ nonce `r : N`, and message `m : BitString mLen`:
   H (a, kDst, rDst) }`.
 * `ueUpdate tok ct = { nonce := tok.targetNonce, body := ct.body + tok.padDiff }`.
 
-An untrusted storage server holding `tok` refreshes ciphertexts from epoch `src` to epoch `dst`
-without decrypting. Across any sequence of epochs and nonces, `ueUpdatePath` reproduces the exact
-ciphertext of a fresh encryption in the final epoch and preserves the decrypted plaintext.
+Update tokens are ciphertext-dependent (scoped to a single source nonce `rSrc` rather than being
+ciphertext-independent epoch tokens). An untrusted storage server holding `tok` refreshes
+ciphertexts from epoch `src` to epoch `dst` without decrypting. Across any sequence of epochs and
+nonces, `ueUpdatePath` reproduces the exact ciphertext of a fresh encryption in the final epoch and
+preserves the decrypted plaintext.
 
 The epoch-corruption boundary is expressed via the undirected token-graph component
-`ueComponent tokSet eStar` of a challenge epoch `eStar : Fin E`: security holds whenever no
-corrupted epoch `e` in `corrupt` is reachable from `eStar` along revealed token edges `tokSet`.
+`ueComponent tokSet eStar` of a challenge epoch `eStar : Fin E`: both `corrupt` and the permitted
+token-edge set `tokSet` are fixed statically, and security holds whenever no corrupted epoch `e` in
+`corrupt` is reachable from `eStar` along revealed token edges `tokSet`.
 
 ## Main definitions
 
@@ -83,7 +87,7 @@ corrupted epoch `e` in `corrupt` is reachable from `eStar` along revealed token 
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Domain, Ciphertexts, Update Tokens, and Primitives -/
 
@@ -385,7 +389,7 @@ public abbrev UECpaAdversary (Salt K : Type) (E : ℕ) (corrupt : Finset (Fin E)
     (a : Salt) (ks : Fin E → K) (B : UECpaOnline Salt K E corrupt N State mLen) :
     ℕ → Option (State × UECpaReply N mLen) →
       ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) Bool
-  | rem, last => open scoped Classical in do
+  | rem, last => do
     match ← B ⟨a, fun e => ks e.val, last⟩ with
     | .guess b => return b
     | .query req st =>
@@ -414,7 +418,7 @@ unchanged. -/
     (a : Salt) (ks : Fin E → K) (B : UECpaOnline Salt K E corrupt N State mLen) :
     ℕ → Option (State × UECpaReply N mLen) →
       ProbOracleComp (fun _ : UEDomain Salt K N => BitString mLen) Bool
-  | rem, last => open scoped Classical in do
+  | rem, last => do
     match ← B ⟨a, fun e => ks e.val, last⟩ with
     | .guess b => return b
     | .query req st =>
@@ -483,6 +487,23 @@ unchanged. -/
 
 /-! ### Query Bounds and Exact Zero-Query Edge Case -/
 
+/-- Query bound for one round of an adaptive `IND$-CPA` loop calling a `T`-query adversary. -/
+public theorem isQueryBounded_ueCpaStep {ι α N State : Type} {E mLen T rem : ℕ}
+    (adv : ProbOracleComp (fun _ : ι => α) (UECpaAction E N mLen State))
+    (hadv : adv.IsQueryBounded T)
+    (cont : UECpaQuery E N mLen → State → ProbOracleComp (fun _ : ι => α) Bool)
+    (hcont : ∀ req st, (cont req st).IsQueryBounded ((rem + 1) * T + 2 * rem + 2)) :
+    (adv >>= fun
+      | .guess b => pure b
+      | .query req st => cont req st).IsQueryBounded ((rem + 1 + 1) * T + 2 * (rem + 1)) := by
+  refine (hadv.bind (m := (rem + 1) * T + 2 * rem + 2) fun act => ?_).mono (by
+    have hT : (rem + 1 + 1) * T = (rem + 1) * T + T := by
+      rw [Nat.add_mul, Nat.one_mul]
+    omega)
+  cases act with
+  | guess b => exact (OracleComp.IsCostBounded.pure b 0).mono (by omega)
+  | query req st => exact hcont req st
+
 /-- `ueCpaRealLoop` lifts a `T`-query adversary to a `((rem + 1) * T + 2 * rem)`-query program. -/
 public theorem isQueryBounded_ueCpaRealLoop {Salt K N State : Type} {E mLen T : ℕ}
     [Fintype N] [Nonempty N]
@@ -491,36 +512,28 @@ public theorem isQueryBounded_ueCpaRealLoop {Salt K N State : Type} {E mLen T : 
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (last : Option (State × UECpaReply N mLen)),
       (ueCpaRealLoop corrupt tokSet a ks B rem last).IsQueryBounded ((rem + 1) * T + 2 * rem)
-  | 0, last => by
+  | 0, _ => by
     unfold ueCpaRealLoop
-    refine (hB _).bind (m := 0) ?_ |>.mono (by omega)
-    intro act
+    refine ((hB _).bind (m := 0) fun act => ?_).mono (by omega)
     cases act <;> exact OracleComp.IsCostBounded.pure _ 0
-  | rem + 1, last => by
+  | rem + 1, _ => by
     unfold ueCpaRealLoop
-    refine ((hB _).bind (m := (rem + 1) * T + 2 * rem + 2) fun act => ?_).mono (by
-      have hT : (rem + 1 + 1) * T = (rem + 1) * T + T := Nat.add_mul (rem + 1) 1 T |>.trans
-        (by rw [Nat.one_mul])
-      omega)
-    cases act with
-    | guess b => exact (OracleComp.IsCostBounded.pure b 0).mono (by omega)
-    | query req st =>
-      cases req with
-      | enc e m =>
-        exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r =>
-          (isQueryBounded_ueEncM a (ks e) r m).bind fun ct =>
-            isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem (some (st, .enc ct))).mono
-          (by omega)
-      | upd e₁ e₂ r₁ =>
-        dsimp only
-        classical
-        split_ifs
-        · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
-            (isQueryBounded_ueTokGenM a (ks e₁) (ks e₂) r₁ r₂).bind fun tok =>
-              isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem
-                (some (st, .upd (some tok)))).mono (by omega)
-        · exact (isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem
-            (some (st, .upd none))).mono (by omega)
+    refine isQueryBounded_ueCpaStep _ (hB _) _ fun req st => ?_
+    cases req with
+    | enc e m =>
+      exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r =>
+        (isQueryBounded_ueEncM a (ks e) r m).bind fun ct =>
+          isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem (some (st, .enc ct))).mono
+        (by omega)
+    | upd e₁ e₂ r₁ =>
+      dsimp only
+      split_ifs
+      · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
+          (isQueryBounded_ueTokGenM a (ks e₁) (ks e₂) r₁ r₂).bind fun tok =>
+            isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem
+              (some (st, .upd (some tok)))).mono (by omega)
+      · exact (isQueryBounded_ueCpaRealLoop corrupt tokSet a ks hB rem
+          (some (st, .upd none))).mono (by omega)
 
 private theorem isQueryBounded_ueCpaIdealLoop {Salt K N State : Type} {E mLen T : ℕ}
     [Fintype N] [Nonempty N]
@@ -529,47 +542,38 @@ private theorem isQueryBounded_ueCpaIdealLoop {Salt K N State : Type} {E mLen T 
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (rem : ℕ) (last : Option (State × UECpaReply N mLen)),
       (ueCpaIdealLoop corrupt tokSet U a ks B rem last).IsQueryBounded ((rem + 1) * T + 2 * rem)
-  | 0, last => by
+  | 0, _ => by
     unfold ueCpaIdealLoop
-    refine (hB _).bind (m := 0) ?_ |>.mono (by omega)
-    intro act
+    refine ((hB _).bind (m := 0) fun act => ?_).mono (by omega)
     cases act <;> exact OracleComp.IsCostBounded.pure _ 0
-  | rem + 1, last => by
+  | rem + 1, _ => by
     unfold ueCpaIdealLoop
-    refine ((hB _).bind (m := (rem + 1) * T + 2 * rem + 2) fun act => ?_).mono (by
-      have hT : (rem + 1 + 1) * T = (rem + 1) * T + T := Nat.add_mul (rem + 1) 1 T |>.trans
-        (by rw [Nat.one_mul])
-      omega)
-    cases act with
-    | guess b => exact (OracleComp.IsCostBounded.pure b 0).mono (by omega)
-    | query req st =>
-      cases req with
-      | enc e m =>
-        dsimp only
-        classical
-        refine ((IsQueryBounded.sample ($ᵗ N)).bind (m := (rem + 1) * T + 2 * rem + 1)
-          fun r => ?_).mono (by omega)
-        split_ifs
-        · exact ((IsQueryBounded.sample ($ᵗ BitString mLen)).bind fun u =>
+    refine isQueryBounded_ueCpaStep _ (hB _) _ fun req st => ?_
+    cases req with
+    | enc e m =>
+      dsimp only
+      refine ((IsQueryBounded.sample ($ᵗ N)).bind (m := (rem + 1) * T + 2 * rem + 1)
+        fun r => ?_).mono (by omega)
+      split_ifs
+      · exact ((IsQueryBounded.sample ($ᵗ BitString mLen)).bind fun u =>
+          isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
+            (some (st, .enc ⟨r, u⟩))).mono (by omega)
+      · exact ((isQueryBounded_ueEncM a (ks e) r m).bind fun ct =>
+          isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
+            (some (st, .enc ct))).mono (by omega)
+    | upd e₁ e₂ r₁ =>
+      dsimp only
+      split_ifs
+      · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
+          (IsQueryBounded.sample ($ᵗ BitString mLen)).bind fun u =>
             isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
-              (some (st, .enc ⟨r, u⟩))).mono (by omega)
-        · exact ((isQueryBounded_ueEncM a (ks e) r m).bind fun ct =>
+              (some (st, .upd (some ⟨r₂, u⟩)))).mono (by omega)
+      · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
+          (isQueryBounded_ueTokGenM a (ks e₁) (ks e₂) r₁ r₂).bind fun tok =>
             isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
-              (some (st, .enc ct))).mono (by omega)
-      | upd e₁ e₂ r₁ =>
-        dsimp only
-        classical
-        split_ifs
-        · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
-            (IsQueryBounded.sample ($ᵗ BitString mLen)).bind fun u =>
-              isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
-                (some (st, .upd (some ⟨r₂, u⟩)))).mono (by omega)
-        · exact ((IsQueryBounded.sample ($ᵗ N)).bind fun r₂ =>
-            (isQueryBounded_ueTokGenM a (ks e₁) (ks e₂) r₁ r₂).bind fun tok =>
-              isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
-                (some (st, .upd (some tok)))).mono (by omega)
-        · exact (isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
-            (some (st, .upd none))).mono (by omega)
+              (some (st, .upd (some tok)))).mono (by omega)
+      · exact (isQueryBounded_ueCpaIdealLoop corrupt tokSet U a ks hB rem
+          (some (st, .upd none))).mono (by omega)
 
 /-- `ueCpaRealExp` lifts a `T`-query adversary to a `((q + 1) * T + 2 * q)`-query program. -/
 public theorem isQueryBounded_ueCpaRealExp {Salt K N State : Type} {E mLen q T : ℕ}
