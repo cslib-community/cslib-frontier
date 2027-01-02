@@ -270,6 +270,7 @@ theorem exists_slices_of_flip (hC : ∀ x k, C.out (update x k (!x k)) = !C.out 
     linarith
   refine ⟨b, a, fun y j => ?_⟩
   by_contra hno
+  unfold Sliced at hno
   push Not at hno
   -- every reader keeps its value along the edge, for both values of bit `i`
   have hsame : ∀ g ∈ C.readers i, ∀ v,
