@@ -29,7 +29,14 @@ register_result "undirected-reachability-dynfo" where
   corollaries := [
     Cslib.Logic.FO.Dynamic.mem_undirectedReach_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by dynfo-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 2c438f84d85d, \
+    https://github.com/cslib-community/cslib-frontier/pull/26392#issuecomment-8312408483; not \
+    human review) against PatnaikImmerman1997 pp. 1-19 (authors' copy, \
+    https://people.cs.umass.edu/~immerman/pub/dynfo.pdf, SHA-256 897f39f5) and DattaEtAl2018 \
+    pp. 1-13 and 16-33 (arXiv:1502.07467v3, SHA-256 2d407731). The published versions were not \
+    compared."
   scope := "One dynamic program with first-order update formulas maintains, on every finite \
     universe, the set of all pairs of vertices that are connected when the direction of the arcs \
     is ignored. Input and auxiliary relations are empty at the start, there is no built-in order \
