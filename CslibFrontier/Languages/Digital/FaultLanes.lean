@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.FaultRun
 public import CslibFrontier.Languages.Digital.Lanes
+public import CslibFrontier.Languages.Digital.VTree
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -21,12 +22,13 @@ one natural number (a *word*), so that a gate is one Boolean operation on words 
 (`Cslib.Digital.Netlist.opLanes`). Each lane has its own flipped nets: the flips of a signal in
 all lanes are a word, its *mask*, xored into the signal's word (`Cslib.Digital.Netlist.xorMask`).
 
-The words of the signals are kept in a complete binary tree (`Cslib.Digital.Netlist.WordTree`),
-addressed by the bits of the signal number, least significant first, so that reading an operand
-and storing a gate's word take a number of reduction steps proportional to the depth. The tree's
-reading and writing are defined with the recursor of the tree rather than by pattern matching,
-which the kernel reduces faster; they are therefore `noncomputable`, and only meant for kernel
-reduction (`decide +kernel`).
+The words of the signals are kept in a complete binary tree (`Cslib.Digital.Netlist.WordTree`,
+abbreviating `Cslib.Digital.VTree ℕ`), addressed by the bits of the signal number, least
+significant first, so that reading an operand and storing a gate's word take a number of reduction
+steps proportional to the depth. The tree's reading (`Cslib.Digital.VTree.get`) and writing
+(`Cslib.Digital.VTree.set`) are defined with the recursor of the tree rather than by pattern
+matching, which the kernel reduces faster; they are therefore `noncomputable`, and only meant for
+kernel reduction (`decide +kernel`).
 
 **Soundness.** Lane `ℓ < L` of the evaluation is the faulty cycle
 (`Cslib.Digital.Netlist.faultySignals`) with the flipped nets of lane `ℓ`
@@ -36,13 +38,12 @@ reduction (`decide +kernel`).
 
 ## Main definitions
 
-* `Cslib.Digital.Netlist.WordTree`, `Cslib.Digital.Netlist.WordTree.get`,
-  `Cslib.Digital.Netlist.WordTree.set`.
+* `Cslib.Digital.Netlist.WordTree`, `Cslib.Digital.Netlist.WordTree.full`: word trees as
+  `Cslib.Digital.VTree ℕ`.
 * `Cslib.Digital.Netlist.evalT`, `Cslib.Digital.Netlist.cycleT`, `Cslib.Digital.Netlist.nextT`.
 
 ## Main results
 
-* `Cslib.Digital.Netlist.WordTree.get_set`: reading after writing.
 * `Cslib.Digital.Netlist.testBit_cycleT`, `Cslib.Digital.Netlist.testBit_nextT`: soundness.
 -/
 
@@ -52,91 +53,12 @@ namespace Cslib.Digital.Netlist
 
 /-! ### The tree of words -/
 
-/-- **A complete binary tree of words**, addressed least significant bit first: the word at
-address `a` of `node t₀ t₁` is in `t₀` if `a` is even and in `t₁` if it is odd, at address
-`a / 2`. -/
-inductive WordTree where
-  /-- A word. -/
-  | leaf (w : ℕ)
-  /-- The even and the odd addresses. -/
-  | node (t₀ t₁ : WordTree)
-
-namespace WordTree
-
-/-- The word at address `a`. -/
-noncomputable def get (t : WordTree) : ℕ → ℕ :=
-  WordTree.rec (motive := fun _ => ℕ → ℕ) (fun w _ => w)
-    (fun _ _ g₀ g₁ a => cond (Nat.beq (a &&& 1) 0) (g₀ (a >>> 1)) (g₁ (a >>> 1))) t
-
-/-- The tree with the word `w` at address `a`. -/
-noncomputable def set (t : WordTree) : ℕ → ℕ → WordTree :=
-  WordTree.rec (motive := fun _ => ℕ → ℕ → WordTree) (fun _ _ w => leaf w)
-    (fun t₀ t₁ s₀ s₁ a w =>
-      cond (Nat.beq (a &&& 1) 0) (node (s₀ (a >>> 1) w) t₁) (node t₀ (s₁ (a >>> 1) w))) t
+/-- **A complete binary tree of words**, addressed least significant bit first
+(`Cslib.Digital.VTree ℕ`). -/
+abbrev WordTree := VTree ℕ
 
 /-- The complete tree of depth `d` of zeros. -/
-def full : ℕ → WordTree
-  | 0 => leaf 0
-  | d + 1 => node (full d) (full d)
-
-/-- The tree is complete of depth `d`. -/
-def Complete : ℕ → WordTree → Prop
-  | 0, leaf _ => True
-  | d + 1, node t₀ t₁ => Complete d t₀ ∧ Complete d t₁
-  | _, _ => False
-
-@[simp] theorem get_leaf (w a : ℕ) : (leaf w).get a = w := rfl
-
-theorem get_node (t₀ t₁ : WordTree) (a : ℕ) :
-    (node t₀ t₁).get a = if a % 2 = 0 then t₀.get (a / 2) else t₁.get (a / 2) := by
-  change cond (Nat.beq (a &&& 1) 0) (t₀.get (a >>> 1)) (t₁.get (a >>> 1)) = _
-  rw [Nat.and_one_is_mod, Nat.shiftRight_one]
-  by_cases h : a % 2 = 0 <;> simp [h]
-
-@[simp] theorem set_leaf (w a v : ℕ) : (leaf w).set a v = leaf v := rfl
-
-theorem set_node (t₀ t₁ : WordTree) (a w : ℕ) :
-    (node t₀ t₁).set a w =
-      if a % 2 = 0 then node (t₀.set (a / 2) w) t₁ else node t₀ (t₁.set (a / 2) w) := by
-  change cond (Nat.beq (a &&& 1) 0) (node (t₀.set (a >>> 1) w) t₁)
-    (node t₀ (t₁.set (a >>> 1) w)) = _
-  rw [Nat.and_one_is_mod, Nat.shiftRight_one]
-  by_cases h : a % 2 = 0 <;> simp [h]
-
-theorem complete_full : ∀ d, Complete d (full d)
-  | 0 => trivial
-  | d + 1 => ⟨complete_full d, complete_full d⟩
-
-theorem complete_set : ∀ (d : ℕ) (t : WordTree) (a w : ℕ), Complete d t → Complete d (t.set a w)
-  | 0, leaf _, _, _, _ => trivial
-  | d + 1, node t₀ t₁, a, w, ⟨h₀, h₁⟩ => by
-    rw [set_node]
-    split_ifs
-    · exact ⟨complete_set d t₀ _ _ h₀, h₁⟩
-    · exact ⟨h₀, complete_set d t₁ _ _ h₁⟩
-
-/-- **Reading after writing**, at addresses below `2 ^ d` of a complete tree of depth `d`. -/
-theorem get_set : ∀ (d : ℕ) (t : WordTree) (a b w : ℕ), Complete d t → a < 2 ^ d → b < 2 ^ d →
-    (t.set a w).get b = if a = b then w else t.get b
-  | 0, leaf _, a, b, w, _, ha, hb => by
-    have : a = b := by simp at ha hb; omega
-    simp [this]
-  | d + 1, node t₀ t₁, a, b, w, ⟨h₀, h₁⟩, ha, hb => by
-    have ha' : a / 2 < 2 ^ d := by rw [pow_succ] at ha; omega
-    have hb' : b / 2 < 2 ^ d := by rw [pow_succ] at hb; omega
-    rw [set_node]
-    by_cases hpa : a % 2 = 0 <;> by_cases hpb : b % 2 = 0 <;>
-      simp only [hpa, hpb, ↓reduceIte, get_node, get_set d _ _ _ _ h₀ ha' hb',
-        get_set d _ _ _ _ h₁ ha' hb'] <;>
-      first
-      | (by_cases hab : a = b
-         · subst hab; simp
-         · have : a / 2 ≠ b / 2 := by omega
-           simp [hab, this])
-      | (have : a ≠ b := by omega
-         simp [this])
-
-end WordTree
+abbrev WordTree.full (d : ℕ) : WordTree := VTree.full 0 d
 
 /-! ### Gates in lanes, with flips -/
 
@@ -221,7 +143,7 @@ private theorem testBit_xorMask (w m ℓ : ℕ) :
 /-- The invariant of the tree after `n` signals in lane `ℓ`: it holds the values `E`, and is
 complete of depth `d` with room for `n`. -/
 private def TreeInv (d ℓ n : ℕ) (T : WordTree) (E : List Bool) : Prop :=
-  WordTree.Complete d T ∧ E.length = n ∧ ∀ j, (rdT n T j).testBit ℓ = E.getD j false
+  VTree.Complete d T ∧ E.length = n ∧ ∀ j, (rdT n T j).testBit ℓ = E.getD j false
 
 private theorem rdT_testBit_of_ge {n j : ℕ} (T : WordTree) (ℓ : ℕ) (h : n ≤ j) :
     (rdT n T j).testBit ℓ = false := by
@@ -232,7 +154,7 @@ private theorem rdT_testBit_of_ge {n j : ℕ} (T : WordTree) (ℓ : ℕ) (h : n 
 private theorem treeInv_set {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : TreeInv d ℓ n T E)
     (hn : n < 2 ^ d) (w : ℕ) : TreeInv d ℓ (n + 1) (T.set n w) (E ++ [w.testBit ℓ]) := by
   obtain ⟨hc, hlen, hE⟩ := h
-  refine ⟨WordTree.complete_set d T n w hc, by simp [hlen], fun j => ?_⟩
+  refine ⟨VTree.complete_set d T n w hc, by simp [hlen], fun j => ?_⟩
   rw [List.getD_append_singleton, hlen]
   have hblt : ∀ m, Nat.blt j m = decide (j < m) := fun m =>
     Bool.eq_iff_iff.2 (by rw [Nat.blt_eq, decide_eq_true_iff])
@@ -240,9 +162,9 @@ private theorem treeInv_set {d ℓ n : ℕ} {T : WordTree} {E : List Bool} (h : 
   simp only [rdT, hblt] at hE' ⊢
   rcases Nat.lt_trichotomy j n with hj | rfl | hj
   · simp only [show j < n + 1 by omega, hj, decide_true, Bool.cond_true, ↓reduceIte] at hE' ⊢
-    rw [WordTree.get_set d T n j w hc hn (by omega), ← hE']
+    rw [VTree.get_set d T n j w hc hn (by omega), ← hE']
     simp [show n ≠ j by omega]
-  · simp [WordTree.get_set d T j j w hc hn hn]
+  · simp [VTree.get_set d T j j w hc hn hn]
   · simp [show ¬ j < n + 1 by omega, show ¬ j < n by omega, show j ≠ n by omega]
 
 /-- Lane `ℓ` of a gate's operand. -/
@@ -303,7 +225,7 @@ private theorem treeInv_initT {d ℓ : ℕ} :
 
 /-- The empty tree holds no signal. -/
 private theorem treeInv_full (d ℓ : ℕ) : TreeInv d ℓ 0 (WordTree.full d) [] :=
-  ⟨WordTree.complete_full d, rfl, fun _ => rdT_testBit_of_ge _ _ (Nat.zero_le _)⟩
+  ⟨VTree.complete_full 0 d, rfl, fun _ => rdT_testBit_of_ge _ _ (Nat.zero_le _)⟩
 
 private theorem getD_xorList_testBit (ℓ : ℕ) :
     ∀ (ws ms : List ℕ) (j : ℕ), ((xorList ws ms).getD j 0).testBit ℓ =
