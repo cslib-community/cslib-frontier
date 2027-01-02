@@ -43,7 +43,7 @@ Original intermediate library infrastructure, not OT completeness, unrestricted
   channels and implicit broadcast. None implements broadcast from point-to-point channels.
 * **Budgets & exactness:** real fuel `ucPullBridgeFuel bZ tA`, ideal fuel
   `ucPullBridgeFuel bZ (tA * B Cset)` (`maliciousGMWOfBCSimExtBound` or
-  `maliciousGMWPolyTimeSimExtBound`). Reachable-run sampling bounds cover `OfBC` only
+  `maliciousGMWCircuitFamilySimExtBound`). Reachable-run sampling bounds cover `OfBC` only
   (`multiHComSimWord` is not `@[expose]`). Pointwise/`IndistinguishableWithin` lifts hold for all
   `n` (including `0`). `OfBC` and `OfHCom2` (via `multiHComErr`) are exact at `Cset = ∅ ∨ univ`;
   `OfHCom2OT` is coin-free (`max tA 1 * bZ`), call-independent (`authGMWOfHCom2OTBaseErr`) when
@@ -128,13 +128,6 @@ theorem isQueryBounded_run_maliciousGMWOfBC_typedPush (n : ℕ) (wIn wOut : ℕ 
       (isBounded_maliciousGMWCircuitFamilyProtocolOfBC n wIn wOut C κ Cset) hA hZ fuel₁, by
     simpa only [Nat.add_zero, Nat.max_zero] using
       isQueryBounded_run_ucTypedPushSystem hF hS hZ fuel₂⟩
-
-private theorem card_mul_sub_le {n : ℕ} (Cset : Finset (Fin n)) :
-    Cset.card * (n - Cset.card) ≤ n * (n - 1) := by
-  have hc : Cset.card ≤ n := by simpa using Cset.card_le_univ
-  rcases Nat.eq_zero_or_pos Cset.card with h0 | _
-  · simp [h0]
-  · exact Nat.mul_le_mul hc (by omega)
 
 section Helpers
 
@@ -327,7 +320,7 @@ theorem ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_concrete_of_syncBarrier
     (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
       (Unit ⊕ AuthGMWOfHCom2RealQ n) (Unit ⊕ AuthGMWOfHCom2RealR n) AdvQ AdvR)
     (hA : (A κ Cset).IsExtQueryBounded tA) (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁)
-    (hfuel₂ : ucPullBridgeFuel bZ (tA * maliciousGMWPolyTimeSimExtBound Cset) ≤ fuel₂) :
+    (hfuel₂ : ucPullBridgeFuel bZ (tA * maliciousGMWCircuitFamilySimExtBound Cset) ≤ fuel₂) :
     let cap := gmwCircuitFamilyCap n wIn wOut C
     let real := ucTypedPushSystem (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C) A Cset Z κ
     let ideal := ucTypedPushSystem (fsfePolyTime n wIn wOut F).toProtocol
@@ -358,7 +351,7 @@ theorem ucTypedPush_maliciousGMWOfHCom2OT_fsfePolyTime_concrete_of_syncBarrier
     (A : ExecAdversary n (SFEInput (List Bool)) (SFEOutput (List Bool))
       (Unit ⊕ AuthGMWOfHCom2OTRealQ n) (Unit ⊕ AuthGMWOfHCom2OTRealR n) AdvQ AdvR)
     (hA : (A κ Cset).IsExtQueryBounded tA) (hfuel₁ : ucPullBridgeFuel bZ tA ≤ fuel₁)
-    (hfuel₂ : ucPullBridgeFuel bZ (tA * maliciousGMWPolyTimeSimExtBound Cset) ≤ fuel₂) :
+    (hfuel₂ : ucPullBridgeFuel bZ (tA * maliciousGMWCircuitFamilySimExtBound Cset) ≤ fuel₂) :
     let real := ucTypedPushSystem (maliciousGMWCircuitFamilyProtocolOfHCom2OT n wIn wOut C)
       A Cset Z κ
     let ideal := ucTypedPushSystem (fsfePolyTime n wIn wOut F).toProtocol
@@ -432,9 +425,7 @@ theorem ucTypedPush_maliciousGMWOfBC_fsfePolyTime_indist_of_syncBarrier
       Within (fun κ _ => authGMWWordErr n (gmwCircuitFamilyCap n wIn wOut C) κ) :=
   liftIndist hC (isExtQueryBounded_maliciousGMWCircuitFamilySimOfBC n wIn wOut C)
     (fun κ _ t _ => (advantage_maliciousGMWCircuitFamilyOfBC_compSim_le n wIn wOut C A
-      t.corrupted t.env κ t.aux).trans <| by
-        dsimp only [authGMWWordErr]
-        rel [card_mul_sub_le t.corrupted]) hsuff
+      t.corrupted t.env κ t.aux).trans (corruptErr_le_authGMWWordErr _ t.corrupted κ)) hsuff
 
 /-- `Game.IndistinguishableWithin` transfer for `OfHCom2`. -/
 theorem ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_indist_of_syncBarrier
@@ -442,7 +433,7 @@ theorem ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_indist_of_syncBarrier
       (Unit ⊕ AuthGMWOfHCom2RealQ n) (Unit ⊕ AuthGMWOfHCom2RealR n) AdvQ AdvR)
     (hsuff : ∀ κ r t, Within κ r t → ∃ bZ tA, ProbOracleComp.IsQueryBounded (t.env κ t.aux) bZ ∧
       (A κ t.corrupted).IsExtQueryBounded tA ∧ ucPullBridgeFuel bZ tA ≤ fuel₁ κ t.aux ∧
-      ucPullBridgeFuel bZ (tA * maliciousGMWPolyTimeSimExtBound t.corrupted) ≤ fuel₂ κ t.aux) :
+      ucPullBridgeFuel bZ (tA * maliciousGMWCircuitFamilySimExtBound t.corrupted) ≤ fuel₂ κ t.aux) :
     Game.IndistinguishableWithin
       (ucTypedPushGame (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C) A fuel₁)
       (ucTypedPushGame (fsfePolyTime n wIn wOut F).toProtocol
@@ -451,8 +442,9 @@ theorem ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_indist_of_syncBarrier
   liftIndist hC (isExtQueryBounded_maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C)
     (fun κ _ t _ => (advantage_maliciousGMWCircuitFamilyOfHCom2_compSim_le n wIn wOut C A
       t.corrupted t.env κ t.aux).trans <| by
-        dsimp only [maliciousGMWCircuitFamilyOfHCom2Err, authGMWWordErr]
-        rel [card_mul_sub_le t.corrupted]) hsuff
+        dsimp only [maliciousGMWCircuitFamilyOfHCom2Err]
+        gcongr
+        exact corruptErr_le_authGMWWordErr _ t.corrupted κ) hsuff
 
 /-- `Game.IndistinguishableWithin` transfer for `OfHCom2OT` (call-indexed error). -/
 theorem ucTypedPush_maliciousGMWOfHCom2OT_fsfePolyTime_indist_of_syncBarrier
@@ -461,7 +453,7 @@ theorem ucTypedPush_maliciousGMWOfHCom2OT_fsfePolyTime_indist_of_syncBarrier
     {q : ℕ → Resource → ℕ}
     (hsuff : ∀ κ r t, Within κ r t → ∃ bZ tA, ProbOracleComp.IsQueryBounded (t.env κ t.aux) bZ ∧
       (A κ t.corrupted).IsExtQueryBounded tA ∧ ucPullBridgeFuel bZ tA ≤ fuel₁ κ t.aux ∧
-      ucPullBridgeFuel bZ (tA * maliciousGMWPolyTimeSimExtBound t.corrupted) ≤ fuel₂ κ t.aux ∧
+      ucPullBridgeFuel bZ (tA * maliciousGMWCircuitFamilySimExtBound t.corrupted) ≤ fuel₂ κ t.aux ∧
       ((∀ i j : Fin n, i < j → j ∈ t.corrupted → i ∈ t.corrupted) ∨
         ProbOracleComp.IsQueryBounded (absorbAdversary t.corrupted A t.env κ t.aux) (q κ r))) :
     Game.IndistinguishableWithin
@@ -486,7 +478,8 @@ theorem ucTypedPush_maliciousGMWOfHCom2OT_fsfePolyTime_indist_exact_of_syncBarri
       (∀ i j : Fin n, i < j → j ∈ t.corrupted → i ∈ t.corrupted) ∧
       ∃ bZ tA, ProbOracleComp.IsQueryBounded (t.env κ t.aux) bZ ∧
         (A κ t.corrupted).IsExtQueryBounded tA ∧ ucPullBridgeFuel bZ tA ≤ fuel₁ κ t.aux ∧
-        ucPullBridgeFuel bZ (tA * maliciousGMWPolyTimeSimExtBound t.corrupted) ≤ fuel₂ κ t.aux) :
+        ucPullBridgeFuel bZ (tA * maliciousGMWCircuitFamilySimExtBound t.corrupted) ≤
+          fuel₂ κ t.aux) :
     Game.IndistinguishableWithin
       (ucTypedPushGame (maliciousGMWCircuitFamilyProtocolOfHCom2OT n wIn wOut C) A fuel₁)
       (ucTypedPushGame (fsfePolyTime n wIn wOut F).toProtocol
@@ -546,7 +539,7 @@ theorem isPPT_exec_ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_of_cost
       IsPPT encBool fun κ z => TypedPush.exec (ucTypedPushSystem
         (maliciousGMWCircuitFamilyProtocolOfHCom2 n wIn wOut C) A Cset Z κ) z (fuel₁ κ z)) ∧
     (∀ {fuel₂ : ℕ → List Bool → ℕ},
-      (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * maliciousGMWPolyTimeSimExtBound Cset) ≤
+      (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * maliciousGMWCircuitFamilySimExtBound Cset) ≤
         fuel₂ κ z) → IsPPT encBool fun κ z => TypedPush.exec (ucTypedPushSystem
         (fsfePolyTime n wIn wOut F).toProtocol
         (compSim (maliciousGMWCircuitFamilySimOfHCom2 n wIn wOut C) A) Cset Z κ) z (fuel₂ κ z)) :=
@@ -567,7 +560,7 @@ theorem isPPT_exec_ucTypedPush_maliciousGMWOfHCom2OT_fsfePolyTime_of_cost
       IsPPT encBool fun κ z => TypedPush.exec (ucTypedPushSystem
         (maliciousGMWCircuitFamilyProtocolOfHCom2OT n wIn wOut C) A Cset Z κ) z (fuel₁ κ z)) ∧
     (∀ {fuel₂ : ℕ → List Bool → ℕ},
-      (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * maliciousGMWPolyTimeSimExtBound Cset) ≤
+      (∀ κ z, ucPullBridgeFuel (bZ κ z) (tA κ * maliciousGMWCircuitFamilySimExtBound Cset) ≤
         fuel₂ κ z) → IsPPT encBool fun κ z => TypedPush.exec (ucTypedPushSystem
         (fsfePolyTime n wIn wOut F).toProtocol
         (compSim (maliciousGMWCircuitFamilySimOfHCom2OT n wIn wOut C) A) Cset Z κ) z (fuel₂ κ z)) :=
@@ -645,7 +638,7 @@ theorem exists_maliciousGMWOfHCom2_typedPush_fsfePolyTime_of_syncBarrier :
         PolyTimeSFEMultiPartyTypedPushProfiles (wIn := wIn) (wOut := wOut) π D F ctl
           (maliciousGMWCircuitFamilyOfHCom2Source n ctl)
           (maliciousGMWCircuitFamilyOfHCom2ExecCutSource n ctl)
-          maliciousGMWPolyTimeSimExtBound := by
+          maliciousGMWCircuitFamilySimExtBound := by
   obtain ⟨C, hcode, hC, -⟩ := exists_circuitFamily_eval_exec_eq_fsfePolyTime n hwIn hwOut hF
   have hd := maliciousGMWCircuitFamilyOfHCom2_execCut_dummy_witness_of_syncBarrier n C hwIn hcode
   exact ⟨C, hcode, hC, maliciousGMWCircuitFamilyProtocolOfHCom2_isPPT n C hwIn hcode,
@@ -683,7 +676,7 @@ theorem exists_maliciousGMWOfHCom2OT_typedPush_fsfePolyTime_of_syncBarrier :
         PolyTimeSFEMultiPartyTypedPushProfiles (wIn := wIn) (wOut := wOut) π D F ctl
           (maliciousGMWCircuitFamilyOfHCom2OTSource n ctl)
           (maliciousGMWCircuitFamilyOfHCom2OTExecCutSource n ctl)
-          maliciousGMWPolyTimeSimExtBound := by
+          maliciousGMWCircuitFamilySimExtBound := by
   obtain ⟨C, hcode, hC, -⟩ := exists_circuitFamily_eval_exec_eq_fsfePolyTime n hwIn hwOut hF
   have hd := maliciousGMWCircuitFamilyOfHCom2OT_execCut_dummy_witness_of_syncBarrier n C hwIn hcode
   exact ⟨C, hcode, hC, maliciousGMWCircuitFamilyProtocolOfHCom2OT_isPPT n C hwIn hcode,
@@ -803,7 +796,7 @@ theorem eval_run_ucTypedPush_maliciousGMWOfHCom2_honest_threshold (b : Bool) (κ
       ∀ fuel₁ fuel₂, 101 ≤ fuel₂ →
         Game.advantage (typedPushGame real z fuel₁) (typedPushGame ideal z fuel₂) =
           if fuel₁ ≤ 68 then 1 else 0 :=
-  have hB : maliciousGMWPolyTimeSimExtBound (∅ : Finset (Fin 1)) = 2 := by decide
+  have hB : maliciousGMWCircuitFamilySimExtBound (∅ : Finset (Fin 1)) = 2 := by decide
   liftHonest _ _ _ b κ 2 z (hB ▸ isExtQueryBounded_maliciousGMWCircuitFamilySimOfHCom2 1 _ _ _ κ ∅)
     (eval_exec_fsfePolyTime_maliciousGMWOfHCom2_honest_ideal b κ z) fun hZ => by
       obtain ⟨_, _, _, heq⟩ := ucTypedPush_maliciousGMWOfHCom2_fsfePolyTime_concrete_of_syncBarrier
@@ -828,7 +821,7 @@ theorem eval_run_ucTypedPush_maliciousGMWOfHCom2OT_honest_threshold (b : Bool) (
       ∀ fuel₁ fuel₂, 101 ≤ fuel₂ →
         Game.advantage (typedPushGame real z fuel₁) (typedPushGame ideal z fuel₂) =
           if fuel₁ ≤ 68 then 1 else 0 :=
-  have hB : maliciousGMWPolyTimeSimExtBound (∅ : Finset (Fin 1)) = 2 := by decide
+  have hB : maliciousGMWCircuitFamilySimExtBound (∅ : Finset (Fin 1)) = 2 := by decide
   liftHonest _ _ _ b κ 2 z
     (hB ▸ isExtQueryBounded_maliciousGMWCircuitFamilySimOfHCom2OT 1 _ _ _ κ ∅)
     (eval_exec_fsfePolyTime_maliciousGMWOfHCom2OT_honest_ideal b κ z) fun hZ => by

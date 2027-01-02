@@ -38,8 +38,8 @@ register_result "uc-typedpush-otc-polytime-sfe-multiparty-budgets" where
     machines underlying PolyTimeSFEMultiParty (all n including 0, arbitrary widths and circuit \
     families). Proves 0 external queries on every subroutine activation (without unfolding \
     multiHComSimWord or lower simulators), 0 external queries at Cset = univ for every \
-    maliciousGMWCircuitFamilyComposeSim, maliciousGMWPolyTimeSimExtBound Cset (0 at univ, 2 at \
-    empty for n >= 1, 2 * |Cset| + 4 otherwise) for OfHCom2 and OfHCom2OT, and \
+    maliciousGMWCircuitFamilyComposeSim, the shared maliciousGMWCircuitFamilySimExtBound Cset \
+    (0 at univ, 2 at empty for n >= 1, 2 * |Cset| + 4 otherwise) for OfHCom2 and OfHCom2OT, and \
     maliciousGMWOfBCSimExtBound Cset (same except 3 at n = 1, empty due to relay1OpenReady's two \
     peekSim polls before startOpen) for OfBC, independent of kappa, widths, and C. Pre-state \
     sharpness at n = 1, empty is recorded in uc-typedpush-otc-polytime-sfe-multiparty-witnesses; \
