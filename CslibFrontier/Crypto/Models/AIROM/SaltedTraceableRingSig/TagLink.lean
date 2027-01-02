@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -24,7 +24,7 @@ import Mathlib.Tactic.Positivity
 This module proves unconditional (information-theoretic, zero computational assumption)
 tag-linkability for the salted Fujisaki-Suzuki traceable ring signature:
 
-* `bfrom_saltedTrsTagLink_le`: for prime `q`, `n < q`, nonzero generator `g`, and every `T`-query
+* `bfrom_saltedTrsTagLink_le`: for prime `q`, nonzero generator `g`, and every `T`-query
   online adversary `B`,
   `Pr[bfromGame O (saltedTrsTagLinkExperiment q n g) B] <= P / |Salt| + (T + (n + 1)) / q`,
   valid at all boundaries `P = 0`, `T = 0`, and `|Salt| = 1`.
@@ -32,8 +32,8 @@ tag-linkability for the salted Fujisaki-Suzuki traceable ring signature:
   concrete `(S, T)`-`AI-ROM` bounds (with `hP : 1 <= P` and `hslack : 0 < slack`) and the junk-free
   `S = 0` pure-ROM corollary `<= (T + (n + 1)) / q`.
 * `negligible_airom_saltedTrsTagLink`: sharp `Filter.Eventually` asymptotic `Negligible` theorem
-  requiring only `PolynomiallyBounded n`, `PolynomiallyBounded T`, `Negligible (S / |Salt|)`,
-  `Negligible (1 / q)`, and eventually prime `q k`, `n k < q k`, `g k != 0`, and
+  requiring `[∀ k, Fact (q k).Prime]`, `PolynomiallyBounded n`, `PolynomiallyBounded T`,
+  `Negligible (S / |Salt|)`, `Negligible (1 / q)`, and eventually `g k != 0` and
   `(A k).IsQueryBounded (T k)`.
 
 ## Proof outline
@@ -336,7 +336,8 @@ public theorem prob_saltedTrsTrace_sign_diff_msg_ne_accused_le (hnq : n < q) (g 
       1 / (Fintype.card G : ℝ) := by
   let x₁ : SaltedTRSDomain Salt Issue M G n := (a, .inl (.inr (tag, m₁)))
   let x₂ : SaltedTRSDomain Salt Issue M G n := (a, .inl (.inr (tag, m₂)))
-  have hx : x₁ ≠ x₂ := fun h => hm (by dsimp [x₁, x₂] at h; cases h; rfl)
+  have hx : x₁ ≠ x₂ := fun h => hm (by
+    simpa only [x₁, x₂, Prod.mk.injEq, Sum.inl.injEq, Sum.inr.injEq, true_and] using h)
   have hsub : {H : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q |
       saltedTrsTrace H a tag m₁ (saltedTrsSign g H a tag m₁ π sk c₁)
         m₂ (saltedTrsSign g H a tag m₂ π sk c₂) ≠ .accused (tag.ring π)} ⊆
@@ -344,11 +345,7 @@ public theorem prob_saltedTrsTrace_sign_diff_msg_ne_accused_le (hnq : n < q) (g 
     by_contra hne
     exact hH (saltedTrsTrace_sign_sign_diff_msg hnq g H a tag m₁ m₂ π sk c₁ c₂ (Ne.symm hne))
   let μ := uniformOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q)
-  have hnt : μ.toOuterMeasure {H | (H x₂).1 = id (H x₁).1} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (by
-      rw [PMF.toOuterMeasure_apply]
-      exact (tsum_le_tsum fun x => Set.indicator_le_self _ _ x).trans_eq μ.tsum_coe)
-  exact (ENNReal.toReal_mono hnt (μ.toOuterMeasure.mono hsub)).trans_eq
+  exact (Probability.PMF.toOuterMeasure_toReal_mono μ hsub).trans_eq
     (prob_uniformOracle_pair_fst_eq hx id)
 
 /-- Under a uniform random oracle, two honest signatures by distinct signers on the same message
@@ -378,12 +375,8 @@ public theorem prob_saltedTrsTrace_sign_diff_signer_same_msg_ne_indep_le (hnq : 
       rw [← heq]
       exact (inv_smul_smul₀ hd _).symm)
   let μ := uniformOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q)
-  have hnt : μ.toOuterMeasure {H | (H x₂).1 = target (H x₁).1} ≠ ⊤ :=
-    ne_top_of_le_ne_top ENNReal.one_ne_top (by
-      rw [PMF.toOuterMeasure_apply]
-      exact (tsum_le_tsum fun x => Set.indicator_le_self _ _ x).trans_eq μ.tsum_coe)
-  exact (ENNReal.toReal_mono hnt (μ.toOuterMeasure.mono hsub)).trans_eq
-    (prob_uniformOracle_pair_fst_eq (fun h => by dsimp [x₁, x₂] at h; cases h) target)
+  exact (Probability.PMF.toOuterMeasure_toReal_mono μ hsub).trans_eq
+    (prob_uniformOracle_pair_fst_eq (fun h => by simp [x₁, x₂] at h) target)
 
 end ProbTrace
 

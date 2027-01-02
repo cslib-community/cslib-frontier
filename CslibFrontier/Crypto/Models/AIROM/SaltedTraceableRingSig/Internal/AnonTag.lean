@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -25,7 +25,7 @@ challenge-index bound live in `Internal.AnonTagProps`.
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
+open scoped ENNReal Probability
 
 section AnonTag
 
@@ -451,7 +451,7 @@ public theorem adv_anonReal_anonTag_le [Fintype Issue] [Fintype M] [Fintype G]
   simpa only [List.length_nil, Nat.zero_add, ENNReal.coe_toReal, ENNReal.toReal_mul,
     ENNReal.toReal_inv, ENNReal.toReal_natCast, div_eq_mul_inv] using ENNReal.toReal_mono hfin hadv
 
-/-! ### Support Monotonicity, Side-Independence, and Index Bound -/
+/-! ### Support Monotonicity -/
 
 /-- `anonTagRoute` is monotone on `tlog`, preserves `tagIdx`, and adds at most `T` entries for a
 `T`-query program under any stateful outer oracle. -/

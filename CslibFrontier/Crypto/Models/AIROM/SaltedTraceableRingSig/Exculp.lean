@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -50,7 +50,7 @@ Moreover, for general `T >= 1` online adversaries, a non-trivial `hDLog` bound r
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-- Trapdoor-free single-key forking DLog game for adaptive exculpability of salted TRS.
 Samples `skStar <- ZMod q`, passes only `pkStar = skStar * g` to the reduction, programs
@@ -77,18 +77,6 @@ variable {Salt Issue M G State : Type} {q n : ℕ}
   [Fintype Issue] [DecidableEq Issue] [Fintype M] [DecidableEq M]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
 
-private theorem bind_comm_2x2 {α₁ α₂ β₁ β₂ γ : Type} (μ₁ : PMF α₁) (μ₂ : PMF α₂)
-    (ν₁ : PMF β₁) (ν₂ : PMF β₂) (f : α₁ → α₂ → β₁ → β₂ → PMF γ) :
-    (μ₁.bind fun x₁ => μ₂.bind fun x₂ => ν₁.bind fun y₁ => ν₂.bind fun y₂ => f x₁ x₂ y₁ y₂) =
-      ν₁.bind fun y₁ => ν₂.bind fun y₂ => μ₁.bind fun x₁ => μ₂.bind fun x₂ => f x₁ x₂ y₁ y₂ := by
-  have swap1 : ∀ {A B C γ : Type} (p : PMF A) (q : PMF B) (r : PMF C) (g : A → B → C → PMF γ),
-      (p.bind fun a => q.bind fun b => r.bind fun c => g a b c) =
-        r.bind fun c => p.bind fun a => q.bind fun b => g a b c := fun p q r g => by
-    simp_rw [PMF.bind_comm q r]
-    exact PMF.bind_comm p r _
-  rw [swap1 μ₁ μ₂ ν₁]
-  refine congrArg (ν₁.bind ·) (funext fun y₁ => swap1 μ₁ μ₂ ν₂ _)
-
 omit [Nonempty Salt] in
 private theorem exculp_resample_tag_chal {P : ℕ}
     (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
@@ -111,7 +99,8 @@ private theorem exculp_resample_tag_chal {P : ℕ}
       (f₂ : SaltedTRSChalQuery Issue M G n → ZMod q) (h1 h1s : SaltedTRSTag Issue G n → ZMod q) :
       plantTag a (plantChal a H₀ f₁ f₂) (fun t => h1 t • g) h1s =
         plantChal a (plantTag a H₀ (fun t => h1 t • g) h1s) f₁ f₂ := by
-    funext d; rcases d with ⟨a', (_ | _) | _⟩ <;> simp [plantTag, plantChal]
+    funext d
+    rcases d with ⟨a', (_ | _) | _⟩ <;> simp [plantTag, plantChal]
   simp_rw [hcm]
   exact bind_comm_2x2 _ _ _ _ _
 
@@ -138,24 +127,16 @@ private theorem exculp_split_real {P qSign : ℕ} (hnq : n < q) {g : G}
           (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
             ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckGood g a (skStar • g) h1)
               qSign [] none).run fun d => pure (plantTag a H₀ (fun t => h1 t • g) h1s d))] := by
-  have hnt (p : PMF Bool) : p true ≠ ⊤ := PMF.apply_ne_top p true
   rw [bind_resample_tag O ha, show (O.toPMF.bind fun H₀ => _) = (O.toPMF.bind fun H₀ =>
         (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1 =>
           (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
             ProbComp.eval ((saltedTrsExculpLoop g a skStar B qSign [] none).run
               fun d => pure (plantTag a H₀ (fun t => h1 t • g) h1s d))) from
-      congrArg _ (funext fun _ => uniformOracle_map_comp_equiv (Equiv.ofBijective _ hg) _),
-    ← ENNReal.toReal_add (hnt _) (hnt _),
-    ← ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨hnt _, hnt _⟩) (hnt _)]
-  refine ENNReal.toReal_mono
-    (ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨hnt _, hnt _⟩, hnt _⟩) ?_
-  have hb3 {α : Type} (μ : PMF α) (f g₁ g₂ g₃ : α → PMF Bool)
-      (h : ∀ x, f x true ≤ g₁ x true + g₂ x true + g₃ x true) :
-      μ.bind f true ≤ μ.bind g₁ true + μ.bind g₂ true + μ.bind g₃ true := by
-    simp only [PMF.bind_apply, ← tsum_add]
-    exact tsum_le_tsum fun x => (mul_le_mul' le_rfl (h x)).trans_eq (by simp [mul_add])
-  exact hb3 _ _ _ _ _ fun _ => hb3 _ _ _ _ _ fun _ => hb3 _ _ _ _ _ fun _ =>
-    exculp_eval_le_three hnq g a skStar _ B qSign _ fun _ => by simp [trsTagBase, plantTag]
+      congrArg _ (funext fun _ => uniformOracle_map_comp_equiv (Equiv.ofBijective _ hg) _)]
+  exact bind_apply_toReal_le_three _ _ _ _ _ fun _ =>
+    bind_apply_toReal_le_three _ _ _ _ _ fun _ =>
+      bind_apply_toReal_le_three _ _ _ _ _ fun _ =>
+        exculp_eval_le_three hnq g a skStar _ B qSign _ fun _ => by simp [trsTagBase, plantTag]
 
 omit [Nonempty Salt] in
 private theorem exculp_h2Bad_avg_le {P qSign T : ℕ} (hnq : n < q) {g : G}
@@ -204,12 +185,7 @@ private theorem exculp_fresh_salt_le {P qSign T : ℕ} (i₀ : Issue) (m₀ : M)
     ProbComp.eval_uniform, exculpDLogOfSalt]
   rw [PMF.bind_comm]
   refine Probability.PMF.bind_apply_toReal_le_add_sqrt _ _ _ _ _ (by positivity) fun skStar _ => ?_
-  have hsum : ((Q + Q * (n * n + Q * (n * n * n)) + qSign * (qSign + Qro) + (Qro + 1) : ℕ) : ℝ) /
-        (q : ℝ) = (Q : ℝ) / (q : ℝ) + ((Q * (n * n + Q * (n * n * n)) : ℕ) : ℝ) / (q : ℝ) +
-        ((qSign * (qSign + Qro) + (Qro + 1) : ℕ) : ℝ) / (q : ℝ) := by
-    push_cast
-    ring
-  rw [hsum, add_assoc]
+  rw [add_assoc (Q + _), Nat.cast_add, Nat.cast_add, add_div, add_div, add_assoc]
   refine (exculp_split_real (qSign := qSign) hnq hg O B ha skStar).trans
     (add_le_add (add_le_add ?_ (exculp_h2Bad_avg_le (qSign := qSign) hnq hg O hB ha skStar)) ?_)
   · rw [exculp_resample_tag_chal O ha g fun _ H =>

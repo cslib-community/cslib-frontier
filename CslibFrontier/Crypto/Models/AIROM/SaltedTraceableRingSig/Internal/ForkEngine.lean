@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -13,7 +13,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 public import CslibFrontier.Probability.IID
 public import Mathlib.Analysis.Real.Sqrt
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -27,9 +26,9 @@ shared by both `Forge` (adaptive `EUF-CMA`) and `Exculp` (adaptive exculpability
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
-open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
+open Cslib.Probability Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.SigmaProtocol
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 section ForkBridge
 
@@ -69,13 +68,18 @@ public instance instFintypeTrsTwoChan [Fintype G] :
       List.ofFn).map fun samples => (ω, samples)
 
 /-- Forking probability of `trsForkSigner` and `kappa` on `prog` with `qH` challenge queries and
-`numCalls` total presampled signing coins. -/
+`qS + qH` total presampled signing coins. -/
 @[expose] public noncomputable def trsForkPMF [Fintype G]
     (g : G) (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G)
     (slopeOf : SaltedTRSSignReq Issue M G n → G) (mkLog : SaltedTRSSignReq Issue M G n → Log)
     (κ : ForkingReduction.Check CandM CandT (ZMod q) CandZ (SaltedTRSChalQuery Issue M G n) Log)
     (prog : ProbOracleComp (TrsTwoChan Issue M G q n) (CandM × (CandT × CandZ)))
-    (qS qH : ℕ) :=
+    (qS qH : ℕ) :
+    PMF (Option (Fin (qH + 1) ×
+      ((Option ℕ × ForkingReduction.Outcome CandM CandT (ZMod q) CandZ) ×
+        List (SaltedTRSChalQuery Issue M G n)) ×
+      ((Option ℕ × ForkingReduction.Outcome CandM CandT (ZMod q) CandZ) ×
+        List (SaltedTRSChalQuery Issue M G n)))) :=
   Forking.fork (trsForkCoins prog (qS + qH))
     (OracleComp.forkingAlgorithm (0 : ZMod q) (qH + 1) fun p =>
       ForkingReduction.program (trsForkSigner g tagBase msgBase slopeOf mkLog) κ
@@ -142,13 +146,13 @@ public theorem trsRealLazy_finishGame_le_fork [Fintype G] (hnq : n < q) {g : G} 
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0))) prog qS)
     (hqH : OracleComp.IsCostBounded
       (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 0) (fun _ => 1))) prog qH)
-    {succ : ℝ≥0}
-    (hfork : ((trsForkPMF g tagBase msgBase slopeOf mkLog κ prog qS qH).map Option.isSome
-      true) ≤ (succ : ℝ≥0∞)) :
+    {succ : ℝ}
+    (hfork : Pr[(trsForkPMF g tagBase msgBase slopeOf mkLog κ prog qS qH).map Option.isSome] ≤
+      succ) :
     Pr[(ProbOracleComp.runWith (trsRealLazyHandler g tagBase msgBase skOf mkLog) prog
         ([], [])).bind (ForkingReduction.finishGame κ)] ≤
       ((qS * (qS + qH) + (qH + 1) : ℕ) : ℝ) / (q : ℝ) +
-        Real.sqrt (((qH + 1 : ℕ) : ℝ) * (succ : ℝ)) := by
+        Real.sqrt (((qH + 1 : ℕ) : ℝ) * succ) := by
   have hTot : prog.IsQueryBounded (qS + qH) := by
     have hrew : (fun r : ℕ ⊕ (SaltedTRSSignReq Issue M G n ⊕ SaltedTRSChalQuery Issue M G n) =>
         Sum.elim (fun _ => 0) (Sum.elim (fun _ => 1) (fun _ => 0)) r +
@@ -169,17 +173,22 @@ public theorem trsRealLazy_finishGame_le_fork [Fintype G] (hnq : n < q) {g : G} 
   have hε_ne : ((qS * (qS + qH) : ℕ) * (q : ℝ≥0∞)⁻¹) ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
       (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero))
+  have hsucc : 0 ≤ succ := ENNReal.toReal_nonneg.trans hfork
+  have hfk_en : (trsForkPMF g tagBase msgBase slopeOf mkLog κ prog qS qH).map Option.isSome true ≤
+      ENNReal.ofReal succ :=
+    (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) hsucc).mpr hfork
   have hfk := ForkingReduction.toReal_le_add_sqrt_fork_of_le (trsForkCoins prog (qS + qH))
     (trsForkSigner g tagBase msgBase slopeOf mkLog) (fun _ => κ) (fun _ => hκ)
     (fun p => ProbOracleComp.fixCoins prog p.1) (fun p => p.2)
     (fun p => by
       have hh : Sum.elim (fun _ : SaltedTRSSignReq Issue M G n => (0 : ℕ))
           (fun _ : SaltedTRSChalQuery Issue M G n => 1) = ROMSignature.hashCost := by
-        funext r; cases r <;> rfl
+        funext r
+        cases r <;> rfl
       exact hh ▸ ProbOracleComp.isCostBounded_fixCoins hqH p.1) hε_ne hp
-    (fallback := (0 : ZMod q)) hfork ENNReal.coe_ne_top
+    (fallback := (0 : ZMod q)) hfk_en ENNReal.ofReal_ne_top
   simp only [ZMod.card, ENNReal.toReal_mul, ENNReal.toReal_natCast, ENNReal.toReal_inv,
-    ENNReal.coe_toReal, Nat.cast_add, div_eq_mul_inv] at hfk ⊢
+    ENNReal.toReal_ofReal hsucc, Nat.cast_add, div_eq_mul_inv] at hfk ⊢
   linarith
 
 end ForkBridge

@@ -385,8 +385,7 @@ public theorem exculp_good_pointwise_le [Fintype Issue] [Fintype M] [Fintype G]
     (fun req => trsSimSlope_eq_signSlope a H₀ h1 h1s req (hpk req)) κ hrej prog
     (isCostBounded_sign_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ B qSign [] none)
     (isCostBounded_chal_exculpTwoChanLoop i₀ m₀ g a (skStar • g) Hbase f₁ hB qSign [] none)
-    (succ := (exculpForkExtract i₀ m₀ g qSign T B a skStar H₀ h1 h1s f₁ true).toNNReal)
-    (by simpa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hfk_le)
+    (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hfk_le)
 
 end ExculpForkHelpers
 

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -28,7 +28,7 @@ proving the three-way split (`exculp_eval_le_three`), the adaptive unbound-signa
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal Probability
+open scoped Probability
 
 section ExculpSplit
 
@@ -60,22 +60,6 @@ public abbrev ExculpCheckFn (Salt Issue M G : Type) (q n : ℕ) : Type :=
         exculpLoopWith g a skStar B check r ((tag, m) :: log) (some (st', sig))
       else pure false
 
-private theorem exculpLoopWith_eq_saltedTrsExculpLoop (g : G) (a : Salt) (skStar : ZMod q)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) :
-    ∀ r log st,
-      saltedTrsExculpLoop g a skStar B r log st =
-        exculpLoopWith g a skStar B (saltedTrsExculpCheck g a (skStar • g)) r log st
-  | 0, _, _ => rfl
-  | r + 1, log, st => by
-    simp only [saltedTrsExculpLoop, exculpLoopWith]
-    congr 1; funext act
-    cases act with
-    | frame => rfl
-    | sign tag iStar m st' =>
-      dsimp only; split_ifs
-      · congr 1; funext sig; exact exculpLoopWith_eq_saltedTrsExculpLoop g a skStar B r _ _
-      · rfl
-
 omit [DecidableEq Issue] [DecidableEq M] in
 private theorem isQueryBounded_exculpLoopWith {T : ℕ} (g : G) (a : Salt) (skStar : ZMod q)
     {B : SaltedTRSExculpOnline Salt Issue M G State q n} (hB : ∀ c, (B c).IsQueryBounded T)
@@ -93,51 +77,13 @@ private theorem isQueryBounded_exculpLoopWith {T : ℕ} (g : G) (a : Salt) (skSt
       cases act with
       | frame => exact (hcheck log _ _ _ _ _ _).mono (by omega)
       | sign tag iStar m st' =>
-        dsimp only; split_ifs
+        dsimp only
+        split_ifs
         · exact (isQueryBounded_saltedTrsSignRand g a tag m iStar skStar).bind fun sig =>
             isQueryBounded_exculpLoopWith g a skStar hB hcheck r _ (some (st', sig))
-        · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by ring_nf; omega)
-
-private theorem bind_apply_le_three {α β : Type} (μ : PMF α) (f g₁ g₂ g₃ : α → PMF β) (b : β)
-    (h : ∀ x, f x b ≤ g₁ x b + g₂ x b + g₃ x b) :
-    μ.bind f b ≤ μ.bind g₁ b + μ.bind g₂ b + μ.bind g₃ b := by
-  simp only [PMF.bind_apply, ← tsum_add]
-  refine tsum_le_tsum fun x => ?_
-  simp only [← mul_add]
-  exact mul_le_mul' le_rfl (h x)
-
-omit [DecidableEq Issue] [DecidableEq M] in
-private theorem eval_exculpLoopWith_le_three (g : G) (a : Salt) (skStar : ZMod q)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n)
-    (c c₁ c₂ c₃ : ExculpCheckFn Salt Issue M G q n)
-    (H : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (hc : ∀ log tag iStar m₁ s₁ m₂ s₂,
-      ProbComp.eval ((c log tag iStar m₁ s₁ m₂ s₂).run fun d => pure (H d)) true ≤
-        ProbComp.eval ((c₁ log tag iStar m₁ s₁ m₂ s₂).run fun d => pure (H d)) true +
-          ProbComp.eval ((c₂ log tag iStar m₁ s₁ m₂ s₂).run fun d => pure (H d)) true +
-          ProbComp.eval ((c₃ log tag iStar m₁ s₁ m₂ s₂).run fun d => pure (H d)) true) :
-    ∀ r log st,
-      ProbComp.eval ((exculpLoopWith g a skStar B c r log st).run fun d => pure (H d)) true ≤
-        ProbComp.eval ((exculpLoopWith g a skStar B c₁ r log st).run fun d => pure (H d)) true +
-          ProbComp.eval ((exculpLoopWith g a skStar B c₂ r log st).run fun d => pure (H d)) true +
-          ProbComp.eval ((exculpLoopWith g a skStar B c₃ r log st).run fun d => pure (H d)) true
-  | 0, log, st => by
-    simp only [exculpLoopWith, run_bind, ProbComp.eval_bind]
-    refine bind_apply_le_three _ _ _ _ _ true fun act => ?_
-    cases act with
-    | sign => simp [ProbComp.eval_pure]
-    | frame => exact hc log _ _ _ _ _ _
-  | r + 1, log, st => by
-    simp only [exculpLoopWith, run_bind, ProbComp.eval_bind]
-    refine bind_apply_le_three _ _ _ _ _ true fun act => ?_
-    cases act with
-    | frame => exact hc log _ _ _ _ _ _
-    | sign tag iStar m st' =>
-      dsimp only; split_ifs
-      · simp only [run_bind, ProbComp.eval_bind]
-        exact bind_apply_le_three _ _ _ _ _ true fun sig =>
-          eval_exculpLoopWith_le_three g a skStar B c c₁ c₂ c₃ H hc r _ _
-      · simp [ProbComp.eval_pure]
+        · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)).mono (by
+          ring_nf
+          omega)
 
 /-! ### The Three Check Callbacks and Deterministic Case Split -/
 
@@ -150,12 +96,10 @@ private theorem decProp_eq_true {P : Prop} : decProp P = true ↔ P :=
 private theorem decProp_eq_false {P : Prop} : decProp P = false ↔ ¬ P :=
   @decide_eq_false_iff_not P (Classical.propDecidable P)
 
-/-- Single-entry `H_2` line collision predicate. -/
 private def h2SingleBad (h1 : SaltedTRSTag Issue G n → ZMod q)
     (tag : SaltedTRSTag Issue G n) (a0 : G) : Prop :=
   ∃ i j : Fin n, j ≠ i ∧ trsLineEval q i j a0 (h1 tag • tag.ring j) = h1 tag • tag.ring i
 
-/-- Pair-entry `H_2` line collision predicate (symmetric in `a0_1, a0_2`). -/
 private def h2PairBad (h1 : SaltedTRSTag Issue G n → ZMod q)
     (tag : SaltedTRSTag Issue G n) (a0₁ a0₂ : G) : Prop :=
   ∃ i j₁ j₂ : Fin n, j₁ ≠ i ∧ j₂ ≠ i ∧
@@ -201,120 +145,126 @@ and admits no competing line from any `j != iStar`. -/
         trsLineEval q iStar j a0Out.1 (h1 tag • tag.ring j) ≠ h1 tag • pkStar) ∧
       (tag, m) ∉ log))
 
-omit [DecidableEq Issue] [DecidableEq M] [DecidableEq G] in
-private theorem binds_line_eq (hnq : n < q) {g : G} {h1t : ZMod q} {a0 a1 : G}
-    {tag : SaltedTRSTag Issue G n} {i j : Fin n} {x : ZMod q}
-    (hb : SaltedTRSBindsAt g (h1t • g) a0 tag a1 j x) :
-    trsTagPoint q a0 a1 i = trsLineEval q i j a0 (h1t • tag.ring j) :=
-  trsTagPoint_eq_lineEval hnq i j (by rw [hb.2, hb.1, smul_comm])
-
-private theorem exculp_split_pointwise (hnq : n < q) (g : G) (a : Salt) (pkStar : G)
+private theorem exculp_check_le_three (hnq : n < q) (g : G) (a : Salt) (pkStar : G)
     (h1 : SaltedTRSTag Issue G n → ZMod q)
     (H : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (hH1 : ∀ tag, trsTagBase H a tag = h1 tag • g)
     (log : List (SaltedTRSTag Issue G n × M)) (tag : SaltedTRSTag Issue G n) (iStar : Fin n)
-    (m₁ : M) (sig₁ : SaltedTRSSig G q n) (m₂ : M) (sig₂ : SaltedTRSSig G q n)
-    (hwin : ProbComp.eval ((saltedTrsExculpCheck g a pkStar log tag iStar m₁ sig₁ m₂ sig₂).run
-      fun d => pure (H d)) true = 1)
-    (hu : ProbComp.eval ((exculpCheckUnbound g a log tag iStar m₁ sig₁ m₂ sig₂).run
-      fun d => pure (H d)) true ≠ 1)
-    (hh : ProbComp.eval ((exculpCheckH2Bad a h1 log tag iStar m₁ sig₁ m₂ sig₂).run
-      fun d => pure (H d)) true ≠ 1) :
-    ProbComp.eval ((exculpCheckGood g a pkStar h1 log tag iStar m₁ sig₁ m₂ sig₂).run
-      fun d => pure (H d)) true = 1 := by
-  have htrue (b : Bool) : (PMF.pure b true : ℝ≥0∞) = 1 ↔ b = true := by cases b <;> simp
+    (m₁ : M) (sig₁ : SaltedTRSSig G q n) (m₂ : M) (sig₂ : SaltedTRSSig G q n) :
+    Pr[ProbComp.eval ((saltedTrsExculpCheck g a pkStar log tag iStar m₁ sig₁ m₂ sig₂).run
+        fun d => pure (H d))] ≤
+      Pr[ProbComp.eval ((exculpCheckUnbound g a log tag iStar m₁ sig₁ m₂ sig₂).run
+        fun d => pure (H d))] +
+      Pr[ProbComp.eval ((exculpCheckH2Bad a h1 log tag iStar m₁ sig₁ m₂ sig₂).run
+        fun d => pure (H d))] +
+      Pr[ProbComp.eval ((exculpCheckGood g a pkStar h1 log tag iStar m₁ sig₁ m₂ sig₂).run
+        fun d => pure (H d))] := by
+  have hbool (b₀ b₁ b₂ b₃ : Bool) (h : b₀ = true → b₁ = false → b₂ = false → b₃ = true) :
+      Pr[PMF.pure b₀] ≤ Pr[PMF.pure b₁] + Pr[PMF.pure b₂] + Pr[PMF.pure b₃] := by
+    cases b₀ <;> cases b₁ <;> cases b₂ <;> cases b₃ <;> simp_all [PMF.pure_apply]
+    norm_num
   simp only [run_saltedTrsExculpCheck, exculpCheckUnbound, exculpCheckH2Bad, exculpCheckGood,
     saltedTrsVerify, saltedTrsTrace, run_bind, run_query, pure_bind, run_pure, ProbComp.eval_pure,
-    trsTagBase, trsMsgBase, trsChal] at hwin hu hh hH1 ⊢
-  rw [htrue] at hwin ⊢
-  rw [ne_eq, htrue, Bool.not_eq_true, decProp_eq_false] at hu hh
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at hwin ⊢
+    trsTagBase, trsMsgBase, trsChal] at hH1 ⊢
+  refine hbool _ _ _ _ fun hw hu hh => ?_
+  rw [decProp_eq_false] at hu hh
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hw ⊢
   push Not at hu hh
-  obtain ⟨⟨⟨⟨⟨hpk, hinj⟩, hfresh⟩, hv₁⟩, hv₂⟩, htr⟩ := hwin
-  have hv₁ := of_decide_eq_true hv₁; have hv₂ := of_decide_eq_true hv₂
+  obtain ⟨⟨⟨⟨⟨hpk, hinj⟩, hfresh⟩, hv₁⟩, hv₂⟩, htr⟩ := hw
+  have hv₁' := of_decide_eq_true hv₁
+  have hv₂' := of_decide_eq_true hv₂
   obtain ⟨ha0_ne, hsig_eq⟩ := eq_of_trace_accused hnq hinj hpk (of_decide_eq_true htr)
-  obtain ⟨j₁, x₁, hb₁⟩ := hu.1 hv₁
-  obtain ⟨j₂, x₂, hb₂⟩ := hu.2 hv₂
+  obtain ⟨j₁, x₁, hb₁⟩ := hu.1 hv₁'
+  obtain ⟨j₂, x₂, hb₂⟩ := hu.2 hv₂'
   rw [hH1] at hb₁ hb₂
-  have hl₁ := binds_line_eq hnq (i := iStar) hb₁
-  have hl₂ := binds_line_eq hnq (i := iStar) hb₂
-  have hclean := hh ha0_ne
+  have hl₁ := trsTagPoint_eq_lineEval hnq iStar j₁ (by rw [hb₁.2, smul_comm, ← hb₁.1])
+  have hl₂ := trsTagPoint_eq_lineEval hnq iStar j₂ (by rw [hb₂.2, smul_comm, ← hb₂.1])
+  obtain ⟨hc₁, hc₂, hcpair⟩ := hh ha0_ne
   have hj₁ : j₁ = iStar := by
     by_contra h1ne
     by_cases h2eq : j₂ = iStar
     · rw [h2eq, trsLineEval_self hnq] at hl₂
-      exact hclean.1 ⟨iStar, j₁, h1ne, hl₁.symm.trans (hsig_eq.trans hl₂)⟩
-    · exact hclean.2.2 ⟨iStar, j₁, j₂, h1ne, h2eq, hl₁.symm.trans (hsig_eq.trans hl₂)⟩
+      exact hc₁ ⟨iStar, j₁, h1ne, hl₁.symm.trans (hsig_eq.trans hl₂)⟩
+    · exact hcpair ⟨iStar, j₁, j₂, h1ne, h2eq, hl₁.symm.trans (hsig_eq.trans hl₂)⟩
   have hj₂ : j₂ = iStar := by
     by_contra h2ne
     rw [hj₁, trsLineEval_self hnq] at hl₁
-    exact hclean.2.1 ⟨iStar, j₂, h2ne, hl₂.symm.trans (hsig_eq.symm.trans hl₁)⟩
+    exact hc₂ ⟨iStar, j₂, h2ne, hl₂.symm.trans (hsig_eq.symm.trans hl₁)⟩
   rw [hj₁, trsLineEval_self hnq, hpk] at hl₁
   rw [hj₂, trsLineEval_self hnq, hpk] at hl₂
   by_cases hf₁ : (tag, m₁) ∉ log
   · simp only [hf₁]
-    exact ⟨hpk, hv₁, hl₁, fun j hj heq => hclean.1 ⟨iStar, j, hj, by rwa [hpk]⟩, hf₁⟩
+    exact ⟨hpk, hv₁', hl₁, fun j hj heq => hc₁ ⟨iStar, j, hj, by rwa [hpk]⟩, hf₁⟩
   · simp only [hf₁]
-    exact ⟨hpk, hv₂, hl₂, fun j hj heq => hclean.2.1 ⟨iStar, j, hj, by rwa [hpk]⟩,
+    exact ⟨hpk, hv₂', hl₂, fun j hj heq => hc₂ ⟨iStar, j, hj, by rwa [hpk]⟩,
       hfresh.resolve_left hf₁⟩
 
-/-- Three-way pointwise split for `saltedTrsExculpLoop` when `H_1(a, tag) = h1 tag * g`. -/
+/-- Three-way pointwise split in `Real` for `saltedTrsExculpLoop` when `H_1(a, tag) = h1 tag * g`.
+-/
 public theorem exculp_eval_le_three (hnq : n < q) (g : G) (a : Salt) (skStar : ZMod q)
     (h1 : SaltedTRSTag Issue G n → ZMod q)
     (B : SaltedTRSExculpOnline Salt Issue M G State q n) (qSign : ℕ)
     (H : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (hH1 : ∀ tag, trsTagBase H a tag = h1 tag • g) :
-    ProbComp.eval ((saltedTrsExculpLoop g a skStar B qSign [] none).run fun d => pure (H d)) true ≤
-      ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckUnbound g a) qSign [] none).run
-        fun d => pure (H d)) true +
-      ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckH2Bad a h1) qSign [] none).run
-        fun d => pure (H d)) true +
-      ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckGood g a (skStar • g) h1)
-        qSign [] none).run fun d => pure (H d)) true := by
-  rw [exculpLoopWith_eq_saltedTrsExculpLoop]
-  refine eval_exculpLoopWith_le_three g a skStar B _ _ _ _ H
-    (fun log tag iStar m₁ s₁ m₂ s₂ => ?_) qSign [] none
-  have h01 (b : Bool) : (PMF.pure b true : ℝ≥0∞) = 0 ∨ PMF.pure b true = 1 := by cases b <;> simp
-  by_cases h1w : ProbComp.eval ((saltedTrsExculpCheck g a (skStar • g) log tag iStar m₁ s₁ m₂
-      s₂).run fun d => pure (H d)) true = 1
-  · by_cases hu : ProbComp.eval ((exculpCheckUnbound g a log tag iStar m₁ s₁ m₂ s₂).run
-        fun d => pure (H d)) true = 1
-    · rw [h1w, hu]; exact le_self_add.trans le_self_add
-    · by_cases hh : ProbComp.eval ((exculpCheckH2Bad a h1 log tag iStar m₁ s₁ m₂ s₂).run
-          fun d => pure (H d)) true = 1
-      · rw [h1w, hh]; exact le_add_self.trans le_self_add
-      · rw [h1w, exculp_split_pointwise hnq g a (skStar • g) h1 H hH1 log tag iStar m₁ s₁ m₂ s₂
-          h1w hu hh]
-        exact le_add_self
-  · rw [run_saltedTrsExculpCheck, ProbComp.eval_pure] at h1w ⊢
-    rcases h01 _ with h0 | h1'
-    · rw [h0]; exact zero_le
-    · exact absurd h1' h1w
+    Pr[ProbComp.eval ((saltedTrsExculpLoop g a skStar B qSign [] none).run fun d => pure (H d))] ≤
+      Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckUnbound g a) qSign [] none).run
+        fun d => pure (H d))] +
+      Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckH2Bad a h1) qSign [] none).run
+        fun d => pure (H d))] +
+      Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckGood g a (skStar • g) h1)
+        qSign [] none).run fun d => pure (H d))] := by
+  have heq : ∀ r log st, saltedTrsExculpLoop g a skStar B r log st =
+      exculpLoopWith g a skStar B (saltedTrsExculpCheck g a (skStar • g)) r log st := by
+    intro r
+    induction r with
+    | zero =>
+      intro _ _
+      rfl
+    | succ r' ih =>
+      intro log st
+      simp only [saltedTrsExculpLoop, exculpLoopWith]
+      refine congrArg _ (funext fun act => ?_)
+      cases act with
+      | frame => rfl
+      | sign tag iStar m st' =>
+        dsimp only
+        split_ifs
+        · exact congrArg _ (funext fun sig => ih _ _)
+        · rfl
+  rw [heq]
+  have hloop : ∀ r log st,
+      Pr[ProbComp.eval ((exculpLoopWith g a skStar B (saltedTrsExculpCheck g a (skStar • g))
+          r log st).run fun d => pure (H d))] ≤
+        Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckUnbound g a) r log st).run
+          fun d => pure (H d))] +
+        Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckH2Bad a h1) r log st).run
+          fun d => pure (H d))] +
+        Pr[ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckGood g a (skStar • g) h1)
+          r log st).run fun d => pure (H d))] := by
+    intro r
+    induction r with
+    | zero =>
+      intro log st
+      simp only [exculpLoopWith, run_bind, ProbComp.eval_bind]
+      refine bind_apply_toReal_le_three _ _ _ _ _ fun act => ?_
+      cases act with
+      | sign => simp [ProbComp.eval_pure]
+      | frame => exact exculp_check_le_three hnq g a (skStar • g) h1 H hH1 log _ _ _ _ _ _
+    | succ r' ih =>
+      intro log st
+      simp only [exculpLoopWith, run_bind, ProbComp.eval_bind]
+      refine bind_apply_toReal_le_three _ _ _ _ _ fun act => ?_
+      cases act with
+      | frame => exact exculp_check_le_three hnq g a (skStar • g) h1 H hH1 log _ _ _ _ _ _
+      | sign tag iStar m st' =>
+        dsimp only
+        split_ifs
+        · simp only [run_bind, ProbComp.eval_bind]
+          exact bind_apply_toReal_le_three _ _ _ _ _ fun sig => ih _ _
+        · simp [ProbComp.eval_pure]
+  exact hloop qSign [] none
 
 /-! ### Shared Lazy Single-Query Support Helper -/
-
-omit [DecidableEq Issue] [DecidableEq M] [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G]
-  [Fact q.Prime] in
-private theorem exculp_latch_le {K V : Type} [Fintype K] [DecidableEq K] [Fintype V] [Nonempty V]
-    (route : SaltedTRSDomain Salt Issue M G n →
-      ProbOracleComp (fun _ : K => V) (SaltedTRSOut G q))
-    (plant : (K → V) → SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (loop : SaltedTRSComp Salt Issue M G q n Bool) {Q : ℕ}
-    (hsim : ∀ f, loop.run (fun d => pure (plant f d)) =
-      (ProbOracleComp.simulate route loop).run fun k => pure (f k))
-    (hroute : ∀ d, (route d).IsQueryBounded 1) (hloop : loop.IsQueryBounded Q)
-    (bad : List (K × V) → K → V → Bool) {δ : ℕ → ℝ} (hδ : ∀ j, 0 ≤ δ j)
-    (hclean : ∀ res c', (res, (c', false)) ∈ (ProbOracleComp.runWith (memoizeFreshLatch bad)
-      (ProbOracleComp.simulate route loop) ([], false)).support → res = false)
-    (hstep : ∀ c k, Pr[PMF.uniformOfFintype V, {v | bad c k v = true}] ≤ δ c.length) :
-    Pr[(uniformOracle K V).bind fun f => ProbComp.eval (loop.run fun d => pure (plant f d))] ≤
-      ∑ j ∈ Finset.range Q, δ j := by
-  simp_rw [show ∀ f, ProbComp.eval (loop.run fun d => pure (plant f d)) =
-    ProbComp.eval ((ProbOracleComp.simulate route loop).run fun k => pure (f k)) from
-      fun f => congrArg ProbComp.eval (hsim f)]
-  rw [bind_uniform_eq_memoize]
-  exact (prob_memoize_le_of_latch_flag bad (fun r _ => r) _ hclean).trans
-    (prob_memoizeFreshLatch_le bad hδ hstep _ (IsQueryBounded.simulate hroute hloop))
 
 private theorem mem_of_lookup {K V : Type} [DecidableEq K] {c : List (K × V)} {k : K} {v : V}
     (h : c.lookup k = some v) : (k, v) ∈ c := by
@@ -349,13 +299,58 @@ private theorem runWith_exculpLoopWith_true_support {K V : Type} [DecidableEq K]
     cases act with
     | frame tag iStar m₁ s₁ m₂ s₂ => exact ⟨c₁, log, tag, iStar, m₁, s₁, m₂, s₂, hrest⟩
     | sign tag iStar m st' =>
-      dsimp only at hrest; split_ifs at hrest
+      dsimp only at hrest
+      split_ifs at hrest
       · simp only [ProbOracleComp.simulate_bind, ProbOracleComp.runWith_bind,
           PMF.mem_support_bind_iff] at hrest
         obtain ⟨⟨sig, c₂⟩, -, hrec⟩ := hrest
         exact runWith_exculpLoopWith_true_support route g a skStar B check r _ _ c₂ c' hrec
       · simp only [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure,
           PMF.mem_support_pure_iff, Prod.mk.injEq, Bool.true_eq_false, false_and] at hrest
+
+omit [DecidableEq Issue] [DecidableEq M] in
+private theorem exculp_latch_le {K V : Type} [Fintype K] [DecidableEq K] [Fintype V] [Nonempty V]
+    (route : SaltedTRSDomain Salt Issue M G n →
+      ProbOracleComp (fun _ : K => V) (SaltedTRSOut G q))
+    (plant : (K → V) → SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
+    (g : G) (a : Salt) (skStar : ZMod q) (B : SaltedTRSExculpOnline Salt Issue M G State q n)
+    (check : ExculpCheckFn Salt Issue M G q n) (qSign : ℕ) {Q : ℕ}
+    (hsim : ∀ f, (exculpLoopWith g a skStar B check qSign [] none).run
+        (fun d => pure (plant f d)) =
+      (ProbOracleComp.simulate route (exculpLoopWith g a skStar B check qSign [] none)).run
+        fun k => pure (f k))
+    (hroute : ∀ d, (route d).IsQueryBounded 1)
+    (hloop : (exculpLoopWith g a skStar B check qSign [] none).IsQueryBounded Q)
+    (bad : List (K × V) → K → V → Bool) (Inv : List (K × V) → Prop) (hinv0 : Inv [])
+    (hinv_step : ∀ c k v, Inv c → c.lookup k = none → bad c k v = false → Inv ((k, v) :: c))
+    {δ : ℕ → ℝ} (hδ : ∀ j, 0 ≤ δ j)
+    (hclean : ∀ c₀ c' log tag iStar m₁ s₁ m₂ s₂, Inv c' →
+      (true, c') ∈ (ProbOracleComp.runWith (memoize fun _ : K => PMF.uniformOfFintype V)
+        (ProbOracleComp.simulate route (check log tag iStar m₁ s₁ m₂ s₂)) c₀).support → False)
+    (hstep : ∀ c k, Pr[PMF.uniformOfFintype V, {v | bad c k v = true}] ≤ δ c.length) :
+    Pr[(uniformOracle K V).bind fun f =>
+      ProbComp.eval ((exculpLoopWith g a skStar B check qSign [] none).run
+        fun d => pure (plant f d))] ≤ ∑ j ∈ Finset.range Q, δ j := by
+  let prog := ProbOracleComp.simulate route (exculpLoopWith g a skStar B check qSign [] none)
+  simp_rw [show ∀ f, ProbComp.eval ((exculpLoopWith g a skStar B check qSign [] none).run
+      fun d => pure (plant f d)) = ProbComp.eval (prog.run fun k => pure (f k)) from
+        fun f => congrArg ProbComp.eval (hsim f)]
+  rw [bind_uniform_eq_memoize]
+  refine (prob_memoize_le_of_latch_flag bad (fun r _ => r) prog fun res c' hmem => ?_).trans
+    (prob_memoizeFreshLatch_le bad hδ hstep prog (IsQueryBounded.simulate hroute hloop))
+  have hinv := mem_support_memoizeFreshLatch_inv bad Inv hinv_step prog [] false (fun _ => hinv0)
+    hmem
+  cases res with
+  | false => rfl
+  | true =>
+    exfalso
+    have hdrop : (true, c') ∈
+        (ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype V) prog []).support := by
+      rw [← runWith_memoizeFreshLatch_map_drop bad prog [] false, PMF.mem_support_map_iff]
+      exact ⟨(true, (c', false)), hmem, rfl⟩
+    obtain ⟨c₀, log', tag, iStar, m₁, s₁, m₂, s₂, hchk⟩ :=
+      runWith_exculpLoopWith_true_support route g a skStar B check qSign [] none [] c' hdrop
+    exact hclean c₀ c' log' tag iStar m₁ s₁ m₂ s₂ hinv hchk
 
 private theorem mem_fst_of_two_memoize {K V : Type} [DecidableEq K] [Fintype V] [Nonempty V]
     {k₁ k₂ : K} {c₀ c₁ c₂ : List (K × V)} {v₁ v₂ : V}
@@ -366,66 +361,21 @@ private theorem mem_fst_of_two_memoize {K V : Type} [DecidableEq K] [Fintype V] 
   | some w =>
     rw [memoize_of_some _ _ _ _ hl, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
       Prod.mk.injEq] at h₂
-    rw [h₂.2]; exact mem_of_lookup (mem_support_memoize_single h₁)
+    rw [h₂.2]
+    exact mem_of_lookup (mem_support_memoize_single h₁)
   | none =>
     rw [memoize_of_none _ _ _ hl, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h₂
     obtain ⟨w, -, hw⟩ := h₂
     rw [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hw
-    rw [hw.2]; exact List.mem_cons_of_mem _ (mem_of_lookup (mem_support_memoize_single h₁))
+    rw [hw.2]
+    exact List.mem_cons_of_mem _ (mem_of_lookup (mem_support_memoize_single h₁))
 
 /-! ### Bad-Event 1: Unbound-Signature Bound -/
 
-private theorem exculp_unbound_clean_false [DecidableEq Salt] (g : G) (a : Salt) (skStar : ZMod q)
-    (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (f₁ : SaltedTRSChalQuery Issue M G n → G)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) (qSign : ℕ)
-    (res : Bool) (c' : List (SaltedTRSChalQuery Issue M G n × ZMod q))
-    (hmem : (res, (c', false)) ∈ (ProbOracleComp.runWith
-      (memoizeFreshLatch fun (_ : List _) => isUnboundHit g Hbase a)
-      (ProbOracleComp.simulate (routeChalSnd a Hbase f₁)
-        (exculpLoopWith g a skStar B (exculpCheckUnbound g a) qSign [] none))
-      ([], false)).support) : res = false := by
-  have hclean := mem_support_memoizeFreshLatch_inv (fun (_ : List _) => isUnboundHit g Hbase a)
-    (fun c => ∀ p ∈ c, isUnboundHit g Hbase a p.1 p.2 = false)
-    (fun _ _ _ hc _ hbf _ hp => (List.mem_cons.mp hp).elim (fun h => h ▸ hbf) (hc _))
-    _ [] false (fun _ _ hp => absurd hp List.not_mem_nil) hmem
-  have hdrop : (res, c') ∈ (ProbOracleComp.runWith
-      (memoize fun _ => PMF.uniformOfFintype (ZMod q))
-      (ProbOracleComp.simulate (routeChalSnd a Hbase f₁)
-        (exculpLoopWith g a skStar B (exculpCheckUnbound g a) qSign [] none)) []).support := by
-    rw [← runWith_memoizeFreshLatch_map_drop _ _ [] false, PMF.mem_support_map_iff]
-    exact ⟨(res, (c', false)), hmem, rfl⟩
-  cases res with
-  | false => rfl
-  | true =>
-    exfalso
-    obtain ⟨c₀, _, tag, _, m₁, s₁, m₂, s₂, hchk⟩ :=
-      runWith_exculpLoopWith_true_support _ g a skStar B _ qSign [] none [] c' hdrop
-    simp only [exculpCheckUnbound, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      routeChalSnd, ↓reduceIte, ProbOracleComp.simulate_pure, pure_bind,
-      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-      ProbOracleComp.runWith_pure, pmf_norm, PMF.mem_support_bind_iff, Prod.map, id_eq] at hchk
-    obtain ⟨⟨v₁, c₁⟩, hv₁, ⟨v₂, _⟩, hv₂, hres⟩ := hchk
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
-    obtain ⟨hb, rfl⟩ := hres
-    have hit (m : M) (s : SaltedTRSSig G q n) (v : ZMod q) (ch : SaltedTRSChalQuery Issue M G n)
-        (hch : ch = ⟨tag, m, s.a1, trsCommitG g tag s, trsCommitH (Hbase (a, .inl (.inl tag))).1
-          (Hbase (a, .inl (.inr (tag, m)))).1 s⟩) (hlu : (ch, v) ∈ c') (hc : v = ∑ i, s.chal i)
-        (hnb : ¬ SaltedTRSBinds q g (Hbase (a, .inl (.inl tag))).1
-          (Hbase (a, .inl (.inr (tag, m)))).1 tag s.a1) : False := by
-      have ht : isUnboundHit g Hbase a ch v = true := by
-        subst hch
-        simp only [isUnboundHit, decide_eq_true_eq]
-        exact ⟨hnb, s.chal, s.resp, hc.symm, rfl, rfl⟩
-      exact Bool.noConfusion (ht.symm.trans (hclean _ hlu))
-    rcases decProp_eq_true.mp hb.symm with ⟨hc, hnb⟩ | ⟨hc, hnb⟩
-    · exact hit m₁ s₁ v₁ _ rfl (mem_fst_of_two_memoize hv₁ hv₂) hc hnb
-    · exact hit m₂ s₂ v₂ _ rfl (mem_of_lookup (mem_support_memoize_single hv₂)) hc hnb
-
 /-- Adaptive unbound-signature bound for exculpability (`<= Q / q`). -/
 public theorem exculp_unbound_le [DecidableEq Salt] [Fintype Issue] [Fintype M] [Fintype G]
-    {T : ℕ} (g : G) (a : Salt)
-    (skStar : ZMod q) (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
+    {T : ℕ} (g : G) (a : Salt) (skStar : ZMod q)
+    (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (f₁ : SaltedTRSChalQuery Issue M G n → G)
     {B : SaltedTRSExculpOnline Salt Issue M G State q n} (hB : ∀ c, (B c).IsQueryBounded T)
     (qSign : ℕ) :
@@ -433,7 +383,8 @@ public theorem exculp_unbound_le [DecidableEq Salt] [Fintype Issue] [Fintype M] 
       ProbComp.eval ((exculpLoopWith g a skStar B (exculpCheckUnbound g a) qSign [] none).run
         fun d => pure (plantChal a Hbase f₁ f₂ d))] ≤
       (((qSign + 1) * T + 3 * qSign + 5 : ℕ) : ℝ) / (q : ℝ) := by
-  refine (exculp_latch_le (routeChalSnd a Hbase f₁) (plantChal a Hbase f₁) _
+  refine (exculp_latch_le (routeChalSnd a Hbase f₁) (plantChal a Hbase f₁) g a skStar B
+    (exculpCheckUnbound g a) qSign
     (fun f₂ => (run_simulate_routeChalSnd a Hbase f₁ f₂ _).symm)
     (fun d => by
       rcases d with ⟨a', _ | ch⟩
@@ -449,8 +400,29 @@ public theorem exculp_unbound_le [DecidableEq Salt] [Fintype Issue] [Fintype M] 
         (IsQueryBounded.query _).bind fun _ => (IsQueryBounded.query _).bind fun _ =>
           (IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega))
       qSign [] none)
-    _ (δ := fun _ => 1 / (q : ℝ)) (fun _ => by positivity)
-    (exculp_unbound_clean_false g a skStar Hbase f₁ B qSign)
+    (fun (_ : List _) => isUnboundHit g Hbase a)
+    (fun c => ∀ p ∈ c, isUnboundHit g Hbase a p.1 p.2 = false)
+    (fun _ hp => absurd hp List.not_mem_nil)
+    (fun _ _ _ hc _ hbf _ hp => (List.mem_cons.mp hp).elim (fun h => h ▸ hbf) (hc _))
+    (δ := fun _ => 1 / (q : ℝ)) (fun _ => by positivity)
+    (fun _ _ _ tag _ m₁ s₁ m₂ s₂ hclean hchk => by
+      simp only [exculpCheckUnbound, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        routeChalSnd, ↓reduceIte, ProbOracleComp.simulate_pure, pure_bind,
+        ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
+        ProbOracleComp.runWith_pure, pmf_norm, PMF.mem_support_bind_iff, Prod.map, id_eq] at hchk
+      obtain ⟨⟨v₁, _⟩, hv₁, ⟨v₂, _⟩, hv₂, hres⟩ := hchk
+      rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      obtain ⟨hb, rfl⟩ := hres
+      have hit (m : M) (s : SaltedTRSSig G q n) (v : ZMod q) (hlu : (_, v) ∈ _)
+          (hc : v = ∑ i, s.chal i) (hnb : ¬ SaltedTRSBinds q g _ _ tag s.a1) : False :=
+        Bool.noConfusion ((show isUnboundHit g Hbase a ⟨tag, m, s.a1, trsCommitG g tag s,
+          trsCommitH (Hbase (a, .inl (.inl tag))).1 (Hbase (a, .inl (.inr (tag, m)))).1 s⟩ v =
+          true by
+            simp only [isUnboundHit, decide_eq_true_eq]
+            exact ⟨hnb, s.chal, s.resp, hc.symm, rfl, rfl⟩).symm.trans (hclean _ hlu))
+      rcases decProp_eq_true.mp hb.symm with ⟨hc, hnb⟩ | ⟨hc, hnb⟩
+      · exact hit m₁ s₁ v₁ (mem_fst_of_two_memoize hv₁ hv₂) hc hnb
+      · exact hit m₂ s₂ v₂ (mem_of_lookup (mem_support_memoize_single hv₂)) hc hnb)
     (fun _ ch => prob_isUnboundHit_le g Hbase a ch)).trans_eq ?_
   simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one_div]
 
@@ -470,38 +442,36 @@ private def H2Clean (h1 : SaltedTRSTag Issue G n → ZMod q) :
       H2Clean h1 rest
 
 omit [DecidableEq Issue] [DecidableEq M] [DecidableEq G] in
-private theorem h2Clean_single {h1 : SaltedTRSTag Issue G n → ZMod q} :
-    ∀ {c : List ((SaltedTRSTag Issue G n × M) × G)}, H2Clean h1 c →
-      ∀ {tag m pv}, ((tag, m), pv) ∈ c → ¬ h2SingleBad h1 tag pv
-  | [], _, _, _, _, hm => absurd hm List.not_mem_nil
-  | ((_, _), _) :: _, ⟨hs, _, hrest⟩, _, _, _, hm =>
-    (List.mem_cons.mp hm).elim (fun h => by cases h; exact hs) (h2Clean_single hrest)
-
-omit [DecidableEq Issue] [DecidableEq M] [DecidableEq G] in
 private theorem h2Clean_not_bad {h1 : SaltedTRSTag Issue G n → ZMod q} :
     ∀ {c : List ((SaltedTRSTag Issue G n × M) × G)}, H2Clean h1 c →
       ∀ {tag m₁ m₂ v₁ v₂}, ((tag, m₁), v₁) ∈ c → ((tag, m₂), v₂) ∈ c → v₁ ≠ v₂ →
         ¬ (h2SingleBad h1 tag v₁ ∨ h2SingleBad h1 tag v₂ ∨ h2PairBad h1 tag v₁ v₂)
   | [], _, _, _, _, _, _, h1m, _, _ => absurd h1m List.not_mem_nil
   | ((_, _), _) :: _, ⟨hs, hp, hrest⟩, _, _, _, _, _, h1m, h2m, hne => by
+    have hsingle : ∀ {c : List ((SaltedTRSTag Issue G n × M) × G)}, H2Clean h1 c →
+        ∀ {t m pv}, ((t, m), pv) ∈ c → ¬ h2SingleBad h1 t pv := by
+      intro c
+      induction c with
+      | nil =>
+        intro _ _ _ _ hm
+        exact absurd hm List.not_mem_nil
+      | cons _ _ ih =>
+        intro ⟨h0, _, hr⟩ _ _ _ hm
+        refine (List.mem_cons.mp hm).elim (fun h => ?_) (ih hr)
+        cases h
+        exact h0
     rcases List.mem_cons.mp h1m with h1' | h1r <;> rcases List.mem_cons.mp h2m with h2' | h2r
-    · cases h1'; cases h2'; exact absurd rfl hne
     · cases h1'
-      exact fun h => h.elim hs fun h' => h'.elim (h2Clean_single hrest h2r) (hp _ h2r rfl)
+      cases h2'
+      exact absurd rfl hne
+    · cases h1'
+      exact fun h => h.elim hs fun h' => h'.elim (hsingle hrest h2r) (hp _ h2r rfl)
     · cases h2'
       have hsym : ∀ {t a b}, h2PairBad h1 t a b → h2PairBad h1 t b a :=
         fun ⟨i, j₁, j₂, a1, a2, heq⟩ => ⟨i, j₂, j₁, a2, a1, heq.symm⟩
-      exact fun h => h.elim (h2Clean_single hrest h1r) fun h' =>
+      exact fun h => h.elim (hsingle hrest h1r) fun h' =>
         h'.elim hs fun hpb => hp _ h1r rfl (hsym hpb)
     · exact h2Clean_not_bad hrest h1r h2r hne
-
-private theorem card_filter_lineEval_le [Fintype G] (hnq : n < q) {i j : Fin n} (hji : j ≠ i)
-    (y z : G) :
-    (Finset.univ.filter fun v : G => trsLineEval q i j v y = z).card ≤ 1 := by
-  rw [Finset.card_le_one]
-  intro v₁ hv₁ v₂ hv₂
-  exact trsLineEval_injective_left hnq hji.symm y
-    ((Finset.mem_filter.mp hv₁).2.trans (Finset.mem_filter.mp hv₂).2.symm)
 
 omit [DecidableEq Issue] [DecidableEq M] [DecidableEq G] in
 private theorem prob_h2BadInsert_le [Fintype G] (hnq : n < q) {g : G}
@@ -512,6 +482,10 @@ private theorem prob_h2BadInsert_le [Fintype G] (hnq : n < q) {g : G}
   classical
   have hGcard : Fintype.card G = q := by
     rw [← Fintype.card_congr (Equiv.ofBijective _ hg), ZMod.card]
+  have hcard1 {i j : Fin n} (hji : j ≠ i) (y z : G) :
+      (Finset.univ.filter fun v : G => trsLineEval q i j v y = z).card ≤ 1 :=
+    Finset.card_le_one.mpr fun _ hv₁ _ hv₂ => trsLineEval_injective_left hnq hji.symm y
+      ((Finset.mem_filter.mp hv₁).2.trans (Finset.mem_filter.mp hv₂).2.symm)
   rw [Probability.PMF.toOuterMeasure_uniformOfFintype, hGcard, ENNReal.toReal_mul,
     ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, div_eq_mul_inv]
   refine mul_le_mul_of_nonneg_right ?_ (by positivity)
@@ -519,7 +493,7 @@ private theorem prob_h2BadInsert_le [Fintype G] (hnq : n < q) {g : G}
     Finset.univ.filter fun v => trsLineEval q p.1 p.2 v (h1 km.1 • km.1.ring p.2) =
       h1 km.1 • km.1.ring p.1
   let S₂ : Finset G := (cache.toFinset ×ˢ (Finset.univ.filter fun t : Fin n × Fin n × Fin n =>
-    let (i, j₁, j₂) := t; j₁ ≠ i ∧ j₂ ≠ i)).biUnion fun ⟨p, i, j₁, j₂⟩ =>
+    match t with | (i, j₁, j₂) => j₁ ≠ i ∧ j₂ ≠ i)).biUnion fun ⟨p, i, j₁, j₂⟩ =>
       Finset.univ.filter fun v => trsLineEval q i j₁ v (h1 km.1 • km.1.ring j₁) =
         trsLineEval q i j₂ p.2 (h1 km.1 • km.1.ring j₂)
   have hsub : ({x : G | x ∈ {v | h2BadInsert h1 cache km v = true}} : Finset G) ⊆ S₁ ∪ S₂ := by
@@ -531,56 +505,18 @@ private theorem prob_h2BadInsert_le [Fintype G] (hnq : n < q) {g : G}
     · exact Or.inr (Finset.mem_biUnion.mpr
         ⟨(((pt, pm), pv), i, j₁, j₂), by simp [hp, h1', h2'], by simp [heq]⟩)
   have hc₁ : S₁.card ≤ n * n := (Finset.card_biUnion_le.trans (Finset.sum_le_sum fun p hp =>
-    card_filter_lineEval_le hnq (Finset.mem_filter.mp hp).2 _ _)).trans
+    hcard1 (Finset.mem_filter.mp hp).2 _ _)).trans
     (by simpa [Finset.sum_const] using (Finset.card_filter_le _ _).trans_eq (by simp))
-  have hc₂ : S₂.card ≤ cache.length * (n * n * n) := by
-    refine (Finset.card_biUnion_le.trans
-      (Finset.sum_le_sum (g := fun _ => 1) fun x hx => ?_)).trans ?_
-    · rcases x with ⟨_, i, j₁, j₂⟩
-      exact card_filter_lineEval_le hnq
-        (Finset.mem_filter.mp (Finset.mem_product.mp hx).2).2.1 _ _
-    simp only [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_product]
-    exact Nat.mul_le_mul (List.toFinset_card_le cache)
-      ((Finset.card_filter_le _ _).trans_eq (by simp [mul_assoc]))
+  have hc₂ : S₂.card ≤ cache.length * (n * n * n) :=
+    (Finset.card_biUnion_le.trans (Finset.sum_le_sum (g := fun _ => 1) fun ⟨_, i, j₁, j₂⟩ hx =>
+      let ⟨_, h⟩ := Finset.mem_product.mp hx
+      let ⟨_, hj₁, _⟩ := Finset.mem_filter.mp h
+      hcard1 hj₁ _ _)).trans (by
+      simp only [Finset.sum_const, smul_eq_mul, mul_one, Finset.card_product]
+      exact Nat.mul_le_mul (List.toFinset_card_le cache)
+        ((Finset.card_filter_le _ _).trans_eq (by simp [mul_assoc])))
   exact_mod_cast (Finset.card_le_card hsub).trans
     ((Finset.card_union_le S₁ S₂).trans (Nat.add_le_add hc₁ hc₂))
-
-private theorem exculp_h2Bad_clean_false [Fintype G] [DecidableEq Salt]
-    (g : G) (a : Salt) (skStar : ZMod q)
-    (H' : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
-    (h1 : SaltedTRSTag Issue G n → ZMod q) (h2s : SaltedTRSTag Issue G n × M → ZMod q)
-    (B : SaltedTRSExculpOnline Salt Issue M G State q n) (qSign : ℕ)
-    (res : Bool) (c' : List ((SaltedTRSTag Issue G n × M) × G))
-    (hmem : (res, (c', false)) ∈ (ProbOracleComp.runWith (memoizeFreshLatch (h2BadInsert h1))
-      (ProbOracleComp.simulate (routeMsgFst a H' h2s)
-        (exculpLoopWith g a skStar B (exculpCheckH2Bad a h1) qSign [] none))
-      ([], false)).support) : res = false := by
-  have hclean := mem_support_memoizeFreshLatch_inv (h2BadInsert h1) (H2Clean h1)
-    (fun _ ⟨tag, m⟩ _ hc _ hbf => by
-      simp only [h2BadInsert, decProp_eq_false, not_or, not_exists, not_and] at hbf
-      exact ⟨hbf.1, fun ⟨⟨rt, rm⟩, rv⟩ hr => hbf.2 _ hr, hc⟩)
-    _ [] false (fun _ => trivial) hmem
-  have hdrop : (res, c') ∈ (ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype G)
-      (ProbOracleComp.simulate (routeMsgFst a H' h2s)
-        (exculpLoopWith g a skStar B (exculpCheckH2Bad a h1) qSign [] none)) []).support := by
-    rw [← runWith_memoizeFreshLatch_map_drop _ _ [] false, PMF.mem_support_map_iff]
-    exact ⟨(res, (c', false)), hmem, rfl⟩
-  cases res with
-  | false => rfl
-  | true =>
-    exfalso
-    obtain ⟨c₀, _, tag, _, m₁, _, m₂, _, hchk⟩ :=
-      runWith_exculpLoopWith_true_support _ g a skStar B _ qSign [] none [] c' hdrop
-    simp only [exculpCheckH2Bad, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      routeMsgFst, ↓reduceIte, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      pmf_norm, PMF.mem_support_bind_iff, Prod.map, id_eq] at hchk
-    obtain ⟨⟨v₁, _⟩, hv₁, ⟨v₂, _⟩, hv₂, hres⟩ := hchk
-    rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
-    obtain ⟨hb, rfl⟩ := hres
-    obtain ⟨hne, hbad⟩ := decProp_eq_true.mp hb.symm
-    exact h2Clean_not_bad hclean (mem_fst_of_two_memoize hv₁ hv₂)
-      (mem_of_lookup (mem_support_memoize_single hv₂)) hne hbad
 
 /-- Adaptive `H_2` line-collision bound for exculpability: `<= Q * (n^2 + Q * n^3) / q`. -/
 public theorem exculp_h2Bad_le [Fintype Issue] [Fintype M] [Fintype G] [DecidableEq Salt]
@@ -595,24 +531,37 @@ public theorem exculp_h2Bad_le [Fintype Issue] [Fintype M] [Fintype G] [Decidabl
         fun d => pure (plantMsg a H' h2 h2s d))] ≤
       ((Q * (n * n + Q * (n * n * n)) : ℕ) : ℝ) / (q : ℝ) := by
   intro Q
-  refine (exculp_latch_le (routeMsgFst a H' h2s)
-    (fun h2 => plantMsg a H' h2 h2s) _ (fun h2 => (run_simulate_routeMsgFst a H' h2 h2s _).symm)
+  refine (exculp_latch_le (routeMsgFst a H' h2s) (fun h2 => plantMsg a H' h2 h2s) g a skStar B
+    (exculpCheckH2Bad a h1) qSign (fun h2 => (run_simulate_routeMsgFst a H' h2 h2s _).symm)
     (fun d => by
-      rcases d with ⟨a', (_ | km) | _⟩
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-      · by_cases ha : a' = a
-        · simp only [routeMsgFst, ha, ↓reduceIte, map_eq_pure_bind]
-          exact ((IsQueryBounded.query km).bind fun _ =>
+      rcases d with ⟨a', (_ | km) | _⟩ <;>
+        try exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+      by_cases ha : a' = a
+      · simpa only [routeMsgFst, ha, ↓reduceIte, map_eq_pure_bind] using
+          ((IsQueryBounded.query km).bind fun _ =>
             OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-        · simp only [routeMsgFst, ha, ↓reduceIte]
-          exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
-      · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1))
+      · simpa only [routeMsgFst, ha, ↓reduceIte] using
+          (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1))
     (isQueryBounded_exculpLoopWith g a skStar hB (check := exculpCheckH2Bad a h1)
       (fun _ _ _ _ _ _ _ => ((IsQueryBounded.query _).bind fun _ =>
         (IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega))
       qSign [] none)
-    (h2BadInsert h1) (δ := fun j => ((n * n + j * (n * n * n) : ℕ) : ℝ) / (q : ℝ))
-    (fun _ => by positivity) (exculp_h2Bad_clean_false g a skStar H' h1 h2s B qSign)
+    (h2BadInsert h1) (H2Clean h1) trivial
+    (fun _ ⟨_, _⟩ _ hc _ hbf => by
+      simp only [h2BadInsert, decProp_eq_false, not_or, not_exists, not_and] at hbf
+      exact ⟨hbf.1, fun ⟨⟨_, _⟩, _⟩ hr => hbf.2 _ hr, hc⟩)
+    (δ := fun j => ((n * n + j * (n * n * n) : ℕ) : ℝ) / (q : ℝ)) (fun _ => by positivity)
+    (fun _ _ _ _ _ _ _ _ _ hclean hchk => by
+      simp only [exculpCheckH2Bad, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
+        routeMsgFst, ↓reduceIte, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_bind,
+        ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
+        pmf_norm, PMF.mem_support_bind_iff, Prod.map, id_eq] at hchk
+      obtain ⟨⟨_, _⟩, hv₁, ⟨_, _⟩, hv₂, hres⟩ := hchk
+      rw [PMF.mem_support_pure_iff, Prod.mk.injEq] at hres
+      obtain ⟨hb, rfl⟩ := hres
+      obtain ⟨hne, hbad⟩ := decProp_eq_true.mp hb.symm
+      exact h2Clean_not_bad hclean (mem_fst_of_two_memoize hv₁ hv₂)
+        (mem_of_lookup (mem_support_memoize_single hv₂)) hne hbad)
     (fun c km => prob_h2BadInsert_le hnq hg h1 c km)).trans ?_
   refine (Finset.sum_le_sum (g := fun _ => ((n * n + Q * (n * n * n) : ℕ) : ℝ) / (q : ℝ))
     fun j hj => div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.add_le_add_left

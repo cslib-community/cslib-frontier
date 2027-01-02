@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -25,9 +25,9 @@ for `CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Forge`.
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
-open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
+open Cslib.ProbOracleComp Cslib.Crypto.Protocols
 open Cslib.Crypto.Protocols.SigmaProtocol
-open scoped ENNReal Probability
+open scoped Probability
 
 section ForgeHelpers
 
@@ -111,8 +111,8 @@ public noncomputable def forgeForkExtract [Fintype G] (i₀ : Issue) (m₀ : M) 
     [Fintype G] {P : ℕ} (i₀ : Issue) (m₀ : M) (g : G) (qSign T : ℕ)
     (O : BitFixingOracle (SaltedTRSDomain Salt Issue M G n) (SaltedTRSOut G q) P)
     (B : SaltedTRSForgeOnline Salt Issue M G State q n) (a : Salt) : PMF Bool :=
-  (PMF.uniformOfFintype (ZMod q)).bind fun xStar =>
-    (PMF.uniformOfFintype (Fin n → ZMod q)).bind fun r =>
+  (Probability.PMF.uniformOfFintype (ZMod q)).bind fun xStar =>
+    (Probability.PMF.uniformOfFintype (Fin n → ZMod q)).bind fun r =>
       O.toPMF.bind fun H₀ =>
         (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1 =>
           (uniformOracle (SaltedTRSTag Issue G n) (ZMod q)).bind fun h1s =>
@@ -193,7 +193,8 @@ private theorem finishGame_forge_eq (g : G) (a : Salt) (ring : Fin n → G)
     (f₁ : SaltedTRSChalQuery Issue M G n → G) (issue : Issue) (m : M) (sig : SaltedTRSSig G q n)
     (log : List (Issue × M)) (cache : List (SaltedTRSChalQuery Issue M G n × ZMod q)) :
     (ProbOracleComp.runWith
-      (memoize fun _ : SaltedTRSChalQuery Issue M G n => PMF.uniformOfFintype (ZMod q))
+      (memoize fun _ : SaltedTRSChalQuery Issue M G n =>
+        Probability.PMF.uniformOfFintype (ZMod q))
       (ProbOracleComp.simulate (routeChalSnd a Hbase f₁)
         (saltedTrsVerifyComp g a ⟨issue, ring⟩ m sig >>= fun ok =>
           pure (ok && decide ((issue, m) ∉ log)))) cache).map Prod.fst =
@@ -218,7 +219,8 @@ private theorem runWith_forgeTwoChanLoop_eq (i₀ : Issue) (m₀ : M) (g : G) (a
     ∀ (r : ℕ) (log : List (Issue × M)) (st : Option (State × SaltedTRSSig G q n))
       (cache : List (SaltedTRSChalQuery Issue M G n × ZMod q)),
       (ProbOracleComp.runWith
-        (memoize fun _ : SaltedTRSChalQuery Issue M G n => PMF.uniformOfFintype (ZMod q))
+        (memoize fun _ : SaltedTRSChalQuery Issue M G n =>
+        Probability.PMF.uniformOfFintype (ZMod q))
         (ProbOracleComp.simulate (routeChalSnd a Hbase f₁)
           (saltedTrsForgeLoop g a sk B r log st)) cache).map Prod.fst =
         (ProbOracleComp.runWith
@@ -337,14 +339,12 @@ public theorem forge_pointwise_le [Fintype Issue] [Fintype M] [Fintype G]
           (trsSimSlope h1 (trsMsgBase Hbase a)) fun req => (req.tag.issue, req.msg))
         (fun _ => κ) (fun _ => hrej) _ _ hmem
       simp [extractDLogFromFork_eq_some hg.injective xStar r _ _ hpt hcne ha₁ ha₂]
-  have hbd := trsRealLazy_finishGame_le_fork hnq hg0 (trsTagBase Hbase a) (trsMsgBase Hbase a)
+  exact trsRealLazy_finishGame_le_fork hnq hg0 (trsTagBase Hbase a) (trsMsgBase Hbase a)
     skOf (trsSimSlope h1 (trsMsgBase Hbase a)) (fun req => (req.tag.issue, req.msg)) hpk
     (fun req => trsSimSlope_eq_signSlope a H₀ h1 h1s req (hpk req)) κ hrej prog
     (isCostBounded_sign_forgeTwoChanLoop i₀ m₀ g a ring Hbase f₁ B qSign none)
     (isCostBounded_chal_forgeTwoChanLoop i₀ m₀ g a ring Hbase f₁ hB qSign none)
-    (succ := (forgeForkExtract i₀ m₀ g qSign T B a xStar r H₀ h1 h1s f₁ true).toNNReal)
-    (by simpa [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] using hfk_le)
-  exact hbd
+    (ENNReal.toReal_mono (PMF.apply_ne_top _ _) hfk_le)
 
 end ForgeHelpers
 

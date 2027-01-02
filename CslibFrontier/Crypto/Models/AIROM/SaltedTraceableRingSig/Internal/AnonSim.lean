@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -17,25 +17,21 @@ import CslibFrontier.Languages.Probabilistic.Norm
 # Internal HVZK Simulation and Tag-Oracle Lifting for Salted TRS Anonymity
 
 Internal proof scaffolding (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
-implementing the first two hybrid hops for adaptive signer anonymity:
+supplying the insertion-order tag tracker and two-channel anonymity simulation helpers:
 
-* Two-channel loops `anonTwoChanPostLoop` / `anonTwoChanPreLoop` and the HVZK hop
-  `adv_anonReal_anonSim_le` bounding the distance between real honest signing and simulated
-  signing by `(qSign + 1) * (qSign + 1 + (qSign + 2) * T) / q`.
-* `tagIdx` / `insertTag` insertion-order tracker for distinct `SaltedTRSTag` queries.
-* Tag-oracle-parameterized loops `anonTagPostLoop` / `anonTagPreLoop` returning
-  `Bool x Option (Fin n x Nat)` in `ProbOracleComp (fun _ : Tag => ZMod q)` for `mode = true`
-  (real slope using `h1 tag * ring j`) and `mode = false` (uniform random slope `u * g`), together
-  with exact equivalence to `trsSimSignHandler` (`runWith_anonTagPreLoop_true_eq_sim`),
-  side-independence in `mode = false` (`anonTagPreLoop_false_indep`), agreement on unchallenged
-  runs (`anonTagPreLoop_none_eq`), and the challenge-index bound
-  `mem_support_anonTagPreLoop_idx_lt` (`k < (qSign + 1) * (T + 1)`).
+* `tagIdx` / `insertTag` insertion-order tracker for distinct `SaltedTRSTag` queries
+  (`tagIdx_lt_length`, `tagIdx_injective`, `tagIdx_insertTag_of_mem`, `insertTag_mem_self`,
+  `mem_insertTag_of_mem`, `length_insertTag_le`).
+* Two-channel loops `anonTwoChanPostLoop` / `anonTwoChanPreLoop` (with unfolding lemmas),
+  channel cost functions `anonSignCost` / `anonChalCost`, cost bounds `isCostBounded_sign_pre` and
+  `isCostBounded_chal_pre`, and lazy-real equivalence `runWith_anonTwoChanPre_eq`.
+* Simulated signing step `simSigPMF` returning a plain
+  `PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q))`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal NNReal Probability
 
 /-! ### Insertion-Order Tag Index Tracker -/
 
@@ -92,8 +88,7 @@ public theorem tagIdx_insertTag_of_mem {x t : α} {ts : List α} (hx : x ∈ ts)
     have hne : t ≠ x := fun h => ht (h ▸ hx)
     simp [hne]
 
-/-- `insertTag t ts` preserves existing membership, includes `t`, preserves `Nodup`, and grows
-length by at most `1`. -/
+/-- `insertTag t ts` includes `t`. -/
 public theorem insertTag_mem_self (t : α) (ts : List α) : t ∈ insertTag t ts := by
   by_cases ht : t ∈ ts <;> simp [insertTag, ht]
 
@@ -236,7 +231,8 @@ private theorem isCostBounded_sign_post (a : Salt) (ring : Fin n → G)
       cases r with
       | zero => exact OracleComp.IsCostBounded.pure _ 0
       | succ r' =>
-        dsimp only; split_ifs
+        dsimp only
+        split_ifs
         · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
         · have hq : OracleComp.IsCostBounded (anonSignCost Issue M G n)
               (OracleComp.query (Sum.inr (Sum.inl ⟨⟨issue, ring⟩, j, m⟩)) >>= fun sig =>
@@ -261,7 +257,8 @@ public theorem isCostBounded_sign_pre (side : Bool) (a : Salt) (ring : Fin n →
     cases act with
     | guess => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
     | challenge issue j₀ j₁ m st' =>
-      dsimp only; split_ifs
+      dsimp only
+      split_ifs
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
       · have hq : OracleComp.IsCostBounded (anonSignCost Issue M G n)
             (OracleComp.query (Sum.inr (Sum.inl ⟨⟨issue, ring⟩, cond side j₁ j₀, m⟩)) >>=
@@ -294,14 +291,18 @@ private theorem isCostBounded_chal_post {T : ℕ} (a : Salt) (ring : Fin n → G
   | r, st => by
     rw [anonTwoChanPostLoop]
     refine ((isCostBounded_chal_routeToTwoChan a Hbase f₁ (hB _)).bind
-      (cost := anonChalCost Issue M G n) (m := r * T) fun act => ?_).mono (by ring_nf; omega)
+      (cost := anonChalCost Issue M G n) (m := r * T) fun act => ?_).mono
+      (by
+        ring_nf
+        omega)
     cases act with
     | guess | challenge => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
     | sign issue j m st' =>
       cases r with
       | zero => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
       | succ r' =>
-        dsimp only; split_ifs
+        dsimp only
+        split_ifs
         · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
         · have hq : OracleComp.IsCostBounded (anonChalCost Issue M G n)
               (OracleComp.query (Sum.inr (Sum.inl ⟨⟨issue, ring⟩, j, m⟩)) >>= fun sig =>
@@ -324,11 +325,14 @@ public theorem isCostBounded_chal_pre {T : ℕ} (side : Bool) (a : Salt) (ring :
     rw [anonTwoChanPreLoop]
     refine ((isCostBounded_chal_routeToTwoChan a Hbase f₁ (hB _)).bind
       (cost := anonChalCost Issue M G n) (m := (r + 1) * T) fun act => ?_).mono
-      (by ring_nf; omega)
+      (by
+        ring_nf
+        omega)
     cases act with
     | guess => exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
     | challenge issue j₀ j₁ m st' =>
-      dsimp only; split_ifs
+      dsimp only
+      split_ifs
       · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le _)
       · have hq : OracleComp.IsCostBounded (anonChalCost Issue M G n)
             (OracleComp.query (Sum.inr (Sum.inl ⟨⟨issue, ring⟩, cond side j₁ j₀, m⟩)) >>=
@@ -377,7 +381,8 @@ private theorem runWith_anonTwoChanPost_eq (g : G) (a : Salt) (sk : Fin n → ZM
       cases r with
       | zero => simp [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
       | succ r' =>
-        dsimp only; split_ifs
+        dsimp only
+        split_ifs
         · simp [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
         · have hsign := runWith_trsRealLazy_sign_eq (f₁ := f₁) g a Hbase skOf (fun _ => ())
             ⟨⟨issue, fun k => sk k • g⟩, j, m⟩ c₁ log
@@ -412,7 +417,8 @@ public theorem runWith_anonTwoChanPre_eq (g : G) (side : Bool) (a : Salt) (sk : 
     cases act with
     | guess => simp [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
     | challenge issue j₀ j₁ m st' =>
-      dsimp only; split_ifs
+      dsimp only
+      split_ifs
       · simp [ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure]
       · have hsign := runWith_trsRealLazy_sign_eq (f₁ := f₁) g a Hbase skOf (fun _ => ())
           ⟨⟨issue, fun k => sk k • g⟩, cond side j₁ j₀, m⟩ c₁ log
@@ -433,7 +439,8 @@ public theorem runWith_anonTwoChanPre_eq (g : G) (side : Bool) (a : Salt) (sk : 
         exact congrArg (PMF.bind _) (funext fun ⟨sig, c₂⟩ =>
           runWith_anonTwoChanPre_eq g side a sk Hbase f₁ skOf hskOf B r' _ _ c₂ (() :: log))
 
-/-- One simulated signing step in `ProbOracleComp (fun _ : Tag => ZMod q)`. -/
+/-- One simulated signing step returning the simulated signature and updated `H_3` cache in
+`PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q))`. -/
 @[expose] public noncomputable def simSigPMF (g : G) (tag : SaltedTRSTag Issue G n) (m : M)
     (h a0 a1 : G) (c3 : List (SaltedTRSChalQuery Issue M G n × ZMod q)) :
     PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q)) :=

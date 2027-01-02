@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -26,6 +26,10 @@ register_result "airom-salted-traceable-ring-sig-correctness" where
     saltedTrsTrace_sign_sign_diff_signer,
     saltedTrsTrace_sign_sign_diff_signer_same_msg
   ]
+  corollaries := [
+    prob_saltedTrsTrace_sign_diff_msg_ne_accused_le,
+    prob_saltedTrsTrace_sign_diff_signer_same_msg_ne_indep_le
+  ]
   review := .recorded
   scope := "Library-original formalization of a salted random-oracle variant of Fujisaki and \
     Suzuki (PKC 2007) traceable ring signatures over an additive ZMod q-module (G, g) with ring \
@@ -48,31 +52,28 @@ register_result "airom-salted-traceable-ring-sig-tag-linkability" where
     airom_saltedTrsTagLink_zero_le,
     negligible_airom_saltedTrsTagLink
   ]
-  corollaries := [
-    prob_saltedTrsTrace_sign_diff_msg_ne_accused_le,
-    prob_saltedTrsTrace_sign_diff_signer_same_msg_ne_indep_le
-  ]
   review := .recorded
   scope := "Unconditional (zero computational assumption) tag-linkability for salted TRS over an \
     additive ZMod q-module (G, g) with g != 0 (no cyclicity needed) and arbitrary adversarially \
     chosen rings. Proves via pigeonhole over n ring indices and lazy fresh-miss latching on H_3 \
     that outputting n + 1 verifying, pairwise-independent signatures under one issue tag succeeds \
-    with probability at most P / |Salt| + (T + 2 * n + 3) / q in (P, T)-BF-ROM, lifted to \
+    with probability at most P / |Salt| + (T + (n + 1)) / q in (P, T)-BF-ROM, lifted to \
     (S, T)-AI-ROM (1 <= P, 0 < slack), a junk-free S = 0 pure-ROM corollary, and a sharp \
     Filter.Eventually Negligible theorem."
 
+open Cslib.Crypto.AIROM.SaltedTraceableRingSig in
 register_result "airom-salted-traceable-ring-sig-unforgeability" where
   title := "BF-ROM and AI-ROM adaptive unforgeability reduction steps for salted TRS"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.bfrom_saltedTrsForge_zero_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.bfrom_saltedTrsForge_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsForge_le_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsForge_le_two_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsForge_zero_le_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.negligible_airom_saltedTrsForge_of_dlog_le
+    bfrom_saltedTrsForge_zero_le,
+    bfrom_saltedTrsForge_le,
+    airom_saltedTrsForge_le_of_dlog_le,
+    airom_saltedTrsForge_le_two_of_dlog_le,
+    airom_saltedTrsForge_zero_le_of_dlog_le,
+    negligible_airom_saltedTrsForge_of_dlog_le
   ]
   review := .recorded
   scope := "Unconditional zero-query key-only bound (bfrom_saltedTrsForge_zero_le: P / |Salt| + \
@@ -85,17 +86,18 @@ register_result "airom-salted-traceable-ring-sig-unforgeability" where
     saltedTrsForgeDLogGame directly (tracked in #25914). For T >= 1, a non-trivial hDLog bound \
     requires P < q."
 
+open Cslib.Crypto.AIROM.SaltedTraceableRingSig in
 register_result "airom-salted-traceable-ring-sig-exculpability" where
   title := "BF-ROM and AI-ROM adaptive exculpability reduction steps for salted TRS"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.bfrom_saltedTrsExculp_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsExculp_le_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsExculp_le_two_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsExculp_zero_le_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.negligible_airom_saltedTrsExculp_of_dlog_le
+    bfrom_saltedTrsExculp_le,
+    airom_saltedTrsExculp_le_of_dlog_le,
+    airom_saltedTrsExculp_le_two_of_dlog_le,
+    airom_saltedTrsExculp_zero_le_of_dlog_le,
+    negligible_airom_saltedTrsExculp_of_dlog_le
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM and (S, T)-AI-ROM adaptive qSign-signing-query exculpability \
@@ -106,37 +108,39 @@ register_result "airom-salted-traceable-ring-sig-exculpability" where
     trapdoor-free game saltedTrsExculpDLogGame. Intermediate reduction steps, not standalone \
     computational DLog security theorems (tracked in #25914); for T >= 1, hDLog requires P < q."
 
+open Cslib.Crypto.AIROM.SaltedTraceableRingSig in
 register_result "airom-salted-traceable-ring-sig-anonymity" where
   title := "BF-ROM and AI-ROM adaptive signer-anonymity reduction steps for salted TRS"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.bfrom_saltedTrsAnon_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsAnon_le_of_ddh_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.airom_saltedTrsAnon_zero_le_of_ddh_le,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.negligible_airom_saltedTrsAnon_of_ddh_le
+    bfrom_saltedTrsAnon_le,
+    airom_saltedTrsAnon_le_of_ddh_le,
+    airom_saltedTrsAnon_zero_le_of_ddh_le,
+    negligible_airom_saltedTrsAnon_of_ddh_le
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM and (S, T)-AI-ROM adaptive qSign-signing-query distinct-issue \
     signer-anonymity reduction steps for salted TRS, with a single balanced presampling budget \
-    trsDistBudget (S k) T_exp k |Salt k| k in the asymptotic lift. Reduces via special-HVZK \
+    trsDistBudget (S k) (T_exp k) |Salt k| k in the asymptotic lift. Reduces via special-HVZK \
     signing simulation and lazy single-point planting on H_1 (n * (qSign + 1) * (T + 1) slots, \
     or 0 when n = 0) to the trapdoor-free DDH game saltedTrsAnonDDHGame. Intermediate reduction \
     steps, not standalone computational DDH security theorems (tracked in #25914); for T >= 1, \
     hDDH requires P < q."
 
+open Cslib.Crypto.AIROM.SaltedTraceableRingSig in
 register_result "airom-salted-traceable-ring-sig-unsalted-separation" where
   title := "Unsalted preprocessing forgery attack and salted separation for TRS"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.succProbability_unsaltedTrsForgeAdversary_eq_one,
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.salted_vs_unsalted_trs_separation
+    succProbability_unsaltedTrsForgeAdversary_eq_one,
+    salted_vs_unsalted_trs_separation
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.SaltedTraceableRingSig.isQueryBounded_unsaltedTrsForgeAdversary
+    isQueryBounded_unsaltedTrsForgeAdversary
   ]
   review := .recorded
   scope := "Zero-RO-query preprocessing forger unsaltedTrsForgeAdversary breaks unsalted \

@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -16,6 +16,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.SaltEng
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.TagLink
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -40,7 +41,7 @@ for every public security game and experiment in `SaltedTraceableRingSig`.
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Unsalted Preprocessing Forger and Concrete Separation -/
 
@@ -114,7 +115,8 @@ public theorem succProbability_unsaltedTrsForgeAdversary_eq_one {Issue M G State
     have hver := saltedTrsVerify_sign hnq g H () ⟨i₀, fun j => sk j • g⟩ m₀ hπ ⟨0, 0, 0⟩
     cases qSign <;> simp [saltedTrsForgeLoop, hinv, hver, run_saltedTrsVerifyComp,
       ProbComp.eval_pure]
-  rw [hgame]; simp [Game.succProbability]
+  rw [hgame]
+  simp [Game.succProbability]
 
 /-- **Concrete Unsalted-vs-Salted TRS Separation (`n = 2, q = 11, T = 0`).** Over a 2-member ring
 in `ZMod 11` (`g = 1`, `Issue = Unit`, `M = Unit`, `S = 2100`, `qSign = 0`, `T = 0`), unsalted
@@ -162,7 +164,9 @@ public theorem salted_vs_unsalted_trs_separation :
         rw [← Game.coe_succProbability]
         exact bfrom_saltedTrsForge_zero_le (1 : ZMod 11) O (A.online σ) (hA.online_bounded σ)
     have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
-    have h2 : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by rw [Real.rpow_neg zero_le_two]; norm_num
+    have h2 : (2 : ℝ) ^ (-(6 : ℝ)) = 1 / 64 := by
+      rw [Real.rpow_neg zero_le_two]
+      norm_num
     rw [hSalt, h2] at h
     exact lt_of_le_of_lt h (by norm_num)
 
@@ -206,11 +210,14 @@ private example :
     symm
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     constructor
-    · intro k; fin_cases k <;> simp [saltedTrsVerify, trsChal]
+    · intro k
+      fin_cases k <;> simp [saltedTrsVerify, trsChal]
     · intro k₁ k₂ hne
       fin_cases k₁ <;> fin_cases k₂ <;>
-        first | exact absurd rfl hne |
-          (simp [saltedTrsTrace, saltedTrsTraceOfBases, trsMsgBase]; rfl)
+        first
+        | exact absurd rfl hne
+        | (simp [saltedTrsTrace, saltedTrsTraceOfBases, trsMsgBase]
+           rfl)
   have hpos : 0 < Game.succProbability (evalAgainstOracle (uniformOracle _ _)
       (saltedTrsTagLinkExperiment 2 1 (1 : ZMod 2) B)) := by
     refine succProb_pos_of_mem_support ?_
@@ -272,7 +279,9 @@ private example :
     exact congrArg PMF.pure (saltedTrsVerify_sign (by decide) (1 : ZMod 5) H ()
       ⟨(), fun j => sk j • (1 : ZMod 5)⟩ () (by simp) ⟨0, 0, 0⟩)
   have h1 : Game.succProbability (bfromGame O (saltedTrsForgeExperiment 5 1 (1 : ZMod 5) 0) B) =
-      1 := by rw [hwin]; simp [Game.succProbability]
+      1 := by
+    rw [hwin]
+    simp [Game.succProbability]
   refine ⟨h1, ?_⟩
   by_contra hle
   have h0 : (Game.succProbability (saltedTrsForgeDLogGame 5 1 (1 : ZMod 5) 0 3 O B) : ℝ) = 0 := by
@@ -283,6 +292,69 @@ private example :
   norm_num at hbd
 
 /-! #### 3. Exculpability & Forking DLog (`saltedTrsExculp{Experiment,Game,DLogGame}`) -/
+
+private theorem le_bind_apply_of_forall {α : Type} [Finite α] (μ : PMF α) (f : α → PMF Bool)
+    {c : ℝ} (hf : ∀ x, c ≤ Pr[f x]) : c ≤ Pr[μ.bind f] := by
+  have := Fintype.ofFinite α
+  rw [Probability.PMF.bind_apply_toReal]
+  refine (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul] :
+    c = ∑ x : α, (μ x).toReal * c).trans_le ?_
+  exact Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg
+
+private theorem exculp_witness_sk_ge :
+    haveI : Fact (Nat.Prime 211) := ⟨by norm_num⟩
+    let B : SaltedTRSExculpOnline Unit Unit Bool (ZMod 211) Unit 211 1 := fun inp => do
+      let tag : SaltedTRSTag Unit (ZMod 211) 1 := ⟨(), fun _ => inp.pkStar⟩
+      let s₁ ← saltedTrsSignComp (1 : ZMod 211) () tag false 0 inp.pkStar ⟨0, 0, 0⟩
+      let s₂ ← saltedTrsSignComp (1 : ZMod 211) () tag true 0 inp.pkStar ⟨0, 0, 0⟩
+      pure (.frame tag 0 false s₁ true s₂)
+    ∀ sk : ZMod 211, (210 : ℝ) / 211 ≤
+      Pr[(uniformOracle (SaltedTRSDomain Unit Unit Bool (ZMod 211) 1)
+          (SaltedTRSOut (ZMod 211) 211)).bind fun H =>
+        ProbComp.eval ((saltedTrsExculpLoop (1 : ZMod 211) () sk B 0 [] none).run
+          fun d => pure (H d))] := by
+  have : Fact (Nat.Prime 211) := ⟨by norm_num⟩
+  intro B sk
+  let tag : SaltedTRSTag Unit (ZMod 211) 1 := ⟨(), fun _ => sk • (1 : ZMod 211)⟩
+  let badEv : Set (SaltedTRSDomain Unit Unit Bool (ZMod 211) 1 → SaltedTRSOut (ZMod 211) 211) :=
+    {H | saltedTrsTrace H () tag false (saltedTrsSign (1 : ZMod 211) H () tag false 0 sk ⟨0, 0, 0⟩)
+      true (saltedTrsSign (1 : ZMod 211) H () tag true 0 sk ⟨0, 0, 0⟩) ≠ .accused (tag.ring 0)}
+  let μ := uniformOracle (SaltedTRSDomain Unit Unit Bool (ZMod 211) 1)
+    (SaltedTRSOut (ZMod 211) 211)
+  have hfail : Pr[μ, badEv] ≤ 1 / (211 : ℝ) := by
+    simpa [badEv, tag, μ, ZMod.card 211] using
+      prob_saltedTrsTrace_sign_diff_msg_ne_accused_le (by decide) (1 : ZMod 211) () tag
+        Bool.false_ne_true (0 : Fin 1) sk ⟨0, 0, 0⟩ ⟨0, 0, 0⟩
+  have hgood (H : SaltedTRSDomain Unit Unit Bool (ZMod 211) 1 → SaltedTRSOut (ZMod 211) 211) :
+      (if H ∈ badEv then (0 : ℝ) else 1) ≤
+        Pr[(saltedTrsExculpLoop (1 : ZMod 211) () sk B 0 [] none).run fun d => pure (H d)] := by
+    by_cases hb : H ∈ badEv
+    · simp [hb]
+    · simp only [hb, ↓reduceIte, saltedTrsExculpLoop, B, run_bind, run_saltedTrsSignComp,
+        pure_bind, run_pure]
+      have hv1 := saltedTrsVerify_sign (by decide) (1 : ZMod 211) H () tag false (π := 0)
+        (sk := sk) (by simp [tag]) ⟨0, 0, 0⟩
+      have hv2 := saltedTrsVerify_sign (by decide) (1 : ZMod 211) H () tag true (π := 0)
+        (sk := sk) (by simp [tag]) ⟨0, 0, 0⟩
+      have htr : saltedTrsTrace H () tag false
+          (saltedTrsSign (1 : ZMod 211) H () tag false 0 sk ⟨0, 0, 0⟩) true
+          (saltedTrsSign (1 : ZMod 211) H () tag true 0 sk ⟨0, 0, 0⟩) =
+          .accused (sk • (1 : ZMod 211)) := by simpa [badEv, tag] using not_not.mp hb
+      have hinj : Function.Injective tag.ring := fun a b _ => Subsingleton.elim a b
+      simp only [tag, smul_eq_mul, mul_one] at hv1 hv2 htr hinj
+      simp [hv1, hv2, htr, hinj]
+  have hsum1 := Probability.PMF.sum_toReal μ
+  have hbad_eq : ∑ H, (μ H).toReal * (if H ∈ badEv then (1 : ℝ) else 0) = Pr[μ, badEv] := by
+    classical
+    rw [Probability.PMF.toOuterMeasure_toReal_eq_sum_ite μ badEv]
+  have hadd : (∑ H, (μ H).toReal * (if H ∈ badEv then (0 : ℝ) else 1)) +
+      (∑ H, (μ H).toReal * (if H ∈ badEv then (1 : ℝ) else 0)) = 1 := by
+    rw [← Finset.sum_add_distrib]
+    exact (Finset.sum_congr rfl fun H _ => by split_ifs <;> ring).trans hsum1
+  rw [Probability.PMF.bind_apply_toReal]
+  have hge := Finset.sum_le_sum (s := Finset.univ) fun H _ =>
+    mul_le_mul_of_nonneg_left (hgood H) (ENNReal.toReal_nonneg (a := μ H))
+  linarith
 
 private example :
     haveI : Fact (Nat.Prime 211) := ⟨by norm_num⟩
@@ -304,76 +376,15 @@ private example :
       (m := 3) fun _ => ((isQueryBounded_saltedTrsSignComp (1 : ZMod 211) () _ true 0 c.pkStar
         ⟨0, 0, 0⟩).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono (Nat.add_zero 3).le).mono
       (by omega)
-  let badEv (sk : ZMod 211) :
-      Set (SaltedTRSDomain Unit Unit Bool (ZMod 211) 1 → SaltedTRSOut (ZMod 211) 211) :=
-    let tag : SaltedTRSTag Unit (ZMod 211) 1 := ⟨(), fun _ => sk • (1 : ZMod 211)⟩
-    {H | saltedTrsTrace H () tag false (saltedTrsSign (1 : ZMod 211) H () tag false 0 sk ⟨0, 0, 0⟩)
-      true (saltedTrsSign (1 : ZMod 211) H () tag true 0 sk ⟨0, 0, 0⟩) ≠ .accused (tag.ring 0)}
-  have hsk_ge (sk : ZMod 211) :
-      (210 : ℝ) / 211 ≤ ∑ H : SaltedTRSDomain Unit Unit Bool (ZMod 211) 1 →
-        SaltedTRSOut (ZMod 211) 211, (uniformOracle _ _ H).toReal *
-        Pr[(saltedTrsExculpLoop (1 : ZMod 211) () sk B 0 [] none).run fun d => pure (H d)] := by
-    have hfail := prob_saltedTrsTrace_sign_diff_msg_ne_accused_le (by decide) (1 : ZMod 211) ()
-      ⟨(), fun _ => sk • (1 : ZMod 211)⟩ Bool.false_ne_true (0 : Fin 1) sk ⟨0, 0, 0⟩ ⟨0, 0, 0⟩
-    rw [ZMod.card 211] at hfail
-    have hcomp : ∀ H, (uniformOracle _ _ H).toReal * (if H ∈ badEv sk then (0 : ℝ) else 1) ≤
-        (uniformOracle _ _ H).toReal *
-          Pr[(saltedTrsExculpLoop (1 : ZMod 211) () sk B 0 [] none).run fun d => pure (H d)] := by
-      intro H; refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      by_cases hb : H ∈ badEv sk
-      · simp [hb]
-      · simp only [hb, ↓reduceIte, saltedTrsExculpLoop, B, run_bind, run_saltedTrsSignComp,
-          pure_bind, run_pure]
-        have hv1 := saltedTrsVerify_sign (by decide) (1 : ZMod 211) H ()
-          ⟨(), fun _ => sk • (1 : ZMod 211)⟩ false (π := 0) (sk := sk) (by simp) ⟨0, 0, 0⟩
-        have hv2 := saltedTrsVerify_sign (by decide) (1 : ZMod 211) H ()
-          ⟨(), fun _ => sk • (1 : ZMod 211)⟩ true (π := 0) (sk := sk) (by simp) ⟨0, 0, 0⟩
-        have htr : saltedTrsTrace H () ⟨(), fun _ => sk • (1 : ZMod 211)⟩ false
-            (saltedTrsSign (1 : ZMod 211) H () ⟨(), fun _ => sk • (1 : ZMod 211)⟩ false 0 sk
-              ⟨0, 0, 0⟩) true
-            (saltedTrsSign (1 : ZMod 211) H () ⟨(), fun _ => sk • (1 : ZMod 211)⟩ true 0 sk
-              ⟨0, 0, 0⟩) = .accused (sk • (1 : ZMod 211)) := by
-          simpa [badEv] using not_not.mp hb
-        have hinj : Function.Injective (fun _ : Fin 1 => sk • (1 : ZMod 211)) :=
-          fun a b _ => Subsingleton.elim a b
-        simp only [smul_eq_mul, mul_one] at hv1 hv2 htr hinj
-        simp [hv1, hv2, htr, hinj]
-    have hsum1 := Probability.PMF.sum_toReal
-      (uniformOracle (SaltedTRSDomain Unit Unit Bool (ZMod 211) 1) (SaltedTRSOut (ZMod 211) 211))
-    have hbad_eq : ∑ H, (uniformOracle _ _ H).toReal * (if H ∈ badEv sk then (1 : ℝ) else 0) =
-        Pr[uniformOracle _ _, badEv sk] := by
-      classical
-      rw [PMF.toOuterMeasure_apply, tsum_fintype,
-        ENNReal.toReal_sum (fun H _ => ne_top_of_le_ne_top (PMF.apply_ne_top _ H)
-          (Set.indicator_le_self _ _ H))]
-      refine Finset.sum_congr rfl fun H _ => ?_
-      by_cases hb : H ∈ badEv sk <;> simp [hb]
-    have hadd : (∑ H, (uniformOracle _ _ H).toReal * (if H ∈ badEv sk then (0 : ℝ) else 1)) +
-        (∑ H, (uniformOracle _ _ H).toReal * (if H ∈ badEv sk then (1 : ℝ) else 0)) = 1 := by
-      rw [← Finset.sum_add_distrib]
-      simpa using (Finset.sum_congr rfl fun H _ => by split_ifs <;> ring : _).trans hsum1
-    have hge := Finset.sum_le_sum (s := Finset.univ) fun H _ => hcomp H
-    linarith [show Pr[uniformOracle _ _, badEv sk] ≤ 1 / (211 : ℝ) by simpa [badEv] using hfail]
-  have hbf_eq : (Game.succProbability
-      (bfromGame O (saltedTrsExculpExperiment 211 1 (1 : ZMod 211) 0) B) : ℝ) =
-      (211 : ℝ)⁻¹ * ∑ sk : ZMod 211, ∑ H, (uniformOracle _ _ H).toReal *
-        Pr[(saltedTrsExculpLoop (1 : ZMod 211) () sk B 0 [] none).run fun d => pure (H d)] := by
+  have hge_all : (210 : ℝ) / 211 ≤ (Game.succProbability
+      (bfromGame O (saltedTrsExculpExperiment 211 1 (1 : ZMod 211) 0) B) : ℝ) := by
     rw [Game.coe_succProbability, bfromGame, BitFixingOracle.toPMF_of_fixed_eq_empty O rfl,
       evalAgainstOracle, saltedTrsExculpExperiment]
     simp only [run_bind, run_sample, saltedTrsExculpBody, ProbComp.eval_bind, ProbComp.eval_uniform]
-    rw [Probability.PMF.bind_apply_toReal]
-    simp_rw [Probability.PMF.bind_apply_toReal, Fintype.sum_unique,
-      PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast, Fintype.card_unique,
-      Nat.cast_one, inv_one, one_mul, ZMod.card 211, Finset.mul_sum]
-    rw [Finset.sum_comm]
-    refine Finset.sum_congr rfl fun sk _ => Finset.sum_congr rfl fun H _ => by ring
-  have hge_all : (210 : ℝ) / 211 ≤ (Game.succProbability
-      (bfromGame O (saltedTrsExculpExperiment 211 1 (1 : ZMod 211) 0) B) : ℝ) := by
-    rw [hbf_eq]
-    have hs : (211 : ℝ) * ((210 : ℝ) / 211) ≤ _ :=
-      (by simp [Finset.sum_const, ZMod.card] : (211 : ℝ) * ((210 : ℝ) / 211) =
-        ∑ _ : ZMod 211, (210 : ℝ) / 211).trans_le (Finset.sum_le_sum fun sk _ => hsk_ge sk)
-    nlinarith
+    rw [PMF.bind_comm]
+    refine le_bind_apply_of_forall _ _ fun () => ?_
+    rw [PMF.bind_comm]
+    exact le_bind_apply_of_forall _ _ exculp_witness_sk_ge
   have hpos1 : 0 < Game.succProbability
       (bfromGame O (saltedTrsExculpExperiment 211 1 (1 : ZMod 211) 0) B) := by
     exact_mod_cast (show (0 : ℝ) < (210 : ℝ) / 211 by norm_num).trans_le hge_all
@@ -382,13 +393,78 @@ private example :
       Fin.elim0]
   · by_contra hle
     have h0 : (Game.succProbability (saltedTrsExculpDLogGame 211 1 (1 : ZMod 211) 0 6 O B) : ℝ) =
-        0 := by exact_mod_cast le_antisymm (not_lt.mp hle) (zero_le)
+        0 := by exact_mod_cast le_antisymm (not_lt.mp hle) zero_le
     have hbd := bfrom_saltedTrsExculp_le (qSign := 0) (by decide)
       (by simp [smul_eq_mul] : Function.Bijective fun w : ZMod 211 => w • (1 : ZMod 211)) O B hB
     rw [h0] at hbd
-    norm_num at hbd hge_all; linarith
+    norm_num at hbd hge_all
+    linarith
 
 /-! #### 4. Anonymity & DDH (`saltedTrsAnon{Experiment,Game,DDHGame}`) -/
+
+private theorem anon_witness_true_step :
+    haveI : Fact (Nat.Prime 17) := ⟨by norm_num⟩
+    let B : SaltedTRSAnonOnline Unit Unit Unit (ZMod 17) Unit 17 2 := fun inp =>
+      match inp.reply with
+      | none => pure (.challenge () 0 1 () ())
+      | some ((), sig) => do
+        let hOut ← ProbOracleComp.query ((), .inl (.inl ⟨(), inp.ring⟩))
+        let a0Out ← ProbOracleComp.query ((), .inl (.inr (⟨(), inp.ring⟩, ())))
+        pure (.guess (decide (trsTagPoint 17 a0Out.1 sig.a1 (0 : Fin 2) ≠ inp.ring 0 • hOut.1)))
+    ∀ (H₀ : SaltedTRSDomain Unit Unit Unit (ZMod 17) 2 → SaltedTRSOut (ZMod 17) 17)
+      (f₂ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17) (sk : Fin 2 → ZMod 17),
+      (16 : ℝ) / 17 ≤ Pr[(uniformOracle (SaltedTRSTag Unit (ZMod 17) 2 × Unit) (ZMod 17)).bind
+        fun f₁ => ProbComp.eval ((saltedTrsAnonPreLoop (1 : ZMod 17) true () sk B 0 [] none).run
+          fun d => pure (plantMsg () H₀ f₁ f₂ d))] := by
+  have : Fact (Nat.Prime 17) := ⟨by norm_num⟩
+  intro B H₀ f₂ sk
+  let tag : SaltedTRSTag Unit (ZMod 17) 2 := ⟨(), fun j => sk j • (1 : ZMod 17)⟩
+  let h := (H₀ ((), .inl (.inl tag))).1
+  let tgt : ZMod 17 := 2 * sk 0 * h - sk 1 * h
+  have hrew (f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17) :
+      ProbComp.eval ((saltedTrsAnonPreLoop (1 : ZMod 17) true () sk B 0 [] none).run
+        fun d => pure (plantMsg () H₀ f₁ f₂ d)) = PMF.pure (decide (f₁ (tag, ()) ≠ tgt)) := by
+    rw [saltedTrsAnonPreLoop]
+    simp only [B, run_bind, run_pure, pure_bind, List.not_mem_nil, ↓reduceIte, Bool.cond_true,
+      saltedTrsSignRand, run_sample, run_saltedTrsSignComp, saltedTrsAnonPostLoop, run_query,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => _) fun _ _ => ?_).trans
+      (PMF.bind_const _ _)
+    refine congrArg PMF.pure (decide_eq_decide.mpr (not_iff_not.mpr ?_))
+    simp only [saltedTrsSign, trsFinishSig, trsTagPoint, trsSignSlope, trsPoint, trsTagBase,
+      trsMsgBase, plantMsg, ↓reduceIte, Fin.val_zero, Fin.val_one, Nat.zero_add, Nat.cast_add,
+      Nat.cast_one, smul_eq_mul, one_mul, mul_one, tag, h, tgt]
+    have h2 : (1 : ZMod 17) + 1 = 2 := rfl
+    have h2i : (2 : ZMod 17)⁻¹ = 9 := inv_eq_of_mul_eq_one_right rfl
+    have h17 : (17 : ZMod 17) = 0 := rfl
+    let tag' : SaltedTRSTag Unit (ZMod 17) 2 := ⟨(), fun j => sk j⟩
+    let h' : ZMod 17 := (H₀ ((), .inl (.inl tag'))).1
+    rw [h2, h2i]
+    constructor <;> intro heq
+    · linear_combination 2 * heq + (f₁ (tag', ()) - sk 1 * h') * h17
+    · rw [heq]
+      linear_combination (sk 1 * h' - sk 0 * h') * h17
+  simp_rw [hrew]
+  rw [show (fun f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17 =>
+      PMF.pure (decide (f₁ (tag, ()) ≠ tgt))) =
+    PMF.pure ∘ (fun f₁ => decide (f₁ (tag, ()) ≠ tgt)) from rfl, PMF.bind_pure_comp,
+    show (fun f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17 =>
+      decide (f₁ (tag, ()) ≠ tgt)) =
+    (fun v => decide (v ≠ tgt)) ∘ (fun f₁ => f₁ (tag, ())) from rfl, ← PMF.map_comp,
+    uniformOracle, Probability.PMF.uniformOfFintype_pi_map_eval, PMF.map_apply, tsum_fintype]
+  have hcard : (Finset.univ.filter fun v : ZMod 17 => true = decide (v ≠ tgt)).card = 16 := by
+    rw [show Finset.univ.filter (fun v : ZMod 17 => true = decide (v ≠ tgt)) =
+        Finset.univ.erase tgt from Finset.ext fun _ => by simp,
+      Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card 17]
+  have hsum : (∑ b : ZMod 17, if true = decide (b ≠ tgt) then
+      PMF.uniformOfFintype (ZMod 17) b else 0) = 16 * (17 : ENNReal)⁻¹ := by
+    simp only [PMF.uniformOfFintype_apply, ZMod.card 17, Finset.sum_ite, Finset.sum_const,
+      nsmul_eq_mul, hcard, Nat.cast_ofNat, mul_zero, add_zero]
+  refine le_of_eq ((show (16 : ℝ) / 17 = (16 * (17 : ENNReal)⁻¹).toReal by
+    simp
+    norm_num).trans ?_)
+  exact congrArg ENNReal.toReal
+    (hsum.symm.trans (Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl))
 
 private example :
     haveI : Fact (Nat.Prime 17) := ⟨by norm_num⟩
@@ -420,122 +496,52 @@ private example :
       PMF.pure false := by
     simp only [bfromGame, evalAgainstOracle, saltedTrsAnonExperiment, saltedTrsAnonBody, run_bind,
       run_sample, ProbComp.eval_bind]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ => ?_).trans
+    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ =>
+      (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun () _ =>
+        (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun sk _ => by
+          rw [saltedTrsAnonPreLoop]
+          simp only [B, run_bind, run_pure, pure_bind, List.not_mem_nil, ↓reduceIte,
+            Bool.cond_false, saltedTrsSignRand, run_sample, run_saltedTrsSignComp,
+            saltedTrsAnonPostLoop, run_query, ProbComp.eval_bind, ProbComp.eval_pure,
+            PMF.bind_bind, PMF.pure_bind]
+          refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun _ _ =>
+            congrArg PMF.pure (decide_eq_false (not_not.mpr (by
+              simp [saltedTrsSign, trsFinishSig, trsTagBase, trsMsgBase, smul_eq_mul,
+                mul_one])))).trans
+            (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)).trans
       (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun () _ => ?_)
-      |>.trans (PMF.bind_const _ _)
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun sk _ => ?_)
-      |>.trans (PMF.bind_const _ _)
-    rw [saltedTrsAnonPreLoop]
-    simp only [B, run_bind, run_pure, pure_bind, List.not_mem_nil, ↓reduceIte,
-      Bool.cond_false, saltedTrsSignRand, run_sample, run_saltedTrsSignComp, saltedTrsAnonPostLoop,
-      run_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun c _ => ?_)
-      |>.trans (PMF.bind_const _ _)
-    have hpt := trsTagPoint_signSlope_self (by decide) (trsTagBase H () ⟨(), fun j => sk j • 1⟩)
-      (trsMsgBase H () ⟨(), fun j => sk j • 1⟩ ()) (0 : Fin 2) (sk 0)
-    simp only [saltedTrsSign, trsFinishSig, trsTagBase, trsMsgBase, smul_eq_mul, mul_one] at hpt ⊢
-    exact congrArg PMF.pure (decide_eq_false (not_not.mpr hpt))
   have htrue_ge : (16 : ℝ) / 17 ≤ Pr[bfromGame O
       (saltedTrsAnonExperiment 17 2 (1 : ZMod 17) true 0) B] := by
-    rw [bfromGame, evalAgainstOracle,
-      bind_resample_msg O (a := ()) (fun d hd => by simp [O] at hd),
-      Probability.PMF.bind_apply_toReal]
-    have hstep (H₀ : SaltedTRSDomain Unit Unit Unit (ZMod 17) 2 → SaltedTRSOut (ZMod 17) 17)
-        (f₂ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17) (sk : Fin 2 → ZMod 17) :
-        (16 : ℝ) / 17 ≤ Pr[(uniformOracle (SaltedTRSTag Unit (ZMod 17) 2 × Unit) (ZMod 17)).bind
-          fun f₁ => ProbComp.eval ((saltedTrsAnonPreLoop (1 : ZMod 17) true () sk B 0 [] none).run
-            fun d => pure (plantMsg () H₀ f₁ f₂ d))] := by
-      let tag : SaltedTRSTag Unit (ZMod 17) 2 := ⟨(), fun j => sk j • (1 : ZMod 17)⟩
-      let h := (H₀ ((), .inl (.inl tag))).1
-      let tgt : ZMod 17 := 2 * sk 0 * h - sk 1 * h
-      have hrew (f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17) :
-          ProbComp.eval ((saltedTrsAnonPreLoop (1 : ZMod 17) true () sk B 0 [] none).run
-            fun d => pure (plantMsg () H₀ f₁ f₂ d)) = PMF.pure (decide (f₁ (tag, ()) ≠ tgt)) := by
-        rw [saltedTrsAnonPreLoop]
-        simp only [B, run_bind, run_pure, pure_bind, List.not_mem_nil, ↓reduceIte,
-          Bool.cond_true, saltedTrsSignRand, run_sample, run_saltedTrsSignComp,
-          saltedTrsAnonPostLoop, run_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-          PMF.pure_bind]
-        refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => _) fun _ _ => ?_).trans
-          (PMF.bind_const _ _)
-        refine congrArg PMF.pure (decide_eq_decide.mpr (not_iff_not.mpr ?_))
-        simp only [saltedTrsSign, trsFinishSig, trsTagPoint, trsSignSlope, trsPoint, trsTagBase,
-          trsMsgBase, plantMsg, ↓reduceIte, Fin.val_zero, Fin.val_one, Nat.zero_add, Nat.cast_add,
-          Nat.cast_one, smul_eq_mul, one_mul, mul_one, tag, h, tgt]
-        have h2 : (1 : ZMod 17) + 1 = 2 := rfl
-        have h2i : (2 : ZMod 17)⁻¹ = 9 := inv_eq_of_mul_eq_one_right rfl
-        have h17 : (17 : ZMod 17) = 0 := rfl
-        let tag' : SaltedTRSTag Unit (ZMod 17) 2 := ⟨(), fun j => sk j⟩
-        let h' : ZMod 17 := (H₀ ((), .inl (.inl tag'))).1
-        rw [h2, h2i]
-        constructor <;> intro heq
-        · linear_combination 2 * heq + (f₁ (tag', ()) - sk 1 * h') * h17
-        · rw [heq]
-          linear_combination (sk 1 * h' - sk 0 * h') * h17
-      simp_rw [hrew]
-      rw [show (fun f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17 =>
-          PMF.pure (decide (f₁ (tag, ()) ≠ tgt))) =
-        PMF.pure ∘ (fun f₁ => decide (f₁ (tag, ()) ≠ tgt)) from rfl, PMF.bind_pure_comp]
-      rw [show (fun f₁ : SaltedTRSTag Unit (ZMod 17) 2 × Unit → ZMod 17 =>
-          decide (f₁ (tag, ()) ≠ tgt)) =
-        (fun v => decide (v ≠ tgt)) ∘ (fun f₁ => f₁ (tag, ())) from rfl, ← PMF.map_comp,
-        uniformOracle, Probability.PMF.uniformOfFintype_pi_map_eval, PMF.map_apply]
-      have hcard : (Finset.univ.filter fun v : ZMod 17 => true = decide (v ≠ tgt)).card = 16 := by
-        rw [show Finset.univ.filter (fun v : ZMod 17 => true = decide (v ≠ tgt)) =
-            Finset.univ.erase tgt from Finset.ext fun _ => by simp,
-          Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card 17]
-      have hsum : (16 * (17 : ENNReal)⁻¹ : ENNReal) = ∑ b : ZMod 17,
-          if true = decide (b ≠ tgt) then PMF.uniformOfFintype (ZMod 17) b else 0 := by
-        simp only [PMF.uniformOfFintype_apply, ZMod.card 17, Finset.sum_ite, Finset.sum_const,
-          nsmul_eq_mul, hcard, Nat.cast_ofNat, mul_zero, add_zero]
-      rw [tsum_fintype, show (16 : ℝ) / 17 = (16 * (17 : ENNReal)⁻¹).toReal by simp; norm_num]
-      exact le_of_eq (congrArg ENNReal.toReal
-        (hsum.trans (Finset.sum_congr rfl fun _ _ => by split_ifs <;> rfl)))
-    have havg (H₀ : SaltedTRSDomain Unit Unit Unit (ZMod 17) 2 → SaltedTRSOut (ZMod 17) 17) :
-        (16 : ℝ) / 17 ≤ Pr[(uniformOracle _ _).bind fun f₁ => (uniformOracle _ _).bind fun f₂ =>
-          ProbComp.eval ((saltedTrsAnonExperiment 17 2 (1 : ZMod 17) true 0 B).run
-            fun d => pure (plantMsg () H₀ f₁ f₂ d))] := by
-      have hbind {α : Type} [Fintype α] (μ : PMF α) (f : α → PMF Bool)
-          (hf : ∀ x, (16 : ℝ) / 17 ≤ Pr[f x]) : (16 : ℝ) / 17 ≤ Pr[μ.bind f] := by
-        rw [Probability.PMF.bind_apply_toReal]
-        refine (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul] :
-          (16 : ℝ) / 17 = ∑ x : α, (μ x).toReal * ((16 : ℝ) / 17)).trans_le ?_
-        exact Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg
-      simp only [saltedTrsAnonExperiment, saltedTrsAnonBody, run_bind, run_sample,
-        ProbComp.eval_bind, ProbComp.eval_uniform]
-      rw [PMF.bind_comm]
-      refine hbind _ _ fun f₂ => ?_
-      rw [PMF.bind_comm]
-      refine hbind _ _ fun () => ?_
-      rw [PMF.bind_comm]
-      exact hbind _ _ (hstep H₀ f₂)
-    exact (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul] :
-      (16 : ℝ) / 17 = ∑ H₀, (O.toPMF H₀).toReal * ((16 : ℝ) / 17)).trans_le
-      (Finset.sum_le_sum fun H₀ _ => mul_le_mul_of_nonneg_left (havg H₀) ENNReal.toReal_nonneg)
+    rw [bfromGame, evalAgainstOracle, bind_resample_msg O (a := ()) (fun _ hd => by simp [O] at hd)]
+    refine le_bind_apply_of_forall _ _ fun H₀ => ?_
+    simp only [saltedTrsAnonExperiment, saltedTrsAnonBody, run_bind, run_sample,
+      ProbComp.eval_bind, ProbComp.eval_uniform]
+    rw [PMF.bind_comm]
+    refine le_bind_apply_of_forall _ _ fun f₂ => ?_
+    rw [PMF.bind_comm]
+    refine le_bind_apply_of_forall _ _ fun () => ?_
+    rw [PMF.bind_comm]
+    exact le_bind_apply_of_forall _ _ (anon_witness_true_step H₀ f₂)
   have hadv_ge : (16 : ℝ) / 17 ≤ (Game.advantage
       (bfromGame O (saltedTrsAnonExperiment 17 2 (1 : ZMod 17) false 0) B)
       (bfromGame O (saltedTrsAnonExperiment 17 2 (1 : ZMod 17) true 0) B) : ℝ) := by
     rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hfalse]
-    simp only [PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, ENNReal.toReal_zero, zero_sub,
-      abs_neg, abs_of_nonneg ENNReal.toReal_nonneg]
-    exact htrue_ge
-  have hpos1 : 0 < Game.advantage
-      (bfromGame O (saltedTrsAnonExperiment 17 2 (1 : ZMod 17) false 0) B)
-      (bfromGame O (saltedTrsAnonExperiment 17 2 (1 : ZMod 17) true 0) B) := by
-    exact_mod_cast (show (0 : ℝ) < (16 : ℝ) / 17 by norm_num).trans_le hadv_ge
-  refine ⟨hpos1, ?_, ?_⟩
-  · rwa [saltedTrsAnonGame, saltedTrsAnonGame,
+    simpa [PMF.pure_apply, abs_of_nonneg ENNReal.toReal_nonneg] using htrue_ge
+  have hpos : (0 : ℝ) < _ := (show (0 : ℝ) < 16 / 17 by norm_num).trans_le hadv_ge
+  refine ⟨by exact_mod_cast hpos, ?_, ?_⟩
+  · rw [saltedTrsAnonGame, saltedTrsAnonGame,
       airomGame_zero_advice_eq_bfromGame (P := 0) _ _ (fun _ => (0, 0)) Fin.elim0,
       airomGame_zero_advice_eq_bfromGame (P := 0) _ _ (fun _ => (0, 0)) Fin.elim0]
+    exact_mod_cast hpos
   · by_contra hall
     push Not at hall
     have h0 (s : Bool) : (Game.advantage (saltedTrsAnonDDHGame 17 2 (1 : ZMod 17) 0 2 true s O B)
-        (saltedTrsAnonDDHGame 17 2 (1 : ZMod 17) 0 2 false s O B) : ℝ) = 0 := by
-      exact_mod_cast le_antisymm (hall s) (zero_le)
+        (saltedTrsAnonDDHGame 17 2 (1 : ZMod 17) 0 2 false s O B) : ℝ) = 0 :=
+      NNReal.coe_eq_zero.mpr (le_antisymm (hall s) zero_le)
     have hbd := bfrom_saltedTrsAnon_le (by decide)
       (by simp [smul_eq_mul] : Function.Bijective fun w : ZMod 17 => w • (1 : ZMod 17)) 0 O B hB
     rw [h0 false, h0 true] at hbd
-    norm_num at hbd hadv_ge; linarith
+    norm_num at hbd hadv_ge
+    linarith
 
 end Cslib.Crypto.AIROM.SaltedTraceableRingSig

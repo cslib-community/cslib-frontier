@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -15,8 +15,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Defs
 
 This module defines the four single-stage oracle security experiments and `(S, T)`-`AI-ROM` games
 for the salted Fujisaki-Suzuki traceable ring signature of
-`CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Defs`, proves their exact query-count
-bounds, and records the uniform-RO probabilistic tracing correctness theorems:
+`CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Defs` and proves their exact query-count
+bounds:
 
 1. **Tag-linkability** (`saltedTrsTagLinkExperiment`, `saltedTrsTagLinkGame`): the adversary picks
    an arbitrary issue tag `L = (issue, ring)` of size `n` and outputs `n + 1` message-signature
@@ -41,6 +41,7 @@ bounds, and records the uniform-RO probabilistic tracing correctness theorems:
 * `isQueryBounded_saltedTrsForgeExperiment`: `(qSign + 1) * (T + 3)` total queries.
 * `isQueryBounded_saltedTrsExculpExperiment`: `(qSign + 1) * T + 3 * qSign + 5` total queries.
 * `isQueryBounded_saltedTrsAnonExperiment`: `(qSign + 2) * T + 3 * (qSign + 1)` total queries.
+* `trsSearchBudget`, `trsDistBudget`: single balanced presampling budgets for asymptotic lifts.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
@@ -284,7 +285,7 @@ public abbrev SaltedTRSExculpAdversary (Salt Issue M G State : Type) (q n S : �
 section Exculp
 
 variable {Salt Issue M G State : Type} {q n : ℕ}
-  [AddCommGroup G] [Module (ZMod q) G] [Fact q.Prime]
+  [AddCommGroup G] [Module (ZMod q) G]
   [DecidableEq Issue] [DecidableEq M] [DecidableEq G]
 
 /-- Framing check (`5` oracle queries): verifies `tag.ring iStar = pkStar`, injectivity of
@@ -324,6 +325,21 @@ pkStar`. -/
   simp only [saltedTrsExculpCheck, saltedTrsVerify, saltedTrsTrace, trsTagBase, trsMsgBase, trsChal,
     run_bind, run_query, pure_bind, run_pure]
   congr 1
+
+private theorem isQueryBounded_exculpCheck (g : G) (a : Salt) (pkStar : G)
+    (log : List (SaltedTRSTag Issue G n × M)) (tag : SaltedTRSTag Issue G n) (iStar : Fin n)
+    (m₁ : M) (sig₁ : SaltedTRSSig G q n) (m₂ : M) (sig₂ : SaltedTRSSig G q n) :
+    (saltedTrsExculpCheck g a pkStar log tag iStar m₁ sig₁ m₂ sig₂).IsQueryBounded 5 :=
+  ((IsQueryBounded.query _).bind fun _ =>
+    (IsQueryBounded.query _).bind fun _ =>
+      (IsQueryBounded.query _).bind fun _ =>
+        (IsQueryBounded.query _).bind fun _ =>
+          (IsQueryBounded.query _).bind fun _ =>
+            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+
+section ExculpLoop
+
+variable [Fact q.Prime]
 
 /-- Adaptive exculpability loop with remaining honest signing budget `r`. -/
 @[expose] public noncomputable def saltedTrsExculpLoop (g : G) (a : Salt) (skStar : ZMod q)
@@ -365,17 +381,6 @@ pkStar`. -/
     (A : SaltedTRSExculpAdversary Salt Issue M G State q n S) : Game :=
   airomGame (saltedTrsExculpExperiment q n g qSign) A
 
-private theorem isQueryBounded_exculpCheck (g : G) (a : Salt) (pkStar : G)
-    (log : List (SaltedTRSTag Issue G n × M)) (tag : SaltedTRSTag Issue G n) (iStar : Fin n)
-    (m₁ : M) (sig₁ : SaltedTRSSig G q n) (m₂ : M) (sig₂ : SaltedTRSSig G q n) :
-    (saltedTrsExculpCheck g a pkStar log tag iStar m₁ sig₁ m₂ sig₂).IsQueryBounded 5 :=
-  ((IsQueryBounded.query _).bind fun _ =>
-    (IsQueryBounded.query _).bind fun _ =>
-      (IsQueryBounded.query _).bind fun _ =>
-        (IsQueryBounded.query _).bind fun _ =>
-          (IsQueryBounded.query _).bind fun _ =>
-            OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-
 private theorem isQueryBounded_saltedTrsExculpLoop {T : ℕ} (g : G) (a : Salt) (skStar : ZMod q)
     {B : SaltedTRSExculpOnline Salt Issue M G State q n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (SaltedTRSTag Issue G n × M)) (st : Option (State × SaltedTRSSig G q n)),
@@ -404,6 +409,8 @@ public theorem isQueryBounded_saltedTrsExculpExperiment [Fintype Salt] [Nonempty
   ((IsQueryBounded.sample _).bind fun a =>
     (IsQueryBounded.sample _).bind fun skStar =>
       isQueryBounded_saltedTrsExculpLoop g a skStar hB qSign [] none).mono (by omega)
+
+end ExculpLoop
 
 end Exculp
 

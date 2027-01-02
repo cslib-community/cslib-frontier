@@ -1,5 +1,5 @@
 /-
-Copyright (c) 2027 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.SqrtExpect
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.FieldSimp
@@ -40,7 +41,7 @@ Internal proof scaffolding shared across `TagLink`, `ForkEngine`, `Forge`, `Excu
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Salt-Freshness `BF-ROM` Splits -/
 
@@ -166,6 +167,113 @@ public theorem bfrom_trs_search_sqrt_le {P : ℕ} (O : BitFixingOracle (Salt × 
   have h2 := mul_le_mul_of_nonneg_left hdiff (inv_nonneg.mpr hS.le)
   linarith
 
+/-- Average absolute difference of a pair of bounded distributions outside a bad set `bad`. -/
+private theorem avg_diff_outside_bad_le {bad : Finset Salt} (p : Bool → Salt → PMF Bool) :
+    (Fintype.card Salt : ℝ)⁻¹ *
+      |(∑ a : Salt, if a ∈ bad then (0 : ℝ) else Pr[p true a] - Pr[p false a])| ≤
+      (Game.advantage ((PMF.uniformOfFintype Salt).bind (p true))
+        ((PMF.uniformOfFintype Salt).bind (p false)) : ℝ) +
+        (bad.card : ℝ) / (Fintype.card Salt : ℝ) := by
+  have hS : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  have habs_one (q₁ q₂ : PMF Bool) : |Pr[q₁] - Pr[q₂]| ≤ 1 := abs_sub_le_iff.mpr
+    ⟨by linarith [ENNReal.toReal_nonneg (a := q₂ true),
+          Probability.PMF.toReal_apply_le_one q₁ true],
+     by linarith [ENNReal.toReal_nonneg (a := q₁ true),
+          Probability.PMF.toReal_apply_le_one q₂ true]⟩
+  let d (a : Salt) := Pr[p true a] - Pr[p false a]
+  have hadv : (Game.advantage ((PMF.uniformOfFintype Salt).bind (p true))
+      ((PMF.uniformOfFintype Salt).bind (p false)) : ℝ) =
+      (Fintype.card Salt : ℝ)⁻¹ * |∑ a : Salt, d a| := by
+    rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+      Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
+    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, ← mul_sub,
+      ← Finset.sum_sub_distrib, abs_mul, abs_of_pos (inv_pos.mpr hS)]
+    rfl
+  have hsp : (∑ a : Salt, if a ∈ bad then (0 : ℝ) else d a) =
+      (∑ a : Salt, d a) - (∑ a : Salt, if a ∈ bad then d a else 0) := by
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun a _ => by split_ifs <;> ring
+  have hb : |∑ a : Salt, if a ∈ bad then d a else 0| ≤ (bad.card : ℝ) :=
+    (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun a => if a ∈ bad then (1 : ℝ) else 0) fun a _ => by
+        by_cases ha : a ∈ bad
+        · simpa only [ha, ↓reduceIte] using habs_one _ _
+        · simp [ha]).trans_eq (by simp [Finset.sum_ite_mem])
+  rw [hadv, div_eq_inv_mul, ← mul_add]
+  refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+  change |∑ a : Salt, if a ∈ bad then (0 : ℝ) else d a| ≤ _
+  rw [hsp]
+  linarith [abs_sub (∑ a : Salt, d a) (∑ a : Salt, if a ∈ bad then d a else 0)]
+
+omit [DecidableEq Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
+/-- Salt-freshness `BF-ROM` distinguishing bound with a paired auxiliary difference term: if every
+fresh salt `a` satisfies
+`|(Pr[pR false a] - Pr[pR true a]) - L * ((Pr[pD true false a] - Pr[pD false false a]) -`
+`(Pr[pD true true a] - Pr[pD false true a]))| <= eps`, then averaging over uniform `a` yields
+`Adv(pR false, pR true) <= (1 + 2 * L) * (P / |Salt|) + eps +`
+`L * (Adv(pD true false, pD false false) + Adv(pD true true, pD false true))`. -/
+public theorem bfrom_trs_dist_pair_le {P : ℕ} (O : BitFixingOracle (Salt × E) R P)
+    (pR : Bool → Salt → PMF Bool) (pD : Bool → Bool → Salt → PMF Bool)
+    {L ε : ℝ} (hL : 0 ≤ L) (hε : 0 ≤ ε)
+    (hfresh : ∀ a : Salt, (∀ d ∈ O.fixed, d.1 ≠ a) →
+      |(Pr[pR false a] - Pr[pR true a]) -
+        L * ((Pr[pD true false a] - Pr[pD false false a]) -
+          (Pr[pD true true a] - Pr[pD false true a]))| ≤ ε) :
+    (Game.advantage ((PMF.uniformOfFintype Salt).bind (pR false))
+      ((PMF.uniformOfFintype Salt).bind (pR true)) : ℝ) ≤
+      (1 + 2 * L) * ((P : ℝ) / (Fintype.card Salt : ℝ)) + ε +
+        L * ((Game.advantage ((PMF.uniformOfFintype Salt).bind (pD true false))
+              ((PMF.uniformOfFintype Salt).bind (pD false false)) : ℝ) +
+            (Game.advantage ((PMF.uniformOfFintype Salt).bind (pD true true))
+              ((PMF.uniformOfFintype Salt).bind (pD false true)) : ℝ)) := by
+  classical
+  let bad := O.fixed.image Prod.fst
+  have hS : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
+  have habs_one (q₁ q₂ : PMF Bool) : |Pr[q₁] - Pr[q₂]| ≤ 1 := abs_sub_le_iff.mpr
+    ⟨by linarith [ENNReal.toReal_nonneg (a := q₂ true),
+          Probability.PMF.toReal_apply_le_one q₁ true],
+     by linarith [ENNReal.toReal_nonneg (a := q₁ true),
+          Probability.PMF.toReal_apply_le_one q₂ true]⟩
+  let r (a : Salt) := if a ∈ bad then Pr[pR false a] - Pr[pR true a] else
+    (Pr[pR false a] - Pr[pR true a]) -
+      L * ((Pr[pD true false a] - Pr[pD false false a]) -
+        (Pr[pD true true a] - Pr[pD false true a]))
+  let s₀ := ∑ a : Salt,
+    if a ∈ bad then (0 : ℝ) else Pr[pD true false a] - Pr[pD false false a]
+  let s₁ := ∑ a : Salt,
+    if a ∈ bad then (0 : ℝ) else Pr[pD true true a] - Pr[pD false true a]
+  have hdec : ∑ a : Salt, (Pr[pR false a] - Pr[pR true a]) = (∑ a : Salt, r a) + L * s₀ - L * s₁ :=
+    by
+      simp_rw [s₀, s₁, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun a _ => by dsimp only [r]; split_ifs <;> ring
+  have hrem : |∑ a : Salt, r a| ≤ (bad.card : ℝ) + (Fintype.card Salt : ℝ) * ε :=
+    (Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun a => (if a ∈ bad then (1 : ℝ) else 0) + ε) fun a _ => by
+        dsimp only [r]
+        split_ifs with ha
+        · linarith [habs_one (pR false a) (pR true a)]
+        · linarith [hfresh a fun d hd h => ha (Finset.mem_image.mpr ⟨d, hd, h⟩)]).trans_eq
+        (by simp [Finset.sum_add_distrib, Finset.sum_ite_mem])
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
+    Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
+  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum, ← mul_sub,
+    ← Finset.sum_sub_distrib, abs_mul, abs_of_pos (inv_pos.mpr hS)]
+  have htri : |∑ a : Salt, (Pr[pR false a] - Pr[pR true a])| ≤
+      |∑ a : Salt, r a| + L * (|s₀| + |s₁|) := by
+    rw [hdec]
+    have ha1 := abs_sub ((∑ a : Salt, r a) + L * s₀) (L * s₁)
+    have ha2 := abs_add_le (∑ a : Salt, r a) (L * s₀)
+    rw [abs_mul, abs_of_nonneg hL] at ha1 ha2
+    linarith
+  have hmul := mul_le_mul_of_nonneg_left (htri.trans (add_le_add hrem le_rfl))
+    (inv_nonneg.mpr hS.le)
+  rw [mul_add, mul_add, inv_mul_cancel_left₀ hS.ne', mul_left_comm, mul_add] at hmul
+  have hbp : (bad.card : ℝ) / (Fintype.card Salt : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr (Finset.card_image_le.trans O.card_le)) hS.le
+  have hbi := (div_eq_inv_mul (bad.card : ℝ) (Fintype.card Salt : ℝ)).symm
+  nlinarith [avg_diff_outside_bad_le (bad := bad) (fun b => pD b false),
+    avg_diff_outside_bad_le (bad := bad) (fun b => pD b true)]
+
 end SaltSplit
 
 /-! ### Oracle Projection Resampling on Fresh Salt `a` -/
@@ -262,12 +370,15 @@ public theorem bind_resample_chal {ε : Type} {P : ℕ}
         (uniformOracle (SaltedTRSChalQuery Issue M G n) (ZMod q)).bind fun f₂ =>
           φ (plantChal a H₀ f₁ f₂) := by
   have he : Function.Injective (fun ch : SaltedTRSChalQuery Issue M G n =>
-      ((a, Sum.inr ch) : SaltedTRSDomain Salt Issue M G n)) := fun _ _ h => by cases h; rfl
+      ((a, Sum.inr ch) : SaltedTRSDomain Salt Issue M G n)) := fun _ _ h => by
+    cases h
+    rfl
   refine resample_inj_prod O he (fun _ h => ha _ h rfl) (plantChal a) (fun H₀ f₁ f₂ d => ?_) φ
   rcases d with ⟨a', _ | ch⟩
   · simp [plantChal, Function.extend_apply']
   · by_cases h : a' = a
-    · subst h; simp [plantChal, he.extend_apply]
+    · subst h
+      simp [plantChal, he.extend_apply]
     · have hn : ¬ ∃ c : SaltedTRSChalQuery Issue M G n,
           (a, Sum.inr c) = ((a', Sum.inr ch) : SaltedTRSDomain Salt Issue M G n) :=
         fun ⟨_, hc⟩ => h (Prod.mk.inj hc).1.symm
@@ -284,11 +395,14 @@ public theorem bind_resample_tag {ε : Type} {P : ℕ}
           φ (plantTag a H₀ f₁ f₂) := by
   have he : Function.Injective (fun t : SaltedTRSTag Issue G n =>
       ((a, Sum.inl (Sum.inl t)) : SaltedTRSDomain Salt Issue M G n)) :=
-    fun _ _ h => by cases h; rfl
+    fun _ _ h => by
+      cases h
+      rfl
   refine resample_inj_prod O he (fun _ h => ha _ h rfl) (plantTag a) (fun H₀ f₁ f₂ d => ?_) φ
   rcases d with ⟨a', (t | _) | _⟩
   · by_cases h : a' = a
-    · subst h; simp [plantTag, he.extend_apply]
+    · subst h
+      simp [plantTag, he.extend_apply]
     · have hn : ¬ ∃ t' : SaltedTRSTag Issue G n,
           (a, Sum.inl (Sum.inl t')) =
             ((a', Sum.inl (Sum.inl t)) : SaltedTRSDomain Salt Issue M G n) :=
@@ -308,12 +422,15 @@ public theorem bind_resample_msg {ε : Type} {P : ℕ}
           φ (plantMsg a H₀ f₁ f₂) := by
   have he : Function.Injective (fun km : SaltedTRSTag Issue G n × M =>
       ((a, Sum.inl (Sum.inr km)) : SaltedTRSDomain Salt Issue M G n)) :=
-    fun _ _ h => by cases h; rfl
+    fun _ _ h => by
+      cases h
+      rfl
   refine resample_inj_prod O he (fun _ h => ha _ h rfl) (plantMsg a) (fun H₀ f₁ f₂ d => ?_) φ
   rcases d with ⟨a', (_ | km) | _⟩
   · simp [plantMsg, Function.extend_apply']
   · by_cases h : a' = a
-    · subst h; simp [plantMsg, he.extend_apply]
+    · subst h
+      simp [plantMsg, he.extend_apply]
     · have hn : ¬ ∃ km' : SaltedTRSTag Issue G n × M,
           (a, Sum.inl (Sum.inr km')) =
             ((a', Sum.inl (Sum.inr km)) : SaltedTRSDomain Salt Issue M G n) :=
@@ -396,6 +513,87 @@ end Resample
 
 section AsymptoticHelpers
 
+/-- Commute two independent `PMF.bind` layers past two inner `PMF.bind` layers. -/
+public theorem bind_comm_2x2 {α₁ α₂ β₁ β₂ γ : Type} (μ₁ : PMF α₁) (μ₂ : PMF α₂)
+    (ν₁ : PMF β₁) (ν₂ : PMF β₂) (f : α₁ → α₂ → β₁ → β₂ → PMF γ) :
+    (μ₁.bind fun x₁ => μ₂.bind fun x₂ => ν₁.bind fun y₁ => ν₂.bind fun y₂ => f x₁ x₂ y₁ y₂) =
+      ν₁.bind fun y₁ => ν₂.bind fun y₂ => μ₁.bind fun x₁ => μ₂.bind fun x₂ => f x₁ x₂ y₁ y₂ := by
+  have swap1 : ∀ {A B C γ : Type} (p : PMF A) (q : PMF B) (r : PMF C) (g : A → B → C → PMF γ),
+      (p.bind fun a => q.bind fun b => r.bind fun c => g a b c) =
+        r.bind fun c => p.bind fun a => q.bind fun b => g a b c := fun p q r g => by
+    simp_rw [PMF.bind_comm q r]
+    exact PMF.bind_comm p r _
+  rw [swap1 μ₁ μ₂ ν₁]
+  refine congrArg (ν₁.bind ·) (funext fun y₁ => swap1 μ₁ μ₂ ν₂ _)
+
+/-- Replacing coordinate `jStar` of a uniform finite vector by an independent uniform scalar
+preserves uniformity. -/
+public theorem uniform_update_coord {ι V β : Type} [Fintype ι] [DecidableEq ι]
+    [Fintype V] [Nonempty V] (jStar : ι) (φ : (ι → V) → PMF β) :
+    ((PMF.uniformOfFintype V).bind fun x =>
+      (PMF.uniformOfFintype (ι → V)).bind fun r => φ (Function.update r jStar x)) =
+      (PMF.uniformOfFintype (ι → V)).bind φ := by
+  let e : V × (ι → V) ≃ V × (ι → V) :=
+    { toFun := fun (x, r) => (r jStar, Function.update r jStar x)
+      invFun := fun (y, sk) => (sk jStar, Function.update sk jStar y)
+      left_inv := fun (x, r) => Prod.ext (Function.update_self jStar x r) (by
+        ext j
+        by_cases h : j = jStar <;> simp [h])
+      right_inv := fun (y, sk) => Prod.ext (Function.update_self jStar y sk) (by
+        ext j
+        by_cases h : j = jStar <;> simp [h]) }
+  have hL : ((PMF.uniformOfFintype V).bind fun x =>
+      (PMF.uniformOfFintype (ι → V)).bind fun r => φ (Function.update r jStar x)) =
+      (PMF.uniformOfFintype (V × (ι → V))).bind (fun p => φ (e p).2) := by
+    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
+    simp only [PMF.bind_map, Function.comp_def, e]
+    rfl
+  rw [hL]
+  conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e.symm]
+  simp only [PMF.bind_map, Function.comp_def, Equiv.apply_symm_apply]
+  rw [← Probability.PMF.uniformOfFintype_prod_map_snd (α := V) (β := ι → V), PMF.bind_map]
+  rfl
+
+/-- Affine reparameterization `z => s^(-1) * (z * g - a0)` of a uniform scalar over `ZMod q`. -/
+public theorem uniform_affine_equiv {q : ℕ} [Fact q.Prime] {G α : Type}
+    [AddCommGroup G] [Module (ZMod q) G] {g : G}
+    (hg : Function.Bijective fun w : ZMod q => w • g) {s : ZMod q} (hs : s ≠ 0)
+    (a0 : G) (φ : G → PMF α) :
+    (PMF.uniformOfFintype (ZMod q)).bind (fun z => φ (s⁻¹ • (z • g - a0))) =
+      (PMF.uniformOfFintype (ZMod q)).bind fun u => φ (u • g) := by
+  let eg := Equiv.ofBijective (fun w : ZMod q => w • g) hg
+  let c := eg.symm a0
+  let e : ZMod q ≃ ZMod q :=
+    { toFun := fun u => s * u + c
+      invFun := fun z => s⁻¹ * (z - c)
+      left_inv := fun u => by simp [add_sub_cancel_right, inv_mul_cancel_left₀ hs]
+      right_inv := fun z => by simp [mul_inv_cancel_left₀ hs, sub_add_cancel] }
+  conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e]
+  rw [PMF.bind_map]
+  refine congrArg (PMF.bind _) (funext fun u => congrArg φ ?_)
+  simp only [e, Equiv.coe_fn_mk]
+  rw [add_smul, show c • g = a0 from eg.apply_symm_apply a0, add_sub_cancel_right, mul_smul,
+    smul_smul, inv_mul_cancel₀ hs, one_smul]
+
+/-- Pointwise three-way real-probability bound survives `PMF.bind` (for any domain `alpha`). -/
+public theorem bind_apply_toReal_le_three {α : Type} (μ : PMF α)
+    (f g₁ g₂ g₃ : α → PMF Bool)
+    (h : ∀ x, Pr[f x] ≤ Pr[g₁ x] + Pr[g₂ x] + Pr[g₃ x]) :
+    Pr[μ.bind f] ≤ Pr[μ.bind g₁] + Pr[μ.bind g₂] + Pr[μ.bind g₃] := by
+  have hne (p : PMF Bool) : p true ≠ ⊤ := PMF.apply_ne_top p true
+  have htop (a b c : PMF Bool) : a true + b true + c true ≠ ⊤ :=
+    ENNReal.add_ne_top.mpr ⟨ENNReal.add_ne_top.mpr ⟨hne a, hne b⟩, hne c⟩
+  have h1 : ∀ x, f x true ≤ g₁ x true + g₂ x true + g₃ x true := fun x => by
+    have hx := h x
+    rw [← ENNReal.toReal_add (hne _) (hne _),
+      ← ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨hne _, hne _⟩) (hne _)] at hx
+    exact (ENNReal.toReal_le_toReal (hne _) (htop _ _ _)).mp hx
+  rw [← ENNReal.toReal_add (hne _) (hne _),
+    ← ENNReal.toReal_add (ENNReal.add_ne_top.mpr ⟨hne _, hne _⟩) (hne _)]
+  refine ENNReal.toReal_mono (htop _ _ _) ?_
+  simp only [PMF.bind_apply, ← tsum_add]
+  exact tsum_le_tsum fun x => (mul_le_mul' le_rfl (h1 x)).trans_eq (by simp [mul_add])
+
 /-- Balanced-budget search `Negligible` lift combining the `S = 0` pure-ROM bound with the
 factor-2 presampling bound at `trsSearchBudget (S k) (T_exp k) k`. -/
 public theorem negligible_trs_search {S T_exp saltCard : ℕ → ℕ} {rest : ℕ → ℝ≥0} {g : ℕ → ℝ≥0}
@@ -432,17 +630,6 @@ public theorem negligible_trs_search {S T_exp saltCard : ℕ → ℕ} {rest : �
       simp only [Nat.cast_mul] at hdiv
       linarith
   negligible eventually hle
-
-/-- Cast `NNReal.sqrt x` to `Real.sqrt x`. -/
-public theorem coe_nnreal_sqrt (x : ℝ≥0) : (NNReal.sqrt x : ℝ) = Real.sqrt (x : ℝ) :=
-  ((Real.sqrt_eq_iff_eq_sq (NNReal.coe_nonneg _) (NNReal.coe_nonneg _)).mpr
-    (by rw [← NNReal.coe_pow, NNReal.sq_sqrt])).symm
-
-private theorem negligible_real_sqrt {f : ℕ → ℝ≥0} (hf : Negligible f) :
-    Negligible fun k => Real.toNNReal (Real.sqrt (f k : ℝ)) := by
-  have heq : (fun k => Real.toNNReal (Real.sqrt (f k : ℝ))) = fun k => NNReal.sqrt (f k) :=
-    funext fun k => by rw [← coe_nnreal_sqrt, Real.toNNReal_coe]
-  exact heq ▸ hf.sqrt
 
 private theorem sqrt_balance_le {num sc : ℕ} (hsc : 0 < sc) :
     let P : ℕ := Nat.sqrt (num * sc) + 1
@@ -498,14 +685,13 @@ public theorem negligible_trs_dist {S T_exp saltCard : ℕ → ℕ} {rest : ℕ 
   have hps : Negligible fun k => (poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) := by
     negligible
   have hsq : Negligible fun k =>
-      Real.toNNReal (Real.sqrt (((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) : ℝ≥0) : ℝ)) :=
-    negligible_real_sqrt hps
+      NNReal.sqrt ((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0))) := hps.sqrt
   have hle : ∀ᶠ k in Filter.atTop,
-      (g k : ℝ) ≤ 3 * (Real.toNNReal (Real.sqrt
-          (((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) : ℝ≥0) : ℝ)) : ℝ) +
+      (g k : ℝ) ≤ 3 * (NNReal.sqrt
+          ((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0))) : ℝ) +
         ((S k : ℝ≥0) / (saltCard k : ℝ≥0) : ℝ) + (rest k : ℝ) + ((2 : ℝ) ^ (k + 1))⁻¹ := by
     filter_upwards [hzero, hpos] with k hz hp
-    rw [Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
+    rw [Real.coe_sqrt]
     by_cases hS : S k = 0
     · have hsq_nn : 0 ≤ Real.sqrt
           (((poly k : ℝ≥0) * ((S k : ℝ≥0) / (saltCard k : ℝ≥0)) : ℝ≥0) : ℝ) := Real.sqrt_nonneg _
@@ -530,7 +716,9 @@ public theorem negligible_trs_dist {S T_exp saltCard : ℕ → ℕ} {rest : ℕ 
         exact div_le_div_of_nonneg_right (Nat.one_le_cast.mpr hS1_nat) (Nat.cast_nonneg _)
       rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at h1
       have hcast : 2 * Real.log 2 * ((S k : ℝ) + ((k + 1 : ℕ) : ℝ)) * (T_exp k : ℝ) =
-          2 * Real.log 2 * (((S k + (k + 1)) * T_exp k : ℕ) : ℝ) := by push_cast; ring
+          2 * Real.log 2 * (((S k + (k + 1)) * T_exp k : ℕ) : ℝ) := by
+            push_cast
+            ring
       rw [hcast] at h1
       dsimp only at hbal
       rw [trsDistBudget] at h1
@@ -599,10 +787,10 @@ public theorem negligible_trs_search_sqrt {q S T_exp Qro polyQ saltCard : ℕ �
       NNReal.sqrt (((Qro k + 1 : ℕ) : ℝ≥0) * dlogBound k)) (by negligible) ?_ ?_
   · filter_upwards [hzero] with k hk hs
     simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one,
-      NNReal.coe_natCast, coe_nnreal_sqrt, mul_one_div] using hk hs
+      NNReal.coe_natCast, Real.coe_sqrt, mul_one_div] using hk hs
   · filter_upwards [hpos] with k hk hs
     simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_one,
-      NNReal.coe_natCast, coe_nnreal_sqrt, mul_one_div, add_assoc] using hk hs
+      NNReal.coe_natCast, Real.coe_sqrt, mul_one_div, add_assoc] using hk hs
 
 end AsymptoticHelpers
 
