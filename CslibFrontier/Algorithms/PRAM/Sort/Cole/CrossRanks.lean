@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Buckets
+import CslibFrontier.Algorithms.PRAM.Sort.Cole.Jobs
 import CslibFrontier.Foundations.Data.Finset.OrderGlue
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Algorithms.PRAM.Sort.Cole.Samples

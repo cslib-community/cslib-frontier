@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Divergence.ChiSquareDensity
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
 public import Mathlib.Probability.Kernel.Composition.MeasureComp
+import CslibFrontier.Probability.Divergence.Likelihood
 import CslibFrontier.Probability.FDivergence.Generators
 import Mathlib.Analysis.Calculus.LHopital
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
@@ -378,14 +379,7 @@ private lemma klDiv_split (h : klDiv P Q ≠ ⊤) (ha : Q ≪ R)
     (hi : Integrable (llr Q R) P) :
     klDiv P R ≠ ⊤ ∧ (klDiv P R).toReal = (klDiv P Q).toReal + ∫ x, llr Q R x ∂P := by
   obtain ⟨hp, hq⟩ := klDiv_ne_top_iff.mp h
-  have he : llr P R =ᵐ[P] llr P Q + llr Q R := by
-    filter_upwards [(hp.trans ha).ae_le (Measure.rnDeriv_mul_rnDeriv (κ := R) hp),
-      Measure.rnDeriv_pos hp, hp.ae_le (Measure.rnDeriv_pos ha),
-      hp.ae_le (Measure.rnDeriv_ne_top P Q), (hp.trans ha).ae_le (Measure.rnDeriv_ne_top Q R)]
-      with x hx h₁ h₂ h₃ h₄
-    simp only [Pi.mul_apply] at hx
-    simp only [llr_def, Pi.add_apply, ← hx, ENNReal.toReal_mul,
-      Real.log_mul (ENNReal.toReal_pos h₁.ne' h₃).ne' (ENNReal.toReal_pos h₂.ne' h₄).ne']
+  have he := llr_eq_add_of_absolutelyContinuous hp ha
   refine ⟨klDiv_ne_top (hp.trans ha) ((hq.add hi).congr he.symm), ?_⟩
   rw [toReal_klDiv_of_measure_eq (hp.trans ha) (by simp), integral_congr_ae he,
     integral_add' hq hi, toReal_klDiv_of_measure_eq hp (by simp)]

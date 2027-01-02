@@ -351,7 +351,7 @@ theorem measure_pi_exists_catoniPhi_integral_risk_gt
   set F : (Fin m → Z) → Θ → ℝ≥0∞ := fun S θ =>
     ENNReal.ofReal (exp (m * c * (catoniPhi c (trueRisk ℓ D θ) - empiricalRisk ℓ S θ)))
   have hphi_meas : Measurable fun θ => catoniPhi c (trueRisk ℓ D θ) :=
-    ((measurable_const.sub ((measurable_trueRisk_of_measurable (D := D) hℓ hℓ01).mul
+    ((measurable_const.sub ((measurable_trueRisk_of_measurable (D := D) hℓ).mul
       measurable_const)).log.neg).div_const c
   have hFm : Measurable (Function.uncurry F) := by
     refine Measurable.ennreal_ofReal (Measurable.exp (measurable_const.mul ?_))
@@ -452,7 +452,7 @@ theorem measure_pi_exists_realizable_integral_risk_gt
   have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
   set F : (Fin m → Z) → Θ → ℝ≥0∞ := fun S θ =>
     ENNReal.ofReal (if empiricalRisk ℓ S θ = 0 then exp (m * trueRisk ℓ D θ) else 0)
-  have htr_meas : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ hℓ01
+  have htr_meas : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ
   have hFm : Measurable (Function.uncurry F) := by
     refine Measurable.ennreal_ofReal (Measurable.ite ?_ ?_ measurable_const)
     · exact (measurable_empiricalRisk_prod hℓ m) (measurableSet_singleton 0)
@@ -541,7 +541,7 @@ private theorem measure_pi_hoeffding_core
   have hmR : (0 : ℝ) < m := Nat.cast_pos.2 hm
   set B : ℝ := exp (t ^ 2 / (8 * m))
   have hB_pos : 0 < B := exp_pos _
-  have htr_meas : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ hℓ01
+  have htr_meas : Measurable (trueRisk ℓ D) := measurable_trueRisk_of_measurable hℓ
   have hbd (S : Fin m → Z) (θ : Θ) : |t * (trueRisk ℓ D θ - empiricalRisk ℓ S θ)| ≤ |t| := by
     have h1 := trueRisk_mem_Icc ℓ D (hℓ01 θ)
     have h2 := empiricalRisk_mem_Icc ℓ S (hℓ01 θ)

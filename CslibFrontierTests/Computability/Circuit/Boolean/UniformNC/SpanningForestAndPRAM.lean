@@ -7,7 +7,9 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.ThresholdMSF
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.CREWToWordRAM
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM.BoolCREWToNC
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 
 set_option linter.privateModule false
@@ -16,7 +18,7 @@ set_option linter.privateModule false
 # Witness and Boundary Tests for `SpanningForestAndPRAM`
 
 Concrete witness, boundary, and encoding-layout tests for
-`CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM`:
+`CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM/`:
 
 1. **Adversarial tie-breaking boundary witnesses**: explicit `(0, m - 1)` key collision breaking
    linear multiplier `m - 1` (`m = 4`), explicit subset-weight inversion breaking `m + 1`

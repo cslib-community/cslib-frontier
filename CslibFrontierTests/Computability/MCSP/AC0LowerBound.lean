@@ -119,7 +119,7 @@ example :
               (C (2 ^ n)).eval Unbounded.interpretation T 0 = false)) := by
   rintro ⟨d, c, C, hbound, hsep⟩
   refine not_exists_quasipoly_constDepth_separates_gapMCSP superpoly_two_pow_sqrt
-    eventually_two_pow_sqrt_le_shannon ⟨d, c + 1, C, ?_, hsep⟩
+    ⟨d, c + 1, C, ?_, hsep⟩
   filter_upwards [hbound, eventually_ge_atTop 1] with N hCN hN1
   refine ⟨hCN.1, ?_⟩
   have hlog1 : 1 ≤ Nat.log2 (N + 1) := (Nat.le_log2 (by omega)).2 (by omega)

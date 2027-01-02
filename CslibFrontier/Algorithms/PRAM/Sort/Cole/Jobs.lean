@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Layout
-public import CslibFrontier.Computability.PRAM.JobStage
 public import Mathlib.Data.List.Nodup
 import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Foundations.Data.List.NodupFlatMap

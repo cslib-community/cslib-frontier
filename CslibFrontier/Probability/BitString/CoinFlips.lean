@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import Cslib.Probability.PMF
+public import Mathlib.Probability.Independence.Basic
 public import Mathlib.Probability.ProductMeasure
+import Mathlib.Probability.Independence.InfinitePi
 
 /-!
 # Fair coin flips
@@ -48,6 +50,19 @@ noncomputable def coinFlips : Measure (ℕ → Bool) :=
 instance : IsProbabilityMeasure coinFlips := by
   unfold coinFlips
   infer_instance
+
+/-- The coordinates of the fair bit tape are independent. -/
+theorem iIndepFun_coinFlips :
+    ProbabilityTheory.iIndepFun (fun i (x : ℕ → Bool) => x i) coinFlips := by
+  unfold coinFlips
+  exact ProbabilityTheory.iIndepFun_infinitePi (X := fun _ b => b) (fun _ => measurable_id)
+
+/-- Reading the tape along any injective sequence of indices preserves its law. -/
+theorem measurePreserving_coinFlips {f : ℕ → ℕ} (hf : Function.Injective f) :
+    MeasurePreserving (fun x : ℕ → Bool => fun i => x (f i)) coinFlips coinFlips := by
+  refine ⟨by fun_prop, ?_⟩
+  rw [(iIndepFun_coinFlips.precomp hf).map_fun_eq_infinitePi_map (fun i => measurable_pi_apply _)]
+  simp only [coinFlips, Measure.infinitePi_map_eval]
 
 private theorem toMeasure_uniformOfFintype_bool_singleton (b : Bool) :
     (PMF.uniformOfFintype Bool).toMeasure {b} = 2⁻¹ := by
@@ -125,5 +140,13 @@ theorem coinFlips_setOf_eq_card_mul {N : ℕ} {P : (ℕ → Bool) → Prop} [Dec
     refine Set.disjoint_left.2 fun x hx hx' => hyy' (funext fun i => ?_)
     rw [← mem_prefixCylinder.1 hx i, ← mem_prefixCylinder.1 hx' i]
   · exact fun y _ => measurableSet_prefixCylinder y
+
+instance : NullSingletonClass coinFlips where
+  measure_singleton x := by
+    apply le_bot_iff.mp
+    refine ge_of_tendsto (ENNReal.tendsto_pow_atTop_nhds_zero_of_lt_one
+      (by norm_num : (2 : ENNReal)⁻¹ < 1)) (Filter.Eventually.of_forall fun n => ?_)
+    rw [← ENNReal.inv_pow, ← coinFlips_prefixCylinder (fun i : Fin n => x i)]
+    exact measure_mono (Set.singleton_subset_iff.mpr (mem_prefixCylinder.mpr fun _ => rfl))
 
 end Cslib.BitString

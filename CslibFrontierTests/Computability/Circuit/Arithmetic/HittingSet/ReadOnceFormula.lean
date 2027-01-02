@@ -7,14 +7,18 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Defs
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.DerivRank
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.Generator
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.OneSparse
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula.WhiteBox
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete witnesses for `ReadOnceFormula`
 
 Instantiates the main theorems of
-`CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula` on concrete finite
+`CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula/` on concrete finite
 witnesses over `ZMod 2`, `ZMod 3`, `ZMod 5`, and `ZMod 17`, and checks `n = 2` tightness of
 `0`-justified sum representations.
 -/

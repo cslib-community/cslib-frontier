@@ -45,7 +45,7 @@ register_result "omega-continuous-semiring-quasi-inverse-expansions" where
     countable sums ωSum, i.e. suprema of finite partial sums. Kuich states Theorem 2.2 for every \
     complete semiring with its given infinite sums, which need not be such suprema: in his \
     Example 2.2(ii) (p. 613) the star of 1/2 is ∞, while the supremum of its partial sums is 2. \
-    The complete-semiring statement is not formalized and remains open under #9974."
+    The complete-semiring statement is not formalized here."
 
 register_result "omega-continuous-semiring-star-identities" where
   title := "Star identities in ω-continuous semirings: (ab)*a = a(ba)*, (a + b)* = a*(ba*)* = \

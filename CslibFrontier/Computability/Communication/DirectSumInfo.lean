@@ -330,9 +330,8 @@ theorem errorMass_le_one (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z �
     (x : X) (y : Y) : P.errorMass R x y ≤ 1 :=
   toOuterMeasure_le_one _ _
 
-open Classical in
 theorem errorMass_eq_sum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z → Prop)
-    (x : X) (y : Y) :
+    (x : X) (y : Y) [∀ z, Decidable (R x y z)] :
     P.errorMass R x y =
       ∑ rA : Fin P.aliceCoins, ∑ rB : Fin P.bobCoins,
         if ¬ R x y (P.proto.run (x, rA) (y, rB)) then P.rhoA rA * P.rhoB rB else 0 := by
@@ -341,8 +340,8 @@ theorem errorMass_eq_sum (P : FinitePrivateProtocol X Y Z) (R : X → Y → Z �
   rw [bind_map_prodMk_apply]
   by_cases h : ¬ R x y (P.proto.run (x, rA) (y, rB)) <;> simp [h]
 
-open Classical in
-theorem errorMass_ofProtocol (p : Protocol X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y) :
+theorem errorMass_ofProtocol (p : Protocol X Y Z) (R : X → Y → Z → Prop) (x : X) (y : Y)
+    [Decidable (R x y (p.run x y))] :
     (ofProtocol p).errorMass R x y = if R x y (p.run x y) then 0 else 1 := by
   rw [errorMass, PMF.toOuterMeasure_apply]
   simp only [ofProtocol, PMF.pure_bind, PMF.pure_map, Protocol.run_comap]

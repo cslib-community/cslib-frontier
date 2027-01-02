@@ -54,8 +54,7 @@ for a singleton block space. The lower bound against every `qS`-query simulator 
   and `CostBounded _ 4`).
 * **Citation status (unregistered step):** `[CoronDodisMalinaudPuniya2005]` is cited as background
   from Crossref/OpenAlex bibliographic metadata only; the primary PDF was not inspected locally, so
-  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted
-  (tracking issue `#5293`).
+  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted.
 
 ## Main definitions
 
@@ -401,7 +400,7 @@ theorem mdIndiffLenExt_real_eq_pure_true {H B : Type}
   simp [hfixed]
 
 /-- **Unregistered query-bounded step** (not the full cited endpoint separation; after
-[CoronDodisMalinaudPuniya2005], tracking issue `#5293`): unconditional length-extension
+[CoronDodisMalinaudPuniya2005]): unconditional length-extension
 distinguishing lower bound for unpadded block-level Merkle–Damgård (`mdIter`). Against
 `mdIndiffLenExtDistinguisher m₂` (which is `noncomputable` and carries no machine runtime bound,
 only query/cost bounds `IsQueryBounded 3` and block-cost `CostBounded _ 4`), every simulator `S`

@@ -14,22 +14,15 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Co
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
 import CslibFrontier.Computability.Complexity.Classes.NP.Nondeterministic
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.ReplayVerdict
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.Nat.Bits
 
 /-!
 # NEXP-complete bounded nondeterministic acceptance
@@ -252,74 +245,53 @@ theorem steps_lt_two_pow_length (a : NEXPBoundedAcceptanceInstance) :
   (Nat.size_eq_bits_len a.steps ▸ Nat.lt_size_self a.steps).trans_le
     (Nat.pow_le_pow_right (by omega) (encNEXPBoundedAcceptanceInstance_steps_length_le a))
 
-/-- Shared guess-and-verify membership bound: for a polynomial-time map
-`g : α → NEXPBoundedAcceptanceInstance` whose input and output encoding lengths are bounded by
-`Q (enc a).length`, `g ⁻¹' NEXPBoundedAcceptance` lies in `NTIME (2 ^ (k * Q n))` for some `k`. -/
-private theorem preimage_mem_NTIME {α : Type} {enc : α ↪ List Bool}
-    {g : α → NEXPBoundedAcceptanceInstance}
-    (hg : ComputableInPolyTime g enc encNEXPBoundedAcceptanceInstance)
-    (Q : ℕ → ℕ) (hQ_in : ∀ n, n ≤ Q n)
-    (hQ_out : ∀ a, (encNEXPBoundedAcceptanceInstance (g a)).length ≤ Q (enc a).length) :
-    ∃ k, g ⁻¹' NEXPBoundedAcceptance ∈ NTIME enc fun n => 2 ^ (k * Q n) := by
-  have hcert : ComputableInPolyTime (fun a => 2 * (g a).steps + 1) enc encNat := by polytime
-  obtain ⟨dC, _, hcert_deg⟩ := hcert.exists_degree
-  have hℓ := ComputableInOWithOutput.comp ComputableInOWithOutput.natToUnary hcert_deg.inO
-  have hVp : ComputableInPolyTime (fun q : α × List Bool => verifier (g q.1, q.2))
-      (encProd enc encBits) encBool :=
-    computableInPolyTime_verifier.comp (by polytime)
-  obtain ⟨dV, _, hV_deg⟩ := hVp.exists_degree
-  let k := dC + dV + 1
-  rw [show g ⁻¹' NEXPBoundedAcceptance =
-      {a | ∃ w, w.length = 2 * (g a).steps + 1 ∧ verifier (g a, w) = true} from
-    Set.ext fun a => mem_iff_exists_verifier (g a)]
-  refine ⟨k, setOf_exists_mem_NTIME (t := fun n => 2 ^ (k * Q n)) hℓ hV_deg.inO (C := 5 + 4 ^ dV)
-    fun a w hw => ?_⟩
-  have hw' : w.length = 2 * (g a).steps + 1 := hw
-  set n := (enc a).length
-  have hsteps : (g a).steps < 2 ^ Q n :=
-    (steps_lt_two_pow_length (g a)).trans_le (Nat.pow_le_pow_right two_pos (hQ_out a))
-  have hn1 : n + 1 ≤ 2 ^ Q n :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right two_pos (hQ_in n))
-  have hk1 : 2 ^ Q n ≤ 2 ^ (k * Q n) :=
-    Nat.pow_le_pow_right two_pos (by dsimp only [k]; nlinarith)
-  have hdC : (n + 1) ^ dC ≤ 2 ^ (k * Q n) := by
-    have : Q n * dC ≤ k * Q n := by dsimp only [k]; nlinarith
-    nat_log
-  have hpair_le : (encProd enc encBits (a, w)).length + 1 ≤ 4 * 2 ^ Q n := by enc_len [hw']
-  have hdV : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ 4 ^ dV * 2 ^ (k * Q n) := by
-    have : Q n * dV ≤ k * Q n := by dsimp only [k]; nlinarith
-    have hpow : ((encProd enc encBits (a, w)).length + 1) ^ dV ≤ (4 * 2 ^ Q n) ^ dV :=
-      Nat.pow_le_pow_left hpair_le dV
-    rw [Nat.mul_pow] at hpow
-    exact hpow.trans (Nat.mul_le_mul_left _ (by nat_log))
-  calc n + ((n + 1) ^ dC + (2 * (g a).steps + 1)) +
-      ((encProd enc encBits (a, w)).length + 1) ^ dV
-    _ ≤ 2 ^ (k * Q n) + (2 ^ (k * Q n) + 2 * 2 ^ (k * Q n)) + 4 ^ dV * 2 ^ (k * Q n) :=
-      Nat.add_le_add (by omega) hdV
-    _ = (4 + 4 ^ dV) * 2 ^ (k * Q n) := by ring
-    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) := Nat.mul_le_mul_right _ (by omega)
-    _ ≤ (5 + 4 ^ dV) * 2 ^ (k * Q n) + (5 + 4 ^ dV) := Nat.le_add_right _ _
-
-/-- **`NEXPBoundedAcceptance` is in `NE`.** -/
-theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :=
-  Set.mem_iUnion.mpr <| preimage_mem_NTIME .id' id (fun _ => le_rfl) (fun _ => le_rfl)
+/-- **`NEXPBoundedAcceptance` is in `NE`**, by guessing a framed certificate of length
+`2 * a.steps + 1` and checking it with `verifier`. -/
+theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance := by
+  obtain ⟨dC, _, hcert⟩ := (by polytime : ComputableInPolyTime
+    (fun a : NEXPBoundedAcceptanceInstance => 2 * a.steps + 1)
+      encNEXPBoundedAcceptanceInstance encNat).exists_degree
+  obtain ⟨dV, _, hV⟩ := computableInPolyTime_verifier.exists_degree
+  rw [mem_NE_iff, show NEXPBoundedAcceptance = {a | ∃ w : List Bool, w.length = 2 * a.steps + 1 ∧
+    verifier (a, w) = true} from Set.ext mem_iff_exists_verifier]
+  refine ⟨dC + dV + 1, setOf_exists_mem_NTIME (ComputableInOWithOutput.natToUnary.comp hcert.inO)
+    hV.inO (C := 4 + 4 ^ dV) fun a w hw => ?_⟩
+  have hsteps := steps_lt_two_pow_length a
+  have hpair : (encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
+      4 * 2 ^ (encNEXPBoundedAcceptanceInstance a).length := by
+    have := Nat.lt_two_pow_self (n := (encNEXPBoundedAcceptanceInstance a).length)
+    enc_len [hw]
+  set n := (encNEXPBoundedAcceptanceInstance a).length
+  have hpow {e : ℕ} (he : e ≤ dC + dV + 1) : (2 ^ n) ^ e ≤ 2 ^ ((dC + dV + 1) * n) := by
+    rw [← pow_mul, mul_comm]
+    exact Nat.pow_le_pow_right two_pos (Nat.mul_le_mul_right n he)
+  have h1 : 2 ^ n ≤ 2 ^ ((dC + dV + 1) * n) := by simpa using hpow (e := 1) (by omega)
+  have h2 : (n + 1) ^ dC ≤ 2 ^ ((dC + dV + 1) * n) :=
+    (Nat.pow_le_pow_left Nat.lt_two_pow_self dC).trans (hpow (by omega))
+  have h3 := (Nat.pow_le_pow_left hpair dV).trans ((mul_pow ..).le.trans
+    (Nat.mul_le_mul_left _ (hpow (by omega))))
+  have hn := Nat.lt_two_pow_self (n := n)
+  linarith [Nat.zero_le (4 ^ dV)]
 
 /-- **`NEXPBoundedAcceptance` is in `NEXP`.** -/
 theorem mem_NEXP : NEXPBoundedAcceptance ∈ NEXP encNEXPBoundedAcceptanceInstance :=
   NE_subset_NEXP mem_NE
 
-/-- **Preimages of `NEXPBoundedAcceptance` under polynomial-time maps are in `NEXP`.** The
-certificate of `g a ∈ NEXPBoundedAcceptance` is guessed in a framed word of length
-`2 * (g a).steps + 1` and checked by `verifier`, as in `mem_NE`; the polynomial-time map only
-changes the exponent. -/
+/-- **Preimages of `NEXPBoundedAcceptance` under polynomial-time maps are in `NEXP`**: compute the
+instance, then decide it as in `mem_NE`. The polynomial-time map only changes the exponent. -/
 theorem preimage_mem_NEXP {α : Type} {enc : α ↪ List Bool}
     {g : α → NEXPBoundedAcceptanceInstance}
     (hg : ComputableInPolyTime g enc encNEXPBoundedAcceptanceInstance) :
     g ⁻¹' NEXPBoundedAcceptance ∈ NEXP enc := by
-  obtain ⟨cP, dP, hlen⟩ := hg.polyBounded_length.exists_le
-  obtain ⟨k, hNT⟩ := preimage_mem_NTIME hg (fun n => n + cP * (n + 1) ^ dP)
-    (fun _ => Nat.le_add_right _ _) (fun a => (hlen a).trans (Nat.le_add_left _ _))
-  exact NTIME_two_pow_subset_NEXP (h := fun n => k * (n + cP * (n + 1) ^ dP)) (by fun_prop) hNT
+  obtain ⟨k, hk⟩ := mem_NE_iff.mp mem_NE
+  obtain ⟨T, S, hT, -, hgO⟩ := hg.exists_computableInO
+  obtain ⟨c, d, hcd⟩ := (hT.add ((PolyBounded.const k).mul hg.polyBounded_length)).exists_le
+  refine NTIME_two_pow_subset_NEXP (h := fun n => c * (n + 1) ^ d) (by fun_prop)
+    (preimage_mem_NTIME (C := 2) hk hgO fun a => ?_)
+  have h := hcd a
+  have h1 := Nat.lt_two_pow_self (n := c * ((enc a).length + 1) ^ d)
+  have h2 := Nat.pow_le_pow_right two_pos ((Nat.le_add_left _ _).trans h)
+  omega
 
 /-! ### Hardness and completeness for `NE` and `NEXP` -/
 

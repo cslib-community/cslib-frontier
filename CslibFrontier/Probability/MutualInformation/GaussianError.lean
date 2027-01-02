@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.MutualInformation.GaussianMMSE
+import CslibFrontier.Probability.MeanSquareEstimation.Posterior
 import CslibFrontier.Probability.MutualInformation.GaussianPath
 import CslibFrontier.Probability.MutualInformation.GaussianResidual
 import Mathlib.Probability.Distributions.Gaussian.Fernique

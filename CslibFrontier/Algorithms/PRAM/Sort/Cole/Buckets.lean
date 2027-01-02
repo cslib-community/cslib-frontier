@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Jobs
+public import CslibFrontier.Algorithms.PRAM.Sort.Cole.Layout
 public import CslibFrontier.Algorithms.Lean.Sort.Cole.Pivots
+public import CslibFrontier.Computability.PRAM.JobStage
+import CslibFrontier.Algorithms.PRAM.Sort.Cole.Jobs
 import CslibFrontier.Algorithms.PRAM.Sort.Cole.Samples
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Algorithms.Lean.Sort.Cole.RankWindow

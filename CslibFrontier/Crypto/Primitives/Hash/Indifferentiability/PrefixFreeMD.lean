@@ -44,8 +44,7 @@ are imported privately so they are not re-exported.
   `P`-call**, ignoring private uniform draws).
 * **Citation status (unregistered step):** `[CoronDodisMalinaudPuniya2005]` is cited as background
   from Crossref/OpenAlex bibliographic metadata only; the primary PDF was not inspected locally, so
-  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted
-  (tracking issue `#5293`).
+  internal theorem, section, and page locators or `CslibFrontierResults/` entries are omitted.
 
 ## Main results
 
@@ -323,7 +322,7 @@ private theorem mdPhase2All_weighted {M H B : Type} [DecidableEq M]
 
 open scoped Classical in
 /-- **Unregistered query-bounded step** (not the full cited endpoint theorem; after
-[CoronDodisMalinaudPuniya2005], tracking issue `#5293`): iterating any decodable prefix-free
+[CoronDodisMalinaudPuniya2005]): iterating any decodable prefix-free
 encoding `pf` gives advantage at most `Q² / |H|` against `simPrefixFreeMD iv pfInv` for any
 distinguisher `D` of compression-call cost at most `Q`. Here `simPrefixFreeMD` is `noncomputable`
 and carries **no computational runtime bound** (`t_S`), only the per-`P`-call `F`-query bound
@@ -394,7 +393,7 @@ theorem indiffAdvantage_prefixFreeMD_le {M H B : Type} [DecidableEq M]
 /-! ### Instantiation with `Cslib.Crypto.PRF.stopBitEncode` -/
 
 /-- **Unregistered query-bounded step** (instantiation of `indiffAdvantage_prefixFreeMD_le` with
-`stopBitEncode`; after [CoronDodisMalinaudPuniya2005], tracking issue `#5293`): for any
+`stopBitEncode`; after [CoronDodisMalinaudPuniya2005]): for any
 distinguisher `D` making at most `qH` hash queries of at most `L` payload blocks each and at most
 `qF` compression queries (`Q = qH * L + qF`), the distinguishing advantage against the
 `noncomputable` simulator `simPrefixFreeMD iv stopBitDecode` (which carries **no computational

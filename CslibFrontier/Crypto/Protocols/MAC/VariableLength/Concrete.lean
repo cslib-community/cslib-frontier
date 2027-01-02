@@ -65,7 +65,7 @@ use `MACScheme.EUFCMA.blockwiseEUFCMA` (`CslibFrontier.Crypto.Protocols.MAC.Vari
 or the pointwise concrete reduction inequality
 `MACScheme.blockwiseGame_le_blockwiseBoundedReduction`
 (`MACScheme.succProbability_blockwiseGame_le`) directly (concrete finite-control oracle
-resource predicates are tracked under `#5285`).
+resource predicates are not formalized here).
 
 ## References
 
