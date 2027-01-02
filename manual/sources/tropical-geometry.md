@@ -41,15 +41,34 @@ The bound for all outside pairs preserves triangles, including when two labels c
 Grafting restores every entry and yields exactly the input labels in a rooted binary tree with nonnegative rational lengths.
 
 [Recognition.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Recognition.lean) tests arbitrary rational tables on nonempty lists of distinct labels.
-Each ordered quartet checks a diagonal entry, symmetry and the four-point inequality from Lemma 4.3.6.
+The four-point condition in Lemma 4.3.6 (2014 draft, p. 173, PDF 179; AMS 2015, p. 172) is background: the book does not give this scan, its rejection witness or its $n^4$ test bound.
+Each ordered quartet checks a diagonal entry, symmetry and one four-point inequality.
 Repeated endpoints recover the triangle inequality.
-On success, all $n^4$ tests pass and reconstruction realizes the table.
+Acceptance after exactly $n^4$ tests certifies that a separate call to `reconstruct` returns a tree realizing the table.
 On failure, the scan stops within that bound and returns a violating quartet.
-[Necessity.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Necessity.lean) rules out any such binary tree by showing that nested or disjoint leaf sets force the inequality even with zero edge lengths.
-The scan and test count are library contributions.
-The count excludes reconstruction and gives no machine runtime bound.
+[Necessity.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Necessity.lean) shows why that failure rules out any rooted binary realization with exactly the input labels and nonnegative rational edge lengths: nested or disjoint leaf sets force the inequality even with zero edge lengths.
+The test count excludes reconstruction and gives no machine runtime or bit-complexity bound.
 Zero-edge contraction and uniqueness remain outside these results.
 
 [Assignment/Valuation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/Valuation.lean) combines the Hungarian certificate for §1.2 with integral transport exchange and the §4.4 characterization.
 For a complete integer matrix it evaluates maximal minors and proves the resulting costs satisfy the tropical Plücker relations.
 This is a library application of those results.
+
+### Computational follow-up
+
+[Remainder.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Remainder.lean) is an original library algorithm for ordinary rational polynomials.
+It sums coefficients at equal exponents before testing divisibility.
+Given exactly the leading exponents of the nonzero divisors, `findReducible?` returns a reducible exponent or certifies `IsNormalRem` from [Buchberger.lean](../../CslibFrontier/Foundations/RingTheory/DicksonLemmaBuchbergerGroebnerAndHilbertPolynomial/Buchberger.lean).
+The check alone does not establish congruence modulo an ideal or implement valued-field division.
+
+[Leading.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Leading.lean) computes the lexicographic leading term with variable zero first.
+It compares only exponents whose combined coefficient survives cancellation.
+For a list of sparse divisors, `mem_leadingPowers_iff` discharges the leading-exponent condition of `findReducible?_spec`.
+Zero polynomials contribute no exponent, while nonzero constants contribute the zero vector.
+
+[Division.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Division.lean) computes a lexicographic remainder by trying divisors in list order.
+For example, dividing `x²` by `2x - y` with `x` first gives `y²/4`.
+The output is reduced, and `remainder_spec` proves that the difference is a sum of divisor multiples of degree at most that of the input in lexicographic order.
+Only the remainder is computed, with the quotient polynomials supplied existentially in the proof.
+A zero result gives `HasZeroRem` for the Buchberger criterion.
+For a Gröbner basis the remainder agrees with the canonical normal form, while in general the divisor order can affect the result.

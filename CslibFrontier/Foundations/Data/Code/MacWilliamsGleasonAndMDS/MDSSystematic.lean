@@ -8,11 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MDS
+public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
 public import CslibFrontier.Init
+public import Mathlib.Data.Matrix.ColumnRowPartitioned
+public import Mathlib.Tactic.TFAE
+import CslibFrontier.Foundations.Data.Code.GeneratorMatrix
 import CslibFrontier.Foundations.Data.Code.MacWilliamsGleasonAndMDS.MDSGenerator
 import Mathlib.Data.Finset.Sum
-import Mathlib.Data.Matrix.ColumnRowPartitioned
 
 /-!
 # Square minors of a systematic MDS generator
@@ -21,6 +24,18 @@ When a selection of coordinates of a systematic generator contains an identity
 column, vanishing on that coordinate forces the corresponding message symbol
 to vanish. The remaining parity coordinates test the square submatrix on the
 remaining message symbols.
+
+## Main results
+
+* `Cslib.Code.MacWilliamsGleason.isMDSCode_systematic_iff_totallyRegular`: the square-minor test.
+* `Cslib.Code.MacWilliamsGleason.IsMDSCode.exists_map_funCongrLeft_eq`: every `k` coordinates form
+  an information set.
+* `Cslib.Code.MacWilliamsGleason.isMDSCode_tfae`: the characterizations by generator matrices,
+  parity-check matrices, the dual code and systematic generators.
+
+## References
+
+* [R. M. Roth, *Introduction to Coding Theory*, Problem 4.2 and Proposition 11.4][Roth2006]
 -/
 
 public section
@@ -127,6 +142,95 @@ theorem isMDSCode_systematic_iff_totallyRegular
     exact h.transpose.eq_zero_of_mulVec_eq_zero hcard
       (fun i hi => hxI i (by simpa [S] using hi))
       (by simpa only [Matrix.mulVec_transpose] using hxJ)
+
+/-- Permuting the coordinates of a linear code preserves the MDS property. -/
+theorem isMDSCode_map_funCongrLeft_iff {F : Type*} [Field F] [DecidableEq F] {n m : ℕ}
+    (e : Fin m ≃ Fin n) (C : Submodule F (Fin n → F)) :
+    IsMDSCode (C.map (LinearEquiv.funCongrLeft F F e).toLinearMap) ↔ IsMDSCode C := by
+  rw [isMDSCode_iff_le_minDist, isMDSCode_iff_le_minDist, minDist_map_funCongrLeft,
+    LinearEquiv.finrank_map_eq, show m = n by simpa using Fintype.card_congr e]
+
+/-- Every choice of `k` coordinates of an MDS code of dimension `k` is an information set, and the
+parity block `A` of the resulting generator matrix `(I | A)` has nonsingular square submatrices.
+The bijection `e` lists the `k` information coordinates and then the other coordinates. -/
+theorem IsMDSCode.exists_map_funCongrLeft_eq {F : Type*} [Field F] [DecidableEq F] {n k r : ℕ}
+    {C : Submodule F (Fin n → F)} (hC : IsMDSCode C) (hk : Module.finrank F C = k)
+    (e : Fin k ⊕ Fin r ≃ Fin n) :
+    ∃ A : Matrix (Fin k) (Fin r) F, A.IsTotallyRegular ∧
+      C.map (LinearEquiv.funCongrLeft F F e).toLinearMap =
+        LinearMap.range (fromCols (1 : Matrix (Fin k) (Fin k) F) A).vecMulLinear := by
+  classical
+  let b := Module.finBasisOfFinrankEq F C hk
+  let G : Matrix (Fin k) (Fin n) F := Matrix.of fun i => (b i : Fin n → F)
+  have hrow : LinearIndependent F G.row := b.linearIndependent.map' C.subtype C.ker_subtype
+  have hrange : LinearMap.range G.vecMulLinear = C := by
+    rw [_root_.range_vecMulLinear]
+    change Submodule.span F (Set.range (C.subtype ∘ b)) = C
+    rw [Set.range_comp, Submodule.span_image, b.span_eq, Submodule.map_top, C.range_subtype]
+  have hcol := (isMDSCode_range_vecMulLinear_iff G (Matrix.vecMul_injective_iff.mpr hrow)).mp
+    (hrange.symm ▸ hC) (univ.map (Function.Embedding.inl.trans e.toEmbedding)) (by simp)
+  have hf : LinearIndependent F (fun j : Fin k => (G.submatrix id e).col (.inl j)) :=
+    hcol.comp (fun j => ⟨e (.inl j), by simp⟩) fun i j hij => by
+      simpa using congrArg Subtype.val hij
+  obtain ⟨A, hA⟩ := (exists_range_fromCols_one_eq_iff_linearIndependent (G.submatrix id e)).mpr hf
+  have hmap : C.map (LinearEquiv.funCongrLeft F F e).toLinearMap =
+      LinearMap.range (fromCols (1 : Matrix (Fin k) (Fin k) F) A).vecMulLinear := by
+    rw [hA, ← hrange, ← LinearMap.range_comp]
+    rfl
+  refine ⟨A, (isMDSCode_systematic_iff_totallyRegular A).mp ?_, hmap⟩
+  have h := (isMDSCode_map_funCongrLeft_iff (finSumFinEquiv.symm.trans e) C).mpr hC
+  convert h using 1
+  rw [show (LinearEquiv.funCongrLeft F F (finSumFinEquiv.symm.trans e)).toLinearMap =
+    (LinearEquiv.funCongrLeft F F finSumFinEquiv.symm).toLinearMap ∘ₗ
+      (LinearEquiv.funCongrLeft F F e).toLinearMap from rfl, Submodule.map_comp, hmap,
+    ← LinearMap.range_comp]
+  rfl
+
+/-- **Characterizations of linear MDS codes**, [Roth2006], Proposition 11.4, p. 335. For a code of
+length `k + r` and dimension `k` with any generator matrix `G` and any parity-check matrix `H`, the
+following are equivalent: the code is MDS, every `r` columns of `H` are linearly independent,
+every `k` columns of `G` are linearly independent, the dual code is MDS, and there is a generator
+matrix `(I | A)` in which every square submatrix of `A` is nonsingular. -/
+theorem isMDSCode_tfae {F κ : Type*} [Field F] [DecidableEq F] {k r : ℕ}
+    {C : Submodule F (Fin (k + r) → F)} (G : Matrix (Fin k) (Fin (k + r)) F)
+    (hG : Function.Injective G.vecMulLinear) (hGC : LinearMap.range G.vecMulLinear = C)
+    (H : Matrix κ (Fin (k + r)) F) (hHC : parityCheckCode H = C) :
+    List.TFAE [IsMDSCode C,
+      ∀ S : Finset (Fin (k + r)), #S = r → LinearIndependent F fun j : S => H.col j,
+      ∀ S : Finset (Fin (k + r)), #S = k → LinearIndependent F fun j : S => G.col j,
+      IsMDSCode (Cslib.BitString.orthogonal C),
+      ∃ A : Matrix (Fin k) (Fin r) F, A.IsTotallyRegular ∧
+        LinearMap.range ((fromCols (1 : Matrix (Fin k) (Fin k) F) A).submatrix id
+          finSumFinEquiv.symm).vecMulLinear = C] := by
+  have hk : Module.finrank F C = k := by
+    rw [← hGC, LinearMap.finrank_range_of_inj hG, Module.finrank_fin_fun]
+  tfae_have 1 ↔ 2 := by
+    rw [isMDSCode_iff_le_minDist, hk, Nat.add_sub_cancel_left, ← hHC,
+      le_minDist_parityCheckCode_iff_linearIndepOn]
+    refine ⟨fun h S hS => h S (by omega), fun h S hS => ?_⟩
+    obtain ⟨T, hST, hT⟩ := exists_superset_card_eq (s := S) (n := r) (by omega) (by simp)
+    have hT : LinearIndepOn F H.col (T : Set (Fin (k + r))) := h T hT
+    exact hT.mono hST
+  tfae_have 1 ↔ 3 := by
+    rw [← hGC]
+    exact isMDSCode_range_vecMulLinear_iff G hG
+  tfae_have 1 ↔ 4 := (isMDSCode_orthogonal_iff C).symm
+  tfae_have 1 → 5 := by
+    intro h
+    obtain ⟨A, hA, hmap⟩ := h.exists_map_funCongrLeft_eq hk finSumFinEquiv
+    refine ⟨A, hA, ?_⟩
+    have := congrArg (Submodule.map
+      (LinearEquiv.funCongrLeft F F (finSumFinEquiv (m := k) (n := r)).symm).toLinearMap) hmap
+    rw [← Submodule.map_comp, ← LinearMap.range_comp] at this
+    refine Eq.trans ?_ (this.symm.trans ?_)
+    · rfl
+    · convert Submodule.map_id C
+      ext x i
+      simp
+  tfae_have 5 → 1 := by
+    rintro ⟨A, hA, rfl⟩
+    exact (isMDSCode_systematic_iff_totallyRegular A).mpr hA
+  tfae_finish
 
 -- The binary repetition code passes the minor criterion. Replacing its
 -- parity block by zero fails on the one-by-one minor.

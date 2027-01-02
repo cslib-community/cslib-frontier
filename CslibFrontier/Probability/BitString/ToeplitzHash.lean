@@ -35,6 +35,8 @@ seed map `Cslib.Probability.toeplitzMulVecHom`.
 
 * `Cslib.BitString.toeplitzMul`: the binary linear map `w ↦ Matrix.toeplitz a *ᵥ w` from
   `BitString M` to `BitString L`, seeded by `a : BitString (L + M - 1)`.
+* `Cslib.BitString.toeplitzMulBits`: executable list-based binary Toeplitz matrix-vector product
+  matching `Cslib.BitString.toeplitzMul`.
 
 ## Main results
 
@@ -47,6 +49,8 @@ seed map `Cslib.Probability.toeplitzMulVecHom`.
 * `Cslib.BitString.isDeltaUniversalHash_toeplitzMul`: `toeplitzMul` is `2 ^ (-L)`-Δ-universal.
 * `Cslib.BitString.isTwoUniversal_toeplitzMul`: linear Toeplitz hashing of bit strings is
   two-universal.
+* `Cslib.BitString.toeplitzMulBits_eq`: bit-for-bit equality between `toeplitzMulBits` and
+  `toeplitzMul`.
 
 ## References
 
@@ -94,6 +98,40 @@ theorem isPairwiseIndependentHash_toeplitzHash_bool :
 @[simp] theorem toeplitzMul_apply {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
     toeplitzMul a w = toeplitz a *ᵥ w :=
   rfl
+
+/-- Executable list-based binary Toeplitz matrix-vector product matching
+`Cslib.BitString.toeplitzMul`. -/
+@[expose] def toeplitzMulBits (L M : ℕ) (aBits wBits : List Bool) : List Bool :=
+  (List.range L).map fun i =>
+    ((List.range M).map fun j =>
+      aBits.getD (i + (M - 1 - j)) false && wBits.getD j false).foldl xor false
+
+/-- `toeplitzMulBits L M aBits wBits` always has length `L`. -/
+@[simp, scoped grind =] theorem length_toeplitzMulBits (L M : ℕ) (aBits wBits : List Bool) :
+    (toeplitzMulBits L M aBits wBits).length = L := by
+  simp [toeplitzMulBits]
+
+/-- Bit-for-bit equality between `toeplitzMulBits` and `Cslib.BitString.toeplitzMul`. -/
+theorem toeplitzMulBits_eq {L M : ℕ} (a : BitString (L + M - 1)) (w : BitString M) :
+    toeplitzMulBits L M (List.ofFn a) (List.ofFn w) = List.ofFn (toeplitzMul a w) := by
+  have hfold : ∀ (i : Fin L) (r : ℕ) (hr : r ≤ M),
+      ((List.range r).map fun j =>
+        (List.ofFn a).getD (i.val + (M - 1 - j)) false && (List.ofFn w).getD j false).foldl
+        xor false =
+        ∑ j : Fin r, a ⟨i.val + (M - 1 - j.val), by omega⟩ * w ⟨j.val, by omega⟩ := by
+    intro i r hr
+    induction r with
+    | zero => rfl
+    | succ r ih =>
+      rw [List.range_succ, List.map_append, List.foldl_append, List.map_singleton,
+        List.foldl_cons, List.foldl_nil, ih (by omega), Fin.sum_univ_castSucc,
+        List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+        List.getElem?_ofFn, List.getElem?_ofFn, dite_eq_left (by omega), dite_eq_left (by omega)]
+      rfl
+  refine List.ext_getElem (by simp) fun i hi _ => ?_
+  simp only [toeplitzMulBits, List.getElem_map, List.getElem_range, List.getElem_ofFn,
+    toeplitzMul_apply, Matrix.mulVec, dotProduct, Matrix.toeplitz_apply]
+  exact hfold ⟨i, by simpa using hi⟩ M le_rfl
 
 /-- For every nonzero `w : BitString M`, `toeplitzMul a w` is uniformly distributed on `BitString L`
 when `a` is uniform. -/

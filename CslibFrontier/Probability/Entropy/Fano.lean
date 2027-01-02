@@ -11,6 +11,7 @@ public import CslibFrontier.Probability.Entropy
 public import CslibFrontier.Probability.PMF.Coin
 public import Mathlib.Analysis.SpecialFunctions.BinaryEntropy
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Map
 
 /-!
 # Fano's inequality
@@ -36,6 +37,8 @@ of `Real.binEntropy` (Jensen's inequality). This is not the textbook proof, whic
   is its binary entropy.
 * `Cslib.Probability.PMF.entropy_le_binEntropy_add_mul_logb`: Fano's inequality without side
   information.
+* `Cslib.Probability.PMF.entropy_le_of_independent_guess`: the bound for randomized guesses.
+* `Cslib.Probability.PMF.entropy_eq_binEntropy_add_mul_logb_iff`: the equality criterion.
 * `Cslib.Probability.PMF.conditionalEntropy_le_binEntropy_add_mul_logb`: Fano's inequality for a
   joint law and an estimator.
 * `Cslib.Probability.PMF.conditionalEntropy_map_le_binEntropy_add_mul_logb`: the same for random
@@ -67,12 +70,12 @@ open scoped unitInterval in
 theorem entropy_coin (p : I) : entropy (coin p) = Real.binEntropy p / Real.log 2 := by
   rw [entropy_bool, coin_apply_toReal, ite_eq_left rfl]
 
-/-- **Fano's inequality** without side information [Cover and Thomas, Section 2.10, the remark
-after Theorem 2.10.1][CoverThomas2006]: if the guess `a` misses a sample of `q` with probability
-`e = 1 - q a`, then `H(q) ≤ h₂(e) + e log₂ (|α| - 1)`. -/
-theorem entropy_le_binEntropy_add_mul_logb [Fintype α] (q : PMF α) (a : α) :
-    entropy q ≤ Real.binEntropy (1 - (q a).toReal) / Real.log 2 +
-      (1 - (q a).toReal) * Real.logb 2 (Fintype.card α - 1) := by
+private theorem fano_bound [Fintype α] (q : PMF α) (a : α) :
+    let B := Real.binEntropy (1 - (q a).toReal) / Real.log 2 +
+      (1 - (q a).toReal) * Real.logb 2 (Fintype.card α - 1)
+    entropy q ≤ B ∧ (entropy q = B ↔ ∀ i, i ≠ a → ∀ j, j ≠ a → (q i).toReal = (q j).toReal) := by
+  intro B
+  unfold B
   classical
   set e : ℝ := 1 - (q a).toReal with he
   have hsum : ∑ x ∈ Finset.univ.erase a, (q x).toReal = e :=
@@ -83,33 +86,66 @@ theorem entropy_le_binEntropy_add_mul_logb [Fintype α] (q : PMF α) (a : α) :
   have hcard : (Finset.univ.erase a).card = Fintype.card α - 1 := by
     rw [Finset.card_erase_of_mem (Finset.mem_univ a), Finset.card_univ]
   have hK : 1 ≤ Fintype.card α := Fintype.card_pos_iff.mpr ⟨a⟩
-  have hSle : S ≤ Real.negMulLog e + e * Real.log (Fintype.card α - 1) := by
+  have hSle : S ≤ Real.negMulLog e + e * Real.log (Fintype.card α - 1) ∧
+      (S = Real.negMulLog e + e * Real.log (Fintype.card α - 1) ↔
+        ∀ i, i ≠ a → ∀ j, j ≠ a → (q i).toReal = (q j).toReal) := by
     rcases Nat.eq_or_lt_of_le hK with hK1 | hK1
     · -- a single outcome: nothing else contributes
       have hempty : Finset.univ.erase a = ∅ := by rw [← Finset.card_eq_zero, hcard, ← hK1]
       have he0 : e = 0 := by rw [← hsum, hempty, Finset.sum_empty]
+      have hall (i : α) : i = a := by
+        by_contra h
+        have hi : i ∈ Finset.univ.erase a := Finset.mem_erase.mpr ⟨h, Finset.mem_univ _⟩
+        simp [hempty] at hi
       rw [hS, hempty, Finset.sum_empty, he0, Real.negMulLog_zero, zero_mul, add_zero]
+      exact ⟨le_rfl, iff_of_true rfl (fun i hi => (hi (hall i)).elim)⟩
     · -- Jensen's inequality for `negMulLog` on the `c = |α| - 1` other outcomes
       set c : ℝ := ((Fintype.card α - 1 : ℕ) : ℝ) with hc
       have hcpos : 0 < c := by rw [hc]; exact_mod_cast Nat.sub_pos_of_lt hK1
       have hc' : (Fintype.card α : ℝ) - 1 = c := by
         rw [hc, Nat.cast_sub hK, Nat.cast_one]
-      have hJ := Real.concaveOn_negMulLog.le_map_sum (t := Finset.univ.erase a)
-        (w := fun _ => c⁻¹) (p := fun x => (q x).toReal) (fun _ _ => by positivity)
-        (by rw [Finset.sum_const, hcard, nsmul_eq_mul, ← hc, mul_inv_cancel₀ hcpos.ne'])
-        (fun _ _ => Set.mem_Ici.mpr ENNReal.toReal_nonneg)
-      simp only [smul_eq_mul, ← Finset.mul_sum, hsum] at hJ
-      rw [Real.negMulLog_mul, Real.negMulLog, Real.log_inv] at hJ
+      have hw : ∑ _ ∈ Finset.univ.erase a, c⁻¹ = 1 := by
+        rw [Finset.sum_const, hcard, nsmul_eq_mul, ← hc, mul_inv_cancel₀ hcpos.ne']
+      have hp (i : α) (_ : i ∈ Finset.univ.erase a) :
+          (q i).toReal ∈ Set.Ici (0 : ℝ) := ENNReal.toReal_nonneg
+      have hJ := Real.concaveOn_negMulLog.le_map_sum
+        (w := fun _ => c⁻¹) (fun _ _ => by positivity) hw hp
+      have hE := Real.strictConcaveOn_negMulLog.map_sum_eq_iff_of_pos
+        (w := fun _ => c⁻¹) (fun _ _ => by positivity) hw hp
+      simp only [smul_eq_mul, ← Finset.mul_sum, hsum, ← hS] at hJ hE
+      have heq : Real.negMulLog (c⁻¹ * e) =
+          c⁻¹ * (Real.negMulLog e + e * Real.log c) := by
+        rw [Real.negMulLog_mul, Real.negMulLog, Real.log_inv]
+        ring
+      rw [heq, mul_le_mul_iff_right₀ (inv_pos.mpr hcpos)] at hJ
+      rw [heq, mul_right_inj' (inv_ne_zero hcpos.ne')] at hE
       rw [hc']
-      have hcc : c * c⁻¹ = 1 := mul_inv_cancel₀ hcpos.ne'
-      have := mul_le_mul_of_nonneg_left hJ hcpos.le
-      rw [← hS, ← mul_assoc c c⁻¹ S, hcc, one_mul] at this
-      exact this.trans_eq (by linear_combination (Real.negMulLog e + e * Real.log c) * hcc)
+      exact ⟨hJ, by simpa only [Finset.mem_erase, Finset.mem_univ, and_true, eq_comm] using hE⟩
   have h1e : 1 - e = (q a).toReal := by rw [he]; ring
   rw [entropy_eq_sum, ← Finset.add_sum_erase _ _ (Finset.mem_univ a), ← hS,
     Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, h1e, Real.logb, mul_div_assoc',
     ← add_div (Real.negMulLog e + Real.negMulLog (q a).toReal)]
-  exact div_le_div_of_nonneg_right (by linarith) hlog.le
+  refine ⟨div_le_div_of_nonneg_right (by linarith [hSle.1]) hlog.le, ?_⟩
+  rw [div_left_inj₀ hlog.ne', ← hSle.2]
+  constructor <;> intro h <;> linarith
+
+/-- **Fano's inequality** without side information [Cover and Thomas, Section 2.10, the remark
+after Theorem 2.10.1][CoverThomas2006]: if the guess `a` misses a sample of `q` with probability
+`e = 1 - q a`, then `H(q) ≤ h₂(e) + e log₂ (|α| - 1)`. -/
+theorem entropy_le_binEntropy_add_mul_logb [Fintype α] (q : PMF α) (a : α) :
+    entropy q ≤ Real.binEntropy (1 - (q a).toReal) / Real.log 2 +
+      (1 - (q a).toReal) * Real.logb 2 (Fintype.card α - 1) :=
+  (fano_bound q a).1
+
+/-- Equality in the no-side-information Fano bound holds exactly when all
+outcomes other than the guess have equal mass. Taking a mode gives (3.15)
+of [PolyanskiyWu2025], CUP prepublication 2024-08-16, Theorem 3.11, p. 56. -/
+theorem entropy_eq_binEntropy_add_mul_logb_iff [Fintype α] (q : PMF α) (a : α) :
+    entropy q = Real.binEntropy (1 - (q a).toReal) / Real.log 2 +
+      (1 - (q a).toReal) * Real.logb 2 (Fintype.card α - 1) ↔
+      ∀ i, i ≠ a → ∀ j, j ≠ a → q i = q j := by
+  simpa only [ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top q _) (PMF.apply_ne_top q _)]
+    using (fano_bound q a).2
 
 /-- The error probability of a deterministic estimator `g` is one minus the average conditional
 probability of guessing right. -/
@@ -175,6 +211,17 @@ theorem conditionalEntropy_le_binEntropy_add_mul_logb [Finite β] [Fintype α]
         gcongr
         simpa only [smul_eq_mul, ← hPe'] using Real.strictConcave_binEntropy.concaveOn.le_map_sum
           (t := Finset.univ) (w := w) (p := ey) (fun y _ => hw0 y) hw1 (fun y _ => hey01 y)
+
+/-- Fano's inequality for an independent random guess, in bits and written
+with the error probability (equivalently (3.13) of [PolyanskiyWu2025],
+CUP prepublication 2024-08-16, Theorem 3.11, p. 56). -/
+theorem entropy_le_of_independent_guess [Fintype α] (q guess : PMF α) :
+    let e := ((guess.bind fun a => q.map (a, ·)).toOuterMeasure {z | z.1 ≠ z.2}).toReal
+    entropy q ≤ Real.binEntropy e / Real.log 2 + e * Real.logb 2 (Fintype.card α - 1) := by
+  have h := conditionalEntropy_le_binEntropy_add_mul_logb
+    (guess.bind fun a => q.map (a, ·)) id
+  rwa [conditionalEntropy, entropy_prod, map_fst_bind_pair guess (fun _ => q),
+    add_sub_cancel_left] at h
 
 /-- **Fano's inequality** for random variables `X : Ω → α` and `Y : Ω → β` on a probability space
 `ν`, with the estimate `g ∘ Y` of `X`: `H(X | Y) ≤ h₂(Pe) + Pe log₂ (|α| - 1)`, where

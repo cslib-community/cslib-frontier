@@ -394,17 +394,22 @@ theorem mdIndiffPhase2Blocks_grow {M H B : Type} [DecidableEq M]
       (st.bad = true → x.2.bad = true) ∧
       (∀ e ∈ st.table, e ∈ x.2.table) ∧
       (∀ e ∈ st.cacheF, e ∈ x.2.cacheF) ∧ x.2.hQueries = st.hQueries := by
-  induction bs generalizing h st with
-  | nil =>
-    supp_cases hx [mdIndiffPhase2Blocks, StateT.run_pure]
-    exact ⟨by simp, id, fun _ h => h, fun _ h => h, rfl⟩
-  | cons b bs ih =>
-    supp_cases hx [mdIndiffPhase2Blocks, StateT.run_bind] with ⟨y, hy, hrest⟩
-    obtain ⟨hl1, hq1⟩ := mdIndiffPhase1_P_grow iv pfInv (h, b) st hy
-    obtain ⟨hb1, ht1, hc1⟩ := mdIndiffPhase1_step_mono iv pfInv (.inr (.inr (h, b))) st y.1 y.2 hy
-    obtain ⟨hl2, hb2, ht2, hc2, hq2⟩ := ih y.1 y.2 hrest
-    exact ⟨by simp only [List.length_cons]; omega, fun hb => hb2 (hb1 hb),
-      fun e he => ht2 e (ht1 e he), fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
+  rw [mdIndiffPhase2Blocks_eq_foldlM] at hx
+  exact indiffFoldlM_mono_grow
+    (fun acc b => mdIndiffPhase1Handler iv pfInv (.inr (.inr (acc, b))))
+    (fun s => s.table.length)
+    (fun s₁ s₂ =>
+      (s₁.bad = true → s₂.bad = true) ∧
+        (∀ e ∈ s₁.table, e ∈ s₂.table) ∧
+        (∀ e ∈ s₁.cacheF, e ∈ s₂.cacheF) ∧ s₂.hQueries = s₁.hQueries)
+    (fun _ => ⟨id, fun _ h => h, fun _ h => h, rfl⟩)
+    (fun _ _ _ h1 h2 => ⟨fun hb => h2.1 (h1.1 hb), fun e he => h2.2.1 e (h1.2.1 e he),
+      fun e he => h2.2.2.1 e (h1.2.2.1 e he), h2.2.2.2.trans h1.2.2.2⟩)
+    (fun acc b s y hy => (mdIndiffPhase1_P_grow iv pfInv (acc, b) s hy).1)
+    (fun acc b s y hy =>
+      let hm := mdIndiffPhase1_step_mono iv pfInv (.inr (.inr (acc, b))) s y.1 y.2 hy
+      ⟨hm.1, hm.2.1, hm.2.2, (mdIndiffPhase1_P_grow iv pfInv (acc, b) s hy).2⟩)
+    h bs st x hx
 
 theorem mdIndiffPhase2All_mono {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -425,6 +430,44 @@ theorem mdIndiffPhase2All_mono {M H B : Type} [DecidableEq M]
     exact ⟨fun h => hb2 (hb1 h), fun e he => ht2 e (ht1 e he),
       fun e he => hc2 e (hc1 e he), hq2.trans hq1⟩
 
+/-- Nested quadratic bad-event bound for Phase 2 completion of a list of messages `ms` via a
+per-block step handler `step`. -/
+-- game-spelling: exempt[ennreal-in-signature] (PMF coupling helper generalizing MD Phase 2 bound)
+theorem mdIndiffPhase2All_bad_quad_le {M H B σ : Type}
+    (step : H × B → StateT σ PMF H) (iv : H) (enc : M → List B)
+    (bad : σ → Bool) (len : σ → ℕ) (c : ℝ≥0∞)
+    (hstep_bad : ∀ p s, bad s = false →
+      ((step p).run s).toOuterMeasure {x | bad x.2 = true} ≤ (2 * len s + 1 : ℕ) * c)
+    (hstep_len : ∀ p s x, x ∈ ((step p).run s).support → len x.2 ≤ len s + 1)
+    (ms : List M) (st : σ) (hs : bad st = false) :
+    ((ms.foldlM (fun _ m =>
+      (fun _ : H => ()) <$> (enc m).foldlM (fun acc b => step (acc, b)) iv) ()).run
+        st).toOuterMeasure {x | bad x.2 = true} ≤
+      ((ms.map fun m => (enc m).length).sum *
+        (2 * len st + (ms.map fun m => (enc m).length).sum) : ℕ) * c := by
+  refine foldlM_toOuterMeasure_bad_quad_le
+    (step := fun (_ : Unit) m =>
+      (fun _ : H => ()) <$> (enc m).foldlM (fun acc b => step (acc, b)) iv)
+    (bad := fun s => bad s = true) (fun m => (enc m).length) len c
+    (fun _ m s hsb => ?_) (fun _ m s _ x hx _ => ?_) ms () st (by simp [hs])
+  · rw [show (((fun _ : H => ()) <$> (enc m).foldlM (fun acc b => step (acc, b)) iv) s) =
+        (((enc m).foldlM (fun acc b => step (acc, b)) iv).run s).map (fun x => ((), x.2)) from rfl,
+      PMF.toOuterMeasure_map_apply]
+    simpa only [Set.preimage_ofPred_eq, List.map_const', List.sum_replicate, smul_eq_mul,
+      mul_one] using
+      foldlM_toOuterMeasure_bad_quad_le
+        (step := fun acc b => step (acc, b)) (bad := fun s => bad s = true) (fun _ => 1) len c
+        (fun acc b t htb => by
+          simpa only [one_mul, StateT.run] using hstep_bad (acc, b) t (Bool.eq_false_iff.mpr htb))
+        (fun acc b t _ x hx _ => hstep_len (acc, b) t x hx) (enc m) iv s hsb
+  · change x ∈ ((((enc m).foldlM (fun acc b => step (acc, b)) iv).run s).map
+      fun y => ((), y.2)).support at hx
+    supp_cases hx with ⟨y, hy, rfl⟩
+    exact (indiffFoldlM_mono_grow (fun acc b => step (acc, b)) len (fun _ _ => True)
+      (fun _ => trivial) (fun _ _ _ _ _ => trivial)
+      (fun acc b t z hz => hstep_len (acc, b) t z hz) (fun _ _ _ _ _ => trivial)
+      iv (enc m) s y hy).1
+
 private theorem mdIndiffPhase2All_bad_le {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
     (iv : H) (pf : M → List B) (pfInv : List B → Option M)
@@ -434,29 +477,12 @@ private theorem mdIndiffPhase2All_bad_le {M H B : Type} [DecidableEq M]
         (2 * st.table.length + (ms.map fun m => (pf m).length).sum) : ℕ) *
         (Fintype.card H : ℝ≥0∞)⁻¹ := by
   rw [mdIndiffPhase2All_eq_foldlM]
-  refine foldlM_toOuterMeasure_bad_quad_le
-    (step := fun (_ : Unit) m => (fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m))
-    (bad := fun s => s.bad = true) (fun m => (pf m).length) (fun s => s.table.length)
-    (Fintype.card H : ℝ≥0∞)⁻¹ (fun _ m s hsb => ?_) (fun _ m s _ x hx _ => ?_)
-    ms () st (by simp [hs])
-  · rw [show (((fun _ : H => ()) <$> mdIndiffPhase2Blocks iv pfInv iv (pf m)) s) =
-        ((mdIndiffPhase2Blocks iv pfInv iv (pf m)).run s).map (fun x => ((), x.2)) from rfl,
-      PMF.toOuterMeasure_map_apply, mdIndiffPhase2Blocks_eq_foldlM]
-    simpa only [Set.preimage_ofPred_eq, List.map_const', List.sum_replicate, smul_eq_mul,
-      mul_one] using
-      foldlM_toOuterMeasure_bad_quad_le
-        (step := fun acc b => mdIndiffPhase1Handler iv pfInv (.inr (.inr (acc, b))))
-        (bad := fun s => s.bad = true) (fun _ => 1) (fun s => s.table.length)
-        (Fintype.card H : ℝ≥0∞)⁻¹
-        (fun acc b t htb => by
-          simpa only [one_mul] using
-            mdIndiffPhase1_P_bad iv pfInv (acc, b) t (Bool.eq_false_iff.mpr htb))
-        (fun acc b t _ x hx _ => (mdIndiffPhase1_P_grow iv pfInv (acc, b) t hx).1)
-        (pf m) iv s hsb
-  · change x ∈ (((mdIndiffPhase2Blocks iv pfInv iv (pf m)).run s).map
-      fun y => ((), y.2)).support at hx
-    supp_cases hx with ⟨y, hy, rfl⟩
-    exact (mdIndiffPhase2Blocks_grow iv pfInv iv (pf m) s y hy).1
+  simp only [mdIndiffPhase2Blocks_eq_foldlM]
+  exact mdIndiffPhase2All_bad_quad_le
+    (fun p => mdIndiffPhase1Handler iv pfInv (.inr (.inr p))) iv pf (fun s => s.bad)
+    (fun s => s.table.length) (Fintype.card H : ℝ≥0∞)⁻¹
+    (fun p s hsb => mdIndiffPhase1_P_bad iv pfInv p s hsb)
+    (fun p s x hx => (mdIndiffPhase1_P_grow iv pfInv p s hx).1) ms st hs
 
 theorem mdIndiffCoupledRun_bad_le {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]
@@ -850,20 +876,9 @@ theorem mdIndiffPending_leaf_hit {M H B : Type} [DecidableEq M] [DecidableEq H]
   unfold mdIndiffPending
   rw [hcf]
   obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hmem
-  have hm_in : (m, z) ∈ st.cacheF := List.mem_of_lookup_eq_some hz
-  clear hcf hmem hz
-  generalize st.cacheF = cf at hm_in hnodup ⊢
-  induction cf with
-  | nil => simp at hm_in
-  | cons e rest ih =>
-    rcases List.pairwise_cons.mp hnodup with ⟨hfresh, hrest⟩
-    rcases List.mem_cons.mp hm_in with rfl | hm_rest
-    · have hfilt : rest.filter (fun q => (mdIndiffWalk st'.table iv (pf q.1)).isNone) =
-          rest.filter (fun q => (mdIndiffWalk st.table iv (pf q.1)).isNone) :=
-        List.filter_congr fun q hq => by rw [hother q.1 (Ne.symm (hfresh q hq))]
-      simp [hnew, hold, hfilt]
-    · simp only [List.filter_cons, hother e.1 (hfresh (m, z) hm_rest)]
-      cases (mdIndiffWalk st.table iv (pf e.1)).isNone <;> simp [ih hm_rest hrest]
+  exact (indiffFilter_length_flip_one hnodup (List.mem_of_lookup_eq_some hz)
+    (by simp [hold]) (by simp [hnew])
+    (fun q _ hq => by simp [hother q.1 hq])).symm
 
 theorem mdIndiffCoupled_run_mono {M H B : Type} [DecidableEq M]
     [Fintype H] [Nonempty H] [DecidableEq H] [DecidableEq B]

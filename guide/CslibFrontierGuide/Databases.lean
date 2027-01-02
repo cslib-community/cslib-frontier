@@ -4,7 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Ved Bhatawadekar
 -/
 import VersoManual
-import CslibFrontier.Databases.Relational.Yannakakis
+import CslibFrontier.Databases.Relational.GYO
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -114,6 +114,125 @@ exactly the rows whose restriction to every node lies in that node's input table
 {name}`Cslib.Database.JoinTree.table_reduce` states that the table left at each node after the two
 passes is exactly the projection of the full result.
 
+# Can pairwise-consistent tables have an empty join?
+%%%
+tag := "relational-cyclic-join"
+%%%
+
+Yes. Every row may have a match in every other table separately, yet none of those
+matches need agree on a single full row. Consider three tables on numeric attributes
+`A = 0`, `B = 1`, `C = 2`, with the following rows:
+
+* `R(A,B) = {(0,0), (1,1)}` (require `A = B`).
+* `S(B,C) = {(0,0), (1,1)}` (require `B = C`).
+* `T(A,C) = {(0,1), (1,0)}` (require `A ≠ C`).
+
+Every value of each shared attribute is supported on both sides. All six directed semijoins
+therefore leave their input tables unchanged. But the first two tables force `A = C`,
+contradicting the third. The full natural join is empty. Dropping the third table restores
+two full rows, `(0,0,0)` and `(1,1,1)`.
+
+These are finite tables over `Nat`, not tables with an assumed two-element value domain.
+The following example adapts the existing database test client. The row helper restricts a
+three-coordinate assignment to a given schema.
+
+```lean
+def rowOn (S : Finset Nat) (a b c : Nat) : Row (fun _ : Nat => Nat) S :=
+  S.restrict fun i => if i = 0 then a else if i = 1 then b else c
+
+def r01 : Table (fun _ : Nat => Nat) {0, 1} :=
+  {rowOn _ 0 0 0, rowOn _ 1 1 0}
+def r12 : Table (fun _ : Nat => Nat) {1, 2} :=
+  {rowOn _ 0 0 0, rowOn _ 0 1 1}
+def r02 : Table (fun _ : Nat => Nat) {0, 2} :=
+  {rowOn _ 0 0 1, rowOn _ 1 0 0}
+
+example : semijoin r01 r12 = r01 ∧ semijoin r12 r01 = r12 ∧
+    semijoin r01 r02 = r01 ∧ semijoin r02 r01 = r02 ∧
+    semijoin r12 r02 = r12 ∧ semijoin r02 r12 = r02 ∧
+    join (join r01 r12) r02 = ∅ := by decide
+
+example : (join r01 r12).card = 2 := by decide
+```
+
+This is why the running-intersection condition matters in
+{name}`Cslib.Database.JoinTree.table_reduce`. In a tree of tables with schemas
+`{A,B}`, `{B,C}`, `{A,C}`, attribute `A` requires the first and third nodes to be adjacent
+(the second lacks `A`), and similarly `B` and `C` require the other two edges.
+Those three edges would form a cycle, not a tree. For a query that *does* have a join tree,
+the two semijoin passes in the preceding section leave exactly the projections of the full
+answer. In particular every surviving row extends to a full answer.
+
+## How can we recognize acyclic queries?
+%%%
+tag := "relational-gyo-recognition"
+%%%
+
+The Graham–Yu–Ozsoyoglu (GYO) reduction tests the schemas, independently of their contents.
+Think of a relation occurrence as removable when all attributes that it shares with the
+remaining occurrences occur together in one other occurrence, its parent. Such a pair is
+called an ear ({name}`Cslib.Database.IsEar`). Removing any ear preserves join-tree existence
+in both directions ({name}`Cslib.Database.hasJoinTree_erase_iff_of_isEar`), and every finite
+join tree with more than one node supplies an ear
+({name}`Cslib.Database.exists_ear_of_isJoinTree`). If we reduce to a singleton, we can
+reconstruct a join tree by attaching the removed ears in reverse order. Getting stuck with
+more than one occurrence certifies that there is no join tree.
+
+Compare the chain of schemas `{A,B}`, `{B,C}`, `{C,D}` with the earlier triangle.
+Here the three relation occurrences have distinct indices of type `Fin 3`; repeated
+schemas would still count as distinct occurrences.
+
+```lean
+def chainBag : Fin 3 → Finset Nat
+  | 0 => {0, 1}
+  | 1 => {1, 2}
+  | 2 => {2, 3}
+
+def triangleBag : Fin 3 → Finset Nat
+  | 0 => {0, 1}
+  | 1 => {1, 2}
+  | 2 => {0, 2}
+
+example : isAcyclicQuery chainBag = true := by decide
+example : isAcyclicQuery triangleBag = false := by decide
+```
+
+{name}`Cslib.Database.isAcyclicQuery_eq_true_iff` proves that this executable Boolean
+test is equivalent to {name}`Cslib.Database.HasJoinTree`. It requires finite occurrence
+indices and decidable equality on indices and attributes; it does not require the table
+data. {name}`Cslib.Database.buildJoinTree_isSome_iff` also characterizes when a tree can be
+constructed using a linear order on the occurrence indices.
+
+{name}`Cslib.Database.evaluateAcyclic` combines tree construction with Yannakakis' algorithm.
+It returns an option: `some R` means the evaluator succeeded and computed the entire full
+answer `R`, possibly empty; `none` means the schemas have no join tree, not that the
+natural join is empty. Even three mutually compatible singleton tables on the triangle
+are rejected by this evaluator.
+
+```lean
+def triangleTables : (i : Fin 3) →
+    Table (fun _ : Nat => Nat) (triangleBag i)
+  | 0 => {rowOn {0, 1} 0 0 0}
+  | 1 => {rowOn {1, 2} 0 0 0}
+  | 2 => {rowOn {0, 2} 0 0 0}
+
+example : evaluateAcyclic triangleBag triangleTables = none := by decide
+```
+
+{name}`Cslib.Database.evaluateAcyclic_isSome_iff` proves the success criterion, and
+{name}`Cslib.Database.mem_evaluateAcyclic` characterizes each row of a successful result
+by membership of its restrictions in every original table. The
+[database test client][relational-tests] also checks the contrasting `some ∅` case on
+an acyclic chain with an empty leaf. An empty family of relation occurrences is rejected
+by convention; a nonempty family may contain a zero-attribute relation.
+
+See the [GYO result record][gyo-result] for the full statement scope and formal proof
+connections. This is set semantics; for duplicate-preserving joins and nulls, compare
+{ref "sql-query-semantics"}[SQL Query Semantics].
+
+[relational-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Databases/Yannakakis.lean
+[gyo-result]: https://www.cslib.io/cslib-frontier/viz/results.html#r=gyo-acyclic-query-join-tree
+
 # Source and Scope
 %%%
 tag := "relational-source"
@@ -121,5 +240,11 @@ tag := "relational-source"
 
 The algorithm is due to Yannakakis, *Algorithms for Acyclic Database Schemes* (VLDB 1981). The
 statements are this library's own formulation; the paper's text was not consulted. The development
-covers full queries, in which every attribute is part of the output, and takes the
-join tree as input. It proves correctness only: there is no running-time bound.
+covers full queries, in which every attribute is part of the output. The reducer takes a
+join tree as input; the GYO construction supplies one when it exists. The classical GYO
+algorithm is credited in the [library bibliography][gyo-source] to Graham, Yu and Ozsoyoglu,
+and Beeri, Fagin, Maier and Yannakakis. No correspondence to a particular numbered theorem
+in those papers is claimed. The development proves correctness only: there is no running-time
+or intermediate-size bound.
+
+[gyo-source]: https://github.com/cslib-community/cslib-frontier/blob/main/bib/gyo-acyclic-queries.bib

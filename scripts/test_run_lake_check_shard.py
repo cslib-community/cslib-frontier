@@ -1173,6 +1173,15 @@ class WorkflowWiringTests(unittest.TestCase):
                 jobs["alert"]["permissions"], {"contents": "read", "issues": "write"}
             )
 
+    def test_default_max_export_mib_above_mathlib_transitive_floor(self):
+        # A single Mathlib-importing module exports ~2.7-2.9 GiB transitively, and healthy
+        # multi-module shards routinely export 3.2-6.2 GiB; keep the default cap safely above
+        # that baseline so normal batches do not recursively split and blow the 3h timeout.
+        self.assertGreaterEqual(shard_runner.DEFAULT_MAX_EXPORT_MIB, 6500.0)
+        self.assertEqual(shard_runner.DEFAULT_MAX_EXPORT_MIB, 7000.0)
+        args = shard_runner.build_arg_parser().parse_args([])
+        self.assertEqual(args.max_export_mib, shard_runner.DEFAULT_MAX_EXPORT_MIB)
+
 
 def _rmdir_safe(path: Path) -> None:
     if not path.exists():

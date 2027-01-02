@@ -330,6 +330,10 @@ example : (⟨⟨[1], [(0, 1)]⟩, 0⟩ : GeneralizedGeographyInstance) ∈ Gene
   rw [Graph.geographyWins_iff]
   simp
 
+-- With the start omitted, the game still has a legal first move: the start is not a move.
+example : [1] ∈ (GeneralizedGeography.game ⟨⟨[1], [(0, 1)]⟩, 0⟩).tree := by
+  simp [GeneralizedGeography.mem_tree, GeneralizedGeography.IsPlay, GeneralizedGeography.visited]
+
 /-- On a path of two arcs, the second player makes the last move. -/
 example :
     (⟨⟨[0, 1, 2], [(0, 1), (1, 2)]⟩, 0⟩ : GeneralizedGeographyInstance) ∉
@@ -407,13 +411,6 @@ example : ComputableInPolyTime
   fun_prop
 
 example : (default : GeneralizedGeographyInstance) = ⟨default, default⟩ := rfl
-
--- `encPlay` preserves the exact encoded words of the former tuple encoding.
-example (st : GeneralizedGeography.Play) :
-    GeneralizedGeography.encPlay st =
-      encProd (encSilentOption encBool) (encProd encBool (encProd (encList encNat) encNat))
-        (st.outcome, st.first, st.visited, st.current) :=
-  rfl
 
 end CslibFrontierTests.GapGraphsGeography
 

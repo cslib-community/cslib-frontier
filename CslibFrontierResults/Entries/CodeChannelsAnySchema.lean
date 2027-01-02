@@ -44,11 +44,22 @@ register_result "channel-all-schemata-proposition-4-1" where
     Cslib.Language.FullChannel.hasContextIndependentOutputs_noiseless,
     Cslib.Language.Channel.IsOmegaCorrecting.isCorrecting_of_mem_outputs_append
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check (Claude Code, within the authoring \
+    fleet; not human review) by claude-source-jk-p41 of this entry as on main at commit bb0da66b8d \
+    against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 \
+    10c9ada5…a83bab), printed pp. 516–519, 522–525, 531 and 533 read from rendered page images: \
+    PASS (https://github.com/cslib-community/cslib-frontier/pull/26057#issuecomment-8301826118). \
+    It supersedes the earlier check by claude-source-23430 at commit e398ca4462 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23430#issuecomment-8128415718), which \
+    predates later edits. The entry and the modules it cites were byte-identical between commit \
+    bb0da66b8d and commit eba59e78c1. Two scope edits were made after the check: the note that \
+    FullChannel.noiseless ignores times but has the output sets of the printed {(y | y)}, and 'or \
+    ω + 𝔬 under the other bracketing'. Both are wording the checker itself suggested as optional \
+    points; they make no new mathematical claim."
   scope := "Also formalized: Definition 3.1 on all instances, the conditions 𝒫₀, 𝒫₂, 𝒫₃ \
-    (pp. 522–523) and Definition 4.1 for η ∈ {*, ω, −ω, ζ} (p. 531; the printed list is \
-    *, ω, −ω, ≤ω, ≤−ω, ≤ζ, and η = ζ is the evident extension the source uses in \
-    Proposition 4.1 and Example 4.1(3)), using the word schemata, \
+    (pp. 522–523) and Definition 4.1 for η ∈ {*, ω, −ω, ζ} (p. 531, which lists \
+    *, ω, −ω, ≤ω, ≤−ω, ζ, ≤ζ), using the word schemata, \
     instances and concatenation of pp. 516–519 and the η-messages of p. 525. Channel model \
     (modules ChannelsAnySchema and ChannelsAnySchemaCorrecting): \
     AnySchema α is a word schema with index set finite, ω, −ω = {…, −1, 0} or ζ (p. 517), \
@@ -63,7 +74,8 @@ register_result "channel-all-schemata-proposition-4-1" where
     Concatenation follows p. 518 (defined for u ∈ X^{≤−ω}, v ∈ X^{≤ω}), with λ neutral on both \
     sides, which the table on p. 516 leaves undefined for 𝔬 + (−ω), ω + 𝔬, 𝔬 + ζ and ζ + 𝔬; \
     the source's proof of the ζ statement applies 𝒫₂ with an empty right context to a \
-    bi-infinite schema (ζ + 𝔬), and 'for all P-channels' below depends on this reading. \
+    bi-infinite schema (ζ + 𝔬, or ω + 𝔬 under the other bracketing), and 'for all P-channels' \
+    below depends on this reading. \
     𝒫₀, 𝒫₂ and 𝒫₃ \
     are stated in unguarded (total-input) form, like those of Channel; 𝒫₂ uses the time of the \
     origin of uvw as printed. Duality (p. 519) is formalized as the dual channel γ.mirror, \
@@ -76,10 +88,12 @@ register_result "channel-all-schemata-proposition-4-1" where
     duality as in the source; the source's proof of the ζ statement is followed. The ω case \
     reuses the existing proof on Channel, now stated from the consequence of 𝒫₂ it uses \
     (Channel.IsOmegaCorrecting.isCorrecting_of_mem_outputs_append). Sanity: for the noiseless \
-    channel the detecting and correcting codes are exactly the codes, ω-, (−ω)- and ζ-codes, \
+    channel (FullChannel.noiseless relates y' to y whenever y' ∼ y, at any times, unlike the \
+    printed {(y | y)} of p. 524, and has the same output sets) the detecting and correcting \
+    codes are exactly the codes, ω-, (−ω)- and ζ-codes, \
     and it is stationary and satisfies 𝒫₀, 𝒫₂ (isContextIndependent_noiseless) and 𝒫₃, so the \
     hypotheses of Proposition 4.1 hold together. \
     Not covered: Definition 3.2 (admissible factorizations) and condition 𝒫₁ for left-infinite \
     and bi-infinite schemata, hence Definition 3.3 (P-channels) on all schemata, and Theorem 4.1 \
-    (SID channels are P-channels) beyond 𝓘(X^{≤ω}); the η ∈ {≤ω, ≤−ω, ≤ζ} cases of \
-    Definition 4.1."
+    (SID channels are P-channels) beyond 𝓘(X^{≤ω}). The η ∈ {≤ω, ≤−ω, ≤ζ} cases of \
+    Definition 4.1 are channel-all-schemata-bounded-correcting."

@@ -16,6 +16,7 @@ but not `99`-reasonable, witnessing sharpness of the Bonami Lemma (O'Donnell, Co
 namespace CslibFrontierTests.Reasonable
 
 open MeasureTheory ProbabilityTheory
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped ENNReal
 
 /-- A uniform bit read as `0` or `1` is not `1`-reasonable: `𝔼 X ^ 4 = 1 / 2` exceeds

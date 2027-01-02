@@ -148,7 +148,7 @@ example {ι : Type*} [Fintype ι] [DecidableEq ι]
 The completeness, soundness, and query-bound statements above are checked Lean declarations.
 The exact `5 / 8` and `25 / 64` calculations are checked examples derived from the definitions.
 The soundness theorem uses the formalized BLR result attributed to O'Donnell, Theorem 1.30 and
-Example 7.3; its [local-testing result record][local-testing] and the
+Example 7.3; its [BLR linearity testing result record][local-testing] and the
 [amplification result record][amplification] link the theorem names to the cited source. The
 [Analysis of Boolean Functions chapter][boolean-analysis] develops the Fourier viewpoint behind
 the test.

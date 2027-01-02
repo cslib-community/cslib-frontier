@@ -125,8 +125,8 @@ structure CSIDHTranscript where
 /-- Encoding of a CSIDH transcript (`encCSIDHTranscript_apply`). -/
 enc_structure encCSIDHTranscript (F : GroupActionFamily) : CSIDHTranscript F where
   params : F.encDesc,
-  aliceShare : (F.encElem params) using ((F.encElem params).injective),
-  bobShare : (F.encElem params) using ((F.encElem params).injective)
+  aliceShare : (F.encElem params),
+  bobShare : (F.encElem params)
 
 /-- A CSIDH shared key is a set element in the space named by the transcript. -/
 abbrev CSIDHKey (t : F.CSIDHTranscript) : Type :=
@@ -468,9 +468,9 @@ structure LeakingCSIDHTranscript where
 enc_structure encLeakingCSIDHTranscript (F : GroupActionFamily) :
     LeakingCSIDHTranscript F where
   params : F.encDesc,
-  aliceShare : (F.encElem params) using ((F.encElem params).injective),
-  bobShare : (F.encElem params) using ((F.encElem params).injective),
-  leakedAliceSecret : (F.encGroup params) using ((F.encGroup params).injective)
+  aliceShare : (F.encElem params),
+  bobShare : (F.encElem params),
+  leakedAliceSecret : (F.encGroup params)
 
 /-- Key type for the broken leaking-secret CSIDH variant. -/
 abbrev LeakingCSIDHKey (t : F.LeakingCSIDHTranscript) : Type :=

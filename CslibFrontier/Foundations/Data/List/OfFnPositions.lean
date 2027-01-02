@@ -16,9 +16,10 @@ import Mathlib.Data.List.Rotate
 /-!
 # Positional operations on function-indexed lists
 
-Reversal, cyclic movement of the first entry, positional deletion, and contiguous slicing act on
-the original finite index type. Empty output words and repeated values are retained. These
-identities supply actual scope coordinates without a distinctness assumption on values.
+Reversal, cyclic movement of the first entry, positional deletion, appending via `Fin.snoc`, and
+contiguous slicing act on the original finite index type. Empty output words and repeated values are
+retained. These identities supply actual scope coordinates without a distinctness assumption on
+values.
 -/
 
 public section
@@ -50,6 +51,22 @@ theorem drop_take_ofFn {α : Type*} {n off len : ℕ} (x : Fin n → α) (hb : o
       simp only [length_take, length_drop, length_ofFn] at hi
       simp only [getElem_take, getElem_drop, List.getElem_ofFn]
 
+/-- Appending a single entry via `Fin.snoc` appends that entry to `List.ofFn`. -/
+@[scoped grind =]
+theorem ofFn_snoc {α : Type*} {n : ℕ} (f : Fin n → α) (a : α) :
+    ofFn (Fin.snoc (α := fun _ => α) f a) = ofFn f ++ [a] := by
+  rw [ofFn_succ']
+  simp only [Fin.snoc_castSucc, Fin.snoc_last, concat_eq_append]
+
+/-- Taking the first `n` entries of `List.ofFn f` on `Fin (n + 1)` yields
+`List.ofFn (Fin.init f)`. -/
+@[scoped grind =]
+theorem take_ofFn_init {α : Type*} {n : ℕ} (f : Fin (n + 1) → α) :
+    (ofFn f).take n = ofFn (Fin.init f) := by
+  have h := drop_take_ofFn (off := 0) (len := n) f (by omega)
+  simp only [drop_zero, Nat.zero_add] at h
+  exact h
+
 end Cslib.ForMathlib.List
 
 namespace List
@@ -70,8 +87,7 @@ theorem ofFn_cons_finRotate {α : Type*} {n : ℕ} (a : α) (f : Fin n → α) :
     ofFn (Fin.cons a f ∘ finRotate (n + 1)) = ofFn f ++ [a] := by
   have h : (Fin.cons a f ∘ finRotate (n + 1) : Fin (n + 1) → α) = Fin.snoc f a :=
     (Fin.snoc_eq_cons_rotate f a).symm
-  rw [h, ofFn_succ']
-  simp only [Fin.snoc_castSucc, Fin.snoc_last, concat_eq_append]
+  rw [h, Cslib.ForMathlib.List.ofFn_snoc]
 
 /-- Deleting one actual list position retains the `succAbove` order of all survivors.
 This is positional deletion, not value deletion, and allows repeated values. -/
