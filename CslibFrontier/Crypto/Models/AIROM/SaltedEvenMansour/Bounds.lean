@@ -55,16 +55,16 @@ theorem airom_saltedEM_le {Salt State : Type} [Fintype Salt] [Nonempty Salt] [De
     (fun _ hB => isQueryBounded_saltedEMIdealExp hB)
     A hA hP hslack fun O σ => bfrom_saltedEM_le O (A.online σ) (hA.online_bounded σ)
 
-private theorem emLoop_zero {Salt State : Type} {m : ℕ} (a : Salt)
+private theorem saltedPrfLoop_zero {Salt State : Type} {m : ℕ} (a : Salt)
     (reply : BitString m →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) (BitString m))
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool))
     (st : Option (State × BitString m)) :
-    emLoop a reply B 0 st = B (a, st) >>= fun resp => match resp with
+    AdaptivePRF.saltedPrfLoop a reply B 0 st = B (a, st) >>= fun resp => match resp with
       | Sum.inr b => pure b
       | Sum.inl _ => pure false := by
-  unfold emLoop
+  unfold AdaptivePRF.saltedPrfLoop
   congr 1
   funext resp
   cases resp <;> rfl
@@ -133,8 +133,9 @@ theorem airom_saltedEM_sqrt_le {Salt State : Type} [Fintype Salt] [Nonempty Salt
   airom_saltedEM_sqrt_of_le hslack (fun hq => by
     subst hq
     have heq : saltedEMRealGame 0 A = saltedEMIdealGame 0 A := by
-      simp only [saltedEMRealGame, saltedEMIdealGame, airomGame, saltedEMRealExp, saltedEMIdealExp,
-        emLoop_zero, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
+      simp only [saltedEMRealGame, saltedEMIdealGame, airomGame, saltedEMRealExp,
+        saltedEMIdealExp, AdaptivePRF.saltedPrfRealExperiment, AdaptivePRF.saltedPrfRandExperiment,
+        saltedPrfLoop_zero, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
         PMF.bind_const]
     rw [heq, Game.advantage_self, NNReal.coe_zero])
     fun _ hP => airom_saltedEM_le A hA hP hslack
@@ -157,17 +158,18 @@ private theorem isQueryBounded_shiftAdv {Salt State : Type} {m T : ℕ} (c : Bit
     ∀ p, (shiftAdv c B p).IsQueryBounded T :=
   fun p => hB (p.1, p.2.map fun sy : State × BitString m => (sy.1, sy.2 + c))
 
-private theorem emLoop_shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
+private theorem saltedPrfLoop_shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
     (a : Salt)
     (reply : BitString m →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) (BitString m))
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
     ∀ (r : ℕ) (st : Option (State × BitString m)),
-      emLoop a reply (shiftAdv c B) r st =
-        emLoop a (fun x => (· + c) <$> reply x) B r (st.map fun sy => (sy.1, sy.2 + c))
+      AdaptivePRF.saltedPrfLoop a reply (shiftAdv c B) r st =
+        AdaptivePRF.saltedPrfLoop a (fun x => (· + c) <$> reply x) B r
+          (st.map fun sy => (sy.1, sy.2 + c))
   | r, st => by
-    unfold emLoop shiftAdv
+    unfold AdaptivePRF.saltedPrfLoop shiftAdv
     congr 1
     funext resp
     cases resp with
@@ -179,7 +181,7 @@ private theorem emLoop_shiftAdv {Salt State : Type} {m : ℕ} (c : BitString m)
         simp only [bind_map_left]
         congr 1
         funext y
-        exact emLoop_shiftAdv c a reply B r' (some (xs.2, y))
+        exact saltedPrfLoop_shiftAdv c a reply B r' (some (xs.2, y))
 
 private theorem bfrom_twoKey_eq_avg {Salt State : Type} [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] {m P q : ℕ}
@@ -193,7 +195,8 @@ private theorem bfrom_twoKey_eq_avg {Salt State : Type} [Fintype Salt] [Nonempty
       ((· + c) <$> evalM a k₁ x) = evalTwoKeyM a k₁ (k₁ + c) x := by
     simp [evalM, evalTwoKeyM, add_assoc]
   simp only [bfromGame, evalAgainstOracle, saltedTwoKeyEMRealExp, saltedEMRealExp,
-    run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample, ProbComp.eval_bind,
+    ProbComp.eval_uniform]
   have hcomm (f : BitString m → (Salt × BitString m → BitString m) →
       Salt → BitString m → PMF Bool) :
       (O.toPMF.bind fun H => (PMF.uniformOfFintype Salt).bind fun a =>
@@ -208,7 +211,7 @@ private theorem bfrom_twoKey_eq_avg {Salt State : Type} [Fintype Salt] [Nonempty
     rw [← Probability.PMF.uniformOfFintype_bind_add_left k₁]
   refine (congrArg _ (funext fun H => congrArg _ (funext fun a =>
     congrArg _ (funext fun k₁ => congrArg _ (funext fun c => ?_))))).trans (hcomm _)
-  have h := emLoop_shiftAdv c a (evalM a k₁) B q none
+  have h := saltedPrfLoop_shiftAdv c a (evalM a k₁) B q none
   simp only [Option.map_none, hreply] at h
   exact congrArg (fun p => ProbComp.eval (p.run fun x => pure (H x))) h.symm
 
@@ -221,14 +224,15 @@ private theorem bfrom_ideal_shiftAdv {Salt State : Type} [Fintype Salt] [Nonempt
   have hshift : (PMF.uniformOfFintype (BitString m → BitString m)).map (fun f x => f x + c) =
       PMF.uniformOfFintype (BitString m → BitString m) :=
     Probability.PMF.uniformOfFintype_map_add_right (fun _ => c)
-  simp only [bfromGame, evalAgainstOracle, saltedEMIdealExp, run_bind, run_sample,
-    ProbComp.eval_bind, ProbComp.eval_uniform]
+  simp only [bfromGame, evalAgainstOracle, saltedEMIdealExp, AdaptivePRF.saltedPrfRandExperiment,
+    run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
   refine congrArg _ (funext fun H => congrArg _ (funext fun a => ?_))
   have h := congrArg (·.bind fun f =>
-    ProbComp.eval ((emLoop a (fun x => pure (f x)) B q none).run fun x => pure (H x))) hshift
+    ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun x => pure (f x)) B q none).run
+      fun x => pure (H x))) hshift
   simp only [PMF.bind_map, Function.comp_def] at h
   refine (congrArg _ (funext fun f => ?_)).trans h
-  have hl := emLoop_shiftAdv c a (fun x => pure (f x)) B q none
+  have hl := saltedPrfLoop_shiftAdv c a (fun x => pure (f x)) B q none
   simp only [Option.map_none, map_pure] at hl
   exact congrArg (fun p => ProbComp.eval (p.run fun x => pure (H x))) hl
 
@@ -372,8 +376,9 @@ theorem negligible_airom_saltedEM {Salt State : ℕ → Type}
       have heq : saltedEMRealGame (q n) (A n) = saltedEMIdealGame (q n) (A n) := by
         rw [hq0]
         simp only [saltedEMRealGame, saltedEMIdealGame, airomGame, saltedEMRealExp,
-          saltedEMIdealExp, emLoop_zero, run_bind, run_sample, ProbComp.eval_bind,
-          ProbComp.eval_uniform, PMF.bind_const]
+          saltedEMIdealExp, AdaptivePRF.saltedPrfRealExperiment,
+          AdaptivePRF.saltedPrfRandExperiment, saltedPrfLoop_zero, run_bind, run_sample,
+          ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_const]
       rw [heq, Game.advantage_self, NNReal.coe_zero])
     fun n P hP => airom_saltedEM_le (A n) (hA n) hP (by positivity)
 
@@ -394,8 +399,8 @@ theorem negligible_airom_saltedTwoKeyEM {Salt State : ℕ → Type}
       have heq : saltedTwoKeyEMRealGame (q n) (A n) = saltedEMIdealGame (q n) (A n) := by
         rw [hq0]
         simp only [saltedTwoKeyEMRealGame, saltedEMIdealGame, airomGame, saltedTwoKeyEMRealExp,
-          saltedEMIdealExp, emLoop_zero, run_bind, run_sample, ProbComp.eval_bind,
-          ProbComp.eval_uniform, PMF.bind_const]
+          saltedEMIdealExp, AdaptivePRF.saltedPrfRandExperiment, saltedPrfLoop_zero, run_bind,
+          run_sample, ProbComp.eval_bind, ProbComp.eval_uniform, PMF.bind_const]
       rw [heq, Game.advantage_self, NNReal.coe_zero])
     fun n P hP => airom_saltedTwoKeyEM_le (A n) (hA n) hP (by positivity)
 

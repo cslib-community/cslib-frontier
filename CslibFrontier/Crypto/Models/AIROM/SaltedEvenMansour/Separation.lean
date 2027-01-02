@@ -143,15 +143,15 @@ private theorem run_unsaltedEMDiff_eq {m S : ℕ} (hS : 2 ^ m ≤ S)
       ProbOracleComp (fun _ : Unit × BitString m => BitString m) (BitString m))
     (g : BitString m → BitString m)
     (hg : ∀ x, (reply x).run (fun q => pure (H q)) = pure (g x)) :
-    (emLoop () reply ((unsaltedEMDiffAdversary hS).online
+    (AdaptivePRF.saltedPrfLoop () reply ((unsaltedEMDiffAdversary hS).online
         ((unsaltedEMDiffAdversary hS).preprocess H)) 2 none).run
         (fun q => pure (H q)) =
       pure (decide (g 0 + g diffStep ∈ diffImage H)) := by
-  unfold emLoop unsaltedEMDiffAdversary
+  unfold AdaptivePRF.saltedPrfLoop unsaltedEMDiffAdversary
   simp only [run_bind, hg, pure_bind]
-  unfold emLoop
+  unfold AdaptivePRF.saltedPrfLoop
   simp only [run_bind, hg, pure_bind]
-  unfold emLoop
+  unfold AdaptivePRF.saltedPrfLoop
   simp only [pure_bind, decodeFinset_encodeFinset, run_pure]
 
 /-- The real single-key unsalted Even-Mansour game always accepts under
@@ -160,7 +160,7 @@ theorem succProbability_unsaltedEMReal_eq_one {m S : ℕ} (hS : 2 ^ m ≤ S) :
     Game.succProbability
       (saltedEMRealGame (Salt := Unit) 2 (unsaltedEMDiffAdversary hS)) = 1 := by
   have hgame : saltedEMRealGame (Salt := Unit) 2 (unsaltedEMDiffAdversary hS) = PMF.pure true := by
-    unfold saltedEMRealGame airomGame saltedEMRealExp
+    unfold saltedEMRealGame airomGame saltedEMRealExp AdaptivePRF.saltedPrfRealExperiment
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     drop_uniform with H
     rw [Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
@@ -214,12 +214,13 @@ theorem succProbability_unsaltedEMIdeal_le_half {m S : ℕ} (hm : 1 ≤ m) (hS :
       ≤ ∑ H : Unit × BitString m → BitString m,
           (uniformOracle (Unit × BitString m) (BitString m) H).toReal * (1 / 2) := by
         refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-        unfold saltedEMIdealExp
+        unfold saltedEMIdealExp AdaptivePRF.saltedPrfRandExperiment
         simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform,
           Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
         have heq (f : BitString m → BitString m) :
-            ProbComp.eval ((emLoop () (fun x => pure (f x)) ((unsaltedEMDiffAdversary hS).online
-              ((unsaltedEMDiffAdversary hS).preprocess H)) 2 none).run fun q => pure (H q)) =
+            ProbComp.eval ((AdaptivePRF.saltedPrfLoop () (fun x => pure (f x))
+              ((unsaltedEMDiffAdversary hS).online
+                ((unsaltedEMDiffAdversary hS).preprocess H)) 2 none).run fun q => pure (H q)) =
             PMF.pure (decide (f 0 + f diffStep ∈ diffImage H)) := by
           rw [run_unsaltedEMDiff_eq hS H (fun x => pure (f x)) f (fun _ => rfl),
             ProbComp.eval_pure]
@@ -294,6 +295,37 @@ private example :
         (unsaltedEMDiffAdversary (m := 1) (S := 2) (by norm_num))) : ℝ) :=
   advantage_unsaltedEMDiffAdversary_ge_half (by norm_num) (by norm_num)
 
+/-- Cheating witness for `saltedTwoKeyEMRealGame`: post-whitening `k2` cancels in `y0 + y1`,
+so `unsaltedEMDiffAdversary` also achieves advantage at least `1 / 2` in the two-key game. -/
+private example :
+    (1 / 2 : ℝ) ≤ (Game.advantage
+      (saltedTwoKeyEMRealGame (Salt := Unit) 2
+        (unsaltedEMDiffAdversary (m := 1) (S := 2) (by norm_num)))
+      (saltedEMIdealGame (Salt := Unit) 2
+        (unsaltedEMDiffAdversary (m := 1) (S := 2) (by norm_num))) : ℝ) := by
+  have hS : 2 ^ 1 ≤ 2 := by norm_num
+  have hgame : saltedTwoKeyEMRealGame (Salt := Unit) 2 (unsaltedEMDiffAdversary hS) =
+      PMF.pure true := by
+    unfold saltedTwoKeyEMRealGame airomGame saltedTwoKeyEMRealExp
+    simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+    drop_uniform with H
+    rw [Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
+    drop_uniform with k₁
+    drop_uniform with k₂
+    rw [run_unsaltedEMDiff_eq hS H (evalTwoKeyM () k₁ k₂) (evalTwoKey H () k₁ k₂)
+      (fun x => run_evalTwoKeyM H () k₁ k₂ x), ProbComp.eval_pure]
+    have hmem : evalTwoKey H () k₁ k₂ 0 + evalTwoKey H () k₁ k₂ diffStep ∈ diffImage H :=
+      Finset.mem_image.mpr ⟨k₁, Finset.mem_univ k₁, by
+        simp [evalTwoKey, add_comm, add_left_comm, add_assoc]⟩
+    simp [hmem]
+  rw [Game.coe_advantage, Game.coe_succProbability, hgame]
+  simp only [PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
+  have hle := succProbability_unsaltedEMIdeal_le_half (m := 1) (S := 2) (by norm_num) hS
+  have h1 := NNReal.coe_le_one.mpr (Game.succProbability_le_one
+    (saltedEMIdealGame (Salt := Unit) 2 (unsaltedEMDiffAdversary hS)))
+  rw [abs_of_nonneg (by linarith)]
+  linarith
+
 /-- Cheating-satisfiability witness: when `P = 2` fixes the entire oracle `Unit x BitString 1` to
 `0`, a zero-RO-query, two-encryption-query distinguisher checking `E(0) = E(1)` achieves exact
 advantage `1 / 2`. -/
@@ -331,14 +363,14 @@ private example :
       simp [hH, (O.toPMF.apply_eq_zero_iff H).mpr this]
   have hreal : bfromGame O (saltedEMRealExp 2) B = PMF.pure true := by
     rw [bfromGame, evalAgainstOracle, hO, PMF.pure_bind]
-    simp only [saltedEMRealExp, B, emLoop, run_bind, run_sample, run_evalM, run_pure, pure_bind,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, eval, zero_add,
-      decide_true, PMF.bind_const]
+    simp only [saltedEMRealExp, AdaptivePRF.saltedPrfRealExperiment, B, AdaptivePRF.saltedPrfLoop,
+      run_bind, run_sample, run_evalM, run_pure, pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_uniform, ProbComp.eval_pure, eval, zero_add, decide_true, PMF.bind_const]
   have hideal : Pr[bfromGame O (saltedEMIdealExp 2) B] = 1 / 2 := by
     rw [bfromGame, evalAgainstOracle, hO, PMF.pure_bind]
-    simp only [saltedEMIdealExp, B, emLoop, run_bind, run_sample, run_pure, pure_bind,
-      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-      Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
+    simp only [saltedEMIdealExp, AdaptivePRF.saltedPrfRandExperiment, B, AdaptivePRF.saltedPrfLoop,
+      run_bind, run_sample, run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
     have hiff (f : BitString 1 → BitString 1) :
         (f 0 = f diffStep) ↔ (f 0 + f diffStep ∈ ({0} : Finset (BitString 1))) := by
       simp only [Finset.mem_singleton]

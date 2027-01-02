@@ -31,7 +31,8 @@ register_result "airom-salted-even-mansour-defs" where
   scope := "Library-original formalization of single-key (H(a, x + k) + k) and two-key \
     (H(a, x + k1) + k2) salted 1-round Even-Mansour over BitString m (addition is XOR) with a \
     random function oracle H : Salt x BitString m -> BitString m. Defines pure and 1-query oracle \
-    evaluation, agreement theorems, the adaptive q-encryption-query PRF loop emLoop (forward \
+    evaluation, agreement theorems, the adaptive q-encryption-query PRF loop reusing \
+    Cslib.Crypto.AIROM.AdaptivePRF.saltedPrfLoop (forward \
     queries only, no decryption oracle, comparing against a uniform random function rather than a \
     permutation), real and ideal experiments, AI-ROM games, and query-budget bounds \
     q * (T + 1) + T."
@@ -48,7 +49,8 @@ register_result "airom-salted-even-mansour-bfrom" where
   scope := "Library-original adaptive chosen-plaintext PRF distinguishing bound against a uniform \
     random function for single-key salted 1-round Even-Mansour H(a, x + k) + k in the \
     (P, T)-BF-ROM (random function oracle H, no decryption oracle, not claimed as a strong PRP). \
-    By bad-key cylinder coupling built on Core.cylinderAcc and an oracle-independent trace \
+    By bad-key cylinder coupling built on Cslib.Crypto.AIROM.cylinderAcc and an \
+    oracle-independent trace \
     (SaltedEvenMansour.Coupling), bfrom_saltedEM_le proves advantage at most \
     q * P / (|Salt| * 2^m) + q * (q + 1) * T / 2^m for all P, q, T, m : Nat."
 
@@ -66,7 +68,8 @@ register_result "airom-salted-even-mansour-bounds" where
     Cslib.Crypto.AIROM.SaltedEvenMansour.negligible_airom_saltedTwoKeyEM
   ]
   review := .recorded
-  scope := "Library-original lift of bfrom_saltedEM_le through airom_to_bfrom_distinguish_of_le \
+  scope := "Library-original lift of bfrom_saltedEM_le through \
+    Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le \
     to general (P >= 1, slack > 0) and balanced square-root AI-ROM PRF bounds (valid for all \
     S, q, T, m including q = 0 and T = 0). Reparameterizing k2 = k1 + c via shiftAdv reduces \
     two-key salted Even-Mansour H(a, x + k1) + k2 to the single-key bounds. Asymptotic \

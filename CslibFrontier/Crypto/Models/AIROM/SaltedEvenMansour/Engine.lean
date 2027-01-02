@@ -53,6 +53,17 @@ private abbrev TraceDist (Salt : Type) (m : ℕ) :=
 private abbrev IdealCont (Salt : Type) (m : ℕ) :=
   (BitString m → BitString m) → ROComp Salt m Bool
 
+private theorem cylinderAcc_congr_vals {D R : Type} [Fintype D] [DecidableEq D]
+    [Fintype R] [DecidableEq R]
+    (μ : PMF (D → R)) (J : Finset D) {z₁ z₂ : D → R}
+    (h : ∀ u ∈ J, z₁ u = z₂ u) (prog : ProbOracleComp (fun _ : D => R) Bool) :
+    cylinderAcc μ J z₁ prog = cylinderAcc μ J z₂ prog := by
+  unfold cylinderAcc
+  refine Finset.sum_congr rfl fun H _ => ?_
+  have heq : (∀ u ∈ J, H u = z₁ u) ↔ (∀ u ∈ J, H u = z₂ u) :=
+    forall₂_congr fun u hu => by rw [h u hu]
+  exact if_congr heq rfl rfl
+
 private theorem abs_avg_sub_le {ι : Type*} [Fintype ι] (c : ℝ) (hc : 0 ≤ c) (f g h : ι → ℝ)
     (hle : ∀ i, |f i - g i| ≤ h i) :
     |c * ∑ i, f i - c * ∑ i, g i| ≤ c * ∑ i, h i := by
@@ -81,6 +92,20 @@ private theorem sum_badKey_le {Salt : Type} [DecidableEq Salt] {m : ℕ}
     exact_mod_cast Finset.card_biUnion_le.trans <| (Finset.sum_le_sum fun _ _ =>
       Finset.card_image_le.trans (Finset.card_union_le _ _)).trans_eq (by simp)
   exact (hsum.trans_eq (by simp)).trans hcast
+
+private theorem saltedPrfLoop_eq_bind {Salt State : Type} {m : ℕ} (a : Salt)
+    (f : BitString m → ROComp Salt m (BitString m)) (B : Adv Salt State m)
+    (r : ℕ) (st : Option (State × BitString m)) :
+    AdaptivePRF.saltedPrfLoop a f B r st =
+      B (a, st) >>= fun resp => match resp with
+        | .inr b => pure b
+        | .inl (x, st') => match r with
+          | 0 => pure false
+          | r' + 1 => f x >>= fun y => AdaptivePRF.saltedPrfLoop a f B r' (some (st', y)) := by
+  conv_lhs => unfold AdaptivePRF.saltedPrfLoop
+  congr 1
+  funext resp
+  cases resp <;> rfl
 
 section FintypeSalt
 
@@ -317,14 +342,17 @@ private theorem abs_enc_fresh_le (O : BOracle Salt m P) (a : Salt) (k : BitStrin
 private theorem abs_loop_le_badProb (O : BOracle Salt m P) (a : Salt) (k : BitString m)
     (B : Adv Salt State m) (r : ℕ) (st J₁ z₁ J₂ z₂) (hro : Disjoint J₁ O.fixed)
     (hgood : ¬ IsBadKey O.fixed a k J₁ J₂) :
-    |realCyl O a k J₁ z₁ J₂ z₂ (emLoop a (evalM a k) B r st) -
-        idealCyl O J₁ z₁ J₂ z₂ (fun f => emLoop a (fun x => pure (f x)) B r st)| ≤
+    |realCyl O a k J₁ z₁ J₂ z₂ (AdaptivePRF.saltedPrfLoop a (evalM a k) B r st) -
+        idealCyl O J₁ z₁ J₂ z₂
+          (fun f => AdaptivePRF.saltedPrfLoop a (fun x => pure (f x)) B r st)| ≤
       badProb O.fixed a k (idealTraceLoop O a B r st J₁ z₁ J₂ z₂) := by
   induction r generalizing st J₁ z₁ J₂ z₂ with
   | zero =>
     let cR : (BitString m × State) ⊕ Bool → ROComp Salt m Bool := fun resp => match resp with
       | .inr b => pure b | .inl (_, _) => pure false
-    unfold emLoop idealTraceLoop
+    rw [saltedPrfLoop_eq_bind]
+    simp_rw [saltedPrfLoop_eq_bind (r := 0)]
+    unfold idealTraceLoop
     exact abs_step_le_badProb O a k cR (fun r _ => cR r) (fun _ A₁ _ A₂ _ => PMF.pure (A₁, A₂))
       (fun _ A₁ _ A₂ _ pair hp => by simp_all)
       (fun r A₁ w₁ A₂ w₂ hA₁ hAg => by cases r <;> exact abs_loop_base_bool O w₁ w₂ hA₁ hAg _ _)
@@ -332,18 +360,21 @@ private theorem abs_loop_le_badProb (O : BOracle Salt m P) (a : Salt) (k : BitSt
   | succ r' ih =>
     let cR : (BitString m × State) ⊕ Bool → ROComp Salt m Bool := fun resp => match resp with
       | .inr b => pure b
-      | .inl (x, st') => evalM a k x >>= fun y => emLoop a (evalM a k) B r' (some (st', y))
+      | .inl (x, st') =>
+        evalM a k x >>= fun y => AdaptivePRF.saltedPrfLoop a (evalM a k) B r' (some (st', y))
     let cI : (BitString m × State) ⊕ Bool → IdealCont Salt m := fun resp f => match resp with
       | .inr b => pure b
       | .inl (x, st') => (pure (f x) : ROComp Salt m _) >>= fun y =>
-          emLoop a (fun w => pure (f w)) B r' (some (st', y))
+          AdaptivePRF.saltedPrfLoop a (fun w => pure (f w)) B r' (some (st', y))
     let cT : (BitString m × State) ⊕ Bool → _ → _ → _ → _ → TraceDist Salt m :=
       fun resp A₁ w₁ A₂ w₂ => match resp with
       | .inr _ => PMF.pure (A₁, A₂)
       | .inl (x, st') => if x ∈ A₂ then idealTraceLoop O a B r' (some (st', w₂ x)) A₁ w₁ A₂ w₂
         else (PMF.uniformOfFintype (BitString m)).bind fun y =>
           idealTraceLoop O a B r' (some (st', y)) A₁ w₁ (insert x A₂) (Function.update w₂ x y)
-    unfold emLoop idealTraceLoop
+    rw [saltedPrfLoop_eq_bind]
+    simp_rw [saltedPrfLoop_eq_bind (r := r' + 1)]
+    unfold idealTraceLoop
     refine abs_step_le_badProb O a k cR cI cT (fun resp A₁ w₁ A₂ w₂ pair hp => by
       rcases resp with ⟨x, st'⟩ | _
       · dsimp only [cT] at hp
@@ -358,7 +389,7 @@ private theorem abs_loop_le_badProb (O : BOracle Salt m P) (a : Salt) (k : BitSt
         split_ifs with hx
         · simp_rw [pure_bind]
           rw [realCyl_evalM_mem O a k w₁ w₂ hx hAg, idealCyl_enc_mem O A₁ w₁ w₂ hx
-            fun y f => emLoop a (fun w => pure (f w)) B r' (some (st', y))]
+            fun y f => AdaptivePRF.saltedPrfLoop a (fun w => pure (f w)) B r' (some (st', y))]
           exact ih (some (st', w₂ x)) A₁ w₁ A₂ w₂ hA₁ hAg
         · exact abs_enc_fresh_le O a k _ _ (fun y => idealTraceLoop O a B r' (some (st', y)))
             (fun y => idealTraceLoop_mono O a B r' (some (st', y))) A₁ w₁ A₂ w₂ hA₁ hAg hx
@@ -393,9 +424,10 @@ variable [Nonempty Salt]
 private theorem ideal_exp_eq_avg {q : ℕ} (O : BOracle Salt m P) (B : Adv Salt State m) :
     Pr[bfromGame O (saltedEMIdealExp q) B] = (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
       idealCyl O ∅ (fun _ => 0) ∅ (fun _ => 0)
-        (fun f => emLoop a (fun x => pure (f x)) B q none) := by
+        (fun f => AdaptivePRF.saltedPrfLoop a (fun x => pure (f x)) B q none) := by
   rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [saltedEMIdealExp, run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+  simp_rw [saltedEMIdealExp, AdaptivePRF.saltedPrfRandExperiment, run_bind, run_sample,
+    ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun a _ => ?_
@@ -409,9 +441,11 @@ private theorem ideal_exp_eq_avg {q : ℕ} (O : BOracle Salt m P) (B : Adv Salt 
 private theorem real_exp_eq_avg {q : ℕ} (O : BOracle Salt m P) (B : Adv Salt State m) :
     Pr[bfromGame O (saltedEMRealExp q) B] = (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt,
       ((2 : ℝ) ^ m)⁻¹ * ∑ k : BitString m,
-        realCyl O a k ∅ (fun _ => 0) ∅ (fun _ => 0) (emLoop a (evalM a k) B q none) := by
+        realCyl O a k ∅ (fun _ => 0) ∅ (fun _ => 0)
+          (AdaptivePRF.saltedPrfLoop a (evalM a k) B q none) := by
   rw [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
-  simp_rw [saltedEMRealExp, run_bind, run_sample, ProbComp.probability_bind, ProbComp.eval_uniform,
+  simp_rw [saltedEMRealExp, AdaptivePRF.saltedPrfRealExperiment, run_bind, run_sample,
+    ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.uniformOfFintype_apply_toReal, BitString.card, Nat.cast_pow, Nat.cast_ofNat,
     Finset.mul_sum]
   rw [Finset.sum_comm]
@@ -456,10 +490,10 @@ theorem bfrom_saltedEM_le {Salt State : Type} [Fintype Salt] [Nonempty Salt] [De
       (((O.fixed.filter fun u => u.1 = a).card : ℝ) + (((q + 1) * T : ℕ) : ℝ)))) fun a => ?_).trans
     ?_
   · rw [show idealCyl O ∅ (fun _ => 0) ∅ (fun _ => 0)
-          (fun f => emLoop a (fun x => pure (f x)) B q none) =
+          (fun f => AdaptivePRF.saltedPrfLoop a (fun x => pure (f x)) B q none) =
         ((2 : ℝ) ^ m)⁻¹ * ∑ _k : BitString m,
           idealCyl O ∅ (fun _ => 0) ∅ (fun _ => 0)
-            (fun f => emLoop a (fun x => pure (f x)) B q none) from by
+            (fun f => AdaptivePRF.saltedPrfLoop a (fun x => pure (f x)) B q none) from by
       rw [Finset.sum_const, Finset.card_univ, BitString.card, nsmul_eq_mul, Nat.cast_pow,
         Nat.cast_ofNat, inv_mul_cancel_left₀ (by positivity)]]
     exact (abs_avg_sub_le ((2 : ℝ) ^ m)⁻¹ (by positivity) _ _ _ fun k =>

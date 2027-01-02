@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.Core
+public import CslibFrontier.Crypto.Models.AIROM.AdaptivePRF
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
 /-!
@@ -17,7 +17,7 @@ This module defines the single-key salted 1-round Even-Mansour construction
 `E_{a, k}(x) = H(a, x + k) + k` and its two-key variant
 `E_{a, k1, k2}(x) = H(a, x + k1) + k2` over `BitString m` (where `+` is bitwise XOR),
 together with their adaptive chosen-plaintext PRF experiments and `AI-ROM` games built on
-`CslibFrontier.Crypto.Models.AIROM.Core`.
+`CslibFrontier.Crypto.Models.AIROM.AdaptivePRF` and `CslibFrontier.Crypto.Models.AIROM.Core`.
 
 ## Security model
 
@@ -34,10 +34,11 @@ permutation), so `E_{a, k}` and `E_{a, k1, k2}` are modeled and analyzed as pseu
 * `Cslib.Crypto.AIROM.SaltedEvenMansour.evalTwoKey`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.evalTwoKeyM`: pure and 1-query oracle evaluation of
   two-key salted Even-Mansour `H(a, x + k1) + k2`.
-* `Cslib.Crypto.AIROM.SaltedEvenMansour.emLoop`: adaptive `r`-encryption-query interaction loop.
 * `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMRealExp`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMIdealExp`,
-  `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedTwoKeyEMRealExp`: real and ideal PRF experiments.
+  `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedTwoKeyEMRealExp`: real and ideal PRF experiments
+  built on `Cslib.Crypto.AIROM.AdaptivePRF.saltedPrfLoop`, `saltedPrfRealExperiment`, and
+  `saltedPrfRandExperiment`.
 * `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMRealGame`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedEMIdealGame`,
   `Cslib.Crypto.AIROM.SaltedEvenMansour.saltedTwoKeyEMRealGame`: corresponding `AI-ROM` games.
@@ -98,38 +99,13 @@ theorem isQueryBounded_evalTwoKeyM {Salt : Type} {m : ℕ} (a : Salt) (k₁ k₂
     (evalTwoKeyM a k₁ k₂ x).run (fun q => pure (H q)) = pure (evalTwoKey H a k₁ k₂ x) := by
   simp [evalTwoKeyM, evalTwoKey]
 
-/-- Adaptive `r`-encryption-query interaction loop against a salted reply oracle `reply`.
-At each round, `B (a, st)` either outputs a decision bit `Sum.inr b` or requests an encryption
-query `Sum.inl (x, st')`. If all `r` encryption queries have been exhausted and `B` issues another
-request, the experiment outputs `false`. -/
-@[expose] noncomputable def emLoop {Salt State : Type} {m : ℕ}
-    (a : Salt)
-    (reply : BitString m →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) (BitString m))
-    (B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
-    ℕ → Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool
-  | r, st => do
-    let resp ← B (a, st)
-    match resp with
-    | Sum.inr b => return b
-    | Sum.inl (x, st') =>
-      match r with
-      | 0 => return false
-      | r' + 1 =>
-        let y ← reply x
-        emLoop a reply B r' (some (st', y))
-
 /-- Real single-key salted Even-Mansour PRF experiment with `q` adaptive encryption queries. -/
 @[expose] noncomputable def saltedEMRealExp {Salt State : Type} {m : ℕ}
     [Fintype Salt] [Nonempty Salt] (q : ℕ)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let k ← ProbOracleComp.sample ($ᵗ BitString m)
-  emLoop a (evalM a k) B q none
+    ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool :=
+  AdaptivePRF.saltedPrfRealExperiment evalM q B
 
 /-- Real two-key salted Even-Mansour PRF experiment with `q` adaptive encryption queries. -/
 @[expose] noncomputable def saltedTwoKeyEMRealExp {Salt State : Type} {m : ℕ}
@@ -140,7 +116,7 @@ request, the experiment outputs `false`. -/
   let a ← ProbOracleComp.sample ($ᵗ Salt)
   let k₁ ← ProbOracleComp.sample ($ᵗ BitString m)
   let k₂ ← ProbOracleComp.sample ($ᵗ BitString m)
-  emLoop a (evalTwoKeyM a k₁ k₂) B q none
+  AdaptivePRF.saltedPrfLoop a (evalTwoKeyM a k₁ k₂) B q none
 
 /-- Ideal PRF experiment with `q` adaptive encryption queries answered by an independent uniform
 random function `f : BitString m -> BitString m`. -/
@@ -148,10 +124,8 @@ random function `f : BitString m -> BitString m`. -/
     [Fintype Salt] [Nonempty Salt] (q : ℕ)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
-    ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool := do
-  let a ← ProbOracleComp.sample ($ᵗ Salt)
-  let f ← ProbOracleComp.sample ($ᵗ (BitString m → BitString m))
-  emLoop a (fun x => pure (f x)) B q none
+    ProbOracleComp (fun _ : Salt × BitString m => BitString m) Bool :=
+  AdaptivePRF.saltedPrfRandExperiment q B
 
 /-- `AI-ROM` real game for single-key salted 1-round Even-Mansour. -/
 @[expose] noncomputable def saltedEMRealGame {Salt State : Type} {m S : ℕ}
@@ -174,28 +148,6 @@ random function `f : BitString m -> BitString m`. -/
       (Salt × Option (State × BitString m)) ((BitString m × State) ⊕ Bool)) : Game :=
   airomGame (saltedEMIdealExp q) A
 
-private theorem isQueryBounded_emLoop {Salt State : Type} {m T k : ℕ} (a : Salt)
-    (reply : BitString m →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) (BitString m))
-    (hreply : ∀ x, (reply x).IsQueryBounded k)
-    {B : Salt × Option (State × BitString m) →
-      ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (st : Option (State × BitString m)),
-      (emLoop a reply B r st).IsQueryBounded (r * (T + k) + T)
-  | 0, st => by
-    unfold emLoop
-    refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by simp)
-    cases resp <;> exact .pure _ 0
-  | r' + 1, st => by
-    unfold emLoop
-    have heq : T + (k + (r' * (T + k) + T)) = (r' + 1) * (T + k) + T := by ring
-    refine ((hB (a, st)).bind fun resp => ?_).mono heq.le
-    cases resp with
-    | inr b => exact .pure b _
-    | inl p =>
-      exact (hreply p.1).bind fun y => isQueryBounded_emLoop a reply hreply hB r' (some (p.2, y))
-
 /-- `saltedEMRealExp q` maps a per-round `T`-query distinguisher to a
 `(q * (T + 1) + T)`-query Boolean program. -/
 theorem isQueryBounded_saltedEMRealExp {Salt State : Type} {m q T : ℕ}
@@ -204,10 +156,11 @@ theorem isQueryBounded_saltedEMRealExp {Salt State : Type} {m q T : ℕ}
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedEMRealExp q B).IsQueryBounded (q * (T + 1) + T) := by
-  unfold saltedEMRealExp
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+  unfold saltedEMRealExp AdaptivePRF.saltedPrfRealExperiment
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ BitString m)).bind fun k =>
-      isQueryBounded_emLoop a (evalM a k) (isQueryBounded_evalM a k) hB q none
+      AdaptivePRF.isQueryBounded_saltedPrfLoop a (isQueryBounded_evalM a k) hB q none).mono ?_
+  linarith
 
 /-- `saltedTwoKeyEMRealExp q` maps a per-round `T`-query distinguisher to a
 `(q * (T + 1) + T)`-query Boolean program. -/
@@ -218,10 +171,12 @@ theorem isQueryBounded_saltedTwoKeyEMRealExp {Salt State : Type} {m q T : ℕ}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedTwoKeyEMRealExp q B).IsQueryBounded (q * (T + 1) + T) := by
   unfold saltedTwoKeyEMRealExp
-  simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
+  refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ BitString m)).bind fun k₁ =>
       (IsQueryBounded.sample ($ᵗ BitString m)).bind fun k₂ =>
-        isQueryBounded_emLoop a (evalTwoKeyM a k₁ k₂) (isQueryBounded_evalTwoKeyM a k₁ k₂) hB q none
+        AdaptivePRF.isQueryBounded_saltedPrfLoop a
+          (isQueryBounded_evalTwoKeyM a k₁ k₂) hB q none).mono ?_
+  linarith
 
 /-- `saltedEMIdealExp q` maps a per-round `T`-query distinguisher to a
 `(q * (T + 1) + T)`-query Boolean program. -/
@@ -231,12 +186,10 @@ theorem isQueryBounded_saltedEMIdealExp {Salt State : Type} {m q T : ℕ}
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     (saltedEMIdealExp q B).IsQueryBounded (q * (T + 1) + T) := by
-  unfold saltedEMIdealExp
+  unfold saltedEMIdealExp AdaptivePRF.saltedPrfRandExperiment
   refine ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     (IsQueryBounded.sample ($ᵗ (BitString m → BitString m))).bind fun f =>
-      isQueryBounded_emLoop a (fun x => pure (f x)) (fun _ => .pure _ 0) hB q none).mono ?_
-  have : q * T + T ≤ q * (T + 1) + T := by
-    nlinarith
-  simpa using this
+      AdaptivePRF.isQueryBounded_saltedPrfLoop a (cf := 0) (fun _ => .pure _ 0) hB q none).mono ?_
+  nlinarith
 
 end Cslib.Crypto.AIROM.SaltedEvenMansour

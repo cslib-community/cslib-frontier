@@ -293,7 +293,7 @@ theorem idealCyl_enc_mem [Fintype Salt] [DecidableEq Salt]
 
 /-- Oracle-independent ideal trace of a single program stage, returning the recorded random-oracle
 and encryption query sets. -/
-@[expose] noncomputable def idealTraceProg [Fintype Salt] [DecidableEq Salt] {α : Type}
+@[expose] noncomputable def idealTraceProg [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P)
     (next : α → Finset (Salt × BitString m) → (Salt × BitString m → BitString m) →
       Finset (BitString m) → (BitString m → BitString m) →
@@ -315,7 +315,7 @@ and encryption query sets. -/
         (PMF.uniformOfFintype (BitString m)).bind fun y =>
           idealTraceProg O next (insert q J_ro) (Function.update z_ro q y) J_enc z_enc (cont y)
 
-theorem idealTraceProg_query_inl [Fintype Salt] [DecidableEq Salt] {α : Type}
+theorem idealTraceProg_query_inl [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     (J₁ z₁ J₂ z₂) (d : ℕ) (cont : Fin (d + 1) → ProbOracleComp _ α) :
     idealTraceProg O next J₁ z₁ J₂ z₂
@@ -323,7 +323,7 @@ theorem idealTraceProg_query_inl [Fintype Salt] [DecidableEq Salt] {α : Type}
       (PMF.uniformOfFintype (Fin (d + 1))).bind fun c =>
         idealTraceProg O next J₁ z₁ J₂ z₂ (cont c) := rfl
 
-theorem idealTraceProg_query_inr [Fintype Salt] [DecidableEq Salt] {α : Type}
+theorem idealTraceProg_query_inr [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     (J₁ z₁ J₂ z₂) (q : Salt × BitString m) (cont : BitString m → ProbOracleComp _ α) :
     idealTraceProg O next J₁ z₁ J₂ z₂
@@ -333,9 +333,9 @@ theorem idealTraceProg_query_inr [Fintype Salt] [DecidableEq Salt] {α : Type}
       else (PMF.uniformOfFintype (BitString m)).bind fun y =>
         idealTraceProg O next (insert q J₁) (Function.update z₁ q y) J₂ z₂ (cont y) := rfl
 
-/-- Oracle-independent ideal trace of the adaptive `emLoop` interaction, recording random-oracle
-and encryption query sets. -/
-@[expose] noncomputable def idealTraceLoop [Fintype Salt] [DecidableEq Salt]
+/-- Oracle-independent ideal trace of the adaptive `AdaptivePRF.saltedPrfLoop` interaction,
+recording random-oracle and encryption query sets. -/
+@[expose] noncomputable def idealTraceLoop [DecidableEq Salt]
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
@@ -389,7 +389,7 @@ theorem badProb_eq_one_of_support [Fintype Salt] [DecidableEq Salt]
     · simp [(μ.apply_eq_zero_iff pair).mpr hp]
   · exact Probability.PMF.sum_toReal μ
 
-theorem idealTraceProg_mono [Fintype Salt] [DecidableEq Salt] {α : Type}
+theorem idealTraceProg_mono [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     (hnext : ∀ v J₁ z₁ J₂ z₂, ∀ pair ∈ (next v J₁ z₁ J₂ z₂).support, J₁ ⊆ pair.1 ∧ J₂ ⊆ pair.2)
     (p : ProbOracleComp (fun _ : Salt × BitString m => BitString m) α) :
@@ -413,7 +413,7 @@ theorem idealTraceProg_mono [Fintype Salt] [DecidableEq Salt] {α : Type}
         obtain ⟨h1, h2⟩ := ih y (insert q J₁) (Function.update z₁ q y) J₂ z₂ pair hy
         exact ⟨(Finset.subset_insert q J₁).trans h1, h2⟩
 
-private theorem idealTraceProg_card_le [Fintype Salt] [DecidableEq Salt] {α : Type}
+private theorem idealTraceProg_card_le [DecidableEq Salt] {α : Type}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (next)
     {k : ℕ} {p : ProbOracleComp (fun _ : Salt × BitString m => BitString m) α}
     (hp : p.IsQueryBounded k) {C₁ C₂ : ℕ}
@@ -451,7 +451,7 @@ private theorem idealTraceProg_card_le [Fintype Salt] [DecidableEq Salt] {α : T
         have hc : (insert q J₁).card = J₁.card + 1 := Finset.card_insert_of_notMem hR
         exact ⟨by omega, h2⟩
 
-theorem idealTraceLoop_mono [Fintype Salt] [DecidableEq Salt]
+theorem idealTraceLoop_mono [DecidableEq Salt]
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt)
     (B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)) :
@@ -483,7 +483,7 @@ theorem idealTraceLoop_mono [Fintype Salt] [DecidableEq Salt]
           exact ⟨h1, (Finset.subset_insert xs.1 A₂).trans h2⟩)
       (B (a, st)) J₁ z₁ J₂ z₂ pair hm
 
-theorem idealTraceLoop_card_le [Fintype Salt] [DecidableEq Salt] {T : ℕ}
+theorem idealTraceLoop_card_le [DecidableEq Salt] {T : ℕ}
     (O : BitFixingOracle (Salt × BitString m) (BitString m) P) (a : Salt)
     {B : Salt × Option (State × BitString m) →
       ProbOracleComp (fun _ : Salt × BitString m => BitString m) ((BitString m × State) ⊕ Bool)}

@@ -743,16 +743,6 @@ theorem cylinderAcc_split_coord (μ : PMF (D → R)) {J : Finset D} (z : D → R
         simpa [show x ≠ q from fun hx => hq (hx ▸ hxJ)] using h x (Finset.mem_insert_of_mem hxJ)
     rw [ite_eq_right hnot]
 
-/-- `cylinderAcc` depends on the target assignment `z` only on the cylinder coordinates `J`. -/
-theorem cylinderAcc_congr_vals (μ : PMF (D → R)) (J : Finset D) {z₁ z₂ : D → R}
-    (h : ∀ u ∈ J, z₁ u = z₂ u) (prog : ProbOracleComp (fun _ : D => R) Bool) :
-    cylinderAcc μ J z₁ prog = cylinderAcc μ J z₂ prog := by
-  unfold cylinderAcc
-  refine Finset.sum_congr rfl fun H _ => ?_
-  have heq : (∀ u ∈ J, H u = z₁ u) ↔ (∀ u ∈ J, H u = z₂ u) :=
-    forall₂_congr fun u hu => by rw [h u hu]
-  exact if_congr heq rfl rfl
-
 /-- `cylinderAcc` is bounded above by the cylinder event probability itself. -/
 theorem cylinderAcc_le_cylinder (μ : PMF (D → R)) (J : Finset D) (z : D → R)
     (prog : ProbOracleComp (fun _ : D => R) Bool) :
