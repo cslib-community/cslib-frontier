@@ -14,8 +14,8 @@ import CslibFrontier.Computability.QueryComplexity.DegreeSeparation
 
 Result registry entry accompanying `DegreeSeparation.lean`. Records Kushilevitz's 6-variable
 hemi-icosahedron function (`ODonnell2014`, Exercise 1.1(n) and Chapter 1 Notes) and its iterated
-`log₃ 6` decision-tree versus degree separation (`NisanWigderson1995`, `unverified` pending direct
-inspection of a primary copy).
+`log₃ 6` decision-tree versus degree separation (`NisanWigderson1995`, Section 2, proof of
+Lemma 1, footnote 1).
 -/
 
 register_result "query-complexity-degree-separation" where
@@ -23,7 +23,9 @@ register_result "query-complexity-degree-separation" where
     polynomial degree"
   topic := "query complexity"
   sources := [
-    { paper := NisanWigderson1995, theorem := unverified, locator := unverified },
+    { paper := NisanWigderson1995,
+      theorem := "Kushilevitz's six-variable function and its recursive degree exponent",
+      locator := "Section 2, proof of Lemma 1, footnote 1, author-hosted PDF p. 5" },
     { paper := ODonnell2014,
       theorem := "Chapter 1, Exercise 1.1(n) and Notes (base 6-variable hemi-icosahedron \
         function)",
@@ -49,20 +51,19 @@ register_result "query-complexity-degree-separation" where
     mentions Kushilevitz only in a one-line parenthetical pointer to NisanWigderson1995 footnote \
     1 p. 560 without defining the 6-variable function or stating log_3 6. ODonnell2014 Ex. 1.1(n) \
     and Notes verify the base 6-variable hemi-icosahedron function crediting Kushilevitz / \
-    NisanWigderson1995. Demoted from .agentReviewed to .recorded because NisanWigderson1995 \
-    (footnote 1, p. 560) and KushilevitzNisan1997 are paywalled and not yet directly inspected \
-    for the iterated log_3 6 separation."
+    NisanWigderson1995. The public author copy of NisanWigderson1995 now supplies the \
+    primary locator: https://www.math.ias.edu/~avi/PUBLICATIONS/MYPAPERS/NOAM/RANK/journal.pdf, \
+    Section 2, proof of Lemma 1, footnote 1 (PDF p. 5)."
   scope := "Deterministic decision-tree complexity DecisionTree.complexity versus exact real \
     multilinear polynomial degree QueryComplexity.degree on total Boolean functions BitString n \
-    → Bool. Defines Kushilevitz's 6-variable hemi-icosahedron function kushilevitz6 (exact \
-    degree 3, full sensitivity at 0; verified in ODonnell2014 Ch. 1 Ex. 1.1(n) p. 34, Fig. 1.2, \
-    and Notes p. 41 crediting Kushilevitz / NisanWigderson1995) and its t-fold iterated \
+    → Bool. Defines Kushilevitz's 6-variable hemi-icosahedron function kushilevitz6 from \
+    ODonnell2014 Ch. 1 Ex. 1.1(n) p. 34 and Fig. 1.2, with credit in the Notes p. 41. \
+    Lean proves exact degree 3 and full sensitivity at 0 and defines the t-fold iterated \
     composition kushilevitzIter t on 6 ^ t variables, proving \
     DecisionTree.complexity (kushilevitzIter t) = 6 ^ t, degree (kushilevitzIter t) = 3 ^ t, \
     and (DecisionTree.complexity (kushilevitzIter t) : ℝ) = (degree (kushilevitzIter t) : ℝ) ^ \
-    log₃ 6 for all t : ℕ. Secondary pointers: BuhrmanDeWolf2002 Sec. 4.3 Ex. 3 (CWI preprint \
-    dectree.pdf, p. 11) treats Nisan-Szegedy's 3-variable E12 function (exponent log_2 3) and \
-    only points parenthetically to NisanWigderson1995 footnote 1 (p. 560); NisanWigderson1995 \
-    and KushilevitzNisan1997 are paywalled and have not been directly inspected (note that \
-    DegreeSeparation.lean docstrings still carry a stale BuhrmanDeWolf2002 Ex. 3 attribution). \
-    Communication-complexity log-rank corollaries are not included."
+    log₃ 6 for all t : ℕ. NisanWigderson1995 footnote 1 gives the base polynomial, full \
+    sensitivity at zero, and the recursive exponent log₆ 3 for degree in terms of input \
+    length. Full sensitivity makes depth equal to input length for this family; Lean proves \
+    the exact equalities and inverts the exponent. Communication-complexity log-rank \
+    corollaries are not included."
