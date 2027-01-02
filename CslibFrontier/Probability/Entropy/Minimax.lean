@@ -12,7 +12,7 @@ public import Mathlib.Analysis.Convex.Basic
 import CslibFrontier.Probability.MutualInformation.Kemperman
 import CslibFrontier.Probability.MutualInformation.Entropy
 import CslibFrontier.Probability.MutualInformation.Projection
-import CslibFrontier.Probability.Entropy.MaxEntropyStability
+import CslibFrontier.Probability.Entropy.FiniteContinuity
 import CslibFrontier.Probability.Pinsker
 
 /-!
