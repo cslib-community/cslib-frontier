@@ -11,8 +11,8 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.ExculpBad
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.SaltEngine
 public import Mathlib.Analysis.Real.Sqrt
-import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.ForkEngine
-import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.TwoChan
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.ForkEngine
+public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.TwoChan
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 
@@ -36,12 +36,15 @@ variable {Salt Issue M G State : Type} {q n : ℕ}
   [DecidableEq Salt] [DecidableEq Issue] [DecidableEq M]
   [AddCommGroup G] [DecidableEq G] [Module (ZMod q) G] [Fact q.Prime]
 
-private def exculpEmptyChal (i₀ : Issue) (m₀ : M) : SaltedTRSChalQuery Issue M G n :=
+/-- Placeholder challenge query for aborted exculpability runs. -/
+@[expose] public def exculpEmptyChal (i₀ : Issue) (m₀ : M) : SaltedTRSChalQuery Issue M G n :=
   ⟨⟨i₀, fun _ => 0⟩, m₀, 0, fun _ => 0, fun _ => 0⟩
 
-private def exculpEmptySig : SaltedTRSSig G q n := ⟨0, fun _ => 0, fun _ => 0⟩
+/-- Placeholder signature for aborted exculpability runs. -/
+@[expose] public def exculpEmptySig : SaltedTRSSig G q n := ⟨0, fun _ => 0, fun _ => 0⟩
 
-private def exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt) (pkStar : G)
+/-- Two-channel loop driving the trapdoor-free exculpability forking reduction. -/
+@[expose] public def exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt) (pkStar : G)
     (Hbase : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
     (f₁ : SaltedTRSChalQuery Issue M G n → G)
     (B : SaltedTRSExculpOnline Salt Issue M G State q n) :
@@ -73,7 +76,8 @@ private def exculpTwoChanLoop (i₀ : Issue) (m₀ : M) (g : G) (a : Salt) (pkSt
         exculpTwoChanLoop i₀ m₀ g a pkStar Hbase f₁ B r ((tag, m) :: log) (some (st', sig))
       else pure (none, (exculpEmptyChal i₀ m₀, exculpEmptySig))
 
-private def exculpCheck (g : G) (pkStar : G) (h1 : SaltedTRSTag Issue G n → ZMod q)
+/-- Final acceptance and freshness check for the exculpability forking reduction. -/
+@[expose] public def exculpCheck (g : G) (pkStar : G) (h1 : SaltedTRSTag Issue G n → ZMod q)
     (tagBase : SaltedTRSTag Issue G n → G) (msgBase : SaltedTRSTag Issue G n → M → G) :
     ForkingReduction.Check (Option (SaltedTRSTag Issue G n × Fin n × M))
       (SaltedTRSChalQuery Issue M G n) (ZMod q) (SaltedTRSSig G q n)
@@ -92,12 +96,13 @@ private def exculpCheck (g : G) (pkStar : G) (h1 : SaltedTRSTag Issue G n → ZM
           trsLineEval q iStar j a0 (h1 tag • tag.ring j) ≠ h1 tag • pkStar)
   fresh _ ch log := decide ((ch.tag, ch.msg) ∉ log)
 
-private def extractExculpDLog (sig₁ sig₂ : SaltedTRSSig G q n) : Option (ZMod q) :=
+/-- Extract the discrete logarithm at the first coordinate where two forked signatures differ. -/
+@[expose] public def extractExculpDLog (sig₁ sig₂ : SaltedTRSSig G q n) : Option (ZMod q) :=
   ((List.finRange n).find? fun i => decide (sig₁.chal i ≠ sig₂.chal i)).map fun i =>
     (sig₁.resp i - sig₂.resp i) * (sig₂.chal i - sig₁.chal i)⁻¹
 
 /-- Per-sample trapdoor-free DLog extraction PMF inside `saltedTrsExculpDLogGame`. -/
-public noncomputable def exculpForkExtract [Fintype G] (i₀ : Issue) (m₀ : M) (g : G)
+@[expose] public noncomputable def exculpForkExtract [Fintype G] (i₀ : Issue) (m₀ : M) (g : G)
     (qSign T : ℕ) (B : SaltedTRSExculpOnline Salt Issue M G State q n)
     (a : Salt) (skStar : ZMod q)
     (H₀ : SaltedTRSDomain Salt Issue M G n → SaltedTRSOut G q)
