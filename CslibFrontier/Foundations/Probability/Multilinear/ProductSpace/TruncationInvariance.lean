@@ -52,7 +52,7 @@ independent (recovered by the canonical Gaussian specialization `(E i).toMatchin
   multilinear polynomial evaluation on correlated discrete and matching Gaussian families.
 ## Main results
 * `Cslib.Probability.ProductSpace.truncation_invariance_distSqConvex`,
-  `truncation_invariance_lipschitz`: degree-free vector invariance for general closed convex
+  `truncation_invariance_lipschitz`: degree-free vector invariance for general convex
   squared-distance and Lipschitz tests on block-independent hypercontractive `MeasureEnsemble`s.
 * `Cslib.Probability.ProductSpace.mossel_truncation_invariance_cubeDistSq`,
   `mossel_truncation_invariance_cubeProd`: cube-distance and clamped-product degree-free truncation
@@ -111,8 +111,13 @@ theorem vecPolyTailVar_nonneg (k : ℕ) : 0 ≤ vecPolyTailVar coeff k :=
   sum_nonneg fun _ _ => sum_nonneg fun _ _ => sq_nonneg _
 scoped grind_pattern vecPolyTailVar_nonneg => vecPolyTailVar coeff k
 /-- Tail variance of the zero polynomial vanishes. -/
-@[simp, scoped grind =] theorem vecPolyTailVar_zero (k : ℕ) :
+@[simp, scoped grind =] theorem vecPolyTailVar_zero_coeff (k : ℕ) :
     vecPolyTailVar (0 : (∀ i, Fin (m i + 1)) → Fin d → ℝ) k = 0 := by simp [vecPolyTailVar]
+/-- Degree-`0` tail variance equals total formal variance `vecPolyVar coeff`. -/
+@[simp, scoped grind =] theorem vecPolyTailVar_zero :
+    vecPolyTailVar coeff 0 = vecPolyVar coeff :=
+  vecPolyTailVar_eq coeff 0 ▸ vecPolyVar_eq coeff ▸ sum_congr rfl fun _ _ =>
+    sum_congr (filter_congr fun _ _ => by simp [Nat.pos_iff_ne_zero]) fun _ _ => rfl
 private def vecPolyLowDegInf (k : ℕ) (i : ι) : ℝ :=
   ∑ r : Fin d, ∑ σ with σ i ≠ 0 ∧ multiDeg σ ≤ k, coeff σ r ^ 2
 private theorem vecPolyLowDegInf_fourierCoeff {Ω : ι → Type*} [∀ i, Fintype (Ω i)]
@@ -139,14 +144,6 @@ private theorem vecPolyInf_truncPoly (k : ℕ) (i : ι) :
   rw [sum_filter, sum_filter]
   exact sum_congr rfl fun σ _ => by
     by_cases h1 : σ i ≠ 0 <;> by_cases h2 : multiDeg σ ≤ k <;> simp [truncPoly, h1, h2]
-private theorem vecPolyVar_noisePoly_le {ρ : ℝ} (hρ : |ρ| ≤ 1) :
-    vecPolyVar (noisePoly coeff ρ) ≤ vecPolyVar coeff := by
-  rw [vecPolyVar_eq, vecPolyVar_eq]
-  refine sum_le_sum fun r _ => sum_le_sum fun σ _ => ?_
-  rw [noisePoly, mul_pow]
-  have hsq : (ρ ^ multiDeg σ) ^ 2 ≤ 1 := sq_abs (ρ ^ multiDeg σ) ▸ abs_pow ρ (multiDeg σ) ▸
-    pow_le_one₀ (pow_nonneg (abs_nonneg _) _) (pow_le_one₀ (abs_nonneg _) hρ)
-  nlinarith [sq_nonneg (coeff σ r)]
 private theorem vecPolyTailVar_noisePoly_le {ρ : ℝ} (hρ0 : 0 ≤ ρ) (hρ1 : ρ ≤ 1) (k : ℕ) :
     vecPolyTailVar (noisePoly coeff ρ) k ≤ ρ ^ (2 * (k + 1)) * vecPolyVar coeff := by
   rw [vecPolyTailVar_eq, vecPolyVar_eq, mul_sum]
@@ -349,17 +346,21 @@ theorem distSqConvex_unitCube (x : Fin d → ℝ) : distSqConvex (unitCube d) x 
     clamp01 (x r)) = WithLp.toLp 2 fun r => x r - clamp01 (x r) from rfl, norm_sq_toLp,
     cubeDistSq_eq]
 private theorem infDist_sq_sub_bounds {K : Set (EuclideanSpace ℝ (Fin d))}
-    (hKne : K.Nonempty) (hKcl : IsClosed K) (hKconv : Convex ℝ K) (u : EuclideanSpace ℝ (Fin d)) :
-    ∃ p ∈ K, ∀ v : EuclideanSpace ℝ (Fin d),
+    (hKne : K.Nonempty) (hKconv : Convex ℝ K) (u : EuclideanSpace ℝ (Fin d)) :
+    ∃ p ∈ closure K, ∀ v : EuclideanSpace ℝ (Fin d),
       2 * ⟪u - p, v - u⟫_ℝ ≤ Metric.infDist v K ^ 2 - Metric.infDist u K ^ 2 ∧
       Metric.infDist v K ^ 2 - Metric.infDist u K ^ 2 ≤ 2 * ⟪u - p, v - u⟫_ℝ + ‖v - u‖ ^ 2 := by
-  have hinf z : Metric.infDist z K = ⨅ w : K, ‖z - w‖ :=
-    Metric.infDist_eq_iInf.trans (congrArg iInf (funext fun _ => dist_eq_norm _ _))
-  obtain ⟨p, hpK, hpmin⟩ := exists_norm_eq_iInf_of_complete_convex hKne hKcl.isComplete hKconv u
+  have hinf z : Metric.infDist z K = ⨅ w : closure K, ‖z - w‖ :=
+    (Metric.infDist_closure (s := K)).symm.trans <|
+      Metric.infDist_eq_iInf.trans (congrArg iInf (funext fun _ => dist_eq_norm _ _))
+  obtain ⟨p, hpK, hpmin⟩ :=
+    exists_norm_eq_iInf_of_complete_convex hKne.closure isClosed_closure.isComplete hKconv.closure u
   refine ⟨p, hpK, fun v => ?_⟩
-  obtain ⟨q, hqK, hqmin⟩ := exists_norm_eq_iInf_of_complete_convex hKne hKcl.isComplete hKconv v
+  obtain ⟨q, hqK, hqmin⟩ :=
+    exists_norm_eq_iInf_of_complete_convex hKne.closure isClosed_closure.isComplete hKconv.closure v
   have hup : ‖v - q‖ ^ 2 ≤ ‖v - p‖ ^ 2 := hqmin ▸ hinf v ▸ pow_le_pow_left₀ Metric.infDist_nonneg
-    ((Metric.infDist_le_dist_of_mem hpK).trans_eq (dist_eq_norm v p)) 2
+    ((Metric.infDist_closure (s := K)).symm ▸
+      (Metric.infDist_le_dist_of_mem hpK).trans_eq (dist_eq_norm v p)) 2
   have h1 : ‖v - p‖ ^ 2 = ‖u - p‖ ^ 2 + 2 * ⟪u - p, v - u⟫_ℝ + ‖v - u‖ ^ 2 :=
     (show v - p = (u - p) + (v - u) by abel) ▸ (norm_add_sq_real ..).trans (by ring)
   have hsub : ⟪u - p, (v - q) - (u - p)⟫_ℝ = ⟪u - p, v - u⟫_ℝ - ⟪u - p, q - p⟫_ℝ := by
@@ -370,7 +371,7 @@ private theorem infDist_sq_sub_bounds {K : Set (EuclideanSpace ℝ (Fin d))}
       (norm_add_sq_real ..)).trans (by rw [hsub])
   rw [hinf u, hinf v, ← hpmin, ← hqmin]
   exact ⟨by linarith [sq_nonneg ‖(v - q) - (u - p)‖,
-    (norm_eq_iInf_iff_real_inner_le_zero hKconv hpK).mp hpmin q hqK], by linarith⟩
+    (norm_eq_iInf_iff_real_inner_le_zero hKconv.closure hpK).mp hpmin q hqK], by linarith⟩
 private theorem continuous_of_pi_lipschitz {d : ℕ} {f : (Fin d → ℝ) → ℝ} {L : ℝ} (hL : 0 ≤ L)
     (hf : ∀ x y, |f x - f y| ≤ L * ‖x - y‖) : Continuous f :=
   (LipschitzWith.of_dist_le_mul (K := ⟨L, hL⟩) fun x y => (Real.dist_eq ..).trans_le
@@ -469,10 +470,9 @@ private theorem tail_sqrt_and_int (k : ℕ) (c : (∀ i, Fin ((H i).dim + 1)) �
     htail).trans_eq (by rw [Real.sqrt_mul hV0, show 2 * k = k * 2 by ring, pow_mul,
       Real.sqrt_sq (pow_nonneg (by linarith) k)])⟩
 private theorem abs_integral_distSqConvex_sub_truncPoly (k : ℕ)
-    (c : (∀ i, Fin ((H i).dim + 1)) → Fin d → ℝ)
-    {K : Set (EuclideanSpace ℝ (Fin d))} (hKne : K.Nonempty) (hKcl : IsClosed K)
-    (hKconv : Convex ℝ K) {R γ V : ℝ} (hKR : K ⊆ Metric.closedBall 0 R) (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1)
-    (htail : vecPolyTailVar c k ≤ V * (1 - γ) ^ (2 * k)) :
+    (c : (∀ i, Fin ((H i).dim + 1)) → Fin d → ℝ) {K : Set (EuclideanSpace ℝ (Fin d))}
+    (hKne : K.Nonempty) (hKconv : Convex ℝ K) {R γ V : ℝ} (hKR : K ⊆ Metric.closedBall 0 R)
+    (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (htail : vecPolyTailVar c k ≤ V * (1 - γ) ^ (2 * k)) :
     |∫ x, distSqConvex K (evalVecPoly c fun i j => (H i).basis j (x i)) ∂Measure.pi ρ -
       ∫ x, distSqConvex K (evalVecPoly (truncPoly c k) fun i j => (H i).basis j (x i))
         ∂Measure.pi ρ| ≤ (2 * R * √V + V) * (1 - γ) ^ k := by
@@ -483,11 +483,13 @@ private theorem abs_integral_distSqConvex_sub_truncPoly (k : ℕ)
     let b x := cF x - a x
     have hpw x : |distSqConvex K (cF x) - distSqConvex K (a x) - 2 * ∑ r : Fin d, a x r * b x r| ≤
         2 * R * √(∑ r : Fin d, b x r ^ 2) + ∑ r : Fin d, b x r ^ 2 := by
-      obtain ⟨p, hpK, hp⟩ := infDist_sq_sub_bounds hKne hKcl hKconv (WithLp.toLp 2 (a x))
+      obtain ⟨p, hpK, hp⟩ := infDist_sq_sub_bounds hKne hKconv (WithLp.toLp 2 (a x))
       obtain ⟨hlo, hhi⟩ := hp (WithLp.toLp 2 (cF x))
       rw [show WithLp.toLp 2 (cF x) - WithLp.toLp 2 (a x) = WithLp.toLp 2 (b x) from rfl,
         ← distSqConvex_eq, ← distSqConvex_eq, inner_sub_left, inner_toLp] at hlo hhi
-      have hpR : ‖p‖ ≤ R := by simpa [Metric.mem_closedBall, dist_zero_right] using hKR hpK
+      have hpR : ‖p‖ ≤ R := by
+        simpa [Metric.mem_closedBall, dist_zero_right] using
+          closure_minimal hKR Metric.isClosed_closedBall hpK
       have habs := abs_le.mp ((abs_real_inner_le_norm p (WithLp.toLp 2 (b x))).trans
         ((mul_le_mul_of_nonneg_right hpR (norm_nonneg _)).trans_eq (congrArg (R * ·)
           ((Real.sqrt_sq (norm_nonneg _)).symm.trans (congrArg Real.sqrt (norm_sq_toLp (b x)))))))
@@ -818,7 +820,7 @@ private theorem mollify_bounds {a : ℕ} (ha : a = 1 ∨ a = 2) {h C : ℝ} (hh 
         hs.trans_eq (by field_simp [hh.ne'])⟩
 /-- Uniform `O(h²)` approximation and `O(h⁻¹)` third-partial bounds for `distSqConvex K`. -/
 theorem mollify_bounds_of_distSqConvex {K : Set (EuclideanSpace ℝ (Fin d))}
-    (hKne : K.Nonempty) (hKcl : IsClosed K) (hKconv : Convex ℝ K) {h : ℝ} (hh : 0 < h) :
+    (hKne : K.Nonempty) (hKconv : Convex ℝ K) {h : ℝ} (hh : 0 < h) :
     (∀ x, |mollify h (distSqConvex K) x - distSqConvex K x| ≤ (d : ℝ) * h ^ 2) ∧
     (∀ x r₁ r₂ r₃, |iteratedFDeriv ℝ 3 (mollify h (distSqConvex K)) x
         ![Pi.single r₁ 1, Pi.single r₂ 1, Pi.single r₃ 1]| ≤ bumpConst ^ 3 * (d : ℝ) / h) := by
@@ -830,7 +832,7 @@ theorem mollify_bounds_of_distSqConvex {K : Set (EuclideanSpace ℝ (Fin d))}
       ring
   simpa only [show 3 - 2 = 1 by rfl, pow_one] using mollify_bounds (a := 2) (Or.inr rfl) hh
     (Nat.cast_nonneg d) continuous_distSqConvex fun x =>
-      let ⟨p, _, hp⟩ := infDist_sq_sub_bounds hKne hKcl hKconv (WithLp.toLp 2 x)
+      let ⟨p, _, hp⟩ := infDist_sq_sub_bounds hKne hKconv (WithLp.toLp 2 x)
       ⟨fun r => 2 * (x r - p r), fun u hu => by
         obtain ⟨hlo, hhi⟩ := hp (WithLp.toLp 2 (x - u))
         have hnu : ‖WithLp.toLp 2 (x - u) - WithLp.toLp 2 x‖ ^ 2 ≤ (d : ℝ) * h ^ 2 := by
@@ -997,10 +999,10 @@ variable (hinf : ∀ i, vecLowDegInfluence (fun j => (P j).dist)
   ⌊Real.log (1 / τ) / Real.log (1 / α)⌋₊ i F ≤ τ)
 include hdimG hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hhypG hinf
 section GeneralVar
-variable {V : ℝ} (hvar : vecVariance (fun i => (P i).dist) F ≤ V)
-include hvar
+variable {V : ℝ}
 private theorem truncation_invariance_of_mollify [∀ i, MeasurableSpace (Ω i)]
-    [∀ i, DiscreteMeasurableSpace (Ω i)] {a : ℕ} (ha : a = 1 ∨ a = 2) {f : (Fin d → ℝ) → ℝ}
+    [∀ i, DiscreteMeasurableSpace (Ω i)] (hvar : vecVariance (fun i => (P i).dist) F ≤ V)
+    {a : ℕ} (ha : a = 1 ∨ a = 2) {f : (Fin d → ℝ) → ℝ}
     (hf : Continuous f) {C C_half : ℝ} (hC : 0 ≤ C) (hCh : 0 ≤ C_half)
     (hmol : ∀ h : ℝ, 0 < h → (∀ z, |mollify h f z - f z| ≤ C * h ^ a) ∧
       (∀ z r₁ r₂ r₃, |iteratedFDeriv ℝ 3 (mollify h f) z
@@ -1055,8 +1057,7 @@ include htail
 `MeasureEnsemble`s under `Measure.pi` (allowing within-block dependence; background context:
 [Mossel2010], Theorem 4.2). -/
 theorem truncation_invariance_distSqConvex {K : Set (EuclideanSpace ℝ (Fin d))}
-    (hKne : K.Nonempty) (hKcl : IsClosed K) (hKconv : Convex ℝ K) {R : ℝ}
-    (hKR : K ⊆ Metric.closedBall 0 R) :
+    (hKne : K.Nonempty) (hKconv : Convex ℝ K) {R : ℝ} (hKR : K ⊆ Metric.closedBall 0 R) :
     |(prodDist P).expect (fun x => distSqConvex K (F x)) -
       ∫ y, distSqConvex K (evalVecPoly (fun σ r => fourierCoeff E (fun x => F x r) σ)
         (fun i j => ((G i).castDim (hdimG i)).basis j (y i))) ∂Measure.pi ν| ≤
@@ -1066,15 +1067,16 @@ theorem truncation_invariance_distSqConvex {K : Set (EuclideanSpace ℝ (Fin d))
   have _ : ∀ i, DiscreteMeasurableSpace (Ω i) := fun _ => ⟨fun _ => trivial⟩
   let E' := fun i => (E i).toMeasureEnsemble
   let G' := fun i => (G i).castDim (hdimG i)
+  have hvar : vecVariance (fun i => (P i).dist) F ≤ V := by simpa using htail 0
   have hV0 := (vecVariance_nonneg (fun i => (P i).dist) F).trans hvar
   have hR := radius_nonneg hKne hKR
   exact (truncation_invariance_of_mollify P E G hdimG hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hhypG F hinf
     hvar (a := 2) (Or.inr rfl) continuous_distSqConvex (C := (d : ℝ)) (C_half := 2 * R * √V + V)
     (Nat.cast_nonneg d) (by positivity) (fun _ hh => by
       simpa only [show 3 - 2 = 1 by rfl, pow_one] using
-        mollify_bounds_of_distSqConvex hKne hKcl hKconv hh)
-    ⟨abs_integral_distSqConvex_sub_truncPoly E' _ _ hKne hKcl hKconv hKR hγ0 hγ1 (htail _),
-      abs_integral_distSqConvex_sub_truncPoly G' _ _ hKne hKcl hKconv hKR hγ0 hγ1 (htail _),
+        mollify_bounds_of_distSqConvex hKne hKconv hh)
+    ⟨abs_integral_distSqConvex_sub_truncPoly E' _ _ hKne hKconv hKR hγ0 hγ1 (htail _),
+      abs_integral_distSqConvex_sub_truncPoly G' _ _ hKne hKconv hKR hγ0 hγ1 (htail _),
       integrable_distSqConvex_evalVecPoly E' _ hKne hKR,
       integrable_distSqConvex_evalVecPoly G' _ hKne hKR⟩).trans_eq (by
     norm_num
@@ -1096,9 +1098,9 @@ theorem truncation_invariance_lipschitz {f : (Fin d → ℝ) → ℝ} {L L₂ : 
   let G' := fun i => (G i).castDim (hdimG i)
   have hfc := continuous_of_pi_lipschitz hL hf_pi
   exact (truncation_invariance_of_mollify P E G hdimG hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hhypG F hinf
-    hvar (a := 1) (Or.inl rfl) hfc (C := L) (C_half := L₂ * √V) hL (by positivity)
-    (fun _ hh => by simpa only [pow_one, show 3 - 1 = 2 by rfl] using
-      mollify_bounds_of_lipschitz hh hL hf_pi)
+    (by simpa using htail 0) (a := 1) (Or.inl rfl) hfc (C := L) (C_half := L₂ * √V) hL
+    (by positivity) (fun _ hh => by
+      simpa only [pow_one, show 3 - 1 = 2 by rfl] using mollify_bounds_of_lipschitz hh hL hf_pi)
     ⟨abs_integral_lipschitz_sub_truncPoly E' _ _ hL₂ hf_euc hγ1 (htail _),
       abs_integral_lipschitz_sub_truncPoly G' _ _ hL₂ hf_euc hγ1 (htail _),
       integrable_euclid_lipschitz_evalVecPoly E' _ hfc hL₂ hf_euc,
@@ -1107,10 +1109,9 @@ theorem truncation_invariance_lipschitz {f : (Fin d → ℝ) → ℝ} {L L₂ : 
     exact congrArg₂ (· * ·) (by ring) (congrArg (τ ^ ·) (by ring)))
 end GeneralVar
 section UnitVar
-variable (hvar : vecVariance (fun i => (P i).dist) F ≤ 1)
 variable (htail : ∀ k : ℕ, vecPolyTailVar (fun σ r => fourierCoeff E (fun x => F x r) σ) k ≤
   (1 - γ) ^ (2 * k))
-include hvar htail
+include htail
 /-- Degree-free truncation invariance for `cubeDistSq` (`ζ`) on block-independent hypercontractive
 `MeasureEnsemble`s under `Measure.pi` (allowing within-block dependence; background context:
 [Mossel2010], Theorem 4.2, arXiv:math/0703683v6, p. 22). -/
@@ -1120,11 +1121,11 @@ theorem mossel_truncation_invariance_cubeDistSq :
         (fun i j => ((G i).castDim (hdimG i)).basis j (y i))) ∂Measure.pi ν| ≤
       (12 * √(d : ℝ) + 6 + (2 + bumpConst ^ 3) * (d : ℝ) *
         ((d : ℝ) ^ ((3 : ℝ) / 2) / 3) ^ ((2 : ℝ) / 3)) * τ ^ (γ / (30 * Real.log (1 / α))) := by
-  obtain ⟨hne, hcl, hcv, hbd⟩ := unitCube_props d
+  obtain ⟨hne, _, hcv, hbd⟩ := unitCube_props d
   rw [show cubeDistSq (d := d) = distSqConvex (unitCube d) from funext fun x =>
     (distSqConvex_unitCube x).symm]
   simpa only [Real.sqrt_one, mul_one] using truncation_invariance_distSqConvex P E G hdimG
-    hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hhypG F hinf hvar (fun k => by simpa using htail k) hne hcl hcv hbd
+    hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hhypG F hinf (V := 1) (fun k => by simpa using htail k) hne hcv hbd
 /-- Degree-free truncation invariance for `cubeProd` (`χ`) on block-independent hypercontractive
 `MeasureEnsemble`s under `Measure.pi` (allowing within-block dependence; background context:
 [Mossel2010], Theorem 4.2, arXiv:math/0703683v6, p. 22). -/
@@ -1135,7 +1136,7 @@ theorem mossel_truncation_invariance_cubeProd :
       (6 * √(d : ℝ) + (2 + bumpConst ^ 3) * (d : ℝ) *
         ((d : ℝ) ^ ((3 : ℝ) / 2) / 3) ^ ((1 : ℝ) / 3)) * τ ^ (γ / (60 * Real.log (1 / α))) := by
   simpa only [Real.sqrt_one, mul_one] using truncation_invariance_lipschitz P E G hdimG hα0 hα hmin
-    hγ0 hγ1 hτ0 hτ1 hhypG F hinf hvar (fun k => by simpa using htail k) (Nat.cast_nonneg d)
+    hγ0 hγ1 hτ0 hτ1 hhypG F hinf (V := 1) (fun k => by simpa using htail k) (Nat.cast_nonneg d)
     (Real.sqrt_nonneg d) abs_cubeProd_sub_cubeProd_le_pi abs_cubeProd_sub_cubeProd_le_euclid
 end UnitVar
 end HypercontractiveMaster
@@ -1276,13 +1277,12 @@ private theorem integral_comp_evalVecPoly_noiseShift (ρ : ℝ) {φ : (Fin d →
 section MosselCor
 variable {α γ τ : ℝ} (hα0 : 0 < α) (hα : α ≤ 1 / 2) (hmin : ∀ i, α ≤ (P i).minAtom)
 variable (hγ0 : 0 ≤ γ) (hγ1 : γ ≤ 1) (hτ0 : 0 < τ) (hτ1 : τ ≤ 1)
-variable (hvar : vecVariance (fun i => (P i).dist) (evalFamilyVars M Q) ≤ 1)
 variable (hinf : ∀ i, vecLowDegInfluence (fun j => (P j).dist)
   ⌊Real.log (1 / τ) / Real.log (1 / α)⌋₊ i (evalFamilyVars M Q) ≤ τ)
 variable (htail : ∀ k : ℕ, vecPolyTailVar (fun σ r => fourierCoeff
   (fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i))
   (fun x => evalFamilyVars M Q x r) σ) k ≤ (1 - γ) ^ (2 * k))
-include hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hvar hinf htail
+include hα0 hα hmin hγ0 hγ1 hτ0 hτ1 hinf htail
 /-- Degree-free correlated matching-Gaussian invariance for `cubeDistSq` (`ζ`) (background context:
 [Mossel2010], Corollary 4.3, arXiv:math/0703683v6, p. 23). -/
 theorem mossel_correlated_invariance_cubeDistSq :
@@ -1296,7 +1296,7 @@ theorem mossel_correlated_invariance_cubeDistSq :
       ▸ continuous_distSqConvex))).symm ▸ mossel_truncation_invariance_cubeDistSq P E
     (fun i => (E i).toMatchingGaussianEnsemble) (fun _ => rfl) hα0 hα hmin hγ0 hγ1 hτ0 hτ1
     (fun i => (E i).isHypercontractive_toMatchingGaussianEnsemble (by norm_num)
-      (mossel_eta_bounds hα0 hα).2.2.1) _ hinf hvar htail
+      (mossel_eta_bounds hα0 hα).2.2.1) _ hinf htail
 /-- Degree-free correlated matching-Gaussian invariance for `cubeProd` (`χ`) (background context:
 [Mossel2010], Corollary 4.3, arXiv:math/0703683v6, p. 23). -/
 theorem mossel_correlated_invariance_cubeProd :
@@ -1310,13 +1310,11 @@ theorem mossel_correlated_invariance_cubeProd :
       abs_cubeProd_sub_cubeProd_le_pi))).symm ▸ mossel_truncation_invariance_cubeProd P E
     (fun i => (E i).toMatchingGaussianEnsemble) (fun _ => rfl) hα0 hα hmin hγ0 hγ1 hτ0 hτ1
     (fun i => (E i).isHypercontractive_toMatchingGaussianEnsemble (by norm_num)
-      (mossel_eta_bounds hα0 hα).2.2.1) _ hinf hvar htail
+      (mossel_eta_bounds hα0 hα).2.2.1) _ hinf htail
 end MosselCor
 private theorem raghavendra_noise_prep {ε V : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1)
     (hvar : vecVariance (fun i => (P i).dist) (evalFamilyVars M Q) ≤ V) :
     let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-    vecVariance (fun i => (P i).dist)
-        (vecNoiseOp (fun i => (P i).dist) (1 - ε) (evalFamilyVars M Q)) ≤ V ∧
     ∀ k : ℕ, vecPolyTailVar (fun σ r => fourierCoeff E
       (fun x => vecNoiseOp (fun i => (P i).dist) (1 - ε) (evalFamilyVars M Q) x r) σ) k ≤
       V * (1 - ε) ^ (2 * k) :=
@@ -1325,12 +1323,10 @@ private theorem raghavendra_noise_prep {ε V : ℝ} (hε0 : 0 ≤ ε) (hε1 : ε
       (vecNoiseOp (fun i => (P i).dist) (1 - ε) (evalFamilyVars M Q) · r) σ) =
       noisePoly (fun σ r => fourierCoeff E (evalFamilyVars M Q · r) σ) (1 - ε) :=
     funext fun _ => funext fun _ => (noisePoly_fourierCoeff E (1 - ε) (evalFamilyVars M Q) _ _).symm
-  ⟨(vecPolyVar_fourierCoeff E _ ▸ hnoise ▸ vecPolyVar_noisePoly_le _ (abs_le.mpr
-      ⟨by linarith, by linarith⟩)).trans (vecPolyVar_fourierCoeff E _ ▸ hvar),
-    fun k => hnoise ▸ (vecPolyTailVar_noisePoly_le _ (by linarith) (by linarith) k).trans
-      ((mul_le_mul (pow_le_pow_of_le_one (by linarith) (by linarith) (by omega))
-        (vecPolyVar_fourierCoeff E _ ▸ hvar) (vecPolyVar_nonneg _) (by positivity)).trans_eq
-        (mul_comm _ _))⟩
+  fun k => hnoise ▸ (vecPolyTailVar_noisePoly_le _ (by linarith) (by linarith) k).trans
+    ((mul_le_mul (pow_le_pow_of_le_one (by linarith) (by linarith) (by omega))
+      (vecPolyVar_fourierCoeff E _ ▸ hvar) (vecPolyVar_nonneg _) (by positivity)).trans_eq
+      (mul_comm _ _))
 private theorem lipschitz_of_iteratedFDeriv_one_le {ψ : (Fin d → ℝ) → ℝ}
     (hψ : ContDiff ℝ 3 ψ) {C₀ : ℝ} (hC0 : 0 ≤ C₀)
     (h1 : ∀ z r, |iteratedFDeriv ℝ 1 ψ z ![Pi.single r 1]| ≤ C₀) (x y : Fin d → ℝ) :
@@ -1384,7 +1380,7 @@ theorem raghavendra_invariance_contDiff {C₀ : ℝ} {ψ : (Fin d → ℝ) → �
   let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
   let E' := fun i => (E i).toMeasureEnsemble
   let G' := fun i => (E i).toMatchingGaussianEnsemble
-  obtain ⟨hvarH, htail⟩ := raghavendra_noise_prep M Q hε0 hε1 hvar
+  have htail := raghavendra_noise_prep M Q hε0 hε1 hvar
   obtain ⟨hη0, hηw, hηg, _⟩ := mossel_eta_bounds hα0 hα
   have hlip := lipschitz_of_iteratedFDeriv_one_le hψ hC0 h1
   rw [integral_comp_evalVecPoly_noiseShift M Q (1 - ε) hψ.continuous,
@@ -1399,30 +1395,29 @@ theorem raghavendra_invariance_contDiff {C₀ : ℝ} {ψ : (Fin d → ℝ) → �
       abs_integral_evalVecPoly_sub_le_of_vecPolyInf_le E' G' (fun _ => rfl) (fun _ => rfl) hη0
         (fun i => (E i).isHypercontractive_toMeasureEnsemble (by norm_num) hα0 (hmin i) hηw)
         (fun i => (E i).isHypercontractive_toMatchingGaussianEnsemble (by norm_num) hηg)
-        (fun _ r h => truncPoly_eq_zero_of_lt _ r h) ((vecPolyVar_truncPoly_le _ k).trans
-          (vecPolyVar_fourierCoeff E _ ▸ hvarH)) (fun i => (vecPolyInf_truncPoly _ _ _).trans_le
+        (fun _ r h => truncPoly_eq_zero_of_lt _ r h) (V := V) ((vecPolyVar_truncPoly_le _ k).trans
+          ((vecPolyTailVar_zero _).symm.trans_le ((htail 0).trans_eq (by simp))))
+        (fun i => (vecPolyInf_truncPoly _ _ _).trans_le
           ((vecPolyLowDegInf_le_vecPolyInf _ k i).trans (vecPolyInf_fourierCoeff E _ i ▸ hinf i)))
         hψ h3).trans_eq (by ring)).trans_eq
     (congrArg₂ (· * ·) (by ring) (congrArg (τ ^ ·) (by ring)))
 /-- Degree-free convex squared-distance invariance under `T_{1 - ε}` noise smoothing on correlated
 matching Gaussian families (background context: [Raghavendra2009Thesis], Theorem 3.2 Part 2). -/
 theorem raghavendra_invariance_distSqConvex {K : Set (EuclideanSpace ℝ (Fin d))}
-    (hKne : K.Nonempty) (hKcl : IsClosed K) (hKconv : Convex ℝ K) {R : ℝ}
-    (hKR : K ⊆ Metric.closedBall 0 R) :
+    (hKne : K.Nonempty) (hKconv : Convex ℝ K) {R : ℝ} (hKR : K ⊆ Metric.closedBall 0 R) :
     |(prodDist P).expect
         (fun x => distSqConvex K (vecNoiseOp (fun i => (P i).dist) (1 - ε) (evalFamilyVars M Q) x))
       - ∫ y, distSqConvex K (evalFamilyGaussShift M Q (1 - ε) y) ∂Measure.pi ν| ≤
       (12 * R * √V + 6 * V + (2 + bumpConst ^ 3) * (d : ℝ) *
         ((d : ℝ) ^ ((3 : ℝ) / 2) * V / 3) ^ ((2 : ℝ) / 3)) * τ ^ (ε / (30 * Real.log (1 / α))) :=
   let E := fun i => OrthonormalBasisEnsemble.ofGramSchmidt (P i)
-  let ⟨hvarH, htail⟩ := raghavendra_noise_prep M Q hε0 hε1 hvar
   (integral_comp_evalVecPoly_noiseShift M Q (1 - ε) (continuous_distSqConvex (K := K))).symm ▸
     truncation_invariance_distSqConvex P E (fun i => (E i).toMatchingGaussianEnsemble)
       (fun _ => rfl) hα0 hα hmin hε0 hε1 hτ0 hτ1 (fun i =>
         (E i).isHypercontractive_toMatchingGaussianEnsemble (by norm_num)
           (mossel_eta_bounds hα0 hα).2.2.1) _ (fun i => (sum_le_sum fun _ _ =>
         lowDegInfluence_le_influence (fun j => (P j).dist) _ i _).trans (hinf i))
-      hvarH htail hKne hKcl hKconv hKR
+      (raghavendra_noise_prep M Q hε0 hε1 hvar) hKne hKconv hKR
 /-- Probability-simplex specialization (`simplexDistSq`) of `raghavendra_invariance_distSqConvex`
 (background context: [Raghavendra2009Thesis], Theorem 3.2 Part 2). -/
 theorem raghavendra_invariance_simplexDistSq (hd : 0 < d) :
@@ -1431,9 +1426,9 @@ theorem raghavendra_invariance_simplexDistSq (hd : 0 < d) :
       - ∫ y, simplexDistSq (evalFamilyGaussShift M Q (1 - ε) y) ∂Measure.pi ν| ≤
       (12 * √V + 6 * V + (2 + bumpConst ^ 3) * (d : ℝ) *
         ((d : ℝ) ^ ((3 : ℝ) / 2) * V / 3) ^ ((2 : ℝ) / 3)) * τ ^ (ε / (30 * Real.log (1 / α))) := by
-  obtain ⟨hne, hcl, hcv, hbd⟩ := probSimplex_props hd
+  obtain ⟨hne, _, hcv, hbd⟩ := probSimplex_props hd
   simpa only [simplexDistSq_eq, mul_one] using raghavendra_invariance_distSqConvex M Q hα0 hα
-    hmin hε0 hε1 hτ0 hτ1 hinf hvar hne hcl hcv hbd
+    hmin hε0 hε1 hτ0 hτ1 hinf hvar hne hcv hbd
 end RaghavendraVar
 /-- Unit-cube specialization (`cubeDistSq`) of `raghavendra_invariance_distSqConvex` at unit
 variance (background context: [Raghavendra2009Thesis], Theorem 3.2 Part 2, p. 44). -/
@@ -1444,11 +1439,11 @@ theorem raghavendra_invariance_cubeDistSq
       ∫ y, cubeDistSq (evalFamilyGaussShift M Q (1 - ε) y) ∂Measure.pi ν| ≤
       (12 * √(d : ℝ) + 6 + (2 + bumpConst ^ 3) * (d : ℝ) *
         ((d : ℝ) ^ ((3 : ℝ) / 2) / 3) ^ ((2 : ℝ) / 3)) * τ ^ (ε / (30 * Real.log (1 / α))) := by
-  obtain ⟨hne, hcl, hcv, hbd⟩ := unitCube_props d
+  obtain ⟨hne, _, hcv, hbd⟩ := unitCube_props d
   rw [show cubeDistSq (d := d) = distSqConvex (unitCube d) from funext fun x =>
     (distSqConvex_unitCube x).symm]
   simpa only [Real.sqrt_one, mul_one] using raghavendra_invariance_distSqConvex M Q hα0 hα
-    hmin hε0 hε1 hτ0 hτ1 hinf hvar hne hcl hcv hbd
+    hmin hε0 hε1 hτ0 hτ1 hinf hvar hne hcv hbd
 end RaghavendraBase
 end EvalFamily
 end CorrelatedRaghavendra
