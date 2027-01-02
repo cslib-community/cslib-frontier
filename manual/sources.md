@@ -3270,6 +3270,15 @@ Théorème III itself (arbitrary planar configurations and exclusion disks of to
 Instead, [CartanBound.lean](../CslibFrontier/Foundations/Analysis/Complex/CartanBound.lean), [CartanInverseFactorBound.lean](../CslibFrontier/Foundations/Analysis/Complex/CartanInverseFactorBound.lean), and [CartanProductBound.lean](../CslibFrontier/Foundations/Analysis/Complex/CartanProductBound.lean) (adapted from `AlexKontorovich/PrimeNumberTheoremAnd` commit `471f10c8164d59ed782680c5cd5d884e632e43c9`, Apache-2.0) formalize the elementary one-dimensional radial averaging variant used in the Hadamard factorization pipeline: the radial kernel `φ t = Real.posLog (1 / |1 - t|)`, its exact integral `2` on `[0, 2]`, the dyadic bound `∫_A^{2A} φ ≤ 4 * A`, the good-radius selection `exists_radius_Ioc_sum_mul_φ_div_le` on `(R, 2 * R]` avoiding any Lebesgue-null set, near- and far-regime inverse Weierstrass-factor bounds (`norm_inv_weierstrassFactor_le_exp_near`, `norm_inv_weierstrassFactor_le_exp_far`), and exponential lower/inverse bounds for unconditional infinite products (`exp_le_norm_of_hasProd`, `hasProd_norm_inv_le_exp_of_pointwise_le_exp`).
 Formalizing Cartan's planar exclusion-disk result (Théorème III, eq. (18), and Théorème III bis), assembling the canonical-product quotient estimate, and registering a `CslibFrontierResults/` entry are deferred to follow-up work.
 
+<a id="casacubertashoematevadhanwagaman2022"></a>
+## casacubertashoematevadhanwagaman2022
+
+Sílvia Casacuberta, Michael Shoemate, Salil Vadhan, and Connor Wagaman.
+"Widespread Underestimation of Sensitivity in Differentially Private Libraries and How to Fix It."
+Preprint `arXiv:2207.10635v2` (November 10, 2022; ACM CCS '22; bibliography key `CasacubertaShoemateVadhanWagaman2022`), https://arxiv.org/abs/2207.10635.
+Checked firsthand on 2026-12-30 against `arXiv:2207.10635v2` (91 pp., SHA-256 `1eefbeac22d671ada6138c3bdcfb9ded489e7a48932f8355253f65bb912e61a4`): §1.6 (p. 11, relative error `|BRound(z) - z| ≤ |z| / 2^{k + 1}`), §2.5 (pp. 30–32, Definitions 2.25, 2.26, 2.33, Lemma 2.27 normal-float ULP characterization), §5.4 (pp. 43–45, Theorem 5.12 rounding-based `(n - 1)` sensitivity blow-up, Example Attack 5.13, and Remark 5.15 resistance to compensated summation), §6.5 (pp. 64–66, Lemma 6.21 relating sensitivity and accuracy, Theorem 6.22(1) and p. 65 `((1 + 2^{-(k + 1)})^{n - 1} - 1)` induction recurrence, and Theorem 6.23(1) sensitivity upper bound), and §6.7 (pp. 76–78, Method 6.40, Theorem 6.42, Corollaries 6.43–6.44, and Theorem 6.47 reducing floats to integers).
+Formalized in [FloatingPointSafety.lean](../CslibFrontier/Privacy/DifferentialPrivacy/FloatingPointSafety.lean) (`isNormalBinFloat_iff_isIntMultiple`, `isNormalFloat_iff_isIntMultiple`, `abs_sub_le_unitRoundoff_mul`, `exists_bankersRound`, `exists_fpSum_sensitivity_blowup`, `sensitivity_of_approx`, `fpIterSum_sub_sum_le`, `fpSum_sub_sum_le`, `fpBoundedSum_accuracy_le`, `fpBoundedSum_sensitivity_le`, `float2Int_sum_sensitivity_le`, `differentiallyPrivate_float2IntLaplaceMeasurement`, `float2Int_sum_error_le`, `float2IntLaplaceMeasurement_accuracy`), omitting subnormals, `±∞` saturation, integer overflow/reordering attacks, pairwise/Kahan/split summation, and randomized rounding, and adding the sufficient range guard `n * (n - 1) ≤ 2 ^ (k + 1)` for the quadratic `n^2 / 2^{k + 1}` simplification of the exact recurrence (tight up to a constant factor for that route since `(1 + u)^{n - 1} - 1 ≤ n * u` already fails once `(n - 1)^2 ≳ 2^{k + 2}`; the printed unconditional statement is not formalized).
+
 <a id="castroliskov1999"></a>
 ## castroliskov1999
 
@@ -6650,6 +6659,15 @@ Yassine Hamoudi and Frédéric Magniez.
 *ACM Transactions on Computation Theory* 15(1–2), 1–22, 2023 (bibliography key `HamoudiMagniez2023`).
 Bibliographic metadata only (verified against the arXiv:2511.09551 bibliography `expand.bbl`); the full paper was not inspected locally, so no internal theorem number is attributed here.
 Cited in [ProgressBound.lean](../CslibFrontier/Computability/QueryComplexity/Quantum/CompressedOracle/SecondQuantization/ProgressBound.lean) alongside [bostancihaferkampnirkhezhandry2026](#bostancihaferkampnirkhezhandry2026) Lemma 11.3 for the stars-and-bars progress bound.
+
+<a id="haneydesfontaineshartmanshresthahay2022"></a>
+## haneydesfontaineshartmanshresthahay2022
+
+Samuel Haney, Damien Desfontaines, Luke Hartman, Ruchit Shrestha, and Michael Hay.
+"Precision-based attacks and interval refining: how to break, then fix, differential privacy on finite computers."
+Preprint `arXiv:2207.13793v1` (July 27, 2022; bibliography key `HaneyDesfontainesHartmanShresthaHay2022`), https://arxiv.org/abs/2207.13793.
+Checked firsthand on 2026-12-30 against `arXiv:2207.13793v1` (15 pp., SHA-256 `39a3bbff13b1eeddfa17fad04b30a1b8a55e3f074ecd8c43eb5260a47a88ab2c`): §2 (p. 3, precision-based attacks on floating-point additive-noise mechanisms) and Appendix A (p. 10, IEEE-754 double-precision model ignoring subnormals and infinities, Theorem 2 proving `x ⊕ y` is a multiple of `ulp_x / 2` for `x ≠ 0`, and additive-noise distinguishing events for `0` vs `1`).
+Formalized in [FloatingPointSafety.lean](../CslibFrontier/Privacy/DifferentialPrivacy/FloatingPointSafety.lean) (`fpAdd_isIntMultiple_half_ulp`, `not_differentiallyPrivate_fpAddNoise_of_not_intMultiple`, `not_differentiallyPrivate_zero_fpAddNoise`), generalizing `k = 52` to arbitrary mantissa precision `k : ℕ`; Algorithm 1 / Theorem 1 (interval refining) and quantile-mechanism attacks are not formalized here.
 
 <a id="hansel1964"></a>
 ## hansel1964
