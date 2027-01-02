@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 103 | 0 | 17 | 0 | 16 | **75.7%** | 68.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 196 | 7 | 43 | 0 | 54 | **67.7%** | 65.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 48 | 1 | 4 | 0 | 13 | **74.2%** | 34.5% |
-| Exercise | 440 | 115 | 26.1% | 325 | 193 | 8 | 19 | 1 | 104 | **61.8%** | 45.7% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **540** | **16** | **83** | **1** | **187** | **67.2%** | **53.4%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 194 | 8 | 18 | 1 | 104 | **62.2%** | 45.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **541** | **16** | **82** | **1** | **187** | **67.4%** | **53.5%** |
 
 ### Rationale for non-reusable items
 
@@ -37,7 +37,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 44 | 2 | 0 | 0 | 0 | **100.0%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 62 | 3 | 1 | 0 | 1 | **97.0%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 67 | 5 | 1 | 1 | 3 | **93.5%** |
-| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 43 | 2 | 9 | 0 | 10 | **70.3%** |
+| Chapter 7 | Property testing, PCPPs, and CSPs | 84 | 20 (23.8%) | 64 | 44 | 2 | 8 | 0 | 10 | **71.9%** |
 | Chapter 8 | Generalized domains | 121 | 31 (25.6%) | 90 | 12 | 0 | 30 | 0 | 48 | **13.3%** |
 | Chapter 9 | Basics of hypercontractivity | 85 | 10 (11.8%) | 75 | 33 | 0 | 10 | 0 | 32 | **44.0%** |
 | Chapter 10 | Advanced hypercontractivity | 102 | 34 (33.3%) | 68 | 3 | 1 | 15 | 0 | 49 | **5.9%** |
@@ -595,7 +595,7 @@ Audited 87 items (77 formalizable, 10 not reusable): **72 covered** (93.5% of fo
 
 ## Chapter 7: Property testing, PCPPs, and CSPs
 
-Audited 84 items (64 formalizable, 20 not reusable): **45 covered** (70.3% of formalizable; 43 direct, 2 source corrected), 9 partial, 10 not located.
+Audited 84 items (64 formalizable, 20 not reusable): **46 covered** (71.9% of formalizable; 44 direct, 2 source corrected), 8 partial, 10 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -679,7 +679,7 @@ Audited 84 items (64 formalizable, 20 not reusable): **45 covered** (70.3% of fo
 | Ex. 7.25, Alternate proof of Theorem 7.42 via original BLR and Exercises 7.23–7.24 | Exercise | 200 | **Not reusable.** Alternative-proof exercise for Theorem 7.42 yielding no new theorem. |
 | Ex. 7.26, Dictator-vs.-No-Influentials suffices for Theorem 7.40 | Exercise | 200 | **Covered.** `Cslib.Logic.PL.CSP.IsDictatorVsNoInfluentials`, `CSP.isDictatorVsNoNotables_smoothTest_of_isDictatorVsNoInfluentials`, and `CSP.exists_isDictatorVsNoNotables_of_isDictatorVsNoInfluentials` in [CSP/DictatorVsNoNotablesTransforms.lean](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotablesTransforms.lean) (registered `odonnell-dvnn-no-influentials-suffices`). |
 | Ex. 7.27, (1, 1)-approximating Unique-Games(q) in polynomial time | Exercise | 200 | **Covered.** `Cslib.Complexity.satisfiable_uniqueGame_mem_P`, `Cslib.Complexity.gapUniqueGames_one_mem_PromiseP` in [UniqueGames/Complexity.lean](../CslibFrontier/Computability/PCP/Approximation/UniqueGames/Complexity.lean) and Word-RAM propagation solver in [UniqueGames/PropagationTime.lean](../CslibFrontier/Computability/PCP/Approximation/UniqueGames/PropagationTime.lean). |
-| Ex. 7.28, Deducing Corollary 7.43 (Max-E3-Sat) from Corollary 7.44 (Max-E3-Lin) | Exercise | 200 | **Partial.** Part (a) 4-clause 3-XOR-to-E3-Sat gadget and exact gap preservation are formalized in [PCP/Approximation/ThreeXOR.lean](../CslibFrontier/Computability/PCP/Approximation/ThreeXOR.lean) (`Cslib.Logic.PL.CSP.proportion_countUnsat_toCNFBounded_parity`, `Cslib.Logic.PL.CSP.le_unsatVal_toCNFBounded_parity_iff`, and `Cslib.Complexity.CSP.computableInPolyTime_toCNFBounded_parity`); the UG-hardness corollary deduction in part (b) is not packaged. |
+| Ex. 7.28, Deducing Corollary 7.43 (Max-E3-Sat) from Corollary 7.44 (Max-E3-Lin) | Exercise | 200 | **Covered.** Part (a) 4-clause 3-XOR-to-E3-Sat gadget and exact gap preservation are formalized in [PCP/Approximation/ThreeXOR.lean](../CslibFrontier/Computability/PCP/Approximation/ThreeXOR.lean) (`Cslib.Logic.PL.CSP.proportion_countUnsat_toCNFBounded_parity`, `Cslib.Logic.PL.CSP.le_unsatVal_toCNFBounded_parity_iff`, `Cslib.Complexity.CSP.computableInPolyTime_toCNFBounded_parity`) and [CSP/E3SatTest.lean](../CslibFrontier/Logics/Propositional/CSP/E3SatTest.lean) (`Cslib.Logic.PL.CSP.countSat_e3LinConstraintToE3Sat`); part (b) polynomial-time search-approximation, `PromiseP` distinguishing, and black-box promise/UG/NP-hardness deductions are formalized in [Hastad/Hardness.lean](../CslibFrontier/Computability/PCP/Approximation/Hastad/Hardness.lean) (`Cslib.Complexity.maxExactThreeLin_approx_of_maxExactThreeSAT_approx`, `exists_polyTime_maxExactThreeLin_approx_of_maxExactThreeSAT_approx`, `gapExactThreeLin_mem_PromiseP_of_gapMaxExactThreeSAT`, `gapMaxExactThreeSAT_polyTimeReducible_of_gapExactThreeLin`, `gapMaxExactThreeSAT_npHard_of_gapExactThreeLin_npHard`, registered `odonnell-e3lin-to-e3sat-hardness`); part (c) Max-E3-Lin-to-Max-E3-Sat Dictator-vs.-No-Notables test transformation is formalized in [CSP/E3SatTest.lean](../CslibFrontier/Logics/Propositional/CSP/E3SatTest.lean) (`Cslib.Logic.PL.CSP.e3LinToE3Sat`, `expectedSatFraction_e3LinToE3Sat`, `satFraction_e3LinToE3Sat`, `isDictatorVsNoNotables_e3LinToE3Sat`, `isDictatorVsNoNotables_e3LinToE3Sat_of_lt`, registered `odonnell-e3lin-to-e3sat-dvnn`). |
 | Ex. 7.29, Prove Theorem 7.41 via Max-OXR | Exercise | 201 | **Not reusable.** Proof-completion exercise duplicating Theorem 7.41 with no separate reusable statement. |
 | Ex. 7.30, Prove Theorem 7.40 (Unique-Games reduction) | Exercise | 201 | **Not reusable.** Proof-completion exercise duplicating Theorem 7.40 with no separate reusable statement. |
 | Ex. 7.31, Fixing duplicate variables in scopes in Exercise 7.30's UG reduction | Exercise | 202 | **Not located.** Scope-duplication repair for the UG reduction is not located. |
