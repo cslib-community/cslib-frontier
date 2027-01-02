@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier
+import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.LowerBounds
+import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.StretchDepthBarrier.Witnesses
 import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false

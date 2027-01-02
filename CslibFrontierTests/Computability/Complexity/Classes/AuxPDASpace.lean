@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace
+import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.Cook
+import CslibFrontier.Computability.Complexity.Classes.AuxPDASpace.UpperBound
 import CslibFrontier.Tactic.PolyTime
 
 /-!

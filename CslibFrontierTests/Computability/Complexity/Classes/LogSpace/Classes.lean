@@ -12,7 +12,7 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.GapL.QueryMachine
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
-import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC
+import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC.Main
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 
 /-!

@@ -7,7 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding
+import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.HintDecode
+import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.Kernel
+import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.LineListDecode
+import CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding.SelfCorrect
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat

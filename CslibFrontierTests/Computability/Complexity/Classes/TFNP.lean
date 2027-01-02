@@ -10,7 +10,7 @@ module
 import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPA
 import CslibFrontier.Computability.Complexity.Classes.TFNP.FactoringPPP
 import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Lonely
-import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker
+import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.OctahedralTucker.Reduction
 
 /-!
 # TFNP Subclasses and Factoring Concrete Witnesses

@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test driver)
 
-public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.GapInapprox
+public import CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.IndependentCascade
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum
 
@@ -15,7 +16,8 @@ import Mathlib.Tactic.NormNum
 # Influence maximization hardness and inapproximability tests
 
 Ordinary-import `module` client exercising
-`CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization` ([Kleinberg2007],
+`CslibFrontier.Computability.Complexity.Problems.InfluenceMaximization.{IndependentCascade,
+SharpThreshold, GapInapprox}` ([Kleinberg2007],
 Section 24.4, p. 623, and Exercise 24.3(a)–(b), p. 632):
 
 1. Concrete `ICNetwork` / `ICInfluence` witnesses and `IsValidIC` boundary rejections

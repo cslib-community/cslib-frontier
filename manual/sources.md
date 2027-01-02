@@ -272,7 +272,7 @@ Cited for the framework of affine key encodings over a ring (with per-wire keys)
 James Aisenberg, Maria Luisa Bonet and Sam Buss.
 "2-D Tucker is PPA complete."
 *Journal of Computer and System Sciences* 108, 92–103, 2020 (bibliography key `AisenbergBonetBuss2020`). https://doi.org/10.1016/j.jcss.2019.09.002 . Bibliographic metadata checked via secondary search records on 2026-12-07 UTC; the full journal text was not inspected locally in this pass, so no internal theorem or section locators are attributed here.
-Cited in [OctahedralTucker.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/OctahedralTucker.lean) alongside [FreundTodd1981], [Matousek2004] and [Papadimitriou1994PPAD] for placing Tucker search problems in `PPA`.
+Cited in [OctahedralTucker/Reduction.lean](../CslibFrontier/Computability/Complexity/Classes/TFNP/Subclasses/OctahedralTucker/Reduction.lean) alongside [FreundTodd1981], [Matousek2004] and [Papadimitriou1994PPAD] for placing Tucker search problems in `PPA`.
 
 <a id="ajtai1999"></a>
 ## ajtai1999
@@ -4026,7 +4026,7 @@ RFC 9591 Section 6.4 and Appendix E.4 vector locators in [RFC9591Frost.lean](../
 Stephen A. Cook.
 "Characterizations of Pushdown Machines in Terms of Time-Bounded Computers."
 *Journal of the ACM* 18(1), 4–18, 1971 (bibliography key `Cook1971`). https://doi.org/10.1145/321623.321625 . Bibliographic metadata checked via DOI and secondary records; the journal full text was not inspected firsthand, so only paper-level citations are used.
-Cited at paper level in [AuxPDASpace.lean](../CslibFrontier/Computability/Complexity/Classes/AuxPDASpace.lean) for `P = DetAuxPDASpace(log₂ n) = AuxPDASpace(log₂ n)`.
+Cited at paper level in [AuxPDASpace/Cook.lean](../CslibFrontier/Computability/Complexity/Classes/AuxPDASpace/Cook.lean) and [AuxPDASpace/UpperBound.lean](../CslibFrontier/Computability/Complexity/Classes/AuxPDASpace/UpperBound.lean) for `P = DetAuxPDASpace(log₂ n) = AuxPDASpace(log₂ n)`.
 
 <a id="cook1973"></a>
 ## cook1973
@@ -5572,7 +5572,7 @@ Bibliographic metadata only (`references.bib`); the full text was not inspected 
 Cited in [QMA/A0PPContainment.lean](../CslibFrontier/Computability/Complexity/Classes/Oracle/QMA/A0PPContainment.lean) for Feynman path-sum phase-oracle simulation in `GapP^A`.
 *Journal of Computer and System Sciences* 59(2), 240–252, 1999 (bibliography key `FortnowRogers1999`). https://doi.org/10.1006/jcss.1999.1651 ; preprint arXiv:cs/9811023.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [Quantum/VMWSimulation.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation.lean) as background on unbounded-error probabilistic simulations of quantum computation.
+Cited in [Quantum/VMWSimulation/Correctness.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation/Correctness.lean) as background on unbounded-error probabilistic simulations of quantum computation.
 
 <a id="fortnowsanthanam2011"></a>
 ## fortnowsanthanam2011
@@ -8316,7 +8316,7 @@ Jon Kleinberg.
 "Cascading Behavior in Networks: Algorithmic and Economic Issues."
 Chapter 24 of Noam Nisan, Tim Roughgarden, Éva Tardos and Vijay V. Vazirani (eds.), *Algorithmic Game Theory*, Cambridge University Press, 2007, 613–632.
 Read in the book PDF (`nrtv-2007.pdf`, SHA-256 `83084d9996024ca92f313c5ae55fec7b3b379f06172a4c24b62229da9c558543`) for Sections 24.3–24.4 and Exercise 24.3 (printed pp. 618–627 and 632, PDF pp. 639–648 and 653): the incoming-neighbor convention (p. 619, Footnote 1), Linear Threshold and General Threshold models (`g_v(∅) = 0`, `θ_v ∼ Uniform[0, 1]`, pp. 619–620, 623), the order-independent Cascade and Independent Cascade models, deterministic sharp-threshold case (i) (p. 621), and bidirectional equivalence with General Threshold over final active-set distributions (pp. 620–621, citing [kempekleinbergtardos05](#kempekleinbergtardos05)), the `T`-step time-layered DAG reduction for nonprogressive processes (pp. 621–622), `NP`-hardness of influence maximization and `n^(1 - ε)`-inapproximability for general threshold/cascade models (p. 623 and Exercise 24.3(a)–(b), p. 632, citing [kempekleinbergtardos03](#kempekleinbergtardos03)), Theorem 24.3 (`1 - 1/e` greedy monotone submodular maximization, p. 624), Theorem 24.4 (diminishing-returns Cascade influence submodularity, p. 624, reduction to submodular local thresholds on p. 626), Theorem 24.5 (Independent Cascade influence submodularity and its live-edge reachability proof, pp. 625–626), and Theorem 24.6 (General Threshold influence submodularity for submodular local thresholds `g_v`, p. 626, citing [mosselroch07](#mosselroch07)).
-Cited by [InfluenceModels.lean](../CslibFrontier/GameTheory/Network/InfluenceModels.lean), [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean), and [Problems/InfluenceMaximization.lean](../CslibFrontier/Computability/Complexity/Problems/InfluenceMaximization.lean); the approximate-oracle `(1 - 1/e - ε)` discussion (p. 624) remains open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
+Cited by [InfluenceModels.lean](../CslibFrontier/GameTheory/Network/InfluenceModels.lean), [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean), [Problems/InfluenceMaximization/IndependentCascade.lean](../CslibFrontier/Computability/Complexity/Problems/InfluenceMaximization/IndependentCascade.lean), and [Problems/InfluenceMaximization/GapInapprox.lean](../CslibFrontier/Computability/Complexity/Problems/InfluenceMaximization/GapInapprox.lean); the approximate-oracle `(1 - 1/e - ε)` discussion (p. 624) remains open under [#7789](https://github.com/cslib-community/cslib-frontier/issues/7789).
 
 <a id="kleinbergtardos06"></a>
 ## kleinbergtardos06
@@ -14762,7 +14762,7 @@ The registered result is configuration-to-configuration PSPACE-completeness for 
 Dieter van Melkebeek and Thomas Watson.
 “Time-Space Efficient Simulations of Quantum Computations.”
 *Theory of Computing* 8(1), 1–51 (2012), bibliography key `vanMelkebeekWatson2012`. https://doi.org/10.4086/toc.2012.v008a001 ; open-access journal PDF https://theoryofcomputing.org/articles/v008a001/v008a001.pdf (51 pp., SHA-256 `2dc98628cad3367894b1bb493f4df986a19aa6bf72515eacf0af0263aacb5b8e`).
-Checked firsthand on 2026-12-11 UTC against `v008a001.pdf`: §1 Theorem 1.1 (p. 2), §2.1 unbiased coin-flip randomized operation model (p. 7; no Chinese Remainder Theorem sign-recovery proofs appear in this paper), and §3.3.1 Lemma 3.4 (p. 18), cited in [Quantum/VMWSimulation.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation.lean), [ArithmeticNepomnjascii/CRT.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/ArithmeticNepomnjascii/CRT.lean), [TimeSpace/CountingHierarchyTime.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/CountingHierarchyTime.lean), and [Quantum/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/Basic.lean).
+Checked firsthand on 2026-12-11 UTC against `v008a001.pdf`: §1 Theorem 1.1 (p. 2), §2.1 unbiased coin-flip randomized operation model (p. 7; no Chinese Remainder Theorem sign-recovery proofs appear in this paper), and §3.3.1 Lemma 3.4 (p. 18), cited in [Quantum/VMWSimulation/Correctness.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation/Correctness.lean), [Quantum/VMWSimulation/PairChannel.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation/PairChannel.lean), [ArithmeticNepomnjascii/CRT.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/ArithmeticNepomnjascii/CRT.lean), [TimeSpace/CountingHierarchyTime.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/CountingHierarchyTime.lean), and [Quantum/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/Basic.lean).
 
 <a id="varian04"></a>
 ## varian04
@@ -15067,7 +15067,7 @@ The expected/amortized running-time bounds of Theorem 3.3 and Appendix A, the sm
 John Watrous.
 "On the complexity of simulating space-bounded quantum computations."
 *Computational Complexity* 12(1–2), 48–84, 2003 (bibliography key `Watrous2003`). https://doi.org/10.1007/s00037-003-0177-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
-Cited in [Quantum/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/Basic.lean) and [Quantum/VMWSimulation.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation.lean) for space-bounded quantum computation models and probabilistic simulation.
+Cited in [Quantum/Basic.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/Basic.lean) and [Quantum/VMWSimulation/Correctness.lean](../CslibFrontier/Computability/Complexity/Classes/TimeSpace/Quantum/VMWSimulation/Correctness.lean) for space-bounded quantum computation models and probabilistic simulation.
 
 <a id="watrous2008"></a>
 ## watrous2008

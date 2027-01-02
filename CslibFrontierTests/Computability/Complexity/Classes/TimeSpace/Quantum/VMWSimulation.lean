@@ -8,7 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.Basic
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.Correctness
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.PairChannel
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Tactic.NormNum

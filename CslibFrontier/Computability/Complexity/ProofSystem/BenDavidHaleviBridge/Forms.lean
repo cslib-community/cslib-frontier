@@ -21,8 +21,8 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Uniform Machine-Grounded `Π₁⁰`, `Σ₂⁰`, and `Π₂⁰` Sentences and Syntactic Checkers
 
-This module defines the machine-grounded arithmetical sentence representations underlying
-`CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge`:
+This module defines the machine-grounded arithmetical sentence representations underlying the
+`BenDavidHaleviBridge` proof-system modules:
 * `Pi1Form`, `Pi1True`, `ComputesBool`, `Sigma2Form`, `encSigma2Form`, `Sigma2Form.FiberTrue`,
   `Sigma2Form.Holds`, `Pi2NegHolds`, and `Sigma2Form.fiber`;
 * bounded contradiction search `hasBoundedRefutation` and recursive enumerability of `¬ Pi1True`;

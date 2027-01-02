@@ -9,7 +9,8 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.WordRAM.NondetTuring
 import CslibFrontier.Computability.Complexity.Classes.TimeSpace.ArithmeticNepomnjascii.CRT
-import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.Correctness
+import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Quantum.VMWSimulation.PairChannel
 
 /-!
 # Collected results: word-RAM quasilinear `NTIME`, CRT sign recovery, and quantum time–space

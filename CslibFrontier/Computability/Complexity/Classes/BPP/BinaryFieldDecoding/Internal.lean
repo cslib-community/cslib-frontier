@@ -23,8 +23,8 @@ import Mathlib.Data.List.GetD
 
 Privately imported coordinate helpers (`bfZero`, `bfAdd`, `bfIsZero`), their `fieldOfBits`
 interpretations, `BitString.enumList` decoding, and polynomial-time certificates shared across
-`Kernel`, `HintDecode`, `LineListDecode`, and `SelfCorrect`. Omitted from the public umbrella
-barrel `CslibFrontier.Computability.Complexity.Classes.BPP.BinaryFieldDecoding`.
+`Kernel`, `HintDecode`, `LineListDecode`, and `SelfCorrect`. Intended only for internal use within
+the `BPP/BinaryFieldDecoding/` modules.
 -/
 
 public section

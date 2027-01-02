@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge
+public import CslibFrontier.Computability.Complexity.ProofSystem.BenDavidHaleviBridge.Separations
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN

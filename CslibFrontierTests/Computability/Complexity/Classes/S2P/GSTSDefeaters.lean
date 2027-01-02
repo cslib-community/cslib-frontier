@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters
+import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Deterministic
+import CslibFrontier.Computability.Complexity.Classes.S2P.GSTSDefeaters.Randomized
 import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import Mathlib.Tactic.IntervalCases
