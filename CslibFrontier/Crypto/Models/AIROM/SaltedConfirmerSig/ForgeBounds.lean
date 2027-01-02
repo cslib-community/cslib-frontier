@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Games
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Forge
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod -- shake: keep
 import Mathlib.Tactic.Linarith
@@ -48,7 +47,7 @@ reduction efficiency witness.
 
 namespace Cslib.Crypto.AIROM.SaltedConfirmerSig
 
-open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.AIROM.SaltedFDH
+open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM Unforgeability Bounds -/
@@ -63,6 +62,14 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
 
+private theorem cs_exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
+    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
+    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
+  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (by positivity) hregime
+  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  exact ⟨Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos,
+    (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))).trans_eq (Real.exp_log two_pos)⟩
+
 /-- **Unconditional Zero-Query (`T = 0`) `AI-ROM` Unforgeability.** In the presampling regime
 `(S + slack) * (q + 1) <= P`, any `(S, 0)`-`AI-ROM` adaptive `q`-signing-query malicious confirmer
 forges with probability at most `2 * (P / |Salt| + 1 / |G0|) + 2 ^ (-slack)` (with no co-CDH term
@@ -76,7 +83,7 @@ public theorem airom_saltedConfirmerForge_zeroQuery_le {S q P : ℕ} (g₀ : G�
     (Game.succProbability (saltedConfirmerForgeGame g₀ pair g₁ q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ)) +
         (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.succ_pos q) hregime
+  have ⟨hP, hexp⟩ := cs_exp_log_two_le_two hslack (Nat.succ_pos q) hregime
   have hmain := airom_to_bfrom_search_of_le (saltedConfirmerForgeExp g₀ pair g₁ q)
     (fun _ hB => by simpa using isQueryBounded_saltedConfirmerForgeExp g₀ pair g₁ hB)
     A hA hP hslack fun O σ => by
@@ -129,7 +136,7 @@ public theorem airom_saltedConfirmerForge_le_two_of_cdh_le {S q T P : ℕ} (g₀
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ) +
             (((q + 1) * T : ℕ) : ℝ) * eps_cdh) +
         (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
+  have ⟨hP, hexp⟩ := cs_exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
     hregime
   have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
     (hCdh ⟨∅, Nat.zero_le P, fun _ => (0, 0)⟩ (fun _ => false))

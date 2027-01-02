@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedConfirmerSig.Soundness
 public import CslibFrontier.Crypto.Negligible
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Algebra.Field.ZMod -- shake: keep
@@ -48,7 +47,7 @@ unconditional `(S, T)`-`AI-ROM` bounds, junk-free `S = 0` pure-ROM specializatio
 
 namespace Cslib.Crypto.AIROM.SaltedConfirmerSig
 
-open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.AIROM.SaltedFDH
+open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Soundness -/
@@ -72,8 +71,12 @@ private theorem sound_two_of_exp {S T P : ℕ} {p slack : ℝ} (hslack : 0 < sla
           (2 : ℝ) ^ (-slack)) :
     p ≤ 2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℕ) : ℝ) / (Fintype.card F : ℝ)) +
       (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, h2⟩ := exp_log_two_le_two hslack (Nat.succ_pos (T + 1)) hregime
-  exact (hexp hP).trans (add_le_add (mul_le_mul_of_nonneg_right h2 (by positivity)) le_rfl)
+  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (by positivity) hregime
+  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  have h2 : Real.exp (Real.log 2 * ((S : ℝ) + slack) * ((T + 2 : ℕ) : ℝ) / (P : ℝ)) ≤ 2 :=
+    (Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))).trans_eq (Real.exp_log two_pos)
+  exact (hexp (Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos)).trans
+    (add_le_add (mul_le_mul_of_nonneg_right h2 (by positivity)) le_rfl)
 
 omit [Module F G₀] [AddCommGroup G₁] [Module F G₁] [AddCommGroup Gₜ] [Module F Gₜ]
   [Nonempty Salt] in
