@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 
 Proves `Internal.prob_unqueried_le`: the probability that an MLSAG ring walk over `n` steps closes
 at `sigma.c0` while leaving at least one challenge step outside a known set `S` is at most
-`n * (S.card + n) / q`.
+`n * (S.card + n) / q`. Internal bridge module consumed by `BalanceSlice.lean`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedRingCT.Internal
@@ -245,13 +245,13 @@ private theorem prob_unqueried_step_not_mem [Fact q.Prime] [Fintype G] [Decidabl
     (hpk : ∀ i : Fin n, (tx.ring i).pk ≠ 0) {r j : ℕ} (hrem : j + (r + 2) = n)
     (S : Finset (RingCTChalInput G M q n k)) (vals : RingCTChalInput G M q n k → ZMod q)
     (c : ZMod q) (hmem : unqStepCtx g h hp tx σ ⟨j, by omega⟩ c ∉ S)
-    (ih : ∀ y, ((⟨insert (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) S, le_rfl,
-        Function.update vals (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) y⟩ :
-        BitFixingOracle (RingCTChalInput G M q n k) (ZMod q)
-          (insert (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) S).card).toPMF.map
-        (unqueriedEvent g h hp tx σ (insert (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) S)
-          (j + 1) (r + 1) (by omega) y) true).toReal ≤
-      unqueriedBound q (insert (unqStepCtx g h hp tx σ ⟨j, by omega⟩ c) S).card (r + 1)) :
+    (ih :
+      let ctx := unqStepCtx g h hp tx σ ⟨j, by omega⟩ c
+      let S' := insert ctx S
+      ∀ y, ((⟨S', le_rfl, Function.update vals ctx y⟩ :
+        BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) S'.card).toPMF.map
+        (unqueriedEvent g h hp tx σ S' (j + 1) (r + 1) (by omega) y) true).toReal ≤
+        unqueriedBound q S'.card (r + 1)) :
     ((⟨S, le_rfl, vals⟩ : BitFixingOracle (RingCTChalInput G M q n k) (ZMod q) S.card).toPMF.map
       (unqueriedEvent g h hp tx σ S j (r + 2) hrem c) true).toReal ≤
       unqueriedBound q S.card (r + 2) := by

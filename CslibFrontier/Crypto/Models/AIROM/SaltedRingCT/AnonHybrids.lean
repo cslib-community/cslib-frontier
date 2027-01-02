@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
-public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSim
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSimCore
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceMemo
@@ -16,7 +15,6 @@ import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -124,40 +122,6 @@ variable {q n k : ℕ} {Salt G M State : Type} [Fact q.Prime]
         runSimAnon g h e a pks H0 hp hc C B st
           ⟨fun i => ⟨pks i, req.comms i⟩, req.outs, req.fee, req.msg⟩
       else PMF.pure false
-
-private theorem uniform_update_eq_uniform {α β : Type} [Fintype α] [DecidableEq α]
-    [Fintype β] [Nonempty β] (y : α) :
-    (PMF.uniformOfFintype (α → β)).bind (fun f =>
-      (PMF.uniformOfFintype β).map fun b => Function.update f y b) =
-      PMF.uniformOfFintype (α → β) := by
-  classical
-  ext g
-  have hβ0 : (Fintype.card β : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  simp only [PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
-    Finset.mul_sum]
-  rw [Finset.sum_comm, Finset.sum_eq_single (g y) (fun b _ hne =>
-    Finset.sum_eq_zero fun f _ => by
-      have hne' : g ≠ Function.update f y b := fun h => hne (by simpa using congrFun h.symm y)
-      simp [hne']) (by simp)]
-  have hcard : (Finset.univ.filter fun f : α → β => g = Function.update f y (g y)).card =
-      Fintype.card β := by
-    have heq : (Finset.univ.filter fun f : α → β => g = Function.update f y (g y)) =
-        Finset.univ.image (fun v : β => Function.update g y v) := by
-      ext f
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-      refine ⟨fun hf => ⟨f y, funext fun z => ?_⟩, fun ⟨_, hv⟩ => funext fun z => ?_⟩
-      · by_cases hz : z = y
-        · subst hz
-          simp
-        · simpa [hz] using congrFun hf z
-      · rw [← hv]
-        by_cases hz : z = y <;> simp [hz]
-    rw [heq, Finset.card_image_of_injective _ fun _ _ h => by simpa using congrFun h y,
-      Finset.card_univ]
-  simp only [mul_ite, mul_zero, Finset.sum_ite, Finset.sum_const_zero, add_zero,
-    Finset.sum_const, nsmul_eq_mul, hcard]
-  rw [mul_comm (Fintype.card β : ℝ≥0∞), mul_assoc,
-    ENNReal.inv_mul_cancel hβ0 (ENNReal.natCast_ne_top _), mul_one]
 
 omit [Fintype Salt] [Nonempty Salt] [AddCommGroup G] [Module (ZMod q) G] [NeZero n] in
 private theorem anon_stage1_memo_rw (e : G ≃ ZMod q) (a : Salt) (pks : Fin n → G)
@@ -426,15 +390,15 @@ private theorem ringCTDDHSlice_eq {P : ℕ} (g h : G) (e : G ≃ ZMod q)
         (fun d => pure (combineSlice e a H0 hp hc d))) >>=
         fun r1 => ddhBranch g h e side a x H0 hp hc πStar C B r1 := by
     refine congrArg (PMF.bind _) (funext fun πStar => ?_)
-    have hu := congrArg (fun ν => ν.bind fun hp =>
-      (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
-      (if ddhSide then PMF.uniformOfFintype G
-        else PMF.pure (x πStar • hp (x πStar • g))).bind fun C =>
-      ProbComp.eval ((B ⟨a, fun i => x i • g, none⟩).run
-        (fun d => pure (combineSlice e a H0 hp hc d))) >>=
-        fun r1 => ddhBranch g h e side a x H0 hp hc πStar C B r1)
-      (uniform_update_eq_uniform (α := G) (β := G) (x πStar • g))
-    simpa only [PMF.bind_bind, PMF.bind_map, Function.update_self, Function.comp_def] using hu
+    simpa only [Function.update_self] using
+      Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
+        (fun _ => x πStar • g) (fun _ _ => rfl) fun hp =>
+          (PMF.uniformOfFintype (RingCTChalInput G M q n k → ZMod q)).bind fun hc =>
+          (if ddhSide then PMF.uniformOfFintype G
+            else PMF.pure (x πStar • hp (x πStar • g))).bind fun C =>
+          ProbComp.eval ((B ⟨a, fun i => x i • g, none⟩).run
+            (fun d => pure (combineSlice e a H0 hp hc d))) >>=
+            fun r1 => ddhBranch g h e side a x H0 hp hc πStar C B r1
   dsimp only [ddhBranch] at hpi ⊢
   rw [hpi, PMF.bind_comm]
   refine congrArg (PMF.bind _) (funext fun hp => ?_)

@@ -11,9 +11,9 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonSimCore
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
 # Exact Zero-Knowledge Cyclic Programming Bound for Salted RingCT
@@ -43,21 +43,6 @@ private theorem q_inv_mul_cancel : (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) = 1 
   ENNReal.inv_mul_cancel (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero)
     (ENNReal.natCast_ne_top _)
 
-omit [NeZero n] in
-private theorem card_fix_coord (π : Fin n) (f : Fin n → ZMod q) :
-    (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i).card = q := by
-  have hinj : Function.Injective (fun y : ZMod q => Function.update f π y) := fun _ _ heq => by
-    simpa [Function.update_self] using congrFun heq π
-  have heq : (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i) =
-      Finset.univ.image (fun y : ZMod q => Function.update f π y) := by
-    ext s
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
-    refine ⟨fun hs => ⟨s π, funext fun i => by by_cases hi : i = π <;> simp [hi, hs]⟩,
-      fun ⟨_, hs⟩ i hi => by
-        rw [← hs]
-        simp [hi]⟩
-  rw [heq, Finset.card_image_of_injective _ hinj, Finset.card_univ, ZMod.card]
-
 omit [DecidableEq M] in
 private theorem real_weight_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTTx G M q n k)
     (π : Fin n) (x z : ZMod q) (hpk : (tx.ring π).pk = x • g)
@@ -75,7 +60,16 @@ private theorem real_weight_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTT
             if (σ, hc) = (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB,
               hc') then (q : ℝ≥0∞)⁻¹ ^ n else 0))) := by
   classical
-  have hqinv : (q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞) = 1 := q_inv_mul_cancel
+  have hcard (f : Fin n → ZMod q) :
+      (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i).card = q := by
+    rw [show (Finset.univ.filter fun s : Fin n → ZMod q => ∀ i ≠ π, s i = f i) =
+        Finset.univ.image (Function.update f π) by
+      ext s
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_image]
+      exact ⟨fun hs => ⟨s π, funext fun i => by by_cases hi : i = π <;> simp [hi, hs]⟩,
+        fun ⟨_, hs⟩ i hi => hs ▸ Function.update_of_ne hi _ f⟩,
+      Finset.card_image_of_injective _ (fun _ _ h => by simpa using congrFun h π),
+      Finset.card_univ, ZMod.card]
   rw [tsum_eq_single hc (fun hc' hne => by
     have hneq : ∀ uK uB sK sB,
         (σ, hc) ≠ (mlsagSign g h (fun p => hp p.2) (fun p => hc' p.2) a tx π x z uK uB sK sB,
@@ -92,24 +86,16 @@ private theorem real_weight_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingCTT
         else 0) =
       if (∀ i ≠ π, sK i = σ.sKey i) then (q : ℝ≥0∞)⁻¹ ^ n * q else 0 := by
     by_cases hs : ∀ i ≠ π, sK i = σ.sKey i
-    · rw [ite_eq_left hs]
-      have hflt : (∑ sB : Fin n → ZMod q,
-          if (∀ i ≠ π, sK i = σ.sKey i) ∧ (∀ i ≠ π, sB i = σ.sBal i) then (q : ℝ≥0∞)⁻¹ ^ n
-          else 0) =
-          ∑ sB : Fin n → ZMod q,
-            if (∀ i ≠ π, sB i = σ.sBal i) then (q : ℝ≥0∞)⁻¹ ^ n else 0 :=
-        Finset.sum_congr rfl fun sB _ => by
-          exact if_congr (and_iff_right hs) rfl rfl
-      rw [hflt, Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const,
-        nsmul_eq_mul, card_fix_coord, mul_comm (q : ℝ≥0∞)]
-    · rw [ite_eq_right hs]
-      exact Finset.sum_eq_zero fun sB _ => by simp [hs]
+    · rw [ite_eq_left hs, Finset.sum_congr rfl fun _ _ => if_congr (and_iff_right hs) rfl rfl,
+        Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, hcard,
+        mul_comm (q : ℝ≥0∞)]
+    · simp [hs]
   simp only [true_and]
   rw [← Finset.mul_sum, Finset.sum_congr rfl fun sK _ => hinner sK, ← Finset.sum_filter,
-    Finset.sum_const, nsmul_eq_mul, card_fix_coord]
+    Finset.sum_const, nsmul_eq_mul, hcard]
   calc (q : ℝ≥0∞)⁻¹ ^ (2 * n)
       = ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)) * ((q : ℝ≥0∞)⁻¹ * (q : ℝ≥0∞)) *
-          (q : ℝ≥0∞)⁻¹ ^ (2 * n) := by rw [hqinv, one_mul, one_mul]
+          (q : ℝ≥0∞)⁻¹ ^ (2 * n) := by rw [q_inv_mul_cancel, one_mul, one_mul]
     _ = _ := by
         rw [show 2 * n = n + n by omega, pow_add]
         ring
@@ -159,16 +145,6 @@ private theorem sim_good_term_eq (g h : G) (a : Salt) (hp : G → G) (tx : RingC
   congr 2
   omega
 
-private theorem sum_q_inv_pow_const {q n : ℕ} [Fact q.Prime] (x : ℝ) :
-    (∑ _c : Fin n → ZMod q, ((q : ℝ≥0∞)⁻¹ ^ n).toReal *
-      ∑ _s : Fin n → ZMod q, ((q : ℝ≥0∞)⁻¹ ^ n).toReal * x) = x := by
-  have hqr : (q : ℝ) ≠ 0 := by exact_mod_cast (Fact.out : q.Prime).ne_zero
-  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-    ZMod.card, nsmul_eq_mul, Nat.cast_pow, ENNReal.toReal_pow, ENNReal.toReal_inv,
-    ENNReal.toReal_natCast]
-  rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ hqr, one_pow, one_mul,
-    ← mul_assoc, ← mul_pow, mul_inv_cancel₀ hqr, one_pow, one_mul]
-
 omit [DecidableEq G] [Fintype M] [DecidableEq M] [NeZero n] in
 private theorem sum_simGood_compl_le (hCard : Fintype.card G = q) (g h : G) (hg : g ≠ 0)
     (hp : G → G) (tx : RingCTTx G M q n k) (I : G)
@@ -202,15 +178,10 @@ private theorem sum_simGood_compl_le (hCard : Fintype.card G = q) (g h : G) (hg 
         exact Finset.sum_comm, ← Finset.sum_add_distrib]
       refine congrArg _ (Finset.sum_congr rfl fun sB _ => ?_)
       rw [← mul_add, PMF.toOuterMeasure_apply, tsum_fintype, ← Finset.sum_add_distrib]
-      have hpt (sK : Fin n → ZMod q) :
-          (q : ℝ≥0∞)⁻¹ ^ n * (if simGoodTuple g h hp tx I Q c sK sB then 1 else 0) +
-            Set.indicator {sK | ¬simGoodTuple g h hp tx I Q c sK sB}
-              (fun s => (PMF.uniformOfFintype (Fin n → ZMod q)) s) sK = (q : ℝ≥0∞)⁻¹ ^ n := by
-        rw [Set.indicator_apply, PMF.uniformOfFintype_apply]
-        by_cases hgt : simGoodTuple g h hp tx I Q c sK sB <;>
-          simp [hgt, ZMod.card, ENNReal.inv_pow]
-      exact congrArg _ ((Finset.sum_congr rfl fun sK _ => hpt sK).trans
-        (by simp [Finset.sum_const, ZMod.card, nsmul_eq_mul, hpow]))
+      refine congrArg _ ((Finset.sum_congr rfl (g := fun _ => (q : ℝ≥0∞)⁻¹ ^ n)
+        fun sK _ => ?_).trans (by simp [Finset.sum_const, ZMod.card, nsmul_eq_mul, hpow]))
+      rw [Set.indicator_apply, PMF.uniformOfFintype_apply]
+      by_cases hgt : simGoodTuple g h hp tx I Q c sK sB <;> simp [hgt, ZMod.card, ENNReal.inv_pow]
     · simp [Finset.sum_const, ZMod.card, nsmul_eq_mul, hpow]
   have hqf : (q : ℝ≥0∞)⁻¹ ^ n ≠ ⊤ :=
     ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero))
@@ -235,13 +206,12 @@ private theorem sum_simGood_compl_le (hCard : Fintype.card G = q) (g h : G) (hg 
     rw [ENNReal.toReal_mul]
     exact mul_le_mul_of_nonneg_left
       (prob_sim_bad_le hCard g h hg hp tx I Q c sB) ENNReal.toReal_nonneg
-  refine (Finset.sum_le_sum fun c _ => hrow c).trans_eq (sum_q_inv_pow_const _)
-
-private theorem tsum_swap_fintype_mul {β γ : Type} [Fintype β] (w : ℝ≥0∞)
-    (f : β → γ → ℝ≥0∞) (g : β → ℝ≥0∞) (h : ∀ b, (∑' y, f b y) = g b) :
-    (∑' y : γ, ∑' b : β, w * f b y) = ∑ b : β, w * g b := by
-  rw [tsum_comm, tsum_fintype]
-  exact Finset.sum_congr rfl fun b _ => by rw [ENNReal.tsum_mul_left, h b]
+  refine (Finset.sum_le_sum fun c _ => hrow c).trans_eq ?_
+  have hqpow : (q : ℝ) ^ n * ((q : ℝ≥0∞)⁻¹ ^ n).toReal = 1 := by
+    rw [ENNReal.toReal_pow, ENNReal.toReal_inv, ENNReal.toReal_natCast, ← mul_pow,
+      mul_inv_cancel₀ (by exact_mod_cast (Fact.out : q.Prime).ne_zero), one_pow]
+  simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
+    ZMod.card, nsmul_eq_mul, Nat.cast_pow, ← mul_assoc, hqpow, one_mul]
 
 private theorem tsum_simGood_mass_eq (g h : G) (a : Salt) (hp : G → G)
     (tx : RingCTTx G M q n k) (I : G) (Q : Finset (RingCTChalInput G M q n k))
@@ -257,6 +227,10 @@ private theorem tsum_simGood_mass_eq (g h : G) (a : Salt) (hp : G → G)
         ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
           (open scoped Classical in if simGoodTuple g h hp tx I Q c sK sB then 1 else 0) := by
   classical
+  have hswap {β γ : Type} [Fintype β] (w : ℝ≥0∞) (f : β → γ → ℝ≥0∞) (g : β → ℝ≥0∞)
+      (hg : ∀ b, (∑' y, f b y) = g b) : (∑' y : γ, ∑' b : β, w * f b y) = ∑ b : β, w * g b := by
+    rw [tsum_comm, tsum_fintype]
+    exact Finset.sum_congr rfl fun b _ => by rw [ENNReal.tsum_mul_left, hg b]
   rw [tsum_comm]
   have hrow (hc0 : RingCTChalInput G M q n k → ZMod q) :
       (∑' y, comp hc0 * ∑' c, (q : ℝ≥0∞)⁻¹ ^ n * ∑' sK, (q : ℝ≥0∞)⁻¹ ^ n *
@@ -268,9 +242,9 @@ private theorem tsum_simGood_mass_eq (g h : G) (a : Salt) (hp : G → G)
         (q : ℝ≥0∞)⁻¹ ^ n * ∑ sB : Fin n → ZMod q, (q : ℝ≥0∞)⁻¹ ^ n *
           if simGoodTuple g h hp tx I Q c sK sB then 1 else 0 := by
     rw [ENNReal.tsum_mul_left]
-    exact congrArg (comp hc0 * ·) (tsum_swap_fintype_mul ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun c =>
-      tsum_swap_fintype_mul ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sK =>
-        tsum_swap_fintype_mul ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sB => by
+    exact congrArg (comp hc0 * ·) (hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun c =>
+      hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sK =>
+        hswap ((q : ℝ≥0∞)⁻¹ ^ n) _ _ fun sB => by
           rw [tsum_eq_single ((⟨a, I, c 0, sK, sB⟩ : RingCTSig Salt G q n),
             programRing (simCtx g h hp tx I c sK sB) c hc0)
             (fun _ hne => by simp [Ne.symm hne])]

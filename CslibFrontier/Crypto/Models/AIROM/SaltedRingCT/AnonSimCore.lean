@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
-import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -146,48 +145,6 @@ public theorem advantage_le_of_sub_pmf {α : Type} (p r : PMF α) (w : α → �
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, abs_le]
   exact ⟨by linarith [hpt r p hw_r hw_p], hpt p r hw_p hw_r⟩
 
-private theorem card_lt_pairs (m : ℕ) :
-    (Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2).card = m.choose 2 := by
-  let sLt := Finset.univ.filter fun p : Fin m × Fin m => p.1 < p.2
-  let sGt := Finset.univ.filter fun p : Fin m × Fin m => p.2 < p.1
-  let sEq := Finset.univ.filter fun p : Fin m × Fin m => p.1 = p.2
-  have hgt : sGt.card = sLt.card := Finset.card_bij (fun p _ => p.swap)
-    (fun _ hp => by simpa [sLt, sGt] using hp) (fun _ _ _ _ h => Prod.swap_inj.mp h)
-    (fun p hp => ⟨p.swap, by simpa [sLt, sGt] using hp, Prod.swap_swap p⟩)
-  have heq : sEq.card = m := by
-    rw [show sEq = Finset.univ.image fun i : Fin m => (i, i) by
-        ext ⟨a, b⟩
-        simp [sEq],
-      Finset.card_image_of_injective _ (fun _ _ h => (Prod.mk.inj h).1),
-      Finset.card_univ, Fintype.card_fin]
-  have hd1 : Disjoint sLt sGt := Finset.disjoint_left.mpr fun _ h1 h2 =>
-    lt_asymm (Finset.mem_filter.mp h1).2 (Finset.mem_filter.mp h2).2
-  have hd2 : Disjoint (sLt ∪ sGt) sEq := Finset.disjoint_left.mpr fun _ h1 h2 => by
-    have he : _ = _ := (Finset.mem_filter.mp h2).2
-    rcases Finset.mem_union.mp h1 with h1 | h1
-    · exact ne_of_lt (Finset.mem_filter.mp h1).2 he
-    · exact ne_of_gt (Finset.mem_filter.mp h1).2 he
-  have hun : (sLt ∪ sGt) ∪ sEq = Finset.univ := by
-    ext ⟨a, b⟩
-    simp only [sLt, sGt, sEq, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and,
-      iff_true]
-    rcases lt_trichotomy a b with h | h | h
-    · exact Or.inl (Or.inl h)
-    · exact Or.inr h
-    · exact Or.inl (Or.inr h)
-  have htot : sLt.card + sGt.card + sEq.card = m * m := by
-    rw [← Finset.card_union_of_disjoint hd1, ← Finset.card_union_of_disjoint hd2, hun,
-      Finset.card_univ, Fintype.card_prod, Fintype.card_fin]
-  rw [Nat.choose_two_right]
-  have hmul : 2 * sLt.card = m * (m - 1) := by
-    cases m with
-    | zero => simp [sLt]
-    | succ k =>
-      have : (k + 1) * (k + 1) = (k + 1) * k + (k + 1) := by ring
-      change 2 * sLt.card = (k + 1) * k
-      omega
-  rw [← hmul, Nat.mul_div_cancel_left _ (by decide)]
-
 section AnonSimBad
 
 variable [Fact q.Prime] [AddCommGroup G] [Module (ZMod q) G] [Fintype G] [NeZero n]
@@ -200,25 +157,14 @@ private theorem prob_sim_hit_single (hCard : Fintype.card G = q) (g h : G) (hg :
       {sK | simCtx g h hp tx I c sK sB i ∈ Q} ≤ (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by
   classical
   refine Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update i _ fun sK0 => ?_
-  simp only [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, ← hCard]
-  let f (y : ZMod q) : RingCTChalInput G M q n k :=
-    ⟨tx, I, y • g + c i • (tx.ring i).pk, y • hp (tx.ring i).pk + c i • I,
-      sB i • h + c i • balanceDiff g tx i⟩
-  have hinj : Function.Injective f := fun _ _ heq =>
-    smul_injective_of_ne_zero hg (add_right_cancel (congrArg RingCTChalInput.lKey heq))
-  have hcard : (Finset.univ.filter fun y : ZMod q =>
-      simCtx g h hp tx I c (Function.update sK0 i y) sB i ∈ Q).card ≤ Q.card := by
-    rw [show Finset.univ.filter (fun y =>
-        simCtx g h hp tx I c (Function.update sK0 i y) sB i ∈ Q) =
-        Finset.univ.filter fun y => f y ∈ Q by
-      ext y
-      simp [simCtx, f]]
-    rw [← Finset.card_image_of_injective _ hinj]
-    exact Finset.card_le_card fun _ hx => by
-      obtain ⟨_, hy, rfl⟩ := Finset.mem_image.mp hx
-      exact (Finset.mem_filter.mp hy).2
-  rw [ENNReal.div_eq_inv_mul, mul_comm]
-  exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hcard) zero_le
+  simp only [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, ← hCard,
+    ENNReal.div_eq_inv_mul, mul_comm]
+  refine mul_le_mul_of_nonneg_left (Nat.cast_le.mpr ?_) zero_le
+  exact Finset.card_le_card_of_injOn
+    (fun y => simCtx g h hp tx I c (Function.update sK0 i y) sB i)
+    (fun _ hy => (Finset.mem_filter.mp hy).2)
+    (fun _ _ _ _ heq => smul_injective_of_ne_zero hg
+      (by simpa [simCtx] using congrArg RingCTChalInput.lKey heq))
 
 omit [NeZero n] in
 private theorem prob_sim_coll_pair (hCard : Fintype.card G = q) (g h : G) (hg : g ≠ 0)
@@ -229,19 +175,14 @@ private theorem prob_sim_coll_pair (hCard : Fintype.card G = q) (g h : G) (hg : 
       (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by
   classical
   refine Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update i _ fun sK0 => ?_
-  simp only [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, ← hCard]
-  have hle1 : (Finset.univ.filter fun y : ZMod q =>
-      simCtx g h hp tx I c (Function.update sK0 i y) sB i =
-        simCtx g h hp tx I c (Function.update sK0 i y) sB j).card ≤ 1 :=
-    Finset.card_le_one.mpr fun _ hy1 _ hy2 => by
+  simp only [Probability.PMF.toOuterMeasure_uniformOfFintype, ZMod.card, ← hCard, one_div, mul_comm]
+  refine (mul_le_mul_of_nonneg_left (show ((Finset.univ.filter _).card : ℝ≥0∞) ≤ 1 by
+    exact_mod_cast Finset.card_le_one.mpr fun _ hy1 _ hy2 => by
       have hl1 := congrArg RingCTChalInput.lKey (Finset.mem_filter.mp hy1).2
       have hl2 := congrArg RingCTChalInput.lKey (Finset.mem_filter.mp hy2).2
       simp only [simCtx, Function.update_self, Function.update_of_ne hne.symm] at hl1 hl2
-      exact smul_injective_of_ne_zero hg (add_right_cancel (hl1.trans hl2.symm))
-  rw [one_div, mul_comm]
-  simpa only [mul_one] using
-    mul_le_mul_of_nonneg_left (show ((Finset.univ.filter _).card : ℝ≥0∞) ≤ 1 by
-      exact_mod_cast hle1) zero_le
+      exact smul_injective_of_ne_zero hg (add_right_cancel (hl1.trans hl2.symm)))
+    zero_le).trans_eq (mul_one _)
 
 omit [NeZero n] in
 /-- Union bound on simulated MLSAG challenge contexts hitting `Q` or colliding internally. -/
@@ -259,11 +200,10 @@ public theorem prob_sim_bad_le (hCard : Fintype.card G = q) (g h : G) (hg : g �
       (⋃ i : Fin n, {sK | simCtx g h hp tx I c sK sB i ∈ Q}) ∪
       (⋃ p ∈ pairs, {sK | simCtx g h hp tx I c sK sB p.1 = simCtx g h hp tx I c sK sB p.2}) := by
     intro sK hs
-    simp only [Set.mem_ofPred_eq, not_and_or, not_forall, not_not] at hs
+    simp only [Set.mem_ofPred_eq, not_and_or, not_forall, not_not, Function.Injective] at hs
     rcases hs with ⟨i, hi⟩ | hni
     · exact Or.inl (Set.mem_iUnion.mpr ⟨i, hi⟩)
-    · rw [Function.Injective] at hni
-      push Not at hni
+    · push Not at hni
       obtain ⟨i, j, heq, hne⟩ := hni
       rcases lt_or_gt_of_ne hne with hlt | hgt
       · exact Or.inr (Set.mem_iUnion₂.mpr
@@ -273,11 +213,9 @@ public theorem prob_sim_bad_le (hCard : Fintype.card G = q) (g h : G) (hg : g �
   have hbd : μ.toOuterMeasure {sK | ¬ ((∀ i : Fin n, simCtx g h hp tx I c sK sB i ∉ Q) ∧
       Function.Injective (simCtx g h hp tx I c sK sB))} ≤
       ∑ _i : Fin n, (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) +
-      ∑ _p ∈ pairs, (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by
-    have hun := MeasureTheory.measure_union_le (μ := μ.toOuterMeasure)
-      (⋃ i : Fin n, {sK | simCtx g h hp tx I c sK sB i ∈ Q})
-      (⋃ p ∈ pairs, {sK | simCtx g h hp tx I c sK sB p.1 = simCtx g h hp tx I c sK sB p.2})
-    exact ((μ.toOuterMeasure.mono hcov).trans hun).trans
+      ∑ _p ∈ pairs, (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) :=
+    ((μ.toOuterMeasure.mono hcov).trans
+        (MeasureTheory.measure_union_le (μ := μ.toOuterMeasure) _ _)).trans
       (add_le_add ((MeasureTheory.measure_iUnion_fintype_le _ _).trans
           (Finset.sum_le_sum fun i _ => prob_sim_hit_single hCard g h hg hp tx I Q c sB i))
         ((MeasureTheory.measure_biUnion_finset_le _ _).trans
@@ -286,16 +224,22 @@ public theorem prob_sim_bad_le (hCard : Fintype.card G = q) (g h : G) (hg : g �
   have hft (x : ℝ≥0∞) (hx : x ≠ ⊤) : x / (Fintype.card G : ℝ≥0∞) ≠ ⊤ :=
     ENNReal.div_ne_top hx (Nat.cast_ne_zero.mpr (hCard ▸ (Fact.out : q.Prime).ne_zero))
   have h1t : (∑ _i : Fin n, (Q.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞)) ≠ ⊤ :=
-    ENNReal.sum_ne_top.mpr fun _ _ => hft (Q.card : ℝ≥0∞) (ENNReal.natCast_ne_top _)
+    ENNReal.sum_ne_top.mpr fun _ _ => hft _ (ENNReal.natCast_ne_top _)
   have h2t : (∑ _p ∈ pairs, (1 : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞)) ≠ ⊤ :=
     ENNReal.sum_ne_top.mpr fun _ _ => hft 1 ENNReal.one_ne_top
+  have hpairs : pairs.card = n.choose 2 := by
+    rw [Finset.card_filter, Fintype.sum_prod_type_right]
+    simp only [← Finset.card_filter,
+      show ∀ y : Fin n, (Finset.univ.filter fun x : Fin n => x < y) = Finset.Iio y from
+        fun _ => Finset.ext fun _ => by simp,
+      Fin.card_Iio, Fin.sum_univ_eq_sum_range (fun k => k), Finset.sum_range_id,
+      Nat.choose_two_right]
   have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨h1t, h2t⟩) hbd
   rw [ENNReal.toReal_add h1t h2t, ENNReal.toReal_sum (fun _ _ => hft _ (ENNReal.natCast_ne_top _)),
     ENNReal.toReal_sum (fun _ _ => hft _ ENNReal.one_ne_top)] at hr
   refine hr.trans_eq ?_
   simp only [ENNReal.toReal_div, ENNReal.toReal_natCast, ENNReal.toReal_one,
-    Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    show pairs.card = n.choose 2 from card_lt_pairs n]
+    Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hpairs]
   push_cast
   ring
 

@@ -24,12 +24,6 @@ section ForkExtract
 
 variable {q n k : ℕ} {Salt G M : Type} [AddCommGroup G] [Module (ZMod q) G]
 
-private theorem lt_of_getElem?_eq_some {α : Type} {l : List α} {i : ℕ} {x : α}
-    (h : l[i]? = some x) : i < l.length := by
-  by_contra hge
-  rw [List.getElem?_eq_none (by omega)] at h
-  simp at h
-
 private theorem parse_ringCTForkIndex [DecidableEq Salt] [DecidableEq G] [DecidableEq M]
     [NeZero n] (g h : G) (a : Salt) (hp : G → G)
     (tbl : List (RingCTChalInput G M q n k × ZMod q))
@@ -58,7 +52,7 @@ private theorem parse_ringCTForkIndex [DecidableEq Salt] [DecidableEq G] [Decida
       rw [hf1] at hp'
       obtain ⟨hsalt, _, hwalk⟩ := hcond
       have hkp : k1 = p := Option.some.inj hp'
-      exact ⟨hsalt, hwalk, rfl, by simp [hk.1], by rw [← hk.1, hkp]; exact hple⟩
+      exact ⟨hsalt, hwalk, rfl, by simp [hk.1], by omega⟩
 
 private theorem walk_succ_eq_tbl [DecidableEq G] [DecidableEq M]
     [NeZero n] (g h : G) (a : Salt) (hp : G → G)
@@ -104,7 +98,7 @@ private theorem fork_entry_snd_eq [DecidableEq G] [DecidableEq M]
       σ.c0 (i₀ + 1).val = ans j := by
   obtain ⟨y, hy, hlk⟩ := ringCTMemo_lookup_eq_getElem hnd hfj
   have hj_lt : j.val < qs.length := by
-    have := lt_of_getElem?_eq_some hy
+    have := (List.getElem?_eq_some_iff.mp hy).1
     omega
   have hnewj := hnew j.val hj_lt
   simp only [zero_add, hy] at hnewj
@@ -199,10 +193,10 @@ public theorem extract_step_of_fork [Fact q.Prime] [DecidableEq Salt] [Decidable
   obtain ⟨_, hz1, _⟩ := ringCTMemo_lookup_eq_getElem hnd1 hfk1
   obtain ⟨_, hz2, _⟩ := ringCTMemo_lookup_eq_getElem hnd2 hfk2
   have hlt1 : k₀ < qs1.length := by
-    have := lt_of_getElem?_eq_some hz1
+    have := (List.getElem?_eq_some_iff.mp hz1).1
     omega
   have hlt2 : k₀ < qs2.length := by
-    have := lt_of_getElem?_eq_some hz2
+    have := (List.getElem?_eq_some_iff.mp hz2).1
     omega
   have h1 := hnew1 k₀ hlt1
   simp only [zero_add, hz1] at h1

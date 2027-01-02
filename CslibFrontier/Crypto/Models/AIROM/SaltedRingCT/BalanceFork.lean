@@ -509,36 +509,14 @@ private def spendDlogPred [DecidableEq G] [DecidableEq M] [NeZero n]
     Bool :=
   match res with
   | none => false
-  | some (_, ((_, o1, tbl1), _), ((_, o2, tbl2), _)) =>
+  | some (_, r1, r2) =>
+    let ((_, o1, tbl1), _) := r1
+    let ((_, o2, tbl2), _) := r2
     decide (((p.2 (i₀ + 1) : ZMod q)⁻¹ * mlsagExtractScalar (o1.sig.sKey (i₀ + 1))
       (o2.sig.sKey (i₀ + 1)) (mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl1 x.2) a
         o1.tx o1.sig.keyImage o1.sig.sKey o1.sig.sBal 0 o1.sig.c0 (i₀ + 1).val)
       (mlsagWalk g h (fun x => hp x.2) (fun x => tblToHc tbl2 x.2) a o2.tx o2.sig.keyImage
         o2.sig.sKey o2.sig.sBal 0 o2.sig.c0 (i₀ + 1).val)) • g = (p.1 : ZMod q) • g)
-
-private theorem spendDlogPred_eq_game [DecidableEq G] [DecidableEq M] [NeZero n]
-    (g h : G) (a : Salt) (α : (ZMod q)ˣ) (r : Fin n → (ZMod q)ˣ) (hp : G → G) (i₀ : Fin n) {t : ℕ}
-    (res : Option (Fin (t + 1) ×
-      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
-          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)) ×
-      ((Option ℕ × (RingCTSpendOutput Salt G M q n k ×
-          List (RingCTChalInput G M q n k × ZMod q))) × List (RingCTChalInput G M q n k)))) :
-    spendDlogPred g h a (α, r) hp i₀ res = match res with
-      | none => false
-      | some (_, r1, r2) =>
-        decide (((r (i₀ + 1) : ZMod q)⁻¹ * mlsagExtractScalar
-          (r1.1.2.1.sig.sKey (i₀ + 1)) (r2.1.2.1.sig.sKey (i₀ + 1))
-          (mlsagWalk g h (fun p => hp p.2) (fun p => tblToHc r1.1.2.2 p.2) a
-            r1.1.2.1.tx r1.1.2.1.sig.keyImage r1.1.2.1.sig.sKey r1.1.2.1.sig.sBal
-            0 r1.1.2.1.sig.c0 (i₀ + 1).val)
-          (mlsagWalk g h (fun p => hp p.2) (fun p => tblToHc r2.1.2.2 p.2) a
-            r2.1.2.1.tx r2.1.2.1.sig.keyImage r2.1.2.1.sig.sKey r2.1.2.1.sig.sBal
-            0 r2.1.2.1.sig.c0 (i₀ + 1).val)) • g = (α : ZMod q) • g) := by
-  cases res with
-  | none => rfl
-  | some qv =>
-    obtain ⟨_, ⟨⟨_, _, _⟩, _⟩, ⟨⟨_, _, _⟩, _⟩⟩ := qv
-    rfl
 
 /-- Concrete `(P, T)`-`BF-ROM` ring-spend key-only unforgeability bound reducing to
 `ringCTSpendDlogGame` via zero-loss key rerandomization `pks i = (r i : ZMod q) * Y`.
@@ -605,8 +583,8 @@ public theorem bfrom_ringCTSpend_le [Fact q.Prime]
           have hpk_eq := (hs1 (i₀ + 1)).symm.trans (mlsagExtract_row1 hcne hL)
           rw [mul_smul, ← hpk_eq, ← mul_smul, inv_mul_cancel₀ (p.2 (i₀ + 1)).ne_zero,
             one_smul])).trans_eq ?_
-    simp only [ringCTSpendDlogGame, ringCTForkRun, μ, PMF.bind_map, PMF.bind_bind,
-      Function.comp_def, spendDlogPred_eq_game]
+    simp only [ringCTSpendDlogGame, ringCTForkRun, spendDlogPred, μ, PMF.bind_map, PMF.bind_bind,
+      Function.comp_def]
     rfl
 
 end ForkReduction

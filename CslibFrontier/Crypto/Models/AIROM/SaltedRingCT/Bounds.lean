@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceDefs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Anon
+public import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.AnonDefs
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
+import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.Anon
 import CslibFrontier.Crypto.Models.AIROM.SaltedRingCT.BalanceFork
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -313,13 +314,6 @@ private theorem negligible_ringCT_anon_eps {nRing T : ℕ → ℕ} {G : ℕ → 
     simpa only [Nat.cast_mul, Nat.cast_ofNat, mul_assoc] using hm
   exact ht1.add ht2
 
-private theorem empty_bfo_toPMF_eq {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] [Zero R] (P : ℕ) :
-    (⟨∅, Nat.zero_le P, fun _ => 0⟩ : BitFixingOracle D R P).toPMF =
-      (⟨∅, le_rfl, fun _ => 0⟩ : BitFixingOracle D R 0).toPMF := by
-  rw [BitFixingOracle.toPMF_empty_eq_uniformOracle,
-    BitFixingOracle.toPMF_empty_eq_uniformOracle]
-
 private theorem reg_bound_real (n d s t m : ℕ) :
     ((s : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((t + 2 * m : ℕ) : ℝ) ≤
       (((n + 1) ^ (d + 1) * (s + n + 1) * (t + 2 * m) : ℕ) : ℝ) := by
@@ -446,7 +440,8 @@ public theorem negligible_airom_ringCTSpend_of_dlog_le {S T : ℕ → ℕ} {eps_
             ⟨∅, Nat.zero_le P0, fun _ => 0⟩ (A0.online Fin.elim0) =
             ringCTSpendDlogGame (g n) (h n) (e n) (T n)
               ⟨∅, le_rfl, fun _ => 0⟩ (A0.online Fin.elim0) := by
-          cases T n <;> simp only [ringCTSpendDlogGame, empty_bfo_toPMF_eq]
+          cases T n <;>
+            simp only [ringCTSpendDlogGame, BitFixingOracle.toPMF_empty_eq_uniformOracle]
         exact hgeq ▸ hB0 ⟨∅, Nat.zero_le P0, fun _ => 0⟩ Fin.elim0
       have hb := rom_ringCTSpend_le_of_dlog_le (g n) (h n) (hg n) (e n) A0 hA0 hd0
       apply NNReal.coe_le_coe.mp
