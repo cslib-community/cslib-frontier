@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.SecrecyBFROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.SoundnessBFROM
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Bounds
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Separation
-public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Examples
 
 /-!
 # Salted Random-Oracle Verifiable Encryption of Discrete Logarithms in `BF-ROM` and `AI-ROM`
@@ -40,9 +39,7 @@ over a `ZMod q`-module `(G, g)` with security parameter `kappa` and associated-d
   junk-free `S = 0` pure-ROM, and asymptotic `Negligible` lifts for secrecy (conditional on
   `saltedVEncExtractCDHGame`) and soundness (unconditional).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Separation`: zero-query unsalted
-  preprocessing attacks and concrete salted-vs-unsalted separations for both secrecy (`1 / 2` and
-  `1` unsalted vs `< 1 / 4` salted) and soundness (`>= 3 / 5` unsalted vs `< 1 / 4` salted).
-* `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Examples`: cheating-satisfiability
-  witness and closed `T = 1` non-vacuity witnesses (`< 1`) for the concrete `BF-ROM`, `AI-ROM`,
-  and pure-ROM secrecy and soundness bounds.
+  preprocessing attacks, concrete salted-vs-unsalted separations for both secrecy (`1 / 2` and
+  `1` unsalted vs `< 1 / 4` salted) and soundness (`>= 3 / 5` unsalted vs `< 1 / 4` salted),
+  cheating-satisfiability witness, and closed `T = 1` non-vacuity and negative witnesses.
 -/

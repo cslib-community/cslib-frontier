@@ -112,7 +112,7 @@ private theorem run_saltedVEncRealLoop_extend (g : G) (selLbl : Req → Lbl)
   refine congrArg (_ >>= ·) (funext fun
     | .guess _ => rfl
     | .challenge req _ => by
-      simp only [run_bind, run_queryFin, pure_bind]
+      simp only [run_bind, run_pi_query, pure_bind]
       have hL (i : Fin κ) := he.extend_apply f H (selLbl req, i, false)
       have hR (i : Fin κ) := he.extend_apply f H (selLbl req, i, true)
       simp only [branchKey, Bool.false_eq_true, ↓reduceIte] at hL hR

@@ -53,7 +53,6 @@ the public discrete-logarithm statement `stmt = w * g` to the ciphertext under t
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncDecrypt`: scheme algorithms.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSigma`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncExtract`: Sigma protocol and witness extractor.
-* `Cslib.Crypto.AIROM.SaltedVerifiableEnc.queryFin`: indexed oracle query combinator.
 
 ## Main results
 
@@ -64,8 +63,6 @@ the public discrete-logarithm statement `stmt = w * g` to the ciphertext under t
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSigma_complete`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSigma_specialSoundness`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSigma_extract_eq_decrypt`: Sigma properties.
-* `Cslib.Crypto.AIROM.SaltedVerifiableEnc.run_queryFin`,
-  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.isQueryBounded_queryFin`: indexed query lemmas.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
@@ -534,43 +531,5 @@ public theorem saltedVEncSigma_extract_eq_decrypt (g : G)
   exact Option.isSome_iff_exists.mp (List.findSome?_isSome_iff.mpr hmem)
 
 end Sigma
-
-/-! ### Indexed Oracle Query Helper -/
-
-/-- Query a `Fin n`-indexed family of oracle points in order. -/
-@[expose] public def queryFin {D R : Type} :
-    ∀ (n : ℕ), (Fin n → D) → ProbOracleComp (fun _ : D => R) (Fin n → R)
-  | 0, _ => pure Fin.elim0
-  | n + 1, qs => do
-    let r ← ProbOracleComp.query (qs 0)
-    let rest ← queryFin n (fun i => qs i.succ)
-    pure (Fin.cons r rest)
-
-/-- Running `queryFin n qs` against a deterministic oracle `H` returns `fun i => H (qs i)`. -/
-public theorem run_queryFin {D R : Type} (H : D → R) :
-    ∀ (n : ℕ) (qs : Fin n → D),
-      (queryFin n qs).run (fun d => pure (H d)) = pure (fun i => H (qs i))
-  | 0, _ => by
-    simp only [queryFin, run_pure]
-    congr 1
-    funext i
-    exact i.elim0
-  | n + 1, qs => by
-    simp only [queryFin, run_bind, run_query, pure_bind, run_queryFin H n, run_pure]
-    congr 1
-    funext i
-    cases i using Fin.cases with
-    | zero => rfl
-    | succ j => rfl
-
-/-- `queryFin n qs` makes at most `n` oracle queries. -/
-public theorem isQueryBounded_queryFin {D R : Type} :
-    ∀ (n : ℕ) (qs : Fin n → D), (queryFin (R := R) n qs).IsQueryBounded n
-  | 0, _ => .pure _ 0
-  | n + 1, qs => by
-    unfold queryFin
-    refine ((IsQueryBounded.query (qs 0)).bind fun _ =>
-      (isQueryBounded_queryFin n _).bind fun _ => .pure _ 0).mono ?_
-    omega
 
 end Cslib.Crypto.AIROM.SaltedVerifiableEnc

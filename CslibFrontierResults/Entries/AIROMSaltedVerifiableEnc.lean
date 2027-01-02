@@ -58,7 +58,6 @@ register_result "airom-salted-verifiable-enc-bfrom-secrecy" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncRealSelRand_le,
     Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncRealRand_le,
     Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncLR_le
   ]

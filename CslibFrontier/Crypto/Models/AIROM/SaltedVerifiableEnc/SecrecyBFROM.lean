@@ -35,12 +35,10 @@ Key structural features of the proof:
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncRealSelRand_le`: general-selector
-  `(P, T)`-`BF-ROM` real-vs-random bound.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncRealRand_le`: `(P, T)`-`BF-ROM`
-  `IND$-CPA` secrecy bound.
+  `IND$-CPA` secrecy bound (order assumption `hg` required only when `0 < P`).
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.bfrom_saltedVEncLR_le`: `(P, T)`-`BF-ROM` left-vs-right
-  `IND-CPA` secrecy bound.
+  `IND-CPA` secrecy bound (order assumption `hg` required only when `0 < P`).
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
@@ -234,7 +232,7 @@ private theorem eval_randExp_eq_avg [Fintype Salt] [Nonempty Salt] [DecidableEq 
 
 private theorem bfrom_avg_split_fixed [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [DecidableEq G] [Fintype Lbl] [DecidableEq Lbl] [NeZero q] {P T : ℕ}
-    (g : G) (hg : Function.Injective (fun k : ZMod q => k • g))
+    (g : G) (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     (G0 G1 : VEncSecSample Salt q κ → (Fin κ → ZMod q) → Game)
     (B : VEncOnline Salt G Lbl State Req q κ) (c : ℕ)
@@ -281,19 +279,25 @@ private theorem bfrom_avg_split_fixed [Fintype Salt] [Nonempty Salt] [DecidableE
     (by positivity)).trans ?_
   rw [Finset.sum_add_distrib, ← Finset.mul_sum, add_div, mul_div_assoc]
   refine add_le_add ?_ ?_
-  · rw [show (∑ s : VEncSecSample Salt q κ, if bad s then (1 : ℝ) else 0) /
-        (Fintype.card (VEncSecSample Salt q κ) : ℝ) = ((μ.map bad) true).toReal by
-      rw [PMF.map, Probability.PMF.uniformOfFintype_bind_apply_toReal]
-      refine congrArg (· / _) (Finset.sum_congr rfl fun s _ => ?_)
-      cases h : bad s with
-      | false => simp [h]
-      | true => simp [h]]
-    exact (ENNReal.toReal_mono (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
-        (mul_ne_zero (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-          (mul_ne_zero (Nat.cast_ne_zero.mpr (NeZero.ne q)) (Nat.cast_ne_zero.mpr (NeZero.ne q)))))
-      (prob_any_fixed_hit_le g hg O)).trans_eq (by
-        rw [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast,
-          ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← sq])
+  · by_cases hP : 0 < P
+    · rw [show (∑ s : VEncSecSample Salt q κ, if bad s then (1 : ℝ) else 0) /
+          (Fintype.card (VEncSecSample Salt q κ) : ℝ) = ((μ.map bad) true).toReal by
+        rw [PMF.map, Probability.PMF.uniformOfFintype_bind_apply_toReal]
+        refine congrArg (· / _) (Finset.sum_congr rfl fun s _ => ?_)
+        cases h : bad s with
+        | false => simp [h]
+        | true => simp [h]]
+      exact (ENNReal.toReal_mono (ENNReal.div_ne_top (ENNReal.natCast_ne_top _)
+          (mul_ne_zero (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
+            (mul_ne_zero (Nat.cast_ne_zero.mpr (NeZero.ne q))
+              (Nat.cast_ne_zero.mpr (NeZero.ne q)))))
+        (prob_any_fixed_hit_le g (hg hP) O)).trans_eq (by
+          rw [ENNReal.toReal_div, ENNReal.toReal_mul, ENNReal.toReal_mul, ENNReal.toReal_natCast,
+            ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← sq])
+    · have hP0 : P = 0 := Nat.eq_zero_of_not_pos hP
+      have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hP0 ▸ O.card_le))
+      have hbf : ∀ s : VEncSecSample Salt q κ, bad s = false := fun s => by simp [bad, hempty]
+      simp [hbf, hP0]
   · cases T with
     | zero => simp
     | succ t =>
@@ -311,26 +315,11 @@ variable {Salt G Lbl State Req : Type} {q κ : ℕ}
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
   [Fintype Lbl] [DecidableEq Lbl]
 
-/-- **BF-ROM Salted Verifiable Encryption Real-vs-Random Bound (general selector).**
-Holds unconditionally for all `P, T, kappa : Nat` with zero `kappa` or `|Lbl|` loss. -/
-public theorem bfrom_saltedVEncRealSelRand_le {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
-    (selLbl : Req → Lbl) (selWitness : Req → ZMod q)
-    (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
-    (B : VEncOnline Salt G Lbl State Req q κ)
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    (Game.advantage
-      (bfromGame O (saltedVEncRealExp g selLbl selWitness) B)
-      (bfromGame O (saltedVEncRandExp g) B) : ℝ) ≤
-    (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      2 * (T : ℝ) * (Game.succProbability (saltedVEncExtractCDHGame g T O B) : ℝ) := by
-  rw [bfromGame_eq, bfromGame_eq, eval_realExp_eq_avg, eval_randExp_eq_avg]
-  simpa only [Nat.cast_ofNat] using bfrom_avg_split_fixed g hg O _ _ B 2
-    fun s w0 hfree => bfrom_unfixed_sel_rand_le g selLbl selWitness O hB s w0 hfree
-
-/-- **BF-ROM Salted Verifiable Encryption `IND$-CPA` Bound.** -/
+/-- **BF-ROM Salted Verifiable Encryption `IND$-CPA` Bound.**
+Holds for all `P, T, kappa : Nat` with zero `kappa` or `|Lbl|` loss; generator order injectivity
+`hg` is needed only when `0 < P`. -/
 public theorem bfrom_saltedVEncRealRand_le {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
+    (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     (B : VEncOnline Salt G Lbl State (Lbl × ZMod q) q κ)
     (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -338,14 +327,16 @@ public theorem bfrom_saltedVEncRealRand_le {P T : ℕ} (g : G)
       (bfromGame O (saltedVEncRealExp g Prod.fst Prod.snd) B)
       (bfromGame O (saltedVEncRandExp g) B) : ℝ) ≤
     (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
-      2 * (T : ℝ) * (Game.succProbability (saltedVEncExtractCDHGame g T O B) : ℝ) :=
-  bfrom_saltedVEncRealSelRand_le g hg Prod.fst Prod.snd O B hB
+      2 * (T : ℝ) * (Game.succProbability (saltedVEncExtractCDHGame g T O B) : ℝ) := by
+  rw [bfromGame_eq, bfromGame_eq, eval_realExp_eq_avg, eval_randExp_eq_avg]
+  simpa only [Nat.cast_ofNat] using bfrom_avg_split_fixed g hg O _ _ B 2
+    fun s w0 hfree => bfrom_unfixed_sel_rand_le g Prod.fst Prod.snd O hB s w0 hfree
 
 /-- **BF-ROM Salted Verifiable Encryption Left-vs-Right `IND-CPA` Bound.**
 Splits fixed challenge coordinates before the triangle inequality so `P / (|Salt| * q ^ 2)` is
-charged once rather than twice. -/
+charged once rather than twice; generator order injectivity `hg` is needed only when `0 < P`. -/
 public theorem bfrom_saltedVEncLR_le {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
+    (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     (B : VEncOnline Salt G Lbl State (VEncLRReq Lbl q) q κ)
     (hB : ∀ c, (B c).IsQueryBounded T) :

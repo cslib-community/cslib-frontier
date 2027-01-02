@@ -19,7 +19,8 @@ import Mathlib.Tactic.Positivity
 
 This module proves unconditional concrete `(P, T)`-`BF-ROM` bounds for the salted verifiable
 encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Defs`,
-assuming the generator `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`):
+assuming the generator `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`)
+when `0 < P`:
 
 * **Decryption extractability (`bfrom_saltedVEncSound_le`)**: for every `P`-bit-fixing oracle `O`
   and every `T`-query adversary `B`, the probability of outputting a verifying `(ct, proof)` whose
@@ -60,10 +61,10 @@ private def soundExpTail (g : G) (a : Salt) (skT : ZMod q) (out : VEncSoundOutpu
   let resp := prf.resp
   let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, VEncTag.proof pkT out.lbl out.stmt com)
-  let m0 ← queryFin κ fun i =>
-    (a, VEncTag.enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
-  let m1 ← queryFin κ fun i =>
-    (a, VEncTag.enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
+  let m0 ← OracleComp.pi fun i : Fin κ =>
+    ProbOracleComp.query (a, VEncTag.enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
+  let m1 ← OracleComp.pi fun i : Fin κ =>
+    ProbOracleComp.query (a, VEncTag.enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
   let verified :=
     decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
@@ -90,10 +91,10 @@ private noncomputable def falseStmtExpTail (g : G) (a : Salt) (skT : ZMod q)
   let resp := prf.resp
   let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, VEncTag.proof pkT out.lbl out.stmt com)
-  let masks ← queryFin κ fun i =>
+  let masks ← OracleComp.pi fun i : Fin κ =>
     let b := chal.2 i
     let br := if b then right i else left i
-    (a, VEncTag.enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
+    ProbOracleComp.query (a, VEncTag.enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
   let verified :=
     decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
@@ -112,7 +113,7 @@ private theorem run_soundExp_tail_eq (g : G) (H : VEncDomain Salt G Lbl q κ →
     pure (saltedVEncVerify g H a (skT • g) out.lbl out.stmt out.ct out.proof &&
       (saltedVEncDecrypt g H a skT out.lbl out.stmt out.ct).isNone) := by
   let prf := out.proof
-  simp only [soundExpTail, run_bind, run_query, run_queryFin, run_pure, pure_bind]
+  simp only [soundExpTail, run_bind, run_query, run_pi_query, run_pure, pure_bind]
   refine congrArg pure (congrArg₂ (· && ·) ?_ ?_)
   · simp only [saltedVEncVerify, saltedVEncVerifyWith]
     refine congrArg (_ && ·) (Bool.eq_iff_iff.mpr ?_)
@@ -139,7 +140,7 @@ private theorem run_falseStmtExp_tail_eq (g : G) (H : VEncDomain Salt G Lbl q κ
     (falseStmtExpTail g a skT out).run (fun d => pure (H d)) =
     pure (saltedVEncVerify g H a (skT • g) out.lbl out.stmt out.ct out.proof &&
       @decide (¬ ∃ w : ZMod q, w • g = out.stmt) (Classical.propDecidable _)) := by
-  simp only [falseStmtExpTail, run_bind, run_query, run_queryFin, run_pure, pure_bind,
+  simp only [falseStmtExpTail, run_bind, run_query, run_pi_query, run_pure, pure_bind,
     saltedVEncVerify, saltedVEncVerifyWith]
 
 private theorem card_badChal_sound_le [NeZero q] (g : G)
@@ -197,7 +198,7 @@ private theorem card_badChal_falseStmt_le [Fact q.Prime] (g : G)
 
 private theorem bfrom_sound_generic_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [Fintype Lbl] [DecidableEq Lbl] [NeZero q] {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
+    (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     {B : VEncSoundOnline Salt G Lbl q κ} (hB : ∀ c, (B c).IsQueryBounded T)
     (cond : (VEncDomain Salt G Lbl q κ → VEncRange q κ) → Salt → ZMod q →
@@ -272,11 +273,15 @@ private theorem bfrom_sound_generic_le [Fintype Salt] [Nonempty Salt] [Decidable
   refine add_le_add (div_le_div_of_nonneg_right ?_ (by positivity)) le_rfl
   have hcard_le : (Finset.univ.filter fun p : Salt × ZMod q => (p.1, p.2 • g) ∈ badPairs).card ≤
       P := by
-    refine (Finset.card_le_card_of_injOn (fun p : Salt × ZMod q => (p.1, p.2 • g))
-      (t := badPairs) (fun _ hp => (Finset.mem_filter.mp hp).2) fun ⟨a1, k1⟩ _ ⟨a2, k2⟩ _ h => by
-        simp only [Prod.mk.injEq] at h
-        exact Prod.ext h.1 (hg h.2)).trans ?_
-    exact Finset.card_image_le.trans O.card_le
+    by_cases hP : 0 < P
+    · refine (Finset.card_le_card_of_injOn (fun p : Salt × ZMod q => (p.1, p.2 • g))
+        (t := badPairs) (fun _ hp => (Finset.mem_filter.mp hp).2) fun ⟨a1, k1⟩ _ ⟨a2, k2⟩ _ h => by
+          simp only [Prod.mk.injEq] at h
+          exact Prod.ext h.1 (hg hP h.2)).trans ?_
+      exact Finset.card_image_le.trans O.card_le
+    · have hP0 : P = 0 := Nat.eq_zero_of_not_pos hP
+      have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hP0 ▸ O.card_le))
+      simp [badPairs, hempty, hP0]
   exact_mod_cast hcard_le
 
 end Bridges
@@ -291,12 +296,12 @@ variable {Salt G Lbl : Type} {q κ : ℕ}
   [Fintype Lbl] [DecidableEq Lbl]
 
 /-- **BF-ROM Unconditional Decryption-Extractability / Soundness Bound.**
-Assuming `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`), for every
+Assuming `g` has order `q` when `0 < P`, for every
 `P`-bit-fixing oracle `O` and every `T`-query adversary `B`, the probability of producing a
 verifying `(ct, proof)` for which checked trustee decryption `saltedVEncDecrypt` fails to recover a
 valid discrete logarithm of `stmt` is at most `P / (|Salt| * q) + (T + 1) / 2 ^ kappa`. -/
 public theorem bfrom_saltedVEncSound_le [NeZero q] {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
+    (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     {B : VEncSoundOnline Salt G Lbl q κ} (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedVEncSoundExp g) B) : ℝ) ≤
@@ -320,11 +325,11 @@ public theorem bfrom_saltedVEncSound_le [NeZero q] {P T : ℕ} (g : G)
   simpa only [bfromGame_eq, saltedVEncSoundExp, soundExpTail] using h
 
 /-- **BF-ROM Unconditional False-Statement Soundness Bound (Prime `q`).**
-Assuming `q` is prime and `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k * g)`),
+Assuming `q` is prime, and `g` has order `q` when `0 < P`,
 the joint Schnorr and cut-and-choose check sharpens the online soundness error on false statements
 `not exists w, w * g = stmt` to `(T + 1) / (q * 2 ^ kappa)`. -/
 public theorem bfrom_saltedVEncFalseStmt_le [Fact q.Prime] {P T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
+    (hg : 0 < P → Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     {B : VEncSoundOnline Salt G Lbl q κ} (hB : ∀ c, (B c).IsQueryBounded T) :
     (Game.succProbability (bfromGame O (saltedVEncFalseStmtExp g) B) : ℝ) ≤

@@ -25,7 +25,9 @@ presampling theorems (`Cslib.Crypto.AIROM.Core` and `Cslib.Crypto.AIROM.PolyLift
 `(S, T)`-`AI-ROM` bounds, junk-free `S = 0` pure-ROM corollaries, and asymptotic `Negligible`
 bounds.
 
-**Scope disclosure for secrecy bounds:** `airom_saltedVEncRealRand_of_cdh_le`,
+**Scope disclosure for secrecy bounds:** Ciphertext secrecy covers `ct` alone (excluding the
+publicly verifiable consistency proof, which binds `stmt = w * g`).
+`airom_saltedVEncRealRand_of_cdh_le`,
 `airom_saltedVEncLR_of_cdh_le`, `rom_saltedVEncRealRand_of_cdh_le`, `rom_saltedVEncLR_of_cdh_le`,
 `negligible_airom_saltedVEncRealRand_of_cdh`, and `negligible_airom_saltedVEncLR_of_cdh` are
 conditional reduction steps, not standalone computational security theorems. Their `hcdh` premise
@@ -100,7 +102,7 @@ public theorem airom_saltedVEncRealRand_of_cdh_le {S T P : ℕ} (g : G)
     (fun _ hB => isQueryBounded_saltedVEncRealExp g Prod.fst Prod.snd hB)
     (fun _ hB => (isQueryBounded_saltedVEncRandExp g hB).mono (by omega))
     A hA hP hslack fun O σ => by
-      have h := bfrom_saltedVEncRealRand_le g hg O (A.online σ) (hA.online_bounded σ)
+      have h := bfrom_saltedVEncRealRand_le g (fun _ => hg) O (A.online σ) (hA.online_bounded σ)
       have hm := mul_le_mul_of_nonneg_left (hcdh O σ) (by positivity : (0 : ℝ) ≤ 2 * (T : ℝ))
       linarith
 
@@ -127,7 +129,7 @@ public theorem airom_saltedVEncLR_of_cdh_le {S T P : ℕ} (g : G)
     (fun _ hB => isQueryBounded_saltedVEncLRExp g false hB)
     (fun _ hB => isQueryBounded_saltedVEncLRExp g true hB)
     A hA hP hslack fun O σ => by
-      have h := bfrom_saltedVEncLR_le g hg O (A.online σ) (hA.online_bounded σ)
+      have h := bfrom_saltedVEncLR_le g (fun _ => hg) O (A.online σ) (hA.online_bounded σ)
       have hm := mul_le_mul_of_nonneg_left (hcdh O σ) (by positivity : (0 : ℝ) ≤ 4 * (T : ℝ))
       linarith
 
@@ -137,7 +139,6 @@ Without preprocessing advice, there is no `P`, `slack`, or presampling loss.
 **Scope disclosure:** Intermediate reduction step conditioned on `hcdh` over empty (`0`-fixed)
 bit-fixing oracles. -/
 public theorem rom_saltedVEncRealRand_of_cdh_le {T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : VEncAdversary Salt G Lbl State (Lbl × ZMod q) q κ 0)
     (hA : A.IsQueryBounded T) {ε : ℝ}
     (hcdh : ∀ (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) 0)
@@ -152,7 +153,8 @@ public theorem rom_saltedVEncRealRand_of_cdh_le {T : ℕ} (g : G)
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncRealExp g Prod.fst Prod.snd) A O0.vals
       σ0,
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncRandExp g) A O0.vals σ0]
-  have h := bfrom_saltedVEncRealRand_le g hg O0 (A.online σ0) (hA.online_bounded σ0)
+  have h := bfrom_saltedVEncRealRand_le g (fun h => absurd h (Nat.lt_irrefl 0)) O0 (A.online σ0)
+    (hA.online_bounded σ0)
   have hm := mul_le_mul_of_nonneg_left (hcdh O0 σ0) (by positivity : (0 : ℝ) ≤ 2 * (T : ℝ))
   simp only [Nat.cast_zero, zero_div, zero_add] at h
   linarith
@@ -163,7 +165,6 @@ Without preprocessing advice, there is no `P`, `slack`, or presampling loss.
 **Scope disclosure:** Intermediate reduction step conditioned on `hcdh` over empty (`0`-fixed)
 bit-fixing oracles. -/
 public theorem rom_saltedVEncLR_of_cdh_le {T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : VEncAdversary Salt G Lbl State (VEncLRReq Lbl q) q κ 0)
     (hA : A.IsQueryBounded T) {ε : ℝ}
     (hcdh : ∀ (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) 0)
@@ -177,7 +178,8 @@ public theorem rom_saltedVEncLR_of_cdh_le {T : ℕ} (g : G)
   rw [saltedVEncLRGame, saltedVEncLRGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncLRExp g false) A O0.vals σ0,
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncLRExp g true) A O0.vals σ0]
-  have h := bfrom_saltedVEncLR_le g hg O0 (A.online σ0) (hA.online_bounded σ0)
+  have h := bfrom_saltedVEncLR_le g (fun h => absurd h (Nat.lt_irrefl 0)) O0 (A.online σ0)
+    (hA.online_bounded σ0)
   have hm := mul_le_mul_of_nonneg_left (hcdh O0 σ0) (by positivity : (0 : ℝ) ≤ 4 * (T : ℝ))
   simp only [Nat.cast_zero, zero_div, zero_add] at h
   linarith
@@ -208,7 +210,7 @@ public theorem airom_saltedVEncSound_le {S T P : ℕ} (g : G)
   airom_to_bfrom_search_of_le (saltedVEncSoundExp g)
     (fun _ hB => isQueryBounded_saltedVEncSoundExp g hB) A hA hP hslack fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_saltedVEncSound_le g hg O (hA.online_bounded σ)
+      exact bfrom_saltedVEncSound_le g (fun _ => hg) O (hA.online_bounded σ)
 
 /-- **AI-ROM Unconditional Decryption-Extractability Bound (Factor-2 Regime).**
 Specializes `airom_saltedVEncSound_le` when `(S + slack) * (T + 2 * kappa + 1) <= P`. -/
@@ -223,13 +225,12 @@ public theorem airom_saltedVEncSound_le_two {S T P : ℕ} (g : G)
   airom_to_bfrom_search_two_of_le (saltedVEncSoundExp g)
     (fun _ hB => isQueryBounded_saltedVEncSoundExp g hB) A hA hslack hregime fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_saltedVEncSound_le g hg O (hA.online_bounded σ)
+      exact bfrom_saltedVEncSound_le g (fun _ => hg) O (hA.online_bounded σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) Unconditional Decryption-Extractability Corollary.**
 Without preprocessing advice, a `T`-query soundness adversary succeeds with probability at most
 `(T + 1) / 2 ^ kappa`, with no `P`, `slack`, or presampling factor. -/
 public theorem rom_saltedVEncSound_le {T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : VEncSoundAdversary Salt G Lbl q κ 0) (hA : A.IsQueryBounded T) :
     (Game.succProbability (saltedVEncSoundGame g A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ κ := by
@@ -238,7 +239,8 @@ public theorem rom_saltedVEncSound_le {T : ℕ} (g : G)
     ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩
   rw [saltedVEncSoundGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncSoundExp g) A O0.vals σ0]
-  have h := bfrom_saltedVEncSound_le g hg O0 (hA.online_bounded σ0)
+  have h := bfrom_saltedVEncSound_le g (fun h => absurd h (Nat.lt_irrefl 0)) O0
+    (hA.online_bounded σ0)
   simpa only [Nat.cast_zero, zero_div, zero_add] using h
 
 end ConcreteSoundness
@@ -263,7 +265,7 @@ public theorem airom_saltedVEncFalseStmt_le {S T P : ℕ} (g : G)
   airom_to_bfrom_search_of_le (saltedVEncFalseStmtExp g)
     (fun _ hB => isQueryBounded_saltedVEncFalseStmtExp g hB) A hA hP hslack fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_saltedVEncFalseStmt_le g hg O (hA.online_bounded σ)
+      exact bfrom_saltedVEncFalseStmt_le g (fun _ => hg) O (hA.online_bounded σ)
 
 /-- **AI-ROM Unconditional False-Statement Soundness Bound (Prime `q`, Factor-2 Regime).** -/
 public theorem airom_saltedVEncFalseStmt_le_two {S T P : ℕ} (g : G)
@@ -278,12 +280,11 @@ public theorem airom_saltedVEncFalseStmt_le_two {S T P : ℕ} (g : G)
   airom_to_bfrom_search_two_of_le (saltedVEncFalseStmtExp g)
     (fun _ hB => isQueryBounded_saltedVEncFalseStmtExp g hB) A hA hslack hregime fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_saltedVEncFalseStmt_le g hg O (hA.online_bounded σ)
+      exact bfrom_saltedVEncFalseStmt_le g (fun _ => hg) O (hA.online_bounded σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) Unconditional False-Statement Soundness Corollary (Prime `q`).**
 -/
 public theorem rom_saltedVEncFalseStmt_le {T : ℕ} (g : G)
-    (hg : Function.Injective (fun k : ZMod q => k • g))
     (A : VEncSoundAdversary Salt G Lbl q κ 0) (hA : A.IsQueryBounded T) :
     (Game.succProbability (saltedVEncFalseStmtGame g A) : ℝ) ≤
       ((T + 1 : ℕ) : ℝ) / ((q : ℝ) * (2 : ℝ) ^ κ) := by
@@ -292,7 +293,8 @@ public theorem rom_saltedVEncFalseStmt_le {T : ℕ} (g : G)
     ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩
   rw [saltedVEncFalseStmtGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) (saltedVEncFalseStmtExp g) A O0.vals σ0]
-  have h := bfrom_saltedVEncFalseStmt_le g hg O0 (hA.online_bounded σ0)
+  have h := bfrom_saltedVEncFalseStmt_le g (fun h => absurd h (Nat.lt_irrefl 0)) O0
+    (hA.online_bounded σ0)
   simpa only [Nat.cast_zero, zero_div, zero_add] using h
 
 end ConcreteFalseStmt
@@ -394,7 +396,7 @@ public theorem negligible_airom_saltedVEncRealRand_of_cdh {S T : ℕ → ℕ} {�
       Game.advantage (saltedVEncRealGame (g n) (A n)) (saltedVEncRandGame (g n) (A n)) :=
   negligible_airom_secrecy_lift (c := 2) _ hT hκ hSD hε
     (fun d => by
-      filter_upwards [hg, hA, hcdh d] with n hgn hAn hcn hS0
+      filter_upwards [hA, hcdh d] with n hAn hcn hS0
       have hgen : ∀ (s : ℕ)
           (As : VEncAdversary (Salt n) (G n) (Lbl n) (State n) (Lbl n × ZMod (q n)) (q n) (κ n) s),
           As.IsQueryBounded (T n) →
@@ -407,7 +409,7 @@ public theorem negligible_airom_saltedVEncRealRand_of_cdh {S T : ℕ → ℕ} {�
           (Game.advantage (saltedVEncRealGame (g n) As) (saltedVEncRandGame (g n) As) : ℝ) ≤
             ((2 : ℝ≥0) : ℝ) * (((T n : ℝ≥0) * ε d n : ℝ≥0) : ℝ) := by
         rintro _ As hAs hc rfl
-        have h := rom_saltedVEncRealRand_of_cdh_le (g n) hgn As hAs
+        have h := rom_saltedVEncRealRand_of_cdh_le (g n) As hAs
           (cast_zero_bfrom_cdh_le (g n) As.online hc)
         push_cast at h ⊢
         linarith
@@ -446,7 +448,7 @@ public theorem negligible_airom_saltedVEncLR_of_cdh {S T : ℕ → ℕ} {ε : �
       Game.advantage (saltedVEncLRGame (g n) false (A n)) (saltedVEncLRGame (g n) true (A n)) :=
   negligible_airom_secrecy_lift (c := 4) _ hT hκ hSD hε
     (fun d => by
-      filter_upwards [hg, hA, hcdh d] with n hgn hAn hcn hS0
+      filter_upwards [hA, hcdh d] with n hAn hcn hS0
       have hgen : ∀ (s : ℕ)
           (As : VEncAdversary (Salt n) (G n) (Lbl n) (State n) (VEncLRReq (Lbl n) (q n)) (q n)
             (κ n) s),
@@ -460,7 +462,7 @@ public theorem negligible_airom_saltedVEncLR_of_cdh {S T : ℕ → ℕ} {ε : �
           (Game.advantage (saltedVEncLRGame (g n) false As) (saltedVEncLRGame (g n) true As) : ℝ) ≤
             ((4 : ℝ≥0) : ℝ) * (((T n : ℝ≥0) * ε d n : ℝ≥0) : ℝ) := by
         rintro _ As hAs hc rfl
-        have h := rom_saltedVEncLR_of_cdh_le (g n) hgn As hAs
+        have h := rom_saltedVEncLR_of_cdh_le (g n) As hAs
           (cast_zero_bfrom_cdh_le (g n) As.online hc)
         push_cast at h ⊢
         linarith
@@ -557,13 +559,13 @@ public theorem negligible_airom_saltedVEncSound {S T : ℕ → ℕ}
   negligible_airom_sound_lift (qMul := fun n => T n + 2 * κ n + 1)
     (tail := fun n => ((2 : ℝ≥0) ^ κ n)⁻¹) hT (by fun_prop) hSaltQ hκExp
     (by
-      filter_upwards [hg, hA] with n hgn hAn hS0
+      filter_upwards [hA] with n hAn hS0
       have hgen : ∀ (s : ℕ) (As : VEncSoundAdversary (Salt n) (G n) (Lbl n) (q n) (κ n) s),
           As.IsQueryBounded (T n) → s = 0 →
           (Game.succProbability (saltedVEncSoundGame (g n) As) : ℝ) ≤
             ((T n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ κ n := by
         rintro _ As hAs rfl
-        exact rom_saltedVEncSound_le (g n) hgn As hAs
+        exact rom_saltedVEncSound_le (g n) As hAs
       simpa only [div_eq_mul_inv, NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat] using
         hgen (S n) (A n) hAn hS0)
     (by
@@ -598,13 +600,13 @@ public theorem negligible_airom_saltedVEncFalseStmt {S T : ℕ → ℕ}
   negligible_airom_sound_lift (qMul := fun n => T n + κ n + 1)
     (tail := fun n => ((q n : ℝ≥0) * (2 : ℝ≥0) ^ κ n)⁻¹) hT (by fun_prop) hSaltQ hκQExp
     (by
-      filter_upwards [hg, hA] with n hgn hAn hS0
+      filter_upwards [hA] with n hAn hS0
       have hgen : ∀ (s : ℕ) (As : VEncSoundAdversary (Salt n) (G n) (Lbl n) (q n) (κ n) s),
           As.IsQueryBounded (T n) → s = 0 →
           (Game.succProbability (saltedVEncFalseStmtGame (g n) As) : ℝ) ≤
             ((T n + 1 : ℕ) : ℝ) / ((q n : ℝ) * (2 : ℝ) ^ κ n) := by
         rintro _ As hAs rfl
-        exact rom_saltedVEncFalseStmt_le (g n) hgn As hAs
+        exact rom_saltedVEncFalseStmt_le (g n) As hAs
       simpa only [div_eq_mul_inv, NNReal.coe_inv, NNReal.coe_mul, NNReal.coe_natCast,
         NNReal.coe_pow, NNReal.coe_ofNat] using hgen (S n) (A n) hAn hS0)
     (by

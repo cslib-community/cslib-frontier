@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
 public import CslibFrontier.Languages.Probabilistic.Oracle.Trace
+public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Salted Verifiable Encryption: Secrecy and Soundness Experiments, Reduction, and Query Bounds
@@ -163,8 +164,10 @@ variable {Salt G Lbl State Req : Type} {q κ : ℕ} [AddCommGroup G] [Module (ZM
   | .challenge req st =>
     let lbl := selLbl req
     let w := selWitness req
-    let m0 ← queryFin κ fun i => (a, .enc pkT (r0 i • g) (r0 i • pkT) lbl i false)
-    let m1 ← queryFin κ fun i => (a, .enc pkT (r1 i • g) (r1 i • pkT) lbl i true)
+    let m0 ← OracleComp.pi fun i : Fin κ =>
+      ProbOracleComp.query (a, .enc pkT (r0 i • g) (r0 i • pkT) lbl i false)
+    let m1 ← OracleComp.pi fun i : Fin κ =>
+      ProbOracleComp.query (a, .enc pkT (r1 i • g) (r1 i • pkT) lbl i true)
     let ct : VEncCiphertext G q κ :=
       { left := fun i => ⟨r0 i • g, w0 i + (m0 i).1⟩
         right := fun i => ⟨r1 i • g, (w - w0 i) + (m1 i).1⟩ }
@@ -332,10 +335,10 @@ recover any discrete logarithm of `stmt`. -/
   let resp := prf.resp
   let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, .proof pkT out.lbl out.stmt com)
-  let m0 ← queryFin κ fun i =>
-    (a, .enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
-  let m1 ← queryFin κ fun i =>
-    (a, .enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
+  let m0 ← OracleComp.pi fun i : Fin κ =>
+    ProbOracleComp.query (a, .enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
+  let m1 ← OracleComp.pi fun i : Fin κ =>
+    ProbOracleComp.query (a, .enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
   let verified :=
     decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
@@ -367,10 +370,10 @@ recover any discrete logarithm of `stmt`. -/
   let resp := prf.resp
   let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, .proof pkT out.lbl out.stmt com)
-  let masks ← queryFin κ fun i =>
+  let masks ← OracleComp.pi fun i : Fin κ =>
     let b := chal.2 i
     let br := if b then right i else left i
-    (a, .enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
+    ProbOracleComp.query (a, .enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
   let verified :=
     decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
@@ -440,8 +443,8 @@ public theorem isQueryBounded_saltedVEncRealExp {T : ℕ} (g : G) (selLbl : Req 
   cases resp with
   | guess b => exact .pure b _
   | challenge req st =>
-    refine ((isQueryBounded_queryFin κ _).bind fun m0 =>
-      (isQueryBounded_queryFin κ _).bind fun m1 =>
+    refine ((isQueryBounded_pi_query _).bind fun m0 =>
+      (isQueryBounded_pi_query _).bind fun m1 =>
         (hB _).bind (m := 0) fun resp2 => ?_).mono (by omega)
     cases resp2 with
     | guess b => exact .pure b 0
@@ -484,8 +487,8 @@ public theorem isQueryBounded_saltedVEncSoundExp [DecidableEq G] {T : ℕ} (g : 
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skT =>
       (hB ⟨a, skT • g⟩).bind fun out =>
         (IsQueryBounded.query _).bind fun _ =>
-          (isQueryBounded_queryFin κ _).bind fun _ =>
-            (isQueryBounded_queryFin κ _).bind fun _ => .pure _ 0).mono (by omega)
+          (isQueryBounded_pi_query _).bind fun _ =>
+            (isQueryBounded_pi_query _).bind fun _ => .pure _ 0).mono (by omega)
 
 /-- `saltedVEncFalseStmtExp` lifts a `T`-query adversary to `T + kappa + 1` queries. -/
 public theorem isQueryBounded_saltedVEncFalseStmtExp [DecidableEq G] {T : ℕ} (g : G)
@@ -496,7 +499,7 @@ public theorem isQueryBounded_saltedVEncFalseStmtExp [DecidableEq G] {T : ℕ} (
     (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skT =>
       (hB ⟨a, skT • g⟩).bind fun out =>
         (IsQueryBounded.query _).bind fun _ =>
-          (isQueryBounded_queryFin κ _).bind fun _ => .pure _ 0).mono (by omega)
+          (isQueryBounded_pi_query _).bind fun _ => .pure _ 0).mono (by omega)
 
 end Experiments
 

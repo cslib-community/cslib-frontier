@@ -62,7 +62,7 @@ public structure VEncSecSample (Salt : Type) (q κ : ℕ) where
   a1 : Fin κ → ZMod q
 
 /-- Equivalence between `VEncSecSample` and a nested product. -/
-public def vencSecSampleEquiv (Salt : Type) (q κ : ℕ) :
+private def vencSecSampleEquiv (Salt : Type) (q κ : ℕ) :
     VEncSecSample Salt q κ ≃
       Salt × ZMod q × ZMod q × (Fin κ → ZMod q) × (Fin κ → ZMod q) where
   toFun s := (s.salt, s.skT, s.rStar, s.a0, s.a1)
@@ -73,7 +73,9 @@ public def vencSecSampleEquiv (Salt : Type) (q κ : ℕ) :
 
 public instance {Salt : Type} {q κ : ℕ} [Fintype Salt] [NeZero q] :
     Fintype (VEncSecSample Salt q κ) :=
-  Fintype.ofEquiv _ (vencSecSampleEquiv Salt q κ).symm
+  Fintype.ofEquiv (Salt × ZMod q × ZMod q × (Fin κ → ZMod q) × (Fin κ → ZMod q))
+    ⟨fun | (a, skT, rStar, a0, a1) => ⟨a, skT, rStar, a0, a1⟩,
+      fun s => (s.salt, s.skT, s.rStar, s.a0, s.a1), fun _ => rfl, fun _ => rfl⟩
 
 public instance {Salt : Type} {q κ : ℕ} [Nonempty Salt] :
     Nonempty (VEncSecSample Salt q κ) :=
