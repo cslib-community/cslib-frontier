@@ -214,24 +214,6 @@ end UnsaltedBound
 
 /-! ### Concrete Salted-vs-Unsalted Separation and Non-Vacuity Witnesses -/
 
-private theorem vrf_sep_arith {T : ℕ} {ε adv : ℝ} (hT : T ≤ 1) (hε : ε ≤ 1 / 16)
-    (h : adv ≤ (16384 : ℝ) /
-        ((Fintype.card (BitString 20) : ℝ) * (Fintype.card (BitString 2) : ℝ)) +
-      ε + 2 * Real.log 2 * ((8 : ℝ) + 4) * (((1 + 2) * T + (1 + 1) : ℕ) : ℝ) / (16384 : ℝ) +
-      (2 : ℝ) ^ (-(4 : ℝ))) : adv < 1 / 4 := by
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hSK : Fintype.card (BitString 2) = 4 := by norm_num [BitString.card]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  have hTexp : (((1 + 2) * T + (1 + 1) : ℕ) : ℝ) ≤ 5 := by exact_mod_cast (by omega : 3 * T + 2 ≤ 5)
-  have hterm : 2 * Real.log 2 * ((8 : ℝ) + 4) * (((1 + 2) * T + (1 + 1) : ℕ) : ℝ) / (16384 : ℝ) ≤
-      2 * 1 * (8 + 4) * 5 / 16384 := by
-    have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-    gcongr
-  rw [hSalt, hSK, h2pow] at h
-  norm_num at h hterm ⊢
-  linarith
-
 /-- **Salted vs. Unsalted Public-Key VRF Separation Witness.** On `keyedBitStringVRFSpec 2`
 (`PK = SK = Proof = Out = BitString 2`, `X = Bool`), `S = 8`, and `q = 1`:
 1. On `Salt = Unit`, `unsaltedVrfTableAdversary` makes `0` RO queries (hence `IsQueryBounded 1`),
@@ -270,15 +252,17 @@ public theorem salted_vs_unsalted_vrf_separation :
     norm_num
   have hinj : Function.Injective spec.pkOf := Function.injective_id
   refine ⟨⟨hS, isQueryBounded_unsaltedVrfTableAdversary spec false hS, ?_⟩,
-    fun A hA => vrf_sep_arith (T := 0) (ε := 0) (by omega) (by norm_num) <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective_of_hit_le (q := 1)
-        (P := 16384) (ε := 0) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
+    fun A hA => salted_sep_arith
+      (airom_saltedVrf_le_of_injective_of_hit_le (q := 1) (P := 16384) (ε := 0) spec hinj A hA
+        (by norm_num) (slack := 4) (by norm_num) fun O σ => by
           rw [succProbability_saltedVrfHit_eq_zero_of_zero_queries O spec ($ᵗ BitString 2)
             (hA.online_bounded σ)]
-          simp,
-    fun A hA hHit => vrf_sep_arith (T := 1) (ε := 1 / 16) le_rfl le_rfl <| by
-      simpa only [Nat.cast_ofNat] using airom_saltedVrf_le_of_injective_of_hit_le (q := 1)
-        (P := 16384) (ε := 1 / 16) spec hinj A hA (by norm_num) (slack := 4) (by norm_num) hHit⟩
+          simp)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card]),
+    fun A hA hHit => salted_sep_arith
+      (airom_saltedVrf_le_of_injective_of_hit_le (q := 1) (P := 16384) (ε := 1 / 16) spec hinj
+        A hA (by norm_num) (slack := 4) (by norm_num) hHit)
+      (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])⟩
   have h := advantage_unsaltedVrfTableAdversary_eq spec ($ᵗ BitString 2) 1 false hS
   rw [BitString.card] at h
   norm_num at h ⊢
@@ -389,17 +373,12 @@ private example :
   intro spec A
   have hA : A.IsQueryBounded 1 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ => probeFalseOnline_isQueryBounded 2
-  have hb := airom_saltedVrf_le_of_injective_of_hit_le (q := 1) (P := 16384) (ε := 0) spec
-    Function.injective_id A hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
-      rw [succProb_probeFalse_hit_eq_zero O]
-      simp
-  have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := BitString.card
-  have hSK : Fintype.card (BitString 2) = 4 := by norm_num [BitString.card]
-  have hlog : Real.log 2 ≤ 1 := by linarith [Real.log_le_sub_one_of_pos two_pos]
-  have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by norm_num [Real.rpow_neg zero_le_two]
-  rw [hSalt, hSK, h2pow] at hb
-  norm_num at hb ⊢
-  linarith
+  exact salted_sep_arith
+    (airom_saltedVrf_le_of_injective_of_hit_le (q := 1) (P := 16384) (ε := 0) spec
+      Function.injective_id A hA (by norm_num) (slack := 4) (by norm_num) fun O _ => by
+        rw [succProb_probeFalse_hit_eq_zero O]
+        simp)
+    (by norm_num) (by positivity) (by positivity) (by norm_num [BitString.card])
 
 /-- Non-vacuity check 4: closed asymptotic `AI-ROM` instantiation with `S n = n + 1 > 0`,
 `q n = 1`, `T n = 1`, and `Salt n = SK n = BitString n`. -/
