@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
+import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice -- shake: keep
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonBFROM
 import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM

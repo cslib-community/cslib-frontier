@@ -20,7 +20,7 @@ This module provides reusable `ProbOracleComp` and `cylinderAcc` lemmas used to 
 `BF-ROM` signer-anonymity bounds for salted random-oracle group signatures:
 
 * `Cslib.Crypto.AIROM.SaltedGroupSig.queriesSatisfy_simulate_overrideHandler`: any program simulated
-  through `overrideHandler target val` satisfies `QueriesSatisfy (· ≠ Sum.inr target)`.
+  through `overrideHandler target val` satisfies `QueriesSatisfy (fun q => q != Sum.inr target)`.
 * `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_insert_eq_of_neverQueries`: exact scaling of
   `cylinderAcc` when adding an unqueried, unfixed coordinate to the cylinder.
 * `Cslib.Crypto.AIROM.SaltedGroupSig.cylinderAcc_sample_congr`,
@@ -285,7 +285,7 @@ public theorem runWithHitFlag_query_ne {β : Type} [DecidableEq D] {target d : D
     OracleComp.query (Sum.inr d) >>= fun r => k r flag
   simp [hne]
 
-/-- `runWithHitFlag` preserves `OracleComp.QueriesSatisfy (· ≠ Sum.inr x)`. -/
+/-- `runWithHitFlag` preserves `OracleComp.QueriesSatisfy (fun q => q != Sum.inr x)`. -/
 public theorem queriesSatisfy_runWithHitFlag {α β : Type} [DecidableEq D] {x target : D}
     {prog : ProbOracleComp (fun _ : D => R) α}
     {k : α → Bool → ProbOracleComp (fun _ : D => R) β}
