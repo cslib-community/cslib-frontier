@@ -22,7 +22,11 @@ register_result "hennie-stearns-two-tape-simulation" where
   ]
   theorems := [Turing.MultiTapeTM.hennieStearns_recorded_prefix,
     Turing.MultiTapeTM.hennieStearns_prefix, Turing.MultiTapeTM.hennieStearns_spec]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent AI primary-source PASS by hennie-stearns-primary-source-final \
+    on commit c875e17d928a874994e1f56d7f815aa08ce21ab7. Checked Hennie–Stearns, JACM 13(4) \
+    (1966), Theorem 1 (printed p. 541), and Arora–Barak, January 8, 2007 draft, Theorem 1.13. \
+    Source review: https://github.com/cslib-community/cslib-frontier/pull/26372#issuecomment-8311053979"
   scope := "Independent formulation in the native multitape model. Theorem 1 of Hennie–Stearns \
     (1966), printed p. 541, is background: the paper sets I/O aside and counts two tapes. \
     Here both machines have a separate read-only input tape and write-only output tape. \

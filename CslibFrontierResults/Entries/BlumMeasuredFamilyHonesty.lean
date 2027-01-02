@@ -29,7 +29,9 @@ register_result "blum-measured-family-honesty" where
     Classical Recursion Theory, Vol. II \
     (1999), author PDF SHA-256 e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
     https://github.com/cslib-community/cslib-frontier/pull/25124#issuecomment-8259211854. \
-    Statement unchanged at landed commit d88ddb94491955242bd25541a874fb0e0b076729."
+    Statement unchanged at landed commit d88ddb94491955242bd25541a874fb0e0b076729. \
+    Earlier context (original #25084 honesty audit): \
+    https://github.com/cslib-community/cslib-frontier/pull/25084#issuecomment-8257401298"
   scope := "For any Blum measure on Nat.Partrec.Code and any family of partial functions on \
     the natural numbers with a Primcodable index type and a uniformly computable graph, one total \
     computable g bounds a program for each member on defined inputs at or above a cutoff that \
