@@ -18,7 +18,7 @@ import Mathlib.Tactic.FieldSimp
 
 Internal probability lemmas splitting a uniform per-key slice
 `PolyAEADInput N -> PolyAEADOut Msg HK Tag` into independent uniform `(fPad, fKey, fMask)` tables,
-re-sampling a single coordinate of a uniform table, conditioning on finite and product cylinder
+re-sampling a single coordinate of a uniform table, indicator-weighted finite and product cylinder
 events, and evaluating fresh-nonce one-time-pad shifts.
 -/
 
@@ -233,7 +233,7 @@ public theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
     rw [hcomm]
     simp_rw [ih, ← Finset.mul_sum, mul_left_comm c]
 
-/-- Preserve a nonnegatively weighted finite-sum upper bound past a private `ProbComp` bind. -/
+/-- Preserve a weighted finite-sum upper bound past a private `ProbComp` bind. -/
 public theorem sum_mul_prob_bind_le {X α : Type} [Fintype X]
     (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool)
     {Bnd : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] ≤ Bnd) :
@@ -255,8 +255,8 @@ public theorem sum_mul_prob_bind_le {X α : Type} [Fintype X]
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
       inv_mul_cancel_left₀ (by positivity)]
 
-/-- Product-table expectation conditioned on both `fPad` and `fMask` agreeing with `(zP, zT)` on
-the cylinder `J`. -/
+/-- Product-table expectation indicator-weighted on both `fPad` and `fMask` agreeing with `(zP, zT)`
+on the cylinder `J`. -/
 public noncomputable def cpaCylAvg {N Msg Tag : Type} [Fintype N] [DecidableEq N]
     [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
     (J : Finset N) (zP : N → Msg) (zT : N → Tag)
@@ -310,7 +310,7 @@ public theorem cpaCylAvg_const {N Msg Tag : Type} [Fintype N] [DecidableEq N]
   unfold cpaCylAvg
   simp_rw [sum_uniform_cylinder_const J zT _, sum_uniform_cylinder_const J zP _, mul_assoc]
 
-/-- Unfold `cpaCylAvg` on the empty cylinder `∅`. -/
+/-- Unfold `cpaCylAvg` on the empty cylinder. -/
 public theorem cpaCylAvg_empty {N Msg Tag : Type} [Fintype N] [DecidableEq N]
     [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
     (zP : N → Msg) (zT : N → Tag) (φ : (N → Msg) → (N → Tag) → ℝ) :
