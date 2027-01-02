@@ -1,13 +1,14 @@
 /-
 Copyright (c) 2026 Alexej Hörner. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Alexej Hörner
+Authors: Alexej Hörner, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.AffineForm
+public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
 import CslibFrontier.Foundations.BooleanAnalysis.FourierDegree
@@ -29,26 +30,45 @@ If `m` affine forms `L_j(x) = b_j + ∑ₖ a_{jk} xₖ` on the cube `{±1}^n` sl
 `a = 3`, `k = ⌊log₃ n⌋` for `n ≥ 3`. Only inequality (2) is formalized here; inequality (1) for
 general parameters is not stated.
 
-The proof follows §2 of the source. The commutator inequality (Lemma 2.1) is proved by finite sums
-over the cube, splitting a function into its average `coordExpect` and its `derivative` in one
-coordinate, instead of by Fourier analysis. Lemma 2.2 assigns every edge to the row that minimises
-`|L_j(x) L_j(x^i)| / a_{ji}²`, and Lemma 2.3 averages over states `s ∈ {0, …, k}^m` with
-geometric weights. Expectations of the source are replaced by unnormalised sums over the cube.
-Forms that vanish on a vertex are first moved off the cube by a small shift of their offsets.
-For `n = 0` the bound is trivial (`Nat.log 3 0 = 0`).
+More generally, any `m` forms leave some vertex on at most `49 m ⌈log₂ (64 m)⌉` sliced edges, in
+every dimension. This is Theorem 1.1(a) of [AnthropicCryptoNotes2026HypercubeSlicing], whose
+introduction remarks that the proof of [WangZhang2026] gives this order with small changes; it is
+proved here that way.
+
+The proof follows §2 of [WangZhang2026]. The commutator inequality (Lemma 2.1) is proved by finite
+sums over the cube, splitting a function into its average `coordExpect` and its `derivative` in
+one coordinate, instead of by Fourier analysis. Lemma 2.2 assigns every sliced edge to the row
+that minimises `|L_j(x) L_j(x^i)| / a_{ji}²`, and Lemma 2.3 averages over states
+`s ∈ {0, …, k}^m` with geometric weights. Expectations of the source are replaced by unnormalised
+sums over the cube. Forms that vanish on a vertex are first moved off the cube by a small shift of
+their offsets, which keeps every sliced edge sliced. For `n = 0` the bound is trivial
+(`Nat.log 3 0 = 0`).
+
+For the vertex bound the same quantities are restricted to the sliced edges. On the sliced edges
+in direction `i` the mass of `F_s` exceeds its overlap by at most twice the energy, so
+`∑_{i,j} f_{ji}(s)` is at least the `F_s²`-weighted number of sliced edges minus `2 |s|`. The
+states are averaged at `k = ⌊log₃ 4m⌋` over those with all exponents positive, which carry at
+least half of the weight and need no boundary term in Lemma 2.3. This gives
+`(40 ⌊log₃ 4m⌋ + 12) m`, which is at most `49 m ⌈log₂ (64 m)⌉`.
 
 ## Main definitions
 
-- `Slices b a`: the forms `affineForm (b j) (a j)` slice every edge of the cube strictly.
+- `Sliced b a x i`: some form `affineForm (b j) (a j)` slices the edge `{x, x^i}` strictly.
+- `Slices b a`: the forms slice every edge of the cube strictly.
+- `slicedEdgesAt b a x`: the number of sliced edges at the vertex `x`.
 
 ## Main results
 
 - `slicing_bound`: if `Slices b a` holds for `m` forms on `Fin n → Bool`, then
   `n ≤ (20 * Nat.log 3 n + 8) * m` ([WangZhang2026], Theorem 1.1, inequality (2)).
+- `exists_slicedEdgesAt_le`: for any `m` forms some vertex `x` has
+  `slicedEdgesAt b a x ≤ 49 * m * Nat.clog 2 (64 * m)`
+  ([AnthropicCryptoNotes2026HypercubeSlicing], Theorem 1.1(a)).
 
 ## References
 
 - [WangZhang2026]
+- [AnthropicCryptoNotes2026HypercubeSlicing]
 -/
 
 public section
@@ -59,12 +79,24 @@ open Finset Function
 
 /-! ### Affine forms and edge slicing -/
 
+/-- The edge `{x, x^i}` of the cube `Fin n → Bool` is **sliced** by the forms
+`affineForm (b j) (a j)`, `j : Fin m`: some form takes values of opposite strict signs at `x` and
+at `x` with bit `i` flipped. -/
+@[expose] def Sliced {n m : ℕ} (b : Fin m → ℝ) (a : Fin m → Fin n → ℝ) (x : Fin n → Bool)
+    (i : Fin n) : Prop :=
+  ∃ j, affineForm (b j) (a j) x * affineForm (b j) (a j) (update x i (!x i)) < 0
+
 /-- The forms `affineForm (b j) (a j)`, `j : Fin m`, **slice every edge** of the cube
-`Fin n → Bool` strictly: for every vertex `x` and coordinate `i`, some form takes values of
-opposite strict signs at `x` and at `x` with bit `i` flipped. -/
+`Fin n → Bool` strictly: every edge `{x, x^i}` is `Sliced`. -/
 @[expose] def Slices {n m : ℕ} (b : Fin m → ℝ) (a : Fin m → Fin n → ℝ) : Prop :=
-  ∀ (x : Fin n → Bool) (i : Fin n), ∃ j,
-    affineForm (b j) (a j) x * affineForm (b j) (a j) (update x i (!x i)) < 0
+  ∀ (x : Fin n → Bool) (i : Fin n), Sliced b a x i
+
+open Classical in
+/-- The number of **sliced edges at the vertex** `x`: the coordinates `i` whose edge `{x, x^i}`
+is `Sliced`. -/
+@[expose] noncomputable def slicedEdgesAt {n m : ℕ} (b : Fin m → ℝ) (a : Fin m → Fin n → ℝ)
+    (x : Fin n → Bool) : ℕ :=
+  #{i | Sliced b a x i}
 
 /-! ### Lemma 2.1: the commutator inequality, by finite sums -/
 
@@ -126,6 +158,32 @@ private theorem overlap_eq (i : ι) (F : (ι → Bool) → ℝ) :
 
 private theorem overlap_le_mass (i : ι) (F : (ι → Bool) → ℝ) : overlap i F ≤ mass F :=
   overlap_eq i F ▸ by linarith [energy_nonneg i F]
+
+/-- On a set `S` of vertices closed under flipping bit `i`, the mass of `F` exceeds the overlap
+across the edges in direction `i` by at most twice the energy. -/
+private theorem sum_ite_sq_le (i : ι) (F : (ι → Bool) → ℝ) (S : (ι → Bool) → Prop)
+    [DecidablePred S] (hS : ∀ x, S (update x i (!x i)) ↔ S x) :
+    ∑ x, (if S x then F x ^ 2 else 0) ≤
+      ∑ x, (if S x then F x * F (update x i (!x i)) else 0) + 2 * energy i F := by
+  have hflip : ∑ x, (if S x then F (update x i (!x i)) ^ 2 else 0) =
+      ∑ x, (if S x then F x ^ 2 else 0) := by
+    have h := sum_update_not i fun x => if S x then F x ^ 2 else 0
+    simp only [hS] at h
+    exact h
+  have hle : ∑ x, (if S x then (F x - F (update x i (!x i))) ^ 2 else 0) ≤ 4 * energy i F := by
+    rw [energy_eq]
+    refine (sum_le_sum fun x _ => ?_).trans_eq (by ring :
+      ∑ x, (F x - F (update x i (!x i))) ^ 2 = 4 * (1 / 4 * ∑ x, (F x - F (update x i (!x i))) ^ 2))
+    split_ifs
+    · exact le_rfl
+    · exact sq_nonneg _
+  have hexp : ∑ x, (if S x then (F x - F (update x i (!x i))) ^ 2 else 0) =
+      ∑ x, (if S x then F x ^ 2 else 0) + ∑ x, (if S x then F (update x i (!x i)) ^ 2 else 0) -
+        2 * ∑ x, (if S x then F x * F (update x i (!x i)) else 0) := by
+    rw [mul_sum, ← sum_add_distrib, ← sum_sub_distrib]
+    refine sum_congr rfl fun x _ => ?_
+    split_ifs <;> ring
+  linarith
 
 /-- Identity (8) of [WangZhang2026]: `∑ₓ L(x) F(x) · xᵢ F(x^i) = aᵢ Cᵢ`. -/
 private theorem sum_affineForm_mul (b : ℝ) (a : ι → ℝ) (F : (ι → Bool) → ℝ) (i : ι) :
@@ -332,13 +390,12 @@ private theorem sum_stateWeight_filter_eq_zero (k : ℕ) (j : Fin m) :
 /-- Raising coordinate `j` by one. -/
 private def raise (s : Fin m → ℕ) (j : Fin m) : Fin m → ℕ := Function.update s j (s j + 1)
 
-/-- **Lemma 2.3 of [WangZhang2026]** (§2.3, p. 6) for base `a = 3` and one coordinate `j`: for
-`0 ≤ φ ≤ 1`, `E_s φ(s + δ_j) ≥ (E_s φ(s) - p(0)) / 3`, with `E_s` the average over the box with
-the product weights. -/
-private theorem shift_ge (k : ℕ) (j : Fin m) (φ : (Fin m → ℕ) → ℝ) (h0 : ∀ s, 0 ≤ φ s)
-    (h1 : ∀ s, φ s ≤ 1) :
-    (∑ s ∈ stateBox m k, stateWeight k s * φ s - levelWeight k 0) / 3 ≤
-      ∑ s ∈ stateBox m k, stateWeight k s * φ (raise s j) := by
+/-- The shift behind Lemma 2.3 of [WangZhang2026] (§2.3, p. 6) for base `a = 3`: for `φ ≥ 0`,
+the weighted sum of `φ` over the states with `s_j > 0` is at most three times the weighted sum of
+`φ(s + δ_j)` over the box. -/
+private theorem sum_filter_pos_le (k : ℕ) (j : Fin m) (φ : (Fin m → ℕ) → ℝ) (h0 : ∀ s, 0 ≤ φ s) :
+    ∑ s ∈ (stateBox m k).filter (fun s => 0 < s j), stateWeight k s * φ s ≤
+      3 * ∑ s ∈ stateBox m k, stateWeight k s * φ (raise s j) := by
   classical
   have hdrop : ∑ s ∈ (stateBox m k).filter (fun s => s j < k), stateWeight k s * φ (raise s j)
       ≤ ∑ s ∈ stateBox m k, stateWeight k s * φ (raise s j) :=
@@ -369,6 +426,16 @@ private theorem shift_ge (k : ℕ) (j : Fin m) (φ : (Fin m → ℕ) → ℝ) (h
             prod_congr rfl fun l hl => by rw [Function.update_of_ne (ne_of_mem_erase hl)]]
         unfold levelWeight
         ring
+  linarith
+
+/-- **Lemma 2.3 of [WangZhang2026]** (§2.3, p. 6) for base `a = 3` and one coordinate `j`: for
+`0 ≤ φ ≤ 1`, `E_s φ(s + δ_j) ≥ (E_s φ(s) - p(0)) / 3`, with `E_s` the average over the box with
+the product weights. -/
+private theorem shift_ge (k : ℕ) (j : Fin m) (φ : (Fin m → ℕ) → ℝ) (h0 : ∀ s, 0 ≤ φ s)
+    (h1 : ∀ s, φ s ≤ 1) :
+    (∑ s ∈ stateBox m k, stateWeight k s * φ s - levelWeight k 0) / 3 ≤
+      ∑ s ∈ stateBox m k, stateWeight k s * φ (raise s j) := by
+  classical
   have hsplit := sum_filter_add_sum_filter_not (stateBox m k) (fun s => 0 < s j)
     (fun s => stateWeight k s * φ s)
   have hzero : (stateBox m k).filter (fun s => ¬ 0 < s j) =
@@ -380,7 +447,31 @@ private theorem shift_ge (k : ℕ) (j : Fin m) (φ : (Fin m → ℕ) → ℝ) (h
     (sum_le_sum fun s _ => mul_le_of_le_one_right (stateWeight_nonneg k s) (h1 s)).trans_eq
       (sum_stateWeight_filter_eq_zero k j)
   rw [hzero] at hsplit
-  linarith
+  linarith [sum_filter_pos_le k j φ h0]
+
+/-- Union bound: the states with some coordinate `0` have total weight at most `m · p(0)`. -/
+private theorem sum_stateWeight_filter_not_pos (k : ℕ) :
+    ∑ s ∈ (stateBox m k).filter (fun s => ¬ ∀ j, 0 < s j), stateWeight k s ≤
+      m * levelWeight k 0 := by
+  classical
+  have hind : ∀ s : Fin m → ℕ, 0 ≤ ∑ j, if s j = 0 then stateWeight k s else 0 := fun s =>
+    sum_nonneg fun j _ => by split_ifs <;> [exact stateWeight_nonneg k s; exact le_rfl]
+  calc ∑ s ∈ (stateBox m k).filter (fun s => ¬ ∀ j, 0 < s j), stateWeight k s
+      ≤ ∑ s ∈ stateBox m k, ∑ j, if s j = 0 then stateWeight k s else 0 := by
+        rw [sum_filter]
+        refine sum_le_sum fun s _ => ?_
+        split_ifs with h
+        · exact hind s
+        · push Not at h
+          obtain ⟨j, hj⟩ := h
+          refine le_trans (le_of_eq ?_) (single_le_sum (f := fun j =>
+            if s j = 0 then stateWeight k s else 0) (fun j _ => by
+              split_ifs <;> [exact stateWeight_nonneg k s; exact le_rfl]) (mem_univ j))
+          simp [Nat.le_zero.mp hj]
+    _ = ∑ j : Fin m, ∑ s ∈ (stateBox m k).filter (fun s => s j = 0), stateWeight k s := by
+        rw [sum_comm]
+        exact sum_congr rfl fun j _ => (sum_filter _ _).symm
+    _ = m * levelWeight k 0 := by simp [sum_stateWeight_filter_eq_zero]
 
 end Averaging
 
@@ -416,34 +507,17 @@ private noncomputable def edgeRatio (j : Fin m) (i : Fin n) (x : Fin n → Bool)
 
 variable {b a}
 
-private theorem rowsReading_nonempty (hS : Slices b a) (i : Fin n) :
+/-- An edge is sliced from either end. -/
+private theorem sliced_update_not (x : Fin n → Bool) (i : Fin n) :
+    Sliced b a (update x i (!x i)) i ↔ Sliced b a x i := by
+  unfold Sliced
+  rw [update_not_update_not]
+  exact exists_congr fun j => by rw [mul_comm]
+
+private theorem rowsReading_nonempty {x : Fin n → Bool} {i : Fin n} (h : Sliced b a x i) :
     (rowsReading a i).Nonempty := by
-  obtain ⟨j, hj⟩ := hS (fun _ => false) i
+  obtain ⟨j, hj⟩ := h
   exact ⟨j, by simp [rowsReading, (cut_facts b a hj).1]⟩
-
-/-- The row that the edge `{x, x^i}` is assigned to: one minimising `edgeRatio` among the rows
-reading `i`. -/
-private noncomputable def assignedRow (hS : Slices b a) (i : Fin n) (x : Fin n → Bool) : Fin m :=
-  Classical.choose (exists_min_image (rowsReading a i) (fun j => edgeRatio b a j i x)
-    (rowsReading_nonempty hS i))
-
-private theorem assignedRow_mem (hS : Slices b a) (i : Fin n) (x : Fin n → Bool) :
-    assignedRow hS i x ∈ rowsReading a i :=
-  (Classical.choose_spec (exists_min_image (rowsReading a i) (fun j => edgeRatio b a j i x)
-    (rowsReading_nonempty hS i))).1
-
-private theorem assignedRow_min (hS : Slices b a) (i : Fin n) (x : Fin n → Bool) {j : Fin m}
-    (hj : j ∈ rowsReading a i) :
-    edgeRatio b a (assignedRow hS i x) i x ≤ edgeRatio b a j i x :=
-  (Classical.choose_spec (exists_min_image (rowsReading a i) (fun j => edgeRatio b a j i x)
-    (rowsReading_nonempty hS i))).2 j hj
-
-private theorem edgeRatio_assignedRow_le_one (hS : Slices b a) (i : Fin n) (x : Fin n → Bool) :
-    edgeRatio b a (assignedRow hS i x) i x ≤ 1 := by
-  obtain ⟨j, hj⟩ := hS x i
-  obtain ⟨ha, hle⟩ := cut_facts b a hj
-  exact (assignedRow_min hS i x (by simp [rowsReading, ha])).trans
-    ((div_le_one (by positivity)).mpr hle)
 
 private theorem abs_mul_eq_edgeRatio {i : Fin n} {j : Fin m} (hj : j ∈ rowsReading a i)
     (x : Fin n → Bool) :
@@ -493,47 +567,102 @@ private theorem sum_energy_statePower_le (s : Fin m → ℕ) :
   rw [hF, show mass (fun x => |P x|) = mass P by simp [mass]]
   exact (sum_le_sum fun i _ => energy_abs_le i P).trans h
 
+open Classical in
+/-- The mass of `F_s` weighted by the number of sliced edges at each vertex exceeds the overlap
+of `F_s` across the sliced edges by at most `2 |s|` times the mass. -/
+private theorem sum_sliced_overlap_ge (s : Fin m → ℕ) :
+    ∑ x, statePower b a s x ^ 2 * (slicedEdgesAt b a x : ℝ) -
+        2 * ((∑ j, s j : ℕ) : ℝ) * mass (statePower b a s) ≤
+      ∑ i, ∑ x, if Sliced b a x i then
+        statePower b a s x * statePower b a s (update x i (!x i)) else 0 := by
+  have hcount : ∑ x, statePower b a s x ^ 2 * (slicedEdgesAt b a x : ℝ) =
+      ∑ i, ∑ x, if Sliced b a x i then statePower b a s x ^ 2 else 0 := by
+    rw [sum_comm]
+    refine sum_congr rfl fun x _ => ?_
+    unfold slicedEdgesAt
+    rw [← sum_filter, sum_const, nsmul_eq_mul, mul_comm]
+  have h := sum_le_sum fun i (_ : i ∈ univ) =>
+    sum_ite_sq_le i (statePower b a s) (Sliced b a · i) fun x => sliced_update_not x i
+  rw [sum_add_distrib, ← mul_sum] at h
+  linarith [sum_energy_statePower_le (b := b) (a := a) s]
+
+variable [NeZero m]
+
+variable (b a) in
+/-- The row that the edge `{x, x^i}` is assigned to: one minimising `edgeRatio` among the rows
+reading `i` (row `0` when no row reads `i`, in which case no edge in direction `i` is sliced). -/
+private noncomputable def assignedRow (i : Fin n) (x : Fin n → Bool) : Fin m :=
+  if h : (rowsReading a i).Nonempty then
+    Classical.choose (exists_min_image (rowsReading a i) (fun j => edgeRatio b a j i x) h)
+  else 0
+
+private theorem assignedRow_spec {i : Fin n} {x : Fin n → Bool} (h : Sliced b a x i) :
+    assignedRow b a i x ∈ rowsReading a i ∧
+      ∀ j ∈ rowsReading a i, edgeRatio b a (assignedRow b a i x) i x ≤ edgeRatio b a j i x := by
+  rw [assignedRow, dite_eq_left (rowsReading_nonempty h)]
+  exact Classical.choose_spec (exists_min_image (rowsReading a i) _ (rowsReading_nonempty h))
+
+private theorem edgeRatio_assignedRow_le_one {i : Fin n} {x : Fin n → Bool}
+    (h : Sliced b a x i) : edgeRatio b a (assignedRow b a i x) i x ≤ 1 := by
+  obtain ⟨j, hj⟩ := h
+  obtain ⟨ha, hle⟩ := cut_facts b a hj
+  exact ((assignedRow_spec ⟨j, hj⟩).2 j (by simp [rowsReading, ha])).trans
+    ((div_le_one (by positivity)).mpr hle)
+
 /-! ### Assignment of edges and the quantity `U_i(s)` -/
 
-/-- `f_{ji}(s)`: normalised overlap carried by the edges in direction `i` assigned to row `j`. -/
-private noncomputable def assignedOverlap (hS : Slices b a) (j : Fin m) (i : Fin n)
-    (s : Fin m → ℕ) : ℝ :=
-  (∑ x, if assignedRow hS i x = j then
+open Classical in
+variable (b a) in
+/-- `f_{ji}(s)`: normalised overlap carried by the sliced edges in direction `i` assigned to
+row `j`. -/
+private noncomputable def assignedOverlap (j : Fin m) (i : Fin n) (s : Fin m → ℕ) : ℝ :=
+  (∑ x, if Sliced b a x i ∧ assignedRow b a i x = j then
       statePower b a s x * statePower b a s (update x i (!x i)) else 0) / mass (statePower b a s)
 
-/-- The quantity `U_i(s)` of the source, written edge by edge. -/
-private noncomputable def raisedOverlap (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) : ℝ :=
-  ∑ x, statePower b a s x * statePower b a s (update x i (!x i)) *
-    |affineForm (b (assignedRow hS i x)) (a (assignedRow hS i x)) x *
-      affineForm (b (assignedRow hS i x)) (a (assignedRow hS i x)) (update x i (!x i))| /
-    mass (statePower b a (raise s (assignedRow hS i x)))
+open Classical in
+variable (b a) in
+/-- The quantity `U_i(s)` of the source, written edge by edge over the sliced edges. -/
+private noncomputable def raisedOverlap (i : Fin n) (s : Fin m → ℕ) : ℝ :=
+  ∑ x, if Sliced b a x i then
+    statePower b a s x * statePower b a s (update x i (!x i)) *
+      |affineForm (b (assignedRow b a i x)) (a (assignedRow b a i x)) x *
+        affineForm (b (assignedRow b a i x)) (a (assignedRow b a i x)) (update x i (!x i))| /
+      mass (statePower b a (raise s (assignedRow b a i x))) else 0
 
-private theorem sum_assignedOverlap (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) :
-    ∑ j, assignedOverlap hS j i s = overlap i (statePower b a s) / mass (statePower b a s) := by
-  unfold assignedOverlap overlap
+open Classical in
+private theorem sum_assignedOverlap (i : Fin n) (s : Fin m → ℕ) :
+    ∑ j, assignedOverlap b a j i s =
+      (∑ x, if Sliced b a x i then
+        statePower b a s x * statePower b a s (update x i (!x i)) else 0) /
+        mass (statePower b a s) := by
+  unfold assignedOverlap
   rw [← Finset.sum_div, sum_comm]
-  exact congrArg (· / _) (sum_congr rfl fun _ _ => by simp)
+  refine congrArg (· / _) (sum_congr rfl fun x _ => ?_)
+  by_cases h : Sliced b a x i <;> simp [h]
 
-private theorem sum_assignedOverlap_raise (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) :
-    ∑ j, assignedOverlap hS j i (raise s j) = raisedOverlap hS i s := by
+private theorem sum_assignedOverlap_raise (i : Fin n) (s : Fin m → ℕ) :
+    ∑ j, assignedOverlap b a j i (raise s j) = raisedOverlap b a i s := by
   unfold assignedOverlap raisedOverlap
   simp_rw [Finset.sum_div]
   rw [sum_comm]
   refine sum_congr rfl fun x _ => ?_
-  rw [Finset.sum_eq_single (assignedRow hS i x)]
-  · simp only [ite_true, statePower_raise, abs_mul]
-    ring
-  · exact fun _ _ hj => by simp [Ne.symm hj]
-  · simp
+  by_cases h : Sliced b a x i
+  · simp only [h, true_and, ite_true]
+    rw [Finset.sum_eq_single (assignedRow b a i x)]
+    · simp only [ite_true, statePower_raise, abs_mul]
+      ring
+    · exact fun _ _ hj => by simp [Ne.symm hj]
+    · simp
+  · simp [h]
 
-private theorem assignedOverlap_nonneg (hS : Slices b a) (hN : NonVanishing b a) (j : Fin m)
-    (i : Fin n) (s : Fin m → ℕ) : 0 ≤ assignedOverlap hS j i s :=
+private theorem assignedOverlap_nonneg (hN : NonVanishing b a) (j : Fin m) (i : Fin n)
+    (s : Fin m → ℕ) : 0 ≤ assignedOverlap b a j i s :=
   div_nonneg (sum_nonneg fun x _ => by
     split_ifs <;> [exact mul_nonneg (statePower_nonneg s x) (statePower_nonneg s _); exact le_rfl])
     (mass_statePower_pos hN s).le
 
-private theorem assignedOverlap_le_one (hS : Slices b a) (hN : NonVanishing b a) (j : Fin m)
-    (i : Fin n) (s : Fin m → ℕ) : assignedOverlap hS j i s ≤ 1 := by
+private theorem assignedOverlap_le_one (hN : NonVanishing b a) (j : Fin m) (i : Fin n)
+    (s : Fin m → ℕ) : assignedOverlap b a j i s ≤ 1 := by
   rw [assignedOverlap, div_le_one (mass_statePower_pos hN s)]
   refine (sum_le_sum fun x _ => ?_).trans (overlap_le_mass i (statePower b a s))
   split_ifs
@@ -542,50 +671,53 @@ private theorem assignedOverlap_le_one (hS : Slices b a) (hN : NonVanishing b a)
 
 /-! ### Lemma 2.2 -/
 
-/-- A row `j₀` reading `i` that maximises `a_{ji}² / ∑ F_{s+δ_j}²` (minimises `μ_j`). -/
-private noncomputable def bestRow (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) : Fin m :=
-  Classical.choose (exists_max_image (rowsReading a i)
-    (fun j => a j i ^ 2 / mass (statePower b a (raise s j))) (rowsReading_nonempty hS i))
+variable (b a) in
+/-- A row `j₀` reading `i` that maximises `a_{ji}² / ∑ F_{s+δ_j}²` (minimises `μ_j`); row `0`
+when no row reads `i`. -/
+private noncomputable def bestRow (i : Fin n) (s : Fin m → ℕ) : Fin m :=
+  if h : (rowsReading a i).Nonempty then
+    Classical.choose (exists_max_image (rowsReading a i)
+      (fun j => a j i ^ 2 / mass (statePower b a (raise s j))) h)
+  else 0
 
-private theorem bestRow_mem (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) :
-    bestRow hS i s ∈ rowsReading a i :=
-  (Classical.choose_spec (exists_max_image (rowsReading a i)
-    (fun j => a j i ^ 2 / mass (statePower b a (raise s j))) (rowsReading_nonempty hS i))).1
+private theorem bestRow_spec {i : Fin n} (h : (rowsReading a i).Nonempty) (s : Fin m → ℕ) :
+    bestRow b a i s ∈ rowsReading a i ∧ ∀ j ∈ rowsReading a i,
+      a j i ^ 2 / mass (statePower b a (raise s j)) ≤
+        a (bestRow b a i s) i ^ 2 / mass (statePower b a (raise s (bestRow b a i s))) := by
+  rw [bestRow, dite_eq_left h]
+  exact Classical.choose_spec (exists_max_image (rowsReading a i) _ h)
 
-private theorem bestRow_max (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ) {j : Fin m}
-    (hj : j ∈ rowsReading a i) :
-    a j i ^ 2 / mass (statePower b a (raise s j)) ≤
-      a (bestRow hS i s) i ^ 2 / mass (statePower b a (raise s (bestRow hS i s))) :=
-  (Classical.choose_spec (exists_max_image (rowsReading a i)
-    (fun j => a j i ^ 2 / mass (statePower b a (raise s j))) (rowsReading_nonempty hS i))).2 j hj
-
-private theorem raisedOverlap_term_eq (hS : Slices b a) (i : Fin n) (s : Fin m → ℕ)
-    (x : Fin n → Bool) :
+private theorem raisedOverlap_term_eq {i : Fin n} {x : Fin n → Bool} (h : Sliced b a x i)
+    (s : Fin m → ℕ) :
     statePower b a s x * statePower b a s (update x i (!x i)) *
-        |affineForm (b (assignedRow hS i x)) (a (assignedRow hS i x)) x *
-          affineForm (b (assignedRow hS i x)) (a (assignedRow hS i x)) (update x i (!x i))| /
-        mass (statePower b a (raise s (assignedRow hS i x))) =
+        |affineForm (b (assignedRow b a i x)) (a (assignedRow b a i x)) x *
+          affineForm (b (assignedRow b a i x)) (a (assignedRow b a i x)) (update x i (!x i))| /
+        mass (statePower b a (raise s (assignedRow b a i x))) =
       statePower b a s x * statePower b a s (update x i (!x i)) *
-          edgeRatio b a (assignedRow hS i x) i x *
-        (a (assignedRow hS i x) i ^ 2 / mass (statePower b a (raise s (assignedRow hS i x)))) := by
-  rw [abs_mul_eq_edgeRatio (assignedRow_mem hS i x)]
+          edgeRatio b a (assignedRow b a i x) i x *
+        (a (assignedRow b a i x) i ^ 2 /
+          mass (statePower b a (raise s (assignedRow b a i x)))) := by
+  rw [abs_mul_eq_edgeRatio (assignedRow_spec h).1]
   ring
 
-private theorem raisedOverlap_le_one (hS : Slices b a) (hN : NonVanishing b a) (i : Fin n)
-    (s : Fin m → ℕ) : raisedOverlap hS i s ≤ 1 := by
-  set j0 := bestRow hS i s
-  have hj0 : j0 ∈ rowsReading a i := bestRow_mem hS i s
-  calc raisedOverlap hS i s
+private theorem raisedOverlap_le_one (hN : NonVanishing b a) {i : Fin n}
+    (hD : (rowsReading a i).Nonempty) (s : Fin m → ℕ) : raisedOverlap b a i s ≤ 1 := by
+  set j0 := bestRow b a i s
+  have hj0 : j0 ∈ rowsReading a i := (bestRow_spec hD s).1
+  calc raisedOverlap b a i s
       ≤ ∑ x, statePower b a s x * statePower b a s (update x i (!x i)) * edgeRatio b a j0 i x *
           (a j0 i ^ 2 / mass (statePower b a (raise s j0))) := by
         refine sum_le_sum fun x _ => ?_
-        rw [raisedOverlap_term_eq]
         have hF := mul_nonneg (statePower_nonneg (b := b) (a := a) s x)
           (statePower_nonneg (b := b) (a := a) s (update x i (!x i)))
-        exact mul_le_mul (mul_le_mul_of_nonneg_left (assignedRow_min hS i x hj0) hF)
-          (bestRow_max hS i s (assignedRow_mem hS i x))
-          (div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le)
-          (mul_nonneg hF (div_nonneg (abs_nonneg _) (sq_nonneg _)))
+        split_ifs with h
+        · rw [raisedOverlap_term_eq h]
+          exact mul_le_mul (mul_le_mul_of_nonneg_left ((assignedRow_spec h).2 j0 hj0) hF)
+            ((bestRow_spec hD s).2 _ (assignedRow_spec h).1)
+            (div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le)
+            (mul_nonneg hF (div_nonneg (abs_nonneg _) (sq_nonneg _)))
+        · exact mul_nonneg (mul_nonneg hF (div_nonneg (abs_nonneg _) (sq_nonneg _)))
+            (div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le)
     _ = overlap i (statePower b a (raise s j0)) / mass (statePower b a (raise s j0)) := by
         rw [overlap, Finset.sum_div]
         refine sum_congr rfl fun x _ => ?_
@@ -596,38 +728,54 @@ private theorem raisedOverlap_le_one (hS : Slices b a) (hN : NonVanishing b a) (
           mass (statePower b a (raise s j0)))) * hm
     _ ≤ 1 := (div_le_one (mass_statePower_pos hN _)).mpr (overlap_le_mass _ _)
 
-private theorem raisedOverlap_le_overlap (hS : Slices b a) (hN : NonVanishing b a) (i : Fin n)
-    (s : Fin m → ℕ) :
-    raisedOverlap hS i s ≤ overlap i (statePower b a s) *
-      (a (bestRow hS i s) i ^ 2 / mass (statePower b a (raise s (bestRow hS i s)))) := by
+private theorem raisedOverlap_le_overlap (hN : NonVanishing b a) {i : Fin n}
+    (hD : (rowsReading a i).Nonempty) (s : Fin m → ℕ) :
+    raisedOverlap b a i s ≤ overlap i (statePower b a s) *
+      (a (bestRow b a i s) i ^ 2 / mass (statePower b a (raise s (bestRow b a i s)))) := by
   rw [raisedOverlap, overlap, sum_mul]
   refine sum_le_sum fun x _ => ?_
-  rw [raisedOverlap_term_eq]
   have hF := mul_nonneg (statePower_nonneg (b := b) (a := a) s x)
     (statePower_nonneg (b := b) (a := a) s (update x i (!x i)))
-  simpa only [mul_one] using mul_le_mul
-    (mul_le_mul_of_nonneg_left (edgeRatio_assignedRow_le_one hS i x) hF)
-    (bestRow_max hS i s (assignedRow_mem hS i x))
-    (div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le) (by linarith)
+  have hq : 0 ≤ a (bestRow b a i s) i ^ 2 /
+      mass (statePower b a (raise s (bestRow b a i s))) :=
+    div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le
+  split_ifs with h
+  · rw [raisedOverlap_term_eq h]
+    simpa only [mul_one] using mul_le_mul
+      (mul_le_mul_of_nonneg_left (edgeRatio_assignedRow_le_one h) hF)
+      ((bestRow_spec hD s).2 _ (assignedRow_spec h).1)
+      (div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le) (by linarith)
+  · exact mul_nonneg hF hq
 
-/-- **Lemma 2.2 of [WangZhang2026]** (§2.2, p. 5), summed over all coordinates:
-`∑_i U_i(s) ≤ 6 |s| + 2 m` for forms that vanish on no vertex. -/
-private theorem sum_raisedOverlap_le (hS : Slices b a) (hN : NonVanishing b a) (s : Fin m → ℕ) :
-    ∑ i, raisedOverlap hS i s ≤ 6 * ((∑ j, s j : ℕ) : ℝ) + 2 * m := by
+/-- No edge in a direction that no row reads is sliced, so `U_i(s) = 0` there. -/
+private theorem raisedOverlap_eq_zero {i : Fin n} (hD : ¬ (rowsReading a i).Nonempty)
+    (s : Fin m → ℕ) : raisedOverlap b a i s = 0 :=
+  sum_eq_zero fun x _ => by rw [ite_eq_right fun h => hD (rowsReading_nonempty h)]
+
+/-- **Lemma 2.2 of [WangZhang2026]** (§2.2, p. 5), summed over all coordinates and restricted to
+the sliced edges: `∑_i U_i(s) ≤ 6 |s| + 2 m` for forms that vanish on no vertex. -/
+private theorem sum_raisedOverlap_le (hN : NonVanishing b a) (s : Fin m → ℕ) :
+    ∑ i, raisedOverlap b a i s ≤ 6 * ((∑ j, s j : ℕ) : ℝ) + 2 * m := by
   set Z0 := mass (statePower b a s)
   have hZ0 : 0 < Z0 := mass_statePower_pos hN s
   set C : Fin n → ℝ := fun i => overlap i (statePower b a s)
   set E : Fin n → ℝ := fun i => energy i (statePower b a s)
-  set J : Fin n → Fin m := fun i => bestRow hS i s
+  set J : Fin n → Fin m := fun i => bestRow b a i s
   set q : Fin n → ℝ := fun i => a (J i) i ^ 2 / mass (statePower b a (raise s (J i)))
-  have h1 : ∀ i, raisedOverlap hS i s ≤ (1 - C i / Z0) + (C i / Z0) * (C i * q i) := fun i => by
+  have h1 : ∀ i, raisedOverlap b a i s ≤ (1 - C i / Z0) + (C i / Z0) * (C i * q i) := fun i => by
     have hc0 : 0 ≤ C i / Z0 :=
       div_nonneg (sum_nonneg fun x _ =>
         mul_nonneg (statePower_nonneg s x) (statePower_nonneg s _)) hZ0.le
     have hc1 : C i / Z0 ≤ 1 := (div_le_one hZ0).mpr (overlap_le_mass i _)
-    nlinarith only [mul_nonneg (sub_nonneg.mpr hc1)
-      (sub_nonneg.mpr (raisedOverlap_le_one hS hN i s)),
-      mul_nonneg hc0 (sub_nonneg.mpr (raisedOverlap_le_overlap hS hN i s))]
+    by_cases hD : (rowsReading a i).Nonempty
+    · nlinarith only [mul_nonneg (sub_nonneg.mpr hc1)
+        (sub_nonneg.mpr (raisedOverlap_le_one hN hD s)),
+        mul_nonneg hc0 (sub_nonneg.mpr (raisedOverlap_le_overlap hN hD s))]
+    · have hq : 0 ≤ q i := div_nonneg (sq_nonneg _) (mass_statePower_pos hN _).le
+      have hC : 0 ≤ C i := sum_nonneg fun x _ =>
+        mul_nonneg (statePower_nonneg s x) (statePower_nonneg s _)
+      rw [raisedOverlap_eq_zero hD]
+      linarith [mul_nonneg hc0 (mul_nonneg hC hq)]
   have h2 : ∑ i, (1 - C i / Z0) = 2 * (∑ i, E i) / Z0 := by
     rw [mul_sum, Finset.sum_div]
     refine sum_congr rfl fun i _ => ?_
@@ -671,16 +819,21 @@ section Main
 
 variable {n m : ℕ} {b : Fin m → ℝ} {a : Fin m → Fin n → ℝ}
 
-private theorem sum_overlap_div_ge (hN : NonVanishing b a) (s : Fin m → ℕ) :
-    (n : ℝ) - 2 * ((∑ j, s j : ℕ) : ℝ) ≤
-      ∑ i, overlap i (statePower b a s) / mass (statePower b a s) := by
+/-- Every state satisfies `c - 2 |s| ≤ ∑_{i,j} f_{ji}(s)` when every vertex has at least `c`
+sliced edges. -/
+private theorem sum_assignedOverlap_ge [NeZero m] (hN : NonVanishing b a) {c : ℝ}
+    (hc : ∀ x, c ≤ slicedEdgesAt b a x) (s : Fin m → ℕ) :
+    c - 2 * ((∑ j, s j : ℕ) : ℝ) ≤ ∑ i, ∑ j, assignedOverlap b a j i s := by
+  classical
   have hZ := mass_statePower_pos hN s
-  have heq : ∑ i, overlap i (statePower b a s) / mass (statePower b a s)
-      = n - 2 * ((∑ i, energy i (statePower b a s)) / mass (statePower b a s)) := by
-    simp only [overlap_eq, ← Finset.sum_div, sum_sub_distrib, ← mul_sum, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul]
-    field_simp
-  linarith [heq, (div_le_iff₀ hZ).mpr (sum_energy_statePower_le (b := b) (a := a) s)]
+  simp_rw [sum_assignedOverlap]
+  rw [← Finset.sum_div, le_div_iff₀ hZ]
+  have hmass : c * mass (statePower b a s) ≤
+      ∑ x, statePower b a s x ^ 2 * (slicedEdgesAt b a x : ℝ) := by
+    rw [mass, mul_sum]
+    exact sum_le_sum fun x _ => by nlinarith [hc x, sq_nonneg (statePower b a s x)]
+  convert (sub_le_sub_right hmass _).trans (sum_sliced_overlap_ge s) using 1
+  ring
 
 private theorem card_le_of_box {k : ℕ} {s : Fin m → ℕ} (hs : s ∈ stateBox m k) :
     ((∑ j, s j : ℕ) : ℝ) ≤ (k : ℝ) * m := by
@@ -696,30 +849,36 @@ private theorem sum_sum_sum_stateWeight (k : ℕ) (f : Fin n → Fin m → (Fin 
   simp_rw [mul_sum]
   exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
 
+/-- Lemma 2.2 averaged over the box: `E_s ∑_{i,j} f_{ji}(s + δ_j) ≤ 6 k m + 2 m`. -/
+private theorem sum_assignedOverlap_raise_le [NeZero m] (hN : NonVanishing b a) (k : ℕ) :
+    ∑ i, ∑ j, ∑ s ∈ stateBox m k, stateWeight k s * assignedOverlap b a j i (raise s j) ≤
+      6 * (k * m) + 2 * m := by
+  rw [sum_sum_sum_stateWeight]
+  refine (sum_le_sum fun s hs => mul_le_mul_of_nonneg_left ?_ (stateWeight_nonneg k s)).trans_eq
+    (by rw [← sum_mul, sum_stateWeight, one_mul])
+  simp_rw [sum_assignedOverlap_raise]
+  linarith [sum_raisedOverlap_le hN s, card_le_of_box hs]
+
 /-- Step of the proof of `slicing_bound`: the bound for forms that vanish on no vertex, by
 Lemmas 2.1–2.3 of [WangZhang2026] as in §2.4 (p. 7) of the source. -/
-private theorem slicing_bound_of_nonVanishing (hS : Slices b a) (hN : NonVanishing b a) :
-    (n : ℝ) ≤ (20 * (Nat.log 3 n : ℝ) + 8) * m := by
+private theorem slicing_bound_of_nonVanishing [NeZero m] (hS : Slices b a)
+    (hN : NonVanishing b a) : (n : ℝ) ≤ (20 * (Nat.log 3 n : ℝ) + 8) * m := by
+  classical
   set k := Nat.log 3 n
   set B := stateBox m k
   set p0 := levelWeight k 0
-  have hR : ∑ i, ∑ j, ∑ s ∈ B, stateWeight k s * assignedOverlap hS j i (raise s j) ≤
-      6 * (k * m) + 2 * m := by
-    rw [sum_sum_sum_stateWeight]
-    refine (sum_le_sum fun s hs => mul_le_mul_of_nonneg_left ?_ (stateWeight_nonneg k s)).trans_eq
-      (by rw [← sum_mul, sum_stateWeight, one_mul])
-    simp_rw [sum_assignedOverlap_raise]
-    linarith [sum_raisedOverlap_le hS hN s, card_le_of_box hs]
+  have hR := sum_assignedOverlap_raise_le hN k
+  have hn : ∀ x, (n : ℝ) ≤ slicedEdgesAt b a x := fun x => by
+    rw [slicedEdgesAt, filter_true_of_mem fun i _ => hS x i, card_univ, Fintype.card_fin]
   have hL :
-      (n : ℝ) - 2 * (k * m) ≤ ∑ i, ∑ j, ∑ s ∈ B, stateWeight k s * assignedOverlap hS j i s := by
+      (n : ℝ) - 2 * (k * m) ≤ ∑ i, ∑ j, ∑ s ∈ B, stateWeight k s * assignedOverlap b a j i s := by
     rw [sum_sum_sum_stateWeight]
     refine (by rw [← sum_mul, sum_stateWeight, one_mul] :
         (n : ℝ) - 2 * (k * m) = ∑ s ∈ B, stateWeight k s * ((n : ℝ) - 2 * (k * m))).trans_le <|
       sum_le_sum fun s hs => mul_le_mul_of_nonneg_left ?_ (stateWeight_nonneg k s)
-    simp_rw [sum_assignedOverlap]
-    linarith [sum_overlap_div_ge hN s, card_le_of_box hs]
-  have hsum : ∑ i, ∑ j, (∑ s ∈ B, stateWeight k s * assignedOverlap hS j i s - p0) / 3 =
-      (∑ i, ∑ j, ∑ s ∈ B, stateWeight k s * assignedOverlap hS j i s - n * m * p0) / 3 := by
+    linarith [sum_assignedOverlap_ge hN hn s, card_le_of_box hs]
+  have hsum : ∑ i, ∑ j, (∑ s ∈ B, stateWeight k s * assignedOverlap b a j i s - p0) / 3 =
+      (∑ i, ∑ j, ∑ s ∈ B, stateWeight k s * assignedOverlap b a j i s - n * m * p0) / 3 := by
     simp only [sub_div, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
       ← Finset.sum_div]
     ring
@@ -734,19 +893,74 @@ private theorem slicing_bound_of_nonVanishing (hS : Slices b a) (hN : NonVanishi
     nlinarith only [hdiv, hm,
       show (n : ℝ) * m * (2 / (3 ^ (k + 1) - 1)) = 2 * m * (n / (3 ^ (k + 1) - 1)) by ring]
   have htot := (sum_le_sum fun i _ => sum_le_sum fun j _ =>
-    shift_ge k j (fun s => assignedOverlap hS j i s)
-      (fun s => assignedOverlap_nonneg hS hN j i s)
-      (fun s => assignedOverlap_le_one hS hN j i s)).trans hR
+    shift_ge k j (fun s => assignedOverlap b a j i s)
+      (fun s => assignedOverlap_nonneg hN j i s)
+      (fun s => assignedOverlap_le_one hN j i s)).trans hR
   rw [hsum] at htot
   linarith only [hL, htot, hp0, show (20 * (k : ℝ) + 8) * m = 20 * (k * m) + 8 * m by ring]
+
+/-- Step of the proof of `exists_slicedEdgesAt_le`: for forms that vanish on no vertex, if every
+vertex has at least `c` sliced edges then `c ≤ (40 ⌊log₃ 4m⌋ + 12) m`. The states are averaged
+as in §2.4 of [WangZhang2026] at `k = ⌊log₃ 4m⌋`, but only over the states with all exponents
+positive, which carry at least half of the weight; there Lemma 2.3 needs no boundary term. -/
+private theorem le_of_forall_le_slicedEdgesAt [NeZero m] (hN : NonVanishing b a) {c : ℝ}
+    (hc : ∀ x, c ≤ slicedEdgesAt b a x) : c ≤ (40 * (Nat.log 3 (4 * m) : ℝ) + 12) * m := by
+  classical
+  set k := Nat.log 3 (4 * m)
+  set B := stateBox m k
+  set P := B.filter fun s => ∀ j, 0 < s j
+  set WP := ∑ s ∈ P, stateWeight k s
+  have hWP1 : WP ≤ 1 := (sum_le_sum_of_subset_of_nonneg (filter_subset _ _)
+    fun s _ _ => stateWeight_nonneg k s).trans_eq (sum_stateWeight k)
+  have hWP : 1 / 2 ≤ WP := by
+    have hsplit := sum_filter_add_sum_filter_not B (fun s => ∀ j, 0 < s j) (stateWeight k)
+    rw [sum_stateWeight] at hsplit
+    have hnot := sum_stateWeight_filter_not_pos (m := m) k
+    have hp0 : (m : ℝ) * levelWeight k 0 ≤ 1 / 2 := by
+      have hlt : (4 * m : ℝ) + 1 ≤ (3 : ℝ) ^ (k + 1) := by
+        exact_mod_cast (Nat.lt_pow_succ_log_self (by norm_num : 1 < 3) (4 * m) :
+          4 * m + 1 ≤ 3 ^ (k + 1))
+      have hden := levelWeight_den_pos k
+      rw [levelWeight, pow_zero, mul_one, mul_div_assoc', div_le_iff₀ hden]
+      linarith
+    linarith
+  -- the positive states: `∑_{i,j} f_{ji}(s) ≥ c - 2 k m`
+  have hlow : (c - 2 * (k * m)) * WP ≤
+      ∑ i, ∑ j, ∑ s ∈ P, stateWeight k s * assignedOverlap b a j i s := by
+    rw [mul_comm, sum_mul]
+    have hswap : ∑ i, ∑ j, ∑ s ∈ P, stateWeight k s * assignedOverlap b a j i s =
+        ∑ s ∈ P, stateWeight k s * ∑ i, ∑ j, assignedOverlap b a j i s := by
+      simp_rw [mul_sum]
+      exact (sum_congr rfl fun _ _ => sum_comm).trans sum_comm
+    rw [hswap]
+    refine sum_le_sum fun s hs => mul_le_mul_of_nonneg_left ?_ (stateWeight_nonneg k s)
+    linarith [sum_assignedOverlap_ge hN hc s, card_le_of_box (mem_filter.mp hs).1]
+  -- Lemma 2.3 without the boundary term
+  have hup : ∑ i, ∑ j, ∑ s ∈ P, stateWeight k s * assignedOverlap b a j i s ≤
+      3 * (6 * (k * m) + 2 * m) := by
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left (sum_assignedOverlap_raise_le hN k)
+      (by norm_num))
+    rw [mul_sum]
+    refine sum_le_sum fun i _ => ?_
+    rw [mul_sum]
+    refine sum_le_sum fun j _ => ?_
+    refine le_trans (sum_le_sum_of_subset_of_nonneg ?_ fun s _ _ =>
+      mul_nonneg (stateWeight_nonneg k s) (assignedOverlap_nonneg hN j i s))
+      (sum_filter_pos_le k j (fun s => assignedOverlap b a j i s)
+        fun s => assignedOverlap_nonneg hN j i s)
+    exact fun s hs => mem_filter.mpr ⟨(mem_filter.mp hs).1, (mem_filter.mp hs).2 j⟩
+  have hkm : (0 : ℝ) ≤ k * m := by positivity
+  rcases le_or_gt c 0 with h0 | h0
+  · nlinarith only [h0, hkm, show (0 : ℝ) ≤ m by positivity]
+  · nlinarith only [hlow, hup, hWP, hWP1, h0, hkm]
 
 /-! ### Removing the non-vanishing assumption -/
 
 /-- Shifting the offset of each `L_j` by `ε_j`, half the minimum over the cube of `|L_j(x)|` with
 the value `1` taken at the zeros of `L_j` (so `ε_j = 1/2` when `L_j` vanishes everywhere), keeps
-every slice and makes every form nonzero on the cube. -/
-private theorem exists_nonVanishing (hS : Slices b a) :
-    ∃ b' : Fin m → ℝ, Slices b' a ∧ NonVanishing b' a := by
+every sliced edge sliced and makes every form nonzero on the cube. -/
+private theorem exists_nonVanishing (b : Fin m → ℝ) (a : Fin m → Fin n → ℝ) :
+    ∃ b' : Fin m → ℝ, (∀ x i, Sliced b a x i → Sliced b' a x i) ∧ NonVanishing b' a := by
   classical
   set g : Fin m → (Fin n → Bool) → ℝ := fun j x =>
     if affineForm (b j) (a j) x = 0 then 1 else |affineForm (b j) (a j) x|
@@ -766,8 +980,8 @@ private theorem exists_nonVanishing (hS : Slices b a) :
       affineForm (b j + ε j) (a j) x = affineForm (b j) (a j) x + ε j := fun j x => by
     unfold affineForm
     ring
-  refine ⟨fun j => b j + ε j, fun x i => ?_, fun j x => ?_⟩
-  · obtain ⟨j, hj⟩ := hS x i
+  refine ⟨fun j => b j + ε j, fun x i hx => ?_, fun j x => ?_⟩
+  · obtain ⟨j, hj⟩ := hx
     refine ⟨j, ?_⟩
     rw [hadd, hadd]
     have hu := hεlt j x (left_ne_zero_of_mul hj.ne)
@@ -789,8 +1003,82 @@ private theorem exists_nonVanishing (hS : Slices b a) :
 which §2.4 derives from inequality (1) at `a = 3`, `k = ⌊log₃ n⌋` for `n ≥ 3`; inequality (1)
 itself is not stated. The source assumes `n ≥ 1`; for `n = 0` the statement is trivial. -/
 theorem slicing_bound (hS : Slices b a) : n ≤ (20 * Nat.log 3 n + 8) * m := by
-  obtain ⟨b', hS', hN'⟩ := exists_nonVanishing hS
-  exact_mod_cast slicing_bound_of_nonVanishing hS' hN'
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp
+    · exact (hS (fun _ => false) ⟨0, hn⟩).elim fun j _ => j.elim0
+  have : NeZero m := ⟨hm.ne'⟩
+  obtain ⟨b', hS', hN'⟩ := exists_nonVanishing b a
+  exact_mod_cast slicing_bound_of_nonVanishing (fun x i => hS' x i (hS x i)) hN'
+
+/-- **A vertex on few sliced edges** ([AnthropicCryptoNotes2026HypercubeSlicing], note 000217 at
+commit a9d52cd, §1, Theorem 1.1(a)): for any `m` affine forms on the cube `Fin n → Bool`, in any
+dimension `n`, some vertex is incident to at most `49 m ⌈log₂ (64 m)⌉` edges that are sliced by
+at least one of them; `Nat.clog 2 (64 * m)` is `⌈log₂ (64 m)⌉` (`Real.natCeil_logb_natCast`).
+The source's hyperplanes `⟨w, x⟩ = c` on `{0, 1}ⁿ` are the forms `affineForm b a` with
+`a = -w / 2` and `b = ∑ᵢ wᵢ / 2 - c`, so the two notions of a sliced edge agree. The source states
+the theorem for `n ≥ 3` and `m ≥ 1`; neither hypothesis is needed. The proof is not the source's:
+it runs the argument of [WangZhang2026] for `slicing_bound` on the sliced edges only, averaged
+over the states with all exponents positive, and gives `(40 ⌊log₃ 4m⌋ + 12) m`. -/
+theorem exists_slicedEdgesAt_le (b : Fin m → ℝ) (a : Fin m → Fin n → ℝ) :
+    ∃ x, slicedEdgesAt b a x ≤ 49 * m * Nat.clog 2 (64 * m) := by
+  classical
+  rcases Nat.eq_zero_or_pos m with rfl | hm
+  · refine ⟨fun _ => false, ?_⟩
+    rw [slicedEdgesAt, filter_false_of_mem fun i _ h => by obtain ⟨j, _⟩ := h; exact j.elim0]
+    simp
+  have : NeZero m := ⟨hm.ne'⟩
+  obtain ⟨b', hS', hN'⟩ := exists_nonVanishing b a
+  obtain ⟨x, -, hx⟩ := exists_min_image univ (slicedEdgesAt b' a) univ_nonempty
+  refine ⟨x, ?_⟩
+  have hle : slicedEdgesAt b a x ≤ slicedEdgesAt b' a x := by
+    unfold slicedEdgesAt
+    exact card_le_card fun i hi => mem_filter.mpr ⟨mem_univ i, hS' x i (mem_filter.mp hi).2⟩
+  have hbound : slicedEdgesAt b' a x ≤ (40 * Nat.log 3 (4 * m) + 12) * m := by
+    exact_mod_cast le_of_forall_le_slicedEdgesAt hN'
+      (c := slicedEdgesAt b' a x) fun y => by exact_mod_cast hx y (mem_univ y)
+  have hlog : Nat.log 3 (4 * m) ≤ Nat.clog 2 (64 * m) :=
+    (Nat.log_anti_left (by norm_num) (by norm_num)).trans
+      ((Nat.log_le_clog 2 _).trans (Nat.clog_mono_right 2 (by omega)))
+  have hsix : 6 ≤ Nat.clog 2 (64 * m) := by
+    rw [← Nat.clog_pow 2 6 (by norm_num)]
+    exact Nat.clog_mono_right 2 (by omega)
+  calc slicedEdgesAt b a x ≤ (40 * Nat.log 3 (4 * m) + 12) * m := hle.trans hbound
+    _ ≤ 49 * m * Nat.clog 2 (64 * m) := by nlinarith
+
+/-! ### Witnesses -/
+
+/-- The form `x₀` slices the edge of the cube `Fin 1 → Bool`: each vertex has one sliced edge. -/
+private example (x : Fin 1 → Bool) :
+    slicedEdgesAt (fun _ : Fin 1 => (0 : ℝ)) (fun _ _ => 1) x = 1 := by
+  classical
+  have h : ∀ i, Sliced (fun _ : Fin 1 => (0 : ℝ)) (fun _ _ => 1) x i := fun i => by
+    refine ⟨0, ?_⟩
+    fin_cases i
+    cases hx : x 0 <;> simp [affineForm, hx]
+  rw [slicedEdgesAt, filter_true_of_mem fun i _ => h i, card_univ, Fintype.card_fin]
+
+/-- Slicing is strict: the form `1 + x₀`, which vanishes at one end of the edge, slices nothing. -/
+private example (x : Fin 1 → Bool) :
+    slicedEdgesAt (fun _ : Fin 1 => (1 : ℝ)) (fun _ _ => 1) x = 0 := by
+  classical
+  rw [slicedEdgesAt, card_eq_zero, filter_eq_empty_iff]
+  rintro i - ⟨j, hj⟩
+  fin_cases i
+  cases hx : x 0 <;> simp [affineForm, hx] at hj
+
+/-- Two forms cannot slice every edge of the cube in dimension `700 > 49 · 2 · ⌈log₂ 128⌉`. -/
+private example (b : Fin 2 → ℝ) (a : Fin 2 → Fin 700 → ℝ) : ¬ Slices b a := by
+  classical
+  intro hS
+  obtain ⟨x, hx⟩ := exists_slicedEdgesAt_le b a
+  have h7 : Nat.clog 2 (64 * 2) = 7 := by
+    rw [show 64 * 2 = 2 ^ 7 by norm_num]
+    exact Nat.clog_pow 2 7 (by norm_num)
+  have h700 : slicedEdgesAt b a x = 700 := by
+    rw [slicedEdgesAt, filter_true_of_mem fun i _ => hS x i, card_univ, Fintype.card_fin]
+  rw [h700, h7] at hx
+  omega
 
 end Main
 
