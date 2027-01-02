@@ -426,11 +426,11 @@ tag := "circuits-modular-gates"
 %%%
 
 Parity is hard for AC⁰, so suppose we allow gates that test a count modulo 2. Would replacing
-2 by 4 make the class stronger? No: AC⁰\[4] and AC⁰\[2] are the same class. Replacing 4 by 6
+2 by 4 make the class stronger? No: `AC⁰[4]` and `AC⁰[2]` are the same class. Replacing 4 by 6
 does make it strictly stronger, even though 4 does not divide 6. In this comparison it is
 the additional prime factor, not the larger number of possible remainders, that matters.
 
-The class {name}`AC0Mod` `q`, written AC⁰\[q], uses AND, OR, NOT and MOD gates of unbounded
+The class {name}`AC0Mod` `q`, written `AC⁰[q]`, uses AND, OR, NOT and MOD gates of unbounded
 fan-in (NOT has one input). For each input length there is a separate circuit, with a
 polynomial bound on the number of gates and a constant bound on depth across all lengths.
 The modulus `q` is fixed across all input lengths. There is no uniform construction-time
@@ -499,8 +499,8 @@ it twice. This is the general {name}`modGate_mul_right` identity: multiplying ev
 and the modulus by the same positive factor preserves the zero-residue test. It yields
 {name}`AC0Mod_subset_AC0Mod_of_dvd`.
 
-The MOD₃ language is now easy, but it does not belong to AC⁰\[2] by the Razborov–Smolensky
-lower bound for distinct primes. Consequently it does not belong to AC⁰\[4] either.
+The MOD₃ language is now easy, but it does not belong to `AC⁰[2]` by the Razborov–Smolensky
+lower bound for distinct primes. Consequently it does not belong to `AC⁰[4]` either.
 The following examples exhibit the separating language and then specialize both class-level
 theorems. Here `⊂` means strict inclusion of sets of languages.
 
@@ -534,9 +534,9 @@ A dimension bound forbids too much agreement ({name}`Smolensky.modGate_notMem_AC
 The prime-power collapse transfers that lower bound to the larger prime-power basis.
 
 The class {name}`ACC0` is the union over fixed moduli `q ≥ 2`. These arguments separate
-AC⁰\[4] from AC⁰\[6]; they do not prove a lower bound against every composite modulus, or
+`AC⁰[4]` from `AC⁰[6]`; they do not prove a lower bound against every composite modulus, or
 separate ACC⁰ from TC⁰. In the [class-inclusion atlas][modular-atlas], select Nonuniform Boolean
-circuits to see the maintained comparisons between AC⁰, AC⁰\[2], ACC⁰ and other circuit classes.
+circuits to see the maintained comparisons between AC⁰, `AC⁰[2]`, ACC⁰ and other circuit classes.
 
 The binomial-coefficient argument is based on [Beigel–Tarui, On ACC, §2.1.1, Lemma 2.1
 and Fact 2.2][modular-beigel-tarui]; the distinct-prime lower bound appears in
@@ -554,7 +554,7 @@ tag := "circuits-next"
 %%%
 
 * *Counting gates.* See {ref "circuits-modular-gates"}[modular gates and prime-power collapse]
-  for the distinction between AC⁰\[q] and ACC⁰.
+  for the distinction between `AC⁰[q]` and ACC⁰.
 * *Majority gates.* {name}`TC0` adds gates that find out if at least half of their inputs are
   `true`. Nobody has found a problem in {name}`NP` that is not in this class.
 * *P and NP.* If some problem in {name}`NP` had no circuits of polynomial size, then {name}`P` and
