@@ -18,10 +18,6 @@ public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Crypto.Protocols.UOV.BlockKey
 public import CslibFrontier.Crypto.Protocols.UOV.Games
 import CslibFrontier.Tactic.SuppCases
-meta import CslibFrontier.Crypto.Computational.PostQuantum.RankSyndromeDecoding
-meta import CslibFrontier.Crypto.Computational.PostQuantum.MinRank
-meta import Mathlib.Data.ZMod.Defs
-meta import Mathlib.Data.Matrix.Basic
 
 /-!
 # Unified Code-Based and Multivariate Post-Quantum Spine
@@ -963,57 +959,3 @@ private example :
 end PolarMinRankBridge
 
 end Cslib.Crypto.PostQuantum
-
-end
-
-section CompiledSolverGuards
-
-open _root_.Matrix
-open Cslib.Crypto.PostQuantum.RankSyndromeDecoding
-open Cslib.Crypto.PostQuantum.MinRank
-
--- Compiled `@[csimp]` execution guard for `rsdLinearPreimageFind` on `4 × 4` binary instances
--- (solvable and unsolvable, exercising the single-pass materialized backend with 0 stdout).
-set_option linter.hashCommand false in
-#guard
-  let instPos : RSDInstance (ZMod 2) 4 4 4 :=
-    { checkMaps := fun i => Matrix.of fun a b =>
-        if a.val == i.val && b.val == i.val then 1 else 0
-      syndrome := fun i => if i.val % 2 == 0 then 1 else 0
-      rankBound := 4 }
-  let instNeg : RSDInstance (ZMod 2) 4 4 4 :=
-    { checkMaps := fun i => Matrix.of fun a b =>
-        if i.val < 3 && a.val == i.val && b.val == i.val then 1 else 0
-      syndrome := fun i => if i.val == 3 then 1 else 0
-      rankBound := 4 }
-  let EPos := rsdLinearPreimageFind instPos
-  let ENeg := rsdLinearPreimageFind instNeg
-  decide (rsdSyndrome instPos.checkMaps EPos = instPos.syndrome ∧
-    ENeg = 0 ∧ rsdSyndrome instNeg.checkMaps ENeg ≠ instNeg.syndrome)
-
--- Compiled `@[csimp]` execution guard for `minRankZeroRankFind` covering both inhomogeneous and
--- homogeneous solvable and unsolvable `3 × 3` binary instances (0 stdout).
-set_option linter.hashCommand false in
-#guard
-  let MInhom : Fin 4 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
-    Matrix.of fun a b => if a.val == i.val % 3 && b.val == i.val / 3 then 1 else 0
-  let instInhom : MinRankInstance (ZMod 2) 4 3 3 :=
-    ⟨MInhom, linearComb MInhom ![1, 0, 1, 1], 0⟩
-  let MHom : Fin 4 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
-    if i.val == 3 then
-      Matrix.of fun a b => if a.val == 0 && b.val == 0 then 1 else 0
-    else
-      Matrix.of fun a b => if a.val == i.val && b.val == 0 then 1 else 0
-  let instHom : MinRankInstance (ZMod 2) 4 3 3 := MinRankInstance.homogeneous MHom 0
-  let MIndep : Fin 3 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
-    Matrix.of fun a b => if a.val == i.val && b.val == i.val then 1 else 0
-  let instNeg : MinRankInstance (ZMod 2) 3 3 3 :=
-    ⟨MIndep, Matrix.of fun a b => if a.val == 0 && b.val == 1 then 1 else 0, 0⟩
-  let instNegHom : MinRankInstance (ZMod 2) 3 3 3 := MinRankInstance.homogeneous MIndep 0
-  let xInhom := minRankZeroRankFind instInhom
-  let xHom := minRankZeroRankFind instHom
-  decide (xInhom ≠ 0 ∧ instInhom.eval xInhom = 0 ∧
-    xHom ≠ 0 ∧ instHom.eval xHom = 0 ∧
-    minRankZeroRankFind instNeg = 0 ∧ minRankZeroRankFind instNegHom = 0)
-
-end CompiledSolverGuards

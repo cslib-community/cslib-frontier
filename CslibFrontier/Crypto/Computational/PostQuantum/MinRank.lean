@@ -376,7 +376,8 @@ without LCNF arity lifting. -/
       let p := finProdFinEquiv.symm idx; -inst.target p.1 p.2
 
 /-- Materialized flat `Vector` coefficient table for `minRankZeroRankFind`: checks homogeneity
-once on the flattened target and runs single-pass elimination once per instance. -/
+once on the flattened target and runs single-pass elimination once per instance via
+`Cslib.LinearAlgebra.kernelVecVec` or `Cslib.LinearAlgebra.vecMulSolveVec`. -/
 @[noinline] def minRankZeroRankVec {F : Type*} [Field F] [DecidableEq F] {r m k : ℕ}
     (inst : MinRankInstance F r m k) : Vector F r :=
   let M : Matrix (Fin r) (Fin (m * k)) F :=
@@ -387,16 +388,16 @@ once on the flattened target and runs single-pass elimination once per instance.
     let p := finProdFinEquiv.symm idx
     inst.target p.1 p.2
   if (tFlat.findFinIdx? (fun x => decide (x ≠ 0))).isNone then
-    materializedKernelVec Mᵀ
+    Cslib.LinearAlgebra.kernelVecVec Mᵀ
   else
-    materializedVecMulSolve M fun idx => -tFlat[idx.val]
+    Cslib.LinearAlgebra.vecMulSolveVec M fun idx => -tFlat[idx.val]
 
 /-- Materialized `Vector`-backed compiler implementation of `minRankZeroRankFind`: evaluates
 `minRankZeroRankVec inst` once per instance and serves coordinate lookups in `O(1)` time without
 LCNF arity-lifting the homogeneity check or linear solve under `i : Fin r`. -/
 @[expose, macro_inline] def minRankZeroRankFindImpl {F : Type*} [Field F] [DecidableEq F]
     {r m k : ℕ} (inst : MinRankInstance F r m k) : Fin r → F :=
-  let tbl := minRankZeroRankVec inst
+  have tbl := minRankZeroRankVec inst
   fun i => tbl[i.val]
 
 /-- Proved compiler replacement of `minRankZeroRankFind` by `minRankZeroRankFindImpl`. -/
@@ -430,10 +431,10 @@ LCNF arity-lifting the homogeneity check or linear solve under `i : Fin r`. -/
     funext fun idx => by simp [tFlat]
   dsimp only [minRankZeroRankFind, minRankZeroRankFindImpl, minRankZeroRankVec]
   split_ifs with h1 h2 h3
-  · exact (materializedKernelVec_getElem Mᵀ i).symm
+  · exact (Cslib.LinearAlgebra.kernelVecVec_getElem Mᵀ i).symm
   · exact absurd (hzero.mpr h1) h2
   · exact absurd (hzero.mp h3) h1
-  · rw [materializedVecMulSolve_getElem, hneg]
+  · rw [Cslib.LinearAlgebra.vecMulSolveVec_getElem, hneg]
 
 /-- Computable linear-system solver for rank-`0` MinRank wrapping `minRankZeroRankFind`: returns a
 nonzero `x` satisfying `inst.eval x = 0` when one exists, and `0` otherwise. -/
