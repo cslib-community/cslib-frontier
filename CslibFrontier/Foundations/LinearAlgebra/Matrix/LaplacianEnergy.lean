@@ -51,7 +51,7 @@ theorem laplacian_mulVec_apply_eq_sum {R : Type*} [Ring R]
 theorem sum_laplacian_mulVec_eq_zero {R : Type*} [Ring R] {A : Matrix V V R}
     (hA : A.IsSymm) (φ : V → R) : ∑ x, (A.laplacian *ᵥ φ) x = 0 := by
   have hcol (y : V) : ∑ x, A.laplacian x y = 0 :=
-    A.sum_laplacian_apply_eq_zero_of_balanced y (Finset.sum_congr rfl fun x _ ↦ hA.apply x y)
+    sum_laplacian_apply_eq_zero_of_balanced A y (Finset.sum_congr rfl fun x _ ↦ hA.apply x y)
   simp only [mulVec, dotProduct]
   rw [Finset.sum_comm]
   simp only [← Finset.sum_mul, hcol, zero_mul, Finset.sum_const_zero]
