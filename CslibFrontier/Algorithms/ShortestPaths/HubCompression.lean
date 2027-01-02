@@ -64,6 +64,42 @@ structure Compression (V G : Type*) where
     V ⊕ Fin r.hubs.length → V ⊕ Fin r.hubs.length → WithTop G :=
   hubGraph r.arcs (fun i k => r.hubs[k].into i) fun k j => r.hubs[k].out j
 
+section Count
+
+variable [Fintype V] [DecidableEq G]
+
+/-- The number of arcs. -/
+@[expose] def arcCount (A : V → V → WithTop G) : ℕ :=
+  (Finset.univ.filter fun e : V × V => A e.1 e.2 ≠ ⊤).card
+
+/-- The number of arcs into and out of a hub. -/
+@[expose] def Hub.size (h : Hub V G) : ℕ :=
+  (Finset.univ.filter fun i => h.into i ≠ ⊤).card + (Finset.univ.filter fun j => h.out j ≠ ⊤).card
+
+private theorem ncard_eq_arcCount (A : V → V → WithTop G) :
+    {e : V × V | A e.1 e.2 ≠ ⊤}.ncard = arcCount A := by
+  rw [Set.ncard_eq_toFinset_card', arcCount]
+  congr 1
+  ext
+  simp
+
+private theorem ncard_graph (r : Compression V G) :
+    {e : _ × _ | r.graph e.1 e.2 ≠ ⊤}.ncard = arcCount r.arcs + (r.hubs.map Hub.size).sum := by
+  have h₁ : {e : V × Fin r.hubs.length | r.hubs[e.2].into e.1 ≠ ⊤}.ncard =
+      ∑ k : Fin r.hubs.length, (Finset.univ.filter fun i => r.hubs[k].into i ≠ ⊤).card := by
+    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
+    simp only [Finset.card_filter, Fintype.sum_prod_type_right]
+  have h₂ : {e : Fin r.hubs.length × V | r.hubs[e.1].out e.2 ≠ ⊤}.ncard =
+      ∑ k : Fin r.hubs.length, (Finset.univ.filter fun j => r.hubs[k].out j ≠ ⊤).card := by
+    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
+    simp only [Finset.card_filter, Fintype.sum_prod_type]
+  rw [Compression.graph, ncard_hubGraph, h₁, h₂, ncard_eq_arcCount, add_assoc,
+    ← Finset.sum_add_distrib]
+  congr 1
+  exact Fin.sum_univ_fun_getElem r.hubs Hub.size
+
+end Count
+
 section Monoid
 
 variable [AddCommMonoid G] [LinearOrder G]
@@ -75,14 +111,6 @@ variable [AddCommMonoid G] [LinearOrder G]
 section Compress
 
 variable [Fintype V]
-
-/-- The number of arcs. -/
-@[expose] def arcCount (A : V → V → WithTop G) : ℕ :=
-  (Finset.univ.filter fun e : V × V => A e.1 e.2 ≠ ⊤).card
-
-/-- The number of arcs into and out of a hub. -/
-@[expose] def Hub.size (h : Hub V G) : ℕ :=
-  (Finset.univ.filter fun i => h.into i ≠ ⊤).card + (Finset.univ.filter fun j => h.out j ≠ ⊤).card
 
 /-- No way through the hub is shorter than the distance between its ends, and the hub replaces more
 arcs than it has. -/
@@ -161,30 +189,6 @@ private theorem arcCount_compress_add_le (d A : V → V → WithTop G)
     simp only [List.map_cons, List.sum_cons, List.length_cons]
     omega
 
-omit [AddCommMonoid G] in
-private theorem ncard_eq_arcCount (A : V → V → WithTop G) :
-    {e : V × V | A e.1 e.2 ≠ ⊤}.ncard = arcCount A := by
-  rw [Set.ncard_eq_toFinset_card', arcCount]
-  congr 1
-  ext
-  simp
-
-omit [AddCommMonoid G] in
-private theorem ncard_graph (r : Compression V G) :
-    {e : _ × _ | r.graph e.1 e.2 ≠ ⊤}.ncard = arcCount r.arcs + (r.hubs.map Hub.size).sum := by
-  have h₁ : {e : V × Fin r.hubs.length | r.hubs[e.2].into e.1 ≠ ⊤}.ncard =
-      ∑ k : Fin r.hubs.length, (Finset.univ.filter fun i => r.hubs[k].into i ≠ ⊤).card := by
-    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
-    simp only [Finset.card_filter, Fintype.sum_prod_type_right]
-  have h₂ : {e : Fin r.hubs.length × V | r.hubs[e.1].out e.2 ≠ ⊤}.ncard =
-      ∑ k : Fin r.hubs.length, (Finset.univ.filter fun j => r.hubs[k].out j ≠ ⊤).card := by
-    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
-    simp only [Finset.card_filter, Fintype.sum_prod_type]
-  rw [Compression.graph, ncard_hubGraph, h₁, h₂, ncard_eq_arcCount, add_assoc,
-    ← Finset.sum_add_distrib]
-  congr 1
-  exact Fin.sum_univ_fun_getElem r.hubs Hub.size
-
 /-- **Compression does not add arcs.** -/
 theorem ncard_graph_compress_le (d D : V → V → WithTop G)
     (search : (V → V → WithTop G) → List (Hub V G)) :
@@ -226,7 +230,7 @@ end Monoid
 
 section Group
 
-variable [AddCommGroup G] [LinearOrder G] [DecidableEq V]
+variable [AddCommGroup G] [DecidableEq G] [DecidableEq V]
 
 /-- For vertices `i₀`, `i₁` and `j₀`, the sinks are the vertices in `vs` at which the distances from
 `i₀` and `i₁` differ as at `j₀`. The sources are the vertices whose distances to all sinks differ
@@ -267,8 +271,8 @@ theorem into_add_out_eq_of_mem_modularHubs {vs : List V} {d : V → V → WithTo
   rw [← add_sub_assoc, sub_eq_iff_eq_add, add_comm c, heq]
 
 /-- No way through a hub of `modularHubs` is shorter than the distance between its ends. -/
-theorem le_into_add_out_of_mem_modularHubs {vs : List V} {d : V → V → WithTop G} {h : Hub V G}
-    (hh : h ∈ modularHubs vs d) (i j : V) : d i j ≤ h.into i + h.out j := by
+theorem le_into_add_out_of_mem_modularHubs [Preorder G] {vs : List V} {d : V → V → WithTop G}
+    {h : Hub V G} (hh : h ∈ modularHubs vs d) (i j : V) : d i j ≤ h.into i + h.out j := by
   by_cases hij : h.into i + h.out j = ⊤
   · exact hij ▸ le_top
   · exact (into_add_out_eq_of_mem_modularHubs hh hij).ge
