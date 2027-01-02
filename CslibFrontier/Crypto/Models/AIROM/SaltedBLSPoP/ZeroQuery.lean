@@ -97,10 +97,8 @@ private noncomputable def blindPopStep [DecidableEq Salt] [DecidableEq G₁]
       | .forge m signers sig pops => pure (.inr (blindPopForge g₁ hg₁ k sk a m signers sig pops))
 
 private theorem forge_zero_le_blindPop [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁]
-    [DecidableEq G₀] [DecidableEq Gₜ]
-    {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
-    (hg₁ : Function.Bijective fun c : F => c • g₁)
-    (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
+    [DecidableEq G₀] [DecidableEq Gₜ] {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
+    (hg₁ : Function.Bijective fun c : F => c • g₁) (hpair : Function.Injective (pair · g₁))
     (k : ℕ) (sk : Fˣ) (a : Salt) (H0 : Salt × (M ⊕ G₁) → G₀) (h : M ⊕ G₁ → G₀)
     (msgLog : List M) (m : M) (signers : List G₁) (sig : SaltedBLSPoPSig Salt G₀)
     (pops : G₁ → G₀) :
@@ -119,20 +117,17 @@ private theorem forge_zero_le_blindPop [DecidableEq Salt] [DecidableEq M] [Decid
     fun hz => hx (by rw [← hdlog x, hz, zero_smul])
   rw [run_bind, run_query]
   simp only [show blsPlantSlice a H0 h (a, Sum.inl m) = h (.inl m) by
-      simp [blsPlantSlice, plantOracle], Bool.and_true, pure_bind, blindPopForge]
-  by_cases hcond : sig.salt = a ∧ (sk : F) • g₁ ∈ signers ∧ signers.Nodup ∧ signers.length ≤ k + 1
-  · have ⟨_, hmem, hnodup, _⟩ := hcond
-    rw [dite_eq_left hcond]
+    simp [blsPlantSlice, plantOracle], Bool.and_true, pure_bind, blindPopForge]
+  by_cases hbase : m ∉ msgLog ∧ sig.salt = a ∧ (sk : F) • g₁ ∈ signers ∧ signers.Nodup ∧
+      signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair (h (.inl m)) signers.sum
+  · have ⟨hmn, hsalt, hmem, hnodup, hlen, hpeq⟩ := hbase
+    rw [decide_eq_true hbase, ite_eq_left rfl, dite_eq_left ⟨hsalt, hmem, hnodup, hlen⟩]
     by_cases hsum : signers.sum ≠ 0
     · rw [dite_eq_left hsum]
-      by_cases hm : m ∉ msgLog ∧ pair sig.elem g₁ = pair (h (.inl m)) signers.sum
-      · have hnot : Sum.inl m ∉ msgLog.map Sum.inl ++ [Sum.inr ((sk : F) • g₁)] := by simp [hm.1]
-        have heq : h (.inl m) = (dlog₁ signers.sum)⁻¹ • sig.elem :=
-          (pair_eq_iff_eq_inv_smul hpair (hdlog_ne hsum) _ _).mp (by simpa [hdlog] using hm.2)
-        refine (Probability.PMF.toReal_apply_le_one _ _).trans_eq ?_
-        simp [run_query, ProbComp.eval_pure, hnot, heq, dlog₁]
-      · rw [decide_eq_false fun ⟨hmn, _, _, _, _, hpeq⟩ => hm ⟨hmn, hpeq⟩]
-        simp [run_pure, ProbComp.eval_pure]
+      have heq := (pair_eq_iff_eq_inv_smul hpair (hdlog_ne hsum) sig.elem (h (.inl m))).mp
+        (by simpa [hdlog] using hpeq)
+      exact (Probability.PMF.toReal_apply_le_one _ _).trans_eq (by
+        simp [run_query, ProbComp.eval_pure, hmn, heq, dlog₁])
     · rw [dite_eq_right hsum]
       have hpk : (sk : F) • g₁ ≠ 0 := fun hz => sk.ne_zero (hg₁.1 (by simpa [zero_smul] using hz))
       let hex := exists_nonzero_of_sum_eq_zero hpk hmem (not_not.mp hsum)
@@ -141,73 +136,58 @@ private theorem forge_zero_le_blindPop [DecidableEq Salt] [DecidableEq M] [Decid
       have hpkr_ne_pk : pkr ≠ (sk : F) • g₁ := fun heq =>
         (List.nodup_cons.mp ((List.perm_cons_erase hmem).nodup_iff.mp hnodup)).1
           (by simpa [pkr, heq] using hpkr_mem)
-      by_cases hbase : m ∉ msgLog ∧ sig.salt = a ∧ (sk : F) • g₁ ∈ signers ∧ signers.Nodup ∧
-          signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair (h (.inl m)) signers.sum
-      · rw [decide_eq_true hbase, ite_eq_left rfl]
-        have hck : ∀ pks : List G₁, pkr ∈ pks →
-            Pr[(checkPoPs (M := M) pair g₁ a pops pks).run fun x => pure (blsPlantSlice a H0 h x)] ≤
-              Pr[pure (decide (pair (pops pkr) g₁ = pair (h (.inr pkr)) pkr))] := by
-          intro pks
-          induction pks with
-          | nil => exact fun hm' => (List.not_mem_nil hm').elim
-          | cons pk rest ih =>
-            intro hm'
-            rw [checkPoPs, run_bind, run_query, pure_bind,
-              show blsPlantSlice a H0 h (a, .inr pk) = h (.inr pk) by
-                simp [blsPlantSlice, plantOracle]]
-            rcases List.mem_cons.mp hm' with rfl | hrest
-            · cases decide (pair (pops pkr) g₁ = pair (h (.inr pkr)) pkr) <;>
-                simp [ProbComp.eval_pure, Probability.PMF.toReal_apply_le_one]
-            · cases hb : decide (pair (pops pk) g₁ = pair (h (.inr pk)) pk)
-              · simp [ProbComp.eval_pure]
-              · simpa only [Bool.true_and, bind_pure] using ih hrest
-        refine (hck _ hpkr_mem).trans_eq ?_
-        have hiff' := pair_eq_iff_eq_inv_smul hpair (hdlog_ne hpkr_ne) (pops pkr) (h (.inr pkr))
-        rw [hdlog pkr] at hiff'
-        rw [run_bind, run_query]
-        simp [run_pure, ProbComp.eval_pure, hiff', dlog₁, pkr, hpkr_ne_pk]
-      · simp [hbase, run_pure, ProbComp.eval_pure]
-  · rw [dite_eq_right hcond, decide_eq_false fun ⟨_, hs, hm, hn, hl, _⟩ => hcond ⟨hs, hm, hn, hl⟩]
-    simp [run_pure, ProbComp.eval_pure]
+      have hck (pks : List G₁) (hm' : pkr ∈ pks) :
+          Pr[(checkPoPs (M := M) pair g₁ a pops pks).run fun x => pure (blsPlantSlice a H0 h x)] ≤
+            Pr[pure (decide (pair (pops pkr) g₁ = pair (h (.inr pkr)) pkr))] := by
+        induction pks with
+        | nil => cases hm'
+        | cons pk rest ih =>
+          simp only [checkPoPs, run_bind, run_query, pure_bind, show ∀ x, blsPlantSlice a H0 h
+            (a, .inr x) = h (.inr x) from fun _ => by simp [blsPlantSlice, plantOracle]]
+          rcases List.mem_cons.mp hm' with rfl | hrest
+          · cases decide (pair (pops pkr) g₁ = pair (h (.inr pkr)) pkr) <;>
+              simp [ProbComp.eval_pure, Probability.PMF.toReal_apply_le_one]
+          · cases decide (pair (pops pk) g₁ = pair (h (.inr pk)) pk)
+            · simp [ProbComp.eval_pure]
+            · simpa only [Bool.true_and, run_pure, bind_pure] using ih hrest
+      have hiff' := pair_eq_iff_eq_inv_smul hpair (hdlog_ne hpkr_ne) (pops pkr) (h (.inr pkr))
+      rw [hdlog pkr] at hiff'
+      exact (hck _ hpkr_mem).trans_eq (by
+        simp [run_query, ProbComp.eval_pure, hiff', dlog₁, pkr, hpkr_ne_pk])
+  · simp [hbase, run_pure, ProbComp.eval_pure]
 
 private theorem prob_blsLoop_zero_le_blindPop [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁]
-    [DecidableEq G₀] [DecidableEq Gₜ]
-    {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
-    (hg₁ : Function.Bijective fun c : F => c • g₁)
-    (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
+    [DecidableEq G₀] [DecidableEq Gₜ] {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
+    (hg₁ : Function.Bijective fun c : F => c • g₁) (hpair : Function.Injective (pair · g₁))
     (k : ℕ) (sk : Fˣ) (a : Salt) (H0 : Salt × (M ⊕ G₁) → G₀) (h : M ⊕ G₁ → G₀)
-    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded 0) :
-    ∀ (rem : ℕ) (msgLog : List M) (st : Option (State × G₀)),
-      Pr[(blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • h (.inr ((sk : F) • g₁))) B
-          rem msgLog (st.map fun (s, y) => (s, (sk : F) • y))).run
-          fun x => pure (blsPlantSlice a H0 h x)] ≤
-        Pr[(blindMacLoop (blindPopStep g₁ hg₁ k sk a H0 (h (.inr ((sk : F) • g₁))) B)
-          rem (msgLog.map Sum.inl ++ [Sum.inr ((sk : F) • g₁)]) st).run fun x => pure (h x)]
-  | rem, msgLog, st => by
-    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
-    rw [blsMultiSigLoop, blindMacLoop, blindPopStep, run_bind, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_bind, ProbComp.eval_bind,
-      eval_run_eq_of_isQueryBounded_zero (hB _) (blsPlantSlice a H0 h) H0, PMF.bind_bind,
-      PMF.bind_apply, PMF.bind_apply]
-    refine tsum_le_tsum fun resp => mul_le_mul_of_nonneg_left ?_ zero_le
-    cases resp with
-    | forge m signers sig pops =>
-      have hf := forge_zero_le_blindPop hg₁ hpair k sk a H0 h msgLog m signers
-        sig pops
-      have hf' := (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp hf
-      exact hf'.trans_eq (by
-        simp [ProbComp.eval_pure, PMF.pure_bind, run_query])
-    | sign m st' =>
-      cases rem with
-      | zero => simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
-      | succ rem' =>
-        simp only [run_bind, run_query, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
-          blsPlantSlice, plantOracle, and_self, ↓reduceIte]
-        have ih := prob_blsLoop_zero_le_blindPop hg₁ hpair k sk a H0 h hB rem' (m :: msgLog)
-          (some (st', h (.inl m)))
-        rw [List.map_cons, List.cons_append, Option.map_some] at ih
-        simpa only [blsPlantSlice, plantOracle, and_self] using
-          (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ih
+    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded 0)
+    (rem : ℕ) (msgLog : List M) (st : Option (State × G₀)) :
+    Pr[(blsMultiSigLoop true pair g₁ k (sk : F) a ((sk : F) • h (.inr ((sk : F) • g₁))) B rem
+        msgLog (st.map fun (s, y) => (s, (sk : F) • y))).run fun x => pure (blsPlantSlice a H0 h x)]
+      ≤ Pr[(blindMacLoop (blindPopStep g₁ hg₁ k sk a H0 (h (.inr ((sk : F) • g₁))) B) rem
+          (msgLog.map Sum.inl ++ [Sum.inr ((sk : F) • g₁)]) st).run fun x => pure (h x)] := by
+  refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
+  rw [blsMultiSigLoop, blindMacLoop, blindPopStep, run_bind, run_bind, run_sample,
+    ProbComp.eval_bind, ProbComp.eval_bind, ProbComp.eval_bind,
+    eval_run_eq_of_isQueryBounded_zero (hB _) (blsPlantSlice a H0 h) H0, PMF.bind_bind,
+    PMF.bind_apply, PMF.bind_apply]
+  refine tsum_le_tsum fun resp => mul_le_mul_of_nonneg_left ?_ zero_le
+  cases resp with
+  | forge m signers sig pops =>
+    exact ((ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp
+      (forge_zero_le_blindPop hg₁ hpair k sk a H0 h msgLog m signers sig pops)).trans_eq
+      (by simp [ProbComp.eval_pure, PMF.pure_bind, run_query])
+  | sign m st' =>
+    cases rem with
+    | zero => simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
+    | succ rem' =>
+      simp only [run_bind, run_query, pure_bind, ProbComp.eval_pure, PMF.pure_bind,
+        blsPlantSlice, plantOracle, and_self, ↓reduceIte]
+      have ih := prob_blsLoop_zero_le_blindPop hg₁ hpair k sk a H0 h hB rem' (m :: msgLog)
+        (some (st', h (.inl m)))
+      rw [List.map_cons, List.cons_append, Option.map_some] at ih
+      simpa only [blsPlantSlice, plantOracle, and_self] using
+        (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)).mp ih
 
 /-- **Zero-Query (`T = 0`) BF-ROM Salted PoP-BLS Multi-Signature `EUF-CMA` Bound.** Any
 `0`-RO-query adaptive `q`-signing-query adversary with at most `k` cosigners forges with

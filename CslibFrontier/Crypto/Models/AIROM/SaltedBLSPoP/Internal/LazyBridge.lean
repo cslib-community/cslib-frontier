@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.CDHGame
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyPlant
 public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazySim
 import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
@@ -51,6 +50,12 @@ public theorem empty_plantInv (targetIdx : ℕ) :
   · simp at h
   · cases h
 
+private theorem bind_query_inl {ι β : Type} {R : ι → Type} (n : ℕ)
+    (cont : Fin (n + 1) → ProbOracleComp R β) :
+    PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont =
+      ProbOracleComp.sample (ProbComp.unifFin n) >>= cont := by
+  rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind]
+
 omit [AddCommGroup G₁] in
 /-- Under `blsTrackPlant (PMF.pure y)`, any planted value stored in `st'.planted` equals `y`. -/
 public theorem runWith_blsTrackPlant_planted_eq [Fintype G₀] [Nonempty G₀]
@@ -67,10 +72,7 @@ public theorem runWith_blsTrackPlant_planted_eq [Fintype G₀] [Nonempty G₀]
     exact hmem.2 ▸ h0
   | query_bind q cont ih =>
     rcases q with n | x
-    · rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont =
-          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by
-            rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind],
-        runWith_sample_bind, PMF.mem_support_bind_iff] at hmem
+    · rw [bind_query_inl, runWith_sample_bind, PMF.mem_support_bind_iff] at hmem
       obtain ⟨u, _, hm⟩ := hmem
       exact ih u st h0 hm
     · change (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant (PMF.pure y) targetIdx)
@@ -190,10 +192,7 @@ public theorem runWith_blsTrackPlant_map_cache [Fintype G₀] [Nonempty G₀]
   | pure _ => simp [ProbOracleComp.simulate_pure, runWith_pure]
   | query_bind q cont ih =>
     rcases q with n | x
-    · rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont =
-          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by
-            rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind],
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    · rw [bind_query_inl, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
         runWith_sample_bind, runWith_sample_bind]
       exact congrArg (PMF.bind _) (funext fun u => ih u c)
     · rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr x)) cont =
@@ -388,11 +387,10 @@ public theorem simRel_insert_msg [DecidableEq M] [DecidableEq G₁]
 
 omit [AddCommGroup G₁] [Module F G₁] in
 private theorem simStep_ro_fresh_le [Fintype F] [DecidableEq F] [Fintype G₀] [Nonempty G₀]
-    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀]
-    {g₀ : G₀} (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀}
-    (idx : ℕ) (m : M) (s : BLSPlantState M G₁ G₀)
-    (c : RandomOracle.Cache (SimResp F M G₁)) (sim : BLSSimState M)
-    (hrel : simRel g₀ y s c sim) (hm : m ∉ sim.seen)
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {g₀ : G₀}
+    (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀} (idx : ℕ) (m : M)
+    (s : BLSPlantState M G₁ G₀) (c : RandomOracle.Cache (SimResp F M G₁))
+    (sim : BLSSimState M) (hrel : simRel g₀ y s c sim) (hm : m ∉ sim.seen)
     (f₁ : G₀ → BLSPlantState M G₁ G₀ → ENNReal)
     (f₂ : G₀ → RandomOracle.Cache (SimResp F M G₁) → BLSSimState M → ENNReal)
     (hf : ∀ v s' c' sim', simRel g₀ y s' c' sim' → s'.aborted = s.aborted →
@@ -407,56 +405,46 @@ private theorem simStep_ro_fresh_le [Fintype F] [DecidableEq F] [Fintype G₀] [
             | none => if sim.roCount = idx then (y, ⟨m :: sim.seen, sim.roCount + 1, some m⟩)
                 else (p.1 • g₀, ⟨m :: sim.seen, sim.roCount + 1, none⟩)
           f₂ res.1 p.2 res.2 := by
-  obtain ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ := hrel
-  have hcs_none : s.cache (.inl m) = none := Option.not_isSome_iff_eq_none.mp (hm ∘ (hcs m).mp)
-  have hcc_none : c (.inl m) = none := Option.not_isSome_iff_eq_none.mp (hm ∘ (hcc m).mp)
-  simp only [blsTrackPlant, hcs_none, RandomOracle.answer, hcc_none, Probability.PMF.tsum_map_mul]
+  have ⟨hro, hplf, hply, hps, hcs, hcc, _, _⟩ := hrel
+  simp only [blsTrackPlant, Option.not_isSome_iff_eq_none.mp (hm ∘ (hcs m).mp), RandomOracle.answer,
+    Option.not_isSome_iff_eq_none.mp (hm ∘ (hcc m).mp), Probability.PMF.tsum_map_mul]
   cases hp0 : sim.planted with
   | some mt =>
     have hne : m ≠ mt := fun h => hm (h ▸ hps mt hp0)
-    have hnot_hit : ¬ (s.planted.isNone ∧ s.roList.length = idx) := fun hh => by
-      simp [Option.isNone_iff_eq_none.mp hh.1, hp0] at hplf
-    simp only [ite_eq_right hnot_hit, hne, ↓reduceIte, Probability.PMF.tsum_map_mul]
+    simp only [ite_eq_right (fun hh : s.planted.isNone ∧ s.roList.length = idx => by
+      simp [Option.isNone_iff_eq_none.mp hh.1, hp0] at hplf), hne, ↓reduceIte,
+      Probability.PMF.tsum_map_mul]
     rw [← map_smul_eq_uniform hg₀, Probability.PMF.tsum_map_mul]
-    exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _
-      (simRel_insert_msg ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ m r (r • g₀)
-        (s.roList ++ [m]) (sim.roCount + 1) s.planted (some mt) s.aborted
-        (by simp [hro]) (by simpa [hp0] using hplf) hply (fun x hx => by rwa [hp0] at hx)
-        (fun x hx => Or.inl (hp0.symm ▸ hx)) (by simp [hne.symm])
-        (fun x hx => List.mem_cons_of_mem m (hps x (hp0.symm ▸ hx)))) rfl) zero_le
+    exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _ (simRel_insert_msg hrel m r
+      (r • g₀) (s.roList ++ [m]) (sim.roCount + 1) s.planted (some mt) s.aborted (by simp [hro])
+      (by simpa [hp0] using hplf) hply (fun _ hx => by rwa [hp0] at hx) (fun _ hx => Or.inl
+      (hp0.symm ▸ hx)) (by simp [hne.symm]) fun x hx => List.mem_cons_of_mem m (hps x
+      (hp0.symm ▸ hx))) rfl) zero_le
   | none =>
-    have hp_eq_none : s.planted = none := by
-      cases hs : s.planted with | none => rfl | some _ => simp [hs, hp0] at hplf
-    by_cases hhit : s.roList.length = idx
-    · have hhit' : sim.roCount = idx := by omega
-      simp only [hp_eq_none, Option.isNone_none, hhit, hhit', and_self, ↓reduceIte,
-        PMF.pure_map, Probability.PMF.tsum_pure_mul]
+    have hp_n : s.planted = none := Option.map_eq_none_iff.mp (hplf.trans hp0)
+    by_cases hhit : sim.roCount = idx
+    · simp only [hp_n, Option.isNone_none, hro, hhit, and_self, ↓reduceIte, PMF.pure_map,
+        Probability.PMF.tsum_pure_mul]
       rw [← one_mul (f₁ y _), ← PMF.tsum_coe (PMF.uniformOfFintype F), ← ENNReal.tsum_mul_right]
-      exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _ (by
-        rw [← hhit']
-        exact simRel_insert_msg ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ m r y
-          (s.roList ++ [m]) (sim.roCount + 1) (some (m, y)) (some m) s.aborted
-          (by simp [hro]) rfl (fun _ _ hx => (Prod.mk.inj (Option.some.inj hx)).2.symm)
-          (fun _ hx => by simp [hp0] at hx)
-          (fun _ hx => Or.inr (Option.some.inj hx).symm) (by simp)
-          (fun _ hx => Option.some.inj hx ▸ List.mem_cons_self)) rfl) zero_le
-    · have hhit' : sim.roCount ≠ idx := by omega
-      simp only [hp_eq_none, hhit, hhit', and_false, ↓reduceIte, Probability.PMF.tsum_map_mul]
+      exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _ (hhit ▸ simRel_insert_msg
+        hrel m r y (s.roList ++ [m]) (sim.roCount + 1) (some (m, y)) (some m) s.aborted
+        (by simp [hro]) rfl (fun _ _ hx => (Prod.mk.inj (Option.some.inj hx)).2.symm)
+        (fun _ hx => by simp [hp0] at hx) (fun _ hx => Or.inr (Option.some.inj hx).symm)
+        (by simp) fun _ hx => Option.some.inj hx ▸ List.mem_cons_self) rfl) zero_le
+    · simp only [hp_n, hro, hhit, and_false, ↓reduceIte, Probability.PMF.tsum_map_mul]
       rw [← map_smul_eq_uniform hg₀, Probability.PMF.tsum_map_mul]
-      exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _
-        (simRel_insert_msg ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ m r (r • g₀)
-          (s.roList ++ [m]) (sim.roCount + 1) none none s.aborted (by simp [hro]) rfl
-          (fun _ _ hx => by cases hx) (fun _ hx => by simp [hp0] at hx)
-          (fun _ hx => by cases hx) (by simp) (fun _ hx => by cases hx)) rfl) zero_le
+      exact tsum_le_tsum fun r => mul_le_mul_of_nonneg_left (hf _ _ _ _ (simRel_insert_msg hrel m r
+        (r • g₀) (s.roList ++ [m]) (sim.roCount + 1) none none s.aborted (by simp [hro]) rfl
+        (fun _ _ hx => by cases hx) (fun _ hx => by simp [hp0] at hx) (fun _ hx => by cases hx)
+        (by simp) fun _ hx => by cases hx) rfl) zero_le
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Single-step coupling for a non-sign message hash query. -/
 public theorem simStep_ro_le [Fintype F] [DecidableEq F] [Fintype G₀] [Nonempty G₀]
-    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀]
-    {g₀ : G₀} (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀}
-    (idx : ℕ) (m : M) (s : BLSPlantState M G₁ G₀)
-    (c : RandomOracle.Cache (SimResp F M G₁)) (sim : BLSSimState M)
-    (hrel : simRel g₀ y s c sim)
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {g₀ : G₀}
+    (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀} (idx : ℕ) (m : M)
+    (s : BLSPlantState M G₁ G₀) (c : RandomOracle.Cache (SimResp F M G₁))
+    (sim : BLSSimState M) (hrel : simRel g₀ y s c sim)
     (f₁ : G₀ → BLSPlantState M G₁ G₀ → ENNReal)
     (f₂ : G₀ → RandomOracle.Cache (SimResp F M G₁) → BLSSimState M → ENNReal)
     (hf : ∀ v s' c' sim', simRel g₀ y s' c' sim' → s'.aborted = s.aborted →
@@ -473,24 +461,21 @@ public theorem simStep_ro_le [Fintype F] [DecidableEq F] [Fintype G₀] [Nonempt
                 else (p.1 • g₀, ⟨m :: sim.seen, sim.roCount + 1, none⟩)
           f₂ res.1 p.2 res.2 := by
   by_cases hm : m ∈ sim.seen
-  · obtain ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ := hrel
+  · have ⟨_, _, _, _, hcs, hcc, hcv, _⟩ := hrel
     obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp ((hcs m).mpr hm)
     obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp ((hcc m).mpr hm)
     have hveq : v = if sim.planted = some m then y else rv • g₀ := by
-      have h := hcv m hm
-      rw [hv, hrv] at h
-      by_cases hp : sim.planted = some m <;> simpa [hp] using h
+      by_cases hp : sim.planted = some m <;> simpa [hv, hrv, hp] using hcv m hm
     simp only [blsTrackPlant, hv, RandomOracle.answer, hrv, Probability.PMF.tsum_pure_mul]
-    have hr := hf v s c sim ⟨hro, hplf, hply, hps, hcs, hcc, hcv, hcp⟩ rfl
+    have hr := hf v s c sim hrel rfl
     cases hp0 : sim.planted with
-    | none => simpa [hm, hp0] using (show v = rv • g₀ from by simpa [hp0] using hveq) ▸ hr
+    | none => simpa [hm, hp0] using (show v = rv • g₀ by simpa [hp0] using hveq) ▸ hr
     | some mt =>
       by_cases hmt : m = mt
-      · simpa [hmt ▸ hm, hp0, hmt] using (show v = y from by simpa [hp0, hmt] using hveq) ▸ hr
+      · simpa [hmt ▸ hm, hp0, hmt] using (show v = y by simpa [hp0, hmt] using hveq) ▸ hr
       · simpa [hm, hp0, hmt] using
-          (show v = rv • g₀ from by simpa [hp0, Ne.symm hmt] using hveq) ▸ hr
-  · simpa only [hm, ↓reduceIte] using
-      simStep_ro_fresh_le hg₀ idx m s c sim hrel hm f₁ f₂ hf
+          (show v = rv • g₀ by simpa [hp0, Ne.symm hmt] using hveq) ▸ hr
+  · simpa only [hm, ↓reduceIte] using simStep_ro_fresh_le hg₀ idx m s c sim hrel hm f₁ f₂ hf
 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Single-step coupling for a cosigner PoP hash query. -/
@@ -599,36 +584,29 @@ private theorem simulate_bind_query [DecidableEq Salt] [DecidableEq G₁] {β : 
 omit [AddCommGroup G₁] [Module F G₁] in
 /-- Program-level coupling between `routePopQ` under `blsTrackPlant` and `runProgSim`. -/
 public theorem runProgSim_le [Fintype F] [DecidableEq F] [Fintype G₀] [Nonempty G₀]
-    [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {α : Type}
-    {g₀ : G₀} (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀} (hy : y ≠ 0)
-    (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀) (rStar : F) (idx : ℕ)
-    (p : ProbOracleComp (fun _ : Salt × (M ⊕ G₁) => G₀) α)
-    (s : BLSPlantState M G₁ G₀) (c : RandomOracle.Cache (SimResp F M G₁))
-    (sim : BLSSimState M) (hrel : simRel g₀ y s c sim)
+    [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {α : Type} {g₀ : G₀}
+    (hg₀ : Function.Bijective fun k : F => k • g₀) {y : G₀} (hy : y ≠ 0) (a : Salt) (pk₁ : G₁)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (rStar : F) (idx : ℕ)
+    (p : ProbOracleComp (fun _ : Salt × (M ⊕ G₁) => G₀) α) (s : BLSPlantState M G₁ G₀)
+    (c : RandomOracle.Cache (SimResp F M G₁)) (sim : BLSSimState M) (hrel : simRel g₀ y s c sim)
     (f₁ : α → BLSPlantState M G₁ G₀ → ENNReal)
     (f₂ : α → RandomOracle.Cache (SimResp F M G₁) → BLSSimState M → ENNReal)
     (hf : ∀ v s' c' sim', simRel g₀ y s' c' sim' → s'.aborted = s.aborted →
       f₁ v s' ≤ f₂ v c' sim') :
-    ∑' q : α × BLSPlantState M G₁ G₀,
-        ProbOracleComp.runWith (blsTrackPlant (PMF.pure y) idx)
+    ∑' q : α × BLSPlantState M G₁ G₀, ProbOracleComp.runWith (blsTrackPlant (PMF.pure y) idx)
           (ProbOracleComp.simulate (routePopQ a pk₁ H0 (rStar • g₀)) p) s q * f₁ q.1 q.2 ≤
-      ∑' q : (α × BLSSimState M) × RandomOracle.Cache (SimResp F M G₁),
-        ProbOracleComp.runWith
+      ∑' q : (α × BLSSimState M) × RandomOracle.Cache (SimResp F M G₁), ProbOracleComp.runWith
           (RandomOracle.answer (fun q => PMF.uniformOfFintype (SimResp F M G₁ q)))
           (runProgSim g₀ a pk₁ H0 rStar y idx p sim) c q *
           (match q with | ((v, sim'), c') => f₂ v c' sim') := by
-  classical
   induction p using OracleComp.induction generalizing s c sim with
   | pure v =>
     simp only [ProbOracleComp.simulate_pure, runProgSim, OracleComp.interpret_pure,
       StateT.run_pure, runWith_pure, Probability.PMF.tsum_pure_mul]
     exact hf v s c sim hrel rfl
   | query_bind q cont ih =>
-    rcases q with n | ⟨a', m | pk⟩
-    · rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont =
-          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by
-            rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind],
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
+    rcases q with n | ⟨a', q'⟩
+    · rw [bind_query_inl, ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample,
         runWith_sample_bind, Probability.PMF.tsum_bind_mul]
       refine (tsum_le_tsum fun u =>
         mul_le_mul_of_nonneg_left (ih u s c sim hrel hf) zero_le).trans_eq ?_
@@ -636,38 +614,34 @@ public theorem runProgSim_le [Fintype F] [DecidableEq F] [Fintype G₀] [Nonempt
     · rw [simulate_bind_query, runProgSim_bind_query]
       by_cases ha : a' = a
       · subst ha
-        simp only [routePopQ, routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte,
-          runWith_bind, runWith_query, Probability.PMF.tsum_bind_mul]
-        refine (simStep_ro_le hg₀ idx m s c sim hrel _ _ fun v s' c' sim' hr hab => by
-          simpa [Probability.PMF.tsum_pure_mul] using
-            ih v s' c' sim' hr fun v' s'' c'' sim'' hr' hab' =>
-              hf v' s'' c'' sim'' hr' (hab'.trans hab)).trans_eq ?_
-        exact tsum_congr fun p => congrArg (_ * ·) (by
-          cases sim.planted <;> dsimp only <;> split_ifs <;> simp [runWith_pure])
-      · simp only [routePopQ, routeSimPop, ne_eq, ha, not_false_eq_true, ↓reduceIte,
-          runWith_bind, runWith_pure, Probability.PMF.tsum_bind_mul,
-          Probability.PMF.tsum_pure_mul]
-        exact ih _ s c sim hrel hf
-    · rw [simulate_bind_query, runProgSim_bind_query]
-      by_cases ha : a' = a
-      · subst ha
-        by_cases hpk : pk = pk₁
-        · subst hpk
+        cases q' with
+        | inl m =>
           simp only [routePopQ, routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte,
-            runWith_bind, runWith_pure, Probability.PMF.tsum_bind_mul,
-            Probability.PMF.tsum_pure_mul]
-          exact ih _ s c sim hrel hf
-        · simp only [routePopQ, routeSimPop, ne_eq, not_true_eq_false, hpk, ↓reduceIte,
-            runWith_bind, runWith_query, Probability.PMF.tsum_bind_mul, runWith_pure,
-            Probability.PMF.tsum_pure_mul]
-          exact simStep_pop_le hg₀ hy idx pk s c sim hrel _ _ fun v s' c' hr hab => by
+            runWith_bind, runWith_query, Probability.PMF.tsum_bind_mul]
+          refine (simStep_ro_le hg₀ idx m s c sim hrel _ _ fun v s' c' sim' hr hab => by
             simpa [Probability.PMF.tsum_pure_mul] using
-              ih v s' c' sim hr fun v' s'' c'' sim'' hr' hab' =>
-                hf v' s'' c'' sim'' hr' (hab'.trans hab)
-      · simp only [routePopQ, routeSimPop, ne_eq, ha, not_false_eq_true, ↓reduceIte,
-          runWith_bind, runWith_pure, Probability.PMF.tsum_bind_mul,
-          Probability.PMF.tsum_pure_mul]
-        exact ih _ s c sim hrel hf
+              ih v s' c' sim' hr fun v' s'' c'' sim'' hr' hab' =>
+                hf v' s'' c'' sim'' hr' (hab'.trans hab)).trans_eq ?_
+          exact tsum_congr fun p => congrArg (_ * ·) (by
+            cases sim.planted <;> dsimp only <;> split_ifs <;> simp [runWith_pure])
+        | inr pk =>
+          by_cases hpk : pk = pk₁
+          · subst hpk
+            simp only [routePopQ, routeSimPop, ne_eq, not_true_eq_false, ↓reduceIte, runWith_bind,
+              runWith_pure, Probability.PMF.tsum_bind_mul, Probability.PMF.tsum_pure_mul]
+            exact ih _ s c sim hrel hf
+          · simp only [routePopQ, routeSimPop, ne_eq, not_true_eq_false, hpk, ↓reduceIte,
+              runWith_bind, runWith_query, Probability.PMF.tsum_bind_mul, runWith_pure,
+              Probability.PMF.tsum_pure_mul]
+            exact simStep_pop_le hg₀ hy idx pk s c sim hrel _ _ fun v s' c' hr hab => by
+              simpa [Probability.PMF.tsum_pure_mul] using
+                ih v s' c' sim hr fun v' s'' c'' sim'' hr' hab' =>
+                  hf v' s'' c'' sim'' hr' (hab'.trans hab)
+      · cases q' <;>
+          simp only [routePopQ, routeSimPop, ne_eq, ha, not_false_eq_true, ↓reduceIte,
+            runWith_bind, runWith_pure, Probability.PMF.tsum_bind_mul,
+            Probability.PMF.tsum_pure_mul] <;>
+          exact ih _ s c sim hrel hf
 
 end PresampleAndSim
 

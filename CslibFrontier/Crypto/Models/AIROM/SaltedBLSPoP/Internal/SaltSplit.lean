@@ -49,13 +49,13 @@ private theorem sum_toReal_blsPlantSlice_eq {Salt X R : Type}
       ∑ H0 : Salt × X → R, (O.toPMF H0).toReal *
         ∑ h : X → R, (uniformOracle X R h).toReal * g (blsPlantSlice a H0 h) := by
   let e : (Salt × X → R) ≃ (Salt × Unit × X → R) :=
-    { toFun := fun H q => H (q.1, q.2.2)
+    { toFun := fun H ⟨s, _, x⟩ => H (s, x)
       invFun := fun H' p => H' (p.1, (), p.2)
       left_inv := fun _ => rfl
       right_inv := fun H' => funext fun ⟨_, _, _⟩ => rfl }
   let eD : (Salt × X) ≃ (Salt × Unit × X) :=
     { toFun := fun p => (p.1, (), p.2)
-      invFun := fun q => (q.1, q.2.2)
+      invFun := fun ⟨s, _, x⟩ => (s, x)
       left_inv := fun _ => rfl
       right_inv := fun ⟨_, _, _⟩ => rfl }
   have htoPMF (H : Salt × X → R) : (liftSaltOracle O).toPMF (e H) = O.toPMF H := by
