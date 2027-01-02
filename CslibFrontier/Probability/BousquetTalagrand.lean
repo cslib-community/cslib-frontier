@@ -22,8 +22,10 @@ import Mathlib.Probability.Moments.Tilted
 # Bousquet-Talagrand empirical-process concentration on product spaces
 
 Bousquet's Bennett/Bernstein inequalities for empirical-process suprema over `IsPointwiseSeparable`
-classes on `Measure.pi`, and Bartlett-Bousquet-Mendelson (2005) Theorem 2.1 and Corollary 2.2
-(`arXiv:math/0508275`, p. 8), via the entropy method [BoucheronLugosiMassart2013; Massart2000]:
+classes on `Measure.pi`, and Bartlett-Bousquet-Mendelson (2005) Theorem 2.1 (the first,
+population-Rademacher inequality, simultaneously over all `α > 0`; omitting the second,
+empirical-Rademacher display) and Corollary 2.2 (`arXiv:math/0508275`, p. 8), via the entropy
+method [BoucheronLugosiMassart2013; Massart2000]:
 
 * Entropy duality and tensorization: `ent`, `ent_eq_integral_mul_toReal_klDiv_tilted`, `ent_nonneg`,
   `ent_eq_sSup` [DonskerVaradhan1983], `ent_prod_le`, `ent_le_sum_integral_ent_update`.
@@ -32,9 +34,8 @@ classes on `Measure.pi`, and Bartlett-Bousquet-Mendelson (2005) Theorem 2.1 and 
   `mgf_ciSup_sum_sub_integral_le_of_finite`, `mgf_ciSup_sum_sub_integral_le`.
 * Tails and BBM (2005): `le_klFun_one_add_sqrt_add`, `bousquet_bennett_tail`,
   `bousquet_bernstein_tail`, `bousquet_tail_exp_neg` [Bennett1962], `bbm_theorem_2_1_expect`,
-  `bbm_theorem_2_1_rademacher`, `bbm_theorem_2_1_rademacher_emp_sub`,
-  `bbm_theorem_2_1_symmetrized_expect`, `bbm_theorem_2_1_symmetrized_rademacher`,
-  `bbm_corollary_2_2`.
+  `bbm_theorem_2_1_rademacher`, `bbm_theorem_2_1_rademacher_emp_sub`, `bbm_corollary_2_2`,
+  `bbm_theorem_2_1_symmetrized_expect`, `bbm_theorem_2_1_symmetrized_rademacher`.
 
 ## References
 
@@ -56,8 +57,9 @@ public section
 namespace Cslib.Probability
 
 open Filter Finset InformationTheory MeasureTheory ProbabilityTheory Real Set Topology
-open Cslib.MachineLearning (IsPointwiseSeparable isPointwiseSeparable_iff
-  integral_ciSup_sub_expect_le_two_mul_measureRademacherComplexity measureRademacherComplexity
+open Cslib.MachineLearning (IsPointwiseSeparable ciSup_eq_of_subset_tendsto
+  integral_ciSup_sub_expect_le_two_mul_measureRademacherComplexity integral_comp_measurePreserving
+  isPointwiseSeparable_iff measureRademacherComplexity
   measureRademacherComplexity_image_comp_le_of_map measureRademacherComplexity_neg)
 open scoped BigOperators ENNReal NNReal
 
@@ -94,21 +96,14 @@ theorem ent_const (μ : Measure α) [IsProbabilityMeasure μ] (c : ℝ) :
 theorem ent_dirac [MeasurableSingletonClass α] (a : α) (g : α → ℝ) :
     ent (Measure.dirac a) g = 0 := by simp [ent_def]
 
-private theorem integral_comp_mp {μ : Measure α} {ν : Measure β} {φ : α → β}
-    (hφ : MeasurePreserving φ μ ν) {g : β → ℝ} (hg : AEStronglyMeasurable g ν) :
-    ∫ x, g (φ x) ∂μ = ∫ y, g y ∂ν := by
-  conv_rhs => rw [← hφ.map_eq]
-  rw [integral_map hφ.measurable.aemeasurable (hφ.map_eq.symm ▸ hg)]
-
 /-- Pushing a function back along a measure-preserving map preserves `ent`. -/
 theorem ent_comp_measurePreserving {μ : Measure α} {ν : Measure β} {φ : α → β}
     (hφ : MeasurePreserving φ μ ν) {g : β → ℝ} (hg : AEStronglyMeasurable g ν) :
     ent μ (g ∘ φ) = ent ν g := by
-  have hglog : AEStronglyMeasurable (fun y => g y * log (g y)) ν :=
-    hg.mul hg.aemeasurable.log.aestronglyMeasurable
   rw [ent_def, ent_def]
   change (∫ x, g (φ x) * log (g (φ x)) ∂μ) - (∫ x, g (φ x) ∂μ) * log (∫ x, g (φ x) ∂μ) = _
-  rw [integral_comp_mp hφ hglog, integral_comp_mp hφ hg]
+  rw [integral_comp_measurePreserving hφ (f := fun y => g y * log (g y))
+      (hg.mul hg.aemeasurable.log.aestronglyMeasurable), integral_comp_measurePreserving hφ hg]
 
 private theorem int_of_abs {μ : Measure α} [IsFiniteMeasure μ] {g : α → ℝ} {M : ℝ}
     (hg : Measurable g) (hM : ∀ x, |g x| ≤ M) : Integrable g μ :=
@@ -125,18 +120,14 @@ private theorem int_comp_of_abs {μ : Measure α} [IsFiniteMeasure μ] {X : α �
   Integrable.of_bound (hφ.measurable.comp hX).aestronglyMeasurable C <|
     Eventually.of_forall fun x => hC (X x) (abs_le.mp (hM x))
 
-private theorem int_mul_exp {μ : Measure α} [IsFiniteMeasure μ] {W X : α → ℝ} {Mw Mx : ℝ}
-    (hW : Measurable W) (hMw : ∀ x, |W x| ≤ Mw) (hX : Measurable X) (hMx : ∀ x, |X x| ≤ Mx)
-    (t : ℝ) : Integrable (fun x => W x * exp (t * X x)) μ :=
-  int_of_abs (hW.mul (measurable_const.mul hX).exp) (M := max Mw 0 * exp (|t| * max Mx 0))
-    fun x => (abs_mul _ _).trans_le <| (abs_of_pos (exp_pos _)).symm ▸ mul_le_mul
-      ((hMw x).trans (le_max_left _ _)) (exp_le_exp.mpr <| (le_abs_self _).trans <|
-        (abs_mul t (X x)) ▸ mul_le_mul_of_nonneg_left ((hMx x).trans (le_max_left _ _))
-          (abs_nonneg _)) (exp_pos _).le (le_max_right _ _)
-
 private theorem int_exp {μ : Measure α} [IsFiniteMeasure μ] {X : α → ℝ} {M : ℝ}
     (hX : Measurable X) (hM : ∀ x, |X x| ≤ M) (t : ℝ) : Integrable (fun x => exp (t * X x)) μ :=
   int_comp_of_abs hX hM (continuous_exp.comp (continuous_const.mul continuous_id))
+
+private theorem int_mul_exp {μ : Measure α} [IsFiniteMeasure μ] {W X : α → ℝ} {Mw Mx : ℝ}
+    (hW : Measurable W) (hMw : ∀ x, |W x| ≤ Mw) (hX : Measurable X) (hMx : ∀ x, |X x| ≤ Mx)
+    (t : ℝ) : Integrable (fun x => W x * exp (t * X x)) μ :=
+  (int_exp hX hMx t).bdd_mul hW.aestronglyMeasurable (Eventually.of_forall fun x => hMw x)
 
 private theorem int_sq {μ : Measure α} [IsFiniteMeasure μ] {X : α → ℝ} {M : ℝ}
     (hX : Measurable X) (hM : ∀ x, |X x| ≤ M) : Integrable (fun x => X x ^ 2) μ :=
@@ -148,12 +139,9 @@ private theorem mem_Icc_log {g : α → ℝ} {c C : ℝ} (hc : 0 < c) (h : ∀ x
   ⟨log_le_log hc (h x).1, log_le_log (hc.trans_le (h x).1) (h x).2⟩
 
 private theorem int_mul_log {μ : Measure α} [IsFiniteMeasure μ] {g : α → ℝ} {c C : ℝ}
-    (hg : Measurable g) (hc : 0 < c) (hbd : ∀ x, g x ∈ Set.Icc c C) :
+    (hg : Measurable g) (hbd : ∀ x, g x ∈ Set.Icc c C) :
     Integrable (fun x => g x * log (g x)) μ :=
-  int_of_abs (hg.mul hg.log) fun x => (abs_mul _ _).trans_le
-    (mul_le_mul (abs_le_max_abs_abs (hbd x).1 (hbd x).2) (abs_le_max_abs_abs
-      (mem_Icc_log hc hbd x).1 (mem_Icc_log hc hbd x).2) (abs_nonneg _)
-      (le_trans (abs_nonneg _) (le_max_left _ _)))
+  int_comp_of_abs hg (fun x => abs_le_max_abs_abs (hbd x).1 (hbd x).2) continuous_mul_log
 
 omit [MeasurableSpace α] in
 private theorem abs_sum_fin_le {m : ℕ} {a : Fin m → ℝ} {M : ℝ} (hM : ∀ i, |a i| ≤ M) :
@@ -186,6 +174,26 @@ private theorem integral_mem_Icc {g : α → ℝ} {c C : ℝ} (hg : Measurable g
   ⟨by simpa using integral_mono (integrable_const c) (int_of_Icc (μ := μ) hg h) fun x => (h x).1,
    by simpa using integral_mono (int_of_Icc (μ := μ) hg h) (integrable_const C) fun x => (h x).2⟩
 
+/-- **Nonnegativity of `ent`** for nonnegative `g` with `g` and `g * log g` integrable. -/
+theorem ent_nonneg {g : α → ℝ} (hnn : ∀ x, 0 ≤ g x) (hg : Integrable g μ)
+    (hglog : Integrable (fun x => g x * log (g x)) μ) : 0 ≤ ent μ g := by
+  rw [ent_def]
+  set m := ∫ x, g x ∂μ
+  rcases (integral_nonneg (f := g) hnn).eq_or_lt with hm0 | hm_pos
+  · rw [integral_congr_ae (g := fun _ => (0 : ℝ)) (((integral_eq_zero_iff_of_nonneg hnn hg).mp
+        hm0.symm).mono fun x hx => by simp [hx]), integral_zero, show m = 0 from hm0.symm]
+    simp
+  · have hsub : Integrable (fun x => g x - m) μ := hg.sub (integrable_const m)
+    have h1 : Integrable (fun x => g x * log m + (g x - m)) μ := (hg.mul_const _).add hsub
+    have hint := integral_mono h1 hglog fun x => (hnn x).eq_or_lt.elim
+      (fun hx => by simpa [← hx] using hm_pos.le) fun hx => by
+        have h := log_le_sub_one_of_pos (div_pos hm_pos hx)
+        rw [log_div hm_pos.ne' hx.ne'] at h
+        nlinarith [mul_le_mul_of_nonneg_left h hx.le, mul_div_cancel₀ m hx.ne']
+    rw [integral_add (hg.mul_const _) hsub, integral_mul_const, integral_sub hg
+      (integrable_const _), integral_const, probReal_univ, smul_eq_mul, one_mul] at hint
+    linarith
+
 variable {g : α → ℝ} {c C : ℝ} (hg : Measurable g) (hc : 0 < c) (hbd : ∀ x, g x ∈ Set.Icc c C)
 include hg hc hbd
 
@@ -194,16 +202,10 @@ theorem ent_eq_integral_mul_toReal_klDiv_tilted :
     ent μ g = (∫ x, g x ∂μ) * (klDiv (μ.tilted (log ∘ g)) μ).toReal := by
   have hexp_eq : (fun x => exp ((log ∘ g) x)) = g := funext fun x => exp_log (hc.trans_le (hbd x).1)
   have hexp_int : Integrable (fun x => exp ((log ∘ g) x)) μ := hexp_eq.symm ▸ int_of_Icc hg hbd
-  have : IsProbabilityMeasure (μ.tilted (log ∘ g)) := isProbabilityMeasure_tilted hexp_int
   rw [toReal_klDiv_tilted_self hexp_int (int_of_Icc hg.log (mem_Icc_log hc hbd)),
     integral_tilted_log_comp hc hbd, hexp_eq, ent_def]
   simp only [Function.comp_apply]
   field_simp [(hc.trans_le (integral_mem_Icc hg hbd).1).ne']
-
-/-- **Nonnegativity of `ent`** for bounded positive measurable functions on a probability space. -/
-theorem ent_nonneg : 0 ≤ ent μ g :=
-  (ent_eq_integral_mul_toReal_klDiv_tilted (μ := μ) hg hc hbd).symm ▸
-    mul_nonneg (hc.trans_le (integral_mem_Icc (μ := μ) hg hbd).1).le ENNReal.toReal_nonneg
 
 /-- **Variational lower bound for `ent`** via `Cslib.Probability.log_integral_exp_eq_sSup`
 [DonskerVaradhan1983]. -/
@@ -251,10 +253,10 @@ private theorem measurable_ent_prod_right {ν : Measure β} [IsProbabilityMeasur
       hg.stronglyMeasurable.integral_prod_right'.measurable.log)
 
 private theorem integrable_ent_prod_right {μ : Measure α} {ν : Measure β} [IsProbabilityMeasure μ]
-    [IsProbabilityMeasure ν] {g : α × β → ℝ} {c C : ℝ} (hg : Measurable g) (hc : 0 < c)
+    [IsProbabilityMeasure ν] {g : α × β → ℝ} {c C : ℝ} (hg : Measurable g)
     (hbd : ∀ p, g p ∈ Set.Icc c C) : Integrable (fun a => ent ν (fun b => g (a, b))) μ :=
-  (int_mul_log (μ := μ.prod ν) hg hc hbd).integral_prod_left.sub <|
-    int_mul_log hg.stronglyMeasurable.integral_prod_right'.measurable hc fun a =>
+  (int_mul_log (μ := μ.prod ν) hg hbd).integral_prod_left.sub <|
+    int_mul_log hg.stronglyMeasurable.integral_prod_right'.measurable fun a =>
       integral_mem_Icc (hg.comp (measurable_const.prodMk measurable_id)) fun b => hbd (a, b)
 
 /-- **Two-factor entropy tensorization** [BoucheronLugosiMassart2013, Chapter 4]. -/
@@ -268,10 +270,10 @@ theorem ent_prod_le {μ : Measure α} {ν : Measure β} [IsProbabilityMeasure μ
   have hg₁_bd (a : α) : g₁ a ∈ Set.Icc c C :=
     integral_mem_Icc (hg.comp (measurable_const.prodMk measurable_id)) fun b => hbd (a, b)
   rw [show ent (μ.prod ν) g = (∫ a, ent ν (fun b => g (a, b)) ∂μ) + ent μ g₁ from by
-    have hglog := int_mul_log (μ := μ.prod ν) hg hc hbd
+    have hglog := int_mul_log (μ := μ.prod ν) hg hbd
     rw [ent_def, ent_def, integral_prod _ hglog, integral_prod _ (int_of_Icc hg hbd)]
     change _ = (∫ a, (∫ b, g (a, b) * log (g (a, b)) ∂ν) - g₁ a * log (g₁ a) ∂μ) + _
-    rw [integral_sub hglog.integral_prod_left (int_mul_log (μ := μ) hg₁_m hc hg₁_bd)]
+    rw [integral_sub hglog.integral_prod_left (int_mul_log (μ := μ) hg₁_m hg₁_bd)]
     ring]
   gcongr
   set Z := ∫ a, g₁ a ∂μ
@@ -283,18 +285,17 @@ theorem ent_prod_le {μ : Measure α} {ν : Measure β} [IsProbabilityMeasure μ
     simp only [u, exp_sub, exp_log (hc.trans_le (hg₁_bd a).1), exp_log hZ]).trans <|
       (integral_div Z g₁).trans (div_self hZ.ne')
   have hprod : Integrable (fun p : α × β => g p * u p.1) (μ.prod ν) :=
-    int_of_abs (hg.mul ((hg₁_m.log.sub measurable_const).comp measurable_fst)) fun p =>
-      (abs_mul _ _).trans_le <| mul_le_mul (abs_le_max_abs_abs (hbd p).1 (hbd p).2) (hu_bd p.1)
-        (abs_nonneg _) (le_trans (abs_nonneg _) (le_max_left _ _))
+    (int_of_Icc (μ := μ.prod ν) hg hbd).mul_bdd ((hg₁_m.log.sub measurable_const).comp
+      measurable_fst).aestronglyMeasurable (Eventually.of_forall fun p => hu_bd p.1)
   rw [show ent μ g₁ = ∫ b, ∫ a, g (a, b) * u a ∂μ ∂ν from by
     rw [ent_def, show ∫ a, g₁ a * log (g₁ a) ∂μ - Z * log Z = ∫ a, g₁ a * u a ∂μ from by
       simp_rw [u, mul_sub]
-      rw [integral_sub (int_mul_log hg₁_m hc hg₁_bd) ((int_of_Icc hg₁_m hg₁_bd).mul_const _),
+      rw [integral_sub (int_mul_log hg₁_m hg₁_bd) ((int_of_Icc hg₁_m hg₁_bd).mul_const _),
         integral_mul_const]]
     exact (integral_congr_ae (Eventually.of_forall fun a => (integral_mul_const _ _).symm)).trans
       (integral_integral_swap hprod)]
   refine integral_mono hprod.integral_prod_right
-    (integrable_ent_prod_right (g := fun p : β × α => g p.swap) (hg.comp measurable_swap) hc
+    (integrable_ent_prod_right (g := fun p : β × α => g p.swap) (hg.comp measurable_swap)
       fun _ => hbd _) fun b => ?_
   simpa only [hexp_u, log_one, mul_zero, sub_zero] using
     integral_mul_sub_log_integral_exp_le_ent (μ := μ) (g := fun a => g (a, b))
@@ -344,12 +345,12 @@ private theorem ent_le_sum_integral_ent_update_fin : ∀ {m : ℕ} {α : Fin m �
         refine Fin.cases (by rw [Function.update_self, Fin.insertNth_apply_same]) (fun j => ?_) i
         rw [← Fin.succAbove_zero, Function.update_of_ne (Fin.succAbove_ne 0 j),
           Fin.insertNth_apply_succAbove, Fin.insertNth_apply_succAbove]
-      rw [← integral_comp_mp he.symm (hEu_m 0).aestronglyMeasurable]
+      rw [← integral_comp_measurePreserving he.symm (hEu_m 0).aestronglyMeasurable]
       simp_rw [Eu, hupd0]
       change _ = ∫ x, ent (μ 0) (fun z => g' (z, x.2)) ∂(μ 0).prod νtail
       rw [integral_prod (fun p => ent (μ 0) (fun z => g' (z, p.2)))
         ((integrable_ent_prod_right (g := fun p : _ × α 0 => g' p.swap)
-          (hg'.comp measurable_swap) hc fun _ => hbd _).comp_snd (μ := μ 0))]
+          (hg'.comp measurable_swap) fun _ => hbd _).comp_snd (μ := μ 0))]
       simp only [integral_const, probReal_univ, one_smul]
     have hint_p (j : Fin m) : Integrable (fun p : α 0 × _ =>
         ent (μ (Fin.succAbove 0 j)) (fun z => g' (p.1, Function.update p.2 j z)))
@@ -357,18 +358,19 @@ private theorem ent_le_sum_integral_ent_update_fin : ∀ {m : ℕ} {α : Fin m �
       (he.symm.integrable_comp_of_integrable <| integrable_ent_prod_right (μ := μm)
         (ν := μ (Fin.succAbove 0 j)) (g := fun p : (∀ i, α i) × α (Fin.succAbove 0 j) =>
           g (Function.update p.1 (Fin.succAbove 0 j) p.2))
-        (hg.comp measurable_update') hc fun _ => hbd _).congr <| Eventually.of_forall fun p => by
+        (hg.comp measurable_update') fun _ => hbd _).congr <| Eventually.of_forall fun p => by
           simp only [Function.comp_apply, g', piFinSuccAbove_symm_update_succ]
     have htail : (∫ a, ent νtail (fun y => g' (a, y)) ∂μ 0) ≤
         ∑ j : Fin m, ∫ x, Eu (Fin.succAbove 0 j) x ∂μm :=
-      (integral_mono (integrable_ent_prod_right hg' hc fun _ => hbd _)
+      (integral_mono (integrable_ent_prod_right hg' fun _ => hbd _)
         (integrable_finsetSum _ fun j _ => (hint_p j).integral_prod_left) fun a =>
           ent_le_sum_integral_ent_update_fin (hg'.comp (measurable_const.prodMk measurable_id)) hc
             fun _ => hbd _).trans_eq <| (integral_finsetSum _ fun j _ =>
         (hint_p j).integral_prod_left).trans <| Finset.sum_congr rfl fun j _ =>
           (integral_prod _ (hint_p j)).symm.trans <| (integral_congr_ae <| Eventually.of_forall
             fun p => by simp only [Eu, g', Function.comp_apply, piFinSuccAbove_symm_update_succ])
-            |>.trans (integral_comp_mp he.symm (hEu_m (Fin.succAbove 0 j)).aestronglyMeasurable)
+            |>.trans (integral_comp_measurePreserving he.symm
+              (hEu_m (Fin.succAbove 0 j)).aestronglyMeasurable)
     rw [(ent_comp_measurePreserving he.symm hg.aestronglyMeasurable).symm, Fin.sum_univ_succ]
     simp_rw [← Fin.succAbove_zero]
     change ent ((μ 0).prod νtail) g' ≤ (∫ x, Eu 0 x ∂μm) + ∑ j, ∫ x, Eu (Fin.succAbove 0 j) x ∂μm
@@ -396,7 +398,7 @@ theorem ent_le_sum_integral_ent_update {ι : Type*} [Fintype ι] [DecidableEq ι
     rcases eq_or_ne j k with rfl | hjk
     · simp [φ, MeasurableEquiv.coe_piCongrLeft]
     · simp [φ, MeasurableEquiv.coe_piCongrLeft, hjk, e.injective.ne hjk]
-  simpa only [Function.comp_def, hupd] using integral_comp_mp he
+  simpa only [Function.comp_def, hupd] using integral_comp_measurePreserving he
     (measurable_ent_prod_right (ν := μ (e k)) (hg.comp measurable_update')).aestronglyMeasurable
 
 end Entropy
@@ -678,7 +680,7 @@ theorem ent_exp_ciSup_sum_le {m : ℕ} {κ : Type*} [Finite κ] [Nonempty κ] {�
         exp (lam * Z (Function.update x i z)) ∂μ i)) μm := (hri1.const_mul 2).add (hri2.const_mul _)
     refine (integral_mono (integrable_ent_prod_right (μ := μm) (ν := μ i)
         (g := fun p : (∀ j, α j) × α i => exp (lam * Z (Function.update p.1 i p.2)))
-        ((measurable_const.mul hZ_m).exp.comp measurable_update') (exp_pos _) fun _ => hZ_Icc _)
+        ((measurable_const.mul hZ_m).exp.comp measurable_update') fun _ => hZ_Icc _)
       (hadd.const_mul B) fun x => by
         obtain ⟨t, ht⟩ := Finite.exists_max fun k : κ => ∑ j ∈ Finset.univ.erase i, f j k (x j)
         have hupd : Measurable (Function.update x i) :=
@@ -780,7 +782,9 @@ theorem herbst_bousquet_mgf_le {Ω : Type*} [MeasurableSpace Ω] {ν : Measure �
     (exp_le_exp.mpr (by linarith [show ψ lam - v * (exp lam - 1 - lam) ≤ 0 from hD_le]))
 
 /-- **Bousquet's Bennett-type MGF bound for finite families on `Measure.pi`** (Bousquet 2002,
-Theorem 2.3; [BoucheronLugosiMassart2013, Theorem 12.5]). -/
+Theorem 2.3; [BoucheronLugosiMassart2013, Theorem 12.5]). Uses per-coordinate uniform bounds
+`∀ i k, ∫ (f i k z) ^ 2 ∂μ i ≤ s2 i` (yielding `∑ i, s2 i`, matching `m * v0` in the i.i.d.
+results below rather than the summed weak variance `⨆ k, ∑ i, ∫ (f i k z) ^ 2 ∂μ i`). -/
 theorem mgf_ciSup_sum_sub_integral_le_of_finite {m : ℕ} {κ : Type*} [Finite κ] [Nonempty κ]
     {α : Fin m → Type*} [∀ i, MeasurableSpace (α i)] {μ : ∀ i, Measure (α i)}
     [∀ i, IsProbabilityMeasure (μ i)] {f : ∀ i : Fin m, κ → α i → ℝ} {M b : ℝ} {s2 : Fin m → ℝ}
@@ -792,7 +796,7 @@ theorem mgf_ciSup_sum_sub_integral_le_of_finite {m : ℕ} {κ : Type*} [Finite �
       exp (((2 * b * (∫ y, Z y ∂Measure.pi μ) + ∑ i : Fin m, s2 i) / b ^ 2) *
         (exp (lam * b) - 1 - lam * b)) := by
   intro Z
-  let μm := Measure.pi μ
+  set μm := Measure.pi μ
   let g : ∀ i : Fin m, κ → α i → ℝ := fun i k z => f i k z / b
   let Zg : (∀ i, α i) → ℝ := fun x => ⨆ k : κ, ∑ i : Fin m, g i k (x i)
   have hg_bd (i) (k) (z) : |g i k z| ≤ M / b :=
@@ -822,29 +826,7 @@ theorem mgf_ciSup_sum_sub_integral_le_of_finite {m : ℕ} {κ : Type*} [Finite �
         dsimp only
         rw [hZg_eq x, hint_eq]
         field_simp [hb.ne']), hint_eq, ← Finset.sum_div] at hherbst
-  exact hherbst.trans_eq (congrArg exp (by
-    dsimp only [μm]
-    field_simp [hb.ne']))
-
-private theorem ciSup_eq_of_subset_tendsto {α : Type*} {F₀ F : Set α} (hsub : F₀ ⊆ F) (Φ : α → ℝ)
-    (htend : ∀ f ∈ F, ∃ u : ℕ → α, (∀ n, u n ∈ F₀) ∧
-      Tendsto (fun n => Φ (u n)) atTop (nhds (Φ f))) : (⨆ f : F, Φ f.val) = ⨆ f : F₀, Φ f.val := by
-  rcases F.eq_empty_or_nonempty with rfl | ⟨f₁, hf₁⟩
-  · simp [Set.eq_empty_of_subset hsub rfl]
-  obtain ⟨u₁, hu₁, -⟩ := htend f₁ hf₁
-  have : Nonempty F := ⟨⟨f₁, hf₁⟩⟩
-  have : Nonempty F₀ := ⟨⟨u₁ 0, hu₁ 0⟩⟩
-  by_cases hbdd₀ : BddAbove (Set.range fun f : F₀ => Φ f.val)
-  · obtain ⟨M, hM⟩ := hbdd₀
-    have hbdd : BddAbove (Set.range fun f : F => Φ f.val) := ⟨M, fun _ ⟨f, hf⟩ => hf ▸
-      (htend f.val f.property).elim fun u ⟨hu, ht⟩ =>
-        le_of_tendsto ht (Eventually.of_forall fun n => hM ⟨⟨u n, hu n⟩, rfl⟩)⟩
-    exact le_antisymm (ciSup_le fun f => (htend f.val f.property).elim fun u ⟨hu, ht⟩ =>
-        le_of_tendsto ht (Eventually.of_forall fun n => le_ciSup ⟨M, hM⟩ ⟨u n, hu n⟩))
-      (ciSup_le fun f => le_ciSup hbdd ⟨f.val, hsub f.property⟩)
-  · exact (Real.iSup_of_not_bddAbove fun ⟨M, hM⟩ => hbdd₀
-      ⟨M, fun _ ⟨f, hf⟩ => hf ▸ hM ⟨⟨f.val, hsub f.property⟩, rfl⟩⟩).trans
-      (Real.iSup_of_not_bddAbove hbdd₀).symm
+  exact hherbst.trans_eq (congrArg exp (by field_simp [hb.ne']))
 
 section Separable
 
@@ -882,18 +864,18 @@ theorem integrable_ciSup_sum_of_isPointwiseSeparable (μ : Measure Z) [IsFiniteM
   int_of_abs (measurable_ciSup_sum_of_isPointwiseSeparable hsep) (abs_ciSup_sum_le hB)
 
 /-- **Expected supremum of a centered empirical process is nonnegative** (`0` when `F = ∅`). -/
-theorem integral_ciSup_sum_nonneg (μ : Measure Z) [IsProbabilityMeasure μ] {m : ℕ}
+theorem integral_ciSup_sum_nonneg (μ : Measure Z) [IsFiniteMeasure μ] {m : ℕ}
     {F : Set (Z → ℝ)} (hsep : IsPointwiseSeparable F) {B : ℝ}
     (hB : ∀ f ∈ F, ∀ z, |f z| ≤ B) (hzero : ∀ f ∈ F, ∫ z, f z ∂μ = 0) :
     0 ≤ ∫ x : Fin m → Z, (⨆ f : F, ∑ i : Fin m, f.val (x i)) ∂Measure.pi fun _ : Fin m => μ := by
   rcases F.eq_empty_or_nonempty with rfl | ⟨f₀, hf₀⟩
   · simp
   have hint0 (i : Fin m) : Integrable (fun x : Fin m → Z => f₀ (x i)) (Measure.pi fun _ => μ) :=
-    (measurePreserving_eval (fun _ : Fin m => μ) i).integrable_comp_of_integrable
-      (int_of_abs (hsep.measurable hf₀) (hB f₀ hf₀))
+    int_of_abs ((hsep.measurable hf₀).comp (measurable_pi_apply i)) fun x => hB f₀ hf₀ (x i)
   rw [← (integral_finsetSum _ fun i _ => hint0 i).trans (Finset.sum_eq_zero fun i _ =>
-    (integral_comp_mp (measurePreserving_eval (fun _ : Fin m => μ) i)
-      (hsep.measurable hf₀).aestronglyMeasurable).trans (hzero f₀ hf₀))]
+    (integral_map (μ := Measure.pi fun _ : Fin m => μ) (measurable_pi_apply i).aemeasurable
+      (hsep.measurable hf₀).aestronglyMeasurable).symm.trans <| by
+        rw [Measure.pi_map_eval, integral_smul_measure, hzero f₀ hf₀, smul_zero])]
   exact integral_mono (integrable_finsetSum _ fun i _ => hint0 i)
     (integrable_ciSup_sum_of_isPointwiseSeparable μ hsep hB) fun x =>
     le_ciSup ⟨m * max B 0, fun _ ⟨(f : F), hf⟩ => hf ▸ (le_abs_self _).trans
@@ -1177,21 +1159,18 @@ private theorem variance_le_second_moment {f : Z → ℝ} {B : ℝ} (hf : Measur
 omit [IsProbabilityMeasure μ] in
 private theorem sum_center_eq {m : ℕ} (hm : 0 < m) (f : Z → ℝ) (S : Fin m → Z) :
     ∑ i : Fin m, (∫ w, f w ∂μ - f (S i)) = m * (∫ w, f w ∂μ - 𝔼 i, f (S i)) := by
-  have hmR : (m : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hm.ne'
   rw [Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
     nsmul_eq_mul, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
-  field_simp [hmR]
+  field_simp [Nat.cast_ne_zero.mpr hm.ne']
 
 private theorem centered_Icc_props {f : Z → ℝ} {a b v0 : ℝ} (hf : Measurable f)
     (hIcc : ∀ z, f z ∈ Set.Icc a b) (hvar : ∫ z, (f z - ∫ w, f w ∂μ) ^ 2 ∂μ ≤ v0) :
     (∀ z, |∫ w, f w ∂μ - f z| ≤ b - a) ∧ (∫ z, (∫ w, f w ∂μ - f z) ∂μ = 0) ∧
       (∫ z, (∫ w, f w ∂μ - f z) ^ 2 ∂μ ≤ v0) := by
   have hEf := integral_mem_Icc (μ := μ) hf hIcc
-  refine ⟨fun z => abs_le.mpr ⟨by linarith [hEf.1, (hIcc z).2], by linarith [hEf.2, (hIcc z).1]⟩,
-    ?_, by simpa only [show ∀ x y : ℝ, (x - y) ^ 2 = (y - x) ^ 2 from fun _ _ => by ring]
-      using hvar⟩
-  rw [integral_sub (integrable_const _) (int_of_Icc hf hIcc)]
-  simp
+  exact ⟨fun z => abs_le.mpr ⟨by linarith [hEf.1, (hIcc z).2], by linarith [hEf.2, (hIcc z).1]⟩,
+    by simpa using integral_sub (integrable_const (μ := μ) (∫ w, f w ∂μ)) (int_of_Icc hf hIcc),
+    by simpa only [show ∀ x y : ℝ, (x - y) ^ 2 = (y - x) ^ 2 from fun _ _ => by ring] using hvar⟩
 
 private theorem bddAbove_sub_expect {m : ℕ} (hm : 0 < m) {F : Set (Z → ℝ)}
     (hsep : IsPointwiseSeparable F) {a b : ℝ} (hF : ∀ f ∈ F, ∀ z, f z ∈ Set.Icc a b)
@@ -1202,13 +1181,12 @@ private theorem bddAbove_sub_expect {m : ℕ} (hm : 0 < m) {F : Set (Z → ℝ)}
       Finset.le_expect Finset.univ_nonempty fun i _ => (hF _ f.property (S i)).1]⟩
 
 private theorem bbm_expect_of_centered_class {m : ℕ} (hm : 0 < m) {G : Set (Z → ℝ)}
-    (hGne : G.Nonempty) (hGsep : IsPointwiseSeparable G) {B v0 α t : ℝ} (hB0 : 0 ≤ B)
+    (hGne : G.Nonempty) (hGsep : IsPointwiseSeparable G) {B v0 t : ℝ} (hB0 : 0 ≤ B)
     (hG_bd : ∀ g ∈ G, ∀ z, |g z| ≤ B) (hG_zero : ∀ g ∈ G, ∫ z, g z ∂μ = 0) (hv0 : 0 ≤ v0)
-    (hG_var : ∀ g ∈ G, ∫ z, g z ^ 2 ∂μ ≤ v0) (hα : 0 < α) (ht : 0 ≤ t)
-    {Zavg : (Fin m → Z) → ℝ}
+    (hG_var : ∀ g ∈ G, ∫ z, g z ^ 2 ∂μ ≤ v0) (ht : 0 ≤ t) {Zavg : (Fin m → Z) → ℝ}
     (hS_eq : ∀ S : Fin m → Z, (⨆ g : G, ∑ i : Fin m, g.val (S i)) = m * Zavg S) :
     let μm := Measure.pi fun _ : Fin m => μ
-    μm.real {S | (1 + α) * (∫ T, Zavg T ∂μm) + √(2 * v0 * t / m) +
+    μm.real {S | ∃ α > 0, (1 + α) * (∫ T, Zavg T ∂μm) + √(2 * v0 * t / m) +
       B * (1 / 3 + 1 / α) * t / m < Zavg S} ≤ exp (-t) := by
   intro μm
   have hmR : (0 : ℝ) < m := Nat.cast_pos.mpr hm
@@ -1217,8 +1195,9 @@ private theorem bbm_expect_of_centered_class {m : ℕ} (hm : 0 < m) {G : Set (Z 
     (integral_congr_ae (Eventually.of_forall hS_eq)).trans (integral_const_mul _ _)
   have hEZ_nn : 0 ≤ ∫ T, Zavg T ∂μm := nonneg_of_mul_nonneg_right
     (hES_eq ▸ integral_ciSup_sum_nonneg (m := m) μ hGsep hG_bd hG_zero) hmR
-  refine (measureReal_mono fun S hS => ?_).trans (bousquet_tail_exp_neg μ hGne hGsep hG_bd hG_zero
+  refine (measureReal_mono ?_).trans (bousquet_tail_exp_neg μ hGne hGsep hG_bd hG_zero
     (fun g hg z => (le_abs_self _).trans (hG_bd g hg z)) hG_var ht)
+  rintro S ⟨α, hα, hS⟩
   set E := ∫ T, Zavg T ∂μm
   have hsq : √(2 * (2 * B * (m * E) + m * v0) * t) ≤ √(2 * m * v0 * t) + √(4 * B * m * E * t) :=
     sqrt_le_iff.mpr ⟨by positivity, by
@@ -1238,17 +1217,17 @@ private theorem bbm_expect_of_centered_class {m : ℕ} (hm : 0 < m) {G : Set (Z 
 
 section BBMThm21
 
-variable {m : ℕ} (hm : 0 < m) {F : Set (Z → ℝ)} (hsep : IsPointwiseSeparable F) {a b v0 α t : ℝ}
+variable {m : ℕ} (hm : 0 < m) {F : Set (Z → ℝ)} (hsep : IsPointwiseSeparable F) {a b v0 t : ℝ}
   (hF : ∀ f ∈ F, ∀ z, f z ∈ Set.Icc a b)
-  (hvar : ∀ f ∈ F, ∫ z, (f z - ∫ w, f w ∂μ) ^ 2 ∂μ ≤ v0) (hα : 0 < α) (ht : 0 ≤ t)
-include hm hsep hF hvar hα ht
+  (hvar : ∀ f ∈ F, ∫ z, (f z - ∫ w, f w ∂μ) ^ 2 ∂μ ≤ v0) (ht : 0 ≤ t)
+include hm hsep hF hvar ht
 
-/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1 (expectation form)**
-(`arXiv:math/0508275`, p. 8). -/
+/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1** (first inequality, expectation form,
+simultaneous `α > 0`, omitting the empirical-Rademacher display; `arXiv:math/0508275`, p. 8). -/
 theorem bbm_theorem_2_1_expect (hFne : F.Nonempty) :
     let μm := Measure.pi fun _ : Fin m => μ
     let Zavg : (Fin m → Z) → ℝ := fun S => ⨆ f : F, (∫ z, f.val z ∂μ - 𝔼 i, f.val (S i))
-    μm.real {S | (1 + α) * (∫ T, Zavg T ∂μm) + √(2 * v0 * t / m) +
+    μm.real {S | ∃ α > 0, (1 + α) * (∫ T, Zavg T ∂μm) + √(2 * v0 * t / m) +
       (b - a) * (1 / 3 + 1 / α) * t / m < Zavg S} ≤ exp (-t) := by
   intro μm Zavg
   obtain ⟨f₁, hf₁⟩ := hFne
@@ -1262,7 +1241,7 @@ theorem bbm_theorem_2_1_expect (hFne : F.Nonempty) :
       fun f hf z => abs_le_max_abs_abs (hF f hf z).1 (hF f hf z).2)
     (sub_nonneg.mpr ((hF f₁ hf₁ z₀).1.trans (hF f₁ hf₁ z₀).2)) hG_bd
     (fun _ ⟨f, hf, h⟩ => h ▸ (hcp f hf).2.1) ((integral_nonneg fun _ => sq_nonneg _).trans
-      (hvar f₁ hf₁)) (fun _ ⟨f, hf, h⟩ => h ▸ (hcp f hf).2.2) hα ht fun S => ?_
+      (hvar f₁ hf₁)) (fun _ ⟨f, hf, h⟩ => h ▸ (hcp f hf).2.2) ht fun S => ?_
   have : Nonempty F := ⟨⟨f₁, hf₁⟩⟩
   have : Nonempty G := hGne.to_subtype
   exact le_antisymm (ciSup_le fun ⟨_, f, hf, h⟩ => h ▸ (sum_center_eq μ hm f S).symm ▸
@@ -1272,45 +1251,48 @@ theorem bbm_theorem_2_1_expect (hFne : F.Nonempty) :
         (le_abs_self _).trans (abs_sum_fin_le fun i => hG_bd _ g.property (S i))⟩
         ⟨_, f.val, f.property, rfl⟩)
 
-/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1 (Rademacher form)**
-(`arXiv:math/0508275`, p. 8). -/
+/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1** (first, population-Rademacher inequality,
+simultaneous `α > 0`, omitting the empirical-Rademacher display; `arXiv:math/0508275`, p. 8). -/
 theorem bbm_theorem_2_1_rademacher :
     (Measure.pi fun _ : Fin m => μ).real
-      {S | ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m + √(2 * v0 * t / m) +
-        (b - a) * (1 / 3 + 1 / α) * t / m < ∫ z, f z ∂μ - 𝔼 i, f (S i)} ≤ exp (-t) := by
+      {S | ∃ α > 0, ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m +
+        √(2 * v0 * t / m) + (b - a) * (1 / 3 + 1 / α) * t / m <
+        ∫ z, f z ∂μ - 𝔼 i, f (S i)} ≤ exp (-t) := by
   rcases F.eq_empty_or_nonempty with rfl | hFne
   · simp [(exp_pos _).le]
   have hsym := integral_ciSup_sub_expect_le_two_mul_measureRademacherComplexity μ hm hsep
     fun f hf z => abs_le_max_abs_abs (hF f hf z).1 (hF f hf z).2
-  refine (measureReal_mono ?_).trans (bbm_theorem_2_1_expect μ hm hsep hF hvar hα ht hFne)
-  rintro S ⟨f, hf, hlt⟩
+  refine (measureReal_mono ?_).trans (bbm_theorem_2_1_expect μ hm hsep hF hvar ht hFne)
+  rintro S ⟨α, hα, f, hf, hlt⟩
   have hsup := le_ciSup (bddAbove_sub_expect μ hm hsep hF S) ⟨f, hf⟩
-  change (1 + α) * _ + _ + _ < _
-  nlinarith [hsym]
+  exact ⟨α, hα, by nlinarith [hsym]⟩
 
-/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1 (reversed Rademacher form)**. -/
+/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1** (first inequality, reversed
+population-Rademacher form, simultaneous `α > 0`; omits the empirical-Rademacher display). -/
 theorem bbm_theorem_2_1_rademacher_emp_sub :
     (Measure.pi fun _ : Fin m => μ).real
-      {S | ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m + √(2 * v0 * t / m) +
-        (b - a) * (1 / 3 + 1 / α) * t / m < 𝔼 i, f (S i) - ∫ z, f z ∂μ} ≤ exp (-t) := by
+      {S | ∃ α > 0, ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m +
+        √(2 * v0 * t / m) + (b - a) * (1 / 3 + 1 / α) * t / m <
+        𝔼 i, f (S i) - ∫ z, f z ∂μ} ≤ exp (-t) := by
   have hneg := bbm_theorem_2_1_rademacher μ hm hsep.neg (a := -b) (b := -a) (v0 := v0)
     (fun _ ⟨f, hf, h⟩ z => h ▸ ⟨neg_le_neg (hF f hf z).2, neg_le_neg (hF f hf z).1⟩)
     (fun _ ⟨f, hf, h⟩ => h ▸ by
       simpa only [show (fun z => (-f z - ∫ w, -f w ∂μ) ^ 2) = fun z => (f z - ∫ w, f w ∂μ) ^ 2 from
         funext fun _ => (congrArg (fun a => (-f _ - a) ^ 2) (integral_neg f)).trans (by ring)]
-        using hvar f hf) hα ht
+        using hvar f hf) ht
   rw [measureRademacherComplexity_neg, neg_sub_neg] at hneg
   refine (measureReal_mono ?_).trans hneg
-  rintro S ⟨f, hf, hlt⟩
-  refine ⟨fun z => -f z, ⟨f, hf, rfl⟩, ?_⟩
+  rintro S ⟨α, hα, f, hf, hlt⟩
+  refine ⟨α, hα, fun z => -f z, ⟨f, hf, rfl⟩, ?_⟩
   rw [integral_neg, Finset.expect_neg_distrib]
   linarith
 
-/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1 (symmetrized expectation form)**. -/
+/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1** (first inequality, symmetrized expectation
+form, simultaneous `α > 0`; omits the empirical-Rademacher display). -/
 theorem bbm_theorem_2_1_symmetrized_expect (hFne : F.Nonempty) :
     let μm := Measure.pi fun _ : Fin m => μ
     let Zsym : (Fin m → Z) → ℝ := fun S => ⨆ f : F, |∫ z, f.val z ∂μ - 𝔼 i, f.val (S i)|
-    μm.real {S | (1 + α) * (∫ T, Zsym T ∂μm) + √(2 * v0 * t / m) +
+    μm.real {S | ∃ α > 0, (1 + α) * (∫ T, Zsym T ∂μm) + √(2 * v0 * t / m) +
       (b - a) * (1 / 3 + 1 / α) * t / m < Zsym S} ≤ exp (-t) := by
   intro μm Zsym
   obtain ⟨f₁, hf₁⟩ := hFne
@@ -1332,7 +1314,7 @@ theorem bbm_theorem_2_1_symmetrized_expect (hFne : F.Nonempty) :
     (sub_nonneg.mpr ((hF f₁ hf₁ z₀).1.trans (hF f₁ hf₁ z₀).2)) hG_bd hG_zero
     ((integral_nonneg fun _ => sq_nonneg _).trans (hvar f₁ hf₁))
     (fun _ hg => hg.elim (fun ⟨f, hf, h⟩ => h ▸ (hcp f hf).2.2) fun ⟨_, ⟨f, hf, rfl⟩, h⟩ => h ▸ by
-      simpa only [neg_sq] using (hcp f hf).2.2) hα ht fun S => ?_
+      simpa only [neg_sq] using (hcp f hf).2.2) ht fun S => ?_
   have : Nonempty F := ⟨⟨f₁, hf₁⟩⟩
   have : Nonempty G := hGne.to_subtype
   have hbdd_G : BddAbove (Set.range fun g : G => ∑ i : Fin m, g.val (S i)) :=
@@ -1341,10 +1323,9 @@ theorem bbm_theorem_2_1_symmetrized_expect (hFne : F.Nonempty) :
   have hbdd_F : BddAbove (Set.range fun f : F => |∫ z, f.val z ∂μ - 𝔼 i, f.val (S i)|) :=
     ⟨b - a, fun _ ⟨f, hf⟩ => hf ▸ by
       have : Nonempty (Fin m) := ⟨⟨0, hm⟩⟩
-      exact abs_le.mpr ⟨by linarith [(integral_mem_Icc (μ := μ) (hsep.measurable f.property)
-          (hF _ f.property)).1, (Finset.expect_le Finset.univ_nonempty fun i _ =>
-          (hF _ f.property (S i)).2)], by linarith [(integral_mem_Icc (μ := μ)
-          (hsep.measurable f.property) (hF _ f.property)).2, (Finset.le_expect Finset.univ_nonempty
+      have hI := integral_mem_Icc (μ := μ) (hsep.measurable f.property) (hF _ f.property)
+      exact abs_le.mpr ⟨by linarith [hI.1, (Finset.expect_le Finset.univ_nonempty fun i _ =>
+          (hF _ f.property (S i)).2)], by linarith [hI.2, (Finset.le_expect Finset.univ_nonempty
           fun i _ => (hF _ f.property (S i)).1)]⟩⟩
   refine le_antisymm (ciSup_le ?_) ((le_div_iff₀' hmR).mp <| ciSup_le fun f =>
     (le_div_iff₀' hmR).mpr ?_)
@@ -1359,20 +1340,23 @@ theorem bbm_theorem_2_1_symmetrized_expect (hFne : F.Nonempty) :
     · rw [abs_of_neg hneg, mul_neg, ← sum_center_eq μ hm f.val S, ← Finset.sum_neg_distrib]
       exact le_ciSup hbdd_G ⟨_, Or.inr ⟨_, ⟨f.val, f.property, rfl⟩, rfl⟩⟩
 
-/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1 (two-sided Rademacher form)**. -/
+/-- **Bartlett-Bousquet-Mendelson (2005), Theorem 2.1** (first inequality, two-sided
+population-Rademacher form, simultaneous `α > 0`; omits the empirical-Rademacher display). -/
 theorem bbm_theorem_2_1_symmetrized_rademacher :
     (Measure.pi fun _ : Fin m => μ).real
-      {S | ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m + √(2 * v0 * t / m) +
-        (b - a) * (1 / 3 + 1 / α) * t / m < |∫ z, f z ∂μ - 𝔼 i, f (S i)|} ≤ 2 * exp (-t) := by
-  set Bnd := 2 * (1 + α) * measureRademacherComplexity μ F m + √(2 * v0 * t / m) +
+      {S | ∃ α > 0, ∃ f ∈ F, 2 * (1 + α) * measureRademacherComplexity μ F m +
+        √(2 * v0 * t / m) + (b - a) * (1 / 3 + 1 / α) * t / m <
+        |∫ z, f z ∂μ - 𝔼 i, f (S i)|} ≤ 2 * exp (-t) := by
+  let Bnd (α : ℝ) := 2 * (1 + α) * measureRademacherComplexity μ F m + √(2 * v0 * t / m) +
     (b - a) * (1 / 3 + 1 / α) * t / m
-  have hsub : {S : Fin m → Z | ∃ f ∈ F, Bnd < |∫ z, f z ∂μ - 𝔼 i, f (S i)|} ⊆
-      {S | ∃ f ∈ F, Bnd < ∫ z, f z ∂μ - 𝔼 i, f (S i)} ∪
-      {S | ∃ f ∈ F, Bnd < 𝔼 i, f (S i) - ∫ z, f z ∂μ} := fun _ ⟨f, hf, hlt⟩ =>
-    (lt_abs.mp hlt).elim (fun hp => Or.inl ⟨f, hf, hp⟩) fun hn => Or.inr ⟨f, hf, by linarith⟩
+  have hsub : {S : Fin m → Z | ∃ α > 0, ∃ f ∈ F, Bnd α < |∫ z, f z ∂μ - 𝔼 i, f (S i)|} ⊆
+      {S | ∃ α > 0, ∃ f ∈ F, Bnd α < ∫ z, f z ∂μ - 𝔼 i, f (S i)} ∪
+      {S | ∃ α > 0, ∃ f ∈ F, Bnd α < 𝔼 i, f (S i) - ∫ z, f z ∂μ} :=
+    fun _ ⟨α, hα, f, hf, hlt⟩ => (lt_abs.mp hlt).elim
+      (fun hp => Or.inl ⟨α, hα, f, hf, hp⟩) (fun hn => Or.inr ⟨α, hα, f, hf, by linarith⟩)
   exact ((measureReal_mono hsub).trans (measureReal_union_le _ _)).trans (by
-    linarith [bbm_theorem_2_1_rademacher μ hm hsep hF hvar hα ht,
-      bbm_theorem_2_1_rademacher_emp_sub μ hm hsep hF hvar hα ht])
+    linarith [bbm_theorem_2_1_rademacher μ hm hsep hF hvar ht,
+      bbm_theorem_2_1_rademacher_emp_sub μ hm hsep hF hvar ht])
 
 end BBMThm21
 
@@ -1416,9 +1400,9 @@ theorem bbm_corollary_2_2 {m : ℕ} (hm : 0 < m) {F : Set (Z → ℝ)} (hsep : I
     rwa [show G = (fun f z => c (f z) ^ 2) '' F from Set.image_congr fun f hf => funext fun z => by
       simp [c, min_eq_right (hF f hf z).2, max_eq_right (hF f hf z).1]]
   refine (measureReal_mono ?_).trans (bbm_theorem_2_1_rademacher_emp_sub μ hm
-    (isPointwiseSeparable_sq hsep) hG_Icc hG_var (α := 1 / 4) (by norm_num) ht)
+    (isPointwiseSeparable_sq hsep) hG_Icc hG_var ht)
   rintro S ⟨f, hf, hlt⟩
-  refine ⟨fun z => f z ^ 2, ⟨f, hf, rfl⟩, ?_⟩
+  refine ⟨1 / 4, by norm_num, fun z => f z ^ 2, ⟨f, hf, rfl⟩, ?_⟩
   have ham : √(2 * (b ^ 2 * r) * t / m) ≤ r / 2 + b ^ 2 * t / m := sqrt_le_iff.mpr ⟨by positivity,
     by nlinarith [sq_nonneg (r / 2 - b ^ 2 * t / m), show (r / 2 + b ^ 2 * t / m) ^ 2 -
       2 * (b ^ 2 * r) * t / m = (r / 2 - b ^ 2 * t / m) ^ 2 by ring]⟩
@@ -1444,22 +1428,20 @@ private example {Z : Type*} [MeasurableSpace Z] (μ : Measure Z) [IsProbabilityM
       (⨆ g : ({f} : Set (Z → ℝ)), ∑ i : Fin m, g.val (x i)) = ∑ i : Fin m, f (x i) := ciSup_unique
   have hE0 : ∫ y : Fin m → Z, (∑ i : Fin m, f (y i)) ∂Measure.pi (fun _ => μ) = 0 :=
     (integral_finsetSum _ fun i _ =>
-      (measurePreserving_eval (fun _ : Fin m => μ) i).integrable_comp_of_integrable
-        (int_of_abs hf hB)).trans <| Finset.sum_eq_zero fun i _ =>
-      (integral_comp_mp (measurePreserving_eval (fun _ : Fin m => μ) i)
-        hf.aestronglyMeasurable).trans hzero
-  have h1 := bousquet_bennett_tail (m := m) μ (Set.singleton_nonempty f) hsep (fun _ h => h ▸ hB)
-    (fun _ h => h ▸ hzero) hb (fun _ h => h ▸ hle) (fun _ h => h ▸ hvar)
-    (by simpa only [hS, hE0, mul_zero, zero_add] using hv) hε
-  have h2 := bousquet_bernstein_tail (m := m) μ (Set.singleton_nonempty f) hsep (fun _ h => h ▸ hB)
-    (fun _ h => h ▸ hzero) (fun _ h => h ▸ hle) (fun _ h => h ▸ hvar) hε
-  exact ⟨by simpa only [hS, hE0, zero_add, mul_zero] using h1,
-    by simpa only [hS, hE0, zero_add, mul_zero] using h2⟩
+      int_of_abs (hf.comp (measurable_pi_apply i)) fun _ => hB _).trans
+      (Finset.sum_eq_zero fun i _ => (integral_comp_measurePreserving
+        (measurePreserving_eval (fun _ : Fin m => μ) i) hf.aestronglyMeasurable).trans hzero)
+  exact ⟨by simpa only [hS, hE0, zero_add, mul_zero] using (bousquet_bennett_tail (m := m) μ
+      (Set.singleton_nonempty f) hsep (fun _ h => h ▸ hB) (fun _ h => h ▸ hzero) hb
+      (fun _ h => h ▸ hle) (fun _ h => h ▸ hvar)
+      (by simpa only [hS, hE0, mul_zero, zero_add] using hv) hε),
+    by simpa only [hS, hE0, zero_add, mul_zero] using (bousquet_bernstein_tail (m := m) μ
+      (Set.singleton_nonempty f) hsep (fun _ h => h ▸ hB) (fun _ h => h ▸ hzero)
+      (fun _ h => h ▸ hle) (fun _ h => h ▸ hvar) hε)⟩
 
 -- Automation witness: Tier 1 (`ent_zero`, `ent_zero_measure`, `ent_dirac`) & Tier 3 `grind` rules.
 private example (μ : Measure ℝ) (a y : ℝ) (hy : 0 ≤ y) (g : ℝ → ℝ) :
     ent μ (fun _ => 0) = 0 ∧ ent (0 : Measure ℝ) g = 0 ∧ ent (Measure.dirac a) g = 0 ∧
-      y ≤ klFun (1 + √(2 * y) + y / 3) := by
-  grind
+      y ≤ klFun (1 + √(2 * y) + y / 3) := by grind
 
 end Cslib.Probability

@@ -193,7 +193,7 @@ section Reduction
 
 /-- If `F₀ ⊆ F` and every `f ∈ F` is approximated in `Φ`-value by a sequence in `F₀`, then the
 real supremum of `Φ` over `F` equals its supremum over `F₀`. -/
-private theorem ciSup_eq_of_subset_tendsto {α : Type*} {F₀ F : Set α} (hsub : F₀ ⊆ F)
+theorem ciSup_eq_of_subset_tendsto {α : Type*} {F₀ F : Set α} (hsub : F₀ ⊆ F)
     (Φ : α → ℝ)
     (htend : ∀ f ∈ F, ∃ u : ℕ → α, (∀ n, u n ∈ F₀) ∧
       Tendsto (fun n => Φ (u n)) atTop (nhds (Φ f))) :
@@ -563,12 +563,12 @@ section Symmetrization
 variable {Z : Type*} [MeasurableSpace Z]
 
 /-- Pushing an integral forward along a measure-preserving map. -/
-private theorem integral_comp_measurePreserving {α β : Type*} [MeasurableSpace α]
+theorem integral_comp_measurePreserving {α β : Type*} [MeasurableSpace α]
     [MeasurableSpace β] {μ : Measure α} {ν : Measure β} {φ : α → β}
-    (hφ : MeasurePreserving φ μ ν) {f : β → ℝ} (hf : Integrable f ν) :
+    (hφ : MeasurePreserving φ μ ν) {f : β → ℝ} (hf : AEStronglyMeasurable f ν) :
     ∫ x, f (φ x) ∂μ = ∫ y, f y ∂ν := by
   conv_rhs => rw [← hφ.map_eq]
-  rw [integral_map hφ.measurable.aemeasurable (hφ.map_eq.symm ▸ hf.aestronglyMeasurable)]
+  rw [integral_map hφ.measurable.aemeasurable (hφ.map_eq.symm ▸ hf)]
 
 /-- Averaged over `m > 0` i.i.d. draws from `μ`, the empirical mean of an integrable function equals
 its population mean. -/
@@ -581,7 +581,8 @@ private theorem integral_expect_eq_integral (μ : Measure Z) [IsProbabilityMeasu
   simp only [Fintype.expect_eq_sum_div_card, Fintype.card_fin]
   rw [integral_div, integral_finsetSum _ fun i _ => hint i,
     Finset.sum_congr rfl fun i _ =>
-      integral_comp_measurePreserving (measurePreserving_eval (fun _ : Fin m => μ) i) hf,
+      integral_comp_measurePreserving (measurePreserving_eval (fun _ : Fin m => μ) i)
+        hf.aestronglyMeasurable,
     Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
   exact mul_div_cancel_left₀ _ (Nat.cast_ne_zero.2 hm.ne')
 
@@ -694,8 +695,8 @@ theorem integral_ciSup_sub_expect_le_two_mul_measureRademacherComplexity
         simp only [Fintype.expect_eq_sum_div_card]
         rw [integral_div, integral_finsetSum Finset.univ (f := fun σ p => G (swapSamples σ p))
           fun σ _ => (measurePreserving_swapSamples μ σ).integrable_comp_of_integrable hG_int,
-          Finset.sum_congr rfl fun σ _ =>
-            integral_comp_measurePreserving (measurePreserving_swapSamples μ σ) hG_int,
+          Finset.sum_congr rfl fun σ _ => integral_comp_measurePreserving
+            (measurePreserving_swapSamples μ σ) hG_int.aestronglyMeasurable,
           Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
         exact (mul_div_cancel_left₀ _ (by positivity)).symm
     _ ≤ ∫ p, (empiricalRademacherComplexity F p.2 + empiricalRademacherComplexity F p.1)
@@ -722,8 +723,8 @@ theorem integral_ciSup_sub_expect_le_two_mul_measureRademacherComplexity
             fun _ => funext fun _ => Bool.not_not _) _ _ fun _ => rfl
     _ = 2 * measureRademacherComplexity μ F m := by
         rw [integral_add (hR_proj measurePreserving_snd) (hR_proj measurePreserving_fst),
-          integral_comp_measurePreserving (measurePreserving_snd (μ := ν) (ν := ν)) hR_int,
-          integral_comp_measurePreserving (measurePreserving_fst (μ := ν) (ν := ν)) hR_int,
+          integral_comp_measurePreserving measurePreserving_snd hR_int.aestronglyMeasurable,
+          integral_comp_measurePreserving measurePreserving_fst hR_int.aestronglyMeasurable,
           ← measureRademacherComplexity_def, two_mul]
 
 /-- **Expected ERM excess risk** [ShalevShwartzBenDavid2014, Theorem 26.3, p. 377]: for a
