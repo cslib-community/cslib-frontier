@@ -16,7 +16,7 @@ import CslibFrontier.Probability.PMF.Uniform
 Information-theoretic blindness of Boldyreva-style salted random-oracle Blind BLS signatures
 against unbounded malicious stateful signers.
 
-For a generator `g0 : G0` with `k |-> k * g0` bijective (`F -> G0`), uniform blinding factor
+For a generator `g0 : G0` with `k |-> k * g0` surjective (`F -> G0`), uniform blinding factor
 `r <- F` yields a blinded message `H (a, m) + r * g0` that is exactly uniform on `G0`
 (`eval_blindBlsView_eq_uniform`), independent of `m`, `a`, and `H`.
 
@@ -68,16 +68,28 @@ private noncomputable def blindBlsBlindEquiv {F : Type} [Field F] [Module F G₀
     F ≃ G₀ :=
   (Equiv.ofBijective (fun k : F => k • g₀) hg₀).trans (Equiv.addLeft (H (a, m)))
 
-/-- **Single-Session Perfect Blindness.** Whenever `k |-> k * g0` is bijective, the signer's view
+/-- **Single-Session Perfect Blindness.** Whenever `k |-> k * g0` is surjective, the signer's view
 of a single session is exactly uniform on `G0`, independent of `m`, `a`, and `H`. -/
 public theorem eval_blindBlsView_eq_uniform {F : Type} [Field F] [Fintype F] [Module F G₀]
     [Fintype G₀]
-    (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
+    (g₀ : G₀) (hg₀ : Function.Surjective fun k : F => k • g₀)
     (H : Salt × M → G₀) (a : Salt) (m : M) :
     ProbComp.eval (blindBlsView F g₀ H a m) = ProbComp.eval ($ᵗ G₀) := by
-  simp only [blindBlsView, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-  change (PMF.uniformOfFintype F).map (blindBlsBlindEquiv g₀ hg₀ H a m) = PMF.uniformOfFintype G₀
-  exact Probability.PMF.uniformOfFintype_map_equiv (blindBlsBlindEquiv g₀ hg₀ H a m)
+  rcases eq_or_ne g₀ 0 with rfl | hne
+  · have hzero : ∀ x : G₀, x = 0 := fun x => by
+      obtain ⟨k, rfl⟩ := hg₀ x
+      exact smul_zero k
+    have hcard : Fintype.card G₀ = 1 := Fintype.card_eq_one_iff.mpr ⟨0, hzero⟩
+    simp only [blindBlsView, blindBlsBlind, smul_zero, add_zero, hzero (H (a, m)),
+      ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.bind_const]
+    ext x
+    simp [hzero x, PMF.uniformOfFintype_apply, hcard]
+  · have hbij : Function.Bijective fun k : F => k • g₀ :=
+      ⟨fun k₁ k₂ heq => sub_eq_zero.mp
+          ((smul_eq_zero.mp (by rwa [sub_smul, sub_eq_zero])).resolve_right hne), hg₀⟩
+    simp only [blindBlsView, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
+    change (PMF.uniformOfFintype F).map (blindBlsBlindEquiv g₀ hbij H a m) = PMF.uniformOfFintype G₀
+    exact Probability.PMF.uniformOfFintype_map_equiv (blindBlsBlindEquiv g₀ hbij H a m)
 
 end View
 
@@ -241,23 +253,33 @@ same output distribution for both session orders. -/
 public theorem blindBlsBlindnessGame_false_eq_true [Fintype F] [DecidableEq Gₜ]
     {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
-    (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
+    (g₀ : G₀) (hg₀ : Function.Surjective fun k : F => k • g₀)
     (H : Salt × M → G₀) {pk₀ : G₀} {pk₁ : G₁} (hpk : pair pk₀ g₁ = pair g₀ pk₁)
     (a0 a1 : Salt) (m0 m1 : M)
     (signer : G₀ × G₀ → ProbComp (St × G₀ × G₀))
     (D : St → Option (G₀ × G₀) → ProbComp Bool) :
     blindBlsBlindnessGame pair g₀ g₁ H pk₀ pk₁ a0 a1 m0 m1 signer D false =
       blindBlsBlindnessGame pair g₀ g₁ H pk₀ pk₁ a0 a1 m0 m1 signer D true := by
-  let _ : Fintype G₀ := Fintype.ofBijective _ hg₀
-  rw [blindBlsBlindnessGame_eq_canon hpair g₀ hg₀ H hpk,
-    blindBlsBlindnessGame_eq_canon hpair g₀ hg₀ H hpk]
+  rcases eq_or_ne g₀ 0 with rfl | hne
+  · have hzero : ∀ x : G₀, x = 0 := fun x => by
+      obtain ⟨k, rfl⟩ := hg₀ x
+      exact smul_zero k
+    simp only [blindBlsBlindnessGame, blindBlsBlindnessProg, blindBlsBlind, blindBlsVerify,
+      blindBlsUnblind, hzero, map_zero, LinearMap.zero_apply, decide_true, Bool.and_self,
+      Bool.false_eq_true, ↓reduceIte]
+  · have hbij : Function.Bijective fun k : F => k • g₀ :=
+      ⟨fun k₁ k₂ heq => sub_eq_zero.mp
+          ((smul_eq_zero.mp (by rwa [sub_smul, sub_eq_zero])).resolve_right hne), hg₀⟩
+    let _ : Fintype G₀ := Fintype.ofBijective _ hbij
+    rw [blindBlsBlindnessGame_eq_canon hpair g₀ hbij H hpk,
+      blindBlsBlindnessGame_eq_canon hpair g₀ hbij H hpk]
 
 /-- **Exact Zero Blindness Advantage.** Every malicious stateful signer has distinguishing
 advantage `0` in `blindBlsBlindnessGame`. -/
 public theorem advantage_blindBlsBlindnessGame_eq_zero [Fintype F] [DecidableEq Gₜ]
     {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
-    (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
+    (g₀ : G₀) (hg₀ : Function.Surjective fun k : F => k • g₀)
     (H : Salt × M → G₀) {pk₀ : G₀} {pk₁ : G₁} (hpk : pair pk₀ g₁ = pair g₀ pk₁)
     (a0 a1 : Salt) (m0 m1 : M)
     (signer : G₀ × G₀ → ProbComp (St × G₀ × G₀))

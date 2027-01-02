@@ -84,8 +84,7 @@ public theorem airom_blindBls_le_of_omCdh_le {S q T P : ℕ}
   airom_to_bfrom_search_of_le (blindBlsExp pair g₀ g₁ q)
     (fun _ hB => isQueryBounded_blindBlsExp pair g₀ g₁ hB) A hA hP hslack fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair O (A.online σ)
-        (hA.online_bounded σ) (hOm O σ)
+      exact bfrom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair O (A.online σ) (hOm O σ)
 
 /-- Conditional reduction step: specializes `airom_blindBls_le_of_omCdh_le` to the regime
 `(S + slack) * ((q + 1) * (T + 1)) <= P`, where the presampling factor is at most `2`. -/
@@ -102,15 +101,14 @@ public theorem airom_blindBls_le_two_of_omCdh_le {S q T P : ℕ}
   airom_to_bfrom_search_two_of_le (blindBlsExp pair g₀ g₁ q)
     (fun _ hB => isQueryBounded_blindBlsExp pair g₀ g₁ hB) A hA hslack hregime fun O σ => by
       rw [← Game.coe_succProbability]
-      exact bfrom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair O (A.online σ)
-        (hA.online_bounded σ) (hOm O σ)
+      exact bfrom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair O (A.online σ) (hOm O σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) One-More CDH Corollary.** Without preprocessing advice, no
-presampling budget `P` or `slack` appears. -/
-public theorem rom_blindBls_le_of_omCdh_le {q T : ℕ}
+presampling budget `P`, query bound `T`, or `slack` appears. -/
+public theorem rom_blindBls_le_of_omCdh_le {q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
-    (A : BlindBlsAdversary G₀ G₁ Salt M State 0) (hA : A.IsQueryBounded T)
+    (A : BlindBlsAdversary G₀ G₁ Salt M State 0)
     {eps : ℝ}
     (hOm : (Game.succProbability (blindBlsOmCdhGame F g₀ g₁ q
         ⟨∅, le_rfl, fun _ => 0⟩ (A.online Fin.elim0)) : ℝ) ≤ eps) :
@@ -118,13 +116,13 @@ public theorem rom_blindBls_le_of_omCdh_le {q T : ℕ}
   rw [blindBlsGame, airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
   simpa only [Nat.cast_zero, zero_div, zero_add] using
     bfrom_blindBls_le_of_omCdh_le (P := 0) pair g₀ g₁ hpair ⟨∅, le_rfl, fun _ => 0⟩
-      (A.online Fin.elim0) (hA.online_bounded Fin.elim0) hOm
+      (A.online Fin.elim0) hOm
 
 /-- Conditional reduction step for `q = 0`: lifts `bfrom_blindBls_zero_sign_le` through bit-fixing
 presampling, assuming `hCdh` on the single-target CDH game `blindBlsCdhGame`. -/
 public theorem airom_blindBls_zero_sign_le_of_cdh_le {S T P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
+    (hg₀ : Function.Surjective fun k : F => k • g₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (A : BlindBlsAdversary G₀ G₁ Salt M State S) (hA : A.IsQueryBounded T)
     (hP : 1 ≤ P) {slack eps : ℝ} (hslack : 0 < slack)
@@ -145,7 +143,7 @@ public theorem airom_blindBls_zero_sign_le_of_cdh_le {S T P : ℕ}
 `(S + slack) * (T + 1) <= P`. -/
 public theorem airom_blindBls_zero_sign_le_two_of_cdh_le {S T P : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
+    (hg₀ : Function.Surjective fun k : F => k • g₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (A : BlindBlsAdversary G₀ G₁ Salt M State S) (hA : A.IsQueryBounded T)
     {slack eps : ℝ} (hslack : 0 < slack)
@@ -165,7 +163,7 @@ public theorem airom_blindBls_zero_sign_le_two_of_cdh_le {S T P : ℕ}
 /-- **Junk-Free Pure-ROM (`S = 0`) Single-Target CDH Corollary (`q = 0`).** -/
 public theorem rom_blindBls_zero_sign_le_of_cdh_le {T : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
+    (hg₀ : Function.Surjective fun k : F => k • g₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (A : BlindBlsAdversary G₀ G₁ Salt M State 0) (hA : A.IsQueryBounded T)
     {eps : ℝ}
@@ -289,7 +287,7 @@ public theorem negligible_airom_blindBls_zero_sign_of_cdh_le {S T : ℕ → ℕ}
     (hG₀ : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0))
     (heps : Negligible eps)
     (pair : ∀ n, G₀ n →ₗ[F n] G₁ n →ₗ[F n] Gₜ n)
-    (g₀ : ∀ n, G₀ n) (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n)
+    (g₀ : ∀ n, G₀ n) (hg₀ : ∀ n, Function.Surjective fun k : F n => k • g₀ n)
     (g₁ : ∀ n, G₁ n) (hpair : ∀ n, Function.Injective fun σ : G₀ n => pair n σ (g₁ n))
     (A : ∀ n, BlindBlsAdversary (G₀ n) (G₁ n) (Salt n) (M n) (State n) (S n))
     (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
@@ -323,17 +321,17 @@ end Asymptotic
 
 /-! ### Closed `T = 1` Concrete and Asymptotic Non-Vacuity Witnesses -/
 
-private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
-    Function.Bijective fun k : ZMod p => k • (1 : ZMod p) := by
-  simp [smul_eq_mul]
+private theorem surjective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
+    Function.Surjective fun k : ZMod p => k • (1 : ZMod p) :=
+  fun y => ⟨y, by simp [smul_eq_mul]⟩
 
 private theorem injective_mul_one_zmod (p : ℕ) [Fact p.Prime] :
     Function.Injective fun σ : ZMod p => LinearMap.mul (ZMod p) (ZMod p) σ 1 := by
   intro x y h
   simpa using h
 
-/-- Closed `T = 1`, `q = 1` concrete `BF-ROM` witness on `ZMod 257` (`P = 4`, `Salt = BitString 8`,
-proving `< 1 / 32`). -/
+/-- Closed `q = 1` concrete `BF-ROM` witness on `ZMod 257` (`P = 4`, `Salt = BitString 8`,
+proving `< 1 / 32`, requiring no query bound). -/
 private example :
     haveI : Fact (Nat.Prime 257) := ⟨by norm_num⟩
     let O : BitFixingOracle (BitString 8 × Unit) (ZMod 257) 4 :=
@@ -345,8 +343,8 @@ private example :
       1 / 32 := by
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro O B
-  have h := bfrom_blindBls_le (P := 4) (q := 1) (T := 1) (LinearMap.mul (ZMod 257) (ZMod 257))
-    (1 : ZMod 257) (1 : ZMod 257) (injective_mul_one_zmod 257) O B fun _ => .pure _ 1
+  have h := bfrom_blindBls_le (P := 4) (q := 1) (LinearMap.mul (ZMod 257) (ZMod 257))
+    (1 : ZMod 257) (1 : ZMod 257) (injective_mul_one_zmod 257) O B
   rw [succProbability_blindBlsOmCdhGame_const, ZMod.card 257] at h
   have hSalt : Fintype.card (BitString 8) = 2 ^ 8 := by simp [BitString]
   rw [hSalt] at h
@@ -389,7 +387,7 @@ private example :
   have : Fact (Nat.Prime 257) := ⟨by norm_num⟩
   intro A
   have h := rom_blindBls_zero_sign_le_of_cdh_le (T := 1) (eps := 1 / 257)
-    (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) (bijective_smul_one_zmod 257)
+    (LinearMap.mul (ZMod 257) (ZMod 257)) (1 : ZMod 257) (surjective_smul_one_zmod 257)
     (1 : ZMod 257) (injective_mul_one_zmod 257) A
     (AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     ((succProbability_blindBlsCdhGame_const (ZMod 257) Nat.one_pos _ _ _ () 0).le.trans_eq (by
@@ -460,7 +458,7 @@ private example :
   refine negligible_airom_blindBls_zero_sign_of_cdh_le (T := fun _ => 1)
     (PolynomiallyBounded.const 1) hSalt hG₀ heps
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n)))
-    (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n))
+    (fun _ => (1 : ZMod _)) (fun n => surjective_smul_one_zmod (p n))
     (fun _ => (1 : ZMod _)) (fun n => injective_mul_one_zmod (p n)) A
     (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (.of_forall fun n O σ => NNReal.coe_le_coe.mp ?_)

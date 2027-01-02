@@ -22,10 +22,11 @@ Proves two concrete `(P, T)`-`BF-ROM` reductions for Boldyreva-style salted rand
 BLS signatures (the unconditional `T = 0` bound for all `q` lives in
 `CslibFrontier.Crypto.Models.AIROM.SaltedBlindBLS.ZeroQuery`):
 
-1. **General `(P, q, T)` reduction to One-More CDH (`bfrom_blindBls_le`)**: zero-loss bridge into
-   `Cslib.Crypto.AIROM.SaltedBlindSig.bfrom_blindSig_le` over `Multiplicative G0` with the keyed
-   homomorphic bijection `x |-> sk^(-1) * x`, yielding
-   `P / |Salt| + Pr[blindBlsOmCdhGame F g0 g1 q O B]` for all `P`, `q`, `T`, and `|Salt|`.
+1. **General `(P, q)` reduction to One-More CDH (`bfrom_blindBls_le`)**: zero-loss bridge into
+   `Cslib.Crypto.AIROM.SaltedBlindSig.bfrom_blindSig_le_of_cti_le` over `Multiplicative G0` with
+   the keyed homomorphic bijection `x |-> sk^(-1) * x`, yielding
+   `P / |Salt| + Pr[blindBlsOmCdhGame F g0 g1 q O B]` for all `P`, `q`, and `|Salt|` (no query bound
+   needed).
 2. **Zero-signing-query (`q = 0`) reduction to single-target CDH (`bfrom_blindBls_zero_sign_le`)**:
    zero-loss bridge into `Cslib.Crypto.AIROM.SaltedFDH.bfrom_saltedFdh_le` (at `q = 0`), yielding
    `P / |Salt| + 1 / |G0| + T * Pr[blindBlsCdhGame F g0 g1 T O B]`.
@@ -76,12 +77,13 @@ variable {F G₀ G₁ Gₜ Salt M State : Type} [Field F] [Fintype F] [Decidable
 /-- **BF-ROM One-More Unforgeability Reduction for Salted Blind BLS (General `q`).**
 Against any `P`-bit-fixing oracle `O` on `Salt x M -> G0`, every adaptive `q`-blind-signing-query
 forger `B` wins `blindBlsExp` with probability at most
-`P / |Salt| + Pr[blindBlsOmCdhGame F g0 g1 q O B]`, valid for all `P`, `q`, `T`, and `|Salt|`. -/
-public theorem bfrom_blindBls_le {P q T : ℕ}
+`P / |Salt| + Pr[blindBlsOmCdhGame F g0 g1 q O B]`, valid for all `P`, `q`, and `|Salt|`
+(no query bound needed). -/
+public theorem bfrom_blindBls_le {P q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (O : BitFixingOracle (Salt × M) G₀ P)
-    (B : BlindBlsOnline G₀ G₁ Salt M State) (hB : ∀ c, (B c).IsQueryBounded T) :
+    (B : BlindBlsOnline G₀ G₁ Salt M State) :
     (Game.succProbability (bfromGame O (blindBlsExp pair g₀ g₁ q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         (Game.succProbability (blindBlsOmCdhGame F g₀ g₁ q O B) : ℝ) := by
@@ -111,25 +113,21 @@ public theorem bfrom_blindBls_le {P q T : ℕ}
     rw [show (fun x => Multiplicative.ofAdd (H0 x)) = Multiplicative.ofAdd ∘ H0 from rfl,
       show et t = Multiplicative.ofAdd ∘ t from rfl]
     simpa using congrArg ProbComp.eval (omCdhLoop_sim_eq g₀ g₁ sk a H0 t B q 0 none)
-  have h := (bfrom_blindSig_le (q := q) (blsMulEquiv (F := F) (G₀ := G₀))
-    (toMulOracle O) (blindBlsToBlindSig F g₀ g₁ B) fun c =>
-      ((hB _).simulate fun q => by
-        simpa [map_eq_bind_pure_comp] using
-          (IsQueryBounded.query (spec := fun _ : Salt × M => Multiplicative G₀) q).bind
-            fun y => .pure (Multiplicative.toAdd y) 0).bind
-        (m := 0) (fun resp => by cases resp <;> exact .pure _ 0) |>.mono (Nat.add_zero T).le).2
-  rwa [← hgame, hcti] at h
+  have h := bfrom_blindSig_le_of_cti_le (q := q) (blsMulEquiv (F := F) (G₀ := G₀))
+    (toMulOracle O) (blindBlsToBlindSig F g₀ g₁ B) (eps := _) le_rfl
+  rw [← hgame] at h
+  exact h.trans_eq (by rw [← hcti]; rfl)
 
 /-- `bfrom_blindBls_le` with an assumed bound `eps` on `blindBlsOmCdhGame`. -/
-public theorem bfrom_blindBls_le_of_omCdh_le {P q T : ℕ}
+public theorem bfrom_blindBls_le_of_omCdh_le {P q : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (O : BitFixingOracle (Salt × M) G₀ P)
-    (B : BlindBlsOnline G₀ G₁ Salt M State) (hB : ∀ c, (B c).IsQueryBounded T)
+    (B : BlindBlsOnline G₀ G₁ Salt M State)
     {eps : ℝ} (hOm : (Game.succProbability (blindBlsOmCdhGame F g₀ g₁ q O B) : ℝ) ≤ eps) :
     (Game.succProbability (bfromGame O (blindBlsExp pair g₀ g₁ q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + eps :=
-  (bfrom_blindBls_le pair g₀ g₁ hpair O B hB).trans (add_le_add le_rfl hOm)
+  (bfrom_blindBls_le pair g₀ g₁ hpair O B).trans (add_le_add le_rfl hOm)
 
 /-! ### Zero-Signing-Query (`q = 0`) Reduction to Single-Target CDH -/
 
@@ -204,7 +202,7 @@ zero blind-signing queries wins `blindBlsExp pair g0 g1 0` with probability at m
 `P / |Salt| + 1 / |G0| + T * Pr[blindBlsCdhGame F g0 g1 T O B]`. -/
 public theorem bfrom_blindBls_zero_sign_le {P T : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
+    (hg₀ : Function.Surjective fun k : F => k • g₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (O : BitFixingOracle (Salt × M) G₀ P)
     (B : BlindBlsOnline G₀ G₁ Salt M State) (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -212,6 +210,18 @@ public theorem bfrom_blindBls_zero_sign_le {P T : ℕ}
       (P : ℝ) / (Fintype.card Salt : ℝ) +
         1 / (Fintype.card G₀ : ℝ) +
         (T : ℝ) * (Game.succProbability (blindBlsCdhGame F g₀ g₁ T O B) : ℝ) := by
+  rcases eq_or_ne g₀ 0 with rfl | hne
+  · have hcard : Fintype.card G₀ = 1 :=
+      Fintype.card_eq_one_iff.mpr ⟨0, fun x => (hg₀ x).elim fun k hk => hk ▸ smul_zero k⟩
+    rw [hcard, Nat.cast_one, div_one]
+    have hprob : (Game.succProbability (bfromGame O (blindBlsExp pair 0 g₁ 0) B) : ℝ) ≤ 1 :=
+      Game.coe_succProbability _ ▸ Probability.PMF.toReal_apply_le_one _ true
+    linarith [show (0 : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) by positivity,
+      show (0 : ℝ) ≤ (T : ℝ) * (Game.succProbability (blindBlsCdhGame F 0 g₁ T O B) : ℝ) by
+        positivity]
+  have hbij : Function.Bijective fun k : F => k • g₀ :=
+    ⟨fun k₁ k₂ heq => sub_eq_zero.mp
+        ((smul_eq_zero.mp (by rwa [sub_smul, sub_eq_zero])).resolve_right hne), hg₀⟩
   by_cases hM : Nonempty M
   · let m0 : M := Classical.arbitrary M
     have hgame : bfromGame O (blindBlsExp pair g₀ g₁ 0) B =
@@ -239,7 +249,7 @@ public theorem bfrom_blindBls_zero_sign_le {P T : ℕ}
       (blindBlsToFdh0 F g₀ g₁ m0 B) hB'
     rw [← hgame, zero_add, one_mul] at hmain
     by_cases hT : 0 < T
-    · rwa [saltedFdhTarget_eq_blindBlsCdhGame hT g₀ hg₀ g₁ m0 O B] at hmain
+    · rwa [saltedFdhTarget_eq_blindBlsCdhGame hT g₀ hbij g₁ m0 O B] at hmain
     · have hT0 : T = 0 := Nat.eq_zero_of_not_pos hT
       subst hT0
       simpa using hmain
@@ -263,7 +273,7 @@ public theorem bfrom_blindBls_zero_sign_le {P T : ℕ}
 /-- `bfrom_blindBls_zero_sign_le` with an assumed bound `eps` on `blindBlsCdhGame`. -/
 public theorem bfrom_blindBls_zero_sign_le_of_cdh_le {P T : ℕ}
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (g₁ : G₁)
+    (hg₀ : Function.Surjective fun k : F => k • g₀) (g₁ : G₁)
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁)
     (O : BitFixingOracle (Salt × M) G₀ P)
     (B : BlindBlsOnline G₀ G₁ Salt M State) (hB : ∀ c, (B c).IsQueryBounded T)

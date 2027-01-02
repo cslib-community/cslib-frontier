@@ -58,7 +58,7 @@ register_result "airom-salted-blind-bls-blindness" where
   review := .recorded
   scope := "Exact information-theoretic blindness against unbounded malicious stateful signers for \
     any pairing-consistent key pair pair pk0 g1 = pair g0 pk1 (no secret key assumed) and \
-    bijective scalar map k |-> k * g0: the single-session view is exactly uniform on G0, accepted \
+    surjective scalar map k |-> k * g0: the single-session view is exactly uniform on G0, accepted \
     malicious signer responses unblind to the unique valid signature, and two-session blindness \
     has exact distinguishing advantage 0. Includes an honest-signer non-vacuity witness \
     outputting true with exact probability 1."
@@ -91,11 +91,13 @@ register_result "airom-salted-blind-bls-bfrom-reduction" where
     Cslib.Crypto.AIROM.SaltedBlindBLS.bfrom_blindBls_zero_sign_le_of_cdh_le
   ]
   review := .recorded
-  scope := "Concrete (P, T)-BF-ROM reductions valid for all P, q, T, and |Salt|: (1) zero-loss \
-    bridge into SaltedBlindSig.bfrom_blindSig_le giving P / |Salt| + Pr[blindBlsOmCdhGame] \
-    against the trapdoor-free One-More CDH target game; and (2) q = 0 zero-loss bridge into \
-    SaltedFDH.bfrom_saltedFdh_le giving P / |Salt| + 1 / |G0| + T * Pr[blindBlsCdhGame] against \
-    the trapdoor-free single-target CDH game. Explicit reduction adapters remain private, and \
+  scope := "Concrete BF-ROM reductions: (1) zero-loss bridge into \
+    SaltedBlindSig.bfrom_blindSig_le_of_cti_le valid for all P, q, and |Salt| (with no query bound \
+    T or IsQueryBounded hypothesis), giving P / |Salt| + Pr[blindBlsOmCdhGame] against the \
+    trapdoor-free One-More CDH target game; and (2) q = 0 zero-loss bridge into \
+    SaltedFDH.bfrom_saltedFdh_le valid for all P, T, and |Salt| under a surjective scalar map \
+    k |-> k * g0, giving P / |Salt| + 1 / |G0| + T * Pr[blindBlsCdhGame] against the \
+    trapdoor-free single-target CDH game. Explicit reduction adapters remain private, and \
     exported theorems bound the target games directly (conditional computational steps under \
     #25914; no adversary efficiency class or reduction efficiency certificate)."
 

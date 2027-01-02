@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.Threshold.BLS.Algebraic
 public import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Salted Random-Oracle Blind BLS Signatures: Definitions
@@ -427,14 +428,11 @@ private theorem eval_const_smul_eq {F : Type} [Field F] [AddCommGroup G₀] [Mod
     [Fintype G₀] [DecidableEq G₀] (sk : Fˣ) (w0 : G₀) :
     ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w0 = (sk : F) • y))) true =
       (Fintype.card G₀ : ENNReal)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single ((sk : F)⁻¹ • w0)]
-  · simp [PMF.uniformOfFintype_apply, ← mul_smul]
-  · intro y _ hne
-    have hne' : w0 ≠ (sk : F) • y := fun heq =>
-      hne (by rw [heq, ← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul])
-    simp [hne']
-  · intro h
-    exact absurd (Finset.mem_univ _) h
+  have heq (y : G₀) : (w0 = (sk : F) • y) ↔ y = (sk : F)⁻¹ • w0 :=
+    ⟨fun h => by rw [h, ← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul],
+      fun h => by rw [h, ← mul_smul, mul_inv_cancel₀ sk.ne_zero, one_smul]⟩
+  simp_rw [heq]
+  rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply]
 
 /-- Trapdoor-free sanity witness: a constant adversary outputting `[(m0, w0)]` wins
 `blindBlsOmCdhGame` with exact probability `1 / |G0|` (never `0` and never `1` for `|G0| > 1`). -/
