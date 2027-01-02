@@ -313,3 +313,13 @@ from Mathlib/NumberTheory/LSeries/Nonvanishing.lean (`norm_LSeries_product_ge_on
 `LFunction_ne_zero_of_not_quadratic_or_ne_one`),
 Copyright (c) 2024 Michael Stoll; authors Michael Stoll, David Loeffler, Terence Tao, under the
 Apache License 2.0 (see LICENSE).
+
+The collision lemma and the support descent in
+CslibFrontier/Computability/Communication/MultiPartition/Collision.lean and
+CslibFrontier/Computability/BranchingProgram/ReadOnceCollision.lean adapt the modules
+Research/Circuits/{Crossing,HybridList,HybridCover,SupportDescent}.lean of the verification
+package of "Sharp Size Bounds for Exact MCSP in DNNF and Read-Once Nondeterministic Branching
+Programs", https://github.com/jwekavanagh/sharp-mcsp-dnnf-read-once-bounds, revision
+d91e755a9035025c6e59170a80fc57663a7dd5cd.
+Copyright 2026 James W. E. Kavanagh.
+The upstream sources are licensed under the Apache License, Version 2.0 (see LICENSE).
