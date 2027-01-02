@@ -556,7 +556,7 @@ theorem card_stopInputs_and_roots_le_ports {f : BooleanFunction n} {B : ℕ}
   have h1 : cornerValue p true root = true := (congrFun (hc (fun _ => true)) 0).trans hf1
   have hEntered : (enteredRoots p root false).card + (enteredRoots p root true).card ≤
       {k : Fin c.size | EnteredByOtherBad p root k}.ncard := by
-    rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf,
+    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred,
       ← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ hF hT =>
         forestGate_incompatible (Finset.mem_filter.mp hF).2.2 (Finset.mem_filter.mp hT).2.2)]
     exact Finset.card_le_card fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _,

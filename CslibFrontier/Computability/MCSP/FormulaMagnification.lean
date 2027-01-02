@@ -600,7 +600,7 @@ theorem exists_formula_separating_gapMCSP_of_succinctMCSP {Ω : Type*} [Fintype 
     (fun T ω => SuccinctMCSP.Instance.ofFunction
       ((MCSP.truthTable n).symm T) (S ω) s ∉ SuccinctMCSP)
     (fun T hT => by
-      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
         hno T (Finset.mem_filter.mp hT).2)
   simpa only [List.length_ofFn] using
     exists_formula_separating_gapMCSP_of_queryList (List.ofFn fun j => (S (ωs j), s))
@@ -784,7 +784,7 @@ theorem card_le_two_mul_filter_notMem_succinctMCSP {n s k M : ℕ} (hk : 1 ≤ k
       2 * {ω : Fin (k * (M + 2)) → BitString n |
         SuccinctMCSP.Instance.ofFunction f (Finset.univ.image ω) s ∉ SuccinctMCSP}.ncard := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hfin := (computableFunctions n s).toFinite
   set q := k * (M + 2)
   let BadFor (g : BooleanFunction n) : Finset (Fin q → BitString n) :=
@@ -847,7 +847,7 @@ theorem exists_seeds_approxMCSP {s₁ s₂ k : ℕ → ℕ} {n M : ℕ}
   have hgood (T : BitString (2 ^ n)) (hT : List.ofFn T ∈ ApproxMCSP.noSet s₂ k) :
       Fintype.card (Fin q → BitString n) ≤ 2 * (good T).card := by
     let h := ApproxMCSP.ofFn_mem_noSet_iff.mp hT
-    simpa only [good, Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+    simpa only [good, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
       card_le_two_mul_filter_notMem_succinctMCSP h.1 hcard h.2
   have hyes (T : BitString (2 ^ n)) (hT : List.ofFn T ∈ GapMCSP.yesSet s₁) (S) :=
     SuccinctMCSP.ofFunction_mem_of_complexity_le ((GapMCSP.ofFn_mem_yesSet_iff.mp hT).trans hs) S
@@ -1206,7 +1206,7 @@ theorem card_filter_ofFunction_mem_succinctMCSP_le (n : ℕ) (S : Finset (BitStr
         ((MCSP.truthTable n).symm T) S s ∈ SuccinctMCSP}.ncard ≤
     (computableFunctions n s).ncard * 2 ^ (2 ^ n - S.card) := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hfin := (computableFunctions n s).toFinite
   let AgreeOn (g : BooleanFunction n) :=
     Finset.univ.filter fun T : BitString (2 ^ n) => ∀ y ∈ S, (MCSP.truthTable n).symm T y = g y
@@ -1281,7 +1281,7 @@ theorem exists_formula_zero_error_average_case_of_sample
     exact SuccinctMCSP.ofFunction_mem_of_complexity_le (GapMCSP.ofFn_mem_yesSet_iff.mp hyes) S
   · have hbound := card_filter_ofFunction_mem_succinctMCSP_le_two_pow
       (card_computableFunctions_le_two_pow n (s n)) hS
-    rw [← Set.toFinset_setOf, ← Set.ncard_eq_toFinset_card']
+    rw [← Set.toFinset_ofPred, ← Set.ncard_eq_toFinset_card']
     simpa only [hFeval] using hbound
 
 /-- **Zero-error average-case formula projection at exact query length `avgCaseMCSPQueryEncLength`**

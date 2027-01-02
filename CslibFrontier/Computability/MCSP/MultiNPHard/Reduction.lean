@@ -289,7 +289,7 @@ theorem three_mul_card_ofTable_mem_le {S : SetSystem} {k : ℕ}
     (hno : (⟨S, k⟩ : SetCoverInstance) ∈ (GapSetCover 3).no) :
     3 * {T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I}.ncard ≤ 2 ^ 2 ^ arity S := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   obtain ⟨hcov, hopt', hk1⟩ := mem_no_iff.mp hno
   dsimp only at hcov hopt' hk1
   -- The optimum is at most the number of sets, so `min k t = k`.
@@ -354,7 +354,7 @@ theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSet
     {q : ℕ} (hq : 2 ^ arity x.system ≤ q) :
     3 * {r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I}.ncard ≤ 2 ^ q := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   obtain ⟨S, k⟩ := x
   have hS := ground_ne_nil_of_mem_no hno
   -- The table is the first `2^p` bits of the random string.
@@ -366,7 +366,7 @@ theorem three_mul_card_reduce_mem_le {x : SetCoverInstance} (hno : x ∈ (GapSet
       Option.getD_some] using BitString.card_filter_take hq g
   have htable : 3 * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I} ≤
       2 ^ 2 ^ arity S := by
-    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
       three_mul_card_ofTable_mem_le (I := I) hno
   rw [hcard]
   calc 3 * (2 ^ (q - 2 ^ arity S) * #{T : Fin (2 ^ arity S) → Bool | ofTable S k T ∈ MultiMCSP I})
@@ -395,7 +395,7 @@ theorem rpReducible_of_computableInPolyTime
   · exact Set.mem_inter (reduce_mem_of_yes hyes _) (reduce_positive _)
   · set q := seedLength.eval (encSetCover x).length
     have hbad : 3 * #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} ≤ 2 ^ q := by
-      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+      simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
         three_mul_card_reduce_mem_le (I := I) hno (two_pow_arity_le_seedLength x)
     have hsplit : #{r : Fin q → Bool | reduce (x, List.ofFn r) ∈ MultiMCSP I} +
         #{r : Fin q → Bool | reduce (x, List.ofFn r) ∉ MultiMCSP I} = 2 ^ q := by

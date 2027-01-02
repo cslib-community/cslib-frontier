@@ -441,7 +441,7 @@ theorem three_mul_card_toInstance_mem_PartialMCSP_le (Δ k P : ℕ) (hP : 0 < P)
   have hlog := log_le_of_parts hl2.le hη rfl hMr hM1 hM2 hM3 hn' hBθ
   rw [hγ] at hc0 hlog
   have hfin := (computableFunctions (inputLength I Δ k lam) (sizeThreshold I lam P)).toFinite
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   exact three_mul_card_le_of_log_le hI hk hΔ hδ₀ hδ₀' hkδ hfin.toFinset
     (by rw [← Set.ncard_eq_toFinset_card _ hfin]; exact card_computableFunctions_le_two_pow _ _)
     (fun f => toInstance I Δ k lam P f ∈ PartialMCSP)

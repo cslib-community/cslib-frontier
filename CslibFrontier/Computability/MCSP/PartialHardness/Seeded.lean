@@ -205,7 +205,7 @@ theorem rpReducible_of_seeded {β : Type} {encB : β ↪ List Bool}
   set q := (seedLen lam₀).eval (CMMSAInstance.encoding I).length
   have hno' : 3 * #{f : VarFunctions I (lamOf lam₀ I) | out I f ∉ Y.no} ≤
       Fintype.card (VarFunctions I (lamOf lam₀ I)) := by
-    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using hno I hI
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using hno I hI
   have hbad : 3 * #{r : Fin q → Bool | out I (seededFunctions lam₀ I (List.ofFn r)) ∉ Y.no} ≤
       2 ^ q := by
     convert (BitString.mul_card_filter_decodeTables_mem_le

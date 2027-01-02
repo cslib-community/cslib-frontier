@@ -269,7 +269,7 @@ theorem card_cornerCutNodes_add (p : Program signature n g) (root : Wire n g) :
     (cornerCutNodes p root false).card + (cornerCutNodes p root true).card ≤
       {k : Fin g | CutNode p root k}.ncard + (dualCutNodes p root).card := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf, ← Finset.card_union_add_card_inter]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred, ← Finset.card_union_add_card_inter]
   exact Nat.add_le_add_right (Finset.card_le_card
     (Finset.union_subset (cornerCutNodes_subset p root false)
       (cornerCutNodes_subset p root true))) _
@@ -343,7 +343,7 @@ theorem card_enteredByOtherBad_le_tight (p : Program signature n g) (root : Wire
     2 * {k : Fin g | EnteredByOtherBad p root k}.ncard ≤
       4 * (badGates p root).card + 5 * shared p root := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   let V := Finset.univ.filter (EnteredByOtherBad p root)
   let ST := (dualOtherBad p root).image fun j : Fin g => ((.gate j : Wire n g), true)
   let SF := (dualOtherBad p root).image fun j : Fin g => ((.gate j : Wire n g), false)
@@ -408,7 +408,7 @@ theorem card_cutNode_add_badNot_le_tight (p : Program signature n g) (root : Wir
     2 * {k : Fin g | CutNode p root k}.ncard + 2 * (badNot p root).card ≤
       26 * (badGates p root).card + 19 * shared p root := by
   classical
-  rw [Set.ncard_eq_toFinset_card', Set.toFinset_setOf]
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
   have hSub : Finset.univ.filter (CutNode p root) ⊆
       StopGate p root ∪ Finset.univ.filter (EnteredByOtherBad p root) := by
     intro k hk
@@ -419,7 +419,7 @@ theorem card_cutNode_add_badNot_le_tight (p : Program signature n g) (root : Wir
   have hSG := card_stopGate_add_badNot_le_tight p root h0 h1
   have hEB : 2 * (Finset.univ.filter (EnteredByOtherBad p root)).card ≤
       4 * (badGates p root).card + 5 * shared p root := by
-    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+    simpa only [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
       card_enteredByOtherBad_le_tight p root h0 h1
   omega
 
@@ -453,7 +453,7 @@ theorem card_dualCutNodes_le (p : Program signature n g) (root : Wire n g)
   have hBadTargets : (badGatesTargets p root).card ≤ 2 * (badGates p root).card :=
     card_gateTargets_le p (badGates p root)
   have hEntered : 2 * entered.card ≤ 4 * (badGates p root).card + 5 * shared p root := by
-    simpa only [entered, Set.ncard_eq_toFinset_card', Set.toFinset_setOf] using
+    simpa only [entered, Set.ncard_eq_toFinset_card', Set.toFinset_ofPred] using
       card_enteredByOtherBad_le_tight p root h0 h1
   finset_card [dualCutNodes p root, dualOtherBad p root, repeatedReaders, targets, entered]
 open scoped Classical in
