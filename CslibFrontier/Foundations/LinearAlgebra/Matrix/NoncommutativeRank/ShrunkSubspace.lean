@@ -148,7 +148,7 @@ theorem imageSubspace_sup (A : ι → Matrix α β K) (U V : Submodule K (β →
 theorem map_le_imageSubspace_of_mem_span {A : ι → Matrix α β K} {M : Matrix α β K}
     (hM : M ∈ Submodule.span K (Set.range A)) (U : Submodule K (β → K)) :
     U.map M.mulVecLin ≤ imageSubspace A U := by
-  refine Submodule.span_induction (p := fun N _ => U.map N.mulVecLin ≤ imageSubspace A U)
+  refine Submodule.span_induction (motive := fun N _ => U.map N.mulVecLin ≤ imageSubspace A U)
     ?_ ?_ ?_ ?_ hM
   · rintro _ ⟨i, rfl⟩
     exact le_iSup (fun j => U.map (A j).mulVecLin) i
@@ -958,7 +958,7 @@ theorem isBlowUpBimodule_iff [Fintype α] [DecidableEq α] {d : ℕ}
   constructor
   · rintro ⟨B, rfl⟩ X Y M hM
     refine Submodule.span_induction
-      (p := fun N _ => (X ⊗ₖ (1 : Matrix α α K)) * N * (Y ⊗ₖ (1 : Matrix α α K)) ∈ _)
+      (motive := fun N _ => (X ⊗ₖ (1 : Matrix α α K)) * N * (Y ⊗ₖ (1 : Matrix α α K)) ∈ _)
       ?_ ?_ ?_ ?_ hM
     · rintro _ ⟨Z, W, hW, rfl⟩
       rw [← Matrix.mul_kronecker_mul, ← Matrix.mul_kronecker_mul, Matrix.one_mul, Matrix.mul_one]

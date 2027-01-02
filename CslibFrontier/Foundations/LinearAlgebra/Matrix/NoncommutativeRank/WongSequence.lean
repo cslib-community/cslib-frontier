@@ -339,8 +339,8 @@ private theorem wongSeq_le_span_preChain (B : ι → Matrix α α K) (A₀ : Mat
     have hgen : ∀ y ∈ Submodule.span K {y | ∃ l ≤ k, ∃ c : WongPreChain B A₀ l, y = c.out},
         ∃ z : α → K, A₀ *ᵥ z = y ∧ B i *ᵥ z ∈ S := by
       intro y hy
-      refine Submodule.span_induction (p := fun y _ => ∃ z : α → K, A₀ *ᵥ z = y ∧ B i *ᵥ z ∈ S)
-        ?_ ?_ ?_ ?_ hy
+      refine Submodule.span_induction
+        (motive := fun y _ => ∃ z : α → K, A₀ *ᵥ z = y ∧ B i *ᵥ z ∈ S) ?_ ?_ ?_ ?_ hy
       · rintro _ ⟨l, hlk, c, rfl⟩
         obtain ⟨z, hz⟩ := hle k (Nat.lt_succ_self k) (wongSeq_mono B A₀ hlk c.out_mem_wongSeq)
         refine ⟨z, hz, Submodule.subset_span ⟨l + 1, Nat.succ_le_succ hlk, c.snoc i z hz, ?_⟩⟩
