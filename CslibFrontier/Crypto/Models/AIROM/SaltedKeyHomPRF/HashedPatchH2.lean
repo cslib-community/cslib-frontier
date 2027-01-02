@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.Hashed
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZero
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF.HashedHitZeroAux
-import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import Mathlib.Tactic.Positivity
 

@@ -34,8 +34,6 @@ adversary efficiency class or reduction efficiency certificate (tracked in `#259
 
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_rkToSingle`: adds at most one random-oracle
   query per round.
-* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_eq_single`: exact equality between
-  related-key advantage of `B` and single-key advantage of `rkToSingle B`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le`: concrete `(P, T)`-`BF-ROM`
   related-key PRF bound conditioned on `saltedKhPrfDDHRealGame` vs `saltedKhPrfDDHRandGame` for
   `rkToSingle`.
@@ -157,7 +155,7 @@ private theorem eval_rk_none_eq [AddCommMonoid G] [Module (ZMod q) G] (isReal : 
 /-- Exact zero-advantage-loss reduction equality: the related-key advantage of `B` (against the
 homomorphically shifted ideal oracle `f x + delta * H (a, x)`) equals the single-key advantage of
 `rkToSingle B`. -/
-public theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
+private theorem bfrom_saltedKhPrfRk_eq_single [AddCommMonoid G] [Module (ZMod q) G]
     [NeZero q] [Fintype Salt] [Nonempty Salt]
     [DecidableEq Salt] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] {P m : ℕ}
     (O : BitFixingOracle (Salt × X) G P) (B : SaltedKhPrfRkOnline q Salt X G State) :

@@ -71,7 +71,6 @@ register_result "airom-salted-key-hom-prf-rk-bfrom" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_eq_single,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfRk_le
   ]
   corollaries := [
@@ -90,15 +89,14 @@ register_result "airom-salted-key-hom-prf-mk-bfrom" where
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_le_sum_single,
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.bfrom_saltedKhPrfMk_le
   ]
   corollaries := [
     Cslib.Crypto.AIROM.SaltedKeyHomPRF.isQueryBounded_mkToSingleLazy
   ]
   review := .recorded
-  scope := "Concrete factor-nKeys shared-salt multi-key hybrid reduction to single-key PRF \
-    security and DDH in the (P, T)-BF-ROM via the lazy probabilistic adapter mkToSingleLazy \
+  scope := "Concrete factor-nKeys shared-salt multi-key hybrid reduction to DDH in the \
+    (P, T)-BF-ROM via the lazy probabilistic adapter mkToSingleLazy \
     (sampling non-challenge keys inside the adapter and lazily sampling at most m entries for \
     keys i < j, with no worst-case quantification over k or f). Intermediate reduction step \
     without an adversary efficiency class (issue #25914)."

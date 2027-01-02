@@ -24,11 +24,13 @@ to bound the two failure events when comparing `patchH2 α h₁ h₂ f` against 
    `uniform_exists_zero_log_le`.
 2. **Nonzero-hash event (`avg_hitAlpha_le`):** holds `h₁` fixed and averages over `α : ZMod q`,
    using injectivity of `α ↦ α • y` for `y ≠ 0` over prime-order `ZMod q`.
+
+Also exports the internal query predicates `hitZeroPred`, `hitAlphaPred`, and `hitAlphaNZPred`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 
 section Helpers
 
@@ -81,21 +83,22 @@ public theorem avg_hitZeroProb_le [DecidableEq Salt] [Fintype X] [DecidableEq X]
       (runWith (OracleComp.latchHandler (fun d => PMF.pure (mkHashedOracle a H0 h₁ h₂ d))
         (fun d _ => hitZeroPred a h₁ d)) p false).map Prod.snd)
   simp only [Probability.PMF.bind_apply_toReal, eval_map_snd_latchHandler] at hsum
-  change ∑ h₁ : X → G, (PMF.uniformOfFintype (X → G) h₁).toReal * _ ≤ _
+  change ∑ h₁ : X → G, (Probability.PMF.uniformOfFintype (X → G) h₁).toReal * _ ≤ _
   rw [← hsum]
   simp_rw [Finset.mul_sum]
   rw [Finset.sum_comm]
   let proj : SaltedKhPrfHashedDomain Salt X G → Option X
     | (a', x, _) => if a' = a then some x else none
   have hlog : ∀ log : List (SaltedKhPrfHashedDomain Salt X G × G), log.length ≤ Q →
-      ∑ g : X → G, (PMF.uniformOfFintype (X → G) g).toReal *
+      ∑ g : X → G, (Probability.PMF.uniformOfFintype (X → G) g).toReal *
         (if log.any (fun e => hitZeroPred a g e.1) = true then (1 : ℝ) else 0) ≤
         (Q : ℝ) / (Fintype.card G : ℝ) := fun log hlen => by
     simpa only [show ∀ (g : X → G) (e : SaltedKhPrfHashedDomain Salt X G × G),
       hitZeroPred a g e.1 = ((proj e.1).any fun x => decide (g x = 0)) from
         fun g ⟨⟨a', x, _⟩, _⟩ => by by_cases ha' : a' = a <;> simp [proj, hitZeroPred, ha']] using
       uniform_exists_zero_log_le proj log hlen
-  simp_rw [hpt, mul_left_comm ((PMF.uniformOfFintype (X → G) _).toReal), ← Finset.mul_sum]
+  simp_rw [hpt, mul_left_comm ((Probability.PMF.uniformOfFintype (X → G) _).toReal),
+    ← Finset.mul_sum]
   exact (Finset.sum_le_sum fun h₁' _ => mul_le_mul_of_nonneg_left
     (avg_predHitProb_le_of_log _ (hitZeroPred a) p hp hlog) ENNReal.toReal_nonneg).trans_eq
     (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
@@ -138,11 +141,11 @@ public theorem avg_hitAlpha_le {q : ℕ} [Fact q.Prime] [DecidableEq Salt] [Deci
     (a : Salt) (H0 : SaltedKhPrfHashedDomain Salt X G → G) (h₂ : X × G → G) (h₁ : X → G)
     {p : ProbOracleComp (fun _ : SaltedKhPrfHashedDomain Salt X G => G) Bool}
     (hp : p.IsQueryBounded Q) :
-    ∑ α : ZMod q, (PMF.uniformOfFintype (ZMod q) α).toReal *
+    ∑ α : ZMod q, (Probability.PMF.uniformOfFintype (ZMod q) α).toReal *
       predHitProb (mkHashedOracle a H0 h₁ h₂) (hitAlphaNZPred a h₁ α) p ≤
       (Q : ℝ) / (q : ℝ) :=
   avg_predHitProb_le_of_log _ (hitAlphaNZPred a h₁) p hp fun log hlen => by
-    simp_rw [PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
+    simp_rw [Probability.PMF.uniformOfFintype_apply, ENNReal.toReal_inv, ENNReal.toReal_natCast,
       ZMod.card q, ← Finset.mul_sum, Finset.sum_boole, mul_comm ((q : ℝ)⁻¹), ← div_eq_mul_inv]
     have hle : ((Finset.univ.filter fun α : ZMod q =>
         log.any (fun e => hitAlphaNZPred a h₁ α e.1) = true).card : ℝ) ≤ (Q : ℝ) := by

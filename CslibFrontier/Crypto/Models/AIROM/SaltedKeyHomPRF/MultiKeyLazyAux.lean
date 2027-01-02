@@ -29,6 +29,13 @@ Internal helper lemmas supporting
   draws past two inner `PMF.bind` draws.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_lazyStep_eq_hybrid`: generic lazy-table step
   equivalence against `saltedKhPrfMkHybridLoop`.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.mkSingleLoop`,
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.mkSingleCont`,
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_mkLazyStep_eq_hybrid`,
+  `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_mkLazy_start_eq`: multi-step and initial-round
+  equivalences for lazy single-key hybrid adapters.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.advantage_telescope_le`: telescoping triangle
+  inequality for `Game.advantage`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
@@ -224,5 +231,168 @@ public theorem eval_lazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
             run_query, ProbComp.eval_pure, PMF.pure_bind, hk i (by omega)]
           simpa only [bind_assoc, run_bind, ProbComp.eval_bind] using
             ih (by omega) tbl (some (s'', kHyb i • H (a, x)))
+
+/-- Single-key game loop dispatch used by lazy multi-key hybrid reductions. -/
+@[expose] public noncomputable def mkSingleLoop {q : ℕ} {Salt X G S : Type} [SMul (ZMod q) G]
+    (isReal : Bool) (a : Salt) (kv : ZMod q) (fv : X → G)
+    (single : SaltedKhPrfOnline Salt X G S) :
+    ℕ → Option (S × G) → ProbOracleComp (fun _ : Salt × X => G) Bool :=
+  if isReal then saltedKhPrfRealLoop a kv single else saltedKhPrfTableLoop a fv single
+
+/-- Single-key continuation after a lazy hybrid step emits `.eval x st'`. -/
+@[expose] public noncomputable def mkSingleCont {q : ℕ} {Salt X G S : Type} [SMul (ZMod q) G]
+    (isReal : Bool) (a : Salt) (kv : ZMod q) (fv : X → G)
+    (single : SaltedKhPrfOnline Salt X G S) (rem' : ℕ) (x : X) (st' : S) :
+    ProbOracleComp (fun _ : Salt × X => G) Bool :=
+  if isReal then do
+    let h ← ProbOracleComp.query (a, x)
+    mkSingleLoop isReal a kv fv single rem' (some (st', kv • h))
+  else mkSingleLoop isReal a kv fv single rem' (some (st', fv x))
+
+/-- Multi-step equivalence between a lazy-table step/online adapter and
+`saltedKhPrfMkHybridLoop`. -/
+public theorem eval_mkLazyStep_eq_hybrid {q nKeys : ℕ} {Salt X G State : Type}
+    [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G] [SMul (ZMod q) G]
+    (m j : ℕ) (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
+    (kAdv kHyb : Fin nKeys → ZMod q) (hk : ∀ i : Fin nKeys, j < i.val → kAdv i = kHyb i)
+    (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State)
+    (step : List ((Fin nKeys × X) × G) → ℕ → Option (State × G) →
+      ProbOracleComp (fun _ : Salt × X => G)
+        (SaltedKhPrfAction X (ℕ × State × (Fin nKeys → ZMod q) × List ((Fin nKeys × X) × G))))
+    (single : SaltedKhPrfOnline Salt X G
+      (ℕ × State × (Fin nKeys → ZMod q) × List ((Fin nKeys × X) × G)))
+    (hzero : ∀ tbl s', step tbl 0 s' = B (a, s') >>= fun
+      | .guess b => pure (.guess b)
+      | .eval _ _ _ => pure (.guess false))
+    (hsucc : ∀ tbl r s', step tbl (r + 1) s' = B (a, s') >>= fun
+      | .guess b => pure (.guess b)
+      | .eval i x st' =>
+        if i.val < j then
+          match tbl.lookup (i, x) with
+          | some y => step tbl r (some (st', y))
+          | none => do
+            let y ← ProbOracleComp.sample ($ᵗ G)
+            step (((i, x), y) :: tbl) r (some (st', y))
+        else if i.val = j then pure (.eval x (r, st', kAdv, tbl))
+        else do
+          let h ← ProbOracleComp.query (a, x)
+          step tbl r (some (st', kAdv i • h)))
+    (hsome : ∀ tbl r s' y,
+      single (a, some ((r, s', kAdv, tbl), y)) = step tbl (min m r) (some (s', y))) :
+    ∀ (rem r : ℕ), r ≤ rem → rem ≤ m →
+      ∀ (tbl : List ((Fin nKeys × X) × G)) (st : Option (State × G)),
+      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun _f =>
+        ProbComp.eval ((step tbl r st >>= fun
+          | .guess b => pure b
+          | .eval x st' => mkSingleCont isReal a (kHyb ⟨j, hj⟩) fv single (rem - 1) x st').run
+          fun q' => pure (H q'))) =
+      ((PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
+        ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a kHyb
+          (overlayAt j fv tbl f) B r st).run fun q' => pure (H q')))
+  | 0, r, hr, _, tbl, st => by
+    obtain rfl : r = 0 := by omega
+    simp only [hzero, saltedKhPrfMkHybridLoop, bind_assoc, run_bind, ProbComp.eval_bind]
+    exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _)
+      (funext fun resp => by cases resp <;> simp [run_pure]))
+  | rem' + 1, r, hr, hrem, tbl, st => by
+    refine eval_lazyStep_eq_hybrid j hj isReal a H kAdv kHyb hk fv B step hzero hsucc
+      _ (fun r'' hr'' tbl' s'' x => ?_) r hr tbl st
+    have hloop (y : G) : mkSingleLoop isReal a (kHyb ⟨j, hj⟩) fv single rem'
+        (some ((r'', s'', kAdv, tbl'), y)) = step tbl' r'' (some (s'', y)) >>= fun
+          | .guess b => pure b
+          | .eval x' st' =>
+            mkSingleCont isReal a (kHyb ⟨j, hj⟩) fv single (rem' - 1) x' st' := by
+      cases rem' with
+      | zero =>
+        obtain rfl : r'' = 0 := by omega
+        cases isReal <;> simp only [mkSingleLoop, Bool.false_eq_true, ↓reduceIte,
+          saltedKhPrfTableLoop, saltedKhPrfRealLoop, hsome, Nat.min_zero, hzero, bind_assoc] <;>
+          exact congrArg (_ >>= ·) (funext fun resp => by cases resp <;> rfl)
+      | succ rem'' =>
+        cases isReal <;> simp only [mkSingleLoop, mkSingleCont, Bool.false_eq_true, ↓reduceIte,
+          saltedKhPrfTableLoop, saltedKhPrfRealLoop, hsome, Nat.add_sub_cancel,
+          Nat.min_eq_right (le_trans hr'' (Nat.le_of_succ_le hrem))] <;>
+          exact congrArg (_ >>= ·) (funext fun resp => by cases resp <;> rfl)
+    cases isReal
+    · simpa only [mkSingleCont, Nat.add_sub_cancel, ↓reduceIte, Bool.false_eq_true, hloop] using
+        eval_mkLazyStep_eq_hybrid m j hj false a H kAdv kHyb hk fv B step single
+          hzero hsucc hsome rem' r'' hr'' (by omega) tbl' (some (s'', fv x))
+    · simpa only [mkSingleCont, Nat.add_sub_cancel, ↓reduceIte, run_bind, run_query,
+        ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, hloop] using
+        eval_mkLazyStep_eq_hybrid m j hj true a H kAdv kHyb hk fv B step single
+          hzero hsucc hsome rem' r'' hr'' (by omega) tbl' (some (s'', kHyb ⟨j, hj⟩ • H (a, x)))
+
+/-- Initial-round equivalence between `mkSingleLoop` and `saltedKhPrfMkHybridLoop` at `m` steps. -/
+public theorem eval_mkLazy_start_eq {q nKeys : ℕ} {Salt X G State : Type}
+    [NeZero q] [SMul (ZMod q) G] [Fintype X] [DecidableEq X] [Fintype G] [Nonempty G]
+    {m j : ℕ} (hj : j < nKeys) (isReal : Bool) (a : Salt) (H : Salt × X → G)
+    (kv : ZMod q) (fv : X → G) (B : SaltedKhPrfMkOnline nKeys Salt X G State)
+    (step : (Fin nKeys → ZMod q) → List ((Fin nKeys × X) × G) → ℕ → Option (State × G) →
+      ProbOracleComp (fun _ : Salt × X => G)
+        (SaltedKhPrfAction X (ℕ × State × (Fin nKeys → ZMod q) × List ((Fin nKeys × X) × G))))
+    (single : SaltedKhPrfOnline Salt X G
+      (ℕ × State × (Fin nKeys → ZMod q) × List ((Fin nKeys × X) × G)))
+    (hzero : ∀ kAdv tbl s', step kAdv tbl 0 s' = B (a, s') >>= fun
+      | .guess b => pure (.guess b)
+      | .eval _ _ _ => pure (.guess false))
+    (hsucc : ∀ kAdv tbl r s', step kAdv tbl (r + 1) s' = B (a, s') >>= fun
+      | .guess b => pure (.guess b)
+      | .eval i x st' =>
+        if i.val < j then
+          match tbl.lookup (i, x) with
+          | some y => step kAdv tbl r (some (st', y))
+          | none => do
+            let y ← ProbOracleComp.sample ($ᵗ G)
+            step kAdv (((i, x), y) :: tbl) r (some (st', y))
+        else if i.val = j then pure (.eval x (r, st', kAdv, tbl))
+        else do
+          let h ← ProbOracleComp.query (a, x)
+          step kAdv tbl r (some (st', kAdv i • h)))
+    (hnone : single (a, none) =
+      ProbOracleComp.sample ($ᵗ (Fin nKeys → ZMod q)) >>= fun kAdv => step kAdv [] m none)
+    (hsome : ∀ kAdv tbl r s' y,
+      single (a, some ((r, s', kAdv, tbl), y)) = step kAdv tbl (min m r) (some (s', y))) :
+    ProbComp.eval ((mkSingleLoop isReal a kv fv single m none).run fun p => pure (H p)) =
+    (PMF.uniformOfFintype (Fin nKeys → ZMod q)).bind fun kAdv =>
+      (PMF.uniformOfFintype (Fin nKeys × X → G)).bind fun f =>
+        ProbComp.eval ((saltedKhPrfMkHybridLoop (if isReal then j else j + 1) a
+          (Function.update kAdv ⟨j, hj⟩ kv) (overlayAt j fv [] f) B m none).run
+          fun p => pure (H p)) := by
+  have hstep (kAdv : Fin nKeys → ZMod q) := by
+    simpa only [Function.update_self] using eval_mkLazyStep_eq_hybrid m j hj isReal a H kAdv
+      (Function.update kAdv ⟨j, hj⟩ kv) (fun i hi => (Function.update_of_ne
+        (fun h => Nat.ne_of_gt hi (congrArg Fin.val h)) _ _).symm) fv B (step kAdv) single
+      (hzero kAdv) (hsucc kAdv) (hsome kAdv) m m le_rfl le_rfl [] none
+  have hprog : mkSingleLoop isReal a kv fv single m none =
+      ProbOracleComp.sample ($ᵗ (Fin nKeys → ZMod q)) >>= fun kAdv =>
+        step kAdv [] m none >>= fun
+          | .guess b => pure b
+          | .eval x st' => mkSingleCont isReal a kv fv single (m - 1) x st' := by
+    cases m with
+    | zero =>
+      cases isReal <;> simp only [mkSingleLoop, Bool.false_eq_true, ↓reduceIte,
+        saltedKhPrfTableLoop, saltedKhPrfRealLoop, hnone, hzero, bind_assoc] <;>
+        exact congrArg (_ >>= ·) (funext fun _ =>
+          congrArg (_ >>= ·) (funext fun resp => by cases resp <;> rfl))
+    | succ m' =>
+      cases isReal <;> simp only [mkSingleLoop, mkSingleCont, Bool.false_eq_true, ↓reduceIte,
+        saltedKhPrfTableLoop, saltedKhPrfRealLoop, hnone, Nat.add_sub_cancel, bind_assoc] <;>
+        exact congrArg (_ >>= ·) (funext fun _ =>
+          congrArg (_ >>= ·) (funext fun resp => by cases resp <;> rfl))
+  rw [hprog, run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  exact congrArg (PMF.bind _) (funext fun kAdv =>
+    (PMF.bind_const (PMF.uniformOfFintype (Fin nKeys × X → G)) _).symm.trans (hstep kAdv))
+
+/-- Telescoping triangle inequality for `Game.advantage` along a sequence of hybrid games. -/
+public theorem advantage_telescope_le (hyb : ℕ → Game) :
+    ∀ r : ℕ, (Game.advantage (hyb 0) (hyb r) : ℝ) ≤
+      ∑ j : Fin r, (Game.advantage (hyb j.val) (hyb (j.val + 1)) : ℝ)
+  | 0 => by simp
+  | r' + 1 => by
+    have htri : (Game.advantage (hyb 0) (hyb (r' + 1)) : ℝ) ≤
+        (Game.advantage (hyb 0) (hyb r') : ℝ) + (Game.advantage (hyb r') (hyb (r' + 1)) : ℝ) := by
+      exact_mod_cast Game.advantage_triangle (hyb 0) (hyb r') (hyb (r' + 1))
+    rw [Fin.sum_univ_castSucc]
+    exact htri.trans (add_le_add (advantage_telescope_le hyb r') le_rfl)
 
 end Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal

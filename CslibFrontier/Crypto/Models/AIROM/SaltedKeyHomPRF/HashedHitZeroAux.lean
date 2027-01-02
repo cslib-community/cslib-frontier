@@ -8,9 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 public import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformFibers
 import CslibFrontier.Probability.PMF.UniformPi
 
@@ -26,6 +24,8 @@ Domain-agnostic helper lemmas supporting
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.maskZero`,
   `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.uniform_bind_maskZero`: resampling a uniform
   function `X → G` by masking zeros against a uniform nonzero function preserves uniformity.
+* `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.eval_map_snd_latchHandler`: real probability that
+  the latched flag returned by `runWith (latchHandler ...)` is `true`.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.predHitProb_le_add_of_imp`: union bound on
   `ProbOracleComp.predHitProb` from pointwise predicate implication.
 * `Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal.avg_predHitProb_le_of_log`: uniform-average bound
@@ -37,7 +37,7 @@ Domain-agnostic helper lemmas supporting
 namespace Cslib.Crypto.AIROM.SaltedKeyHomPRF.Internal
 
 open scoped ENNReal
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 
 /-- A finite type with `0` and more than one element has at least one nonzero element. -/
 public theorem card_nonzero_pos {G : Type} [Fintype G] [DecidableEq G] [Zero G]
@@ -80,15 +80,16 @@ public theorem uniform_bind_maskZero {X G α : Type} [Fintype X] [DecidableEq X]
     [Fintype G] [DecidableEq G] [Zero G] (hG : 1 < Fintype.card G) (F : (X → G) → PMF α) :
     haveI : Nonempty G := ⟨0⟩
     haveI : Nonempty {u : G // u ≠ 0} := Fintype.card_pos_iff.mp (card_nonzero_pos hG)
-    ((PMF.uniformOfFintype (X → G)).bind fun g =>
-      (PMF.uniformOfFintype (X → {u : G // u ≠ 0})).bind fun h₁' => F (maskZero g h₁')) =
-    (PMF.uniformOfFintype (X → G)).bind F := by
+    ((Probability.PMF.uniformOfFintype (X → G)).bind fun g =>
+      (Probability.PMF.uniformOfFintype (X → {u : G // u ≠ 0})).bind fun h₁' =>
+        F (maskZero g h₁')) =
+    (Probability.PMF.uniformOfFintype (X → G)).bind F := by
   have : Nonempty G := ⟨0⟩
   have : Nonempty {u : G // u ≠ 0} := Fintype.card_pos_iff.mp (card_nonzero_pos hG)
   let Φ : (X → G × {u : G // u ≠ 0}) → (X → G) :=
     fun fp x => if (fp x).1 = 0 then 0 else (fp x).2.val
-  have hmap : (PMF.uniformOfFintype (X → G × {u : G // u ≠ 0})).map Φ =
-      PMF.uniformOfFintype (X → G) := by
+  have hmap : (Probability.PMF.uniformOfFintype (X → G × {u : G // u ≠ 0})).map Φ =
+      Probability.PMF.uniformOfFintype (X → G) := by
     refine Cslib.Probability.PMF.map_uniformOfFintype_eq_uniformOfFinset Φ Finset.univ
       Finset.univ_nonempty (fun _ => Finset.mem_univ _)
       ⟨Fintype.card {u : G // u ≠ 0} ^ Fintype.card X, fun h _ => ?_⟩
@@ -104,14 +105,14 @@ public theorem uniform_bind_maskZero {X G α : Type} [Fintype X] [DecidableEq X]
       invFun := fun (g, h₁') x => (g x, h₁' x)
       left_inv := fun _ => rfl
       right_inv := fun _ => rfl }
-  calc _ = (PMF.uniformOfFintype ((X → G) × (X → {u : G // u ≠ 0}))).bind
+  calc _ = (Probability.PMF.uniformOfFintype ((X → G) × (X → {u : G // u ≠ 0}))).bind
           (fun p => F (maskZero p.1 p.2)) := by
         rw [← Cslib.Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
         simp_rw [PMF.bind_map, Function.comp_def]
-    _ = (PMF.uniformOfFintype (X → G × {u : G // u ≠ 0})).bind (F ∘ Φ) := by
+    _ = (Probability.PMF.uniformOfFintype (X → G × {u : G // u ≠ 0})).bind (F ∘ Φ) := by
         rw [← Cslib.Probability.PMF.uniformOfFintype_map_equiv splitEquiv, PMF.bind_map]
         rfl
-    _ = (PMF.uniformOfFintype (X → G)).bind F := by rw [← PMF.bind_map, hmap]
+    _ = (Probability.PMF.uniformOfFintype (X → G)).bind F := by rw [← PMF.bind_map, hmap]
 
 private theorem latch_outerMeasure_eq_tsum {D R : Type} (H : D → R) (pr : D → Bool)
     (p : ProbOracleComp (fun _ : D => R) Bool) :
@@ -181,32 +182,32 @@ public theorem avg_predHitProb_le_of_log {D R ι : Type} [Fintype ι] [Nonempty 
     (H : D → R) (pr : ι → D → Bool) {Q : ℕ}
     (p : ProbOracleComp (fun _ : D => R) Bool) (hp : p.IsQueryBounded Q) {r : ℝ}
     (hlog : ∀ log : List (D × R), log.length ≤ Q →
-      ∑ i : ι, (PMF.uniformOfFintype ι i).toReal *
+      ∑ i : ι, (Probability.PMF.uniformOfFintype ι i).toReal *
         (if log.any (fun e => pr i e.1) = true then (1 : ℝ) else 0) ≤ r) :
-    ∑ i : ι, (PMF.uniformOfFintype ι i).toReal * predHitProb H (pr i) p ≤ r := by
+    ∑ i : ι, (Probability.PMF.uniformOfFintype ι i).toReal * predHitProb H (pr i) p ≤ r := by
   let μ := ProbComp.eval (p.runLog fun d => pure (H d))
   have hr0 : 0 ≤ r :=
     (Finset.sum_nonneg fun _ _ =>
       mul_nonneg ENNReal.toReal_nonneg (by split_ifs <;> norm_num)).trans
       (hlog [] (Nat.zero_le Q))
   have hlog_enn (log : List (D × R)) (hlen : log.length ≤ Q) :
-      ∑ i : ι, PMF.uniformOfFintype ι i *
+      ∑ i : ι, Probability.PMF.uniformOfFintype ι i *
         (if log.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) ≤ ENNReal.ofReal r := by
-    have hne : ∑ i : ι, PMF.uniformOfFintype ι i *
+    have hne : ∑ i : ι, Probability.PMF.uniformOfFintype ι i *
         (if log.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) ≠ ⊤ :=
       ENNReal.sum_ne_top.mpr fun i _ =>
         ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp)
     rw [ENNReal.le_ofReal_iff_toReal_le hne hr0, ENNReal.toReal_sum fun i _ =>
       ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (by split_ifs <;> simp)]
     simpa [ENNReal.toReal_mul, apply_ite ENNReal.toReal] using hlog log hlen
-  have henn : ∑ i : ι, PMF.uniformOfFintype ι i *
+  have henn : ∑ i : ι, Probability.PMF.uniformOfFintype ι i *
       (runWith (OracleComp.latchHandler (fun d => PMF.pure (H d)) (fun d _ => pr i d)) p
         false).toOuterMeasure {z | z.2 = true} ≤ ENNReal.ofReal r := by
     simp_rw [latch_outerMeasure_eq_tsum, ← ENNReal.tsum_mul_left]
     rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-    calc ∑' z, ∑ i : ι, PMF.uniformOfFintype ι i *
+    calc ∑' z, ∑ i : ι, Probability.PMF.uniformOfFintype ι i *
             (μ z * if z.2.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0)
-        = ∑' z, μ z * ∑ i : ι, PMF.uniformOfFintype ι i *
+        = ∑' z, μ z * ∑ i : ι, Probability.PMF.uniformOfFintype ι i *
             (if z.2.any (fun e => pr i e.1) = true then (1 : ℝ≥0∞) else 0) :=
           tsum_congr fun z => by
             rw [Finset.mul_sum]
@@ -219,12 +220,12 @@ public theorem avg_predHitProb_le_of_log {D R ι : Type} [Fintype ι] [Nonempty 
             · rw [(μ.apply_eq_zero_iff z).mpr hz]
               simp
       _ = ENNReal.ofReal r := by rw [ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-  have hfin (i : ι) : PMF.uniformOfFintype ι i *
+  have hfin (i : ι) : Probability.PMF.uniformOfFintype ι i *
       (runWith (OracleComp.latchHandler (fun d => PMF.pure (H d)) (fun d _ => pr i d)) p
         false).toOuterMeasure {z | z.2 = true} ≠ ⊤ :=
     ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (latch_outerMeasure_ne_top H (pr i) p)
-  have htoR : ∑ i : ι, (PMF.uniformOfFintype ι i).toReal * predHitProb H (pr i) p =
-      (∑ i : ι, PMF.uniformOfFintype ι i *
+  have htoR : ∑ i : ι, (Probability.PMF.uniformOfFintype ι i).toReal * predHitProb H (pr i) p =
+      (∑ i : ι, Probability.PMF.uniformOfFintype ι i *
         (runWith (OracleComp.latchHandler (fun d => PMF.pure (H d)) (fun d _ => pr i d)) p
           false).toOuterMeasure {z | z.2 = true}).toReal := by
     rw [ENNReal.toReal_sum fun i _ => hfin i]
@@ -239,7 +240,7 @@ public theorem uniform_exists_zero_log_le {D R X G : Type} [Fintype X] [Decidabl
     [Fintype G] [DecidableEq G] [Zero G] {Q : ℕ} (proj : D → Option X)
     (log : List (D × R)) (hlen : log.length ≤ Q) :
     haveI : Nonempty G := ⟨0⟩
-    ∑ g : X → G, (PMF.uniformOfFintype (X → G) g).toReal *
+    ∑ g : X → G, (Probability.PMF.uniformOfFintype (X → G) g).toReal *
       (if log.any (fun e => (proj e.1).any fun x => decide (g x = 0)) = true
         then (1 : ℝ) else 0) ≤
       (Q : ℝ) / (Fintype.card G : ℝ) := by
@@ -263,10 +264,10 @@ public theorem uniform_exists_zero_log_le {D R X G : Type} [Fintype X] [Decidabl
       have hg0 : g x = 0 := by simpa [targets, hxK] using hx
       obtain ⟨e, hm, hp⟩ := List.mem_filterMap.mp (List.mem_toFinset.mp hxK)
       exact List.any_eq_true.mpr ⟨e, hm, by simp [hp, hg0]⟩
-  have hprob : ∑ g : X → G, PMF.uniformOfFintype (X → G) g *
+  have hprob : ∑ g : X → G, Probability.PMF.uniformOfFintype (X → G) g *
       (if log.any (fun e => (proj e.1).any fun x => decide (g x = 0)) = true
         then (1 : ℝ≥0∞) else 0) =
-      (PMF.uniformOfFintype (X → G)).toOuterMeasure {g | ∃ x : X, g x ∈ targets x} := by
+      (Probability.PMF.uniformOfFintype (X → G)).toOuterMeasure {g | ∃ x : X, g x ∈ targets x} := by
     rw [PMF.toOuterMeasure_apply, tsum_fintype]
     refine Finset.sum_congr rfl fun g _ => ?_
     by_cases h : ∃ x : X, g x ∈ targets x
@@ -277,11 +278,12 @@ public theorem uniform_exists_zero_log_le {D R X G : Type} [Fintype X] [Decidabl
     simp
   have hKc : K.card ≤ Q :=
     (List.toFinset_card_le _).trans ((List.length_filterMap_le _ _).trans hlen)
-  have henn : ∑ g : X → G, PMF.uniformOfFintype (X → G) g *
+  have henn : ∑ g : X → G, Probability.PMF.uniformOfFintype (X → G) g *
       (if log.any (fun e => (proj e.1).any fun x => decide (g x = 0)) = true
         then (1 : ℝ≥0∞) else 0) ≤
       (Q : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) :=
-    calc _ = (PMF.uniformOfFintype (X → G)).toOuterMeasure {g | ∃ x : X, g x ∈ targets x} := hprob
+    calc _ = (Probability.PMF.uniformOfFintype (X → G)).toOuterMeasure
+          {g | ∃ x : X, g x ∈ targets x} := hprob
       _ ≤ (∑ x : X, ((targets x).length : ℝ≥0∞)) / (Fintype.card G : ℝ≥0∞) :=
           Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_exists_mem_le targets
       _ = (K.card : ℝ≥0∞) / (Fintype.card G : ℝ≥0∞) := by rw [hsum_t]
