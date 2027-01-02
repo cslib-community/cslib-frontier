@@ -8,6 +8,7 @@ import Cslib.Computability.Circuit.Boolean.Lupanov
 import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Boolean.ACC0
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.GateElimination
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
@@ -15,8 +16,10 @@ import CslibFrontier.Computability.Circuit.Boolean.ParityNC1
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
 import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
 import CslibFrontier.Computability.Circuit.Boolean.TC0
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
+import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 
 open Verso.Genre Manual
 open Verso.Genre.Manual.InlineLean
@@ -43,12 +46,17 @@ that circuits of constant depth cannot compute. The basics of Lean are enough to
 import Cslib.Computability.Circuit.Boolean.Lupanov
 import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Computability.Circuit.Boolean.AC0
+import CslibFrontier.Computability.Circuit.Boolean.ACC0
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
 import CslibFrontier.Computability.Circuit.Boolean.CountingBound
 import CslibFrontier.Computability.Circuit.Boolean.GateElimination
 import CslibFrontier.Computability.Circuit.Boolean.PPolyHard
 import CslibFrontier.Computability.Circuit.Boolean.ParityNC1
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Circuit.Boolean.ShannonSynthesis
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
+import CslibFrontier.Foundations.Data.Nat.Choose.PrimePowerDvd
 
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean
 ```
@@ -412,14 +420,141 @@ the bits in pairs, then the results in pairs, and so on. The depth then grows li
 example : Language.ofSlices parity ∈ NC 1 := parity_mem_NC_one
 ```
 
+# Does a Different Modulus Make Shallow Circuits Stronger?
+%%%
+tag := "circuits-modular-gates"
+%%%
+
+Parity is hard for AC⁰, so suppose we allow gates that test a count modulo 2. Would replacing
+2 by 4 make the class stronger? No: `AC⁰[4]` and `AC⁰[2]` are the same class. Replacing 4 by 6
+does make it strictly stronger, even though 4 does not divide 6. In this comparison it is
+the additional prime factor, not the larger number of possible remainders, that matters.
+
+The class {name}`AC0Mod` `q`, written `AC⁰[q]`, uses AND, OR, NOT and MOD gates of unbounded
+fan-in (NOT has one input). For each input length there is a separate circuit, with a
+polynomial bound on the number of gates and a constant bound on depth across all lengths.
+The modulus `q` is fixed across all input lengths. There is no uniform construction-time
+requirement, and the same wire may feed several inputs of a gate.
+
+One MOD gate is not a class of circuits. Let `w` be the number of true bits among its inputs.
+The library's {name}`modGate` returns true when `w % q` is nonzero. Some textbooks use the
+opposite convention (true for divisibility); one NOT gate switches between them. Here a
+MOD₂ gate alone cannot distinguish counts 2 and 4, while a MOD₄ gate can:
+
+```lean
+example : modGate 2 4 ![true, true, false, false] = false ∧
+    modGate 4 4 ![true, true, false, false] = true := by
+  decide
+
+example : modGate 2 4 ![true, true, true, true] = false ∧
+    modGate 4 4 ![true, true, true, true] = false := by
+  decide
+```
+
+## Testing more than one binary digit
+
+Make an AND gate for each unordered pair of different input positions. The number of these
+gates returning true is the binomial coefficient `w.choose 2`. Use two MOD₂ gates: one
+to read the parity of the original inputs and one to read the parity of the pairwise AND
+outputs. OR the two results. When `w` is 2, the second count is 1, so the two tests together
+detect a nonzero residue modulo 4. When `w` is 4, the second count is 6, so both tests return
+false. As `w` runs through 0, 1, 2, 3 and 4, the pairs of parity bits are `(0, 0)`,
+`(1, 0)`, `(0, 1)`, `(1, 1)` and `(0, 0)`, so the OR returns false exactly at the
+multiples of four. The pattern repeats every four counts.
+
+More generally, Lucas's theorem identifies the `i`-th base-`p` digit of `w` with
+`w.choose (p ^ i)` modulo the prime `p`. The maintained
+{name}`Cslib.ForMathlib.Nat.pow_dvd_iff_forall_dvd_choose` proves the resulting divisibility
+criterion: `p ^ k` divides `w` exactly when each of the `k` indicated binomial coefficients
+is divisible by `p`. For each such coefficient, make one conjunction per subset
+of input positions of the appropriate size, count their outputs modulo `p`, and OR
+the resulting digit tests.
+
+The noncomputable circuit construction {name}`primePowerGateCircuit` implements this rule.
+These Lean examples specialize its semantic correctness and depth bound at every arity `m`:
+
+```lean
+example (m : ℕ) :
+    (primePowerGateCircuit 2 2 m).Computes
+      (Unbounded.extInterpretation (modGate 2))
+      (single (modGate 4 m)) := by
+  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  exact computes_primePowerGateCircuit 2 2 m
+
+example (m : ℕ) : (primePowerGateCircuit 2 2 m).depth ≤ 3 :=
+  depth_primePowerGateCircuit_le 2 2 m
+```
+
+The construction uses polynomially many gates for fixed `p` and `k`. For arbitrary circuits,
+including repeated wires, {name}`exists_modGate_prime_simulation_primePow` bounds the increase
+in depth by a factor of three and the gate count by a polynomial. It proves existence and
+resource bounds for the simulated circuits, not a machine running-time bound for a compiler.
+Conversely we can implement MOD₂ with MOD₄ by feeding each input in twice. Therefore the
+prime-power collapse {name}`AC0Mod_prime_power_eq` gives equality of the two classes.
+
+## Adding a new prime factor
+
+With MOD₆ gates we can simulate MOD₂ by repeating each wire three times, or MOD₃ by repeating
+it twice. This is the general {name}`modGate_mul_right` identity: multiplying every input count
+and the modulus by the same positive factor preserves the zero-residue test. It yields
+{name}`AC0Mod_subset_AC0Mod_of_dvd`.
+
+The MOD₃ language is now easy, but it does not belong to `AC⁰[2]` by the Razborov–Smolensky
+lower bound for distinct primes. Consequently it does not belong to `AC⁰[4]` either.
+The following examples exhibit the separating language and then specialize both class-level
+theorems. Here `⊂` means strict inclusion of sets of languages.
+
+```lean
+example : Language.ofSlices (modGate 3) ∈ AC0Mod 6 :=
+  AC0Mod_subset_AC0Mod_mul_right 3 (k := 2) (by decide)
+    (modGate_mem_AC0Mod 3)
+
+example : Language.ofSlices (modGate 3) ∉ AC0Mod 4 := by
+  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  exact Smolensky.modGate_notMem_AC0Mod_primePow (p := 2) (q := 3)
+    (r := 3) Nat.prime_three (by decide) (by decide) (by decide) 2
+
+example : AC0Mod 4 = AC0Mod 2 := by
+  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  exact AC0Mod_prime_power_eq 2 (k := 2) (by decide)
+
+example : AC0Mod 4 ⊂ AC0Mod 6 := by
+  let : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  exact Smolensky.AC0Mod_primePow_ssubset_mul (p := 2) (q := 3)
+    Nat.prime_three (by decide) 2
+```
+
+The proof starts by approximating shallow circuits using low-degree polynomials over a field
+of the gate basis's prime characteristic. For a different target prime `r`, consider the
+counting function on inputs padded with 1 through `r - 1` additional true bits. The shifted
+divisibility tests identify the residue of the original weight: if none of the shifted gates returns false,
+the residue is zero. Encoding each residue by a distinct power of a primitive `r`-th root
+of unity yields a low-degree approximator to a multiplicative character of the input weight.
+A dimension bound forbids too much agreement ({name}`Smolensky.modGate_notMem_AC0Mod`).
+The prime-power collapse transfers that lower bound to the larger prime-power basis.
+
+The class {name}`ACC0` is the union over fixed moduli `q ≥ 2`. These arguments separate
+`AC⁰[4]` from `AC⁰[6]`; they do not prove a lower bound against every composite modulus, or
+separate ACC⁰ from TC⁰. In the [class-inclusion atlas][modular-atlas], select Nonuniform Boolean
+circuits to see the maintained comparisons between AC⁰, `AC⁰[2]`, ACC⁰ and other circuit classes.
+
+The binomial-coefficient argument is based on [Beigel–Tarui, On ACC, §2.1.1, Lemma 2.1
+and Fact 2.2][modular-beigel-tarui]; the distinct-prime lower bound appears in
+[Arora–Barak, chapter draft, §13.2, Theorem 13.5][modular-arora-barak]. The maintained
+[prime-power MOD circuit collapse result record][modular-collapse] and
+[Razborov–Smolensky modular circuit separation result record][modular-separation] document
+the checked source correspondence and its scope (independent agent review, not human review).
+The circuit construction is by vhalan anandarajah; the divisibility bridge and prime-power
+separations are by Samuel Schlesinger. The examples above are Lean statements; the digit pattern
+and explanatory proof sketches are editorial.
+
 # Where to Go Next
 %%%
 tag := "circuits-next"
 %%%
 
-* *Counting gates.* {name}`AC0Mod` `q` adds gates that count modulo `q`. For two different primes
-  `p` and `q`, they are not enough to count modulo `p`
-  ({name}`Smolensky.modGate_notMem_AC0Mod`). The class {name}`ACC0` allows any fixed `q`.
+* *Counting gates.* See {ref "circuits-modular-gates"}[modular gates and prime-power collapse]
+  for the distinction between `AC⁰[q]` and ACC⁰.
 * *Majority gates.* {name}`TC0` adds gates that find out if at least half of their inputs are
   `true`. Nobody has found a problem in {name}`NP` that is not in this class.
 * *P and NP.* If some problem in {name}`NP` had no circuits of polynomial size, then {name}`P` and
@@ -430,3 +565,9 @@ tag := "circuits-next"
   size of proofs.
 * *Quantum circuits.* The next chapter, {ref "quantum-computing"}[Quantum Computing], replaces the
   bits by quantum bits.
+
+[modular-atlas]: https://www.cslib.io/cslib-frontier/class-inclusions/
+[modular-beigel-tarui]: https://www.cs.umd.edu/~gasarch/TOPICS/ryan/acc.pdf#page=5
+[modular-arora-barak]: https://users.cs.duke.edu/~reif/courses/complectures/books/AB/circuitlbchap.pdf#page=7
+[modular-collapse]: https://www.cslib.io/cslib-frontier/viz/results.html#r=ac0mod-prime-power-collapse
+[modular-separation]: https://www.cslib.io/cslib-frontier/viz/results.html#r=ac0mod-prime-power-separations
