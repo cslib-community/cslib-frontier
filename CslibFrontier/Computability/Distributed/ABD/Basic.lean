@@ -291,7 +291,7 @@ private lemma getElem_deliverHistory_of_ne {P V : Type*} (hist : List (OpRecord 
       | none => simp [deliverHistory, hm, hrec]
       | some rec =>
         simp only [deliverHistory, hm, hrec]
-        exact List.getElem_set_ne (hne pend rfl)
+        exact List.getElem_set_ne (hne pend rfl) _
 
 namespace Protocol
 
