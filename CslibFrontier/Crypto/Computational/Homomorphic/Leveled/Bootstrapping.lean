@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Layered.Padding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Boolean.PolynomialTime
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
+import CslibFrontier.Foundations.Data.List.Forall2
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -206,23 +207,12 @@ theorem freshInputs_tail {budget : ℕ → ℕ} {n : ℕ} {pk bits : List Bool}
   obtain ⟨payload, hpayload, rfl⟩ := hc
   exact hpayload
 
-private theorem exists_mem_left_of_forall₂ {α β : Type*} {R : α → β → Prop} {xs : List α}
-    {ys : List β} (h : List.Forall₂ R xs ys) {y : β} (hy : y ∈ ys) :
-    ∃ x ∈ xs, R x y := by
-  induction h with
-  | nil => cases hy
-  | cons hab _ ih =>
-    rcases List.mem_cons.mp hy with rfl | hmem
-    · exact ⟨_, List.mem_cons_self, hab⟩
-    · obtain ⟨x, hx, hr⟩ := ih hmem
-      exact ⟨x, List.mem_cons_of_mem _ hx, hr⟩
-
 private theorem freshInputs_tags {budget : ℕ → ℕ} {n : ℕ} {pk bits : List Bool}
     {inputs : List (List Bool)} (hpk : validPublicArtifact pk = true)
     (h : (scheme D budget).FreshInputs n pk bits inputs) :
     ∀ ct ∈ inputs, ct.head? = some false := by
   intro ct hct
-  obtain ⟨b, -, hc⟩ := exists_mem_left_of_forall₂ h hct
+  obtain ⟨b, -, hc⟩ := h.flip.exists_mem_of_mem hct
   change ct ∈ (ProbComp.eval (encrypt E n pk b)).support at hc
   simp only [encrypt, hpk, ↓reduceIte, ProbComp.eval_map, PMF.mem_support_map_iff] at hc
   obtain ⟨payload, -, rfl⟩ := hc
@@ -278,7 +268,7 @@ theorem evaluateHop_spec (hE : E.Correct) (hwidth : E.FixedWidth secretWidth cip
       have hpay : payload.length = ciphertextWidth n := by
         have hmem : payload ∈ inputs.map List.tail :=
           List.mem_map.mpr ⟨b :: payload, hct, rfl⟩
-        obtain ⟨_, -, hlen, -⟩ := exists_mem_left_of_forall₂ hinputs hmem
+        obtain ⟨_, -, hlen, -⟩ := hinputs.flip.exists_mem_of_mem hmem
         exact hlen
       simp only [validTaggedCiphertext, hb, hpay, beq_self_eq_true, Bool.and_self]
   have hguard :
@@ -335,7 +325,7 @@ theorem encryptedWires_of_evaluateHop (hE : E.Correct)
       rw [List.length_tail, hspec.1, Nat.add_sub_cancel]
   · intro mid hmidMem
     obtain ⟨_, -, c, bits, inputs, hstep, hbits, hinputs, htags, hmid, -⟩ :=
-      exists_mem_left_of_forall₂ hmids hmidMem
+      hmids.flip.exists_mem_of_mem hmidMem
     have hspec := evaluateHop_spec D hE hwidth hD n total offset step chain links hchain c
       hstep htotal bits inputs hbits hinputs htags mid hmid
     cases mid with
