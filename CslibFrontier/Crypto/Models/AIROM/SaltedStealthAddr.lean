@@ -21,18 +21,21 @@ Umbrella module re-exporting:
 * `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Defs`: salted dual-key stealth address
   algorithms (`P = B + H(a, r * V) * g` with view key `(v, V = v * g)` and spend key
   `(b, B = b * g)`), exact recipient scanning and spend-key derivation correctness
-  (`B + H(a, r * V) * g = (b + H(a, v * R)) * g`), unlinkability and spend-key unforgeability
-  experiments and `AI-ROM` games, the target games `saltedStealthCDHGame`,
-  `saltedStealthDDHRandGame`, and `saltedStealthDLogGame`, and query bounds.
+  (`B + H(a, r * V) * g = (b + H(a, v * R)) * g`), unlinkability and faithful spend-key
+  unforgeability experiments and `AI-ROM` games (giving the view-key holder the full announcement
+  `(R, P)`), the discrete-log experiment `saltedStealthDLogExp` and target games
+  `saltedStealthCDHGame`, `saltedStealthDDHRandGame`, and `saltedStealthDLogGame`, the `+1`-query
+  reduction `spendToDLogOnline` / `spendToDLogAdversary`, and query bounds.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Unlink`: concrete `(P, T)`-`BF-ROM`
   recipient unlinkability bounds reducing to `saltedStealthCDHGame` and unconditional random-DH
   indistinguishability for `DDH`.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.UnlinkAIROM`: concrete `(S, T)`-`AI-ROM`,
   junk-free `S = 0` pure-ROM, and sharp `Filter.Eventually` `Negligible` unlinkability lifts.
-* `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Spend`: exact spend-key unforgeability
-  reduction to discrete logarithm against view-key holders, unconditional `T = 0` `BF-ROM`,
-  `AI-ROM`, and `S = 0` pure-ROM bounds, and sharp `Negligible` lifts.
+* `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Spend`: tight `+1`-query reduction from
+  faithful spend-key unforgeability against view-key holders to the discrete-log game
+  `saltedStealthDLogGame` (with `BF-ROM`, `AI-ROM`, and `Negligible` lifts) plus `S = 0, T = 0`
+  unbounded winning witnesses showing spend-key unforgeability is purely computational.
 * `CslibFrontier.Crypto.Models.AIROM.SaltedStealthAddr.Separation`: zero-RO-query preprocessing
-  attacks against unsalted (`Salt = Unit`) unlinkability (`S >= |G|`) and spend-key unforgeability
-  (`|G -> F| <= 2 ^ S`), and concrete separation witnesses against `Salt = BitString 16`.
+  attack against unsalted (`Salt = Unit`) unlinkability (`S >= |G|`) and concrete separation
+  witness against `Salt = BitString 16` at `ZMod 3`.
 -/

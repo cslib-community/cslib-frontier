@@ -37,7 +37,7 @@ averaging lemma `bfrom_avg_sample4_le` shared with `Spend.lean`:
 namespace Cslib.Crypto.AIROM.SaltedStealthAddr
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Shared Fixed-Oracle Averaging Helpers -/
 
@@ -303,42 +303,36 @@ private theorem length_trace_le {T : ℕ} (H : SaltedStealthDomain Salt G → F)
   simpa only [List.length_nil, zero_add] using
     length_le_of_mem_support_runWith_traceHandler hp _ _ (fun _ _ => le_rfl) h1
 
-omit [Fintype F] [DecidableEq F] [Fintype G] in
-private theorem prob_hit_le_cdh {T : ℕ} (a : Salt) (v r : Fˣ) (b : F) (p w : G) (g : G)
-    (H : SaltedStealthDomain Salt G → F) {B : SaltedStealthUnlinkOnline Salt F G}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    (traceLog H (B ⟨a, (v : F) • g, b • g, (r : F) • g, p⟩)).toOuterMeasure {l | (a, w) ∈ l} ≤
+omit [Field F] [Fintype F] [DecidableEq F] [Fintype G] [Module F G] in
+private theorem prob_hit_le_cdh {T : ℕ} {α : Type} (a : Salt) (w : G)
+    (H : SaltedStealthDomain Salt G → F)
+    {q : ProbOracleComp (fun _ : SaltedStealthDomain Salt G => F) α} (hq : q.IsQueryBounded T) :
+    (traceLog H q).toOuterMeasure {l | (a, w) ∈ l} ≤
       (T : ℝ≥0∞) * (if hT : 0 < T then
         haveI : Nonempty (Fin T) := ⟨⟨0, hT⟩⟩
         (ProbComp.eval ((do
-          let (_, log) ← (ProbOracleComp.simulateState (traceHandler Salt F G)
-            (B ⟨a, (v : F) • g, b • g, (r : F) • g, p⟩)).run []
+          let (_, log) ← (ProbOracleComp.simulateState (traceHandler Salt F G) q).run []
           let idx ← ProbOracleComp.sample ($ᵗ Fin T)
           pure (decide ((log.map Prod.snd).getD idx.val 0 = w))).run fun d => pure (H d))) true
       else 0) := by
   classical
   cases T with
   | zero =>
-    refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
-      Set.disjoint_left.mpr fun l hl hm => ?_).le.trans zero_le
-    have h0 : l.length = 0 := Nat.le_zero.mp (length_trace_le H (hB _) hl)
-    exact List.not_mem_nil (List.length_eq_zero_iff.mp h0 ▸ hm)
+    refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <| Set.disjoint_left.mpr fun l hl hm =>
+      List.not_mem_nil (List.length_eq_zero_iff.mp
+        (Nat.le_zero.mp (length_trace_le H hq hl)) ▸ hm)).le.trans zero_le
   | succ t =>
-    have hpos : 0 < t + 1 := Nat.succ_pos t
-    rw [dite_eq_left hpos, run_bind, ProbComp.eval_bind, traceLog, PMF.toOuterMeasure_map_apply]
-    have hlog : (ProbComp.eval (((ProbOracleComp.simulateState (traceHandler Salt F G)
-        (B ⟨a, (v : F) • g, b • g, (r : F) • g, p⟩)).run []).run
-          fun d => pure (H d))).toOuterMeasure (Prod.snd ⁻¹' {l | (a, w) ∈ l}) =
-      ((ProbComp.eval (((ProbOracleComp.simulateState (traceHandler Salt F G)
-        (B ⟨a, (v : F) • g, b • g, (r : F) • g, p⟩)).run []).run
-          fun d => pure (H d))).bind fun z => PMF.pure (decide ((a, w) ∈ z.2))) true := by
-      rw [Probability.PMF.bind_pure_decide_apply_true]
-      rfl
-    rw [hlog]
+    rw [dite_eq_left (Nat.succ_pos t), run_bind, ProbComp.eval_bind, traceLog,
+      PMF.toOuterMeasure_map_apply, show (ProbComp.eval (((ProbOracleComp.simulateState
+        (traceHandler Salt F G) q).run []).run fun d => pure (H d))).toOuterMeasure
+        (Prod.snd ⁻¹' {l | (a, w) ∈ l}) =
+        ((ProbComp.eval (((ProbOracleComp.simulateState (traceHandler Salt F G) q).run []).run
+          fun d => pure (H d))).bind fun z => PMF.pure (decide ((a, w) ∈ z.2))) true by
+        rw [Probability.PMF.bind_pure_decide_apply_true]
+        rfl]
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun ⟨_, l⟩ hl => ?_
     by_cases hm : (a, w) ∈ l
-    · have hl' : l.length ≤ t + 1 :=
-        length_trace_le H (hB _) ((PMF.mem_support_map_iff _ _ _).mpr ⟨(_, l), hl, rfl⟩)
+    · have hl' := length_trace_le H hq ((PMF.mem_support_map_iff _ _ _).mpr ⟨(_, l), hl, rfl⟩)
       have htake : w ∈ (l.map Prod.snd).take (t + 1) := by
         rw [List.take_of_length_le (by simpa only [List.length_map] using hl')]
         exact List.mem_map.mpr ⟨(a, w), hm, rfl⟩
@@ -352,9 +346,8 @@ private theorem prob_hit_le_cdh {T : ℕ} (a : Salt) (v r : Fˣ) (b : F) (p w : 
         rw [PMF.bind_map]
         rfl
       rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
-      exact (ENNReal.mul_inv_cancel (by simp : ((t + 1 : ℕ) : ℝ≥0∞) ≠ 0)
-        (ENNReal.natCast_ne_top _)).symm.le.trans <|
-          mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake)
+      exact (ENNReal.mul_inv_cancel (by simp) (ENNReal.natCast_ne_top _)).symm.le.trans
+        (mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 htake))
     · simp [hm]
 
 omit [Field F] [Fintype F] [DecidableEq F] [AddCommGroup G] [DecidableEq G] [Module F G] in
@@ -364,29 +357,21 @@ private theorem sum_toOuterMeasure_mem_le {T : ℕ} (a : Salt) (H : SaltedStealt
     ∑ z : G, (traceLog H p).toOuterMeasure {l | (a, z) ∈ l} ≤ (T : ℝ≥0∞) := by
   classical
   let μ := traceLog H p
-  have hpoint (l : List (SaltedStealthDomain Salt G)) (hl : l ∈ μ.support) :
-      ∑ z : G, (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0) ≤ (T : ℝ≥0∞) := by
-    rw [Finset.sum_boole]
-    have hsub : (Finset.univ.filter fun z : G => (a, z) ∈ l) ⊆ (l.map Prod.snd).toFinset :=
-      fun z hz => List.mem_toFinset.mpr
-        (List.mem_map.mpr ⟨(a, z), (Finset.mem_filter.mp hz).2, rfl⟩)
-    exact_mod_cast (Finset.card_le_card hsub).trans ((List.toFinset_card_le _).trans
-      (by simpa only [List.length_map] using length_trace_le H hp hl))
   have hrew (z : G) : μ.toOuterMeasure {l | (a, z) ∈ l} =
-      ∑' l, μ l * (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0) := by
-    rw [PMF.toOuterMeasure_apply]
-    exact tsum_congr fun l => by by_cases hm : (a, z) ∈ l <;> simp [Set.indicator, hm]
-  change ∑ z : G, μ.toOuterMeasure {l | (a, z) ∈ l} ≤ (T : ℝ≥0∞)
-  simp_rw [hrew]
-  calc ∑ z : G, ∑' l, μ l * (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0)
-      = ∑' l, μ l * ∑ z : G, (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0) := by
-          rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-          exact tsum_congr fun l => (Finset.mul_sum _ _ _).symm
-    _ ≤ ∑' l, μ l * (T : ℝ≥0∞) := tsum_le_tsum fun l => by
-          by_cases hl : l ∈ μ.support
-          · exact mul_le_mul_right (hpoint l hl) _
-          · rw [not_not.mp ((PMF.mem_support_iff μ l).not.mp hl), zero_mul, zero_mul]
-    _ = (T : ℝ≥0∞) := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+      ∑' l, μ l * (if (a, z) ∈ l then (1 : ℝ≥0∞) else 0) :=
+    (PMF.toOuterMeasure_apply μ _).trans (tsum_congr fun l => by
+      by_cases hm : (a, z) ∈ l <;> simp [Set.indicator, hm])
+  simp_rw [show ∀ z : G, (traceLog H p).toOuterMeasure {l | (a, z) ∈ l} = _ from hrew]
+  rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+  refine (tsum_le_tsum fun l => ?_).trans_eq
+    (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe μ, one_mul])
+  rw [← Finset.mul_sum]
+  by_cases hl : l ∈ μ.support
+  · exact mul_le_mul_right ((Finset.sum_boole (fun z : G => (a, z) ∈ l) Finset.univ).trans_le <|
+      mod_cast (Finset.card_le_card (t := (l.map Prod.snd).toFinset) fun z hz =>
+        List.mem_toFinset.mpr (List.mem_map.mpr ⟨(a, z), (Finset.mem_filter.mp hz).2, rfl⟩)).trans
+        ((List.toFinset_card_le _).trans (by simpa using length_trace_le H hp hl))) _
+  · simp [not_not.mp ((PMF.mem_support_iff μ l).not.mp hl)]
 
 end SharedHelpers
 
@@ -427,40 +412,41 @@ private theorem bfrom_unfixed_cdh_le {P T : ℕ} (g : G)
     (T : ℝ) * cdhAt (T := T) g O B t := by
   refine (bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK
     (((t.ephemSK : F) * (t.viewSK : F)) • g) hfix).trans ?_
-  dsimp only [cdhAt]
-  cases T with
-  | zero =>
-    simp only [lt_self_iff_false, ↓reduceDIte, Nat.cast_zero, zero_mul]
-    refine le_of_eq ((ENNReal.toReal_eq_zero_iff _).mpr (Or.inl ?_))
+  have hle : ((O.toPMF.bind fun H => (PMF.uniformOfFintype G).bind fun p =>
+      traceLog H (B ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩))
+        |>.toOuterMeasure {l | (t.salt, ((t.ephemSK : F) * (t.viewSK : F)) • g) ∈ l}) ≤
+      ENNReal.ofReal ((T : ℝ) * cdhAt (T := T) g O B t) := by
     rw [PMF.toOuterMeasure_bind_apply]
-    refine tsum_eq_zero_iff.mpr fun H => ?_
-    rw [PMF.toOuterMeasure_bind_apply]
-    refine mul_eq_zero.mpr (Or.inr (tsum_eq_zero_iff.mpr fun p => ?_))
-    have hh := prob_hit_le_cdh (T := 0) t.salt t.viewSK t.ephemSK t.spendSK p
-      (((t.ephemSK : F) * (t.viewSK : F)) • g) g H hB
-    simp only [Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] at hh
-    exact mul_eq_zero.mpr (Or.inr hh)
-  | succ k =>
-    have hpos : 0 < k + 1 := Nat.succ_pos k
-    have : Nonempty (Fin (k + 1)) := ⟨⟨0, hpos⟩⟩
-    rw [dite_eq_left hpos]
-    change _ ≤ ((k + 1 : ℕ) : ℝ) * (evalAgainstOracle O.toPMF _ true).toReal
-    rw [← ENNReal.toReal_natCast (k + 1), ← ENNReal.toReal_mul]
-    refine ENNReal.toReal_mono (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _)
-      (PMF.apply_ne_top _ _)) ?_
-    rw [PMF.toOuterMeasure_bind_apply, evalAgainstOracle, PMF.bind_apply, ← ENNReal.tsum_mul_left]
-    refine tsum_le_tsum fun H => ?_
-    rw [PMF.toOuterMeasure_bind_apply, run_bind, run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform, PMF.bind_apply]
-    calc O.toPMF H * ∑' p, PMF.uniformOfFintype G p * _
-        ≤ O.toPMF H * ∑' p, PMF.uniformOfFintype G p * (((k + 1 : ℕ) : ℝ≥0∞) * _) :=
-          mul_le_mul_right (tsum_le_tsum fun p => mul_le_mul_right (by
-            simpa only [dite_eq_left hpos] using prob_hit_le_cdh t.salt t.viewSK t.ephemSK t.spendSK
-              p (((t.ephemSK : F) * (t.viewSK : F)) • g) g H hB) _) _
-      _ = ((k + 1 : ℕ) : ℝ≥0∞) * (O.toPMF H * ∑' p, PMF.uniformOfFintype G p * _) := by
-          simp_rw [mul_left_comm (PMF.uniformOfFintype G _) ((k + 1 : ℕ) : ℝ≥0∞),
-            ENNReal.tsum_mul_left]
-          ring
+    cases T with
+    | zero =>
+      simp only [cdhAt, lt_self_iff_false, ↓reduceDIte, Nat.cast_zero, zero_mul,
+        ENNReal.ofReal_zero, nonpos_iff_eq_zero, tsum_eq_zero_iff]
+      intro H
+      rw [PMF.toOuterMeasure_bind_apply]
+      exact mul_eq_zero.mpr (Or.inr (tsum_eq_zero_iff.mpr fun p => by
+        have hh := prob_hit_le_cdh (T := 0) t.salt (((t.ephemSK : F) * (t.viewSK : F)) • g) H
+          (hB ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩)
+        simp only [Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] at hh
+        simp [hh]))
+    | succ k =>
+      have : Nonempty (Fin (k + 1)) := ⟨⟨0, Nat.succ_pos k⟩⟩
+      rw [cdhAt, dite_eq_left (Nat.succ_pos k), ENNReal.ofReal_mul (Nat.cast_nonneg _),
+        ENNReal.ofReal_natCast, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), evalAgainstOracle,
+        PMF.bind_apply, ← ENNReal.tsum_mul_left]
+      refine tsum_le_tsum fun H => ?_
+      rw [PMF.toOuterMeasure_bind_apply, run_bind, run_sample, ProbComp.eval_bind,
+        ProbComp.eval_uniform, PMF.bind_apply, mul_left_comm]
+      refine mul_le_mul_right ((tsum_le_tsum fun p => mul_le_mul_right (by
+        simpa only [dite_eq_left (Nat.succ_pos k)] using
+          prob_hit_le_cdh t.salt (((t.ephemSK : F) * (t.viewSK : F)) • g) H
+            (hB ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩)) _).trans_eq
+        ?_) _
+      simp_rw [mul_left_comm (PMF.uniformOfFintype G _) ((k + 1 : ℕ) : ℝ≥0∞),
+        ENNReal.tsum_mul_left]
+  have hnn : 0 ≤ (T : ℝ) * cdhAt (T := T) g O B t := by
+    dsimp only [cdhAt]
+    split_ifs <;> positivity
+  exact (ENNReal.toReal_mono ENNReal.ofReal_ne_top hle).trans_eq (ENNReal.toReal_ofReal hnn)
 
 /-- **BF-ROM Salted Dual-Key Stealth Address Unlinkability (`CDH` Reduction).** -/
 public theorem bfrom_saltedStealthUnlink_le {P T : ℕ} (g : G)
@@ -508,88 +494,57 @@ private theorem sum_fixed_ddh_div_le {P : ℕ}
     (∑ t : Inst Salt F, ∑ z : G, if (t.salt, z) ∈ O.fixed then (1 : ℝ) else 0) /
         ((Fintype.card (Inst Salt F) : ℝ) * (Fintype.card G : ℝ)) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) := by
-  have hinner (a : Salt) : ∑ z : G, (if (a, z) ∈ O.fixed then (1 : ℝ) else 0) =
-      ((O.fixed.filter fun d => d.1 = a).card : ℝ) := by
-    rw [Finset.sum_boole]
-    congr 1
-    refine Finset.card_bij (fun z _ => (a, z))
-      (fun z hz => Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hz).2, rfl⟩)
-      (fun _ _ _ _ h => (Prod.mk.inj h).2) fun d hd => ?_
-    rcases Finset.mem_filter.mp hd with ⟨hmem, rfl⟩
-    exact ⟨d.2, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hmem⟩, rfl⟩
-  have hsalt : ∑ a : Salt, ((O.fixed.filter fun d => d.1 = a).card : ℝ) ≤ (P : ℝ) := by
-    have hnat := Finset.card_eq_sum_card_fiberwise
-      (f := Prod.fst) (s := O.fixed) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)
-    exact_mod_cast hnat.symm.le.trans O.card_le
-  have hsum : ∑ t : Inst Salt F, ∑ z : G, (if (t.salt, z) ∈ O.fixed then (1 : ℝ) else 0) ≤
-      (P : ℝ) * ((Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ) * (Fintype.card Fˣ : ℝ)) := by
-    rw [← Fintype.sum_equiv (instEquiv (Salt := Salt) (F := F))
-      (fun p => ∑ z : G, if (p.1, z) ∈ O.fixed then (1 : ℝ) else 0)
-      (fun t => ∑ z : G, if (t.salt, z) ∈ O.fixed then (1 : ℝ) else 0) fun _ => rfl]
-    simp_rw [hinner, Fintype.sum_prod_type]
-    have hconst (a : Salt) : ∑ _v : Fˣ, ∑ _b : F, ∑ _r : Fˣ,
-        ((O.fixed.filter fun d => d.1 = a).card : ℝ) =
-        ((O.fixed.filter fun d => d.1 = a).card : ℝ) *
-          ((Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ) * (Fintype.card Fˣ : ℝ)) := by
-      simp [Finset.sum_const, nsmul_eq_mul]
-      ring
-    simp_rw [hconst, ← Finset.sum_mul]
-    exact mul_le_mul_of_nonneg_right hsalt (by positivity)
-  have hden : (Fintype.card (Inst Salt F) : ℝ) * (Fintype.card G : ℝ) =
-      ((Fintype.card Salt : ℝ) * (Fintype.card G : ℝ)) *
-        ((Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ) * (Fintype.card Fˣ : ℝ)) := by
-    rw [Fintype.card_congr (instEquiv (Salt := Salt) (F := F)).symm]
-    simp only [Fintype.card_prod, Nat.cast_mul]
+  have hsalt : ∑ a : Salt, ∑ z : G, (if (a, z) ∈ O.fixed then (1 : ℝ) else 0) ≤ (P : ℝ) := by
+    rw [← Fintype.sum_prod_type', Finset.sum_boole, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    exact_mod_cast O.card_le
+  have hinner (a : Salt) : ∑ _v : Fˣ, ∑ _b : F, ∑ _r : Fˣ,
+      (∑ z : G, if (a, z) ∈ O.fixed then (1 : ℝ) else 0) =
+      (Fintype.card Fˣ : ℝ) ^ 2 * (Fintype.card F : ℝ) *
+        ∑ z : G, if (a, z) ∈ O.fixed then (1 : ℝ) else 0 := by
+    simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     ring
-  rw [hden]
-  refine (div_le_div_of_nonneg_right hsum (by positivity)).trans_eq ?_
-  have hpos : (Fintype.card Fˣ : ℝ) * (Fintype.card F : ℝ) * (Fintype.card Fˣ : ℝ) ≠ 0 := by
-    positivity
-  field_simp [hpos]
+  refine le_of_eq_of_le ?_ (div_le_div_of_nonneg_right hsalt (by positivity))
+  rw [← Fintype.sum_equiv (instEquiv (Salt := Salt) (F := F))
+    (fun p => ∑ z : G, if (p.1, z) ∈ O.fixed then (1 : ℝ) else 0) _ (fun _ => rfl),
+    Fintype.card_congr (instEquiv (Salt := Salt) (F := F)).symm]
+  simp_rw [Fintype.sum_prod_type, hinner]
+  rw [← Finset.mul_sum]
+  simp only [Fintype.card_prod, Nat.cast_mul]
+  field_simp
 
 omit [Nonempty Salt] [DecidableEq F] in
-private theorem bfrom_ddh_loop_le {P T : ℕ} (g : G)
-    (hg : Function.Bijective fun k : F => k • g)
-    (O : BitFixingOracle (SaltedStealthDomain Salt G) F P)
-    (B : SaltedStealthUnlinkOnline Salt F G) (hB : ∀ c, (B c).IsQueryBounded T)
-    (t : Inst Salt F) :
+private theorem bfrom_ddh_loop_le {P T : ℕ} (g : G) (hg : Function.Bijective fun k : F => k • g)
+    (O : BitFixingOracle (SaltedStealthDomain Salt G) F P) (B : SaltedStealthUnlinkOnline Salt F G)
+    (hB : ∀ c, (B c).IsQueryBounded T) (t : Inst Salt F) :
     (Game.advantage
-      (evalAgainstOracle O.toPMF
-        (saltedStealthDDHRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B))
-      (evalAgainstOracle O.toPMF
-        (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B)) : ℝ) ≤
-      (∑ z : G, if (t.salt, z) ∈ O.fixed then (1 : ℝ) else 0) / (Fintype.card G : ℝ) +
+      (evalAgainstOracle O.toPMF (saltedStealthDDHRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B))
+      (evalAgainstOracle O.toPMF (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B))
+      : ℝ) ≤ (∑ z : G, if (t.salt, z) ∈ O.fixed then (1 : ℝ) else 0) / (Fintype.card G : ℝ) +
         (T : ℝ) / (Fintype.card G : ℝ) := by
-  have hD : evalAgainstOracle O.toPMF
-      (saltedStealthDDHRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B) =
-    (PMF.uniformOfFintype G).bind fun z => evalAgainstOracle O.toPMF (do
-      let h ← ProbOracleComp.query (t.salt, z)
-      B ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g,
-        t.spendSK • g + h • g⟩) := by
-    simp only [evalAgainstOracle, saltedStealthDDHRandLoop, run_bind, run_sample,
-      ProbComp.eval_bind, ProbComp.eval_uniform]
-    exact PMF.bind_comm ..
-  let hit (z : G) : ℝ≥0∞ :=
-    (O.toPMF.bind fun H => (PMF.uniformOfFintype G).bind fun p =>
-      traceLog H (B ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩))
-        |>.toOuterMeasure {l | (t.salt, z) ∈ l}
+  let adv p := B ⟨t.salt, (t.viewSK : F) • g, t.spendSK • g, (t.ephemSK : F) • g, p⟩
+  let hit z := (O.toPMF.bind fun H => (PMF.uniformOfFintype G).bind fun p =>
+    traceLog H (adv p)).toOuterMeasure {l | (t.salt, z) ∈ l}
   have htsum : ∑ z : G, hit z ≤ (T : ℝ≥0∞) := by
     simp_rw [hit, PMF.toOuterMeasure_bind_apply]
-    calc ∑ z : G, ∑' H, O.toPMF H * ∑' p, PMF.uniformOfFintype G p * _
-        = ∑' H, O.toPMF H * ∑' p, PMF.uniformOfFintype G p * ∑ z : G, _ := by
-            rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-            refine tsum_congr fun H => ?_
-            rw [← Finset.mul_sum, ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-            exact congrArg _ (tsum_congr fun p => (Finset.mul_sum _ _ _).symm)
-      _ ≤ ∑' H, O.toPMF H * ∑' p, PMF.uniformOfFintype G p * (T : ℝ≥0∞) :=
-            tsum_le_tsum fun H => mul_le_mul_right (tsum_le_tsum fun p =>
-              mul_le_mul_right (sum_toOuterMeasure_mem_le t.salt H (hB _)) _) _
-      _ = (T : ℝ≥0∞) := by simp_rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [hD, show evalAgainstOracle O.toPMF
-      (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B) =
-      (PMF.uniformOfFintype G).bind fun _ => evalAgainstOracle O.toPMF
-        (saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B) from
-      (PMF.bind_const _ _).symm]
+    rw [← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    refine (tsum_le_tsum fun H => ?_).trans_eq
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe O.toPMF, one_mul])
+    rw [← Finset.mul_sum, ← Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    refine mul_le_mul_right ((tsum_le_tsum fun p => ?_).trans_eq
+      (by rw [ENNReal.tsum_mul_right, PMF.tsum_coe (PMF.uniformOfFintype G), one_mul])) _
+    rw [← Finset.mul_sum]
+    exact mul_le_mul_right (sum_toOuterMeasure_mem_le t.salt H (hB _)) _
+  have hD := PMF.bind_comm O.toPMF (PMF.uniformOfFintype G) fun H z =>
+    ProbComp.eval ((do
+      let h ← ProbOracleComp.query (t.salt, z)
+      adv (t.spendSK • g + h • g)).run fun d => pure (H d))
+  simp only [evalAgainstOracle, saltedStealthDDHRandLoop, run_bind, run_sample,
+    ProbComp.eval_bind, ProbComp.eval_uniform] at hD ⊢
+  rw [hD, show (O.toPMF.bind fun H => ProbComp.eval
+      ((saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B).run fun d => pure (H d))) =
+      (PMF.uniformOfFintype G).bind fun _ => O.toPMF.bind fun H => ProbComp.eval
+      ((saltedStealthRandLoop g t.salt t.viewSK t.ephemSK t.spendSK B).run fun d => pure (H d))
+      from (PMF.bind_const _ _).symm]
   refine (NNReal.coe_le_coe.mpr (Game.advantage_bind_uniformOfFintype_le_avg _ _)).trans ?_
   rw [NNReal.coe_div, NNReal.coe_natCast, NNReal.coe_sum]
   refine (div_le_div_of_nonneg_right ((Finset.sum_le_sum (g := fun z =>
@@ -599,7 +554,8 @@ private theorem bfrom_ddh_loop_le {P T : ℕ} (g : G)
       exact (NNReal.coe_le_one.mpr (Game.advantage_le_one _ _)).trans
         (le_add_of_nonneg_right ENNReal.toReal_nonneg)
     · rw [ite_eq_right hfix, zero_add]
-      exact bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK z hfix).trans ?_)
+      simpa only [evalAgainstOracle, run_bind, ProbComp.eval_bind] using
+        bfrom_unfixed_point_le g hg O B t.salt t.viewSK t.ephemSK t.spendSK z hfix).trans ?_)
     (by positivity)).trans_eq (add_div _ _ _)
   rw [Finset.sum_add_distrib]
   exact add_le_add le_rfl ((ENNReal.toReal_sum fun _ _ => toOuterMeasure_ne_top _ _).symm.le.trans

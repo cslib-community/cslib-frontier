@@ -31,6 +31,8 @@ register_result "airom-salted-stealth-addr-defs" where
     Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthRandExp,
     Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthDDHRandExp,
     Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthSpendExp,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_spendToDLogOnline,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_spendToDLogAdversary,
     Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_saltedStealthDLogExp
   ]
   review := .recorded
@@ -38,9 +40,11 @@ register_result "airom-salted-stealth-addr-defs" where
     P = B + H(a, r * V) * g with view key (v, V = v * g) and spend key (b, B = b * g) over a \
     module (G, g). Covers sender announcement generation, view-key-only scanning, spend-key \
     derivation, exact correctness B + H(a, r * V) * g = (b + H(a, v * R)) * g, hash-to-address \
-    injectivity, unlinkability and spend-key unforgeability experiments and AI-ROM games, target \
-    games saltedStealthCDHGame, saltedStealthDDHRandGame, and saltedStealthDLogGame, and per- \
-    experiment query bounds."
+    injectivity, unlinkability and faithful spend-key unforgeability experiments and AI-ROM games \
+    (passing the full published announcement (R, P) including stealthAddr), target games \
+    saltedStealthCDHGame, saltedStealthDDHRandGame, and saltedStealthDLogGame (challenge B = b * g \
+    only, no experiment oracle query), the +1-query reduction spendToDLogOnline / \
+    spendToDLogAdversary, and per-experiment query bounds."
 
 register_result "airom-salted-stealth-addr-unlink-bfrom" where
   title := "BF-ROM recipient unlinkability bounds for salted dual-key stealth addresses"
@@ -91,41 +95,45 @@ register_result "airom-salted-stealth-addr-spend" where
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedStealthAddr.bfrom_saltedStealthSpend_eq_dlog,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.bfrom_saltedStealthSpend_of_dlog_le,
     Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_eq_dlog,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.bfrom_saltedStealthSpend_zero_le,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_zero_queries_le,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_zero_advice_zero_queries_le,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_zero_advice_of_dlog_le,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.negligible_airom_saltedStealthSpend_zero_queries,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.negligible_airom_saltedStealthSpend_of_dlog_le
+    Cslib.Crypto.AIROM.SaltedStealthAddr.airom_saltedStealthSpend_of_dlog_le,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.negligible_airom_saltedStealthSpend_of_dlog,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.succProbability_unboundedStealthSpendAdversary_eq_one,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.succProbability_unboundedStealthDLogAdversary_eq_one
+  ]
+  corollaries := [
+    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_unboundedStealthSpendAdversary,
+    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_unboundedStealthDLogAdversary
   ]
   review := .recorded
-  scope := "Exact lossless equivalence between spend-key unforgeability against view-key holders \
-    and the discrete-log experiment saltedStealthDLogExp / saltedStealthDLogGame (shifting the \
-    output by H(a, v * R) in one extra query), unconditional T = 0 BF-ROM bound \
-    P / (|Salt| * (|F| - 1)) + 1 / |F|, concrete (S, 0)-AI-ROM and junk-free (0, 0) pure-ROM \
-    bounds (<= 1 / |F|), and sharp Filter.Eventually Negligible lifts via \
-    PolyLift.negligible_of_airom_poly with no 2 ^ n <= |Salt n| assumption. Also includes winning \
-    witnesses for saltedStealthSpendExp, saltedStealthDLogExp, and saltedStealthDLogGame."
+  scope := "Tight +1-query reduction from faithful spend-key unforgeability against view-key \
+    holders (receiving the full announcement (R, P) including stealthAddr) to the discrete-log \
+    experiment saltedStealthDLogExp / saltedStealthDLogGame (challenge B = b * g only, no \
+    experiment oracle query) via spendToDLogOnline / spendToDLogAdversary (sampling (a, v, r), \
+    querying h <- H(a, (v * r) * g), forming P = B + h * g, and shifting the output by -h). \
+    Covers BF-ROM, AI-ROM, and asymptotic Negligible lifts. Intermediate reduction steps (#25914): \
+    hypotheses bound the proof-built target game saltedStealthDLogGame directly for \
+    computationally unbounded AIROMAdversary without an adversary efficiency class or reduction \
+    efficiency certificate; standalone computational DLog security in AI-ROM remains open. Also \
+    includes zero-advice, zero-query unbounded winning witnesses (probability 1 for every Salt) \
+    confirming spend-key unforgeability is purely computational in the faithful model."
 
 register_result "airom-salted-stealth-addr-separation" where
-  title := "Unsalted stealth address preprocessing breaks and concrete salted separations"
+  title := "Unsalted stealth address unlinkability break and concrete salted separation"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedStealthAddr.advantage_unsaltedStealthUnlinkAdversary_eq,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.succProbability_unsaltedStealthSpendAdversary_eq_one,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.salted_vs_unsalted_stealth_unlink_separation,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.salted_vs_unsalted_stealth_spend_separation
+    Cslib.Crypto.AIROM.SaltedStealthAddr.salted_vs_unsalted_stealth_unlink_separation
   ]
   corollaries := [
-    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_unsaltedStealthUnlinkAdversary,
-    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_unsaltedStealthSpendAdversary
+    Cslib.Crypto.AIROM.SaltedStealthAddr.isQueryBounded_unsaltedStealthUnlinkAdversary
   ]
   review := .recorded
-  scope := "Zero-RO-query preprocessing attacks against unsalted (Salt = Unit) dual-key stealth \
-    addresses: unlinkability distinguisher with S >= |G| advice bits achieving exact advantage \
+  scope := "Zero-RO-query preprocessing attack against unsalted (Salt = Unit) dual-key stealth \
+    address unlinkability with S >= |G| advice bits (reusing halfPred from \
+    CslibFrontier.Probability.PMF.BalancedPred), achieving exact advantage \
     2 * (|F| / 2) * (|F| - |F| / 2) / |F| ^ 2 (4 / 9 at ZMod 3 vs. < 1 / 4 for Salt = \
-    BitString 16 at S = 3, T = 0), and spend-key forger with |G -> F| <= 2 ^ S advice bits \
-    achieving exact probability 1 (vs. < 1 / 2 for Salt = BitString 16 at ZMod 3, S = 5, T = 0)."
+    BitString 16 at S = 3, T = 0)."
