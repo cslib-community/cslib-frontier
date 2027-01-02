@@ -252,9 +252,6 @@ section MixingSchedule
 private def mixStepsFor (m W D logInvTwoEps : ℕ) : ℕ :=
   4 * m ^ 2 * W ^ 2 * (m * Nat.clog 2 ((W + 1) * D) + logInvTwoEps) + 1
 
-private theorem real_log_two_le_one : Real.log 2 ≤ 1 := by
-  linarith [Real.log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-
 private theorem real_log_le_clog_two {y : ℝ} {n : ℕ} (hy : 0 < y) (hyn : y ≤ (n : ℝ)) :
     Real.log y ≤ (Nat.clog 2 n : ℝ) := by
   have hpow : (n : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 n := by
@@ -262,7 +259,8 @@ private theorem real_log_le_clog_two {y : ℝ} {n : ℕ} (hy : 0 < y) (hyn : y �
   have hlog : Real.log y ≤ Real.log ((2 : ℝ) ^ Nat.clog 2 n) :=
     Real.log_le_log hy (hyn.trans hpow)
   rw [Real.log_pow] at hlog
-  exact hlog.trans (by nlinarith [Nat.cast_nonneg (α := ℝ) (Nat.clog 2 n), real_log_two_le_one])
+  exact hlog.trans (mul_le_of_le_one_right (Nat.cast_nonneg _)
+    ((Real.log_le_sub_one_of_pos zero_lt_two).trans_eq (by norm_num)))
 
 private theorem prefixGraph_weight_ratio_log_le {x : UnaryWeightedGraph} (hx : x.IsPositive)
     (k : ℕ) :
@@ -472,7 +470,8 @@ theorem dist_eval_monomerDimerSamplerPPT_le {x : UnaryWeightedGraph} (hx : x.IsP
     rw [show (1 : ℝ) / (2 * ((1 / 2 : ℝ) ^ (q + 1))) = (2 : ℝ) ^ q by
       rw [pow_succ, one_div_pow]
       field_simp, Real.log_pow]
-    nlinarith [Nat.cast_nonneg (α := ℝ) q, real_log_two_le_one]
+    exact mul_le_of_le_one_right (Nat.cast_nonneg _)
+      ((Real.log_le_sub_one_of_pos zero_lt_two).trans_eq (by norm_num))
   have hB : (steps : ℝ) ≤ (1 / 2 : ℝ) ^ (q + 1) * (2 : ℝ) ^ (Nat.clog 2 steps + (q + 1)) := by
     rw [pow_add (2 : ℝ), ← mul_assoc, mul_comm ((1 / 2 : ℝ) ^ (q + 1)), mul_assoc, ← mul_pow]
     have hpow : (steps : ℝ) ≤ (2 : ℝ) ^ Nat.clog 2 steps := by
