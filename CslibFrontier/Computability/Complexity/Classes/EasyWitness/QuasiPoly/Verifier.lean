@@ -13,6 +13,8 @@ public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.NQuasiP
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicExponentialTime
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.NondeterministicTime
+import CslibFrontier.Computability.Complexity.Classes.Time.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Time.TimedReduction
 import CslibFrontier.Computability.Complexity.Problems.NEXPBoundedAcceptance
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
@@ -245,42 +247,16 @@ private theorem exists_degree_preimage_append_mem_NTIME {U : Set (List Bool)}
     (hU : U ∈ NP encBits) :
     ∃ E : ℕ, ∀ pre : List Bool,
       (fun x : List Bool => pre ++ x) ⁻¹' U ∈ NTIME encBits fun n => (n + 1) ^ E := by
-  obtain ⟨p, V, hV, hVer⟩ := mem_NP.mp hU
-  obtain ⟨dV, _, hV_deg⟩ := hV.exists_degree
-  obtain ⟨dP, _, hP_deg⟩ := (ComputableInPolyTime.unary_eval p).exists_degree
-  obtain ⟨Cp, dp, hCp⟩ := (PolyBounded.of_polynomiallyBounded id (.polynomial_eval p)).exists_le
-  set E := dP + (dV + 2) * (dp + 1) + 2 with hE
-  refine ⟨E, fun pre => ?_⟩
-  set K := (pre.length + 1) ^ dP + Cp * (pre.length + 1) ^ dp + 2 * pre.length + 4 with hK
-  convert setOf_exists_mem_NTIME
-    (hP_deg.inO.comp (.bitsLengthUnary' (.bitsAppend' (.const pre) (.of_eq fun _ => rfl))))
-    (hV_deg.inO.comp ((ComputableInOWithOutput.bitsAppend' (.const pre) (.fst ..)).prod (.snd ..)))
-    (C := 12 + 5 * K + (2 * K) ^ dV) (fun x w hw => ?_) using 1
-  · exact Set.ext fun x => hVer (pre ++ x)
-  set n := x.length with hn
-  set P := (n + 1) ^ (dp + 1)
-  set M := (n + 1) ^ E with hM
-  have hpow {a b} (h : a ≤ b) : (n + 1) ^ a ≤ (n + 1) ^ b := Nat.pow_le_pow_right (Nat.succ_pos n) h
-  have hpow_pre (d) : ((pre ++ x).length + 1) ^ d ≤ (pre.length + 1) ^ d * (n + 1) ^ d :=
-    (Nat.pow_le_pow_left (by nlinarith [@List.length_append _ pre x]) d).trans_eq (mul_pow ..)
-  have hℓ_bd : ((pre ++ x).length + 1) ^ dP ≤ K * M :=
-    (hpow_pre dP).trans (Nat.mul_le_mul (by omega) (hpow (by omega)))
-  have hw_P : w.length ≤ K * P :=
-    ((hw.trans_le ((hCp _).trans (Nat.mul_le_mul_left _ (hpow_pre dp)))).trans_eq
-      (mul_assoc ..).symm).trans (Nat.mul_le_mul (by omega) (hpow (Nat.le_succ dp)))
-  have hpreP : 2 * pre.length + 2 * n + 2 ≤ K * P := by
-    nlinarith [show 2 * pre.length + 2 ≤ K by omega,
-      show n + 1 ≤ P from Nat.le_self_pow (Nat.succ_ne_zero dp) _]
-  have hpair : (encProd encBits encBits (pre ++ x, w)).length + 1 ≤ 2 * (K * P) := by
-    enc_len [List.length_append]
-  have hVdV : ((encProd encBits encBits (pre ++ x, w)).length + 1) ^ dV ≤ (2 * K) ^ dV * M :=
-    (Nat.pow_le_pow_left (hpair.trans_eq (mul_assoc ..).symm) dV).trans <| (mul_pow ..).le.trans <|
-      Nat.mul_le_mul_left _ ((pow_mul ..).symm.le.trans (hpow (by nlinarith)))
-  have hwM : w.length ≤ K * M := hw_P.trans (Nat.mul_le_mul_left _ (hpow (by nlinarith)))
-  have hnM : n + 1 ≤ M := Nat.le_self_pow (by omega) _
-  simp only [encUnary_apply, List.length_replicate, length_encProd, encBits_apply, ← hn, ← hM,
-    Nat.add_mul, Nat.mul_assoc] at hVdV ⊢
-  omega
+  obtain ⟨d, hd⟩ := mem_NP_iff_exists_mem_NTIME.mp hU
+  refine ⟨d + 1, fun pre => preimage_mem_NTIME (C := 2 + (pre.length + 1) ^ d) hd
+    (.bitsAppend' (.const pre) (.of_eq fun _ => rfl)) fun x => ?_⟩
+  have h1 : x.length + 1 ≤ (x.length + 1) ^ (d + 1) := Nat.le_self_pow (Nat.succ_ne_zero d) _
+  have h2 : (pre ++ x).length ^ d ≤ (pre.length + 1) ^ d * (x.length + 1) ^ (d + 1) :=
+    (Nat.pow_le_pow_left (by nlinarith [@List.length_append _ pre x]) d).trans <|
+      (mul_pow ..).le.trans <| Nat.mul_le_mul_left _ <|
+        Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)
+  simp only [encBits_apply]
+  linarith [Nat.zero_le ((pre.length + 1) ^ d)]
 
 private abbrev encQPUniv : (Desc × ℕ) × List Bool ↪ List Bool :=
   encProd (encProd eDesc encUnary) encBits
