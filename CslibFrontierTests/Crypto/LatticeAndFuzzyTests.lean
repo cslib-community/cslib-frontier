@@ -637,8 +637,8 @@ example {Resource : Type}
     (ε : ℕ → Resource → ℝ≥0)
     (h : Game.SuccWithin (gddGame (fun _ => 1 / 2) (1 * 2) sampleGDDCornersZ2) Within ε) :
     Game.SuccWithin (gddGame (fun _ => 1) (1 / 2) sampleGDDCornersZ2) Within ε :=
-  gddGame_succWithin_mono (by norm_num) (fun _ _ _ => by norm_num)
-    (gddGame_succWithin_of_param_le (c := 2) zero_le_one (fun _ _ _ => by norm_num) h)
+  gddGame_succWithin_mono (by norm_num) (fun _ _ _ _ => by norm_num)
+    (gddGame_succWithin_of_param_le (c := 2) zero_le_one (fun _ _ _ _ => by norm_num) h)
 
 /-- `stdGIVPSolver 2` solves `GIVP^1_1` on `ℤ³` (`stdSupLattice 2`) with exact probability `1`,
 refuting `ε = 1 / 2`. -/
@@ -662,8 +662,8 @@ example {Resource : Type}
     Game.SuccWithin
       (givpGame (fun _ => 1) 1
         (ValidGIVPSampler.pure (stdSupLattice 2) (isValidLattice_stdSupLattice 2))) Within ε :=
-  givpGame_succWithin_mono (by norm_num) (fun _ _ _ => by norm_num)
-    (givpGame_succWithin_of_param_le (c := 2) (by norm_num) (fun _ _ _ => by norm_num) h)
+  givpGame_succWithin_mono (by norm_num) (fun _ _ _ _ => by norm_num)
+    (givpGame_succWithin_of_param_le (c := 2) (by norm_num) (fun _ _ _ _ => by norm_num) h)
 
 /-- Candidate-family-revealing `GIVP` echo fixture on `ℤ³`: a test game whose input already
 carries a valid `GIVP` witness `inst.S` lets `revealCandidateSolver` succeed with probability `1`
@@ -798,9 +798,9 @@ example (κ : ℕ) :
     simp at h1
   refine ⟨not_isValidLattice_top_real, hbadAxis, ⟨axisZ1R2.zero_mem, by norm_num⟩, ?_, ?_, ?_⟩
   · rintro ⟨sampleL, hmem, _⟩
-    exact sampleL.not_mem_support_of_not_valid not_isValidLattice_top_real hmem
+    exact not_isValidLattice_top_real (sampleL.valid_lattice κ ⊤ hmem)
   · rintro ⟨sampleGDD, hmem, _⟩
-    exact sampleGDD.not_mem_support_of_not_valid hbadAxis hmem
+    exact hbadAxis (sampleGDD.valid_lattice κ ⟨axisZ1R2, 0⟩ hmem)
   · rintro ⟨_, sampleInc, hmem, _⟩
     exact hbadAxis (sampleInc.valid_lattice κ badAxisInc hmem)
 

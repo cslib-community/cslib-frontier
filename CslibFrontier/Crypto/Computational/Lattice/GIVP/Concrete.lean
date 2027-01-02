@@ -79,9 +79,6 @@ This module defines concrete search-game interfaces and **original resource-para
 
 ## Main results
 
-* `Cslib.Crypto.ValidGDDSampler.not_mem_support_of_not_valid`,
-  `Cslib.Crypto.ValidGIVPSampler.not_mem_support_of_not_valid`: domain-exclusion lemmas certifying
-  that invalid lattices cannot lie in the support of validated `GDD` or `GIVP` samplers.
 * `Cslib.Crypto.gddGame_succWithin_mono`, `Cslib.Crypto.gddGame_succWithin_of_param_le`,
   `Cslib.Crypto.givpGame_succWithin_mono`, `Cslib.Crypto.givpGame_succWithin_of_param_le`,
   `Cslib.Crypto.incGDDGame_succWithin_mono_g`, `Cslib.Crypto.gddGame_succWithin_of_incGDD`:
@@ -174,12 +171,6 @@ structure ValidGDDSampler (E : Type*) [NormedAddCommGroup E] [NormedSpace ℝ E]
   /-- Every supported challenge lattice satisfies the full-rank discrete lattice promise. -/
   valid_lattice : ∀ κ inst, inst ∈ (sample κ).support → IsValidLattice inst.L
 
-/-- No challenge with an invalid lattice can lie in the support of a `ValidGDDSampler`. -/
-theorem ValidGDDSampler.not_mem_support_of_not_valid {E : Type*} [NormedAddCommGroup E]
-    [NormedSpace ℝ E] (sampleGDD : ValidGDDSampler E) {κ : ℕ} {inst : GDDInstance E}
-    (hbad : ¬ IsValidLattice inst.L) : inst ∉ (sampleGDD.sample κ).support :=
-  fun hmem => hbad (sampleGDD.valid_lattice κ inst hmem)
-
 /-- Domain-validated `GIVP` lattice sampler: every lattice `L` in the support at every security
 parameter `κ` satisfies `IsValidLattice L`. -/
 structure ValidGIVPSampler (E : Type*) [NormedAddCommGroup E] [NormedSpace ℝ E] where
@@ -187,12 +178,6 @@ structure ValidGIVPSampler (E : Type*) [NormedAddCommGroup E] [NormedSpace ℝ E
   sample : ℕ → PMF (Submodule ℤ E)
   /-- Every supported lattice satisfies the full-rank discrete lattice promise. -/
   valid_lattice : ∀ κ L, L ∈ (sample κ).support → IsValidLattice L
-
-/-- No invalid lattice can lie in the support of a `ValidGIVPSampler`. -/
-theorem ValidGIVPSampler.not_mem_support_of_not_valid {E : Type*} [NormedAddCommGroup E]
-    [NormedSpace ℝ E] (sampleL : ValidGIVPSampler E) {κ : ℕ} {L : Submodule ℤ E}
-    (hbad : ¬ IsValidLattice L) : L ∉ (sampleL.sample κ).support :=
-  fun hmem => hbad (sampleL.valid_lattice κ L hmem)
 
 /-- Constant `ValidGIVPSampler` emitting a single validated lattice `L` at every security
 parameter. -/
@@ -261,12 +246,12 @@ end Games
 section Transfers
 
 /-- Resource-parametric monotonicity of `Game.SuccWithin` for `GDD^φ_γ`: hardening at larger `γ'`
-implies hardening at smaller `γ` whenever `0 ≤ φ inst.L` on supported instances. -/
+implies hardening at smaller `γ` whenever `0 ≤ φ inst.L` on supported valid instances. -/
 theorem gddGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ γ' : ℝ} {sampleGDD : ValidGDDSampler E}
     {Within : ℕ → Resource → GDDSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : γ ≤ γ')
-    (hφ : ∀ κ inst, inst ∈ (sampleGDD.sample κ).support → 0 ≤ φ inst.L)
+    (hφ : ∀ κ inst, inst ∈ (sampleGDD.sample κ).support → IsValidLattice inst.L → 0 ≤ φ inst.L)
     (h : Game.SuccWithin (gddGame φ γ' sampleGDD) Within ε) :
     Game.SuccWithin (gddGame φ γ sampleGDD) Within ε := by
   intro κ r solver hW
@@ -274,16 +259,17 @@ theorem gddGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [Nor
   dsimp only [gddGame]
   refine succProbability_bind_le_of_imp (sampleGDD.sample κ) (solver κ) _ _ ?_
   intro inst hinst _ _ hx
-  exact hx.mono (hφ κ inst hinst) hγ
+  exact hx.mono (hφ κ inst hinst (sampleGDD.valid_lattice κ inst hinst)) hγ
 
 /-- Resource-parametric parameter-scaling `Game.SuccWithin` transfer for `GDD`: if
-`φ inst.L ≤ c * ψ inst.L` on supported instances and `0 ≤ γ`, hardness of `GDD^ψ_{γ * c}` implies
-hardness of `GDD^φ_γ`. -/
+`φ inst.L ≤ c * ψ inst.L` on supported valid instances and `0 ≤ γ`, hardness of `GDD^ψ_{γ * c}`
+implies hardness of `GDD^φ_γ`. -/
 theorem gddGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] {φ ψ : Submodule ℤ E → ℝ} {γ c : ℝ} {sampleGDD : ValidGDDSampler E}
     {Within : ℕ → Resource → GDDSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : 0 ≤ γ)
-    (hφψ : ∀ κ inst, inst ∈ (sampleGDD.sample κ).support → φ inst.L ≤ c * ψ inst.L)
+    (hφψ : ∀ κ inst, inst ∈ (sampleGDD.sample κ).support → IsValidLattice inst.L →
+      φ inst.L ≤ c * ψ inst.L)
     (h : Game.SuccWithin (gddGame ψ (γ * c) sampleGDD) Within ε) :
     Game.SuccWithin (gddGame φ γ sampleGDD) Within ε := by
   intro κ r solver hW
@@ -293,14 +279,14 @@ theorem gddGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup 
   intro inst hinst _ _ hx
   refine ⟨hx.mem, hx.dist_le.trans ?_⟩
   rw [mul_assoc]
-  exact mul_le_mul_of_nonneg_left (hφψ κ inst hinst) hγ
+  exact mul_le_mul_of_nonneg_left (hφψ κ inst hinst (sampleGDD.valid_lattice κ inst hinst)) hγ
 
 /-- Resource-parametric monotonicity of `Game.SuccWithin` for `GIVP^φ_γ` in `γ`. -/
 theorem givpGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     {φ : Submodule ℤ E → ℝ} {γ γ' : ℝ} {sampleL : ValidGIVPSampler E}
     {Within : ℕ → Resource → GIVPSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : γ ≤ γ')
-    (hφ : ∀ κ L, L ∈ (sampleL.sample κ).support → 0 ≤ φ L)
+    (hφ : ∀ κ L, L ∈ (sampleL.sample κ).support → IsValidLattice L → 0 ≤ φ L)
     (h : Game.SuccWithin (givpGame φ γ' sampleL) Within ε) :
     Game.SuccWithin (givpGame φ γ sampleL) Within ε := by
   intro κ r solver hW
@@ -308,7 +294,7 @@ theorem givpGame_succWithin_mono {E Resource : Type*} [NormedAddCommGroup E] [No
   dsimp only [givpGame]
   refine succProbability_bind_le_of_imp (sampleL.sample κ) (solver κ) _ _ ?_
   intro L hL _ _ hv
-  exact hv.mono (hφ κ L hL) hγ
+  exact hv.mono (hφ κ L hL (sampleL.valid_lattice κ L hL)) hγ
 
 /-- Resource-parametric parameter-scaling `Game.SuccWithin` transfer for `GIVP` via
 `GIVP.IsSolution.of_param_le`. -/
@@ -316,7 +302,7 @@ theorem givpGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup
     [NormedSpace ℝ E] {φ ψ : Submodule ℤ E → ℝ} {γ c : ℝ} {sampleL : ValidGIVPSampler E}
     {Within : ℕ → Resource → GIVPSolver E → Prop} {ε : ℕ → Resource → ℝ≥0}
     (hγ : 0 ≤ γ)
-    (hφψ : ∀ κ L, L ∈ (sampleL.sample κ).support → φ L ≤ c * ψ L)
+    (hφψ : ∀ κ L, L ∈ (sampleL.sample κ).support → IsValidLattice L → φ L ≤ c * ψ L)
     (h : Game.SuccWithin (givpGame ψ (γ * c) sampleL) Within ε) :
     Game.SuccWithin (givpGame φ γ sampleL) Within ε := by
   intro κ r solver hW
@@ -324,7 +310,7 @@ theorem givpGame_succWithin_of_param_le {E Resource : Type*} [NormedAddCommGroup
   dsimp only [givpGame]
   refine succProbability_bind_le_of_imp (sampleL.sample κ) (solver κ) _ _ ?_
   intro L hL _ _ hv
-  exact hv.of_param_le hγ (hφψ κ L hL)
+  exact hv.of_param_le hγ (hφψ κ L hL (sampleL.valid_lattice κ L hL))
 
 /-- Decreasing `g` relaxes `IncGDD` (`‖S‖ / g + r` grows when `0 < g' ≤ g`), preserving
 `IncGDD.IsSolution`. -/
