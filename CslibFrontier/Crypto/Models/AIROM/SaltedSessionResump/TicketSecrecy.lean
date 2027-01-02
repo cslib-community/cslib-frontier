@@ -50,6 +50,7 @@ variable {Salt K N RNonce State : Type} {n P q T : ℕ}
   [Fintype N] [Nonempty N] [DecidableEq N]
   [Fintype RNonce] [DecidableEq RNonce]
 
+omit [Nonempty Salt] [Nonempty K] [Nonempty N] in
 private theorem bfromGame_split_eq {I₁ O₁ I₂ O₂ : Type}
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
     (exp₁ : (I₁ → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O₁) →
@@ -235,35 +236,37 @@ public theorem airom_ticketIntCtxt_le {S : ℕ}
           ((q * T : ℕ) : ℝ) / (Fintype.card K : ℝ) + (q : ℝ) / (2 ^ n : ℝ)) := by positivity
     linarith
 
+omit [Nonempty Salt] [Nonempty K] [Nonempty N] in
 private theorem advantage_airom_zero_advice_le {I O_out : Type}
-    {inst : DecidableEq (ResumpDomain Salt K N RNonce n)}
+    {inst instB : DecidableEq (ResumpDomain Salt K N RNonce n)}
     (exp₀ exp₁ :
       (I → ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) O_out) →
         ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
     (A : AIROMAdversary (ResumpDomain Salt K N RNonce n) (BitString n) 0 I O_out) {b : ℝ}
-    (hb : ∀ [DecidableEq Salt] [DecidableEq K] [DecidableEq N] [DecidableEq RNonce],
-      let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
-        ⟨∅, le_rfl, fun _ => 0⟩
-      (Game.advantage (bfromGame O0 exp₀ (A.online fun _ => false))
-        (bfromGame O0 exp₁ (A.online fun _ => false)) : ℝ) ≤ b) :
+    (hb : (Game.advantage
+        (@bfromGame _ _ _ _ _ instB _ _ 0 ⟨∅, le_rfl, fun _ => 0⟩
+          exp₀ (A.online fun _ => false))
+        (@bfromGame _ _ _ _ _ instB _ _ 0 ⟨∅, le_rfl, fun _ => 0⟩
+          exp₁ (A.online fun _ => false)) : ℝ) ≤ b) :
     (Game.advantage (@airomGame _ _ _ _ _ inst _ _ 0 exp₀ A)
       (@airomGame _ _ _ _ _ inst _ _ 0 exp₁ A) : ℝ) ≤ b := by
-  classical
-  have h := hb
+  letI := instB
   rw [← airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A (fun _ => 0) (fun _ => false),
-    ← airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A (fun _ => 0) (fun _ => false)] at h
-  rwa [airomGame_congr_decEq inst inferInstance exp₀ A,
-    airomGame_congr_decEq inst inferInstance exp₁ A]
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A (fun _ => 0) (fun _ => false)] at hb
+  rwa [airomGame_congr_decEq inst instB exp₀ A,
+    airomGame_congr_decEq inst instB exp₁ A]
 
 /-- **Zero-Advice (`S = 0`) `AI-ROM` Ticket `IND-CCA` Corollary.** -/
 public theorem airom_ticketCca_zero_advice_le
     (A : TicketAdversary Salt K N RNonce State n 0) (hA : A.IsQueryBounded T) :
     (Game.advantage (ticketCcaRealGame q A) (ticketCcaIdealGame q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) :=
-  advantage_airom_zero_advice_le (ticketCcaRealExp q) (ticketCcaIdealExp q) A fun {_ _ _ _} => by
-    simpa using bfrom_ticketCca_le ⟨∅, le_rfl, fun _ => 0⟩ (q := q)
-      (A.online fun _ => false) (hA.online_bounded _)
+        (q : ℝ) / (2 ^ n : ℝ) + ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
+  classical
+  let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
+    ⟨∅, le_rfl, fun _ => 0⟩
+  exact advantage_airom_zero_advice_le (ticketCcaRealExp q) (ticketCcaIdealExp q) A
+    (by simpa using bfrom_ticketCca_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _))
 
 /-- **AI-ROM Ticket `IND-CCA` Secrecy Bound.** -/
 public theorem airom_ticketCca_le {S : ℕ}
@@ -291,10 +294,12 @@ public theorem airom_ticketCpa_zero_advice_le
     (hA : A.IsQueryBounded T) :
     (Game.advantage (ticketCpaRealGame q A) (ticketCpaIdealGame q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card K : ℝ) +
-        ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) :=
-  advantage_airom_zero_advice_le (ticketCpaRealExp q) (ticketCpaIdealExp q) A fun {_ _ _ _} => by
-    simpa using bfrom_ticketCpa_le ⟨∅, le_rfl, fun _ => 0⟩ (q := q)
-      (A.online fun _ => false) (hA.online_bounded _)
+        ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) := by
+  classical
+  let O0 : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) 0 :=
+    ⟨∅, le_rfl, fun _ => 0⟩
+  exact advantage_airom_zero_advice_le (ticketCpaRealExp q) (ticketCpaIdealExp q) A
+    (by simpa using bfrom_ticketCpa_le O0 (q := q) (A.online fun _ => false) (hA.online_bounded _))
 
 /-- **AI-ROM Ticket `IND$-CPA` Secrecy Bound.** -/
 public theorem airom_ticketCpa_le {S : ℕ}
@@ -400,9 +405,10 @@ public theorem negligible_airom_ticketIntCtxt
     simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
     push_cast at hsum ⊢
-    exact (add_le_add_right
-      (mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity)) _).trans_eq
-      (by ring)
+    refine (add_le_add_right
+      (mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity))
+      ((2 : ℝ) ^ (lam + 1))⁻¹).trans_eq ?_
+    ring
 
 private theorem ticketCpa_err_le (q T K N : ℕ) (lam : ℕ)
     (hKn : 2 ^ lam ≤ K) (hNn : 2 ^ lam ≤ N) :
@@ -433,6 +439,7 @@ private theorem ticketCca_err_le (q T K N : ℕ) (len lam : ℕ)
   rw [add_div] at hcpa
   linarith
 
+omit [∀ lam, Nonempty (Salt lam)] [∀ lam, Nonempty (K lam)] in
 private theorem negligible_airom_ticket_poly {D R I O : ℕ → Type}
     {polyErr : ℕ → ℕ} (hpolyErr : PolynomiallyBounded polyErr)
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)

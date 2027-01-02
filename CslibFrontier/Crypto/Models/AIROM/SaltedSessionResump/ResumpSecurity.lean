@@ -198,11 +198,12 @@ public theorem airom_resump_sqrt_le {S : ℕ}
       ((q + 2 * q * (q + 1) * (T + 1) : ℕ) : ℝ) / (2 ^ n : ℝ) +
       ((q.choose 2 : ℕ) : ℝ) / (Fintype.card N : ℝ) +
       ((q * q.choose 2 : ℕ) : ℝ) / (Fintype.card RNonce : ℝ))
-    (slack := slack) (inv_pos.mpr (by positivity)) (by positivity) fun P hP =>
-      (airom_resump_le_exp (q := q) (P := P) A hA hP hslack).trans_eq (by
-        dsimp only [coeff]
-        rw [div_inv_eq_mul]
-        ring)
+    (slack := slack) (inv_pos.mpr (by positivity)) (by positivity) fun P hP => by
+      have hp := airom_resump_le_exp (q := q) (P := P) A hA hP hslack
+      have harg : Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ) / (P : ℝ) =
+          Real.log 2 * (((S : ℝ) + slack) * (((q + 1) * (T + 3) : ℕ) : ℝ)) / (P : ℝ) := by ring
+      rw [harg] at hp
+      exact hp.trans_eq (by dsimp only [coeff]; rw [div_inv_eq_mul]; ring)
   simpa only [coeff, div_inv_eq_mul, one_mul, add_assoc] using h
 
 end AIROM
@@ -233,7 +234,8 @@ private theorem resump_err_le (q T KCard NCard RCard len lam : ℕ)
     (div_le_div_of_nonneg_right (by exact_mod_cast ha) (Nat.cast_nonneg _)).trans
       (div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hc))
   have hsum := add_le_add
-    (add_le_add (add_le_add (hdiv le_rfl hKn) (hdiv le_rfl (Nat.pow_le_pow_right two_pos hLenn)))
+    (add_le_add (add_le_add (hdiv (a := (q + 1) * T) le_rfl hKn)
+      (hdiv (a := q + 2 * q * (q + 1) * (T + 1)) le_rfl (Nat.pow_le_pow_right two_pos hLenn)))
       (hdiv hch hNn)) (hdiv (Nat.mul_le_mul_left q hch) hRn)
   simpa only [Nat.cast_pow, Nat.cast_ofNat, Nat.cast_add, add_div] using hsum
 
@@ -264,7 +266,7 @@ public theorem negligible_airom_resump
   have hSD : Negligible fun lam => (S lam : ℝ≥0) / denom lam := by
     convert hSK.add hSaltLen using 1
     funext lam
-    dsimp only [denom]
+    dsimp only [denom, Pi.add_apply]
     rw [div_inv_eq_mul, mul_add]
     push_cast
     ring
