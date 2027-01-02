@@ -590,26 +590,13 @@ theorem realize_arithToOrdered_formula {L : Language} {α : Type*} {n : ℕ} [Fa
     Formula.Realize (arithToOrdered L φ) v ↔ φ.Realize v :=
   realize_arithToOrdered φ v default
 
-private abbrev numericRelLanguage : Language where
-  Functions _ := Empty
-  Relations := NumericRelation
+private noncomputable def orderedToArithFunctions (L : Language) :
+    ∀ {m : ℕ}, (language L).Functions m → (arithExpansion L)[[NumericFunction 0]].Term (Fin m)
+  | _, .inl f => Functions.term (.inl (.inl f))
+  | 0, .inr c => ((arithExpansion L).con c).term
 
-private noncomputable def splitNumericConstantsHom (L : Language) :
-    language L →ᴸ (L.sum numericRelLanguage)[[NumericFunction 0]] where
-  onFunction {_} f := match f with
-    | .inl f => .inl (.inl f)
-    | .inr .zero => .inr .zero
-    | .inr .one => .inr .one
-    | .inr .max => .inr .max
-  onRelation {_} R := .inl R
-
-private noncomputable def numericRelToArithFunctions (L : Language) :
-    ∀ {m : ℕ}, (L.sum numericRelLanguage).Functions m → (arithExpansion L).Term (Fin m)
-  | _, .inl f => ((LHom.sumInl : L →ᴸ arithExpansion L).onFunction f).term
-  | _, .inr f => Empty.elim f
-
-private noncomputable def numericRelToArithRelations (L : Language) :
-    ∀ {m : ℕ}, (L.sum numericRelLanguage).Relations m → (arithExpansion L).Formula (Fin m)
+private noncomputable def orderedToArithRelations (L : Language) :
+    ∀ {m : ℕ}, (language L).Relations m → (arithExpansion L).Formula (Fin m)
   | _, .inl R => ((LHom.sumInl : L →ᴸ arithExpansion L).onRelation R).formula fun i => .var i
   | _, .inr .le => (LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula (leF 0 1)
   | _, .inr .bit => (LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula bitFormula
@@ -648,16 +635,10 @@ numeric constants `0`, `1`, and `max` via existential quantification over their 
 definitions. -/
 noncomputable def orderedToArith (L : Language) {α : Type*} (φ : (language L).Formula α) :
     (arithExpansion L).Formula α :=
-  let ψ : (L.sum numericRelLanguage).Formula (NumericFunction 0 ⊕ α) :=
-    BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ)
-  let ψ' : (arithExpansion L).Formula (α ⊕ NumericFunction 0) :=
-    Formula.relabel Sum.swap
-      (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L) ψ)
-  let constDefs : (arithExpansion L).Formula (α ⊕ NumericFunction 0) :=
-    Formula.iInf fun c : NumericFunction 0 =>
-      atVar ((LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula
-        (numericConstFormula c)) (Sum.inr c)
-  Formula.iExs (NumericFunction 0) (constDefs ⊓ ψ')
+  elimConstants (fun c => (LHom.sumInr : arithLanguage →ᴸ arithExpansion L).onFormula
+      (numericConstFormula c))
+    (unfoldSymbols (orderedToArithFunctions L)
+      (fun R => (lhomWithConstants _ _).onFormula (orderedToArithRelations L R)) φ)
 
 /-- **Truth preservation for `FO(≤, BIT) → FO(≤, +, ×)`**
 ([Immerman, Theorem 1.17(2)][Immerman1999]; [Libkin, Theorem 6.12 and Corollary 6.15][Libkin2004]).
@@ -668,65 +649,25 @@ establishes the bidirectional equivalence `FO(≤, +, ×) = FO(≤, BIT)`. -/
 theorem realize_orderedToArith {L : Language} {α : Type*} {n : ℕ} [Fact (2 ≤ n)]
     [L.Structure (Fin n)] (φ : (language L).Formula α) (v : α → Fin n) :
     (orderedToArith L φ).Realize v ↔ φ.Realize v := by
-  let : numericRelLanguage.Structure (Fin n) :=
-    { funMap := fun f => f.elim
-      RelMap := fun r x => (numericStructure (n := n) Fact.out).RelMap r x }
-  let cVal : NumericFunction 0 → Fin n := fun c => ⟨c.index n, c.index_lt Fact.out⟩
-  let : (constantsOn (NumericFunction 0)).Structure (Fin n) := constantsOn.structure cVal
-  have hexp : (splitNumericConstantsHom L).IsExpansionOn (Fin n) :=
-    { map_onFunction := fun f x => by
-        rcases f with f | c
-        · rfl
-        · cases c <;> rfl
-      map_onRelation := fun R x => by
-        rcases R with R | r <;> rfl }
-  have hunfold : ∀ u : NumericFunction 0 ⊕ α → Fin n,
-      Formula.Realize
-        (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L)
-          (BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ))) u ↔
-      Formula.Realize
-        (BoundedFormula.constantsVarsEquiv ((splitNumericConstantsHom L).onFormula φ)) u := by
-    intro u
-    refine realize_unfoldSymbols_formula (fun f x => ?_) (fun R x => ?_) _ u
-    · rcases f with f | f
-      · rfl
-      · exact Empty.elim f
-    · rcases R with R | r
-      · exact Formula.realize_rel
-      · cases r with
-        | le =>
-          rw [numericRelToArithRelations, LHom.realize_onFormula]
-          exact Iff.rfl
-        | bit =>
-          rw [numericRelToArithRelations, LHom.realize_onFormula]
-          have hx : x = ![x 0, x 1] := by
-            funext i
-            fin_cases i <;> rfl
-          rw [hx]
-          exact realize_bitFormula (x 0) (x 1)
-  have hsem :
-      Formula.Realize
-        (unfoldSymbols (numericRelToArithFunctions L) (numericRelToArithRelations L)
-          (BoundedFormula.constantsVarsEquiv
-            ((splitNumericConstantsHom L).onFormula φ))) (Sum.elim cVal v) ↔
-      φ.Realize v :=
-    (hunfold _).trans <|
-      BoundedFormula.realize_constantsVarsEquiv.trans (LHom.realize_onFormula _ _)
-  have hconst (cs : NumericFunction 0 → Fin n) :
-      (∀ c : NumericFunction 0, (cs c).val = c.index n) ↔ cs = cVal :=
-    ⟨fun h => funext fun c => Fin.ext (h c), fun h c => by rw [h]⟩
-  have hswap : Sum.elim v cVal ∘ Sum.swap = Sum.elim cVal v := by
-    funext s
-    cases s <;> rfl
-  fo_simp [orderedToArith, realize_numericConstFormula]
-  constructor
-  · rintro ⟨cs, hcs, hψ⟩
-    obtain rfl : cs = cVal := (hconst cs).mp hcs
-    exact hsem.mp (hswap ▸ hψ)
-  · intro hφ
-    refine ⟨cVal, (hconst cVal).mpr rfl, ?_⟩
-    change Formula.Realize _ (Sum.elim v cVal ∘ Sum.swap)
-    rw [hswap]
-    exact hsem.mpr hφ
+  let _ := constantsOn.structure fun c : NumericFunction 0 =>
+    (⟨c.index n, c.index_lt Fact.out⟩ : Fin n)
+  refine (realize_elimConstants (fun c x => ?_) _ v).trans
+    (realize_unfoldSymbols_formula (fun f x => ?_) (fun R x => ?_) φ v)
+  · rw [Fin.ext_iff, LHom.realize_onFormula]
+    exact realize_numericConstFormula c x
+  · rcases f with f | c
+    · rfl
+    · cases c <;> rfl
+  · refine (LHom.realize_onFormula _ _).trans ?_
+    rcases R with R | r
+    · exact Formula.realize_rel
+    · cases r with
+      | le => exact LHom.realize_onFormula _ _
+      | bit =>
+        have hx : x = ![x 0, x 1] := by
+          funext i
+          fin_cases i <;> rfl
+        rw [hx]
+        exact (LHom.realize_onFormula _ _).trans (realize_bitFormula (x 0) (x 1))
 
 end Cslib.Logic.FO.Ordered

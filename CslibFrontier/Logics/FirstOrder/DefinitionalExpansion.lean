@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Tactic.FirstOrder.Init
 public import Mathlib.ModelTheory.Complexity
+import CslibFrontier.Logics.FirstOrder.Basic
 
 /-!
 # Unfolding defined symbols
@@ -26,6 +27,12 @@ The definitions may use quantifiers, so the translation of a quantifier-free for
 be quantifier-free; it is when every relation definition is (`Cslib.Logic.FO.isQF_unfoldSymbols`).
 Function symbols are replaced with Mathlib's `Term.substFunc`.
 
+A constant that `L` can define by a formula, such as the least element of an order, need not be
+the value of a term of `L`. `Cslib.Logic.FO.elimConstants` removes finitely many such constants:
+it turns them into variables, quantifies these existentially and asserts the defining formulas.
+To remove defined constants together with other defined symbols, first unfold into `L[[C]]`, where
+`C` indexes the constants, and then eliminate `C`.
+
 `Cslib.Logic.FO.Interpretation.onFormula` also replaces each relation symbol by a formula. It
 interprets a relational language on tuples cut out by a domain formula, so it changes the
 universe and handles no function symbols. Here the universe stays the same and the language may
@@ -34,6 +41,7 @@ keep its constants and functions.
 ## Main definitions
 
 * `Cslib.Logic.FO.unfoldSymbols`: replace each symbol by its definition.
+* `Cslib.Logic.FO.elimConstants`: replace constants by quantified variables with their definitions.
 
 ## Main results
 
@@ -41,6 +49,8 @@ keep its constants and functions.
   translation preserves truth in every structure where the definitions hold.
 * `Cslib.Logic.FO.isQF_unfoldSymbols`: quantifier-free relation definitions preserve
   quantifier-freeness.
+* `Cslib.Logic.FO.realize_elimConstants`: eliminating constants preserves truth in every structure
+  where each formula defines its constant.
 -/
 
 public section
@@ -121,5 +131,24 @@ theorem realize_unfoldSymbols_formula
     (φ : L.Formula α) (v : α → M) :
     Formula.Realize (unfoldSymbols tf rf φ) v ↔ φ.Realize v :=
   realize_unfoldSymbols htf hrf φ v default
+
+/-- Eliminate the constants `c : C` from a formula of `L[[C]]`. Each constant becomes a variable
+`y_c`, and the result is `∃ y, (⋀ c, d c (y_c)) ∧ φ(y)`, where `d c` is the formula of `L` that
+defines `c`. -/
+noncomputable def elimConstants {C : Type*} [Finite C] (d : C → L.Formula (Fin 1))
+    (φ : L[[C]].Formula α) : L.Formula α :=
+  Formula.iExs C ((Formula.iInf fun c => atVar (d c) (Sum.inr c)) ⊓
+    Formula.relabel Sum.swap (BoundedFormula.constantsVarsEquiv φ))
+
+/-- **Eliminating defined constants preserves truth.** If each `d c` holds in `M` exactly of the
+value of the constant `c`, then a formula and its translation hold under the same assignments. -/
+theorem realize_elimConstants {C : Type*} [Finite C] [L[[C]].Structure M]
+    [(L.lhomWithConstants C).IsExpansionOn M] {d : C → L.Formula (Fin 1)}
+    (hd : ∀ c (x : M), (d c).Realize ![x] ↔ x = L.con c) (φ : L[[C]].Formula α) (v : α → M) :
+    (elimConstants d φ).Realize v ↔ φ.Realize v := by
+  simp only [elimConstants, Formula.realize_iExs, Formula.realize_inf, Formula.realize_iInf,
+    realize_atVar, Sum.elim_inr, hd, ← funext_iff, exists_eq_left, Formula.realize_relabel,
+    Sum.elim_swap]
+  exact BoundedFormula.realize_constantsVarsEquiv
 
 end Cslib.Logic.FO

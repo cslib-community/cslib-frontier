@@ -202,23 +202,14 @@ private noncomputable def orderOnlySucc (L : Language) :
     ((orderLe L (.var (.inr ())) (.var (.inl 0))).not.imp
       (orderLe L (.var (.inl 1)) (.var (.inr ()))))
 
-private def splitEndpointsHom (L : Language) :
-    succEndpointLanguage L →ᴸ (succLanguage L)[[Bool]] where
-  onFunction {_} f := match f with
-    | .inl f => .inl (.inl f)
-    | .inr .zero => .inr false
-    | .inr .max => .inr true
-  onRelation {_} R := match R with
-    | .inl R => .inl (.inl R)
-    | .inr .succ => .inl (.inr .succ)
+private def succEndpointToOrderOnlyFunctions (L : Language) :
+    ∀ {k : ℕ}, (succEndpointLanguage L).Functions k → (orderLanguage L)[[Bool]].Term (Fin k)
+  | _, .inl f => Functions.term (.inl (.inl f))
+  | _, .inr .zero => ((orderLanguage L).con false).term
+  | _, .inr .max => ((orderLanguage L).con true).term
 
-private def succLangToOrderOnlyFunctions (L : Language) :
-    ∀ {k : ℕ}, (succLanguage L).Functions k → (orderLanguage L).Term (Fin k)
-  | _, .inl f => ((LHom.sumInl : L →ᴸ orderLanguage L).onFunction f).term
-  | _, .inr f => Empty.elim f
-
-private noncomputable def succLangToOrderOnlyRelations (L : Language) :
-    ∀ {k : ℕ}, (succLanguage L).Relations k → (orderLanguage L).Formula (Fin k)
+private noncomputable def succEndpointToOrderOnlyRelations (L : Language) :
+    ∀ {k : ℕ}, (succEndpointLanguage L).Relations k → (orderLanguage L).Formula (Fin k)
   | _, .inl R =>
     ((LHom.sumInl : L →ᴸ orderLanguage L).onRelation R).formula fun i => .var i
   | _, .inr .succ => orderOnlySucc L
@@ -228,14 +219,9 @@ first-order formula of `orderLanguage L` (`(L, ≤)`), eliminating `0` and `max`
 quantification and `succ` via its universal definition from `≤`. -/
 noncomputable def succEndpointToOrderOnly (L : Language) {α : Type*}
     (φ : (succEndpointLanguage L).Formula α) : (orderLanguage L).Formula α :=
-  let ψ : (succLanguage L).Formula (Bool ⊕ α) :=
-    BoundedFormula.constantsVarsEquiv ((splitEndpointsHom L).onFormula φ)
-  let ψ' : (orderLanguage L).Formula (α ⊕ Bool) :=
-    Formula.relabel Sum.swap
-      (unfoldSymbols (succLangToOrderOnlyFunctions L) (succLangToOrderOnlyRelations L) ψ)
-  let constDefs : (orderLanguage L).Formula (α ⊕ Bool) :=
-    Formula.iInf fun b : Bool => atVar (orderOnlyEndpointDef L b) (Sum.inr b)
-  Formula.iExs Bool (constDefs ⊓ ψ')
+  elimConstants (orderOnlyEndpointDef L)
+    (unfoldSymbols (succEndpointToOrderOnlyFunctions L)
+      (fun R => (lhomWithConstants _ _).onFormula (succEndpointToOrderOnlyRelations L R)) φ)
 
 private theorem realize_orderOnlyEndpointDef {L : Language} {n : ℕ} [Fact (2 ≤ n)]
     [L.Structure (Fin n)] (b : Bool) (x : Fin n) :
@@ -264,53 +250,20 @@ theorem realize_succEndpointToOrderOnly {L : Language} {α : Type*} {n : ℕ} [F
     [L.Structure (Fin n)] (φ : (succEndpointLanguage L).Formula α) (v : α → Fin n) :
     (succEndpointToOrderOnly L φ).Realize v ↔ φ.Realize v := by
   have hn : 2 ≤ n := Fact.out
-  let cVal : Bool → Fin n := fun b =>
-    ⟨if b then n - 1 else 0, by cases b <;> dsimp <;> omega⟩
-  let _ : (constantsOn Bool).Structure (Fin n) := constantsOn.structure cVal
-  have hexp : (splitEndpointsHom L).IsExpansionOn (Fin n) :=
-    { map_onFunction := fun f _ => by
-        rcases f with f | f
-        · rfl
-        · cases f <;> exact Fin.ext rfl
-      map_onRelation := fun R _ => by
-        rcases R with R | R
-        · rfl
-        · cases R
-          rfl }
-  have hunfold (u : Bool ⊕ α → Fin n) :
-      Formula.Realize
-        (unfoldSymbols (succLangToOrderOnlyFunctions L) (succLangToOrderOnlyRelations L)
-          (BoundedFormula.constantsVarsEquiv ((splitEndpointsHom L).onFormula φ))) u ↔
-      Formula.Realize
-        (BoundedFormula.constantsVarsEquiv ((splitEndpointsHom L).onFormula φ)) u := by
-    refine realize_unfoldSymbols_formula (fun f _ => ?_) (fun R x => ?_) _ u
-    · rcases f with f | f
-      · rfl
-      · exact Empty.elim f
-    · rcases R with R | R
-      · exact Formula.realize_rel
-      · cases R
-        exact (realize_orderOnlySucc x).trans eq_comm
-  have hsem :
-      Formula.Realize
-        (unfoldSymbols (succLangToOrderOnlyFunctions L) (succLangToOrderOnlyRelations L)
-          (BoundedFormula.constantsVarsEquiv ((splitEndpointsHom L).onFormula φ)))
-        (Sum.elim cVal v) ↔ φ.Realize v :=
-    (hunfold _).trans <|
-      BoundedFormula.realize_constantsVarsEquiv.trans (LHom.realize_onFormula _ _)
-  have hswap : Sum.elim v cVal ∘ Sum.swap = Sum.elim cVal v := by
-    funext s
-    cases s <;> rfl
-  fo_simp [succEndpointToOrderOnly, realize_orderOnlyEndpointDef]
-  constructor
-  · rintro ⟨cs, hcs, hψ⟩
-    obtain rfl : cs = cVal := funext fun b => Fin.ext (hcs b)
-    exact hsem.mp (hswap ▸ hψ)
-  · intro hφ
-    refine ⟨cVal, fun _ => rfl, ?_⟩
-    change Formula.Realize _ (Sum.elim v cVal ∘ Sum.swap)
-    rw [hswap]
-    exact hsem.mpr hφ
+  let _ := constantsOn.structure fun b : Bool =>
+    (⟨if b then n - 1 else 0, by cases b <;> dsimp <;> omega⟩ : Fin n)
+  refine (realize_elimConstants (fun b x => ?_) _ v).trans
+    (realize_unfoldSymbols_formula (fun f x => ?_) (fun R x => ?_) φ v)
+  · rw [Fin.ext_iff]
+    exact realize_orderOnlyEndpointDef b x
+  · rcases f with f | f
+    · rfl
+    · cases f <;> rfl
+  · refine (LHom.realize_onFormula _ _).trans ?_
+    rcases R with R | R
+    · exact Formula.realize_rel
+    · cases R
+      exact (realize_orderOnlySucc x).trans eq_comm
 
 end SuccEndpointToOrderOnly
 
