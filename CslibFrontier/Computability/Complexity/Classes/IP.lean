@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.QueryBounds
 import CslibFrontier.Computability.Probabilistic.Sampling.Verifier
 import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
-import CslibFrontier.Languages.Probabilistic.BitString
 
 /-!
 # Interactive proofs and the class IP
