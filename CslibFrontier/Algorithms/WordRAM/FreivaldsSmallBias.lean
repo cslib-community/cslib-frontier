@@ -521,29 +521,16 @@ private theorem setupCode_spec {w n : ℕ} (A B C : Matrix (Fin n) (Fin n) (ZMod
       (one := one) (rem := s0) (idx := lDegReg) (by decide) (by decide) (by decide)
       (by wram_simp) (by wram_simp) (by wram_simp) (by fits))
     with y₁ ⟨hy₁_mem, hy₁_idx, hy₁_regs⟩
-  have hy₁_1 : y₁.regs one = 1 :=
-    (hy₁_regs one (by decide) (by decide)).trans (by wram_simp)
-  wram_exec * [hy₁_idx, hy₁_1]
+  wram_exec * [hy₁_idx]
   wram_call (trinomialLoop_spec (w := w) (n := n) hw_full _)
     with y₂ ⟨hy₂_mem, hy₂_s0, hy₂_s1, hy₂_regs⟩
-  have hy₂_r (r : Fin 28) (hr : r.val < 4) : y₂.regs r =
-      (((((Data.init (encode A B C)).set zero 0).set one 1).set qReg 2).set nReg n).regs r := by
-    have hne (k : Fin 28) (hk : 4 ≤ k.val) : r ≠ k := Fin.ne_of_val_ne (by omega)
-    rw [hy₂_regs r (hne s0 (by decide)) (hne s1 (by decide))]
-    update_simp [Data.set_regs, hne lDegReg (by decide), hne s0 (by decide), hne s1 (by decide)]
-    rw [hy₁_regs r (hne s0 (by decide)) (hne lDegReg (by decide))]
-    update_simp [Data.set_regs, hne lDegReg (by decide), hne s0 (by decide)]
-  have hy₂_0 : y₂.regs zero = 0 := (hy₂_r zero (by decide)).trans (by wram_simp)
-  have hy₂_1 : y₂.regs one = 1 := (hy₂_r one (by decide)).trans (by wram_simp)
-  have hy₂_q : y₂.regs qReg = 2 := (hy₂_r qReg (by decide)).trans (by wram_simp)
-  have hy₂_n : y₂.regs nReg = n := (hy₂_r nReg (by decide)).trans (by wram_simp)
   have hmod_eq : 2 ^ degree n + 2 ^ (3 ^ trinomialExp n) + 1 =
       trinomialPolyCode (3 ^ trinomialExp n) := rfl
-  wram_exec * [hy₂_s0, hy₂_s1, hy₂_1, hy₂_n,
+  wram_exec * [hy₂_s0, hy₂_s1,
     (by simp [Nat.shiftLeft_eq] : 1 <<< degree n = 2 ^ degree n),
     (by simp [Nat.shiftLeft_eq] : 1 <<< (3 ^ trinomialExp n) = 2 ^ (3 ^ trinomialExp n)), hmod_eq]
-  refine ⟨by wram_simp [hy₂_0], by wram_simp [hy₂_1], by wram_simp [hy₂_q],
-    by wram_simp [hy₂_n], by wram_simp, by wram_simp, by wram_simp, by wram_simp,
+  refine ⟨by regs_frame, by regs_frame, by regs_frame,
+    by regs_frame, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
     by wram_simp, by wram_simp; ring, by wram_simp; ring,
     by wram_simp; ring, by wram_simp; ring, by wram_simp; ring, by wram_simp; ring,
     by simpa [hy₂_mem, hy₁_mem, mem0] using hA,
@@ -601,69 +588,65 @@ private theorem unpackBitsCode_spec {w ℓ base : ℕ} {baseReg valReg : Fin 28}
     ∃ y, ExecWithin w (unpackBitsCode baseReg valReg) x y (10 * ℓ + 6) ∧
       y.mem = x.mem ∧ y.regs valReg = (BitString.equivFin ℓ (bitsAt x.mem base ℓ)).val ∧
       ∀ i : Fin 28, i.val < 20 → i ≠ valReg → y.regs i = x.regs i := by
-  have ⟨hb4, hb5, hb6, hb7⟩ : baseReg ≠ s4 ∧ baseReg ≠ s5 ∧ baseReg ≠ s6 ∧ baseReg ≠ s7 := by
-    rcases hbr with rfl | rfl <;> decide
+  have ⟨hb4, hb5⟩ : baseReg ≠ s4 ∧ baseReg ≠ s5 := by rcases hbr with rfl | rfl <;> decide
   have ⟨hv0, hv1, hvl, hv4, hv5, hv6, hv7⟩ :
-      valReg ≠ zero ∧ valReg ≠ one ∧ valReg ≠ lDegReg ∧ valReg ≠ s4 ∧ valReg ≠ s5 ∧
-      valReg ≠ s6 ∧ valReg ≠ s7 := by rcases hvr with rfl | rfl <;> decide
-  have hpres_body : ∀ r : Fin 28, r ≠ valReg → r ≠ s4 → r ≠ s5 → r ≠ s6 → r ≠ s7 →
-      Code.Preserves r (unpackBitsBody baseReg valReg) := fun r hv h4 h5 h6 h7 => by
-    simp [unpackBitsBody, Code.Preserves, Op.bin, Op.dest, hv.symm, h4.symm, h5.symm, h6.symm,
-      h7.symm]
+      valReg ≠ zero ∧ valReg ≠ one ∧ valReg ≠ lDegReg ∧ valReg ≠ s4 ∧ valReg ≠ s5 ∧ valReg ≠ s6 ∧
+        valReg ≠ s7 := by rcases hvr with rfl | rfl <;> decide
+  have hpres_body {r : Fin 28} (hv : r ≠ valReg) (hs : r.val < 20 ∨ r.val = 24) :
+      Code.Preserves r (unpackBitsBody baseReg valReg) := by
+    have hne (k : Fin 28) (hk : 20 ≤ k.val ∧ k.val < 24) : k ≠ r := Fin.ne_of_val_ne (by omega)
+    simp [unpackBitsBody, Code.Preserves, Op.bin, Op.dest, hv.symm,
+      hne s4 (by decide), hne s5 (by decide), hne s6 (by decide), hne s7 (by decide)]
   let P (j : ℕ) (y : Data 28) : Prop :=
     y.mem = x.mem ∧ y.regs s4 = 2 ^ j ∧ y.regs valReg < 2 ^ j ∧
     ∀ t < j, (y.regs valReg).testBit t = decide (x.mem (base + t) = 1)
-  unfold unpackBitsCode
-  wram_exec * [hz, ho]
+  wram_exec * [unpackBitsCode, hz, ho, hv0.symm]
   wram_loop_count P limit ℓ cost 8 [hl, Nat.zero_le, pow_zero, Nat.zero_lt_one, hv4, hv5, hvl.symm]
-  · exact hpres_body lDegReg hvl.symm (by decide) (by decide) (by decide) (by decide)
+  · exact hpres_body hvl.symm (by decide)
   · intro j hj v_r m_r hj_eq ⟨hym, hbp, hvl_lt, htb⟩
     set y0 := Data.havoc (unpackBitsBody baseReg valReg)
       (((x.set valReg 0).set s4 1).set s5 0) v_r m_r
     have hyb : y0.regs baseReg = base := by
-      rw [Data.havoc_regs_of_preserves (hpres_body baseReg hbv hb4 hb5 hb6 hb7)]
-      update_simp [Data.set_regs, hbv, hb4, hb5]; exact hb
+      rw [Data.havoc_regs_of_preserves (hpres_body hbv (by rcases hbr with rfl | rfl <;> decide))]
+      wram_simp [hbv, hb4, hb5, hb]
     have hy1 : y0.regs one = 1 := by
-      rw [Data.havoc_regs_of_preserves
-        (hpres_body one hv1.symm (by decide) (by decide) (by decide) (by decide))]
-      update_simp [Data.set_regs, hv1.symm]; exact ho
+      rw [Data.havoc_regs_of_preserves (hpres_body hv1.symm (by decide))]
+      wram_simp [hv1.symm, ho]
     have hmem0 : y0.mem = m_r := Data.havoc_mem _ _ _ _
     have hy0_v : y0.regs valReg = v_r valReg := Data.havoc_regs_of_not_preserves
       (by simp [unpackBitsBody, Code.Preserves, Op.bin, Op.dest]) _ _ _
     rw [hy0_v] at hvl_lt htb
     dsimp only [y0, unpackBitsBody] at hy0_v
-    have hxor_lt : v_r valReg ^^^ 2 ^ j < 2 ^ (j + 1) :=
-      Nat.xor_lt_two_pow (lt_of_lt_of_le hvl_lt (Nat.pow_le_pow_right (by decide) (Nat.le_succ j)))
-        (Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self j))
-    by_cases h1 : m_r (base + j) = 1 <;>
-      wram_exec * [unpackBitsBody, hj_eq, hyb, hy1, hbp, hmem0, hy0_v, h1, hv4, hv5, hv6,
-        hv7, (by fits : Fits w (base + j)), (by fits : Fits w (j + 1)),
+    have hpow : 2 ^ j < 2 ^ (j + 1) := Nat.pow_lt_pow_right (by decide) (Nat.lt_succ_self j)
+    have hv'_lt : (if m_r (base + j) = 1 then v_r valReg ^^^ 2 ^ j else v_r valReg) <
+        2 ^ (j + 1) := by
+      split_ifs
+      · exact Nat.xor_lt_two_pow (lt_trans hvl_lt hpow) hpow
+      · exact lt_trans hvl_lt hpow
+    have hv'_tb : ∀ t < j + 1,
+        (if m_r (base + j) = 1 then v_r valReg ^^^ 2 ^ j else v_r valReg).testBit t =
+          decide (x.mem (base + t) = 1) := fun t ht => by
+      rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht) with rfl | hlt'
+      · split_ifs with h1 <;> simp [Nat.testBit_xor, Nat.testBit_lt_two_pow hvl_lt, hym ▸ h1]
+      · split_ifs <;> simp [Nat.testBit_xor, htb t hlt', Nat.ne_of_gt hlt']
+    by_cases h1 : m_r (base + j) = 1
+    all_goals
+      simp only [h1, ↓reduceIte] at hv'_lt hv'_tb
+      wram_exec * [unpackBitsBody, hj_eq, hyb, hy1, hbp, hmem0, hy0_v, h1, hv4, hv5, hv6, hv7,
+        (by fits : Fits w (base + j)), (by fits : Fits w (j + 1)),
         hw_pow.of_le (Nat.pow_le_pow_right (by decide) hj),
-        hw_pow.of_le (le_trans hxor_lt.le (Nat.pow_le_pow_right (by decide) hj))]
-    · refine ⟨by wram_simp [hj_eq], by wram_simp [hmem0, hym],
-        by wram_simp [hbp, pow_succ']; omega, by wram_simp [hv4, hv5, hxor_lt], fun t ht => ?_⟩
-      wram_simp [hv4, hv5, Nat.testBit_xor, Nat.testBit_two_pow]
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht) with rfl | hlt'
-      · simp [Nat.testBit_lt_two_pow hvl_lt, hym ▸ h1]
-      · simp [htb t hlt', Nat.ne_of_gt hlt']
-    · refine ⟨by wram_simp [hj_eq], by wram_simp [hmem0, hym],
-        by wram_simp [hbp, pow_succ']; omega,
-        by wram_simp [hv4, hv5,
-          lt_of_lt_of_le hvl_lt (Nat.pow_le_pow_right (by decide) (Nat.le_succ j))],
-        fun t ht => ?_⟩
-      wram_simp [hv4, hv5]
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ ht) with rfl | hlt'
-      · simp [Nat.testBit_lt_two_pow hvl_lt, hym ▸ h1]
-      · exact htb t hlt'
+        hw_pow.of_le (le_trans hv'_lt.le (Nat.pow_le_pow_right (by decide) hj))]
+      exact ⟨by wram_simp [hj_eq], by wram_simp [hmem0, hym],
+        by wram_simp [hbp, pow_succ']; omega, by wram_simp [hv4, hv5, hv'_lt],
+        fun t ht => by wram_simp [hv4, hv5, hv'_tb t ht]⟩
   · intro v_r m_r _ ⟨hym, _, hval_lt, htb⟩
     have hbits_eq : (BitString.equivFin ℓ).symm ⟨_, hval_lt⟩ = bitsAt x.mem base ℓ :=
       funext fun t => (BitString.equivFin_symm_apply _ _).trans (htb t.val t.isLt)
     refine ⟨by omega, hym,
       by simpa using congrArg (fun u => (BitString.equivFin ℓ u).val) hbits_eq, fun i hi hiv => ?_⟩
-    have hne (k : Fin 28) (hk : 20 ≤ k.val) : i ≠ k := Fin.ne_of_val_ne (by omega)
-    rw [Data.havoc_regs_of_preserves (hpres_body i hiv (hne s4 (by decide)) (hne s5 (by decide))
-      (hne s6 (by decide)) (hne s7 (by decide)))]
-    update_simp [Data.set_regs, hiv, hne s4 (by decide), hne s5 (by decide)]
+    rw [Data.havoc_regs_of_preserves (hpres_body hiv (Or.inl hi))]
+    update_simp [Data.set_regs, hiv, Fin.ne_of_val_ne (by dsimp [s4]; omega : i.val ≠ s4.val),
+      Fin.ne_of_val_ne (by dsimp [s5]; omega : i.val ≠ s5.val)]
 
 private theorem dotBitsCode_spec {w n ℓ uCode sCode i : ℕ}
     (hu : uCode < 2 ^ ℓ) (hs : sCode < 2 ^ ℓ) (hi : i < n)
@@ -751,69 +734,62 @@ private theorem fieldMulCode_spec {w t uCode rCode : ℕ}
         AdjoinRoot.mk (trinomial t) (polyOfCode uCode) *
           AdjoinRoot.mk (trinomial t) (polyOfCode rCode) ∧
       ∀ r : Fin 28, r.val < 20 → r ≠ s2 → y.regs r = x.regs r := by
+  let mk := AdjoinRoot.mk (trinomial t)
+  let rt := AdjoinRoot.root (trinomial t)
   let P (j : ℕ) (y : Data 28) : Prop :=
     y.mem = x.mem ∧ y.regs s4 < 2 ^ (2 * 3 ^ t) ∧ y.regs s5 < 2 ^ (2 * 3 ^ t) ∧
     y.regs s6 = rCode / 2 ^ j ∧
-    AdjoinRoot.mk (trinomial t) (polyOfCode (y.regs s5)) =
-      AdjoinRoot.mk (trinomial t) (polyOfCode uCode) * (AdjoinRoot.root (trinomial t)) ^ j ∧
-    AdjoinRoot.mk (trinomial t) (polyOfCode (y.regs s4)) =
-      AdjoinRoot.mk (trinomial t) (polyOfCode uCode) *
-        AdjoinRoot.mk (trinomial t) (polyOfCode (rCode % 2 ^ j))
-  unfold fieldMulCode
-  wram_exec * [hz, hs0, hs2]
+    mk (polyOfCode (y.regs s5)) = mk (polyOfCode uCode) * rt ^ j ∧
+    mk (polyOfCode (y.regs s4)) = mk (polyOfCode uCode) * mk (polyOfCode (rCode % 2 ^ j))
+  wram_exec * [fieldMulCode, hz, hs0, hs2]
   wram_loop_count P limit (2 * 3 ^ t) cost 12 [hl, Nat.zero_le, Nat.two_pow_pos _, hu,
     polyOfCode_zero, map_zero, mul_zero, mul_one, pow_zero, Nat.div_one, Nat.mod_one]
   · intro j hj v_r m_r hj_eq ⟨hym, hs4_lt, hs5_lt, hs6_eq, hcur_mk, hres_mk⟩
     have hshr : (rCode / 2 ^ j) >>> 1 = rCode / 2 ^ (j + 1) := by
       rw [Nat.shiftRight_eq_div_pow, pow_one, Nat.div_div_eq_div_mul, ← pow_succ]
     have hdoub_lt : v_r s5 + v_r s5 < 2 ^ (2 * 3 ^ t + 1) := by
-      rw [pow_succ']
-      omega
-    have hdoub_mk : AdjoinRoot.mk (trinomial t) (polyOfCode (v_r s5 + v_r s5)) =
-        AdjoinRoot.mk (trinomial t) (polyOfCode uCode) *
-          (AdjoinRoot.root (trinomial t)) ^ (j + 1) := by
-      rw [show v_r s5 + v_r s5 = 2 * v_r s5 by omega, polyOfCode_two_mul, map_mul,
-        AdjoinRoot.mk_X, hcur_mk]
+      simpa [pow_succ', two_mul] using Nat.add_lt_add hs5_lt hs5_lt
+    have hdoub_mk : mk (polyOfCode (v_r s5 + v_r s5)) = mk (polyOfCode uCode) * rt ^ (j + 1) := by
+      rw [← two_mul, polyOfCode_two_mul, map_mul, AdjoinRoot.mk_X, hcur_mk]
       ring
     have hxor_lt : v_r s4 ^^^ v_r s5 < 2 ^ (2 * 3 ^ t) := Nat.xor_lt_two_pow hs4_lt hs5_lt
     have hfit_lt (v : ℕ) (hv : v < 2 ^ (2 * 3 ^ t)) : Fits w v :=
       hw.of_le (le_trans hv.le (Nat.pow_le_pow_right (by decide) (Nat.le_succ _)))
-    have hacc : AdjoinRoot.mk (trinomial t)
-        (polyOfCode (if (rCode / 2 ^ j) % 2 = 1 then v_r s4 ^^^ v_r s5 else v_r s4)) =
-        AdjoinRoot.mk (trinomial t) (polyOfCode uCode) *
-          AdjoinRoot.mk (trinomial t) (polyOfCode (rCode % 2 ^ (j + 1))) := by
+    have hacc : mk (polyOfCode (if (rCode / 2 ^ j) % 2 = 1 then v_r s4 ^^^ v_r s5 else v_r s4)) =
+        mk (polyOfCode uCode) * mk (polyOfCode (rCode % 2 ^ (j + 1))) := by
       rw [polyOfCode_mod_two_pow_succ]
       split_ifs
       · rw [map_add, mul_add, polyOfCode_xor, map_add, hres_mk, hcur_mk, map_pow, AdjoinRoot.mk_X]
       · simp only [add_zero, hres_mk]
-    by_cases hlt : v_r s5 + v_r s5 < 2 ^ (2 * 3 ^ t)
-    · by_cases h1 : (rCode / 2 ^ j) % 2 = 1 <;> (
-        simp only [h1, ↓reduceIte] at hacc
-        wram_exec * [fieldMulBody, ho, htwo, hj_eq, hs6_eq, Nat.and_one_is_mod, h1, hlt, hshr,
-          hw.of_le (le_trans (by omega : j + 1 ≤ 2 * 3 ^ t + 1) Nat.lt_two_pow_self.le),
-          hfit_lt _ (lt_of_le_of_lt (Nat.div_le_self _ _) hr),
-          hfit_lt _ hxor_lt, hw.of_le hdoub_lt.le]
-        exact ⟨by wram_simp, by wram_simp [hym], by wram_simp [hs4_lt, hxor_lt],
-          by wram_simp [hlt], by wram_simp, by wram_simp [hdoub_mk], by wram_simp [hacc]⟩)
-    · have hred_lt : (v_r s5 + v_r s5) ^^^ trinomialPolyCode (3 ^ t) < 2 ^ (2 * 3 ^ t) :=
-        xor_lt_two_pow_of_ge (Nat.le_of_not_lt hlt) hdoub_lt
+    let s5' := if v_r s5 + v_r s5 < 2 ^ (2 * 3 ^ t) then v_r s5 + v_r s5
+      else (v_r s5 + v_r s5) ^^^ trinomialPolyCode (3 ^ t)
+    have hs5'_lt : s5' < 2 ^ (2 * 3 ^ t) := by
+      dsimp only [s5']
+      split_ifs with hlt
+      · exact hlt
+      · exact xor_lt_two_pow_of_ge (Nat.le_of_not_lt hlt) hdoub_lt
           (le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _)) (trinomialPolyCode_lt t)
-      have hred_mk := show AdjoinRoot.mk (trinomial t)
-          (polyOfCode ((v_r s5 + v_r s5) ^^^ trinomialPolyCode (3 ^ t))) = _ by
-        rw [polyOfCode_xor, map_add, hdoub_mk, polyOfCode_trinomialPolyCode_three_pow,
+    have hs5'_mk : mk (polyOfCode s5') = mk (polyOfCode uCode) * rt ^ (j + 1) := by
+      dsimp only [s5']
+      split_ifs
+      · exact hdoub_mk
+      · rw [polyOfCode_xor, map_add, hdoub_mk, polyOfCode_trinomialPolyCode_three_pow,
           AdjoinRoot.mk_self, add_zero]
-      by_cases h1 : (rCode / 2 ^ j) % 2 = 1 <;> (
-        simp only [h1, ↓reduceIte] at hacc
-        wram_exec * [fieldMulBody, ho, htwo, hmod, hj_eq, hs6_eq, Nat.and_one_is_mod, h1, hlt,
-          hshr, hw.of_le (le_trans (by omega : j + 1 ≤ 2 * 3 ^ t + 1) Nat.lt_two_pow_self.le),
-          hfit_lt _ (lt_of_le_of_lt (Nat.div_le_self _ _) hr),
-          hfit_lt _ hxor_lt, hw.of_le hdoub_lt.le, hfit_lt _ hred_lt]
-        exact ⟨by wram_simp, by wram_simp [hym], by wram_simp [hs4_lt, hxor_lt],
-          by wram_simp [hred_lt], by wram_simp, by wram_simp [hred_mk], by wram_simp [hacc]⟩)
+    have hs5'_fit : Fits w s5' := hfit_lt _ hs5'_lt
+    by_cases hlt : v_r s5 + v_r s5 < 2 ^ (2 * 3 ^ t)
+    all_goals by_cases h1 : (rCode / 2 ^ j) % 2 = 1
+    all_goals
+      simp only [s5', h1, hlt, ↓reduceIte] at hacc hs5'_lt hs5'_mk hs5'_fit
+      wram_exec * [fieldMulBody, ho, htwo, hmod, hj_eq, hs6_eq, Nat.and_one_is_mod, h1, hlt,
+        hshr, hw.of_le (le_trans (by omega : j + 1 ≤ 2 * 3 ^ t + 1) Nat.lt_two_pow_self.le),
+        hfit_lt _ (lt_of_le_of_lt (Nat.div_le_self _ _) hr),
+        hfit_lt _ hxor_lt, hw.of_le hdoub_lt.le, hs5'_fit]
+      exact ⟨by wram_simp, by wram_simp [hym], by wram_simp [hs4_lt, hxor_lt],
+        by wram_simp [hlt, hs5'_lt], by wram_simp, by wram_simp [hs5'_mk], by wram_simp [hacc]⟩
   · intro v_r m_r _ ⟨hym, hs4_lt, _, _, _, hres_mk⟩
     wram_exec
-    refine ⟨by wram_simp [hym], by wram_simp [hs4_lt], by wram_simp [Nat.mod_eq_of_lt hr, hres_mk],
-      fun r hr hne => by
+    exact ⟨by wram_simp [hym], by wram_simp [hs4_lt],
+      by wram_simp [mk, Nat.mod_eq_of_lt hr, hres_mk], fun r hr hne => by
         fin_cases r <;> first | exact absurd hr (by decide) | exact absurd rfl hne | wram_simp⟩
 
 private theorem poweringSeedEquiv_bitsAt (t : ℕ) (mem : ℕ → ℕ) (sAddr : ℕ) :
@@ -851,6 +827,7 @@ private theorem genPoweringVecCode_spec {w n : ℕ} (A B C : Matrix (Fin n) (Fin
       Frame A B C y ∧
       (∀ i < n, y.mem (2 + 3 * (n * n) + i) ≤ 1) ∧
       bitsAt y.mem (2 + 3 * (n * n)) n = xVec := by
+  intro σ xVec
   let t := trinomialExp n
   let d := degree n
   let xAddr := 2 + 3 * (n * n)
@@ -858,42 +835,31 @@ private theorem genPoweringVecCode_spec {w n : ℕ} (A B C : Matrix (Fin n) (Fin
   let rCode := (BitString.equivFin d (bitsAt x.mem sAddr d)).val
   let sCode := (BitString.equivFin d (bitsAt x.mem (sAddr + d) d)).val
   let rField : TrinomialField t := AdjoinRoot.mk (trinomial t) (polyOfCode rCode)
-  let xVec : BitString n := poweringBits (TrinomialField.equivBits t) n (bitsAt x.mem sAddr (2 * d))
   have hlenA := length_encodeMatrix A
   have hlenB := length_encodeMatrix B
   have hlenC := length_encodeMatrix C
   unfold wordBound at hw
   have h2pow_fit : Fits w (2 ^ d) :=
     hw.of_le (le_trans (Nat.pow_le_pow_right (by decide) (Nat.le_succ d)) (by dsimp [d]; omega))
-  unfold genPoweringVecCode
-  wram_exec
-  wram_call (unpackBitsCode_spec (w := w) (ℓ := d) (base := sAddr) (by decide) (Or.inl rfl)
-      (Or.inl rfl) (by fits) h2pow_fit x hx.zero_eq hx.one_eq hx.lDegReg_eq hx.seedBase_eq)
+  wram_exec [genPoweringVecCode]
+  wram_call (unpackBitsCode_spec (w := w) (ℓ := d) (base := sAddr))
+      [Or.inl rfl, hx.zero_eq, hx.one_eq, hx.lDegReg_eq, hx.seedBase_eq, h2pow_fit]
     with y₁ ⟨hy₁_mem, hy₁_r, hy₁_regs⟩
-  wram_exec * [hy₁_regs seedBase (by decide) (by decide), hy₁_regs lDegReg (by decide) (by decide),
-    hx.seedBase_eq, hx.lDegReg_eq]
-  have hy₁s (r : Fin 28) (hr : r.val < 16) : (y₁.set s8 (sAddr + d)).regs r = x.regs r := by
-    update_simp [Data.set_regs, (Fin.ne_of_val_ne (by dsimp [s8]; omega) : r ≠ s8)]
-    exact hy₁_regs r (by omega) (Fin.ne_of_val_ne (by dsimp [s0]; omega))
-  wram_call (unpackBitsCode_spec (w := w) (ℓ := d) (base := sAddr + d) (by decide) (Or.inr rfl)
-      (Or.inr rfl) (by fits) h2pow_fit _
-      ((hy₁s zero (by decide)).trans hx.zero_eq) ((hy₁s one (by decide)).trans hx.one_eq)
-      ((hy₁s lDegReg (by decide)).trans hx.lDegReg_eq) (by update_simp [Data.set_regs]))
+  wram_exec * [hx.seedBase_eq, hx.lDegReg_eq]
+  wram_call (unpackBitsCode_spec (w := w) (ℓ := d) (base := sAddr + d))
+      [Or.inr rfl, hx.zero_eq, hx.one_eq, hx.lDegReg_eq, h2pow_fit]
     with y₂ ⟨hy₂_mem, hy₂_s, hy₂_regs⟩
   have hy₂_xmem : y₂.mem = x.mem := by simpa [hy₁_mem] using hy₂_mem
-  have hy₂_pres : ∀ i : Fin 28, i.val < 16 → y₂.regs i = x.regs i := fun i hi =>
-    (hy₂_regs i (by omega) (Fin.ne_of_val_ne (by dsimp [s1]; omega))).trans (hy₁s i hi)
   have hy₂_frame : Frame A B C y₂ := by
     have : ∀ a < xAddr, y₂.mem a = x.mem a := fun a _ => congrFun hy₂_xmem a
+    have hy₂_pres : ∀ i : Fin 28, i.val < 16 → y₂.regs i = x.regs i := fun i hi => by
+      have hne (k : Fin 28) (hk : 16 ≤ k.val) : i ≠ k := Fin.ne_of_val_ne (by omega)
+      rw [hy₂_regs i (by omega) (hne s1 (by decide))]
+      update_simp [Data.set_regs, hne s8 (by decide)]
+      exact hy₁_regs i (by omega) (hne s0 (by decide))
     struct_frame hx
-  have hy₂_r : y₂.regs s0 = rCode :=
-    (hy₂_regs s0 (by decide) (by decide)).trans (by wram_simp [hy₁_r, rCode])
+  have hy₂_r : y₂.regs s0 = rCode := by regs_frame
   have hy₂_s' : y₂.regs s1 = sCode := by simpa [hy₁_mem] using hy₂_s
-  have hpres_gen (r : Fin 28) (hr : r.val < 18) : Code.Preserves r genPoweringBody := by
-    have hne (k : Fin 28) (hk : 18 ≤ k.val) : k ≠ r := Fin.ne_of_val_ne (by omega)
-    simp [genPoweringBody, dotBitsCode, dotBitsBody, fieldMulCode, fieldMulBody, Code.Preserves,
-      Op.bin, Op.dest, hne s2 (by decide), hne s3 (by decide), hne s4 (by decide),
-      hne s5 (by decide), hne s6 (by decide), hne s7 (by decide), hne s8 (by decide)]
   wram_exec * [hy₂_frame.zero_eq, hy₂_frame.one_eq]
   let P (i : ℕ) (y : Data 28) : Prop :=
     y.regs s2 < 2 ^ d ∧ AdjoinRoot.mk (trinomial t) (polyOfCode (y.regs s2)) = rField ^ i ∧
@@ -903,55 +869,38 @@ private theorem genPoweringVecCode_spec {w n : ℕ} (A B C : Matrix (Fin n) (Fin
     polyOfCode_one, map_one, pow_zero]
   · exact ⟨Nat.one_lt_two_pow (TrinomialField.deg_ne_zero t), fun a _ => congrFun hy₂_xmem a⟩
   · intro i hi v_r m_r hi_eq ⟨hu_lt, hu_mk, hout, hpre⟩
-    set y0 := Data.havoc genPoweringBody ((y₂.set s2 1).set s3 0) v_r m_r
-    have h0 {r : Fin 28} {v : ℕ} (h : y₂.regs r = v) (hr : r.val < 18 := by decide) :
-        y0.regs r = v := by
-      rw [Data.havoc_regs_of_preserves (hpres_gen r hr)]
-      update_simp [Data.set_regs, (Fin.ne_of_val_ne (by dsimp [s2]; omega) : r ≠ s2),
-        (Fin.ne_of_val_ne (by dsimp [s3]; omega) : r ≠ s3)]
-      exact h
-    have hy0_s2 : y0.regs s2 = v_r s2 := Data.havoc_regs_of_not_preserves
-      (by simp [genPoweringBody, fieldMulCode, Code.Preserves, Op.dest]) _ _ _
-    have hy0_s3 : y0.regs s3 = i := (Data.havoc_regs_of_not_preserves
-      (by simp [genPoweringBody, Code.Preserves, Op.bin, Op.dest]) _ _ _).trans hi_eq
     unfold genPoweringBody
-    wram_call (dotBitsCode_spec hu_lt (BitString.equivFin d _).isLt hi (by fits) h2pow_fit y0
-        (h0 hy₂_frame.zero_eq) (h0 hy₂_frame.one_eq) (h0 hy₂_frame.lDegReg_eq)
-        (h0 hy₂_frame.xBase_eq) (h0 hy₂_s') hy0_s2 hy0_s3)
+    wram_call (dotBitsCode_spec (n := n) (ℓ := d) (uCode := v_r s2) (sCode := sCode) (i := i))
+        [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.lDegReg_eq, hy₂_frame.xBase_eq, hy₂_s',
+          hu_lt, (BitString.equivFin d _).isLt, hi, h2pow_fit, hi_eq]
       with z₁ ⟨hz₁_mem, hz₁_regs⟩
-    have h1 {r : Fin 28} {v : ℕ} (h : y₂.regs r = v) (hr : r.val < 18 := by decide) :
-        z₁.regs r = v := (hz₁_regs r (by omega)).trans (h0 h hr)
-    wram_call (fieldMulCode_spec (t := t) hu_lt (BitString.equivFin d _).isLt (by fits) z₁
-        (h1 hy₂_frame.zero_eq) (h1 hy₂_frame.one_eq) (h1 hy₂_frame.lDegReg_eq)
-        (h1 hy₂_frame.twoPowL_eq) (h1 hy₂_frame.modReg_eq) (h1 hy₂_r)
-        ((hz₁_regs s2 (by decide)).trans hy0_s2))
+    wram_call (fieldMulCode_spec (t := t) (uCode := v_r s2) (rCode := rCode))
+        [hy₂_frame.zero_eq, hy₂_frame.one_eq, hy₂_frame.lDegReg_eq, hy₂_frame.twoPowL_eq,
+          hy₂_frame.modReg_eq, hy₂_r, hu_lt, (BitString.equivFin d _).isLt]
       with z₂ ⟨hz₂_mem, hz₂_u_lt, hz₂_u_mk, hz₂_regs⟩
-    wram_exec * [(hz₂_regs one (by decide) (by decide)).trans (h1 hy₂_frame.one_eq),
-      (hz₂_regs s3 (by decide) (by decide)).trans ((hz₁_regs s3 (by decide)).trans hy0_s3)]
+    wram_exec * [hy₂_frame.one_eq, hi_eq]
     have hdot_eq : (BitString.equivFin d).symm ⟨v_r s2, hu_lt⟩ ⬝ᵥ bitsAt x.mem (sAddr + d) d =
         xVec ⟨i, hi⟩ := by
       rw [← (BitString.equivFin d).symm_apply_apply (bitsAt x.mem (sAddr + d) d),
         equivFin_symm_eq_equivBits hu_lt, equivFin_symm_eq_equivBits, hu_mk]
-      simp only [xVec, poweringBits, powering]
+      simp only [xVec, σ, poweringBits, powering]
       rw [show bitsAt x.mem sAddr (2 * d) = bitsAt x.mem sAddr (2 * (2 * 3 ^ t)) from rfl,
         poweringSeedEquiv_bitsAt t x.mem sAddr]
     refine ⟨by wram_omega, by wram_simp, by wram_simp [hz₂_u_lt, d, degree, t],
       by wram_simp [pow_succ, hu_mk, hz₂_u_mk, rField, rCode], fun a ha => ?_, fun j hj hji => ?_⟩
-    · rw [Data.set_mem, hz₂_mem, hz₁_mem, Data.havoc_mem, Function.update_of_ne (by omega)]
-      exact hout a (by omega)
-    · rw [Data.set_mem, hz₂_mem, hz₁_mem, Data.havoc_mem]
-      rcases eq_or_lt_of_le (Nat.le_of_lt_succ hji) with rfl | hlt'
-      · rw [show xAddr = 2 + 3 * (n * n) from rfl, Function.update_self,
+    · simpa [Data.set_mem, Data.havoc_mem, hz₂_mem, hz₁_mem, xAddr,
+        Function.update_of_ne (by omega : a ≠ 2 + 3 * (n * n) + i)] using hout a (by omega)
+    · rcases eq_or_lt_of_le (Nat.le_of_lt_succ hji) with rfl | hlt'
+      · simp [Data.set_mem, Data.havoc_mem, hz₂_mem, hz₁_mem, xAddr, sCode,
           (BitString.equivFin d).symm_apply_apply, hdot_eq]
-      · rw [Function.update_of_ne (by omega)]
-        exact hpre j hj hlt'
+      · simpa [Data.set_mem, Data.havoc_mem, hz₂_mem, hz₁_mem, xAddr,
+          Function.update_of_ne (by omega : 2 + 3 * (n * n) + j ≠ 2 + 3 * (n * n) + i)] using
+          hpre j hj hlt'
   · intro v_r m_r _ ⟨_, _, hout, hpre⟩
     have hmem_pre : ∀ a < xAddr, m_r a = x.mem a := fun a ha => hout a (by omega)
     refine ⟨by dsimp [d]; linarith, by struct_frame hy₂_frame,
       fun i hi => (hpre i hi hi) ▸ Bool.toNat_le _, funext fun i => ?_⟩
-    change decide (m_r (xAddr + i.val) = 1) = xVec i
-    rw [hpre i.val i.isLt i.isLt]
-    cases xVec i <;> rfl
+    cases hxi : xVec i <;> simp [bitsAt, xAddr, hpre i.val i.isLt i.isLt, hxi]
 
 /-! ### Phase 4 proof: `checkVecCode_spec` -/
 
