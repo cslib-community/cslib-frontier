@@ -66,7 +66,9 @@ and four PPT headline theorems are registered in
   `Cslib.Crypto.RLWE.CKKS.leveledKeys_deltas_getD`,
   `Cslib.Crypto.RLWE.CKKS.leveledKeys_ksLens_getD`,
   `Cslib.Crypto.RLWE.CKKS.leveledKeys_rlks_getD`,
-  `Cslib.Crypto.RLWE.CKKS.keys_q1`, `Cslib.Crypto.RLWE.CKKS.ctResidues_q1`,
+  `Cslib.Crypto.RLWE.CKKS.ctAddResidues_ctZ`, `Cslib.Crypto.RLWE.CKKS.keys_q1`,
+  `Cslib.Crypto.RLWE.CKKS.ctResidues_q1`, `Cslib.Crypto.RLWE.CKKS.phase_q1_eq_zero`,
+  `Cslib.Crypto.RLWE.CKKS.centerLift_zero_of_q1`,
   `Cslib.Crypto.RLWE.CKKS.ckksScalar_len_q1`, `Cslib.Crypto.RLWE.CKKS.linComb_len_q1`,
   `Cslib.Crypto.RLWE.CKKS.mulRescale_len_q1`: shared lookup and `q ≤ 1` collapse lemmas.
 * `Cslib.Crypto.RLWE.CKKS.ckksScalarResidues_eq`,
@@ -78,6 +80,7 @@ and four PPT headline theorems are registered in
   `Cslib.Crypto.RLWE.CKKS.ctBounded_input_le`, `Cslib.Crypto.RLWE.CKKS.keys_qs_getD_le`,
   `Cslib.Crypto.RLWE.CKKS.ckksScalarResidues_ctBounded`,
   `Cslib.Crypto.RLWE.CKKS.ctAddSub_ctBounded`,
+  `Cslib.Crypto.RLWE.CKKS.ctSubResidues_ctBounded_of_lhs`,
   `Cslib.Crypto.RLWE.CKKS.ckksLinCombRescaleResidues_zero_target`,
   `Cslib.Crypto.RLWE.CKKS.ckksLinCombRescaleResidues_ctBounded`,
   `Cslib.Crypto.RLWE.CKKS.ckksMulRescaleResidues_zero_target`,
@@ -86,6 +89,7 @@ and four PPT headline theorems are registered in
 * `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_keysLookup`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksScalarResidues`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksLinCombRescaleResidues`,
+  `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksLinCombSingleton`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksDropLevelResidues`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksDropLevelsResidues`,
   `Cslib.Crypto.RLWE.CKKS.computableInPolyTime_ckksEncDec`: uniform `@[fun_prop]` polynomial-time
@@ -207,6 +211,10 @@ abbrev ctLen (d : ℕ) (c : List ℕ × List ℕ) := c.1.length = d ∧ c.2.leng
 /-- All-zero residue-list ciphertext pair of length `d`. -/
 abbrev ctZ (d : ℕ) := (List.replicate d 0, List.replicate d 0)
 
+/-- Adding two length-`d` all-zero residue-list ciphertexts yields `ctZ d` for every modulus `q`. -/
+theorem ctAddResidues_ctZ (d q : ℕ) : ctAddResidues q (ctZ d) (ctZ d) = ctZ d := by
+  simp [ctAddResidues, addResidues, ctZ, List.zip_replicate, List.map_replicate]
+
 /-- When `P.q ℓ = 1`, `leveledKeysResidues` reports modulus `≤ 1` at level `ℓ`, and reports
 scale `0` whenever the looked-up modulus is `0` (out of range). -/
 theorem keys_q1 {m top ℓ : ℕ} (P : LeveledParams m)
@@ -231,6 +239,22 @@ theorem ctResidues_q1 {m ℓ : ℕ} (P : LeveledParams m) (hq : P.q ℓ = 1)
       polyResidues p.coeffs = List.replicate (2 ^ m) 0 := by
     simp [polyResidues, show ∀ i, p.coeffs i = 0 from fun i => Subsingleton.elim _ 0]
   exact Prod.ext (hz ct.mask) (hz ct.body)
+
+/-- The phase of any ciphertext modulo `P.q ℓ = 1` is `0`. -/
+theorem phase_q1_eq_zero {m ℓ : ℕ} (P : LeveledParams m) (hq : P.q ℓ = 1)
+    (ct : Ciphertext (2 ^ m) (P.q ℓ)) (s : Negacyclic (ZMod (P.q ℓ)) (2 ^ m)) :
+    ct.phase s = 0 := by
+  have : Subsingleton (ZMod (P.q ℓ)) := hq ▸ inferInstance
+  ext i
+  exact Subsingleton.elim _ 0
+
+/-- The centered integer coefficient list of any ciphertext phase modulo `P.q ℓ = 1` is all
+zeros. -/
+theorem centerLift_zero_of_q1 {m ℓ : ℕ} (P : LeveledParams m) (hq : P.q ℓ = 1)
+    (ct : Ciphertext (2 ^ m) (P.q ℓ)) (s : Negacyclic (ZMod (P.q ℓ)) (2 ^ m)) :
+    List.ofFn (centerLiftPoly (ct.phase s)).coeffs = List.replicate (2 ^ m) 0 := by
+  rw [phase_q1_eq_zero P hq]
+  simp [centerLiftPoly]
 
 /-- `ckksScalarResidues` preserves component length `d` and collapses to zero when `q ≤ 1` and
 `q = 0 → dl = 0`. -/
@@ -575,6 +599,23 @@ theorem ctAddSub_ctBounded (q maxLen maxBits : ℕ) (hq : q ≠ 0)
     ⟨(hbin _ hsm _ _ h₁.1).1, (hbin _ hsm _ _ h₁.2).1,
       (hbin _ hsm _ _ h₁.1).2, (hbin _ hsm _ _ h₁.2).2⟩⟩
 
+/-- For every modulus `q` (including `q = 0`), `ctSubResidues q a b` preserves `ctBounded maxLen
+maxBits` whenever `a` obeys `ctBounded maxLen maxBits` and `(encNat q).length ≤ maxBits`. -/
+theorem ctSubResidues_ctBounded_of_lhs (q maxLen maxBits : ℕ) (a b : List ℕ × List ℕ)
+    (ha : ctBounded maxLen maxBits a) (hqB : (encNat q).length ≤ maxBits) :
+    ctBounded maxLen maxBits (ctSubResidues q a b) :=
+  have h1 xs ys (hb : ∀ r ∈ xs, (encNat r).length ≤ maxBits) :
+      ∀ r ∈ subResidues q xs ys, (encNat r).length ≤ maxBits := fun _ hr => by
+    obtain ⟨⟨x, y⟩, hz, rfl⟩ := List.mem_map.mp hr
+    cases q with
+    | zero => exact (length_encNat_mono (by omega)).trans (hb x (List.of_mem_zip hz).1)
+    | succ _ => exact (length_encNat_mono ((Int.toNat_lt (Int.emod_nonneg _ (by omega))).mpr
+        (Int.emod_lt_of_pos _ (by omega))).le).trans hqB
+  let ⟨hl1, hl2, hb1, hb2⟩ := ha
+  ⟨by simpa [ctSubResidues, subResidues] using (Nat.min_le_left _ _).trans hl1,
+   by simpa [ctSubResidues, subResidues] using (Nat.min_le_left _ _).trans hl2,
+   h1 a.1 b.1 hb1, h1 a.2 b.2 hb2⟩
+
 private theorem linComb_foldl_length_le (q maxLen : ℕ) :
     ∀ (ps : List (ℤ × (List ℕ × List ℕ))) (acc : List ℕ × List ℕ),
       acc.1.length ≤ maxLen ∧ acc.2.length ≤ maxLen →
@@ -782,6 +823,23 @@ theorem computableInPolyTime_ckksLinCombRescaleResidues {α : Type} {enc : α �
   exact heq ▸ ComputableInPolyTime.ite' hcond hinit
     (computableInPolyTime_ctModSwitchResidues hq hq' hacc)
 
+/-- Singleton `ckksLinCombRescaleResidues` is computable in uniform polynomial time with unary `d`
+and binary `q`, `q'`, `c`, and `ct`. -/
+@[fun_prop]
+theorem computableInPolyTime_ckksLinCombSingleton {α : Type} {enc : α ↪ List Bool}
+    {d q q' : α → ℕ} {c : α → ℤ} {ct : α → List ℕ × List ℕ}
+    (hd : ComputableInPolyTime d enc encUnary)
+    (hq : ComputableInPolyTime q enc encNat)
+    (hq' : ComputableInPolyTime q' enc encNat)
+    (hc : ComputableInPolyTime c enc encIntBin)
+    (hct : ComputableInPolyTime ct enc encCtResidues) :
+    ComputableInPolyTime
+      (fun x => ckksLinCombRescaleResidues (d x) (q x) (q' x) [c x] [ct x])
+      enc encCtResidues :=
+  computableInPolyTime_ckksLinCombRescaleResidues hd hq hq'
+    (hc.cons' (ComputableInPolyTime.const []))
+    (hct.cons' (ComputableInPolyTime.const []))
+
 /-- `ckksDropLevelResidues` is computable in uniform polynomial time with unary `d` and binary
 `q`, `q'`, `delta`, and `ct`. -/
 @[fun_prop]
@@ -794,9 +852,7 @@ theorem computableInPolyTime_ckksDropLevelResidues {α : Type} {enc : α ↪ Lis
     (hct : ComputableInPolyTime ct enc encCtResidues) :
     ComputableInPolyTime (fun x => ckksDropLevelResidues (d x) (q x) (q' x) (delta x) (ct x))
       enc encCtResidues :=
-  computableInPolyTime_ckksLinCombRescaleResidues hd hq hq'
-    (hdelta.cons' (ComputableInPolyTime.const []))
-    (hct.cons' (ComputableInPolyTime.const []))
+  computableInPolyTime_ckksLinCombSingleton hd hq hq' hdelta hct
 
 /-- `ckksDropLevelsResidues` is computable in uniform polynomial time with unary `d` and binary
 `k`, `ℓ`, `keys`, and `ct`. -/

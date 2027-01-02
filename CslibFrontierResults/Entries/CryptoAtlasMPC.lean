@@ -414,14 +414,7 @@ register_result "fnp-psi-word-level-client-privacy-from-paillier" where
     polytime client set-size schedule nX; server privacy, malicious security, and full \
     two-party protocol security remain open) under Paillier IND-CPA and DCR (with \
     DCR.fnpWordClientPrivate inheriting the prime-size hypothesis hsize on gen)."
-  review := .agentReviewed
-  reviewNote := "Separate-context non-author AI primary-source check (Gemini, 2026-12-27, commit \
-    f8f729208858, #23185 / results/source-check-audit.md; not human review) against \
-    FreedmanNissimPinkas2004 (https://www.pinkas.net/PAPERS/FNP04.pdf, EUROCRYPT 2004 author PDF, \
-    18 pp., SHA-256 f65d0290c61e): verified all 5 theorems in FNPPSI/Security.lean against \
-    Sections 3.2-3.3 (PDF p. 4), Section 4.1 Protocol PM-Semi-Honest Step 1 (PDF pp. 5-6), and \
-    Section 4.3 Lemma 2 (PDF p. 8), with scope cleanly restricted to semi-honest client-message \
-    privacy."
+  review := .recorded
 
 register_result "circuit-psi-semi-honest-opprf-eq-hybrid" where
   title := "Concrete semi-honest Circuit-PSI correctness and simulation bounds in the \

@@ -44,12 +44,34 @@ variable {X Y Z W : Type*} [MeasurableSpace X] [MeasurableSpace Y] [MeasurableSp
 theorem measureMutualInfo_eq_zero_iff : measureMutualInfo P = 0 ↔ P = P.fst.prod P.snd :=
   klDiv_eq_zero_iff
 
+omit [IsProbabilityMeasure P] in
+/-- A constant input carries no information about the observation. -/
+theorem measureMutualInfo_eq_zero_of_fst_eq_dirac {x : X} (h : P.fst = Measure.dirac x) :
+    measureMutualInfo P = 0 := by
+  have : IsProbabilityMeasure P := ⟨by rw [← Measure.fst_univ, h, measure_univ]⟩
+  rw [measureMutualInfo_eq_zero_iff]
+  apply Measure.ext_prod
+  intro s t hs ht
+  rw [Measure.prod_prod, h, Measure.dirac_apply' _ hs, Measure.snd_apply ht]
+  change P ((Prod.fst ⁻¹' s) ∩ (Prod.snd ⁻¹' t)) = _
+  by_cases hx : x ∈ s
+  · rw [Set.indicator_of_mem hx, Pi.one_apply, one_mul, Set.inter_comm]
+    apply measure_inter_conull
+    rw [← Set.preimage_compl, ← Measure.fst_apply hs.compl, h, Measure.dirac_apply' _ hs.compl,
+      Set.indicator_of_notMem (by simpa using hx)]
+  · rw [Set.indicator_of_notMem hx, zero_mul]
+    apply measure_mono_null Set.inter_subset_left
+    rw [← Measure.fst_apply hs, h, Measure.dirac_apply' _ hs, Set.indicator_of_notMem hx]
+
 /-- Interchanging the coordinates preserves information. -/
 theorem measureMutualInfo_swap : measureMutualInfo (P.map Prod.swap) = measureMutualInfo P := by
   rw [measureMutualInfo, Measure.fst_map_swap, Measure.snd_map_swap, ← Measure.prod_swap]
   exact klDiv_map_measurableEmbedding MeasurableEquiv.prodComm.measurableEmbedding P _
 
-private lemma prod_marginals_map {f : X → Z} {g : Y → W}
+omit [IsProbabilityMeasure P] in
+/-- Mapping each coordinate commutes with taking the product
+of the marginals. Only the second marginal needs to be s-finite. -/
+lemma prod_marginals_map [SFinite P.snd] {f : X → Z} {g : Y → W}
     (hf : Measurable f) (hg : Measurable g) :
     (P.map (Prod.map f g)).fst.prod (P.map (Prod.map f g)).snd =
       (P.fst.prod P.snd).map (Prod.map f g) := by

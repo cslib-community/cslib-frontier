@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.LocalCircuit
-public import CslibFrontier.Computability.Circuit.FanIn
 
 /-!
 # Shared circuit-simulation helpers for self-reducibility amplification (internal)
 
-Internal gate-cost, oracle-arity preservation, and block-offset lemmas shared across
-the `SelfReducibilityAmplification` submodules (`WireClasses`, `Amplification`, `GroupWord`, and
+Internal oracle-arity preservation and block-offset lemmas shared across
+the `SelfReducibilityAmplification` submodules (`Amplification`, `GroupWord`, and
 `Separations`). This module is imported privately by those submodules and is not re-exported by
 `SelfReducibilityAmplification`.
 -/
@@ -22,20 +21,6 @@ the `SelfReducibilityAmplification` submodules (`WireClasses`, `Amplification`, 
 public section
 
 namespace Cslib.Circuits.Boolean.SelfReducibilityAmplification.Internal
-
-open Finset
-
-/-- Linear bound on a circuit's weighted gate cost in terms of its gate count and total fan-in. -/
-theorem cost_linear_le {σ : Signature} {n m : ℕ} (c : Circuit σ n m) (w : σ.Op → ℕ)
-    (a b : ℕ) (hw : ∀ op, w op ≤ a + b * σ.Arity op) :
-    c.program.cost w ≤ a * c.size + b * c.totalFanIn := by
-  rw [Program.cost_eq_sum]
-  calc ∑ k : Fin c.size, w (c.program.lines k).op
-      ≤ ∑ k : Fin c.size, (a + b * σ.Arity (c.program.lines k).op) :=
-        sum_le_sum fun k _ => hw _
-    _ = a * c.size + b * c.totalFanIn := by
-        rw [sum_add_distrib, sum_const, card_univ, Fintype.card_fin, smul_eq_mul,
-          mul_comm c.size, ← mul_sum, Circuit.totalFanIn, Program.cost_eq_sum]
 
 /-- Query-arity bound preserved when replacing each oracle gate by an oracle circuit. -/
 theorem queryArityAtMost_simulate {n m ℓ : ℕ} (c : Circuit oracleSignature n m)

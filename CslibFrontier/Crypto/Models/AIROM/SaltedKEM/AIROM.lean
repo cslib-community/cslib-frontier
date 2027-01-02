@@ -92,7 +92,10 @@ public theorem airom_saltedKEMCPARealIdeal_le_of_owf_le {S T P : ℕ}
       (bfrom_saltedKEMCPARealIdeal_le_owf O pkGen f (A.online σ)).trans
         (add_le_add le_rfl (hOW O σ))
 
-/-- **AI-ROM Salted KEM IND$-CPA Reduction Step** (real vs. uniform `(ct, K)`). -/
+/-- **AI-ROM Salted KEM IND$-CPA Reduction Step** (real vs. uniform `(ct, K)`, not a standalone
+computational security theorem): conditioned on a uniform `BF-ROM` OWF bound `ε` for
+`saltedKEMCPAOWFExperiment` over computationally unbounded `A.online σ`. Valid for all `1 <= P`
+and `0 < slack`. Standalone computational IND$-CPA security remains open. -/
 public theorem airom_saltedKEMCPARealUniform_le_of_owf_le {S T P : ℕ}
     (pkGen : ProbComp PK) (f : PK → X ≃ X)
     (A : SaltedKEMCPAAdversary Salt PK X kLen S)
@@ -136,7 +139,10 @@ public theorem airom_saltedKEMCCARealUniform_le_of_owf_le {S q T P : ℕ}
       (bfrom_saltedKEMCCARealUniform_le_owf O pkGen f (A.online σ)).trans
         (add_le_add le_rfl (hOW O σ))
 
-/-- **AI-ROM Salted KEM Explicit-Rejection IND-CCA Reduction Step** (real vs. ideal key). -/
+/-- **AI-ROM Salted KEM Explicit-Rejection IND-CCA Reduction Step** (real vs. ideal key, not a
+standalone computational security theorem): conditioned on a uniform `BF-ROM` OWF bound `ε` for
+`saltedKEMCCAOWFExperiment` over computationally unbounded `A.online σ`. Valid for all `1 <= P`
+and `0 < slack`. Standalone computational IND-CCA security remains open. -/
 public theorem airom_saltedKEMCCARealIdeal_le_of_owf_le {S q T P : ℕ}
     (pkGen : ProbComp PK) (f : PK → X ≃ X)
     (A : SaltedKEMCCAAdversary Salt PK X State kLen S)
@@ -234,7 +240,7 @@ public theorem airom_saltedKEMCCARealIdeal_zero_advice_le {q : ℕ}
 
 end PureROM
 
-/-! ### Asymptotic `AI-ROM` Security Lifts -/
+/-! ### Asymptotic `AI-ROM` Reduction Lifts -/
 
 section Asymptotic
 

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.DecisionTree.Leaves
 import CslibFrontier.Computability.PCP.Approximation.MaxCut.ExactAndThreshold
 import CslibFrontier.Computability.PolyTime.CSP.ApproxDistinguish
 import CslibFrontier.Computability.PolyTime.CSP.Derandomize
+import CslibFrontier.Computability.PropertyTesting.LinearPCPP
 import CslibFrontier.Computability.PropertyTesting.LocalTesterExercises
 import CslibFrontier.Computability.PropertyTesting.PCPP
 import CslibFrontier.Foundations.BooleanAnalysis.Affinity
@@ -38,6 +39,7 @@ import CslibFrontier.Logics.Propositional.CSP.DictatorVsNoNotablesTransforms
 import CslibFrontier.Logics.Propositional.CSP.E3SatTest
 import CslibFrontier.Logics.Propositional.CSP.HastadTest
 import CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree
+import CslibFrontier.MachineLearning.UniformLearning.LowDegreeF2Examples
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
@@ -69,7 +71,10 @@ Consolidated concrete boundary checks, counterexamples, and axiom guards for
 * Minimal-axiom guard for `DecisionTree.leafCount_le_two_pow_depth`;
 * CSP derandomization executable evaluations (`derandomizeMax3Lin`, `derandomizeMaxE3Sat`,
   non-uniform rational `derandomizeCSP`) and repeated-variable boundary witness (`neqSelf` showing
-  `c.scope.Nodup` is necessary for `expectedSatFraction ≤ optVal`).
+  `c.scope.Nodup` is necessary for `expectedSatFraction ≤ optVal`);
+* Exact learning of low-degree `𝔽₂`-polynomials (Exercise 6.30): monomial count, pairwise
+  agreement sharpness (`3/4 = 1 - 2⁻²`), sample-uniqueness separation, Word RAM execution via
+  `FieldElimination.exists_input`, and `O(n)^{3ℓ}` / `O(n)^{3ℓ} · log(1/δ)` cost bounds.
 -/
 
 set_option linter.privateModule false
@@ -960,6 +965,181 @@ example :
       (by decide) (CSP.optVal_mem_Icc _ _).1⟩
 
 end CSPApproxDistinguish
+
+section LinearPCPP
+
+open Cslib.BitString Cslib.PCP
+
+-- Exercise 7.17(a): `ipPcppTest 2` is a 3-query, proof-length-5 PCPP for `IP_4` at rate `1 / 4`,
+-- accepting `(1, 0, 1, 0)` with some proof and rejecting `0` on every proof with prob `≥ 1 / 8`.
+example :
+    (ipPcppTest 2).IsPCPP (dotProductOneSet 2 : Set (BitString (2 + 2))) (1 / 4) ∧
+    (∃ pf, (ipPcppTest 2).acceptProb (Sum.elim ![true, false, true, false] pf) = 1) ∧
+    (∀ pf, (ipPcppTest 2).acceptProb (Sum.elim (fun _ => false) pf) ≤ 7 / 8) := by
+  have hpcpp := isPCPP_ipPcppTest 2
+  refine ⟨hpcpp, hpcpp.complete ![true, false, true, false] (by decide), fun pf => ?_⟩
+  have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 1 / 2) (by norm_num) ?_ pf
+  · linarith
+  · intro w' hw'
+    have hcard : 2 ≤ hammingDist (fun _ : Fin (2 + 2) => false) w' := by
+      have hall : ∀ u : BitString (2 + 2), u ∈ dotProductOneSet 2 →
+          2 ≤ hammingDist (fun _ : Fin (2 + 2) => false) u := by decide
+      exact hall w' hw'
+    have hcardR : (2 : ℝ) ≤ hammingDist (fun _ : Fin (2 + 2) => false) w' := by exact_mod_cast hcard
+    rw [Fintype.card_fin]
+    linarith
+
+-- Exercise 7.17(b): `cqPcppTest 3` is a 3-query, proof-length-11 PCPP for `CQ_3` at rate `1 / 9`,
+-- accepting `(1, 1, 0)` with some proof and rejecting `0` on every proof with prob `≥ 2 / 27`.
+example :
+    (cqPcppTest 3).IsPCPP (completeQuadraticOneSet 3) (1 / 9) ∧
+    (∃ pf, (cqPcppTest 3).acceptProb (Sum.elim ![true, true, false] pf) = 1) ∧
+    (∀ pf, (cqPcppTest 3).acceptProb (Sum.elim (fun _ => false) pf) ≤ 25 / 27) := by
+  have hpcpp := isPCPP_cqPcppTest 3
+  refine ⟨hpcpp, hpcpp.complete ![true, true, false]
+    ((completeQuadratic_eq_true_iff 3 _).2 (by decide)), fun pf => ?_⟩
+  have hle := hpcpp.acceptProb_le_of_far (w := fun _ => false) (ε := 2 / 3) (by norm_num) ?_ pf
+  · linarith
+  · intro w' hw'
+    have h2 : 2 ≤ #{i : Fin 3 | w' i = true} % 4 := (completeQuadratic_eq_true_iff 3 w').1 hw'
+    have hcard : 2 ≤ hammingDist (fun _ : Fin 3 => false) w' := by
+      have heq : hammingDist (fun _ : Fin 3 => false) w' = #{i : Fin 3 | w' i = true} := by
+        simp [hammingDist]
+      omega
+    have hcardR : (2 : ℝ) ≤ hammingDist (fun _ : Fin 3 => false) w' := by exact_mod_cast hcard
+    rw [Fintype.card_fin]
+    linarith
+
+-- Empty-range witnesses: `IP_0` and `CQ_1` also satisfy `IsPCPP` unconditionally.
+example :
+    (ipPcppTest 0).IsPCPP (dotProductOneSet 0 : Set (BitString (0 + 0))) (1 / 4) ∧
+    (cqPcppTest 1).IsPCPP (completeQuadraticOneSet 1) (1 / 9) :=
+  ⟨isPCPP_ipPcppTest 0, isPCPP_cqPcppTest 1⟩
+
+end LinearPCPP
+
+section LowDegreeF2Examples
+
+open Cslib.MachineLearning.UniformLearning Cslib.WordRAM.FieldElimination Cslib.Probability
+open scoped Matrix
+
+-- Exercise 6.30: concrete monomial count `monomialCount 3 2 = 7 ≤ 2 * 3^2`.
+example : monomialCount 3 2 = 7 ∧ monomialCount 3 2 ≤ 2 * 3 ^ 2 := by
+  exact ⟨by decide, monomialCount_le_two_mul_pow (by omega)⟩
+
+-- Exercise 6.30(a) sharpness: on `Fin 2 → Bool`, `0` and `x 0 * x 1` (degree 2) agree on 3/4
+-- of the cube, attaining `1 - 2⁻²`.
+example :
+    let p : BitString 2 → ZMod 2 := 0
+    let q : BitString 2 → ZMod 2 := monomial (ZMod 2) (univ : Finset (Fin 2))
+    ((PMF.uniformOfFintype (BitString 2)).toOuterMeasure {x | q x = p x}).toReal = 3 / 4 ∧
+      ((PMF.uniformOfFintype (BitString 2)).toOuterMeasure {x | q x = p x}).toReal ≤
+        1 - 1 / (2 : ℝ) ^ 2 := by
+  let p : BitString 2 → ZMod 2 := 0
+  let q : BitString 2 → ZMod 2 := monomial (ZMod 2) (univ : Finset (Fin 2))
+  have hp : p ∈ lowDegree (ZMod 2) (Fin 2) 2 := Submodule.zero_mem _
+  have hq : q ∈ lowDegree (ZMod 2) (Fin 2) 2 :=
+    monomial_mem_lowDegree (R := ZMod 2) (by decide)
+  have hqp : q ≠ p := fun h => by
+    have h1 := congrFun h (fun _ => true)
+    simp [p, q, monomial, bitVal] at h1
+  have hval :
+      ((PMF.uniformOfFintype (BitString 2)).toOuterMeasure {x | q x = p x}).toReal = 3 / 4 := by
+    rw [PMF.toOuterMeasure_uniformOfFintype_toReal]
+    have hcard : #{x : BitString 2 | q x = p x} = 3 := by decide
+    simp only [Set.mem_ofPred_eq, hcard, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool]
+    norm_num
+  exact ⟨hval, uniform_agree_le_of_mem_lowDegree hp hq hqp⟩
+
+-- Exercise 6.30(b) uniqueness separation on `n = 1, ℓ = 1`: 2 distinct points uniquely determine
+-- `x ↦ x 0` (`∃! c`), while 1 point leaves `0` and `x ↦ x 0` indistinguishable (`¬ ∃! c`).
+example :
+    let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+    let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+    let xOne : Fin 1 → BitString 1 := ![fun _ => false]
+    (∃! c, monomialMatrix 1 1 xFull *ᵥ c = fun i => p (xFull i)) ∧
+      ¬ ∃! c, monomialMatrix 1 1 xOne *ᵥ c = fun i => p (xOne i) := by
+  let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+  let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+  let xOne : Fin 1 → BitString 1 := ![fun _ => false]
+  have hp : p ∈ lowDegree (ZMod 2) (Fin 1) 1 :=
+    monomial_mem_lowDegree (R := ZMod 2) (by decide)
+  constructor
+  · rw [existsUnique_mulVec_monomialMatrix_iff hp xFull]
+    intro q _ hagree
+    funext y
+    by_cases hy : y 0 = false
+    · have hy' : y = xFull 0 := funext fun i => by
+        fin_cases i
+        exact hy
+      rw [hy']
+      exact hagree 0
+    · have hy' : y = xFull 1 := funext fun i => by
+        fin_cases i
+        cases h : y 0 <;> simp [xFull, h] at hy ⊢
+      rw [hy']
+      exact hagree 1
+  · rw [existsUnique_mulVec_monomialMatrix_iff hp xOne]
+    intro huniq
+    have h0 : (0 : BitString 1 → ZMod 2) = p :=
+      huniq 0 (Submodule.zero_mem _) fun i => by
+        fin_cases i
+        simp [p, xOne, monomial, bitVal]
+    have h1 := congrFun h0 (fun _ => true)
+    simp [p, monomial, bitVal] at h1
+
+-- Exercise 6.30(b)–(c) Word RAM cost bounds instantiated at `n = 2, ℓ = 1, δ = 1 / 4`.
+example :
+    cost (sampleCountConst 2 1) (2 * sampleCountConst 2 1) (monomialCount 2 1) ≤
+        11600 * 4 ^ 1 * 2 ^ (3 * 1) ∧
+      (trialCount (1 / 4 : ℝ) * cost (sampleCountHalf 2 1) (2 * sampleCountHalf 2 1)
+          (monomialCount 2 1) : ℝ) ≤
+        11100 * (4 : ℝ) ^ 1 * (2 : ℝ) ^ (3 * 1) * Real.log (1 / (1 / 4 : ℝ)) :=
+  ⟨cost_lowDegree_const_le (by omega),
+   boosted_lowDegree_cost_le (by omega) (by norm_num) (by norm_num)⟩
+
+-- Exercise 6.30(b) Word RAM execution check from an external module client (`exists_input` +
+-- `wordRAM_exactLearn_lowDegree_exec` on `n = 1, ℓ = 1, m = 2`).
+example :
+    let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+    let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+    ∃ state y,
+      Input zmod2EquivFin2
+        (system (s := monomialCount 1 1) (monomialMatrix 1 1 xFull) (fun i => p (xFull i)) 1)
+        2 (2 + monomialCount 1 1) state ∧
+      Cslib.WordRAM.ExecWithin 32 program state y (cost 2 (2 * 2) (monomialCount 1 1)) ∧
+      y.regs failed = 0 ∧
+      y.regs rankReg = monomialCount 1 1 := by
+  let p : BitString 1 → ZMod 2 := monomial (ZMod 2) ({0} : Finset (Fin 1))
+  let xFull : Fin 2 → BitString 1 := ![fun _ => false, fun _ => true]
+  have hp : p ∈ lowDegree (ZMod 2) (Fin 1) 1 :=
+    monomial_mem_lowDegree (R := ZMod 2) (by decide)
+  have hNm : monomialCount 1 1 ≤ 2 := by decide
+  obtain ⟨state, hinput⟩ := exists_input zmod2EquivFin2
+    (system (s := monomialCount 1 1) (monomialMatrix 1 1 xFull) (fun i => p (xFull i)) 1)
+    2 (2 + monomialCount 1 1)
+  have hN2 : monomialCount 1 1 = 2 := by decide
+  have hw : Cslib.WordRAM.Fits 32 (room (2 ^ 4) 2 (2 + monomialCount 1 1) (monomialCount 1 1)) := by
+    rw [hN2]
+    decide
+  obtain ⟨y, hexec, hfail, hrank, _⟩ := wordRAM_exactLearn_lowDegree_exec hp hNm xFull hinput hw
+  have huniq : ∀ q ∈ lowDegree (ZMod 2) (Fin 1) 1, (∀ i, q (xFull i) = p (xFull i)) → q = p := by
+    intro q _ hagree
+    funext y
+    by_cases hy : y 0 = false
+    · have hy' : y = xFull 0 := funext fun i => by
+        fin_cases i
+        exact hy
+      rw [hy']
+      exact hagree 0
+    · have hy' : y = xFull 1 := funext fun i => by
+        fin_cases i
+        cases h : y 0 <;> simp [xFull, h] at hy ⊢
+      rw [hy']
+      exact hagree 1
+  exact ⟨state, y, hinput, hexec, hfail, hrank.2 huniq⟩
+
+end LowDegreeF2Examples
 
 section AxiomGuards
 

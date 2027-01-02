@@ -56,10 +56,11 @@ register_result "homophonic-channel-neg-omega-zeta" where
     any time) and unique η-decodability for η = −ω and η = ζ (Definition 5.3; for η = ζ the \
     decoded schema is unique up to shift, and for a map f it is IsUniquelyZetaDecodable). \
     Proposition 5.1 on all word schemata: γ_{g,f} is stationary and satisfies P3 (no hypotheses) \
-    and P0 (g and f non-erasing). P1 and P2 are proved only on finite and right-infinite word \
-    schemata, in the entry homophonic-channel-correcting, which is the restriction of γ_{g,f} \
-    described by outputs_toChannel_generated; FullChannel has no form of P1, P2 for −ω and ζ. \
-    Theorem 5.2 for η = −ω and η = ζ: for f non-erasing with nonempty images, f is uniquely \
+    and P0 (g and f non-erasing). P1 and P2 are not in this entry: on finite and right-infinite \
+    word schemata they are in the entry homophonic-channel-correcting, which is the restriction \
+    of γ_{g,f} described by outputs_toChannel_generated, and on all word schemata, in the guarded \
+    form of p. 523, in the entry homophonic-channel-p1-p2-all-schemata. Theorem 5.2 for η = −ω \
+    and η = ζ: for f non-erasing with nonempty images, f is uniquely \
     η-decodable iff g(X) is (γ_{g,f}, η)-correcting for some injective g; the second statement \
     (every g ⊆ f works) is proved too. The source asks for a bijection g onto an η-code; here \
     injectivity is proved and the η-code property is part of η-correcting. The case −ω is reduced \

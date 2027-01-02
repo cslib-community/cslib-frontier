@@ -652,7 +652,7 @@ structure VecInput where
 /-- The encoding of a vectorization input (`encVecInput_apply`). -/
 enc_structure encVecInput (F : GroupActionFamily) : VecInput F where
   secParam : encUnary, params : F.encDesc,
-  target : (F.encElem params) using ((F.encElem params).injective)
+  target : (F.encElem params)
 
 /-- The input of a parallelization (GA-CDH) adversary: the security parameter, public parameters
 `d`, and two public elements `a ★ base` and `b ★ base`. -/
@@ -669,8 +669,8 @@ structure GACDHInput where
 /-- The encoding of a parallelization input (`encGACDHInput_apply`). -/
 enc_structure encGACDHInput (F : GroupActionFamily) : GACDHInput F where
   secParam : encUnary, params : F.encDesc,
-  leftElem : (F.encElem params) using ((F.encElem params).injective),
-  rightElem : (F.encElem params) using ((F.encElem params).injective)
+  leftElem : (F.encElem params),
+  rightElem : (F.encElem params)
 
 /-- The input of a GA-DDH distinguisher: a GA-CDH input together with a candidate shared element
 (either `(a + b) ★ base` in the real game or `c ★ base` in the random game). -/
@@ -682,9 +682,9 @@ structure GADDHInput extends F.GACDHInput where
 enc_structure encGADDHInput (F : GroupActionFamily) : GADDHInput F
     flattened toGACDHInput : (F.encGACDHInput) where
   secParam : encUnary, params : F.encDesc,
-  leftElem : (F.encElem params) using ((F.encElem params).injective),
-  rightElem : (F.encElem params) using ((F.encElem params).injective),
-  candidate : (F.encElem params) using ((F.encElem params).injective)
+  leftElem : (F.encElem params),
+  rightElem : (F.encElem params),
+  candidate : (F.encElem params)
 
 /-! ### Vectorization (GAIP), Parallelization (GA-CDH), and GA-DDH assumptions -/
 

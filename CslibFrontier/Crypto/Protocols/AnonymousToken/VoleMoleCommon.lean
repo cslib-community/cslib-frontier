@@ -227,6 +227,16 @@ the `24`-byte-truncated permutation output. -/
 /-- Concrete `u64` maximum single-field credit (`2^64 - 1`). -/
 abbrev u64Max : ℕ := 2 ^ 64 - 1
 
+/-- `u64Max` is strictly less than `2 ^ (8 * 8)`. -/
+theorem u64Max_lt_pow64 : u64Max < 2 ^ (8 * 8) :=
+  Nat.sub_lt (Nat.two_pow_pos 64) Nat.one_pos
+
+/-- Decoding the `64` little-endian bits of `natToFixedBytesLE 8 n` recovers `n` for
+`n ≤ u64Max`. -/
+theorem bitsToNat_u64 {n : ℕ} (hn : n ≤ u64Max) :
+    bitsToNat 64 (fixedBytesToBits (natToFixedBytesLE 8 n)) = n :=
+  bitsToNat_fixedBytesToBits_natToFixedBytesLE (k := 8) (Nat.lt_of_le_of_lt hn u64Max_lt_pow64)
+
 /-- Concrete `u16` maximum `max_shows` in `VOLE-IHAT` (`65535 = 2^16 - 1`), an extension aligned
 with `vole-mole-rs` beyond the pinned [VOLEIHAT2026] (`8869b725`) and [VoleMole2026] (`87af6871`)
 revisions. -/
