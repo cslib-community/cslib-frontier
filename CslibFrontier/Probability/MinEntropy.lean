@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Probability.Collision
 public import CslibFrontier.Probability.Entropy
 import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.RealExpect
+import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.StatisticalDistance
 
