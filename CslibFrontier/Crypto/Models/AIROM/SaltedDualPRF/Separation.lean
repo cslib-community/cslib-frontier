@@ -7,13 +7,16 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.DomSepCombiner
+public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.PRF
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Combiner
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.DomSepCombiner
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.UniformEval
 import CslibFrontier.Probability.PMF.UniformPi
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
@@ -56,7 +59,7 @@ witnesses covering every public security game in `SaltedDualPRF`.
 namespace Cslib.Crypto.AIROM.SaltedDualPRF
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Unsalted Table-Lookup Adversaries -/
 
@@ -115,59 +118,8 @@ public noncomputable def unsaltedDualPrfRightAdversary
   isQueryBounded_reindexAdversary dualPrfSwapEquiv.symm
     (isQueryBounded_unsaltedDualPrfLeftAdversary x0 x1 hS)
 
-private theorem reindexOnline_symm_cancel {D D' R γ α : Type} (e : D' ≃ D)
-    (B : γ → ProbOracleComp (fun _ : D' => R) α) :
-    reindexOnline e (reindexOnline e.symm B) = B := by
-  let h1 : (x : D') → ProbOracleComp (fun _ : D => R) R := fun x => ProbOracleComp.query (e x)
-  let h2 : (x : D) → ProbOracleComp (fun _ : D' => R) R := fun x => ProbOracleComp.query (e.symm x)
-  have haux (p : ProbOracleComp (fun _ : D' => R) α) :
-      ProbOracleComp.simulate h2 (ProbOracleComp.simulate h1 p) = p := by
-    induction p with
-    | pure a => simp [ProbOracleComp.simulate]
-    | liftBind q cont ih =>
-      rw [show PFunctor.FreeM.liftBind q cont = (OracleComp.query q >>= cont) from rfl,
-        ProbOracleComp.simulate_bind, ProbOracleComp.simulate_bind]
-      cases q with
-      | inl m =>
-        have hs {A B : Type} (f : A → ProbOracleComp (fun _ : B => R) R) :
-            ProbOracleComp.simulate f (OracleComp.query (Sum.inl m)) =
-              OracleComp.query (Sum.inl m) := by
-          rw [ProbOracleComp.simulate, OracleComp.substitute_query]
-          change ProbOracleComp.sample (ProbComp.unifFin m) = _
-          rw [ProbOracleComp.sample_eq_liftLeft, ProbComp.unifFin, OracleComp.liftLeft_query]
-        rw [hs h1, hs h2]
-        exact congrArg (OracleComp.query (Sum.inl m) >>= ·) (funext ih)
-      | inr r =>
-        have hstep1 : ProbOracleComp.simulate h1 (OracleComp.query (Sum.inr r)) =
-            ProbOracleComp.query (e r) := by
-          rw [ProbOracleComp.simulate, OracleComp.substitute_query]
-        have hstep2 : ProbOracleComp.simulate h2 (ProbOracleComp.query (e r)) =
-            OracleComp.query (Sum.inr r) := by
-          rw [show ProbOracleComp.query (e r) = OracleComp.query (Sum.inr (e r)) from rfl,
-            ProbOracleComp.simulate, OracleComp.substitute_query]
-          dsimp only [OracleComp.sumHandler, h2]
-          change (ProbOracleComp.query (e.symm (e r)) : ProbOracleComp (fun _ : D' => R) R) =
-            ProbOracleComp.query r
-          rw [e.symm_apply_apply]
-        rw [hstep1, hstep2]
-        exact congrArg (OracleComp.query (Sum.inr r) >>= ·) (funext ih)
-  funext c
-  exact haux (B c)
-
-private theorem reindexAdversary_symm_cancel {D D' R γ α : Type} {S : ℕ} (e : D' ≃ D)
-    (A : AIROMAdversary D' R S γ α) :
-    reindexAdversary e (reindexAdversary e.symm A) = A := by
-  cases A with
-  | mk pre onl =>
-    simp only [reindexAdversary, Equiv.symm_symm]
-    congr 1
-    · funext H
-      simp [e.symm_apply_apply]
-    · funext σ
-      exact reindexOnline_symm_cancel e (onl σ)
-
 private theorem expected_left_table_hits_ge
-    [Fintype K1] [Nonempty K1] [DecidableEq K1]
+    [Fintype K1] [DecidableEq K1]
     [Fintype K2] [DecidableEq K2]
     [Fintype Out] [Nonempty Out] [DecidableEq Out] (x0 x1 : K2) :
     ((Fintype.card Out : ℝ) / (Fintype.card K1 : ℝ)) *
@@ -442,6 +394,35 @@ private theorem combineLeftDistAdv_adv_ge :
     norm_num
   rw [Game.coe_advantage, hreal, hideal]
   norm_num
+
+/-- Closed `T = 1` distinguishing witness for `saltedDualPrfLeftRealGame 1` and
+`saltedDualPrfLeftRandGame 1`: advantage `1 / 4 > 0`. -/
+private example :
+    combineLeftDistAdv.IsQueryBounded 1 ∧
+    (1 / 4 : ℝ) ≤ (Game.advantage
+      (saltedDualPrfLeftRealGame 1 combineLeftDistAdv)
+      (saltedDualPrfLeftRandGame 1 combineLeftDistAdv) : ℝ) := by
+  obtain ⟨hr, hi⟩ := combineLeft_airom_eq combineLeftDistAdv
+  rw [← hr, ← hi]
+  exact ⟨combineLeftDistAdv_isQueryBounded, combineLeftDistAdv_adv_ge⟩
+
+/-- Closed `T = 1` distinguishing witness for `saltedDualPrfRightRealGame 1` and
+`saltedDualPrfRightRandGame 1` via key-swap symmetry. -/
+private example :
+    let A := reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv
+    A.IsQueryBounded 1 ∧
+    (1 / 4 : ℝ) ≤ (Game.advantage
+      (saltedDualPrfRightRealGame 1 A)
+      (saltedDualPrfRightRandGame 1 A) : ℝ) := by
+  intro A
+  refine ⟨isQueryBounded_reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv_isQueryBounded,
+    ?_⟩
+  have heq := airom_dualPrfRight_adv_eq_left (q := 1) A
+  rw [show A = reindexAdversary dualPrfSwapEquiv.symm combineLeftDistAdv from rfl,
+    dualPrfSwapAdversary, reindexAdversary_symm_cancel dualPrfSwapEquiv] at heq
+  obtain ⟨hr, hi⟩ := combineLeft_airom_eq combineLeftDistAdv
+  rw [heq, ← hr, ← hi]
+  exact combineLeftDistAdv_adv_ge
 
 /-- Closed `T = 1` distinguishing witness for `dualPrfCombineLeftRealGame` and
 `dualPrfCombineLeftIdealGame`: advantage `1 / 4 > 0`. -/

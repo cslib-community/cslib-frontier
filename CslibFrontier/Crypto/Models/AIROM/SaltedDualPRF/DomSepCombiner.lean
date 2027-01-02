@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Combiner
+public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Uniform
@@ -45,7 +45,8 @@ and symmetrically with `|K2|` via `domSepCombineSwapEquiv`.
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_domSepCombineLeft`: left-honest bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepRight_adv_eq_left`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_domSepCombineRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_domSepCombineRight_le_sqrt`,
@@ -55,7 +56,7 @@ and symmetrically with `|K2|` via `domSepCombineSwapEquiv`.
 namespace Cslib.Crypto.AIROM.SaltedDualPRF
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 section DomSepCombine
 
@@ -165,18 +166,11 @@ private theorem bfrom_domSep_hop_le {Salt X K Y Z Out State : Type} {P budget T 
     exact hk (Finset.mem_biUnion.mpr ⟨e a k z, Finset.mem_filter.mpr ⟨hz, ha⟩, by simp [hp]⟩)
   let blindEval a (f : Z → Out) y := idealEval a (f (idx y)) y
   rw [bfrom_salted_adv_eq_avg]
-  have hrew' : (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (Fintype.card K : ℝ)⁻¹ * ∑ k : K,
-      ∑ H, (O.toPMF H).toReal *
-        (Pr[(twoPhaseProg a (realEval a k) B).run fun q => pure (H q)] -
-          Pr[(ProbOracleComp.sample ($ᵗ Out) >>= fun r =>
-            twoPhaseProg a (idealEval a r) B).run fun q => pure (H q)]) =
-      (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, ∑ k : K, (PMF.uniformOfFintype K k).toReal *
-        ∑ H, (O.toPMF H).toReal *
-          (Pr[(twoPhaseProg a (realEval a k) B).run fun q => pure (H q)] -
-            Pr[(ProbOracleComp.sample ($ᵗ Out) >>= fun r =>
-              twoPhaseProg a (idealEval a r) B).run fun q => pure (H q)]) := by
-    simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-  rw [hrew']
+  conv_lhs =>
+    enter [1, 2, 2, a]
+    rw [Finset.mul_sum]
+    enter [2, k, 1]
+    rw [← Probability.PMF.uniformOfFintype_apply_toReal (α := K) k]
   refine (bfrom_weighted_resample_le O (PMF.uniformOfFintype K)
     (wmax := (Fintype.card K : ℝ)⁻¹)
     (fun k => (Probability.PMF.uniformOfFintype_apply_toReal k).le)
@@ -203,10 +197,7 @@ private theorem bfrom_domSep_hop_le {Salt X K Y Z Out State : Type} {P budget T 
         | inl p =>
           dsimp only
           rw [run_bind, run_bind, hrew a k H f p.1]
-      rw [show Pr[(twoPhaseProg a (realEval a k) B).run
-            fun q => pure (Function.extend (e a k) f H q)] =
-          Pr[(twoPhaseProg a (blindEval a f) B).run
-            fun q => pure (Function.extend (e a k) f H q)] from congrArg (fun p => Pr[p]) heq]
+      rw [congrArg (fun p => Pr[p]) heq]
       exact abs_run_agree_sub_le (Function.extend (e a k) f H) H
         (fun q => decide (liftDomProj a proj q = some k)) (fun q hq =>
           Function.extend_apply' _ _ _ fun ⟨z, hz⟩ => by
@@ -346,7 +337,9 @@ public theorem airom_domSepCombineLeft_le_sqrt {S T : ℕ}
   have hSalt_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hK1_pos : (0 : ℝ) < Fintype.card K1 := by exact_mod_cast Fintype.card_pos (α := K1)
   have hOut_pos : (0 : ℝ) < Fintype.card Out := by exact_mod_cast Fintype.card_pos (α := Out)
-  have hq_pos : 0 < q := by dsimp only [q]; positivity
+  have hq_pos : 0 < q := by
+    dsimp only [q]
+    positivity
   have h := airom_sqrt_of_exp_le
     (SK := (Fintype.card Salt : ℝ) / q) (num := ((S : ℝ) + slack) * T_exp)
     (rest := ((2 * T + 1 : ℕ) : ℝ) / (Fintype.card K1 : ℝ) +
@@ -488,8 +481,12 @@ private theorem domSep_asymp_step {S T Scard Kcard Ocard n : ℕ} {adv : ℝ}
     adv ≤ 3 * Real.sqrt ((((n + 2) * (2 * T + 2) : ℕ) : ℝ) *
         ((S : ℝ) / ((Scard : ℝ) * (Kcard : ℝ)) + (S : ℝ) / ((Scard : ℝ) * (Ocard : ℝ)))) +
       ((4 * T + 3 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((2 : ℝ) ^ (n + 1))⁻¹ := by
-  have hK_le : 1 / (Kcard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr; exact_mod_cast hK
-  have hO_le : 1 / (Ocard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr; exact_mod_cast hO
+  have hK_le : 1 / (Kcard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
+    gcongr
+    exact_mod_cast hK
+  have hO_le : 1 / (Ocard : ℝ) ≤ 1 / (2 : ℝ) ^ n := by
+    gcongr
+    exact_mod_cast hO
   have hrest : ((2 * T + 1 : ℕ) : ℝ) / (Kcard : ℝ) + ((2 * T : ℕ) : ℝ) / (Ocard : ℝ) ≤
       ((4 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
     calc _ ≤ ((2 * T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ n + ((2 * T : ℕ) : ℝ) / (2 : ℝ) ^ n := by

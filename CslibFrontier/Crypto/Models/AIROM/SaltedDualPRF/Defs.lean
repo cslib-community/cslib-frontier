@@ -76,6 +76,13 @@ over `H : Salt x ((K1 x K2) + (Out x Ctx)) -> Out`.
 
 ## Main results
 
+* `Cslib.Crypto.AIROM.SaltedDualPRF.run_reindexOnline`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.reindexOnline_symm_cancel`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.reindexAdversary_symm_cancel`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfromGame_reindex_eq`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.airomGame_reindex_eq`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.run_twoPhaseProg_reindex`: domain-reindexing and two-phase
+  commutation lemmas.
 * `Cslib.Crypto.AIROM.SaltedDualPRF.isQueryBounded_saltedDualPrfLeftRealExp`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.isQueryBounded_saltedDualPrfLeftRandExp`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.isQueryBounded_saltedDualPrfRightRealExp`,
@@ -446,6 +453,111 @@ variable [DecidableEq Salt] [Fintype K1] [Nonempty K1] [DecidableEq K1]
 end DomSepGames
 
 end DomSepExperiments
+
+/-! ### Reindexing Helpers -/
+
+/-- Evaluating a domain-reindexed program against `H'` matches running the original program against
+`H' . e.symm`. -/
+public theorem run_reindexOnline {D D' R γ α : Type} (e : D' ≃ D)
+    (B : γ → ProbOracleComp (fun _ : D => R) α) (c : γ) (H' : D' → R) :
+    (reindexOnline e B c).run (fun q => pure (H' q)) =
+      (B c).run (fun q => pure (H' (e.symm q))) := by
+  simp only [reindexOnline, run_simulate, run_query]
+
+/-- Reindexing an online algorithm along `e.symm` and then `e` recovers the original algorithm. -/
+public theorem reindexOnline_symm_cancel {D D' R γ α : Type} (e : D' ≃ D)
+    (B : γ → ProbOracleComp (fun _ : D' => R) α) :
+    reindexOnline e (reindexOnline e.symm B) = B := by
+  funext c
+  simp only [reindexOnline, ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_query,
+    Equiv.symm_symm, Equiv.symm_apply_apply, ProbOracleComp.simulate_query_self]
+
+/-- Reindexing an `AI-ROM` adversary along `e.symm` and then `e` recovers the original adversary. -/
+public theorem reindexAdversary_symm_cancel {D D' R γ α : Type} {S : ℕ} (e : D' ≃ D)
+    (A : AIROMAdversary D' R S γ α) :
+    reindexAdversary e (reindexAdversary e.symm A) = A := by
+  cases A with
+  | mk pre onl =>
+    simp only [reindexAdversary, Equiv.symm_symm]
+    congr 1
+    · funext H
+      simp [e.symm_apply_apply]
+    · funext σ
+      exact reindexOnline_symm_cancel e (onl σ)
+
+/-- Reindexing a `BitFixingOracle` preserves `bfromGame` when the experiment evaluation commutes
+with `e.symm`. -/
+public theorem bfromGame_reindex_eq {D D' R γ α γ' α' : Type} {P : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
+    [Fintype R] [Nonempty R]
+    (e : D' ≃ D) (O : BitFixingOracle D R P)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (exp' : (γ' → ProbOracleComp (fun _ : D' => R) α') → ProbOracleComp (fun _ : D' => R) Bool)
+    (B : γ → ProbOracleComp (fun _ : D => R) α)
+    (B' : γ' → ProbOracleComp (fun _ : D' => R) α')
+    (heq : ∀ H' : D' → R,
+      ProbComp.eval ((exp' B').run fun q => pure (H' q)) =
+        ProbComp.eval ((exp B).run fun q => pure (H' (e.symm q)))) :
+    bfromGame O exp B = bfromGame (O.reindex e) exp' B' := by
+  classical
+  have hsum : ∀ b : Bool,
+      (∑ H : D → R, (O.toPMF H).toReal *
+          (ProbComp.eval ((exp B).run fun q => pure (H q)) b).toReal) =
+        ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
+          (ProbComp.eval ((exp' B').run fun q => pure (H' q)) b).toReal := fun b =>
+    (O.sum_toReal_reindex e _).trans <| Finset.sum_congr rfl fun H' _ => by
+      simp only [Function.comp_apply, ← heq H']
+  refine PMF.ext fun b => ?_
+  have hr := hsum b
+  have htoReal : (bfromGame O exp B b).toReal = (bfromGame (O.reindex e) exp' B' b).toReal := by
+    simpa only [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal] using hr
+  have hfin1 : bfromGame O exp B b ≠ ⊤ := PMF.apply_ne_top _ _
+  have hfin2 : bfromGame (O.reindex e) exp' B' b ≠ ⊤ := PMF.apply_ne_top _ _
+  exact (ENNReal.toReal_eq_toReal_iff' hfin1 hfin2).mp htoReal
+
+/-- Reindexing an `AIROMAdversary` preserves `airomGame` when the experiment evaluation commutes
+with `e.symm`. -/
+public theorem airomGame_reindex_eq {D D' R γ α : Type} {S : ℕ}
+    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
+    [Fintype R] [Nonempty R]
+    (e : D' ≃ D)
+    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
+    (exp' : (γ → ProbOracleComp (fun _ : D' => R) α) → ProbOracleComp (fun _ : D' => R) Bool)
+    (A : AIROMAdversary D R S γ α)
+    (heq : ∀ (σ : BitString S) (H' : D' → R),
+      ProbComp.eval ((exp' (reindexOnline e (A.online σ))).run fun q => pure (H' q)) =
+        ProbComp.eval ((exp (A.online σ)).run fun q => pure (H' (e.symm q)))) :
+    airomGame exp A = airomGame exp' (reindexAdversary e A) := by
+  let eqv : (D' → R) ≃ (D → R) := Equiv.arrowCongr e (Equiv.refl R)
+  have hmap : (uniformOracle D' R).map eqv = uniformOracle D R := by
+    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv eqv
+  simp only [airomGame, reindexAdversary]
+  rw [← hmap, PMF.bind_map]
+  exact congrArg (PMF.bind (uniformOracle D' R)) (funext fun H' => (heq _ H').symm)
+
+/-- Evaluating a reindexed `twoPhaseProg` against `H'` matches running the original program against
+`H' . e.symm`. -/
+public theorem run_twoPhaseProg_reindex {D D' R X Salt State : Type} (e : D' ≃ D) (a : Salt)
+    (eval : X → ProbOracleComp (fun _ : D => R) R)
+    (eval' : X → ProbOracleComp (fun _ : D' => R) R)
+    (heval : ∀ x (H'' : D' → R), (eval' x).run (fun q => pure (H'' q)) =
+      (eval x).run (fun q => pure (H'' (e.symm q))))
+    (B : Salt × Option (State × R) → ProbOracleComp (fun _ : D => R) ((X × State) ⊕ Bool))
+    (H' : D' → R) :
+    (twoPhaseProg a eval' (reindexOnline e B)).run (fun q => pure (H' q)) =
+      (twoPhaseProg a eval B).run (fun q => pure (H' (e.symm q))) := by
+  unfold twoPhaseProg
+  simp only [run_bind, run_reindexOnline e B]
+  refine congrArg (_ >>= ·) (funext fun resp => ?_)
+  cases resp with
+  | inr _ => rfl
+  | inl p =>
+    dsimp only
+    rw [run_bind, run_bind, heval p.1 H']
+    refine congrArg (_ >>= ·) (funext fun y => ?_)
+    rw [run_bind, run_bind, run_reindexOnline e B]
+    refine congrArg (_ >>= ·) (funext fun r => ?_)
+    cases r <;> rfl
 
 /-! ### Query Bounds -/
 

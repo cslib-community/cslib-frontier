@@ -42,59 +42,20 @@ are proved by delegating to the left-key theorems through the key-swap equivalen
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_saltedDualPrfRight_le_sqrt`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfRight_adv_eq_left`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_saltedDualPrfRight`: right-key PRF bounds.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedDualPRF
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped NNReal Probability
 
 /-! ### Reindexing Equivalence Bridge -/
 
 section ReindexBridge
 
-private theorem run_simulate_equiv {D D' R α : Type} (e : D' ≃ D)
-    (p : ProbOracleComp (fun _ : D => R) α) (H' : D' → R) :
-    (ProbOracleComp.simulate (fun q => ProbOracleComp.query (e.symm q)) p).run
-        (fun q => pure (H' q)) =
-      p.run (fun q => pure (H' (e.symm q))) := by
-  let h : (q : D) → ProbOracleComp (fun _ : D' => R) R :=
-    fun q => ProbOracleComp.query (e.symm q)
-  change (ProbOracleComp.simulate h p).run (fun q => pure (H' q)) = _
-  induction p with
-  | pure a => simp [ProbOracleComp.simulate]
-  | liftBind q cont ih =>
-    rw [show PFunctor.FreeM.liftBind q cont = (OracleComp.query q >>= cont) from rfl,
-      ProbOracleComp.simulate_bind, run_bind, run_bind]
-    cases q with
-    | inl m =>
-      have hq : ProbOracleComp.simulate h (OracleComp.query (Sum.inl m)) =
-          OracleComp.query (Sum.inl m) := by
-        rw [ProbOracleComp.simulate, OracleComp.substitute_query]
-        change sample (ProbComp.unifFin m) = _
-        rw [sample_eq_liftLeft, ProbComp.unifFin, OracleComp.liftLeft_query]
-      rw [hq]
-      exact congrArg (OracleComp.query m >>= ·) (funext ih)
-    | inr r =>
-      have hq : ProbOracleComp.simulate h (OracleComp.query (Sum.inr r)) =
-          ProbOracleComp.query (e.symm r) := by
-        rw [ProbOracleComp.simulate, OracleComp.substitute_query]
-      rw [hq]
-      simp only [run_query, pure_bind]
-      exact ih (H' (e.symm r))
-
-/-- Evaluating a domain-reindexed program against `H'` matches running the original program against
-`H' . e.symm`. -/
-public theorem run_reindexOnline {D D' R γ α : Type} (e : D' ≃ D)
-    (B : γ → ProbOracleComp (fun _ : D => R) α) (c : γ) (H' : D' → R) :
-    (reindexOnline e B c).run (fun q => pure (H' q)) =
-      (B c).run (fun q => pure (H' (e.symm q))) :=
-  run_simulate_equiv e (B c) H'
-
-/-- Running `saltedPrfLoop` with reindexed online distinguisher matches running against
-`H' . e.symm`. -/
-public theorem run_saltedPrfLoop_reindex {D D' R Salt X State : Type} (e : D' ≃ D) (a : Salt)
+private theorem run_saltedPrfLoop_reindex {D D' R Salt X State : Type} (e : D' ≃ D) (a : Salt)
     (f : X → ProbOracleComp (fun _ : D => R) R)
     (f' : X → ProbOracleComp (fun _ : D' => R) R)
     (hf : ∀ x (H'' : D' → R),
@@ -115,56 +76,6 @@ public theorem run_saltedPrfLoop_reindex {D D' R Salt X State : Type} (e : D' �
       rw [run_bind, run_bind, hf p.1 H']
       exact congrArg (_ >>= ·) (funext fun t =>
         run_saltedPrfLoop_reindex e a f f' hf B H' r' (some (p.2, t)))
-
-/-- Reindexing a `BitFixingOracle` preserves `bfromGame` when the experiment evaluation commutes
-with `e.symm`. -/
-public theorem bfromGame_reindex_eq {D D' R γ α γ' α' : Type} {P : ℕ}
-    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
-    [Fintype R] [Nonempty R]
-    (e : D' ≃ D) (O : BitFixingOracle D R P)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (exp' : (γ' → ProbOracleComp (fun _ : D' => R) α') → ProbOracleComp (fun _ : D' => R) Bool)
-    (B : γ → ProbOracleComp (fun _ : D => R) α)
-    (B' : γ' → ProbOracleComp (fun _ : D' => R) α')
-    (heq : ∀ H' : D' → R,
-      ProbComp.eval ((exp' B').run fun q => pure (H' q)) =
-        ProbComp.eval ((exp B).run fun q => pure (H' (e.symm q)))) :
-    bfromGame O exp B = bfromGame (O.reindex e) exp' B' := by
-  classical
-  have hsum : ∀ b : Bool,
-      (∑ H : D → R, (O.toPMF H).toReal *
-          (ProbComp.eval ((exp B).run fun q => pure (H q)) b).toReal) =
-        ∑ H' : D' → R, ((O.reindex e).toPMF H').toReal *
-          (ProbComp.eval ((exp' B').run fun q => pure (H' q)) b).toReal := fun b =>
-    (O.sum_toReal_reindex e _).trans <| Finset.sum_congr rfl fun H' _ => by
-      simp only [Function.comp_apply, ← heq H']
-  refine PMF.ext fun b => ?_
-  have hr := hsum b
-  have htoReal : (bfromGame O exp B b).toReal = (bfromGame (O.reindex e) exp' B' b).toReal := by
-    simpa only [bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal] using hr
-  have hfin1 : bfromGame O exp B b ≠ ⊤ := PMF.apply_ne_top _ _
-  have hfin2 : bfromGame (O.reindex e) exp' B' b ≠ ⊤ := PMF.apply_ne_top _ _
-  exact (ENNReal.toReal_eq_toReal_iff' hfin1 hfin2).mp htoReal
-
-/-- Reindexing an `AIROMAdversary` preserves `airomGame` when the experiment evaluation commutes
-with `e.symm`. -/
-public theorem airomGame_reindex_eq {D D' R γ α : Type} {S : ℕ}
-    [Fintype D] [DecidableEq D] [Fintype D'] [DecidableEq D']
-    [Fintype R] [Nonempty R]
-    (e : D' ≃ D)
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (exp' : (γ → ProbOracleComp (fun _ : D' => R) α) → ProbOracleComp (fun _ : D' => R) Bool)
-    (A : AIROMAdversary D R S γ α)
-    (heq : ∀ (σ : BitString S) (H' : D' → R),
-      ProbComp.eval ((exp' (reindexOnline e (A.online σ))).run fun q => pure (H' q)) =
-        ProbComp.eval ((exp (A.online σ)).run fun q => pure (H' (e.symm q)))) :
-    airomGame exp A = airomGame exp' (reindexAdversary e A) := by
-  let eqv : (D' → R) ≃ (D → R) := Equiv.arrowCongr e (Equiv.refl R)
-  have hmap : (uniformOracle D' R).map eqv = uniformOracle D R := by
-    simpa [uniformOracle] using Probability.PMF.uniformOfFintype_map_equiv eqv
-  simp only [airomGame, reindexAdversary]
-  rw [← hmap, PMF.bind_map]
-  exact congrArg (PMF.bind (uniformOracle D' R)) (funext fun H' => (heq _ H').symm)
 
 private theorem rightRealExp_reindex_eq {Salt K1 K2 Out State : Type}
     [Fintype Salt] [Nonempty Salt] [Fintype K2] [Nonempty K2] (q : ℕ)
@@ -288,10 +199,9 @@ public theorem bfrom_saltedDualPrfLeft_le
 
 variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype K1] [Nonempty K1] [DecidableEq K1]
-  [Fintype K2] [Nonempty K2] [DecidableEq K2]
+  [Fintype K2] [DecidableEq K2]
   [Fintype Out] [Nonempty Out]
 
-omit [Nonempty K2] in
 /-- **AI-ROM Left-Key Adaptive Dual-PRF Bound (exponential form).** Valid for all `1 <= P` and
 `0 < slack`. -/
 public theorem airom_saltedDualPrfLeft_exp_le {S q T P : ℕ}
@@ -309,7 +219,6 @@ public theorem airom_saltedDualPrfLeft_exp_le {S q T P : ℕ}
     (fun _ hB => (isQueryBounded_saltedDualPrfLeftRandExp hB).mono (Nat.le_add_right _ _))
     A hA hP hslack fun O σ => bfrom_saltedDualPrfLeft_le O (A.online σ) (hA.online_bounded σ)
 
-omit [Nonempty K2] in
 /-- **AI-ROM Left-Key Adaptive Dual-PRF Bound (linear form).** Valid for all `1 <= P` and
 `0 < slack`. -/
 public theorem airom_saltedDualPrfLeft_le {S q T P : ℕ}
@@ -328,7 +237,6 @@ public theorem airom_saltedDualPrfLeft_le {S q T P : ℕ}
       2 * Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + q : ℕ) : ℝ) / (P : ℝ) := by ring
   linarith
 
-omit [Nonempty K2] in
 /-- **Pure-ROM (`S = 0`) Left-Key Adaptive Dual-PRF Bound.** Junk-free corollary with no
 presampling budget `P` or failure `slack` and no salt-size overhead. -/
 public theorem airom_saltedDualPrfLeft_zero_le {q T : ℕ}
@@ -345,7 +253,6 @@ public theorem airom_saltedDualPrfLeft_zero_le {q T : ℕ}
   simpa using bfrom_saltedDualPrfLeft_le (P := 0) (q := q) O0 (A.online Fin.elim0)
     (hA.online_bounded Fin.elim0)
 
-omit [Nonempty K2] in
 /-- **Balanced Square-Root `AI-ROM` Left-Key Adaptive Dual-PRF Bound.** Valid for all
 `S, q, T : Nat` and `slack > 0` at the single balanced budget
 `P* = max 1 (ceil (sqrt (((S + slack) * ((q + 1) * T + q)) * (|Salt| * |K1|))))`. -/
@@ -375,7 +282,7 @@ end LeftPRF
 
 /-- Algebraic single-step lift for sharp asymptotic dual-PRF security, splitting `S = 0` from
 `1 <= S` so no lower bound on `|Salt|` is required. -/
-public theorem dualPrf_asymp_step {S Texp Kcard Scard n : ℕ} {adv extra : ℝ}
+private theorem dualPrf_asymp_step {S Texp Kcard Scard n : ℕ} {adv extra : ℝ}
     (hS_pos : 0 < Scard) (hK : 2 ^ n ≤ Kcard)
     (hzero : S = 0 → adv ≤ extra)
     (hsqrt : adv ≤ (1 + 2 * Real.log 2) *
@@ -484,11 +391,10 @@ section RightPRF
 
 variable {Salt K1 K2 Out State : Type}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype K1] [Nonempty K1] [DecidableEq K1]
+  [Fintype K1] [DecidableEq K1]
   [Fintype K2] [Nonempty K2] [DecidableEq K2]
   [Fintype Out] [Nonempty Out]
 
-omit [Nonempty K1] in
 /-- **BF-ROM Right-Key Adaptive Dual-PRF Bound.** Proved by key-swap reduction to
 `bfrom_saltedDualPrfLeft_le`. -/
 public theorem bfrom_saltedDualPrfRight_le {P q T : ℕ}
@@ -506,7 +412,7 @@ public theorem bfrom_saltedDualPrfRight_le {P q T : ℕ}
   exact bfrom_saltedDualPrfLeft_le (O.reindex dualPrfSwapEquiv) (dualPrfSwapOnline B)
     (isQueryBounded_reindexOnline dualPrfSwapEquiv hB)
 
-omit [Nonempty K1] in
+/-- Key-swap equality reducing right-key adaptive dual-PRF advantage to left-key advantage. -/
 public theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
       (Salt × Option (State × Out)) ((K1 × State) ⊕ Bool)) :
@@ -518,7 +424,6 @@ public theorem airom_dualPrfRight_adv_eq_left {S q : ℕ}
       airomGame_reindex_eq dualPrfSwapEquiv _ _ A (fun σ => rightRandExp_reindex_eq q (A.online σ))]
   rfl
 
-omit [Nonempty K1] in
 /-- **AI-ROM Right-Key Adaptive Dual-PRF Bound (exponential form).** -/
 public theorem airom_saltedDualPrfRight_exp_le {S q T P : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
@@ -534,7 +439,6 @@ public theorem airom_saltedDualPrfRight_exp_le {S q T P : ℕ}
   exact airom_saltedDualPrfLeft_exp_le (dualPrfSwapAdversary A)
     (isQueryBounded_reindexAdversary dualPrfSwapEquiv hA) hP hslack
 
-omit [Nonempty K1] in
 /-- **AI-ROM Right-Key Adaptive Dual-PRF Bound (linear form).** -/
 public theorem airom_saltedDualPrfRight_le {S q T P : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
@@ -549,7 +453,6 @@ public theorem airom_saltedDualPrfRight_le {S q T P : ℕ}
   exact airom_saltedDualPrfLeft_le (dualPrfSwapAdversary A)
     (isQueryBounded_reindexAdversary dualPrfSwapEquiv hA) hP hslack
 
-omit [Nonempty K1] in
 /-- **Pure-ROM (`S = 0`) Right-Key Adaptive Dual-PRF Bound.** -/
 public theorem airom_saltedDualPrfRight_zero_le {q T : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out 0
@@ -561,7 +464,6 @@ public theorem airom_saltedDualPrfRight_zero_le {q T : ℕ}
   exact airom_saltedDualPrfLeft_zero_le (dualPrfSwapAdversary A)
     (isQueryBounded_reindexAdversary dualPrfSwapEquiv hA)
 
-omit [Nonempty K1] in
 /-- **Balanced Square-Root `AI-ROM` Right-Key Adaptive Dual-PRF Bound.** -/
 public theorem airom_saltedDualPrfRight_le_sqrt {S q T : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S

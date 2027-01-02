@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.PRF
+public import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.Defs
+import CslibFrontier.Crypto.Models.AIROM.SaltedDualPRF.PRF
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Tactic.Negligible
 
 /-!
 # Robust Key-Combiner IND$ Security for Salted Dual-PRF
@@ -31,14 +32,15 @@ and symmetrically with `|K2|`. Left-honest bounds follow as exact `q = 1` coroll
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedDualPRF.run_twoPhaseProg_reindex`: reindexing helper for two-phase
-  combiner programs (shared with `DomSepCombiner.lean`).
+* `Cslib.Crypto.AIROM.SaltedDualPRF.combineLeft_airom_eq`: exact equality between the left-honest
+  combiner games and the `q = 1` left-key adaptive PRF games.
 * `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_dualPrfCombineLeft_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineLeft_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineLeft_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineLeft_le_sqrt`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.negligible_airom_dualPrfCombineLeft`: left-honest IND$ bounds.
-* `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_dualPrfCombineRight_le`,
+* `Cslib.Crypto.AIROM.SaltedDualPRF.airom_combineRight_adv_eq_left`,
+  `Cslib.Crypto.AIROM.SaltedDualPRF.bfrom_dualPrfCombineRight_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_exp_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_zero_le`,
   `Cslib.Crypto.AIROM.SaltedDualPRF.airom_dualPrfCombineRight_le_sqrt`,
@@ -64,30 +66,6 @@ private theorem twoPhase_eq_prfLoop_one {D R X Salt State : Type} (a : Salt)
     refine congrArg (eval p.1 >>= ·) (funext fun y => ?_)
     rw [AdaptivePRF.saltedPrfLoop]
     refine congrArg (B (a, some (p.2, y)) >>= ·) (funext fun r => ?_)
-    cases r <;> rfl
-
-/-- Evaluating a reindexed `twoPhaseProg` against `H'` matches running the original program against
-`H' . e.symm`. -/
-public theorem run_twoPhaseProg_reindex {D D' R X Salt State : Type} (e : D' ≃ D) (a : Salt)
-    (eval : X → ProbOracleComp (fun _ : D => R) R)
-    (eval' : X → ProbOracleComp (fun _ : D' => R) R)
-    (heval : ∀ x (H'' : D' → R), (eval' x).run (fun q => pure (H'' q)) =
-      (eval x).run (fun q => pure (H'' (e.symm q))))
-    (B : Salt × Option (State × R) → ProbOracleComp (fun _ : D => R) ((X × State) ⊕ Bool))
-    (H' : D' → R) :
-    (twoPhaseProg a eval' (reindexOnline e B)).run (fun q => pure (H' q)) =
-      (twoPhaseProg a eval B).run (fun q => pure (H' (e.symm q))) := by
-  unfold twoPhaseProg
-  simp only [run_bind, run_reindexOnline e B]
-  refine congrArg (_ >>= ·) (funext fun resp => ?_)
-  cases resp with
-  | inr _ => rfl
-  | inl p =>
-    dsimp only
-    rw [run_bind, run_bind, heval p.1 H']
-    refine congrArg (_ >>= ·) (funext fun y => ?_)
-    rw [run_bind, run_bind, run_reindexOnline e B]
-    refine congrArg (_ >>= ·) (funext fun r => ?_)
     cases r <;> rfl
 
 /-! ### Direct `saltedDualPrf` Robust Key-Combiner IND$ Bounds -/
@@ -172,7 +150,8 @@ private theorem combineLeft_bfrom_eq {P : ℕ}
    congrArg (PMF.bind O.toPMF) (funext fun H => combineLeftIdeal_eval_eq B H)⟩
 
 omit [Nonempty K2] in
-private theorem combineLeft_airom_eq {S : ℕ}
+/-- The left-honest combiner `AI-ROM` games coincide with the `q = 1` left-key PRF games. -/
+public theorem combineLeft_airom_eq {S : ℕ}
     (A : AIROMAdversary (DualPrfDomain Salt K1 K2) Out S
       (Salt × Option (State × Out)) ((K2 × State) ⊕ Bool)) :
     dualPrfCombineLeftRealGame A = saltedDualPrfLeftRealGame 1 A ∧
