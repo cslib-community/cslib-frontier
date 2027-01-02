@@ -38,7 +38,7 @@ the stateless session ticket scheme of `CslibFrontier.Crypto.Models.AIROM.Salted
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Ticket Secrecy and Integrity Experiments -/
 
@@ -276,17 +276,17 @@ private theorem isQueryBounded_ticketCcaIdealLoop [Fintype N] [Nonempty N]
     (a : Salt) {B : TicketOnline Salt K N RNonce State n}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ (r : ℕ) (st : Option (State × TicketReply N n)),
-      (ticketCcaIdealLoop a B r st).IsQueryBounded ((r + 1) * (T + 2))
+      (ticketCcaIdealLoop a B r st).IsQueryBounded ((r + 1) * T)
   | 0, st => by
     unfold ticketCcaIdealLoop
-    refine ((hB (a, st)).bind (m := 2) fun resp => ?_).mono (by simp)
+    refine ((hB (a, st)).bind (m := 0) fun resp => ?_).mono (by simp)
     cases resp with
-    | inl _ => exact .pure false 2
-    | inr b => exact .pure b 2
+    | inl _ => exact .pure false 0
+    | inr b => exact .pure b 0
   | r' + 1, st => by
     unfold ticketCcaIdealLoop
-    have heq : T + (2 + (r' + 1) * (T + 2)) = (r' + 2) * (T + 2) := by ring
-    refine ((hB (a, st)).bind (m := 2 + (r' + 1) * (T + 2)) fun resp => ?_).mono heq.le
+    have heq : T + (r' + 1) * T = (r' + 2) * T := by ring
+    refine ((hB (a, st)).bind (m := (r' + 1) * T) fun resp => ?_).mono heq.le
     cases resp with
     | inr b => exact .pure b _
     | inl qry => cases qry with
@@ -294,7 +294,7 @@ private theorem isQueryBounded_ticketCcaIdealLoop [Fintype N] [Nonempty N]
         exact ((IsQueryBounded.sample ($ᵗ SessionTicket N n)).bind fun tk =>
           isQueryBounded_ticketCcaIdealLoop a hB r' (some (st', .inl tk))).mono (by omega)
       | openTk _ st' =>
-        exact (isQueryBounded_ticketCcaIdealLoop a hB r' (some (st', .inr none))).mono (by omega)
+        exact isQueryBounded_ticketCcaIdealLoop a hB r' (some (st', .inr none))
 
 /-- `ticketCcaRealExp q` lifts a per-round `T`-query adversary to `(q + 1) * (T + 2)` queries. -/
 public theorem isQueryBounded_ticketCcaRealExp [Fintype Salt] [Nonempty Salt] [Fintype K]
@@ -306,11 +306,11 @@ public theorem isQueryBounded_ticketCcaRealExp [Fintype Salt] [Nonempty Salt] [F
     (IsQueryBounded.sample ($ᵗ K)).bind fun k_s =>
       isQueryBounded_ticketCcaRealLoop a k_s hB q [] none
 
-/-- `ticketCcaIdealExp q` lifts a per-round `T`-query adversary to `(q + 1) * (T + 2)` queries. -/
+/-- `ticketCcaIdealExp q` lifts a per-round `T`-query adversary to `(q + 1) * T` queries. -/
 public theorem isQueryBounded_ticketCcaIdealExp [Fintype Salt] [Nonempty Salt] [Fintype N]
     [Nonempty N] {B : TicketOnline Salt K N RNonce State n}
     (hB : ∀ c, (B c).IsQueryBounded T) :
-    (ticketCcaIdealExp q B).IsQueryBounded ((q + 1) * (T + 2)) := by
+    (ticketCcaIdealExp q B).IsQueryBounded ((q + 1) * T) := by
   unfold ticketCcaIdealExp
   simpa using (IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
     isQueryBounded_ticketCcaIdealLoop a hB q none

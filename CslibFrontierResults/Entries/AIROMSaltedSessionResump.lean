@@ -38,20 +38,23 @@ register_result "airom-salted-session-resump-defs" where
     with zero advantage at q = 0."
 
 register_result "airom-salted-session-resump-tickets" where
-  title := "Salted session-ticket INT-CTXT, IND$-CPA, and IND-CCA bounds in BF-ROM and AI-ROM"
+  title := "Salted session-ticket INT-CTXT, IND$-CPA, and IND-CCA bounds in BF-ROM, ROM, and AI-ROM"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
     Cslib.Crypto.AIROM.SaltedSessionResump.bfrom_ticketIntCtxt_le,
+    Cslib.Crypto.AIROM.SaltedSessionResump.rom_ticketIntCtxt_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketIntCtxt_zero_advice_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketIntCtxt_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.negligible_airom_ticketIntCtxt,
     Cslib.Crypto.AIROM.SaltedSessionResump.bfrom_ticketCpa_le,
+    Cslib.Crypto.AIROM.SaltedSessionResump.rom_ticketCpa_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketCpa_zero_advice_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketCpa_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.negligible_airom_ticketCpa,
     Cslib.Crypto.AIROM.SaltedSessionResump.bfrom_ticketCca_le,
+    Cslib.Crypto.AIROM.SaltedSessionResump.rom_ticketCca_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketCca_zero_advice_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.airom_ticketCca_le,
     Cslib.Crypto.AIROM.SaltedSessionResump.negligible_airom_ticketCca

@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IndCpa
 import CslibFrontier.Crypto.Models.AIROM.SaltedAE.IntCtxt
 import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.TicketBridge
+import CslibFrontier.Crypto.Models.AIROM.Transport
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -32,7 +33,7 @@ This module proves concrete `(P, T)`-`BF-ROM`, junk-free pure-`ROM` and `S = 0` 
   `airom_ticketCca_le`, `negligible_airom_ticketCca`).
 
 All bounds are obtained by projecting `ResumpDomain` onto `SaltedAEDomain` via
-`CslibFrontier.Crypto.AIROM.SaltedSessionResump.OracleBridge` and `TicketBridge`.
+`CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.OracleBridge` and `TicketBridge`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
@@ -278,7 +279,8 @@ public theorem airom_ticketCca_le {S : ℕ}
   classical
   have h := airom_to_bfrom_distinguish_of_le (ticketCcaRealExp q) (ticketCcaIdealExp q)
     (fun _ hB => isQueryBounded_ticketCcaRealExp hB)
-    (fun _ hB => isQueryBounded_ticketCcaIdealExp hB)
+    (fun _ hB => (isQueryBounded_ticketCcaIdealExp hB).mono
+      (Nat.mul_le_mul_left _ (Nat.le_add_right T 2)))
     A hA hP hslack (fun O σ => bfrom_ticketCca_le O (A.online σ) (hA.online_bounded σ))
   unfold ticketCcaRealGame ticketCcaIdealGame
   refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
@@ -321,7 +323,8 @@ public theorem airom_ticketCpa_le {S : ℕ}
   classical
   have h := airom_to_bfrom_distinguish_of_le (ticketCpaRealExp q) (ticketCpaIdealExp q)
     (fun _ hB => isQueryBounded_ticketCcaRealExp (isQueryBounded_embedTicketCpaOnline hB))
-    (fun _ hB => isQueryBounded_ticketCcaIdealExp (isQueryBounded_embedTicketCpaOnline hB))
+    (fun _ hB => (isQueryBounded_ticketCcaIdealExp (isQueryBounded_embedTicketCpaOnline hB)).mono
+      (Nat.mul_le_mul_left _ (Nat.le_add_right T 2)))
     A hA hP hslack (fun O σ => bfrom_ticketCpa_le O (A.online σ) (hA.online_bounded σ))
   unfold ticketCpaRealGame ticketCpaIdealGame
   refine (le_of_eq (congrArg NNReal.toReal (congrArg₂ Game.advantage ?_ ?_))).trans h
@@ -340,76 +343,99 @@ variable {Salt K N RNonce State : ℕ → Type} {len S q T : ℕ → ℕ}
   [∀ lam, Fintype (N lam)] [∀ lam, Nonempty (N lam)]
   [∀ lam, Fintype (RNonce lam)]
 
+private theorem ticketIntCtxt_sum_le (S q T SKCard KCard len lam : ℕ)
+    (hKn : 2 ^ lam ≤ KCard) (hSKCard : KCard ≤ SKCard) (hLenn : lam ≤ len) :
+    (((S + (lam + 1)) * (q * (T + 2)) : ℕ) : ℝ) / (SKCard : ℝ) +
+        ((q * T : ℕ) : ℝ) / (KCard : ℝ) + (q : ℝ) / (2 ^ len : ℝ) ≤
+      (q : ℝ) * ((T : ℝ) + 2) * ((S : ℝ) / (SKCard : ℝ)) +
+        (((lam : ℝ) + 1) * ((q : ℝ) * ((T : ℝ) + 2)) + (q : ℝ) * (T : ℝ) + (q : ℝ)) /
+          (2 : ℝ) ^ lam := by
+  have hpow : (2 : ℝ) ^ lam ≤ (SKCard : ℝ) := by exact_mod_cast hKn.trans hSKCard
+  have ht1 : (((S + (lam + 1)) * (q * (T + 2)) : ℕ) : ℝ) / (SKCard : ℝ) ≤
+      (q : ℝ) * ((T : ℝ) + 2) * ((S : ℝ) / (SKCard : ℝ)) +
+        ((lam : ℝ) + 1) * ((q : ℝ) * ((T : ℝ) + 2)) / (2 : ℝ) ^ lam := by
+    rw [show (((S + (lam + 1)) * (q * (T + 2)) : ℕ) : ℝ) / (SKCard : ℝ) =
+      (q : ℝ) * ((T : ℝ) + 2) * ((S : ℝ) / (SKCard : ℝ)) +
+        ((lam : ℝ) + 1) * ((q : ℝ) * ((T : ℝ) + 2)) / (SKCard : ℝ) by push_cast; ring]
+    exact add_le_add_right (div_le_div_of_nonneg_left (by positivity) (by positivity) hpow) _
+  have ht2 := div_le_div_of_nonneg_left (Nat.cast_nonneg (α := ℝ) (q * T))
+    (by positivity) (by exact_mod_cast hKn : (2 : ℝ) ^ lam ≤ KCard)
+  have ht3 := div_le_div_of_nonneg_left (Nat.cast_nonneg (α := ℝ) q) (by positivity)
+    (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn : (2 : ℝ) ^ lam ≤ (2 ^ len : ℝ))
+  push_cast at ht1 ht2 ⊢
+  rw [add_div, add_div]
+  linarith
+
 /-- **Asymptotic `AI-ROM` Ticket `INT-CTXT` Security.** -/
 public theorem negligible_airom_ticketIntCtxt
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
-    (hSK : ∀ᶠ lam in Filter.atTop,
-      S lam * 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (K lam))
+    (hSK : Negligible fun lam =>
+      (S lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0)))
     (hK : ∀ᶠ lam in Filter.atTop, 2 ^ lam ≤ Fintype.card (K lam))
     (hLen : ∀ᶠ lam in Filter.atTop, lam ≤ len lam)
     (A : ∀ lam, TicketAdversary (Salt lam) (K lam) (N lam) (RNonce lam) (State lam)
       (len lam) (S lam))
     (hA : ∀ᶠ lam in Filter.atTop, (A lam).IsQueryBounded (T lam)) :
     Negligible (fun lam => Game.succProbability (ticketIntCtxtGame (q lam) (A lam))) := by
-  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 2) * (q lam * (T lam + 2)) + q lam * T lam + q lam)
+  let poly : ℕ → ℕ := fun lam => 2 * ((lam + 1) * (q lam * (T lam + 2)) + q lam * T lam + q lam)
+  let qPoly : ℕ → ℕ := fun lam => 2 * (q lam * (T lam + 2))
   have hpoly : PolynomiallyBounded poly := by fun_prop
-  have hle : ∀ᶠ lam in Filter.atTop,
-      (Game.succProbability (ticketIntCtxtGame (q lam) (A lam)) : ℝ) ≤
-        (poly lam : ℝ) / (2 : ℝ) ^ lam + ((2 : ℝ) ^ (lam + 1))⁻¹ := by
-    filter_upwards [hSK, hK, hLen, hA] with lam hSKn hKn hLenn hAn
-    by_cases hq0 : q lam = 0
-    · rw [hq0, show Game.succProbability (ticketIntCtxtGame 0 (A lam)) = 0 by
-        simp [ticketIntCtxtGame, airomGame, ticketIntCtxtExp, ticketIntCtxtLoop,
-          Game.succProbability]]
-      simp only [NNReal.coe_zero]
-      positivity
-    · set P : ℕ := (S lam + (lam + 1)) * (q lam * (T lam + 2))
-      have hP : 1 ≤ P := Nat.mul_pos (Nat.add_pos_right _ (Nat.succ_pos _))
-        (Nat.mul_pos (Nat.pos_of_ne_zero hq0) (Nat.succ_pos _))
-      have hb := airom_ticketIntCtxt_le (q := q lam) (P := P) (A lam) hAn hP
-        (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity)
-      have hexp : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) *
-          ((q lam * (T lam + 2) : ℕ) : ℝ) / (P : ℝ)) ≤ 2 := by
-        refine (Real.exp_le_exp.mpr <| (div_le_iff₀ (by exact_mod_cast hP)).mpr ?_).trans_eq
-          (Real.exp_log two_pos)
+  have hqPoly : PolynomiallyBounded qPoly := by fun_prop
+  have hδ : Negligible fun lam =>
+      (qPoly lam : ℝ≥0) *
+        ((S lam : ℝ≥0) / ((Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0))) +
+      ((poly lam : ℝ≥0) / (2 : ℝ≥0) ^ lam + ((2 : ℝ≥0) ^ (lam + 1))⁻¹) :=
+    (hSK.polynomiallyBounded_mul hqPoly).add (by negligible)
+  refine negligible_of_eventually_le hδ ?_
+  filter_upwards [hK, hLen, hA] with lam hKn hLenn hAn
+  rw [← NNReal.coe_le_coe]
+  by_cases hq0 : q lam = 0
+  · rw [hq0, show Game.succProbability (ticketIntCtxtGame 0 (A lam)) = 0 by
+      simp [ticketIntCtxtGame, airomGame, ticketIntCtxtExp, ticketIntCtxtLoop,
+        Game.succProbability]]
+    positivity
+  · set P : ℕ := (S lam + (lam + 1)) * (q lam * (T lam + 2))
+    have hP : 1 ≤ P := Nat.mul_pos (Nat.add_pos_right _ (Nat.succ_pos _))
+      (Nat.mul_pos (Nat.pos_of_ne_zero hq0) (Nat.succ_pos _))
+    have hb := airom_ticketIntCtxt_le (q := q lam) (P := P) (A lam) hAn hP
+      (slack := ((lam + 1 : ℕ) : ℝ)) (by positivity)
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    refine hb.trans ?_
+    have hexp : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam : ℝ) + 1)) *
+        ((q lam : ℝ) * ((T lam : ℝ) + 2)) / (P : ℝ)) ≤ 2 :=
+      (Real.exp_le_exp.mpr <| (div_le_iff₀ (by exact_mod_cast hP)).mpr (by
         dsimp [P]
         push_cast
         ring_nf
-        rfl
-      have hpow : 2 ^ lam ≤ Fintype.card (Salt lam) * Fintype.card (K lam) :=
-        hKn.trans (Nat.le_mul_of_pos_left _ Fintype.card_pos)
-      have hSK_nat : (S lam + (lam + 1)) * 2 ^ lam ≤
-          (lam + 2) * (Fintype.card (Salt lam) * Fintype.card (K lam)) := by nlinarith
-      have ht1 : (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) ≤
-          (((lam + 2) * (q lam * (T lam + 2)) : ℕ) : ℝ) / (2 : ℝ) ^ lam := by
-        rw [div_le_div_iff₀ (by positivity) (by positivity)]
-        have hmul : (q lam * (T lam + 2)) * ((S lam + (lam + 1)) * 2 ^ lam) ≤
-            (lam + 2) * (q lam * (T lam + 2)) * (Fintype.card (Salt lam) * Fintype.card (K lam)) :=
-          (Nat.mul_le_mul_left (q lam * (T lam + 2)) hSK_nat).trans_eq (by ring)
-        refine (by exact_mod_cast hmul :
-          (q lam * (T lam + 2) : ℝ) * ((S lam + (lam + 1) : ℝ) * (2 : ℝ) ^ lam) ≤ _).trans_eq' ?_
-        dsimp [P]
-        push_cast
-        ring
-      have ht2 : ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) ≤
-          ((q lam * T lam : ℕ) : ℝ) / (2 : ℝ) ^ lam :=
-        div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity) (by exact_mod_cast hKn)
-      have ht3 : (q lam : ℝ) / (2 ^ len lam : ℝ) ≤ (q lam : ℝ) / (2 : ℝ) ^ lam :=
-        div_le_div_of_nonneg_left (Nat.cast_nonneg _) (by positivity)
-          (by exact_mod_cast Nat.pow_le_pow_right two_pos hLenn)
-      rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-      refine hb.trans ?_
-      have hrhs : 2 * ((((lam + 2) * (q lam * (T lam + 2)) : ℕ) : ℝ) / (2 : ℝ) ^ lam +
-          ((q lam * T lam : ℕ) : ℝ) / (2 : ℝ) ^ lam + (q lam : ℝ) / (2 : ℝ) ^ lam) =
-          (poly lam : ℝ) / (2 : ℝ) ^ lam := by
-        dsimp [poly]
-        push_cast
-        ring
-      have hnn : 0 ≤ (P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
+        rfl)).trans_eq (Real.exp_log two_pos)
+    have hsum := ticketIntCtxt_sum_le (S lam) (q lam) (T lam)
+      (Fintype.card (Salt lam) * Fintype.card (K lam)) (Fintype.card (K lam)) (len lam) lam
+      hKn (Nat.le_mul_of_pos_left _ Fintype.card_pos) hLenn
+    dsimp only [poly, qPoly]
+    simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
+      NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
+    push_cast at hsum ⊢
+    have h2 : Real.exp (Real.log 2 * ((S lam : ℝ) + ((lam : ℝ) + 1)) *
+        ((q lam : ℝ) * ((T lam : ℝ) + 2)) / (P : ℝ)) *
+        ((P : ℝ) / ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ)) +
           ((q lam * T lam : ℕ) : ℝ) / (Fintype.card (K lam) : ℝ) +
-          (q lam : ℝ) / (2 ^ len lam : ℝ) := by positivity
-      nlinarith
-  negligible eventually hle
+          (q lam : ℝ) / (2 ^ len lam : ℝ)) ≤
+        2 * ((q lam : ℝ) * ((T lam : ℝ) + 2) * ((S lam : ℝ) /
+          ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
+        (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
+          (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam) :=
+      mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity)
+    have h2' := h2.trans_eq (by ring :
+      2 * ((q lam : ℝ) * ((T lam : ℝ) + 2) * ((S lam : ℝ) /
+        ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
+      (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
+        (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam) =
+      2 * ((q lam : ℝ) * ((T lam : ℝ) + 2)) * ((S lam : ℝ) /
+        ((Fintype.card (Salt lam) : ℝ) * (Fintype.card (K lam) : ℝ))) +
+      2 * (((lam : ℝ) + 1) * ((q lam : ℝ) * ((T lam : ℝ) + 2)) +
+        (q lam : ℝ) * (T lam : ℝ) + (q lam : ℝ)) / (2 : ℝ) ^ lam)
+    push_cast at h2'
+    linarith
 
 private theorem ticketCca_err_le (q T K N : ℕ) (len lam : ℕ)
     (hKn : 2 ^ lam ≤ K) (hNn : 2 ^ lam ≤ N) (hLenn : lam ≤ len) :

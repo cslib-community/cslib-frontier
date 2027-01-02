@@ -9,29 +9,45 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.Defs
-public import CslibFrontier.Crypto.Models.AIROM.Transport
+import CslibFrontier.Crypto.Models.AIROM.Transport
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
 # Oracle-Split Bridge Between `ResumpDomain` and `SaltedAEDomain`
 
 This module splits the session-resumption oracle domain `ResumpDomain Salt K N RNonce n` into
 the AEAD domain `SaltedAEDomain Salt K N n` and the resumption-key domain
-`ResKdfDomain Salt RNonce n = Salt x BitString n x (RNonce x RNonce)`, transports
-`BitFixingOracle` and `uniformOracle` across the sum decomposition, and provides stateless
-simulation handlers (`aeSimHandler`, `resSimHandler`) via `ProbOracleComp.simulate`.
+`ResKdfDomain Salt RNonce n = Salt × BitString n × (RNonce × RNonce)`, transports
+`BitFixingOracle` and `uniformOracle` across the sum decomposition (`toPMF_split_eq`,
+`uniformOracle_split_eq`), provides stateless simulation handlers (`aeSimHandler`, `resSimHandler`)
+via `ProbOracleComp.simulate`, and adapts `ResumpOnline` adversaries to `SaltedAEOnline`
+(`toAEResumpOnline`, `isQueryBounded_toAEResumpOnline`).
 
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedSessionResump.ResKdfDomain`: resumption key-derivation oracle domain.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.resumpDomEquiv`: domain equivalence into
-  `SaltedAEDomain + ResKdfDomain`.
+  `SaltedAEDomain ⊕ ResKdfDomain`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.splitAE`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.splitRes`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.combineOracle`: `BitFixingOracle` projections.
+  `Cslib.Crypto.AIROM.SaltedSessionResump.splitRes`: `BitFixingOracle` projections.
+* `Cslib.Crypto.AIROM.SaltedSessionResump.combineOracle`: recombines plain `SaltedAEDomain` and
+  `ResKdfDomain` oracle functions into an oracle function on `ResumpDomain`.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.aeSimHandler`,
   `Cslib.Crypto.AIROM.SaltedSessionResump.resSimHandler`: single-branch oracle handlers.
 * `Cslib.Crypto.AIROM.SaltedSessionResump.ticketToAE`,
-  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketOfAE`: ticket/ciphertext conversions.
+  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketOfAE`,
+  `Cslib.Crypto.AIROM.SaltedSessionResump.ticketEquivAE`: ticket/ciphertext conversions.
+* `Cslib.Crypto.AIROM.SaltedSessionResump.ARState`,
+  `Cslib.Crypto.AIROM.SaltedSessionResump.aeStepFrom`,
+  `Cslib.Crypto.AIROM.SaltedSessionResump.toAEResumpOnline`: `ResumpOnline` to `SaltedAEOnline`
+  adapter (using `lookupTicket` from `Defs`).
+
+## Main results
+
+* `Cslib.Crypto.AIROM.SaltedSessionResump.toPMF_split_eq`,
+  `Cslib.Crypto.AIROM.SaltedSessionResump.uniformOracle_split_eq`: independent oracle splitting.
+* `Cslib.Crypto.AIROM.SaltedSessionResump.isQueryBounded_toAEResumpOnline`: query-bound
+  preservation for the `SaltedAEOnline` adapter.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
@@ -39,7 +55,7 @@ namespace Cslib.Crypto.AIROM.SaltedSessionResump
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped ENNReal Probability
 
-/-- Resumption key-derivation oracle domain `Salt x BitString n x (RNonce x RNonce)`. -/
+/-- Resumption key-derivation oracle domain `Salt × BitString n × (RNonce × RNonce)`. -/
 public abbrev ResKdfDomain (Salt RNonce : Type) (n : ℕ) : Type :=
   Salt × BitString n × (RNonce × RNonce)
 
@@ -107,76 +123,20 @@ private theorem card_splitAE_add_splitRes {Salt K N RNonce : Type} {n P : ℕ}
     [Fintype N] [DecidableEq N] [Fintype RNonce] [DecidableEq RNonce]
     (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P) :
     O.fixed.card = (splitAE O).fixed.card + (splitRes O).fixed.card := by
-  classical
-  have h1 : (splitAE O).fixed.card =
-      (Finset.univ.filter fun d => d ∈ O.fixed ∧ ∃ x, resumpDomEquiv d = .inl x).card :=
-    Finset.card_bij (fun x _ => resumpDomEquiv.symm (.inl x))
-      (fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hx).2,
-        x, by simp⟩)
-      (fun _ _ _ _ h => Sum.inl_injective (resumpDomEquiv.symm.injective h))
+  have hbij : O.fixed.card = ((splitAE O).fixed.disjSum (splitRes O).fixed).card :=
+    Finset.card_bij (fun d _ => resumpDomEquiv d)
       (fun d hd => by
-        obtain ⟨hdO, x, hx⟩ := (Finset.mem_filter.mp hd).2
-        have hdx : resumpDomEquiv.symm (.inl x) = d := hx ▸ resumpDomEquiv.symm_apply_apply d
-        exact ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hdx ▸ hdO⟩, hdx⟩)
-  have h2 : (splitRes O).fixed.card =
-      (Finset.univ.filter fun d => d ∈ O.fixed ∧ ∃ y, resumpDomEquiv d = .inr y).card :=
-    Finset.card_bij (fun y _ => resumpDomEquiv.symm (.inr y))
-      (fun y hy => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hy).2,
-        y, by simp⟩)
-      (fun _ _ _ _ h => Sum.inr_injective (resumpDomEquiv.symm.injective h))
-      (fun d hd => by
-        obtain ⟨hdO, y, hy⟩ := (Finset.mem_filter.mp hd).2
-        have hdy : resumpDomEquiv.symm (.inr y) = d := hy ▸ resumpDomEquiv.symm_apply_apply d
-        exact ⟨y, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hdy ▸ hdO⟩, hdy⟩)
-  rw [h1, h2, ← Finset.card_union_of_disjoint (by
-    rw [Finset.disjoint_filter]
-    intro d _ ⟨_, x, hx⟩ ⟨_, y, hy⟩
-    simp [hx] at hy)]
-  congr 1
-  ext d
-  simp only [Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-  cases resumpDomEquiv d with
-  | inl x => simp
-  | inr y => simp
-
-private theorem combineOracle_eq_iff {Salt K N RNonce : Type} {n : ℕ}
-    (H : ResumpDomain Salt K N RNonce n → BitString n)
-    (H₁ : SaltedAEDomain Salt K N n → BitString n)
-    (H₂ : ResKdfDomain Salt RNonce n → BitString n)
-    (h1 : ∀ x, H₁ x = H (resumpDomEquiv.symm (.inl x)))
-    (h2 : ∀ y, H₂ y = H (resumpDomEquiv.symm (.inr y)))
-    (H₁' : SaltedAEDomain Salt K N n → BitString n)
-    (H₂' : ResKdfDomain Salt RNonce n → BitString n) :
-    combineOracle H₁' H₂' = H ↔ H₁' = H₁ ∧ H₂' = H₂ := by
-  refine ⟨fun h => ⟨funext fun x => ?_, funext fun y => ?_⟩, ?_⟩
-  · simpa [combineOracle, h1 x] using congrFun h (resumpDomEquiv.symm (.inl x))
-  · simpa [combineOracle, h2 y] using congrFun h (resumpDomEquiv.symm (.inr y))
-  · rintro ⟨h1', h2'⟩
-    subst h1'
-    subst h2'
-    funext d
-    change Sum.elim H₁' H₂' (resumpDomEquiv d) = H d
-    cases h : resumpDomEquiv d with
-    | inl x => simp [h1 x, h ▸ resumpDomEquiv.symm_apply_apply d]
-    | inr y => simp [h2 y, h ▸ resumpDomEquiv.symm_apply_apply d]
-
-private theorem toPMF_split_fixed_iff {Salt K N RNonce : Type} {n P : ℕ}
-    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
-    [Fintype N] [DecidableEq N] [Fintype RNonce] [DecidableEq RNonce]
-    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
-    (H : ResumpDomain Salt K N RNonce n → BitString n) :
-    (∀ d ∈ O.fixed, H d = O.vals d) ↔
-      (∀ x ∈ (splitAE O).fixed, H (resumpDomEquiv.symm (.inl x)) = (splitAE O).vals x) ∧
-        (∀ y ∈ (splitRes O).fixed, H (resumpDomEquiv.symm (.inr y)) = (splitRes O).vals y) := by
-  refine ⟨fun h => ⟨fun x hx => h _ (Finset.mem_filter.mp hx).2,
-      fun y hy => h _ (Finset.mem_filter.mp hy).2⟩, fun ⟨h1, h2⟩ d hd => ?_⟩
-  cases h : resumpDomEquiv d with
-  | inl x =>
-    have hd' : resumpDomEquiv.symm (.inl x) = d := h ▸ resumpDomEquiv.symm_apply_apply d
-    simpa [splitAE, hd'] using h1 x (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
-  | inr y =>
-    have hd' : resumpDomEquiv.symm (.inr y) = d := h ▸ resumpDomEquiv.symm_apply_apply d
-    simpa [splitRes, hd'] using h2 y (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
+        cases h : resumpDomEquiv d with
+        | inl x =>
+          have hdx : resumpDomEquiv.symm (.inl x) = d := h ▸ resumpDomEquiv.symm_apply_apply d
+          simpa [splitAE, Finset.mem_disjSum, hdx] using hd
+        | inr y =>
+          have hdy : resumpDomEquiv.symm (.inr y) = d := h ▸ resumpDomEquiv.symm_apply_apply d
+          simpa [splitRes, Finset.mem_disjSum, hdy] using hd)
+      (fun _ _ _ _ h => resumpDomEquiv.injective h)
+      (fun s hs => ⟨resumpDomEquiv.symm s, by cases s <;> simpa [splitAE, splitRes] using hs,
+        resumpDomEquiv.apply_symm_apply s⟩)
+  simpa [Finset.card_disjSum] using hbij
 
 private theorem toPMF_split_toReal {Salt K N RNonce : Type} {n P : ℕ}
     [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K]
@@ -188,34 +148,41 @@ private theorem toPMF_split_toReal {Salt K N RNonce : Type} {n P : ℕ}
         (splitRes O).toPMF (fun y => H (resumpDomEquiv.symm (.inr y)))).toReal := by
   classical
   rw [ENNReal.toReal_mul, toPMF_apply_eq, toPMF_apply_eq, toPMF_apply_eq]
-  have hfix := toPMF_split_fixed_iff O H
+  have hfix : (∀ d ∈ O.fixed, H d = O.vals d) ↔
+      (∀ x ∈ (splitAE O).fixed, H (resumpDomEquiv.symm (.inl x)) = (splitAE O).vals x) ∧
+        (∀ y ∈ (splitRes O).fixed, H (resumpDomEquiv.symm (.inr y)) = (splitRes O).vals y) := by
+    refine ⟨fun h => ⟨fun x hx => h _ (Finset.mem_filter.mp hx).2,
+        fun y hy => h _ (Finset.mem_filter.mp hy).2⟩, fun ⟨h1, h2⟩ d hd => ?_⟩
+    cases h : resumpDomEquiv d with
+    | inl x =>
+      have hd' : resumpDomEquiv.symm (.inl x) = d := h ▸ resumpDomEquiv.symm_apply_apply d
+      simpa [splitAE, hd'] using h1 x (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
+    | inr y =>
+      have hd' : resumpDomEquiv.symm (.inr y) = d := h ▸ resumpDomEquiv.symm_apply_apply d
+      simpa [splitRes, hd'] using h2 y (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hd' ▸ hd⟩)
   have hcard_fix := card_splitAE_add_splitRes O
   have hcard_dom : Fintype.card (ResumpDomain Salt K N RNonce n) =
       Fintype.card (SaltedAEDomain Salt K N n) + Fintype.card (ResKdfDomain Salt RNonce n) := by
     simpa [Fintype.card_sum] using Fintype.card_congr (@resumpDomEquiv Salt K N RNonce n)
-  have hsub : Fintype.card (ResumpDomain Salt K N RNonce n) - O.fixed.card =
-      (Fintype.card (SaltedAEDomain Salt K N n) - (splitAE O).fixed.card) +
-        (Fintype.card (ResKdfDomain Salt RNonce n) - (splitRes O).fixed.card) := by
-    have ha : (splitAE O).fixed.card ≤ Fintype.card (SaltedAEDomain Salt K N n) :=
-      Finset.card_le_univ _
-    have hr : (splitRes O).fixed.card ≤ Fintype.card (ResKdfDomain Salt RNonce n) :=
-      Finset.card_le_univ _
-    omega
-  have ite_t {P : Prop} {inst : Decidable P} (a : ℝ) (h : P) : @ite ℝ P inst a 0 = a := by
-    simp [h]
-  have ite_f {P : Prop} {inst : Decidable P} (a : ℝ) (h : ¬ P) : @ite ℝ P inst a 0 = 0 := by
-    simp [h]
+  have ha : (splitAE O).fixed.card ≤ Fintype.card (SaltedAEDomain Salt K N n) :=
+    Finset.card_le_univ _
+  have hr : (splitRes O).fixed.card ≤ Fintype.card (ResKdfDomain Salt RNonce n) :=
+    Finset.card_le_univ _
   by_cases h0 : ∀ d ∈ O.fixed, H d = O.vals d
   · obtain ⟨h1, h2⟩ := hfix.mp h0
-    rw [ite_t _ h0, ite_t _ h1, ite_t _ h2, hsub, pow_add, ← div_div, div_eq_mul_one_div]
-  · rw [ite_f _ h0]
+    simp only [ite_eq_left h0, ite_eq_left h1, ite_eq_left h2]
+    rw [show Fintype.card (ResumpDomain Salt K N RNonce n) - O.fixed.card =
+        (Fintype.card (SaltedAEDomain Salt K N n) - (splitAE O).fixed.card) +
+          (Fintype.card (ResKdfDomain Salt RNonce n) - (splitRes O).fixed.card) by omega,
+      pow_add, ← div_div, div_eq_mul_one_div]
+  · simp only [ite_eq_right h0]
     by_cases h1 : ∀ x ∈ (splitAE O).fixed,
         H (resumpDomEquiv.symm (.inl x)) = (splitAE O).vals x
     · have h2 : ¬ ∀ y ∈ (splitRes O).fixed,
           H (resumpDomEquiv.symm (.inr y)) = (splitRes O).vals y :=
         fun h => h0 (hfix.mpr ⟨h1, h⟩)
-      rw [ite_f _ h2, mul_zero]
-    · rw [ite_f _ h1, zero_mul]
+      simp only [ite_eq_right h2, mul_zero]
+    · simp only [ite_eq_right h1, zero_mul]
 
 /-- `O.toPMF` factors as the independent product of `(splitAE O).toPMF` and `(splitRes O).toPMF`. -/
 public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
@@ -228,7 +195,18 @@ public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
   ext H
   let H₁ : SaltedAEDomain Salt K N n → BitString n := fun x => H (resumpDomEquiv.symm (.inl x))
   let H₂ : ResKdfDomain Salt RNonce n → BitString n := fun y => H (resumpDomEquiv.symm (.inr y))
-  have heq := combineOracle_eq_iff H H₁ H₂ (fun _ => rfl) (fun _ => rfl)
+  have heq (H₁' H₂') : combineOracle H₁' H₂' = H ↔ H₁' = H₁ ∧ H₂' = H₂ :=
+    ⟨fun h =>
+      ⟨funext fun x => by
+        have hx := congrFun h (resumpDomEquiv.symm (.inl x))
+        simpa [combineOracle, H₁] using hx,
+       funext fun y => by
+        have hy := congrFun h (resumpDomEquiv.symm (.inr y))
+        simpa [combineOracle, H₂] using hy⟩,
+     fun ⟨h1, h2⟩ => funext fun d => by
+      subst h1; subst h2
+      change Sum.elim H₁ H₂ (resumpDomEquiv d) = H d
+      cases h : resumpDomEquiv d <;> simp [H₁, H₂, h ▸ resumpDomEquiv.symm_apply_apply d]⟩
   have hcomb : combineOracle H₁ H₂ = H := (heq H₁ H₂).mpr ⟨rfl, rfl⟩
   rw [PMF.bind_apply, tsum_eq_single H₁]
   · rw [PMF.map_apply, tsum_eq_single H₂]
@@ -236,12 +214,10 @@ public theorem toPMF_split_eq {Salt K N RNonce : Type} {n P : ℕ}
       exact (ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _)
         (ENNReal.mul_ne_top (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _))).mp
         (toPMF_split_toReal O H)
-    · intro H₂' hne
-      exact ite_eq_right fun h => hne ((heq H₁ H₂').mp h.symm).2
+    · exact fun H₂' hne => ite_eq_right fun h => hne ((heq H₁ H₂').mp h.symm).2
   · intro H₁' hne
     rw [PMF.map_apply, tsum_eq_zero_iff.mpr, mul_zero]
-    intro H₂'
-    exact ite_eq_right fun h => hne ((heq H₁' H₂').mp h.symm).1
+    exact fun H₂' => ite_eq_right fun h => hne ((heq H₁' H₂').mp h.symm).1
 
 /-- `uniformOracle` on `ResumpDomain` factors as the independent product of uniform oracles on
 `SaltedAEDomain` and `ResKdfDomain`. -/
@@ -340,31 +316,6 @@ public theorem run_simulate_resSimHandler {Salt K N RNonce α : Type} {n : ℕ}
   | inl x => simp
   | inr y => simp
 
-/-- Simulating a `T`-query computation through a `1`-query handler preserves the `T`-query
-bound. -/
-public theorem isQueryBounded_simulate_one {D₁ D₂ R α : Type}
-    {h : D₁ → ProbOracleComp (fun _ : D₂ => R) R} (hh : ∀ d, (h d).IsQueryBounded 1)
-    {p : ProbOracleComp (fun _ : D₁ => R) α} {T : ℕ} (hp : p.IsQueryBounded T) :
-    (ProbOracleComp.simulate h p).IsQueryBounded T := by
-  induction hp with
-  | pure v m => exact .pure v m
-  | liftBind q cont m hq ih =>
-    rw [ProbOracleComp.simulate_bind]
-    cases q with
-    | inl d =>
-      have hq0 : ProbOracleComp.simulate h (OracleComp.query (Sum.inl d)) =
-          ProbOracleComp.sample (ProbComp.unifFin d) := by
-        simp [ProbOracleComp.simulate]
-      rw [hq0]
-      exact ((IsQueryBounded.sample (ProbComp.unifFin d)).bind (m := m) fun r => ih r).mono
-        (by simp)
-    | inr d =>
-      have hq1 : ProbOracleComp.simulate h (OracleComp.query (Sum.inr d)) = h d := by
-        simp [ProbOracleComp.simulate]
-      rw [hq1]
-      have hd : (h d).IsQueryBounded 1 := hh d
-      simpa only [Sum.elim_inr, Nat.add_comm 1 m] using hd.bind (m := m) fun r => ih r
-
 /-- Convert a `SessionTicket` to a `SaltedAECiphertext`. -/
 @[expose] public def ticketToAE {N : Type} {n : ℕ} (tk : SessionTicket N n) :
     SaltedAECiphertext N n :=
@@ -396,17 +347,10 @@ public theorem map_ticketToAE_uniformOfFintype {N : Type} {n : ℕ} [Fintype N] 
       PMF.uniformOfFintype (N × BitString n × BitString n) :=
     Probability.PMF.uniformOfFintype_map_equiv (SessionTicket.equivProd N n)
   rw [← Probability.PMF.uniformOfFintype_prod, ← Probability.PMF.uniformOfFintype_prod] at he
-  simpa only [PMF.map_comp, PMF.map_bind, Function.comp_def,
-    show (fun x : SessionTicket N n => (⟨x.nonce, x.body, x.tag⟩ : SaltedAECiphertext N n)) =
-      ticketToAE from rfl] using
-    congrArg (PMF.map fun p : N × BitString n × BitString n =>
-      (⟨p.1, p.2.1, p.2.2⟩ : SaltedAECiphertext N n)) he
-
-/-- Look up the stored resumption master secret for `tk` in `table` (newest entry first). -/
-@[expose] public def lookupTicket {N : Type} {n : ℕ} [DecidableEq N]
-    (table : List (SessionTicket N n × BitString n)) (tk : SessionTicket N n) :
-    Option (BitString n) :=
-  (table.find? fun p => decide (p.1 = tk)).map Prod.snd
+  have hres := congrArg (PMF.map fun (r, c, t) => (⟨r, c, t⟩ : SaltedAECiphertext N n)) he
+  rw [PMF.map_comp, PMF.map_bind] at hres
+  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def] at hres
+  exact hres
 
 /-- If `lookupTicket table tk = some rms`, then `(tk, rms)` is in `table`. -/
 public theorem mem_of_lookupTicket_eq_some {N : Type} {n : ℕ} [DecidableEq N]
@@ -489,7 +433,7 @@ private theorem isQueryBounded_aeStepFrom {Salt K N RNonce State : Type} {n T : 
     (stB : Option (State × ResumpReply N RNonce n)) :
     (aeStepFrom H_res B a table stB).IsQueryBounded T := by
   unfold aeStepFrom
-  refine ((isQueryBounded_simulate_one (isQueryBounded_aeSimHandler H_res) (hB (a, stB))).bind
+  refine ((IsQueryBounded.simulate (isQueryBounded_aeSimHandler H_res) (hB (a, stB))).bind
     (m := 0) fun resp => ?_).mono (by simp)
   cases resp with
   | done b => exact OracleComp.IsCostBounded.pure (Sum.inr b) 0

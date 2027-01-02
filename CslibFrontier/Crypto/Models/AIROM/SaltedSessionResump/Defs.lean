@@ -131,6 +131,12 @@ public instance {N : Type} {n : ℕ} [Fintype N] : Fintype (SessionTicket N n) :
 public instance {N : Type} {n : ℕ} [Nonempty N] : Nonempty (SessionTicket N n) :=
   ⟨⟨Classical.arbitrary N, 0, 0⟩⟩
 
+/-- Look up the stored resumption master secret for `tk` in `table` (newest entry first). -/
+@[expose] public def lookupTicket {N : Type} {n : ℕ} [DecidableEq N]
+    (table : List (SessionTicket N n × BitString n)) (tk : SessionTicket N n) :
+    Option (BitString n) :=
+  (table.find? fun p => decide (p.1 = tk)).map Prod.snd
+
 /-- Server seals resumption master secret `rms` into a stateless ticket under salt `a`, key `k_s`,
 and ticket nonce `r`. -/
 @[expose] public def sealTicket {Salt K N RNonce : Type} {n : ℕ} (a : Salt) (k_s : K)

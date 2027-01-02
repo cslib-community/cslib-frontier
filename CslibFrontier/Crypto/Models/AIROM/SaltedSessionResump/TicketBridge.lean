@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAE.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.OracleBridge
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.TicketDefs
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
 # Bridging Ticket Security Loops to `SaltedAE`
@@ -65,7 +66,7 @@ public theorem isQueryBounded_toAETicketOnline {T : ℕ}
     {B : TicketOnline Salt K N RNonce State n} (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ c, (toAETicketOnline H_res B c).IsQueryBounded T := fun (a, st) => by
   unfold toAETicketOnline
-  refine ((isQueryBounded_simulate_one (isQueryBounded_aeSimHandler H_res) (hB (a, _))).bind
+  refine ((IsQueryBounded.simulate (isQueryBounded_aeSimHandler H_res) (hB (a, _))).bind
     (m := 0) fun resp => ?_).mono (by omega)
   cases resp with
   | inr b => exact OracleComp.IsCostBounded.pure (Sum.inr b) 0
@@ -95,7 +96,7 @@ public theorem isQueryBounded_toAETicketCpaOnline {T : ℕ}
         ((BitString n × State) ⊕ Bool)}
     (hB : ∀ c, (B c).IsQueryBounded T) :
     ∀ c, (toAETicketCpaOnline H_res B c).IsQueryBounded T := fun (a, _) =>
-  isQueryBounded_simulate_one (isQueryBounded_aeSimHandler H_res) (hB (a, _))
+  IsQueryBounded.simulate (isQueryBounded_aeSimHandler H_res) (hB (a, _))
 
 /-- Embedding a CPA ticket adversary commutes with `toAETicketOnline`. -/
 public theorem toAETicketOnline_embed_eq
@@ -177,33 +178,20 @@ public theorem run_ticketIntCtxtLoop_eq [Fintype N] [Nonempty N]
         have htag : combineOracle H_ae H_res (a, .ticketTag k_s tk.nonce tk.body) =
             H_ae (a, k_s, .inr (tk.nonce, tk.body)) := rfl
         rw [htag]
-        by_cases h : tk.tag = H_ae (a, k_s, .inr (tk.nonce, tk.body))
-        · have hdec : (won || open scoped Classical in decide (tk ∉ log ∧
+        have hdec : (won || open scoped Classical in decide (tk ∉ log ∧
               (if tk.tag = H_ae (a, k_s, .inr (tk.nonce, tk.body)) then
                 some (tk.body + combineOracle H_ae H_res (a, ResumpInput.ticketPad k_s tk.nonce))
               else none).isSome = true)) =
               (won || open scoped Classical in decide (ticketToAE tk ∉ log.map ticketToAE ∧
                 H_ae (a, k_s, .inr ((ticketToAE tk).nonce, (ticketToAE tk).body)) =
                   (ticketToAE tk).tag)) := by
-            classical
-            congr 2
-            rw [ticketToAE_mem_map_iff]
-            simp [ticketToAE, h]
-          rw [hdec]
-          exact run_ticketIntCtxtLoop_eq H_ae H_res a k_s B r' log _ _
-        · have hdec : (won || open scoped Classical in decide (tk ∉ log ∧
-              (if tk.tag = H_ae (a, k_s, .inr (tk.nonce, tk.body)) then
-                some (tk.body + combineOracle H_ae H_res (a, ResumpInput.ticketPad k_s tk.nonce))
-              else none).isSome = true)) =
-              (won || open scoped Classical in decide (ticketToAE tk ∉ log.map ticketToAE ∧
-                H_ae (a, k_s, .inr ((ticketToAE tk).nonce, (ticketToAE tk).body)) =
-                  (ticketToAE tk).tag)) := by
-            classical
-            congr 2
-            rw [ticketToAE_mem_map_iff]
+          classical
+          congr 2
+          rw [ticketToAE_mem_map_iff]
+          by_cases h : tk.tag = H_ae (a, k_s, .inr (tk.nonce, tk.body)) <;>
             simp [ticketToAE, h, eq_comm]
-          rw [hdec]
-          exact run_ticketIntCtxtLoop_eq H_ae H_res a k_s B r' log _ _
+        rw [hdec]
+        exact run_ticketIntCtxtLoop_eq H_ae H_res a k_s B r' log _ _
 
 /-- `ticketCcaRealLoop` matches `saltedAECcaRealLoop` under `combineOracle` and
 `toAETicketOnline`. -/

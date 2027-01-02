@@ -21,7 +21,8 @@ import Mathlib.Tactic.Positivity
 # Unsalted Preprocessing Attacks, Salted-vs-Unsalted Separation, and Non-Vacuity Witnesses
 
 Constructs concrete zero-online-query preprocessing distinguishers against the unsalted
-(`Salt = Unit`) stateless session-ticket encryption and cross-session resumption experiments:
+(`Salt = Unit`, `N = Unit`) stateless session-ticket encryption and cross-session resumption
+experiments:
 
 * `unsaltedTicketCpaAdversary`: stores the `|K|`-element valid `(body, tag)` image of
   `k_s |-> sealTicket () k_s H () 0` in `S >= 2^n * 2^n` advice bits, achieving `IND$-CPA`
@@ -30,15 +31,56 @@ Constructs concrete zero-online-query preprocessing distinguishers against the u
   `{ (c, H ((), .ticketTag k_s () c)) }` in `S >= 2^n * 2^n` advice bits, achieving resumption
   `IND$` advantage at least `1 - |K| / 2^n`.
 
-Combining these with `airom_ticketCpa_le` and `airom_resump_sqrt_le` yields concrete separation
-witnesses (`>= 1 / 2` unsalted vs `< 1 / 4` salted), alongside closed `T = 1` non-vacuity and
-asymptotic instantiation witnesses.
+Combining these with `airom_ticketCpa_le` and `airom_resump_sqrt_le` yields ceteris paribus
+salted-vs-unsalted separation witnesses (`>= 1 / 2` for `Salt = Unit` vs `< 1 / 4` for
+`Salt = BitString 32`, holding all other parameters identical), alongside closed `T = 1`
+non-vacuity and asymptotic instantiation witnesses.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedSessionResump
 
 open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
+
+/-! ### Shared `airomGame` Averaging and `SessionTicket Unit` Counting Helpers -/
+
+private theorem airomGame_prob_eq_one_of_forall {D R : Type} {S : ℕ} {I O : Type}
+    [Fintype D] [Fintype R] [Nonempty R] {inst : DecidableEq D}
+    (exp : (I → ProbOracleComp (fun _ : D => R) O) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S I O)
+    (hinner : ∀ H : D → R, Pr[(exp (A.online (A.preprocess H))).run fun x => pure (H x)] = 1) :
+    Pr[@airomGame D R I O _ inst _ _ S exp A] = 1 := by
+  classical
+  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
+    (airomGame_congr_decEq inst inferInstance exp A)).trans ?_
+  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
+  simp_rw [hinner, mul_one]
+  exact Probability.PMF.sum_toReal _
+
+private theorem airomGame_prob_le_of_forall {D R : Type} {S : ℕ} {I O : Type}
+    [Fintype D] [Fintype R] [Nonempty R] {inst : DecidableEq D}
+    (exp : (I → ProbOracleComp (fun _ : D => R) O) → ProbOracleComp (fun _ : D => R) Bool)
+    (A : AIROMAdversary D R S I O) {c : ℝ}
+    (hinner : ∀ H : D → R, Pr[(exp (A.online (A.preprocess H))).run fun x => pure (H x)] ≤ c) :
+    Pr[@airomGame D R I O _ inst _ _ S exp A] ≤ c := by
+  classical
+  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
+    (airomGame_congr_decEq inst inferInstance exp A)).trans_le ?_
+  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
+  exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hinner H)
+    ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
+
+private theorem card_sessionTicket_unit (n : ℕ) :
+    Fintype.card (SessionTicket Unit n) = 2 ^ n * 2 ^ n := by
+  rw [Fintype.card_congr (SessionTicket.equivProd Unit n), Fintype.card_prod,
+    Fintype.card_prod, Fintype.card_unique, one_mul]
+  simp [BitString]
+
+private theorem sum_pure_sessionTicket_unit {n : ℕ} (f : BitString n × BitString n → Bool) :
+    ∑ tk : SessionTicket Unit n, ((PMF.pure (f (tk.body, tk.tag))) true).toReal =
+      ((Finset.univ.filter fun tk : SessionTicket Unit n => f (tk.body, tk.tag) = true).card :
+        ℝ) := by
+  simp [PMF.pure_apply, apply_ite ENNReal.toReal]
 
 /-! ### Unsalted Ticket `IND$-CPA` Separation -/
 
@@ -56,7 +98,8 @@ private noncomputable def unsaltedTicketTable {K RNonce : Type} [Fintype K] {n :
   fun p => decide (∃ k_s : K,
     (sealTicket () k_s H () 0).body = p.1 ∧ (sealTicket () k_s H () 0).tag = p.2)
 
-/-- Zero-RO-query preprocessing distinguisher against unsalted (`Salt = Unit`) ticket `IND$-CPA`. -/
+/-- Zero-RO-query preprocessing distinguisher against unsalted (`Salt = Unit, N = Unit`) ticket
+`IND$-CPA`. -/
 public noncomputable def unsaltedTicketCpaAdversary {K RNonce : Type} [Fintype K] {n S : ℕ}
     (hS : 2 ^ n * 2 ^ n ≤ S) :
     AIROMAdversary (ResumpDomain Unit K Unit RNonce n) (BitString n) S
@@ -81,10 +124,9 @@ public noncomputable def unsaltedTicketCpaAdversary {K RNonce : Type} [Fintype K
 private theorem prob_unsaltedTicketCpaReal_eq_one {K RNonce : Type}
     [Fintype K] [Nonempty K] [Fintype RNonce] {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
     Pr[ticketCpaRealGame 1 (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS)] = 1 := by
-  have hinner (H : ResumpDomain Unit K Unit RNonce n → BitString n) :
-      Pr[(ticketCpaRealExp 1 ((unsaltedTicketCpaAdversary (K := K) hS).online
-          ((unsaltedTicketCpaAdversary (K := K) hS).preprocess H))).run
-        fun x => pure (H x)] = 1 := by
+  rw [ticketCpaRealGame]
+  exact airomGame_prob_eq_one_of_forall (ticketCpaRealExp 1)
+    (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS) fun H => by
     have hmem (k_s : K) : true = unsaltedTicketTable H
         ((sealTicket () k_s H () 0).body, (sealTicket () k_s H () 0).tag) :=
       (decide_eq_true ⟨k_s, rfl, rfl⟩).symm
@@ -103,27 +145,14 @@ private theorem prob_unsaltedTicketCpaReal_eq_one {K RNonce : Type}
       PUnit.default_eq_unit, ← hmem, PMF.pure_apply, ite_true,
       ENNReal.toReal_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       Finset.card_singleton, mul_one, div_one, div_self hK_ne]
-  classical
-  rw [ticketCpaRealGame]
-  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
-    (airomGame_congr_decEq _ inferInstance (ticketCpaRealExp 1)
-      (unsaltedTicketCpaAdversary hS))).trans ?_
-  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
-  simp_rw [hinner, mul_one]
-  exact Probability.PMF.sum_toReal _
 
 private theorem prob_unsaltedTicketCpaIdeal_le {K RNonce : Type}
     [Fintype K] [Fintype RNonce] {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
     Pr[ticketCpaIdealGame 1 (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS)] ≤
       (Fintype.card K : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
-  have hcard_tk : Fintype.card (SessionTicket Unit n) = 2 ^ n * 2 ^ n := by
-    rw [Fintype.card_congr (SessionTicket.equivProd Unit n), Fintype.card_prod,
-      Fintype.card_prod, Fintype.card_unique, one_mul]
-    simp [BitString]
-  have hinner (H : ResumpDomain Unit K Unit RNonce n → BitString n) :
-      Pr[(ticketCpaIdealExp 1 ((unsaltedTicketCpaAdversary (K := K) hS).online
-          ((unsaltedTicketCpaAdversary (K := K) hS).preprocess H))).run
-        fun x => pure (H x)] ≤ (Fintype.card K : ℝ) / ((2 ^ n : ℝ) * (2 ^ n : ℝ)) := by
+  rw [ticketCpaIdealGame]
+  exact airomGame_prob_le_of_forall (ticketCpaIdealExp 1)
+    (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS) fun H => by
     have hcard_img : ((Finset.univ.filter fun tk : SessionTicket Unit n =>
         unsaltedTicketTable H (tk.body, tk.tag) = true).card : ℝ) ≤ (Fintype.card K : ℝ) := by
       have hsub : (Finset.univ.filter fun tk : SessionTicket Unit n =>
@@ -133,11 +162,7 @@ private theorem prob_unsaltedTicketCpaIdeal_le {K RNonce : Type}
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, unsaltedTicketTable,
           decide_eq_true_eq] at hp
         obtain ⟨k_s, h1, h2⟩ := hp
-        refine Finset.mem_image.mpr ⟨k_s, Finset.mem_univ k_s, ?_⟩
-        cases tk
-        subst h1
-        subst h2
-        rfl
+        exact Finset.mem_image.mpr ⟨k_s, Finset.mem_univ k_s, by cases tk; subst h1; subst h2; rfl⟩
       exact_mod_cast (Finset.card_le_card hsub).trans Finset.card_image_le
     unfold ticketCpaIdealExp ticketCcaIdealExp ticketCcaIdealLoop embedTicketCpaOnline
       unsaltedTicketCpaAdversary
@@ -148,23 +173,10 @@ private theorem prob_unsaltedTicketCpaIdeal_le {K RNonce : Type}
     simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,
       Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Finset.univ_unique,
       PUnit.default_eq_unit, Finset.sum_singleton, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Probability.PMF.uniformOfFintype_bind_apply_toReal]
-    have hsum : ∑ tk : SessionTicket Unit n,
-        ((PMF.pure (unsaltedTicketTable H (tk.body, tk.tag))) true).toReal =
-        ((Finset.univ.filter fun tk : SessionTicket Unit n =>
-          unsaltedTicketTable H (tk.body, tk.tag) = true).card : ℝ) := by
-      simp [PMF.pure_apply, apply_ite ENNReal.toReal]
-    rw [hsum, hcard_tk]
+    rw [Probability.PMF.uniformOfFintype_bind_apply_toReal,
+      sum_pure_sessionTicket_unit, card_sessionTicket_unit]
     push_cast
     exact div_le_div_of_nonneg_right hcard_img (by positivity)
-  classical
-  rw [ticketCpaIdealGame]
-  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
-    (airomGame_congr_decEq _ inferInstance (ticketCpaIdealExp 1)
-      (unsaltedTicketCpaAdversary hS))).trans_le ?_
-  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
-  exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hinner H)
-    ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
 
 /-- **Unsalted Ticket `IND$-CPA` Fixed-Advice Break.** -/
 public theorem advantage_unsaltedTicketCpaAdversary_ge {K RNonce : Type}
@@ -181,8 +193,8 @@ public theorem advantage_unsaltedTicketCpaAdversary_ge {K RNonce : Type}
     (1 - Pr[ticketCpaIdealGame 1 (unsaltedTicketCpaAdversary (K := K) (RNonce := RNonce) hS)])]
 
 /-- **Salted vs. Unsalted Ticket `IND$-CPA` Separation Witness.** At `q = 1`, `n = 6`,
-`K = BitString 6`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit, N = Unit`) advantage is at least
-`1 / 2`, while salted (`Salt = BitString 32, N = BitString 32`) advantage is below `1 / 4`. -/
+`K = BitString 6`, `N = Unit`, `RNonce = Unit`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit`)
+advantage is at least `1 / 2`, while salted (`Salt = BitString 32`) advantage is below `1 / 4`. -/
 public theorem salted_vs_unsalted_ticketCpa_separation :
     (∃ (hS : 2 ^ 6 * 2 ^ 6 ≤ 4096),
       (unsaltedTicketCpaAdversary (K := BitString 6) (RNonce := Unit) hS).IsQueryBounded 0 ∧
@@ -190,9 +202,9 @@ public theorem salted_vs_unsalted_ticketCpa_separation :
         (ticketCpaRealGame 1 (unsaltedTicketCpaAdversary (K := BitString 6) (RNonce := Unit) hS))
         (ticketCpaIdealGame 1 (unsaltedTicketCpaAdversary (K := BitString 6) (RNonce := Unit) hS)) :
         ℝ)) ∧
-    (∀ (A : AIROMAdversary (ResumpDomain (BitString 32) (BitString 6) (BitString 32) Unit 6)
+    (∀ (A : AIROMAdversary (ResumpDomain (BitString 32) (BitString 6) Unit Unit 6)
         (BitString 6) 4096
-        (BitString 32 × Option (Unit × SessionTicket (BitString 32) 6))
+        (BitString 32 × Option (Unit × SessionTicket Unit 6))
         ((BitString 6 × Unit) ⊕ Bool)),
       A.IsQueryBounded 0 →
       (Game.advantage (ticketCpaRealGame 1 A) (ticketCpaIdealGame 1 A) : ℝ) < 1 / 4) := by
@@ -227,16 +239,16 @@ public theorem salted_vs_unsalted_ticketCpa_separation :
 
 /-! ### Unsalted Cross-Session Resumption `IND$` Separation -/
 
-private noncomputable def unsaltedResumpTable {K : Type} [Fintype K] {n : ℕ}
-    (H : ResumpDomain Unit K Unit Unit n → BitString n) :
+private noncomputable def unsaltedResumpTable {K RNonce : Type} [Fintype K] {n : ℕ}
+    (H : ResumpDomain Unit K Unit RNonce n → BitString n) :
     BitString n × BitString n → Bool :=
   fun p => decide (∃ k_s : K, H ((), .ticketTag k_s () p.1) = p.2)
 
-/-- Zero-RO-query preprocessing distinguisher against unsalted (`Salt = Unit`) cross-session
-resumption `IND$`. -/
-public noncomputable def unsaltedResumpAdversary {K : Type} [Fintype K] {n S : ℕ}
+/-- Zero-RO-query preprocessing distinguisher against unsalted (`Salt = Unit, N = Unit`)
+cross-session resumption `IND$`. -/
+public noncomputable def unsaltedResumpAdversary {K RNonce : Type} [Fintype K] {n S : ℕ}
     (hS : 2 ^ n * 2 ^ n ≤ S) :
-    ResumpAdversary Unit K Unit Unit Unit n S where
+    ResumpAdversary Unit K Unit RNonce Unit n S where
   preprocess H := unsaltedPairEmb n hS (unsaltedResumpTable H)
   online σ c :=
     match c.2 with
@@ -246,9 +258,9 @@ public noncomputable def unsaltedResumpAdversary {K : Type} [Fintype K] {n S : �
     | some (_, .resume _) => pure (.done false)
 
 /-- `unsaltedResumpAdversary` makes zero online random-oracle queries. -/
-@[simp] public theorem isQueryBounded_unsaltedResumpAdversary {K : Type} [Fintype K] {n S : ℕ}
-    (hS : 2 ^ n * 2 ^ n ≤ S) :
-    (unsaltedResumpAdversary (K := K) hS).IsQueryBounded 0 :=
+@[simp] public theorem isQueryBounded_unsaltedResumpAdversary {K RNonce : Type} [Fintype K]
+    {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
+    (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ c => by
     dsimp only [unsaltedResumpAdversary]
     cases c.2 with
@@ -258,21 +270,20 @@ public noncomputable def unsaltedResumpAdversary {K : Type} [Fintype K] {n S : �
       · exact OracleComp.IsCostBounded.pure _ 0
       · exact OracleComp.IsCostBounded.pure _ 0
 
-private theorem prob_unsaltedResumpReal_eq_one {K : Type} [Fintype K] [Nonempty K]
+private theorem prob_unsaltedResumpReal_eq_one {K RNonce : Type}
+    [Fintype K] [Nonempty K] [Fintype RNonce] [Nonempty RNonce]
     {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
-    Pr[resumpRealGame 1 (unsaltedResumpAdversary (K := K) hS)] = 1 := by
-  have hinner (H : ResumpDomain Unit K Unit Unit n → BitString n) :
-      Pr[(resumpRealExp 1 ((unsaltedResumpAdversary (K := K) hS).online
-          ((unsaltedResumpAdversary (K := K) hS).preprocess H))).run
-        fun x => pure (H x)] = 1 := by
+    Pr[resumpRealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS)] = 1 := by
+  rw [resumpRealGame]
+  exact airomGame_prob_eq_one_of_forall (resumpRealExp 1)
+    (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS) fun H => by
     have hmem (k_s : K) (rms : BitString n) : true = unsaltedResumpTable H
         ((sealTicket () k_s H () rms).body, (sealTicket () k_s H () rms).tag) :=
       (decide_eq_true ⟨k_s, rfl⟩).symm
     have hK_ne : (Fintype.card K : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := K)
     have hB_ne : (Fintype.card (BitString n) : ℝ) ≠ 0 := by
       have hc : Fintype.card (BitString n) = 2 ^ n := by simp [BitString]
-      rw [hc]
-      positivity
+      rw [hc]; positivity
     unfold resumpRealExp resumpRealLoop unsaltedResumpAdversary
     simp only [run_bind, run_sample, run_sealTicketM, bind_assoc, pure_bind]
     simp only [resumpRealLoop, run_pure, pure_bind]
@@ -287,27 +298,15 @@ private theorem prob_unsaltedResumpReal_eq_one {K : Type} [Fintype K] [Nonempty 
       ENNReal.toReal_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul,
       Finset.card_singleton, mul_one, div_one]
     rw [div_self hB_ne, mul_one, div_self hK_ne]
-  classical
-  rw [resumpRealGame]
-  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
-    (airomGame_congr_decEq _ inferInstance (resumpRealExp 1)
-      (unsaltedResumpAdversary hS))).trans ?_
-  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
-  simp_rw [hinner, mul_one]
-  exact Probability.PMF.sum_toReal _
 
-private theorem prob_unsaltedResumpIdeal_le {K : Type} [Fintype K]
+private theorem prob_unsaltedResumpIdeal_le {K RNonce : Type}
+    [Fintype K] [Fintype RNonce] [Nonempty RNonce]
     {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
-    Pr[resumpIdealGame 1 (unsaltedResumpAdversary (K := K) hS)] ≤
+    Pr[resumpIdealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS)] ≤
       (Fintype.card K : ℝ) / (2 ^ n : ℝ) := by
-  have hcard_tk : Fintype.card (SessionTicket Unit n) = 2 ^ n * 2 ^ n := by
-    rw [Fintype.card_congr (SessionTicket.equivProd Unit n), Fintype.card_prod,
-      Fintype.card_prod, Fintype.card_unique, one_mul]
-    simp [BitString]
-  have hinner (H : ResumpDomain Unit K Unit Unit n → BitString n) :
-      Pr[(resumpIdealExp 1 ((unsaltedResumpAdversary (K := K) hS).online
-          ((unsaltedResumpAdversary (K := K) hS).preprocess H))).run
-        fun x => pure (H x)] ≤ (Fintype.card K : ℝ) / (2 ^ n : ℝ) := by
+  rw [resumpIdealGame]
+  exact airomGame_prob_le_of_forall (resumpIdealExp 1)
+    (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS) fun H => by
     have hcard_img : ((Finset.univ.filter fun tk : SessionTicket Unit n =>
         unsaltedResumpTable H (tk.body, tk.tag) = true).card : ℝ) ≤
         (Fintype.card K : ℝ) * (2 ^ n : ℝ) := by
@@ -319,14 +318,10 @@ private theorem prob_unsaltedResumpIdeal_le {K : Type} [Fintype K]
         simp only [Finset.mem_filter, Finset.mem_univ, true_and, unsaltedResumpTable,
           decide_eq_true_eq] at hp
         obtain ⟨k_s, hk⟩ := hp
-        refine Finset.mem_image.mpr ⟨(k_s, tk.body), Finset.mem_univ _, ?_⟩
-        cases tk
-        simpa using hk
-      have hc := (Finset.card_le_card hsub).trans Finset.card_image_le
+        exact Finset.mem_image.mpr ⟨(k_s, tk.body), Finset.mem_univ _, by cases tk; simpa using hk⟩
       have hprod : Fintype.card (K × BitString n) = Fintype.card K * 2 ^ n := by
-        rw [Fintype.card_prod]
-        simp [BitString]
-      exact_mod_cast hc.trans_eq hprod
+        rw [Fintype.card_prod]; simp [BitString]
+      exact_mod_cast ((Finset.card_le_card hsub).trans Finset.card_image_le).trans_eq hprod
     unfold resumpIdealExp resumpIdealLoop unsaltedResumpAdversary
     simp only [run_bind, run_sample, pure_bind]
     simp only [resumpIdealLoop, run_pure, pure_bind]
@@ -335,54 +330,43 @@ private theorem prob_unsaltedResumpIdeal_le {K : Type} [Fintype K]
     simp only [ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_apply_toReal,
       Fintype.card_unique, Nat.cast_one, inv_one, one_mul, Finset.univ_unique,
       PUnit.default_eq_unit, Finset.sum_singleton, ProbComp.eval_bind, ProbComp.eval_pure]
-    rw [Probability.PMF.uniformOfFintype_bind_apply_toReal]
-    have hsum : ∑ tk : SessionTicket Unit n,
-        ((PMF.pure (unsaltedResumpTable H (tk.body, tk.tag))) true).toReal =
-        ((Finset.univ.filter fun tk : SessionTicket Unit n =>
-          unsaltedResumpTable H (tk.body, tk.tag) = true).card : ℝ) := by
-      simp [PMF.pure_apply, apply_ite ENNReal.toReal]
-    rw [hsum, hcard_tk]
+    rw [Probability.PMF.uniformOfFintype_bind_apply_toReal,
+      sum_pure_sessionTicket_unit, card_sessionTicket_unit]
     push_cast
-    have h2n : (2 : ℝ) ^ n ≠ 0 := by positivity
     exact (div_le_div_of_nonneg_right hcard_img (by positivity)).trans_eq
-      (by field_simp [h2n])
-  classical
-  rw [resumpIdealGame]
-  refine (congrArg (fun g : Game => (g.succProbability : ℝ))
-    (airomGame_congr_decEq _ inferInstance (resumpIdealExp 1)
-      (unsaltedResumpAdversary hS))).trans_le ?_
-  rw [airomGame, Game.coe_succProbability, Probability.PMF.bind_apply_toReal]
-  exact (Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left (hinner H)
-    ENNReal.toReal_nonneg).trans_eq (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul])
+      (by field_simp [(by positivity : (2 : ℝ) ^ n ≠ 0)])
 
 /-- **Unsalted Cross-Session Resumption `IND$` Fixed-Advice Break.** -/
-public theorem advantage_unsaltedResumpAdversary_ge {K : Type} [Fintype K] [Nonempty K]
+public theorem advantage_unsaltedResumpAdversary_ge {K RNonce : Type}
+    [Fintype K] [Nonempty K] [Fintype RNonce] [Nonempty RNonce]
     {n S : ℕ} (hS : 2 ^ n * 2 ^ n ≤ S) :
     1 - (Fintype.card K : ℝ) / (2 ^ n : ℝ) ≤
-      (Game.advantage (resumpRealGame 1 (unsaltedResumpAdversary (K := K) hS))
-        (resumpIdealGame 1 (unsaltedResumpAdversary (K := K) hS)) : ℝ) := by
-  have hr := prob_unsaltedResumpReal_eq_one (K := K) hS
-  have hi := prob_unsaltedResumpIdeal_le (K := K) hS
+      (Game.advantage (resumpRealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS))
+        (resumpIdealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS)) : ℝ) := by
+  have hr := prob_unsaltedResumpReal_eq_one (K := K) (RNonce := RNonce) hS
+  have hi := prob_unsaltedResumpIdeal_le (K := K) (RNonce := RNonce) hS
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr]
-  linarith [le_abs_self (1 - Pr[resumpIdealGame 1 (unsaltedResumpAdversary (K := K) hS)])]
+  linarith [le_abs_self
+    (1 - Pr[resumpIdealGame 1 (unsaltedResumpAdversary (K := K) (RNonce := RNonce) hS)])]
 
 /-- **Salted vs. Unsalted Cross-Session Resumption `IND$` Separation Witness.** At `q = 1`, `n = 6`,
-`K = BitString 4`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit, N = Unit, RNonce = Unit`) advantage
-is at least `1 / 2`, whereas salted (`Salt = BitString 32, N = BitString 32, RNonce = BitString 32`)
-advantage is strictly below `1 / 4`. -/
+`K = BitString 4`, `N = Unit`, `RNonce = Unit`, `S = 4096`, `T = 0`: unsalted (`Salt = Unit`)
+advantage is at least `1 / 2`, whereas salted (`Salt = BitString 32`) advantage is strictly below
+`1 / 4`. -/
 public theorem salted_vs_unsalted_resump_separation :
     (∃ (hS : 2 ^ 6 * 2 ^ 6 ≤ 4096),
-      (unsaltedResumpAdversary (K := BitString 4) hS).IsQueryBounded 0 ∧
+      (unsaltedResumpAdversary (K := BitString 4) (RNonce := Unit) hS).IsQueryBounded 0 ∧
       (1 / 2 : ℝ) ≤ (Game.advantage
-        (resumpRealGame 1 (unsaltedResumpAdversary (K := BitString 4) hS))
-        (resumpIdealGame 1 (unsaltedResumpAdversary (K := BitString 4) hS)) : ℝ)) ∧
-    (∀ (A : ResumpAdversary (BitString 32) (BitString 4) (BitString 32) (BitString 32) Unit 6 4096),
+        (resumpRealGame 1 (unsaltedResumpAdversary (K := BitString 4) (RNonce := Unit) hS))
+        (resumpIdealGame 1 (unsaltedResumpAdversary (K := BitString 4) (RNonce := Unit) hS)) :
+        ℝ)) ∧
+    (∀ (A : ResumpAdversary (BitString 32) (BitString 4) Unit Unit Unit 6 4096),
       A.IsQueryBounded 0 →
       (Game.advantage (resumpRealGame 1 A) (resumpIdealGame 1 A) : ℝ) < 1 / 4) := by
   constructor
   · have hS : 2 ^ 6 * 2 ^ 6 ≤ 4096 := by norm_num
     refine ⟨hS, isQueryBounded_unsaltedResumpAdversary hS, ?_⟩
-    have h := advantage_unsaltedResumpAdversary_ge (K := BitString 4) hS
+    have h := advantage_unsaltedResumpAdversary_ge (K := BitString 4) (RNonce := Unit) hS
     have hK : Fintype.card (BitString 4) = 16 := by simp [BitString]
     rw [hK] at h
     norm_num at h ⊢

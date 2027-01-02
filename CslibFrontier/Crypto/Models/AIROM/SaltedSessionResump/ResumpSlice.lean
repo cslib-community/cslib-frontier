@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.ResumpPresample
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSessionResump.OracleBridge
 public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 
 /-!
 # Slice Isolation and Blind Nonce Simulation for Cross-Session Resumption
@@ -145,7 +146,7 @@ public theorem isQueryBounded_resumpResLoop [Fintype N] [Nonempty N] [DecidableE
         ((r + 1) * (T + 1))
   | 0, _, _, st => by
     unfold resumpResLoop
-    refine ((isQueryBounded_simulate_one (isQueryBounded_resSimHandler H_ae)
+    refine ((IsQueryBounded.simulate (isQueryBounded_resSimHandler H_ae)
       (hB (a, st))).bind (m := 1) fun resp => ?_).mono (by simp)
     cases resp with
     | done b => exact (OracleComp.IsCostBounded.pure b 0).mono (Nat.zero_le 1)
@@ -153,7 +154,7 @@ public theorem isQueryBounded_resumpResLoop [Fintype N] [Nonempty N] [DecidableE
   | r' + 1, k, table, st => by
     unfold resumpResLoop
     have heq : T + (1 + (r' + 1) * (T + 1)) = (r' + 2) * (T + 1) := by ring
-    refine ((isQueryBounded_simulate_one (isQueryBounded_resSimHandler H_ae)
+    refine ((IsQueryBounded.simulate (isQueryBounded_resSimHandler H_ae)
       (hB (a, st))).bind (m := 1 + (r' + 1) * (T + 1)) fun resp => ?_).mono heq.le
     cases resp with
     | done b => exact OracleComp.IsCostBounded.pure b _
