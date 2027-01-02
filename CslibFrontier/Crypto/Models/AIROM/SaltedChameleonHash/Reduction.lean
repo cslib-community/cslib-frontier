@@ -8,8 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChameleonHash.Defs
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Models.AIROM.SaltedCollision
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -160,52 +162,6 @@ private theorem prob_bitFixing_salt_avg_le {P : ℕ}
         gcongr
         exact_mod_cast Finset.card_image_le.trans O.card_le
 
-omit [Fact q.Prime] [Fintype M] [DecidableEq M] in
-private theorem finite_chCollision [Finite M] [NeZero q] : Finite (ChCollision M q) :=
-  Finite.of_injective (fun c : ChCollision M q => (c.m, c.m', c.r, c.r')) fun a b h => by
-    cases a
-    cases b
-    simp only [Prod.mk.injEq] at h
-    rcases h with ⟨rfl, rfl, rfl, rfl⟩
-    rfl
-
-private theorem prob_bind_le_of_forall {α : Type} [Finite α] (μ : PMF α) (f : α → PMF Bool)
-    {ε : ℝ} (hf : ∀ x, Pr[f x] ≤ ε) :
-    Pr[μ.bind f] ≤ ε := by
-  have := Fintype.ofFinite α
-  rw [Probability.PMF.bind_apply_toReal]
-  calc ∑ x : α, (μ x).toReal * Pr[f x]
-      ≤ ∑ x : α, (μ x).toReal * ε :=
-        Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left (hf x) ENNReal.toReal_nonneg
-    _ = ε := by rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
-
-private theorem prob_bind_mono_imp {α : Type} [Finite α] (μ : PMF α) (p r : α → Bool)
-    (himp : ∀ x, p x = true → r x = true) :
-    Pr[μ.bind fun x => PMF.pure (p x)] ≤ Pr[μ.bind fun x => PMF.pure (r x)] := by
-  have := Fintype.ofFinite α
-  rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal]
-  refine Finset.sum_le_sum fun x _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  cases hp : p x
-  · simp
-  · rw [himp x hp]
-
-private theorem prob_bind_or_le {α : Type} [Finite α] (μ : PMF α) (p r : α → Bool) :
-    Pr[μ.bind fun x => PMF.pure (p x || r x)] ≤
-      Pr[μ.bind fun x => PMF.pure (p x)] + Pr[μ.bind fun x => PMF.pure (r x)] := by
-  have := Fintype.ofFinite α
-  rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal,
-    Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
-  refine Finset.sum_le_sum fun x _ => ?_
-  rw [← mul_add]
-  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-  cases hp : p x
-  · cases hr : r x
-    · simp
-    · simp
-  · cases hr : r x
-    · simp
-    · norm_num
-
 private theorem bfrom_ch_zero_core {P : ℕ}
     (O : BitFixingOracle (Salt × (G × M)) (ZMod q) P)
     (g : G) (B : ChOnline G Salt M q) (hB : ∀ c, (B c).IsQueryBounded 0)
@@ -220,9 +176,10 @@ private theorem bfrom_ch_zero_core {P : ℕ}
               PMF.pure (pred sk c (H (a, ((sk : ZMod q) • g, c.m)))
                 (H (a, ((sk : ZMod q) • g, c.m'))))] ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (q : ℝ) := by
-  have := finite_chCollision (M := M) (q := q)
   rw [PMF.bind_comm O.toPMF (PMF.uniformOfFintype (ZMod q)ˣ)]
-  refine prob_bind_le_of_forall _ _ fun sk => ?_
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) <|
+    Probability.PMF.bind_apply_le_on_support _ fun sk _ =>
+      (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by positivity)).mpr ?_
   let pk : G := (sk : ZMod q) • g
   let runB (a : Salt) : PMF (ChCollision M q) :=
     ProbComp.eval ((B ⟨pk, a⟩).run fun _ => pure (0 : ZMod q))
@@ -235,7 +192,9 @@ private theorem bfrom_ch_zero_core {P : ℕ}
       PMF.pure (pred sk c (H (a, (pk, c.m))) (H (a, (pk, c.m')))))
     (by positivity) fun a hfa => ?_
   rw [PMF.bind_comm O.toPMF (runB a)]
-  refine prob_bind_le_of_forall _ _ fun c => ?_
+  refine ENNReal.toReal_le_of_le_ofReal (by positivity) <|
+    Probability.PMF.bind_apply_le_on_support _ fun c _ =>
+      (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) (by positivity)).mpr ?_
   by_cases hm : c.m = c.m'
   · have hf := (hshift sk c).1 hm
     have hfun : (fun H : Salt × (G × M) → ZMod q =>
@@ -247,11 +206,15 @@ private theorem bfrom_ch_zero_core {P : ℕ}
     rw [h0]
     positivity
   · obtain ⟨δ, hδ⟩ := (hshift sk c).2 hm
-    refine (prob_bind_mono_imp O.toPMF _ _ fun H hH => decide_eq_true (hδ _ _ hH)).trans_eq ?_
     have huv : (a, (pk, c.m)) ≠ (a, (pk, c.m')) := fun h => by
       rcases Prod.mk.inj h with ⟨_, h2⟩
       exact hm (Prod.mk.inj h2).2
-    exact eval_bfrom_pair_shift_eq O huv (fun h => hfa _ h rfl) (fun h => hfa _ h rfl) δ
+    rw [← eval_bfrom_pair_shift_eq O huv (fun h => hfa _ h rfl) (fun h => hfa _ h rfl) δ]
+    refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) <|
+      Probability.PMF.bind_apply_mono_on_support O.toPMF true fun H _ => ?_
+    cases hp : pred sk c (H (a, (pk, c.m))) (H (a, (pk, c.m')))
+    · simp
+    · simp [hδ _ _ hp]
 
 end Helpers
 
@@ -297,8 +260,11 @@ public theorem bfrom_chRoColl_le {P T : ℕ} (g : G)
       ⟨fun ⟨hm, he⟩ => ⟨fun heq => hm (congrArg Prod.snd heq), he⟩,
         fun ⟨hpair, he⟩ => ⟨fun heq => hpair (by rw [heq]), he⟩⟩
     exact congrArg PMF.pure (decide_eq_decide.mpr hiff)
+  have hε : 0 ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℝ) ^ 2) / (q : ℝ) := by positivity
   rw [Game.coe_succProbability, hswap]
-  refine prob_bind_le_of_forall _ _ fun sk => ?_
+  refine ENNReal.toReal_le_of_le_ofReal hε <|
+    Probability.PMF.bind_apply_le_on_support _ fun sk _ =>
+      (ENNReal.le_ofReal_iff_toReal_le (PMF.apply_ne_top _ _) hε).mpr ?_
   let B' : Salt → ProbOracleComp (fun _ : Salt × (G × M) => ZMod q) ((G × M) × (G × M)) :=
     fun a => B ⟨(sk : ZMod q) • g, a⟩ >>= fun c => pure (((sk : ZMod q) • g, c.m),
       ((sk : ZMod q) • g, c.m'))
@@ -430,43 +396,33 @@ public theorem bfrom_chColl_le_of_dlog_le {P T : ℕ} (g : G)
     (hDlog : (Game.succProbability (chDLGame g O B) : ℝ) ≤ eps_dlog) :
     (Game.succProbability (bfromGame O (chCollExp g) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ((T + 1 : ℝ) ^ 2) / (q : ℝ) + eps_dlog := by
-  have hsplit : (Game.succProbability (bfromGame O (chCollExp g) B) : ℝ) ≤
-      (Game.succProbability (bfromGame O (chRoCollExp g) B) : ℝ) +
-        (Game.succProbability (chDLGame g O B) : ℝ) := by
-    rw [Game.coe_succProbability, Game.coe_succProbability, Game.coe_succProbability]
-    unfold chDLGame
-    unfold bfromGame evalAgainstOracle chCollExp chRoCollExp
+  have hsplit : Game.succProbability (bfromGame O (chCollExp g) B) ≤
+      Game.succProbability (bfromGame O (chRoCollExp g) B) +
+        Game.succProbability (chDLGame g O B) := by
+    unfold chDLGame bfromGame evalAgainstOracle chCollExp chRoCollExp
     simp only [run_bind, run_sample, run_query, run_pure, pure_bind,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure]
-    rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal,
-      Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun H _ => ?_
-    rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal,
-      Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun sk _ => ?_
-    rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    rw [Probability.PMF.bind_apply_toReal, Probability.PMF.bind_apply_toReal,
-      Probability.PMF.bind_apply_toReal, ← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun a _ => ?_
-    rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    have := finite_chCollision (M := M) (q := q)
-    let μ := ProbComp.eval ((B ⟨(sk : ZMod q) • g, a⟩).run fun x => pure (H x))
-    let p : ChCollision M q → Bool := fun c =>
-      decide (c.m ≠ c.m' ∧ H (a, ((sk : ZMod q) • g, c.m)) = H (a, ((sk : ZMod q) • g, c.m')))
-    let r : ChCollision M q → Bool := fun c =>
-      decide (chExtract (H (a, ((sk : ZMod q) • g, c.m))) (H (a, ((sk : ZMod q) • g, c.m')))
-        c.r c.r' = (sk : ZMod q))
-    refine (prob_bind_mono_imp μ _ (fun c => p c || r c) fun c hc => ?_).trans
-      (prob_bind_or_le μ p r)
-    obtain ⟨hm, hcoll⟩ := of_decide_eq_true hc
-    by_cases he : H (a, ((sk : ZMod q) • g, c.m)) = H (a, ((sk : ZMod q) • g, c.m'))
-    · exact Bool.or_eq_true_iff.mpr (Or.inl (decide_eq_true ⟨hm, he⟩))
-    · exact Bool.or_eq_true_iff.mpr
-        (Or.inr (decide_eq_true (chExtract_eq_of_nontrivial_coll hg hcoll he)))
+    refine Game.succProbability_bind_le_add_on_support _ fun H _ => ?_
+    refine Game.succProbability_bind_le_add_on_support _ fun sk _ => ?_
+    refine Game.succProbability_bind_le_add_on_support _ fun a _ => ?_
+    refine Game.succProbability_bind_le_add_on_support _ fun c _ => ?_
+    by_cases hcoll : c.m ≠ c.m' ∧
+        chHashEval g ((sk : ZMod q) • g) c.r (H (a, ((sk : ZMod q) • g, c.m))) =
+          chHashEval g ((sk : ZMod q) • g) c.r' (H (a, ((sk : ZMod q) • g, c.m')))
+    · by_cases he : H (a, ((sk : ZMod q) • g, c.m)) = H (a, ((sk : ZMod q) • g, c.m'))
+      · simp only [Game.succProbability, decide_eq_true hcoll,
+          decide_eq_true (And.intro hcoll.1 he), PMF.pure_apply_self, ENNReal.toNNReal_one]
+        exact le_add_of_nonneg_right zero_le
+      · simp only [Game.succProbability, decide_eq_true hcoll,
+          decide_eq_true (chExtract_eq_of_nontrivial_coll hg hcoll.2 he),
+          PMF.pure_apply_self, ENNReal.toNNReal_one]
+        exact le_add_of_nonneg_left zero_le
+    · simp only [Game.succProbability, decide_eq_false hcoll,
+        PMF.pure_apply_of_ne _ _ Bool.false_ne_true.symm, ENNReal.toNNReal_zero, zero_le]
+  have hsplitR : (Game.succProbability (bfromGame O (chCollExp g) B) : ℝ) ≤
+      (Game.succProbability (bfromGame O (chRoCollExp g) B) : ℝ) +
+        (Game.succProbability (chDLGame g O B) : ℝ) := by
+    exact_mod_cast hsplit
   linarith [bfrom_chRoColl_le g O B hB]
 
 end MainBFROM
