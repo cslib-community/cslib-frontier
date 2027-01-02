@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.AIROM
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -102,17 +103,6 @@ public noncomputable def unsaltedThreshOPRFTableAdversary {F Party G X Out : Typ
     | some p =>
       rcases p with ⟨_, _ | _⟩ <;> exact .pure _ 0
 
-private theorem eval_uniform_eq_target {Out : Type} [Fintype Out] [Nonempty Out] [DecidableEq Out]
-    (target : Out) :
-    ((PMF.uniformOfFintype Out).bind fun y => PMF.pure (decide (y = target))) true =
-      (Fintype.card Out : ℝ≥0∞)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single target]
-  · simp [PMF.uniformOfFintype_apply]
-  · intro y _ hne
-    simp [hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
 /-- **Unsalted Threshold OPRF Preprocessing Break.** Without salt (`Salt = Unit`), whenever
 `k |-> k * g` is injective and `|F* -> Out| <= 2 ^ S`, `unsaltedThreshOPRFTableAdversary` achieves
 exact distinguishing advantage `1 - 1 / |Out|` for every `q : Nat` using zero online random-oracle
@@ -169,7 +159,8 @@ public theorem advantage_unsaltedThreshOPRFTableAdversary_eq {F Party G X Out : 
             Shamir.Feldman.commit_zero, recoverDlogUnit_smul hg sk, hinv _, PMF.map,
             Function.comp_def]
       rw [heq]
-      exact eval_uniform_eq_target (threshOPRFEval H () (sk : F) x₀)
+      exact (Probability.PMF.bind_pure_decide_eq_apply_true' (PMF.uniformOfFintype Out) _).trans
+        (PMF.uniformOfFintype_apply _)
     simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
     refine Probability.PMF.bind_apply_of_forall _ fun H =>
       Probability.PMF.bind_apply_of_forall _ fun sk =>
@@ -225,10 +216,7 @@ public theorem salted_vs_unsalted_threshold_oprf_separation :
         (saltedThreshOPRFIdealGame params I (1 : ZMod 5) 1 A) : ℝ) < 1 / 4) := by
   have : Fact (Nat.Prime 5) := ⟨by decide⟩
   intro params I
-  have hlog : Real.log 2 ≤ 1 := by
-    have h : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-    calc Real.log 2 ≤ Real.log (Real.exp 1) := Real.log_le_log two_pos h
-      _ = 1 := Real.log_exp 1
+  have hlog : Real.log 2 ≤ 1 := (Real.log_le_sub_one_of_pos two_pos).trans_eq (by norm_num)
   have hSalt : Fintype.card (BitString 20) = 2 ^ 20 := by simp [BitString]
   have h2pow : (2 : ℝ) ^ (-(4 : ℝ)) = 1 / 16 := by
     rw [Real.rpow_neg zero_le_two]

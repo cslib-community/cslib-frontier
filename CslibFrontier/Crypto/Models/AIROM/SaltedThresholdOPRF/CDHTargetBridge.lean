@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHAdapter
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -205,15 +206,6 @@ private theorem eval_simLoop_eq_fdhSim [Fintype F] [Fintype Out] [Nonempty Out]
         funext ⟨resp', f'⟩
         cases resp' <;> [cases rem' <;> rfl; rfl]
 
-private theorem bind_comm_triple {α β γ δ ε : Type}
-    (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ) (ν₃ : PMF δ) (f : α → β → γ → δ → PMF ε) :
-    μ.bind (fun a => ν₁.bind fun b => ν₂.bind fun c => ν₃.bind fun d => f a b c d) =
-      ν₁.bind fun b => ν₂.bind fun c => ν₃.bind fun d => μ.bind fun a => f a b c d := by
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind _) (funext fun b => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind _) (funext fun c => PMF.bind_comm _ _ _)
-
 private theorem uniform_bind_le_add_inv_of_ne_zero [Fintype G]
     {f g : G → Game} (h : ∀ y : G, y ≠ 0 → f y = g y) :
     ((PMF.uniformOfFintype G).bind f) true ≤
@@ -283,8 +275,9 @@ private theorem avg_fdhTarget_pmf_eq [Fintype F] [DecidableEq F]
   have : Nonempty (Fin ((q + 2) * T)) := ⟨⟨0, Nat.mul_pos (Nat.succ_pos (q + 1)) hT⟩⟩
   unfold saltedFdhTargetInvertGame
   simp_rw [dite_eq_left hQ]
-  refine (congrArg (PMF.bind _) (funext fun _ => bind_comm_triple O.toPMF _ _ _ _)).trans ?_
-  rw [bind_comm_triple (PMF.uniformOfFintype (Fin ((q + 2) * T)))]
+  refine (congrArg (PMF.bind _) (funext fun _ =>
+    Cslib.Crypto.AIROM.bind_comm_triple O.toPMF _ _ _ _)).trans ?_
+  rw [Cslib.Crypto.AIROM.bind_comm_triple (PMF.uniformOfFintype (Fin ((q + 2) * T)))]
   refine congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun y =>
     congrArg (PMF.bind _) (funext fun a => ?_)))
   rw [PMF.bind_comm]
@@ -322,7 +315,7 @@ private theorem cdhGame_pmf_eq [Fintype F] [DecidableEq F]
   simp only [PMF.bind_bind, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun H_aux => congrArg (PMF.bind _) (funext fun H_in0 => ?_))
   dsimp only [Function.comp_apply]
-  exact bind_comm_triple (PMF.uniformOfFintype (J → F)) _ _ _ _
+  exact Cslib.Crypto.AIROM.bind_comm_triple (PMF.uniformOfFintype (J → F)) _ _ _ _
 
 /-- Averaging `SaltedFDH.saltedFdhTargetInvertGame` of `oprfToFdh` over `H_aux <- O.toPMF` and
 `idxOut : Fin ((q + 2) * T)` is bounded above by `Pr[saltedThreshOPRFCDHGame] + 1 / |G|`. -/

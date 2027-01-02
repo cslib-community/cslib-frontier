@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Scheme
 public import CslibFrontier.Languages.Probabilistic.Oracle.SimulateState
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Salted Random-Oracle Threshold OPRF: Adaptive Pseudorandomness Experiments and Query Bounds
@@ -476,12 +477,9 @@ private example :
   have hbool (b : Bool) :
       ((PMF.uniformOfFintype Bool).bind fun y : Bool => PMF.pure (decide (y = b))) true =
         (2 : ENNReal)⁻¹ := by
-    rw [PMF.bind_apply, tsum_fintype, Finset.sum_eq_single b]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro y _ hne
-      simp [hne]
-    · intro hm
-      exact absurd (Finset.mem_univ b) hm
+    rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply,
+      Fintype.card_bool]
+    rfl
   have hval :
       (bfromGame O (saltedThreshOPRFIdealExperiment params I (1 : ZMod 5) 0) B) true =
         (2 : ENNReal)⁻¹ := by

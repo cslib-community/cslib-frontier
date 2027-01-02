@@ -30,7 +30,7 @@ lift (`Cslib.Crypto.AIROM.negligible_of_airom_poly`) to:
 2. Junk-free `S = 0` pure-ROM corollaries (no `P`, no `slack`, routed directly through
    `airomGame_zero_advice_eq_bfromGame`).
 3. Sharp `Filter.Eventually` `Negligible` lifts requiring only polynomially bounded `q, T`,
-   negligible `S n / |Salt n|`, and eventually `2 ^ n <= |G n|` (for the CDH lift).
+   negligible `S n / |Salt n|`, and negligible `(|G n|)⁻¹` (for the CDH lift).
 4. Closed `private example` `T = 1` concrete (`BF-ROM`, `AI-ROM` with `P < |G|`, `S = 0` pure-ROM)
    and asymptotic (`ZMod (p n)`) non-vacuity witnesses exercising the real `1`-query adversary
    `constOutQueryOnline`.
@@ -324,14 +324,14 @@ negligible adaptive threshold OPRF distinguishing advantage from an eventual `BF
 `P_d n = (n + 1) ^ (d + 1) * (S n + n + 1) * ((q n + 2) * T n + (q n + 2))`.
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, eventually `2 ^ n <= |G n|`, negligible `eps_cdh d`, and eventually
+`Negligible (S n / |Salt n|)`, `Negligible ((|G n|)⁻¹)`, negligible `eps_cdh d`, and eventually
 `hCdhBound` (no size bounds needed on `Party n`, `X n`, or `Out n`). For `T n >= 1`, `hCdhBound`
 requires `P_d n < |G n|`. -/
 public theorem negligible_airom_saltedThreshOPRF_of_cdh_le [∀ n, DecidableEq (Party n)]
     {S q T : ℕ → ℕ} {eps_cdh : ℕ → ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hG : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G n))
+    (hG : Negligible (fun n => (Fintype.card (G n) : ℝ≥0)⁻¹))
     (hCdhNeg : ∀ d, Negligible (eps_cdh d))
     (params : ∀ n, Shamir.Params (F n) (Party n))
     (I J : ∀ n, Finset (Party n)) (hIJ : ∀ n, I n ⊆ J n)
@@ -372,12 +372,7 @@ public theorem negligible_airom_saltedThreshOPRF_of_cdh_le [∀ n, DecidableEq (
     (polyG n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) + (polyC n : ℝ≥0) * eps_cdh d n
   have hε : ∀ d, Negligible (ε d) := fun d => by
     have h1 : Negligible fun n => (polyG n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) := by
-      have hle : ∀ᶠ n in Filter.atTop,
-          (polyG n : ℝ≥0) / (Fintype.card (G n) : ℝ≥0) ≤ (polyG n : ℝ≥0) / (2 : ℝ≥0) ^ n := by
-        filter_upwards [hG] with n hGn
-        have hcast : (2 : ℝ≥0) ^ n ≤ (Fintype.card (G n) : ℝ≥0) := by exact_mod_cast hGn
-        gcongr
-      negligible eventually hle
+      simpa only [div_eq_mul_inv] using hG.polynomiallyBounded_mul hpolyG
     exact h1.add ((hCdhNeg d).polynomiallyBounded_mul hpolyC)
   refine negligible_of_airom_poly (S := S) (T_exp := T_exp) (denom := denom) (ε := ε) (c := 1)
     hTexp (fun n => by
@@ -414,10 +409,8 @@ private theorem bijective_smul_one_zmod (p : ℕ) [Fact p.Prime] :
     Function.Bijective fun k : ZMod p => k • (1 : ZMod p) := by
   simp [smul_eq_mul]
 
-private theorem log_two_le_one : Real.log 2 ≤ 1 := by
-  have h : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
-  calc Real.log 2 ≤ Real.log (Real.exp 1) := Real.log_le_log two_pos h
-    _ = 1 := Real.log_exp 1
+private theorem log_two_le_one : Real.log 2 ≤ 1 :=
+  (Real.log_le_sub_one_of_pos two_pos).trans_eq (by norm_num)
 
 /-- Closed `T = 1` concrete `BF-ROM` witness on 2-out-of-3 `ZMod 257` (`I = J = {0}`, `P = 4`,
 `q = 1`, `T = 1`, `Salt = BitString 10`, exercising the `1`-query adversary `constOutQueryOnline`,
@@ -540,10 +533,15 @@ private example :
   have hCdh : Negligible (fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) := by
     have hle : ∀ n : ℕ, (1 : ℝ≥0) / (2 : ℝ≥0) ^ n ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun _ => le_rfl
     negligible using hle
+  have hGneg : Negligible (fun n : ℕ => (Fintype.card (ZMod (p n)) : ℝ≥0)⁻¹) := by
+    have hle : ∀ n : ℕ, (Fintype.card (ZMod (p n)) : ℝ≥0)⁻¹ ≤ (1 : ℝ≥0) / (2 : ℝ≥0) ^ n :=
+      fun n => by
+        rw [ZMod.card (p n), one_div]
+        exact inv_anti₀ (pow_pos (by norm_num : (0 : ℝ≥0) < 2) n) (by exact_mod_cast hpGe n)
+    negligible using hle
   refine negligible_airom_saltedThreshOPRF_of_cdh_le
     (eps_cdh := fun _ n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) PolynomiallyBounded.id
-    (PolynomiallyBounded.const 1) hSaltS
-    (.of_forall fun n => (ZMod.card (p n)).symm ▸ hpGe n) (fun _ => hCdh) params
+    (PolynomiallyBounded.const 1) hSaltS hGneg (fun _ => hCdh) params
     (fun _ => I) (fun _ => I) (fun _ => Finset.Subset.refl I) (fun _ => rfl)
     (fun _ => (1 : ZMod _)) (fun n => bijective_smul_one_zmod (p n)) A
     (fun n => AIROMAdversary.isQueryBounded_of_forall fun _ =>

@@ -132,17 +132,6 @@ private theorem adv_unfixed_salt_le {P : ℕ}
         (fun _ => ⟨0, Classical.choice ‹Nonempty Out›⟩) []
         (fun _ hm => absurd hm (Finset.notMem_empty _))) ENNReal.toReal_nonneg
 
-private theorem bind_comm_triple_pmf {α β γ δ ε : Type} (μ : PMF α) (ν₁ : PMF β) (ν₂ : PMF γ)
-    (ν₃ : PMF δ) (k : α → β → γ → δ → PMF ε) :
-    (μ.bind fun h => ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => k h a b c) =
-      (ν₁.bind fun a => ν₂.bind fun b => ν₃.bind fun c => PMF.pure (a, b, c)).bind
-        fun ⟨a, b, c⟩ => μ.bind fun h => k h a b c := by
-  simp only [PMF.bind_bind, PMF.pure_bind]
-  rw [PMF.bind_comm]
-  refine congrArg (PMF.bind ν₁) (funext fun _ => ?_)
-  rw [PMF.bind_comm]
-  exact congrArg (PMF.bind ν₂) (funext fun _ => PMF.bind_comm ..)
-
 omit [Fintype F] [DecidableEq F] [AddCommGroup G] [Module F G] [Fintype G] [DecidableEq G]
   [Fintype X] [DecidableEq X] [Fintype Out] [Nonempty Out] in
 private theorem bad_salts_mass_le {P : ℕ}
@@ -212,8 +201,8 @@ public theorem bfrom_saltedThreshOPRF_hit_le {P q : ℕ}
         let a ← ProbOracleComp.sample ($ᵗ Salt)
         Prod.fst <$> saltedThreshOPRFTrackLoop params I g b (sk : F) r a B q [] none).run
           fun d => pure (H d))) = μ.bind (expAt b) := by
-    simpa only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
-      bind_comm_triple_pmf O.toPMF _ _ _ _
+    simpa only [μ, PMF.bind_bind, PMF.pure_bind, run_bind, run_sample, ProbComp.eval_bind,
+      ProbComp.eval_uniform] using Cslib.Crypto.AIROM.bind_comm_triple O.toPMF _ _ _ _
   rw [show bfromGame O (saltedThreshOPRFRealExperiment params I g q) B = μ.bind (expAt true) from
       hexp true,
     show bfromGame O (saltedThreshOPRFIdealExperiment params I g q) B = μ.bind (expAt false) from
@@ -221,14 +210,15 @@ public theorem bfrom_saltedThreshOPRF_hit_le {P q : ℕ}
     show bfromGame O (saltedThreshOPRFHitExperiment params I g q) B = μ.bind hitAt by
       simp only [bfromGame, evalAgainstOracle, saltedThreshOPRFHitExperiment, run_bind, run_sample,
         ProbComp.eval_bind, ProbComp.eval_uniform]
-      rw [bind_comm_triple_pmf O.toPMF]
-      refine congrArg (PMF.bind μ) (funext fun ⟨sk, r, a⟩ => congrArg (PMF.bind O.toPMF)
-        (funext fun H => congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, _⟩ => by
-          cases chal with
-          | none => simp [run_pure, ProbComp.eval_pure]
-          | some _ =>
-            simp only [hashIn]
-            congr 2))),
+      refine (Cslib.Crypto.AIROM.bind_comm_triple O.toPMF _ _ _ _).trans ?_
+      simp only [μ, PMF.bind_bind, PMF.pure_bind]
+      exact congrArg (PMF.bind _) (funext fun sk => congrArg (PMF.bind _) (funext fun r =>
+        congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind O.toPMF)
+          (funext fun H => congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, _⟩ => by
+            cases chal
+            · simp [run_pure, ProbComp.eval_pure]
+            · simp only [hashIn]
+              congr 2))))),
     Game.coe_succProbability]
   exact hr.trans (add_le_add (hbad ▸ bad_salts_mass_le O) le_rfl)
 

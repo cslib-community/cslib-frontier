@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.OracleFactor
 public import CslibFrontier.Crypto.Models.AIROM.SaltedVRF.SliceTrack
+import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -33,7 +33,6 @@ consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`, `CDHL
 
 ## Main results
 
-* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.extend_eq_plantOutSlice`: `Function.extend` identity.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.sum_toReal_plantOutSlice_eq`: unfixed `.hashOut`-slice
   resampling expectation identity for a `BitFixingOracle`.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.run_simulate_outSliceHandler`: simulation bridge.
@@ -44,8 +43,6 @@ consumed by `CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.BFROM`, `CDHL
   bridge.
 * `Cslib.Crypto.AIROM.SaltedThresholdOPRF.abs_cylinderAcc_oprfLoop_sub_le`: `cylinderAcc`
   difference bound between real and ideal loops on an unfixed salt `a`.
-* `Cslib.Crypto.AIROM.SaltedThresholdOPRF.exists_extractOutLog_getElem?_of_any`: index witness in
-  `extractOutLog a log` for any logged salt-`a` `.hashOut` query within length `N`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
@@ -68,8 +65,7 @@ queries and all salts `a' != a` unchanged. -/
   | (a', .hashIn x) => H₀ (a', .hashIn x)
 
 omit [AddCommGroup G] in
-/-- `Function.extend` along `(x, N) |-> (a, .hashOut x N)` equals `plantOutSlice`. -/
-public theorem extend_eq_plantOutSlice [DecidableEq Salt] (a : Salt)
+private theorem extend_eq_plantOutSlice [DecidableEq Salt] (a : Salt)
     (H₀ : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out)
     (f : X × G → OPRFOReply G Out) :
     Function.extend (fun p : X × G => (a, OPRFORequest.hashOut p.1 p.2)) f H₀ =
@@ -543,26 +539,6 @@ public theorem abs_cylinderAcc_oprfLoop_sub_le [Fintype X] [DecidableEq X]
         exact abs_cylinderAcc_oprfLoop_sub_le params I g sk r a H₀ B rem' (x :: evalLog) _ J' z'
           seen' hinv'
 
-private theorem sum_toReal_bind_map_eq {α β γ : Type} [Fintype α] [Fintype β] [Fintype γ]
-    (μ : PMF α) (ν : PMF β) (g : α → β → γ) (φ : γ → ℝ) :
-    ∑ c, ((μ.bind fun a => ν.map fun b => g a b) c).toReal * φ c =
-      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * φ (g a b) := by
-  classical
-  have hcoord (c : γ) : ((μ.bind fun a => ν.map fun b => g a b) c).toReal =
-      ∑ a, (μ a).toReal * ∑ b, (ν b).toReal * (if c = g a b then (1 : ℝ) else 0) := by
-    rw [Probability.PMF.bind_apply_toReal]
-    refine Finset.sum_congr rfl fun a _ => congrArg ((μ a).toReal * ·) ?_
-    rw [PMF.map_apply, tsum_fintype, ENNReal.toReal_sum fun _ _ => by
-      split_ifs <;> [exact PMF.apply_ne_top _ _; exact ENNReal.zero_ne_top]]
-    exact Finset.sum_congr rfl fun b _ => by split_ifs <;> simp
-  simp_rw [hcoord, Finset.sum_mul]
-  rw [Finset.sum_comm]
-  refine Finset.sum_congr rfl fun a _ => ?_
-  simp_rw [mul_assoc, ← Finset.mul_sum, Finset.sum_mul]
-  refine congrArg ((μ a).toReal * ·) ?_
-  rw [Finset.sum_comm]
-  exact Finset.sum_congr rfl fun b _ => by simp [Finset.sum_ite_eq']
-
 omit [AddCommGroup G] in
 /-- Resampling an unfixed salt-`a` `.hashOut` slice of `O.toPMF` via `plantOutSlice` preserves
 expectations. -/
@@ -587,23 +563,8 @@ public theorem sum_toReal_plantOutSlice_eq [Fintype Salt] [DecidableEq Salt]
     simpa only [PMF.map, Function.comp_def, PMF.bind_pure] using
       O.toPMF_bind_bind_extend hinj hfree PMF.pure
   conv_lhs => rw [← hpmf]
-  exact sum_toReal_bind_map_eq O.toPMF (uniformOracle (X × G) (OPRFOReply G Out))
-    (plantOutSlice a) φ
-
-omit [AddCommGroup G] in
-/-- If a salt-`a` `.hashOut` query `(xStar, target)` appears in `log` and
-`(extractOutLog a log).length <= N`, some index `idxOut : Fin N` witnesses
-`(extractOutLog a log)[idxOut.val]? = some (xStar, target)`. -/
-public theorem exists_extractOutLog_getElem?_of_any [DecidableEq Salt] [DecidableEq X]
-    [DecidableEq G] (a : Salt)
-    (log : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
-    (xStar : X) (target : G) {N : ℕ} (hlen : (extractOutLog a log).length ≤ N)
-    (hhit : (log.any fun entry =>
-      decide (entry.1 = (a, OPRFORequest.hashOut xStar target))) = true) :
-    ∃ idxOut : Fin N, (extractOutLog a log)[idxOut.val]? = some (xStar, target) := by
-  obtain ⟨k, hk, hget⟩ :=
-    List.mem_iff_getElem.mp ((mem_extractOutLog_iff a log xStar target).mpr hhit)
-  exact ⟨⟨k, lt_of_lt_of_le hk hlen⟩, by simp [List.getElem?_eq_getElem hk, hget]⟩
+  rw [Probability.PMF.sum_bind_mul]
+  exact Finset.sum_congr rfl fun H₀ _ => by rw [Probability.PMF.sum_map_mul]
 
 end OutSlice
 

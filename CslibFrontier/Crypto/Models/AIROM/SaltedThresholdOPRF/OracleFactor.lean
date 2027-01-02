@@ -19,8 +19,8 @@ Internal proof-scaffolding module (not re-exported by `SaltedThresholdOPRF.lean`
    `combineOracle`.
 2. Defines `simOprfRo`, which forwards `.hashIn` queries to `Salt x X -> G`, answers `.output`
    fields and `.hashOut` queries from `H_aux`, and records salt-`a` `.hashOut` queries in `outLog`.
-3. Proves query-count preservation, `outLog` length bounds, exact equivalence with `runState`
-   logging under `combineOracle H_in H_aux`, and exact equivalence with
+3. Proves query-count preservation, `outLog` extraction/index witnesses, exact equivalence with
+   `runState` logging under `combineOracle H_in H_aux`, and exact equivalence with
    `saltedThreshOPRFPlantOracle` under `combineOracle H_in0 H_aux`.
 -/
 
@@ -228,6 +228,20 @@ public theorem mem_extractOutLog_iff [DecidableEq Salt] [DecidableEq X] [Decidab
           eq_comm (a := x), eq_comm (a := N)]
       · simp [extractOutLog, ha, ih]
 
+/-- If a salt-`a` `.hashOut` query `(xStar, target)` appears in `log` and
+`(extractOutLog a log).length <= N`, some index `idxOut : Fin N` witnesses
+`(extractOutLog a log)[idxOut.val]? = some (xStar, target)`. -/
+public theorem exists_extractOutLog_getElem?_of_any [DecidableEq Salt] [DecidableEq X]
+    [DecidableEq G] (a : Salt)
+    (log : List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out))
+    (xStar : X) (target : G) {N : ℕ} (hlen : (extractOutLog a log).length ≤ N)
+    (hhit : (log.any fun entry =>
+      decide (entry.1 = (a, OPRFORequest.hashOut xStar target))) = true) :
+    ∃ idxOut : Fin N, (extractOutLog a log)[idxOut.val]? = some (xStar, target) := by
+  obtain ⟨k, hk, hget⟩ :=
+    List.mem_iff_getElem.mp ((mem_extractOutLog_iff a log xStar target).mpr hhit)
+  exact ⟨⟨k, lt_of_lt_of_le hk hlen⟩, by simp [List.getElem?_eq_getElem hk, hget]⟩
+
 /-- Simulate a domain-separated threshold OPRF oracle computation over a `hashIn`-only oracle
 `Salt x X -> G` given an auxiliary full oracle `H_aux`, appending salt-`a` `.hashOut` queries to
 `outLog`. -/
@@ -267,49 +281,6 @@ public theorem isQueryBounded_simOprfRo [DecidableEq Salt] {α : Type} (a : Salt
           ih ⟨gVal, (H_aux (a', .hashIn x)).output⟩ outLog).mono (Nat.le_of_eq (Nat.add_comm 1 m))
       · exact (ih (H_aux (a', .hashOut x N))
           (if a' = a then outLog ++ [(x, N)] else outLog)).mono (by simp)
-
-/-- Every output `outLog'` produced by `simOprfRo` on a `T`-query computation has length at most
-`outLog.length + T`. -/
-public theorem length_outLog_simOprfRo_le [DecidableEq Salt] {α : Type} (a : Salt)
-    (H_aux : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (H_in : Salt × X → G) :
-    ∀ {T : ℕ} {p : ProbOracleComp (fun _ : SaltedThreshOPRFDomain Salt X G => OPRFOReply G Out) α},
-      p.IsQueryBounded T → ∀ (outLog : List (X × G)) (z : α × List (X × G)),
-      z ∈ (ProbComp.eval ((simOprfRo a H_aux p outLog).run fun q => pure (H_in q))).support →
-      z.2.length ≤ outLog.length + T := by
-  intro T p hp
-  induction hp with
-  | pure v n =>
-    intro outLog z hz
-    change z ∈ (ProbComp.eval ((pure (v, outLog) : ProbOracleComp (fun _ : Salt × X => G) _).run
-      fun q => pure (H_in q))).support at hz
-    simp only [run_pure, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact Nat.le_add_right _ _
-  | liftBind q cont m _ ih =>
-    intro outLog z hz
-    cases q with
-    | inl k =>
-      change z ∈ (ProbComp.eval (ProbComp.unifFin k >>= fun c =>
-        (simOprfRo a H_aux (cont c) outLog).run fun q => pure (H_in q))).support at hz
-      rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hz
-      obtain ⟨c, _, hcz⟩ := hz
-      simpa using ih c outLog z hcz
-    | inr d =>
-      rcases d with ⟨a', x | ⟨x, N⟩⟩
-      · change z ∈ (ProbComp.eval ((ProbOracleComp.query (a', x) >>= fun gVal =>
-          simOprfRo a H_aux (cont ⟨gVal, (H_aux (a', .hashIn x)).output⟩) outLog).run
-            fun q => pure (H_in q))).support at hz
-        rw [run_bind, run_query, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind] at hz
-        have hle := ih _ outLog z hz
-        simp only [Sum.elim_inr]
-        omega
-      · have hle := ih _ (if a' = a then outLog ++ [(x, N)] else outLog) z hz
-        simp only [Sum.elim_inr]
-        by_cases ha : a' = a
-        · simp only [ha, ↓reduceIte, List.length_append, List.length_singleton] at hle
-          omega
-        · simp only [ha, ↓reduceIte] at hle
-          omega
 
 /-- Running `simOprfRo` against `H_in` agrees with `runState` logging under
 `combineOracle H_in H_aux` followed by `extractOutLog a`. -/

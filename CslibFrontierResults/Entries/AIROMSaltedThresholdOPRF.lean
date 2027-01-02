@@ -82,8 +82,9 @@ register_result "airom-salted-threshold-oprf-bfrom-hit" where
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM adaptive pseudorandomness bounds for salted t-out-of-n \
-    threshold OPRF with up to q pre- and post-challenge honest partial-evaluation queries on \
-    x != xStar and static corrupt coalition I. Proves direct evaluation-hitting bound \
+    threshold OPRF with up to q pre- and post-challenge known-input / honestly-blinded \
+    partial-evaluation queries (blind * H_in(a, x) for x != xStar, as in Defs.lean) \
+    and static corrupt coalition I. Proves direct evaluation-hitting bound \
     P / |Salt| + Pr[Hit] via SaltedVRF.SliceTrack cylinder-acceptance coupling on the salt-a \
     .hashOut slice, collapsing unconditionally to P / |Salt| when T = 0. For T >= 1, downstream \
     conditional CDH/target-hitting bounds are intermediate reduction steps without an adversary \
@@ -100,7 +101,9 @@ register_result "airom-salted-threshold-oprf-bfrom-cdh" where
   ]
   review := .recorded
   scope := "Concrete (P, T)-BF-ROM reduction against static corrupt coalition I subset J \
-    (J.card = params.threshold < t) factoring any bit-fixing oracle O into H_aux + restrictHashIn \
+    (J.card = params.threshold < t) with up to q pre- and post-challenge known-input / \
+    honestly-blinded partial-evaluation queries (blind * H_in(a, x) for x != xStar, as in \
+    Defs.lean), factoring any bit-fixing oracle O into H_aux + restrictHashIn \
     O and reducing evaluation-hitting via zero-loss Shamir/Feldman share simulation and \
     SaltedFDH.bfrom_saltedFdh_le to the trapdoor-free Bellare-Rogaway target game \
     saltedThreshOPRFCDHGame (receiving only (sk * g, y), never sk). Handles P = 0, T = 0, q = 0, \
@@ -129,7 +132,7 @@ register_result "airom-salted-threshold-oprf-airom-bounds" where
     airom_to_bfrom_distinguish_of_le (1 <= P, 0 < slack), airomGame_zero_advice_eq_bfromGame \
     (junk-free S = 0 pure-ROM corollaries without P or slack), and \
     PolyLift.negligible_of_airom_poly (sharp Filter.Eventually Negligible lifts requiring only \
-    PolynomiallyBounded q, T, Negligible (S n / |Salt n|), and eventually 2 ^ n <= |G n| for \
+    PolynomiallyBounded q, T, Negligible (S n / |Salt n|), and Negligible ((|G n|)⁻¹) for \
     CDH, with no size bounds on Party n, X n, or Out n). Scope disclosure: the CDH-conditioned \
     theorems are intermediate reduction steps rather than standalone computational CDH security \
     theorems: conditional AI-ROM / pure-ROM / asymptotic bounds assume bounds directly on the \

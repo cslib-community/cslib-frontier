@@ -125,42 +125,42 @@ public theorem threshOPRFBlindView_eq {g : G}
   rw [threshOPRFBlindView_eq_uniformNonzero hg H a x₀ h₀,
     threshOPRFBlindView_eq_uniformNonzero hg H a x₁ h₁]
 
-/-- When `k |-> k * g` is bijective and `hashIn H a x != 0`, `threshOPRFBlindView H a x` assigns
-exact probability `1 / |F*|` to every nonzero element `y != 0`. -/
+/-- When `g` generates `G` and `hashIn H a x != 0`, `threshOPRFBlindView H a x` assigns exact
+probability `1 / |F*|` to every nonzero element `y != 0`. -/
 public theorem threshOPRFBlindView_apply_of_ne_zero {g : G}
-    (hg : Function.Bijective fun k : F => k • g)
+    (hg : Function.Surjective fun k : F => k • g)
     (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (a : Salt) (x : X)
     (hh : hashIn H a x ≠ 0) {y : G} (hy : y ≠ 0) :
     (threshOPRFBlindView (F := F) H a x y).toReal = 1 / (Fintype.card Fˣ : ℝ) := by
-  rw [threshOPRFBlindView_eq_uniformNonzero hg.2 H a x hh, PMF.map_apply, tsum_fintype]
-  obtain ⟨c, rfl⟩ := hg.2 y
+  have hg0 : g ≠ 0 := fun h0 => by
+    obtain ⟨c, hc⟩ := hg (hashIn H a x)
+    exact hh (hc.symm.trans (by simp [h0]))
+  rw [threshOPRFBlindView_eq_uniformNonzero hg H a x hh, PMF.map_apply, tsum_fintype]
+  obtain ⟨c, rfl⟩ := hg y
   have hc : c ≠ 0 := fun h0 => hy (h0 ▸ zero_smul F g)
   let u : Fˣ := Units.mk0 c hc
   rw [Finset.sum_eq_single u]
   · simp [u, one_div]
   · intro ρ _ hne
     have hneq : c • g ≠ (ρ : F) • g := fun heq =>
-      hne (Units.ext (hg.1 heq).symm)
+      hne (Units.ext (smul_left_injective F hg0 heq).symm)
     simp [hneq]
   · intro hm
     exact absurd (Finset.mem_univ u) hm
 
-/-- When `g != 0` and `hashIn H a x != 0`, `threshOPRFBlindView H a x` assigns probability `0` to
-the identity element `0`. -/
-public theorem threshOPRFBlindView_apply_zero {g : G}
-    (hg : Function.Bijective fun k : F => k • g)
+/-- When `hashIn H a x != 0`, `threshOPRFBlindView H a x` assigns probability `0` to the identity
+element `0`. -/
+public theorem threshOPRFBlindView_apply_zero
     (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (a : Salt) (x : X)
     (hh : hashIn H a x ≠ 0) :
     (threshOPRFBlindView (F := F) H a x 0).toReal = 0 := by
   classical
-  have hg0 : g ≠ 0 := fun h0 => by
-    have h01 : (0 : F) = (1 : F) := hg.1 (by simp [h0])
-    exact zero_ne_one h01
-  rw [threshOPRFBlindView_eq_uniformNonzero hg.2 H a x hh, PMF.map_apply, tsum_fintype]
-  have hzero : ∑ ρ : Fˣ, (if (0 : G) = (ρ : F) • g then PMF.uniformOfFintype Fˣ ρ else 0) = 0 :=
+  rw [threshOPRFBlindView, PMF.map_apply, tsum_fintype]
+  have hzero : ∑ ρ : Fˣ,
+      (if (0 : G) = threshOPRFBlind H a x ρ then PMF.uniformOfFintype Fˣ ρ else 0) = 0 :=
     Finset.sum_eq_zero fun ρ _ => by
-      have hne : (0 : G) ≠ (ρ : F) • g := (smul_ne_zero ρ.ne_zero hg0).symm
-      simp [hne]
+      have hne : (0 : G) ≠ (ρ : F) • hashIn H a x := (smul_ne_zero ρ.ne_zero hh).symm
+      simp [threshOPRFBlind, hne]
   rw [hzero, ENNReal.toReal_zero]
 
 /-- **Single-Session Exact Zero Blindness Advantage.** Against any arbitrary (unbounded, possibly
@@ -248,7 +248,7 @@ private noncomputable def canonTwoSessionBody
       some (threshOPRFEval H a sk x₀, threshOPRFEval H a sk x₁) else none)
 
 private theorem threshOPRFBlindnessGame_eq_canon
-    (params : Shamir.Params F Party) {g : G} (hg0 : g ≠ 0)
+    (params : Shamir.Params F Party) {g : G}
     (hg : Function.Surjective fun k : F => k • g) (C : Fin (params.threshold + 1) → G)
     (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (a : Salt) {x₀ x₁ : X}
     (h₀ : hashIn H a x₀ ≠ 0) (h₁ : hashIn H a x₁ ≠ 0)
@@ -258,6 +258,9 @@ private theorem threshOPRFBlindnessGame_eq_canon
       (PMF.uniformOfFintype Fˣ).bind fun ρ₀ => (PMF.uniformOfFintype Fˣ).bind fun ρ₁ =>
         canonTwoSessionBody params g C H a x₀ x₁ servers D ((ρ₀ : F) • g) ((ρ₁ : F) • g) := by
   classical
+  have hg0 : g ≠ 0 := fun h0 => by
+    obtain ⟨c, hc⟩ := hg (hashIn H a x₀)
+    exact h₀ (hc.symm.trans (by simp [h0]))
   have hprod : (PMF.uniformOfFintype (Fˣ × Fˣ)) =
       (PMF.uniformOfFintype Fˣ).bind fun ρ₀ =>
         (PMF.uniformOfFintype Fˣ).bind fun ρ₁ => PMF.pure (ρ₀, ρ₁) := by
@@ -317,7 +320,7 @@ malicious stateful server coalition `servers`, and any distinguisher `D`, the tw
 game has the exact same distribution for both session orders whenever `hashIn H a x0 != 0` and
 `hashIn H a x1 != 0`. -/
 public theorem threshOPRFBlindnessGame_false_eq_true
-    (params : Shamir.Params F Party) {g : G} (hg0 : g ≠ 0)
+    (params : Shamir.Params F Party) {g : G}
     (hg : Function.Surjective fun k : F => k • g) (C : Fin (params.threshold + 1) → G)
     (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (a : Salt) {x₀ x₁ : X}
     (h₀ : hashIn H a x₀ ≠ 0) (h₁ : hashIn H a x₁ ≠ 0)
@@ -325,12 +328,12 @@ public theorem threshOPRFBlindnessGame_false_eq_true
     (D : St → Option (Out × Out) → PMF Bool) :
     threshOPRFBlindnessGame params g C H a x₀ x₁ servers D false =
       threshOPRFBlindnessGame params g C H a x₀ x₁ servers D true := by
-  rw [threshOPRFBlindnessGame_eq_canon params hg0 hg C H a h₀ h₁ servers D false,
-    threshOPRFBlindnessGame_eq_canon params hg0 hg C H a h₀ h₁ servers D true]
+  rw [threshOPRFBlindnessGame_eq_canon params hg C H a h₀ h₁ servers D false,
+    threshOPRFBlindnessGame_eq_canon params hg C H a h₀ h₁ servers D true]
 
 /-- **Exact Zero Two-Session Malicious-Server Blindness Advantage.** -/
 public theorem advantage_threshOPRFBlindnessGame_eq_zero
-    (params : Shamir.Params F Party) {g : G} (hg0 : g ≠ 0)
+    (params : Shamir.Params F Party) {g : G}
     (hg : Function.Surjective fun k : F => k • g) (C : Fin (params.threshold + 1) → G)
     (H : SaltedThreshOPRFDomain Salt X G → OPRFOReply G Out) (a : Salt) {x₀ x₁ : X}
     (h₀ : hashIn H a x₀ ≠ 0) (h₁ : hashIn H a x₁ ≠ 0)
@@ -338,7 +341,7 @@ public theorem advantage_threshOPRFBlindnessGame_eq_zero
     (D : St → Option (Out × Out) → PMF Bool) :
     Game.advantage (threshOPRFBlindnessGame params g C H a x₀ x₁ servers D false)
       (threshOPRFBlindnessGame params g C H a x₀ x₁ servers D true) = 0 := by
-  rw [threshOPRFBlindnessGame_false_eq_true params hg0 hg C H a h₀ h₁ servers D,
+  rw [threshOPRFBlindnessGame_false_eq_true params hg C H a h₀ h₁ servers D,
     Game.advantage_self]
 
 end TwoSession
