@@ -182,7 +182,7 @@ theorem disjoint_of_ne {B B' : c.blocks} (h : B ≠ B') :
 
 /-- There are at most as many blocks as vertices. -/
 theorem card_blocks_le [Finite V] : c.blocks.card ≤ Nat.card V := by
-  calc c.blocks.card = Nat.card c.blocks := by simp
+  calc c.blocks.card = Nat.card c.blocks := (Nat.card_eq_finsetCard c.blocks).symm
     _ ≤ Nat.card V := Nat.card_le_card_of_surjective c.blockOf fun B =>
       let ⟨v, hv⟩ := List.exists_mem_of_ne_nil _ (c.ne_nil B.val B.property)
       ⟨v, c.mem_iff_blockOf_eq.mp hv⟩

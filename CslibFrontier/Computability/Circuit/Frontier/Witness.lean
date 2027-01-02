@@ -392,7 +392,7 @@ theorem isLittleO_deficit_of_two_pow_le_ncard {S : ∀ n, Set (Fin n → Bool)}
   have hpos : (0 : ℝ) < 2 ^ (n - 1) := by positivity
   have hlow : (2 : ℝ) ^ (n - 1) ≤ (S n).ncard := by exact_mod_cast hdense n
   have hup : ((S n).ncard : ℝ) ≤ 2 ^ n := by
-    simpa using (Nat.cast_le (α := ℝ)).mpr (ncard_le_card (S n))
+    simpa [Nat.card_eq_fintype_card] using (Nat.cast_le (α := ℝ)).mpr (ncard_le_card (S n))
   have hlog_low : ((n : ℝ) - 1) * Real.log 2 ≤ Real.log (S n).ncard := by
     calc ((n : ℝ) - 1) * Real.log 2 ≤ ((n - 1 : ℕ) : ℝ) * Real.log 2 := by
           gcongr
