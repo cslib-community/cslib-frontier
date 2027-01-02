@@ -36,7 +36,7 @@ open Finset Cslib.DiagonalRate
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [DecidableEq E]
 
 /-- The price increase of a finite family of new sites is at most the sum of the increases

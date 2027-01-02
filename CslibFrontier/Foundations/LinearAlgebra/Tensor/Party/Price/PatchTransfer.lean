@@ -38,11 +38,10 @@ open scoped Topology NNReal
 
 namespace Cslib.PartyTensor.SpectralSpace
 
-variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {k : ℕ}
 local notation "E" => EuclideanSpace ℝ (Fin k)
 
-omit [Infinite K] in
 private theorem price_radial (V : Finset E) (e : E → Y) (t : ℝ) :
     S.toPricedSpace.price (fun v : V => e (t • (v : E))) (unit K V 2) =
       S.delta (V.image (fun v => e (t • v))) * Real.log 2 := by
@@ -51,7 +50,6 @@ private theorem price_radial (V : Finset E) (e : E → Y) (t : ℝ) :
   ext
   simp
 
-omit [Infinite K] in
 /-- Transport gives continuity in the radial parameter, including the boundary of a patch. -/
 private theorem continuousOn_delta_radial {C : Set E} (e : E → Y)
     (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {V : Finset E}

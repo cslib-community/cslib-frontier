@@ -407,7 +407,7 @@ private theorem large_list_of_paired_logs {n δ Δ u v g : ℝ}
 /-- **Full-list detection:** a symmetric orthogonally-paired matrix `H` saturating the thin
 rectangle `(L, 1)` forces its augmented list `(1 | H)` to have list value at least
 `(181 / 100) * |R|` at the half-rectangle triangle through the origin. -/
-private theorem full_list_detection {K : Type*} [Field K] [Infinite K]
+private theorem full_list_detection {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
@@ -489,7 +489,7 @@ private theorem full_list_detection {K : Type*} [Field K] [Infinite K]
 
 /-- **Projected-list detection:** multiplying `(1 | H)` on the left by any matrix `Q` of rank
 deficit at most `2^(-100) * |R|` preserves a list value of at least `(9 / 5) * |R|`. -/
-private theorem projected_list_detection {K : Type*} [Field K] [Infinite K]
+private theorem projected_list_detection {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R : Type} [Fintype R] [DecidableEq R] [Nonempty R]
@@ -917,7 +917,7 @@ end EchelonAndCoordinates
 
 section MainObstruction
 
-private theorem block_projected_detect {K F : Type*} [Field K] [Field F] [Infinite F]
+private theorem block_projected_detect {K F : Type*} [Field K] [Field F]
     (S : SpectralSpace F Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     (f : K →+* F) {n : ℕ} (hn : 2 ≤ n) (hl : 1000 ≤ Real.sqrt (Real.logb 2 n))

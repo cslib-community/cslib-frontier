@@ -15,17 +15,19 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Copying
 
 A tensor whose legs share a common `q`-valued label can copy that label to one new leg
 while keeping an independent common label at the original legs. Following the common-label
-construction of [OpenAI2026EuclideanSpectrum], a diagonal of size linear in `q` imposes one
-integer equation on the labels. A single sum of local integral weights then selects the
-new copy and the residual common label. Its leading coefficient exceeds the largest possible
-negative contribution of the residual labels, so no lower-order face survives. The size of
-the diagonal does not depend on the characteristic of the field.
+construction of [OpenAI2026EuclideanSpectrum], a diagonal of size nearly linear in `q`
+(`N * (Nat.log 2 N + 1) ^ (r + 2)` where `N = 2 * (r + 1) * (q - 1) + 1`, via finite-extension
+descent over finite fields) imposes one integer equation on the labels. A single sum of local
+integral weights then selects the new copy and the residual common label. Its leading coefficient
+exceeds the largest possible negative contribution of the residual labels, so no lower-order face
+survives. The size of the diagonal does not depend on the characteristic or cardinality of the
+field.
 
 ## Main results
 
 * `Cslib.PartyTensor.PricedSpace.price_copyCommonLabel_le`: copying a common label costs at
-  most the price of the tensor times a diagonal of size `2 * (r + 1) * (q - 1) + 1` on the
-  `r + 2` legs involved.
+  most the price of the tensor times a diagonal of size `N * (Nat.log 2 N + 1) ^ (r + 2)`, where
+  `N = 2 * (r + 1) * (q - 1) + 1`, on the `r + 2` legs involved, over any field.
 
 ## References
 
@@ -73,16 +75,19 @@ private theorem score_nonneg_and_eq_zero_iff {J : Type*} [Fintype J] {q : ℕ} (
 variable {K Y : Type*} {I J : Type} [Field K] [Fintype I] [DecidableEq I]
   [Fintype J] [DecidableEq J] {q : ℕ}
 
-/-- A diagonal of size `2 * (r + 1) * (q - 1) + 1` on the `r + 2` legs `π` imposes the integer
-equation `g = h + ∑ j, V j - r * v` on `q`-valued labels, where `r` is the number of `J` legs.
-After shifting, both sides are sums of local labels below the diagonal size. -/
-private theorem labelEquation_le_mul_push [Infinite K] (t : PartyTensor K I) (π : J ⊕ Bool → I)
+/-- A diagonal of size `N * (Nat.log 2 N + 1) ^ (r + 2)` with `N = 2 * (r + 1) * (q - 1) + 1` on
+the `r + 2` legs `π` imposes the integer equation `g = h + ∑ j, V j - r * v` on `q`-valued labels
+over any field, where `r` is the number of `J` legs. After shifting, both sides are sums of local
+labels below `N`. -/
+private theorem labelEquation_le_mul_push (t : PartyTensor K I) (π : J ⊕ Bool → I)
     (V : ∀ j, t.Index (π (.inl j)) → Fin q) (h v : t.Index (π (.inr false)) → Fin q)
     (g : t.Index (π (.inr true)) → Fin q) :
     t.withEntry (fun x => if (g (x (π (.inr true))) : ℤ) = h (x (π (.inr false))) +
         ∑ j, (V j (x (π (.inl j))) : ℤ) - Fintype.card J * v (x (π (.inr false)))
       then t.entry x else 0) ≤
-      t * push π (unit K (J ⊕ Bool) (2 * (Fintype.card J + 1) * (q - 1) + 1)) := by
+      t * push π (unit K (J ⊕ Bool)
+        ((2 * (Fintype.card J + 1) * (q - 1) + 1) *
+          (Nat.log 2 (2 * (Fintype.card J + 1) * (q - 1) + 1) + 1) ^ (Fintype.card J + 2))) := by
   let r := Fintype.card J
   let k := q - 1
   let w : ∀ j, t.Index (π j) → ℕ
@@ -105,8 +110,8 @@ private theorem labelEquation_le_mul_push [Infinite K] (t : PartyTensor K I) (π
     simp only [Fintype.sum_sum_type, Fintype.sum_bool, w, Nat.cast_add, Nat.cast_sum, Nat.cast_mul,
       Nat.cast_sub (hbound _), sum_sub_distrib, sum_const, card_univ, nsmul_eq_mul, Nat.cast_one]
     constructor <;> intro he <;> linarith
-  simpa only [eqn] using sumWeightSlice_le_mul_push t π w
-    (Fin.valEmbedding.trans (Infinite.natEmbedding K)) ((r + 1) * k) hN
+  simpa only [eqn, Fintype.card_sum, Fintype.card_bool] using
+    sumWeightSlice_le_mul_push_of_field t π w ((r + 1) * k) hN
 
 /-- A tensor with no nonzero entry has price `0`. This is at most the price of any tensor,
 since a nonzero tensor has spectral value at least one. -/
@@ -122,10 +127,12 @@ private theorem PricedSpace.price_le_of_entry_eq_zero [Nonempty I] [PseudoMetric
 
 /-- Copy a common `q`-valued label to one new leg, retaining an independent common label at
 the original legs. At the `J` legs the two registers are `H,V`, at the distinguished original
-leg they are `h,v`, and at the new leg the copy is `g`. The required input diagonal has size
-linear in `q`, including in positive characteristic. The retained face is any predicate `keep`
-equivalent to `g = h ∧ ∀ j, V j = v`, so that callers may state it in their own form. -/
-theorem PricedSpace.price_copyCommonLabel_le [Infinite K] [PseudoMetricSpace Y]
+leg they are `h,v`, and at the new leg the copy is `g`. Over any field (including finite fields
+and positive characteristic), the required input diagonal has size
+`N * (Nat.log 2 N + 1) ^ (Fintype.card J + 2)` where `N = 2 * (Fintype.card J + 1) * (q - 1) + 1`.
+The retained face is any predicate `keep` equivalent to `g = h ∧ ∀ j, V j = v`, so that callers
+may state it in their own form. -/
+theorem PricedSpace.price_copyCommonLabel_le [PseudoMetricSpace Y]
     (P : PricedSpace K Y) (z : I → Y) (t : PartyTensor K I) (π : J ⊕ Bool → I)
     (H V : ∀ j, t.Index (π (.inl j)) → Fin q)
     (h v : t.Index (π (.inr false)) → Fin q) (g : t.Index (π (.inr true)) → Fin q)
@@ -135,7 +142,10 @@ theorem PricedSpace.price_copyCommonLabel_le [Infinite K] [PseudoMetricSpace Y]
       ∀ j, V j (x (π (.inl j))) = v (x (π (.inr false))))
     [DecidablePred keep] :
     P.price z (t.withEntry fun x => if keep x then t.entry x else 0) ≤
-      P.price z (t * push π (unit K (J ⊕ Bool) (2 * (Fintype.card J + 1) * (q - 1) + 1))) := by
+      P.price z (t * push π (unit K (J ⊕ Bool)
+        ((2 * (Fintype.card J + 1) * (q - 1) + 1) *
+          (Nat.log 2 (2 * (Fintype.card J + 1) * (q - 1) + 1) + 1) ^
+            (Fintype.card J + 2)))) := by
   classical
   by_cases hne : ∃ x, t.entry x ≠ 0 ∧ keep x
   swap

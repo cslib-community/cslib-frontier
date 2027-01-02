@@ -19,7 +19,7 @@ import Mathlib.Analysis.InnerProductSpace.Dual
 
 This module proves the exact rectangle spectral-price saturation law for finite abelian Fourier
 transforms directly on canonical `Cslib.PartyTensor` and `Cslib.PartyTensor.SpectralSpace`:
-for any infinite field `K`, any homogeneous, jointly convex spectral plane
+for any field `K`, any homogeneous, jointly convex spectral plane
 `S : SpectralSpace K Plane`, any admissible finite abelian group `G`, any character enumeration
 `e : G ≃ Character G K`, and `L ≥ 0`,
 ```
@@ -184,9 +184,9 @@ private theorem rectangle_norm (L W : ℝ) (i : Fin 4) :
   rw [← hs]
   fin_cases i <;> exact (plane_norm_xy ..).trans (congrArg Real.sqrt (by ring))
 
-/-- **Exact rectangle diagonal width:** on any homogeneous, jointly convex spectral plane over an
-infinite field, the four corners `rectangleSites L W` (`L, W ≥ 0`) have diagonal rate `L + W`. -/
-theorem delta_rectangleSites {K : Type*} [Field K] [Infinite K]
+/-- **Exact rectangle diagonal width:** on any homogeneous, jointly convex spectral plane, the
+four corners `rectangleSites L W` (`L, W ≥ 0`) have diagonal rate `L + W`. -/
+theorem delta_rectangleSites {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {L W : ℝ} (hL : 0 ≤ L) (hW : 0 ≤ W) :
@@ -971,7 +971,7 @@ private theorem cancel_copied_swap {K : Type*} [Field K] {G : Type}
 
 /-- Any unit-weighted swap tensor costs at least `4 log |G|` on antipodal unit vectors
 `![p, r, -r, -p]`. -/
-private theorem weightedSwap_diameter_lower {K : Type*} [Field K] [Infinite K]
+private theorem weightedSwap_diameter_lower {K : Type*} [Field K]
     {G : Type} [Fintype G] [DecidableEq G] [Nonempty G]
     (S : SpectralSpace K Plane) (w : G × G → Kˣ)
     {p r : Plane} (hp : ‖p‖ = 1) (hr : ‖r‖ = 1) :
@@ -1093,7 +1093,7 @@ private theorem phaseTensor_le_unit_mul_unit {K : Type*} [Field K] {G : Type}
 
 /-- Upper bound on the spectral price of any nonzero `phaseTensor M` via the two matched
 common-label triangles through the origin. -/
-private theorem phaseTensor_commonLabel_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_commonLabel_le {K : Type*} [Field K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
@@ -1199,7 +1199,7 @@ private theorem move_leg0_restriction {K : Type*} [Field K] {G : Type}
 
 /-- Moving leg `0` of `phaseTensor M` to any site `x` increases its spectral price by at most
 `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖)`. -/
-private theorem phaseTensor_move_leg0_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_move_leg0_le {K : Type*} [Field K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane) {M : Matrix G G K} (hM : M ≠ 0) (A B A' B' x : Plane) :
     S.toPricedSpace.price ![x, B, A', B'] (phaseTensor M) ≤
@@ -1256,7 +1256,7 @@ private theorem phaseTensor_swap_axes {K : Type*} [CommSemiring K] {G : Type}
 /-- Moving both input legs `0, 1` of `phaseTensor M` to arbitrary sites `x, y` increases its
 spectral price by at most `(log |G| / 2) * (‖x - A‖ + ‖x - A'‖ - ‖A - A'‖ + ‖y - B‖ + ‖y - B'‖ -
 ‖B - B'‖)`. -/
-private theorem phaseTensor_move_inputs_le {K : Type*} [Field K] [Infinite K]
+private theorem phaseTensor_move_inputs_le {K : Type*} [Field K]
     {G : Type} [Fintype G] [DecidableEq G]
     (S : SpectralSpace K Plane) {M : Matrix G G K} (hM : M ≠ 0) (A B A' B' x y : Plane) :
     S.toPricedSpace.price ![x, y, A', B'] (phaseTensor M) ≤
@@ -1308,14 +1308,14 @@ private theorem price_single_le_log_card {K : Type*} [Field K]
     simp [Pi.single_eq_of_ne hji]
   · simp
 
-/-- **Exact rectangle saturation for finite abelian character tables:** over any infinite field `K`
+/-- **Exact rectangle saturation for finite abelian character tables:** over any field `K`
 and any homogeneous, jointly convex spectral plane `S : SpectralSpace K Plane`, for every
 admissible finite abelian group `G`, character enumeration `e : G ≃ Character G K`, and `L ≥ 0`,
 ```
 S.toPricedSpace.price (rectangleSites L W) (phaseTensor ((fourierMatrix G K).submatrix e id)) =
   (L + Real.sqrt (L ^ 2 + W ^ 2)) * Real.log (Fintype.card G).
 ``` -/
-theorem fourier_rectanglePrice {K : Type*} [Field K] [Infinite K]
+theorem fourier_rectanglePrice {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {G : Type} [AddCommGroup G] [Fintype G] [DecidableEq G]

@@ -17,18 +17,21 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.CommonLabel
 
 In a spectral space the price of a diagonal of size `q` on a finite set `A` of sites is
 `δ(A) log q`, where `δ` is the diagonal rate. As a step of
-[OpenAI2026EuclideanSpectrum, Proposition 5.2], and not the proposition itself, we show over an
-infinite field that `δ` is submodular on intersecting sets. The paper covers every field by
-extending scalars (its Lemma 2.3). That reduction is not formalized, so the results below assume
-`[Infinite K]`. Submodularity over a finite field and the proposition's copying inequality for a
-general tensor remain open under #8623.
+[OpenAI2026EuclideanSpectrum, Proposition 5.2], and not the proposition itself, we show over
+every field `K` that `δ` is submodular on intersecting sets. Whereas the paper covers finite
+fields by extending scalars on the spectrum (its Lemma 2.3), here `CommonLabel` obtains the
+copying inequality over every field via finite-extension descent on the weight-sum slice, incurring
+only a polylogarithmic factor `(Nat.log 2 N + 1) ^ (r + 2)` in the diagonal size. Proposition
+5.2's copying inequality for a general tensor, weakening `HasAffineConvexPriceOn`, and Theorem 5.3
+remain open under #8623 and #21915.
 
 Let `R ⊆ A` with `R` nonempty, and add a site `j`. The diagonals on `insert j A` and on `R`
 together are obtained from the diagonal on `A` by copying its common label to `j` and keeping an
 independent common label on `R`. The common-label copying inequality
 (`Cslib.PartyTensor.PricedSpace.price_copyCommonLabel_le`) bounds the price of this by the
-diagonal on `A` times a diagonal on `insert j R` of size linear in `q`. The linear overhead adds
-only a bounded term to the price, so comparing all sizes `q` gives the incremental inequality
+diagonal on `A` times a diagonal on `insert j R` of size `N * (Nat.log 2 N + 1) ^ (r + 2)` with
+`N` linear in `q`. The constant and polylogarithmic overhead vanish after dividing by `log q` as
+`q → ∞`, so comparing all sizes `q` gives the incremental inequality
 `δ(A ∪ {j}) - δ(A) ≤ δ(R ∪ {j}) - δ(R)`. It telescopes to finite sets and then to
 submodularity. With monotonicity and a Euclidean patch formula, this gives the hypotheses
 `Cslib.DiagonalRate.Axioms` of the diagonal-rate bound.
@@ -36,11 +39,11 @@ submodularity. With monotonicity and a Euclidean patch formula, this gives the h
 ## Main results
 
 * `Cslib.PartyTensor.SpectralSpace.delta_insert_le`,
-  `Cslib.PartyTensor.SpectralSpace.delta_union_le`: over an infinite field, adding a site, or a
-  finite set of sites, to a set raises `δ` by at most as much as adding it to a nonempty subset.
-* `Cslib.PartyTensor.SpectralSpace.delta_submod_of_infinite`:
-  `δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` over an infinite field when `A ∩ B` is nonempty.
-* `Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`: on an infinite field the patch
+  `Cslib.PartyTensor.SpectralSpace.delta_union_le`: adding a site, or a finite set of sites, to a
+  set raises `δ` by at most as much as adding it to a nonempty subset.
+* `Cslib.PartyTensor.SpectralSpace.delta_submod`:
+  `δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` over every field when `A ∩ B` is nonempty.
+* `Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`: over every field the patch
   formula supplies the remaining hypothesis of `Cslib.DiagonalRate.Axioms`.
 
 ## References
@@ -54,6 +57,8 @@ public section
 namespace Cslib.PartyTensor.SpectralSpace
 
 open Finset
+
+section
 
 variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {I : Type}
@@ -142,11 +147,13 @@ private theorem image_copyLegs {R : Finset I} {i₀ : I} (hi₀ : i₀ ∈ R) (j
   · simp [Sum.exists, Bool.exists_bool, he, hi₀]
   · simp [Sum.exists, Bool.exists_bool, he, Ne.symm he, or_comm, eq_comm]
 
-private theorem price_increment_scaled [Finite I] [DecidableEq I] [Infinite K] (z : I → Y)
+private theorem price_increment_scaled [Finite I] [DecidableEq I] (z : I → Y)
     (R A : Finset I) (hRA : R ⊆ A) (i₀ : I) (hi₀ : i₀ ∈ R) (j : I) {q : ℕ} (hq : 0 < q) :
     (S.delta ((insert j A).image z) + S.delta (R.image z) - S.delta (A.image z)) * Real.log q ≤
       S.delta ((insert j R).image z) *
-        Real.log (2 * ((R.erase i₀).card + 1) * (q - 1) + 1 : ℕ) := by
+        Real.log (((2 * ((R.erase i₀).card + 1) * (q - 1) + 1) *
+          (Nat.log 2 (2 * ((R.erase i₀).card + 1) * (q - 1) + 1) + 1) ^
+            ((R.erase i₀).card + 2) : ℕ) : ℝ) := by
   classical
   let := Fintype.ofFinite I
   let J := ↥(R.erase i₀)
@@ -170,23 +177,24 @@ private theorem price_increment_scaled [Finite I] [DecidableEq I] [Infinite K] (
   have hn (B : Finset I) : (diagonal (K := K) B q).entry (fun _ => zero) ≠ 0 := by
     simp [diagonal, agree]
   let N := 2 * (Fintype.card J + 1) * (q - 1) + 1
-  have hN : 0 < N := Nat.zero_lt_succ _
-  have hunit : (unit K (J ⊕ Bool) N).entry (fun _ => ⟨0, hN⟩) ≠ 0 := by simp [unit_entry]
+  let M := N * (Nat.log 2 N + 1) ^ (Fintype.card J + 2)
+  have hM : 0 < M := Nat.mul_pos (Nat.zero_lt_succ _) (Nat.pow_pos (Nat.succ_pos _))
+  have hunit : (unit K (J ⊕ Bool) M).entry (fun _ => ⟨0, hM⟩) ≠ 0 := by simp [unit_entry]
   have hp := (S.toPricedSpace.price_le_of_le z (diagonal_mul_le_doubled hRA hi₀ j q)
     (y := fun _ => (zero, zero)) (mul_ne_zero (hn _) (hn _))).trans hprice
   rw [S.toPricedSpace.price_mul z (hn _) (hn _),
-    S.toPricedSpace.price_mul z ht (push_entry_ne_zero π hunit), S.price_push_unit z π hN,
+    S.toPricedSpace.price_mul z ht (push_entry_ne_zero π hunit), S.price_push_unit z π hM,
     image_copyLegs hi₀, S.delta_diagonal z _ hq,
     S.delta_diagonal z R hq] at hp
   have ht' := (S.toPricedSpace.price_le_of_le z
     (le_of_entry_eq (s := t) (t := diagonal A q) (fun _ x => x.1) (fun _ => rfl)) ht).trans_eq
     (S.delta_diagonal z A hq)
-  simp only [N, J, Fintype.card_coe] at hp
+  simp only [M, N, J, Fintype.card_coe] at hp
   linarith
 
 /-- The incremental diagonal rate of adding one site decreases as the original nonempty
 family of sites grows. -/
-private theorem delta_image_insert_le [Infinite K] [Finite I] [DecidableEq I] (z : I → Y)
+private theorem delta_image_insert_le [Finite I] [DecidableEq I] (z : I → Y)
     (R A : Finset I) (hR : R.Nonempty) (hRA : R ⊆ A) (j : I) :
     S.delta ((insert j A).image z) - S.delta (A.image z) ≤
       S.delta ((insert j R).image z) - S.delta (R.image z) := by
@@ -194,16 +202,17 @@ private theorem delta_image_insert_le [Infinite K] [Finite I] [DecidableEq I] (z
   suffices S.delta ((insert j A).image z) + S.delta (R.image z) - S.delta (A.image z) ≤
       S.delta ((insert j R).image z) by linarith
   let C := 2 * ((R.erase i).card + 1)
-  apply Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul (C := (C + 1 : ℕ)) (by positivity)
-  intro q hq
-  refine (S.price_increment_scaled z R A hRA i hi j hq).trans
-    (mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) ?_) (S.delta_nonneg _))
-  rw [← Nat.cast_mul, Nat.cast_le, Nat.add_one_mul C q]
-  exact Nat.add_le_add (Nat.mul_le_mul_left C (Nat.sub_le q 1)) hq
+  have hC : 1 ≤ C := by dsimp only [C]; omega
+  refine Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_polylog hC ((R.erase i).card + 2)
+    Filter.tendsto_id ((Filter.eventually_ge_atTop 1).mono fun q hq => ?_)
+  have hle : C * (q - 1) + 1 ≤ C * q := by nlinarith [Nat.sub_add_cancel hq]
+  exact (S.price_increment_scaled z R A hRA i hi j hq).trans
+    (mul_le_mul_of_nonneg_left (Real.log_le_log (by positivity) (Nat.cast_le.mpr
+      (Nat.mul_le_mul hle (Nat.pow_le_pow_left
+        (Nat.add_le_add_right (Nat.log_mono_right hle) 1) _)))) (S.delta_nonneg _))
 
-/-- Over an infinite field, adding a site costs at most its incremental diagonal price on any
-nonempty subset. -/
-theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A) (j : Y) :
+/-- Adding a site costs at most its incremental diagonal price on any nonempty subset. -/
+theorem delta_insert_le {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A) (j : Y) :
     S.delta (insert j A) - S.delta A ≤ S.delta (insert j R) - S.delta R := by
   classical
   let U := insert j A
@@ -220,9 +229,8 @@ theorem delta_insert_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R
   have hh := S.delta_image_insert_le e _ _ hr hsub (U.equivFin ⟨j, mem_insert_self ..⟩)
   simpa only [image_insert, him A hAU, him R hRU, e, Equiv.symm_apply_apply] using hh
 
-/-- Over an infinite field, adding a whole finite set has diminishing cost, just as adding one
-site does. -/
-theorem delta_union_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A)
+/-- Adding a whole finite set has diminishing cost, just as adding one site does. -/
+theorem delta_union_le {R A : Finset Y} (hR : R.Nonempty) (hRA : R ⊆ A)
     (F : Finset Y) :
     S.delta (A ∪ F) - S.delta A ≤ S.delta (R ∪ F) - S.delta R := by
   induction F using Finset.induction_on with
@@ -233,26 +241,31 @@ theorem delta_union_le [Infinite K] {R A : Finset Y} (hR : R.Nonempty) (hRA : R 
     rw [union_insert, union_insert]
     linarith only [hinc, ih]
 
-/-- **A step of [OpenAI2026EuclideanSpectrum, Proposition 5.2], over an infinite field; not the
-proposition itself.** The diagonal rate is submodular on intersecting sets:
-`δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` when `A ∩ B` is nonempty. The paper covers every field by
-extending scalars (its Lemma 2.3); submodularity over a finite field and the proposition's copying
-inequality for a general tensor remain open under #8623. -/
-theorem delta_submod_of_infinite [Infinite K] {A B : Finset Y} (h : (A ∩ B).Nonempty) :
+end
+
+/-- **A step of [OpenAI2026EuclideanSpectrum, Proposition 5.2]; not the proposition itself.** Over
+every field `K`, the diagonal rate is submodular on intersecting sets:
+`δ(A ∪ B) + δ(A ∩ B) ≤ δ(A) + δ(B)` when `A ∩ B` is nonempty. Finite fields are handled via
+finite-extension descent on the weight-sum slice rather than Lemma 2.3's spectrum scalar extension.
+Proposition 5.2's copying inequality for a general tensor remains open under #8623 and #21915. -/
+theorem delta_submod {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
+    (S : SpectralSpace K Y) {A B : Finset Y} (h : (A ∩ B).Nonempty) :
     S.delta (A ∪ B) + S.delta (A ∩ B) ≤ S.delta A + S.delta B := by
   have hinc := S.delta_union_le h inter_subset_left B
   rw [union_eq_right.mpr inter_subset_right] at hinc
   linarith only [hinc]
 
-/-- On an infinite field the Euclidean patch formula supplies the remaining diagonal-rate
-condition for a spectral space. The patch formula itself remains open under #8623. -/
-theorem diagonalAxioms_of_patch [Infinite K]
+/-- Over every field, the Euclidean patch formula supplies the remaining diagonal-rate condition
+for a spectral space. The unconditional patch formula (without assuming affine-convex native
+prices) remains open under #8623 and #21915. -/
+theorem diagonalAxioms_of_patch {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
+    (S : SpectralSpace K Y)
     (hpatch : ∀ (k : ℕ) (C : Set (EuclideanSpace ℝ (Fin k))), Convex ℝ C →
       ∀ e : EuclideanSpace ℝ (Fin k) → Y,
         (∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) →
         ∀ V : Finset (EuclideanSpace ℝ (Fin k)), V.Nonempty → ↑V ⊆ C →
           S.delta (V.image e) = Cslib.DiagonalRate.meanWidth V) :
     Cslib.DiagonalRate.Axioms S.delta :=
-  ⟨fun _ _ _ hAB => S.delta_mono hAB, fun _ _ hAB => S.delta_submod_of_infinite hAB, hpatch⟩
+  ⟨fun _ _ _ hAB => S.delta_mono hAB, fun _ _ hAB => S.delta_submod hAB, hpatch⟩
 
 end Cslib.PartyTensor.SpectralSpace

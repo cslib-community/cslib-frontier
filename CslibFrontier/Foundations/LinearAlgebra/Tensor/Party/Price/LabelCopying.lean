@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Exact
+import CslibFrontier.Foundations.Analysis.Asymptotics.GrowthDominance
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.CommonLabel
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 
@@ -16,11 +17,12 @@ import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Triangle
 
 Given a `PartyTensor` whose legs `a` and `b` carry a matching `Fin q`-valued label on its support,
 `appendLabel` appends a copy of that label to a target leg `c`. Tensor-powering
-`PricedSpace.price_copyCommonLabel_le` eliminates the constant diagonal overhead and bounds the
-price increase by `(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`
+`PricedSpace.price_copyCommonLabel_le` eliminates the constant and polylogarithmic diagonal
+overhead and bounds the price increase by
+`(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`
 (`SpectralSpace.price_appendLabel_delta_le`), and hence by the metric Gromov-product bound
 `((dist (z a) (z c) + dist (z b) (z c) - dist (z a) (z b)) / 2) * Real.log q`
-(`SpectralSpace.price_appendLabel_le`) over any infinite field and arbitrary pseudometric space.
+(`SpectralSpace.price_appendLabel_le`) over any field and arbitrary pseudometric space.
 
 ## Main definitions
 
@@ -34,7 +36,7 @@ price increase by `(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`
 * `Cslib.PartyTensor.SpectralSpace.price_appendLabel_delta_le`: exact `S.delta`-form bound for
   copying a matched label from legs `a` and `b` to leg `c`.
 * `Cslib.PartyTensor.SpectralSpace.price_appendLabel_le`: general matched-label copying inequality
-  over any infinite field and pseudometric space.
+  over any field and pseudometric space.
 
 ## References
 
@@ -147,7 +149,7 @@ private theorem appendLabel_pow_mul_wire_le {K : Type*} [CommSemiring K] {I : Ty
     (fun k hk => by rw [hmatch _ hk])
     ⟨fun hall => hall 0 1, fun h01 i j => by fin_cases i <;> fin_cases j <;> simp [h01] <;> rfl⟩
 
-private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
+private theorem price_appendLabel_pow_le {K X : Type*} [Field K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) {y : ∀ i, t.Index i} (hy : t.entry y ≠ 0)
@@ -155,16 +157,15 @@ private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
     (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)
     (hmatch : ∀ x, t.entry x ≠ 0 → hA (x a) = hB (x b)) :
     (m : ℝ) * S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) +
-      (m : ℝ) * (dist (z a) (z b) * Real.log q) ≤
+      dist (z a) (z b) * Real.log ((q ^ m : ℕ) : ℝ) ≤
     (m : ℝ) * S.toPricedSpace.price z t +
-      S.delta {z a, z b, z c} * (Real.log 4 + (m : ℝ) * Real.log q) := by
+      S.delta {z a, z b, z c} *
+        Real.log (((4 * q ^ m) * (Nat.log 2 (4 * q ^ m) + 1) ^ 3 : ℕ) : ℝ) := by
   classical
-  have hq : 0 < q := (hA (y a)).pos
-  let Q := q ^ m
-  have hQ : 0 < Q := Nat.pow_pos hq
-  let eQ : (Fin m → Fin q) ≃ Fin Q := (Fintype.equivFin (Fin m → Fin q)).trans
-    (finCongr (by simp [Q]))
-  let s : PartyTensor K I := t ^ m * freePairTensor K I Q
+  have hQ : 0 < q ^ m := Nat.pow_pos (hA (y a)).pos
+  let eQ : (Fin m → Fin q) ≃ Fin (q ^ m) :=
+    (Fintype.equivFin (Fin m → Fin q)).trans (finCongr (by simp))
+  let s : PartyTensor K I := t ^ m * freePairTensor K I (q ^ m)
   let π : Unit ⊕ Bool → I := Sum.elim (fun _ => a) (fun f => if f then c else b)
   let keep : (∀ i, s.Index i) → Prop := fun x =>
     (x c).snd.snd = eQ (fun k => hB ((x b).fst k)) ∧ (x a).snd.fst = (x b).snd.fst
@@ -176,49 +177,45 @@ private theorem price_appendLabel_pow_le {K X : Type*} [Field K] [Infinite K]
     keep (fun x => by simp [keep, π])
   obtain ⟨yApp, hyApp⟩ := exists_appendLabel_entry_ne_zero t hy c q fun x => hA (x a)
   have hyAppPow : ((appendLabel t c q fun x => hA (x a)) ^ m).entry (fun i _ => yApp i) ≠ 0 :=
-    (Finset.prod_ne_zero_iff (s := (Finset.univ : Finset (Fin m)))).mpr fun _ _ => hyApp
-  have hyW : (wire K Q a b).entry (fun _ _ => ⟨0, hQ⟩) ≠ 0 := by simp [wire, push, unit]
+    (prod_ne_zero_iff (s := (univ : Finset (Fin m)))).mpr fun _ _ => hyApp
+  have hyW : (wire K (q ^ m) a b).entry (fun _ _ => ⟨0, hQ⟩) ≠ 0 := by simp [wire, push, unit]
   have hsNe : s.entry (fun i => (fun _ => y i, (⟨0, hQ⟩, ⟨0, hQ⟩))) ≠ 0 :=
-    mul_ne_zero ((Finset.prod_ne_zero_iff (s := (Finset.univ : Finset (Fin m)))).mpr fun _ _ => hy)
-      one_ne_zero
-  let N := 2 * (Fintype.card Unit + 1) * (Q - 1) + 1
-  have hN : 0 < N := Nat.zero_lt_succ _
-  have hunitNe : (unit K (Unit ⊕ Bool) N).entry (fun _ => ⟨0, hN⟩) ≠ 0 := by simp [unit_entry]
-  have hyLHS : ((appendLabel t c q fun x => hA (x a)) ^ m * wire K Q a b).entry
-      (fun i => (fun _ => yApp i, fun _ => ⟨0, hQ⟩)) ≠ 0 := mul_ne_zero hyAppPow hyW
+    mul_ne_zero ((prod_ne_zero_iff (s := (univ : Finset (Fin m)))).mpr fun _ _ => hy) one_ne_zero
+  let N := 2 * (Fintype.card Unit + 1) * (q ^ m - 1) + 1
+  let M := N * (Nat.log 2 N + 1) ^ (Fintype.card Unit + 2)
+  have hM : 0 < M := Nat.mul_pos (Nat.zero_lt_succ _) (Nat.pow_pos (Nat.succ_pos _))
+  have hunitNe : (unit K (Unit ⊕ Bool) M).entry (fun _ => ⟨0, hM⟩) ≠ 0 := by simp [unit_entry]
   have hL := (S.toPricedSpace.price_le_of_le z
-    (appendLabel_pow_mul_wire_le (m := m) t hab c hq hA hB hmatch) hyLHS).trans hcopy
+    (appendLabel_pow_mul_wire_le (m := m) t hab c (hA (y a)).pos hA hB hmatch)
+    (y := fun i => (fun _ => yApp i, fun _ => ⟨0, hQ⟩)) (mul_ne_zero hyAppPow hyW)).trans hcopy
   rw [S.toPricedSpace.price_mul z hyAppPow hyW, S.toPricedSpace.price_pow,
     S.toPricedSpace_hasExactWirePrices.price_wire z a b hQ,
     S.toPricedSpace.price_mul z hsNe (push_entry_ne_zero π hunitNe),
     S.toPricedSpace.price_push] at hL
-  have hunitPrice : S.toPricedSpace.price (z ∘ π) (unit K (Unit ⊕ Bool) N) =
-      S.delta {z a, z b, z c} * Real.log N := by
-    have himg : univ.image (z ∘ π) = {z a, z b, z c} := by
-      ext w
-      simp only [mem_image, mem_univ, true_and, Sum.exists, Bool.exists_bool, Function.comp_apply,
-        π, mem_insert, mem_singleton]
-      tauto
-    change S.delta (univ.image (z ∘ π)) * Real.log (S.point (z ∘ π) (unit K (Unit ⊕ Bool) N)) = _
-    rw [S.delta_mul_log_unit (z ∘ π) N hN, himg]
+  have himg : univ.image (z ∘ π) = {z a, z b, z c} := by
+    ext w
+    simp only [mem_image, mem_univ, true_and, Sum.exists, Bool.exists_bool, Function.comp_apply,
+      π, mem_insert, mem_singleton]
+    tauto
+  -- Unfold `PricedSpace.price` of `S.toPricedSpace` to match `delta_mul_log_unit`.
+  change _ ≤ _ + S.delta (univ.image (z ∘ π)) * Real.log (S.point (z ∘ π) _) at hL
+  rw [S.delta_mul_log_unit (z ∘ π) M hM, himg] at hL
   have hsLe : S.toPricedSpace.price z s ≤ (m : ℝ) * S.toPricedSpace.price z t :=
     (S.toPricedSpace.price_le_of_le z
       (le_of_entry_eq (s := s) (t := t ^ m) (fun _ u => u.fst) (fun _ => mul_one _))
       hsNe).trans_eq (S.toPricedSpace.price_pow z t m)
-  have hlogN : Real.log (N : ℝ) ≤ Real.log 4 + (m : ℝ) * Real.log q := by
-    have hNle : (N : ℝ) ≤ 4 * (Q : ℝ) := by
-      exact_mod_cast (by simp only [N, Fintype.card_unit]; omega : N ≤ 4 * Q)
-    refine (Real.log_le_log (by exact_mod_cast hN) hNle).trans_eq ?_
-    rw [Real.log_mul (by norm_num) (by exact_mod_cast hQ.ne'), Nat.cast_pow, Real.log_pow]
-  have hmulLog := mul_le_mul_of_nonneg_left hlogN (S.delta_nonneg {z a, z b, z c})
-  rw [hunitPrice, show Real.log (Q : ℝ) = (m : ℝ) * Real.log q by simp [Q]] at hL
+  have hNle : N ≤ 4 * q ^ m := by simp only [N, Fintype.card_unit]; omega
+  have hMle : M ≤ (4 * q ^ m) * (Nat.log 2 (4 * q ^ m) + 1) ^ 3 :=
+    Nat.mul_le_mul hNle (Nat.pow_le_pow_left (Nat.add_le_add_right (Nat.log_mono_right hNle) 1) 3)
+  have hlogM := mul_le_mul_of_nonneg_left
+    (Real.log_le_log (Nat.cast_pos.mpr hM) (Nat.cast_le.mpr hMle)) (S.delta_nonneg {z a, z b, z c})
   linarith
 
-/-- **Matched-label copying (`S.delta` form):** over any infinite field `K` and any
-`SpectralSpace K X`, if legs `a` and `b` carry a matched `Fin q`-valued label on the support of a
-nonzero tensor `t`, appending a copy onto leg `c` raises the price by at most
+/-- **Matched-label copying (`S.delta` form):** over any field `K` and any `SpectralSpace K X`,
+if legs `a` and `b` carry a matched `Fin q`-valued label on the support of a nonzero tensor `t`,
+appending a copy onto leg `c` raises the price by at most
 `(S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q`. -/
-theorem SpectralSpace.price_appendLabel_delta_le {K X : Type*} [Field K] [Infinite K]
+theorem SpectralSpace.price_appendLabel_delta_le {K X : Type*} [Field K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) (a b c : I) {q : ℕ}
@@ -228,29 +225,36 @@ theorem SpectralSpace.price_appendLabel_delta_le {K X : Type*} [Field K] [Infini
       S.toPricedSpace.price z t + (S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q := by
   obtain ⟨y, hy⟩ := hne
   have hq : 0 < q := (hA (y a)).pos
-  by_cases hab : a = b
-  · subst hab
-    obtain ⟨_, hyA⟩ := exists_appendLabel_entry_ne_zero t hy c q fun x => hA (x a)
+  by_cases htriv : a = b ∨ q = 1
+  · obtain ⟨_, hyA⟩ := exists_appendLabel_entry_ne_zero t hy c q fun x => hA (x a)
     have hyW : (wire K q a c).entry (fun _ _ => ⟨0, hq⟩) ≠ 0 := by simp [wire, push, unit]
     have h := S.toPricedSpace.price_le_of_le z (appendLabel_le_mul_wire t a c q hA) hyA
     rw [S.toPricedSpace.price_mul z hy hyW,
       S.toPricedSpace_hasExactWirePrices.price_wire z a c hq] at h
-    simpa only [Finset.insert_idem, S.delta_pair, dist_self, sub_zero] using h
-  by_contra! hlt
-  set E := S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) -
-    S.toPricedSpace.price z t - (S.delta {z a, z b, z c} - dist (z a) (z b)) * Real.log q
-  have hE : 0 < E := by dsimp [E]; linarith
-  obtain ⟨m, hm⟩ := exists_nat_gt (S.delta {z a, z b, z c} * Real.log 4 / E)
-  have hmC : S.delta {z a, z b, z c} * Real.log 4 < (m : ℝ) * E := (div_lt_iff₀ hE).mp hm
+    rcases htriv with rfl | rfl
+    · simpa only [Finset.insert_idem, S.delta_pair, dist_self, sub_zero] using h
+    · simpa only [Nat.cast_one, Real.log_one, mul_zero, add_zero] using h
+  have hab : a ≠ b := fun h => htriv (Or.inl h)
+  have hq1 : 1 < q := by omega
+  have hlogq : 0 < Real.log (q : ℝ) := Real.log_pos (by exact_mod_cast hq1)
+  set d := S.toPricedSpace.price z (appendLabel t c q fun x => hA (x a)) - S.toPricedSpace.price z t
+  suffices d / Real.log q + dist (z a) (z b) ≤ S.delta {z a, z b, z c} by
+    have := mul_le_mul_of_nonneg_right this hlogq.le
+    rw [add_mul, div_mul_cancel₀ _ hlogq.ne'] at this
+    linarith
+  refine Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_polylog (C := 4) (by decide) 3
+    (tendsto_pow_atTop_atTop_of_one_lt hq1) (Filter.Eventually.of_forall fun m => ?_)
   have hpow := price_appendLabel_pow_le S t hy z hab c hA hB hmatch (m := m)
-  dsimp only [E] at hmC
+  rw [add_mul, Nat.cast_pow, Real.log_pow, ← mul_assoc, mul_comm (d / Real.log q), mul_assoc,
+    div_mul_cancel₀ _ hlogq.ne']
+  rw [Nat.cast_pow, Real.log_pow] at hpow
   linarith
 
-/-- **Matched-label copying inequality:** over any infinite field `K` and any `SpectralSpace K X`,
+/-- **Matched-label copying inequality:** over any field `K` and any `SpectralSpace K X`,
 if legs `a` and `b` carry a matched `Fin q`-valued label on the support of a nonzero tensor `t`,
 appending a copy of that label onto leg `c` raises the price by at most
 `((dist (z a) (z c) + dist (z b) (z c) - dist (z a) (z b)) / 2) * Real.log q`. -/
-theorem SpectralSpace.price_appendLabel_le {K X : Type*} [Field K] [Infinite K]
+theorem SpectralSpace.price_appendLabel_le {K X : Type*} [Field K]
     [PseudoMetricSpace X] [DecidableEq X] (S : SpectralSpace K X)
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → X) (a b c : I) {q : ℕ}

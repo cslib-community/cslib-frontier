@@ -120,7 +120,7 @@ variable (hadd : ∀ {A B : Finset E}, A.Nonempty → B.Nonempty →
 include hadd in
 /-- Adding a segment with one endpoint at the origin increases the diagonal rate by its
 length. The two translates of `A` generate the Minkowski sum. -/
-theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
+theorem delta_image_add_zero_pair (he : Isometry e) {A : Finset E}
     (hA : A.Nonempty) (v : E) :
     S.delta ((A + {0, v}).image e) = S.delta (A.image e) + ‖v‖ := by
   refine Cslib.Geometry.add_segment_of_submodular (fun F => S.delta (F.image e))
@@ -130,14 +130,14 @@ theorem delta_image_add_zero_pair [Infinite K] (he : Isometry e) {A : Finset E}
     rw [image_insert, image_singleton, S.delta_pair, he.dist_eq]
   · intro F G h
     rw [image_union, image_inter _ _ he.injective]
-    apply S.delta_submod_of_infinite
+    apply S.delta_submod
     rw [← image_inter _ _ he.injective]
     exact h.image e
 
 include hadd in
 /-- Adding a triangle increases the diagonal price by half its perimeter. This applies to
 degenerate triangles, including repeated vertices. -/
-theorem delta_image_add_triple [Infinite K] (he : Isometry e) {A : Finset E} (hA : A.Nonempty)
+theorem delta_image_add_triple (he : Isometry e) {A : Finset E} (hA : A.Nonempty)
     (a b c : E) :
     S.delta ((A + {a, b, c}).image e) = S.delta (A.image e) +
       (dist a b + dist b c + dist c a) / 2 := by

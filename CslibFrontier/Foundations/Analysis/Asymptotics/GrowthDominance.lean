@@ -25,8 +25,9 @@ powers against stretched exponentials, and geometric decay. Each `eventually_*` 
 the routine `isLittleO`/limit-to-inequality conversion (`Real.norm_of_nonneg`, `Real.log_nonneg`,
 `le_abs_self`, and threshold bookkeeping) into a directly composable `Filter.atTop` statement;
 callers on `ℕ` or on any sequence `f → ∞` compose via `Tendsto.eventually`.
-`Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul` goes the other way, from an inequality at
-every positive integer to a comparison of rates.
+`Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul` and
+`Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_polylog` go the other way, from an inequality at
+every positive integer or eventually along a divergent sequence to a comparison of rates.
 
 ## Main results
 
@@ -48,6 +49,10 @@ every positive integer to a comparison of rates.
 * `Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_mul`: if `a log q ≤ b log (C q)` for all
   positive integers `q` and `C ≠ 0`, then `a ≤ b`; a constant factor does not change the
   logarithmic growth rate.
+* `Cslib.ForMathlib.Real.le_of_mul_log_le_mul_log_polylog`: if
+  `a log (u m) ≤ b log (C * u m * (Nat.log 2 (C * u m) + 1) ^ k)` eventually along `u → ∞` with
+  `1 ≤ C`, then `a ≤ b`; constant and polylogarithmic factors do not change the logarithmic growth
+  rate.
 -/
 
 public section
@@ -170,5 +175,61 @@ theorem le_of_mul_log_le_mul_log_mul {a b C : ℝ} (hC : C ≠ 0)
   rw [log_mul hC hpos.ne'] at bound
   have large := (div_lt_iff₀ (sub_pos.mpr bad)).mp ((lt_log_iff_exp_lt hpos).mpr hq)
   linarith
+
+/-- A constant and polylogarithmic factor `C * (Nat.log 2 (C * u m) + 1) ^ k` inside `log` does not
+change the asymptotic logarithmic growth rate along any sequence `u : ℕ → ℕ` tending to `∞`. -/
+theorem le_of_mul_log_le_mul_log_polylog {a b : ℝ} {C : ℕ} (hC : 1 ≤ C) (k : ℕ)
+    {u : ℕ → ℕ} (hu : Tendsto u atTop atTop)
+    (h : ∀ᶠ m in atTop,
+      a * log (u m) ≤ b * log (((C * u m) * (Nat.log 2 (C * u m) + 1) ^ k : ℕ) : ℝ)) :
+    a ≤ b := by
+  by_contra! hlt
+  rcases le_or_gt b 0 with hb | hb
+  · obtain ⟨m, hm, hu2⟩ := (h.and (hu.eventually_ge_atTop 2)).exists
+    have hu_pos : (0 : ℝ) < u m := Nat.cast_pos.mpr (lt_of_lt_of_le two_pos hu2)
+    have hlog_pos : 0 < log (u m : ℝ) := log_pos (by exact_mod_cast hu2)
+    have hle : u m ≤ (C * u m) * (Nat.log 2 (C * u m) + 1) ^ k :=
+      (Nat.le_mul_of_pos_left _ hC).trans
+        (Nat.le_mul_of_pos_right _ (Nat.pow_pos (Nat.succ_pos _)))
+    have hlog_le := log_le_log hu_pos (Nat.cast_le.mpr hle)
+    nlinarith
+  · have hC_pos : (0 : ℝ) < C := Nat.cast_pos.mpr hC
+    have hN_atTop : Tendsto (fun m => ((C * u m : ℕ) : ℝ)) atTop atTop := by
+      simpa only [Nat.cast_mul, Function.comp_apply] using
+        (tendsto_natCast_atTop_atTop.comp hu).const_mul_atTop hC_pos
+    have hx_atTop := tendsto_log_atTop.comp hN_atTop
+    set D : ℝ := a * log C + b * k * log 3
+    have hab : 0 < a - b := sub_pos.mpr hlt
+    have hdom := hx_atTop.eventually
+      (eventually_mul_log_add_le_rpow (b * k / (a - b)) ((D + 1) / (a - b)) one_pos)
+    obtain ⟨m, hm, hu1, hx1, hsmall⟩ := (h.and ((hu.eventually_ge_atTop 1).and
+      ((hx_atTop.eventually_ge_atTop 1).and hdom))).exists
+    simp only [Function.comp_apply, rpow_one] at hx1 hsmall
+    set N : ℕ := C * u m
+    have hu_pos : (0 : ℝ) < u m := Nat.cast_pos.mpr hu1
+    have hN_pos : (0 : ℝ) < N := Nat.cast_pos.mpr (Nat.mul_pos hC hu1)
+    have hx_pos : 0 < log (N : ℝ) := lt_of_lt_of_le one_pos hx1
+    have hlog2N : (Nat.log 2 N : ℝ) ≤ 2 * log (N : ℝ) := by
+      have hlb := natLog_le_logb N 2
+      rw [logb, Nat.cast_ofNat, le_div_iff₀ (log_pos one_lt_two)] at hlb
+      nlinarith [half_le_log_two]
+    have hlog_poly : log ((Nat.log 2 N : ℝ) + 1) ≤ log 3 + log (log (N : ℝ)) := by
+      have hpos : (0 : ℝ) < (Nat.log 2 N : ℝ) + 1 := add_pos_of_nonneg_of_pos (Nat.cast_nonneg _)
+        one_pos
+      exact (log_le_log hpos (by linarith)).trans_eq (log_mul three_ne_zero hx_pos.ne')
+    have hlogM : log ((N * (Nat.log 2 N + 1) ^ k : ℕ) : ℝ) ≤
+        log (N : ℝ) + k * (log 3 + log (log (N : ℝ))) := by
+      have hpow_pos : (0 : ℝ) < ((Nat.log 2 N : ℝ) + 1) ^ k :=
+        pow_pos (add_pos_of_nonneg_of_pos (Nat.cast_nonneg _) one_pos) k
+      rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_add, Nat.cast_one,
+        log_mul hN_pos.ne' hpow_pos.ne', log_pow]
+      linarith [mul_le_mul_of_nonneg_left hlog_poly (Nat.cast_nonneg k)]
+    have hlogN_eq : log (N : ℝ) = log C + log (u m : ℝ) := by
+      rw [Nat.cast_mul, log_mul hC_pos.ne' hu_pos.ne']
+    have hmul := mul_le_mul_of_nonneg_left hlogM hb.le
+    have hsmall' := mul_le_mul_of_nonneg_right hsmall hab.le
+    rw [add_mul, mul_right_comm, div_mul_cancel₀ _ hab.ne', div_mul_cancel₀ _ hab.ne'] at hsmall'
+    dsimp only [D] at hsmall'
+    nlinarith
 
 end Cslib.ForMathlib.Real
