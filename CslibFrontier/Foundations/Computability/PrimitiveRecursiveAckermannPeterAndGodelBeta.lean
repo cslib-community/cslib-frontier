@@ -40,15 +40,16 @@ Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `Computable`/`Partre
 2. **Ackermann (1928), Péter (1935), and Robinson (1948) row bounds and unary composition closure:**
    iteration and nesting laws on Mathlib's `ack`, explicit unary `PRCode 1` implementations
    `prAckRow m` of every fixed row, the unary Ackermann-row composition closure `AckRowComp m`
-   (generated only from `0`, `succ`, projections, and unary rows `ack 0..ack m` under composition:
-   strictly weaker than Grzegorczyk's `E^m` and even its binary-generator substitution closure,
-   having no binary generators such as `+`, `max`, or `*`, no bounded primitive recursion,
-   single-coordinate dependence `evalAckRowComp_const_or_unary`, non-expressibility of binary
-   addition `not_exists_evalAckRowComp_eq_add`, `m = 0` / `m = 1` semantic collapse
-   `exists_evalAckRowComp_zero_of_one`, and `AckRowComp 2 1` containing only constants and
-   `2^a * n + b`, omitting `E^2` functions like `n^2`, `3 * n`, and `n - 1`) with row separation
-   for all `m ≥ 1`, and universal majorization of every `PRCode k` by a fixed row of `ack` at
-   `∑ i, x i`.
+   (generated only from `0`, `succ`, projections, and unary rows `ack 0..ack m` under composition,
+   with no binary generators and no bounded primitive recursion: single-coordinate dependence
+   `evalAckRowComp_const_or_unary`, non-expressibility of binary addition
+   `not_exists_evalAckRowComp_eq_add`, `m = 1` to `m = 0` semantic collapse
+   `exists_evalAckRowComp_zero_of_one`, and row separation `not_exists_evalAckRowComp_eq_ack_succ`
+   for all `m ≥ 1`), and universal majorization of every `PRCode k` by a fixed row of `ack` at
+   `∑ i, x i`. Classical Grzegorczyk classes `E^m` (whose generator conventions at `m = 0` also
+   vary in the literature) are not formalized in this repository; informal comparisons with `E^m`
+   and the informal characterization of `AckRowComp 2 1` as constants and `n ↦ 2^a * n + b` are
+   not formalized.
 3. **Gödel's (1931) `β`-function, syntactic Gödel numbering, and universal evaluator:**
    primitive recursiveness `primrec₂_nat_beta` and prefix-coding corollary for Mathlib's
    `Nat.beta`/`Nat.unbeta`, computable injective Gödel numbering `encodePRCodeEmb k : PRCode k ↪ ℕ`
@@ -63,8 +64,8 @@ Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `Computable`/`Partre
 * `PRCode`, `evalPR`: arity-indexed primitive recursive syntax and its computable evaluator.
 * `prAckRow`: computable `PRCode 1` implementing each fixed row `ack m`.
 * `AckRowComp`, `evalAckRowComp`: unary Ackermann-row composition closure over `0`, `succ`,
-  projections, and unary rows `ack 0..ack m`, and its evaluator (strictly weaker than Grzegorczyk's
-  `E^m`).
+  projections, and unary rows `ack 0..ack m`, and its evaluator (cannot express binary `+` by
+  `not_exists_evalAckRowComp_eq_add`; classical Grzegorczyk classes `E^m` are not formalized here).
 * `encodePRCode`, `decodePRCode`, `instEncodablePRCode`, `encodePRCodeEmb`, `universalEvalPRList`,
   `universalEvalPR`: computable injective Gödel numbering and `Encodable` instance for `PRCode k`,
   its verified left inverse, and the general-arity and unary universal evaluators.
@@ -80,7 +81,7 @@ Mathlib's `Primrec` (`Mathlib.Computability.Primrec.List`), `Computable`/`Partre
 * `evalPR_prAckRow`, `primrec_ack_row`: correctness of `prAckRow m` and primitive recursiveness of
   every fixed row `ack m`.
 * `evalAckRowComp_const_or_unary`, `not_exists_evalAckRowComp_eq_add`,
-  `exists_evalAckRowComp_zero_of_one`: structural characterization of the unary Ackermann-row
+  `exists_evalAckRowComp_zero_of_one`: structural properties of the unary Ackermann-row
   composition closure (single-coordinate dependence, non-expressibility of binary `+`, and
   semantic collapse of `m = 1` to `m = 0`).
 * `evalAckRowComp_le_iterate`, `evalAckRowComp_eventually_lt_ack_succ`,
@@ -402,16 +403,19 @@ theorem primrec_ack_row (m : ℕ) : Primrec (ack m) := by
   exact hfin.comp (Primrec.fin_curry.mpr Primrec₂.left)
 
 /-- **Unary Ackermann-row composition closure** at level `m`: syntax generated solely from `0`,
-`succ`, projections, and unary rows `ack 0..ack m` under composition.
+`succ`, projections, and unary rows `ack 0..ack m` under composition, with no binary generators
+and no bounded primitive recursion.
 
-This class is strictly weaker than Grzegorczyk's `E^m` and even its binary-generator substitution
-closure: it has no binary generators (such as `+`, `max`, or `*`) and no bounded primitive
-recursion. Consequently, every term depends on at most one coordinate
-(`evalAckRowComp_const_or_unary`), so binary `+` (`not_exists_evalAckRowComp_eq_add`), `max`, and
-truncated predecessor `n ↦ n - 1` are absent for every `m`; `AckRowComp 1` collapses semantically
-to `AckRowComp 0` (`exists_evalAckRowComp_zero_of_one`); and `AckRowComp 2 1` contains only
-constants and affine-power functions `n ↦ 2^a * n + b`, omitting `E^2` polynomials such as `n^2`
-and `3 * n`. -/
+Formally proved scope properties: every term depends on at most one coordinate
+(`evalAckRowComp_const_or_unary`), binary addition `(x_0, x_1) ↦ x_0 + x_1` is not expressible
+in `AckRowComp m 2` for any `m` (`not_exists_evalAckRowComp_eq_add`), and `AckRowComp 1` collapses
+semantically to `AckRowComp 0` (`exists_evalAckRowComp_zero_of_one`).
+
+Informal context (not formalized): classical Grzegorczyk classes `E^m` and their binary-generator
+substitution closures are not formalized in this repository (and generator conventions for `E^0`
+vary in the literature), so comparisons between `AckRowComp m` and `E^m` are informal only.
+Likewise, non-expressibility of other binary functions such as binary `max` and the affine
+description of `AckRowComp 2 1` as constants and `n ↦ 2^a * n + b` are not formalized here. -/
 inductive AckRowComp (m : ℕ) : ℕ → Type
   /-- Constant `0`. -/
   | zero (k : ℕ) : AckRowComp m k
@@ -433,8 +437,8 @@ inductive AckRowComp (m : ℕ) : ℕ → Type
   | _, .comp f gs, x => evalAckRowComp f (fun i => evalAckRowComp (gs i) x)
 
 /-- Every term `c : AckRowComp m k` evaluates to either a constant or a unary function of a single
-coordinate `x i`, because `AckRowComp` has only unary generators (`succ` and `ack j`) and no binary
-generators such as `+`, `max`, or `*`. -/
+coordinate `x i`, because `AckRowComp` has only nullary `zero`, projections, composition, and
+unary generators (`succ` and `ack j`), with no binary generators. -/
 theorem evalAckRowComp_const_or_unary {m k : ℕ} (c : AckRowComp m k) :
     (∃ C : ℕ, ∀ x : Fin k → ℕ, evalAckRowComp c x = C) ∨
     (∃ (i : Fin k) (h : ℕ → ℕ), ∀ x : Fin k → ℕ, evalAckRowComp c x = h (x i)) := by
@@ -451,9 +455,10 @@ theorem evalAckRowComp_const_or_unary {m k : ℕ} (c : AckRowComp m k) :
       · exact Or.inr ⟨j, hf ∘ hg, fun x => by
           simp only [evalAckRowComp, hfi, hgj, Function.comp_apply]⟩
 
-/-- Binary addition `(x_0, x_1) ↦ x_0 + x_1` is not expressible in `AckRowComp m 2` for any `m`,
-witnessing that the unary Ackermann-row composition closure is strictly weaker than Grzegorczyk's
-`E^m` and even its binary-generator substitution closure. -/
+/-- Binary addition `(x_0, x_1) ↦ x_0 + x_1` is not expressible in `AckRowComp m 2` for any `m`.
+Informal context (not formalized): classical Grzegorczyk classes `E^m` (whose generator conventions
+at `m = 0` also vary in the literature) and their binary-generator substitution closures are not
+formalized in this repository. -/
 theorem not_exists_evalAckRowComp_eq_add (m : ℕ) :
     ¬ ∃ c : AckRowComp m 2, ∀ x : Fin 2 → ℕ, evalAckRowComp c x = x 0 + x 1 := by
   rintro ⟨c, hc⟩
@@ -526,9 +531,10 @@ theorem evalAckRowComp_le_iterate {m k : ℕ} (c : AckRowComp m k) :
           (Function.iterate_add_apply (ack m) rf rg _).symm
 
 /-- **Unary Ackermann-Row Composition Dominance (`m ≥ 1`):** for every `m ≥ 1`, every unary term
-`c : AckRowComp m 1` in the unary Ackermann-row composition closure (strictly weaker than
-Grzegorczyk's `E^m`) is eventually strictly dominated by `ack (m + 1)`. The hypothesis `1 ≤ m` is
-sharp since `AckRowComp 0 1` expresses `ack 1 n = n + 2` via two `succ` compositions. -/
+`c : AckRowComp m 1` in the unary Ackermann-row composition closure is eventually strictly
+dominated by `ack (m + 1)`. The hypothesis `1 ≤ m` is sharp since `AckRowComp 0 1` expresses
+`ack 1 n = n + 2` via two `succ` compositions. (Classical Grzegorczyk classes `E^m` are not
+formalized here.) -/
 theorem evalAckRowComp_eventually_lt_ack_succ {m : ℕ} (hm : 1 ≤ m) (c : AckRowComp m 1) :
     ∃ N : ℕ, ∀ n ≥ N, evalAckRowComp c (fun _ => n) < ack (m + 1) n := by
   obtain ⟨r, hr⟩ := evalAckRowComp_le_iterate c
@@ -560,7 +566,7 @@ theorem evalAckRowComp_eventually_lt_ack_succ {m : ℕ} (hm : 1 ≤ m) (c : AckR
 
 /-- **Unary Ackermann-Row Composition Level Separation (`m ≥ 1`):** for every `m ≥ 1`,
 `ack (m + 1)` is not expressible in the unary Ackermann-row composition closure `AckRowComp m 1`
-(which is strictly weaker than Grzegorczyk's `E^m`). -/
+(classical Grzegorczyk classes `E^m` are not formalized here). -/
 theorem not_exists_evalAckRowComp_eq_ack_succ {m : ℕ} (hm : 1 ≤ m) :
     ¬ ∃ c : AckRowComp m 1, ∀ n : ℕ, evalAckRowComp c (fun _ => n) = ack (m + 1) n := by
   rintro ⟨c, hc⟩
