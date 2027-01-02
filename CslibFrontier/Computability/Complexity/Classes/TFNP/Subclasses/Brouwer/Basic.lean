@@ -65,8 +65,8 @@ identically with Definition 4.5 for `f₁ = 3`.
   `ColoringTriple.IsValid`, `Brouwer.InUnitCube`, `Brouwer.Accommodated`,
   `ColoringTriple.IsPanchromaticSimplex`.
 * `Cslib.Complexity.Brouwer.encodeColorBits`, `Brouwer.decodeColorBits`,
-  `Brouwer.IsValidColorBits`, `Brouwer.encodeGridPoint`, `Brouwer.decodeGridPoint`,
-  `Brouwer.encodeSimplex`, `Brouwer.decodeSimplex`.
+  `Brouwer.IsValidColorBits`, `Brouwer.boundaryColorList`, `Brouwer.encodeGridPoint`,
+  `Brouwer.decodeGridPoint`, `Brouwer.encodeSimplex`, `Brouwer.decodeSimplex`.
 * `Cslib.Complexity.BrouwerF1Instance`, `Cslib.Complexity.encBrouwerF1`,
   `Cslib.Complexity.BrouwerF1`.
 
@@ -570,6 +570,68 @@ theorem decodeSimplex_encodeSimplex {d : ℕ} {q : Fin (d + 1) → Fin d → ℕ
   funext c
   simp only [decodeSimplex, hslice c, decodeGridPoint_encodeGridPoint (hq c)]
 
+/-! ### List-based boundary color and polynomial-time helpers -/
+
+/-- List-based boundary color of a coordinate list `coords`: returns `i + 1` for the largest
+index `i` with `coords[i] = 0`, or `0` if every coordinate is nonzero, matching
+`Cslib.Sperner.hypergridBoundaryColor`. -/
+@[expose] def boundaryColorList (coords : List ℕ) : ℕ :=
+  Option.elim (coords.zipIdx.reverse.find? fun x => decide (x.1 = 0)) 0 (fun x => x.2 + 1)
+
+/-- On `List.ofFn p`, `boundaryColorList` matches `(hypergridBoundaryColor p).val`. -/
+@[simp, scoped grind =]
+theorem boundaryColorList_eq_hypergridBoundaryColor {d : ℕ} (p : Fin d → ℕ) :
+    boundaryColorList (List.ofFn p) = (hypergridBoundaryColor p).val := by
+  induction d with
+  | zero => rfl
+  | succ n ih =>
+    unfold boundaryColorList
+    have hzip : (List.ofFn p).zipIdx =
+        (List.ofFn (Fin.init p)).zipIdx ++ [(p (Fin.last n), n)] := by
+      rw [List.ofFn_succ', List.concat_eq_append, List.zipIdx_append]
+      simp only [List.length_ofFn, List.zipIdx_cons, List.zipIdx_nil, Nat.zero_add]
+      rfl
+    rw [hzip, List.reverse_append]
+    simp only [List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+      List.find?_cons, hypergridBoundaryColor]
+    by_cases hl : p (Fin.last n) = 0
+    · simp [hl]
+    · simp only [hl, decide_false, ↓reduceIte, Fin.val_castSucc]
+      exact ih (Fin.init p)
+
+/-- The list boundary color is bounded above by the coordinate list length. -/
+theorem boundaryColorList_le_length (coords : List ℕ) :
+    boundaryColorList coords ≤ coords.length := by
+  unfold boundaryColorList
+  cases hf : coords.zipIdx.reverse.find? fun x => decide (x.1 = 0) with
+  | none => simp
+  | some x =>
+    obtain ⟨i, hi, heq⟩ :=
+      List.mem_iff_getElem.mp (List.mem_reverse.mp (List.mem_of_find?_eq_some hf))
+    simp only [List.length_zipIdx, List.getElem_zipIdx, Nat.zero_add] at hi heq
+    cases heq
+    simpa only [Option.elim_some] using Nat.succ_le_of_lt hi
+
+scoped grind_pattern boundaryColorList_le_length => boundaryColorList coords
+
+/-- `encodeColorBitsRaw` is computable in polynomial time. -/
+@[fun_prop]
+theorem encodeColorBitsRaw_polytime {α : Type} {encIn : α ↪ List Bool}
+    {d c : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary)
+    (hc : ComputableInPolyTime c encIn encUnary) :
+    ComputableInPolyTime (fun x => encodeColorBitsRaw (d x) (c x)) encIn encBits := by
+  unfold encodeColorBitsRaw colorBitPair
+  refine flatMapToBitsWithInput (range.comp hd) ?_
+  polytime
+
+/-- `boundaryColorList` is computable in polynomial time. -/
+@[fun_prop]
+theorem boundaryColorList_polytime {α : Type} {encIn : α ↪ List Bool}
+    {coords : α → List ℕ} (hcoords : ComputableInPolyTime coords encIn (encList encNat)) :
+    ComputableInPolyTime (fun x => boundaryColorList (coords x)) encIn encUnary := by
+  unfold boundaryColorList
+  polytime
+
 end Brouwer
 
 /-! ### `BrouwerF1Instance` and totalized `BrouwerF1` search problem -/
@@ -808,9 +870,6 @@ private def verifySimplexB (inst : BrouwerF1Instance) (body : List Bool) : Bool 
           decide (ofBits ((((body.drop (c₁ * w)).take w).drop (3 * i)).take 3) ≤
             ofBits ((((body.drop (c₂ * w)).take w).drop (3 * i)).take 3) + 1))))
 
-private def boundaryColorList (coords : List ℕ) : ℕ :=
-  Option.elim ((coords.zipIdx.filter fun x => decide (x.1 = 0)).reverse.head?) 0 (fun x => x.2 + 1)
-
 private def verifyViolationB (inst : BrouwerF1Instance) (body : List Bool) : Bool :=
   let d := inst.dim
   let out := evalCircuitOutputs inst.circuit body
@@ -823,25 +882,6 @@ private def verifyViolationB (inst : BrouwerF1Instance) (body : List Bool) : Boo
 private def verifyBrouwerF1 (p : BrouwerF1Instance × List Bool) : Bool :=
   !p.2.isEmpty &&
     if p.2.headD false then verifySimplexB p.1 p.2.tail else verifyViolationB p.1 p.2.tail
-
-private theorem boundaryColorList_eq_hypergridBoundaryColor {d : ℕ} (p : Fin d → ℕ) :
-    boundaryColorList (List.ofFn p) = (hypergridBoundaryColor p).val := by
-  induction d with
-  | zero => rfl
-  | succ n ih =>
-    unfold boundaryColorList
-    have hzip : (List.ofFn p).zipIdx =
-        (List.ofFn (Fin.init p)).zipIdx ++ [(p (Fin.last n), n)] := by
-      rw [List.ofFn_succ', List.concat_eq_append, List.zipIdx_append]
-      simp only [List.length_ofFn, List.zipIdx_cons, List.zipIdx_nil, Nat.zero_add]
-      rfl
-    rw [hzip, List.filter_append, List.reverse_append]
-    simp only [hypergridBoundaryColor, List.filter_cons, List.filter_nil]
-    by_cases hl : p (Fin.last n) = 0
-    · simp [hl]
-    · simp only [hl, decide_false, Bool.false_eq_true, ↓reduceIte, List.reverse_nil,
-        List.nil_append, Fin.val_castSucc]
-      exact ih (Fin.init p)
 
 private theorem verifySimplexB_eq_true_iff (inst : BrouwerF1Instance) (body : List Bool) :
     verifySimplexB inst body = true ↔ inst.IsPanchromaticSimplexWitness body := by
@@ -908,27 +948,11 @@ private theorem verifyBrouwerF1_eq_true_iff (inst : BrouwerF1Instance) (w : List
     | false => simpa [verifyBrouwerF1] using verifyViolationB_eq_true_iff inst body
 
 @[local fun_prop]
-private theorem encodeColorBitsRaw_polytime {α : Type} {encIn : α ↪ List Bool}
-    {d c : α → ℕ} (hd : ComputableInPolyTime d encIn encUnary)
-    (hc : ComputableInPolyTime c encIn encUnary) :
-    ComputableInPolyTime (fun x => encodeColorBitsRaw (d x) (c x)) encIn encBits := by
-  unfold encodeColorBitsRaw colorBitPair
-  refine flatMapToBitsWithInput (range.comp hd) ?_
-  polytime
-
-@[local fun_prop]
 private theorem decodeColorBitsRaw_polytime {α : Type} {encIn : α ↪ List Bool}
     {d : α → ℕ} {bits : α → List Bool} (hd : ComputableInPolyTime d encIn encUnary)
     (hbits : ComputableInPolyTime bits encIn encBits) :
     ComputableInPolyTime (fun x => decodeColorBitsRaw (d x) (bits x)) encIn encUnary := by
   unfold decodeColorBitsRaw
-  polytime
-
-@[local fun_prop]
-private theorem boundaryColorList_polytime {α : Type} {encIn : α ↪ List Bool}
-    {coords : α → List ℕ} (hcoords : ComputableInPolyTime coords encIn (encList encNat)) :
-    ComputableInPolyTime (fun x => boundaryColorList (coords x)) encIn encUnary := by
-  unfold boundaryColorList
   polytime
 
 @[local fun_prop]

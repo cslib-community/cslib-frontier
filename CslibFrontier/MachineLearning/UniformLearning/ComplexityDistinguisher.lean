@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Complexity.Classes.Padding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Time
 import CslibFrontier.Computability.Probabilistic.Oracle.Time.Clocked
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
@@ -292,15 +291,6 @@ private theorem isOracleExpTimeOn_distinguisher {j : ℕ} {Control : Type} [Fini
   change encProd encUnary encUnary (n, 2 ^ n) = _
   simp [encProd_apply]
 
-/-- Querying a list of points of `g` returns the values of `g` there. -/
-private theorem run_mapM_query (g : BooleanFunction n) (xs : List (List Bool)) :
-    ProbOracleComp.run (xs.mapM fun x => List.take 1 <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), x))
-      (membershipOracle g) = pure (xs.map fun x => [g (BitString.ofList n x)]) := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => simp [List.mapM_cons, ih, membershipOracle]
-
 /-- On the replies of `g` at all points, the distinguisher compares the number of points where the
 circuit of `w` agrees with `g` against its threshold. -/
 private theorem accepts_replies (k : ℕ) (g : BooleanFunction n) (w : List Bool) :
@@ -336,7 +326,7 @@ private theorem eval_run_distinguisher {j : ℕ} {Control : Type}
           2 ^ n * (n ^ k + 2)) := by
   rw [← ProbComp.eval_map, distinguisher, ProbOracleComp.run_bind, map_eq_pure_bind]
   refine congrArg ProbComp.eval (congrArg _ (funext fun w => ?_))
-  rw [ProbOracleComp.run_map, run_mapM_query]
+  rw [ProbOracleComp.run_map, run_mapM_membership]
   exact congrArg (fun b => (pure b : ProbComp Bool)) (accepts_replies k g w)
 
 /-! ### Correctness -/

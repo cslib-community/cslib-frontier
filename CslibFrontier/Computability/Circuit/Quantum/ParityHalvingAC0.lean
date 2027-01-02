@@ -18,19 +18,37 @@ import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 # Unconditional `QNC⁰/qpoly` and 2-round `QNC⁰` vs. `AC⁰` separation via Parity Halving
 
 This module formalizes an unconditional separation between shallow quantum circuits (`QNC⁰/qpoly`
-with a `GHZ` advice state, and 2-round advice-free `QNC⁰` using the depth-3 1D poor man's cat
-state, accepting with exact probability `1`) and classical constant-depth polynomial-size
+with a `GHZ` advice state, and 2-round advice-free interactive `QNC⁰` using the depth-3 1D poor
+man's cat state, accepting with exact probability `1`) and classical constant-depth polynomial-size
 unbounded-fan-in circuits (`AC⁰` / `RAC⁰`, achieving average winning probability at most `1 / 2 + ε`
 for every constant depth `d`, polynomially bounded size `S`, and fixed `ε > 0`) for the **Parity
 Halving** search problem [WattsKothariSchaefferTal2019], [GrierSchaeffer2020]: given an even-weight
 input `x : BitString n` supported on a subset `I ⊆ Fin n`, output `y : BitString n` whose parity
 equals `(weight x / 2) % 2`.
 
+## Protocol model, gate set, and uniformity scope
+
+* **External classical verifier (`NC¹`/`P`)**: in the 2-round protocol, Round 1 measures the bond
+  qubits to output `z : Fin (n - 1) → Fin 2`, and an external classical verifier (computable in
+  `NC¹`/`P` via prefix parities and majority counting) deterministically computes the monochromatic
+  subset `parityHalvingMonoSubset n z` (size `≥ n / 2`) and samples an even-weight challenge
+  `x ∈ evenSupported (parityHalvingMonoSubset n z)`. The subset selector `parityHalvingMonoSubset`
+  is therefore part of the interactive verifier and is NOT claimed to lie in `QNC⁰` or `AC⁰`.
+* **Exact gate set `{H, CNOT, CS}`**: at `p = 2` (`Nat.clog 2 2 = 1`), Round 1
+  (`poorMansCatLayeredCircuit 2 n`) uses `pQftGate 2` (single-qubit Hadamard `H`) and
+  `pSubGate 2`/`pAddGate 2` (two-qubit `CNOT`), while Round 2
+  (`parityHalvingRound2LayeredCircuit n`) uses `pCtrlPhaseGate 2 parityHalvingPhase` (two-qubit
+  controlled-`S`, `CS`) and `pQftGate 2` (`H`). All gates have arity `≤ 2` and every layer is
+  wire-disjoint.
+* **Non-uniform circuit families**: both layered quantum circuits are explicit Lean functions of
+  `n`, without a formal Turing-machine or `LOGSPACE`-uniformity certificate in this module (matching
+  the non-uniform `AC⁰` / `RAC⁰` lower bound).
+
 ## Proof outline
 
 The core `m`-bit `AC⁰` average-case ceiling (`parityHalving_mbit_ac0_avg_win_le`) and Stage 3
 affine ceiling (`card_agree_affine_parityHalving_le`) live in
-`CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.AC0Ceiling` (backed by the Stage 2–3
+`CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.AC0Ceiling` (backed by the Stage 2-3
 read-once restriction and Fourier helpers in
 `CslibFrontier.Computability.Circuit.Quantum.ParityHalvingAC0.Internal.ReadOnceRestriction`). This
 module completes the separation in three stages:
@@ -43,10 +61,12 @@ module completes the separation in three stages:
    `parityHalving_ac0_asymptotic_ceiling` (`≤ 1 / 2 + ε` on any subset `I` with `2 * #I ≥ n`) and
    `parityHalving_ac0_not_exact`.
 3. **Shallow quantum upper bounds & headline separations**: instantiating `PoorMansCat` at `p = 2`
-   with `parityHalvingPhase = (1, i)` gives exact acceptance probability `1` for both `QNC⁰/qpoly`
-   (depth `2`, arity `≤ 2`, `pGHzState 2 n`) and 2-round advice-free `QNC⁰` (Round 1 depth `3`,
-   arity `≤ 2`; Round 2 depth `2`, arity `≤ 2`, `n ≤ 2 * #(I z)`), yielding the unconditional
-   separations `parityHalving_qnc0QPoly_vs_ac0` and `parityHalving_twoRoundQNC0_vs_twoRoundAC0`.
+   with `parityHalvingPhase = (1, i)` over `{H, CNOT, CS}` gives exact acceptance probability `1`
+   for both `QNC⁰/qpoly` (depth `2`, arity `≤ 2`, `pGHzState 2 n`) and 2-round advice-free `QNC⁰`
+   (Round 1 depth `3`, arity `≤ 2`; external classical verifier computes the computable subset
+   `parityHalvingMonoSubset n z` with `n ≤ 2 * #(I z)` and samples `x`; Round 2 depth `2`,
+   arity `≤ 2`), yielding the unconditional separations `parityHalving_qnc0QPoly_vs_ac0` and
+   `parityHalving_twoRoundQNC0_vs_twoRoundAC0`.
 
 ## Main results
 
@@ -57,9 +77,12 @@ module completes the separation in three stages:
   circuits on subsets of size `≥ n / 2`.
 * `Cslib.Quantum.parityHalving_ac0_not_exact`: no constant-depth polynomial-size `AC⁰` family
   solves Parity Halving exactly on subsets of size `≥ n / 2`.
+* `Cslib.Quantum.parityHalvingMonoSubset`, `Cslib.Quantum.mem_parityHalvingMonoSubset_iff`,
+  `Cslib.Quantum.card_parityHalvingMonoSubset`: computable, deterministic monochromatic subset
+  selector for the external classical verifier.
 * `Cslib.Quantum.parityHalving_qnc0QPoly_accepts_eq_one` and
   `Cslib.Quantum.parityHalving_twoRoundQNC0_accepts_eq_one`: exact probability-`1` shallow quantum
-  protocols.
+  protocols over `{H, CNOT, CS}`.
 * `Cslib.Quantum.parityHalving_qnc0QPoly_vs_ac0` and
   `Cslib.Quantum.parityHalving_twoRoundQNC0_vs_twoRoundAC0`: unconditional `QNC⁰/qpoly` vs. `AC⁰`
   and 2-round `QNC⁰` vs. 2-round `AC⁰` separations.
@@ -327,7 +350,8 @@ private theorem norm_parityHalvingPhase (a : Fin 2) : ‖parityHalvingPhase a‖
   fin_cases a <;> simp [parityHalvingPhase]
 
 /-- Depth-2, arity-`≤ 2`, input-independent coherent Round-2 circuit for `n`-bit Parity Halving
-(controlled-`S` layer followed by `H` layer on the `n` data qubits). -/
+over the gate set `{CS, H}` (controlled-`S` layer via `pCtrlPhaseGate` followed by `H` layer via
+`pQftGate 2` on the `n` data qubits; no formal TM-uniformity certificate is attached). -/
 noncomputable def parityHalvingRound2LayeredCircuit (n : ℕ) :
     List (List (PlacedGate (n + n * Nat.clog 2 2))) :=
   catPhaseQftLayeredCircuit 2 n (by omega) parityHalvingPhase norm_parityHalvingPhase
@@ -361,18 +385,44 @@ theorem parityHalvingRound2LayeredCircuit_arity (n : ℕ) :
   exact (catPhaseQftLayeredCircuit_arity 2 n (by omega) parityHalvingPhase
     norm_parityHalvingPhase L hL g hg).trans (by rw [clog_two_two])
 
-/-- Monochromatic subset `I(z) ⊆ Fin n` of size `≥ n / 2` determined by Round-1 bond outcomes
-`z : Fin (n - 1) → Fin 2`. -/
-noncomputable def parityHalvingMonoSubset (n : ℕ) (z : Fin (n - 1) → Fin 2) : Finset (Fin n) :=
-  let c := (exists_monochromatic_subset (prefixSum 2 n (by omega) z)).choose
-  Finset.univ.filter fun i => prefixSum 2 n (by omega) z i = c
+/-- Computable, deterministic monochromatic subset `I(z) ⊆ Fin n` of size `≥ n / 2` computed by
+the external classical `NC¹`/`P` verifier from Round-1 bond outcomes `z : Fin (n - 1) → Fin 2`.
+Selects the `0`-fiber of `prefixSum 2 n (by omega) z` whenever its cardinality is at least `n / 2`
+(breaking ties in favor of color `0`), and selects the `1`-fiber otherwise. Not claimed to be
+computable in `QNC⁰` or `AC⁰`. -/
+@[expose] def parityHalvingMonoSubset (n : ℕ) (z : Fin (n - 1) → Fin 2) : Finset (Fin n) :=
+  let s0 := Finset.univ.filter fun i : Fin n => prefixSum 2 n (by omega) z i = 0
+  if n ≤ 2 * s0.card then s0
+  else Finset.univ.filter fun i : Fin n => prefixSum 2 n (by omega) z i = 1
+
+/-- Membership and monochromaticity characterization of `parityHalvingMonoSubset n z`: a coordinate
+`i` lies in `parityHalvingMonoSubset n z` iff its prefix-sum color equals the deterministic
+majority color (`0` when `n ≤ 2 * #{j | prefixSum z j = 0}`, else `1`). -/
+theorem mem_parityHalvingMonoSubset_iff (n : ℕ) (z : Fin (n - 1) → Fin 2) (i : Fin n) :
+    i ∈ parityHalvingMonoSubset n z ↔
+      prefixSum 2 n (by omega) z i =
+        if n ≤ 2 * (Finset.univ.filter fun j : Fin n =>
+            prefixSum 2 n (by omega) z j = 0).card then 0 else 1 := by
+  unfold parityHalvingMonoSubset
+  dsimp only
+  split_ifs <;> simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- The monochromatic subset `parityHalvingMonoSubset n z` contains at least half of all `n`
 coordinates. -/
 theorem card_parityHalvingMonoSubset (n : ℕ) (z : Fin (n - 1) → Fin 2) :
     n ≤ 2 * (parityHalvingMonoSubset n z).card := by
-  simpa only [parityHalvingMonoSubset, Fintype.card_fin] using
-    (exists_monochromatic_subset (prefixSum 2 n (by omega) z)).choose_spec
+  unfold parityHalvingMonoSubset
+  dsimp only
+  split_ifs with h0
+  · exact h0
+  · have hsum :
+        (Finset.univ.filter fun i : Fin n => prefixSum 2 n (by omega) z i = 0).card +
+          (Finset.univ.filter fun i : Fin n => prefixSum 2 n (by omega) z i = 1).card = n := by
+      have hfib := Finset.card_eq_sum_card_fiberwise
+        (s := (Finset.univ : Finset (Fin n))) (t := (Finset.univ : Finset (Fin 2)))
+        (f := prefixSum 2 n (by omega) z) fun _ _ => Finset.mem_univ _
+      simpa only [Finset.card_univ, Fintype.card_fin, Fin.sum_univ_two] using hfib.symm
+    omega
 
 private theorem parityHalving_shiftedCat_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     (s : Fin n → Fin 2) (c : Fin 2) (x : BitString n)
@@ -397,7 +447,8 @@ private theorem parityHalving_shiftedCat_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
 
 /-- **Exact `QNC⁰/qpoly` upper bound for Parity Halving**: starting from `|x⟩ ⊗ |GHZ_n⟩`, the
 single input-independent depth-2 arity-`≤ 2` coherent circuit `parityHalvingRound2LayeredCircuit n`
-accepts every even-weight `x : BitString n` (`1 ≤ n`) with exact probability `1`. -/
+over `{CS, H}` (without a formal TM-uniformity certificate) accepts every even-weight
+`x : BitString n` (`1 ≤ n`) with exact probability `1`. -/
 theorem parityHalving_qnc0QPoly_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     (x : BitString n) (hx_even : parity n x = false) :
     measureProb
@@ -406,13 +457,16 @@ theorem parityHalving_qnc0QPoly_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
       (Finset.univ.filter fun u => parityHalvingAccepts n x (parityHalvingOutput n u)) = 1 :=
   parityHalving_shiftedCat_accepts_eq_one hn (fun _ => 0) 0 x (fun _ _ => rfl) hx_even
 
-/-- **Exact 2-round advice-free `QNC⁰` upper bound for Parity Halving**: starting from `|0⟩`,
-Round 1 (`poorMansCatLayeredCircuit 2 n`, depth `3`, arity `≤ 2`, disjoint) produces every bond
-outcome `z : Fin (n - 1) → Fin 2` with exact uniform probability `2^{-(n-1)}` and normalized
-post-measurement state `shiftedCatState 2 n (prefixSum 2 n (by omega) z)`; on the monochromatic
-subset `parityHalvingMonoSubset n z` (size `≥ n / 2`), Round 2
-(`parityHalvingRound2LayeredCircuit n`, depth `2`, arity `≤ 2`, disjoint) accepts EVERY
-`x ∈ evenSupported (parityHalvingMonoSubset n z)` with exact probability `1`. -/
+/-- **Exact 2-round advice-free interactive `QNC⁰` upper bound for Parity Halving**: starting from
+`|0⟩`, Round 1 (`poorMansCatLayeredCircuit 2 n`, depth `3`, arity `≤ 2`, disjoint, over `{H, CNOT}`)
+outputs bond outcomes `z : Fin (n - 1) → Fin 2` with exact uniform probability `2^{-(n-1)}` and
+normalized post-measurement state `shiftedCatState 2 n (prefixSum 2 n (by omega) z)`. An external
+classical `NC¹`/`P` verifier computes the deterministic monochromatic subset
+`parityHalvingMonoSubset n z` (size `≥ n / 2`; not claimed to be `QNC⁰`/`AC⁰`) and samples
+`x ∈ evenSupported (parityHalvingMonoSubset n z)`; Round 2 (`parityHalvingRound2LayeredCircuit n`,
+depth `2`, arity `≤ 2`, disjoint, over `{CS, H}`) accepts every such `x` with exact probability `1`.
+Both layered circuits use the gate set `{H, CNOT, CS}` and carry no formal TM-uniformity
+certificate. -/
 theorem parityHalving_twoRoundQNC0_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     (z : Fin (n - 1) → Fin 2) :
     measureProb (Circuit.run (poorMansCatCircuit 2 n (by omega)) (fun _ => false))
@@ -434,13 +488,14 @@ theorem parityHalving_twoRoundQNC0_accepts_eq_one {n : ℕ} (hn : 1 ≤ n)
     card_parityHalvingMonoSubset n z, fun x hx => ?_⟩
   obtain ⟨hsup, heven⟩ := (Finset.mem_filter.1 hx).2
   exact parityHalving_shiftedCat_accepts_eq_one hn (prefixSum 2 n (by omega) z) _ x
-    (fun i hxi => (Finset.mem_filter.1 (hsup i hxi)).2) heven
+    (fun i hxi => (mem_parityHalvingMonoSubset_iff n z i).1 (hsup i hxi)) heven
 
 /-- **Headline Separation (`QNC⁰/qpoly` vs. `AC⁰` / `RAC⁰`, Parity Halving)**: for every classical
 depth `d`, polynomially bounded size `S`, and `ε > 0`, for all sufficiently large `n`:
 1. The single input-independent depth-2, arity-`≤ 2`, wire-disjoint `QNC⁰/qpoly` circuit
-   `parityHalvingRound2LayeredCircuit n` with unit-norm `n`-qubit advice `pGHzState 2 n` accepts
-   every even-weight input `x : BitString n` with exact probability `1`;
+   `parityHalvingRound2LayeredCircuit n` over `{CS, H}` (without a formal TM-uniformity
+   certificate) with unit-norm `n`-qubit advice `pGHzState 2 n` accepts every even-weight input
+   `x : BitString n` with exact probability `1`;
 2. Every deterministic or randomized `AC⁰` circuit of depth `≤ d` and size `≤ S n` achieves average
    winning probability at most `1 / 2 + ε` over uniform even-weight inputs. -/
 theorem parityHalving_qnc0QPoly_vs_ac0 (d : ℕ) {S : ℕ → ℕ} (hS : PolynomiallyBounded S)
@@ -474,13 +529,17 @@ theorem parityHalving_qnc0QPoly_vs_ac0 (d : ℕ) {S : ℕ → ℕ} (hS : Polynom
             omega) (C ω) (hCd ω) (hCs ω)) (hw_nn ω)).trans_eq
           (by rw [← Finset.sum_mul, hw_sum, one_mul])⟩⟩
 
-/-- **Headline Separation (2-Round Advice-Free `QNC⁰` vs. 2-Round `AC⁰` / `RAC⁰`, Parity Halving)**:
-for every classical depth `d`, polynomially bounded size `S`, and `ε > 0`, for all sufficiently
-large `n`:
-1. The 2-round advice-free `QNC⁰` protocol starting from `|0⟩` (Round 1 depth `3`, arity `≤ 2`;
-   Round 2 depth `2`, arity `≤ 2`, all layers disjoint) prepares on every bond outcome `z` (uniform
-   probability `2^{-(n-1)}`) a monochromatic subset `parityHalvingMonoSubset n z` of size `≥ n / 2`
-   and accepts every even-weight input supported on it with exact probability `1`;
+/-- **Headline Separation (2-Round Advice-Free Interactive `QNC⁰` vs. 2-Round `AC⁰` / `RAC⁰`, Parity
+Halving)**: for every classical depth `d`, polynomially bounded size `S`, and `ε > 0`, for all
+sufficiently large `n`:
+1. The 2-round advice-free interactive `QNC⁰` protocol over the gate set `{H, CNOT, CS}` (without a
+   formal TM-uniformity certificate) starts from `|0⟩`, runs Round 1 (depth `3`, arity `≤ 2`,
+   disjoint, `{H, CNOT}`) to output `z : Fin (n - 1) → Fin 2` uniformly with probability
+   `2^{-(n-1)}`, relies on an external classical `NC¹`/`P` verifier to compute the deterministic
+   monochromatic subset `parityHalvingMonoSubset n z` (size `≥ n / 2`; not claimed to be
+   `QNC⁰`/`AC⁰`) and sample `x ∈ evenSupported (parityHalvingMonoSubset n z)`, and runs Round 2
+   (depth `2`, arity `≤ 2`, disjoint, `{CS, H}`) to accept every such `x` with exact probability
+   `1`;
 2. Every 2-round deterministic or randomized `AC⁰` protocol (any mixture of depth-`≤ d`,
    size-`≤ S n` circuits on subsets of size `≥ n / 2`) achieves expected winning probability at
    most `1 / 2 + ε`. -/

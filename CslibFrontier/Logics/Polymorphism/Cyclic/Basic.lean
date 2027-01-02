@@ -159,18 +159,9 @@ theorem IsCong.quotAlg_eval_mk {sig : AlgSig} {α : Type*} {A : IdemAlg sig α} 
 /-- A Taylor term descends to every quotient algebra `A / θ`. -/
 theorem hasTaylorTerm_quotient {sig : AlgSig} {α : Type*} {A : IdemAlg sig α}
     (ht : A.HasTaylorTerm) {θ : SetRel α α} (hθ : A.IsCong θ) :
-    hθ.quotAlg.HasTaylorTerm := by
-  obtain ⟨k, t, hT⟩ := ht
-  refine ⟨k, t, fun i => ?_⟩
-  obtain ⟨u, v, huv, heq⟩ := hT i
-  refine ⟨u, v, huv, fun q₁ q₂ => ?_⟩
-  obtain ⟨x, rfl⟩ := Quotient.exists_rep q₁
-  obtain ⟨y, rfl⟩ := Quotient.exists_rep q₂
-  have hite : ∀ w : Fin k → Bool,
-      (fun j => if w j then Quotient.mk hθ.setoid x else Quotient.mk hθ.setoid y) =
-        fun j => Quotient.mk hθ.setoid (if w j then x else y) := fun w =>
-    funext fun j => by cases w j <;> rfl
-  rw [hite u, hite v, hθ.quotAlg_eval_mk t, hθ.quotAlg_eval_mk t, heq x y]
+    hθ.quotAlg.HasTaylorTerm :=
+  ht.of_surjHom (Quotient.mk hθ.setoid) (fun g x => (hθ.quotAlg_op_mk g x).symm)
+    Quotient.mk_surjective
 
 /-- The equality relation `SetRel.id` is a congruence on every idempotent algebra. -/
 theorem isCong_id {sig : AlgSig} {α : Type*} (A : IdemAlg sig α) : A.IsCong SetRel.id :=

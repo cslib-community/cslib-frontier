@@ -22,11 +22,11 @@ import CslibFrontier.Tactic.RealizePPT
 dynamic-SID 1-out-of-2 bit OT (`Cslib.Crypto.Protocols.UC.fot` on Booleans) by
 `Cslib.Crypto.Protocols.UC.hComBitOTWordProtocol cap` into the uncapped target
 `Cslib.Crypto.Protocols.UC.hComTarget`, which imposes no
-`Cslib.Crypto.Protocols.UC.Computational.ExecCap` on the untruncated ideal execution
-(#10521). This module restates the emulation into the shared
+`Cslib.Crypto.Protocols.UC.Computational.ExecCap` on the untruncated ideal execution.
+This module restates the emulation into the shared
 `Cslib.Crypto.Protocols.UC.Computational.Profile.execCut` target
 `Cslib.Crypto.Protocols.UC.hComBitOTExecCutTarget` (publicly imported from `HCom.WordExecCut`) and
-certifies that both untruncated closed executions have uniform strict-PPT output laws (#1212),
+certifies that both untruncated closed executions have uniform strict-PPT output laws,
 mirroring `JointStateSignature.Realize`.
 
 ## Where the caps come from
@@ -60,17 +60,17 @@ advantage bound remains `max (κ + 1) (2 * κ) * 2⁻¹ ^ κ` (and exact `0` whe
 
 ## Model boundary
 
-Every result is an intermediate step toward #1212, neither
+Every result is an intermediate step toward computational UC realization, neither
 `Cslib.Crypto.Protocols.UC.Computational.Realizes` nor
 `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation`, in this library's two-party,
 single-session, static-corruption (`C : Finset (Fin 2)`), pull-based, uniform strict-PPT word-port
 UC model, with no computational hardness assumption. No equivalence with interactive Turing machine
 UC [Canetti2020] is claimed. The remaining restrictions are:
 
-* **Adversaries (#5293):** `SteadyAdversaryAdmissible` in `hComBitOTExecCutSource`, inherited from
+* **Adversaries:** `SteadyAdversaryAdmissible` in `hComBitOTExecCutSource`, inherited from
   `hComBitOTSource` (`execCap_hComBitOTWordProtocol_of_cost` requires only the weaker
   `AdversaryRequestCostBounded`).
-* **Environments (#10521):** the uniform request-cost bound on `Z` holds over every sequence of
+* **Environments:** the uniform request-cost bound on `Z` holds over every sequence of
   replies, not only reachable ones, so it excludes some strict-PPT environments that
   `hComBitOTSource` admits.
 * **Pull-based execution and inline authenticated channels:** executions are pull-based rather than
@@ -125,7 +125,7 @@ open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM HCom
 
 /-- Library definition (no cited definition): `hComBitOTSource control` restricted to environments
 whose total `WordInterface.requestCost` on `WordInterface.exec hcomPartyPort control` is at most a
-polynomial-time computable unary function of `(1^κ, z)`, whatever replies they receive (#10521).
+polynomial-time computable unary function of `(1^κ, z)`, whatever replies they receive.
 The condition is independent of the adversary, simulator, protocol, and corruption set. -/
 @[expose] noncomputable def hComBitOTExecCutSource {Q R : Type} (control : WordPort Q R) :
     Computational.Profile 2 HComInput HComOutput HComBitOTCompNetQ HComBitOTCompNetR Q R :=
@@ -136,21 +136,6 @@ The condition is independent of the adversary, simulator, protocol, and corrupti
           (WordInterface.exec hcomPartyPort control).requestCost (Z κ z) (B (κ, z)) }
 
 /-! ### 2. Request-cost bound for `hComBitOTSimWord` -/
-
-private theorem isCostBounded_liftDynSubNet_zero {α : Type}
-    (cost : RoutedNetQ 2 HComInput HComCompNetQ → ℕ) (sid : ℕ)
-    (hsub : ∀ rq, cost (.inr (.sub sid rq)) = 0)
-    (prog : ProbOracleComp StringOT.IdealNetSpec α) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (liftDynSubNet (In := HComInput) (Out := HComOutput) (NetQ := HComNetQ) (NetR := HComNetR)
-        sid prog) 0 :=
-  (OracleComp.IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) prog).interpret
-    (cost' := Sum.elim (fun _ => 0) cost) fun
-      | Sum.inl m => OracleComp.IsCostBounded.query
-          (cost := Sum.elim (fun _ => 0) cost) (Sum.inl m)
-      | Sum.inr rq => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((OracleComp.IsCostBounded.query (cost := Sum.elim (fun _ => 0) cost)
-            (Sum.inr (Sum.inr (DynNetQ.sub sid rq)))).mono (hsub rq).le)
 
 /-- `hComBitOTSimWord cap` has polynomially bounded per-activation ideal-network `requestCost`,
 independently of `cap`, `κ`, `C`, and state (party queries and nested string-OT subroutine queries
@@ -215,7 +200,7 @@ theorem adversaryRequestCostBounded_hComBitOTSimWord (cap : ℕ → ℕ) :
 
 /-- For an `AdversaryRequestCostBounded` strict-PPT adversary `A` and an environment of polynomially
 bounded `requestCost`, the untruncated real execution of `hComBitOTWordProtocol cap` carries full
-`Computational.ExecCap` (#10521). -/
+`Computational.ExecCap`. -/
 theorem execCap_hComBitOTWordProtocol_of_cost {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 HComInput HComOutput HComBitOTCompNetQ HComBitOTCompNetR Q R}
@@ -235,11 +220,11 @@ theorem execCap_hComBitOTWordProtocol_of_cost {cap : ℕ → ℕ}
 
 /-! ### 4. Emulation into the execution-capped target -/
 
-/-- Intermediate step of `#1212` (not `Computational.BoundedEmulation`, `Computational.Realizes`, or
-ITM UC [Canetti2020]; pull-based word-port model directly over nested dynamic-SID `fot Bool` with
-inline authenticated channels and static `C : Finset (Fin 2)`): `hComBitOTSimWord cap` simulates
-`dummyAdversary` against `hComBitOTWordProtocol cap` and carries full `Computational.ExecCap` into
-`hComBitOTExecCutTarget` (#10521). -/
+/-- Intermediate step toward computational UC realization (not `Computational.BoundedEmulation`,
+`Computational.Realizes`, or ITM UC [Canetti2020]; pull-based word-port model directly over nested
+dynamic-SID `fot Bool` with inline authenticated channels and static `C : Finset (Fin 2)`):
+`hComBitOTSimWord cap` simulates `dummyAdversary` against `hComBitOTWordProtocol cap` and carries
+full `Computational.ExecCap` into `hComBitOTExecCutTarget`. -/
 theorem hComBitOTWord_execCut_dummy_witness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     Computational.Witness hcomPartyPort hComBitOTRoutedNetPort
@@ -254,8 +239,9 @@ theorem hComBitOTWord_execCut_dummy_witness {cap : ℕ → ℕ}
     (adversaryRequestCostBounded_hComBitOTSimWord cap) C Z hZ.2⟩
   close C Z hZ := (hComBitOTWordDummyWitness hcap).close C Z ⟨hZ.1, trivial⟩
 
-/-- Intermediate step of `#1212` (same restrictions as `hComBitOTWord_execCut_dummy_witness`, plus
-`SteadyAdversaryAdmissible` #5293 and the environment `requestCost` bound #10521):
+/-- Intermediate step toward computational UC realization (same restrictions as
+`hComBitOTWord_execCut_dummy_witness`, plus `SteadyAdversaryAdmissible` and the environment
+`requestCost` bound):
 `compSim (hComBitOTSimWord cap) A` simulates every `hComBitOTExecCutSource`-eligible adversary `A`
 for every static `C : Finset (Fin 2)` and carries full `Computational.ExecCap` into
 `hComBitOTExecCutTarget`. -/
@@ -272,9 +258,9 @@ theorem hComBitOTWord_execCut_admissible_witness {cap : ℕ → ℕ}
     (adversaryRequestCostBounded_hComBitOTSimWord cap) hA.1 hA.2.requestCostBounded C Z hZ.2⟩
   close C Z hZ := (hComBitOTWordWitness hcap control hA).close C Z ⟨hZ.1, trivial⟩
 
-/-- Intermediate step of `#1212` (neither `Computational.BoundedEmulation` nor
-`Computational.Realizes` nor ITM UC [Canetti2020]; restricted to `SteadyAdversaryAdmissible` #5293
-and environments with polynomial-time unary `requestCost` #10521): uniform strict-PPT emulation of
+/-- Intermediate step toward computational UC realization (neither `Computational.BoundedEmulation`
+nor `Computational.Realizes` nor ITM UC [Canetti2020]; restricted to `SteadyAdversaryAdmissible` and
+environments with polynomial-time unary `requestCost`): uniform strict-PPT emulation of
 `(fHComWord 0 cap).toProtocol` by `hComBitOTWordProtocol cap` directly over nested dynamic-SID
 `fot Bool` into `hComBitOTExecCutTarget`, for every static corruption set `C : Finset (Fin 2)` and
 every control port. -/
@@ -289,7 +275,7 @@ theorem hComBitOTWord_emulatesOn_execCut_admissible {cap : ℕ → ℕ}
 
 /-- Under `hComBitOTExecCutSource`, one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
 output law of the untruncated ideal execution of `(fHComWord 0 cap).toProtocol` with
-`compSim (hComBitOTSimWord cap) A` (#10521, #5293). -/
+`compSim (hComBitOTSimWord cap) A`. -/
 theorem isPPT_ideal_exec_hComBitOTWord_execCut {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 HComInput HComOutput HComBitOTCompNetQ HComBitOTCompNetR Q R}
@@ -305,8 +291,7 @@ theorem isPPT_ideal_exec_hComBitOTWord_execCut {cap : ℕ → ℕ}
     (isPPT_compSim_hComBitOTSimWord hcap hA.2) hZ.1 C hcaps.1 hcaps.2
 
 /-- Under `hComBitOTExecCutSource`, one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
-output law of the untruncated real execution of `hComBitOTWordProtocol cap` with `A` (#10521,
-#5293). -/
+output law of the untruncated real execution of `hComBitOTWordProtocol cap` with `A`. -/
 theorem isPPT_real_exec_hComBitOTWord_execCut {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 HComInput HComOutput HComBitOTCompNetQ HComBitOTCompNetR Q R}
