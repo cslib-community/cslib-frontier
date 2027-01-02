@@ -37,6 +37,8 @@ pointwise mass and empty-oracle lemmas for `BitFixingOracle.toPMF`.
   `cylinderAcc O.toPMF J z prog` as `(1 / |R| ^ |J|) * Pr[evalAgainstOracle O'.toPMF prog]`.
 * `Cslib.Crypto.AIROM.bitFixingOracle_toPMF_double_resample`: two-coordinate resampling identity
   for `BitFixingOracle.toPMF` under range equivalences.
+* `Cslib.Crypto.AIROM.bfrom_reindex_avg_eq`: slice-average decomposition of a `BF-ROM` success
+  probability along a slice equivalence `e : D ≃ Salt × K × X`.
 * `Cslib.Crypto.AIROM.isQueryBounded_reindexProg`, `Cslib.Crypto.AIROM.run_reindexProg`,
   `Cslib.Crypto.AIROM.evalAgainstOracle_reindex`: query-bound, execution, and `BF-ROM` evaluation
   transport for `reindexProg`.
@@ -233,6 +235,29 @@ public theorem run_reindexProg {D₁ D₂ R α : Type} (e : D₁ ≃ D₂)
     (O : D₂ → ProbComp R) (p : ProbOracleComp (fun _ : D₁ => R) α) :
     (reindexProg e p).run O = p.run (fun q => O (e q)) := by
   simp [reindexProg]
+
+/-- Average decomposition of a `BF-ROM` success probability along a slice equivalence
+`e : D ≃ Salt × K × X`: if every reindexed run averages `g a k` over salts `a` and keys `k`, then
+so does the success probability against `O.toPMF`, weighted by the transported oracle. -/
+public theorem bfrom_reindex_avg_eq {D Salt K X R : Type} [Fintype D] [DecidableEq D]
+    [Fintype Salt] [DecidableEq Salt] [Fintype K] [DecidableEq K] [Fintype X] [DecidableEq X]
+    [Fintype R] [Nonempty R] {P : ℕ} (e : D ≃ Salt × K × X) (O : BitFixingOracle D R P)
+    (p : ProbOracleComp (fun _ : D => R) Bool) (g : Salt → K → (Salt × K × X → R) → ℝ)
+    (hrun : ∀ H', Pr[(reindexProg e p).run fun x => pure (H' x)] =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k, g a k H') :
+    (Game.succProbability (evalAgainstOracle O.toPMF p) : ℝ) =
+      (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k,
+        ∑ H', ((mapBitFixingOracle e O).toPMF H').toReal * g a k H' := by
+  have hrun' (H' : Salt × K × X → R) :
+      (ProbComp.eval (p.run fun q => pure (H' (e q))) true).toReal =
+        (Fintype.card Salt : ℝ)⁻¹ * ∑ a, (Fintype.card K : ℝ)⁻¹ * ∑ k, g a k H' := by
+    rw [← hrun H', run_reindexProg]
+  rw [Game.coe_succProbability, evalAgainstOracle, ← toPMF_map_comp_equiv e O, PMF.bind_map,
+    Probability.PMF.bind_apply_toReal]
+  simp_rw [Function.comp_apply, hrun', Finset.mul_sum]
+  rw [Finset.sum_comm]
+  exact Finset.sum_congr rfl fun _ _ => Finset.sum_comm.trans
+    (Finset.sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => by ring)
 
 private theorem reindexProg_symm_cancel {D D' R α : Type} (e : D' ≃ D)
     (p : ProbOracleComp (fun _ : D' => R) α) :
