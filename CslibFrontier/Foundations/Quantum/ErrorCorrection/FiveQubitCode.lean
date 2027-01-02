@@ -65,10 +65,13 @@ labels on `Fin n → Fin 2 × Fin 2` (distinct from the `Fin n → Bool` / `ZMod
   `Cslib.Quantum.ErrorCorrection.isNonDegenerate_of_hermPauliN_sandwich_eq_zero`: Pauli
   vanishing criterion for distance and non-degeneracy.
 * `Cslib.Quantum.ErrorCorrection.stabProjector_isCodeProjector`,
+  `Cslib.Quantum.ErrorCorrection.stabProjector_mulVec_eq_self_iff`,
   `Cslib.Quantum.ErrorCorrection.stabProjector_codeDim_eq`,
   `Cslib.Quantum.ErrorCorrection.stabProjector_sandwich_eq_zero_of_anticomm`,
   `Cslib.Quantum.ErrorCorrection.stabProjector_trace_mul_eq_zero_of_not_in_span`: algebraic
   properties of general stabilizer projectors.
+* `Cslib.Quantum.ErrorCorrection.fourQubitProjector_mulVec_eq_self_iff`: explicit code-space
+  membership characterization for the `[[4, 2, 2]]` code.
 * `Cslib.Quantum.ErrorCorrection.fiveQubitProjector_saturates_singleton`,
   `Cslib.Quantum.ErrorCorrection.fiveQubitProjector_saturates_hamming`,
   `Cslib.Quantum.ErrorCorrection.fiveQubitProjector_anySiteDepolarizing_recovery`,
@@ -500,6 +503,66 @@ private theorem gen_mul_stabProjector {g : Fin m → (Fin n → Fin 2 × Fin 2)}
     (hcomm : ∀ j k, sympInner (g j) (g k) = 0) (j : Fin m) :
     hermPauliN n (g j) * stabProjector g = stabProjector g := by
   rw [← stabProjector_comm_hermPauliN (fun k => hcomm k j), stabProjector_mul_gen hcomm j]
+
+/-- A state vector `v` lies in the `+1` eigenspace of `stabProjector g` if and only if every
+generator `hermPauliN n (g j)` fixes `v`. -/
+theorem stabProjector_mulVec_eq_self_iff (g : Fin m → (Fin n → Fin 2 × Fin 2))
+    (v : QuditConfig n 2 → ℂ) :
+    stabProjector g *ᵥ v = v ↔ ∀ j : Fin m, hermPauliN n (g j) *ᵥ v = v := by
+  have hpyth {Q : QuditOp n 2} (hQ : IsCodeProjector Q) (w : QuditConfig n 2 → ℂ) :
+      ∑ x, Complex.normSq ((Q *ᵥ w) x) + ∑ x, Complex.normSq (((1 - Q) *ᵥ w) x) =
+        ∑ x, Complex.normSq (w x) := by
+    have hnorm (u : QuditConfig n 2 → ℂ) :
+        ((∑ x, Complex.normSq (u x) : ℝ) : ℂ) = star u ⬝ᵥ u := by
+      simp only [dotProduct, Pi.star_apply, Complex.star_def, Complex.normSq_eq_conj_mul_self,
+        Complex.ofReal_sum]
+    have hproj {P : QuditOp n 2} (hP : IsCodeProjector P) :
+        star (P *ᵥ w) ⬝ᵥ (P *ᵥ w) = star w ⬝ᵥ (P *ᵥ w) := by
+      rw [Matrix.star_mulVec, hP.conjTranspose_eq, ← Matrix.dotProduct_mulVec,
+        Matrix.mulVec_mulVec, hP.idempotent]
+    refine Complex.ofReal_injective ?_
+    rw [Complex.ofReal_add, hnorm, hnorm, hnorm, hproj hQ, hproj hQ.one_sub,
+      ← dotProduct_add, ← Matrix.add_mulVec, add_sub_cancel, Matrix.one_mulVec]
+  have hlist (l : List (Fin m)) :
+      (∑ x, Complex.normSq ((stabProjList g l *ᵥ v) x) ≤ ∑ x, Complex.normSq (v x)) ∧
+      (stabProjList g l *ᵥ v = v ↔ ∀ j ∈ l, hermPauliN n (g j) *ᵥ v = v) := by
+    induction l with
+    | nil => exact ⟨by simp [stabProjList], by simp [stabProjList]⟩
+    | cons a t ih =>
+      set Q : QuditOp n 2 := ((2 : ℂ)⁻¹) • (1 + hermPauliN n (g a))
+      set w : QuditConfig n 2 → ℂ := stabProjList g t *ᵥ v
+      have hQ : IsCodeProjector Q :=
+        IsCodeProjector.of_hermitian_involution (hermPauliN_isHermitian n (g a))
+          (hermPauliN_mul_self n (g a))
+      have hstep : stabProjList g (a :: t) *ᵥ v = Q *ᵥ w :=
+        (Matrix.mulVec_mulVec v Q (stabProjList g t)).symm
+      have hpy := hpyth hQ w
+      have hnn : 0 ≤ ∑ x, Complex.normSq (((1 - Q) *ᵥ w) x) :=
+        Finset.sum_nonneg fun _ _ => Complex.normSq_nonneg _
+      have hQ_fix : Q *ᵥ v = v ↔ hermPauliN n (g a) *ᵥ v = v := by
+        simp only [funext_iff, Q, Matrix.smul_mulVec, Matrix.add_mulVec, Matrix.one_mulVec,
+          Pi.smul_apply, Pi.add_apply, smul_eq_mul]
+        exact forall_congr' fun x =>
+          ⟨fun hx => by linear_combination 2 * hx, fun hx => by linear_combination hx / 2⟩
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hstep]
+        linarith [ih.1]
+      · intro hv
+        rw [hstep] at hv
+        have hsum0 : ∑ x, Complex.normSq (((1 - Q) *ᵥ w) x) = 0 := by
+          rw [hv] at hpy
+          linarith [ih.1]
+        have ht : w = v := funext fun x => by
+          have hx := Complex.normSq_eq_zero.mp <|
+            (Finset.sum_eq_zero_iff_of_nonneg fun _ _ => Complex.normSq_nonneg _).mp
+              hsum0 x (Finset.mem_univ x)
+          simpa only [Matrix.sub_mulVec, Matrix.one_mulVec, Pi.sub_apply, sub_eq_zero, hv] using hx
+        rw [ht] at hv
+        exact List.forall_mem_cons.mpr ⟨hQ_fix.mp hv, ih.2.mp ht⟩
+      · intro hv
+        obtain ⟨ha, ht⟩ := List.forall_mem_cons.mp hv
+        rw [hstep, show w = v from ih.2.mpr ht, hQ_fix.mpr ha]
+  simpa only [stabProjector, List.mem_finRange, true_implies] using (hlist (List.finRange m)).2
 
 /-- Any Pauli operator anticommuting with at least one generator `g j` vanishes when sandwiched by
 `stabProjector g`. -/
@@ -972,6 +1035,61 @@ theorem fourQubitProjector_saturates_singleton :
     codeDim fourQubitProjector = 2 ^ (4 - 2 * (2 - 1)) := by
   rw [fourQubitProjector_codeDim]
   norm_num
+
+/-- A vector `v : QuditConfig 4 2 → ℂ` lies in the `[[4, 2, 2]]` code space
+(`fourQubitProjector *ᵥ v = v`) if and only if it is invariant under simultaneous bit-flip
+`x ↦ (fun i => x i + 1)` (`X ⊗ X ⊗ X ⊗ X`) and supported on even-parity configurations
+`∑ i, x i = 0` (`Z ⊗ Z ⊗ Z ⊗ Z`). -/
+theorem fourQubitProjector_mulVec_eq_self_iff (v : QuditConfig 4 2 → ℂ) :
+    fourQubitProjector *ᵥ v = v ↔
+      (∀ x : QuditConfig 4 2, v (fun i => x i + 1) = v x) ∧
+      (∀ x : QuditConfig 4 2, (∑ i : Fin 4, x i) ≠ 0 → v x = 0) := by
+  rw [fourQubitProjector, stabProjector_mulVec_eq_self_iff, Fin.forall_fin_two]
+  have hg0 (i : Fin 4) : fourQubitGens 0 i = (1, 0) := by fin_cases i <;> rfl
+  have hg1 (i : Fin 4) : fourQubitGens 1 i = (0, 1) := by fin_cases i <;> rfl
+  have hX2 (a b : Fin 2) : hermPauli2 1 0 a b = if b = a + 1 then (1 : ℂ) else 0 := by
+    fin_cases a <;> fin_cases b <;> simp [hermPauli2_one_zero]
+  have hZ2 (a b : Fin 2) :
+      hermPauli2 0 1 a b = if b = a then (if a = 0 then (1 : ℂ) else -1) else 0 := by
+    fin_cases a <;> fin_cases b <;> simp [hermPauli2_zero_one]
+  have hX (x : QuditConfig 4 2) :
+      (hermPauliN 4 (fourQubitGens 0) *ᵥ v) x = v (fun i => x i + 1) := by
+    simp only [mulVec, dotProduct, hermPauliN, transversalMatrix, hg0, hX2]
+    have hrow (y : QuditConfig 4 2) :
+        (∏ i : Fin 4, if y i = x i + 1 then (1 : ℂ) else 0) =
+          if y = (fun i => x i + 1) then 1 else 0 := by
+      by_cases hy : y = (fun i => x i + 1)
+      · rw [ite_eq_left hy]
+        exact Finset.prod_eq_one fun i _ => by simp [hy]
+      · rw [ite_eq_right hy]
+        obtain ⟨i, hi⟩ := Decidable.not_forall.mp (mt funext hy)
+        exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
+    simp only [hrow, ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  have hZ (x : QuditConfig 4 2) :
+      (hermPauliN 4 (fourQubitGens 1) *ᵥ v) x =
+        (if (∑ i : Fin 4, x i) = 0 then (1 : ℂ) else -1) * v x := by
+    simp only [mulVec, dotProduct, hermPauliN, transversalMatrix, hg1, hZ2]
+    have hrow (y : QuditConfig 4 2) :
+        (∏ i : Fin 4, if y i = x i then (if x i = 0 then (1 : ℂ) else -1) else 0) =
+          if y = x then (if (∑ i : Fin 4, x i) = 0 then (1 : ℂ) else -1) else 0 := by
+      by_cases hy : y = x
+      · rw [ite_eq_left hy, hy]
+        simpa only [↓reduceIte] using prod_sign_fin2 Finset.univ x
+      · rw [ite_eq_right hy]
+        obtain ⟨i, hi⟩ := Decidable.not_forall.mp (mt funext hy)
+        exact Finset.prod_eq_zero (Finset.mem_univ i) (by simp [hi])
+    simp only [hrow, ite_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  refine and_congr ?_ ?_
+  · simp only [funext_iff, hX]
+  · simp only [funext_iff, hZ]
+    refine forall_congr' fun x => ?_
+    by_cases hx : (∑ i : Fin 4, x i) = 0
+    · simp [hx]
+    · simp only [hx, ite_false, neg_one_mul, ne_eq, not_false_eq_true, forall_const]
+      exact ⟨fun h =>
+        (mul_eq_zero.mp (show (2 : ℂ) * v x = 0 by linear_combination -h)).resolve_left
+          two_ne_zero,
+        fun h => by simp [h]⟩
 
 private def fourQubitLogicalXLabel : Fin 4 → Fin 2 × Fin 2 :=
   ![(1, 0), (1, 0), (0, 0), (0, 0)]

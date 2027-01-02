@@ -664,6 +664,13 @@ class FailureDigest:
                 rest = self.count - limit
                 rest_noun = "module" if rest == 1 else "modules"
                 lines.append(f"- … and {rest} more failing {rest_noun}.")
+            if self.job_name == "lean-checks" and re.fullmatch(r"[a-f0-9]{40}", sha):
+                lines.append("")
+                lines.append(
+                    "A failed import can hide errors in its callers. After a Lean-only repair "
+                    "based on this commit, check affected callers with "
+                    f"`scripts/check.sh --focused --base {sha}`."
+                )
         elif self.failed_steps:
             steps = ", ".join(
                 f"`{sanitize_error_excerpt(s, limit=80)}`" for s in self.failed_steps[:10]
