@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MAC.PolynomialEvaluation
 public import CslibFrontier.Foundations.Data.BitString.PadBlocks
 public import CslibFrontier.Foundations.FieldTheory.Finite.GF2Pow128
 public import Mathlib.Algebra.Ring.BooleanRing
+import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Probability.HashFamily.Transport
 

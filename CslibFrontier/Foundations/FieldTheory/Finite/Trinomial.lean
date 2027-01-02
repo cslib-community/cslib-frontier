@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 public import CslibFrontier.Foundations.Data.BitString.Basic
-public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
+import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Factorization
 import Mathlib.RingTheory.ZMod.UnitsCyclic
 
