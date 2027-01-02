@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.Binding
 import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingAIROM
-import CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingBFROM
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Linarith
@@ -47,14 +46,14 @@ namespace Cslib.Crypto.AIROM
 
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.Protocols.PietrzakVDF (eval)
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Unsalted Preprocessing Attack -/
 
 section Unsalted
 
 variable {G R : Type} [CommGroup G] [Fintype G] [DecidableEq G] [AddCommGroup R] [Fintype R]
-  [Nonempty R] [DecidableEq R]
+  [DecidableEq R]
 
 /-- Zero-query preprocessing attack on the unsalted (`Salt = Unit`) timed commitment: offline it
 stores the mask table `x |-> H ((), mask, x, eval x t)` (possible when `|G -> R| <= 2 ^ S`);
@@ -185,10 +184,8 @@ public theorem salted_vs_unsalted_tc_separation (t : ℕ) (m : ZMod 2) :
   · rw [advantage_unsaltedTcHideTableAdversary_eq hS t m, ZMod.card]
     norm_num
   · refine tc_sep_arith (T := 0) (ε := 0) (by omega) (by norm_num) (by norm_num) ?_ fun _ => rfl
-    simpa only [Nat.cast_ofNat] using airom_saltedTcHide_le_of_hit_le (P := 256) (ε := 0) t m A
-      hA (by norm_num) (slack := 4) (by norm_num) fun O σ => by
-        rw [bfrom_saltedTcHideHit_eq_zero t O fun c => hA.online_bounded σ c]
-        simp
+    simpa only [Nat.cast_ofNat, zero_add, Nat.cast_one, mul_one, add_zero] using
+      airom_saltedTcHide_zero_le (P := 256) t m A hA (by norm_num) (slack := 4) (by norm_num)
   · exact tc_sep_arith (T := 1) (ε := 1 / 16) le_rfl le_rfl (by norm_num) (by
       simpa only [Nat.cast_ofNat] using airom_saltedTcHide_le_of_hit_le (P := 256) t m A hA
         (by norm_num) (slack := 4) (by norm_num) hHit) fun h => absurd h one_ne_zero
@@ -202,11 +199,26 @@ private noncomputable def tcProbeOnline {Salt G R : Type} : SaltedTCHideOnline S
     let (a, com) := inp
     ProbOracleComp.query (a, SaltedTCTag.chal, com.point, com.point) >>= fun _ => pure false
 
-private theorem predHitProb_tcProbeOnline {Salt G R : Type} [DecidableEq Salt] [CommGroup G]
-    [DecidableEq G] (t : ℕ) (H : SaltedTCDomain Salt G → R) (a : Salt) (x : G) (c : R) :
-    predHitProb H (fun q => decide (q = (a, .mask, x, eval x t)))
-      (tcProbeOnline (a, ⟨x, c⟩)) = 0 := by
-  simp [predHitProb, tcProbeOnline, Set.indicator_apply, PMF.pure_apply, Fintype.sum_prod_type]
+private theorem bfrom_saltedTcHideHit_tcProbeOnline_eq_zero {Salt G R : Type}
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [CommGroup G] [Fintype G] [DecidableEq G]
+    [Fintype R] [Nonempty R] {P : ℕ} (t : ℕ)
+    (O : BitFixingOracle (SaltedTCDomain Salt G) R P) :
+    Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) tcProbeOnline) = 0 := by
+  have hrun (H : SaltedTCDomain Salt G → R) :
+      Pr[(saltedTcHideHitExperiment t tcProbeOnline).run fun q => pure (H q)] = 0 := by
+    have hlog (a : Salt) (x : G) :
+        ((logHandler (a, SaltedTCTag.chal, x, x)).run []).run (fun q => pure (H q)) =
+          pure (H (a, SaltedTCTag.chal, x, x),
+            [((a, SaltedTCTag.chal, x, x), H (a, SaltedTCTag.chal, x, x))]) := by
+      change (ProbOracleComp.query (a, SaltedTCTag.chal, x, x) >>= fun r =>
+          pure (r, [((a, SaltedTCTag.chal, x, x), r)])).run (fun q => pure (H q)) = _
+      simp [run_query]
+    simp [saltedTcHideHitExperiment, tcProbeOnline, hlog, ProbComp.eval_uniform]
+  have h : (Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) tcProbeOnline) : ℝ) =
+      0 := by
+    rw [Game.coe_succProbability, bfromGame, evalAgainstOracle, Probability.PMF.bind_apply_toReal]
+    simp [hrun]
+  exact_mod_cast h
 
 /-- Non-vacuity witness (hiding, `T = 1`): for a one-query adversary the mask-point hitting
 premise of `airom_saltedTcHide_le_of_hit_le` holds with `eps = 0` against every bit-fixing oracle,
@@ -222,9 +234,10 @@ private example (t : ℕ) (m : ZMod 2) :
   refine tc_sep_arith (T := 1) (ε := 0) le_rfl (by norm_num) (by norm_num) ?_
     fun h => absurd h one_ne_zero
   simpa only [Nat.cast_ofNat] using airom_saltedTcHide_le_of_hit_le (P := 256) (ε := 0) t m A hA
-    (by norm_num) (slack := 4) (by norm_num) fun O σ => by
-      rw [bfrom_saltedTcHideHit_eq_zero_of_forall t O fun H a x c =>
-        predHitProb_tcProbeOnline t H a x c]
+    (by norm_num) (slack := 4) (by norm_num) fun O _ => by
+      change (Game.succProbability (bfromGame O (saltedTcHideHitExperiment t) tcProbeOnline) : ℝ)
+        ≤ 0
+      rw [bfrom_saltedTcHideHit_tcProbeOnline_eq_zero t O]
       simp
 
 /-- Non-vacuity witness (binding, `T = 1`): with challenges that are multiples of

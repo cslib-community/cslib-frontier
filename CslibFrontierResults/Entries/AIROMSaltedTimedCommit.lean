@@ -65,19 +65,18 @@ register_result "airom-salted-timed-commit-hiding-bfrom" where
   ]
   corollaries := [
     Cslib.Crypto.AIROM.bfrom_saltedTcHideCpa_le_of_hit_le,
-    Cslib.Crypto.AIROM.bfrom_saltedTcHideHit_eq_zero_of_forall,
     Cslib.Crypto.AIROM.bfrom_saltedTcHideHit_eq_zero
   ]
   review := .recorded
   scope := "Library-original IND$-CPA and IND-CPA hiding in \
     CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingBFROM. Against every P-bit-fixing \
-    oracle, the real commitment (x, m + H (a, mask, x, eval x t)) and a uniformly masked \
-    commitment are distinguishable with advantage at most P / (|Salt| * |G|) plus the \
-    probability that the adversary queries the mask point (a, mask, x, eval x t), proved by \
-    single-point resampling and sticky-latch hit bounds and valid for all P, T, and t. The \
-    random-oracle model does not capture the sequentiality of t squarings, so the hitting term \
-    stays explicit (and is assumed bounded in the _of_hit_le steps), except for zero-query \
-    adversaries, where it vanishes unconditionally."
+    oracle and arbitrary online adversary, the real commitment (x, m + H (a, mask, x, eval x t)) \
+    and a uniformly masked commitment are distinguishable with advantage at most \
+    P / (|Salt| * |G|) plus the probability that the adversary queries the mask point \
+    (a, mask, x, eval x t), proved by single-point resampling and sticky-latch hit bounds and \
+    valid for all P and t. The random-oracle model does not capture the sequentiality of t \
+    squarings, so the hitting term stays explicit (and is assumed bounded in the _of_hit_le \
+    steps), except for zero-query adversaries, where it vanishes unconditionally."
 
 register_result "airom-salted-timed-commit-hiding-airom" where
   title := "Concrete and asymptotic AI-ROM hiding for salted verifiable timed commitments"
@@ -98,7 +97,8 @@ register_result "airom-salted-timed-commit-hiding-airom" where
   scope := "Library-original AI-ROM lift in \
     CslibFrontier.Crypto.Models.AIROM.SaltedTimedCommit.HidingAIROM combining the BF-ROM hiding \
     bound with airom_to_bfrom_distinguish_of_le for every 1 <= P and 0 < slack (experiment query \
-    count T + 1), the balanced square-root budget airom_sqrt_of_exp_le, the zero-advice transfer \
+    count T + 1), the single balanced square-root budget \
+    P* = floor (sqrt ((S + slack) * (T + 1) * (|Salt| * |G|))) + 1, the zero-advice transfer \
     advantage_airomGame_le_of_advice_eq_zero, and negligible_of_airom_poly along \
     P_d(n) = (n + 1) ^ (d + 1) * (S n + n + 1) * (T n + 1). The zero-query bound is \
     unconditional; every other theorem is an intermediate step that assumes a bound on the \
