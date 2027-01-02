@@ -252,7 +252,7 @@ private theorem bfrom_outsider_pt_le [Fintype Salt] [DecidableEq Salt]
 private theorem bfrom_outsider_slice_avg_le [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [Fintype G] [DecidableEq G] {P : ℕ}
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    {g : G} (hgen : P = 0 ∨ Function.Injective (fun x : ZMod q => x • g))
     (realRun idealRun : Salt → ZMod q → ZMod q → (SigncryptDomain Salt G n → BitString n) → ℝ)
     (blindRun hitRun : Salt → ZMod q → ZMod q → (SigncryptDomain Salt G n → BitString n) →
       (G × SigncryptOp n → BitString n) → ℝ)
@@ -305,9 +305,12 @@ private theorem bfrom_outsider_slice_avg_le [Fintype Salt] [Nonempty Salt] [Deci
   refine (mul_le_mul_of_nonneg_left htri (by positivity)).trans ?_
   rw [mul_add, mul_add, inv_mul_cancel_left₀ (by positivity)]
   have hbad : ∑ a : Salt, ∑ skS : ZMod q, ∑ skR : ZMod q,
-      (if (a, skS • g, skR • g) ∈ badImg then (1 : ℝ) else 0) ≤ (P : ℝ) :=
-    (sum_triple_mem_image_le O.fixed (fun d => (d.salt, d.senderPK, d.receiverPK)) hgen).trans
-      (by exact_mod_cast O.card_le)
+      (if (a, skS • g, skR • g) ∈ badImg then (1 : ℝ) else 0) ≤ (P : ℝ) := by
+    rcases hgen with rfl | hinj
+    · have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
+      simp [badImg, hempty]
+    · exact (sum_triple_mem_image_le O.fixed (fun d => (d.salt, d.senderPK, d.receiverPK))
+        hinj).trans (by exact_mod_cast O.card_le)
   have h1 : ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2)⁻¹ *
       ∑ a : Salt, ∑ skS : ZMod q, ∑ skR : ZMod q,
         (if (a, skS • g, skR • g) ∈ badImg then (1 : ℝ) else 0) ≤
@@ -394,10 +397,9 @@ variable {Salt G State : Type} {q n P qOps T : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
 
-/-- **BF-ROM Outsider `INT-CTXT` Bound (hitting form).** Holds unconditionally for all `P : Nat`. -/
-public theorem bfrom_signcrypt_intCtxt_le_hit
+private theorem bfrom_signcrypt_intCtxt_le_hit_aux
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    {g : G} (hgen : P = 0 ∨ Function.Injective (fun x : ZMod q => x • g))
     (B : SigncryptOnline Salt G State n) :
     (Game.succProbability (bfromGame O (signcryptIntCtxtExperiment q g qOps) B) : ℝ) ≤
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
@@ -445,6 +447,28 @@ public theorem bfrom_signcrypt_intCtxt_le_hit
   rw [← hh]
   rfl
 
+/-- **BF-ROM Outsider `INT-CTXT` Bound (hitting form).** Holds unconditionally for all `P : Nat`. -/
+public theorem bfrom_signcrypt_intCtxt_le_hit
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
+    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    (B : SigncryptOnline Salt G State n) :
+    (Game.succProbability (bfromGame O (signcryptIntCtxtExperiment q g qOps) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
+        (Game.succProbability (bfromGame O (signcryptIntCtxtHitExperiment q g qOps) B) : ℝ) +
+        (qOps : ℝ) / (2 ^ n : ℝ) :=
+  bfrom_signcrypt_intCtxt_le_hit_aux O (Or.inr hgen) B
+
+/-- **Pure-ROM (`P = 0`) Outsider `INT-CTXT` Bound (hitting form).** Requires no generator
+injectivity since `O.fixed = ∅`. -/
+public theorem bfrom_signcrypt_intCtxt_le_hit_zero
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0)
+    (g : G) (B : SigncryptOnline Salt G State n) :
+    (Game.succProbability (bfromGame O (signcryptIntCtxtExperiment q g qOps) B) : ℝ) ≤
+      (Game.succProbability (bfromGame O (signcryptIntCtxtHitExperiment q g qOps) B) : ℝ) +
+        (qOps : ℝ) / (2 ^ n : ℝ) := by
+  simpa only [Nat.cast_zero, zero_div, zero_add] using
+    bfrom_signcrypt_intCtxt_le_hit_aux (qOps := qOps) O (Or.inl rfl) B
+
 /-- **BF-ROM Outsider `INT-CTXT` Bound (single-guess CDH form).** -/
 public theorem bfrom_signcrypt_intCtxt_le_cdh
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
@@ -487,7 +511,7 @@ public theorem bfrom_signcrypt_indCpa_le_hit
   unfold signcryptCpaRealExperiment signcryptCpaIdealExperiment signcryptCcaRealExperiment
     signcryptCcaIdealExperiment
   rw [hr, hi, outsider_avg_sub]
-  refine (bfrom_outsider_slice_avg_le (err := ((qOps.choose 2 : ℕ) : ℝ) / (q : ℝ)) O hgen
+  refine (bfrom_outsider_slice_avg_le (err := ((qOps.choose 2 : ℕ) : ℝ) / (q : ℝ)) O (Or.inr hgen)
     (fun a skS skR H => Pr[(signcryptCcaRealLoop g a skS skR Be qOps [] none).run
       fun x => pure (H x)])
     (fun a skS skR H => Pr[(signcryptCcaIdealLoop (q := q) g a (skS • g) (skR • g) Be qOps
@@ -554,7 +578,7 @@ public theorem bfrom_signcrypt_indCca_le_hit
   unfold signcryptCcaRealExperiment signcryptCcaIdealExperiment
   rw [hr, hi, outsider_avg_sub]
   refine (bfrom_outsider_slice_avg_le
-    (err := (qOps : ℝ) / (2 ^ n : ℝ) + ((qOps.choose 2 : ℕ) : ℝ) / (q : ℝ)) O hgen
+    (err := (qOps : ℝ) / (2 ^ n : ℝ) + ((qOps.choose 2 : ℕ) : ℝ) / (q : ℝ)) O (Or.inr hgen)
     (fun a skS skR H => Pr[(signcryptCcaRealLoop g a skS skR B qOps [] none).run
       fun x => pure (H x)])
     (fun a skS skR H => Pr[(signcryptCcaIdealLoop (q := q) g a (skS • g) (skR • g) B qOps

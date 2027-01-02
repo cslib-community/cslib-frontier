@@ -280,7 +280,7 @@ private theorem bfrom_insider_pt_le [Fintype Salt] [DecidableEq Salt]
 private theorem bfrom_insider_avg_split [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q] {P : ℕ}
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    {g : G} (hgen : P = 0 ∨ Function.Injective (fun x : ZMod q => x • g))
     (g₁ g₂ hit : Salt → ZMod q → ZMod q → ZMod q → (SigncryptDomain Salt G n → BitString n) → ℝ)
     {c : ℝ} (hc : 0 ≤ c)
     (h1 : ∀ a skS skR e H, 0 ≤ g₁ a skS skR e H ∧ g₁ a skS skR e H ≤ 1)
@@ -304,13 +304,16 @@ private theorem bfrom_insider_avg_split [Fintype Salt] [Nonempty Salt] [Decidabl
   let badImg := O.fixed.image fun d => (d.salt, d.ephPK, d.receiverPK)
   have hbad_sum : ∑ a : Salt, ∑ skR : ZMod q, ∑ e : ZMod q,
       (if (a, e • g, skR • g) ∈ badImg then (1 : ℝ) else 0) ≤ (P : ℝ) := by
-    have hcomm : ∀ a : Salt, ∑ skR : ZMod q, ∑ e : ZMod q,
-        (if (a, e • g, skR • g) ∈ badImg then (1 : ℝ) else 0) =
-        ∑ e : ZMod q, ∑ skR : ZMod q,
-          (if (a, e • g, skR • g) ∈ badImg then (1 : ℝ) else 0) := fun _ => Finset.sum_comm
-    simp_rw [hcomm]
-    exact (sum_triple_mem_image_le O.fixed (fun d => (d.salt, d.ephPK, d.receiverPK)) hgen).trans
-      (by exact_mod_cast O.card_le)
+    rcases hgen with rfl | hinj
+    · have hempty : O.fixed = ∅ := Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero O.card_le)
+      simp [badImg, hempty]
+    · have hcomm : ∀ a : Salt, ∑ skR : ZMod q, ∑ e : ZMod q,
+          (if (a, e • g, skR • g) ∈ badImg then (1 : ℝ) else 0) =
+          ∑ e : ZMod q, ∑ skR : ZMod q,
+            (if (a, e • g, skR • g) ∈ badImg then (1 : ℝ) else 0) := fun _ => Finset.sum_comm
+      simp_rw [hcomm]
+      exact (sum_triple_mem_image_le O.fixed (fun d => (d.salt, d.ephPK, d.receiverPK)) hinj).trans
+        (by exact_mod_cast O.card_le)
   have hpull (F : Salt → ZMod q → ZMod q → ZMod q → ℝ) :
       (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, (q : ℝ)⁻¹ * ∑ skS : ZMod q,
           (q : ℝ)⁻¹ * ∑ skR : ZMod q, (q : ℝ)⁻¹ * ∑ e : ZMod q, F a skS skR e =
@@ -434,10 +437,9 @@ public theorem bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective
   simpa only [k, PMF.bind_map, Function.comp_def, Equiv.ofBijective_apply] using
     congrArg (fun ν => ν.bind k) hm
 
-/-- **BF-ROM Insider-Sender Real-vs-Ideal Bound (general selector, hitting form).** -/
-public theorem bfrom_signcrypt_insiderRealSel_le_hit
+private theorem bfrom_signcrypt_insiderRealSel_le_hit_aux
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    {g : G} (hgen : P = 0 ∨ Function.Injective (fun x : ZMod q => x • g))
     (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n) :
     (Game.advantage (bfromGame O (signcryptInsiderRealSelExperiment q g sel) B)
       (bfromGame O (signcryptInsiderIdealExperiment q g) B) : ℝ) ≤
@@ -463,6 +465,29 @@ public theorem bfrom_signcrypt_insiderRealSel_le_hit
       simpa only [one_mul] using
         abs_unfixed_insiderRealSel_sub_ideal_le O g sel B a skS skR e hf)).trans_eq ?_
   rw [one_mul, ← bfrom_insider_hit_expand O g B]
+
+/-- **BF-ROM Insider-Sender Real-vs-Ideal Bound (general selector, hitting form).** -/
+public theorem bfrom_signcrypt_insiderRealSel_le_hit
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
+    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    (sel : Req → BitString n) (B : SigncryptInsiderOnline Salt G State Req q n) :
+    (Game.advantage (bfromGame O (signcryptInsiderRealSelExperiment q g sel) B)
+      (bfromGame O (signcryptInsiderIdealExperiment q g) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
+        (Game.succProbability (bfromGame O (signcryptInsiderHitExperiment q g) B) : ℝ) :=
+  bfrom_signcrypt_insiderRealSel_le_hit_aux O (Or.inr hgen) sel B
+
+/-- **Pure-ROM (`P = 0`) Insider-Sender Real-vs-Ideal `IND$-CPA` Bound** (hitting form). Requires
+no generator injectivity since `O.fixed = ∅`. -/
+public theorem bfrom_signcrypt_insiderRealIdeal_le_hit_zero
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0)
+    (g : G) (B : SigncryptInsiderOnline Salt G State (BitString n) q n) :
+    (Game.advantage (bfromGame O (signcryptInsiderRealExperiment q g) B)
+      (bfromGame O (signcryptInsiderIdealExperiment q g) B) : ℝ) ≤
+      (Game.succProbability (bfromGame O (signcryptInsiderHitExperiment q g) B) : ℝ) := by
+  unfold signcryptInsiderRealExperiment
+  simpa only [Nat.cast_zero, zero_div, zero_add] using
+    bfrom_signcrypt_insiderRealSel_le_hit_aux O (Or.inl rfl) id B
 
 /-- **BF-ROM Insider-Sender Real-vs-Ideal `IND$-CPA` Bound** (hitting form). -/
 public theorem bfrom_signcrypt_insiderRealIdeal_le_hit
@@ -502,11 +527,9 @@ public theorem bfrom_signcrypt_insiderUniform_le_hit
   rw [← bfrom_signcrypt_insiderIdeal_eq_uniform_of_bijective O hbij B]
   exact bfrom_signcrypt_insiderRealIdeal_le_hit O hbij.injective B
 
-/-- **BF-ROM Insider-Sender Left-vs-Right `IND-CPA` Bound** (hitting form). Presampled triples
-are charged only once before routing through the ideal game. -/
-public theorem bfrom_signcrypt_insiderLR_le_hit
+private theorem bfrom_signcrypt_insiderLR_le_hit_aux
     (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    {g : G} (hgen : P = 0 ∨ Function.Injective (fun x : ZMod q => x • g))
     (B : SigncryptInsiderOnline Salt G State (BitString n × BitString n) q n) :
     (Game.advantage (bfromGame O (signcryptInsiderLRExperiment q g false) B)
       (bfromGame O (signcryptInsiderLRExperiment q g true) B) : ℝ) ≤
@@ -558,6 +581,29 @@ public theorem bfrom_signcrypt_insiderLR_le_hit
   refine (abs_sub _ _).trans ?_
   simp only [run_bind] at h1 h2 ⊢
   linarith
+
+/-- **BF-ROM Insider-Sender Left-vs-Right `IND-CPA` Bound** (hitting form). Presampled triples
+are charged only once before routing through the ideal game. -/
+public theorem bfrom_signcrypt_insiderLR_le_hit
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) P)
+    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
+    (B : SigncryptInsiderOnline Salt G State (BitString n × BitString n) q n) :
+    (Game.advantage (bfromGame O (signcryptInsiderLRExperiment q g false) B)
+      (bfromGame O (signcryptInsiderLRExperiment q g true) B) : ℝ) ≤
+      (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ) ^ 2) +
+        2 * (Game.succProbability (bfromGame O (signcryptInsiderHitExperiment q g) B) : ℝ) :=
+  bfrom_signcrypt_insiderLR_le_hit_aux O (Or.inr hgen) B
+
+/-- **Pure-ROM (`P = 0`) Insider-Sender Left-vs-Right `IND-CPA` Bound** (hitting form). Requires
+no generator injectivity since `O.fixed = ∅`. -/
+public theorem bfrom_signcrypt_insiderLR_le_hit_zero
+    (O : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0)
+    (g : G) (B : SigncryptInsiderOnline Salt G State (BitString n × BitString n) q n) :
+    (Game.advantage (bfromGame O (signcryptInsiderLRExperiment q g false) B)
+      (bfromGame O (signcryptInsiderLRExperiment q g true) B) : ℝ) ≤
+      2 * (Game.succProbability (bfromGame O (signcryptInsiderHitExperiment q g) B) : ℝ) := by
+  simpa only [Nat.cast_zero, zero_div, zero_add] using
+    bfrom_signcrypt_insiderLR_le_hit_aux O (Or.inl rfl) B
 
 /-- **BF-ROM Insider-Sender Left-vs-Right `IND-CPA` Bound** (single-guess CDH form). -/
 public theorem bfrom_signcrypt_insiderLR_le_cdh

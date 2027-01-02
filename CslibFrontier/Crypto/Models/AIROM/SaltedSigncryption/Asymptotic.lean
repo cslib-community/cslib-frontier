@@ -127,7 +127,7 @@ public theorem negligible_airom_signcrypt_intCtxt_of_cdh_le
       subst hs
       have hc := NNReal.coe_le_coe.mpr (hCn ⟨∅, Nat.zero_le _, fun _ _ => false⟩ fun _ => false)
       rw [← airomGame_zero_advice_eq_bfromGame] at hc
-      linarith [rom_signcrypt_intCtxt_le_cdh (qOps := qOps lam) (hgen lam) An hAn',
+      linarith [rom_signcrypt_intCtxt_le_cdh (q := q lam) (g := g lam) (qOps := qOps lam) An hAn',
         div_two_pow_le_of_le (a := qOps lam) hLenn,
         mul_le_mul_of_nonneg_left hc (Nat.cast_nonneg (qOps lam * T lam))]
     have hz := hzero hS (A lam) hAn hCdhn
@@ -276,7 +276,7 @@ public theorem negligible_airom_signcrypt_insiderLR_of_cdh_le
       subst hs
       let v₀ : SigncryptDomain (Salt lam) (G lam) (len lam) → BitString (len lam) :=
         fun _ _ => false
-      have hrom := rom_signcrypt_insiderLR_le_cdh (hgen lam) An hAn'
+      have hrom := rom_signcrypt_insiderLR_le_cdh (q := q lam) (g := g lam) An hAn'
       have hc := NNReal.coe_le_coe.mpr (hCn ⟨∅, Nat.zero_le _, v₀⟩ fun _ => false)
       rw [← airomGame_zero_advice_eq_bfromGame] at hc
       have hmul : 2 * (((2 * T lam : ℕ) : ℝ) * (Game.succProbability (airomGame

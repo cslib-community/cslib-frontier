@@ -407,11 +407,9 @@ private example :
     (Game.advantage (signcryptInsiderLRGame 5 (1 : ZMod 5) false A)
       (signcryptInsiderLRGame 5 (1 : ZMod 5) true A) : ℝ) ≤ 0 := by
   intro A
-  have hgen : Function.Injective (fun x : ZMod 5 => x • (1 : ZMod 5)) := fun x y h => by
-    simpa using h
   have hA : A.IsQueryBounded 0 :=
     AIROMAdversary.isQueryBounded_of_forall fun _ _ => OracleComp.IsCostBounded.pure _ 0
-  have h := rom_signcrypt_insiderLR_le_cdh (q := 5) hgen A hA
+  have h := rom_signcrypt_insiderLR_le_cdh (q := 5) (g := (1 : ZMod 5)) A hA
   simpa using h
 
 end Cslib.Crypto.AIROM

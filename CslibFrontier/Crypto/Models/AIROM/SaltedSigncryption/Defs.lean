@@ -38,7 +38,7 @@ provides `pad = H (a, pkS, pkR, E, dhStat, dhEph, .pad)` and
   `SigncryptAdversary`, `embedSigncryptCpaOnline`: adaptive outsider adversary interface.
 * `Cslib.Crypto.AIROM.signcryptIntCtxtExperiment`, `signcryptIntCtxtGame`,
   `signcryptCcaRealExperiment`, `signcryptCcaIdealExperiment`, `signcryptCcaUniformExperiment`,
-  `signcryptCcaRealGame`, `signcryptCcaIdealGame`, `signcryptCcaUniformGame`,
+  `signcryptCcaRealGame`, `signcryptCcaIdealGame`,
   `signcryptCpaRealExperiment`, `signcryptCpaIdealExperiment`, `signcryptCpaRealGame`,
   `signcryptCpaIdealGame`: outsider `INT-CTXT`, `IND-CCA`, `IND$-CCA`, and `IND$-CPA` games.
 
@@ -49,7 +49,7 @@ provides `pad = H (a, pkS, pkR, E, dhStat, dhEph, .pad)` and
 * `Cslib.Crypto.AIROM.signcryptDomain_direction_ne`: sender-receiver direction separation.
 * `Cslib.Crypto.AIROM.isQueryBounded_signcryptIntCtxtExperiment`,
   `isQueryBounded_signcryptCcaRealExperiment`, `isQueryBounded_signcryptCcaIdealExperiment`,
-  `isQueryBounded_signcryptCcaUniformExperiment`, `isQueryBounded_embedSigncryptCpaOnline`.
+  `isQueryBounded_embedSigncryptCpaOnline`.
 -/
 
 namespace Cslib.Crypto.AIROM
@@ -433,13 +433,6 @@ uniform `(body, tag)` on `signcrypt`, `none` on `unsigncrypt`. -/
     (A : SigncryptAdversary Salt G State n S) : Game :=
   airomGame (signcryptCcaIdealExperiment q g qOps) A
 
-/-- Outsider uniform-ciphertext `AI-ROM` `IND$-CCA` game. -/
-@[expose] public noncomputable def signcryptCcaUniformGame
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [Fintype G] [DecidableEq G]
-    {S : ℕ} (q : ℕ) [NeZero q] [Module (ZMod q) G] (g : G) (qOps : ℕ)
-    (A : SigncryptAdversary Salt G State n S) : Game :=
-  airomGame (signcryptCcaUniformExperiment q g qOps) A
-
 /-- Outsider real `IND$-CPA` (signcrypt-only) experiment. -/
 @[expose] public noncomputable def signcryptCpaRealExperiment
     [Fintype Salt] [Nonempty Salt] [DecidableEq G]
@@ -496,30 +489,6 @@ public theorem isQueryBounded_embedSigncryptCpaOnline
     cases resp with
     | inl _ => exact .pure _ 0
     | inr _ => exact .pure _ 0).mono (by omega)
-
-private theorem isQueryBounded_ccaUniformLoop [Fintype G] [Nonempty G]
-    (a : Salt) (pkS pkR : G) {B : SigncryptOnline Salt G State n}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
-    ∀ (r : ℕ) (st : Option (State × SigncryptReply G n)),
-      (signcryptCcaUniformLoop a pkS pkR B r st).IsQueryBounded ((r + 1) * (T + 2))
-  | 0, st => ((hB _).bind (m := 2) fun resp => by
-      cases resp with
-      | inl _ => exact .pure _ 2
-      | inr _ => exact .pure _ 2).mono (by simp)
-  | r' + 1, st => by
-    unfold signcryptCcaUniformLoop
-    have heq : T + (2 + (r' + 1) * (T + 2)) = (r' + 2) * (T + 2) := by ring
-    refine ((hB _).bind (m := 2 + (r' + 1) * (T + 2)) fun resp => ?_).mono heq.le
-    cases resp with
-    | inr b => exact .pure b _
-    | inl qry => cases qry with
-      | signcrypt _ _ =>
-        exact ((IsQueryBounded.sample ($ᵗ G)).bind fun _ =>
-          (IsQueryBounded.sample ($ᵗ BitString n)).bind fun _ =>
-            (IsQueryBounded.sample ($ᵗ BitString n)).bind fun _ =>
-              isQueryBounded_ccaUniformLoop a pkS pkR hB r' _).mono (by omega)
-      | unsigncrypt _ _ =>
-        exact (isQueryBounded_ccaUniformLoop a pkS pkR hB r' _).mono (by omega)
 
 variable [AddCommGroup G] [Module (ZMod q) G] [NeZero q]
 
@@ -627,17 +596,6 @@ public theorem isQueryBounded_signcryptCcaIdealExperiment
       (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
         isQueryBounded_ccaIdealLoop g a (skS • g) (skR • g) hB qOps none).mono (by omega)
 
-/-- `signcryptCcaUniformExperiment` lifts a per-round `T`-query adversary to
-`(qOps + 1) * (T + 2)`. -/
-public theorem isQueryBounded_signcryptCcaUniformExperiment
-    [Fintype Salt] [Nonempty Salt] [Fintype G] (g : G)
-    {B : SigncryptOnline Salt G State n} (hB : ∀ c, (B c).IsQueryBounded T) :
-    (signcryptCcaUniformExperiment q g qOps B).IsQueryBounded ((qOps + 1) * (T + 2)) :=
-  have : Nonempty G := ⟨0⟩
-  ((IsQueryBounded.sample ($ᵗ Salt)).bind fun a =>
-    (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skS =>
-      (IsQueryBounded.sample ($ᵗ ZMod q)).bind fun skR =>
-        isQueryBounded_ccaUniformLoop a (skS • g) (skR • g) hB qOps none).mono (by omega)
 
 end OutsiderQueryBounds
 

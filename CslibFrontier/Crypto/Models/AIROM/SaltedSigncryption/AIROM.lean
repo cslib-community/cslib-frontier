@@ -55,8 +55,7 @@ variable {Salt G State : Type} {q n qOps T : ℕ}
 
 /-- **Pure-ROM (`S = 0`) Outsider `INT-CTXT` Bound** (hitting form, free of `P`/`slack`). -/
 public theorem rom_signcrypt_intCtxt_le_hit
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptAdversary Salt G State n 0) :
+    {g : G} (A : SigncryptAdversary Salt G State n 0) :
     (Game.succProbability (signcryptIntCtxtGame q g qOps A) : ℝ) ≤
       (Game.succProbability (airomGame (signcryptIntCtxtHitExperiment q g qOps) A) : ℝ) +
         (qOps : ℝ) / (2 ^ n : ℝ) := by
@@ -65,24 +64,23 @@ public theorem rom_signcrypt_intCtxt_le_hit
   rw [signcryptIntCtxtGame,
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_intCtxt_le_hit (qOps := qOps) O₀ hgen (A.online fun _ => false)
+  exact bfrom_signcrypt_intCtxt_le_hit_zero (qOps := qOps) O₀ g (A.online fun _ => false)
 
 /-- **Pure-ROM (`S = 0`) Outsider `INT-CTXT` Bound** (single-guess CDH form). -/
 public theorem rom_signcrypt_intCtxt_le_cdh
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptAdversary Salt G State n 0) (hA : A.IsQueryBounded T) :
+    {g : G} (A : SigncryptAdversary Salt G State n 0) (hA : A.IsQueryBounded T) :
     (Game.succProbability (signcryptIntCtxtGame q g qOps A) : ℝ) ≤
       ((qOps * T : ℕ) : ℝ) *
           (Game.succProbability (airomGame (signcryptIntCtxtCdhExperiment q g qOps T) A) : ℝ) +
         (qOps : ℝ) / (2 ^ n : ℝ) := by
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
-  rw [signcryptIntCtxtGame,
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_intCtxt_le_cdh (qOps := qOps) O₀ hgen (hA.online_bounded fun _ => false)
+  have h1 := rom_signcrypt_intCtxt_le_hit (q := q) (qOps := qOps) (g := g) A
+  have h2 := succProbability_signcryptIntCtxtHit_le_cdh (q := q) (qOps := qOps) O₀ g
+    (hA.online_bounded fun _ => false)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)] at h2
+  linarith
 
 /-- **Pure-ROM (`S = 0`) Outsider `IND$-CPA` Bound** (hitting form). -/
 public theorem rom_signcrypt_indCpa_le_hit
@@ -157,8 +155,7 @@ public theorem rom_signcrypt_indCca_le_cdh
 
 /-- **Pure-ROM (`S = 0`) Insider-Sender Real-vs-Ideal Bound** (hitting form). -/
 public theorem rom_signcrypt_insiderRealIdeal_le_hit
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptInsiderAdversary Salt G State (BitString n) q n 0) :
+    {g : G} (A : SigncryptInsiderAdversary Salt G State (BitString n) q n 0) :
     (Game.advantage (signcryptInsiderRealGame q g A) (signcryptInsiderIdealGame q g A) : ℝ) ≤
       (Game.succProbability (airomGame (signcryptInsiderHitExperiment q g) A) : ℝ) := by
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
@@ -167,29 +164,27 @@ public theorem rom_signcrypt_insiderRealIdeal_le_hit
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_insiderRealIdeal_le_hit O₀ hgen (A.online fun _ => false)
+  exact bfrom_signcrypt_insiderRealIdeal_le_hit_zero O₀ g (A.online fun _ => false)
 
 /-- **Pure-ROM (`S = 0`) Insider-Sender Real-vs-Ideal Bound** (single-guess CDH form). -/
 public theorem rom_signcrypt_insiderRealIdeal_le_cdh
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptInsiderAdversary Salt G State (BitString n) q n 0) (hA : A.IsQueryBounded T) :
+    {g : G} (A : SigncryptInsiderAdversary Salt G State (BitString n) q n 0)
+    (hA : A.IsQueryBounded T) :
     (Game.advantage (signcryptInsiderRealGame q g A) (signcryptInsiderIdealGame q g A) : ℝ) ≤
       ((2 * T : ℕ) : ℝ) *
         (Game.succProbability (airomGame (signcryptInsiderCdhExperiment q g T) A) : ℝ) := by
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
-  rw [signcryptInsiderRealGame, signcryptInsiderIdealGame,
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_insiderRealIdeal_le_cdh O₀ hgen (hA.online_bounded fun _ => false)
+  have h1 := rom_signcrypt_insiderRealIdeal_le_hit (q := q) (g := g) A
+  have h2 := succProbability_signcryptInsiderHit_le_cdh (q := q) O₀ g
+    (hA.online_bounded fun _ => false)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)] at h2
+  linarith
 
 /-- **Pure-ROM (`S = 0`) Insider-Sender Left-vs-Right `IND-CPA` Bound** (hitting form). -/
 public theorem rom_signcrypt_insiderLR_le_hit
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptInsiderAdversary Salt G State (BitString n × BitString n) q n 0) :
+    {g : G} (A : SigncryptInsiderAdversary Salt G State (BitString n × BitString n) q n 0) :
     (Game.advantage (signcryptInsiderLRGame q g false A)
       (signcryptInsiderLRGame q g true A) : ℝ) ≤
       2 * (Game.succProbability (airomGame (signcryptInsiderHitExperiment q g) A) : ℝ) := by
@@ -199,13 +194,11 @@ public theorem rom_signcrypt_insiderLR_le_hit
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
     airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_insiderLR_le_hit O₀ hgen (A.online fun _ => false)
+  exact bfrom_signcrypt_insiderLR_le_hit_zero O₀ g (A.online fun _ => false)
 
 /-- **Pure-ROM (`S = 0`) Insider-Sender Left-vs-Right `IND-CPA` Bound** (single-guess CDH form). -/
 public theorem rom_signcrypt_insiderLR_le_cdh
-    {g : G} (hgen : Function.Injective (fun x : ZMod q => x • g))
-    (A : SigncryptInsiderAdversary Salt G State (BitString n × BitString n) q n 0)
+    {g : G} (A : SigncryptInsiderAdversary Salt G State (BitString n × BitString n) q n 0)
     (hA : A.IsQueryBounded T) :
     (Game.advantage (signcryptInsiderLRGame q g false A)
       (signcryptInsiderLRGame q g true A) : ℝ) ≤
@@ -213,12 +206,12 @@ public theorem rom_signcrypt_insiderLR_le_cdh
         (Game.succProbability (airomGame (signcryptInsiderCdhExperiment q g T) A) : ℝ)) := by
   let v₀ : SigncryptDomain Salt G n → BitString n := fun _ _ => false
   let O₀ : BitFixingOracle (SigncryptDomain Salt G n) (BitString n) 0 := ⟨∅, le_rfl, v₀⟩
-  rw [signcryptInsiderLRGame, signcryptInsiderLRGame,
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
-    airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)]
-  simpa only [O₀, Nat.cast_zero, zero_div, zero_add] using
-    bfrom_signcrypt_insiderLR_le_cdh O₀ hgen (hA.online_bounded fun _ => false)
+  have h1 := rom_signcrypt_insiderLR_le_hit (q := q) (g := g) A
+  have h2 := succProbability_signcryptInsiderHit_le_cdh (q := q) O₀ g
+    (hA.online_bounded fun _ => false)
+  rw [← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false),
+    ← airomGame_zero_advice_eq_bfromGame (P := 0) _ A v₀ (fun _ => false)] at h2
+  linarith
 
 end PureROM
 
