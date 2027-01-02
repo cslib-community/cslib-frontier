@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceHelpers
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 

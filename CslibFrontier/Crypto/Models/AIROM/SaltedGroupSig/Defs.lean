@@ -43,7 +43,9 @@ certificate can always produce a valid signature whose ciphertext opens to any o
 standard-model PKE/KEM for the identity ciphertext (as in Bellare-Micciancio-Warinschi) and is out
 of scope here: the traceability experiments of
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games` give the adversary the opener secret key
-and adaptive signing queries, but no member-corruption oracle.
+and adaptive signing queries, but no member-corruption oracle. Similarly, signer anonymity is
+CPA full-key-exposure anonymity (exposing `msk` and `opk`, with no opening oracle), rather than
+BMW03 CCA anonymity with an opening oracle.
 
 ## Main definitions
 

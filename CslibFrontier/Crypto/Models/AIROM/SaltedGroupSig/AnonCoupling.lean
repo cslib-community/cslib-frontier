@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.AnonHelpers
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
+import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Uniform
 import Mathlib.Tactic.Linarith
@@ -38,8 +39,40 @@ open scoped NNReal ENNReal Probability
 variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   [Fintype ComRnd] [Nonempty ComRnd] {kLen : ℕ}
 
-/-- Real signer-anonymity body with a fixed externally supplied opener pad `pad`. -/
-@[expose] public noncomputable def anonFixedPadBody
+private noncomputable def honestChalCont
+    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
+    (side : Bool)
+    (B : SaltedGroupSigAnonOnline Salt MPK MSK OPK Rnd CTHead M Com Resp State kLen)
+    (a : Salt) (msk : MSK) (opk : OPK) (r : Rnd) (ch : SaltedGroupSigAnonChallenge M kLen)
+    (st : State) (u : BitString kLen) :
+    ProbOracleComp
+      (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool :=
+  let id := if side then ch.id₁ else ch.id₀
+  let mpk := spec.mpkOf msk
+  let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
+  ProbOracleComp.sample ($ᵗ ComRnd) >>= fun rho =>
+    let com := spec.commit mpk opk id (spec.issue msk id) r rho
+    ProbOracleComp.query (a, .sig mpk ct ch.msg com) >>= fun c =>
+      let resp := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
+      saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩
+
+private noncomputable def idealChalCont
+    [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
+    [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
+    (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
+    (B : SaltedGroupSigAnonOnline Salt MPK MSK OPK Rnd CTHead M Com Resp State kLen)
+    (a : Salt) (msk : MSK) (opk : OPK) (y : CTHead) (ch : SaltedGroupSigAnonChallenge M kLen)
+    (st : State) (u : BitString kLen) :
+    ProbOracleComp
+      (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen => BitString kLen) Bool :=
+  let mpk := spec.mpkOf msk
+  let ct : OpenerCiphertext CTHead kLen := ⟨y, u⟩
+  ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun c =>
+    ProbOracleComp.sample (spec.simProof mpk opk ct ch.msg c) >>= fun proof =>
+      ProbOracleComp.simulate (overrideHandler (a, .sig mpk ct ch.msg proof.1) c)
+        (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, proof.1, proof.2⟩)
+
+private noncomputable def anonFixedPadBody
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (side : Bool)
     (B : SaltedGroupSigAnonOnline Salt MPK MSK OPK Rnd CTHead M Com Resp State kLen)
@@ -49,17 +82,9 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   match ← B (a, msk, opk, none) with
   | .inr b => pure b
   | .inl (ch, st) =>
-    let id := if side then ch.id₁ else ch.id₀
-    let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
-    let mpk := spec.mpkOf msk
-    let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, id + pad⟩
-    let com := spec.commit mpk opk id (spec.issue msk id) r rho
-    let c ← ProbOracleComp.query (a, .sig mpk ct ch.msg com)
-    let z := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-    saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, z⟩
+    honestChalCont spec side B a msk opk r ch st ((if side then ch.id₁ else ch.id₀) + pad)
 
-/-- Signer-anonymity body with a fresh uniform blinded mask `u` and honest signing proof. -/
-@[expose] public noncomputable def anonBlindHonestBody
+private noncomputable def anonBlindHonestBody
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
     (side : Bool)
     (B : SaltedGroupSigAnonOnline Salt MPK MSK OPK Rnd CTHead M Com Resp State kLen)
@@ -69,19 +94,9 @@ variable {Salt MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp State : Type}
   match ← B (a, msk, opk, none) with
   | .inr b => pure b
   | .inl (ch, st) =>
-    let id := if side then ch.id₁ else ch.id₀
-    let u ← ProbOracleComp.sample ($ᵗ BitString kLen)
-    let rho ← ProbOracleComp.sample ($ᵗ ComRnd)
-    let mpk := spec.mpkOf msk
-    let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-    let com := spec.commit mpk opk id (spec.issue msk id) r rho
-    let c ← ProbOracleComp.query (a, .sig mpk ct ch.msg com)
-    let z := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-    saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, z⟩
+    ProbOracleComp.sample ($ᵗ BitString kLen) >>= honestChalCont spec side B a msk opk r ch st
 
-/-- Running `saltedGroupSigAnonRealBody` against `Function.update H0 (a, .enc opk r) pad` agrees
-with running `anonFixedPadBody` against the same oracle. -/
-public theorem run_realBody_update_eq_fixedPad
+private theorem run_realBody_update_eq_fixedPad
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
@@ -100,11 +115,9 @@ public theorem run_realBody_update_eq_fixedPad
   | inr b => rfl
   | inl p =>
     rcases p with ⟨ch, st⟩
-    simp [saltedGroupSigSignM]
+    simp [honestChalCont, saltedGroupSigSignM]
 
-/-- Averaging `runWithHitFlag` of `anonFixedPadBody` over a uniform pad `pad` shifts `id + pad` to
-a uniform mask `u`, yielding `runWithHitFlag` of `anonBlindHonestBody`. -/
-public theorem bind_eval_hitFlag_fixedPad_eq_blindHonest
+private theorem bind_eval_hitFlag_fixedPad_eq_blindHonest
     [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
     [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
     (spec : SaltedGroupSigSpec MPK MSK OPK OSK Cert Rnd CTHead M ComRnd Com Resp kLen)
@@ -136,22 +149,13 @@ public theorem bind_eval_hitFlag_fixedPad_eq_blindHonest
     rcases p with ⟨ch, st⟩
     simp only [runWithHitFlag_bind, runWithHitFlag_sample, run_bind, run_sample, ProbComp.eval_bind,
       ProbComp.eval_uniform]
-    let id := if side then ch.id₁ else ch.id₀
-    let mpk := spec.mpkOf msk
     let k (u : BitString kLen) : Game :=
-      (PMF.uniformOfFintype ComRnd).bind fun rho =>
-        let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-        let com := spec.commit mpk opk id (spec.issue msk id) r rho
-        ProbComp.eval ((runWithHitFlag (a, .enc opk r) (ProbOracleComp.query
-            (a, .sig mpk ct ch.msg com)) hit1 fun v flag' =>
-            runWithHitFlag (a, .enc opk r) (saltedGroupSigAnonStage2 B a msk opk st
-              ⟨ct, com, spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg v⟩) flag'
-              fun b h => pure (post b h)).run fun x => pure (H₀ x))
-    exact Probability.PMF.uniformOfFintype_bind_add_left id k
+      ProbComp.eval ((runWithHitFlag (a, .enc opk r)
+        (honestChalCont spec side B a msk opk r ch st u) hit1
+        fun b h => pure (post b h)).run fun x => pure (H₀ x))
+    exact Probability.PMF.uniformOfFintype_bind_add_left (if side then ch.id₁ else ch.id₀) k
 
-/-- Single-commitment reprogramming step: querying an unfixed, unqueried `.sig` point `xSig`
-different from `xEnc` averages over uniform `c` with `overrideHandler xSig c`. -/
-public theorem cylinderAcc_query_sig_eq_override
+private theorem cylinderAcc_query_sig_eq_override
     [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
     [Fintype Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
@@ -174,26 +178,17 @@ public theorem cylinderAcc_query_sig_eq_override
           fun b h => pure (post b h)) := by
   change cylinderAcc O.toPMF J z (OracleComp.query (Sum.inr xSig) >>= _) = _
   rw [cylinderAcc_split_coord O.toPMF z hxJ, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  have hovr : cylinderAcc O.toPMF (insert xSig J) (Function.update z xSig c)
-      (runWithHitFlag xEnc (cont c) hit1 fun b h => pure (post b h)) =
-      cylinderAcc O.toPMF (insert xSig J) (Function.update z xSig c)
-        (runWithHitFlag xEnc (ProbOracleComp.simulate (overrideHandler xSig c) (cont c)) hit1
-          fun b h => pure (post b h)) := by
-    refine Finset.sum_congr rfl fun H _ => ?_
-    by_cases hH : ∀ x ∈ insert xSig J, H x = Function.update z xSig c x
-    · have hHx : H xSig = c := by simpa using hH xSig (Finset.mem_insert_self xSig J)
-      rw [ite_eq_left hH, ite_eq_left hH,
-        run_runWithHitFlag_simulate_overrideHandler xEnc xSig hne c H hHx]
-    · rw [ite_eq_right hH, ite_eq_right hH]
-  rw [hovr]
-  exact cylinderAcc_insert_eq_of_neverQueries O hxO c
-    (neverQueries_runWithHitFlag (neverQueries_simulate_overrideHandler xSig c _)
-      (fun _ _ => NeverQueries.pure _) hit1) hJI hxJ z
+  refine Finset.sum_congr rfl fun c _ => Eq.trans (Finset.sum_congr rfl fun H _ => ?_)
+    (cylinderAcc_insert_eq_of_neverQueries O hxO c
+      (neverQueries_runWithHitFlag (neverQueries_simulate_overrideHandler xSig c _)
+        (fun _ _ => NeverQueries.pure _) hit1) hJI hxJ z)
+  by_cases hH : ∀ x ∈ insert xSig J, H x = Function.update z xSig c x
+  · rw [ite_eq_left hH, ite_eq_left hH, run_runWithHitFlag_simulate_overrideHandler xEnc xSig hne
+      c H (by simpa using hH xSig (Finset.mem_insert_self xSig J))]
+    rfl
+  · rw [ite_eq_right hH, ite_eq_right hH]
 
-/-- For any mask `u` avoiding `badMasks a mpk O.fixed` and `badMasks a mpk J`, exact challenge
-reprogramming plus `spec.hvzk` equates the honest blind body with the simulated ideal body. -/
-public theorem cylinderAcc_blindHonest_goodU_eq
+private theorem cylinderAcc_blindHonest_goodU_eq
     [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
     [Fintype Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
@@ -210,60 +205,45 @@ public theorem cylinderAcc_blindHonest_goodU_eq
     (z : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
     {u : BitString kLen}
     (hu : u ∉ badMasks a (spec.mpkOf msk) O.fixed ∪ badMasks a (spec.mpkOf msk) J) :
-    let mpk := spec.mpkOf msk
-    let xEnc : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen := (a, .enc opk r)
-    let id := if side then ch.id₁ else ch.id₀
-    let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-    cylinderAcc O.toPMF J z
-      (ProbOracleComp.sample ($ᵗ ComRnd) >>= fun rho =>
-        let com := spec.commit mpk opk id (spec.issue msk id) r rho
-        ProbOracleComp.query (a, .sig mpk ct ch.msg com) >>= fun c =>
-          let resp := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-          runWithHitFlag xEnc (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩) hit1
-            fun b h => pure (post b h)) =
-    cylinderAcc O.toPMF J z
-      (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun c =>
-        ProbOracleComp.sample (spec.simProof mpk opk ct ch.msg c) >>= fun proof =>
-          runWithHitFlag xEnc
-            (ProbOracleComp.simulate (overrideHandler (a, .sig mpk ct ch.msg proof.1) c)
-              (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, proof.1, proof.2⟩)) hit1
-            fun b h => pure (post b h)) := by
-  intro mpk xEnc id ct
-  have huO : u ∉ badMasks a mpk O.fixed := fun h => hu (Finset.mem_union_left _ h)
-  have huJ : u ∉ badMasks a mpk J := fun h => hu (Finset.mem_union_right _ h)
-  let stage2Ovr (com : Com) (resp : Resp) (c : BitString kLen) :=
-    runWithHitFlag xEnc
-      (ProbOracleComp.simulate (overrideHandler (a, .sig mpk ct ch.msg com) c)
-        (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩)) hit1
-      fun b h => pure (post b h)
+    cylinderAcc O.toPMF J z (runWithHitFlag (a, .enc opk r)
+        (honestChalCont spec side B a msk opk r ch st u) hit1 fun b h => pure (post b h)) =
+      cylinderAcc O.toPMF J z (runWithHitFlag (a, .enc opk r)
+        (idealChalCont spec B a msk opk (spec.encHead opk r) ch st u) hit1
+        fun b h => pure (post b h)) := by
+  let mpk := spec.mpkOf msk
+  let id := if side then ch.id₁ else ch.id₀
+  let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
   have hrho (rho : ComRnd) :=
-    cylinderAcc_query_sig_eq_override O xEnc
-      (a, .sig mpk ct ch.msg (spec.commit mpk opk id (spec.issue msk id) r rho))
-      (by simp [xEnc]) (notMem_of_notMem_badMasks huO ct rfl ch.msg _) hJI
-      (notMem_of_notMem_badMasks huJ ct rfl ch.msg _) z
-      (fun c => saltedGroupSigAnonStage2 B a msk opk st
-        ⟨ct, spec.commit mpk opk id (spec.issue msk id) r rho,
-          spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c⟩) hit1 post
-  rw [cylinderAcc_sample_unif_eq]
-  simp_rw [hrho, ← Finset.mul_sum]
+    cylinderAcc_query_sig_eq_override O (a, .enc opk r)
+      (a, .sig mpk ct ch.msg (spec.commit mpk opk id (spec.issue msk id) r rho)) (by simp)
+      (notMem_of_notMem_badMasks (fun h => hu (Finset.mem_union_left _ h)) ct rfl ch.msg _) hJI
+      (notMem_of_notMem_badMasks (fun h => hu (Finset.mem_union_right _ h)) ct rfl ch.msg _) z
+      (fun c => saltedGroupSigAnonStage2 B a msk opk st ⟨ct,
+        spec.commit mpk opk id (spec.issue msk id) r rho,
+        spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c⟩) hit1 post
+  simp only [honestChalCont, idealChalCont, runWithHitFlag_bind, runWithHitFlag_sample,
+    runWithHitFlag_query_ne (show (a, SaltedGroupSigInput.sig (spec.mpkOf msk) _ _ _) ≠
+      (a, SaltedGroupSigInput.enc opk r) by simp)]
+  rw [cylinderAcc_sample_unif_eq, show (∑ rho : ComRnd, _) = ∑ rho : ComRnd, _ from
+    Finset.sum_congr rfl fun rho _ => hrho rho]
+  simp_rw [← Finset.mul_sum]
   rw [mul_left_comm (Fintype.card ComRnd : ℝ)⁻¹, Finset.sum_comm, Finset.mul_sum]
   refine (congrArg ((Fintype.card (BitString kLen) : ℝ)⁻¹ * ·)
     (Finset.sum_congr rfl fun c _ => ?_)).trans (cylinderAcc_sample_unif_eq ..).symm
-  rw [← cylinderAcc_sample_unif_eq O.toPMF J z (fun rho =>
-    stage2Ovr (spec.commit mpk opk id (spec.issue msk id) r rho)
-      (spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c) c),
-    ← cylinderAcc_sample_map O.toPMF J z ($ᵗ ComRnd)
-      (fun rho => (spec.commit mpk opk id (spec.issue msk id) r rho,
-        spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c))
-      (fun proof => stage2Ovr proof.1 proof.2 c)]
+  let stage2Ovr (proof : Com × Resp) := runWithHitFlag (a, .enc opk r)
+    (ProbOracleComp.simulate (overrideHandler (a, .sig mpk ct ch.msg proof.1) c)
+      (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, proof.1, proof.2⟩))
+    hit1 fun b h => pure (post b h)
+  rw [← cylinderAcc_sample_unif_eq O.toPMF J z (fun rho => stage2Ovr
+      (spec.commit mpk opk id (spec.issue msk id) r rho,
+        spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c)),
+    ← cylinderAcc_sample_map O.toPMF J z ($ᵗ ComRnd) (fun rho =>
+      (spec.commit mpk opk id (spec.issue msk id) r rho,
+        spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c)) stage2Ovr]
   exact cylinderAcc_sample_congr O.toPMF J z
-    (spec.hvzk mpk opk id (spec.issue msk id) r ct ch.msg c (spec.issue_valid msk id) rfl)
-    (fun proof => stage2Ovr proof.1 proof.2 c)
+    (spec.hvzk mpk opk id (spec.issue msk id) r ct ch.msg c (spec.issue_valid msk _) rfl) _
 
-/-- Averaging over a uniform challenge mask `u` bounds the cylinder-acceptance gap between the
-honest blind body and the simulated ideal body by `(fixedSaltSigCount a O.fixed + T) / 2 ^ kLen`.
--/
-public theorem abs_cylinderAcc_challenge_u_le
+private theorem abs_cylinderAcc_challenge_u_le
     [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
     [Fintype Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
@@ -278,88 +258,43 @@ public theorem abs_cylinderAcc_challenge_u_le
     {J : Finset (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen)}
     (z : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
     (hJI : Disjoint J O.fixed) (hcard : J.card ≤ T) :
-    let mpk := spec.mpkOf msk
-    let xEnc : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen := (a, .enc opk r)
-    let id := if side then ch.id₁ else ch.id₀
-    |cylinderAcc O.toPMF J z
-        (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-          ProbOracleComp.sample ($ᵗ ComRnd) >>= fun rho =>
-            let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-            let com := spec.commit mpk opk id (spec.issue msk id) r rho
-            ProbOracleComp.query (a, .sig mpk ct ch.msg com) >>= fun c =>
-              let resp := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-              runWithHitFlag xEnc (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩) hit1
-                fun b h => pure (post b h)) -
-      cylinderAcc O.toPMF J z
-        (ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-          ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun c =>
-            ProbOracleComp.sample (spec.simProof mpk opk ⟨spec.encHead opk r, u⟩ ch.msg c) >>=
-              fun proof =>
-                runWithHitFlag xEnc
-                  (ProbOracleComp.simulate
-                    (overrideHandler (a, .sig mpk ⟨spec.encHead opk r, u⟩ ch.msg proof.1) c)
-                    (saltedGroupSigAnonStage2 B a msk opk st
-                      ⟨⟨spec.encHead opk r, u⟩, proof.1, proof.2⟩)) hit1
-                  fun b h => pure (post b h))| ≤
+    |cylinderAcc O.toPMF J z (runWithHitFlag (a, .enc opk r)
+          (ProbOracleComp.sample ($ᵗ BitString kLen) >>=
+            honestChalCont spec side B a msk opk r ch st)
+          hit1 fun b h => pure (post b h)) -
+      cylinderAcc O.toPMF J z (runWithHitFlag (a, .enc opk r)
+          (ProbOracleComp.sample ($ᵗ BitString kLen) >>=
+            idealChalCont spec B a msk opk (spec.encHead opk r) ch st)
+          hit1 fun b h => pure (post b h))| ≤
       ((fixedSaltSigCount a O.fixed + T : ℕ) : ℝ) / (2 : ℝ) ^ kLen *
         Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] := by
-  intro mpk xEnc id
-  let p₁ (u : BitString kLen) := ProbOracleComp.sample ($ᵗ ComRnd) >>= fun rho =>
-    let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-    let com := spec.commit mpk opk id (spec.issue msk id) r rho
-    ProbOracleComp.query (a, .sig mpk ct ch.msg com) >>= fun c =>
-      let resp := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-      runWithHitFlag xEnc (saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩) hit1
-        fun b h => pure (post b h)
-  let p₂ (u : BitString kLen) := ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun c =>
-    ProbOracleComp.sample (spec.simProof mpk opk ⟨spec.encHead opk r, u⟩ ch.msg c) >>= fun proof =>
-      runWithHitFlag xEnc
-        (ProbOracleComp.simulate
-          (overrideHandler (a, .sig mpk ⟨spec.encHead opk r, u⟩ ch.msg proof.1) c)
-          (saltedGroupSigAnonStage2 B a msk opk st
-            ⟨⟨spec.encHead opk r, u⟩, proof.1, proof.2⟩)) hit1
-        fun b h => pure (post b h)
-  change |cylinderAcc O.toPMF J z (ProbOracleComp.sample ($ᵗ BitString kLen) >>= p₁) -
-      cylinderAcc O.toPMF J z (ProbOracleComp.sample ($ᵗ BitString kLen) >>= p₂)| ≤ _
-  rw [cylinderAcc_sample_unif_eq, cylinderAcc_sample_unif_eq, ← mul_sub, abs_mul,
-    abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib]
-  let badU := badMasks a mpk O.fixed ∪ badMasks a mpk J
-  have hsum_le : |∑ u : BitString kLen, (cylinderAcc O.toPMF J z (p₁ u) -
-      cylinderAcc O.toPMF J z (p₂ u))| ≤
-      (badU.card : ℝ) * Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] := by
-    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
-    refine (Finset.sum_le_sum (g := fun u =>
-        if u ∈ badU then Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] else 0) fun u _ => ?_).trans_eq
-      (by rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul])
-    by_cases hu : u ∈ badU
+  let badU := badMasks a (spec.mpkOf msk) O.fixed ∪ badMasks a (spec.mpkOf msk) J
+  rw [runWithHitFlag_bind, runWithHitFlag_sample, runWithHitFlag_bind, runWithHitFlag_sample,
+    cylinderAcc_sample_unif_eq, cylinderAcc_sample_unif_eq, ← mul_sub, abs_mul,
+    abs_of_nonneg (by positivity), ← Finset.sum_sub_distrib,
+    show (Fintype.card (BitString kLen) : ℝ) = (2 : ℝ) ^ kLen by simp [BitString]]
+  refine (mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans <|
+      (Finset.sum_le_sum (g := fun u =>
+          if u ∈ badU then Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] else 0) fun u _ => ?_).trans_eq
+        (by rw [Finset.sum_ite_mem, Finset.univ_inter, Finset.sum_const, nsmul_eq_mul]))
+    (by positivity)).trans ?_
+  · by_cases hu : u ∈ badU
     · rw [ite_eq_left hu]
-      have hle1 := cylinderAcc_le_cylinder O.toPMF J z (p₁ u)
-      have hle2 := cylinderAcc_le_cylinder O.toPMF J z (p₂ u)
-      have hnn1 := cylinderAcc_nonneg O.toPMF J z (p₁ u)
-      have hnn2 := cylinderAcc_nonneg O.toPMF J z (p₂ u)
-      exact abs_sub_le_iff.mpr ⟨by linarith, by linarith⟩
+      exact abs_sub_le_iff.mpr
+        ⟨sub_le_iff_le_add.mpr ((cylinderAcc_le_cylinder _ _ _ _).trans
+            (le_add_of_nonneg_right (cylinderAcc_nonneg _ _ _ _))),
+          sub_le_iff_le_add.mpr ((cylinderAcc_le_cylinder _ _ _ _).trans
+            (le_add_of_nonneg_right (cylinderAcc_nonneg _ _ _ _)))⟩
     · rw [ite_eq_right hu,
         cylinderAcc_blindHonest_goodU_eq O spec side B a msk opk r ch st hit1 post hJI z hu,
         sub_self, abs_zero]
-  have hbad_card : badU.card ≤ fixedSaltSigCount a O.fixed + T :=
-    (Finset.card_union_le _ _).trans
-      (Nat.add_le_add (card_badMasks_le_fixedSaltSigCount a mpk O.fixed)
-        ((card_badMasks_le a mpk J).trans hcard))
-  have hcard_bs : (Fintype.card (BitString kLen) : ℝ) = (2 : ℝ) ^ kLen := by simp [BitString]
-  rw [hcard_bs]
-  calc ((2 : ℝ) ^ kLen)⁻¹ * |∑ u : BitString kLen,
-          (cylinderAcc O.toPMF J z (p₁ u) - cylinderAcc O.toPMF J z (p₂ u))|
-      ≤ ((2 : ℝ) ^ kLen)⁻¹ * ((badU.card : ℝ) * Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}]) :=
-        mul_le_mul_of_nonneg_left hsum_le (by positivity)
-    _ ≤ ((2 : ℝ) ^ kLen)⁻¹ *
-          (((fixedSaltSigCount a O.fixed + T : ℕ) : ℝ) *
-            Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}]) := by gcongr
-    _ = ((fixedSaltSigCount a O.fixed + T : ℕ) : ℝ) / (2 : ℝ) ^ kLen *
-          Pr[O.toPMF, {H | ∀ x ∈ J, H x = z x}] := by ring
+  · have hbad_card := (Finset.card_union_le _ _).trans
+      (Nat.add_le_add (card_badMasks_le_fixedSaltSigCount a (spec.mpkOf msk) O.fixed)
+        ((card_badMasks_le a (spec.mpkOf msk) J).trans hcard))
+    rw [← mul_assoc, ← div_eq_inv_mul]
+    gcongr
 
-/-- Stage-1 bind lift bounding the gap between `runWithHitFlag` of `anonBlindHonestBody` and
-`saltedGroupSigAnonIdealBody` by `(fixedSaltSigCount a O.fixed + T) / 2 ^ kLen`. -/
-public theorem abs_cylinderAcc_blindHonest_sub_ideal_le
+private theorem abs_cylinderAcc_blindHonest_sub_ideal_le
     [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
     [Fintype Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]
@@ -379,70 +314,42 @@ public theorem abs_cylinderAcc_blindHonest_sub_ideal_le
             (saltedGroupSigAnonIdealBody spec B a msk opk (spec.encHead opk r)) false
             fun b h => pure (post b h))]| ≤
       ((fixedSaltSigCount a O.fixed + T : ℕ) : ℝ) / (2 : ℝ) ^ kLen := by
-  let xEnc : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen := (a, .enc opk r)
-  let mpk := spec.mpkOf msk
-  let z₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen :=
-    fun _ _ => false
-  let f₁ (vb : ((SaltedGroupSigAnonChallenge M kLen × State) ⊕ Bool) × Bool) :=
-    runWithHitFlag xEnc (match vb.1 with
-      | .inr b => pure b
-      | .inl (ch, st) =>
-        let id := if side then ch.id₁ else ch.id₀
-        ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-        ProbOracleComp.sample ($ᵗ ComRnd) >>= fun rho =>
-          let ct : OpenerCiphertext CTHead kLen := ⟨spec.encHead opk r, u⟩
-          let com := spec.commit mpk opk id (spec.issue msk id) r rho
-          ProbOracleComp.query (a, .sig mpk ct ch.msg com) >>= fun c =>
-            let resp := spec.respond mpk opk id (spec.issue msk id) r rho ct ch.msg c
-            saltedGroupSigAnonStage2 B a msk opk st ⟨ct, com, resp⟩) vb.2
-      fun b h => pure (post b h)
-  let f₂ (vb : ((SaltedGroupSigAnonChallenge M kLen × State) ⊕ Bool) × Bool) :=
-    runWithHitFlag xEnc (match vb.1 with
-      | .inr b => pure b
-      | .inl (ch, st) =>
-        ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun u =>
-        ProbOracleComp.sample ($ᵗ BitString kLen) >>= fun c =>
-        ProbOracleComp.sample (spec.simProof mpk opk ⟨spec.encHead opk r, u⟩ ch.msg c) >>=
-          fun proof =>
-            ProbOracleComp.simulate
-              (overrideHandler (a, .sig mpk ⟨spec.encHead opk r, u⟩ ch.msg proof.1) c)
-              (saltedGroupSigAnonStage2 B a msk opk st
-                ⟨⟨spec.encHead opk r, u⟩, proof.1, proof.2⟩)) vb.2
-      fun b h => pure (post b h)
-  rw [← cylinderAcc_empty O.toPMF z₀, ← cylinderAcc_empty O.toPMF z₀]
-  have h1 : runWithHitFlag xEnc (anonBlindHonestBody spec side B a msk opk r) false
-      (fun b h => pure (post b h)) =
-      (runWithHitFlag xEnc (B (a, msk, opk, none)) false fun v b => pure (v, b)) >>= f₁ := by
-    rw [anonBlindHonestBody, runWithHitFlag_bind, runWithHitFlag_eq_bind]
-  have h2 : runWithHitFlag xEnc
-      (saltedGroupSigAnonIdealBody spec B a msk opk (spec.encHead opk r)) false
-      (fun b h => pure (post b h)) =
-      (runWithHitFlag xEnc (B (a, msk, opk, none)) false fun v b => pure (v, b)) >>= f₂ := by
-    rw [saltedGroupSigAnonIdealBody, runWithHitFlag_bind, runWithHitFlag_eq_bind]
-    rfl
-  rw [h1, h2]
-  have hemp : Pr[O.toPMF, {H | ∀ x ∈ (∅ : Finset _), H x = z₀ x}] = 1 := by
-    simpa using O.toPMF_cylinder_toReal (Finset.disjoint_empty_left O.fixed) z₀
+  let wrap (k : SaltedGroupSigAnonChallenge M kLen → State →
+      ProbOracleComp (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen =>
+        BitString kLen) Bool)
+      (vb : ((SaltedGroupSigAnonChallenge M kLen × State) ⊕ Bool) × Bool) :=
+    runWithHitFlag (a, .enc opk r) (match vb.1 with | .inr b => pure b | .inl (ch, st) => k ch st)
+      vb.2 fun b h => pure (post b h)
+  rw [← cylinderAcc_empty O.toPMF (fun _ _ => false),
+    ← cylinderAcc_empty O.toPMF (fun _ _ => false),
+    show runWithHitFlag (a, .enc opk r) (anonBlindHonestBody spec side B a msk opk r) false
+        (fun b h => pure (post b h)) =
+      (runWithHitFlag (a, .enc opk r) (B (a, msk, opk, none)) false fun v b => pure (v, b)) >>=
+        wrap fun ch st => ProbOracleComp.sample ($ᵗ BitString kLen) >>=
+          honestChalCont spec side B a msk opk r ch st by
+      rw [anonBlindHonestBody, runWithHitFlag_bind, runWithHitFlag_eq_bind],
+    show runWithHitFlag (a, .enc opk r)
+        (saltedGroupSigAnonIdealBody spec B a msk opk (spec.encHead opk r)) false
+        (fun b h => pure (post b h)) =
+      (runWithHitFlag (a, .enc opk r) (B (a, msk, opk, none)) false fun v b => pure (v, b)) >>=
+        wrap fun ch st => ProbOracleComp.sample ($ᵗ BitString kLen) >>=
+          idealChalCont spec B a msk opk (spec.encHead opk r) ch st by
+      rw [saltedGroupSigAnonIdealBody, runWithHitFlag_bind, runWithHitFlag_eq_bind]
+      rfl]
   refine (abs_cylinderAcc_bind_le_of_queryBounded O
-    (isQueryBounded_runWithHitFlag_pair xEnc (hB (a, msk, opk, none)) false) f₁ f₂
+    (isQueryBounded_runWithHitFlag_pair (a, .enc opk r) (hB (a, msk, opk, none)) false) _ _
     (C := ((fixedSaltSigCount a O.fixed + T : ℕ) : ℝ) / (2 : ℝ) ^ kLen)
-    z₀ (Finset.disjoint_empty_left O.fixed) fun vb J z hJI hcard => ?_).trans_eq (by
-      rw [hemp, mul_one])
-  rcases vb with ⟨resp, hit1⟩
-  cases resp with
-  | inr b =>
-    simp only [f₁, f₂, sub_self, abs_zero]
-    exact mul_nonneg (by positivity) ENNReal.toReal_nonneg
-  | inl p =>
-    rcases p with ⟨ch, st⟩
-    simp only [f₁, f₂, runWithHitFlag_bind, runWithHitFlag_sample,
-      runWithHitFlag_query_ne (show (a, .sig mpk _ _ _) ≠ xEnc by simp [xEnc])]
-    exact abs_cylinderAcc_challenge_u_le O spec side B a msk opk r ch st hit1 post z hJI
+    (fun _ _ => false) (Finset.disjoint_empty_left O.fixed) fun vb J z hJI hcard => ?_).trans_eq
+      (by
+        rw [O.toPMF_cylinder_toReal (Finset.disjoint_empty_left O.fixed) (fun _ _ => false)]
+        simp)
+  rcases vb with ⟨⟨ch, st⟩ | b, hit1⟩
+  · exact abs_cylinderAcc_challenge_u_le O spec side B a msk opk r ch st hit1 post z hJI
       (by simpa using hcard)
+  · simp only [wrap, sub_self, abs_zero]
+    exact mul_nonneg (by positivity) ENNReal.toReal_nonneg
 
-/-- Union-bound split of `runWithHitFlag` post-processed with `or` and `and-not` into
-marginal acceptance probability and opener-hitting probability. -/
-public theorem ideal_hitFlag_or_and_bounds
+private theorem ideal_hitFlag_or_and_bounds
     [Fintype Salt] [DecidableEq Salt] [Fintype OPK] [DecidableEq OPK]
     [Fintype Rnd] [DecidableEq Rnd] [Fintype MPK] [DecidableEq MPK]
     [Fintype CTHead] [DecidableEq CTHead] [Fintype M] [DecidableEq M]

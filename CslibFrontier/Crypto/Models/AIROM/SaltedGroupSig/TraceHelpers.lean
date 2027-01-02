@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Games
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
+public import CslibFrontier.Crypto.Models.AIROM.SliceTrack
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
 
@@ -16,7 +16,8 @@ import Mathlib.Tactic.Positivity
 # Signature-Slice Planting, Query Tracking, and Traceability Loop Bridges
 
 This module provides the signature-challenge slice infrastructure (`SigCoord`, `sigEmbed`,
-`plantSigOracle`, `sigSliceHandler`), generic slice query tracking (`trackSlice`), and exact
+`plantSigOracle`, `sigSliceHandler`), cylinder tracking bounds reusing `bindTrack` from
+`CslibFrontier.Crypto.Models.AIROM.SliceTrack`, and exact
 bridges between the adaptive traceability loops (`traceJointLoop`, `traceGapSliceLoop`) used by
 `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.TraceBFROM`.
 -/
@@ -38,20 +39,13 @@ public structure SigCoord (CTHead M Com : Type) (kLen : ℕ) where
   com : Com
   deriving DecidableEq
 
-/-- Equivalence between `SigCoord` and the product type `OpenerCiphertext x M x Com`. -/
-@[expose] public def SigCoord.equivProd (CTHead M Com : Type) (kLen : ℕ) :
-    SigCoord CTHead M Com kLen ≃ OpenerCiphertext CTHead kLen × M × Com where
-  toFun x := (x.ct, x.msg, x.com)
-  invFun
-    | (ct, m, com) => ⟨ct, m, com⟩
-  left_inv _ := rfl
-  right_inv p := by
-    rcases p with ⟨_, _, _⟩
-    rfl
-
 public instance [Fintype CTHead] [Fintype M] [Fintype Com] :
     Fintype (SigCoord CTHead M Com kLen) :=
-  Fintype.ofEquiv _ (SigCoord.equivProd CTHead M Com kLen).symm
+  Fintype.ofEquiv (OpenerCiphertext CTHead kLen × M × Com)
+    { toFun := fun (ct, m, com) => ⟨ct, m, com⟩
+      invFun := fun x => (x.ct, x.msg, x.com)
+      left_inv := fun ⟨_, _, _⟩ => rfl
+      right_inv := fun _ => rfl }
 
 /-- Embed a `(a, mpk)` signature-challenge slice into the full group-signature oracle domain. -/
 @[expose] public def sigEmbed (a : Salt) (mpk : MPK) (x : SigCoord CTHead M Com kLen) :
@@ -120,28 +114,7 @@ public theorem extend_eq_plantSigOracle [DecidableEq Salt] [DecidableEq MPK]
     else pure (H₀ (a', .sig mpk' ct m com))
   | (a', .enc opk' r') => pure (H₀ (a', .enc opk' r'))
 
-/-- Run `p` while prepending each queried slice coordinate to `seen`, then invoke `k`. -/
-@[expose] public def trackSlice {D Out α β : Type} (p : ProbOracleComp (fun _ : D => Out) α)
-    (seen : List D) (k : α → List D → ProbOracleComp (fun _ : D => Out) β) :
-    ProbOracleComp (fun _ : D => Out) β :=
-  match p with
-  | .pure v => k v seen
-  | .liftBind (.inl m) cont =>
-    OracleComp.query (Sum.inl m) >>= fun c => trackSlice (cont c) seen k
-  | .liftBind (.inr q) cont =>
-    OracleComp.query (Sum.inr q) >>= fun r => trackSlice (cont r) (q :: seen) k
-
-private theorem trackSlice_query_bind {D Out α β : Type} (q : D)
-    (cont : Out → ProbOracleComp (fun _ : D => Out) α) (seen : List D)
-    (k : α → List D → ProbOracleComp (fun _ : D => Out) β) :
-    trackSlice (ProbOracleComp.query q >>= cont) seen k =
-      ProbOracleComp.query q >>= fun r => trackSlice (cont r) (q :: seen) k := by
-  change trackSlice (PFunctor.FreeM.liftBind (Sum.inr q)
-    (fun r => PFunctor.FreeM.pure r >>= cont)) seen k = _
-  simp only [trackSlice]
-  rfl
-
-/-- Lift a cylinder-proportional acceptance bound across a slice-tracked prefix program. -/
+/-- Lift a cylinder-proportional acceptance bound across a `bindTrack`-wrapped prefix program. -/
 public theorem cylinderAcc_trackSlice_le {D Out α : Type}
     [Fintype D] [DecidableEq D] [Fintype Out] [Nonempty Out] [DecidableEq Out]
     (p : ProbOracleComp (fun _ : D => Out) α)
@@ -151,7 +124,7 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
         (∀ q ∈ seen, q ∈ seen') → (∀ q ∈ J', q ∈ J ∨ q ∈ seen') →
         cylinderAcc (uniformOracle D Out) J' z' (k a seen') ≤
           c * (1 / (Fintype.card Out : ℝ) ^ J'.card)) →
-      cylinderAcc (uniformOracle D Out) J z (trackSlice p seen k) ≤
+      cylinderAcc (uniformOracle D Out) J z (bindTrack p seen k) ≤
         c * (1 / (Fintype.card Out : ℝ) ^ J.card) := by
   have hOut : (Fintype.card Out : ℝ) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero (α := Out)
   induction p with
@@ -163,7 +136,7 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
     cases q with
     | inl m =>
       change cylinderAcc _ J z (OracleComp.query (Sum.inl m) >>= fun a =>
-        trackSlice (cont a) seen k) ≤ _
+        bindTrack (cont a) seen k) ≤ _
       rw [cylinderAcc_query_inl]
       refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun a _ => ih a J z seen hk)
         (by positivity)).trans_eq ?_
@@ -171,7 +144,7 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
         inv_mul_cancel_left₀ (by positivity)]
     | inr d =>
       change cylinderAcc _ J z (OracleComp.query (Sum.inr d) >>= fun r =>
-        trackSlice (cont r) (d :: seen) k) ≤ _
+        bindTrack (cont r) (d :: seen) k) ≤ _
       by_cases hd : d ∈ J
       · rw [cylinderAcc_query_inr_mem _ z hd]
         exact ih (z d) J z (d :: seen) fun a J' z' seen' hsub hJ' =>
@@ -185,92 +158,6 @@ public theorem cylinderAcc_trackSlice_le {D Out α : Type}
         simp only [Finset.card_insert_of_notMem hd, pow_succ, Finset.sum_const, Finset.card_univ,
           nsmul_eq_mul]
         field_simp [hOut]
-
-/-- Bridge `trackSlice` over a `sigSliceHandler`-simulated program to `runState` logging under
-`plantSigOracle a mpk H0 f`. -/
-private theorem run_trackSlice_simulate_eq_runState {α β : Type}
-    [DecidableEq Salt] [DecidableEq OPK] [DecidableEq Rnd] [DecidableEq MPK]
-    [DecidableEq CTHead] [DecidableEq M] [DecidableEq Com]
-    (a : Salt) (mpk : MPK)
-    (H₀ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen → BitString kLen)
-    (f : SigCoord CTHead M Com kLen → BitString kLen)
-    (p : ProbOracleComp (fun _ : SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen =>
-      BitString kLen) α)
-    (k₁ : α → List (SigCoord CTHead M Com kLen) →
-      ProbOracleComp (fun _ : SigCoord CTHead M Com kLen => BitString kLen) β)
-    (k₂ : α → List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen) →
-      ProbComp β) :
-    ∀ (seen : List (SigCoord CTHead M Com kLen))
-      (pre : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen)),
-      (∀ x : SigCoord CTHead M Com kLen, decide (x ∈ seen) =
-        pre.any fun entry => decide (entry.1 = sigEmbed a mpk x)) →
-      (∀ (v : α) (seen' : List (SigCoord CTHead M Com kLen))
-        (pre' : List (SaltedGroupSigDomain Salt OPK Rnd MPK CTHead M Com kLen × BitString kLen)),
-        (∀ x : SigCoord CTHead M Com kLen, decide (x ∈ seen') =
-          pre'.any fun entry => decide (entry.1 = sigEmbed a mpk x)) →
-        (k₁ v seen').run (fun x => pure (f x)) = k₂ v pre') →
-      (trackSlice (ProbOracleComp.simulate (sigSliceHandler a mpk H₀) p) seen k₁).run
-          (fun x => pure (f x)) =
-        ((p.runState fun d l =>
-            pure (plantSigOracle a mpk H₀ f d, l ++ [(d, plantSigOracle a mpk H₀ f d)])).run
-          pre) >>= fun z => k₂ z.1 z.2 := by
-  induction p with
-  | pure v =>
-    intro seen pre hseen hk
-    change (k₁ v seen).run (fun x => pure (f x)) =
-      ((ProbOracleComp.runState (pure v) _).run pre) >>= _
-    simpa [runState_pure, StateT.run_pure] using hk v seen pre hseen
-  | liftBind q cont ih =>
-    intro seen pre hseen hk
-    cases q with
-    | inl m =>
-      change ProbComp.unifFin m >>= (fun c => ProbOracleComp.run
-          (trackSlice (ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (cont c)) seen k₁) _) =
-        (ProbComp.unifFin m >>= fun c => (ProbOracleComp.runState (cont c) _).run pre) >>= _
-      rw [bind_assoc]
-      exact congrArg (ProbComp.unifFin m >>= ·) (funext fun c => ih c seen pre hseen hk)
-    | inr d =>
-      change ProbOracleComp.run (trackSlice (sigSliceHandler a mpk H₀ d >>= fun r =>
-          ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (cont r)) seen k₁) _ =
-        ((ProbOracleComp.runState (cont (plantSigOracle a mpk H₀ f d)) _).run
-          (pre ++ [(d, plantSigOracle a mpk H₀ f d)])) >>= _
-      have step_out (hne : ∀ x, d ≠ sigEmbed a mpk x)
-          (hsh : sigSliceHandler a mpk H₀ d = pure (H₀ d))
-          (hpl : plantSigOracle a mpk H₀ f d = H₀ d) :
-          ProbOracleComp.run (trackSlice (sigSliceHandler a mpk H₀ d >>= fun r =>
-              ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (cont r)) seen k₁)
-              (fun x => pure (f x)) =
-            ((ProbOracleComp.runState (cont (plantSigOracle a mpk H₀ f d)) fun d' l =>
-                pure (plantSigOracle a mpk H₀ f d', l ++ [(d', plantSigOracle a mpk H₀ f d')])).run
-              (pre ++ [(d, plantSigOracle a mpk H₀ f d)])) >>= fun z => k₂ z.1 z.2 := by
-        have hseen' (x : SigCoord CTHead M Com kLen) : decide (x ∈ seen) =
-            (pre ++ [(d, H₀ d)]).any fun entry => decide (entry.1 = sigEmbed a mpk x) := by
-          simp [List.any_append, hne x, hseen x]
-        rw [hsh, hpl, pure_bind]
-        exact ih (H₀ d) seen (pre ++ [(d, H₀ d)]) hseen' hk
-      rcases d with ⟨a', ⟨opk', r'⟩ | ⟨mpk', ct, m, com⟩⟩
-      · exact step_out (fun x h => by cases (Prod.mk.inj h).2) rfl rfl
-      · by_cases h : a' = a ∧ mpk' = mpk
-        · rcases h with ⟨ha, hmpk⟩
-          subst ha
-          subst hmpk
-          let x₀ : SigCoord CTHead M Com kLen := ⟨ct, m, com⟩
-          have hseen' (x : SigCoord CTHead M Com kLen) : decide (x ∈ x₀ :: seen) =
-              (pre ++ [(sigEmbed a' mpk' x₀, f x₀)]).any fun entry =>
-                decide (entry.1 = sigEmbed a' mpk' x) := by
-            simp only [List.mem_cons, List.any_append, List.any_cons, List.any_nil, Bool.or_false,
-              ← hseen x, (sigEmbed_injective (OPK := OPK) (Rnd := Rnd) a' mpk').eq_iff]
-            by_cases hx : x = x₀
-            · simp [hx]
-            · simp [hx, Ne.symm hx]
-          simpa [sigSliceHandler, plantSigOracle, x₀, sigEmbed, trackSlice_query_bind, run_bind,
-            run_query] using
-            ih (f x₀) (x₀ :: seen) (pre ++ [(sigEmbed a' mpk' x₀, f x₀)]) hseen' hk
-        · refine step_out (fun x heq => ?_) (by simp [sigSliceHandler, h])
-            (by simp [plantSigOracle, h])
-          obtain ⟨ha, hinp⟩ := Prod.mk.inj heq
-          injection hinp with hmpk _ _ _
-          exact h ⟨ha, hmpk⟩
 
 /-- Joint traceability loop returning `(win, advQueriedTarget)`. -/
 @[expose] public noncomputable def traceJointLoop [Fintype Rnd] [Nonempty Rnd]
@@ -417,7 +304,7 @@ public theorem run_traceJointLoop_map_and [Fintype Rnd] [Nonempty Rnd]
   | r, signedLog, advSeen, st =>
     let mpk := spec.mpkOf msk
     let opk := spec.opkOf osk
-    trackSlice (ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (B (a, mpk, osk, st))) advSeen
+    bindTrack (ProbOracleComp.simulate (sigSliceHandler a mpk H₀) (B (a, mpk, osk, st))) advSeen
       fun resp advSeen' =>
         match resp with
         | .forge mStar sigStar =>
@@ -515,7 +402,18 @@ public theorem run_traceGapSliceLoop_eq [Fintype Rnd] [Nonempty Rnd]
       simp [logHandler, StateT.run]
     unfold traceGapSliceLoop traceJointLoop
     rw [run_bind, map_bind, run_simulateState, hlog_eq]
-    refine run_trackSlice_simulate_eq_runState a (spec.mpkOf msk) H₀ f
+    refine run_bindTrack_simulate_eq_runState (sigEmbed a (spec.mpkOf msk))
+      (sigEmbed_injective a (spec.mpkOf msk)) (sigSliceHandler a (spec.mpkOf msk) H₀)
+      (plantSigOracle a (spec.mpkOf msk) H₀ f) f
+      (fun x => by
+        rcases x with ⟨ct, m, com⟩
+        simp [sigEmbed, sigSliceHandler, plantSigOracle])
+      (fun d hne => by
+        rcases d with ⟨a', ⟨opk', r'⟩ | ⟨mpk', ct, m, com⟩⟩
+        · simp [sigSliceHandler, plantSigOracle]
+        · have h : ¬ (a' = a ∧ mpk' = spec.mpkOf msk) := fun ⟨ha, hmpk⟩ =>
+            hne ⟨ct, m, com⟩ (by simp [sigEmbed, ha, hmpk])
+          simp [sigSliceHandler, plantSigOracle, h])
       (B (a, spec.mpkOf msk, osk, st)) _ k₂ advSeen advLog hseen fun resp seen' log' hseen' => ?_
     dsimp only [k₂, plantH]
     cases resp with

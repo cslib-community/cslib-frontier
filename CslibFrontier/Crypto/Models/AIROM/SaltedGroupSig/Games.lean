@@ -14,13 +14,14 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
 /-!
 # Salted Random-Oracle Group Signatures: Security Experiments, Games, and Query Bounds
 
-This module defines the full-key-exposure signer-anonymity and adaptive `q`-query outsider
-traceability/unforgeability experiments and `AI-ROM` games for the salted random-oracle Group
-Signature scheme of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs`, together with
-query-bound preservation lemmas. The traceability adversary receives the opener secret key and
-adaptive signing queries but no member-corruption oracle: since the membership-proof relation is
-random-oracle free and the identity is only random-oracle masked, corrupt insiders can always frame
-other members, so insider framing is out of scope.
+This module defines the CPA full-key-exposure signer-anonymity (no opening oracle) and adaptive
+`q`-query outsider traceability/unforgeability experiments and `AI-ROM` games for the salted
+random-oracle Group Signature scheme of `CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs`,
+together with query-bound preservation lemmas. The anonymity adversary exposes `msk` and `opk`
+without an opening oracle (CPA rather than BMW03 CCA anonymity). The traceability adversary receives
+the opener secret key and adaptive signing queries but no member-corruption oracle: since the
+membership-proof relation is random-oracle free and the identity is only random-oracle masked,
+corrupt insiders can always frame other members, so insider framing is out of scope.
 
 ## Main definitions
 
@@ -74,9 +75,9 @@ public structure SaltedGroupSigAnonChallenge (M : Type) (kLen : ℕ) where
   msg : M
   deriving DecidableEq
 
-/-- Online two-stage signer-anonymity adversary callback: receives `(a, msk, opk, none)` in
-stage 1 (exposing the full manager secret key `msk`, hence all member certificates) and
-`(a, msk, opk, some (st, sig))` in stage 2. -/
+/-- Online two-stage CPA signer-anonymity adversary callback (no opening oracle): receives
+`(a, msk, opk, none)` in stage 1 (exposing the full manager secret key `msk`, hence all member
+certificates) and `(a, msk, opk, some (st, sig))` in stage 2. -/
 public abbrev SaltedGroupSigAnonOnline
     (Salt MPK MSK OPK Rnd CTHead M Com Resp State : Type) (kLen : ℕ) : Type :=
   Salt × MSK × OPK × Option (State × SaltedGroupSig CTHead Com Resp kLen) →

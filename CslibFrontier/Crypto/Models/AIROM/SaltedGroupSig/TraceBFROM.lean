@@ -102,11 +102,9 @@ private theorem prob_unfixed_trace_le {P q : ℕ}
     rw [← ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)]
     refine ENNReal.toReal_mono
       (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _, PMF.apply_ne_top _ _⟩) ?_
-    simp only [← PMF.map_bind]
-    refine Probability.PMF.map_true_le_add (O.toPMF.bind jointAt) fun wb _ h => ?_
-    cases wb.2 with
-    | false => exact Or.inl (by simp [h])
-    | true => exact Or.inr (by simp [h])
+    simpa only [← PMF.map_bind] using
+      Probability.PMF.map_true_le_add (O.toPMF.bind jointAt) fun wb _ h => by
+        cases wb.2 <;> simp [h]
   have hgap_le :
       ((O.toPMF.bind fun H => (jointAt H).map fun wb => wb.1 && !wb.2) true).toReal ≤
         1 / (2 : ℝ) ^ kLen := by
@@ -118,28 +116,19 @@ private theorem prob_unfixed_trace_le {P q : ℕ}
     conv_lhs => rw [← hpmf]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def, Probability.PMF.bind_apply_toReal]
     refine (Finset.sum_le_sum (g := fun H₀ => (O.toPMF H₀).toReal * (1 / (2 : ℝ) ^ kLen))
-      fun H₀ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq ?_
-    · have hEq : ∀ f, (((jointAt (plantSigOracle a (spec.mpkOf msk) H₀ f)).map
-          fun wb => wb.1 && !wb.2) true).toReal =
-          Pr[(traceGapSliceLoop spec a msk osk H₀ B q [] [] none).run fun x => pure (f x)] := by
-        intro f
-        rw [run_traceGapSliceLoop_eq spec a msk osk H₀ f B q [] [] [] none (by simp),
-          ProbComp.eval_map]
-      simp_rw [hEq]
-      have hcyl := cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B q [] [] none ∅
+      fun H₀ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg).trans_eq
+      (by rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul])
+    have hEq (f) : (((jointAt (plantSigOracle a (spec.mpkOf msk) H₀ f)).map
+        fun wb => wb.1 && !wb.2) true).toReal =
+        Pr[(traceGapSliceLoop spec a msk osk H₀ B q [] [] none).run fun x => pure (f x)] := by
+      rw [run_traceGapSliceLoop_eq spec a msk osk H₀ f B q [] [] [] none (by simp),
+        ProbComp.eval_map]
+    simp_rw [hEq]
+    simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
+      Finset.card_empty, pow_zero, div_one, mul_one] using
+      cylinderAcc_traceGapSliceLoop_le spec a msk osk H₀ B q [] [] none ∅
         (fun _ _ => false) (fun _ hx => absurd hx (Finset.notMem_empty _))
-      simpa only [cylinderAcc_empty, evalAgainstOracle, Probability.PMF.bind_apply_toReal,
-        Finset.card_empty, pow_zero, div_one, mul_one] using hcyl
-    · rw [← Finset.sum_mul, Probability.PMF.sum_toReal O.toPMF, one_mul]
-  have hfst : ∀ H, (jointAt H).map Prod.fst =
-      ProbComp.eval ((saltedGroupSigTraceLoop spec a msk osk B q [] none).run
-        fun d => pure (H d)) := fun H =>
-    run_traceJointLoop_map_fst spec a msk osk B H q [] [] none
-  have hand : ∀ H, (jointAt H).map (fun wb => wb.1 && wb.2) =
-      ProbComp.eval ((saltedGroupSigTraceExtractLoop spec a msk osk B q [] [] none).run
-        fun d => pure (H d)) := fun H =>
-    run_traceJointLoop_map_and spec a msk osk B H q [] [] none
-  simp_rw [hfst, hand] at hsplit
+  simp_rw [jointAt, run_traceJointLoop_map_fst, run_traceJointLoop_map_and] at hsplit
   rw [Game.coe_succProbability, Game.coe_succProbability]
   linarith
 
@@ -178,13 +167,10 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
     · simp only [badAt, hp, decide_true, PMF.pure_apply_self]
       exact (PMF.coe_le_one _ _).trans le_self_add
     · simp only [badAt, hp, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-      have hfree : ∀ x : SigCoord CTHead M Com kLen, sigEmbed a (spec.mpkOf msk) x ∉ O.fixed := by
-        intro x hx
-        exact hp (Finset.mem_biUnion.mpr ⟨sigEmbed a (spec.mpkOf msk) x, hx,
-          by simp [sigEmbed, sigPairSingleton]⟩)
-      have hne : gapNN + extAt (a, msk, osk) true ≠ ⊤ :=
-        ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, PMF.apply_ne_top _ _⟩
-      refine (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _) hne).mp ?_
+      have hfree (x : SigCoord CTHead M Com kLen) (hx : sigEmbed a (spec.mpkOf msk) x ∈ O.fixed) :=
+        hp (Finset.mem_biUnion.mpr ⟨_, hx, by simp [sigEmbed, sigPairSingleton]⟩)
+      refine (ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
+        (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, PMF.apply_ne_top _ _⟩)).mp ?_
       rw [ENNReal.toReal_add ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _),
         ENNReal.toReal_ofReal (by positivity)]
       simpa only [Game.coe_succProbability] using prob_unfixed_trace_le O spec a msk osk B hfree
@@ -194,10 +180,8 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
       (by rw [mul_add, mul_add])).trans ?_
     rw [tsum_add, tsum_add, ← PMF.bind_apply, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul,
       ← PMF.bind_apply]
-  have hne : (μ.bind badAt) true + (gapNN + (μ.bind extAt) true) ≠ ⊤ :=
-    ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-      ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, PMF.apply_ne_top _ _⟩⟩
-  have hr := ENNReal.toReal_mono hne hbd_enn
+  have hr := ENNReal.toReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
+    ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, PMF.apply_ne_top _ _⟩⟩) hbd_enn
   rw [ENNReal.toReal_add (PMF.apply_ne_top _ _)
       (ENNReal.add_ne_top.mpr ⟨ENNReal.ofReal_ne_top, PMF.apply_ne_top _ _⟩),
     ENNReal.toReal_add ENNReal.ofReal_ne_top (PMF.apply_ne_top _ _),
@@ -211,9 +195,9 @@ public theorem bfrom_saltedGroupSigTrace_le_of_mpkProb {P q : ℕ}
     simpa only [bfromGame, evalAgainstOracle, saltedGroupSigTraceExtractExperiment, run_bind,
       run_sample, ProbComp.eval_bind, ProbComp.eval_uniform] using
       bind_comm_triple_trace O.toPMF _ _ _ _
-  rw [Game.coe_succProbability, Game.coe_succProbability, hT_eq, hE_eq]
   have hbad := bad_sig_pairs_mass_le O spec mskGen oskGen hpMax
   dsimp only at hbad
+  rw [Game.coe_succProbability, Game.coe_succProbability, hT_eq, hE_eq]
   rw [Game.coe_succProbability] at hbad
   linarith
 

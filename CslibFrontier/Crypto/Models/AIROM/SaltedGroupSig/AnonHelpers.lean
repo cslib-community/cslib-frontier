@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedGroupSig.Defs
-public import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Positivity
@@ -54,16 +53,6 @@ public inductive NeverQueries {α : Type} (target : D) :
       (cont : probOracleSpec (fun _ : D => R) (Sum.inr q) → ProbOracleComp (fun _ : D => R) α)
       (h : ∀ r, NeverQueries target (cont r)) :
       NeverQueries target (PFunctor.FreeM.liftBind (Sum.inr q) cont)
-
-/-- `NeverQueries` is preserved by monadic bind. -/
-public theorem neverQueries_bind {α β : Type} {target : D}
-    {p : ProbOracleComp (fun _ : D => R) α} {k : α → ProbOracleComp (fun _ : D => R) β}
-    (hp : NeverQueries target p) (hk : ∀ a, NeverQueries target (k a)) :
-    NeverQueries target (p >>= k) := by
-  induction hp with
-  | pure a => exact hk a
-  | liftBind_inl m cont _ ih => exact NeverQueries.liftBind_inl m _ ih
-  | liftBind_inr q hne cont _ ih => exact NeverQueries.liftBind_inr q hne _ ih
 
 /-- Any program simulated through `overrideHandler target val` never queries `target`. -/
 public theorem neverQueries_simulate_overrideHandler {α : Type} [DecidableEq D]
