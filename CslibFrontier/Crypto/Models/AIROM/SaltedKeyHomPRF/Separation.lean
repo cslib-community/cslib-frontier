@@ -32,7 +32,7 @@ For identical parameters (`G = ZMod 17`, `X = BitString 8`, `S = 9`, `m = 2`, `T
 `(9, 0)`-`AI-ROM` adversary against salted `saltedKhPrf` achieves advantage strictly below `1 / 4`.
 
 Also provides closed non-vacuity witnesses for all remaining public security games in
-`CslibFrontier.Crypto.Models.AIROM.SaltedKeyHomPRF`.
+`Cslib.Crypto.AIROM.SaltedKeyHomPRF`.
 
 ## Main definitions
 
