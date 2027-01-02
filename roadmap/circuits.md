@@ -17,7 +17,7 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **Tensor, rank and partial-derivative methods**: arithmetic lower bounds by tensor and rank methods and partial-derivative measures: Nisan–Wigderson's all-orders measure with their elementary symmetric polynomial and iterated matrix multiplication bounds, and shifted partial derivatives.
 - **Depth-reduction chasms**: depth four (Agrawal–Vinay) and depth three (Gupta–Kamath–Kayal–Saptharishi), with uniform construction costs certified separately from gate counts.
 - **Bézout's inequality** beyond the smooth-fibre case. The division-free power map and
-  power sum lower bounds are in [BaurStrassenDegreeBound](../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound.lean).
+  power sum lower bounds are in [BaurStrassenDegreeBound/DegreeBound.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound/DegreeBound.lean) and [NonscalarGradient.lean](../CslibFrontier/Computability/Circuit/Arithmetic/BaurStrassenDegreeBound/NonscalarGradient.lean).
 - **Matrix inversion from the determinant**: inversion through the adjugate circuits of [`Arithmetic/Adjugate`](../CslibFrontier/Computability/Circuit/Arithmetic/Adjugate.lean), in a circuit model with division.
 - **Determinantal complexity**: Yabe's real bound `dc(perm_n) ≥ (n - 1)² + 1` through Sylvester's law of inertia.
   (The characteristic-`≠ 2` bound `n² ≤ 2 · dc(perm_n)` for all `n` is proved as `sq_le_two_mul_determinantalComplexity_permanent_of_two_ne_zero` in [CaiChenLi.lean](../CslibFrontier/Computability/Circuit/Arithmetic/Determinant/CaiChenLi.lean).)
