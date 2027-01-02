@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Coding.ConcatenationExponent
 public import CslibFrontier.Probability.BinaryKL
 public import CslibFrontier.Foundations.Data.Code.LinearCodeEnsemble
 public import Mathlib.Algebra.Module.LinearMap.Defs
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.Nat.Choose.Entropy
 import CslibFrontier.Foundations.Data.Code.HammingBound
 import CslibFrontier.Probability.Coding.RandomLinear
@@ -537,7 +538,6 @@ theorem sum_linearCodes_qaryNoise_div_lt (hp : p ∈ Set.Icc 0 1)
     exact hpos
   exact sum_linearCodes_qaryNoise_div_lt_of_pos hp hp0 hp' hr0 hr hk
 
-open Classical in
 /-- **Most linear codes attain the coding theorem** [Roth2006], Corollary 4.18 (p. 118). Under
 the hypotheses of `sum_linearCodes_qaryNoise_div_lt`, for every `ρ > 0`, fewer than a
 fraction `ρ` of the linear `[n, k]` codes have misleading-noise probability at least
@@ -547,16 +547,18 @@ theorem card_filter_linearCodes_qaryNoise_lt (hp : p ∈ Set.Icc 0 1)
     (hp' : p < 1 - 1 / (Fintype.card F : ℝ))
     (hr : r < 1 - qaryEntropy (Fintype.card F) p / log (Fintype.card F))
     (hk : (k : ℝ) ≤ r * n) {ρ : ℝ} (hρ : 0 < ρ) :
-    (#((linearCodes F n k).filter fun C =>
+    (Set.ncard {C | C ∈ linearCodes F n k ∧
         (Fintype.card F : ℝ) ^ (-(n : ℝ) * qaryInnerExponent (Fintype.card F) p r) / ρ ≤
           ((PMF.pi fun _ : Fin n => qaryNoise (F := F) hp).toOuterMeasure
-            {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal) : ℝ) <
+            {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal} : ℝ) <
       ρ * #(linearCodes F n k) := by
+  classical
   set q := Fintype.card F
   set a := (q : ℝ) ^ (-(n : ℝ) * qaryInnerExponent q p r)
   set P : Submodule F (Fin n → F) → ℝ := fun C =>
     ((PMF.pi fun _ : Fin n => qaryNoise (F := F) hp).toOuterMeasure
       {e | ∃ u ∈ C, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal
+  rw [← Finset.coe_filter, Set.ncard_coe_finset]
   have hq : 2 ≤ q := Fintype.one_lt_card
   have hq1 : (1 : ℝ) < q := by exact_mod_cast hq
   have ha : 0 < a := Real.rpow_pos_of_pos (zero_lt_one.trans hq1) _
@@ -586,31 +588,34 @@ section Ensemble
 
 variable {σ : Type*} {S : Finset σ} {C : σ → Submodule F (Fin n → F)} {L : ℕ}
 
-open Classical in
 /-- [Roth2006], Problem 12.12(1), p. 390, for any ensemble in which a nonzero word lies in at most
 `L` codes: a noise word of weight at most `t` misleads a nearest-codeword decoder for at most
 `L * V` of the codes, where `V` is the volume of the Hamming ball of radius `t`. -/
-theorem card_filter_misled_le (hL : ∀ w : Fin n → F, w ≠ 0 → #{s ∈ S | w ∈ C s} ≤ L) {t : ℕ}
-    {e : Fin n → F} (he : hammingNorm e ≤ t) :
-    #{s ∈ S | ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} ≤
+theorem card_filter_misled_le (hL : ∀ w : Fin n → F, w ≠ 0 → Set.ncard {s | s ∈ S ∧ w ∈ C s} ≤ L)
+    {t : ℕ} {e : Fin n → F} (he : hammingNorm e ≤ t) :
+    Set.ncard {s | s ∈ S ∧ ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e} ≤
       L * #{w : Fin n → F | hammingNorm w ≤ t} := by
+  classical
+  rw [← Finset.coe_filter, Set.ncard_coe_finset]
   let ball : Finset (Fin n → F) := {w | hammingNorm w ≤ t}
   rw [mul_comm]
   refine le_trans (card_le_card fun s hs => ?_) ((card_biUnion_le_card_mul (ball.erase e)
-    (fun v => {s ∈ S | e - v ∈ C s}) L fun v hv =>
-      hL _ (sub_ne_zero.mpr (ne_of_mem_erase hv).symm)).trans
+    (fun v => {s ∈ S | e - v ∈ C s}) L fun v hv => ?_).trans
         (Nat.mul_le_mul_right L (card_le_card (erase_subset e ball))))
-  obtain ⟨hsS, u, hu, hu0, hwt⟩ := mem_filter.mp hs
-  refine mem_biUnion.mpr ⟨e - u, mem_erase.mpr ⟨fun h => hu0 (by simpa using h),
-    mem_filter.mpr ⟨mem_univ _, hwt.trans he⟩⟩, mem_filter.mpr ⟨hsS, ?_⟩⟩
-  rwa [sub_sub_cancel]
+  · obtain ⟨hsS, u, hu, hu0, hwt⟩ := mem_filter.mp hs
+    refine mem_biUnion.mpr ⟨e - u, mem_erase.mpr ⟨fun h => hu0 (by simpa using h),
+      mem_filter.mpr ⟨mem_univ _, hwt.trans he⟩⟩, mem_filter.mpr ⟨hsS, ?_⟩⟩
+    rwa [sub_sub_cancel]
+  · rw [← Set.ncard_coe_finset, Finset.coe_filter]
+    exact hL _ (sub_ne_zero.mpr (ne_of_mem_erase hv).symm)
 
 /-- [Roth2006], Problem 12.12(2), p. 390, for any ensemble in which a nonzero word lies in at most
 `L` codes and for noise with any distribution `μ`. The probabilities are joint with the event that
 the noise has weight at most `t`; dividing by the probability of that event gives the conditional
 form. -/
-theorem sum_misled_hammingNorm_le (hL : ∀ w : Fin n → F, w ≠ 0 →
-      #(open Classical in {s ∈ S | w ∈ C s}) ≤ L) (μ : PMF (Fin n → F)) (t : ℕ) :
+theorem sum_misled_hammingNorm_le
+    (hL : ∀ w : Fin n → F, w ≠ 0 → Set.ncard {s | s ∈ S ∧ w ∈ C s} ≤ L)
+    (μ : PMF (Fin n → F)) (t : ℕ) :
     ∑ s ∈ S, (μ.toOuterMeasure {e | hammingNorm e ≤ t ∧
         ∃ u ∈ C s, u ≠ 0 ∧ hammingNorm (e - u) ≤ hammingNorm e}).toReal ≤
       L * #{w : Fin n → F | hammingNorm w ≤ t} *
@@ -623,6 +628,7 @@ theorem sum_misled_hammingNorm_le (hL : ∀ w : Fin n → F, w ≠ 0 →
   · simp only [he, true_and, ite_true]
     rw [← sum_filter, sum_const, nsmul_eq_mul]
     refine mul_le_mul_of_nonneg_right ?_ ENNReal.toReal_nonneg
+    rw [← Set.ncard_coe_finset, Finset.coe_filter]
     exact_mod_cast card_filter_misled_le hL he
   · simp [he]
 
@@ -632,8 +638,8 @@ codes.** Suppose that a nonzero word lies in at most `L` codes of the ensemble a
 mislead a nearest-codeword decoder (`memorylessError_qarySymmetric_le`), averaged over the ensemble,
 is at most `A * q ^ (-n E_q(p, r))`. This is the general form of [Roth2006], Problem 12.12(3),
 pp. 390–391: for the ensembles there `A` grows at most linearly with the length. -/
-theorem sum_misled_div_le_of_multiplicity_le (hL : ∀ w : Fin n → F, w ≠ 0 →
-      #(open Classical in {s ∈ S | w ∈ C s}) ≤ L) {A : ℝ} (hA : 1 ≤ A)
+theorem sum_misled_div_le_of_multiplicity_le
+    (hL : ∀ w : Fin n → F, w ≠ 0 → Set.ncard {s | s ∈ S ∧ w ∈ C s} ≤ L) {A : ℝ} (hA : 1 ≤ A)
     (hLA : (L : ℝ) * (Fintype.card F : ℝ) ^ n ≤ A * (Fintype.card F : ℝ) ^ k * #S)
     (hp : p ∈ Set.Icc 0 1) (hp0 : 0 < p) (hp' : p < 1 - 1 / (Fintype.card F : ℝ)) (hr0 : 0 ≤ r)
     (hr : r < 1 - qaryEntropy (Fintype.card F) p / log (Fintype.card F))
