@@ -87,22 +87,6 @@ private theorem one_le_poly_budget (d n S' L' q' T' : ℕ) :
   Nat.succ_le_of_lt (Nat.mul_pos (Nat.mul_pos (pow_pos (Nat.succ_pos _) _)
     (Nat.add_pos_right _ (Nat.succ_pos _))) (Nat.succ_pos _))
 
-private theorem airom_zero_eq_step {D R γ α : Type} {S' T' P' : ℕ}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (bdh : ∀ (P : ℕ), BitFixingOracle D R P → (γ → ProbOracleComp (fun _ : D => R) α) → Game)
-    (v₀ : D → R) (A : AIROMAdversary D R S' γ α) (hA : A.IsQueryBounded T') (hS0 : S' = 0)
-    {eps bound : ℝ}
-    (hBdh : ∀ (O : BitFixingOracle D R P') (σ : BitString S'),
-      (Game.succProbability (bdh P' O (A.online σ)) : ℝ) ≤ eps)
-    (hbdh_eq : ∀ B, bdh 0 ⟨∅, le_rfl, v₀⟩ B = bdh P' ⟨∅, Nat.zero_le P', v₀⟩ B)
-    (hzero : ∀ (A0 : AIROMAdversary D R 0 γ α), A0.IsQueryBounded T' →
-      (Game.succProbability (bdh 0 ⟨∅, le_rfl, v₀⟩ (A0.online Fin.elim0)) : ℝ) ≤ eps →
-      (Game.advantage (airomGame exp₀ A0) (airomGame exp₁ A0) : ℝ) ≤ bound) :
-    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤ bound := by
-  subst hS0
-  exact hzero A hA (hbdh_eq _ ▸ hBdh ⟨∅, Nat.zero_le P', v₀⟩ Fin.elim0)
-
 omit [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)] in
 private theorem negligible_airom_hibe_of_steps {adv : ℕ → ℝ≥0} {mult : ℕ → ℕ}
     {eps_bdh : ℕ → ℕ → ℝ≥0} {c : ℝ≥0} {P_A : ℕ → Prop} {P_B : ℕ → ℕ → Prop}
@@ -164,7 +148,7 @@ public theorem negligible_airom_saltedHibeRealRand_of_bdh_le
   negligible_airom_hibe_of_steps (c := 1) (mult := fun n => (q n + 2) * T n)
     hL hq hT (by fun_prop) hSaltS hBdhNeg hA hBdh
     (fun _ n hAn hBdhn hS0 =>
-      airom_zero_eq_step _ _ (fun _ O B =>
+      advantage_airomGame_le_of_advice_eq_zero_of_reduction _ _ (fun _ O B =>
         saltedHibeBDHGame (pair n) (g₁ n) (g₂ n) (idStar n) (q n) (T n) O B)
         (fun _ => (0, fun _ => false)) (A n) hAn hS0 hBdhn
         (fun B => saltedHibeBDHGame_empty_eq (pair n) (g₁ n) (g₂ n) (idStar n) (q n) (T n) _ B)
@@ -205,7 +189,7 @@ public theorem negligible_airom_saltedHibeLR_of_bdh_le
   negligible_airom_hibe_of_steps (c := 2) (mult := fun n => (q n + 2) * T n)
     hL hq hT (by fun_prop) hSaltS hBdhNeg hA hBdh
     (fun _ n hAn hBdhn hS0 =>
-      airom_zero_eq_step _ _ (fun _ O B =>
+      advantage_airomGame_le_of_advice_eq_zero_of_reduction _ _ (fun _ O B =>
         saltedHibeBDHGame (pair n) (g₁ n) (g₂ n) (idStar n) (q n) (T n) O B)
         (fun _ => (0, fun _ => false)) (A n) hAn hS0 hBdhn
         (fun B => saltedHibeBDHGame_empty_eq (pair n) (g₁ n) (g₂ n) (idStar n) (q n) (T n) _ B)
@@ -269,7 +253,7 @@ public theorem negligible_airom_saltedHibeAdaptRealRand_of_bdh_le
     (mult := fun n => Fintype.card (HibeId (L n) (Id n)) * ((q n + 2) * T n))
     hL hq hT (by fun_prop) hSaltS hBdhNeg hA hBdh
     (fun _ n hAn hBdhn hS0 =>
-      airom_zero_eq_step _ _ (fun _ O B =>
+      advantage_airomGame_le_of_advice_eq_zero_of_reduction _ _ (fun _ O B =>
         saltedHibeAdaptBDHGame (pair n) (g₁ n) (g₂ n) (q n) (T n) O B)
         (fun _ => (0, fun _ => false)) (A n) hAn hS0 hBdhn
         (fun B => saltedHibeAdaptBDHGame_empty_eq (pair n) (g₁ n) (g₂ n) (q n) (T n) _ B)
@@ -312,7 +296,7 @@ public theorem negligible_airom_saltedHibeAdaptLR_of_bdh_le
     (mult := fun n => Fintype.card (HibeId (L n) (Id n)) * ((q n + 2) * T n))
     hL hq hT (by fun_prop) hSaltS hBdhNeg hA hBdh
     (fun _ n hAn hBdhn hS0 =>
-      airom_zero_eq_step _ _ (fun _ O B =>
+      advantage_airomGame_le_of_advice_eq_zero_of_reduction _ _ (fun _ O B =>
         saltedHibeAdaptBDHGame (pair n) (g₁ n) (g₂ n) (q n) (T n) O B)
         (fun _ => (0, fun _ => false)) (A n) hAn hS0 hBdhn
         (fun B => saltedHibeAdaptBDHGame_empty_eq (pair n) (g₁ n) (g₂ n) (q n) (T n) _ B)

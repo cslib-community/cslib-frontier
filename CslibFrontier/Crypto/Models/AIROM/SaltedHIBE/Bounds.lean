@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.AdaptiveReduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
-import Mathlib.Tactic.Positivity
 
 /-!
 # Concrete `(S, T)`-`AI-ROM` and Pure-ROM (`S = 0`) Bounds for Salted HIBE
@@ -35,41 +34,6 @@ security of salted HIBE remains open.
 namespace Cslib.Crypto.AIROM.SaltedHIBE
 
 open Cslib.ProbOracleComp
-
-private theorem airom_zero_advice_adv_le {D R Salt γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype Salt]
-    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R 0 γ α) (v₀ : D → R) {bound : ℝ}
-    (h : (Game.advantage
-        (bfromGame (⟨∅, le_rfl, v₀⟩ : BitFixingOracle D R 0) exp₀ (A.online Fin.elim0))
-        (bfromGame (⟨∅, le_rfl, v₀⟩ : BitFixingOracle D R 0) exp₁ (A.online Fin.elim0)) : ℝ) ≤
-      ((0 : ℕ) : ℝ) / (Fintype.card Salt : ℝ) + bound) :
-    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤ bound := by
-  rw [airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A v₀ Fin.elim0,
-    airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A v₀ Fin.elim0]
-  simpa only [Nat.cast_zero, zero_div, zero_add] using h
-
-private theorem airom_hibe_sqrt_lift {D R Salt γ α : Type} {S T T_exp : ℕ}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype Salt] [Nonempty Salt]
-    (exp₀ exp₁ : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (h0 : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp₀ B).IsQueryBounded T_exp)
-    (h1 : ∀ B, (∀ c, (B c).IsQueryBounded T) → (exp₁ B).IsQueryBounded T_exp)
-    (A : AIROMAdversary D R S γ α) (hA : A.IsQueryBounded T) {slack rest : ℝ} (hslack : 0 < slack)
-    (hbf : ∀ (P : ℕ), 1 ≤ P → ∀ (O : BitFixingOracle D R P) (σ : BitString S),
-      (Game.advantage (bfromGame O exp₀ (A.online σ)) (bfromGame O exp₁ (A.online σ)) : ℝ) ≤
-        (P : ℝ) / (Fintype.card Salt : ℝ) + rest) :
-    (Game.advantage (airomGame exp₀ A) (airomGame exp₁ A) : ℝ) ≤
-    (1 + 2 * Real.log 2) *
-      Real.sqrt (((S : ℝ) + slack) * (T_exp : ℝ) / (Fintype.card Salt : ℝ)) +
-      1 / (Fintype.card Salt : ℝ) + rest + (2 : ℝ) ^ (-slack) := by
-  refine airom_sqrt_of_exp_le (SK := (Fintype.card Salt : ℝ))
-    (num := ((S : ℝ) + slack) * (T_exp : ℝ))
-    (rest := rest) (slack := slack) (Nat.cast_pos.mpr Fintype.card_pos) (by positivity)
-    fun P hP => ?_
-  have h := airom_to_bfrom_distinguish_exp_of_le exp₀ exp₁ h0 h1 A hA hP hslack (hbf P hP)
-  have harg : Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ) =
-      Real.log 2 * (((S : ℝ) + slack) * (T_exp : ℝ)) / (P : ℝ) := by ring
-  rwa [harg] at h
 
 section ConcreteAIROM
 
@@ -152,7 +116,7 @@ public theorem airom_saltedHibeRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
     (1 + 2 * Real.log 2) *
       Real.sqrt (((S : ℝ) + slack) * (hibeExpQueryBound L q T : ℝ) / (Fintype.card Salt : ℝ)) +
       1 / (Fintype.card Salt : ℝ) + (((q + 2) * T : ℕ) : ℝ) * eps_bdh + (2 : ℝ) ^ (-slack) :=
-  airom_hibe_sqrt_lift (saltedHibeRealExp pair g₁ id idStar q)
+  advantage_airomGame_le_sqrt_of_bfromGame_le (saltedHibeRealExp pair g₁ id idStar q)
     (saltedHibeRandExp pair g₁ idStar q)
     (fun _ hB => isQueryBounded_saltedHibeRealExp pair g₁ id idStar hB)
     (fun _ hB => isQueryBounded_saltedHibeRandExp pair g₁ idStar hB) A hA hslack fun P hP O σ =>
@@ -173,7 +137,7 @@ public theorem airom_saltedHibeRealRand_zero_le_of_bdh_le {q T : ℕ}
     (Game.advantage (saltedHibeRealGame pair g₁ idStar q A)
       (saltedHibeRandGame pair g₁ idStar q A) : ℝ) ≤
     (((q + 2) * T : ℕ) : ℝ) * eps_bdh :=
-  airom_zero_advice_adv_le _ _ A (fun _ => (0, fun _ => false))
+  advantage_airomGame_zero_advice_le_of_bfromGame_le _ _ A (fun _ => (0, fun _ => false))
     (bfrom_saltedHibeRealRand_le_of_bdh_le pair g₁ g₂ hg₂ idStar
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)
@@ -192,7 +156,7 @@ public theorem airom_saltedHibeLR_zero_le_of_bdh_le {q T : ℕ}
     (Game.advantage (saltedHibeLRGame pair g₁ false idStar q A)
       (saltedHibeLRGame pair g₁ true idStar q A) : ℝ) ≤
     2 * (((q + 2) * T : ℕ) : ℝ) * eps_bdh :=
-  airom_zero_advice_adv_le _ _ A (fun _ => (0, fun _ => false))
+  advantage_airomGame_zero_advice_le_of_bfromGame_le _ _ A (fun _ => (0, fun _ => false))
     (bfrom_saltedHibeLR_le_of_bdh_le pair g₁ g₂ hg₂ idStar
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)
@@ -272,7 +236,7 @@ public theorem airom_saltedHibeAdaptRealRand_sqrt_le_of_bdh_le {S q T : ℕ}
       Real.sqrt (((S : ℝ) + slack) * (hibeExpQueryBound L q T : ℝ) / (Fintype.card Salt : ℝ)) +
       1 / (Fintype.card Salt : ℝ) +
       ((Fintype.card (HibeId L Id) * ((q + 2) * T) : ℕ) : ℝ) * eps_bdh + (2 : ℝ) ^ (-slack) :=
-  airom_hibe_sqrt_lift (saltedHibeAdaptRealExp pair g₁ id q)
+  advantage_airomGame_le_sqrt_of_bfromGame_le (saltedHibeAdaptRealExp pair g₁ id q)
     (saltedHibeAdaptRandExp pair g₁ q)
     (fun _ hB => isQueryBounded_saltedHibeAdaptRealExp pair g₁ id hB)
     (fun _ hB => isQueryBounded_saltedHibeAdaptRandExp pair g₁ hB) A hA hslack fun P hP O σ =>
@@ -293,7 +257,7 @@ public theorem airom_saltedHibeAdaptRealRand_zero_le_of_bdh_le {q T : ℕ}
     (Game.advantage (saltedHibeAdaptRealGame pair g₁ q A)
       (saltedHibeAdaptRandGame pair g₁ q A) : ℝ) ≤
     ((Fintype.card (HibeId L Id) * ((q + 2) * T) : ℕ) : ℝ) * eps_bdh :=
-  airom_zero_advice_adv_le _ _ A (fun _ => (0, fun _ => false))
+  advantage_airomGame_zero_advice_le_of_bfromGame_le _ _ A (fun _ => (0, fun _ => false))
     (bfrom_saltedHibeAdaptRealRand_le_of_bdh_le pair g₁ g₂ hg₂
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)
@@ -312,7 +276,7 @@ public theorem airom_saltedHibeAdaptLR_zero_le_of_bdh_le {q T : ℕ}
     (Game.advantage (saltedHibeAdaptLRGame pair g₁ false q A)
       (saltedHibeAdaptLRGame pair g₁ true q A) : ℝ) ≤
     2 * ((Fintype.card (HibeId L Id) * ((q + 2) * T) : ℕ) : ℝ) * eps_bdh :=
-  airom_zero_advice_adv_le _ _ A (fun _ => (0, fun _ => false))
+  advantage_airomGame_zero_advice_le_of_bfromGame_le _ _ A (fun _ => (0, fun _ => false))
     (bfrom_saltedHibeAdaptLR_le_of_bdh_le pair g₁ g₂ hg₂
       ⟨∅, le_rfl, fun _ => (0, fun _ => false)⟩ (A.online Fin.elim0) (hA.online_bounded Fin.elim0)
       hBdh)

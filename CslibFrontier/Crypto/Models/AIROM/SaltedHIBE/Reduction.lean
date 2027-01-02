@@ -44,24 +44,6 @@ open scoped ENNReal Probability
 
 section Helpers
 
-private theorem closeTo_update_run {D R : Type} [DecidableEq D]
-    (prog : ProbOracleComp (fun _ : D => R) Bool) (H : D → R) (qStar : D) (rStar : R) :
-    CloseTo (ProbComp.eval (prog.run fun d => pure (Function.update H qStar rStar d)))
-      (ProbComp.eval (prog.run fun d => pure (H d)))
-      (((ProbComp.eval (prog.runLog fun d => pure (H d))).map
-        fun z => z.2.any fun p => decide (p.1 = qStar)) true) := by
-  let bad : D → R → Bool := fun d _ => decide (d = qStar)
-  have hclose := (((ProbOracleComp.identicalUntilBad_latchHandler (fun d => PMF.pure (H d))
-    (fun d => PMF.pure (Function.update H qStar rStar d)) bad fun d _ hd => by
-      have hne : d ≠ qStar := fun h => by simp [bad, h] at hd
-      simp [hne]).closeTo_run prog false).map Prod.fst).symm
-  rw [ProbOracleComp.runWith_latchHandler_map_fst, ProbOracleComp.runWith_latchHandler_map_fst,
-    interpret_pure_eq_eval_run, interpret_pure_eq_eval_run,
-    show (fun d => PMF.pure (H d)) = fun d => ProbComp.eval (pure (H d)) from rfl,
-    ProbOracleComp.runWith_latchHandler_eq_eval_runLog (fun d => pure (H d)) bad prog,
-    PMF.toOuterMeasure_map_apply] at hclose
-  rwa [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-
 private theorem hit_le_mul_extract {L q T : ℕ} {Gₜ Salt Id : Type}
     [DecidableEq Salt] [DecidableEq Id] [DecidableEq Gₜ]
     (a : Salt) (gtStar : Gₜ) (μ : PMF (List (SaltedHibeDomain L Salt Id Gₜ)))
@@ -224,8 +206,12 @@ public theorem bfrom_saltedHibeAt_realRand_le_of_bdh_le {P q T : ℕ}
                 (a, Sum.inr ((a_sk * b * c) • pair g₁ g₂))
               have h1 := CloseTo.bind_right_tsum (PMF.uniformOfFintype G₂) fun gDummy _ =>
                 CloseTo.bind_right_tsum (PMF.uniformOfFintype (BitString mLen)) fun u _ =>
-                  closeTo_update_run (hibeSimPreLoop g₁ g₂ (a_sk • g₁) (a_sk • g₂) (b • g₂)
-                    (c • g₁) (c • g₂) (some sel) u idStar a x B q none) H qStar (gDummy, u)
+                  (closeTo_eval_run_of_agree_latch (fun d => pure (H d))
+                    (fun d => pure (Function.update H qStar (gDummy, u) d))
+                    (fun d _ => decide (d = qStar))
+                    (hibeSimPreLoop g₁ g₂ (a_sk • g₁) (a_sk • g₂) (b • g₂) (c • g₁) (c • g₂)
+                      (some sel) u idStar a x B q none)
+                    fun d _ hd => by simp [of_decide_eq_false hd]).symm
               have hlog := bind_unif_hibeSimPreLoop_runLog_eq_trace g₁ g₂ (a_sk • g₁) (a_sk • g₂)
                 (b • g₂) (c • g₁) (c • g₂) sel idStar a x H B qStar q none []
               simp only [List.any_nil, Bool.false_or] at hlog

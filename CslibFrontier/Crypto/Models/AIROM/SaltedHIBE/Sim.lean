@@ -73,18 +73,6 @@ private theorem hibeProgramH1Val_eq_shift (idStar : HibeId L Id) (g₂ : G₂) (
     by_cases hon : idStar.path[p.1.val - 1]? = some p.2 <;>
       simp [h0, hon, Function.update_of_ne hne]
 
-private theorem bind_update_uniform {ι α β : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] (i : ι) (k : (ι → α) → PMF β) :
-    ((PMF.uniformOfFintype α).bind fun b =>
-      (PMF.uniformOfFintype (ι → α)).bind fun x => k (Function.update x i b)) =
-    (PMF.uniformOfFintype (ι → α)).bind k := by
-  let O0 : BitFixingOracle ι α 0 := ⟨∅, le_rfl, fun _ => Classical.arbitrary α⟩
-  have h1 := O0.toPMF_bind_update_uniform (x := i) (by simp [O0])
-  rw [BitFixingOracle.toPMF_empty_eq_uniformOracle, uniformOracle] at h1
-  rw [PMF.bind_comm]
-  conv_rhs => rw [← h1]
-  simp [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-
 private theorem hibeProgramH1_extend (a : Salt) (idStar : HibeId L Id) (g₂ B₂ : G₂)
     (x : Fin (L + 1) × Id → F) (f : Fin (L + 1) × Id → SaltedHibeRange G₂ mLen)
     (H0 : SaltedHibeDomain L Salt Id Gₜ → SaltedHibeRange G₂ mLen) :
@@ -156,7 +144,8 @@ private theorem bind_hibeProgramH1_eq [Fintype F] [Fintype G₂] [Fintype Salt] 
       rw [hibeProgramH1_extend, hibeProgramH1Val_eq_shift]
       rfl
     simp_rw [hre]
-    rw [bind_update_uniform (0, idStar.root)
+    rw [PMF.bind_comm, Probability.PMF.uniformOfFintype_bind_bind_adaptiveUpdate
+      (fun _ => (0, idStar.root)) (fun _ _ => rfl)
       (fun y => g (Function.extend e (fun p => (eqT y p, (f p).2)) H0)),
       ← Probability.PMF.uniformOfFintype_map_equiv eqT, PMF.bind_map]
     rfl
@@ -291,14 +280,6 @@ private def shiftCoordEquiv {n : ℕ} (jStar : Fin n) (a_sk : F) : (Fin n → F)
   left_inv ts := funext fun j => by by_cases hj : j = jStar <;> simp [hj]
   right_inv ts := funext fun j => by by_cases hj : j = jStar <;> simp [hj]
 
-private theorem sum_zipWith_smul_ofFn {n : ℕ} (ts : Fin n → F) (ps : Fin n → G₂) :
-    (List.zipWith (fun t p => t • p) (List.ofFn ts) (List.ofFn ps)).sum =
-      ∑ j : Fin n, ts j • ps j := by
-  have hzip : List.zipWith (fun t p => t • p) (List.ofFn ts) (List.ofFn ps) =
-      List.ofFn (fun j => ts j • ps j) :=
-    List.ext_getElem (by simp) fun i hi _ => by simp
-  rw [hzip, List.sum_ofFn]
-
 variable [DecidableEq Salt]
 
 private theorem hibeExtract_programH1_shift (g₁ : G₁) (g₂ : G₂)
@@ -367,7 +348,7 @@ private theorem eval_hibeOracleExtract_eq_simKey (g₁ : G₁) (g₂ : G₂)
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, eval_hibeQueryExtList_run,
       PMF.pure_bind, PMF.map, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun ts => congrArg PMF.pure (HibeSK.ext ?_ rfl))
-    rw [sum_zipWith_smul_ofFn]
+    rw [sum_zipWith_ofFn]
     simp [hibeExtract, hibeRootPoint, hibeExtPoint, hibeHash1]
   rw [heval]
   by_cases hroot : id.root = idStar.root

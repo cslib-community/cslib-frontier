@@ -408,12 +408,12 @@ public theorem hibeDelegateChain_extract (g₁ : G₁) (H₁ : Salt × (Fin (L +
       apply HibeId.ext <;> simp [HibeId.extend, HibeId.extendList]
     exact ⟨_, hts'.trans (hibeExtract_eq_of_eq g₁ H₁ a msk hid ts')⟩
 
-private theorem sum_zipWith_ofFn {n : ℕ} (f : Fin n → G₁) (g : Fin n → G₂)
-    (pair : G₁ →ₗ[F] G₂ →ₗ[F] Gₜ) :
-    (List.zipWith (fun q u => pair q u) (List.ofFn f) (List.ofFn g)).sum =
-      ∑ j : Fin n, pair (f j) (g j) := by
-  have hzip : List.zipWith (fun q u => pair q u) (List.ofFn f) (List.ofFn g) =
-      List.ofFn (fun j => pair (f j) (g j)) :=
+/-- Summing a `List.zipWith` of two `List.ofFn` vectors is the `Finset` sum of the pointwise
+combination. Shared by decryption correctness and the trapdoor-free key simulation. -/
+public theorem sum_zipWith_ofFn {α β γ : Type*} [AddCommMonoid γ] {n : ℕ} (op : α → β → γ)
+    (f : Fin n → α) (g : Fin n → β) :
+    (List.zipWith op (List.ofFn f) (List.ofFn g)).sum = ∑ j : Fin n, op (f j) (g j) := by
+  have hzip : List.zipWith op (List.ofFn f) (List.ofFn g) = List.ofFn fun j => op (f j) (g j) :=
     List.ext_getElem (by simp) fun i hi _ => by simp
   rw [hzip, List.sum_ofFn]
 

@@ -39,6 +39,8 @@ avoiding repeated `ENNReal.toNNReal_mono` / `PMF.apply_ne_top` / `PMF.bind_apply
   union, and bounded-sum inequalities on `μ.support` lift across `PMF.bind`.
 * `Cslib.Crypto.Game.succProbability_bind_gap`: signed success-probability gaps with a common
   factor on `μ.support` average across `PMF.bind`.
+* `Cslib.Crypto.Game.toReal_bind_sub_bind_eq_sum`: pointwise finite-sum decompositions of signed
+  acceptance gaps average across `PMF.bind`.
 * `Cslib.Crypto.Game.advantage_eq_mul_of_sub_eq`: a nonnegative multiple between signed
   success-probability gaps yields the matching `ℝ≥0` `Game.advantage` scaling equality.
 * `Cslib.Crypto.Game.tsub_le_advantage_of_le`, `Cslib.Crypto.Game.sub_le_coe_advantage_of_le`,
@@ -174,6 +176,25 @@ theorem succProbability_bind_gap {ι : Type*} (μ : PMF ι) (g₀ g₁ h₀ h₁
   · simp [hr]
   · rw [← mul_sub, ← mul_sub, h r ((PMF.mem_support_iff μ r).mpr hr)]
     ring
+
+/-- Pointwise decompositions of a signed acceptance gap into a finite sum of signed gaps average
+across a common first stage `μ : PMF α`. -/
+theorem toReal_bind_sub_bind_eq_sum {α ι : Type*} (s : Finset ι) (μ : PMF α)
+    (f g : α → Game) (f' g' : ι → α → Game)
+    (h : ∀ x, (f x true).toReal - (g x true).toReal =
+      ∑ i ∈ s, ((f' i x true).toReal - (g' i x true).toReal)) :
+    (μ.bind f true).toReal - (μ.bind g true).toReal =
+      ∑ i ∈ s, ((μ.bind (f' i) true).toReal - (μ.bind (g' i) true).toReal) := by
+  have hs (k : α → Game) : Summable fun x => (μ x).toReal * ((k x) true).toReal :=
+    (ENNReal.summable_toReal ((PMF.bind_apply μ k true) ▸ (μ.bind k).apply_ne_top true)).congr
+      fun _ => ENNReal.toReal_mul
+  have hd (k₁ k₂ : α → Game) : ((μ.bind k₁) true).toReal - ((μ.bind k₂) true).toReal =
+      ∑' x, (μ x).toReal * (((k₁ x) true).toReal - ((k₂ x) true).toReal) := by
+    simp_rw [Probability.PMF.bind_apply_toReal_tsum, ← (hs k₁).tsum_sub (hs k₂), ← mul_sub]
+  simp_rw [hd]
+  rw [← Summable.tsum_finsetSum fun i _ =>
+    ((hs (f' i)).sub (hs (g' i))).congr fun _ => (mul_sub _ _ _).symm]
+  exact tsum_congr fun x => by rw [h x, Finset.mul_sum]
 
 /-- Support-restricted bad-event split: when two games `f` and `g` over a common prefix `μ` agree
 on every supported `a ∈ μ.support` with `bad a = false` and `good a = false`, their distinguishing

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Adaptive
+import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Models.AIROM.SaltedHIBE.Reduction
 import CslibFrontier.Probability.PMF.UniformEval
 
@@ -34,21 +35,6 @@ open Cslib.Probability Cslib.ProbOracleComp
 open scoped Probability
 
 section GuessingHelpers
-
-private theorem sum_bind_sub_bind_eq {α ι : Type} (s : Finset ι) (μ : PMF α)
-    (f g : α → Game) (f' g' : ι → α → Game)
-    (h : ∀ x, Pr[f x] - Pr[g x] = ∑ i ∈ s, (Pr[f' i x] - Pr[g' i x])) :
-    Pr[μ.bind f] - Pr[μ.bind g] = ∑ i ∈ s, (Pr[μ.bind (f' i)] - Pr[μ.bind (g' i)]) := by
-  have hs (k : α → Game) : Summable fun x => (μ x).toReal * ((k x) true).toReal :=
-    (ENNReal.summable_toReal ((PMF.bind_apply μ k true) ▸ (μ.bind k).apply_ne_top true)).congr
-      fun _ => ENNReal.toReal_mul
-  have hd (k₁ k₂ : α → Game) : ((μ.bind k₁) true).toReal - ((μ.bind k₂) true).toReal =
-      ∑' x, (μ x).toReal * (((k₁ x) true).toReal - ((k₂ x) true).toReal) := by
-    simp_rw [Probability.PMF.bind_apply_toReal_tsum, ← (hs k₁).tsum_sub (hs k₂), ← mul_sub]
-  simp_rw [hd]
-  rw [← Summable.tsum_finsetSum fun i _ =>
-    ((hs (f' i)).sub (hs (g' i))).congr fun _ => (mul_sub _ _ _).symm]
-  exact tsum_congr fun x => by rw [h x, Finset.mul_sum]
 
 variable {L mLen : ℕ} {F G₁ G₂ Gₜ Salt Id State Req : Type}
   [Field F] [Fintype F]
@@ -131,7 +117,7 @@ private theorem pr_hibeAdaptPreLoop_sub_eq_sum (pair : G₁ →ₗ[F] G₂ →�
     cases rem <;>
       simp only [evalAgainstOracle, PMF.pure_bind, hibeAdaptPreLoop, hibePreLoop,
         hibeAdaptToSel_prev_false, run_bind, ProbComp.eval_bind, PMF.bind_bind] <;>
-      refine sum_bind_sub_bind_eq _ _ _ _ _ _ fun
+      refine Game.toReal_bind_sub_bind_eq_sum _ _ _ _ _ _ fun
         | .halt _ => by simp [run_pure, ProbComp.eval_pure, PMF.pure_bind]
         | .challenge target req st' => by
           by_cases hbad : queried.any (·.isPrefixOf target) = true
@@ -159,7 +145,7 @@ private theorem pr_hibeAdaptPreLoop_sub_eq_sum (pair : G₁ →ₗ[F] G₂ →�
           (·.isPrefixOf g)) fun g _ => by simp [List.any_cons, and_comm]]
       let k s g sk := ProbComp.eval ((hibePreLoop pair g₁ s g a msk r (hibeAdaptToSel g B) rem
         (some ((st', false), .extractKey (some sk)))).run fun d => pure (H d))
-      refine (sum_bind_sub_bind_eq _ _ _ _ (k (some sel)) (k none) fun sk => ?_).trans
+      refine (Game.toReal_bind_sub_bind_eq_sum _ _ _ _ (k (some sel)) (k none) fun sk => ?_).trans
         (Finset.sum_congr rfl fun g hg => ?_)
       · simpa only [evalAgainstOracle, PMF.pure_bind, Option.map_some] using
           pr_hibeAdaptPreLoop_sub_eq_sum pair g₁ sel a msk r H B rem
