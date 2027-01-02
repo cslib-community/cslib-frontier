@@ -27,6 +27,6 @@ register_result "pac-bayes-joint-scores" where
   ]
   review := .agentReviewed
   reviewNote := "Independent AI agent codex-pw-source2 rechecked commit \
-    f905c57e341bb42f71d4e127620b5ee1fb6dbff2 \
+    e070a27bb42605aaae4758ff65beedc6941036e6 \
     (https://github.com/cslib-community/cslib-frontier/pull/26382#independent-source-check)."
   scope := "Measurable scores. Infinite KL permits a totalized left side."
