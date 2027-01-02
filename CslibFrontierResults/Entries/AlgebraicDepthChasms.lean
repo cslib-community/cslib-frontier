@@ -60,9 +60,12 @@ register_result "tavenas-multiplication-balanced-circuits" where
     at input and counts all nodes including input leaves and explicit scalar-product gates, this \
     quartic bound is scoped to Lean's internal gate count with weighted sums from a fan-in-two \
     HomogCircuit rather than claimed as an unqualified numerical strengthening over Tavenas's \
-    s ^ 6 + s ^ 4 + 1 bound. Also proves t * B.cutDeg t w + 3 * t <= 8 * B.deg w yielding \
-    cutDeg <= 8 * a for 1 <= a (tightening Tavenas Lemma 3's 15 * a). AgrawalVinay2008 and \
-    journal/MFCS editions are paywalled/uninspected."
+    s ^ 6 + s ^ 4 + 1 bound. Also proves t * B.cutDeg t w + 3 * t <= 8 * B.deg w under the \
+    hypothesis t <= B.deg w (required since a degree-0 constant wire with t = 1 would otherwise \
+    give 3 <= 0; MulBalancedCircuit.mul_cutDeg_add_three_mul_le), yielding B.cutDeg t w <= 8 * a \
+    for every wire w at t = ceil(B.deg w / a) = (B.deg w + a - 1) / a with 1 <= a \
+    (MulBalancedCircuit.cutDeg_le_eight_mul, tightening Tavenas Lemma 3's 15 * a). \
+    AgrawalVinay2008 and journal/MFCS editions are paywalled/uninspected."
 
 register_result "tavenas-depth-four-chasm" where
   title := "Tavenas homogeneous depth-four chasm, permanent corollary, and determinant upper bound"
