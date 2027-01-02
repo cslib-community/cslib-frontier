@@ -35,8 +35,8 @@ Enforcing `7 ≤ k` (which includes `k = 501`) ensures `6 - k < 0` and yields th
 * `Mall`, `Uall`, `QSet`, `MatchingRectangle`, `mu`: global perfect matchings, `t`-cuts,
   intersection slices `Q_ℓ`, rectangles `R = 𝒰 × ℳ`, and uniform measures `μ_ℓ(R)`.
 * `RothvossPartition`: ordered partitions `T = (A_1, ..., A_m, C, D, B_1, ..., B_m)` of `Fin P.n`.
-* `MallRespect`, `UallRespect`, `bipartiteMatchings`: partition-respecting matchings/cuts and
-  bipartite matchings on `(C, D)`.
+* `bipartiteEdges`, `bipartiteMatchings`, `MallRespect`, `UallRespect`: cross-set edges
+  `C × D`, bipartite matchings on `(C, D)`, and partition-respecting matchings/cuts.
 
 ## Main results
 
@@ -246,6 +246,74 @@ private theorem disjoint_finInterval {n a₁ l₁ a₂ l₂ : ℕ} {h₁ : a₁ 
     omega
 
 end IntervalHelpers
+
+section BipartiteEdges
+
+variable {V V₁ V₂ : Type*}
+
+/-- The bipartite edge set `C × D`: edges of `K_V` with one endpoint in `C` and one in `D`. -/
+def bipartiteEdges [DecidableEq V] (C D : Finset V) : Finset (CompleteEdge V) :=
+  ((C ×ˢ D).filter fun q => q.1 ≠ q.2).attach.image fun p =>
+    mkEdge (Finset.mem_filter.1 p.prop : p.val ∈ C ×ˢ D ∧ p.val.1 ≠ p.val.2).2
+
+/-- `mkEdge h` lies in `bipartiteEdges C D` iff one endpoint is in `C` and the other in `D`. -/
+@[simp, scoped grind =]
+theorem mkEdge_mem_bipartiteEdges_iff [DecidableEq V] {C D : Finset V}
+    {u v : V} (h : u ≠ v) :
+    mkEdge h ∈ bipartiteEdges C D ↔ (u ∈ C ∧ v ∈ D) ∨ (u ∈ D ∧ v ∈ C) := by
+  simp only [bipartiteEdges, Finset.mem_image, Finset.mem_attach, true_and, Subtype.exists]
+  refine ⟨fun ⟨p, hp, heq⟩ => ?_, fun hcd => ?_⟩
+  · obtain ⟨hprod, _⟩ := Finset.mem_filter.1 hp
+    obtain ⟨h1, h2⟩ := Finset.mem_product.1 hprod
+    rcases (mkEdge_eq_iff _ _).1 heq with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    · exact .inl ⟨h1, h2⟩
+    · exact .inr ⟨h2, h1⟩
+  · rcases hcd with ⟨hu, hv⟩ | ⟨hu, hv⟩
+    · exact ⟨(u, v), Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hu, hv⟩, h⟩, rfl⟩
+    · exact ⟨(v, u), Finset.mem_filter.2 ⟨Finset.mem_product.2 ⟨hv, hu⟩, h.symm⟩,
+        mkEdge_symm h.symm⟩
+
+/-- Membership characterization for `bipartiteEdges C D`. -/
+theorem mem_bipartiteEdges_iff [DecidableEq V] {C D : Finset V} {e : CompleteEdge V} :
+    e ∈ bipartiteEdges C D ↔ ∃ u ∈ C, ∃ v ∈ D, e.val = s(u, v) := by
+  induction e using CompleteEdge.ind with
+  | h a b hab =>
+    rw [mkEdge_mem_bipartiteEdges_iff, mkEdge_val]
+    exact ⟨fun h => h.elim (fun ⟨ha, hb⟩ => ⟨a, ha, b, hb, rfl⟩)
+        (fun ⟨ha, hb⟩ => ⟨b, hb, a, ha, Sym2.eq_swap⟩),
+      fun ⟨u, hu, v, hv, h⟩ => (Sym2.eq_iff.1 h).elim
+        (fun ⟨ha, hb⟩ => .inl ⟨ha ▸ hu, hb ▸ hv⟩) (fun ⟨ha, hb⟩ => .inr ⟨ha ▸ hv, hb ▸ hu⟩)⟩
+
+/-- Every edge between `C` and `D` lies inside `C ∪ D`. -/
+theorem bipartiteEdges_subset_internalEdges_union [DecidableEq V] (C D : Finset V) :
+    bipartiteEdges C D ⊆ internalEdges (C ∪ D) := fun _ he => by
+  obtain ⟨u, hu, v, hv, hval⟩ := mem_bipartiteEdges_iff.1 he
+  refine mem_internalEdges_iff.2 fun w hw => ?_
+  rcases Sym2.mem_iff.1 (hval ▸ hw) with rfl | rfl
+  · exact Finset.mem_union_left D hu
+  · exact Finset.mem_union_right C hv
+
+/-- If `C` and `D` are disjoint, every edge between `C` and `D` crosses `C`. -/
+theorem bipartiteEdges_subset_cutEdges [Fintype V] [DecidableEq V] {C D : Finset V}
+    (hCD : Disjoint C D) : bipartiteEdges C D ⊆ cutEdges C := fun _ he =>
+  let ⟨u, hu, v, hv, hval⟩ := mem_bipartiteEdges_iff.1 he
+  mem_cutEdges_iff.2 ⟨u, hu, v, Finset.disjoint_right.1 hCD hv, hval⟩
+
+/-- `mapEdges e` transports `bipartiteEdges C D`. -/
+@[simp, scoped grind =]
+theorem mapEdges_bipartiteEdges [DecidableEq V₁] [DecidableEq V₂]
+    (e : V₁ ≃ V₂) (C D : Finset V₁) :
+    mapEdges e (bipartiteEdges C D) =
+      bipartiteEdges (C.map e.toEmbedding) (D.map e.toEmbedding) := by
+  ext a
+  induction a using CompleteEdge.ind with
+  | h x y hxy =>
+    have hne : e.symm x ≠ e.symm y := e.symm.injective.ne hxy
+    have hmk : mkEdge hxy = mkEdge (e.injective.ne hne) := Subtype.ext (by simp)
+    rw [hmk, mkEdge_mem_mapEdges_iff hne]
+    simp
+
+end BipartiteEdges
 
 section GlobalSets
 
