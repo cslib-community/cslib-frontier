@@ -47,4 +47,4 @@ register_result "k-grammars-three-grammar-generates-anbncn" where
     generates {aⁿbⁿcⁿ | n ≥ 1}; the mixed steps (some of A, B, C continue, others stop) lead to \
     blocked forms. When b differs from both a and c, mapping a and c to the same letter \
     reduces non-context-freeness to the Bar-Hillel argument for the two-letter language. \
-    The 2-grammar and k ≥ 4 cases of the example and Theorems 2.10–2.11 are open in #9974."
+    The 2-grammar and k ≥ 4 cases of the example and Theorems 2.10–2.11 are not formalized here."

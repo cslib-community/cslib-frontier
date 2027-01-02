@@ -44,4 +44,4 @@ register_result "gallager-humblet-spira-blue-rule-mst-uniqueness" where
     SimpleGraph.IsMST.eq_of_injOn, and SimpleGraph.existsUnique_isMST_of_injOn prove that every \
     cut-MOE belongs to every MST and that the MST is unique (Property 2), bridged to sequential \
     Kruskal in Algorithms.Lean.Kruskal.SimpleGraph.kruskalGraph_isMST. The asynchronous \
-    message-passing GHS protocol and its 5 N log₂ N + 2 E message bound remain open in #7508."
+    message-passing GHS protocol and its 5 N log₂ N + 2 E message bound are not formalized here."

@@ -25,7 +25,7 @@ import Mathlib.Tactic.Ring
 
 This module defines the indifferentiability framework between a real construction `(C^P, P)` built
 from an ideal primitive `P` and an ideal functionality with a stateful simulator `(F, S^F)` (after
-[MaurerRennerHolenstein2004]; single-stage composition is tracked separately in `#3673`).
+[MaurerRennerHolenstein2004]; single-stage composition is not formalized here).
 
 ## Scope
 
@@ -38,7 +38,7 @@ from an ideal primitive `P` and an ideal functionality with a stateful simulator
 * **Citation status (unregistered framework step):** `[MaurerRennerHolenstein2004]` is cited as
   background from Crossref/OpenAlex bibliographic metadata only; the primary PDF was not
   inspected locally, so no internal theorem, section, or page locators or `CslibFrontierResults/`
-  registrations are claimed here (tracking issue `#5293`).
+  registrations are claimed here.
 
 ## Main definitions
 

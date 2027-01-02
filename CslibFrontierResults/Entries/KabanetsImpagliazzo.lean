@@ -116,8 +116,8 @@ register_result "kabanets-impagliazzo" where
     Problems.Permanent.FunctionOracle), and division-free unrestricted-constant VP ℤ and \
     PolynomialFamily.HasSubexpSizeCircuits bit-graph steps (bitGraph ZeroOnePermanent) from \
     large-prime ModPIT, coRP ⊆ NSUBEXP, coRP ⊆ NP, and BPP = P (registering those steps and \
-    removing or demoting the three weaker coRP/BPP corollaries listed above are deferred under \
-    #16470 until an independent source check). Unrestricted VP ℤ from IntPIT/PIT alone, \
+    removing or demoting the three weaker coRP/BPP corollaries listed above remain deferred \
+    pending an independent source check). Unrestricted VP ℤ from IntPIT/PIT alone, \
     unrestricted delimited bitGraph IntPermanent, and unrestricted-constant VPDiv ℚ / AlgP/poly \
     with division (including word-returning permanent oracles for unrestricted VPDiv ℚ; \
     encoded-bit-size rational division and its IntPIT PWithFunctionOracle bridge live in \
