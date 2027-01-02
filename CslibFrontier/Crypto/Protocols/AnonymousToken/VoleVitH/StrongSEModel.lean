@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.TranscriptBinding
 public import CslibFrontier.Crypto.Protocols.VOLE.ICMExtractor
 public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.TotalDegree
@@ -777,13 +776,6 @@ section NonVacuityWitness
 
 open scoped ENNReal
 
-private theorem em128f_treeDepth_pos {i : ℕ} (hi : 0 < i) :
-    em128fBavcParams.treeDepth i = 7 := by
-  have hnot : ¬ i < 1 := by omega
-  simp [FaestBavcParams.treeDepth, ChallengeParams.blockWidth, em128fBavcParams,
-    em128fChalParams, ChallengeParams.largeCount, ChallengeParams.nonGrindingBits,
-    ChallengeParams.largeWidth, hnot]
-
 private noncomputable def em128fConcreteW :
     (∀ i : Fin em128fBavcParams.tau,
       Fin (em128fBavcParams.treeDepth i.val) → ZMod 2) →ₗ[ZMod 2] BinaryField 128 :=
@@ -796,7 +788,7 @@ private noncomputable def em128fConcreteW :
           let q := (k.val - 8) / 7
           f ⟨q + 1, by rw [em128fBavcParams_tau]; omega⟩
             ⟨(k.val - 8) % 7,
-              (em128f_treeDepth_pos (Nat.succ_pos q)).symm ▸
+              (em128fBavcParams_treeDepth_pos (Nat.succ_pos q)).symm ▸
                 Nat.mod_lt (k.val - 8) (by decide : 0 < 7)⟩
         else 0
       map_add' := fun _ _ => funext fun _ => by
@@ -819,7 +811,7 @@ private theorem em128fConcreteW_injective : Function.Injective em128fConcreteW :
     have hk := congrFun hfun ⟨lvl.val, by omega⟩
     simp only [LinearMap.coe_mk, AddHom.coe_mk, hlt, ↓reduceDIte] at hk
     exact hk
-  · have htd := em128f_treeDepth_pos (Nat.pos_of_ne_zero hi)
+  · have htd := em128fBavcParams_treeDepth_pos (Nat.pos_of_ne_zero hi)
     have hlvl : lvl.val < 7 := htd ▸ lvl.isLt
     have hi17 : i.val < 17 := i.isLt
     let k : Fin 128 := ⟨8 + (i.val - 1) * 7 + lvl.val, by omega⟩
@@ -1082,10 +1074,8 @@ private example :
         _ = 2 / (2 ^ 128 : ℝ) ^ 4 := by
             push_cast
             ring
-    have hnn : 0 ≤ vithKosEta (2 ^ 128) 2 (2 ^ 64) := by
-      unfold vithKosEta
-      positivity
-    exact (mul_le_mul hch heta hnn (by positivity)).trans (by norm_num)
+    exact (mul_le_mul hch heta (vithKosEta_nonneg (2 ^ 128) 2 (2 ^ 64)) (by positivity)).trans
+      (by norm_num)
   have htau : em128fBavcParams.tau = 17 := rfl
   have hnd : em128fBavcParams.nDelta = 120 := by decide
   have hlam : em128fBavcParams.lambdaBits = 128 := rfl

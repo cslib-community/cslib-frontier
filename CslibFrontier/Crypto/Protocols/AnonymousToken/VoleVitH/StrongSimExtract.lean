@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.StrongSEModel
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Crypto.Protocols.AnonymousToken.VoleVitH.StrongSEInvariant
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.EventBind
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Tactic.Linarith
@@ -47,26 +49,15 @@ open scoped BigOperators ENNReal Polynomial
 
 /-! ### 1. Generic Measure, Support, Capacity, and Error-Term Helpers -/
 
-private theorem measure_le_of_support {α : Type*} (μ : PMF α) {E F : Set α}
-    (h : ∀ x ∈ μ.support, x ∈ E → x ∈ F) : μ.toOuterMeasure E ≤ μ.toOuterMeasure F := by
-  classical
-  have h0 : μ.toOuterMeasure {x | x ∉ μ.support} = 0 :=
-    (PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr (Set.disjoint_left.mpr fun _ h1 h2 => h2 h1)
-  exact (MeasureTheory.measure_mono fun x hx =>
-    if hs : x ∈ μ.support then Or.inl (h x hs hx) else Or.inr hs).trans
-    ((MeasureTheory.measure_union_le _ _).trans (by rw [h0, add_zero]))
-
 private theorem uniform_hit_append_map_le {α β γ : Type} [Fintype α] [Nonempty α]
     (l₁ : List β) (f₁ : β → α) (l₂ : List γ) (f₂ : γ → α) {m₁ m₂ : ℕ}
     (h₁ : l₁.length ≤ m₁) (h₂ : l₂.length ≤ m₂) :
     (PMF.uniformOfFintype α).toOuterMeasure {a | a ∈ l₁.map f₁ ++ l₂.map f₂} ≤
       ((m₁ + m₂ : ℕ) : ℝ≥0∞) / (Fintype.card α : ℝ≥0∞) := by
-  classical
-  rw [PMF.toOuterMeasure_uniformOfFintype, div_eq_mul_inv]
+  refine (PMF.toOuterMeasure_uniformOfFintype_mem_list_le (l₁.map f₁ ++ l₂.map f₂)).trans ?_
+  rw [one_div, div_eq_mul_inv]
   gcongr
-  exact (Finset.card_le_card (t := (l₁.map f₁ ++ l₂.map f₂).toFinset) fun _ hx =>
-    List.mem_toFinset.mpr (Finset.mem_filter.mp hx).2).trans ((List.toFinset_card_le _).trans
-      (by simpa [List.length_append, List.length_map] using Nat.add_le_add h₁ h₂))
+  simpa [List.length_append, List.length_map] using Nat.add_le_add h₁ h₂
 
 private theorem not_mem_map_left {α β : Type*} {l₁ : List α} {l₂ : List β} {f : α → β} {y : β}
     (h : y ∉ l₁.map f ++ l₂) : ∀ e ∈ l₁, f e ≠ y :=
@@ -77,13 +68,10 @@ private theorem not_mem_map_right {α β : Type*} {l₁ : List β} {l₂ : List 
   fun e he heq => h (List.mem_append_right _ (List.mem_map.mpr ⟨e, he, heq⟩))
 
 private theorem lookup_sub_cons {α β : Type*} [DecidableEq α] {l : List (α × β)} {k : α} {v : β}
-    (hnd : (l.map Prod.fst).Nodup) (hl : l.lookup k = none) :
-    ∀ a b, l.lookup a = some b → ((k, v) :: l).lookup a = some b := fun _ _ hab =>
-  (List.lookup_eq_some_iff_mem (nodup_cons_of_lookup_none hnd hl)).mpr
-    (List.mem_cons_of_mem _ (List.mem_of_lookup_eq_some hab))
-
-private theorem vithKosEta_nonneg (cF len cK : ℕ) : 0 ≤ vithKosEta cF len cK :=
-  add_nonneg (by positivity) (mul_nonneg (by positivity) (le_min zero_le_one (by positivity)))
+    (hl : l.lookup k = none) :
+    ∀ a b, l.lookup a = some b → ((k, v) :: l).lookup a = some b := fun _ _ hab => by
+  rw [List.lookup_cons_of_ne (fun h => by simp [h, hl] at hab)]
+  exact hab
 
 private theorem singleCap_add_mono {a b : CapVec} {i : CapIdx} {k m n : ℕ}
     (h1 : a ≤ b + singleCap i k) (h2 : k + m ≤ n) : a + singleCap i m ≤ b + singleCap i n :=
@@ -220,27 +208,27 @@ variable {F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre : Type}
   (cfg : VoleVitHStrongSEConfig F K64 Block Stmt EncStmt MuDig CheckDig CMult IVPre)
 
 private theorem stepH08_supp [Fintype MuDig] [Nonempty MuDig] {st st' : StrongSEState cfg}
-    {m : EncStmt} {a : MuDig} (hnd : (st.h08.map Prod.fst).Nodup)
+    {m : EncStmt} {a : MuDig}
     (hs : (a, st') ∈ (stepH08 cfg m st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h08 1 ∧
     StateExtends cfg st st' ∧ st'.h08.lookup m = some a :=
   (memoize_id_supp cfg (upd := fun x => { st with h08 := (m, x) :: st.h08 }) hs).elim
     (fun ⟨hl, h⟩ => h.symm ▸ ⟨fun _ => Nat.le_add_right _ _, stateExtends_refl cfg _, hl⟩)
     (fun ⟨hl, h⟩ => h.symm ▸ ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h08Sub := lookup_sub_cons hnd hl }, by simp⟩)
+      { stateExtends_refl cfg _ with h08Sub := lookup_sub_cons hl }, by simp⟩)
 
 private theorem stepH04_supp [Fintype Block] [Nonempty Block] {st st' : StrongSEState cfg}
-    {p : IVPre × MuDig} {a : Block} (hnd : (st.h04.map Prod.fst).Nodup)
+    {p : IVPre × MuDig} {a : Block}
     (hs : (a, st') ∈ (stepH04 cfg p st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h04 1 ∧
     StateExtends cfg st st' ∧ st'.h04.lookup p = some a :=
   (memoize_id_supp cfg (upd := fun x => { st with h04 := (p, x) :: st.h04 }) hs).elim
     (fun ⟨hl, h⟩ => h.symm ▸ ⟨fun _ => Nat.le_add_right _ _, stateExtends_refl cfg _, hl⟩)
     (fun ⟨hl, h⟩ => h.symm ▸ ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h04Sub := lookup_sub_cons hnd hl }, by simp⟩)
+      { stateExtends_refl cfg _ with h04Sub := lookup_sub_cons hl }, by simp⟩)
 
 private theorem stepH01_supp [Fintype CheckDig] [Nonempty CheckDig] {st st' : StrongSEState cfg}
-    {d : BAVCLeafTable cfg.p (Block × Block)} {a : CheckDig} (hnd : (st.h01.map Prod.fst).Nodup)
+    {d : BAVCLeafTable cfg.p (Block × Block)} {a : CheckDig}
     (hs : (a, st') ∈ (stepH01 cfg d st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h01 1 ∧
     StateExtends cfg st st' ∧ (st'.h01.lookup d).map Prod.fst = some a := by
@@ -252,10 +240,10 @@ private theorem stepH01_supp [Fintype CheckDig] [Nonempty CheckDig] {st st' : St
     obtain rfl : { st with h01 := (d, a, st.icm) :: st.h01 } = st' := by
       simpa [stepH01, hl] using hs
     exact ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h01Sub := lookup_sub_cons hnd hl }, by simp⟩
+      { stateExtends_refl cfg _ with h01Sub := lookup_sub_cons hl }, by simp⟩
 
 private theorem stepH09_supp [Fintype F] [Fintype K64] [Nonempty K64] {st st' : StrongSEState cfg}
-    {q : cfg.H09In} {a : VithKosKey F K64} (hnd : (st.h09.map Prod.fst).Nodup)
+    {q : cfg.H09In} {a : VithKosKey F K64}
     (hs : (a, st') ∈ (stepH09 cfg q st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h09 1 ∧
     StateExtends cfg st st' ∧ (st'.h09.lookup q).map Prod.fst = some a := by
@@ -267,10 +255,10 @@ private theorem stepH09_supp [Fintype F] [Fintype K64] [Nonempty K64] {st st' : 
     obtain rfl : { st with h09 := (q, a, lookupH09Pre cfg st q) :: st.h09 } = st' := by
       simpa [stepH09, hl] using hs
     exact ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h09Sub := lookup_sub_cons hnd hl }, by simp⟩
+      { stateExtends_refl cfg _ with h09Sub := lookup_sub_cons hl }, by simp⟩
 
 private theorem stepH10_supp [Fintype F] [Fintype K64] [Nonempty K64] {st st' : StrongSEState cfg}
-    {q : cfg.H10In} {a : VithQsKey F K64} (hnd : (st.h10.map Prod.fst).Nodup)
+    {q : cfg.H10In} {a : VithQsKey F K64}
     (hs : (a, st') ∈ (stepH10 cfg q st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h10 1 ∧
     StateExtends cfg st st' ∧ (st'.h10.lookup q).map Prod.fst = some a := by
@@ -283,10 +271,10 @@ private theorem stepH10_supp [Fintype F] [Fintype K64] [Nonempty K64] {st st' : 
         (st.h09.find? (fun (_, c1, _) => decide (c1 = q.chal1))).map
           fun (q09, _, pre) => (q09, pre)) :: st.h10 } = st' := by simpa [stepH10, hl] using hs
     exact ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h10Sub := lookup_sub_cons hnd hl }, by simp⟩
+      { stateExtends_refl cfg _ with h10Sub := lookup_sub_cons hl }, by simp⟩
 
 private theorem stepH11_supp {st st' : StrongSEState cfg} {q : cfg.H11In}
-    {a : BitString cfg.p.lambdaBits} (hnd : (st.h11.map Prod.fst).Nodup)
+    {a : BitString cfg.p.lambdaBits}
     (hs : (a, st') ∈ (stepH11 cfg q st).support) :
     stateCaps cfg st' ≤ stateCaps cfg st + singleCap .h11 1 ∧
     StateExtends cfg st st' ∧ (st'.h11.lookup q).isSome := by
@@ -299,7 +287,7 @@ private theorem stepH11_supp {st st' : StrongSEState cfg} {q : cfg.H11In}
         st.h10.any (fun (_, c2, _) => decide (c2 = q.chal2))) :: st.h11 } = st' := by
       simpa [stepH11, hl] using hs
     exact ⟨fun i => by cases i <;> simp [stateCaps, singleCap],
-      { stateExtends_refl cfg _ with h11Sub := lookup_sub_cons hnd hl }, by simp⟩
+      { stateExtends_refl cfg _ with h11Sub := lookup_sub_cons hl }, by simp⟩
 
 section WithNonempty
 
@@ -437,8 +425,8 @@ private theorem stepIcm_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
   | none =>
     have hc := icmMemoizeProg_fresh_targets_le st.icm q (icmTargets cfg st q.2) hN
       ((List.length_filterMap_le ..).trans (hcap .icm)) hh
-    refine (measure_le_of_support (icmMemoizeProg q st.icm) ?_).trans (hc.trans ?_)
-    · rintro ⟨b, t'⟩ hsupp hnot
+    refine ((icmMemoizeProg q st.icm).toOuterMeasure_mono ?_).trans (hc.trans ?_)
+    · rintro ⟨b, t'⟩ ⟨hnot, hsupp⟩
       by_contra hb
       have ht'_eq : t' = (q.1, PermQuery.toCacheEntry ⟨q.2, b⟩) :: st.icm := by
         supp_cases hsupp [icmMemoizeProg, hh]
@@ -524,8 +512,8 @@ private theorem twoFwdIcm_step (st : StrongSEState cfg) (iv s : Block) (tw : ℕ
     have hcap₁ : stateCaps cfg st₁ ≤ N := hc₁.trans ((singleCap_add_mono (i := .icm) (k := 0)
       (fun i => by simp [singleCap]) (by omega : 0 + 1 ≤ 2)).trans hcap)
     rw [PMF.toOuterMeasure_map_apply]
-    refine (measure_le_of_support _ ?_).trans (stepIcm_bad_le cfg st₁ hg₁ _ hcap₁ hN)
-    rintro ⟨a1, st₂⟩ hs₂ hnot hg₂
+    refine (PMF.toOuterMeasure_mono _ ?_).trans (stepIcm_bad_le cfg st₁ hg₁ _ hcap₁ hN)
+    rintro ⟨a1, st₂⟩ ⟨hnot, hs₂⟩ hg₂
     obtain ⟨hc₂, hext₂⟩ := stepIcm_support cfg st₁ _ hs₂
     obtain ⟨he₂, hlk1⟩ := hext₂ hg₁.icmInv
     exact hnot ⟨hg₂, hc₂.trans (singleCap_add_mono hc₁ (by omega)), stateExtends_trans cfg he₁ he₂,
@@ -668,7 +656,7 @@ private theorem stepH08_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
     intro mu hnot
     by_contra hmu
     have hext : StateExtends cfg st { st with h08 := (m, mu) :: st.h08 } :=
-      { stateExtends_refl cfg st with h08Sub := lookup_sub_cons hg.nodup08 hl }
+      { stateExtends_refl cfg st with h08Sub := lookup_sub_cons hl }
     exact hnot { hg with
       nodup08 := nodup_cons_of_lookup_none hg.nodup08 hl
       coll08 := coll_cons hg.coll08 (not_mem_map_left hmu)
@@ -717,7 +705,7 @@ private theorem stepH04_bad_le [Nonempty Block] (st : StrongSEState cfg)
     · intro iv hnot
       by_contra hiv
       have hext : StateExtends cfg st { st with h04 := (p, iv) :: st.h04 } :=
-        { stateExtends_refl cfg st with h04Sub := lookup_sub_cons hg.nodup04 hl }
+        { stateExtends_refl cfg st with h04Sub := lookup_sub_cons hl }
       have hno_ctr : ∀ e ∈ st.icm, ∀ (b : Bool) (t : Fin (cfg.p.totalLeavesL - 1 + cfg.p.tau)),
           cfg.ctrBlock iv b t.val ≠ e.2.1 := fun e he b t heq => hiv ⟨e, he, b, t, heq⟩
       have hctr_old {k x y} (hm : (k, x, y) ∈ st.icm) :
@@ -767,7 +755,7 @@ private theorem stepH01_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
     intro chk hnot
     by_contra hchk
     have hext : StateExtends cfg st { st with h01 := (digs, chk, st.icm) :: st.h01 } :=
-      { stateExtends_refl cfg st with h01Sub := lookup_sub_cons hg.nodup01 hl }
+      { stateExtends_refl cfg st with h01Sub := lookup_sub_cons hl }
     have hchk09 := not_mem_map_right hchk
     exact hnot { hg with
       nodup01 := nodup_cons_of_lookup_none hg.nodup01 hl
@@ -834,7 +822,7 @@ private theorem stepH09_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
     by_contra hok
     rw [Set.mem_union, not_or] at hok
     have hext : StateExtends cfg st { st with h09 := (q, c1, lookupH09Pre cfg st q) :: st.h09 } :=
-      { stateExtends_refl cfg st with h09Sub := lookup_sub_cons hg.nodup09 hl }
+      { stateExtends_refl cfg st with h09Sub := lookup_sub_cons hl }
     exact hnot { hg with
       nodup09 := nodup_cons_of_lookup_none hg.nodup09 hl
       coll09 := coll3_cons hg.coll09 fun k' v' g' hm => not_mem_map_left hok.1 (k', v', g') hm
@@ -913,7 +901,7 @@ private theorem stepH10_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
     by_contra hok
     rw [Set.mem_union, not_or] at hok
     have hext : StateExtends cfg st { st with h10 := (q, c2, pre09) :: st.h10 } :=
-      { stateExtends_refl cfg st with h10Sub := lookup_sub_cons hg.nodup10 hl }
+      { stateExtends_refl cfg st with h10Sub := lookup_sub_cons hl }
     have hc211 := not_mem_map_right hok.1
     exact hnot { hg with
       nodup10 := nodup_cons_of_lookup_none hg.nodup10 hl
@@ -971,7 +959,7 @@ private theorem stepH11_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
       have hall (delta : BitString cfg.p.lambdaBits) :
           StrongSEGoodState cfg { st with h11 := (q, delta, false, false) :: st.h11 } :=
         have hext : StateExtends cfg st { st with h11 := (q, delta, false, false) :: st.h11 } :=
-          { stateExtends_refl cfg st with h11Sub := lookup_sub_cons hg.nodup11 hl }
+          { stateExtends_refl cfg st with h11Sub := lookup_sub_cons hl }
         { hg with
           nodup11 := nodup_cons_of_lookup_none hg.nodup11 hl
           simRecsOk := simRecsOk_of_extends cfg hg hext rfl
@@ -1001,7 +989,7 @@ private theorem stepH11_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
       intro delta hnot
       by_contra hok
       have hext : StateExtends cfg st { st with h11 := (q, delta, false, true) :: st.h11 } :=
-        { stateExtends_refl cfg st with h11Sub := lookup_sub_cons hg.nodup11 hl }
+        { stateExtends_refl cfg st with h11Sub := lookup_sub_cons hl }
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, hhasT] at hnot
       exact hnot { hg with
         nodup11 := nodup_cons_of_lookup_none hg.nodup11 hl
@@ -1047,10 +1035,10 @@ private theorem warmTranscriptPrefix_bad_and_cached (st : StrongSEState cfg)
     h1.trans ((add_le_add le_rfl h2).trans hcap)
   refine bind_good_step cfg _ _ (stepH08_bad_le cfg st hg _ (cap_le_of_add hcap))
     fun mu st1 hs1 hg1 => ?_
-  obtain ⟨hc1, he1, hl1⟩ := stepH08_supp cfg hg.nodup08 hs1
+  obtain ⟨hc1, he1, hl1⟩ := stepH08_supp cfg hs1
   refine bind_good_step cfg _ _ (stepH04_bad_le cfg st1 hg1 _ (hleN hc1 fun i => by
       cases i <;> simp [singleCap, prefixCapDelta])) fun iv st2 hs2 hg2 => ?_
-  obtain ⟨hc2, he2, hl2⟩ := stepH04_supp cfg hg1.nodup04 hs2
+  obtain ⟨hc2, he2, hl2⟩ := stepH04_supp cfg hs2
   have hc2' := (hc2.trans (add_le_add hc1 le_rfl)).trans_eq (add_assoc ..)
   have hcap2 : stateCaps cfg st2 + singleCap .icm (4 * L) ≤ N :=
     hleN ((add_le_add hc2' le_rfl).trans_eq (add_assoc ..)) fun i => by
@@ -1062,17 +1050,17 @@ private theorem warmTranscriptPrefix_bad_and_cached (st : StrongSEState cfg)
   have hc3' := (hc3.trans (add_le_add hc2' le_rfl)).trans_eq (add_assoc ..)
   refine bind_good_step cfg _ _ (stepH01_bad_le cfg st3 hg3 _ (hleN hc3' fun i => by
       cases i <;> simp [singleCap, prefixCapDelta])) fun chk st4 hs4 hg4 => ?_
-  obtain ⟨hc4, he4, hl4⟩ := stepH01_supp cfg hg3.nodup01 hs4
+  obtain ⟨hc4, he4, hl4⟩ := stepH01_supp cfg hs4
   have hc4' := (hc4.trans (add_le_add hc3' le_rfl)).trans_eq (add_assoc ..)
   refine bind_good_step cfg _ _ (stepH09_bad_le cfg st4 hg4 _ (hleN hc4' fun i => by
       cases i <;> simp [singleCap, prefixCapDelta])) fun chal1 st5 hs5 hg5 => ?_
-  obtain ⟨hc5, he5, hl5⟩ := stepH09_supp cfg hg4.nodup09 hs5
+  obtain ⟨hc5, he5, hl5⟩ := stepH09_supp cfg hs5
   have hc5' := (hc5.trans (add_le_add hc4' le_rfl)).trans_eq (add_assoc ..)
   rw [PMF.toOuterMeasure_map_apply]
-  refine (measure_le_of_support _ ?_).trans (stepH10_bad_le cfg st5 hg5 _
+  refine (PMF.toOuterMeasure_mono _ ?_).trans (stepH10_bad_le cfg st5 hg5 _
     (hleN hc5' fun i => by cases i <;> simp [singleCap, prefixCapDelta]))
-  rintro ⟨chal2, st6⟩ hs6 hnot hg6
-  obtain ⟨hc6, he6, hl6⟩ := stepH10_supp cfg hg5.nodup10 hs6
+  rintro ⟨chal2, st6⟩ ⟨hnot, hs6⟩ hg6
+  obtain ⟨hc6, he6, hl6⟩ := stepH10_supp cfg hs6
   have hc6_tot : stateCaps cfg st6 ≤ stateCaps cfg st + prefixCapDelta cfg :=
     (hc6.trans (add_le_add hc5' le_rfl)).trans fun i => by
       cases i <;> simp [singleCap, prefixCapDelta]
@@ -1145,9 +1133,9 @@ private theorem warmVerifyProof_bad_le (st : StrongSEState cfg) (hg : StrongSEGo
     rintro ⟨q11, st6⟩ _ hgood6
     obtain ⟨hg6, hc6, he6, hpref6, hq11_eq⟩ := not_not.mp hgood6
     rw [PMF.toOuterMeasure_map_apply]
-    refine (measure_le_of_support _ ?_).trans (stepH11_bad_le cfg st6 hg6 q11)
-    rintro ⟨d, st7⟩ hs7 hnot hg7
-    obtain ⟨hc7, he7, hl7⟩ := stepH11_supp cfg hg6.nodup11 hs7
+    refine (PMF.toOuterMeasure_mono _ ?_).trans (stepH11_bad_le cfg st6 hg6 q11)
+    rintro ⟨d, st7⟩ ⟨hnot, hs7⟩ hg7
+    obtain ⟨hc7, he7, hl7⟩ := stepH11_supp cfg hs7
     obtain ⟨hpref7, hq11_7⟩ := prefixCached_mono cfg he7 hpref6
     exact hnot ⟨hg7, hc7.trans ((add_le_add hc6 le_rfl).trans fun i => by
         cases i <;> simp [prefixCapDelta, singleCap, chanCapDelta]),
@@ -1238,7 +1226,7 @@ private theorem stepSim_bad_le (st : StrongSEState cfg) (hg : StrongSEGoodState 
         h11 := (q11, accDelta.val, true, true) :: st6.h11
         simRecs := (x, prf) :: st6.simRecs }
       have hext67 : StateExtends cfg st6 st7 :=
-        { stateExtends_refl cfg st6 with h11Sub := lookup_sub_cons hg6.nodup11 hl11 }
+        { stateExtends_refl cfg st6 with h11Sub := lookup_sub_cons hl11 }
       obtain ⟨hpref7, hq11_7⟩ := prefixCached_mono cfg hext67 hpref6
       have hq11_7' : voleVitHH11Query (oraclesOfState cfg st7) x prf iDelta = q11 :=
         hq11_7.trans hq11_eq.symm
@@ -1290,18 +1278,18 @@ private theorem stepSingle_bad_and_cap (q : StrongSEQuery cfg) (st : StrongSESta
       (hs : ∀ r ∈ μ.support, stateCaps cfg r.2 ≤ stateCaps cfg st + d)
       (hb : μ.toOuterMeasure {r | ¬ StrongSEGoodState cfg r.2} ≤ e) :
       μ.toOuterMeasure {r | ¬ (StrongSEGoodState cfg r.2 ∧
-        stateCaps cfg r.2 ≤ stateCaps cfg st + d)} ≤ e :=
-    (measure_le_of_support μ (F := {r | ¬ StrongSEGoodState cfg r.2})
-      fun r h (hnot : ¬ _) hg' => hnot ⟨hg', hs r h⟩).trans hb
+        stateCaps cfg r.2 ≤ stateCaps cfg st + d)} ≤ e := by
+    refine (μ.toOuterMeasure_mono ?_).trans hb
+    exact fun r ⟨hnot, h⟩ hg' => hnot ⟨hg', hs r h⟩
   match q with
   | .sim x => stepSim_bad_le cfg st hg x hcap hN
   | .icm q => w (fun _ h => (stepIcm_support cfg st q h).1) (stepIcm_bad_le cfg st hg q hcap0 hN)
-  | .h08 m => w (fun _ h => (stepH08_supp cfg hg.nodup08 h).1) (stepH08_bad_le cfg st hg m hcap0)
-  | .h04 p => w (fun _ h => (stepH04_supp cfg hg.nodup04 h).1) (stepH04_bad_le cfg st hg p hcap0)
-  | .h01 d => w (fun _ h => (stepH01_supp cfg hg.nodup01 h).1) (stepH01_bad_le cfg st hg d hcap0)
-  | .h09 q => w (fun _ h => (stepH09_supp cfg hg.nodup09 h).1) (stepH09_bad_le cfg st hg q hcap0)
-  | .h10 q => w (fun _ h => (stepH10_supp cfg hg.nodup10 h).1) (stepH10_bad_le cfg st hg q hcap0)
-  | .h11 q => w (fun _ h => (stepH11_supp cfg hg.nodup11 h).1) (stepH11_bad_le cfg st hg q)
+  | .h08 m => w (fun _ h => (stepH08_supp cfg h).1) (stepH08_bad_le cfg st hg m hcap0)
+  | .h04 p => w (fun _ h => (stepH04_supp cfg h).1) (stepH04_bad_le cfg st hg p hcap0)
+  | .h01 d => w (fun _ h => (stepH01_supp cfg h).1) (stepH01_bad_le cfg st hg d hcap0)
+  | .h09 q => w (fun _ h => (stepH09_supp cfg h).1) (stepH09_bad_le cfg st hg q hcap0)
+  | .h10 q => w (fun _ h => (stepH10_supp cfg h).1) (stepH10_bad_le cfg st hg q hcap0)
+  | .h11 q => w (fun _ h => (stepH11_supp cfg h).1) (stepH11_bad_le cfg st hg q)
 
 private theorem toOuterMeasure_runWith_not_good_le {α : Type} {N : CapVec}
     (hN : N .icm < Fintype.card Block) (comp : ProbOracleComp (StrongSESpec cfg) α) :
