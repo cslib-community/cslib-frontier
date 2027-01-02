@@ -19,7 +19,7 @@ scheme (**FROST**) over an additive `F`-module `(G, g)` with Shamir-shared signi
 (`params : Shamir.Params F Party`, quorum size `t = params.threshold + 1`, static corrupt coalition
 `I : Finset Party` with `I.card <= params.threshold`).
 
-A single salted random oracle `H : Salt × FrostROInput Party G M → F` multiplexes the two
+A single salted random oracle `H : Salt x FrostROInput Party G M -> F` multiplexes the two
 domain-separated hash functions:
 
 * Binding factor: `H_rho(a, (i, m, B)) = H (a, .rho i m B)`.
@@ -42,7 +42,7 @@ domain-separated hash functions:
 
 * `Cslib.Crypto.AIROM.SaltedFROST.verifyShare_partialSign`,
   `verifyShare_iff_eq_partialSign`, `recoverShare_of_verifyShare_two`: share verification
-  completeness, soundness/uniqueness when `g ≠ 0`, and key-share extraction from reused effective
+  completeness, soundness/uniqueness when `g != 0`, and key-share extraction from reused effective
   nonces.
 * `Cslib.Crypto.AIROM.SaltedFROST.verify_aggregate_of_verifyShare`,
   `verify_aggregate_iff_verifyShare_of_others`, `verify_aggregate_shamir`,
@@ -67,14 +67,14 @@ open Cslib.Crypto.Protocols.SecretSharing
   e : F
   deriving DecidableEq
 
-/-- `Fintype` instance on `NoncePair F` via `F × F`. -/
+/-- `Fintype` instance on `NoncePair F` via `F x F`. -/
 public instance instFintypeNoncePair {F : Type} [Fintype F] : Fintype (NoncePair F) :=
   Fintype.ofEquiv (F × F) ⟨fun p => ⟨p.1, p.2⟩, fun np => (np.d, np.e), fun _ => rfl, fun _ => rfl⟩
 
 /-- `Nonempty` instance on `NoncePair F` when `Zero F` is available. -/
 public instance instNonemptyNoncePair {F : Type} [Zero F] : Nonempty (NoncePair F) := ⟨⟨0, 0⟩⟩
 
-/-- Per-signer round-1 commitment pair `(D, E) = (d • g, e • g)` in `G`. -/
+/-- Per-signer round-1 commitment pair `(D, E) = (d * g, e * g)` in `G`. -/
 @[ext] public structure CommitPair (G : Type) where
   /-- Hiding commitment `D_i`. -/
   D : G
@@ -82,7 +82,7 @@ public instance instNonemptyNoncePair {F : Type} [Zero F] : Nonempty (NoncePair 
   E : G
   deriving DecidableEq
 
-/-- `Fintype` instance on `CommitPair G` via `G × G`. -/
+/-- `Fintype` instance on `CommitPair G` via `G x G`. -/
 public instance instFintypeCommitPair {G : Type} [Fintype G] : Fintype (CommitPair G) :=
   Fintype.ofEquiv (G × G) ⟨fun p => ⟨p.1, p.2⟩, fun cp => (cp.D, cp.E), fun _ => rfl, fun _ => rfl⟩
 
@@ -102,7 +102,7 @@ public abbrev CommitList (Party G : Type) : Type := Party → Option (CommitPair
   z : F
   deriving DecidableEq
 
-/-- Domain-separated input to the salted random oracle `H : Salt × FrostROInput Party G M → F`. -/
+/-- Domain-separated input to the salted random oracle `H : Salt x FrostROInput Party G M -> F`. -/
 public inductive FrostROInput (Party G M : Type) where
   /-- Binding-factor query input `(i, m, B)` for `H_rho(a, (i, m, B))`. -/
   | rho (i : Party) (m : M) (B : CommitList Party G)
@@ -139,6 +139,11 @@ public instance instNonemptyFrostROInput {Party G M : Type} [Nonempty G] [Nonemp
     Nonempty (FrostROInput Party G M) :=
   ⟨.sig (Classical.arbitrary G) (Classical.arbitrary G) (Classical.arbitrary M)⟩
 
+/-- Message component of a random-oracle input. -/
+@[expose] public def FrostROInput.msg {Party G M : Type} : FrostROInput Party G M → M
+  | .rho _ m _ => m
+  | .sig _ _ m => m
+
 /-! ### Protocol Operations, Correctness, Soundness, and Robustness -/
 
 section Scheme
@@ -154,11 +159,11 @@ variable {F Party G Salt M : Type}
 @[expose] public def effectiveNonce (np : NoncePair F) (rho : F) : F :=
   np.d + np.e * rho
 
-/-- Bound single-signer commitment `D + rho • E`. -/
+/-- Bound single-signer commitment `D + rho * E`. -/
 @[expose] public def boundCommit (cp : CommitPair G) (rho : F) : G :=
   cp.D + rho • cp.E
 
-/-- Group commitment `R = sum_{i in S} (D_i + rho_i • E_i)` over participating quorum `S`. -/
+/-- Group commitment `R = sum_{i in S} (D_i + rho_i * E_i)` over participating quorum `S`. -/
 @[expose] public def groupCommit (S : Finset Party) (commits : Party → CommitPair G)
     (rho : Party → F) : G :=
   ∑ i ∈ S, boundCommit (commits i) (rho i)
@@ -185,13 +190,13 @@ variable {F Party G Salt M : Type}
     (shares : Party → F) : SaltedFrostSig Salt G F :=
   ⟨a, R, ∑ i ∈ S, shares i⟩
 
-/-- Individual signature-share verification: `z • g = D + rho • E + (c * lam) • vk`. -/
+/-- Individual signature-share verification: `z * g = D + rho * E + (c * lam) * vk`. -/
 @[expose] public def verifyShare [DecidableEq G] (g : G) (cp : CommitPair G) (rho lam c : F)
     (vk : G) (z : F) : Bool :=
   decide (z • g = boundCommit cp rho + (c * lam) • vk)
 
 /-- Full salted Schnorr verification: `sig.salt = a` and
-`sig.z • g = sig.R + H (a, .sig pk sig.R m) • pk`. -/
+`sig.z * g = sig.R + H (a, .sig pk sig.R m) * pk`. -/
 @[expose] public def verify [DecidableEq Salt] [DecidableEq G] (g : G)
     (H : Salt × FrostROInput Party G M → F) (pk : G) (a : Salt) (m : M)
     (sig : SaltedFrostSig Salt G F) : Bool :=
@@ -206,8 +211,8 @@ variable {F Party G Salt M : Type}
     add_smul, add_smul, mul_comm np.e rho, mul_smul,
     show lam * share * c = c * lam * share by ring, mul_smul]
 
-/-- **Share verification soundness and uniqueness**: for `g ≠ 0`, a scalar `z` passes
-`verifyShare` against `commitNonces g np` and `vk = share • g` iff
+/-- **Share verification soundness and uniqueness**: for `g != 0`, a scalar `z` passes
+`verifyShare` against `commitNonces g np` and `vk = share * g` iff
 `z = partialSign np rho lam share c`. -/
 public theorem verifyShare_iff_eq_partialSign [DecidableEq G] {g : G} (hg : g ≠ 0)
     (np : NoncePair F) (rho lam share c z : F) :
@@ -225,8 +230,8 @@ public theorem verifyShare_iff_eq_partialSign [DecidableEq G] {g : G} (hg : g �
 
 /-- **Share verification extraction soundness**: two verifying partial signatures for the same
 commitment pair, binding factor `rho`, nonzero Lagrange weight `lam`, and distinct challenges
-`c1 ≠ c2` uniquely extract a scalar `s'` with `s' • g = vk` (and if `vk = share • g` with
-`g ≠ 0`, then `s' = share`). -/
+`c1 != c2` uniquely extract a scalar `s'` with `s' * g = vk` (and if `vk = share * g` with
+`g != 0`, then `s' = share`). -/
 public theorem recoverShare_of_verifyShare_two [DecidableEq G] {g vk : G} {cp : CommitPair G}
     {rho lam c1 c2 z1 z2 : F}
     (hv1 : verifyShare g cp rho lam c1 vk z1 = true)
@@ -242,7 +247,7 @@ public theorem recoverShare_of_verifyShare_two [DecidableEq G] {g vk : G} {cp : 
   rw [mul_comm, mul_smul, hsub, ← mul_smul, inv_mul_cancel₀ hne, one_smul]
 
 /-- **Unconditional robustness**: for any Feldman commitment vector `C`, any authorized quorum `S`,
-and any binding factors `rho`, if every `i ∈ S` passes `verifyShare` against
+and any binding factors `rho`, if every `i in S` passes `verifyShare` against
 `Feldman.evalCommit C (params.point i)`, then the aggregate signature passes `verify` against
 master public key `C 0`. -/
 public theorem verify_aggregate_of_verifyShare [Fintype Party] [DecidableEq Party]
@@ -278,7 +283,7 @@ public theorem verify_aggregate_of_verifyShare [Fintype Party] [DecidableEq Part
     exact Finset.sum_congr rfl fun i _ => (mul_smul _ _ _).symm
   exact congrArg (groupCommit S commits rho + ·) hpk.symm
 
-/-- **Single-fault identifiable abort**: when `j ∈ S` and every other signer in `S` passes
+/-- **Single-fault identifiable abort**: when `j in S` and every other signer in `S` passes
 `verifyShare`, the aggregate signature passes `verify` iff signer `j` passes `verifyShare`. -/
 public theorem verify_aggregate_iff_verifyShare_of_others [DecidableEq Salt]
     [DecidableEq G] (g : G) (H : Salt × FrostROInput Party G M → F) (pk : G) (a : Salt) (m : M)
@@ -314,8 +319,8 @@ public theorem verify_aggregate_iff_verifyShare_of_others [DecidableEq Salt]
   exact add_left_cancel_iff
 
 /-- **Exact Shamir threshold aggregation correctness**: aggregating honest salted FROST partial
-signatures over any authorized coalition `S` (`params.threshold + 1 ≤ S.card`) passes `verify`
-under the group public key `sk • g` and public salt `a`. -/
+signatures over any authorized coalition `S` (`params.threshold + 1 <= S.card`) passes `verify`
+under the group public key `sk * g` and public salt `a`. -/
 public theorem verify_aggregate_shamir [Fintype Party] [DecidableEq Party] [DecidableEq Salt]
     [DecidableEq G] (g : G) (H : Salt × FrostROInput Party G M → F)
     (params : Shamir.Params F Party) (r : Shamir.Randomness params) (sk : F)
@@ -342,9 +347,9 @@ public theorem verify_aggregate_shamir [Fintype Party] [DecidableEq Party] [Deci
       exact verifyShare_partialSign g (nonces i) _ _ _ _)
   rwa [hC] at hres
 
-/-- **Exact coalition-independent verification correctness**: any two authorized coalitions `S₁` and
-`S₂` produce aggregated salted FROST signatures that both pass `verify` against the same group
-public key `(sk • g, a)` regardless of which coalition participated. -/
+/-- **Exact coalition-independent verification correctness**: any two authorized coalitions `S1` and
+`S2` produce aggregated salted FROST signatures that both pass `verify` against the same group
+public key `(sk * g, a)` regardless of which coalition participated. -/
 public theorem verify_aggregate_coalition_indep [Fintype Party] [DecidableEq Party]
     [DecidableEq Salt] [DecidableEq G] (g : G) (H : Salt × FrostROInput Party G M → F)
     (params : Shamir.Params F Party) (r : Shamir.Randomness params) (sk : F)
@@ -384,7 +389,7 @@ public structure FrostSignReply (Party G F State : Type) where
 corrupt coalition `I`. -/
 public structure SaltedFrostChallenge (F Party G Salt State : Type)
     [Zero F] [Fintype Party] (params : Shamir.Params F Party) (I : Finset Party) where
-  /-- Feldman commitment vector `C : Fin (params.threshold + 1) → G` with `pk = C 0`. -/
+  /-- Feldman commitment vector `C : Fin (params.threshold + 1) -> G` with `pk = C 0`. -/
   commit : Fin (params.threshold + 1) → G
   /-- Secret Shamir shares of the statically corrupt coalition `I`. -/
   corruptShares : I → F
@@ -396,7 +401,7 @@ public structure SaltedFrostChallenge (F Party G Salt State : Type)
 /-- Input delivered to a key-only (`EUF-KOA`) salted FROST adversary. -/
 public structure SaltedFrostKoaChallenge (F Party G Salt : Type)
     [Zero F] [Fintype Party] (params : Shamir.Params F Party) (I : Finset Party) where
-  /-- Feldman commitment vector `C : Fin (params.threshold + 1) → G` with `pk = C 0`. -/
+  /-- Feldman commitment vector `C : Fin (params.threshold + 1) -> G` with `pk = C 0`. -/
   commit : Fin (params.threshold + 1) → G
   /-- Secret Shamir shares of the statically corrupt coalition `I`. -/
   corruptShares : I → F
@@ -446,7 +451,7 @@ public abbrev SaltedFrostKoaAdversary (F Party G Salt M : Type)
     (honestCommits corruptCommits : Party → CommitPair G) : Party → CommitPair G :=
   fun i => if i ∈ I then corruptCommits i else honestCommits i
 
-/-- Query `H (a, .rho i m B)` for every signer `i ∈ quorum` appearing in `ps`. -/
+/-- Query `H (a, .rho i m B)` for every signer `i in quorum` appearing in `ps`. -/
 @[expose] public def queryRhoList {F Party G Salt M : Type} [Zero F] [DecidableEq Party]
     (a : Salt) (m : M) (B : CommitList Party G) (quorum : Finset Party) :
     List Party → ProbOracleComp (fun _ : Salt × FrostROInput Party G M => F) (Party → F)
@@ -475,10 +480,10 @@ public theorem isQueryBounded_queryRhoList {F Party G Salt M : Type} [Zero F] [D
       exact .pure _ 1
 
 /-- Adaptive `r`-signing-query salted FROST `EUF-CMA` loop. Signing queries require an authorized
-quorum `params.threshold + 1 ≤ quorum.card` (otherwise returning `false`), sample fresh uniform
-nonces for honest signers `i ∈ quorum \ I`, evaluate `H_rho` and `H_sig` on the merged commitment
+quorum `params.threshold + 1 <= quorum.card` (otherwise returning `false`), sample fresh uniform
+nonces for honest signers `i in quorum \ I`, evaluate `H_rho` and `H_sig` on the merged commitment
 list `B`, log `msg`, and return the honest commitments and partial signatures. Forgeries require
-`msg ∉ log`, `sig.salt = a`, and Schnorr verification against `pk = sk • g`. -/
+`msg not in log`, `sig.salt = a`, and Schnorr verification against `pk = sk * g`. -/
 @[expose] public noncomputable def frostLoop {F Party G Salt M State : Type}
     [Field F] [Fintype F] [Fintype Party] [DecidableEq Party]
     [AddCommGroup G] [Module F G] [DecidableEq G] [DecidableEq Salt] [DecidableEq M]
@@ -542,9 +547,9 @@ list `B`, log `msg`, and return the honest commitments and partial signatures. F
 
 /-- Key-only (`EUF-KOA`) salted FROST experiment (zero signing queries). -/
 @[expose] public noncomputable def frostKoaExp {F Party G Salt M : Type}
-    [Field F] [Fintype F] [DecidableEq F] [Fintype Party] [DecidableEq Party]
+    [Field F] [Fintype F] [DecidableEq F] [Fintype Party]
     [AddCommGroup G] [Module F G] [DecidableEq G]
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq M]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     (params : Shamir.Params F Party) (I : Finset Party) (g : G)
     (Badv : SaltedFrostKoaOnline F Party G Salt M params I) :
     ProbOracleComp (fun _ : Salt × FrostROInput Party G M => F) Bool := do
@@ -626,9 +631,9 @@ public theorem isQueryBounded_frostExp {F Party G Salt M State : Type}
 
 /-- `frostKoaExp` lifts a `T`-query key-only adversary to a `(T + 1)`-query experiment. -/
 public theorem isQueryBounded_frostKoaExp {F Party G Salt M : Type}
-    [Field F] [Fintype F] [DecidableEq F] [Fintype Party] [DecidableEq Party]
+    [Field F] [Fintype F] [DecidableEq F] [Fintype Party]
     [AddCommGroup G] [Module F G] [DecidableEq G]
-    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq M]
+    [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
     {T : ℕ} (params : Shamir.Params F Party) (I : Finset Party) (g : G)
     {Badv : SaltedFrostKoaOnline F Party G Salt M params I}
     (hB : ∀ c, (Badv c).IsQueryBounded T) :
