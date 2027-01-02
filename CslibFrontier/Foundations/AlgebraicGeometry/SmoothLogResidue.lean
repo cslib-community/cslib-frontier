@@ -29,9 +29,9 @@ import Mathlib.RingTheory.TensorProduct.IsBaseChangeFree
 /-!
 # Algebraic Hartogs, Smooth Projective Models, and Global Nonzero Logarithmic Residues
 
-Connects Algebraic Hartogs for Noetherian normal domains and smooth differential forms to global
-logarithmic residues on scheme-free smooth projective models, Euclidean `GL_d(ℤ)` valuation
-reduction, and the iterated converse composite-valuation theorem.
+Connects Algebraic Hartogs for Noetherian normal domains and its derived differential-form
+regularity extensions to global logarithmic residues on scheme-free smooth projective models,
+Euclidean `GL_{d+1}(ℤ)` valuation reduction, and the iterated converse composite-valuation theorem.
 
 ## Main definitions
 
@@ -41,10 +41,16 @@ reduction, and the iterated converse composite-valuation theorem.
 
 ## Main results
 
-* `isDiscreteValuationRing_of_isLocalization_atPrime_of_height_eq_one`, `algebraic_hartogs`,
-  `bot_eq_iInf_height_one_localization` [StacksProject, Tag 031T];
-  `mem_regDiffForms_of_forall_height_one_of_free`,
-  `mem_regDiffForms_of_forall_height_one_of_locallyFree` [StacksProject, Tags 031T, 0AY6].
+* `height_eq_one_of_isAssociatedPrime_quotient_span` (part (1), height conclusion) and
+  `bot_eq_iInf_height_one_localization` (part (2)) [StacksProject, Tag 031T], together with
+  `isDiscreteValuationRing_of_isLocalization_atPrime_of_height_eq_one` and `algebraic_hartogs`.
+* `mem_regDiffForms_of_forall_height_one_of_free`,
+  `mem_regDiffForms_of_forall_height_one_of_free_kaehler`, and
+  `mem_regDiffForms_of_forall_height_one_of_locallyFree`: derived versions of the codimension-one
+  intersection result concluding regularity of an individual `d`-form (for comparison,
+  [StacksProject, Tag 0AY6] states a scheme-level equivalence about reflexive sheaves, whereas
+  `mem_regDiffForms_of_forall_height_one_of_locallyFree` assumes freeness at maximal localizations
+  and concludes regularity of an individual form).
 * `exists_dominating_dvr_of_finite`, `exists_dominating_dvr_poincareResidue_ne_zero`, and
   `exists_chart_height_one_poincareResidue_ne_zero`: **Global Nonzero-Residue Theorem** (`char 0`).
 * `exists_gl_dvrOrder_reduce`, `euclidean_valuation_reduction_step`,
@@ -53,8 +59,10 @@ reduction, and the iterated converse composite-valuation theorem.
 
 ## References
 
-* [StacksProject] (Tags 031T, 0AY6, 02G1), [Deligne1970] (II.3.7), [Hartshorne1977] (II.4, II.8),
-  [Guo2026DepthFourPIT] (ECCC TR26-377).
+* [StacksProject]: Tag 031T (Lemma 10.157.6, parts (1) height conclusion and (2)); Tag 0AY6
+  (Lemma 31.13.13, background comparison for scheme-level reflexive sheaves); Tag 02G1
+  (Lemma 29.35.12, motivation for the rank field in `SmoothProjectiveModel`).
+* [Deligne1970] (II.3.7), [Hartshorne1977] (II.4, II.8), [Guo2026DepthFourPIT] (ECCC TR26-377).
 * Direct in-repo Kähler-form imports by Samuel Schlesinger: `Basic.lean`, `Logarithmic.lean`,
   `LogPoles.lean`, `PoincareResidue.lean`, and `CompositeValuation.lean`.
 -/
@@ -151,7 +159,8 @@ section NormalDomainHartogs
 
 variable {A : Type*} [CommRing A] [IsDomain A] [IsNoetherianRing A] [IsIntegrallyClosed A]
 
-/-- A Noetherian normal domain localized at a height-`1` prime is a DVR [StacksProject, 031T]. -/
+/-- A Noetherian normal domain localized at a height-`1` prime is a DVR (used in the proof of
+[StacksProject, Tag 031T]). -/
 theorem isDiscreteValuationRing_of_isLocalization_atPrime_of_height_eq_one {B : Type*} [CommRing B]
     [IsDomain B] [Algebra A B] (p : Ideal A) [p.IsPrime] [IsLocalization.AtPrime B p]
     (hp : p.height = 1) : IsDiscreteValuationRing B := by
@@ -174,7 +183,8 @@ theorem isDiscreteValuationRing_of_isLocalization_atPrime_of_height_eq_one {B : 
   rw [← hmap, Ideal.eq_of_le_of_height_le (Q.under A) hle (hp.trans hht.symm).le,
     IsLocalization.AtPrime.map_eq_maximalIdeal p B]
 
-/-- Associated primes of `A ⧸ Ideal.span {b}` (`b ≠ 0`) have height `1` [StacksProject, 031T]. -/
+/-- Height conclusion of [StacksProject, Tag 031T] part (1): associated primes of
+`A ⧸ Ideal.span {b}` (`b ≠ 0`) have height `1`. -/
 theorem height_eq_one_of_isAssociatedPrime_quotient_span {b : A} (hb : b ≠ 0) {p : Ideal A}
     (hp : IsAssociatedPrime p (A ⧸ Ideal.span {b})) : p.height = 1 := by
   have : p.IsPrime := hp.isPrime
@@ -196,7 +206,8 @@ theorem height_eq_one_of_isAssociatedPrime_quotient_span {b : A} (hb : b ≠ 0) 
       hbot ▸ (hcolon ▸ Submodule.mem_colon_singleton.mpr
         (smul_eq_mul b a ▸ Ideal.mem_span_singleton.mpr ⟨a, rfl⟩))
 
-/-- **Algebraic Hartogs** [StacksProject, 031T]: height-`1` integrality implies `x ∈ A`. -/
+/-- Elementwise **Algebraic Hartogs** ([StacksProject, Tag 031T], part (2)): height-`1`
+integrality implies `x ∈ A`. -/
 theorem algebraic_hartogs {K : Type*} [Field K] [Algebra A K] [IsFractionRing A K] {x : K}
     (hx : ∀ (p : Ideal A) [p.IsPrime], p.height = 1 →
       x ∈ Localization.subalgebra K p.primeCompl (Ideal.primeCompl_le_nonZeroDivisors p)) :
@@ -220,7 +231,8 @@ theorem algebraic_hartogs {K : Type*} [Field K] [Algebra A K] [IsFractionRing A 
     simpa [Submodule.mem_colon_singleton, Submodule.mem_bot, Algebra.smul_def, ← map_mul,
       Ideal.Quotient.eq_zero_iff_mem] using Ideal.mem_span_singleton.mpr ⟨c, hrel⟩
 
-/-- Inside `Frac(A)`, a Noetherian normal domain `A` equals `⋂_{ht p = 1} A_p`. -/
+/-- [StacksProject, Tag 031T] part (2): inside `Frac(A)`, a Noetherian normal domain `A` equals
+`⋂_{ht p = 1} A_p`. -/
 theorem bot_eq_iInf_height_one_localization {K : Type*} [Field K] [Algebra A K]
     [IsFractionRing A K] :
     (⊥ : Subalgebra A K) = ⨅ (p : Ideal A) (_ : p.IsPrime) (_ : p.height = 1),
@@ -235,7 +247,7 @@ end NormalDomainHartogs
 
 end AlgebraicHartogs
 
-/-! ### Section 2: Hartogs extension for smooth differential `d`-forms (Stacks Tags 031T, 0AY6) -/
+/-! ### Section 2: Derived codimension-1 regularity for smooth differential `d`-forms -/
 
 section SmoothDiffFormHartogs
 
@@ -313,7 +325,8 @@ variable {F B K : Type*} [CommRing F] [CommRing B] [IsDomain B] [IsNoetherianRin
   [IsIntegrallyClosed B] [Algebra F B] [Field K] [Algebra F K] [Algebra B K]
   [IsScalarTower F B K] [IsFractionRing B K] (d : ℕ) {ω : DiffForm F K d}
 
-/-- **Free Hartogs theorem for `d`-forms** [StacksProject, Tag 031T]: if `DiffForm F B d` is free
+/-- Derived version of the codimension-one intersection result (`algebraic_hartogs` /
+`bot_eq_iInf_height_one_localization`) for an individual `d`-form: if `DiffForm F B d` is free
 over a Noetherian normal domain `B`, height-`1` regularity implies global regularity. -/
 theorem mem_regDiffForms_of_forall_height_one_of_free [Module.Free B (DiffForm F B d)]
     (hω : ∀ (q : Ideal B) [q.IsPrime], q.height = 1 →
@@ -338,8 +351,8 @@ theorem mem_regDiffForms_of_forall_height_one_of_free [Module.Free B (DiffForm F
   · exact hc i
   · exact (map_zero _).trans (Finsupp.notMem_support_iff.mp hi).symm
 
-/-- Corollary of `mem_regDiffForms_of_forall_height_one_of_free` when `Ω[B⁄F]` is free over `B`
-[StacksProject, Tag 031T]. -/
+/-- Derived version of the codimension-one intersection result for an individual `d`-form when
+`Ω[B⁄F]` is free over `B`, deduced from `mem_regDiffForms_of_forall_height_one_of_free`. -/
 theorem mem_regDiffForms_of_forall_height_one_of_free_kaehler [Module.Free B Ω[B⁄F]]
     (hω : ∀ (q : Ideal B) [q.IsPrime], q.height = 1 →
       ω ∈ regDiffForms F (Localization.subalgebra K q.primeCompl
@@ -351,8 +364,11 @@ theorem mem_regDiffForms_of_forall_height_one_of_free_kaehler [Module.Free B Ω[
   have := Module.Free.of_basis (b.exteriorPower d)
   exact mem_regDiffForms_of_forall_height_one_of_free d hω
 
-/-- **Locally-free Hartogs theorem for smooth `d`-forms** [StacksProject, Tags 031T, 0AY6]: if
-`Ω[Localization.AtPrime m⁄F]` is free at all maximal ideals `m`, height-`1` regularity extends. -/
+/-- Derived version of the codimension-one intersection result for an individual `d`-form: if
+`Ω[Localization.AtPrime m⁄F]` is free at every maximal ideal `m` of a Noetherian normal domain `B`,
+height-`1` regularity implies global regularity. Unlike the scheme-level equivalence for reflexive
+sheaves in [StacksProject, Tag 0AY6] (Lemma 31.13.13), this lemma assumes freeness at maximal
+localizations and concludes regularity of an individual form. -/
 theorem mem_regDiffForms_of_forall_height_one_of_locallyFree
     (hfree : ∀ (m : Ideal B) [m.IsMaximal],
       Module.Free (Localization.AtPrime m) Ω[Localization.AtPrime m⁄F])
@@ -412,8 +428,8 @@ structure SmoothProjectiveModel (F : Type u) (K : Type v) [Field F] [Field K] [A
   integrallyClosed : ∀ j : Fin numCharts, IsIntegrallyClosed (chart j)
   /-- Each chart has fraction field `K`. -/
   isFractionRing : ∀ j : Fin numCharts, IsFractionRing (chart j) K
-  /-- Kähler differentials are locally free of rank `dim` at every prime
-  [StacksProject, Tag 02G1]. -/
+  /-- Kähler differentials are locally free of rank `dim` at every prime (rank field motivated by
+  [StacksProject, Tag 02G1], Lemma 29.35.12). -/
   locallyFree_kaehler : ∀ (j : Fin numCharts) (p : Ideal (chart j)) [p.IsPrime],
     Nonempty (Module.Basis (Fin dim) (Localization.AtPrime p) Ω[Localization.AtPrime p⁄F])
   /-- Projective valuative domination: every DVR `V ⊆ K` with `Frac(V) = K` contains some chart. -/
