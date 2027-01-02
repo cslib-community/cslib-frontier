@@ -604,7 +604,7 @@ theorem exists_multiOutputBranchingProgram_runsInTime {k : ℕ} {State : Type*} 
       ∀ x : Fin n → Fin R, tm.RunsInSpace (encodeWordVec b x) s →
         P.eval x = (tm.runFrom (tm.initCfg (encodeWordVec b x)) T).output := by
   let G := tm.wordVecOutputGraph n R b s T hn
-  obtain ⟨P, hsize, heval, htime⟩ := G.exists_program_runsInTime
+  obtain ⟨P, hsize, heval, htime, -⟩ := G.exists_program_runsInTime
   refine ⟨P, by rw [hsize, SpaceConfigNode.card_eq],
     by simpa only [G, wordVecOutputGraph, SpaceConfigNode.init, Nat.sub_zero] using htime,
     fun x hs => ?_⟩

@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.TreeEval.Ary.Basic
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.List.OfFn
 import CslibFrontier.Foundations.Data.List.Append
+import CslibFrontier.Foundations.Data.Nat.Div
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # Bit encodings of Tree Evaluation instances
@@ -27,7 +29,10 @@ offset `pathOffset`, which a machine can recompute from the path alone.
 
 * `Cslib.TreeEval.Ary.Tree.body`, `Cslib.TreeEval.Ary.Tree.encode`: the body and the full encoding.
 * `Cslib.TreeEval.tableBit`: the bit of a gate's table at a position.
+* `Cslib.TreeEval.gateIndex`: the table entry corresponding to an ordered pair of inputs.
 * `Cslib.TreeEval.pathOffset`: the offset of the node at a path within a body.
+* `Cslib.TreeEval.Ary.Tree.thriftyBitOffsets`: the starts of the leaves and of the actual gate
+  entries, as bit offsets into the body.
 
 ## Main results
 
@@ -56,6 +61,36 @@ def lowBits (ℓ k : ℕ) : Fin ℓ → Bool := fun j => k.testBit j
 /-- The bits `ℓ, …, 2ℓ - 1` of `k`. -/
 def highBits (ℓ k : ℕ) : Fin ℓ → Bool := fun j => k.testBit (ℓ + j)
 
+/-- The low and high input words indexed by a single natural number. -/
+@[no_expose]
+def cubeEquiv (ℓ : ℕ) : (Fin ℓ ⊕ Fin ℓ → Bool) ≃ Fin (2 ^ (ℓ + ℓ)) :=
+  (Equiv.arrowCongr finSumFinEquiv finTwoEquiv.symm).trans finFunctionFinEquiv
+
+/-- An index reads as its low and high bits. -/
+theorem cubeEquiv_symm_apply (k : Fin (2 ^ (ℓ + ℓ))) :
+    (cubeEquiv ℓ).symm k = Sum.elim (lowBits ℓ k) (highBits ℓ k) := by
+  funext j
+  have key (n : ℕ) (x : Fin 2) (hx : (x : ℕ) = k / 2 ^ n % 2) :
+      finTwoEquiv x = (k : ℕ).testBit n := by
+    rw [Nat.testBit_eq_decide_div_mod_eq, ← hx]
+    have h : ∀ y : Fin 2, finTwoEquiv y = decide (y.val = 1) :=
+      Fin.forall_fin_two.mpr ⟨rfl, rfl⟩
+    exact h x
+  rcases j with j | j <;>
+    simp only [cubeEquiv, Equiv.symm_trans_apply, Equiv.arrowCongr_symm, Equiv.symm_symm,
+      Equiv.arrowCongr_apply, Function.comp_apply, Sum.elim_inl, Sum.elim_inr, lowBits, highBits]
+  · exact key j _ (by simp [finFunctionFinEquiv_symm_apply_val])
+  · exact key (ℓ + j) _ (by simp [finFunctionFinEquiv_symm_apply_val, Nat.add_comm])
+
+/-- The number of possible pairs of `ℓ`-bit words. -/
+theorem four_pow_eq (ℓ : ℕ) : 4 ^ ℓ = 2 ^ (ℓ + ℓ) := by
+  change (2 ^ 2) ^ ℓ = 2 ^ (ℓ + ℓ)
+  rw [← pow_mul, two_mul]
+
+/-- The table index of two input words, with the left input supplying the low bits. -/
+def gateIndex (a : Fin 2 → Fin ℓ → Bool) : Fin (4 ^ ℓ) :=
+  (cubeEquiv ℓ (Sum.elim (a 0) (a 1))).cast (four_pow_eq ℓ).symm
+
 /-- The number of bits in the table of a gate on `ℓ`-bit values. -/
 def tableLength (ℓ : ℕ) : ℕ := 4 ^ ℓ * ℓ
 
@@ -63,6 +98,23 @@ def tableLength (ℓ : ℕ) : ℕ := 4 ^ ℓ * ℓ
 `q / ℓ`. -/
 def tableBit (f : Ary.Gate 2 ℓ) (q : ℕ) : Bool :=
   if h : q % ℓ < ℓ then f ![lowBits ℓ (q / ℓ), highBits ℓ (q / ℓ)] ⟨q % ℓ, h⟩ else false
+
+/-- The bit of a table at position `k * ℓ + i`. -/
+theorem tableBit_mul_add (f : Ary.Gate 2 ℓ) (k : ℕ) (i : Fin ℓ) :
+    tableBit f (k * ℓ + i) = f ![lowBits ℓ k, highBits ℓ k] i := by
+  simp only [tableBit, Nat.mul_add_div_fin, Nat.mul_add_mod_of_lt i.isLt, i.isLt, dite_true]
+
+/-- The table entry indexed by the input words is the gate's value on those words. -/
+theorem tableBit_gateIndex (f : Ary.Gate 2 ℓ) (a : Fin 2 → Fin ℓ → Bool) (i : Fin ℓ) :
+    tableBit f ((gateIndex a).val * ℓ + i) = f a i := by
+  let k := cubeEquiv ℓ (Sum.elim (a 0) (a 1))
+  have hk : Sum.elim (lowBits ℓ k) (highBits ℓ k) = Sum.elim (a 0) (a 1) := by
+    rw [← cubeEquiv_symm_apply, Equiv.symm_apply_apply]
+  have ha : ![lowBits ℓ k, highBits ℓ k] = a :=
+    funext (Fin.forall_fin_two.mpr
+      ⟨funext fun j => congrFun hk (Sum.inl j), funext fun j => congrFun hk (Sum.inr j)⟩)
+  change tableBit f (k.val * ℓ + i) = f a i
+  rw [tableBit_mul_add, ha]
 
 /-- The table of a gate. -/
 def table (f : Ary.Gate 2 ℓ) : List Bool :=
@@ -117,6 +169,14 @@ variable {h : ℕ}
 def body : {h : ℕ} → Tree 2 ℓ h → List Bool
   | _, leaf v => List.ofFn v
   | _, node f c => table f ++ (c 0).body ++ (c 1).body
+
+/-- Starting bit offsets of leaves and of the gate entries at the actual child values. -/
+def thriftyBitOffsets : {h : ℕ} → Tree 2 ℓ h → Set ℕ
+  | _, leaf _ => {0}
+  | d + 1, node _ c =>
+    {(gateIndex fun j => (c j).eval).val * ℓ} ∪
+      ((tableLength ℓ + ·) '' (c 0).thriftyBitOffsets ∪
+        (tableLength ℓ + bodyLength ℓ d + ·) '' (c 1).thriftyBitOffsets)
 
 @[simp] theorem length_body (T : Tree 2 ℓ h) : T.body.length = bodyLength ℓ h := by
   induction T with
