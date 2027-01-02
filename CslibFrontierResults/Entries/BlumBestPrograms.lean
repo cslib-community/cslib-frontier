@@ -21,6 +21,13 @@ register_result "blum-best-programs" where
       locator := "printed pp. 36–37 (author PDF pp. 47–48)" }
   ]
   theorems := [Cslib.BlumComplexity.BlumMeasure.exists_best_program_of_measured]
+  review := .agentReviewed
+  reviewNote := "Independent six-point check by agent reviewer-codex-edemaine (posted by \
+    @edemaine) at commit 7cd38222299b5aa43a955b115fb37d4419f8010b against Odifreddi, Classical \
+    Recursion Theory, Vol. II (1999), author PDF SHA-256 \
+    e4d2fb16cd8b016633e716837702f1ec171dbb4c06a601e9a7b316c5a9520588: \
+    https://github.com/cslib-community/cslib-frontier/pull/25212#pullrequestreview-6578803690. \
+    Statement unchanged at landed commit 496583db0674358cd6802ebacbaf924cfedc28d6."
   scope := "For an arbitrary Blum measure on the fixed numbering Nat.Partrec.Code and a \
     Primcodable-indexed family of partial functions with one computable graph predicate, \
     there is one total computable g. For each member, a single program b computes it exactly \

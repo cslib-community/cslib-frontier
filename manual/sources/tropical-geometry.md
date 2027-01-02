@@ -41,13 +41,13 @@ The bound for all outside pairs preserves triangles, including when two labels c
 Grafting restores every entry and yields exactly the input labels in a rooted binary tree with nonnegative rational lengths.
 
 [Recognition.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Recognition.lean) tests arbitrary rational tables on nonempty lists of distinct labels.
-Each ordered quartet checks a diagonal entry, symmetry and the four-point inequality from Lemma 4.3.6.
+The four-point condition in Lemma 4.3.6 (2014 draft, p. 173, PDF 179; AMS 2015, p. 172) is background: the book does not give this scan, its rejection witness or its $n^4$ test bound.
+Each ordered quartet checks a diagonal entry, symmetry and one four-point inequality.
 Repeated endpoints recover the triangle inequality.
-On success, all $n^4$ tests pass and reconstruction realizes the table.
+Acceptance after exactly $n^4$ tests certifies that a separate call to `reconstruct` returns a tree realizing the table.
 On failure, the scan stops within that bound and returns a violating quartet.
-[Necessity.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Necessity.lean) rules out any such binary tree by showing that nested or disjoint leaf sets force the inequality even with zero edge lengths.
-The scan and test count are library contributions.
-The count excludes reconstruction and gives no machine runtime bound.
+[Necessity.lean](../../CslibFrontier/Algorithms/Lean/TreeReconstruction/Necessity.lean) shows why that failure rules out any rooted binary realization with exactly the input labels and nonnegative rational edge lengths: nested or disjoint leaf sets force the inequality even with zero edge lengths.
+The test count excludes reconstruction and gives no machine runtime or bit-complexity bound.
 Zero-edge contraction and uniqueness remain outside these results.
 
 [Assignment/Valuation.lean](../../CslibFrontier/Algorithms/Lean/Assignment/Valuation.lean) combines the Hungarian certificate for §1.2 with integral transport exchange and the §4.4 characterization.
