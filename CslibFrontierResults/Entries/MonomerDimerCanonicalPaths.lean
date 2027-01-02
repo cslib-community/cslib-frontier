@@ -25,8 +25,10 @@ register_result "monomer-dimer-canonical-paths-mixing" where
         607ee31f4dbea8dd7cc3f59ca27915252334671268c6b4251069a23cd8ada3e9): Section 4 \
         pp. 1164--1166, Eq. (13) p. 1165, Theorem 4.2 pp. 1164--1166" },
     { paper := Sinclair1992,
-      theorem := unverified,
-      locator := unverified },
+      theorem := "Section 2, Theorem 5 and Corollary 6",
+      locator := "Section 2, Theorem 5 and Corollary 6, author copy (23 pp., SHA-256 \
+        b922fc595fba756a6626a28d75744d61620fd69304df16dd73330db2a8827944), PDF pp. 8-9 \
+        (https://people.eecs.berkeley.edu/~sinclair/flow.pdf#page=8)" },
     { paper := LevinPeres2017,
       theorem := "Theorem 12.4 and Corollary 13.21",
       locator := "2nd ed., Section 12.2 Theorem 12.4 printed p. 163 / PDF p. 179; Section 13.4 \
