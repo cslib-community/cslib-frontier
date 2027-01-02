@@ -10,6 +10,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.PRAM.Synchronous.Or
 import CslibFrontier.Computability.PRAM.Synchronous.Coins
+import CslibFrontier.Computability.PRAM.Synchronous.TwoStepOr
 
 /-!
 # Synchronous concurrent-read exclusive-write PRAMs
@@ -131,3 +132,20 @@ register_result "synchronous-crew-or-bounded-error" where
     input-independent tape laws. MacKenzie (1995), Theorem 8.1, gives the leading \
     logarithmic lower bound for fixed advantage. The finite inequality here follows \
     by averaging over deterministic tables correct on a chosen input."
+
+register_result "synchronous-crew-or-two-steps" where
+  title := "Exact two-step thresholds for randomized OR and singleton detection on CREW PRAMs"
+  topic := "algorithms"
+  original := true
+  sources := []
+  theorems := [
+    Cslib.PRAM.Synchronous.TwoStepOr.exists_execution,
+    Cslib.PRAM.Synchronous.two_step_randomized_or_iff,
+    Cslib.PRAM.Synchronous.two_step_detector_iff
+  ]
+  scope := "Two steps suffice for OR with error at most 1/3 on each input exactly when n ≤ 13. \
+    Six processors use bit cells and a uniform public tape of 1,152 outcomes. The \
+    answer is the final bit in cell zero on every tape. The converse allows arbitrary \
+    tape laws, processors and words. A deterministic two-step program can distinguish \
+    zero from every singleton exactly when n ≤ 7. \
+    On heavier inputs the detector's answer is unrestricted and writes must remain exclusive."

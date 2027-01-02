@@ -14,8 +14,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Crypto.Computational.LWE.SearchToDecision.QuantumCompiler
 import CslibFrontier.Crypto.Computational.Lattice.LLLPolyTime
+import CslibFrontier.Crypto.Computational.Lattice.Regev2009Headlines
 import CslibFrontier.Crypto.Computational.Lattice.RegevDecisionLWE
 import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumDecisionLWE
+import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumOracleReduction
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.RealizePPT
@@ -25,8 +27,9 @@ import CslibFrontier.Tactic.RealizePPT
 
 External `module` client verifying non-vacuity and boundary behavior of
 `Cslib.Crypto.WorstCaseQuantumSIVPHard`, `Cslib.Crypto.GapSVP.WorstCaseQuantumHard`,
-`CslibFrontier.Crypto.Computational.Lattice.RegevDecisionLWE`, and
-`CslibFrontier.Crypto.Computational.Lattice.RegevQuantumDecisionLWE`:
+`CslibFrontier.Crypto.Computational.Lattice.RegevDecisionLWE`,
+`CslibFrontier.Crypto.Computational.Lattice.RegevQuantumDecisionLWE`, and
+`CslibFrontier.Crypto.Computational.Lattice.Regev2009Headlines`:
 
 * **Subunit-factor refutations:** both `WorstCaseQuantumSIVPHard` and
   `GapSVP.WorstCaseQuantumHard` fail at `γ = 1 / 2`.
@@ -49,6 +52,11 @@ External `module` client verifying non-vacuity and boundary behavior of
   `m κ = 4 * (κ + 2)`, `alphaSq κ = 1 / (κ + 2)^2`,
   `q κ = Cslib.bertrandPrime (2 * (κ + 2)^2)`, together with concrete mid-circuit channel
   distinguisher bridges and zero-coin solver compilation checks.
+* **Rank-indexed `#23186` headline witnesses (`Regev2009Headlines`):** end-to-end instantiation
+  closing all five `#23186` premise gaps on `testPrimeQ` with single width `1 / (n + 2)`,
+  `1 / (n + 1)` success, mid-circuit channel `testChannelDist`, and an embedded classical
+  `IsPPTOn` solver across fine-grid torus `Ψ_α`, discretized `Ψ̄_α`, and post-quantum/classical
+  prime Decision-LWE.
 -/
 
 public section
@@ -376,5 +384,157 @@ private theorem test_regevDecisionLWE_concrete_schedule
     hQSIVP,
     hQGap.negligible_uniformCircuitFamily testChannelDist.toCircuitFamily,
     hQSIVP.negligible_channelCircuitFamily testChannelDist⟩
+
+/-! ### 5. End-to-End Witnesses for Regev (2009) Rank-Indexed Headlines (`#23186`) -/
+
+section RankHeadlines
+
+open Cslib.Crypto.LWE.TorusGrid Cslib.Crypto.PrimeLWE Cslib.ProbComp
+open scoped NNReal
+
+private theorem testPrimeQ_rankSchedule_bounds :
+    let m : ℕ → ℕ := fun n => 4 * (n + 2)
+    let p : ℕ → ℕ := fun n => n + 1
+    let alphaSq : ℕ → ℚ := fun n => 1 / ((n + 2 : ℕ) : ℚ) ^ 2
+    ComputableInPolyTime testPrimeQ encUnary encUnary ∧
+    ComputableInPolyTime m encUnary encUnary ∧
+    ComputableInPolyTime p encUnary encUnary ∧
+    ComputableInPolyTime alphaSq encUnary encRat ∧
+    (∀ᶠ n in atTop, 0 < p n) ∧
+    (∀ᶠ n in atTop, alphaSq n ≤ 1) ∧
+    (∀ᶠ n : ℕ in atTop, 2 * √(n : ℝ) ≤ √(alphaSq n : ℝ) * (testPrimeQ n : ℝ)) := by
+  intro m p alphaSq
+  have hk2 : ComputableInPolyTime (fun n => n + 2) encUnary encUnary := unary_add' id' (const 2)
+  have _ : ComputableInPolyTime (fun n => ((n + 2 : ℕ) : ℚ)) encUnary encRat :=
+    rat_natCast.comp (unary_to_binary.comp hk2)
+  have hq_pt : ComputableInPolyTime testPrimeQ encUnary encUnary :=
+    unary_bertrandPrime (by realize_ppt)
+  have hsqrt (n : ℕ) : √((alphaSq n : ℚ) : ℝ) = 1 / ((n : ℝ) + 2) := by
+    simp [alphaSq, Real.sqrt_sq (by positivity : (0 : ℝ) ≤ (n : ℝ) + 2)]
+  refine ⟨hq_pt, by realize_ppt [m], by realize_ppt [p], by realize_ppt [alphaSq],
+    Eventually.of_forall fun n => Nat.succ_pos n,
+    Eventually.of_forall fun n => div_le_one_of_le₀ (by
+      have h2 : (2 : ℚ) ≤ ((n + 2 : ℕ) : ℚ) := by exact_mod_cast (by omega : 2 ≤ n + 2)
+      nlinarith) (by positivity),
+    Eventually.of_forall fun n => ?_⟩
+  have hlo : 2 * ((n : ℝ) + 2) ^ 2 < (testPrimeQ n : ℝ) := by
+    have h := (Cslib.bertrandPrime_spec (B := 2 * ((n + 2) * (n + 2))) (by positivity)).2.1
+    dsimp only [testPrimeQ]
+    exact_mod_cast (by nlinarith : 2 * (n + 2) ^ 2 < Cslib.bertrandPrime (2 * ((n + 2) * (n + 2))))
+  have hsk : √(n : ℝ) ≤ (n : ℝ) + 2 := Real.sqrt_le_iff.mpr ⟨by positivity, by nlinarith⟩
+  rw [hsqrt, one_div_mul_eq_div, le_div_iff₀ (by positivity)]
+  nlinarith
+
+/-- End-to-end non-vacuity witness on the rank-indexed polynomial-modulus prime schedule
+`testPrimeQ`, instantiating fine-grid torus `Ψ_α` (`DGS`, constructive `O(n √(log n) / α)` `SIVP`,
+fixed-constant `16 * n / α` `GapSVP`) for `testChannelDist`, discretized `Ψ̄_α` (`DGS`, `SIVP`,
+`GapSVP`) for both `testChannelDist` and an embedded classical input-reading `IsPPTOn` solver
+`W_cls` (with exact pointwise law agreement), and post-quantum/classical `Decision-LWE` hardness
+from `WorstCaseQuantumSIVPHard` and `GapSVP.WorstCaseQuantumHard`. -/
+private theorem witness_regev2009_all_five_gaps_closed :
+    let m : ℕ → ℕ := fun n => 4 * (n + 2)
+    let p : ℕ → ℕ := fun n => n + 1
+    let alphaSq : ℕ → ℚ := fun n => 1 / ((n + 2 : ℕ) : ℚ) ^ 2
+    let g : ℕ → ℕ := fun n => sweepGridDepth (m n) (p n) (alphaSq n)
+    let noise : (n : ℕ) → PMF (ZMod (testPrimeQ n)) :=
+      fun n => roundedGaussian (testPrimeQ n) √(alphaSq n : ℝ)
+    let W_cls : ℕ → List (List ℕ × ℕ) → ProbComp (List ℤ) :=
+      fun _ xs => pure ((xs.getD 0 ([], 0)).1.map Int.ofNat)
+    let γSIVP : ℕ → ℝ := fun n => (n : ℝ) * ((n : ℝ) + 2) * Real.log ((n : ℝ) + 2)
+    let γGap : ℕ → ℝ := fun n => 16 * (n : ℝ) * ((n : ℝ) + 2)
+    -- Gaps 1-4 (fine-grid torus `Ψ_α` + single width + `1/poly` + mid-circuit quantum channel):
+    (∃ C : ℝ, 0 < C ∧ ∃ A : GIVPInput → PMF IntTable, IsHybridQPTOn GIVPInput.enc IntTable.enc A ∧
+      ∀ᶠ n in atTop,
+        ((p n : ℝ)⁻¹ ≤ channelTorusLWEAvgProb testChannelDist n n (testPrimeQ n) (g n) (m n)
+            (alphaSq n)) →
+        ∀ (B : Matrix (Fin n) (Fin n) ℤ) (hB : B.det ≠ 0),
+          (2 / 3 : ℝ) ≤ ((A ⟨n, RowTable.ofMatrix B⟩).toOuterMeasure
+            {T | ∃ U : Matrix (Fin n) (Fin n) ℤ, T = RowTable.ofMatrix U ∧
+              SIVP.IsSolution (C * (n : ℝ) * √(Real.log ((n : ℝ) + 2)) / √(alphaSq n : ℝ))
+                (intLattice B) (intColCast B U hB)}).toReal) ∧
+    -- Gaps 1-4 (discretized `Ψ̄_α` + fixed-constant `16 n / α` `GapSVP` + classical `IsPPTOn`):
+    (∃ A : GapSVPInput → PMF Bool, IsHybridQPTOn GapSVPInput.enc encBool A ∧
+      ∀ᶠ n in atTop,
+        ((p n : ℝ)⁻¹ ≤
+          (((PMF.uniformOfFintype (Fin n → ZMod (testPrimeQ n))).bind fun s' =>
+            (PMF.pi fun _ : Fin (m n) => discreteLWESample (testPrimeQ n) s' (noise n)).bind
+              fun X => (ProbComp.eval (W_cls n (List.ofFn fun i => lweSampleToList (X i)))).map
+                fun raw => decide (∀ j : Fin n,
+                  (raw.getD j.val 0 : ZMod (testPrimeQ n)) = s' j)) true).toReal) →
+        ∀ (B : Matrix (Fin n) (Fin n) ℤ), B.det ≠ 0 → ∀ dSq : ℚ, 0 < dSq →
+          (2 / 3 : ℝ) ≤ ((A ⟨n, RowTable.ofMatrix B, dSq⟩).toOuterMeasure
+            {b | GapSVP.IsCorrect (16 * (n : ℝ) / √(alphaSq n : ℝ))
+              (intLattice B) √(dSq : ℝ) b}).toReal) ∧
+    -- Gap 5 (post-quantum & classical Decision-LWE from `WorstCaseQuantumSIVPHard` and `GapSVP`):
+    (WorstCaseQuantumSIVPHard id γSIVP →
+      QuantumPrimeDecisionLWE id m testPrimeQ noise ∧ PrimeDecisionLWE id m testPrimeQ noise) ∧
+    (GapSVP.WorstCaseQuantumHard id γGap →
+      QuantumPrimeDecisionLWE id m testPrimeQ noise ∧ PrimeDecisionLWE id m testPrimeQ noise) := by
+  intro m p alphaSq g noise W_cls γSIVP γGap
+  obtain ⟨hq_pt, hm_pt, hp_pt, hα_pt, hp_pos, hα, hαq⟩ := testPrimeQ_rankSchedule_bounds
+  have hq_bin := unary_to_binary.comp' hq_pt
+  have hg_pt : ComputableInPolyTime g encUnary encUnary :=
+    computableInPolyTime_sweepGridDepth hm_pt hp_pt hα_pt
+  have hcls_ppt : IsPPTOn (encProd encUnary encLWESamples) (encList encIntBin)
+      (fun x => W_cls x.1 x.2) := by
+    have hhead : ComputableInPolyTime
+        (fun x : ℕ × List (List ℕ × ℕ) => (x.2.getD 0 ([], 0)).1)
+        (encProd encUnary encLWESamples) (encList encNat) := by realize_ppt
+    exact (mapWithInput hhead (intBin_natCast.comp (snd _ encNat))).isPPTOn
+  obtain ⟨F_cls, hF_cls⟩ := exists_quantumTorusLWESolver_of_isPPTOn id' hq_bin (const 0) hm_pt
+    hcls_ppt
+  have hsqrt (n : ℕ) : √((alphaSq n : ℚ) : ℝ) = 1 / ((n : ℝ) + 2) := by
+    simp [alphaSq, Real.sqrt_sq (by positivity : (0 : ℝ) ≤ (n : ℝ) + 2)]
+  have hγSIVP : ∀ C : ℝ, ∀ᶠ n : ℕ in atTop,
+      C * (n : ℝ) * √(Real.log ((n : ℝ) + 2)) ≤ √(alphaSq n : ℝ) * γSIVP n := fun C => by
+    have htend : Tendsto (fun n : ℕ => √(Real.log ((n : ℝ) + 2))) atTop atTop :=
+      Real.tendsto_sqrt_atTop.comp <| Real.tendsto_log_atTop.comp <|
+        tendsto_natCast_atTop_atTop.atTop_add tendsto_const_nhds
+    filter_upwards [htend.eventually_ge_atTop C] with n hC
+    rw [hsqrt, show 1 / ((n : ℝ) + 2) * γSIVP n =
+        √(Real.log ((n : ℝ) + 2)) * (n : ℝ) * √(Real.log ((n : ℝ) + 2)) by
+      dsimp only [γSIVP]
+      field_simp [show (n : ℝ) + 2 ≠ 0 by positivity]
+      rw [Real.sq_sqrt (Real.log_nonneg (by linarith))]]
+    gcongr
+  have hγGap : ∀ᶠ n : ℕ in atTop, 16 * (n : ℝ) ≤ √(alphaSq n : ℝ) * γGap n :=
+    Eventually.of_forall fun n => by
+      rw [hsqrt]
+      dsimp only [γGap]
+      exact le_of_eq (by field_simp [show (n : ℝ) + 2 ≠ 0 by positivity])
+  have _ := exists_hybridQPT_dgs_of_quantumTorusLWE_rank hq_bin hm_pt hp_pt hα_pt hp_pos hα hαq
+    hg_pt (invErr := id) id' (Eventually.of_forall fun _ => le_rfl)
+    testChannelDist.toCircuitFamily
+  have _ := exists_hybridQPT_dgs_of_quantumAvgSearchLWE_rank hq_bin hm_pt hp_pt hα_pt hp_pos hα hαq
+    (invErr := id) id' testChannelDist.toCircuitFamily
+  have _ := exists_hybridQPT_sivp_of_quantumAvgSearchLWE_rank hq_bin hm_pt hp_pt hα_pt hp_pos hα hαq
+    testChannelDist.toCircuitFamily
+  have _ := exists_hybridQPT_gapSVP_of_quantumTorusLWE_rank hq_bin hm_pt hp_pt hα_pt hp_pos hα hαq
+    hg_pt (Eventually.of_forall fun _ => le_rfl) testChannelDist.toCircuitFamily
+  obtain ⟨A_gap, hA_gap, hev_gap⟩ := exists_hybridQPT_gapSVP_of_quantumAvgSearchLWE_rank hq_bin
+    hm_pt hp_pt hα_pt hp_pos hα hαq F_cls
+  refine ⟨?_, ⟨A_gap, hA_gap, hev_gap.mono fun n hn hcls => hn ?_⟩,
+    fun hS =>
+      let hq := quantumPrimeDecisionLWE_of_worstCaseQuantumSIVPHard_rank hq_pt hm_pt hα_pt
+        hα hαq hγSIVP hS
+      ⟨hq, hq.toPrimeDecisionLWE⟩,
+    fun hG =>
+      let hq := quantumPrimeDecisionLWE_of_gapSVP_worstCaseQuantumHard_rank hq_pt hm_pt
+        hα_pt hα hαq hγGap hG
+      ⟨hq, hq.toPrimeDecisionLWE⟩⟩
+  · simp_rw [channelTorusLWEAvgProb_eq_toCircuitFamily]
+    exact exists_hybridQPT_sivp_of_quantumTorusLWE_rank hq_bin hm_pt hp_pt hα_pt hp_pos hα hαq
+      hg_pt (Eventually.of_forall fun _ => le_rfl) testChannelDist.toCircuitFamily
+  · refine hcls.trans_eq (congrArg (fun μ : PMF Bool => (μ true).toReal) ?_)
+    refine congrArg (PMF.bind _) (funext fun s' => congrArg (PMF.bind _) (funext fun X => ?_))
+    refine (hF_cls n (List.ofFn fun i => lweSampleToList (X i))
+      (Fact.out : (testPrimeQ n).Prime).pos (List.length_ofFn ..) (fun pair hpair => ?_) s').symm
+    obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hpair
+    refine ⟨List.length_ofFn .., fun x hx => ?_, ?_⟩
+    · obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hx
+      exact ((X i).1 j).val_lt
+    · simpa only [lweSampleToList, pow_zero, mul_one] using (X i).2.val_lt
+
+end RankHeadlines
 
 end CslibFrontierTests.Crypto.QuantumLatticeHardness

@@ -13,13 +13,18 @@ import CslibFrontier.Computability.Automata.Tree.Infinite
 /-! # Collected results: LAR ω-automata conversions and infinite-tree automata (Handbook 3.7) -/
 
 register_result "gurevich-harrington-lar-parity" where
-  title := "Gurevich–Harrington Latest Appearance Record: equivalence of deterministic Muller, \
+  title := "Latest appearance records for ω-words: equivalence of deterministic Muller, \
     max-parity, and Streett ω-automata"
   topic := "automata theory"
+  original := true
   sources := [
-    { paper := GurevichHarrington1982, theorem := unverified, locator := unverified },
-    { paper := Thomas1990, theorem := unverified, locator := unverified },
-    { paper := Thomas1997, theorem := unverified, locator := unverified }
+    { paper := GurevichHarrington1982,
+      theorem := "Definition of Exposure and the later appearance record",
+      locator := "STOC 1982, Section 2, p. 62" },
+    { paper := Thomas1996Kiel,
+      theorem := "Definition 5.1 and Theorem 5.4 (ω-words); Definition 6.4, Theorem 6.5, \
+        and Remark 6.6 (tree parity and order-vectors with hit)",
+      locator := "Kiel Bericht 9607 (May 1996), Sections 5.1–5.2 pp. 28–31 and 6.1 pp. 45–47" }
   ]
   theorems := [
     Cslib.Automata.DA.Muller.toParity_language_eq,
@@ -35,24 +40,19 @@ register_result "gurevich-harrington-lar-parity" where
     Cslib.Automata.DA.Streett.toMuller_language_eq
   ]
   review := .recorded
-  reviewNote := "AI primary-source check blocked (source unavailable; not yet verified): cited \
-    primary sources GurevichHarrington1982 (doi:10.1145/800070.802177; UMich Opera/40 HTTP 404), \
-    Thomas1990 (Elsevier paywalled), and the published Springer chapter Thomas1997 \
-    (doi:10.1007/978-3-642-59126-6_7) could not be retrieved; Lean statements and helper \
-    definitions were inspected directly and show no internal defects; not human review."
-  scope := "Over any alphabet Type*, compiles any finite-state deterministic Muller automaton to \
-    an equivalent deterministic max-parity automaton on the structured Latest Appearance Record \
-    state space DA.LARState State (DA.Muller.toParity), and proves language-exact complementation \
-    and conversions across deterministic max-parity, Rabin, Streett, and Muller ω-automata \
-    (DA.exists_muller_iff_parity, DA.exists_muller_iff_streett), composing with McNaughton's \
-    theorem (Cslib.ωLanguage.IsRegular.iff_da_muller in Omega/McNaughton.lean, #15169) to obtain \
-    IsRegular.iff_da_parity and IsRegular.iff_da_streett. Handbook 3.7 word-MSO and S1S \
-    decidability are already covered by Cslib.Logic.WordMSO.sentenceToFinBuchi and \
+  reviewNote := "Attribution and versions: see manual/sources/omega-lar.md. The cited passages \
+    are background; the published Handbook chapters and Büchi's original paper were not checked."
+  scope := "Independent deterministic word adaptation, not a claim of historical novelty. \
+    The record update comes from Gurevich–Harrington, the hit index from Büchi via Thomas. \
+    DA.Muller.toParity is noncomputable and uses move-to-front and max-even parity. \
+    It preserves ω-languages over any Symbol : Type* with finite state, not tree languages. \
+    Acceptance recodings and complementation are separate; the ω-regularity characterizations \
+    compose the conversions with McNaughton's theorem. Related Handbook 3.7 word-MSO and S1S \
+    decidability are covered by Cslib.Logic.WordMSO.sentenceToFinBuchi and \
     Cslib.Logic.WordMSO.decidableS1SValid; finite ranked-tree MSO (Theorem 3.6) is proved as \
     Cslib.Logic.TreeMSO.definable_iff_isRegular, and Rabin infinite-tree complementation and \
     S2S decidability as Cslib.Automata.Tree.ParityTreeAutomaton.language_compl and \
-    Cslib.Logic.S2S.s2sValidTest_eq_true_iff. Exact \
-    primary-source theorem numbers and page locators remain unverified."
+    Cslib.Logic.S2S.s2sValidTest_eq_true_iff."
 
 register_result "rabin-infinite-tree-automata" where
   title := "Infinite binary tree automata: parity-game emptiness, Rabin's regular-tree basis \

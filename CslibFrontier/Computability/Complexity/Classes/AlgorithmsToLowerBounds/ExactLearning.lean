@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
 public import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
+import CslibFrontier.Computability.Circuit.Boolean.UniformTM
 import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Circuit.Encoding.Layer
@@ -295,15 +295,6 @@ end BoolCircuitDecoder
 
 /-! ### Adversarial `MQ + EQ` simulator -/
 
-/-- Evaluate the single output wire of a decoded De Morgan circuit code on bitstring `z`. -/
-private def evalCodeBit (code : List (Boolean.Op × List ℕ) × List ℕ) (z : List Bool) : Bool :=
-  Boolean.evalOutput z code.1 (code.2.getD 0 0)
-
-private theorem evalCodeBit_circuit {n : ℕ} (H : Circuit signature n 1) (x : BitString n) :
-    evalCodeBit H.code (List.ofFn x) = H.eval interpretation x 0 := by
-  rw [evalCodeBit, Circuit.eval_eq_evalOutput]
-  simp [Circuit.code]
-
 /-- Find the first `i ≤ M.length` whose `n`-bit string `lowBits n i` is absent from `M`. -/
 private def findFresh (n : ℕ) (M : List (List Bool × Bool)) : List Bool :=
   match (List.range (M.length + 1)).find?
@@ -358,11 +349,11 @@ private def advStepBranch {k : ℕ} {State : Type}
     match decodeValidBoolCircuit n w with
     | none => (st.1.receive .eq next [false], st.2)
     | some code =>
-      match st.2.find? fun p => evalCodeBit code p.1 != p.2 with
+      match st.2.find? fun p => evalSingleCode code p.1 != p.2 with
       | some p => (st.1.receive .eq next (true :: p.1), st.2)
       | none =>
         let z := findFresh n st.2
-        (st.1.receive .eq next (true :: z), st.2 ++ [(z, !evalCodeBit code z)])
+        (st.1.receive .eq next (true :: z), st.2 ++ [(z, !evalSingleCode code z)])
 
 /-- One step of the adversarial `(MQ, EQ)` simulator on `(cfg, M)`. -/
 private def advStep {k : ℕ} {State : Type}
@@ -377,11 +368,11 @@ private def advFinalize (n : ℕ) (out : List Bool) (M : List (List Bool × Bool
   match decodeValidBoolCircuit n out with
   | none => M
   | some code =>
-    match M.find? fun p => evalCodeBit code p.1 != p.2 with
+    match M.find? fun p => evalSingleCode code p.1 != p.2 with
     | some _ => M
     | none =>
       let z := findFresh n M
-      M ++ [(z, !evalCodeBit code z)]
+      M ++ [(z, !evalSingleCode code z)]
 
 /-- Unconditional storage invariant maintained by `advStep`: configuration `SpaceBound`,
 `M.length ≤ steps`, and every key in `M` has length `n`. -/
@@ -457,7 +448,7 @@ private theorem advStep_space_step {k : ℕ} {State : Type}
       | none => exact advStep_noop_inv h (h.space.receive .eq next [false] (by simp))
       | some code =>
         dsimp only
-        cases hfind : st.2.find? (fun p => evalCodeBit code p.1 != p.2) with
+        cases hfind : st.2.find? (fun p => evalSingleCode code p.1 != p.2) with
         | some p =>
           exact advStep_noop_inv h (h.space.receive .eq next (true :: p.1)
             (by simp [h.key_len p (List.mem_of_find?_eq_some hfind)]))
@@ -520,7 +511,7 @@ private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Boo
       simp [hout, decodeValidBoolCircuit_encCircuit] at hdec⟩
   | some code =>
     dsimp only
-    cases hfind : M.find? (fun p => evalCodeBit code p.1 != p.2) with
+    cases hfind : M.find? (fun p => evalSingleCode code p.1 != p.2) with
     | some p =>
       dsimp only
       have hnet := List.find?_some hfind
@@ -529,7 +520,7 @@ private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Boo
         Option.some.inj ((decodeValidBoolCircuit_encCircuit H).symm.trans (hout ▸ hdec))
       simpa [BitString.ofFn_ofList (hkey p (List.mem_of_find?_eq_some hfind)),
         (List.lookup_eq_some_iff_mem hnodup).mpr (List.mem_of_find?_eq_some hfind),
-        ← evalCodeBit_circuit] using bne_iff_ne.mp hnet
+        ← evalSingleCode_code] using bne_iff_ne.mp hnet
     | none =>
       dsimp only
       have hfresh := findFresh_not_mem hM
@@ -538,7 +529,7 @@ private theorem advFinalize_spec {n : ℕ} {out : List Bool} {M : List (List Boo
       obtain rfl : H.code = code :=
         Option.some.inj ((decodeValidBoolCircuit_encCircuit H).symm.trans (hout ▸ hdec))
       simp [BitString.ofFn_ofList (length_findFresh n M), List.lookup_append,
-        List.lookup_eq_none_of_forall_ne hfresh, ← evalCodeBit_circuit]
+        List.lookup_eq_none_of_forall_ne hfresh, ← evalSingleCode_code]
 
 /-- Stateless oracle derived from the completed adversarial table `M_done`, agreeing step-for-step
 with the online adversarial simulation. -/
@@ -549,12 +540,12 @@ private noncomputable def statelessAdvOracle (n : ℕ) (M_done : List (List Bool
     match decodeValidBoolCircuit n w with
     | none => [false]
     | some code =>
-      match M_done.find? fun p => evalCodeBit code p.1 != p.2 with
+      match M_done.find? fun p => evalSingleCode code p.1 != p.2 with
       | some p => true :: p.1
       | none =>
         open Classical in
         if h : ∃ z : BitString n,
-            evalCodeBit code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false then
+            evalSingleCode code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false then
           true :: List.ofFn h.choose
         else [false]
 
@@ -563,30 +554,32 @@ private theorem validExactOracle_statelessAdvOracle {n : ℕ} {M_done : List (Li
     ValidExactOracle n (fun x : BitString n => (M_done.lookup (List.ofFn x)).getD false)
       (statelessAdvOracle n M_done) := by
   have hmem_eval (H : Circuit signature n 1) {p : List Bool × Bool} (hp : p ∈ M_done) :
-      H.eval interpretation (BitString.ofList n p.1) 0 = evalCodeBit H.code p.1 ∧
+      H.eval interpretation (BitString.ofList n p.1) 0 = evalSingleCode H.code p.1 ∧
         (M_done.lookup (List.ofFn (BitString.ofList n p.1))).getD false = p.2 := by
     simp [BitString.ofFn_ofList (hkey p hp), (List.lookup_eq_some_iff_mem hnodup).mpr hp,
-      ← evalCodeBit_circuit]
+      ← evalSingleCode_code]
   refine ⟨fun q => by
       simp only [statelessAdvOracle]
       split_ifs with hq <;> [rw [BitString.ofFn_ofList hq]; rfl],
     fun H hH => ?_, fun H hH => ?_,
     fun w hw => by simp only [statelessAdvOracle, decodeValidBoolCircuit_eq_none_of_not_enc hw]⟩
-  · have hnone : M_done.find? (fun p => evalCodeBit H.code p.1 != p.2) = none :=
+  · have hnone : M_done.find? (fun p => evalSingleCode H.code p.1 != p.2) = none :=
       List.find?_eq_none.mpr fun p hp => by
         simpa [← (hmem_eval H hp).1, ← (hmem_eval H hp).2] using hH (BitString.ofList n p.1)
-    simp [statelessAdvOracle, decodeValidBoolCircuit_encCircuit, hnone, evalCodeBit_circuit, hH]
+    simp [statelessAdvOracle, decodeValidBoolCircuit_encCircuit, hnone, hH]
   · simp only [statelessAdvOracle, decodeValidBoolCircuit_encCircuit]
-    cases hf : M_done.find? (fun p => evalCodeBit H.code p.1 != p.2) with
+    cases hf : M_done.find? (fun p => evalSingleCode H.code p.1 != p.2) with
     | some p =>
       have hnet := List.find?_some hf
       have hp := List.mem_of_find?_eq_some hf
       exact ⟨BitString.ofList n p.1, by rw [BitString.ofFn_ofList (hkey p hp)],
         by simpa [(hmem_eval H hp).1, (hmem_eval H hp).2] using bne_iff_ne.mp hnet⟩
     | none =>
-      have hex : ∃ z, evalCodeBit H.code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false :=
-        hH.imp fun x hx => by rwa [evalCodeBit_circuit]
-      exact ⟨hex.choose, by simp [hex], by simpa only [evalCodeBit_circuit] using hex.choose_spec⟩
+      have hex : ∃ z,
+          evalSingleCode H.code (List.ofFn z) ≠ (M_done.lookup (List.ofFn z)).getD false :=
+        hH.imp fun x hx => by rwa [evalSingleCode_code]
+      exact ⟨hex.choose, by simp only [hex, ↓reduceDIte],
+        by simpa only [evalSingleCode_code] using hex.choose_spec⟩
 
 /-- One-step agreement between `advStep` and `machine.answerStep (statelessAdvOracle n M_done)`
 whenever `(advStep machine n st).2` is a prefix of `M_done`. -/
@@ -618,7 +611,7 @@ private theorem advStep_fst_eq_answerStep_of_prefix {k : ℕ} {State : Type}
         cases hdec : decodeValidBoolCircuit n (st.1.channels .eq).1 with
         | none => rfl
         | some code =>
-          cases hf : st.2.find? (fun p => evalCodeBit code p.1 != p.2) <;>
+          cases hf : st.2.find? (fun p => evalSingleCode code p.1 != p.2) <;>
             simp only [hdec, hf] at hpref <;>
             simp [hpref, List.append_assoc, List.find?_append, hf]
 
@@ -661,13 +654,6 @@ private theorem computableInPolyTime_findFresh :
       (unary_to_binary.comp (snd encUnary encUnary))
   realize_ppt [findFresh]
 
-private theorem computableInPolyTime_evalCodeBit :
-    ComputableInPolyTime
-      (fun p : (List (Boolean.Op × List ℕ) × List ℕ) × List Bool => evalCodeBit p.1 p.2)
-      (encProd Boolean.encCode encBits) encBool :=
-  Boolean.computableInPolyTime_evalOutput (snd Boolean.encCode encBits)
-    (by realize_ppt) (by realize_ppt)
-
 private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite State]
     (machine : MultiTapePTM k Bool State ExactQueryOp) :
     ComputableInPolyTime
@@ -676,7 +662,6 @@ private theorem computableInPolyTime_advStep {k : ℕ} {State : Type} [Finite St
       (encProd encUnary (encProd encFiniteConfig (encList (encProd encBits encBool))))
       (encProd encFiniteConfig (encList (encProd encBits encBool))) := by
   have hdec := computableInPolyTime_decodeValidBoolCircuit
-  have heval := computableInPolyTime_evalCodeBit
   have hfresh := computableInPolyTime_findFresh
   have hloc := machine.localStep_pt
   have hpq := machine.pendingQuery_pt
@@ -698,7 +683,6 @@ private theorem computableInPolyTime_advFinalize :
       (encProd (encProd encUnary encBits) (encList (encProd encBits encBool)))
       (encList (encProd encBits encBool)) := by
   have hdec := computableInPolyTime_decodeValidBoolCircuit
-  have heval := computableInPolyTime_evalCodeBit
   have hfresh := computableInPolyTime_findFresh
   realize_ppt [advFinalize]
 
