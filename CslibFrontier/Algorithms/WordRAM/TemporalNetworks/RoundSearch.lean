@@ -59,7 +59,7 @@ word_enc_structure searchMemoryWords : SearchMemory where
   table : blockWords
 
 /-- **The adjacency arrays of the search edges are those of the reduced graph.** -/
-theorem edgeAdjacency_searchEdges (A : List (Fin n × Fin n × ℤ)) (h Δ : Fin n → ℤ)
+private theorem edgeAdjacency_searchEdges (A : List (Fin n × Fin n × ℤ)) (h Δ : Fin n → ℤ)
     (S : List (Fin n × ℤ)) (C : ℤ) :
     edgeAdjacency (STNU.Tables.searchEdges A h Δ S C) =
       reducedGraph (STNU.Tables.arcsOut A) h Δ S C := by

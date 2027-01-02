@@ -17,7 +17,7 @@ import CslibFrontier.Tactic.Realize
 
 `closingEdgesProg` and `repairEdgesProg` write the edges of the graphs on which the two searches of
 a round run: the bounds, the first distances and the arcs. `adjacencyArraysProg` turns them into
-those graphs (`edgeAdjacency_searchEdges`).
+those graphs (`adjacencyArraysProg_spec`).
 
 ## Main results
 
