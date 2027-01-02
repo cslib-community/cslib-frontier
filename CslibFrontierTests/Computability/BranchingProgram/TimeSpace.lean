@@ -360,7 +360,7 @@ theorem bns_twoPass_pow36_forces_width_ge_nine {W : ℕ} (hW : 1 ≤ W) :
     norm_num at h
     exact hwidth_of_clog (by omega)
 
-/-- Boundary witness at `t = 1` (`n = 256`, `T = 256`), where `8 * T = n * Nat.clog 2 n`
+/-- Boundary witness at `r = 1` (`n = 256`, `T = 256`), where `8 * T = n * Nat.clog 2 n`
 (the `T = (1 / 8) * n * log_2 n` threshold): both hypotheses hold with `d = 4`, `bw = 9`,
 `m = 1`, and both the deterministic and randomized BNS inequalities allow `W = 2`. -/
 theorem bns_threshold_256_allows_width_two :

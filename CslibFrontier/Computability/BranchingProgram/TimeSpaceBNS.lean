@@ -27,8 +27,9 @@ import Mathlib.Tactic.Ring
 Unconditional finite time-space tradeoffs for deterministic and fixed-schedule randomized
 oblivious branching programs on an explicit pointer-indexed generalized inner product language
 `labeledGIPLang`, using a `k = d + 1 = Θ(T / n)` greedy-packing and Hall block-avoidance
-construction inspired by Babai, Nisan, and Szegedy [BabaiNisanSzegedy1992] and Jukna [Jukna2012].
-As an informal consequence of the finite inequalities below, this construction yields the
+construction inspired by Babai, Nisan, and Szegedy [BabaiNisanSzegedy1992] (with NOF GIP and
+Alon-Maass background in Jukna [Jukna2012], Sections 5.6 and 15.5). As an informal consequence
+of the finite inequalities below, this construction yields the
 `T = Ω(n log(n / (log n · log W)))` regime (which becomes trivial by `T = (1 / 8) * n * log_2 n`
 and incurs a `1 / log n` pointer-encoding factor at `T = O(n)`), not the full
 `T = Ω(n log^2(n / S))` / `Ω(n log^2 n)` regime of [BabaiNisanSzegedy1992]:
@@ -76,7 +77,8 @@ and incurs a `1 / log n` pointer-encoding factor at `T = O(n)`), not the full
    `W ≥ 2 ^ Ω(n / (r ^ 3 * 4 ^ (4 * r) * log n))` (i.e. `256 ^ r` in the denominator, with a
    `1 / log n` pointer-encoding factor), and polynomial width `W ≤ n ^ c` forces superlinear time
    `T = Ω(n * log n)`. Because `k = d + 1 = Θ(T / n)`, the finite inequalities become trivial by
-   `T = (1 / 8) * n * log_2 n` (where `4 ^ (d + 1) ≥ 4 * n > 2 * m`) and do not capture the full
+   `T = (1 / 8) * n * log_2 n` (where `d + 1 > (1 / 2) * log_2 n` gives `4 ^ (d + 1) > n > 2 * m`,
+   trivial at `W = 1` randomized and `W = 2` deterministic) and do not capture the full
    `T = Ω(n log^2(n / S))` / `Ω(n log^2 n)` regime of [BabaiNisanSzegedy1992].
 
 ## Main definitions
@@ -103,15 +105,17 @@ and incurs a `1 / log n` pointer-encoding factor at `T = O(n)`), not the full
 * `Cslib.BranchingPrograms.labeledGIPLang_mem_P`: `labeledGIPLang ∈ P encBits`.
 * `Cslib.BranchingPrograms.bns_obliviousBP_timeSpace_tradeoff`,
   `Cslib.BranchingPrograms.bns_branchingProgram_timeSpace_tradeoff`,
-  `Cslib.BranchingPrograms.bns_randomizedObliviousBP_timeSpace_tradeoff`: Babai–Nisan–Szegedy
-  deterministic (including canonical `BranchingProgram`) and `1 / 3`-error randomized time–space
-  tradeoffs on `labeledGIPSlice`.
+  `Cslib.BranchingPrograms.bns_randomizedObliviousBP_timeSpace_tradeoff`:
+  Babai-Nisan-Szegedy-style `k = d + 1 = Θ(T / n)` deterministic (including canonical
+  `BranchingProgram`) and `1 / 3`-error randomized time-space tradeoffs on `labeledGIPSlice`.
 
 ## References
 
 * [L. Babai, N. Nisan and M. Szegedy, *Multiparty protocols, pseudorandom generators for logspace,
   and time-space trade-offs*][BabaiNisanSzegedy1992]
-* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*, Chapter 15][Jukna2012]
+* [S. Jukna, *Boolean Function Complexity: Advances and Frontiers*][Jukna2012] (background only
+  for Section 5.6 on NOF generalized inner product and Section 15.5 on Alon-Maass tradeoffs; does
+  not contain this BNS oblivious branching-program time-space tradeoff)
 -/
 
 public section

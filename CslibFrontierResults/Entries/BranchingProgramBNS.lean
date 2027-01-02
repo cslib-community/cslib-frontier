@@ -17,10 +17,8 @@ register_result "babai-nisan-szegedy-oblivious-bp-timespace" where
   title := "Babai-Nisan-Szegedy-style T = Omega(n log(n / (log n * log W))) time-space \
     tradeoffs for oblivious branching programs (k = Theta(T / n) regime)"
   topic := "circuit complexity"
-  sources := [
-    { paper := BabaiNisanSzegedy1992, theorem := unverified, locator := unverified },
-    { paper := Jukna2012, theorem := unverified, locator := unverified }
-  ]
+  original := true
+  sources := []
   theorems := [
     Cslib.BranchingPrograms.bns_obliviousBP_timeSpace_tradeoff,
     Cslib.BranchingPrograms.bns_branchingProgram_timeSpace_tradeoff,
@@ -30,12 +28,16 @@ register_result "babai-nisan-szegedy-oblivious-bp-timespace" where
     Cslib.BranchingPrograms.labeledGIPLang_mem_P
   ]
   review := .recorded
-  reviewNote := "AI primary-source check blocked (source unavailable; not yet verified): \
-    BabaiNisanSzegedy1992 (JCSS 45(2):204-232) is paywalled and unavailable, and retrieved \
-    Jukna2012 (bool-V7.pdf, SHA-256 c8eef126) does not contain the BNS oblivious BP time-space \
-    tradeoff (only NOF GIP in section 5.6 and Alon-Maass in section 15.5); scope narrowed to \
-    the k = d + 1 = Theta(T / n) regime. Not human review."
-  scope := "Unconditional Babai-Nisan-Szegedy-style time-space tradeoffs on the explicit \
+  reviewNote := "Registered as an independent formulation (original := true, sources := []) for \
+    the k = d + 1 = Theta(T / n) greedy-packing/Hall regime rather than claiming source coverage \
+    of BabaiNisanSzegedy1992. Literature credit and unresolved correspondence: \
+    BabaiNisanSzegedy1992 (JCSS 45(2):204-232) is paywalled and unavailable for primary-source \
+    verification, and retrieved Jukna2012 (bool-V7.pdf, SHA-256 c8eef126) is background only \
+    (NOF GIP in Section 5.6 and Alon-Maass in Section 15.5) and does not contain this BNS \
+    oblivious BP time-space tradeoff. Not human review."
+  scope := "Independent Babai-Nisan-Szegedy-style time-space tradeoffs (inspired by \
+    BabaiNisanSzegedy1992, with NOF GIP and Alon-Maass background in Jukna2012 Sections 5.6 and \
+    15.5; correspondence with full BabaiNisanSzegedy1992 remains open) on the explicit \
     pointer-indexed generalized inner product slice labeledGIPSlice n : BitString n -> Bool \
     (whose language labeledGIPLang is in Complexity.P encBits via labeledGIPLang_mem_P, \
     splitting n bits into n / 2 data bits and n - n / 2 control bits with field width \
@@ -50,8 +52,9 @@ register_result "babai-nisan-szegedy-oblivious-bp-timespace" where
     2 * m < 4 ^ (d + 1) * ((4 * d ^ 2 + 1) * Nat.clog 2 W + 2) (1 / 3-error randomized). \
     Regime limitation: this k = d + 1 = Theta(T / n) greedy-packing/Hall construction yields \
     only the informal asymptotic regime T = Omega(n log(n / (log n * log W))) (trivial by \
-    T = (1 / 8) * n * log_2 n, where 4 ^ (d + 1) >= 4 * n > 2 * m, with a 1 / log n \
-    pointer-encoding loss at T = O(n) and constant-pass denominator 4 ^ (4 * r) = 256 ^ r \
-    from d = 4 * r), not the full T = Omega(n log^2(n / S)) / Omega(n log^2 n) regime of \
-    Babai-Nisan-Szegedy (1992). General non-oblivious branching programs and variable-schedule \
-    randomized oblivious BPs are also outside scope."
+    T = (1 / 8) * n * log_2 n, where d + 1 > (1 / 2) * log_2 n gives 4 ^ (d + 1) > n > 2 * m, \
+    trivial at W = 1 randomized and W = 2 deterministic; with a 1 / log n pointer-encoding loss \
+    at T = O(n) and constant-pass denominator 4 ^ (4 * r) = 256 ^ r from d = 4 * r), not the \
+    full T = Omega(n log^2(n / S)) / Omega(n log^2 n) regime of BabaiNisanSzegedy1992. General \
+    non-oblivious branching programs and variable-schedule randomized oblivious BPs are also \
+    outside scope."
