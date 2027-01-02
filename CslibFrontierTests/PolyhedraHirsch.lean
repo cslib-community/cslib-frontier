@@ -105,7 +105,7 @@ theorem used_eq_univ : squareSystem.used = univ := by
 
 theorem square_facetCount : square.facetCount = 4 := by
   rw [RationalHPolytope.facetCount, isRegular.ncard_facets, used_eq_univ, ncard_univ]
-  simp
+  simp [Nat.card_eq_fintype_card]
 
 example : IsPolytope square.body := square.isPolytope
 

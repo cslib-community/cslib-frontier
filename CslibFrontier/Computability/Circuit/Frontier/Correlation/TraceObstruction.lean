@@ -94,7 +94,7 @@ private theorem ncard_mul_pow_le {A : Set (Fin n → Bool)} (X : Set (Fin n))
     (h : InjOn X.domRestrict A) {r : ℕ} (hr : r ≤ Xᶜ.ncard) :
     A.ncard * 2 ^ r ≤ 2 ^ n := by
   refine (Nat.mul_le_mul_right _ (by
-    simpa [Nat.card_fun, Fintype.card_bool] using
+    simpa [Nat.card_fun, Nat.card_eq_fintype_card (α := Bool)] using
       ncard_le_ncard_of_injOn X.domRestrict (fun _ _ => mem_univ _) h)).trans ?_
   rw [← pow_add]
   exact Nat.pow_le_pow_right (by decide)
@@ -124,7 +124,7 @@ private theorem state_mass (h : HasIntersectingTraceDifferences c I)
   · rw [show M.cutRank univ = 0 from Nat.eq_zero_of_le_zero (by
       rw [← M.cutRank_transpose_compl, compl_univ, ← ncard_empty (Fin n)]
       exact Mᵀ.cutRank_le_ncard _)]
-    simpa using A.ncard_le_card
+    simpa [Nat.card_eq_fintype_card] using A.ncard_le_card
 
 /-- The separator estimate is at least one for every cover outside the exception set.
 Layouts and layers may depend on the output. For a quadratic target take its polar
@@ -147,7 +147,7 @@ theorem one_le_frontierSeparator_bound (h : HasIntersectingTraceDifferences c I)
   have he : 1 - δ = (Dᶜ.ncard : ℝ) / 2 ^ n := by
     rw [sub_eq_iff_eq_add, ← add_div, ← Nat.cast_add, add_comm Dᶜ.ncard,
       show D.ncard + Dᶜ.ncard = 2 ^ n by
-        simpa [Nat.card_fun, Fintype.card_bool] using ncard_add_ncard_compl D,
+        simpa [Nat.card_eq_fintype_card] using ncard_add_ncard_compl D,
       Nat.cast_pow, Nat.cast_ofNat, div_self (by positivity)]
   rw [add_comm, ← sub_le_iff_le_add, he]
   refine Real.le_sqrt_of_sq_le ?_

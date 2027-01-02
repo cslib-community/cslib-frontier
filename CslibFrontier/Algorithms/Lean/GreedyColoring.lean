@@ -330,8 +330,9 @@ theorem lt_of_coloring {order : List V}
     greedy adj order v < k := by
   obtain ⟨s, hs, hc, hbound⟩ := exists_clique hadj horder hv
   have hcard : s.card ≤ k := by
-    simpa using c.colorable.card_le_of_pairwise_adj (fun w : s => ⟨w, hs w w.property⟩)
-      fun a b hab => hc a.property b.property (Subtype.coe_ne_coe.mpr hab)
+    simpa only [Nat.card_eq_finsetCard, Fintype.card_fin] using
+      c.colorable.card_le_of_pairwise_adj (fun w : s => ⟨w, hs w w.property⟩)
+        fun a b hab => hc a.property b.property (Subtype.coe_ne_coe.mpr hab)
   exact hbound.trans_le hcard
 
 /-- On a finite ambient graph, greedy coloring along a perfect elimination order is bounded

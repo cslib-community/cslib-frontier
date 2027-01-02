@@ -207,8 +207,8 @@ theorem coeff_eq_card_bit_records (w : ℕ) (hm : n * 2 ≤ 2 ^ w) (hs : s < 2 ^
     (word : A → P → Fin n → Bool)
     (ν : Param (n * 2) s n →₀ ℕ) :
     (wiringPolynomial s word).coeff ν = (Nat.card {z // Accepts s w word ν z} : ℤ) := by
-  rw [coeff_wiringPolynomial, ← Nat.card_congr (wiringEquiv w hm hs word ν)]
-  simp
+  rw [coeff_wiringPolynomial, ← Nat.card_congr (wiringEquiv w hm hs word ν),
+    Nat.card_eq_finsetCard]
 
 end RecordWords
 

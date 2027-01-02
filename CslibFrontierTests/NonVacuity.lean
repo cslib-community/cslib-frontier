@@ -408,7 +408,7 @@ open Cslib.Circuits.Frontier Set
 /-- The hypotheses of the frontier counting lemma can be met: all strings of one bit form a
 `2`-rectangle-free set with at least two elements. -/
 example : RectangleFree (univ : Set (Fin 1 → Bool)) 2 ∧ 2 ≤ (univ : Set (Fin 1 → Bool)).ncard := by
-  refine ⟨rectangleFree_iff.mpr fun X A B _ => ?_, by simp⟩
+  refine ⟨rectangleFree_iff.mpr fun X A B _ => ?_, by simp [Nat.card_eq_fintype_card]⟩
   by_cases h : (0 : Fin 1) ∈ X
   · right
     have : Subsingleton (↥Xᶜ → Bool) :=
@@ -574,7 +574,8 @@ example : ∃ (c : Circuit (fullSignature 8 Bool) 8 1) (S : Set (Fin 8 → Bool)
   · -- The eight unit vectors lie in `S`.
     let e (i : Fin 8) : Fin 8 → Bool := fun j => decide (j = i)
     have he : Function.Injective e := fun i i' h => by simpa [e] using congrFun h i
-    calc Nat.card Bool * 2 ^ 2 = (range e).ncard := by simp [ncard_range_of_injective he]
+    calc Nat.card Bool * 2 ^ 2 = (range e).ncard := by
+          simp [ncard_range_of_injective he, Nat.card_eq_fintype_card]
       _ ≤ S.ncard := ncard_le_ncard (range_subset_iff.mpr fun i => by simp [S, e]) (toFinite _)
 
 /-- The hypotheses of the spanning-tree layout theorem can be met: one edge between two vertices
@@ -725,7 +726,7 @@ example : ∃ N₀ : ℕ, ∀ m : ℕ, N₀ < 2 * m → ∃ σ : Layout (Fin m �
       (Gaussian.gaussianCoefficient + 1) * Nat.card (Fin m × Bool) := by
   obtain ⟨N₀, hN₀⟩ := Gaussian.exists_width_le_gaussianCoefficient one_pos
   exact ⟨N₀, fun m hm => hN₀ _ _ _ (thetaGraphs_loopless m) (ncard_incidenceSet_thetaGraphs m)
-    (by simpa [mul_comm] using hm)⟩
+    (by simpa [Nat.card_eq_fintype_card, mul_comm] using hm)⟩
 
 end FrontierGaussian
 

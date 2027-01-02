@@ -200,7 +200,7 @@ theorem rationalize {Space Row : Type} [NormedAddCommGroup Space] [NormedSpace �
   refine ⟨poly, objective, reg, reg.dim_body poly.nonempty, ?_, ?_⟩
   · change (facets rat.sys.body).ncard ≤ _
     rw [reg.ncard_facets]
-    simpa using ncard_le_ncard (subset_univ rat.sys.used)
+    exact (ncard_le_card rat.sys.used).trans_eq Nat.card_eq_fintype_card
   · intro src dst hsep
     apply distance_of_cost poly reg hm hc' src dst
     exact hsep.trans (div_le_self (abs_nonneg _) hw)

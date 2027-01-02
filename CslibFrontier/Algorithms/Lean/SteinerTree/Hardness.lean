@@ -301,8 +301,7 @@ theorem exists_isVertexCover_of_isSteinerSubgraph {G : SimpleGraph V} [Decidable
         exact ((fromEdgeSet_adj _).mp hadj).1
     calc HW.edgeFinset.card = (HW.edgeFinset.map emb).card := (Finset.card_map emb).symm
       _ ≤ F.card := Finset.card_le_card hsub
-  have hW_natCard : Nat.card W = W.card := by simp
-  rw [hW_natCard] at hcard_le
+  rw [Nat.card_eq_finsetCard W] at hcard_le
   exact ⟨S, hS_vc, by omega⟩
 
 /-- **Exact combinatorial equivalence for Vertex Cover → unit-weight Steiner tree**:

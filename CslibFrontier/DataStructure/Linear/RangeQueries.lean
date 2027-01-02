@@ -78,7 +78,7 @@ private theorem pow_unfinished_le_card_residualSpace [Finite K] (S : Finset (I �
   classical
   let U : Finset I := Finset.univ \ completeBlocks S
   have hUcard : U.card = Nat.card I - (completeBlocks S).card := by
-    simp [U, Finset.card_sdiff_of_subset (Finset.subset_univ (completeBlocks S))]
+    simp [U, Finset.card_univ_sdiff, Nat.card_eq_fintype_card]
   have hmissing : ∀ i : U, ∃ j : J, (i.val, j) ∉ S := by
     intro i
     have hi := (Finset.mem_sdiff.mp i.property).2

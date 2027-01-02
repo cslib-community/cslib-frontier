@@ -127,7 +127,7 @@ theorem support [NeZero V] (r : plan.Rows) :
     let f : Bool × Position V → Port I B V := fun y => (i, if y.1 then some b else none, y.2)
     refine ⟨b, b, i, range f, ?_, ?_, ?_⟩
     · have hh := ncard_image_le (s := univ) (f := f)
-      simp [Position] at hh
+      simp [Position, Nat.card_eq_fintype_card] at hh
       omega
     · rintro _ ⟨⟨_ | _, pos⟩, rfl⟩ <;> simp [Forest.Port.role, roles, f]
     · apply plan.support_of_vanish

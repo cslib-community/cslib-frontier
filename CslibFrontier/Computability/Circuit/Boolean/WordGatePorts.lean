@@ -89,8 +89,8 @@ theorem Circuit.exists_wordGatePorts {σ : Signature} {n w : ℕ} (c : Circuit �
     exists_boundedFanOut_gateEquations gate source
   let : Fintype β := Fintype.ofFinite β
   have hcard : Fintype.card β ≤ Fintype.card Word := by
-    rw [← Nat.card_eq_fintype_card (α := β)]
-    simpa [W, Word, Nat.card_eq_fintype_card] using hsize.trans (by simpa [W] using hroom)
+    calc Fintype.card β ≤ 5 * (n + c.size) := by simpa [W, Nat.card_eq_fintype_card] using hsize
+      _ ≤ Fintype.card Word := by simpa [Word] using hroom
   let emb : β ↪ Word := (Fintype.equivFin β).toEmbedding.trans
     ((Fin.castLEEmb hcard).trans (Fintype.equivFin Word).symm.toEmbedding)
   let wordGate := Function.extend emb gate' (fun _ => none)

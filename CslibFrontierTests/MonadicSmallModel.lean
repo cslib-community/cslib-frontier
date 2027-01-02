@@ -125,7 +125,7 @@ theorem four_le_card_of_realize_allColors {M : Type} [Finite M] [lang.Structure 
     · exact ⟨c, by simp [f, hc.1, hc.2]⟩
     · exact ⟨b, by simp [f, hb.1, hb.2]⟩
     · exact ⟨a, by simp [f, ha.1, ha.2]⟩
-  simpa using Nat.card_le_card_of_surjective f hf
+  simpa [Nat.card_eq_fintype_card (α := Bool)] using Nat.card_le_card_of_surjective f hf
 
 /-- The factor `max q 1` matters: `⊤` has quantifier rank `0` and holds in `ℕ`, so it has a model
 on some `Fin (n + 1)` within the bound `max 0 1 * 2 ^ k`, but no `Fin (n + 1)` is within

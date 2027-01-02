@@ -661,7 +661,7 @@ theorem two_pow_le_of_mem_DirHamCycle (hm : 0 < m) (h : G ∈ DirHamCycle) :
       Option.map_some, Option.bind_some, List.getElem?_range j.isLt, Nat.zero_add,
       Option.some.injEq, extend, i.isLt, j.isLt, and_self, ↓reduceDIte] at this
     exact this
-  calc 2 ^ (m * n) = Nat.card (Fin n → Fin m → Bool) := by simp [pow_mul]
+  calc 2 ^ (m * n) = Nat.card (Fin n → Fin m → Bool) := by simp [Nat.card_eq_fintype_card, pow_mul]
     _ = (Set.range F).ncard := by
         rw [← Set.image_univ, Set.ncard_image_of_injective _ hF, Set.ncard_univ]
     _ ≤ SharpCycle (gadgetGraph m G) := Set.ncard_le_ncard

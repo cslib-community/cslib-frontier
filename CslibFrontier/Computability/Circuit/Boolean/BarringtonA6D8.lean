@@ -342,7 +342,7 @@ theorem card_closure_eq_eight :
         · exact ⟨(true, false, false), by simp [elem]⟩
       exact ⟨p, Subtype.ext hp⟩
   rw [← Nat.card_eq_of_bijective f hbij]
-  simp
+  simp [Nat.card_eq_fintype_card]
 
 /-- `L₀` is central in `D₈`, so `⁅x, y⁆ = 1` for `x ∈ L₀` and `y ∈ R₀ ∪ R₁`. -/
 theorem commutator_eq_one_of_mem_leftZero {x y : G} (hx : x ∈ D.leftZero)

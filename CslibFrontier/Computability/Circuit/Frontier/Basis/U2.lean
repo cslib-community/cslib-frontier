@@ -437,7 +437,7 @@ theorem eventually_agreement_le_u2 {p B_pair : ℝ} (hBp : 0 < B_pair)
         (maxDegreeLE le_rfl (hU2.fanInAtMost_two c)) (ncard_readAt_le I _) (K := K' n)
         hu.le hD))
     have hagr := agreement_le (bound_acc Acc) (bound_acc Accᶜ)
-    rw [show (Nat.card (Fin n → Bool) : ℝ) = (2 : ℝ) ^ n by simp,
+    rw [show (Nat.card (Fin n → Bool) : ℝ) = (2 : ℝ) ^ n by simp [Nat.card_eq_fintype_card],
       show (1 + 2 * b n) / 2 = 1 / 2 + b n by ring,
       show (R_res + R_res) / (2 * (2 : ℝ) ^ n) = R_res / (2 : ℝ) ^ n by ring] at hagr
     refine hagr.trans (add_le_add_right (div_pow_le_exp le_rfl (by positivity) hμ.le ?_) _)

@@ -98,7 +98,7 @@ public theorem exists_slicedTaggedPermutationNetwork {R V E : Type} [CommSemirin
     (slicePort_surjective (h := h) (k := k) (t := t) hr)
   have hslots : Nat.card (Σ _ : Fin r, Fin t × RoutingBit h k) =
       r * Nat.card (Fin t × RoutingBit h k) := by
-    simp
+    simp [Nat.card_sigma]
   have hvol : D.volume = r * N.volume := by simp [D, volume_disjointUnion]
   calc
     P.volume ≤ 3 * (2 * Nat.card (Fin t × RoutingBit h (r * k)) +

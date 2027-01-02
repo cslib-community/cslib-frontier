@@ -158,7 +158,7 @@ theorem numericalGenusZero_permutationRotation {n : ℕ} (f : Perm (Fin n)) :
     ⟨Quotient.mk _ (permutationDartEquiv f (i, b)),
       permutationDartEquiv f (i, b), hcomp b, rfl⟩
   have hF : 2 ≤ Nat.card (ComponentFace r (permutationDartEquiv f (i, s)).vertex) := by
-    simpa using Nat.card_le_card_of_injective toFace
+    simpa [Nat.card_eq_fintype_card (α := Bool)] using Nat.card_le_card_of_injective toFace
       fun b c h => sameFace_side_eq f i i b c (Quotient.exact (congrArg Subtype.val h))
   have hVE := Nat.card_congr
     (componentEdgeVertexEquiv f (permutationDartEquiv f (i, s)).vertex)

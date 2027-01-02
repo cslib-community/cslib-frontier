@@ -131,7 +131,7 @@ theorem Bank.Schedules.drives {bank client : Bank}
   intro clock res hc hf hcl hrl cost bc br ep
   have hm : 0 < Fintype.card res.prog.Coord := by
     have := hrl _ res.prog.allViable
-    simpa using lt_of_le_of_lt (Nat.zero_le limit) this
+    simpa [Nat.card_eq_fintype_card] using lt_of_le_of_lt (Nat.zero_le limit) this
   have hsize : 0 < size := by omega
   have hwin : 0 < windows := by omega
   obtain ⟨sch, ha, hv, ht, hsp⟩ := sched res.prog hf.1 hm (size ^ 2) (by positivity) ep

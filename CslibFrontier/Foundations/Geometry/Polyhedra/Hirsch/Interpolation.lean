@@ -45,7 +45,8 @@ variable {T : Type*} [Fintype T] {L V K : ℕ} {code : Bundles L V}
 
 /-- Time-order rank `|{s | time s < time t}|` of `t` in `Fin (Fintype.card T + 1)`. -/
 private def rank (time : T → ℝ) (t : T) : Fin (Fintype.card T + 1) :=
-  ⟨{s | time s < time t}.ncard, by simpa using ncard_le_card {s | time s < time t}⟩
+  ⟨{s | time s < time t}.ncard, by
+    simpa [Nat.card_eq_fintype_card] using ncard_le_card {s | time s < time t}⟩
 
 /-- Strict monotonicity of `rank time` with respect to `time`. -/
 private theorem rank_lt {s t : T} (h : time s < time t) : rank time s < rank time t := by

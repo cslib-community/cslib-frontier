@@ -88,7 +88,7 @@ theorem ncard_restriction_le_two_pow (C : ConceptClass α Bool) {m : ℕ} (x : F
     (restriction C x).ncard ≤ 2 ^ m := by
   calc (restriction C x).ncard ≤ (Set.univ : Set (Fin m → Bool)).ncard :=
         Set.ncard_le_ncard (Set.subset_univ _)
-    _ = 2 ^ m := by simp [Set.ncard_univ]
+    _ = 2 ^ m := by simp [Set.ncard_univ, Nat.card_eq_fintype_card]
 
 theorem bddAbove_range_ncard_restriction (C : ConceptClass α Bool) (m : ℕ) :
     BddAbove (Set.range fun x : Fin m → α => (restriction C x).ncard) :=
@@ -141,7 +141,8 @@ theorem growthFunction_eq_two_pow_of_setShatters {C : ConceptClass α Bool} {W :
       hx.eq_iff, exists_eq_right] at hmem
     have := hxW i
     cases hv : v i <;> cases hci : c (x i) <;> simp_all
-  calc 2 ^ W.card = (Set.univ : Set (Fin W.card → Bool)).ncard := by simp [Set.ncard_univ]
+  calc 2 ^ W.card = (Set.univ : Set (Fin W.card → Bool)).ncard := by
+        simp [Set.ncard_univ, Nat.card_eq_fintype_card]
     _ = (restriction C x).ncard := by rw [huniv]
     _ ≤ growthFunction C W.card := ncard_restriction_le_growthFunction C x
 

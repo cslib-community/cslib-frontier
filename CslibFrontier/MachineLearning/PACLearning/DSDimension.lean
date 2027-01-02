@@ -513,7 +513,7 @@ theorem GraphShatters.two_pow_card_le_natarajanSum [Fintype β] {C : ConceptClas
         fun ⟨_, j, hjs, hej⟩ => his (W.equivFin.symm.injective (Subtype.ext hej) ▸ hjs)⟩ hceq,
       fun his => h₀ (e i) ⟨(W.equivFin.symm i).property, i, his, rfl⟩⟩
   have hnc : 2 ^ W.card = (Set.univ : Set (Finset (Fin W.card))).ncard := by
-    simp [Set.ncard_univ]
+    simp [Set.ncard_univ, Nat.card_eq_fintype_card]
   exact hnc.trans_le <| (Set.ncard_le_ncard hsurj (Set.toFinite _)).trans <|
     (Set.ncard_image_le (Set.toFinite _)).trans (ncard_restriction_le_natarajanSum hd e)
 

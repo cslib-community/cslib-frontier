@@ -146,7 +146,7 @@ theorem anchor [NeZero N] [NeZero V] [Nonempty I] {eps : ℝ}
     have h₄ := (he _).trans (plan.gap_low i pos le_rfl)
     dsimp only at h₁ h₂
     linarith
-  simpa [S, Position, mul_comm] using ncard_le_ncard_of_injOn f (t := univ) (fun _ _ =>
-    mem_univ _) hinj
+  simpa [S, Position, Nat.card_eq_fintype_card, mul_comm] using
+    ncard_le_ncard_of_injOn f (t := univ) (fun _ _ => mem_univ _) hinj
 
 end Cslib.Polyhedra.Hirsch.Layer.Plan

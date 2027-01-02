@@ -64,10 +64,12 @@ theorem PrivateCoin.ecomplexityFun_equality_le_clog_add (n : ℕ) :
       PrivateCoin.ecomplexityFun (1 / 8 + 1 / 5)
         (equality : BitString n → BitString n → Bool) :=
     PrivateCoin.ecomplexity_anti (by norm_num)
+  have hcard : Nat.card (BitString n) ≤ 2 ^ n := by
+    rw [Nat.card_eq_fintype_card, BitString.card]
   have hnew := PrivateCoin.ecomplexity_le_add_clog
     (X := BitString n) (Y := BitString n) (Z := Bool)
     (R := fun x y z => equality x y = z) (A := Set.univ) (B := Set.univ)
-    (n := n) (by simp) (by simp) (ε := 1 / 8) (δ := 1 / 5) (by norm_num)
+    (n := n) hcard hcard (ε := 1 / 8) (δ := 1 / 5) (by norm_num)
   have hpub :
       PublicCoin.ecomplexityFun (1 / 8) (equality : BitString n → BitString n → Bool) ≤ 4 := by
     have h := PublicCoin.ecomplexityFun_equality_two_pow_le (X := BitString n) 3

@@ -72,7 +72,8 @@ private theorem length_encList_frames_le {st : List Frame} {P : ℕ}
     (by ring)
 
 private theorem length_encMode_lt (m : Mode) : (encMode m).length < 7 := by
-  simpa [encMode, Fintype.card_congr Mode.equiv] using length_encFinEnum_lt m
+  simpa [encMode, Nat.card_eq_fintype_card, Fintype.card_congr Mode.equiv] using
+    length_encFinEnum_lt m
 
 private theorem length_encTag_lt (t : Fin 7) : (encFinEnum (Fin 7) t).length < 7 := by
   simpa only [Nat.card_fin] using length_encFinEnum_lt t

@@ -159,7 +159,7 @@ theorem small_bounds (pkg : Package) (windows : ℕ) :
       (range fn).ncard ≤ windows * 2 * pkg.size := by
     intro α fn
     rw [← image_univ]
-    simpa [Package.size, mul_assoc] using
+    simpa [Package.size, Nat.card_eq_fintype_card, mul_assoc] using
       (ncard_image_le (f := fn) (s := univ))
   exact ⟨(ncard_insert_le ..).trans (Nat.add_le_add_right (aux _) 1),
     (aux _).trans (Nat.le_add_right ..)⟩

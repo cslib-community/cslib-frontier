@@ -164,7 +164,8 @@ theorem card_ports [Zero R] [One R] (mask : S → Lane) (occupied : Lane → S �
       subst v
       simp only [target, incoming, Equiv.symm_apply_apply, across_twice]
     right_inv := fun _ => rfl }
-  exact ⟨(Nat.card_congr out).trans (by simp), (Nat.card_congr inc).trans (by simp)⟩
+  have hbool : Nat.card Bool = 2 := by simp [Nat.card_eq_fintype_card]
+  exact ⟨(Nat.card_congr out).trans hbool, (Nat.card_congr inc).trans hbool⟩
 
 private abbrev unpack (x : Arc h → S → Bool) : ArcBits h S := fun k l b => x ((k, l), b)
 

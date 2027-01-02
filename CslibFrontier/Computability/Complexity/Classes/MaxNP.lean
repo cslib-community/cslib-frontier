@@ -96,7 +96,7 @@ noncomputable def score (b : MaxNPBlock L arity) (v : Vocabulary L) (a : Encoded
 /-- A single block's score never exceeds the total number of counted tuples on the domain. -/
 theorem score_le_pow (b : MaxNPBlock L arity) (v : Vocabulary L) (a : EncodedStructure)
     (tables : List (List Bool)) : b.score v a tables ≤ a.card ^ b.counted := by
-  have hcard : Nat.card (Fin b.counted → Fin a.card) = a.card ^ b.counted := by simp
+  have hcard : Nat.card (Fin b.counted → Fin a.card) = a.card ^ b.counted := by simp [Nat.card_fun]
   rw [score, ← hcard]
   exact Nat.card_le_card_of_injective Subtype.val Subtype.val_injective
 

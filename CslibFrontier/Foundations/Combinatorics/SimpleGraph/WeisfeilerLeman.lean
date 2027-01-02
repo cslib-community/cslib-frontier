@@ -305,7 +305,7 @@ theorem ker_wlColoring_eq {m : ℕ}
     Setoid.ker (G.wlColoring (k := k) m) =
       Setoid.ker (G.wlColoring (k := k)
         (Fintype.card V ^ k - blocks (Setoid.ker (G.wlColoring (k := k) 0)))) :=
-  have hcard : Nat.card (Fin k → V) = Fintype.card V ^ k := by simp
+  have hcard : Nat.card (Fin k → V) = Fintype.card V ^ k := by simp [Nat.card_eq_fintype_card]
   hcard ▸ eq_of_antitone_step (fun n => Setoid.ker (G.wlColoring (k := k) n))
     ker_wlColoring_succ_le
     (fun _ hn => le_antisymm (ker_wlColoring_succ_le _) (ker_wlRefine_mono hn.ge))
@@ -418,7 +418,7 @@ private theorem ker_sum_wlColoring_le {m : ℕ}
       | .inr _, .inr _, h =>
           wlRefine_eq_of_imp (fun a b hab => hn.ge (x := .inr a) (y := .inr b) hab) h
   have hcard : Nat.card ((Fin k → V) ⊕ (Fin k → W)) =
-      Fintype.card V ^ k + Fintype.card W ^ k := by simp
+      Fintype.card V ^ k + Fintype.card W ^ k := by simp [Nat.card_eq_fintype_card]
   exact ((eq_of_antitone_step (fun n => Setoid.ker (Φ n)) hle hstep (hcard ▸ Nat.sub_le _ _)).trans
     (eq_of_antitone_step (fun n => Setoid.ker (Φ n)) hle hstep
       (hcard ▸ (Nat.sub_le _ _).trans hm)).symm).le

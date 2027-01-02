@@ -465,7 +465,7 @@ private theorem ker_tupleWLRefine_mono [Fintype V] {k : ℕ} {χ : (Fin k → V)
 private theorem ker_tupleWLColoring_stable [Fintype V] {k : ℕ} (c : (Fin k → V) → α) :
     Setoid.ker (tupleWLColoring c (Fintype.card V ^ k + 1)) =
       Setoid.ker (stableTupleWL c) := by
-  have hcard : Nat.card (Fin k → V) = Fintype.card V ^ k := by simp
+  have hcard : Nat.card (Fin k → V) = Fintype.card V ^ k := by simp [Nat.card_eq_fintype_card]
   have hstep (n : ℕ) (hn : Setoid.ker (tupleWLColoring c (n + 1)) =
       Setoid.ker (tupleWLColoring c n)) :
       Setoid.ker (tupleWLColoring c (n + 2)) = Setoid.ker (tupleWLColoring c (n + 1)) :=

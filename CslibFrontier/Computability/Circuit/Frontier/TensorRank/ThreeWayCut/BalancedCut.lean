@@ -241,7 +241,7 @@ theorem exists_balanced_threeWayCut {ξ : ℝ} (hξ : 0 < ξ) :
           gcongr
           rw [Finset.card_univ, ← Nat.card_eq_fintype_card]; dsimp only [h]
           exact_mod_cast (Q.card_le_mul_card cmp.quotient_maxDegreeLE).trans
-            (Nat.mul_le_mul_left 3 (by simpa using cmp.card_blocks_le)))
+            (Nat.mul_le_mul_left 3 (by simpa [Nat.card_eq_finsetCard] using cmp.card_blocks_le)))
     obtain ⟨ω, hω⟩ := exists_forall_notMem_of_sum_le (s := Finset.univ) (A := Sum.elim devA devCut)
       (b := Sum.elim (fun _ => h * (M : ℝ) ^ 2 * D_blk / thr ^ 2)
         (fun _ => 3 * h * 1 ^ 2 * D_edg / thr ^ 2))

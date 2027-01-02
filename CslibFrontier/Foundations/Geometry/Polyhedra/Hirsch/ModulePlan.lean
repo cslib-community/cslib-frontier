@@ -127,7 +127,8 @@ private theorem modules (hn : 0 < N) (hb : 0 < B) (hm : 0 < Fintype.card client.
       rw [plan.color_iff]
       exact exists_congr fun _ => eq_comm
     rw [he]
-    simpa [Position] using ncard_image_le (s := univ) (f := fun pos => plan.red i pos b)
+    simpa [Position, Nat.card_eq_fintype_card] using
+      ncard_image_le (s := univ) (f := fun pos => plan.red i pos b)
   · intro b i r hr
     obtain ⟨pos, rfl⟩ := (plan.color_iff r i b).mp hr
     exact plan.red_support i pos b
