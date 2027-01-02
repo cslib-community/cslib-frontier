@@ -38,12 +38,13 @@ import CslibFrontier.Tactic.RealizePPT
 
 This module proves four uniform polynomial-time distribution-free PAC unlearnability results on
 `UniformPAC.lean`: (1) IND-CPA bit-encryption decryption unlearnability
-([KearnsValiant1994, Sections 4-5, pp. 15-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
-ECCC TR06-057, pp. 6-7]); (2) trapdoor hard-core predicate unlearnability; (3) Kearns-Valiant
+([KearnsValiant1994, Sections 4-5, pp. 15-26], [KlivansSherstov2009, Section 3, Lemma 3.1,
+ECCC TR06-057, pp. 6-8]); (2) trapdoor hard-core predicate unlearnability; (3) Kearns-Valiant
 Theorem 7 trapdoor one-way function and `RSAOneWay` strong-learning hardness via bit-by-bit
-reconstruction ([KearnsValiant1994, Section 7, Theorem 7, p. 30]); and (4) weak-learning hardness
-of `P/poly` from `QuadraticResiduosityHard` (Blum-modulus Goldwasser-Micali) and
-`RabinOneWay` / `FactoringHard` (`BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`).
+reconstruction ([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]); and (4) weak-learning
+hardness of unbounded-depth `P/poly` (`circuitSizeClass`) from `QuadraticResiduosityHard`
+(Blum-modulus Goldwasser-Micali) and `RabinOneWay` / `FactoringHard`
+(`BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`).
 
 ## Main definitions
 
@@ -56,7 +57,7 @@ of `P/poly` from `QuadraticResiduosityHard` (Blum-modulus Goldwasser-Micali) and
   `not_weakUniformPACLearnable_of_trapdoorHardCore`.
 * `isPPTOn_bitInvInverter`, `bitByBit_reconstruct_prob_ge`, `bitInvInverter_prob_ge_of_learnsAt`,
   `not_uniformPACLearnable_of_trapdoorOneWay`, `RSAOneWay.not_uniformPACLearnable`,
-  `RSAOneWay.exists_not_uniformPACLearnable` ([KearnsValiant1994, Theorem 7, p. 30]).
+  `RSAOneWay.exists_not_uniformPACLearnable` ([KearnsValiant1994, Theorem 7, pp. 29-30]).
 * `rabinParityConcept_sq`, `exists_circuitSize_rabinParityConcept`,
   `QuadraticResiduosityHard.exists_not_weakUniformPACLearnable`,
   `RabinOneWay.exists_not_weakUniformPACLearnable`,
@@ -65,10 +66,10 @@ of `P/poly` from `QuadraticResiduosityHard` (Blum-modulus Goldwasser-Micali) and
 ## References
 
 * [M. Kearns, L. G. Valiant, *Cryptographic Limitations on Learning Boolean Formulae and Finite
-  Automata*][KearnsValiant1994], Sections 4-5 (author PDF pp. 15-25) and Section 7, Theorem 7
-  (author PDF p. 30).
+  Automata*][KearnsValiant1994], Sections 4-5 (author PDF pp. 15-26) and Section 7, Theorem 7
+  (author PDF pp. 29-30).
 * [A. R. Klivans, A. A. Sherstov, *Cryptographic Hardness for Learning Intersections of
-  Halfspaces*][KlivansSherstov2009], Section 3, Lemma 3.1 (ECCC TR06-057, pp. 6-7).
+  Halfspaces*][KlivansSherstov2009], Section 3, Lemma 3.1 (ECCC TR06-057, pp. 6-8).
 * Reuses in-repo interfaces authored by Karn Seth (`Crypto.Computational.GoldwasserMicali`,
   `Crypto.Computational.QuadraticResiduosity`, `Crypto.Computational.RabinFactoring`,
   `Crypto.Computational.RSATrapdoor`, `Crypto.Computational.UnitSampling`,
@@ -434,10 +435,14 @@ private theorem indcpa_gPK_diff_ge {m : ℕ → ℕ} {C : ∀ n, ConceptClass (B
       (hfb false) (hfb true) (hL.learnsOn hfC D)
 
 /-- **General IND-CPA Bit-Encryption Decryption Unlearnability Theorem**
-([KearnsValiant1994, Sections 4-5, pp. 15-25], [KlivansSherstov2009, Section 3, Lemma 3.1,
-ECCC TR06-057, pp. 6-7]): if `(keyGen, encrypt)` is a single-bit IND-CPA public-key encryption
+([KearnsValiant1994, Sections 4-5, pp. 15-26], [KlivansSherstov2009, Section 3, Lemma 3.1,
+ECCC TR06-057, pp. 6-8]): if `(keyGen, encrypt)` is a single-bit IND-CPA public-key encryption
 scheme whose decryption functions (on `inLen κ`-bit normalized ciphertexts) eventually lie in
-concept family `C`, then `C` is not `WeakUniformPACLearnable`. -/
+concept family `C`, then `C` is not `WeakUniformPACLearnable`. This formalizes the
+zero-decryption-error (`eps = 0`, exact decryption on the full support of `keyGen` and `encrypt`
+via `hdec`) polynomial-time specialization of Klivans-Sherstov Lemma 3.1 (which TR06-057 states
+for arbitrary time `t(n)` and nonzero decryption error `eps(n)` with
+`t(n) * eps(n) = 1 / n^(omega(1))`). -/
 theorem not_weakUniformPACLearnable_of_indcpa
     {keyGen : ℕ → ProbComp (List Bool × List Bool)} {C : ∀ n, ConceptClass (BitString n) Bool}
     (henc : IsPPTOn (encKeyedInput encBool) encBits (fun ⟨κ, pk, b⟩ => encrypt κ pk b))
@@ -603,7 +608,7 @@ end TrapdoorHardCore
 
 /-- The bit-inversion concept on `imgLen + idxLen` input bits for trapdoor inverter `inv : ℕ → ℕ`:
 reads the `imgLen`-bit image `y` and `idxLen`-bit index `i` and outputs `(inv y).testBit i`
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]). Rather than the paper's `n` separate
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]). Rather than the paper's `n` separate
 fixed-bit-index concepts `c_i`, this bundles `(y, i)` into one indexed concept, yielding the same
 `P/poly` headline while running the learner once. -/
 def bitInvConcept (imgLen idxLen : ℕ) (inv : ℕ → ℕ) : BooleanFunction (imgLen + idxLen) :=
@@ -646,7 +651,7 @@ private noncomputable def bitInvSampleRow {PK : Type} (eval : ℕ → PK → ℕ
 
 /-- **Kearns-Valiant Theorem 7 bit-by-bit inverter**: trains a strong PAC learner on labeled
 bit-inversion examples `(eval κ pk x, i) ↦ x.testBit i` at accuracy `1 / (4 * bitLen κ)` and
-reconstructs all `bitLen κ` bits of the preimage of `y` ([KearnsValiant1994, p. 30]). -/
+reconstructs all `bitLen κ` bits of the preimage of `y` ([KearnsValiant1994, pp. 29-30]). -/
 noncomputable def bitInvInverter {PK : Type} (eval : ℕ → PK → ℕ → ℕ)
     (samplePreimage : ℕ → PK → ProbComp ℕ) (imgLen bitLen : ℕ → ℕ)
     (learn : ℕ → ℕ → ℕ → List (List Bool × Bool) → ProbComp (List Bool))
@@ -837,8 +842,8 @@ private theorem bitByBit_sum_bad_le
 
 end BitByBit
 
-/-- Bit-by-bit reconstruction union bound ([KearnsValiant1994, Section 7, Theorem 7, p. 30]): any
-hypothesis with error at most `1 / (4 * L)` on bit-inversion queries recovers the full `L`-bit
+/-- Bit-by-bit reconstruction union bound ([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]):
+any hypothesis with error at most `1 / (4 * L)` on bit-inversion queries recovers the full `L`-bit
 preimage `x` with probability at least `3 / 4 - L / 2 ^ κ`. -/
 theorem bitByBit_reconstruct_prob_ge {imgLen L κ : ℕ} (hLpos : 0 < L)
     (μx : PMF ℕ) (evalFn : ℕ → ℕ) (inv : ℕ → ℕ) (hpred : BitString (imgLen + L.size) → Bool)
@@ -882,7 +887,7 @@ variable {PK : Type} {eval : ℕ → PK → ℕ → ℕ} {samplePreimage : ℕ �
   {imgLen bitLen : ℕ → ℕ} {C : ∀ n, ConceptClass (BitString n) Bool}
 
 /-- Per-key quantitative inversion lower bound for `bitInvInverter`
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): if the strong learner achieves error
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]): if the strong learner achieves error
 `1 / (4 * bitLen κ)` with failure at most `1 / 2`, then `bitInvInverter` inverts a fresh image with
 probability at least `(1 / 2) * (3 / 4 - bitLen κ / 2 ^ κ)`. -/
 theorem bitInvInverter_prob_ge_of_learnsAt
@@ -956,10 +961,14 @@ theorem bitInvInverter_prob_ge_of_learnsAt
   nlinarith
 
 /-- **Kearns-Valiant (1994) Theorem 7 (general trapdoor one-way function form)**
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): any trapdoor one-way function family implies
-strong uniform PPT PAC unlearnability (`¬ UniformPACLearnable C`) of any concept family `C`
-containing its single-indexed bit-inversion concepts `bitInvConcept` (bundling the paper's `n`
-fixed-bit-index concepts `c_i` into one concept so the learner is run once). -/
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]): any strong trapdoor one-way function
+family implies strong uniform PPT PAC unlearnability (`¬ UniformPACLearnable C`) of any concept
+family `C` containing its single-indexed bit-inversion concepts `bitInvConcept` (bundling the
+paper's `n` fixed-bit-index concepts `c_i` into one concept so the learner is run once). Whereas
+Kearns-Valiant Section 7 Theorem 7 (pp. 29-30) assumes only weak `alpha(n) >= 1 / p(n)` trapdoor
+schemes (inversion failure probability `>= 1 / p(n)`), this theorem specializes Theorem 7 to strong
+(`Negligible` inversion probability) trapdoor one-way functions, invoking the learner at fixed
+confidence `1 / 2` to achieve inversion probability converging to `3 / 8`. -/
 theorem not_uniformPACLearnable_of_trapdoorOneWay {Desc : Type} {encPK : PK ↪ List Bool}
     {getPK : Desc → PK} {gen : ℕ → PMF Desc}
     (heval : ComputableInPolyTime (fun p : ℕ × PK × ℕ => eval p.1 p.2.1 p.2.2)
@@ -1005,7 +1014,7 @@ theorem not_uniformPACLearnable_of_trapdoorOneWay {Desc : Type} {encPK : PK ↪ 
 end TrapdoorOWF
 
 /-- Canonical reduced-exponent RSA bit-inversion concept on `B + B.size` input bits
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): uses `desc.d % desc.totient` so the secret
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]): uses `desc.d % desc.totient` so the secret
 exponent is always bounded by `desc.modulus < 2 ^ B`. -/
 def rsaBitInvConcept (B : ℕ) (desc : RSADesc) : BooleanFunction (B + B.size) :=
   bitInvConcept B B.size (rsaInvert desc.modulus (desc.d % desc.totient))
@@ -1023,7 +1032,7 @@ section RSA
 variable {gen : RSAGen} {B : ℕ → ℕ}
 
 /-- **Kearns-Valiant (1994) Theorem 7 instantiated on `RSAOneWay`**
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): under `RSAOneWay gen` with a polynomial-time
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]): under `RSAOneWay gen` with a polynomial-time
 modulus bit-length bound `B`, no concept family eventually containing `rsaBitInvConcept (B κ) desc`
 is strongly uniformly PPT PAC learnable (requiring no noisy-LSB assumption). -/
 theorem RSAOneWay.not_uniformPACLearnable {C : ∀ n, ConceptClass (BitString n) Bool}
@@ -1086,7 +1095,7 @@ theorem RSAOneWay.not_uniformPACLearnable {C : ∀ n, ConceptClass (BitString n)
           exact advantage_bind_sampleModNat_le_inv_two_pow κ desc.modulus _)
 
 /-- **Strong uniform PPT PAC unlearnability of `P/poly` from `RSAOneWay`**
-([KearnsValiant1994, Section 7, Theorem 7, p. 30]): under `RSAOneWay gen` with a polynomially
+([KearnsValiant1994, Section 7, Theorem 7, pp. 29-30]): under `RSAOneWay gen` with a polynomially
 bounded modulus bit-length upper bound `B`, there exists a polynomially bounded `s` such that
 `circuitSizeClass n (s n)` is not `UniformPACLearnable`. -/
 theorem RSAOneWay.exists_not_uniformPACLearnable (hRSA : RSAOneWay gen)
@@ -1142,9 +1151,13 @@ end RSA
 
 /-! ### 4. Concrete weak-learning hardness of `P/poly` from QR and Factoring / Rabin -/
 
-/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `QuadraticResiduosityHard`** via
-Blum-modulus Goldwasser-Micali (`GoldwasserMicali.indcpa_blumGoldwasserMicali`), requiring only a
-polynomially bounded prime bit-length upper bound `B`. -/
+/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `QuadraticResiduosityHard`**
+([KearnsValiant1994, Sections 4-5, pp. 15-26]) via Blum-modulus Goldwasser-Micali
+(`GoldwasserMicali.indcpa_blumGoldwasserMicali`), requiring only a polynomially bounded prime
+bit-length upper bound `B`. Unlike Kearns-Valiant Section 5 (logarithmic-depth `NC^1` learning
+problems via precomputed powers; general odd-prime moduli `N = pq` in Section 5.2, pp. 21-24),
+this proves unbounded-depth `P/poly` (`circuitSizeClass`) weak unlearnability restricted to Blum
+moduli (`IsBlumModulus`). -/
 theorem QuadraticResiduosityHard.exists_not_weakUniformPACLearnable
     {gen : ℕ → ProbComp ModulusDesc} {B : ℕ → ℕ}
     (hB : PolynomiallyBounded B)
@@ -1400,9 +1413,14 @@ section Rabin
 
 variable {gen : BlumGen} {B : ℕ → ℕ}
 
-/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `RabinOneWay`** via
+/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `RabinOneWay`**
+([KearnsValiant1994, Sections 4-5, pp. 15-26]) via
 `BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`, requiring only a polynomially bounded
-prime bit-length upper bound `B`. -/
+prime bit-length upper bound `B`. Unlike Kearns-Valiant Sections 4-5 (the modified-Rabin
+Alexi-Chor-Goldreich-Schnorr LSB predicate on `MR(x, N)`, pp. 17-18, 24-25, Theorem 3; and
+logarithmic-depth `NC^1` learning problems via precomputed powers), this uses the Goldreich-Levin
+inner-product predicate (`rabinParityConcept`) and proves unbounded-depth `P/poly`
+(`circuitSizeClass`) weak unlearnability. -/
 theorem RabinOneWay.exists_not_weakUniformPACLearnable
     (hB : PolynomiallyBounded B)
     (hlow : ∀ κ, ∀ d ∈ (gen κ).support, κ ≤ d.p.size ∧ κ ≤ d.q.size)
@@ -1455,9 +1473,13 @@ theorem RabinOneWay.exists_not_weakUniformPACLearnable
         ((add_le_add (advantage_rabinSampleExample_rabinParityGame_le hlow P κ) le_rfl).trans
           (le_of_eq (add_comm _ _)))
 
-/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `FactoringHard`** via
-`rabinOneWay_iff_factoringHard` and `BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`,
-requiring only a polynomially bounded prime bit-length upper bound `B`. -/
+/-- **Weak uniform PPT PAC unlearnability of `P/poly` from `FactoringHard`**
+([KearnsValiant1994, Sections 4-5, pp. 15-26]) via `rabinOneWay_iff_factoringHard` and
+`BlumGoldwasser.RabinOneWay.negligible_rabinParityGame`, requiring only a polynomially bounded
+prime bit-length upper bound `B`. As in `RabinOneWay.exists_not_weakUniformPACLearnable`, this
+uses the Goldreich-Levin inner-product predicate (`rabinParityConcept`) rather than the
+modified-Rabin Alexi-Chor-Goldreich-Schnorr LSB predicate and proves unbounded-depth `P/poly`
+(`circuitSizeClass`) rather than logarithmic-depth `NC^1` weak unlearnability. -/
 theorem FactoringHard.exists_not_weakUniformPACLearnable
     (hB : PolynomiallyBounded B)
     (hlow : ∀ κ, ∀ d ∈ (gen κ).support, κ ≤ d.p.size ∧ κ ≤ d.q.size)
