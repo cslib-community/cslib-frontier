@@ -250,7 +250,7 @@ private theorem advantage_airom_zero_advice_le {I O_out : Type}
           exp₁ (A.online fun _ => false)) : ℝ) ≤ b) :
     (Game.advantage (@airomGame _ _ _ _ _ inst _ _ 0 exp₀ A)
       (@airomGame _ _ _ _ _ inst _ _ 0 exp₁ A) : ℝ) ≤ b := by
-  letI := instB
+  let _ := instB
   rw [← airomGame_zero_advice_eq_bfromGame (P := 0) exp₀ A (fun _ => 0) (fun _ => false),
     ← airomGame_zero_advice_eq_bfromGame (P := 0) exp₁ A (fun _ => 0) (fun _ => false)] at hb
   rwa [airomGame_congr_decEq inst instB exp₀ A,
@@ -405,9 +405,14 @@ public theorem negligible_airom_ticketIntCtxt
     simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_div, NNReal.coe_inv,
       NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_ofNat]
     push_cast at hsum ⊢
-    refine (add_le_add_right
-      (mul_le_mul hexp (by simpa [P] using hsum) (by positivity) (by positivity))
-      ((2 : ℝ) ^ (lam + 1))⁻¹).trans_eq ?_
+    have hP_cast : (P : ℝ) = ((S lam : ℝ) + ((lam : ℝ) + 1)) *
+        ((q lam : ℝ) * ((T lam : ℝ) + 2)) := by
+      dsimp only [P]
+      push_cast
+      ring
+    rw [← hP_cast] at hsum
+    refine (add_le_add (mul_le_mul hexp hsum (by positivity) (by positivity))
+      (le_refl ((2 : ℝ) ^ (lam + 1))⁻¹)).trans_eq ?_
     ring
 
 private theorem ticketCpa_err_le (q T K N : ℕ) (lam : ℕ)
