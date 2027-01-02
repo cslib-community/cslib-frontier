@@ -44,7 +44,7 @@ register_result "jsv-bipartite-matching-inequalities" where
     86c8b21170e89da3eccead880f5ea2fb44c9853b7b39660d9c4c9ebdd088e9a3, one-to-one on theorem, \
     lemma, and corollary numbering), as documented in manual/sources/jsv-permanent.md. The \
     paywalled JACM 2004 PDF (J. ACM 51(4):671--697, 2004, DOI 10.1145/1008731.1008738) was not \
-    opened. Not yet separately human-reviewed."
+    opened. No independent review of the revised statements is recorded here."
   scope := "Complete bipartite graph K_{n,n} (Fin n × Fin n) with real edge activities \
     lam : Fin n → Fin n → ℝ, perfect matchings perfectMatchings n (totalPerfectActivity lam = \
     (Matrix.of lam).permanent via totalPerfectActivity_eq_permanent), near-perfect matchings \
@@ -54,8 +54,13 @@ register_result "jsv-bipartite-matching-inequalities" where
     mul_totalNearActivity_mul_le_totalPerfectActivity_mul, via the activity-preserving injection \
     exists_inj_near_pair_to_perfect_near) hold for all nonnegative edge activities \
     (∀ i j, 0 ≤ lam i j). Corollary 7(i)--(iii) (le_idealWeight, \
-    mul_idealWeight_le_idealWeight_mul, mul_le_idealWeight_mul) hold for all strictly positive \
-    edge activities (∀ i j, 0 < lam i j), ensuring strictly positive totalNearActivity lam u v \
-    denominators. Purely mathematical combinatorial foundation (standard Lean axioms only); does \
+    mul_idealWeight_le_idealWeight_mul, mul_le_idealWeight_mul) require only nonnegative \
+    activities and positive hole masses for (u, v) in (i), and (u, z) and (y, v) in (ii)--(iii), \
+    corresponding to the defined weights on the printed left-hand sides. In (ii), Lemma 6(ii) \
+    then forces the (y, z) hole mass to be positive if (u, v) is an edge of positive activity. \
+    In (iii), no (y, z) ratio is used. Sparse source graphs are recovered by setting missing \
+    edge activities to zero, which contributes nothing to the matching sums. The inequalities \
+    do not require distinctness or adjacency; in the source, selected edges (u, v) in (i)--(iii) \
+    and (y, z) in (iii) are adjacent, and (ii)--(iii) have distinct vertices. This entry does \
     not include the JSV Markov chain transitions, canonical-path congestion, mixing bound, or \
     permanent FPRAS."
