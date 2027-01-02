@@ -31,13 +31,13 @@ hypothesis.
 
 For background on the unconditional results in the literature, see
 [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020]
-([arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), Theorem 12.1 p. 184, Theorem 12.6 and
-Corollary 12.9 p. 193). Note the structural distinction: JNVWY Theorem 12.1 proves a concrete
-compressor with an entanglement-dimension lower bound (`Ent`), whereas the Lean `GapCompression`
-structure assumes a compressor with value-form soundness (`val* ≤ 1/2`). This module proves only
-the conditional reduction from an assumed `GapCompression` hypothesis and does not claim an
-unconditional formalization of JNVWY Theorem 12.1, Theorem 12.6, or Corollary 12.9; constructing a
-concrete `GapCompression` inhabitant remains open under `#24666`.
+([arXiv:2001.04383v4](https://arxiv.org/pdf/2001.04383v4), Theorem 12.1 PDF p. 184, Theorem 12.6
+PDF p. 193, and Corollary 12.9 PDF p. 195). Note the structural distinction: JNVWY Theorem 12.1
+proves a concrete compressor with an entanglement-dimension lower bound (`Ent`), whereas the Lean
+`GapCompression` structure assumes a compressor with value-form soundness (`val* ≤ 1/2`). This
+module proves only the conditional reduction from an assumed `GapCompression` hypothesis and does
+not claim an unconditional formalization of JNVWY Theorem 12.1, Theorem 12.6, or Corollary 12.9;
+constructing a concrete `GapCompression` inhabitant remains open under `#24666`.
 
 The conditional reduction implements Lin's value-form compressibility criterion in
 `Turing.MultiTapeTM`: (1) consumes `exists_desc_semidecides_valStar_gt_half` at `n₀ = max C₀ 2`
@@ -71,7 +71,7 @@ polynomial-time `Cslib.Complexity.GameVerifier`.
 
 * Background only (not unconditionally formalized here): [Z. Ji, A. Natarajan, T. Vidick,
   J. Wright and H. Yuen, *MIP* = RE* (arXiv:2001.04383v4)][JNVWY2020], §1.2-§1.3, §5.3-§5.4, and
-  §12 (Theorem 12.1 p. 184; Theorem 12.6 and Corollary 12.9 p. 193).
+  §12 (Theorem 12.1 PDF p. 184; Theorem 12.6 PDF p. 193; Corollary 12.9 PDF p. 195).
 * [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013], §6.1.
 * Architectural design of value-form `GapCompression` and Lin's compressibility criterion informed
   by Thomas Vidick, `https://github.com/vidick/MIPRE-formalization` (commit
@@ -98,7 +98,7 @@ abbrev encCompressInput : (Universal.Desc × Universal.Desc) × ℕ ↪ List Boo
 normal-form verifiers (`clLevels = 9`).
 
 For background, see [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`,
-Theorem 12.1, p. 184). Unlike JNVWY Theorem 12.1, which proves a concrete compressor with an
+Theorem 12.1, PDF p. 184). Unlike JNVWY Theorem 12.1, which proves a concrete compressor with an
 entanglement-dimension lower bound (`Ent`), this Lean structure assumes a compressor with
 value-form soundness (`val* ≤ 1/2`) as a hypothesis for the conditional results in this module;
 constructing a concrete inhabitant remains open under `#24666`.
@@ -779,9 +779,9 @@ private theorem isRE_subset_MIPStar_of_gapCompression (GC : GapCompression) {α 
 
 For background on the unconditional theorem, see
 [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §1.2 and §12.2,
-Corollary 12.9, p. 193); this theorem is a conditional result and does not claim an unconditional
-formalization of JNVWY Corollary 12.9 (constructing a concrete `GapCompression` compressor remains
-open under `#24666`). -/
+Corollary 12.9, PDF p. 195); this theorem is a conditional result and does not claim an
+unconditional formalization of JNVWY Corollary 12.9 (constructing a concrete `GapCompression`
+compressor remains open under `#24666`). -/
 theorem MIPStar_eq_isRE_of_gapCompression (GC : GapCompression) {α : Type}
     (enc : α ↪ List Bool) : MIPStar enc = {A | IsRE A enc} :=
   Set.Subset.antisymm (MIPStar_subset_isRE enc) (isRE_subset_MIPStar_of_gapCompression GC enc)
@@ -793,9 +793,9 @@ non-halting pairs.
 
 For background on the unconditional halting reduction, see
 [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §12.2, Theorem 12.6,
-p. 193); this theorem is a conditional result and does not claim an unconditional formalization of
-JNVWY Theorem 12.6 (constructing a concrete `GapCompression` compressor remains open under
-`#24666`). -/
+PDF p. 193); this theorem is a conditional result and does not claim an unconditional
+formalization of JNVWY Theorem 12.6 (constructing a concrete `GapCompression` compressor remains
+open under `#24666`). -/
 theorem halting_reduces_to_quantumValue_of_gapCompression (GC : GapCompression) :
     ∃ V : GameVerifier (List Bool × List Bool),
       V.IsPolyTime (encProd encBits encBits) ∧
@@ -812,9 +812,9 @@ computable Boolean decider.
 
 For background on the unconditional undecidability consequence, see
 [Ji, Natarajan, Vidick, Wright and Yuen][JNVWY2020] (`arXiv:2001.04383v4`, §1.2-§1.3 and §12.2,
-Theorem 12.6 and Corollary 12.9, p. 193); this theorem is a conditional result and does not claim
-an unconditional formalization of JNVWY Theorem 12.6 or Corollary 12.9 (constructing a concrete
-`GapCompression` compressor remains open under `#24666`). -/
+Theorem 12.6 PDF p. 193 and Corollary 12.9 PDF p. 195); this theorem is a conditional result and
+does not claim an unconditional formalization of JNVWY Theorem 12.6 or Corollary 12.9 (constructing
+a concrete `GapCompression` compressor remains open under `#24666`). -/
 theorem quantumValue_uncomputable_of_gapCompression (GC : GapCompression) :
     ∃ V : GameVerifier (List Bool × List Bool),
       V.IsPolyTime (encProd encBits encBits) ∧
