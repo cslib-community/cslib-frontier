@@ -174,12 +174,12 @@ public theorem bfrom_saltedCR_le {P T : ℕ}
     stage2Run B (.inr (a, ch.state, v))
   let realC (side : Bool) (a : Salt) (s : BitString k) (ch : SaltedCRChallenge k m State) :=
     if side then ProbOracleComp.sample ($ᵗ (Fin m → BitString msgLen)) >>= runS2 a ch
-    else queryVec (fun j => (a, ch.inputs j + s, j)) >>= runS2 a ch
+    else OracleComp.pi (fun j => ProbOracleComp.query (a, ch.inputs j + s, j)) >>= runS2 a ch
   have h := bfrom_shift_challenge_le O B hB (fun ch => ch.inputs) false true realC
     (fun _ a ch _ v => runS2 a ch v)
     (fun side a s ch H v hs _ => by
       rcases hs with rfl | hbad
-      · simp only [realC, Bool.false_eq_true, ↓reduceIte, run_bind, run_queryVec, pure_bind]
+      · simp only [realC, Bool.false_eq_true, ↓reduceIte, run_bind, run_pi_query, pure_bind]
         have hu : (fun j => plantShift a ch.inputs s H v (a, ch.inputs j + s, j)) = v :=
           funext fun j => plantShift_apply_eq a ch.inputs s H v j
         rw [hu]
@@ -273,7 +273,7 @@ public theorem bfrom_saltedOTExt_le {P T : ℕ}
   let realC (side : Bool) (a : Salt) (s : BitString k)
       (ch : SaltedOTExtChallenge k m msgLen State) :=
     if side then
-      queryVec (fun j => (a, ch.rows j, j)) >>= fun pKeep =>
+      OracleComp.pi (fun j => ProbOracleComp.query (a, ch.rows j, j)) >>= fun pKeep =>
         ProbOracleComp.sample ($ᵗ (Fin m → BitString msgLen)) >>= fun v =>
           runS2 a ch fun j b => if b = ch.choice j then ch.mKeep j + pKeep j else v j
     else
@@ -288,7 +288,7 @@ public theorem bfrom_saltedOTExt_le {P T : ℕ}
           pure_bind, mkCt]
       · simp at hbad)
     (fun _ a s ch H => by
-      simp only [realC, ↓reduceIte, mkCt, run_bind, run_queryVec, run_sample, pure_bind,
+      simp only [realC, ↓reduceIte, mkCt, run_bind, run_pi_query, run_sample, pure_bind,
         ProbComp.eval_bind, Probability.PMF.bind_apply_toReal, ProbComp.eval_uniform,
         uniformOracle])
     (fun a ch H => uniform_sum_add_ct_eq ch.choice ch.mKeep ch.mHide a ch.rows H

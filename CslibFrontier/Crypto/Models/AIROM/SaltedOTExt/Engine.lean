@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.SetPlant
+import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 import CslibFrontier.Probability.PMF.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -17,14 +18,16 @@ import Mathlib.Tactic.Positivity
 # Internal Cylinder-Shift Engine for Salted IKNP OT Extension
 
 Internal helper module (not re-exported by `CslibFrontier.Crypto.Models.AIROM.SaltedOTExt`).
-Provides the challenge specification `ShiftSpec`, single-challenge and inductive cylinder bounds
-(`abs_leaf_diff_single_le`, `abs_avg_s_cyl_shift_le`), and the generic two-stage `BF-ROM`
+Provides the private challenge specification `ShiftSpec`, single-challenge and inductive cylinder
+bounds (`abs_leaf_diff_single_le`, `abs_avg_s_cyl_shift_le`), and the generic two-stage `BF-ROM`
 correlation-robustness theorem `bfrom_shift_challenge_le` built on
-`CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.SetPlant`.
+`CslibFrontier.Crypto.Models.AIROM.SaltedOTExt.SetPlant` and
+`CslibFrontier.Languages.Probabilistic.Oracle.Latch`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedOTExt.Internal
 
+open Cslib.ProbOracleComp
 open scoped Probability
 
 /-! ### Generic `BF-ROM` Two-Stage Shifted-Challenge Bound -/
@@ -43,7 +46,7 @@ private def refineOracle {D R : Type} [DecidableEq D] {P : ℕ}
   vals q := if q ∈ O.fixed then O.vals q else z q
 
 /-- Bundled specification of a fixed-salt shifted-challenge experiment pair for `Engine.lean`. -/
-public structure ShiftSpec (Salt α : Type) (k m msgLen T : ℕ) where
+private structure ShiftSpec (Salt α : Type) (k m msgLen T : ℕ) where
   /-- Fixed public salt `a`. -/
   a : Salt
   /-- Challenge input rows `t ch : Fin m -> BitString k`. -/
@@ -135,7 +138,8 @@ private theorem avg_plant_sub_le {P T : ℕ}
       (∑ H, (O'.toPMF H).toReal * ∑ v, (uniformOracle (Fin m) (BitString msgLen) v).toReal *
         Pr[(sp.blindP side ch H v).run fun x => pure (H x)])| ≤
       ∑ H, (O'.toPMF H).toReal * ∑ v, (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-        Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)] := by
+        predHitProb H (fun q => decide (shiftProj sp.a (sp.t ch) q = some s))
+          (sp.blindP side ch H v) := by
   have hrew : (O'.toPMF.bind fun H => (uniformOracle (Fin m) (BitString msgLen)).map
       (plantShift sp.a (sp.t ch) s H)) = O'.toPMF := by
     simpa only [PMF.map, Function.comp_def, plantShift, PMF.bind_pure] using
@@ -155,8 +159,11 @@ private theorem avg_plant_sub_le {P T : ℕ}
     ENNReal.toReal_nonneg
   rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, sp.hrun side s ch H v hs hne]
   exact mul_le_mul_of_nonneg_left
-    (abs_run_sub_le_evalFlagSet H (plantShift sp.a (sp.t ch) s H v) (shiftCoordSet sp.a (sp.t ch) s)
-      (fun _ hq => plantShift_apply_of_notMem sp.a (sp.t ch) s H v hq) (sp.blindP side ch H v))
+    (abs_run_agree_sub_le (plantShift sp.a (sp.t ch) s H v) H
+      (fun q => decide (shiftProj sp.a (sp.t ch) q = some s))
+      (fun q hq => plantShift_apply_of_notMem sp.a (sp.t ch) s H v
+        (by simpa [mem_shiftCoordSet_iff_shiftProj] using hq))
+      (sp.blindP side ch H v))
     ENNReal.toReal_nonneg
 
 omit [Fintype Salt] [Nonempty Salt] in
@@ -202,7 +209,7 @@ private theorem abs_branch_le (bad idealRight : Bool) (r b hit : Bool → ℝ)
 omit [Nonempty Salt] in
 /-- Single-challenge `(P, T)`-`BF-ROM` bound over a uniform hidden offset `s` conditioned on a
 cylinder `J = z`. -/
-public theorem abs_leaf_diff_single_le {P T : ℕ}
+private theorem abs_leaf_diff_single_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
     (sp : ShiftSpec Salt α k m msgLen T) (ch : α)
     {J : Finset (SaltedOTExtDomain Salt k m)}
@@ -217,10 +224,11 @@ public theorem abs_leaf_diff_single_le {P T : ℕ}
   let O' := refineOracle O J z
   let bad (s : BitString k) : Prop := (sp.needNeZero = true ∧ 0 < m ∧ s = 0) ∨
     ¬ Disjoint (shiftCoordSet sp.a (sp.t ch) s) (O.fixed ∪ J)
+  let p s q := decide (shiftProj sp.a (sp.t ch) q = some s)
+  let u := uniformOracle (Fin m) (BitString msgLen)
   classical
-  let hit (side : Bool) (s : BitString k) : ℝ := ∑ H, (O'.toPMF H).toReal * ∑ v,
-    (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-      Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)]
+  let hit side s : ℝ :=
+    ∑ H, (O'.toPMF H).toReal * ∑ v, (u v).toReal * predHitProb H (p s) (sp.blindP side ch H v)
   have hterm (s : BitString k) :
       |cylinderAcc O.toPMF J z (sp.realC false s ch) -
         cylinderAcc O.toPMF J z (sp.realC true s ch)| ≤
@@ -232,13 +240,12 @@ public theorem abs_leaf_diff_single_le {P T : ℕ}
     refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
     simpa only [decide_eq_true_eq] using abs_branch_le (decide (bad s)) sp.idealRight
       (fun side => ∑ H, (O'.toPMF H).toReal * Pr[(sp.realC side s ch).run fun x => pure (H x)])
-      (fun side => ∑ H, (O'.toPMF H).toReal * ∑ v,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
+      (fun side => ∑ H, (O'.toPMF H).toReal * ∑ v, (u v).toReal *
           Pr[(sp.blindP side ch H v).run fun x => pure (H x)])
       (hit · s)
       (fun _ => ⟨by positivity,
         Probability.PMF.sum_mul_le O'.toPMF _ 1 fun _ => Probability.PMF.toReal_apply_le_one _ _⟩)
-      (fun _ => by positivity)
+      (fun _ => by dsimp only [hit, predHitProb]; positivity)
       (fun hb => avg_plant_sub_le O' sp ch false s (by simp_all [bad, O', refineOracle])
         (Or.inl rfl) fun hn hm hs0 => by simp_all [bad])
       (fun hb hi => avg_plant_sub_le O' sp ch true s (by simp_all [bad, O', refineOracle])
@@ -246,14 +253,13 @@ public theorem abs_leaf_diff_single_le {P T : ℕ}
       (fun hi => Finset.sum_congr rfl fun H _ => congrArg _ (sp.hideal hi s ch H))
       (Finset.sum_congr rfl fun H _ => congrArg _ (sp.hblind ch H))
   have hsum_hit (side : Bool) : ∑ s : BitString k, hit side s ≤ (T : ℝ) := by
-    rw [show ∑ s, hit side s = ∑ H, (O'.toPMF H).toReal * ∑ v,
-        (uniformOracle (Fin m) (BitString msgLen) v).toReal *
-          ∑ s, Pr[evalFlagSet H (shiftCoordSet sp.a (sp.t ch) s) false (sp.blindP side ch H v)] by
+    rw [show ∑ s, hit side s = ∑ H, (O'.toPMF H).toReal * ∑ v, (u v).toReal *
+          ∑ s, predHitProb H (p s) (sp.blindP side ch H v) by
       simpa only [hit, Finset.mul_sum] using
         Finset.sum_comm.trans (Finset.sum_congr rfl fun _ _ => Finset.sum_comm)]
     exact Probability.PMF.sum_mul_le O'.toPMF _ (T : ℝ) fun H =>
       Probability.PMF.sum_mul_le _ _ (T : ℝ) fun v =>
-        sum_prob_evalFlagSet_shift_le H sp.a (sp.t ch) (sp.hqbd side ch H v)
+        sum_predHitProb_le H (shiftProj sp.a (sp.t ch)) (sp.hqbd side ch H v)
   have hbad_card : ((Finset.univ.filter bad).card : ℝ) ≤
       (((O.fixed.filter fun q => q.1 = sp.a).card + J.card +
         (if sp.needNeZero then min 1 m else 0) : ℕ) : ℝ) := by
@@ -276,7 +282,7 @@ public theorem abs_leaf_diff_single_le {P T : ℕ}
 omit [Nonempty Salt] in
 /-- Inductive `(P, T)`-`BF-ROM` bound over stage-1 query-bounded programs conditioned on a
 cylinder `J = z`. -/
-public theorem abs_avg_s_cyl_shift_le {P T : ℕ}
+private theorem abs_avg_s_cyl_shift_le {P T : ℕ}
     (O : BitFixingOracle (SaltedOTExtDomain Salt k m) (BitString msgLen) P)
     (sp : ShiftSpec Salt α k m msgLen T)
     {n : ℕ} {p : ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen) (α ⊕ Bool)}

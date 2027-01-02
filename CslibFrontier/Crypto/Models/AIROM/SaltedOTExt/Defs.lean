@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Foundations.Data.BitString.Basic
+public import CslibFrontier.Languages.Probabilistic.Oracle.Vector
 
 /-!
 # Salted Random-Oracle IKNP OT Extension: Definitions, Correctness, and Receiver Privacy
@@ -30,8 +31,6 @@ Protocol overview (public salt `a : Salt`, base-OT hybrid):
 ## Main definitions
 
 * `Cslib.Crypto.AIROM.SaltedOTExt.SaltedOTExtDomain`: oracle domain `Salt x BitString k x Fin m`.
-* `Cslib.Crypto.AIROM.SaltedOTExt.queryVec`: lift a finite family of oracle queries into
-  `ProbOracleComp`.
 * `Cslib.Crypto.AIROM.SaltedOTExt.saltedIKNPColumns`,
   `Cslib.Crypto.AIROM.SaltedOTExt.saltedIKNPRows`,
   `Cslib.Crypto.AIROM.SaltedOTExt.saltedIKNPSend`,
@@ -79,40 +78,12 @@ namespace Cslib.Crypto.AIROM.SaltedOTExt
 
 open Cslib.Probability Cslib.ProbOracleComp
 
-/-! ### Oracle Domain and Query-Vector Helper -/
+/-! ### Oracle Domain -/
 
 /-- Domain of the salted IKNP random oracle `H(a, (j, x))`, laid out as
 `Salt x BitString k x Fin m` to align directly with salted-slice tooling. -/
 public abbrev SaltedOTExtDomain (Salt : Type) (k m : ℕ) : Type :=
   Salt × BitString k × Fin m
-
-/-- Issue a finite vector of random-oracle queries `qs : Fin m -> D` sequentially. -/
-@[expose] public def queryVec {D R : Type} : ∀ {m : ℕ}, (Fin m → D) →
-    ProbOracleComp (fun _ : D => R) (Fin m → R)
-  | 0, _ => pure Fin.elim0
-  | _ + 1, qs => do
-    let head ← ProbOracleComp.query (qs 0)
-    let tail ← queryVec fun j => qs j.succ
-    return Fin.cons head tail
-
-/-- `queryVec` on `m` coordinates makes at most `m` oracle queries. -/
-public theorem isQueryBounded_queryVec {D R : Type} : ∀ {m : ℕ} (qs : Fin m → D),
-    (queryVec (R := R) qs).IsQueryBounded m
-  | 0, _ => .pure _ 0
-  | m + 1, qs =>
-    ((IsQueryBounded.query (qs 0)).bind (m := m) fun _ =>
-      (isQueryBounded_queryVec fun j => qs j.succ).bind (m := 0) fun _ =>
-        .pure _ 0).mono (by omega)
-
-/-- Evaluating `queryVec` against a fixed oracle `H` returns `fun j => H (qs j)`. -/
-@[simp] public theorem run_queryVec {D R : Type} : ∀ {m : ℕ} (qs : Fin m → D) (H : D → R),
-    (queryVec qs).run (fun x => pure (H x)) = pure (fun j => H (qs j))
-  | 0, _, _ => by
-    simp only [queryVec, run_pure]
-    exact congrArg pure (funext fun j => Fin.elim0 j)
-  | _ + 1, qs, H => by
-    simp only [queryVec, run_bind, run_query, run_queryVec, run_pure, pure_bind]
-    exact congrArg pure (funext (Fin.cases rfl fun _ => rfl))
 
 /-! ### Salted IKNP OT Extension Scheme and Exact Correctness -/
 
@@ -345,7 +316,7 @@ for a fresh uniform hidden offset `s`. -/
   | Sum.inr guess => return guess
   | Sum.inl ch =>
     let s ← ProbOracleComp.sample ($ᵗ BitString k)
-    let y ← queryVec fun j => (a, ch.inputs j + s, j)
+    let y ← OracleComp.pi fun j => ProbOracleComp.query (a, ch.inputs j + s, j)
     match ← B (Sum.inr (a, ch.state, y)) with
     | Sum.inr guess => return guess
     | Sum.inl _ => return false
@@ -388,7 +359,7 @@ public theorem isQueryBounded_saltedCRRealExp {Salt State : Type} {k m msgLen T 
   | inl ch =>
     dsimp only
     refine ((IsQueryBounded.sample ($ᵗ BitString k)).bind (m := m + T) fun s =>
-      (isQueryBounded_queryVec fun j => (a, ch.inputs j + s, j)).bind (m := T) fun y => ?_).mono
+      (isQueryBounded_pi_query fun j => (a, ch.inputs j + s, j)).bind (m := T) fun y => ?_).mono
       (Nat.zero_add _).le
     exact ((hB (.inr (a, ch.state, y))).bind (m := 0) fun r => by
       cases r <;> exact .pure _ 0).mono (Nat.add_zero T).le
@@ -437,14 +408,15 @@ public abbrev SaltedOTExtAdversary (Salt State : Type) (k m msgLen S : ℕ) : Ty
     (Salt ⊕ (Salt × State × (Fin m → Bool → BitString msgLen)))
     (SaltedOTExtChallenge k m msgLen State ⊕ Bool)
 
-/-- Run `saltedIKNPSend` inside `ProbOracleComp` using two `queryVec` calls of length `m`. -/
+/-- Run `saltedIKNPSend` inside `ProbOracleComp` using two `OracleComp.pi` query tuples of length
+`m`. -/
 @[expose] public def saltedIKNPSendComp {Salt : Type} {k m msgLen : ℕ}
     (a : Salt) (X : Fin m → Bool → BitString msgLen) (s : BitString k)
     (Q : Fin k → BitString m) :
     ProbOracleComp (fun _ : SaltedOTExtDomain Salt k m => BitString msgLen)
       (Fin m → Bool → BitString msgLen) := do
-  let p₀ ← queryVec fun j => (a, saltedIKNPRows Q j, j)
-  let p₁ ← queryVec fun j => (a, saltedIKNPRows Q j + s, j)
+  let p₀ ← OracleComp.pi fun j => ProbOracleComp.query (a, saltedIKNPRows Q j, j)
+  let p₁ ← OracleComp.pi fun j => ProbOracleComp.query (a, saltedIKNPRows Q j + s, j)
   return fun j b => X j b + if b then p₁ j else p₀ j
 
 /-- Running `saltedIKNPSendComp` against a fixed oracle `H` equals `pure (saltedIKNPSend ...)`. -/
@@ -453,7 +425,7 @@ public abbrev SaltedOTExtAdversary (Salt State : Type) (k m msgLen S : ℕ) : Ty
     (X : Fin m → Bool → BitString msgLen) (s : BitString k) (Q : Fin k → BitString m) :
     (saltedIKNPSendComp a X s Q).run (fun x => pure (H x)) =
       pure (saltedIKNPSend a H X s Q) := by
-  simp only [saltedIKNPSendComp, run_bind, run_queryVec, run_pure, pure_bind]
+  simp only [saltedIKNPSendComp, run_bind, run_pi_query, run_pure, pure_bind]
   refine congrArg pure (funext fun j => funext fun b => ?_)
   cases b <;> rfl
 
@@ -483,7 +455,7 @@ entries with fresh uniform strings `v : Fin m -> BitString msgLen`. -/
   match ← B (Sum.inl a) with
   | Sum.inr guess => return guess
   | Sum.inl ch =>
-    let pKeep ← queryVec fun j => (a, ch.rows j, j)
+    let pKeep ← OracleComp.pi fun j => ProbOracleComp.query (a, ch.rows j, j)
     let v ← ProbOracleComp.sample ($ᵗ (Fin m → BitString msgLen))
     let ct : Fin m → Bool → BitString msgLen :=
       fun j b => if b = ch.choice j then ch.mKeep j + pKeep j else v j
@@ -560,8 +532,8 @@ private theorem isQueryBounded_saltedIKNPSendComp {Salt : Type} {k m msgLen : �
     (Q : Fin k → BitString m) :
     (saltedIKNPSendComp a X s Q).IsQueryBounded (2 * m) := by
   unfold saltedIKNPSendComp
-  refine ((isQueryBounded_queryVec fun j => (a, saltedIKNPRows Q j, j)).bind (m := m) fun _ =>
-    (isQueryBounded_queryVec fun j => (a, saltedIKNPRows Q j + s, j)).bind (m := 0) fun _ =>
+  refine ((isQueryBounded_pi_query fun j => (a, saltedIKNPRows Q j, j)).bind (m := m) fun _ =>
+    (isQueryBounded_pi_query fun j => (a, saltedIKNPRows Q j + s, j)).bind (m := 0) fun _ =>
       .pure _ 0).mono (by omega)
 
 private theorem isQueryBounded_saltedIKNPSend_body {Salt State α : Type} {k m msgLen T : ℕ}
@@ -610,7 +582,7 @@ public theorem isQueryBounded_saltedOTExtIdealExp {Salt State : Type} {k m msgLe
   cases resp with
   | inr g => exact .pure g (2 * m + T)
   | inl ch =>
-    refine ((isQueryBounded_queryVec fun j => (a, ch.rows j, j)).bind (m := T) fun pKeep =>
+    refine ((isQueryBounded_pi_query fun j => (a, ch.rows j, j)).bind (m := T) fun pKeep =>
       ((IsQueryBounded.sample ($ᵗ (Fin m → BitString msgLen))).bind (m := T) fun v => ?_).mono
         (Nat.zero_add _).le).mono (by omega)
     exact ((hB (.inr (a, ch.state,

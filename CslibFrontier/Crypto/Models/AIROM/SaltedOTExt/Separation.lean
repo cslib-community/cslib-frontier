@@ -203,7 +203,7 @@ public theorem advantage_unsaltedCRMajAdversary_eq {msgLen S : ℕ} (hS : 1 ≤ 
             if (xor false (H ((), s, 0) 0) ==
                 Cslib.majority 3 fun i => H ((), threeKey i, 0) 0) then (1 : ℝ) else 0 := by
       simp only [saltedCRRealExp, unsaltedCRMajAdversary, otExtMajAdvice, run_bind, run_sample,
-        run_queryVec, run_pure, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
+        run_pi_query, run_pure, pure_bind, ProbComp.probability_bind, ProbComp.eval_uniform,
         Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_unique, BitString.card,
         Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat, inv_one, one_mul, Finset.univ_unique,
         PUnit.default_eq_unit, Finset.sum_singleton, ↓reduceIte, Bool.false_xor]
