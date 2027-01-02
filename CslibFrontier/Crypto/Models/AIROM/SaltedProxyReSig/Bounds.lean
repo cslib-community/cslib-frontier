@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedProxyReSig.ProxyUnforge
+import CslibFrontier.Crypto.Models.AIROM.PolyLift
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Foundations.Data.BitString.Basic -- shake: keep
@@ -61,18 +62,6 @@ variable {SK PK Salt M X GT State : Type} [AddCommGroup X] [AddCommGroup GT]
   [Fintype SK] [Nonempty SK] [Fintype PK] [DecidableEq PK]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X] [DecidableEq X] [DecidableEq GT]
-
-private theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
-    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
-    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 := by
-  have hT_pos : (0 : ℝ) < (T_exp : ℝ) := by exact_mod_cast hT
-  have hP_pos : (0 : ℝ) < (P : ℝ) := lt_of_lt_of_le (mul_pos (by positivity) hT_pos) hregime
-  have hP : 1 ≤ P := Nat.pos_of_ne_zero fun h0 => by simp [h0] at hP_pos
-  have hlog : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  refine ⟨hP, ?_⟩
-  calc Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ))
-      ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr ((div_le_iff₀ hP_pos).mpr (by nlinarith))
-    _ = 2 := Real.exp_log two_pos
 
 /-- **BF-ROM Delegator Unforgeability & Non-Transferability Reduction.** Valid unconditionally for
 all `P, q, T : Nat` (including `P = 0`, `T = 0`, `q = 0`, and `|Salt| = 1`). -/
@@ -224,48 +213,6 @@ end ConcreteBounds
 
 section AsymptoticBounds
 
-private theorem negligible_of_airom_prs_bound {Salt X : ℕ → Type}
-    [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
-    {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
-    (hpolyQ : PolynomiallyBounded polyQ)
-    (hSaltS : Negligible fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
-    (hInv : Negligible eps_inv)
-    (hbound : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
-          1 / (Fintype.card (X n) : ℝ) + (polyQ n : ℝ) * (eps_inv n : ℝ)) +
-          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
-    Negligible fun n => Game.succProbability (g n) := by
-  let polyD : ℕ → ℕ := fun n => (n + 1) * polyQ n + 1
-  have hpolyD : PolynomiallyBounded polyD :=
-    ((PolynomiallyBounded.id.add (.const 1)).mul hpolyQ).add (.const 1)
-  have hle : ∀ᶠ n in Filter.atTop,
-      (Game.succProbability (g n) : ℝ) ≤
-        2 * ((polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (polyD n : ℝ) / (2 : ℝ) ^ n + (polyQ n : ℝ) * (eps_inv n : ℝ)) +
-          ((2 : ℝ) ^ (n + 1))⁻¹ := by
-    filter_upwards [hSalt, hX, hbound] with n hSaltn hXn hb
-    have hS' : (2 : ℝ) ^ n ≤ (Fintype.card (Salt n) : ℝ) := by exact_mod_cast hSaltn
-    have hX' : (2 : ℝ) ^ n ≤ (Fintype.card (X n) : ℝ) := by exact_mod_cast hXn
-    have hPeq : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) =
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) := by
-      push_cast
-      ring
-    have hPsplit : (((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
-        (polyQ n : ℝ) * ((S n : ℝ) / (Fintype.card (Salt n) : ℝ)) +
-          (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n := hPeq ▸ by gcongr
-    have ht2 : 1 / (Fintype.card (X n) : ℝ) ≤ 1 / (2 : ℝ) ^ n := by gcongr
-    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
-    have hD : (((n + 1) * polyQ n : ℕ) : ℝ) / (2 : ℝ) ^ n + 1 / (2 : ℝ) ^ n =
-        (polyD n : ℝ) / (2 : ℝ) ^ n := by
-      simp only [polyD, Nat.cast_add, Nat.cast_mul, Nat.cast_one]
-      ring
-    linarith
-  negligible eventually hle
-
 variable {SK PK Salt M X GT State : ℕ → Type}
   [∀ n, AddCommGroup (X n)] [∀ n, AddCommGroup (GT n)]
   [∀ n, Fintype (SK n)] [∀ n, Nonempty (SK n)]
@@ -326,9 +273,11 @@ public theorem negligible_airom_proxyUnforge_of_coCdh_le {S q T : ℕ → ℕ}
         (Game.succProbability (proxyCoCdhGame (G n) (q n) (T n) O
           ((A n).online σ)) : ℝ) ≤ (eps_inv n : ℝ)) :
     Negligible fun n => Game.succProbability (proxyGame (G n) (q n) (A n)) := by
-  refine negligible_of_airom_prs_bound (Salt := Salt) (X := X) (S := S)
-    (polyQ := fun n => (q n + 1) * (T n + 1) + 2)
-    (((hq.add (.const 1)).mul (hT.add (.const 1))).add (.const 2)) hSaltS hSalt hX hInv ?_
+  have hpolyQ : PolynomiallyBounded fun n => (q n + 1) * (T n + 1) + 2 :=
+    ((hq.add (.const 1)).mul (hT.add (.const 1))).add (.const 2)
+  refine negligible_of_airom_inv_bound (Salt := Salt) (X := X) (S := S)
+    (e := fun n => (((q n + 1) * (T n + 1) + 2 : ℕ) : ℝ≥0) * eps_inv n)
+    hpolyQ hSaltS hSalt hX (hInv.polynomiallyBounded_mul hpolyQ) ?_
   filter_upwards [hInvBound] with n hInvn
   have hb := airom_proxyUnforge_le_two_of_coCdh_le (G n) (A n) (hA n)
     (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
@@ -339,6 +288,7 @@ public theorem negligible_airom_proxyUnforge_of_coCdh_le {S q T : ℕ → ℕ}
       (((q n + 1) * (T n + 1) + 2 : ℕ) : ℝ) * (eps_inv n : ℝ) := by
     gcongr
     exact Nat.le_add_right _ 2
+  rw [NNReal.coe_mul, NNReal.coe_natCast]
   linarith
 
 end AsymptoticBounds
