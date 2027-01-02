@@ -14,16 +14,10 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.PrivatePAC
 
 import CslibFrontier.Computability.Communication.OneWay.GreaterThan
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
-import CslibFrontier.Probability.Conditioning
 import CslibFrontier.Probability.IID.Event
-import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.MeasureTheory.Integral.Average
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # One-way communication complexity characterization of pure-DP PAC learning
@@ -161,7 +155,7 @@ samples, then for any fixed reference dataset `S₀`, any concept `c ∈ C`, and
 private theorem exists_good_prob_ge_of_isPrivatePACLearner
     {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {m : ℕ} {L : LabeledSample α Bool m → PMF (α → Bool)}
-    {α_err β_conf ε : ℝ} (hβ0 : 0 ≤ β_conf)
+    {α_err β_conf ε : ℝ}
     (hL : IsPrivatePACLearner L C (realizableDistributions C) α_err β_conf ε 0)
     (S₀ : LabeledSample α Bool m) (c : ↥C) (μ_x : PMF α) :
     ENNReal.ofReal ((1 - β_conf) * Real.exp (-((m : ℝ) * ε))) ≤
@@ -172,7 +166,7 @@ private theorem exists_good_prob_ge_of_isPrivatePACLearner
   have hreal : IsRealizableBy D C := ⟨c.val, c.property, by
     rw [error_labeledPMF_eq, show {x : α | c.val x ≠ c.val x} = ∅ from Set.ext fun _ => by simp,
       MeasureTheory.measure_empty]⟩
-  obtain ⟨hmeas, hint⟩ := hL.2 D hreal
+  obtain ⟨hmeas, hint⟩ := hL.accurate D hreal
   obtain ⟨Sstar, hSstar⟩ := MeasureTheory.exists_le_lintegral hmeas
   set Good : Set (α → Bool) :=
     {h : α → Bool | μ_x.toOuterMeasure {x | h x ≠ c.val x} ≤ ENNReal.ofReal α_err}
@@ -183,10 +177,10 @@ private theorem exists_good_prob_ge_of_isPrivatePACLearner
   have hgood : ENNReal.ofReal (1 - β_conf) ≤
       ENNReal.ofReal (Real.exp ((m : ℝ) * ε)) * (L S₀).toOuterMeasure Good := by
     refine (show ENNReal.ofReal (1 - β_conf) ≤ (L Sstar).toOuterMeasure Good by
-      rw [ENNReal.ofReal_sub 1 hβ0, ENNReal.ofReal_one]
+      rw [ENNReal.ofReal_sub 1 hL.beta_nonneg, ENNReal.ofReal_one]
       exact tsub_le_iff_right.mpr ((Probability.PMF.toOuterMeasure_add_compl_ennreal (L Sstar)
         Good).symm.trans_le (add_le_add_right (hcompl ▸ (hSstar.trans hint)) _))).trans ?_
-    simpa only [add_zero] using hL.1.hammingDist_le_of_pure m
+    simpa only [add_zero] using hL.dp.hammingDist_le_of_pure m
       (by simpa only [Fintype.card_fin] using hammingDist_le_card_fintype (x := Sstar) (y := S₀))
       Good
   rw [mul_comm, ENNReal.ofReal_mul (Real.exp_pos _).le]
@@ -207,17 +201,17 @@ private noncomputable def tableOneWayProtocol {α : Type*} {C : ConceptClass α 
   decide m x := H m x
 
 /-- **Pure-DP PAC learning implies low distributional one-way communication complexity**
-([Vadhan2016, §8.3, Theorem 8.9, lower-bound direction, pp. 71–72]): if `L` is an `(ε, 0)`-DP
+([Vadhan2016, §8.3, Theorem 8.9, lower-bound direction, pp. 71-72]): if `L` is an `(ε, 0)`-DP
 (possibly improper) `(α_err, β_conf)`-PAC learner for `C` over `realizableDistributions C` using `m`
-samples (`0 ≤ α_err`, `0 ≤ β_conf`) on any measurable space `α` with measurable singletons,
-then for every `η > 0`, every `k : ℕ` satisfying
+samples (with `0 ≤ α_err` and `0 ≤ β_conf` bundled in `IsPrivatePACLearner`) on any measurable space
+`α` with measurable singletons, then for every `η > 0`, every `k : ℕ` satisfying
 `log (1 / η) * exp (m * ε) ≤ (1 - β_conf) * 2 ^ k`, and every joint distribution `ν : PMF (↥C × α)`,
 there is a `k`-bit deterministic one-way protocol computing `(c, x) ↦ c.val x` with
 `ν`-distributional error at most `α_err + η`. -/
 theorem oneWayDistributionalComplexity_le_of_isPrivatePACLearner
     {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {m : ℕ} {L : LabeledSample α Bool m → PMF (α → Bool)}
-    {α_err β_conf ε η : ℝ} (hα : 0 ≤ α_err) (hβ0 : 0 ≤ β_conf) (hη : 0 < η)
+    {α_err β_conf ε η : ℝ} (hη : 0 < η)
     (hL : IsPrivatePACLearner L C (realizableDistributions C) α_err β_conf ε 0)
     {k : ℕ}
     (hk : Real.log (1 / η) * Real.exp ((m : ℝ) * ε) ≤ (1 - β_conf) * (2 : ℝ) ^ k)
@@ -247,7 +241,7 @@ theorem oneWayDistributionalComplexity_le_of_isPrivatePACLearner
       have hpow_le : qH.toOuterMeasure Miss ≤ ENNReal.ofReal η := by
         have hmiss : q₀.toOuterMeasure Goodᶜ ≤ ENNReal.ofReal (Real.exp (-p)) := by
           have hsub := Probability.PMF.toOuterMeasure_compl_le_one_sub q₀ Good
-            (exists_good_prob_ge_of_isPrivatePACLearner hβ0 hL S₀ c μc)
+            (exists_good_prob_ge_of_isPrivatePACLearner hL S₀ c μc)
           rw [← ENNReal.ofReal_one, ← ENNReal.ofReal_sub 1 (mul_pos (by linarith)
             (Real.exp_pos _)).le] at hsub
           exact hsub.trans (ENNReal.ofReal_le_ofReal (by linarith [Real.add_one_le_exp (-p)]))
@@ -283,9 +277,9 @@ theorem oneWayDistributionalComplexity_le_of_isPrivatePACLearner
         {x | (tableOneWayProtocol ν H).run c x ≠ c.val x})
       (fun c _ => hcond_bound c)
     refine OneWayProtocol.distributionalComplexity_le_bits (P := tableOneWayProtocol ν Hstar) ?_
-    refine ENNReal.toReal_le_of_le_ofReal (by linarith) ?_
+    refine ENNReal.toReal_le_of_le_ofReal (by linarith [hL.alpha_nonneg]) ?_
     nth_rw 1 [← Probability.PMF.bind_conditionalSnd ν]
-    rw [PMF.toOuterMeasure_bind_apply, ENNReal.ofReal_add hα hη.le]
+    rw [PMF.toOuterMeasure_bind_apply, ENNReal.ofReal_add hL.alpha_nonneg hη.le]
     exact (tsum_congr fun c => by
       rw [PMF.toOuterMeasure_map_apply]
       congr 2
@@ -297,17 +291,17 @@ theorem oneWayDistributionalComplexity_le_of_isPrivatePACLearner
       (P := ⟨0, fun _ => Fin.elim0, fun _ _ => false⟩) ?_).trans (Nat.cast_le.mpr (Nat.zero_le k))
     exact (ENNReal.toReal_le_of_le_ofReal zero_le_one
       ((Probability.PMF.toOuterMeasure_le_one _ _).trans_eq ENNReal.ofReal_one.symm)).trans
-      (by linarith)
+      (by linarith [hL.alpha_nonneg])
 
 /-- **Pure-DP PAC learning upper-bounds worst-case public-coin one-way communication complexity**
-([Vadhan2016, §8.3, Theorem 8.9, lower-bound direction via Yao's minimax principle, pp. 71–72]): on
+([Vadhan2016, §8.3, Theorem 8.9, lower-bound direction via Yao's minimax principle, pp. 71-72]): on
 any finite domain `α`, any `(ε, 0)`-DP (possibly improper) `(α_err, β_conf)`-PAC learner
 for `C` over `realizableDistributions C` using `m` samples implies
 `R^{→,pub}_{α_err + η}(C) ≤ ⌈(m * ε + log (max 1 (log (1 / η) / (1 - β_conf)))) / log 2⌉₊`. -/
 theorem oneWayEcomplexity_le_of_isPrivatePACLearner
     {α : Type*} [Finite α] [MeasurableSpace α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {m : ℕ} {L : LabeledSample α Bool m → PMF (α → Bool)}
-    {α_err β_conf ε η : ℝ} (hα : 0 ≤ α_err) (hβ0 : 0 ≤ β_conf) (hβ1 : β_conf < 1) (hη : 0 < η)
+    {α_err β_conf ε η : ℝ} (hβ1 : β_conf < 1) (hη : 0 < η)
     (hL : IsPrivatePACLearner L C (realizableDistributions C) α_err β_conf ε 0) :
     OneWayPublicCoin.ecomplexityFun (α_err + η) (fun (c : ↥C) (x : α) => c.val x) ≤
       Nat.ceil (((m : ℝ) * ε +
@@ -337,22 +331,22 @@ theorem oneWayEcomplexity_le_of_isPrivatePACLearner
       (div_le_iff₀ (show (0 : ℝ) < 1 - β_conf by linarith)).mp h1
     linarith
   exact OneWayPublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le fun ν _ =>
-    oneWayDistributionalComplexity_le_of_isPrivatePACLearner hα hβ0 hη hL hk ν
+    oneWayDistributionalComplexity_le_of_isPrivatePACLearner hη hL hk ν
 
 /-- **Pure-DP PAC sample-complexity lower bound from one-way communication complexity**
-([Vadhan2016, §8.3, Theorem 8.9, pp. 71–72]): on any finite nonempty domain `α`, if
+([Vadhan2016, §8.3, Theorem 8.9, pp. 71-72]): on any finite nonempty domain `α`, if
 `R^{→,pub}_{α_err + η}(C) ≥ r`, then every `(ε, 0)`-DP (possibly improper) `(α_err, β_conf)`-PAC
 learner for `C` over `realizableDistributions C` satisfies
 `log 2 * (r - 1) - log (max 1 (log (1 / η) / (1 - β_conf))) ≤ m * ε`. -/
 theorem sample_mul_eps_ge_of_isPrivatePACLearner
     {α : Type*} [Finite α] [Nonempty α] [MeasurableSpace α] [MeasurableSingletonClass α]
     {C : ConceptClass α Bool} {m : ℕ} {L : LabeledSample α Bool m → PMF (α → Bool)}
-    {α_err β_conf ε η r : ℝ} (hα : 0 ≤ α_err) (hβ0 : 0 ≤ β_conf) (hβ1 : β_conf < 1) (hη : 0 < η)
+    {α_err β_conf ε η r : ℝ} (hβ1 : β_conf < 1) (hη : 0 < η)
     (hL : IsPrivatePACLearner L C (realizableDistributions C) α_err β_conf ε 0)
     (hr : ENNReal.ofReal r ≤
       (OneWayPublicCoin.ecomplexityFun (α_err + η) (fun (c : ↥C) (x : α) => c.val x) : ℝ≥0∞)) :
     Real.log 2 * (r - 1) - Real.log (max 1 (Real.log (1 / η) / (1 - β_conf))) ≤ (m : ℝ) * ε := by
-  have hε : 0 ≤ ε := nonneg_of_apply_le_exp_mul (DifferentiallyPrivate.iff_apply_le.mp hL.1
+  have hε : 0 ≤ ε := nonneg_of_apply_le_exp_mul (DifferentiallyPrivate.iff_apply_le.mp hL.dp
     (HammingAdjacent.refl (fun _ : Fin m => (Classical.arbitrary α, false))))
   set x : ℝ := ((m : ℝ) * ε +
     Real.log (max 1 (Real.log (1 / η) / (1 - β_conf)))) / Real.log 2
@@ -361,7 +355,7 @@ theorem sample_mul_eps_ge_of_isPrivatePACLearner
       (Real.log_nonneg (le_max_left _ _))) (Real.log_pos one_lt_two).le
   have hle : ENNReal.ofReal r ≤ ENNReal.ofReal (Nat.ceil x : ℝ) := by
     refine hr.trans ?_
-    have hcc := ENat.toENNReal_mono (oneWayEcomplexity_le_of_isPrivatePACLearner hα hβ0 hβ1 hη hL)
+    have hcc := ENat.toENNReal_mono (oneWayEcomplexity_le_of_isPrivatePACLearner hβ1 hη hL)
     simpa only [ENat.toENNReal_coe, ENNReal.ofReal_natCast] using hcc
   have hr_le : r ≤ (Nat.ceil x : ℝ) :=
     (ENNReal.ofReal_le_ofReal_iff (Nat.cast_nonneg _)).mp hle
@@ -494,7 +488,8 @@ private theorem lintegral_privateERM_oneWay_good_le
       exact_mod_cast (card_oneWayHypClass_le P).trans
         (Nat.pow_le_pow_right two_pos hbits))).trans_eq (Real.log_pow 2 k)
   have hpac := isPrivatePACLearner_privateERM_of_finite (m := m) (α_err := α_err / 2)
-    (oneWayHypClass_nonempty P) (fun _ _ => (Set.to_countable _).measurableSet) (half_pos hβ) hε
+    (oneWayHypClass_nonempty P) (fun _ _ => (Set.to_countable _).measurableSet) (half_pos hα).le
+    (half_pos hβ) hε
     (by
       rw [show 4 * ((oneWayHypClass P).card : ℝ) / (β_conf / 2) =
           ((oneWayHypClass P).card : ℝ) * (8 / β_conf) by
@@ -507,7 +502,7 @@ private theorem lintegral_privateERM_oneWay_good_le
         ring]
       linarith)
   refine (lintegral_mono fun _ => MeasureTheory.measure_mono fun h hh => ?_).trans
-    (hpac.2 D trivial).2
+    (hpac.accurate D trivial).2
   simp only [hoptC, zero_add, Set.mem_ofPred_eq] at hh ⊢
   exact (add_le_add_left hoptP _).trans_lt
     (by rwa [← ENNReal.ofReal_add (by positivity) (by positivity), add_halves])
@@ -524,25 +519,19 @@ theorem isPrivatePACLearner_oneWayPrivateLearner
     {C : ConceptClass α Bool} {μ : OneWayPublicCoin ↥C α Bool} {k : ℕ} {γ : ℝ}
     (hcost : μ.cost ≤ k)
     (hsol : μ.Solves γ (fun (c : ↥C) (x : α) (b : Bool) => c.val x = b) Set.univ)
-    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 ≤ α_err) (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hγ : 4 * γ ≤ α_err * β_conf)
     (hm_uc : 32 * ((k : ℝ) * Real.log 2 + Real.log (8 / β_conf)) ≤ α_err ^ 2 * (m : ℝ))
     (hm_dp : 8 * ((k : ℝ) * Real.log 2 + Real.log (4 / β_conf)) ≤ ε * α_err * (m : ℝ)) :
     IsPrivatePACLearner (oneWayPrivateLearner μ m ε) C (realizableDistributions C)
       α_err β_conf ε 0 := by
-  refine ⟨differentiallyPrivate_oneWayPrivateLearner μ m hε, fun D _ hD =>
+  refine ⟨hα, hβ.le, differentiallyPrivate_oneWayPrivateLearner μ m hε, fun D _ hD =>
     ⟨(measurable_of_countable _).aemeasurable, ?_⟩⟩
-  set BadH : Set (α → Bool) := {h | optimalError D C + ENNReal.ofReal α_err < error D h}
   by_cases htriv : 1 ≤ β_conf ∨ 1 ≤ α_err
-  · rcases htriv with hβ1 | hα1
-    · exact ((lintegral_mono fun _ => Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
-        (by simp)).trans (ENNReal.one_le_ofReal.mpr hβ1)
-    · have hempty : BadH = ∅ := Set.eq_empty_iff_forall_notMem.mpr fun h hh =>
-        not_le.mpr hh
-          ((prob_le_one (μ := D)).trans ((ENNReal.one_le_ofReal.mpr hα1).trans le_add_self))
-      simp [hempty]
+  · exact lintegral_toOuterMeasure_gt_optimalError_le_of_one_le
+      (oneWayPrivateLearner μ m ε) C D htriv
   push Not at htriv
-  have hα : 0 < α_err := by
+  have hα_pos : 0 < α_err := by
     by_contra hα0
     have hlog4 : 0 < Real.log (4 / β_conf) := Real.log_pos ((one_lt_div hβ).mpr (by linarith))
     have hle := mul_nonpos_of_nonpos_of_nonneg
@@ -557,7 +546,7 @@ theorem isPrivatePACLearner_oneWayPrivateLearner
   set BadP : Set (OneWayProtocol ↥C α Bool) :=
     {P | ENNReal.ofReal (α_err / 2) ≤ error D (P.run ⟨c, hcC⟩)}
   have hmarkov : μ.toOuterMeasure BadP ≤ ENNReal.ofReal (β_conf / 2) :=
-    (ENNReal.mul_le_mul_iff_right (ENNReal.ofReal_pos.mpr (half_pos hα)).ne'
+    (ENNReal.mul_le_mul_iff_right (ENNReal.ofReal_pos.mpr (half_pos hα_pos)).ne'
       ENNReal.ofReal_ne_top).mp
       (((Probability.PMF.mul_toOuterMeasure_le_tsum μ
         (fun P => error D (P.run ⟨c, hcC⟩)) (ENNReal.ofReal (α_err / 2))).trans
@@ -572,7 +561,7 @@ theorem isPrivatePACLearner_oneWayPrivateLearner
       exact ((lintegral_mono fun _ => Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
         (by simp)).trans le_add_self
     · exact (lintegral_privateERM_oneWay_good_le D (ENat.natCast_le_natCast.mp
-        ((OneWayPublicCoin.le_cost_of_mem_support P.property).trans hcost)) hα hβ hε hoptC
+        ((OneWayPublicCoin.le_cost_of_mem_support P.property).trans hcost)) hα_pos hβ hε hoptC
         ((iInf₂_le (P.val.run ⟨c, hcC⟩) (mem_oneWayHypClass_of_send P.val ⟨c, hcC⟩)).trans
           (lt_of_not_ge hP).le) hm_uc hm_dp).trans le_self_add) _).trans ?_
   rw [← tsum_mul_eq_tsum_support μ
@@ -609,7 +598,7 @@ theorem exists_isPrivatePACLearner_of_oneWayEcomplexity_le
     {α : Type*} [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α]
     {C : ConceptClass α Bool} {γ : ℝ} (hγ : γ < 1 / 2) {k : ℕ}
     (hcc : OneWayPublicCoin.ecomplexityFun γ (fun (c : ↥C) (x : α) => c.val x) ≤ k)
-    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 ≤ α_err) (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hm_uc : 32 * (((oneWayAmpFactor γ α_err β_conf * k : ℕ) : ℝ) * Real.log 2 +
         Real.log (8 / β_conf)) ≤ α_err ^ 2 * (m : ℝ))
     (hm_dp : 8 * (((oneWayAmpFactor γ α_err β_conf * k : ℕ) : ℝ) * Real.log 2 +
@@ -620,15 +609,14 @@ theorem exists_isPrivatePACLearner_of_oneWayEcomplexity_le
   · rw [oneWayAmpFactor_of_le hsmall, one_mul] at hm_uc hm_dp
     obtain ⟨μ, hsol, hcost⟩ := OneWayPublicCoin.ecomplexityFun_le_iff.mp hcc
     exact ⟨oneWayPrivateLearner μ m ε,
-      isPrivatePACLearner_oneWayPrivateLearner hcost hsol hβ hε hsmall hm_uc hm_dp⟩
+      isPrivatePACLearner_oneWayPrivateLearner hcost hsol hα hβ hε hsmall hm_uc hm_dp⟩
   · by_cases hβ1 : 1 ≤ β_conf
-    · refine ⟨fun _ => PMF.pure (fun _ => false),
-        DifferentiallyPrivate.of_apply_le fun _ _ _ h => le_mul_of_one_le_left zero_le
+    · refine ⟨fun _ => PMF.pure (fun _ => false), hα, hβ.le,
+        DifferentiallyPrivate.of_apply_le fun _ _ _ _ => le_mul_of_one_le_left zero_le
           (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)),
         fun D _ _ => ⟨(measurable_of_countable _).aemeasurable,
-          ((lintegral_mono fun _ => Probability.PMF.toOuterMeasure_le_one _ _).trans_eq
-            (by simp)).trans (ENNReal.one_le_ofReal.mpr hβ1)⟩⟩
-    · have hα : 0 < α_err := by
+          lintegral_toOuterMeasure_gt_optimalError_le_of_one_le _ C D (Or.inl hβ1)⟩⟩
+    · have hα_pos : 0 < α_err := by
         by_contra hα0
         have hlog4 : 0 < Real.log (4 / β_conf) := Real.log_pos ((one_lt_div hβ).mpr (by linarith))
         have hle := mul_nonpos_of_nonpos_of_nonneg
@@ -638,7 +626,7 @@ theorem exists_isPrivatePACLearner_of_oneWayEcomplexity_le
       set r : ℕ := Nat.ceil (Real.log (4 / (α_err * β_conf)) / (-Real.log (4 * γ * (1 - γ))))
       have hγ_pos : 0 < γ := by
         have : α_err * β_conf < 4 * γ := lt_of_not_ge hsmall
-        have : 0 < α_err * β_conf := mul_pos hα hβ
+        have : 0 < α_err * β_conf := mul_pos hα_pos hβ
         linarith
       have hbase_pos : 0 < 4 * γ * (1 - γ) := by nlinarith
       have hbase_lt1 : 4 * γ * (1 - γ) < 1 := by
@@ -665,10 +653,10 @@ theorem exists_isPrivatePACLearner_of_oneWayEcomplexity_le
       obtain ⟨μ, hsol, hcost⟩ := OneWayPublicCoin.ecomplexityFun_le_iff.mp hcc_amp
       rw [hA] at hm_uc hm_dp
       exact ⟨oneWayPrivateLearner μ m ε,
-        isPrivatePACLearner_oneWayPrivateLearner hcost hsol hβ hε hamp_err hm_uc hm_dp⟩
+        isPrivatePACLearner_oneWayPrivateLearner hcost hsol hα hβ hε hamp_err hm_uc hm_dp⟩
 
 /-- **Distributional-supremum form of the pure-DP PAC upper bound** ([Vadhan2016, §8.3,
-Theorem 8.9, pp. 71–72]): on a finite domain `α`, if every joint distribution `ν : PMF (↥C × α)`
+Theorem 8.9, pp. 71-72]): on a finite domain `α`, if every joint distribution `ν : PMF (↥C × α)`
 has distributional one-way communication complexity at most `k` at error `γ < 1 / 2`, then Yao's
 minimax principle and `exists_isPrivatePACLearner_of_oneWayEcomplexity_le` yield an `(ε, 0)`-DP
 `(α_err, β_conf)`-PAC learner over `realizableDistributions C` at sample complexity linear in `k`.
@@ -679,7 +667,7 @@ theorem exists_isPrivatePACLearner_of_forall_oneWayDistributionalComplexity_le
     (hdist : ∀ ν : PMF (↥C × α),
       OneWayProtocol.distributionalComplexity γ (fun (c : ↥C) (x : α) (b : Bool) => c.val x = b) ν ≤
         k)
-    {m : ℕ} {α_err β_conf ε : ℝ} (hβ : 0 < β_conf) (hε : 0 ≤ ε)
+    {m : ℕ} {α_err β_conf ε : ℝ} (hα : 0 ≤ α_err) (hβ : 0 < β_conf) (hε : 0 ≤ ε)
     (hm_uc : 32 * (((oneWayAmpFactor γ α_err β_conf * k : ℕ) : ℝ) * Real.log 2 +
         Real.log (8 / β_conf)) ≤ α_err ^ 2 * (m : ℝ))
     (hm_dp : 8 * (((oneWayAmpFactor γ α_err β_conf * k : ℕ) : ℝ) * Real.log 2 +
@@ -688,7 +676,7 @@ theorem exists_isPrivatePACLearner_of_forall_oneWayDistributionalComplexity_le
       IsPrivatePACLearner L C (realizableDistributions C) α_err β_conf ε 0 :=
   exists_isPrivatePACLearner_of_oneWayEcomplexity_le hγ
     (OneWayPublicCoin.ecomplexity_le_of_forall_distributionalComplexity_le fun ν _ => hdist ν)
-    hβ hε hm_uc hm_dp
+    hα hβ hε hm_uc hm_dp
 
 end UpperBound
 
@@ -697,15 +685,15 @@ end UpperBound
 section ThresholdLowerBound
 
 /-- **Improper pure-DP PAC sample-complexity lower bound for 1D thresholds** ([Vadhan2016, §8.3,
-p. 72]): for every `d : ℕ`, `0 ≤ α_err < 1 / 2`, and `0 ≤ β_conf < 1`, every `(ε, 0)`-DP (even
-improper) `(α_err, β_conf)`-PAC learner for `thresholdClass (Fin (2 ^ d))` over
-`realizableDistributions (thresholdClass (Fin (2 ^ d)))` with `m` samples satisfies
+p. 72]): for every `d : ℕ`, `α_err < 1 / 2`, and `β_conf < 1` (with `0 ≤ α_err` and `0 ≤ β_conf`
+bundled in `IsPrivatePACLearner`), every `(ε, 0)`-DP (even improper) `(α_err, β_conf)`-PAC learner
+for `thresholdClass (Fin (2 ^ d))` over `realizableDistributions (thresholdClass (Fin (2 ^ d)))`
+with `m` samples satisfies
 `(1 - 2 * α_err) ^ 2 / 8 * d - log 2 - log (max 1 (log (4 / (1 - 2 * α_err)) / (1 - β_conf))) ≤`
 `m * ε`. In contrast, `vcDim (thresholdClass (Fin (2 ^ d))) = 1` for every `d ≥ 1`. -/
 theorem thresholdClass_privatePAC_sample_lower_bound {d m : ℕ}
     {L : LabeledSample (Fin (2 ^ d)) Bool m → PMF (Fin (2 ^ d) → Bool)}
-    {α_err β_conf ε : ℝ} (hα0 : 0 ≤ α_err) (hα1 : α_err < 1 / 2)
-    (hβ0 : 0 ≤ β_conf) (hβ1 : β_conf < 1)
+    {α_err β_conf ε : ℝ} (hα1 : α_err < 1 / 2) (hβ1 : β_conf < 1)
     (hL : IsPrivatePACLearner L (thresholdClass (Fin (2 ^ d)))
       (realizableDistributions (thresholdClass (Fin (2 ^ d)))) α_err β_conf ε 0) :
     (1 - 2 * α_err) ^ 2 / 8 * (d : ℝ) - Real.log 2 -
@@ -735,7 +723,7 @@ theorem thresholdClass_privatePAC_sample_lower_bound {d m : ℕ}
       (OneWayPublicCoin.ecomplexityFun (α_err + η)
         (fun (c : ↥(thresholdClass (Fin (2 ^ d)))) (x : Fin (2 ^ d)) => c.val x) : ℝ≥0∞) :=
     (ecomplexityFun_greaterThan_lower_bound d hγ_le).trans (ENat.toENNReal_mono hgt_le)
-  have hlb := sample_mul_eps_ge_of_isPrivatePACLearner hα0 hβ0 hβ1 hη hL hr
+  have hlb := sample_mul_eps_ge_of_isPrivatePACLearner hβ1 hη hL hr
   have h1 : 1 / η = 4 / (1 - 2 * α_err) := by
     dsimp only [η]
     field_simp [show (1 - 2 * α_err : ℝ) ≠ 0 by linarith]
@@ -759,7 +747,7 @@ theorem thresholdClass_privatePAC_sample_lower_bound_std {d m : ℕ}
       (realizableDistributions (thresholdClass (Fin (2 ^ d)))) (1 / 6) (1 / 3) ε 0) :
     (1 / 18 : ℝ) * (d : ℝ) - 2 ≤ (m : ℝ) * ε := by
   have hlb := thresholdClass_privatePAC_sample_lower_bound (d := d) (m := m) (α_err := 1 / 6)
-    (β_conf := 1 / 3) (by norm_num) (by norm_num) (by norm_num) (by norm_num) hL
+    (β_conf := 1 / 3) (by norm_num) (by norm_num) hL
   have hexp2 : (6 : ℝ) < Real.exp 2 := by
     have he : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
     have hsq : (2.7 : ℝ) ^ 2 < (Real.exp 1) ^ 2 := by nlinarith
@@ -832,7 +820,7 @@ private example :
   have hlog16 : Real.log 16 ≤ 4 := Real.log_le_of_le_two_pow (by norm_num) (by norm_num)
   refine ⟨oneWayPrivateLearner μ 3200 1,
     isPrivatePACLearner_oneWayPrivateLearner (k := 1) (γ := 0) hcost hsol
-      (by norm_num) (by norm_num) (by norm_num) ?_ ?_⟩
+      (by norm_num) (by norm_num) (by norm_num) (by norm_num) ?_ ?_⟩
   · rw [show (8 : ℝ) / (1 / 4) = 32 by norm_num]
     norm_num
     linarith

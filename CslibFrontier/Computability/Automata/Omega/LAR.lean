@@ -22,18 +22,29 @@ import Mathlib.Data.Finset.Lattice.Fold
 # Latest Appearance Record (LAR) and Deterministic Parity / Streett ω-Automata
 
 This module develops deterministic max-parity and Streett ω-automata extending
-`Cslib.Automata.DA`, together with the Gurevich–Harrington Latest Appearance Record (LAR)
-compilation from deterministic Muller automata to deterministic max-parity automata
-[GurevichHarrington1982, Thomas1990, Thomas1997]:
+`Cslib.Automata.DA`, and a noncomputable conversion from finite-state deterministic Muller
+automata to deterministic max-parity automata over any alphabet `Symbol : Type*`.
+
+Gurevich and Harrington [GurevichHarrington1982, §2, p. 62] give the recency-list update.
+For the conversion we also keep the old index of the moved state, as in the “order-vector with
+hit” that Thomas credits to Büchi in his proof for trees [Thomas1996Kiel, §6.1, pp. 45–47,
+Definition 6.4, Theorem 6.5, and Remark 6.6]. This is a deterministic word adaptation, not
+Thomas's tree theorem: the list is most-recent-first, and acceptance uses the maximum recurring
+priority being even rather than the minimum. At the greatest recurring hit index, the prefix
+through that index eventually consists of exactly the infinitely recurring states of the run.
+The priority at that hit is even exactly when this set belongs to the Muller accepting family.
+
+The word acceptance conditions have background in [Thomas1996Kiel, §§5.1–5.2, pp. 28–31].
+The other acceptance recodings below are derived from those conditions, not from the tree theorem.
 
 1. **Deterministic acceptance conditions extending `Cslib.Automata.DA`:** `DA.Parity` and
    `DA.Streett` complementing upstream `DA.Buchi`, `DA.Muller`, and `DA.Rabin`, with canonical
    nondeterministic embeddings (`DA.Parity.toNAParity`, `DA.Streett.toNAStreett`), direct
    complementation (`DA.Parity.compl`), and acceptance-condition conversions
    (`DA.Streett.toMuller`, `DA.Parity.toRabin`, `DA.Parity.toStreett`).
-2. **Latest Appearance Record (`DA.LARState`, `DA.Muller.toParity`):** compiles any finite-state
+2. **Latest Appearance Record (`DA.LARState`, `DA.Muller.toParity`):** converts any finite-state
    deterministic Muller automaton to an equivalent deterministic max-parity automaton on
-   `LARState State` [GurevichHarrington1982, Thomas1997].
+   `LARState State`.
 3. **Deterministic acceptance equivalences and ω-regular characterizations:** finite-state
    `DA.Muller`, `DA.Parity`, and `DA.Streett` recognize the exact same class of ω-languages
    (`DA.exists_muller_iff_parity`, `DA.exists_muller_iff_streett`), composing with McNaughton's
@@ -59,8 +70,8 @@ compilation from deterministic Muller automata to deterministic max-parity autom
 * `Cslib.Automata.DA.Parity.toRabin_language_eq`, `Cslib.Automata.DA.Parity.toStreett_language_eq`,
   `Cslib.Automata.DA.Streett.toMuller_language_eq`: exactness of deterministic acceptance
   conversions.
-* `Cslib.Automata.DA.Muller.toParity_language_eq`: exactness of the Gurevich–Harrington LAR
-  Muller-to-parity compiler [GurevichHarrington1982, Thomas1997].
+* `Cslib.Automata.DA.Muller.toParity_language_eq`: equality of the source and target ω-languages
+  for the noncomputable Muller-to-parity conversion.
 * `Cslib.Automata.DA.exists_muller_iff_parity`, `Cslib.Automata.DA.exists_muller_iff_streett`:
   equivalence of finite-state deterministic Muller, max-parity, and Streett automata.
 * `Cslib.ωLanguage.IsRegular.iff_da_parity`, `Cslib.ωLanguage.IsRegular.iff_da_streett`:
@@ -69,9 +80,8 @@ compilation from deterministic Muller automata to deterministic max-parity autom
 
 ## References
 
-* [Y. Gurevich and L. Harrington, *Trees, automata, and games*][GurevichHarrington1982]
-* [W. Thomas, *Automata on Infinite Objects*][Thomas1990]
-* [W. Thomas, *Languages, Automata, and Logic*][Thomas1997]
+* [Y. Gurevich and L. Harrington, *Trees, Automata, and Games*, STOC 1982][GurevichHarrington1982]
+* [W. Thomas, *Languages, Automata, and Logic*, Kiel Bericht 9607, May 1996][Thomas1996Kiel]
 -/
 
 assert_not_exists Complex
@@ -147,22 +157,20 @@ theorem toNAStreett_language_eq {State Symbol : Type*} (S : Streett State Symbol
 end Streett
 
 /-- Convert a deterministic Streett automaton into a deterministic Muller automaton on the same
-state space [Thomas1990]. -/
+state space by accepting exactly the state sets that satisfy the Streett condition. -/
 @[expose] def Streett.toMuller {State Symbol : Type*} (S : DA.Streett State Symbol) :
     DA.Muller State Symbol where
   toDA := S.toDA
   accept := {T | ∀ p ∈ S.pairs, (T ∩ p.1).Nonempty → (T ∩ p.2).Nonempty}
 
-/-- Over a finite state space, `S.toMuller` recognizes the exact ω-language of `S`
-[Thomas1990]. -/
+/-- Over a finite state space, `S.toMuller` recognizes the exact ω-language of `S`. -/
 @[simp] theorem Streett.toMuller_language_eq {State Symbol : Type*} [Finite State]
     (S : DA.Streett State Symbol) : language S.toMuller = language S :=
   ωLanguage.mem_ext fun _ => by
     simp only [ωAcceptor.mem_language, ωAcceptor.Accepts, toMuller, Set.mem_ofPred_eq,
       ωSequence.frequently_mem_iff_infOcc_inter]
 
-/-- Complement of a deterministic max-parity automaton obtained by shifting priorities by `+ 1`
-[Thomas1997]. -/
+/-- Complement of a deterministic max-parity automaton obtained by shifting priorities by `+ 1`. -/
 @[expose] def Parity.compl {State Symbol : Type*} (P : DA.Parity State Symbol) :
     DA.Parity State Symbol where
   toDA := P.toDA
@@ -183,7 +191,7 @@ private theorem eq_of_limSupPrio {f : ℕ → ℕ} {p₁ p₂ : ℕ}
   obtain ⟨_, h3, h4⟩ := (h2i.and_eventually h1b).exists
   omega
 
-/-- Over a finite state space, `P.compl` recognizes `(language P)ᶜ` [Thomas1997]. -/
+/-- Over a finite state space, `P.compl` recognizes `(language P)ᶜ`. -/
 @[simp] theorem Parity.compl_language_eq {State Symbol : Type*} [Finite State]
     (P : DA.Parity State Symbol) : language P.compl = (language P)ᶜ := by
   refine ωLanguage.mem_ext fun xs => ?_
@@ -196,13 +204,14 @@ private theorem eq_of_limSupPrio {f : ℕ → ℕ} {p₁ p₂ : ℕ}
     fun hnot => ⟨p + 1, Nat.even_add_one.mpr fun hev => hnot ⟨p, hev, hinf, hbd⟩, hi', hb'⟩⟩
 
 /-- Convert a deterministic max-parity automaton to a deterministic Rabin automaton on the same
-state space [Thomas1997]. -/
+state space: some even priority must recur and all larger priorities must occur only finitely
+often. -/
 @[expose] def Parity.toRabin {State Symbol : Type*} (P : DA.Parity State Symbol) :
     DA.Rabin State Symbol where
   toDA := P.toDA
   pairs := Set.range fun e : ℕ => ({q | P.prio q = 2 * e}, {q | 2 * e < P.prio q})
 
-/-- `P.toRabin` recognizes the exact ω-language of `P` [Thomas1997]. -/
+/-- `P.toRabin` recognizes the exact ω-language of `P`. -/
 @[simp] theorem Parity.toRabin_language_eq {State Symbol : Type*}
     (P : DA.Parity State Symbol) : language P.toRabin = language P :=
   ωLanguage.mem_ext fun xs =>
@@ -213,14 +222,14 @@ state space [Thomas1997]. -/
           hbd.mono fun _ h => show ¬ 2 * e < P.prio (P.run xs _) by omega⟩⟩
 
 /-- Convert a deterministic max-parity automaton to a deterministic Streett automaton on the same
-state space (dual to `Parity.toRabin`) [Thomas1997]. -/
+state space: whenever an odd priority occurs infinitely often, larger priorities occur infinitely
+often. -/
 @[expose] def Parity.toStreett {State Symbol : Type*} (P : DA.Parity State Symbol) :
     DA.Streett State Symbol where
   toDA := P.toDA
   pairs := Set.range fun e : ℕ => ({q | P.prio q = 2 * e + 1}, {q | 2 * e + 1 < P.prio q})
 
-/-- Over a finite state space, `P.toStreett` recognizes the exact ω-language of `P`
-[Thomas1997]. -/
+/-- Over a finite state space, `P.toStreett` recognizes the exact ω-language of `P`. -/
 @[simp] theorem Parity.toStreett_language_eq {State Symbol : Type*} [Finite State]
     (P : DA.Parity State Symbol) : language P.toStreett = language P := by
   refine ωLanguage.mem_ext fun xs => ?_
@@ -238,9 +247,9 @@ state space (dual to `Parity.toRabin`) [Thomas1997]. -/
 
 /-! ### Part 2: Latest Appearance Record (LAR) — `DA.Muller` to `DA.Parity` -/
 
-/-- State space of the Latest Appearance Record (LAR) over a finite type `State`: a permutation
-list `perm` of all states (most recently visited at index `0`) together with the previous index
-`hit` of the state that just moved to the front [GurevichHarrington1982, Thomas1997]. -/
+/-- Most-recent-first form of Büchi's order-vector with hit
+[Thomas1996Kiel, Theorem 6.5]: a permutation `perm` of the finite state space, with the most
+recently visited state at index `0`, and the old index `hit` of that state before the move. -/
 @[ext]
 structure LARState (State : Type*) [Fintype State] where
   /-- Current ordering of all states, with the most recently visited state at index `0`. -/
@@ -331,9 +340,11 @@ private theorem idxOf_lt_card_iff_of_lt {State : Type*} [Fintype State] [Decidab
   rw [← List.mem_take_iff_idxOf_lt (mem_larPerm s q), ← List.mem_toFinset, hsub]
 
 open scoped Classical in
-/-- Latest Appearance Record (LAR) compilation of a finite-state deterministic Muller automaton `M`
-into an equivalent deterministic max-parity automaton `M.toParity` on `LARState State`
-[GurevichHarrington1982, Thomas1997]. -/
+/-- Noncomputable word adaptation of the order-vector-with-hit construction for trees
+[Thomas1996Kiel, Theorem 6.5 and Remark 6.6]. For an arbitrary alphabet `Symbol : Type*`,
+the finite-state deterministic Muller automaton `M` is converted to a deterministic max-parity
+automaton on `LARState State`, using move-to-front and an even priority exactly when the prefix
+through the hit is Muller-accepting. -/
 noncomputable def Muller.toParity {State Symbol : Type*} [Fintype State]
     (M : DA.Muller State Symbol) :
     DA.Parity (LARState State) Symbol where
@@ -369,8 +380,9 @@ private theorem toParity_run_succ {State Symbol : Type*} [Fintype State]
   exact congrArg (fun q => larMove (M.toParity.run xs k) (M.tr q (xs k))) (hhead k)
 
 open scoped Classical in
-/-- Exactness of the Latest Appearance Record compilation: `M.toParity` accepts the exact
-ω-language of `M` [GurevichHarrington1982, Thomas1997]. -/
+/-- The noncomputable conversion `M.toParity` preserves the ω-language of `M` over any alphabet
+`Symbol : Type*`. The proof uses the word-run counterpart of the hit-index argument in
+[Thomas1996Kiel, Remark 6.6]. -/
 @[simp] theorem Muller.toParity_language_eq {State Symbol : Type*} [Fintype State]
     (M : DA.Muller State Symbol) :
     language M.toParity = language M := by
@@ -434,9 +446,9 @@ open scoped Classical in
 
 /-! ### Part 3: Equivalence of Finite-State Deterministic Muller, Parity, and Streett Automata -/
 
-/-- **Deterministic Muller–parity equivalence** [GurevichHarrington1982, Thomas1997]: an ω-language
-is accepted by a finite-state deterministic Muller automaton iff it is accepted by a finite-state
-deterministic max-parity automaton. -/
+/-- An ω-language is accepted by a finite-state deterministic Muller automaton iff it is accepted
+by a finite-state deterministic max-parity automaton. The forward direction uses the word LAR
+conversion; the reverse direction recodes acceptance through Streett. -/
 theorem exists_muller_iff_parity {Symbol : Type*} {p : ωLanguage Symbol} :
     (∃ (State : Type u) (_ : Finite State) (M : DA.Muller State Symbol), language M = p) ↔
     (∃ (State : Type u) (_ : Finite State) (P : DA.Parity State Symbol), language P = p) :=
@@ -447,9 +459,9 @@ theorem exists_muller_iff_parity {Symbol : Type*} {p : ωLanguage Symbol} :
     ⟨State, hfin, P.toStreett.toMuller,
       (P.toStreett.toMuller_language_eq.trans P.toStreett_language_eq).trans hP⟩⟩
 
-/-- **Deterministic Muller–Streett equivalence** [GurevichHarrington1982, Thomas1990, Thomas1997]:
-an ω-language is accepted by a finite-state deterministic Muller automaton iff it is accepted by a
-finite-state deterministic Streett automaton. -/
+/-- An ω-language is accepted by a finite-state deterministic Muller automaton iff it is accepted
+by a finite-state deterministic Streett automaton. The forward direction goes through max-parity;
+the reverse direction directly collects the state sets satisfying the Streett condition. -/
 theorem exists_muller_iff_streett {Symbol : Type*} {p : ωLanguage Symbol} :
     (∃ (State : Type u) (_ : Finite State) (M : DA.Muller State Symbol), language M = p) ↔
     (∃ (State : Type u) (_ : Finite State) (S : DA.Streett State Symbol), language S = p) :=
@@ -498,8 +510,7 @@ open Cslib.Automata Cslib.Automata.ωAcceptor
 
 /-- An ω-language over any alphabet `Symbol : Type*` is ω-regular if and only if it is accepted
 by a finite-state deterministic max-parity automaton, combining McNaughton's theorem
-(`IsRegular.iff_da_muller`) with the Gurevich–Harrington LAR construction
-[GurevichHarrington1982, Thomas1997]. -/
+(`IsRegular.iff_da_muller`) with the deterministic Muller–parity equivalence. -/
 theorem IsRegular.iff_da_parity {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
       ∃ (State : Type) (_ : Finite State) (da : DA.Parity State Symbol), language da = p :=
@@ -507,8 +518,7 @@ theorem IsRegular.iff_da_parity {Symbol : Type*} {p : ωLanguage Symbol} :
 
 /-- An ω-language over any alphabet `Symbol : Type*` is ω-regular if and only if it is accepted
 by a finite-state deterministic Streett automaton, combining McNaughton's theorem
-(`IsRegular.iff_da_muller`) with deterministic Streett/parity equivalence
-[GurevichHarrington1982, Thomas1990, Thomas1997]. -/
+(`IsRegular.iff_da_muller`) with the deterministic Muller–Streett equivalence. -/
 theorem IsRegular.iff_da_streett {Symbol : Type*} {p : ωLanguage Symbol} :
     p.IsRegular ↔
       ∃ (State : Type) (_ : Finite State) (da : DA.Streett State Symbol), language da = p :=

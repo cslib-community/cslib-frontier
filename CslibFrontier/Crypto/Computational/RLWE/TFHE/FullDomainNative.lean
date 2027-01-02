@@ -86,6 +86,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.TFHE.fullDomainPBS_zero_lut`,
   `Cslib.Crypto.RLWE.TFHE.fullDomainPBSResidues_zero_lut`: `fullDomainPBS` and
   `fullDomainPBSResidues` map identically zero lookup tables to zero ciphertexts.
+* `Cslib.Crypto.RLWE.TFHE.fullDomainPBSResidues_mask_length`: output mask-length preservation for
+  `fullDomainPBSResidues`.
 * `Cslib.Crypto.RLWE.TFHE.privFuncKeySwitchResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.circuitBootstrapResidues_eq`,
   `Cslib.Crypto.RLWE.TFHE.fullDomainPBSResidues_eq`: exact semantic agreement with
@@ -589,6 +591,17 @@ theorem fullDomainPBSResidues_zero_lut (d q b_br b_ks b_pf b_out ℓ_br ℓ_ks �
     List.ext_getElem (by simp) fun _ _ _ => by simp
   simp only [fullDomainPBSResidues, htvHi, htvLo, rgswCMuxResidues_zero_ct, hacc,
     lweKeySwitchResidues_zero_ct]
+
+/-- Output mask length of `fullDomainPBSResidues` equals the input ciphertext mask length. -/
+theorem fullDomainPBSResidues_mask_length
+    (d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out : ℕ)
+    (cbk : List (List (List ℕ × List ℕ) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)) ×
+      (List (List (List ℕ × List ℕ)) × List (List ℕ × List ℕ)))
+    (ksk : List (List (List ℕ × ℕ))) (f : List ℕ) (ct : List ℕ × ℕ) :
+    (fullDomainPBSResidues d q b_br b_ks b_pf b_out ℓ_br ℓ_ks ℓ_pf ℓ_out cbk ksk f ct).1.length =
+      ct.1.length := by
+  simp [fullDomainPBSResidues, lweKeySwitchResidues]
 
 /-! ### 4. Uniform `@[fun_prop]` Polynomial-Time Witnesses -/
 
