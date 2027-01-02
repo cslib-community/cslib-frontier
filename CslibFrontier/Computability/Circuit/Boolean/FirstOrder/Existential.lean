@@ -86,7 +86,7 @@ private theorem exists_formula_iff_realize (spec : Atom L n → Fin N ⊕ Bool)
       (eval_imp_iff A B x).trans (imp_congr (hA x hs hg) (hB x hs hg))⟩
   | all φ ih =>
     choose A hAd hAs hA using fun a => ih (Fin.snoc xs a)
-    exact ⟨_, depth_all_le hAd, size_all_le (foSize_pos φ) hAs, fun x _ hs hg =>
+    exact ⟨_, depth_all_le hAd, size_all_le hAs, fun x _ hs hg =>
       (eval_all_iff A x).trans (forall_congr' fun a => hA a x hs hg)⟩
 
 /-- **Existential second-order sentences are decided by nondeterministic formulas of constant
