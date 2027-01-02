@@ -23,7 +23,7 @@ import Mathlib.Tactic.Linarith
 For a No instance `I` of `GapCMMSA Δ g 1`, the partial MCSP table
 `FromCMMSA.toInstance I Δ k λ P f` is a No instance for at least two thirds of the choices of the
 functions `f`, once `λ ≥ λ₀ (N + 1) ²` for a bound `N` on the number of formulas, the number of
-variables and the weights (issue #4362, route B, milestone H4). The table comes from
+variables and the weights. The table comes from
 `CslibFrontier.Computability.MCSP.PartialHardness.Construction`, and its Yes completeness is
 `CslibFrontier.Computability.MCSP.PartialHardness.Completeness`. The analysis is the library's
 own; [Hirahara2022] fixes only the problem shape.
@@ -51,8 +51,7 @@ affect the reduction.
 **Other families.** When `F` has at most `2 ^ (κ θ λ + C (N + 1))` members, the same analysis
 needs only `g (log 2 - H(δ₀)) > κ log 2` and `λ ≥ λ₀ (N + 1)`
 (`FromCMMSA.exists_three_mul_card_le_of_card_le_two_pow`). This serves targets whose small objects
-are counted directly, such as truth tables of small time-bounded Kolmogorov complexity (MINKT\*,
-issue #4447).
+are counted directly, such as truth tables of small time-bounded Kolmogorov complexity (MINKT\*).
 
 ## Main results
 

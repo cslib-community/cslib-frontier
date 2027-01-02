@@ -21,8 +21,8 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Seeding the CMMSA construction with random tables
 
-The library's randomized reductions from `GapCMMSA` to partial MCSP (issue #4362, route B) and to
-MINKT\* (issue #4447) read the functions of the variables of a CMMSA instance `I` from a random
+The library's randomized reductions from `GapCMMSA` to partial MCSP and to
+MINKT\* read the functions of the variables of a CMMSA instance `I` from a random
 string. This module provides the part they share. The reductions and their analysis are the
 library's own; [Hirahara2022] fixes only the shape of the problems.
 
@@ -188,7 +188,7 @@ open Classical in
 the functions of its variables at the scale `lamOf λ₀ I`. Suppose it is polynomial-time under the
 seeded functions, lies in `Y.yes` for every `f` when `I ∈ X.yes`, and lies outside `Y.no` for at
 most a third of the functions `f` when `I ∈ X.no`. Then `X` reduces to `Y` by a randomized
-reduction with one-sided error. This is a library result (issue #4362, route B). -/
+reduction with one-sided error. This is an original library construction. -/
 theorem rpReducible_of_seeded {β : Type} {encB : β ↪ List Bool}
     {X : PromiseProblem CMMSAInstance} {Y : PromiseProblem β} (lam₀ : ℕ)
     (out : (I : CMMSAInstance) → VarFunctions I (lamOf lam₀ I) → β)
@@ -223,7 +223,7 @@ theorem rpReducible_of_seeded {β : Type} {encB : β ↪ List Bool}
 /-- **Parameters for the reductions.** There are a bound `Δ`, an odd `k`, a bias `δ₀` and a gap `g`
 satisfying the hypotheses of the soundness count for `P = 1`, with room to spare
 (`24 log 2 < g (log 2 - H(δ₀))`), such that `GapCMMSA Δ g 1` is `NP`-hard. Clients get only these
-facts (the proof takes `δ₀ = 1/4`). This is a library result (issue #4362, route B). -/
+facts (the proof takes `δ₀ = 1/4`). This is an original library construction. -/
 theorem exists_hard_params : ∃ (Δ k : ℕ) (δ₀ g : ℝ), Odd k ∧ 0 ≤ δ₀ ∧ δ₀ ≤ 1 / 2 ∧
     (1 - 2 * δ₀) ^ k ≤ 1 / (2 * (Δ : ℝ) ^ 2) ∧
     24 * Real.log 2 < g * (Real.log 2 - Real.binEntropy δ₀) ∧
