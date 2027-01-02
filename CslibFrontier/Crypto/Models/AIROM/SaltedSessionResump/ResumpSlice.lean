@@ -434,7 +434,7 @@ public theorem abs_cylinderAcc_blindPure_bool {RNonce : Type} {n : ℕ}
     rw [cylinderAcc_pure_true, uniformOracle_cylinder_toReal]
     simp [BitString, ProbComp.eval_pure]
 
-/-- One-step `cylinderAcc` fresh-nonce coupling bound for `RNonce × RNonce` blind queries. -/
+/-- One-step `cylinderAcc` fresh-nonce coupling bound for `RNonce x RNonce` blind queries. -/
 public theorem abs_cylinderAcc_freshNonce_step_le {RNonce : Type} {n : ℕ}
     [Fintype RNonce] [Nonempty RNonce] [DecidableEq RNonce]
     (r' : ℕ) (n_c : RNonce) (J : Finset (RNonce × RNonce)) (z : RNonce × RNonce → BitString n)
