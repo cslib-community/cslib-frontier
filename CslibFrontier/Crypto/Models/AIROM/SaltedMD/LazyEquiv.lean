@@ -53,112 +53,120 @@ private theorem realInv_update_tbl {a : Salt} {k : CV} {r : RealSt Salt CV B L}
   · subst hxq; simp only [Function.update_self, Option.some.injEq] at hx; exact hx ▸ hHq
   · exact h1 x w (by simpa [Function.update_of_ne hxq] using hx)
 
-private theorem bind_runAdvReal_eq (a : Salt) (k : CV) {α : Type}
-    (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
-    (cont : α → RealSt Salt CV B L → PMF Bool) (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool)
-    (hcont : ∀ x r', (∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r') →
-      cont x r' = (completeTbl r'.tbl).bind (rhs x)) :
-    ∀ r : RealSt Salt CV B L, (∀ H ∈ (completeTbl r.tbl).support, RealInv a k H r) →
-      (ProbComp.eval (runAdvReal a p r)).bind (fun z => cont z.1 z.2) =
-        (completeTbl r.tbl).bind fun H =>
-          (ProbComp.eval (p.run fun q => pure (H q))).bind fun x => rhs x H := by
-  induction p using OracleComp.induction with
-  | pure x => intro r hinv; simpa [runAdvReal, ProbComp.eval_pure] using hcont x r hinv
-  | query_bind q kcont ih =>
-    intro r hinv
-    cases q with
-    | inl m =>
-      rw [runAdvReal_query_inl, ProbComp.eval_bind, PMF.bind_bind]
-      simp_rw [ih _ r hinv]
-      rw [PMF.bind_comm]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun H _ => ?_
-      change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= kcont)
-        fun q => pure (H q))).bind _
-      simp [run, OracleComp.interpret_bind, OracleComp.interpret_query, ProbComp.unifFin,
-        ProbComp.eval_bind, PMF.bind_bind]
-    | inr q =>
-      rw [runAdvReal_query_inr]
-      dsimp only
-      cases hq : r.tbl q with
-      | some v =>
-        dsimp only
-        rw [ih v { r with bad := r.bad || decide (q.1 = a ∧ q.2.1 ∈ r.seen)
-                          advCVs := updAdv a q r.advCVs } hinv]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun H hH => ?_
-        change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= kcont)
-          fun q => pure (H q))).bind _
-        simp [run, OracleComp.interpret_bind, OracleComp.interpret_query,
-          (hinv H hH).1 q v hq]
-      | none =>
-        dsimp only
-        rw [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_uniform]
-        have hstep (v : CV) := ih v
-          { r with
-            tbl := Function.update r.tbl q (some v)
-            bad := r.bad || decide (q.1 = a ∧ q.2.1 ∈ r.seen)
-            advCVs := updAdv a q r.advCVs }
-          (fun H hH => (realInv_update_tbl hq hinv hH).1)
-        refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-        rw [← completeTbl_bind_update_none r.tbl hq, PMF.bind_bind]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun v _ =>
-          Probability.PMF.bind_congr_on_support _ _ _ fun H hH => ?_
-        change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= kcont)
-          fun q => pure (H q))).bind _
-        simp [run, OracleComp.interpret_bind, OracleComp.interpret_query,
-          completeTbl_support_of_some _ q v (by simp) hH]
+omit [DecidableEq CV] in
+private theorem uniform_bind_completeTbl_update {α β : Type} [Fintype α] [DecidableEq α]
+    (m : α → Option CV) {q : α} (hq : m q = none) (f : CV → (α → CV) → PMF β) :
+    ((PMF.uniformOfFintype CV).bind fun v =>
+      (completeTbl (Function.update m q (some v))).bind (f v)) =
+      (completeTbl m).bind fun H => f (H q) H := by
+  rw [← completeTbl_bind_update_none m hq, PMF.bind_bind]
+  exact Probability.PMF.bind_congr_on_support _ _ _ fun v _ =>
+    Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
+      rw [completeTbl_support_of_some _ q v (by simp) hH]
 
-private theorem bind_runAdvIdeal_eq (a : Salt) {α : Type}
+private theorem bind_runAdv_completeTbl {α S : Type}
     (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
-    (cont : α → IdealSt Salt CV B L → PMF Bool)
-    (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool) :
-    ∀ s : IdealSt Salt CV B L,
-      (∀ x s', s'.outTbl = s.outTbl → cont x s' = (completeTbl s'.advTbl).bind (rhs x)) →
-      (ProbComp.eval (runAdvIdeal a p s)).bind (fun z => cont z.1 z.2) =
-        (completeTbl s.advTbl).bind fun H =>
+    (runS : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α → S → ProbComp (α × S))
+    (tbl : S → OracleDom Salt CV B L → Option CV)
+    (Inv : S → Prop)
+    (stepMeta : OracleDom Salt CV B L → S → S)
+    (stepTbl : OracleDom Salt CV B L → CV → S → S)
+    (hPure : ∀ x s, runS (pure x) s = pure (x, s))
+    (hInl : ∀ m kcont s,
+      runS (PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) kcont) s =
+        OracleComp.query m >>= fun i => runS (kcont i) s)
+    (hInr : ∀ q kcont s,
+      runS (PFunctor.FreeM.bind (OracleComp.query (Sum.inr q)) kcont) s =
+        match tbl s q with
+        | some v => runS (kcont v) (stepMeta q s)
+        | none => ProbComp.uniform CV >>= fun v => runS (kcont v) (stepTbl q v s))
+    (hTblMeta : ∀ q s, tbl (stepMeta q s) = tbl s)
+    (hInvMeta : ∀ q s, Inv s → Inv (stepMeta q s))
+    (hTblSet : ∀ q v s, tbl (stepTbl q v s) = Function.update (tbl s) q (some v))
+    (hInvSet : ∀ q v s, tbl s q = none → Inv s → Inv (stepTbl q v s))
+    (cont : α → S → PMF Bool) (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool)
+    (hcont : ∀ x s', Inv s' → cont x s' = (completeTbl (tbl s')).bind (rhs x)) :
+    ∀ s, Inv s →
+      (ProbComp.eval (runS p s)).bind (fun z => cont z.1 z.2) =
+        (completeTbl (tbl s)).bind fun H =>
           (ProbComp.eval (p.run fun q => pure (H q))).bind fun x => rhs x H := by
   induction p using OracleComp.induction with
-  | pure x => intro s hc; simpa [runAdvIdeal, ProbComp.eval_pure] using hc x s rfl
+  | pure x => intro s hs; simpa [hPure, ProbComp.eval_pure] using hcont x s hs
   | query_bind q kcont ih =>
-    intro s hc
+    intro s hs
     cases q with
     | inl m =>
-      rw [runAdvIdeal_query_inl, ProbComp.eval_bind, PMF.bind_bind]
-      simp_rw [ih _ s hc]
+      rw [hInl, ProbComp.eval_bind, PMF.bind_bind]
+      simp_rw [ih _ s hs]
       rw [PMF.bind_comm]
-      refine Probability.PMF.bind_congr_on_support _ _ _ fun H _ => ?_
-      change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inl m) >>= kcont)
-        fun q => pure (H q))).bind _
-      simp [run, OracleComp.interpret_bind, OracleComp.interpret_query, ProbComp.unifFin,
-        ProbComp.eval_bind, PMF.bind_bind]
+      exact Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by
+        simp [run, OracleComp.interpret_bind, OracleComp.interpret_query, ProbComp.unifFin,
+          ProbComp.eval_bind, PMF.bind_bind]
     | inr q =>
-      rw [runAdvIdeal_query_inr]
-      dsimp only
-      cases hq : s.advTbl q with
+      rw [hInr]
+      cases hq : tbl s q with
       | some v =>
         dsimp only
-        rw [ih v { s with bad := s.bad || decide (q.1 = a ∧ q.2.1 ∈ s.seen)
-                          advCVs := updAdv a q s.advCVs } hc]
+        have hs' := ih v (stepMeta q s) (hInvMeta q s hs)
+        rw [hTblMeta] at hs'
+        rw [hs']
         refine Probability.PMF.bind_congr_on_support _ _ _ fun H hH => ?_
-        change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= kcont)
-          fun q => pure (H q))).bind _
         simp [run, OracleComp.interpret_bind, OracleComp.interpret_query,
           completeTbl_support_of_some _ q v hq hH]
       | none =>
         dsimp only
         rw [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_uniform]
-        have hstep (v : CV) := ih v
-          { s with
-            advTbl := Function.update s.advTbl q (some v)
-            bad := s.bad || decide (q.1 = a ∧ q.2.1 ∈ s.seen)
-            advCVs := updAdv a q s.advCVs } hc
+        have hstep (v : CV) := by
+          have hv := ih v (stepTbl q v s) (hInvSet q v s hq hs)
+          rwa [hTblSet] at hv
         refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-        rw [← completeTbl_bind_update_none s.advTbl hq, PMF.bind_bind]
-        refine Probability.PMF.bind_congr_on_support _ _ _ fun v _ =>
-          Probability.PMF.bind_congr_on_support _ _ _ fun H hH => ?_
-        change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= kcont)
-          fun q => pure (H q))).bind _
-        simp [run, OracleComp.interpret_bind, OracleComp.interpret_query,
-          completeTbl_support_of_some _ q v (by simp) hH]
+        exact (uniform_bind_completeTbl_update (tbl s) hq fun v H =>
+          (ProbComp.eval (ProbOracleComp.run (kcont v) fun q => pure (H q))).bind
+            fun x => rhs x H).trans
+          (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by
+            change _ = (ProbComp.eval (ProbOracleComp.run (OracleComp.query (Sum.inr q) >>= kcont)
+              fun q => pure (H q))).bind _
+            simp [run, OracleComp.interpret_bind, OracleComp.interpret_query])
+
+private theorem bind_runAdvReal_eq (a : Salt) (k : CV) {α : Type}
+    (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
+    (cont : α → RealSt Salt CV B L → PMF Bool) (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool)
+    (hcont : ∀ x r', (∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r') →
+      cont x r' = (completeTbl r'.tbl).bind (rhs x))
+    (r : RealSt Salt CV B L) (hinv : ∀ H ∈ (completeTbl r.tbl).support, RealInv a k H r) :
+    (ProbComp.eval (runAdvReal a p r)).bind (fun z => cont z.1 z.2) =
+      (completeTbl r.tbl).bind fun H =>
+        (ProbComp.eval (p.run fun q => pure (H q))).bind fun x => rhs x H :=
+  bind_runAdv_completeTbl p (runAdvReal a) RealSt.tbl
+    (fun r' => ∀ H ∈ (completeTbl r'.tbl).support, RealInv a k H r')
+    (fun q r' => { r' with bad := r'.bad || decide (q.1 = a ∧ q.2.1 ∈ r'.seen)
+                           advCVs := updAdv a q r'.advCVs })
+    (fun q v r' => { r' with tbl := Function.update r'.tbl q (some v)
+                             bad := r'.bad || decide (q.1 = a ∧ q.2.1 ∈ r'.seen)
+                             advCVs := updAdv a q r'.advCVs })
+    (runAdvReal_pure a) (runAdvReal_query_inl a) (runAdvReal_query_inr a)
+    (fun _ _ => rfl) (fun _ _ h => h) (fun _ _ _ => rfl)
+    (fun _ _ _ hq h _ hH => (realInv_update_tbl hq h hH).1) cont rhs hcont r hinv
+
+private theorem bind_runAdvIdeal_eq (a : Salt) {α : Type}
+    (p : ProbOracleComp (fun _ : OracleDom Salt CV B L => CV) α)
+    (cont : α → IdealSt Salt CV B L → PMF Bool)
+    (rhs : α → (OracleDom Salt CV B L → CV) → PMF Bool)
+    (s : IdealSt Salt CV B L)
+    (hc : ∀ x s', s'.outTbl = s.outTbl → cont x s' = (completeTbl s'.advTbl).bind (rhs x)) :
+    (ProbComp.eval (runAdvIdeal a p s)).bind (fun z => cont z.1 z.2) =
+      (completeTbl s.advTbl).bind fun H =>
+        (ProbComp.eval (p.run fun q => pure (H q))).bind fun x => rhs x H :=
+  bind_runAdv_completeTbl p (runAdvIdeal a) IdealSt.advTbl
+    (fun s' => s'.outTbl = s.outTbl)
+    (fun q s' => { s' with bad := s'.bad || decide (q.1 = a ∧ q.2.1 ∈ s'.seen)
+                           advCVs := updAdv a q s'.advCVs })
+    (fun q v s' => { s' with advTbl := Function.update s'.advTbl q (some v)
+                             bad := s'.bad || decide (q.1 = a ∧ q.2.1 ∈ s'.seen)
+                             advCVs := updAdv a q s'.advCVs })
+    (runAdvIdeal_pure a) (runAdvIdeal_query_inl a) (runAdvIdeal_query_inr a)
+    (fun _ _ => rfl) (fun _ _ h => h) (fun _ _ _ => rfl)
+    (fun _ _ _ _ h => h) cont rhs hc s rfl
 
 omit [Fintype Salt] [DecidableEq Salt] [Fintype CV] [Nonempty CV] [Fintype B] in
 private theorem realInv_update_data {a : Salt} {k : CV} {r : RealSt Salt CV B L}
@@ -252,11 +260,10 @@ private theorem bind_evalPrefReal_eq (a : Salt) (k : CV)
           (fun H hH => (hfold H (support_of_support_update r.tbl hq hH).1).trans
             (realInv_update_tbl hq hinv hH).2)
         refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-        rw [← completeTbl_bind_update_none r.tbl hq, PMF.bind_bind]
-        exact Probability.PMF.bind_congr_on_support _ _ _ fun cv' _ =>
-          Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-            rw [List.map_cons, mdFold_cons, saltedMDCompress,
-              completeTbl_support_of_some _ q cv' (by simp) hH]
+        exact (uniform_bind_completeTbl_update r.tbl hq fun cv' H =>
+          rhs (mdFold H a cv' (bs.map .data)) H).trans
+          (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by
+            rw [List.map_cons, mdFold_cons, saltedMDCompress])
 
 private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
     (cont : CV → RealSt Salt CV B L → PMF Bool) (rhs : CV → (OracleDom Salt CV B L → CV) → PMF Bool)
@@ -283,22 +290,23 @@ private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
     (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by simp [saltedMDEval_eq, blk])
   intro cv r₁ hpair
   simp only [List.nil_append] at hpair
-  have hinv₁ : ∀ H ∈ (completeTbl r₁.tbl).support, RealInv a k H r₁ := fun H hH => (hpair H hH).1
+  have hinv₁ := fun H hH => (hpair H hH).1
   cases hm : r₁.outTbl m with
   | some y =>
     rw [ProbComp.eval_pure, PMF.pure_bind, hcont y r₁ hinv₁]
-    refine Probability.PMF.bind_congr_on_support _ _ _ fun H hH => ?_
-    have hev := (hinv₁ H hH).2.2 m y hm
-    rw [saltedMDEval_eq, (hpair H hH).2] at hev
-    rw [hev]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
+      have hev := (hinv₁ H hH).2.2 m y hm
+      rw [saltedMDEval_eq, (hpair H hH).2] at hev
+      rw [hev]
   | none =>
     set q : OracleDom Salt CV B L := (a, (cv, blk))
     cases hq : r₁.tbl q with
     | some y =>
-      rw [ProbComp.eval_pure, PMF.pure_bind, hcont y _
-        (fun H hH => realInv_update_out (hinv₁ H hH) (hpair H hH).2 ((hinv₁ H hH).1 q y hq))]
+      rw [ProbComp.eval_pure, PMF.pure_bind, hcont y _ fun H hH =>
+        realInv_update_out (hinv₁ H hH) (hpair H hH).2 ((hinv₁ H hH).1 q y hq)]
       exact Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-        dsimp only [saltedMDCompress]; rw [(hinv₁ H hH).1 q y hq]
+        dsimp only [saltedMDCompress]
+        rw [(hinv₁ H hH).1 q y hq]
     | none =>
       rw [ProbComp.eval_bind, PMF.bind_bind, ProbComp.eval_uniform]
       have hstep (y : CV) :
@@ -310,11 +318,8 @@ private theorem bind_evalMsgReal_eq (a : Salt) (k : CV) (m : MDMsg B L)
         exact hcont y _ fun H hH =>
           let ⟨hri, hHq⟩ := realInv_update_tbl hq hinv₁ hH
           realInv_update_out hri (hpair H (support_of_support_update r₁.tbl hq hH).1).2 hHq
-      refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-      rw [← completeTbl_bind_update_none r₁.tbl hq, PMF.bind_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun y _ =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun H hH => by
-          dsimp only [saltedMDCompress]; rw [completeTbl_support_of_some _ q y (by simp) hH]
+      exact (congrArg (PMF.bind _) (funext hstep)).trans
+        (uniform_bind_completeTbl_update r₁.tbl hq fun y H => rhs y H)
 
 /-- First projection of `realLoop` matches `saltedPrfLoop` against `completeTbl r.tbl`. -/
 public theorem eval_realLoop_eq (a : Salt) (k : CV)
@@ -327,7 +332,8 @@ public theorem eval_realLoop_eq (a : Salt) (k : CV)
           ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (saltedMDEvalM a k) B' rem st).run
             fun q => pure (H q))
   | rem, st, r, hinv => by
-    rw [realLoop_eq]; unfold AdaptivePRF.saltedPrfLoop
+    rw [realLoop_eq]
+    unfold AdaptivePRF.saltedPrfLoop
     rw [ProbComp.eval_bind, PMF.map_bind]
     refine (bind_runAdvReal_eq a k (B' (a, st))
       (fun resp r₁ => (ProbComp.eval (match resp, rem with
@@ -352,10 +358,7 @@ public theorem eval_realLoop_eq (a : Salt) (k : CV)
       | succ rem' =>
         dsimp only
         rw [ProbComp.eval_bind, PMF.map_bind]
-        exact (bind_evalMsgReal_eq a k m
-          (fun y r₂ => (ProbComp.eval (realLoop a k B' rem' (some (st', y)) r₂)).map Prod.fst)
-          (fun y H => ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (saltedMDEvalM a k) B' rem'
-            (some (st', y))).run fun q => pure (H q)))
+        exact (bind_evalMsgReal_eq a k m _ _
           (fun y r₂ hinv₂ => eval_realLoop_eq a k B' rem' (some (st', y)) r₂ hinv₂)
           r₁ hinv₁).trans
           (Probability.PMF.bind_congr_on_support _ _ _ fun H _ => by
@@ -422,20 +425,11 @@ private theorem ideal_msg_tail_eq (a : Salt) (k : CV)
               (some (st', y))).run fun q => pure (H q)) := by
       rw [ProbComp.eval_pure, PMF.pure_bind, ih (some (st', y)), PMF.bind_comm]
     refine (congrArg (PMF.bind _) (funext hstep)).trans ?_
-    have h1 : (PMF.uniformOfFintype CV).bind (fun y =>
-        (completeTbl (Function.update outTbl m (some y))).bind fun rf =>
-          (completeTbl s₂.advTbl).bind fun H =>
-            ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B' rem'
-              (some (st', y))).run fun q => pure (H q))) =
-      ((PMF.uniformOfFintype CV).bind fun y => completeTbl (Function.update outTbl m (some y))).bind
-        fun rf => (completeTbl s₂.advTbl).bind fun H =>
-          ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B' rem'
-            (some (st', rf m))).run fun q => pure (H q)) := by
-      rw [PMF.bind_bind]
-      exact Probability.PMF.bind_congr_on_support _ _ _ fun y _ =>
-        Probability.PMF.bind_congr_on_support _ _ _ fun rf hrf => by
-          simp [completeTbl_support_of_some _ m y (by simp) hrf]
-    rw [h1, completeTbl_bind_update_none outTbl hm, PMF.bind_comm]
+    rw [uniform_bind_completeTbl_update outTbl hm fun y rf =>
+      (completeTbl s₂.advTbl).bind fun H =>
+        ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B' rem'
+          (some (st', y))).run fun q => pure (H q))]
+    exact PMF.bind_comm _ _ _
 
 /-- The first projection of `idealLoop` equals running `saltedPrfLoop` against a uniform random
 function and `completeTbl s.advTbl`. -/
@@ -448,7 +442,8 @@ public theorem eval_idealLoop_eq (a : Salt) (k : CV)
           ProbComp.eval ((AdaptivePRF.saltedPrfLoop a (fun m => pure (rf m)) B' rem st).run
             fun q => pure (H q))
   | rem, st, s => by
-    rw [idealLoop_eq]; unfold AdaptivePRF.saltedPrfLoop
+    rw [idealLoop_eq]
+    unfold AdaptivePRF.saltedPrfLoop
     rw [ProbComp.eval_bind, PMF.map_bind]
     refine (bind_runAdvIdeal_eq a (B' (a, st))
       (fun resp s₁ => (ProbComp.eval (match resp, rem with
@@ -477,15 +472,11 @@ public theorem eval_idealLoop_eq (a : Salt) (k : CV)
         dsimp only
         unfold evalMsgIdeal
         rw [ProbComp.eval_bind, PMF.map_bind, ProbComp.eval_bind, PMF.bind_bind]
-        refine bind_evalPrefIdeal_ignore
-          (fun s₂ => (ProbComp.eval (match s₂.outTbl m with
-            | some y => pure (y, s₂)
-            | none => ProbComp.uniform CV >>= fun y =>
-              pure (y, { s₂ with outTbl := Function.update s₂.outTbl m (some y) }))).bind
-            fun w => (ProbComp.eval (idealLoop a k B' rem' (some (st', w.1)) w.2)).map Prod.fst)
-          _ m.val [] k s₁ fun s₂ ha₂ ho₂ =>
-            (ideal_msg_tail_eq a k B' rem' m st' s.outTbl s₂ (ho₂.trans houts₁)
-              (eval_idealLoop_eq a k B' rem')).trans (by rw [ha₂]; rfl)
+        exact bind_evalPrefIdeal_ignore _ _ m.val [] k s₁ fun s₂ ha₂ ho₂ =>
+          (ideal_msg_tail_eq a k B' rem' m st' s.outTbl s₂ (ho₂.trans houts₁)
+            (eval_idealLoop_eq a k B' rem')).trans (by
+              rw [ha₂]
+              rfl)
     · simp [ProbComp.eval_pure, PMF.bind_const]
 
 end Equiv
