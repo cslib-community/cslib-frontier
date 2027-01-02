@@ -86,10 +86,6 @@ private theorem eq_nil_of_isEncoding_nil (hF : ∀ a, [] ∉ F a) {x : AnySchema
     cases h
 
 omit [Inhabited β] in
-private theorem append_nil_right (y : AnySchema β) : y.append nil = some y := by
-  rcases y with ((_ | ⟨c, u⟩) | s) | s | y <;> simp [append]
-
-omit [Inhabited β] in
 private theorem append_nil_left (y : AnySchema β) : (nil : AnySchema β).append y = some y := by
   rcases y with ((_ | ⟨c, u⟩) | s) | s | y <;> simp [append, nil_append_ωSequence]
 
