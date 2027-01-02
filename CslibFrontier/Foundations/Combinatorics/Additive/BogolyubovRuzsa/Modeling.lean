@@ -34,16 +34,20 @@ corollaries over `ι → ZMod 2`:
    `vadd_add_vadd_zmod2`, `one_le_doubling_const`): basic `ZMod 2` finset arithmetic and
    doubling-constant lower bounds.
 2. **Ruzsa / Green-Ruzsa minimal linear Freiman `t`-modeling** (`LinearFreimanModel`,
-   `exists_minimal_linear_freiman_model`): for every nonempty `A ⊆ ι → ZMod 2` and `t : ℕ`,
-   produces a minimal dimension `m ≤ |ι|` and a `ZMod 2`-linear map
+   `exists_minimal_linear_freiman_model`): extending the projection argument of Green and Ruzsa
+   (`arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12, which explicitly treats order `2`) to
+   arbitrary order `t : ℕ` (Lovett 2015, Claim 3.2, pp. 6-7), produces for every nonempty
+   `A ⊆ ι → ZMod 2` a minimal dimension `m ≤ |ι|` and a `ZMod 2`-linear map
    `φ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)` injective on `t • A` with
-   `((2 * t) • A).image φ = Finset.univ` (Lovett 2015, Claim 3.2, pp. 6-7), together with
-   Plünnecke-Ruzsa modeling density `K ^ (-2 * t) * 2 ^ m ≤ |φ(A)|`.
+   `((2 * t) • A).image φ = Finset.univ`, together with Plünnecke-Ruzsa modeling density
+   `K ^ (-2 * t) * 2 ^ m ≤ |φ(A)|`.
 3. **Order-8 local-to-global subspace pullback** (`subspace_pullback_of_linear_freiman_8_model`):
-   tightening Lovett 2015 Section 3.2 from `t = 12` to `t = 8` (matching Sanders 2012 Appendix A,
-   p. 25, and Green-Ruzsa 2007 Proposition 6.1), any subspace `W ≤ κ → ZMod 2` contained in
-   `4 • φ(A)` pulls back along any linear map `φ` injective on `8 • A` to an isomorphic subspace
-   `V ≤ ι → ZMod 2` contained in `4 • A`.
+   as a Lean refinement tightening Lovett 2015 Section 3.2 from `t = 12` to `t = 8` without
+   translating `0 ∈ A` first (matching the order-8 reduction in Sanders 2012 Appendix A,
+   `arXiv:1011.0107v2` p. 25 / `Analysis & PDE` 5(3) p. 651, which extends the order-2 projection
+   argument of Green and Ruzsa `arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12), any subspace
+   `W ≤ κ → ZMod 2` contained in `4 • φ(A)` pulls back along any linear map `φ` injective on
+   `8 • A` to an isomorphic subspace `V ≤ ι → ZMod 2` contained in `4 • A`.
 4. **Subspace shrinking and QPFR coset-cover / small-span extraction**
    (`exists_subspace_le_card_le`, `CosetCoverAndSmallSpan`,
    `exists_coset_cover_and_small_span_of_subspace_in_four_nsmul`): shrinks any subspace `V ⊆ 4 • A`
@@ -72,12 +76,13 @@ corollaries over `ι → ZMod 2`:
 ## References
 
 * [T. Sanders, *On the Bogolyubov-Ruzsa lemma*, Analysis & PDE 5(3):627-655 (2012), Appendix A,
-  pp. 25-26, arXiv:1011.0107v2][Sanders2012]
+  pp. 651-652 (`arXiv:1011.0107v2`, pp. 25-26)][Sanders2012]
 * [S. Lovett, *An Exposition of Sanders' Quasi-Polynomial Freiman-Ruzsa Theorem*, Theory of
   Computing, Graduate Surveys 6:1-14 (2015), Theorem 1.3 and Sections 3.1-3.2 / Claim 3.2,
   pp. 3, 6-7][Lovett2015]
 * B. Green and I. Z. Ruzsa, *Freiman's theorem in an arbitrary abelian group*, J. Lond. Math. Soc.
-  75(1):163-175 (2007), Proposition 6.1.
+  75(1):163-175 (2007), `arXiv:math/0505198v2`, Proposition 6.1, PDF p. 12 (explicitly treating
+  order `2`; projection argument extended here to arbitrary order `t`).
 * I. Z. Ruzsa, *Generalized arithmetical progressions and sumsets*, Acta Math. Hungar.
   65(4):379-388 (1994).
 * Directly reuses `LargeSpectrum.lean`, `SubmoduleFinrank.lean`, and
@@ -347,10 +352,11 @@ private theorem projOutVec_eq_zero_iff {m : ℕ} {v : Fin (m + 1) → ZMod 2} {i
       exact CharTwo.add_self_eq_zero _
 
 /-- **Ruzsa / Green-Ruzsa minimal linear Freiman `t`-modeling over `𝔽₂^ι`**
-([Lovett][Lovett2015], Claim 3.2, pp. 6-7): for every nonempty `A ⊆ ι → ZMod 2` and `t : ℕ`,
-there exists a minimal `m ≤ |ι|` and a `ZMod 2`-linear map
-`φ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)` injective on `t • A` with
-`((2 * t) • A).image φ = Finset.univ`. -/
+(extending the projection argument of Green and Ruzsa 2007, `arXiv:math/0505198v2`, Proposition 6.1,
+PDF p. 12, which explicitly treats order `2`, to arbitrary order `t`; [Lovett][Lovett2015],
+Claim 3.2, pp. 6-7): for every nonempty `A ⊆ ι → ZMod 2` and `t : ℕ`, there exists a minimal
+`m ≤ |ι|` and a `ZMod 2`-linear map `φ : (ι → ZMod 2) →ₗ[ZMod 2] (Fin m → ZMod 2)` injective on
+`t • A` with `((2 * t) • A).image φ = Finset.univ`. -/
 theorem exists_minimal_linear_freiman_model {A : Finset (ι → ZMod 2)} (hA : A.Nonempty) (t : ℕ) :
     Nonempty (LinearFreimanModel A t) := by
   classical
@@ -414,12 +420,14 @@ section SubspacePullback
 
 variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
 
-/-- **Order-8 local-to-global subspace pullback** ([Sanders][Sanders2012], Appendix A, p. 25;
-Green and Ruzsa 2007, Proposition 6.1; tightening [Lovett][Lovett2015], Section 3.2 from
-`t = 12` to `t = 8`): if `φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2)` is injective on `8 • A` and
-`W ≤ κ → ZMod 2` satisfies `subspaceFinset W ⊆ 4 • (A.image φ)`, then `V = {x ∈ 4 • A | φ x ∈ W}`
-is a `ZMod 2`-subspace of `ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A` and
-`finrank V = finrank W`. -/
+/-- **Order-8 local-to-global subspace pullback** (Lean refinement matching the order-8 reduction in
+[Sanders][Sanders2012], Appendix A, `arXiv:1011.0107v2` p. 25 / `Analysis & PDE` 5(3) p. 651, which
+extends the order-2 projection argument of Green and Ruzsa 2007, `arXiv:math/0505198v2`,
+Proposition 6.1, PDF p. 12; tightening [Lovett][Lovett2015], Section 3.2 from `t = 12` to `t = 8`
+without translating `0 ∈ A` first): if `φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2)` is injective on
+`8 • A` and `W ≤ κ → ZMod 2` satisfies `subspaceFinset W ⊆ 4 • (A.image φ)`, then
+`V = {x ∈ 4 • A | φ x ∈ W}` is a `ZMod 2`-subspace of `ι → ZMod 2` with `subspaceFinset V ⊆ 4 • A`
+and `finrank V = finrank W`. -/
 theorem subspace_pullback_of_linear_freiman_8_model {A : Finset (ι → ZMod 2)}
     (φ : (ι → ZMod 2) →ₗ[ZMod 2] (κ → ZMod 2))
     (hφ : Set.InjOn φ ((8 • A : Finset (ι → ZMod 2)) : Set (ι → ZMod 2)))

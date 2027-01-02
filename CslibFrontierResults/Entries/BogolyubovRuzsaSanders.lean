@@ -16,8 +16,9 @@ import CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.Modeling
 Registers the headline theorems and modeling/extraction endpoints from
 `CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa` and
 `CslibFrontier.Foundations.Combinatorics.Additive.BogolyubovRuzsa.Modeling`. All entries use
-`review := .recorded` pending independent source review; locators were checked against
-`arXiv:1011.0107v2` (`Sanders2012`) and open-access `gs006.pdf` (`Lovett2015`).
+`review := .recorded` pending independent source review; locators are pinned to
+`arXiv:1011.0107v2` (`Sanders2012`, with public publisher PDF pagination in `Analysis & PDE`
+5(3):627–655 noted in `scope`) and open-access `gs006.pdf` (`Lovett2015`).
 -/
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
@@ -47,19 +48,22 @@ register_result "linear-freiman-modeling-zmod2" where
     [DecidableEq ι] for pullback). exists_minimal_linear_freiman_model proves for every nonempty \
     A ⊆ ι → ZMod 2 and every t : ℕ (including t = 0) the existence of a minimal dimension \
     dim ≤ |ι| and ZMod 2-linear map hom : (ι → ZMod 2) →ₗ[ZMod 2] (Fin dim → ZMod 2) injective on \
-    t • A with ((2 * t) • A).image hom = Finset.univ (making Lovett2015 Claim 3.2's implicit \
-    A.Nonempty hypothesis explicit; A = ∅ fails surjectivity for t ≥ 1). For t ≥ 1 and \
-    |A + A| ≤ K * |A|, LinearFreimanModel.density_ge_of_doubling yields the explicit \
-    Plünnecke–Ruzsa density bound K ^ (-(2 * t)) * 2 ^ dim ≤ |A.image hom|. Modeling order: \
-    subspace_pullback_of_linear_freiman_8_model pulls any subspace W ⊆ 4 • (A.image φ) back to an \
-    isomorphic subspace V ⊆ 4 • A using injectivity of φ on 8 • A (order t = 8) without \
-    translating 0 ∈ A first (using 0 ∈ 4 • A ⊆ 8 • A in characteristic 2), matching Sanders2012 \
-    Appendix A (p. 25, citing Green and Ruzsa 2007 Proposition 6.1) and tightening Lovett2015 \
-    Section 3.2 (p. 7, which uses order t = 12 after translating 0 ∈ A, giving density K⁻²⁴ \
-    instead of K⁻¹⁶). Torsion-free modeling (Ruzsa 1994; Sanders2012 Lemma 11.2), general \
-    Abelian group modeling (Green and Ruzsa 2007), and non-linear Freiman homomorphisms are not \
-    covered here. Paywalled Analysis & PDE 5(3) pagination was not inspected; Sanders2012 \
-    locators follow arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f)."
+    t • A with ((2 * t) • A).image hom = Finset.univ (extending the order-2 projection argument of \
+    Green and Ruzsa 2007, arXiv:math/0505198v2, Proposition 6.1, PDF p. 12, to arbitrary order t \
+    and making Lovett2015 Claim 3.2's implicit A.Nonempty hypothesis explicit; A = ∅ fails \
+    surjectivity for t ≥ 1). For t ≥ 1 and |A + A| ≤ K * |A|, \
+    LinearFreimanModel.density_ge_of_doubling yields the explicit Plünnecke–Ruzsa density bound \
+    K ^ (-(2 * t)) * 2 ^ dim ≤ |A.image hom|. Modeling order: \
+    subspace_pullback_of_linear_freiman_8_model is a Lean refinement pulling any subspace \
+    W ⊆ 4 • (A.image φ) back to an isomorphic subspace V ⊆ 4 • A using injectivity of φ on 8 • A \
+    (order t = 8) without translating 0 ∈ A first (using 0 ∈ 4 • A ⊆ 8 • A in characteristic 2), \
+    matching Sanders2012 Appendix A (arXiv p. 25, citing Green and Ruzsa 2007 Proposition 6.1) and \
+    tightening Lovett2015 Section 3.2 (p. 7, which uses order t = 12 after translating 0 ∈ A, \
+    giving density K⁻²⁴ instead of K⁻¹⁶). Torsion-free modeling (Ruzsa 1994; Sanders2012 \
+    Lemma 11.2), general Abelian group modeling (Green and Ruzsa 2007), and non-linear Freiman \
+    homomorphisms are not covered here. Sanders2012 locators follow arXiv:1011.0107v2 (3 Dec 2012, \
+    28 pp., SHA-256 11c8c48f); in the public publisher PDF (Analysis & PDE 5(3):627–655, \
+    https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), Appendix A appears on pp. 651–652."
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
 register_result "sanders-bogolyubov-ruzsa-dense-zmod2" where
@@ -94,8 +98,9 @@ register_result "sanders-bogolyubov-ruzsa-dense-zmod2" where
     Sifting.lean for 1 / 4 < α) followed by pigeonhole extraction. General finite or infinite \
     Abelian groups (Sanders2012 Theorem 1.1 and Theorem 10.1), bounded-exponent groups of \
     exponent r > 2 (Theorem 11.1), and torsion-free Abelian groups (Theorem 11.3) are not \
-    covered here. Paywalled Analysis & PDE 5(3) pagination was not inspected; Sanders2012 \
-    locators follow arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f)."
+    covered here. Sanders2012 locators follow arXiv:1011.0107v2 (3 Dec 2012, 28 pp., \
+    SHA-256 11c8c48f); in the public publisher PDF (Analysis & PDE 5(3):627–655, \
+    https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), Appendix A appears on pp. 651–652."
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
 register_result "sanders-approximate-bogolyubov-zmod2" where
@@ -131,8 +136,10 @@ register_result "sanders-approximate-bogolyubov-zmod2" where
     Distinguished from Sanders2012 Theorem 10.1 (p. 17), which treats general finite Abelian \
     groups and two sets A, S using Bohr sets and proper coset progressions of dimension \
     O(ε⁻² log⁶(2 ε⁻¹ K)); general Abelian groups and two-set asymmetric statements are not \
-    covered here. Paywalled Analysis & PDE 5(3) pagination was not inspected; Sanders2012 \
-    locators follow arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f)."
+    covered here. Sanders2012 locators follow arXiv:1011.0107v2 (3 Dec 2012, 28 pp., \
+    SHA-256 11c8c48f); in the public publisher PDF (Analysis & PDE 5(3):627–655, \
+    https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), §10 begins on p. 643 and Appendix A \
+    appears on pp. 651–652."
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
 register_result "sanders-bogolyubov-ruzsa-doubling-zmod2" where
@@ -155,18 +162,22 @@ register_result "sanders-bogolyubov-ruzsa-doubling-zmod2" where
     one_le_doubling_const). Explicit quantitative constant (zero O(·)): produces a subspace V \
     with subspaceFinset V ⊆ 4 • A and \
     |V| ≥ 2 ^ (-(sandersBogolyubovDoublingConst * (Real.logb 2 (2 * K)) ^ 4)) * |A|, where \
-    sandersBogolyubovDoublingConst = 2 ^ 38. Using Real.logb 2 (2 * K) matches Sanders2012 \
-    Corollary A.2's exp(-O(log⁴ 2K)) and stays non-degenerate at the boundary K = 1 (unlike \
-    Lovett2015 Theorem 1.4's literal K ^ (-O(log³ K))). Modeling order: reduces to \
-    sanders_bogolyubov_ruzsa_dense via minimal order-8 linear Freiman modeling \
-    (exists_minimal_linear_freiman_model hA 8, ambient density α = K⁻¹⁶) and \
-    subspace_pullback_of_linear_freiman_8_model, matching Sanders2012 Appendix A (p. 25, citing \
-    Green and Ruzsa 2007 Proposition 6.1) and tightening Lovett2015 Section 3.2 (p. 7, order \
-    t = 12 and density K⁻²⁴ under 0 ∈ A). Unformalized generalizations: Sanders2012 Theorem 11.1 \
-    for general bounded exponent r > 2 or two distinct sets A, S, Theorem 1.1 (general Abelian \
-    groups), and Theorem 11.3 (torsion-free Abelian groups) are not covered here. Paywalled \
-    Analysis & PDE 5(3) pagination was not inspected; Sanders2012 locators follow \
-    arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f)."
+    sandersBogolyubovDoublingConst = 2 ^ 38. Lean uses the uniform Real.logb 2 (2 * K) bound of \
+    Sanders2012 Corollary A.2 (exp(-O(log⁴ 2K)), compared with Lovett2015 Theorem 1.4's \
+    K ^ (-O(log³ K)), whose displayed bound at K = 1 is |V| ≥ |A|, consistent with a doubling-one \
+    coset). Sanders2012 Theorem 11.1 is covered only in the finite exponent-two, S = A, \
+    asymptotically equivalent form (|A| vs |A + A|, with the factor ≤ K absorbed into the log⁴ \
+    exponent). Modeling order: reduces to sanders_bogolyubov_ruzsa_dense via minimal order-8 \
+    linear Freiman modeling (exists_minimal_linear_freiman_model hA 8, ambient density α = K⁻¹⁶) \
+    and subspace_pullback_of_linear_freiman_8_model, matching Sanders2012 Appendix A (arXiv p. 25, \
+    extending the order-2 projection argument of Green and Ruzsa 2007, arXiv:math/0505198v2, \
+    Proposition 6.1, PDF p. 12) and tightening Lovett2015 Section 3.2 (p. 7, order t = 12 and \
+    density K⁻²⁴ under 0 ∈ A). Unformalized generalizations: Sanders2012 Theorem 11.1 for general \
+    bounded exponent r > 2 or two distinct sets A, S, Theorem 1.1 (general Abelian groups), and \
+    Theorem 11.3 (torsion-free Abelian groups) are not covered here. Sanders2012 locators follow \
+    arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f); in the public publisher PDF \
+    (Analysis & PDE 5(3):627–655, https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), \
+    Theorem 11.1 appears on p. 649 and Appendix A appears on pp. 651–652."
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
 register_result "sanders-lovett-qpfr-zmod2" where
@@ -209,9 +220,10 @@ register_result "sanders-lovett-qpfr-zmod2" where
     affine subspace s + V' of size ≤ |A|) handles all nonempty A without translating 0 ∈ A first \
     and yields unshifted |Span(A₀)| ≤ 2 * |A| (or ≤ |A| when 0 ∈ A₀). Sanders2012 Corollary A.2 \
     states only V ⊆ 4A; the coset-cover and subset-span forms follow Lovett2015. General Abelian \
-    group variants (Lovett Conjecture 1.6) are not covered here. Paywalled Analysis & PDE 5(3) \
-    pagination was not inspected; Sanders2012 locator follows arXiv:1011.0107v2 (3 Dec 2012, \
-    28 pp., SHA-256 11c8c48f)."
+    group variants (Lovett Conjecture 1.6) are not covered here. Sanders2012 locator follows \
+    arXiv:1011.0107v2 (3 Dec 2012, 28 pp., SHA-256 11c8c48f); in the public publisher PDF \
+    (Analysis & PDE 5(3):627–655, https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), \
+    Appendix A appears on pp. 651–652."
 
 open Cslib.Combinatorics.Additive.BogolyubovRuzsa in
 register_result "bsg-sanders-high-add-energy-subspace-zmod2" where
@@ -237,6 +249,7 @@ register_result "bsg-sanders-high-add-energy-subspace-zmod2" where
     sanders_bogolyubov_ruzsa_doubling to produce a subspace V with subspaceFinset V ⊆ 4 • A and \
     |V| ≥ 2 ^ (-(sandersBSGConst * (Real.logb 2 (2 / ξ)) ^ 4)) * |A| for the explicit constant \
     sandersBSGConst = 2 ^ 54 (zero O(·)). Restricted to finite ZMod 2 vector spaces; general \
-    Abelian groups are not covered here. Paywalled Analysis & PDE 5(3) pagination was not \
-    inspected; Sanders2012 locator follows arXiv:1011.0107v2 (3 Dec 2012, 28 pp., \
-    SHA-256 11c8c48f)."
+    Abelian groups are not covered here. Sanders2012 locator follows arXiv:1011.0107v2 \
+    (3 Dec 2012, 28 pp., SHA-256 11c8c48f); in the public publisher PDF (Analysis & PDE \
+    5(3):627–655, https://msp.org/apde/2012/5-3/apde-v5-n3-p05-p.pdf), Appendix A appears on \
+    pp. 651–652."
