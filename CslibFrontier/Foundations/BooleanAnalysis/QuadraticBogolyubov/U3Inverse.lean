@@ -94,16 +94,6 @@ open scoped BigOperators ComplexConjugate Pointwise
 private theorem card_zmod2_fun (n : ℕ) : Fintype.card (Fin n → ZMod 2) = 2 ^ n := by
   simp [ZMod.card]
 
-/-- Self-cancellation `x + x = 0` in any `ZMod 2`-module. -/
-private theorem add_self_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E] (x : E) :
-    x + x = 0 := by
-  simpa [show (1 : ZMod 2) + 1 = 0 by decide] using (add_smul (1 : ZMod 2) 1 x).symm
-
-/-- Negation is the identity in any `ZMod 2`-module. -/
-private theorem neg_eq_self_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E] (x : E) :
-    -x = x :=
-  neg_eq_of_add_eq_zero_left (add_self_zmod2 x)
-
 /-- Complex conjugation commutes with uniform finite expectations. -/
 private theorem conj_expect {ι : Type*} [Fintype ι] (g : ι → ℂ) :
     conj (𝔼 i : ι, g i) = 𝔼 i : ι, conj (g i) := by
@@ -114,13 +104,6 @@ private theorem expect_norm_sq_le_one {ι : Type*} [Fintype ι] [Nonempty ι] {g
     (hg : ∀ x, ‖g x‖ ≤ 1) : 𝔼 x : ι, ‖g x‖ ^ 2 ≤ 1 :=
   (Finset.expect_le_expect fun x _ => by nlinarith [hg x, norm_nonneg (g x)]).trans_eq
     (Fintype.expect_const 1)
-
-/-- Averaging: if `c ≤ 𝔼 i, g i` on a nonempty finite type, some point achieves `c ≤ g i`. -/
-private theorem exists_ge_of_le_expect {ι : Type*} [Fintype ι] [Nonempty ι] {g : ι → ℝ} {c : ℝ}
-    (h : c ≤ 𝔼 i : ι, g i) : ∃ i : ι, c ≤ g i := by
-  obtain ⟨i₀, _, hi₀⟩ := Finset.exists_max_image univ g univ_nonempty
-  exact ⟨i₀, h.trans ((Finset.expect_le_expect fun i hi => hi₀ i hi).trans_eq
-    (Fintype.expect_const _))⟩
 
 /-- Adding a linear dot-product term `c ⬝ᵥ x` preserves `boolAlgDeg ≤ 2`. -/
 private theorem boolAlgDeg_add_dotProduct_le_two {n : ℕ} {q : (Fin n → ZMod 2) → ZMod 2}
@@ -274,7 +257,8 @@ private theorem sum_phase_sum_pow_four_eq_addEnergy {n : ℕ} (H : Finset (Fin n
     rw [Fintype.sum_prod_type]
     dsimp only
     rw [← Finset.sum_mul_sum, horth, horth]
-    simp only [add_assoc (φ a + φ b), add_assoc (a + b), add_eq_zero_iff_eq_neg, neg_eq_self_zmod2]
+    simp only [add_assoc (φ a + φ b), add_assoc (a + b), add_eq_zero_iff_eq_neg,
+      ZModModule.neg_eq_self]
     by_cases ha : φ a + φ b = φ c + φ d <;> by_cases hb : a + b = c + d <;>
       simp [ha, hb, ← pow_add, two_mul]
   · rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, Complex.ofReal_mul,
@@ -376,7 +360,7 @@ private theorem exists_linear_section_and_kernel_bound {n : ℕ}
     have hu_fst : u.val.fst = p.fst := by
       simpa [u, π₁] using congrArg Subtype.val (DFunLike.congr_fun hs ⟨p.fst, ⟨⟨p, hp⟩, rfl⟩⟩)
     have hsum : p + u.val = (0, p.snd + M p.fst) := Prod.ext
-      (by simp only [Prod.fst_add, hu_fst, add_self_zmod2])
+      (by simp only [Prod.fst_add, hu_fst, ZModModule.add_self])
       (by simp [M, u, Submodule.projectionOnto_apply_left hU₁c ⟨p.fst, ⟨⟨p, hp⟩, rfl⟩⟩])
     exact mem_filter.mpr ⟨mem_univ _, hsum ▸ U.add_mem hp u.property⟩
   · have hcardK₀ : K₀.card = 2 ^ Module.finrank (ZMod 2) (LinearMap.ker π₁) :=
@@ -397,21 +381,6 @@ private theorem exists_linear_section_and_kernel_bound {n : ℕ}
     rw [hcardK₀, ← pow_add, add_comm, LinearMap.finrank_range_add_finrank_ker π₁,
       ← card_submodule_zmod2 (V := U), Fintype.card_subtype]
 
-/-- Translating a finite subset of an `𝔽₂`-vector space turns its sumset into its difference set:
-`(g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ'`. -/
-private theorem vadd_add_vadd_eq_sub_zmod2 {E : Type*} [AddCommGroup E] [Module (ZMod 2) E]
-    [DecidableEq E] (g₀ : E) (Γ' : Finset E) :
-    (g₀ +ᵥ Γ') + (g₀ +ᵥ Γ') = Γ' - Γ' := by
-  ext p
-  simp only [Finset.mem_add, Finset.mem_sub, mem_vadd_finset, vadd_eq_add]
-  constructor
-  · rintro ⟨_, ⟨x, hx, rfl⟩, _, ⟨y, hy, rfl⟩, rfl⟩
-    exact ⟨x, hx, y, hy, by
-      rw [sub_eq_add_neg, neg_eq_self_zmod2, add_add_add_comm, add_self_zmod2, zero_add]⟩
-  · rintro ⟨x, hx, y, hy, rfl⟩
-    exact ⟨g₀ + x, ⟨x, hx, rfl⟩, g₀ + y, ⟨y, hy, rfl⟩, by
-      rw [sub_eq_add_neg, neg_eq_self_zmod2, add_add_add_comm, add_self_zmod2, zero_add]⟩
-
 /-- Pigeonhole extraction of a dense affine fiber `p.snd = M p.fst + b` from a graph subset `Γ'`
 whose translated `𝔽₂`-span has bounded doubling `K`. -/
 private theorem exists_affine_graph_fiber {n : ℕ}
@@ -427,7 +396,7 @@ private theorem exists_affine_graph_fiber {n : ℕ}
   let A₀ := g₀ +ᵥ Γ'
   have hA₀_card : A₀.card = Γ'.card := Finset.card_image_of_injective Γ' (add_right_injective g₀)
   have hA₀_dbl : ((A₀ + A₀).card : ℝ) ≤ K * (A₀.card : ℝ) := by
-    rwa [vadd_add_vadd_eq_sub_zmod2, hA₀_card]
+    rwa [Cslib.vadd_add_vadd_zmod2, ← Cslib.finset_sub_eq_add_zmod2, hA₀_card]
   let U := Submodule.span (ZMod 2) (A₀ : Set ((Fin n → ZMod 2) × (Fin n → ZMod 2)))
   have hA₀_inj : ∀ p ∈ A₀, ∀ q ∈ A₀, p.fst = q.fst → p = q := by
     rintro _ hp _ hq hfst
@@ -451,7 +420,7 @@ private theorem exists_affine_graph_fiber {n : ℕ}
     simp only [Prod.fst_add, Prod.snd_add, map_add]
     have h0 : M p.fst + (M g₀.fst + g₀.snd + (g₀.snd + p.snd + (M g₀.fst + M p.fst))) =
         (M p.fst + M p.fst) + (M g₀.fst + M g₀.fst) + (g₀.snd + g₀.snd) + p.snd := by abel
-    simp only [h0, add_self_zmod2, zero_add]
+    simp only [h0, ZModModule.add_self, zero_add]
   have hK₀_ne : K₀.Nonempty := by
     obtain ⟨v, hv, _⟩ := hcover g₀ hg₀
     exact ⟨v, hv⟩
@@ -624,7 +593,7 @@ private theorem symmetry_argument_identity {n : ℕ} (f : (Fin n → ZMod 2) →
     rw [Finset.mul_expect, Finset.mul_expect, Finset.mul_expect]
     refine Fintype.expect_equiv (Equiv.addRight h₁) _ _ fun z => ?_
     dsimp only [F, Equiv.coe_addRight]
-    rw [show x + z = x + h₁ + (z + h₁) by rw [add_add_add_comm, add_self_zmod2, add_zero]]
+    rw [show x + z = x + h₁ + (z + h₁) by rw [add_add_add_comm, ZModModule.add_self, add_zero]]
     simp only [map_mul, mulDeriv_apply, Complex.conj_conj, zmod2SignC_conj, dotProduct_add,
       zmod2SignC_add]
     ring
@@ -655,7 +624,7 @@ private theorem expect_fourierCoeff_mulDeriv_rewrite {n : ℕ} (f : (Fin n → Z
     refine Finset.expect_congr rfl fun x _ =>
       (Fintype.expect_equiv (Equiv.addRight h) _ _ fun z => ?_).symm
     simp only [Equiv.coe_addRight, mulDeriv_apply, map_mul, Complex.conj_conj, zmod2SignC_conj,
-      add_assoc z h h, add_self_zmod2, add_zero]
+      add_assoc z h h, ZModModule.add_self, add_zero]
     have hph : dotProduct (M h + b) x + dotProduct (M h + b) (z + h) =
         dotProduct b (x + z) + (dotProduct (M h) (x + z + h) + dotProduct b h) := by
       simp only [add_dotProduct, dotProduct_add]
@@ -849,7 +818,7 @@ private theorem exists_linearMap_of_addChar_zmod2 {n : ℕ} (W : Submodule (ZMod
       ∀ u : W, χ u = zmod2SignC (ℓ u.val) := by
   classical
   have hpm (u : W) : χ u = 1 ∨ χ u = -1 := mul_self_eq_one_iff.mp (by
-    rw [← AddChar.map_add_eq_mul, add_self_zmod2, AddChar.map_zero_eq_one])
+    rw [← AddChar.map_add_eq_mul, ZModModule.add_self, AddChar.map_zero_eq_one])
   let φ_fun : W → ZMod 2 := fun u => if χ u = 1 then 0 else 1
   have hφ_eq (u : W) : χ u = zmod2SignC (φ_fun u) := by
     rcases hpm u with h | h
@@ -901,7 +870,7 @@ theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n →
   classical
   let q₂ : (Fin n → ZMod 2) → ZMod 2 := fun x => q₁ (x + t₀)
   have hcancel (v : Fin n → ZMod 2) : t₀ + v + t₀ = v := by
-    rw [add_right_comm, add_self_zmod2, zero_add]
+    rw [add_right_comm, ZModModule.add_self, zero_add]
   have havg :
       𝔼 r : Cslib.BitString.orthogonal W, zmod2SignC (dotProduct r.val t₀) *
         (𝔼 x : Fin n → ZMod 2, f x * zmod2SignC (q₂ x + dotProduct r.val x)) =
@@ -941,7 +910,7 @@ theorem extend_quad_corr_from_coset {n : ℕ} (W : Submodule (ZMod 2) (Fin n →
       exact mul_le_mul_of_nonneg_left hcorr (by positivity)
     exact (h1.trans (havg ▸ RCLike.norm_expect_le (K := ℝ))).trans_eq
       (Finset.expect_congr rfl fun r _ => by rw [norm_mul, norm_zmod2SignC, one_mul])
-  obtain ⟨r₀, hr₀⟩ := exists_ge_of_le_expect hle_avg
+  obtain ⟨r₀, _, hr₀⟩ := Finset.exists_le_of_le_expect Finset.univ_nonempty hle_avg
   exact ⟨fun x => q₂ x + dotProduct r₀.val x,
     boolAlgDeg_add_dotProduct_le_two ((boolAlgDeg_translate_le q₁ t₀).trans hq₁) r₀.val, hr₀⟩
 
@@ -980,7 +949,7 @@ theorem u3_inverse_f2 {n : ℕ} {f : (Fin n → ZMod 2) → ℂ} (hf : ∀ x, �
   obtain ⟨q₀, c, hq₀_deg, hq₀_pol⟩ := exists_quad_diagonal_lift_on_symKer M
   let g : (Fin n → ZMod 2) → W → ℂ :=
     fun t u => f (t + u.val) * zmod2SignC (q₀ u.val) * quarterPhase (dotProduct c u.val)
-  obtain ⟨t₀, ht₀_ge⟩ := exists_ge_of_le_expect
+  obtain ⟨t₀, _, ht₀_ge⟩ := Finset.exists_le_of_le_expect Finset.univ_nonempty
     (havg_ge.trans (expect_gowersNorm_two_pow_four_ge_symKer f M q₀ c hq₀_pol))
   obtain ⟨χ, hχ⟩ := exists_fourierCoeff_ge_of_gowersNorm_two_of_l2_le_one (f := g t₀)
     (expect_norm_sq_le_one fun u => by simpa [g] using hf (t₀ + u.val))
@@ -1057,7 +1026,7 @@ theorem u3_inverse_affineSubspace {n : ℕ} (V : Submodule (ZMod 2) (Fin n → Z
   refine ⟨fun x => q' (L x + L t), (boolAlgDeg_affine_le q' L (L t)).trans hq'_deg, ?_⟩
   refine hq'_corr.trans_eq (congrArg norm (Fintype.expect_equiv e.toEquiv _ _ fun y => ?_))
   have hLy : L (t + (e y).val) + L t = y := by
-    rw [map_add, add_right_comm, add_self_zmod2, zero_add]
+    rw [map_add, add_right_comm, ZModModule.add_self, zero_add]
     simpa only [L, LinearMap.comp_apply, Submodule.projectionOnto_apply_left hVc (e y),
       LinearEquiv.coe_toLinearMap] using e.symm_apply_apply y
   dsimp only [f', LinearEquiv.coe_toEquiv]
