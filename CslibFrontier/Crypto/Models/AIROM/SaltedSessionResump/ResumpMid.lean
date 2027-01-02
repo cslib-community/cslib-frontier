@@ -382,27 +382,6 @@ private theorem eval_resumpMidLoop_eq_ccaIdealCont
           exact congrArg (PMF.bind _) (funext fun _ =>
             eval_resumpMidLoop_eq_ccaIdealCont H_ae H_res a B r' table _)
 
-omit [Nonempty N] [Nonempty RNonce] in
-private theorem evalAgainstOracle_split_comm
-    [Fintype Salt] [DecidableEq Salt]
-    [Fintype K] [DecidableEq K]
-    [DecidableEq RNonce]
-    (O : BitFixingOracle (ResumpDomain Salt K N RNonce n) (BitString n) P)
-    (p₁ : ProbOracleComp (fun _ : ResumpDomain Salt K N RNonce n => BitString n) Bool)
-    (p₂ : (ResKdfDomain Salt RNonce n → BitString n) →
-      ProbOracleComp (fun _ : SaltedAEDomain Salt K N n => BitString n) Bool)
-    (h : ∀ H_ae H_res,
-      ProbComp.eval (p₁.run fun d => pure (combineOracle H_ae H_res d)) =
-        ProbComp.eval ((p₂ H_res).run fun x => pure (H_ae x))) :
-    evalAgainstOracle O.toPMF p₁ = (splitRes O).toPMF.bind fun H_res =>
-      evalAgainstOracle (splitAE O).toPMF (p₂ H_res) := by
-  unfold evalAgainstOracle
-  rw [toPMF_split_eq O, PMF.bind_bind]
-  simp_rw [PMF.bind_map]
-  rw [PMF.bind_comm]
-  exact congrArg ((splitRes O).toPMF.bind ·) (funext fun H_res =>
-    congrArg ((splitAE O).toPMF.bind ·) (funext fun H_ae => h H_ae H_res))
-
 /-- **Hop 1 (`BF-ROM` Real to Intermediate Session Table).** -/
 public theorem bfrom_resump_real_to_mid_le
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
