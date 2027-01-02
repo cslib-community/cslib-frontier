@@ -78,24 +78,6 @@ private noncomputable def equivOfTagCardEq {α β κ : Type*} [Fintype α] [Fint
         Equiv.sigmaFiberEquiv t₂
   ⟨e, fun a => (Fintype.equivOfCardEq (h (t₁ a)) ⟨a, rfl⟩).prop⟩
 
-private noncomputable def matchingEquivSigma {V : Type*} [DecidableEq V]
-    {H : Finset (CompleteEdge V)} (hH : IsMatching H) :
-    {v : V // v ∈ incidentVertices H} ≃ Σ e : {e // e ∈ H}, {v : V // v ∈ e.val.val} where
-  toFun v :=
-    let hex := mem_incidentVertices_iff.1 v.prop
-    ⟨⟨Classical.choose hex, (Classical.choose_spec hex).1⟩,
-      ⟨v.val, (Classical.choose_spec hex).2⟩⟩
-  invFun p := ⟨p.2.val, mem_incidentVertices_iff.2 ⟨p.1.val, p.1.prop, p.2.prop⟩⟩
-  left_inv _ := rfl
-  right_inv p := by
-    rcases p with ⟨⟨e, he⟩, ⟨v, hv⟩⟩
-    have hex := mem_incidentVertices_iff.1 (mem_incidentVertices_iff.2 ⟨e, he, hv⟩)
-    have heq : Classical.choose hex = e :=
-      hH.eq_of_mem (Classical.choose_spec hex).1 he (Classical.choose_spec hex).2 hv
-    refine Sigma.ext (Subtype.ext heq) ?_
-    dsimp only
-    exact (Subtype.heq_iff_coe_eq fun _ => by rw [heq]).2 rfl
-
 private noncomputable def matchingVertexEquiv {V : Type*} [Fintype V] [DecidableEq V]
     {H₁ H₂ : Finset (CompleteEdge V)} (h₁ : IsMatching H₁) (h₂ : IsMatching H₂)
     (S₁ S₂ : Finset V) (f : {e // e ∈ H₁} ≃ {e // e ∈ H₂})
@@ -109,22 +91,14 @@ private noncomputable def matchingVertexEquiv {V : Type*} [Fintype V] [Decidable
   let φ := fun e : {e // e ∈ H₁} =>
     equivOfTagCardEq (fun v : {v : V // v ∈ e.val.val} => decide (v.val ∈ S₁))
       (fun v : {v : V // v ∈ (f e).val.val} => decide (v.val ∈ S₂)) (hf e)
-  let g := (matchingEquivSigma h₁).trans <|
-    (Equiv.sigmaCongr f fun e => (φ e).val).trans (matchingEquivSigma h₂).symm
+  let g := h₁.incidentVerticesEquivSigma.trans <|
+    (Equiv.sigmaCongr f fun e => (φ e).val).trans h₂.incidentVerticesEquivSigma.symm
   ⟨g,
     fun v => by
-      have hex := mem_incidentVertices_iff.1 v.prop
-      have hdec := (φ ⟨Classical.choose hex, (Classical.choose_spec hex).1⟩).prop
-        ⟨v.val, (Classical.choose_spec hex).2⟩
-      simpa [g, matchingEquivSigma, Equiv.sigmaCongr, decide_eq_decide] using hdec,
+      simpa [g, Equiv.sigmaCongr, decide_eq_decide] using
+        (φ (h₁.incidentVerticesEquivSigma v).1).prop (h₁.incidentVerticesEquivSigma v).2,
     fun e w hw => by
-      have hex := mem_incidentVertices_iff.1 (mem_incidentVertices_iff.2 ⟨e.val, e.prop, hw⟩)
-      have hsub : (⟨Classical.choose hex, (Classical.choose_spec hex).1⟩ : {e // e ∈ H₁}) = e :=
-        Subtype.ext (h₁.eq_of_mem (Classical.choose_spec hex).1 e.prop
-          (Classical.choose_spec hex).2 hw)
-      have hmem := ((φ ⟨Classical.choose hex, (Classical.choose_spec hex).1⟩).val
-        ⟨w, (Classical.choose_spec hex).2⟩).prop
-      simpa [g, matchingEquivSigma, Equiv.sigmaCongr, hsub] using hmem⟩
+      simp [g, h₁.incidentVerticesEquivSigma_apply_of_mem hw, Equiv.sigmaCongr]⟩
 
 private theorem mapEdges_eq_of_edge_bijection {V : Type*} {H₁ H₂ : Finset (CompleteEdge V)}
     (σ : Equiv.Perm V) (f : {e // e ∈ H₁} ≃ {e // e ∈ H₂})
