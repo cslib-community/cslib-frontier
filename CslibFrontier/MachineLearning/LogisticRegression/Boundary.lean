@@ -100,6 +100,10 @@ private theorem integrable_posPart_sq_stdGaussian (u : ℝ) :
 def hingeSecondMoment (u : ℝ) : ℝ :=
   ∫ z : ℝ, (max (u - z) 0) ^ 2 ∂(gaussianReal 0 1)
 
+/-- Defining equation of `hingeSecondMoment`. -/
+theorem hingeSecondMoment_def (u : ℝ) :
+    hingeSecondMoment u = ∫ z : ℝ, (max (u - z) 0) ^ 2 ∂(gaussianReal 0 1) := by rfl
+
 /-- `hingeSecondMoment u` is strictly positive for all `u : ℝ`. -/
 theorem hingeSecondMoment_pos (u : ℝ) : 0 < hingeSecondMoment u := by
   have hpos : 0 < (gaussianReal 0 1).real (Ioo (u - 2) (u - 1)) :=
@@ -232,6 +236,13 @@ def fObj (β₀ γ₀ t₀ t₁ : ℝ) : ℝ :=
   ∫ x : ℝ, (sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (t₀ + t₁ * x) +
     (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(t₀ + t₁ * x))) ∂(gaussianReal 0 1)
 
+/-- Defining equation of `fObj`. -/
+theorem fObj_def (β₀ γ₀ t₀ t₁ : ℝ) :
+    fObj β₀ γ₀ t₀ t₁ =
+      ∫ x : ℝ, (sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (t₀ + t₁ * x) +
+        (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(t₀ + t₁ * x))) ∂(gaussianReal 0 1) := by
+  rfl
+
 private theorem continuous_fObj_integrand (β₀ γ₀ t₀ t₁ : ℝ) :
     Continuous (fun x : ℝ =>
       sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (t₀ + t₁ * x) +
@@ -286,6 +297,11 @@ private theorem integrable_affine_sq_stdGaussian (v₀ v₁ : ℝ) :
 `α₀(B, Γ) = 2 σ(-(B + Γ)) ∫_{[-1, 1]} x² dN(0, 1)`. -/
 def strongConvexConst (B Γ : ℝ) : ℝ :=
   2 * sigmoid (-(B + Γ)) * ∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1)
+
+/-- Defining equation of `strongConvexConst`. -/
+theorem strongConvexConst_def (B Γ : ℝ) :
+    strongConvexConst B Γ =
+      2 * sigmoid (-(B + Γ)) * ∫ x in Icc (-1 : ℝ) 1, x ^ 2 ∂(gaussianReal 0 1) := by rfl
 
 /-- `strongConvexConst B Γ` is strictly positive for all `B, Γ : ℝ`. -/
 theorem strongConvexConst_pos (B Γ : ℝ) : 0 < strongConvexConst B Γ := by
@@ -435,6 +451,44 @@ private theorem fObj_convex_pair {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab 
       -((a * t.1 + b * s.1) + (a * t.2 + b * s.2) * x) := by ring
   exact ⟨hm1 ▸ h1, hm2 ▸ h2⟩
 
+private theorem fObj_strong_convex_integrand_le {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ : |γ₀| ≤ Γ)
+    {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) (t s : ℝ × ℝ) {x : ℝ}
+    (hx : x ∈ Icc (-1 : ℝ) 1) :
+    let g : ℝ × ℝ → ℝ := fun p =>
+      sigmoid (β₀ + γ₀ * x) * hingeSecondMoment (p.1 + p.2 * x) +
+        (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(p.1 + p.2 * x))
+    sigmoid (-(B + Γ)) * (a * b) * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 ≤
+      a * g t + b * g s - g (a * t.1 + b * s.1, a * t.2 + b * s.2) := by
+  intro g
+  have ⟨hs1, hs2⟩ := sigmoid_affine_ge_of_mem_Icc hβ hγ hx
+  have ⟨h1, h2⟩ := fObj_convex_pair ha hb hab t s x
+  let m : ℝ × ℝ := (a * t.1 + b * s.1, a * t.2 + b * s.2)
+  have ht := hingeSecondMoment_add_neg (t.1 + t.2 * x)
+  have hs := hingeSecondMoment_add_neg (s.1 + s.2 * x)
+  have hm := hingeSecondMoment_add_neg (m.1 + m.2 * x)
+  have hquad : a * ((t.1 + t.2 * x) ^ 2 + 1) + b * ((s.1 + s.2 * x) ^ 2 + 1) -
+      ((m.1 + m.2 * x) ^ 2 + 1) = a * b * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 := by
+    dsimp only [m]
+    rw [show a = 1 - b by linarith]
+    ring
+  set D1 : ℝ := a * hingeSecondMoment (t.1 + t.2 * x) + b * hingeSecondMoment (s.1 + s.2 * x) -
+    hingeSecondMoment (m.1 + m.2 * x)
+  set D2 : ℝ := a * hingeSecondMoment (-(t.1 + t.2 * x)) +
+    b * hingeSecondMoment (-(s.1 + s.2 * x)) - hingeSecondMoment (-(m.1 + m.2 * x))
+  have hD12 : D1 + D2 = a * b * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 := by
+    dsimp only [D1, D2]
+    linear_combination a * ht + b * hs - hm + hquad
+  have hmul := add_le_add (mul_le_mul_of_nonneg_right hs1 (sub_nonneg.mpr h1))
+    (mul_le_mul_of_nonneg_right hs2 (sub_nonneg.mpr h2))
+  have hlin : sigmoid (β₀ + γ₀ * x) * D1 + (1 - sigmoid (β₀ + γ₀ * x)) * D2 =
+      a * g t + b * g s - g m := by
+    dsimp only [D1, D2, g, m]
+    ring
+  linarith [show sigmoid (-(B + Γ)) * (a * b) * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 =
+      sigmoid (-(B + Γ)) * D1 + sigmoid (-(B + Γ)) * D2 by
+    rw [← mul_add, hD12]
+    ring]
+
 /-- Uniform strong convexity of `fObj β₀ γ₀` on `ℝ × ℝ` for `|β₀| ≤ B`, `|γ₀| ≤ Γ`. -/
 theorem fObj_strong_convex {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ : |γ₀| ≤ Γ)
     {a b : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : a + b = 1) (t s : ℝ × ℝ) :
@@ -446,17 +500,14 @@ theorem fObj_strong_convex {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ :
       (1 - sigmoid (β₀ + γ₀ * x)) * hingeSecondMoment (-(p.1 + p.2 * x))
   let m : ℝ × ℝ := (a * t.1 + b * s.1, a * t.2 + b * s.2)
   let δ : ℝ → ℝ := fun x => a * g t x + b * g s x - g m x
-  have hδ_int : Integrable δ (gaussianReal 0 1) :=
-    (((integrable_fObj_integrand β₀ γ₀ t.1 t.2).const_mul a).add
-      ((integrable_fObj_integrand β₀ γ₀ s.1 s.2).const_mul b)).sub
-      (integrable_fObj_integrand β₀ γ₀ m.1 m.2)
+  have hgt : Integrable (g t) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ t.1 t.2
+  have hgs : Integrable (g s) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ s.1 s.2
+  have hgm : Integrable (g m) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ m.1 m.2
+  have hsum : Integrable (fun x => a * g t x + b * g s x) (gaussianReal 0 1) :=
+    (hgt.const_mul a).add (hgs.const_mul b)
+  have hδ_int : Integrable δ (gaussianReal 0 1) := hsum.sub hgm
   have hδ_eq : ∫ x, δ x ∂(gaussianReal 0 1) =
       a * fObj β₀ γ₀ t.1 t.2 + b * fObj β₀ γ₀ s.1 s.2 - fObj β₀ γ₀ m.1 m.2 := by
-    have hgt : Integrable (g t) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ t.1 t.2
-    have hgs : Integrable (g s) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ s.1 s.2
-    have hgm : Integrable (g m) (gaussianReal 0 1) := integrable_fObj_integrand β₀ γ₀ m.1 m.2
-    have hsum : Integrable (fun x => a * g t x + b * g s x) (gaussianReal 0 1) :=
-      (hgt.const_mul a).add (hgs.const_mul b)
     dsimp only [δ]
     rw [integral_sub hsum hgm, integral_add (hgt.const_mul a) (hgs.const_mul b),
       integral_const_mul, integral_const_mul]
@@ -467,44 +518,6 @@ theorem fObj_strong_convex {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ :
     have hs1 := sub_nonneg.mpr (sigmoid_lt_one (β₀ + γ₀ * x)).le
     dsimp only [δ, g, m]
     nlinarith
-  have hδ_Icc : ∀ x ∈ Icc (-1 : ℝ) 1,
-      sigmoid (-(B + Γ)) * (a * b) * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 ≤ δ x := fun x hx => by
-    have ⟨hs1, hs2⟩ := sigmoid_affine_ge_of_mem_Icc hβ hγ hx
-    have ⟨h1, h2⟩ := fObj_convex_pair ha hb hab t s x
-    have ht := hingeSecondMoment_add_neg (t.1 + t.2 * x)
-    have hs := hingeSecondMoment_add_neg (s.1 + s.2 * x)
-    have hm := hingeSecondMoment_add_neg (m.1 + m.2 * x)
-    have hquad : a * ((t.1 + t.2 * x) ^ 2 + 1) + b * ((s.1 + s.2 * x) ^ 2 + 1) -
-        ((m.1 + m.2 * x) ^ 2 + 1) = a * b * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 := by
-      dsimp only [m]
-      rw [show a = 1 - b by linarith]
-      ring
-    dsimp only [δ, g, m] at h1 h2 hm hquad ⊢
-    set D1 : ℝ := a * hingeSecondMoment (t.1 + t.2 * x) + b * hingeSecondMoment (s.1 + s.2 * x) -
-      hingeSecondMoment (a * t.1 + b * s.1 + (a * t.2 + b * s.2) * x)
-    set D2 : ℝ := a * hingeSecondMoment (-(t.1 + t.2 * x)) +
-      b * hingeSecondMoment (-(s.1 + s.2 * x)) -
-      hingeSecondMoment (-(a * t.1 + b * s.1 + (a * t.2 + b * s.2) * x))
-    have hD12 : D1 + D2 = a * b * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 := by
-      dsimp only [D1, D2]
-      linear_combination a * ht + b * hs - hm + hquad
-    have hmul := add_le_add (mul_le_mul_of_nonneg_right hs1 (sub_nonneg.mpr h1))
-      (mul_le_mul_of_nonneg_right hs2 (sub_nonneg.mpr h2))
-    have hlin : (β₀ + γ₀ * x).sigmoid * D1 + (1 - (β₀ + γ₀ * x).sigmoid) * D2 =
-        a * ((β₀ + γ₀ * x).sigmoid * hingeSecondMoment (t.1 + t.2 * x) +
-            (1 - (β₀ + γ₀ * x).sigmoid) * hingeSecondMoment (-(t.1 + t.2 * x))) +
-          b * ((β₀ + γ₀ * x).sigmoid * hingeSecondMoment (s.1 + s.2 * x) +
-            (1 - (β₀ + γ₀ * x).sigmoid) * hingeSecondMoment (-(s.1 + s.2 * x))) -
-          ((β₀ + γ₀ * x).sigmoid *
-              hingeSecondMoment (a * t.1 + b * s.1 + (a * t.2 + b * s.2) * x) +
-            (1 - (β₀ + γ₀ * x).sigmoid) *
-              hingeSecondMoment (-(a * t.1 + b * s.1 + (a * t.2 + b * s.2) * x))) := by
-      dsimp only [D1, D2]
-      ring
-    linarith [show sigmoid (-(B + Γ)) * (a * b) * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2 =
-        sigmoid (-(B + Γ)) * D1 + sigmoid (-(B + Γ)) * D2 by
-      rw [← mul_add, hD12]
-      ring]
   have hlow : strongConvexConst B Γ / 2 * (a * b) * ((t.1 - s.1) ^ 2 + (t.2 - s.2) ^ 2) ≤
       ∫ x in Icc (-1 : ℝ) 1,
         sigmoid (-(B + Γ)) * (a * b) * ((t.1 - s.1) + (t.2 - s.2) * x) ^ 2
@@ -518,7 +531,8 @@ theorem fObj_strong_convex {B Γ β₀ γ₀ : ℝ} (hβ : |β₀| ≤ B) (hγ :
       (mul_nonneg (sigmoid_pos _).le (mul_nonneg ha hb))
   have hmid := (setIntegral_mono_on
     ((integrable_affine_sq_stdGaussian (t.1 - s.1) (t.2 - s.2)).const_mul _).integrableOn
-    hδ_int.integrableOn measurableSet_Icc hδ_Icc).trans
+    hδ_int.integrableOn measurableSet_Icc
+    (fun _ hx => fObj_strong_convex_integrand_le hβ hγ ha hb hab t s hx)).trans
     (setIntegral_le_integral hδ_int (ae_of_all _ hconv_pt))
   linarith [hlow.trans hmid, hδ_eq]
 
@@ -633,10 +647,28 @@ following [CandesSur2020]. -/
 def hMLE (β₀ γ₀ : ℝ) : ℝ :=
   sInf (Set.range fun t : ℝ × ℝ => fObj β₀ γ₀ t.1 t.2)
 
+/-- Defining equation of `hMLE`. -/
+theorem hMLE_def (β₀ γ₀ : ℝ) :
+    hMLE β₀ γ₀ = sInf (Set.range fun t : ℝ × ℝ => fObj β₀ γ₀ t.1 t.2) := by rfl
+
 /-- No-intercept phase-transition boundary `min_{t ∈ ℝ} 𝔼[(t V - Z)₊²]` following
 [CandesSur2020]. -/
 def hMLENoIntercept (γ₀ : ℝ) : ℝ :=
   sInf (Set.range fun t : ℝ => fObj 0 γ₀ 0 t)
+
+/-- Defining equation of `hMLENoIntercept`. -/
+theorem hMLENoIntercept_def (γ₀ : ℝ) :
+    hMLENoIntercept γ₀ = sInf (Set.range fun t : ℝ => fObj 0 γ₀ 0 t) := by rfl
+
+private theorem sInf_range_eq_of_isMin {α : Type*} [Nonempty α] {f : α → ℝ} {a : α}
+    (ha : ∀ x, f a ≤ f x) : sInf (Set.range f) = f a := by
+  refine le_antisymm ?_ ?_
+  · refine csInf_le ⟨f a, ?_⟩ ⟨a, rfl⟩
+    rintro _ ⟨x, rfl⟩
+    exact ha x
+  · refine le_csInf (Set.range_nonempty f) ?_
+    rintro _ ⟨x, rfl⟩
+    exact ha x
 
 /-- `hMLEMinimizer β₀ γ₀` globally minimizes `fObj β₀ γ₀`. -/
 theorem hMLEMinimizer_isMin (β₀ γ₀ : ℝ) (t₀ t₁ : ℝ) :
@@ -651,15 +683,9 @@ theorem eq_hMLEMinimizer_of_isMin {β₀ γ₀ : ℝ} {t : ℝ × ℝ}
 
 /-- `hMLE β₀ γ₀` is attained at `hMLEMinimizer β₀ γ₀`. -/
 theorem hMLE_eq_fObj_minimizer (β₀ γ₀ : ℝ) :
-    hMLE β₀ γ₀ = fObj β₀ γ₀ (hMLEMinimizer β₀ γ₀).1 (hMLEMinimizer β₀ γ₀).2 := by
-  refine le_antisymm ?_ ?_
-  · refine csInf_le ⟨fObj β₀ γ₀ (hMLEMinimizer β₀ γ₀).1 (hMLEMinimizer β₀ γ₀).2, ?_⟩
-      ⟨hMLEMinimizer β₀ γ₀, rfl⟩
-    rintro _ ⟨s, rfl⟩
-    exact hMLEMinimizer_isMin β₀ γ₀ s.1 s.2
-  · refine le_csInf (Set.range_nonempty _) ?_
-    rintro _ ⟨s, rfl⟩
-    exact hMLEMinimizer_isMin β₀ γ₀ s.1 s.2
+    hMLE β₀ γ₀ = fObj β₀ γ₀ (hMLEMinimizer β₀ γ₀).1 (hMLEMinimizer β₀ γ₀).2 :=
+  sInf_range_eq_of_isMin (f := fun t : ℝ × ℝ => fObj β₀ γ₀ t.1 t.2)
+    (a := hMLEMinimizer β₀ γ₀) fun s => hMLEMinimizer_isMin β₀ γ₀ s.1 s.2
 
 /-- `hMLE β₀ γ₀ ≤ fObj β₀ γ₀ t₀ t₁` for all `t₀, t₁ : ℝ`. -/
 theorem hMLE_le_fObj (β₀ γ₀ t₀ t₁ : ℝ) : hMLE β₀ γ₀ ≤ fObj β₀ γ₀ t₀ t₁ := by
@@ -790,14 +816,10 @@ theorem hMLE_gamma_zero (β₀ : ℝ) :
         sigmoid β₀ * hingeSecondMoment t + (1 - sigmoid β₀) * hingeSecondMoment (-t) := by
   have hval : fObj β₀ 0 (hMLEMinimizer β₀ 0).1 0 = hMLE β₀ 0 := by
     rw [hMLE_eq_fObj_minimizer, hMLEMinimizer_gamma_zero_snd β₀]
-  refine ⟨le_antisymm ?_ ?_, ⟨(hMLEMinimizer β₀ 0).1, hval⟩, fun t => ?_⟩
-  · refine le_csInf (Set.range_nonempty _) ?_
-    rintro _ ⟨t, rfl⟩
-    exact hMLE_le_fObj β₀ 0 t 0
-  · rw [← hval]
-    refine csInf_le ⟨hMLE β₀ 0, ?_⟩ ⟨(hMLEMinimizer β₀ 0).1, rfl⟩
-    rintro _ ⟨t, rfl⟩
-    exact hMLE_le_fObj β₀ 0 t 0
+  refine ⟨?_, ⟨(hMLEMinimizer β₀ 0).1, hval⟩, fun t => ?_⟩
+  · exact hval.symm.trans
+      (sInf_range_eq_of_isMin (f := fun t : ℝ => fObj β₀ 0 t 0)
+        (a := (hMLEMinimizer β₀ 0).1) fun t => hval.symm ▸ hMLE_le_fObj β₀ 0 t 0).symm
   · simp [fObj, integral_const, probReal_univ]
 
 /-- Axis reduction at `β₀ = 0` following [CandesSur2020]: `hMLE 0 γ₀ = hMLENoIntercept γ₀`,
@@ -806,14 +828,10 @@ theorem hMLE_beta_zero (γ₀ : ℝ) :
     hMLE 0 γ₀ = hMLENoIntercept γ₀ ∧ ∃ t : ℝ, fObj 0 γ₀ 0 t = hMLE 0 γ₀ := by
   have hval : fObj 0 γ₀ 0 (hMLEMinimizer 0 γ₀).2 = hMLE 0 γ₀ := by
     rw [hMLE_eq_fObj_minimizer, hMLEMinimizer_beta_zero_fst γ₀]
-  refine ⟨le_antisymm ?_ ?_, ⟨(hMLEMinimizer 0 γ₀).2, hval⟩⟩
-  · refine le_csInf (Set.range_nonempty _) ?_
-    rintro _ ⟨t, rfl⟩
-    exact hMLE_le_fObj 0 γ₀ 0 t
-  · rw [← hval]
-    refine csInf_le ⟨hMLE 0 γ₀, ?_⟩ ⟨(hMLEMinimizer 0 γ₀).2, rfl⟩
-    rintro _ ⟨t, rfl⟩
-    exact hMLE_le_fObj 0 γ₀ 0 t
+  refine ⟨?_, ⟨(hMLEMinimizer 0 γ₀).2, hval⟩⟩
+  exact hval.symm.trans
+    (sInf_range_eq_of_isMin (f := fun t : ℝ => fObj 0 γ₀ 0 t)
+      (a := (hMLEMinimizer 0 γ₀).2) fun t => hval.symm ▸ hMLE_le_fObj 0 γ₀ 0 t).symm
 
 /-- Non-vacuity witness: `hMLE` is strictly positive, equals `1 / 2` at `(0, 0)`, agrees with
 `hMLENoIntercept` along `β₀ = 0`, and is symmetric under sign flips. -/
