@@ -59,6 +59,10 @@ No `CslibFrontierResults/` entry is claimed.
   `totalSum` under `0 < q`.
 * `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_zero`: zero-collapse lemma for
   `fullLinearResidues` for arbitrary `d, q, b, ℓ : ℕ` whenever `babyKeys = [] ∨ giantKeys = []`.
+* `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_len`: output component lengths equal `d` for
+  arbitrary `d, q, b, ℓ : ℕ` (including `q = 0`).
+* `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_zero_ct`: zero-ciphertext preservation lemma
+  for `fullLinearResidues` for arbitrary `d, q, b, ℓ, l₁, l₂ : ℕ` (including `q = 0`).
 * `Cslib.Crypto.RLWE.SlotBatching.fullLinearResidues_eq`: agreement of `fullLinearResidues` with
   `fullLinear` under `n₁ ≠ 0 → n₂ ≠ 0 → 0 < q`.
 * `Cslib.Crypto.RLWE.SlotBatching.computableInPolyTime_totalSumResidues`,
@@ -163,6 +167,101 @@ theorem fullLinearResidues_zero {d q b ℓ : ℕ}
   rw [fullLinearResidues]
   dsimp only
   rw [hzero diagSame ct, hzero diagCross, ctAddResidues, addResidues_replicate_zero]
+
+/-- Both output polynomial lists of `fullLinearResidues` have length `d` for all `d, q, b, ℓ : ℕ`
+(including `q = 0`). -/
+theorem fullLinearResidues_len {d q b ℓ : ℕ}
+    (babyKeys giantKeys : List (List (List ℕ × List ℕ))) (swapKey : List (List ℕ × List ℕ))
+    (diagSame diagCross : List (List (List ℤ))) (ct : List ℕ × List ℕ) :
+    (fullLinearResidues d q b ℓ babyKeys giantKeys swapKey diagSame diagCross ct).1.length = d ∧
+    (fullLinearResidues d q b ℓ babyKeys giantKeys swapKey diagSame diagCross ct).2.length = d := by
+  have hrot r k {p₁ p₂ : List ℕ} (h1 : p₁.length = d) (h2 : p₂.length = d) :
+      (rotStepResidues d q b ℓ r k (p₁, p₂)).1.length = d ∧
+      (rotStepResidues d q b ℓ r k (p₁, p₂)).2.length = d := by
+    by_cases h0 : r = 0 <;> simp [rotStepResidues, h0, h1, h2, automorphKeySwitchResidues,
+      keySwitchResidues, keySwitchWithResidues, negacyclicInnerResidues, subResidues, padResidues]
+  have hm (n : ℕ) (f : ℕ → List ℕ × List ℕ) (g : List ℕ × List ℕ → List ℕ)
+      (hg : ∀ i, (g (f i)).length = d) :
+      ((((List.range n).map f).map g).foldl (addResidues q) (List.replicate d 0)).length = d :=
+    length_foldl_addResidues q d _ (List.replicate d 0) (by simp) fun _ h => by
+      rcases List.mem_map.mp h with ⟨_, hq, rfl⟩
+      rcases List.mem_map.mp hq with ⟨i, _, rfl⟩
+      exact hg i
+  have hb ds x : (bsgsDiagResidues d q b ℓ babyKeys giantKeys ds x).1.length = d ∧
+      (bsgsDiagResidues d q b ℓ babyKeys giantKeys ds x).2.length = d :=
+    have h i := hrot (i * babyKeys.length) (giantKeys.getD i [])
+      (hm babyKeys.length _ Prod.fst fun _ => by simp [ctMulConstResidues, negacyclicMulResidues])
+      (hm babyKeys.length _ Prod.snd fun _ => by simp [ctMulConstResidues, negacyclicMulResidues])
+    ⟨hm giantKeys.length _ Prod.fst fun i => (h i).1,
+     hm giantKeys.length _ Prod.snd fun i => (h i).2⟩
+  exact ⟨by simp [fullLinearResidues, ctAddResidues, addResidues, (hb diagSame ct).1,
+      (hb diagCross _).1],
+    by simp [fullLinearResidues, ctAddResidues, addResidues, (hb diagSame ct).2,
+      (hb diagCross _).2]⟩
+
+private theorem automorphKeySwitchResidues_zero_ct (d q b ℓ k l₁ l₂ : ℕ)
+    (ksk : List (List ℕ × List ℕ)) :
+    automorphKeySwitchResidues d q b ℓ k ksk (List.replicate l₁ 0, List.replicate l₂ 0) =
+      (List.replicate d 0, List.replicate d 0) := by
+  have hgal (k' n : ℕ) :
+      ∀ x ∈ galoisAutomorphResidues d q k' (List.replicate n 0), x = 0 :=
+    galoisAutomorphResidues_zero d q k' _ fun _ hx => List.eq_of_mem_replicate hx
+  have hdec (k' n : ℕ) :
+      ∀ p ∈ polyDecompResidues d q b n (galoisAutomorphResidues d q k' (List.replicate l₁ 0)),
+        ∀ x ∈ p, x = 0 := fun _ hp _ hx => by
+    rw [polyDecompResidues_eq_replicate_zero d q b n _ (Or.inr (Or.inr (hgal k' l₁)))] at hp
+    exact List.eq_of_mem_replicate (List.eq_of_mem_replicate hp ▸ hx)
+  dsimp only [automorphKeySwitchResidues, keySwitchResidues, keySwitchWithResidues]
+  rw [padResidues_eq_replicate_zero d q _ (hgal _ l₂),
+    negacyclicInnerResidues_zero_left d q _ _ (hdec _ _),
+    negacyclicInnerResidues_zero_left d q _ _ (hdec _ _), subResidues_replicate_zero]
+
+/-- `fullLinearResidues` maps any all-zero residue pair (of arbitrary component lengths `l₁, l₂`)
+to the canonical length-`d` zero pair for every modulus `q` (including `q = 0`). -/
+theorem fullLinearResidues_zero_ct (d q b ℓ l₁ l₂ : ℕ)
+    (babyKeys giantKeys : List (List (List ℕ × List ℕ)))
+    (swapKey : List (List ℕ × List ℕ)) (diagSame diagCross : List (List (List ℤ))) :
+    fullLinearResidues d q b ℓ babyKeys giantKeys swapKey diagSame diagCross
+        (List.replicate l₁ 0, List.replicate l₂ 0) =
+      (List.replicate d 0, List.replicate d 0) := by
+  have hfproj (xs : List (List ℕ × List ℕ))
+      (hxs : ∀ p ∈ xs, p = (List.replicate d 0, List.replicate d 0)) :
+      ((xs.map Prod.fst).foldl (addResidues q) (List.replicate d 0),
+       (xs.map Prod.snd).foldl (addResidues q) (List.replicate d 0)) =
+        (List.replicate d 0, List.replicate d 0) :=
+    Prod.ext
+      (foldl_addResidues_replicate_zero d q _ fun _ hx => by
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+        simp [hxs p hp])
+      (foldl_addResidues_replicate_zero d q _ fun _ hx => by
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hx
+        simp [hxs p hp])
+  have hrot (j n₁ n₂ : ℕ) (k : List (List ℕ × List ℕ)) :
+      rotStepResidues d q b ℓ j k (List.replicate n₁ 0, List.replicate n₂ 0) =
+        (if j = 0 then (List.replicate n₁ 0, List.replicate n₂ 0)
+         else (List.replicate d 0, List.replicate d 0)) := by
+    by_cases hj : j = 0 <;> simp [rotStepResidues, hj, automorphKeySwitchResidues_zero_ct]
+  have hbsgs (diag : List (List (List ℤ))) (n₁ n₂ : ℕ) :
+      bsgsDiagResidues d q b ℓ babyKeys giantKeys diag (List.replicate n₁ 0, List.replicate n₂ 0) =
+        (List.replicate d 0, List.replicate d 0) :=
+    hfproj _ fun _ hx => by
+      obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
+      dsimp only
+      rw [hfproj _ fun _ hy => by
+        obtain ⟨j, hj, rfl⟩ := List.mem_map.mp hy
+        rw [List.getD_eq_getElem?_getD (l := List.map _ _),
+          List.getElem?_eq_getElem (by simpa using List.mem_range.mp hj), Option.getD_some,
+          List.getElem_map, List.getElem_range, hrot]
+        simp only [ctMulConstResidues]
+        split_ifs <;>
+          exact Prod.ext
+            (negacyclicMulResidues_zero_of_or _ _ _ _
+              (Or.inr fun _ hx => List.eq_of_mem_replicate hx))
+            (negacyclicMulResidues_zero_of_or _ _ _ _
+              (Or.inr fun _ hx => List.eq_of_mem_replicate hx))]
+      simp [hrot]
+  simp [fullLinearResidues, hbsgs, automorphKeySwitchResidues_zero_ct, ctAddResidues,
+    addResidues_replicate_zero]
 
 /-- `fullLinearResidues` agrees with `fullLinear` on canonical residue projections whenever
 `n₁ ≠ 0 → n₂ ≠ 0 → 0 < q` (when `n₁ = 0` or `n₂ = 0`, both sides equal the zero ciphertext
