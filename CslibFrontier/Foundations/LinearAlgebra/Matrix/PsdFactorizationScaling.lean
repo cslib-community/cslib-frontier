@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonalOrder
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.EuclideanOpNorm
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.GoldenThompson
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Order
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RealToComplex
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Spectral
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TraceExpConcavity
 import CslibFrontier.Foundations.Quantum.DensityMatrix.RelativeEntropy
@@ -74,8 +75,8 @@ Original Lean 4 formalization authored for `cslib-frontier`, based on Lee-Raghav
 (2015, arXiv:1411.6317v1). Reuses `RealPsdRank.lean`, `Spectral.lean`, `EuclideanOpNorm.lean`,
 `ExpLogQuadratic.lean`, `LowDegree.lean` (Samuel Schlesinger), `PolarDecomposition.lean`,
 `BlockDiagonal.lean`, `BlockDiagonalOrder.lean`, `Order.lean`, `RelativeEntropy.lean`
-(Christian Reitwiessner), `GoldenThompson.lean` (Edward Lockhart), and `TraceExpConcavity.lean`
-(Karn Seth).
+(Christian Reitwiessner), `GoldenThompson.lean` (Edward Lockhart), `RealToComplex.lean`
+(Karn Seth, Samuel Schlesinger), and `TraceExpConcavity.lean` (Karn Seth).
 
 ## References
 
@@ -115,35 +116,6 @@ theorem IsRealDensityMatrix.nonempty {ι : Type*} [Fintype ι] {Q : Matrix ι ι
 section RealDensity
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
-
-private def ofRealHom : Matrix ι ι ℝ →⋆ₐ[ℝ] Matrix ι ι ℂ :=
-  { Complex.ofRealHom.mapMatrix with
-    commutes' := fun _ => Matrix.ext fun i j => by
-      by_cases h : i = j <;> simp [Algebra.algebraMap_eq_smul_one, h]
-    map_star' := fun _ => Matrix.ext fun _ _ => by simp [Matrix.star_eq_conjTranspose] }
-
-private theorem ofRealHom_isHermitian {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
-    (ofRealHom A).IsHermitian := (map_star ofRealHom A).symm.trans (congrArg ofRealHom hA)
-
-private theorem ofRealHom_posSemidef {A : Matrix ι ι ℝ} (hA : A.PosSemidef) :
-    (ofRealHom A).PosSemidef := by
-  obtain ⟨C, rfl⟩ := CStarAlgebra.nonneg_iff_eq_star_mul_self.mp hA.nonneg
-  rw [map_mul, map_star, Matrix.star_eq_conjTranspose]
-  exact Matrix.posSemidef_conjTranspose_mul_self _
-
-private theorem ofRealHom_trace (A : Matrix ι ι ℝ) : (ofRealHom A).trace = (A.trace : ℂ) := by
-  simp [ofRealHom, Matrix.trace]
-
-private theorem ofRealHom_cfc {A : Matrix ι ι ℝ} (hA : A.IsHermitian) (f : ℝ → ℝ) :
-    ofRealHom (cfc f A) = cfc f (ofRealHom A) :=
-  StarAlgHom.map_cfc ofRealHom f A (continuousOn_spectrum_matrix A f)
-    ofRealHom.toLinearMap.continuous_of_finiteDimensional hA (hA.isSelfAdjoint.map ofRealHom)
-
-private theorem ofRealHom_exp {A : Matrix ι ι ℝ} (hA : A.IsHermitian) :
-    ofRealHom (NormedSpace.exp A) = NormedSpace.exp (ofRealHom A) := by
-  rw [← CFC.real_exp_eq_normedSpace_exp (a := A) hA.isSelfAdjoint,
-    ← CFC.real_exp_eq_normedSpace_exp (a := ofRealHom A) (ofRealHom_isHermitian hA).isSelfAdjoint,
-    ofRealHom_cfc hA]
 
 private theorem exp_add_smul_one {H : Matrix ι ι ℝ} (c : ℝ) :
     NormedSpace.exp (H + c • (1 : Matrix ι ι ℝ)) = Real.exp c • NormedSpace.exp H := by
@@ -264,7 +236,9 @@ theorem isRealDensityMatrix_polySqState {p : Polynomial ℝ} {F : Matrix ι ι �
 theorem polySqState_one (F : Matrix ι ι ℝ) : polySqState 1 F = uniformDensityMatrix ι := by
   simp only [polySqState, map_one, Matrix.mul_one, Matrix.trace_one, uniformDensityMatrix]
 
-/-- Real quantum relative entropy `S(Q ‖ Q₀) = Tr(Q * (log Q - log Q₀))` in nats. -/
+/-- Real quantum relative entropy `S(Q ‖ Q₀) = Tr(Q * (log Q - log Q₀))` in nats, using the
+finite trace formula assigning `Real.log 0 = 0` off the support (matching
+`Cslib.Quantum.relativeEntropyReal`). -/
 noncomputable def realRelativeEntropy (Q Q₀ : Matrix ι ι ℝ) : ℝ :=
   (Q * (cfc Real.log Q - cfc Real.log Q₀)).trace
 
@@ -337,15 +311,16 @@ theorem realRelativeEntropy_nonneg {Q Q₀ : Matrix ι ι ℝ}
     (hQ : IsRealDensityMatrix Q) (hQ₀ : Q₀.PosDef) (hQ₀_tr : Q₀.trace = 1) :
     0 ≤ realRelativeEntropy Q Q₀ := by
   have hnn := Cslib.Quantum.relativeEntropyReal_nonneg
-    ⟨ofRealHom_posSemidef hQ.posSemidef, by
-      rw [ofRealHom_trace, hQ.trace_eq_one, Complex.ofReal_one]⟩
-    ⟨ofRealHom_posSemidef hQ₀.posSemidef, by rw [ofRealHom_trace, hQ₀_tr, Complex.ofReal_one]⟩
+    ⟨ofRealStarAlgHom_posSemidef hQ.posSemidef, by
+      rw [ofRealStarAlgHom_trace, hQ.trace_eq_one, Complex.ofReal_one]⟩
+    ⟨ofRealStarAlgHom_posSemidef hQ₀.posSemidef, by
+      rw [ofRealStarAlgHom_trace, hQ₀_tr, Complex.ofReal_one]⟩
     fun v hv => (show v = 0 by
-      rw [← Matrix.one_mulVec v, ← map_one ofRealHom,
+      rw [← Matrix.one_mulVec v, ← map_one ofRealStarAlgHom,
         ← Matrix.nonsing_inv_mul Q₀ ((Matrix.isUnit_iff_isUnit_det Q₀).mp hQ₀.isUnit),
         map_mul, ← Matrix.mulVec_mulVec, hv, Matrix.mulVec_zero]).symm ▸ Matrix.mulVec_zero _
-  rwa [Cslib.Quantum.relativeEntropyReal, ← ofRealHom_cfc hQ.posSemidef.isHermitian,
-    ← ofRealHom_cfc hQ₀.isHermitian, ← map_sub, ← map_mul, ofRealHom_trace,
+  rwa [Cslib.Quantum.relativeEntropyReal, ← ofRealStarAlgHom_cfc hQ.posSemidef.isHermitian,
+    ← ofRealStarAlgHom_cfc hQ₀.isHermitian, ← map_sub, ← map_mul, ofRealStarAlgHom_trace,
     Complex.ofReal_re] at hnn
 
 /-- Relative entropy with respect to the uniform state is always nonnegative. -/
@@ -376,8 +351,8 @@ private theorem expect_matrix_eq_inv_card_smul {ι : Type*} [Fintype ι] {r : �
   rw [Finset.expect, Finset.card_univ, ← NNRat.cast_smul_eq_nnqsmul ℝ, NNRat.cast_inv,
     NNRat.cast_natCast]
 
-/-- Congruence invariance of the trace pairing for invertible `E`. -/
-theorem trace_conj_inv_mul_conj {r : ℕ} {E X Y : Matrix (Fin r) (Fin r) ℝ} (hE : IsUnit E.det) :
+private theorem trace_conj_inv_mul_conj {r : ℕ} {E X Y : Matrix (Fin r) (Fin r) ℝ}
+    (hE : IsUnit E.det) :
     (E⁻¹ * X * (E⁻¹)ᵀ * (Eᵀ * Y * E)).trace = (X * Y).trace := by
   rw [show E⁻¹ * X * (E⁻¹)ᵀ * (Eᵀ * Y * E) = (E⁻¹ * X * ((E⁻¹)ᵀ * Eᵀ) * Y) * E by
       simp only [Matrix.mul_assoc],
@@ -386,33 +361,28 @@ theorem trace_conj_inv_mul_conj {r : ℕ} {E X Y : Matrix (Fin r) (Fin r) ℝ} (
     Matrix.one_mul]
 
 /-- Every real symmetric PSD matrix satisfies `A ≤ Tr(A) • 1` in the Loewner order. -/
-theorem posSemidef_le_trace_smul_one {r : ℕ} {A : Matrix (Fin r) (Fin r) ℝ}
-    (hA : A.PosSemidef) : A ≤ A.trace • (1 : Matrix (Fin r) (Fin r) ℝ) := by
+theorem posSemidef_le_trace_smul_one {ι : Type*} [Fintype ι] [DecidableEq ι] {A : Matrix ι ι ℝ}
+    (hA : A.PosSemidef) : A ≤ A.trace • (1 : Matrix ι ι ℝ) := by
   have ht := cfc_id ℝ A hA.isHermitian.isSelfAdjoint ▸ hA.isHermitian.re_trace_cfc id
   rw [RCLike.re_to_real] at ht
   exact hA.isHermitian.le_smul_one_iff_eigenvalues_le.mpr fun i =>
     ht ▸ Finset.single_le_sum (fun j _ => hA.eigenvalues_nonneg j) (Finset.mem_univ i)
 
 private theorem sqrt_transpose {r : ℕ} (A : Matrix (Fin r) (Fin r) ℝ) :
-    (CFC.sqrt A)ᵀ = CFC.sqrt A := by
-  simpa only [Matrix.star_eq_conjTranspose, Matrix.conjTranspose_eq_transpose_of_trivial] using
+    (CFC.sqrt A)ᵀ = CFC.sqrt A :=
+  (Matrix.conjTranspose_eq_transpose_of_trivial (A := CFC.sqrt A)).symm.trans
     (CFC.sqrt_nonneg A).isSelfAdjoint.star_eq
 
-/-- Quadratic-form trace bound for PSD conjugation. -/
-theorem sqrt_mulVec_dotProduct_posSemidef_le {r : ℕ} {A B : Matrix (Fin r) (Fin r) ℝ}
+private theorem sqrt_mulVec_dotProduct_posSemidef_le {r : ℕ} {A B : Matrix (Fin r) (Fin r) ℝ}
     (hA : A.PosSemidef) (hB : B.PosSemidef) (v : Fin r → ℝ) :
     (CFC.sqrt A *ᵥ v) ⬝ᵥ B *ᵥ (CFC.sqrt A *ᵥ v) ≤ (A * B).trace * (v ⬝ᵥ v) := by
-  have hAs := sqrt_transpose A
-  rw [show (CFC.sqrt A *ᵥ v) ⬝ᵥ B *ᵥ (CFC.sqrt A *ᵥ v) =
-      v ⬝ᵥ (CFC.sqrt A * B * CFC.sqrt A) *ᵥ v by
-      rw [dotProduct_comm, dotProduct_mulVec, ← Matrix.mulVec_transpose, dotProduct_comm, hAs,
-        Matrix.mulVec_mulVec, Matrix.mulVec_mulVec, Matrix.mul_assoc],
-    ← show (CFC.sqrt A * B * CFC.sqrt A).trace = (A * B).trace by
-      rw [Matrix.trace_mul_cycle, CFC.sqrt_mul_sqrt_self A hA.nonneg]]
+  have h := (Matrix.le_iff.mp (posSemidef_le_trace_smul_one <|
+    (Matrix.conjTranspose_eq_transpose_of_trivial (A := CFC.sqrt A) ▸ sqrt_transpose A) ▸
+      hB.mul_mul_conjTranspose_same (CFC.sqrt A))).dotProduct_mulVec_nonneg v
+  rw [Matrix.trace_mul_cycle, CFC.sqrt_mul_sqrt_self A hA.nonneg] at h
   simpa only [star_trivial, sub_mulVec, smul_mulVec, one_mulVec, dotProduct_sub, dotProduct_smul,
-    smul_eq_mul, sub_nonneg] using (Matrix.le_iff.mp (posSemidef_le_trace_smul_one <| by
-      simpa only [Matrix.conjTranspose_eq_transpose_of_trivial, hAs] using
-        hB.mul_mul_conjTranspose_same (CFC.sqrt A))).dotProduct_mulVec_nonneg v
+    smul_eq_mul, sub_nonneg, Matrix.mul_assoc, ← Matrix.mulVec_mulVec, Matrix.dotProduct_mulVec,
+    ← Matrix.mulVec_transpose, sqrt_transpose] using h
 
 /-- For real symmetric PSD `A`, `‖toEuclideanCLM A‖ ≤ c` iff `A ≤ c • 1`. -/
 theorem posSemidef_opNorm_le_iff {ι : Type*} [Fintype ι] [DecidableEq ι] {A : Matrix ι ι ℝ}
@@ -424,29 +394,20 @@ theorem posSemidef_opNorm_le_iff {ι : Type*} [Fintype ι] [DecidableEq ι] {A :
 
 private theorem inv_norm_smul_mem_closedBall {r : ℕ} {v : EuclideanSpace ℝ (Fin r)} (hv : v ≠ 0) :
     ‖v‖⁻¹ • v ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin r)) 1 := by
-  rw [Metric.mem_closedBall, dist_zero_right, norm_smul, norm_inv, norm_norm,
-    inv_mul_cancel₀ (norm_ne_zero_iff.mpr hv)]
+  simp [Metric.mem_closedBall, norm_smul, inv_mul_cancel₀ (norm_ne_zero_iff.mpr hv)]
 
-/-- If `‖A v‖² ≤ s` on the closed unit ball, then `A * Aᵀ ≤ s • 1`. -/
-theorem mul_transpose_le_of_ball_norm_sq_le {r : ℕ} (A : Matrix (Fin r) (Fin r) ℝ) {s : ℝ}
+private theorem mul_transpose_le_of_ball_norm_sq_le {r : ℕ} (A : Matrix (Fin r) (Fin r) ℝ) {s : ℝ}
     (hA : ∀ v ∈ Metric.closedBall (0 : EuclideanSpace ℝ (Fin r)) 1,
       ‖Matrix.toEuclideanCLM (𝕜 := ℝ) A v‖ ^ 2 ≤ s) :
     A * Aᵀ ≤ s • (1 : Matrix (Fin r) (Fin r) ℝ) := by
   have hs : 0 ≤ s := (sq_nonneg _).trans (hA 0 (Metric.mem_closedBall_self zero_le_one))
-  have hnorm : ‖A‖ ≤ Real.sqrt s := ContinuousLinearMap.opNorm_le_bound _ (Real.sqrt_nonneg s)
-    fun v => by
-      by_cases hv : v = 0
-      · simp [hv]
-      · have h1 := Real.le_sqrt_of_sq_le (hA _ (inv_norm_smul_mem_closedBall hv))
-        rwa [map_smul, norm_smul, norm_inv, norm_norm, inv_mul_le_iff₀ (norm_pos_iff.mpr hv),
-          mul_comm] at h1
-  refine (posSemidef_opNorm_le_iff (by simpa only [Matrix.conjTranspose_eq_transpose_of_trivial]
-    using Matrix.posSemidef_self_mul_conjTranspose A) hs).mp ?_
-  rw [Matrix.l2_opNorm_toEuclideanCLM, ← Matrix.conjTranspose_eq_transpose_of_trivial,
-    ← Matrix.star_eq_conjTranspose, show A * star A = star (star A) * star A by simp,
-    CStarRing.norm_star_mul_self, norm_star]
-  exact (mul_le_mul hnorm hnorm (norm_nonneg A) (Real.sqrt_nonneg s)).trans_eq
-    (Real.mul_self_sqrt hs)
+  rw [← posSemidef_opNorm_le_iff (Matrix.conjTranspose_eq_transpose_of_trivial (A := A) ▸
+    Matrix.posSemidef_self_mul_conjTranspose A) hs, Matrix.l2_opNorm_toEuclideanCLM,
+    ← Matrix.conjTranspose_eq_transpose_of_trivial, ← Matrix.star_eq_conjTranspose,
+    ← CStarRing.norm_sq', ← Real.sq_sqrt hs]
+  exact pow_le_pow_left₀ (norm_nonneg A) (ContinuousLinearMap.opNorm_le_of_unit_norm
+    (Real.sqrt_nonneg s) fun v hv =>
+      Real.le_sqrt_of_sq_le (hA v (mem_closedBall_zero_iff.mpr hv.le))) 2
 
 /-- **Maximum-determinant / Auerbach basis bound** on a compact spanning set in `ℝ^k`. -/
 theorem exists_maxDet_basis_bound {k : ℕ} {S : Set (EuclideanSpace ℝ (Fin k))}
@@ -493,58 +454,43 @@ private theorem starProjection_matrix_stabilizes_posSemidef {m : Type*} {r : ℕ
     let W := Submodule.span ℝ
       (⋃ i : m, toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt (L i)) '' Metric.closedBall 0 1)
     ∃ PW : Matrix (Fin r) (Fin r) ℝ,
-      PWᵀ = PW ∧ (∀ v ∈ Wᗮ, PW *ᵥ v.ofLp = 0) ∧ (∀ i, PW * L i = L i ∧ L i * PW = L i) := by
+      PW.IsHermitian ∧ (∀ v ∈ Wᗮ, PW *ᵥ v.ofLp = 0) ∧ (∀ i, PW * L i = L i ∧ L i * PW = L i) := by
   intro W
-  let PW := Matrix.of fun p q => (W.starProjection (EuclideanSpace.single q 1)).ofLp p
-  have hsym : PWᵀ = PW := Matrix.ext fun p q => by
-    simpa only [PW, transpose_apply, of_apply, EuclideanSpace.inner_single_left, map_one,
-      one_mul] using (real_inner_comm _ _).symm.trans
-        (W.inner_starProjection_left_eq_right (.single p 1) (.single q 1))
-  have horth (v : EuclideanSpace ℝ (Fin r)) (hv : v ∈ Wᗮ) : PW *ᵥ v.ofLp = 0 := funext fun p => by
-    have h0 := (Submodule.mem_orthogonal W v).mp hv _ (W.starProjection_apply_mem (.single p 1))
-    rw [EuclideanSpace.inner_eq_star_dotProduct, dotProduct_comm] at h0
-    rw [← hsym]
-    simpa only [mulVec, dotProduct, transpose_apply, PW, of_apply, star_trivial,
-      Pi.zero_apply] using h0
-  have hL_right (i : m) : L i * PW = L i := Matrix.ext fun p q => by
-    set w := EuclideanSpace.single q (1 : ℝ) - W.starProjection (EuclideanSpace.single q 1)
-    set u := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt (L i)) w
-    have hAw : u = 0 := by_contra fun hu0 => hu0 <| (inner_self_eq_zero (𝕜 := ℝ)).mp <| by
-      have h0 := W.starProjection_inner_eq_zero (.single q 1) (toEuclideanCLM (𝕜 := ℝ)
-        (CFC.sqrt (L i)) u) <| by
-          rw [← smul_inv_smul₀ (norm_ne_zero_iff.mpr hu0) u, map_smul]
-          exact Submodule.smul_mem _ _ (Submodule.subset_span
-            (Set.mem_iUnion.mpr ⟨i, _, inv_norm_smul_mem_closedBall hu0, rfl⟩))
-      rw [EuclideanSpace.inner_eq_star_dotProduct, star_trivial, dotProduct_comm,
-        ofLp_toEuclideanCLM, dotProduct_mulVec, ← mulVec_transpose, sqrt_transpose] at h0
-      simpa only [u, w, EuclideanSpace.inner_eq_star_dotProduct, star_trivial,
-        ofLp_toEuclideanCLM] using h0
-    have hSw : CFC.sqrt (L i) *ᵥ w.ofLp = 0 := by
-      simpa only [u, ofLp_toEuclideanCLM, WithLp.ofLp_zero] using congrArg WithLp.ofLp hAw
-    have h0 : L i *ᵥ w.ofLp = 0 := by
-      rw [← CFC.sqrt_mul_sqrt_self _ (hL i).nonneg, ← mulVec_mulVec, hSw, mulVec_zero]
-    exact Eq.symm (show L i p q = (L i *ᵥ (W.starProjection (.single q 1)).ofLp) p by
-      simpa only [w, WithLp.ofLp_sub, mulVec_sub, Pi.sub_apply, Pi.zero_apply, sub_eq_zero,
-        PiLp.ofLp_single, mulVec_single, MulOpposite.op_one, one_smul,
-        col_apply] using congrFun h0 p)
-  exact ⟨PW, hsym, horth, fun i => ⟨by
-    rw [← hsym, ← (show (L i)ᵀ = L i from conjTranspose_eq_transpose_of_trivial (A := L i) ▸
-      (hL i).isHermitian.eq), ← transpose_mul, hL_right i], hL_right i⟩⟩
+  let PW := (toEuclideanCLM (𝕜 := ℝ)).symm W.starProjection
+  have hsym : PW.IsHermitian := (isSelfAdjoint_starProjection W).map (toEuclideanCLM (𝕜 := ℝ)).symm
+  have hL_right (i : m) : L i * PW = L i := (EquivLike.injective (toEuclideanCLM (𝕜 := ℝ))) <|
+    ContinuousLinearMap.ext fun v => (sub_eq_zero.mp <| by
+      set S := toEuclideanCLM (𝕜 := ℝ) (CFC.sqrt (L i))
+      set w := v - W.starProjection v
+      have hSw : S w = 0 := by_contra fun hu0 => hu0 <| (inner_self_eq_zero (𝕜 := ℝ)).mp <| by
+        simpa only [Matrix.inner_toEuclideanCLM, S, ofLp_toEuclideanCLM, dotProduct_mulVec,
+          ← mulVec_transpose, sqrt_transpose] using W.starProjection_inner_eq_zero v (S (S w))
+            (by rw [← smul_inv_smul₀ (norm_ne_zero_iff.mpr hu0) (S w), map_smul]
+                exact Submodule.smul_mem _ _ (Submodule.subset_span
+                  (Set.mem_iUnion.mpr ⟨i, _, inv_norm_smul_mem_closedBall hu0, rfl⟩)))
+      rw [map_mul, StarAlgEquiv.apply_symm_apply, ContinuousLinearMap.mul_def,
+        ContinuousLinearMap.comp_apply, ← map_sub, ← CFC.sqrt_mul_sqrt_self (L i) (hL i).nonneg,
+        map_mul, ContinuousLinearMap.mul_def, ContinuousLinearMap.comp_apply, hSw, map_zero]).symm
+  exact ⟨PW, hsym, fun v hv => by
+      rw [← ofLp_toEuclideanCLM, StarAlgEquiv.apply_symm_apply,
+        W.starProjection_apply_eq_zero_iff.mpr hv, WithLp.ofLp_zero],
+    fun i => ⟨by rw [← hsym.eq, ← (hL i).isHermitian.eq, ← conjTranspose_mul, hL_right i],
+      hL_right i⟩⟩
 
 private theorem isCompact_span_union_orthogonal_ball {r : ℕ} {S₀ : Set (EuclideanSpace ℝ (Fin r))}
     (hS₀ : IsCompact S₀) :
     let S := S₀ ∪ (Metric.closedBall 0 1 ∩ ((Submodule.span ℝ S₀)ᗮ : Set _))
-    IsCompact S ∧ Submodule.span ℝ S = ⊤ := by
-  refine ⟨hS₀.union ((isCompact_closedBall 0 1).inter_right
-      (Submodule.span ℝ S₀).isClosed_orthogonal), eq_top_iff.mpr fun x _ => ?_⟩
-  rw [← Submodule.starProjection_add_starProjection_orthogonal (K := Submodule.span ℝ S₀) x]
-  set y := (Submodule.span ℝ S₀)ᗮ.starProjection x
-  exact Submodule.add_mem _ (Submodule.span_mono Set.subset_union_left
-    (Submodule.starProjection_apply_mem _ x)) <| (eq_or_ne y 0).elim
-      (fun hy => hy.symm ▸ Submodule.zero_mem _) fun hy =>
-        smul_inv_smul₀ (norm_ne_zero_iff.mpr hy) y ▸ Submodule.smul_mem _ _
-          (Submodule.subset_span (Or.inr ⟨inv_norm_smul_mem_closedBall hy,
-            Submodule.smul_mem _ _ (Submodule.starProjection_apply_mem _ x)⟩))
+    IsCompact S ∧ Submodule.span ℝ S = ⊤ :=
+  ⟨hS₀.union ((isCompact_closedBall 0 1).inter_right (Submodule.span ℝ S₀).isClosed_orthogonal),
+    eq_top_iff.mpr fun x _ => by
+      rw [← Submodule.starProjection_add_starProjection_orthogonal (K := Submodule.span ℝ S₀) x]
+      set y := (Submodule.span ℝ S₀)ᗮ.starProjection x
+      exact Submodule.add_mem _ (Submodule.span_mono Set.subset_union_left
+        (Submodule.starProjection_apply_mem _ x)) <| (eq_or_ne y 0).elim
+          (fun hy => hy.symm ▸ Submodule.zero_mem _) fun hy =>
+            smul_inv_smul₀ (norm_ne_zero_iff.mpr hy) y ▸ Submodule.smul_mem _ _
+              (Submodule.subset_span (Or.inr ⟨inv_norm_smul_mem_closedBall hy,
+                Submodule.smul_mem _ _ (Submodule.starProjection_apply_mem _ x)⟩))⟩
 
 private theorem balanced_of_pos_realPsdFactorization {m n : Type*} [Finite m]
     {M : Matrix m n ℝ} {r : ℕ} (hr : 0 < r) (F : RealPsdFactorization M r)
@@ -561,8 +507,7 @@ private theorem balanced_of_pos_realPsdFactorization {m n : Type*} [Finite m]
   have hc_pos : 0 < (r : ℝ) * B := mul_pos (Nat.cast_pos.mpr hr) hBpos
   let Rj (j : n) := PW * F.right j * PW
   have hRj_psd (j) : (Rj j).PosSemidef := by
-    simpa only [conjTranspose_eq_transpose_of_trivial, hPW_sym] using
-      (F.right_posSemidef j).mul_mul_conjTranspose_same PW
+    simpa only [Rj, hPW_sym.eq] using (F.right_posSemidef j).mul_mul_conjTranspose_same PW
   have hLR_tr (i) (j) : (F.left i * Rj j).trace = M i j := by
     rw [← mul_assoc, trace_mul_cycle, (hPW_L i).1, ← mul_assoc, (hPW_L i).2, F.trace_mul_eq]
   refine ⟨⟨fun i => ((r : ℝ) * B) • (E⁻¹ * F.left i * (E⁻¹)ᵀ),
@@ -582,8 +527,8 @@ private theorem balanced_of_pos_realPsdFactorization {m n : Type*} [Finite m]
         <| (Finset.sum_le_sum (g := fun _ : Fin r => (1 : ℝ)) fun ℓ _ => by
           simpa only [ofLp_toEuclideanCLM, mulVec_mulVec] using (sq_le_one_iff_abs_le_one _).mpr
             (hcramer _ (Or.inl (Set.mem_iUnion.mpr ⟨i, v, hv, rfl⟩)) ℓ)).trans_eq (by simp)
-    exact Matrix.le_iff.mpr <| by simpa only [smul_sub, smul_smul,
-      show (r : ℝ) * B * r = (r : ℝ) ^ 2 * B by ring] using (Matrix.le_iff.mp hle_r).smul hc_pos.le
+    simpa only [smul_smul, show (r : ℝ) * B * r = (r : ℝ) ^ 2 * B by ring] using
+      smul_le_smul_of_nonneg_left hle_r hc_pos.le
   · rw [trace_smul, smul_eq_mul, inv_mul_le_iff₀ hc_pos, mul_one, mul_assoc Eᵀ, trace_mul_comm Eᵀ,
       mul_assoc (Rj j), show (Rj j * (E * Eᵀ)).trace = ∑ ℓ, (e ℓ).ofLp ⬝ᵥ Rj j *ᵥ (e ℓ).ofLp by
         simpa only [transpose_transpose, show ∀ ℓ, Eᵀ ℓ = (e ℓ).ofLp from fun ℓ =>
@@ -595,7 +540,7 @@ private theorem balanced_of_pos_realPsdFactorization {m n : Type*} [Finite m]
         (sqrt_mulVec_dotProduct_posSemidef_le (F.left_posSemidef i) (hRj_psd j) v.ofLp).trans <|
         (hLR_tr i j).symm ▸ (mul_le_of_le_one_right (F.nonneg i j) <| by
           simpa only [dotProduct, sq] using (EuclideanSpace.norm_le_one_iff_sum_sq_le_one v).mp
-            (by simpa only [Metric.mem_closedBall, dist_zero_right] using hv)).trans (hM_le i j)
+            (mem_closedBall_zero_iff.mp hv)).trans (hM_le i j)
     · simp [Rj, mul_assoc, ← mulVec_mulVec, hPW_orth (e ℓ) horth, hBpos.le]
 
 private theorem eq_zero_of_psd_zero {m n : Type*} {M : Matrix m n ℝ} {r : ℕ} {B : ℝ}
@@ -681,8 +626,7 @@ private theorem posDef_sqrt_whitening {r : ℕ} {A : Matrix (Fin r) (Fin r) ℝ}
   intro S
   have hS_pd : S.PosDef := (IsStrictlyPositive.sqrt A hA.isStrictlyPositive).posDef
   have hS_sq : S * S = A := CFC.sqrt_mul_sqrt_self A hA.posSemidef.nonneg
-  have hS_sym : Sᵀ = S := by
-    simpa only [Matrix.conjTranspose_eq_transpose_of_trivial] using hS_pd.isHermitian.eq
+  have hS_sym : Sᵀ = S := sqrt_transpose A
   have hSu : IsUnit S.det := (Matrix.isUnit_iff_isUnit_det S).mp hS_pd.isUnit
   exact ⟨hS_sym, by rw [Matrix.transpose_nonsing_inv, hS_sym], hS_sq, hSu, by
     rw [← hS_sq, ← Matrix.mul_assoc S⁻¹ S, Matrix.nonsing_inv_mul S hSu, Matrix.one_mul,
@@ -803,21 +747,23 @@ private theorem traceNorm_ofReal_cfc {F : Matrix ι ι ℝ} (hF : F.IsHermitian)
     ((cfc f F).map Complex.ofReal).traceNorm = ∑ i : ι, |f (hF.eigenvalues i)| := by
   let P : Matrix ι ι ℝ := cfc (fun x => |f x|) F
   have hP_psd : P.PosSemidef := Matrix.nonneg_iff_posSemidef.mp (cfc_nonneg fun _ _ => abs_nonneg _)
-  have hPP : (ofRealHom (cfc f F))ᴴ * ofRealHom (cfc f F) = ofRealHom P * ofRealHom P := by
-    rw [← Matrix.star_eq_conjTranspose, ← map_star ofRealHom, ← map_mul ofRealHom,
-      ← map_mul ofRealHom, (IsSelfAdjoint.cfc : IsSelfAdjoint (cfc f F)).star_eq,
+  have hPP : (ofRealStarAlgHom (cfc f F))ᴴ * ofRealStarAlgHom (cfc f F) =
+      ofRealStarAlgHom P * ofRealStarAlgHom P := by
+    rw [← Matrix.star_eq_conjTranspose, ← map_star ofRealStarAlgHom, ← map_mul ofRealStarAlgHom,
+      ← map_mul ofRealStarAlgHom, (IsSelfAdjoint.cfc : IsSelfAdjoint (cfc f F)).star_eq,
       ← cfc_mul f f F (continuousOn_spectrum_matrix F _) (continuousOn_spectrum_matrix F _),
       ← cfc_mul _ _ F (continuousOn_spectrum_matrix F _) (continuousOn_spectrum_matrix F _)]
-    exact congrArg ofRealHom (cfc_congr fun x _ => (abs_mul_abs_self (f x)).symm)
-  change (ofRealHom (cfc f F)).traceNorm = _
-  rw [Matrix.traceNorm, hPP, CFC.sqrt_mul_self _ (ofRealHom_posSemidef hP_psd).nonneg,
-    ofRealHom_trace, Complex.ofReal_re]
+    exact congrArg ofRealStarAlgHom (cfc_congr fun x _ => (abs_mul_abs_self (f x)).symm)
+  rw [← ofRealStarAlgHom_eq_map, Matrix.traceNorm, hPP,
+    CFC.sqrt_mul_self _ (ofRealStarAlgHom_posSemidef hP_psd).nonneg,
+    ofRealStarAlgHom_trace, Complex.ofReal_re]
   simpa only [P, RCLike.re_to_real] using hF.re_trace_cfc (fun x => |f x|)
 
 /-- Real dual trace pairing bound against Euclidean operator norm and trace norm. -/
 theorem abs_trace_mul_le_opNorm_mul_traceNorm {B A : Matrix ι ι ℝ} :
     |(B * A).trace| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B‖ * (A.map Complex.ofReal).traceNorm := by
-  have hBn : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealHom B)‖ ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B‖ :=
+  have hBn : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealStarAlgHom B)‖ ≤
+      ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B‖ :=
     ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _) fun z => by
       let u : EuclideanSpace ℝ ι := WithLp.toLp 2 fun i => (z.ofLp i).re
       let v : EuclideanSpace ℝ ι := WithLp.toLp 2 fun i => (z.ofLp i).im
@@ -825,23 +771,25 @@ theorem abs_trace_mul_le_opNorm_mul_traceNorm {B A : Matrix ι ι ℝ} :
           ‖w‖ ^ 2 = ∑ i, ((w.ofLp i).re ^ 2 + (w.ofLp i).im ^ 2) :=
         (EuclideanSpace.norm_sq_eq w).trans <| Finset.sum_congr rfl fun _ _ => by
           rw [Complex.sq_norm, Complex.normSq_apply, sq, sq]
-      have hzw : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealHom B) z‖ ^ 2 =
+      have hzw : ‖Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealStarAlgHom B) z‖ ^ 2 =
           ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B u‖ ^ 2 + ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B v‖ ^ 2 := by
         rw [hsq_c, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq,
           ← Finset.sum_add_distrib]
         exact Finset.sum_congr rfl fun _ _ => by
-          simp [Matrix.ofLp_toEuclideanCLM, Matrix.mulVec, dotProduct, ofRealHom, u, v]
+          simp [Matrix.ofLp_toEuclideanCLM, Matrix.mulVec, dotProduct, ofRealStarAlgHom_apply, u, v]
       have hz_sq : ‖z‖ ^ 2 = ‖u‖ ^ 2 + ‖v‖ ^ 2 := by
         rw [hsq_c, EuclideanSpace.real_norm_sq_eq, EuclideanSpace.real_norm_sq_eq,
           ← Finset.sum_add_distrib]
       have hu := pow_le_pow_left₀ (norm_nonneg _) ((Matrix.toEuclideanCLM (𝕜 := ℝ) B).le_opNorm u) 2
       have hv := pow_le_pow_left₀ (norm_nonneg _) ((Matrix.toEuclideanCLM (𝕜 := ℝ) B).le_opNorm v) 2
       rw [mul_pow] at hu hv
-      nlinarith [norm_nonneg (Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealHom B) z),
+      nlinarith [norm_nonneg (Matrix.toEuclideanCLM (𝕜 := ℂ) (ofRealStarAlgHom B) z),
         mul_nonneg (norm_nonneg (Matrix.toEuclideanCLM (𝕜 := ℝ) B)) (norm_nonneg z)]
-  rw [← Complex.ofReal_re (B * A).trace, ← ofRealHom_trace (B * A), map_mul]
-  exact (abs_re_trace_mul_le_l2_opNorm_mul_traceNorm (ofRealHom B) (ofRealHom A)).trans
-    (mul_le_mul_of_nonneg_right hBn (A.map Complex.ofReal).traceNorm_nonneg)
+  rw [← Complex.ofReal_re (B * A).trace, ← ofRealStarAlgHom_trace (B * A), map_mul,
+    ← ofRealStarAlgHom_eq_map A]
+  exact (abs_re_trace_mul_le_l2_opNorm_mul_traceNorm (ofRealStarAlgHom B)
+      (ofRealStarAlgHom A)).trans
+    (mul_le_mul_of_nonneg_right hBn (ofRealStarAlgHom A).traceNorm_nonneg)
 
 private theorem trace_mul_sub_le_two_opNorm {B Q₁ Q₂ : Matrix ι ι ℝ}
     (hQ₁ : IsRealDensityMatrix Q₁) (hQ₂ : IsRealDensityMatrix Q₂) :
@@ -849,9 +797,9 @@ private theorem trace_mul_sub_le_two_opNorm {B Q₁ Q₂ : Matrix ι ι ℝ}
   have htr {Q : Matrix ι ι ℝ} (hQ : IsRealDensityMatrix Q) :
       |(B * Q).trace| ≤ ‖Matrix.toEuclideanCLM (𝕜 := ℝ) B‖ := by
     simpa only [show (Q.map Complex.ofReal).traceNorm = 1 by
-        change (ofRealHom Q).traceNorm = 1
-        rw [(ofRealHom_posSemidef hQ.posSemidef).traceNorm_eq_trace_re, ofRealHom_trace,
-          Complex.ofReal_re, hQ.trace_eq_one], mul_one] using
+        rw [← ofRealStarAlgHom_eq_map,
+          (ofRealStarAlgHom_posSemidef hQ.posSemidef).traceNorm_eq_trace_re,
+          ofRealStarAlgHom_trace, Complex.ofReal_re, hQ.trace_eq_one], mul_one] using
       abs_trace_mul_le_opNorm_mul_traceNorm (B := B) (A := Q)
   rw [Matrix.mul_sub, Matrix.trace_sub]
   linarith [(abs_le.mp (htr hQ₁)).2, (abs_le.mp (htr hQ₂)).1]
@@ -1065,10 +1013,10 @@ private theorem exists_poly_approx_gibbs_scaled [Nonempty ι] {F : Matrix ι ι 
 theorem real_trace_exp_add_le {A B : Matrix ι ι ℝ} (hA : A.IsHermitian) (hB : B.IsHermitian) :
     (NormedSpace.exp (A + B)).trace ≤ (NormedSpace.exp A * NormedSpace.exp B).trace := by
   have hgt := Matrix.trace_exp_add_le_trace_exp_mul_exp
-    (ofRealHom_isHermitian hA) (ofRealHom_isHermitian hB)
-  rwa [← map_add ofRealHom A B, ← ofRealHom_exp (hA.add hB), ← ofRealHom_exp hA,
-    ← ofRealHom_exp hB, ← map_mul ofRealHom, ofRealHom_trace, ofRealHom_trace,
-    Complex.ofReal_re, Complex.ofReal_re] at hgt
+    (ofRealStarAlgHom_isHermitian hA) (ofRealStarAlgHom_isHermitian hB)
+  rwa [← map_add ofRealStarAlgHom A B, ← ofRealStarAlgHom_exp (hA.add hB),
+    ← ofRealStarAlgHom_exp hA, ← ofRealStarAlgHom_exp hB, ← map_mul ofRealStarAlgHom,
+    ofRealStarAlgHom_trace, ofRealStarAlgHom_trace, Complex.ofReal_re, Complex.ofReal_re] at hgt
 
 private theorem mmwu_potential_step [Nonempty ι] (Q : Matrix ι ι ℝ) {X A : Matrix ι ι ℝ}
     (hX : X.IsHermitian) (hA : A.IsHermitian) {η Δ : ℝ} (hη : 0 ≤ η) (hηΔ : η * Δ ≤ 1)
