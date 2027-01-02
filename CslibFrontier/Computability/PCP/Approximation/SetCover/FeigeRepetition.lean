@@ -1029,26 +1029,6 @@ section DinurSteurerBridge
 
 open ParallelRepetition ParallelRepetition.DinurSteurer
 
-private theorem tensorPow_sat_iff {U V E A B : Type*} (P : PartialProjGame U V E A B)
-    (r : ℕ) (e : PowT E r) (a : PowT A r) (b : PowT B r) :
-    (∀ i : Fin (r + 1),
-      powTEquivFin U r ((P.tensorPow r).src e) i = P.src (powTEquivFin E r e i) ∧
-      powTEquivFin V r ((P.tensorPow r).dst e) i = P.dst (powTEquivFin E r e i)) ∧
-    ((P.tensorPow r).π e a = some b ↔
-      ∀ i : Fin (r + 1),
-        P.π (powTEquivFin E r e i) (powTEquivFin A r a i) = some (powTEquivFin B r b i)) := by
-  induction r with
-  | zero => exact ⟨fun _ => ⟨rfl, rfl⟩, ⟨fun h i => by rw [Fin.eq_zero i]; exact h, fun h => h 0⟩⟩
-  | succ m ih =>
-    rcases e with ⟨_, er⟩
-    rcases a with ⟨_, ar⟩
-    rcases b with ⟨_, br⟩
-    obtain ⟨hend, hpi⟩ := ih er ar br
-    refine ⟨fun i => Fin.cases ⟨rfl, rfl⟩ (fun j => by simpa [powTEquivFin] using hend j) i, ?_⟩
-    rw [PartialProjGame.tensorPow_succ, PartialProjGame.tensor_π_eq_some_iff, hpi]
-    exact ⟨fun ⟨h0, hr⟩ i => Fin.cases h0 (fun j => by simpa [powTEquivFin] using hr j) i,
-      fun h => ⟨by simpa [powTEquivFin] using h 0, fun j => by simpa [powTEquivFin] using h j.succ⟩⟩
-
 private theorem toPartialProjGame_val_le {G : ProjGameInstance} {v : ℝ}
     (hWF : G.WellFormed) (he : 0 < G.edges.length) (hVal : G.ValueLe v) :
     (toPartialProjGame G hWF).val ≤ v := by
@@ -1110,8 +1090,8 @@ theorem powProjGame_valueLe {G : ProjGameInstance} {ε : ℝ}
       simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and,
         decide_eq_true_eq] at ht ⊢
       obtain ⟨hL, hR, hP⟩ := powEdge_spec hWF t
-      obtain ⟨hend, hpi⟩ := tensorPow_sat_iff P r (eE.symm t) _ _
-      refine hpi.2 fun i => ?_
+      have hend := P.powTEquivFin_tensorPow_endpoints r (eE.symm t)
+      refine (P.tensorPow_π_eq_some_iff r (eE.symm t) _ _).2 fun i => ?_
       have hdec := congrArg (fun v => (v / G.rightAlphabet ^ (r - i.val)) % G.rightAlphabet) ht
       have hPi := hP _ (hA _ (hL ▸ encodeTuple_lt fun j => (hWF.2.2 _ (List.getElem_mem _)).1)) i
       simp only [Nat.add_sub_cancel] at hPi
