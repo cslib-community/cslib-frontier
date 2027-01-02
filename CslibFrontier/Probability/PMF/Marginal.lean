@@ -13,13 +13,15 @@ public import Cslib.Probability.PMF
 /-!
 # Functoriality and marginal projections for discrete distributions
 
-Pointwise cancellation and composition lemmas for `PMF.map`, together with second-marginal and
-constant-second-stage identities complementing `Cslib.Probability.PMF.map_fst_bind_pair` in
-`CslibFrontier.Probability.PMF.Map` (all paired laws here use first-stage-first `(a, ·)` order,
-distinct from the observation-first `(·, v)` lemmas in `CslibFrontier.Probability.Divergence.Pi`).
+Pointwise laws for `PMF.map` and marginal identities complementing
+`Cslib.Probability.PMF.map_fst_bind_pair` in `CslibFrontier.Probability.PMF.Map`. Paired laws here
+use first-stage-first `(a, ·)` order, distinct from the observation-first `(·, v)` lemmas in
+`CslibFrontier.Probability.Divergence.Pi`.
 
 ## Main results
 
+* `Cslib.Probability.PMF.map_fst_apply`, `Cslib.Probability.PMF.map_snd_apply`: pointwise masses of
+  the two coordinate marginals.
 * `Cslib.Probability.PMF.map_map_eq_self`: `(p.map f).map g = p` whenever `g` is a left inverse of
   `f`.
 * `Cslib.Probability.PMF.map_map_eq_map`: `(p.map f).map g = p.map k` whenever `g ∘ f = k`
@@ -35,6 +37,22 @@ public section
 namespace Cslib.Probability.PMF
 
 variable {α β γ : Type*}
+
+/-- The first marginal is the sum of the corresponding joint slice. -/
+theorem map_fst_apply (joint : PMF (α × β)) (a : α) :
+    (joint.map Prod.fst) a = ∑' b, joint (a, b) := by
+  classical
+  rw [PMF.map_apply, tsum_prod']
+  rw [tsum_eq_single a]
+  · simp
+  · intro x hx
+    simp [Ne.symm hx]
+
+/-- The second marginal is the sum of the corresponding joint slice. -/
+theorem map_snd_apply (joint : PMF (α × β)) (b : β) :
+    (joint.map Prod.snd) b = ∑' a, joint (a, b) := by
+  classical
+  simp only [PMF.map_apply, tsum_prod', tsum_ite_eq']
 
 /-- Mapping by `f` and then by a left inverse `g` recovers the original distribution. -/
 theorem map_map_eq_self (p : PMF α) {f : α → β} {g : β → α} (h : ∀ a, g (f a) = a) :
