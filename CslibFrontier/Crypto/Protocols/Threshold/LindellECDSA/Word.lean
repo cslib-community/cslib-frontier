@@ -47,51 +47,51 @@ two-party ECDSA protocol ([Lindell2017ECDSA]; [Lindell2021ECDSA]; tracked in #13
    (`lindellWordParty1Finish_mem_support_lindellWordParty2Msg`), alongside the polynomial-time
    single-party signing baseline `ecdsaWordSign` (`computableInPolyTime_ecdsaWordSign`). Separate
    `IsPPTOn` / `ComputableInPolyTime` certificates for `lindellWordParty2Msg`,
-   `lindellWordParty1Finish`, and `lindellWordSemiHonestParty1RealView` are not proved in this
+   `lindellWordParty1Finish`, and `lindellWordPostKeygenRealView` are not proved in this
    file.
 2. **Word-level semi-honest Corrupt-Party-1 statistical simulation**:
-   Over an explicit public group description `d : F.Desc` and a polynomial-time parameter schedule
-   `LindellWordSchedule F`, the ideal world is factored into a secret-hiding ideal ECDSA
-   functionality `ecdsaWordIdeal` (sampling `(x, k)` via `PrimeOrderGroupFamily.sampleNonzeroExp`
-   and outputting only public `(pkWord, sig)`) and a standalone secret-free uniform strict PPT
-   simulator `lindellWordSemiHonestParty1Sim` (`isPPTOn_lindellWordSemiHonestParty1Sim`, on
-   `LindellSemiHonestParty1SimInput F`) that reconstructs `nonceWord` on valid `sig = some (r, s)`
-   via word-level ECDSA nonce-point recovery `ecdsaWordRecoverNoncePoint` (`F.add` and `F.smul`).
-   Bridging `Paillier.encrypt` via `Paillier.closeTo_encrypt_paillierEncrypt` transfers
-   `lindell_semiHonest_party1_c3_stat_sim_le` to `CloseTo` bounds `q / B_ρ + 12 / 2 ^ n` on `c₃`
-   (`closeTo_lindellWordParty2Msg_simC3`) and
-   `q / B_ρ + 16 / 2 ^ n + (cfg.rxZeroCard d + 1) / (q - 1)` on the semi-honest Corrupt-Party-1
-   word view against `ecdsaWordIdeal >>= lindellWordSemiHonestParty1Sim`
-   (`closeTo_lindellWordSemiHonestParty1RealView_simView`), yielding
-   `StatisticallyIndistinguishable` ensembles
-   (`lindell_semiHonest_party1_word_stat_indistinguishable`) over any group setup
-   `setup : ℕ → PMF F.Desc` whenever `q / B_ρ`, `1 / q`, and `cfg.rxZeroCard d / q` are bounded by
-   negligible functions on `(setup n).support`.
+   Separating protocol-only parameters `LindellWordParams F` (`rxWord`, `blindingBound`) from
+   runtime corrupt shares `(x₁, k₁)` and arbitrary post-keygen message selectors
+   `msgFn : List Bool → ℕ`, a single schedule-independent uniform strict PPT simulator
+   `lindellWordParty1RuntimeSim` (`isPPTOn_lindellWordParty1RuntimeSim`, on
+   `LindellParty1RuntimeSimInput F`) reconstructs `nonceWord` on valid `sig = some (r, s)` via
+   `ecdsaWordRecoverNoncePoint` (`F.add` and `F.smul`) from runtime inputs `(B_ρ, x₁, k₁, m')`
+   on its tape. Without commuting `x` past `k`, `closeTo_lindellWordPostKeygenRealView_simView`
+   bounds the session statistical distance by
+   `q / B_ρ + 16 / 2 ^ n + 2 * params.rxMaxFiberCard d / (q - 1)` for arbitrary runtime nonzero
+   shares `(x₁, k₁)` and arbitrary post-keygen `msgFn`, lifting to
+   `StatisticallyIndistinguishable` randomized-share ensembles
+   (`lindell_semiHonest_party1_postKeygen_stat_indistinguishable`) where Party 1 draws
+   `x₁, k₁ ← F.sampleNonzeroExp n d`. Conversely, `not_closeTo_lindellWordPostKeygen_constRx`
+   proves that constant `rx ≡ 1` (which has no `r = 0` nonces yet `rxMaxFiberCard = q - 1`)
+   incurs statistical distance `1` under post-keygen `m' = -x`.
 
 ## Scope and remaining gaps (tracked in #13744)
 
 This module is a **single-session word-level signing and semi-honest Corrupt-Party-1 step**, not
 full malicious Lindell '17 security (no `CslibFrontierResults/` registration is claimed here):
 
-* **Semi-honest fixed-input single-session Corrupt Party 1**:
-  `lindellWordSemiHonestParty1RealEnsemble`, `lindellWordSemiHonestParty1SimEnsemble`, and
-  `closeTo_lindellWordSemiHonestParty1RealView_simView` assume Party 1's Paillier key pair
+* **Semi-honest single-session Corrupt Party 1**:
+  The randomized-share post-keygen ensembles (`lindellWordPostKeygenRealEnsemble`,
+  `lindellWordPostKeygenSimEnsemble`) assume Party 1's Paillier key pair
   `(pk, sk) ← Paillier.keyGen gen n` and canonical-range key ciphertext
-  `cKey ← Paillier.encrypt n pk (x₁ % q)` are honestly generated (supported in `Paillier.encrypt`),
-  omit Party 2's Schnorr PoKs for `Q₂`/`R₂`, and fix `(k₁, m')` via `cfg` prior to key generation,
-  matching `CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA`.
-* **Abort divergence (`r = 0 ∨ s = 0`)**: when `ecdsaWordIdeal` returns `sig = none` (because
-  `r = 0` or `s = 0`), `lindellWordSemiHonestParty1Sim` has no access to `(x, k)` and outputs a
-  deterministic abort view (`nonceWord = F.encode d 0`, `sigR = 0`, `sigS = none`, `c3 = none`).
-  The resulting statistical divergence is bounded explicitly by
-  `(cfg.rxZeroCard d + 1) / (q - 1)` in `closeTo_lindellWordSemiHonestParty1RealView_simView` and
-  controlled asymptotically by negligible bounds on `1 / q` and `cfg.rxZeroCard d / q` in
-  `lindell_semiHonest_party1_word_stat_indistinguishable`.
+  `cKey ← Paillier.encrypt n pk x₁` are honestly generated (supported in `Paillier.encrypt`) and
+  omit Party 2's Schnorr PoKs for `Q₂`/`R₂`, matching
+  `CslibFrontier.Crypto.Protocols.Threshold.LindellECDSA`.
+* **Post-keygen messages and `rxMaxFiberCard`**:
+  Allowing arbitrary post-keygen messages `msgFn pkWord` prevents commuting the key draw `x` past
+  the nonce draw `k`; bounding all fibers of `rx` via `LindellWordParams.rxMaxFiberCard` is
+  necessary because constant `rx ≡ 1` has no `r = 0` nonces yet incurs statistical distance `1`
+  (see `not_closeTo_lindellWordPostKeygen_constRx`).
+* **Abort divergence (`r = 0 ∨ s = 0`)**: when the ideal functionality returns `sig = none`
+  (because `r = 0` or `s = 0`), the simulator has no access to `(x, k)` and outputs a deterministic
+  abort view (`nonceWord = F.encode d 0`, `sigR = 0`, `sigS = none`, `c3 = none`). Under arbitrary
+  post-keygen messages this divergence is bounded by `2 * params.rxMaxFiberCard d / (q - 1)` in
+  `closeTo_lindellWordPostKeygenRealView_simView`.
 * Group parameters `d : F.Desc` are drawn from an arbitrary setup `setup : ℕ → PMF F.Desc` (with no
   deterministic poly-time prime-generation requirement, matching
   `PrimeOrderGroupFamily.DiscreteLog`) and passed as an explicit public input to algorithms and
-  simulators; `rxWord`, blinding bound `B_ρ`, message scalar `m'`, and fixed corrupt shares are
-  specified as polynomial-time functions of `(n, d)` by `LindellWordSchedule F`.
+  simulators; protocol parameters `(rxWord, blindingBound)` are specified by `LindellWordParams F`.
 * Semi-honest Corrupt-Party-2 `c_key` ciphertext hybridization and Paillier IND-CPA / `DCR`
   reductions, interactive multi-round commitments/coin-tossing, Schnorr PoK rewinding extraction,
   and Paillier range/well-formedness ZK proofs blocking `lindellMaliciousC3` are tracked in
@@ -108,22 +108,23 @@ full malicious Lindell '17 security (no `CslibFrontierResults/` registration is 
   `Cslib.Crypto.Protocols.Threshold.ecdsaWordSign`,
   `Cslib.Crypto.Protocols.Threshold.ecdsaWordRecoverNoncePoint`: validated `Option`-returning
   word-level 2P ECDSA signing primitives and word-level nonce-point recovery.
-* `Cslib.Crypto.Protocols.Threshold.LindellWordSchedule`,
-  `Cslib.Crypto.Protocols.Threshold.LindellWordSchedule.rxZeroCard`: polynomial-time parameter
-  schedule over a `PrimeOrderGroupFamily` and its zero-`r` nonce fiber count.
+* `Cslib.Crypto.Protocols.Threshold.LindellWordParams`,
+  `Cslib.Crypto.Protocols.Threshold.LindellWordParams.rx`,
+  `Cslib.Crypto.Protocols.Threshold.LindellWordParams.rxMaxFiberCard`: protocol-only parameters
+  and maximum `rx`-fiber count.
 * `Cslib.Crypto.Protocols.Threshold.LindellSemiHonestParty1WordView`,
   `Cslib.Crypto.Protocols.Threshold.encLindellSemiHonestParty1WordView`,
-  `Cslib.Crypto.Protocols.Threshold.LindellSemiHonestParty1SimInput`,
-  `Cslib.Crypto.Protocols.Threshold.encLindellSemiHonestParty1SimInput`,
   `Cslib.Crypto.Protocols.Threshold.lindellWordParty1SimC3`,
-  `Cslib.Crypto.Protocols.Threshold.ecdsaWordIdeal`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordSemiHonestParty1Sim`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordSemiHonestParty1RealView`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordSemiHonestParty1SimView`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordSemiHonestParty1RealEnsemble`,
-  `Cslib.Crypto.Protocols.Threshold.lindellWordSemiHonestParty1SimEnsemble`: secret-hiding ideal
-  ECDSA functionality, standalone secret-free semi-honest Corrupt-Party-1 simulator, real and
-  factored ideal views, and word ensembles.
+  `Cslib.Crypto.Protocols.Threshold.LindellParty1RuntimeSimInput`,
+  `Cslib.Crypto.Protocols.Threshold.encLindellParty1RuntimeSimInput`,
+  `Cslib.Crypto.Protocols.Threshold.lindellWordParty1RuntimeSim`,
+  `Cslib.Crypto.Protocols.Threshold.ecdsaWordPostKeygenIdeal`,
+  `Cslib.Crypto.Protocols.Threshold.lindellWordPostKeygenRealView`,
+  `Cslib.Crypto.Protocols.Threshold.lindellWordPostKeygenSimView`,
+  `Cslib.Crypto.Protocols.Threshold.lindellWordPostKeygenRealEnsemble`,
+  `Cslib.Crypto.Protocols.Threshold.lindellWordPostKeygenSimEnsemble`: schedule-independent
+  runtime-input simulator, post-keygen-message ideal functionality, and randomized-share real and
+  ideal views and ensembles.
 
 ## Main results
 
@@ -134,16 +135,15 @@ full malicious Lindell '17 security (no `CslibFrontierResults/` registration is 
   and field-level equivalences for single-party `ecdsaWordSign` and `ecdsaWordRecoverNoncePoint`.
 * `Cslib.Crypto.Protocols.Threshold.lindellWordParty1Finish_mem_support_lindellWordParty2Msg`:
   exact pointwise word-level signing correctness on the full `Paillier.encrypt` support.
-* `Cslib.Crypto.Protocols.Threshold.isPPTOn_lindellWordSemiHonestParty1Sim`: uniform strict PPT
-  certificate for the standalone secret-free semi-honest Corrupt-Party-1 simulator
-  `lindellWordSemiHonestParty1Sim`.
+* `Cslib.Crypto.Protocols.Threshold.isPPTOn_lindellWordParty1RuntimeSim`: uniform strict PPT
+  certificate for the schedule-independent runtime-input simulator `lindellWordParty1RuntimeSim`.
 * `Cslib.Crypto.Protocols.Threshold.closeTo_lindellWordParty2Msg_simC3`,
-  `Cslib.Crypto.Protocols.Threshold.closeTo_lindellWordSemiHonestParty1RealView_simView`,
-  `Cslib.Crypto.Protocols.Threshold.lindell_semiHonest_party1_word_stat_indistinguishable`:
-  word-level semi-honest Corrupt-Party-1 statistical closeness bridges and
-  `StatisticallyIndistinguishable` ensembles against
-  `ecdsaWordIdeal >>= lindellWordSemiHonestParty1Sim` (yielding computational indistinguishability
-  via `StatisticallyIndistinguishable.computationallyIndistinguishable`).
+  `Cslib.Crypto.Protocols.Threshold.closeTo_lindellWordPostKeygenRealView_simView`,
+  `Cslib.Crypto.Protocols.Threshold.lindell_semiHonest_party1_postKeygen_stat_indistinguishable`,
+  `Cslib.Crypto.Protocols.Threshold.not_closeTo_lindellWordPostKeygen_constRx`: word-level
+  semi-honest Corrupt-Party-1 statistical closeness bridges, randomized-share post-keygen
+  `StatisticallyIndistinguishable` ensembles, and constant-`rx` post-keygen distance-`1`
+  separation witness.
 
 ## References
 
@@ -462,34 +462,23 @@ theorem lindellWordParty1Finish_mem_support_lindellWordParty2Msg {q : ℕ} [Fact
 
 end WordSigning
 
-/-! ### 2. Parameter Schedule and Word-Level Corrupt-Party-1 Statistical Simulation -/
+/-! ### 2. Protocol Parameters and Word-Level Corrupt-Party-1 Statistical Simulation -/
 
-section WordScheduleAndParty1
+section WordParamsAndParty1
 
-/-- Deterministic polynomial-time parameter schedule for word-level Lindell '17 sessions over a
-`PrimeOrderGroupFamily`, parameterized by security parameter `n` and public group parameters
-`d : F.Desc` (matching `PrimeOrderGroupFamily.DiscreteLog`, without requiring deterministic
-polynomial-time prime generation). The blinding bound `blindingBound n d` is encoded in binary
-(`encNat`) so exponentially large blinding ranges (such as `q * 2 ^ n`) remain polynomial-time
-computable. -/
-structure LindellWordSchedule (F : PrimeOrderGroupFamily) where
+/-- Protocol-only polynomial-time parameters for word-level Lindell '17 signing over a
+`PrimeOrderGroupFamily`, separating public protocol parameters (`rxWord`, `blindingBound`) from
+session-level runtime inputs (corrupt shares `(x₁, k₁)` and potentially post-keygen messages `m'`).
+The blinding bound `blindingBound n d` is encoded in binary (`encNat`) so exponentially large
+blinding ranges (such as `q * 2 ^ n`) remain polynomial-time computable. -/
+structure LindellWordParams (F : PrimeOrderGroupFamily) where
   /-- Polynomial-time word projection representing the ECDSA `x`-coordinate map `rx` on encoded
   group elements (read modulo `F.order d`). -/
   rxWord : F.Desc → List Bool → ℕ
   /-- Blinding bound `B_ρ` at security parameter `n` and group `d` (positive, binary-encoded). -/
   blindingBound : ℕ → F.Desc → ℕ
-  /-- Hashed message scalar `m'` at security parameter `n` and group `d`. -/
-  msg : ℕ → F.Desc → ℕ
-  /-- Corrupt party's fixed secret key share (nonzero modulo `F.order d`). -/
-  corruptKeyShare : ℕ → F.Desc → ℕ
-  /-- Corrupt party's fixed ephemeral nonce share (nonzero modulo `F.order d`). -/
-  corruptNonceShare : ℕ → F.Desc → ℕ
   /-- Blinding bound is positive at every security parameter and group description. -/
   blindingBound_pos : ∀ n d, 0 < blindingBound n d
-  /-- Corrupt key share is nonzero modulo the prime group order. -/
-  corruptKeyShare_ne_zero : ∀ n d, ((corruptKeyShare n d : ℕ) : ZMod (F.order d)) ≠ 0
-  /-- Corrupt nonce share is nonzero modulo the prime group order. -/
-  corruptNonceShare_ne_zero : ∀ n d, ((corruptNonceShare n d : ℕ) : ZMod (F.order d)) ≠ 0
   /-- `rxWord` is computable in polynomial time. -/
   computableInPolyTime_rxWord :
     ComputableInPolyTime (fun p : F.Desc × List Bool => rxWord p.1 p.2)
@@ -498,97 +487,87 @@ structure LindellWordSchedule (F : PrimeOrderGroupFamily) where
   computableInPolyTime_blindingBound :
     ComputableInPolyTime (fun p : ℕ × F.Desc => blindingBound p.1 p.2)
       (encProd encUnary F.encDesc) encNat
-  /-- Message hash is computable in polynomial time from unary `n` and `d`. -/
-  computableInPolyTime_msg :
-    ComputableInPolyTime (fun p : ℕ × F.Desc => msg p.1 p.2)
-      (encProd encUnary F.encDesc) encNat
-  /-- Corrupt key share is computable in polynomial time from unary `n` and `d`. -/
-  computableInPolyTime_corruptKeyShare :
-    ComputableInPolyTime (fun p : ℕ × F.Desc => corruptKeyShare p.1 p.2)
-      (encProd encUnary F.encDesc) encNat
-  /-- Corrupt nonce share is computable in polynomial time from unary `n` and `d`. -/
-  computableInPolyTime_corruptNonceShare :
-    ComputableInPolyTime (fun p : ℕ × F.Desc => corruptNonceShare p.1 p.2)
-      (encProd encUnary F.encDesc) encNat
 
-instance {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) :
-    NeZero (cfg.blindingBound n d) := ⟨(cfg.blindingBound_pos n d).ne'⟩
+instance {F : PrimeOrderGroupFamily} (params : LindellWordParams F) (n : ℕ) (d : F.Desc) :
+    NeZero (params.blindingBound n d) := ⟨(params.blindingBound_pos n d).ne'⟩
 
-/-- Composition rule: `cfg.blindingBound` on computed `(n, d)` is computable in polynomial time. -/
-@[fun_prop] theorem LindellWordSchedule.computableInPolyTime_blindingBound_comp
-    {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => cfg.blindingBound (n a) (d a)) enc encNat :=
-  cfg.computableInPolyTime_blindingBound.comp (hn.prod hd)
-
-/-- Composition rule: `cfg.msg` on computed `(n, d)` is computable in polynomial time. -/
-@[fun_prop] theorem LindellWordSchedule.computableInPolyTime_msg_comp
-    {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => cfg.msg (n a) (d a)) enc encNat :=
-  cfg.computableInPolyTime_msg.comp (hn.prod hd)
-
-/-- Composition rule: `cfg.corruptKeyShare` on computed `(n, d)` is computable in polynomial time.
+/-- Composition rule: `params.blindingBound` on computed `(n, d)` is computable in polynomial time.
 -/
-@[fun_prop] theorem LindellWordSchedule.computableInPolyTime_corruptKeyShare_comp
-    {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) {α : Type} {enc : α ↪ List Bool}
+@[fun_prop] theorem LindellWordParams.computableInPolyTime_blindingBound_comp
+    {F : PrimeOrderGroupFamily} (params : LindellWordParams F) {α : Type} {enc : α ↪ List Bool}
     {n : α → ℕ} {d : α → F.Desc}
     (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => cfg.corruptKeyShare (n a) (d a)) enc encNat :=
-  cfg.computableInPolyTime_corruptKeyShare.comp (hn.prod hd)
+    ComputableInPolyTime (fun a => params.blindingBound (n a) (d a)) enc encNat :=
+  params.computableInPolyTime_blindingBound.comp (hn.prod hd)
 
-/-- Composition rule: `cfg.corruptNonceShare` on computed `(n, d)` is computable in polynomial
-time. -/
-@[fun_prop] theorem LindellWordSchedule.computableInPolyTime_corruptNonceShare_comp
-    {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F) {α : Type} {enc : α ↪ List Bool}
-    {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    ComputableInPolyTime (fun a => cfg.corruptNonceShare (n a) (d a)) enc encNat :=
-  cfg.computableInPolyTime_corruptNonceShare.comp (hn.prod hd)
-
-/-- The `rx` projection induced by `cfg.rxWord` on group elements of `F.Carrier d`. -/
-@[expose] def LindellWordSchedule.rx {F : PrimeOrderGroupFamily} (cfg : LindellWordSchedule F)
+/-- The `rx` projection induced by `params.rxWord` on group elements of `F.Carrier d`. -/
+@[expose] def LindellWordParams.rx {F : PrimeOrderGroupFamily} (params : LindellWordParams F)
     (d : F.Desc) (P : F.Carrier d) : ZMod (F.order d) :=
-  (cfg.rxWord d (F.encode d P) : ZMod (F.order d))
+  (params.rxWord d (F.encode d P) : ZMod (F.order d))
 
-/-- Number of nonzero session nonces `k ∈ (ZMod (F.order d))ˣ` whose ECDSA `x`-coordinate
-projection vanishes (`cfg.rx d (k • g) = 0`). -/
-@[expose] noncomputable def LindellWordSchedule.rxZeroCard {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (d : F.Desc) : ℕ :=
-  (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
-    cfg.rx d ((k : ZMod (F.order d)) • F.generator d) = 0).card
+/-- Maximum fiber cardinality of `params.rx d` over all nonzero session nonces
+`k ∈ (ZMod (F.order d))ˣ`. Controls both `r = 0` and post-keygen `s = 0` abort probabilities
+without commuting the secret key draw past the nonce draw. -/
+@[expose] noncomputable def LindellWordParams.rxMaxFiberCard {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) : ℕ :=
+  Finset.univ.sup fun c : ZMod (F.order d) =>
+    (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+      params.rx d ((k : ZMod (F.order d)) • F.generator d) = c).card
 
-/-- Corrupt key share of `cfg` at `(n, d)` as a unit in `(ZMod (F.order d))ˣ`. -/
-@[expose] def LindellWordSchedule.corruptKeyUnit {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) : (ZMod (F.order d))ˣ :=
-  Units.mk0 (cfg.corruptKeyShare n d : ZMod (F.order d)) (cfg.corruptKeyShare_ne_zero n d)
+/-- Every fiber of `params.rx d` over `(ZMod (F.order d))ˣ` has cardinality at most
+`params.rxMaxFiberCard d`. -/
+theorem LindellWordParams.card_rx_fiber_le_rxMaxFiberCard {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) (c : ZMod (F.order d)) :
+    (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+      params.rx d ((k : ZMod (F.order d)) • F.generator d) = c).card ≤
+      params.rxMaxFiberCard d :=
+  Finset.le_sup (f := fun a : ZMod (F.order d) =>
+    (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+      params.rx d ((k : ZMod (F.order d)) • F.generator d) = a).card) (Finset.mem_univ c)
 
-/-- Corrupt nonce share of `cfg` at `(n, d)` as a unit in `(ZMod (F.order d))ˣ`. -/
-@[expose] def LindellWordSchedule.corruptNonceUnit {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) : (ZMod (F.order d))ˣ :=
-  Units.mk0 (cfg.corruptNonceShare n d : ZMod (F.order d)) (cfg.corruptNonceShare_ne_zero n d)
+/-- Because `F.order d` is prime (`≥ 2`), `(ZMod (F.order d))ˣ` is nonempty and hence
+`1 ≤ params.rxMaxFiberCard d`. -/
+theorem LindellWordParams.one_le_rxMaxFiberCard {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) :
+    1 ≤ params.rxMaxFiberCard d := by
+  let c := params.rx d (((1 : (ZMod (F.order d))ˣ) : ZMod (F.order d)) • F.generator d)
+  have hmem : (1 : (ZMod (F.order d))ˣ) ∈ Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+      params.rx d ((k : ZMod (F.order d)) • F.generator d) = c := by
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, c]
+  exact (Finset.one_le_card.mpr ⟨1, hmem⟩).trans (params.card_rx_fiber_le_rxMaxFiberCard d c)
 
-/-- Canonical `ZMod q` representative of `cfg.corruptKeyShare n d % q`. -/
-private theorem LindellWordSchedule.corruptKeyShare_mod_eq {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) :
-    cfg.corruptKeyShare n d % F.order d = (cfg.corruptKeyUnit n d : ZMod (F.order d)).val := by
-  simp only [LindellWordSchedule.corruptKeyUnit, Units.val_mk0, ZMod.val_natCast]
+/-- When `params.rx d` is injective on `F.Carrier d`, every nonce fiber has size at most `1`, so
+`params.rxMaxFiberCard d = 1`. -/
+theorem LindellWordParams.rxMaxFiberCard_eq_one_of_injective {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) (hinj : Function.Injective (params.rx d)) :
+    params.rxMaxFiberCard d = 1 := by
+  refine le_antisymm ?_ (params.one_le_rxMaxFiberCard d)
+  refine Finset.sup_le fun c _ => Finset.card_le_one.mpr fun k₁ hk₁ k₂ hk₂ => ?_
+  have h1 := (Finset.mem_filter.mp hk₁).2
+  have h2 := (Finset.mem_filter.mp hk₂).2
+  exact Units.ext (F.smul_generator_injective d (hinj (h1.trans h2.symm)))
 
-/-- Canonical `ZMod q` representative of `cfg.corruptNonceShare n d % q`. -/
-private theorem LindellWordSchedule.corruptNonceShare_mod_eq {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) :
-    cfg.corruptNonceShare n d % F.order d = (cfg.corruptNonceUnit n d : ZMod (F.order d)).val := by
-  simp only [LindellWordSchedule.corruptNonceUnit, Units.val_mk0, ZMod.val_natCast]
+/-- When `params.rx d` is constant, all `F.order d - 1` nonzero nonces collapse into a single
+fiber, so `params.rxMaxFiberCard d = F.order d - 1`. -/
+theorem LindellWordParams.rxMaxFiberCard_of_const {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) (c : ZMod (F.order d))
+    (hconst : ∀ P, params.rx d P = c) :
+    params.rxMaxFiberCard d = F.order d - 1 := by
+  have hcard : Fintype.card (ZMod (F.order d))ˣ = F.order d - 1 := by
+    rw [ZMod.card_units_eq_totient, Nat.totient_prime (F.prime_order d)]
+  refine le_antisymm (Finset.sup_le fun a _ => ?_) ?_
+  · exact (Finset.card_le_univ _).trans_eq hcard
+  · have hfilt : (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+        params.rx d ((k : ZMod (F.order d)) • F.generator d) = c) = Finset.univ :=
+      Finset.filter_true_of_mem fun k _ => hconst _
+    simpa only [hfilt, Finset.card_univ, hcard] using params.card_rx_fiber_le_rxMaxFiberCard d c
 
-/-- Canonical `ZMod q` representative of `cfg.rxWord d (F.encode d P) % F.order d`. -/
-private theorem LindellWordSchedule.rxWord_mod_eq {F : PrimeOrderGroupFamily}
-    (cfg : LindellWordSchedule F) (d : F.Desc) (P : F.Carrier d) :
-    cfg.rxWord d (F.encode d P) % F.order d = (cfg.rx d P).val := by
-  simp only [LindellWordSchedule.rx, ZMod.val_natCast]
+private theorem LindellWordParams.rxWord_mod_eq {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) (P : F.Carrier d) :
+    params.rxWord d (F.encode d P) % F.order d = (params.rx d P).val := by
+  simp only [LindellWordParams.rx, ZMod.val_natCast]
 
-/-- Fixed-input single-session **semi-honest** word-level Corrupt-Party-1 view including Party 1's
+/-- Single-session **semi-honest** word-level Corrupt-Party-1 view including Party 1's
 Paillier key pair `(paillierPk, paillierSk)` and `cKey`, public ECDSA points (omitting Party 2's
 Schnorr PoK transcripts for `Q₂`/`R₂`), resulting signature `(sigR, sigS)` (`none` on `r = 0` or
 `s = 0` abort), and Party 2's optional ciphertext `c3` (`none` on invalid or degenerate inputs). -/
@@ -655,55 +634,24 @@ private theorem isPPTOn_lindellWordParty1SimC3 {α : Type} {enc : α ↪ List Bo
     (by realize_ppt : ComputableInPolyTime (fun a => ofBits (pk a)) enc encNat).encoding_comp
   realize_ppt [lindellWordParty1SimC3, Nat.Coprime]
 
-/-- Fixed-input single-session **semi-honest** word-level Corrupt-Party-1 real view given public
-group parameters `d`, Party 1's key pair `(pk, sk)`, and `cKey`: honest Party 2 samples `(x₂, k₂)`
-via `F.sampleNonzeroExp`, computes `c₃` via `lindellWordParty2Msg`, and Party 1 decrypts and
-finishes `s` via `lindellWordParty1Finish`. -/
-@[expose] noncomputable def lindellWordSemiHonestParty1RealView (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) :
-    ProbComp LindellSemiHonestParty1WordView := do
-  let q := F.order d
-  let gWord := F.encode d (F.generator d)
-  let x₁ := cfg.corruptKeyShare n d % q
-  let k₁ := cfg.corruptNonceShare n d % q
-  let m' := cfg.msg n d % q
-  let x₂ ← F.sampleNonzeroExp n d
-  let k₂ ← F.sampleNonzeroExp n d
-  let pkWord := F.smul (d, x₁ * x₂ % q, gWord)
-  let pk2Word := F.smul (d, x₂, gWord)
-  let nonceWord := F.smul (d, k₁ * k₂ % q, gWord)
-  let nonce2Word := F.smul (d, k₂, gWord)
-  let r := cfg.rxWord d nonceWord % q
-  let c₃ ← lindellWordParty2Msg n pk q (cfg.blindingBound n d) cKey x₂ k₂ r m'
-  let s := c₃.bind (lindellWordParty1Finish sk q k₁)
-  return ⟨pk, sk, cKey, pkWord, pk2Word, nonceWord, nonce2Word, r, s, c₃⟩
-
-/-- Secret-hiding word-level ideal ECDSA signing functionality: given public group parameters `d`,
-samples a secret signing key `x` and ephemeral nonce `k` via `F.sampleNonzeroExp`, computes the
-public key word `Q = x • g` and optional validated signature `ecdsaWordSign q x k r m'`, and
-outputs only the public pair `(pkWord, sig)` (`none` on `r = 0 ∨ s = 0` abort), hiding `x`, `k`,
-and the nonce point from the simulator. -/
-@[expose] noncomputable def ecdsaWordIdeal (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) :
-    ProbComp (List Bool × Option (ℕ × ℕ)) := do
-  let q := F.order d
-  let gWord := F.encode d (F.generator d)
-  let x ← F.sampleNonzeroExp n d
-  let k ← F.sampleNonzeroExp n d
-  let pkWord := F.smul (d, x, gWord)
-  let nonceWord := F.smul (d, k, gWord)
-  let r := cfg.rxWord d nonceWord % q
-  return (pkWord, ecdsaWordSign q x k r (cfg.msg n d % q))
-
-/-- Public and corrupt-party input bundle for the standalone semi-honest Corrupt-Party-1
-simulator `lindellWordSemiHonestParty1Sim`: security parameter `secParam`, public group parameters
-`desc`, Party 1's Paillier key pair `(paillierPk, paillierSk)` and key ciphertext `cKey`, and the
-ideal ECDSA functionality's public output `(pk, sig)`. -/
-@[ext] structure LindellSemiHonestParty1SimInput (F : PrimeOrderGroupFamily) where
+/-- Schedule-independent runtime input bundle for `lindellWordParty1RuntimeSim`: security parameter
+`secParam`, public group parameters `desc`, blinding bound `blindingBound`, runtime corrupt shares
+`(corruptKeyShare, corruptNonceShare)`, runtime (possibly post-keygen) message scalar `msg`,
+Party 1's Paillier key pair `(paillierPk, paillierSk)` and key ciphertext `cKey`, and the ideal
+ECDSA functionality's public output `(pk, sig)`. -/
+@[ext] structure LindellParty1RuntimeSimInput (F : PrimeOrderGroupFamily) where
   /-- Unary security parameter `n`. -/
   secParam : ℕ
   /-- Public prime-order group parameters `d`. -/
   desc : F.Desc
+  /-- Binary-encoded blinding bound `B_ρ`. -/
+  blindingBound : ℕ
+  /-- Corrupt Party 1's runtime secret key share `x₁`. -/
+  corruptKeyShare : ℕ
+  /-- Corrupt Party 1's runtime ephemeral nonce share `k₁`. -/
+  corruptNonceShare : ℕ
+  /-- Runtime hashed message scalar `m'` (may depend on `pk`). -/
+  msg : ℕ
   /-- Encoded Paillier public key `encNat N`. -/
   paillierPk : List Bool
   /-- Encoded Paillier secret key `encProd encNat encNat (N, φ(N))`. -/
@@ -715,40 +663,40 @@ ideal ECDSA functionality's public output `(pk, sig)`. -/
   /-- Optional ideal ECDSA signature `(r, s)` (`none` on abort). -/
   sig : Option (ℕ × ℕ)
 
-/-- Canonical framed bit-string encoding of `LindellSemiHonestParty1SimInput F`: unary `secParam`,
-`F.encDesc` for `desc`, framed `encBits` for `paillierPk`, `paillierSk`, `cKey`, and `pk`, and
-`encOption (encProd encNat encNat)` for `sig`. -/
-enc_structure encLindellSemiHonestParty1SimInput (F : PrimeOrderGroupFamily) :
-    LindellSemiHonestParty1SimInput F where
+/-- Canonical framed bit-string encoding of `LindellParty1RuntimeSimInput F`. -/
+enc_structure encLindellParty1RuntimeSimInput (F : PrimeOrderGroupFamily) :
+    LindellParty1RuntimeSimInput F where
   secParam : encUnary,
   desc : F.encDesc,
+  blindingBound : encNat,
+  corruptKeyShare : encNat,
+  corruptNonceShare : encNat,
+  msg : encNat,
   paillierPk : encBits,
   paillierSk : encBits,
   cKey : encBits,
   pk : encBits,
   sig : (encOption (encProd encNat encNat))
 
-/-- Standalone secret-free PPT semi-honest Corrupt-Party-1 simulator: given only Corrupt Party 1's
-inputs `(n, d, pk, sk, cKey)` and the public ideal ECDSA output `(pkWord, sig)` (with no access to
-secret key `x` or session nonce `k`), sets `Q₂ = x₁⁻¹ • Q`; on valid `sig = some (r, s)`
-(`0 < r < q ∧ 0 < s < q`) recovers the nonce point `R` via `ecdsaWordRecoverNoncePoint` (`F.add`
-and `F.smul`), sets `R₂ = k₁⁻¹ • R`, and samples `c₃` via `lindellWordParty1SimC3`; otherwise
-outputs a deterministic abort view (`noncePoint = noncePoint2 = F.encode d 0`, `sigR = 0`,
-`sigS = none`, `c3 = none`). -/
-@[expose] noncomputable def lindellWordSemiHonestParty1Sim (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) (pk sk cKey pkWord : List Bool)
+/-- Schedule-independent secret-free PPT semi-honest Corrupt-Party-1 simulator: reads runtime
+`(B_ρ, x₁, k₁, m')`, `(n, d, pk, sk, cKey)`, and the public ideal ECDSA output `(pkWord, sig)` on
+its input tape (with no access to `x` or `k`), sets `Q₂ = x₁⁻¹ • Q`; on valid `sig = some (r, s)`
+recovers `R` via `ecdsaWordRecoverNoncePoint`, sets `R₂ = k₁⁻¹ • R`, and samples `c₃` via
+`lindellWordParty1SimC3`; otherwise emits the deterministic abort view. -/
+@[expose] noncomputable def lindellWordParty1RuntimeSim (F : PrimeOrderGroupFamily)
+    (n : ℕ) (d : F.Desc) (B_ρ x₁ k₁ m' : ℕ) (pk sk cKey pkWord : List Bool)
     (sig : Option (ℕ × ℕ)) : ProbComp LindellSemiHonestParty1WordView := do
   let q := F.order d
-  let x₁ := cfg.corruptKeyShare n d % q
-  let k₁ := cfg.corruptNonceShare n d % q
-  let m' := cfg.msg n d % q
-  let pk2Word := F.smul (d, PrimeOrderGroupFamily.invModNat q x₁, pkWord)
+  let x₁' := x₁ % q
+  let k₁' := k₁ % q
+  let m'' := m' % q
+  let pk2Word := F.smul (d, PrimeOrderGroupFamily.invModNat q x₁', pkWord)
   match sig with
   | some (r, s) =>
     if 0 < r ∧ r < q ∧ 0 < s ∧ s < q then
-      let nonceWord := ecdsaWordRecoverNoncePoint F d pkWord m' r s
-      let nonce2Word := F.smul (d, PrimeOrderGroupFamily.invModNat q k₁, nonceWord)
-      let c₃ ← lindellWordParty1SimC3 n pk q (cfg.blindingBound n d) k₁ s
+      let nonceWord := ecdsaWordRecoverNoncePoint F d pkWord m'' r s
+      let nonce2Word := F.smul (d, PrimeOrderGroupFamily.invModNat q k₁', nonceWord)
+      let c₃ ← lindellWordParty1SimC3 n pk q B_ρ k₁' s
       return ⟨pk, sk, cKey, pkWord, pk2Word, nonceWord, nonce2Word, r, some s, c₃⟩
     else
       let zeroWord := F.smul (d, 0, F.encode d (F.generator d))
@@ -757,96 +705,55 @@ outputs a deterministic abort view (`noncePoint = noncePoint2 = F.encode d 0`, `
     let zeroWord := F.smul (d, 0, F.encode d (F.generator d))
     return ⟨pk, sk, cKey, pkWord, pk2Word, zeroWord, zeroWord, 0, none, none⟩
 
-/-- Factored semi-honest Corrupt-Party-1 ideal-world view: runs the secret-hiding ideal ECDSA
-functionality `ecdsaWordIdeal` on public `d` to obtain `(pkWord, sig)` and invokes the standalone
-secret-free simulator `lindellWordSemiHonestParty1Sim`. -/
-@[expose] noncomputable def lindellWordSemiHonestParty1SimView (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) :
-    ProbComp LindellSemiHonestParty1WordView := do
-  let (pkWord, sig) ← ecdsaWordIdeal F cfg n d
-  lindellWordSemiHonestParty1Sim F cfg n d pk sk cKey pkWord sig
-
-/-- Word-level semi-honest Corrupt-Party-1 real view ensemble encoded as `(d, v)` bit words,
-drawing public group parameters `d ← setup n`, an honest Paillier key pair
-`(pk, sk) ← Paillier.keyGen gen n`, and honest ciphertext
-`cKey ← Paillier.encrypt n pk (x₁ % q)`. -/
-@[expose] noncomputable def lindellWordSemiHonestParty1RealEnsemble (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (cfg : LindellWordSchedule F) (n : ℕ) :
-    PMF (List Bool) :=
-  (setup n).bind fun d =>
-    ProbComp.eval do
-      let (pk, sk) ← Paillier.keyGen gen n
-      let cKey ← Paillier.encrypt n pk (cfg.corruptKeyShare n d % F.order d)
-      let v ← lindellWordSemiHonestParty1RealView F cfg n d pk sk cKey
-      return encProd F.encDesc encLindellSemiHonestParty1WordView (d, v)
-
-/-- Word-level semi-honest Corrupt-Party-1 simulated view ensemble encoded as `(d, v)` bit words,
-drawing public group parameters `d ← setup n`, an honest Paillier key pair
-`(pk, sk) ← Paillier.keyGen gen n`, and honest ciphertext
-`cKey ← Paillier.encrypt n pk (x₁ % q)`, and running the factored ideal world
-`ecdsaWordIdeal >>= lindellWordSemiHonestParty1Sim`
-(via `lindellWordSemiHonestParty1SimView`). -/
-@[expose] noncomputable def lindellWordSemiHonestParty1SimEnsemble (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (cfg : LindellWordSchedule F) (n : ℕ) :
-    PMF (List Bool) :=
-  (setup n).bind fun d =>
-    ProbComp.eval do
-      let (pk, sk) ← Paillier.keyGen gen n
-      let cKey ← Paillier.encrypt n pk (cfg.corruptKeyShare n d % F.order d)
-      let v ← lindellWordSemiHonestParty1SimView F cfg n d pk sk cKey
-      return encProd F.encDesc encLindellSemiHonestParty1WordView (d, v)
-
-/-- `lindellWordSemiHonestParty1Sim` is uniform strict PPT in
-`LindellSemiHonestParty1SimInput F`, reconstructing the view solely from public `(d, pkWord, sig)`
-and Corrupt Party 1's inputs without access to the secret key `x` or session nonce `k`. -/
-theorem isPPTOn_lindellWordSemiHonestParty1Sim (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) :
-    IsPPTOn (encLindellSemiHonestParty1SimInput F) encLindellSemiHonestParty1WordView
-      (fun inp : LindellSemiHonestParty1SimInput F =>
-        lindellWordSemiHonestParty1Sim F cfg inp.secParam inp.desc inp.paillierPk inp.paillierSk
-          inp.cKey inp.pk inp.sig) := by
-  let isValid (inp : LindellSemiHonestParty1SimInput F) : Prop :=
+/-- One schedule-independent uniform strict PPT machine realizes `lindellWordParty1RuntimeSim` on
+`LindellParty1RuntimeSimInput F`, reading runtime `(B_ρ, x₁, k₁, m')` from its input tape without
+access to the secret key `x` or session nonce `k`. -/
+theorem isPPTOn_lindellWordParty1RuntimeSim (F : PrimeOrderGroupFamily) :
+    IsPPTOn (encLindellParty1RuntimeSimInput F) encLindellSemiHonestParty1WordView
+      (fun inp : LindellParty1RuntimeSimInput F =>
+        lindellWordParty1RuntimeSim F inp.secParam inp.desc inp.blindingBound inp.corruptKeyShare
+          inp.corruptNonceShare inp.msg inp.paillierPk inp.paillierSk inp.cKey inp.pk inp.sig) := by
+  let isValid (inp : LindellParty1RuntimeSimInput F) : Prop :=
     inp.sig.elim false (fun _ => true) = true ∧ 0 < (inp.sig.getD (0, 0)).1 ∧
       (inp.sig.getD (0, 0)).1 < F.order inp.desc ∧
       0 < (inp.sig.getD (0, 0)).2 ∧ (inp.sig.getD (0, 0)).2 < F.order inp.desc
-  have hsig : ComputableInPolyTime (fun inp : LindellSemiHonestParty1SimInput F => inp.sig)
-      (encLindellSemiHonestParty1SimInput F) (encOption (encProd encNat encNat)) := by realize_ppt
+  have hsig : ComputableInPolyTime (fun inp : LindellParty1RuntimeSimInput F => inp.sig)
+      (encLindellParty1RuntimeSimInput F) (encOption (encProd encNat encNat)) := by realize_ppt
   have hpair := hsig.optionGetDWithInput (.const (0, 0))
   have _ := hsig.optionElimWithInput (encC := encBool) (.const false) (body := fun _ _ => true)
     (.const true)
   have hvalid :
-      ComputableInPolyTime (fun inp : LindellSemiHonestParty1SimInput F => decide (isValid inp))
-        (encLindellSemiHonestParty1SimInput F) encBool := by
+      ComputableInPolyTime (fun inp : LindellParty1RuntimeSimInput F => decide (isValid inp))
+        (encLindellParty1RuntimeSimInput F) encBool := by
     dsimp only [isValid]
     realize_ppt
-  have hc3 : IsPPTOn (encLindellSemiHonestParty1SimInput F) (encOption encBits)
-      (fun inp : LindellSemiHonestParty1SimInput F =>
+  have hc3 : IsPPTOn (encLindellParty1RuntimeSimInput F) (encOption encBits)
+      (fun inp : LindellParty1RuntimeSimInput F =>
         if isValid inp then lindellWordParty1SimC3 inp.secParam inp.paillierPk (F.order inp.desc)
-          (cfg.blindingBound inp.secParam inp.desc)
-          (cfg.corruptNonceShare inp.secParam inp.desc % F.order inp.desc)
-          (inp.sig.getD (0, 0)).2 else pure none) :=
+          inp.blindingBound (inp.corruptNonceShare % F.order inp.desc) (inp.sig.getD (0, 0)).2
+        else pure none) :=
     IsPPTOn.ite hvalid (isPPTOn_lindellWordParty1SimC3 (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (by realize_ppt) (by realize_ppt) hpair.snd')
       (ComputableInPolyTime.const none).isPPTOn
-  have _ := hpair.comp (.fst (encLindellSemiHonestParty1SimInput F) (encOption encBits))
+  have _ := hpair.comp (.fst (encLindellParty1RuntimeSimInput F) (encOption encBits))
   have hasm :
-      ComputableInPolyTime (fun q : LindellSemiHonestParty1SimInput F × Option (List Bool) =>
+      ComputableInPolyTime (fun q : LindellParty1RuntimeSimInput F × Option (List Bool) =>
       let inp := q.1
       let d := inp.desc
       let qOrd := F.order d
       let rs := inp.sig.getD (0, 0)
-      let pk2 := F.smul (d, PrimeOrderGroupFamily.invModNat qOrd
-        (cfg.corruptKeyShare inp.secParam d % qOrd), inp.pk)
+      let pk2 := F.smul (d, PrimeOrderGroupFamily.invModNat qOrd (inp.corruptKeyShare % qOrd),
+        inp.pk)
       let z := F.smul (d, 0, F.encode d (F.generator d))
       if isValid inp then
-        let nonce := ecdsaWordRecoverNoncePoint F d inp.pk (cfg.msg inp.secParam d % qOrd) rs.1 rs.2
+        let nonce := ecdsaWordRecoverNoncePoint F d inp.pk (inp.msg % qOrd) rs.1 rs.2
         LindellSemiHonestParty1WordView.mk inp.paillierPk inp.paillierSk inp.cKey inp.pk pk2 nonce
-          (F.smul (d, PrimeOrderGroupFamily.invModNat qOrd
-            (cfg.corruptNonceShare inp.secParam d % qOrd), nonce)) rs.1 (some rs.2) q.2
+          (F.smul (d, PrimeOrderGroupFamily.invModNat qOrd (inp.corruptNonceShare % qOrd), nonce))
+          rs.1 (some rs.2) q.2
       else
         LindellSemiHonestParty1WordView.mk inp.paillierPk inp.paillierSk inp.cKey inp.pk pk2 z z 0
           none none)
-      (encProd (encLindellSemiHonestParty1SimInput F) (encOption encBits))
+      (encProd (encLindellParty1RuntimeSimInput F) (encOption encBits))
       encLindellSemiHonestParty1WordView :=
     ComputableInPolyTime.ite_decide (hvalid.comp (.fst _ _))
       (encLindellSemiHonestParty1WordView_mk_polyTime (by realize_ppt) (by realize_ppt)
@@ -855,16 +762,99 @@ theorem isPPTOn_lindellWordSemiHonestParty1Sim (F : PrimeOrderGroupFamily)
       (encLindellSemiHonestParty1WordView_mk_polyTime (by realize_ppt) (by realize_ppt)
         (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
         (.const 0) (.const none) (.const none))
-  exact (hc3.keep_input.map hasm).congr fun ⟨n, d, pk, sk, cKey, pkWord, sig⟩ => by
+  exact (hc3.keep_input.map hasm).congr fun ⟨n, d, B, x₁, k₁, m', pk, sk, cKey, pkWord, sig⟩ => by
     rcases sig with _ | ⟨r, s⟩
-    · simp only [lindellWordSemiHonestParty1Sim, isValid, Option.elim_none, Bool.false_eq_true,
+    · simp only [lindellWordParty1RuntimeSim, isValid, Option.elim_none, Bool.false_eq_true,
         false_and, ↓reduceIte, pmf_norm]
-    · simp only [lindellWordSemiHonestParty1Sim, isValid, Option.elim_some, Option.getD_some,
-        true_and]
+    · simp only [lindellWordParty1RuntimeSim, isValid, Option.elim_some, Option.getD_some, true_and]
       split_ifs with h
       · simp only [pmf_norm, ← PMF.bind_pure_comp, Function.comp_def, Option.elim_some,
           Option.getD_some, true_and, h, ↓reduceIte]
       · simp only [pmf_norm, Option.elim_some, Option.getD_some, true_and, h, ↓reduceIte]
+
+/-- Post-keygen, runtime-share **semi-honest** word-level Corrupt-Party-1 real view: given protocol
+parameters `params`, public group `d`, Party 1's key pair `(pk, sk)`, `cKey`, runtime corrupt
+shares `(x₁, k₁)`, and an arbitrary post-keygen message selector `msgFn : List Bool → ℕ`, honest
+Party 2 draws `x₂`, computes `pkWord = (x₁ * x₂) • g`, evaluates `m' = msgFn pkWord % q` *after*
+key generation, draws `k₂`, computes `c₃` via `lindellWordParty2Msg`, and Party 1 finishes `s`. -/
+@[expose] noncomputable def lindellWordPostKeygenRealView (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool)
+    (x₁ k₁ : ℕ) (msgFn : List Bool → ℕ) : ProbComp LindellSemiHonestParty1WordView := do
+  let q := F.order d
+  let gWord := F.encode d (F.generator d)
+  let x₁' := x₁ % q
+  let k₁' := k₁ % q
+  let x₂ ← F.sampleNonzeroExp n d
+  let pkWord := F.smul (d, x₁' * x₂ % q, gWord)
+  let pk2Word := F.smul (d, x₂, gWord)
+  let m' := msgFn pkWord % q
+  let k₂ ← F.sampleNonzeroExp n d
+  let nonceWord := F.smul (d, k₁' * k₂ % q, gWord)
+  let nonce2Word := F.smul (d, k₂, gWord)
+  let r := params.rxWord d nonceWord % q
+  let c₃ ← lindellWordParty2Msg n pk q (params.blindingBound n d) cKey x₂ k₂ r m'
+  let s := c₃.bind (lindellWordParty1Finish sk q k₁')
+  return ⟨pk, sk, cKey, pkWord, pk2Word, nonceWord, nonce2Word, r, s, c₃⟩
+
+/-- Secret-hiding word-level ideal ECDSA functionality with post-keygen message selection `msgFn`:
+samples secret key `x`, exposes `pkWord = x • g` to `msgFn` to obtain `m' = msgFn pkWord % q`,
+then samples nonce `k` and returns only public `(pkWord, sig)` (`none` on `r = 0 ∨ s = 0`). -/
+@[expose] noncomputable def ecdsaWordPostKeygenIdeal (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (msgFn : List Bool → ℕ) :
+    ProbComp (List Bool × Option (ℕ × ℕ)) := do
+  let q := F.order d
+  let gWord := F.encode d (F.generator d)
+  let x ← F.sampleNonzeroExp n d
+  let pkWord := F.smul (d, x, gWord)
+  let m' := msgFn pkWord % q
+  let k ← F.sampleNonzeroExp n d
+  let nonceWord := F.smul (d, k, gWord)
+  let r := params.rxWord d nonceWord % q
+  return (pkWord, ecdsaWordSign q x k r m')
+
+/-- Factored post-keygen ideal-world view: runs `ecdsaWordPostKeygenIdeal` and passes public
+`(pkWord, sig)` together with runtime `(B_ρ, x₁, k₁, msgFn pkWord)` to the single
+schedule-independent simulator `lindellWordParty1RuntimeSim`. -/
+@[expose] noncomputable def lindellWordPostKeygenSimView (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool)
+    (x₁ k₁ : ℕ) (msgFn : List Bool → ℕ) : ProbComp LindellSemiHonestParty1WordView := do
+  let (pkWord, sig) ← ecdsaWordPostKeygenIdeal F params n d msgFn
+  lindellWordParty1RuntimeSim F n d (params.blindingBound n d) x₁ k₁ (msgFn pkWord)
+    pk sk cKey pkWord sig
+
+/-- Randomized-share post-keygen real view ensemble: draws `d ← setup n`,
+`(pk, sk) ← Paillier.keyGen gen n`, randomized semi-honest Party 1 shares
+`x₁, k₁ ← F.sampleNonzeroExp n d`, `cKey ← Paillier.encrypt n pk x₁`, and runs
+`lindellWordPostKeygenRealView` for arbitrary post-keygen message selector `msgFn n d`, encoding
+`(d, x₁, k₁, v)`. -/
+@[expose] noncomputable def lindellWordPostKeygenRealEnsemble (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (params : LindellWordParams F)
+    (msgFn : ℕ → F.Desc → List Bool → ℕ) (n : ℕ) : PMF (List Bool) :=
+  (setup n).bind fun d =>
+    ProbComp.eval do
+      let (pk, sk) ← Paillier.keyGen gen n
+      let x₁ ← F.sampleNonzeroExp n d
+      let k₁ ← F.sampleNonzeroExp n d
+      let cKey ← Paillier.encrypt n pk x₁
+      let v ← lindellWordPostKeygenRealView F params n d pk sk cKey x₁ k₁ (msgFn n d)
+      return encProd F.encDesc (encProd encNat (encProd encNat encLindellSemiHonestParty1WordView))
+        (d, x₁, k₁, v)
+
+/-- Randomized-share post-keygen factored ideal ensemble paired with the single schedule-independent
+simulator `lindellWordParty1RuntimeSim` (via `lindellWordPostKeygenSimView`), encoding
+`(d, x₁, k₁, v)`. -/
+@[expose] noncomputable def lindellWordPostKeygenSimEnsemble (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (params : LindellWordParams F)
+    (msgFn : ℕ → F.Desc → List Bool → ℕ) (n : ℕ) : PMF (List Bool) :=
+  (setup n).bind fun d =>
+    ProbComp.eval do
+      let (pk, sk) ← Paillier.keyGen gen n
+      let x₁ ← F.sampleNonzeroExp n d
+      let k₁ ← F.sampleNonzeroExp n d
+      let cKey ← Paillier.encrypt n pk x₁
+      let v ← lindellWordPostKeygenSimView F params n d pk sk cKey x₁ k₁ (msgFn n d)
+      return encProd F.encDesc (encProd encNat (encProd encNat encLindellSemiHonestParty1WordView))
+        (d, x₁, k₁, v)
 
 /-- Blinding with `sampleModNat (n + |B_ρ|) B_ρ` followed by `Paillier.encrypt` is within
 `6 / 2 ^ n` (`1 / 2 ^ n` from `sampleModNat` plus `5 / 2 ^ n` from `Paillier.encrypt`) of
@@ -960,68 +950,68 @@ theorem closeTo_lindellWordParty2Msg_simC3 {q : ℕ} [Fact q.Prime] (d_p : Desc)
     rw [add_comm ((6 : ℝ≥0∞) / 2 ^ n), add_assoc, ← ENNReal.add_div]
     norm_num
 
-/-- Word-level Corrupt-Party-1 real view continuation parameterized by natural scalars `(x₂, k₂)`.
--/
-private noncomputable def party1RealRaw (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
-    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₂v k₂v : ℕ) :
-    PMF LindellSemiHonestParty1WordView :=
+/-- Word-level Corrupt-Party-1 real view continuation parameterized by runtime shares `(x₁, k₁)`,
+post-keygen message selector `msgFn`, and natural honest scalars `(x₂v, k₂v)`. -/
+private noncomputable def party1RealRaw (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
+    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : ℕ) (msgFn : List Bool → ℕ)
+    (x₂v k₂v : ℕ) : PMF LindellSemiHonestParty1WordView :=
   let q := F.order d
   let gWord := F.encode d (F.generator d)
-  let nonceWord := F.smul (d, cfg.corruptNonceShare n d % q * k₂v % q, gWord)
-  let r := cfg.rxWord d nonceWord % q
+  let pkWord := F.smul (d, x₁ % q * x₂v % q, gWord)
+  let nonceWord := F.smul (d, k₁ % q * k₂v % q, gWord)
+  let r := params.rxWord d nonceWord % q
   ProbComp.eval do
-    let c₃ ← lindellWordParty2Msg n pk q (cfg.blindingBound n d) cKey x₂v k₂v r (cfg.msg n d % q)
-    return ⟨pk, sk, cKey, F.smul (d, cfg.corruptKeyShare n d % q * x₂v % q, gWord),
-      F.smul (d, x₂v, gWord), nonceWord, F.smul (d, k₂v, gWord), r,
-      c₃.bind (lindellWordParty1Finish sk q (cfg.corruptNonceShare n d % q)), c₃⟩
+    let c₃ ← lindellWordParty2Msg n pk q (params.blindingBound n d) cKey x₂v k₂v r
+      (msgFn pkWord % q)
+    return ⟨pk, sk, cKey, pkWord, F.smul (d, x₂v, gWord), nonceWord, F.smul (d, k₂v, gWord), r,
+      c₃.bind (lindellWordParty1Finish sk q (k₁ % q)), c₃⟩
 
-/-- Word-level Corrupt-Party-1 simulated view continuation parameterized by ideal-functionality
-scalars `(x, k)` passed only through `ecdsaWordIdeal` and `lindellWordSemiHonestParty1Sim`. -/
-private noncomputable def party1SimRaw (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
-    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (xv kv : ℕ) :
-    PMF LindellSemiHonestParty1WordView :=
+/-- Word-level Corrupt-Party-1 simulated view continuation parameterized by runtime shares
+`(x₁, k₁)`, post-keygen message selector `msgFn`, and ideal-functionality scalars `(xv, kv)`
+passed only through `ecdsaWordPostKeygenIdeal` and `lindellWordParty1RuntimeSim`. -/
+private noncomputable def party1SimRaw (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
+    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : ℕ) (msgFn : List Bool → ℕ)
+    (xv kv : ℕ) : PMF LindellSemiHonestParty1WordView :=
   let q := F.order d
   let gWord := F.encode d (F.generator d)
   let pkWord := F.smul (d, xv, gWord)
   let nonceWord := F.smul (d, kv, gWord)
-  let r := cfg.rxWord d nonceWord % q
-  ProbComp.eval (lindellWordSemiHonestParty1Sim F cfg n d pk sk cKey pkWord
-    (ecdsaWordSign q xv kv r (cfg.msg n d % q)))
+  let r := params.rxWord d nonceWord % q
+  ProbComp.eval (lindellWordParty1RuntimeSim F n d (params.blindingBound n d) x₁ k₁ (msgFn pkWord)
+    pk sk cKey pkWord (ecdsaWordSign q xv kv r (msgFn pkWord % q)))
 
 /-- Word-level Corrupt-Party-1 real view body at exact uniform `(x₂, k₂)`. -/
-private noncomputable def party1RealBody (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
-    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₂ k₂ : (ZMod (F.order d))ˣ) :
+private noncomputable def party1RealBody (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
+    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : (ZMod (F.order d))ˣ)
+    (msgFn : List Bool → ℕ) (x₂ k₂ : (ZMod (F.order d))ˣ) :
     PMF LindellSemiHonestParty1WordView :=
-  let x₁ := cfg.corruptKeyUnit n d
-  let k₁ := cfg.corruptNonceUnit n d
-  let m' : ZMod (F.order d) := (cfg.msg n d : ZMod (F.order d))
   let Q := lindellJointPublicKey (F.generator d) x₁ x₂
   let Q₂ := ecdsaPublicKey (F.generator d) x₂
+  let m' : ZMod (F.order d) := (msgFn (F.encode d Q) : ZMod (F.order d))
   let R := ((k₁ * k₂ : (ZMod (F.order d))ˣ) : ZMod (F.order d)) • F.generator d
   let R₂ := (k₂ : ZMod (F.order d)) • F.generator d
-  let r := cfg.rx d R
-  let s := (ecdsaSign (F.generator d) (cfg.rx d) (x₁ * x₂) (k₁ * k₂) m').2
+  let r := params.rx d R
+  let s := (ecdsaSign (F.generator d) (params.rx d) (x₁ * x₂) (k₁ * k₂) m').2
   let sOpt : Option ℕ := if r ≠ 0 ∧ s ≠ 0 then some s.val else none
-  (ProbComp.eval (lindellWordParty2Msg n pk (F.order d) (cfg.blindingBound n d) cKey
+  (ProbComp.eval (lindellWordParty2Msg n pk (F.order d) (params.blindingBound n d) cKey
     (x₂ : ZMod (F.order d)).val (k₂ : ZMod (F.order d)).val r.val m'.val)).map fun c₃ =>
     ⟨pk, sk, cKey, F.encode d Q, F.encode d Q₂, F.encode d R, F.encode d R₂, r.val, sOpt, c₃⟩
 
 /-- Word-level Corrupt-Party-1 simulated view body at exact uniform `(x, k)`: reconstructs `R`
 from `(pkWord, sig)` on `r ≠ 0 ∧ s ≠ 0`, and emits the deterministic abort view otherwise. -/
-private noncomputable def party1SimBody (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
-    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x k : (ZMod (F.order d))ˣ) :
+private noncomputable def party1SimBody (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
+    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : (ZMod (F.order d))ˣ)
+    (msgFn : List Bool → ℕ) (x k : (ZMod (F.order d))ˣ) :
     PMF LindellSemiHonestParty1WordView :=
-  let x₁ := cfg.corruptKeyUnit n d
-  let k₁ := cfg.corruptNonceUnit n d
-  let m' : ZMod (F.order d) := (cfg.msg n d : ZMod (F.order d))
   let Q := ecdsaPublicKey (F.generator d) x
   let Q₂ := (x₁ : ZMod (F.order d))⁻¹ • Q
+  let m' : ZMod (F.order d) := (msgFn (F.encode d Q) : ZMod (F.order d))
   let R := (k : ZMod (F.order d)) • F.generator d
   let R₂ := (k₁ : ZMod (F.order d))⁻¹ • R
-  let r := cfg.rx d R
-  let s := (ecdsaSign (F.generator d) (cfg.rx d) x k m').2
+  let r := params.rx d R
+  let s := (ecdsaSign (F.generator d) (params.rx d) x k m').2
   if r ≠ 0 ∧ s ≠ 0 then
-    (ProbComp.eval (lindellWordParty1SimC3 n pk (F.order d) (cfg.blindingBound n d)
+    (ProbComp.eval (lindellWordParty1SimC3 n pk (F.order d) (params.blindingBound n d)
       (k₁ : ZMod (F.order d)).val s.val)).map fun c₃ =>
       ⟨pk, sk, cKey, F.encode d Q, F.encode d Q₂, F.encode d R, F.encode d R₂,
         r.val, some s.val, c₃⟩
@@ -1051,230 +1041,330 @@ private theorem closeTo_two_unit_draws {α : Type} (F : PrimeOrderGroupFamily) (
     ENNReal.coe_ofNat, ← ENNReal.add_div]
   norm_num
 
-private theorem party1RealRaw_eq_body (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
+private theorem mod_order_eq_unit_val {q : ℕ} [Fact q.Prime] {x : ℕ} (hx : (x : ZMod q) ≠ 0) :
+    x % q = (Units.mk0 (x : ZMod q) hx : ZMod q).val := by
+  simp only [Units.val_mk0, ZMod.val_natCast]
+
+private theorem unit_val_of_mem_sampleNonzeroExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    {x : ℕ} (hx : x ∈ (ProbComp.eval (F.sampleNonzeroExp n d)).support) :
+    (Units.mk0 (x : ZMod (F.order d)) (F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hx) :
+      ZMod (F.order d)).val = x := by
+  rw [Units.val_mk0, ZMod.val_natCast_of_lt (F.mem_support_sampleNonzeroExp n d hx).2]
+
+private theorem party1RealRaw_eq_body (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
     (n : ℕ) (d : F.Desc) (d_p : Desc)
-    (hguard : cfg.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
-    {cKey : List Bool}
+    (hguard : params.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
+    {x₁ k₁ : ℕ} (hx₁ : (x₁ : ZMod (F.order d)) ≠ 0) (hk₁ : (k₁ : ZMod (F.order d)) ≠ 0)
+    (msgFn : List Bool → ℕ) {cKey : List Bool}
     (hcKey : cKey ∈ (ProbComp.eval (Paillier.encrypt n (encNat d_p.modulus)
-      (cfg.corruptKeyUnit n d : ZMod (F.order d)).val)).support)
+      (x₁ % F.order d))).support)
     (x₂ k₂ : (ZMod (F.order d))ˣ) :
-    party1RealRaw F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey
+    party1RealRaw F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₁ k₁ msgFn
         (x₂ : ZMod (F.order d)).val (k₂ : ZMod (F.order d)).val =
-      party1RealBody F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₂ k₂ := by
-  simp only [party1RealRaw, party1RealBody, cfg.corruptKeyShare_mod_eq,
-    cfg.corruptNonceShare_mod_eq, ← ZMod.val_natCast, F.smul_encode, Nat.cast_mul,
-    ZMod.natCast_zmod_val, Units.val_mul, cfg.rxWord_mod_eq, lindellJointPublicKey,
-    ecdsaPublicKey, ecdsaSign, ← PMF.bind_pure_comp, Function.comp_def, pmf_norm]
+      party1RealBody F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey
+        (Units.mk0 (x₁ : ZMod (F.order d)) hx₁) (Units.mk0 (k₁ : ZMod (F.order d)) hk₁)
+        msgFn x₂ k₂ := by
+  rw [mod_order_eq_unit_val hx₁] at hcKey
+  simp only [party1RealRaw, party1RealBody, mod_order_eq_unit_val hx₁, mod_order_eq_unit_val hk₁,
+    ← ZMod.val_natCast, F.smul_encode, Nat.cast_mul, ZMod.natCast_zmod_val, Units.val_mul,
+    params.rxWord_mod_eq, lindellJointPublicKey, ecdsaPublicKey, ecdsaSign, ← PMF.bind_pure_comp,
+    Function.comp_def, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun c₃ hc₃ => ?_
   have hfin := (lindellWordParty1Finish_mem_support_lindellWordParty2Msg d_p n
-    (cfg.blindingBound n d) hguard (cfg.corruptKeyUnit n d) (cfg.corruptNonceUnit n d)
-    x₂ k₂ _ ((cfg.msg n d : ℕ) : ZMod (F.order d)) hcKey hc₃).2
+    (params.blindingBound n d) hguard (Units.mk0 (x₁ : ZMod (F.order d)) hx₁)
+    (Units.mk0 (k₁ : ZMod (F.order d)) hk₁) x₂ k₂ _
+    ((msgFn (F.encode d (((Units.mk0 (x₁ : ZMod (F.order d)) hx₁ : ZMod (F.order d)) *
+      (x₂ : ZMod (F.order d))) • F.generator d)) : ℕ) : ZMod (F.order d)) hcKey hc₃).2
   simp only [Units.val_mul] at hfin
   rw [hfin]
   congr 2
 
-private theorem party1SimRaw_eq_body (F : PrimeOrderGroupFamily) (cfg : LindellWordSchedule F)
-    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x k : (ZMod (F.order d))ˣ) :
-    party1SimRaw F cfg n d pk sk cKey
+private theorem party1SimRaw_eq_body (F : PrimeOrderGroupFamily) (params : LindellWordParams F)
+    (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool)
+    {x₁ k₁ : ℕ} (hx₁ : (x₁ : ZMod (F.order d)) ≠ 0) (hk₁ : (k₁ : ZMod (F.order d)) ≠ 0)
+    (msgFn : List Bool → ℕ) (x k : (ZMod (F.order d))ˣ) :
+    party1SimRaw F params n d pk sk cKey x₁ k₁ msgFn
         (x : ZMod (F.order d)).val (k : ZMod (F.order d)).val =
-      party1SimBody F cfg n d pk sk cKey x k := by
-  simp only [party1SimRaw, party1SimBody, lindellWordSemiHonestParty1Sim, ecdsaPublicKey,
-    cfg.corruptKeyShare_mod_eq, cfg.corruptNonceShare_mod_eq, ← ZMod.val_natCast (n := F.order d)
-    (cfg.msg n d), F.smul_encode, ZMod.natCast_zmod_val, invModNat_unit_cast, cfg.rxWord_mod_eq,
+      party1SimBody F params n d pk sk cKey
+        (Units.mk0 (x₁ : ZMod (F.order d)) hx₁) (Units.mk0 (k₁ : ZMod (F.order d)) hk₁)
+        msgFn x k := by
+  simp only [party1SimRaw, party1SimBody, lindellWordParty1RuntimeSim, ecdsaPublicKey,
+    mod_order_eq_unit_val hx₁, mod_order_eq_unit_val hk₁, F.smul_encode, ZMod.natCast_zmod_val,
+    ← ZMod.val_natCast (n := F.order d) (msgFn _), invModNat_unit_cast, params.rxWord_mod_eq,
     ecdsaWordSign_eq, Nat.cast_zero, zero_smul]
-  by_cases h : cfg.rx d (k.val • F.generator d) ≠ 0 ∧
-      (ecdsaSign (F.generator d) (cfg.rx d) x k (cfg.msg n d : ZMod _)).2 ≠ 0
-  · rw [ite_eq_left (by exact h), ite_eq_left h]
-    have hrec := ecdsaRecoverNoncePoint_ecdsaSign (F.generator d) _ x k _ h.2
-    dsimp only [ecdsaSign, ecdsaPublicKey] at h hrec ⊢
-    rw [ite_eq_left ⟨ZMod.val_pos.mpr h.1, ZMod.val_lt _, ZMod.val_pos.mpr h.2, ZMod.val_lt _⟩]
-    simp only [ecdsaWordRecoverNoncePoint_eq _ _ _ _ _ _ h.2, hrec, F.smul_encode,
+  dsimp only [ecdsaSign, ecdsaPublicKey]
+  by_cases h : params.rx d ((k : ZMod (F.order d)) • F.generator d) ≠ 0 ∧ (k : ZMod (F.order d))⁻¹ *
+      ((msgFn (F.encode d ((x : ZMod (F.order d)) • F.generator d)) : ZMod (F.order d)) +
+        params.rx d ((k : ZMod (F.order d)) • F.generator d) * (x : ZMod (F.order d))) ≠ 0
+  · have hrec := ecdsaRecoverNoncePoint_ecdsaSign (F.generator d) (params.rx d) x k _ h.2
+    dsimp only [ecdsaSign, ecdsaPublicKey] at hrec
+    simp only [eq_true h, ↓reduceIte, ZMod.val_pos.mpr h.1, ZMod.val_lt, ZMod.val_pos.mpr h.2,
+      and_self, ecdsaWordRecoverNoncePoint_eq _ _ _ _ _ _ h.2, hrec, F.smul_encode,
       invModNat_unit_cast, pmf_norm, ← PMF.bind_pure_comp, Function.comp_def]
-  · rw [ite_eq_right (by exact h), ite_eq_right h, ProbComp.eval_pure]
+  · simp only [eq_false h, ↓reduceIte, ProbComp.eval_pure]
 
-/-- For any fixed nonce `k` with `r ≠ 0`, at most one secret key `x ∈ (ZMod q)ˣ` makes
-`s = k⁻¹ * (m' + r * x)` vanish. -/
-private theorem card_badS_le_one {q : ℕ} [Fact q.Prime] {G : Type} [AddCommGroup G]
-    [Module (ZMod q) G] (g : G) (rx : G → ZMod q) (k : (ZMod q)ˣ) (m' : ZMod q)
-    (hr : rx ((k : ZMod q) • g) ≠ 0) :
-    (Finset.univ.filter fun x : (ZMod q)ˣ => (ecdsaSign g rx x k m').2 = 0).card ≤ 1 := by
-  refine Finset.card_le_one.mpr fun x₁ hx₁ x₂ hx₂ => ?_
-  have hx₁' : (k : ZMod q)⁻¹ * (m' + rx ((k : ZMod q) • g) * (x₁ : ZMod q)) = 0 :=
-    (Finset.mem_filter.mp hx₁).2
-  have hx₂' : (k : ZMod q)⁻¹ * (m' + rx ((k : ZMod q) • g) * (x₂ : ZMod q)) = 0 :=
-    (Finset.mem_filter.mp hx₂).2
-  have h1 := (mul_eq_zero.mp hx₁').resolve_left (inv_ne_zero (Units.ne_zero k))
-  have h2 := (mul_eq_zero.mp hx₂').resolve_left (inv_ne_zero (Units.ne_zero k))
-  exact Units.ext (mul_left_cancel₀ hr (add_left_cancel (h1.trans h2.symm)))
+/-- For any fixed secret key `x` and arbitrary (possibly key-dependent) message `m'`, at most
+`2 * params.rxMaxFiberCard d` nonces `k ∈ (ZMod (F.order d))ˣ` trigger `r = 0` or `s = 0`. -/
+theorem LindellWordParams.card_badNonce_le_two_mul_rxMaxFiberCard {F : PrimeOrderGroupFamily}
+    (params : LindellWordParams F) (d : F.Desc) (x : (ZMod (F.order d))ˣ)
+    (m' : ZMod (F.order d)) :
+    (Finset.univ.filter fun k : (ZMod (F.order d))ˣ =>
+      params.rx d ((k : ZMod (F.order d)) • F.generator d) = 0 ∨
+        (ecdsaSign (F.generator d) (params.rx d) x k m').2 = 0).card ≤
+      2 * params.rxMaxFiberCard d := by
+  let q := F.order d
+  let c : ZMod q := -(m' * (x : ZMod q)⁻¹)
+  have hsub : (Finset.univ.filter fun k : (ZMod q)ˣ =>
+      params.rx d ((k : ZMod q) • F.generator d) = 0 ∨
+        (ecdsaSign (F.generator d) (params.rx d) x k m').2 = 0) ⊆
+      (Finset.univ.filter fun k : (ZMod q)ˣ => params.rx d ((k : ZMod q) • F.generator d) = 0) ∪
+      (Finset.univ.filter fun k : (ZMod q)ˣ => params.rx d ((k : ZMod q) • F.generator d) = c) := by
+    intro k hk
+    rcases (Finset.mem_filter.mp hk).2 with hr0 | hs0
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ k, hr0⟩)
+    · refine Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ k, ?_⟩)
+      have hmul := eq_neg_of_add_eq_zero_right
+        ((mul_eq_zero.mp hs0).resolve_left (inv_ne_zero (Units.ne_zero k)))
+      simpa only [c, mul_assoc, mul_inv_cancel₀ (Units.ne_zero x), mul_one, neg_mul] using
+        congrArg (· * (x : ZMod q)⁻¹) hmul
+  exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
+    ((add_le_add (params.card_rx_fiber_le_rxMaxFiberCard d 0)
+      (params.card_rx_fiber_le_rxMaxFiberCard d c)).trans_eq (two_mul _).symm))
 
 /-- On non-aborting `(x, k)` (`r ≠ 0 ∧ s ≠ 0`), reindexed `party1RealBody` is within
 `q / B_ρ + 12 / 2 ^ n` of `party1SimBody`. -/
 private theorem closeTo_party1RealBody_simBody_of_good (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) (d_p : Desc)
-    (hsize : n ≤ d_p.p.size ∧ n ≤ d_p.q.size) {cKey : List Bool}
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (d_p : Desc)
+    (hsize : n ≤ d_p.p.size ∧ n ≤ d_p.q.size) (x₁ k₁ : (ZMod (F.order d))ˣ)
+    (msgFn : List Bool → ℕ) {cKey : List Bool}
     (hcKey : cKey ∈ (ProbComp.eval (Paillier.encrypt n (encNat d_p.modulus)
-      (cfg.corruptKeyUnit n d : ZMod (F.order d)).val)).support)
+      (x₁ : ZMod (F.order d)).val)).support)
     {x k : (ZMod (F.order d))ˣ}
-    (hr : cfg.rx d ((k : ZMod (F.order d)) • F.generator d) ≠ 0)
-    (hs : (ecdsaSign (F.generator d) (cfg.rx d) x k (cfg.msg n d : ZMod (F.order d))).2 ≠ 0) :
+    (hr : params.rx d ((k : ZMod (F.order d)) • F.generator d) ≠ 0)
+    (hs : (ecdsaSign (F.generator d) (params.rx d) x k
+      (msgFn (F.encode d ((x : ZMod (F.order d)) • F.generator d)) : ZMod (F.order d))).2 ≠ 0) :
     CloseTo
-      (party1RealBody F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey
-        ((cfg.corruptKeyUnit n d)⁻¹ * x) ((cfg.corruptNonceUnit n d)⁻¹ * k))
-      (party1SimBody F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x k)
-      ((F.order d : ℝ≥0∞) / cfg.blindingBound n d + 12 / 2 ^ n) := by
+      (party1RealBody F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₁ k₁ msgFn
+        (x₁⁻¹ * x) (k₁⁻¹ * k))
+      (party1SimBody F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₁ k₁ msgFn x k)
+      ((F.order d : ℝ≥0∞) / params.blindingBound n d + 12 / 2 ^ n) := by
   simp only [party1RealBody, party1SimBody, lindellJointPublicKey, ecdsaPublicKey,
     mul_inv_cancel_left, smul_smul, ← Units.val_inv_eq_inv_val, ← Units.val_mul]
   rw [ite_eq_left ⟨hr, hs⟩, ite_eq_left ⟨hr, hs⟩]
-  have hc3 := closeTo_lindellWordParty2Msg_simC3 d_p n (cfg.blindingBound n d) hsize
-    (cfg.corruptKeyUnit n d) (cfg.corruptNonceUnit n d) ((cfg.corruptKeyUnit n d)⁻¹ * x)
-    ((cfg.corruptNonceUnit n d)⁻¹ * k) _ ((cfg.msg n d : ℕ) : ZMod (F.order d)) hr hcKey
+  have hc3 := closeTo_lindellWordParty2Msg_simC3 d_p n (params.blindingBound n d) hsize
+    x₁ k₁ (x₁⁻¹ * x) (k₁⁻¹ * k) _
+    (msgFn (F.encode d ((x : ZMod (F.order d)) • F.generator d)) : ZMod (F.order d)) hr hcKey
   simp only [mul_inv_cancel_left] at hc3
   exact hc3.map _
 
-/-- Word-level semi-honest Corrupt-Party-1 session statistical simulation step (tracked in #13744):
-for any public group parameters `d`, balanced modulus `d_p` with `n`-bit primes satisfying
-`B_ρ * q + q ^ 2 ≤ d_p.modulus`, and honest `cKey` in the support of `Paillier.encrypt`, the real
-semi-honest Corrupt-Party-1 word view is within `q / B_ρ + 16 / 2 ^ n + (cfg.rxZeroCard d + 1) /
-(q - 1)` of the factored ideal world `lindellWordSemiHonestParty1SimView`
-(`ecdsaWordIdeal >>= lindellWordSemiHonestParty1Sim`). -/
--- game-spelling: exempt[ennreal-in-signature] (CloseTo statistical-distance bridge takes ENNReal)
-theorem closeTo_lindellWordSemiHonestParty1RealView_simView (F : PrimeOrderGroupFamily)
-    (cfg : LindellWordSchedule F) (n : ℕ) (d : F.Desc) (d_p : Desc)
+/-- Post-keygen, runtime-share semi-honest Corrupt-Party-1 session statistical simulation bound
+(tracked in #13744): for any protocol parameters `params`, public group `d`, `n`-bit balanced
+modulus `d_p` satisfying `B_ρ * q + q ^ 2 ≤ d_p.modulus`, arbitrary runtime nonzero shares
+`(x₁, k₁)` with honest `cKey`, and **any** post-keygen message selector `msgFn : List Bool → ℕ`,
+the real view is within `q / B_ρ + 16 / 2 ^ n + 2 * params.rxMaxFiberCard d / (q - 1)` of the
+factored ideal view `lindellWordPostKeygenSimView` (invoking the single schedule-independent
+simulator `lindellWordParty1RuntimeSim`), without commuting the key draw `x` past the nonce draw
+`k`. -/
+theorem closeTo_lindellWordPostKeygenRealView_simView (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (d_p : Desc)
     (hsize : n ≤ d_p.p.size ∧ n ≤ d_p.q.size)
-    (hguard : cfg.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
-    {cKey : List Bool}
+    (hguard : params.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
+    {x₁ k₁ : ℕ} (hx₁ : (x₁ : ZMod (F.order d)) ≠ 0) (hk₁ : (k₁ : ZMod (F.order d)) ≠ 0)
+    (msgFn : List Bool → ℕ) {cKey : List Bool}
     (hcKey : cKey ∈ (ProbComp.eval (Paillier.encrypt n (encNat d_p.modulus)
-      (cfg.corruptKeyShare n d % F.order d))).support) :
+      (x₁ % F.order d))).support) :
     CloseTo
-      (ProbComp.eval (lindellWordSemiHonestParty1RealView F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey))
-      (ProbComp.eval (lindellWordSemiHonestParty1SimView F cfg n d (encNat d_p.modulus)
-        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey))
-      ((F.order d : ℝ≥0∞) / cfg.blindingBound n d + 16 / 2 ^ n +
-        ((cfg.rxZeroCard d + 1 : ℕ) : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞)) := by
+      (ProbComp.eval (lindellWordPostKeygenRealView F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₁ k₁ msgFn))
+      (ProbComp.eval (lindellWordPostKeygenSimView F params n d (encNat d_p.modulus)
+        (encProd encNat encNat (d_p.modulus, d_p.totient)) cKey x₁ k₁ msgFn))
+      (((F.order d : ℝ≥0) / params.blindingBound n d + 16 / 2 ^ n +
+        (2 * params.rxMaxFiberCard d : ℝ≥0) / ((F.order d - 1 : ℕ) : ℝ≥0) : ℝ≥0)) := by
   let q := F.order d
   let U := (ZMod q)ˣ
   let pk := encNat d_p.modulus
   let sk := encProd encNat encNat (d_p.modulus, d_p.totient)
-  let ε : ℝ≥0∞ := (q : ℝ≥0∞) / cfg.blindingBound n d + 12 / 2 ^ n
-  let abort : ℝ≥0∞ := ((cfg.rxZeroCard d + 1 : ℕ) : ℝ≥0∞) / ((q - 1 : ℕ) : ℝ≥0∞)
-  rw [cfg.corruptKeyShare_mod_eq n d] at hcKey
-  rw [show ProbComp.eval (lindellWordSemiHonestParty1RealView F cfg n d pk sk cKey) =
+  let x₁u : U := Units.mk0 (x₁ : ZMod q) hx₁
+  let k₁u : U := Units.mk0 (k₁ : ZMod q) hk₁
+  let ε : ℝ≥0∞ := (q : ℝ≥0∞) / params.blindingBound n d + 12 / 2 ^ n
+  let abort : ℝ≥0∞ := ((2 * params.rxMaxFiberCard d : ℕ) : ℝ≥0∞) / ((q - 1 : ℕ) : ℝ≥0∞)
+  rw [show ProbComp.eval (lindellWordPostKeygenRealView F params n d pk sk cKey x₁ k₁ msgFn) =
       (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
         (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun b =>
-          party1RealRaw F cfg n d pk sk cKey a b
-      by simp only [lindellWordSemiHonestParty1RealView, party1RealRaw, pmf_norm],
-    show ProbComp.eval (lindellWordSemiHonestParty1SimView F cfg n d pk sk cKey) =
+          party1RealRaw F params n d pk sk cKey x₁ k₁ msgFn a b
+      by simp only [lindellWordPostKeygenRealView, party1RealRaw, pmf_norm],
+    show ProbComp.eval (lindellWordPostKeygenSimView F params n d pk sk cKey x₁ k₁ msgFn) =
       (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun a =>
         (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun b =>
-          party1SimRaw F cfg n d pk sk cKey a b
-      by simp only [lindellWordSemiHonestParty1SimView, ecdsaWordIdeal, party1SimRaw, pmf_norm]]
-  have hreal_hop := closeTo_two_unit_draws F n d (party1RealRaw F cfg n d pk sk cKey)
-    (party1RealBody F cfg n d pk sk cKey) (party1RealRaw_eq_body F cfg n d d_p hguard hcKey)
-  have hsim_hop := (closeTo_two_unit_draws F n d (party1SimRaw F cfg n d pk sk cKey)
-    (party1SimBody F cfg n d pk sk cKey) (party1SimRaw_eq_body F cfg n d pk sk cKey)).symm
+          party1SimRaw F params n d pk sk cKey x₁ k₁ msgFn a b
+      by simp only [lindellWordPostKeygenSimView, ecdsaWordPostKeygenIdeal, party1SimRaw, pmf_norm]]
+  have hreal_hop := closeTo_two_unit_draws F n d (party1RealRaw F params n d pk sk cKey x₁ k₁ msgFn)
+    (party1RealBody F params n d pk sk cKey x₁u k₁u msgFn)
+    (party1RealRaw_eq_body F params n d d_p hguard hx₁ hk₁ msgFn hcKey)
+  have hsim_hop := (closeTo_two_unit_draws F n d (party1SimRaw F params n d pk sk cKey x₁ k₁ msgFn)
+    (party1SimBody F params n d pk sk cKey x₁u k₁u msgFn)
+    (party1SimRaw_eq_body F params n d pk sk cKey hx₁ hk₁ msgFn)).symm
+  conv at hreal_hop =>
+    arg 2
+    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft x₁u⁻¹)]
+    enter [2, x]
+    rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft k₁u⁻¹)]
+  simp only [Equiv.coe_mulLeft] at hreal_hop
   refine ((hreal_hop.trans (δ := ε + abort) ?_).trans hsim_hop).mono (le_of_eq ?_)
-  · have hcard : (Fintype.card U : ℝ≥0∞) = ((q - 1 : ℕ) : ℝ≥0∞) := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime (F.prime_order d)]
-    conv =>
-      arg 1
-      rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft (cfg.corruptKeyUnit n d)⁻¹)]
-      enter [2, x]
-      rw [← PMF.uniformOfFintype_bind_equiv (Equiv.mulLeft (cfg.corruptNonceUnit n d)⁻¹)]
-    rw [PMF.bind_comm (PMF.uniformOfFintype U),
-      PMF.bind_comm (f := party1SimBody F cfg n d pk sk cKey)]
-    let badK : Set U := {k : U | cfg.rx d ((k : ZMod q) • F.generator d) = 0}
-    refine (CloseTo.bind_of_bad (PMF.uniformOfFintype U) badK
-        (δ := 1 / ((q - 1 : ℕ) : ℝ≥0∞) + ε) fun k _ hk => ?_).mono ?_
-    · let badX : Set U := {x : U | (ecdsaSign (F.generator d) (cfg.rx d) x k
-        (cfg.msg n d : ZMod q)).2 = 0}
-      refine (CloseTo.bind_of_bad (PMF.uniformOfFintype U) badX (δ := ε) fun x _ hx =>
-        closeTo_party1RealBody_simBody_of_good F cfg n d d_p hsize hcKey hk hx).mono ?_
-      rw [PMF.toOuterMeasure_uniformOfFintype, hcard, ← div_eq_mul_inv]
+  · refine CloseTo.bind_right (PMF.uniformOfFintype U) fun x _ => ?_
+    let badK : Set U := {k : U | params.rx d ((k : ZMod q) • F.generator d) = 0 ∨
+      (ecdsaSign (F.generator d) (params.rx d) x k
+        (msgFn (F.encode d ((x : ZMod q) • F.generator d)) : ZMod q)).2 = 0}
+    refine (CloseTo.bind_of_bad (PMF.uniformOfFintype U) badK (δ := ε) fun k _ hk => ?_).mono ?_
+    · rw [Set.mem_ofPred_eq, not_or] at hk
+      exact closeTo_party1RealBody_simBody_of_good F params n d d_p hsize x₁u k₁u msgFn
+        (by simpa only [x₁u, Units.val_mk0, ZMod.val_natCast] using hcKey) hk.1 hk.2
+    · rw [PMF.toOuterMeasure_uniformOfFintype, ZMod.card_units_eq_totient,
+        Nat.totient_prime (F.prime_order d), ← div_eq_mul_inv, add_comm ε]
+      simp only [abort, badK, Set.mem_ofPred_eq]
       gcongr
-      exact_mod_cast card_badS_le_one (F.generator d) (cfg.rx d) k _ hk
-    · rw [PMF.toOuterMeasure_uniformOfFintype, hcard, ← div_eq_mul_inv, ← add_assoc,
-        ← ENNReal.add_div, add_comm ε]
-      simp only [badK, Set.mem_ofPred_eq, abort, LindellWordSchedule.rxZeroCard, Nat.cast_add,
-        Nat.cast_one]
-      convert le_rfl
-  · calc (2 : ℝ≥0∞) / 2 ^ n + (ε + abort) + 2 / 2 ^ n
-        = (q : ℝ≥0∞) / cfg.blindingBound n d + (2 / 2 ^ n + 12 / 2 ^ n + 2 / 2 ^ n) + abort := by
-          dsimp only [ε]
-          ac_rfl
-      _ = (q : ℝ≥0∞) / cfg.blindingBound n d + 16 / 2 ^ n + abort := by
+      exact_mod_cast params.card_badNonce_le_two_mul_rxMaxFiberCard d x _
+  · have hqm1 : ((q - 1 : ℕ) : ℝ≥0) ≠ 0 :=
+      Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt (F.prime_order d).one_lt)
+    have hB0 : (params.blindingBound n d : ℝ≥0) ≠ 0 :=
+      Nat.cast_ne_zero.mpr (params.blindingBound_pos n d).ne'
+    simp only [ENNReal.coe_add, ENNReal.coe_div hB0, ENNReal.coe_div (pow_ne_zero _ two_ne_zero),
+      ENNReal.coe_div hqm1, ENNReal.coe_mul, ENNReal.coe_natCast, ENNReal.coe_pow,
+      ENNReal.coe_ofNat, ε, abort, q, Nat.cast_mul, Nat.cast_ofNat]
+    calc (2 : ℝ≥0∞) / 2 ^ n + (((F.order d : ℝ≥0∞) / params.blindingBound n d + 12 / 2 ^ n) +
+          (2 * params.rxMaxFiberCard d : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞)) + 2 / 2 ^ n
+        = (F.order d : ℝ≥0∞) / params.blindingBound n d + (2 / 2 ^ n + 12 / 2 ^ n + 2 / 2 ^ n) +
+            (2 * params.rxMaxFiberCard d : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞) := by ac_rfl
+      _ = _ := by
           rw [← ENNReal.add_div, ← ENNReal.add_div]
           norm_num
 
-/-- Word-level semi-honest Corrupt-Party-1 asymptotic simulation step (tracked in #13744): over
-any group setup `setup : ℕ → PMF F.Desc` (with no polynomial-time sampling requirement), under
-`n`-bit balanced moduli satisfying `B_ρ * q + q ^ 2 ≤ N` and negligible upper bounds on `q / B_ρ`,
-`1 / q`, and `cfg.rxZeroCard d / q` across `(setup n).support`, with honest Party 1 Paillier key
-generation (`Paillier.keyGen`) and honest key encryption (`Paillier.encrypt`), the word-level
-Corrupt-Party-1 real and factored ideal-world ensembles
-(`ecdsaWordIdeal >>= lindellWordSemiHonestParty1Sim`) are `StatisticallyIndistinguishable` (hence
-computationally indistinguishable via
-`StatisticallyIndistinguishable.computationallyIndistinguishable`). -/
-theorem lindell_semiHonest_party1_word_stat_indistinguishable (F : PrimeOrderGroupFamily)
-    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (cfg : LindellWordSchedule F)
+/-- Randomized-share post-keygen asymptotic simulation theorem (tracked in #13744): over any group
+setup `setup : ℕ → PMF F.Desc`, `n`-bit balanced moduli satisfying `B_ρ * q + q ^ 2 ≤ N`,
+negligible bounds on `q / B_ρ` and `params.rxMaxFiberCard d / q` across `(setup n).support` (which
+automatically controls `1 / q` since `1 ≤ rxMaxFiberCard d`), and **any** post-keygen message
+selector `msgFn : ℕ → F.Desc → List Bool → ℕ`, the randomized-share real and factored ideal-world
+ensembles (invoking the single schedule-independent simulator `lindellWordParty1RuntimeSim`) are
+`StatisticallyIndistinguishable`. -/
+theorem lindell_semiHonest_party1_postKeygen_stat_indistinguishable (F : PrimeOrderGroupFamily)
+    (setup : ℕ → PMF F.Desc) (gen : ℕ → ProbComp Desc) (params : LindellWordParams F)
+    (msgFn : ℕ → F.Desc → List Bool → ℕ)
     (hsize : ∀ n, ∀ d_p ∈ (ProbComp.eval (gen n)).support,
       n ≤ d_p.p.size ∧ n ≤ d_p.q.size)
     (hguard : ∀ n, ∀ d ∈ (setup n).support, ∀ d_p ∈ (ProbComp.eval (gen n)).support,
-      cfg.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
-    {ε_stat ε_ord ε_rx : ℕ → ℝ≥0}
+      params.blindingBound n d * F.order d + (F.order d) ^ 2 ≤ d_p.modulus)
+    {ε_stat ε_rx : ℕ → ℝ≥0}
     (hstat_neg : Negligible ε_stat)
     (hstat : ∀ n, ∀ d ∈ (setup n).support,
-      (F.order d : ℝ≥0) / cfg.blindingBound n d ≤ ε_stat n)
-    (hord_neg : Negligible ε_ord)
-    (hord : ∀ n, ∀ d ∈ (setup n).support, 1 / (F.order d : ℝ≥0) ≤ ε_ord n)
+      (F.order d : ℝ≥0) / params.blindingBound n d ≤ ε_stat n)
     (hrx_neg : Negligible ε_rx)
     (hrx : ∀ n, ∀ d ∈ (setup n).support,
-      (cfg.rxZeroCard d : ℝ≥0) / F.order d ≤ ε_rx n) :
+      (params.rxMaxFiberCard d : ℝ≥0) / F.order d ≤ ε_rx n) :
     StatisticallyIndistinguishable
-      (lindellWordSemiHonestParty1RealEnsemble F setup gen cfg)
-      (lindellWordSemiHonestParty1SimEnsemble F setup gen cfg) := by
+      (lindellWordPostKeygenRealEnsemble F setup gen params msgFn)
+      (lindellWordPostKeygenSimEnsemble F setup gen params msgFn) := by
   have hdyad : Negligible fun n => (16 : ℝ≥0) / 2 ^ n := by negligible
-  have hneg : Negligible fun n =>
-      ε_stat n + 16 / 2 ^ n + (2 * ε_rx n + 2 * ε_ord n) :=
-    (hstat_neg.add hdyad).add ((hrx_neg.const_mul 2).add (hord_neg.const_mul 2))
+  have hneg : Negligible fun n => ε_stat n + 16 / 2 ^ n + 4 * ε_rx n :=
+    (hstat_neg.add hdyad).add (hrx_neg.const_mul 4)
   refine ⟨_, hneg, fun n => ?_⟩
-  simp only [lindellWordSemiHonestParty1RealEnsemble, lindellWordSemiHonestParty1SimEnsemble,
-    Paillier.keyGen, pmf_norm]
-  peel_binds d d_p cKey
+  simp only [lindellWordPostKeygenRealEnsemble, lindellWordPostKeygenSimEnsemble, Paillier.keyGen,
+    pmf_norm]
+  peel_binds d d_p x₁ k₁ cKey
   have hq2 : 2 ≤ F.order d := (F.prime_order d).two_le
   have hq0 : (F.order d : ℝ≥0) ≠ 0 := by positivity
   have hqm1 : ((F.order d - 1 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  have habort :
-      (((cfg.rxZeroCard d + 1 : ℕ) : ℝ≥0∞) / ((F.order d - 1 : ℕ) : ℝ≥0∞)) ≤
-        ((2 * ε_rx n + 2 * ε_ord n : ℝ≥0) : ℝ≥0∞) := by
-    rw [← ENNReal.coe_natCast (cfg.rxZeroCard d + 1), ← ENNReal.coe_natCast (F.order d - 1),
-      ← ENNReal.coe_div hqm1, ENNReal.coe_le_coe]
-    have hstep : ((cfg.rxZeroCard d + 1 : ℕ) : ℝ≥0) / ((F.order d - 1 : ℕ) : ℝ≥0) ≤
-        2 * ((cfg.rxZeroCard d : ℝ≥0) / F.order d) + 2 * (1 / (F.order d : ℝ≥0)) := by
-      rw [← mul_add, ← add_div, div_le_iff₀ (pos_iff_ne_zero.mpr hqm1), mul_div_assoc',
-        div_mul_eq_mul_div, le_div_iff₀ (pos_iff_ne_zero.mpr hq0)]
+  have hx₁_ne : (x₁ : ZMod (F.order d)) ≠ 0 :=
+    F.natCast_ne_zero_of_mem_sampleNonzeroExp n d x₁_mem
+  have hk₁_ne : (k₁ : ZMod (F.order d)) ≠ 0 :=
+    F.natCast_ne_zero_of_mem_sampleNonzeroExp n d k₁_mem
+  have hcKey' : cKey ∈ (ProbComp.eval (Paillier.encrypt n (encNat d_p.modulus)
+      (x₁ % F.order d))).support := by
+    rw [Nat.mod_eq_of_lt (F.mem_support_sampleNonzeroExp n d x₁_mem).2]
+    exact cKey_mem
+  have habort : (2 * params.rxMaxFiberCard d : ℝ≥0) / ((F.order d - 1 : ℕ) : ℝ≥0) ≤ 4 * ε_rx n := by
+    have hstep : (2 * params.rxMaxFiberCard d : ℝ≥0) / ((F.order d - 1 : ℕ) : ℝ≥0) ≤
+        4 * ((params.rxMaxFiberCard d : ℝ≥0) / F.order d) := by
+      rw [div_le_iff₀ (pos_iff_ne_zero.mpr hqm1), mul_div_assoc', div_mul_eq_mul_div,
+        le_div_iff₀ (pos_iff_ne_zero.mpr hq0)]
       have hq_le : F.order d ≤ 2 * (F.order d - 1) := by omega
-      have hnat : (cfg.rxZeroCard d + 1) * F.order d ≤
-          2 * (cfg.rxZeroCard d + 1) * (F.order d - 1) :=
+      have hnat : 2 * params.rxMaxFiberCard d * F.order d ≤
+          4 * params.rxMaxFiberCard d * (F.order d - 1) :=
         (Nat.mul_le_mul_left _ hq_le).trans_eq (by ring)
       exact_mod_cast hnat
-    exact hstep.trans (add_le_add (mul_le_mul_of_nonneg_left (hrx n d d_mem) zero_le)
-      (mul_le_mul_of_nonneg_left (hord n d d_mem) zero_le))
-  refine ((closeTo_lindellWordSemiHonestParty1RealView_simView F cfg n d d_p (hsize n d_p d_p_mem)
-      (hguard n d d_mem d_p d_p_mem) cKey_mem).map
-    fun v => encProd F.encDesc encLindellSemiHonestParty1WordView (d, v)).mono ?_
-  have hstat' : (F.order d : ℝ≥0∞) / cfg.blindingBound n d ≤ (ε_stat n : ℝ≥0∞) := by
-    rw [← ENNReal.coe_natCast (F.order d), ← ENNReal.coe_natCast (cfg.blindingBound n d),
-      ← ENNReal.coe_div (Nat.cast_ne_zero.mpr (NeZero.ne _)), ENNReal.coe_le_coe]
-    exact hstat n d d_mem
-  simp only [ENNReal.coe_add, ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_pow,
-    ENNReal.coe_ofNat]
-  exact add_le_add (add_le_add hstat' le_rfl) habort
+    exact hstep.trans (mul_le_mul_of_nonneg_left (hrx n d d_mem) zero_le)
+  refine ((closeTo_lindellWordPostKeygenRealView_simView F params n d d_p (hsize n d_p d_p_mem)
+      (hguard n d d_mem d_p d_p_mem) hx₁_ne hk₁_ne (msgFn n d) hcKey').map
+    fun v => encProd F.encDesc (encProd encNat (encProd encNat encLindellSemiHonestParty1WordView))
+      (d, x₁, k₁, v)).mono ?_
+  exact ENNReal.coe_le_coe.mpr (add_le_add (add_le_add (hstat n d d_mem) le_rfl) habort)
 
-end WordScheduleAndParty1
+private theorem constRx_realView_event_eq_one (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : ℕ)
+    (hconst : ∀ P, params.rx d P = 1) (msgFn : List Bool → ℕ) :
+    (ProbComp.eval (lindellWordPostKeygenRealView F params n d pk sk cKey x₁ k₁
+      msgFn)).toOuterMeasure {v : LindellSemiHonestParty1WordView | v.sigR = 1} = 1 := by
+  refine (PMF.toOuterMeasure_apply_eq_one_iff _ _).mpr fun v hv => ?_
+  supp_cases hv [lindellWordPostKeygenRealView] with ⟨_, _, _, _, _, _, rfl⟩
+  simp only [Set.mem_ofPred_eq, F.smul_encode, params.rxWord_mod_eq, hconst, ZMod.val_one]
+
+private theorem constRx_simView_event_eq_zero (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : ℕ)
+    (hconst : ∀ P, params.rx d P = 1) (msgFn : List Bool → ℕ)
+    (hmsg : ∀ x : ZMod (F.order d),
+      (msgFn (F.encode d (x • F.generator d)) : ZMod (F.order d)) = -x) :
+    (ProbComp.eval (lindellWordPostKeygenSimView F params n d pk sk cKey x₁ k₁
+      msgFn)).toOuterMeasure {v : LindellSemiHonestParty1WordView | v.sigR = 1} = 0 := by
+  let q := F.order d
+  rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+  intro v hv hE
+  supp_cases hv [lindellWordPostKeygenSimView, ecdsaWordPostKeygenIdeal] with
+    ⟨⟨pkW, sig⟩, ⟨x, hx, k, hk, hpair⟩, hv'⟩
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hpair.symm
+  have hsig : ecdsaWordSign q x k
+      (params.rxWord d (F.smul (d, k, F.encode d (F.generator d))) % q)
+      (msgFn (F.smul (d, x, F.encode d (F.generator d))) % q) = none := by
+    rw [F.smul_encode, F.smul_encode, params.rxWord_mod_eq, hconst,
+      ← unit_val_of_mem_sampleNonzeroExp F n d hx, ← unit_val_of_mem_sampleNonzeroExp F n d hk,
+      ← ZMod.val_natCast (n := q) (msgFn _), ecdsaWordSign_eq]
+    simp only [hmsg, ZMod.natCast_zmod_val, Units.val_mk0, one_mul, neg_add_cancel, mul_zero,
+      ne_eq, not_true_eq_false, and_false, ↓reduceIte]
+  rw [hsig, lindellWordParty1RuntimeSim, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hv'
+  subst hv'
+  exact Nat.zero_ne_one hE
+
+/-- **Post-keygen counterexample (constant `rx ≡ 1` fails simulation with distance `1`)**:
+whenever `params.rx d` is identically `1` (so no nonce maps to `0`, yet `rxMaxFiberCard = q - 1`),
+there exists a post-keygen message selector `msgFn` (choosing `m' = -x` from `Q = F.encode d
+(x • g)`) forcing `s = k⁻¹ * (m' + 1 * x) = 0` for every nonce `k`. For arbitrary
+`(pk, sk, cKey)` and runtime shares `(x₁, k₁)`, every real view has `sigR = 1`, whereas every
+simulated view has `sigR = 0`, so no `ε < 1` satisfies `CloseTo`. This witnesses why bounding only
+the zero-`r` fiber is unsound for post-keygen messages and why `rxMaxFiberCard` is necessary. -/
+theorem not_closeTo_lindellWordPostKeygen_constRx (F : PrimeOrderGroupFamily)
+    (params : LindellWordParams F) (n : ℕ) (d : F.Desc) (pk sk cKey : List Bool) (x₁ k₁ : ℕ)
+    (hconst : ∀ P, params.rx d P = 1) :
+    ∃ msgFn : List Bool → ℕ, ∀ ε : ℝ≥0, ε < 1 →
+      ¬ CloseTo
+        (ProbComp.eval (lindellWordPostKeygenRealView F params n d pk sk cKey x₁ k₁ msgFn))
+        (ProbComp.eval (lindellWordPostKeygenSimView F params n d pk sk cKey x₁ k₁ msgFn))
+        ε := by
+  let q := F.order d
+  let encG : ZMod q → List Bool := F.encode d ∘ fun y => y • F.generator d
+  let msgFn : List Bool → ℕ := Function.extend encG (fun y => (-y).val) (fun _ => 0)
+  have hmsg : ∀ x : ZMod q, (msgFn (F.encode d (x • F.generator d)) : ZMod q) = -x := fun x => by
+    have hev : msgFn (F.encode d (x • F.generator d)) = (-x).val :=
+      ((F.encode_injective d).comp (F.smul_generator_injective d)).extend_apply
+        (fun y => (-y).val) (fun _ => 0) x
+    rw [hev, ZMod.natCast_zmod_val]
+  refine ⟨msgFn, fun ε hε hclose => ?_⟩
+  have h1 := hclose {v : LindellSemiHonestParty1WordView | v.sigR = 1}
+  rw [constRx_realView_event_eq_one F params n d pk sk cKey x₁ k₁ hconst msgFn,
+    constRx_simView_event_eq_zero F params n d pk sk cKey x₁ k₁ hconst msgFn hmsg, zero_add] at h1
+  exact not_lt_of_ge (ENNReal.coe_le_coe.mp (by simpa only [ENNReal.coe_one] using h1)) hε
+
+end WordParamsAndParty1
 
 end Cslib.Crypto.Protocols.Threshold

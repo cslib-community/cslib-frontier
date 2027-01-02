@@ -66,8 +66,8 @@ and Attack Games 22.5–22.6):
 
 ## Scope
 
-* Tracks open issue #5684 ([BonehShoup2023], Section 22.3, Definitions 22.11–22.15 and Attack
-  Games 22.5–22.6, printed pp. 944–954 / PDF pp. 958–968).
+* Tracks open issue #5684 ([BonehShoup2023], Section 22.3, printed pp. 944-959 / PDF pp. 958-973;
+  Definitions 22.11-22.15 and Attack Games 22.5-22.6 on printed pp. 944-954 / PDF pp. 958-968).
 * **Per-share-verifiable specialization (5-algorithm syntax vs. 3-way combiner output).**
   [BonehShoup2023] Definition 22.11 (printed p. 944 / PDF p. 958) uses a 4-algorithm syntax whose
   combiner `C(pkc, c, d, J, {c'_j}_{j∈J})` outputs `m | reject | blame(J*)`, Definition 22.13
@@ -161,8 +161,9 @@ and Attack Games 22.5–22.6):
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Section 22.3 (Definitions 22.11–22.15 and Attack Games 22.5–22.6,
-  printed pp. 944–954 / PDF pp. 958–968) and Section 12.7.1 (printed p. 502).
+  Version 0.6][BonehShoup2023], Section 22.3 (printed pp. 944-959 / PDF pp. 958-973; Definitions
+  22.11-22.15 and Attack Games 22.5-22.6 on printed pp. 944-954 / PDF pp. 958-968) and
+  Section 12.7.1 (printed p. 502 / PDF p. 518).
 -/
 
 public section
@@ -611,7 +612,8 @@ material `keys`. -/
     restrictShares resp.targetSet allShares, shareMap honestSet honestShares⟩
 
 /-- **Typed robustness-to-consistency bound** (original structural lemma, motivated by
-[BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): under accurate blaming, a rushing
+[BonehShoup2023] Section 22.3.4.1, printed pp. 953-954 / PDF pp. 967-968, Attack Game 22.6 and
+Definitions 22.13-22.15): under accurate blaming, a rushing
 adversary's success probability in `robustnessExperiment` is at most the success probability of
 `toConsistencyAdversary` in `consistencyExperiment`. -/
 theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
@@ -658,7 +660,8 @@ theorem Scheme.AccurateBlaming.succProbability_robustnessExperiment_le
   · simp [Game.succProbability, hthresh]
 
 /-- **Exact typed blaming characterization** (original structural lemma, motivated by
-[BonehShoup2023] Section 22.3.4.1, printed p. 953 / PDF p. 967): `E.AccurateBlaming` holds if and
+[BonehShoup2023] Section 22.3.4.1, printed pp. 953-954 / PDF pp. 967-968, Definition 22.13):
+`E.AccurateBlaming` holds if and
 only if every empty-corruption fixed-`(c, d)` robustness adversary has zero success probability
 in `robustnessExperiment`. -/
 theorem Scheme.no_honest_blaming_iff_accurateBlaming
@@ -869,7 +872,7 @@ structure CCAADState where
   deriving DecidableEq, Repr
 
 /-- Stateful oracle handler for Attack Game 22.5 ([BonehShoup2023], printed p. 952 / PDF p. 966;
-matching Section 12.7.1, printed p. 502):
+matching Section 12.7.1, printed p. 502 / PDF p. 518):
 * `.encrypt`: decodes `(m₀, m₁, d)` via `undelimit`/`dropDelimited`; if `valid m₀ m₁`, records `d`
   in `encADs`, encrypts `if bit then m₁ else m₀` under `d`, and returns `encOption encBits
   (some ct)`; otherwise returns `[]`. Earlier `.shareDecrypt` queries on `d` do not block
@@ -1486,7 +1489,8 @@ end
 end
 
 /-- **Asymptotic robustness sufficiency** (original theorem, motivated by [BonehShoup2023]
-Section 22.3.4.1, printed p. 953 / PDF p. 967): if a word-level scheme family `F` satisfies
+Section 22.3.4.1, printed pp. 953-954 / PDF pp. 967-968, Attack Game 22.6 and
+Definitions 22.13-22.15): if a word-level scheme family `F` satisfies
 accurate blaming and consistency, `shareDecrypt` is uniform strict PPT, and `threshold` is
 computable in polynomial time in unary, then `F` satisfies `OperationallyRobust`. The converse
 does not hold in general. -/

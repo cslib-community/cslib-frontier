@@ -110,11 +110,15 @@ This module provides an **original** unified game-based interface for Verifiable
 * `Cslib.Crypto.Protocols.Threshold.VSS.dkg_dealerCoins_phase1_eq_pedersenVSS`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasAdvantage_eq_zero_of_keepsHonest`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkgPhase1BiasGame_h_zero_attack`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.dkg_jointFeldman_rushingBias_advantage`,
+  `Cslib.Crypto.Protocols.Threshold.VSS.dkg_jointFeldman_rushingBias_advantage_balanced_odd`,
   `Cslib.Crypto.Protocols.Threshold.VSS.dkg_jointFeldman_rushingBias_advantage_balanced`: DKG
   bridge tying Phase-1 `DealerCoins` views to `pedersenVSS`, intermediate abstracted-Phase-1
   zero-bias step under `DKG.GJKR.KeepsHonest` (`#5684`), direct `h = 0` attack on
   `dkgPhase1BiasGame` (`Pr = 1`, `bias advantage = 1 - 1 / |G|`), and Joint-Feldman rushing abort
-  contrast (`3 / 4` vs `1 / 2`, advantage `1 / 4`).
+  contrasts over any finite ring `F` (general density `p * (1 - p)`, odd-order near-balanced
+  `(|G| ^ 2 - 1) / (4 * |G| ^ 2)`, and even-order exact balance `3 / 4` vs `1 / 2`, advantage
+  `1 / 4`).
 
 ## Scope
 
@@ -1162,8 +1166,94 @@ theorem dkgPhase1BiasAdvantage_eq_zero_of_keepsHonest [DecidableEq Party] [Finty
   rw [dkgPhase1BiasAdvantage, hlaw, Game.advantage_self]
   exact ⟨rfl, rfl⟩
 
-/-- **Contrast witness (Joint-Feldman rushing bias)**: without Pedersen hiding in Phase 1, a
-rushing Joint-Feldman adversary biases any balanced predicate `P` on `G` from `Pr = 1 / 2` to
+end DKGBridge
+
+section JointFeldmanContrast
+
+variable {F G : Type*} [Ring F] [Fintype F] [AddCommGroup G] [Module F G]
+
+omit [AddCommGroup G] in
+private theorem prob_map_eq_toOuterMeasure_toReal (μ : PMF G) (P : G → Bool) :
+    Pr[μ.map P] = (μ.toOuterMeasure {y | P y = true}).toReal := by
+  rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  rfl
+
+/-- **Contrast witness (general Joint-Feldman rushing bias)**: without Pedersen hiding in Phase 1,
+over any finite ring `F` with surjective `a ↦ a • g`, a rushing Joint-Feldman adversary biases any
+predicate `P : G → Bool` of density `p = |{y | P y = true}| / |G|` from `Pr = p` to
+`Pr = 2 * p - p ^ 2`, yielding exact `Game.advantage = p * (1 - p)`. Unlike
+`dkg_jointFeldman_rushingBias_advantage_balanced`, this applies directly to odd-prime-order
+groups. -/
+theorem dkg_jointFeldman_rushingBias_advantage [Fintype G] (g : G)
+    (hg : Function.Surjective fun a : F => a • g) (P : G → Bool) :
+    let p : ℝ≥0 := ((Finset.univ.filter fun y => P y = true).card : ℝ≥0) / Fintype.card G
+    Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] = 2 * (p : ℝ) - (p : ℝ) ^ 2 ∧
+      Pr[dkgUniformKeyGame P] = (p : ℝ) ∧
+      Game.advantage ((DKG.GJKR.rushingBiasKeyDist F g P).map P) (dkgUniformKeyGame P) =
+        p * (1 - p) := by
+  intro p
+  have hp_coe : (p : ℝ) = ((Finset.univ.filter fun y : G => P y = true).dens : ℝ) := by
+    simp [p, Finset.dens]
+  have hp_le : p ≤ 1 := div_le_one_of_le₀ (by exact_mod_cast Finset.card_le_univ _) zero_le
+  have hsub := DKG.GJKR.rushingBias_sub_uniform (F := F) g hg P
+  have hr : Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] = 2 * (p : ℝ) - (p : ℝ) ^ 2 := by
+    rw [prob_map_eq_toOuterMeasure_toReal, DKG.GJKR.rushingBias_prob_eq g hg P, ← hp_coe]
+  have hu : Pr[dkgUniformKeyGame P] = (p : ℝ) := by
+    rw [dkgUniformKeyGame, prob_map_eq_toOuterMeasure_toReal]
+    have hprob := DKG.GJKR.rushingBias_prob_eq (F := F) g hg P
+    linarith [hsub, hprob, hp_coe]
+  refine ⟨hr, hu, ?_⟩
+  apply NNReal.coe_injective
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr, hu,
+    NNReal.coe_mul, NNReal.coe_sub hp_le, NNReal.coe_one]
+  have hnn : 0 ≤ (p : ℝ) * (1 - (p : ℝ)) :=
+    mul_nonneg p.coe_nonneg (sub_nonneg.mpr (by exact_mod_cast hp_le))
+  rw [show 2 * (p : ℝ) - (p : ℝ) ^ 2 - (p : ℝ) = (p : ℝ) * (1 - (p : ℝ)) by ring,
+    abs_of_nonneg hnn]
+
+/-- **Contrast witness (odd-order near-balanced Joint-Feldman rushing bias)**: without Pedersen
+hiding in Phase 1, for any finite ring `F` and odd-order group `G` (including every odd-prime-order
+group `ZMod q`, `q ≥ 3`) with a near-balanced predicate `2 * |{y | P y = true}| + 1 = |G|`, a
+rushing Joint-Feldman adversary biases `P` from `(|G| - 1) / (2 * |G|)` to
+`(|G| - 1) * (3 * |G| + 1) / (4 * |G| ^ 2)`, yielding exact
+`Game.advantage = (|G| ^ 2 - 1) / (4 * |G| ^ 2)`. -/
+theorem dkg_jointFeldman_rushingBias_advantage_balanced_odd [Fintype G] (g : G)
+    (hg : Function.Surjective fun a : F => a • g) (P : G → Bool)
+    (hbal : 2 * (Finset.univ.filter fun y => P y = true).card + 1 = Fintype.card G) :
+    Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] =
+        ((Fintype.card G : ℝ) - 1) * (3 * Fintype.card G + 1) /
+          (4 * (Fintype.card G : ℝ) ^ 2) ∧
+      Pr[dkgUniformKeyGame P] = ((Fintype.card G : ℝ) - 1) / (2 * Fintype.card G) ∧
+      Game.advantage ((DKG.GJKR.rushingBiasKeyDist F g P).map P) (dkgUniformKeyGame P) =
+        ((Fintype.card G : ℝ≥0) ^ 2 - 1) / (4 * (Fintype.card G : ℝ≥0) ^ 2) := by
+  obtain ⟨hrush, hunif⟩ := DKG.GJKR.rushingBias_balanced_odd (F := F) g hg P hbal
+  have hr : Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] =
+      ((Fintype.card G : ℝ) - 1) * (3 * Fintype.card G + 1) / (4 * (Fintype.card G : ℝ) ^ 2) :=
+    (prob_map_eq_toOuterMeasure_toReal _ P).trans hrush
+  have hu : Pr[dkgUniformKeyGame P] = ((Fintype.card G : ℝ) - 1) / (2 * Fintype.card G) :=
+    (prob_map_eq_toOuterMeasure_toReal _ P).trans hunif
+  have h1 : (1 : ℝ≥0) ≤ (Fintype.card G : ℝ≥0) ^ 2 := by
+    have hpos : 1 ≤ Fintype.card G := Fintype.card_pos (α := G)
+    exact one_le_pow₀ (by exact_mod_cast hpos)
+  have hN : (Fintype.card G : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Fintype.card_ne_zero (α := G))
+  refine ⟨hr, hu, ?_⟩
+  apply NNReal.coe_injective
+  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr, hu,
+    NNReal.coe_div, NNReal.coe_sub h1, NNReal.coe_mul, NNReal.coe_pow, NNReal.coe_natCast,
+    NNReal.coe_one, NNReal.coe_ofNat]
+  have hdiff : ((Fintype.card G : ℝ) - 1) * (3 * Fintype.card G + 1) /
+      (4 * (Fintype.card G : ℝ) ^ 2) - ((Fintype.card G : ℝ) - 1) / (2 * Fintype.card G) =
+      ((Fintype.card G : ℝ) ^ 2 - 1) / (4 * (Fintype.card G : ℝ) ^ 2) := by
+    field_simp
+    ring
+  rw [hdiff, abs_of_nonneg (div_nonneg (sub_nonneg.mpr (by exact_mod_cast h1)) (by positivity))]
+
+/-- **Contrast witness (even-order balanced Joint-Feldman rushing bias)**: without Pedersen hiding
+in Phase 1, for any finite ring `F` and even-order group `G` admitting a balanced predicate
+`2 * |{y | P y = true}| = |G|` (exact balance requires `2 ∣ Fintype.card G`, so when `F` is a field
+it forces `char F = 2` and is vacuous on odd-prime-order groups; use
+`dkg_jointFeldman_rushingBias_advantage` or `dkg_jointFeldman_rushingBias_advantage_balanced_odd`
+for odd-order groups), a rushing Joint-Feldman adversary biases `P` from `Pr = 1 / 2` to
 `Pr = 3 / 4`, yielding exact `Game.advantage = 1 / 4`. -/
 theorem dkg_jointFeldman_rushingBias_advantage_balanced [Fintype G] (g : G)
     (hg : Function.Surjective fun a : F => a • g) (P : G → Bool)
@@ -1172,16 +1262,61 @@ theorem dkg_jointFeldman_rushingBias_advantage_balanced [Fintype G] (g : G)
       Pr[dkgUniformKeyGame P] = 1 / 2 ∧
       Game.advantage ((DKG.GJKR.rushingBiasKeyDist F g P).map P) (dkgUniformKeyGame P) = 1 / 4 := by
   obtain ⟨hrush, hunif⟩ := DKG.GJKR.rushingBias_balanced (F := F) g hg P hbal
-  have hprob : ∀ μ : PMF G, Pr[μ.map P] = (μ.toOuterMeasure {y | P y = true}).toReal := by
-    intro μ
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    rfl
-  have hr : Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] = 3 / 4 := (hprob _).trans hrush
-  have hu : Pr[dkgUniformKeyGame P] = 1 / 2 := (hprob _).trans hunif
+  have hr : Pr[(DKG.GJKR.rushingBiasKeyDist F g P).map P] = 3 / 4 :=
+    (prob_map_eq_toOuterMeasure_toReal _ P).trans hrush
+  have hu : Pr[dkgUniformKeyGame P] = 1 / 2 :=
+    (prob_map_eq_toOuterMeasure_toReal _ P).trans hunif
   refine ⟨hr, hu, ?_⟩
   apply NNReal.coe_injective
   rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability, hr, hu]
   norm_num
+
+/-! Concrete positive and parity-boundary witnesses for the Joint-Feldman rushing-bias contrast
+theorems:
+1. Odd-prime-order field `ZMod 11`: no predicate satisfies `2 * |{y | P y = true}| = 11`, while
+   `dkg_jointFeldman_rushingBias_advantage_balanced_odd` and
+   `dkg_jointFeldman_rushingBias_advantage` give exact `Game.advantage = 30 / 121` on
+   `P y = decide (y.val < 5)`.
+2. Even-order ring `ZMod 4` (not a field) and binary field `ZMod 2`:
+   `dkg_jointFeldman_rushingBias_advantage_balanced` yields exact `Game.advantage = 1 / 4`. -/
+private example :
+    (∀ P : ZMod 11 → Bool,
+      2 * (Finset.univ.filter fun y => P y = true).card ≠ Fintype.card (ZMod 11)) ∧
+    (let P11 : ZMod 11 → Bool := fun y => decide (y.val < 5)
+     Game.advantage ((DKG.GJKR.rushingBiasKeyDist (ZMod 11) (1 : ZMod 11) P11).map P11)
+       (dkgUniformKeyGame P11) = 30 / 121 ∧
+     Pr[(DKG.GJKR.rushingBiasKeyDist (ZMod 11) (1 : ZMod 11) P11).map P11] = 85 / 121) ∧
+    (let P4 : ZMod 4 → Bool := fun y => decide (y.val < 2)
+     Game.advantage ((DKG.GJKR.rushingBiasKeyDist (ZMod 4) (1 : ZMod 4) P4).map P4)
+       (dkgUniformKeyGame P4) = 1 / 4) ∧
+    (let P2 : ZMod 2 → Bool := fun y => decide (y = 0)
+     Game.advantage ((DKG.GJKR.rushingBiasKeyDist (ZMod 2) (1 : ZMod 2) P2).map P2)
+       (dkgUniformKeyGame P2) = 1 / 4) := by
+  have h11_odd := dkg_jointFeldman_rushingBias_advantage_balanced_odd (F := ZMod 11) (1 : ZMod 11)
+    (fun y => ⟨y, mul_one y⟩) (fun y => decide (y.val < 5)) (by decide)
+  have h11_gen := (dkg_jointFeldman_rushingBias_advantage (F := ZMod 11) (1 : ZMod 11)
+    (fun y => ⟨y, mul_one y⟩) (fun y => decide (y.val < 5))).1
+  have h4 := (dkg_jointFeldman_rushingBias_advantage_balanced (F := ZMod 4) (1 : ZMod 4)
+    (fun y => ⟨y, mul_one y⟩) (fun y => decide (y.val < 2)) (by decide)).2.2
+  have h2 := (dkg_jointFeldman_rushingBias_advantage_balanced (F := ZMod 2) (1 : ZMod 2)
+    (fun y => ⟨y, mul_one y⟩) (fun y => decide (y = 0)) (by decide)).2.2
+  refine ⟨fun P h => ?_, ⟨?_, ?_⟩, h4, h2⟩
+  · rw [ZMod.card] at h
+    omega
+  · apply NNReal.coe_injective
+    rw [h11_odd.2.2, ZMod.card, Nat.cast_ofNat, NNReal.coe_div,
+      NNReal.coe_sub (by norm_num : (1 : ℝ≥0) ≤ 11 ^ 2)]
+    norm_num
+  · rw [h11_gen, show (Finset.univ.filter fun y : ZMod 11 => decide (y.val < 5) = true).card = 5
+      by decide, ZMod.card]
+    norm_num
+
+end JointFeldmanContrast
+
+section DKGBridge
+
+variable {F Party G : Type*} [Field F] [Fintype F] [Fintype Party]
+  [AddCommGroup G] [Module F G]
 
 /-- **Degenerate-base (`h = 0`) rushing Phase-1 DKG adversary**: when `h = 0`, Pedersen Phase-1
 commitments collapse to Feldman commitments `z_i • g`. Given an inversion map `inv : G → F` with
