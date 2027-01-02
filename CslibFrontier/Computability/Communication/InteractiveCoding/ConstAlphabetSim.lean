@@ -25,14 +25,34 @@ import Mathlib.Tactic.Positivity
 # Braverman-Rao Section 5 constant-alphabet `(1/4 - ε)`-resilient simulation
 
 This module formalizes the constant-alphabet interactive coding simulation of Braverman and Rao
-[BravermanRao2014, Section 5, Theorem 1] over the 5-symbol delimited alphabet `DelimSym` (fixing
-the preprint p. 7 typo `(R, 00)` to `DelimSym.pad`).
+[BravermanRao2014, Section 5, Theorem 1] over the 5-symbol delimited alphabet `DelimSym`
+(`Γ = {<, 0, 1, >, ∅}`, p. 6), fixing the Section 5.1 (p. 7) carry-over typo `(R, 00)` to the
+intended Section 5 pad symbol `DelimSym.pad`.
 
 The simulation engine (`constAlphabetBlockPJ`, `constAlphabetBlockProtocol`) is parameterized by
 any block-encoded 5-ary tree code `TC : TreeCode DelimSym (κ → γ)` (`[Fintype κ] [DecidableEq γ]`)
-with block relative distance `δ > 0`, so both Theorem 1 (`κ = Unit`, `γ = Fin q`, `(1/4 - ε)`
-resilience) and binary block simulations (`κ = Fin b`, `γ = Bool`, `(1/8 - ε)` resilience) reuse
-the exact same engine and proof verbatim.
+with block relative distance `δ > 0`. For Theorem 1 (`exists_constAlphabet_interactiveCoding`),
+`constAlphabetBlockProtocol` is instantiated at `κ = Unit` (unboxing `Unit → Fin q` to `Fin q`),
+proving `(1/4 - ε)` resilience and output correctness (`p.run x y` at both parties) for the exact
+same constructed `NoisyProtocol` object, while downstream binary block simulations reuse the same
+parametric engine verbatim at `κ = Fin b`, `γ = Bool`.
+
+Two Section 5 formalization details and strengthenings relative to the preprint are recorded here:
+
+* **Grandparent-offset repair in Lemmas 7 and 8 (p. 8):** the preprint writes `t(k - 1)` throughout
+  Lemmas 7 and 8, whereas Alice and Bob alternate depths along the protocol path so edge `k`'s
+  relative pointer references the same party's grandparent edge `k - 2` and must reach back to the
+  grandparent's completion time `t(k - 2)` (including the early-grandparent-transmission case where
+  edge `k` or its grandparent finishes early relative to `progressTime`). `delim_lemma7_stall` and
+  `delim_lemma8_stride2` repair this via exact per-edge completion indices (`delimFinish`) and a
+  unified stride-2 parity-capped telescoping induction (`parityCap`), bounding the even- and
+  odd-parity offset sums separately by `r` (total offset sum `≤ 2 * r`).
+* **Explicit quantitative strengthening (Theorem 1):** where [BravermanRao2014, Theorem 1] states
+  asymptotic `O_ε(1)` alphabet size and `O_ε(|π|)` simulation length,
+  `exists_constAlphabet_interactiveCoding` proves explicit universal constants
+  `q ≤ 2 * 36 ^ (1 / (2 * ε)) + 2` and `C ≤ (6 + 8 * Real.log (8 / ε)) / ε + 4` (independent of
+  protocol depth and input/output types `X, Y, Z`) with `2 * C * p.depth + C` rounds and
+  `Nat.floor ((1 / 4 - ε) * (2 * C * p.depth + C))` adversarial corruptions.
 
 ## Main definitions
 
@@ -293,7 +313,9 @@ def constAlphabetBlockPJ {κ γ : Type*} (T R : ℕ) (TC : TreeCode DelimSym (κ
   treeCodePJ T R TC decodeDelimEdges delimNextSym (fun n r => D n (Function.uncurry r))
 
 /-- Parametric Section 5 simulation of an arbitrary `Protocol X Y Z` over any block tree code
-`TC : TreeCode DelimSym (κ → γ)` (reused verbatim for binary block tree codes). -/
+`TC : TreeCode DelimSym (κ → γ)` over an arbitrary finite block index `κ`; Theorem 1
+(`exists_constAlphabet_interactiveCoding`) instantiates this protocol at `κ = Unit` (and binary
+block simulations instantiate it at `κ = Fin b`). -/
 def constAlphabetBlockProtocol {X Y Z κ γ : Type*} (p : Protocol X Y Z) (R : ℕ)
     (TC : TreeCode DelimSym (κ → γ)) (D : ∀ n, (Fin n × κ → γ) → (Fin n → DelimSym)) :
     AlternatingNoisyProtocol X Y (κ → γ) Z R :=
@@ -301,7 +323,18 @@ def constAlphabetBlockProtocol {X Y Z κ γ : Type*} (p : Protocol X Y Z) (R : �
 
 end DelimProtocol
 
-/-! ### Consecutive-send completion lemma and corrected Lemmas 7 & 8 -/
+/-! ### Consecutive-send completion lemma and corrected Lemmas 7 & 8
+
+In [BravermanRao2014, Section 5, Lemmas 7-8 (p. 8)], the preprint writes `t(k - 1)` throughout the
+relative-pointer encoding length and induction step. Because Alice and Bob alternate depths along
+the target path `vStar`, the relative pointer for edge `k` points back to the same party's
+grandparent edge `k - 2` (not the opponent's edge `k - 1`), so the pointer gap must reach back to
+the grandparent's completion time `t(k - 2)` (`delimFinish ... (k - 2)`). Moreover, a party may
+finish transmitting the grandparent (or edge `k` itself) early before `progressTime` advances.
+Below, `delim_lemma7_stall` uses the exact grandparent completion index
+`u_gp = delimFinish ... (k' - 2)` and `delim_lemma8_stride2` tracks even- and odd-parity offset
+sums separately via `parityCap` so both the `t(k - 2)` offset and early-transmission cases
+telescope cleanly. -/
 
 section DelimAnalysis
 
@@ -697,6 +730,16 @@ private theorem delim_party_completes_edge {κ γ : Type*} {T R : ℕ}
         exact hownP i hi hp)
       hothP⟩
 
+/-- **Corrected Braverman-Rao Lemma 7 (grandparent-offset stall lemma)** [BravermanRao2014,
+Section 5, Lemma 7, p. 8].
+
+Repairs the preprint's `t(k - 1)` offset to `t(k - 2)`: since edge `k'`'s relative pointer encodes
+the gap back to the same party's grandparent edge `k' - 2`, its packet length bound
+`L = delimEncLen (r - u_gp)` must reach back to the grandparent's exact completion index
+`u_gp = delimFinish ... (k' - 2)` (covering the early-grandparent-transmission case where `u_gp`
+strictly precedes `progressTime ... k'`). If edge `k'` has not completed by round `r` despite
+`progressTime ... k' + L ≤ r`, then some round `j ∈ [r - L, r)` has a decoding mismatch before
+`progressTime ... k'`. -/
 private theorem delim_lemma7_stall {κ γ : Type*} {T R : ℕ}
     {D : ∀ n, (Fin n × κ → γ) → (Fin n → DelimSym)} (aRecv bRecv : Fin R → κ → γ)
     {E_A E_B : Finset (TreeEdge T)} (hAC : IsConsistent E_A) (hBC : IsConsistent E_B)
@@ -896,7 +939,18 @@ private theorem snoc_zero_caps_of_gp_le {T R : ℕ} {vStar : TreeNode T} {hvLeaf
     exact hprev
 
 /-- **Corrected Braverman-Rao Lemma 8 (stride-2 parity-capped telescoping)** [BravermanRao2014,
-Section 5, Lemma 8]. -/
+Section 5, Lemma 8, p. 8].
+
+Repairs the preprint's `t(k - 1)` induction to `t(k - 2)` and handles the early-grandparent-
+transmission / early-completion case cleanly:
+* Because edge `k'`'s relative pointer points back to the same party's grandparent edge `k' - 2`,
+  each unfinished edge contributes offset `r - u_gp` measured from the grandparent completion index
+  `u_gp = delimFinish ... (k' - 2)`, which telescopes against the same-parity cap
+  `parityCap ... k' (k' % 2) r' ≤ u_gp` (keeping even- and odd-parity offset sums each `≤ r`, so
+  the combined offset sum is `≤ 2 * r`).
+* When edge `k'` has already completed early before `r` (`delimFinish ... k' < r`, while still
+  `r < progressTime ... k'`), it contributes offset `0` and preserves the parity cap via
+  `delimFinish_grandparent_le` (`delimFinish (k' - 2) ≤ delimFinish k'`). -/
 private theorem delim_lemma8_stride2 {κ γ : Type*} [Fintype κ] [DecidableEq γ] {T R : ℕ}
     {TC : TreeCode DelimSym (κ → γ)} {δ : ℝ} (hδ : 0 ≤ δ) (hT : TC.HasBlockDistanceUpTo δ R)
     {D : ∀ n, (Fin n × κ → γ) → (Fin n → DelimSym)}
@@ -1176,7 +1230,22 @@ private theorem unboxUnitProtocol_run {X Y Z γ : Type*} [DecidableEq γ] {R : �
 
 /-- **Braverman-Rao Theorem 1: constant-alphabet `(1/4 - ε)`-resilient interactive coding**
 [BravermanRao2014, Section 5, Theorem 1] (strictly implying Schulman's constant-rate constant-
-resilience adversarial simulation theorem [Schulman1993], [Schulman1996]). -/
+resilience adversarial simulation theorem [Schulman1993], [Schulman1996]).
+
+* **Explicit quantitative strengthening:** where the source states asymptotic `O_ε(1)` alphabet
+  size and `O_ε(|π|)` simulation length, this theorem proves explicit universal constants
+  `q ≤ 2 * 36 ^ (1 / (2 * ε)) + 2` and `C ≤ (6 + 8 * Real.log (8 / ε)) / ε + 4` (independent of
+  protocol depth `p.depth` and input/output types `X, Y, Z`), compiling every `p : Protocol X Y Z`
+  to a `(2 * C * p.depth + C)`-round `NoisyProtocol` over `Fin q` resilient to
+  `Nat.floor ((1 / 4 - ε) * (2 * C * p.depth + C))` causal adversarial corruptions.
+* **Parametric instantiation:** proved by instantiating the general finite-block simulation
+  `constAlphabetBlockProtocol` (over arbitrary `[Fintype κ]`) at `κ = Unit` with a 5-ary tree code
+  from `exists_treeCode_constant_alphabet` and unboxing `Unit → Fin q` to `Fin q`, so the same
+  constructed `NoisyProtocol` object is proved both resilient and correct (`p.run x y` at both
+  parties).
+* **Section 5 manuscript repairs:** incorporates the `DelimSym.pad` fix for the Section 5.1 (p. 7)
+  `(R, 00)` typo and the `t(k - 1)` to `t(k - 2)` stride-2 grandparent-offset repair in Lemmas 7-8
+  (`delim_lemma7_stall`, `delim_lemma8_stride2`). -/
 theorem exists_constAlphabet_interactiveCoding {ε : ℝ} (hε0 : 0 < ε) (hε4 : ε < 1 / 4) :
     ∃ (q C : ℕ), 0 < q ∧ 0 < C ∧
       (q : ℝ) ≤ 2 * (36 : ℝ) ^ (1 / (2 * ε)) + 2 ∧
