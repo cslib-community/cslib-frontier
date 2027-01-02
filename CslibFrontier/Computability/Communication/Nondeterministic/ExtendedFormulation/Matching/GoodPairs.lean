@@ -14,40 +14,63 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 /-!
 # Good and small pairs and the `O(1 / k^2)` overlap bound
 
-This module formalizes intermediate good-pairs infrastructure for the exponential extension
-complexity lower bound on the matching polytope: the classification of partition-matching pairs
-into good, small, and bad pairs, together with the exclusive-probability comparison (Lemma 8),
-the combinatorial overlap argument (Lemma 9), and the good-pair and small-pair expectation
-bounds from T. Rothvoss, *The Matching Polytope Has Exponential Extension Complexity*, J. ACM
-64(6):1-19 (2017), `arXiv:1311.2369v4`, Sections 3.3-3.4 (pp. 11-14) and Section 3.6 (p. 16).
+This module provides matching-specific intermediate definitions and bounds for the exponential
+extension-complexity lower bound on the matching polytope: the classification of pairs `(T, H)`
+into good, small, and bad pairs, an exclusive-probability averaging bound, a combinatorial overlap
+argument, and good-pair and small-pair expectation bounds. These intermediate results follow the
+arguments in T. Rothvoss, *The Matching Polytope Has Exponential Extension Complexity*, J. ACM
+64(6):1-19 (2017), `arXiv:1311.2369v4`, Sections 3.3-3.4 (pp. 11-14) and Section 3.6 (p. 16)
+(cited here as source passages for the arguments).
+
+Three domain and scope differences relative to the source passages are recorded explicitly:
+
+* **Predicate domain:** in Rothvoss v4 (pp. 11-12, 16), the good/small/bad definitions are stated
+  for bipartite triples (`H ⊆ C × D` with `|H| = 3`), whereas `IsMGood`, `IsUGood`, `IsGood`,
+  `IsSmall`, `IsUBad`, `IsMBad`, and `IsBad` accept arbitrary edge finsets
+  `H : Finset (CompleteEdge (Fin P.n))`.
+* **Exclusive-probability bound:** the source argument in Rothvoss v4 (Section 3.3, Lemma 8, p. 12)
+  treats bipartite matchings of size three (`|H| = 3`), whereas `IsMGood.pMEx_bounds` holds for
+  every admissible odd size `ℓ` (`Odd ℓ` and `H ∈ bipartiteMatchings T.C T.D ℓ`).
+* **Indicator split before `(*)`:** on p. 12 of Rothvoss v4, the star `(*)` labels the subsequent
+  numerical bound (which incorporates the good-pair, small-pair, and bad-pair terms), whereas
+  `mu_three_le_good_add_small_add_bad` proves the preceding indicator inequality splitting
+  `mu P 3 R` into the good-pair, small-pair, and bad-pair expectation terms.
 
 ## Main definitions
 
 * `cdMatchings`, `cdMatchingsEx`: all `k`-matchings inside `E(C ∪ D)` (perfect matchings of
-  `C ∪ D`), and those whose `C × D` intersection equals a prescribed matching `H`.
-* `IsMGood`, `IsUGood`, `IsGood`: Rothvoss Definitions 1-2 (pp. 11-12) for matching-good,
-  cut-good, and good pairs `(T, H)`.
-* `IsSmall`, `IsUBad`, `IsMBad`, `IsBad`: small pairs (p. 12) and `U`-bad, `M`-bad, and bad
-  pairs (p. 16).
+  `C ∪ D`), and those whose `C × D` intersection equals a prescribed edge finset `H`.
+* `IsMGood`, `IsUGood`, `IsGood`: matching-good, cut-good, and good predicates on arbitrary edge
+  finsets `H : Finset (CompleteEdge (Fin P.n))`, following the bipartite-triple definitions in
+  Rothvoss v4 (Section 3.3, Definitions 1-2, pp. 11-12).
+* `IsSmall`, `IsUBad`, `IsMBad`, `IsBad`: small, `U`-bad, `M`-bad, and bad predicates on arbitrary
+  edge finsets `H : Finset (CompleteEdge (Fin P.n))`, following the bipartite-triple definitions in
+  Rothvoss v4 (Section 3.3, p. 12, and Section 3.6, p. 16).
 
 ## Main results
 
 * `pMEx_eq_avg_cdMatchingsEx`, `IsMGood.pMEx_bounds`: averaging `p_{M, T}(F)` over
-  `F ∈ cdMatchingsEx T H` yields Rothvoss Lemma 8 (p. 12):
-  `(1 / (1 + ε)) * p_{M, T}(H) ≤ p_{M, T}^{ex}(H) ≤ (1 + ε) * p_{M, T}(H)`.
-* `mu_three_le_good_add_small_add_bad`, `small_pair_expectation_le`: the Rothvoss `(*)` split
-  of `μ_3(R)` and the `2 ^ (-δ * m)` small-pair bound (p. 12).
+  `F ∈ cdMatchingsEx T H` gives the intermediate bound
+  `(1 / (1 + ε)) * p_{M, T}(H) ≤ p_{M, T}^{ex}(H) ≤ (1 + ε) * p_{M, T}(H)` for every admissible odd
+  size `ℓ` (following the size-three argument in Rothvoss v4, Section 3.3, Lemma 8, p. 12).
+* `mu_three_le_good_add_small_add_bad`, `small_pair_expectation_le`: the indicator inequality
+  splitting `μ_3(R)` into good, small, and bad expectation terms (the step preceding the starred
+  numerical bound `(*)` in Rothvoss v4, Section 3.3, p. 12) and the `2 ^ (-δ * m)` small-pair
+  expectation bound (p. 12).
 * `two_le_card_inter_of_pUEx_pos_of_isMGood`, `good_prob_le`: any two good `3`-submatchings
   `H, H' ⊆ F` of a `k`-matching `F ⊆ C × D` overlap in at least two edges when `μ_1(R) = 0`,
-  yielding Rothvoss Lemma 9 (p. 13): `Pr_{H ~ (F choose 3)}[IsGood R ε T H] ≤ 100 / k^2`.
+  yielding the intermediate fraction bound `Pr_{H ~ (F choose 3)}[IsGood R ε T H] ≤ 100 / k^2`
+  (following the counting argument in Rothvoss v4, Section 3.4, Lemma 9, p. 13).
 * `avgBipartiteMatching_eq_avg_powersetCard`, `good_pair_expectation_le`: double-counting
-  averaging over `3`-submatchings of `k`-matchings and Rothvoss Eq. (3) (pp. 13-14):
-  `E_T[E_{|H|=3}[1_GOOD * pMEx * pUEx]] ≤ (200 / k^2) * μ_k(R)` for `ε ≤ 1 / 8`.
+  averaging over `ℓ`-submatchings of `k`-matchings and the intermediate good-pair expectation
+  bound `E_T[E_{|H|=3}[1_GOOD * pMEx * pUEx]] ≤ (200 / k^2) * μ_k(R)` for `ε ≤ 1 / 8` (following
+  the averaging argument in Rothvoss v4, Section 3.4, Eq. (3), pp. 13-14).
 
 ## References
 
 * T. Rothvoss, *The Matching Polytope Has Exponential Extension Complexity*, J. ACM 64(6):1-19
-  (2017), `arXiv:1311.2369v4`, Sections 3.3-3.4 (pp. 11-14) and Section 3.6 (p. 16).
+  (2017), `arXiv:1311.2369v4`, Sections 3.3-3.4 (pp. 11-14) and Section 3.6 (p. 16) (source
+  passages for the arguments).
 * Builds on `Sampling.lean`, `Partition.lean`, and `Polytope.lean` in this directory
   (Samuel Schlesinger).
 -/
@@ -240,7 +263,8 @@ private theorem mallExtEx_eq_biUnion_cdMatchingsEx (T : RothvossPartition P)
       Finset.inter_eq_right.2 (bipartiteEdges_subset_internalEdges_union _ _)]
 
 /-- Exclusive probability `pMEx R T H` equals the uniform average of `pM R T F` over all
-`F ∈ cdMatchingsEx T H` (Rothvoss, Section 3.3, proof of Lemma 8, p. 12). -/
+`F ∈ cdMatchingsEx T H` for any edge finset `H : Finset (CompleteEdge (Fin P.n))`, following the
+averaging step in Rothvoss v4 (Section 3.3, proof of Lemma 8, p. 12). -/
 theorem pMEx_eq_avg_cdMatchingsEx (R : MatchingRectangle P) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) :
     pMEx R T H = (∑ F ∈ cdMatchingsEx T H, pM R T F) / ((cdMatchingsEx T H).card : ℝ) := by
@@ -279,49 +303,65 @@ section GoodSmallBad
 
 variable {P : RothvossParams}
 
-/-- **Rothvoss Definition 1** (`M`-good, Section 3.3, p. 11): `(T, H)` is `M`-good if
-`0 < (1 / (1 + ε)) * pM R T H ≤ pM R T F ≤ (1 + ε) * pM R T H` for every `k`-matching
-`F ∈ cdMatchings T` containing `H`. -/
+/-- Matching-good predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: `0 < (1 / (1 + ε)) * pM R T H` and
+`(1 / (1 + ε)) * pM R T H ≤ pM R T F ≤ (1 + ε) * pM R T H` for every `k`-matching
+`F ∈ cdMatchings T` containing `H`. Follows the `M`-good definition in Rothvoss v4 (Section 3.3,
+Definition 1, p. 11), whose source domain is bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsMGood (R : MatchingRectangle P) (ε : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   0 < (1 / (1 + ε)) * pM R T H ∧
     ∀ F ∈ cdMatchings T, H ⊆ F →
       (1 / (1 + ε)) * pM R T H ≤ pM R T F ∧ pM R T F ≤ (1 + ε) * pM R T H
 
-/-- **Rothvoss Definition 2** (`U`-good, Section 3.3, p. 12): `(T, H)` is `U`-good if
-`0 < (1 / (1 + ε)) * pUEx R T (V(H) ∩ C) ≤ pUEx R T C ≤ (1 + ε) * pUEx R T (V(H) ∩ C)`. -/
+/-- Cut-good predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`:
+`0 < (1 / (1 + ε)) * pUEx R T (V(H) ∩ C) ≤ pUEx R T C ≤ (1 + ε) * pUEx R T (V(H) ∩ C)`.
+Follows the `U`-good definition in Rothvoss v4 (Section 3.3, Definition 2, p. 12), whose source
+domain is bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsUGood (R : MatchingRectangle P) (ε : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   0 < (1 / (1 + ε)) * pUEx R T (incidentVertices H ∩ T.C) ∧
     (1 / (1 + ε)) * pUEx R T (incidentVertices H ∩ T.C) ≤ pUEx R T T.C ∧
     pUEx R T T.C ≤ (1 + ε) * pUEx R T (incidentVertices H ∩ T.C)
 
-/-- A pair `(T, H)` is **good** if it is both `M`-good and `U`-good (Rothvoss, Section 3.3,
-p. 12). -/
+/-- Good-pair predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: holds iff `(T, H)` is both `M`-good and `U`-good.
+Follows the good-pair definition in Rothvoss v4 (Section 3.3, p. 12), whose source domain is
+bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsGood (R : MatchingRectangle P) (ε : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   IsMGood R ε T H ∧ IsUGood R ε T H
 
-/-- A pair `(T, H)` is **small** at exponent `δ` if either `pMEx R T H ≤ 2 ^ (-δ * m)` or
-`pUEx R T (V(H) ∩ C) ≤ 2 ^ (-δ * m)` (Rothvoss, Section 3.3, p. 12). -/
+/-- Small-pair predicate at exponent `δ` on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: holds iff `pMEx R T H ≤ 2 ^ (-δ * m)` or
+`pUEx R T (V(H) ∩ C) ≤ 2 ^ (-δ * m)`. Follows the small-pair definition in Rothvoss v4
+(Section 3.3, p. 12), whose source domain is bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsSmall (R : MatchingRectangle P) (δ : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   pMEx R T H ≤ (2 : ℝ) ^ (-δ * (P.m : ℝ)) ∨
     pUEx R T (incidentVertices H ∩ T.C) ≤ (2 : ℝ) ^ (-δ * (P.m : ℝ))
 
-/-- A pair `(T, H)` is **`U`-bad** if it is neither small nor `U`-good (Rothvoss, Section 3.6,
-p. 16). -/
+/-- `U`-bad predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: holds iff `(T, H)` is neither small nor `U`-good.
+Follows the `U`-bad definition in Rothvoss v4 (Section 3.6, p. 16), whose source domain is
+bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsUBad (R : MatchingRectangle P) (ε δ : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   ¬ IsSmall R δ T H ∧ ¬ IsUGood R ε T H
 
-/-- A pair `(T, H)` is **`M`-bad** if it is neither small nor `M`-good (Rothvoss, Section 3.6,
-p. 16). -/
+/-- `M`-bad predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: holds iff `(T, H)` is neither small nor `M`-good.
+Follows the `M`-bad definition in Rothvoss v4 (Section 3.6, p. 16), whose source domain is
+bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsMBad (R : MatchingRectangle P) (ε δ : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   ¬ IsSmall R δ T H ∧ ¬ IsMGood R ε T H
 
-/-- A pair `(T, H)` is **bad** if it is neither small nor good (Rothvoss, Section 3.3, p. 12). -/
+/-- Bad-pair predicate on a partition `T` and arbitrary edge finset
+`H : Finset (CompleteEdge (Fin P.n))`: holds iff `(T, H)` is neither small nor good.
+Follows the bad-pair definition in Rothvoss v4 (Section 3.3, p. 12), whose source domain is
+bipartite triples `H ⊆ C × D` (`|H| = 3`). -/
 def IsBad (R : MatchingRectangle P) (ε δ : ℝ) (T : RothvossPartition P)
     (H : Finset (CompleteEdge (Fin P.n))) : Prop :=
   ¬ IsSmall R δ T H ∧ ¬ IsGood R ε T H
@@ -386,9 +426,11 @@ private theorem pos_factors_of_one_div_mul_pos {a b : ℝ} (hb : 0 ≤ b)
   have ha_inv : 0 < 1 / a := pos_of_mul_pos_left h hb_pos.le
   exact ⟨one_div_pos.1 ha_inv, hb_pos⟩
 
-/-- **Rothvoss Lemma 8** (Section 3.3, p. 12): if `(T, H)` is `M`-good for an odd-cardinality
-bipartite matching `H ∈ bipartiteMatchings T.C T.D ℓ`, then
-`(1 / (1 + ε)) * pM R T H ≤ pMEx R T H ≤ (1 + ε) * pM R T H`. -/
+/-- Matching-specific intermediate exclusive-probability bound: if `(T, H)` is `M`-good for an
+odd-cardinality bipartite matching `H ∈ bipartiteMatchings T.C T.D ℓ`, then
+`(1 / (1 + ε)) * pM R T H ≤ pMEx R T H ≤ (1 + ε) * pM R T H`. Follows the averaging argument in
+Rothvoss v4 (Section 3.3, Lemma 8, p. 12), where the source statement treats size three
+(`|H| = 3`) whereas this Lean bound covers every admissible odd size `ℓ`. -/
 theorem IsMGood.pMEx_bounds {R : MatchingRectangle P} {ε : ℝ} {T : RothvossPartition P}
     {ℓ : ℕ} (hℓ_odd : Odd ℓ) {H : Finset (CompleteEdge (Fin P.n))}
     (hH : H ∈ bipartiteMatchings T.C T.D ℓ) (hgood : IsMGood R ε T H) :
@@ -422,7 +464,8 @@ private theorem isGood_or_isSmall_or_isBad (R : MatchingRectangle P) (ε δ : �
     · exact .inr (.inl hS)
     · exact .inr (.inr ⟨hS, hG⟩)
 
-/-- A pair `(T, H)` is bad iff it is `U`-bad or `M`-bad (Rothvoss, Section 3.6, p. 16). -/
+/-- An arbitrary edge-finset pair `(T, H)` is bad iff it is `U`-bad or `M`-bad, matching the
+decomposition used for bipartite triples in Rothvoss v4 (Section 3.6, p. 16). -/
 theorem isBad_iff_isUBad_or_isMBad (R : MatchingRectangle P) (ε δ : ℝ)
     (T : RothvossPartition P) (H : Finset (CompleteEdge (Fin P.n))) :
     IsBad R ε δ T H ↔ IsUBad R ε δ T H ∨ IsMBad R ε δ T H := by
@@ -438,8 +481,11 @@ private theorem one_le_good_add_small_add_bad (R : MatchingRectangle P) (ε δ :
     split_ifs <;> simp_all
 
 open scoped Classical in
-/-- Rothvoss Eq. `(*)` decomposition (Section 3.3, p. 12): `μ_3(R)` is bounded above by the sum of
-the good-pair, small-pair, and bad-pair expectations. -/
+/-- Matching-specific intermediate indicator inequality: `μ_3(R)` is bounded above by the sum of
+the good-pair, small-pair, and bad-pair expectations over uniform partitions `T` and bipartite
+triples `H`. In Rothvoss v4 (Section 3.3, p. 12), this is the indicator inequality immediately
+preceding the starred display `(*)`, which labels the subsequent numerical bound incorporating
+the good-pair, small-pair, and bad-pair terms. -/
 theorem mu_three_le_good_add_small_add_bad (R : MatchingRectangle P) (ε δ : ℝ) :
     mu P 3 R ≤
       avgPartition P (fun T => avgBipartiteMatching T 3 fun H =>
@@ -476,8 +522,9 @@ private theorem pMEx_mul_pUEx_le_of_isSmall {R : MatchingRectangle P} {δ : ℝ}
       _ ≤ (2 : ℝ) ^ (-δ * (P.m : ℝ)) := hU
 
 open scoped Classical in
-/-- **Small-pair expectation bound** (Rothvoss, Section 3.3, p. 12): the expected contribution of
-small pairs to `μ_3(R)` is at most `2 ^ (-δ * m)`. -/
+/-- Matching-specific intermediate small-pair expectation bound: the expected contribution of small
+pairs `(T, H)` to `μ_3(R)` is at most `2 ^ (-δ * m)`, following the small-pair estimate in
+Rothvoss v4 (Section 3.3, p. 12). -/
 theorem small_pair_expectation_le (R : MatchingRectangle P) (δ : ℝ) :
     avgPartition P (fun T => avgBipartiteMatching T 3 fun H =>
       (if IsSmall R δ T H then (1 : ℝ) else 0) * pMEx R T H *
@@ -727,10 +774,11 @@ private theorem card_inter_cutEdges_eq_one_of_edge_in_C {T : RothvossPartition P
     (mem_mallRespect_iff.1 hM).1.isMatching.eq_of_mem
       (Finset.mem_inter.1 h₁).1 (Finset.mem_inter.1 h₂).1 (hcov e₁ h₁) (hcov e₂ h₂)) hge
 
-/-- **Core combinatorial overlap lemma** (Rothvoss, Section 3.4, proof of Lemma 9, p. 13):
-if `μ_1(R) = 0`, `F ∈ bipartiteMatchings T.C T.D P.k`, and `H, H' ⊆ F` are `3`-submatchings with
+/-- Matching-specific intermediate overlap bound: if `μ_1(R) = 0`,
+`F ∈ bipartiteMatchings T.C T.D P.k`, and `H, H' ⊆ F` are `3`-submatchings with
 `0 < pUEx R T (V(H) ∩ C)` (in particular `IsUGood R ε T H`) and `IsMGood R ε T H'`, then
-`2 ≤ (H ∩ H').card`. -/
+`2 ≤ (H ∩ H').card`, following the overlap argument in Rothvoss v4 (Section 3.4, proof of
+Lemma 9, p. 13). -/
 theorem two_le_card_inter_of_pUEx_pos_of_isMGood {R : MatchingRectangle P} {ε : ℝ}
     (hR : mu P 1 R = 0) {T : RothvossPartition P} {F H H' : Finset (CompleteEdge (Fin P.n))}
     (hF : F ∈ bipartiteMatchings T.C T.D P.k)
@@ -807,9 +855,10 @@ private theorem three_mul_div_choose_three_le {k : ℕ} (hk : 7 ≤ k) :
   exact_mod_cast hnat
 
 open scoped Classical in
-/-- **Rothvoss Lemma 9** (Section 3.4, p. 13): for any rectangle `R` with `μ_1(R) = 0`, any
-partition `T`, and any `k`-matching `F ∈ bipartiteMatchings T.C T.D P.k`, at most a
-`100 / k^2` fraction of `3`-submatchings `H ⊆ F` are good. -/
+/-- Matching-specific intermediate good-submatching fraction bound: for any rectangle `R` with
+`μ_1(R) = 0`, any partition `T`, and any `k`-matching `F ∈ bipartiteMatchings T.C T.D P.k`, at
+most a `100 / k^2` fraction of `3`-submatchings `H ⊆ F` satisfy `IsGood R ε T`, following the
+counting argument in Rothvoss v4 (Section 3.4, Lemma 9, p. 13). -/
 theorem good_prob_le {R : MatchingRectangle P} (hR : mu P 1 R = 0) (ε : ℝ)
     {T : RothvossPartition P} {F : Finset (CompleteEdge (Fin P.n))}
     (hF : F ∈ bipartiteMatchings T.C T.D P.k) :
@@ -974,9 +1023,10 @@ private theorem good_term_le_two_mul {R : MatchingRectangle P} {ε : ℝ} (hε :
           mul_le_mul_of_nonneg_right hcube (mul_nonneg (pM_nonneg R T F) (pU_nonneg R T T.C))
 
 open scoped Classical in
-/-- **Rothvoss Eq. (3)** (Section 3.4, pp. 13-14): for any rectangle `R` with `μ_1(R) = 0` and
-`ε ≤ 1 / 8`, the expected contribution of good pairs to `μ_3(R)` is at most
-`(200 / k^2) * μ_k(R)`. -/
+/-- Matching-specific intermediate good-pair expectation bound: for any rectangle `R` with
+`μ_1(R) = 0` and `ε ≤ 1 / 8`, the expected contribution of good pairs to `μ_3(R)` is at most
+`(200 / k^2) * μ_k(R)`, following the averaging argument in Rothvoss v4 (Section 3.4, Eq. (3),
+pp. 13-14). -/
 theorem good_pair_expectation_le {R : MatchingRectangle P} (hR : mu P 1 R = 0)
     {ε : ℝ} (hε : ε ≤ 1 / 8) :
     avgPartition P (fun T => avgBipartiteMatching T 3 fun H =>
