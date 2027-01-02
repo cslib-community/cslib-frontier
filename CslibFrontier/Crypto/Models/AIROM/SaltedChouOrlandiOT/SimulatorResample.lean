@@ -20,11 +20,6 @@ Isolates the single-coordinate (`abs_single_branch_resample_le`) and two-coordin
 (`abs_two_branch_resample_le`) bit-fixing resampling and identical-until-bad steps used by
 `SimulatorCoupling.lean` to couple `saltedCoOtRealLoop` and `saltedCoOtSimLoop`.
 
-## Main definitions
-
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.coOtStage2Bad`: stage-2 bad-query predicate triggering
-  when the second sender key is queried after the first key was latched.
-
 ## Main results
 
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.abs_single_branch_resample_le`: resampling one unfixed

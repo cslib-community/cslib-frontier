@@ -15,7 +15,8 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.Latch
 
 Defines the key-value trace handler `coOtKeyLog`, the stage-2 adaptive interception handler
 `coOtInterceptHandler`, the 5-mode `2 * T`-query Square-DH extractor `coOtSimToSqDH`, its query
-bound `isQueryBounded_coOtSimToSqDH`, and basic execution identities used by `SimulatorExtract`.
+bound `isQueryBounded_coOtSimToSqDH`, and basic execution identities used by `SimulatorIntercept`
+and `SimulatorExtract`.
 
 ## Main definitions
 

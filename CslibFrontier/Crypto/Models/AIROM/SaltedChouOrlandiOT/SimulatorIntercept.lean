@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.SimulatorExtractDefs
 import CslibFrontier.Crypto.Models.AIROM.SaltedChouOrlandiOT.Helpers
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Stage-2 Interception and Latch-to-Trace Bounds for Salted Chou-Orlandi OT
@@ -24,10 +23,14 @@ Reusable stage-2 bounds consumed by `SimulatorExtract.lean`:
   `withLatch` both-key bad event by a sum over interception step indices `(i, j)`.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.intercept_pair_le_diff`: converts a successful
   interception pair into a Square-DH difference output match.
+* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.stage2_neither_le_sum_diff`: combines
+  `stage2_none_le_sum_intercept` and `intercept_pair_le_diff` across two uniform ciphertext samples
+  for extractor modes 3 and 4.
 * `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.eval_latch_le_sum_trace_diff`: converts a single-key
   stage-2 latch hit into a sum over `coOtTrace` log indices.
-* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.withLatch_zero_queries_false`: generic `Oracle.Latch`
-  bound showing any `0`-query-bounded program leaves `withLatch` unflagged with probability `0`.
+* `Cslib.Crypto.AIROM.SaltedChouOrlandiOT.withLatch_zero_queries_false`: shows any `0`-query-bounded
+  `SaltedCoOtDomain Salt G -> BitString mLen` program leaves `withLatch` unflagged with probability
+  `0`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedChouOrlandiOT
@@ -38,7 +41,7 @@ open scoped ENNReal Probability
 section Helpers
 
 /-- Swap the innermost sum of a triple finite sum to the outside. -/
-public theorem sum_swap_inner {ι₁ ι₂ ι₃ : Type} (s₁ : Finset ι₁) (s₂ : Finset ι₂)
+private theorem sum_swap_inner {ι₁ ι₂ ι₃ : Type} (s₁ : Finset ι₁) (s₂ : Finset ι₂)
     (s₃ : Finset ι₃) (f : ι₁ → ι₂ → ι₃ → ℝ≥0∞) :
     ∑ i ∈ s₁, ∑ j ∈ s₂, ∑ a ∈ s₃, f i j a = ∑ a ∈ s₃, ∑ i ∈ s₁, ∑ j ∈ s₂, f i j a := by
   calc ∑ i ∈ s₁, ∑ j ∈ s₂, ∑ a ∈ s₃, f i j a
@@ -47,7 +50,7 @@ public theorem sum_swap_inner {ι₁ ι₂ ι₃ : Type} (s₁ : Finset ι₁) (
     _ = ∑ a ∈ s₃, ∑ i ∈ s₁, ∑ j ∈ s₂, f i j a := Finset.sum_comm
 
 /-- Evaluate a `ProbComp.unifFin m` bind at `true` as a uniform average over `Fin (m + 1)`. -/
-public theorem eval_bind_unifFin_apply {m : ℕ} (f : Fin (m + 1) → ProbComp Bool) :
+private theorem eval_bind_unifFin_apply {m : ℕ} (f : Fin (m + 1) → ProbComp Bool) :
     ProbComp.eval (ProbComp.unifFin m >>= f) true =
       (((m + 1 : ℕ) : ℝ≥0∞)⁻¹) * ∑ a : Fin (m + 1), ProbComp.eval (f a) true := by
   rw [ProbComp.eval_bind, ProbComp.eval_unifFin, PMF.bind_apply, tsum_fintype, Finset.mul_sum]
@@ -60,25 +63,16 @@ public theorem bind_apply_le_sum {α β ι : Type} (μ : PMF α) (s : Finset ι)
     (f : α → PMF β) (g : ι → α → PMF β) (b : β)
     (h : ∀ a ∈ μ.support, f a b ≤ ∑ i ∈ s, g i a b) :
     μ.bind f b ≤ ∑ i ∈ s, μ.bind (g i) b := by
-  classical
-  induction s using Finset.induction_on with
-  | empty =>
-    simpa [PMF.bind_apply] using Probability.PMF.bind_apply_le_on_support μ
-      (c := 0) (fun a ha => by simpa using h a ha)
-  | insert i s hi ih =>
-    simp only [PMF.bind_apply, Finset.sum_insert hi]
-    rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable, ← tsum_add]
-    refine tsum_le_tsum fun a => ?_
-    by_cases ha : a ∈ μ.support
-    · have ha' := h a ha
-      simp only [Finset.sum_insert hi] at ha'
-      rw [← Finset.mul_sum, ← mul_add]
-      exact mul_le_mul_right ha' _
-    · rw [(μ.apply_eq_zero_iff a).mpr ha]
-      simp only [zero_mul, Finset.sum_const_zero, zero_add, le_rfl]
+  simp only [PMF.bind_apply]
+  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+  refine tsum_le_tsum fun a => ?_
+  by_cases ha : a ∈ μ.support
+  · rw [← Finset.mul_sum]
+    exact mul_le_mul_right (h a ha) _
+  · simp [(μ.apply_eq_zero_iff a).mpr ha]
 
-/-- Generic `Oracle.Latch` lemma: a `0`-query-bounded program run under `withLatch` from an
-unflagged state `(s0, false)` outputs `true` with probability `0`. -/
+/-- A `0`-query-bounded program over oracle `SaltedCoOtDomain Salt G -> BitString mLen` run under
+`OracleComp.withLatch` from an unflagged state `(s0, false)` outputs `true` with probability `0`. -/
 public theorem withLatch_zero_queries_false {Salt G α σ : Type} {mLen : ℕ}
     (H : SaltedCoOtDomain Salt G → BitString mLen)
     (handler : SaltedCoOtDomain Salt G →
@@ -107,7 +101,7 @@ end Helpers
 
 section InterceptBounds
 
-variable {Salt G : Type} {q mLen : ℕ}
+variable {Salt G : Type} {mLen : ℕ}
 
 private theorem coOtSimStage2Handler_some_eq [DecidableEq Salt] [DecidableEq G]
     (q0 q1 : SaltedCoOtDomain Salt G) (pad0 pad1 : BitString mLen) (c : Bool)
@@ -299,11 +293,63 @@ public theorem intercept_pair_le_diff [DecidableEq Salt] [Zero G] [Sub G] [Decid
       and_self, decide_true, PMF.pure_apply_self, le_rfl]
   · simp only [decide_eq_false hhit, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_le]
 
+/-- Bound the stage-2 `withLatch` both-key bad event under two uniform ciphertext samples by the
+sum of ordered `coOtInterceptHandler` DH-difference hits (extractor modes 3 and 4). -/
+public theorem stage2_neither_le_sum_diff [DecidableEq Salt] [Zero G] [Sub G] [DecidableEq G]
+    {α : Type} (H : SaltedCoOtDomain Salt G → BitString mLen)
+    (q0 q1 : SaltedCoOtDomain Salt G) (hne : q0 ≠ q1) (m0 m1 : BitString mLen)
+    (target : G) (hdiff : coOtDomDhElem q0 - coOtDomDhElem q1 = target) (t : ℕ)
+    (prog : SaltedCoOtCiphertext mLen →
+      ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
+    (hprog : ∀ ct, (prog ct).IsQueryBounded (t + 1)) :
+    ProbComp.eval ((ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct0 =>
+        ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct1 =>
+          (ProbOracleComp.simulateState (OracleComp.withLatch
+            (coOtSimStage2Handler q0 q1 (ct0 + m0) (ct1 + m1))
+            (fun extracted x _ _ => coOtStage2Bad q0 q1 extracted x))
+            (prog ⟨ct0, ct1⟩)).run (none, false) >>= fun (_, (_, bad)) => pure bad).run
+              fun x => pure (H x)) true ≤
+      ∑ i : Fin (t + 1), ∑ j : Fin (t + 1),
+        (ProbComp.eval ((ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct0 =>
+          ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct1 =>
+            (ProbOracleComp.simulateState (coOtInterceptHandler i.val j.val (ct0 + m0))
+              (prog ⟨ct0, ct1⟩)).run ⟨0, none, none⟩ >>= fun (_, st') =>
+                pure (decide (coOtOptDhElem st'.first - coOtOptDhElem st'.second = target))).run
+                  fun x => pure (H x)) true +
+        ProbComp.eval ((ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct0 =>
+          ProbOracleComp.sample ($ᵗ BitString mLen) >>= fun ct1 =>
+            (ProbOracleComp.simulateState (coOtInterceptHandler i.val j.val (ct1 + m1))
+              (prog ⟨ct0, ct1⟩)).run ⟨0, none, none⟩ >>= fun (_, st') =>
+                pure (decide (coOtOptDhElem st'.second - coOtOptDhElem st'.first = target))).run
+                  fun x => pure (H x)) true) := by
+  have hlift (f : BitString mLen → PMF Bool) (g1 g2 : Fin (t + 1) → Fin (t + 1) → _ → PMF Bool)
+      (h : ∀ ct, f ct true ≤ ∑ i, ∑ j, (g1 i j ct true + g2 i j ct true)) :
+      (PMF.uniformOfFintype (BitString mLen)).bind f true ≤
+        ∑ i, ∑ j, ((PMF.uniformOfFintype _).bind (g1 i j) true +
+          (PMF.uniformOfFintype _).bind (g2 i j) true) := by
+    simpa [Fintype.sum_sum_type, Fintype.sum_prod_type, Finset.sum_add_distrib] using
+      bind_apply_le_sum (PMF.uniformOfFintype _) Finset.univ f
+        (Sum.elim (fun p : Fin (t + 1) × Fin (t + 1) => g1 p.1 p.2)
+          (fun p : Fin (t + 1) × Fin (t + 1) => g2 p.1 p.2)) true fun ct _ =>
+          (h ct).trans_eq (by
+            simp [Fintype.sum_sum_type, Fintype.sum_prod_type, Finset.sum_add_distrib])
+  simp only [run_bind, run_sample, ProbComp.eval_bind, ProbComp.eval_uniform]
+  refine hlift _ _ _ fun ct0 => hlift _ _ _ fun ct1 => ?_
+  have h0 := stage2_none_le_sum_intercept H q0 q1 hne (ct0 + m0) (ct1 + m1) t
+    (prog ⟨ct0, ct1⟩) (hprog ⟨ct0, ct1⟩) 0 (by omega)
+  simp only [Nat.zero_le, Finset.filter_true, run_bind, run_pure, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_apply] at h0 ⊢
+  exact h0.trans (Finset.sum_le_sum fun _ _ => Finset.sum_le_sum fun _ _ => add_le_add
+    (by simpa only [← PMF.bind_apply, PMF.pure_bind, Bool.false_eq_true, ↓reduceIte] using
+      intercept_pair_le_diff _ q0 q1 target hdiff false)
+    (by simpa only [← PMF.bind_apply, PMF.pure_bind, ↓reduceIte] using
+      intercept_pair_le_diff _ q0 q1 target hdiff true))
+
 /-- Convert a stage-2 single-key `latchHandler` hit into a sum over `coOtTrace` log indices. -/
-public theorem eval_latch_le_sum_trace_diff [DecidableEq Salt] [AddCommGroup G]
-    [Module (ZMod q) G] [DecidableEq G] {α : Type}
-    (g : G) (a : ZMod q) (H : SaltedCoOtDomain Salt G → BitString mLen)
-    (q0 q1 : SaltedCoOtDomain Salt G) (hdiff : coOtDomDhElem q0 - coOtDomDhElem q1 = (a * a) • g)
+public theorem eval_latch_le_sum_trace_diff [DecidableEq Salt] [Zero G] [Sub G]
+    [DecidableEq G] {α : Type} (H : SaltedCoOtDomain Salt G → BitString mLen)
+    (q0 q1 : SaltedCoOtDomain Salt G) (target : G)
+    (hdiff : coOtDomDhElem q0 - coOtDomDhElem q1 = target)
     (t : ℕ) (p : ProbOracleComp (fun _ : SaltedCoOtDomain Salt G => BitString mLen) α)
     (hp : p.IsQueryBounded (t + 1)) (flip : Bool) :
     let qHit := if flip then q0 else q1
@@ -316,7 +362,7 @@ public theorem eval_latch_le_sum_trace_diff [DecidableEq Salt] [AddCommGroup G]
         ProbComp.eval (((ProbOracleComp.simulateState coOtTrace p).run [] >>= fun (_, log2) =>
           let dhs2 := log2.map coOtDomDhElem
           pure (decide ((if flip then dhs2.getD j.val 0 - coOtDomDhElem q1
-            else coOtDomDhElem q0 - dhs2.getD j.val 0) = (a * a) • g))).run
+            else coOtDomDhElem q0 - dhs2.getD j.val 0) = target))).run
               fun x => pure (H x)) true := by
   intro qHit
   have hlat := run_latch_eq_map_trace H qHit p []

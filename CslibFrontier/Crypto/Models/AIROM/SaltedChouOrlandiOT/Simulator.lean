@@ -108,11 +108,7 @@ private theorem realSim_pointwise_slice_le [Fintype Salt] [DecidableEq Salt] [Ad
         pure (decide (out = (p.2 * p.2) • g)))] := by positivity
   by_cases hp : ∃ t : SaltedCoOtTag G, (p.1, t) ∈ O.fixed ∧ t.senderMsg = p.2 • g
   · rw [ite_eq_left hp]
-    have hnn2 : 0 ≤ if (p.2 * p.2) • g = 0 then (1 : ℝ) else 0 := by
-      by_cases hz : (p.2 * p.2) • g = 0
-      · rw [ite_eq_left hz]
-        norm_num
-      · rw [ite_eq_right hz]
+    have hnn2 : 0 ≤ if (p.2 * p.2) • g = 0 then (1 : ℝ) else 0 := by split_ifs <;> norm_num
     linarith
   · by_cases hz : (p.2 * p.2) • g = 0
     · rw [ite_eq_right hp, ite_eq_left hz]
