@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-! Exercise the randomized SH interface at power `1 / 2` from an ordinary module client. -/
 
@@ -156,3 +155,37 @@ example : ∃ (q : ℝ) (width : Bool → ℕ) (verify : Bool × List Bool → B
   · have he := hno false (by simp)
     convert he using 1
     norm_num [Bool.toNat]
+
+-- PTM compilation guarantees Boolean output support on all inputs (including off-promise inputs)
+-- and symmetric rejection probability lower bounds on `Q.no`.
+example :
+    ∃ (e c : ℕ) (clock : List Bool → ℕ) (k : ℕ) (State : Type) (_ : Finite State)
+      (machine : Turing.MultiTapePTM k Bool State),
+      (∀ w, (clock w : ℝ) ≤ c * (((encBits w).length + 1 : ℝ) ^ e) + c) ∧
+      (∀ w, ∀ out ∈ (Cslib.ProbComp.eval (machine.runClosed (clock w) (encBits w))).support,
+          out = [true] ∨ out = [false]) ∧
+      (1 - (0 : ℝ) ≤
+          ((Cslib.ProbComp.eval (machine.runClosed (clock []) (encBits []))) [true]).toReal ∧
+        ((Cslib.ProbComp.eval (machine.runClosed (clock []) (encBits []))) [false]).toReal ≤ 0) ∧
+      (((Cslib.ProbComp.eval (machine.runClosed (clock [true]) (encBits [true]))) [true]).toReal ≤
+          1 / 2 ∧
+        1 - (1 / 2 : ℝ) ≤
+          ((Cslib.ProbComp.eval (machine.runClosed (clock [true]) (encBits [true])))
+            [false]).toReal) := by
+  let Q : PromiseProblem (List Bool) := ⟨{[]}, {[true]}, by simp⟩
+  have hP : Q ∈ PromiseP encBits := mem_PromiseP_iff.mpr
+    ⟨List.isEmpty, ComputableInPolyTime.bitsIsEmpty,
+      fun _ h => by
+        obtain rfl : _ = [] := h
+        rfl,
+      fun _ h => by
+        obtain rfl : _ = [true] := h
+        rfl⟩
+  obtain ⟨e, hsol⟩ := (SolvesPromiseInExpTime.of_mem_PromiseP (μ := fun _ => 0)
+    hP).solvesWithErrorInExpTime le_rfl ErrorModel.coRP
+  obtain ⟨c, clock, k, State, hfin, machine, hclk, -, hsupp, hyes, hno⟩ :=
+    exists_ptm_of_solvesWithErrorInTimeO (fun _ => by positivity) hsol
+  refine ⟨e, c, clock, k, State, hfin, machine, fun w => ?_, hsupp, ?_, ?_⟩
+  · simpa only [Nat.cast_zero, mul_zero, Real.rpow_zero, one_mul] using hclk w
+  · simpa only [ErrorModel.coRP, ErrorModel.oneSidedCoRP] using hyes [] rfl
+  · simpa only [ErrorModel.coRP, ErrorModel.oneSidedCoRP] using hno [true] rfl
