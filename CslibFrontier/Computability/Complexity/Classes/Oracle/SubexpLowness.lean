@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.NthRoot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
 import CslibFrontier.Foundations.Data.Nat.NthRootGrowth
 import CslibFrontier.Tactic.PolyTime
@@ -53,13 +54,6 @@ open Filter _root_.Turing _root_.Turing.MultiTapeTM _root_.Turing.MultiTapePTM
 
 /-! ### Subexponential witness sizing and replay verifier -/
 
-private theorem poly_eval_le_coeff_sum (p : Polynomial ℕ) (n : ℕ) :
-    p.eval n ≤ (∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i) * (n + 1) ^ p.natDegree := by
-  rw [Polynomial.eval_eq_sum_range, Finset.sum_mul]
-  exact Finset.sum_le_sum fun i hi => Nat.mul_le_mul_left _
-    ((Nat.pow_le_pow_left (Nat.le_succ n) i).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos n) (Nat.lt_succ_iff.mp (Finset.mem_range.mp hi))))
-
 private theorem eventually_poly_eval_le_pow_succ (p : Polynomial ℕ) :
     ∀ᶠ n : ℕ in atTop, p.eval n ≤ n ^ (p.natDegree + 1) := by
   set Cp : ℕ := ∑ i ∈ Finset.range (p.natDegree + 1), p.coeff i
@@ -67,7 +61,7 @@ private theorem eventually_poly_eval_le_pow_succ (p : Polynomial ℕ) :
   have h1 : Cp * 2 ^ p.natDegree ≤ n := le_trans (le_max_left _ _) hn
   have h2 : 1 ≤ n := le_trans (le_max_right _ _) hn
   calc p.eval n ≤ Cp * (2 * n) ^ p.natDegree := by
-        refine (poly_eval_le_coeff_sum p n).trans ?_
+        refine (Cslib.ForMathlib.Polynomial.eval_le_coeff_sum_mul_pow p n).trans ?_
         gcongr
         omega
     _ = Cp * 2 ^ p.natDegree * n ^ p.natDegree := by rw [mul_pow, mul_assoc]
@@ -105,7 +99,8 @@ private theorem exists_witness_shift {r₂ r₃ : ℕ} (hr₂ : 0 < r₂) (hr₂
     have hpow1 : 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ ≤ 2 * 2 ^ Nat.nthRoot r₃ n := by
       simpa [pow_succ'] using Nat.pow_le_pow_right (by norm_num) hceil
     have hleft : p.eval n + 1 ≤ (Cp + 1) * (n + 1) ^ p.natDegree := by
-      have hle : p.eval n ≤ Cp * (n + 1) ^ p.natDegree := poly_eval_le_coeff_sum p n
+      have hle : p.eval n ≤ Cp * (n + 1) ^ p.natDegree :=
+        Cslib.ForMathlib.Polynomial.eval_le_coeff_sum_mul_pow p n
       have hp1 : 1 ≤ (n + 1) ^ p.natDegree := Nat.one_le_pow _ _ (Nat.succ_pos n)
       nlinarith
     have hright : c * 2 ^ ⌈((p.eval n : ℕ) : ℝ) ^ δ⌉₊ + c + 1 ≤

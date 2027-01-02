@@ -242,7 +242,10 @@ theorem preservesFiniteness_generated (hg : ∀ a, g a ≠ []) (hf : ∀ a, [] �
   obtain ⟨x, hx, hx'⟩ := mem_outputs_generated.mp hy
   exact hx.sameIndex (fun a h0 => hg a (mem_singleton_language.mp h0).symm) hf hx'
 
-private theorem isEncoding_fin_of_reverse {F : α → Language β} {l : List α} {v : List β}
+/-- Reading a finite encoding over the reversed languages backwards gives an encoding of the
+reversed word. -/
+theorem _root_.Cslib.Language.WordSchema.isEncoding_fin_of_reverse {F : α → Language β}
+    {l : List α} {v : List β}
     (h : WordSchema.IsEncoding (fun a => (F a).reverse) (.fin l) (.fin v)) :
     WordSchema.IsEncoding F (.fin l.reverse) (.fin v.reverse) := by
   obtain ⟨w, hw, hwv⟩ := WordSchema.isEncoding_fin_iff.mp h
@@ -252,6 +255,14 @@ private theorem isEncoding_fin_of_reverse {F : α → Language β} {l : List α}
     ⟨(vs.map List.reverse).reverse, ?_, List.reverse_flatten.symm⟩, rfl⟩
   rw [List.forall₂_reverse_iff, List.forall₂_map_right_iff]
   exact hvs.imp fun a y hy => hy
+
+/-- A finite encoding, read backwards, is an encoding of the reversed word over the reversed
+languages: `isEncoding_fin_of_reverse` for the reversed languages, by double reversal. -/
+theorem _root_.Cslib.Language.WordSchema.isEncoding_fin_reverse {F : α → Language β}
+    {l : List α} {v : List β} (h : WordSchema.IsEncoding F (.fin l) (.fin v)) :
+    WordSchema.IsEncoding (fun a => (F a).reverse) (.fin l.reverse) (.fin v.reverse) :=
+  WordSchema.isEncoding_fin_of_reverse (F := fun a => (F a).reverse) <| by
+    simpa only [Language.reverse_reverse] using h
 
 /-- A finite encoding of a right-infinite word schema encodes every long enough prefix. -/
 private theorem exists_isEncoding_take {F : α → Language β} {s : ωSequence α} {w : List β}
@@ -292,8 +303,8 @@ theorem outputs_toChannel_generated (y : WordSchema β) :
           subst h h'
           obtain ⟨N, hN⟩ := exists_isEncoding_take hz
           obtain ⟨N', hN'⟩ := exists_isEncoding_take hz'
-          exact ⟨_, isEncoding_fin_of_reverse (hN _ (le_max_left N N')),
-            isEncoding_fin_of_reverse (hN' _ (le_max_right N N'))⟩
+          exact ⟨_, WordSchema.isEncoding_fin_of_reverse (hN _ (le_max_left N N')),
+            WordSchema.isEncoding_fin_of_reverse (hN' _ (le_max_right N N'))⟩
         · simp [reverse] at h'
       · simp [reverse] at h
     · obtain ⟨y₀, h, -⟩ := hx

@@ -175,21 +175,14 @@ theorem EndsWithZeroOnes.unique {F : ℤ → Option Bool} {k k' : ℕ} (h : Ends
     rw [h₂' _ (by omega)] at this
     simp at this
 
-theorem EndsWithZeroOnes.exists_lastLetterAt {F : ℤ → Option Bool} {k : ℕ}
-    (h : EndsWithZeroOnes F k) : ∃ p a, LastLetterAt F p a := by
-  obtain ⟨q, h₀, h₁, h₂⟩ := h
-  rcases k with _ | k
-  · exact ⟨q, false, h₀, fun r hr => h₂ r (by simpa using hr)⟩
-  · refine ⟨q + 1 + k, true, h₁ k (by omega), fun r hr => h₂ r (by push_cast; omega)⟩
-
-theorem IsOrdSum.lastLetterAt_of_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {p : ℤ}
-    {a : α} (h : LastLetterAt f₂ p a) : LastLetterAt f p a := by
+private theorem IsOrdSum.lastLetterAt_of_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂)
+    {p : ℤ} {a : α} (h : LastLetterAt f₂ p a) : LastLetterAt f p a := by
   have hp : (f₂ p).isSome := by rw [h.1]; rfl
   refine ⟨by rw [hf.apply_of_right hp, h.1], fun q hq => ?_⟩
   rw [hf.2 q, hf.eq_none_left hp hq.le, h.2 q hq]
   rfl
 
-theorem IsOrdSum.lastLetterAt_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {j : ℤ}
+private theorem IsOrdSum.lastLetterAt_right {f f₁ f₂ : ℤ → Option α} (hf : IsOrdSum f f₁ f₂) {j : ℤ}
     (hj : (f₂ j).isSome) {p : ℤ} {a : α} (h : LastLetterAt f p a) : LastLetterAt f₂ p a := by
   have hf₁ : f₁ p = none := Option.not_isSome_iff_eq_none.mp fun hp => by
     have hfj : f j = f₂ j := hf.apply_of_right hj
@@ -201,8 +194,8 @@ theorem IsOrdSum.lastLetterAt_right {f f₁ f₂ : ℤ → Option α} (hf : IsOr
   rw [hf.2 q] at this
   cases h₁ : f₁ q <;> simp_all
 
-theorem IsOrdSum.endsWithZeroOnes_of_right {f f₁ f₂ : ℤ → Option Bool} (hf : IsOrdSum f f₁ f₂)
-    {k : ℕ} (h : EndsWithZeroOnes f₂ k) : EndsWithZeroOnes f k := by
+private theorem IsOrdSum.endsWithZeroOnes_of_right {f f₁ f₂ : ℤ → Option Bool}
+    (hf : IsOrdSum f f₁ f₂) {k : ℕ} (h : EndsWithZeroOnes f₂ k) : EndsWithZeroOnes f k := by
   obtain ⟨q, h₀, h₁, h₂⟩ := h
   have hq : (f₂ q).isSome := by rw [h₀]; rfl
   refine ⟨q, by rw [hf.apply_of_right hq, h₀], fun t ht => ?_, fun r hr => ?_⟩
@@ -242,8 +235,8 @@ def insertOnesEvenTail : FullChannel Bool := fun f' f =>
 
 /-- An instance of a word schema with a last position determines the word schema and the
 time. -/
-theorem eq_of_atTime_eq {y z : AnySchema α} {n m : ℤ} (h : y.atTime n = z.atTime m) {p : ℤ}
-    {a : α} (hp : LastLetterAt (y.toInst 0) p a) : z = y ∧ m = n := by
+private theorem eq_of_atTime_eq {y z : AnySchema α} {n m : ℤ} (h : y.atTime n = z.atTime m)
+    {p : ℤ} {a : α} (hp : LastLetterAt (y.toInst 0) p a) : z = y ∧ m = n := by
   have hv : y.toInst n = z.toInst m := congrArg Subtype.val h
   obtain rfl : y = z := by
     refine (equiv_iff_eq fun y₀ hy₀ => ?_).mp (equiv_of_toInst_eq hv)
@@ -257,7 +250,7 @@ theorem eq_of_atTime_eq {y z : AnySchema α} {n m : ℤ} (h : y.atTime n = z.atT
     simp at h₁
   exact ⟨rfl, le_antisymm (key hv) (key hv.symm)⟩
 
-theorem LastLetterAt.hasRightEnd {y : AnySchema α} {p : ℤ} {a : α}
+private theorem LastLetterAt.hasRightEnd {y : AnySchema α} {p : ℤ} {a : α}
     (h : LastLetterAt (y.toInst 0) p a) : y.HasRightEnd := by
   rcases y with (w | s) | s | y
   · trivial
@@ -265,7 +258,7 @@ theorem LastLetterAt.hasRightEnd {y : AnySchema α} {p : ℤ} {a : α}
   · trivial
   · simpa [toInst] using h.2 (p + 1) (by omega)
 
-theorem exists_lastLetterAt {y : AnySchema α} (hy : y.HasRightEnd) (hne : y ≠ nil) :
+private theorem exists_lastLetterAt {y : AnySchema α} (hy : y.HasRightEnd) (hne : y ≠ nil) :
     ∃ p a, LastLetterAt (y.toInst 0) p a := by
   rcases y with ((_ | ⟨a, w⟩) | s) | s | y
   · exact absurd rfl hne
