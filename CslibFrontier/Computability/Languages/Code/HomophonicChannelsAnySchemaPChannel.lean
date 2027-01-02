@@ -64,8 +64,8 @@ theorem IsEncoding.mono (hFF : ∀ a, ∀ w ∈ F a, w ∈ F' a) {x : AnySchema 
     exact ⟨z₀, rfl, hz.mono hFF⟩
   · obtain ⟨z₀, rfl, hz⟩ := h
     exact ⟨z₀, rfl, hz.mono fun a w hw => hFF a w.reverse hw⟩
-  · obtain ⟨y', rfl, φ, hφ, j, hj⟩ := h
-    exact ⟨y', rfl, φ, fun i => hFF _ _ (hφ i), j, hj⟩
+  · obtain ⟨φ, hφ, hE⟩ := h
+    exact ⟨φ, fun i => hFF _ _ (hφ i), hE⟩
 
 private theorem eq_nil_of_isEncoding_nil (hF : ∀ a, [] ∉ F a) {x : AnySchema α}
     (h : IsEncoding F x nil) : x = nil := by
@@ -82,12 +82,8 @@ private theorem eq_nil_of_isEncoding_nil (hF : ∀ a, [] ∉ F a) {x : AnySchema
     obtain ⟨κ, -, rfl⟩ := (WordSchema.isEncoding_inf_iff (f := fun a => (F a).reverse)
       fun a h0 => hF a h0).mp hz
     cases h
-  · obtain ⟨y', h, -⟩ := h
+  · obtain ⟨y', h, -⟩ := (isEncoding_bi_iff hF).mp h
     cases h
-
-omit [Inhabited β] in
-private theorem append_nil_right (y : AnySchema β) : y.append nil = some y := by
-  rcases y with ((_ | ⟨c, u⟩) | s) | s | y <;> simp [append]
 
 omit [Inhabited β] in
 private theorem append_nil_left (y : AnySchema β) : (nil : AnySchema β).append y = some y := by
@@ -118,8 +114,9 @@ private theorem append_eq_neg (hF : ∀ a, [] ∉ F a) {sa : ωSequence α}
     obtain ⟨κb, hκb, rfl⟩ := (WordSchema.isEncoding_inf_iff hF).mp hz
     simp only [append, reverse, Option.some.injEq] at h
     subst h
-    refine ⟨_, rfl, _, rfl, fun i => if 0 ≤ i then κb i.toNat else (κa (-i - 1).toNat).reverse,
-      fun i => ?_, 0, fun i => ?_⟩
+    refine ⟨_, rfl, (isEncoding_bi_iff hF).mpr ⟨_, rfl,
+      fun i => if 0 ≤ i then κb i.toNat else (κa (-i - 1).toNat).reverse, fun i => ?_, 0,
+      fun i => ?_⟩⟩
     · by_cases hi : 0 ≤ i <;> simp only [hi, ite_true, ite_false]
       · exact hκb _
       · exact hκa _
@@ -138,7 +135,7 @@ private theorem append_eq_neg (hF : ∀ a, [] ∉ F a) {sa : ωSequence α}
   · obtain ⟨z, rfl, hz⟩ := hb
     obtain ⟨κ, -, rfl⟩ := (WordSchema.isEncoding_inf_iff hFr).mp hz
     simp [append, reverse] at h
-  · obtain ⟨y', rfl, -⟩ := hb
+  · obtain ⟨y', rfl, -⟩ := (isEncoding_bi_iff hF).mp hb
     simp [append, reverse] at h
 
 /-- Over a non-erasing relation, encodings of two word schemata concatenate to an encoding of
@@ -176,7 +173,7 @@ theorem IsEncoding.append_eq (hF : ∀ a, [] ∉ F a) {a b : AnySchema α}
       rcases u with _ | ⟨c, u⟩
       · exact absurd rfl hza
       · simp [append, reverse] at h
-    · obtain ⟨y', rfl, -⟩ := hb
+    · obtain ⟨y', rfl, -⟩ := (isEncoding_bi_iff hF).mp hb
       rcases u with _ | ⟨c, u⟩
       · exact absurd rfl hza
       · simp [append] at h
@@ -184,7 +181,7 @@ theorem IsEncoding.append_eq (hF : ∀ a, [] ∉ F a) {a b : AnySchema α}
     obtain ⟨κ, -, rfl⟩ := (WordSchema.isEncoding_inf_iff hF).mp hu
     rcases zb with ((_ | ⟨c, v⟩) | t) | t | y <;> first | exact absurd rfl hzb | simp [append] at h
   · exact append_eq_neg hF ha hb h hzb
-  · obtain ⟨y', rfl, -⟩ := ha
+  · obtain ⟨y', rfl, -⟩ := (isEncoding_bi_iff hF).mp ha
     rcases zb with ((_ | ⟨c, v⟩) | t) | t | y <;> first | exact absurd rfl hzb | simp [append] at h
 
 end AnySchema
@@ -257,7 +254,7 @@ private theorem exists_eq_flatMap_of_mem_inputs (hg : ∀ a, g a ≠ []) {w : Li
       (f := fun a => ({g a} : Language β).reverse)
       fun a h0 => hg' a (Language.mem_reverse.mp h0)).mp hz
     cases h
-  · obtain ⟨y', h, -⟩ := hx
+  · obtain ⟨y', h, -⟩ := (isEncoding_bi_iff hg').mp hx
     cases h
 
 variable [Inhabited α]
@@ -420,28 +417,6 @@ omit [Inhabited α] in
 `g ⊆ f` and `f` is non-erasing, then `γ_{g,f}` satisfies `𝒫₂` as stated on p. 523. -/
 theorem isContextIndependentOnInputs_generated (hg : ∀ a, g a ∈ f a) (hf : ∀ a, [] ∉ f a) :
     (generated g f).IsContextIndependentOnInputs := by
-  rcases isEmpty_or_nonempty α with hα | hα
-  · have hnil : ∀ {F : α → Language β} {x : AnySchema α} {z : AnySchema β},
-        IsEncoding F x z → z = nil := by
-      intro F x z h
-      rcases x with ((_ | ⟨a, _⟩) | s) | s | x
-      · obtain ⟨z₀, rfl, hz⟩ := h
-        obtain ⟨w, hw, rfl⟩ := WordSchema.isEncoding_fin_iff.mp hz
-        obtain ⟨vs, hvs, rfl⟩ := Language.mem_substWord_iff.mp hw
-        cases hvs
-        rfl
-      all_goals first | exact isEmptyElim a | exact isEmptyElim (s 0) | exact isEmptyElim (x 0)
-    intro u v v' w x x' n n' hx hx' hu hw _ hγ
-    obtain ⟨xv, hxv, hxv'⟩ := generated_atTime.mp hγ
-    obtain ⟨xu, hxu, -⟩ := mem_inputs_generated.mp hu
-    obtain ⟨xw, hxw, -⟩ := mem_inputs_generated.mp hw
-    rw [hnil hxu, hnil hxv, hnil hxw] at hx
-    rw [hnil hxu, hnil hxv', hnil hxw] at hx'
-    have h₃ : append₃ (nil : AnySchema β) nil nil = some nil := rfl
-    rw [h₃, Option.some.injEq] at hx hx'
-    subst hx hx'
-    exact emptyToEmpty_generated n n'
-  let : Inhabited α := Classical.inhabited_of_nonempty hα
   have hg0 : ∀ a, g a ≠ [] := fun a h0 => hf a (h0 ▸ hg a)
   have hgS : ∀ a, [] ∉ ({g a} : Language β) := fun a h0 => hg0 a (h0 : [] = g a).symm
   have hmono : ∀ a, ∀ w ∈ ({g a} : Language β), w ∈ f a := fun a w hw =>

@@ -32,9 +32,8 @@ For example, on a graph of lower and upper time endpoints, the sum is total wind
 An integer optimizer remains optimal for real schedules. To certify an upper bound, one
 walk from each lower endpoint to its assigned upper endpoint suffices.
 
-For each vertex, take the least distance from a source minus that source's assignment price.
-Where these values are finite, the triangle inequality gives a partial potential. It extends
-to the whole graph, even when no source reaches some vertices.
+The prices of an optimal assignment bound a potential from above at the sources and from below at
+the targets. Some feasible potential meets these bounds, even when no source reaches some vertices.
 
 ## Main results
 
@@ -50,8 +49,8 @@ to the whole graph, even when no source reaches some vertices.
 ## References
 
 This is an independent formulation using the local Hungarian theorem
-`Cslib.Algorithms.Lean.MaxFlow.exists_perm_assignment` and the distance-potential extension
-theorem `IsDistanceMatrix.exists_isFeasiblePotential_eqOn`. The weighted result uses
+`Cslib.Algorithms.Lean.MaxFlow.exists_perm_assignment` and the theorem on potentials between
+bounds, `IsDistanceMatrix.exists_isFeasiblePotential_le_and_ge_iff`. The weighted result uses
 `Cslib.Algorithms.Lean.MaxFlow.exists_minCost_integralTransportPlan`.
 -/
 
@@ -89,45 +88,11 @@ theorem IsRealizedByWalks.sum_sub_le_sum_perm
 that a single graph potential can meet. -/
 private theorem exists_potential_of_assignment_dual
     {V ι : Type*} [Finite V] [Finite ι] {d : V → V → WithTop ℤ}
-    (hd : IsDistanceMatrix d) (s t : ι → V)
-    (hfin : ∀ j, ∃ i, d (s i) (t j) ≠ ⊤) {y z : ι → ℤ}
+    (hd : IsDistanceMatrix d) (s t : ι → V) {y z : ι → ℤ}
     (hyz : ∀ i j, (↑(y i + z j) : WithTop ℤ) ≤ d (s i) (t j)) :
     ∃ h : V → ℤ, (distanceGraph d).IsFeasiblePotential (fun _ => True) h ∧
-      (∀ i, h (s i) ≤ -y i) ∧ ∀ j, z j ≤ h (t j) := by
-  let _ := Fintype.ofFinite ι
-  let p (v : V) : WithTop ℤ := Finset.univ.inf fun i => ↑(-y i) + d (s i) v
-  have hle (i : ι) (v : V) : p v ≤ ↑(-y i) + d (s i) v :=
-    Finset.inf_le (Finset.mem_univ i)
-  have hs (i : ι) : p (s i) ≤ ↑(-y i) := by
-    simpa only [hd.self, add_zero] using hle i (s i)
-  have ht (j : ι) : p (t j) ≠ ⊤ := by
-    obtain ⟨i, hj⟩ := hfin j
-    exact ne_top_of_le_ne_top (WithTop.add_ne_top.mpr ⟨WithTop.coe_ne_top, hj⟩)
-      (hle i (t j))
-  let S : Set V := {v | p v ≠ ⊤}
-  have hcoe {v : V} (hv : v ∈ S) : (↑((p v).untopD 0) : WithTop ℤ) = p v := by
-    obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hv
-    simp [← hw]
-  obtain ⟨h, hh, he⟩ := hd.exists_isFeasiblePotential_eqOn (S := S)
-    (t := fun v => (p v).untopD 0) (by
-      intro u hu v hv
-      rw [hcoe hu, hcoe hv]
-      have hne : (Finset.univ : Finset ι).Nonempty := by
-        by_contra! hn
-        exact hu (by simp only [p, hn, Finset.inf_empty])
-      obtain ⟨i, _, hi⟩ := Finset.exists_mem_eq_inf _ hne (fun i => ↑(-y i) + d (s i) u)
-      change p u = _ at hi
-      rw [hi, add_assoc]
-      exact (hle i v).trans (add_le_add_right (hd.tri (s i) v u) _))
-  refine ⟨h, hh, fun i => ?_, fun j => ?_⟩
-  · have hi : s i ∈ S := ne_top_of_le_ne_top WithTop.coe_ne_top (hs i)
-    rw [he hi]
-    exact WithTop.coe_le_coe.mp ((hcoe hi).trans_le (hs i))
-  · have hj : t j ∈ S := ht j
-    rw [he hj]
-    apply WithTop.coe_le_coe.mp
-    rw [hcoe hj]
-    refine Finset.le_inf fun i _ => ?_
+      (∀ i, h (s i) ≤ -y i) ∧ ∀ j, z j ≤ h (t j) :=
+  hd.exists_isFeasiblePotential_le_and_ge_iff.mpr fun i j => by
     simpa only [← WithTop.coe_add, neg_add_cancel_left] using add_le_add_right (hyz i j) ↑(-y i)
 
 /-- An assignment with a tight dual realizes the greatest total potential difference if
@@ -143,8 +108,6 @@ private theorem isGreatest_sum_sub_of_assignment_dual
       {h | (distanceGraph D).IsFeasiblePotential (fun _ => True) h})
       (∑ i, c (i, σ i)) := by
   obtain ⟨h, hh, hs, ht⟩ := exists_potential_of_assignment_dual hd.toIsDistanceMatrix s t
-    (fun j => ⟨σ.symm j, by simpa only [Equiv.apply_symm_apply] using
-      (hc (σ.symm j)).trans_ne WithTop.coe_ne_top⟩)
     (fun i j => (WithTop.coe_le_coe.mpr (hyz i j)).trans (hle i j))
   have hhD := hd.isFeasiblePotential_iff.mpr hh
   have hlo : (∑ i, c (i, σ i)) ≤ ∑ i, (h (t i) - h (s i)) := by
@@ -190,7 +153,6 @@ theorem IsShortestDistanceMatrix.exists_transport_isGreatest_sum_nsmul_sub
   obtain ⟨X, y, z, hX, hmin, hyz, hcost⟩ :=
     Lean.MaxFlow.exists_minCost_integralTransportPlan (p := w) (q := w) c rfl
   obtain ⟨h, hh, hs, ht⟩ := exists_potential_of_assignment_dual hd.toIsDistanceMatrix s t
-    (fun i => ⟨i, (hc i i).trans_ne WithTop.coe_ne_top⟩)
     (fun i j => (WithTop.coe_le_coe.mpr (hyz i j)).trans_eq (hc i j).symm)
   have hlo : (∑ i, ∑ j, X i j • c i j) ≤ ∑ i, w i • (h (t i) - h (s i)) := by
     rw [hcost, ← Finset.sum_add_distrib]

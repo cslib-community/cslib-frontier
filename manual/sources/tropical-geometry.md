@@ -60,3 +60,15 @@ This is a library application of those results.
 It sums coefficients at equal exponents before testing divisibility.
 Given exactly the leading exponents of the nonzero divisors, `findReducible?` returns a reducible exponent or certifies `IsNormalRem` from [Buchberger.lean](../../CslibFrontier/Foundations/RingTheory/DicksonLemmaBuchbergerGroebnerAndHilbertPolynomial/Buchberger.lean).
 The check alone does not establish congruence modulo an ideal or implement valued-field division.
+
+[Leading.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Leading.lean) computes the lexicographic leading term with variable zero first.
+It compares only exponents whose combined coefficient survives cancellation.
+For a list of sparse divisors, `mem_leadingPowers_iff` discharges the leading-exponent condition of `findReducible?_spec`.
+Zero polynomials contribute no exponent, while nonzero constants contribute the zero vector.
+
+[Division.lean](../../CslibFrontier/Algorithms/Lean/Groebner/Division.lean) computes a lexicographic remainder by trying divisors in list order.
+For example, dividing `x²` by `2x - y` with `x` first gives `y²/4`.
+The output is reduced, and `remainder_spec` proves that the difference is a sum of divisor multiples of degree at most that of the input in lexicographic order.
+Only the remainder is computed, with the quotient polynomials supplied existentially in the proof.
+A zero result gives `HasZeroRem` for the Buchberger criterion.
+For a Gröbner basis the remainder agrees with the canonical normal form, while in general the divisor order can affect the result.

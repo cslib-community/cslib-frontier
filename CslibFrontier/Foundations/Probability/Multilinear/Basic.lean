@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Finset.Expect
+public import CslibFrontier.Foundations.Data.MvPolynomial.Multilinear
 public import Mathlib.MeasureTheory.Constructions.Pi
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import CslibFrontier.Foundations.MeasureTheory.Integral.CauchySchwarz
@@ -22,10 +23,11 @@ import Mathlib.MeasureTheory.Integral.Pi
 
 A *formal multilinear polynomial* in the variables indexed by a finite type `ι` is given by its
 coefficients `c : Finset ι → ℝ`, and it evaluates to `F(z) = ∑_S c S ∏_{i ∈ S} z i`
-(`multilinearEval`) [O'Donnell, Definition 11.63][ODonnell2014]. Its *influence* on `i` is
-`Inf_i[F] = ∑_{S ∋ i} c S ^ 2` (`multilinearInfluence`). Splitting off the monomials that contain
-`i` writes `F(z) = E_i F(z) + z i · D_i F(z)`, where neither `E_i F` (`multilinearExpectCoeff`) nor
-`D_i F` (`multilinearDerivCoeff`) depends on `z i` (`multilinearEval_update`).
+(`Cslib.ForMathlib.MvPolynomial.multilinearEval`) [O'Donnell, Definition 11.63][ODonnell2014]. Its
+*influence* on `i` is `Inf_i[F] = ∑_{S ∋ i} c S ^ 2` (`multilinearInfluence`). Splitting off the
+monomials that contain `i` writes `F(z) = E_i F(z) + z i · D_i F(z)`, where neither `E_i F`
+(`multilinearExpectCoeff`) nor `D_i F` (`multilinearDerivCoeff`) depends on `z i`
+(`multilinearEval_update`).
 
 When the variables are independent with mean `0`, second moment `1` and finite fourth moments
 (each lies in `L⁴`, the integrability hypothesis used throughout), the monomials are orthonormal and
@@ -35,7 +37,6 @@ mentions, integrating out one coordinate at a time.
 
 ## Main definitions
 
-* `ProbabilityTheory.multilinearEval`: the evaluation `F(z) = ∑_S c S ∏_{i ∈ S} z i`.
 * `ProbabilityTheory.multilinearInfluence`: `Inf_i[F] = ∑_{S ∋ i} c S ^ 2`.
 * `ProbabilityTheory.multilinearExpectCoeff`, `ProbabilityTheory.multilinearDerivCoeff`: the
   coefficients of `E_i F` and `D_i F`.
@@ -59,6 +60,7 @@ mentions, integrating out one coordinate at a time.
 public section
 
 open MeasureTheory Finset
+open Cslib.ForMathlib.MvPolynomial (multilinearEval)
 open scoped ENNReal
 
 namespace ProbabilityTheory
@@ -67,20 +69,10 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-! ### Definitions and algebra -/
 
-/-- The value `F(z) = ∑_S c S ∏_{i ∈ S} z i` of the formal multilinear polynomial with
-coefficients `c` at `z` [O'Donnell, Definition 11.63][ODonnell2014]. -/
-noncomputable def multilinearEval (c : Finset ι → ℝ) (z : ι → ℝ) : ℝ :=
-  ∑ S, c S * ∏ i ∈ S, z i
-
 /-- The influence `Inf_i[F] = ∑_{S ∋ i} c S ^ 2` of coordinate `i` on the formal multilinear
 polynomial with coefficients `c` [O'Donnell, Section 11.6][ODonnell2014]. -/
 noncomputable def multilinearInfluence (c : Finset ι → ℝ) (i : ι) : ℝ :=
   ∑ S with i ∈ S, c S ^ 2
-
-omit [DecidableEq ι] in
-theorem multilinearEval_def (c : Finset ι → ℝ) (z : ι → ℝ) :
-    multilinearEval c z = ∑ S, c S * ∏ i ∈ S, z i := by
-  rw [multilinearEval]
 
 theorem multilinearInfluence_def (c : Finset ι → ℝ) (i : ι) :
     multilinearInfluence c i = ∑ S with i ∈ S, c S ^ 2 := by

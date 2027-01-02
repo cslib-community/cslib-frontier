@@ -18,6 +18,8 @@ import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Algebra.Polynomial.SpecificDegree
+meta import CslibFrontier.Crypto.Protocols.PKE.MicciancioPeikertCCA.Word.Internal.Arithmetic
+meta import CslibFrontier.Foundations.Data.Matrix.Binary
 
 /-!
 # Checked witnesses for Micciancio–Peikert trapdoor CCA encryption
@@ -1813,3 +1815,116 @@ example :
     exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
   · have h := one_sub_le_advantage_genTrapFixedRangeDist (w := fun _ => 3) 0
     exact le_trans (le_of_eq (hsub (by norm_num) (by norm_num))) h
+
+/-! ### Compiled `@[csimp]` Public-Key Builder Regressions -/
+
+-- Exact bit-for-bit agreement of compiled `WordInternal.pkBuildWord` (and `trapdoorMaskSum`)
+-- against naive specification across edge cases (`n = 0`, `mbar = 0`, `w = 0`, short/ragged
+-- `h0Cols`, short/oversized words, nonzero `rWord`, and modular subtraction wraparound).
+set_option linter.hashCommand false in
+#guard
+  let naivePkBuild (n mbar w : ℕ) (h0Cols : List (List ℕ))
+      (uvecWord aBarWord rWord : List Bool) : List Bool :=
+    Cslib.Matrix.buildBinary n (1 + mbar + n * w) w fun i k =>
+      if k = 0 then Cslib.Matrix.binaryEntry n w uvecWord 0 i
+      else if k - 1 < mbar then Cslib.Matrix.binaryEntry mbar w aBarWord i (k - 1)
+      else
+        let off := k - 1 - mbar
+        let mask := ((List.range mbar).map fun j =>
+          if rWord.getD (j * (n * w) + off) false then
+            Cslib.Matrix.binaryEntry mbar w aBarWord i j
+          else 0).sum
+        let h0 := (h0Cols.getD (off / w) []).getD i 0
+        ((2 ^ (off % w) * h0) % 2 ^ w + (2 ^ w - mask % 2 ^ w)) % 2 ^ w
+  let checkEq (n mbar w : ℕ) (h0Cols : List (List ℕ))
+      (uvecWord aBarWord rWord : List Bool) : Bool :=
+    WordInternal.pkBuildWord n mbar w h0Cols uvecWord aBarWord rWord ==
+      naivePkBuild n mbar w h0Cols uvecWord aBarWord rWord
+  let u2 : List Bool := Cslib.BitString.lowBits 4 3 ++ Cslib.BitString.lowBits 4 11
+  let a23 : List Bool :=
+    [5, 7, 9, 13, 2, 6].flatMap (Cslib.BitString.lowBits 4)
+  let r23 : List Bool := (List.range (3 * (2 * 4))).map fun idx => decide (idx % 3 != 1)
+  let h0Wrap : List (List ℕ) := [[1, 19], [15, 0]]
+  let pkWrap := WordInternal.pkBuildWord 2 3 4 h0Wrap u2 a23 r23
+  let pkWrapPad := WordInternal.pkBuildWord 2 3 4 (h0Wrap ++ [[9, 9]])
+    (u2 ++ [true, false]) (a23 ++ [true, true]) (r23 ++ [true, false, true])
+  let pkMbar0 := WordInternal.pkBuildWord 2 0 3 [[5, 1], [2, 7]]
+    (Cslib.BitString.lowBits 3 6 ++ Cslib.BitString.lowBits 3 4) [] [true]
+  let okWrapEntries :=
+    Cslib.Matrix.binaryEntry (1 + 3 + 2 * 4) 4 pkWrap 0 0 == 3 &&
+    Cslib.Matrix.binaryEntry (1 + 3 + 2 * 4) 4 pkWrap 0 1 == 5 &&
+    Cslib.Matrix.binaryEntry (1 + 3 + 2 * 4) 4 pkWrap 1 3 == 6 &&
+    -- Row 0, r = 0, c = 0 (off = 0): rWord bits at j = 0, 1, 2 (indices 0, 8, 16) are
+    -- true, true, false => mask = 5 + 7 = 12; h0 = 1 => (1 - 12) mod 16 = 5.
+    Cslib.Matrix.binaryEntry (1 + 3 + 2 * 4) 4 pkWrap 0 4 == 5 &&
+    -- Row 1, r = 1, c = 1 (off = 5): rWord bits at j = 0, 1, 2 (indices 5, 13, 21) are
+    -- true, false, true => mask = 13 + 6 = 19 (3 mod 16); h0 = 0 => (0 - 3) mod 16 = 13.
+    Cslib.Matrix.binaryEntry (1 + 3 + 2 * 4) 4 pkWrap 1 9 == 13
+  let okMaskSum :=
+    WordInternal.trapdoorMaskSum 0 8 3 r23 (fun j => j + 1) == 0 &&
+    WordInternal.trapdoorMaskSum 3 8 0 r23 (fun j => [5, 7, 9].getD j 0) == 12 &&
+    WordInternal.trapdoorMaskSum 4 8 5 [true, false] (fun j => j + 10) == 0
+  WordInternal.pkBuildWord 0 3 4 h0Wrap u2 a23 r23 == [] &&
+    WordInternal.pkBuildWord 3 2 0 h0Wrap u2 a23 r23 == [] &&
+    pkMbar0 == naivePkBuild 2 0 3 [[5, 1], [2, 7]]
+      (Cslib.BitString.lowBits 3 6 ++ Cslib.BitString.lowBits 3 4) [] [true] &&
+    checkEq 3 2 4 [[3], [], [11, 29, 7]] [true, false, true] [false, true, true, true]
+      [true, false, true] &&
+    checkEq 2 3 4 h0Wrap u2 a23 r23 &&
+    pkWrapPad == pkWrap &&
+    okWrapEntries &&
+    okMaskSum
+
+-- Nontrivial-size `(n = 8, mbar = 64, w = 8)` compiled scaling check for
+-- `WordInternal.pkBuildWord`: verifies exact output bit length (`8 * 129 * 8 = 8256`),
+-- trailing-bit invariance, `isValidPublicKeyWord`, and spot-checked entries across
+-- `uvec`, `Abar`, and `H₀ G - Abar R` (including modular wraparound).
+set_option linter.hashCommand false in
+#guard
+  let n := 8
+  let mbar := 64
+  let w := 8
+  let mod := 2 ^ w
+  let cols := 1 + mbar + n * w
+  let uVal (i : ℕ) : ℕ := (19 * i + 7) % mod
+  let aVal (i j : ℕ) : ℕ := (37 * (i + 1) + 13 * (j + 1)) % mod
+  let rBit (j off : ℕ) : Bool := decide ((7 * j + 11 * off + 3) % 5 < 2)
+  let h0Val (i r : ℕ) : ℕ := if r < 6 then (23 * r + 41 * i + 5) % (2 * mod) else 0
+  let h0Cols : List (List ℕ) :=
+    (List.range 6).map fun r => (List.range n).map fun i => h0Val i r
+  let uvecWord : List Bool :=
+    (List.range n).flatMap fun i => Cslib.BitString.lowBits w (uVal i)
+  let aBarWord : List Bool :=
+    (List.range n).flatMap fun i =>
+      (List.range mbar).flatMap fun j => Cslib.BitString.lowBits w (aVal i j)
+  let rWord : List Bool :=
+    (List.range mbar).flatMap fun j =>
+      (List.range (n * w)).map fun off => rBit j off
+  let pk := WordInternal.pkBuildWord n mbar w h0Cols uvecWord aBarWord rWord
+  let pkPad := WordInternal.pkBuildWord n mbar w h0Cols
+    (uvecWord ++ [true, false]) (aBarWord ++ [false, true]) (rWord ++ [true])
+  let expectedRight (i r c : ℕ) : ℕ :=
+    let off := r * w + c
+    let mask := (List.range mbar).foldl
+      (fun acc j => if rBit j off then acc + aVal i j else acc) 0
+    ((2 ^ c * h0Val i r) % mod + (mod - mask % mod)) % mod
+  let okUvec :=
+    Cslib.Matrix.binaryEntry cols w pk 0 0 == uVal 0 &&
+    Cslib.Matrix.binaryEntry cols w pk 3 0 == uVal 3 &&
+    Cslib.Matrix.binaryEntry cols w pk 7 0 == uVal 7
+  let okAbar :=
+    Cslib.Matrix.binaryEntry cols w pk 0 1 == aVal 0 0 &&
+    Cslib.Matrix.binaryEntry cols w pk 3 32 == aVal 3 31 &&
+    Cslib.Matrix.binaryEntry cols w pk 7 64 == aVal 7 63
+  let okRight :=
+    Cslib.Matrix.binaryEntry cols w pk 0 (1 + mbar + 0 * w + 0) == expectedRight 0 0 0 &&
+    Cslib.Matrix.binaryEntry cols w pk 0 (1 + mbar + 7 * w + 7) == expectedRight 0 7 7 &&
+    Cslib.Matrix.binaryEntry cols w pk 3 (1 + mbar + 4 * w + 5) == expectedRight 3 4 5 &&
+    Cslib.Matrix.binaryEntry cols w pk 5 (1 + mbar + 2 * w + 3) == expectedRight 5 2 3 &&
+    Cslib.Matrix.binaryEntry cols w pk 7 (1 + mbar + 5 * w + 6) == expectedRight 7 5 6
+  pk.length == n * cols * w &&
+    pkPad == pk &&
+    WordInternal.isValidPublicKeyWord n mbar w pk &&
+    okUvec &&
+    okAbar &&
+    okRight

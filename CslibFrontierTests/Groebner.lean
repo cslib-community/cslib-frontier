@@ -7,8 +7,8 @@ Authors: Brandon Weeks
 module
 -- upstream: local-only (executable regression checks)
 
-import CslibFrontier.Algorithms.Lean.Groebner.Remainder
-meta import CslibFrontier.Algorithms.Lean.Groebner.Remainder
+import CslibFrontier.Algorithms.Lean.Groebner.Division
+meta import CslibFrontier.Algorithms.Lean.Groebner.Division
 
 /-! Executable checks for sparse rational polynomial algorithms. -/
 
@@ -28,3 +28,34 @@ private def y : Exponent 2 := fun i => if i = 0 then 0 else 1
 #guard (findReducible? [x] [⟨y, 1⟩, ⟨fun _ => 2, -3⟩]).map (· 1) == some 2
 -- A nonzero constant divisor has leading exponent zero, even without variables.
 #guard (findReducible? (n := 0) [fun _ => 0] [⟨fun _ => 0, 7⟩]).isSome
+
+-- Lex prioritizes the first variable over a larger total degree.
+private def yCubed : Exponent 2 := fun i => if i = 0 then 0 else 3
+
+#guard (leading? [⟨yCubed, 4⟩, ⟨x, -2⟩, ⟨x, 1/2⟩]).map Term.coeff == some (-3/2)
+#guard (leading? [⟨x, 1⟩, ⟨yCubed, 4⟩, ⟨x, -1⟩]).map (·.powers 1) == some 3
+#guard (leading? [⟨y, 1⟩, ⟨yCubed, 4⟩]).map Term.coeff == some 4
+#guard (leading? [⟨x, 1⟩, ⟨x, -1⟩]).isNone
+#guard (leading? (n := 0) [⟨fun _ => 0, 5⟩]).map Term.coeff == some 5
+
+private def divisors : List (List (Term 2)) :=
+  [[], [⟨x, 1⟩, ⟨x, -1⟩], [⟨yCubed, 4⟩, ⟨x, -2⟩]]
+
+#guard (leadingPowers divisors).length == 1
+#guard (findReducible? (leadingPowers divisors) [⟨yCubed, 2⟩]).isNone
+#guard (findReducible? (leadingPowers divisors) [⟨x, 1⟩]).isSome
+
+-- Division skips cancelling divisors. Reducing x² by 2x - y twice leaves y²/4.
+private def halfStep : List (Term 2) := [⟨x, 2⟩, ⟨y, -1⟩]
+private def squareRem := remainder [[], [⟨x, 3⟩, ⟨x, -3⟩], halfStep] [⟨x + x, 1⟩]
+
+#guard squareRem.length == 1
+#guard coefficient (y + y) squareRem == 1/4
+#guard (remainder [halfStep] [⟨x + x, 4⟩, ⟨y + y, -1⟩]).isEmpty
+#guard (remainder (n := 0) [[⟨0, -2⟩]] [⟨0, 5⟩]).isEmpty
+#guard (remainder [] [⟨y, 1⟩, ⟨y, -1⟩]).isEmpty
+#guard coefficient x (remainder [[⟨y, 1⟩]] [⟨x, 3⟩, ⟨y, 7⟩]) == 3
+#guard (remainder [[⟨y, 1⟩]] [⟨x, 3⟩, ⟨y, 7⟩]).length == 1
+-- Two applicable divisors can give different answers outside a Gröbner basis.
+#guard coefficient y (remainder [halfStep, [⟨x, 1⟩]] [⟨x, 1⟩]) == 1/2
+#guard (remainder [[⟨x, 1⟩], halfStep] [⟨x, 1⟩]).isEmpty

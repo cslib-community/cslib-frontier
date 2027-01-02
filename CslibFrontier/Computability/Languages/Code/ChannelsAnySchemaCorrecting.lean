@@ -244,6 +244,15 @@ theorem isCorrecting_iff (h₀ : γ.PreservesFiniteness) {K : Set (List α)} :
     γ.IsCorrecting K ↔ γ.toChannel.IsCorrecting K := by
   rw [IsCorrecting, Channel.IsCorrecting, isCorrectingOn_ofSchema_iff h₀]
 
+/-- A `(γ, *)`-correcting code is `(γ, *)`-correcting for the part of `γ` on `𝓘(X^{≤ω})`; this
+direction of `isCorrecting_iff` needs no `𝒫₀`. -/
+theorem IsCorrecting.toChannel {K : Set (List α)} (h : γ.IsCorrecting K) :
+    γ.toChannel.IsCorrecting K := by
+  refine ⟨h.1, fun u hu w hw huw => ?_⟩
+  rw [outputs_toChannel, outputs_toChannel]
+  exact (h.2 _ ⟨u, hu, rfl⟩ _ ⟨w, hw, rfl⟩ fun e =>
+    huw (ofSchema.inj ((equiv_iff_eq fun _ => by simp).mp e))).preimage _
+
 /-- Under `𝒫₀`, `(γ, ω)`-correcting codes are those of the part of `γ` on `𝓘(X^{≤ω})`. -/
 theorem isOmegaCorrecting_iff [Inhabited α] (h₀ : γ.PreservesFiniteness) {K : Set (List α)} :
     γ.IsOmegaCorrecting K ↔ γ.toChannel.IsOmegaCorrecting K := by

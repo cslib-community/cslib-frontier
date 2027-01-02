@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.MinPlus
 import CslibFrontier.Algorithms.ShortestPaths.Closure
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import Mathlib.Data.ZMod.Defs
 
 /-!
@@ -20,6 +21,8 @@ Kernel-checked runs of:
 * `IsShortestDistanceMatrix.tightenArc` on a zero-weight cycle, a negative cycle, unreachable
   vertices, self-loops, infinite bounds, and weights without cancellation on infinitely many
   vertices;
+* projections of feasible potentials over `ℕ` with unreachable vertices, and why their extension
+  needs countably many vertices, a finite domain and (here) a way to offset negative weights;
 * `close` and its materialized `@[csimp]` replacement `closeImpl` across empty pivot lists,
   negative-cycle stops, duplicate and partial pivot lists (exercising off-pivot replay and
   coincidental pivot row/column matches with distinct direct entries), a non-monotone linearly
@@ -201,6 +204,82 @@ example (c : WithTop (WithTop ℤ)) :
   · by_cases hij : i = j
     · exact ⟨hij, WithTop.coe_injective ((ite_eq_left hij).symm.trans hw)⟩
     · simp [hij] at hw
+
+/-! ### Projections of feasible potentials -/
+
+/-- The arc `0 → 1` of weight `2`, without inverses among the weights. -/
+private def directD : Fin 3 → Fin 3 → WithTop ℕ := ![![0, 2, ⊤], ![⊤, 0, ⊤], ![⊤, ⊤, 0]]
+
+/-- The distances of `0 → 2 → 1` with weights `1` and `1`. -/
+private def detourD : Fin 3 → Fin 3 → WithTop ℕ := ![![0, 2, 1], ![⊤, 0, ⊤], ![⊤, 1, 0]]
+
+private theorem isShortestDistanceMatrix_self {D : Fin 3 → Fin 3 → WithTop ℕ}
+    (h : ∀ i j k, D i j ≤ D i k + D k j) (h0 : zeroDiag D = D) : IsShortestDistanceMatrix D D := by
+  have := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr (ks := List.finRange 3) (by simp)
+    (close_eq_inr_self h _)
+  rwa [h0] at this
+
+/-- Both graphs allow the same values at `0` and `1`, but not at all vertices. -/
+example : (∀ p, (∃ s, (distanceGraph directD).IsFeasiblePotential (fun _ => True) s ∧
+      Set.EqOn s p {0, 1}) ↔
+      ∃ t, (distanceGraph detourD).IsFeasiblePotential (fun _ => True) t ∧ Set.EqOn t p {0, 1}) ∧
+    ¬∀ s, (distanceGraph directD).IsFeasiblePotential (fun _ => True) s →
+      ∃ t, (distanceGraph detourD).IsFeasiblePotential (fun _ => True) t ∧
+        Set.EqOn t s Set.univ := by
+  have hc := isShortestDistanceMatrix_self (D := directD) (by decide) (by decide)
+  have hd := isShortestDistanceMatrix_self (D := detourD) (by decide) (by decide)
+  rw [hc.exists_eqOn_iff_eq hd (Set.toFinite _),
+    hc.exists_eqOn_iff_le hd Set.finite_univ]
+  exact ⟨by decide, fun h => absurd (h 0 trivial 2 trivial) (by decide)⟩
+
+/-- Distances on uncountably many vertices without a feasible potential. -/
+example : ∃ d : ℕ ⊕ (ℕ → ℤ) → ℕ ⊕ (ℕ → ℤ) → WithTop ℤ, IsDistanceMatrix d ∧
+    ¬∃ s, (distanceGraph d).IsFeasiblePotential (fun _ => True) s := by
+  classical
+  refine ⟨fun
+    | .inl n, .inr f => f n
+    | x, y => if x = y then 0 else ⊤, ⟨?_, ?_⟩, ?_⟩
+  · rintro (n | f) <;> simp
+  · rintro (n | f) (m | g) (k | h) <;> simp only <;> split_ifs <;> simp_all
+  · rintro ⟨s, hs⟩
+    rw [isFeasiblePotential_distanceGraph_iff] at hs
+    let f (n : ℕ) : ℤ := -s (.inl n) - n
+    have h (n : ℕ) : s (.inr f) ≤ s (.inl n) + f n :=
+      WithTop.coe_le_coe.mp (hs (.inl n) (.inr f))
+    have := h (s (.inr f)).natAbs
+    have := h ((s (.inr f)).natAbs + 1)
+    grind
+
+/-- Values on infinitely many of countably many vertices that meet the distances but do not
+extend. -/
+example : ∃ d : Option ℕ → Option ℕ → WithTop ℤ, IsDistanceMatrix d ∧ ∃ p : Option ℕ → ℤ,
+    (∀ i ∈ Set.range some, ∀ j ∈ Set.range some, (p j : WithTop ℤ) ≤ p i + d i j) ∧
+    ¬∃ t, (distanceGraph d).IsFeasiblePotential (fun _ => True) t ∧
+      Set.EqOn t p (Set.range some) := by
+  refine ⟨fun i j => if i = j ∨ j = none then 0 else ⊤, ⟨by simp, fun i j k => ?_⟩,
+    fun i => i.elim 0 fun n => -n, ?_, ?_⟩
+  · split_ifs <;> simp_all
+  · rintro _ ⟨i, rfl⟩ _ ⟨j, rfl⟩
+    by_cases h : i = j <;> simp [h]
+  · rintro ⟨t, ht, htp⟩
+    rw [isFeasiblePotential_distanceGraph_iff] at ht
+    have h (n : ℕ) : t none ≤ -n := by
+      have h₁ : t none ≤ t (some n) := by simpa using ht (some n) none
+      exact h₁.trans_eq (htp ⟨n, rfl⟩)
+    have := h ((t none).natAbs + 1)
+    grind
+
+/-- In `ℕᵒᵈ` nothing offsets the weight `1`, and the value `0` at `1` does not extend to `0`. -/
+example : ∃ d : Fin 2 → Fin 2 → WithTop ℕᵒᵈ, IsDistanceMatrix d ∧
+    ¬∃ t, (distanceGraph d).IsFeasiblePotential (fun _ => True) t ∧ Set.EqOn t 0 {1} := by
+  refine ⟨![![0, ((OrderDual.toDual 1 : ℕᵒᵈ) : WithTop ℕᵒᵈ)], ![⊤, 0]], ⟨?_, ?_⟩, ?_⟩
+  · simp [Fin.forall_fin_two]
+  · simp [Fin.forall_fin_two]
+  · rintro ⟨t, ht, h1⟩
+    have h : t 1 ≤ t 0 + OrderDual.toDual 1 :=
+      WithTop.coe_le_coe.mp (isFeasiblePotential_distanceGraph_iff.mp ht 0 1)
+    rw [h1 rfl] at h
+    exact absurd (OrderDual.ofDual_le_ofDual.mpr h) (Nat.not_succ_le_zero _)
 
 /-! ### Materialized `closeImpl` correctness and boundary regressions -/
 
