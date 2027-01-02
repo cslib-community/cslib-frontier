@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHAdapter
+public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHGame
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHLoopBridge
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.CDHTargetBridge
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdOPRF.OutSlice
@@ -21,9 +21,9 @@ import CslibFrontier.Probability.PMF.SupportTsum
 
 Internal proof-scaffolding module (not re-exported by `SaltedThresholdOPRF.lean`):
 reduces `saltedThreshOPRFHitExperiment` (for `0 < T` and `xDummy : X`) through `SaltedFDH` and
-`CDHTargetBridge.avg_fdhTarget_le_cdhGame` to `saltedThreshOPRFCDHGame`, keeping the internal
-`oprfToFdh` adapter private to the bridge so no uncertified reduction appears in a public theorem's
-upper bound.
+`CDHTargetBridge.avg_fdhTarget_le_cdhGame` to `saltedThreshOPRFCDHGame`; `oprfToFdh` lives in the
+internal `CDHAdapter` module (excluded from the umbrella) and is eliminated from
+`bfrom_hit_cdh_pos_le`'s public statement.
 
 **Scope disclosure:** Internal scaffolding for intermediate conditional CDH/target-hitting
 reduction steps (and their conditional `AI-ROM`, pure-ROM, and asymptotic lifts) without an
@@ -35,7 +35,6 @@ namespace Cslib.Crypto.AIROM.SaltedThresholdOPRF
 open Cslib.Probability Cslib.ProbOracleComp
 open Cslib.Crypto.AIROM.SaltedFDH
 open Cslib.Crypto.Protocols.SecretSharing
-open Cslib.Crypto.Protocols.ThresholdPRF
 open scoped ENNReal
 
 section HitBridge
@@ -60,18 +59,14 @@ private theorem isCostBounded_hashOutCost_postLoop [DecidableEq X] {T : ℕ}
     rw [saltedThreshOPRFPostLoop_eq]
     refine (((hB _).of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp [hashOutCost]).bind
       (m := rem * T) fun resp => ?_).mono (le_of_eq (by ring))
-    cases resp with
-    | guess _ | challenge _ _ => exact .pure _ _
-    | eval _ x _ _ =>
-      cases rem with
-      | zero => exact .pure _ _
-      | succ rem' =>
-        by_cases hx : x = xStar
-        · simp [hx, OracleComp.IsCostBounded.pure]
-        · simp only [hx, ↓reduceIte]
-          exact ((isCostBounded_query hashOutCost (a, .hashIn x)).bind fun _ =>
-            isCostBounded_hashOutCost_postLoop params I g sk r a hB xStar rem' _).mono
-              (by simp [hashOutCost])
+    cases resp <;> try exact .pure _ _
+    case eval _ x _ _ =>
+      cases rem <;> try exact .pure _ _
+      by_cases hx : x = xStar
+      · simp [hx, OracleComp.IsCostBounded.pure]
+      · simpa [hx] using ((isCostBounded_query hashOutCost (a, .hashIn x)).bind fun _ =>
+          isCostBounded_hashOutCost_postLoop params I g sk r a hB xStar _ _).mono
+          (by simp [hashOutCost])
 
 omit [DecidableEq Party] in
 private theorem isCostBounded_hashOutCost_trackLoop [Fintype Out] [Nonempty Out] [DecidableEq X]
@@ -86,30 +81,25 @@ private theorem isCostBounded_hashOutCost_trackLoop [Fintype Out] [Nonempty Out]
     rw [saltedThreshOPRFTrackLoop_eq]
     refine (((hB _).of_le fun q => by rcases q with _ | ⟨_, _ | _⟩ <;> simp [hashOutCost]).bind
       (m := (rem + 1) * T) fun resp => ?_).mono (le_of_eq (by ring))
-    cases resp with
-    | guess _ => exact .pure _ _
-    | challenge xStar _ =>
+    cases resp <;> try exact .pure _ _
+    case challenge xStar _ =>
       by_cases hm : xStar ∈ evalLog
       · simp [oprfTrackBody, hm, OracleComp.IsCostBounded.pure]
-      · simp only [oprfTrackBody, hm, ↓reduceIte, Bool.false_eq_true]
-        exact ((isCostBounded_sample hashOutCost ($ᵗ Out)).bind fun _ =>
+      · simpa [oprfTrackBody, hm] using ((isCostBounded_sample hashOutCost ($ᵗ Out)).bind fun _ =>
           (isCostBounded_hashOutCost_postLoop params I g sk r a hB xStar rem _).bind fun b =>
             .pure (b, some xStar) 0).mono (by omega)
-    | eval _ x _ _ =>
-      cases rem with
-      | zero => exact .pure _ _
-      | succ rem' =>
-        simpa [oprfTrackBody] using ((isCostBounded_query hashOutCost (a, .hashIn x)).bind
-          fun _ => isCostBounded_hashOutCost_trackLoop params I g sk r a hB rem'
-            (x :: evalLog) _).mono (by simp [hashOutCost])
+    case eval _ x _ _ =>
+      cases rem <;> try exact .pure _ _
+      simpa [oprfTrackBody] using ((isCostBounded_query hashOutCost (a, .hashIn x)).bind fun _ =>
+        isCostBounded_hashOutCost_trackLoop params I g sk r a hB _ (x :: evalLog) _).mono
+        (by simp [hashOutCost])
 
 private theorem pmf_bind_apply_le_sum {α ι : Type} [Fintype ι]
     (μ : PMF α) (f : α → Game) (g : ι → α → Game)
     (h : ∀ a, f a true ≤ ∑ i : ι, g i a true) :
     (μ.bind f) true ≤ ∑ i : ι, (μ.bind (g i)) true := by
-  simpa [Probability.PMF.bind_apply_of_forall] using
-    Probability.PMF.bind_apply_le_add_sum μ f (fun _ => PMF.pure false) g true
-      (fun a => by simpa using h a)
+  simpa [Probability.PMF.bind_apply_of_forall] using Probability.PMF.bind_apply_le_add_sum μ f
+    (fun _ => PMF.pure false) g true fun a => by simpa using h a
 
 omit [DecidableEq Party] in
 private theorem bfrom_hit_pmf_eq [Fintype F] [DecidableEq F]
@@ -136,10 +126,10 @@ private theorem bfrom_hit_pmf_eq [Fintype F] [DecidableEq F]
     ProbComp.eval_uniform]
   refine congrArg (PMF.bind _) (funext fun H_aux => congrArg (PMF.bind _) (funext fun H_in =>
     congrArg (PMF.bind _) (funext fun sk => ?_)))
-  rw [PMF.bind_comm (PMF.uniformOfFintype (Shamir.Randomness params)) (PMF.uniformOfFintype Salt)]
+  rw [PMF.bind_comm (PMF.uniformOfFintype _) (PMF.uniformOfFintype Salt)]
   refine congrArg (PMF.bind _) (funext fun a => congrArg (PMF.bind _) (funext fun r =>
-    congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, log⟩ => ?_)))
-  cases chal <;> simp [combineOracle, run_pure, run_query, ProbComp.eval_pure]
+    congrArg (PMF.bind _) (funext fun ⟨⟨_, chal⟩, log⟩ =>
+      by cases chal <;> simp [combineOracle, run_pure, run_query, ProbComp.eval_pure])))
 
 private theorem hit_trackLoop_le_sum_fdh [Fintype F]
     [DecidableEq G] [DecidableEq Salt] [DecidableEq X] [Fintype Out] [Nonempty Out]
@@ -161,44 +151,28 @@ private theorem hit_trackLoop_le_sum_fdh [Fintype F]
         (fun l : J => Shamir.share params r (sk : F) l.val) ((sk : F) • g) a q [] [] none >>=
         fdhRealCont params I J hIJ g q H_aux idxOut.val xDummy sk a B q []).run
           fun p => pure (H_in p))) true := by
-  rw [run_simulateState, show (fun q s => ((logHandler q).run s).run fun d =>
-      pure (combineOracle H_in H_aux d)) = fun d l =>
-      pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)]) from
-      funext fun _ => funext fun _ => by simp [logHandler, StateT.run, run_query], PMF.bind_apply]
-  let gIdx (idxOut : Fin ((q + 2) * T)) :
-      (Bool × Option X) × List (SaltedThreshOPRFDomain Salt X G × OPRFOReply G Out) → ℝ≥0∞
-    | ⟨⟨_, chal⟩, log⟩ => (match chal with
-      | none => PMF.pure false
-      | some xStar => PMF.pure (decide ((extractOutLog a log)[idxOut.val]? =
-          some (xStar, (sk : F) • H_in (a, xStar))))) true
-  refine (Probability.PMF.tsum_mul_mono_support _ (g := fun z => ∑ idxOut, gIdx idxOut z)
+  rw [run_simulateState]
+  simp only [logHandler, StateT.run, run_bind, run_query, run_pure, pure_bind, PMF.bind_apply]
+  refine (Probability.PMF.tsum_mul_mono_support _ (g := fun z => ∑ idxOut : Fin ((q + 2) * T),
+      (Option.elim z.1.2 (PMF.pure false) fun xStar => PMF.pure (decide
+        ((extractOutLog a z.2)[idxOut.val]? = some (xStar, (sk : F) • H_in (a, xStar))))) true)
       fun z hz => ?_).trans ?_
   · rcases z with ⟨⟨_, _ | xStar⟩, log⟩
-    · simp [gIdx]
-    · have hlen : (extractOutLog a log).length ≤ (q + 2) * T := by
-        simpa [extractOutLog] using measure_runState_le
-          (isCostBounded_hashOutCost_trackLoop params I g (sk : F) r a hB q [] none)
-          (fun d l => pure (combineOracle H_in H_aux d, l ++ [(d, combineOracle H_in H_aux d)]))
-          (fun l => (extractOutLog a l).length) (fun d l _ hz' => by
-            simp only [StateT.run, ProbComp.eval_pure, PMF.support_pure,
-              Set.mem_singleton_iff] at hz'
-            rw [congrArg Prod.snd hz', extractOutLog_append, List.length_append]
-            rcases d with ⟨a', _ | ⟨_, _⟩⟩ <;> simp [extractOutLog, hashOutCost]
-            split_ifs <;> simp) [] _ hz
-      simpa [gIdx] using Probability.PMF.pure_le_pure_add_sum_decide (col := false) fun hhit =>
-        Or.inr (exists_extractOutLog_getElem?_of_any a log xStar ((sk : F) • H_in (a, xStar))
-          hlen hhit)
-  · simp_rw [Finset.mul_sum]
-    rw [Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
-    refine Finset.sum_le_sum fun idxOut _ => ?_
-    have hsub := ENNReal.coe_le_coe.mpr (eval_trackLoop_idx_le_fdh params I J hIJ hJ.ge g q
-      H_aux idxOut.val xDummy sk r a H_in B q [] none [])
-    dsimp only [Game.succProbability] at hsub
-    rw [ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-      ENNReal.coe_toNNReal (PMF.apply_ne_top _ _), PMF.bind_apply] at hsub
-    exact (le_of_eq (tsum_congr fun ⟨⟨_, chal⟩, _⟩ => by
-      dsimp only [gIdx]
-      cases chal <;> rfl)).trans (hsub.trans_eq (by simp [extractOutLog]))
+    · simp
+    · simpa using Probability.PMF.pure_le_pure_add_sum_decide (col := false) fun hhit =>
+        Or.inr <| exists_extractOutLog_getElem?_of_any a log xStar _ (by
+          simpa [extractOutLog] using measure_runState_le
+            (isCostBounded_hashOutCost_trackLoop params I g (sk : F) r a hB q [] none) _
+            (fun l => (extractOutLog a l).length) (fun d l _ hz' => by
+              rcases d with ⟨a', _ | ⟨_, _⟩⟩ <;> simp [congrArg Prod.snd (by simpa [StateT.run]
+                using hz'), extractOutLog_append, extractOutLog, hashOutCost]
+              split_ifs <;> simp) [] _ hz) hhit
+  · simp_rw [Finset.mul_sum, Summable.tsum_finsetSum (fun _ _ => CompleteLattice.summable)]
+    exact Finset.sum_le_sum fun idxOut _ => (by
+      simpa [PMF.bind_apply, extractOutLog] using (tsum_congr fun ⟨⟨_, chal⟩, _⟩ =>
+        by cases chal <;> rfl).le.trans ((ENNReal.toNNReal_le_toNNReal (PMF.apply_ne_top _ _)
+          (PMF.apply_ne_top _ _)).mp (eval_trackLoop_idx_le_fdh params I J hIJ hJ.ge g q H_aux
+            idxOut.val xDummy sk r a H_in B q [] none [])))
 
 /-- For `0 < T` and `xDummy : X`, `Pr[HitExperiment]` of an adaptive adversary making at most `T`
 random-oracle queries per round reduces through `SaltedFDH` and `CDHTargetBridge` to
@@ -217,46 +191,32 @@ public theorem bfrom_hit_cdh_pos_le [Fintype F] [DecidableEq F]
           (((q + 1) * (3 * T) + 1 : ℕ) : ℝ) / (Fintype.card G : ℝ) +
           (((q + 1) * (3 * T) : ℕ) : ℝ) *
             (Game.succProbability (saltedThreshOPRFCDHGame params I J hIJ g q T O B) : ℝ)) := by
-  have hOut_pos : (0 : ℝ) < ((q + 2) * T : ℕ) := Nat.cast_pos.mpr (Nat.mul_pos (by omega) hT)
-  let fdhG (idxOut : Fin ((q + 2) * T)) (H_aux) : Game := bfromGame (restrictHashIn O)
-    (saltedFdhExp blsPerm q) (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)
-  have henn : (bfromGame O (saltedThreshOPRFHitExperiment params I g q) B) true ≤
-      ∑ idxOut : Fin ((q + 2) * T), (O.toPMF.bind (fdhG idxOut)) true := by
-    rw [bfrom_hit_pmf_eq params I g O B]
-    simp only [fdhG, bfrom_oprfToFdh_eq params I J hIJ hJ g q _ _ xDummy O B]
+  have havg := (inv_mul_le_iff₀ (Nat.cast_pos.mpr (Nat.mul_pos (by omega) hT) : (0 : ℝ) < _)).mp
+    (avg_fdhTarget_le_cdhGame (q := q) hT params I J hIJ g hg xDummy O B)
+  refine le_trans (b := ∑ idxOut : Fin ((q + 2) * T), ∑ H_aux, (O.toPMF H_aux).toReal *
+      (Game.succProbability (bfromGame (restrictHashIn O) (saltedFdhExp blsPerm q)
+        (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)) : ℝ)) ?_ ?_
+  · simp only [Game.coe_succProbability, ← Probability.PMF.bind_apply_toReal,
+      ← ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _]
+    refine ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _) ?_
+    simp only [bfrom_hit_pmf_eq, bfrom_oprfToFdh_eq params I J hIJ hJ g q _ _ xDummy O B]
     exact pmf_bind_apply_le_sum O.toPMF _ _ fun H_aux =>
       pmf_bind_apply_le_sum (restrictHashIn O).toPMF _ _ fun H_in =>
         pmf_bind_apply_le_sum (PMF.uniformOfFintype Fˣ) _ _ fun sk =>
           pmf_bind_apply_le_sum (PMF.uniformOfFintype Salt) _ _ fun a =>
             pmf_bind_apply_le_sum (PMF.uniformOfFintype (Shamir.Randomness params)) _ _
               fun r => hit_trackLoop_le_sum_fdh params I J hIJ hJ g xDummy H_aux H_in sk a r hB
-  have hsum : (Game.succProbability (bfromGame O (saltedThreshOPRFHitExperiment params I g q) B) :
-      ℝ) ≤ ∑ idxOut, ∑ H_aux, (O.toPMF H_aux).toReal *
-        (Game.succProbability (fdhG idxOut H_aux) : ℝ) := by
-    have hr := ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun _ _ => PMF.apply_ne_top _ _) henn
-    rw [ENNReal.toReal_sum fun _ _ => PMF.apply_ne_top _ _] at hr
-    simpa only [Probability.PMF.bind_apply_toReal, Game.coe_succProbability] using hr
-  have hinner (idxOut : Fin ((q + 2) * T)) :
-      ∑ H_aux, (O.toPMF H_aux).toReal * (Game.succProbability (fdhG idxOut H_aux) : ℝ) ≤
-        ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G : ℝ)) +
-          (((q + 1) * (3 * T) : ℕ) : ℝ) * ∑ H_aux, (O.toPMF H_aux).toReal *
-            (Game.succProbability (saltedFdhTargetInvertGame (fun pk => ⇑(blsPerm pk)) q (3 * T)
-              (restrictHashIn O) (oprfToFdh params I J hIJ g q H_aux idxOut.val xDummy B)) :
-              ℝ) := by
-    refine (Finset.sum_le_sum fun H_aux _ => mul_le_mul_of_nonneg_left (bfrom_saltedFdh_le (q := q)
-      blsPerm (restrictHashIn O) _ (isQueryBounded_oprfToFdh hT params I J hIJ g q H_aux
-        idxOut.val xDummy hB)) ENNReal.toReal_nonneg).trans_eq ?_
-    simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
-      one_mul, mul_left_comm (O.toPMF _).toReal, ← Finset.mul_sum]
-  have havg := mul_le_mul_of_nonneg_left
-    (avg_fdhTarget_le_cdhGame (q := q) hT params I J hIJ g hg xDummy O B) hOut_pos.le
-  rw [← mul_assoc, mul_inv_cancel₀ hOut_pos.ne', one_mul] at havg
-  refine (hsum.trans (((Finset.sum_le_sum fun idxOut _ => hinner idxOut).trans_eq (by
-    rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-      nsmul_eq_mul, ← Finset.mul_sum])).trans (add_le_add le_rfl
-        (mul_le_mul_of_nonneg_left havg (by positivity))))).trans_eq ?_
-  push_cast
-  ring
+  · refine (((Finset.sum_le_sum fun idxOut _ => (Finset.sum_le_sum fun H_aux _ =>
+      mul_le_mul_of_nonneg_left (bfrom_saltedFdh_le (q := q) blsPerm (restrictHashIn O) _
+        (isQueryBounded_oprfToFdh hT params I J hIJ g q H_aux idxOut.val xDummy hB))
+        ENNReal.toReal_nonneg).trans_eq (by
+          simp_rw [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, Probability.PMF.sum_toReal,
+            one_mul, mul_left_comm (O.toPMF _).toReal, ← Finset.mul_sum]
+          rfl)).trans_eq (by rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ,
+            Fintype.card_fin, nsmul_eq_mul, ← Finset.mul_sum])).trans (add_le_add le_rfl
+      (mul_le_mul_of_nonneg_left havg (Nat.cast_nonneg _)))).trans_eq ?_
+    push_cast
+    ring
 
 end HitBridge
 
