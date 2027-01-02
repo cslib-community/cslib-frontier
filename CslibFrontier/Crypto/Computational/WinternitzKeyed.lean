@@ -11,10 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.OneWayToSignature
 public import CslibFrontier.Crypto.Computational.CollisionResistant
 public import CslibFrontier.Crypto.Computational.OneTimeSignature.DominationFree
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.CoinTape
@@ -58,7 +58,7 @@ digits and takes the checksum digits of [BonehShoup2023], logarithmic in `n`.
 
 ## Main results
 
-* `computableInPolyTime_chain`, `computableInPolyTime_chainLe`: the chains are polynomial time.
+* `computableInPolyTime_chainLe`: the capped chains are polynomial time.
 * `verify_sign`: correctness.
 * `isPPT_inverter`, `isPPT_finder`: both reductions are strict PPT for every oracle-PPT forger.
 * `succProbability_eufOneTimeGame_le`: for `n ≥ 1`,
@@ -68,10 +68,11 @@ digits and takes the checksum digits of [BonehShoup2023], logarithmic in `n`.
 * `succProbability_eufOneTimeGame_le_mix`: the same bound with one inversion success, against the
   random level, and the extra factor `dyadicSize (P.d n - 1)`.
   `succProbability_eufOneTimeGame_le_mix_two_pow` is the uniform case, with the factor `P.d n`.
-* `oneTimeEUFCMA`: one-wayness of one chain step at a random level and collision resistance of `H`
-  on `n`-bit words give one-time EUF-CMA security, for any polynomial `P.d`.
-* `oneTimeEUFCMA_of_levels`, `oneTimeEUFCMA_const`: for a constant number of steps `d`,
-  one-wayness at every level `c < d` suffices.
+* `oneTimeEUFCMA_of_oneWayFrom`: asymptotic step over `OneWayFrom`, an assumption novel to this
+  library. One-wayness of one chain step at a random level and collision resistance of `H` on
+  `n`-bit words give one-time EUF-CMA security, for any polynomial `P.d`.
+* `oneTimeEUFCMA_of_levels_oneWayFrom`, `oneTimeEUFCMA_const_oneWayFrom`: for a constant number of
+  steps `d`, one-wayness at every level `c < d` suffices.
 
 ## Proof outline
 
@@ -81,10 +82,10 @@ A forgery on `m*` that wins after a query on `m` (or no query) has a chain `i` w
 slots) and is given a challenge at level `c + 1` on chain `i`; its keys have the honest
 distribution, and it signs every message whose digit on chain `i` is above `c` exactly as the honest
 signer (`sign_eq_simSign`), so the coupled runs give the forgery the same probability
-(`run_oneTimeSigningOracleOn_apply_eq_of_agree`). The forged word is then a preimage of the
-challenge unless its next step leaves the honest chain, and in that case the walks of the forged and
-honest words collide below the top (`exists_collision_level`), which the finder detects
-(`isCollision_findCollision`).
+(`SignatureScheme.run_oneTimeSigningOracleOn_apply_eq_of_agree`). The forged word is then a
+preimage of the challenge unless its next step leaves the honest chain, and in that case the walks
+of the forged and honest words collide below the top (`exists_collision_level`), which the finder
+detects (`isCollision_findCollision`).
 
 ## References
 
@@ -122,32 +123,6 @@ theorem length_chain {H : List Bool → List Bool → List Bool}
   induction j with
   | zero => rfl
   | succ j ih => rw [Function.iterate_succ_apply', hlen, ih]
-
-/-- **The chains are polynomial time**, for a polynomial-time, length-preserving `H`, with the
-number of steps in unary. -/
-theorem computableInPolyTime_chain {H : List Bool → List Bool → List Bool}
-    (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ k x, (H k x).length = x.length) :
-    ComputableInPolyTime (fun p : List Bool × ℕ × List Bool => chain H p.1 p.2.1 p.2.2)
-      (encProd encBits (encProd encUnary encBits)) encBits := by
-  unfold chain
-  refine ComputableInPolyTime.foldlWith_inv
-    (encIn := encProd encBits (encProd encUnary encBits)) (par := fun p => p.1)
-    (list := fun p => List.range p.2.1) (init := fun p => p.2.2) (step := fun k y _ => H k y)
-    (encA := encNat) (encL := encList encNat) (encP := encBits) (by fun_prop)
-    (ComputableInPolyTime.range_binary' (by fun_prop)) (by fun_prop)
-    (hH.comp (by fun_prop)) (fun p acc => acc.length = p.2.2.length) (fun _ => rfl)
-    (fun p acc _ _ h => by simp only [hlen, h])
-    (PolyBounded.self (size := fun p : List Bool × ℕ × List Bool =>
-      (encProd encBits (encProd encUnary encBits) p).length)) ?_
-  intro p acc h
-  simp only [encBits_apply, h]
-  have h1 := length_le_encProd_right encUnary encBits p.2
-  have h2 := length_le_encProd_right encBits (encProd encUnary encBits) p
-  simp only [encBits_apply] at h1
-  omega
-
 
 /-- The encoding of the arguments `((d, k), j)` of a capped chain: the cap `d` in unary, the key
 `k`, and the step count `j` in binary. -/
@@ -222,10 +197,6 @@ structure Params where
   d_polyTime : ComputableInPolyTime d encUnary encUnary
   n0_polyTime : ComputableInPolyTime n0 encUnary encUnary
   n1_polyTime : ComputableInPolyTime n1 encUnary encUnary
-  d_polyBounded : PolynomiallyBounded d
-  n0_polyBounded : PolynomiallyBounded n0
-  n1_polyBounded : PolynomiallyBounded n1
-  one_le_d : ∀ n, 1 ≤ d n
   two_pow_le : ∀ n, 2 ^ n ≤ (d n + 1) ^ n0 n
   checksum_lt : ∀ n, d n * n0 n < (d n + 1) ^ n1 n
 
@@ -238,7 +209,7 @@ namespace Params
 theorem computableInPolyTime_len (P : Params) : ComputableInPolyTime P.len encUnary encUnary :=
   ComputableInPolyTime.unary_add' P.n0_polyTime P.n1_polyTime
 
-theorem mul_lt_succ_pow (d n : ℕ) : d * n < (d + 1) ^ n := by
+private theorem mul_lt_succ_pow (d n : ℕ) : d * n < (d + 1) ^ n := by
   induction n with
   | zero => simp
   | succ n ih =>
@@ -255,12 +226,8 @@ optimal. -/
   d_polyTime := ComputableInPolyTime.const d
   n0_polyTime := by fun_prop
   n1_polyTime := by fun_prop
-  d_polyBounded := by fun_prop
-  n0_polyBounded := by fun_prop
-  n1_polyBounded := by fun_prop
-  one_le_d := fun _ => hd
   two_pow_le := fun n => Nat.pow_le_pow_left (by omega) n
-  checksum_lt := fun n => mul_lt_succ_pow d n
+  checksum_lt := fun n => by exact mul_lt_succ_pow d n
 
 /-- **Base `2 ^ w`**, `⌈n / w⌉` message digits and as many checksum digits: about `2n / w` chains
 of `2 ^ w - 1` steps (`2n` for `const`). -/
@@ -269,16 +236,8 @@ of `2 ^ w - 1` steps (`2n` for `const`). -/
   n0 := fun n => (n + (w - 1)) / w
   n1 := fun n => (n + (w - 1)) / w
   d_polyTime := ComputableInPolyTime.const _
-  n0_polyTime := (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
-  n1_polyTime := (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
-  d_polyBounded := by fun_prop
-  n0_polyBounded := PolynomiallyBounded.mono_of_le (g := fun n => n + (w - 1)) (by fun_prop)
-    fun n => Nat.div_le_self _ _
-  n1_polyBounded := PolynomiallyBounded.mono_of_le (g := fun n => n + (w - 1)) (by fun_prop)
-    fun n => Nat.div_le_self _ _
-  one_le_d := fun _ => by
-    have := Nat.one_lt_two_pow_iff.mpr (show w ≠ 0 by omega)
-    omega
+  n0_polyTime := by exact (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
+  n1_polyTime := by exact (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
   two_pow_le := fun n => by
     rw [Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_mul]
     refine Nat.pow_le_pow_right (by omega) ?_
@@ -286,7 +245,7 @@ of `2 ^ w - 1` steps (`2n` for `const`). -/
     have h2 := Nat.mod_lt (n + (w - 1)) (show 0 < w by omega)
     generalize w * ((n + (w - 1)) / w) = m at h1 ⊢
     omega
-  checksum_lt := fun n => mul_lt_succ_pow _ _
+  checksum_lt := fun n => by exact mul_lt_succ_pow _ _
 
 /-- **Base `2 ^ w` with the short checksum**: `⌈n / w⌉` message digits and
 `⌈log_{2 ^ w} ((2 ^ w - 1) · ⌈n / w⌉)⌉ + 1` checksum digits, the count of [BonehShoup2023],
@@ -297,27 +256,13 @@ Section 14.3 (p. 593). The checksum is at most `(2 ^ w - 1) · ⌈n / w⌉`, so 
   n0 := fun n => (n + (w - 1)) / w
   n1 := fun n => Nat.clog (2 ^ w) ((2 ^ w - 1) * ((n + (w - 1)) / w)) + 1
   d_polyTime := ComputableInPolyTime.const _
-  n0_polyTime := (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
-  n1_polyTime := ComputableInPolyTime.unary_add'
-    ((ComputableInPolyTime.unary_clog_const (2 ^ w)).comp
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const _)
-        ((ComputableInPolyTime.unary_div_const w).comp (by fun_prop))))
-    (ComputableInPolyTime.const 1)
-  d_polyBounded := by fun_prop
-  n0_polyBounded := PolynomiallyBounded.mono_of_le (g := fun n => n + (w - 1)) (by fun_prop)
-    fun n => Nat.div_le_self _ _
-  n1_polyBounded := PolynomiallyBounded.mono_of_le
-    (g := fun n => (2 ^ w - 1) * (n + (w - 1)) + 1) (by fun_prop) fun n => by
-      have hb : 1 < 2 ^ w := Nat.one_lt_two_pow_iff.mpr (by omega)
-      have h1 : Nat.clog (2 ^ w) ((2 ^ w - 1) * ((n + (w - 1)) / w)) ≤
-          (2 ^ w - 1) * ((n + (w - 1)) / w) :=
-        Nat.clog_le_of_le_pow (Nat.lt_pow_self hb).le
-      have h2 : (2 ^ w - 1) * ((n + (w - 1)) / w) ≤ (2 ^ w - 1) * (n + (w - 1)) :=
-        Nat.mul_le_mul_left _ (Nat.div_le_self _ _)
-      exact Nat.succ_le_succ (h1.trans h2)
-  one_le_d := fun _ => by
-    have := Nat.one_lt_two_pow_iff.mpr (show w ≠ 0 by omega)
-    omega
+  n0_polyTime := by exact (ComputableInPolyTime.unary_div_const w).comp (by fun_prop)
+  n1_polyTime := by
+    exact ComputableInPolyTime.unary_add'
+      ((ComputableInPolyTime.unary_clog_const (2 ^ w)).comp
+        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.const _)
+          ((ComputableInPolyTime.unary_div_const w).comp (by fun_prop))))
+      (ComputableInPolyTime.const 1)
   two_pow_le := fun n => by
     rw [Nat.sub_add_cancel Nat.one_le_two_pow, ← pow_mul]
     refine Nat.pow_le_pow_right (by omega) ?_
@@ -331,23 +276,10 @@ Section 14.3 (p. 593). The checksum is at most `(2 ^ w - 1) · ⌈n / w⌉`, so 
     exact (Nat.le_pow_clog hb _).trans_lt (Nat.pow_lt_pow_right hb (Nat.lt_succ_self _))
 
 theorem polynomiallyBounded_len (P : Params) : PolynomiallyBounded P.len := by
-  have := P.n0_polyBounded
-  have := P.n1_polyBounded
+  have := P.n0_polyTime.polynomiallyBounded
+  have := P.n1_polyTime.polynomiallyBounded
   unfold len
   fun_prop
-
-theorem polynomiallyBounded_dyadicSize_len (P : Params) :
-    PolynomiallyBounded fun n => dyadicSize (P.len n) := by
-  have := P.n0_polyBounded
-  have := P.n1_polyBounded
-  refine PolynomiallyBounded.mono_of_le (g := fun n => 2 * (P.n0 n + P.n1 n + 1)) (by fun_prop)
-    fun n => dyadicSize_le _
-
-theorem polynomiallyBounded_dyadicSize_d (P : Params) :
-    PolynomiallyBounded fun n => dyadicSize (P.d n - 1) := by
-  have := P.d_polyBounded
-  refine PolynomiallyBounded.mono_of_le (g := fun n => 2 * (P.d n + 1)) (by fun_prop)
-    fun n => (dyadicSize_le _).trans (by change _ ≤ 2 * (P.d n + 1); omega)
 
 end Params
 
@@ -480,11 +412,6 @@ theorem chainLe_sub_chainLe (H : List Bool → List Bool → List Bool) {d b : �
   simp only [chainLe_eq_iterate, ← Function.iterate_add_apply]
   congr 1
   omega
-
-private theorem frames_encList_bits (l : List (List Bool)) :
-    frames (encList encBits l) = l := by
-  rw [frames_encList]
-  exact List.map_id l
 
 theorem verify_sign {H : List Bool → List Bool → List Bool}
     (hlen : ∀ k x, (H k x).length = x.length) (P : Params) (n : ℕ)
@@ -823,79 +750,29 @@ theorem exists_digits_lt (P : Params) {msg msg' : List Bool}
   exact hj
 
 /-- An `n`-bit message with its first bit flipped is another `n`-bit message. -/
-theorem exists_ne_of_length_pos {msg : List Bool} (h : 1 ≤ msg.length) :
+private theorem exists_ne_of_length_pos {msg : List Bool} (h : 1 ≤ msg.length) :
     ∃ msg' : List Bool, msg'.length = msg.length ∧ msg' ≠ msg := by
   obtain _ | ⟨b, t⟩ := msg
   · simp at h
   · exact ⟨(!b) :: t, rfl, by simp⟩
 
-/-- If two signers agree on all requests satisfying `agree`, running any adaptive program against
-`oneTimeSigningOracleOn adm` with either signer assigns the same probability to every outcome whose
-query log satisfies `agree` (`run_oneTimeSigningOracle_apply_eq_of_agree`, for two signers). -/
-private theorem run_oneTimeSigningOracleOn_apply_eq_of_agree {α : Type} (adm : List Bool → Bool)
-    (sign₁ sign₂ : List Bool → List Bool → ProbComp (List Bool)) (sk₁ sk₂ : List Bool)
-    {agree : List Bool → Prop} (hagree : ∀ req, agree req → sign₁ sk₁ req = sign₂ sk₂ req)
-    (prog : FunctionOracleComp Unit α) (s : List (List Bool)) (a : α)
-    (queried' : List (List Bool)) (hq' : ∀ r ∈ queried', agree r) :
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (fun q s => ProbComp.eval
-          (SignatureScheme.oneTimeSigningOracleOn adm sign₁ sk₁ q s))) prog).run s)
-        (a, queried') =
-    ((OracleComp.interpret
-      (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifOracle k))
-        (fun q s => ProbComp.eval
-          (SignatureScheme.oneTimeSigningOracleOn adm sign₂ sk₂ q s))) prog).run s)
-      (a, queried') := by
-  have habsorb (sign : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool)
-      (q : Unit × List Bool) : ∀ t, (¬ ∀ r ∈ t, agree r) →
-      ∀ x ∈ (ProbComp.eval (SignatureScheme.oneTimeSigningOracleOn adm sign sk q t)).support,
-        ¬ ∀ r ∈ x.2, agree r
-    | [], ht => absurd (fun _ h => nomatch h) ht
-    | _ :: _, ht => fun ⟨_, _⟩ hx => by
-        supp_cases hx [SignatureScheme.oneTimeSigningOracleOn, List.isEmpty_cons,
-          Bool.and_false, Bool.false_eq_true]
-        exact ht
-  refine (OracleComp.IdenticalUntilBad.sumHandler_lift_left ProbComp.unifOracle
-    (bad := fun t => ¬ ∀ r ∈ t, agree r)
-    ⟨fun ⟨⟨⟩, msg⟩ t _ val t' ht' => ?_, habsorb sign₁ sk₁, habsorb sign₂ sk₂⟩).run_apply
-      prog s a queried' (not_not.mpr hq')
-  simp only [SignatureScheme.oneTimeSigningOracleOn]
-  split_ifs
-  · by_cases hmsg : agree msg
-    · rw [hagree msg hmsg]
-    · have hzero (sign : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool) :
-          ProbComp.eval (do let sig ← sign sk msg; return (sig, [msg])) (val, t') = 0 :=
-        (PMF.apply_eq_zero_iff _ _).mpr fun hmem => by
-          supp_cases hmem
-          exact ht' fun h => hmsg (h msg List.mem_cons_self)
-      rw [hzero sign₁ sk₁, hzero sign₂ sk₂]
-  · rfl
-
-theorem pure_apply_true (b : Bool) : (PMF.pure b) true = if b then 1 else 0 := by
-  cases b <;> simp
-
-theorem bind_pure_apply_true {β : Type*} (ν : PMF β) (g : β → Bool) :
-    (ν.bind fun x => PMF.pure (g x)) true = ∑' x, ν x * if g x then 1 else 0 := by
-  rw [PMF.bind_apply]
-  refine tsum_congr fun x => ?_
-  cases g x <;> simp
-
 /-- Summing a pointwise bound with finitely many reduction terms and one extra term. -/
-theorem bind_le_sum_add {α β ι : Type*} [Fintype ι] (μ : PMF α) (p : α → PMF β)
+private theorem bind_le_sum_add {α β ι : Type*} [Fintype ι] (μ : PMF α) (p : α → PMF β)
     (win fwin : α → β → Bool) (q : α → ι → PMF β) (invWin : α → ι → β → Bool)
     (hpt : ∀ w ∈ μ.support, ∀ x, p w x * (if win w x then 1 else 0) ≤
       (∑ t, q w t x * if invWin w t x then 1 else 0) + p w x * if fwin w x then 1 else 0) :
     (μ.bind fun w => (p w).bind fun x => PMF.pure (win w x)) true ≤
       (∑ t, (μ.bind fun w => (q w t).bind fun x => PMF.pure (invWin w t x)) true) +
         (μ.bind fun w => (p w).bind fun x => PMF.pure (fwin w x)) true := by
-  simp only [PMF.bind_apply]
+  change (μ.bind fun w => (p w).map (win w)) true ≤
+    (∑ t, (μ.bind fun w => (q w t).map (invWin w t)) true) +
+      (μ.bind fun w => (p w).map (fwin w)) true
+  simp only [PMF.bind_apply, Probability.PMF.map_apply_true]
   rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable,
     ← CompleteLattice.summable.tsum_add CompleteLattice.summable]
   refine tsum_le_tsum fun w => ?_
   by_cases hw : w ∈ μ.support
   · rw [← Finset.mul_sum, ← mul_add]
-    simp only [pure_apply_true]
     refine mul_le_mul_of_nonneg_left ?_ zero_le
     calc ∑' x, p w x * (if win w x then 1 else 0)
         ≤ ∑' x, ((∑ t, q w t x * if invWin w t x then 1 else 0) +
@@ -906,7 +783,7 @@ theorem bind_le_sum_add {α β ι : Type*} [Fintype ι] (μ : PMF α) (p : α �
   · simp [(PMF.apply_eq_zero_iff μ w).mpr hw]
 
 /-- Lifting a bound of that shape through an outer sample. -/
-theorem bind_le_sum_add_of_forall {α ι : Type*} [Fintype ι] (μ : PMF α) (f h : α → PMF Bool)
+private theorem bind_le_sum_add_of_forall {α ι : Type*} [Fintype ι] (μ : PMF α) (f h : α → PMF Bool)
     (g : α → ι → PMF Bool) (hle : ∀ a ∈ μ.support, f a true ≤ (∑ t, g a t true) + h a true) :
     (μ.bind f) true ≤ (∑ t, (μ.bind fun a => g a t) true) + (μ.bind h) true := by
   simp only [PMF.bind_apply]
@@ -926,7 +803,7 @@ section Coupling
 variable (H : List Bool → List Bool → List Bool) (d : ℕ) (P : Params)
 
 /-- The forger's run against `oneTimeSigningOracleOn` on `n`-bit words with signer `sign'`. -/
-@[expose] noncomputable def runWith (adversary : Forger) (n : ℕ) (pk : List Bool)
+private noncomputable def runWith (adversary : Forger) (n : ℕ) (pk : List Bool)
     (sign' : List Bool → List Bool → ProbComp (List Bool)) (sk : List Bool) :
     PMF ((List Bool × List Bool) × List (List Bool)) :=
   ProbComp.eval ((OracleComp.interpret
@@ -934,53 +811,52 @@ variable (H : List Bool → List Bool → List Bool) (d : ℕ) (P : Params)
       (SignatureScheme.oneTimeSigningOracleOn (·.length == n) sign' sk)) (adversary n pk)).run [])
 
 /-- The honest public key on key `k` and secret words `xs`. -/
-@[expose] def realPk (k : List Bool) (xs : List (List Bool)) : List Bool :=
+private def realPk (k : List Bool) (xs : List (List Bool)) : List Bool :=
   encList encBits (k :: xs.map (chainLe H d k d))
 
 /-- The source value at level `c` on the word `x`. -/
-@[expose] def sourceOf (k : List Bool) (c : ℕ) (x : List Bool) : List Bool :=
+private def sourceOf (k : List Bool) (c : ℕ) (x : List Bool) : List Bool :=
   encList encBits [k, List.replicate c true, chain H k c x]
 
 /-- The simulated keys for a guess `(c, i)`, from the honest secret words `xs`: the challenge is
 `stepFn` of the source on `xs[i]`. -/
-@[expose] def simOf (k : List Bool) (c i : ℕ) (xs : List (List Bool)) : List Bool × List Bool :=
+private def simOf (k : List Bool) (c i : ℕ) (xs : List (List Bool)) : List Bool × List Bool :=
   simKeys H d k i (c + 1) (H k (chain H k c (xs.getD i []))) (xs.take i) (xs.drop (i + 1))
 
 /-- The forger wins the one-time game. -/
-@[expose] def winOf (n : ℕ) (pk : List Bool) (out : (List Bool × List Bool) × List (List Bool)) :
+private def winOf (n : ℕ) (pk : List Bool) (out : (List Bool × List Bool) × List (List Bool)) :
     Bool :=
-  (out.1.1.length == n) && !out.2.contains out.1.1 && verify H P pk out.1.1 out.1.2
+  let ((msg, sig), queried) := out
+  (msg.length == n) && !queried.contains msg && verify H P pk msg sig
 
 /-- The inverter wins with guess `(c, i)`, on the source from `xs[i]`. -/
-@[expose] def invWinOf (n : ℕ) (k : List Bool) (xs : List (List Bool)) (c i : ℕ)
+private def invWinOf (n : ℕ) (k : List Bool) (xs : List (List Bool)) (c i : ℕ)
     (out : (List Bool × List Bool) × List (List Bool)) : Bool :=
+  let ((msg, sig), _) := out
   let x := sourceOf H k c (xs.getD i [])
-  let x' := extract H P (stepFn H x) i out.1.1 out.1.2
+  let x' := extract H P (stepFn H x) i msg sig
   decide (i < P.len n) && (stepValid n x' && stepFn H x' == stepFn H x)
 
 /-- Words of `n` bits: the domain of the collision game. -/
 @[expose] def crValid (n : ℕ) (w : List Bool) : Bool := w.length == n
 
 /-- The collision finder wins on the forgery `out`. -/
-@[expose] def fwinOf (n : ℕ) (k : List Bool) (xs : List (List Bool))
+private def fwinOf (n : ℕ) (k : List Bool) (xs : List (List Bool))
     (out : (List Bool × List Bool) × List (List Bool)) : Bool :=
-  isCollision H crValid n k (findCollision H P n k xs out.1.1 out.1.2).1
-    (findCollision H P n k xs out.1.1 out.1.2).2
+  let ((msg, sig), _) := out
+  let (x, y) := findCollision H P n k xs msg sig
+  isCollision H crValid n k x y
 
 variable {H}
 
-theorem length_iterate (hlen : ∀ k x, (H k x).length = x.length) (k : List Bool) (m : ℕ)
-    (x : List Bool) : ((H k)^[m] x).length = x.length := by
-  rw [← chain_eq_iterate, length_chain hlen]
-
-theorem chainLe_zero (k x : List Bool) : chainLe H d k 0 x = x := by
+private theorem chainLe_zero (k x : List Bool) : chainLe H d k 0 x = x := by
   simp [chainLe_eq_iterate]
 
-theorem eq_take_getD_drop {xs : List (List Bool)} {i : ℕ} (hi : i < xs.length) :
+private theorem eq_take_getD_drop {xs : List (List Bool)} {i : ℕ} (hi : i < xs.length) :
     xs = xs.take i ++ xs.getD i [] :: xs.drop (i + 1) := by
   rw [List.getD_eq_getElem _ _ hi, List.getElem_cons_drop, List.take_append_drop]
 
-theorem chainLe_top_of_source {c : ℕ} (hc : c < d) (k x : List Bool) :
+private theorem chainLe_top_of_source {c : ℕ} (hc : c < d) (k x : List Bool) :
     chainLe H d k (d - (c + 1)) (H k (chain H k c x)) = chainLe H d k d x := by
   simp only [chainLe_eq_iterate, chain_eq_iterate, min_self,
     show min (d - (c + 1)) d = d - (c + 1) by omega]
@@ -988,7 +864,7 @@ theorem chainLe_top_of_source {c : ℕ} (hc : c < d) (k x : List Bool) :
   congr 1
   omega
 
-theorem simOf_fst {c i : ℕ} (hc : c < d) (k : List Bool) {xs : List (List Bool)}
+private theorem simOf_fst {c i : ℕ} (hc : c < d) (k : List Bool) {xs : List (List Bool)}
     (hi : i < xs.length) : (simOf H d k c i xs).1 = realPk H d k xs := by
   simp only [simOf, simKeys, realPk, chainLe_top_of_source d hc]
   conv_rhs => rw [eq_take_getD_drop hi]
@@ -999,8 +875,8 @@ private theorem take_length_of_lt {xs : List (List Bool)} {i : ℕ} (hi : i < xs
 
 /-- Off the guessed chain, and on it when the digit is above the guessed level, the shifted
 signer answers like the honest one. -/
-theorem sign_eq_simSign {c i n : ℕ} {k : List Bool} (hk : k.length = n) {xs : List (List Bool)}
-    (hi : i < xs.length) {req : List Bool}
+private theorem sign_eq_simSign {c i n : ℕ} {k : List Bool} (hk : k.length = n)
+    {xs : List (List Bool)} (hi : i < xs.length) {req : List Bool}
     (hreq : req.length ≠ n ∨ c < (digits P req).getD i 0) :
     sign H P (encList encBits (k :: xs)) req = simSign H P (simOf H d k c i xs).2 req := by
   have hti := take_length_of_lt hi
@@ -1043,7 +919,7 @@ theorem sign_eq_simSign {c i n : ℕ} {k : List Bool} (hk : k.length = n) {xs : 
 
 /-- If the forged word `w` at level `c` reaches the honest top but its next step misses the honest
 chain, some level `l < d` holds a collision between the two walks. -/
-theorem exists_collision_level {c : ℕ} (hc : c < d)
+private theorem exists_collision_level {c : ℕ} (hc : c < d)
     (k w x : List Bool)
     (htop : chainLe H d k (d - c) w = chainLe H d k d x)
     (hmiss : H k w ≠ H k (chain H k c x)) :
@@ -1082,7 +958,7 @@ theorem exists_collision_level {c : ℕ} (hc : c < d)
   exact hall d (by omega) le_rfl hd
 
 /-- In that case the finder's search succeeds. -/
-theorem isCollision_findCollision (hlen : ∀ k x, (H k x).length = x.length) {n i : ℕ}
+private theorem isCollision_findCollision (hlen : ∀ k x, (H k x).length = x.length) {n i : ℕ}
     (hi : i < P.len n) (k : List Bool) (xs : List (List Bool)) (msg sig : List Bool)
     {l : ℕ} (hl : l < P.d n)
     (hw : ((frames sig).getD i []).length = n) (hx : (xs.getD i []).length = n)
@@ -1121,7 +997,7 @@ theorem isCollision_findCollision (hlen : ∀ k x, (H k x).length = x.length) {n
 /-- **The pointwise bound.** A winning forgery against honest keys is either won by the inverter
 with the guess `(c, i)` (the forgery's digit and a chain where it is below the queried message's),
 whose run gives that forgery the same probability, or is a collision found by the finder. -/
-theorem pointwise_le
+private theorem pointwise_le
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger) {n : ℕ}
@@ -1195,9 +1071,10 @@ theorem pointwise_le
         runWith adversary n (realPk H (P.d n) k xs) (sign H P) (encList encBits (k :: xs))
           ((msg, sig), queried) := by
       rw [simOf_fst (P.d n) hcd k hixs]
-      simp only [runWith, ProbOracleComp.eval_run_interpret]
-      refine (run_oneTimeSigningOracleOn_apply_eq_of_agree (·.length == n) (sign H P)
-        (simSign H P) _ _ (agree := fun req => req.length ≠ n ∨ c < (digits P req).getD i 0)
+      simp only [runWith, ProbOracleComp.eval_run_interpret_eq_runWith]
+      refine (SignatureScheme.run_oneTimeSigningOracleOn_apply_eq_of_agree (·.length == n)
+        (sign H P) (simSign H P) _ _
+        (agree := fun req => req.length ≠ n ∨ c < (digits P req).getD i 0)
         (fun req hreq => sign_eq_simSign (P.d n) P hk hixs hreq) (adversary n _) [] _ _
         (fun r hr => ?_)).symm
       by_cases h : r.length = n
@@ -1223,7 +1100,7 @@ theorem pointwise_le
     simp only [hf, ite_true]
     exact le_add_self
 
-theorem eval_eufOneTimeGame
+private theorem eval_eufOneTimeGame
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger) (n : ℕ) :
@@ -1236,7 +1113,7 @@ theorem eval_eufOneTimeGame
     BitString.eval_sampleList]
   rfl
 
-theorem eval_collisionGame (adversary : Forger) (n : ℕ) :
+private theorem eval_collisionGame (adversary : Forger) (n : ℕ) :
     ProbComp.eval (collisionGame H crValid (finder H P adversary) n) =
       (BitString.uniformList n).bind fun k =>
         (ProbComp.eval (OracleComp.replicate (P.len n) (BitString.sampleList n))).bind fun xs =>
@@ -1245,17 +1122,17 @@ theorem eval_collisionGame (adversary : Forger) (n : ℕ) :
   simp only [collisionGame, finder, runWith, fwinOf, realPk, pmf_norm, BitString.eval_sampleList]
 
 /-- The inverter's game at level `c` with its chain guess fixed to `i`. -/
-@[expose] noncomputable def trialOf (adversary : Forger) (n c i : ℕ) : PMF Bool :=
+private noncomputable def trialOf (adversary : Forger) (n c i : ℕ) : PMF Bool :=
   (BitString.uniformList n).bind fun k => (BitString.uniformList n).bind fun x0 =>
     (if i < P.len n then
         (ProbComp.eval (simKeysGen H P n (stepFn H (sourceOf H k c x0)) i)).bind fun keys =>
-          (runWith adversary n keys.1 (simSign H P) keys.2).bind fun out =>
-            PMF.pure (extract H P (stepFn H (sourceOf H k c x0)) i out.1.1 out.1.2)
+          (runWith adversary n keys.1 (simSign H P) keys.2).bind fun ((msg, sig), _) =>
+            PMF.pure (extract H P (stepFn H (sourceOf H k c x0)) i msg sig)
       else PMF.pure []).bind fun x' =>
       PMF.pure (stepValid n (sourceOf H k c x0) && stepValid n x' &&
         stepFn H x' == stepFn H (sourceOf H k c x0))
 
-theorem bind_bind_uniform_comm {α β γ : Type*} {m : ℕ} (μ : PMF α) (ν : PMF β)
+private theorem bind_bind_uniform_comm {α β γ : Type*} {m : ℕ} (μ : PMF α) (ν : PMF β)
     (F : α → β → Fin m → PMF γ) [NeZero m] :
     (μ.bind fun a => ν.bind fun b => (PMF.uniformOfFintype (Fin m)).bind fun i => F a b i) =
       (PMF.uniformOfFintype (Fin m)).bind fun i => μ.bind fun a => ν.bind fun b => F a b i := by
@@ -1266,7 +1143,7 @@ theorem bind_bind_uniform_comm {α β γ : Type*} {m : ℕ} (μ : PMF α) (ν : 
         exact PMF.bind_comm _ _ _
     _ = _ := PMF.bind_comm _ _ _
 
-theorem eval_inversionGameFrom (adversary : Forger) (n c : ℕ) :
+private theorem eval_inversionGameFrom (adversary : Forger) (n c : ℕ) :
     ProbComp.eval (inversionGameFrom (stepFn H) stepValid (chainSource H c)
         (inverter H P adversary) n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (P.len n)))).bind fun i =>
@@ -1293,22 +1170,9 @@ private theorem dyadicSize_mul_eval_inversionGameFrom (adversary : Forger) (n c 
     ENNReal.mul_inv_cancel (by exact_mod_cast (dyadicSize_pos _).ne') (ENNReal.natCast_ne_top _),
     one_mul]
 
-theorem eval_replicate_split {α : Type} (prog : ProbComp α) {m j : ℕ} (hj : j < m) :
-    ProbComp.eval (OracleComp.replicate m prog) =
-      (do
-        let xStar ← ProbComp.eval prog
-        let front ← ProbComp.eval (OracleComp.replicate j prog)
-        (ProbComp.eval (OracleComp.replicate (m - j - 1) prog)).map fun back =>
-          front ++ xStar :: back) := by
-  conv_lhs => rw [show m = j + (m - j - 1 + 1) by omega, OracleComp.replicate_add,
-    OracleComp.replicate_succ]
-  simp only [pmf_norm]
-  rw [PMF.bind_comm]
-  rfl
-
 /-- **The inverter's trial matches the coupled run**: guessing `(c, i)` on the honest secret
 words is the inverter's game at level `c` with chain guess `i`. -/
-theorem bind_invWin_le_trial (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger)
+private theorem bind_invWin_le_trial (hlen : ∀ k x, (H k x).length = x.length) (adversary : Forger)
     (n c i : ℕ) :
     ((BitString.uniformList n).bind fun k =>
       (ProbComp.eval (OracleComp.replicate (P.len n) (BitString.sampleList n))).bind fun xs =>
@@ -1330,7 +1194,7 @@ theorem bind_invWin_le_trial (hlen : ∀ k x, (H k x).length = x.length) (advers
   simp only [trialOf, hi, ↓reduceIte]
   refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
   have hkl : k.length = n := BitString.length_of_mem_support_uniformList hk
-  rw [eval_replicate_split (BitString.sampleList n) hi]
+  rw [show P.len n = i + (P.len n - i - 1 + 1) by omega, ← ProbComp.eval_replicate_splice]
   simp only [BitString.eval_sampleList, simKeysGen, pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun x0 hx0 => ?_
   have hx0l : x0.length = n := BitString.length_of_mem_support_uniformList hx0
@@ -1487,16 +1351,16 @@ below `P.d n`, with the weights of `sampleLevel`. -/
   let c ← sampleLevel (P.d n)
   chainSource H c n
 
-/-- Every challenge of `chainSourceMix` is in the domain of `stepFn`: the `supported` field of
-the hypothesis `OneWayFrom (stepFn H) stepValid (chainSourceMix H P)` of `oneTimeEUFCMA` holds
-for a length-preserving `H`. -/
+/-- Every challenge of `chainSourceMix` is in the domain of `stepFn`: for a length-preserving `H`,
+the `supported` field holds in the hypothesis `OneWayFrom (stepFn H) stepValid (chainSourceMix H P)`
+of `oneTimeEUFCMA_of_oneWayFrom`. -/
 theorem stepValid_of_mem_support_chainSourceMix {H : List Bool → List Bool → List Bool}
     (hlen : ∀ k x, (H k x).length = x.length) (P : Params) (n : ℕ) (w : List Bool)
     (hw : w ∈ (ProbComp.eval (chainSourceMix H P n)).support) : stepValid n w = true := by
   supp_cases hw [chainSourceMix] with ⟨c, -, hw⟩
   exact stepValid_of_mem_support_chainSource hlen _ n w hw
 
-theorem eval_inversionGameFrom_mix (H : List Bool → List Bool → List Bool) (P : Params)
+private theorem eval_inversionGameFrom_mix (H : List Bool → List Bool → List Bool) (P : Params)
     (inv : Inverter) (n : ℕ) :
     ProbComp.eval (inversionGameFrom (stepFn H) stepValid (chainSourceMix H P) inv n) =
       (PMF.uniformOfFintype (Fin (dyadicSize (P.d n - 1)))).bind fun i =>
@@ -1507,7 +1371,7 @@ theorem eval_inversionGameFrom_mix (H : List Bool → List Bool → List Bool) (
 /-- **The levels against the mixed source**: the sum over the levels `c < P.d n` of the
 inversion successes is at most `dyadicSize (P.d n - 1)` times the success against
 `chainSourceMix`. -/
-theorem sum_succProbability_le_mix (H : List Bool → List Bool → List Bool) (P : Params)
+private theorem sum_succProbability_le_mix (H : List Bool → List Bool → List Bool) (P : Params)
     (inv : Inverter) (n : ℕ) :
     ∑ c : Fin (P.d n), Game.succProbability (ProbComp.eval
         (inversionGameFrom (stepFn H) stepValid (chainSource H c) inv n)) ≤
@@ -1580,11 +1444,11 @@ theorem succProbability_eufOneTimeGame_le_mix_two_pow {H : List Bool → List Bo
   have h := succProbability_eufOneTimeGame_le_mix hH hlen adversary hn (P := P)
   rwa [show dyadicSize (P.d n - 1) = P.d n by rw [hd, dyadicSize_two_pow_sub_one]] at h
 
-/-- **One-time security of keyed Winternitz.** If one step of the chains is one-way against the
-source at a random level below `P.d n` (`chainSourceMix`) and `H` is collision resistant on
-`n`-bit words, the scheme is one-time EUF-CMA secure. The number of steps `P.d n` may grow with
-`n` (polynomially). -/
-theorem oneTimeEUFCMA {H : List Bool → List Bool → List Bool} {P : Params}
+/-- Asymptotic step from the concrete bound, over `OneWayFrom`, an assumption novel to this library.
+If one step of the chains is one-way against the source at a random level below `P.d n`
+(`chainSourceMix`) and `H` is collision resistant on `n`-bit words, the scheme is one-time EUF-CMA
+secure. The number of steps `P.d n` may grow with `n` (polynomially). -/
+theorem oneTimeEUFCMA_of_oneWayFrom {H : List Bool → List Bool → List Bool} {P : Params}
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length)
@@ -1595,15 +1459,15 @@ theorem oneTimeEUFCMA {H : List Bool → List Bool → List Bool} {P : Params}
   have hinv := hOW.secure.negligible_succProbability _ (isPPT_inverter hH hlen P hadversary)
   have hcr := hCR.negligible (finder H P adversary) (isPPT_finder hH hlen P hadversary)
   have := P.polynomiallyBounded_len
-  have := P.d_polyBounded
+  have := P.d_polyTime.polynomiallyBounded
   negligible eventually (Filter.eventually_atTop.mpr ⟨1, fun n hn =>
     succProbability_eufOneTimeGame_le_mix hH hlen adversary hn⟩)
 
-/-- **One-time security with a constant number of steps**, from one-wayness at each level. If
+/-- Asymptotic step for a constant number of chain steps, over `OneWayFrom` at each level. If
 `P.d n = d` for all `n`, one step of the chains is one-way at every level `c < d`, and `H` is
 collision resistant on `n`-bit words, the scheme is one-time EUF-CMA secure. -/
-theorem oneTimeEUFCMA_of_levels {H : List Bool → List Bool → List Bool} {P : Params} {d : ℕ}
-    (hPd : ∀ n, P.d n = d)
+theorem oneTimeEUFCMA_of_levels_oneWayFrom {H : List Bool → List Bool → List Bool} {P : Params}
+    {d : ℕ} (hPd : ∀ n, P.d n = d)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length)
@@ -1637,15 +1501,15 @@ theorem oneTimeEUFCMA_of_levels {H : List Bool → List Bool → List Bool} {P :
       hPd n, ← Fin.sum_univ_eq_sum_range] at h
   negligible eventually (Filter.eventually_atTop.mpr ⟨1, hle⟩)
 
-/-- **One-time security for a constant base** (`Params.const d`: `n` message digits and `n`
-checksum digits). -/
-theorem oneTimeEUFCMA_const {H : List Bool → List Bool → List Bool} {d : ℕ} (hd : 1 ≤ d)
+/-- Asymptotic step for a constant base, over the novel assumption `OneWayFrom`
+(`Params.const d`: `n` message digits and `n` checksum digits). -/
+theorem oneTimeEUFCMA_const_oneWayFrom {H : List Bool → List Bool → List Bool} {d : ℕ} (hd : 1 ≤ d)
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length)
     (hOW : ∀ c < d, OneWayFrom (stepFn H) stepValid (chainSource H c))
     (hCR : CollisionResistantOn H crValid) :
     (scheme H (Params.const d hd) hH hlen).OneTimeEUFCMA :=
-  oneTimeEUFCMA_of_levels (fun _ => rfl) hH hlen hOW hCR
+  oneTimeEUFCMA_of_levels_oneWayFrom (fun _ => rfl) hH hlen hOW hCR
 
 end Cslib.Crypto.WinternitzKeyed

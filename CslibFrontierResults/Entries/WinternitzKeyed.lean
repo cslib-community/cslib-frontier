@@ -14,8 +14,8 @@ import CslibFrontier.Crypto.Computational.WinternitzKeyed
 -/
 
 register_result "winternitz-keyed-one-time-signature" where
-  title := "Keyed Winternitz one-time signatures are secure from one-wayness on chain values \
-    and collision resistance"
+  title := "Concrete one-time security of keyed Winternitz signatures: a forger yields a \
+    chain-step inverter or a collision finder"
   topic := "cryptography"
   original := true
   sources := [
@@ -27,10 +27,7 @@ register_result "winternitz-keyed-one-time-signature" where
   ]
   theorems := [
     Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le,
-    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le_mix,
-    Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA,
-    Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA_of_levels,
-    Cslib.Crypto.WinternitzKeyed.oneTimeEUFCMA_const
+    Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le_mix
   ]
   corollaries := [
     Cslib.Crypto.WinternitzKeyed.succProbability_eufOneTimeGame_le_mix_two_pow,
@@ -44,8 +41,8 @@ register_result "winternitz-keyed-one-time-signature" where
     success, against a level with the exact law of sampleLevel: fair coins below \
     dyadicSize (P.d n - 1), capped at P.d n - 1, so the top level is heavier in general (for \
     d = 3 the levels have probabilities 1/4, 1/4, 1/2) and the level is uniform when P.d n is a \
-    power of two (succProbability_eufOneTimeGame_le_mix_two_pow, with the factor P.d n). The \
-    asymptotic theorems are derived from these bounds and do not use uniformity. \
+    power of two (succProbability_eufOneTimeGame_le_mix_two_pow, with the factor P.d n). These \
+    bounds assume nothing about H beyond polynomial time and length preservation. \
     Independent formulation; it does not claim Theorem 14.4 of the source. Scheme: plain \
     Winternitz (no masks, no tweaks) over a keyed family H k : {0,1}^n → {0,1}^n, polynomial \
     time and length preserving. The key k is uniform, part of the public key, and known to the \
@@ -56,14 +53,19 @@ register_result "winternitz-keyed-one-time-signature" where
     winternitzDigitList, with the bounds that winternitzDigits_dominationFree needs (Lemma \
     14.5, entry winternitz-domination-free). Params.const, Params.base and Params.baseShort are \
     instances; baseShort has the checksum length ⌈log_(d+1)(d·n0)⌉ + 1 of the formula of \
-    Section 14.3.1 (printed p. 593). Hypotheses: (a) one step of the chain, stepFn on framed \
+    Section 14.3.1 (printed p. 593). The module also derives asymptotic one-time EUF-CMA \
+    security from these bounds, without using uniformity of the level. Those steps rest on \
+    OneWayFrom, an assumption novel to this library, so they are not listed as results here: \
+    oneTimeEUFCMA_of_oneWayFrom, oneTimeEUFCMA_of_levels_oneWayFrom and \
+    oneTimeEUFCMA_const_oneWayFrom. Their hypotheses: (a) one step of the chain, stepFn on framed \
     triples (k, c, y), \
     is one-way (OneWayFrom) against the source chainSource H c, which gives a fresh key and the \
     value c steps up a fresh chain; the inverter is given the value one step higher and wins \
-    with any preimage under H k. oneTimeEUFCMA_of_levels asks this at every level c < d for a \
-    constant number of steps d, the keyed counterpart of one-wayness on d iterates (Definition \
-    14.5) with the level fixed in advance; oneTimeEUFCMA asks it against chainSourceMix, a \
-    level from sampleLevel, and allows P.d n to grow polynomially. (b) H is \
+    with any preimage under H k. oneTimeEUFCMA_of_levels_oneWayFrom asks this at every level \
+    c < d for a constant number of steps d, the keyed counterpart of one-wayness on d iterates \
+    (Definition 14.5) with the level fixed in advance; oneTimeEUFCMA_of_oneWayFrom asks it \
+    against chainSourceMix, a level from sampleLevel, and allows P.d n to grow polynomially. \
+    (b) H is \
     collision resistant on n-bit words (CollisionResistantOn H crValid), a hypothesis on the \
     chain function that the source's theorem does not make; here it covers a forged word whose \
     walk leaves the honest chain. Whether (b) can be removed is open here. \
@@ -77,5 +79,5 @@ register_result "winternitz-keyed-one-time-signature" where
     computableInPolyTime_stepFn); only its security field is assumed. \
     Adversaries: uniform strict oracle-PPT forgers with at most one signing query \
     (SignatureScheme.OneTimeEUFCMA); the inverter and the collision finder are certified strict \
-    PPT (isPPT_inverter, isPPT_finder). Asymptotic conclusion. \
+    PPT (isPPT_inverter, isPPT_finder). \
     verify_sign is correctness for honest keys and messages of n bits."

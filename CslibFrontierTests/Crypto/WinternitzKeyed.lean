@@ -13,9 +13,8 @@ import CslibFrontier.Crypto.Computational.WinternitzKeyed
 # Keyed Winternitz Tests
 
 Checked clients of `CslibFrontier.Crypto.Computational.WinternitzKeyed`: the three parameter
-families at small and at standard sizes, the law of the random level at three and four steps, the
-two bundled fields of the one-wayness hypothesis that hold for every length-preserving
-polynomial-time `H`, and the security theorems applied with no hypothesis beyond their own.
+families at small and at standard sizes, the law of the random level at three and four steps, and
+the asymptotic steps applied with no hypothesis beyond their own.
 -/
 
 set_option linter.privateModule false
@@ -71,28 +70,6 @@ example (c : ℕ) (hc : c < 4) : (ProbComp.eval (sampleLevel 4) c).toNNReal = 1 
 
 end LevelTests
 
-section HypothesisTests
-
-variable {H : List Bool → List Bool → List Bool}
-
-/-- The `supported` field of the one-wayness hypothesis of `oneTimeEUFCMA` holds for every
-length-preserving `H`. -/
-example (hlen : ∀ k x, (H k x).length = x.length) (P : Params) :
-    ∀ n, ∀ w ∈ (ProbComp.eval (chainSourceMix H P n)).support, stepValid n w = true :=
-  fun n w hw => stepValid_of_mem_support_chainSourceMix hlen P n w hw
-
-/-- The same at a fixed level, for the hypotheses of `oneTimeEUFCMA_of_levels`. -/
-example (hlen : ∀ k x, (H k x).length = x.length) (c : ℕ) :
-    ∀ n, ∀ w ∈ (ProbComp.eval (chainSource H c n)).support, stepValid n w = true :=
-  fun n w hw => stepValid_of_mem_support_chainSource hlen c n w hw
-
-/-- The `polyTime` field holds for every polynomial-time `H`. -/
-example (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-    (encProd encBits encBits) encBits) : ComputableInPolyTime (stepFn H) encBits encBits :=
-  computableInPolyTime_stepFn hH
-
-end HypothesisTests
-
 section TheoremTests
 
 variable {H : List Bool → List Bool → List Bool}
@@ -104,7 +81,7 @@ example (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
     (hOW : OneWayFrom (stepFn H) stepValid (chainSource H 0))
     (hCR : CollisionResistantOn H crValid) :
     (scheme H (Params.const 1 le_rfl) hH hlen).OneTimeEUFCMA :=
-  oneTimeEUFCMA_const le_rfl hH hlen (fun c hc => by
+  oneTimeEUFCMA_const_oneWayFrom le_rfl hH hlen (fun c hc => by
     obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
     exact hOW) hCR
 
@@ -115,16 +92,16 @@ example (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
     (hOW : ∀ c < 15, OneWayFrom (stepFn H) stepValid (chainSource H c))
     (hCR : CollisionResistantOn H crValid) :
     (scheme H (Params.baseShort 4 (by decide)) hH hlen).OneTimeEUFCMA :=
-  oneTimeEUFCMA_of_levels (fun _ => rfl) hH hlen hOW hCR
+  oneTimeEUFCMA_of_levels_oneWayFrom (fun _ => rfl) hH hlen hOW hCR
 
-/-- The main theorem at base 16, from one-wayness at a random level. -/
+/-- Base 16 with the short checksum, from one-wayness at a random level. -/
 example (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
       (encProd encBits encBits) encBits)
     (hlen : ∀ k x, (H k x).length = x.length)
     (hOW : OneWayFrom (stepFn H) stepValid (chainSourceMix H (Params.baseShort 4 (by decide))))
     (hCR : CollisionResistantOn H crValid) :
     (scheme H (Params.baseShort 4 (by decide)) hH hlen).OneTimeEUFCMA :=
-  oneTimeEUFCMA hH hlen hOW hCR
+  oneTimeEUFCMA_of_oneWayFrom hH hlen hOW hCR
 
 end TheoremTests
 
