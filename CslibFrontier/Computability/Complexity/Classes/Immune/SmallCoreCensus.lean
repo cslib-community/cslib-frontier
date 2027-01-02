@@ -163,8 +163,8 @@ private theorem census_range_censusPad_le {k : ℕ} (hk : 1 ≤ k) (n : ℕ) :
     census encBits (Set.range (censusPad k)) n ≤ 2 ^ (Nat.nthRoot k n + 1) := by
   calc
     _ ≤ census encBits Set.univ (Nat.nthRoot k n) := by
-      unfold census
-      refine Set.ncard_le_ncard_of_injOn undelimit ?_ ?_ (finite_setOf_length_le Set.univ _)
+      rw [← Nat.cast_le (α := ℕ∞), census_eq_encard, census_eq_encard]
+      refine Set.encard_le_encard_of_injOn (f := undelimit) ?_ ?_
       · intro w hw
         obtain ⟨x, rfl⟩ := hw.1
         refine ⟨Set.mem_univ _, ?_⟩
@@ -204,8 +204,9 @@ private theorem census_lt_of_isPolyTimeCore_censusPad {A K : Set (List Bool)} {k
   let r := Nat.nthRoot k n
   have hk0 : k ≠ 0 := by omega
   have hFr : F.ncard ≤ r := (Nat.le_nthRoot_iff hk0).2 hn
-  have hcountF : census encBits F n ≤ F.ncard :=
-    Set.ncard_le_ncard (fun _ hw => hw.1) hF
+  have hcountF : census encBits F n ≤ F.ncard := by
+    rw [← Nat.cast_le (α := ℕ∞), census_eq_encard, hF.cast_ncard_eq]
+    exact Set.encard_le_encard (fun _ hw => hw.1)
   have hFsmall : census encBits F n ≤ 2 ^ (r + 1) :=
     hcountF.trans (hFr.trans (Nat.lt_two_pow_self.le.trans
       (Nat.pow_le_pow_right (by decide) (Nat.le_succ r))))
