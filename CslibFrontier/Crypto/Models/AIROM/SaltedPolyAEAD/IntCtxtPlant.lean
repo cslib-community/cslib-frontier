@@ -24,14 +24,14 @@ hit-counting reductions used by `CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEA
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped ENNReal Probability
+open scoped Probability
 
 namespace IntCtxtInternal
 
 variable {Salt K N AD Msg HK Tag State : Type} [AddCommGroup Msg] [AddCommGroup Tag]
 
-/-- Ciphertext produced by the blind `INT-CTXT` loop on a fresh nonce. -/
-@[expose] public def intCt (hash : HK → AD × Msg → Tag)
+/-- Ciphertext produced by the key-hit `INT-CTXT` loop on a fresh nonce. -/
+private def intCt (hash : HK → AD × Msg → Tag)
     (f : PolyAEADInput N → PolyAEADOut Msg HK Tag) (iv : N) (ad : AD) (m : Msg) :
     PolyAEADCiphertext N AD Msg Tag :=
   let c := m + (f (.pad, iv)).pad
@@ -56,7 +56,7 @@ public theorem intDecOk_eq_true_iff (hash : HK → AD × Msg → Tag)
   simp [intDecOk]
 
 /-- Continuation for the key-hit loop. -/
-@[expose] public noncomputable def intHitCont
+private noncomputable def intHitCont
     (hash : HK → AD × Msg → Tag)
     (f : PolyAEADInput N → PolyAEADOut Msg HK Tag)
     (log : List (PolyAEADCiphertext N AD Msg Tag))
@@ -72,7 +72,7 @@ public theorem intDecOk_eq_true_iff (hash : HK → AD × Msg → Tag)
   | .inl (.dec _ st') => next log (some (st', .inr none))
 
 /-- Key-hit event loop tracking whether the adversary queries slice `(a, k)` during `INT-CTXT`. -/
-@[expose] public noncomputable def hitIntLoop [DecidableEq Salt] [DecidableEq K]
+public noncomputable def hitIntLoop [DecidableEq Salt] [DecidableEq K]
     (hash : HK → AD × Msg → Tag)
     (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
     (f : PolyAEADInput N → PolyAEADOut Msg HK Tag)
@@ -91,13 +91,13 @@ public theorem sum_hitIntLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K] 
     (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
     (f : PolyAEADInput N → PolyAEADOut Msg HK Tag)
     (a : Salt) {B : PolyAEADOnline Salt K N AD Msg HK Tag State}
-    (hB : ∀ c, (B c).IsQueryBounded T) :
+    (hB : ∀ st, (B (a, st)).IsQueryBounded T) :
     ∀ (r : ℕ) (log : List (PolyAEADCiphertext N AD Msg Tag))
       (st : Option (State × PolyAEADReply N AD Msg Tag)),
       ∑ k : K, Pr[hitIntLoop hash H f a k B r log st] ≤ ((r * T : ℕ) : ℝ)
   | 0, _, _ => by simp [hitIntLoop]
   | r' + 1, log, st => by
-    refine (sum_evalFlag_le H a (hB (a, st))
+    refine (sum_evalFlag_le H a (hB st)
       (fun k => intHitCont hash f log (hitIntLoop hash H f a k B r'))
       (C := ((r' * T : ℕ) : ℝ)) fun resp => ?_).trans_eq (by
         rw [Nat.succ_mul]
@@ -117,7 +117,7 @@ public theorem sum_hitIntLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K] 
         · exact sum_hitIntLoop_le hash H f a hB r' _ _
 
 /-- Continuation for the blind `INT-CTXT` loop. -/
-@[expose] public noncomputable def intBlindCont
+private noncomputable def intBlindCont
     (hash : HK → AD × Msg → Tag)
     (fPad : N → Msg) (fKey : N → HK) (fMask : N → Tag)
     (log : List (PolyAEADCiphertext N AD Msg Tag)) (won : Bool)
@@ -135,7 +135,7 @@ public theorem sum_hitIntLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K] 
     next log (some (st', .inr none)) (won || intDecOk hash fKey fMask log ct)
 
 /-- Blind `INT-CTXT` loop driven by separated tables `(fPad, fKey, fMask)`. -/
-@[expose] public noncomputable def blindIntRaw
+public noncomputable def blindIntRaw
     (hash : HK → AD × Msg → Tag)
     (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
     (a : Salt) (B : PolyAEADOnline Salt K N AD Msg HK Tag State)
@@ -146,6 +146,30 @@ public theorem sum_hitIntLoop_le [Fintype K] [DecidableEq Salt] [DecidableEq K] 
   | r' + 1, log, st, won =>
     ((B (a, st)).run fun x => pure (H x)) >>=
       intBlindCont hash fPad fKey fMask log won (blindIntRaw hash H a B fPad fKey fMask r')
+
+private noncomputable def intRealCont
+    (hash : HK → AD × Msg → Tag) (a : Salt) (k : K)
+    (B : PolyAEADOnline Salt K N AD Msg HK Tag State) (r' : ℕ)
+    (log : List (PolyAEADCiphertext N AD Msg Tag)) (won : Bool) :
+    PolyAEADQuery N AD Msg Tag State ⊕ Bool →
+      ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
+  | .inr _ => pure won
+  | .inl (.enc iv ad m st') => open scoped Classical in
+      if iv ∈ log.map PolyAEADCiphertext.nonce then
+        polyAEADIntCtxtLoop hash a k B r' log (some (st', .inl none)) won
+      else do
+        let oPad ← ProbOracleComp.query (a, k, (.pad, iv))
+        let oKey ← ProbOracleComp.query (a, k, (.authKey, iv))
+        let oMask ← ProbOracleComp.query (a, k, (.tagMask, iv))
+        let c := m + oPad.pad
+        let ct : PolyAEADCiphertext N AD Msg Tag :=
+          ⟨iv, ad, c, hash oKey.authKey (ad, c) + oMask.tagMask⟩
+        polyAEADIntCtxtLoop hash a k B r' (ct :: log) (some (st', .inl (some ct))) won
+  | .inl (.dec ct st') => open scoped Classical in do
+      let oKey ← ProbOracleComp.query (a, k, (.authKey, ct.nonce))
+      let oMask ← ProbOracleComp.query (a, k, (.tagMask, ct.nonce))
+      let ok := decide (ct ∉ log ∧ ct.tag = hash oKey.authKey (ct.ad, ct.body) + oMask.tagMask)
+      polyAEADIntCtxtLoop hash a k B r' log (some (st', .inr none)) (won || ok)
 
 /-- Distance between the planted `INT-CTXT` loop and `blindIntRaw` is at most `hitIntLoop`. -/
 public theorem abs_intCtxtLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableEq K]
@@ -165,48 +189,21 @@ public theorem abs_intCtxtLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableE
   | 0, _, _, won => by simp [polyAEADIntCtxtLoop, blindIntRaw, hitIntLoop]
   | r' + 1, log, st, won => by
     classical
-    let cReal : PolyAEADQuery N AD Msg Tag State ⊕ Bool →
-        ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
-      | .inr _ => pure won
-      | .inl (.enc iv ad m st') =>
-          if iv ∈ log.map PolyAEADCiphertext.nonce then
-            polyAEADIntCtxtLoop hash a k B r' log (some (st', .inl none)) won
-          else do
-            let oPad ← ProbOracleComp.query (a, k, (.pad, iv))
-            let oKey ← ProbOracleComp.query (a, k, (.authKey, iv))
-            let oMask ← ProbOracleComp.query (a, k, (.tagMask, iv))
-            let c := m + oPad.pad
-            let ct : PolyAEADCiphertext N AD Msg Tag :=
-              ⟨iv, ad, c, hash oKey.authKey (ad, c) + oMask.tagMask⟩
-            polyAEADIntCtxtLoop hash a k B r' (ct :: log) (some (st', .inl (some ct))) won
-      | .inl (.dec ct st') => do
-          let oKey ← ProbOracleComp.query (a, k, (.authKey, ct.nonce))
-          let oMask ← ProbOracleComp.query (a, k, (.tagMask, ct.nonce))
-          let ok := decide (ct ∉ log ∧ ct.tag = hash oKey.authKey (ct.ad, ct.body) + oMask.tagMask)
-          polyAEADIntCtxtLoop hash a k B r' log (some (st', .inr none)) (won || ok)
+    let fPad : N → Msg := fun iv => (f (.pad, iv)).pad
+    let fKey : N → HK := fun iv => (f (.authKey, iv)).authKey
+    let fMask : N → Tag := fun iv => (f (.tagMask, iv)).tagMask
+    let cReal := intRealCont hash a k B r' log won
     let cBlind : PolyAEADQuery N AD Msg Tag State ⊕ Bool →
         ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool :=
       fun resp => ProbOracleComp.sample
-        (intBlindCont hash
-          (fun iv => (f (.pad, iv)).pad)
-          (fun iv => (f (.authKey, iv)).authKey)
-          (fun iv => (f (.tagMask, iv)).tagMask)
-          log won (blindIntRaw hash H a B
-            (fun iv => (f (.pad, iv)).pad)
-            (fun iv => (f (.authKey, iv)).authKey)
-            (fun iv => (f (.tagMask, iv)).tagMask) r') resp)
+        (intBlindCont hash fPad fKey fMask log won
+          (blindIntRaw hash H a B fPad fKey fMask r') resp)
     have ha : polyAEADIntCtxtLoop hash a k B (r' + 1) log st won = B (a, st) >>= cReal :=
       congrArg (B (a, st) >>= ·) (funext fun r => by
         cases r with
         | inr _ => rfl
-        | inl q =>
-          cases q
-          · simp [cReal]
-          · simp [cReal])
-    have hb : Pr[blindIntRaw hash H a B
-          (fun iv => (f (.pad, iv)).pad)
-          (fun iv => (f (.authKey, iv)).authKey)
-          (fun iv => (f (.tagMask, iv)).tagMask) (r' + 1) log st won] =
+        | inl q => cases q <;> simp [cReal, intRealCont])
+    have hb : Pr[blindIntRaw hash H a B fPad fKey fMask (r' + 1) log st won] =
         Pr[(B (a, st) >>= cBlind).run fun x => pure (H x)] := by
       rw [blindIntRaw, run_bind]
       simp [cBlind, run_sample]
@@ -214,17 +211,18 @@ public theorem abs_intCtxtLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableE
     refine abs_plant_step_le H f a k cReal cBlind
       (intHitCont hash f log (hitIntLoop hash H f a k B r')) fun resp => ?_
     cases resp with
-    | inr _ => simp [cReal, cBlind, intBlindCont, intHitCont]
+    | inr _ => simp [cReal, intRealCont, cBlind, intBlindCont, intHitCont]
     | inl qry => cases qry with
       | dec _ _ =>
-        simpa [cReal, cBlind, intBlindCont, intHitCont, intDecOk, plantOracle, run_sample] using
+        simpa [cReal, intRealCont, cBlind, intBlindCont, intHitCont, intDecOk, plantOracle,
+          run_sample, fKey, fMask] using
           abs_intCtxtLoop_plant_sub_blind_le hash H f a k B r' log _ _
       | enc _ _ _ _ =>
-        dsimp only [cReal, cBlind, intBlindCont, intHitCont]
+        dsimp only [cReal, intRealCont, cBlind, intBlindCont, intHitCont]
         split_ifs
         · simpa [run_sample] using
             abs_intCtxtLoop_plant_sub_blind_le hash H f a k B r' log _ won
-        · simpa [intCt, plantOracle, run_bind, run_query, run_sample] using
+        · simpa [intCt, plantOracle, run_bind, run_query, run_sample, fPad, fKey, fMask] using
             abs_intCtxtLoop_plant_sub_blind_le hash H f a k B r' _ _ won
 
 /-- Latch-free `INT-CTXT` loop computing the disjunction of forgery indicators. -/

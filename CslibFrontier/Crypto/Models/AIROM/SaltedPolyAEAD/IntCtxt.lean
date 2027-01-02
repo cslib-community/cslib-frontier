@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.Defs
+public import CslibFrontier.Probability.HashFamily
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.IntCtxtPlant
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.SliceHelpers
 import CslibFrontier.Probability.PMF.Bool
@@ -35,15 +36,15 @@ probability at most `max eps (1 / |Tag|)`.
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
 
 open Cslib.Probability Cslib.ProbOracleComp IntCtxtInternal
-open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
+open scoped NNReal Probability
 
 section BlindIntCtxt
 
 variable {Salt K N AD Msg HK Tag State : Type} [AddCommGroup Msg] [AddCommGroup Tag]
+
+private def nonceFinset [DecidableEq N]
+    (log : List (PolyAEADCiphertext N AD Msg Tag)) : Finset N :=
+  (log.map PolyAEADCiphertext.nonce).toFinset
 
 private noncomputable def zMask [DecidableEq N]
     (hash : HK → AD × Msg → Tag)
@@ -60,9 +61,7 @@ private noncomputable def avgPairCyl [Fintype N] [DecidableEq N]
   open scoped Classical in
   ∑ fKey : N → HK, (uniformOracle N HK fKey).toReal *
     ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal *
-      if ∀ x ∈ (log.map PolyAEADCiphertext.nonce).toFinset, fMask x = zMask hash log fKey x then
-        φ fKey fMask
-      else 0
+      if ∀ x ∈ nonceFinset log, fMask x = zMask hash log fKey x then φ fKey fMask else 0
 
 private theorem zero_le_max_inv_card (ε : ℝ) (Tag : Type) [Fintype Tag] :
     0 ≤ max ε (1 / (Fintype.card Tag : ℝ)) :=
@@ -108,27 +107,16 @@ private theorem sum_reused_rk_le [Fintype HK] [Nonempty HK] [Fintype Tag]
         then (1 : ℝ) else 0) ≤
       (Fintype.card HK : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) := by
   classical
-  have hK_pos : (0 : ℝ) < Fintype.card HK := by exact_mod_cast Fintype.card_pos (α := HK)
   by_cases hpair : (ct.ad, ct.body) = (e'.ad, e'.body)
-  · have hzero (rk : HK) : ¬ (ct ∉ log ∧
-        hash rk (ct.ad, ct.body) - hash rk (e'.ad, e'.body) = ct.tag - e'.tag) := by
-      rintro ⟨hnot, hsub⟩
-      rw [hpair, sub_self, eq_comm, sub_eq_zero] at hsub
-      rcases ct with ⟨n1, a1, b1, t1⟩
-      rcases e' with ⟨n2, a2, b2, t2⟩
-      simp_all
-    simp only [hzero, ↓reduceIte, Finset.sum_const_zero]
-    exact mul_nonneg hK_pos.le (zero_le_max_inv_card (ε : ℝ) Tag)
-  · refine (Finset.sum_le_sum fun rk _ => ?_).trans
+  · refine (Finset.sum_eq_zero fun rk _ => ite_eq_right fun ⟨hnot, hsub⟩ => hnot ?_).trans_le
+      (mul_nonneg (Nat.cast_nonneg _) (zero_le_max_inv_card (ε : ℝ) Tag))
+    rw [hpair, sub_self, eq_comm, sub_eq_zero] at hsub
+    cases ct
+    cases e'
+    simp_all
+  · refine (Finset.sum_le_sum fun rk _ => by split_ifs <;> simp_all).trans
       ((sum_du_indicator_le hash hDU hpair (ct.tag - e'.tag)).trans
-        (mul_le_mul_of_nonneg_left (le_max_left _ _) hK_pos.le))
-    by_cases h1 : ct ∉ log ∧
-        hash rk (ct.ad, ct.body) - hash rk (e'.ad, e'.body) = ct.tag - e'.tag
-    · rw [ite_eq_left h1, ite_eq_left h1.2]
-    · rw [ite_eq_right h1]
-      split_ifs
-      · norm_num
-      · norm_num
+        (mul_le_mul_of_nonneg_left (le_max_left _ _) (Nat.cast_nonneg _)))
 
 omit [AddCommGroup Msg] in
 private theorem avgPairCyl_dec_reused_le [Fintype N] [DecidableEq N]
@@ -137,13 +125,13 @@ private theorem avgPairCyl_dec_reused_le [Fintype N] [DecidableEq N]
     (hDU : IsDeltaUniversalHash (PMF.uniformOfFintype HK) hash ε)
     (log : List (PolyAEADCiphertext N AD Msg Tag))
     (ct e' : PolyAEADCiphertext N AD Msg Tag)
-    (hmem : ct.nonce ∈ (log.map PolyAEADCiphertext.nonce).toFinset)
+    (hmem : ct.nonce ∈ nonceFinset log)
     (hf : log.find? (fun x => decide (x.nonce = ct.nonce)) = some e') :
     avgPairCyl hash log (fun fKey fMask => if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0) ≤
       max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) *
-        (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card) := by
+        (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card) := by
   classical
-  set J := (log.map PolyAEADCiphertext.nonce).toFinset
+  set J := nonceFinset log
   have hK_pos : (0 : ℝ) < Fintype.card HK := by exact_mod_cast Fintype.card_pos (α := HK)
   have he'_mem : e' ∈ log := List.mem_of_find?_eq_some hf
   have he'_iv : e'.nonce = ct.nonce := by simpa using List.find?_some hf
@@ -161,33 +149,15 @@ private theorem avgPairCyl_dec_reused_le [Fintype N] [DecidableEq N]
     by_cases hJ : ∀ x ∈ J, fMask x = zMask hash log fKey x
     · have hm : fMask ct.nonce = e'.tag - hash (fKey ct.nonce) (e'.ad, e'.body) := by
         simpa [zMask, hf] using hJ ct.nonce hmem
-      congr 1
-      rw [ite_eq_left hJ, ite_eq_left hJ]
-      by_cases hok : intDecOk hash fKey fMask log ct = true
-      · have h2 : ct ∉ log ∧ hash (fKey ct.nonce) (ct.ad, ct.body) -
+      have hok_iff : intDecOk hash fKey fMask log ct = true ↔
+          ct ∉ log ∧ hash (fKey ct.nonce) (ct.ad, ct.body) -
             hash (fKey ct.nonce) (e'.ad, e'.body) = ct.tag - e'.tag := by
-          rw [intDecOk_eq_true_iff, hm, tag_diff_iff] at hok
-          exact hok
-        rw [ite_eq_left hok, ite_eq_left h2]
-      · have h2 : ¬ (ct ∉ log ∧ hash (fKey ct.nonce) (ct.ad, ct.body) -
-            hash (fKey ct.nonce) (e'.ad, e'.body) = ct.tag - e'.tag) := by
-          rwa [intDecOk_eq_true_iff, hm, tag_diff_iff] at hok
-        rw [ite_eq_right hok, ite_eq_right h2]
-    · rw [ite_eq_right hJ, ite_eq_right hJ]
+        rw [intDecOk_eq_true_iff, hm, tag_diff_iff]
+      simp only [ite_eq_left hJ, hok_iff]
+    · simp only [hJ, ↓reduceIte]
   unfold avgPairCyl
-  have h1 : ∑ fKey : N → HK, (uniformOracle N HK fKey).toReal *
-        ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal *
-          (if ∀ x ∈ J, fMask x = zMask hash log fKey x then
-            if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0
-          else 0) =
-      ∑ fKey : N → HK, (uniformOracle N HK fKey).toReal *
-        ((1 / (Fintype.card Tag : ℝ) ^ J.card) *
-          (if ct ∉ log ∧ hash (fKey ct.nonce) (ct.ad, ct.body) -
-              hash (fKey ct.nonce) (e'.ad, e'.body) = ct.tag - e'.tag
-           then (1 : ℝ) else 0)) :=
-    Finset.sum_congr rfl fun fKey _ => congrArg (_ * ·) (hmask_eq fKey)
-  rw [h1]
-  simp_rw [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
+  simp_rw [show nonceFinset log = J from rfl, hmask_eq, uniformOracle,
+    Probability.PMF.uniformOfFintype_apply_toReal, ← Finset.mul_sum]
   rw [sum_uniform_update_eq ct.nonce]
   simp only [Function.update_self]
   calc _ ≤ (Fintype.card (N → HK) : ℝ)⁻¹ * ((1 / (Fintype.card Tag : ℝ) ^ J.card) *
@@ -206,12 +176,12 @@ private theorem avgPairCyl_dec_fresh_le [Fintype N] [DecidableEq N]
     (hash : HK → AD × Msg → Tag) (ε : ℝ≥0)
     (log : List (PolyAEADCiphertext N AD Msg Tag))
     (ct : PolyAEADCiphertext N AD Msg Tag)
-    (hmem : ct.nonce ∉ (log.map PolyAEADCiphertext.nonce).toFinset) :
+    (hmem : ct.nonce ∉ nonceFinset log) :
     avgPairCyl hash log (fun fKey fMask => if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0) ≤
       max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) *
-        (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card) := by
+        (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card) := by
   classical
-  set J := (log.map PolyAEADCiphertext.nonce).toFinset
+  set J := nonceFinset log
   have hT_pos : (0 : ℝ) < Fintype.card Tag := by exact_mod_cast Fintype.card_pos (α := Tag)
   have hinner (fKey : N → HK) :
       ∑ fMask : N → Tag, (uniformOracle N Tag fMask).toReal *
@@ -226,10 +196,7 @@ private theorem avgPairCyl_dec_fresh_le [Fintype N] [DecidableEq N]
             Function.update (zMask hash log fKey) ct.nonce
               (ct.tag - hash (fKey ct.nonce) (ct.ad, ct.body)) x then (1 : ℝ) else 0)
         fun fMask _ => mul_le_mul_of_nonneg_left (by
-          split_ifs
-          · norm_num
-          · norm_num
-          · norm_num) ENNReal.toReal_nonneg).trans_eq ?_
+          split_ifs <;> norm_num) ENNReal.toReal_nonneg).trans_eq ?_
       rw [sum_uniform_cylinder_const (insert ct.nonce J) _ 1, Finset.card_insert_of_notMem hmem,
         pow_succ, mul_one]
       field_simp [hT_pos.ne']
@@ -244,8 +211,7 @@ private theorem avgPairCyl_dec_fresh_le [Fintype N] [DecidableEq N]
           abel)
       · ring
       · ring
-    · intro h
-      exact absurd (Finset.mem_univ _) h
+    · exact fun h => absurd (Finset.mem_univ _) h
   refine (Finset.sum_le_sum fun fKey _ =>
     mul_le_mul_of_nonneg_left (hinner fKey) ENNReal.toReal_nonneg).trans ?_
   rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
@@ -260,8 +226,8 @@ private theorem avgPairCyl_dec_head_le [Fintype N] [DecidableEq N]
     (ct : PolyAEADCiphertext N AD Msg Tag) :
     avgPairCyl hash log (fun fKey fMask => if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0) ≤
       max (ε : ℝ) (1 / (Fintype.card Tag : ℝ)) *
-        (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card) := by
-  by_cases hmem : ct.nonce ∈ (log.map PolyAEADCiphertext.nonce).toFinset
+        (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card) := by
+  by_cases hmem : ct.nonce ∈ nonceFinset log
   · obtain ⟨e, he, hiv⟩ := List.mem_map.mp (List.mem_toFinset.mp hmem)
     cases hf : log.find? (fun x => decide (x.nonce = ct.nonce)) with
     | none => exact absurd ((List.find?_eq_none.mp hf) e he) (by simp [hiv])
@@ -274,14 +240,14 @@ private theorem avgPairCyl_enc_fresh_eq [Fintype N] [DecidableEq N]
     (hash : HK → AD × Msg → Tag)
     (log : List (PolyAEADCiphertext N AD Msg Tag))
     (iv : N) (ad : AD) (c : Msg)
-    (hnotJ : iv ∉ (log.map PolyAEADCiphertext.nonce).toFinset)
+    (hnotJ : iv ∉ nonceFinset log)
     (cont : (N → HK) → (N → Tag) → PolyAEADCiphertext N AD Msg Tag → ℝ) :
     avgPairCyl hash log (fun fKey fMask =>
       cont fKey fMask ⟨iv, ad, c, hash (fKey iv) (ad, c) + fMask iv⟩) =
       ∑ t : Tag, avgPairCyl hash (⟨iv, ad, c, t⟩ :: log) (fun fKey fMask =>
         cont fKey fMask ⟨iv, ad, c, t⟩) := by
   classical
-  set J := (log.map PolyAEADCiphertext.nonce).toFinset
+  set J := nonceFinset log
   unfold avgPairCyl
   refine (Finset.sum_congr rfl fun fKey _ => ?_).trans Finset.sum_comm
   rw [← Finset.mul_sum, sum_uniform_cylinder_split J (zMask hash log fKey) hnotJ,
@@ -292,10 +258,9 @@ private theorem avgPairCyl_enc_fresh_eq [Fintype N] [DecidableEq N]
   refine Finset.sum_congr rfl fun fMask _ => ?_
   have hcond : (∀ x ∈ insert iv J, fMask x =
       Function.update (zMask hash log fKey) iv (t - hash (fKey iv) (ad, c)) x) ↔
-      (∀ x ∈ ((⟨iv, ad, c, t⟩ :: log).map PolyAEADCiphertext.nonce).toFinset,
+      (∀ x ∈ nonceFinset (⟨iv, ad, c, t⟩ :: log),
         fMask x = zMask hash (⟨iv, ad, c, t⟩ :: log) fKey x) := by
-    have hset : ((⟨iv, ad, c, t⟩ :: log).map PolyAEADCiphertext.nonce).toFinset = insert iv J := by
-      simp [J]
+    have hset : nonceFinset (⟨iv, ad, c, t⟩ :: log) = insert iv J := by simp [nonceFinset, J]
     rw [hset]
     refine forall₂_congr fun x _ => ?_
     by_cases hx : x = iv
@@ -321,49 +286,16 @@ private theorem avgPairCyl_sample_le [Fintype N] [DecidableEq N]
     (hpt : ∀ v, avgPairCyl hash log (fun fKey fMask => Pr[g v fKey fMask]) ≤ Bnd) :
     avgPairCyl hash log (fun fKey fMask => Pr[p >>= fun v => g v fKey fMask]) ≤ Bnd := by
   classical
-  induction p using OracleComp.induction with
-  | pure v => simpa using hpt v
-  | query_bind d cont ih =>
-    have hunif (next : Fin (d + 1) → ProbComp Bool) :
-        Pr[OracleComp.query d >>= next] =
-          ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
-      change Pr[ProbComp.unifFin d >>= next] = _
-      rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-    have hswap (φ : Fin (d + 1) → (N → HK) → (N → Tag) → ℝ) :
-        avgPairCyl hash log (fun fKey fMask => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u, φ u fKey fMask) =
-          ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u, avgPairCyl hash log (φ u) := by
-      unfold avgPairCyl
-      calc _ = ∑ fKey, ∑ fMask, ∑ u,
-              ((d + 1 : ℕ) : ℝ)⁻¹ * ((uniformOracle N HK fKey).toReal *
-                ((uniformOracle N Tag fMask).toReal *
-                  (if ∀ x ∈ (log.map PolyAEADCiphertext.nonce).toFinset,
-                      fMask x = zMask hash log fKey x then φ u fKey fMask else 0))) := by
-              refine Finset.sum_congr rfl fun fKey _ => ?_
-              rw [Finset.mul_sum]
-              refine Finset.sum_congr rfl fun fMask _ => ?_
-              split_ifs
-              · simp_rw [Finset.mul_sum]
-                exact Finset.sum_congr rfl fun u _ => by ring
-              · simp
-        _ = ∑ u, ∑ fKey, ∑ fMask,
-              ((d + 1 : ℕ) : ℝ)⁻¹ * ((uniformOracle N HK fKey).toReal *
-                ((uniformOracle N Tag fMask).toReal *
-                  (if ∀ x ∈ (log.map PolyAEADCiphertext.nonce).toFinset,
-                      fMask x = zMask hash log fKey x then φ u fKey fMask else 0))) :=
-              (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans Finset.sum_comm
-        _ = _ := by
-              simp_rw [← Finset.mul_sum]
-    have hba (fKey : N → HK) (fMask : N → Tag) :
-        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v fKey fMask) =
-          OracleComp.query d >>= fun u => cont u >>= fun v => g v fKey fMask :=
-      bind_assoc (m := ProbComp) _ _ _
-    simp_rw [hba, hunif]
-    rw [hswap]
-    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun u _ => ih u)
-      (by positivity)).trans_eq ?_
-    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-      inv_mul_cancel_left₀ (by positivity)]
+  let w : (N → HK) × (N → Tag) → ℝ := fun ⟨fKey, fMask⟩ =>
+    (uniformOracle N HK fKey).toReal * (uniformOracle N Tag fMask).toReal *
+      (if ∀ x ∈ nonceFinset log, fMask x = zMask hash log fKey x then 1 else 0)
+  have hrew (φ : (N → HK) → (N → Tag) → ℝ) :
+      avgPairCyl hash log φ = ∑ km : (N → HK) × (N → Tag), w km * φ km.1 km.2 := by
+    rw [Fintype.sum_prod_type]
+    unfold avgPairCyl
+    simp [w, Finset.mul_sum, mul_assoc]
+  simp_rw [hrew] at hpt ⊢
+  exact sum_mul_prob_bind_le w p (fun v km => g v km.1 km.2) hpt
 
 private theorem prob_or_le_add (ok : Bool) (p : ProbComp Bool) :
     Pr[p >>= fun rest => pure (ok || rest)] ≤ (if ok then (1 : ℝ) else 0) + Pr[p] := by
@@ -377,6 +309,27 @@ private theorem prob_or_le_add (ok : Bool) (p : ProbComp Bool) :
     linarith [ENNReal.toReal_nonneg (a := ProbComp.eval p true)]
 
 omit [AddCommGroup Msg] in
+private theorem avgPairCyl_or_le [Fintype N] [DecidableEq N]
+    [Fintype HK] [Nonempty HK] [Fintype Tag] [Nonempty Tag]
+    (hash : HK → AD × Msg → Tag) (log : List (PolyAEADCiphertext N AD Msg Tag))
+    (ct : PolyAEADCiphertext N AD Msg Tag) (tail : (N → HK) → (N → Tag) → ProbComp Bool) :
+    avgPairCyl hash log (fun fKey fMask =>
+      Pr[tail fKey fMask >>= fun rest => pure (intDecOk hash fKey fMask log ct || rest)]) ≤
+      avgPairCyl hash log (fun fKey fMask =>
+        if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0) +
+      avgPairCyl hash log (fun fKey fMask => Pr[tail fKey fMask]) := by
+  unfold avgPairCyl
+  rw [← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun fKey _ => ?_
+  rw [← mul_add, ← Finset.sum_add_distrib]
+  refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun fMask _ => ?_) ENNReal.toReal_nonneg
+  rw [← mul_add]
+  refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
+  split_ifs
+  · exact prob_or_le_add (intDecOk hash fKey fMask log ct) _
+  · simp
+
+omit [AddCommGroup Msg] in
 private theorem avgPairCyl_dec_step_le [Fintype N] [DecidableEq N]
     [Fintype HK] [Nonempty HK] [Fintype Tag] [Nonempty Tag]
     (hash : HK → AD × Msg → Tag) {ε : ℝ≥0}
@@ -386,29 +339,36 @@ private theorem avgPairCyl_dec_step_le [Fintype N] [DecidableEq N]
     (r' : ℕ)
     (htail : avgPairCyl hash log (fun fKey fMask => Pr[tail fKey fMask]) ≤
       ((r' : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ))) *
-        (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card)) :
+        (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card)) :
     avgPairCyl hash log (fun fKey fMask =>
       Pr[tail fKey fMask >>= fun rest => pure (intDecOk hash fKey fMask log ct || rest)]) ≤
       (((r' + 1 : ℕ) : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ))) *
-        (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card) := by
-  have hlin : avgPairCyl hash log (fun fKey fMask =>
-      Pr[tail fKey fMask >>= fun rest => pure (intDecOk hash fKey fMask log ct || rest)]) ≤
-      avgPairCyl hash log (fun fKey fMask =>
-        if intDecOk hash fKey fMask log ct then (1 : ℝ) else 0) +
-      avgPairCyl hash log (fun fKey fMask => Pr[tail fKey fMask]) := by
-    unfold avgPairCyl
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_le_sum fun fKey _ => ?_
-    rw [← mul_add, ← Finset.sum_add_distrib]
-    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun fMask _ => ?_) ENNReal.toReal_nonneg
-    rw [← mul_add]
-    refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-    split_ifs
-    · exact prob_or_le_add (intDecOk hash fKey fMask log ct) _
-    · simp
-  exact hlin.trans ((add_le_add (avgPairCyl_dec_head_le hash hDU log ct) htail).trans_eq (by
-    rw [Nat.cast_add_one]
-    ring))
+        (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card) := by
+  refine (avgPairCyl_or_le hash log ct tail).trans
+    ((add_le_add (avgPairCyl_dec_head_le hash hDU log ct) htail).trans_eq ?_)
+  rw [Nat.cast_add_one]
+  ring
+
+private noncomputable def intHitCountStep
+    (hash : HK → AD × Msg → Tag)
+    (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
+    (a : Salt) (B : PolyAEADOnline Salt K N AD Msg HK Tag State) (fPad : N → Msg)
+    (r' : ℕ) (log : List (PolyAEADCiphertext N AD Msg Tag))
+    (resp : PolyAEADQuery N AD Msg Tag State ⊕ Bool)
+    (fKey : N → HK) (fMask : N → Tag) : ProbComp Bool :=
+  open scoped Classical in match resp with
+  | .inr _ => pure false
+  | .inl (.enc iv ad m st') =>
+    if iv ∈ log.map PolyAEADCiphertext.nonce then
+      intHitCount hash H a B fPad fKey fMask r' log (some (st', .inl none))
+    else
+      let c := m + fPad iv
+      let ct : PolyAEADCiphertext N AD Msg Tag :=
+        ⟨iv, ad, c, hash (fKey iv) (ad, c) + fMask iv⟩
+      intHitCount hash H a B fPad fKey fMask r' (ct :: log) (some (st', .inl (some ct)))
+  | .inl (.dec ct st') =>
+    intHitCount hash H a B fPad fKey fMask r' log (some (st', .inr none)) >>=
+      fun rest => pure (intDecOk hash fKey fMask log ct || rest)
 
 private theorem avgPairCyl_hitCount_le [Fintype N] [DecidableEq N]
     [Fintype HK] [Nonempty HK] [Fintype Tag] [Nonempty Tag]
@@ -421,24 +381,11 @@ private theorem avgPairCyl_hitCount_le [Fintype N] [DecidableEq N]
       avgPairCyl hash log (fun fKey fMask =>
         Pr[intHitCount hash H a B fPad fKey fMask r log st]) ≤
         ((r : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ))) *
-          (1 / (Fintype.card Tag : ℝ) ^ (log.map PolyAEADCiphertext.nonce).toFinset.card)
+          (1 / (Fintype.card Tag : ℝ) ^ (nonceFinset log).card)
   | 0, _, _ => by simp [avgPairCyl, intHitCount]
   | r' + 1, log, st => by
     classical
-    let step (resp : PolyAEADQuery N AD Msg Tag State ⊕ Bool) (fKey : N → HK) (fMask : N → Tag) :
-        ProbComp Bool := match resp with
-      | .inr _ => pure false
-      | .inl (.enc iv ad m st') =>
-        if iv ∈ log.map PolyAEADCiphertext.nonce then
-          intHitCount hash H a B fPad fKey fMask r' log (some (st', .inl none))
-        else
-          let c := m + fPad iv
-          let ct : PolyAEADCiphertext N AD Msg Tag :=
-            ⟨iv, ad, c, hash (fKey iv) (ad, c) + fMask iv⟩
-          intHitCount hash H a B fPad fKey fMask r' (ct :: log) (some (st', .inl (some ct)))
-      | .inl (.dec ct st') =>
-        intHitCount hash H a B fPad fKey fMask r' log (some (st', .inr none)) >>=
-          fun rest => pure (intDecOk hash fKey fMask log ct || rest)
+    let step := intHitCountStep hash H a B fPad r' log
     have hrew (fKey : N → HK) (fMask : N → Tag) :
         intHitCount hash H a B fPad fKey fMask (r' + 1) log st =
           ((B (a, st)).run fun x => pure (H x)) >>= fun resp => step resp fKey fMask :=
@@ -446,15 +393,13 @@ private theorem avgPairCyl_hitCount_le [Fintype N] [DecidableEq N]
         cases resp with
         | inr _ => rfl
         | inl qry => cases qry with
-          | enc _ _ _ _ =>
-            dsimp only [step]
-            split_ifs
-            · rfl
-            · rfl
+          | enc iv _ _ _ =>
+            by_cases hmem : iv ∈ log.map PolyAEADCiphertext.nonce <;>
+              simp [step, intHitCountStep, hmem]
           | dec _ _ => rfl)
     simp_rw [hrew]
     refine avgPairCyl_sample_le hash log ((B (a, st)).run fun x => pure (H x)) step fun resp => ?_
-    set J := (log.map PolyAEADCiphertext.nonce).toFinset
+    set J := nonceFinset log
     have hT_pos : (0 : ℝ) < Fintype.card Tag := by exact_mod_cast Fintype.card_pos (α := Tag)
     have hstep_le : ((r' : ℝ) * max (ε : ℝ) (1 / (Fintype.card Tag : ℝ))) *
         (1 / (Fintype.card Tag : ℝ) ^ J.card) ≤
@@ -464,8 +409,8 @@ private theorem avgPairCyl_hitCount_le [Fintype N] [DecidableEq N]
         (Nat.cast_le.mpr (Nat.le_succ r')) (zero_le_max_inv_card (ε : ℝ) Tag)) (by positivity)
     cases resp with
     | inr _ =>
-      simp only [step, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-        ENNReal.toReal_zero, avgPairCyl, ite_self, mul_zero, Finset.sum_const_zero]
+      simp only [step, intHitCountStep, ProbComp.eval_pure, PMF.pure_apply, Bool.true_eq_false,
+        ↓reduceIte, ENNReal.toReal_zero, avgPairCyl, ite_self, mul_zero, Finset.sum_const_zero]
       exact mul_nonneg (mul_nonneg (Nat.cast_nonneg _) (zero_le_max_inv_card _ _)) (by positivity)
     | inl qry => cases qry with
       | dec ct st' =>
@@ -473,15 +418,17 @@ private theorem avgPairCyl_hitCount_le [Fintype N] [DecidableEq N]
           (fun fKey fMask => intHitCount hash H a B fPad fKey fMask r' log (some (st', .inr none)))
           r' (avgPairCyl_hitCount_le hash hDU H a B fPad r' log _)
       | enc iv ad m st' =>
-        dsimp only [step]
+        dsimp only [step, intHitCountStep]
         split_ifs with hmem
         · exact (avgPairCyl_hitCount_le hash hDU H a B fPad r' log _).trans hstep_le
-        · have hnotJ : iv ∉ J := by simpa [J] using hmem
+        · have hnotJ : iv ∉ J := fun h => hmem (List.mem_toFinset.mp h)
           rw [avgPairCyl_enc_fresh_eq hash log iv ad (m + fPad iv) hnotJ (fun fKey fMask ct =>
             Pr[intHitCount hash H a B fPad fKey fMask r' (ct :: log) (some (st', .inl (some ct)))])]
           refine (Finset.sum_le_sum fun t _ =>
             (avgPairCyl_hitCount_le hash hDU H a B fPad r' _ _).trans_eq (by
-              rw [List.map_cons, List.toFinset_cons, Finset.card_insert_of_notMem hnotJ])).trans ?_
+              rw [show nonceFinset (⟨iv, ad, m + fPad iv, t⟩ :: log) = insert iv J from by
+                    simp [nonceFinset, J],
+                Finset.card_insert_of_notMem hnotJ])).trans ?_
           simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, pow_succ]
           exact (le_of_eq (by field_simp [hT_pos.ne'])).trans hstep_le
 
@@ -508,7 +455,7 @@ private theorem saltedPolyAEAD_blindIntCtxt_avg_le [Fintype N] [DecidableEq N]
       mul_le_mul_of_nonneg_left
         (by simpa using blindIntRaw_le_hitCount hash H a B fPad fKey fMask q [] none false)
         ENNReal.toReal_nonneg) ENNReal.toReal_nonneg).trans ?_
-  simpa [avgPairCyl] using avgPairCyl_hitCount_le hash hDU H a B fPad q [] none
+  simpa [avgPairCyl, nonceFinset] using avgPairCyl_hitCount_le hash hDU H a B fPad q [] none
 
 end BlindIntCtxt
 
@@ -557,7 +504,7 @@ public theorem bfrom_saltedPolyAEAD_intCtxt_le
     (fun _ _ _ => ⟨ENNReal.toReal_nonneg, Probability.PMF.toReal_apply_le_one _ _⟩)
     (fun _ _ => ⟨le_rfl, zero_le_one⟩)
     (fun a k H f => abs_intCtxtLoop_plant_sub_blind_le hash H f a k B q [] none false)
-    (fun a H f => sum_hitIntLoop_le hash H f a hB q [] none)
+    (fun a H f => sum_hitIntLoop_le hash H f a (fun st => hB (a, st)) q [] none)
     (fun a H => by
       simpa only [sub_zero, abs_of_nonneg (Finset.sum_nonneg fun _ _ =>
         mul_nonneg ENNReal.toReal_nonneg ENNReal.toReal_nonneg)] using

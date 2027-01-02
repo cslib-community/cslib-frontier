@@ -32,11 +32,7 @@ groups `Msg` and `Tag`.
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
+open scoped Probability
 
 section BlindIndCpa
 
@@ -122,6 +118,49 @@ private noncomputable def blindCpaRealLoop
       if iv ∈ used then blindCpaRealLoop hash H f a B r' used (some (st', none))
       else blindCpaRealLoop hash H f a B r' (iv :: used) (some (st', some (cpaCt hash f iv ad m)))
 
+private noncomputable def cpaRealCont
+    (hash : HK → AD × Msg → Tag) (a : Salt) (k : K)
+    (B : PolyAEADCpaOnline Salt K N AD Msg HK Tag State)
+    (r' : ℕ) (used : List N) :
+    (N × AD × Msg × State) ⊕ Bool →
+      ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
+  | .inr b => pure b
+  | .inl (iv, ad, m, st') => open scoped Classical in
+    if iv ∈ used then polyAEADCpaRealLoop hash a k B r' used (some (st', none))
+    else do
+      let oPad ← ProbOracleComp.query (a, k, (.pad, iv))
+      let oKey ← ProbOracleComp.query (a, k, (.authKey, iv))
+      let oMask ← ProbOracleComp.query (a, k, (.tagMask, iv))
+      let c := m + oPad.pad
+      let ct : PolyAEADCiphertext N AD Msg Tag :=
+        ⟨iv, ad, c, hash oKey.authKey (ad, c) + oMask.tagMask⟩
+      polyAEADCpaRealLoop hash a k B r' (iv :: used) (some (st', some ct))
+
+private noncomputable def cpaBlindCont
+    (hash : HK → AD × Msg → Tag)
+    (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
+    (f : PolyAEADInput N → PolyAEADOut Msg HK Tag)
+    (a : Salt) (B : PolyAEADCpaOnline Salt K N AD Msg HK Tag State)
+    (r' : ℕ) (used : List N) :
+    (N × AD × Msg × State) ⊕ Bool →
+      ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
+  | .inr b => pure b
+  | .inl (iv, ad, m, st') => open scoped Classical in
+    ProbOracleComp.sample <|
+      if iv ∈ used then blindCpaRealLoop hash H f a B r' used (some (st', none))
+      else blindCpaRealLoop hash H f a B r' (iv :: used)
+        (some (st', some (cpaCt hash f iv ad m)))
+
+private noncomputable def cpaHitCont
+    (hash : HK → AD × Msg → Tag) (f : PolyAEADInput N → PolyAEADOut Msg HK Tag)
+    (used : List N)
+    (next : List N → Option (State × Option (PolyAEADCiphertext N AD Msg Tag)) → ProbComp Bool) :
+    (N × AD × Msg × State) ⊕ Bool → ProbComp Bool
+  | .inr _ => pure false
+  | .inl (iv, ad, m, st') => open scoped Classical in
+    if iv ∈ used then next used (some (st', none))
+    else next (iv :: used) (some (st', some (cpaCt hash f iv ad m)))
+
 private theorem abs_cpaRealLoop_plant_sub_blind_le [DecidableEq Salt] [DecidableEq K]
     (hash : HK → AD × Msg → Tag)
     (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
@@ -140,67 +179,38 @@ private theorem abs_cpaRealLoop_plant_sub_blind_le [DecidableEq Salt] [Decidable
     have h0 : Pr[blindCpaRealLoop hash H f a B 0 used st] =
         Pr[(B (a, st) >>= c).run fun x => pure (H x)] := by
       rw [blindCpaRealLoop, run_bind]
-      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun r => by
-        cases r
-        · simp [c]
-        · simp [c]))
+      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun r => by cases r <;> simp [c]))
     have hh : Pr[hitCpaLoop hash H f a k B 0 used st] =
         Pr[evalFlag H a k false (B (a, st)) fun _ => pure false] := by
       rw [hitCpaLoop, evalFlag, map_eq_pure_bind]
-      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun ⟨_, hit⟩ => by
-        cases hit
-        · rfl
-        · rfl))
+      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun ⟨_, hit⟩ => by cases hit <;> rfl))
     rw [polyAEADCpaRealLoop, h0, hh]
-    exact abs_plant_step_le H f a k c c _ fun resp => by
-      cases resp
-      · simp [c]
-      · simp [c]
+    exact abs_plant_step_le H f a k c c _ fun resp => by cases resp <;> simp [c]
   | r' + 1, used, st => by
     classical
-    let cReal : (N × AD × Msg × State) ⊕ Bool →
-        ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
-      | .inr b => pure b
-      | .inl (iv, ad, m, st') =>
-          if iv ∈ used then polyAEADCpaRealLoop hash a k B r' used (some (st', none))
-          else do
-            let oPad ← ProbOracleComp.query (a, k, (.pad, iv))
-            let oKey ← ProbOracleComp.query (a, k, (.authKey, iv))
-            let oMask ← ProbOracleComp.query (a, k, (.tagMask, iv))
-            let c := m + oPad.pad
-            let ct : PolyAEADCiphertext N AD Msg Tag :=
-              ⟨iv, ad, c, hash oKey.authKey (ad, c) + oMask.tagMask⟩
-            polyAEADCpaRealLoop hash a k B r' (iv :: used) (some (st', some ct))
-    let cBlind : (N × AD × Msg × State) ⊕ Bool →
-        ProbOracleComp (fun _ : PolyAEADDomain Salt K N => PolyAEADOut Msg HK Tag) Bool
-      | .inr b => pure b
-      | .inl (iv, ad, m, st') => ProbOracleComp.sample <|
-          if iv ∈ used then blindCpaRealLoop hash H f a B r' used (some (st', none))
-          else blindCpaRealLoop hash H f a B r' (iv :: used)
-            (some (st', some (cpaCt hash f iv ad m)))
-    let hStep : (N × AD × Msg × State) ⊕ Bool → ProbComp Bool
-      | .inr _ => pure false
-      | .inl (iv, ad, m, st') =>
-          if iv ∈ used then hitCpaLoop hash H f a k B r' used (some (st', none))
-          else hitCpaLoop hash H f a k B r' (iv :: used) (some (st', some (cpaCt hash f iv ad m)))
+    let cReal := cpaRealCont hash a k B r' used
+    let cBlind := cpaBlindCont hash H f a B r' used
+    let hStep := cpaHitCont hash f used (hitCpaLoop hash H f a k B r')
     have ha : polyAEADCpaRealLoop hash a k B (r' + 1) used st = B (a, st) >>= cReal :=
-      congrArg (B (a, st) >>= ·) (funext fun r => by
-        cases r
-        · simp [cReal]
-        · simp [cReal])
+      congrArg (B (a, st) >>= ·) (funext fun r => by cases r <;> simp [cReal, cpaRealCont])
     have hb : Pr[blindCpaRealLoop hash H f a B (r' + 1) used st] =
         Pr[(B (a, st) >>= cBlind).run fun x => pure (H x)] := by
       rw [blindCpaRealLoop, run_bind]
       exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun r => by
-        cases r
-        · simp [cBlind]
-        · simp [cBlind]))
-    rw [ha, hb]
+        cases r <;> simp [cBlind, cpaBlindCont]))
+    have hhit : evalFlag H a k false (B (a, st)) hStep =
+        hitCpaLoop hash H f a k B (r' + 1) used st := by
+      rw [evalFlag, hitCpaLoop]
+      refine congrArg (_ >>= ·) (funext fun vh => ?_)
+      cases vh.2
+      · cases vh.1 <;> rfl
+      · rfl
+    rw [ha, hb, ← hhit]
     refine abs_plant_step_le H f a k cReal cBlind hStep fun resp => ?_
     cases resp with
-    | inr _ => simp [cReal, cBlind, hStep]
+    | inr _ => simp [cReal, cpaRealCont, cBlind, cpaBlindCont, hStep, cpaHitCont]
     | inl _ =>
-      dsimp only [cReal, cBlind, hStep]
+      dsimp only [cReal, cpaRealCont, cBlind, cpaBlindCont, hStep, cpaHitCont]
       split_ifs
       · simpa [run_sample] using
           abs_cpaRealLoop_plant_sub_blind_le hash H f a k B r' used _
@@ -264,6 +274,39 @@ private noncomputable def cpaCylAvg [Fintype N] [DecidableEq N]
         (if ∀ x ∈ J, fMask x = zT x then φ fPad fMask else 0)
     else 0)
 
+private noncomputable def cpaCylWeight [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (pm : (N → Msg) × (N → Tag)) : ℝ :=
+  open scoped Classical in
+  (uniformOracle N Msg pm.1).toReal * (uniformOracle N Tag pm.2).toReal *
+    (if (∀ x ∈ J, pm.1 x = zP x) ∧ (∀ x ∈ J, pm.2 x = zT x) then 1 else 0)
+
+omit [AddCommGroup Msg] [AddCommGroup Tag] in
+private theorem cpaCylAvg_eq_sum_weight [Fintype N] [DecidableEq N]
+    [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
+    (J : Finset N) (zP : N → Msg) (zT : N → Tag) (φ : (N → Msg) → (N → Tag) → ℝ) :
+    cpaCylAvg J zP zT φ =
+      ∑ pm : (N → Msg) × (N → Tag), cpaCylWeight J zP zT pm * φ pm.1 pm.2 := by
+  classical
+  rw [Fintype.sum_prod_type]
+  unfold cpaCylAvg
+  refine Finset.sum_congr rfl fun fPad _ => ?_
+  by_cases hP : ∀ x ∈ J, fPad x = zP x
+  · rw [ite_eq_left hP, Finset.mul_sum]
+    refine Finset.sum_congr rfl fun fMask _ => ?_
+    by_cases hM : ∀ x ∈ J, fMask x = zT x
+    · dsimp only [cpaCylWeight]
+      rw [ite_eq_left hM, ite_eq_left ⟨hP, hM⟩]
+      simp [mul_assoc]
+    · dsimp only [cpaCylWeight]
+      rw [ite_eq_right hM, ite_eq_right fun h => hM h.2]
+      simp
+  · rw [ite_eq_right hP, mul_zero]
+    exact (Finset.sum_eq_zero fun fMask _ => by
+      dsimp only [cpaCylWeight]
+      rw [ite_eq_right fun h => hP h.1]
+      simp).symm
+
 omit [AddCommGroup Msg] [AddCommGroup Tag] in
 private theorem cpaCylAvg_sample_eq [Fintype N] [DecidableEq N]
     [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag] {α : Type}
@@ -271,57 +314,8 @@ private theorem cpaCylAvg_sample_eq [Fintype N] [DecidableEq N]
     (g : α → (N → Msg) → (N → Tag) → ProbComp Bool) (h : α → ProbComp Bool) {c : ℝ}
     (hpt : ∀ v, cpaCylAvg J zP zT (fun fPad fMask => Pr[g v fPad fMask]) = c * Pr[h v]) :
     cpaCylAvg J zP zT (fun fPad fMask => Pr[p >>= fun v => g v fPad fMask]) = c * Pr[p >>= h] := by
-  classical
-  induction p using OracleComp.induction with
-  | pure v => exact hpt v
-  | query_bind d cont ih =>
-    have hunif (next : Fin (d + 1) → ProbComp Bool) :
-        Pr[OracleComp.query d >>= next] =
-          ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
-      change Pr[ProbComp.unifFin d >>= next] = _
-      rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
-        Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
-    have hswap (φ : Fin (d + 1) → (N → Msg) → (N → Tag) → ℝ) :
-        cpaCylAvg J zP zT (fun fPad fMask => ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u, φ u fPad fMask) =
-          ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u, cpaCylAvg J zP zT (φ u) := by
-      unfold cpaCylAvg
-      calc _ = ∑ fPad, ∑ fMask, ∑ u,
-              ((d + 1 : ℕ) : ℝ)⁻¹ * ((uniformOracle N Msg fPad).toReal *
-                (if ∀ x ∈ J, fPad x = zP x then (uniformOracle N Tag fMask).toReal *
-                  (if ∀ x ∈ J, fMask x = zT x then φ u fPad fMask else 0) else 0)) := by
-              refine Finset.sum_congr rfl fun fPad _ => ?_
-              split_ifs
-              · simp_rw [Finset.mul_sum]
-                exact Finset.sum_congr rfl fun fMask _ => by
-                  split_ifs
-                  · rw [Finset.mul_sum, Finset.mul_sum]
-                    exact Finset.sum_congr rfl fun u _ => by ring
-                  · simp
-              · simp
-        _ = ∑ u, ∑ fPad, ∑ fMask,
-              ((d + 1 : ℕ) : ℝ)⁻¹ * ((uniformOracle N Msg fPad).toReal *
-                (if ∀ x ∈ J, fPad x = zP x then (uniformOracle N Tag fMask).toReal *
-                  (if ∀ x ∈ J, fMask x = zT x then φ u fPad fMask else 0) else 0)) :=
-              (Finset.sum_congr rfl fun _ _ => Finset.sum_comm).trans Finset.sum_comm
-        _ = _ := by
-              simp_rw [← Finset.mul_sum]
-              congr 1
-              refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun fPad _ => ?_
-              by_cases h : ∀ x ∈ J, fPad x = zP x
-              · simp
-              · simp [h]
-    have hba1 (fPad : N → Msg) (fMask : N → Tag) :
-        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v fPad fMask) =
-          OracleComp.query d >>= fun u => cont u >>= fun v => g v fPad fMask :=
-      bind_assoc (m := ProbComp) _ _ _
-    have hba2 : (PFunctor.FreeM.bind (OracleComp.query d) cont >>= h) =
-        OracleComp.query d >>= fun u => cont u >>= h :=
-      bind_assoc (m := ProbComp) _ _ _
-    simp_rw [hba1, hba2, hunif]
-    rw [hswap, mul_left_comm c]
-    congr 1
-    rw [Finset.mul_sum]
-    exact Finset.sum_congr rfl fun u _ => ih u
+  simp_rw [cpaCylAvg_eq_sum_weight] at hpt ⊢
+  exact sum_mul_prob_bind_eq (cpaCylWeight J zP zT) p (fun v pm => g v pm.1 pm.2) h hpt
 
 omit [AddCommGroup Msg] [AddCommGroup Tag] in
 private theorem cpaCylAvg_split_fresh [Fintype N] [DecidableEq N]
@@ -355,6 +349,31 @@ private theorem cpaCylAvg_split_fresh [Fintype N] [DecidableEq N]
     symm
     exact Finset.sum_eq_zero fun uT _ => ite_eq_right hP
 
+private theorem cpa_ideal_shift_sum
+    [Fintype Msg] [Fintype Tag]
+    (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
+    (a : Salt) (B : PolyAEADCpaOnline Salt K N AD Msg HK Tag State)
+    (r' : ℕ) (used : List N) (iv : N) (ad : AD) (m : Msg) (st' : State)
+    (s : Msg → Tag) :
+    ∑ uP : Msg, ∑ uT : Tag,
+      Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+        (some (st', some ⟨iv, ad, m + uP, s (m + uP) + uT⟩))).run fun x => pure (H x)] =
+      ∑ c : Msg, ∑ t : Tag,
+        Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+          (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)] := by
+  have hshiftT (uP : Msg) :
+      ∑ uT : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+        (some (st', some ⟨iv, ad, m + uP, s (m + uP) + uT⟩))).run fun x => pure (H x)] =
+      ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+        (some (st', some ⟨iv, ad, m + uP, t⟩))).run fun x => pure (H x)] :=
+    Equiv.sum_comp (Equiv.addLeft (s (m + uP)))
+      (fun t => Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+        (some (st', some ⟨iv, ad, m + uP, t⟩))).run fun x => pure (H x)])
+  simp_rw [hshiftT]
+  exact Equiv.sum_comp (Equiv.addLeft m)
+    (fun c => ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
+      (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)])
+
 private theorem cpa_step_fresh_eq
     [Fintype N] [DecidableEq N]
     [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag]
@@ -379,8 +398,7 @@ private theorem cpa_step_fresh_eq
           (polyAEADCpaIdealLoop a B r' (iv :: used)
             (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x))] := by
   have hiv : iv ∉ J := fun h => hmem ((hJ iv).mp h)
-  have hJ' (x : N) : x ∈ insert iv J ↔ x ∈ iv :: used := by
-    simp [Finset.mem_insert, List.mem_cons, hJ x]
+  have hJ' (x : N) : x ∈ insert iv J ↔ x ∈ iv :: used := by simp [hJ x]
   have hM : (Fintype.card Msg : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   have hT : (Fintype.card Tag : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   rw [cpaCylAvg_split_fresh J zP zT hiv (fun uP uT fPad fMask =>
@@ -388,28 +406,39 @@ private theorem cpa_step_fresh_eq
       (some (st', some ⟨iv, ad, m + uP, hash (fKey iv) (ad, m + uP) + uT⟩))])]
   simp_rw [ih (iv :: used) _ (insert iv J) _ _ hJ', Finset.card_insert_of_notMem hiv, pow_succ,
     ← Finset.mul_sum]
-  have hshiftT (uP : Msg) :
-      ∑ uT : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, m + uP, hash (fKey iv) (ad, m + uP) + uT⟩))).run
-        fun x => pure (H x)] =
-      ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, m + uP, t⟩))).run fun x => pure (H x)] :=
-    Equiv.sum_comp (Equiv.addLeft (hash (fKey iv) (ad, m + uP)))
-      (fun t => Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, m + uP, t⟩))).run fun x => pure (H x)])
-  simp_rw [hshiftT]
-  have hshiftP :
-      ∑ x : Msg, ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, m + x, t⟩))).run fun x => pure (H x)] =
-      ∑ c : Msg, ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)] :=
-    Equiv.sum_comp (Equiv.addLeft m)
-      (fun c => ∑ t : Tag, Pr[(polyAEADCpaIdealLoop a B r' (iv :: used)
-        (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)])
-  rw [hshiftP]
+  rw [cpa_ideal_shift_sum H a B r' used iv ad m st' (fun c => hash (fKey iv) (ad, c))]
   simp_rw [ProbComp.probability_bind, ProbComp.eval_uniform,
     Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, div_eq_inv_mul, ← Finset.mul_sum]
   field_simp [hM, hT]
+
+private noncomputable def blindCpaStepCont
+    (hash : HK → AD × Msg → Tag)
+    (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
+    (fKey : N → HK) (a : Salt) (B : PolyAEADCpaOnline Salt K N AD Msg HK Tag State)
+    (r' : ℕ) (used : List N)
+    (resp : (N × AD × Msg × State) ⊕ Bool) (fPad : N → Msg) (fMask : N → Tag) :
+    ProbComp Bool := open scoped Classical in match resp with
+  | .inr b => pure b
+  | .inl (iv, ad, m, st') =>
+    if iv ∈ used then blindCpaRaw hash H a B fPad fKey fMask r' used (some (st', none))
+    else
+      let c := m + fPad iv
+      blindCpaRaw hash H a B fPad fKey fMask r' (iv :: used)
+        (some (st', some ⟨iv, ad, c, hash (fKey iv) (ad, c) + fMask iv⟩))
+
+private noncomputable def idealCpaStepCont
+    (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
+    (a : Salt) (B : PolyAEADCpaOnline Salt K N AD Msg HK Tag State)
+    (r' : ℕ) (used : List N) [Fintype Msg] [Nonempty Msg] [Fintype Tag] [Nonempty Tag] :
+    (N × AD × Msg × State) ⊕ Bool → ProbComp Bool
+  | .inr b => pure b
+  | .inl (iv, ad, _, st') => open scoped Classical in
+    if iv ∈ used then
+      (polyAEADCpaIdealLoop a B r' used (some (st', none))).run fun x => pure (H x)
+    else
+      ProbComp.uniform Msg >>= fun c => ProbComp.uniform Tag >>= fun t =>
+        (polyAEADCpaIdealLoop a B r' (iv :: used)
+          (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)
 
 private theorem cpaCylAvg_eq_ideal
     [Fintype N] [DecidableEq N]
@@ -430,33 +459,14 @@ private theorem cpaCylAvg_eq_ideal
         Pr[blindCpaRaw hash H a B fPad fKey fMask 0 used st] =
           Pr[(polyAEADCpaIdealLoop a B 0 used st).run fun x => pure (H x)] := by
       simp only [blindCpaRaw, polyAEADCpaIdealLoop, run_bind]
-      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => by
-        cases resp
-        · simp
-        · simp))
+      exact congrArg (Pr[·]) (congrArg (_ >>= ·) (funext fun resp => by cases resp <;> simp))
     unfold cpaCylAvg
     simp_rw [hconst, sum_uniform_cylinder_const J zT _, sum_uniform_cylinder_const J zP _,
       mul_assoc]
   | r' + 1, used, st, J, zP, zT, hJ => by
     classical
-    let realCont (resp : (N × AD × Msg × State) ⊕ Bool) (fPad : N → Msg) (fMask : N → Tag) :
-        ProbComp Bool := match resp with
-      | .inr b => pure b
-      | .inl (iv, ad, m, st') =>
-        if iv ∈ used then blindCpaRaw hash H a B fPad fKey fMask r' used (some (st', none))
-        else
-          let c := m + fPad iv
-          blindCpaRaw hash H a B fPad fKey fMask r' (iv :: used)
-            (some (st', some ⟨iv, ad, c, hash (fKey iv) (ad, c) + fMask iv⟩))
-    let idealCont : (N × AD × Msg × State) ⊕ Bool → ProbComp Bool
-      | .inr b => pure b
-      | .inl (iv, ad, _, st') =>
-        if iv ∈ used then
-          (polyAEADCpaIdealLoop a B r' used (some (st', none))).run fun x => pure (H x)
-        else
-          ProbComp.uniform Msg >>= fun c => ProbComp.uniform Tag >>= fun t =>
-            (polyAEADCpaIdealLoop a B r' (iv :: used)
-              (some (st', some ⟨iv, ad, c, t⟩))).run fun x => pure (H x)
+    let realCont := blindCpaStepCont hash H fKey a B r' used
+    let idealCont := idealCpaStepCont H a B r' used
     have hr (fPad : N → Msg) (fMask : N → Tag) :
         blindCpaRaw hash H a B fPad fKey fMask (r' + 1) used st =
           ((B (a, st)).run fun x => pure (H x)) >>= fun resp => realCont resp fPad fMask :=
@@ -464,11 +474,8 @@ private theorem cpaCylAvg_eq_ideal
         cases resp with
         | inr _ => rfl
         | inl p =>
-          rcases p with ⟨_, _, _, _⟩
-          dsimp only [realCont]
-          split_ifs
-          · rfl
-          · rfl)
+          rcases p with ⟨iv, ad, m, st'⟩
+          by_cases hmem : iv ∈ used <;> simp [realCont, blindCpaStepCont, hmem])
     have hi : (polyAEADCpaIdealLoop a B (r' + 1) used st).run (fun x => pure (H x)) =
         ((B (a, st)).run fun x => pure (H x)) >>= idealCont := by
       rw [polyAEADCpaIdealLoop, run_bind]
@@ -476,26 +483,24 @@ private theorem cpaCylAvg_eq_ideal
         cases resp with
         | inr _ => rfl
         | inl p =>
-          rcases p with ⟨_, _, _, _⟩
-          dsimp only [idealCont]
-          split_ifs
-          · simp
-          · simp [run_bind, run_sample])
+          rcases p with ⟨iv, ad, _, st'⟩
+          by_cases hmem : iv ∈ used <;>
+            simp [idealCont, idealCpaStepCont, hmem, run_bind, run_sample])
     simp_rw [hr, hi]
     refine cpaCylAvg_sample_eq J zP zT ((B (a, st)).run fun x => pure (H x)) realCont idealCont
       fun resp => ?_
     cases resp with
     | inr b =>
       unfold cpaCylAvg
-      simp_rw [realCont, idealCont, sum_uniform_cylinder_const J zT _,
-        sum_uniform_cylinder_const J zP _, mul_assoc]
+      simp_rw [realCont, blindCpaStepCont, idealCont, idealCpaStepCont,
+        sum_uniform_cylinder_const J zT _, sum_uniform_cylinder_const J zP _, mul_assoc]
     | inl p =>
       rcases p with ⟨iv, ad, m, st'⟩
       by_cases hmem : iv ∈ used
-      · simpa only [realCont, idealCont, hmem, ↓reduceIte] using
-          cpaCylAvg_eq_ideal hash H fKey a B r' used (some (st', none)) J zP zT hJ
-      · simpa only [realCont, idealCont, hmem, ↓reduceIte] using
-          cpa_step_fresh_eq hash H fKey a B r' used J zP zT hJ hmem ad m st'
+      · simpa only [realCont, blindCpaStepCont, idealCont, idealCpaStepCont, hmem, ↓reduceIte]
+          using cpaCylAvg_eq_ideal hash H fKey a B r' used (some (st', none)) J zP zT hJ
+      · simpa only [realCont, blindCpaStepCont, idealCont, idealCpaStepCont, hmem, ↓reduceIte]
+          using cpa_step_fresh_eq hash H fKey a B r' used J zP zT hJ hmem ad m st'
             (cpaCylAvg_eq_ideal hash H fKey a B r')
 
 private theorem avg_blindCpa_eq_ideal

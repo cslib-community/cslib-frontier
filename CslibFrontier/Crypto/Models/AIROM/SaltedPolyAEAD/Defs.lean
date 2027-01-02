@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
-public import CslibFrontier.Probability.HashFamily
 
 /-!
 # Salted Random-Oracle Stream-Mask + Universal-Hash AEAD: Definitions
@@ -65,7 +64,7 @@ Given an `eps`-almost-Delta-universal hash family `hash : HK -> AD x Msg -> Tag`
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Domain, Codomain, and Scheme Definitions -/
 
@@ -179,7 +178,7 @@ public structure PolyAEADCiphertext (N AD Msg Tag : Type) : Type where
 
 /-- **Correctness.** Decrypting an honestly encrypted ciphertext always recovers `some m`. -/
 @[simp] public theorem polyAEADDec_enc {Salt K N AD Msg HK Tag : Type}
-    [AddCommGroup Msg] [Add Tag] [DecidableEq Tag]
+    [AddGroup Msg] [Add Tag] [DecidableEq Tag]
     (hash : HK → AD × Msg → Tag) (a : Salt) (k : K)
     (H : PolyAEADDomain Salt K N → PolyAEADOut Msg HK Tag)
     (iv : N) (ad : AD) (m : Msg) :

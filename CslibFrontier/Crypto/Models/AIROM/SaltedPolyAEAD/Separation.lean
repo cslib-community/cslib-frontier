@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.Bounds
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPolyAEAD.Defs
-public import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
+import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 public import CslibFrontier.Probability.HashFamily.Polynomial
 import CslibFrontier.Crypto.Models.AIROM.SaltedSlice
 import CslibFrontier.Probability.PMF.UniformEval
@@ -58,11 +58,7 @@ and asymptotic theorems.
 namespace Cslib.Crypto.AIROM.SaltedPolyAEAD
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
-
-private local instance (priority := low) instFintypeArrow {α β : Type} [Fintype α]
-    [DecidableEq α] [Fintype β] : Fintype (α → β) :=
-  @Pi.instFintype α (fun _ => β) _ _ (fun _ => inferInstance)
+open scoped NNReal Probability
 
 /-! ### Unsalted Fixed-Advice Table-Lookup Adversaries -/
 
@@ -168,6 +164,22 @@ public noncomputable def unsaltedPolyAEADCpaAdversary
         · exact OracleComp.IsCostBounded.pure _ 0
         · exact OracleComp.IsCostBounded.pure _ 0
 
+private def outArrowSplit (D Msg HK Tag : Type) :
+    (D → PolyAEADOut Msg HK Tag) ≃ (D → Msg) × (D → HK × Tag) where
+  toFun H := (fun x => (H x).pad, fun x => ((H x).authKey, (H x).tagMask))
+  invFun p x :=
+    let ⟨fP, fKT⟩ := p
+    let ⟨rk, t⟩ := fKT x
+    ⟨fP x, rk, t⟩
+  left_inv H := funext fun x => by
+    cases hH : H x
+    simp [hH]
+  right_inv p := by
+    rcases p with ⟨fP, fKT⟩
+    refine Prod.ext rfl (funext fun x => ?_)
+    cases fKT x
+    rfl
+
 private theorem unsalted_avg_table_hit_ge
     {K N AD Msg HK Tag : Type}
     [Fintype K] [Nonempty K] [DecidableEq K]
@@ -188,96 +200,59 @@ private theorem unsalted_avg_table_hit_ge
                 unsaltedTable hash iv0 ad0 delta H (H ((), k, (.pad, iv0))).pad
             then (1 : ℝ) else 0) := by
   classical
-  have hexp : ∑ H : PolyAEADDomain Unit K N → PolyAEADOut Msg HK Tag,
-      (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag) H).toReal *
+  let D := PolyAEADDomain Unit K N
+  let eOut := outArrowSplit D Msg HK Tag
+  let ePad : K ↪ D := ⟨fun k => ((), k, (.pad, iv0)), fun _ _ h => by
+    rcases Prod.ext_iff.mp h with ⟨_, h'⟩
+    exact (Prod.ext_iff.mp h').1⟩
+  have hexp : ∑ H : D → PolyAEADOut Msg HK Tag,
+      (uniformOracle D (PolyAEADOut Msg HK Tag) H).toReal *
         ((Finset.univ.image fun k : K => (H ((), k, (.pad, iv0))).pad).card : ℝ) =
       (Fintype.card Msg : ℝ) * (1 - (1 - 1 / (Fintype.card Msg : ℝ)) ^ Fintype.card K) := by
-    let ePad : (PolyAEADDomain Unit K N → PolyAEADOut Msg HK Tag) ≃
-        (K → Msg) ×
-          ((K → HK × Tag) ×
-            ({q : PolyAEADDomain Unit K N // q.2.2 ≠ (.pad, iv0)} → PolyAEADOut Msg HK Tag)) :=
-      { toFun := fun H =>
-          (fun k => (H ((), k, (.pad, iv0))).pad,
-           (fun k => ((H ((), k, (.pad, iv0))).authKey, (H ((), k, (.pad, iv0))).tagMask),
-            fun q => H q.val))
-        invFun := fun ⟨fP, fKT, fRest⟩ q =>
-          if h : q.2.2 = (.pad, iv0) then
-            let ⟨rk, t⟩ := fKT q.2.1
-            ⟨fP q.2.1, rk, t⟩
-          else fRest ⟨q, h⟩
-        left_inv := fun H => funext fun ⟨u, k, ri⟩ => by
-          cases u
-          by_cases h : ri = (.pad, iv0)
-          · subst h
-            cases hH : H ((), k, (.pad, iv0))
-            simp [hH]
-          · simp [h]
-        right_inv := fun ⟨fP, fKT, fRest⟩ => by
-          refine Prod.ext (funext fun k => ?_) (Prod.ext (funext fun k => ?_) (funext fun q => ?_))
-          · simp
-          · cases fKT k
-            simp
-          · simp [q.property] }
-    let Drop := (K → HK × Tag) ×
-      ({q : PolyAEADDomain Unit K N // q.2.2 ≠ (.pad, iv0)} → PolyAEADOut Msg HK Tag)
-    have hcard : (Fintype.card (PolyAEADDomain Unit K N → PolyAEADOut Msg HK Tag) : ℝ) =
-        (Fintype.card (K → Msg) : ℝ) * (Fintype.card Drop : ℝ) := by
-      exact_mod_cast (Fintype.card_congr ePad).trans (Fintype.card_prod (K → Msg) Drop)
-    have hdrop : (Fintype.card Drop : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    rw [← ePad.symm.sum_comp, Fintype.sum_prod_type]
-    have hsum : ∑ fP : K → Msg, ∑ d : Drop,
-        (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag)
-          (ePad.symm (fP, d))).toReal *
-          ((Finset.univ.image fun k : K => (ePad.symm (fP, d) ((), k, (.pad, iv0))).pad).card :
-            ℝ) =
-        ∑ fP : K → Msg, (uniformOracle K Msg fP).toReal *
-          ((Finset.univ.image fun k : K => fP k).card : ℝ) := by
+    have hcard : (Fintype.card (D → PolyAEADOut Msg HK Tag) : ℝ) =
+        (Fintype.card (D → Msg) : ℝ) * (Fintype.card (D → HK × Tag) : ℝ) := by
+      exact_mod_cast (Fintype.card_congr eOut).trans (Fintype.card_prod _ _)
+    have hdrop : (Fintype.card (D → HK × Tag) : ℝ) ≠ 0 :=
+      Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+    rw [← eOut.symm.sum_comp, Fintype.sum_prod_type]
+    have hsum : ∑ fP : D → Msg, ∑ d : D → HK × Tag,
+        (uniformOracle D (PolyAEADOut Msg HK Tag) (eOut.symm (fP, d))).toReal *
+          ((Finset.univ.image fun k : K => (eOut.symm (fP, d) (ePad k)).pad).card : ℝ) =
+        ∑ fP : D → Msg, (uniformOracle D Msg fP).toReal *
+          ((Finset.univ.image fun k : K => fP (ePad k)).card : ℝ) := by
       refine Finset.sum_congr rfl fun fP _ => ?_
       simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal,
-        ePad, Equiv.coe_fn_symm_mk, ↓reduceDIte, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
-      rw [← mul_assoc]
+        eOut, outArrowSplit, Equiv.coe_fn_symm_mk, Finset.sum_const, Finset.card_univ,
+        nsmul_eq_mul, ← mul_assoc]
       congr 1
-      have hsub : (Fintype.card Drop : ℝ) *
-          ((Fintype.card (K → Msg) : ℝ) * (Fintype.card Drop : ℝ))⁻¹ =
-          (Fintype.card (K → Msg) : ℝ)⁻¹ := by
+      have hsub : (Fintype.card (D → HK × Tag) : ℝ) *
+          ((Fintype.card (D → Msg) : ℝ) * (Fintype.card (D → HK × Tag) : ℝ))⁻¹ =
+          (Fintype.card (D → Msg) : ℝ)⁻¹ := by
+        rw [mul_inv]
         field_simp [hdrop]
-      refine (congrArg (fun x : ℝ => (Fintype.card Drop : ℝ) * x⁻¹) ?_).trans hsub
+      refine (congrArg (fun x : ℝ => (Fintype.card (D → HK × Tag) : ℝ) * x⁻¹) ?_).trans hsub
       convert hcard
-    rw [hsum]
-    simpa using expected_image_card_uniformOracle (R := Msg) (Function.Embedding.refl K)
-  let hit (H : PolyAEADDomain Unit K N → PolyAEADOut Msg HK Tag) (k : K) : ℝ :=
-    if hash (H ((), k, (.authKey, iv0))).authKey
-          (ad0, (H ((), k, (.pad, iv0))).pad + delta) +
-        (H ((), k, (.tagMask, iv0))).tagMask =
-        unsaltedTable hash iv0 ad0 delta H (H ((), k, (.pad, iv0))).pad
-    then (1 : ℝ) else 0
-  change _ ≤ ∑ H,
-    (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag) H).toReal *
-      ((Fintype.card K : ℝ)⁻¹ * ∑ k : K, hit H k)
-  rw [show ((Fintype.card Msg : ℝ) / (Fintype.card K : ℝ)) *
-      (1 - (1 - 1 / (Fintype.card Msg : ℝ)) ^ Fintype.card K) =
-      (Fintype.card K : ℝ)⁻¹ * ∑ H,
-        (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag) H).toReal *
-          ((Finset.univ.image fun k : K => (H ((), k, (.pad, iv0))).pad).card : ℝ) by
-        rw [hexp]
-        ring]
-  rw [show (∑ H : PolyAEADDomain Unit K N → PolyAEADOut Msg HK Tag,
-      (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag) H).toReal *
-        ((Fintype.card K : ℝ)⁻¹ * ∑ k : K, hit H k)) =
-      (Fintype.card K : ℝ)⁻¹ * ∑ H,
-        (uniformOracle (PolyAEADDomain Unit K N) (PolyAEADOut Msg HK Tag) H).toReal *
-          ∑ k : K, hit H k by
-        rw [Finset.mul_sum]
-        exact Finset.sum_congr rfl fun _ _ => by ring]
-  exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun H _ =>
-    mul_le_mul_of_nonneg_left
-      (image_card_le_sum_extend
-        (fun k : K => (H ((), k, (.pad, iv0))).pad)
-        (fun k c =>
-          hash (H ((), k, (.authKey, iv0))).authKey (ad0, c + delta) +
-            (H ((), k, (.tagMask, iv0))).tagMask)
-        (fun _ => 0))
-      ENNReal.toReal_nonneg) (by positivity)
+    exact hsum.trans (expected_image_card_uniformOracle (R := Msg) ePad)
+  rw [div_eq_mul_inv, mul_right_comm, ← hexp, Finset.sum_mul]
+  refine Finset.sum_le_sum fun H _ => ?_
+  have himg := image_card_le_sum_extend
+    (fun k : K => (H ((), k, (.pad, iv0))).pad)
+    (fun k c =>
+      hash (H ((), k, (.authKey, iv0))).authKey (ad0, c + delta) +
+        (H ((), k, (.tagMask, iv0))).tagMask)
+    (fun _ => 0)
+  have hle : (uniformOracle D (PolyAEADOut Msg HK Tag) H).toReal *
+      ((Finset.univ.image fun k : K => (H ((), k, (.pad, iv0))).pad).card : ℝ) *
+      (Fintype.card K : ℝ)⁻¹ ≤
+      (uniformOracle D (PolyAEADOut Msg HK Tag) H).toReal *
+        (∑ k : K, if hash (H ((), k, (.authKey, iv0))).authKey
+              (ad0, (H ((), k, (.pad, iv0))).pad + delta) +
+            (H ((), k, (.tagMask, iv0))).tagMask =
+            unsaltedTable hash iv0 ad0 delta H (H ((), k, (.pad, iv0))).pad
+          then (1 : ℝ) else 0) * (Fintype.card K : ℝ)⁻¹ := by
+    gcongr
+    exact himg
+  exact hle.trans_eq (by ring)
 
 /-- **Unsalted `SaltedPolyAEAD` Fixed-Advice Break (`INT-CTXT`).** -/
 public theorem succProbability_unsaltedPolyAEAD_intCtxt_ge
@@ -488,8 +463,7 @@ public theorem isDeltaUniversalHash_polyAEADAxuHash :
   · rw [ZMod.card, ENNReal.coe_div (by norm_num : (37 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat]
     simp
 
-/-- `|ZMod 37 -> ZMod 37| <= 2 ^ 193`. -/
-public theorem card_zmod37_fun_le : Fintype.card (ZMod 37 → ZMod 37) ≤ 2 ^ 193 := by
+private theorem card_zmod37_fun_le : Fintype.card (ZMod 37 → ZMod 37) ≤ 2 ^ 193 := by
   rw [Fintype.card_fun, ZMod.card]
   norm_num
 
@@ -500,20 +474,17 @@ with `INT-CTXT` (`q = 2`) probability and `IND$-CPA` (`q = 1`) advantage at leas
 every `(193, 1)`-`AI-ROM` adversary against the salted scheme with `Salt = BitString 24` achieves
 both strictly below `1 / 4`. -/
 public theorem salted_vs_unsalted_polyAEAD_separation :
-    ((unsaltedPolyAEADIntCtxtAdversary (K := ZMod 37) (N := Bool)
-        polyAEADAxuHash false 0 1 card_zmod37_fun_le).IsQueryBounded 1 ∧
-      (unsaltedPolyAEADCpaAdversary (K := ZMod 37) (N := Bool)
-        polyAEADAxuHash false 0 card_zmod37_fun_le).IsQueryBounded 1 ∧
-      (1 / 2 : ℝ) ≤ (Game.succProbability (polyAEADIntCtxtGame (Salt := Unit) polyAEADAxuHash 2
-        (unsaltedPolyAEADIntCtxtAdversary (K := ZMod 37) (N := Bool)
-          polyAEADAxuHash false 0 1 card_zmod37_fun_le)) : ℝ) ∧
+    (∃ (A₁ : PolyAEADAdversary Unit (ZMod 37) Bool (ZMod 37) (ZMod 37) (ZMod 37)
+        (ZMod 37) Bool 193)
+      (A₂ : PolyAEADCpaAdversary Unit (ZMod 37) Bool (ZMod 37) (ZMod 37) (ZMod 37)
+        (ZMod 37) Bool 193),
+      A₁.IsQueryBounded 1 ∧
+      A₂.IsQueryBounded 1 ∧
+      (1 / 2 : ℝ) ≤ (Game.succProbability (polyAEADIntCtxtGame (Salt := Unit)
+        polyAEADAxuHash 2 A₁) : ℝ) ∧
       (1 / 2 : ℝ) ≤ (Game.advantage
-        (polyAEADCpaRealGame (Salt := Unit) polyAEADAxuHash 1
-          (unsaltedPolyAEADCpaAdversary (K := ZMod 37) (N := Bool)
-            polyAEADAxuHash false 0 card_zmod37_fun_le))
-        (polyAEADCpaIdealGame (Salt := Unit) 1
-          (unsaltedPolyAEADCpaAdversary (K := ZMod 37) (N := Bool)
-            polyAEADAxuHash false 0 card_zmod37_fun_le)) : ℝ)) ∧
+        (polyAEADCpaRealGame (Salt := Unit) polyAEADAxuHash 1 A₂)
+        (polyAEADCpaIdealGame (Salt := Unit) 1 A₂) : ℝ)) ∧
     (∀ {State : Type}
       (A₁ : PolyAEADAdversary (BitString 24) (ZMod 37) Bool (ZMod 37) (ZMod 37) (ZMod 37)
         (ZMod 37) State 193)
@@ -535,7 +506,11 @@ public theorem salted_vs_unsalted_polyAEAD_separation :
           linarith [Real.exp_one_gt_d9])
   constructor
   · have hdelta : (1 : ZMod 37) ≠ 0 := by decide
-    refine ⟨AIROMAdversary.isQueryBounded_of_forall fun σ c =>
+    refine ⟨unsaltedPolyAEADIntCtxtAdversary (K := ZMod 37) (N := Bool)
+        polyAEADAxuHash false 0 1 card_zmod37_fun_le,
+      unsaltedPolyAEADCpaAdversary (K := ZMod 37) (N := Bool)
+        polyAEADAxuHash false 0 card_zmod37_fun_le,
+      AIROMAdversary.isQueryBounded_of_forall fun σ c =>
         ((unsaltedPolyAEADIntCtxtAdversary_isQueryBounded (K := ZMod 37) (N := Bool)
           polyAEADAxuHash false 0 1 card_zmod37_fun_le).online_bounded σ c).mono (Nat.zero_le 1),
       AIROMAdversary.isQueryBounded_of_forall fun σ c =>

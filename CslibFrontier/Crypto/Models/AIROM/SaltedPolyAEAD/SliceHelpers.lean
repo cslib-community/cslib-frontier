@@ -90,7 +90,9 @@ public theorem sum_uniformOracle_polyAEADInput_eq {N Msg HK Tag : Type}
         (uniformOracle (PolyAEADInput N) (PolyAEADOut Msg HK Tag) (e.symm (kept, d))).toReal *
           (let ⟨fPad, fKey, fMask⟩ := kept
            φ fPad fKey fMask) =
-        (Fintype.card Kept : ℝ)⁻¹ * (let ⟨fPad, fKey, fMask⟩ := kept; φ fPad fKey fMask) := by
+        (Fintype.card Kept : ℝ)⁻¹ *
+          (let ⟨fPad, fKey, fMask⟩ := kept
+           φ fPad fKey fMask) := by
     simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, hcard, mul_inv,
       Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
     field_simp [hdrop]
@@ -100,7 +102,8 @@ public theorem sum_uniformOracle_polyAEADInput_eq {N Msg HK Tag : Type}
           (fun iv => (e.symm (kept, d) (.authKey, iv)).authKey)
           (fun iv => (e.symm (kept, d) (.tagMask, iv)).tagMask) =
       ∑ kept : Kept, (Fintype.card Kept : ℝ)⁻¹ *
-        (let ⟨fPad, fKey, fMask⟩ := kept; φ fPad fKey fMask) := by
+        (let ⟨fPad, fKey, fMask⟩ := kept
+         φ fPad fKey fMask) := by
     refine Finset.sum_congr rfl fun kept _ => ?_
     rcases kept with ⟨fPad, fKey, fMask⟩
     simpa [e, sliceSplitEquiv] using hinner (fPad, fKey, fMask)
@@ -198,5 +201,57 @@ public theorem sum_uniform_cylinder_const {N α : Type}
     split_ifs
     · ring
     · ring
+
+private theorem prob_query_bind_unif (d : ℕ) (next : Fin (d + 1) → ProbComp Bool) :
+    Pr[OracleComp.query d >>= next] =
+      ((d + 1 : ℕ) : ℝ)⁻¹ * ∑ u : Fin (d + 1), Pr[next u] := by
+  change Pr[ProbComp.unifFin d >>= next] = _
+  rw [ProbComp.probability_bind, ProbComp.eval_unifFin,
+    Probability.PMF.sum_uniformOfFintype_toReal_mul_eq_div, Fintype.card_fin, div_eq_inv_mul]
+
+/-- Commute a finite weighted sum past a private `ProbComp` bind when each pure outcome preserves
+a scaled `ProbComp` probability. -/
+public theorem sum_mul_prob_bind_eq {X α : Type} [Fintype X]
+    (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool) (h : α → ProbComp Bool)
+    {c : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] = c * Pr[h v]) :
+    ∑ x : X, w x * Pr[p >>= fun v => g v x] = c * Pr[p >>= h] := by
+  induction p using OracleComp.induction with
+  | pure v => exact hpt v
+  | query_bind d cont ih =>
+    have hba1 (x : X) :
+        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v x) =
+          OracleComp.query d >>= fun u => cont u >>= fun v => g v x :=
+      bind_assoc (m := ProbComp) _ _ _
+    have hba2 : (PFunctor.FreeM.bind (OracleComp.query d) cont >>= h) =
+        OracleComp.query d >>= fun u => cont u >>= h :=
+      bind_assoc (m := ProbComp) _ _ _
+    simp_rw [hba1, hba2, prob_query_bind_unif, mul_left_comm (w _), ← Finset.mul_sum]
+    have hcomm : (∑ i : X, w i * ∑ u : Fin (d + 1), Pr[cont u >>= fun v => g v i]) =
+        ∑ u : Fin (d + 1), ∑ i : X, w i * Pr[cont u >>= fun v => g v i] :=
+      (Finset.sum_congr rfl fun _ _ => Finset.mul_sum ..).trans Finset.sum_comm
+    rw [hcomm]
+    simp_rw [ih, ← Finset.mul_sum, mul_left_comm c]
+
+/-- Preserve a nonnegatively weighted finite-sum upper bound past a private `ProbComp` bind. -/
+public theorem sum_mul_prob_bind_le {X α : Type} [Fintype X]
+    (w : X → ℝ) (p : ProbComp α) (g : α → X → ProbComp Bool)
+    {Bnd : ℝ} (hpt : ∀ v, ∑ x : X, w x * Pr[g v x] ≤ Bnd) :
+    ∑ x : X, w x * Pr[p >>= fun v => g v x] ≤ Bnd := by
+  induction p using OracleComp.induction with
+  | pure v => exact hpt v
+  | query_bind d cont ih =>
+    have hba (x : X) :
+        (PFunctor.FreeM.bind (OracleComp.query d) cont >>= fun v => g v x) =
+          OracleComp.query d >>= fun u => cont u >>= fun v => g v x :=
+      bind_assoc (m := ProbComp) _ _ _
+    simp_rw [hba, prob_query_bind_unif, mul_left_comm (w _), ← Finset.mul_sum]
+    have hcomm : (∑ i : X, w i * ∑ u : Fin (d + 1), Pr[cont u >>= fun v => g v i]) =
+        ∑ u : Fin (d + 1), ∑ i : X, w i * Pr[cont u >>= fun v => g v i] :=
+      (Finset.sum_congr rfl fun _ _ => Finset.mul_sum ..).trans Finset.sum_comm
+    rw [hcomm]
+    refine (mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun u _ => ih u)
+      (by positivity)).trans_eq ?_
+    rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      inv_mul_cancel_left₀ (by positivity)]
 
 end Cslib.Crypto.AIROM.SaltedPolyAEAD

@@ -379,8 +379,8 @@ public theorem airom_saltedPolyAEAD_intCtxt_sqrt_le
   linarith
 
 /-- **Sharp Asymptotic `AI-ROM` `INT-CTXT` Security.** Uses `PolyLift.negligible_of_airom_poly`
-with `Filter.Eventually` hypotheses and minimal assumptions (`hSK`, `hK`, `hTag`, `hDU`, `eps`,
-`hq`, `hT`, `hA`). -/
+with `Filter.Eventually` hypotheses and minimal assumptions (`hSK`, `hK`, `hTag`, `hDU`, `hq`,
+`hT`, `hA`, and negligible hash error). -/
 public theorem negligible_airom_saltedPolyAEAD_intCtxt
     {Salt K N AD Msg HK Tag State : ℕ → Type} {S q T : ℕ → ℕ} {ε : ℕ → ℝ≥0}
     [∀ lam, Fintype (Salt lam)] [∀ lam, Nonempty (Salt lam)]
@@ -412,20 +412,16 @@ public theorem negligible_airom_saltedPolyAEAD_intCtxt
   have hmax_le (lam : ℕ) : max (ε lam : ℝ) (1 / (Fintype.card (Tag lam) : ℝ)) ≤
       (ε lam : ℝ) + 1 / (Fintype.card (Tag lam) : ℝ) :=
     max_le (le_add_of_nonneg_right (by positivity)) (le_add_of_nonneg_left (NNReal.coe_nonneg _))
-  have hTe_pb : PolynomiallyBounded (fun lam => max 1 (q lam * (T lam + 3))) :=
-    ((PolynomiallyBounded.const 1).add (show PolynomiallyBounded (fun lam => q lam * (T lam + 3))
-      by fun_prop)).mono (Filter.Eventually.of_forall fun lam =>
-      max_le (Nat.le_add_right _ _) (Nat.le_add_left _ _))
   refine negligible_of_airom_poly
     (S := S)
-    (T_exp := fun lam => max 1 (q lam * (T lam + 3)))
+    (T_exp := fun lam => q lam * (T lam + 3) + 1)
     (denom := fun lam => (Fintype.card (Salt lam) : ℝ≥0) * (Fintype.card (K lam) : ℝ≥0))
     (ε := fun _ lam =>
       (polyQT lam : ℝ≥0) * ((1 : ℝ≥0) / (Fintype.card (K lam) : ℝ≥0)) +
         (q lam : ℝ≥0) * (ε lam + (1 : ℝ≥0) / (Fintype.card (Tag lam) : ℝ≥0)))
     (c := 1)
-    hTe_pb
-    (fun lam => Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _))
+    (by fun_prop)
+    (fun _ => Nat.succ_pos _)
     hSK
     (fun _ => hε_all)
     (fun _ => by
@@ -447,11 +443,11 @@ public theorem negligible_airom_saltedPolyAEAD_intCtxt
     (fun d => by
       filter_upwards [hDU, hA] with lam hDUn hAn _
       dsimp only
-      set Te : ℕ := max 1 (q lam * (T lam + 3))
+      set Te : ℕ := q lam * (T lam + 3) + 1
       set P : ℕ := (lam + 1) ^ (d + 1) * (S lam + lam + 1) * Te
       have hP : 1 ≤ P :=
         Nat.mul_pos (Nat.mul_pos (Nat.pow_pos (Nat.succ_pos lam)) (Nat.succ_pos _))
-          (Nat.lt_of_lt_of_le Nat.zero_lt_one (le_max_left 1 _))
+          (Nat.succ_pos _)
       have hb := airom_saltedPolyAEAD_intCtxt_le (q := q lam) (P := P)
         (slack := ((lam + 1 : ℕ) : ℝ)) hDUn (A lam) hAn hP (by positivity)
       have hqmax := mul_le_mul_of_nonneg_left (hmax_le lam) (Nat.cast_nonneg (q lam))
@@ -459,7 +455,7 @@ public theorem negligible_airom_saltedPolyAEAD_intCtxt
           ((q lam * (T lam + 3) : ℕ) : ℝ) / (P : ℝ) ≤
           2 * Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) * (Te : ℝ) / (P : ℝ) := by
         have hQle : ((q lam * (T lam + 3) : ℕ) : ℝ) ≤ (Te : ℝ) := by
-          exact_mod_cast le_max_right 1 (q lam * (T lam + 3))
+          exact_mod_cast Nat.le_succ (q lam * (T lam + 3))
         have hlog_nn : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
         refine div_le_div_of_nonneg_right ?_ (Nat.cast_nonneg P)
         nlinarith [show (0 : ℝ) ≤ Real.log 2 * ((S lam : ℝ) + ((lam + 1 : ℕ) : ℝ)) by positivity]
