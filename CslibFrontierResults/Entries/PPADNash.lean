@@ -20,7 +20,8 @@ Registers the four flagship `PPAD`-completeness endpoints of Chen, Deng, and Ten
 
 * `two-player-nash-ppad-complete` (Theorem 1.1 and Theorem 5.2, `PPAD`-completeness clause);
 * `approx-bimatrix-nash-ppad-complete` (Theorems 1.2 and 5.1, Lemma 5.8, Proposition 2.3);
-* `brouwer-f1-ppad-complete` (Theorem 4.6 for `f₁ = 3`, complementing `brouwer-f1-3-ppad-hard`);
+* `brouwer-f1-ppad-complete` (native three-bit presentation of Theorem 4.6 for `f₁ = 3`,
+  complementing `brouwer-f1-3-ppad-hard`);
 * `gcircuit-ppad-complete` (Lemmas 5.6-5.7, with Theorem 4.6 and `Poly_c-Bimatrix ∈ PPAD`,
   complementing `brouwer-f1-to-poly3-gcircuit`, `poly3-gcircuit-to-poly13-bimatrix`, and
   `gcircuit-approx-solution-exists-pow`).
@@ -108,12 +109,13 @@ register_result "approx-bimatrix-nash-ppad-complete" where
 register_result "brouwer-f1-ppad-complete" where
   title := "High-dimensional discrete Brouwer fixed-point problem Brouwer_f1 is PPAD-complete"
   topic := "search problems"
+  original := true
   sources := [
     { paper := ChenDengTeng2009,
       theorem := "Theorem 4.6 (for f_1 = 3)",
       locator := "arXiv:0704.1678v1 (53 pp., SHA-256 \
         c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed): Section 4.1, p. 18; \
-        Section 7, pp. 26-34" }
+        Section 7, pp. 26-34; Section 8, three-bit circuit inputs, pp. 34, 36-37" }
   ]
   theorems := [
     Cslib.Complexity.BrouwerF1_searchComplete
@@ -128,7 +130,9 @@ register_result "brouwer-f1-ppad-complete" where
   scope := "Totalized discrete Brouwer fixed-point search problem BrouwerF1 for the constant \
     function f_1(n) = 3 on [0, 7]^d (with d = 0 handled as a trivial 1-point simplex or format \
     violation) encoded by unary dimension and an explicit Boolean circuit outputting 2d case bits \
-    (Definition 4.4). Witnesses are true-tagged panchromatic unit-cube simplices or false-tagged \
+    (Definition 4.4). The circuit takes 3d grid-point bits as in Section 8; Definition 4.4 \
+    literally assigns 4d bits when the side length is 8. No translation to that literal input \
+    width is formalized. Witnesses are true-tagged panchromatic unit-cube simplices or false-tagged \
     Definition 4.4 validity/boundary violations, so BrouwerF1 is total without a promise. Proves \
     SearchComplete @PPAD encBrouwerF1 BrouwerF1 (and PPAD membership BrouwerF1_mem_PPAD) via \
     native multi-tape TM reductions Sperner2D ≤ BrouwerF1 (registered separately in \

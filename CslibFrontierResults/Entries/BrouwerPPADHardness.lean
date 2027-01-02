@@ -12,8 +12,8 @@ import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Brouwer.Ha
 /-!
 # Collected results: `PPAD`-hardness of high-dimensional discrete Brouwer (`BrouwerF1`, `f₁ = 3`)
 
-Registers the `PPAD`-hardness direction of Theorem 4.6 of [ChenDengTeng2009] for `f₁ = 3`
-(`BrouwerF1` on `[0, 7]^d`), proved in
+Registers `PPAD`-hardness for the native three-bit presentation of `BrouwerF1` on `[0, 7]^d`,
+following Theorem 4.6 of [ChenDengTeng2009] for `f₁ = 3`. It is proved in
 `CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Brouwer.Hardness` by reducing
 `Sperner2D` to `BrouwerF1` via the corrected `b = 1` snake-embedding schedule. Membership in
 `PPAD` and full `PPAD`-completeness remain separate.
@@ -31,13 +31,14 @@ Greenfield Lean 4 formalization with no external third-party Lean repository ada
 register_result "brouwer-f1-3-ppad-hard" where
   title := "PPAD-hardness of high-dimensional discrete Brouwer (BrouwerF1, f₁ = 3)"
   topic := "structural complexity"
+  original := true
   sources := [
     { paper := ChenDengTeng2009,
       theorem := "Theorem 4.6 (PPAD-hardness direction for f₁ = 3) and Section 7.2 reduction",
       locator := "arXiv:0704.1678v1 (53 pp., SHA-256 \
         c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed): Section 4.1, \
         Definitions 4.2, 4.4, and 4.5 and Theorem 4.6 (pp. 16-18); Section 7.2, Proof of Theorem \
-        4.6 and Figures 8-9 (pp. 32-34)" }
+        4.6 and Figures 8-9 (pp. 32-34); Section 8, three-bit circuit inputs (pp. 34, 36-37)" }
   ]
   theorems := [
     Cslib.Complexity.BrouwerF1_searchHard,
@@ -48,7 +49,7 @@ register_result "brouwer-f1-3-ppad-hard" where
     53 pp., SHA-256 c9295aad936cdd685fbb1ff7f19500e2ef2a1c115bad1fab523b71a7d0ac33ed, Section 4.1 \
     pp. 16-18 and Section 7.2 pp. 32-34) for subsequent separate source checking. Not yet \
     separately human-reviewed."
-  scope := "Registers only the PPAD-hardness direction of Chen-Deng-Teng Theorem 4.6 for f₁ = 3 \
+  scope := "PPAD-hardness in a native presentation inspired by Chen-Deng-Teng Theorem 4.6 for f₁ = 3 \
     (BrouwerF1_searchHard : SearchHard @PPAD encBrouwerF1 BrouwerF1 via \
     Sperner2D_searchReducible_BrouwerF1 : SearchReducible encSperner2D encBrouwerF1 Sperner2D \
     BrouwerF1 under native multi-tape ComputableInPolyTime); PPAD membership of BrouwerF1, full \
@@ -65,15 +66,18 @@ register_result "brouwer-f1-3-ppad-hard" where
     trichromatic GridTriangle from any even-row panchromatic simplex. Target search problem: \
     totalized BrouwerF1 on [0, 7]^d ((d + 1)-colored, f₁ = 3, 3 bits per coordinate) over \
     BrouwerF1Instance (unary dim under encUnary and De Morgan Boolean circuit under encCode, \
-    packaged as encBrouwerF1, matching CDT's 0^{3d} input), with 3d-bit LSB-first grid-point \
-    queries and 2d-bit Definition 4.4 case outputs; witnesses are either true-tagged \
+    packaged as encBrouwerF1), with 3d-bit LSB-first grid-point queries and 2d-bit Definition 4.4 \
+    case outputs. The 3d circuit input bits follow Section 8; Definition 4.4 literally gives \
+    4d bits for side length 8. The separate unary dimension parameter corresponds to the \
+    paper's 0^{3d}; it does not settle circuit arity. No bridge to the literal 4d-input circuit \
+    presentation is proved. Witnesses are either true-tagged \
     (d + 1) * (3d)-bit accommodated panchromatic simplices or false-tagged 3d-bit Definition 4.4 \
     violation witnesses. \
     The reduction compiles a single backward-tracing evaluator foldEval via \
     exists_uniformCircuitCodes (querying the Sperner2D circuit at most once) and proves \
     IsValidCircuit, so brouwerF1_of_isValidCircuit_iff rules out all false-tagged violation \
-    witnesses and every target solution is a genuine panchromatic simplex of Definition 4.5 for \
-    f₁ = 3. Schedule correction: fixes the omitted '- 5' typo in CDT arXiv:0704.1678v1 Figures \
+    witnesses and every target solution is a panchromatic simplex in the three-bit presentation. \
+    Schedule correction: fixes the omitted '- 5' typo in CDT arXiv:0704.1678v1 Figures \
     8-9 (p. 33) for L3 (snakeEmbed requires r_t = a * (2b + 1) + 5 and shrinks to a + 5) by using \
     a single closed-form b = 1 schedule (buildSchedule m) of dimension scheduleDim m = 2 * m + 4 \
     for every m (including m = 0) with no trailing L2 (addDim) steps: pad both refined 2D sides \

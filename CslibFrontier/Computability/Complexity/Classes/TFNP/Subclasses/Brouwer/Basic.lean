@@ -23,8 +23,9 @@ import CslibFrontier.Tactic.PolyTime
 # High-dimensional discrete Brouwer fixed point problem (`BrouwerF1`)
 
 This module defines the pure-math hypergrid coloring model and the `FNP`/`TFNP` search problem
-`BrouwerF1` of Chen, Deng, and Teng [ChenDengTeng2009] (Section 4.1, Definitions 4.2, 4.4, and 4.5
-for `f₁ = 3`, and Section 7, Property 2), continuing the high-dimensional Sperner spine started by
+`BrouwerF1`, a native formulation of Chen, Deng, and Teng [ChenDengTeng2009] (Section 4.1,
+Definitions 4.2, 4.4, and 4.5 for `f₁ = 3`, and Section 7, Property 2), continuing the
+high-dimensional Sperner spine started by
 `CslibFrontier.Foundations.Combinatorics.Sperner.Kuhn`.
 
 ## Coloring triples and panchromatic simplices
@@ -45,7 +46,10 @@ Following Definition 4.4, `Brouwer.encodeColorBits` encodes color `c : Fin (d + 
 `Δ₁⁺, Δ₁⁻, ..., Δ_d⁺, Δ_d⁻`: for `c = i.succ` only `Δ_{i+1}⁺` is `true`, and for `c = 0` every
 `Δ_j⁻` is `true` and every `Δ_j⁺` is `false`. Grid points `p ∈ [0, 7]^d` are encoded in `3d` bits
 by concatenating the 3-bit least-significant-bit-first encodings `lowBits 3 (p i)`
-(`Brouwer.encodeGridPoint`, `Brouwer.decodeGridPoint`).
+(`Brouwer.encodeGridPoint`, `Brouwer.decodeGridPoint`). This uses the three bits per coordinate
+of Section 8 in arXiv:0704.1678v1. Definition 4.4 literally assigns `ceil(log₂(rᵢ + 1))` input
+bits to a coordinate on a side of length `rᵢ`, which gives four for `rᵢ = 8`. No bridge to
+that four-bit circuit presentation is proved here.
 
 To make `BrouwerF1` a total search problem without a promise subtype, a witness `w : List Bool` for
 `inst : BrouwerF1Instance` is either:
@@ -56,8 +60,8 @@ To make `BrouwerF1` a total search problem without a promise subtype, a witness 
   violates Definition 4.4 (either invalid output format or wrong boundary color).
 
 On every valid Brouwer-mapping circuit (`BrouwerF1Instance.IsValidCircuit`), no violation witness
-exists (`BrouwerF1Instance.not_isViolationWitness_of_isValidCircuit`), so `BrouwerF1` coincides
-identically with Definition 4.5 for `f₁ = 3`.
+exists (`BrouwerF1Instance.not_isViolationWitness_of_isValidCircuit`), so `BrouwerF1` asks for
+the panchromatic simplices of Definition 4.5 for `f₁ = 3` in the three-bit presentation.
 
 ## Main definitions
 
@@ -817,7 +821,8 @@ theorem not_isViolationWitness_of_isValidCircuit {inst : BrouwerF1Instance}
 end BrouwerF1Instance
 
 /-- **High-dimensional discrete Brouwer fixed point search problem `BrouwerF1`** on `[0, 7]^d`
-([ChenDengTeng2009], Definition 4.5 for `f₁ = 3`, totalized without a promise subtype):
+([ChenDengTeng2009], Definition 4.5 for `f₁ = 3` with Section 8's three-bit circuit inputs,
+totalized without a promise subtype):
 * `true :: body` witnesses a panchromatic simplex of `inst.circuit` on `[0, 7]^d`;
 * `false :: body` witnesses a grid point `p ∈ [0, 7]^d` where `inst.circuit` violates
   Definition 4.4. -/
@@ -839,8 +844,8 @@ theorem brouwerF1_false_cons (inst : BrouwerF1Instance) (body : List Bool) :
     BrouwerF1 inst (false :: body) ↔ inst.IsViolationWitness body :=
   Iff.rfl
 
-/-- On every valid Brouwer-mapping circuit, `BrouwerF1` accepts exclusively `true`-tagged
-panchromatic simplex witnesses, matching Definition 4.5 of [ChenDengTeng2009]. -/
+/-- On every valid three-bit Brouwer-mapping circuit, `BrouwerF1` accepts exclusively `true`-tagged
+panchromatic simplex witnesses, as in Definition 4.5 of [ChenDengTeng2009]. -/
 theorem brouwerF1_of_isValidCircuit_iff {inst : BrouwerF1Instance} (h : inst.IsValidCircuit)
     (w : List Bool) :
     BrouwerF1 inst w ↔ ∃ body : List Bool, w = true :: body ∧
