@@ -14,11 +14,7 @@ import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import CslibFrontier.Tactic.NatDegree
 import CslibFrontier.Tactic.SumRing
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.Polynomial.Degree.Operations
 import Mathlib.Algebra.Polynomial.Expand
-import Mathlib.Data.Nat.ModEq
 
 /-!
 # Reed–Solomon Coset Folding for FRI
@@ -47,9 +43,11 @@ affine lines and parameterized curves for correlated-agreement proximity gaps.
   `Cslib.Crypto.Protocols.FRI.foldPoly`: `a`-way polynomial decomposition, reconstruction, and
   polynomial folding.
 * `Cslib.Crypto.Protocols.FRI.foldFiberComp`, `Cslib.Crypto.Protocols.FRI.foldComp`,
-  `Cslib.Crypto.Protocols.FRI.foldFiber`, `Cslib.Crypto.Protocols.FRI.foldWord`: general `a`-to-1
-  fiberwise IDFT interpolation coefficients, component words, local fiber folding evaluator, and
-  Reed–Solomon word folding.
+  `Cslib.Crypto.Protocols.FRI.foldFiber`, `Cslib.Crypto.Protocols.FRI.foldWord`,
+  `Cslib.Crypto.Protocols.FRI.foldArray`, `Cslib.Crypto.Protocols.FRI.foldFiberImpl`,
+  `Cslib.Crypto.Protocols.FRI.foldWordImpl`: general `a`-to-1 fiberwise IDFT interpolation
+  coefficients, component words, local fiber folding evaluator, Reed-Solomon word folding, and
+  array-materialized `@[csimp]` compiled implementations.
 * `Cslib.Crypto.Protocols.FRI.pushWeight`: push-forward of a coordinate weight function across
   `a`-element fibers.
 * `Cslib.Crypto.Protocols.FRI.fold2Fiber`, `Cslib.Crypto.Protocols.FRI.fold2Even`,
@@ -70,8 +68,12 @@ affine lines and parameterized curves for correlated-agreement proximity gaps.
   `Cslib.Crypto.Protocols.FRI.degree_foldPoly_lt`: exact degree-preserving polynomial folding.
 * `Cslib.Crypto.Protocols.FRI.foldComp_eval`, `Cslib.Crypto.Protocols.FRI.foldWord_eval`,
   `Cslib.Crypto.Protocols.FRI.foldWord_apply_eq_foldFiber`,
-  `Cslib.Crypto.Protocols.FRI.foldWord_mem_reedSolomon`: commutation of folding with polynomial
-  evaluation, local fiber evaluation, and Reed–Solomon closure.
+  `Cslib.Crypto.Protocols.FRI.foldWord_mem_reedSolomon`,
+  `Cslib.Crypto.Protocols.FRI.foldArray_getElem`,
+  `Cslib.Crypto.Protocols.FRI.foldFiber_eq_foldFiberImpl`,
+  `Cslib.Crypto.Protocols.FRI.foldWord_eq_foldWordImpl`: commutation of folding with polynomial
+  evaluation, local fiber evaluation, Reed-Solomon closure, and unconditional `@[csimp]`
+  array-materialized compiler equivalences.
 * `Cslib.Crypto.Protocols.FRI.reconstruct_foldComp`,
   `Cslib.Crypto.Protocols.FRI.exists_mem_reedSolomon_weighted_agree_lift`: exact fiberwise
   reconstruction and weighted correlated-agreement lifting back to the unfolded Reed–Solomon code.
@@ -355,6 +357,172 @@ theorem foldWord_eq_sum_smul (g ω : F) {a N : ℕ} (f : Fin (a * N) → F) (z :
     foldWord g ω f z = ∑ r : Fin a, z ^ r.val • foldComp g ω f r := by
   ext j
   simp only [foldWord, foldFiber, foldComp, Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+
+/-! #### Array-Materialized `@[csimp]` Folding Backends -/
+
+/-- Tail-recursive Horner accumulation of `∑ t : Fin k, w ^ t * arr[offset + t * stride]`. -/
+private def fiberHorner (arr : Array F) (offset stride : ℕ) (w : F) :
+    (k : ℕ) → (∀ t < k, offset + t * stride < arr.size) → F → F
+  | 0, _, acc => acc
+  | k + 1, hk, acc =>
+    fiberHorner arr offset stride w k (fun t ht => hk t (Nat.lt_succ_of_lt ht))
+      (arr[offset + k * stride]'(hk k (Nat.lt_succ_self k)) + w * acc)
+
+private theorem fiberHorner_eq (arr : Array F) (offset stride : ℕ) (w : F) :
+    ∀ (k : ℕ) (hk : ∀ t < k, offset + t * stride < arr.size) (acc : F),
+      fiberHorner arr offset stride w k hk acc =
+        w ^ k * acc + ∑ t : Fin k, w ^ t.val * arr[offset + t.val * stride]'(hk t.val t.isLt)
+  | 0, _, acc => by
+    simp only [fiberHorner, pow_zero, one_mul, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
+  | k + 1, hk, acc => by
+    rw [fiberHorner, fiberHorner_eq arr offset stride w k, Fin.sum_univ_castSucc]
+    simp only [Fin.val_castSucc, Fin.val_last, pow_succ]
+    ring
+
+/-- Accumulate the outer `a`-term IDFT sum over a strided fiber of `arr` with running powers. -/
+private def fiberOuterLoop (arr : Array F) (a offset stride : ℕ)
+    (hbound : ∀ t < a, offset + t * stride < arr.size) (wNInv zScaled : F) :
+    ℕ → F → F → F → F
+  | 0, _, _, acc => acc
+  | rem + 1, zPow, wNR, acc =>
+    let inner := fiberHorner arr offset stride wNR a hbound 0
+    fiberOuterLoop arr a offset stride hbound wNInv zScaled rem
+      (zPow * zScaled) (wNR * wNInv) (acc + zPow * inner)
+
+private theorem fiberOuterLoop_eq (arr : Array F) (a offset stride : ℕ)
+    (hbound : ∀ t < a, offset + t * stride < arr.size) (wNInv zScaled : F) :
+    ∀ (rem : ℕ) (zPow wNR acc : F),
+      fiberOuterLoop arr a offset stride hbound wNInv zScaled rem zPow wNR acc =
+        acc + ∑ r : Fin rem, (zPow * zScaled ^ r.val) *
+          ∑ t : Fin a, (wNR * wNInv ^ r.val) ^ t.val *
+            arr[offset + t.val * stride]'(hbound t.val t.isLt)
+  | 0, _, _, acc => by
+    simp only [fiberOuterLoop, Finset.univ_eq_empty, Finset.sum_empty, add_zero]
+  | rem + 1, zPow, wNR, acc => by
+    rw [fiberOuterLoop, fiberOuterLoop_eq arr a offset stride hbound wNInv zScaled rem,
+      fiberHorner_eq, mul_zero, zero_add, Fin.sum_univ_succ, add_assoc]
+    congr 1
+    simp only [Fin.val_zero, Fin.val_succ, pow_zero, mul_one, pow_succ', ← mul_assoc]
+
+private theorem foldFiber_eq_fiberOuterLoop (g ω : F) {a N : ℕ} (arr : Array F)
+    (offset stride : ℕ) (hbound : ∀ t < a, offset + t * stride < arr.size)
+    (ys : Fin a → F) (hys : ∀ t : Fin a, arr[offset + t.val * stride]'(hbound t.val t.isLt) = ys t)
+    (j : Fin N) (z : F) :
+    (a : F)⁻¹ * fiberOuterLoop arr a offset stride hbound (ω ^ N)⁻¹ (z * (g * ω ^ j.val)⁻¹)
+        a 1 1 0 =
+      foldFiber g ω ys j z := by
+  rw [fiberOuterLoop_eq, zero_add, Finset.mul_sum, foldFiber]
+  refine Finset.sum_congr rfl fun r _ => ?_
+  simp only [one_mul, foldFiberComp, mul_inv, inv_pow, mul_pow, pow_mul, hys]
+  ring
+
+/-- Array-materialized compiler implementation of `foldFiber`: evaluates `ys` once into an `Array`
+of size `a` and computes the fiber IDFT via Horner accumulation and running powers. -/
+def foldFiberImpl (g ω : F) {a N : ℕ} (ys : Fin a → F) (j : Fin N) (z : F) : F :=
+  let ysArr := Array.ofFn ys
+  have hbound : ∀ t < a, 0 + t * 1 < ysArr.size := fun t ht => by
+    simp only [ysArr, Array.size_ofFn, Nat.zero_add, Nat.mul_one]
+    exact ht
+  (a : F)⁻¹ *
+    fiberOuterLoop ysArr a 0 1 hbound (ω ^ N)⁻¹ (z * (g * ω ^ j.val)⁻¹) a 1 1 0
+
+/-- Unconditional `@[csimp]` compiler replacement of `foldFiber` by `foldFiberImpl`. -/
+@[csimp] theorem foldFiber_eq_foldFiberImpl : @foldFiber = @foldFiberImpl := by
+  funext F _ g ω a N ys j z
+  exact (foldFiber_eq_fiberOuterLoop g ω (Array.ofFn ys) 0 1 _ ys
+    (fun t => by simp only [Nat.zero_add, Nat.mul_one, Array.getElem_ofFn, Fin.eta]) j z).symm
+
+/-- Tail-recursive array builder for `foldArray`, advancing `zScaled = z * (g * ω ^ acc.size)⁻¹`
+by multiplying by `ω⁻¹` at each target index. -/
+private def foldArrayLoop (a N : ℕ) (prev : Array F) (hprev : prev.size = a * N)
+    (aInv wNInv wInv : F) :
+    (rem : ℕ) → (acc : Array F) → acc.size + rem = N → F → { arr : Array F // arr.size = N }
+  | 0, acc, hlen, _ => ⟨acc, by omega⟩
+  | rem + 1, acc, hlen, zScaled =>
+    have hbound : ∀ t < a, acc.size + t * N < prev.size := fun t ht => by
+      rw [hprev]
+      have : (t + 1) * N ≤ a * N := Nat.mul_le_mul_right N ht
+      rw [Nat.add_mul, Nat.one_mul] at this
+      omega
+    let val := aInv * fiberOuterLoop prev a acc.size N hbound wNInv zScaled a 1 1 0
+    foldArrayLoop a N prev hprev aInv wNInv wInv rem (acc.push val)
+      (by simp only [Array.size_push]; omega) (zScaled * wInv)
+
+private theorem foldArrayLoop_getElem (g ω : F) {a N : ℕ} (prev : Array F)
+    (hprev : prev.size = a * N) (f : Fin (a * N) → F)
+    (hf : ∀ i : Fin (a * N), prev[i.val]'(by omega) = f i) (z : F) :
+    ∀ (rem : ℕ) (acc : Array F) (hlen : acc.size + rem = N),
+      (∀ (k : ℕ) (hk : k < acc.size), acc[k] = foldWord g ω f z ⟨k, by omega⟩) →
+      ∀ (j : Fin N),
+      (foldArrayLoop a N prev hprev (a : F)⁻¹ (ω ^ N)⁻¹ ω⁻¹ rem acc hlen
+        (z * (g * ω ^ acc.size)⁻¹)).val[j.val]'(by
+          rw [(foldArrayLoop a N prev hprev (a : F)⁻¹ (ω ^ N)⁻¹ ω⁻¹ rem acc hlen
+            (z * (g * ω ^ acc.size)⁻¹)).property]
+          exact j.isLt) =
+        foldWord g ω f z j
+  | 0, acc, hlen, hacc, j => hacc j.val (by omega)
+  | rem + 1, acc, hlen, hacc, j => by
+    have hstep : z * (g * ω ^ acc.size)⁻¹ * ω⁻¹ = z * (g * ω ^ (acc.size + 1))⁻¹ := by
+      simp only [pow_succ, mul_inv, mul_assoc]
+    have hbound : ∀ t < a, acc.size + t * N < prev.size := fun t ht => by
+      rw [hprev]
+      have : (t + 1) * N ≤ a * N := Nat.mul_le_mul_right N ht
+      rw [Nat.add_mul, Nat.one_mul] at this
+      omega
+    let val := (a : F)⁻¹ * fiberOuterLoop prev a acc.size N hbound (ω ^ N)⁻¹
+      (z * (g * ω ^ acc.size)⁻¹) a 1 1 0
+    have hval : val = foldWord g ω f z ⟨acc.size, by omega⟩ :=
+      foldFiber_eq_fiberOuterLoop g ω prev acc.size N hbound
+        (fun t => f (fiberIdx ⟨acc.size, by omega⟩ t))
+        (fun t => hf (fiberIdx ⟨acc.size, by omega⟩ t)) ⟨acc.size, by omega⟩ z
+    have hacc' : ∀ (k : ℕ) (hk : k < (acc.push val).size),
+        (acc.push val)[k] = foldWord g ω f z ⟨k, by rw [Array.size_push] at hk; omega⟩ := by
+      intro k hk
+      rw [Array.getElem_push]
+      split_ifs with hlt
+      · exact hacc k hlt
+      · have hkeq : k = acc.size := by rw [Array.size_push] at hk; omega
+        subst hkeq
+        exact hval
+    have hnext := foldArrayLoop_getElem g ω prev hprev f hf z rem (acc.push val)
+      (by simp only [Array.size_push]; omega) hacc' j
+    simpa only [foldArrayLoop, Array.size_push, ← hstep] using hnext
+
+/-- Materialize the `a`-to-1 FRI folded word of an `Array`-backed word `prev` of size `a * N`
+into a size-`N` `Array F` using precomputed inverses and running powers. -/
+@[noinline] def foldArray (g ω : F) (a N : ℕ) (prev : Array F) (hprev : prev.size = a * N) (z : F) :
+    { arr : Array F // arr.size = N } :=
+  foldArrayLoop a N prev hprev (a : F)⁻¹ (ω ^ N)⁻¹ ω⁻¹ N (Array.emptyWithCapacity N)
+    (Nat.zero_add N) (z * g⁻¹)
+
+/-- Every entry of `foldArray g ω a N prev hprev z` agrees with `foldWord g ω f z` when `prev`
+materializes `f`. -/
+theorem foldArray_getElem (g ω : F) {a N : ℕ} (prev : Array F) (hprev : prev.size = a * N)
+    (f : Fin (a * N) → F) (hf : ∀ i : Fin (a * N), prev[i.val]'(by omega) = f i)
+    (z : F) (j : Fin N) :
+    (foldArray g ω a N prev hprev z).val[j.val]'(by
+      rw [(foldArray g ω a N prev hprev z).property]
+      exact j.isLt) =
+      foldWord g ω f z j := by
+  have hinit : z * g⁻¹ = z * (g * ω ^ (Array.emptyWithCapacity (α := F) N).size)⁻¹ := by
+    change z * g⁻¹ = z * (g * ω ^ 0)⁻¹
+    simp only [pow_zero, mul_one]
+  simpa only [foldArray, ← hinit] using
+    foldArrayLoop_getElem g ω prev hprev f hf z N (Array.emptyWithCapacity N) (Nat.zero_add N)
+      (fun _ hk => absurd hk (Nat.not_lt_zero _)) j
+
+/-- Array-materialized compiler implementation of `foldWord`: materializes `f` once into an
+`Array`, folds the entire word into a size-`N` `Array`, and serves queries in `O(1)`. -/
+@[expose, macro_inline] def foldWordImpl (g ω : F) {a N : ℕ} (f : Fin (a * N) → F) (z : F) :
+    Fin N → F :=
+  have table := foldArray g ω a N (Array.ofFn f) Array.size_ofFn z
+  fun j => table.val[j.val]'(by rw [table.property]; exact j.isLt)
+
+/-- Unconditional `@[csimp]` compiler replacement of `foldWord` by `foldWordImpl`. -/
+@[csimp] theorem foldWord_eq_foldWordImpl : @foldWord = @foldWordImpl := by
+  funext F _ g ω a N f z j
+  exact (foldArray_getElem g ω (Array.ofFn f) Array.size_ofFn f
+    (fun i => by simp only [Array.getElem_ofFn, Fin.eta]) z j).symm
 
 /-- Character orthogonality for a primitive `a`-th root of unity `ζ`:
 `∑ t : Fin a, ζ ^ (u * t) * (ζ⁻¹) ^ (r * t) = if u = r then a else 0`. -/

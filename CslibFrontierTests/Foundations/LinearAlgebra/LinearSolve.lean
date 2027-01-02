@@ -10,11 +10,15 @@ module
 import CslibFrontier.Computability.Circuit.LinearSolve
 import CslibFrontier.Foundations.LinearAlgebra.FinSpan
 import CslibFrontier.Foundations.LinearAlgebra.IsolatedBasis
-import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
 import Mathlib.Algebra.Field.ZMod
-import Mathlib.Algebra.Order.Field.Rat
-import Mathlib.LinearAlgebra.Dimension.Free
 import Mathlib.LinearAlgebra.Matrix.Notation
+meta import CslibFrontier.Crypto.Computational.PostQuantum.MinRank
+meta import CslibFrontier.Crypto.Computational.PostQuantum.RankSyndromeDecoding
+meta import CslibFrontier.Foundations.LinearAlgebra.KernelVector
+meta import CslibFrontier.Foundations.LinearAlgebra.LinearSolve
+meta import Mathlib.Algebra.Order.Field.Rat
+meta import Mathlib.Data.ZMod.Defs
+meta import Mathlib.LinearAlgebra.Matrix.Notation
 
 set_option linter.privateModule false
 
@@ -198,3 +202,84 @@ theorem exists_isolates_const_add :
     (D := fun _ => 1) (by simp) (by simp)
 
 end CslibFrontierTests.IsolatedBasis
+
+/-! ## Compiled `@[csimp]` and `Vector`-builder execution guards -/
+
+namespace CslibFrontierTests.Foundations.LinearAlgebra.CompiledGuards
+
+open _root_.Matrix Cslib.LinearAlgebra
+open Cslib.Crypto.PostQuantum.RankSyndromeDecoding
+open Cslib.Crypto.PostQuantum.MinRank
+
+-- Compiled execution guard for shared `kernelBasisVec`, `kernelVecVec`, `kernelVecAtVec`,
+-- `vecMulSolveVec`, and their `@[csimp]` wrappers over `ℚ` (0 stdout).
+set_option linter.hashCommand false in
+#guard
+  let A : Matrix (Fin 2) (Fin 4) ℚ := !![1, 2, 0, 1; 0, 1, 1, -1]
+  let kv := kernelVecVec A
+  let kvAt := kernelVecAtVec A 2
+  let M : Matrix (Fin 3) (Fin 3) ℚ := !![1, 1, 1; 0, 1, 2; 0, 0, 1]
+  let b : Fin 3 → ℚ := ![2, 5, 9]
+  let sol := vecMulSolveVec M b
+  let solFn := vecMulSolve M b
+  let sing : Matrix (Fin 2) (Fin 2) ℚ := !![1, 2; 2, 4]
+  let noSol := vecMulSolveVec sing ![1, 0]
+  let fullRank : Matrix (Fin 2) (Fin 2) ℚ := !![1, 0; 0, 1]
+  let trivKv := kernelVecVec fullRank
+  decide (kv.toArray != #[0, 0, 0, 0] ∧
+    A *ᵥ (fun i => kv[i.val]) = 0 ∧
+    kvAt[2] = 1 ∧ A *ᵥ (fun i => kvAt[i.val]) = 0 ∧
+    (fun i => sol[i.val]) ᵥ* M = b ∧
+    solFn ᵥ* M = b ∧
+    noSol.toArray = #[0, 0] ∧
+    trivKv.toArray = #[0, 0])
+
+-- Compiled `@[csimp]` execution guard for `rsdLinearPreimageFind` and `rsdLinearPreimageVec` on
+-- nontrivial `4 × 4` binary instances (solvable and unsolvable, 0 stdout).
+set_option linter.hashCommand false in
+#guard
+  let instPos : RSDInstance (ZMod 2) 4 4 4 :=
+    { checkMaps := fun i => Matrix.of fun a b =>
+        if a.val == i.val && b.val == i.val then 1 else 0
+      syndrome := fun i => if i.val % 2 == 0 then 1 else 0
+      rankBound := 4 }
+  let instNeg : RSDInstance (ZMod 2) 4 4 4 :=
+    { checkMaps := fun i => Matrix.of fun a b =>
+        if i.val < 3 && a.val == i.val && b.val == i.val then 1 else 0
+      syndrome := fun i => if i.val == 3 then 1 else 0
+      rankBound := 4 }
+  let EPos := rsdLinearPreimageFind instPos
+  let ENeg := rsdLinearPreimageFind instNeg
+  let vPos := rsdLinearPreimageVec instPos
+  decide (rsdSyndrome instPos.checkMaps EPos = instPos.syndrome ∧
+    ENeg = 0 ∧ rsdSyndrome instNeg.checkMaps ENeg ≠ instNeg.syndrome ∧
+    vPos[0] = 1 ∧ vPos[5] = 0 ∧ vPos[10] = 1 ∧ vPos[15] = 0)
+
+-- Compiled `@[csimp]` execution guard for `minRankZeroRankFind` and `minRankZeroRankVec` on
+-- nontrivial inhomogeneous and homogeneous solvable and unsolvable `3 × 3` binary instances.
+set_option linter.hashCommand false in
+#guard
+  let MInhom : Fin 4 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
+    Matrix.of fun a b => if a.val == i.val % 3 && b.val == i.val / 3 then 1 else 0
+  let instInhom : MinRankInstance (ZMod 2) 4 3 3 :=
+    ⟨MInhom, linearComb MInhom ![1, 0, 1, 1], 0⟩
+  let MHom : Fin 4 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
+    if i.val == 3 then
+      Matrix.of fun a b => if a.val == 0 && b.val == 0 then 1 else 0
+    else
+      Matrix.of fun a b => if a.val == i.val && b.val == 0 then 1 else 0
+  let instHom : MinRankInstance (ZMod 2) 4 3 3 := MinRankInstance.homogeneous MHom 0
+  let MIndep : Fin 3 → Matrix (Fin 3) (Fin 3) (ZMod 2) := fun i =>
+    Matrix.of fun a b => if a.val == i.val && b.val == i.val then 1 else 0
+  let instNeg : MinRankInstance (ZMod 2) 3 3 3 :=
+    ⟨MIndep, Matrix.of fun a b => if a.val == 0 && b.val == 1 then 1 else 0, 0⟩
+  let instNegHom : MinRankInstance (ZMod 2) 3 3 3 := MinRankInstance.homogeneous MIndep 0
+  let xInhom := minRankZeroRankFind instInhom
+  let xHom := minRankZeroRankFind instHom
+  let vInhom := minRankZeroRankVec instInhom
+  decide (xInhom ≠ 0 ∧ instInhom.eval xInhom = 0 ∧
+    (fun i => vInhom[i.val]) = xInhom ∧
+    xHom ≠ 0 ∧ instHom.eval xHom = 0 ∧
+    minRankZeroRankFind instNeg = 0 ∧ minRankZeroRankFind instNegHom = 0)
+
+end CslibFrontierTests.Foundations.LinearAlgebra.CompiledGuards

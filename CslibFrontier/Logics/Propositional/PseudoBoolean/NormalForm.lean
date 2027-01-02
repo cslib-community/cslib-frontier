@@ -31,8 +31,6 @@ modules can reuse it without depending on the full checker state.
 
 * `Cslib.Logic.PL.PBConstr.LinAcc.Rep.insert`, `Cslib.Logic.PL.PBConstr.LinAcc.Rep.linStep`:
   one-step soundness of hashed linear-form accumulation.
-* `Cslib.Logic.PL.PBConstr.toLinear_of_nodup`, `Cslib.Logic.PL.PBConstr.normalize_of_nodup`:
-  normalization of constraints on distinct variables.
 * `Cslib.Logic.PL.PBConstr.isContradiction_normalize`,
   `Cslib.Logic.PL.PBConstr.normalize_degree_eq_zero`,
   `Cslib.Logic.PL.PBConstr.isContradiction_add`,
@@ -137,67 +135,6 @@ theorem LinAcc.Rep.linStep {acc : LinAcc} {L : List (ℕ × ℤ)} (h : acc.Rep L
     (t : ℕ × Literal ℕ) :
     (PBConstr.linStep t acc).Rep (insertCoeff (termVar t) (termCoeff t) L) :=
   h.insert (termVar t) (termCoeff t)
-
-/-- The linear form of terms on distinct variables lists them in reverse order. -/
-theorem toLinear_of_nodup :
-    ∀ {ts : List (ℕ × Literal ℕ)}, (ts.map termVar).Nodup →
-      toLinear ts = (ts.map fun t => (termVar t, termCoeff t)).reverse
-  | [], _ => rfl
-  | t :: ts, h => by
-    rw [List.map_cons, List.nodup_cons] at h
-    have hnm : termVar t ∉ (toLinear ts).map Prod.fst := fun hm =>
-      let ⟨e, he, h'⟩ := List.mem_map.1 hm
-      h.1 (h' ▸ fst_mem_of_mem_toLinear he)
-    change insertCoeff (termVar t) (termCoeff t) (toLinear ts) = _
-    rw [insertCoeff_of_not_mem hnm, toLinear_of_nodup h.2]
-    simp
-
-/-- The terms of a linear form over distinct variables are on distinct variables. -/
-theorem nodup_termVar_fromLinear {L : List (ℕ × ℤ)} (h : (L.map (·.1)).Nodup) (D : ℤ) :
-    ((fromLinear L D).terms.map termVar).Nodup := by
-  have hp : (L.filterMap entryTerm).map termVar =
-      (L.filter fun e => (entryTerm e).isSome).map Prod.fst := by
-    rw [List.map_filterMap, ← List.filterMap_eq_filter, List.map_filterMap]
-    exact List.filterMap_congr rfl fun e _ => by
-      unfold entryTerm
-      split_ifs <;> simp [Option.guard, *]
-  exact hp ▸ h.sublist (List.filter_sublist.map Prod.fst)
-
-/-- The variables of a normalized constraint are distinct. -/
-theorem nodup_termVar_normalize (c : PBConstr) : (c.normalize.terms.map termVar).Nodup :=
-  nodup_termVar_fromLinear (nodup_map_fst_toLinear c.terms) _
-
-/-- The terms produced by `fromLinear` have positive coefficients. -/
-theorem pos_of_mem_fromLinear {L : List (ℕ × ℤ)} {D : ℤ}
-    {t : ℕ × Literal ℕ} (ht : t ∈ (fromLinear L D).terms) : 0 < t.1 := by
-  obtain ⟨e, -, he⟩ := List.mem_filterMap.1 ht
-  unfold entryTerm at he
-  split_ifs at he <;> cases he <;> omega
-
-/-- The terms of a normalized constraint have positive coefficients. -/
-theorem pos_of_mem_normalize {c : PBConstr}
-    {t : ℕ × Literal ℕ} (ht : t ∈ c.normalize.terms) : 0 < t.1 :=
-  pos_of_mem_fromLinear ht
-
-/-- The negative mass of the reversed signed-coefficient list of `ts` equals `negSum ts`. -/
-theorem negMass_map_reverse (ts : List (ℕ × Literal ℕ)) :
-    negMass (ts.map fun t => (termVar t, termCoeff t)).reverse = negSum ts := by
-  simp only [negMass, negSum, List.map_reverse, List.sum_reverse, List.map_map]
-  exact congrArg List.sum
-    (List.map_congr_left fun ⟨a, v, b⟩ _ => by cases b <;> simp [termCoeff])
-
-/-- **A constraint on distinct variables with positive coefficients is in normal form** up to the
-order of its terms: normalization only reverses them. -/
-theorem normalize_of_nodup {c : PBConstr} (h : (c.terms.map termVar).Nodup)
-    (hpos : ∀ t ∈ c.terms, 0 < t.1) : c.normalize = ⟨c.terms.reverse, c.degree⟩ := by
-  have hfm : (c.terms.map fun t => (termVar t, termCoeff t)).filterMap entryTerm = c.terms := by
-    rw [List.filterMap_map]
-    exact (List.filterMap_congr (g := some) rfl fun ⟨a, v, b⟩ ht => by
-      cases b <;> simp [entryTerm, termCoeff, hpos _ ht]).trans (by simp)
-  simp only [normalize, toLinear_of_nodup h, fromLinear, List.filterMap_reverse, hfm,
-    negMass_map_reverse]
-  congr 1
-  omega
 
 /-! ### Slack and normal forms -/
 

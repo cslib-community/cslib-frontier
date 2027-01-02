@@ -201,8 +201,7 @@ theorem exists_reference_detour_placement {I : FixedRotationInput} (hI : Valid I
   classical
   let D := referenceDrawing I
   let E := Fin (subdivisionGraph I).edges.length
-  let F : E → Bool := fun e => ((subdivide I)[e.val]'(by
-    simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen
+  let F : E → Bool := fun e => ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen
   let X := {e : E // z ∈ (D.route e).support}
   let : DecidableEq X := fun e f => Classical.propDecidable (e = f)
   let a : E → ℝ := fun e => (D.route e).start.re
@@ -213,7 +212,7 @@ theorem exists_reference_detour_placement {I : FixedRotationInput} (hI : Valid I
     have hend (tag : Bool) : z ≠ (D.route e.val).endpoint tag := by
       rw [D.endpoint_eq]
       apply referenceDrawing_crossing_ne_vertex hI hz
-      exact ((referenceOrder_enumerates hI).2 _).mp ((subdivision_endpoint_spec hI e.val).1 tag)
+      exact RotationSystem.vertex_mem (subdivisionGraph_endpoints_declared hI) (e.val, tag)
     apply mem_openSegment_of_ne_left_right (hend false).symm (hend true).symm
     exact (Route.support_line _ _) ▸ e.property
   let s : X → ℝ := fun e => a e.val + b e.val

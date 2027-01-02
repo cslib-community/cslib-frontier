@@ -219,15 +219,16 @@ non-empty canonical `kskResidues` share vectors (`[NeZero n]`, `d ≠ 0 → ℓ 
 theorem collectiveAutKeyWord_eq {d q ℓ n : ℕ} (hq : d ≠ 0 → ℓ ≠ 0 → 1 < n → q ≠ 0) [NeZero n]
     (a : Fin ℓ → Negacyclic (ZMod q) d) (shares : Fin n → KeySwitchKey d q ℓ) :
     collectiveAutKeyWord d q ℓ (List.ofFn fun j => polyResidues (a j).coeffs)
-        (List.ofFn fun i => kskResidues (shares i)) =
+        (kskFamilyResidues shares) =
       some (kskResidues (ThresholdFHE.collectiveAutKey a shares)) := by
-  have hne : (List.ofFn fun i => kskResidues (shares i)).isEmpty = false := by
-    simp [NeZero.ne n]
-  have hsh : (List.ofFn fun i => kskResidues (shares i)).map
+  have hne : (kskFamilyResidues shares).isEmpty = false := by
+    simp [kskFamilyResidues, NeZero.ne n]
+  have hsh : (kskFamilyResidues shares).map
       (fun sh => sh.take ℓ ++ List.replicate (ℓ - sh.length) ([], [])) =
-      List.ofFn fun i => kskResidues (shares i) := by
-    simp only [List.map_ofFn, Function.comp_def, kskResidues, List.length_ofFn, Nat.sub_self,
-      List.replicate_zero, List.append_nil, List.take_of_length_le (List.length_ofFn.le)]
+      kskFamilyResidues shares := by
+    simp only [kskFamilyResidues, List.map_ofFn, Function.comp_def, kskResidues, List.length_ofFn,
+      Nat.sub_self, List.replicate_zero, List.append_nil,
+      List.take_of_length_le (List.length_ofFn.le)]
   rw [collectiveAutKeyWord, hne]
   dsimp only
   rw [show padPolyVec ℓ (List.ofFn fun j => polyResidues (a j).coeffs) =
@@ -394,9 +395,8 @@ private theorem combineAutViewWord_enc {d q ℓ m : ℕ} [NeZero q] (η b k : �
         ThresholdFHE.collectiveAutKeyShareResidues d q η b k
           (List.ofFn fun j => polyResidues (aAut j).coeffs)
           (corrPK.getD i ([], [])).1 (padPolyVec ℓ (corrAutE.getD i []))) =
-      List.ofFn fun i : Fin (m + 1) =>
-        kskResidues (Fin.cons (α := fun _ => KeySwitchKey d q ℓ) autk_h corrAutShares i) := by
-    rw [List.ofFn_succ, hlenPK]
+      kskFamilyResidues (Fin.cons (α := fun _ => KeySwitchKey d q ℓ) autk_h corrAutShares) := by
+    rw [kskFamilyResidues, List.ofFn_succ, hlenPK]
     refine congrArg (kskResidues autk_h :: ·) (List.ext_getElem (by simp) fun i hi _ => ?_)
     simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Fin.cons_succ,
       corrAutShares]
@@ -858,7 +858,7 @@ def fullCoalitionAdv (F : Family) : Encryption.AdversaryOf (List Bool) where
     let corr := (Decoder.list (Decoder.pair (Decoder.list Decoder.nat)
       (Decoder.list Decoder.nat))).decode aux
     let sk := encList encNat (sumResidues (F.d κ) (F.q κ) (corr.map Prod.fst))
-    let ph := phaseWordResidues (F.d κ) (F.q κ) sk ct
+    let ph := (phaseWordResidues (F.d κ) (F.q κ) sk ct).getD []
     let v := ph.headD 0 % F.q κ
     let c := min v (F.q κ - v)
     pure (decide (F.q κ / 2 ≤ 2 * c))
@@ -925,27 +925,21 @@ theorem isPPT_fullCoalitionAdv {F : Family}
               (Decoder.list Decoder.nat))).decode
               ((Decoder.pair Decoder.bits Decoder.bits).decode x.2.1).1).map Prod.fst))
         Encryption.encGuessInput (encList encNat) := by realize_ppt [sumResidues]
+    have hskW : ComputableInPolyTime
+        (fun x : ℕ × List Bool × List Bool =>
+          encList encNat (sumResidues (F.d x.1) (F.q x.1)
+            (((Decoder.list (Decoder.pair (Decoder.list Decoder.nat)
+              (Decoder.list Decoder.nat))).decode
+              ((Decoder.pair Decoder.bits Decoder.bits).decode x.2.1).1).map Prod.fst)))
+        Encryption.encGuessInput encBits := hsk.encoding_comp
     have hph : ComputableInPolyTime
         (fun x : ℕ × List Bool × List Bool =>
           let aux := ((Decoder.pair Decoder.bits Decoder.bits).decode x.2.1).1
           let corr := (Decoder.list (Decoder.pair (Decoder.list Decoder.nat)
             (Decoder.list Decoder.nat))).decode aux
           let sk := encList encNat (sumResidues (F.d x.1) (F.q x.1) (corr.map Prod.fst))
-          phaseWordResidues (F.d x.1) (F.q x.1) sk x.2.2)
-        Encryption.encGuessInput (encList encNat) := by
-      simp only [phaseWordResidues, Decoder.decode_enc]
-      have h_sub : ∀ (s : ℕ × List Bool × List Bool → List ℕ),
-          ComputableInPolyTime s Encryption.encGuessInput (encList encNat) →
-          ComputableInPolyTime (fun x : ℕ × List Bool × List Bool =>
-            subResidues (F.q x.1)
-              (padResidues (F.d x.1) (F.q x.1)
-                ((decodeRLWEBatchResidues 1 (F.d x.1) x.2.2).2.headD []))
-              (negacyclicMulResidues (F.d x.1) (F.q x.1)
-                (padResidues (F.d x.1) (F.q x.1)
-                  ((decodeRLWEBatchResidues 1 (F.d x.1) x.2.2).1.headD []))
-                (padResidues (F.d x.1) (F.q x.1) (s x))))
-            Encryption.encGuessInput (encList encNat) := fun s hs => by realize_ppt
-      exact h_sub _ hsk
+          (phaseWordResidues (F.d x.1) (F.q x.1) sk x.2.2).getD [])
+        Encryption.encGuessInput (encList encNat) := by realize_ppt
     exact (computableInPolyTime_halfBitDecision hq hph).isPPTOn
 
 private theorem valMinAbs_half_add_ge {q B : ℕ} [NeZero q] (hB : B ≤ q / 2) (x : ℤ)
@@ -987,16 +981,20 @@ private theorem fullCoalitionAdv_guess_of_noise {d q : ℕ} [NeZero q] (hd : 1 �
     (m0 : ℕ) (hm0 : m0 = 0 ∨ m0 = q / 2)
     (hph : ct.phase s =
       castPoly v + Negacyclic.ofCoeffs (fun i => if i.val = 0 then (m0 : ZMod q) else 0)) :
-    let ph := phaseWordResidues d q
-      (encList encNat (sumResidues d q (corr.map Prod.fst))) (encodeCiphertext ct)
+    let ph := (phaseWordResidues d q
+      (encList encNat (sumResidues d q (corr.map Prod.fst))) (encodeCiphertext ct)).getD []
     decide (q / 2 ≤ 2 * min (ph.headD 0 % q) (q - ph.headD 0 % q)) = decide (m0 = q / 2) := by
   intro ph
+  have hsk_valid :
+      validMsgWord d q (encList encNat (sumResidues d q (corr.map Prod.fst))) = true := by
+    rw [sumResidues_eq]
+    exact validMsgWord_polyResidues _
   have hsk_eq : decodePolyResidues d q (sumResidues d q (corr.map Prod.fst)) = s := by
     rw [sumResidues_eq, decodePolyResidues_polyResidues]
     simpa [List.map_map, Function.comp_def] using hs_eq
   have hhead : ph.headD 0 % q = ((v.coeffs ⟨0, hd⟩ : ZMod q) + (m0 : ZMod q)).val := by
     have hphw : ph = polyResidues (ct.phase s).coeffs := by
-      simp [ph, phaseWordResidues_eq, hsk_eq]
+      simp [ph, phaseWordResidues_eq _ hsk_valid, hsk_eq]
     have hhd : (polyResidues (ct.phase s).coeffs).headD 0 = ((ct.phase s).coeffs ⟨0, hd⟩).val := by
       cases d with
       | zero => omega
@@ -1352,7 +1350,7 @@ private example :
     let ctAut := automorphKeySwitch 1 9 3 (by decide) autk ct
     s 0 ≠ s 1 ∧
       collectiveAutKeyWord 2 257 9 (List.ofFn fun j => polyResidues (aAut j).coeffs)
-        (List.ofFn fun i => kskResidues (autShares i)) = some (kskResidues autk) ∧
+        (kskFamilyResidues autShares) = some (kskResidues autk) ∧
       automorphKeySwitchResidues 2 257 1 9 3 (kskResidues autk) (ctResidues ct) = ctResidues ctAut ∧
       ThresholdFHE.bgvDecrypt 2 Finset.univ ctAut
         (fun i => ThresholdFHE.bgvPartial 2 ctAut (castPoly (s i)) (eSm i)) =
@@ -1389,7 +1387,7 @@ private example :
       collectiveAutKeyWord 0 17 0 [] [[]] = some [] ∧
       collectiveAutKeyWord 0 0 0
         (List.ofFn fun _ : Fin 0 => polyResidues ((0 : Negacyclic (ZMod 0) 0).coeffs))
-        (List.ofFn fun _ : Fin 1 => kskResidues (⟨fun _ => 0⟩ : KeySwitchKey 0 0 0)) =
+        (kskFamilyResidues (fun _ : Fin 1 => (⟨fun _ => 0⟩ : KeySwitchKey 0 0 0))) =
         some (kskResidues (ThresholdFHE.collectiveAutKey (fun _ : Fin 0 => 0)
           (fun _ : Fin 1 => (⟨fun _ => 0⟩ : KeySwitchKey 0 0 0)))) ∧
       (∀ (m : Negacyclic (ZMod 0) 0),
@@ -1552,7 +1550,7 @@ private example :
     let a1 : Fin 1 → Negacyclic (ZMod 0) 1 := ![Negacyclic.ofCoeffs ![-1]]
     let sh1 : Fin 1 → KeySwitchKey 1 0 1 := ![⟨![⟨0, Negacyclic.ofCoeffs ![-1]⟩]⟩]
     collectiveAutKeyWord 1 0 1 (List.ofFn fun j => polyResidues (a1 j).coeffs)
-        (List.ofFn fun i => kskResidues (sh1 i)) =
+        (kskFamilyResidues sh1) =
       some (kskResidues (ThresholdFHE.collectiveAutKey a1 sh1)) :=
   collectiveAutKeyWord_eq (fun _ _ hn => (Nat.lt_irrefl 1 hn).elim) _ _
 

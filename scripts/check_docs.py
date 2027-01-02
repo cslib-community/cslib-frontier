@@ -110,6 +110,14 @@ INLINE_FORM_ACTION_VALUE_RE = re.compile(
     r'\bform\.action\s*=\s*(?:"([^"]*)"|\'([^\']*)\')(?![ \t]*\+)',
     re.IGNORECASE,
 )
+RESULTS_PAGE_RELPATH = "viz/results.html"
+RESULTS_HASH_KEYS = frozenset({"r", "q", "area", "topic", "badge", "sort"})
+INVALID_PERCENT_RE = re.compile(r"%(?![0-9A-Fa-f]{2})")
+EMBEDDED_DATA_SCRIPT_RE = re.compile(
+    r"""<script\b(?=[^>]*\bid\s*=\s*(["'])data\1)"""
+    r"""(?=[^>]*\btype\s*=\s*(["'])application/json\2)[^>]*>(.*?)</script>""",
+    re.IGNORECASE | re.DOTALL,
+)
 ASSET_SRC_TAGS = frozenset({"script", "img", "iframe", "source", "video", "audio"})
 # Consume other quoted attributes as a whole so their text cannot look like a URL attribute.
 REL_URL_ATTR_RE = re.compile(
@@ -865,6 +873,91 @@ def page_anchors(page_path, cache=None):
     if cache is not None:
         cache[page_path] = anchors
     return anchors
+
+
+def results_page_ids(page_path, cache=None):
+    """Return registered result IDs embedded in `viz/results.html`."""
+    if cache is not None and page_path in cache:
+        return cache[page_path]
+    ids = frozenset()
+    match = EMBEDDED_DATA_SCRIPT_RE.search(read_api_page(page_path))
+    if match is not None:
+        try:
+            payload = json.loads(match.group(3))
+        except json.JSONDecodeError:
+            payload = None
+        if isinstance(payload, dict):
+            results_block = payload.get("results")
+            rows = results_block.get("results") if isinstance(results_block, dict) else None
+            if isinstance(rows, list):
+                ids = frozenset(
+                    row["id"]
+                    for row in rows
+                    if isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]
+                )
+    if cache is not None:
+        cache[page_path] = ids
+    return ids
+
+
+def _parse_results_hash(fragment):
+    """Parse a `viz/results.html` viewer-state hash selecting a result ID.
+
+    Returns `(False, None)` for ordinary anchors or filter-only hashes without an `r` key,
+    `(True, result_id)` for a valid `r=<id>` hash, and `(True, None)` for malformed `r=` hashes.
+    """
+    if "=" not in fragment and "=" not in unquote(fragment):
+        return (False, None)
+    params = {}
+    saw_r = False
+    malformed = False
+    for part in fragment.split("&"):
+        if not part or "=" not in part:
+            malformed = True
+            continue
+        raw_key, raw_value = part.split("=", 1)
+        if INVALID_PERCENT_RE.search(raw_key):
+            malformed = True
+            continue
+        try:
+            key = unquote(raw_key, errors="strict")
+        except UnicodeDecodeError:
+            malformed = True
+            continue
+        if key == "r":
+            saw_r = True
+        if INVALID_PERCENT_RE.search(raw_value):
+            malformed = True
+            continue
+        try:
+            value = unquote(raw_value, errors="strict")
+        except UnicodeDecodeError:
+            malformed = True
+            continue
+        if key in params:
+            malformed = True
+            continue
+        params[key] = value
+    if not saw_r:
+        return (False, None)
+    if malformed or not params.get("r") or not set(params).issubset(RESULTS_HASH_KEYS):
+        return (True, None)
+    return (True, params["r"])
+
+
+def validate_results_page_fragment(fragment, results_page, cache=None):
+    """Validate `viz/results.html#r=<id>` against the assembled registry.
+
+    Returns `None` when `fragment` is not an `r=` viewer-state hash (so callers fall back to
+    ordinary HTML anchor checks), `True` when the selected result ID exists, and `False` when
+    the `r=` hash is malformed or references an absent result ID.
+    """
+    is_result_hash, result_id = _parse_results_hash(fragment)
+    if not is_result_hash:
+        return None
+    if result_id is None:
+        return False
+    return result_id in results_page_ids(results_page, cache)
 
 
 def collect_guide_external_pages():
@@ -1751,6 +1844,7 @@ def check_internal_links(docs):
     pages = sorted(page for page in docs.rglob("*.html") if page.is_file())
     checked_targets = {}
     anchor_cache = {}
+    results_ids_cache = {}
     external_targets = load_external_targets(docs)
     site_path_root = API_DOCS_PATH.rstrip("/")
     broken = {}
@@ -1785,6 +1879,12 @@ def check_internal_links(docs):
             if not check_fragment or not fragment or target.suffix.lower() != ".html":
                 return
             anchor = unquote(fragment)
+            target_rel = target.relative_to(docs_root).as_posix()
+            if target_rel == RESULTS_PAGE_RELPATH:
+                result_ok = validate_results_page_fragment(fragment, target, results_ids_cache)
+                if result_ok is not None:
+                    require(result_ok, f"Broken internal anchor in {rel_page}: {norm}#{anchor}")
+                    return
             if (
                 "=" in fragment
                 or "=" in anchor
@@ -1793,7 +1893,6 @@ def check_internal_links(docs):
                 return
             anchors = page_anchors(target, anchor_cache)
             if anchor not in anchors and fragment not in anchors:
-                target_rel = target.relative_to(docs_root).as_posix()
                 parent, _, suffix = anchor.rpartition(".")
                 if not (
                     is_local_doc_module_relpath(rel_page)
@@ -2041,7 +2140,9 @@ def check_guide_mathlib_links():
 def check_guide_links():
     """Check the guide's links into this library's API documentation."""
     docs = ROOT / "docbuild/.lake/build/doc"
+    docs_root = docs.resolve()
     anchors = {}
+    results_ids_cache = {}
     broken = {}
 
     def check_target(target):
@@ -2052,6 +2153,11 @@ def check_guide_links():
         require(file is not None and file.is_file(),
                 f"Guide links to a missing documentation page: {path}")
         if fragment:
+            if file.relative_to(docs_root).as_posix() == RESULTS_PAGE_RELPATH:
+                result_ok = validate_results_page_fragment(fragment, file, results_ids_cache)
+                if result_ok is not None:
+                    require(result_ok, f"Guide links to a missing documentation anchor: {target}")
+                    return
             require(unquote(fragment) in page_anchors(file, anchors),
                     f"Guide links to a missing documentation anchor: {target}")
 
