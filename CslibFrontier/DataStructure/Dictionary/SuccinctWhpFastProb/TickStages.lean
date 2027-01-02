@@ -180,7 +180,7 @@ private theorem tickStage4_props {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
   obtain ⟨_, hclr, _⟩ :=
     ite_eq_left hs4 ▸ ite_eq_right (by omega : ¬fs.rebStage ≤ 3) ▸ hc.bufOld_valid
   have h1_le := hclr.bounds.1
-  have hclr8 := hclr.clearSteps_nodeAlloc_eq 8
+  have hclr8 := (hclr.clearSteps_step 8).2
   dsimp only [FastState.oldEp] at h1_le hclr8
   by_cases hle8 : (fs.buf (1 - fs.curEp)).nodeAlloc ≤ 8 <;>
     refine ⟨rfl, Function.update_of_ne (curEp_ne_oldEp hc.curEp_or) _ _, ?_,

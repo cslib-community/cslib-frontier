@@ -59,7 +59,8 @@ instruction/memory cost.
   `validBufTrie_empty`, `ValidBufTrie.lookup_eq`, `ValidBufTrie.delete_spec`,
   `ValidBufTrie.insert_spec`, `ValidBufTrie.insert_nodeAlloc_le`, `ValidBufTrie.checkSlot_some`,
   `ValidBufTrie.exists_checkSlot_of_map_some`, `ValidBufTrie.toClearable`,
-  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_spec`: exact walk, map,
+  `ClearableBufTrie.clearOne_step`, `ClearableBufTrie.clearSteps_step`,
+  `ClearableBufTrie.clearSteps_spec`: exact walk, map,
   slot-allocation, active-slot scan, and cleanup specifications.
 
 ## Implementation notes
@@ -896,6 +897,21 @@ theorem ClearableBufTrie.clearOne_step {tr : BufTrie} (hc : ClearableBufTrie tr)
       fun _ _ h2 => by dsimp only at h2; omega,
       fun v c hnz => by dsimp only at hnz ⊢; obtain ⟨h1, h2, _⟩ := hchild v c hnz; omega⟩,
       by dsimp; omega⟩
+
+/-- Executing `k` steps of `bufClearOne` preserves `ClearableBufTrie` and sets
+`nodeAlloc = max 1 (tr.nodeAlloc - k)`. -/
+theorem ClearableBufTrie.clearSteps_step :
+    ∀ (k : ℕ) {tr : BufTrie}, ClearableBufTrie tr →
+      ClearableBufTrie (bufClearSteps k tr) ∧
+        (bufClearSteps k tr).nodeAlloc = max 1 (tr.nodeAlloc - k)
+  | 0, _, hc => ⟨hc, (Nat.max_eq_right hc.bounds.1).symm⟩
+  | k + 1, _, hc => by
+    obtain ⟨hc1, hna1⟩ := hc.clearOne_step
+    obtain ⟨hck, hnak⟩ := hc1.clearSteps_step k
+    have := hc.bounds.1
+    refine ⟨hck, ?_⟩
+    dsimp only [bufClearSteps]
+    omega
 
 /-- When `ClearableBufTrie tr` holds with `tr.nodeAlloc = 1`, one final `bufClearOne` step yields a
 completely clean `ValidBufTrie cTab bChar _ (fun _ => none)` with `nodeAlloc = 1` and

@@ -14,7 +14,7 @@ import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage2
 /-!
 # Bucket Bijection and Rebuild/Overmars Metadata Lemmas for `SuccinctWhpFastProb`
 
-Internal cardinality, `rebScanSteps`, `ClearableBufTrie`, `overmarsStep`, and `bufDelete` helper
+Internal cardinality, `rebScanSteps`, `overmarsStep`, and `bufDelete` helper
 lemmas used across the `SuccinctWhpFastProb` proof submodules (not re-exported by
 `SuccinctWhpFastProb`).
 -/
@@ -116,18 +116,6 @@ theorem rebScanSteps_rebCollision_eq_zero_of_inj {c U n_max b : ℕ}
   · exact (hprev.ne (hinj_all prev (hprev.trans hcur) cur hcur htag' htag heq)).elim
   · rw [hs]
     exact hcoll0
-
-/-- `bufClearSteps k` on a `ClearableBufTrie` sets `nodeAlloc = max 1 (tr.nodeAlloc - k)`. -/
-theorem ClearableBufTrie.clearSteps_nodeAlloc_eq :
-    ∀ (k : ℕ) {tr : BufTrie}, ClearableBufTrie tr →
-      (bufClearSteps k tr).nodeAlloc = max 1 (tr.nodeAlloc - k)
-  | 0, _, hc => (Nat.max_eq_right hc.bounds.1).symm
-  | k + 1, tr, hc => by
-    obtain ⟨hc1, hna1⟩ := hc.clearOne_step
-    dsimp only [bufClearSteps]
-    rw [hc1.clearSteps_nodeAlloc_eq k, hna1]
-    have := hc.bounds.1
-    omega
 
 theorem rebScanSteps_cursor_of_zero (c U n_max b : ℕ) (θ : SeedWhp c U n_max) :
     ∀ (k : ℕ) (s : FastState),
