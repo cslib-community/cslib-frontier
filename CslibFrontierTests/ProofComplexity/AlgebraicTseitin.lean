@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Foundations.Combinatorics.Expander.Existence
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Tseitin
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.TseitinExpander
 import Mathlib.Algebra.Field.ZMod
 

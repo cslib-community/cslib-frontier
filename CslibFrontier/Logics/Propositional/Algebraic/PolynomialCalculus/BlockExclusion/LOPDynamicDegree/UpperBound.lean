@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.LowerBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.BlockExclusion.LOPDynamicDegree.Primitives
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.PCRProjection
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Tactic.TotalDegree

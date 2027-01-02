@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
-public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
 public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import Mathlib.Data.Fintype.Pi

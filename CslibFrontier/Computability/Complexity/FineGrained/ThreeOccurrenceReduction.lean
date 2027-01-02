@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree.Coun
 public import CslibFrontier.Logics.Propositional.CNF.ModelCount.DenseRelabel
 import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Computability.Complexity.FineGrained.Reduction
+import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Logics.Propositional.CNF.ThreeOccurrence.PolyTime
 
 /-!

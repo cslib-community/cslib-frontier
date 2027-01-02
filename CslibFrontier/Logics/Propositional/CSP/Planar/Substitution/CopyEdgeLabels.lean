@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.CopyParity
-public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Parity
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!

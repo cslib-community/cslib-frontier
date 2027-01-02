@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Simulation
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 import Mathlib.Algebra.Field.ZMod
 
 /-!

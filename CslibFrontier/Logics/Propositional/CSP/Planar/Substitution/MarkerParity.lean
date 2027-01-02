@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFnGetD
+import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.Parity
 import Mathlib.Data.List.GetD
 
 /-!
