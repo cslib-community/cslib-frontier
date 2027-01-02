@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.PMF
-public import CslibFrontier.Probability.PMF.Marginal
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 
@@ -44,6 +43,16 @@ namespace Cslib.Probability.PMF
 open scoped ENNReal
 
 variable {α β : Type*}
+
+/-- The first marginal is the sum of the corresponding joint slice. -/
+theorem map_fst_apply (joint : PMF (α × β)) (a : α) :
+    (joint.map Prod.fst) a = ∑' b, joint (a, b) := by
+  classical
+  rw [PMF.map_apply, tsum_prod']
+  rw [tsum_eq_single a]
+  · simp
+  · intro x hx
+    simp [Ne.symm hx]
 
 /-- Each joint mass is at most the corresponding marginal mass. -/
 theorem apply_le_map_fst (joint : PMF (α × β)) (a : α) (b : β) :

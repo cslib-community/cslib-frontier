@@ -115,9 +115,11 @@ theorem exists_coupling_toOuterMeasure_eq_tsum_tsub (μ ν : PMF α) :
       tsub_add_min]
   let ω : PMF (α × α) :=
     ⟨w, CompleteLattice.summable.hasSum_iff.mpr (by rw [tsum_prod', tsum_congr hrow, μ.tsum_coe])⟩
-  refine ⟨ω, ?_, ?_, ?_⟩
-  · exact PMF.ext fun a => (map_fst_apply ω a).trans (hrow a)
-  · exact PMF.ext fun b => (map_snd_apply ω b).trans (hcol b)
+  refine ⟨ω, PMF.ext fun a => ?_, PMF.ext fun b => ?_, ?_⟩
+  · rw [PMF.map_apply, tsum_prod', tsum_comm]
+    simp only [ω, tsum_ite_eq']
+    exact hrow a
+  · exact (map_snd_apply ω b).trans (hcol b)
   · have hind (p : α × α) :
         Set.indicator {p : α × α | p.1 ≠ p.2} ω p = (μ p.1 - ν p.1) * (ν p.2 - μ p.2) * δ⁻¹ := by
       by_cases hp : p.1 = p.2
