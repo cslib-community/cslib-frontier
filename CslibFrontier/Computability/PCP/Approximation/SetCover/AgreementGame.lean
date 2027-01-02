@@ -1271,4 +1271,47 @@ private example :
   · rw [ProjGameInstance.degR_eq, ProjGameInstance.incEdges_eq]; decide
   · rw [ProjGameInstance.degR_eq, ProjGameInstance.incEdges_eq]; decide
 
+-- Boundary check (v): well-formed multigraph parallel-edge boundary.
+-- Two distinct parallel edges from left vertex `0` both projecting `0 ↦ 0` do not cause agreement
+-- when left vertex `1` projects `0 ↦ 1`, whereas a contrasting `0 ↦ 0` projection from vertex `1`
+-- breaks both `TotallyDisagrees` and `ListTotallyDisagrees`.
+private example :
+    let e₀ : ProjEdge := ⟨0, 0, [0, 0]⟩
+    let e₁ : ProjEdge := ⟨0, 0, [0, 1]⟩
+    let G : ProjGameInstance := ⟨2, 1, 2, 2, [e₀, e₁, ⟨1, 0, [1, 1]⟩]⟩
+    let G' : ProjGameInstance := ⟨2, 1, 2, 2, [e₀, e₁, ⟨1, 0, [0, 0]⟩]⟩
+    let φA : ℕ → ℕ := fun _ => 0
+    let L : ℕ → Finset ℕ := fun _ => {0}
+    e₀ ≠ e₁ ∧
+      G.WellFormed ∧ ¬ G.IsSimple ∧ G.TotallyDisagrees φA 0 ∧ G.ListTotallyDisagrees L 0 ∧
+      G'.WellFormed ∧ ¬ G'.IsSimple ∧ ¬ G'.TotallyDisagrees φA 0 ∧
+        ¬ G'.ListTotallyDisagrees L 0 := by
+  intro e₀ e₁ G G' φA L
+  have hinc : G.incEdges 0 = [e₀, e₁, ⟨1, 0, [1, 1]⟩] := by
+    rw [ProjGameInstance.incEdges_eq]
+    decide
+  have hinc' : G'.incEdges 0 = [e₀, e₁, ⟨1, 0, [0, 0]⟩] := by
+    rw [ProjGameInstance.incEdges_eq]
+    decide
+  have htd : G.TotallyDisagrees φA 0 := by
+    simp only [ProjGameInstance.TotallyDisagrees, hinc]
+    decide
+  have hltd : G.ListTotallyDisagrees L 0 := by
+    intro a ha b hb hne σ₁ hσ₁ σ₂ hσ₂
+    simp only [L, Finset.mem_singleton] at hσ₁ hσ₂
+    subst hσ₁ hσ₂
+    exact htd a ha b hb hne
+  have hntd : ¬ G'.TotallyDisagrees φA 0 := fun h =>
+    h e₀ (by simp [hinc']) ⟨1, 0, [0, 0]⟩ (by simp [hinc']) (by decide) rfl
+  have hnltd : ¬ G'.ListTotallyDisagrees L 0 := fun h =>
+    hntd fun a ha b hb hne =>
+      h a ha b hb hne 0 (Finset.mem_singleton_self 0) 0 (Finset.mem_singleton_self 0)
+  have hwf : G.WellFormed ∧ G'.WellFormed := by
+    simp only [ProjGameInstance.WellFormed, G, G', e₀, e₁]
+    decide
+  have hns : ¬ G.IsSimple ∧ ¬ G'.IsSimple := by
+    simp only [ProjGameInstance.IsSimple, G, G', e₀, e₁]
+    decide
+  exact ⟨by decide, hwf.1, hns.1, htd, hltd, hwf.2, hns.2, hntd, hnltd⟩
+
 end Cslib.PCP
