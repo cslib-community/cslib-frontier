@@ -10,13 +10,9 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.WeightedSpanningTrees
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
+import CslibFrontier.Foundations.Data.List.IterateStabilize
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -235,32 +231,11 @@ private theorem step_congr (q : List (ℕ × ℕ) × ℕ) {s t : List ℕ}
 /-- The passes reach a fixed point within the number of vertices plus one passes. -/
 theorem reach_fixed (q : List (ℕ × ℕ) × ℕ) :
     step q (reach q ((vertices q.1 q.2).length + 1)) = reach q ((vertices q.1 q.2).length + 1) := by
-  classical
-  let s (n : ℕ) := (reach q n).toFinset
-  have hincl (n) : s n ⊆ s (n + 1) := fun v hv =>
-    List.mem_toFinset.mpr (reach_subset_succ q n (List.mem_toFinset.mp hv))
-  have hbound (n) : (s n).card ≤ (vertices q.1 q.2).toFinset.card := Finset.card_le_card fun v hv =>
-    List.mem_toFinset.mpr ((reach_sublist q n).subset (List.mem_toFinset.mp hv))
-  have hnext (n) (h : (s n).card = (s (n + 1)).card) : reach q (n + 1) = reach q (n + 2) := by
-    have heq := Finset.eq_of_subset_of_card_le (hincl n) h.ge
-    have hm (v) : v ∈ reach q n ↔ v ∈ reach q (n + 1) := by
-      simpa only [s, List.mem_toFinset] using Finset.ext_iff.mp heq v
-    simpa only [reach_succ] using step_congr q hm
-  set B := (vertices q.1 q.2).toFinset.card with hB
-  have hc := Nat.stabilises_of_monotone
-    (monotone_nat_of_le_succ fun n => Finset.card_le_card (hincl n)) hbound
-    (fun n h => by simp only [s, hnext n h]) (n := B + 1) (by omega)
-  have hfix : step q (reach q (B + 1)) = reach q (B + 1) :=
-    (reach_succ q (B + 1)).symm.trans (hnext B hc.symm).symm
-  have hall : ∀ m, B + 1 ≤ m → reach q m = reach q (B + 1) := by
-    intro m hm
-    induction m, hm using Nat.le_induction with
-    | base => rfl
-    | succ m _ ih => rw [reach_succ, ih, hfix]
-  have hlen : B + 1 ≤ (vertices q.1 q.2).length + 1 := by
-    have := List.toFinset_card_le (vertices q.1 q.2)
-    omega
-  rw [hall _ hlen, hfix]
+  unfold reach
+  exact Cslib.ForMathlib.List.iterate_fixed_of_card_le (step q) [q.2]
+    (fun _ _ h => step_congr q h) (reach_subset_succ q) fun n =>
+      (Finset.card_le_card fun _ hv => List.mem_toFinset.mpr
+        ((reach_sublist q n).subset (List.mem_toFinset.mp hv))).trans (List.toFinset_card_le _)
 
 /-- Every vertex that is reached is reachable from the start vertex in the graph of the pairs. -/
 theorem reach_sound {q : List (ℕ × ℕ) × ℕ} {n v : ℕ} (hv : v ∈ reach q n) :
@@ -434,8 +409,9 @@ private theorem computableInPolyTime_pairWeight_comp {γ : Type} {enc : γ ↪ L
     {WG : γ → WeightedGraph} {u v : γ → ℕ}
     (hWG : ComputableInPolyTime WG enc encWeightedGraph)
     (hu : ComputableInPolyTime u enc encNat) (hv : ComputableInPolyTime v enc encNat) :
-    ComputableInPolyTime (fun x => (WG x).pairWeight (u x) (v x)) enc encIntBin :=
-  WeightedGraph.computableInPolyTime_pairWeight.comp ((hWG.prod hu).prod hv)
+    ComputableInPolyTime (fun x => (WG x).pairWeight (u x) (v x)) enc encIntBin := by
+  have := WeightedGraph.computableInPolyTime_pairWeight
+  polytime
 
 private theorem computableInPolyTime_treeVertices :
     ComputableInPolyTime (fun q : SteinerTreeInstance × List (ℕ × ℕ) => treeVertices q.1 q.2)

@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.SteinerTree
 public import CslibFrontier.Computability.Complexity.Problems.SetCover.NPComplete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
