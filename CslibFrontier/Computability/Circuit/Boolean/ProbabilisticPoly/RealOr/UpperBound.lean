@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Probability.FinDistCoin
 import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.RealOr.LowerBound
 import Mathlib.Algebra.MvPolynomial.CommRing
 import Mathlib.Algebra.MvPolynomial.Degrees
-import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Data.Nat.Log
 
 /-!

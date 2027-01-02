@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Foundations.Probability.FinDistCoin
 public import Mathlib.Algebra.Order.BigOperators.Expect
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.SchwartzZippel
@@ -19,26 +20,26 @@ import Mathlib.Data.Fintype.Powerset
 
 The cylinder `B^R` of a set `B` of points of the cube along a set `R` of coordinates consists of
 the points from which `B` can be reached by changing only coordinates in `R`
-(`Cslib.BitString.cylinder`). The uniform density of a set is `Cslib.BitString.density`, and the
-random set that contains each coordinate `i` independently with probability `p i` is
+(`Cslib.BitString.cylinder`). The uniform density of a set is `Cslib.BitString.cubeDensity`, and
+the random set that contains each coordinate `i` independently with probability `p i` is
 `Cslib.BitString.randomSubset`. A set is a *support of degree `k`* if it is the set of nonzeros of
 a real function of degree at most `k` (`Cslib.BitString.IsSupport`). Unions of such supports are
 again supports of degree `k`, because a generic linear combination of two functions is nonzero
-wherever one of them is, and a nonempty support of degree `k` has density at least `2⁻ᵏ` by the
+wherever one of them is, and a nonempty support of degree `k` has cubeDensity at least `2⁻ᵏ` by the
 Schwartz–Zippel lemma.
 
 This is Section 2.1 and Lemma 3.1(c,d) of [AnthropicCryptoNotes2026OrProbabilisticDegree].
 
 ## Main definitions
 
-* `Cslib.BitString.cylinder`, `Cslib.BitString.density`, `Cslib.BitString.randomSubset`,
-  `Cslib.BitString.IsSupport`, `Cslib.BitString.flipOn`.
+* `Cslib.BitString.cylinder`, `Cslib.BitString.cubeDensity`, `Cslib.BitString.randomSubset`,
+  `Cslib.BitString.IsSupport`.
 
 ## Main results
 
 * `Cslib.BitString.IsSupport.biUnion`: **Lemma 3.1(d)**, finite unions of supports of degree `k`.
 * `Cslib.BitString.one_div_two_pow_le_density_support`: **Lemma 3.1(c)**, the Schwartz–Zippel
-  lemma as a density bound.
+  lemma as a cubeDensity bound.
 * `Cslib.BitString.expect_pow_card_inter_le`: a sparse random set meets a fixed set in few
   elements.
 
@@ -75,22 +76,13 @@ theorem cylinder_empty (B : Set (ι → Bool)) : cylinder B ∅ = B := by
   refine Set.Subset.antisymm (fun x ⟨y, hy, agree⟩ => ?_) (subset_cylinder B ∅)
   rwa [← funext fun i => agree i (notMem_empty i)]
 
-/-- The point `x` with the coordinates in `S` flipped. -/
-@[expose] def flipOn [DecidableEq ι] (x : ι → Bool) (S : Finset ι) : ι → Bool :=
-  fun i => xor (x i) (decide (i ∈ S))
-
-@[simp]
-theorem flipOn_empty [DecidableEq ι] (x : ι → Bool) : flipOn x ∅ = x := by
-  ext
-  simp [flipOn]
-
 /-- A point that agrees with `x` outside `R` is reached by flipping some coordinates of `R`. -/
 theorem exists_flipOn_eq [DecidableEq ι] {x y : ι → Bool} (agree : ∀ i ∉ R, y i = x i) :
-    ∃ S ⊆ R, flipOn x S = y := by
+    ∃ S ⊆ R, flipOn S x = y := by
   refine ⟨{i ∈ R | y i ≠ x i}, filter_subset _ _, funext fun i => ?_⟩
   by_cases hi : i ∈ R
-  · cases hx : x i <;> cases hy : y i <;> simp [flipOn, hi, hx, hy]
-  · simp [flipOn, hi, agree i hi]
+  · cases hx : x i <;> cases hy : y i <;> simp [flipOn_apply, hi, hx, hy]
+  · simp [flipOn_apply, hi, agree i hi]
 
 /-! ### Supports of low degree -/
 
@@ -132,40 +124,40 @@ variable [Fintype ι] [DecidableEq ι]
 
 open scoped Classical in
 /-- The uniform density of a set of points of the cube. -/
-@[expose] noncomputable def density (B : Set (ι → Bool)) : ℝ :=
+@[expose] noncomputable def cubeDensity (B : Set (ι → Bool)) : ℝ :=
   𝔼 x, if x ∈ B then (1 : ℝ) else 0
 
 open scoped Classical in
-theorem density_eq_card_div (B : Set (ι → Bool)) :
-    density B = #{x | x ∈ B} / 2 ^ Fintype.card ι := by
-  simp only [density, Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool,
+theorem cubeDensity_eq_card_div (B : Set (ι → Bool)) :
+    cubeDensity B = #{x | x ∈ B} / 2 ^ Fintype.card ι := by
+  simp only [cubeDensity, Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool,
     sum_boole, Nat.cast_pow, Nat.cast_ofNat]
 
-theorem density_nonneg (B : Set (ι → Bool)) : 0 ≤ density B :=
+theorem cubeDensity_nonneg (B : Set (ι → Bool)) : 0 ≤ cubeDensity B :=
   expect_nonneg fun _ _ => by split_ifs <;> norm_num
 
-theorem density_le_one (B : Set (ι → Bool)) : density B ≤ 1 := by
+theorem cubeDensity_le_one (B : Set (ι → Bool)) : cubeDensity B ≤ 1 := by
   classical
-  rw [density_eq_card_div, div_le_one (by positivity)]
+  rw [cubeDensity_eq_card_div, div_le_one (by positivity)]
   have := card_le_univ (univ.filter fun x : ι → Bool => x ∈ B)
   rw [Fintype.card_fun, Fintype.card_bool] at this
   exact_mod_cast this
 
-theorem density_mono (h : B ⊆ B') : density B ≤ density B' :=
+theorem cubeDensity_mono (h : B ⊆ B') : cubeDensity B ≤ cubeDensity B' :=
   expect_le_expect fun x _ => by
     by_cases hx : x ∈ B
     · simp [hx, h hx]
     · simp only [hx, ↓reduceIte]
       split_ifs <;> norm_num
 
-theorem density_pos (h : B.Nonempty) : 0 < density B := by
+theorem cubeDensity_pos (h : B.Nonempty) : 0 < cubeDensity B := by
   classical
   obtain ⟨x, hx⟩ := h
-  rw [density_eq_card_div]
+  rw [cubeDensity_eq_card_div]
   exact div_pos (Nat.cast_pos.2 (card_pos.2 ⟨x, by simpa using hx⟩)) (by positivity)
 
-theorem density_diff (h : B ⊆ B') : density (B' \ B) = density B' - density B := by
-  simp only [density, ← expect_sub_distrib]
+theorem cubeDensity_diff (h : B ⊆ B') : cubeDensity (B' \ B) = cubeDensity B' - cubeDensity B := by
+  simp only [cubeDensity, ← expect_sub_distrib]
   refine expect_congr rfl fun x _ => ?_
   by_cases hx : x ∈ B
   · simp [hx, h hx]
@@ -211,11 +203,12 @@ theorem expect_pow_card_inter_le {p : ι → ℝ} (hp : ∀ i, p i ∈ Set.Icc 0
 `k` is nonzero on a fraction at least `2⁻ᵏ` of the cube. -/
 theorem one_div_two_pow_le_density_support {k : ℕ} {f : (ι → Bool) → ℝ}
     (hf : f ∈ lowDegree ℝ ι k) (ne : (Function.support f).Nonempty) :
-    1 / 2 ^ k ≤ density (Function.support f) := by
+    1 / 2 ^ k ≤ cubeDensity (Function.support f) := by
   classical
   obtain ⟨x, hx⟩ := ne
   have count := card_ne_zero_ge_of_mem_lowDegree hf ⟨x, hx⟩
-  rw [density_eq_card_div, le_div_iff₀ (by positivity), one_div, inv_mul_le_iff₀ (by positivity)]
+  rw [cubeDensity_eq_card_div, le_div_iff₀ (by positivity), one_div,
+    inv_mul_le_iff₀ (by positivity)]
   have hpow : (2 : ℝ) ^ Fintype.card ι ≤ 2 ^ k * 2 ^ (Fintype.card ι - k) := by
     rw [← pow_add]
     exact pow_le_pow_right₀ one_le_two (by omega)

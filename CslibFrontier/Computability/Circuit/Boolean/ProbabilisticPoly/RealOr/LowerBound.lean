@@ -197,7 +197,7 @@ theorem le_degree_of_one_scale {P : ProbPoly ℝ (Fin n)} (hdeg : P.DegreeLe d)
     ext x
     simp [Function.mem_support]
   rw [huniform, huniform, hone] at rare
-  rw [density_eq_card_div, Fintype.card_fin, hsupp] at common
+  rw [cubeDensity_eq_card_div, Fintype.card_fin, hsupp] at common
   have : 1 / 2 ^ d ≤ ε * 2.5 := by linarith
   rw [← logb_div (by positivity) (by norm_num), logb_le_iff_le_rpow one_lt_two (by positivity),
     rpow_natCast, div_div, one_div_le (by positivity) (by positivity)]

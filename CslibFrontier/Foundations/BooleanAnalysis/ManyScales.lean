@@ -26,13 +26,13 @@ zero on most inputs at many scales at once. Modulo a prime this fails: the polyn
 The proof sets the variables to `0` in `m` random rounds, keeping a fraction `θ` each time
 (`CslibFrontier.Foundations.BooleanAnalysis.ManyScales.Lifetimes`). Most rounds are good
 (Lemma 5.3, `CslibFrontier.Foundations.BooleanAnalysis.ManyScales.Score`). In a good round the
-support of the polynomial has density at least `2^(1 - κ)` up to a loss `exp (-Y)`
+support of the polynomial has cubeDensity at least `2^(1 - κ)` up to a loss `exp (-Y)`
 (`Cslib.BitString.IsGoodRound.le_density_support`, Lemma 5.7): the union of the supports of the
 derivatives by the nearly durable sets is large by the Schwartz–Zippel lemma, and each later
 union is admissible, so it is smaller than the one before by at most the growth of its step. And
 the expected loss is at most `0.34 κ` whatever the degree (`Cslib.BitString.expect_totalLoss_le`,
 Lemma 5.6), by the growth of supports (Lemma 2.1) for the `O(κ b)` admissible unions of degree
-`O(κ b)` in step `b`, whose freed variables have density `θᵇ`.
+`O(κ b)` in step `b`, whose freed variables have cubeDensity `θᵇ`.
 
 This is Section 5 of [AnthropicCryptoNotes2026OrProbabilisticDegree].
 
@@ -67,19 +67,20 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι] {𝓑 : Finset (Set (ι → 
 /-- The largest factor by which a set in `𝓑` grows when the coordinates in `R` are freed, or `1`
 if `𝓑` is empty. -/
 noncomputable def maxGrowth (𝓑 : Finset (Set (ι → Bool))) (R : Finset ι) : ℝ :=
-  𝓑.fold max 1 fun B => density (cylinder B R) / density B
+  𝓑.fold max 1 fun B => cubeDensity (cylinder B R) / cubeDensity B
 
 theorem maxGrowth_pos (𝓑 : Finset (Set (ι → Bool))) (R : Finset ι) : 0 < maxGrowth 𝓑 R :=
   (lt_fold_max _).2 (.inl one_pos)
 
 theorem density_cylinder_le_maxGrowth {B : Set (ι → Bool)} (hB : B ∈ 𝓑) (ne : B.Nonempty)
-    (R : Finset ι) : density (cylinder B R) ≤ maxGrowth 𝓑 R * density B :=
-  (div_le_iff₀ (density_pos ne)).1 ((le_fold_max _).2 (.inr ⟨B, hB, le_rfl⟩))
+    (R : Finset ι) : cubeDensity (cylinder B R) ≤ maxGrowth 𝓑 R * cubeDensity B :=
+  (div_le_iff₀ (cubeDensity_pos ne)).1 ((le_fold_max _).2 (.inr ⟨B, hB, le_rfl⟩))
 
 theorem maxGrowth_le_sum (ne : ∀ B ∈ 𝓑, B.Nonempty) (R : Finset ι) :
-    maxGrowth 𝓑 R ≤ 1 + ∑ B ∈ 𝓑, (density (cylinder B R) / density B - 1) := by
-  have grows (B) (hB : B ∈ 𝓑) : 0 ≤ density (cylinder B R) / density B - 1 :=
-    sub_nonneg.2 ((one_le_div (density_pos (ne B hB))).2 (density_mono (subset_cylinder B R)))
+    maxGrowth 𝓑 R ≤ 1 + ∑ B ∈ 𝓑, (cubeDensity (cylinder B R) / cubeDensity B - 1) := by
+  have grows (B) (hB : B ∈ 𝓑) : 0 ≤ cubeDensity (cylinder B R) / cubeDensity B - 1 :=
+    sub_nonneg.2 ((one_le_div (cubeDensity_pos (ne B hB))).2
+      (cubeDensity_mono (subset_cylinder B R)))
   exact (fold_max_le _).2 ⟨by linarith [sum_nonneg grows], fun B hB => by
     linarith [single_le_sum grows hB]⟩
 
@@ -108,17 +109,18 @@ theorem expect_log_maxGrowth_le {k : ℕ} {η δ z : ℝ} {p : ι → ℝ}
     linarith
   calc (randomSubset p hp).expect (maxGrowth 𝓑)
       ≤ (randomSubset p hp).expect fun R =>
-          1 + ∑ B ∈ 𝓑, (density (cylinder B R) / density B - 1) :=
+          1 + ∑ B ∈ 𝓑, (cubeDensity (cylinder B R) / cubeDensity B - 1) :=
         FinDist.expect_mono _ (maxGrowth_le_sum fun B hB => (h B hB).1)
     _ ≤ exp δ + ∑ _B ∈ 𝓑, δ * exp δ := by
         rw [FinDist.expect_add, FinDist.expect_const, FinDist.expect_sum]
         refine add_le_add one_le (sum_le_sum fun B hB => tangent.trans' ?_)
         rw [FinDist.expect_sub, FinDist.expect_const]
         refine sub_le_sub_right ?_ 1
-        have hdiv : ((randomSubset p hp).expect fun R => density (cylinder B R) / density B) =
-            ((randomSubset p hp).expect fun R => density (cylinder B R)) / density B := by
+        have hdiv :
+            ((randomSubset p hp).expect fun R => cubeDensity (cylinder B R) / cubeDensity B) =
+            ((randomSubset p hp).expect fun R => cubeDensity (cylinder B R)) / cubeDensity B := by
           simp only [div_eq_mul_inv, FinDist.expect_mul_const]
-        rw [hdiv, div_le_iff₀ (density_pos (h B hB).1), ← hδ]
+        rw [hdiv, div_le_iff₀ (cubeDensity_pos (h B hB).1), ← hδ]
         exact expect_density_cylinder_le (h B hB).2 hη hp hpη
     _ = exp δ * (1 + #𝓑 * δ) := by rw [sum_const, nsmul_eq_mul]; ring
     _ ≤ exp (δ + z) := by
@@ -230,11 +232,11 @@ theorem admissible_of_best (hb : 0 < b)
     ⟨_, lowDegree_mono (by have := Nat.le_mul_of_pos_right κ hb; omega)
       (deriv_mem_lowDegree_of_mem_candidates best hW), rfl⟩
 
-/-- **Lemma 5.7.** In a good round, the support has density at least `2^(1 - κ)` times
+/-- **Lemma 5.7.** In a good round, the support has cubeDensity at least `2^(1 - κ)` times
 `exp (-Y)`, where `Y` is the total loss. -/
 theorem IsGoodRound.le_density_support (good : IsGoodRound κ Q life) (hκ : 0 < κ) {m : ℕ}
     (bounded : ∀ i, life i ≤ m) :
-    2 / 2 ^ κ * exp (-totalLoss κ Q life m) ≤ density (support Q.eval) := by
+    2 / 2 ^ κ * exp (-totalLoss κ Q life m) ≤ cubeDensity (support Q.eval) := by
   obtain ⟨S, hS, top, nearly_durable⟩ := good
   let D := durability κ life S
   have best (S') (hS' : S' ∈ Q.monomials) : #S' + durability κ life S' < 2 * D + κ := by
@@ -242,7 +244,7 @@ theorem IsGoodRound.le_density_support (good : IsGoodRound κ Q life) (hκ : 0 <
     simp only [score] at this
     omega
   let B (b : ℕ) := derivUnion κ Q (afterRounds b life) (D - κ * b)
-  have first : 2 / 2 ^ κ ≤ density (B 0) := by
+  have first : 2 / 2 ^ κ ≤ cubeDensity (B 0) := by
     have hW := filter_mem_candidates (le_refl D) 0
     calc (2 / 2 ^ κ : ℝ) = 1 / 2 ^ (2 * (κ * 0) + κ - 1) := by
           rw [mul_zero, mul_zero, zero_add, pow_sub₀ _ two_ne_zero (Nat.succ_le_of_lt hκ)]
@@ -250,21 +252,22 @@ theorem IsGoodRound.le_density_support (good : IsGoodRound κ Q life) (hκ : 0 <
           norm_num
       _ ≤ _ := one_div_two_pow_le_density_support (deriv_mem_lowDegree_of_mem_candidates best hW)
           (Q.support_deriv_nonempty hS (filter_subset _ S))
-      _ ≤ density (B 0) := density_mono fun _ hx => ⟨_, hW, hx⟩
-  have step (b : ℕ) : density (B b) * exp (-loss κ Q life (b + 1)) ≤ density (B (b + 1)) := by
+      _ ≤ cubeDensity (B 0) := cubeDensity_mono fun _ hx => ⟨_, hW, hx⟩
+  have step (b : ℕ) :
+      cubeDensity (B b) * exp (-loss κ Q life (b + 1)) ≤ cubeDensity (B (b + 1)) := by
     have admissible := admissible_of_best b.succ_pos best hS le_rfl
     rw [loss, exp_neg, exp_log (maxGrowth_pos _ _), mul_inv_le_iff₀ (maxGrowth_pos _ _),
       mul_comm]
-    exact (density_mono (derivUnion_subset_cylinder κ Q life D b)).trans
+    exact (cubeDensity_mono (derivUnion_subset_cylinder κ Q life D b)).trans
       (density_cylinder_le_maxGrowth (mem_admissibleUnions.2 ⟨_, admissible, rfl⟩)
         admissible.nonempty _)
-  have chain (b : ℕ) : 2 / 2 ^ κ * exp (-totalLoss κ Q life b) ≤ density (B b) := by
+  have chain (b : ℕ) : 2 / 2 ^ κ * exp (-totalLoss κ Q life b) ≤ cubeDensity (B b) := by
     induction b with
     | zero => simpa [totalLoss] using first
     | succ b ih =>
       rw [totalLoss, sum_Icc_succ_top b.succ_pos, neg_add, exp_add, ← mul_assoc]
       exact (mul_le_mul_of_nonneg_right ih (exp_pos _).le).trans (step b)
-  exact (chain m).trans (density_mono (derivUnion_subset_support bounded))
+  exact (chain m).trans (cubeDensity_mono (derivUnion_subset_support bounded))
 
 /-! ### Many scales -/
 
@@ -368,7 +371,7 @@ theorem le_prob_scaleMixture {f : (ι → Bool) → ℝ} (hf : f ∈ lowDegree �
         (afterRounds ((ω.2 : ℕ) + 1) fun i => (ω.1 i : ℕ))) :
       2 / 2 ^ κ * exp (-totalLoss κ (P.atRound (fun i => (ω.1 i : ℕ)) ((ω.2 : ℕ) + 1))
         (afterRounds ((ω.2 : ℕ) + 1) fun i => (ω.1 i : ℕ)) m) ≤
-        density (support (P.atRound (fun i => (ω.1 i : ℕ)) ((ω.2 : ℕ) + 1)).eval) :=
+        cubeDensity (support (P.atRound (fun i => (ω.1 i : ℕ)) ((ω.2 : ℕ) + 1)).eval) :=
     good.le_density_support hκ fun i =>
       (afterRounds_le _ _ i).trans (Nat.lt_succ_iff.1 (ω.1 i).isLt)
   calc (1.8 / 3 ^ κ : ℝ) = 2 / 2 ^ κ * (2 / 3) ^ κ * 0.9 := by
@@ -379,9 +382,9 @@ theorem le_prob_scaleMixture {f : (ι → Bool) → ℝ} (hf : f ∈ lowDegree �
         gcongr
         exact exp_mul_le_two_thirds_pow κ
     _ ≤ experiment.expect fun ω =>
-          density (support (P.atRound (fun i => (ω.1 i : ℕ)) ((ω.2 : ℕ) + 1)).eval) :=
+          cubeDensity (support (P.atRound (fun i => (ω.1 i : ℕ)) ((ω.2 : ℕ) + 1)).eval) :=
         mul_exp_le_expect (by positivity) (by positivity) (fun _ => totalLoss_nonneg _ _ _ _)
-          (fun _ => density_nonneg _) mostly_good small_loss large_support
+          (fun _ => cubeDensity_nonneg _) mostly_good small_loss large_support
     _ = (scaleMixture ι m).prob fun x => P.eval x ≠ 0 := by
         rw [FinDist.expect_prod, FinDist.expect_comm, scaleMixture, FinDist.prob_bind]
         exact FinDist.expect_congr _ fun j => expect_density_atRound P (j := (j : ℕ) + 1) j.isLt

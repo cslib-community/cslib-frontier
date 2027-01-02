@@ -16,7 +16,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.ManyScales.Score
 Each variable survives each round independently with probability `θ = 2⁻²⁴`
 (`Cslib.BitString.keptFraction`), so its lifetime is geometric. Here lifetimes are cut off at
 the number `m` of rounds (`Cslib.BitString.lifetimeDist`), which changes neither the law of the
-set of variables left in round `j ≤ m` nor the bound `θᵇ` on the density of the set of variables
+set of variables left in round `j ≤ m` nor the bound `θᵇ` on the cubeDensity of the set of variables
 that survive exactly `b` more rounds.
 
 Two facts about random lifetimes are used. A uniform point of the cube of round `j` has
@@ -196,11 +196,11 @@ theorem expect_lifetimes_le {j b : ℕ} (hb : 0 < b) {c : ℝ}
   congr 1
 
 /-- A uniform point of the cube of round `j ≤ m` has independent bits, each set with probability
-`θʲ / 2`: the expected density of the support of the polynomial of round `j` is the probability
+`θʲ / 2`: the expected cubeDensity of the support of the polynomial of round `j` is the probability
 that the polynomial is nonzero at such a point. -/
 theorem expect_density_atRound (P : Multilinear ι) {j : ℕ} (h : j ≤ m) :
     ((lifetimes ι m).expect fun L =>
-      density (Function.support (P.atRound (fun i => (L i : ℕ)) j).eval)) =
+      cubeDensity (Function.support (P.atRound (fun i => (L i : ℕ)) j).eval)) =
       (FinDist.pi fun _ : ι => FinDist.coin (keptFraction ^ j / 2)
         (by have := keptFraction_pow_mem_Icc j; linarith [this.1])
         (by have := keptFraction_pow_mem_Icc j; linarith [this.2])).prob
@@ -227,10 +227,10 @@ theorem expect_density_atRound (P : Multilinear ι) {j : ℕ} (h : j ≤ m) :
       linarith
     · simpa using htrue
   have hdens (L : ι → Fin (m + 1)) :
-      density (Function.support (P.atRound (fun i => (L i : ℕ)) j).eval) =
+      cubeDensity (Function.support (P.atRound (fun i => (L i : ℕ)) j).eval) =
         (FinDist.pi fun _ : ι => FinDist.uniform ℝ Bool).expect fun y =>
           if P.eval (fun i => f (L i, y i)) ≠ 0 then 1 else 0 := by
-    rw [FinDist.expect_pi_uniform, density]
+    rw [FinDist.expect_pi_uniform, cubeDensity]
     refine expect_congr rfl fun y _ => ?_
     simp only [Function.mem_support, Multilinear.atRound, Multilinear.eval_restrict, f,
       mem_filter, mem_univ, true_and]

@@ -24,7 +24,7 @@ import Mathlib.Order.Minimal
 # Supports of low degree grow slowly
 
 Free each coordinate of the cube independently with probability at most `η`. The cylinder of a
-support `B` of degree `k` along the freed coordinates then has expected density at most
+support `B` of degree `k` along the freed coordinates then has expected cubeDensity at most
 `exp (3 k η^(1/3))` times that of `B` (`Cslib.BitString.expect_density_cylinder_le`), whatever
 the number of variables. Equivalently, the chance of an *escape*, that a uniform point is a zero
 of a real polynomial of degree `k` which can be made nonzero by changing only freed coordinates,
@@ -33,9 +33,9 @@ is at most `3 k η^(1/3)` (`Cslib.BitString.escapeProb_le`). Modulo a prime both
 
 The proof compares two bounds on the prediction function `g(x) = ‖Π_B vₓ‖²` of
 `CslibFrontier.Foundations.BooleanAnalysis.SupportGrowth.Prediction`. Its mean is little more
-than the density of `B` (Lemma 4.2), because the values on `B` of a polynomial `q` of degree `j`
+than the cubeDensity of `B` (Lemma 4.2), because the values on `B` of a polynomial `q` of degree `j`
 are recorded in the product `Q q`, which has degree `j + k` and lives on `B`, so they carry at
-most a fraction of the dimension proportional to the density of `B` (Lemma 4.1, the *affine
+most a fraction of the dimension proportional to the cubeDensity of `B` (Lemma 4.1, the *affine
 Hilbert function* bound `Cslib.BitString.hilbert_le`). And `g` is large wherever an escape is
 likely (Lemma 4.3), because an escape offers a route of at most `k` flips into `B`, and two
 independent routes overlap little.
@@ -113,7 +113,7 @@ theorem sq_apply_le_of_mem_lowDegree {q : (ι → Bool) → ℝ} (hq : q ∈ low
 
 /-- **Lemma 4.1.** For a support `B` of degree `k`, `hⱼ ≤ μ(B) N_{j+k}`. -/
 theorem hilbert_le (hB : IsSupport k B) (j : ℕ) :
-    (hilbert B j : ℝ) ≤ density B * #{S : Finset ι | #S ≤ j + k} := by
+    (hilbert B j : ℝ) ≤ cubeDensity B * #{S : Finset ι | #S ≤ j + k} := by
   classical
   obtain ⟨Q, hQ, rfl⟩ := hB
   -- The product `Q q` is zero exactly when `q` vanishes on `B`, so `Q 𝒫ⱼ` has dimension `hⱼ`.
@@ -142,7 +142,7 @@ theorem hilbert_le (hB : IsSupport k B) (j : ℕ) :
           have := sq_apply_le_of_mem_lowDegree (mul_mem_lowDegree hq hQ) x
           simpa [timesQ, mul_comm] using this
     _ = _ := by
-        rw [← sum_mul, density, Fintype.expect_eq_sum_div_card, Fintype.card_fun,
+        rw [← sum_mul, cubeDensity, Fintype.expect_eq_sum_div_card, Fintype.card_fun,
           Fintype.card_bool]
         push_cast
         ring
@@ -216,14 +216,14 @@ private theorem hasSum_partial_sums {α : Type*} [Fintype α] (h0 : 0 ≤ t) (h1
 
 /-- **Lemma 4.2.** For a support of degree `k`, the mean of `g` is at most `μ(B) / tᵏ`. -/
 theorem expect_explained_le (hB : IsSupport k B) (h0 : 0 < t) (h1 : t < 1) :
-    (𝔼 x, explained t B x) ≤ density B / t ^ k := by
+    (𝔼 x, explained t B x) ≤ cubeDensity B / t ^ k := by
   have by_parts : ∑ S, t ^ #S * projDiag (revealed t B) S ≤
-      ∑ S : Finset ι, t ^ (#S - k) * density B := by
+      ∑ S : Finset ι, t ^ (#S - k) * cubeDensity B := by
     refine hasSum_le (fun j => ?_) (hasSum_partial_sums h0.le h1 card _)
       (hasSum_partial_sums h0.le h1 (#· - k) _)
     refine mul_le_mul_of_nonneg_left ?_ (mul_nonneg (sub_nonneg.2 h1.le) (pow_nonneg h0.le j))
     calc ∑ S with #S ≤ j, projDiag (revealed t B) S ≤ hilbert B j := partial_trace_le h0 B j
-      _ ≤ density B * #{S : Finset ι | #S ≤ j + k} := hilbert_le hB j
+      _ ≤ cubeDensity B * #{S : Finset ι | #S ≤ j + k} := hilbert_le hB j
       _ = _ := by
           rw [sum_const, nsmul_eq_mul, mul_comm]
           congr 3
@@ -238,10 +238,10 @@ theorem expect_explained_le (hB : IsSupport k B) (h0 : 0 < t) (h1 : t < 1) :
         exact expect_norm_sq_pointVec h0 _
     _ = (∑ S, t ^ #S * projDiag (revealed t B) S) / (1 + t) ^ Fintype.card ι := by
         simp only [fourierWeight, sum_div, div_mul_eq_mul_div]
-    _ ≤ (∑ S : Finset ι, t ^ #S / t ^ k * density B) / (1 + t) ^ Fintype.card ι :=
+    _ ≤ (∑ S : Finset ι, t ^ #S / t ^ k * cubeDensity B) / (1 + t) ^ Fintype.card ι :=
         div_le_div_of_nonneg_right (by_parts.trans (sum_le_sum fun S _ =>
-          mul_le_mul_of_nonneg_right (shift S) (density_nonneg B))) (by positivity)
-    _ = (∑ S : Finset ι, fourierWeight t S) * (density B / t ^ k) := by
+          mul_le_mul_of_nonneg_right (shift S) (cubeDensity_nonneg B))) (by positivity)
+    _ = (∑ S : Finset ι, fourierWeight t S) * (cubeDensity B / t ^ k) := by
         rw [sum_div, Finset.sum_mul]
         exact sum_congr rfl fun S _ => by rw [fourierWeight]; ring
     _ = _ := by rw [sum_fourierWeight h0, one_mul]
@@ -252,7 +252,7 @@ omit [Fintype ι] in
 /-- A minimal route to a support of degree `k` flips at most `k` coordinates: in coordinates
 centred at `x`, it is a minimal monomial of the polynomial. -/
 theorem exists_short_route [Finite ι] (hB : IsSupport k B) {x : ι → Bool} {R : Finset ι}
-    (hx : x ∈ cylinder B R) : ∃ S ⊆ R, #S ≤ k ∧ flipOn x S ∈ B := by
+    (hx : x ∈ cylinder B R) : ∃ S ⊆ R, #S ≤ k ∧ flipOn S x ∈ B := by
   have := Fintype.ofFinite ι
   obtain ⟨Q, hQ, rfl⟩ := hB
   obtain ⟨y, hy, agree⟩ := hx
@@ -264,9 +264,11 @@ theorem exists_short_route [Finite ι] (hB : IsSupport k B) {x : ι → Bool} {R
       ext z
       cases hz : z i <;> simp [bitVal, hz]
   obtain ⟨P, degree, centered⟩ := Multilinear.exists_eval_eq hcomp
-  have value (T : Finset ι) : Q (flipOn x T) = ∑ S with S ⊆ T, P.coeff S := by
+  have value (T : Finset ι) : Q (flipOn T x) = ∑ S with S ⊆ T, P.coeff S := by
     rw [← P.eval_indicator, centered]
-    rfl
+    congr 1
+    ext i
+    by_cases hi : i ∈ T <;> cases hx : x i <;> simp [flipOn_apply, hi, hx]
   obtain ⟨T, inside, rfl⟩ := exists_flipOn_eq agree
   rw [Function.mem_support, value] at hy
   obtain ⟨W, hW, monomial⟩ := exists_ne_zero_of_sum_ne_zero hy
@@ -280,7 +282,7 @@ theorem exists_short_route [Finite ι] (hB : IsSupport k B) {x : ι → Bool} {R
 
 /-- The estimate of `vₓ` along the route `S`. -/
 noncomputable def estimate (t : ℝ) (x : ι → Bool) (S : Finset ι) : EuclideanSpace ℝ (Finset ι) :=
-  (correlation t ^ #S)⁻¹ • pointVec t (flipOn x S)
+  (correlation t ^ #S)⁻¹ • pointVec t (flipOn S x)
 
 omit [Fintype ι] [DecidableEq ι] in
 theorem correlation_pos (h0 : 0 < t) (h1 : t < 1) : 0 < correlation t :=
@@ -297,10 +299,11 @@ theorem one_le_inv_correlation_sq (h0 : 0 < t) (h1 : t < 1) : 1 ≤ (correlation
 theorem inner_estimate (h0 : 0 < t) (h1 : t < 1) (x : ι → Bool) (S S' : Finset ι) :
     ⟪estimate t x S, estimate t x S'⟫ = (correlation t ^ 2)⁻¹ ^ #(S ∩ S') := by
   have ne := (correlation_pos h0 h1).ne'
-  have distance : #S + #S' = hammingDist (flipOn x S) (flipOn x S') + 2 * #(S ∩ S') := by
-    have differ : ({i | flipOn x S i ≠ flipOn x S' i} : Finset ι) = (S ∪ S') \ (S ∩ S') := by
+  have distance : #S + #S' = hammingDist (flipOn S x) (flipOn S' x) + 2 * #(S ∩ S') := by
+    have differ : ({i | flipOn S x i ≠ flipOn S' x i} : Finset ι) = (S ∪ S') \ (S ∩ S') := by
       ext i
-      by_cases h : i ∈ S <;> by_cases h' : i ∈ S' <;> simp [flipOn, h, h']
+      rw [Finset.mem_filter, flipOn_apply, flipOn_apply]
+      by_cases h : i ∈ S <;> by_cases h' : i ∈ S' <;> simp [h, h']
     rw [hammingDist, differ, two_mul, ← add_assoc, card_sdiff_add_card_eq_card inter_subset_union,
       card_union_add_card_inter]
   rw [estimate, estimate, real_inner_smul_left, real_inner_smul_right, inner_pointVec h0,
@@ -376,8 +379,8 @@ at most `η ≤ 1` enlarges a support `B` of degree `k` by an expected factor of
 `exp (3 k η^(1/3))`. -/
 theorem expect_density_cylinder_le (hB : IsSupport k B) (hη : η ∈ Set.Icc (0 : ℝ) 1)
     {p : ι → ℝ} (hp : ∀ i, p i ∈ Set.Icc 0 1) (hpη : ∀ i, p i ≤ η) :
-    ((randomSubset p hp).expect fun R => density (cylinder B R)) ≤
-      Real.exp (3 * k * η ^ (1 / 3 : ℝ)) * density B := by
+    ((randomSubset p hp).expect fun R => cubeDensity (cylinder B R)) ≤
+      Real.exp (3 * k * η ^ (1 / 3 : ℝ)) * cubeDensity B := by
   obtain rfl | pos := hη.1.eq_or_lt
   · rw [expect_randomSubset_of_forall_eq_zero hp fun i => le_antisymm (hpη i) (hp i).1]
     simp
@@ -396,22 +399,22 @@ theorem expect_density_cylinder_le (hB : IsSupport k B) (hη : η ∈ Set.Icc (0
           exact Real.self_le_sinh_iff.2 hs.le
       _ = s + 1 := by rw [← cube]; field_simp; ring
       _ ≤ Real.exp s := Real.add_one_le_exp s
-  have hswap : ((randomSubset p hp).expect fun R => density (cylinder B R)) =
+  have hswap : ((randomSubset p hp).expect fun R => cubeDensity (cylinder B R)) =
       𝔼 x, (randomSubset p hp).prob fun R => x ∈ cylinder B R := by
     classical
-    simp only [density, FinDist.prob_eq_expect_ite, FinDist.expect, mul_expect]
+    simp only [cubeDensity, FinDist.prob_eq_expect_ite, FinDist.expect, mul_expect]
     rw [expect_sum_comm]
-  calc ((randomSubset p hp).expect fun R => density (cylinder B R))
+  calc ((randomSubset p hp).expect fun R => cubeDensity (cylinder B R))
       = 𝔼 x, (randomSubset p hp).prob fun R => x ∈ cylinder B R := hswap
     _ ≤ 𝔼 x, Real.exp s ^ k * explained t B x := by
         refine expect_le_expect fun x _ => (prob_mem_cylinder_le hB h0 h1 hη.1 hp hpη x).trans ?_
         rw [inv_correlation_sq hs]
         exact mul_le_mul_of_nonneg_right (by gcongr) (sq_nonneg _)
-    _ ≤ Real.exp s ^ k * (density B / t ^ k) := by
+    _ ≤ Real.exp s ^ k * (cubeDensity B / t ^ k) := by
         rw [← mul_expect]
         gcongr
         exact expect_explained_le hB h0 h1
-    _ = Real.exp (3 * k * s) * density B := by
+    _ = Real.exp (3 * k * s) * cubeDensity B := by
         rw [show (3 * k : ℝ) = (3 * k : ℕ) by simp, Real.exp_natCast_mul, inv_pow, div_inv_eq_mul]
         ring
 
@@ -421,7 +424,7 @@ theorem expect_density_cylinder_le (hB : IsSupport k B) (hη : η ∈ Set.Icc (0
 and `f` can be made nonzero by changing coordinates in an `η`-random subset. -/
 noncomputable def escapeProb (f : (ι → Bool) → ℝ) (η : ℝ) (hη : η ∈ Set.Icc (0 : ℝ) 1) : ℝ :=
   (randomSubset (fun _ => η) fun _ => hη).expect fun R =>
-    density (cylinder (Function.support f) R \ Function.support f)
+    cubeDensity (cylinder (Function.support f) R \ Function.support f)
 
 /-- **Escapes are unlikely.** For a real function of degree at most `k` on the cube, the chance
 of an escape along an `η`-random subset is at most `3 k η^(1/3)`, whatever the number of
@@ -430,21 +433,21 @@ theorem escapeProb_le {f : (ι → Bool) → ℝ} (hf : f ∈ lowDegree ℝ ι k
     (hη : η ∈ Set.Icc (0 : ℝ) 1) : escapeProb f η hη ≤ 3 * k * η ^ (1 / 3 : ℝ) := by
   set δ := 3 * k * η ^ (1 / 3 : ℝ)
   set grown := (randomSubset (fun _ => η) fun _ => hη).expect fun R =>
-    density (cylinder (Function.support f) R)
+    cubeDensity (cylinder (Function.support f) R)
   have hδ : 0 ≤ δ := mul_nonneg (by positivity) (Real.rpow_nonneg hη.1 _)
-  have slow : Real.exp (-δ) * grown ≤ density (Function.support f) := by
+  have slow : Real.exp (-δ) * grown ≤ cubeDensity (Function.support f) := by
     rw [Real.exp_neg, inv_mul_le_iff₀ (Real.exp_pos δ)]
     exact expect_density_cylinder_le ⟨f, hf, rfl⟩ hη (fun _ => hη) fun _ => le_rfl
-  have hgrown : 0 ≤ grown := FinDist.expect_nonneg _ fun _ => density_nonneg _
-  calc escapeProb f η hη = grown - density (Function.support f) := by
-        simp only [escapeProb, density_diff (subset_cylinder _ _), FinDist.expect_sub,
+  have hgrown : 0 ≤ grown := FinDist.expect_nonneg _ fun _ => cubeDensity_nonneg _
+  calc escapeProb f η hη = grown - cubeDensity (Function.support f) := by
+        simp only [escapeProb, cubeDensity_diff (subset_cylinder _ _), FinDist.expect_sub,
           FinDist.expect_const, grown]
     _ ≤ δ * grown := by
         nlinarith [mul_le_mul_of_nonneg_right (Real.add_one_le_exp (-δ)) hgrown]
     _ ≤ δ := by
         refine mul_le_of_le_one_right hδ ?_
         calc grown ≤ (randomSubset (fun _ => η) fun _ => hη).expect fun _ => (1 : ℝ) :=
-              FinDist.expect_mono _ fun _ => density_le_one _
+              FinDist.expect_mono _ fun _ => cubeDensity_le_one _
           _ = 1 := FinDist.expect_const _ _
 
 end Cslib.BitString
