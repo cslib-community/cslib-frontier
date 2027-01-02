@@ -44,9 +44,10 @@ for arbitrary De Morgan Boolean circuits `Cslib.Circuits.Circuit Boolean.signatu
   `evalCt`, `evalErr`, `evalSim`:
   typed wire bundle and circuit-level homomorphic matrix, ciphertext, error, and trapdoor
   evaluators.
-* `Cslib.Crypto.AdvancedEnc.BGG14.canonModNat`, `flatGadgetEntryInt`, `tableMaxLen`:
-  shared canonical residue, gadget-entry, and table-encoding-length helpers reused by the
-  construction, sampling, and reduction modules.
+* `Cslib.Crypto.AdvancedEnc.BGG14.canonModNat`, `flatGadgetEntryInt`:
+  shared canonical residue and gadget-entry helpers reused by the construction, sampling,
+  and reduction modules (reusing `Cslib.LinearAlgebra.tableMaxLen` from
+  `RationalElimination.lean` for row-table encoding length bounds).
 * `Cslib.Crypto.AdvancedEnc.BGG14.EvalPkInput`, `EvalCtInput`, `EvalSimInput`,
   `evalPkExec`, `evalCtExec`, `evalSimExec`:
   executable `IntTable`/`List ℕ` evaluators with `enc_structure` polytime framing encodings.
@@ -594,11 +595,6 @@ theorem decodeModVec_encodeModVec {m q : ℕ} (hq : 1 ≤ q) (v : Fin m → ZMod
 /-- Entry `(i, c)` of the flattened `n × (n * w)` binary gadget matrix `G` over `ℤ`. -/
 @[expose] def flatGadgetEntryInt (w i c : ℕ) : ℤ :=
   if w = 0 then 0 else if i = c / w then ((2 ^ (c % w) : ℕ) : ℤ) else 0
-
-/-- Uniform bit-length upper bound for a well-formed `r × c` `IntTable` whose entries encode in
-at most `b` bits. -/
-@[expose] def tableMaxLen (r c b : ℕ) : ℕ :=
-  2 * r + 1 + (2 * c + 1 + r * (2 * (c * (2 * b + 1)) + 1))
 
 /-- `canonModNat q z` is always at most `q` (including `q = 0`). -/
 theorem canonModNat_le (q : ℕ) (z : ℤ) : canonModNat q z ≤ q := by

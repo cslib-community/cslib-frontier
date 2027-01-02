@@ -49,6 +49,8 @@ for exact rational elimination (`rationalElim`, `ratRref`, `ratRank`, `ratRowBas
   `Cslib.LinearAlgebra.BareissState.enc`, `Cslib.LinearAlgebra.RationalElimResult.enc`,
   `Cslib.LinearAlgebra.LinearSystemInput.enc`, `Cslib.LinearAlgebra.LinearSolveResult.enc`:
   structured multi-tape binary encodings via `enc_structure`.
+* `Cslib.LinearAlgebra.tableMaxLen`: uniform bit-length upper bound for a well-formed `r × c`
+  `RowTable` (`IntTable` or `RatTable`) whose entries encode in at most `b` bits.
 
 ## Main results
 
@@ -225,6 +227,12 @@ theorem length_encList_rows_le {α : Type} [Zero α] {encA : α ↪ List Bool}
   obtain ⟨i, j, hi, hj, heq⟩ := Cslib.RowTable.exists_entry_eq_of_mem hrow hx
   exact heq ▸ hb i (hwf.1 ▸ hi) j (hrl ▸ hj)
 
+/-- Uniform bit-length upper bound for a well-formed `r × c` `RowTable` (`IntTable` or
+`RatTable`) whose entries encode in at most `b` bits under `encUnary` dimensions and framed
+`encList (encList _)` rows. -/
+@[expose] def tableMaxLen (r c b : ℕ) : ℕ :=
+  2 * r + 1 + (2 * c + 1 + r * (2 * (c * (2 * b + 1)) + 1))
+
 /-- Upper bound on `(IntTable.enc T).length` for a well-formed `IntTable` from a uniform
 entry-encoding length bound `b`. -/
 theorem IntTable.length_enc_le {T : IntTable} (hwf : T.WellFormed) {b : ℕ}
@@ -320,7 +328,7 @@ private theorem length_encIntBin_of_natAbs_le {z : ℤ} {S : ℕ} (hz : |z| ≤ 
 
 private def bareissStateSizeBound (m n sB : ℕ) : ℕ :=
   let sS := (m + 1) * (m + 1 + (sB + 1)) + 2
-  2 * (2 * m + 1 + (2 * n + 1 + m * (2 * (n * (2 * (sS + 1) + 1)) + 1))) + 1 +
+  2 * tableMaxLen m n (sS + 1) + 1 +
     (2 * (sS + 1) + 1 + (2 * (m * (2 * m + 1)) + 1 + m * (2 * n + 1)))
 
 private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : BareissState}
@@ -343,9 +351,7 @@ private theorem length_encBareissState_le_of_inv {T : IntTable} {c : ℕ} {st : 
           Nat.add_le_add_right (Nat.mul_le_mul h4 (Nat.add_le_add h2 h3)) 2
   have hbd := bareissInv_entry_bound hinv hB
   have hwf := hinv.wellFormed
-  have htable_enc : (IntTable.enc st.table).length ≤
-      2 * T.numRows + 1 +
-        (2 * T.numCols + 1 + T.numRows * (2 * (T.numCols * (2 * (sS + 1) + 1)) + 1)) := by
+  have htable_enc : (IntTable.enc st.table).length ≤ tableMaxLen T.numRows T.numCols (sS + 1) := by
     have h := IntTable.length_enc_le hwf (b := sS + 1) fun ri hri ci hci =>
       (length_encIntBin_of_natAbs_le
         (hbd.1 ⟨ri, hinv.dims.1 ▸ hri⟩ ⟨ci, hinv.dims.2 ▸ hci⟩)).trans
@@ -488,7 +494,7 @@ private theorem bareissElimCols_poly_of_bound {γ : Type} {encIn : γ ↪ List B
   unfold bareissElimCols bareissInit
   have hpoly_bound : PolyBounded (fun x => (encIn x).length)
       (fun x => bareissStateSizeBound (toTable x).numRows (toTable x).numCols (B x).size) := by
-    growth_poly
+    growth_poly [tableMaxLen]
   refine (ComputableInPolyTime.foldlWith_spec
     (encP := encBool) (encA := encUnary) (encB := BareissState.enc)
     (par := fun _ => false) (list := fun x => List.range (colLimit x))

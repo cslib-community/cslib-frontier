@@ -19,7 +19,7 @@ from `OperatorScaling.lean`, `OperatorScalingDecision.lean`, and `Noncommutative
 together with a separate independent-formulation entry
 (`noncomm-int-formula-matrix-finite-eval-full-rank-in-p`, `original := true`,
 `review := .recorded`) for the finite matrix-evaluation full-rank decision problem on square
-integer division-free formula matrices inspired by GGOW Appendix A.2.
+integer division-free formula matrices inspired by GGOW Appendix A.2 (pp. 59-61).
 
 ## References
 
@@ -85,9 +85,9 @@ register_result "noncomm-int-formula-matrix-finite-eval-full-rank-in-p" where
   original := true
   sources := [
     { paper := GargGurvitsOliveiraWigderson2020,
-      theorem := "Appendix A.2 and Theorem A.4 (motivating background; free-skew-field rank of \
-        rational formula matrices is not proved here)",
-      locator := "arXiv:1511.03730v4, pp. 60-61" }
+      theorem := "Appendix A.2 and Theorem A.4 (motivating background; exact free-skew-field rank \
+        of rectangular matrices of noncommutative polynomials over ℚ is not proved here)",
+      locator := "arXiv:1511.03730v4, pp. 59-61" }
   ]
   theorems := [
     noncommFormulaMatrixFullRank_mem_P
@@ -109,11 +109,13 @@ register_result "noncomm-int-formula-matrix-finite-eval-full-rank-in-p" where
     bridge (exists_det_higmanLinearize_toMatrices_ne_zero_iff) and BlowUpRegularity, together \
     with one-direction vanishing noncommPolynomial singularity corollaries. Encodes dim, numVars, \
     and RPN token kinds/variable indices in unary (encUnary) and integer constants in binary \
-    (encIntBin). Two explicit differences from GGOW Theorem A.4 (arXiv:1511.03730v4, pp. 60-61, \
-    SHA-256 f840d941bc2a1e3fdda124c784eca6a70d8f6a32ef5ae678e486a0c3c5d6ea20; paywalled FoCM 2020 \
-    not directly inspected): (1) this tests finite rational matrix-evaluation invertibility \
-    rather than computing rank over Cohn's universal free skew field (the free-skew-field rank \
-    correspondence is outside scope), and (2) inputs are restricted to square matrices of \
-    division-free formulas with integer coefficients rather than general rational formula \
-    matrices with rational coefficients, division gates, or rectangular dimensions (GGOW Lemma \
-    A.3 / Algorithm 5)."
+    (encIntBin). Three explicit differences from GGOW Appendix A.2, Lemma A.3, Algorithm 5, and \
+    Theorem A.4 (arXiv:1511.03730v4, pp. 59-61, SHA-256 \
+    f840d941bc2a1e3fdda124c784eca6a70d8f6a32ef5ae678e486a0c3c5d6ea20; paywalled FoCM 2020 not \
+    directly inspected): (1) square shape rather than rectangular matrices, (2) integer \
+    coefficients rather than rational coefficients over ℚ, and (3) finite rational \
+    matrix-evaluation full-rank decision rather than computing exact rank over Cohn's universal \
+    free skew field (the free-skew-field rank correspondence is outside scope). Appendix A.2 and \
+    Theorem A.4 already use division-free formulas for noncommutative polynomials over ℚ (via \
+    Appendix A.1, Definition A.1 and Proposition A.2, p. 57), whereas the paper's \
+    rational-expression identity test with division is Corollary 1.10 (p. 8)."
