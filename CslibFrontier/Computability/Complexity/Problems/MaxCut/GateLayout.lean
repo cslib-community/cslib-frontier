@@ -76,11 +76,11 @@ theorem gateSlot_eq_iff {copy other : Bool} {i j s t : ℕ} (hs : s < 64) (ht : 
   · rintro ⟨rfl, rfl, rfl⟩
     rfl
 /-- The shared wire label for a circuit address, including pins and gates. -/
-private def cutWire (copy : Bool) (address : ℕ) : ℕ :=
+def cutWire (copy : Bool) (address : ℕ) : ℕ :=
   gateSlot copy address 0
 
 /-- Wires occupy slot zero in their owner block. -/
-private theorem cutWire_eq_gateSlot (copy : Bool) (address : ℕ) :
+theorem cutWire_eq_gateSlot (copy : Bool) (address : ℕ) :
     cutWire copy address = gateSlot copy address 0 := by
   simp only [cutWire]
 
@@ -234,7 +234,11 @@ private def monitorHeadEdges (copy : Bool) (rows : ℕ) : List WeightedEdge :=
   [⟨head, 0, 2 * w⟩, ⟨head, 1, w⟩]
 
 /-- The selector at the end of the copy's own monitor chain. -/
-private def cutSelector (copy : Bool) : ℕ := 2 + 2 * copy.toNat
+def cutSelector (copy : Bool) : ℕ := 2 + 2 * copy.toNat
+
+/-- The two selectors occupy global labels 2 and 4. -/
+theorem cutSelector_eq (copy : Bool) : cutSelector copy = 2 + 2 * copy.toNat := by
+  simp only [cutSelector]
 
 /-- The vertices of the bottom pair and its already allocated boundary ports. -/
 private def cutTailLabel (copy : Bool) : MonitorTailVertex → ℕ
