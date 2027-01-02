@@ -48,7 +48,7 @@ This module proves that `BrouwerF1` (the `d`-dimensional discrete Brouwer proble
 * `Cslib.Complexity.Sperner2D_searchReducible_BrouwerF1`: polynomial-time search reduction from
   `Sperner2D` to `BrouwerF1` ([ChenDengTeng2009], Section 7.2).
 * `Cslib.Complexity.BrouwerF1_searchHard`: `BrouwerF1` is `PPAD`-hard ([ChenDengTeng2009],
-  Theorem 4.6 for `f₁ = 3`, `PPAD`-hardness direction).
+  Theorem 4.6 for `f₁ = 3`, hardness direction in the three-bit presentation of Section 8).
 
 ## References
 
@@ -1209,9 +1209,9 @@ theorem Sperner2D_searchReducible_BrouwerF1 :
     exact Fin.ext (by simpa using hval)
   exact extractSperner2D_spec hqIdx fun _ _ => rfl
 
-/-- `BrouwerF1` is `PPAD`-hard under polynomial-time search reductions ([ChenDengTeng2009],
-Theorem 4.6 for `f₁ = 3`). This establishes the `PPAD`-hardness direction; membership in `PPAD`
-and `PPAD`-completeness are proved separately. -/
+/-- `BrouwerF1` is `PPAD`-hard under polynomial-time search reductions. This is the hardness
+direction of [ChenDengTeng2009], Theorem 4.6 for `f₁ = 3`, in Section 8's three-bit circuit
+presentation. Membership in `PPAD` and `PPAD`-completeness are proved separately. -/
 theorem BrouwerF1_searchHard : SearchHard @PPAD encBrouwerF1 BrouwerF1 :=
   Sperner2D_searchHard.trans Sperner2D_searchReducible_BrouwerF1
 

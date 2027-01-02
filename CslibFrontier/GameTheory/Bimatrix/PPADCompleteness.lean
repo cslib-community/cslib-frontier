@@ -44,7 +44,8 @@ Theorem 5.2) together with bit-truncation approximation of exact Nash equilibria
 ## Main results
 
 * `Cslib.Complexity.BrouwerF1_mem_PPAD`, `Cslib.Complexity.BrouwerF1_searchComplete`:
-  `BrouwerF1` is `PPAD`-complete ([ChenDengTeng2009], Theorem 4.6 for `f₁ = 3`).
+  `BrouwerF1` is `PPAD`-complete ([ChenDengTeng2009], Theorem 4.6 for `f₁ = 3` in the
+  three-bit presentation of Section 8).
 * `Cslib.Complexity.Poly3GCircuit_searchHard`, `Cslib.Complexity.Poly3GCircuit_searchComplete`:
   `Poly3GCircuit` is `PPAD`-complete ([ChenDengTeng2009], Lemmas 5.6-5.7).
 * `Cslib.GameTheory.BimatrixCode.BimatrixNash_searchHard`,
@@ -97,7 +98,8 @@ open Cslib.GameTheory.BimatrixCode
 theorem BrouwerF1_mem_PPAD : BrouwerF1 ∈ PPAD encBrouwerF1 :=
   BrouwerF1_searchReducible_Poly3GCircuit.mem_PPAD BrouwerF1_mem_FNP Poly3GCircuit_mem_PPAD
 
-/-- **`BrouwerF1` is `PPAD`-complete** ([ChenDengTeng2009], Theorem 4.6 for `f₁ = 3`). -/
+/-- **`BrouwerF1` is `PPAD`-complete** ([ChenDengTeng2009], Theorem 4.6 for `f₁ = 3` in the
+three-bit circuit presentation of Section 8). -/
 theorem BrouwerF1_searchComplete : SearchComplete @PPAD encBrouwerF1 BrouwerF1 :=
   ⟨BrouwerF1_mem_PPAD, BrouwerF1_searchHard⟩
 
