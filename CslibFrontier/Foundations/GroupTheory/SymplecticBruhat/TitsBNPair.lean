@@ -37,8 +37,8 @@ exchange lemma, and the parabolic subgroup lattice order-isomorphism
 * `titsStandardParabolicOrderIso_apply`, `mem_titsStandardParabolic_iff`: unfolding specs for
   standard parabolics and the lattice order-isomorphism.
 * `natCard_titsStandardParabolic`: there are exactly `2 ^ |S|` subgroups containing `B`.
-* `tits_sup_normal_eq_standardParabolic`: every normal subgroup `M ⊴ G` satisfies `B ⊔ M = P_J`
-  for some `J : Set S`.
+* `tits_sup_eq_standardParabolic`: every subgroup `M ≤ G` satisfies `B ⊔ M = P_J` for some
+  `J : Set S`.
 
 ## Implementation notes
 
@@ -846,10 +846,9 @@ theorem natCard_titsStandardParabolic (hBN : IsTitsBNPair B N S) [Fintype S] :
   rw [Nat.card_congr (titsStandardParabolicOrderIso hBN).toEquiv.symm, Nat.card_eq_fintype_card,
     Fintype.card_set]
 
-/-- Parabolic rigidity for normal subgroups: every normal `M ⊴ G` satisfies `B ⊔ M = P_J` for some
-`J : Set S`. -/
-theorem tits_sup_normal_eq_standardParabolic (hBN : IsTitsBNPair B N S)
-    (M : Subgroup G) (_ : M.Normal) :
+/-- Every subgroup `M ≤ G` satisfies `B ⊔ M = P_J` for some `J : Set S`. -/
+theorem tits_sup_eq_standardParabolic (hBN : IsTitsBNPair B N S)
+    (M : Subgroup G) :
     ∃ JM : Set S, B ⊔ M = titsStandardParabolic hBN JM :=
   ⟨(titsStandardParabolicOrderIso hBN).symm ⟨B ⊔ M, le_sup_left⟩,
     (congrArg Subtype.val

@@ -15,9 +15,6 @@ public import Mathlib.GroupTheory.Perm.Sign
 public import Mathlib.Logic.Equiv.Fin.Basic
 public import Mathlib.Order.Fin.Basic
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Data.Fintype.Sort
 import Mathlib.GroupTheory.Perm.Fin
 import Mathlib.Tactic.LinearCombination
 
@@ -183,11 +180,11 @@ theorem invariantWeight_union_cycleOf (σ : Perm α) {u : α} (hu : σ u ≠ u) 
     rw [← pow_mul, mul_comm, pow_mul, neg_one_sq, one_pow]
   linear_combination (-(sign (restrictTo σ B hB) : ℤ) * (-1) ^ B.card) * h2
 
-open Classical in
 /-- **The cancellation of the cycles not through `r`.** For a permutation without fixed points,
 the weights of the invariant sets avoiding `r` sum to `1` if the permutation is a single cycle and
 to `0` otherwise. -/
-theorem sum_invariantWeight (σ : Perm α) (hσ : ∀ a, σ a ≠ a) (r : α) :
+theorem sum_invariantWeight (σ : Perm α) (hσ : ∀ a, σ a ≠ a) (r : α)
+    [Decidable (σ.IsCycleOn _root_.Set.univ)] :
     ∑ B ∈ univ.filter (fun B : Finset α => r ∉ B), invariantWeight σ B =
       if σ.IsCycleOn _root_.Set.univ then 1 else 0 := by
   split_ifs with hcyc

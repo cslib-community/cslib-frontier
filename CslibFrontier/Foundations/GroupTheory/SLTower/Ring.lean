@@ -53,7 +53,8 @@ instance (m : ℕ) : Finite (R m) := by
 
 noncomputable instance (m : ℕ) : Fintype (R m) := Fintype.ofFinite _
 
-noncomputable instance (m : ℕ) : DecidableEq (R m) := Classical.decEq _
+/-- Scoped classical decidable equality for `R m`. -/
+noncomputable scoped instance (m : ℕ) : DecidableEq (R m) := Classical.decEq _
 
 /-- The class of a polynomial. -/
 noncomputable def mkR (m : ℕ) : (ZMod 2)[X] →+* R m :=

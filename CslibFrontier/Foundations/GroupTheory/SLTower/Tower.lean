@@ -36,8 +36,6 @@ namespace Cslib.SLTower
 
 open Finset
 
-attribute [-instance] Subtype.instBEq
-
 variable (h n : ℕ) [NeZero h]
 
 /-- **The tower.** -/
@@ -53,7 +51,7 @@ variable (h n : ℕ) [NeZero h]
   fE := instFintypeEE h2
   dE := instDecEE h2
   fV := instFintypeVV
-  dV := instDecVV
+  dV := fun _ _ => inferInstance
   fF := inferInstance
   dF := inferInstance
   fN := inferInstance

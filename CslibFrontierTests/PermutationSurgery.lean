@@ -26,6 +26,26 @@ example : Nat.card (OrbitOn (Equiv.swap (0 : Fin 4) 1 * Equiv.swap 0 1)
   simpa using card_orbitOn_swap_mul (Equiv.swap (0 : Fin 4) 1) (fun x => x.val < 2)
     (by decide +kernel) 0 1 (by decide) (by decide +kernel)
 
+example : Nat.card (OrbitOn (Equiv.Perm.CycleSurgery.splice (Equiv.swap (0 : Fin 4) 1) 0 1)
+      (extendedPredicate (fun x : Fin 4 => x.val < 2) ((0 : Fin 4).val < 2))) =
+    Nat.card (OrbitOn (Equiv.swap (0 : Fin 4) 1) (fun x : Fin 4 => x.val < 2)) + 1 := by
+  simpa using card_orbitOn_splice (Equiv.swap (0 : Fin 4) 1) (fun x => x.val < 2)
+    (by decide +kernel) 0 1 (by decide) (by decide +kernel)
+
+example : Nat.card (OrbitOn (Equiv.swap (0 : Fin 4) 1 * (1 : Equiv.Perm (Fin 4)))
+      (fun x : Fin 4 => x.val < 2)) + 1 =
+    Nat.card (OrbitOn (1 : Equiv.Perm (Fin 4)) (fun x : Fin 4 => x.val < 2)) := by
+  simpa using card_orbitOn_swap_mul_of_not_sameCycle (1 : Equiv.Perm (Fin 4))
+    (fun x => x.val < 2) (fun _ => Iff.rfl) 0 1 (by decide)
+    (fun h => (by decide : (0 : Fin 4) ≠ 1) (Equiv.Perm.sameCycle_one.mp h))
+
+example : Nat.card (OrbitOn ((1 : Equiv.Perm (Fin 4)) * Equiv.swap (0 : Fin 4) 1)
+      (fun x : Fin 4 => x.val < 2)) + 1 =
+    Nat.card (OrbitOn (1 : Equiv.Perm (Fin 4)) (fun x : Fin 4 => x.val < 2)) := by
+  simpa using card_orbitOn_mul_swap_of_not_sameCycle (1 : Equiv.Perm (Fin 4))
+    (fun x => x.val < 2) (fun _ => Iff.rfl) 0 1 (by decide)
+    (fun h => (by decide : (0 : Fin 4) ≠ 1) (Equiv.Perm.sameCycle_one.mp h))
+
 example : Equiv.Perm.Insertion.insertAfter (Equiv.refl (Fin 1)) 0 none = some 0 := by decide
 
 -- The two cuts give opposite block orders after erasing marker 3.

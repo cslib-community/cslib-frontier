@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Foundations.GroupTheory.Perm.CycleSurgery
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
-import Mathlib.Logic.Embedding.Set
 
 /-!
 # Complete permutation orbits on invariant subsets
@@ -176,14 +175,12 @@ theorem card_orbitOn_splice_unselected [DecidableEq α] (f : Perm α)
     ← unselected_splice_permCongr f p hp h k hh hk, CycleSurgery.card_orbits_permCongr,
     Nat.card_congr (subtypeOrbitEquiv f p hp)]
 
-open Classical in
 /-- Exact local face count for a cofacial splice in any invariant selection. -/
 theorem card_orbitOn_splice [Finite α] [DecidableEq α] (f : Perm α)
     (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a) (h k : α)
-    (hm : p h ↔ p k) (hc : f.SameCycle h k) :
+    (hm : p h ↔ p k) (hc : f.SameCycle h k) [Decidable (p h)] :
     Nat.card (OrbitOn (splice f h k) (extendedPredicate p (p h))) =
       Nat.card (OrbitOn f p) + if p h then 1 else 0 := by
-  classical
   by_cases hh : p h
   · simpa only [hh, ite_true] using
       card_orbitOn_splice_selected f p hp h k hh (hm.mp hh) hc
@@ -209,11 +206,10 @@ noncomputable def orbitOnEquiv {β : Type*}
 
 variable [Finite α] [DecidableEq α]
 
-open Classical in
 /-- An incoming swap at distinct same-cycle points adds one selected orbit in their invariant
 component, and retains every selected orbit outside that component. -/
 theorem card_orbitOn_swap_mul (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
-    (h k : α) (hne : h ≠ k) (hc : f.SameCycle h k) :
+    (h k : α) (hne : h ≠ k) (hc : f.SameCycle h k) [Decidable (p h)] :
     Nat.card (OrbitOn (swap h k * f) p) = Nat.card (OrbitOn f p) + if p h then 1 else 0 := by
   have hm : p h ↔ p k := Cslib.ForMathlib.Equiv.Perm.SameCycle.iff_of_forall_apply_iff hp hc
   let hp' : ∀ a, p ((swap h k * f) a) ↔ p a := fun a =>
@@ -271,13 +267,11 @@ theorem card_orbitOn_union {α : Type*} [Finite α] (f : Perm α) (p q : α → 
       Nat.card (OrbitOn f p) + Nat.card (OrbitOn f q) :=
   (Nat.card_congr (orbitOnUnionEquiv f p q hp hd)).trans Nat.card_sum
 
-open Classical in
 private theorem card_orbitOn_swap_join {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
-    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) (incoming : Bool) :
+    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) (incoming : Bool) [Decidable (p h)] :
     Nat.card (OrbitOn (if incoming then swap h k * f else f * swap h k) p) +
       (if p h then 1 else 0) = Nat.card (OrbitOn f p) := by
-  classical
   have hne : h ≠ k := fun he => hc (he ▸ Perm.SameCycle.rfl)
   have hs (a : α) : p (swap h k a) ↔ p a := Equiv.predicate_swap p h k hm a
   have hp' (a : α) : p ((if incoming then swap h k * f else f * swap h k) a) ↔ p a := by
@@ -313,22 +307,20 @@ private theorem card_orbitOn_swap_join {α : Type*} [Finite α] [DecidableEq α]
     rw [he, Nat.card_congr (subtypeOrbitEquiv f p hp)]
     simp only [hh, ite_false, Nat.add_zero]
 
-open Classical in
 /-- An incoming successor swap joining different cycles removes one selected complete
 orbit when both corners are selected; an unselected pair changes no selected orbit. -/
 theorem card_orbitOn_swap_mul_of_not_sameCycle {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
-    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) :
+    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) [Decidable (p h)] :
     Nat.card (OrbitOn (swap h k * f) p) + (if p h then 1 else 0) =
       Nat.card (OrbitOn f p) :=
   card_orbitOn_swap_join f p hp h k hm hc true
 
-open Classical in
 /-- The corresponding exact count for an outgoing successor swap. The old cycle relation
 and old corner membership determine the decrease, including singleton and empty cases. -/
 theorem card_orbitOn_mul_swap_of_not_sameCycle {α : Type*} [Finite α] [DecidableEq α]
     (f : Perm α) (p : α → Prop) (hp : ∀ a, p (f a) ↔ p a)
-    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) :
+    (h k : α) (hm : p h ↔ p k) (hc : ¬ f.SameCycle h k) [Decidable (p h)] :
     Nat.card (OrbitOn (f * swap h k) p) + (if p h then 1 else 0) =
       Nat.card (OrbitOn f p) :=
   card_orbitOn_swap_join f p hp h k hm hc false
