@@ -28,6 +28,11 @@ register_result "vadhan-exact-pairwise-hash" where
     Cslib.Probability.length_encPairwiseRequest_le,
     Cslib.Probability.evalPairwiseRequest_ofFn
   ]
+  review := .agentReviewed
+  reviewNote := "Independent source check by vadhan-pairwise-source at commit \
+    cd614bd9324126383cfdc4b9b81e5f5a8015b5b3, author-hosted published Dec 12 PDF, \
+    SHA-256 prefix bf2ce542. \
+    https://github.com/cslib-community/cslib-frontier/pull/26288#issuecomment-8308650204"
   scope := "For all input and output widths n and m, a uniform seed of max n m + m bits \
     selects an exact-width field multiplier and a short independent offset. The predicate \
     requires singleton output uniformity as well as joint uniformity at distinct inputs. \
