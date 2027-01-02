@@ -292,7 +292,8 @@ not verified; closing the setup gap is tracked in `#5293`): there exist reductio
 concrete `WithinDCRControl` security bound relative to `balancedModulusSetup` (the output law of
 `genBalancedModulus (max n 3)` conditioned on `GoodBalancedPair (max n 3)`, whereas
 [KatzLindell2020] states DCR relative to `GenModulus` itself) yields additive key-generation and
-dyadic-sampling error `((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n` in `optGameOn`. -/
+nontrivial-unit rejection-sampling error `((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n` in
+`optGameOn`. -/
 theorem indcpaControlWithin_nativePaillier :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∀ {ε : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0},
