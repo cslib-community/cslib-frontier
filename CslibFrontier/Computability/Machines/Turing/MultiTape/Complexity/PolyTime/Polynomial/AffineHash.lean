@@ -42,9 +42,13 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 /-- A request for one evaluation with a seed of exactly `max inputWidth outputWidth + outputWidth`
 bits, with the multiplier first and the offset last. -/
 structure PairwiseRequest where
+  /-- The bit width of the inputs in the hash family. -/
   inputWidth : ℕ
+  /-- The number of low field coordinates retained in each label. -/
   outputWidth : ℕ
+  /-- The full-width multiplier followed by the short offset, both constant-first. -/
   seed : BitString (max inputWidth outputWidth + outputWidth)
+  /-- The input word, read as binary polynomial coefficients in increasing degree. -/
   point : BitString inputWidth
 
 /-- Encode the widths in unary, followed by the seed and input as bit lists. -/
