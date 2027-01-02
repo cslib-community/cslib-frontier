@@ -13,7 +13,6 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Data.Finset.Card
 import Mathlib.Algebra.BigOperators.Ring.Finset
-import Mathlib.Algebra.CharP.Two
 import Mathlib.Data.ZMod.Basic
 
 /-!
