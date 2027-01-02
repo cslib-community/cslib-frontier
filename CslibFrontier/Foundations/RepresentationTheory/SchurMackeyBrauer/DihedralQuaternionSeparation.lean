@@ -41,7 +41,8 @@ Frobenius–Schur indicator of their unique `2`-dimensional irreducible represen
   `completeIrrepSystem_of_four_chars_and_2D` packages the shared irreducibility, pairwise
   non-isomorphism, and `∑ d_i ^ 2 = 8` completeness check once for both groups.
 * The shared `powZ4` helper constructs both 2D matrix representations and their traces from a
-  single order-4 generator `A` (`A * A = -1`) and anticommuting involution/reflection `B`.
+  single order-4 generator `A` (`A * A = -1`) and an anticommuting matrix `B` (`B * B = 1` for
+  `D_8`, `B * B = -1` for `Q_8`).
 * Squaring laws (`d8_sq`, `q8_sq`) let the Frobenius–Schur indicator sums evaluate uniformly without
   per-element case expansion.
 
@@ -154,19 +155,13 @@ private noncomputable def completeIrrepSystem_of_sum_sq_eq_card
   pairwise_noniso := hpw
   complete := completeIrrepSystem_of_sum_sq_eq_card_complete hcard rep hirred hpw hsum
 
-private def rep1D (χ : G →* K) : Representation K G (Fin 1 → K) where
-  toFun g := χ g • LinearMap.id
-  map_one' := by
-    rw [map_one, one_smul]
-    rfl
-  map_mul' g₁ g₂ := LinearMap.ext fun v => funext fun i => by
-    change χ (g₁ * g₂) * v i = χ g₁ * (χ g₂ * v i)
-    rw [map_mul, mul_assoc]
+private def rep1D (χ : G →* K) : Representation K G (Fin 1 → K) :=
+  (algebraMap K (Module.End K (Fin 1 → K))).toMonoidHom.comp χ
 
 private theorem repChar_rep1D (χ : G →* K) (g : G) :
     (rep1D χ).character g = χ g := by
-  change LinearMap.trace K (Fin 1 → K) (χ g • LinearMap.id) = χ g
-  simp [LinearMap.trace_id]
+  change LinearMap.trace K (Fin 1 → K) (algebraMap K (Module.End K (Fin 1 → K)) (χ g)) = χ g
+  simp [Module.algebraMap_end_eq_smul_id, LinearMap.trace_id]
 
 private theorem isIrred_rep1D (χ : G →* K) : (rep1D χ).IsIrreducible := by
   rw [isIrreducible_iff]
@@ -178,14 +173,8 @@ private theorem isIrred_rep1D (χ : G →* K) : (rep1D χ).IsIrreducible := by
     omega
 
 private def rep2D (M : G →* Matrix (Fin 2) (Fin 2) K) :
-    Representation K G (Fin 2 → K) where
-  toFun g := Matrix.mulVecLin (M g)
-  map_one' := LinearMap.ext fun v => by
-    change (M 1).mulVec v = v
-    rw [map_one, Matrix.one_mulVec]
-  map_mul' g₁ g₂ := LinearMap.ext fun v => by
-    change (M (g₁ * g₂)).mulVec v = (M g₁).mulVec ((M g₂).mulVec v)
-    rw [map_mul, Matrix.mulVec_mulVec]
+    Representation K G (Fin 2 → K) :=
+  Matrix.mulVecModuleEnd.comp M
 
 private theorem repChar_rep2D
     (M : G →* Matrix (Fin 2) (Fin 2) K) (g : G) :
@@ -352,32 +341,25 @@ private theorem powZ4_three {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) :
   change A ^ 3 = -A
   rw [pow_succ, sq, hA, neg_mul, one_mul]
 
-private theorem pow_mod_four {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) (n : ℕ) :
-    A ^ (n % 4) = A ^ n := by
-  have h4 : A ^ 4 = 1 := by
-    rw [show (4 : ℕ) = 2 + 2 by rfl, pow_add, sq, hA, neg_mul_neg, one_mul]
-  conv_rhs => rw [← Nat.div_add_mod n 4, pow_add, pow_mul, h4, one_pow, one_mul]
+private theorem pow_four_eq_one {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) :
+    A ^ 4 = 1 := by
+  rw [show (4 : ℕ) = 2 + 2 by rfl, pow_add, sq, hA, neg_mul_neg, one_mul]
 
 private theorem powZ4_add {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1) (a b : ZMod 4) :
     powZ4 A (a + b) = powZ4 A a * powZ4 A b := by
   dsimp only [powZ4]
-  rw [ZMod.val_add, pow_mod_four hA, pow_add]
+  rw [ZMod.val_add, ← pow_eq_pow_mod (a.val + b.val) (pow_four_eq_one hA), pow_add]
 
 private theorem powZ4_conj {A B : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1)
     (hAB : A * B = -(B * A)) (a : ZMod 4) :
     powZ4 A a * B = B * powZ4 A (-a) := by
-  have h3 : A * B = B * A ^ 3 := by
+  have h3 : SemiconjBy B (A ^ 3) A := by
+    change B * A ^ 3 = A * B
     rw [hAB, pow_succ, sq, hA, neg_mul, one_mul, mul_neg]
-  have hpow : ∀ n : ℕ, A ^ n * B = B * A ^ (3 * n) := fun n => by
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      rw [pow_succ', Matrix.mul_assoc, ih, ← Matrix.mul_assoc, h3, Matrix.mul_assoc, ← pow_add]
-      congr 2
-      omega
   have hmod : ∀ x : ZMod 4, (3 * x.val) % 4 = (-x).val := by decide
   dsimp only [powZ4]
-  rw [hpow, ← pow_mod_four hA (3 * a.val), hmod a]
+  rw [(h3.pow_right a.val).symm, ← pow_mul, pow_eq_pow_mod (3 * a.val) (pow_four_eq_one hA),
+    hmod a]
 
 private theorem trace_powZ4 {A : Matrix (Fin 2) (Fin 2) K} (hA : A * A = -1)
     (htrA : A 0 0 + A 1 1 = 0) (a : ZMod 4) :
