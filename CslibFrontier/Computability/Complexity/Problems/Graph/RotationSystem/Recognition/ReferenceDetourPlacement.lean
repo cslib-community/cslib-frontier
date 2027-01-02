@@ -201,8 +201,7 @@ theorem exists_reference_detour_placement {I : FixedRotationInput} (hI : Valid I
   classical
   let D := referenceDrawing I
   let E := Fin (subdivisionGraph I).edges.length
-  let F : E → Bool := fun e => ((subdivide I)[e.val]'(by
-    simpa only [subdivisionGraph, List.length_map] using e.isLt)).frozen
+  let F : E → Bool := fun e => ((subdivide I)[e.val]'(subdivision_edge_lt I e)).frozen
   let X := {e : E // z ∈ (D.route e).support}
   let : DecidableEq X := fun e f => Classical.propDecidable (e = f)
   let a : E → ℝ := fun e => (D.route e).start.re

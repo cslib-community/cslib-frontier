@@ -120,35 +120,6 @@ end Power
 
 /-! ### Digit sums -/
 
-/-- A number with digit sum at least `a * (q - 1) + b` is at least `(b + 1) * q ^ a - 1`. -/
-private theorem succ_mul_pow_le_of_le_sum_digits {q : ℕ} (hq : 1 < q) (a : ℕ) :
-    ∀ s b, a * (q - 1) + b ≤ (Nat.digits q s).sum → (b + 1) * q ^ a ≤ s + 1 := by
-  obtain ⟨p, rfl⟩ : ∃ p, q = p + 1 := ⟨q - 1, by omega⟩
-  simp only [Nat.add_sub_cancel]
-  induction a with
-  | zero =>
-    intro s b h
-    have := Nat.digit_sum_le (p + 1) s
-    simp only [zero_mul, zero_add, pow_zero, mul_one] at h ⊢
-    omega
-  | succ a ih =>
-    intro s b h
-    rcases Nat.eq_zero_or_pos s with rfl | hs
-    · simp only [Nat.digits_zero, List.sum_nil, add_mul] at h
-      omega
-    rw [Nat.digits_def hq hs, List.sum_cons] at h
-    have hdiv := Nat.div_add_mod s (p + 1)
-    have hc := Nat.mod_lt s (by omega : 0 < p + 1)
-    generalize s / (p + 1) = t at *
-    generalize s % (p + 1) = c at *
-    subst hdiv
-    obtain ⟨g, rfl⟩ : ∃ g, p = c + g := ⟨p - c, by omega⟩
-    have := ih t (b + g) (by rw [Nat.add_mul] at h; omega)
-    have hpos : 1 ≤ (c + g + 1) ^ a := Nat.one_le_pow _ _ (by omega)
-    rw [pow_succ]
-    generalize (c + g + 1) ^ a = Q at *
-    nlinarith [Nat.zero_le (g * Q)]
-
 /-- The exponents below `q ^ m` with digit sum at most `d` correspond to vectors of digits. -/
 private theorem card_filter_sum_digits {q : ℕ} (hq : 1 < q) (m d : ℕ) :
     #{s ∈ range (q ^ m) | (Nat.digits q s).sum ≤ d} =
@@ -331,7 +302,8 @@ theorem shortenLinear_reedMuller_le_bchCode (b : Fin m → E) (h0 : α ≠ 0)
   intro j hj
   have hs : (Nat.digits (Fintype.card F) j).sum ≤ d := by
     by_contra! h
-    have := succ_mul_pow_le_of_le_sum_digits Fintype.one_lt_card u _ v (huv.trans_le h)
+    have := ForMathlib.Nat.succ_mul_pow_le_of_le_sum_digits Fintype.one_lt_card u _ v
+        (huv.trans_le h)
     omega
   simpa [wordToPolyF, Polynomial.aeval_monomial] using
     sum_mul_pow_eq_zero_of_mem_shortenLinear b h0 hemb hd hs hc
@@ -352,7 +324,8 @@ theorem comp_mem_bchCode_of_mem_reedMuller (b : Fin m → E) (h0 : α ≠ 0)
     intro j hj
     have hs : (Nat.digits (Fintype.card F) (1 + j)).sum ≤ d := by
       by_contra! h
-      have := succ_mul_pow_le_of_le_sum_digits Fintype.one_lt_card u _ v (huv.trans_le h)
+      have := ForMathlib.Nat.succ_mul_pow_le_of_le_sum_digits Fintype.one_lt_card u _ v
+        (huv.trans_le h)
       omega
     have h := sum_mul_pow_eq_zero b hd hs hx
     rw [sum_eq_add_sum_emb b h0 hemb] at h

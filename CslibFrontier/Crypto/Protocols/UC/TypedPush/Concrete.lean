@@ -52,6 +52,8 @@ non-halting tail loss) are verified in the `UCTypedPushSimulation` test suite.
 
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_fuel_indistinguishableWithin`: two-fuel truncation
   bound over arbitrary `{Resource : Type*}` and `Within`.
+* `Cslib.Crypto.Protocols.UC.TypedPush.eval_run_threshold_of_prefix`: exact two-sided fuel threshold
+  for runs whose scheduler prefix is deterministic.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_reindexSystem_indistinguishableWithin`: exact
   zero-error equivalence under node-index equivalences `e : Node₁ ≃ Node₂`.
 * `Cslib.Crypto.Protocols.UC.TypedPush.typedPush_burstSim_indistinguishableWithin`,
@@ -206,6 +208,28 @@ theorem advantage_typedPushGame_of_eval_run_eq_pure {Node₂ : Type} [DecidableE
   split_ifs with h
   · rw [h, Game.advantage_self]
   · exact Game.advantage_pure_of_ne h
+
+/-- Exact fuel threshold for a run with a deterministic prefix: if from the unique initial state the
+scheduler reaches, after `k` steps, an environment activation deciding `b`, then `run` times out at
+every `fuel ≤ k` and outputs `some b` at every `k + 1 ≤ fuel`. -/
+theorem eval_run_threshold_of_prefix (S : TypedSystem envSig nodeSig) (aux : List Bool)
+    {st₀ : SystemState S} {k : ℕ} {b : Bool} (hinit : (initSystem S).eval = PMF.pure st₀)
+    (hpre : ∀ f, ∃ ts st d e', ts.output = none ∧ ts.token = .env d ∧
+      S.env.handle d st.env = pure (.decide b, e') ∧
+      runFrom S (f + k) (SchedulerState.initial aux) st₀ = runFrom S f ts st) :
+    (∀ fuel ≤ k, (run S aux fuel).eval = PMF.pure none) ∧
+      (∀ fuel, k + 1 ≤ fuel → (run S aux fuel).eval = PMF.pure (some b)) := by
+  have hk : (run S aux k).eval = PMF.pure none := by
+    obtain ⟨ts, st, _, _, ho, _, _, hr⟩ := hpre 0
+    rw [eval_run, hinit, PMF.pure_bind, ← Nat.zero_add k, hr, runFrom_zero,
+      ProbComp.eval_pure, PMF.pure_map, ho]
+  have hk1 : (run S aux (k + 1)).eval = PMF.pure (some b) := by
+    obtain ⟨ts, st, _, _, ho, ht, he, hr⟩ := hpre 1
+    rw [eval_run, hinit, PMF.pure_bind, Nat.add_comm k 1, hr,
+      runFrom_succ_env_of_pure S 0 ho ht he, runFrom_zero, ProbComp.eval_pure, PMF.pure_map]
+    rfl
+  exact ⟨fun _ hf => eval_run_eq_pure_none_of_le S aux hf hk,
+    fun _ hf => (eval_run_eq_of_none_eq_zero S aux (by simp [hk1]) hf).trans hk1⟩
 
 end GamesAndTruncation
 

@@ -289,19 +289,6 @@ theorem eq_none_of_forall_nil (h : IsPlacement w I c F) (hw : ∀ k ∈ I, w k =
     simp only [hw k hk, List.length_nil, Nat.cast_zero, add_zero] at h₂
     omega
 
-private theorem isSome_of_left {F F₁ F₂ : ℤ → Option α} (hF : FullChannel.IsOrdSum F F₁ F₂)
-    {p : ℤ} (hp : (F₁ p).isSome) : (F p).isSome := by
-  rw [hF.2]
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hp
-  simp [ha]
-
-private theorem isSome_of_right {F F₁ F₂ : ℤ → Option α} (hF : FullChannel.IsOrdSum F F₁ F₂)
-    {p : ℤ} (hp : (F₂ p).isSome) : (F p).isSome := by
-  rw [hF.2]
-  cases F₁ p with
-  | none => simpa using hp
-  | some a => simp
-
 /-- Across empty words before `m`, the end of a word is the end of the word at `m - 1`. -/
 theorem cut_add_length_eq {m : ℤ} (h : IsPlacement w {k | k < m} c F) {k : ℤ} (hk : k < m)
     (hnil : ∀ j, k < j → j < m → w j = []) :
@@ -354,7 +341,7 @@ theorem exists_glue {m : ℤ} {c₁ c₂ : ℤ → ℤ} {F₁ F₂ : ℤ → Opt
   have hlt := hF.1 _ _ hp₁ hp₂
   refine ⟨_, h₁.glue h₂ hF (le_antisymm (by_contra fun hgt => ?_) (by omega))⟩
   push Not at hgt
-  have hx : (F E).isSome := hconv.out (isSome_of_left hF hp₁) (isSome_of_right hF hp₂)
+  have hx : (F E).isSome := hconv.out (hF.apply_of_left hp₁ ▸ hp₁) (hF.apply_of_right hp₂ ▸ hp₂)
     ⟨by omega, by omega⟩
   rw [hF.2] at hx
   by_cases hx₁ : (F₁ E).isSome
@@ -453,12 +440,6 @@ theorem isPlacement_flatten_neg (f : ωSequence (List α)) :
   simp only [get, toInst, hk, ite_true, zero_sub, Option.getD_some]
   exact List.reverse_reverse _
 
-omit [Inhabited α] in
-/-- Shifting the positions of an instance shifts its time. -/
-theorem toInst_shift (y : AnySchema α) (n m : ℤ) :
-    (fun p => y.toInst n (p + (n - m))) = y.toInst m :=
-  funext fun p => by rw [toInst_eq_toInst_zero y n, toInst_eq_toInst_zero y m]; congr 1; omega
-
 theorem exists_isPlacement_flatten_bi (ψ : ℤ → List α) :
     ∃ c, IsPlacement (bi ψ).get Set.univ c ((bi ψ).flatten.toInst 0) := by
   set fL : ωSequence (List α) := ⟨fun k => ψ (-1 - k)⟩
@@ -494,8 +475,7 @@ theorem exists_isPlacement_flatten_bi (ψ : ℤ → List α) :
     simp only [get, toInst, Option.getD_some, sub_zero]
     change ψ (k.toNat : ℤ) = ψ k
     rw [Int.toNat_of_nonneg hk]
-  rw [show (fun p => R.toInst 0 (p + -b)) = R.toInst b by
-    simpa using toInst_shift R 0 b] at hR'
+  rw [toInst_zero_shift] at hR'
   rw [hflat]
   exact hL'.exists_glue (m := 0) hR' hab (by
     have := ordConnected_inDom x 0
