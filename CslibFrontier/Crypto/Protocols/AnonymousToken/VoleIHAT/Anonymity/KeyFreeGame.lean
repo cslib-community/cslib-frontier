@@ -277,6 +277,7 @@ noncomputable def g2Run [DecidableEq Context] [DecidableEq Target]
   ProbOracleComp.runWith (g2Handler p maxCtr Sim tA cHon nfHon b) A (G2State.init Sim.init)
 
 /-- Game `G_2` output-bit distribution. -/
+-- negative-witness: exempt (internal key-free game G_2, bit-independent via g2Game_false_eq_true)
 noncomputable def g2Game [DecidableEq Context] [DecidableEq Target]
     [Fintype Key] [DecidableEq Key] [Fintype ComDigest] [DecidableEq ComDigest]
     [Nonempty ComDigest] [Fintype Salt] [DecidableEq Salt] [Fintype Context]

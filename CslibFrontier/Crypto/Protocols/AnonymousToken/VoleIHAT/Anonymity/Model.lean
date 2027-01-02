@@ -71,6 +71,9 @@ query domains `HQ` without finiteness assumptions on `HQ`).
   oracles; concrete `Keccak-p[800, 12]` indifferentiability is out of scope.
 * Client keys `(key₀, key₁)` are pre-sampled uniformly at setup (matching on-demand uniform
   sampling on each client's single `Request` query).
+* Direct adversarial `Derive` queries at `ctr ≥ maxCtr` return `default` (matching
+  `RomDef3OracleTables.toVoleOracles`), while all admissible redemptions and challenges satisfy
+  `ctr < B ≤ maxCtr` under `hCap`.
 
 ## References
 
@@ -738,5 +741,81 @@ theorem eval_romDef3WorldGame_eq_bind_realPVGame [DecidableEq PK] [DecidableEq C
     Function.comp_def, Prod.map] using hfuse.symm
 
 end Def3Model
+
+/-! ### Concrete Distinguishing-Satisfiability Witness -/
+
+section GameCheatingWitnesses
+
+/-- Concrete distinguishing-satisfiability witness for `romDef3WorldGame`: on a leaky
+`VoleIhatParams` whose prover directly reveals `w.anchorIdx == 1`, an adversary querying `Tag`
+once and issuing client `0` on `pk₀ = false` and client `1` on `pk₁ = true` achieves
+distinguishing advantage `1`. -/
+private example :
+    let p : VoleIhatParams Bool Unit Bool Bool Unit Unit Unit Unit Unit Unit Bool Unit Unit :=
+      { sys :=
+          ⟨pure (false, ()), fun pk s => xor pk s, fun _ _ => pure (some false),
+            fun _ => pure false⟩
+        validPK := fun _ => true
+        keyGen_validPK := fun _ _ => rfl
+        maxShowsCap := some 2
+        maxAnchorsCap := none
+        vith := fun O =>
+          { rel := RedeemRel (fun _ => true) (some 2) none (fun pk s => xor pk s) O
+            prove := fun _ w => pure (some (w.anchorIdx == 1))
+            verify := fun _ _ => pure true }
+        vith_rel := fun _ _ _ => Iff.rfl }
+    let A : ProbOracleComp
+        (romDef3Reply Bool Unit Bool Bool Unit Unit Unit Unit Unit Unit Bool Unit Unit) Bool := do
+      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Def3Query.setCtxIss ())))
+      let t ← ProbOracleComp.query (Sum.inr (Sum.inl (RomDef3ExtQuery.tag () () ())))
+      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Def3Query.request false false)))
+      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Def3Query.finalize false ((), t))))
+      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Def3Query.request true true)))
+      let _ ← ProbOracleComp.query (Sum.inr (Sum.inr (Def3Query.finalize true ((), !t))))
+      let some (some (_, pfFirst), _) ← ProbOracleComp.query
+          (Sum.inr (Sum.inr (Def3Query.challenge ⟨0, 0, [false, true], (), (), 1⟩))) | return false
+      return pfFirst
+    Experiment.advantage (romDef3WorldGame p 2 A false) (romDef3WorldGame p 2 A true) = 1 := by
+  intro p A
+  let Tbl := RomDef3OracleTables Unit Unit Unit Unit Bool Unit 2
+  have hadm : def3ChallengeAdmissible
+      (T := voleIhatTypes Bool Unit Bool Unit Unit Unit Unit Unit Unit Bool)
+      p.validPK p.maxAnchorsCap p.maxShowsCap false true []
+      ⟨0, 0, [false, true], (), (), 1⟩ = true := by decide
+  have hcom (tbl : Tbl) : tbl.toVoleOracles.com () = () := rfl
+  have htag (tbl : Tbl) : tbl.toVoleOracles.tag ((), (), ()) = tbl.tag ((), (), ()) := rfl
+  have hred (tbl : Tbl) (s : Bool) :
+      ProbComp.eval
+          (romDef3RedeemReal p tbl.toVoleOracles ⟨(), (), s⟩ [false, true] () () () 1 0 []) =
+        PMF.pure (some ((), xor s (tbl.tag ((), (), ()))), []) := by
+    have hcond : (validPolicyList p.validPK p.maxAnchorsCap [false, true] &&
+        def3ValidBound p.maxShowsCap 1 && decide (0 < 1)) = true := by decide
+    have hfind : Cslib.ForMathlib.List.findLastMatchIdx?
+        (fun pk => decide (p.sys.eval pk s = tbl.tag ((), (), ()))) [false, true] =
+        some (if xor s (tbl.tag ((), (), ())) then 1 else 0) := by
+      cases tbl.tag ((), (), ()) <;> cases s <;> decide
+    simp only [romDef3RedeemReal, hcond, ↓reduceIte, hcom, htag, hfind]
+    simp only [p, ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_runState,
+      runWith_norm, pmf_norm]
+    cases tbl.tag ((), (), ()) <;> cases s <;> rfl
+  have hworld (b : Bool) : ProbComp.eval (romDef3WorldGame p 2 A b) = PMF.pure b := by
+    have hrun (tbl : Tbl) : ∀ k₀ k₁ : Unit, (ProbOracleComp.runWith (fun q s =>
+        ProbComp.eval (romDef3RealHandler p tbl.toVoleOracles b k₀ k₁ q s))
+        A (Def3State.init, [])).map Prod.fst = PMF.pure b := fun () () => by
+      have hvalid : ∀ pk, p.validPK pk = true := fun _ => rfl
+      have heval : ∀ pk s, p.sys.eval pk s = xor pk s := fun _ _ => rfl
+      cases b <;>
+        simp only [A, runWith_norm, pmf_norm, romDef3RealHandler, Def3State.init, Def3State.client,
+          Def3State.setClient, Def3ClientState.init, hcom, htag, hvalid, heval,
+          ProbComp.eval_bind, ProbComp.eval_pure, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+          hadm, hred, Bool.false_xor, Bool.true_xor, Bool.not_not, decide_true] <;>
+        cases tbl.tag ((), (), ()) <;> rfl
+    simp [romDef3WorldGame, ProbComp.eval_bind, ProbComp.eval_map, ProbOracleComp.eval_runState,
+      hrun, pmf_norm]
+  apply NNReal.coe_injective
+  rw [Experiment.advantage, Game.coe_advantage, hworld false, hworld true]
+  simp [Game.succProbability]
+
+end GameCheatingWitnesses
 
 end Cslib.Crypto.AnonymousToken.VoleIHAT
