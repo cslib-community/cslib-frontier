@@ -7,7 +7,7 @@ Authors: Edward Lockhart, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.Models
+public import CslibFrontier.Logics.BoundedArithmetic.TwoSorted.StringArith
 import Mathlib.Data.Nat.Bitwise
 
 /-!
@@ -16,8 +16,9 @@ import Mathlib.Data.Nat.Bitwise
 This module provides a public arithmetic and finite-string library over any model `M : VPVModel`
 of Cook and Nguyen's universal two-sorted bounded arithmetic theory `VPV`, extending
 `CslibFrontier/Logics/BoundedArithmetic/VPV.lean` and reusing the base order, commutative semiring,
-and binary string-order API from `CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean`
-via `VPVModel.toV0Model`.
+and binary string-arithmetic APIs from
+`CslibFrontier/Logics/BoundedArithmetic/TwoSorted/Models.lean` and
+`CslibFrontier/Logics/BoundedArithmetic/TwoSorted/StringArith.lean` via `VPVModel.toV0Model`.
 
 All theorem, definition, and exercise locators for `[CookNguyen2010]` follow the September 3,
 2008 author draft numbering (verified against `manual/sources/bounded-arithmetic.md`).
@@ -447,70 +448,52 @@ scoped grind_pattern sndNum_le => M.sndNum p
 /-! ### 3. Empty String, Prefix Truncation (`cutStr`), and String Reversal (`revStr`) -/
 
 /-- The unique empty string `∅` of length `0` in `M.Str`. -/
-def emptyStr : M.Str := M.compStrVal .zero (.not (.eqNum .zero .zero)) ScopedEnv.empty
+noncomputable def emptyStr : M.Str := M.toV0Model.emptyStr
 
 /-- No bit is set in `emptyStr`. -/
-@[simp] theorem emptyStr_bit (z : M.Num) : ¬ M.bit M.emptyStr z := fun h =>
-  M.toV0Model.not_lt_zero z ((M.compStr_bit _ _ _ z).mp h).1
+@[simp] theorem emptyStr_bit (z : M.Num) : ¬ M.bit M.emptyStr z := M.toV0Model.emptyStr_bit z
 
 /-- The empty string has length `0`. -/
 @[simp, scoped grind =] theorem len_emptyStr : M.len M.emptyStr = M.zero :=
-  M.toV0Model.eq_zero_of_le_zero (M.compStr_len_le _ _ _)
+  M.toV0Model.emptyStr_len
 
 /-- A string is `emptyStr` iff its length is `0`. -/
 theorem eq_emptyStr_iff_len_eq_zero {X : M.Str} : X = M.emptyStr ↔ M.len X = M.zero :=
-  ⟨fun h => h ▸ M.len_emptyStr, fun h =>
-    M.str_ext fun i => ⟨fun hi => absurd (show M.lt i M.zero from h ▸ M.l1 X i hi)
-      (M.toV0Model.not_lt_zero i), fun hi => absurd hi (M.emptyStr_bit i)⟩⟩
+  M.toV0Model.eq_emptyStr_iff
 
 /-- The empty string is least under `strLe` ([CookNguyen2010], §8C Exercise 8.40(c)). -/
 @[simp] theorem emptyStr_strLe (X : M.Str) : M.toL2Interp.strLe M.emptyStr X :=
-  M.toV0Model.strLe_iff_not_strLt.mpr fun ⟨m, _, h0, _⟩ => M.emptyStr_bit m h0
+  M.toV0Model.emptyStr_strLe X
 
 /-- Prefix truncation `cutStr X b` keeping bits of `X` strictly below `b`. -/
-def cutStr (X : M.Str) (b : M.Num) : M.Str :=
-  M.compStrVal (.var (.there .here)) (.bit (.svar (.there .here)) (.var .here))
-    (ScopedEnv.cons X (ScopedEnv.cons b ScopedEnv.empty))
+noncomputable def cutStr (X : M.Str) (b : M.Num) : M.Str := M.toV0Model.cutStr X b
 
 /-- Bit specification of prefix truncation: `(cutStr X b)(z) ↔ z < b ∧ X(z)`. -/
 @[simp, scoped grind =]
 theorem cutStr_bit (X : M.Str) (b z : M.Num) : M.bit (M.cutStr X b) z ↔ M.lt z b ∧ M.bit X z :=
-  M.compStr_bit _ _ _ z
+  M.toV0Model.cutStr_bit X b z
 
 /-- `|cutStr X b| ≤ b`. -/
 theorem cutStr_len_le (X : M.Str) (b : M.Num) : M.le (M.len (M.cutStr X b)) b :=
-  M.compStr_len_le _ _ _
+  M.toV0Model.cutStr_len_le X b
 scoped grind_pattern cutStr_len_le => M.len (M.cutStr X b)
 
 /-- `|cutStr X b| ≤ |X|`. -/
-theorem cutStr_len_le_len (X : M.Str) (b : M.Num) : M.le (M.len (M.cutStr X b)) (M.len X) := by
-  by_cases h0 : M.len (M.cutStr X b) = M.zero
-  · rw [h0]
-    exact M.b9 _
-  · have hp := M.b12'' _ h0
-    exact hp ▸ M.toV0Model.succ_le_of_lt (M.l1 X _ ((M.cutStr_bit X b _).mp (M.l2 _ _ hp)).2)
+theorem cutStr_len_le_len (X : M.Str) (b : M.Num) : M.le (M.len (M.cutStr X b)) (M.len X) :=
+  M.toV0Model.cutStr_len_le_len X b
 scoped grind_pattern cutStr_len_le_len => M.len (M.cutStr X b)
 
 /-- Truncating above `|X|` leaves `X` unchanged. -/
 @[scoped grind =] theorem cutStr_of_len_le {X : M.Str} {b : M.Num} (h : M.le (M.len X) b) :
-    M.cutStr X b = X := M.str_ext fun z => by
-  rw [M.cutStr_bit]
-  exact ⟨(·.2), fun hz => ⟨M.toV0Model.lt_of_lt_of_le (M.l1 X z hz) h, hz⟩⟩
+    M.cutStr X b = X := M.toV0Model.cutStr_of_len_le h
 
 /-- Truncating to length `0` yields `emptyStr`. -/
 @[simp, scoped grind =]
-theorem cutStr_zero (X : M.Str) : M.cutStr X M.zero = M.emptyStr :=
-  M.str_ext fun z => by
-    rw [M.cutStr_bit]
-    exact ⟨fun ⟨hz, _⟩ => absurd hz (M.toV0Model.not_lt_zero z),
-      fun h => absurd h (M.emptyStr_bit z)⟩
+theorem cutStr_zero (X : M.Str) : M.cutStr X M.zero = M.emptyStr := M.toV0Model.cutStr_zero X
 
 /-- Nested prefix truncation `cutStr (cutStr X a) b = cutStr X b` when `b ≤ a`. -/
 @[scoped grind =] theorem cutStr_cutStr_of_le (X : M.Str) {a b : M.Num} (h : M.le b a) :
-    M.cutStr (M.cutStr X a) b = M.cutStr X b := M.str_ext fun z => by
-  simp only [M.cutStr_bit]
-  exact ⟨fun ⟨hzb, _, hX⟩ => ⟨hzb, hX⟩,
-    fun ⟨hzb, hX⟩ => ⟨hzb, M.toV0Model.lt_of_lt_of_le hzb h, hX⟩⟩
+    M.cutStr (M.cutStr X a) b = M.cutStr X b := M.toV0Model.cutStr_cutStr_of_le X h
 
 private def revFormula : OpenFormula [.num, .str, .num] :=
   .bit (.svar (.there .here)) (subTermOf (.pd (.var (.there (.there .here)))) (.var .here))
@@ -547,17 +530,9 @@ theorem revStr_revStr (X : M.Str) (b : M.Num) : M.revStr (M.revStr X b) b = M.cu
 
 /-! ### 4. Carry-Lookahead Binary Addition (`strAdd`) and String Successor (`strSucc`) -/
 
-private def ltF {Γ : List Sort2} (a b : LFPNumTerm Γ) : Sigma0BFormula Γ :=
-  .and (.leNum a b) (.not (.eqNum a b))
-
-private def iffF {Γ : List Sort2} (φ ψ : Sigma0BFormula Γ) : Sigma0BFormula Γ :=
-  .and (.imp φ ψ) (.imp ψ φ)
-
 /-- Carry-lookahead predicate `strCarry X Y i`: whether binary addition of `X` and `Y`
 produces a carry into bit position `i` ([CookNguyen2010], §4C eq. (47)). -/
-def strCarry (X Y : M.Str) (i : M.Num) : Prop :=
-  ∃ j : M.Num, M.lt j i ∧ M.bit X j ∧ M.bit Y j ∧
-    ∀ k : M.Num, M.lt j k → M.lt k i → M.bit X k ∨ M.bit Y k
+def strCarry (X Y : M.Str) (i : M.Num) : Prop := M.toL2Interp.strCarry X Y i
 
 /-- Unfolding characterization of `strCarry`. -/
 theorem strCarry_iff {X Y : M.Str} {i : M.Num} : M.strCarry X Y i ↔
@@ -566,385 +541,82 @@ theorem strCarry_iff {X Y : M.Str} {i : M.Num} : M.strCarry X Y i ↔
 
 /-- There is no carry into bit position `0`. -/
 @[simp] theorem strCarry_zero (X Y : M.Str) : ¬ M.strCarry X Y M.zero :=
-  fun ⟨j, hj, _⟩ => M.toV0Model.not_lt_zero j hj
+  M.toV0Model.strCarry_zero X Y
 
 /-- Recurrence for binary addition carries into `i + 1`. -/
 theorem strCarry_succ_iff (X Y : M.Str) (i : M.Num) :
     M.strCarry X Y (M.add i M.one) ↔
-      (M.bit X i ∧ M.bit Y i) ∨ ((M.bit X i ∨ M.bit Y i) ∧ M.strCarry X Y i) := by
-  constructor
-  · rintro ⟨j, hj, hXj, hYj, hprop⟩
-    by_cases heq : j = i
-    · exact Or.inl (heq ▸ ⟨hXj, hYj⟩)
-    · have hlt : M.lt j i := ⟨M.toV0Model.le_of_lt_succ hj, heq⟩
-      exact Or.inr ⟨hprop i hlt (M.toV0Model.lt_succ_self i),
-        ⟨j, hlt, hXj, hYj, fun k hjk hki =>
-          hprop k hjk (M.toV0Model.lt_trans hki (M.toV0Model.lt_succ_self i))⟩⟩
-  · rintro (⟨hXi, hYi⟩ | ⟨hor, ⟨j, hj, hXj, hYj, hprop⟩⟩)
-    · exact ⟨i, M.toV0Model.lt_succ_self i, hXi, hYi, fun k hik hki =>
-        absurd (M.toV0Model.le_of_lt_succ hki) (M.toV0Model.not_le_of_lt hik)⟩
-    · refine ⟨j, M.toV0Model.lt_trans hj (M.toV0Model.lt_succ_self i), hXj, hYj,
-        fun k hjk hki => ?_⟩
-      by_cases heq : k = i
-      · exact heq ▸ hor
-      · exact hprop k hjk ⟨M.toV0Model.le_of_lt_succ hki, heq⟩
+      (M.bit X i ∧ M.bit Y i) ∨ ((M.bit X i ∨ M.bit Y i) ∧ M.strCarry X Y i) :=
+  M.toV0Model.strCarry_succ_iff X Y i
 
 /-- Symmetry of carry bits: `strCarry X Y i ↔ strCarry Y X i`. -/
 theorem strCarry_comm (X Y : M.Str) (i : M.Num) : M.strCarry X Y i ↔ M.strCarry Y X i :=
-  ⟨fun ⟨j, hj, h1, h2, hp⟩ => ⟨j, hj, h2, h1, fun k hjk hki => (hp k hjk hki).symm⟩,
-   fun ⟨j, hj, h1, h2, hp⟩ => ⟨j, hj, h2, h1, fun k hjk hki => (hp k hjk hki).symm⟩⟩
-
-private def carryF {Γ : List Sort2} (vn : ScopedVar Γ .num)
-    (vX vY : ScopedVar Γ .str) : Sigma0BFormula Γ :=
-  .bEx (.var vn)
-    (.and (.and (.bit (.svar (.there vX)) (.var .here))
-        (.bit (.svar (.there vY)) (.var .here)))
-      (.bAll (.var (.there vn))
-        (.imp (ltF (.var (.there .here)) (.var .here))
-          (.or (.bit (.svar (.there (.there vX))) (.var .here))
-            (.bit (.svar (.there (.there vY))) (.var .here))))))
-
-private theorem realize_carryF {Γ : List Sort2} (vn : ScopedVar Γ .num)
-    (vX vY : ScopedVar Γ .str) (ρ : Env M.Num M.Str Γ) :
-    (carryF vn vX vY).Realize M.toLFPInterp ρ ↔ M.strCarry (ρ vX) (ρ vY) (ρ vn) := by
-  simp only [carryF, ltF, Sigma0BFormula.Realize, LFPNumTerm.eval, LFPStrTerm.eval,
-    env_cons_num_here, env_cons_num_there, strCarry]
-  exact ⟨fun ⟨j, hj, ⟨hX, hY⟩, hp⟩ => ⟨j, hj, hX, hY, fun k h1 h2 => hp k h2 h1⟩,
-    fun ⟨j, hj, hX, hY, hp⟩ => ⟨j, hj, ⟨hX, hY⟩, fun k h1 h2 => hp k h2 h1⟩⟩
-
-private def xorOpen {Γ : List Sort2} (a b : OpenFormula Γ) : OpenFormula Γ :=
-  .or (.and a (.not b)) (.and (.not a) b)
-
-private theorem realize_xorOpen (I : LFPInterp.{u}) {Γ : List Sort2}
-    (a b : OpenFormula Γ) (ρ : Env I.Num I.Str Γ) :
-    (xorOpen a b).Realize I ρ ↔ (a.Realize I ρ ↔ ¬ b.Realize I ρ) := by
-  simp only [xorOpen, OpenFormula.Realize]
-  by_cases ha : a.Realize I ρ <;> by_cases hb : b.Realize I ρ <;> simp [ha, hb]
-
-private def strAddBitOpen : OpenFormula [.num, .str, .str] :=
-  xorOpen (xorOpen (.bit (.svar (.there .here)) (.var .here))
-      (.bit (.svar (.there (.there .here))) (.var .here)))
-    (carryF .here (.there .here) (.there (.there .here))).toOpen
+  M.toL2Interp.strCarry_comm X Y i
 
 /-- Carry-lookahead binary string addition `strAdd X Y` on `M.Str`
 ([CookNguyen2010], §4C eq. (47) and §8C Exercise 8.40). -/
-def strAdd (X Y : M.Str) : M.Str :=
-  M.compStrVal (.add (.add (.len .here) (.len (.there .here))) .one) strAddBitOpen
-    (ScopedEnv.cons X (ScopedEnv.cons Y ScopedEnv.empty))
+noncomputable def strAdd (X Y : M.Str) : M.Str := M.toV0Model.strAdd X Y
 
 /-- Bit specification of binary string addition `strAdd X Y`. -/
 theorem strAdd_bit (X Y : M.Str) (i : M.Num) :
-    M.bit (M.strAdd X Y) i ↔ ((M.bit X i ↔ ¬ M.bit Y i) ↔ ¬ M.strCarry X Y i) := by
-  unfold strAdd
-  rw [M.compStr_bit]
-  have hreal : strAddBitOpen.Realize M.toLFPInterp
-      (ScopedEnv.cons i (ScopedEnv.cons X (ScopedEnv.cons Y ScopedEnv.empty))) ↔
-      ((M.bit X i ↔ ¬ M.bit Y i) ↔ ¬ M.strCarry X Y i) := by
-    simp only [strAddBitOpen, realize_xorOpen, M.realize_toOpen, M.realize_carryF,
-      OpenFormula.Realize, LFPStrTerm.eval, LFPNumTerm.eval, env_cons_num_here,
-      env_cons_num_there, env_cons_str_here, env_cons_str_there]
-  rw [hreal]
-  refine ⟨(·.2), fun h => ⟨M.toV0Model.not_le_iff_lt.mp fun hge => ?_, h⟩⟩
-  have hnx : ¬ M.bit X i := fun hX =>
-    M.toV0Model.not_lt_of_le (M.le_trans (M.le_trans (M.b8 _ _) (M.b8 _ _)) hge) (M.l1 X i hX)
-  have hny : ¬ M.bit Y i := fun hY =>
-    M.toV0Model.not_lt_of_le (M.le_trans (M.le_trans (M.toV0Model.le_add_left _ _) (M.b8 _ _)) hge)
-      (M.l1 Y i hY)
-  have hnc : ¬ M.strCarry X Y i := by
-    rintro ⟨j, _, hXj, _, hprop⟩
-    rcases hprop (M.add (M.len X) (M.len Y))
-        (M.toV0Model.lt_of_lt_of_le (M.l1 X j hXj) (M.b8 _ _))
-        (M.toV0Model.lt_of_lt_of_le (M.toV0Model.lt_succ_self _) hge) with hX' | hY'
-    · exact M.toV0Model.not_lt_of_le (M.b8 _ _) (M.l1 X _ hX')
-    · exact M.toV0Model.not_lt_of_le (M.toV0Model.le_add_left _ _) (M.l1 Y _ hY')
-  simp [hnx, hny, hnc] at h
+    M.bit (M.strAdd X Y) i ↔ ((M.bit X i ↔ ¬ M.bit Y i) ↔ ¬ M.strCarry X Y i) :=
+  M.toV0Model.strAdd_bit X Y i
 
 /-- `|strAdd X Y| ≤ |X| + |Y| + 1`. -/
 theorem strAdd_len_le (X Y : M.Str) :
-    M.le (M.len (M.strAdd X Y)) (M.add (M.add (M.len X) (M.len Y)) M.one) := by
-  unfold strAdd
-  exact M.compStr_len_le _ _ _
+    M.le (M.len (M.strAdd X Y)) (M.add (M.add (M.len X) (M.len Y)) M.one) :=
+  M.toV0Model.strAdd_len_le X Y
 scoped grind_pattern strAdd_len_le => M.len (M.strAdd X Y)
 
 /-- Commutativity of binary string addition. -/
-theorem strAdd_comm (X Y : M.Str) : M.strAdd X Y = M.strAdd Y X := M.str_ext fun i => by
-  rw [M.strAdd_bit, M.strAdd_bit, M.strCarry_comm]
-  by_cases hX : M.bit X i <;> by_cases hY : M.bit Y i <;>
-    by_cases hc : M.strCarry Y X i <;> simp [hX, hY, hc]
+theorem strAdd_comm (X Y : M.Str) : M.strAdd X Y = M.strAdd Y X := M.toV0Model.strAdd_comm X Y
 
 /-- Adding the empty string on the right is the identity. -/
 @[simp, scoped grind =] theorem strAdd_empty (X : M.Str) : M.strAdd X M.emptyStr = X :=
-  M.str_ext fun i => by
-    rw [M.strAdd_bit]
-    have hnc : ¬ M.strCarry X M.emptyStr i := fun ⟨_, _, _, h, _⟩ => M.emptyStr_bit _ h
-    by_cases hX : M.bit X i <;> simp [M.emptyStr_bit, hnc, hX]
+  M.toV0Model.strAdd_empty X
 
 /-- Adding the empty string on the left is the identity. -/
 @[simp, scoped grind =] theorem empty_strAdd (X : M.Str) : M.strAdd M.emptyStr X = X :=
-  (M.strAdd_comm M.emptyStr X).trans (M.strAdd_empty X)
+  M.toV0Model.empty_strAdd X
 
 /-- The singleton-bit string `{0}` representing `1` in binary. -/
-def oneStr : M.Str := M.compStrVal .one (.eqNum (.var .here) .zero) ScopedEnv.empty
+noncomputable def oneStr : M.Str := M.toV0Model.oneStr
 
 /-- Bit specification of `oneStr`: `oneStr(i) ↔ i = 0`. -/
 @[simp, scoped grind =]
-theorem oneStr_bit (i : M.Num) : M.bit M.oneStr i ↔ i = M.zero := by
-  unfold oneStr
-  rw [M.compStr_bit]
-  simp only [L2NumTerm.eval, OpenFormula.Realize, LFPNumTerm.eval, env_cons_num_here]
-  exact ⟨(·.2), fun h => ⟨h ▸ M.toV0Model.zero_lt_one, h⟩⟩
+theorem oneStr_bit (i : M.Num) : M.bit M.oneStr i ↔ i = M.zero := M.toV0Model.oneStr_bit i
 
 /-- Binary string successor `strSucc X = X + 1`. -/
-def strSucc (X : M.Str) : M.Str := M.strAdd X M.oneStr
-
-private theorem strCarry_oneStr_iff (X : M.Str) (i : M.Num) :
-    M.strCarry X M.oneStr i ↔ M.lt M.zero i ∧ ∀ k : M.Num, M.lt k i → M.bit X k := by
-  constructor
-  · rintro ⟨j, hj, hXj, h1j, hprop⟩
-    have hj0 : j = M.zero := (M.oneStr_bit j).mp h1j
-    subst hj0
-    refine ⟨hj, fun k hki => ?_⟩
-    by_cases hk0 : k = M.zero
-    · exact hk0 ▸ hXj
-    · exact (hprop k (M.toV0Model.zero_lt_of_ne_zero hk0) hki).resolve_right
-        fun h => hk0 ((M.oneStr_bit k).mp h)
-  · rintro ⟨h0i, hall⟩
-    exact ⟨M.zero, h0i, hall M.zero h0i, (M.oneStr_bit M.zero).mpr rfl,
-      fun k _ hki => Or.inl (hall k hki)⟩
-
-private def strLtBelow (A B : M.Str) (n : M.Num) : Prop :=
-  ∃ m : M.Num, M.lt m n ∧ ¬ M.bit A m ∧ M.bit B m ∧
-    ∀ j : M.Num, M.lt m j → M.lt j n → (M.bit A j ↔ M.bit B j)
-
-private def strLtBelowF {Γ : List Sort2} (vn : ScopedVar Γ .num)
-    (vA vB : ScopedVar Γ .str) : Sigma0BFormula Γ :=
-  .bEx (.var vn)
-    (.and (.and (.not (.bit (.svar (.there vA)) (.var .here)))
-        (.bit (.svar (.there vB)) (.var .here)))
-      (.bAll (.var (.there vn))
-        (.imp (ltF (.var (.there .here)) (.var .here))
-          (iffF (.bit (.svar (.there (.there vA))) (.var .here))
-            (.bit (.svar (.there (.there vB))) (.var .here))))))
-
-private theorem realize_strLtBelowF {Γ : List Sort2} (vn : ScopedVar Γ .num)
-    (vA vB : ScopedVar Γ .str) (ρ : Env M.Num M.Str Γ) :
-    (strLtBelowF vn vA vB).Realize M.toLFPInterp ρ ↔ M.strLtBelow (ρ vA) (ρ vB) (ρ vn) := by
-  simp only [strLtBelowF, ltF, iffF, Sigma0BFormula.Realize, LFPNumTerm.eval, LFPStrTerm.eval,
-    env_cons_num_here, env_cons_num_there, strLtBelow]
-  exact exists_congr fun _ => and_congr_right fun _ =>
-    ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, fun j hj1 hj2 => ⟨(h3 j hj2 hj1).1, (h3 j hj2 hj1).2⟩⟩,
-     fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, fun j hj1 hj2 => ⟨(h3 j hj2 hj1).mp, (h3 j hj2 hj1).mpr⟩⟩⟩
-
-private theorem strLtBelow_succ_iff (A B : M.Str) (n : M.Num) :
-    M.strLtBelow A B (M.add n M.one) ↔
-      (¬ M.bit A n ∧ M.bit B n) ∨ ((M.bit A n ↔ M.bit B n) ∧ M.strLtBelow A B n) := by
-  constructor
-  · rintro ⟨m, hmn1, hnAm, hBm, hhi⟩
-    by_cases heq : m = n
-    · exact Or.inl (heq ▸ ⟨hnAm, hBm⟩)
-    · have hmn : M.lt m n := ⟨M.toV0Model.le_of_lt_succ hmn1, heq⟩
-      exact Or.inr ⟨hhi n hmn (M.toV0Model.lt_succ_self n),
-        ⟨m, hmn, hnAm, hBm, fun j hmj hjn =>
-          hhi j hmj (M.toV0Model.lt_trans hjn (M.toV0Model.lt_succ_self n))⟩⟩
-  · rintro (⟨hnAn, hBn⟩ | ⟨heq, ⟨m, hmn, hnAm, hBm, hhi⟩⟩)
-    · exact ⟨n, M.toV0Model.lt_succ_self n, hnAn, hBn, fun j hnj hjn1 =>
-        absurd (M.toV0Model.le_of_lt_succ hjn1) (M.toV0Model.not_le_of_lt hnj)⟩
-    · refine ⟨m, M.toV0Model.lt_trans hmn (M.toV0Model.lt_succ_self n), hnAm, hBm,
-        fun j hmj hjn1 => ?_⟩
-      by_cases hj : j = n
-      · exact hj ▸ heq
-      · exact hhi j hmj ⟨M.toV0Model.le_of_lt_succ hjn1, hj⟩
-
-private theorem strLtBelow_iff_cutStr (A B : M.Str) (n : M.Num) :
-    M.strLtBelow A B n ↔ M.toL2Interp.strLt (M.cutStr A n) (M.cutStr B n) := by
-  constructor
-  · rintro ⟨m, hmn, hnAm, hBm, hhi⟩
-    refine ⟨m, fun h => hnAm ((M.cutStr_bit A n m).mp h).2,
-      (M.cutStr_bit B n m).mpr ⟨hmn, hBm⟩, fun j hmj => ?_⟩
-    simp only [M.cutStr_bit]
-    by_cases hjn : M.lt j n
-    · simp only [hjn, true_and, hhi j hmj hjn]
-    · simp only [hjn, false_and]
-  · rintro ⟨m, hnA, hB, hhi⟩
-    obtain ⟨hmn, hBm⟩ := (M.cutStr_bit B n m).mp hB
-    refine ⟨m, hmn, fun h => hnA ((M.cutStr_bit A n m).mpr ⟨hmn, h⟩), hBm, fun j hmj hjn => ?_⟩
-    have h := hhi j hmj
-    simp only [M.cutStr_bit, hjn, true_and] at h
-    exact h
-
-private theorem strLtBelow_strAdd_iff_carry (A Z : M.Str) (n : M.Num) :
-    M.strLtBelow (M.strAdd A Z) Z n ↔ M.strCarry A Z n := by
-  let φ : Sigma0BFormula [.num, .str, .str, .str] :=
-    iffF (strLtBelowF .here (.there .here) (.there (.there (.there .here))))
-      (carryF .here (.there (.there .here)) (.there (.there (.there .here))))
-  let ρ : Env M.Num M.Str [.str, .str, .str] :=
-    ScopedEnv.cons (M.strAdd A Z) (ScopedEnv.cons A (ScopedEnv.cons Z ScopedEnv.empty))
-  have hreal : ∀ k : M.Num, φ.Realize M.toLFPInterp (ScopedEnv.cons k ρ) ↔
-      (M.strLtBelow (M.strAdd A Z) Z k ↔ M.strCarry A Z k) := fun k => by
-    simp only [φ, iffF, Sigma0BFormula.Realize, M.realize_strLtBelowF, M.realize_carryF, ρ,
-      env_cons_num_here, env_cons_num_there, env_cons_str_here, env_cons_str_there]
-    exact ⟨fun ⟨h1, h2⟩ => ⟨h1, h2⟩, fun h => ⟨h.mp, h.mpr⟩⟩
-  refine (hreal n).mp (M.sigma0B_ind φ ρ
-    ((hreal M.zero).mpr ⟨fun ⟨m, hm, _⟩ => absurd hm (M.toV0Model.not_lt_zero m),
-      fun hc => absurd hc (M.strCarry_zero A Z)⟩)
-    (fun k ih => (hreal (M.add k M.one)).mpr (by
-      rw [M.strLtBelow_succ_iff, M.strCarry_succ_iff, M.strAdd_bit, (hreal k).mp ih]
-      by_cases hA : M.bit A k <;> by_cases hZ : M.bit Z k <;>
-        by_cases hc : M.strCarry A Z k <;> simp [hA, hZ, hc])) n)
-
-private def strAddMonoF : Sigma0BFormula [.num, .str, .str, .str, .str, .str] :=
-  .imp (strLtBelowF .here (.there .here) (.there (.there .here)))
-    (.or (.and (.not (carryF .here (.there .here) (.there (.there (.there .here)))))
-        (carryF .here (.there (.there .here)) (.there (.there (.there .here)))))
-      (.and (iffF (carryF .here (.there .here) (.there (.there (.there .here))))
-          (carryF .here (.there (.there .here)) (.there (.there (.there .here)))))
-        (strLtBelowF .here (.there (.there (.there (.there .here))))
-          (.there (.there (.there (.there (.there .here))))))))
+noncomputable def strSucc (X : M.Str) : M.Str := M.toV0Model.strSucc X
 
 /-- Strict addition compatibility of `strLt` on the right: `X < Y → X + Z < Y + Z`. -/
 theorem strAdd_strLt_strAdd_right {X Y : M.Str} (h : M.toL2Interp.strLt X Y) (Z : M.Str) :
-    M.toL2Interp.strLt (M.strAdd X Z) (M.strAdd Y Z) := by
-  let Sx := M.strAdd X Z
-  let Sy := M.strAdd Y Z
-  let ρ : Env M.Num M.Str [.str, .str, .str, .str, .str] :=
-    ScopedEnv.cons X (ScopedEnv.cons Y (ScopedEnv.cons Z
-      (ScopedEnv.cons Sx (ScopedEnv.cons Sy ScopedEnv.empty))))
-  have hreal : ∀ k : M.Num, strAddMonoF.Realize M.toLFPInterp (ScopedEnv.cons k ρ) ↔
-      (M.strLtBelow X Y k → (¬ M.strCarry X Z k ∧ M.strCarry Y Z k) ∨
-        ((M.strCarry X Z k ↔ M.strCarry Y Z k) ∧ M.strLtBelow Sx Sy k)) := fun k => by
-    simp only [strAddMonoF, iffF, Sigma0BFormula.Realize, M.realize_strLtBelowF, M.realize_carryF,
-      ρ, env_cons_num_here, env_cons_num_there, env_cons_str_here, env_cons_str_there]
-    exact imp_congr_right fun _ => or_congr_right (and_congr_left fun _ =>
-      ⟨fun ⟨h1, h2⟩ => ⟨h1, h2⟩, fun h => ⟨h.mp, h.mpr⟩⟩)
-  have hind : ∀ k : M.Num, strAddMonoF.Realize M.toLFPInterp (ScopedEnv.cons k ρ) :=
-    M.sigma0B_ind strAddMonoF ρ
-      ((hreal M.zero).mpr fun ⟨m, hm, _⟩ => absurd hm (M.toV0Model.not_lt_zero m))
-      (fun k ih => (hreal (M.add k M.one)).mpr fun hlt => by
-        rw [M.strLtBelow_succ_iff] at hlt
-        rw [M.strCarry_succ_iff, M.strCarry_succ_iff, M.strLtBelow_succ_iff,
-          M.strAdd_bit, M.strAdd_bit]
-        have hcut : M.strCarry X Z k → ¬ M.strCarry Y Z k → M.strLtBelow Sx Sy k :=
-          fun hcX hncY => by
-            have h1 := (M.strLtBelow_iff_cutStr Sx Z k).mp
-              ((M.strLtBelow_strAdd_iff_carry X Z k).mpr hcX)
-            have h2 := M.toV0Model.strLe_iff_not_strLt.mpr fun h' =>
-              hncY ((M.strLtBelow_strAdd_iff_carry Y Z k).mp
-                ((M.strLtBelow_iff_cutStr Sy Z k).mpr h'))
-            exact (M.strLtBelow_iff_cutStr Sx Sy k).mpr
-              (h2.elim (· ▸ h1) (M.toV0Model.strLt_trans h1))
-        rcases hlt with ⟨hnXk, hYk⟩ | ⟨heq, hlt_k⟩
-        · by_cases hZk : M.bit Z k <;> by_cases hcX : M.strCarry X Z k <;>
-            by_cases hcY : M.strCarry Y Z k <;> simp [hnXk, hYk, hZk, hcX, hcY, hcut]
-        · rcases (hreal k).mp ih hlt_k with ⟨hncX, hcY⟩ | ⟨hceq, hSlt⟩
-          · by_cases hXk : M.bit X k <;> by_cases hZk : M.bit Z k <;>
-              simp [hXk, heq.mp, hZk, hncX, hcY, show M.bit Y k ↔ M.bit X k from heq.symm]
-          · by_cases hXk : M.bit X k <;> by_cases hZk : M.bit Z k <;>
-              by_cases hcX : M.strCarry X Z k <;>
-              simp [hXk, hZk, hcX, ← hceq, hSlt, show M.bit Y k ↔ M.bit X k from heq.symm])
-  let b := M.add (M.len X) (M.add (M.len Y) (M.len Z))
-  let n := M.add b M.one
-  have hYb : M.le (M.len Y) b := M.le_trans (M.b8 _ _) (M.toV0Model.le_add_left _ _)
-  have hZb : M.le (M.len Z) b :=
-    M.le_trans (M.toV0Model.le_add_left _ _) (M.toV0Model.le_add_left _ _)
-  have hSx_n : M.le (M.len Sx) n := M.le_trans (M.strAdd_len_le X Z)
-    (M.toV0Model.add_le_add (M.toV0Model.add_le_add (M.toV0Model.le_refl _)
-      (M.toV0Model.le_add_left _ _)) (M.toV0Model.le_refl _))
-  have hSy_n : M.le (M.len Sy) n := M.le_trans (M.strAdd_len_le Y Z)
-    (M.toV0Model.add_le_add (M.toV0Model.le_add_left _ _) (M.toV0Model.le_refl _))
-  have hncY : ¬ M.strCarry Y Z n := fun ⟨j, _, hYj, _, hprop⟩ =>
-    (hprop b (M.toV0Model.lt_of_lt_of_le (M.l1 Y j hYj) hYb) (M.toV0Model.lt_succ_self b)).elim
-      (fun hY' => M.toV0Model.not_lt_of_le hYb (M.l1 Y b hY'))
-      (fun hZ' => M.toV0Model.not_lt_of_le hZb (M.l1 Z b hZ'))
-  have hXYn : M.strLtBelow X Y n := (M.strLtBelow_iff_cutStr X Y n).mpr
-    (by rwa [M.cutStr_of_len_le (M.le_trans (M.b8 _ _) (M.b8 _ _)),
-      M.cutStr_of_len_le (M.le_trans hYb (M.b8 _ _))])
-  have hcut_lt := (M.strLtBelow_iff_cutStr Sx Sy n).mp
-    (((hreal n).mp (hind n) hXYn).resolve_left (fun ⟨_, hcY⟩ => hncY hcY)).2
-  rwa [M.cutStr_of_len_le hSx_n, M.cutStr_of_len_le hSy_n] at hcut_lt
+    M.toL2Interp.strLt (M.strAdd X Z) (M.strAdd Y Z) :=
+  M.toV0Model.strAdd_strLt_strAdd_right h Z
 
 /-- Bidirectional addition compatibility of `strLe`: `X ≤ Y ↔ X + Z ≤ Y + Z`
 ([CookNguyen2010], §8C Exercise 8.40(d)). -/
 theorem strAdd_strLe_strAdd_iff (X Y Z : M.Str) :
     M.toL2Interp.strLe (M.strAdd X Z) (M.strAdd Y Z) ↔ M.toL2Interp.strLe X Y :=
-  ⟨fun h => (M.toV0Model.strLt_trichotomy X Y).elim Or.inl fun h' => h'.elim Or.inr fun hyx =>
-      absurd (M.strAdd_strLt_strAdd_right hyx Z) (M.toV0Model.strLe_iff_not_strLt.mp h),
-    fun h => h.elim (· ▸ M.toV0Model.strLe_refl _) fun hxy =>
-      Or.inr (M.strAdd_strLt_strAdd_right hxy Z)⟩
+  M.toV0Model.strAdd_strLe_strAdd_iff X Y Z
 
 /-- `X ≤ X + Y` for binary string addition. -/
-theorem strLe_strAdd_right (X Y : M.Str) : M.toL2Interp.strLe X (M.strAdd X Y) := by
-  have h := (M.strAdd_strLe_strAdd_iff M.emptyStr Y X).mpr (M.emptyStr_strLe Y)
-  rwa [M.empty_strAdd, M.strAdd_comm Y X] at h
+theorem strLe_strAdd_right (X Y : M.Str) : M.toL2Interp.strLe X (M.strAdd X Y) :=
+  M.toV0Model.strLe_strAdd_right X Y
 scoped grind_pattern strLe_strAdd_right => M.strAdd X Y
 
 /-- `X < strSucc X`. -/
-theorem strLt_strSucc (X : M.Str) : M.toL2Interp.strLt X (M.strSucc X) := by
-  have h1 : M.toL2Interp.strLt M.emptyStr M.oneStr :=
-    ⟨M.zero, M.emptyStr_bit M.zero, (M.oneStr_bit M.zero).mpr rfl, fun j hj => by
-      change M.bit M.emptyStr j ↔ M.bit M.oneStr j
-      simp only [M.emptyStr_bit, M.oneStr_bit]
-      exact ⟨False.elim, fun h => absurd (h ▸ hj) (M.toV0Model.lt_irrefl M.zero)⟩⟩
-  have h := M.strAdd_strLt_strAdd_right h1 X
-  rwa [M.empty_strAdd, M.strAdd_comm M.oneStr X] at h
+theorem strLt_strSucc (X : M.Str) : M.toL2Interp.strLt X (M.strSucc X) :=
+  M.toV0Model.strLt_strSucc X
 scoped grind_pattern strLt_strSucc => M.strSucc X
-
-private theorem strSucc_bit_of_least_zero {X : M.Str} {k : M.Num}
-    (hnXk : ¬ M.bit X k) (hlow : ∀ j : M.Num, M.lt j k → M.bit X j) (i : M.Num) :
-    M.bit (M.strSucc X) i ↔ (i = k ∨ (M.lt k i ∧ M.bit X i)) := by
-  unfold strSucc
-  rw [M.strAdd_bit, M.oneStr_bit, M.strCarry_oneStr_iff]
-  by_cases hi0 : i = M.zero
-  · subst hi0
-    have hn0 : ¬ M.lt M.zero M.zero := M.toV0Model.lt_irrefl M.zero
-    by_cases hk0 : k = M.zero
-    · subst hk0
-      simp [hnXk, hn0]
-    · have h0k : M.lt M.zero k := M.toV0Model.zero_lt_of_ne_zero hk0
-      have hnk0 : ¬ M.lt k M.zero := M.toV0Model.not_lt_zero k
-      simp [hlow M.zero h0k, hn0, hnk0, h0k.2]
-  · have h0i : M.lt M.zero i := M.toV0Model.zero_lt_of_ne_zero hi0
-    by_cases hki : M.lt k i
-    · have hnotall : ¬ ∀ j, M.lt j i → M.bit X j := fun hall => hnXk (hall k hki)
-      simp [hi0, h0i, hki, hnotall, Ne.symm hki.2]
-    · by_cases heq : i = k
-      · subst heq
-        simp only [hi0, h0i, hnXk, not_false_eq_true, iff_true, true_and, true_or,
-          false_iff, not_not]
-        exact hlow
-      · have hlt : M.lt i k := ⟨M.toV0Model.not_lt_iff_le.mp hki, heq⟩
-        simp only [hi0, h0i, hlow i hlt, hki, heq, not_false_eq_true, true_and,
-          false_and, or_self, iff_false, true_iff, not_not]
-        exact fun j hj => hlow j (M.toV0Model.lt_trans hj hlt)
 
 /-- No string lies strictly between `X` and `strSucc X`: `strSucc X ≤ Z ↔ X < Z`. -/
 theorem strLe_strSucc_iff {X Z : M.Str} :
-    M.toL2Interp.strLe (M.strSucc X) Z ↔ M.toL2Interp.strLt X Z := by
-  refine ⟨fun h => h.elim (· ▸ M.strLt_strSucc X) (M.toV0Model.strLt_trans (M.strLt_strSucc X)),
-    fun h => ?_⟩
-  rcases h with ⟨m, hnXm, hZm, hhi⟩
-  let φ : Sigma0BFormula [.num, .str] := .not (.bit (.svar (.there .here)) (.var .here))
-  obtain ⟨k, hkm, hnXk, hmin⟩ := M.sigma0B_min φ (ScopedEnv.cons X ScopedEnv.empty) (y := m) hnXm
-  change ¬ M.bit X k at hnXk
-  have hSbit := M.strSucc_bit_of_least_zero hnXk fun j hj => Classical.not_not.mp (hmin j hj)
-  by_cases hkm_eq : k = m
-  · subst hkm_eq
-    refine M.toV0Model.strLe_iff_not_strLt.mpr fun ⟨j, hnZj, hSj, _⟩ =>
-      ((hSbit j).mp hSj).elim (fun h => hnZj (h ▸ hZm)) fun ⟨hkj, hXj⟩ => hnZj ((hhi j hkj).mp hXj)
-  · have hlt : M.lt k m := ⟨hkm, hkm_eq⟩
-    refine Or.inr ⟨m, fun hSm => ((hSbit m).mp hSm).elim (fun h => hlt.2 h.symm) (hnXm ·.2), hZm,
-      fun j hj => ?_⟩
-    change M.bit (M.strSucc X) j ↔ M.bit Z j
-    rw [hSbit j]
-    have hkj : M.lt k j := M.toV0Model.lt_trans hlt hj
-    simp only [Ne.symm hkj.2, hkj, false_or, true_and]
-    exact hhi j hj
+    M.toL2Interp.strLe (M.strSucc X) Z ↔ M.toL2Interp.strLt X Z := M.toV0Model.strLe_strSucc_iff
 
 /-- In a `VPVModel`, `IsStrSucc X Y` holds iff `Y = M.strSucc X`. -/
 theorem isStrSucc_iff_eq_strSucc {X Y : M.Str} :
-    M.toL2Interp.IsStrSucc X Y ↔ Y = M.strSucc X :=
-  ⟨fun ⟨hXY, hmin⟩ => M.toV0Model.strLe_antisymm
-      (hmin _ (M.strLt_strSucc X)) (M.strLe_strSucc_iff.mpr hXY),
-    fun h => h ▸ ⟨M.strLt_strSucc X, fun _ hZ => M.strLe_strSucc_iff.mpr hZ⟩⟩
+    M.toL2Interp.IsStrSucc X Y ↔ Y = M.strSucc X := M.toV0Model.isStrSucc_iff_eq_strSucc
 
 end VPVModel
 

@@ -212,6 +212,16 @@ theorem L2NumTerm.eval2_ren (I : L2Interp.{u}) {Γ Δ : List Sort2}
   | var _ | zero | one | len _ => rfl
   | add _ _ iha ihb | mul _ _ iha ihb => simp only [ren, eval2, iha, ihb]
 
+/-- Evaluation of a weakened `ℒ_A^2` number term ignores a freshly pushed number binding. -/
+theorem L2NumTerm.eval2_ren_num1 (I : L2Interp.{u}) {Γ : List Sort2} (t : L2NumTerm Γ) (a : I.Num)
+    (ρ : Env I.Num I.Str Γ) :
+    (t.ren ScopedVar.there).eval2 I
+      (ScopedEnv.cons (D := SortCarrier I.Num I.Str) (i := .num) a ρ) =
+      t.eval2 I ρ := by
+  induction t with
+  | var _ | zero | one | len _ => rfl
+  | add _ _ iha ihb | mul _ _ iha ihb => simp only [ren, eval2, iha, ihb]
+
 /-- Bounded formulas of `ℒ_A^2` with bounded number and bounded string quantifiers. -/
 inductive BoundedFormula2 : List Sort2 → Type
   | eqNum {Γ} : L2NumTerm Γ → L2NumTerm Γ → BoundedFormula2 Γ
