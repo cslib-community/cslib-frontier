@@ -12,8 +12,6 @@ public import CslibFrontier.Foundations.Semantics.LTS.TransitionSpec
 public import CslibFrontier.Logics.Temporal.TLA.Stuttering
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 
-import Mathlib.Logic.Relation
-
 /-!
 # TLA refinement, `TransitionSpec` bridge, and checked clients
 
