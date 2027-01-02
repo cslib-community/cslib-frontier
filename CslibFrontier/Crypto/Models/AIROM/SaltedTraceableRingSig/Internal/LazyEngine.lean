@@ -26,8 +26,8 @@ import Mathlib.Tactic.Positivity
 Internal helper module (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
 providing single-point lazy planting (`lazyPlantOracle`, `bind_lazyPlant_eq_memoize`), the adaptive
 `memoize` fresh-miss latch (`memoizeFreshLatch`, `prob_memoizeFreshLatch_le`,
-`runWith_memoizeFreshLatch_map_drop`, `mem_support_memoizeFreshLatch_inv`,
-`prob_memoize_le_of_latch_flag`), and lookup monotonicity (`mem_support_memoize_lookup_mono`).
+`mem_support_memoizeFreshLatch_inv`, `prob_memoize_le_of_latch_flag`) on top of
+`ProbOracleComp.runWith_withLatch_map_fst` / `runWith_withLatch_invariant`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
@@ -281,37 +281,6 @@ public theorem prob_memoizeFreshLatch_le {K V α : Type} [DecidableEq K]
   simpa only [Game.coe_succProbability, List.length_nil, Nat.zero_add] using
     runWith_memoizeFreshLatch_le bad hδ0 hstep hQ []
 
-/-- Dropping the latch flag from `memoizeFreshLatch` recovers `memoize`. -/
-public theorem runWith_memoizeFreshLatch_map_drop {K V α : Type} [DecidableEq K]
-    [Fintype V] [Nonempty V] (bad : List (K × V) → K → V → Bool)
-    (prog : ProbOracleComp (fun _ : K => V) α) :
-    ∀ (cache : List (K × V)) (b : Bool),
-      (ProbOracleComp.runWith (memoizeFreshLatch bad) prog (cache, b)).map
-        (fun | (a, (c, _)) => (a, c)) =
-        ProbOracleComp.runWith (memoize fun _ : K => PMF.uniformOfFintype V) prog cache := by
-  induction prog using OracleComp.induction with
-  | pure _ => intro _ _; simp [ProbOracleComp.runWith_pure]
-  | query_bind r cont ih =>
-    intro cache b
-    cases r with
-    | inl m =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
-        OracleComp.query (Sum.inl m) >>= cont from rfl, runWith_qbind_inl, runWith_qbind_inl,
-        PMF.map_bind]
-      exact congrArg _ (funext fun i => ih i cache b)
-    | inr k =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr k)) cont =
-        OracleComp.query (Sum.inr k) >>= cont from rfl, runWith_qbind_inr, runWith_qbind_inr]
-      cases hl : cache.lookup k with
-      | some v =>
-        simp only [memoizeFreshLatch, OracleComp.withLatch_apply, memoize_of_some _ _ _ _ hl,
-          pmf_norm]
-        exact ih v cache _
-      | none =>
-        simp only [memoizeFreshLatch, OracleComp.withLatch_apply, memoize_of_none _ _ _ hl,
-          pmf_norm]
-        exact congrArg _ (funext fun v => ih v ((k, v) :: cache) _)
-
 /-- If `prog` returns `(a, (cache', false))` under `memoizeFreshLatch bad`, and `inv` holds on the
 initial cache and is preserved whenever `bad c k v = false`, then `inv cache'` holds. -/
 public theorem mem_support_memoizeFreshLatch_inv {K V α : Type} [DecidableEq K]
@@ -322,37 +291,16 @@ public theorem mem_support_memoizeFreshLatch_inv {K V α : Type} [DecidableEq K]
     ∀ (c : List (K × V)) (b : Bool) {a : α} {c' : List (K × V)},
       (b = false → inv c) →
       (a, (c', false)) ∈ (ProbOracleComp.runWith (memoizeFreshLatch bad) prog (c, b)).support →
-      inv c' := by
-  induction prog using OracleComp.induction with
-  | pure _ =>
-    intro _ _ _ _ hinv hmem
-    simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    obtain ⟨_, hc, hb⟩ := hmem
-    exact hc ▸ hinv hb.symm
-  | query_bind r cont ih =>
-    intro c b _ _ hinv hmem
-    cases r with
-    | inl m =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
-        OracleComp.query (Sum.inl m) >>= cont from rfl, runWith_qbind_inl,
-        PMF.mem_support_bind_iff] at hmem
-      obtain ⟨i, -, hi⟩ := hmem
-      exact ih i c b hinv hi
-    | inr k =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr k)) cont =
-        OracleComp.query (Sum.inr k) >>= cont from rfl, runWith_qbind_inr] at hmem
-      cases hl : c.lookup k with
-      | some v =>
-        simp only [memoizeFreshLatch, OracleComp.withLatch_apply, memoize_of_some _ _ _ _ hl, hl,
-          Option.some_ne_none, decide_false, Bool.false_and, Bool.or_false, pmf_norm] at hmem
-        exact ih v c b hinv hmem
-      | none =>
-        simp only [memoizeFreshLatch, OracleComp.withLatch_apply, memoize_of_none _ _ _ hl, hl,
-          decide_true, Bool.true_and, pmf_norm, PMF.mem_support_bind_iff] at hmem
-        obtain ⟨v, -, hv⟩ := hmem
-        exact ih v ((k, v) :: c) (b || bad c k v) (fun hbf => by
-          rw [Bool.or_eq_false_iff] at hbf; exact hpres c k v (hinv hbf.1) hl hbf.2) hv
+      inv c' := fun _ _ _ _ h₀ hmem =>
+  ProbOracleComp.runWith_withLatch_invariant _ _ (fun s b => b = false → inv s)
+    (fun k s _ hs v s' hstep hb => by
+      rw [Bool.or_eq_false_iff] at hb
+      rcases (RandomOracle.mem_support_memoize_iff _ k s (v, s')).mp hstep with
+        ⟨-, hs'⟩ | ⟨hlk, -, hs'⟩
+      · exact (show s' = s from hs') ▸ hs hb.1
+      · exact (show s' = (k, v) :: s from hs') ▸
+          hpres s k v (hs hb.1) hlk (by simpa [hlk] using hb.2))
+    prog h₀ hmem rfl
 
 /-- If every supported output `(a, (c', false))` makes `check a c' = false`, then `Pr[check a c']`
 under `memoize` is bounded by the `memoizeFreshLatch` firing probability. -/
@@ -367,68 +315,14 @@ public theorem prob_memoize_le_of_latch_flag {K V α : Type} [DecidableEq K]
       (Game.succProbability ((ProbOracleComp.runWith (memoizeFreshLatch bad) prog ([], false)).map
         fun | (_, (_, b)) => b) : ℝ) := by
   simp only [Game.coe_succProbability]
-  rw [← runWith_memoizeFreshLatch_map_drop bad prog [] false, PMF.map_comp]
+  rw [← ProbOracleComp.runWith_withLatch_map_fst _
+    (fun c k v _ => decide (c.lookup k = none) && bad c k v) prog [] false, PMF.map_comp]
   refine ENNReal.toReal_mono (PMF.apply_ne_top _ _) ?_
   rw [← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
   refine Probability.PMF.bind_apply_mono_on_support _ true fun ⟨a, ⟨c', flag⟩⟩ hmem => ?_
   cases flag with
-  | true =>
-    dsimp only [Function.comp_def]
-    cases check a c' <;> simp
+  | true => cases h : check a c' <;> simp [Function.comp_def, h]
   | false => simp [Function.comp_def, himp a c' hmem]
-
-/-- `memoize` preserves lookup hits (no key is ever overwritten or removed). -/
-public theorem mem_support_memoize_lookup_mono {K V α : Type} [DecidableEq K]
-    [Fintype V] [Nonempty V] {k₀ : K} {v₀ : V} (prog : ProbOracleComp (fun _ : K => V) α) :
-    ∀ (c : List (K × V)) {a : α} {c' : List (K × V)},
-      c.lookup k₀ = some v₀ →
-      (a, c') ∈ (ProbOracleComp.runWith (memoize fun _ : K => PMF.uniformOfFintype V)
-        prog c).support →
-      c'.lookup k₀ = some v₀ := by
-  induction prog using OracleComp.induction with
-  | pure _ =>
-    intro _ _ _ hl hmem
-    simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hl
-  | query_bind r cont ih =>
-    intro c _ _ hl hmem
-    cases r with
-    | inl m =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
-        OracleComp.query (Sum.inl m) >>= cont from rfl, runWith_qbind_inl,
-        PMF.mem_support_bind_iff] at hmem
-      obtain ⟨i, -, hi⟩ := hmem
-      exact ih i c hl hi
-    | inr k =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr k)) cont =
-        OracleComp.query (Sum.inr k) >>= cont from rfl, runWith_qbind_inr] at hmem
-      cases hk : c.lookup k with
-      | some v =>
-        simp only [memoize_of_some _ _ _ _ hk, pmf_norm] at hmem
-        exact ih v c hl hmem
-      | none =>
-        simp only [memoize_of_none _ _ _ hk, pmf_norm, PMF.mem_support_bind_iff] at hmem
-        obtain ⟨v, -, hv⟩ := hmem
-        have hne : k₀ ≠ k := fun h => by rw [h, hk] at hl; cases hl
-        exact ih v ((k, v) :: c) (by simp [List.lookup, beq_false_of_ne hne, hl]) hv
-
-/-- A single `memoize` step in support records the returned value under `k` in the output cache. -/
-public theorem mem_support_memoize_single {K V : Type} [DecidableEq K] [Fintype V] [Nonempty V]
-    {k : K} {c : List (K × V)} {v : V} {c' : List (K × V)}
-    (h : (v, c') ∈ (memoize (fun _ : K => PMF.uniformOfFintype V) k c).support) :
-    c'.lookup k = some v := by
-  cases hl : c.lookup k with
-  | some w =>
-    rw [memoize_of_some _ _ _ _ hl, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at h
-    rw [h.2, hl, h.1]
-  | none =>
-    rw [memoize_of_none _ _ _ hl, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h
-    obtain ⟨w, -, hw⟩ := h
-    rw [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hw
-    rw [hw.2, hw.1]
-    simp only [List.lookup, beq_self_eq_true]
 
 end FreshLatch
 

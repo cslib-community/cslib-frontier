@@ -19,7 +19,7 @@ import Mathlib.Tactic.Linarith
 # Internal Forking-Reduction Bridge for Salted TRS
 
 Internal helper module (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
-connecting `SimEngine.trsRealLazyHandler` to `SigmaProtocol.ForkingReduction` via
+connecting `SimEngine.trsRealLazyHandler` to the `Reductions` forking bridge `trsForkPMF` via
 `ProbOracleComp.coinLaw_bind_runWith_fixCoins` and `IsQueryBounded.run_interpret_presample`,
 shared by both `Forge` (adaptive `EUF-CMA`) and `Exculp` (adaptive exculpability).
 -/

@@ -12,6 +12,7 @@ import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonDDH
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonTagProps
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.Product
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -81,7 +82,7 @@ private theorem ddh_slot_eq_tag [Fintype Salt] [Fintype Issue] [Fintype M] [Fint
     exact (couple_preLoop real hnq side hg a ring H₀ h1s f₁ hB jStar idxStar.val x y
       (Function.update_self jStar (x • g) (fun j => rRing j • g)) qSign [] none [] [] []
       ⟨rfl, List.nodup_nil, fun _ _ h => absurd h List.not_mem_nil⟩).symm
-  rw [← uniform_update_coord jStar]
+  rw [Probability.PMF.bind_uniformOfFintype_update jStar]
   refine congrArg (PMF.bind _) (funext fun x => ?_)
   conv_lhs =>
     arg 2

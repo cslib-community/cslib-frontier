@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reduction
 public import CslibFrontier.Crypto.Negligible
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
+import CslibFrontier.Crypto.Models.AIROM.SaltFresh
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
 import CslibFrontier.Probability.PMF.SqrtExpect
@@ -28,8 +29,8 @@ import Mathlib.Tactic.Positivity
 Internal proof scaffolding shared across `TagLink`, `ForkEngine`, `Forge`, `Exculp`, and `Anon`
 (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`):
 
-* Salt-freshness `BF-ROM` splits (`bfrom_trs_search_le`, `bfrom_trs_dist_le`,
-  `bfrom_trs_search_sqrt_le`) and slice resampling helpers (`bind_resample_chal`,
+* Salt-freshness `BF-ROM` splits (`bfrom_trs_search_le`, `bfrom_trs_search_sqrt_le`, reusing
+  `AIROM.SaltFresh`) and slice resampling helpers (`bind_resample_chal`,
   `bind_resample_tag`, `bind_resample_msg`, `uniformOracle_map_comp_equiv`) built directly on
   `BitFixingOracle.toPMF_bind_bind_extend`.
 * Single-coordinate oracle routing (`routeChalSnd`, `routeMsgFst`) for lazy-oracle simulation
@@ -50,42 +51,6 @@ section SaltSplit
 variable {Salt E R : Type} [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R]
 
-omit [DecidableEq Salt] [Fintype E] [DecidableEq E] [Fintype R] [Nonempty R] in
-private theorem avg_outside_bad_le {P : ℕ} (bad : Finset Salt) (hbad : bad.card ≤ P)
-    (f : Salt → ℝ) {ε : ℝ} (hε : 0 ≤ ε) (hf1 : ∀ a, f a ≤ 1)
-    (hf : ∀ a, a ∉ bad → f a ≤ ε) :
-    (Fintype.card Salt : ℝ)⁻¹ * ∑ a : Salt, f a ≤ (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by
-  classical
-  have hS : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
-  have hsum : ∑ a : Salt, f a ≤ (bad.card : ℝ) + (Fintype.card Salt : ℝ) * ε := by
-    calc ∑ a : Salt, f a
-        ≤ ∑ a : Salt, ((if a ∈ bad then (1 : ℝ) else 0) + ε) := Finset.sum_le_sum fun a _ => by
-          by_cases ha : a ∈ bad
-          · simpa [ha] using (hf1 a).trans (le_add_of_nonneg_right hε)
-          · simpa [ha] using hf a ha
-      _ = (bad.card : ℝ) + (Fintype.card Salt : ℝ) * ε := by
-          simp [Finset.sum_add_distrib, Finset.sum_ite_mem]
-  have h1 : (Fintype.card Salt : ℝ)⁻¹ * (bad.card : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
-    rw [div_eq_inv_mul]
-    exact mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hbad) (by positivity)
-  have h2 : (Fintype.card Salt : ℝ)⁻¹ * ((Fintype.card Salt : ℝ) * ε) = ε :=
-    inv_mul_cancel_left₀ hS.ne' ε
-  have h3 := mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr hS.le)
-  linarith
-
-private theorem prob_sample_salt_eval {P : ℕ} (O : BitFixingOracle (Salt × E) R P)
-    (body : Salt → ProbOracleComp (fun _ : Salt × E => R) Bool) :
-    Pr[evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body)] =
-      (Fintype.card Salt : ℝ)⁻¹ *
-        ∑ a : Salt, Pr[evalAgainstOracle O.toPMF (body a)] := by
-  have heq : evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body) =
-      (PMF.uniformOfFintype Salt).bind fun a => evalAgainstOracle O.toPMF (body a) := by
-    simp only [evalAgainstOracle, run_bind, run_sample, ProbComp.eval_bind,
-      ProbComp.eval_uniform]
-    exact PMF.bind_comm _ _ _
-  rw [heq, Probability.PMF.bind_apply_toReal]
-  simp_rw [Probability.PMF.uniformOfFintype_apply_toReal, Finset.mul_sum]
-
 /-- Salt-freshness `BF-ROM` search bound: if every salt-fresh `a` yields probability `<= eps`,
 sampling `a` uniformly yields `<= P / |Salt| + eps`. -/
 public theorem bfrom_trs_search_le {P : ℕ} (O : BitFixingOracle (Salt × E) R P)
@@ -94,34 +59,10 @@ public theorem bfrom_trs_search_le {P : ℕ} (O : BitFixingOracle (Salt × E) R 
       Pr[evalAgainstOracle O.toPMF (body a)] ≤ ε) :
     Pr[evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body)] ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by
-  rw [prob_sample_salt_eval]
-  refine avg_outside_bad_le (O.fixed.image Prod.fst) (Finset.card_image_le.trans O.card_le) _
+  rw [prob_sample_bind]
+  refine avg_le_of_bad _ (card_image_fst_le O) _
     hε (fun a => Probability.PMF.toReal_apply_le_one _ _) fun a ha =>
       hfresh a fun d hd hda => ha (Finset.mem_image.mpr ⟨d, hd, hda⟩)
-
-/-- Salt-freshness `BF-ROM` distinguishing bound for non-negative `eps`. -/
-public theorem bfrom_trs_dist_le {P : ℕ} (O : BitFixingOracle (Salt × E) R P)
-    (body₀ body₁ : Salt → ProbOracleComp (fun _ : Salt × E => R) Bool) {ε : ℝ} (hε : 0 ≤ ε)
-    (hfresh : ∀ a : Salt, (∀ d ∈ O.fixed, d.1 ≠ a) →
-      (Game.advantage (evalAgainstOracle O.toPMF (body₀ a))
-        (evalAgainstOracle O.toPMF (body₁ a)) : ℝ) ≤ ε) :
-    (Game.advantage (evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body₀))
-      (evalAgainstOracle O.toPMF (ProbOracleComp.sample ($ᵗ Salt) >>= body₁)) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) + ε := by
-  rw [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability,
-    prob_sample_salt_eval, prob_sample_salt_eval, ← mul_sub, ← Finset.sum_sub_distrib, abs_mul,
-    abs_of_pos (inv_pos.mpr (Nat.cast_pos.mpr Fintype.card_pos))]
-  refine (mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) (by positivity)).trans ?_
-  refine avg_outside_bad_le (O.fixed.image Prod.fst) (Finset.card_image_le.trans O.card_le) _ hε
-    (fun a => by
-      have h0 := Probability.PMF.toReal_apply_le_one (evalAgainstOracle O.toPMF (body₀ a)) true
-      have h1 := Probability.PMF.toReal_apply_le_one (evalAgainstOracle O.toPMF (body₁ a)) true
-      exact abs_sub_le_iff.mpr ⟨by linarith [ENNReal.toReal_nonneg (a := evalAgainstOracle O.toPMF
-        (body₁ a) true)], by linarith [ENNReal.toReal_nonneg (a := evalAgainstOracle O.toPMF
-        (body₀ a) true)]⟩)
-    fun a ha => by
-      have h := hfresh a fun d hd hda => ha (Finset.mem_image.mpr ⟨d, hd, hda⟩)
-      rwa [Game.coe_advantage, Game.coe_succProbability, Game.coe_succProbability] at h
 
 /-- Salt-freshness `BF-ROM` search-plus-square-root bound: if every fresh salt `a` satisfies
 `Pr[eval O (body a)] <= c + sqrt (k * Pr[g a])`, then sampling `a` uniformly satisfies
@@ -135,9 +76,9 @@ public theorem bfrom_trs_search_sqrt_le {P : ℕ} (O : BitFixingOracle (Salt × 
       (P : ℝ) / (Fintype.card Salt : ℝ) + c +
         Real.sqrt (k * Pr[(PMF.uniformOfFintype Salt).bind g]) := by
   let bad := O.fixed.image Prod.fst
-  have hbad : bad.card ≤ P := Finset.card_image_le.trans O.card_le
+  have hbad : bad.card ≤ P := card_image_fst_le O
   have hS : (0 : ℝ) < Fintype.card Salt := Nat.cast_pos.mpr Fintype.card_pos
-  rw [prob_sample_salt_eval]
+  rw [prob_sample_bind]
   let clean : Salt → PMF Bool := fun a =>
     if a ∈ bad then PMF.pure false else evalAgainstOracle O.toPMF (body a)
   have hjen := Probability.PMF.bind_apply_toReal_le_add_sqrt (PMF.uniformOfFintype Salt)
@@ -269,7 +210,7 @@ public theorem bfrom_trs_dist_pair_le {P : ℕ} (O : BitFixingOracle (Salt × E)
     (inv_nonneg.mpr hS.le)
   rw [mul_add, mul_add, inv_mul_cancel_left₀ hS.ne', mul_left_comm, mul_add] at hmul
   have hbp : (bad.card : ℝ) / (Fintype.card Salt : ℝ) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
-    div_le_div_of_nonneg_right (Nat.cast_le.mpr (Finset.card_image_le.trans O.card_le)) hS.le
+    div_le_div_of_nonneg_right (Nat.cast_le.mpr (card_image_fst_le O)) hS.le
   have hbi := (div_eq_inv_mul (bad.card : ℝ) (Fintype.card Salt : ℝ)).symm
   nlinarith [avg_diff_outside_bad_le (bad := bad) (fun b => pD b false),
     avg_diff_outside_bad_le (bad := bad) (fun b => pD b true)]
@@ -302,7 +243,7 @@ variable {Salt Issue M G : Type} {q n : ℕ}
   | d => H₀ d
 
 /-- Split `uniformOracle X (A x B)` into independent `uniformOracle X A` and `uniformOracle X B`. -/
-public theorem uniformOracle_prod_eq {X A B γ : Type} [Fintype X] [DecidableEq X] [Fintype A]
+private theorem uniformOracle_prod_eq {X A B γ : Type} [Fintype X] [DecidableEq X] [Fintype A]
     [Nonempty A] [Fintype B] [Nonempty B] (φ : (X → A × B) → PMF γ) :
     (uniformOracle X (A × B)).bind φ =
       (uniformOracle X A).bind fun f₁ => (uniformOracle X B).bind fun f₂ =>
@@ -517,34 +458,6 @@ public theorem bind_comm_2x2 {α₁ α₂ β₁ β₂ γ : Type} (μ₁ : PMF α
     exact PMF.bind_comm p r _
   rw [swap1 μ₁ μ₂ ν₁]
   refine congrArg (ν₁.bind ·) (funext fun y₁ => swap1 μ₁ μ₂ ν₂ _)
-
-/-- Replacing coordinate `jStar` of a uniform finite vector by an independent uniform scalar
-preserves uniformity. -/
-public theorem uniform_update_coord {ι V β : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype V] [Nonempty V] (jStar : ι) (φ : (ι → V) → PMF β) :
-    ((PMF.uniformOfFintype V).bind fun x =>
-      (PMF.uniformOfFintype (ι → V)).bind fun r => φ (Function.update r jStar x)) =
-      (PMF.uniformOfFintype (ι → V)).bind φ := by
-  let e : V × (ι → V) ≃ V × (ι → V) :=
-    { toFun := fun (x, r) => (r jStar, Function.update r jStar x)
-      invFun := fun (y, sk) => (sk jStar, Function.update sk jStar y)
-      left_inv := fun (x, r) => Prod.ext (Function.update_self jStar x r) (by
-        ext j
-        by_cases h : j = jStar <;> simp [h])
-      right_inv := fun (y, sk) => Prod.ext (Function.update_self jStar y sk) (by
-        ext j
-        by_cases h : j = jStar <;> simp [h]) }
-  have hL : ((PMF.uniformOfFintype V).bind fun x =>
-      (PMF.uniformOfFintype (ι → V)).bind fun r => φ (Function.update r jStar x)) =
-      (PMF.uniformOfFintype (V × (ι → V))).bind (fun p => φ (e p).2) := by
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def, e]
-    rfl
-  rw [hL]
-  conv_lhs => rw [← Probability.PMF.uniformOfFintype_map_equiv e.symm]
-  simp only [PMF.bind_map, Function.comp_def, Equiv.apply_symm_apply]
-  rw [← Probability.PMF.uniformOfFintype_prod_map_snd (α := V) (β := ι → V), PMF.bind_map]
-  rfl
 
 /-- Affine reparameterization `z => s^(-1) * (z * g - a0)` of a uniform scalar over `ZMod q`. -/
 public theorem uniform_affine_equiv {q : ℕ} [Fact q.Prime] {G α : Type}

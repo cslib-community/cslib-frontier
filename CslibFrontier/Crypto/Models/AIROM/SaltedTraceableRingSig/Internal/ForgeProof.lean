@@ -19,8 +19,8 @@ import CslibFrontier.Probability.PMF.Bind
 # Internal Adaptive-Unforgeability Reduction Helpers for Salted TRS
 
 Internal proof scaffolding (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
-supplying the two-channel adapter, trapdoor-free DLog extraction body, and pointwise forking bound
-for `CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Forge`.
+supplying cost bounds and the pointwise forking bound for the `Reductions` body `forgeDLogOfSalt`
+used by `CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Forge`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig

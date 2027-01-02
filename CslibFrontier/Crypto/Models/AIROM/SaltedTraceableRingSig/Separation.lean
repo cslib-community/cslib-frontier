@@ -176,11 +176,6 @@ private theorem succProb_pos_of_mem_support {g : Game} (h : true ∈ g.support) 
   rw [Game.succProbability]
   exact ENNReal.toNNReal_pos (by rwa [PMF.mem_support_iff] at h) (PMF.apply_ne_top g true)
 
-private theorem mem_support_uniformOracle {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [Nonempty R] (H : D → R) : H ∈ (uniformOracle D R).support := by
-  rw [PMF.mem_support_iff, uniformOracle, PMF.uniformOfFintype_apply]
-  exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-
 /-! #### 1. Tag-Linkability (`saltedTrsTagLinkExperiment`, `saltedTrsTagLinkGame`, `T = 1`) -/
 
 private example :
@@ -221,7 +216,7 @@ private example :
       (saltedTrsTagLinkExperiment 2 1 (1 : ZMod 2) B)) := by
     refine succProb_pos_of_mem_support ?_
     rw [evalAgainstOracle, PMF.mem_support_bind_iff]
-    exact ⟨fun _ => (0, 0), mem_support_uniformOracle _, hH0⟩
+    exact ⟨fun _ => (0, 0), Probability.PMF.mem_support_uniformOfFintype _, hH0⟩
   have hbf : 0 < Game.succProbability (bfromGame O (saltedTrsTagLinkExperiment 2 1 (1 : ZMod 2))
       B) := by
     rwa [bfromGame, BitFixingOracle.toPMF_of_fixed_eq_empty O rfl]
@@ -247,8 +242,8 @@ private example :
     saltedTrsForgeLoop, B, run_bind, run_sample, run_query, pure_bind, run_saltedTrsVerifyComp,
     run_pure, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
     PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
-  exact ⟨fun _ => (0, 0), mem_support_uniformOracle _, (), by simp, fun _ => 0, by simp,
-    by simp [saltedTrsVerify, trsChal]⟩
+  exact ⟨fun _ => (0, 0), Probability.PMF.mem_support_uniformOfFintype _, (), by simp, fun _ => 0,
+    by simp, by simp [saltedTrsVerify, trsChal]⟩
 
 private example :
     haveI : Fact (Nat.Prime 5) := ⟨by decide⟩

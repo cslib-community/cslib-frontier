@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Reductions
 public import CslibFrontier.Crypto.Negligible
-public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction
-public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-public import CslibFrontier.Probability.IID
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.ExculpProof
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SqrtExpect
@@ -26,9 +23,10 @@ exculpability (framing resistance) reduction steps for the salted Fujisaki-Suzuk
 signature:
 
 * `saltedTrsExculpDLogGame`: transparently exposed (`@[expose]`) trapdoor-free single-key forking
-  discrete-logarithm game receiving only `pkStar = skStar * g` (never `skStar`), programming
-  `H_1(a, tag) = h1 tag * g`, answering honest signing queries via special-HVZK without `skStar`,
-  selecting the fresh framed signature, forking `H_3`, and extracting `skStar`.
+  discrete-logarithm game over the shared `Reductions` body `exculpDLogOfSalt`, receiving only
+  `pkStar = skStar * g` (never `skStar`), programming `H_1(a, tag) = h1 tag * g`, answering honest
+  signing queries via special-HVZK without `skStar`, selecting the fresh framed signature, forking
+  `H_3`, and extracting `skStar`.
 * `bfrom_saltedTrsExculp_le`: for cyclic prime-order `(G, g)` (`Bijective (w => w * g)`), `n < q`,
   with `Q = (qSign + 1) * T + 3 * qSign + 5` and `Qro = (qSign + 1) * T`,
   `Pr[bfromGame O (saltedTrsExculpExperiment q n g qSign) B] <=`
@@ -52,8 +50,7 @@ Moreover, for general `T >= 1` online adversaries, a non-trivial `hDLog` bound r
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
-open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
-open Cslib.Crypto.Protocols.SigmaProtocol
+open Cslib.Probability Cslib.ProbOracleComp
 open scoped NNReal Probability
 
 /-! ### Trapdoor-Free Forking DLog Game -/

@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.LazyEngine
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Positivity
 
@@ -24,10 +25,10 @@ shared by `TagLink`, `Forge`, `Exculp`, and `Anon`:
 
 * Unbound-challenge soundness predicate (`isUnboundHit`, `prob_isUnboundHit_le`).
 * Lazy `queryFin` support lemmas (`run_queryFin_base_eq`, `run_queryFin_chal_support`).
-* Two-channel routing (`routeToTwoChan`, cost bounds `isCostBounded_sign_routeToTwoChan` and
-  `isCostBounded_chal_routeToTwoChan`, and exact lazy-handler correspondence
-  `runWith_trsRealLazy_routeToTwoChan`, `runWith_trsRealLazy_sign_eq`).
-* Secret-key-free slope helper (`trsSimSlope`, `trsSimSlope_eq_signSlope`).
+* Two-channel routing facts for the `Reductions` router `routeToTwoChan` (cost bounds
+  `isCostBounded_sign_routeToTwoChan` and `isCostBounded_chal_routeToTwoChan`, and exact
+  lazy-handler correspondence `runWith_trsRealLazy_routeToTwoChan`, `runWith_trsRealLazy_sign_eq`).
+* Secret-key-free slope correctness `trsSimSlope_eq_signSlope`.
 * Joint tag+challenge resampling (`bind_resample_tag_chal`) and uniform secret-key re-randomization
   (`bind_uniform_sk_shift`).
 -/
@@ -128,10 +129,10 @@ public theorem run_queryFin_chal_support {m : ℕ} (a : Salt)
     obtain ⟨⟨v, c₁⟩, hv, ⟨vs, c₂⟩, hvs, heq⟩ := hmem
     simp only [PMF.support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at heq
     obtain ⟨rfl, rfl⟩ := heq
-    have hc₁ : c₁.lookup (f 0) = some v := mem_support_memoize_single hv
+    have hc₁ : c₁.lookup (f 0) = some v := (mem_support_memoize_lookup _ _ hv).1
     intro i
     cases i using Fin.cases with
-    | zero => simpa using mem_support_memoize_lookup_mono _ c₁ hc₁ hvs
+    | zero => simpa using mem_support_runWith_memoize_lookup_of_some _ _ hc₁ hvs
     | succ j => simpa using ih (fun k => f k.succ) c₁ hvs j
 
 end QueryFinLazy

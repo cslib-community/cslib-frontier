@@ -130,7 +130,9 @@ private theorem tagLink_clean_false {g : G} (hg : g ≠ 0) (a : Salt)
     prog [] false (fun _ p hp => absurd hp List.not_mem_nil) hmem
   have hdrop : (res, c') ∈ (ProbOracleComp.runWith
       (memoize fun _ => PMF.uniformOfFintype (ZMod q)) prog []).support := by
-    rw [← runWith_memoizeFreshLatch_map_drop bad prog [] false, PMF.mem_support_map_iff]
+    rw [← ProbOracleComp.runWith_withLatch_map_fst _
+        (fun c k v _ => decide (c.lookup k = none) && bad c k v) prog [] false,
+        PMF.mem_support_map_iff]
     exact ⟨(res, (c', false)), hmem, rfl⟩
   cases res with
   | false => rfl

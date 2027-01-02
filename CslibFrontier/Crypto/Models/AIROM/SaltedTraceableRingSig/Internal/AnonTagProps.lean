@@ -160,27 +160,6 @@ private theorem anonTagPost_opt_eq (g : G) (a : Salt) (ring : Fin n → G)
           obtain ⟨⟨sig, c3₂⟩, -, hrec⟩ := hrest
           exact anonTagPost_opt_eq g a ring H₀ h1 h1s f₁ B chal j k r' _ c3₂ _ hrec
 
-private theorem runWith_unit_pure {ι : Type} {β : ι → Type} {α : Type}
-    (f : ∀ i, β i) (p : ProbOracleComp β α) :
-    ProbOracleComp.runWith (fun i (_ : Unit) => PMF.pure (f i, ())) p () =
-      (ProbComp.eval (p.run fun i => pure (f i))).map (·, ()) := by
-  induction p using OracleComp.induction with
-  | pure x => simp [ProbOracleComp.runWith_pure, run_pure, ProbComp.eval_pure]
-  | query_bind r cont ih =>
-    cases r with
-    | inl m =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl m)) cont =
-        ProbOracleComp.sample (ProbComp.unifFin m) >>= cont from rfl]
-      simp only [ProbOracleComp.runWith_sample_bind, run_bind, run_sample, ProbComp.eval_bind,
-        PMF.map_bind]
-      exact congrArg _ (funext ih)
-    | inr i =>
-      rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inr i)) cont =
-        ProbOracleComp.query i >>= cont from rfl]
-      simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, run_bind, run_query,
-        pure_bind, pmf_norm]
-      exact ih (f i)
-
 /-- Every supported output `(b, some (j, k))` of `anonTagPreLoop` satisfies
 `k < ts.length + (r + 1) * (T + 1)`. -/
 public theorem anonTagPre_idx_lt (mode side : Bool) (g : G) (a : Salt) (ring : Fin n → G)
@@ -199,7 +178,11 @@ public theorem anonTagPre_idx_lt (mode side : Bool) (g : G) (a : Salt) (ring : F
         (fun t (_ : Unit) => PMF.pure (h1 t, ()))
         ((ProbOracleComp.simulateState (anonTagRoute g a H₀ h1s f₁) (B ⟨a, ring, st⟩)).run
           (c3, ts)) ()).support := by
-      rw [runWith_unit_pure, PMF.mem_support_map_iff]
+      rw [show (fun t (_ : Unit) => PMF.pure (h1 t, ())) =
+          fun t (s : Unit) => (PMF.pure (h1 t)).map (·, s) from
+        funext fun t => funext fun s => (PMF.pure_map (·, s) (h1 t)).symm,
+        runWith_readOnly, OracleComp.evalWith_eq_interpret, interpret_pure_eq_eval_run,
+        PMF.mem_support_map_iff]
       exact ⟨(act, (c3₁, ts₁)), h1m, rfl⟩
     obtain ⟨_, _, hlen₁⟩ := anonTagRoute_support_mono g a H₀ h1s f₁ _ (hB _) c3 ts () h1m'
     cases act with

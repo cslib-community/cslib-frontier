@@ -19,10 +19,8 @@ import CslibFrontier.Probability.PMF.Uniform
 
 Internal proof scaffolding (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
 proving the generic two-channel adaptive HVZK signing-simulation hop shared by `Forge`, `Exculp`,
-and `Anon`:
+and `Anon`, over the `Reductions` two-channel interface `SaltedTRSSignReq` / `TrsTwoChan`:
 
-* `SaltedTRSSignReq`: uniform signing request `(tag, signer, msg)` for an arbitrary two-channel
-  program `ProbOracleComp ((fun _ : Req => SaltedTRSSig G q n) +_o ChalQuery -> ZMod q) alpha`.
 * `trsRealLazyHandler`: real two-channel handler answering `.inl req` by honest Chaum-Pedersen
   OR-signing against the lazy challenge oracle `memoize`, and `.inr ch` via `memoize`.
 * `trsSimSignHandler`: secret-key-free simulated handler sampling `SaltedTRSSimCoins q n` and

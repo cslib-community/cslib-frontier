@@ -11,8 +11,10 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Games
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.SaltEngine
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.LazyEngine
 import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.TwoChan
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Positivity
 
@@ -28,6 +30,7 @@ proving the three-way split (`exculp_eval_le_three`), the adaptive unbound-signa
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
 
 open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.RandomOracle (mem_support_memoize_lookup)
 open scoped Probability
 
 section ExculpSplit
@@ -264,13 +267,6 @@ public theorem exculp_eval_le_three (hnq : n < q) (g : G) (a : Salt) (skStar : Z
         · simp [ProbComp.eval_pure]
   exact hloop qSign [] none
 
-/-! ### Shared Lazy Single-Query Support Helper -/
-
-private theorem mem_of_lookup {K V : Type} [DecidableEq K] {c : List (K × V)} {k : K} {v : V}
-    (h : c.lookup k = some v) : (k, v) ∈ c := by
-  obtain ⟨_, _, heq, _⟩ := List.lookup_eq_some_iff.mp h
-  exact heq ▸ List.mem_append_right _ List.mem_cons_self
-
 omit [DecidableEq Issue] [DecidableEq M] in
 private theorem runWith_exculpLoopWith_true_support {K V : Type} [DecidableEq K] [Fintype V]
     [Nonempty V] (route : SaltedTRSDomain Salt Issue M G n →
@@ -346,7 +342,9 @@ private theorem exculp_latch_le {K V : Type} [Fintype K] [DecidableEq K] [Fintyp
     exfalso
     have hdrop : (true, c') ∈
         (ProbOracleComp.runWith (memoize fun _ => PMF.uniformOfFintype V) prog []).support := by
-      rw [← runWith_memoizeFreshLatch_map_drop bad prog [] false, PMF.mem_support_map_iff]
+      rw [← ProbOracleComp.runWith_withLatch_map_fst _
+        (fun c k v _ => decide (c.lookup k = none) && bad c k v) prog [] false,
+        PMF.mem_support_map_iff]
       exact ⟨(true, (c', false)), hmem, rfl⟩
     obtain ⟨c₀, log', tag, iStar, m₁, s₁, m₂, s₂, hchk⟩ :=
       runWith_exculpLoopWith_true_support route g a skStar B check qSign [] none [] c' hdrop
@@ -356,19 +354,9 @@ private theorem mem_fst_of_two_memoize {K V : Type} [DecidableEq K] [Fintype V] 
     {k₁ k₂ : K} {c₀ c₁ c₂ : List (K × V)} {v₁ v₂ : V}
     (h₁ : (v₁, c₁) ∈ (memoize (fun _ : K => PMF.uniformOfFintype V) k₁ c₀).support)
     (h₂ : (v₂, c₂) ∈ (memoize (fun _ : K => PMF.uniformOfFintype V) k₂ c₁).support) :
-    (k₁, v₁) ∈ c₂ := by
-  cases hl : c₁.lookup k₂ with
-  | some w =>
-    rw [memoize_of_some _ _ _ _ hl, PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at h₂
-    rw [h₂.2]
-    exact mem_of_lookup (mem_support_memoize_single h₁)
-  | none =>
-    rw [memoize_of_none _ _ _ hl, PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at h₂
-    obtain ⟨w, -, hw⟩ := h₂
-    rw [PMF.monad_pure_eq_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hw
-    rw [hw.2]
-    exact List.mem_cons_of_mem _ (mem_of_lookup (mem_support_memoize_single h₁))
+    (k₁, v₁) ∈ c₂ :=
+  (mem_support_memoize_lookup _ _ h₂).2.2 _
+    (List.mem_of_lookup_eq_some (mem_support_memoize_lookup _ _ h₁).1)
 
 /-! ### Bad-Event 1: Unbound-Signature Bound -/
 
@@ -422,7 +410,8 @@ public theorem exculp_unbound_le [DecidableEq Salt] [Fintype Issue] [Fintype M] 
             exact ⟨hnb, s.chal, s.resp, hc.symm, rfl, rfl⟩).symm.trans (hclean _ hlu))
       rcases decProp_eq_true.mp hb.symm with ⟨hc, hnb⟩ | ⟨hc, hnb⟩
       · exact hit m₁ s₁ v₁ (mem_fst_of_two_memoize hv₁ hv₂) hc hnb
-      · exact hit m₂ s₂ v₂ (mem_of_lookup (mem_support_memoize_single hv₂)) hc hnb)
+      · exact hit m₂ s₂ v₂
+          (List.mem_of_lookup_eq_some (mem_support_memoize_lookup _ _ hv₂).1) hc hnb)
     (fun _ ch => prob_isUnboundHit_le g Hbase a ch)).trans_eq ?_
   simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one_div]
 
@@ -561,7 +550,7 @@ public theorem exculp_h2Bad_le [Fintype Issue] [Fintype M] [Fintype G] [Decidabl
       obtain ⟨hb, rfl⟩ := hres
       obtain ⟨hne, hbad⟩ := decProp_eq_true.mp hb.symm
       exact h2Clean_not_bad hclean (mem_fst_of_two_memoize hv₁ hv₂)
-        (mem_of_lookup (mem_support_memoize_single hv₂)) hne hbad)
+        (List.mem_of_lookup_eq_some (mem_support_memoize_lookup _ _ hv₂).1) hne hbad)
     (fun c km => prob_h2BadInsert_le hnq hg h1 c km)).trans ?_
   refine (Finset.sum_le_sum (g := fun _ => ((n * n + Q * (n * n * n) : ℕ) : ℝ) / (q : ℝ))
     fun j hj => div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.add_le_add_left

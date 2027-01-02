@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.AnonTag
 public import CslibFrontier.Crypto.Models.AIROM.SaltedTraceableRingSig.Internal.LazyEngine
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
 # Internal DDH-Planting Reduction for Salted TRS Anonymity
 
 Internal proof scaffolding (not re-exported from the public umbrella `SaltedTraceableRingSig.lean`)
-implementing the trapdoor-free DDH distinguisher `anonDDHPreLoop` / `anonDDHOfSalt` and coupling it
+coupling the `Reductions` trapdoor-free DDH distinguisher `anonDDHPreLoop` / `anonDDHOfSalt`
 to `anonTagPreLoop` under `lazyPlantOracle` + `bind_lazyPlant_eq_memoize` to prove
 `anon_fresh_adv_le`.
 -/
@@ -53,14 +54,9 @@ private theorem plantMap_lookup (y : ZMod q) (t : SaltedTRSTag Issue G n) :
     | true => rfl
     | false => exact plantMap_lookup y t rest
 
-private theorem lookup_mem_pair {K V : Type} [DecidableEq K] {t : K} {v : V}
-    {cs : List (K × V)} (h : cs.lookup t = some v) : (t, v) ∈ cs := by
-  obtain ⟨_, _, heq, _⟩ := List.lookup_eq_some_iff.mp h
-  exact heq ▸ List.mem_append_right _ List.mem_cons_self
-
 private theorem mem_map_fst_of_lookup {K V : Type} [DecidableEq K] {t : K} {v : V}
     {cs : List (K × V)} (h : cs.lookup t = some v) : t ∈ cs.map Prod.fst :=
-  List.mem_map.mpr ⟨(t, v), lookup_mem_pair h, rfl⟩
+  List.mem_map.mpr ⟨(t, v), List.mem_of_lookup_eq_some h, rfl⟩
 
 omit [AddCommGroup G] [Module (ZMod q) G] [Fact q.Prime] in
 private theorem plantInv_cons {idx : ℕ} {cs : List (SaltedTRSTag Issue G n × Option (ZMod q))}
@@ -94,7 +90,7 @@ public theorem couple_ddhTagStep {β : Type} (g : G) (idx : ℕ) (y : ZMod q)
   | some o =>
     have hmem : tag ∈ ts := hm ▸ mem_map_fst_of_lookup hl
     have hins : insertTag tag ts = ts := by simp [insertTag, hmem]
-    have hiff := hall tag o (lookup_mem_pair hl)
+    have hiff := hall tag o (List.mem_of_lookup_eq_some hl)
     have hpl := plantMap_lookup y tag cs
     rw [hl] at hpl
     cases o with

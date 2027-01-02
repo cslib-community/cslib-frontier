@@ -25,8 +25,6 @@ supplying the insertion-order tag tracker and two-channel anonymity simulation h
 * Two-channel loops `anonTwoChanPostLoop` / `anonTwoChanPreLoop` (with unfolding lemmas),
   channel cost functions `anonSignCost` / `anonChalCost`, cost bounds `isCostBounded_sign_pre` and
   `isCostBounded_chal_pre`, and lazy-real equivalence `runWith_anonTwoChanPre_eq`.
-* Simulated signing step `simSigPMF` returning a plain
-  `PMF (SaltedTRSSig G q n × List (SaltedTRSChalQuery Issue M G n × ZMod q))`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedTraceableRingSig
