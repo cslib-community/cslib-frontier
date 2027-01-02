@@ -7,7 +7,8 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.PCP.Approximation.UniqueGames.DictatorTest.Soundness
+public import CslibFrontier.Computability.PCP.Approximation.LabelCover
+import CslibFrontier.Computability.PCP.Approximation.UniqueGames.DictatorTest.Soundness
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
@@ -230,6 +231,27 @@ theorem optLoopCount_le_length_loopEdges {q : ℕ} (hq : 0 < q) (g : Graph (Fin 
   simp only [List.map_const', List.sum_replicate, smul_eq_mul, mul_one] at hpart
   exact hsum_le.trans_eq hpart
 
+private theorem countP_loopEdges_sat_eq_sum {q : ℕ} (g : Graph (Fin q → Fin q)) (σ : ℕ → Fin q) :
+    (loopEdges g).countP (fun e => decide (e.constraint (σ e.src) = σ e.dst)) =
+      ((loopVerts g).map fun u =>
+        (loopEdges g).countP fun e =>
+          decide (e.constraint (σ e.src) = σ e.dst) && decide (e.src = u)).sum := by
+  have hpart := sum_filter_partition
+    (f := fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0)
+    (loopVerts g) (loopEdges g) (List.nodup_dedup _)
+    fun e he => List.mem_dedup.2 (List.mem_map.2 ⟨e, he, rfl⟩)
+  have hcount_sum : ∀ l : List (Edge (Fin q → Fin q)),
+      (l.map fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0).sum =
+      l.countP fun e => decide (e.constraint (σ e.src) = σ e.dst) := by
+    intro l; induction l with
+    | nil => simp
+    | cons e es ih =>
+      simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
+      by_cases h : e.constraint (σ e.src) = σ e.dst <;> simp [h, add_comm]
+  rw [← hcount_sum, ← hpart]
+  refine congrArg List.sum (List.map_congr_left fun u _ => ?_)
+  rw [hcount_sum, List.countP_filter]
+
 /-- Some labeling satisfies at least `optLoopCount g` edges of `g`. -/
 theorem optLoopCount_div_le_one_sub_unsatVal {q : ℕ} (hq : 0 < q) {g : Graph (Fin q → Fin q)}
     (hem : g.edges ≠ []) :
@@ -248,21 +270,9 @@ theorem optLoopCount_div_le_one_sub_unsatVal {q : ℕ} (hq : 0 < q) {g : Graph (
   let σ : ℕ → Fin q := fun u => (hpick u).choose
   have hσ_loop : optLoopCount g ≤
       (loopEdges g).countP (fun e => decide (e.constraint (σ e.src) = σ e.dst)) := by
-    have hpart := sum_filter_partition
-      (f := fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0)
-      (loopVerts g) (loopEdges g) (List.nodup_dedup _)
-      fun e he => List.mem_dedup.2 (List.mem_map.2 ⟨e, he, rfl⟩)
-    have hcount_sum : ∀ l : List (Edge (Fin q → Fin q)),
-        (l.map fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0).sum =
-        l.countP fun e => decide (e.constraint (σ e.src) = σ e.dst) := by
-      intro l; induction l with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
-        by_cases h : e.constraint (σ e.src) = σ e.dst <;> simp [h, add_comm]
-    rw [← hcount_sum, ← hpart]
+    rw [optLoopCount, countP_loopEdges_sat_eq_sum]
     refine List.sum_le_sum fun u _ => ?_
-    rw [← (hpick u).choose_spec, hcount_sum, List.countP_filter]
+    rw [← (hpick u).choose_spec]
     refine List.countP_mono_left fun e he hcond => ?_
     have hloop : e.src = e.dst := by simpa using (List.mem_filter.1 he).2
     have ⟨hsrc, hfix⟩ := of_decide_eq_true hcond
@@ -303,21 +313,8 @@ theorem loopUnsat_div_le_unsatVal {q : ℕ} (hq : 0 < q) {g : Graph (Fin q → F
   rw [← hσ, unsatFrac_eq_countP_div σ]
   have hloop_sat : (loopEdges g).countP (fun e => decide (e.constraint (σ e.src) = σ e.dst)) ≤
       optLoopCount g := by
-    have hpart := sum_filter_partition
-      (f := fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0)
-      (loopVerts g) (loopEdges g) (List.nodup_dedup _)
-      fun e he => List.mem_dedup.2 (List.mem_map.2 ⟨e, he, rfl⟩)
-    have hcount_sum : ∀ l : List (Edge (Fin q → Fin q)),
-        (l.map fun e => if e.constraint (σ e.src) = σ e.dst then (1 : ℕ) else 0).sum =
-        l.countP fun e => decide (e.constraint (σ e.src) = σ e.dst) := by
-      intro l; induction l with
-      | nil => simp
-      | cons e es ih =>
-        simp only [List.map_cons, List.sum_cons, List.countP_cons, ih]
-        by_cases h : e.constraint (σ e.src) = σ e.dst <;> simp [h, add_comm]
-    rw [← hcount_sum, ← hpart]
+    rw [optLoopCount, countP_loopEdges_sat_eq_sum]
     refine List.sum_le_sum fun u _ => ?_
-    rw [hcount_sum, List.countP_filter]
     refine le_trans ?_ (le_foldr_max_zero _ (List.mem_map.2 ⟨σ u, List.mem_finRange (σ u), rfl⟩))
     refine List.countP_mono_left fun e he hcond => ?_
     have hloop : e.src = e.dst := by simpa using (List.mem_filter.1 he).2

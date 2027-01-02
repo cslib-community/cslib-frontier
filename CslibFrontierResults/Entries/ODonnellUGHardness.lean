@@ -44,7 +44,7 @@ register_result "odonnell-csp-clone-dedup" where
     on duplicate-variable constraints (witnessed by [⟨(), [0, 0]⟩] under neqSem with M = 2, \
     where optVal = 0 < 1/2 = optVal (cloneCSP 2 2 F)); (b) at most an r * (r - 1) / (2 * M) \
     fraction of cloned constraints have duplicate variables \
-    (two_mul_countP_not_nodup_cloneConstraint_le), so for 0 < M and r ≤ M deleting duplicate-scope \
+    (two_mul_countP_not_nodup_cloneConstraint_le), so for all 0 < M deleting duplicate-scope \
     constraints changes optVal by at most r * (r - 1) / (2 * M) \
     (abs_optVal_dedupScopes_cloneCSP_sub_le_half) and hence at most r^2 / M \
     (abs_optVal_dedupScopes_cloneCSP_sub_le); (c) the deduplicated cloned CSP is a genuine \

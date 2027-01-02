@@ -219,13 +219,22 @@ example :
       (fun _ hc => by rcases List.mem_singleton.1 hc with rfl; decide)
       (fun _ hc => by rcases List.mem_singleton.1 hc with rfl; decide)
   · have h := abs_optVal_dedupScopes_cloneCSP_sub_le_half paritySem (r := 2) (M := 3)
-      (by decide) (by decide) [distinctXorConstraint]
+      (by decide) [distinctXorConstraint]
     norm_num at h ⊢
     exact h
   · have h := abs_optVal_dedupScopes_cloneCSP_sub_le paritySem (r := 2) (M := 3)
-      (by decide) (by decide) [distinctXorConstraint]
+      (by decide) [distinctXorConstraint]
     norm_num at h ⊢
     exact h
+
+example :
+    |CSP.optVal paritySem (dedupScopes (cloneCSP 3 1 [distinctXorConstraint])) -
+      CSP.optVal paritySem (cloneCSP 3 1 [distinctXorConstraint])| ≤
+      (3 : ℝ) * (3 - 1) / (2 * 1) := by
+  have h := abs_optVal_dedupScopes_cloneCSP_sub_le_half paritySem (r := 3) (M := 1)
+    (by decide) [distinctXorConstraint]
+  norm_num at h ⊢
+  exact h
 
 /-- Concrete non-regular 3-vertex path `0 - 1 - 2` (degrees `1, 2, 1`) and all four branches of
 `ugReduceWithLoops`, plus `bipartiteCyclicUG` and `e3SatCSPToCNF`. -/

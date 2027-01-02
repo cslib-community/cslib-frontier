@@ -587,10 +587,25 @@ private theorem exists_ug_params {Rel : Type*} {arity : Rel → ℕ}
   exact ⟨r, K, M, qε, qδ, err, ε, γ, hr, hK, hM, hrM, hqε4, hqδ4, hε0, hε1, hγ,
     fun q hq => hsound ε hε0 hε1 q hq, by dsimp only [γ]; linarith, by linarith, hqδ_lt⟩
 
+private theorem two_mul_length_loopEdges_le {q : ℕ} (hq : 0 < q) {qε qδ : ℕ}
+    (hqε4 : 4 ≤ qε) (hqδ4 : 4 ≤ qδ) (g : Graph (Fin q → Fin q))
+    (hC1 : ¬decide (g.edges.length < qδ * optLoopCount g) = true)
+    (hC2 : ¬decide (g.edges.length < qε * ((loopEdges g).length - optLoopCount g)) = true) :
+    2 * (loopEdges g).length ≤ g.edges.length := by
+  have h1 : qδ * optLoopCount g ≤ g.edges.length :=
+    not_lt.1 (of_decide_eq_false (Bool.eq_false_iff.2 hC1))
+  have h2 : qε * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
+    not_lt.1 (of_decide_eq_false (Bool.eq_false_iff.2 hC2))
+  have hle_loop := optLoopCount_le_length_loopEdges hq g
+  have h4a : 4 * optLoopCount g ≤ g.edges.length := (Nat.mul_le_mul_right _ hqδ4).trans h1
+  have h4b : 4 * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
+    (Nat.mul_le_mul_right _ hqε4).trans h2
+  omega
+
 private theorem ugReduceWithLoops_maps_yes {Rel : Type*} {arity : Rel → ℕ}
     {sem : Rel → List Bool → Bool} {α β δ : ℝ} {T : ∀ n : ℕ, CSP Rel (Fin n → Bool)}
     (hT : IsDictatorVsNoNotables arity sem α β T)
-    {r K M qε qδ L : ℕ} (hK : 0 < K) (hM : 0 < M) (hrM : r ≤ M)
+    {r K M qε qδ L : ℕ} (hK : 0 < K) (hM : 0 < M)
     (hqε4 : 4 ≤ qε) (hqδ4 : 4 ≤ qδ) (hL : 0 < L)
     (hr : ∀ q, 0 < q → ∀ c ∈ T q, c.scope.length ≤ r)
     (hcomp : β - δ ≤ β - (r : ℝ) * (2 * (1 / (qε : ℝ))) - 1 / (K : ℝ) - (r : ℝ) ^ 2 / M)
@@ -625,30 +640,20 @@ private theorem ugReduceWithLoops_maps_yes {Rel : Type*} {arity : Rel → ℕ}
       exact_mod_cast hlt
     linarith [loopUnsat_div_le_unsatVal hL hne]
   · have hne : g.edges ≠ [] := List.isEmpty_eq_false_iff.1 (Bool.eq_false_iff.2 hem)
-    have h1 : qδ * optLoopCount g ≤ g.edges.length := not_lt.1 (of_decide_eq_false
-      (Bool.eq_false_iff.2 hC1))
-    have h2 : qε * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
-      not_lt.1 (of_decide_eq_false (Bool.eq_false_iff.2 hC2))
-    have hle_loop := optLoopCount_le_length_loopEdges hL g
-    have hhalf : 2 * (loopEdges g).length ≤ g.edges.length := by
-      have h4a : 4 * optLoopCount g ≤ g.edges.length :=
-        (Nat.mul_le_mul_right _ hqδ4).trans h1
-      have h4b : 4 * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
-        (Nat.mul_le_mul_right _ hqε4).trans h2
-      omega
+    have hhalf := two_mul_length_loopEdges_le hL hqε4 hqδ4 g hC1 hC2
     obtain ⟨_, hll_u, _⟩ := unsatVal_looplessPart_bounds hL hne hhalf
     have hll_val : 1 - 2 * (1 / (qε : ℝ)) ≤
         1 - ((looplessPart g).toGraph permutationEval).unsatVal := by linarith
     refine ⟨⟨wellFormed_ugReduce (hT.wellFormed L hL) (hr L hL) hL _,
         fun _ hc => nodup_of_mem_ugReduce hL _ hc⟩, hcomp.trans ?_⟩
-    exact le_optVal_ugReduce sem (T L) hK hM hrM (hr L hL) hL hT.le_one
+    exact le_optVal_ugReduce sem (T L) hK hM (hr L hL) hL hT.le_one
       (hT.le_satFraction_dictator L) (isUniqueGame_looplessPart hUG) hll_val
 
 private theorem ugReduceWithLoops_maps_no {Rel : Type*} {arity : Rel → ℕ}
     {sem : Rel → List Bool → Bool} {α β δ : ℝ} {T : ∀ n : ℕ, CSP Rel (Fin n → Bool)}
     (hT : IsDictatorVsNoNotables arity sem α β T)
     {r K M qε qδ L : ℕ} {err : ℝ → ℝ} {ε γ : ℝ}
-    (hK : 0 < K) (hM : 0 < M) (hrM : r ≤ M)
+    (hK : 0 < K) (hM : 0 < M)
     (hqε4 : 4 ≤ qε) (hqδ4 : 4 ≤ qδ) (hL : 0 < L) (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hr : ∀ q, 0 < q → ∀ c ∈ T q, c.scope.length ≤ r)
     (hsound : ∀ q, 0 < q → ∀ g : (Fin q → Bool) → ℝ, (∀ x, |g x| ≤ 1) →
@@ -688,23 +693,13 @@ private theorem ugReduceWithLoops_maps_no {Rel : Type*} {arity : Rel → ℕ}
       exact_mod_cast hlt
     linarith [optLoopCount_div_le_one_sub_unsatVal hL hne]
   · exact ⟨hFno_P, hFno_opt⟩
-  · have h1 : qδ * optLoopCount g ≤ g.edges.length := not_lt.1 (of_decide_eq_false
-      (Bool.eq_false_iff.2 hC1))
-    have h2 : qε * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
-      not_lt.1 (of_decide_eq_false (Bool.eq_false_iff.2 hC2))
-    have hle_loop := optLoopCount_le_length_loopEdges hL g
-    have hhalf : 2 * (loopEdges g).length ≤ g.edges.length := by
-      have h4a : 4 * optLoopCount g ≤ g.edges.length :=
-        (Nat.mul_le_mul_right _ hqδ4).trans h1
-      have h4b : 4 * ((loopEdges g).length - optLoopCount g) ≤ g.edges.length :=
-        (Nat.mul_le_mul_right _ hqε4).trans h2
-      omega
+  · have hhalf := two_mul_length_loopEdges_le hL hqε4 hqδ4 g hC1 hC2
     obtain ⟨hll_ne, _, hll_s⟩ := unsatVal_looplessPart_bounds hL hne hhalf
     refine ⟨⟨wellFormed_ugReduce (hT.wellFormed L hL) (hr L hL) hL _,
       fun _ hc => nodup_of_mem_ugReduce hL _ hc⟩, ?_⟩
     by_contra hge
     push Not at hge
-    have hbound := le_one_sub_unsatVal_of_le_optVal_ugReduce sem (T L) hK hM hrM (hr L hL) hL
+    have hbound := le_one_sub_unsatVal_of_le_optVal_ugReduce sem (T L) hK hM (hr L hL) hL
       (ne_nil_of_isDictatorVsNoNotables hT hL) (isUniqueGame_looplessPart hUG)
       (loopless_looplessPart g) hll_ne hε0 hε1 (hsound L hL) (hsnd_lt.le.trans hge)
     linarith
@@ -720,7 +715,7 @@ theorem GapCSP_npHard_of_isDictatorVsNoNotables {Rel : Type} {arity : Rel → �
     (encRel : Rel ↪ List Bool) {δ : ℝ} (hδ : 0 < δ) (hgap : α + δ ≤ β - δ) :
     PromiseProblem.NPHard (encCSP encRel encNat)
       (GapCSP sem (fun F => F.WellFormed arity ∧ ∀ c ∈ F, c.scope.Nodup) (β - δ) (α + δ) hgap) := by
-  obtain ⟨r, K, M, qε, qδ, err, ε, γ, hr, hK, hM, hrM, hqε4, hqδ4, hε0, hε1, _, hsound,
+  obtain ⟨r, K, M, qε, qδ, err, ε, γ, hr, hK, hM, _, hqε4, hqδ4, hε0, hε1, _, hsound,
     hsnd_lt, hcomp, hqδ_lt⟩ := exists_ug_params hT hδ
   have hqεpos : (0 : ℝ) < qε := Nat.cast_pos.2 (by omega)
   have hqδpos : (0 : ℝ) < qδ := Nat.cast_pos.2 (by omega)
@@ -738,7 +733,7 @@ theorem GapCSP_npHard_of_isDictatorVsNoNotables {Rel : Type} {arity : Rel → �
   have hFno_opt : F_no.optVal sem < α + δ := by
     by_contra hge
     push Not at hge
-    have hbound := le_one_sub_unsatVal_of_le_optVal_ugReduce sem (T qδ) hK hM hrM
+    have hbound := le_one_sub_unsatVal_of_le_optVal_ugReduce sem (T qδ) hK hM
       (hr qδ hqδ_pos) hqδ_pos (ne_nil_of_isDictatorVsNoNotables hT hqδ_pos)
       (isUniqueGame_bipartiteCyclicUG qδ) (loopless_bipartiteCyclicUG qδ)
       (edges_ne_nil_bipartiteCyclicUG hqδ_pos) hε0 hε1 (hsound qδ hqδ_pos) (hsnd_lt.le.trans hge)
@@ -755,8 +750,8 @@ theorem GapCSP_npHard_of_isDictatorVsNoNotables {Rel : Type} {arity : Rel → �
     linarith
   · exact hL_hard.trans ⟨ugReduceWithLoops (T L) r K M qε qδ hL F_no,
       computableInPolyTime_ugReduceWithLoops encRel (T L) r K M qε qδ hL F_no,
-      fun _ hg => ugReduceWithLoops_maps_yes hT hK hM hrM hqε4 hqδ4 hL hr hcomp hg,
-      fun _ hg => ugReduceWithLoops_maps_no hT hK hM hrM hqε4 hqδ4 hL hε0 hε1 hr hsound
+      fun _ hg => ugReduceWithLoops_maps_yes hT hK hM hqε4 hqδ4 hL hr hcomp hg,
+      fun _ hg => ugReduceWithLoops_maps_no hT hK hM hqε4 hqδ4 hL hε0 hε1 hr hsound
         hsnd_lt hqδ_lt hFno_P hFno_opt hg⟩
 
 private theorem computableInPolyTime_checkedSem {Rel : Type} [Finite Rel]
