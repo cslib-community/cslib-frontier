@@ -17,7 +17,7 @@ import CslibFrontier.Probability.StatisticalDistance.Zero
 # Backward evaluation of transcript costs
 
 A terminal cost sees a public history, one transcript and the event on the random
-source producing it. Each round maximizes over inputs and sums over replies.
+source producing it. Each round sums over replies and takes a supremum over inputs.
 
 ## Main results
 

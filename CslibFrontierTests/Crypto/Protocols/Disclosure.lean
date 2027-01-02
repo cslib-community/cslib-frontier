@@ -86,4 +86,38 @@ example (p : PMF (Bool × Bool)) : ¬ Nonempty (chooseBit.Probe p) := by
   have hc := Fintype.card_le_of_injective _ hi
   simp at hc
 
+/-- Return both masked copies of the same private message. -/
+abbrev both := round (fun _ : Bool => ())
+  (fun x (r : Bool × Bool) => (x ^^ r.1, x ^^ r.2))
+
+-- Equal joint laws imply equal laws under either public projection.
+private theorem oneRefinesBoth : chooseBit.Refines both := by
+  intro μ ν h
+  rw [compatible_iff] at h ⊢
+  rintro ⟨i, x⟩ ⟨j, y⟩ v e
+  have he : i = j := congrArg Prod.fst e
+  subst j
+  have eq : μ.map (both.view x) = ν.map (both.view y) := PMF.ext fun w => h x y w rfl
+  let pick (r : Bool × Bool) := if i then r.1 else r.2
+  have m := congrArg (PMF.map pick) eq
+  rw [PMF.map_comp, PMF.map_comp] at m
+  cases i <;> exact congrArg (fun p : PMF Bool => p v) m
+
+example {X R V H : Type} (P : Disclosure X R V H) (π : PMF (R × Bool × Bool)) :
+    (P.seq both).Private π 0 → (P.seq chooseBit).Private π 0 :=
+  oneRefinesBoth.private_after
+
+-- The first mask b equals the parity of the next two masks z and z XOR b.
+-- Returning both reveals b. Either one on its own is independent of b.
+example : ¬ both.Refines chooseBit := by
+  let wire (r : Bool × Bool) := (r.1, r.2, r.2 ^^ r.1)
+  let π := (PMF.uniformOfFintype _).map wire
+  have yes : (mask.seq chooseBit).Private π 0 := by
+    rw [private_iff_count]
+    decide +kernel
+  have no : ¬ (mask.seq both).Private π 0 := by
+    rw [private_iff_count]
+    decide +kernel
+  exact fun h => no (h.private_after yes)
+
 end CslibFrontierTests.Crypto.Disclosure

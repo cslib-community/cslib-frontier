@@ -17,9 +17,9 @@ import CslibFrontier.Probability.StatisticalDistance.Zero
 /-!
 # Computing a simulation factor by nested backward evaluation
 
-The inner evaluation finds the largest demand at one public history and transcript.
-The outer evaluation sums these demands under the worst plan. For trace-complete protocols
-this computes the least pointwise multiplicative simulation factor when finite.
+The inner evaluation takes the supremum of the mass of one transcript at a public history.
+The outer evaluation takes the supremum of total demand over plans. For trace-complete
+protocols this computes the least pointwise multiplicative simulation factor when finite.
 Factor at most one then decides perfect privacy.
 
 ## Main results
@@ -50,7 +50,7 @@ universe u u' v w
 variable {X R V : Type u} {Y T W : Type u'} {H : Type v} {J : Type w}
   {P : Disclosure X R V H} {Q : Disclosure Y T W J}
 
-/-- Largest probability of a given transcript among plans with the specified
+/-- Supremum of transcript probabilities over plans with the specified
 public history along that path. Zero at histories no plan can produce. -/
 private noncomputable def demand (P : Disclosure X R V H) (μ : PMF R)
     (h : H) (v : V) : ℝ≥0∞ :=

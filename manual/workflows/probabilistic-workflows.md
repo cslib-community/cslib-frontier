@@ -271,7 +271,7 @@ For source π, seek one nonnegative table a(h, v) satisfying both conditions.
 2. With terminal cost max(π(A) − a(h, v), 0), the result is at most ε.
 
 The first check lets an online simulator **dominate** the table. Allocate each
-prefix reply enough mass for its most demanding continuation, then normalize inside
+prefix reply the supremum of its continuation demands, then normalize inside
 each branch. The second check bounds the missing probability for every client plan.
 Conversely an actual simulator's path probabilities form such a table. Finite
 alphabets give linear feasibility constraints after expanding maxima and positive
@@ -350,6 +350,15 @@ replacement after every prefix, assuming the two components are trace-complete
 and the old one has a plan. The switch is fixed. The law still varies. The theorem
 concerns perfect privacy in this algebra, without a claim about arbitrary
 interactive machines.
+
+The [mask example](../../CslibFrontierTests/Crypto/Protocols/Disclosure.lean)
+checks a strict replacement. If returning **both** masked copies of a message is
+private after some prefix, letting the client publicly select **one** of them is
+also private after that prefix. Project the equal reply laws on each compatible
+pair of sources. The converse fails. Take independent uniform bits b and z. Hide
+the first message with b and the next one with z and z XOR b. Either second mask
+alone is fresh. Seeing both replies gives their parity b and hence the first
+message. The client proves the two privacy judgements with `private_iff_count`.
 
 ### Eliminate a suffix from the proof
 
@@ -438,8 +447,9 @@ For the adaptive matching idea in a different privacy model, compare
 For the pair relation compare
 [Bordenabe et al., §5.2 and Theorem 10](https://arxiv.org/pdf/1604.04983#page=10)
 on collateral leakage in hidden Markov models. They compare gains across priors.
-The binary context here tests preservation of perfect simulation. For always-private
-finite components, sample a full-support plan independently of the coins.
+The binary context here tests preservation of perfect simulation. For finite trace-complete
+components that are private for every law and admit a plan, sample a full-support
+plan independently of the coins.
 Recording the plan together with its reply gives a channel from coins to
 observations. Compatibility is then equality of the output laws, so inclusion
 reduces to the kernel order of
@@ -462,9 +472,10 @@ Use reachable releases as contexts. If release alphabets differ, take their prod
 and read the current coordinate. Experts select consistent private inputs online.
 Conditional reply probabilities multiply to the real path mass, with
 arbitrary predictions after zero-probability prefixes. Maximizing over the experts
-gives the largest demand at that path. Summing over replies and maximizing over context trees gives the
-worst contextual Shtarkov sum. These comparisons are mathematical interpretations.
-The Lean proofs are independent and include no translations to these other models.
+gives the largest demand at that path. Summing over replies and maximizing over
+context trees gives the worst contextual Shtarkov sum. These comparisons are
+mathematical interpretations. The Lean proofs are independent and include no
+translations to these other models.
 
 The PSM model comes from [Feige, Kilian and Naor](https://doi.org/10.1145/195058.195408).
 For the equality construction compare

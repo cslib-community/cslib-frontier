@@ -80,7 +80,7 @@ Every branch has the same input, coin, reply and release types. -/
 
 variable {F : I → Disclosure X R V H}
 
-/-- A client may pick the most expensive branch before choosing its local plan. -/
+/-- The cost of a public choice is the supremum of the branch costs. -/
 -- game-spelling: exempt[ennreal-in-signature] (supremum of unbounded transcript costs)
 theorem cost_offer (c : I × H → V → Set R → ℝ≥0∞) :
     (offer F).cost c = ⨆ i, (F i).cost (fun h v A => c (i, h) v A) := by
