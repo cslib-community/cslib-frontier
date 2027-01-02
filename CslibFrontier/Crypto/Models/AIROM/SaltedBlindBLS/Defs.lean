@@ -412,7 +412,7 @@ reduction efficiency certificate. -/
                     | _ => false
   else PMF.pure false
 
-/-- When `T = 0`, `blindBlsCdhGame` returns `PMF.pure false`. -/
+/-- When `T = 0`, `blindBlsCdhGame` has success probability `0`. -/
 @[simp] public theorem blindBlsCdhGame_zero_queries (F : Type) [Field F] [Fintype F] [DecidableEq F]
     [AddCommGroup G₀] [Module F G₀] [Fintype G₀] [DecidableEq G₀]
     [AddCommGroup G₁] [Module F G₁]
@@ -420,8 +420,8 @@ reduction efficiency certificate. -/
     [Fintype M] [DecidableEq M] {P : ℕ}
     (g₀ : G₀) (g₁ : G₁) (O : BitFixingOracle (Salt × M) G₀ P)
     (B : BlindBlsOnline G₀ G₁ Salt M State) :
-    blindBlsCdhGame F g₀ g₁ 0 O B = PMF.pure false := by
-  simp [blindBlsCdhGame]
+    Game.succProbability (blindBlsCdhGame F g₀ g₁ 0 O B) = 0 := by
+  simp [blindBlsCdhGame, Game.succProbability]
 
 private theorem eval_const_smul_eq {F : Type} [Field F] [AddCommGroup G₀] [Module F G₀]
     [Fintype G₀] [DecidableEq G₀] (sk : Fˣ) (w0 : G₀) :

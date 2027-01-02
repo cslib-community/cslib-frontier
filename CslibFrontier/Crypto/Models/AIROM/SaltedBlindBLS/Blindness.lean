@@ -272,12 +272,18 @@ exact probability `1` (both blinded sessions verify and unblind successfully). -
 public theorem blindBlsBlindnessGame_honest_eq_pure_true [Fintype F] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁) (H : Salt × M → G₀)
     (sk : Fˣ) (a0 a1 : Salt) (m0 m1 : M) (b : Bool) :
-    blindBlsBlindnessGame pair g₀ g₁ H ((sk : F) • g₀) ((sk : F) • g₁) a0 a1 m0 m1
+    Game.succProbability (blindBlsBlindnessGame pair g₀ g₁ H ((sk : F) • g₀) ((sk : F) • g₁)
+      a0 a1 m0 m1
+      (fun (y0, y1) => pure ((), blindBlsSign sk y0, blindBlsSign sk y1))
+      (fun _ out => pure out.isSome) b) = 1 := by
+  have h : blindBlsBlindnessGame pair g₀ g₁ H ((sk : F) • g₀) ((sk : F) • g₁) a0 a1 m0 m1
       (fun (y0, y1) => pure ((), blindBlsSign sk y0, blindBlsSign sk y1))
       (fun _ out => pure out.isSome) b = PMF.pure true := by
-  unfold blindBlsBlindnessGame blindBlsBlindnessProg
-  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
-    blindBlsVerify_unblind_sign, Bool.and_self, ↓reduceIte, Option.isSome_some, PMF.bind_const]
+    unfold blindBlsBlindnessGame blindBlsBlindnessProg
+    simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure, PMF.pure_bind,
+      blindBlsVerify_unblind_sign, Bool.and_self, ↓reduceIte, Option.isSome_some, PMF.bind_const]
+  rw [h]
+  simp [Game.succProbability]
 
 end TwoSession
 

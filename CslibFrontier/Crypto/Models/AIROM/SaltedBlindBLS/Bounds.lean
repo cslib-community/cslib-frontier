@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Models.AIROM.SaltedBlindBLS.Defs
 public import CslibFrontier.Crypto.Negligible
 import CslibFrontier.Crypto.Models.AIROM.SaltedBlindBLS.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedBlindBLS.ZeroQuery
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum.Prime
@@ -55,7 +54,6 @@ reduction efficiency certificate.
 
 namespace Cslib.Crypto.AIROM.SaltedBlindBLS
 
-open Cslib.Crypto.AIROM.SaltedFDH
 open scoped NNReal
 
 /-! ### Concrete `AI-ROM` and Pure-ROM (`S = 0`) Bounds -/
@@ -100,13 +98,12 @@ public theorem airom_blindBls_le_two_of_omCdh_le {S q T P : ℕ}
     (hOm : ∀ (O : BitFixingOracle (Salt × M) G₀ P) (σ : BitString S),
       (Game.succProbability (blindBlsOmCdhGame F g₀ g₁ q O (A.online σ)) : ℝ) ≤ eps) :
     (Game.succProbability (blindBlsGame pair g₀ g₁ q A) : ℝ) ≤
-      2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + eps) + (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.mul_pos (Nat.succ_pos q) (Nat.succ_pos T))
-    hregime
-  have hε : 0 ≤ eps := le_trans (NNReal.coe_nonneg _)
-    (hOm ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair A hA hP hslack hOm).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+      2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + eps) + (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (blindBlsExp pair g₀ g₁ q)
+    (fun _ hB => isQueryBounded_blindBlsExp pair g₀ g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_blindBls_le_of_omCdh_le pair g₀ g₁ hpair O (A.online σ)
+        (hA.online_bounded σ) (hOm O σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) One-More CDH Corollary.** Without preprocessing advice, no
 presampling budget `P` or `slack` appears. -/
@@ -157,12 +154,13 @@ public theorem airom_blindBls_zero_sign_le_two_of_cdh_le {S T P : ℕ}
       (Game.succProbability (blindBlsCdhGame F g₀ g₁ T O (A.online σ)) : ℝ) ≤ eps) :
     (Game.succProbability (blindBlsGame pair g₀ g₁ 0 A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ) + (T : ℝ) * eps) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.succ_pos T) hregime
-  have hε : 0 ≤ eps := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  exact (airom_blindBls_zero_sign_le_of_cdh_le pair g₀ hg₀ g₁ hpair A hA hP hslack hCdh).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (blindBlsExp pair g₀ g₁ 0)
+    (fun _ hB => (isQueryBounded_blindBlsExp pair g₀ g₁ hB).mono (by simp))
+    A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_blindBls_zero_sign_le_of_cdh_le pair g₀ hg₀ g₁ hpair O (A.online σ)
+        (hA.online_bounded σ) (hCdh O σ)
 
 /-- **Junk-Free Pure-ROM (`S = 0`) Single-Target CDH Corollary (`q = 0`).** -/
 public theorem rom_blindBls_zero_sign_le_of_cdh_le {T : ℕ}
@@ -208,10 +206,12 @@ public theorem airom_blindBls_zero_ro_le_two {S q P : ℕ}
     (hregime : ((S : ℝ) + slack) * ((q + 1 : ℕ) : ℝ) ≤ (P : ℝ)) :
     (Game.succProbability (blindBlsGame pair g₀ g₁ q A) : ℝ) ≤
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) + 1 / (Fintype.card G₀ : ℝ)) +
-        (2 : ℝ) ^ (-slack) := by
-  have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (Nat.succ_pos q) hregime
-  exact (airom_blindBls_zero_ro_le pair g₀ g₁ hpair A hA hP hslack).trans
-    (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (blindBlsExp pair g₀ g₁ q)
+    (fun _ hB => (isQueryBounded_blindBlsExp pair g₀ g₁ hB).mono (by simp))
+    A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact bfrom_blindBls_zero_le pair g₀ g₁ hpair O (hA.online_bounded σ)
 
 end ConcreteAIROM
 
