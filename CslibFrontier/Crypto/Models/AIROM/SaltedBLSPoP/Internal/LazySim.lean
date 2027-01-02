@@ -1,0 +1,586 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.CDHGame
+public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.LazyPlant
+public import CslibFrontier.Crypto.Models.AIROM.SaltedBLSPoP.Internal.SaltSplit
+public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
+import CslibFrontier.Languages.Probabilistic.Oracle.LazyDraw
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
+
+/-!
+# `PopQ` Compilation and Tracked Lazy Planting for Salted PoP-BLS
+
+Internal helper module setting up:
+
+1. The tagged query domain `PopQ M G1`, routing helper `routePopQ`, PoP checker `checkPoPsQ`,
+   compiled multi-signature loop `compileBLSLoopOpt`, query-cost bounds (`isCostBounded_routePopQ`,
+   `isCostBounded_checkPoPsQ_ro`, `isCostBounded_compile_pop`, `isCostBounded_compile_ro`), and
+   equivalence with `blsMultiSigLoop` on `blsPlantSlice` (`run_compileBLSLoopOpt_eq`).
+2. The tracked lazy planting handler `blsTrackPlant`, invariant `PlantInv`, single-step and
+   program-level preservation (`blsTrackPlant_step_inv`, `runWith_blsTrackPlant_inv`), and
+   monotonicity of `aborted` (`blsTrackPlant_aborted_mono`).
+-/
+
+namespace Cslib.Crypto.AIROM.SaltedBLSPoP
+
+open Cslib.Probability Cslib.ProbOracleComp
+
+section Compile
+
+/-- Internal query tag distinguishing non-sign message hashes (`inl (false, m)`), signing-oracle
+message hashes (`inl (true, m)`), and cosigner PoP hashes (`inr pk`). -/
+public abbrev PopQ (M G₁ : Type) : Type := (Bool × M) ⊕ G₁
+
+/-- Forget the signing-oracle tag on a `PopQ` query. -/
+@[expose] public def collapsePopQ {M G₁ : Type} : PopQ M G₁ → M ⊕ G₁
+  | .inl (_, m) => .inl m
+  | .inr pk => .inr pk
+
+/-- Route an adversary query on salt `a` to `PopQ`, fixing `(a, inr pk1)` to `hStar` and other
+salts to `H0`. -/
+@[expose] public def routePopQ {G₀ G₁ Salt M : Type} [DecidableEq Salt] [DecidableEq G₁]
+    (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀) :
+    Salt × (M ⊕ G₁) → ProbOracleComp (fun _ : PopQ M G₁ => G₀) G₀
+  | (a', .inl m) =>
+    if a' ≠ a then pure (H0 (a', .inl m)) else ProbOracleComp.query (.inl (false, m))
+  | (a', .inr pk) =>
+    if a' ≠ a then pure (H0 (a', .inr pk))
+    else if pk = pk₁ then pure hStar
+    else ProbOracleComp.query (.inr pk)
+
+/-- Cost counting non-sign message hash queries `inl (false, _)`. -/
+@[expose] public def isROSigCost {M G₁ : Type} : PopQ M G₁ → ℕ
+  | .inl (false, _) => 1
+  | _ => 0
+
+/-- Cost counting cosigner PoP queries `inr _`. -/
+@[expose] public def isPopQCost {M G₁ : Type} : PopQ M G₁ → ℕ
+  | .inr _ => 1
+  | .inl _ => 0
+
+/-- `routePopQ` performs at most one oracle call under any cost bounded by `1`. -/
+public theorem isCostBounded_routePopQ {G₀ G₁ Salt M : Type} [DecidableEq Salt] [DecidableEq G₁]
+    (cost : PopQ M G₁ → ℕ) (h1 : ∀ q, cost q ≤ 1)
+    (a : Salt) (pk₁ : G₁) (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀) (x : Salt × (M ⊕ G₁)) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (routePopQ a pk₁ H0 hStar x) 1 := by
+  rcases x with ⟨a', m | pk⟩
+  · dsimp only [routePopQ]
+    split_ifs
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+    · exact (ProbOracleComp.isCostBounded_query cost (.inl (false, m))).mono (h1 _)
+  · dsimp only [routePopQ]
+    split_ifs
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
+    · exact (ProbOracleComp.isCostBounded_query cost (.inr pk)).mono (h1 _)
+
+variable {F G₀ G₁ Gₜ Salt M State : Type}
+  [Field F]
+  [AddCommGroup G₀] [Module F G₀]
+  [AddCommGroup G₁] [Module F G₁]
+  [AddCommGroup Gₜ] [Module F Gₜ]
+
+/-- Check cosigner PoP pairing equations via `routePopQ`. -/
+@[expose] public def checkPoPsQ [DecidableEq Salt] [DecidableEq G₁] [DecidableEq Gₜ]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (a : Salt) (pk₁ : G₁)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀) (pops : G₁ → G₀) :
+    List G₁ → ProbOracleComp (fun _ : PopQ M G₁ => G₀) Bool
+  | [] => pure true
+  | pk :: rest => do
+    let h ← routePopQ a pk₁ H0 hStar (a, .inr pk)
+    let restOk ← checkPoPsQ pair g₁ a pk₁ H0 hStar pops rest
+    return decide (pair (pops pk) g₁ = pair h pk) && restOk
+
+/-- Compiled multi-signature loop over `PopQ` returning `some m` on a valid forgery on `m`. -/
+@[expose] public noncomputable def compileBLSLoopOpt [DecidableEq Salt] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq Gₜ]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (k : ℕ) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀)
+    (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) :
+    ℕ → List M → Option (State × G₀) → ProbOracleComp (fun _ : PopQ M G₁ => G₀) (Option M)
+  | rem, log, st => do
+    let pk₁ := sk • g₁
+    let resp ← ProbOracleComp.simulate (routePopQ a pk₁ H0 hStar) (B ⟨pk₁, sk • hStar, a, st⟩)
+    match resp with
+    | .forge m signers sig pops =>
+      let y ← ProbOracleComp.query (.inl (false, m))
+      let baseOk := decide (m ∉ log ∧ sig.salt = a ∧ pk₁ ∈ signers ∧ signers.Nodup ∧
+        signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair y signers.sum)
+      if baseOk then
+        let ok ← checkPoPsQ pair g₁ a pk₁ H0 hStar pops (signers.erase pk₁)
+        return if ok then some m else none
+      else return none
+    | .sign m st' =>
+      match rem with
+      | 0 => return none
+      | rem' + 1 =>
+        let y ← ProbOracleComp.query (.inl (true, m))
+        compileBLSLoopOpt pair g₁ k sk a H0 hStar B rem' (m :: log) (some (st', sk • y))
+
+private theorem isCostBounded_checkPoPsQ_pop [DecidableEq Salt] [DecidableEq G₁] [DecidableEq Gₜ]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (a : Salt) (pk₁ : G₁)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀) (pops : G₁ → G₀) :
+    ∀ pks : List G₁,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isPopQCost)
+        (checkPoPsQ pair g₁ a pk₁ H0 hStar pops pks) pks.length
+  | [] => .pure true 0
+  | pk :: rest => by
+    unfold checkPoPsQ
+    refine ((isCostBounded_routePopQ isPopQCost (fun q => by cases q <;> simp [isPopQCost])
+      a pk₁ H0 hStar (a, .inr pk)).bind fun _ =>
+      (isCostBounded_checkPoPsQ_pop pair g₁ a pk₁ H0 hStar pops rest).bind (m := 0) fun _ =>
+        .pure _ 0).mono (by
+          simp only [List.length_cons]
+          omega)
+
+/-- `checkPoPsQ` performs zero non-sign message hash queries. -/
+public theorem isCostBounded_checkPoPsQ_ro [DecidableEq Salt] [DecidableEq G₁] [DecidableEq Gₜ]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (a : Salt) (pk₁ : G₁)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀) (pops : G₁ → G₀) :
+    ∀ pks : List G₁,
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isROSigCost)
+        (checkPoPsQ pair g₁ a pk₁ H0 hStar pops pks) 0
+  | [] => .pure true 0
+  | pk :: rest => by
+    unfold checkPoPsQ
+    have hq : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isROSigCost)
+        (routePopQ a pk₁ H0 hStar (a, .inr pk)) 0 := by
+      dsimp only [routePopQ]
+      split_ifs
+      · exact .pure _ 0
+      · exact .pure _ 0
+      · exact (ProbOracleComp.isCostBounded_query isROSigCost (.inr pk)).mono
+          (by simp [isROSigCost])
+    exact hq.bind fun _ =>
+      (isCostBounded_checkPoPsQ_ro pair g₁ a pk₁ H0 hStar pops rest).bind (m := 0) fun _ =>
+        .pure _ 0
+
+/-- `compileBLSLoopOpt` makes at most `(rem + 1) * T + k` cosigner PoP queries. -/
+public theorem isCostBounded_compile_pop [DecidableEq Salt] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq Gₜ] {T : ℕ}
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (k : ℕ) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀)
+    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ (rem : ℕ) (log : List M) (st : Option (State × G₀)),
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isPopQCost)
+        (compileBLSLoopOpt pair g₁ k sk a H0 hStar B rem log st) ((rem + 1) * T + k)
+  | rem, log, st => by
+    unfold compileBLSLoopOpt
+    have hrun := ProbOracleComp.isCostBounded_simulate (isCostBounded_routePopQ isPopQCost
+      (fun q => by cases q <;> simp [isPopQCost]) a (sk • g₁) H0 hStar)
+      (hB ⟨sk • g₁, sk • hStar, a, st⟩)
+    refine (hrun.bind (m := rem * T + k) fun resp => ?_).mono (by
+      have heq : T + (rem * T + k) = (rem + 1) * T + k := by ring
+      exact heq.le)
+    cases resp with
+    | forge m signers sig pops =>
+      refine ((ProbOracleComp.isCostBounded_query isPopQCost (.inl (false, m))).mono
+        (by simp [isPopQCost])).bind fun y => ?_
+      dsimp only
+      split_ifs with hbase
+      · simp only [decide_eq_true_eq] at hbase
+        obtain ⟨_, _, hmem, _, hlen, _⟩ := hbase
+        refine ((isCostBounded_checkPoPsQ_pop pair g₁ a (sk • g₁) H0 hStar pops
+          (signers.erase (sk • g₁))).bind (m := 0) fun _ => .pure _ 0).mono ?_
+        have h := List.length_erase_of_mem hmem
+        omega
+      · exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le _)
+    | sign m st' =>
+      cases rem with
+      | zero => exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le _)
+      | succ rem' =>
+        have h := (ProbOracleComp.isCostBounded_query isPopQCost (.inl (true, m))).bind
+          (m := (rem' + 1) * T + k) fun y =>
+          isCostBounded_compile_pop pair g₁ k sk a H0 hStar hB rem' (m :: log)
+            (some (st', sk • y))
+        rw [show isPopQCost (.inl (true, m)) + ((rem' + 1) * T + k) = (rem' + 1) * T + k
+          from zero_add _] at h
+        exact h
+
+/-- `compileBLSLoopOpt` makes at most `(rem + 1) * (T + 1)` non-sign message queries. -/
+public theorem isCostBounded_compile_ro [DecidableEq Salt] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq Gₜ] {T : ℕ}
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (k : ℕ) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (hStar : G₀)
+    {B : SaltedBLSPoPOnline M G₁ Salt G₀ State} (hB : ∀ c, (B c).IsQueryBounded T) :
+    ∀ (rem : ℕ) (log : List M) (st : Option (State × G₀)),
+      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isROSigCost)
+        (compileBLSLoopOpt pair g₁ k sk a H0 hStar B rem log st) ((rem + 1) * (T + 1))
+  | rem, log, st => by
+    unfold compileBLSLoopOpt
+    have hrun := ProbOracleComp.isCostBounded_simulate (isCostBounded_routePopQ isROSigCost
+      (fun q => by
+        cases q with
+        | inl p =>
+          rcases p with ⟨b, _⟩
+          cases b <;> simp [isROSigCost]
+        | inr _ => simp [isROSigCost])
+      a (sk • g₁) H0 hStar) (hB ⟨sk • g₁, sk • hStar, a, st⟩)
+    refine (hrun.bind (m := 1 + rem * (T + 1)) fun resp => ?_).mono (by
+      have heq : T + (1 + rem * (T + 1)) = (rem + 1) * (T + 1) := by ring
+      exact heq.le)
+    cases resp with
+    | forge m signers sig pops =>
+      refine ((ProbOracleComp.isCostBounded_query isROSigCost (.inl (false, m))).mono
+        (by simp [isROSigCost])).bind fun y => ?_
+      dsimp only
+      split_ifs
+      · exact ((isCostBounded_checkPoPsQ_ro pair g₁ a (sk • g₁) H0 hStar pops
+          (signers.erase (sk • g₁))).bind (m := 0) fun _ => .pure _ 0).mono (Nat.zero_le _)
+      · exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le _)
+    | sign m st' =>
+      cases rem with
+      | zero => exact (OracleComp.IsCostBounded.pure none 0).mono (Nat.zero_le _)
+      | succ rem' =>
+        have h := (ProbOracleComp.isCostBounded_query isROSigCost (.inl (true, m))).bind
+          (m := (rem' + 1) * (T + 1)) fun y =>
+          isCostBounded_compile_ro pair g₁ k sk a H0 hStar hB rem' (m :: log)
+            (some (st', sk • y))
+        rw [show isROSigCost (.inl (true, m)) + (rem' + 1) * (T + 1) = (rem' + 1) * (T + 1)
+          from zero_add _] at h
+        exact h.mono (Nat.le_add_left _ 1)
+
+private theorem run_checkPoPsQ_eq [DecidableEq Salt] [DecidableEq G₁]
+    [DecidableEq Gₜ] (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (h : M ⊕ G₁ → G₀) (pops : G₁ → G₀) :
+    ∀ pks : List G₁,
+      ProbComp.eval ((checkPoPsQ pair g₁ a (sk • g₁) H0 (h (.inr (sk • g₁))) pops pks).run
+          fun q => pure (h (collapsePopQ q))) =
+        ProbComp.eval ((checkPoPs pair g₁ a pops pks).run
+          fun x => pure (blsPlantSlice a H0 h x))
+  | [] => rfl
+  | pk :: rest => by
+    have ih := run_checkPoPsQ_eq pair g₁ sk a H0 h pops rest
+    rw [checkPoPsQ, checkPoPs, run_bind, run_bind, ProbComp.eval_bind, ProbComp.eval_bind]
+    have hq : ProbComp.eval ((routePopQ a (sk • g₁) H0 (h (.inr (sk • g₁))) (a, .inr pk)).run
+        fun q => pure (h (collapsePopQ q))) = PMF.pure (h (.inr pk)) := by
+      dsimp only [routePopQ]
+      by_cases hpk : pk = sk • g₁ <;> simp [hpk, collapsePopQ]
+    rw [hq, run_query,
+      show blsPlantSlice a H0 h (a, .inr pk) = h (.inr pk) by simp [blsPlantSlice, plantOracle],
+      ProbComp.eval_pure, PMF.pure_bind, PMF.pure_bind]
+    simp only [run_bind, run_pure, ProbComp.eval_bind, ProbComp.eval_pure, ih]
+
+/-- Running `compileBLSLoopOpt` on `collapsePopQ` agrees with `blsMultiSigLoop` on
+`blsPlantSlice`. -/
+public theorem run_compileBLSLoopOpt_eq [DecidableEq Salt] [DecidableEq M] [DecidableEq G₁]
+    [DecidableEq Gₜ]
+    (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) (k : ℕ) (sk : F) (a : Salt)
+    (H0 : Salt × (M ⊕ G₁) → G₀) (h : M ⊕ G₁ → G₀)
+    (B : SaltedBLSPoPOnline M G₁ Salt G₀ State) :
+    ∀ (rem : ℕ) (log : List M) (st : Option (State × G₀)),
+      ProbComp.eval ((Option.isSome <$>
+          compileBLSLoopOpt pair g₁ k sk a H0 (h (.inr (sk • g₁))) B rem log st).run
+          fun q => pure (h (collapsePopQ q))) =
+        ProbComp.eval ((blsMultiSigLoop true pair g₁ k sk a (sk • h (.inr (sk • g₁))) B
+          rem log st).run fun x => pure (blsPlantSlice a H0 h x))
+  | rem, log, st => by
+    have hB_eq (st0 : Option (State × G₀)) :
+        (ProbOracleComp.simulate (routePopQ a (sk • g₁) H0 (h (.inr (sk • g₁))))
+            (B ⟨sk • g₁, sk • h (.inr (sk • g₁)), a, st0⟩)).run
+            (fun q => pure (h (collapsePopQ q))) =
+          (B ⟨sk • g₁, sk • h (.inr (sk • g₁)), a, st0⟩).run
+            (fun x => pure (blsPlantSlice a H0 h x)) := by
+      rw [ProbOracleComp.run_simulate]
+      congr 1
+      funext ⟨a', q⟩
+      cases q with
+      | inl m =>
+        by_cases ha : a' = a <;> simp [routePopQ, blsPlantSlice, plantOracle, collapsePopQ, ha]
+      | inr pk =>
+        by_cases ha : a' = a <;> by_cases hpk : pk = sk • g₁ <;>
+          simp [routePopQ, blsPlantSlice, plantOracle, collapsePopQ, ha, hpk]
+    rw [compileBLSLoopOpt, blsMultiSigLoop]
+    simp only [map_bind, run_bind, ProbComp.eval_bind, hB_eq]
+    refine congrArg (PMF.bind _) (funext fun resp => ?_)
+    cases resp with
+    | forge m signers sig pops =>
+      simp only [map_bind, run_bind, run_query,
+        show blsPlantSlice a H0 h (a, .inl m) = h (.inl m) by simp [blsPlantSlice, plantOracle],
+        Bool.and_true, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
+        show collapsePopQ (.inl (false, m)) = (Sum.inl m : M ⊕ G₁) from rfl]
+      by_cases hbase : m ∉ log ∧ sig.salt = a ∧ sk • g₁ ∈ signers ∧ signers.Nodup ∧
+          signers.length ≤ k + 1 ∧ pair sig.elem g₁ = pair (h (.inl m)) signers.sum
+      · simp only [decide_eq_true hbase, ↓reduceIte, run_map, ProbComp.eval_map, run_bind,
+          ProbComp.eval_bind, run_pure, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map,
+          run_checkPoPsQ_eq pair g₁ sk a H0 h pops (signers.erase (sk • g₁))]
+        rw [show (fun a : Bool => PMF.pure (Option.isSome (if a = true then some m else none))) =
+            PMF.pure from funext fun a => by cases a <;> rfl, PMF.bind_pure]
+      · simp [decide_eq_false hbase, run_pure, ProbComp.eval_pure]
+    | sign m st' =>
+      cases rem with
+      | zero => rfl
+      | succ rem' =>
+        simp only [map_bind, run_bind, run_query,
+          show blsPlantSlice a H0 h (a, .inl m) = h (.inl m) by simp [blsPlantSlice, plantOracle],
+          show collapsePopQ (.inl (true, m)) = (Sum.inl m : M ⊕ G₁) from rfl,
+          ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind]
+        exact run_compileBLSLoopOpt_eq pair g₁ k sk a H0 h B rem' (m :: log)
+          (some (st', sk • h (.inl m)))
+
+end Compile
+
+/-! ### Tracked Lazy Handler and `roList` Invariant -/
+
+section TrackPlant
+
+variable {G₀ G₁ M : Type}
+
+/-- State tracked by `blsTrackPlant` during lazy planting. -/
+public structure BLSPlantState (M G₁ G₀ : Type) where
+  /-- Lazy RO cache for salt `a`. -/
+  cache : RandomOracle.Cache (fun _ : M ⊕ G₁ => G₀)
+  /-- Ordered list of fresh non-sign message queries on salt `a`. -/
+  roList : List M
+  /-- Messages submitted to the signing oracle. -/
+  signed : List M
+  /-- Planted message and value, once `roList.length = targetIdx`. -/
+  planted : Option (M × G₀)
+  /-- Whether the planted message was subsequently queried to the signing oracle. -/
+  aborted : Bool
+
+/-- Lazy handler tracking non-sign message queries and planting `dY` at `targetIdx`. -/
+@[expose] public noncomputable def blsTrackPlant [Zero G₀] [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀]
+    (dY : PMF G₀) (targetIdx : ℕ) :
+    PopQ M G₁ → StateT (BLSPlantState M G₁ G₀) PMF G₀
+  | .inl (false, m), st =>
+    match st.cache (.inl m) with
+    | some v => PMF.pure (v, st)
+    | none =>
+      if st.planted.isNone ∧ st.roList.length = targetIdx then
+        dY.map fun v =>
+          (v, ⟨Function.update st.cache (.inl m) (some v), st.roList ++ [m], st.signed,
+            some (m, v), st.aborted⟩)
+      else
+        (PMF.uniformOfFintype G₀).map fun v =>
+          (v, ⟨Function.update st.cache (.inl m) (some v), st.roList ++ [m], st.signed,
+            st.planted, st.aborted⟩)
+  | .inl (true, m), st =>
+    let ab := st.aborted || (st.planted.map Prod.fst == some m)
+    match st.cache (.inl m) with
+    | some v => PMF.pure (v, { st with signed := m :: st.signed, aborted := ab })
+    | none => (PMF.uniformOfFintype G₀).map fun v =>
+        (v, ⟨Function.update st.cache (.inl m) (some v), st.roList, m :: st.signed,
+          st.planted, ab⟩)
+  | .inr pk, st =>
+    match st.cache (.inr pk) with
+    | some v => PMF.pure (v, st)
+    | none => (popDistNZ M G₁ G₀ (.inr pk)).map fun v =>
+        (v, ⟨Function.update st.cache (.inr pk) (some v), st.roList, st.signed,
+          st.planted, st.aborted⟩)
+
+/-- Single-step invariant linking `roList`, `signed`, `cache`, `planted`, and `aborted`. -/
+@[expose] public def PlantInv (targetIdx : ℕ) (st : BLSPlantState M G₁ G₀) : Prop :=
+  (∀ m, (st.cache (.inl m)).isSome → m ∈ st.roList ∨ m ∈ st.signed) ∧
+  (∀ m, m ∈ st.roList → (st.cache (.inl m)).isSome) ∧
+  (∀ m v, st.planted = some (m, v) → st.cache (.inl m) = some v ∧ m ∈ st.roList ∧
+    st.roList[targetIdx]? = some m) ∧
+  (st.planted.isNone ↔ st.roList.length ≤ targetIdx) ∧
+  (∀ m, st.roList[targetIdx]? = some m → ∃ v, st.planted = some (m, v)) ∧
+  (st.aborted = true → ∃ m v, st.planted = some (m, v) ∧ m ∈ st.signed)
+
+private theorem plantInv_update_cache [DecidableEq M] [DecidableEq G₁] {targetIdx : ℕ}
+    {st : BLSPlantState M G₁ G₀} (hinv : PlantInv targetIdx st) (k : M ⊕ G₁) (u : G₀)
+    (sg' : List M) (ab' : Bool) (hk : ∀ x ∈ st.roList, (Sum.inl x : M ⊕ G₁) ≠ k)
+    (hsg : ∀ m, m ∈ st.signed → m ∈ sg') (hnew : ∀ x, k = .inl x → x ∈ sg')
+    (hab' : ab' = true → ∃ m v, st.planted = some (m, v) ∧ m ∈ sg') :
+    PlantInv targetIdx { st with
+      cache := Function.update st.cache k (some u), signed := sg', aborted := ab' } := by
+  obtain ⟨hcs, hrc, hpl, hlen, hidx, _⟩ := hinv
+  refine ⟨fun x hx => if hxk : (Sum.inl x : M ⊕ G₁) = k then Or.inr (hnew x hxk.symm) else
+      (hcs x (by simpa [Function.update_of_ne hxk] using hx)).imp_right (hsg x),
+    fun x hx => by simpa [Function.update_of_ne (hk x hx)] using hrc x hx,
+    fun x w hpw => let ⟨h1, h2, h3⟩ := hpl x w hpw
+      ⟨by simpa [Function.update_of_ne (hk x h2)] using h1, h2, h3⟩, hlen, hidx, hab'⟩
+
+private theorem blsTrackPlant_ro_none_inv [DecidableEq M] [DecidableEq G₁]
+    (targetIdx : ℕ) (m : M) (u : G₀) (st : BLSPlantState M G₁ G₀)
+    (hc : st.cache (.inl m) = none) (hinv : PlantInv targetIdx st) :
+    PlantInv targetIdx ⟨Function.update st.cache (.inl m) (some u), st.roList ++ [m], st.signed,
+      if st.planted.isNone ∧ st.roList.length = targetIdx then some (m, u) else st.planted,
+      st.aborted⟩ := by
+  obtain ⟨hcs, hrc, hpl, hlen, hidx, hab⟩ := hinv
+  have hnotro : m ∉ st.roList := fun hm => by simpa [hc] using hrc m hm
+  have hupd {x : M} (hxm : x ≠ m) := Function.update_of_ne (mt Sum.inl.inj hxm) (some u) st.cache
+  refine ⟨fun x hx => (em (x = m)).elim (fun h => Or.inl (by simp [h])) fun hxm =>
+      (hcs x (by simpa [hupd hxm] using hx)).imp_left (List.mem_append_left _),
+    fun x hx => (List.mem_append.mp hx).elim
+      (fun hl => by simpa [hupd fun h => hnotro (h ▸ hl)] using hrc x hl)
+      (fun hr => by simp [List.mem_singleton.mp hr]), ?_⟩
+  by_cases hhit : st.planted.isNone ∧ st.roList.length = targetIdx
+  · simp only [hhit, and_self, ↓reduceIte]
+    exact ⟨fun _ _ h => match h with | rfl => by simp [hhit.2], by simp [hhit.2],
+      fun x hx => ⟨u, by simpa [List.getElem?_append_right hhit.2.le, hhit.2] using hx⟩,
+      fun ha => (hab ha).elim fun _ ⟨_, hpw, _⟩ => by simp [hpw] at hhit⟩
+  · simp only [hhit, ↓reduceIte]
+    have hlen' : st.planted.isNone ↔ (st.roList ++ [m]).length ≤ targetIdx := by
+      cases hp0 : st.planted <;> simp [hp0] at hlen hhit ⊢ <;> omega
+    refine ⟨fun x w hpw => let ⟨hcx, hxro, hxi⟩ := hpl x w hpw
+        ⟨by simpa [hupd fun h => hnotro (h ▸ hxro)] using hcx, List.mem_append_left _ hxro, by
+          rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hxi).1]⟩,
+      hlen', fun x hx => ?_, hab⟩
+    cases hp0 : st.planted <;> simp only [hp0, Option.isNone_none, Option.isNone_some,
+      Bool.false_eq_true, true_iff, false_iff, not_le, List.length_append,
+      List.length_singleton] at hlen hlen'
+    · exact absurd (by simpa [Nat.lt_succ_iff] using (List.getElem?_eq_some_iff.mp hx).1)
+        (by omega)
+    · simpa [hp0] using hidx x (by rwa [List.getElem?_append_left (by omega)] at hx)
+
+/-- Single-step invariant preservation for `blsTrackPlant`. -/
+public theorem blsTrackPlant_step_inv [Zero G₀] [Fintype G₀] [Nonempty G₀] [DecidableEq M]
+    [DecidableEq G₁] [DecidableEq G₀] (dY : PMF G₀) (targetIdx : ℕ) (q : PopQ M G₁)
+    (st st' : BLSPlantState M G₁ G₀) (v : G₀) (hinv : PlantInv targetIdx st)
+    (hmem : (v, st') ∈ (blsTrackPlant dY targetIdx q st).support) :
+    PlantInv targetIdx st' ∧ st'.roList.length ≤ st.roList.length + isROSigCost q ∧
+      (∀ (i : ℕ) m, st.roList[i]? = some m → st'.roList[i]? = some m) ∧
+      (∀ m, m ∈ st.signed → m ∈ st'.signed) := by
+  have ⟨hcs, hrc, hpl, hlen, hidx, hab⟩ := hinv
+  rcases q with ⟨false | true, m⟩ | pk
+  · cases hc : st.cache (.inl m) with
+    | some _ =>
+      simp only [blsTrackPlant, hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      exact hmem.2.symm ▸ ⟨hinv, Nat.le_add_right _ _, fun _ _ h => h, fun _ h => h⟩
+    | none =>
+      simp only [blsTrackPlant, hc] at hmem
+      by_cases hhit : st.planted.isNone ∧ st.roList.length = targetIdx <;>
+        simp only [hhit, and_self, ↓reduceIte, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+      all_goals
+        obtain ⟨u, _, _, rfl⟩ := hmem
+        exact ⟨by simpa only [hhit, and_self, ↓reduceIte] using
+            blsTrackPlant_ro_none_inv targetIdx m u st hc hinv,
+          by simp [isROSigCost], fun _ _ hget => by
+            rwa [List.getElem?_append_left (List.getElem?_eq_some_iff.mp hget).1], fun _ h => h⟩
+  · have hab' (ha : (st.aborted || (st.planted.map Prod.fst == some m)) = true) :
+        ∃ x w, st.planted = some (x, w) ∧ x ∈ m :: st.signed := by
+      cases h : st.aborted
+      · cases hp0 : st.planted with
+        | none => simp [h, hp0] at ha
+        | some p => exact ⟨p.1, p.2, rfl, by simp [by simpa [h, hp0] using ha]⟩
+      · exact (hab h).imp fun _ ⟨w, hpw, hx⟩ => ⟨w, hpw, List.mem_cons_of_mem m hx⟩
+    cases hc : st.cache (.inl m) with
+    | some _ =>
+      simp only [blsTrackPlant, hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      exact hmem.2 ▸ ⟨⟨fun x hx => (hcs x hx).imp_right (List.mem_cons_of_mem m), hrc, hpl,
+        hlen, hidx, hab'⟩, le_rfl, fun _ _ h => h, fun _ => List.mem_cons_of_mem m⟩
+    | none =>
+      simp only [blsTrackPlant, hc, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+      obtain ⟨u, _, _, rfl⟩ := hmem
+      exact ⟨plantInv_update_cache hinv (.inl m) u (m :: st.signed) _
+        (fun x hx h => by simpa [congrArg st.cache h, hc] using hrc x hx)
+        (fun _ => List.mem_cons_of_mem m) (fun _ hx => Sum.inl.inj hx ▸ List.mem_cons_self)
+        hab', le_rfl, fun _ _ h => h, fun _ => List.mem_cons_of_mem m⟩
+  · cases hc : st.cache (.inr pk) with
+    | some _ =>
+      simp only [blsTrackPlant, hc, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      exact hmem.2.symm ▸ ⟨hinv, le_rfl, fun _ _ h => h, fun _ h => h⟩
+    | none =>
+      simp only [blsTrackPlant, hc, PMF.mem_support_map_iff, Prod.mk.injEq] at hmem
+      obtain ⟨u, _, _, rfl⟩ := hmem
+      exact ⟨plantInv_update_cache hinv (.inr pk) u st.signed st.aborted
+        (fun _ _ => Sum.inl_ne_inr) (fun _ h => h) (fun _ h => by cases h) hab,
+        le_rfl, fun _ _ h => h, fun _ h => h⟩
+
+/-- `blsTrackPlant` preserves `PlantInv` and increases `roList.length` by at most `isROSigCost`. -/
+public theorem runWith_blsTrackPlant_inv [Zero G₀] [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀]
+    (dY : PMF G₀) (targetIdx : ℕ) {α : Type} :
+    ∀ {R : ℕ} (p : ProbOracleComp (fun _ : PopQ M G₁ => G₀) α)
+      (_ : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) isROSigCost) p R)
+      (st : BLSPlantState M G₁ G₀)
+      (_ : PlantInv targetIdx st) {res : α} {st' : BLSPlantState M G₁ G₀},
+      (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY targetIdx) p st).support →
+      PlantInv targetIdx st' ∧ st'.roList.length ≤ st.roList.length + R ∧
+        (∀ (i : ℕ) m, st.roList[i]? = some m → st'.roList[i]? = some m) ∧
+        (∀ m, m ∈ st.signed → m ∈ st'.signed)
+  | R, p, hp, st, hinv, res, st', hmem => by
+    induction p using OracleComp.induction generalizing R st with
+    | pure a =>
+      simp only [runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨_, rfl⟩
+      exact ⟨hinv, Nat.le_add_right _ _, fun _ _ h => h, fun _ h => h⟩
+    | query_bind q cont ih =>
+      obtain ⟨hqR, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hp
+      rcases q with n | x
+      · rw [show PFunctor.FreeM.bind (OracleComp.query (Sum.inl n)) cont =
+            ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by
+              rw [ProbOracleComp.sample_unifFin, PFunctor.FreeM.bind_eq_bind],
+          runWith_sample_bind, PMF.mem_support_bind_iff] at hmem
+        obtain ⟨a, _, hm⟩ := hmem
+        exact ih a R (by simpa [Sum.elim_inl, PFunctor.FreeM.pure_bind] using hcont a) st hinv hm
+      · change (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY targetIdx)
+            (ProbOracleComp.query x >>= cont) st).support at hmem
+        simp only [runWith_bind, runWith_query, PMF.mem_support_bind_iff] at hmem
+        obtain ⟨⟨v, st1⟩, hstep, hm⟩ := hmem
+        obtain ⟨hinv1, hlen1, hget1, hs1⟩ :=
+          blsTrackPlant_step_inv dY targetIdx x st st1 v hinv hstep
+        obtain ⟨hinv2, hlen2, hget2, hs2⟩ :=
+          ih v (R - isROSigCost x) (by simpa [Sum.elim_inr, PFunctor.FreeM.pure_bind] using hcont v)
+            st1 hinv1 hm
+        simp only [Sum.elim_inr] at hqR
+        exact ⟨hinv2, by omega, fun i m hi => hget2 i m (hget1 i m hi),
+          fun m hm => hs2 m (hs1 m hm)⟩
+
+/-- Once `aborted = true`, `blsTrackPlant` keeps `aborted = true` along every support trace. -/
+public theorem blsTrackPlant_aborted_mono [Zero G₀] [Fintype G₀] [Nonempty G₀]
+    [DecidableEq M] [DecidableEq G₁] [DecidableEq G₀] {α : Type}
+    (dY : PMF G₀) (idx : ℕ) (p : ProbOracleComp (fun _ : PopQ M G₁ => G₀) α)
+    (st : BLSPlantState M G₁ G₀) (ha : st.aborted = true)
+    {res : α} {st' : BLSPlantState M G₁ G₀}
+    (hm : (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY idx) p st).support) :
+    st'.aborted = true := by
+  induction p using OracleComp.induction generalizing st with
+  | pure _ =>
+    simp only [runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+    exact hm.2 ▸ ha
+  | query_bind q cont ih =>
+    rcases q with n | x
+    · rw [PFunctor.FreeM.bind_eq_bind, show OracleComp.query (Sum.inl n) >>= cont =
+          ProbOracleComp.sample (ProbComp.unifFin n) >>= cont by rw [ProbOracleComp.sample_unifFin],
+        runWith_sample_bind, PMF.mem_support_bind_iff] at hm
+      obtain ⟨u, _, hm'⟩ := hm
+      exact ih u st ha hm'
+    · change (res, st') ∈ (ProbOracleComp.runWith (blsTrackPlant dY idx)
+          (ProbOracleComp.query x >>= cont) st).support at hm
+      simp only [runWith_bind, runWith_query, PMF.mem_support_bind_iff] at hm
+      obtain ⟨⟨u, s1⟩, hstep, hm'⟩ := hm
+      refine ih u s1 ?_ hm'
+      rcases x with ⟨isS, x'⟩ | pk
+      · cases isS
+        · cases hc : st.cache (.inl x') <;> simp only [blsTrackPlant, hc] at hstep
+          · by_cases hhit : st.planted.isNone ∧ st.roList.length = idx <;>
+              simp only [hhit, and_self, ↓reduceIte, PMF.mem_support_map_iff,
+                Prod.mk.injEq] at hstep
+            · obtain ⟨_, _, _, rfl⟩ := hstep
+              exact ha
+            · obtain ⟨_, _, _, rfl⟩ := hstep
+              exact ha
+          · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+            exact hstep.2 ▸ ha
+        · cases hc : st.cache (.inl x') <;> simp only [blsTrackPlant, hc] at hstep
+          · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
+            obtain ⟨_, _, _, rfl⟩ := hstep
+            simp [ha]
+          · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+            exact hstep.2 ▸ (by simp [ha])
+      · cases hc : st.cache (.inr pk) <;> simp only [blsTrackPlant, hc] at hstep
+        · simp only [PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
+          obtain ⟨_, _, _, rfl⟩ := hstep
+          exact ha
+        · simp only [PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+          exact hstep.2 ▸ ha
+
+end TrackPlant
+
+end Cslib.Crypto.AIROM.SaltedBLSPoP
