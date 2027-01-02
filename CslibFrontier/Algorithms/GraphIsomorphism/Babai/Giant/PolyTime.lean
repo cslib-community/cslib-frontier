@@ -43,10 +43,10 @@ arguments use `encUnary` (matching `PermRep`), polynomial-time bounds here are p
 permutation degree `n` (the natural input size for graph isomorphism on an `n`-vertex graph, rather
 than binary `log n`):
 
-* **Concrete transpositions and 3-cycles (`swapPerm`, `threeCyclePerm`):** total `FinPerm`
-  constructors with `ComputableInPolyTime` certificates and the exact generating criterion
-  `alternatingGroup_le_iff_threeCycles` (`Alt(n) ≤ H` iff `(0 1)(0 j) ∈ H` for all `2 ≤ j < n`,
-  requiring `n - 2` Schreier-Sims membership queries with zero CFSG).
+* **Concrete 3-cycles (`threeCyclePerm`):** total `FinPerm` 3-cycle constructor built from
+  `Babai.swapPerm` (in `PermRep`) with a `ComputableInPolyTime` certificate and the exact
+  generating criterion `alternatingGroup_le_iff_threeCycles` (`Alt(n) ≤ H` iff `(0 1)(0 j) ∈ H`
+  for all `2 ≤ j < n`, requiring `n - 2` Schreier-Sims membership queries with zero CFSG).
 * **Exact giant and symmetric recognition (`isGiantTable`, `isGiant`, `isSymmetric`):** decides
   `alternatingGroup (Fin n) ≤ G` (`isGiant_eq_true_iff`) and `G = ⊤` (`isSymmetric_eq_true_iff`)
   in `ComputableInPolyTime`.
@@ -68,8 +68,8 @@ than binary `log n`):
 
 ## Main definitions
 
-* `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.swapPerm`, `threeCyclePerm`: concrete
-  transpositions and 3-cycles on `Fin n`.
+* `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.threeCyclePerm`: concrete 3-cycles on `Fin n`
+  (built from `Cslib.Algorithms.GraphIsomorphism.Babai.swapPerm` in `PermRep`).
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.isGiantTable`, `isGiant`, `isSymmetric`: exact
   polynomial-time giant and full-symmetric-group detectors.
 * `Cslib.Algorithms.GraphIsomorphism.Babai.Giant.BaseAction`, `encBaseAction`, `BaseAction.Valid`,
@@ -131,67 +131,16 @@ open Equiv Turing.MultiTapeTM ComputableInPolyTime Cslib.GroupTheory
 open Cslib.Algorithms.GraphIsomorphism.Babai.Sims
 open Cslib.GroupTheory.Perm Cslib.GroupTheory.Perm.AltQuotient
 
-/-! ### 1. Concrete transpositions, 3-cycles, and alternating-group generation -/
-
-/-- Concrete transposition swapping `a` and `b` on `Fin n` (identity if `n ≤ a` or `n ≤ b`). -/
-@[expose] def swapPerm (n a b : ℕ) : FinPerm :=
-  if decide (a < n) && decide (b < n) then
-    ⟨n, (List.range n).map fun i => if i = a then b else if i = b then a else i⟩
-  else FinPerm.id n
+/-! ### 1. Concrete 3-cycles and alternating-group generation -/
 
 /-- Concrete 3-cycle `(a b) ∘ (a c)` on `Fin n`, sending `a ↦ c ↦ b ↦ a` when distinct `< n`. -/
 @[expose] def threeCyclePerm (n a b c : ℕ) : FinPerm :=
   (swapPerm n a b).comp (swapPerm n a c)
 
-/-- The degree of `swapPerm n a b` is `n`. -/
-@[simp, scoped grind =] theorem swapPerm_deg (n a b : ℕ) : (swapPerm n a b).deg = n := by
-  unfold swapPerm
-  split_ifs <;> rfl
-
 /-- The degree of `threeCyclePerm n a b c` is `n`. -/
 @[simp, scoped grind =] theorem threeCyclePerm_deg (n a b c : ℕ) :
     (threeCyclePerm n a b c).deg = n := by
   simp only [threeCyclePerm, FinPerm.comp_deg, swapPerm_deg]
-
-/-- Evaluation of `swapPerm n a b` on in-range indices. -/
-theorem swapPerm_applyNat {n a b i : ℕ} (ha : a < n) (hb : b < n) (hi : i < n) :
-    (swapPerm n a b).applyNat i = if i = a then b else if i = b then a else i := by
-  simp only [swapPerm, ha, hb, decide_true, Bool.and_self, ↓reduceIte, FinPerm.applyNat,
-    List.getD_map_range _ _ hi]
-
-private theorem swap_fin_val {n a b : ℕ} (ha : a < n) (hb : b < n) (i : Fin n) :
-    (if i.val = a then b else if i.val = b then a else i.val) =
-      (Equiv.swap (⟨a, ha⟩ : Fin n) ⟨b, hb⟩ i).val := by
-  by_cases hia : i.val = a
-  · simp only [show i = ⟨a, ha⟩ from Fin.ext hia, ↓reduceIte, Equiv.swap_apply_left]
-  · by_cases hib : i.val = b
-    · have hba : b ≠ a := fun he => hia (hib.trans he)
-      simp only [show i = ⟨b, hb⟩ from Fin.ext hib, hba, ↓reduceIte, Equiv.swap_apply_right]
-    · have hne1 : i ≠ ⟨a, ha⟩ := fun he => hia (congrArg Fin.val he)
-      have hne2 : i ≠ ⟨b, hb⟩ := fun he => hib (congrArg Fin.val he)
-      simp only [hia, hib, ↓reduceIte, Equiv.swap_apply_of_ne_of_ne hne1 hne2]
-
-/-- `swapPerm n a b` is always a valid `FinPerm` of degree `n`. -/
-theorem swapPerm_valid (n a b : ℕ) : (swapPerm n a b).Valid := by
-  by_cases h : a < n ∧ b < n
-  · have heq : swapPerm n a b = FinPerm.ofEquivPerm (Equiv.swap (⟨a, h.1⟩ : Fin n) ⟨b, h.2⟩) := by
-      refine FinPerm.ext (swapPerm_deg n a b) ?_
-      simp only [swapPerm, h.1, h.2, decide_true, Bool.and_self, ↓reduceIte, FinPerm.ofEquivPerm,
-        List.map_range_eq_ofFn]
-      exact congrArg List.ofFn (funext (swap_fin_val h.1 h.2))
-    exact heq ▸ FinPerm.ofEquivPerm_valid _
-  · have hcond : (decide (a < n) && decide (b < n)) = false := by
-      simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]
-      tauto
-    simpa only [swapPerm, hcond, Bool.false_eq_true, ↓reduceIte] using FinPerm.id_valid n
-
-/-- `swapPerm n a b` denotes `Equiv.swap ⟨a, ha⟩ ⟨b, hb⟩` for `a, b < n`. -/
-theorem toPermAt_swapPerm {n a b : ℕ} (ha : a < n) (hb : b < n) :
-    (swapPerm n a b).toPermAt (swapPerm_deg n a b) (swapPerm_valid n a b) =
-      Equiv.swap ⟨a, ha⟩ ⟨b, hb⟩ := by
-  ext i
-  rw [FinPerm.toPermAt_apply, swapPerm_applyNat ha hb i.isLt]
-  exact swap_fin_val ha hb i
 
 /-- `threeCyclePerm n a b c` is always a valid `FinPerm` of degree `n`. -/
 theorem threeCyclePerm_valid (n a b c : ℕ) : (threeCyclePerm n a b c).Valid :=
@@ -206,37 +155,6 @@ theorem toPermAt_threeCyclePerm {n a b c : ℕ} (ha : a < n) (hb : b < n) (hc : 
   dsimp only [threeCyclePerm]
   rw [FinPerm.toPermAt_comp (swapPerm_deg n a b) (swapPerm_deg n a c)
     (swapPerm_valid n a b) (swapPerm_valid n a c), toPermAt_swapPerm ha hb, toPermAt_swapPerm ha hc]
-
-/-- `swapPerm` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_swapPerm {γ : Type} {encIn : γ ↪ List Bool}
-    {n a b : γ → ℕ} (hn : ComputableInPolyTime n encIn encUnary)
-    (ha : ComputableInPolyTime a encIn encUnary)
-    (hb : ComputableInPolyTime b encIn encUnary) :
-    ComputableInPolyTime (fun x => swapPerm (n x) (a x) (b x)) encIn encFinPerm := by
-  have hcond : ComputableInPolyTime (fun x => decide (a x < n x) && decide (b x < n x))
-      encIn encBool :=
-    bool_and' (unary_lt' ha hn) (unary_lt' hb hn)
-  have hbody : ComputableInPolyTime
-      (fun x => FinPerm.mk (n x) ((List.range (n x)).map fun i =>
-        if i = a x then b x else if i = b x then a x else i))
-      encIn encFinPerm := by
-    refine encFinPerm_mk_polyTime hn (mapWithInput (range.comp hn) ?_)
-    have ha' : ComputableInPolyTime (fun p : γ × ℕ => a p.1) (encProd encIn encUnary) encUnary :=
-      ha.comp (fst encIn encUnary)
-    have hb' : ComputableInPolyTime (fun p : γ × ℕ => b p.1) (encProd encIn encUnary) encUnary :=
-      hb.comp (fst encIn encUnary)
-    have hinner : ComputableInPolyTime
-        (fun p : γ × ℕ => if p.2 = b p.1 then a p.1 else p.2) (encProd encIn encUnary) encUnary :=
-      ((by polytime : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = b p.1))
-        (encProd encIn encUnary) encBool).ite' ha' (snd encIn encUnary)).of_enc_eq
-        fun p => by by_cases h : p.2 = b p.1 <;> simp only [h, decide_true, decide_false,
-          Bool.false_eq_true, ↓reduceIte]
-    exact ((by polytime : ComputableInPolyTime (fun p : γ × ℕ => decide (p.2 = a p.1))
-      (encProd encIn encUnary) encBool).ite' hb' hinner).of_enc_eq
-      fun p => by by_cases h : p.2 = a p.1 <;> simp only [h, decide_true, decide_false,
-        Bool.false_eq_true, ↓reduceIte]
-  exact (hcond.ite' hbody (FinPerm.computableInPolyTime_id hn)).of_enc_eq fun x => by
-    unfold swapPerm; rfl
 
 /-- `threeCyclePerm` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_threeCyclePerm {γ : Type} {encIn : γ ↪ List Bool}
