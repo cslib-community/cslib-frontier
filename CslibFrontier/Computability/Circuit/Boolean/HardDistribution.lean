@@ -130,8 +130,6 @@ theorem exists_computes_of_forall_exists_accuracy_ge (g : BooleanFunction n) (d 
             · simp [hHeval f hf]
         _ = (Λ.toOuterMeasure {f : BitString n → Bool | f x ≠ g x}).toReal := by
             rw [toOuterMeasure_apply_toReal]
-            refine Finset.sum_congr rfl fun f _ => ?_
-            by_cases hf : f x ≠ g x <;> simp [hf]
         _ ≤ 1 / 2 - 1 / 16 := by
             rw [PMF.toOuterMeasure_map_apply]
             have : (fun F : I => F.val.eval interpretation) ⁻¹' {f | f x ≠ g x} =

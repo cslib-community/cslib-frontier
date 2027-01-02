@@ -146,7 +146,7 @@ private theorem haifaWeighted_P_step {H B S : Type}
     have heq : haifaPhase1Handler finalBlock (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [haifaPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     cases hctr : p.ctr with
     | block i =>
@@ -175,7 +175,7 @@ private theorem haifaWeighted_P_step {H B S : Type}
                   PMF.pure (y, { st with table := (p, y) :: st.table }) := by
                 simp [haifaPhase1Handler, hlu, hctr, hfb, htr, hlen, hcm]
               rw [heq, weightedSupportSum_pure]
-              refine Set.indicator_apply_le fun h => ?_
+              refine Set.indicator_apply_le' (fun h => ?_) (fun _ => zero_le)
               have hleaf := haifaGoodInv_cons_leaf hc.2.1 hlu hctr hfb htr
                 hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
               have hpend := haifaPending_leaf_hit (st := st)
@@ -214,7 +214,8 @@ private theorem haifaWeighted_H_step {H B S : Type}
   cases hcm : st.cacheF.lookup sm with
   | some z =>
     simp only [haifaPhase1Handler, hcm, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (by simp [haifaPhase1Handler, hcm]) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (by simp [haifaPhase1Handler, hcm]) h.1 h.2)
+      (fun _ => zero_le)
   | none =>
     have heq : haifaPhase1Handler finalBlock (.inr (.inl sm)) st = (PMF.uniformOfFintype H).map
         fun z => (z, haifaStepHMiss st sm z) := by simp [haifaPhase1Handler, hcm]

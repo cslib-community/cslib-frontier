@@ -74,14 +74,11 @@ theorem answersWinProb_eq_sum [Fintype R] [Fintype A] [Fintype B]
       if G.accepts r a b then (ans (G.query r).1 (G.query r).2 (a, b)).toReal else 0 := by
   rw [answersWinProb, Cslib.Probability.PMF.toOuterMeasure_bind_toReal]
   refine Finset.sum_congr rfl fun r _ => ?_
-  letI : DecidablePred (· ∈ (fun ab : A × B => (r, ab)) ⁻¹' {z | G.AcceptsRound z}) :=
+  let _ : DecidablePred (· ∈ (fun ab : A × B => (r, ab)) ⁻¹' {z | G.AcceptsRound z}) :=
     fun ab => ‹∀ r a b, Decidable (G.accepts r a b)› r ab.1 ab.2
   rw [PMF.toOuterMeasure_map_apply,
     Cslib.Probability.PMF.toOuterMeasure_apply_toReal, ← Finset.univ_product_univ,
     Finset.sum_product]
-  congr 1
-  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
-  simp only [Set.mem_preimage, Set.mem_ofPred_eq, AcceptsRound]
 
 /-- Run the questions and checks of `G` using seeds obtained by mapping a new private law.
 This lets clients work directly with the random choices of a subtest. -/

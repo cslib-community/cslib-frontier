@@ -149,7 +149,7 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
     have heq : mdIndiffPhase1Handler iv pfInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [mdIndiffPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     cases htr : st.tree p.1 with
     | none =>
@@ -169,7 +169,7 @@ private theorem mdWeighted_P_step {M H B : Type} [DecidableEq M]
               PMF.pure (y, { st with table := (p, y) :: st.table }) := by
             simp [mdIndiffPhase1Handler, hlu, htr, hi, hcm]
           rw [heq, weightedSupportSum_pure]
-          refine Set.indicator_apply_le fun h => ?_
+          refine Set.indicator_apply_le' (fun h => ?_) (fun _ => zero_le)
           have hleaf := mdIndiffGoodInv_cons_leaf hpf hc.2.1 hlu htr hpfm hc.2.1.cacheF_nodup
             hcm (fun _ _ => rfl)
           have hpend := mdIndiffPendingCount_leaf_hit

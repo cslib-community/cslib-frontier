@@ -264,7 +264,8 @@ private theorem spongeFwdStep_weighted {M R C : Type} [DecidableEq M]
   cases hl : st.table.lookup x with
   | some y =>
     simp only [spongeCoupledFwdStep, hl, Probability.PMF.weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (by simp [spongeCoupledFwdStep, hl]) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (by simp [spongeCoupledFwdStep, hl]) h.1 h.2)
+      (fun _ => zero_le)
   | none =>
     cases hct : st.capTree x.2 with
     | none =>
@@ -494,7 +495,7 @@ private theorem spongeWeighted_inv_step {M R C : Type} [DecidableEq M]
     have hstep : spongePhase1Handler k padInv (.inr (.inr (.inverse y))) st = PMF.pure (x, st) := by
       simp [spongePhase1Handler, hi]
     rw [hstep, Probability.PMF.weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (hstep ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (hstep ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     exact spongeWeighted_uniformRC_single eval _ (eval (.inverse y)) st
       (fun x => spongeStepInv st x y) c g (by simp [spongePhase1Handler, hi]) hg

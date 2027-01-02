@@ -107,7 +107,7 @@ private theorem hmacMDWeighted_P_step_outer {H B : Type}
             PMF.pure (y, { st with table := (p, y) :: st.table }) := by
           simp [hmacMDPhase1Handler, hlu, hnip, hnop, hop, he, htr, hcm]
         rw [heq, weightedSupportSum_pure]
-        refine Set.indicator_apply_le fun h => ?_
+        refine Set.indicator_apply_le' (fun h => ?_) (fun _ => zero_le)
         have hleaf := hmacMDGoodInv_cons_leaf hembedInv hc.2.1 hlu hnip hnop hop he htr
           hc.2.1.cacheF_nodup hcm (fun _ _ => rfl)
         have hpend := hmacMDPending_leaf_hit (st := st)
@@ -163,7 +163,7 @@ private theorem hmacMDWeighted_P_step {H B : Type}
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [hmacMDPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     by_cases hnip : p = (iv, ipad)
     · subst hnip
@@ -211,7 +211,7 @@ private theorem hmacMDWeighted_H_step {H B : Type}
         PMF.pure (z, { st with hQueries := ms :: st.hQueries }) := by
       simp [hmacMDPhase1Handler, hcm]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     have heq : hmacMDPhase1Handler iv ipad opad embedInv (.inr (.inl ms)) st =
         (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st ms z) := by

@@ -154,7 +154,7 @@ theorem Internal.emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
     have heq : emdPhase1Handler iv₁ iv₂ env encInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [emdPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     by_cases hp2 : p.1 = iv₂
     · cases htr : st.tree (env p.2).1 with
@@ -173,9 +173,9 @@ theorem Internal.emdWeighted_P_step {iv₁ iv₂ : H} {env : B ≃ H × T}
                 PMF.pure (y, { st with table := (p, y) :: st.table }) := by
               simp [emdPhase1Handler, hlu, hp2, htr, hdec, hcm]
             rw [heq, weightedSupportSum_pure]
-            exact Set.indicator_apply_le fun h => by
+            exact Set.indicator_apply_le' (fun h => by
               rw [← emdStepLeafHit_weight_eq hencInv hc.2.1 hlu hp2 htr hdec hcm]
-              exact hg _ (heq ▸ by simp) h.1 h.2
+              exact hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
           | none =>
             exact emdWeight_step_map f p st R g hg (fun y => mdIndiffStepLeafMiss st p m y)
               (by simp [emdPhase1Handler, hlu, hp2, htr, hdec, hcm]) fun _ =>
@@ -212,7 +212,7 @@ theorem Internal.emdWeighted_H_step {iv₁ iv₂ : H} {env : B ≃ H × T}
         PMF.pure (z, { st with hQueries := m :: st.hQueries }) := by
       simp [emdPhase1Handler, hcm]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     have heq : emdPhase1Handler iv₁ iv₂ env encInv (.inr (.inl m)) st =
         (PMF.uniformOfFintype H).map fun z => (z, mdIndiffStepHMiss st m z) := by

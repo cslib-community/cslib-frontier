@@ -1110,7 +1110,7 @@ theorem chopWeighted_P_step {M O C B : Type} [DecidableEq M]
     have heq : chopPhase1Handler iv encInv (.inr (.inr p)) st = PMF.pure (y, st) := by
       simp [chopPhase1Handler, hlu]
     rw [heq, weightedSupportSum_pure]
-    exact Set.indicator_apply_le fun h => hg _ (heq ▸ by simp) h.1 h.2
+    exact Set.indicator_apply_le' (fun h => hg _ (heq ▸ by simp) h.1 h.2) (fun _ => zero_le)
   | none =>
     cases htr : st.tree p.1 with
     | none =>
