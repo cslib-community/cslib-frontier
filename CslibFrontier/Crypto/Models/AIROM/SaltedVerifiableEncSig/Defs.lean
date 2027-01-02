@@ -47,9 +47,9 @@ open scoped NNReal Probability
 public structure SaltedVES (Salt G₀ : Type) where
   /-- Salt value bound into the random-oracle hash `H(salt, (pk, m))`. -/
   salt : Salt
-  /-- Encrypted signature component `omega = skS • H(salt, (pk, m)) + r • pkA1`. -/
+  /-- Encrypted signature component `omega = skS * H(salt, (pk, m)) + r * pkA1`. -/
   omega : G₀
-  /-- Blinding component `mu = r • g0`. -/
+  /-- Blinding component `mu = r * g0`. -/
   mu : G₀
 
 /-- Decidable equality on `SaltedVES`. -/
@@ -97,7 +97,7 @@ public instance instDecidableVesVerify [DecidableEq Salt] [DecidableEq Gₜ]
     (v : SaltedVES Salt G₀) : Decidable (vesVerify pair g₁ pkS pkA₂ a h v) :=
   inferInstanceAs (Decidable (v.salt = a ∧ pair v.omega g₁ = pair h pkS + pair v.mu pkA₂))
 
-/-- Adjudicator extraction recovering `omega - skA • mu`. -/
+/-- Adjudicator extraction recovering `omega - skA * mu`. -/
 @[expose] public def vesAdjudicate (skA : F) (v : SaltedVES Salt G₀) : G₀ :=
   v.omega - skA • v.mu
 
@@ -106,7 +106,7 @@ public instance instDecidableVesVerify [DecidableEq Salt] [DecidableEq Gₜ]
     SaltedVES Salt G₀ :=
   ⟨v.salt, v.omega + r' • pkA₁, v.mu + r' • g₀⟩
 
-/-- Matched adjudicator keys `(skA • g0, skA • g1)` satisfy `adjKeyValid`. -/
+/-- Matched adjudicator keys `(skA * g0, skA * g1)` satisfy `adjKeyValid`. -/
 public theorem adjKeyValid_of_sk (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₀ : G₀) (g₁ : G₁) (skA : F) :
     adjKeyValid pair g₀ g₁ (skA • g₀, skA • g₁) := by
   rw [adjKeyValid, LinearMap.map_smul₂, map_smul]
@@ -177,12 +177,7 @@ public theorem vesVerify_iff_adjudicate_eq (pair : G₀ →ₗ[F] G₁ →ₗ[F]
 
 end Algebraic
 
-/-! ### Oracle Slice Helpers, Adversaries, Games, and Target Games -/
-
-/-- Replace the `a`-salt slice of a salted oracle `H : Salt × X → R` with `f : X → R`. -/
-@[expose] public def plantSlice {Salt X R : Type} [DecidableEq Salt] (a : Salt)
-    (H : Salt × X → R) (f : X → R) : Salt × X → R :=
-  fun (a', x) => if a' = a then f x else H (a', x)
+/-! ### Adversaries, Games, and Target Games -/
 
 /-- Online key-only VES unforgeability adversary receiving `(pkS, apk, a)`. -/
 public abbrev VesUnforgeOnline (G₀ G₁ Salt M : Type) :=
@@ -309,8 +304,8 @@ with `vesPlantOracle`, and accepts iff `B` outputs a valid VES on the planted qu
 
 /-- Trapdoor-free BDH/VES-extraction target game for salted VES opacity: samples `skS`, `skA`,
 salt `a`, message `m`, blinding scalar `r`, target digest `y`, and oracle `H` from `O`, hands `B`
-the VES encryption of `(skS : F) • y`, answers `(a, (pkS, m))` consistently with `y`, and accepts
-iff `B` outputs `(skS : F) • y`. -/
+the VES encryption of `(skS : F) * y`, answers `(a, (pkS, m))` consistently with `y`, and accepts
+iff `B` outputs `(skS : F) * y`. -/
 @[expose] public noncomputable def vesOpacityBDHGame {P : ℕ}
     (g₀ : G₀) (g₁ : G₁) (O : BitFixingOracle (Salt × (G₁ × M)) G₀ P)
     (B : VesOpacityOnline G₀ G₁ Salt M) : Game := do
