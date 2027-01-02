@@ -30,11 +30,13 @@ register_result "ajtai-parity-arity" where
     Cslib.Logic.ESO.eventually_forall_exists_not_realize_iff_card_modEq,
     Cslib.Logic.ESO.not_forall_realize_iff_even_card
   ]
-  review := .recorded
-  reviewNote := "Awaiting a separate-context source check. The author of the entry read Ajtai1983 \
-    pp. 3, 4 and 14 (journal scan), Fagin1993 pp. 24-25 \
-    (https://www.karlin.mff.cuni.cz/~krajicek/fagin.pdf) and Libkin2004 p. 176 \
-    (https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf)."
+  review := .agentReviewed
+  reviewNote := "Separate-context non-author AI source check by ajtai-source-check (Claude Opus \
+    5.6, 2027-01-02, commit 14e3f2ff37dd, \
+    https://github.com/cslib-community/cslib-frontier/pull/26275#issuecomment-8308183171; not \
+    human review) against Ajtai1983 pp. 3, 4, 13, 14 and 16 (journal scan), Fagin1993 pp. 5, 24 \
+    and 25 (journal scan) and Libkin2004 p. 176 (author's PDF, \
+    https://homepages.inf.ed.ac.uk/libkin/fmt/fmt.pdf). Ajtai's proofs were not checked."
   scope := "Unconditional. P is a relation symbol of arity k + 1 in an arbitrary language L, and \
     Φ is an existential second-order sentence of L (ESO.Sentence) whose relation variables have \
     arity at most k. The first theorem is the negative half of Ajtai's Theorem 2.1(A): for all \

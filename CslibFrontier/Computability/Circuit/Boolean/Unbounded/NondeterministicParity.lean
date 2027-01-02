@@ -57,8 +57,8 @@ open BitString Finset
 circuit with `n` input bits and `p` guessed bits, of AND/OR depth at most `d` (negations are free)
 and size at most `M`. If "some guess makes `C` true" is the parity of the `n` input bits, or its
 negation (`b = true`), then `n < 544 (340 max(1, ⌈log₂ M⌉)) ^ (d - 1) (p + d + 1)`. The constants
-come from the library's explicit form of the tail bound of [Tal][Tal2017] (340, and twice its 272);
-they are not the constants of the paper. -/
+come from the library's explicit form of the tail bound of [Tal][Tal2017] (340, and twice its
+272). -/
 theorem lt_of_existsGuess_eq_parity {n p d M : ℕ} {b : Bool} (C : Circuit signature (n + p) 1)
     (hdepth : C.depthWith andOrCost ≤ d) (hsize : C.size ≤ M)
     (h : ∀ x, existsGuess (fun z => C.eval interpretation z 0) x = (parity n x ^^ b)) :
