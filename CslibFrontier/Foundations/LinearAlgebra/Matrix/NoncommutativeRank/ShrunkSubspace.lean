@@ -15,6 +15,7 @@ public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.SetTheory.Cardinal.Finite
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
 import CslibFrontier.Foundations.Data.Polynomial.CoeffProd
+import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 
@@ -49,8 +50,8 @@ for tuples of square matrices `A : ι → Matrix α α K` over an arbitrary fiel
   characterizations of `ncRank`.
 * `Cslib.NoncommutativeRank.hasShrunkSubspace_iff_exists_zeroBlock`,
   `Cslib.NoncommutativeRank.ncRank_le_iff_exists_zeroBlock`: Hall-blocker and `r`-decomposability
-  equivalences ([GargGurvitsOliveiraWigderson2020, Theorem 1.4(5)-(6) and Theorem 1.17];
-  [FortinReutenauer2004]).
+  equivalences ([GargGurvitsOliveiraWigderson2020, Theorem 1.17]; the `c = 1` case is Theorem
+  1.4(5)-(6); [FortinReutenauer2004]).
 * `Cslib.NoncommutativeRank.rank_blowUp_le`,
   `Cslib.NoncommutativeRank.blowUpRank_le_of_hasShrunkSubspace`,
   `Cslib.NoncommutativeRank.blowUpRank_le_ncRank_mul`,
@@ -83,11 +84,12 @@ for tuples of square matrices `A : ι → Matrix α α K` over an arbitrary fiel
 
 ## Attribution
 
-Builds read-only on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Schlesinger,
-Karn Seth, Sam McGuire), `CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean`
-(Mayank Rathee), `CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean` (Erik Demaine,
-Samuel Schlesinger), and `CslibFrontier/Foundations/Data/Polynomial/CoeffProd.lean`
-(Samuel Schlesinger).
+Builds on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Schlesinger,
+Karn Seth, Sam McGuire), `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean`
+(Daniel M. Borkhus, Samuel Schlesinger),
+`CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean` (Mayank Rathee),
+`CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean` (Erik Demaine, Samuel Schlesinger),
+and `CslibFrontier/Foundations/Data/Polynomial/CoeffProd.lean` (Samuel Schlesinger).
 -/
 
 public section
@@ -393,9 +395,9 @@ private theorem exists_unit_cols_eq_submodule [Fintype α] [DecidableEq α]
   · exact congrFun h k
 
 /-- **Hall-blocker characterization of shrunk subspaces**
-([GargGurvitsOliveiraWigderson2020, Theorem 1.4(5)-(6)]): `A` has a `c`-shrunk subspace if and only
-if left and right invertible basis changes produce a common `R × C` zero block in all `P * A i * Q`
-with `|α| + c ≤ |R| + |C|`. -/
+([GargGurvitsOliveiraWigderson2020, Theorem 1.17]; the `c = 1` case is Theorem 1.4(5)-(6)): `A`
+has a `c`-shrunk subspace if and only if left and right invertible basis changes produce a common
+`R × C` zero block in all `P * A i * Q` with `|α| + c ≤ |R| + |C|`. -/
 theorem hasShrunkSubspace_iff_exists_zeroBlock [Fintype α] [DecidableEq α]
     (A : ι → Matrix α α K) (c : ℕ) :
     HasShrunkSubspace A c ↔
@@ -808,32 +810,6 @@ section UpperBounds
 
 variable {K : Type*} [Field K] {ι α : Type*} [Fintype α]
 
-/-- Range-codimension bound: for any linear map `f` on a finite-dimensional space `V` and subspace
-`U ≤ V`, `dim (range f) ≤ dim (f '' U) + (dim V - dim U)`. -/
-theorem finrank_range_le_finrank_map_add_codim {V W : Type*}
-    [AddCommGroup V] [Module K V] [Module.Finite K V]
-    [AddCommGroup W] [Module K W]
-    (f : V →ₗ[K] W) (U : Submodule K V) :
-    Module.finrank K (LinearMap.range f) ≤
-      Module.finrank K (U.map f) + (Module.finrank K V - Module.finrank K U) := by
-  obtain ⟨V', hUV'⟩ := Submodule.exists_isCompl U
-  have hrange : LinearMap.range f = U.map f ⊔ V'.map f := by
-    rw [← Submodule.map_sup, hUV'.sup_eq_top, Submodule.map_top]
-  have hsum : Module.finrank K U + Module.finrank K V' = Module.finrank K V :=
-    Submodule.finrank_add_eq_of_isCompl hUV'
-  have h1 : Module.finrank K (LinearMap.range f) ≤
-      Module.finrank K (U.map f) + Module.finrank K (V'.map f) := by
-    rw [hrange]
-    have hsup := Submodule.finrank_sup_add_finrank_inf_eq (U.map f) (V'.map f)
-    omega
-  have h2 : Module.finrank K (V'.map f) ≤ Module.finrank K V' := by
-    have hdom : V'.map f = LinearMap.range (f.domRestrict V') := by
-      rw [LinearMap.range_domRestrict]
-    rw [hdom]
-    have hrn := LinearMap.finrank_range_add_finrank_ker (f.domRestrict V')
-    omega
-  omega
-
 /-- Rectangular blow-up rank upper bound from an arbitrary subspace `U`
 ([DerksenMakam2017, §2]). -/
 theorem rank_blowUp_le [Fintype ι] (A : ι → Matrix α α K) (U : Submodule K (α → K))
@@ -855,7 +831,9 @@ theorem rank_blowUp_le [Fintype ι] (A : ι → Matrix α α K) (U : Submodule K
     rw [hslice]
     exact Submodule.sum_mem _ fun i _ => Submodule.sum_mem _ fun b _ =>
       Submodule.smul_mem _ _ (mulVec_mem_imageSubspace i (hv b))
-  have hbound := finrank_range_le_finrank_map_add_codim (blowUp A T).mulVecLin (blockLift q U)
+  have hbound :=
+    Cslib.ForMathlib.LinearMap.finrank_range_le_finrank_map_add_codim (blowUp A T).mulVecLin
+      (blockLift q U)
   have hle_img : Module.finrank K ((blockLift q U).map (blowUp A T).mulVecLin) ≤
       p * Module.finrank K (imageSubspace A U) := by
     simpa [finrank_blockLift] using Submodule.finrank_mono hmap
@@ -1117,77 +1095,13 @@ theorem ncRank_blowUpBasis [Fintype α] (A : ι → Matrix α α K) (d : ℕ) :
 
 end IQSProp5
 
-/-! ### Full-column minors and Fortin-Reutenauer Theorem 1.20 -/
+/-! ### Fortin-Reutenauer factor-2 bound -/
 
 section FortinReutenauer
 
 open Polynomial
 
 variable {K : Type*} [Field K]
-
-/-- A nonzero univariate polynomial over `K` of degree strictly less than `|K|` does not vanish
-everywhere on `K`. -/
-private theorem exists_eval_ne_zero_of_natDegree_lt_card {p : K[X]} (hp : p ≠ 0)
-    (hcard : (p.natDegree : ℕ∞) < ENat.card K) : ∃ t : K, p.eval t ≠ 0 := by
-  have ⟨s, hs⟩ : ∃ s : Finset K, p.natDegree < s.card := by
-    rcases finite_or_infinite K with _ | _
-    · let _ := Fintype.ofFinite K
-      exact ⟨Finset.univ, by simpa [ENat.card_eq_coe_fintype_card] using hcard⟩
-    · obtain ⟨s, hs⟩ := Infinite.exists_subset_card_eq K (p.natDegree + 1)
-      exact ⟨s, by omega⟩
-  obtain ⟨t, _, ht⟩ := Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt hp hs
-  exact ⟨t, ht⟩
-
-/-- A matrix `B : Matrix α (Fin k) K` with linearly independent columns has a nonsingular
-`k × k` row-submatrix `B.submatrix row id`. -/
-theorem exists_row_submatrix_det_ne_zero {α : Type*} [Finite α] {k : ℕ}
-    (B : Matrix α (Fin k) K) (hli : LinearIndependent K B.col) :
-    ∃ row : Fin k → α, (B.submatrix row id).det ≠ 0 := by
-  have hBrank : B.rank = k := by
-    rw [← Matrix.finrank_span_range_col, finrank_span_eq_card hli, Fintype.card_fin]
-  obtain ⟨row, col, _, hcol_inj, hdet⟩ := B.exists_submatrix_det_ne_zero
-  let e : Fin k ≃ Fin k := Equiv.ofBijective (col ∘ finCongr hBrank.symm)
-    (Finite.injective_iff_bijective.mp (hcol_inj.comp (finCongr hBrank.symm).injective))
-  refine ⟨row ∘ finCongr hBrank.symm, fun h0 => hdet ?_⟩
-  have hsub : (B.submatrix (row ∘ finCongr hBrank.symm) id).submatrix id e =
-      (B.submatrix row col).submatrix (finCongr hBrank.symm) (finCongr hBrank.symm) := rfl
-  have hdet_e : ((B.submatrix (row ∘ finCongr hBrank.symm) id).submatrix id e).det = 0 := by
-    rw [Matrix.det_permute', h0, mul_zero]
-  rwa [hsub, Matrix.det_submatrix_equiv_self] at hdet_e
-
-/-- Extending a basis of `range M` by a vector outside `range M` yields `r + 1` linearly
-independent vectors. -/
-theorem linearIndependent_snoc_of_not_mem_range {α : Type*} [Fintype α]
-    (M : Matrix α α K) {v : α → K} (hv : v ∉ LinearMap.range M.mulVecLin) :
-    ∃ w : Fin M.rank → α → K, LinearIndependent K (Fin.snoc (fun j => M *ᵥ w j) v) := by
-  let b := (Module.finBasis K (LinearMap.range M.mulVecLin)).reindex
-    (finCongr M.finrank_range_mulVecLin)
-  have hpre : ∀ j : Fin M.rank, ∃ u : α → K, M *ᵥ u = (b j : α → K) := fun j => (b j).property
-  choose w hw using hpre
-  refine ⟨w, ?_⟩
-  rw [Fintype.linearIndependent_iff]
-  intro g hg
-  have hsum : ∑ j : Fin M.rank, g j.castSucc • (b j : α → K) + g (Fin.last M.rank) • v = 0 := by
-    simpa [Fin.sum_univ_castSucc, Fin.snoc_castSucc, Fin.snoc_last, hw] using hg
-  have hlast : g (Fin.last M.rank) = 0 := by
-    by_contra hne
-    have hmem : v ∈ LinearMap.range M.mulVecLin := by
-      have heq : v = (-(g (Fin.last M.rank))⁻¹) •
-          ∑ j : Fin M.rank, g j.castSucc • (b j : α → K) := by
-        have h1 : g (Fin.last M.rank) • v = -∑ j : Fin M.rank, g j.castSucc • (b j : α → K) :=
-          eq_neg_of_add_eq_zero_right hsum
-        have h2 := congrArg ((g (Fin.last M.rank))⁻¹ • ·) h1
-        simpa [smul_smul, hne, smul_neg, neg_smul] using h2
-      rw [heq]
-      exact Submodule.smul_mem _ _ (Submodule.sum_mem _ fun j _ =>
-        Submodule.smul_mem _ _ (b j).property)
-    exact hv hmem
-  have hrest : ∑ j : Fin M.rank, g j.castSucc • b j = 0 := by
-    apply Subtype.ext
-    simpa [hlast] using hsum
-  intro k
-  refine Fin.lastCases hlast (fun j => ?_) k
-  exact Fintype.linearIndependent_iff.mp b.linearIndependent (fun j => g j.castSucc) hrest j
 
 /-- If `M` attains `maxRank A` and `|K| > maxRank A`, then every `A i` maps `ker M` into
 `range M`. -/
@@ -1202,12 +1116,12 @@ private theorem imageSubspace_ker_le_range_of_rank_eq_maxRank {ι α : Type*}
   rw [imageSubspace_le_iff]
   rintro i _ ⟨u, hu, rfl⟩
   by_contra hnot
-  obtain ⟨w, hli⟩ := linearIndependent_snoc_of_not_mem_range M hnot
+  obtain ⟨w, hli⟩ := Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range M hnot
   let col0 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => M *ᵥ w j) (A i *ᵥ u)
   let col1 : Fin (M.rank + 1) → (α → K) := Fin.snoc (fun j => A i *ᵥ w j) 0
   let B0 : Matrix α (Fin (M.rank + 1)) K := Matrix.of fun x k => col0 k x
-  obtain ⟨row', hdet0'⟩ :=
-    exists_row_submatrix_det_ne_zero B0 ((show B0.col = col0 from rfl) ▸ hli)
+  obtain ⟨row', hdet0'⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero B0
+    ((show B0.col = col0 from rfl) ▸ hli)
   let d : Fin (M.rank + 1) → ℕ := Fin.snoc (fun _ => 1) 0
   let N : Matrix (Fin (M.rank + 1)) (Fin (M.rank + 1)) K[X] := Matrix.of fun a k =>
     if k.val < M.rank then
@@ -1228,7 +1142,7 @@ private theorem imageSubspace_ker_le_range_of_rank_eq_maxRank {ι α : Type*}
       exact Finset.prod_congr rfl fun k _ =>
         Fin.lastCases (by simp [N, d, B0]) (fun j => by simp [N, d, B0, j.isLt]) k
     rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with hs | hs <;> simp [hs, hprod]
-  obtain ⟨t, ht⟩ := exists_eval_ne_zero_of_natDegree_lt_card
+  obtain ⟨t, ht⟩ := Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card
     (fun h0 => hdet0' (by rw [← hp_coeff, h0, Polynomial.coeff_zero]))
     (lt_of_le_of_lt (Nat.cast_le.mpr (hp_deg.trans hc.le)) hcard)
   have heval : ((Polynomial.evalRingHom t).mapMatrix N).det ≠ 0 := by rwa [← RingHom.map_det]
@@ -1256,7 +1170,7 @@ private theorem imageSubspace_ker_le_range_of_rank_eq_maxRank {ι α : Type*}
     exact hcomb ▸ rank_sum_smul_le_maxRank A _
   omega
 
-/-- **Fortin-Reutenauer Theorem 1.20** ([FortinReutenauer2004];
+/-- **Fortin-Reutenauer factor-2 bound** ([FortinReutenauer2004];
 [GargGurvitsOliveiraWigderson2020, Theorem 1.20, p. 10]): over any field with `|K| > maxRank A`
 (in particular every infinite field), `ncRank A ≤ 2 * maxRank A`. -/
 theorem ncRank_le_two_mul_maxRank {ι α : Type*} [Fintype ι] [Fintype α]

@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.LinearAlgebra.FinrankMap
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker -- shake: keep
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.KroneckerRank
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolynomialDegree
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank -- shake: keep
 
 /-!
 # Second generalized Wong sequences and rank-augmenting blow-up shifts
@@ -64,11 +65,13 @@ into `B^{[d * d']}`, and the concrete `3 × 3` skew-symmetric separation witness
 
 ## Attribution
 
-Builds read-only on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Kronecker.lean` (Karn Seth),
-`CslibFrontier/Foundations/LinearAlgebra/Matrix/KroneckerRank.lean` (Samuel Schlesinger),
-`CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean` (Mayank Rathee),
-`CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean` (Erik Demaine, Samuel Schlesinger),
-and `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean` (Daniel M. Borkhus).
+Builds on `CslibFrontier/Foundations/LinearAlgebra/Matrix/Rank.lean` (Samuel Schlesinger,
+Karn Seth, Sam McGuire), `CslibFrontier/Foundations/LinearAlgebra/Matrix/Kronecker.lean`
+(Karn Seth), `CslibFrontier/Foundations/LinearAlgebra/Matrix/KroneckerRank.lean`
+(Samuel Schlesinger), `CslibFrontier/Foundations/LinearAlgebra/Matrix/PolynomialDegree.lean`
+(Mayank Rathee), `CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean`
+(Erik Demaine, Samuel Schlesinger), and `CslibFrontier/Foundations/LinearAlgebra/FinrankMap.lean`
+(Daniel M. Borkhus, Samuel Schlesinger).
 -/
 
 public section
@@ -186,33 +189,17 @@ section IKQSLemma9
 
 variable {K : Type*} [Field K] {ι α : Type*} [Fintype α]
 
-/-- Rank-nullity identity for the preimage `W.comap A₀.mulVecLin` whenever `W ≤ range A₀`. -/
-private theorem finrank_comap_of_le_range (A₀ : Matrix α α K) {W : Submodule K (α → K)}
-    (hW : W ≤ LinearMap.range A₀.mulVecLin) :
-    Module.finrank K (W.comap A₀.mulVecLin) =
-      Module.finrank K W + (Fintype.card α - A₀.rank) := by
-  set U := W.comap A₀.mulVecLin
-  have hmap : U.map A₀.mulVecLin = W := by
-    refine le_antisymm (Submodule.map_comap_le _ _) fun w hw => ?_
-    obtain ⟨v, hv⟩ := hW hw
-    exact ⟨v, by simpa [U, hv] using hw, hv⟩
-  have hker_le : LinearMap.ker A₀.mulVecLin ≤ U := fun v hv => by
-    change A₀ *ᵥ v ∈ W
-    rw [show A₀ *ᵥ v = 0 from hv]
-    exact W.zero_mem
-  have hrn1 := Cslib.ForMathlib.LinearMap.finrank_map_add_finrank_inf_ker A₀.mulVecLin U
-  have hrn2 := LinearMap.finrank_range_add_finrank_ker A₀.mulVecLin
-  rw [hmap, inf_eq_right.mpr hker_le] at hrn1
-  rw [A₀.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card] at hrn2
-  omega
-
 /-- Forward direction of IKQS Lemma 9 / IQS Fact 2.1 (with explicit witness): if
 `wongSeqLimit B A₀ ≤ range A₀`, then `(wongSeqLimit B A₀).comap A₀.mulVecLin` is an
 `(|α| - A₀.rank)`-shrunk subspace of `B`. -/
 theorem isShrunkSubspace_comap_wongSeqLimit (B : ι → Matrix α α K) (A₀ : Matrix α α K)
     (h : wongSeqLimit B A₀ ≤ LinearMap.range A₀.mulVecLin) :
     IsShrunkSubspace B (Fintype.card α - A₀.rank) ((wongSeqLimit B A₀).comap A₀.mulVecLin) := by
-  rw [isShrunkSubspace_iff, imageSubspace_comap_wongSeqLimit, finrank_comap_of_le_range A₀ h]
+  rw [isShrunkSubspace_iff, imageSubspace_comap_wongSeqLimit,
+    Cslib.ForMathlib.LinearMap.finrank_comap_of_le_range A₀.mulVecLin h]
+  have hrn := LinearMap.finrank_range_add_finrank_ker A₀.mulVecLin
+  rw [A₀.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card] at hrn
+  omega
 
 /-- **IKQS Lemma 9 / IQS Fact 2.1** ([IvanyosKarpinskiQiaoSantha2015, Lemma 9, p. 8];
 [IvanyosQiaoSubrahmanyam2017, Fact 2.1, p. 9]): when `A₀ ∈ span B`, the second Wong limit lies in
@@ -426,12 +413,12 @@ theorem exists_add_smul_rank_gt_of_not_wongSeqLimit_le (A₀ C : Matrix α α K)
     (hcard : ((A₀.rank + 1 : ℕ) : ℕ∞) < ENat.card K) :
     ∃ t : K, A₀.rank < (A₀ + t • C).rank := by
   obtain ⟨l, _, c, hescape⟩ := exists_escaping_wongPreChain (fun _ : Unit => C) A₀ hnot
-  obtain ⟨w, hli⟩ := linearIndependent_snoc_of_not_mem_range A₀ hescape
+  obtain ⟨w, hli⟩ := Cslib.ForMathlib.Matrix.linearIndependent_snoc_of_not_mem_range A₀ hescape
   let col0 : Fin (A₀.rank + 1) → (α → K) := Fin.snoc (fun j => A₀ *ᵥ w j) c.out
   let col1 : Fin (A₀.rank + 1) → (α → K) := Fin.snoc (fun j => C *ᵥ w j) 0
   let B0 : Matrix α (Fin (A₀.rank + 1)) K := Matrix.of fun x k => col0 k x
-  obtain ⟨row', hdet0'⟩ :=
-    exists_row_submatrix_det_ne_zero B0 ((show B0.col = col0 from rfl) ▸ hli)
+  obtain ⟨row', hdet0'⟩ := Cslib.ForMathlib.Matrix.exists_row_submatrix_det_ne_zero B0
+    ((show B0.col = col0 from rfl) ▸ hli)
   let d : Fin (A₀.rank + 1) → ℕ := Fin.snoc (fun _ => 1) 0
   let N : Matrix (Fin (A₀.rank + 1)) (Fin (A₀.rank + 1)) K[X] := Matrix.of fun a k =>
     if k.val < A₀.rank then
@@ -450,15 +437,9 @@ theorem exists_add_smul_rank_gt_of_not_wongSeqLimit_le (A₀ C : Matrix α α K)
     exact (RingHom.map_det (Polynomial.evalRingHom 0) N).symm ▸ hmap0.symm ▸ hdet0'
   have hq_deg : (Polynomial.X * N.det).natDegree ≤ A₀.rank + 1 := Polynomial.natDegree_mul_le.trans
     ((Nat.add_le_add Polynomial.natDegree_X_le hp_deg).trans_eq (Nat.add_comm 1 A₀.rank))
-  have ⟨s, hs⟩ : ∃ s : Finset K, (Polynomial.X * N.det).natDegree < s.card := by
-    rcases finite_or_infinite K with _ | _
-    · let _ := Fintype.ofFinite K
-      rw [ENat.card_eq_coe_fintype_card, Nat.cast_lt] at hcard
-      exact ⟨Finset.univ, hq_deg.trans_lt hcard⟩
-    · obtain ⟨s, hs⟩ := Infinite.exists_subset_card_eq K (A₀.rank + 2)
-      exact ⟨s, by omega⟩
-  obtain ⟨t, _, htq⟩ := Polynomial.exists_mem_eval_ne_zero_of_natDegree_lt
-    (mul_ne_zero Polynomial.X_ne_zero fun h0 => hp0 (by simp [h0])) hs
+  obtain ⟨t, htq⟩ := Cslib.ForMathlib.Polynomial.exists_eval_ne_zero_of_natDegree_lt_card
+    (mul_ne_zero Polynomial.X_ne_zero fun h0 => hp0 (by simp [h0]))
+    (lt_of_le_of_lt (Nat.cast_le.mpr hq_deg) hcard)
   let vLast : α → K := (-(t ^ l))⁻¹ • ∑ j : Fin l, t ^ j.val • c.vec j
   have hvLast : (A₀ - t • C) *ᵥ vLast = c.out := by
     have ht0 : t ≠ 0 := fun h0 => htq (by simp [h0])
@@ -503,13 +484,16 @@ theorem exists_add_smul_rank_gt_iff_not_wongSeqLimit_le (A₀ C : Matrix α α K
       refine W.add_mem hu (W.smul_mem t ?_)
       have hC := mulVec_mem_imageSubspace (A := fun _ : Unit => C) () hu
       rwa [imageSubspace_comap_wongSeqLimit] at hC
-    have hbound := finrank_range_le_finrank_map_add_codim (A₀ + t • C).mulVecLin U
-    have hU : Module.finrank K U = Module.finrank K W + (Fintype.card α - A₀.rank) :=
-      finrank_comap_of_le_range A₀ hle
+    have hbound :=
+      Cslib.ForMathlib.LinearMap.finrank_range_le_finrank_map_add_codim (A₀ + t • C).mulVecLin U
+    have hU : Module.finrank K U =
+        Module.finrank K W + Module.finrank K (LinearMap.ker A₀.mulVecLin) :=
+      Cslib.ForMathlib.LinearMap.finrank_comap_of_le_range A₀.mulVecLin hle
+    have hrn := LinearMap.finrank_range_add_finrank_ker A₀.mulVecLin
+    rw [A₀.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card] at hrn
     have hUle : Module.finrank K U ≤ Fintype.card α := by
       simpa [Module.finrank_fintype_fun_eq_card] using Submodule.finrank_le U
     have hWle := Submodule.finrank_mono hmap
-    have hrk_le : A₀.rank ≤ Fintype.card α := Matrix.rank_le_card_width A₀
     rw [Matrix.finrank_range_mulVecLin, Module.finrank_fintype_fun_eq_card] at hbound
     omega
   · intro hnot
@@ -561,10 +545,10 @@ private theorem mul_le_finrank_wongSeq_blowUp (B : ι → Matrix α α K) {d : �
       omega
 
 /-- **IQS 2017 blow-up Wong stabilization bound** ([IvanyosQiaoSubrahmanyam2017, Algorithm 2
-Line 3, arXiv:1508.00690v2 p. 18]): on a `d`-th blow-up, if `A₀.rank = r * d`, then the Wong limit
+Line 3, arXiv:1508.00690v2 p. 18]): on a `d`-th blow-up, if `A₀.rank ≤ r * d`, then the Wong limit
 lies in `range A₀` if and only if the `(r + 1)`-th Wong subspace already lies in `range A₀`. -/
 theorem wongSeqLimit_blowUpBasis_le_range_iff (B : ι → Matrix α α K) {d r : ℕ}
-    (A₀ : Matrix (Fin d × α) (Fin d × α) K) (hrk : A₀.rank = r * d) :
+    (A₀ : Matrix (Fin d × α) (Fin d × α) K) (hrk : A₀.rank ≤ r * d) :
     wongSeqLimit (blowUpBasis B d) A₀ ≤ LinearMap.range A₀.mulVecLin ↔
       wongSeq (blowUpBasis B d) A₀ (r + 1) ≤ LinearMap.range A₀.mulVecLin := by
   rcases Nat.eq_zero_or_pos d with rfl | hd
@@ -580,8 +564,8 @@ theorem wongSeqLimit_blowUpBasis_le_range_iff (B : ι → Matrix α α K) {d r :
       push Not at h
       have hge := mul_le_finrank_wongSeq_blowUp B A₀ (k := r + 1)
         (fun j hj => h j (Nat.lt_succ_iff.mp hj))
-      have hfin_le : Module.finrank K (wongSeq (blowUpBasis B d) A₀ (r + 1)) ≤ r * d := by
-        simpa [A₀.finrank_range_mulVecLin, hrk] using Submodule.finrank_mono hle
+      have hfin_le : Module.finrank K (wongSeq (blowUpBasis B d) A₀ (r + 1)) ≤ r * d :=
+        (Submodule.finrank_mono hle).trans (A₀.finrank_range_mulVecLin.trans_le hrk)
       rw [Nat.succ_mul] at hge
       omega
     obtain ⟨j, hjle, hjeq⟩ := hex
@@ -666,7 +650,7 @@ theorem exists_blowUp_rank_gt_of_not_wongSeqLimit_le [Fintype ι] (B : ι → Ma
   classical
   set A₀ := blowUp B T₀
   obtain ⟨l, hl_le, c, hescape⟩ := exists_escaping_wongPreChain (blowUpBasis B d) A₀
-    fun h => hnot ((wongSeqLimit_blowUpBasis_le_range_iff B A₀ hrk).2 h)
+    fun h => hnot ((wongSeqLimit_blowUpBasis_le_range_iff B A₀ hrk.le).2 h)
   have hl_le_d' : l ≤ d' := hl_le.trans hd'
   have hd'_pos : 0 < d' := Nat.lt_of_lt_of_le c.hl hl_le_d'
   let Z : Fin l → Matrix (Fin d') (Fin d') K := fun j =>
