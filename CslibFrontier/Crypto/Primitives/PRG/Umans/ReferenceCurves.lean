@@ -15,7 +15,11 @@ public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Finset.Density
 
 import CslibFrontier.Foundations.Algebra.Polynomial.RootCount
+import CslibFrontier.Foundations.Data.Code.Johnson
 import CslibFrontier.Foundations.Data.Finset.Density
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.Nat.Choose
+import CslibFrontier.Foundations.GroupTheory.Perm.Fixing
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Polynomial
 import Mathlib.Data.Fintype.CardEmbedding
@@ -32,15 +36,14 @@ required by the base-`q` digit-jumping construction in Section 6.3 [Umans2003, p
 
 1. **Shifted reference curves and degree bounds (`curveEval`, `shiftCurveCoordPoly`,
    `shiftCurvePoly`)**: a degree-`< r` curve `C : Fin r → E` evaluates at `b : T.Kq` via
-   `polynomialHash C (b : E)`. Substituting the `T.Kq`-coordinates of
+   `∑ t, C t * (b : E) ^ t`. Substituting the `T.Kq`-coordinates of
    `α ^ i * (σ ^ ℓ) (C(X))` into `umansAugLDETuple T x j` produces the univariate polynomial
    `shiftCurvePoly T x C i ℓ j : T.Kq[X]` of degree strictly less than `r * d * h`.
-2. **Johnson list-recovery bound (`card_listRecover_mul_le`, `card_listRecover_le_four_mul_div`)**:
-   over any finite field `F`, at most `4 * L / ρ` polynomials of degree `< D` agree with
-   `≤ L`-sized candidate lists on at least `(ρ / 2) * |F|` points whenever
-   `8 * L * D ≤ ρ ^ 2 * |F|`.
-3. **Exact without-replacement `(b, v)` coupling (`descFactorial_div_le_pow`,
-   `dens_embedding_slice_subset_le`)**: sampling `(b, v)` uniformly over injections
+2. **Johnson list-recovery bound**: via
+   `Cslib.Code.card_mul_le_two_mul_of_le_card_of_card_inter_le`, over any finite field `F`, at most
+   `4 * L / ρ` polynomials of degree `< D` agree with `≤ L`-sized candidate lists on at least
+   `(ρ / 2) * |F|` points whenever `8 * L * D ≤ ρ ^ 2 * |F|`.
+3. **Exact without-replacement `(b, v)` coupling**: sampling `(b, v)` uniformly over injections
    `b : (Fin (d + 1) × Fin r') ↪ T.Kq` and value tuples `v : (Fin (d + 1) × Fin r') → E` and
    interpolating `C₁(b(k, u)) = v(k, u)` and `C₂(b(k, u)) = scale(k) * v(k, u)` eliminates the
    distinctness and conditioning gap in [Umans2003, pp. 18-19]: each of `(b, C₁)` and `(b, C₂)` is
@@ -49,12 +52,13 @@ required by the base-`q` digit-jumping construction in Section 6.3 [Umans2003, p
    `dens_shiftCurve_badPredict_le`, `dens_disambig_fail_le`, `GoodReferenceCurves`,
    `exists_goodReferenceCurves`)**:
    - Property `(0)` fails with exact probability `1 / q ^ d`.
-   - Claim 18 applies `isKWiseIndependentHash_polynomialHash` and Renfei Zhou's variance-sensitive
-     moment concentration `dens_abs_sum_sub_expect_le_two_pow` to bound predictor failure along each
-     shifted curve by `2 * (1 / 2) ^ (r / 2)`.
-   - Claims 19-20 combine the exact without-replacement bound `(#Z).descFactorial r' /
-     q.descFactorial r' ≤ (#Z / q) ^ r'` with the `4 * L / ρ` list-recovery bound to bound
-     disambiguation failure by `(4 * L / ρ) * (r * d * h / q) ^ r'` per `(i, j, ℓ)`.
+   - Claim 18 applies `isKWiseIndependentHash_polynomialHash` (restricted via
+     `IsKWiseIndependentHash.mono` to `2 * (r / 2)`-wise independence) and Renfei Zhou's
+     variance-sensitive moment concentration `dens_abs_sum_sub_expect_le_two_pow` to bound
+     predictor failure along each shifted curve by `2 * (1 / 2) ^ (r / 2)`.
+   - Claims 19-20 combine `Nat.descFactorial_mul_pow_le` with permutation fiber counting and the
+     `4 * L / ρ` list-recovery bound to bound disambiguation failure by
+     `(4 * L / ρ) * (r * d * h / q) ^ r'` per `(i, j, ℓ)`.
    - Union-bounding all events yields `exists_goodReferenceCurves`.
 
 ## Main definitions
@@ -65,6 +69,7 @@ required by the base-`q` digit-jumping construction in Section 6.3 [Umans2003, p
 * `Cslib.Crypto.PRG.Umans.agreeThresh`: integer agreement threshold `⌈(ρ / 2) * q⌉`.
 * `Cslib.Crypto.PRG.Umans.lastPredictHit`, `Cslib.Crypto.PRG.Umans.coordCandSet`: last-block
   predictor hit predicate and coordinate-`j` candidate symbol set.
+* `Cslib.Crypto.PRG.Umans.disambigFail`: per-triple disambiguation failure event.
 * `Cslib.Crypto.PRG.Umans.GoodReferenceCurves`: named-field record packaging `C₁`, `C₂`, and the
   `(d + 1)` intersection blocks satisfying Properties `(0)`-`(3)`.
 
@@ -72,11 +77,6 @@ required by the base-`q` digit-jumping construction in Section 6.3 [Umans2003, p
 
 * `Cslib.Crypto.PRG.Umans.eval_shiftCurvePoly`, `Cslib.Crypto.PRG.Umans.degree_shiftCurvePoly_lt`:
   evaluation and strict `< r * d * h` degree bound for `shiftCurvePoly`.
-* `Cslib.Crypto.PRG.Umans.card_listRecover_mul_le`,
-  `Cslib.Crypto.PRG.Umans.card_listRecover_le_four_mul_div`: Johnson list-recovery bound
-  `4 * L / ρ`.
-* `Cslib.Crypto.PRG.Umans.descFactorial_div_le_pow`,
-  `Cslib.Crypto.PRG.Umans.dens_embedding_slice_subset_le`: exact without-replacement bounds.
 * `Cslib.Crypto.PRG.Umans.dens_curveEval_zero_eq_zero`: Property `(0)` failure density `1 / q ^ d`.
 * `Cslib.Crypto.PRG.Umans.dens_shiftCurve_badPredict_le`: Claim 18 concentration bound.
 * `Cslib.Crypto.PRG.Umans.dens_disambig_fail_le`: Claims 19-20 per-triple disambiguation bound.
@@ -93,8 +93,11 @@ required by the base-`q` digit-jumping construction in Section 6.3 [Umans2003, p
   transitively Brandon Weeks, Nick L. Leppelmeier, Karn Seth, Jiahao Zhang, Edward Lockhart,
   lean-canny contributors, and Erik Demaine),
   `CslibFrontier/Probability/KWiseIndependent/Concentration.lean` (Renfei Zhou),
+  `CslibFrontier/Foundations/Data/Nat/Choose.lean` (Samuel Schlesinger, Aviv Bar Natan),
+  `CslibFrontier/Foundations/Data/MvPolynomial/Substitution.lean`,
+  `CslibFrontier/Foundations/Data/Code/Johnson.lean`,
+  `CslibFrontier/Foundations/GroupTheory/Perm/Fixing.lean`,
   `CslibFrontier/Probability/KWiseIndependent/Polynomial.lean`,
-  `CslibFrontier/Probability/HashFamily/Polynomial.lean`,
   `CslibFrontier/Foundations/Data/Finset/Density.lean`, and
   `CslibFrontier/Foundations/Data/Finset/Expect.lean` (Samuel Schlesinger), and
   `CslibFrontier/Foundations/Algebra/Polynomial/RootCount.lean` (Erik Demaine, Samuel Schlesinger).
@@ -106,7 +109,7 @@ namespace Cslib.Crypto.PRG.Umans
 
 open Finset Fintype Polynomial
 open Cslib.BitString Cslib.FieldTheory.Finite Cslib.Probability
-open scoped BigOperators
+open scoped BigOperators Nat
 
 section CurveBasics
 
@@ -203,35 +206,8 @@ theorem eval_shiftCurvePoly (T : SubfieldTower E h c d) {n r : ℕ} (x : Fin n �
     (C : Fin r → E) (i : ℕ) (ℓ j : Fin d) (b : T.Kq) :
     (shiftCurvePoly T x C i ℓ j).eval b =
       umansAugLDEVal T x (T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b)) j := by
-  rw [shiftCurvePoly, umansAugLDEVal_apply]
-  change (Polynomial.aeval b) (MvPolynomial.aeval (shiftCurveCoordPoly T C i ℓ)
-    (umansAugLDETuple T x j)) = _
-  rw [← AlgHom.comp_apply]
-  have heq : (Polynomial.aeval b).comp (MvPolynomial.aeval (shiftCurveCoordPoly T C i ℓ)) =
-      MvPolynomial.aeval (T.coord (T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b))) := by
-    apply MvPolynomial.algHom_ext
-    intro k
-    simp [eval_shiftCurveCoordPoly]
-  rw [heq]
-  rfl
-
-private theorem natDegree_mvAeval_le {K : Type*} [CommSemiring K] {d B : ℕ}
-    (f : Fin d → K[X]) (hf : ∀ k, (f k).natDegree ≤ B) (P : MvPolynomial (Fin d) K) :
-    (MvPolynomial.aeval f P).natDegree ≤ P.totalDegree * B := by
-  classical
-  conv_lhs => rw [P.as_sum, map_sum]
-  refine (Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun s hs => ?_)
-  dsimp only [Function.comp_apply]
-  rw [MvPolynomial.aeval_monomial, Polynomial.algebraMap_eq]
-  refine (Polynomial.natDegree_C_mul_le _ _).trans ?_
-  rw [Finsupp.prod]
-  refine (Polynomial.natDegree_prod_le _ _).trans ?_
-  calc ∑ k ∈ s.support, (f k ^ s k).natDegree
-      ≤ ∑ k ∈ s.support, s k * B :=
-        Finset.sum_le_sum fun k _ => (Polynomial.natDegree_pow_le).trans
-          (Nat.mul_le_mul_left (s k) (hf k))
-    _ = (s.sum fun _ e => e) * B := by rw [← Finset.sum_mul, Finsupp.sum]
-    _ ≤ P.totalDegree * B := Nat.mul_le_mul_right B (MvPolynomial.le_totalDegree hs)
+  rw [shiftCurvePoly, umansAugLDEVal_apply, Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
+  simp only [eval_shiftCurveCoordPoly]
 
 /-- **Strict degree bound for `shiftCurvePoly`**: for any `0 < r`, `shiftCurvePoly T x C i ℓ j`
 has degree strictly below `r * d * h`. -/
@@ -239,7 +215,7 @@ theorem degree_shiftCurvePoly_lt (T : SubfieldTower E h c d) {n r : ℕ} (hr : 0
     (x : Fin n → Bool) (C : Fin r → E) (i : ℕ) (ℓ j : Fin d) :
     (shiftCurvePoly T x C i ℓ j).degree < (r * d * h : ℕ) := by
   have hnat : (shiftCurvePoly T x C i ℓ j).natDegree < r * d * h := by
-    have h1 := natDegree_mvAeval_le (shiftCurveCoordPoly T C i ℓ)
+    have h1 := MvPolynomial.natDegree_aeval_le_mul
       (natDegree_shiftCurveCoordPoly_le T C i ℓ) (umansAugLDETuple T x j)
     have h2 := totalDegree_umansAugLDETuple_le T x j
     have hd : 0 < d := T.d_pos
@@ -356,111 +332,44 @@ end CurveBasics
 
 section ListRecoveryBound
 
-private theorem sum_eval_sigma_cand {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    (cand : F → Finset F) (S : Finset F[X]) :
-    ∑ p ∈ Finset.univ.sigma cand, #{P ∈ S | P.eval p.1 = p.2} =
-      ∑ P ∈ S, #{b : F | P.eval b ∈ cand b} := by
-  simp only [Finset.card_filter, Finset.sum_comm (s := Finset.univ.sigma cand) (t := S)]
-  refine Finset.sum_congr rfl fun P _ => ?_
-  rw [Finset.sum_sigma]
-  refine Finset.sum_congr rfl fun b _ => ?_
-  by_cases hb : P.eval b ∈ cand b
-  · rw [Finset.sum_eq_single (P.eval b) (fun _ _ hy => by simp [Ne.symm hy]) (fun h => absurd hb h)]
-    simp [hb]
-  · rw [Finset.sum_eq_zero fun _ hy => by simp [show P.eval b ≠ _ from fun h => hb (h ▸ hy)]]
-    simp [hb]
-
-private theorem sum_pairs_sigma_cand_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {D : ℕ} (cand : F → Finset F) (S : Finset F[X]) (hdeg : ∀ P ∈ S, P.degree < (D : ℕ)) :
-    ∑ p ∈ Finset.univ.sigma cand,
-        #{P ∈ S | P.eval p.1 = p.2} * (#{P ∈ S | P.eval p.1 = p.2} - 1) ≤
-      #S * #S * D := by
-  let B := Finset.univ.sigma cand
-  have hsub : ∀ p ∈ B, #{P ∈ S | P.eval p.1 = p.2} * (#{P ∈ S | P.eval p.1 = p.2} - 1) =
-      #{q ∈ S.offDiag | q.1.eval p.1 = p.2 ∧ q.2.eval p.1 = p.2} := fun p _ => by
-    rw [Nat.mul_sub_left_distrib, mul_one, ← Finset.offDiag_card]
-    refine congrArg Finset.card <| Finset.ext fun ⟨P, Q⟩ => by
-      simp only [Finset.mem_offDiag, Finset.mem_filter]
-      tauto
-  rw [Finset.sum_congr rfl hsub]
-  simp only [Finset.card_filter, Finset.sum_comm (s := B) (t := S.offDiag)]
-  have hstep : ∀ q ∈ S.offDiag,
-      ∑ p ∈ B, (if q.1.eval p.1 = p.2 ∧ q.2.eval p.1 = p.2 then 1 else 0) ≤ D := fun q hq => by
-    obtain ⟨h1, h2, hne⟩ := Finset.mem_offDiag.mp hq
-    refine le_trans ?_ ((Polynomial.card_filter_eval_eq_zero_le (sub_ne_zero.mpr hne)
-      Finset.univ).trans ((Polynomial.natDegree_sub_le _ _).trans (max_le
-        (Polynomial.natDegree_le_of_degree_le (hdeg q.1 h1).le)
-        (Polynomial.natDegree_le_of_degree_le (hdeg q.2 h2).le))))
-    rw [Finset.sum_sigma, Finset.card_filter]
-    refine Finset.sum_le_sum fun b _ => ?_
-    by_cases hsame : q.1.eval b = q.2.eval b
-    · rw [ite_eq_left (by simp [hsame] : (q.1 - q.2).eval b = 0)]
-      by_cases hmem : q.1.eval b ∈ cand b
-      · rw [Finset.sum_eq_single (q.1.eval b) (fun _ _ hy => by simp [Ne.symm hy])
-          (fun h => absurd hmem h)]
-        simp [hsame]
-      · rw [Finset.sum_eq_zero fun _ hy => by
-          simp [show q.1.eval b ≠ _ from fun h => hmem (h ▸ hy)]]
-        exact Nat.zero_le 1
-    · rw [Finset.sum_eq_zero fun _ _ => by
-        simp [show ¬(q.1.eval b = _ ∧ q.2.eval b = _) from fun h => hsame (h.1.trans h.2.symm)]]
-      exact Nat.zero_le _
-  exact (Finset.sum_le_sum hstep).trans (by
-    rw [Finset.sum_const, smul_eq_mul]
-    exact Nat.mul_le_mul_right D ((le_of_eq (Finset.offDiag_card S)).trans (Nat.sub_le _ _)))
-
-/-- Double-counting Johnson bound for Reed-Solomon list recovery: over a finite field `F`, any
-set `S` of degree-`< D` polynomials each agreeing with `≤ L`-sized coordinate lists `cand b` on at
-least `A` points satisfies `#S * A ≤ 2 * |F| * L` whenever `2 * |F| * L * D ≤ A ^ 2`. -/
-theorem card_listRecover_mul_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+private theorem card_listRecover_mul_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {D L A : ℕ} (cand : F → Finset F) (hcand : ∀ b, #(cand b) ≤ L)
     (S : Finset F[X]) (hdeg : ∀ P ∈ S, P.degree < (D : ℕ))
     (hagree : ∀ P ∈ S, A ≤ #{b : F | P.eval b ∈ cand b})
     (hcond : 2 * Fintype.card F * L * D ≤ A ^ 2) :
     #S * A ≤ 2 * Fintype.card F * L := by
-  rcases Nat.eq_zero_or_pos #S with hS0 | hSpos
-  · simp [hS0]
-  rcases Nat.eq_zero_or_pos A with rfl | hApos
-  · simp
-  let B := Finset.univ.sigma cand
-  let m : (b : F) × F → ℕ := fun p => #{P ∈ S | P.eval p.1 = p.2}
-  have hB_card : #B ≤ Fintype.card F * L :=
-    (Finset.card_sigma _ _).trans_le <|
-      (Finset.sum_le_card_nsmul _ _ L fun b _ => hcand b).trans_eq (by
-        rw [Finset.card_univ, smul_eq_mul])
-  have hsum_m : #S * A ≤ ∑ p ∈ B, m p := by
-    rw [sum_eval_sigma_cand, ← smul_eq_mul]
-    exact Finset.card_nsmul_le_sum S _ A hagree
-  have hcs : (∑ p ∈ B, m p) ^ 2 ≤ #B * ∑ p ∈ B, m p ^ 2 := by
-    have hE := Finset.sq_expect_le_expect_sq B (fun p => (m p : ℝ))
-    simp only [Finset.expect_eq_sum_div_card] at hE
-    rcases Nat.eq_zero_or_pos #B with hB0 | hBpos
-    · rw [Finset.card_eq_zero.mp hB0]
-      simp
-    · have hBp : (0 : ℝ) < #B := Nat.cast_pos.mpr hBpos
-      rw [div_pow, div_le_div_iff₀ (sq_pos_of_pos hBp) hBp] at hE
-      exact_mod_cast (by nlinarith : (∑ p ∈ B, (m p : ℝ)) ^ 2 ≤ (#B : ℝ) * ∑ p ∈ B, (m p : ℝ) ^ 2)
-  have hsq_split : ∑ p ∈ B, m p ^ 2 = ∑ p ∈ B, m p * (m p - 1) + ∑ p ∈ B, m p := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    rcases Nat.eq_zero_or_pos (m p) with h0 | hpos
-    · simp [h0]
-    · zify [hpos]
-      ring
-  set M := ∑ p ∈ B, m p
-  have hM_sq : M ^ 2 ≤ Fintype.card F * L * (#S * #S * D + M) := hcs.trans <| hsq_split ▸
-    Nat.mul_le_mul hB_card (Nat.add_le_add_right (sum_pairs_sigma_cand_le cand S hdeg) M)
-  have hterm : 2 * (Fintype.card F * L) * (#S * #S * D) ≤ M ^ 2 :=
-    (show 2 * (Fintype.card F * L) * (#S * #S * D) = #S * #S * (2 * Fintype.card F * L * D) by
-      ring) ▸ (Nat.mul_le_mul_left _ hcond).trans ((by ring : #S * #S * A ^ 2 = (#S * A) ^ 2) ▸
-        Nat.pow_le_pow_left hsum_m 2)
-  have hM_le : M ≤ 2 * (Fintype.card F * L) :=
-    Nat.le_of_mul_le_mul_right (by nlinarith : M * M ≤ (2 * (Fintype.card F * L)) * M)
-      (lt_of_lt_of_le (Nat.mul_pos hSpos hApos) hsum_m)
-  exact hsum_m.trans (hM_le.trans_eq (by ring))
+  let agree (P : F[X]) : Finset (Σ b : F, cand b) :=
+    Finset.univ.filter fun p => P.eval p.1 = p.2.val
+  have hι : Fintype.card (Σ b : F, cand b) ≤ Fintype.card F * L := by
+    simp only [Fintype.card_sigma, Fintype.card_coe]
+    exact (Finset.sum_le_card_nsmul _ _ L fun b _ => hcand b).trans_eq (by simp)
+  have hinj (P : F[X]) : Set.InjOn (fun p : Σ b : F, cand b => p.1) (agree P) := by
+    rintro ⟨b, y₁, _⟩ hp ⟨_, y₂, _⟩ hq rfl
+    exact Sigma.ext rfl (heq_of_eq (Subtype.ext
+      ((Finset.mem_filter.mp hp).2.symm.trans (Finset.mem_filter.mp hq).2)))
+  have ha : ∀ P ∈ S, A ≤ #(agree P) := fun P hP => (hagree P hP).trans_eq <|
+    (Finset.card_bij (fun p _ => p.1)
+      (fun p hp => Finset.mem_filter.mpr
+        ⟨Finset.mem_univ _, (Finset.mem_filter.mp hp).2 ▸ p.2.property⟩)
+      (fun p hp q hq h => hinj P hp hq h)
+      (fun b hb => ⟨⟨b, P.eval b, (Finset.mem_filter.mp hb).2⟩,
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩, rfl⟩)).symm
+  have ht : ∀ P ∈ S, ∀ Q ∈ S, P ≠ Q → #(agree P ∩ agree Q) ≤ D := fun P hP Q hQ hne =>
+    (Finset.card_le_card_of_injOn (fun p => p.1) (fun p hp => by
+      obtain ⟨h1, h2⟩ := Finset.mem_inter.mp hp
+      exact Finset.mem_coe.mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
+        rw [Polynomial.eval_sub, (Finset.mem_filter.mp h1).2,
+          (Finset.mem_filter.mp h2).2, sub_self]⟩))
+      ((hinj P).mono Finset.inter_subset_left)).trans <|
+      (Polynomial.card_filter_eval_eq_zero_le (sub_ne_zero.mpr hne) Finset.univ).trans <|
+        (Polynomial.natDegree_sub_le P Q).trans <| max_le
+          (Polynomial.natDegree_le_of_degree_le (hdeg P hP).le)
+          (Polynomial.natDegree_le_of_degree_le (hdeg Q hQ).le)
+  exact (Cslib.Code.card_mul_le_two_mul_of_le_card_of_card_inter_le S agree ha ht
+    (((Nat.mul_le_mul_right D (Nat.mul_le_mul_left 2 hι)).trans_eq (by ring)).trans hcond)).trans
+    ((Nat.mul_le_mul_left 2 hι).trans_eq (Nat.mul_assoc 2 _ L).symm)
 
-/-- Real-valued `4 * L / ρ` consequence of `card_listRecover_mul_le`. -/
-theorem card_listRecover_le_four_mul_div {F : Type*} [Field F] [Fintype F] [DecidableEq F]
+private theorem card_listRecover_le_four_mul_div {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {D L A : ℕ} {ρ : ℝ} (hρ : 0 < ρ) (hA : (ρ / 2) * (Fintype.card F : ℝ) ≤ (A : ℝ))
     (cand : F → Finset F) (hcand : ∀ b, #(cand b) ≤ L)
     (S : Finset F[X]) (hdeg : ∀ P ∈ S, P.degree < (D : ℕ))
@@ -471,146 +380,69 @@ theorem card_listRecover_le_four_mul_div {F : Type*} [Field F] [Fintype F] [Deci
   have hcond_nat : 2 * Fintype.card F * L * D ≤ A ^ 2 := by
     have h1 : (ρ / 2 * (Fintype.card F : ℝ)) ^ 2 ≤ (A : ℝ) ^ 2 :=
       pow_le_pow_left₀ (by positivity) hA 2
-    have hR : 2 * (Fintype.card F : ℝ) * (L : ℝ) * (D : ℝ) ≤ (A : ℝ) ^ 2 := by
-      have hmul := mul_le_mul_of_nonneg_left hcond hFpos.le
-      linarith
-    exact_mod_cast hR
+    exact_mod_cast (by nlinarith : 2 * (Fintype.card F : ℝ) * (L : ℝ) * (D : ℝ) ≤ (A : ℝ) ^ 2)
   have hmul : (#S : ℝ) * (A : ℝ) ≤ 2 * (Fintype.card F : ℝ) * (L : ℝ) := by
     exact_mod_cast card_listRecover_mul_le cand hcand S hdeg hagree hcond_nat
   rw [le_div_iff₀ hρ]
-  have hstep : (#S : ℝ) * (ρ / 2 * (Fintype.card F : ℝ)) ≤ (#S : ℝ) * (A : ℝ) :=
-    mul_le_mul_of_nonneg_left hA (Nat.cast_nonneg _)
-  have hcomb : ((#S : ℝ) * ρ - 4 * (L : ℝ)) * (Fintype.card F : ℝ) ≤ 0 := by linarith
-  nlinarith
+  nlinarith [mul_le_mul_of_nonneg_left hA (Nat.cast_nonneg #S)]
 
 end ListRecoveryBound
 
-/-! ### 4. Exact without-replacement falling-factorial bound and `(b, v)` coupling -/
+/-! ### 4. Exact without-replacement slice bound -/
 
 section WithoutReplacement
 
-private theorem descFactorial_add (q a : ℕ) :
-    ∀ b : ℕ, q.descFactorial (a + b) = q.descFactorial a * (q - a).descFactorial b
-  | 0 => by simp
-  | b + 1 => by
-    rw [← Nat.add_assoc, Nat.descFactorial_succ, Nat.descFactorial_succ, descFactorial_add q a b,
-      Nat.sub_sub]
-    ring
-
-/-- Exact without-replacement upper bound: for `z ≤ q` and `r' ≤ q`,
-`z.descFactorial r' / q.descFactorial r' ≤ (z / q) ^ r'`. -/
-theorem descFactorial_div_le_pow {z q : ℕ} (hz : z ≤ q) :
-    ∀ {r' : ℕ}, r' ≤ q →
-      (z.descFactorial r' : ℝ) / (q.descFactorial r' : ℝ) ≤ ((z : ℝ) / (q : ℝ)) ^ r'
-  | 0, _ => by simp
-  | r' + 1, hr' => by
-    have ih := descFactorial_div_le_pow hz (Nat.le_of_succ_le hr')
-    rw [Nat.descFactorial_succ, Nat.descFactorial_succ, pow_succ', Nat.cast_mul, Nat.cast_mul,
-      mul_div_mul_comm]
-    rcases Nat.lt_or_ge z (r' + 1) with hlt | hge
-    · have h0 : z.descFactorial (r' + 1) = 0 := Nat.descFactorial_eq_zero_iff_lt.mpr hlt
-      rw [Nat.descFactorial_succ] at h0
-      rw [← mul_div_mul_comm, ← Nat.cast_mul, h0, Nat.cast_zero, zero_div]
-      positivity
-    · have hqpos : (0 : ℝ) < (q : ℝ) := by exact_mod_cast (by omega : 0 < q)
-      have hqrpos : (0 : ℝ) < ((q - r' : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < q - r')
-      have hstep : ((z - r' : ℕ) : ℝ) / ((q - r' : ℕ) : ℝ) ≤ (z : ℝ) / (q : ℝ) := by
-        rw [div_le_div_iff₀ hqrpos hqpos, Nat.cast_sub (by omega : r' ≤ z),
-          Nat.cast_sub (by omega : r' ≤ q)]
-        have hzR : (z : ℝ) ≤ (q : ℝ) := Nat.cast_le.mpr hz
-        nlinarith [Nat.cast_nonneg (α := ℝ) r']
-      exact mul_le_mul hstep ih (by positivity) (by positivity)
-
-private theorem card_embedding_slice_fiber {K : Type*} [Fintype K] [DecidableEq K]
-    {d r' : ℕ} (k : Fin (d + 1)) (f : Fin r' ↪ K) :
-    #(Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ K => ∀ u : Fin r', b (k, u) = f u) =
-      (Fintype.card K - r').descFactorial (d * r') := by
-  let Rest := {p : Fin (d + 1) × Fin r' // p.1 ≠ k}
-  let Rem := {y : K // y ∉ Finset.univ.image f}
-  let toRest : {b : (Fin (d + 1) × Fin r') ↪ K // ∀ u, b (k, u) = f u} ≃ (Rest ↪ Rem) :=
-    { toFun := fun b =>
-        ⟨fun p => ⟨b.val p.val, fun hy => by
-          obtain ⟨u, -, hu⟩ := Finset.mem_image.mp hy
-          exact p.property (congrArg Prod.fst (b.val.injective (hu ▸ (b.property u).symm)))⟩,
-         fun _ _ h => Subtype.ext (b.val.injective (congrArg Subtype.val h))⟩
-      invFun := fun g =>
-        ⟨⟨fun p => if hp : p.1 = k then f p.2 else (g ⟨p, hp⟩).val, fun p₁ p₂ h => by
-          dsimp only at h
-          split_ifs at h with h1 h2 h2
-          · exact Prod.ext (h1.trans h2.symm) (f.injective h)
-          · exact absurd (Finset.mem_image.mpr ⟨p₁.2, Finset.mem_univ _, h⟩) (g ⟨p₂, h2⟩).property
-          · exact absurd (Finset.mem_image.mpr ⟨p₂.2, Finset.mem_univ _, h.symm⟩)
-              (g ⟨p₁, h1⟩).property
-          · exact congrArg Subtype.val (g.injective (Subtype.ext h))⟩,
-         fun u => by simp⟩
-      left_inv := fun b => by
-        ext ⟨j, u⟩
-        by_cases hj : j = k
-        · subst hj
-          simp [b.property u]
-        · simp only [Function.Embedding.coeFn_mk, hj, ↓reduceDIte]
-          rfl
-      right_inv := fun g => by
-        ext ⟨⟨j, u⟩, hj⟩
-        simp [hj] }
-  let eR : Rest ≃ ({j : Fin (d + 1) // j ≠ k} × Fin r') :=
-    ⟨fun p => (⟨p.val.1, p.property⟩, p.val.2), fun q => ⟨(q.1.val, q.2), q.1.property⟩,
-      fun _ => rfl, fun _ => rfl⟩
-  have hcard_Rest : Fintype.card Rest = d * r' := by
-    rw [Fintype.card_congr eR, Fintype.card_prod, Fintype.card_subtype_compl, Fintype.card_fin,
-      Fintype.card_unique, Nat.add_sub_cancel, Fintype.card_fin]
-  have hcard_Rem : Fintype.card Rem = Fintype.card K - r' := by
-    rw [Fintype.card_subtype_compl, Fintype.card_coe,
-      Finset.card_image_of_injective _ f.injective, Finset.card_univ, Fintype.card_fin]
-  rw [← Fintype.card_subtype, Fintype.card_congr toRest, Fintype.card_embedding_eq, hcard_Rest,
-    hcard_Rem]
-
-/-- For a uniform injection `b : (Fin (d + 1) × Fin r') ↪ K`, the probability that slice `k`
-lands entirely inside `Z : Finset K` is at most `(#Z / |K|) ^ r'`. -/
-theorem dens_embedding_slice_subset_le {K : Type*} [Fintype K] [DecidableEq K]
+private theorem dens_embedding_slice_subset_le {K : Type*} [Fintype K] [DecidableEq K]
     {d r' : ℕ} (hr : (d + 1) * r' ≤ Fintype.card K) (k : Fin (d + 1)) (Z : Finset K) :
     (dens (Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ K =>
         ∀ u : Fin r', b (k, u) ∈ Z) : ℝ) ≤
       ((#Z : ℝ) / (Fintype.card K : ℝ)) ^ r' := by
   classical
+  rcases Nat.eq_zero_or_pos r' with rfl | hr'
+  · exact (by exact_mod_cast Finset.dens_le_one : _ ≤ (1 : ℝ)).trans_eq (pow_zero _).symm
   set q := Fintype.card K
-  have htot : Fintype.card ((Fin (d + 1) × Fin r') ↪ K) =
-      q.descFactorial r' * (q - r').descFactorial (d * r') := by
-    rw [Fintype.card_embedding_eq, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin,
-      show (d + 1) * r' = r' + d * r' by ring, descFactorial_add]
-  have hfib_pos : 0 < (q - r').descFactorial (d * r') :=
-    Nat.descFactorial_pos.mpr (Nat.le_sub_of_add_le (by nlinarith : d * r' + r' ≤ q))
-  have hgood_card :
-      #(Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ K => ∀ u : Fin r', b (k, u) ∈ Z) =
-        (#Z).descFactorial r' * (q - r').descFactorial (d * r') := by
-    let sliceOf : ((Fin (d + 1) × Fin r') ↪ K) → (Fin r' ↪ K) :=
-      fun b => ⟨fun u => b (k, u), fun _ _ h => congrArg Prod.snd (b.injective h)⟩
-    let S := Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ K => ∀ u : Fin r', b (k, u) ∈ Z
-    let Tset := Finset.univ.filter fun f : Fin r' ↪ K => ∀ u : Fin r', f u ∈ Z
-    rw [show #S = ∑ f ∈ Tset, #{b ∈ S | sliceOf b = f} from
-      Finset.card_eq_sum_card_fiberwise (fun b hb =>
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp hb).2⟩)]
-    have hterm : ∀ f ∈ Tset, #{b ∈ S | sliceOf b = f} = (q - r').descFactorial (d * r') :=
-      fun f hf => by
-      rw [show S.filter (fun b => sliceOf b = f) = Finset.univ.filter fun b =>
-          ∀ u : Fin r', b (k, u) = f u from by
-        ext b
-        simp only [S, Finset.mem_filter, Finset.mem_univ, true_and, sliceOf,
-          Function.Embedding.ext_iff]
-        exact ⟨fun h => h.2, fun h => ⟨fun u => h u ▸ (Finset.mem_filter.mp hf).2 u, h⟩⟩,
-        card_embedding_slice_fiber]
-    let eZ : {f : Fin r' ↪ K // ∀ u : Fin r', f u ∈ Z} ≃ (Fin r' ↪ Z) :=
-      ⟨fun f => ⟨fun u => ⟨f.val u, f.property u⟩,
-          fun _ _ h => f.val.injective (congrArg Subtype.val h)⟩,
-       fun g => ⟨⟨fun u => (g u).val, fun _ _ h => g.injective (Subtype.ext h)⟩,
-          fun u => (g u).property⟩, fun _ => rfl, fun _ => rfl⟩
-    rw [Finset.sum_congr rfl hterm, Finset.sum_const, smul_eq_mul, ← Fintype.card_subtype,
-      Fintype.card_congr eZ, Fintype.card_embedding_eq, Fintype.card_coe, Fintype.card_fin]
+  have hq_pos : 0 < q := lt_of_lt_of_le (Nat.mul_pos (Nat.succ_pos d) hr') hr
+  have hdom : Fintype.card (Fin (d + 1) × Fin r') = (d + 1) * r' := by simp [Fintype.card_prod]
+  obtain ⟨e₀⟩ := Function.Embedding.nonempty_of_card_le (hdom.le.trans hr)
+  let S := Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ K => ∀ u : Fin r', b (k, u) ∈ Z
+  let A := Finset.univ.image fun u : Fin r' => e₀ (k, u)
+  have hA : #A = r' := by
+    rw [Finset.card_image_of_injective _ (fun u₁ u₂ (h : e₀ (k, u₁) = e₀ (k, u₂)) =>
+      congrArg Prod.snd (e₀.injective h)), Finset.card_univ, Fintype.card_fin]
+  have hcount : #S * (q - (d + 1) * r')! = (#Z).descFactorial r' * (q - r')! := by
+    have hfib := Finset.card_eq_sum_card_fiberwise
+      (f := fun π : Equiv.Perm K => e₀.trans π.toEmbedding)
+      (s := Finset.univ.filter fun π : Equiv.Perm K => ∀ x ∈ A, π x ∈ Z) (t := S) fun π hπ =>
+        Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun u =>
+          (Finset.mem_filter.mp hπ).2 _ (Finset.mem_image_of_mem _ (Finset.mem_univ u))⟩
+    rw [Equiv.Perm.card_filter_forall_mem_eq, hA] at hfib
+    rw [show (#Z).descFactorial r' * (q - r')! = _ from hfib,
+      Finset.sum_congr rfl fun b hb => ?_, Finset.sum_const, smul_eq_mul]
+    rw [← hdom, ← Equiv.Perm.card_filter_forall_embedding_eq e₀ b]
+    refine congrArg Finset.card <| Finset.ext fun π => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Function.Embedding.ext_iff,
+        Function.Embedding.trans_apply, Equiv.coe_toEmbedding]
+      exact ⟨fun h => h.2, fun h => ⟨fun x hx => by
+        obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp hx
+        exact (h (k, u)).symm ▸ (Finset.mem_filter.mp hb).2 u, h⟩⟩
+  have hfac (m : ℕ) (hm : m ≤ q) : q.descFactorial m * (q - m)! = q ! := by
+    rw [Nat.descFactorial_eq_factorial_mul_choose, mul_comm m !,
+      Nat.choose_mul_factorial_mul_factorial hm]
+  have hmul : #S * q ^ r' ≤ (#Z) ^ r' * Fintype.card ((Fin (d + 1) × Fin r') ↪ K) :=
+    Nat.le_of_mul_le_mul_right (c := (q - (d + 1) * r')!) (by
+      calc #S * q ^ r' * (q - (d + 1) * r')!
+          = (#Z).descFactorial r' * q ^ r' * (q - r')! := by
+            rw [mul_right_comm, hcount]
+            ring
+        _ ≤ (#Z) ^ r' * q.descFactorial r' * (q - r')! :=
+            Nat.mul_le_mul_right _ (Nat.descFactorial_mul_pow_le (Finset.card_le_univ Z) r')
+        _ = (#Z) ^ r' * Fintype.card ((Fin (d + 1) × Fin r') ↪ K) * (q - (d + 1) * r')! := by
+            rw [mul_assoc, hfac r' ((Nat.le_mul_of_pos_left r' (Nat.succ_pos d)).trans hr),
+              ← hfac _ hr, Fintype.card_embedding_eq, hdom]
+            ring) (Nat.factorial_pos _)
   rw [Finset.dens_eq_card_div_card, NNRat.cast_div, NNRat.cast_natCast, NNRat.cast_natCast,
-    hgood_card, htot, Nat.cast_mul, Nat.cast_mul,
-    mul_div_mul_right _ _ (by exact_mod_cast hfib_pos.ne')]
-  exact descFactorial_div_le_pow (Finset.card_le_univ Z)
-    (le_trans (Nat.le_mul_of_pos_left r' (Nat.succ_pos d)) hr)
+    div_pow, div_le_div_iff₀ (Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨e₀⟩)) (by positivity)]
+  exact_mod_cast hmul
 
 end WithoutReplacement
 
@@ -624,50 +456,27 @@ private theorem bijective_curveEval (T : SubfieldTower E h c d) {ι : Type*} [Fi
     {r : ℕ} (hcard : Fintype.card ι = r) (b : ι ↪ T.Kq) :
     Function.Bijective (fun (C : Fin r → E) (p : ι) => curveEval T C (b p)) := by
   classical
-  rw [Fintype.bijective_iff_injective_and_card, Fintype.card_fun, Fintype.card_fun,
+  rw [Fintype.bijective_iff_surjective_and_card, Fintype.card_fun, Fintype.card_fun,
     Fintype.card_fin, hcard]
-  refine ⟨fun C₁ C₂ heq => ?_, rfl⟩
-  rcases Nat.eq_zero_or_pos r with rfl | hr
-  · exact funext fun t => t.elim0
-  let P : E[X] := ∑ t : Fin r, Polynomial.C (C₁ t - C₂ t) * Polynomial.X ^ t.val
-  have hP_eval : ∀ p : ι, P.eval (b p : E) = 0 := fun p => by
-    change (Polynomial.evalRingHom (b p : E)) P = 0
-    rw [map_sum]
-    simp only [coe_evalRingHom, eval_mul, eval_C, eval_pow, eval_X, sub_mul,
-      Finset.sum_sub_distrib, sub_eq_zero]
-    simpa only [curveEval_eq] using congrFun heq p
-  have hP_deg : P.natDegree < r :=
-    lt_of_le_of_lt ((Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le fun t _ =>
-      (Polynomial.natDegree_C_mul_X_pow_le _ t.val).trans (Nat.le_sub_one_of_lt t.isLt)))
-      (Nat.sub_lt hr Nat.one_pos)
-  have hP0 : P = 0 := by
-    by_contra hne
-    have hle := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hne (s := Finset.univ)
-      (fun _ _ _ _ h => b.injective (Subtype.ext h)) fun p _ => hP_eval p
-    rw [Finset.card_univ, hcard] at hle
-    omega
-  funext t
-  have hc := congrArg (Polynomial.lcoeff E t.val) hP0
-  rw [show P = ∑ s : Fin r, Polynomial.C (C₁ s - C₂ s) * Polynomial.X ^ s.val from rfl,
-    map_sum, map_zero, Finset.sum_eq_single t] at hc
-  · rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow, ite_eq_left rfl] at hc
-    exact sub_eq_zero.mp hc
-  · intro s _ hst
-    rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow,
-      ite_eq_right (fun h => hst (Fin.ext h.symm))]
-  · exact fun h => absurd (Finset.mem_univ t) h
+  refine ⟨fun y => ?_, rfl⟩
+  have hh := (isKWiseIndependentHash_polynomialHash (F := E) r).comp
+    (Subtype.val_injective.comp b.injective)
+  have hne : (Finset.univ.filter fun C : Fin r → E =>
+      Finset.univ.restrict (fun p : ι => polynomialHash C ((Subtype.val ∘ b) p)) =
+        fun p => y p.val).Nonempty :=
+    Finset.dens_ne_zero.mp <| by
+      rw [hh.dens_filter_restrict_eq (T := Finset.univ) (by rw [Finset.card_univ, hcard])
+        (fun p => y p.val)]
+      positivity
+  obtain ⟨C, hC⟩ := hne
+  exact ⟨C, funext fun p => congrFun (Finset.mem_filter.mp hC).2 ⟨p, Finset.mem_univ p⟩⟩
 
-/-- **Lagrange interpolation equivalence for `T.Kq`-indexed `E`-valued curves**: evaluating a
-degree-`< r` curve `C : Fin r → E` at `r` distinct points `b : ι ↪ T.Kq` is a bijection
-`(Fin r → E) ≃ (ι → E)`. -/
-noncomputable def curveEvalEquiv (T : SubfieldTower E h c d) {ι : Type*} [Fintype ι]
+private noncomputable def curveEvalEquiv (T : SubfieldTower E h c d) {ι : Type*} [Fintype ι]
     {r : ℕ} (hcard : Fintype.card ι = r) (b : ι ↪ T.Kq) :
     (Fin r → E) ≃ (ι → E) :=
   Equiv.ofBijective (fun C p => curveEval T C (b p)) (bijective_curveEval T hcard b)
 
-/-- Defining equation for `curveEvalEquiv`. -/
-@[simp, scoped grind =]
-theorem curveEvalEquiv_apply (T : SubfieldTower E h c d) {ι : Type*} [Fintype ι]
+private theorem curveEvalEquiv_apply (T : SubfieldTower E h c d) {ι : Type*} [Fintype ι]
     {r : ℕ} (hcard : Fintype.card ι = r) (b : ι ↪ T.Kq) (C : Fin r → E) (p : ι) :
     curveEvalEquiv T hcard b C p = curveEval T C (b p) := by
   rw [curveEvalEquiv, Equiv.ofBijective_apply]
@@ -682,10 +491,7 @@ private theorem blockScale_ne_zero (T : SubfieldTower E h c d) (k : Fin (d + 1))
   · exact (map_ne_zero_iff _ (T.sigmaInvPow ⟨k.val, hk⟩).injective).mpr T.alpha_ne_zero
   · exact one_ne_zero
 
-/-- Exact `(b, v)` coupling equivalence sending a uniform `(d + 1)`-block point embedding and
-target-value assignment `(b, v)` to `(b, C)` where `C` is the unique degree-`< (d + 1) * r'` curve
-satisfying `C(b(k, u)) = scale k * v(k, u)`. -/
-noncomputable def curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
+private noncomputable def curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
     (scale : Fin (d + 1) → E) (hscale : ∀ k, scale k ≠ 0) :
     (((Fin (d + 1) × Fin r') ↪ T.Kq) × ((Fin (d + 1) × Fin r') → E)) ≃
       (((Fin (d + 1) × Fin r') ↪ T.Kq) × (Fin ((d + 1) * r') → E)) :=
@@ -695,18 +501,7 @@ noncomputable def curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
       (curveEvalEquiv T (by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin])
         b).symm).trans (Equiv.sigmaEquivProd _ _)
 
-/-- First-coordinate projection of `curveCouplingEquiv`: preserves the point embedding `ω.1`. -/
-@[simp, scoped grind =]
-theorem fst_curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
-    (scale : Fin (d + 1) → E) (hscale : ∀ k, scale k ≠ 0)
-    (ω : ((Fin (d + 1) × Fin r') ↪ T.Kq) × ((Fin (d + 1) × Fin r') → E)) :
-    (curveCouplingEquiv T r' scale hscale ω).1 = ω.1 := by
-  rfl
-
-/-- Evaluation identity for `curveCouplingEquiv`: the interpolated curve takes value
-`scale p.1 * ω.2 p` at `ω.1 p`. -/
-@[simp, scoped grind =]
-theorem curveEval_curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
+private theorem curveEval_curveCouplingEquiv (T : SubfieldTower E h c d) (r' : ℕ)
     (scale : Fin (d + 1) → E) (hscale : ∀ k, scale k ≠ 0)
     (ω : ((Fin (d + 1) × Fin r') ↪ T.Kq) × ((Fin (d + 1) × Fin r') → E))
     (p : Fin (d + 1) × Fin r') :
@@ -756,32 +551,30 @@ theorem dens_curveEval_zero_eq_zero (T : SubfieldTower E h c d) [DecidableEq E] 
   simp [one_div]
 
 /-- **Umans Claim 18** [Umans2003, p. 18]: for any fixed shift `(i, ℓ)`, a uniformly random
-degree-`< r` curve (`r` even, `2 ≤ r`, `12 * r ≤ ρ * q`) fails to achieve at least
-`agreeThresh ρ q` predictor hits along `b ↦ α ^ i * (σ ^ ℓ) (C b)` with density at most
-`2 * (1 / 2) ^ (r / 2)`. -/
+degree-`< r` curve (`12 * r ≤ ρ * q`) fails to achieve at least `agreeThresh ρ q` predictor hits
+along `b ↦ α ^ i * (σ ^ ℓ) (C b)` with density at most `2 * (1 / 2) ^ (r / 2)`. -/
 theorem dens_shiftCurve_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
     {kbar n m L r : ℕ} {ρ : ℝ} (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool)
     (hm : 1 ≤ m) (g : BitString ((m - 1) * kbar) → BitString (L * kbar))
     (hprob : ρ ≤ qaryPredictProb (umansQaryPRGBits T enc x m)
       ⟨m - 1, Nat.sub_lt hm Nat.one_pos⟩ g)
-    (hr_even : Even r) (hr2 : 2 ≤ r) (h12 : 12 * (r : ℝ) ≤ ρ * (h ^ c : ℝ))
+    (h12 : 12 * (r : ℝ) ≤ ρ * (h ^ c : ℝ))
     (i : ℕ) (ℓ : Fin d) :
     (dens (Finset.univ.filter fun C : Fin r → E => ¬ (agreeThresh ρ (h ^ c) ≤
         #(Finset.univ.filter fun b : T.Kq => lastPredictHit T enc x hm g
           (T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b))))) : ℝ) ≤
       2 * ((1 : ℝ) / 2) ^ (r / 2) := by
   classical
+  rcases Nat.eq_zero_or_pos (r / 2) with hr0 | hr_half_pos
+  · rw [hr0, pow_zero, mul_one]
+    exact (by exact_mod_cast Finset.dens_le_one : _ ≤ (1 : ℝ)).trans (by norm_num)
   have hq : Fintype.card T.Kq = h ^ c := by rw [← Nat.card_eq_fintype_card, T.card_Kq]
   let eShift : E ≃ E :=
     (T.sigma ^ ℓ.val).toEquiv.trans (Equiv.mulLeft₀ (T.alpha ^ i) (pow_ne_zero i T.alpha_ne_zero))
-  have h2r : 2 * (r / 2) = r := by
-    obtain ⟨k, rfl⟩ := hr_even
-    omega
   have hh : IsKWiseIndependentHash (2 * (r / 2))
-      (fun (C : Fin r → E) (b : T.Kq) => T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b)) := by
-    rw [h2r]
-    exact ((isKWiseIndependentHash_polynomialHash (F := E) r).comp
-      (algebraMap T.Kq E).injective).map_equiv eShift
+      (fun (C : Fin r → E) (b : T.Kq) => T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b)) :=
+    (((isKWiseIndependentHash_polynomialHash (F := E) r).comp
+      (algebraMap T.Kq E).injective).map_equiv eShift).mono (Nat.mul_div_le r 2)
   let score : T.Kq → E → ℝ := fun _ y => if lastPredictHit T enc x hm g y then 1 else 0
   have hexp_one : ∀ b : T.Kq, 𝔼 y : E, score b y =
       qaryPredictProb (umansQaryPRGBits T enc x m) ⟨m - 1, Nat.sub_lt hm Nat.one_pos⟩ g := by
@@ -792,18 +585,17 @@ theorem dens_shiftCurve_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
   set μ : ℝ := (h ^ c : ℝ) * p
   have hmean : ∑ b : T.Kq, 𝔼 y : E, score b y = μ := by
     simp only [hexp_one, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, hq, Nat.cast_pow, μ]
-  have hq_pos : (0 : ℝ) < (h ^ c : ℝ) := by
-    have hq0 : 0 < h ^ c := lt_trans Nat.zero_lt_one T.one_lt_q
-    exact_mod_cast hq0
+  have hq_pos : (0 : ℝ) < (h ^ c : ℝ) := by exact_mod_cast lt_trans Nat.zero_lt_one T.one_lt_q
   have hρ : 0 < ρ := by
     have hr_pos : (0 : ℝ) < (r : ℝ) := Nat.cast_pos.mpr (by omega : 0 < r)
     nlinarith
   have hμ_ge : (h ^ c : ℝ) * ρ ≤ μ := mul_le_mul_of_nonneg_left hprob hq_pos.le
   have h6 : 6 * ((r / 2 : ℕ) : ℝ) * μ ≤ ((1 / 2 : ℝ) * μ) ^ 2 := by
-    have hr_half : ((r / 2 : ℕ) : ℝ) * 2 = (r : ℝ) := by
-      exact_mod_cast (by omega : r / 2 * 2 = r)
+    have hr_half : 2 * ((r / 2 : ℕ) : ℝ) ≤ (r : ℝ) := by
+      simpa only [Nat.cast_mul, Nat.cast_ofNat] using
+        (Nat.cast_le (α := ℝ)).mpr (Nat.mul_div_le r 2)
     nlinarith
-  have hconc := dens_abs_sum_sub_expect_le_two_pow (by omega : 1 ≤ r / 2) hh Finset.univ score
+  have hconc := dens_abs_sum_sub_expect_le_two_pow hr_half_pos hh Finset.univ score
     (fun _ _ y => by
       dsimp only [score]
       split_ifs <;> norm_num)
@@ -825,34 +617,15 @@ theorem dens_shiftCurve_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
 
 private noncomputable def boundedDegreePolys (K : Type*) [Field K] [Fintype K] [DecidableEq K]
     (D : ℕ) : Finset K[X] :=
-  Finset.univ.image fun coeffs : Fin D → K =>
-    ∑ t : Fin D, Polynomial.C (coeffs t) * Polynomial.X ^ t.val
+  Finset.univ.image fun c : Fin D → K => ((Polynomial.degreeLTEquiv K D).symm c).val
 
 private theorem mem_boundedDegreePolys_iff {K : Type*} [Field K] [Fintype K] [DecidableEq K]
     {D : ℕ} (P : K[X]) : P ∈ boundedDegreePolys K D ↔ P.degree < (D : ℕ) := by
-  refine ⟨fun hP => ?_, fun hdeg => Finset.mem_image.mpr ⟨fun t => P.coeff t.val, Finset.mem_univ _,
-    by
-      ext t
-      rw [← Polynomial.lcoeff_apply, map_sum]
-      by_cases ht : t < D
-      · rw [Finset.sum_eq_single ⟨t, ht⟩ (fun _ _ hs => by
-          rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow,
-            ite_eq_right fun h => hs (Fin.ext h.symm)]) (fun h => absurd (Finset.mem_univ _) h),
-          Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow, ite_eq_left rfl]
-      · rw [Finset.sum_eq_zero fun _ _ => by
-          rw [Polynomial.lcoeff_apply, Polynomial.coeff_C_mul_X_pow, ite_eq_right (by omega)]]
-        exact (Polynomial.coeff_eq_zero_of_degree_lt
-          (lt_of_lt_of_le hdeg (by exact_mod_cast Nat.le_of_not_lt ht))).symm⟩⟩
-  obtain ⟨coeffs, -, rfl⟩ := Finset.mem_image.mp hP
-  by_cases h0 : (∑ t : Fin D, Polynomial.C (coeffs t) * Polynomial.X ^ t.val) = 0
-  · rw [h0, Polynomial.degree_zero]
-    exact WithBot.bot_lt_coe _
-  · rcases Nat.eq_zero_or_pos D with rfl | hD
-    · exact absurd (by simp) h0
-    · rw [Polynomial.degree_eq_natDegree h0]
-      exact_mod_cast lt_of_le_of_lt ((Polynomial.natDegree_sum_le _ _).trans (Finset.sup_le
-        fun (t : Fin D) _ => (Polynomial.natDegree_C_mul_X_pow_le _ t.val).trans
-          (Nat.le_sub_one_of_lt t.isLt))) (Nat.sub_lt hD Nat.one_pos)
+  refine ⟨fun hP => ?_, fun hdeg => Finset.mem_image.mpr
+    ⟨Polynomial.degreeLTEquiv K D ⟨P, Polynomial.mem_degreeLT.mpr hdeg⟩, Finset.mem_univ _,
+      congrArg Subtype.val ((Polynomial.degreeLTEquiv K D).symm_apply_apply _)⟩⟩
+  obtain ⟨c, -, rfl⟩ := Finset.mem_image.mp hP
+  exact Polynomial.mem_degreeLT.mp ((Polynomial.degreeLTEquiv K D).symm c).property
 
 /-- Disambiguation failure event at `(k, i, ℓ, j)` for sample `(b, C)`: some degree-`< r * d * h`
 polynomial distinct from `shiftCurvePoly T x C (i + m) ℓ j` matches `coordCandSet` on at least
@@ -886,16 +659,15 @@ theorem dens_disambig_fail_le (T : SubfieldTower E h c d) [Fintype T.Kq] [Decida
   set r := (d + 1) * r'
   set D := r * d * h
   have hq : Fintype.card T.Kq = q := by rw [← Nat.card_eq_fintype_card, T.card_Kq]
-  have hr_pos : 0 < r := Nat.mul_pos (Nat.succ_pos d) hr'
   let bad := disambigFail T enc x hm g ρ r' k i ℓ j
   have hrew : (dens (Finset.univ.filter bad) : ℝ) =
       𝔼 C : Fin r → E, (dens (Finset.univ.filter fun b : (Fin (d + 1) × Fin r') ↪ T.Kq =>
         bad (b, C)) : ℝ) := by
     rw [← Fintype.expect_boole (𝕜 := ℝ), Fintype.expect_prod_type, Finset.expect_comm]
     exact Finset.expect_congr rfl fun C _ => Fintype.expect_boole (𝕜 := ℝ) _
-  refine (congrArg (fun s : Finset _ => (s.dens : ℝ)) (Finset.ext fun p => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rfl)).trans_le (hrew.trans_le (Finset.expect_le Finset.univ_nonempty fun C _ => ?_))
+  rw [show (Finset.univ.filter (disambigFail T enc x hm g ρ r' k i ℓ j)) =
+      Finset.univ.filter bad from Finset.filter_congr_decidable .., hrew]
+  refine Finset.expect_le Finset.univ_nonempty fun C _ => ?_
   let S : Finset T.Kq[X] := (boundedDegreePolys T.Kq D).filter fun P =>
     P ≠ shiftCurvePoly T x C (i + m) ℓ j ∧
     agreeThresh ρ q ≤ #(Finset.univ.filter fun b : T.Kq => P.eval b ∈
@@ -916,7 +688,7 @@ theorem dens_disambig_fail_le (T : SubfieldTower E h c d) [Fintype T.Kq] [Decida
     (by
       rw [Finset.sum_const, nsmul_eq_mul, show (q : ℝ) = (h ^ c : ℝ) by simp [q]]
       refine mul_le_mul_of_nonneg_right (card_listRecover_le_four_mul_div hρ
-        (hq.symm ▸ le_agreeThresh ρ q) _ (fun b => card_coordCandSet_le T enc x hm g _ j)
+        (hq.symm ▸ le_agreeThresh ρ q) _ (fun _ => card_coordCandSet_le T enc x hm g _ j)
         S hS_deg (fun P hP => (Finset.mem_filter.mp hP).2.2)
         (hq.symm ▸ (Nat.cast_pow (α := ℝ) h c).symm ▸ h8)) (by positivity))
   change (NNRat.castHom ℝ) (∑ P ∈ S, _) ≤ ∑ P ∈ S, ((D : ℝ) / (q : ℝ)) ^ r'
@@ -927,7 +699,7 @@ theorem dens_disambig_fail_le (T : SubfieldTower E h c d) [Fintype T.Kq] [Decida
     have hnd := (Polynomial.natDegree_sub_le P _).trans (max_le
       (Polynomial.natDegree_le_of_degree_le (hS_deg P hP).le)
       (Polynomial.natDegree_le_of_degree_le
-        (degree_shiftCurvePoly_lt T hr_pos x C (i + m) ℓ j).le))
+        (degree_shiftCurvePoly_lt T (Nat.mul_pos (Nat.succ_pos d) hr') x C (i + m) ℓ j).le))
     simpa only [Polynomial.eval_sub, sub_eq_zero] using (Polynomial.card_filter_eval_eq_zero_le
       (sub_ne_zero.mpr (Finset.mem_filter.mp hP).2.1) Finset.univ).trans hnd
   rw [hq]
@@ -1017,23 +789,38 @@ private theorem dens_comp_snd_equiv {Ω A B : Type*} [Fintype Ω] [Finite A] [Fi
     dens (Finset.univ.filter fun ω : Ω => P (e ω).2) =
       dens (Finset.univ.filter fun b : B => P b) := by
   let _ := Fintype.ofFinite A
-  rw [Fintype.dens_filter_comp_equiv e (fun p : A × B => P p.2)]
-  have hprod : (Finset.univ.filter fun p : A × B => P p.2) =
-      (Finset.univ : Finset A) ×ˢ (Finset.univ.filter fun b : B => P b) := by
-    ext ⟨a, b⟩
-    simp
-  rw [hprod, Finset.dens_eq_card_div_card, Finset.dens_eq_card_div_card, Finset.card_product,
-    Finset.card_univ, Fintype.card_prod, Nat.cast_mul, Nat.cast_mul,
-    mul_div_mul_left _ _ (by exact_mod_cast Fintype.card_ne_zero : (Fintype.card A : ℚ≥0) ≠ 0)]
+  have h1 := Fintype.expect_boole (𝕜 := ℚ≥0) (fun p : A × B => P p.2)
+  have h2 := Fintype.expect_boole (𝕜 := ℚ≥0) P
+  simp only [NNRat.cast_id] at h1 h2
+  rw [Fintype.dens_filter_comp_equiv e fun p : A × B => P p.2, ← h1, ← h2]
+  exact Fintype.expect_comp_snd fun b => if P b then (1 : ℚ≥0) else 0
 
-private theorem dens_biUnion_const_le {Ω J : Type*} [Fintype Ω] [DecidableEq Ω] [Fintype J]
-    (S : J → Finset Ω) (bound : ℝ) (hS : ∀ j, ((S j).dens : ℝ) ≤ bound) :
-    ((Finset.univ.biUnion S).dens : ℝ) ≤ (Fintype.card J : ℝ) * bound := by
-  refine (NNRat.cast_le.mpr Finset.dens_biUnion_le).trans ?_
+private theorem dens_exists_or_comp_equiv_le {Ω A J : Type*} [Fintype Ω] [Fintype A] [Fintype J]
+    (e₁ e₂ : Ω ≃ A) (P₁ P₂ : J → A → Prop)
+    [∀ j, DecidablePred (P₁ j)] [∀ j, DecidablePred (P₂ j)]
+    [DecidablePred fun ω => ∃ j, P₁ j (e₁ ω) ∨ P₂ j (e₂ ω)]
+    {B : ℝ} (h₁ : ∀ j, ((Finset.univ.filter (P₁ j)).dens : ℝ) ≤ B)
+    (h₂ : ∀ j, ((Finset.univ.filter (P₂ j)).dens : ℝ) ≤ B) :
+    ((Finset.univ.filter fun ω => ∃ j, P₁ j (e₁ ω) ∨ P₂ j (e₂ ω)).dens : ℝ) ≤
+      (Fintype.card J : ℝ) * (2 * B) := by
+  classical
+  let S (j : J) :=
+    (Finset.univ.filter fun ω => P₁ j (e₁ ω)) ∪ (Finset.univ.filter fun ω => P₂ j (e₂ ω))
+  have hcov : (Finset.univ.filter fun ω => ∃ j, P₁ j (e₁ ω) ∨ P₂ j (e₂ ω)) ⊆
+      Finset.univ.biUnion S := fun ω hω => by
+    obtain ⟨j, hj⟩ := (Finset.mem_filter.mp hω).2
+    refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ _, ?_⟩
+    rcases hj with h | h
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+  refine (NNRat.cast_le.mpr ((Finset.dens_le_dens hcov).trans Finset.dens_biUnion_le)).trans ?_
   change (NNRat.castHom ℝ) (∑ j : J, (S j).dens) ≤ _
   rw [map_sum]
-  exact (Finset.sum_le_sum fun j _ => hS j).trans_eq
-    (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+  refine (Finset.sum_le_sum fun j _ => (NNRat.cast_le.mpr (Finset.dens_union_le _ _)).trans ?_)
+    |>.trans_eq (by rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul])
+  rw [NNRat.cast_add, Fintype.dens_filter_comp_equiv e₁ (P₁ j),
+    Fintype.dens_filter_comp_equiv e₂ (P₂ j)]
+  linarith [h₁ j, h₂ j]
 
 private theorem exists_not_three_of_dens_lt_one {Ω : Type*} [Fintype Ω] [Nonempty Ω]
     (P Q R : Ω → Prop) [DecidablePred P] [DecidablePred Q] [DecidablePred R]
@@ -1071,31 +858,25 @@ private theorem params_of_twelve_mul_le (T : SubfieldTower E h c d)
     Fintype.card_fin, ← Nat.card_eq_fintype_card, T.card_Kq]
   exact Nat.descFactorial_pos.mpr hr_le
 
-/-- Uniform prediction-failure event for two coupled curves `(s₁, s₂)`: at some shift `(i, ℓ)`,
-either curve fails to reach `agreeThresh ρ (h ^ c)` predictor hits. -/
-@[expose] def coupledBadPredict (T : SubfieldTower E h c d) [Fintype T.Kq]
+private def coupledBadPredict (T : SubfieldTower E h c d) [Fintype T.Kq]
     {kbar n m L : ℕ} (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool) (hm : 1 ≤ m)
     (g : BitString ((m - 1) * kbar) → BitString (L * kbar)) (ρ : ℝ) (r' : ℕ)
     (s₁ s₂ : Fin (d + 1) → E) (hs₁ : ∀ k, s₁ k ≠ 0) (hs₂ : ∀ k, s₂ k ≠ 0)
     (ω : ((Fin (d + 1) × Fin r') ↪ T.Kq) × ((Fin (d + 1) × Fin r') → E)) : Prop :=
-  ∃ (i : Fin ((h ^ c) ^ d - 1)) (ℓ : Fin d),
+  ∃ p : Fin ((h ^ c) ^ d - 1) × Fin d,
     ¬ (agreeThresh ρ (h ^ c) ≤ #(Finset.univ.filter fun b : T.Kq => lastPredictHit T enc x hm g
-      (T.alpha ^ i.val * (T.sigma ^ ℓ.val)
+      (T.alpha ^ p.1.val * (T.sigma ^ p.2.val)
         (curveEval T (curveCouplingEquiv T r' s₁ hs₁ ω).2 b)))) ∨
     ¬ (agreeThresh ρ (h ^ c) ≤ #(Finset.univ.filter fun b : T.Kq => lastPredictHit T enc x hm g
-      (T.alpha ^ i.val * (T.sigma ^ ℓ.val)
+      (T.alpha ^ p.1.val * (T.sigma ^ p.2.val)
         (curveEval T (curveCouplingEquiv T r' s₂ hs₂ ω).2 b))))
 
-/-- **Claim 18 uniform union bound** [Umans2003, p. 18] over all shifts `(i, ℓ)` for two coupled
-curves `(s₁, s₂)`: the density of `coupledBadPredict` is at most
-`4 * d * q ^ d * (1 / 2) ^ (r / 2)`. -/
-theorem dens_coupled_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
+private theorem dens_coupled_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
     {kbar n m L r' : ℕ} {ρ : ℝ} (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool)
     (hm : 1 ≤ m) (g : BitString ((m - 1) * kbar) → BitString (L * kbar))
     (hprob : ρ ≤ qaryPredictProb (umansQaryPRGBits T enc x m)
       ⟨m - 1, Nat.sub_lt hm Nat.one_pos⟩ g)
-    (hr' : 1 ≤ r') (hr_even : Even ((d + 1) * r'))
-    (h12 : 12 * (((d + 1) * r' : ℕ) : ℝ) ≤ ρ * (h ^ c : ℝ))
+    (hr' : 1 ≤ r') (h12 : 12 * (((d + 1) * r' : ℕ) : ℝ) ≤ ρ * (h ^ c : ℝ))
     (s₁ s₂ : Fin (d + 1) → E) (hs₁ : ∀ k, s₁ k ≠ 0) (hs₂ : ∀ k, s₂ k ≠ 0)
     [DecidablePred (coupledBadPredict T enc x hm g ρ r' s₁ s₂ hs₁ hs₂)] :
     ((Finset.univ.filter (coupledBadPredict T enc x hm g ρ r' s₁ s₂ hs₁ hs₂)).dens : ℝ) ≤
@@ -1103,49 +884,41 @@ theorem dens_coupled_badPredict_le (T : SubfieldTower E h c d) [Fintype T.Kq]
   classical
   have ⟨_, _, hEmb⟩ :=
     params_of_twelve_mul_le T hr' (hprob.trans (qaryPredictProb_le_one _ _ _)) h12
-  have hr2 : 2 ≤ (d + 1) * r' :=
-    le_trans (Nat.succ_le_succ T.d_pos) (Nat.le_mul_of_pos_right _ hr')
   have hord_le : (((h ^ c) ^ d - 1 : ℕ) : ℝ) ≤ (h ^ c : ℝ) ^ d := by
     exact_mod_cast Nat.sub_le ((h ^ c) ^ d) 1
-  let P (i : ℕ) (ℓ : Fin d) (C : Fin ((d + 1) * r') → E) : Prop := ¬ (agreeThresh ρ (h ^ c) ≤
-    #(Finset.univ.filter fun b : T.Kq => lastPredictHit T enc x hm g
-      (T.alpha ^ i * (T.sigma ^ ℓ.val) (curveEval T C b))))
-  let S (p : Fin ((h ^ c) ^ d - 1) × Fin d) :=
-    (Finset.univ.filter fun ω => P p.1.val p.2 (curveCouplingEquiv T r' s₁ hs₁ ω).2) ∪
-    (Finset.univ.filter fun ω => P p.1.val p.2 (curveCouplingEquiv T r' s₂ hs₂ ω).2)
-  refine (NNRat.cast_le.mpr
-    (Finset.dens_le_dens (t := Finset.univ.biUnion S) fun ω hω => ?_)).trans ?_
-  · obtain ⟨i, ℓ, h⟩ := (Finset.mem_filter.mp hω).2
-    refine Finset.mem_biUnion.mpr ⟨(i, ℓ), Finset.mem_univ _, ?_⟩
-    rcases h with h1 | h2
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩)
-  refine (dens_biUnion_const_le S (4 * ((1 : ℝ) / 2) ^ (((d + 1) * r') / 2)) fun p => ?_).trans ?_
-  · refine (NNRat.cast_le.mpr (Finset.dens_union_le _ _)).trans ?_
-    rw [NNRat.cast_add, dens_comp_snd_equiv (curveCouplingEquiv T r' s₁ hs₁) (P p.1.val p.2),
-      dens_comp_snd_equiv (curveCouplingEquiv T r' s₂ hs₂) (P p.1.val p.2)]
-    have h := dens_shiftCurve_badPredict_le T enc x hm g hprob hr_even hr2 h12 p.1.val p.2
-    linarith
-  · rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.cast_mul]
-    nlinarith [show 0 ≤ (d : ℝ) * ((1 : ℝ) / 2) ^ (((d + 1) * r') / 2) by positivity]
+  let Q (p : Fin ((h ^ c) ^ d - 1) × Fin d) (C : Fin ((d + 1) * r') → E) : Prop :=
+    ¬ (agreeThresh ρ (h ^ c) ≤ #(Finset.univ.filter fun b : T.Kq => lastPredictHit T enc x hm g
+      (T.alpha ^ p.1.val * (T.sigma ^ p.2.val) (curveEval T C b))))
+  have hbound : ∀ p, ((Finset.univ.filter fun q : ((Fin (d + 1) × Fin r') ↪ T.Kq) ×
+      (Fin ((d + 1) * r') → E) => Q p q.2).dens : ℝ) ≤
+      2 * ((1 : ℝ) / 2) ^ (((d + 1) * r') / 2) := fun p =>
+    (congrArg NNRat.cast (dens_comp_snd_equiv (Equiv.refl _) (Q p))).trans_le
+      (dens_shiftCurve_badPredict_le T enc x hm g hprob h12 p.1.val p.2)
+  rw [show Finset.univ.filter (coupledBadPredict T enc x hm g ρ r' s₁ s₂ hs₁ hs₂) =
+      Finset.univ.filter fun ω => ∃ p, Q p (curveCouplingEquiv T r' s₁ hs₁ ω).2 ∨
+        Q p (curveCouplingEquiv T r' s₂ hs₂ ω).2 from
+    Finset.ext fun ω => by simp [coupledBadPredict, Q]]
+  refine (dens_exists_or_comp_equiv_le (curveCouplingEquiv T r' s₁ hs₁)
+    (curveCouplingEquiv T r' s₂ hs₂) (fun p q => Q p q.2) (fun p q => Q p q.2)
+    hbound hbound).trans ?_
+  rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.cast_mul]
+  nlinarith [show 0 ≤ (d : ℝ) * ((1 : ℝ) / 2) ^ (((d + 1) * r') / 2) by positivity]
 
-/-- Uniform disambiguation-failure event for two coupled curves `(s₁, s₂)`: at some `(i, ℓ, j)`,
-either curve triggers `disambigFail` on its designated disambiguation block. -/
-@[expose] def coupledBadDisambig (T : SubfieldTower E h c d) [Fintype T.Kq] [DecidableEq T.Kq]
+private def coupledBadDisambig (T : SubfieldTower E h c d) [Fintype T.Kq] [DecidableEq T.Kq]
     {kbar n m L : ℕ} (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool) (hm : 1 ≤ m)
     (g : BitString ((m - 1) * kbar) → BitString (L * kbar)) (ρ : ℝ) (r' : ℕ)
     (s₁ s₂ : Fin (d + 1) → E) (hs₁ : ∀ k, s₁ k ≠ 0) (hs₂ : ∀ k, s₂ k ≠ 0)
     (ω : ((Fin (d + 1) × Fin r') ↪ T.Kq) × ((Fin (d + 1) × Fin r') → E)) : Prop :=
-  ∃ (i : Fin ((h ^ c) ^ d - 1)) (ℓ j : Fin d),
-    disambigFail T enc x hm g ρ r' ℓ.castSucc i.val ℓ j (curveCouplingEquiv T r' s₁ hs₁ ω) ∨
-    disambigFail T enc x hm g ρ r' (Fin.last d) i.val ℓ j (curveCouplingEquiv T r' s₂ hs₂ ω)
+  ∃ p : Fin ((h ^ c) ^ d - 1) × Fin d × Fin d,
+    disambigFail T enc x hm g ρ r' p.2.1.castSucc p.1.val p.2.1 p.2.2
+      (curveCouplingEquiv T r' s₁ hs₁ ω) ∨
+    disambigFail T enc x hm g ρ r' (Fin.last d) p.1.val p.2.1 p.2.2
+      (curveCouplingEquiv T r' s₂ hs₂ ω)
 
-/-- **Claims 19 & 20 uniform union bound** [Umans2003, pp. 18-19] over all `(i, ℓ, j)` for two
-coupled curves `(s₁, s₂)`: the density of `coupledBadDisambig` is at most
-`8 * d ^ 2 * q ^ d * (L / ρ) * (r * d * h / q) ^ r'`. -/
-theorem dens_coupled_badDisambig_le (T : SubfieldTower E h c d) [Fintype T.Kq] [DecidableEq T.Kq]
-    {kbar n m L r' : ℕ} {ρ : ℝ} (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool)
-    (hm : 1 ≤ m) (g : BitString ((m - 1) * kbar) → BitString (L * kbar))
+private theorem dens_coupled_badDisambig_le (T : SubfieldTower E h c d) [Fintype T.Kq]
+    [DecidableEq T.Kq] {kbar n m L r' : ℕ} {ρ : ℝ}
+    (enc : (Fin d → T.Kq) ≃ BitString kbar) (x : Fin n → Bool) (hm : 1 ≤ m)
+    (g : BitString ((m - 1) * kbar) → BitString (L * kbar))
     (hρ : 0 < ρ) (hr' : 1 ≤ r') (hr_le : (d + 1) * r' ≤ h ^ c)
     (h8 : 8 * (L : ℝ) * (((d + 1) * r' * d * h : ℕ) : ℝ) ≤ ρ ^ 2 * (h ^ c : ℝ))
     (s₁ s₂ : Fin (d + 1) → E) (hs₁ : ∀ k, s₁ k ≠ 0) (hs₂ : ∀ k, s₂ k ≠ 0)
@@ -1154,42 +927,29 @@ theorem dens_coupled_badDisambig_le (T : SubfieldTower E h c d) [Fintype T.Kq] [
       8 * (d : ℝ) ^ 2 * ((h ^ c : ℝ) ^ d) * ((L : ℝ) / ρ) *
         ((((d + 1) * r' * d * h : ℕ) : ℝ) / (h ^ c : ℝ)) ^ r' := by
   classical
-  set B := (4 * (L : ℝ) / ρ) * ((((d + 1) * r' * d * h : ℕ) : ℝ) / (h ^ c : ℝ)) ^ r'
   have hord_le : (((h ^ c) ^ d - 1 : ℕ) : ℝ) ≤ (h ^ c : ℝ) ^ d := by
     exact_mod_cast Nat.sub_le ((h ^ c) ^ d) 1
-  let S (p : Fin ((h ^ c) ^ d - 1) × Fin d × Fin d) :=
-    (Finset.univ.filter fun ω =>
-      disambigFail T enc x hm g ρ r' p.2.1.castSucc p.1.val p.2.1 p.2.2
-        (curveCouplingEquiv T r' s₁ hs₁ ω)) ∪
-    (Finset.univ.filter fun ω =>
-      disambigFail T enc x hm g ρ r' (Fin.last d) p.1.val p.2.1 p.2.2
-        (curveCouplingEquiv T r' s₂ hs₂ ω))
-  refine (NNRat.cast_le.mpr
-    (Finset.dens_le_dens (t := Finset.univ.biUnion S) fun ω hω => ?_)).trans ?_
-  · obtain ⟨i, ℓ, j, h⟩ := (Finset.mem_filter.mp hω).2
-    refine Finset.mem_biUnion.mpr ⟨(i, ℓ, j), Finset.mem_univ _, ?_⟩
-    rcases h with h1 | h2
-    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h1⟩)
-    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h2⟩)
-  refine (dens_biUnion_const_le S (2 * B) fun p => ?_).trans ?_
-  · refine (NNRat.cast_le.mpr (Finset.dens_union_le _ _)).trans ?_
-    rw [NNRat.cast_add, Fintype.dens_filter_comp_equiv (curveCouplingEquiv T r' s₁ hs₁)
-        (disambigFail T enc x hm g ρ r' p.2.1.castSucc p.1.val p.2.1 p.2.2),
-      Fintype.dens_filter_comp_equiv (curveCouplingEquiv T r' s₂ hs₂)
-        (disambigFail T enc x hm g ρ r' (Fin.last d) p.1.val p.2.1 p.2.2)]
-    have h1 := dens_disambig_fail_le T enc x hm g hρ hr' hr_le h8 p.2.1.castSucc p.1.val p.2.1 p.2.2
-    have h2 := dens_disambig_fail_le T enc x hm g hρ hr' hr_le h8 (Fin.last d) p.1.val p.2.1 p.2.2
-    linarith
-  · rw [Fintype.card_prod, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin,
-      Nat.cast_mul, Nat.cast_mul, mul_assoc]
-    have hcalc : (d : ℝ) * (d : ℝ) * (2 * B) = 8 * (d : ℝ) ^ 2 * ((L : ℝ) / ρ) *
-        ((((d + 1) * r' * d * h : ℕ) : ℝ) / (h ^ c : ℝ)) ^ r' := by
-      simp only [B]
-      ring
-    rw [hcalc]
-    have hnn : 0 ≤ 8 * (d : ℝ) ^ 2 * ((L : ℝ) / ρ) *
-        ((((d + 1) * r' * d * h : ℕ) : ℝ) / (h ^ c : ℝ)) ^ r' := by positivity
-    exact (mul_le_mul_of_nonneg_right hord_le hnn).trans_eq (by ring)
+  rw [show Finset.univ.filter (coupledBadDisambig T enc x hm g ρ r' s₁ s₂ hs₁ hs₂) =
+      Finset.univ.filter fun ω => ∃ p : Fin ((h ^ c) ^ d - 1) × Fin d × Fin d,
+        disambigFail T enc x hm g ρ r' p.2.1.castSucc p.1.val p.2.1 p.2.2
+          (curveCouplingEquiv T r' s₁ hs₁ ω) ∨
+        disambigFail T enc x hm g ρ r' (Fin.last d) p.1.val p.2.1 p.2.2
+          (curveCouplingEquiv T r' s₂ hs₂ ω) from
+    Finset.ext fun ω => by simp [coupledBadDisambig]]
+  refine (dens_exists_or_comp_equiv_le (curveCouplingEquiv T r' s₁ hs₁)
+    (curveCouplingEquiv T r' s₂ hs₂)
+    (fun p : Fin ((h ^ c) ^ d - 1) × Fin d × Fin d =>
+      disambigFail T enc x hm g ρ r' p.2.1.castSucc p.1.val p.2.1 p.2.2)
+    (fun p : Fin ((h ^ c) ^ d - 1) × Fin d × Fin d =>
+      disambigFail T enc x hm g ρ r' (Fin.last d) p.1.val p.2.1 p.2.2)
+    (fun p => dens_disambig_fail_le T enc x hm g hρ hr' hr_le h8 p.2.1.castSucc p.1.val p.2.1 p.2.2)
+    (fun p => dens_disambig_fail_le T enc x hm g hρ hr' hr_le h8 (Fin.last d) p.1.val p.2.1 p.2.2))
+    |>.trans ?_
+  rw [Fintype.card_prod, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin,
+    Nat.cast_mul, Nat.cast_mul]
+  exact (by ring : _ = (((h ^ c) ^ d - 1 : ℕ) : ℝ) * (8 * (d : ℝ) ^ 2 * ((L : ℝ) / ρ) *
+    ((((d + 1) * r' * d * h : ℕ) : ℝ) / (h ^ c : ℝ)) ^ r')).trans_le
+    ((mul_le_mul_of_nonneg_right hord_le (by positivity)).trans_eq (by ring))
 
 /-- **Existence of good reference curves** [Umans2003, Section 6.1, pp. 17-19, Claims 18-20]
 augmented with Property `(0): C₁(0) ≠ 0`: under the explicit union-bound budget over the exact
@@ -1200,7 +960,7 @@ theorem exists_goodReferenceCurves (T : SubfieldTower E h c d) [Fintype T.Kq] [D
     (g : BitString ((m - 1) * kbar) → BitString (L * kbar))
     (hprob : ρ ≤ qaryPredictProb (umansQaryPRGBits T enc x m)
       ⟨m - 1, Nat.sub_lt hm Nat.one_pos⟩ g)
-    (hr' : 1 ≤ r') (hr_even : Even ((d + 1) * r'))
+    (hr' : 1 ≤ r')
     (h12 : 12 * (((d + 1) * r' : ℕ) : ℝ) ≤ ρ * (h ^ c : ℝ))
     (h8 : 8 * (L : ℝ) * (((d + 1) * r' * d * h : ℕ) : ℝ) ≤ ρ ^ 2 * (h ^ c : ℝ))
     (hunion :
@@ -1222,7 +982,7 @@ theorem exists_goodReferenceCurves (T : SubfieldTower E h c d) [Fintype T.Kq] [D
       1 / ((h ^ c : ℝ) ^ d) := by
     rw [dens_comp_snd_equiv e1 (fun C => curveEval T C 0 = 0)]
     exact dens_curveEval_zero_eq_zero T hr_pos
-  have h12' := dens_coupled_badPredict_le T enc x hm g hprob hr' hr_even h12
+  have h12' := dens_coupled_badPredict_le T enc x hm g hprob hr' h12
     (fun _ => 1) (blockScale T) (fun _ => one_ne_zero) (blockScale_ne_zero T)
   have h34' := dens_coupled_badDisambig_le T enc x hm g hρ hr' hr_le h8
     (fun _ => 1) (blockScale T) (fun _ => one_ne_zero) (blockScale_ne_zero T)
@@ -1243,14 +1003,14 @@ theorem exists_goodReferenceCurves (T : SubfieldTower E h c d) [Fintype T.Kq] [D
       rw [curveEval_curveCouplingEquiv, curveEval_curveCouplingEquiv]
       simp [blockScale],
     fun i ℓ => by_contra fun hb =>
-      hω12 ⟨⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, Or.inl (by simpa only [← hpow_mod i] using hb)⟩,
+      hω12 ⟨(⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ), Or.inl (by simpa only [← hpow_mod i] using hb)⟩,
     fun i ℓ => by_contra fun hb =>
-      hω12 ⟨⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, Or.inr (by simpa only [← hpow_mod i] using hb)⟩,
+      hω12 ⟨(⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ), Or.inr (by simpa only [← hpow_mod i] using hb)⟩,
     fun i ℓ j P hPdeg hPag hPeq => by_contra fun hne =>
-      hω34 ⟨⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, j, Or.inl ⟨P, hPdeg, hsh_mod _ i ℓ j ▸ hne,
+      hω34 ⟨(⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, j), Or.inl ⟨P, hPdeg, hsh_mod _ i ℓ j ▸ hne,
         by simpa only [← hpow_mod i] using hPag, fun u => hsh_mod _ i ℓ j ▸ hPeq u⟩⟩,
     fun i ℓ j P hPdeg hPag hPeq => by_contra fun hne =>
-      hω34 ⟨⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, j, Or.inr ⟨P, hPdeg, hsh_mod _ i ℓ j ▸ hne,
+      hω34 ⟨(⟨i % _, Nat.mod_lt i hord_pos⟩, ℓ, j), Or.inr ⟨P, hPdeg, hsh_mod _ i ℓ j ▸ hne,
         by simpa only [← hpow_mod i] using hPag, fun u => hsh_mod _ i ℓ j ▸ hPeq u⟩⟩⟩⟩
 
 end ReferenceCurveExistence
@@ -1259,13 +1019,76 @@ end ReferenceCurveExistence
 
 section Witnesses
 
--- Non-vacuity witness for the without-replacement falling-factorial inequality and `agreeThresh`.
-private example :
-    ((3 : ℕ).descFactorial 2 : ℝ) / ((5 : ℕ).descFactorial 2 : ℝ) ≤ ((3 : ℝ) / 5) ^ 2 ∧
-    agreeThresh (1 / 2) 10 = 3 := by
-  refine ⟨descFactorial_div_le_pow (by decide : 3 ≤ 5) (by decide : 2 ≤ 5), ?_⟩
+-- Non-vacuity witness for `agreeThresh`.
+private example : agreeThresh (1 / 2) 10 = 3 := by
   rw [agreeThresh_eq, Nat.ceil_eq_iff (by norm_num)]
   norm_num
+
+-- Concrete non-vacuity witness instantiating `exists_goodReferenceCurves` at admitted binary
+-- subfield-tower parameters (`h = 2`, `c = 32`, `d = 3`, `r' = 60`, `m = 1`, `L = 1`, `ρ = 1`,
+-- `n = 0`) with a constant predictor `g`.
+private example :
+    ∃ (E : Type) (_ : Field E) (_ : Fintype E) (T : SubfieldTower E 2 32 3)
+      (_ : Fintype T.Kq) (_ : DecidableEq T.Kq)
+      (enc : (Fin 3 → T.Kq) ≃ BitString 96)
+      (g : BitString ((1 - 1) * 96) → BitString (1 * 96)),
+      Nonempty (GoodReferenceCurves T enc Fin.elim0 (le_refl 1) g 1 60) := by
+  obtain ⟨E, hFieldE, hFinE, _, ⟨T⟩⟩ :=
+    exists_binarySubfieldTower (b := 1) (d := 3) (by norm_num) ⟨1, rfl⟩
+  let : Field E := hFieldE
+  let : Fintype E := hFinE
+  have hT : SubfieldTower E 2 32 3 := by simpa using T
+  let : Fintype hT.Kq := Fintype.ofFinite hT.Kq
+  let : DecidableEq hT.Kq := Classical.decEq hT.Kq
+  let : Fintype hT.Kh := Fintype.ofFinite hT.Kh
+  let : DecidableEq hT.Kh := Classical.decEq hT.Kh
+  have hcard_enc : Fintype.card (Fin 3 → hT.Kq) = Fintype.card (BitString 96) := by
+    rw [Fintype.card_fun, Fintype.card_fin, ← Nat.card_eq_fintype_card, hT.card_Kq,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+    norm_num
+  obtain ⟨enc⟩ := Fintype.card_eq.mp hcard_enc
+  let c0 : BitString 96 := enc fun _ => 0
+  let g : BitString ((1 - 1) * 96) → BitString (1 * 96) :=
+    fun _ => blocksEquiv.symm fun _ : Fin 1 => c0
+  have hval0 : ∀ y : E, umansQaryPRGBits hT enc Fin.elim0 1 y ⟨0, by decide⟩ = c0 := fun y => by
+    rw [umansQaryPRGBits_apply]
+    refine congrArg enc (funext fun j => ?_)
+    rw [umansAugLDEVal_apply, eval_umansAugLDETuple, eval_umansLDE]
+    simp
+  have hprob : (1 : ℝ) ≤ qaryPredictProb (umansQaryPRGBits hT enc Fin.elim0 1)
+      ⟨0, by decide⟩ g := by
+    rw [qaryPredictProb_eq]
+    have hfilt : (Finset.univ.filter fun y : E =>
+        ∃ ℓ : Fin 1, block (g (qaryPrefix (umansQaryPRGBits hT enc Fin.elim0 1)
+          ⟨0, by decide⟩ y)) ℓ = umansQaryPRGBits hT enc Fin.elim0 1 y ⟨0, by decide⟩) =
+        Finset.univ := Finset.filter_true_of_mem fun y _ => by
+      refine ⟨⟨0, by decide⟩, ?_⟩
+      rw [hval0 y]
+      exact congrFun (block_blocksEquiv_symm (fun _ : Fin 1 => c0)) ⟨0, by decide⟩
+    rw [hfilt, Finset.card_univ, div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)]
+  refine ⟨E, hFieldE, hFinE, hT, inferInstance, inferInstance, enc, g,
+    exists_goodReferenceCurves hT enc Fin.elim0 (le_refl 1) g hprob (by decide)
+      (by norm_num) (by norm_num) ?_⟩
+  have hpow : ((2 : ℝ) ^ 32) ^ 3 * ((1 : ℝ) / 2) ^ 120 = ((1 : ℝ) / 2) ^ 24 := by
+    rw [← pow_mul, show (120 : ℕ) = 96 + 24 by norm_num, pow_add, ← mul_assoc, ← mul_pow]
+    norm_num
+  have hfrac : ((((3 + 1) * 60 * 3 * 2 : ℕ) : ℝ) / (2 : ℝ) ^ 32) ^ 60 ≤ ((1 : ℝ) / 2) ^ 120 := by
+    calc _ ≤ ((1 : ℝ) / 4) ^ 60 := pow_le_pow_left₀ (by positivity) (by norm_num) 60
+      _ = ((1 : ℝ) / 2) ^ 120 := by
+        rw [show (1 : ℝ) / 4 = ((1 : ℝ) / 2) ^ 2 by norm_num, ← pow_mul]
+  have h1 : (1 : ℝ) / ((2 : ℝ) ^ 32) ^ 3 < 1 / 2 := by norm_num
+  have h2 : 4 * (3 : ℝ) * ((2 : ℝ) ^ 32) ^ 3 * ((1 : ℝ) / 2) ^ (((3 + 1) * 60) / 2) =
+      12 * ((1 : ℝ) / 2) ^ 24 := by
+    rw [show ((3 + 1) * 60) / 2 = 120 by norm_num, mul_assoc, mul_assoc, hpow]
+    ring
+  have h3 : 8 * (3 : ℝ) ^ 2 * ((2 : ℝ) ^ 32) ^ 3 * ((1 : ℝ) / 1) *
+      ((((3 + 1) * 60 * 3 * 2 : ℕ) : ℝ) / (2 : ℝ) ^ 32) ^ 60 ≤ 72 * ((1 : ℝ) / 2) ^ 24 := by
+    calc _ ≤ 8 * (3 : ℝ) ^ 2 * ((2 : ℝ) ^ 32) ^ 3 * ((1 : ℝ) / 1) * ((1 : ℝ) / 2) ^ 120 := by
+          gcongr
+      _ = 72 * (((2 : ℝ) ^ 32) ^ 3 * ((1 : ℝ) / 2) ^ 120) := by ring
+      _ = 72 * ((1 : ℝ) / 2) ^ 24 := by rw [hpow]
+  have hsum : (1 : ℝ) / 2 + 12 * ((1 : ℝ) / 2) ^ 24 + 72 * ((1 : ℝ) / 2) ^ 24 < 1 := by norm_num
+  linarith
 
 end Witnesses
 
