@@ -279,10 +279,11 @@ elaboration on unchanged restored sources, so it belongs to validation rather th
 | A change is ready to integrate | Final revision's validation and independent agent review, no open hold |
 | A development step took a given time | Defined endpoints, timestamps and measurement convention |
 
-Check the [worker and global limits](../../policy/workflow.md#global-backpressure) before opening
-a PR. On a shared account, count each worker's own unlanded PRs separately. For example, if a
-scan finds unused imports while you are at the limit, keep a private list and submit the fixes
-directly when capacity returns.
+Check the [open PR limits](../../policy/workflow.md#global-backpressure) before opening a PR.
+On shared accounts, count by ownership. If four workers each have 20 open PRs, their coordinator
+can open 20 more directly or share those slots with other workers. A coordinator working alone
+can use all 100 slots. At capacity, keep small fixes such as unused imports on a private list
+and submit them directly when capacity returns.
 
 Use issues to coordinate larger work and track remaining scope. When a fix is as easy as filing an
 issue, open only the repair PR and record the fix, evidence and review there. At landing, close the
