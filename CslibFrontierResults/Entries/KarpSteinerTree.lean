@@ -27,9 +27,18 @@ register_result "karp-steiner-tree" where
     Cslib.Complexity.SteinerTree_npHard,
     Cslib.Complexity.SteinerTree.isTreeOn_iff
   ]
-  review := .recorded
-  reviewNote := "Primary-source check pending (tracking issue \
-    https://github.com/cslib-community/cslib-frontier/issues/25817)."
+  review := .agentReviewed
+  reviewNote := "Independent agent source check (not human review). A six-point check by a \
+    separate-context Claude Code agent, not the author, on 2027-01-02 read the scanned copy of \
+    Karp1972 (https://cgi.di.uoa.gr/~sgk/teaching/grad/handouts/karp.pdf, SHA-256 \
+    778c8b3507620a68, printed pp. 85-103) against SteinerTree_npComplete, its corollaries and \
+    the definitions they use at commit 6e829b0155 \
+    (https://github.com/cslib-community/cslib-frontier/pull/26060#issuecomment-8301902765). \
+    It passed points 1-5 and failed point 6 on three sentences that called Karp's weights \
+    integers, where his Z is the positive integers (p. 103). Commit d18b9e1233 corrects them \
+    and takes its optional suggestions, and a delta check by the same agent passed there \
+    (https://github.com/cslib-community/cslib-frontier/pull/26060#issuecomment-8301925892). \
+    The checks did not inspect the Lean proofs or Garey and Johnson."
   scope := "An instance is a WeightedGraph (declared vertices and integer-weighted edges, whose \
     parallel entries add up to the weight WeightedGraph.symWeight of their edge), a list of \
     terminals and an integer bound, under encSteinerTree with the weights and the bound in \
