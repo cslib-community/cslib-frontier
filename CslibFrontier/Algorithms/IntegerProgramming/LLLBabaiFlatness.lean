@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.LatticeReduction.LLL
 public import CslibFrontier.Algorithms.LatticeReduction.NearestPlane
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.RationalElimination
-public import CslibFrontier.Foundations.Analysis.Lattice.Minimum
 public import Mathlib.Tactic.Matrix.OfLists
 
 import CslibFrontier.Algorithms.LatticeReduction.LLLPolyTime
@@ -21,47 +20,39 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Computability.PolyTime.Rat.DotProduct
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
-import CslibFrontier.Foundations.Analysis.Lattice.Dual
 import CslibFrontier.Foundations.Data.List.OfFn
-import CslibFrontier.Foundations.Probability.Gaussian.CoveringTransference
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
+import Mathlib.LinearAlgebra.Matrix.AbsoluteValue
 import Mathlib.Tactic.Ring
 
 /-!
-# Rational-target Babai rounding, LLL-Babai flatness dichotomy, and Banaszczyk flatness
+# Rational-target Babai rounding and Lenstra's LLL-Babai flatness dichotomy
 
-Constructive LLL-Babai branching and flatness results for fixed-dimension ILP ([Schrijver1986],
-Section 18.4, [Babai1986], [Banaszczyk1993], Theorem 2.2): `babaiRatTarget` (exact rational
-nearest-plane rounding via `ratSolve` normal equations), `lllBabaiBranch` and
-`lllBabaiBranch_dichotomy` (Lenstra's `2^{O(p^2)}` flatness dichotomy, linear bit-length growth,
-and polytime), and `banaszczyk_ellipsoid_flatness` atop `minimum_mul_coveringRadius_dual_le`.
+Constructive LLL-Babai branching and flatness dichotomy for fixed-dimension ILP ([Schrijver1986],
+Section 18.4, [Babai1986]): `babaiRatTarget` (exact rational nearest-plane rounding via `ratSolve`
+normal equations) and `lllBabaiBranch` / `lllBabaiBranch_dichotomy` (Lenstra's `2^{O(p^2)}`
+flatness dichotomy, linear bit-length growth, and deterministic polynomial time). The standalone
+Banaszczyk-ellipsoid flatness theorem sits in
+`CslibFrontier/Foundations/Geometry/EllipsoidFlatness.lean`.
 
 ## References
 
-* Builds directly on `Cslib.ForMathlib.ZLattice.minimum_mul_coveringRadius_dual_le` and
-  `Cslib.ForMathlib.ZLattice.infDist_le_coveringRadius` by Abdulrahman Diaa in
-  `CslibFrontier/Foundations/Probability/Gaussian/CoveringTransference.lean` and
-  `CslibFrontier/Foundations/Analysis/Lattice/CoveringRadius.lean`
+* Builds on the `gramSchmidtProj` integration by Abdulrahman Diaa in
+  `CslibFrontier/Algorithms/LatticeReduction/NearestPlane.lean`
   (`https://github.com/cslib-community/cslib-frontier`, commit
-  `afb58dcd35c298e971644d18891793a2574ce1ad`, Apache-2.0), as well as the `gramSchmidtProj`
-  integration in `CslibFrontier/Algorithms/LatticeReduction/NearestPlane.lean`
-  (commit `c0c1fc4d227a1a83bb9efb720f1188b9a596cea4`, Apache-2.0).
+  `c0c1fc4d227a1a83bb9efb720f1188b9a596cea4`, Apache-2.0).
 * Reuses `lllIntTableCols`, `IsReduced.norm_sq_gramSchmidt_chain`, `IsNearestPlane`,
-  `ratToEuclidean`, `ZLattice.dualSubmodule_span_matrix_cols`, `ratSolve`, `ratMatrixInvViaSolve`,
-  `rowDenomProd`, and `RowTable` encodings by Samuel Schlesinger (`LLLPolyTime.lean` commit
+  `isNearestPlane_norm_sq_lt_two_pow_mul_last`, `gramSchmidt_smul_family`, `ratToEuclidean`,
+  `ratSolve`, `ratMatrixInvViaSolve`, `rowDenomProd`, `Cslib.ForMathlib.Rat.abs_le_natAbs_num`,
+  and `RowTable` encodings by Samuel Schlesinger (`LLLPolyTime.lean` commit
   `8562f1b798fe8434e3b922b363756270805093ad`, `Reduced.lean` commit
   `b708de3f5971d010271e5e7f8e562b4a2539e527`, `NearestPlane.lean` introduced in commit
   `de8c0f8c0d8782849a361a68b769b3f1ce61b17c` and renamed in
-  `83901892d01d3a0deeb2815db6659d2b56f505a1`, `Dual.lean` commit
-  `d63a66a98c18b5edcc1ce4ab3b0ffe707b2a69fe`, `BareissElimination.lean` and
+  `83901892d01d3a0deeb2815db6659d2b56f505a1`, `BareissElimination.lean` and
   `CslibFrontier/Computability/PolyTime/LinearAlgebra/RationalElimination.lean` commit
-  `fe8032b0d16ec1c784ce39dd8a3bcc5ba13b2022`, Apache-2.0; `Dual.lean` later extended by Phillipp
-  Schoppmann in `2ac00ccd4a5346f65b6b4482d18b7c99b3e73d6e`).
-* Reuses `ZLattice.minimum`, `ZLattice.minimum_pos`, and `ZLattice.exists_norm_eq_minimum` by Karn
-  Seth (`CslibFrontier/Foundations/Analysis/Lattice/Minimum.lean`, commit
-  `0ef58710332415fc6cec5f6f96f57956cb976a29`, Apache-2.0; refactored by Samuel Schlesinger in
-  `866c7a39a54c5c32dbddc7ff0e71eaf0afb70314`), rational list sums by Edward Lockhart
+  `fe8032b0d16ec1c784ce39dd8a3bcc5ba13b2022`, Apache-2.0).
+* Reuses rational list sums by Edward Lockhart
   (`CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/PolyTime/Rat/Sum.lean`, commit
   `16a275d9b6dca099ce7a0e928addb0f37d2b719d`, Apache-2.0), `Mathlib.Tactic.Matrix.ofLists`,
   `detRows` (OpenAI, Samuel Schlesinger, Karn Seth), rational multi-tape arithmetic (Christian
@@ -72,8 +63,7 @@ and polytime), and `banaszczyk_ellipsoid_flatness` atop `minimum_mul_coveringRad
   and polynomial growth automation (Erik Demaine, Christian Reitwiessner, Samuel Schlesinger).
 * [A. Schrijver, *Theory of Linear and Integer Programming*][Schrijver1986], Section 18.4,
   [L. Babai, *On Lovász' lattice reduction and the nearest lattice point problem*][Babai1986],
-  [W. Banaszczyk, *New Bounds in Some Transference Theorems in the Geometry of
-  Numbers*][Banaszczyk1993], Theorem 2.2, [O. Regev, *Lattices in Computer Science*][Regev2004].
+  [O. Regev, *Lattices in Computer Science*][Regev2004].
 -/
 
 public section
@@ -113,19 +103,14 @@ scoped grind_pattern lenstraHalfWidth_pos => lenstraHalfWidth d
 private theorem tabulate_eq_ofMatrix {α : Type*} [Zero α] {m n : ℕ} (f : ℕ → ℕ → α)
     (M : Matrix (Fin m) (Fin n) α) (h : ∀ (i : Fin m) (j : Fin n), f i.val j.val = M i j) :
     RowTable.tabulate m n f = RowTable.ofMatrix M :=
-  RowTable.eq_of_wellFormed_of_entry_eq (RowTable.wellFormed_tabulate m n f)
-    (RowTable.wellFormed_ofMatrix M) rfl rfl fun r hr c hc =>
-      (RowTable.entry_tabulate_of_lt f (hr : r < m) (hc : c < n)).trans
-        ((h ⟨r, hr⟩ ⟨c, hc⟩).trans (RowTable.entry_ofMatrix_of_lt M (hr : r < m) (hc : c < n)).symm)
-
-private theorem abs_rat_le_natAbs_num (q : ℚ) : |(q : ℝ)| ≤ (q.num.natAbs : ℝ) := by
-  rw [Rat.cast_def, abs_div, abs_of_pos (Nat.cast_pos (α := ℝ).mpr q.pos)]
-  exact (div_le_self (abs_nonneg _) (by exact_mod_cast q.pos)).trans_eq
-    (by rw [← Int.cast_abs, ← Int.natCast_natAbs, Int.cast_natCast])
+  (RowTable.ofMatrix_toMatrix (RowTable.wellFormed_tabulate m n f)).symm.trans <|
+    congrArg RowTable.ofMatrix ((RowTable.toMatrix_tabulate m n f).trans (Matrix.ext h))
 
 private theorem abs_rat_le_two_pow {q : ℚ} {b : ℕ} (hq : q.num.natAbs.size ≤ b) :
-    |(q : ℝ)| ≤ (2 : ℝ) ^ b := (abs_rat_le_natAbs_num q).trans <| by
-  exact_mod_cast ((Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by omega) hq)).le
+    |(q : ℝ)| ≤ (2 : ℝ) ^ b :=
+  (show |(q : ℝ)| ≤ (q.num.natAbs : ℝ) by
+    exact_mod_cast Cslib.ForMathlib.Rat.abs_le_natAbs_num q).trans <| by
+    exact_mod_cast ((Nat.lt_size_self _).trans_le (Nat.pow_le_pow_right (by omega) hq)).le
 
 private theorem mul_factorial_lt_two_pow (d : ℕ) : d * d.factorial < 2 ^ ((d + 1) * d.size) :=
   ((Nat.mul_le_mul_left d (Nat.factorial_le_pow d)).trans_eq (pow_succ' d d).symm).trans_lt <|
@@ -154,17 +139,6 @@ private theorem intToEuclidean_mulVec {d : ℕ} (B : Matrix (Fin d) (Fin d) ℤ)
   simp [intToEuclidean_eq_ratToEuclidean, WithLp.ofLp_sum, Finset.sum_apply, Matrix.mulVec,
     dotProduct, mul_comm]
 
-private theorem abs_det_le_fact_mul_pow {d : ℕ} {A : Matrix (Fin d) (Fin d) ℤ} {M : ℕ}
-    (hA : ∀ i j : Fin d, (A i j).natAbs ≤ M) : A.det.natAbs ≤ d.factorial * M ^ d := by
-  refine Int.ofNat_le.1 (Int.abs_eq_natAbs A.det ▸ Matrix.det_apply A ▸
-    (Finset.abs_sum_le_sum_abs _ _).trans <| (Finset.sum_le_sum (g := fun _ => ((M ^ d : ℕ) : ℤ))
-      fun σ _ => (show |Equiv.Perm.sign σ • ∏ i : Fin d, A (σ i) i| = ∏ i : Fin d, |A (σ i) i| by
-        rcases Int.units_eq_one_or (Equiv.Perm.sign σ) with h | h <;>
-          simp [h, Units.smul_def, Finset.abs_prod]) ▸
-      (Finset.prod_le_prod₀ (g := fun _ => (M : ℤ)) (fun _ _ => abs_nonneg _) fun i _ =>
-        Int.abs_eq_natAbs _ ▸ Int.ofNat_le.2 (hA (σ i) i)).trans_eq (by simp)).trans_eq
-    (by simp [Fintype.card_perm]))
-
 private theorem cramer_vec_size_le {d bX by_ : ℕ}
     {X : Matrix (Fin d) (Fin d) ℤ} {y z : Fin d → ℤ} (hX : X.det ≠ 0) (hXy : y = X *ᵥ z)
     (hbX : ∀ r c, (X r c).natAbs ≤ 2 ^ bX) (hby : ∀ r, (y r).natAbs ≤ 2 ^ by_) (r : Fin d) :
@@ -173,11 +147,15 @@ private theorem cramer_vec_size_le {d bX by_ : ℕ}
     rw [hXy, Matrix.mulVec_mulVec, Matrix.adjugate_mul, Matrix.smul_mulVec, Matrix.one_mulVec] :
       X.adjugate *ᵥ y = X.det • z) r).symm
   have hadj (k : Fin d) : (X.adjugate r k * y k).natAbs ≤ d.factorial * (2 ^ bX) ^ d * 2 ^ by_ :=
-    Int.natAbs_mul _ _ ▸ Nat.mul_le_mul (Matrix.adjugate_apply X r k ▸
-      abs_det_le_fact_mul_pow fun i j => by
-        rcases eq_or_ne i k with rfl | hi
-        · by_cases hj : j = r <;> simp [Matrix.updateRow_self, hj, Nat.one_le_two_pow]
-        · simp [Matrix.updateRow_ne hi, hbX i j]) (hby k)
+    Int.natAbs_mul _ _ ▸ Nat.mul_le_mul (Int.ofNat_le.1 <| by
+      have hrow (i j : Fin d) : |(X.updateRow k (Pi.single r 1)) i j| ≤ ((2 ^ bX : ℕ) : ℤ) := by
+        rw [← Int.natCast_natAbs]
+        exact Int.ofNat_le.2 (by
+          rcases eq_or_ne i k with rfl | hi
+          · by_cases hj : j = r <;> simp [Matrix.updateRow_self, hj, Nat.one_le_two_pow]
+          · simp [Matrix.updateRow_ne hi, hbX i j])
+      rw [Matrix.adjugate_apply, Int.natCast_natAbs]
+      simpa [nsmul_eq_mul] using Matrix.det_le (abv := AbsoluteValue.abs) hrow) (hby k)
   have hle : (z r).natAbs ≤ d * (d.factorial * (2 ^ bX) ^ d * 2 ^ by_) :=
     ((Nat.le_mul_of_pos_left _ (Int.natAbs_pos.2 hX)).trans_eq (by rw [← Int.natAbs_mul, hZ])).trans
       ((Int.ofNat_le.1 <| by
@@ -460,9 +438,11 @@ private theorem length_enc_babaiState {B : IntTable} {t : List ℚ} (hval : intT
     (B := ofLists B.numRows B.numRows B.rows) (fun i c => by
       simpa only [ofLists_apply, ofList_apply, RowTable.entry] using Nat.size_le.2
         ((IntTable.natAbs_entry_lt_two_pow_enc B i.val c.val).trans_le
-          (Nat.pow_le_pow_right (by omega) hBL))) (fun i => (abs_rat_le_natAbs_num _).trans
-      (by exact_mod_cast (list_getD_rat_bounds
-        (length_le_encProd_right IntTable.enc (encList encRat) (B, t))).1)) j
+          (Nat.pow_le_pow_right (by omega) hBL))) (fun i =>
+      (show |(t.getD i.val 0 : ℝ)| ≤ ((t.getD i.val 0).num.natAbs : ℝ) by
+        exact_mod_cast Cslib.ForMathlib.Rat.abs_le_natAbs_num (t.getD i.val 0)).trans
+        (by exact_mod_cast (list_getD_rat_bounds
+          (length_le_encProd_right IntTable.enc (encList encRat) (B, t))).1)) j
   rw [length_encIntBin]
   nlinarith [Nat.mul_le_mul_right L (show B.numRows + 1 ≤ L + 1 by omega),
     Nat.mul_le_mul (show B.numRows + 2 ≤ L + 2 by omega) ((Nat.size_le_self B.numRows).trans hdL)]
@@ -536,9 +516,6 @@ private def tableDenomProd (M : RatTable) : ℕ :=
 private def scaleRatTableToInt (M : RatTable) (q : ℕ) : IntTable :=
   RowTable.tabulate M.numRows M.numCols fun i j => (M.entry i j * (q : ℚ)).num
 
-private def intToRatTable (T : IntTable) : RatTable :=
-  RowTable.tabulate T.numRows T.numCols fun i j => (T.entry i j : ℚ)
-
 private def ratMulIntTable (A : RatTable) (B : IntTable) : IntTable :=
   RowTable.tabulate A.numRows B.numCols fun i j =>
     (ListMatrix.dotProduct A.numCols (A.rows.getD i [])
@@ -561,8 +538,8 @@ def lllBabaiBranch (origin : List ℚ) (M_inv : RatTable) : LLLBabaiBranchResult
     let q := tableDenomProd M_inv
     let B_int := scaleRatTableToInt M_inv q
     let B' := lllIntTableCols B_int
-    let U := ratMulIntTable (ratMatrixInvViaSolve (intToRatTable B_int)) B'
-    let Uinv := ratMulIntTable (ratMatrixInvViaSolve (intToRatTable B')) B_int
+    let U := ratMulIntTable (ratMatrixInvViaSolve (RowTable.map (Int.cast : ℤ → ℚ) B_int)) B'
+    let Uinv := ratMulIntTable (ratMatrixInvViaSolve (RowTable.map (Int.cast : ℤ → ℚ) B')) B_int
     let t_q := (List.range d).map fun i =>
       (q : ℚ) * (ListMatrix.dotProduct d (M_inv.rows.getD i []) origin +
         (1 : ℚ) / ((d + 1 : ℕ) : ℚ))
@@ -649,7 +626,7 @@ theorem lllBabaiBranch_dims {d : ℕ} (origin : List ℚ)
   have hBwf := lllIntTableCols_wellFormed_ofMatrix (ofLists d d
     (scaleRatTableToInt (RowTable.ofMatrix M_inv) (tableDenomProd (RowTable.ofMatrix M_inv))).rows)
   simp only [lllBabaiBranch, ratTableSquareNonsing_ofMatrix.2 ⟨hd, hM⟩, ↓reduceIte,
-    RowTable.numRows_ofMatrix, ratMulIntTable, ratMatrixInvViaSolve, intToRatTable,
+    RowTable.numRows_ofMatrix, ratMulIntTable, ratMatrixInvViaSolve, RowTable.numRows_map,
     RowTable.numRows_tabulate, RowTable.numCols_tabulate, List.length_map, List.length_range]
   rw [hscale, hBwf.1, hBwf.2.1, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix]
   exact ⟨rfl, rfl, rfl, rfl, trivial, by ring⟩
@@ -683,7 +660,8 @@ private theorem unimodular_of_span_cols_eq {d : ℕ} {B B' : Matrix (Fin d) (Fin
 
 private theorem ratMulIntTable_inv_eq {d : ℕ} {A B C : Matrix (Fin d) (Fin d) ℤ}
     (hA : A.det ≠ 0) (hAC : B = A * C) :
-    ofLists d d (ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix A)))
+    ofLists d d (ratMulIntTable (ratMatrixInvViaSolve
+      (RowTable.map (Int.cast : ℤ → ℚ) (RowTable.ofMatrix A)))
       (RowTable.ofMatrix B)).rows = C := Matrix.ext fun i j => by
   let f := Int.castRingHom ℚ
   have hAQ : (f.mapMatrix A).det ≠ 0 := (f.map_det A) ▸ Int.cast_ne_zero.mpr hA
@@ -691,15 +669,18 @@ private theorem ratMulIntTable_inv_eq {d : ℕ} {A B C : Matrix (Fin d) (Fin d) 
     rw [hAC, map_mul f.mapMatrix, ← Matrix.mul_assoc,
       Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.mpr hAQ), Matrix.one_mul]
   rw [ofLists_apply, ofList_apply]
-  change (ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix A)))
+  change (ratMulIntTable (ratMatrixInvViaSolve
+    (RowTable.map (Int.cast : ℤ → ℚ) (RowTable.ofMatrix A)))
     (RowTable.ofMatrix B)).entry i.val j.val = C i j
-  simp only [ratMulIntTable, ratMatrixInvViaSolve, intToRatTable, RowTable.numRows_tabulate,
-    RowTable.numCols_tabulate, RowTable.numRows_ofMatrix, RowTable.numCols_ofMatrix,
-    RowTable.entry_tabulate_of_lt _ i.isLt j.isLt, ListMatrix.dotProduct_eq, _root_.dotProduct,
-    ofList_apply]
+  simp only [ratMulIntTable, ratMatrixInvViaSolve, RowTable.numRows_map,
+    RowTable.numRows_tabulate, RowTable.numCols_tabulate, RowTable.numRows_ofMatrix,
+    RowTable.numCols_ofMatrix, RowTable.entry_tabulate_of_lt _ i.isLt j.isLt,
+    ListMatrix.dotProduct_eq, _root_.dotProduct, ofList_apply]
   exact ((congrArg Rat.num ((Finset.sum_congr rfl fun k _ => congrArg₂ (· * ·)
-    (ratMatrixInvViaSolve_entry (f.mapMatrix A) hAQ _ rfl rfl (RowTable.wellFormed_tabulate _ _ _)
-      (fun r c => by simp [f, RowTable.entry_tabulate_of_lt _ r.isLt c.isLt]) i k)
+    (ratMatrixInvViaSolve_entry (f.mapMatrix A) hAQ _ rfl rfl
+      ((RowTable.wellFormed_ofMatrix A).map _)
+      (fun r c => by simp [f, RowTable.entry_ofMatrix_of_lt _ r.isLt c.isLt])
+      i k)
     (show ((List.range d).map fun r => ((RowTable.ofMatrix B).entry r j.val : ℚ)).getD k.val 0 =
       (B k j : ℚ) by simp [List.getD_eq_getElem?_getD, k.isLt, j.isLt])).trans
     (by simpa [Matrix.mul_apply] using congrFun (congrFun hC_eq i) j))).trans (Rat.num_intCast _))
@@ -739,13 +720,13 @@ private theorem lllBranchCtx_exists {d : ℕ} (hd : 0 < d) (origin : List ℚ)
   obtain ⟨B', hB'eq, hB'abs, hB'det, hB'span, hB'red, _⟩ :=
     lllIntTableCols_ofMatrix_spec B_int hB_det
   obtain ⟨U, Uinv, hB'U, hBUinv, hUU, hUinvU, hUdet⟩ := unimodular_of_span_cols_eq hB_det hB'span
-  let Utab := ratMulIntTable (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix B_int)))
+  let Utab := ratMulIntTable (ratMatrixInvViaSolve ((RowTable.ofMatrix B_int).map Int.cast))
     (RowTable.ofMatrix B')
   let t_q := (List.range d).map fun i => (q : ℚ) * (ListMatrix.dotProduct d
     ((RowTable.ofMatrix M_inv).rows.getD i []) origin + (1 : ℚ) / ((d + 1 : ℕ) : ℚ))
   let e : Fin d → ℤ := fun j => (babaiRatTarget (RowTable.ofMatrix B') t_q).getD j.val 0
   have hres : lllBabaiBranch origin (RowTable.ofMatrix M_inv) = ⟨Utab, ratMulIntTable
-      (ratMatrixInvViaSolve (intToRatTable (RowTable.ofMatrix B'))) (RowTable.ofMatrix B_int),
+      (ratMatrixInvViaSolve ((RowTable.ofMatrix B').map Int.cast)) (RowTable.ofMatrix B_int),
       (List.range d).map fun i => ListMatrix.dotProduct d (Utab.rows.getD i [])
         (babaiRatTarget (RowTable.ofMatrix B') t_q),
       e ⟨d - 1, by omega⟩ - (lenstraHalfWidth d : ℤ),
@@ -787,61 +768,6 @@ theorem lllBabaiBranch_unimodular {d : ℕ} (hd : 0 < d) (origin : List ℚ)
   simpa [Matrix.vecMul, dotProduct, Matrix.mul_apply, Matrix.one_apply, Pi.single_apply, eq_comm]
     using congrFun (congrFun D.inv_mul ⟨d - 1, by omega⟩) j
 
-/-- **Sharp `3/4`-LLL last-Gram-Schmidt distance bound:** if `b : Fin d → E` is a `3/4`-reduced
-basis of `E` (`d ≥ 1`) and `IsNearestPlane b x y`, then
-`4 * ‖x - y‖² ≤ (2^d - 1) * ‖b*_{d-1}‖² < 2^d * ‖b*_{d-1}‖²` and
-`‖x - y‖ * 2^{1 - d/2} < ‖b*_{d-1}‖`. -/
-theorem isNearestPlane_norm_sq_lt_two_pow_mul_last {E : Type*} [NormedAddCommGroup E]
-    [InnerProductSpace ℝ E] {d : ℕ} (hd : 0 < d) {b : Fin d → E} (hli : LinearIndependent ℝ b)
-    (hspan : Submodule.span ℝ (Set.range b) = ⊤) (hb : IsReduced (3 / 4) b) {x y : E}
-    (hy : IsNearestPlane b x y) :
-    4 * ‖x - y‖ ^ 2 ≤ ((2 ^ d - 1 : ℕ) : ℝ) * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 ∧
-      4 * ‖x - y‖ ^ 2 < (2 : ℝ) ^ d * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 ∧
-      ‖x - y‖ * (2 : ℝ) ^ (1 - (d : ℝ) / 2) < ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ := by
-  have hgeom : ∑ j : Fin d, (2 : ℝ) ^ (d - 1 - j.val) = ((2 ^ d - 1 : ℕ) : ℝ) := by
-    rw [Fin.sum_univ_eq_sum_range (fun j => (2 : ℝ) ^ (d - 1 - j)) d,
-      Finset.sum_range_reflect (fun i => (2 : ℝ) ^ i) d, geom_sum_eq (by norm_num),
-      Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
-    ring
-  have hle : 4 * ‖x - y‖ ^ 2 ≤ ((2 ^ d - 1 : ℕ) : ℝ) * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 := by
-    nth_rw 1 [← gramSchmidtProj_eq_self_of_mem_span (f := b) (w := x - y)
-      (hspan ▸ Submodule.mem_top)]
-    rw [norm_sq_gramSchmidtProj, Finset.mul_sum, ← hgeom, Finset.sum_mul]
-    refine Finset.sum_le_sum fun j _ => ?_
-    have hterm : ⟪gramSchmidt ℝ b j, x - y⟫ ^ 2 / ‖gramSchmidt ℝ b j‖ ^ 2 ≤
-        ‖gramSchmidt ℝ b j‖ ^ 2 / 4 :=
-      (div_le_iff₀ (pow_pos (norm_pos_iff.2 (gramSchmidt_ne_zero j hli)) 2)).2
-        (sq_abs ⟪gramSchmidt ℝ b j, x - y⟫ ▸ by
-          nlinarith [hy.abs_inner_le j, abs_nonneg ⟪gramSchmidt ℝ b j, x - y⟫])
-    have h1 := hb.norm_sq_gramSchmidt_chain (by norm_num) j (d - 1 - j.val) (by omega)
-    rw [show (⟨j.val + (d - 1 - j.val), by omega⟩ : Fin d) = ⟨d - 1, by omega⟩ from
-      Fin.ext (Nat.add_sub_of_le (Nat.le_sub_one_of_lt j.isLt)),
-      show (4 : ℝ) / (4 * (3 / 4) - 1) = 2 by norm_num] at h1
-    linarith
-  have hlt : 4 * ‖x - y‖ ^ 2 < (2 : ℝ) ^ d * ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 :=
-    hle.trans_lt (mul_lt_mul_of_pos_right (by
-      rw [Nat.cast_sub Nat.one_le_two_pow, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
-      linarith) (pow_pos (norm_pos_iff.2 (gramSchmidt_ne_zero _ hli)) 2))
-  refine ⟨hle, hlt, ?_⟩
-  have hpow : ((2 : ℝ) ^ (1 - (d : ℝ) / 2)) ^ 2 = 4 / (2 : ℝ) ^ d := by
-    rw [← Real.rpow_two, ← Real.rpow_mul zero_le_two, show (1 - (d : ℝ) / 2) * 2 = 2 - d by ring,
-      Real.rpow_sub zero_lt_two, Real.rpow_natCast]
-    norm_num
-  nlinarith [norm_nonneg (gramSchmidt ℝ b ⟨d - 1, by omega⟩),
-    mul_nonneg (norm_nonneg (x - y)) (Real.rpow_nonneg zero_le_two (1 - (d : ℝ) / 2)),
-    show (‖x - y‖ * (2 : ℝ) ^ (1 - (d : ℝ) / 2)) ^ 2 < ‖gramSchmidt ℝ b ⟨d - 1, by omega⟩‖ ^ 2 by
-      rw [mul_pow, hpow, mul_div_assoc', div_lt_iff₀ (by positivity)]
-      linarith]
-
-private theorem gramSchmidt_smul_family {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
-    {d : ℕ} (b : Fin d → E) {c : ℝ} (hc : c ≠ 0) (i : Fin d) :
-    gramSchmidt ℝ (fun j => c • b j) i = c • gramSchmidt ℝ b i :=
-  WellFoundedLT.induction (motive := fun k => gramSchmidt ℝ (fun j => c • b j) k =
-      c • gramSchmidt ℝ b k) i fun i ih => by
-    rw [gramSchmidt_def, gramSchmidt_def, smul_sub, Finset.smul_sum]
-    exact congrArg _ (Finset.sum_congr rfl fun j hj => by simp only [ih j (Finset.mem_Iio.1 hj),
-      Submodule.span_singleton_smul_eq (isUnit_iff_ne_zero.mpr hc), map_smul])
-
 private theorem lllBranch_scale_norm {d q hd origin M_inv B_int B' U Uinv t_q e}
     (D : LLLBranchSpec (d := d) hd origin M_inv q B_int B' U Uinv t_q e) (x : Fin d → ℤ) :
     ‖intToEuclidean (B_int *ᵥ x) - ratToEuclidean (fun i => t_q.getD i.val 0)‖ = (q : ℝ) *
@@ -854,11 +780,11 @@ private theorem lllBranch_scale_norm {d q hd origin M_inv B_int B' U Uinv t_q e}
     sub_add_eq_sub_sub, fun j => (by exact_mod_cast D.B_int_eq i j :
       (B_int i j : ℝ) = (q : ℝ) * (M_inv i j : ℝ))])
 
-/-- **Sharp Lenstra LLL-Babai Flatness Dichotomy:** for `B_2(p, r) ⊆ M_inv (P - v₀) ⊆ B_2(p, R)`
-(`p = (1/(d+1), ..., 1/(d+1))`, `R ≤ 3 d^2 (d + 1) r`), either `res.candidate ∈ P ∩ ℤ^d`, or
-`‖(M_inv * U)*_{d-1}‖ > r 2^{1 - d/2}` and `(Uinv *ᵥ x)_{d-1} ∈ [res.kLo, res.kHi]` on `P ∩ ℤ^d`. -/
+/-- **Sharp Lenstra LLL-Babai Flatness Dichotomy:** for `B₂(p, r) ⊆ M_inv (P - v₀) ⊆ B₂(p, R)`
+(`p = (1/(d+1), ..., 1/(d+1))`, `R ≤ 3 d^2 (d + 1) r`), either `res.candidate ∈ P ∩ ℤᵈ`, or
+`‖(M_inv * U)*_{d-1}‖ > r 2^{1 - d/2}` and `(Uinv *ᵥ x)_{d-1} ∈ [res.kLo, res.kHi]` on `P ∩ ℤᵈ`. -/
 theorem lllBabaiBranch_dichotomy {d : ℕ} (hd : 0 < d) (origin : List ℚ)
-    {M_inv : Matrix (Fin d) (Fin d) ℚ} (hM : M_inv.det ≠ 0) {r R : ℝ} (hr : 0 < r)
+    {M_inv : Matrix (Fin d) (Fin d) ℚ} (hM : M_inv.det ≠ 0) {r R : ℝ}
     (hRatio : R ≤ ((3 * d ^ 2 * (d + 1) : ℕ) : ℝ) * r) {P : Set (Fin d → ℝ)}
     (hIn : ∀ x : Fin d → ℝ, ‖WithLp.toLp 2 (M_inv.map (Rat.cast : ℚ → ℝ) *ᵥ
       (x - fun i => (origin.getD i.val 0 : ℝ))) -
@@ -880,8 +806,8 @@ theorem lllBabaiBranch_dichotomy {d : ℕ} (hd : 0 < d) (origin : List ℚ)
   have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr D.q_pos
   have hli := linearIndependent_realCols_of_det D.B'_det
   set gLast := gramSchmidt ℝ (realCols B') last
-  have hnp := isNearestPlane_norm_sq_lt_two_pow_mul_last hd hli
-    (span_realCols_eq_top D.B'_det) D.B'_red D.e_np
+  have hnp := isNearestPlane_norm_sq_lt_two_pow_mul_last hd hli D.B'_red
+    (span_realCols_eq_top D.B'_det ▸ Submodule.mem_top) D.e_np
   have hdist : (q : ℝ) * r ≤ ‖(ratToEuclidean fun i => t_q.getD i.val 0) -
       intToEuclidean (B' *ᵥ e)‖ := norm_sub_rev (intToEuclidean (B' *ᵥ e)) _ ▸
     (D.B'_eq.symm ▸ Matrix.mulVec_mulVec e B_int U ▸ lllBranch_scale_norm D (U *ᵥ e)) ▸
@@ -892,7 +818,8 @@ theorem lllBabaiBranch_dichotomy {d : ℕ} (hd : 0 < d) (origin : List ℚ)
         U.map (Int.cast : ℤ → ℝ)) i j) = fun j => (q : ℝ)⁻¹ • realCols B' j from funext fun j =>
       PiLp.ext fun i => by simp [D.B'_eq, Matrix.mul_apply, ← Finset.mul_sum, mul_assoc,
         fun k => (by exact_mod_cast D.B_int_eq i k : (B_int i k : ℝ) = (q : ℝ) * (M_inv i k : ℝ)),
-        inv_mul_cancel_left₀ hq_pos.ne'], gramSchmidt_smul_family _ (inv_ne_zero hq_pos.ne'),
+        inv_mul_cancel_left₀ hq_pos.ne'],
+      Cslib.ForMathlib.InnerProductSpace.gramSchmidt_smul_family ℝ,
       norm_smul, Real.norm_eq_abs, abs_of_pos (inv_pos.mpr hq_pos), lt_inv_mul_iff₀ hq_pos]
     exact ((mul_le_mul_of_nonneg_right hdist (Real.rpow_nonneg zero_le_two _)).trans_lt
       hnp.2.2).trans_eq' (by ring)
@@ -911,14 +838,19 @@ theorem lllBabaiBranch_dichotomy {d : ℕ} (hd : 0 < d) (origin : List ℚ)
           D.B_int_eq'.symm ▸ lllBranch_scale_norm D x) ▸ mul_le_mul_of_nonneg_left (hOut _ hx)
           hq_pos.le) hgs_pos.le)) (D.e_np.abs_inner_le last))
     have hW : 2 * ((q : ℝ) * R) < ((lenstraHalfWidth d : ℤ) : ℝ) * ‖gLast‖ := by
-      have h2r : 2 * ((q : ℝ) * r) < (2 : ℝ) ^ ((d + 1) / 2) * ‖gLast‖ := by
-        nlinarith [hnp.2.1, sq_le_sq₀ (by positivity) (norm_nonneg _) |>.2 hdist,
-          mul_le_mul_of_nonneg_right ((pow_mul (2 : ℝ) _ 2).symm ▸ pow_le_pow_right₀
-            (by norm_num : (1 : ℝ) ≤ 2) (by omega : d ≤ ((d + 1) / 2) * 2)) (sq_nonneg ‖gLast‖),
-          mul_nonneg (pow_nonneg zero_le_two ((d + 1) / 2)) hgs_pos.le]
-      push_cast [lenstraHalfWidth] at hRatio ⊢
-      nlinarith [mul_le_mul_of_nonneg_left hRatio hq_pos.le, mul_lt_mul_of_pos_left h2r
-        (by positivity : (0 : ℝ) < 3 * (d : ℝ) ^ 2 * ((d : ℝ) + 1))]
+      rcases le_or_gt r 0 with hr | hr
+      · have hR0 : R ≤ 0 := hRatio.trans (mul_nonpos_of_nonneg_of_nonpos (Nat.cast_nonneg _) hr)
+        have hWpos : (0 : ℝ) < (lenstraHalfWidth d : ℤ) := by
+          exact_mod_cast lenstraHalfWidth_pos hd
+        nlinarith [mul_nonpos_of_nonneg_of_nonpos hq_pos.le hR0, mul_pos hWpos hgs_pos]
+      · have h2r : 2 * ((q : ℝ) * r) < (2 : ℝ) ^ ((d + 1) / 2) * ‖gLast‖ := by
+          nlinarith [hnp.2.1, sq_le_sq₀ (by positivity) (norm_nonneg _) |>.2 hdist,
+            mul_le_mul_of_nonneg_right ((pow_mul (2 : ℝ) _ 2).symm ▸ pow_le_pow_right₀
+              (by norm_num : (1 : ℝ) ≤ 2) (by omega : d ≤ ((d + 1) / 2) * 2)) (sq_nonneg ‖gLast‖),
+            mul_nonneg (pow_nonneg zero_le_two ((d + 1) / 2)) hgs_pos.le]
+        push_cast [lenstraHalfWidth] at hRatio ⊢
+        nlinarith [mul_le_mul_of_nonneg_left hRatio hq_pos.le, mul_lt_mul_of_pos_left h2r
+          (by positivity : (0 : ℝ) < 3 * (d : ℝ) ^ 2 * ((d : ℝ) + 1))]
     have hab : |(Uinv *ᵥ x) last - e last| ≤ lenstraHalfWidth d := Int.lt_add_one_iff.1 <| by
       exact_mod_cast lt_of_mul_lt_mul_right (show |((Uinv *ᵥ x) last : ℝ) - (e last : ℝ)| *
         ‖gLast‖ ^ 2 < (((lenstraHalfWidth d : ℤ) : ℝ) + 1) * ‖gLast‖ ^ 2 by
@@ -1031,7 +963,11 @@ private theorem branch_Bint_B'_bounds {d b : ℕ} {hd : 0 < d} {origin : List �
       (by rw [← pow_add, show b + d * d * b = bB by ring])
   refine ⟨hq_le, hB_le, fun i j => ((reduced_entry_le_of_det D.B'_det D.B'_red i j).trans
     (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left d ((Int.natAbs_eq_natAbs_iff.2
-      (abs_eq_abs.1 D.B'_abs_det)) ▸ abs_det_le_fact_mul_pow hB_le)))).trans_lt <|
+      (abs_eq_abs.1 D.B'_abs_det)) ▸ Int.ofNat_le.1 (by
+        have hB_abs (u v : Fin d) : |B_int u v| ≤ ((2 ^ bB : ℕ) : ℤ) :=
+          Int.natCast_natAbs (B_int u v) ▸ Int.ofNat_le.2 (hB_le u v)
+        rw [Int.natCast_natAbs]
+        simpa [nsmul_eq_mul] using Matrix.det_le (abv := AbsoluteValue.abs) hB_abs))))).trans_lt <|
     (show d * (d.factorial * (2 ^ bB) ^ d) * 2 ^ (d * d) =
         (d * d.factorial) * 2 ^ (d * bB + d * d) by
       rw [← pow_mul, mul_comm bB, pow_add]
@@ -1175,12 +1111,6 @@ private theorem computableInPolyTime_scaleRatTableToInt {α : Type} {encIn : α 
     (computableInPolyTime_tabulateTable (by polytime) (by polytime) (by polytime))
 
 @[local fun_prop]
-private theorem computableInPolyTime_intToRatTable {α : Type} {encIn : α ↪ List Bool}
-    {T : α → IntTable} (hT : ComputableInPolyTime T encIn IntTable.enc) :
-    ComputableInPolyTime (fun a => intToRatTable (T a)) encIn RatTable.enc := by
-  polytime [intToRatTable, RowTable.tabulate]
-
-@[local fun_prop]
 private theorem computableInPolyTime_ratMulIntTable {α : Type} {encIn : α ↪ List Bool}
     {A : α → RatTable} {B : α → IntTable} (hA : ComputableInPolyTime A encIn RatTable.enc)
     (hB : ComputableInPolyTime B encIn IntTable.enc) :
@@ -1201,162 +1131,9 @@ private theorem computableInPolyTime_lenstraHalfWidth :
   have _ := Cslib.Circuits.Rational.detRows_polytime
   have _ := computableInPolyTime_lllIntTableCols
   have _ := ratMatrixInvViaSolve_computableInPolyTime
-  polytime [lllBabaiBranch, ratTableSquareNonsing]
+  polytime [lllBabaiBranch, ratTableSquareNonsing, RowTable.map]
 
-/-! ### Part 3: Reusable Banaszczyk-Ellipsoid Flatness Theorem -/
-
-private noncomputable def basisOfMatrixCols {d : ℕ} {B : Matrix (Fin d) (Fin d) ℝ}
-    (hB : B.det ≠ 0) : Module.Basis (Fin d) ℝ (EuclideanSpace ℝ (Fin d)) :=
-  let e := EuclideanSpace.basisFun (Fin d) ℝ
-  let hu : IsUnit B.det := isUnit_iff_ne_zero.mpr hB
-  e.toBasis.map <| LinearEquiv.ofLinearMap (Matrix.toLin e.toBasis e.toBasis B)
-    (Matrix.toLin e.toBasis e.toBasis B⁻¹)
-    (by rw [← Matrix.toLin_mul, Matrix.mul_nonsing_inv B hu, Matrix.toLin_one])
-    (by rw [← Matrix.toLin_mul, Matrix.nonsing_inv_mul B hu, Matrix.toLin_one])
-
-private theorem span_matrix_cols_eq_span_basis {d : ℕ} {B : Matrix (Fin d) (Fin d) ℝ}
-    (hB : B.det ≠ 0) :
-    Submodule.span ℤ (Set.range fun j : Fin d =>
-      (WithLp.toLp 2 fun i : Fin d => B i j : EuclideanSpace ℝ (Fin d))) =
-    Submodule.span ℤ (Set.range (basisOfMatrixCols hB)) := by
-  refine congrArg (Submodule.span ℤ) (Set.ext fun x => exists_congr fun j => ?_)
-  rw [show basisOfMatrixCols hB j = WithLp.toLp 2 fun i => B i j by
-    ext i
-    simp [basisOfMatrixCols, Matrix.toLin_apply, Matrix.mulVec, dotProduct,
-      EuclideanSpace.basisFun_apply, Pi.single_apply]]
-
-private theorem mem_span_matrix_cols_iff {d : ℕ} (B : Matrix (Fin d) (Fin d) ℝ)
-    (x : EuclideanSpace ℝ (Fin d)) :
-    x ∈ Submodule.span ℤ (Set.range fun j : Fin d =>
-      (WithLp.toLp 2 fun i : Fin d => B i j : EuclideanSpace ℝ (Fin d))) ↔
-    ∃ z : Fin d → ℤ, x = WithLp.toLp 2 (B *ᵥ fun j => (z j : ℝ)) := by
-  rw [Submodule.mem_span_range_iff_exists_fun ℤ]
-  refine exists_congr fun z => ?_
-  have hsum : ∑ j : Fin d, z j • (WithLp.toLp 2 fun i : Fin d => B i j : EuclideanSpace ℝ (Fin d)) =
-      WithLp.toLp 2 (B *ᵥ fun j => (z j : ℝ)) := by
-    ext i
-    simp [WithLp.ofLp_sum, Finset.sum_apply, Matrix.mulVec, dotProduct, mul_comm]
-  rw [hsum, eq_comm]
-
-private theorem infDist_gt_of_forall_dist_gt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
-    [FiniteDimensional ℝ E] (L : Submodule ℤ E) [DiscreteTopology L] (u : E) {r : ℝ}
-    (hgt : ∀ y ∈ L, r < dist u y) : r < Metric.infDist u (L : Set E) := by
-  have hfin : {y : E | y ∈ L ∧ ‖y - u‖ ≤ ‖u‖}.Finite :=
-    (Cslib.ForMathlib.ZLattice.finite_mem_and_norm_le L (‖u‖ + ‖u‖)).subset fun y hy =>
-      ⟨hy.1, by simpa [sub_add_cancel] using (norm_add_le (y - u) u).trans (by linarith [hy.2])⟩
-  obtain ⟨y₀, hy₀, hmin⟩ := Set.exists_min_image _ (dist u) hfin ⟨0, L.zero_mem, by simp⟩
-  refine (hgt y₀ hy₀.1).trans_le ((Metric.le_infDist ⟨0, L.zero_mem⟩).2 fun y hy => ?_)
-  by_cases hdy : ‖y - u‖ ≤ ‖u‖
-  · exact hmin y ⟨hy, hdy⟩
-  · have h0 : ‖y₀ - u‖ ≤ ‖u‖ := by simpa [dist_eq_norm'] using hmin 0 ⟨L.zero_mem, by simp⟩
-    rw [dist_eq_norm', dist_eq_norm']
-    linarith [not_le.1 hdy]
-
-/-- **Banaszczyk-Ellipsoid Flatness Theorem** (atop [Banaszczyk1993], Theorem 2.2,
-`Cslib.ForMathlib.ZLattice.minimum_mul_coveringRadius_dual_le`): if
-`B_2(p, r) ⊆ M⁻¹(P - v₀) ⊆ B_2(p, R)` (`r > 0`) and `P ∩ ℤ^d = ∅`, then any vector `Mᵀ w`
-achieving the first minimum of `Mᵀ(ℤ^d)` (automatically nonzero) satisfies `‖Mᵀ w‖₂ < d / (2 r)`
-and `|w · x - w · y| < d * (R / r)` for all `x, y ∈ P`. -/
-theorem banaszczyk_ellipsoid_flatness {d : ℕ} {M : Matrix (Fin d) (Fin d) ℝ} (hM : M.det ≠ 0)
-    {v₀ : Fin d → ℝ} {p : EuclideanSpace ℝ (Fin d)} {r R : ℝ} (hr : 0 < r) {P : Set (Fin d → ℝ)}
-    (hIn : ∀ x : Fin d → ℝ, ‖WithLp.toLp 2 (M⁻¹ *ᵥ (x - v₀)) - p‖ ≤ r → x ∈ P)
-    (hOut : ∀ x ∈ P, ‖WithLp.toLp 2 (M⁻¹ *ᵥ (x - v₀)) - p‖ ≤ R)
-    (hFree : ∀ z : Fin d → ℤ, (fun i => (z i : ℝ)) ∉ P) {w : Fin d → ℤ}
-    (hmin : ‖WithLp.toLp 2 (Mᵀ *ᵥ fun i => (w i : ℝ))‖ =
-      ZLattice.minimum (Submodule.span ℤ (Set.range fun j : Fin d =>
-        (WithLp.toLp 2 fun i : Fin d => Mᵀ i j : EuclideanSpace ℝ (Fin d))))) :
-    ‖WithLp.toLp 2 (Mᵀ *ᵥ fun i => (w i : ℝ))‖ < (d : ℝ) / (2 * r) ∧
-      ∀ x ∈ P, ∀ y ∈ P,
-        |((fun i => (w i : ℝ)) ⬝ᵥ x) - ((fun i => (w i : ℝ)) ⬝ᵥ y)| < (d : ℝ) * (R / r) := by
-  have hd_pos : 0 < d := Nat.pos_of_ne_zero fun h0 => by
-    subst h0
-    exact hFree 0 ((Subsingleton.elim _ _ : (fun i : Fin 0 => ((0 : Fin 0 → ℤ) i : ℝ)) = 0).symm ▸
-      hIn 0 ((Subsingleton.elim _ _ : WithLp.toLp 2 _ = p).symm ▸ by simpa using hr.le))
-  have hu : IsUnit M.det := isUnit_iff_ne_zero.mpr hM
-  have hMinv_det : M⁻¹.det ≠ 0 :=
-    Matrix.det_nonsing_inv M ▸ congrFun Ring.inverse_eq_inv' M.det ▸ inv_ne_zero hM
-  set mw : EuclideanSpace ℝ (Fin d) := WithLp.toLp 2 (Mᵀ *ᵥ fun i => (w i : ℝ))
-  let φ (x : Fin d → ℝ) : EuclideanSpace ℝ (Fin d) := WithLp.toLp 2 (M⁻¹ *ᵥ (x - v₀)) - p
-  let L := Submodule.span ℤ (Set.range (basisOfMatrixCols hMinv_det))
-  have hL_eq : L = _ := (span_matrix_cols_eq_span_basis hMinv_det).symm
-  let D := LinearMap.BilinForm.dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin d))) L
-  have : DiscreteTopology D := ZLattice.discreteTopology_dualSubmodule L
-  have : IsZLattice ℝ D := ZLattice.isZLattice_dualSubmodule L
-  have hD_eq : D = Submodule.span ℤ (Set.range fun j : Fin d =>
-      (WithLp.toLp 2 fun i : Fin d => Mᵀ i j : EuclideanSpace ℝ (Fin d))) := by
-    rw [show D = LinearMap.BilinForm.dualSubmodule (innerₗ _) L from rfl, hL_eq]
-    simpa only [Matrix.nonsing_inv_nonsing_inv M hu] using
-      ZLattice.dualSubmodule_span_matrix_cols hMinv_det
-  let u : EuclideanSpace ℝ (Fin d) := p + WithLp.toLp 2 (M⁻¹ *ᵥ v₀)
-  have hcov : r < Cslib.ForMathlib.ZLattice.coveringRadius L :=
-    (infDist_gt_of_forall_dist_gt L u fun y hy => by
-      obtain ⟨z, rfl⟩ := (mem_span_matrix_cols_iff M⁻¹ y).1 (hL_eq ▸ hy)
-      exact lt_of_not_ge fun hle => hFree z (hIn _ (by
-        change ‖φ (fun i => (z i : ℝ))‖ ≤ r
-        rw [show φ (fun i => (z i : ℝ)) = WithLp.toLp 2 (M⁻¹ *ᵥ fun j => (z j : ℝ)) - u from
-          PiLp.ext fun i => by
-            simp only [φ, u, PiLp.sub_apply, PiLp.add_apply, Matrix.mulVec_sub, Pi.sub_apply]
-            ring, ← dist_eq_norm']
-        exact hle))).trans_le (Cslib.ForMathlib.ZLattice.infDist_le_coveringRadius L u)
-  have htrans := Cslib.ForMathlib.ZLattice.minimum_mul_coveringRadius_dual_le D
-  rw [ZLattice.dualSubmodule_dualSubmodule L, finrank_euclideanSpace_fin, hD_eq, ← hmin] at htrans
-  have : Nontrivial (EuclideanSpace ℝ (Fin d)) :=
-    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa [finrank_euclideanSpace_fin])
-  have hw_pos : 0 < ‖mw‖ := hmin ▸ hD_eq ▸ ZLattice.minimum_pos (ZLattice.ne_bot D)
-  have hnorm_lt : ‖mw‖ < (d : ℝ) / (2 * r) :=
-    (lt_div_iff₀ (by positivity)).2 (by linarith [mul_lt_mul_of_pos_left hcov hw_pos])
-  refine ⟨hnorm_lt, fun x hx y hy => ?_⟩
-  have hR_pos : 0 < R := by
-    let x₁ := M *ᵥ WithLp.ofLp (p + r • EuclideanSpace.basisFun (Fin d) ℝ ⟨0, hd_pos⟩) + v₀
-    have hv : ‖φ x₁‖ = r := by
-      simp [φ, x₁, Matrix.mulVec_mulVec, Matrix.nonsing_inv_mul M hu, norm_smul, abs_of_pos hr]
-    exact hr.trans_le (hv ▸ hOut x₁ (hIn x₁ hv.le))
-  have hinner : ((fun i => (w i : ℝ)) ⬝ᵥ x) - ((fun i => (w i : ℝ)) ⬝ᵥ y) =
-      inner ℝ mw (φ x - φ y) := by
-    rw [show φ x - φ y = WithLp.toLp 2 (M⁻¹ *ᵥ (x - y)) from
-        PiLp.ext fun i => by simp [φ, Matrix.mulVec_sub], PiLp.inner_apply, ← dotProduct_sub]
-    have hdot : (M⁻¹ *ᵥ (x - y)) ⬝ᵥ (Mᵀ *ᵥ fun k => (w k : ℝ)) =
-        (fun k => (w k : ℝ)) ⬝ᵥ (x - y) := by
-      rw [Matrix.dotProduct_mulVec, ← Matrix.mulVec_transpose, Matrix.transpose_transpose,
-        Matrix.mulVec_mulVec, Matrix.mul_nonsing_inv M hu, Matrix.one_mulVec, dotProduct_comm]
-    simpa only [mw, RCLike.inner_apply, conj_trivial, dotProduct] using hdot.symm
-  exact ((Real.norm_eq_abs _ ▸ hinner ▸ norm_inner_le_norm (𝕜 := ℝ) mw (φ x - φ y)).trans
-    (mul_le_mul_of_nonneg_left (by linarith [norm_sub_le (φ x) (φ y), hOut x hx, hOut y hy])
-      hw_pos.le)).trans_lt
-    ((mul_lt_mul_of_pos_right hnorm_lt (by positivity : 0 < 2 * R)).trans_eq
-      (by field_simp [hr.ne']))
-
-/-- **Existential Banaszczyk-Ellipsoid Flatness Theorem:** every lattice-point-free set `P`
-sandwiched as `B_2(p, r) ⊆ M⁻¹(P - v₀) ⊆ B_2(p, R)` (`r > 0`) admits a nonzero integer direction
-`w ∈ ℤ^d \ {0}` achieving the dual lattice first minimum with `‖Mᵀ w‖₂ < d / (2 r)` and
-`width_w(P) < d * (R / r)`. -/
-theorem exists_banaszczyk_flat_direction {d : ℕ} {M : Matrix (Fin d) (Fin d) ℝ} (hM : M.det ≠ 0)
-    {v₀ : Fin d → ℝ} {p : EuclideanSpace ℝ (Fin d)} {r R : ℝ} (hr : 0 < r) {P : Set (Fin d → ℝ)}
-    (hIn : ∀ x : Fin d → ℝ, ‖WithLp.toLp 2 (M⁻¹ *ᵥ (x - v₀)) - p‖ ≤ r → x ∈ P)
-    (hOut : ∀ x ∈ P, ‖WithLp.toLp 2 (M⁻¹ *ᵥ (x - v₀)) - p‖ ≤ R)
-    (hFree : ∀ z : Fin d → ℤ, (fun i => (z i : ℝ)) ∉ P) :
-    ∃ w : Fin d → ℤ, w ≠ 0 ∧
-      ‖WithLp.toLp 2 (Mᵀ *ᵥ fun i => (w i : ℝ))‖ =
-        ZLattice.minimum (Submodule.span ℤ (Set.range fun j : Fin d =>
-          (WithLp.toLp 2 fun i : Fin d => Mᵀ i j : EuclideanSpace ℝ (Fin d)))) ∧
-      ‖WithLp.toLp 2 (Mᵀ *ᵥ fun i => (w i : ℝ))‖ < (d : ℝ) / (2 * r) ∧
-      ∀ x ∈ P, ∀ y ∈ P,
-        |((fun i => (w i : ℝ)) ⬝ᵥ x) - ((fun i => (w i : ℝ)) ⬝ᵥ y)| < (d : ℝ) * (R / r) := by
-  have hd_pos : 0 < d := Nat.pos_of_ne_zero fun h0 => by
-    subst h0
-    exact hFree 0 ((Subsingleton.elim _ _ : (fun i : Fin 0 => ((0 : Fin 0 → ℤ) i : ℝ)) = 0).symm ▸
-      hIn 0 ((Subsingleton.elim _ _ : WithLp.toLp 2 _ = p).symm ▸ by simpa using hr.le))
-  let D := Submodule.span ℤ (Set.range (basisOfMatrixCols (Matrix.det_transpose M ▸ hM)))
-  have hD_eq : D = _ := (span_matrix_cols_eq_span_basis (Matrix.det_transpose M ▸ hM)).symm
-  have : Nontrivial (EuclideanSpace ℝ (Fin d)) :=
-    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa [finrank_euclideanSpace_fin])
-  obtain ⟨v, hvD, hv0, hvmin⟩ := ZLattice.exists_norm_eq_minimum (ZLattice.ne_bot D)
-  obtain ⟨w, rfl⟩ := (mem_span_matrix_cols_iff Mᵀ v).1 (hD_eq ▸ hvD)
-  have hw : w ≠ 0 := fun h0 => hv0 (PiLp.ext fun i => by simp [h0, Matrix.mulVec, dotProduct])
-  have h := banaszczyk_ellipsoid_flatness hM hr hIn hOut hFree (hD_eq ▸ hvmin)
-  exact ⟨w, hw, hD_eq ▸ hvmin, h.1, h.2⟩
-
-/-! ### Part 4: Concrete non-vacuity and boundary witnesses -/
+/-! ### Part 3: Concrete non-vacuity and boundary witnesses -/
 
 /-- Concrete 2D `babaiRatTarget` witness on a sheared basis and rational target `[5/2, 1/3]`. -/
 private example :
@@ -1387,27 +1164,43 @@ private example :
     (lllBabaiBranch_unimodular (by decide) _ hdet).1,
     (lllBabaiBranch_unimodular (by decide) _ hdet).2.2.1⟩
 
-/-- Concrete 1D Banaszczyk-ellipsoid flatness witness on the lattice-free interval `[1/4, 3/4]`. -/
+/-- Concrete 1D `lllBabaiBranch_dichotomy` witness on the lattice-free open interval `(1/4, 3/4)`
+(for `r = R = 1/4`, the right branching disjunct fires) and at the boundary `r = R = 0`. -/
 private example :
-    ∃ w : Fin 1 → ℤ, w ≠ 0 ∧
-      ‖WithLp.toLp 2 ((1 : Matrix (Fin 1) (Fin 1) ℝ)ᵀ *ᵥ fun i => (w i : ℝ))‖ < 2 ∧
-      ∀ x ∈ {v : Fin 1 → ℝ | 1 / 4 ≤ v 0 ∧ v 0 ≤ 3 / 4},
-        ∀ y ∈ {v : Fin 1 → ℝ | 1 / 4 ≤ v 0 ∧ v 0 ≤ 3 / 4},
-          |((fun i => (w i : ℝ)) ⬝ᵥ x) - ((fun i => (w i : ℝ)) ⬝ᵥ y)| < 1 := by
-  obtain ⟨w, hw, _, h1, h2⟩ := exists_banaszczyk_flat_direction
-    (M := (1 : Matrix (Fin 1) (Fin 1) ℝ)) (by simp) (v₀ := 0)
-    (p := WithLp.toLp 2 fun _ => (1 / 2 : ℝ)) (r := 1 / 4) (R := 1 / 4) (by norm_num)
-    (P := {v : Fin 1 → ℝ | 1 / 4 ≤ v 0 ∧ v 0 ≤ 3 / 4})
-    (fun x hx => abs_le.1 (by
-      simpa [EuclideanSpace.norm_eq, Real.norm_eq_abs, Real.sqrt_sq_eq_abs] using hx) |>
-        fun h => ⟨by linarith, by linarith⟩)
+    let M_inv : Matrix (Fin 1) (Fin 1) ℚ := 1
+    let res := lllBabaiBranch [0] (RowTable.ofMatrix M_inv)
+    let P : Set (Fin 1 → ℝ) := {v | 1 / 4 < v 0 ∧ v 0 < 3 / 4}
+    ((1 / 4 : ℝ) * (2 : ℝ) ^ (1 - (1 : ℝ) / 2) < ‖gramSchmidt ℝ (fun j : Fin 1 =>
+        WithLp.toLp 2 fun i => (M_inv.map (Rat.cast : ℚ → ℝ) *
+          (ofLists 1 1 res.unimodular.rows).map (Int.cast : ℤ → ℝ)) i j) ⟨0, by omega⟩‖ ∧
+      ∀ x : Fin 1 → ℤ, (fun i => (x i : ℝ)) ∈ P →
+        res.kLo ≤ (ofLists 1 1 res.unimodularInv.rows *ᵥ x) ⟨0, by omega⟩ ∧
+        (ofLists 1 1 res.unimodularInv.rows *ᵥ x) ⟨0, by omega⟩ ≤ res.kHi) ∧
+      (0 < ‖gramSchmidt ℝ (fun j : Fin 1 => WithLp.toLp 2 fun i =>
+        (M_inv.map (Rat.cast : ℚ → ℝ) *
+          (ofLists 1 1 res.unimodular.rows).map (Int.cast : ℤ → ℝ)) i j) ⟨0, by omega⟩‖) := by
+  let M_inv : Matrix (Fin 1) (Fin 1) ℚ := 1
+  have hM : M_inv.det ≠ 0 := by simp [M_inv]
+  let P : Set (Fin 1 → ℝ) := {v | 1 / 4 < v 0 ∧ v 0 < 3 / 4}
+  have hpos := lllBabaiBranch_dichotomy (by omega) [0] hM (r := 1 / 4) (R := 1 / 4)
+    (by norm_num) (P := P)
+    (fun x hx => abs_lt.1 (by
+      simpa [M_inv, EuclideanSpace.norm_eq, Real.norm_eq_abs, Real.sqrt_sq_eq_abs] using hx) |>
+      fun h => ⟨by linarith, by linarith⟩)
     (fun x hx => by
-      simpa [EuclideanSpace.norm_eq, Real.norm_eq_abs, Real.sqrt_sq_eq_abs] using
+      simpa [M_inv, EuclideanSpace.norm_eq, Real.norm_eq_abs, Real.sqrt_sq_eq_abs] using
         abs_le.2 ⟨by linarith [hx.1], by linarith [hx.2]⟩)
-    (fun z hz => (le_or_gt (z 0) 0).elim
-      (fun h => by linarith [hz.1, Int.cast_nonpos (R := ℝ).2 h])
-      (fun h => by linarith [hz.2, show (1 : ℝ) ≤ (z 0 : ℝ) by exact_mod_cast h]))
-  exact ⟨w, hw, h1.trans_eq (by norm_num), fun x hx y hy => (h2 x hx y hy).trans_eq (by norm_num)⟩
+  have hnotmem : (fun i : Fin 1 => ((lllBabaiBranch [0] (RowTable.ofMatrix M_inv)).candidate.getD
+      i.val 0 : ℝ)) ∉ P := fun hm => by
+    set c := (lllBabaiBranch [0] (RowTable.ofMatrix M_inv)).candidate.getD 0 0
+    have ⟨h1, h2⟩ : (1 / 4 : ℝ) < (c : ℝ) ∧ (c : ℝ) < 3 / 4 := by simpa [P, c] using hm
+    rcases le_or_gt c 0 with h | h
+    · linarith [Int.cast_nonpos (R := ℝ).2 h]
+    · linarith [show (1 : ℝ) ≤ (c : ℝ) by exact_mod_cast h]
+  have hzero := lllBabaiBranch_dichotomy (by omega) [0] hM (r := 0) (R := 0)
+    (by norm_num) (P := ∅) (fun _ h => (not_lt.2 (norm_nonneg _) h).elim) (fun _ h => h.elim)
+  refine ⟨by simpa only [Nat.cast_one] using hpos.resolve_left hnotmem, ?_⟩
+  simpa only [zero_mul] using (hzero.resolve_left id).1
 
 /-- Boundary fallback witnesses on singular and 0D inputs. -/
 private example :
