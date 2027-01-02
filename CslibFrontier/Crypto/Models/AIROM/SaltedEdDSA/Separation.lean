@@ -7,7 +7,6 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Bounds

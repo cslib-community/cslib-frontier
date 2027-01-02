@@ -7,105 +7,22 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding
-import Mathlib.Tactic.Linarith
+public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
 
 /-!
-# Concrete `(P, T)`-`BF-ROM` Reduction Steps for Salted EdDSA
+# DLog-Forking Soundness and Strong-Unforgeability Challenge Freshness for Salted EdDSA
 
-Combines the unconditional `(P, T)`-`BF-ROM` deterministic-vs-randomized nonce coupling from
-`CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding` with:
+Provides the secret-key-free `SUF-CMA`-to-`EUF-CMA` / DLog-forking soundness bridges:
 
-1. Per-adversary conditional `#25914` reduction steps from deterministic-nonce salted EdDSA
-   (`eddsaEufCmaExp`, `eddsaSufCmaExp`) to memoized randomized-nonce key-prefixed Schnorr
-   (`eddsaRandEufCmaExp`, `eddsaRandSufCmaExp`), valid for all `P, q, T` and all finite types.
-2. An explicit, secret-key-free `SUF-CMA`-to-`EUF-CMA` / DLog-forking soundness bridge:
-   if two verifying signatures share commitment `R` with distinct challenges `c1 != c2`, then
-   `recoverSecretKey` recovers the exact secret key `sk` (`eddsa_fork_pair_recovers_sk`), and any
-   pair-fresh verifying forgery in `SUF-CMA` either hits a fresh message or uses a distinct
-   commitment `R != R_m` on a previously signed message (`sufCma_challenge_point_fresh`).
-
-**Scope disclosure (intermediate reduction steps, tracking issue #25914):** The conditional
-`BF-ROM` theorems assume a per-adversary upper bound `hRand` directly on the randomized-nonce
-game (`eddsaRandEufCmaExp` / `eddsaRandSufCmaExp`), with no adversary efficiency class or
-reduction efficiency certificate. Standalone computational discrete-logarithm security of salted
-EdDSA remains open.
-
-## Main results
-
-* `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaEufCma_le_of_rand_le`,
-  `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaEufCma_le_of_rand_le_simple`.
-* `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaSufCma_le_of_rand_le`,
-  `Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaSufCma_le_of_rand_le_simple`.
-* `Cslib.Crypto.AIROM.SaltedEdDSA.eddsa_fork_pair_recovers_sk`,
-  `Cslib.Crypto.AIROM.SaltedEdDSA.sufCma_challenge_point_fresh`.
+* `Cslib.Crypto.AIROM.SaltedEdDSA.eddsa_fork_pair_recovers_sk`: if two verifying signatures share
+  commitment `R` with distinct challenges `c1 != c2`, then `recoverSecretKey` recovers the exact
+  secret key `sk`.
+* `Cslib.Crypto.AIROM.SaltedEdDSA.sufCma_challenge_point_fresh`: any pair-fresh verifying forgery
+  in `SUF-CMA` queries a challenge point `(a, sig.R, pk, m)` distinct from every logged signing
+  challenge point `(a, sig'.R, pk, m')`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedEdDSA
-
-section ConditionalBFROM
-
-variable {Salt Seed G M F State : Type}
-  [AddCommGroup G] [Field F] [Fintype F] [Module F G]
-  [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [Fintype Seed] [Nonempty Seed] [DecidableEq Seed]
-  [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [DecidableEq F]
-
-/-- Conditional `(P, T)`-`BF-ROM` `EUF-CMA` reduction step (tracking issue #25914; no adversary
-efficiency class or reduction efficiency certificate): combines the unconditional nonce-hiding
-bound `bfrom_eddsaEufCma_le_rand` with a per-adversary bound `hRand` on `eddsaRandEufCmaExp`. -/
-public theorem bfrom_eddsaEufCma_le_of_rand_le {P q T : ℕ} (g : G)
-    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
-    (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
-    {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame O (eddsaRandEufCmaExp g q) B) : ℝ) ≤ epsRand) :
-    (Game.succProbability (bfromGame O (eddsaEufCmaExp g q) B) : ℝ) ≤
-      ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
-          ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
-  linarith [bfrom_eddsaEufCma_le_rand (q := q) g O B hB]
-
-/-- Simplified conditional `(P, T)`-`BF-ROM` `EUF-CMA` reduction step (tracking issue #25914; no
-adversary efficiency class or reduction efficiency certificate). -/
-public theorem bfrom_eddsaEufCma_le_of_rand_le_simple {P q T : ℕ} (g : G)
-    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
-    (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
-    {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame O (eddsaRandEufCmaExp g q) B) : ℝ) ≤ epsRand) :
-    (Game.succProbability (bfromGame O (eddsaEufCmaExp g q) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
-  linarith [bfrom_eddsaEufCma_le_rand_simple (q := q) g O B hB]
-
-/-- Conditional `(P, T)`-`BF-ROM` `SUF-CMA` reduction step (tracking issue #25914; no adversary
-efficiency class or reduction efficiency certificate): combines the unconditional nonce-hiding
-bound `bfrom_eddsaSufCma_le_rand` with a per-adversary bound `hRand` on `eddsaRandSufCmaExp`. -/
-public theorem bfrom_eddsaSufCma_le_of_rand_le {P q T : ℕ} (g : G)
-    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
-    (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
-    {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame O (eddsaRandSufCmaExp g q) B) : ℝ) ≤ epsRand) :
-    (Game.succProbability (bfromGame O (eddsaSufCmaExp g q) B) : ℝ) ≤
-      ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
-          ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
-  linarith [bfrom_eddsaSufCma_le_rand (q := q) g O B hB]
-
-/-- Simplified conditional `(P, T)`-`BF-ROM` `SUF-CMA` reduction step (tracking issue #25914; no
-adversary efficiency class or reduction efficiency certificate). -/
-public theorem bfrom_eddsaSufCma_le_of_rand_le_simple {P q T : ℕ} (g : G)
-    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
-    (B : EddsaOnline Salt Seed G M F State) (hB : ∀ c, (B c).IsQueryBounded T)
-    {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame O (eddsaRandSufCmaExp g q) B) : ℝ) ≤ epsRand) :
-    (Game.succProbability (bfromGame O (eddsaSufCmaExp g q) B) : ℝ) ≤
-      (P : ℝ) / (Fintype.card Salt : ℝ) +
-        (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
-  linarith [bfrom_eddsaSufCma_le_rand_simple (q := q) g O B hB]
-
-end ConditionalBFROM
-
-/-! ### DLog-Forking Soundness and Strong-Unforgeability Challenge Freshness -/
 
 section ForkingBridges
 

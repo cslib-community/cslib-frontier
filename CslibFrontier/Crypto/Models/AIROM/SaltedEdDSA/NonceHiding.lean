@@ -188,8 +188,15 @@ public theorem bfrom_eddsaDet_vs_rand_le_simple {P q T : ℕ} (g : G)
     (Game.advantage (bfromGame O (eddsaDetDistExp g q) B)
       (bfromGame O (eddsaRandDistExp g q) B) : ℝ) ≤
       (P : ℝ) / (Fintype.card Salt : ℝ) + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  linarith [bfrom_eddsaDet_vs_rand_le (q := q) g O B hB,
-    card_filter_div_prod_le (A := Salt) (B := Seed) O Sum.isLeft]
+  have hS : (1 : ℝ) ≤ (Fintype.card Seed : ℝ) := by exact_mod_cast Fintype.card_pos (α := Seed)
+  have hc : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) ≤ (P : ℝ) := by
+    exact_mod_cast (Finset.card_filter_le _ _).trans O.card_le
+  have hfrac : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
+      ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) :=
+    (div_le_div_of_nonneg_right hc (by positivity)).trans <| by
+      simpa only [mul_one] using div_le_div_of_nonneg_left (Nat.cast_nonneg P)
+        (by positivity) (mul_le_mul_of_nonneg_left hS (Nat.cast_nonneg _))
+  linarith [bfrom_eddsaDet_vs_rand_le (q := q) g O B hB]
 
 private theorem bfrom_eddsaForge_le_rand {P q T : ℕ} (strong : Bool) (g : G)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
@@ -240,6 +247,19 @@ public theorem bfrom_eddsaEufCma_le_rand {P q T : ℕ} (g : G)
         (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
   simpa using bfrom_eddsaForge_le_rand (q := q) false g O B hB
 
+omit [AddCommGroup G] [Field F] [Fintype F] [Module F G] [DecidableEq Salt] [DecidableEq Seed]
+  [Fintype G] [DecidableEq G] [Fintype M] [DecidableEq M] [DecidableEq F] in
+private theorem card_left_div_prod_le {P : ℕ}
+    (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P) :
+    ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
+      ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) ≤ (P : ℝ) / (Fintype.card Salt : ℝ) := by
+  have hS : (1 : ℝ) ≤ (Fintype.card Seed : ℝ) := by exact_mod_cast Fintype.card_pos (α := Seed)
+  have hc : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) ≤ (P : ℝ) := by
+    exact_mod_cast (Finset.card_filter_le _ _).trans O.card_le
+  exact (div_le_div_of_nonneg_right hc (by positivity)).trans <| by
+    simpa only [mul_one] using div_le_div_of_nonneg_left (Nat.cast_nonneg P)
+      (by positivity) (mul_le_mul_of_nonneg_left hS (Nat.cast_nonneg _))
+
 /-- Simplified unconditional `BF-ROM` `EUF-CMA` deterministic-to-randomized reduction. -/
 public theorem bfrom_eddsaEufCma_le_rand_simple {P q T : ℕ} (g : G)
     (O : BitFixingOracle (EddsaDomain Salt Seed G M) F P)
@@ -247,8 +267,7 @@ public theorem bfrom_eddsaEufCma_le_rand_simple {P q T : ℕ} (g : G)
     (Game.succProbability (bfromGame O (eddsaEufCmaExp g q) B) : ℝ) ≤
       (Game.succProbability (bfromGame O (eddsaRandEufCmaExp g q) B) : ℝ) +
         (P : ℝ) / (Fintype.card Salt : ℝ) + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  linarith [bfrom_eddsaEufCma_le_rand (q := q) g O B hB,
-    card_filter_div_prod_le (A := Salt) (B := Seed) O Sum.isLeft]
+  linarith [bfrom_eddsaEufCma_le_rand (q := q) g O B hB, card_left_div_prod_le O]
 
 /-- Unconditional `BF-ROM` reduction from deterministic-nonce `SUF-CMA` salted EdDSA to memoized
 randomized-nonce `SUF-CMA` salted EdDSA. -/
@@ -269,8 +288,7 @@ public theorem bfrom_eddsaSufCma_le_rand_simple {P q T : ℕ} (g : G)
     (Game.succProbability (bfromGame O (eddsaSufCmaExp g q) B) : ℝ) ≤
       (Game.succProbability (bfromGame O (eddsaRandSufCmaExp g q) B) : ℝ) +
         (P : ℝ) / (Fintype.card Salt : ℝ) + (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) := by
-  linarith [bfrom_eddsaSufCma_le_rand (q := q) g O B hB,
-    card_filter_div_prod_le (A := Salt) (B := Seed) O Sum.isLeft]
+  linarith [bfrom_eddsaSufCma_le_rand (q := q) g O B hB, card_left_div_prod_le O]
 
 end PublicTheorems
 

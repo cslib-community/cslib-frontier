@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Defs
 public import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Games
 import CslibFrontier.Crypto.Models.AIROM.PolyLift
-import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.Reduction
+import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.NonceHiding
 import CslibFrontier.Crypto.Models.AIROM.SaltedEdDSA.ZeroQuery
 import CslibFrontier.Tactic.Negligible
 import Mathlib.Tactic.Linarith
@@ -19,7 +19,7 @@ import Mathlib.Tactic.Positivity
 /-!
 # Concrete and Asymptotic `AI-ROM` Bounds for Salted EdDSA
 
-Lifts the `(P, T)`-`BF-ROM` bounds from `NonceHiding`, `ZeroQuery`, and `Reduction` through
+Lifts the `(P, T)`-`BF-ROM` bounds from `NonceHiding` and `ZeroQuery` through
 `Cslib.Crypto.AIROM.airom_to_bfrom_distinguish_of_le` and
 `Cslib.Crypto.AIROM.airom_to_bfrom_search_of_le` / `airom_to_bfrom_search_two_of_le` to concrete
 `(S, T)`-`AI-ROM` bounds, junk-free `S = 0` pure-ROM corollaries (via
@@ -194,37 +194,49 @@ public theorem airom_eddsaEufCma_le_of_rand_le {S q T P : ℕ} (g : G)
       (Game.succProbability (bfromGame O (eddsaRandEufCmaExp g q) (A.online σ)) : ℝ) ≤ epsRand) :
     (Game.succProbability (eddsaEufCmaGame g q A) : ℝ) ≤
       Real.exp (Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q + 1 : ℕ) : ℝ) / (P : ℝ)) *
-        ((P : ℝ) / (Fintype.card Salt : ℝ) +
+        ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
           (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand) + (2 : ℝ) ^ (-slack) :=
   airom_to_bfrom_search_of_le (eddsaEufCmaExp g q)
     (fun _ hB => isQueryBounded_eddsaEufCmaExp g hB)
-    A hA hP hslack fun O σ =>
-      bfrom_eddsaEufCma_le_of_rand_le_simple g O (A.online σ) (hA.online_bounded σ) (hRand O σ)
+    A hA hP hslack fun O σ => by
+      have hcard : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) ≤ (P : ℝ) := by
+        exact_mod_cast (Finset.card_filter_le _ _).trans O.card_le
+      have hfrac : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
+          ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) ≤
+          (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) :=
+        div_le_div_of_nonneg_right hcard (by positivity)
+      rw [← Game.coe_succProbability]
+      exact (bfrom_eddsaEufCma_le_rand (q := q) g O (A.online σ) (hA.online_bounded σ)).trans
+        (by linarith [hRand O σ])
 
 private theorem airom_eddsaForge_zero_advice_le_of_rand_le {q T : ℕ} (strong : Bool) (g : G)
     (A : EddsaAdversary Salt Seed G M F State 0) (hA : A.IsQueryBounded T) {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame ⟨∅, le_rfl, fun _ => 0⟩
-      (if strong then eddsaRandSufCmaExp g q else eddsaRandEufCmaExp g q)
-      (A.online Fin.elim0)) : ℝ) ≤ epsRand) :
+    (hRand : (Game.succProbability (airomGame
+      (if strong then eddsaRandSufCmaExp g q else eddsaRandEufCmaExp g q) A) : ℝ) ≤ epsRand) :
     (Game.succProbability (airomGame
       (if strong then eddsaSufCmaExp g q else eddsaEufCmaExp g q) A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand := by
   let O₀ : BitFixingOracle (EddsaDomain Salt Seed G M) F 0 := ⟨∅, le_rfl, fun _ => 0⟩
-  rw [airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0]
+  rw [airomGame_zero_advice_eq_bfromGame (P := 0) _ A (fun _ => 0) Fin.elim0] at hRand ⊢
   cases strong with
   | false =>
-    simpa [O₀] using bfrom_eddsaEufCma_le_of_rand_le g O₀ (A.online Fin.elim0)
-      (hA.online_bounded Fin.elim0) hRand
+    simp only [Bool.false_eq_true, ↓reduceIte] at hRand ⊢
+    have h := bfrom_eddsaEufCma_le_rand (q := q) g O₀ (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
+    simp only [O₀, Finset.filter_empty, Finset.card_empty, Nat.cast_zero, zero_div, add_zero] at h
+    linarith
   | true =>
-    simpa [O₀] using bfrom_eddsaSufCma_le_of_rand_le g O₀ (A.online Fin.elim0)
-      (hA.online_bounded Fin.elim0) hRand
+    simp only [↓reduceIte] at hRand ⊢
+    have h := bfrom_eddsaSufCma_le_rand (q := q) g O₀ (A.online Fin.elim0)
+      (hA.online_bounded Fin.elim0)
+    simp only [O₀, Finset.filter_empty, Finset.card_empty, Nat.cast_zero, zero_div, add_zero] at h
+    linarith
 
 /-- Junk-free `S = 0` pure-ROM `EUF-CMA` reduction step (no `P` or `slack`, tracking #25914). -/
 public theorem airom_eddsaEufCma_zero_advice_le_of_rand_le {q T : ℕ} (g : G)
     (A : EddsaAdversary Salt Seed G M F State 0) (hA : A.IsQueryBounded T)
     {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame
-      ⟨∅, le_rfl, fun _ => 0⟩ (eddsaRandEufCmaExp g q) (A.online Fin.elim0)) : ℝ) ≤ epsRand) :
+    (hRand : (Game.succProbability (eddsaRandEufCmaGame g q A) : ℝ) ≤ epsRand) :
     (Game.succProbability (eddsaEufCmaGame g q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand :=
   airom_eddsaForge_zero_advice_le_of_rand_le false g A hA hRand
@@ -238,19 +250,26 @@ public theorem airom_eddsaSufCma_le_of_rand_le {S q T P : ℕ} (g : G)
       (Game.succProbability (bfromGame O (eddsaRandSufCmaExp g q) (A.online σ)) : ℝ) ≤ epsRand) :
     (Game.succProbability (eddsaSufCmaGame g q A) : ℝ) ≤
       Real.exp (Real.log 2 * ((S : ℝ) + slack) * (((q + 1) * T + 2 * q + 1 : ℕ) : ℝ) / (P : ℝ)) *
-        ((P : ℝ) / (Fintype.card Salt : ℝ) +
+        ((P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) +
           (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand) + (2 : ℝ) ^ (-slack) :=
   airom_to_bfrom_search_of_le (eddsaSufCmaExp g q)
     (fun _ hB => isQueryBounded_eddsaSufCmaExp g hB)
-    A hA hP hslack fun O σ =>
-      bfrom_eddsaSufCma_le_of_rand_le_simple g O (A.online σ) (hA.online_bounded σ) (hRand O σ)
+    A hA hP hslack fun O σ => by
+      have hcard : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) ≤ (P : ℝ) := by
+        exact_mod_cast (Finset.card_filter_le _ _).trans O.card_le
+      have hfrac : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
+          ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) ≤
+          (P : ℝ) / ((Fintype.card Salt : ℝ) * (Fintype.card Seed : ℝ)) :=
+        div_le_div_of_nonneg_right hcard (by positivity)
+      rw [← Game.coe_succProbability]
+      exact (bfrom_eddsaSufCma_le_rand (q := q) g O (A.online σ) (hA.online_bounded σ)).trans
+        (by linarith [hRand O σ])
 
 /-- Junk-free `S = 0` pure-ROM `SUF-CMA` reduction step (no `P` or `slack`, tracking #25914). -/
 public theorem airom_eddsaSufCma_zero_advice_le_of_rand_le {q T : ℕ} (g : G)
     (A : EddsaAdversary Salt Seed G M F State 0) (hA : A.IsQueryBounded T)
     {epsRand : ℝ}
-    (hRand : (Game.succProbability (bfromGame
-      ⟨∅, le_rfl, fun _ => 0⟩ (eddsaRandSufCmaExp g q) (A.online Fin.elim0)) : ℝ) ≤ epsRand) :
+    (hRand : (Game.succProbability (eddsaRandSufCmaGame g q A) : ℝ) ≤ epsRand) :
     (Game.succProbability (eddsaSufCmaGame g q A) : ℝ) ≤
       (((q + 1) * T : ℕ) : ℝ) / (Fintype.card Seed : ℝ) + epsRand :=
   airom_eddsaForge_zero_advice_le_of_rand_le true g A hA hRand
@@ -388,38 +407,8 @@ public theorem negligible_airom_eddsaEufCma_zero {S q : ℕ → ℕ}
     Negligible fun n => Game.succProbability (eddsaEufCmaGame (g n) (q n) (A n)) := by
   have hsuf := negligible_airom_eddsaSufCma_zero g hg A hA hq hSalt hField
   have hle : ∀ n, Game.succProbability (eddsaEufCmaGame (g n) (q n) (A n)) ≤
-      Game.succProbability (eddsaSufCmaGame (g n) (q n) (A n)) := fun n => by
-    have hr : (Game.succProbability (eddsaEufCmaGame (g n) (q n) (A n)) : ℝ) ≤
-        (Game.succProbability (eddsaSufCmaGame (g n) (q n) (A n)) : ℝ) := by
-      simp only [eddsaEufCmaGame, eddsaSufCmaGame, airomGame, Game.coe_succProbability,
-        Probability.PMF.bind_apply_toReal]
-      refine Finset.sum_le_sum fun H _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      have hb := bfrom_eddsaEufCma_le_eddsaSufCma (q := q n) (g n)
-        ⟨Finset.univ, le_rfl, H⟩ ((A n).online ((A n).preprocess H))
-      have hdet : ∀ (exp : (EddsaChallenge (Salt n) (G n) (F n) (State n) →
-          ProbOracleComp (fun _ : EddsaDomain (Salt n) (Seed n) (G n) (M n) => F n)
-            (EddsaQuery (G n) (M n) (F n) (State n))) →
-          ProbOracleComp (fun _ : EddsaDomain (Salt n) (Seed n) (G n) (M n) => F n) Bool),
-          (BitFixingOracle.toPMF ⟨Finset.univ, le_rfl, H⟩ : PMF _).bind
-            (fun H' =>
-              ProbComp.eval ((exp ((A n).online ((A n).preprocess H))).run fun x => pure (H' x))) =
-          ProbComp.eval ((exp ((A n).online ((A n).preprocess H))).run fun x => pure (H x)) :=
-        fun exp => by
-          have hpure : (BitFixingOracle.toPMF ⟨Finset.univ, le_rfl, H⟩ : PMF _) = PMF.pure H := by
-            ext H'
-            rw [BitFixingOracle.toPMF_eq_pi, Probability.PMF.pi_apply, PMF.pure_apply]
-            by_cases hH : H' = H
-            · subst hH
-              simp
-            · rw [ite_eq_right hH]
-              obtain ⟨d, hd⟩ : ∃ d, H' d ≠ H d := by
-                by_contra hc
-                push Not at hc
-                exact hH (funext hc)
-              exact Finset.prod_eq_zero (Finset.mem_univ d) (by simp [PMF.pure_apply, hd])
-          rw [hpure, PMF.pure_bind]
-      simpa only [Game.coe_succProbability, bfromGame, evalAgainstOracle, hdet] using hb
-    exact_mod_cast hr
+      Game.succProbability (eddsaSufCmaGame (g n) (q n) (A n)) :=
+    fun n => airom_eddsaEufCma_le_eddsaSufCma (g n) (A n)
   negligible using hle
 
 private theorem negligible_airom_eddsaForge_of_rand_le {S q T P : ℕ → ℕ} (strong : Bool)
@@ -429,7 +418,8 @@ private theorem negligible_airom_eddsaForge_of_rand_le {S q T P : ℕ → ℕ} (
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hregime : ∀ᶠ n in Filter.atTop,
       ((S n : ℝ) + (n : ℝ)) * (((q n + 1) * T n + 2 * q n + 1 : ℕ) : ℝ) ≤ (P n : ℝ))
-    (hPSalt : Negligible fun n => (P n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hPSaltSeed : Negligible fun n =>
+      (P n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (Seed n) : ℝ≥0)))
     (hSeed : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0))
     {epsRand : ℕ → ℝ≥0} (heps : Negligible epsRand)
     (hRand : ∀ᶠ n in Filter.atTop,
@@ -443,25 +433,58 @@ private theorem negligible_airom_eddsaForge_of_rand_le {S q T P : ℕ → ℕ} (
   have hle : ∀ᶠ n in Filter.atTop,
       (Game.succProbability (airomGame
         (if strong then eddsaSufCmaExp (g n) (q n) else eddsaEufCmaExp (g n) (q n)) (A n)) : ℝ) ≤
-      2 * ((P n : ℝ) / (Fintype.card (Salt n) : ℝ) +
+      2 * ((P n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Seed n) : ℝ)) +
         (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (Seed n) : ℝ) +
         (epsRand n : ℝ)) + (2 : ℝ)⁻¹ ^ n := by
     filter_upwards [hA, hregime, hRand, Filter.eventually_ge_atTop 1] with n hAn hreg hRn hn1
     have hmain := airom_to_bfrom_search_two_of_le
+      (ε := (P n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Seed n) : ℝ)) +
+        (((q n + 1) * T n : ℕ) : ℝ) / (Fintype.card (Seed n) : ℝ) + (epsRand n : ℝ))
       (if strong then eddsaSufCmaExp (g n) (q n) else eddsaEufCmaExp (g n) (q n))
       (fun _ hB => by
         cases strong
         · exact isQueryBounded_eddsaEufCmaExp (g n) hB
         · exact isQueryBounded_eddsaSufCmaExp (g n) hB)
       (A n) hAn (show (0 : ℝ) < (n : ℝ) by positivity) hreg fun O σ => by
+        have hcard : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) ≤ (P n : ℝ) := by
+          exact_mod_cast (Finset.card_filter_le _ _).trans O.card_le
+        have hfrac : ((O.fixed.filter fun d => d.isLeft = true).card : ℝ) /
+            ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Seed n) : ℝ)) ≤
+            (P n : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (Seed n) : ℝ)) :=
+          div_le_div_of_nonneg_right hcard (by positivity)
+        rw [← Game.coe_succProbability]
         cases strong
-        · exact bfrom_eddsaEufCma_le_of_rand_le_simple (g n) O ((A n).online σ)
-            (hAn.online_bounded σ) (hRn O σ)
-        · exact bfrom_eddsaSufCma_le_of_rand_le_simple (g n) O ((A n).online σ)
-            (hAn.online_bounded σ) (hRn O σ)
+        · simp only [Bool.false_eq_true, ↓reduceIte] at hRn ⊢
+          exact (bfrom_eddsaEufCma_le_rand (q := q n) (g n) O ((A n).online σ)
+            (hAn.online_bounded σ)).trans (by linarith [hRn O σ])
+        · simp only [↓reduceIte] at hRn ⊢
+          exact (bfrom_eddsaSufCma_le_rand (q := q n) (g n) O ((A n).online σ)
+            (hAn.online_bounded σ)).trans (by linarith [hRn O σ])
     rw [Real.rpow_neg (by norm_num : (0 : ℝ) ≤ 2), Real.rpow_natCast, ← inv_pow] at hmain
     exact hmain
-  negligible eventually hle
+  have hPS : Negligible fun n => (P n : ℝ≥0) /
+      ((Fintype.card (Salt n) * Fintype.card (Seed n) : ℕ) : ℝ≥0) := by
+    simpa only [Nat.cast_mul] using hPSaltSeed
+  have hSd : Negligible fun n => (((q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0) := by
+    simpa only [div_eq_mul_inv, one_mul, mul_comm, mul_one] using
+      hSeed.mul_polynomiallyBounded ((hq.add (PolynomiallyBounded.const 1)).mul hT)
+  have hbound : Negligible fun n =>
+      2 * ((P n : ℝ≥0) / ((Fintype.card (Salt n) * Fintype.card (Seed n) : ℕ) : ℝ≥0) +
+        (((q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0) +
+        epsRand n) + (2 : ℝ≥0)⁻¹ ^ n :=
+    (((hPS.add hSd).add heps).const_mul 2).add (by negligible)
+  exact fun d => tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds (hbound d)
+    (Filter.Eventually.of_forall fun _ => zero_le) (by
+      filter_upwards [hle] with n hn
+      refine mul_le_mul_of_nonneg_left ?_ zero_le
+      have hn' : (Game.succProbability (airomGame
+          (if strong then eddsaSufCmaExp (g n) (q n) else eddsaEufCmaExp (g n) (q n)) (A n)) : ℝ) ≤
+        ((2 * ((P n : ℝ≥0) / ((Fintype.card (Salt n) * Fintype.card (Seed n) : ℕ) : ℝ≥0) +
+          (((q n + 1) * T n : ℕ) : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0) +
+          epsRand n) + (2 : ℝ≥0)⁻¹ ^ n : ℝ≥0) : ℝ) := by
+        simpa only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_div,
+          NNReal.coe_natCast, NNReal.coe_pow, NNReal.coe_inv, Nat.cast_mul] using hn
+      exact_mod_cast hn')
 
 /-- Sharp conditional asymptotic `AI-ROM` `EUF-CMA` reduction step (tracking issue #25914; no
 `2 ^ n <= |Salt n|` hypothesis). -/
@@ -472,7 +495,8 @@ public theorem negligible_airom_eddsaEufCma_of_rand_le {S q T P : ℕ → ℕ}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hregime : ∀ᶠ n in Filter.atTop,
       ((S n : ℝ) + (n : ℝ)) * (((q n + 1) * T n + 2 * q n + 1 : ℕ) : ℝ) ≤ (P n : ℝ))
-    (hPSalt : Negligible fun n => (P n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hPSaltSeed : Negligible fun n =>
+      (P n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (Seed n) : ℝ≥0)))
     (hSeed : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0))
     {epsRand : ℕ → ℝ≥0} (heps : Negligible epsRand)
     (hRand : ∀ᶠ n in Filter.atTop,
@@ -481,7 +505,7 @@ public theorem negligible_airom_eddsaEufCma_of_rand_le {S q T P : ℕ → ℕ}
         (Game.succProbability (bfromGame O (eddsaRandEufCmaExp (g n) (q n)) ((A n).online σ)) : ℝ) ≤
           (epsRand n : ℝ)) :
     Negligible fun n => Game.succProbability (eddsaEufCmaGame (g n) (q n) (A n)) :=
-  negligible_airom_eddsaForge_of_rand_le false g A hA hq hT hregime hPSalt hSeed heps hRand
+  negligible_airom_eddsaForge_of_rand_le false g A hA hq hT hregime hPSaltSeed hSeed heps hRand
 
 /-- Sharp conditional asymptotic `AI-ROM` `SUF-CMA` reduction step (tracking issue #25914; no
 `2 ^ n <= |Salt n|` hypothesis). -/
@@ -492,7 +516,8 @@ public theorem negligible_airom_eddsaSufCma_of_rand_le {S q T P : ℕ → ℕ}
     (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
     (hregime : ∀ᶠ n in Filter.atTop,
       ((S n : ℝ) + (n : ℝ)) * (((q n + 1) * T n + 2 * q n + 1 : ℕ) : ℝ) ≤ (P n : ℝ))
-    (hPSalt : Negligible fun n => (P n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0))
+    (hPSaltSeed : Negligible fun n =>
+      (P n : ℝ≥0) / ((Fintype.card (Salt n) : ℝ≥0) * (Fintype.card (Seed n) : ℝ≥0)))
     (hSeed : Negligible fun n => (1 : ℝ≥0) / (Fintype.card (Seed n) : ℝ≥0))
     {epsRand : ℕ → ℝ≥0} (heps : Negligible epsRand)
     (hRand : ∀ᶠ n in Filter.atTop,
@@ -501,7 +526,7 @@ public theorem negligible_airom_eddsaSufCma_of_rand_le {S q T P : ℕ → ℕ}
         (Game.succProbability (bfromGame O (eddsaRandSufCmaExp (g n) (q n)) ((A n).online σ)) : ℝ) ≤
           (epsRand n : ℝ)) :
     Negligible fun n => Game.succProbability (eddsaSufCmaGame (g n) (q n) (A n)) :=
-  negligible_airom_eddsaForge_of_rand_le true g A hA hq hT hregime hPSalt hSeed heps hRand
+  negligible_airom_eddsaForge_of_rand_le true g A hA hq hT hregime hPSaltSeed hSeed heps hRand
 
 end Asymptotic
 

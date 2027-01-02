@@ -91,21 +91,17 @@ register_result "airom-salted-eddsa-zero-query" where
     pointwise EUF-CMA <= SUF-CMA monotonicity."
 
 register_result "airom-salted-eddsa-reduction" where
-  title := "Conditional BF-ROM reduction steps and forking bridges for salted EdDSA"
+  title := "Forking extraction soundness and challenge freshness for salted EdDSA"
   topic := "cryptography"
   original := true
   sources := []
   theorems := [
-    Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaEufCma_le_of_rand_le,
-    Cslib.Crypto.AIROM.SaltedEdDSA.bfrom_eddsaSufCma_le_of_rand_le,
     Cslib.Crypto.AIROM.SaltedEdDSA.eddsa_fork_pair_recovers_sk,
     Cslib.Crypto.AIROM.SaltedEdDSA.sufCma_challenge_point_fresh
   ]
   review := .recorded
-  scope := "Forking extraction soundness, SUF-CMA challenge freshness, and intermediate \
-    conditional #25914 (P, T)-BF-ROM reduction steps to randomized-nonce salted EdDSA \
-    (per-adversary premise hRand; no adversary efficiency class or reduction efficiency \
-    certificate)."
+  scope := "Secret-key-free DLog-forking extraction soundness and SUF-CMA challenge-point \
+    freshness for salted deterministic-nonce EdDSA."
 
 register_result "airom-salted-eddsa-bounds" where
   title := "Concrete, pure-ROM, and asymptotic AI-ROM bounds for salted EdDSA"
