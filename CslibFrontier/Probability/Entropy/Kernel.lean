@@ -203,6 +203,20 @@ private lemma lintegral_posterior [Nonempty X]
     lintegral_map hm measurable_swap, Measure.lintegral_compProd (hm.comp measurable_swap)]
   rfl
 
+private noncomputable def predictionLoss (y : Y) (x : X) : ℝ≥0∞ :=
+  if κ y {x} = 0 then ⊤ else ENNReal.ofReal (PMF.surprisal (κ y).toPMF x)
+
+private lemma measurable_predictionLoss (x : X) :
+    Measurable fun y => predictionLoss κ y x :=
+  Measurable.ite (measurableSet_eq_fun (κ.measurable_coe (measurableSet_singleton x))
+    measurable_const) measurable_const (measurable_surprisal κ x)
+
+private lemma crossEntropy_predictionLoss (ν : Measure X) [IsProbabilityMeasure ν] (y : Y) :
+    PMF.crossEntropy ν.toPMF (κ y).toPMF = ∫⁻ x, predictionLoss κ y x ∂ν := by
+  rw [lintegral_countable']
+  simp only [PMF.crossEntropy, Measure.toPMF_apply]
+  exact tsum_congr fun x => mul_comm _ _
+
 /-- Processing the observation through another channel can only increase the remaining
 uncertainty about the discrete input. Both posterior kernels use the same finite prior. -/
 theorem kernelConditionalEntropy_le_posterior_comp {Z : Type*} [MeasurableSpace Z]
@@ -212,15 +226,8 @@ theorem kernelConditionalEntropy_le_posterior_comp {Z : Type*} [MeasurableSpace 
     kernelConditionalEntropy (K ∘ₘ π) (K†π) ≤
       kernelConditionalEntropy ((L ∘ₖ K) ∘ₘ π) ((L ∘ₖ K)†π) := by
   let M := (L ∘ₖ K)†π
-  let loss := fun z x => if M z {x} = 0 then ⊤ else ENNReal.ofReal (PMF.surprisal (M z).toPMF x)
-  have hm (x : X) : Measurable fun z => loss z x :=
-    Measurable.ite (measurableSet_eq_fun (M.measurable_coe (measurableSet_singleton x))
-      measurable_const) measurable_const (measurable_surprisal M x)
-  have hce (ν : Measure X) [IsProbabilityMeasure ν] (z : Z) :
-      PMF.crossEntropy ν.toPMF (M z).toPMF = ∫⁻ x, loss z x ∂ν := by
-    rw [lintegral_countable']
-    simp only [PMF.crossEntropy, Measure.toPMF_apply]
-    exact tsum_congr fun x => mul_comm _ _
+  let loss := predictionLoss M
+  have hm := measurable_predictionLoss M
   unfold kernelConditionalEntropy
   calc
     _ ≤ ∫⁻ y, ∫⁻ x, ∫⁻ z, loss z x ∂L y ∂(K†π) y ∂(K ∘ₘ π) := by
@@ -230,11 +237,44 @@ theorem kernelConditionalEntropy_le_posterior_comp {Z : Type*} [MeasurableSpace 
       simpa only [lintegral_const, measure_univ, mul_one] using
         (lintegral_mono (μ := L y) fun z =>
           (PMF.extendedEntropy_le_crossEntropy ((K†π) y).toPMF (M z).toPMF).trans_eq
-            (hce _ z))
+            (crossEntropy_predictionLoss M _ z))
     _ = ∫⁻ z, ∫⁻ x, loss z x ∂M z ∂((L ∘ₖ K) ∘ₘ π) := by
       rw [lintegral_posterior π K (fun y x => ∫⁻ z, loss z x ∂L y)
         (fun x => (hm x).lintegral_kernel), lintegral_posterior π (L ∘ₖ K) loss hm]
       exact lintegral_congr fun x => (Kernel.lintegral_comp L K x (hm x)).symm
-    _ = _ := lintegral_congr fun z => (hce (M z) z).symm.trans (PMF.crossEntropy_self _)
+    _ = _ := lintegral_congr fun z =>
+      (crossEntropy_predictionLoss M (M z) z).symm.trans (PMF.crossEntropy_self _)
+
+/-- At a fixed channel, mixing priors can only increase the expected remaining
+entropy over the mixture of the individual values. This is the conditional
+concavity assertion of [PolyanskiyWu2025], CUP prepublication 2024-08-16,
+Theorem 5.2, p. 92. The output space is arbitrary. -/
+theorem le_kernelConditionalEntropy_posterior_smul_add_smul
+    [Nonempty X] (P Q R : Measure X)
+    [IsFiniteMeasure P] [IsFiniteMeasure Q] [IsFiniteMeasure R]
+    (K : Kernel X Y) [IsMarkovKernel K]
+    {a b : ℝ≥0∞} (hR : R = a • P + b • Q) :
+    a * kernelConditionalEntropy (K ∘ₘ P) (K†P) +
+      b * kernelConditionalEntropy (K ∘ₘ Q) (K†Q) ≤
+        kernelConditionalEntropy (K ∘ₘ R) (K†R) := by
+  let M := K†R
+  let cost := fun x => ∫⁻ y, predictionLoss M y x ∂K x
+  have bound (π : Measure X) [IsFiniteMeasure π] :
+      kernelConditionalEntropy (K ∘ₘ π) (K†π) ≤ ∫⁻ x, cost x ∂π := by
+    unfold cost
+    rw [← lintegral_posterior π K _ (measurable_predictionLoss M)]
+    refine lintegral_mono fun y => ?_
+    rw [← crossEntropy_predictionLoss]
+    exact PMF.extendedEntropy_le_crossEntropy _ _
+  have he : (∫⁻ x, cost x ∂R) = kernelConditionalEntropy (K ∘ₘ R) M := by
+    unfold cost
+    rw [← lintegral_posterior R K _ (measurable_predictionLoss M)]
+    exact lintegral_congr fun y =>
+      (crossEntropy_predictionLoss M (M y) y).symm.trans (PMF.crossEntropy_self _)
+  refine le_trans ?_ he.le
+  conv_rhs => rw [hR]
+  rw [lintegral_add_measure, lintegral_smul_measure, lintegral_smul_measure]
+  exact add_le_add (mul_le_mul_of_nonneg_left (bound P) zero_le)
+    (mul_le_mul_of_nonneg_left (bound Q) zero_le)
 
 end Cslib.Probability

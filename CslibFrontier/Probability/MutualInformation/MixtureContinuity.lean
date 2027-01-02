@@ -7,7 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
-public import CslibFrontier.Probability.MutualInformation.Measure
+public import CslibFrontier.Probability.MutualInformation.Entropy
 import CslibFrontier.Probability.MutualInformation.Projection
 import CslibFrontier.Probability.Divergence.Mixture
 
@@ -211,5 +211,40 @@ private example :
   rw [Measure.prod_prod] at h
   simp [μ, Measure.compProd_add_left, Measure.compProd_smul_left, Measure.dirac_compProd,
     Kernel.id_apply] at h
+
+/-- Conditional entropy is continuous in the masses of a finite input law
+for any fixed channel, [PolyanskiyWu2025], CUP prepublication 2024-08-16,
+Theorem 5.2, p. 92. The posterior need not vary continuously pointwise. -/
+theorem continuous_kernelConditionalEntropy_posterior [Finite X] [MeasurableSingletonClass X]
+    [Nonempty X] (κ : Kernel X Y) [IsMarkovKernel κ]
+    (P : T → Measure X) [∀ t, IsProbabilityMeasure (P t)]
+    (hp : ∀ x, Continuous fun t => P t {x}) :
+    Continuous fun t => kernelConditionalEntropy (κ ∘ₘ P t) (κ†(P t)) := by
+  let := Fintype.ofFinite X
+  let c := ENNReal.ofReal (Real.log 2)
+  have hc : c ≠ 0 := (ENNReal.ofReal_pos.mpr (Real.log_pos one_lt_two)).ne'
+  have ht : c ≠ ⊤ := ENNReal.ofReal_ne_top
+  have he (t : T) : kernelConditionalEntropy (κ ∘ₘ P t) (κ†(P t)) =
+      (PMF.extendedEntropy (P t).toPMF * c - measureMutualInfo (P t ⊗ₘ κ)) / c := by
+    have h := measureMutualInfo_add_kernelConditionalEntropy (κ ∘ₘ P t) (κ†(P t))
+    simp only [compProd_posterior_eq_map_swap, measureMutualInfo_swap, posterior_comp_self] at h
+    have hi : measureMutualInfo (P t ⊗ₘ κ) ≠ ⊤ := by
+      rw [PMF.extendedEntropy_eq_ofReal] at h
+      exact (ENNReal.add_ne_top.mp (h ▸ ENNReal.mul_ne_top ENNReal.ofReal_ne_top ht)).1
+    erw [← h, ENNReal.add_sub_cancel_left hi, ENNReal.mul_div_cancel_right hc ht]
+  have hh : Continuous fun t => PMF.extendedEntropy (P t).toPMF * c := by
+    simp only [PMF.extendedEntropy_eq_ofReal, PMF.entropy_eq_sum, Measure.toPMF_apply]
+    refine (ENNReal.continuous_mul_const ht).comp (ENNReal.continuous_ofReal.comp
+      ((continuous_finsetSum _ fun x _ => Real.continuous_negMulLog.comp
+        (ENNReal.continuousOn_toReal.comp_continuous (hp x) ?_)).div_const _))
+    exact fun t => measure_ne_top _ _
+  simp only [he, div_eq_mul_inv]
+  refine (ENNReal.continuous_mul_const (ENNReal.inv_ne_top.mpr hc)).comp
+    (ENNReal.continuousOn_sub.comp_continuous
+      (hh.prodMk (continuous_measureMutualInfo_finite_input κ P hp)) ?_)
+  intro t h
+  have ht' : PMF.extendedEntropy (P t).toPMF * c = ⊤ := congrArg Prod.fst h
+  rw [PMF.extendedEntropy_eq_ofReal] at ht'
+  exact ENNReal.mul_ne_top ENNReal.ofReal_ne_top ht ht'
 
 end Cslib.Probability
