@@ -40,9 +40,9 @@ namespace Cslib.DecisionTree
 open Finset
 open scoped BigOperators
 
-variable {ι β : Type*} [Fintype ι]
+variable {ι β : Type*} [Fintype ι] [DecidableEq ι]
 
-private theorem expect_two_pow_card_queries_eq [DecidableEq ι] (t : DecisionTree ι β) :
+private theorem expect_two_pow_card_queries_eq (t : DecisionTree ι β) :
     (𝔼 x : ι → Bool, (2 : ℝ) ^ (t.queries x).card) = ((univ.image t.path).card : ℝ) := by
   classical
   obtain ⟨r, hr, -⟩ := t.exists_eval_eq_sum_subcube
@@ -64,7 +64,6 @@ private theorem expect_two_pow_card_queries_eq [DecidableEq ι] (t : DecisionTre
         mul_inv_cancel₀ (pow_ne_zero _ two_ne_zero)]
     _ = _ := by rw [sum_const, nsmul_eq_mul, mul_one, card_univ, Fintype.card_coe]
 
-open scoped Classical in
 /-- **Expected queries versus size** [O'Donnell, Exercise 8.43][ODonnell2014]. On uniform Boolean
 inputs a decision tree queries at most `log₂(leafCount)` distinct coordinates in expectation.
 Definition 3.13 (p. 73) forbids repeating a coordinate on a root-to-leaf path, and Definition 3.14
@@ -88,11 +87,12 @@ private example :
     (𝔼 x : Unit → Bool, ((t.queries x).card : ℝ)) = Real.logb 2 t.leafCount := by
   let t : DecisionTree Unit Bool := .node () (.leaf false) (.leaf true)
   change (𝔼 x : Unit → Bool, ((t.queries x).card : ℝ)) = Real.logb 2 t.leafCount
+  refine le_antisymm t.expect_card_queries_le_logb_leafCount ?_
   have h (x : Unit → Bool) : (t.queries x).card = 1 := by
     simp only [t, queries_node, queries_leaf, Bool.cond_self, insert_empty, card_singleton]
   rw [show t.leafCount = 2 by rfl]
   simp only [h, Nat.cast_one, Fintype.expect_const, Nat.cast_ofNat,
-    Real.logb_self_eq_one one_lt_two]
+    Real.logb_self_eq_one one_lt_two, le_refl]
 
 private example (x : Unit → Bool) :
     let inner : DecisionTree Unit Bool := .node () (.leaf false) (.leaf true)
