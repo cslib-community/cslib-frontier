@@ -9,7 +9,8 @@ module
 
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI
 import CslibFrontier.Logics.FirstOrder.FiniteVariable.CFI.LinearWidth
-import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold.FoModTwo
+import CslibFrontier.Logics.FirstOrder.FiniteVariable.CliqueThreshold.ZqCfi
 import CslibFrontierTests.CountingPebbleGames
 
 /-! # Tests for CFI graphs, WL indistinguishability, and pebble games -/

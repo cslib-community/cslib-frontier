@@ -8,7 +8,11 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Logics.FirstOrder.KPTWitnessing
+public import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Basic
+public import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Conditional
+public import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Hierarchy
+public import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Protocol
+public import CslibFrontier.Logics.FirstOrder.KPTWitnessing.Theorem
 public import Mathlib.ModelTheory.Semantics
 public import Mathlib.ModelTheory.Satisfiability
 

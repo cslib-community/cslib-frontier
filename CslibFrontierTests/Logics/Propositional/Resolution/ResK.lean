@@ -8,7 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.DecisionTree.Sensitivity
-import CslibFrontier.Logics.Propositional.QBF.QResolution
+import CslibFrontier.Logics.Propositional.QBF.QResolution.Defs
+import CslibFrontier.Logics.Propositional.QBF.QResolution.KBKF
+import CslibFrontier.Logics.Propositional.QBF.QResolution.KBKFLowerBound
+import CslibFrontier.Logics.Propositional.QBF.QResolution.Soundness
+import CslibFrontier.Logics.Propositional.QBF.QResolution.Strategy
+import CslibFrontier.Logics.Propositional.QBF.QResolution.XORBounds
 import CslibFrontier.Logics.Propositional.ResS
 import CslibFrontier.Logics.Propositional.Resolution.ResK
 import CslibFrontier.Logics.Propositional.Resolution.ResKHierarchy

@@ -11,8 +11,13 @@ import CslibFrontier.Computability.Complexity.ProofSystem.ResolutionReflection
 meta import CslibFrontier.Logics.Propositional.ExtendedFrege.CookReckhow
 import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
 import CslibFrontier.Logics.Propositional.Frege.Basis
-import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege
-import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Basic
+import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.Basic
+import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.CFToER
+import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.EFToCF
+import CslibFrontier.Logics.Propositional.Frege.ExtendedResolutionAndCircuitFrege.ERToEF
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Formula
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.PHP
+import CslibFrontier.Logics.Propositional.Frege.ThresholdFrege.Proof
 import CslibFrontier.Logics.Propositional.Frege.TreeKEval
 import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 
