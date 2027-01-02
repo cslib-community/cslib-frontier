@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Basic
-public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.Module.Defs
 public import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Salted Random-Oracle Verifiable Encryption of Discrete Logarithms: Scheme and Sigma Protocol
@@ -71,7 +71,6 @@ the public discrete-logarithm statement `stmt = w * g` to the ciphertext under t
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp Cslib.Crypto.Protocols
-open scoped NNReal Probability
 
 /-! ### Core Structures and Finite-Type Instances -/
 
@@ -274,7 +273,8 @@ coins `coins`, returning `(ct, proof)`. -/
     (List.finRange κ).all fun i =>
       let b := chal.2 i
       let target := if b then stmt - com.shareImg i else com.shareImg i
-      let br := if b then com.ct.right i else com.ct.left i
+      let ct := com.ct
+      let br := if b then ct.right i else ct.left i
       let mask := (H (a, .enc pkT br.eph (resp.openRand i • pkT) lbl i b)).1
       decide (resp.openShare i • g = target ∧
         resp.openRand i • g = br.eph ∧
@@ -425,6 +425,9 @@ public theorem saltedVEncVerifyWith_slot_extract (g : G)
     (List.mem_finRange i))
   obtain ⟨h2g, h2r, h2b⟩ := of_decide_eq_true (List.all_eq_true.mp (Bool.and_eq_true_iff.mp hz').2 i
     (List.mem_finRange i))
+  let ct := com.ct
+  let brL := ct.left i
+  let brR := ct.right i
   have hdh (r : ZMod q) (eph : G) (hr : r • g = eph) : r • (skT • g) = skT • eph := by
     rw [← hr, ← mul_smul, mul_comm, mul_smul]
   cases hb1 : c.2 i with
@@ -433,26 +436,31 @@ public theorem saltedVEncVerifyWith_slot_extract (g : G)
     | false => exact absurd (hb1.trans hb2.symm) hi
     | true =>
       simp only [hb1, hb2, Bool.false_eq_true, ↓reduceIte] at h1g h1r h1b h2g h2r h2b
-      have hd0 : (com.ct.left i).body - (H (a, .enc (skT • g) (com.ct.left i).eph
-          (skT • (com.ct.left i).eph) lbl i false)).1 = z.openShare i := by
+      have hd0 : brL.body - (H (a, .enc (skT • g) brL.eph
+          (skT • brL.eph) lbl i false)).1 = z.openShare i := by
         rw [← hdh _ _ h1r, h1b, add_sub_cancel_right]
-      have hd1 : (com.ct.right i).body - (H (a, .enc (skT • g) (com.ct.right i).eph
-          (skT • (com.ct.right i).eph) lbl i true)).1 = z'.openShare i := by
+      have hd1 : brR.body - (H (a, .enc (skT • g) brR.eph
+          (skT • brR.eph) lbl i true)).1 = z'.openShare i := by
         rw [← hdh _ _ h2r, h2b, add_sub_cancel_right]
-      refine ⟨by simp only [saltedVEncDecryptSlot, hd0, hd1], ?_⟩
+      refine ⟨by
+        dsimp only [saltedVEncDecryptSlot]
+        exact congrArg₂ (· + ·) hd0 hd1, ?_⟩
       rw [add_smul, h1g, h2g, add_sub_cancel]
   | true =>
     cases hb2 : c'.2 i with
     | true => exact absurd (hb1.trans hb2.symm) hi
     | false =>
       simp only [hb1, hb2, Bool.false_eq_true, ↓reduceIte] at h1g h1r h1b h2g h2r h2b
-      have hd0 : (com.ct.left i).body - (H (a, .enc (skT • g) (com.ct.left i).eph
-          (skT • (com.ct.left i).eph) lbl i false)).1 = z'.openShare i := by
+      have hd0 : brL.body - (H (a, .enc (skT • g) brL.eph
+          (skT • brL.eph) lbl i false)).1 = z'.openShare i := by
         rw [← hdh _ _ h2r, h2b, add_sub_cancel_right]
-      have hd1 : (com.ct.right i).body - (H (a, .enc (skT • g) (com.ct.right i).eph
-          (skT • (com.ct.right i).eph) lbl i true)).1 = z.openShare i := by
+      have hd1 : brR.body - (H (a, .enc (skT • g) brR.eph
+          (skT • brR.eph) lbl i true)).1 = z.openShare i := by
         rw [← hdh _ _ h1r, h1b, add_sub_cancel_right]
-      refine ⟨by simp only [saltedVEncDecryptSlot, hd0, hd1, add_comm], ?_⟩
+      refine ⟨by
+        dsimp only [saltedVEncDecryptSlot]
+        rw [add_comm]
+        exact congrArg₂ (· + ·) hd1 hd0, ?_⟩
       rw [add_smul, h1g, h2g, sub_add_cancel]
 
 /-- **Sigma special soundness** (for prime `q`): `saltedVEncExtract` recovers a valid discrete

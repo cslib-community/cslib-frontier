@@ -44,11 +44,16 @@ encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiable
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncRealExp`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncRandExp`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncLRExp`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncRealGame`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncRandGame`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncLRGame`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncCDHExp`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.vencToCDH`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncExtractCDHGame`,
   `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSoundExp`,
-  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncFalseStmtExp`: experiments and games.
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncSoundGame`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncFalseStmtExp`,
+  `Cslib.Crypto.AIROM.SaltedVerifiableEnc.saltedVEncFalseStmtGame`: experiments and games.
 
 ## Main results
 
@@ -63,7 +68,7 @@ encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiable
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Adversary Interfaces -/
 
@@ -185,9 +190,10 @@ variable {Salt G Lbl State Req : Type} {q κ : ℕ} [AddCommGroup G] [Module (ZM
     | .challenge _ _ => pure false
 
 /-- Black-box `2 * T`-query random-self-reducible `CDH` reduction from a two-stage secrecy
-adversary: shifts the single `CDH` challenge `uStar` by uniform `(a0, a1)` across all `2 * kappa`
-branches, logs queries via `OracleComp.traceHandler`, and unshifts a uniformly chosen logged
-encryption query by `shift * pkT`. -/
+adversary: for `T = 0` returns `0` with zero queries; for `T = t + 1`, shifts the single `CDH`
+challenge `inp.eph` by uniform `(a0, a1)` across all `2 * kappa` branches, logs queries via
+`OracleComp.traceHandler`, samples `idx : Fin (2 * t + 2)` over the padded log (mapping `.proof`
+entries and out-of-range indices to `0`), and unshifts `.enc` entries by `shift * inp.pkT`. -/
 @[expose] public noncomputable def vencToCDH [NeZero q] (g : G) (T : ℕ)
     (B : VEncOnline Salt G Lbl State Req q κ) :
     VEncCDHInput Salt G →
@@ -319,24 +325,29 @@ recover any discrete logarithm of `stmt`. -/
   let skT ← ProbOracleComp.sample ($ᵗ ZMod q)
   let pkT := skT • g
   let out ← B ⟨a, pkT⟩
-  let com : VEncCommit G q κ := ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩
+  let ct := out.ct
+  let left := ct.left
+  let right := ct.right
+  let prf := out.proof
+  let resp := prf.resp
+  let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, .proof pkT out.lbl out.stmt com)
   let m0 ← queryFin κ fun i =>
-    (a, .enc pkT (out.ct.left i).eph (skT • (out.ct.left i).eph) out.lbl i false)
+    (a, .enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
   let m1 ← queryFin κ fun i =>
-    (a, .enc pkT (out.ct.right i).eph (skT • (out.ct.right i).eph) out.lbl i true)
+    (a, .enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
   let verified :=
-    decide (out.proof.resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
+    decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
         let b := chal.2 i
         let target := if b then out.stmt - com.shareImg i else com.shareImg i
-        let br := if b then out.ct.right i else out.ct.left i
+        let br := if b then right i else left i
         let mask := if b then (m1 i).1 else (m0 i).1
-        decide (out.proof.resp.openShare i • g = target ∧
-          out.proof.resp.openRand i • g = br.eph ∧
-          br.body = out.proof.resp.openShare i + mask)
+        decide (resp.openShare i • g = target ∧
+          resp.openRand i • g = br.eph ∧
+          br.body = resp.openShare i + mask)
   let decNone := (List.finRange κ).all fun i =>
-    let w' := ((out.ct.left i).body - (m0 i).1) + ((out.ct.right i).body - (m1 i).1)
+    let w' := ((left i).body - (m0 i).1) + ((right i).body - (m1 i).1)
     decide (w' • g ≠ out.stmt)
   pure (verified && decNone)
 
@@ -349,21 +360,26 @@ recover any discrete logarithm of `stmt`. -/
   let skT ← ProbOracleComp.sample ($ᵗ ZMod q)
   let pkT := skT • g
   let out ← B ⟨a, pkT⟩
-  let com : VEncCommit G q κ := ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩
+  let ct := out.ct
+  let left := ct.left
+  let right := ct.right
+  let prf := out.proof
+  let resp := prf.resp
+  let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, .proof pkT out.lbl out.stmt com)
   let masks ← queryFin κ fun i =>
     let b := chal.2 i
-    let br := if b then out.ct.right i else out.ct.left i
-    (a, .enc pkT br.eph (out.proof.resp.openRand i • pkT) out.lbl i b)
+    let br := if b then right i else left i
+    (a, .enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
   let verified :=
-    decide (out.proof.resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
+    decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
         let b := chal.2 i
         let target := if b then out.stmt - com.shareImg i else com.shareImg i
-        let br := if b then out.ct.right i else out.ct.left i
-        decide (out.proof.resp.openShare i • g = target ∧
-          out.proof.resp.openRand i • g = br.eph ∧
-          br.body = out.proof.resp.openShare i + (masks i).1)
+        let br := if b then right i else left i
+        decide (resp.openShare i • g = target ∧
+          resp.openRand i • g = br.eph ∧
+          br.body = resp.openShare i + (masks i).1)
   let falseStmt := @decide (¬ ∃ w : ZMod q, w • g = out.stmt) (Classical.propDecidable _)
   pure (verified && falseStmt)
 

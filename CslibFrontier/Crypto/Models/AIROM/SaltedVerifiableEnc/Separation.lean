@@ -62,7 +62,7 @@ per-instance salting is necessary for both secrecy and soundness against preproc
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Unsalted Secrecy Table Attack (`q = 2, kappa = 1, S = 8, T = 0`) -/
 

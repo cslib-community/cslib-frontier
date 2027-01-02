@@ -32,7 +32,7 @@ decryption returns `none`.
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped Probability
 
 /-! ### Cheating-Satisfiability Witness (Soundness Failure Event Is Non-Vacuous) -/
 

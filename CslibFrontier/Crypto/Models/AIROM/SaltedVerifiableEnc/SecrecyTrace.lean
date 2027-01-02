@@ -31,7 +31,7 @@ queries a branch key, which `prob_branchHit_le_cdhShift` converts into a `CDH` e
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 section TraceCore
 
@@ -63,7 +63,7 @@ private theorem uniformOracle_bind_branchMasks [Fintype Lbl] [DecidableEq Lbl] [
     (PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun u0 =>
       (PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun u1 => k u0 u1 := by
   let emb : (Fin κ × Bool) ↪ (Lbl × Fin κ × Bool) :=
-    ⟨fun p => (lbl, p.1, p.2), fun ⟨i1, b1⟩ ⟨i2, b2⟩ h => by
+    ⟨fun p => (lbl, p.1, p.2), fun ⟨_, _⟩ ⟨_, _⟩ h => by
       simp only [Prod.mk.injEq] at h
       obtain ⟨-, rfl, rfl⟩ := h
       rfl⟩
@@ -74,18 +74,8 @@ private theorem uniformOracle_bind_branchMasks [Fintype Lbl] [DecidableEq Lbl] [
         | ((v0, v1), bs) => fun
           | (i, false) => (v0 i, bs (i, false))
           | (i, true) => (v1 i, bs (i, true))
-      left_inv := fun g => by
-        funext ⟨i, b⟩
-        cases b with
-        | false => rfl
-        | true => rfl
-      right_inv := (fun
-        | ((v0, v1), bs) => by
-          refine Prod.ext rfl ?_
-          funext ⟨i, b⟩
-          cases b with
-          | false => rfl
-          | true => rfl) }
+      left_inv := fun _ => funext fun ⟨_, b⟩ => by cases b <;> rfl
+      right_inv := fun | ((_, _), _) => Prod.ext rfl (funext fun ⟨_, b⟩ => by cases b <;> rfl) }
   have hproj : (uniformOracle (Lbl × Fin κ × Bool) (VEncRange q κ)).map
       (fun f => (fun i => (f (lbl, i, false)).1, fun i => (f (lbl, i, true)).1)) =
       PMF.uniformOfFintype ((Fin κ → ZMod q) × (Fin κ → ZMod q)) := by
@@ -104,11 +94,9 @@ private theorem uniformOracle_bind_branchMasks [Fintype Lbl] [DecidableEq Lbl] [
     rfl
   rw [hstep, ← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
   simp_rw [PMF.bind_map, Function.comp_def]
-  refine (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft w0)
-    (fun u0 => (PMF.uniformOfFintype (Fin κ → ZMod q)).bind fun x =>
-      k u0 (fun i => (w - w0 i) + x i))).trans ?_
-  refine congrArg (PMF.bind _) (funext fun u0 => ?_)
-  exact Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (fun i => w - w0 i)) (k u0)
+  exact (Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft w0) _).trans <|
+    congrArg (PMF.bind _) (funext fun u0 =>
+      Probability.PMF.uniformOfFintype_bind_equiv (Equiv.addLeft (fun i => w - w0 i)) (k u0))
 
 private theorem run_saltedVEncRealLoop_extend (g : G) (selLbl : Req → Lbl)
     (selWitness : Req → ZMod q) (a : Salt) (skT : ZMod q) (w0 r0 r1 : Fin κ → ZMod q)
@@ -123,14 +111,12 @@ private theorem run_saltedVEncRealLoop_extend (g : G) (selLbl : Req → Lbl)
   simp only [saltedVEncRealLoop, secCoreLoop, run_bind]
   refine congrArg (_ >>= ·) (funext fun
     | .guess _ => rfl
-    | .challenge req st => by
+    | .challenge req _ => by
       simp only [run_bind, run_queryFin, pure_bind]
-      simp_rw [show ∀ i, Function.extend (branchKey g a skT r0 r1) f H
-          (a, .enc (skT • g) (r0 i • g) (r0 i • (skT • g)) (selLbl req) i false) =
-          f (selLbl req, i, false) from fun i => he.extend_apply f H (selLbl req, i, false),
-        show ∀ i, Function.extend (branchKey g a skT r0 r1) f H
-          (a, .enc (skT • g) (r1 i • g) (r1 i • (skT • g)) (selLbl req) i true) =
-          f (selLbl req, i, true) from fun i => he.extend_apply f H (selLbl req, i, true)]
+      have hL (i : Fin κ) := he.extend_apply f H (selLbl req, i, false)
+      have hR (i : Fin κ) := he.extend_apply f H (selLbl req, i, true)
+      simp only [branchKey, Bool.false_eq_true, ↓reduceIte] at hL hR
+      simp_rw [hL, hR]
       rfl)
 
 private theorem unif_bind_secCoreLoop [Fintype Lbl] [DecidableEq Lbl] [NeZero q]
@@ -183,9 +169,7 @@ private theorem unif_bind_trace_secCoreLoop [Fintype Lbl] [DecidableEq Lbl] [NeZ
             (fun q2 => PMF.pure q2.2) := by
       simp only [simulateState_bind, StateT.run_bind, run_bind, ProbComp.eval_bind, PMF.map_bind]
       exact congrArg (PMF.bind _) (funext fun q2 => by
-        cases q2.1
-        · simp [simulateState_pure, StateT.run_pure, run_pure, ProbComp.eval_pure]
-        · simp [simulateState_pure, StateT.run_pure, run_pure, ProbComp.eval_pure])
+        cases q2.1 <;> simp [simulateState_pure, StateT.run_pure, run_pure, ProbComp.eval_pure])
     simp_rw [hs2]
     simp only [run_bind, run_sample, run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure]
@@ -194,18 +178,6 @@ private theorem unif_bind_trace_secCoreLoop [Fintype Lbl] [DecidableEq Lbl] [NeZ
         (B ⟨a, pkT, some (st,
           ⟨fun i => ⟨r0 i • g, u0 i⟩, fun i => ⟨r1 i • g, u1 i⟩⟩)⟩)).run p.2).run
             fun d => pure (H d))).bind fun q2 => PMF.pure q2.2
-
-private theorem toOuterMeasure_le_mul_of_toReal {α β : Type} (μ : PMF α) (ν : PMF β)
-    (E : Set α) (b : β) {c : ℕ}
-    (h : (μ.toOuterMeasure E).toReal ≤ (c : ℝ) * (ν b).toReal) :
-    μ.toOuterMeasure E ≤ (c : ℝ≥0∞) * ν b := by
-  have h1 : μ.toOuterMeasure Set.univ = 1 := by simp [PMF.toOuterMeasure_apply]
-  have hnt : μ.toOuterMeasure E ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top
-    ((μ.toOuterMeasure.mono (Set.subset_univ E)).trans_eq h1)
-  rw [← ENNReal.ofReal_toReal hnt]
-  exact (ENNReal.ofReal_le_ofReal h).trans_eq (by
-    rw [ENNReal.ofReal_mul (Nat.cast_nonneg c), ENNReal.ofReal_natCast,
-      ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)])
 
 /-- Per-sample real-vs-random `BF-ROM` distinguishing bound on any sample whose `2 * kappa * |Lbl|`
 branch oracle keys avoid `O.fixed`. -/
@@ -240,15 +212,15 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt] [Fint
     (by rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul, Nat.cast_ofNat])
   rw [show evalAgainstOracle O.toPMF
         (saltedVEncRealLoop g selLbl selWitness s.salt s.skT w0 r0 r1 B) =
-      O.toPMF.bind fun H => U.bind fun f =>
-        ProbComp.eval ((loop f).run (o (Function.extend e f H))) by
-    rw [evalAgainstOracle, ← O.toPMF_bind_bind_extend (branchKey_injective g _ _ _ _) hfree]
-    exact congrArg (PMF.bind O.toPMF) (funext fun H => congrArg (PMF.bind U) (funext fun f =>
-      congrArg ProbComp.eval
-        (run_saltedVEncRealLoop_extend g selLbl selWitness _ _ w0 r0 r1 B H f))),
+      O.toPMF.bind fun H => U.bind fun f => ProbComp.eval ((loop f).run (o (Function.extend e f H)))
+    by
+      rw [evalAgainstOracle, ← O.toPMF_bind_bind_extend (branchKey_injective g _ _ _ _) hfree]
+      exact congrArg (O.toPMF.bind ·) (funext fun H => congrArg (U.bind ·) (funext fun f =>
+        congrArg ProbComp.eval
+          (run_saltedVEncRealLoop_extend g selLbl selWitness _ _ w0 r0 r1 B H f))),
     evalAgainstOracle]
-  simp_rw [show ∀ H, ProbComp.eval ((saltedVEncRandLoop g s.salt s.skT (fun i => s.rStar + s.a0 i)
-      (fun i => s.rStar + s.a1 i) B).run fun d => pure (H d)) =
+  simp_rw [show ∀ H, ProbComp.eval ((saltedVEncRandLoop g s.salt s.skT
+      (fun i => s.rStar + s.a0 i) (fun i => s.rStar + s.a1 i) B).run fun d => pure (H d)) =
       U.bind fun f => ProbComp.eval ((loop f).run (o H)) from
     fun H => (unif_bind_secCoreLoop g selLbl selWitness s.salt s.skT w0 r0 r1 B H).symm]
   refine (Game.coe_advantage_bind_le_tsum O.toPMF _ _).trans <|
@@ -256,9 +228,8 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt] [Fint
       simp only [evalAgainstOracle, run_map, ProbComp.eval_map, PMF.bind_apply,
         ← ENNReal.tsum_mul_left]
       exact tsum_congr fun _ => mul_left_comm _ _ _)
-  refine (Game.coe_advantage_bind_le_tsum U _ _).trans <| le_trans ?_
-    (toOuterMeasure_le_mul_of_toReal _ _ _ true
-      (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using prob_branchHit_le_cdhShift g s H hB))
+  refine (Game.coe_advantage_bind_le_tsum U _ _).trans <|
+    le_trans ?_ (prob_branchHit_le_cdhShift g s H hB)
   rw [← unif_bind_trace_secCoreLoop g selLbl selWitness s.salt (s.skT • g) w0 r0 r1 B H,
     PMF.toOuterMeasure_bind_apply]
   refine tsum_le_tsum fun f => mul_le_mul_right ?_ _
@@ -266,9 +237,8 @@ public theorem bfrom_unfixed_sel_rand_le [Fintype Salt] [DecidableEq Salt] [Fint
     (fun d => PMF.pure (Function.extend e f H d)) (fun d _ => [d])
     (fun l => ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true)
     (fun hsub ⟨d, hd, hhit⟩ => ⟨d, hsub hd, hhit⟩) fun d _ hd => by
-      rw [Function.extend_apply' _ _ _
-        (not_exists_branchKey_of_isBranchHit_false g _ _ _ _ d
-          (Bool.eq_false_iff.mpr fun ht => hd ⟨d, List.mem_singleton_self d, ht⟩))]
+      rw [Function.extend_apply' _ _ _ (not_exists_branchKey_of_isBranchHit_false g _ _ _ _ d
+        (Bool.eq_false_iff.mpr fun ht => hd ⟨d, List.mem_singleton_self d, ht⟩))]
     ).probOracleComp.closeTo_run (loop f) []).map Prod.fst
   simp only [runWith_traceHandler_map_fst, interpret_pure_eq_eval_run] at hc
   rw [Game.closeTo_iff_coe_advantage_le, Game.advantage_comm] at hc

@@ -46,7 +46,7 @@ Key structural features of the proof:
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Fixed-Set Union Bound (Zero `kappa` and `|Lbl|` Loss) -/
 

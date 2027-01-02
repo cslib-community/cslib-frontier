@@ -18,7 +18,8 @@ import Mathlib.Tactic.Positivity
 # Concrete `BF-ROM` Unconditional Soundness and Extractability Bounds
 
 This module proves unconditional concrete `(P, T)`-`BF-ROM` bounds for the salted verifiable
-encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Defs`:
+encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiableEnc.Defs`,
+assuming the generator `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`):
 
 * **Decryption extractability (`bfrom_saltedVEncSound_le`)**: for every `P`-bit-fixing oracle `O`
   and every `T`-query adversary `B`, the probability of outputting a verifying `(ct, proof)` whose
@@ -41,7 +42,7 @@ encryption scheme defined in `CslibFrontier.Crypto.Models.AIROM.SaltedVerifiable
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Exact Tail Bridges and Challenge Cardinality Bounds -/
 
@@ -52,24 +53,29 @@ variable {Salt G Lbl : Type} {q κ : ℕ} [AddCommGroup G] [Module (ZMod q) G] [
 private def soundExpTail (g : G) (a : Salt) (skT : ZMod q) (out : VEncSoundOutput G Lbl q κ) :
     ProbOracleComp (fun _ : VEncDomain Salt G Lbl q κ => VEncRange q κ) Bool := do
   let pkT := skT • g
-  let com : VEncCommit G q κ := ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩
+  let ct := out.ct
+  let left := ct.left
+  let right := ct.right
+  let prf := out.proof
+  let resp := prf.resp
+  let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, VEncTag.proof pkT out.lbl out.stmt com)
   let m0 ← queryFin κ fun i =>
-    (a, VEncTag.enc pkT (out.ct.left i).eph (skT • (out.ct.left i).eph) out.lbl i false)
+    (a, VEncTag.enc pkT (left i).eph (skT • (left i).eph) out.lbl i false)
   let m1 ← queryFin κ fun i =>
-    (a, VEncTag.enc pkT (out.ct.right i).eph (skT • (out.ct.right i).eph) out.lbl i true)
+    (a, VEncTag.enc pkT (right i).eph (skT • (right i).eph) out.lbl i true)
   let verified :=
-    decide (out.proof.resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
+    decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
         let b := chal.2 i
         let target := if b then out.stmt - com.shareImg i else com.shareImg i
-        let br := if b then out.ct.right i else out.ct.left i
+        let br := if b then right i else left i
         let mask := if b then (m1 i).1 else (m0 i).1
-        decide (out.proof.resp.openShare i • g = target ∧
-          out.proof.resp.openRand i • g = br.eph ∧
-          br.body = out.proof.resp.openShare i + mask)
+        decide (resp.openShare i • g = target ∧
+          resp.openRand i • g = br.eph ∧
+          br.body = resp.openShare i + mask)
   let decNone := (List.finRange κ).all fun i =>
-    let w' := ((out.ct.left i).body - (m0 i).1) + ((out.ct.right i).body - (m1 i).1)
+    let w' := ((left i).body - (m0 i).1) + ((right i).body - (m1 i).1)
     decide (w' • g ≠ out.stmt)
   pure (verified && decNone)
 
@@ -77,21 +83,26 @@ private noncomputable def falseStmtExpTail (g : G) (a : Salt) (skT : ZMod q)
     (out : VEncSoundOutput G Lbl q κ) :
     ProbOracleComp (fun _ : VEncDomain Salt G Lbl q κ => VEncRange q κ) Bool := do
   let pkT := skT • g
-  let com : VEncCommit G q κ := ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩
+  let ct := out.ct
+  let left := ct.left
+  let right := ct.right
+  let prf := out.proof
+  let resp := prf.resp
+  let com : VEncCommit G q κ := ⟨prf.schnorrCom, prf.shareImg, ct⟩
   let chal ← ProbOracleComp.query (a, VEncTag.proof pkT out.lbl out.stmt com)
   let masks ← queryFin κ fun i =>
     let b := chal.2 i
-    let br := if b then out.ct.right i else out.ct.left i
-    (a, VEncTag.enc pkT br.eph (out.proof.resp.openRand i • pkT) out.lbl i b)
+    let br := if b then right i else left i
+    (a, VEncTag.enc pkT br.eph (resp.openRand i • pkT) out.lbl i b)
   let verified :=
-    decide (out.proof.resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
+    decide (resp.schnorrResp • g = com.schnorrCom + chal.1 • out.stmt) &&
       (List.finRange κ).all fun i =>
         let b := chal.2 i
         let target := if b then out.stmt - com.shareImg i else com.shareImg i
-        let br := if b then out.ct.right i else out.ct.left i
-        decide (out.proof.resp.openShare i • g = target ∧
-          out.proof.resp.openRand i • g = br.eph ∧
-          br.body = out.proof.resp.openShare i + (masks i).1)
+        let br := if b then right i else left i
+        decide (resp.openShare i • g = target ∧
+          resp.openRand i • g = br.eph ∧
+          br.body = resp.openShare i + (masks i).1)
   let falseStmt := @decide (¬ ∃ w : ZMod q, w • g = out.stmt) (Classical.propDecidable _)
   pure (verified && falseStmt)
 
@@ -100,6 +111,7 @@ private theorem run_soundExp_tail_eq (g : G) (H : VEncDomain Salt G Lbl q κ →
     (soundExpTail g a skT out).run (fun d => pure (H d)) =
     pure (saltedVEncVerify g H a (skT • g) out.lbl out.stmt out.ct out.proof &&
       (saltedVEncDecrypt g H a skT out.lbl out.stmt out.ct).isNone) := by
+  let prf := out.proof
   simp only [soundExpTail, run_bind, run_query, run_queryFin, run_pure, pure_bind]
   refine congrArg pure (congrArg₂ (· && ·) ?_ ?_)
   · simp only [saltedVEncVerify, saltedVEncVerifyWith]
@@ -109,26 +121,18 @@ private theorem run_soundExp_tail_eq (g : G) (H : VEncDomain Salt G Lbl q κ →
     have hdh (r : ZMod q) (eph : G) (hr : r • g = eph) : r • (skT • g) = skT • eph := by
       rw [← hr, ← mul_smul, mul_comm, mul_smul]
     cases (H (a, .proof (skT • g) out.lbl out.stmt
-        ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩)).2 i with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by rwa [hdh _ _ h2]⟩,
-        fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by rwa [← hdh _ _ h2]⟩⟩
-    | true =>
-      simp only [↓reduceIte]
+        ⟨prf.schnorrCom, prf.shareImg, out.ct⟩)).2 i <;>
+      simp only [Bool.false_eq_true, ↓reduceIte] <;>
       exact ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by rwa [hdh _ _ h2]⟩,
         fun ⟨h1, h2, h3⟩ => ⟨h1, h2, by rwa [← hdh _ _ h2]⟩⟩
   · rw [Bool.eq_iff_iff, List.all_eq_true, saltedVEncDecrypt, Option.isNone_iff_eq_none,
       List.findSome?_eq_none_iff]
-    constructor
-    · intro h i hi
-      exact ite_eq_right (of_decide_eq_true (h i hi))
-    · intro h i hi
-      have hnone := h i hi
-      dsimp only at hnone
-      by_cases heq : saltedVEncDecryptSlot g H a skT out.lbl out.ct i • g = out.stmt
-      · simp [heq] at hnone
-      · exact decide_eq_true heq
+    refine ⟨fun h i hi => ite_eq_right (of_decide_eq_true (h i hi)), fun h i hi => ?_⟩
+    have hnone := h i hi
+    dsimp only at hnone
+    by_cases heq : saltedVEncDecryptSlot g H a skT out.lbl out.ct i • g = out.stmt
+    · simp [heq] at hnone
+    · exact decide_eq_true heq
 
 private theorem run_falseStmtExp_tail_eq (g : G) (H : VEncDomain Salt G Lbl q κ → VEncRange q κ)
     (a : Salt) (skT : ZMod q) (out : VEncSoundOutput G Lbl q κ) :
@@ -142,9 +146,10 @@ private theorem card_badChal_sound_le [NeZero q] (g : G)
     (H0 : VEncDomain Salt G Lbl q κ → VEncRange q κ) (a : Salt) (skT : ZMod q)
     (key : ProofKey G Lbl q κ) :
     let hit (chal : VEncRange q κ) : Prop :=
-      (saltedVEncDecrypt g H0 a skT key.lbl key.stmt key.com.ct).isNone = true ∧
+      let com := key.com
+      (saltedVEncDecrypt g H0 a skT key.lbl key.stmt com.ct).isNone = true ∧
         ∃ resp : VEncResp q κ,
-          saltedVEncVerifyWith g H0 a (skT • g) key.lbl key.stmt key.com chal resp = true
+          saltedVEncVerifyWith g H0 a (skT • g) key.lbl key.stmt com chal resp = true
     open scoped Classical in
     ((Finset.univ.filter fun chal : VEncRange q κ => hit chal).card : ℝ) ≤ (q : ℝ) := by
   classical
@@ -203,8 +208,9 @@ private theorem bfrom_sound_generic_le [Fintype Salt] [Nonempty Salt] [Decidable
       ProbOracleComp (fun _ : VEncDomain Salt G Lbl q κ => VEncRange q κ) Bool)
     (htail : ∀ H a skT out,
       (tail a skT out).run (fun d => pure (H d)) =
-        pure (saltedVEncVerify g H a (skT • g) out.lbl out.stmt out.ct out.proof &&
-          cond H a skT ⟨out.lbl, out.stmt, ⟨out.proof.schnorrCom, out.proof.shareImg, out.ct⟩⟩))
+        let prf := out.proof
+        pure (saltedVEncVerify g H a (skT • g) out.lbl out.stmt out.ct prf &&
+          cond H a skT ⟨out.lbl, out.stmt, ⟨prf.schnorrCom, prf.shareImg, out.ct⟩⟩))
     {M : ℝ} (hM : 0 ≤ M)
     (hcard : ∀ H0 a skT key, open scoped Classical in
       ((Finset.univ.filter fun chal : VEncRange q κ =>
@@ -219,7 +225,7 @@ private theorem bfrom_sound_generic_le [Fintype Salt] [Nonempty Salt] [Decidable
       (P : ℝ) / ((Fintype.card Salt : ℝ) * (q : ℝ)) +
         (((T + 1 : ℕ) : ℝ) * M) / ((q : ℝ) * (2 : ℝ) ^ κ) := by
   classical
-  let badPairs : Finset (Salt × G) := O.fixed.image fun d => (d.1, d.2.pkOf)
+  let badPairs : Finset (Salt × G) := O.fixed.image fun ⟨a, tag⟩ => (a, tag.pkOf)
   have hS_pos : (0 : ℝ) < Fintype.card Salt := by exact_mod_cast Fintype.card_pos (α := Salt)
   have hq_pos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
   have hrew : evalAgainstOracle O.toPMF (do
@@ -281,14 +287,15 @@ section MainSoundness
 
 variable {Salt G Lbl : Type} {q κ : ℕ}
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
-  [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G] [NeZero q]
+  [AddCommGroup G] [Fintype G] [DecidableEq G] [Module (ZMod q) G]
   [Fintype Lbl] [DecidableEq Lbl]
 
 /-- **BF-ROM Unconditional Decryption-Extractability / Soundness Bound.**
-For every `P`-bit-fixing oracle `O` and every `T`-query adversary `B`, the probability of producing
-a verifying `(ct, proof)` for which checked trustee decryption `saltedVEncDecrypt` fails to recover
-a valid discrete logarithm of `stmt` is at most `P / (|Salt| * q) + (T + 1) / 2 ^ kappa`. -/
-public theorem bfrom_saltedVEncSound_le {P T : ℕ} (g : G)
+Assuming `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`), for every
+`P`-bit-fixing oracle `O` and every `T`-query adversary `B`, the probability of producing a
+verifying `(ct, proof)` for which checked trustee decryption `saltedVEncDecrypt` fails to recover a
+valid discrete logarithm of `stmt` is at most `P / (|Salt| * q) + (T + 1) / 2 ^ kappa`. -/
+public theorem bfrom_saltedVEncSound_le [NeZero q] {P T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)
     {B : VEncSoundOnline Salt G Lbl q κ} (hB : ∀ c, (B c).IsQueryBounded T) :
@@ -297,8 +304,12 @@ public theorem bfrom_saltedVEncSound_le {P T : ℕ} (g : G)
         ((T + 1 : ℕ) : ℝ) / (2 : ℝ) ^ κ := by
   have hq_pos : (0 : ℝ) < q := by exact_mod_cast NeZero.pos q
   have h := bfrom_sound_generic_le g hg O hB
-    (cond := fun H a skT key => (saltedVEncDecrypt g H a skT key.lbl key.stmt key.com.ct).isNone)
-    (hcond_ext := fun H0 f a skT key => by rw [saltedVEncDecrypt_extend_proof])
+    (cond := fun H a skT key =>
+      let com := key.com
+      (saltedVEncDecrypt g H a skT key.lbl key.stmt com.ct).isNone)
+    (hcond_ext := fun H0 f a skT key => by
+      dsimp only
+      rw [saltedVEncDecrypt_extend_proof])
     (tail := soundExpTail g) (htail := fun H a skT out => run_soundExp_tail_eq g H a skT out)
     (M := (q : ℝ)) (by positivity)
     (hcard := fun H0 a skT key => card_badChal_sound_le g H0 a skT key)
@@ -309,8 +320,9 @@ public theorem bfrom_saltedVEncSound_le {P T : ℕ} (g : G)
   simpa only [bfromGame_eq, saltedVEncSoundExp, soundExpTail] using h
 
 /-- **BF-ROM Unconditional False-Statement Soundness Bound (Prime `q`).**
-When `q` is prime, the joint Schnorr and cut-and-choose check sharpens the online soundness error on
-false statements `not exists w, w * g = stmt` to `(T + 1) / (q * 2 ^ kappa)`. -/
+Assuming `q` is prime and `g` has order `q` (`hg : Function.Injective (fun k : ZMod q => k • g)`),
+the joint Schnorr and cut-and-choose check sharpens the online soundness error on false statements
+`not exists w, w * g = stmt` to `(T + 1) / (q * 2 ^ kappa)`. -/
 public theorem bfrom_saltedVEncFalseStmt_le [Fact q.Prime] {P T : ℕ} (g : G)
     (hg : Function.Injective (fun k : ZMod q => k • g))
     (O : BitFixingOracle (VEncDomain Salt G Lbl q κ) (VEncRange q κ) P)

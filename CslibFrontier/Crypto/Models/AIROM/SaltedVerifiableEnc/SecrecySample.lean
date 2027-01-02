@@ -35,7 +35,7 @@ the injective branch-mask key embedding `branchKey`, the two-stage query-logging
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.uniformOfFintype_vencSecSample_bind`: expands the uniform
   measure on `VEncSecSample` into nested uniform binds.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.prob_branchHit_le_cdhShift`: any branch-key query in
-  `twoStageVEncLog` yields a `1 / (2 * T)` `CDH` extraction success probability in
+  `twoStageVEncLog` yields a `2 * T`-scaled `ENNReal` `CDH` extraction bound in
   `cdhShiftExperiment`.
 * `Cslib.Crypto.AIROM.SaltedVerifiableEnc.eval_extractCDH_eq_avg`: expresses
   `saltedVEncExtractCDHGame` as the uniform average of `cdhShiftExperiment` over `VEncSecSample`.
@@ -44,7 +44,7 @@ the injective branch-mask key embedding `branchKey`, the two-stage query-logging
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal ENNReal Probability
+open scoped ENNReal Probability
 
 /-! ### Challenge Samples and Branch Embedding -/
 
@@ -63,7 +63,7 @@ public structure VEncSecSample (Salt : Type) (q κ : ℕ) where
   a1 : Fin κ → ZMod q
 
 /-- Equivalence between `VEncSecSample` and a nested product. -/
-@[expose] public def vencSecSampleEquiv (Salt : Type) (q κ : ℕ) :
+public def vencSecSampleEquiv (Salt : Type) (q κ : ℕ) :
     VEncSecSample Salt q κ ≃
       Salt × ZMod q × ZMod q × (Fin κ → ZMod q) × (Fin κ → ZMod q) where
   toFun s := (s.salt, s.skT, s.rStar, s.a0, s.a1)
@@ -229,38 +229,32 @@ private theorem length_twoStageVEncLog_le [NeZero q] {T : ℕ} (g : G) (a : Salt
     subst h6
     omega
 
-/-- Any branch-key hit in `twoStageVEncLog` implies a `1 / (2 * T)` `CDH` extraction probability in
-`cdhShiftExperiment`. -/
+/-- Any branch-key hit in `twoStageVEncLog` implies a `2 * T`-scaled `CDH` extraction bound in
+`cdhShiftExperiment` (stated directly in `ENNReal`). -/
 public theorem prob_branchHit_le_cdhShift [DecidableEq Salt] [DecidableEq G] [NeZero q] {T : ℕ}
     (g : G) (s : VEncSecSample Salt q κ)
     (H : VEncDomain Salt G Lbl q κ → VEncRange q κ)
     {B : VEncOnline Salt G Lbl State Req q κ} (hB : ∀ c, (B c).IsQueryBounded T) :
     let r0 := fun i => s.rStar + s.a0 i
     let r1 := fun i => s.rStar + s.a1 i
-    Pr[ProbComp.eval ((twoStageVEncLog g s.salt (s.skT • g) r0 r1 B).run fun d => pure (H d)),
-      {l | ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true}] ≤
-    2 * (T : ℝ) *
-      Pr[(ProbComp.eval ((cdhShiftExperiment g T B s).run fun d => pure (H d))).map
-        fun w' => decide (w' = (s.rStar * s.skT) • g)] := by
+    (ProbComp.eval ((twoStageVEncLog g s.salt (s.skT • g) r0 r1 B).run
+        fun d => pure (H d))).toOuterMeasure
+      {l | ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true} ≤
+    ((2 * T : ℕ) : ℝ≥0∞) *
+      (ProbComp.eval ((cdhShiftExperiment g T B s).run fun d => pure (H d))).map
+        (fun w' => decide (w' = (s.rStar * s.skT) • g)) true := by
   classical
   intro r0 r1
-  refine (ENNReal.toReal_mono
-    (b := ((2 * T : ℕ) : ℝ≥0∞) *
-      (ProbComp.eval ((cdhShiftExperiment g T B s).run fun d => pure (H d))).map
-        (fun w' => decide (w' = (s.rStar * s.skT) • g)) true)
-    (ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (PMF.apply_ne_top _ _)) ?_).trans_eq
-    (by rw [ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul, Nat.cast_ofNat])
   cases T with
   | zero =>
     refine ((PMF.toOuterMeasure_apply_eq_zero_iff _ _).mpr <|
       Set.disjoint_left.mpr fun l hl hm => ?_).le.trans zero_le
-    obtain ⟨d, hd, -⟩ := hm
+    obtain ⟨d, hd, _⟩ := hm
     exact List.not_mem_nil (List.length_eq_zero_iff.mp
       (Nat.le_zero.mp (length_twoStageVEncLog_le g _ _ r0 r1 H hB hl)) ▸ hd)
   | succ t =>
     rw [← Probability.PMF.bind_pure_decide_apply_true, cdhShiftExperiment, run_bind,
-      ProbComp.eval_bind,
-      PMF.map_bind]
+      ProbComp.eval_bind, PMF.map_bind]
     refine Probability.PMF.bind_apply_le_mul_bind_apply_on_support _ fun l hl => ?_
     by_cases hm : ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true
     · obtain ⟨d, hd, hhit⟩ := hm
@@ -272,14 +266,12 @@ public theorem prob_branchHit_le_cdhShift [DecidableEq Salt] [DecidableEq G] [Ne
           simpa only [List.length_map] using
             (length_twoStageVEncLog_le g _ _ r0 r1 H hB hl).trans (by omega))]
         refine List.mem_map.mpr ⟨d, hd, ?_⟩
-        rcases d with ⟨a', tag⟩
+        rcases d with ⟨_, tag⟩
         cases tag with
         | proof _ _ _ _ => simp [isBranchHit] at hhit
-        | enc pk' eph' dh' lbl' i b =>
+        | enc _ _ _ _ i b =>
           have hbr : (if b then r1 i else r0 i) = s.rStar + (if b then s.a1 i else s.a0 i) := by
-            cases b
-            · rfl
-            · rfl
+            cases b <;> rfl
           simp only [isBranchHit, decide_eq_true_eq] at hhit
           obtain ⟨-, -, -, hdh⟩ := hhit
           dsimp only [extract]
@@ -287,14 +279,10 @@ public theorem prob_branchHit_le_cdhShift [DecidableEq Salt] [DecidableEq G] [Ne
       simp only [show ∃ d ∈ l, isBranchHit g s.salt s.skT r0 r1 d = true from ⟨d, hd, hhit⟩,
         decide_true, PMF.pure_apply_self, run_bind, run_sample, run_pure, ProbComp.eval_bind,
         ProbComp.eval_uniform, ProbComp.eval_pure, PMF.map_bind, pmf_norm]
-      have hmap : ((PMF.uniformOfFintype (Fin (2 * t + 2))).bind fun idx =>
-          PMF.pure (decide ((l.map extract).getD idx.val 0 = (s.rStar * s.skT) • g))) =
-        ((PMF.uniformOfFintype (Fin (2 * t + 2))).map fun idx : Fin (2 * t + 2) =>
-          (l.map extract).getD idx.val 0).bind fun w' =>
-            PMF.pure (decide (w' = (s.rStar * s.skT) • g)) := by
-        rw [PMF.bind_map]
-        rfl
-      rw [hmap, Probability.PMF.bind_pure_decide_eq_apply_true']
+      change _ ≤ _ * (((PMF.uniformOfFintype (Fin (2 * t + 2))).bind
+        ((fun w' => PMF.pure (decide (w' = (s.rStar * s.skT) • g))) ∘
+          fun idx : Fin (2 * t + 2) => (l.map extract).getD idx.val 0)) true)
+      rw [← PMF.bind_map, Probability.PMF.bind_pure_decide_eq_apply_true']
       exact (ENNReal.mul_inv_cancel (by simp : ((2 * t + 2 : ℕ) : ℝ≥0∞) ≠ 0)
         (ENNReal.natCast_ne_top _)).symm.le.trans <|
           mul_le_mul' (by norm_cast) (Probability.PMF.inv_le_map_uniformOfFintype_getD 0 hcand)
