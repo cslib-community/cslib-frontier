@@ -125,8 +125,9 @@ register_result "airom-salted-verifiable-enc-airom-bounds" where
     rom_saltedVEncRealRand_of_cdh_le, rom_saltedVEncLR_of_cdh_le, \
     negligible_airom_saltedVEncRealRand_of_cdh, negligible_airom_saltedVEncLR_of_cdh) are \
     conditional reduction steps assuming an upper bound on saltedVEncExtractCDHGame against every \
-    P-bit-fixing oracle and advice string without an adversary efficiency class; computational \
-    CDH hardness of any concrete group is not formalized."
+    P-bit-fixing oracle and advice string without an adversary efficiency class (see #25914 for \
+    the open standalone computational CDH AI-ROM efficiency gap); computational CDH hardness of \
+    any concrete group is not formalized."
 
 register_result "airom-salted-verifiable-enc-separation" where
   title := "Unsalted attacks and salted separations for verifiable encryption"

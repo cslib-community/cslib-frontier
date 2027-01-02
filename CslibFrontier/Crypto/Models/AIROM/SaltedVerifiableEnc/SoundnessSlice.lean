@@ -40,7 +40,7 @@ challenges per commitment.
 
 namespace Cslib.Crypto.AIROM.SaltedVerifiableEnc
 
-open Cslib.Probability Cslib.ProbOracleComp
+open Cslib.ProbOracleComp
 open scoped Probability
 
 /-! ### Proof-Slice Embedding and Resampling Invariance -/
@@ -207,7 +207,9 @@ private theorem cylinderAcc_hit_final_le {K R α : Type} [Fintype K] [DecidableE
       change cylinderAcc _ _ _ (OracleComp.query (Sum.inr k) >>= _) ≤ _
       by_cases hk : k ∈ J
       · rw [cylinderAcc_query_inr_mem _ z hk]
-        exact (ih (z k) J z hJ).trans (by gcongr; exact Nat.le_succ _)
+        refine (ih (z k) J z hJ).trans ?_
+        gcongr
+        exact Nat.le_succ _
       · refine (cylinderAcc_query_inr_hit_step hit (by positivity) hk z (hcard k) _ fun r hr =>
           ih r (insert k J) (Function.update z k r) fun k' hk' => by
             rcases Finset.mem_insert.mp hk' with rfl | hk'J

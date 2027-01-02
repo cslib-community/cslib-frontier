@@ -31,7 +31,8 @@ bounds.
 conditional reduction steps, not standalone computational security theorems. Their `hcdh` premise
 directly bounds the proof-built query-extraction game `saltedVEncExtractCDHGame` against every
 `P`-bit-fixing oracle `O` and advice string `sigma`, for a computationally unbounded
-`AIROMAdversary` with no adversary efficiency class or inverter runtime certificate.
+`AIROMAdversary` with no adversary efficiency class or inverter runtime certificate (see #25914
+for the open standalone computational CDH AI-ROM efficiency gap).
 
 By contrast, all soundness and decryption-extractability theorems (`airom_saltedVEncSound_le`,
 `airom_saltedVEncSound_le_two`, `rom_saltedVEncSound_le`, `airom_saltedVEncFalseStmt_le`,
