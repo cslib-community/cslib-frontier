@@ -388,8 +388,7 @@ example : ¬ ∃ r : Fin 3 → Fin 3,
     CSP.HasPolymorphism neqArity eqSem (fun x : Fin 1 → Fin 3 ↦ r (x 0)) ∧
     IsCore neqArity (restrictSem eqSem (Set.range r)) ∧
     Nonempty (Cslib.Logic.Polymorphism.AlgProjQuotient
-      (@constPolyIdemAlg (Set.range r) Unit (Classical.decEq _) neqArity
-        (restrictSem eqSem (Set.range r)))) := by
+      (constPolyIdemAlg neqArity (restrictSem eqSem (Set.range r)))) := by
   rintro ⟨r, _, hcore, ⟨Q⟩⟩
   obtain ⟨s₀, hs₀⟩ := Q.surj false
   obtain ⟨s₁, hs₁⟩ := Q.surj true
@@ -512,26 +511,18 @@ example : NPComplete SelfDualThreeSAT.enc
       surj := fun b ↦ ⟨⟨fun _ ↦ ⟨b, ⟨b, rfl⟩⟩, Set.mem_univ _⟩, rfl⟩
       proj := ?_
     }⟩⟩
-  rintro m ⟨f, hm, hf⟩
+  rintro m ⟨f, hm, hf, hidem⟩
   let fB : (Fin m → Bool) → Bool := fun a ↦ (f (fun j ↦ ⟨a j, ⟨a j, rfl⟩⟩)).val
   have hfB : CSP.HasPolymorphism SelfDualThreeSAT.arity SelfDualThreeSAT.sem fB := by
     intro s a ha
-    have hres := hf (Sum.inl s) (fun j i ↦ ⟨a j i, ⟨a j i, rfl⟩⟩) fun j ↦ by
+    have hres := hf s (fun j i ↦ ⟨a j i, ⟨a j i, rfl⟩⟩) fun j ↦ by
       rw [CSP.mem_relation_iff]
-      simpa [arityWithConsts, semWithConsts, restrictSem, List.map_ofFn, Function.comp_def] using
+      simpa [restrictSem, List.map_ofFn, Function.comp_def] using
         CSP.mem_relation_iff.mp (ha j)
     rw [CSP.mem_relation_iff] at hres ⊢
-    simpa [arityWithConsts, semWithConsts, restrictSem, List.map_ofFn, Function.comp_def, fB]
-      using hres
-  have hfFalse : fB (fun _ ↦ false) = false := by
-    have hres := hf (Sum.inr ⟨false, ⟨false, rfl⟩⟩)
-      (fun _ _ ↦ ⟨false, ⟨false, rfl⟩⟩) (fun _ ↦ by
-        rw [CSP.mem_relation_iff]
-        simp [arityWithConsts, semWithConsts, List.ofFn_succ])
-    rw [CSP.mem_relation_iff] at hres
-    have hEq : f (fun _ ↦ ⟨false, ⟨false, rfl⟩⟩) = ⟨false, ⟨false, rfl⟩⟩ := by
-      simpa [arityWithConsts, semWithConsts, List.ofFn_succ] using hres
-    exact congrArg Subtype.val hEq
+    simpa [restrictSem, List.map_ofFn, Function.comp_def, fB] using hres
+  have hfFalse : fB (fun _ ↦ false) = false :=
+    congrArg Subtype.val (hidem ⟨false, ⟨false, rfl⟩⟩)
   obtain ⟨idx, hproj | hneg⟩ :=
     CSP.projection_or_negation_of_not_hasSchaeferPolymorphism
       SelfDualThreeSAT.arity SelfDualThreeSAT.sem not_hasSchaefer_selfDualThreeSAT hm hfB

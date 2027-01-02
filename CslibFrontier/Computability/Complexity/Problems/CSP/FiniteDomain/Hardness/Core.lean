@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
-public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Reduction
 import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Polymorphism
 import Mathlib.GroupTheory.OrderOfElement
 
@@ -25,7 +24,7 @@ Any unary polymorphism `r : D → D` preserves exact-arity satisfiability on its
 (`exactCSPSAT_restrictSem_eq_of_endomorphism`). On a finite domain, choosing an endomorphism of
 minimum range cardinality and taking an idempotent iterate yields a retraction onto a core
 (`exists_idempotent_core_endomorphism`). Equivalence transport transfers `ExactCSPSAT`, `IsCore`,
-and constant-expanded polymorphisms across `D₁ ≃ D₂` (in particular, into `Fin n : Type`).
+and polymorphisms across `D₁ ≃ D₂` (in particular, into `Fin n : Type`).
 
 ## Main definitions
 
@@ -41,8 +40,8 @@ and constant-expanded polymorphisms across `D₁ ≃ D₂` (in particular, into 
   unchanged.
 * `Cslib.Complexity.FinCSP.isCore_transportSem_iff`: `IsCore` is invariant under equivalence
   transport.
-* `Cslib.Complexity.FinCSP.hasPolymorphism_withConsts_of_transportSem`: constant-expanded
-  polymorphisms pull back across equivalence transport.
+* `Cslib.Complexity.FinCSP.hasPolymorphism_of_transportSem`: polymorphisms pull back across
+  equivalence transport.
 * `Cslib.Complexity.FinCSP.exists_idempotent_core_endomorphism`: existence of an idempotent
   retraction onto a finite core.
 -/
@@ -190,7 +189,7 @@ theorem exactCSPSAT_transportSem {D₁ D₂ : Type*} {Rel : Type}
     simpa [CSP.eval, Constraint.eval, transportSem, List.map_map, Function.comp_def] using hσ
 
 /-- Pulling back a polymorphism across `transportSem e sem` by conjugating with `e`. -/
-private theorem hasPolymorphism_of_transportSem {D₁ D₂ Rel J : Type*} (e : D₁ ≃ D₂)
+theorem hasPolymorphism_of_transportSem {D₁ D₂ Rel J : Type*} (e : D₁ ≃ D₂)
     {arity : Rel → ℕ} {sem : Rel → List D₁ → Bool} {f : (J → D₂) → D₂}
     (hf : CSP.HasPolymorphism arity (transportSem e sem) f) :
     CSP.HasPolymorphism arity sem (fun x : J → D₁ ↦ e.symm (f (fun j ↦ e (x j)))) := by
@@ -217,32 +216,6 @@ theorem isCore_transportSem_iff {D₁ D₂ Rel : Type*} (e : D₁ ≃ D₂)
     simpa [Function.comp_def] using
       (e.bijective.comp (h (fun x ↦ e.symm (g (e x)))
         (hasPolymorphism_of_transportSem e hg))).comp e.symm.bijective
-
-/-- Polymorphisms of the constant expansion of a transported language pull back via conjugation
-along `e : D₁ ≃ D₂` to polymorphisms of the original constant expansion. -/
-theorem hasPolymorphism_withConsts_of_transportSem {D₁ D₂ Rel J : Type*}
-    [DecidableEq D₁] [DecidableEq D₂] (e : D₁ ≃ D₂)
-    (arity : Rel → ℕ) (sem : Rel → List D₁ → Bool)
-    {f : (J → D₂) → D₂}
-    (hf : CSP.HasPolymorphism (arityWithConsts arity)
-      (semWithConsts (transportSem e sem)) f) :
-    CSP.HasPolymorphism (arityWithConsts arity) (semWithConsts sem)
-      (fun x : J → D₁ ↦ e.symm (f (fun j ↦ e (x j)))) := by
-  intro r a ha
-  cases r with
-  | inl rel =>
-    exact hasPolymorphism_of_transportSem e (fun r' ↦ hf (Sum.inl r')) rel a ha
-  | inr d =>
-    have h := hf (Sum.inr (e d)) (fun j i ↦ e (a j i)) fun j ↦ by
-      have hj := CSP.mem_relation_iff.mp (ha j)
-      rw [CSP.mem_relation_iff]
-      dsimp only [arityWithConsts] at a hj ⊢
-      simpa only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, semWithConsts, decide_eq_true_eq,
-        EmbeddingLike.apply_eq_iff_eq] using hj
-    rw [CSP.mem_relation_iff] at h ⊢
-    dsimp only [arityWithConsts] at a h ⊢
-    simpa only [List.ofFn_succ, List.ofFn_zero, Fin.isValue, semWithConsts, decide_eq_true_eq,
-      e.symm_apply_eq] using h
 
 end
 

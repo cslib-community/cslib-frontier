@@ -103,14 +103,14 @@ end
 
 /-- Evaluating any formal `k`-ary term of `constPolyIdemAlg arity sem` yields a `k`-ary
 polymorphism of `(arity, sem)`. -/
-theorem hasPolymorphism_constPolyIdemAlg_eval {D Rel : Type*} [DecidableEq D]
+theorem hasPolymorphism_constPolyIdemAlg_eval {D Rel : Type*}
     (arity : Rel → ℕ) (sem : Rel → List D → Bool) {k : ℕ}
     (t : (constPolySig arity sem).toLanguage.Term (Fin k)) :
     CSP.HasPolymorphism arity sem (fun x => (constPolyIdemAlg arity sem).eval t x) := by
   induction t with
   | var i => exact fun _ => isPolymorphism_projection i _
   | func f ts ih =>
-    exact fun rel => (f.property.2 (Sum.inl rel)).comp (fun j => ih j rel)
+    exact fun rel => (f.property.2.1 rel).comp (fun j => ih j rel)
 
 public section
 
@@ -127,8 +127,7 @@ theorem npComplete_of_not_hasTaylorOnCore {D : Type*} [Finite D]
     (hno : ∀ r : D → D,
       CSP.HasPolymorphism arity sem (fun x : Fin 1 → D ↦ r (x 0)) →
       IsCore arity (restrictSem sem (Set.range r)) →
-      ¬ (@constPolyIdemAlg (Set.range r) Rel (Classical.decEq _) arity
-          (restrictSem sem (Set.range r))).HasTaylorTerm) :
+      ¬ (constPolyIdemAlg arity (restrictSem sem (Set.range r))).HasTaylorTerm) :
     NPComplete (encCSP encRel encNat) (ExactCSPSAT D arity sem) := by
   obtain ⟨r, hr, _, hcore, _⟩ := exists_core_retraction arity sem
   exact npComplete_of_proj_quotient_on_core encRel arity sem
@@ -149,7 +148,6 @@ theorem npComplete_of_not_hasWNUOnCore {D : Type*} [Finite D]
     (hno : ¬ HasWNUOnCore arity sem) :
     NPComplete (encCSP encRel encNat) (ExactCSPSAT D arity sem) := by
   refine npComplete_of_not_hasTaylorOnCore encRel arity sem fun r hr hcore ht => hno ?_
-  let : DecidableEq (Set.range r) := Classical.decEq _
   let A := constPolyIdemAlg arity (restrictSem sem (Set.range r))
   obtain ⟨k, t, hk, hwnu⟩ := (IdemAlg.hasTaylorTerm_iff_hasWNUTerm A).mp ht
   exact ⟨r, hr, hcore, k, fun x => A.eval t x, hk,
