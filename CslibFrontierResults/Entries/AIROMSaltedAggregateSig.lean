@@ -63,10 +63,10 @@ register_result "airom-salted-aggregate-sig-rogue-key" where
     random-oracle input (H (a, m) instead of H (a, (pk, m))) lets the zero-advice (S = 0), \
     zero-RO-query (T = 0) rogue-key adversary choose pk2 = -pk1 and output \
     ([(pk1, m0), (-pk1, m0)], (a, 0)), breaking rawAggKoaGame with exact probability 1 for any \
-    salt space Salt and any maxAgg >= 2 even with items.Nodup enforced whenever \
-    sk * g1 != -(sk * g1); (2) omitting items.Nodup even with (pk, m) domain separation lets \
-    (a, 0) verify on [(pk1, m0), (pk1, m0)] in characteristic 2 and lets any single verified \
-    signature double into a repeated-entry aggregate in any characteristic."
+    salt space Salt and any maxAgg >= 2 even with items.Nodup enforced whenever g1 != -g1; \
+    (2) omitting items.Nodup even with (pk, m) domain separation lets (a, 0) verify on \
+    [(pk1, m0), (pk1, m0)] in characteristic 2 and lets any single verified signature double into \
+    a repeated-entry aggregate in any characteristic."
 
 register_result "airom-salted-aggregate-sig-bfrom-reduction" where
   title := "BF-ROM aggregate EUF-CMA and EUF-KOA reductions for salted BGLS aggregate signatures"
@@ -115,8 +115,9 @@ register_result "airom-salted-aggregate-sig-airom-bounds" where
     balanced budget P* = (S n + n + 1) * ((q n + 1) * T n + q n + maxAgg n) (EUF-CMA) and \
     (S n + n + 1) * (T n + maxAgg n) (EUF-KOA). Exact positive sufficient asymptotic hypotheses: \
     PolynomiallyBounded q (EUF-CMA only), PolynomiallyBounded maxAgg, PolynomiallyBounded T, \
-    Negligible (S n / |Salt n|), eventually 2 ^ n <= |Salt n|, eventually 2 ^ n <= |G0 n|, \
-    Negligible eps_cdh, and eventually hCdhBound (no size bounds needed on G1 n, Gt n, or M n). \
+    Negligible ((S n + 1) / |Salt n|), Negligible (1 / |G0 n|), Negligible eps_cdh, eventually \
+    (A n).IsQueryBounded (T n), and eventually hCdhBound (no exponential lower bounds on |Salt n| \
+    or |G0 n|, and no size bounds needed on G1 n, Gt n, or M n). \
     Each theorem bounds the proof-built co-CDH target game directly without an adversary \
     efficiency class or reduction efficiency certificate; standalone computational co-CDH \
     aggregate security remains open (#25914), and for T >= 1 and maxAgg >= 1 hCdhBound requires \

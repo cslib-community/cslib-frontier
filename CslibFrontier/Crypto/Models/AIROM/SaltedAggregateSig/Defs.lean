@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Crypto.Models.AIROM.Core
 public import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Defs
 public import Mathlib.Algebra.Module.LinearMap.Defs
+import CslibFrontier.Crypto.Models.AIROM.BlsHelpers
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.Ring
 
 /-!
@@ -584,23 +584,6 @@ adversaries (`q = 0`, target index `idx <- Fin T`; intermediate reduction step t
     saltedAggKoaCDHGame g₀ ψ g₁ 0 T O B = PMF.pure false := by
   simp [saltedAggKoaCDHGame]
 
-private theorem uniform_eq_smul_prob [Fintype G₀] [DecidableEq G₀] (sk : Fˣ) (w0 : G₀) :
-    ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w0 = (sk : F) • y))) true =
-      (Fintype.card G₀ : ENNReal)⁻¹ := by
-  let e : G₀ ≃ G₀ :=
-    { toFun := fun y => (sk : F) • y
-      invFun := fun z => ((sk⁻¹ : Fˣ) : F) • z
-      left_inv := fun y => by simp [← mul_smul]
-      right_inv := fun z => by simp [← mul_smul] }
-  change ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w0 = e y))) true = _
-  rw [Probability.PMF.uniformOfFintype_bind_equiv e fun z => PMF.pure (decide (w0 = z)),
-    PMF.bind_apply, tsum_fintype, Finset.sum_eq_single w0]
-  · simp [PMF.uniformOfFintype_apply]
-  · intro z _ hne
-    simp [Ne.symm hne]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
 /-- Trapdoor-free sanity witness: a constant adversary submitting `[{ pk := c.pk, msg := m0 }]` with
 fixed `w0` wins `saltedAggCDHGame` with exact probability `1 / |G0|` (never `1`) whenever
 `0 < maxAgg` and `0 < T`. -/
@@ -626,15 +609,13 @@ public theorem succProbability_saltedAggCDHGame_const [Fintype F] [DecidableEq F
       List.find?_singleton, List.not_mem_nil, not_false_eq_true, and_self, decide_true,
       Option.map_some, saltedAggPeel, List.erase_cons_head, List.map_nil, List.sum_nil, sub_zero,
       ProbComp.eval_pure]
-  have heq : (saltedAggCDHGame (State := State) g₀ ψ g₁ maxAgg q T O
-      fun c => pure (.forge [⟨c.pk, m0⟩] ⟨c.salt, w0⟩)) true = (Fintype.card G₀ : ENNReal)⁻¹ := by
-    unfold saltedAggCDHGame
-    rw [dite_eq_left hQ]
-    simp_rw [hsim, PMF.bind_const]
-    rw [PMF.bind_apply]
-    simp_rw [uniform_eq_smul_prob]
-    rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [Game.coe_succProbability, heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
+  rw [Game.coe_succProbability]
+  unfold saltedAggCDHGame
+  rw [dite_eq_left hQ]
+  simp_rw [hsim, PMF.bind_const]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
+  simp_rw [uniform_bind_decide_eq_smul]
+  rw [tsum_mul_right, Probability.PMF.tsum_toReal, one_mul, one_div]
 
 /-- Trapdoor-free sanity witness: a constant key-only adversary submitting
 `[{ pk := c.pk, msg := m0 }]` with fixed `w0` wins `saltedAggKoaCDHGame` with exact probability

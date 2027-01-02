@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.Defs
+import CslibFrontier.Crypto.Models.AIROM.BlsHelpers
 import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Reduction
 import CslibFrontier.Crypto.Models.AIROM.SaltedThresholdSig.ZeroQuery
 
@@ -54,23 +55,6 @@ variable {F Party G₀ G₁ Gₜ Salt M State : Type}
   [AddCommGroup G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
-
-private def blsPerm (sk : Fˣ) : G₀ ≃ G₀ where
-  toFun σ := (sk : F)⁻¹ • σ
-  invFun h := (sk : F) • h
-  left_inv σ := by
-    dsimp only
-    rw [← mul_smul, mul_inv_cancel₀ sk.ne_zero, one_smul]
-  right_inv h := by
-    dsimp only
-    rw [← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul]
-
-private theorem blsPerm_eq_iff (sk : Fˣ) (σ h : G₀) :
-    σ = (sk : F) • h ↔ blsPerm sk σ = h :=
-  ⟨fun heq => by
-      rw [blsPerm, Equiv.coe_fn_mk, heq, ← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul],
-    fun heq => by
-      rw [← heq, blsPerm, Equiv.coe_fn_mk, ← mul_smul, mul_inv_cancel₀ sk.ne_zero, one_smul]⟩
 
 private theorem pair_eq_iff_blsPerm_eq {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₁ : G₁}
     (hpair : Function.Injective fun σ : G₀ => pair σ g₁) (sk : Fˣ) (σ h : G₀) :
@@ -230,24 +214,6 @@ variable {F Party G₀ G₁ Salt M State : Type}
   [Field F] [Fintype Party] [DecidableEq Party]
   [AddCommGroup G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
-
-private noncomputable def scalarTableEquiv (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (sk : Fˣ) : (M → F) ≃ (M → G₀) :=
-  Equiv.arrowCongr (Equiv.refl M) ((Equiv.ofBijective (fun k : F => k • g₀) hg₀).trans
-    (blsPerm sk).symm)
-
-private theorem scalarTableEquiv_apply (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (sk : Fˣ) (r : M → F) (m : M) :
-    scalarTableEquiv g₀ hg₀ sk r m = r m • ((sk : F) • g₀) := by
-  rw [scalarTableEquiv, Equiv.arrowCongr_apply, Equiv.refl_symm, Equiv.coe_refl,
-    Function.comp_apply, Function.comp_apply, id_eq, Equiv.trans_apply, Equiv.ofBijective_apply,
-    blsPerm, Equiv.coe_fn_symm_mk, ← mul_smul, mul_comm, mul_smul]
-
-private theorem blsPerm_scalarTableEquiv (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (sk : Fˣ) (r : M → F) (m : M) :
-    blsPerm sk (scalarTableEquiv g₀ hg₀ sk r m) = r m • g₀ := by
-  rw [scalarTableEquiv_apply, blsPerm, Equiv.coe_fn_mk, ← mul_smul, ← mul_smul,
-    mul_assoc, mul_comm (r m), ← mul_assoc, inv_mul_cancel₀ sk.ne_zero, one_mul]
 
 private theorem plantOracle_eq [DecidableEq Salt] [DecidableEq M] (g₀ : G₀)
     (hg₀ : Function.Bijective fun k : F => k • g₀) (sk : Fˣ) (a : Salt)

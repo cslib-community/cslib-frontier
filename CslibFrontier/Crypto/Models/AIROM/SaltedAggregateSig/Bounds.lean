@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction
-import CslibFrontier.Crypto.Models.AIROM.SaltedFDH.Bounds
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.Negligible
@@ -53,8 +52,9 @@ embed precomputed discrete-log / co-CDH tables on an auxiliary salt).
 * `Cslib.Crypto.AIROM.SaltedAggregateSig.negligible_airom_saltedAgg_of_cdh_le`,
   `Cslib.Crypto.AIROM.SaltedAggregateSig.negligible_airom_saltedAggKoa_of_cdh_le`: sharp asymptotic
   `Filter.Eventually` `Negligible` reduction steps at the single balanced budget `P*` (requiring
-  only polynomially bounded `q`, `maxAgg`, `T`, negligible `S n / |Salt n|`, eventually
-  `2 ^ n <= |Salt n|`, eventually `2 ^ n <= |G0 n|`, and negligible `eps_cdh`, with no size
+  only polynomially bounded `q`, `maxAgg`, `T`, `Negligible ((S n + 1) / |Salt n|)`,
+  `Negligible (1 / |G0 n|)`, `Negligible eps_cdh`, eventually `(A n).IsQueryBounded (T n)`, and
+  eventually `hCdhBound`, with no exponential lower bounds on `|Salt n|` or `|G0 n|` and no size
   assumptions on `G1 n`, `Gt n`, or `M n`).
 -/
 
@@ -75,15 +75,6 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   [AddCommGroup Gₜ] [Module F Gₜ] [DecidableEq Gₜ]
   [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M]
-
-omit [DecidableEq G₀] in
-private theorem saltedAggGame_zero_maxAgg {S q : ℕ} (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁)
-    (A : SaltedAggAdversary G₁ Salt M G₀ State S) :
-    saltedAggGame pair g₁ 0 q A = PMF.pure false := by
-  unfold saltedAggGame airomGame
-  exact (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false) fun H _ =>
-    saltedAggExp_eq_false_of_zero_or_empty pair g₁ 0 q (A.online (A.preprocess H)) H
-      (Or.inl rfl)).trans (PMF.bind_const _ _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 after `bfrom_saltedAgg_le`, lifts the `(P, T)`-`BF-ROM` adaptive aggregate `EUF-CMA` reduction
@@ -134,19 +125,13 @@ public theorem airom_saltedAgg_le_two_of_cdh_le {S maxAgg q T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((1 + (maxAgg - 1) * T : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
             (((q + 1) * T : ℕ) : ℝ) * eps_cdh) +
-        (2 : ℝ) ^ (-slack) := by
-  have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  by_cases hM : 0 < maxAgg
-  · have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by omega : 0 < (q + 1) * T + q + maxAgg) hregime
-    exact (airom_saltedAgg_le_of_cdh_le g₀ hg₀ ψ pair g₁ hpair hψ A hA hP hslack hCdh).trans
-      (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
-  · have hM0 : maxAgg = 0 := Nat.eq_zero_of_not_pos hM
-    subst hM0
-    rw [saltedAggGame_zero_maxAgg]
-    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toNNReal_zero, NNReal.coe_zero]
-    positivity
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedAggExp pair g₁ maxAgg q)
+    (fun _ hB => isQueryBounded_saltedAggExp pair g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedAgg_le g₀ hg₀ ψ pair g₁ hpair hψ O (A.online σ)
+          (hA.online_bounded σ)).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 pure-ROM (`S = 0`) salted aggregate `EUF-CMA` specialization with no presampling budget `P` or
@@ -219,24 +204,13 @@ public theorem airom_saltedAggKoa_le_two_of_cdh_le {S maxAgg T P : ℕ}
       2 * ((P : ℝ) / (Fintype.card Salt : ℝ) +
             ((1 + (maxAgg - 1) * T : ℕ) : ℝ) / (Fintype.card G₀ : ℝ) +
             (T : ℝ) * eps_cdh) +
-        (2 : ℝ) ^ (-slack) := by
-  have hε : 0 ≤ eps_cdh := le_trans (NNReal.coe_nonneg _)
-    (hCdh ⟨∅, Nat.zero_le P, fun _ => 0⟩ (fun _ => false))
-  by_cases hM : 0 < maxAgg
-  · have ⟨hP, hexp⟩ := exp_log_two_le_two hslack (by omega : 0 < T + maxAgg) hregime
-    exact (airom_saltedAggKoa_le_of_cdh_le g₀ hg₀ ψ pair g₁ hpair hψ A hA hP hslack hCdh).trans
-      (add_le_add (mul_le_mul_of_nonneg_right hexp (by positivity)) le_rfl)
-  · have hM0 : maxAgg = 0 := Nat.eq_zero_of_not_pos hM
-    subst hM0
-    let A' : SaltedAggAdversary G₁ Salt M G₀ Unit S :=
-      { preprocess := A.preprocess
-        online := fun σ c => A.online σ ⟨c.pk, c.salt⟩ >>= fun (items, sig) =>
-          pure (.forge items sig) }
-    have hEq : saltedAggKoaGame pair g₁ 0 A = saltedAggGame pair g₁ 0 0 A' := rfl
-    rw [hEq, saltedAggGame_zero_maxAgg]
-    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
-      ENNReal.toNNReal_zero, NNReal.coe_zero]
-    positivity
+        (2 : ℝ) ^ (-slack) :=
+  airom_to_bfrom_search_two_of_le (saltedAggKoaExp pair g₁ maxAgg)
+    (fun _ hB => isQueryBounded_saltedAggKoaExp pair g₁ hB) A hA hslack hregime fun O σ => by
+      rw [← Game.coe_succProbability]
+      exact (bfrom_saltedAggKoa_le g₀ hg₀ ψ pair g₁ hpair hψ O (A.online σ)
+          (hA.online_bounded σ)).trans
+        (add_le_add_right (mul_le_mul_of_nonneg_left (hCdh O σ) (by positivity)) _)
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 pure-ROM (`S = 0`) salted aggregate `EUF-KOA` specialization with no presampling budget `P` or
@@ -266,16 +240,46 @@ end ConcreteAIROM
 
 section Asymptotic
 
-private theorem negligible_inv_card {G₀ : ℕ → Type} [∀ n, Fintype (G₀ n)]
-    (hG₀ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G₀ n)) :
-    Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0)) := by
+private theorem negligible_of_airom_agg_bound {G₀ Salt : ℕ → Type}
+    [∀ n, Fintype (G₀ n)] [∀ n, Fintype (Salt n)]
+    {S polyF : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0} {g : ℕ → Game}
+    (hpolyF : PolynomiallyBounded polyF)
+    (hSalt : Negligible (fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
+    (hG₀ : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0)))
+    (hCdh : Negligible eps_cdh)
+    (hbound : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * ((((S n + (n + 1)) * polyF n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
+          (polyF n : ℝ) * ((1 : ℝ) / (Fintype.card (G₀ n) : ℝ)) +
+          (polyF n : ℝ) * (eps_cdh n : ℝ)) +
+          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible (fun n => Game.succProbability (g n)) := by
+  let polyS : ℕ → ℕ := fun n => (n + 1) * polyF n
+  have hpolyS : PolynomiallyBounded polyS :=
+    (PolynomiallyBounded.id.add (.const 1)).mul hpolyF
   have hle : ∀ᶠ n in Filter.atTop,
-      ((1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0) : ℝ) ≤ ((1 : ℕ) : ℝ) / (2 : ℝ) ^ n := by
-    filter_upwards [hG₀] with n hn
-    have hG' : (2 : ℝ) ^ n ≤ (Fintype.card (G₀ n) : ℝ) := by exact_mod_cast hn
-    push_cast
-    gcongr
-  have hp : PolynomiallyBounded (fun _ : ℕ => 1) := .const 1
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * ((polyS n : ℝ) * (((S n + 1 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) +
+          (polyF n : ℝ) * ((1 : ℝ) / (Fintype.card (G₀ n) : ℝ)) +
+          (polyF n : ℝ) * (eps_cdh n : ℝ)) +
+          ((2 : ℝ) ^ (n + 1))⁻¹ := by
+    filter_upwards [hbound] with n hb
+    have hmulS : S n + (n + 1) ≤ (n + 1) * (S n + 1) := by nlinarith
+    have ht1 : (((S n + (n + 1)) * polyF n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
+        (polyS n : ℝ) * (((S n + 1 : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ)) := by
+      have hnum : (((S n + (n + 1)) * polyF n : ℕ) : ℝ) ≤
+          (polyS n : ℝ) * ((S n + 1 : ℕ) : ℝ) := by
+        calc (((S n + (n + 1)) * polyF n : ℕ) : ℝ)
+            ≤ ((((n + 1) * (S n + 1)) * polyF n : ℕ) : ℝ) := by
+              exact_mod_cast Nat.mul_le_mul_right (polyF n) hmulS
+          _ = (polyS n : ℝ) * ((S n + 1 : ℕ) : ℝ) := by
+            simp only [polyS]
+            push_cast
+            ring
+      rw [mul_div_assoc']
+      exact div_le_div_of_nonneg_right hnum (Nat.cast_nonneg _)
+    rw [Real.rpow_neg zero_le_two, Real.rpow_natCast] at hb
+    linarith
   negligible eventually hle
 
 variable {F G₀ G₁ Gₜ Salt M State : ℕ → Type}
@@ -296,15 +300,14 @@ probability from a negligible `Filter.Eventually` upper bound `hCdhBound` assume
 reduction efficiency witness; computational co-CDH aggregate security remains open).
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded q`, `PolynomiallyBounded maxAgg`,
-`PolynomiallyBounded T`, `Negligible (S n / |Salt n|)`, eventually `2 ^ n <= |Salt n|`, eventually
-`2 ^ n <= |G0 n|`, `Negligible eps_cdh`, and eventually `hCdhBound` (no size bounds needed on
-`G1 n`, `Gt n`, or `M n`). For `T n >= 1` and `maxAgg n >= 1`, `hCdhBound` requires `P n < |G0 n|`.
--/
+`PolynomiallyBounded T`, `Negligible ((S n + 1) / |Salt n|)`, `Negligible (1 / |G0 n|)`,
+`Negligible eps_cdh`, eventually `(A n).IsQueryBounded (T n)`, and eventually `hCdhBound` (no
+exponential lower bounds on `|Salt n|` or `|G0 n|`, and no size bounds needed on `G1 n`, `Gt n`,
+or `M n`). For `T n >= 1` and `maxAgg n >= 1`, `hCdhBound` requires `P n < |G0 n|`. -/
 public theorem negligible_airom_saltedAgg_of_cdh_le {S maxAgg q T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hq : PolynomiallyBounded q) (hmax : PolynomiallyBounded maxAgg) (hT : PolynomiallyBounded T)
-    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hG₀ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G₀ n))
+    (hSalt : Negligible (fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
+    (hG₀ : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0)))
     (hCdh : Negligible eps_cdh)
     (g₀ : ∀ n, G₀ n) (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n)
     (ψ : ∀ n, G₁ n →ₗ[F n] G₀ n)
@@ -312,7 +315,7 @@ public theorem negligible_airom_saltedAgg_of_cdh_le {S maxAgg q T : ℕ → ℕ}
     (hpair : ∀ n, Function.Injective fun σ : G₀ n => pair n σ (g₁ n))
     (hψ : ∀ n (pk : G₁ n), pair n (ψ n pk) (g₁ n) = pair n (g₀ n) pk)
     (A : ∀ n, SaltedAggAdversary (G₁ n) (Salt n) (M n) (G₀ n) (State n) (S n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hCdhBound : ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (Salt n × SaltedAggEntry (G₁ n) (M n)) (G₀ n)
           ((S n + (n + 1)) * ((q n + 1) * T n + q n + maxAgg n)))
@@ -321,47 +324,30 @@ public theorem negligible_airom_saltedAgg_of_cdh_le {S maxAgg q T : ℕ → ℕ}
           ((A n).online σ)) : ℝ) ≤ (eps_cdh n : ℝ)) :
     Negligible (fun n => Game.succProbability
       (saltedAggGame (pair n) (g₁ n) (maxAgg n) (q n) (A n))) := by
-  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := G₀) (S := S)
-    (polyQ := fun n => (q n + maxAgg n + 1) * (T n + 1))
-    (eps_inv := fun n => eps_cdh n + 1 / (Fintype.card (G₀ n) : ℝ≥0))
-    (((hq.add hmax).add (.const 1)).mul (hT.add (.const 1))) hSaltS hSalt hG₀
-    (hCdh.add (negligible_inv_card hG₀)) ?_
-  filter_upwards [hCdhBound] with n hCdhn
+  refine negligible_of_airom_agg_bound (polyF := fun n => (q n + maxAgg n + 1) * (T n + 1))
+    (((hq.add hmax).add (.const 1)).mul (hT.add (.const 1))) hSalt hG₀ hCdh ?_
+  filter_upwards [hA, hCdhBound] with n hAn hCdhn
   have hb := airom_saltedAgg_le_two_of_cdh_le (g₀ n) (hg₀ n) (ψ n) (pair n) (g₁ n) (hpair n)
-    (hψ n) (A n) (hA n) (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+    (hψ n) (A n) hAn (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) *
       (((q n + 1) * T n + q n + maxAgg n : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * ((q n + 1) * T n + q n + maxAgg n) : ℕ) : ℝ)) hCdhn
   have hle1 : (q n + 1) * T n + q n + maxAgg n ≤ (q n + maxAgg n + 1) * (T n + 1) := by nlinarith
   have hle2 : (q n + 1) * T n ≤ (q n + maxAgg n + 1) * (T n + 1) := by nlinarith
-  have hle3 : (maxAgg n - 1) * T n ≤ (q n + maxAgg n + 1) * (T n + 1) := by
+  have hle3 : 1 + (maxAgg n - 1) * T n ≤ (q n + maxAgg n + 1) * (T n + 1) := by
     have : maxAgg n - 1 ≤ maxAgg n := Nat.sub_le _ _
     nlinarith
   have ht1 : (((S n + (n + 1)) * ((q n + 1) * T n + q n + maxAgg n) : ℕ) : ℝ) /
       (Fintype.card (Salt n) : ℝ) ≤
       (((S n + (n + 1)) * ((q n + maxAgg n + 1) * (T n + 1)) : ℕ) : ℝ) /
-        (Fintype.card (Salt n) : ℝ) := by
-    gcongr
+        (Fintype.card (Salt n) : ℝ) := by gcongr
   have ht2 : ((1 + (maxAgg n - 1) * T n : ℕ) : ℝ) / (Fintype.card (G₀ n) : ℝ) ≤
-      1 / (Fintype.card (G₀ n) : ℝ) +
-        (((q n + maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) *
-          (1 / (Fintype.card (G₀ n) : ℝ)) := by
-    have hmul : (((maxAgg n - 1) * T n : ℕ) : ℝ) / (Fintype.card (G₀ n) : ℝ) ≤
-        (((q n + maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (1 / (Fintype.card (G₀ n) : ℝ)) := by
-      rw [mul_one_div]
-      gcongr
-    push_cast at hmul ⊢
-    rw [add_div]
-    linarith
-  have ht3 : (((q n + 1) * T n : ℕ) : ℝ) * (eps_cdh n : ℝ) ≤
-      (((q n + maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (eps_cdh n : ℝ) := by
+      (((q n + maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * ((1 : ℝ) / (Fintype.card (G₀ n) : ℝ)) := by
+    rw [mul_one_div]
     gcongr
-  push_cast at hb ht1 ht2 ht3 ⊢
-  linarith [show ((q n : ℝ) + (maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) *
-      ((eps_cdh n : ℝ) + 1 / (Fintype.card (G₀ n) : ℝ)) =
-      ((q n : ℝ) + (maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) * (eps_cdh n : ℝ) +
-        ((q n : ℝ) + (maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) * (1 / (Fintype.card (G₀ n) : ℝ)) by
-    ring]
+  have ht3 : (((q n + 1) * T n : ℕ) : ℝ) * (eps_cdh n : ℝ) ≤
+      (((q n + maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (eps_cdh n : ℝ) := by gcongr
+  linarith
 
 /-- Intermediate reduction step (not a standalone computational security theorem; see #25914):
 after `airom_saltedAggKoa_le_two_of_cdh_le`, deduces negligible key-only (`EUF-KOA`) aggregate
@@ -369,14 +355,13 @@ forgery probability from a negligible `Filter.Eventually` upper bound `hCdhBound
 `saltedAggKoaCDHGame` at the single balanced budget `P n = (S n + (n + 1)) * (T n + maxAgg n)`.
 
 Exact positive sufficient hypotheses: `PolynomiallyBounded maxAgg`, `PolynomiallyBounded T`,
-`Negligible (S n / |Salt n|)`, eventually `2 ^ n <= |Salt n|`, eventually `2 ^ n <= |G0 n|`,
-`Negligible eps_cdh`, and eventually `hCdhBound`. For `T n >= 1` and `maxAgg n >= 1`, `hCdhBound`
-requires `P n < |G0 n|`. -/
+`Negligible ((S n + 1) / |Salt n|)`, `Negligible (1 / |G0 n|)`, `Negligible eps_cdh`, eventually
+`(A n).IsQueryBounded (T n)`, and eventually `hCdhBound` (no exponential lower bounds on `|Salt n|`
+or `|G0 n|`). For `T n >= 1` and `maxAgg n >= 1`, `hCdhBound` requires `P n < |G0 n|`. -/
 public theorem negligible_airom_saltedAggKoa_of_cdh_le {S maxAgg T : ℕ → ℕ} {eps_cdh : ℕ → ℝ≥0}
     (hmax : PolynomiallyBounded maxAgg) (hT : PolynomiallyBounded T)
-    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
-    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
-    (hG₀ : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (G₀ n))
+    (hSalt : Negligible (fun n => ((S n + 1 : ℕ) : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
+    (hG₀ : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (G₀ n) : ℝ≥0)))
     (hCdh : Negligible eps_cdh)
     (g₀ : ∀ n, G₀ n) (hg₀ : ∀ n, Function.Bijective fun k : F n => k • g₀ n)
     (ψ : ∀ n, G₁ n →ₗ[F n] G₀ n)
@@ -384,7 +369,7 @@ public theorem negligible_airom_saltedAggKoa_of_cdh_le {S maxAgg T : ℕ → ℕ
     (hpair : ∀ n, Function.Injective fun σ : G₀ n => pair n σ (g₁ n))
     (hψ : ∀ n (pk : G₁ n), pair n (ψ n pk) (g₁ n) = pair n (g₀ n) pk)
     (A : ∀ n, SaltedAggKoaAdversary (G₁ n) (Salt n) (M n) (G₀ n) (S n))
-    (hA : ∀ n, (A n).IsQueryBounded (T n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
     (hCdhBound : ∀ᶠ n in Filter.atTop,
       ∀ (O : BitFixingOracle (Salt n × SaltedAggEntry (G₁ n) (M n)) (G₀ n)
           ((S n + (n + 1)) * (T n + maxAgg n)))
@@ -393,44 +378,28 @@ public theorem negligible_airom_saltedAggKoa_of_cdh_le {S maxAgg T : ℕ → ℕ
           ((A n).online σ)) : ℝ) ≤ (eps_cdh n : ℝ)) :
     Negligible (fun n => Game.succProbability
       (saltedAggKoaGame (pair n) (g₁ n) (maxAgg n) (A n))) := by
-  refine negligible_of_airom_fdh_bound (Salt := Salt) (X := G₀) (S := S)
-    (polyQ := fun n => (maxAgg n + 1) * (T n + 1))
-    (eps_inv := fun n => eps_cdh n + 1 / (Fintype.card (G₀ n) : ℝ≥0))
-    ((hmax.add (.const 1)).mul (hT.add (.const 1))) hSaltS hSalt hG₀
-    (hCdh.add (negligible_inv_card hG₀)) ?_
-  filter_upwards [hCdhBound] with n hCdhn
+  refine negligible_of_airom_agg_bound (polyF := fun n => (maxAgg n + 1) * (T n + 1))
+    ((hmax.add (.const 1)).mul (hT.add (.const 1))) hSalt hG₀ hCdh ?_
+  filter_upwards [hA, hCdhBound] with n hAn hCdhn
   have hb := airom_saltedAggKoa_le_two_of_cdh_le (g₀ n) (hg₀ n) (ψ n) (pair n) (g₁ n) (hpair n)
-    (hψ n) (A n) (hA n) (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
+    (hψ n) (A n) hAn (by positivity : (0 : ℝ) < ((n + 1 : ℕ) : ℝ))
     (by cast_linarith : ((S n : ℝ) + ((n + 1 : ℕ) : ℝ)) * ((T n + maxAgg n : ℕ) : ℝ) ≤
       (((S n + (n + 1)) * (T n + maxAgg n) : ℕ) : ℝ)) hCdhn
   have hle1 : T n + maxAgg n ≤ (maxAgg n + 1) * (T n + 1) := by nlinarith
   have hle2 : T n ≤ (maxAgg n + 1) * (T n + 1) := by nlinarith
-  have hle3 : (maxAgg n - 1) * T n ≤ (maxAgg n + 1) * (T n + 1) := by
+  have hle3 : 1 + (maxAgg n - 1) * T n ≤ (maxAgg n + 1) * (T n + 1) := by
     have : maxAgg n - 1 ≤ maxAgg n := Nat.sub_le _ _
     nlinarith
   have ht1 : (((S n + (n + 1)) * (T n + maxAgg n) : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) ≤
       (((S n + (n + 1)) * ((maxAgg n + 1) * (T n + 1)) : ℕ) : ℝ) /
-        (Fintype.card (Salt n) : ℝ) := by
-    gcongr
+        (Fintype.card (Salt n) : ℝ) := by gcongr
   have ht2 : ((1 + (maxAgg n - 1) * T n : ℕ) : ℝ) / (Fintype.card (G₀ n) : ℝ) ≤
-      1 / (Fintype.card (G₀ n) : ℝ) +
-        (((maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (1 / (Fintype.card (G₀ n) : ℝ)) := by
-    have hmul : (((maxAgg n - 1) * T n : ℕ) : ℝ) / (Fintype.card (G₀ n) : ℝ) ≤
-        (((maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (1 / (Fintype.card (G₀ n) : ℝ)) := by
-      rw [mul_one_div]
-      gcongr
-    push_cast at hmul ⊢
-    rw [add_div]
-    linarith
-  have ht3 : (T n : ℝ) * (eps_cdh n : ℝ) ≤
-      (((maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (eps_cdh n : ℝ) := by
+      (((maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * ((1 : ℝ) / (Fintype.card (G₀ n) : ℝ)) := by
+    rw [mul_one_div]
     gcongr
-  push_cast at hb ht1 ht2 ht3 ⊢
-  linarith [show ((maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) *
-      ((eps_cdh n : ℝ) + 1 / (Fintype.card (G₀ n) : ℝ)) =
-      ((maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) * (eps_cdh n : ℝ) +
-        ((maxAgg n : ℝ) + 1) * ((T n : ℝ) + 1) * (1 / (Fintype.card (G₀ n) : ℝ)) by
-    ring]
+  have ht3 : (T n : ℝ) * (eps_cdh n : ℝ) ≤
+      (((maxAgg n + 1) * (T n + 1) : ℕ) : ℝ) * (eps_cdh n : ℝ) := by gcongr
+  linarith
 
 end Asymptotic
 
@@ -538,20 +507,24 @@ private example :
   have hpGe (n : ℕ) : 2 ^ n ≤ p n :=
     (le_max_right 4 (2 ^ n)).trans
       (Classical.choose_spec (Nat.exists_infinite_primes (max 4 (2 ^ n)))).1
-  have hSaltS : Negligible (fun n => (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
-    have hle : ∀ n : ℕ, (n : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
-        (n : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
+  have hSalt : Negligible (fun n => ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0)) := by
+    have hle : ∀ n : ℕ, ((n + 1 : ℕ) : ℝ≥0) / (Fintype.card (BitString n) : ℝ≥0) ≤
+        ((n + 1 : ℕ) : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by simp [BitString]
+    negligible using hle
+  have hG₀ : Negligible (fun n => (1 : ℝ≥0) / (Fintype.card (ZMod (p n)) : ℝ≥0)) := by
+    have hle : ∀ n : ℕ, (1 : ℝ≥0) / (Fintype.card (ZMod (p n)) : ℝ≥0) ≤
+        (1 : ℝ≥0) / (2 : ℝ≥0) ^ n := fun n => by
+      rw [ZMod.card (p n)]
+      exact div_le_div_of_nonneg_left zero_le_one (by positivity) (by exact_mod_cast hpGe n)
     negligible using hle
   have hCdh : Negligible (fun n : ℕ => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) := by negligible
   refine negligible_airom_saltedAgg_of_cdh_le (F := fun n => ZMod (p n))
     (eps_cdh := fun n => (1 : ℝ≥0) / (2 : ℝ≥0) ^ n) PolynomiallyBounded.id
-    (PolynomiallyBounded.const 2) (PolynomiallyBounded.const 1) hSaltS
-    (.of_forall fun n => by simp [BitString])
-    (.of_forall fun n => (ZMod.card (p n)).symm ▸ hpGe n) hCdh
+    (PolynomiallyBounded.const 2) (PolynomiallyBounded.const 1) hSalt hG₀ hCdh
     (fun _ => (1 : ZMod _)) (fun n => (zmod_agg_setup (p n)).1) (fun _ => LinearMap.id)
     (fun n => LinearMap.mul (ZMod (p n)) (ZMod (p n))) (fun _ => (1 : ZMod _))
     (fun n _ _ h => by simpa using h) (fun n pk => by simp) A
-    (fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
+    (.of_forall fun _ => AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 1)
     (.of_forall fun n O _ => by
       refine (succProbability_saltedAggCDHGame_const (by decide) Nat.one_pos (1 : ZMod (p n))
         LinearMap.id (1 : ZMod (p n)) O () 0).le.trans ?_

@@ -149,15 +149,17 @@ public theorem rawAggVerify_rogueKey [DecidableEq Salt] [DecidableEq G₁] [Deci
 
 /-- **Exact Probability-1 Rogue-Key Break.** Omitting `pk` from `H` allows the zero-advice,
 zero-RO-query adversary `rogueKeyAdversary` to win `rawAggKoaGame` with exact probability `1`
-for any salt space `Salt` and any `2 <= maxAgg`, whenever every nonzero key satisfies
-`sk * g1 != -(sk * g1)`. -/
+for any salt space `Salt` and any `2 <= maxAgg`, whenever `g1 != -g1`. -/
 public theorem succProbability_rogueKeyAdversary_eq_one [Fintype F] [DecidableEq F]
     [Fintype Salt] [Nonempty Salt] [DecidableEq Salt] [DecidableEq G₁]
     [Fintype M] [DecidableEq M] [Fintype G₀] [DecidableEq Gₜ]
     (pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ) (g₁ : G₁) {maxAgg : ℕ} (hmax : 2 ≤ maxAgg)
-    (hne : ∀ sk : Fˣ, (sk : F) • g₁ ≠ -((sk : F) • g₁)) (m0 : M) :
+    (hne : g₁ ≠ -g₁) (m0 : M) :
     Game.succProbability (rawAggKoaGame (Salt := Salt) pair g₁ maxAgg
       (rogueKeyAdversary (G₁ := G₁) m0)) = 1 := by
+  have hne_sk (sk : Fˣ) : (sk : F) • g₁ ≠ -((sk : F) • g₁) := fun heq => hne <| by
+    have h := congrArg (fun x => ((sk⁻¹ : Fˣ) : F) • x) heq
+    simpa [smul_neg, ← mul_smul] using h
   have hgame : rawAggKoaGame (Salt := Salt) pair g₁ maxAgg
       (rogueKeyAdversary (G₁ := G₁) m0) = PMF.pure true := by
     unfold rawAggKoaGame airomGame rawAggKoaExp rogueKeyAdversary
@@ -170,7 +172,7 @@ public theorem succProbability_rogueKeyAdversary_eq_one [Fintype F] [DecidableEq
       (PMF.bind_const _ _)
     have hnodup : ([⟨(sk : F) • g₁, m0⟩, ⟨-((sk : F) • g₁), m0⟩] :
         List (SaltedAggEntry G₁ M)).Nodup := by
-      simp [hne sk]
+      simp [hne_sk sk]
     have hcond : ([⟨(sk : F) • g₁, m0⟩, ⟨-((sk : F) • g₁), m0⟩] :
         List (SaltedAggEntry G₁ M)).length ≤ maxAgg ∧
         ([⟨(sk : F) • g₁, m0⟩, ⟨-((sk : F) • g₁), m0⟩] :
@@ -237,15 +239,9 @@ private example :
       (rogueKeyAdversary (G₁ := ZMod 17) ())) = 1 := by
   have : Fact (Nat.Prime 17) := ⟨by norm_num⟩
   refine succProbability_rogueKeyAdversary_eq_one (F := ZMod 17) (Salt := BitString 12)
-    (LinearMap.mul (ZMod 17) (ZMod 17)) (1 : ZMod 17) le_rfl (fun sk heq => ?_) ()
-  have h' : (sk : ZMod 17) = -(sk : ZMod 17) := by simpa [smul_eq_mul] using heq
-  have h1 : (sk : ZMod 17) + (sk : ZMod 17) = 0 := by
-    calc (sk : ZMod 17) + (sk : ZMod 17) = -(sk : ZMod 17) + (sk : ZMod 17) := by rw [← h']
-      _ = 0 := neg_add_cancel _
-  have h2 : (2 : ZMod 17) * (sk : ZMod 17) = 0 := (two_mul (sk : ZMod 17)).trans h1
-  have h2ne : (2 : ZMod 17) ≠ 0 := by
-    rw [ne_eq, show (2 : ZMod 17) = ((2 : ℕ) : ZMod 17) by norm_num, ZMod.natCast_eq_zero_iff]
-    omega
-  exact sk.ne_zero ((mul_eq_zero.mp h2).resolve_left h2ne)
+    (LinearMap.mul (ZMod 17) (ZMod 17)) (1 : ZMod 17) le_rfl (fun h => ?_) ()
+  have hv : (1 : ZMod 17).val = (-1 : ZMod 17).val := congrArg ZMod.val h
+  change (1 : ℕ) = 16 at hv
+  omega
 
 end Cslib.Crypto.AIROM.SaltedAggregateSig

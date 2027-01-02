@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Adapter
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 
@@ -17,7 +18,7 @@ import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 Internal proof scaffolding for `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction`
 (not re-exported by the public umbrella `SaltedAggregateSig.lean`). Bridges the planted FDH target
 game `SaltedFDH.saltedFdhSimLoop` (driven by `aggToFdh`) to the trapdoor-free co-CDH simulation
-loop `saltedAggSimLoop` via scalar-table reparameterization `scalarTableEquiv`.
+loop `saltedAggSimLoop` via scalar-table reparameterization `Cslib.Crypto.AIROM.scalarTableEquiv`.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedAggregateSig
@@ -27,7 +28,7 @@ open Cslib.Crypto.AIROM.SaltedFDH
 open scoped NNReal
 
 /-- Merge non-challenge scalar table `rOther` with challenge-key scalar table `rHon`. -/
-@[expose] public def mergeTable {F G₁ M : Type} [DecidableEq G₁] (pk₁ : G₁)
+private def mergeTable {F G₁ M : Type} [DecidableEq G₁] (pk₁ : G₁)
     (rOther : SaltedAggEntry G₁ M → F) (rHon : M → F) : SaltedAggEntry G₁ M → F :=
   fun e => if e.pk = pk₁ then rHon e.msg else rOther e
 
@@ -64,18 +65,6 @@ variable {F G₀ G₁ Salt M State : Type}
   [AddCommGroup G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
 
-/-- Bijection reparameterizing a scalar table `r : M -> F` to preimage values `r m * (sk * g0)`. -/
-@[expose] public noncomputable def scalarTableEquiv (g₀ : G₀)
-    (hg₀ : Function.Bijective fun k : F => k • g₀) (sk : Fˣ) : (M → F) ≃ (M → G₀) :=
-  Equiv.arrowCongr (Equiv.refl M) ((Equiv.ofBijective (fun k : F => k • g₀) hg₀).trans
-    (blsPerm sk).symm)
-
-private theorem scalarTableEquiv_apply (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀)
-    (sk : Fˣ) (r : M → F) (m : M) : scalarTableEquiv g₀ hg₀ sk r m = r m • ((sk : F) • g₀) := by
-  rw [scalarTableEquiv, Equiv.arrowCongr_apply, Equiv.refl_symm, Equiv.coe_refl,
-    Function.comp_apply, Function.comp_apply, id_eq, Equiv.trans_apply, Equiv.ofBijective_apply,
-    blsPerm, Equiv.coe_fn_symm_mk, ← mul_smul, mul_comm, mul_smul]
-
 omit [AddCommGroup G₁] [Module F G₁] in
 private theorem runState_simulate_aggRoHandler [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
     {α : Type} (g₀ : G₀) (hg₀ : Function.Bijective fun k : F => k • g₀) (pk₁ : G₁) (sk : Fˣ)
@@ -94,8 +83,7 @@ private theorem runState_simulate_aggRoHandler [DecidableEq Salt] [DecidableEq G
     split_ifs with ha hpk
     · rfl
     · simp only [interpret_query, saltedFdhPlantOracle, mergeTable, ne_eq, not_true_eq_false,
-        ↓reduceIte, scalarTableEquiv_apply g₀ hg₀ sk, blsPerm, Equiv.coe_fn_mk, ← mul_smul,
-        mul_comm (rHon e.msg), ← mul_assoc, inv_mul_cancel₀ sk.ne_zero, one_mul]
+        ↓reduceIte, blsPerm_scalarTableEquiv g₀ hg₀ sk]
     · simp only [mergeTable, hpk, ↓reduceIte]
       rfl
 
@@ -189,7 +177,7 @@ end SimLoopEquiv
 
 /-- Exact initial-state distributional equivalence between the trapdoor-free co-CDH simulation loop
 `saltedAggSimLoop` and the planted FDH simulation loop `saltedFdhSimLoop` driven by `aggToFdh`. -/
-public theorem eval_simLoop_eq_fdhSim [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
+private theorem eval_simLoop_eq_fdhSim [DecidableEq Salt] [DecidableEq G₁] [DecidableEq M]
     [DecidableEq G₀] {g₀ : G₀} (hg₀ : Function.Bijective fun k : F => k • g₀) {g₁ : G₁}
     {ψ : G₁ →ₗ[F] G₀} (maxAgg q : ℕ) (m0 : M) (sk : Fˣ) (a : Salt)
     (H0 : Salt × SaltedAggEntry G₁ M → G₀) (rOther : SaltedAggEntry G₁ M → F)
@@ -264,42 +252,6 @@ public theorem saltedFdhTarget_aggToFdh_eq [Fintype G₁] [DecidableEq G₁] [Fi
 
 end TargetEquiv
 
-private theorem runState_eval_eq_of_isQueryBounded {Query α σ : Type} {spec : Query → Type}
-    (O₁ O₂ : (q : Query) → StateT σ ProbComp (spec q)) (inv : ℕ → σ → Prop)
-    (hmono : ∀ {m n s}, m ≤ n → inv n s → inv m s)
-    (hstep : ∀ q s n, inv (n + 1) s →
-      ProbComp.eval ((O₁ q).run s) = ProbComp.eval ((O₂ q).run s) ∧
-        ∀ z ∈ (ProbComp.eval ((O₁ q).run s)).support, inv n z.2)
-    {p : ProbOracleComp spec α} {k : ℕ} (hp : p.IsQueryBounded k) :
-    ∀ (n : ℕ) (s : σ), inv (n + k) s →
-      ProbComp.eval ((p.runState O₁).run s) = ProbComp.eval ((p.runState O₂).run s) ∧
-        ∀ z ∈ (ProbComp.eval ((p.runState O₁).run s)).support, inv n z.2 := by
-  simp_rw [eval_runState]
-  induction hp with
-  | pure v m =>
-    intro n s hs
-    exact ⟨rfl, fun z hz => by
-      rw [runWith_pure, PMF.mem_support_pure_iff] at hz
-      exact hz ▸ hmono (Nat.le_add_right n m) hs⟩
-  | liftBind q cont m _ ih =>
-    intro n s hs
-    cases q with
-    | inl d =>
-      rw [← sample_unifFin d, runWith_sample_bind, runWith_sample_bind]
-      refine ⟨Probability.PMF.bind_congr_on_support _ _ _ fun c _ => (ih c n s hs).1,
-        fun w hw => ?_⟩
-      rcases (PMF.mem_support_bind_iff ..).mp hw with ⟨c, _, hw'⟩
-      exact (ih c n s hs).2 w hw'
-    | inr x =>
-      obtain ⟨heq, hpost⟩ := hstep x s (n + m) (by simpa [Nat.add_assoc] using hs)
-      dsimp only [StateT.run] at heq hpost
-      rw [show (OracleComp.query (Sum.inr x) : ProbOracleComp spec _) = query x from rfl,
-        runWith_bind, runWith_bind, runWith_query, runWith_query, heq]
-      refine ⟨Probability.PMF.bind_congr_on_support _ _ _ fun z hz =>
-        (ih z.1 n z.2 (hpost z (heq ▸ hz))).1, fun w hw => ?_⟩
-      rcases (PMF.mem_support_bind_iff ..).mp hw with ⟨z, hz, hw'⟩
-      exact (ih z.1 n z.2 (hpost z (heq ▸ hz))).2 w hw'
-
 section Unplanted
 
 variable {F G₀ G₁ Salt M State : Type}
@@ -317,31 +269,46 @@ private theorem eval_saltedAggSimLoop_const_y {T : ℕ}
       ProbComp.eval (saltedAggSimLoop g₀ ψ pk₀ pk₁ maxAgg a H0 r y targetIdx B rem log st sim) =
         ProbComp.eval (saltedAggSimLoop g₀ ψ pk₀ pk₁ maxAgg a H0 r 0 targetIdx B rem log st sim)
   | rem, log, st, sim, hpl, hle => by
-    have hstep (q : Salt × SaltedAggEntry G₁ M) (s : SaltedFdhSimState M) (n : ℕ)
-        (hs : s.planted = none ∧ s.roCount + (n + 1) ≤ targetIdx) :
-        ProbComp.eval ((saltedAggPlantOracle g₀ pk₁ a H0 r y targetIdx q).run s) =
-          ProbComp.eval ((saltedAggPlantOracle g₀ pk₁ a H0 r 0 targetIdx q).run s) ∧
-          ∀ z ∈ (ProbComp.eval ((saltedAggPlantOracle g₀ pk₁ a H0 r y targetIdx q).run s)).support,
-            z.2.planted = none ∧ z.2.roCount + n ≤ targetIdx := by
+    let O₁ q s := ProbComp.eval (saltedAggPlantOracle g₀ pk₁ a H0 r y targetIdx q s)
+    let O₂ q s := ProbComp.eval (saltedAggPlantOracle g₀ pk₁ a H0 r 0 targetIdx q s)
+    have hstep (n : ℕ) (q : Salt × SaltedAggEntry G₁ M) (s : SaltedFdhSimState M)
+        (hs : s.planted = none ∧ s.roCount + (n + 1) + rem * T ≤ targetIdx) :
+        ((O₁ q s).bind fun x => (PMF.pure ()).map fun k => (k, x.1, x.2)) =
+          ((PMF.pure ()).bind fun k => (O₂ q s).map fun z => (k, z.1, z.2)) ∧
+          ∀ ans s', (ans, s') ∈ (O₁ q s).support →
+            s'.planted = none ∧ s'.roCount + n + rem * T ≤ targetIdx := by
       rcases q with ⟨a', e⟩
-      dsimp only [saltedAggPlantOracle, saltedFdhPlantOracle, StateT.run]
+      dsimp only [O₁, O₂, saltedAggPlantOracle, saltedFdhPlantOracle]
       by_cases ha : a' ≠ a
-      · simp [ha, ProbComp.eval_pure, hs.1, show s.roCount + n ≤ targetIdx by omega]
+      · simp [ha, ProbComp.eval_pure, hs.1, show s.roCount + n + rem * T ≤ targetIdx by omega]
       · by_cases hpk : e.pk = pk₁
         · by_cases hm : e.msg ∈ s.seen <;> simp [ha, hpk, hs.1, hm,
             Nat.ne_of_lt (by omega : s.roCount < targetIdx), ProbComp.eval_pure,
-            show s.roCount + 1 + n ≤ targetIdx by omega, show s.roCount + n ≤ targetIdx by omega]
-        · simp [ha, hpk, ProbComp.eval_pure, hs.1, show s.roCount + n ≤ targetIdx by omega]
-    have hinv := runState_eval_eq_of_isQueryBounded
-      (saltedAggPlantOracle g₀ pk₁ a H0 r y targetIdx)
-      (saltedAggPlantOracle g₀ pk₁ a H0 r 0 targetIdx)
-      (fun n s => s.planted = none ∧ s.roCount + n ≤ targetIdx)
-      (fun hmn hs => ⟨hs.1, le_trans (Nat.add_le_add_left hmn _) hs.2⟩)
-      hstep (hB ⟨pk₁, a, st⟩) (rem * T) sim ⟨hpl, by
-        simpa only [Nat.add_one_mul, Nat.add_assoc] using hle⟩
-    rw [saltedAggSimLoop, saltedAggSimLoop, ProbComp.eval_bind, ProbComp.eval_bind, ← hinv.1]
+            show s.roCount + 1 + n + rem * T ≤ targetIdx by omega,
+            show s.roCount + n + rem * T ≤ targetIdx by omega]
+        · simp [ha, hpk, ProbComp.eval_pure, hs.1,
+            show s.roCount + n + rem * T ≤ targetIdx by omega]
+    have hinv := (hB ⟨pk₁, a, st⟩).run_interpret_bind_comm_of_invariant O₁ (fun _ => O₂)
+      (fun _ => PMF.pure ()) id
+      (fun n s => s.planted = none ∧ s.roCount + n + rem * T ≤ targetIdx)
+      (fun _ _ hs => ⟨hs.1, by omega⟩) hstep
+      (s := sim) ⟨hpl, by simpa only [Nat.add_one_mul, Nat.add_assoc, Nat.add_comm T] using hle⟩
+    have heq : ProbComp.eval ((ProbOracleComp.runState (B ⟨pk₁, a, st⟩)
+          (saltedAggPlantOracle g₀ pk₁ a H0 r y targetIdx)).run sim) =
+        ProbComp.eval ((ProbOracleComp.runState (B ⟨pk₁, a, st⟩)
+          (saltedAggPlantOracle g₀ pk₁ a H0 r 0 targetIdx)).run sim) := by
+      have hm := congrArg (PMF.map Prod.snd) hinv.1
+      simp only [PMF.map_bind, PMF.pure_bind, PMF.map_comp, PMF.pure_map, Function.comp_def,
+        Prod.mk.eta, PMF.bind_pure, id_eq] at hm
+      rw [show (fun x : _ × _ => x) = id from rfl, PMF.map_id] at hm
+      simpa only [eval_runState, runWith_eq_run_interpret] using hm
+    rw [saltedAggSimLoop, saltedAggSimLoop, ProbComp.eval_bind, ProbComp.eval_bind, ← heq]
     refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨resp, sim'⟩ hmem => ?_
-    obtain ⟨hpl', hro'⟩ := hinv.2 (resp, sim') hmem
+    have hmem' : (resp, sim') ∈ ((OracleComp.interpret
+        (OracleComp.sumHandler (fun n => StateT.lift (ProbComp.unifOracle n)) O₁)
+        (B ⟨pk₁, a, st⟩)).run sim).support := by
+      simpa only [eval_runState, runWith_eq_run_interpret] using hmem
+    obtain ⟨hpl', hro'⟩ := hinv.2 resp sim' hmem'
     cases resp with
     | forge _ _ => rfl
     | sign m st' =>
@@ -349,7 +316,7 @@ private theorem eval_saltedAggSimLoop_const_y {T : ℕ}
       | zero => rfl
       | succ rem' =>
         exact eval_saltedAggSimLoop_const_y g₀ ψ pk₀ pk₁ maxAgg a H0 r y targetIdx hB rem'
-          (m :: log) _ ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩ hpl' hro'
+          (m :: log) _ ⟨m :: sim'.seen, sim'.roCount, sim'.planted⟩ hpl' (by simpa using hro')
 
 /-- When `targetIdx >= (q + 1) * T`, `y` is never planted in `saltedAggSimLoop`, so the
 co-CDH success probability averaged over `y <- G0` is at most `1 / |G0|`. -/
@@ -375,18 +342,9 @@ public theorem saltedAggSimLoop_unplanted_avg_le [Fintype G₀] [DecidableEq G�
   cases o with
   | none => simp [PMF.bind_const]
   | some w =>
-    let e : G₀ ≃ G₀ :=
-      { toFun := fun y => (sk : F) • y
-        invFun := fun z => ((sk⁻¹ : Fˣ) : F) • z
-        left_inv := fun y => by simp [← mul_smul]
-        right_inv := fun z => by simp [← mul_smul] }
-    change ((PMF.uniformOfFintype G₀).bind fun y => PMF.pure (decide (w = e y))) true ≤ _
-    rw [Probability.PMF.uniformOfFintype_bind_equiv e fun z => PMF.pure (decide (w = z)),
-      PMF.bind_apply, tsum_fintype, Finset.sum_eq_single w]
-    · simp [PMF.uniformOfFintype_apply]
-    · intro z _ hne
-      simp [Ne.symm hne]
-    · exact fun h => absurd (Finset.mem_univ _) h
+    rw [← ENNReal.toReal_le_toReal (PMF.apply_ne_top _ _)
+        (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)),
+      uniform_bind_decide_eq_smul, ENNReal.toReal_inv, ENNReal.toReal_natCast]
 
 end Unplanted
 

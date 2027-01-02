@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Defs
-public import Mathlib.Algebra.Field.ZMod
+public import Mathlib.Data.ZMod.Defs
 import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Bounds
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
+import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.ZMod.Units -- shake: keep
 
 /-!
@@ -190,7 +191,6 @@ exact probability `1` by `unsaltedAggForgeAdversary`, whereas every `(35, 0)`-`A
 against salted aggregate signing with `Salt = BitString 16` has forgery probability strictly below
 `1 / 4`. -/
 public theorem salted_vs_unsalted_aggregate_sig_separation :
-    haveI : Fact (Nat.Prime 11) := ⟨by decide⟩
     let pair := LinearMap.mul (ZMod 11) (ZMod 11)
     (∃ (hS : Fintype.card ((ZMod 11)ˣ → ZMod 11) ≤ 2 ^ 35),
       (unsaltedAggForgeAdversary (M := BitString 4) (State := Unit) (1 : ZMod 11)

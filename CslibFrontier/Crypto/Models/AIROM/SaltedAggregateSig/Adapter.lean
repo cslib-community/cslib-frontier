@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Models.AIROM.BlsHelpers
 public import CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Defs
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
@@ -18,7 +19,7 @@ import CslibFrontier.Probability.PMF.Uniform -- shake: keep
 Internal proof scaffolding for `CslibFrontier.Crypto.Models.AIROM.SaltedAggregateSig.Reduction`
 (not re-exported by the public umbrella `SaltedAggregateSig.lean`). Provides:
 
-* The BLS keyed permutation `blsPerm` and pairing/homomorphism identities.
+* The pairing/homomorphism identity `psi_smul_g₁` (reusing `Cslib.Crypto.AIROM.blsPerm`).
 * Good-salt slice decomposition (`aggAssemble`, `toPMF_bind_aggAssemble`).
 * The query-preserving aggregate-to-FDH adapter (`AggFdhState`, `aggRoHandler`, `aggStepToFdh`,
   `aggToFdh`, `isQueryBounded_aggToFdh`) and real-execution loop equivalence
@@ -39,25 +40,6 @@ variable {F G₀ G₁ Gₜ Salt M : Type}
   [AddCommGroup G₀] [Module F G₀]
   [AddCommGroup G₁] [Module F G₁]
   [AddCommGroup Gₜ] [Module F Gₜ]
-
-/-- Keyed scalar-multiplication bijection on `G0` for nonzero secret key `sk : F*`. -/
-@[expose] public def blsPerm (sk : Fˣ) : G₀ ≃ G₀ where
-  toFun σ := (sk : F)⁻¹ • σ
-  invFun h := (sk : F) • h
-  left_inv σ := by
-    simp [← mul_smul]
-  right_inv h := by
-    simp [← mul_smul]
-
-private theorem blsPerm_symm_apply (sk : Fˣ) (h : G₀) : (blsPerm sk).symm h = (sk : F) • h := rfl
-
-/-- Characterization of `blsPerm sk s = h` as `s = sk * h`. -/
-public theorem blsPerm_eq_iff (sk : Fˣ) (σ h : G₀) :
-    σ = (sk : F) • h ↔ blsPerm sk σ = h :=
-  ⟨fun heq => by
-      rw [blsPerm, Equiv.coe_fn_mk, heq, ← mul_smul, inv_mul_cancel₀ sk.ne_zero, one_smul],
-    fun heq => by
-      rw [← heq, blsPerm, Equiv.coe_fn_mk, ← mul_smul, mul_inv_cancel₀ sk.ne_zero, one_smul]⟩
 
 /-- `psi (k * g1) = k * g0` from `pair (psi pk) g1 = pair g0 pk` and injectivity of `pair . g1`. -/
 public theorem psi_smul_g₁ {pair : G₀ →ₗ[F] G₁ →ₗ[F] Gₜ} {g₀ : G₀} {g₁ : G₁}
@@ -148,7 +130,7 @@ public theorem toPMF_bind_aggAssemble {β : Type} [Fintype F] [Fintype G₀] [Fi
 end Helpers
 
 /-- Evaluating `saltedAggQueryList` against a deterministic oracle `fun x => pure (H x)`. -/
-public theorem run_saltedAggQueryList {G₀ G₁ Salt M : Type}
+private theorem run_saltedAggQueryList {G₀ G₁ Salt M : Type}
     (a : Salt) (H : Salt × SaltedAggEntry G₁ M → G₀) :
     ∀ items : List (SaltedAggEntry G₁ M),
       (saltedAggQueryList a items).run (fun x => pure (H x)) =
@@ -171,7 +153,7 @@ variable {F G₀ G₁ Gₜ Salt M State : Type}
   ((signedLog.find? fun p => decide (p.1 = m)).map Prod.snd).getD 0
 
 /-- Consistency of `lookupSig` against any value map `val` preserved on `signedLog`. -/
-public theorem lookupSig_eq_of_inv [DecidableEq M] (val : M → G₀)
+private theorem lookupSig_eq_of_inv [DecidableEq M] (val : M → G₀)
     {signedLog : List (M × G₀)} (hinv : ∀ p ∈ signedLog, p.2 = val p.1)
     {m : M} (hm : m ∈ signedLog.map Prod.fst) :
     lookupSig signedLog m = val m := by
@@ -186,7 +168,7 @@ public theorem lookupSig_eq_of_inv [DecidableEq M] (val : M → G₀)
 
 omit [AddCommGroup G₁] in
 /-- Partition an entry list into non-challenge, signed-challenge, and fresh-challenge entries. -/
-public theorem perm_partition_three [DecidableEq G₁] [DecidableEq M]
+private theorem perm_partition_three [DecidableEq G₁] [DecidableEq M]
     (pk₁ : G₁) (log : List M) :
     ∀ xs : List (SaltedAggEntry G₁ M),
       xs.Perm ((xs.filter fun e => decide (e.pk ≠ pk₁)) ++
@@ -409,7 +391,7 @@ end Adapter
 
 /-- Any `AggFdhState`-driven `saltedFdhLoop` in state `.abort dummy` evaluates to
 `PMF.pure false`. -/
-public theorem saltedFdhLoop_abort {PK Salt M X State : Type} [DecidableEq Salt] [DecidableEq M]
+private theorem saltedFdhLoop_abort {PK Salt M X State : Type} [DecidableEq Salt] [DecidableEq M]
     [DecidableEq X] (f : PK → X ≃ X) (pk : PK) (a : Salt) (H : Salt × M → X)
     (B : SaltedFdhChallenge PK Salt X (AggFdhState M X State) →
       ProbOracleComp (fun _ : Salt × M => X) (SaltedFdhQuery M Salt X (AggFdhState M X State)))
@@ -426,7 +408,7 @@ public theorem saltedFdhLoop_abort {PK Salt M X State : Type} [DecidableEq Salt]
 
 /-- Any `AggFdhState`-driven `saltedFdhLoop` in state `.peel target acc pend` peels `pend` from
 `acc - sig.preimage` and checks `f pk (...) = H ((), target)`. -/
-public theorem saltedFdhLoop_peel {PK M X State : Type} [AddCommGroup X] [DecidableEq M]
+private theorem saltedFdhLoop_peel {PK M X State : Type} [AddCommGroup X] [DecidableEq M]
     [DecidableEq X] (f : PK → X ≃ X) (pk : PK) (H : Unit × M → X)
     (B : SaltedFdhChallenge PK Unit X (AggFdhState M X State) →
       ProbOracleComp (fun _ : Unit × M => X) (SaltedFdhQuery M Unit X (AggFdhState M X State)))
