@@ -14,18 +14,11 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Complexity.Classes.EXP.SelfSim
 import CslibFrontier.Computability.Complexity.Classes.EXP.TruthTableHierarchy
-import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
-import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePrimitives
 import CslibFrontier.Foundations.Data.List.WordsOfLength
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import Mathlib.Data.Finset.Card
-import Mathlib.Data.Set.Card
 
 /-!
 # Length-increasing one-one completeness and density of `E` and `EXP`
