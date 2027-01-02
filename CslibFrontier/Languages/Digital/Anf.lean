@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Digital.AnfPoly
 public import CslibFrontier.Languages.Digital.Fault
+public import CslibFrontier.Languages.Digital.VTree
 import Mathlib.Data.List.GetD
 
 /-!
@@ -40,7 +41,7 @@ of the variables. A **cut** gate's polynomial, with the cut gates before it subs
 variable: a cut keeps polynomials small where a gate-level expansion would not be, at the product
 of two large intermediate polynomials that cancel later.
 
-The polynomials are kept in a complete binary tree (`Cslib.Digital.Anf.VTree`) addressed by the
+The polynomials are kept in a complete binary tree (`Cslib.Digital.VTree`) addressed by the
 bits of the signal number; reading and writing are defined with the recursor, for kernel
 reduction.
 
@@ -55,101 +56,6 @@ reduction.
 
 namespace Cslib.Digital.Anf
 
-/-! ### Complete binary trees of values -/
-
-/-- **A complete binary tree of values**, addressed least significant bit first: the value at
-address `a` of `node t₀ t₁` is in `t₀` if `a` is even and in `t₁` if it is odd, at address
-`a / 2`. -/
-inductive VTree (α : Type*) where
-  /-- A value. -/
-  | leaf (v : α)
-  /-- The even and the odd addresses. -/
-  | node (t₀ t₁ : VTree α)
-
-namespace VTree
-
-variable {α : Type*}
-
-/-- The value at address `a`. -/
-noncomputable def get (t : VTree α) : ℕ → α :=
-  VTree.rec (motive := fun _ => ℕ → α) (fun v _ => v)
-    (fun _ _ g₀ g₁ a => cond (Nat.beq (a &&& 1) 0) (g₀ (a >>> 1)) (g₁ (a >>> 1))) t
-
-/-- The tree with the value `v` at address `a`. -/
-noncomputable def set (t : VTree α) : ℕ → α → VTree α :=
-  VTree.rec (motive := fun _ => ℕ → α → VTree α) (fun _ _ v => leaf v)
-    (fun t₀ t₁ s₀ s₁ a v =>
-      cond (Nat.beq (a &&& 1) 0) (node (s₀ (a >>> 1) v) t₁) (node t₀ (s₁ (a >>> 1) v))) t
-
-/-- The complete tree of depth `d` holding `v` everywhere. -/
-def full (v : α) : ℕ → VTree α
-  | 0 => leaf v
-  | d + 1 => node (full v d) (full v d)
-
-/-- The tree is complete of depth `d`. -/
-def Complete : ℕ → VTree α → Prop
-  | 0, leaf _ => True
-  | d + 1, node t₀ t₁ => Complete d t₀ ∧ Complete d t₁
-  | _, _ => False
-
-@[simp] theorem get_leaf (v : α) (a : ℕ) : (leaf v).get a = v := rfl
-
-@[simp] theorem set_leaf (w : α) (a : ℕ) (v : α) : (leaf w).set a v = leaf v := rfl
-
-theorem get_node (t₀ t₁ : VTree α) (a : ℕ) :
-    (node t₀ t₁).get a = if a % 2 = 0 then t₀.get (a / 2) else t₁.get (a / 2) := by
-  change cond (Nat.beq (a &&& 1) 0) (t₀.get (a >>> 1)) (t₁.get (a >>> 1)) = _
-  rw [Nat.and_one_is_mod, Nat.shiftRight_one]
-  by_cases h : a % 2 = 0 <;> simp [h]
-
-theorem set_node (t₀ t₁ : VTree α) (a : ℕ) (v : α) :
-    (node t₀ t₁).set a v =
-      if a % 2 = 0 then node (t₀.set (a / 2) v) t₁ else node t₀ (t₁.set (a / 2) v) := by
-  change cond (Nat.beq (a &&& 1) 0) (node (t₀.set (a >>> 1) v) t₁)
-    (node t₀ (t₁.set (a >>> 1) v)) = _
-  rw [Nat.and_one_is_mod, Nat.shiftRight_one]
-  by_cases h : a % 2 = 0 <;> simp [h]
-
-theorem get_full (v : α) : ∀ (d a : ℕ), (full v d).get a = v
-  | 0, _ => rfl
-  | d + 1, a => by rw [full, get_node]; split_ifs <;> exact get_full v d _
-
-theorem complete_full (v : α) : ∀ d, Complete d (full v d)
-  | 0 => trivial
-  | d + 1 => ⟨complete_full v d, complete_full v d⟩
-
-theorem complete_set : ∀ (d : ℕ) (t : VTree α) (a : ℕ) (v : α), Complete d t →
-    Complete d (t.set a v)
-  | 0, leaf _, _, _, _ => trivial
-  | d + 1, node t₀ t₁, a, v, ⟨h₀, h₁⟩ => by
-    rw [set_node]
-    split_ifs
-    · exact ⟨complete_set d t₀ _ _ h₀, h₁⟩
-    · exact ⟨h₀, complete_set d t₁ _ _ h₁⟩
-
-/-- **Reading after writing**, at addresses below `2 ^ d` of a complete tree of depth `d`. -/
-theorem get_set : ∀ (d : ℕ) (t : VTree α) (a b : ℕ) (v : α), Complete d t → a < 2 ^ d →
-    b < 2 ^ d → (t.set a v).get b = if a = b then v else t.get b
-  | 0, leaf _, a, b, v, _, ha, hb => by
-    have : a = b := by simp at ha hb; omega
-    simp [this]
-  | d + 1, node t₀ t₁, a, b, v, ⟨h₀, h₁⟩, ha, hb => by
-    have ha' : a / 2 < 2 ^ d := by rw [pow_succ] at ha; omega
-    have hb' : b / 2 < 2 ^ d := by rw [pow_succ] at hb; omega
-    rw [set_node]
-    by_cases hpa : a % 2 = 0 <;> by_cases hpb : b % 2 = 0 <;>
-      simp only [hpa, hpb, ↓reduceIte, get_node, get_set d _ _ _ _ h₀ ha' hb',
-        get_set d _ _ _ _ h₁ ha' hb'] <;>
-      first
-      | (by_cases hab : a = b
-         · subst hab; simp
-         · have : a / 2 ≠ b / 2 := by omega
-           simp [hab, this])
-      | (have : a ≠ b := by omega
-         simp [this])
-
-end VTree
-
 /-- The polynomial stored at `v` in a tree of depth `d`, or the variable `v`. -/
 noncomputable def lookupP (d : ℕ) (T : VTree (Option Poly)) (v : ℕ) : Poly :=
   cond (Nat.blt v (2 ^ d)) ((T.get v).getD (var v)) (var v)
@@ -161,6 +67,7 @@ def Sound (d : ℕ) (ρ : ℕ → Bool) (T : VTree (Option Poly)) : Prop :=
 theorem sound_full (d : ℕ) (ρ : ℕ → Bool) : Sound d ρ (VTree.full none d) :=
   ⟨VTree.complete_full _ d, fun v _ p h => by simp [VTree.get_full] at h⟩
 
+/-- Updating a sound tree at an address below `2 ^ d` with a sound polynomial keeps it sound. -/
 theorem Sound.set {d : ℕ} {ρ : ℕ → Bool} {T : VTree (Option Poly)} (h : Sound d ρ T) {w : ℕ}
     (hw : w < 2 ^ d) {p : Poly} (hp : Poly.eval ρ p = ρ w) : Sound d ρ (T.set w (some p)) := by
   refine ⟨VTree.complete_set d T w _ h.1, fun v hv q hq => ?_⟩
