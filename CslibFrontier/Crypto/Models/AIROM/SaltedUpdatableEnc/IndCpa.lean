@@ -52,7 +52,7 @@ unconditional `(P, T)`-`BF-ROM` bound
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped NNReal
 
 /-! ### Concrete and Asymptotic `IND$-CPA` Security Theorems -/
 

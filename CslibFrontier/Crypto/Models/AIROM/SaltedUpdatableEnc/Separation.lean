@@ -54,7 +54,7 @@ followed by closed non-vacuity and edge-case examples.
 namespace Cslib.Crypto.AIROM.SaltedUpdatableEnc
 
 open Cslib.Probability Cslib.ProbOracleComp
-open scoped NNReal Probability
+open scoped Probability
 
 /-! ### Unsalted Oracle-Table Encoding and Membership Test -/
 
