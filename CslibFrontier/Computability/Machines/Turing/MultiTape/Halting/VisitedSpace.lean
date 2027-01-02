@@ -49,7 +49,8 @@ theorem primrec_simSpace :
   have hclock : Primrec fun p : ((Desc × List ℕ × ℕ) × ℕ) × ℕ =>
       (p.1.1.1, p.1.1.2.1, p.2) :=
     Primrec.pair (Primrec.fst.comp (Primrec.fst.comp Primrec.fst))
-      (Primrec.pair (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.fst))) Primrec.snd)
+      (Primrec.pair (Primrec.fst.comp (Primrec.snd.comp (Primrec.fst.comp Primrec.fst)))
+        Primrec.snd)
   have hcfg := Primrec.fst.comp (primrec_stepOut_iterate.comp hclock)
   have htape := (Primrec.list_getD Tape.blank).comp (primrec_scfg_workTapes.comp hcfg)
     (Primrec.snd.comp Primrec.fst)
