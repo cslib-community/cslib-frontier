@@ -23,8 +23,6 @@ inequality on the common support. The choice of scale balances the two budgets.
 
 ## Main results
 
-* `weighted_test_le` uses only the moment on accepted mass and accounts explicitly
-  for points outside the ideal support.
 * `acceptance_le_exp_of_moment` gives the finite strong converse upper bound at a
   fixed order greater than one, assuming the moment and ideal acceptance bounds.
 
@@ -70,7 +68,7 @@ variable {X : Type*} [Fintype X] {α : ℝ}
 /-- For any log scale `s`, bound the accepted real mass on the ideal support by
 a weighted moment and the ideal accepted mass. The weights need only be nonnegative.
 The omitted real mass at `Q x = 0` must be counted separately. -/
-theorem weighted_test_le (hα : 1 < α) (P Q : X → ℝ≥0) (φ : X → ℝ)
+private theorem weighted_test_le (hα : 1 < α) (P Q : X → ℝ≥0) (φ : X → ℝ)
     (hφ : ∀ x, 0 ≤ φ x) (s : ℝ) :
     α * (∑ x, if Q x = 0 then 0 else φ x * (P x : ℝ)) ≤
       Real.exp ((1 - α) * s) * (∑ x, φ x * ((P x : ℝ) ^ α * (Q x : ℝ) ^ (1 - α))) +
@@ -91,9 +89,9 @@ theorem weighted_test_le (hα : 1 < α) (P Q : X → ℝ≥0) (φ : X → ℝ)
   linarith only [mul_le_mul_of_nonneg_left h hx]
 
 /-- If the order-`α` moment grows at most as `exp ((α - 1) n d)` and ideal acceptance
-is at most `exp (-n r)`, the real acceptance probability decays exponentially for
+is at most `exp (-n r)`, the accepted real mass decays exponentially for
 `r > d`. The support condition excludes acceptance of positive real mass at an
-ideal zero. No independence of observations or normalization of the rows is needed. -/
+ideal zero. With normalized rows the accepted masses are probabilities. -/
 theorem acceptance_le_exp_of_moment (hα : 1 < α) (n : ℕ) (r d : ℝ)
     (P Q : X → ℝ≥0) (φ : X → ℝ) (hφ : ∀ x, φ x ∈ Set.Icc (0 : ℝ) 1)
     (hsupp : ∀ x, Q x = 0 → φ x * (P x : ℝ) = 0)

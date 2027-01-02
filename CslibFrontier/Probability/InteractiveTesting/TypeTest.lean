@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Probability.InteractiveTesting.Projection
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Probability.InteractiveTesting.Projection
 
 /-!
 # A serial test against history-dependent laws
@@ -21,7 +22,7 @@ The score product then has mean at most one. On the chosen type it is constant.
 
 ## Main result
 
-* `typeTest_le` bounds the acceptance probability for an arbitrary event of
+* `typeTest_le` bounds the total path weight of any set of
   strings with the prescribed empirical law. Expressing that law by its action
   on test functions also handles zero frequencies and an empty horizon.
 -/
@@ -36,7 +37,7 @@ variable {X : Type*} [Fintype X] {n : ℕ}
 
 /-- A possibly different row of nonnegative weights after each prefix, with row
 sums at most one, induces path weights of total mass at most one. -/
-theorem sum_prod_causal_le_one {f : (Fin n → X) → Fin n → X → ℝ}
+private theorem sum_prod_causal_le_one {f : (Fin n → X) → Fin n → X → ℝ}
     (hf : ∀ s i x, 0 ≤ f s i x)
     (hpast : ∀ s t i, (∀ j < i, s j = t j) → f s i = f t i)
     (hsum : ∀ s i, ∑ x, f s i x ≤ 1) :
@@ -78,10 +79,11 @@ private theorem score_prod_eq {w p : X → ℝ} {s : Fin n → X} (hw : ∀ x, 0
   rw [← h (fun x => Real.log (w x / p x)), Real.exp_sum]
   exact prod_congr rfl fun i _ => (Real.exp_log (div_pos (hs i) (hp _ (hs i)))).symm
 
-/-- Any set of paths with empirical law `w` has probability at most the exponential
+/-- Any set of paths with empirical law `w` has total weight at most the exponential
 of minus the sample size times the empirical log-score mean. The competing row `q`
 may depend arbitrarily on previous letters. Only the segment from `p` toward each
-such row is needed. This is the ideal acceptance bound for the serial type test. -/
+such row is needed. When all rows of `q` are normalized, the weight is the ideal
+acceptance probability for the serial type test. -/
 theorem typeTest_le {w p : X → ℝ} {q : (Fin n → X) → Fin n → X → ℝ}
     (hw : ∀ x, 0 ≤ w x) (h₁ : ∑ x, w x = 1) (hp : ∀ x, 0 < w x → 0 < p x)
     (hq : ∀ s i x, 0 ≤ q s i x)
