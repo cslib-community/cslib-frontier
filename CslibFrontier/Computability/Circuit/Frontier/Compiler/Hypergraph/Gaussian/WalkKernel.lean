@@ -265,14 +265,28 @@ theorem edist_le_of_walkMax_ne_zero {r : ℕ} {θ : ℝ} :
         _ = ((m + 1 : ℕ) : ℕ∞) := by push_cast; rfl
 
 open Classical in
+private noncomputable def edgeBoundaryFiber (r : ℕ) (θ : ℝ) (m : ℕ)
+    (prev x : BipNode c K₀) : Finset (HyperNode c) :=
+  Finset.univ.filter fun z =>
+    bipAdj c K₀ prev x ∧
+    walkMax c K₀ r θ m prev z < walkMax c K₀ r θ (m + 1) prev z ∧
+    walkMax c K₀ r θ (m + 1) prev z = stepWeight c K₀ r θ prev x * walkMax c K₀ r θ m x z
+
 /-- Non-backtracking edge-step boundary mass: coordinates `z` at which `walkMax (m + 1) prev z`
 strictly improves over `walkMax m prev z` via the first step `prev → x`. -/
 private noncomputable def edgeBoundaryMass (r : ℕ) (θ : ℝ) (m : ℕ) (prev x : BipNode c K₀) : ℝ :=
-  ∑ z ∈ Finset.univ.filter (fun z : HyperNode c =>
-      bipAdj c K₀ prev x ∧
-      walkMax c K₀ r θ m prev z < walkMax c K₀ r θ (m + 1) prev z ∧
-      walkMax c K₀ r θ (m + 1) prev z = stepWeight c K₀ r θ prev x * walkMax c K₀ r θ m x z),
+  ∑ z ∈ edgeBoundaryFiber c K₀ r θ m prev x,
     walkMax c K₀ r θ m x z ^ 2 / √(bipBranch c K₀ r x : ℝ)
+
+private theorem sum_sq_edgeBoundaryFiber (r : ℕ) (θ : ℝ) (m : ℕ) (x y : BipNode c K₀) :
+    ∑ z ∈ edgeBoundaryFiber c K₀ r θ m x y, walkMax c K₀ r θ (m + 1) x z ^ 2 =
+      (θ ^ 2 / √(bipBranch c K₀ r x : ℝ)) * edgeBoundaryMass c K₀ r θ m x y := by
+  classical
+  rw [edgeBoundaryMass, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun z hz => ?_
+  rw [edgeBoundaryFiber, Finset.mem_filter] at hz
+  rw [hz.2.2.2, mul_pow, stepWeight_sq]
+  ring
 
 private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost r) {θ : ℝ}
     (hθ0 : 0 < θ) (hθ1 : θ ≤ 1) :
@@ -297,20 +311,15 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
   | m + 1, prev, x => by
     classical
     by_cases hpx : bipAdj c K₀ prev x
-    · let S := Finset.univ.filter fun z : HyperNode c =>
-        bipAdj c K₀ prev x ∧
-        walkMax c K₀ r θ (m + 1) prev z < walkMax c K₀ r θ (m + 2) prev z ∧
-        walkMax c K₀ r θ (m + 2) prev z =
-          stepWeight c K₀ r θ prev x * walkMax c K₀ r θ (m + 1) x z
+    · let S := edgeBoundaryFiber c K₀ r θ (m + 1) prev x
       let N : Finset (BipNode c K₀) := Finset.univ.filter fun y => bipAdj c K₀ x y ∧ y ≠ prev
-      let Fy (y : BipNode c K₀) : Finset (HyperNode c) := Finset.univ.filter fun z =>
-        bipAdj c K₀ x y ∧
-        walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 1) x z ∧
-        walkMax c K₀ r θ (m + 1) x z = stepWeight c K₀ r θ x y * walkMax c K₀ r θ m y z
+      let Fy := edgeBoundaryFiber c K₀ r θ m x
       have hsub : S ⊆ N.biUnion Fy := by
         intro z hz
-        have hlt2 := (Finset.mem_filter.mp hz).2.2.1
-        have heq2 := (Finset.mem_filter.mp hz).2.2.2
+        dsimp only [S] at hz
+        rw [edgeBoundaryFiber, Finset.mem_filter] at hz
+        have hlt2 := hz.2.2.1
+        have heq2 := hz.2.2.2
         have hlt1 : walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 1) x z := by
           by_contra! hle
           have hstep := step_mul_walkMax_le c K₀ r θ m hpx z
@@ -333,19 +342,9 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
       have hterm (y : BipNode c K₀) :
           ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) ≤
             (θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * θ ^ (2 * m) := by
-        have hrew : ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) =
-            (θ ^ 2 / (bipBranch c K₀ r x : ℝ)) * edgeBoundaryMass c K₀ r θ m x y := by
-          rw [edgeBoundaryMass, Finset.mul_sum]
-          refine Finset.sum_congr rfl fun z hz => ?_
-          have heq1 := (Finset.mem_filter.mp hz).2.2.2
-          rw [heq1, mul_pow, stepWeight_sq]
-          have hsx_ne : √(bipBranch c K₀ r x : ℝ) ≠ 0 := (sqrt_pos.mpr hbr_pos).ne'
-          have hsy_ne : √(bipBranch c K₀ r y : ℝ) ≠ 0 :=
-            (sqrt_pos.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr y)).ne'
-          field_simp
-          rw [sq_sqrt hbr_pos.le]
-          ring
-        rw [hrew]
+        dsimp only [Fy]
+        rw [← Finset.sum_div, sum_sq_edgeBoundaryFiber,
+          mul_div_right_comm, div_div, ← sq, sq_sqrt hbr_pos.le]
         exact mul_le_mul_of_nonneg_left (edgeBoundaryMass_le hr hfan hθ0 hθ1 m x y) (by positivity)
       calc edgeBoundaryMass c K₀ r θ (m + 1) prev x
           ≤ ∑ z ∈ N.biUnion Fy, walkMax c K₀ r θ (m + 1) x z ^ 2 / √(bipBranch c K₀ r x : ℝ) :=
@@ -363,7 +362,8 @@ private theorem edgeBoundaryMass_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMo
             have hne := hbr_pos.ne'
             field_simp
             ring
-    · simp only [edgeBoundaryMass, hpx, false_and, Finset.filter_false, Finset.sum_empty]
+    · simp only [edgeBoundaryMass, edgeBoundaryFiber, hpx, false_and, Finset.filter_false,
+        Finset.sum_empty]
       positivity
 
 /-- **Non-backtracking boundary-mass bound:** for every `x : BipNode c K₀` and `m : ℕ`, the sum of
@@ -377,10 +377,7 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
       (max (r + 1) K₀ : ℝ) * θ ^ (2 * (m + 1)) := by
   classical
   let N : Finset (BipNode c K₀) := Finset.univ.filter (bipAdj c K₀ x)
-  let Fy (y : BipNode c K₀) : Finset (HyperNode c) := Finset.univ.filter fun z =>
-    bipAdj c K₀ x y ∧
-    walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 1) x z ∧
-    walkMax c K₀ r θ (m + 1) x z = stepWeight c K₀ r θ x y * walkMax c K₀ r θ m y z
+  let Fy := edgeBoundaryFiber c K₀ r θ m x
   have hsub : (Finset.univ.filter fun z =>
       walkMax c K₀ r θ m x z < walkMax c K₀ r θ (m + 1) x z) ⊆ N.biUnion Fy := by
     intro z hz
@@ -392,21 +389,12 @@ theorem sum_sq_walkMax_strict_le {r : ℕ} (hr : 2 ≤ r) (hfan : c.FanInAtMost 
     one_le_sqrt.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr x)
   have hterm (y : BipNode c K₀) :
       ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2 ≤ θ ^ (2 * (m + 1)) := by
-    calc ∑ z ∈ Fy y, walkMax c K₀ r θ (m + 1) x z ^ 2
-        ≤ ∑ z ∈ Fy y, θ ^ 2 * (walkMax c K₀ r θ m y z ^ 2 / √(bipBranch c K₀ r y : ℝ)) := by
-          refine Finset.sum_le_sum fun z hz => ?_
-          have heq := (Finset.mem_filter.mp hz).2.2.2
-          rw [heq, mul_pow, stepWeight_sq]
-          have hby_pos : (0 : ℝ) < √(bipBranch c K₀ r y : ℝ) :=
-            sqrt_pos.mpr (by exact_mod_cast one_le_bipBranch c K₀ hr y)
-          calc θ ^ 2 / (√(bipBranch c K₀ r x : ℝ) * √(bipBranch c K₀ r y : ℝ)) *
-                walkMax c K₀ r θ m y z ^ 2
-              = (θ ^ 2 / √(bipBranch c K₀ r x : ℝ)) *
-                (walkMax c K₀ r θ m y z ^ 2 / √(bipBranch c K₀ r y : ℝ)) := by ring
-            _ ≤ θ ^ 2 * (walkMax c K₀ r θ m y z ^ 2 / √(bipBranch c K₀ r y : ℝ)) := by
-                gcongr
-                exact div_le_self (by positivity) h1_br
-      _ = θ ^ 2 * edgeBoundaryMass c K₀ r θ m x y := by rw [← Finset.mul_sum, edgeBoundaryMass]
+    dsimp only [Fy]
+    rw [sum_sq_edgeBoundaryFiber]
+    calc _ ≤ θ ^ 2 * edgeBoundaryMass c K₀ r θ m x y :=
+          mul_le_mul_of_nonneg_right (div_le_self (sq_nonneg θ) h1_br) (by
+            unfold edgeBoundaryMass
+            exact Finset.sum_nonneg fun _ _ => div_nonneg (sq_nonneg _) (sqrt_nonneg _))
       _ ≤ θ ^ 2 * θ ^ (2 * m) :=
           mul_le_mul_of_nonneg_left (edgeBoundaryMass_le c K₀ hr hfan hθ0 hθ1 m x y) (sq_nonneg θ)
       _ = θ ^ (2 * (m + 1)) := by ring
