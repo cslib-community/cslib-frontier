@@ -30,6 +30,7 @@ import Mathlib.Algebra.Field.ZMod
 import Mathlib.RingTheory.Filtration
 import Mathlib.RingTheory.Finiteness.Nakayama
 import Mathlib.RingTheory.IntegralClosure.GoingDown
+import Mathlib.RingTheory.MvPolynomial.Ideal
 import Mathlib.RingTheory.NoetherNormalization
 import Mathlib.RingTheory.Polynomial.RationalRoot
 
@@ -469,69 +470,17 @@ private theorem isStrictPrimeChain_mvPolynomial_length_le {K : Type u} [Field K]
     simp only [List.length_map, List.length_cons] at hle_r ⊢
     omega
 
-private theorem monomial_eq_X_mul_sub {R : Type u} [CommRing R] {σ : Type*}
-    (α : σ →₀ ℕ) (a : R) (i : σ) (hα : 0 < α i) :
-    MvPolynomial.monomial α a =
-      MvPolynomial.X i * MvPolynomial.monomial (α - Finsupp.single i 1) a := by
-  classical
-  change MvPolynomial.monomial α a =
-    MvPolynomial.monomial (Finsupp.single i 1) 1 *
-      MvPolynomial.monomial (α - Finsupp.single i 1) a
-  rw [MvPolynomial.monomial_mul_monomial, one_mul]
-  refine congrArg (fun β => MvPolynomial.monomial β a) (Finsupp.ext fun j => ?_)
-  simp only [FunLike.coe_add, Finsupp.coe_tsub, Pi.add_apply, Pi.sub_apply, Finsupp.single_apply]
-  split_ifs with h
-  · subst h; omega
-  · simp
-
 private theorem span_X_eq_ker_aeval {K : Type u} [Field K] {n : ℕ}
     (S : Fin n → Prop) [DecidablePred S] :
     Ideal.span {MvPolynomial.X (R := K) i | (i : Fin n) (_ : S i)} =
       RingHom.ker (MvPolynomial.aeval (R := K)
         (fun i : Fin n =>
           if S i then (0 : MvPolynomial (Fin n) K) else MvPolynomial.X i)).toRingHom := by
-  let I : Ideal (MvPolynomial (Fin n) K) :=
-    Ideal.span {MvPolynomial.X (R := K) i | (i : Fin n) (_ : S i)}
-  let π : MvPolynomial (Fin n) K →ₐ[K] MvPolynomial (Fin n) K :=
-    MvPolynomial.aeval fun i : Fin n => if S i then 0 else MvPolynomial.X i
-  apply le_antisymm
-  · rw [Ideal.span_le]
-    rintro f ⟨i, hi, rfl⟩
-    change π (MvPolynomial.X i) = 0
-    simp [π, hi]
-  · intro f hf
-    have hsub : f - π f ∈ I := by
-      clear hf
-      induction f using MvPolynomial.induction_on' with
-      | monomial α a =>
-        by_cases hex : ∃ i : Fin n, S i ∧ 0 < α i
-        · obtain ⟨i, hi, hαi⟩ := hex
-          have hπ0 : π (MvPolynomial.monomial α a) = 0 := by
-            rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-              map_prod]
-            have hfac0 : π (MvPolynomial.X i ^ α i) = 0 := by
-              rw [map_pow]; simp only [π, MvPolynomial.aeval_X, hi, ↓reduceIte]
-              exact zero_pow (Nat.ne_of_gt hαi)
-            rw [Finset.prod_eq_zero (Finset.mem_univ i) hfac0, mul_zero]
-          rw [hπ0, sub_zero, monomial_eq_X_mul_sub α a i hαi]
-          exact Ideal.mul_mem_right _ _ (Ideal.subset_span ⟨i, hi, rfl⟩)
-        · push Not at hex
-          have hπ_id : π (MvPolynomial.monomial α a) = MvPolynomial.monomial α a := by
-            rw [MvPolynomial.monomial_eq, map_mul, Finsupp.prod_fintype _ _ (fun _ => pow_zero _),
-              map_prod, show π (MvPolynomial.C a) = MvPolynomial.C a by simp [π]]
-            congr 1
-            refine Finset.prod_congr rfl fun i _ => ?_
-            rw [map_pow]
-            by_cases hi : S i
-            · simp [Nat.eq_zero_of_le_zero (hex i hi)]
-            · simp [π, hi]
-          rw [hπ_id, sub_self]
-          exact I.zero_mem
-      | add p q hp hq =>
-        rw [map_add, show p + q - (π p + π q) = (p - π p) + (q - π q) by ring]
-        exact I.add_mem hp hq
-    rw [show π f = 0 from hf, sub_zero] at hsub
-    exact hsub
+  have h := MvPolynomial.span_X_image_eq_ker_aeval_ite_mem (R := K) {i : Fin n | S i}
+  convert h using 2
+  · ext f; simp [Set.mem_image]
+  · refine congrArg AlgHom.toRingHom (congrArg (MvPolynomial.aeval (R := K)) ?_)
+    funext i; by_cases hi : S i <;> simp [hi]
 
 private theorem coordinate_chain_isStrictPrimeChain {K : Type u} [Field K] (n : ℕ) :
     IsStrictPrimeChain (MvPolynomial (Fin n) K)
@@ -541,10 +490,11 @@ private theorem coordinate_chain_isStrictPrimeChain {K : Type u} [Field K] (n : 
     Ideal.span {MvPolynomial.X i | (i : Fin n) (_ : i.val < k.val)}
   refine ⟨by simp, fun Q hQ => ?_, fun i j hij => ?_⟩
   · obtain ⟨k, rfl⟩ := List.mem_ofFn.mp hQ
-    change (P k).IsPrime
-    dsimp only [P]
-    rw [span_X_eq_ker_aeval (fun idx : Fin n => idx.val < k.val)]
-    exact RingHom.ker_isPrime _
+    have hset : {MvPolynomial.X (R := K) i | (i : Fin n) (_ : i.val < k.val)} =
+        MvPolynomial.X '' {i : Fin n | i.val < k.val} := by
+      ext f; simp [Set.mem_image]
+    simpa only [hset] using
+      MvPolynomial.span_X_image_isPrime (R := K) {i : Fin n | i.val < k.val}
   · simp only [List.getElem_ofFn]
     have hij' : i.val < j.val := hij
     change P ⟨i.val, by simpa using i.isLt⟩ < P ⟨j.val, by simpa using j.isLt⟩
