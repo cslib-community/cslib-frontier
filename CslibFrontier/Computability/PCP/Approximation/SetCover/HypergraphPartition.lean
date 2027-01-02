@@ -25,7 +25,9 @@ This module publicly re-exports
 establishes the asymptotic parameter selector (`explicitParams`, `explicitThreshold`) and tight
 logarithmic universe bounds (`explicitPartitionSystem_asymptotic`) for the explicit three-stage
 hypergraph partition system `B(u, L, D, ℓ)` ([Feige1998]; [Moshkovitz2015], Lemma 4.9;
-[DinurSteurer2014], Definition 6.5).
+[DinurSteurer2014], Definition 6.5). It serves as an intermediate gadget and asymptotic-bound
+building block toward `(1 - α) ln N` Set Cover inapproximability reductions rather than a
+standalone Set Cover inapproximability theorem.
 
 Once `ℓ ≥ explicitThreshold L D s`, `1 ≤ s`, and `8 * s ≤ D`, the explicit construction over
 `[0, T₁) × [0, P^{2m}) × [0, u₁^b)` has universe size `u = explicitSize (explicitParams L D s ℓ)`
@@ -462,8 +464,8 @@ theorem explicitParams_separates {L D s ℓ : ℕ} (hs : 1 ≤ s) (hD : 2 ≤ D)
   have hmμ : 2 * (m : ℝ) ≤ 3 * μ := by
     have : (1 : ℝ) ≤ 3072 * (s : ℝ) ^ 2 := by cast_nlinarith only [hs]
     nlinarith [Nat.cast_nonneg (α := ℝ) m]
-  exact explicitPartitionSystem_separates p hD hb_pos (Nat.succ_le_succ (Nat.zero_le _)) le_rfl
-    hmμ ha_pos (le_of_eq (add_sub_cancel _ _)) htail
+  exact explicitPartitionSystem_separates p hD hb_pos le_rfl hmμ ha_pos
+    (le_of_eq (add_sub_cancel _ _)) htail
 
 private theorem explicitParams_log_rD_small {L D s ℓ : ℕ} (hs : 1 ≤ s) (hD : 1 ≤ D)
     (hℓ : explicitThreshold L D s ≤ ℓ) :
@@ -593,5 +595,20 @@ private example :
     let p := explicitParams 10 32 4 100
     p.numPartitions = 10 ∧ p.numParts = 32 ∧ p.target = 100 ∧ 0 < explicitSize p :=
   ⟨rfl, rfl, rfl, explicitSize_pos (by decide)⟩
+
+-- Non-vacuity check: `explicitPartitionSystem_asymptotic` instantiates at `L = 10, D = 16, s = 2`.
+private example :
+    let L := 10
+    let D := 16
+    let s := 2
+    let ℓ := explicitThreshold L D s
+    let p := explicitParams L D s ℓ
+    let r := stage1Bound L ℓ
+    (explicitPartitionSystem p (by decide)).Separates ℓ ∧
+      (ℓ : ℝ) / (D : ℝ) ≤ Real.log (explicitSize p) ∧
+      (1 - 1 / (s : ℝ)) * (D : ℝ) * Real.log (explicitSize p) ≤ (ℓ : ℝ) ∧
+      (r * D) ^ min r p.bucketCap ≤ explicitSize p ∧
+      stage3Size r D p.bucketCap ≤ explicitSize p :=
+  explicitPartitionSystem_asymptotic (by decide) (by decide) le_rfl
 
 end Cslib.PCP

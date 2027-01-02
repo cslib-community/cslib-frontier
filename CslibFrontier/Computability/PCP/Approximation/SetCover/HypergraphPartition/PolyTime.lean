@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Problems.SetCover
 public import CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BaseDigits
@@ -20,14 +21,19 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Explicit hypergraph partition systems: polynomial-time certificates
 
-This module certifies multi-tape Turing-machine polynomial-time computability
+This module defines the `SetSystem` materialization (`HypergraphPartitionSystem.toSetSystem`) and
+certifies multi-tape Turing-machine polynomial-time computability
 (`Turing.MultiTapeTM.ComputableInPolyTime`) for every stage of the explicit three-stage hypergraph
 partition system defined in
 `CslibFrontier.Computability.PCP.Approximation.SetCover.HypergraphPartition.Core`, together with
-the fuel-capped `SetSystem` encoder `explicitPartitionSetSystemCapped`.
+the fuel-capped `SetSystem` encoder `explicitPartitionSetSystemCapped`. It serves as an
+intermediate polynomial-time gadget layer toward `(1 - α) ln N` Set Cover inapproximability
+reductions rather than a standalone Set Cover inapproximability theorem.
 
 ## Main definitions
 
+* `Cslib.PCP.HypergraphPartitionSystem.toSetSystem`: `SetSystem` materialization of a hypergraph
+  partition system.
 * `Cslib.PCP.explicitPartitionSetSystemCapped`: fuel-bounded polynomial-time `SetSystem` encoder.
 * `Cslib.PCP.encTupleList`, `Cslib.PCP.encUnaryTable`, `Cslib.PCP.encStage3Input`: named framed
   unary encodings shared with downstream Set Cover reductions.
@@ -47,8 +53,8 @@ the fuel-capped `SetSystem` encoder `explicitPartitionSetSystemCapped`.
 
 Reuses in-repo multi-tape polynomial-time libraries by Christian Reitwiessner, Samuel Schlesinger,
 Erik Demaine, Karn Seth, Phillipp Schoppmann, Vincent Liew, Anton Kovsharov, and OpenAI
-(`FoldBounds.lean`, `BaseDigits.lean`, `BinaryDiv.lean`, `BinaryLog.lean`, `Prime.lean`,
-`Encodings.Length`, `Encodings.List.Size`, `Polynomial.Automation`, `EncLen.lean`,
+(`SetCover.lean`, `FoldBounds.lean`, `BaseDigits.lean`, `BinaryDiv.lean`, `BinaryLog.lean`,
+`Prime.lean`, `Encodings.Length`, `Encodings.List.Size`, `Polynomial.Automation`, `EncLen.lean`,
 `PolyTime.lean`).
 
 * [I. Dinur, D. Steurer, *Analytical approach to parallel repetition*][DinurSteurer2014]
@@ -63,7 +69,27 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 namespace Cslib.PCP
 
-/-! ### Fuel-capped `SetSystem` materialization and named encodings -/
+/-! ### `SetSystem` materialization and named encodings -/
+
+namespace HypergraphPartitionSystem
+
+/-- Materialize `P` as a `Cslib.Complexity.SetSystem` with ground `[0, P.size)` and blocks
+`{x < P.size | P.part x i = j}` for `i < P.numPartitions`, `j < P.numParts`. -/
+def toSetSystem (P : HypergraphPartitionSystem) : Cslib.Complexity.SetSystem :=
+  ⟨List.range P.size,
+    (List.range P.numPartitions).flatMap fun i =>
+      (List.range P.numParts).map fun j =>
+        (List.range P.size).filter fun x => decide (P.part x i = j)⟩
+
+/-- Defining equation for `HypergraphPartitionSystem.toSetSystem`. -/
+theorem toSetSystem_eq (P : HypergraphPartitionSystem) :
+    P.toSetSystem =
+      ⟨List.range P.size,
+        (List.range P.numPartitions).flatMap fun i =>
+          (List.range P.numParts).map fun j =>
+            (List.range P.size).filter fun x => decide (P.part x i = j)⟩ := by rfl
+
+end HypergraphPartitionSystem
 
 /-- Fuel-capped `SetSystem` materialization of the three-stage explicit partition system. -/
 def explicitPartitionSetSystemCapped (p : PartitionParams) (M : ℕ) : Cslib.Complexity.SetSystem :=
@@ -819,13 +845,24 @@ end
 
 namespace Cslib.PCP
 
--- Non-vacuity check: capped `SetSystem` materialization respects the universe cap on a concrete
--- input.
+-- Non-vacuity check: capped `SetSystem` materialization respects the universe cap and matches
+-- `(explicitPartitionSystem p hD).toSetSystem` once the cap dominates the construction sizes.
 private example :
     let p : PartitionParams := ⟨4, 3, 2, 1, 1, 1⟩
-    (explicitPartitionSetSystemCapped p 5).ground.length ≤ 5 := by
-  dsimp only
-  rw [explicitPartitionSetSystemCapped_eq_def]
-  simp
+    let r := stage1Bound p.numPartitions p.target
+    let M :=
+      max (max ((r * p.numParts) ^ min r p.bucketCap) (stage3Size r p.numParts p.bucketCap))
+        (max (explicitSize p) p.numPartitions)
+    (explicitPartitionSetSystemCapped p 5).ground.length ≤ 5 ∧
+      explicitPartitionSetSystemCapped p M =
+        (explicitPartitionSystem p (by decide)).toSetSystem := by
+  refine ⟨?_, ?_⟩
+  · rw [explicitPartitionSetSystemCapped_eq_def]
+    simp
+  · exact explicitPartitionSetSystemCapped_eq (by decide)
+      ((le_max_left _ _).trans (le_max_left _ _))
+      ((le_max_right _ _).trans (le_max_left _ _))
+      ((le_max_left _ _).trans (le_max_right _ _))
+      ((le_max_right _ _).trans (le_max_right _ _))
 
 end Cslib.PCP
