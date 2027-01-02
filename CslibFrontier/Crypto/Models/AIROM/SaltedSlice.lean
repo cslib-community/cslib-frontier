@@ -599,7 +599,9 @@ public theorem sum_evalFlag_le {α : Type} [Fintype K] [DecidableEq Salt] [Decid
         have ihq := ih (H (qa, qk, qx))
         cast_linarith
 
-private theorem sum_toReal_extend_eq {D R X : Type}
+/-- Expectation invariance under re-sampling an unfixed injective slice of `O.toPMF` via
+`Function.extend`. -/
+public theorem sum_toReal_extend_eq {D R X : Type}
     [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] [Fintype X] [DecidableEq X]
     {P : ℕ} (O : BitFixingOracle D R P) {e : X → D} (he : Function.Injective e)
     (hfree : ∀ x : X, e x ∉ O.fixed) (g : (D → R) → ℝ) :

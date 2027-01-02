@@ -30,9 +30,10 @@ In contrast, for `Period = Fin 2`, `PKt = Bool`, `R = C = BitString 2`, `K = Bit
 `kiIdealGame` and `kiLRGame`.
 
 Closed `private example` witnesses at the bottom of the file exercise scheme correctness
-(`kiApplyUpdate`, `kiKeyUpdate`, `kiDecrypt`, `kiEncrypt`) and the five `bfromGame` hit/OWF
+(`kiApplyUpdate`, `kiKeyUpdate`, `kiDecrypt`, `kiEncrypt`), the five `bfromGame` hit/OWF
 experiments (`kiSeedHitExp`, `kiPostHitExp`, `kiInvertExp`, `kiPostInvertExp`,
-`kiSinglePeriodOWFExp`) at `T = 1` without corruption queries. (The four `AI-ROM` PKE security
+`kiSinglePeriodOWFExp`) at `T = 1` without corruption queries, and a separate `.corrupt` witness
+exercising both `kiPreLoop` and `kiPostLoop` corruption branches. (The four `AI-ROM` PKE security
 games `kiRealGame`, `kiIdealGame`, `kiUniformGame`, and `kiLRGame` are instantiated at `T = 0` in
 `salted_vs_unsalted_key_insulated_pke_separation`.)
 -/
@@ -97,7 +98,7 @@ private theorem succProb_unsalted_realSel_eq
     [Fintype Period] [DecidableEq Period] [Fintype PKt] [DecidableEq PKt]
     [Fintype R] [Nonempty R] [DecidableEq R] [Fintype C] [DecidableEq C]
     (derivePK : BitString kLen → PKt) {f : PKt → R → C} (hm : mLen + 1 ≤ kLen)
-    (hinj : ∀ pk' : PKt, Function.Injective (f pk'))
+    (hinj : ∀ s : BitString kLen, Function.Injective (f (derivePK s)))
     (sel : Req → BitString (mLen + 1)) (q : ℕ) (t0 : Period) (req : Req)
     (hS : Fintype.card PKt * Fintype.card C ≤ S) :
     (Game.succProbability (airomGame (kiRealSelExp derivePK f hm sel q)
@@ -131,7 +132,9 @@ private theorem succProb_unsalted_realSel_eq
         (BitString.fintypeEncodingOfCardLe (PKt × C → Bool) (card_table_le hS)).injective _
     have htbl : unsaltedKITable f t0 H hk (pk t0, f (pk t0) r) =
         H (Sum.inr ((), t0, pk t0, r)) ⟨0, hk⟩ := by
-      simp [unsaltedKITable, Function.leftInverse_invFun (hinj _) r]
+      have hlinv : Function.invFun (f (pk t0)) (f (pk t0) r) = r :=
+        Function.leftInverse_invFun (hinj (kiEpochKey H () sk t0)) r
+      simp [unsaltedKITable, hlinv]
     have hbit : (sel req + truncBits hm (H (Sum.inr ((), t0, pk t0, r)))) 0 =
         xor (sel req 0) (H (Sum.inr ((), t0, pk t0, r)) ⟨0, hk⟩) := rfl
     dsimp only [pk, tbl] at hinv htbl hbit
@@ -223,7 +226,7 @@ public theorem advantage_unsaltedKITableAdversary_realIdeal_eq
     [Fintype Period] [DecidableEq Period] [Fintype PKt] [DecidableEq PKt]
     [Fintype R] [Nonempty R] [DecidableEq R] [Fintype C] [DecidableEq C]
     (derivePK : BitString kLen → PKt) {f : PKt → R → C} (hm : mLen + 1 ≤ kLen)
-    (hinj : ∀ pk' : PKt, Function.Injective (f pk')) (q : ℕ) (t0 : Period)
+    (hinj : ∀ s : BitString kLen, Function.Injective (f (derivePK s))) (q : ℕ) (t0 : Period)
     (hS : Fintype.card PKt * Fintype.card C ≤ S) :
     (Game.advantage
       (kiRealGame derivePK f hm q
@@ -253,8 +256,7 @@ public theorem advantage_unsaltedKITableAdversary_realUniform_eq
     [Fintype Period] [DecidableEq Period] [Fintype PKt] [DecidableEq PKt]
     [Fintype R] [Nonempty R] [DecidableEq R] [Fintype C] [DecidableEq C] [Nonempty C]
     (derivePK : BitString kLen → PKt) {f : PKt → R → C} (hm : mLen + 1 ≤ kLen)
-    (hbij : ∀ s : BitString kLen, Function.Bijective (f (derivePK s)))
-    (hinj : ∀ pk' : PKt, Function.Injective (f pk')) (q : ℕ) (t0 : Period)
+    (hbij : ∀ s : BitString kLen, Function.Bijective (f (derivePK s))) (q : ℕ) (t0 : Period)
     (hS : Fintype.card PKt * Fintype.card C ≤ S) :
     (Game.advantage
       (kiRealGame derivePK f hm q
@@ -297,7 +299,8 @@ public theorem advantage_unsaltedKITableAdversary_realUniform_eq
               hS).preprocess H) q () (fun t => f (derivePK (g t)) r) u _
             fun _ _ _ _ => rfl).symm))))
   rw [hunif]
-  exact advantage_unsaltedKITableAdversary_realIdeal_eq derivePK hm hinj q t0 hS
+  exact advantage_unsaltedKITableAdversary_realIdeal_eq derivePK hm
+    (fun s => (hbij s).injective) q t0 hS
 
 /-- **Unsalted Left-vs-Right IND-CPA Break.** Exact advantage `1` with `S >= |PKt| * |C|` bits and
 zero online RO queries. -/
@@ -306,7 +309,7 @@ public theorem advantage_unsaltedKITableAdversary_lr_eq
     [Fintype Period] [DecidableEq Period] [Fintype PKt] [DecidableEq PKt]
     [Fintype R] [Nonempty R] [DecidableEq R] [Fintype C] [DecidableEq C]
     (derivePK : BitString kLen → PKt) {f : PKt → R → C} (hm : mLen + 1 ≤ kLen)
-    (hinj : ∀ pk' : PKt, Function.Injective (f pk')) (q : ℕ) (t0 : Period)
+    (hinj : ∀ s : BitString kLen, Function.Injective (f (derivePK s))) (q : ℕ) (t0 : Period)
     (hS : Fintype.card PKt * Fintype.card C ≤ S) :
     (Game.advantage
       (kiLRGame derivePK f hm false q
@@ -411,14 +414,13 @@ public theorem salted_vs_unsalted_key_insulated_pke_separation :
         (kiLRGame derivePK flip (by decide : 1 ≤ 2) true 1 A) : ℝ) < 1 / 4) := by
   intro derivePK flip
   have hS : Fintype.card Bool * Fintype.card (BitString 2) ≤ 8 := by norm_num [BitString.card]
-  have hinj : ∀ pk' : Bool, Function.Injective (flip pk') := fun pk' =>
-    (sepFlip_bijective pk').injective
   have hbij : ∀ s : BitString 2, Function.Bijective (flip (derivePK s)) := fun s =>
     sepFlip_bijective (derivePK s)
+  have hinj : ∀ s : BitString 2, Function.Injective (flip (derivePK s)) := fun s =>
+    (hbij s).injective
   exact ⟨⟨hS, isQueryBounded_unsaltedKITableAdversary flip 0 _ hS,
     advantage_unsaltedKITableAdversary_realIdeal_eq derivePK (by decide : 1 ≤ 2) hinj 1 0 hS,
-    advantage_unsaltedKITableAdversary_realUniform_eq derivePK (by decide : 1 ≤ 2) hbij hinj 1 0
-      hS,
+    advantage_unsaltedKITableAdversary_realUniform_eq derivePK (by decide : 1 ≤ 2) hbij 1 0 hS,
     advantage_unsaltedKITableAdversary_lr_eq derivePK (by decide : 1 ≤ 2) hinj 1 0 hS⟩,
     fun A hA => sep_arith <| by
       simpa only [Nat.cast_ofNat] using airom_kiRealIdeal_zero_le (P := 4096) derivePK flip
@@ -578,5 +580,34 @@ private example :
     rw [witness_postInvert_eq_one, NNReal.coe_one, Fintype.card_fin, Nat.cast_ofNat] at h
     linarith
   exact ⟨hinv, witness_postInvert_eq_one, howf⟩
+
+/-- Closed witness exercising `.corrupt` branches in both `kiPreLoop` (corrupting period `1`
+before challenging period `0`) and `kiPostLoop` (corrupting period `1` after the challenge). -/
+private example :
+    let corruptB : KIOnline Unit Unit (Fin 2) Bool Unit Unit (Fin 3) Unit 1 1 :=
+      fun (_, _, msg) => match msg with
+      | none => pure (.corrupt 1 0)
+      | some (0, Sum.inl (some _)) => pure (.challenge 0 () 1)
+      | some (1, Sum.inr _) => pure (.corrupt 1 2)
+      | some (2, Sum.inl (some s)) => pure (.guess (s 0))
+      | _ => pure (.guess false)
+    let H : KIDomain Unit Unit (Fin 2) Bool Unit → BitString 1 := fun _ => fun _ => true
+    ProbComp.eval ((kiPreLoop (fun _ => pure (fun _ => true)) corruptB () (fun _ => false) 2 ∅ none
+      >>= fun res => match res with
+        | Sum.inl b => pure b
+        | Sum.inr (qRem, tStar, _, st) =>
+          kiPostLoop (fun _ => pure (fun _ => true)) corruptB () (fun _ => false) tStar qRem
+            (some (st, Sum.inr ⟨tStar, (), fun _ => false⟩))).run fun x => pure (H x)) =
+      PMF.pure true := by
+  intro corruptB H
+  rw [kiPreLoop]
+  simp only [corruptB, pure_bind]
+  rw [kiPreLoop]
+  simp only [pure_bind, Finset.mem_insert, Finset.notMem_empty, or_false,
+    show (0 : Fin 2) ≠ 1 by decide, ↓reduceIte]
+  rw [kiPostLoop]
+  simp only [pure_bind, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+  rw [kiPostLoop]
+  simp only [pure_bind, run_pure, ProbComp.eval_pure]
 
 end Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE

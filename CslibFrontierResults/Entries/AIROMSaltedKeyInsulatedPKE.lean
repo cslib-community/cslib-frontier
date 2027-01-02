@@ -156,9 +156,10 @@ register_result "airom-salted-key-insulated-pke-separation" where
   review := .recorded
   scope := "Zero-RO-query preprocessing table attack (unsaltedKITableAdversary, encoded via \
     BitString.fintypeEncodingOfCardLe) breaks Salt = Unit with exact advantage 1 / 2 \
-    (real-vs-ideal and IND$-CPA) and 1 (left-vs-right IND-CPA) whenever |PKt| * |C| <= S and f \
-    is injective. Concrete separation on Period = Fin 2, PKt = Bool, R = C = BitString 2, \
+    (real-vs-ideal and IND$-CPA) and 1 (left-vs-right IND-CPA) whenever |PKt| * |C| <= S and \
+    f (derivePK s) is injective (resp. bijective for IND$-CPA). Concrete separation on \
+    Period = Fin 2, PKt = Bool, R = C = BitString 2, \
     K = BitString 8, kLen = 2, mLen = 1, S = 8, q = 1, T = 0 contrasts Salt = Unit with \
     Salt = BitString 20 (< 1 / 4 for both kiRealGame vs. kiIdealGame and kiLRGame), accompanied \
-    by closed non-vacuity witnesses for scheme correctness and the five bfromGame hit/OWF \
-    experiments at T = 1 (without corruption queries)."
+    by closed non-vacuity witnesses for scheme correctness, the five bfromGame hit/OWF \
+    experiments at T = 1 (without corruption queries), and pre-/post-challenge .corrupt branches."

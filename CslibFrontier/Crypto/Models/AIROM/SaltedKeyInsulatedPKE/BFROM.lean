@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.Defs
-import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.QueryBounds
 import CslibFrontier.Crypto.Models.AIROM.SaltedKeyInsulatedPKE.SliceHybrids
 import CslibFrontier.Languages.Probabilistic.Oracle.Latch
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformEval
@@ -39,10 +36,10 @@ are charged only once before the triangle inequality through `kiIdealExp`, yield
 presampling to `(S, T)`-`AI-ROM`), with no decryption oracle (CPA, not CCA) and no helper
 master-key compromise. `T` is a per-invocation online RO query bound
 (`forall obs, (B obs).IsQueryBounded T`), yielding `(q + 2) * T` total RO queries across `q`
-adaptive corruptions plus pre- and post-challenge steps (not `T` total queries). `Pr[kiSeedHitExp]`
-as an unreduced `BF-ROM` seed-hitting probability against `f` (not reduced here to a standalone
-OWF or trapdoor-OWF assumption), and for `T >= 1` no adversary efficiency class or reduction
-efficiency certificate is formalized.
+adaptive corruptions plus pre- and post-challenge steps (not `T` total queries).
+`Pr[kiSeedHitExp]` is left as an unreduced `BF-ROM` seed-hitting probability against `f` (not
+reduced here to a standalone OWF or trapdoor-OWF assumption), and for `T >= 1` no adversary
+efficiency class or reduction efficiency certificate is formalized.
 -/
 
 namespace Cslib.Crypto.AIROM.SaltedKeyInsulatedPKE

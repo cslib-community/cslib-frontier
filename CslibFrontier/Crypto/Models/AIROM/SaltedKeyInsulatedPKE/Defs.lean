@@ -228,7 +228,7 @@ variable {Salt K Period PKt R C State Req : Type} {kLen mLen : ℕ}
   pure fun t => v (Fintype.equivFin Period t)
 
 /-- Running `kiQueryAllVecM` on fixed oracle `H` returns `i |-> kiPublicKey H a sk* (ts i)`. -/
-@[simp] public theorem run_kiQueryAllVecM (derivePK : BitString kLen → PKt)
+private theorem run_kiQueryAllVecM (derivePK : BitString kLen → PKt)
     (H : KIDomain Salt K Period PKt R → BitString kLen) (a : Salt) (sk : K) :
     ∀ {m : ℕ} (ts : Fin m → Period),
       (kiQueryAllVecM derivePK a sk ts).run (fun q => pure (H q)) =

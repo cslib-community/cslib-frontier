@@ -406,62 +406,106 @@ private theorem negligible_seed_owf_bound {Salt K Period PKt R C State : ℕ →
       push_cast [Game.coe_succProbability] at hs hi ho hb hmul ⊢
       linarith)
 
-private theorem zero_advice_realIdeal_step {Salt K Period PKt R C State : ℕ → Type}
-    {kLen mLen q T : ℕ → ℕ} {S0 P : ℕ} (hS0 : S0 = 0)
+private theorem negligible_airom_ki_aux {Salt K Period PKt R C State Req : ℕ → Type}
+    {kLen mLen S q T : ℕ → ℕ}
     [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
     [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (K n)]
     [∀ n, Fintype (Period n)] [∀ n, DecidableEq (Period n)]
     [∀ n, Fintype (PKt n)] [∀ n, DecidableEq (PKt n)]
     [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
     (derivePK : ∀ n, BitString (kLen n) → PKt n) (f : ∀ n, PKt n → R n → C n)
-    (hm : ∀ n, mLen n ≤ kLen n) (n : ℕ) {εn : ℝ≥0}
-    (A : KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
-      (BitString (mLen n)) (kLen n) (mLen n) S0)
-    (hAn : A.IsQueryBounded (T n))
-    (hHn : ∀ (O : BitFixingOracle (KIDomain (Salt n) (K n) (Period n) (PKt n) (R n))
-        (BitString (kLen n)) P) (σ : BitString S0),
-      Game.succProbability (bfromGame O (kiSeedHitExp (derivePK n) (f n) (q n))
-        (A.online σ)) ≤ εn) :
-    (Game.advantage (kiRealGame (derivePK n) (f n) (hm n) (q n) A)
-      (kiIdealGame (derivePK n) (f n) (q n) A) : ℝ) ≤
-      (((q n + 2) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) + (εn : ℝ) := by
-  subst hS0
-  have hm_eq := airomGame_zero_advice_eq_bfromGame (P := P)
-    (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  have hm_eq0 := airomGame_zero_advice_eq_bfromGame (P := 0)
-    (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  exact airom_kiRealIdeal_zero_advice_le (derivePK n) (f n) (hm n) A hAn (by
-    rw [← hm_eq0, hm_eq]
-    exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
-
-private theorem zero_advice_lr_step {Salt K Period PKt R C State : ℕ → Type}
-    {kLen mLen q T : ℕ → ℕ} {S0 P : ℕ} (hS0 : S0 = 0)
-    [∀ n, Fintype (Salt n)] [∀ n, Nonempty (Salt n)] [∀ n, DecidableEq (Salt n)]
-    [∀ n, Fintype (K n)] [∀ n, Nonempty (K n)] [∀ n, DecidableEq (K n)]
-    [∀ n, Fintype (Period n)] [∀ n, DecidableEq (Period n)]
-    [∀ n, Fintype (PKt n)] [∀ n, DecidableEq (PKt n)]
-    [∀ n, Fintype (R n)] [∀ n, Nonempty (R n)] [∀ n, DecidableEq (R n)]
-    (derivePK : ∀ n, BitString (kLen n) → PKt n) (f : ∀ n, PKt n → R n → C n)
-    (hm : ∀ n, mLen n ≤ kLen n) (n : ℕ) {εn : ℝ≥0}
-    (A : KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
-      (BitString (mLen n) × BitString (mLen n)) (kLen n) (mLen n) S0)
-    (hAn : A.IsQueryBounded (T n))
-    (hHn : ∀ (O : BitFixingOracle (KIDomain (Salt n) (K n) (Period n) (PKt n) (R n))
-        (BitString (kLen n)) P) (σ : BitString S0),
-      Game.succProbability (bfromGame O (kiSeedHitExp (derivePK n) (f n) (q n))
-        (A.online σ)) ≤ εn) :
-    (Game.advantage (kiLRGame (derivePK n) (f n) (hm n) false (q n) A)
-      (kiLRGame (derivePK n) (f n) (hm n) true (q n) A) : ℝ) ≤
-      2 * ((((q n + 2) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) + (εn : ℝ)) := by
-  subst hS0
-  have hm_eq := airomGame_zero_advice_eq_bfromGame (P := P)
-    (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  have hm_eq0 := airomGame_zero_advice_eq_bfromGame (P := 0)
-    (kiSeedHitExp (derivePK n) (f n) (q n)) A (fun _ _ => false) Fin.elim0
-  have h := airom_kiLR_zero_advice_le (ε := (εn : ℝ)) (derivePK n) (f n) (hm n) A hAn (by
-    rw [← hm_eq0, hm_eq]
-    exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
-  linarith
+    (hPer : PolynomiallyBounded fun n => Fintype.card (Period n))
+    (hq : PolynomiallyBounded q) (hT : PolynomiallyBounded T)
+    (hSKR : Negligible fun n => (S n : ℝ≥0) /
+      ((Fintype.card (Salt n) : ℝ≥0) * (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)))
+    (hK : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (K n))
+    {ε : ℕ → ℕ → ℝ≥0} (hε : ∀ d, Negligible (ε d))
+    (A : ∀ n, KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
+      (Req n) (kLen n) (mLen n) (S n))
+    (hA : ∀ᶠ n in Filter.atTop, (A n).IsQueryBounded (T n))
+    (hHit : ∀ d : ℕ, ∀ᶠ n in Filter.atTop,
+      let P := (n + 1) ^ (d + 1) * (S n + n + 1) *
+        (Fintype.card (Period n) + q n + 1 + (q n + 2) * T n)
+      ∀ (O : BitFixingOracle (KIDomain (Salt n) (K n) (Period n) (PKt n) (R n))
+          (BitString (kLen n)) P) (σ : BitString (S n)),
+        Game.succProbability (bfromGame O (kiSeedHitExp (derivePK n) (f n) (q n))
+          ((A n).online σ)) ≤ ε d n)
+    (c : ℝ≥0)
+    (adv : ∀ n {S0 : ℕ}, KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
+      (Req n) (kLen n) (mLen n) S0 → ℝ≥0)
+    (hzero : ∀ n (A0 : KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
+        (Req n) (kLen n) (mLen n) 0),
+      A0.IsQueryBounded (T n) → ∀ {εn : ℝ},
+      (Game.succProbability (bfromGame ⟨∅, Nat.zero_le 0, fun _ _ => false⟩
+        (kiSeedHitExp (derivePK n) (f n) (q n)) (A0.online Fin.elim0)) : ℝ) ≤ εn →
+      (adv n A0 : ℝ) ≤
+        (c : ℝ) * ((((q n + 2) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) + εn))
+    (hpos : ∀ n P (_ : 1 ≤ P) {slack εn : ℝ} (_ : 0 < slack),
+      (A n).IsQueryBounded (T n) →
+      (∀ (O : BitFixingOracle (KIDomain (Salt n) (K n) (Period n) (PKt n) (R n))
+          (BitString (kLen n)) P) (σ : BitString (S n)),
+        (Game.succProbability (bfromGame O (kiSeedHitExp (derivePK n) (f n) (q n))
+          ((A n).online σ)) : ℝ) ≤ εn) →
+      (adv n (A n) : ℝ) ≤
+        (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (K n) : ℝ)) +
+          (P : ℝ) / ((Fintype.card (Salt n) : ℝ) * (Fintype.card (R n) : ℝ)) +
+          (c : ℝ) * ((((q n + 2) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) + εn) +
+          2 * Real.log 2 * ((S n : ℝ) + slack) *
+            ((Fintype.card (Period n) + q n + 1 + (q n + 2) * T n : ℕ) : ℝ) / (P : ℝ) +
+          (2 : ℝ) ^ (-slack)) :
+    Negligible fun n => adv n (A n) := by
+  let Texp : ℕ → ℕ := fun n => Fintype.card (Period n) + q n + 1 + (q n + 2) * T n
+  let ε' : ℕ → ℕ → ℝ≥0 := fun d n =>
+    (((q n + 2) * T n : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0) + ε d n
+  have hε' : ∀ d, Negligible (ε' d) := fun d => (negligible_key_term hq hT hK).add (hε d)
+  have hzero_step : ∀ {S0 P : ℕ} (hS0 : S0 = 0) (n : ℕ) {εn : ℝ≥0}
+      (A0 : KIAdversary (Salt n) (K n) (Period n) (PKt n) (R n) (C n) (State n)
+        (Req n) (kLen n) (mLen n) S0),
+      A0.IsQueryBounded (T n) →
+      (∀ (O : BitFixingOracle (KIDomain (Salt n) (K n) (Period n) (PKt n) (R n))
+          (BitString (kLen n)) P) (σ : BitString S0),
+        Game.succProbability (bfromGame O (kiSeedHitExp (derivePK n) (f n) (q n))
+          (A0.online σ)) ≤ εn) →
+      (adv n A0 : ℝ) ≤
+        (c : ℝ) * ((((q n + 2) * T n : ℕ) : ℝ) / (Fintype.card (K n) : ℝ) + (εn : ℝ)) := by
+    intro S0 P hS0 n εn A0 hAn hHn
+    subst hS0
+    have hm_eq := airomGame_zero_advice_eq_bfromGame (P := P)
+      (kiSeedHitExp (derivePK n) (f n) (q n)) A0 (fun _ _ => false) Fin.elim0
+    have hm_eq0 := airomGame_zero_advice_eq_bfromGame (P := 0)
+      (kiSeedHitExp (derivePK n) (f n) (q n)) A0 (fun _ _ => false) Fin.elim0
+    exact hzero n A0 hAn (by
+      rw [← hm_eq0, hm_eq]
+      exact NNReal.coe_le_coe.mpr (hHn _ Fin.elim0))
+  refine negligible_of_airom_poly (T_exp := Texp) (c := c)
+    (denom := fun n => ((Fintype.card (Salt n) : ℝ≥0) *
+      (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)) / 2)
+    (by
+      dsimp [Texp]
+      fun_prop)
+    (fun _ => by
+      dsimp [Texp]
+      omega)
+    (negligible_s_div_half_min hSKR) hε' (fun d => ?_) (fun d => ?_)
+  · filter_upwards [hA, hHit d] with n hAn hHn hS0
+    have h := hzero_step hS0 n (A n) hAn hHn
+    dsimp only [ε'] at h ⊢
+    push_cast at h ⊢
+    linarith
+  · filter_upwards [hA, hHit d] with n hAn hHn _
+    have hS : (0 : ℝ) < Fintype.card (Salt n) := by exact_mod_cast Fintype.card_pos (α := Salt n)
+    have hKn : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
+    have hRn : (0 : ℝ) < Fintype.card (R n) := by exact_mod_cast Fintype.card_pos (α := R n)
+    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
+    have hP : 1 ≤ P := Nat.succ_le_of_lt (by
+      dsimp [P, Texp]
+      positivity)
+    have hb := hpos n P hP (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) hAn
+      fun O σ => NNReal.coe_le_coe.mpr (hHn O σ)
+    have hdiv := div_mul_add_le_div_half_min hS hKn hRn (Nat.cast_nonneg P)
+    dsimp only [ε', Texp] at hb hdiv ⊢
+    push_cast at hb hdiv ⊢
+    linarith
 
 section Asymptotic
 
@@ -495,40 +539,17 @@ public theorem negligible_airom_kiRealIdeal
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (kiRealGame (derivePK n) (f n) (hm n) (q n) (A n))
-        (kiIdealGame (derivePK n) (f n) (q n) (A n)) := by
-  let Texp : ℕ → ℕ := fun n => Fintype.card (Period n) + q n + 1 + (q n + 2) * T n
-  let ε' : ℕ → ℕ → ℝ≥0 := fun d n =>
-    (((q n + 2) * T n : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0) + ε d n
-  have hε' : ∀ d, Negligible (ε' d) := fun d => (negligible_key_term hq hT hK).add (hε d)
-  refine negligible_of_airom_poly (T_exp := Texp) (c := 1)
-    (denom := fun n => ((Fintype.card (Salt n) : ℝ≥0) *
-      (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)) / 2)
-    (by
-      dsimp [Texp]
-      fun_prop)
-    (fun _ => by
-      dsimp [Texp]
-      omega)
-    (negligible_s_div_half_min hSKR) hε' (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hA, hHit d] with n hAn hHn hS0
-    have h := zero_advice_realIdeal_step hS0 derivePK f hm n (A n) hAn hHn
-    dsimp only [ε', Game.advantage] at h ⊢
-    push_cast at h ⊢
-    linarith
-  · filter_upwards [hA, hHit d] with n hAn hHn _
-    have hS : (0 : ℝ) < Fintype.card (Salt n) := by exact_mod_cast Fintype.card_pos (α := Salt n)
-    have hKn : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
-    have hRn : (0 : ℝ) < Fintype.card (R n) := by exact_mod_cast Fintype.card_pos (α := R n)
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by
-      dsimp [P, Texp]
-      positivity)
-    have hb := airom_kiRealIdeal_le (derivePK n) (f n) (hm n) (A n) hAn hP
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHn O σ)
-    have hdiv := div_mul_add_le_div_half_min hS hKn hRn (Nat.cast_nonneg P)
-    dsimp only [ε', Texp] at hb hdiv ⊢
-    push_cast at hb hdiv ⊢
-    linarith
+        (kiIdealGame (derivePK n) (f n) (q n) (A n)) :=
+  negligible_airom_ki_aux derivePK f hPer hq hT hSKR hK hε A hA hHit 1
+    (fun n _ A0 => Game.advantage (kiRealGame (derivePK n) (f n) (hm n) (q n) A0)
+      (kiIdealGame (derivePK n) (f n) (q n) A0))
+    (fun n A0 hAn _ hH0 => by
+      simpa only [NNReal.coe_one, one_mul] using
+        airom_kiRealIdeal_zero_advice_le (derivePK n) (f n) (hm n) A0 hAn hH0)
+    (fun n P hP _ _ hslack hAn hHn => by
+      have h := airom_kiRealIdeal_le (derivePK n) (f n) (hm n) (A n) hAn hP hslack hHn
+      push_cast at h ⊢
+      linarith)
 
 /-- **Asymptotic `AI-ROM` Left-vs-Right IND-CPA Security** (sharp `Filter.Eventually` lift; for
 `T n >= 1` see #25914 scope note). -/
@@ -553,40 +574,18 @@ public theorem negligible_airom_kiLR
           ((A n).online σ)) ≤ ε d n) :
     Negligible fun n =>
       Game.advantage (kiLRGame (derivePK n) (f n) (hm n) false (q n) (A n))
-        (kiLRGame (derivePK n) (f n) (hm n) true (q n) (A n)) := by
-  let Texp : ℕ → ℕ := fun n => Fintype.card (Period n) + q n + 1 + (q n + 2) * T n
-  let ε' : ℕ → ℕ → ℝ≥0 := fun d n =>
-    (((q n + 2) * T n : ℕ) : ℝ≥0) / (Fintype.card (K n) : ℝ≥0) + ε d n
-  have hε' : ∀ d, Negligible (ε' d) := fun d => (negligible_key_term hq hT hK).add (hε d)
-  refine negligible_of_airom_poly (T_exp := Texp) (c := 2)
-    (denom := fun n => ((Fintype.card (Salt n) : ℝ≥0) *
-      (min (Fintype.card (K n)) (Fintype.card (R n)) : ℝ≥0)) / 2)
-    (by
-      dsimp [Texp]
-      fun_prop)
-    (fun _ => by
-      dsimp [Texp]
-      omega)
-    (negligible_s_div_half_min hSKR) hε' (fun d => ?_) (fun d => ?_)
-  · filter_upwards [hA, hHit d] with n hAn hHn hS0
-    have h := zero_advice_lr_step hS0 derivePK f hm n (A n) hAn hHn
-    dsimp only [ε', Game.advantage] at h ⊢
-    push_cast at h ⊢
-    linarith
-  · filter_upwards [hA, hHit d] with n hAn hHn _
-    have hS : (0 : ℝ) < Fintype.card (Salt n) := by exact_mod_cast Fintype.card_pos (α := Salt n)
-    have hKn : (0 : ℝ) < Fintype.card (K n) := by exact_mod_cast Fintype.card_pos (α := K n)
-    have hRn : (0 : ℝ) < Fintype.card (R n) := by exact_mod_cast Fintype.card_pos (α := R n)
-    set P : ℕ := (n + 1) ^ (d + 1) * (S n + n + 1) * Texp n
-    have hP : 1 ≤ P := Nat.succ_le_of_lt (by
-      dsimp [P, Texp]
-      positivity)
-    have hb := airom_kiLR_le (derivePK n) (f n) (hm n) (A n) hAn hP
-      (slack := ((n + 1 : ℕ) : ℝ)) (by positivity) fun O σ => NNReal.coe_le_coe.mpr (hHn O σ)
-    have hdiv := div_mul_add_le_div_half_min hS hKn hRn (Nat.cast_nonneg P)
-    dsimp only [ε', Texp] at hb hdiv ⊢
-    push_cast at hb hdiv ⊢
-    linarith
+        (kiLRGame (derivePK n) (f n) (hm n) true (q n) (A n)) :=
+  negligible_airom_ki_aux derivePK f hPer hq hT hSKR hK hε A hA hHit 2
+    (fun n _ A0 => Game.advantage (kiLRGame (derivePK n) (f n) (hm n) false (q n) A0)
+      (kiLRGame (derivePK n) (f n) (hm n) true (q n) A0))
+    (fun n A0 hAn _ hH0 => by
+      have h := airom_kiLR_zero_advice_le (derivePK n) (f n) (hm n) A0 hAn hH0
+      push_cast at h ⊢
+      linarith)
+    (fun n P hP _ _ hslack hAn hHn => by
+      have h := airom_kiLR_le (derivePK n) (f n) (hm n) (A n) hAn hP hslack hHn
+      push_cast at h ⊢
+      linarith)
 
 /-- **Asymptotic `AI-ROM` Real-vs-Ideal Security from Single-Period OWF** (see #25914 scope note).
 -/

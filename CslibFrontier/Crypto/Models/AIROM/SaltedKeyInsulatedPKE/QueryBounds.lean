@@ -26,7 +26,7 @@ section LoopBounds
 variable {Salt K Period PKt R C State Req α : Type} {kLen mLen : ℕ}
 
 /-- `kiQueryAllVecM` makes at most `m` oracle queries. -/
-public theorem isQueryBounded_kiQueryAllVecM {R : Type} (derivePK : BitString kLen → PKt)
+private theorem isQueryBounded_kiQueryAllVecM {R : Type} (derivePK : BitString kLen → PKt)
     (a : Salt) (sk : K) :
     ∀ {m : ℕ} (ts : Fin m → Period),
       (kiQueryAllVecM (R := R) derivePK a sk ts).IsQueryBounded m
@@ -126,7 +126,8 @@ public theorem isQueryBounded_kiPreLoop [DecidableEq Period] {c T : ℕ}
     · ring_nf
       omega
 
-private theorem isQueryBounded_kiTwoPhase [DecidableEq Period] {c T extra : ℕ}
+/-- Generic two-phase loop query bound covering `kiPreLoop` followed by a continuation. -/
+public theorem isQueryBounded_kiTwoPhase [DecidableEq Period] {c T extra : ℕ}
     {corruptFn : Period →
       ProbOracleComp (fun _ : KIDomain Salt K Period PKt R => BitString kLen) (BitString kLen)}
     (hc : ∀ t, (corruptFn t).IsQueryBounded c)
