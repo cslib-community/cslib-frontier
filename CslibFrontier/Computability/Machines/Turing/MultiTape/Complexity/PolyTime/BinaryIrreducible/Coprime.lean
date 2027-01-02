@@ -14,13 +14,11 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusRoots
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.RingTheory.AlgebraTower
 
 /-!
 # Combining binary irreducibles of coprime degrees
