@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Intervals
 public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Circuit.Prefix.ConsistentTree
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
