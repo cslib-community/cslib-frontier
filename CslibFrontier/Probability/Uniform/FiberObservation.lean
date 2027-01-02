@@ -98,7 +98,7 @@ theorem exists_shifted_section_observation_iff [Fintype G] (f : G →+ H) (s : H
     refine ⟨fun z => view (Function.invFun leak z), fun y => (hview _ _).mpr ?_⟩
     apply h
     change leak (y - Function.invFun leak (leak y)) = 0
-    rw [map_sub, Function.apply_invFun_apply, sub_self]
+    rw [map_sub, Function.apply_invFun_apply (f := leak) (a := y), sub_self]
 
 -- Revealing nothing cannot reproduce the identity observation of singleton fibers.
 private example [Fintype G] [Nontrivial G] :
