@@ -59,6 +59,13 @@ variable {PK Salt M X State : Type}
   [Fintype PK] [Nonempty PK] [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
   [Fintype M] [DecidableEq M] [Fintype X] [Nonempty X] [DecidableEq X]
 
+/-- Helper for `*_le_two_of_*`: under `0 < slack`, `0 < T_exp`, and `(S + slack) * T_exp <= P`,
+`1 <= P` and `exp (log 2 * (S + slack) * T_exp / P) <= 2`. -/
+public theorem exp_log_two_le_two {S T_exp P : ℕ} {slack : ℝ} (hslack : 0 < slack)
+    (hT : 0 < T_exp) (hregime : ((S : ℝ) + slack) * (T_exp : ℝ) ≤ (P : ℝ)) :
+    1 ≤ P ∧ Real.exp (Real.log 2 * ((S : ℝ) + slack) * (T_exp : ℝ) / (P : ℝ)) ≤ 2 :=
+  Cslib.Crypto.AIROM.exp_log_two_le_two hslack hT hregime
+
 /-- Reduction step (not a standalone security theorem): after `bfrom_saltedFdh_le`, lifts the
 `(P, T)`-`BF-ROM` Bellare-Rogaway reduction through bit-fixing presampling assuming `hInv` directly
 on the proof-built target-inversion game `saltedFdhTargetInvertGame` (no adversary efficiency class
@@ -153,6 +160,25 @@ end ConcreteAIROM
 /-! ### Sharp Asymptotic `AI-ROM` Security -/
 
 section Asymptotic
+
+/-- Generic asymptotic `Negligible` lift for salted `AI-ROM` bounds of the form
+`2 * ((S + n + 1) * polyQ / |Salt| + 1 / |X| + polyQ * eps_inv) + 2 ^ (-(n + 1))`. -/
+public theorem negligible_of_airom_fdh_bound {Salt X : ℕ → Type}
+    [∀ n, Fintype (Salt n)] [∀ n, Fintype (X n)]
+    {S polyQ : ℕ → ℕ} {eps_inv : ℕ → ℝ≥0} {g : ℕ → Game}
+    (hpolyQ : PolynomiallyBounded polyQ)
+    (hSaltS : Negligible (fun n => (S n : ℝ≥0) / (Fintype.card (Salt n) : ℝ≥0)))
+    (hSalt : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (Salt n))
+    (hX : ∀ᶠ n in Filter.atTop, 2 ^ n ≤ Fintype.card (X n))
+    (hInv : Negligible eps_inv)
+    (hbound : ∀ᶠ n in Filter.atTop,
+      (Game.succProbability (g n) : ℝ) ≤
+        2 * ((((S n + (n + 1)) * polyQ n : ℕ) : ℝ) / (Fintype.card (Salt n) : ℝ) +
+          1 / (Fintype.card (X n) : ℝ) + (polyQ n : ℝ) * (eps_inv n : ℝ)) +
+          (2 : ℝ) ^ (-((n + 1 : ℕ) : ℝ))) :
+    Negligible (fun n => Game.succProbability (g n)) :=
+  negligible_of_airom_inv_bound hpolyQ hSaltS hSalt hX (hInv.polynomiallyBounded_mul hpolyQ)
+    (hbound.mono fun _ hb => by simpa only [NNReal.coe_mul, NNReal.coe_natCast] using hb)
 
 variable {PK Salt M X State : ℕ → Type}
   [∀ n, Fintype (PK n)] [∀ n, Nonempty (PK n)]
