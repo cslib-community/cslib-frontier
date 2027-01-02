@@ -139,10 +139,11 @@ theorem rpReducible_GapCMMSA_MINKTStar {Δ k : ℕ} (hk : Odd k) {δ₀ g : ℝ}
     (fun I hI f => hyes g 1 I hI _ (one_le_lamOf hlam₀ I) f) fun I hI => ?_
   have hlam : lam₀ * ((CMMSAInstance.encoding I).length + 1) ≤ lamOf lam₀ I :=
     (Nat.mul_le_mul_left _ (Nat.le_self_pow two_ne_zero _)).trans (mul_sq_le_lamOf le_rfl)
-  convert hno I hI _ hlam (pG.eval (GenWitness.sizeBound Δ I (lamOf lam₀ I) + c)) using 3
   classical
+  rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred]
+  convert hno I hI _ hlam (pG.eval (GenWitness.sizeBound Δ I (lamOf lam₀ I) + c)) using 3
   ext f
-  simp [Finset.mem_filter, ofSet]
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, ofSet, Set.mem_compl_iff, not_not]
 
 /-- **`MINKT*` is `NP`-hard under randomized reductions** [Hirahara2022, Theorem I.2, "In
 particular", p. 971]: every `NP` problem reduces to `MINKT*`, with the step budget and the size

@@ -541,7 +541,6 @@ private theorem forestGate_incompatible {p : Program signature n g} {root : Wire
     (h0 : forestGate p root false k) (h1 : forestGate p root true k) : False := by
   cases h0.2.1.symm.trans h1.2.1
 
-open scoped Classical in
 /-- The number of stop inputs and forest roots together is at most 6B plus 84 times the slack. -/
 theorem card_stopInputs_and_roots_le_ports {f : BooleanFunction n} {B : ℕ}
     (c : Circuit signature n 1) (hc : c.Computes interpretation (single f))
@@ -550,14 +549,16 @@ theorem card_stopInputs_and_roots_le_ports {f : BooleanFunction n} {B : ℕ}
     (stopInputs c.program (c.outputs 0)).card +
       (ORRoot c.program (c.outputs 0)).card + (ANDRoot c.program (c.outputs 0)).card ≤
         6 * B + 84 * slack c.program (c.outputs 0) := by
+  classical
   set p := c.program
   set root := c.outputs 0
   have h0 : cornerValue p false root = true := (congrFun (hc (fun _ => false)) 0).trans hf0
   have h1 : cornerValue p true root = true := (congrFun (hc (fun _ => true)) 0).trans hf1
   have hEntered : (enteredRoots p root false).card + (enteredRoots p root true).card ≤
-      (Finset.univ.filter (EnteredByOtherBad p root)).card := by
-    rw [← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ hF hT =>
-      forestGate_incompatible (Finset.mem_filter.mp hF).2.2 (Finset.mem_filter.mp hT).2.2)]
+      {k : Fin c.size | EnteredByOtherBad p root k}.ncard := by
+    rw [Set.ncard_eq_toFinset_card', Set.toFinset_ofPred,
+      ← Finset.card_union_of_disjoint (Finset.disjoint_left.mpr fun _ hF hT =>
+        forestGate_incompatible (Finset.mem_filter.mp hF).2.2 (Finset.mem_filter.mp hT).2.2)]
     exact Finset.card_le_card fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _,
       (Finset.mem_union.mp h).elim (fun h => (Finset.mem_filter.mp h).2.1)
         (fun h => (Finset.mem_filter.mp h).2.1)⟩

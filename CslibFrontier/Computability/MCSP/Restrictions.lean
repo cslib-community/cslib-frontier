@@ -348,7 +348,6 @@ open scoped Classical in
     (if NeededFor spec p root (.gate k, cornerValueFor I p true (.gate k)) then
       cornerArgumentsFor spec p k true else ∅)
 
-open scoped Classical in
 /-- Generic per-gate union bound for corner certificates with per-operation extra cost
 `gateExtra : σ.Op → ℕ`. -/
 theorem card_cornerArgumentsFor_union_le {σ : Signature.{u}} {I : Interpretation σ Bool}
@@ -357,7 +356,7 @@ theorem card_cornerArgumentsFor_union_le {σ : Signature.{u}} {I : Interpretatio
     (hUnion : (cornerArgumentsFor spec p k false ∪ cornerArgumentsFor spec p k true).card ≤
       (if cornerValueFor I p false (.gate k) = cornerValueFor I p true (.gate k) then 1 else 2) +
         gateExtra (p.lines k).op)
-    (active : Bool → Prop) (S : Finset Bool)
+    (active : Bool → Prop) [DecidablePred active] (S : Finset Bool)
     (hActive : ∀ b, active b → cornerValueFor I p b (.gate k) ∈ S) :
     ((if active false then cornerArgumentsFor spec p k false else ∅) ∪
       (if active true then cornerArgumentsFor spec p k true else ∅)).card ≤
@@ -397,9 +396,8 @@ theorem card_cornerArgumentsFor_union_le {σ : Signature.{u}} {I : Interpretatio
   · exact hOne false h0
   · exact hOne true h1
 
-open scoped Classical in
 /-- Partition a wire–value predicate cardinality into input demands and per-gate counts. -/
-theorem card_stateSet {n g : ℕ} (marked : Wire n g × Bool → Prop) :
+theorem card_stateSet {n g : ℕ} (marked : Wire n g × Bool → Prop) [DecidablePred marked] :
     (Finset.univ.filter marked).card =
       (Finset.univ.filter fun i => marked (.input i, false)).card +
         (Finset.univ.filter fun i => marked (.input i, true)).card +
@@ -595,11 +593,10 @@ private theorem cornerArguments_union_bound (p : Program signature n g) (k : Fin
   rw [cornerValue_gate, cornerValue_gate]
   split_ifs <;> rfl
 
-open scoped Classical in
 /-- The selected corners of a gate request at most one more argument state than the number of
 gate values in the ledger. -/
 theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
-    (active : Bool → Prop) (S : Finset Bool)
+    (active : Bool → Prop) [DecidablePred active] (S : Finset Bool)
     (hActive : ∀ b, active b → cornerValue p b (.gate k) ∈ S) :
     ((if active false then cornerArguments p k false else ∅) ∪
       (if active true then cornerArguments p k true else ∅)).card ≤ S.card + 1 :=
