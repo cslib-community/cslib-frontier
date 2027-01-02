@@ -13,7 +13,6 @@ public import Mathlib.Data.Finset.Sort
 public import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Foundations.Data.List.FilterMap
 import CslibFrontier.Foundations.Data.List.FlatMapPositions
-import Mathlib.Data.List.NodupEquivFin
 
 /-!
 # Replicated Growable Array (`RGA`) Sequence CRDT
