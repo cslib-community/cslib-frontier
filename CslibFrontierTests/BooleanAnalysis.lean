@@ -41,7 +41,7 @@ import CslibFrontier.Logics.Propositional.CSP.E3SatTest
 import CslibFrontier.Logics.Propositional.CSP.HastadTest
 import CslibFrontier.MachineLearning.UniformLearning.ExactLowDegree
 import CslibFrontier.MachineLearning.UniformLearning.LowDegreeF2Examples
-import CslibFrontier.MachineLearning.UniformLearning.MOSJuntaTime
+import CslibFrontier.MachineLearning.UniformLearning.MOSUniform
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.FinCases
@@ -1260,7 +1260,7 @@ example :
     constTest [] = none ∧
     constTest [⟨[false, true], true⟩, ⟨[true, false], true⟩] = some true ∧
     constTest [⟨[false, true], true⟩, ⟨[true, false], false⟩] = none ∧
-    (filterRestriction 3 [(1, true)]
+    (filterRestriction 3 [⟨1, true⟩]
       [⟨[true, true, false], true⟩, ⟨[false, false, true], false⟩,
        ⟨[false, true, true], false⟩]).map (fun r => (r.coeffs, r.rhs)) =
       [([true, false], true), ([false, true], false)] := by
@@ -1305,45 +1305,49 @@ example :
       (firstRelevantMask deg1Masks) = some 3 := by
   decide
 
--- Concrete `decodeHeapTree` round-trip: a 1-indexed depth-1 heap branching on coordinate `1` with
--- constant leaves `false` (left child, index 2) and `true` (right child, index 3) evaluates to
--- the 2-bit dictator `x₁`.
+-- Concrete `decodeHeapTree` + `decisionTreeToCircuit` round-trip and computable integer
+-- `mosBudgets` check: a 1-indexed depth-1 heap branching on coordinate `1` evaluates to the
+-- 2-bit dictator `x₁` both as a decision tree and as a compiled De Morgan circuit.
 example :
     let t := decodeHeapTree 2
-      [some (false, some 1), some (false, none), some (true, none)] 1 1
+      [some ⟨false, some 1⟩, some ⟨false, none⟩, some ⟨true, none⟩] 1 1
+    let c := decisionTreeToCircuit t
     t.eval ![false, false] = false ∧
     t.eval ![false, true] = true ∧
-    t.eval ![true, false] = false ∧
-    t.eval ![true, true] = true := by
+    c.eval Cslib.Circuits.Boolean.interpretation ![false, false] 0 = false ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![false, true] 0 = true ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![true, false] 0 = false ∧
+    c.eval Cslib.Circuits.Boolean.interpretation ![true, true] 0 = true ∧
+    0 < (mosBudgets 2 1 10).totalSamples := by
   decide
 
--- Theorem 6.36 end-to-end non-vacuity: canonical exact learning at both `k = 0` (`n = 0`) and
--- `n = 2, k = 1, δ = 1/4`, coupled with the native multi-tape TM bound from
--- `computableInO_mosJuntaTreeNodes` and `mosJuntaTime_le_of_log_bound` at `c = 1`.
+-- Theorem 6.36 end-to-end non-vacuity in the `SampleCircuitLearner` model (Definition 3.27):
+-- polynomial-time on-machine budget selection, exact learning at `δ = 1 / 10` (`k = 0`, `k = 1`)
+-- and `δ = 1 / 4`, coupled with native multi-tape TM complexity `computableInO_mosUniformTreeNodes`
+-- and `mosUniformTime_le_default` at `c = 1`.
 example :
-    Learns (mosJuntaLearner 0 0 (mosM₀ 0 (1 / 4)) (mosM₁ 0 0 (1 / 4))
-        (mosM₂ 0 0 (1 / 4)) (mosNNode 0 0 (1 / 4)))
-      (juntaClass 0 0) 0 (1 / 4) ∧
-    Learns (mosJuntaLearner 2 1 (mosM₀ 1 (1 / 4)) (mosM₁ 2 1 (1 / 4))
-        (mosM₂ 2 1 (1 / 4)) (mosNNode 2 1 (1 / 4)))
-      (juntaClass 2 1) 0 (1 / 4) ∧
+    Turing.MultiTapeTM.ComputableInPolyTime
+      (fun q : MOSBudgetQuery => mosBudgets q.dim q.juntaSize q.invConf)
+      encMOSBudgetQuery encMOSBudgets ∧
+    (mosUniformCircuitLearner 0 0 10).Learns (juntaClass 0 0) ⟨0, le_rfl, by norm_num⟩ ∧
+    (mosUniformCircuitLearner 2 1 10).Learns (juntaClass 2 1) ⟨0, le_rfl, by norm_num⟩ ∧
+    (mosUniformCircuitLearner 2 1 4).Learns (juntaClass 2 1) ⟨0, le_rfl, by norm_num⟩
+      (1 / (4 : ℝ)) ∧
     ∃ D C E : ℕ,
-      Turing.MultiTapeTM.ComputableInOWithOutput mosJuntaTreeNodes encMOSIn
+      Turing.MultiTapeTM.ComputableInOWithOutput mosUniformTreeNodes encMOSUniformInput
         (Turing.MultiTapeTM.encList encTreeEntry)
-        (mosJuntaTime D) (mosJuntaTime D) ∧
+        (mosUniformTime D) (mosUniformTime D) ∧
       ∀ (e : Cslib.MachineLearning.PACLearning.LabeledSample (BitString 2) Bool
-          ((2 ^ (1 + 1) - 1) * mosNNode 2 1 (1 / 4))),
-        (mosJuntaTime D ((mosM₁ 2 1 (1 / 4), 2, 1, mosM₀ 1 (1 / 4),
-            mosM₁ 2 1 (1 / 4) + mosM₂ 2 1 (1 / 4)),
-            (mosNNode 2 1 (1 / 4), (sampleSystem e).rows)) : ℝ) ≤
-          (C : ℝ) * (2 : ℝ) ^ ((3 : ℝ) / 4 * (1 : ℝ)) *
-            ((2 : ℝ) + Real.log (1 / (1 / 4 : ℝ)) + 1) ^ E := by
-  refine ⟨mosJuntaLearner_canonical_learns 0 0 (by norm_num),
-    mosJuntaLearner_canonical_learns 2 1 (by norm_num), ?_⟩
-  obtain ⟨D, hTM⟩ := computableInO_mosJuntaTreeNodes
-  obtain ⟨C, E, hB⟩ := mosJuntaTime_le_of_log_bound D 1 le_rfl
-  refine ⟨D, C, E, hTM, fun e => ?_⟩
-  simpa using hB 2 1 (1 / 4) (by omega) (by decide) (by norm_num) (by norm_num) e
+          (mosBudgetTotal 2 1 10)),
+        (mosUniformTime D ⟨2, 1, 10, (sampleSystem e).rows⟩ : ℝ) ≤
+          (C : ℝ) * (2 : ℝ) ^ ((3 : ℝ) / 4 * (1 : ℝ)) * ((2 : ℝ) + 1) ^ E := by
+  refine ⟨computableInPolyTime_mosBudgets,
+    mosUniformCircuitLearner_learns_default 0 0,
+    mosUniformCircuitLearner_learns_default 2 1,
+    mosUniformCircuitLearner_learns 2 1 4 (by decide), ?_⟩
+  obtain ⟨D, hTM⟩ := computableInO_mosUniformTreeNodes
+  obtain ⟨C, E, hB⟩ := mosUniformTime_le_default D 1 le_rfl
+  exact ⟨D, C, E, hTM, fun e => by simpa using hB 2 1 (by omega) (by decide) e⟩
 
 end MOSJuntaLearning
 

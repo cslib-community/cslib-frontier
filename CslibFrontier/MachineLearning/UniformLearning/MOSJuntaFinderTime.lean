@@ -14,10 +14,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lis
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ZipFold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
@@ -31,10 +33,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreePrim
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -48,7 +46,7 @@ phases of the Mossel–O'Donnell–Servedio exact `k`-junta learning algorithm
 * `computableInO_mosFourierFind`: Branch 1 empirical Fourier scan over `exactMasks n ⌈3k/4⌉`.
 * `computableInO_mosF2Find`: Branch 2 `𝔽₂`-polynomial solver via `exactMasks n ⌊k/4⌋`,
   `f2MonomialSystem`, `XORSAT.Dense.solve`, and `firstRelevantMask`.
-* `computableInO_mosRelevantFinder` and `mosRelevantFinder_lt`: combined relevant-coordinate finder.
+* `computableInO_mosRelevantFinder`: combined relevant-coordinate finder.
 
 The companion module `MOSJuntaTime` composes these bounds with `computableInO_juntaTreeNodes` to
 certify the end-to-end `mosJuntaLearner` and its `O(n ^ ((3/4) * k) * poly(n, log (1 / δ)))`
@@ -66,29 +64,41 @@ namespace Cslib.MachineLearning.UniformLearning
 open Turing.MultiTapeTM Complexity.XORSAT Finset
 open scoped Complexity.XORSAT.Dense
 
-/-! ### Section 1: Encoding helpers and linear transducers -/
+/-! ### Section 1: Input records and linear transducers -/
 
-/-- Taking a prefix of a list cannot increase its `encList`-encoded bit length. -/
-theorem length_encList_take_le {α : Type} (enc : α ↪ List Bool) (k : ℕ) (l : List α) :
-    (encList enc (l.take k)).length ≤ (encList enc l).length := by
-  induction l generalizing k with
-  | nil => simp
-  | cons a t ih =>
-    cases k with
-    | zero => simp
-    | succ k =>
-      simp only [List.take_succ_cons, encList_cons, List.length_append]
-      exact Nat.add_le_add_left (ih k) _
+/-- Input to `chunkBlocks`: junta parameter `k`, per-node block size `N_node`, and sample rows. -/
+structure ChunkInput where
+  /-- Junta size parameter `k`. -/
+  juntaSize : ℕ
+  /-- Number of examples per heap node block. -/
+  nodeSamples : ℕ
+  /-- Flat list of labeled example rows. -/
+  rows : Dense.System
 
-private theorem maxRowWidth_take_le (m : ℕ) (rows : Dense.System) :
-    Dense.maxRowWidth (rows.take m) ≤ Dense.maxRowWidth rows :=
-  maxRowWidth_le_of_forall fun _ hr =>
-    Dense.length_coeffs_le_maxRowWidth (List.mem_of_mem_take hr)
+/-- Encoding of `ChunkInput` with unary `juntaSize` and binary `nodeSamples`. -/
+enc_structure encChunkInput : ChunkInput where
+  juntaSize : encUnary,
+  nodeSamples : encNat,
+  rows : Dense.encSystem
+
+/-- Input to a single MOS finder branch (`mosFourierFind` or `mosF2Find`). -/
+structure MOSBranchInput where
+  /-- Ambient dimension `n`. -/
+  dim : ℕ
+  /-- Junta size parameter `k`. -/
+  juntaSize : ℕ
+  /-- Dense example rows. -/
+  rows : Dense.System
+
+/-- Encoding of `MOSBranchInput` with unary `dim` and `juntaSize`. -/
+enc_structure encMOSBranchInput : MOSBranchInput where
+  dim : encUnary,
+  juntaSize : encUnary,
+  rows : Dense.encSystem
 
 private theorem maxRowWidth_drop_le (m : ℕ) (rows : Dense.System) :
     Dense.maxRowWidth (rows.drop m) ≤ Dense.maxRowWidth rows :=
-  maxRowWidth_le_of_forall fun _ hr =>
-    Dense.length_coeffs_le_maxRowWidth (List.mem_of_mem_drop hr)
+  listMax_le fun _ hr => Dense.length_coeffs_le_maxRowWidth (List.mem_of_mem_drop hr)
 
 private theorem length_exactMasks_le (n d : ℕ) : (exactMasks n d).length ≤ (n + 1) ^ d := by
   rw [(exactMasks_perm n d).length_eq, List.length_map, Finset.length_toList]
@@ -140,31 +150,21 @@ private theorem containsTrue_linear :
 @[expose] def chunkBlocks (k N_node : ℕ) (rows : Dense.System) : List Dense.System :=
   (List.range (2 ^ (k + 1) - 1)).map fun idx => (rows.drop (idx * N_node)).take N_node
 
-/-- `chunkBlocks` applied to `(sampleSystem e).rows` equals `heapBlocks e`. -/
-theorem chunkBlocks_sampleSystem_eq_heapBlocks {n k N_node : ℕ}
-    (e : PACLearning.LabeledSample (BitString n) Bool ((2 ^ (k + 1) - 1) * N_node)) :
-    chunkBlocks k N_node (sampleSystem e).rows = heapBlocks (k := k) (N_node := N_node) e :=
-  rfl
-
 private theorem computableInO_chunkRange :
     ∃ D : ℕ, 3 ≤ D ∧ ComputableInOWithOutput
-      (fun q : ℕ × ℕ × Dense.System => List.range (2 ^ (q.1 + 1) - 1))
-      (encProd encUnary (encProd encNat Dense.encSystem)) (encList encNat)
-      (fun q => (encProd encUnary (encProd encNat Dense.encSystem) q).length +
-        2 ^ (D * (q.1 + 1)))
-      (fun q => (encProd encUnary (encProd encNat Dense.encSystem) q).length +
-        2 ^ (D * (q.1 + 1))) := by
-  let Q := ℕ × ℕ × Dense.System
-  let encQ : Q ↪ List Bool := encProd encUnary (encProd encNat Dense.encSystem)
+      (fun q : ChunkInput => List.range (2 ^ (q.juntaSize + 1) - 1))
+      encChunkInput (encList encNat)
+      (fun q => (encChunkInput q).length + 2 ^ (D * (q.juntaSize + 1)))
+      (fun q => (encChunkInput q).length + 2 ^ (D * (q.juntaSize + 1))) := by
   have hsucc : ComputableInPolyTime (fun k : ℕ => k + 1) encUnary encUnary := by polytime
-  obtain ⟨dSucc, hsucc_o⟩ := polyTime_inO hsucc
+  obtain ⟨dSucc, hsucc_o⟩ := hsucc.exists_computableInO_pow
   have hrange_pred : ComputableInPolyTime (fun m : ℕ => List.range (m - 1))
       encUnary (encList encNat) :=
     ComputableInPolyTime.range_binary' (by polytime)
-  obtain ⟨dRng, hrng_o⟩ := polyTime_inO hrange_pred
+  obtain ⟨dRng, hrng_o⟩ := hrange_pred.exists_computableInO_pow
   let D := max dSucc (2 * dRng) + 3
-  have hk_q := ComputableInOWithOutput.fst encUnary (encProd encNat Dense.encSystem)
-  have hraw := hrng_o.comp (ComputableInOWithOutput.unary_two_pow.comp (hsucc_o.comp hk_q))
+  have hraw := hrng_o.comp
+    (ComputableInOWithOutput.unary_two_pow.comp (hsucc_o.comp encChunkInput_juntaSize_inO))
   refine ⟨D, by omega, (hraw.of_enc_eq fun _ => rfl).mono 10 (fun q => ?_) (fun q => ?_)⟩
   all_goals
     rcases q with ⟨k, N_node, rows⟩
@@ -182,7 +182,10 @@ private theorem computableInO_chunkRange :
       have h1 : k + 1 + 1 ≤ 2 ^ (k + 1) := by
         cases k with
         | zero => decide
-        | succ k' => have := Nat.lt_two_pow_self (n := k' + 1); rw [pow_succ]; omega
+        | succ k' =>
+          have := Nat.lt_two_pow_self (n := k' + 1)
+          rw [pow_succ]
+          omega
       calc (k + 1 + 1) * 2 ^ (k + 1) ≤ 2 ^ (k + 1) * 2 ^ (k + 1) := Nat.mul_le_mul_right _ h1
         _ = 2 ^ (2 * (k + 1)) := by rw [← pow_add, two_mul]
         _ ≤ 2 ^ (D * (k + 1)) := h22_le
@@ -201,7 +204,7 @@ private theorem computableInO_chunkRange :
           _ ≤ D * (k + 1) := Nat.mul_le_mul_right _ this))
     have h2p_le : 2 ^ (k + 1) ≤ 2 ^ (D * (k + 1)) :=
       Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_left (k + 1) (by omega : 0 < D))
-    dsimp only [Function.comp_apply, encQ] at *
+    dsimp only [Function.comp_apply] at *
     rw [h1u, h2u]
     omega
 
@@ -215,14 +218,15 @@ private theorem computableInO_chunkStep :
         (p.2.size + p.1.1.size + p.1.2.length.size + Dense.maxRowWidth p.1.2 + 1) ^ D) := by
   let P := (ℕ × Dense.System) × ℕ
   let encP : P ↪ List Bool := encProd (encProd encNat Dense.encSystem) encNat
-  obtain ⟨dMul, hmul_o⟩ := polyTime_inO ComputableInPolyTime.binary_mul
+  obtain ⟨dMul, hmul_o⟩ := ComputableInPolyTime.binary_mul.exists_computableInO_pow
   obtain ⟨dSl, hsl_o⟩ := computableInO_sliceRows
   let D := max dMul dSl + 1
   have hp1 := ComputableInOWithOutput.fst (encProd encNat Dense.encSystem) encNat
   have hidx := ComputableInOWithOutput.snd (encProd encNat Dense.encSystem) encNat
   have hN := (ComputableInOWithOutput.fst encNat Dense.encSystem).comp_linear hp1
   have hrows := (ComputableInOWithOutput.snd encNat Dense.encSystem).comp_linear hp1
-  have hraw := hsl_o.comp (((hmul_o.comp (hidx.prod hN)).prod hN).prod hrows)
+  have hin := encSliceInput_mk_inO (hmul_o.comp (hidx.prod hN)) hN hrows
+  have hraw := hsl_o.comp hin
   refine ⟨D, by omega, (hraw.of_enc_eq fun _ => rfl).mono (20 * 4 ^ D + 20)
     (fun p => ?_) (fun p => ?_)⟩
   all_goals
@@ -235,29 +239,35 @@ private theorem computableInO_chunkStep :
             Nat.mul_lt_mul'' (Nat.lt_size_self idx) (Nat.lt_size_self N_node)
         _ = 2 ^ (idx.size + N_node.size) := (pow_add 2 _ _).symm
     have hrowsL : (Dense.encSystem rows).length ≤ (encP ((N_node, rows), idx)).length :=
-      (length_snd_le_encProd encNat Dense.encSystem N_node rows).trans
-        (length_fst_le_encProd (encProd encNat Dense.encSystem) encNat (N_node, rows) idx)
+      (length_le_encProd_right encNat Dense.encSystem (N_node, rows)).trans
+        (length_le_encProd_left (encProd encNat Dense.encSystem) encNat ((N_node, rows), idx))
     have hmulP : ((encProd encNat encNat (idx, N_node)).length + 1) ^ dMul ≤
         4 ^ D * ((rows.length + 1) * Wp ^ D) := by
       have h1 : (encProd encNat encNat (idx, N_node)).length + 1 ≤ 4 * Wp := by
-        rw [length_encProd, hnat, hnat]; dsimp only [Wp]; omega
+        rw [length_encProd, hnat, hnat]
+        dsimp only [Wp]
+        omega
       have h2 := (Nat.pow_le_pow_left h1 dMul).trans
         ((Nat.pow_le_pow_right (by dsimp only [Wp]; omega) (by omega : dMul ≤ D)).trans_eq
           (Nat.mul_pow _ _ _))
       calc _ ≤ 4 ^ D * Wp ^ D := h2
         _ ≤ (rows.length + 1) * (4 ^ D * Wp ^ D) := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
         _ = 4 ^ D * ((rows.length + 1) * Wp ^ D) := by ring
-    have hslIn : (encProd (encProd encNat encNat) Dense.encSystem
-        ((idx * N_node, N_node), rows)).length ≤ 6 * Wp + (Dense.encSystem rows).length + 3 := by
-      have h1 := length_encProd (encProd encNat encNat) Dense.encSystem
-        ((idx * N_node, N_node), rows)
-      have h2 := length_encProd encNat encNat (idx * N_node, N_node)
-      dsimp only [Wp] at h1 h2 ⊢; rw [hnat, hnat] at h2; omega
+    have hslIn : (encSliceInput ⟨idx * N_node, N_node, rows⟩).length ≤
+        6 * Wp + (Dense.encSystem rows).length + 3 := by
+      have h1 : (encSliceInput ⟨idx * N_node, N_node, rows⟩).length ≤
+          2 * (encNat (idx * N_node)).length + 2 * (encNat N_node).length +
+            (Dense.encSystem rows).length + 3 := by
+        enc_len [encSliceInput_apply]
+      rw [hnat, hnat] at h1
+      dsimp only [Wp]
+      omega
     have hslP : (rows.length + 1) * ((idx * N_node).size + N_node.size + rows.length.size +
         Dense.maxRowWidth rows + 1) ^ dSl ≤ 4 ^ D * ((rows.length + 1) * Wp ^ D) := by
       have hbase : (idx * N_node).size + N_node.size + rows.length.size +
           Dense.maxRowWidth rows + 1 ≤ 4 * Wp := by
-        dsimp only [Wp]; omega
+        dsimp only [Wp]
+        omega
       have h1 := (Nat.pow_le_pow_left hbase dSl).trans
         ((Nat.pow_le_pow_right (by dsimp only [Wp]; omega) (by omega : dSl ≤ D)).trans_eq
           (Nat.mul_pow _ _ _))
@@ -271,48 +281,128 @@ private theorem computableInO_chunkStep :
       have hring : (20 * C + 20) * ((encP ((N_node, rows), idx)).length + B + 1) =
           (20 * C + 20) * (encP ((N_node, rows), idx)).length + (20 * C + 20) * B +
             (20 * C + 20) := by ring
-      have h1 : 10 * (encP ((N_node, rows), idx)).length ≤
-          (20 * C + 20) * (encP ((N_node, rows), idx)).length := Nat.mul_le_mul_right _ (by omega)
-      have h2 : (2 * C + 10) * B ≤ (20 * C + 20) * B := Nat.mul_le_mul_right _ (by omega)
-      rw [hring]; omega
+      have h1 := Nat.mul_le_mul_right (encP ((N_node, rows), idx)).length
+        (by omega : 10 ≤ 20 * C + 20)
+      have h2 := Nat.mul_le_mul_right B (by omega : 2 * C + 10 ≤ 20 * C + 20)
+      rw [hring]
+      omega
     dsimp only [Function.comp_apply, encP] at *
     have hring : (2 * 4 ^ D + 10) * ((rows.length + 1) * Wp ^ D) =
         4 ^ D * ((rows.length + 1) * Wp ^ D) + 4 ^ D * ((rows.length + 1) * Wp ^ D) +
           10 * ((rows.length + 1) * Wp ^ D) := by ring
     exact hstep_fin _ _ (4 ^ D) (by rw [hring]; omega)
 
+private theorem chunkBlocks_stepMax_le {dS D : ℕ} (hd : dS ≤ D) (hD : 1 ≤ D)
+    (q : ChunkInput) :
+    let W := q.juntaSize + q.nodeSamples.size + q.rows.length.size +
+      Dense.maxRowWidth q.rows + 1
+    let X := (q.rows.length + 1) * W ^ D
+    listMax (fun idx =>
+      (encProd (encProd encNat Dense.encSystem) encNat ((q.nodeSamples, q.rows), idx)).length +
+      (q.rows.length + 1) *
+        (idx.size + q.nodeSamples.size + q.rows.length.size +
+          Dense.maxRowWidth q.rows + 1) ^ dS)
+      (List.range (2 ^ (q.juntaSize + 1) - 1)) ≤
+      2 * (Dense.encSystem q.rows).length + (2 ^ D + 10) * X + 10 := by
+  intro W X
+  have hnat (m : ℕ) : (encNat m).length = m.size := by rw [encNat_apply, Nat.size_eq_bits_len]
+  have hW_X : W ≤ X :=
+    (Nat.le_self_pow (by omega : D ≠ 0) W).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  have hparL : (encProd encNat Dense.encSystem (q.nodeSamples, q.rows)).length ≤
+      2 * W + (Dense.encSystem q.rows).length + 1 := by
+    rw [length_encProd, hnat]
+    dsimp only [W]
+    omega
+  refine listMax_le fun idx hidx => ?_
+  have hisz : idx.size ≤ q.juntaSize + 1 :=
+    Nat.size_le.mpr ((List.mem_range.mp hidx).trans_le (Nat.sub_le _ _))
+  have hP :
+      (encProd (encProd encNat Dense.encSystem) encNat ((q.nodeSamples, q.rows), idx)).length ≤
+      2 * (Dense.encSystem q.rows).length + 5 * W + 4 := by
+    rw [length_encProd, hnat]
+    dsimp only [W] at *
+    omega
+  have hbase : idx.size + q.nodeSamples.size + q.rows.length.size +
+      Dense.maxRowWidth q.rows + 1 ≤ 2 * W := by
+    dsimp only [W]
+    omega
+  have hpow : (idx.size + q.nodeSamples.size + q.rows.length.size +
+      Dense.maxRowWidth q.rows + 1) ^ dS ≤ 2 ^ D * W ^ D :=
+    (Nat.pow_le_pow_left hbase dS).trans
+      ((Nat.pow_le_pow_right (by dsimp only [W]; omega) hd).trans_eq (Nat.mul_pow _ _ _))
+  have hmul : (q.rows.length + 1) *
+        (idx.size + q.nodeSamples.size + q.rows.length.size +
+          Dense.maxRowWidth q.rows + 1) ^ dS ≤ 2 ^ D * X := by
+    calc _ ≤ (q.rows.length + 1) * (2 ^ D * W ^ D) := Nat.mul_le_mul_left _ hpow
+      _ = 2 ^ D * X := by
+          dsimp only [X]
+          ring
+  have hring : (2 ^ D + 10) * X = 2 ^ D * X + 10 * X := by ring
+  rw [hring]
+  omega
+
+private theorem chunkBlocks_combine_time (E P2 R2 X2 A C : ℕ)
+    (hA : A ≤ 4 * E + 25 * P2 + 6 * R2 + (C + 15) * X2) :
+    A ≤ (20 * C + 40) * (E + P2 + R2 + X2 + 1) := by
+  have hring : (20 * C + 40) * (E + P2 + R2 + X2 + 1) =
+      (20 * C + 40) * E + (20 * C + 40) * P2 + (20 * C + 40) * R2 +
+        (20 * C + 40) * X2 + (20 * C + 40) := by ring
+  have h1 := Nat.mul_le_mul_right E (by omega : 4 ≤ 20 * C + 40)
+  have h2 := Nat.mul_le_mul_right P2 (by omega : 25 ≤ 20 * C + 40)
+  have h3 := Nat.mul_le_mul_right R2 (by omega : 6 ≤ 20 * C + 40)
+  have h4 := Nat.mul_le_mul_right X2 (by omega : C + 15 ≤ 20 * C + 40)
+  rw [hring]
+  omega
+
+private theorem chunkBlocks_combine_space (E P2 R1 X A C : ℕ)
+    (hA : A ≤ 5 * E + 10 * P2 + 6 * R1 + (C + 15) * X + 15) :
+    A ≤ (20 * C + 40) * (E + P2 + R1 + X + 1) := by
+  have hring : (20 * C + 40) * (E + P2 + R1 + X + 1) =
+      (20 * C + 40) * E + (20 * C + 40) * P2 + (20 * C + 40) * R1 +
+        (20 * C + 40) * X + (20 * C + 40) := by ring
+  have h1 := Nat.mul_le_mul_right E (by omega : 5 ≤ 20 * C + 40)
+  have h2 := Nat.mul_le_mul_right P2 (by omega : 10 ≤ 20 * C + 40)
+  have h3 := Nat.mul_le_mul_right R1 (by omega : 6 ≤ 20 * C + 40)
+  have h4 := Nat.mul_le_mul_right X (by omega : C + 15 ≤ 20 * C + 40)
+  rw [hring]
+  omega
+
 /-- **Native multi-tape Turing machine complexity of `chunkBlocks`**: splits a flat sample into
 `2 ^ (k + 1) - 1` disjoint heap blocks in time linear in `rows.length` times
 `poly(2 ^ k, log |rows|, log N_node, maxRowWidth rows)`. -/
 theorem computableInO_chunkBlocks :
     ∃ D : ℕ, ComputableInOWithOutput
-      (fun q : ℕ × ℕ × Dense.System => chunkBlocks q.1 q.2.1 q.2.2)
-      (encProd encUnary (encProd encNat Dense.encSystem)) (encList Dense.encSystem)
+      (fun q : ChunkInput => chunkBlocks q.juntaSize q.nodeSamples q.rows)
+      encChunkInput (encList Dense.encSystem)
       (fun q =>
-        (encProd encUnary (encProd encNat Dense.encSystem) q).length +
-        2 ^ (D * (q.1 + 1)) +
-        2 ^ (2 * (q.1 + 1)) * ((Dense.encSystem q.2.2).length + 1) +
-        2 ^ (q.1 + 1) * (q.2.2.length + 1) *
-          (q.1 + q.2.1.size + q.2.2.length.size + Dense.maxRowWidth q.2.2 + 1) ^ D)
+        (encChunkInput q).length +
+        2 ^ (D * (q.juntaSize + 1)) +
+        2 ^ (2 * (q.juntaSize + 1)) * ((Dense.encSystem q.rows).length + 1) +
+        2 ^ (q.juntaSize + 1) * (q.rows.length + 1) *
+          (q.juntaSize + q.nodeSamples.size + q.rows.length.size +
+            Dense.maxRowWidth q.rows + 1) ^ D)
       (fun q =>
-        (encProd encUnary (encProd encNat Dense.encSystem) q).length +
-        2 ^ (D * (q.1 + 1)) +
-        2 ^ (q.1 + 1) * ((Dense.encSystem q.2.2).length + 1) +
-        (q.2.2.length + 1) *
-          (q.1 + q.2.1.size + q.2.2.length.size + Dense.maxRowWidth q.2.2 + 1) ^ D) := by
+        (encChunkInput q).length +
+        2 ^ (D * (q.juntaSize + 1)) +
+        2 ^ (q.juntaSize + 1) * ((Dense.encSystem q.rows).length + 1) +
+        (q.rows.length + 1) *
+          (q.juntaSize + q.nodeSamples.size + q.rows.length.size +
+            Dense.maxRowWidth q.rows + 1) ^ D) := by
   obtain ⟨dR, hdR, hlist⟩ := computableInO_chunkRange
   obtain ⟨dS, hdS, hstep⟩ := computableInO_chunkStep
-  let P := (ℕ × Dense.System) × ℕ
-  let encP : P ↪ List Bool := encProd (encProd encNat Dense.encSystem) encNat
   let D := max dR dS
   have hD3 : 3 ≤ D := le_trans hdR (le_max_left _ _)
-  have hpar_q := ComputableInOWithOutput.snd encUnary (encProd encNat Dense.encSystem)
+  have hpar_q : ComputableInOWithOutput (fun q : ChunkInput => (q.nodeSamples, q.rows))
+      encChunkInput (encProd encNat Dense.encSystem)
+      (fun q => (encChunkInput q).length) (fun q => (encChunkInput q).length) :=
+    (encChunkInput_nodeSamples_inO.prod encChunkInput_rows_inO).mono 2
+      (fun _ => by omega) (fun _ => by omega)
   have hmap := ComputableInOWithOutput.mapWith hstep hpar_q hlist
   refine ⟨D, (hmap.of_enc_eq fun _ => rfl).mono (20 * 2 ^ D + 40) (fun q => ?_) (fun q => ?_)⟩
   all_goals
     rcases q with ⟨k, N_node, rows⟩
     dsimp only [Function.comp_apply, chunkBlocks]
-    set E := (encProd encUnary (encProd encNat Dense.encSystem) (k, N_node, rows)).length
+    set E := (encChunkInput ⟨k, N_node, rows⟩).length
     set M := 2 ^ (k + 1) - 1
     set W := k + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1
     set P2 := 2 ^ (D * (k + 1))
@@ -322,21 +412,26 @@ theorem computableInO_chunkBlocks :
       Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (le_max_left _ _))
     have hM_le : M ≤ 2 ^ (k + 1) := Nat.sub_le _ _
     have hM1_le : M + 1 ≤ 2 ^ (k + 1) := by
-      have : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow; dsimp only [M]; omega
+      have : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
+      dsimp only [M]
+      omega
     have hnat (m : ℕ) : (encNat m).length = m.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-    have hparL : (encProd encNat Dense.encSystem (N_node, rows)).length ≤ E :=
-      length_snd_le_encProd encUnary (encProd encNat Dense.encSystem) k (N_node, rows)
+    have hparL : (encProd encNat Dense.encSystem (N_node, rows)).length ≤ 2 * W + R1 := by
+      rw [length_encProd, hnat]
+      dsimp only [W, R1]
+      omega
     have hrngL : (encList encNat (List.range M)).length ≤ 4 * 2 ^ (2 * (k + 1)) := by
       have h1 : (encList encNat (List.range M)).length ≤ 2 ^ (k + 1) * (2 * (k + 1) + 1) := by
         refine length_encList_le_mul encNat (by simp [M]) fun i hi => ?_
-        rw [hnat]; exact Nat.size_le.mpr ((List.mem_range.mp hi).trans_le hM_le)
+        rw [hnat]
+        exact Nat.size_le.mpr ((List.mem_range.mp hi).trans_le hM_le)
       have h2 : 2 * (k + 1) + 1 ≤ 4 * 2 ^ (k + 1) := by
-        have := Nat.lt_two_pow_self (n := k + 1); omega
+        have := Nat.lt_two_pow_self (n := k + 1)
+        omega
       calc _ ≤ 2 ^ (k + 1) * (4 * 2 ^ (k + 1)) := h1.trans (Nat.mul_le_mul_left _ h2)
         _ = 4 * 2 ^ (2 * (k + 1)) := by rw [two_mul, pow_add]; ring
     have houtL : (encList Dense.encSystem ((List.range M).map fun idx =>
-        (rows.drop (idx * N_node)).take N_node)).length ≤
-        2 * (2 ^ (k + 1) * R1) := by
+        (rows.drop (idx * N_node)).take N_node)).length ≤ 2 * (2 ^ (k + 1) * R1) := by
       have h1 : (encList Dense.encSystem ((List.range M).map fun idx =>
           (rows.drop (idx * N_node)).take N_node)).length ≤
           2 ^ (k + 1) * (2 * (Dense.encSystem rows).length + 1) := by
@@ -345,46 +440,14 @@ theorem computableInO_chunkBlocks :
         exact (length_encList_take_le Dense.encRow _ _).trans
           (length_encList_drop_le Dense.encRow _ _)
       have h2 : 2 * (2 ^ (k + 1) * R1) = 2 ^ (k + 1) * (2 * (Dense.encSystem rows).length + 2) := by
-        dsimp only [R1]; ring
-      rw [h2]; exact h1.trans (Nat.mul_le_mul_left _ (by omega))
-    have hE_le : E ≤ 4 * W + (Dense.encSystem rows).length + 2 := by
-      have h1 := length_encProd encUnary (encProd encNat Dense.encSystem) (k, N_node, rows)
-      have h2 := length_encProd encNat Dense.encSystem (N_node, rows)
-      have h1u : (encUnary k).length = k := by simp [encUnary_apply]
-      dsimp only [E, W] at h1 h2 ⊢
-      rw [h1u] at h1
-      rw [hnat] at h2
-      omega
+        dsimp only [R1]
+        ring
+      rw [h2]
+      exact h1.trans (Nat.mul_le_mul_left _ (by omega))
     have hW_X : W ≤ X :=
       (Nat.le_self_pow (by omega : D ≠ 0) W).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-    have hstepM : listMax (fun idx =>
-        (encProd (encProd encNat Dense.encSystem) encNat ((N_node, rows), idx)).length +
-        (rows.length + 1) *
-          (idx.size + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1) ^ dS)
-        (List.range M) ≤
-        2 * (Dense.encSystem rows).length + (2 ^ D + 10) * X + 10 := by
-      refine listMax_le fun idx hidx => ?_
-      have hisz : idx.size ≤ k + 1 := Nat.size_le.mpr ((List.mem_range.mp hidx).trans_le hM_le)
-      have hP : (encProd (encProd encNat Dense.encSystem) encNat ((N_node, rows), idx)).length ≤
-          2 * E + W + 2 := by
-        rw [length_encProd, hnat]; dsimp only [W] at *; omega
-      have hbase : idx.size + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1 ≤
-          2 * W := by
-        dsimp only [W]; omega
-      have hpow : (idx.size + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1) ^ dS ≤
-          2 ^ D * W ^ D :=
-        (Nat.pow_le_pow_left hbase dS).trans
-          ((Nat.pow_le_pow_right (by dsimp only [W]; omega) (le_max_right dR dS)).trans_eq
-            (Nat.mul_pow _ _ _))
-      have hmul : (rows.length + 1) *
-            (idx.size + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1) ^ dS ≤
-          2 ^ D * X := by
-        calc (rows.length + 1) *
-              (idx.size + N_node.size + rows.length.size + Dense.maxRowWidth rows + 1) ^ dS
-            ≤ (rows.length + 1) * (2 ^ D * W ^ D) := Nat.mul_le_mul_left _ hpow
-          _ = 2 ^ D * X := by dsimp only [X]; ring
-      have hring : (2 ^ D + 10) * X = 2 ^ D * X + 10 * X := by ring
-      rw [hring]; omega
+    have hstepM := chunkBlocks_stepMax_le (le_max_right dR dS) (by omega) ⟨k, N_node, rows⟩
+    dsimp only at hstepM
     have h2p_pos : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
     have h22_le : 2 ^ (2 * (k + 1)) ≤ P2 :=
       Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_right _ (by omega : 2 ≤ D))
@@ -395,9 +458,7 @@ theorem computableInO_chunkBlocks :
           _ ≤ D * (k + 1) := Nat.mul_le_mul_right _ hD3)
     have h2p_P2 : 2 ^ (k + 1) ≤ P2 :=
       Nat.pow_le_pow_right (by decide) (Nat.le_mul_of_pos_left (k + 1) (by omega : 0 < D))
-    have hR_le : (Dense.encSystem rows).length ≤ 2 ^ (k + 1) * R1 :=
-      (Nat.le_mul_of_pos_left _ h2p_pos).trans
-        (Nat.mul_le_mul_left _ (Nat.le_succ (Dense.encSystem rows).length))
+    have hR_le : R1 ≤ 2 ^ (k + 1) * R1 := Nat.le_mul_of_pos_left _ h2p_pos
   · rw [List.length_range]
     have hinner : (encProd encNat Dense.encSystem (N_node, rows)).length +
         (encList encNat (List.range M)).length +
@@ -410,7 +471,9 @@ theorem computableInO_chunkBlocks :
           (List.range M) ≤
         4 * 2 ^ (2 * (k + 1)) + 6 * (2 ^ (k + 1) * R1) + (2 ^ D + 15) * X + 15 := by
       have hring : (2 ^ D + 15) * X = (2 ^ D + 10) * X + 5 * X := by ring
-      rw [hring]; omega
+      rw [hring]
+      dsimp only [R1, W, X, M, D] at hparL hstepM hW_X hring hR_le houtL hrngL ⊢
+      omega
     have hmul : (M + 1) * (4 * 2 ^ (2 * (k + 1)) + 6 * (2 ^ (k + 1) * R1) +
         (2 ^ D + 15) * X + 15) ≤
         20 * P2 + 6 * (2 ^ (2 * (k + 1)) * R1) + (2 ^ D + 15) * (2 ^ (k + 1) * X) := by
@@ -421,61 +484,43 @@ theorem computableInO_chunkBlocks :
           4 * (2 ^ (k + 1) * 2 ^ (2 * (k + 1))) + 6 * ((2 ^ (k + 1) * 2 ^ (k + 1)) * R1) +
             (2 ^ D + 15) * (2 ^ (k + 1) * X) + 15 * 2 ^ (k + 1) := by ring
       have hsq : 2 ^ (k + 1) * 2 ^ (k + 1) = 2 ^ (2 * (k + 1)) := by rw [← pow_add, two_mul]
-      rw [h2, hsq] at h1; omega
+      rw [h2, hsq] at h1
+      omega
     have hprod := (Nat.mul_le_mul_left (M + 1) hinner).trans hmul
-    have hfin (A C : ℕ) (hA : A ≤ 4 * E + 25 * P2 + 6 * (2 ^ (2 * (k + 1)) * R1) +
-        (C + 15) * (2 ^ (k + 1) * X)) :
-        A ≤ (20 * C + 40) * (E + P2 + 2 ^ (2 * (k + 1)) * R1 + 2 ^ (k + 1) * X + 1) := by
-      have hring : (20 * C + 40) * (E + P2 + 2 ^ (2 * (k + 1)) * R1 + 2 ^ (k + 1) * X + 1) =
-          (20 * C + 40) * E + (20 * C + 40) * P2 + (20 * C + 40) * (2 ^ (2 * (k + 1)) * R1) +
-            (20 * C + 40) * (2 ^ (k + 1) * X) + (20 * C + 40) := by ring
-      have h1 : 4 * E ≤ (20 * C + 40) * E := Nat.mul_le_mul_right _ (by omega)
-      have h2 : 25 * P2 ≤ (20 * C + 40) * P2 := Nat.mul_le_mul_right _ (by omega)
-      have h3 : 6 * (2 ^ (2 * (k + 1)) * R1) ≤ (20 * C + 40) * (2 ^ (2 * (k + 1)) * R1) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h4 : (C + 15) * (2 ^ (k + 1) * X) ≤ (20 * C + 40) * (2 ^ (k + 1) * X) :=
-        Nat.mul_le_mul_right _ (by omega)
-      rw [hring]; omega
     have hX_mul : 2 ^ (k + 1) * (rows.length + 1) * W ^ D = 2 ^ (k + 1) * X := by
-      dsimp only [X]; ring
-    rw [hX_mul]; exact hfin _ (2 ^ D) (by omega)
-  · have hfin (A C : ℕ) (hA : A ≤ 5 * E + 10 * P2 + 6 * (2 ^ (k + 1) * R1) +
-        (C + 10) * X + 15) :
-        A ≤ (20 * C + 40) * (E + P2 + 2 ^ (k + 1) * R1 + X + 1) := by
-      have hring : (20 * C + 40) * (E + P2 + 2 ^ (k + 1) * R1 + X + 1) =
-          (20 * C + 40) * E + (20 * C + 40) * P2 + (20 * C + 40) * (2 ^ (k + 1) * R1) +
-            (20 * C + 40) * X + (20 * C + 40) := by ring
-      have h1 : 5 * E ≤ (20 * C + 40) * E := Nat.mul_le_mul_right _ (by omega)
-      have h2 : 10 * P2 ≤ (20 * C + 40) * P2 := Nat.mul_le_mul_right _ (by omega)
-      have h3 : 6 * (2 ^ (k + 1) * R1) ≤ (20 * C + 40) * (2 ^ (k + 1) * R1) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h4 : (C + 10) * X ≤ (20 * C + 40) * X := Nat.mul_le_mul_right _ (by omega)
-      rw [hring]; omega
-    exact hfin _ (2 ^ D) (by omega)
+      dsimp only [X]
+      ring
+    rw [hX_mul]
+    exact chunkBlocks_combine_time E P2 (2 ^ (2 * (k + 1)) * R1) (2 ^ (k + 1) * X) _ (2 ^ D)
+      (by omega)
+  · exact chunkBlocks_combine_space E P2 (2 ^ (k + 1) * R1) X _ (2 ^ D) (by
+      have hring : (2 ^ D + 15) * X = (2 ^ D + 10) * X + 5 * X := by ring
+      rw [hring]
+      dsimp only [R1, W, X, M, D, E, P2] at hparL hstepM hW_X hring hR_P2 h22_le hR_le houtL hrngL ⊢
+      omega)
 
 /-! ### Section 3: Branch 1 (`mosFourierFind`) -/
-
-/-- Encoding for a single MOS branch input `(n, k, rows)`. -/
-abbrev encBranchIn : (ℕ × ℕ × Dense.System) ↪ List Bool :=
-  encProd encUnary (encProd encUnary Dense.encSystem)
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_mosFourierStep :
     ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool =>
-        if mosFourierHit p.1.2.1 p.1.2.2 p.2 then [p.2.idxOf true] else [])
-      (encProd encBranchIn encBits) (encList encNat) := by
-  let e := encProd encBranchIn encBits
-  have hk : ComputableInPolyTime (fun p : (ℕ × ℕ × Dense.System) × List Bool => p.1.2.1)
+      (fun p : MOSBranchInput × List Bool =>
+        if mosFourierHit p.1.juntaSize p.1.rows p.2 then [p.2.idxOf true] else [])
+      (encProd encMOSBranchInput encBits) (encList encNat) := by
+  let e := encProd encMOSBranchInput encBits
+  have hk : ComputableInPolyTime (fun p : MOSBranchInput × List Bool => p.1.juntaSize)
+      e encUnary :=
+    encMOSBranchInput_juntaSize_polyTime (fst encMOSBranchInput encBits)
+  have hrows : ComputableInPolyTime (fun p : MOSBranchInput × List Bool => p.1.rows)
+      e Dense.encSystem :=
+    encMOSBranchInput_rows_polyTime (fst encMOSBranchInput encBits)
+  have hm : ComputableInPolyTime (fun p : MOSBranchInput × List Bool => p.1.rows.length)
       e encUnary := by
-    unfold e encBranchIn; polytime
-  have hm : ComputableInPolyTime (fun p : (ℕ × ℕ × Dense.System) × List Bool => p.1.2.2.length)
-      e encUnary := by
-    unfold e encBranchIn; polytime
+    polytime
   have hr : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool =>
-        coefficientTally (p.2, p.1.2.2.map fun r => (r.coeffs, r.rhs))) e encUnary := by
-    unfold e encBranchIn coefficientTally
+      (fun p : MOSBranchInput × List Bool =>
+        coefficientTally (p.2, p.1.rows.map fun r => (r.coeffs, r.rhs))) e encUnary := by
+    unfold coefficientTally
     simp only [List.map_map, Function.comp_def]
     polytime
   have hm_bin := unary_to_binary.comp hm
@@ -486,113 +531,119 @@ private theorem computableInPolyTime_mosFourierStep :
   have hpow := binary_two_pow.comp hk
   have hprod := binary_mul.comp (hpow.prod habs)
   have hle : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool =>
-        decide (p.1.2.2.length ≤ 2 ^ p.1.2.1 *
-          ((p.1.2.2.length : ℤ) - 2 *
-            (coefficientTally (p.2, p.1.2.2.map fun r => (r.coeffs, r.rhs)) : ℤ)).natAbs))
+      (fun p : MOSBranchInput × List Bool =>
+        decide (p.1.rows.length ≤ 2 ^ p.1.juntaSize *
+          ((p.1.rows.length : ℤ) - 2 *
+            (coefficientTally (p.2, p.1.rows.map fun r => (r.coeffs, r.rhs)) : ℤ)).natAbs))
       e encBool :=
     binary_le' hm_bin hprod
   have hpos : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool => decide (0 < p.1.2.2.length)) e encBool :=
+      (fun p : MOSBranchInput × List Bool => decide (0 < p.1.rows.length)) e encBool :=
     binary_lt' (const (0 : ℕ)) hm_bin
-  have hw_list : ComputableInPolyTime (fun p : (ℕ × ℕ × Dense.System) × List Bool => p.2)
+  have hw_list : ComputableInPolyTime (fun p : MOSBranchInput × List Bool => p.2)
       e (encList encBool) :=
-    (bits_encList_polyTime encBool).1.comp (snd encBranchIn encBits)
+    (bits_encList_polyTime encBool).1.comp (snd encMOSBranchInput encBits)
   have hcont : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool => p.2.contains true) e encBool := by
-    have := containsTrue_linear.inO_one.computableInPolyTime .self .self
-    exact this.comp (snd encBranchIn encBits)
+      (fun p : MOSBranchInput × List Bool => p.2.contains true) e encBool :=
+    (containsTrue_linear.inO_one.computableInPolyTime .self .self).comp
+      (snd encMOSBranchInput encBits)
   have hcond : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool => mosFourierHit p.1.2.1 p.1.2.2 p.2)
+      (fun p : MOSBranchInput × List Bool => mosFourierHit p.1.juntaSize p.1.rows p.2)
       e encBool := by
     unfold mosFourierHit
     polytime
   have hidx : ComputableInPolyTime
-      (fun p : (ℕ × ℕ × Dense.System) × List Bool => [p.2.idxOf true]) e (encList encNat) :=
+      (fun p : MOSBranchInput × List Bool => [p.2.idxOf true]) e (encList encNat) :=
     (unary_to_binary.comp (idxOfWithInput_beq hw_list (const true))).cons' (const [])
   exact ite' hcond hidx (const [])
 
 /-- **Native multi-tape Turing machine complexity of `mosFourierFind`** (Branch 1 of Theorem 6.36):
 scans all masks of degree at most `mosDegree k = ⌈3k/4⌉` in time and space
-`O((n + 1) ^ ⌈3k/4⌉ * (|enc(n, k, rows)| + (k + 1) * (n + 1) + 1) ^ D)`. -/
+`O((n + 1) ^ ⌈3k/4⌉ * (|encMOSBranchInput q| + (k + 1) * (n + 1) + 1) ^ D)`. -/
 theorem computableInO_mosFourierFind :
     ∃ D : ℕ, ComputableInOWithOutput
-      (fun q : ℕ × ℕ × Dense.System => mosFourierFind q.1 q.2.1 q.2.2)
-      encBranchIn (encSilentOption encNat)
-      (fun q => (q.1 + 1) ^ mosDegree q.2.1 *
-        ((encBranchIn q).length + (q.2.1 + 1) * (q.1 + 1) + 1) ^ D)
-      (fun q => (q.1 + 1) ^ mosDegree q.2.1 *
-        ((encBranchIn q).length + (q.2.1 + 1) * (q.1 + 1) + 1) ^ D) := by
-  have hdim : ComputableInPolyTime (fun q : ℕ × ℕ × Dense.System => q.1) encBranchIn encUnary := by
-    unfold encBranchIn; polytime
-  have hdeg : ComputableInPolyTime (fun q : ℕ × ℕ × Dense.System => mosDegree q.2.1)
-      encBranchIn encUnary := by
-    unfold mosDegree encBranchIn
-    have hk : ComputableInPolyTime (fun q : ℕ × ℕ × Dense.System => q.2.1)
-        encBranchIn encUnary := by
-      polytime
-    have hdiv : ComputableInPolyTime (fun q : ℕ × ℕ × Dense.System => q.2.1 / 4)
-        encBranchIn encUnary :=
-      (ComputableInPolyTime.unary_div_const 4).comp hk
-    exact ComputableInPolyTime.unary_sub.comp (hk.prod hdiv)
+      (fun q : MOSBranchInput => mosFourierFind q.dim q.juntaSize q.rows)
+      encMOSBranchInput (encSilentOption encNat)
+      (fun q => (q.dim + 1) ^ mosDegree q.juntaSize *
+        ((encMOSBranchInput q).length + (q.juntaSize + 1) * (q.dim + 1) + 1) ^ D)
+      (fun q => (q.dim + 1) ^ mosDegree q.juntaSize *
+        ((encMOSBranchInput q).length + (q.juntaSize + 1) * (q.dim + 1) + 1) ^ D) := by
+  have hdim : ComputableInPolyTime (fun q : MOSBranchInput => q.dim)
+      encMOSBranchInput encUnary :=
+    encMOSBranchInput_dim_polyTime ComputableInPolyTime.id'
+  have hdeg : ComputableInPolyTime (fun q : MOSBranchInput => mosDegree q.juntaSize)
+      encMOSBranchInput encUnary := by
+    unfold mosDegree
+    have hk := encMOSBranchInput_juntaSize_polyTime ComputableInPolyTime.id'
+    exact ComputableInPolyTime.unary_sub.comp
+      (hk.prod ((ComputableInPolyTime.unary_div_const 4).comp hk))
   obtain ⟨d, hd⟩ := computableInO_exactMasks_flatMap hdim hdeg computableInPolyTime_mosFourierStep
   have hfind := (ComputableInOWithOutput.head? (encB := encNat)).comp hd
   refine ⟨d + 2, (hfind.of_enc_eq fun _ => rfl).mono 40 (fun q => ?_) (fun q => ?_)⟩
   all_goals
-    set N := (q.1 + 1) ^ mosDegree q.2.1
-    set B := (encBranchIn q).length + (q.2.1 + 1) * (q.1 + 1) + 1
+    set N := (q.dim + 1) ^ mosDegree q.juntaSize
+    set B := (encMOSBranchInput q).length + (q.juntaSize + 1) * (q.dim + 1) + 1
     have hN_pos : 1 ≤ N := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hB_pos : 1 ≤ B := by dsimp only [B]; omega
-    have hdeg_le : mosDegree q.2.1 ≤ q.2.1 := Nat.sub_le _ _
-    have hW1_le : (encBranchIn q).length + (mosDegree q.2.1 + 1) * (q.1 + 1) + 1 ≤ B := by
-      have : (mosDegree q.2.1 + 1) * (q.1 + 1) ≤ (q.2.1 + 1) * (q.1 + 1) :=
+    have hB_pos : 1 ≤ B := by
+      dsimp only [B]
+      omega
+    have hdeg_le : mosDegree q.juntaSize ≤ q.juntaSize := Nat.sub_le _ _
+    have hW1_le : (encMOSBranchInput q).length + (mosDegree q.juntaSize + 1) * (q.dim + 1) + 1 ≤
+        B := by
+      have : (mosDegree q.juntaSize + 1) * (q.dim + 1) ≤ (q.juntaSize + 1) * (q.dim + 1) :=
         Nat.mul_le_mul_right _ (Nat.add_le_add_right hdeg_le 1)
-      dsimp only [B]; omega
-    have hbox : linearPolyBox 0 N ((encBranchIn q).length + (mosDegree q.2.1 + 1) * (q.1 + 1)) d ≤
+      dsimp only [B]
+      omega
+    have hbox : linearPolyBox 0 N
+        ((encMOSBranchInput q).length + (mosDegree q.juntaSize + 1) * (q.dim + 1)) d ≤
         2 * (N * B ^ (d + 2)) := by
       unfold linearPolyBox
       rw [zero_add]
-      have hp1 : ((encBranchIn q).length + (mosDegree q.2.1 + 1) * (q.1 + 1) + 1) ^ d ≤
-          B ^ (d + 2) :=
+      have hp1 : ((encMOSBranchInput q).length +
+          (mosDegree q.juntaSize + 1) * (q.dim + 1) + 1) ^ d ≤ B ^ (d + 2) :=
         (Nat.pow_le_pow_left hW1_le d).trans (Nat.pow_le_pow_right hB_pos (by omega))
-      calc (N + 1) * ((encBranchIn q).length + (mosDegree q.2.1 + 1) * (q.1 + 1) + 1) ^ d
+      calc (N + 1) * ((encMOSBranchInput q).length +
+            (mosDegree q.juntaSize + 1) * (q.dim + 1) + 1) ^ d
           ≤ (2 * N) * B ^ (d + 2) := Nat.mul_le_mul (by omega) hp1
         _ = 2 * (N * B ^ (d + 2)) := by ring
-    have hhits_len : (mosFourierHits q.1 q.2.1 q.2.2).length ≤ N := by
+    have hhits_len : (mosFourierHits q.dim q.juntaSize q.rows).length ≤ N := by
       have hfm : ∀ l : List (List Bool),
-          (l.flatMap fun w => if mosFourierHit q.2.1 q.2.2 w then [w.idxOf true] else []).length ≤
+          (l.flatMap fun w =>
+            if mosFourierHit q.juntaSize q.rows w then [w.idxOf true] else []).length ≤
             l.length := by
-        intro l; induction l with
+        intro l
+        induction l with
         | nil => simp
         | cons w t ih =>
           simp only [List.flatMap_cons, List.length_append, List.length_cons]
           split_ifs <;> simp only [List.length_cons, List.length_nil] <;> omega
       exact (hfm _).trans (length_exactMasks_le _ _)
-    have hhits_enc : (encList encNat (mosFourierHits q.1 q.2.1 q.2.2)).length ≤
+    have hhits_enc : (encList encNat (mosFourierHits q.dim q.juntaSize q.rows)).length ≤
         3 * (N * B ^ (d + 2)) := by
-      have h1 : (encList encNat (mosFourierHits q.1 q.2.1 q.2.2)).length ≤ N * (2 * B + 1) := by
+      have h1 : (encList encNat (mosFourierHits q.dim q.juntaSize q.rows)).length ≤
+          N * (2 * B + 1) := by
         refine length_encList_le_mul encNat hhits_len fun idx hidx => ?_
         obtain ⟨w, hw, hmem⟩ := List.mem_flatMap.mp hidx
         split_ifs at hmem with hc
         · simp only [List.mem_singleton] at hmem
           subst hmem
-          have hlt : w.idxOf true ≤ q.1 := by
-            have hwlen := length_of_mem_exactMasks' hw
-            exact (List.idxOf_le_length).trans hwlen.le
+          have hlt : w.idxOf true ≤ q.dim :=
+            (List.idxOf_le_length).trans (length_of_mem_exactMasks' hw).le
           have hns := (length_encNat_le_self (w.idxOf true)).trans hlt
-          have hq1B : q.1 ≤ B := by
-            have : q.1 + 1 ≤ (q.2.1 + 1) * (q.1 + 1) := Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
-            dsimp only [B]; omega
+          have hq1B : q.dim ≤ B := by
+            have : q.dim + 1 ≤ (q.juntaSize + 1) * (q.dim + 1) :=
+              Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+            dsimp only [B]
+            omega
           omega
         · simp at hmem
       have h2 : 2 * B + 1 ≤ 3 * B ^ (d + 2) := by
         have : B ≤ B ^ (d + 2) := Nat.le_self_pow (by omega) B
         omega
-      calc (encList encNat (mosFourierHits q.1 q.2.1 q.2.2)).length
-          ≤ N * (2 * B + 1) := h1
+      calc _ ≤ N * (2 * B + 1) := h1
         _ ≤ N * (3 * B ^ (d + 2)) := Nat.mul_le_mul_left N h2
         _ = 3 * (N * B ^ (d + 2)) := by ring
-    have hdef : (encNat default).length = 0 := by rfl
+    have hdef : (encNat default).length = 0 := rfl
     have hNB_pos : 1 ≤ N * B ^ (d + 2) := Nat.mul_pos hN_pos (Nat.one_le_pow _ _ hB_pos)
     dsimp only [Function.comp_apply, mosFourierHits] at hhits_enc ⊢
     rw [hdef]
@@ -607,7 +658,9 @@ private theorem computableInO_exactMasks_mosF2 :
       (fun p => (p.1 + 1) ^ mosF2Degree p.2 * (p.1 + p.2 + 1) ^ D)
       (fun p => (p.1 + 1) ^ mosF2Degree p.2 * (p.1 + p.2 + 1) ^ D) := by
   let e : (ℕ × ℕ) ↪ List Bool := encProd encUnary encUnary
-  have hdim : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) e encUnary := by unfold e; polytime
+  have hdim : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) e encUnary := by
+    unfold e
+    polytime
   have hdeg : ComputableInPolyTime (fun p : ℕ × ℕ => mosF2Degree p.2) e encUnary := by
     unfold mosF2Degree e
     have hk : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) (encProd encUnary encUnary) encUnary := by
@@ -625,34 +678,40 @@ private theorem computableInO_exactMasks_mosF2 :
     set N := (p.1 + 1) ^ mosF2Degree p.2
     set B := p.1 + p.2 + 1
     have hN_pos : 1 ≤ N := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hB_pos : 1 ≤ B := by dsimp only [B]; omega
+    have hB_pos : 1 ≤ B := by
+      dsimp only [B]
+      omega
     have hE : (e p).length = 2 * p.1 + 1 + p.2 := by
-      dsimp only [e]; rw [length_encProd]; simp [encUnary_apply]
+      dsimp only [e]
+      rw [length_encProd]
+      simp [encUnary_apply]
     have hdeg_le : mosF2Degree p.2 ≤ p.2 := Nat.div_le_self _ _
     have hW : (e p).length + (mosF2Degree p.2 + 1) * (p.1 + 1) + 1 ≤ 6 * B ^ 2 := by
       have h1 : (mosF2Degree p.2 + 1) * (p.1 + 1) ≤ B ^ 2 := by
-        have ha : mosF2Degree p.2 + 1 ≤ B := by dsimp only [B]; omega
-        have hb : p.1 + 1 ≤ B := by dsimp only [B]; omega
+        have ha : mosF2Degree p.2 + 1 ≤ B := by
+          dsimp only [B]
+          omega
+        have hb : p.1 + 1 ≤ B := by
+          dsimp only [B]
+          omega
         calc (mosF2Degree p.2 + 1) * (p.1 + 1) ≤ B * B := Nat.mul_le_mul ha hb
           _ = B ^ 2 := (sq B).symm
       have h2 : B ≤ B ^ 2 := Nat.le_self_pow (by decide) B
-      dsimp only [B] at *; omega
+      dsimp only [B] at *
+      omega
     unfold linearPolyBox
     rw [zero_add]
     have hpow : ((e p).length + (mosF2Degree p.2 + 1) * (p.1 + 1) + 1) ^ d ≤
-        6 ^ d * B ^ (2 * d + 2) := by
-      have h1 := (Nat.pow_le_pow_left hW d).trans_eq (by rw [Nat.mul_pow, ← pow_mul])
-      exact h1.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB_pos (by omega)))
+        6 ^ d * B ^ (2 * d + 2) :=
+      ((Nat.pow_le_pow_left hW d).trans_eq (by rw [Nat.mul_pow, ← pow_mul])).trans
+        (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB_pos (by omega)))
     have hmul : (N + 1) * ((e p).length + (mosF2Degree p.2 + 1) * (p.1 + 1) + 1) ^ d ≤
         (2 * 6 ^ d) * (N * B ^ (2 * d + 2)) := by
       calc (N + 1) * _ ^ d ≤ (2 * N) * (6 ^ d * B ^ (2 * d + 2)) :=
             Nat.mul_le_mul (by omega) hpow
         _ = (2 * 6 ^ d) * (N * B ^ (2 * d + 2)) := by ring
-    have hC : (2 * 6 ^ d) * (N * B ^ (2 * d + 2)) ≤
-        (2 * 6 ^ d + 1) * (N * B ^ (2 * d + 2) + 1) :=
-      (Nat.mul_le_mul_right _ (by omega : 2 * 6 ^ d ≤ 2 * 6 ^ d + 1)).trans
-        (Nat.mul_le_mul_left _ (Nat.le_succ _))
-    exact hmul.trans hC
+    exact hmul.trans ((Nat.mul_le_mul_right _ (by omega : 2 * 6 ^ d ≤ 2 * 6 ^ d + 1)).trans
+      (Nat.mul_le_mul_left _ (Nat.le_succ _)))
 
 open ComputableInPolyTime in
 private theorem computableInPolyTime_listAllMask :
@@ -664,7 +723,8 @@ private theorem computableInPolyTime_listAllMask :
   have hx : ComputableInPolyTime (fun p : Dense.Row × List Bool => p.1.coeffs) e
       (encList encBool) := by
     have h1 : ComputableInPolyTime (fun p : Dense.Row × List Bool => p.1.coeffs) e encBits := by
-      unfold e; polytime
+      unfold e
+      polytime
     exact (bits_encList_polyTime encBool).1.comp h1
   unfold listAllMask
   polytime
@@ -680,7 +740,6 @@ private theorem computableInO_f2MonomialRow :
         (q.1.length + 1) * ((Dense.encRow q.2).length + listMax List.length q.1 + 1) ^ d) := by
   obtain ⟨d, hmap⟩ := computableInO_streamMapWith
     (fun p : Dense.Row × List Bool => listAllMask p.2 p.1.coeffs) computableInPolyTime_listAllMask
-  let e := encProd (encList encBits) Dense.encRow
   have hmasks := ComputableInOWithOutput.fst (encList encBits) Dense.encRow
   have hrow := ComputableInOWithOutput.snd (encList encBits) Dense.encRow
   have hcoeffs := ComputableInDegree.listToBits.inO_one.comp_linear (hmap.comp (hrow.prod hmasks))
@@ -694,15 +753,87 @@ private theorem computableInO_f2MonomialRow :
         2 * (encProd (encList encBits) Dense.encRow (masks, r)).length + 1 := by
       have h1 := length_encProd (encList encBits) Dense.encRow (masks, r)
       have h2 := length_encProd Dense.encRow (encList encBits) (r, masks)
-      dsimp only at h1 h2; omega
-    have hpow : ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤
-        ((Dense.encRow r).length + listMax List.length masks + 1) ^ (d + 1) :=
-      Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)
-    have hmul := Nat.mul_le_mul_left (masks.length + 1) hpow
+      dsimp only at h1 h2
+      omega
+    have hmul : (masks.length + 1) *
+          ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤
+        (masks.length + 1) *
+          ((Dense.encRow r).length + listMax List.length masks + 1) ^ (d + 1) :=
+      Nat.mul_le_mul_left _
+        (Nat.pow_le_pow_right
+          (by omega : 1 ≤ (Dense.encRow r).length + listMax List.length masks + 1)
+          (Nat.le_succ d))
     have hmax : listMax (fun a => (encBits a).length) masks = listMax List.length masks := rfl
     dsimp only [Function.comp_apply] at *
     rw [hmax]
     omega
+
+private theorem f2MonomialSystem_stepMax_le (d : ℕ) (masks : List (List Bool))
+    (rows : Dense.System) :
+    let D := d + 1
+    let W := Dense.maxRowWidth rows + listMax List.length masks + 1
+    listMax (fun r =>
+      (encProd (encList encBits) Dense.encRow (masks, r)).length +
+        (masks.length + 1) * ((Dense.encRow r).length + listMax List.length masks + 1) ^ d) rows ≤
+      2 * (encList encBits masks).length + (3 ^ D + 2) * ((masks.length + 1) * W ^ D) + 10 := by
+  intro D W
+  refine listMax_le fun r hr => ?_
+  have hrW : (Dense.encRow r).length ≤ 2 * Dense.maxRowWidth rows + 2 :=
+    Dense.length_encRow_le_of_mem hr
+  have hP : (encProd (encList encBits) Dense.encRow (masks, r)).length ≤
+      2 * (encList encBits masks).length + 2 * W + 1 := by
+    rw [length_encProd]
+    dsimp only [W]
+    omega
+  have hbase : (Dense.encRow r).length + listMax List.length masks + 1 ≤ 3 * W := by
+    dsimp only [W]
+    omega
+  have hpow : ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤ 3 ^ D * W ^ D :=
+    (Nat.pow_le_pow_left hbase d).trans
+      ((Nat.pow_le_pow_right (by dsimp only [W]; omega) (by omega : d ≤ D)).trans_eq
+        (Nat.mul_pow _ _ _))
+  have hmul : (masks.length + 1) *
+        ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤
+      3 ^ D * ((masks.length + 1) * W ^ D) := by
+    calc _ ≤ (masks.length + 1) * (3 ^ D * W ^ D) := Nat.mul_le_mul_left _ hpow
+      _ = 3 ^ D * ((masks.length + 1) * W ^ D) := by ring
+  have hW_le : W ≤ (masks.length + 1) * W ^ D :=
+    (Nat.le_self_pow (by omega) W).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
+  have h2W : 2 * W ≤ 2 * ((masks.length + 1) * W ^ D) := Nat.mul_le_mul_left 2 hW_le
+  have hring : (3 ^ D + 2) * ((masks.length + 1) * W ^ D) =
+      3 ^ D * ((masks.length + 1) * W ^ D) + 2 * ((masks.length + 1) * W ^ D) := by ring
+  rw [hring]
+  omega
+
+private theorem f2MonomialSystem_combine_time (L E a b c d A C : ℕ)
+    (hA : A ≤ L * (3 * a + b + 6 * c + (C + 12) * d)) :
+    E + E + E + A ≤ (20 * (C + 12)) * (E + L * (a + b + c + d) + 1) := by
+  have h1 : L * (3 * a + b + 6 * c + (C + 12) * d) ≤ (C + 12) * (L * (a + b + c + d)) := by
+    have : (C + 12) * (L * (a + b + c + d)) =
+        L * ((C + 12) * a + (C + 12) * b + (C + 12) * c + (C + 12) * d) := by ring
+    rw [this]
+    refine Nat.mul_le_mul_left L ?_
+    have ha := Nat.mul_le_mul_right a (by omega : 3 ≤ C + 12)
+    have hb := Nat.le_mul_of_pos_left b (by omega : 0 < C + 12)
+    have hc := Nat.mul_le_mul_right c (by omega : 6 ≤ C + 12)
+    omega
+  have h2 : (20 * (C + 12)) * (E + L * (a + b + c + d) + 1) =
+      (20 * C + 240) * E + (20 * C + 240) * (L * (a + b + c + d)) + (20 * C + 240) := by ring
+  have h3 := Nat.mul_le_mul_right E (by omega : 3 ≤ 20 * C + 240)
+  have h4 := Nat.mul_le_mul_right (L * (a + b + c + d)) (by omega : C + 12 ≤ 20 * C + 240)
+  rw [h2]
+  omega
+
+private theorem f2MonomialSystem_combine_space (E b d A C : ℕ)
+    (hA : A ≤ 10 * E + 6 * b + (C + 2) * d + 20) :
+    A ≤ (20 * (C + 12)) * (E + b + d + 1) := by
+  have h2 : (20 * (C + 12)) * (E + b + d + 1) =
+      (20 * C + 240) * E + (20 * C + 240) * b + (20 * C + 240) * d + (20 * C + 240) := by ring
+  have ha := Nat.mul_le_mul_right E (by omega : 10 ≤ 20 * C + 240)
+  have hb := Nat.mul_le_mul_right b (by omega : 6 ≤ 20 * C + 240)
+  have hc := Nat.mul_le_mul_right d (by omega : C + 2 ≤ 20 * C + 240)
+  rw [h2]
+  omega
 
 /-- **Native multi-tape Turing machine complexity of `f2MonomialSystem`**. -/
 theorem computableInO_f2MonomialSystem :
@@ -728,9 +859,9 @@ theorem computableInO_f2MonomialSystem :
     set E := (encProd (encList encBits) Dense.encSystem (masks, rows)).length
     set W := Dense.maxRowWidth rows + listMax List.length masks + 1
     have hM_le : (encList encBits masks).length ≤ E :=
-      length_fst_le_encProd (encList encBits) Dense.encSystem masks rows
+      length_le_encProd_left (encList encBits) Dense.encSystem (masks, rows)
     have hR_le : (Dense.encSystem rows).length ≤ E :=
-      length_snd_le_encProd (encList encBits) Dense.encSystem masks rows
+      length_le_encProd_right (encList encBits) Dense.encSystem (masks, rows)
     have houtL : (Dense.encSystem (f2MonomialSystem masks rows)).length ≤
         6 * (rows.length * (masks.length + 1)) := by
       have h1 : (Dense.encSystem (f2MonomialSystem masks rows)).length ≤
@@ -741,43 +872,18 @@ theorem computableInO_f2MonomialSystem :
             2 * masks.length + 2 := by
           change (encProd encBits encBool
             (masks.map fun w => listAllMask w r₀.coeffs, r₀.rhs)).length = _
-          rw [length_encProd]; dsimp only; simp [encBits_apply, encBool]
+          rw [length_encProd]
+          dsimp only
+          simp [encBits_apply, encBool]
         omega
       calc _ ≤ rows.length * (2 * (2 * masks.length + 2) + 1) := h1
         _ ≤ rows.length * (6 * (masks.length + 1)) := Nat.mul_le_mul_left _ (by omega)
         _ = 6 * (rows.length * (masks.length + 1)) := by ring
-    have hstepMax : listMax (fun r =>
-        (encProd (encList encBits) Dense.encRow (masks, r)).length +
-          (masks.length + 1) * ((Dense.encRow r).length + listMax List.length masks + 1) ^ d) rows ≤
-        2 * (encList encBits masks).length + (3 ^ D + 2) * ((masks.length + 1) * W ^ D) + 10 := by
-      refine listMax_le fun r hr => ?_
-      have hrW : (Dense.encRow r).length ≤ 2 * Dense.maxRowWidth rows + 2 :=
-        Dense.length_encRow_le_of_mem hr
-      have hP : (encProd (encList encBits) Dense.encRow (masks, r)).length ≤
-          2 * (encList encBits masks).length + 2 * W + 1 := by
-        rw [length_encProd]; dsimp only [W]; omega
-      have hbase : (Dense.encRow r).length + listMax List.length masks + 1 ≤ 3 * W := by
-        dsimp only [W]; omega
-      have hpow : ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤
-          3 ^ D * W ^ D :=
-        (Nat.pow_le_pow_left hbase d).trans
-          ((Nat.pow_le_pow_right (by dsimp only [W]; omega) (by omega : d ≤ D)).trans_eq
-            (Nat.mul_pow _ _ _))
-      have hmul : (masks.length + 1) *
-            ((Dense.encRow r).length + listMax List.length masks + 1) ^ d ≤
-          3 ^ D * ((masks.length + 1) * W ^ D) := by
-        calc (masks.length + 1) * ((Dense.encRow r).length + listMax List.length masks + 1) ^ d
-            ≤ (masks.length + 1) * (3 ^ D * W ^ D) := Nat.mul_le_mul_left _ hpow
-          _ = 3 ^ D * ((masks.length + 1) * W ^ D) := by ring
-      have hW_le : W ≤ (masks.length + 1) * W ^ D :=
-        (Nat.le_self_pow (by omega) W).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
-      have h2W : 2 * W ≤ 2 * ((masks.length + 1) * W ^ D) := Nat.mul_le_mul_left 2 hW_le
-      have hring : (3 ^ D + 2) * ((masks.length + 1) * W ^ D) =
-          3 ^ D * ((masks.length + 1) * W ^ D) + 2 * ((masks.length + 1) * W ^ D) := by ring
-      rw [hring]; omega
+    have hstepMax := f2MonomialSystem_stepMax_le d masks rows
     have hmul_pos : 1 ≤ (masks.length + 1) * W ^ D :=
       Nat.mul_pos (Nat.succ_pos _) (Nat.one_le_pow _ _ (by dsimp only [W]; omega))
-    dsimp only [Function.comp_apply, f2MonomialSystem, Dense.encSystem] at hR_le houtL ⊢
+    dsimp only [Function.comp_apply, f2MonomialSystem, Dense.encSystem, D, W]
+      at hR_le houtL hstepMax hmul_pos ⊢
   · have hinner : (encList encBits masks).length + (encList Dense.encRow rows).length +
         (encList Dense.encRow (rows.map fun r =>
           ⟨masks.map fun w => listAllMask w r.coeffs, r.rhs⟩)).length +
@@ -789,71 +895,14 @@ theorem computableInO_f2MonomialSystem :
           (3 ^ D + 12) * ((masks.length + 1) * W ^ D) := by
       have hring : (3 ^ D + 12) * ((masks.length + 1) * W ^ D) =
           (3 ^ D + 2) * ((masks.length + 1) * W ^ D) + 10 * ((masks.length + 1) * W ^ D) := by ring
-      rw [hring]; omega
-    have hprod := Nat.mul_le_mul_left (rows.length + 1) hinner
-    have hmain (A C : ℕ) (hA : A ≤ (rows.length + 1) *
-        (3 * (encList encBits masks).length + (encList Dense.encRow rows).length +
-          6 * (rows.length * (masks.length + 1)) + (C + 12) * ((masks.length + 1) * W ^ D))) :
-        E + E + E + A ≤ (20 * (C + 12)) * (E + (rows.length + 1) *
-          ((encList encBits masks).length + (encList Dense.encRow rows).length +
-            rows.length * (masks.length + 1) + (masks.length + 1) * W ^ D) + 1) := by
-      have h1 : (rows.length + 1) *
-          (3 * (encList encBits masks).length + (encList Dense.encRow rows).length +
-            6 * (rows.length * (masks.length + 1)) + (C + 12) * ((masks.length + 1) * W ^ D)) ≤
-          (C + 12) * ((rows.length + 1) * ((encList encBits masks).length +
-            (encList Dense.encRow rows).length + rows.length * (masks.length + 1) +
-            (masks.length + 1) * W ^ D)) := by
-        have : (C + 12) * ((rows.length + 1) * ((encList encBits masks).length +
-            (encList Dense.encRow rows).length + rows.length * (masks.length + 1) +
-            (masks.length + 1) * W ^ D)) =
-          (rows.length + 1) * ((C + 12) * (encList encBits masks).length +
-            (C + 12) * (encList Dense.encRow rows).length +
-            (C + 12) * (rows.length * (masks.length + 1)) +
-            (C + 12) * ((masks.length + 1) * W ^ D)) := by ring
-        rw [this]
-        refine Nat.mul_le_mul_left _ ?_
-        have h1a : 3 * (encList encBits masks).length ≤
-            (C + 12) * (encList encBits masks).length := Nat.mul_le_mul_right _ (by omega)
-        have h1b : (encList Dense.encRow rows).length ≤
-            (C + 12) * (encList Dense.encRow rows).length :=
-          Nat.le_mul_of_pos_left _ (by omega : 0 < C + 12)
-        have h1c : 6 * (rows.length * (masks.length + 1)) ≤
-            (C + 12) * (rows.length * (masks.length + 1)) := Nat.mul_le_mul_right _ (by omega)
-        omega
-      have h2 : (20 * (C + 12)) * (E + (rows.length + 1) *
-            ((encList encBits masks).length + (encList Dense.encRow rows).length +
-              rows.length * (masks.length + 1) + (masks.length + 1) * W ^ D) + 1) =
-          (20 * C + 240) * E + (20 * C + 240) * ((rows.length + 1) *
-            ((encList encBits masks).length + (encList Dense.encRow rows).length +
-              rows.length * (masks.length + 1) + (masks.length + 1) * W ^ D)) +
-            (20 * C + 240) := by ring
-      have h3 : 3 * E ≤ (20 * C + 240) * E := Nat.mul_le_mul_right _ (by omega)
-      have h4 : (C + 12) * ((rows.length + 1) * ((encList encBits masks).length +
-            (encList Dense.encRow rows).length + rows.length * (masks.length + 1) +
-            (masks.length + 1) * W ^ D)) ≤
-          (20 * C + 240) * ((rows.length + 1) * ((encList encBits masks).length +
-            (encList Dense.encRow rows).length + rows.length * (masks.length + 1) +
-            (masks.length + 1) * W ^ D)) := Nat.mul_le_mul_right _ (by omega)
-      rw [h2]; omega
-    exact hmain _ (3 ^ D) hprod
+      rw [hring]
+      dsimp only [D, W]
+      omega
+    exact f2MonomialSystem_combine_time (rows.length + 1) E _ _ _ _ _ (3 ^ D)
+      (Nat.mul_le_mul_left (rows.length + 1) hinner)
   · have hrm : rows.length * (masks.length + 1) ≤ (rows.length + 1) * (masks.length + 1) :=
       Nat.mul_le_mul_right _ (Nat.le_succ _)
-    have hmain (A C : ℕ) (hA : A ≤ 10 * E + 6 * ((rows.length + 1) * (masks.length + 1)) +
-        (C + 2) * ((masks.length + 1) * W ^ D) + 20) :
-        A ≤ (20 * (C + 12)) * (E + (rows.length + 1) * (masks.length + 1) +
-          (masks.length + 1) * W ^ D + 1) := by
-      have h2 : (20 * (C + 12)) * (E + (rows.length + 1) * (masks.length + 1) +
-            (masks.length + 1) * W ^ D + 1) =
-          (20 * C + 240) * E + (20 * C + 240) * ((rows.length + 1) * (masks.length + 1)) +
-            (20 * C + 240) * ((masks.length + 1) * W ^ D) + (20 * C + 240) := by ring
-      have ha : 10 * E ≤ (20 * C + 240) * E := Nat.mul_le_mul_right _ (by omega)
-      have hb : 6 * ((rows.length + 1) * (masks.length + 1)) ≤
-          (20 * C + 240) * ((rows.length + 1) * (masks.length + 1)) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have hc : (C + 2) * ((masks.length + 1) * W ^ D) ≤
-          (20 * C + 240) * ((masks.length + 1) * W ^ D) := Nat.mul_le_mul_right _ (by omega)
-      rw [h2]; omega
-    exact hmain _ (3 ^ D) (by omega)
+    exact f2MonomialSystem_combine_space E _ _ _ (3 ^ D) (by dsimp only [D, W]; omega)
 
 private def firstRelevantMaskStep (_ : Unit) (w : List Bool) (ob : Option Bool) :
     Option (List Bool) :=
@@ -913,6 +962,89 @@ private theorem length_encList_sublist {α : Type} (enc : α ↪ List Bool) {l�
     rw [encList_cons, encList_cons, List.length_append, List.length_append]
     exact Nat.add_le_add_left ih _
 
+private theorem computableInO_firstRelevantMaskStep :
+    let A := Unit × List Bool × Option Bool
+    let encA : A ↪ List Bool := encProd encUnit (encProd encBits (encSilentOption encBool))
+    ComputableInOWithOutput (fun p : A => firstRelevantMaskStep p.1 p.2.1 p.2.2)
+      encA (encSilentOption encBits)
+      (fun p => (encA p).length) (fun p => (encA p).length) := by
+  intro A encA
+  let A1 := A × Bool
+  let encA1 : A1 ↪ List Bool := encProd encA encBool
+  have hw := (ComputableInOWithOutput.fst encBits (encSilentOption encBool)).comp_linear
+    (ComputableInOWithOutput.snd encUnit (encProd encBits (encSilentOption encBool)))
+  have hob := (ComputableInOWithOutput.snd encBits (encSilentOption encBool)).comp_linear
+    (ComputableInOWithOutput.snd encUnit (encProd encBits (encSilentOption encBool)))
+  have hnone := ComputableInOWithOutput.constZero (encIn := encA)
+    (encMid := encSilentOption encBits) (none : Option (List Bool))
+  have hb1 := ComputableInOWithOutput.snd encA encBool
+  have hw1 := hw.comp_linear (ComputableInOWithOutput.fst encA encBool)
+  have hcont1 := containsTrue_linear.inO_one.comp_linear hw1
+  have hcond1 : ComputableInOWithOutput (fun p : A1 => p.2 && p.1.2.1.contains true) encA1 encBool
+      (fun p => (encA1 p).length) (fun p => (encA1 p).length) := by
+    have h := ComputableInOWithOutput.ite hb1 hcont1
+      (ComputableInOWithOutput.constZero (encIn := encA1) false)
+    refine (h.of_enc_eq fun p => congrArg encBool (by cases p.2 <;> simp)).mono 4
+      (fun p => by dsimp only [encA1]; split_ifs <;> omega)
+      (fun p => by dsimp only [encA1]; split_ifs <;> omega)
+  have hsome1 := (ComputableInDegree.optionSome (enc₁ := encBits)
+    (enc := encSilentOption encBits)).inO_one.comp_linear hw1
+  have hbody1 := ComputableInOWithOutput.ite hcond1 hsome1
+    (ComputableInOWithOutput.constZero (encIn := encA1) (encMid := encSilentOption encBits) none)
+  have hcomb := ComputableInOWithOutput.optionElimWithInput
+    (body := fun (p : A) (b : Bool) => if b && p.2.1.contains true then some p.2.1 else none)
+    hob hnone (hbody1.of_enc_eq fun _ => rfl)
+  refine (hcomb.of_enc_eq fun _ => rfl).mono 20 (fun p => ?_) (fun p => ?_)
+  all_goals
+    rcases p with ⟨u, w, ob⟩
+    dsimp only [Function.comp_apply]
+    cases ob with
+    | none =>
+      simp only [Option.elim_none]
+      dsimp only [encA]
+      omega
+    | some b =>
+      simp only [Option.elim_some]
+      have h1 : (encA1 ((u, w, some b), b)).length ≤ 2 * (encA (u, w, some b)).length + 2 := by
+        dsimp only [encA1]
+        rw [length_encProd]
+        dsimp only
+        have : (encBool b).length = 1 := by enc_len
+        omega
+      dsimp only [encA, encA1] at h1 ⊢
+      split_ifs <;> omega
+
+private theorem firstRelevantMask_opt_bound (dIdx : ℕ) (masks : List (List Bool))
+    (sol : List Bool) :
+    ((zipFold firstRelevantMaskStep () masks sol).head?.elim 0 fun w =>
+      ((encProd (encProd (encList encBits) encBits) encBits ((masks, sol), w)).length +
+        ((encBits w).length + 1) ^ dIdx)) ≤
+    6 * ((encList encBits masks).length + sol.length + 1) +
+      (listMax List.length masks + 1) ^ (dIdx + 1) := by
+  have hE : (encProd (encList encBits) encBits (masks, sol)).length =
+      2 * (encList encBits masks).length + 1 + sol.length := by
+    rw [length_encProd]
+    rfl
+  cases hh : (zipFold firstRelevantMaskStep () masks sol).head? with
+  | none => simp
+  | some w =>
+    simp only [Option.elim_some]
+    have hw_mem : w ∈ masks :=
+      (zipFold_firstRelevantMaskStep_sublist masks sol).subset (List.mem_of_head? hh)
+    have hw_len : w.length ≤ listMax List.length masks := le_listMax hw_mem
+    have hw_enc : (encBits w).length ≤ (encList encBits masks).length :=
+      length_le_encList_of_mem encBits hw_mem
+    have hP : (encProd (encProd (encList encBits) encBits) encBits ((masks, sol), w)).length ≤
+        5 * (encList encBits masks).length + 2 * sol.length + 3 := by
+      rw [length_encProd]
+      dsimp only
+      omega
+    have hpow : (w.length + 1) ^ dIdx ≤ (listMax List.length masks + 1) ^ (dIdx + 1) :=
+      (Nat.pow_le_pow_left (Nat.add_le_add_right hw_len 1) dIdx).trans
+        (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dIdx))
+    change _ + (w.length + 1) ^ dIdx ≤ _
+    omega
+
 private theorem computableInO_firstRelevantMask :
     ∃ D : ℕ, ComputableInOWithOutput
       (fun q : List (List Bool) × List Bool => firstRelevantMask q.1 q.2)
@@ -921,63 +1053,17 @@ private theorem computableInO_firstRelevantMask :
         (listMax List.length q.1 + 1) ^ D)
       (fun q => (encList encBits q.1).length + q.2.length +
         (listMax List.length q.1 + 1) ^ D) := by
-  -- Step 1: linear `firstRelevantMaskStep`
-  let A := Unit × List Bool × Option Bool
-  let encA : A ↪ List Bool := encProd encUnit (encProd encBits (encSilentOption encBool))
-  have hw := (ComputableInOWithOutput.fst encBits (encSilentOption encBool)).comp_linear
-    (ComputableInOWithOutput.snd encUnit (encProd encBits (encSilentOption encBool)))
-  have hob := (ComputableInOWithOutput.snd encBits (encSilentOption encBool)).comp_linear
-    (ComputableInOWithOutput.snd encUnit (encProd encBits (encSilentOption encBool)))
-  have hstep : ComputableInOWithOutput
-      (fun p : A => firstRelevantMaskStep p.1 p.2.1 p.2.2) encA (encSilentOption encBits)
-      (fun p => (encA p).length) (fun p => (encA p).length) := by
-    let A1 := A × Bool
-    let encA1 : A1 ↪ List Bool := encProd encA encBool
-    have hnone := ComputableInOWithOutput.constZero (encIn := encA)
-      (encMid := encSilentOption encBits) (none : Option (List Bool))
-    have hb1 := ComputableInOWithOutput.snd encA encBool
-    have hw1 := hw.comp_linear (ComputableInOWithOutput.fst encA encBool)
-    have hcont1 := containsTrue_linear.inO_one.comp_linear hw1
-    have hcond1 : ComputableInOWithOutput (fun p : A1 => p.2 && p.1.2.1.contains true) encA1 encBool
-        (fun p => (encA1 p).length) (fun p => (encA1 p).length) := by
-      have h := ComputableInOWithOutput.ite hb1 hcont1
-        (ComputableInOWithOutput.constZero (encIn := encA1) false)
-      refine (h.of_enc_eq fun p => congrArg encBool (by cases p.2 <;> simp)).mono 4
-        (fun p => by dsimp only [encA1]; split_ifs <;> omega)
-        (fun p => by dsimp only [encA1]; split_ifs <;> omega)
-    have hsome1 := (ComputableInDegree.optionSome (enc₁ := encBits)
-      (enc := encSilentOption encBits)).inO_one.comp_linear hw1
-    have hbody1 := ComputableInOWithOutput.ite hcond1 hsome1
-      (ComputableInOWithOutput.constZero (encIn := encA1) (encMid := encSilentOption encBits) none)
-    have hcomb := ComputableInOWithOutput.optionElimWithInput
-      (body := fun (p : A) (b : Bool) => if b && p.2.1.contains true then some p.2.1 else none)
-      hob hnone (hbody1.of_enc_eq fun _ => rfl)
-    refine (hcomb.of_enc_eq fun _ => rfl).mono 20 (fun p => ?_) (fun p => ?_)
-    all_goals
-      rcases p with ⟨u, w, ob⟩
-      dsimp only [Function.comp_apply]
-      cases ob with
-      | none => simp only [Option.elim_none]; dsimp only [encA]; omega
-      | some b =>
-        simp only [Option.elim_some]
-        have h1 : (encA1 ((u, w, some b), b)).length ≤ 2 * (encA (u, w, some b)).length + 2 := by
-          dsimp only [encA1]; rw [length_encProd]; dsimp only
-          have : (encBool b).length = 1 := by enc_len
-          omega
-        dsimp only [encA, encA1] at h1 ⊢
-        split_ifs <;> omega
-  -- Step 2: `zipFold` over `((), masks, sol_as_list)`
-  have hzip := ComputableInOWithOutput.zipFold hstep 1 fun u l r i => by
+  have hzip :=
+    ComputableInOWithOutput.zipFold computableInO_firstRelevantMaskStep 1 fun u l r i => by
     rcases u with ⟨⟩
     have hsub : (zipFold firstRelevantMaskStep () (l.take i) r).Sublist l :=
       (zipFold_firstRelevantMaskStep_sublist (l.take i) r).trans (List.take_sublist i l)
     have h1 := length_encList_sublist encBits hsub
     have h2 : (encList encBits l).length ≤
         (encProd encUnit (encProd (encList encBits) (encList encBool)) ((), l, r)).length :=
-      (length_fst_le_encProd (encList encBits) (encList encBool) l r).trans
-        (length_snd_le_encProd encUnit (encProd (encList encBits) (encList encBool)) () (l, r))
+      (length_le_encProd_left (encList encBits) (encList encBool) (l, r)).trans
+        (length_le_encProd_right encUnit (encProd (encList encBits) (encList encBool)) ((), l, r))
     exact ((h1.trans h2).trans (Nat.le_succ _)).trans_eq (one_mul _).symm
-  -- Step 3: Compose with `ComputableInDegree.bitsToList` and `head?`
   let Q := List (List Bool) × List Bool
   let encQ : Q ↪ List Bool := encProd (encList encBits) encBits
   have hmasks_q := ComputableInOWithOutput.fst (encList encBits) encBits
@@ -986,7 +1072,6 @@ private theorem computableInO_firstRelevantMask :
   have hpack_q := (ComputableInOWithOutput.constZero (encIn := encQ) (encMid := encUnit) ()).prod
     (hmasks_q.prod hsol_q)
   have hhead := (ComputableInOWithOutput.head? (encB := encBits)).comp (hzip.comp hpack_q)
-  -- Step 4: `optionElimWithInput` to compute `w.idxOf true` on the single winning mask `w`
   have hidx_pt : ComputableInPolyTime (fun w : List Bool => some (w.idxOf true))
       encBits (encSilentOption encNat) := by
     have h1 : ComputableInPolyTime (fun w : List Bool => w.idxOf true) encBits encNat :=
@@ -995,13 +1080,12 @@ private theorem computableInO_firstRelevantMask :
           (bits_encList_polyTime encBool).1 (ComputableInPolyTime.const true))
     exact (ComputableInDegree.optionSome (enc₁ := encNat)
       (enc := encSilentOption encNat)).inO_one.computableInPolyTime .self .self |>.comp h1
-  obtain ⟨dIdx, hidx_o⟩ := polyTime_inO hidx_pt
-  have hidx_body := hidx_o.comp (ComputableInOWithOutput.snd encQ encBits)
+  obtain ⟨dIdx, hidx_o⟩ := hidx_pt.exists_computableInO_pow
   have hfinal := ComputableInOWithOutput.optionElimWithInput
     (body := fun (_ : Q) (w : List Bool) => some (w.idxOf true))
     hhead
     (ComputableInOWithOutput.constZero (encIn := encQ) (encMid := encSilentOption encNat) none)
-    hidx_body
+    (hidx_o.comp (ComputableInOWithOutput.snd encQ encBits))
   refine ⟨dIdx + 1, (hfinal.of_enc_eq fun q => congrArg (encSilentOption encNat) ?_).mono 60
     (fun q => ?_) (fun q => ?_)⟩
   · rcases q with ⟨masks, sol⟩
@@ -1019,41 +1103,21 @@ private theorem computableInO_firstRelevantMask :
         omega
     have hE : (encProd (encList encBits) encBits (masks, sol)).length =
         2 * (encList encBits masks).length + 1 + sol.length := by
-      rw [length_encProd]; rfl
+      rw [length_encProd]
+      rfl
     have hpackL : (encProd encUnit (encProd (encList encBits) (encList encBool))
         ((), masks, sol)).length ≤ 2 * (encList encBits masks).length + 3 * sol.length + 3 := by
       have h1 := length_encProd encUnit
         (encProd (encList encBits) (encList encBool)) ((), masks, sol)
       have h2 := length_encProd (encList encBits) (encList encBool) (masks, sol)
-      have hu : (encUnit ()).length = 0 := by rfl
-      dsimp only at h1 h2; omega
+      have hu : (encUnit ()).length = 0 := rfl
+      dsimp only at h1 h2
+      omega
     have hhitsL : (encList encBits (zipFold firstRelevantMaskStep () masks sol)).length ≤
         (encList encBits masks).length :=
       length_encList_sublist encBits (zipFold_firstRelevantMaskStep_sublist masks sol)
-    have hdef : (encBits default).length = 0 := by rfl
-    have hopt_bnd :
-        ((zipFold firstRelevantMaskStep () masks sol).head?.elim 0 fun w =>
-          ((encProd (encProd (encList encBits) encBits) encBits ((masks, sol), w)).length +
-            ((encBits w).length + 1) ^ dIdx)) ≤
-        6 * ((encList encBits masks).length + sol.length + 1) +
-          (listMax List.length masks + 1) ^ (dIdx + 1) := by
-      cases hh : (zipFold firstRelevantMaskStep () masks sol).head? with
-      | none => simp
-      | some w =>
-        simp only [Option.elim_some]
-        have hw_mem : w ∈ masks :=
-          (zipFold_firstRelevantMaskStep_sublist masks sol).subset (List.mem_of_head? hh)
-        have hw_len : w.length ≤ listMax List.length masks := le_listMax hw_mem
-        have hw_enc : (encBits w).length ≤ (encList encBits masks).length :=
-          length_le_encList_of_mem encBits hw_mem
-        have hP : (encProd (encProd (encList encBits) encBits) encBits ((masks, sol), w)).length ≤
-            5 * (encList encBits masks).length + 2 * sol.length + 3 := by
-          rw [length_encProd]; dsimp only; omega
-        have hpow : (w.length + 1) ^ dIdx ≤ (listMax List.length masks + 1) ^ (dIdx + 1) :=
-          (Nat.pow_le_pow_left (Nat.add_le_add_right hw_len 1) dIdx).trans
-            (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ dIdx))
-        change _ + (w.length + 1) ^ dIdx ≤ _
-        omega
+    have hdef : (encBits default).length = 0 := rfl
+    have hopt_bnd := firstRelevantMask_opt_bound dIdx masks sol
     have helim :
         ((zipFold firstRelevantMaskStep () masks sol).head?.elim
           (encProd (encList encBits) encBits (masks, sol)).length fun w =>
@@ -1065,16 +1129,17 @@ private theorem computableInO_firstRelevantMask :
               ((encBits w).length + 1) ^ dIdx)) := by
       cases (zipFold firstRelevantMaskStep () masks sol).head? <;> simp
     have hmul0 : (masks.length + 1) *
-        ((encProd encUnit (encProd (encList encBits) (encList encBool))
-          ((), masks, sol)).length + 1) ≤
+          ((encProd encUnit (encProd (encList encBits) (encList encBool))
+            ((), masks, sol)).length + 1) ≤
         (masks.length + 1) * (2 * (encList encBits masks).length + 3 * sol.length + 4) :=
-      Nat.mul_le_mul_left _ (Nat.add_le_add_right hpackL 1)
+      Nat.mul_le_mul_left _ (by omega)
     have hmul : (masks.length + 1) *
         (2 * (encList encBits masks).length + 3 * sol.length + 4) ≤
         4 * ((masks.length + 1) * ((encList encBits masks).length + sol.length + 1)) := by
       have : 4 * ((masks.length + 1) * ((encList encBits masks).length + sol.length + 1)) =
           (masks.length + 1) * (4 * (encList encBits masks).length + 4 * sol.length + 4) := by ring
-      rw [this]; exact Nat.mul_le_mul_left _ (by omega)
+      rw [this]
+      exact Nat.mul_le_mul_left _ (by omega)
     have h1 : (encList encBits masks).length + sol.length + 1 ≤
         (masks.length + 1) * ((encList encBits masks).length + sol.length + 1) :=
       Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
@@ -1082,204 +1147,207 @@ private theorem computableInO_firstRelevantMask :
     rw [hdef]
     omega
 
+private theorem mosF2Solve_core_bounds {dMask dSys D : ℕ}
+    (h1 : dMask ≤ D) (h2 : dSys ≤ D) (hD : 2 ≤ D) (q : MOSBranchInput) :
+    let n := q.dim
+    let k := q.juntaSize
+    let rows := q.rows
+    let E := (encMOSBranchInput q).length
+    let M := (n + 1) ^ mosF2Degree k
+    let m := rows.length
+    let W := n + k + Dense.maxRowWidth rows + 1
+    let masks := exactMasks n (mosF2Degree k)
+    let sys := f2MonomialSystem masks rows
+    (encList encBits masks).length ≤ 3 * (M * (n + 1)) ∧
+    M * (n + k + 1) ^ dMask ≤ M * W ^ D ∧
+    (masks.length + 1) * (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤
+      2 * (M * W ^ D) ∧
+    (masks.length + 1) * (sys.length + masks.length + 1) *
+      (masks.length + Dense.maxRowWidth sys + 1) ≤ 12 * M ^ 3 + 12 * (M ^ 2 * (m + n + 1)) ∧
+    (sys.length + masks.length + 1) * (Dense.maxRowWidth sys + 1) + masks.length ≤
+      4 * M ^ 2 + 4 * (M * (m + 1)) ∧
+    (m + 1) * ((encList encBits masks).length + (Dense.encSystem rows).length +
+      m * (masks.length + 1) +
+      (masks.length + 1) * (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys) ≤
+      E * (m + 1) + 2 * (M * (m + 1) ^ 2) + 5 * (M * (m + 1) * W ^ D) := by
+  intro n k rows E M m W masks sys
+  have hM_pos : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hW_pos : 1 ≤ W := by
+    dsimp only [W]
+    omega
+  have hmlen : masks.length ≤ M := length_exactMasks_le _ _
+  have hmaxM : listMax List.length masks ≤ n :=
+    listMax_le fun w hw => (length_of_mem_exactMasks' hw).le
+  have hmEnc : (encList encBits masks).length ≤ 3 * (M * (n + 1)) := by
+    have h := length_encList_le_mul encBits hmlen fun w hw => (length_of_mem_exactMasks' hw).le
+    calc _ ≤ M * (2 * n + 1) := h
+      _ ≤ M * (3 * (n + 1)) := Nat.mul_le_mul_left M (by omega)
+      _ = 3 * (M * (n + 1)) := by ring
+  have hsysLen : sys.length = m := by simp [sys, f2MonomialSystem, m]
+  have hsysW : Dense.maxRowWidth sys ≤ M :=
+    listMax_le fun r hr => by
+      obtain ⟨r₀, _, rfl⟩ := List.mem_map.mp hr
+      simpa using hmlen
+  have hrowsL : (Dense.encSystem rows).length ≤ E := encMOSBranchInput_rows_length_le q
+  have hMaskP : M * (n + k + 1) ^ dMask ≤ M * W ^ D :=
+    Nat.mul_le_mul_left M
+      ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dMask).trans
+        (Nat.pow_le_pow_right hW_pos h1))
+  have hSysP : (masks.length + 1) *
+      (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤ 2 * (M * W ^ D) := by
+    have hp : (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤ W ^ D :=
+      (Nat.pow_le_pow_left (by dsimp only [W]; omega) dSys).trans (Nat.pow_le_pow_right hW_pos h2)
+    calc _ ≤ (2 * M) * W ^ D := Nat.mul_le_mul (by omega) hp
+      _ = 2 * (M * W ^ D) := by ring
+  have hsolveT : (masks.length + 1) * (sys.length + masks.length + 1) *
+      (masks.length + Dense.maxRowWidth sys + 1) ≤ 12 * M ^ 3 + 12 * (M ^ 2 * (m + n + 1)) := by
+    calc _ ≤ (2 * M) * ((m + n + 1) + M) * (3 * M) :=
+          Nat.mul_le_mul (Nat.mul_le_mul (by omega) (by rw [hsysLen]; omega)) (by omega)
+      _ = 6 * M ^ 3 + 6 * (M ^ 2 * (m + n + 1)) := by ring
+      _ ≤ 12 * M ^ 3 + 12 * (M ^ 2 * (m + n + 1)) := by omega
+  have hsolveS : (sys.length + masks.length + 1) * (Dense.maxRowWidth sys + 1) + masks.length ≤
+      4 * M ^ 2 + 4 * (M * (m + 1)) := by
+    have hM_M2 : M ≤ M ^ 2 := Nat.le_self_pow (by decide) M
+    calc _ ≤ ((m + 1) + M) * (2 * M) + M :=
+          Nat.add_le_add (Nat.mul_le_mul (by rw [hsysLen]; omega) (by omega)) hmlen
+      _ = 2 * M ^ 2 + 2 * (M * (m + 1)) + M := by ring
+      _ ≤ 4 * M ^ 2 + 4 * (M * (m + 1)) := by omega
+  have hMn_MW : M * (n + 1) ≤ M * W ^ D :=
+    Nat.mul_le_mul_left M
+      ((by dsimp only [W]; omega : n + 1 ≤ W).trans (Nat.le_self_pow (by omega : D ≠ 0) W))
+  have hSysT_bnd : (m + 1) * ((encList encBits masks).length + (Dense.encSystem rows).length +
+      m * (masks.length + 1) +
+      (masks.length + 1) * (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys) ≤
+      E * (m + 1) + 2 * (M * (m + 1) ^ 2) + 5 * (M * (m + 1) * W ^ D) := by
+    have hmm : m * (masks.length + 1) ≤ 2 * (M * (m + 1)) := by
+      calc m * (masks.length + 1) ≤ (m + 1) * (2 * M) := Nat.mul_le_mul (Nat.le_succ m) (by omega)
+        _ = 2 * (M * (m + 1)) := by ring
+    calc (m + 1) * _ ≤ (m + 1) * (E + 2 * (M * (m + 1)) + 5 * (M * W ^ D)) :=
+          Nat.mul_le_mul_left _ (by omega)
+      _ = E * (m + 1) + 2 * (M * (m + 1) ^ 2) + 5 * (M * (m + 1) * W ^ D) := by ring
+  exact ⟨hmEnc, hMaskP, hSysP, hsolveT, hsolveS, hSysT_bnd⟩
+
 private theorem computableInO_mosF2Solve :
     ∃ D : ℕ, ComputableInOWithOutput
-      (fun q : ℕ × ℕ × Dense.System =>
-        Dense.solve ⟨(exactMasks q.1 (mosF2Degree q.2.1)).length,
-          f2MonomialSystem (exactMasks q.1 (mosF2Degree q.2.1)) q.2.2⟩)
-      encBranchIn (encSilentOption encBits)
+      (fun q : MOSBranchInput =>
+        Dense.solve ⟨(exactMasks q.dim (mosF2Degree q.juntaSize)).length,
+          f2MonomialSystem (exactMasks q.dim (mosF2Degree q.juntaSize)) q.rows⟩)
+      encMOSBranchInput (encSilentOption encBits)
       (fun q =>
-        let M := (q.1 + 1) ^ mosF2Degree q.2.1
-        (encBranchIn q).length * (q.2.2.length + 1) +
-        M ^ 3 + M ^ 2 * (q.2.2.length + q.1 + 1) +
-        M * (q.2.2.length + 1) ^ 2 +
-        M * (q.2.2.length + 1) * (q.1 + q.2.1 + Dense.maxRowWidth q.2.2 + 1) ^ D)
+        let M := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        (encMOSBranchInput q).length * (q.rows.length + 1) +
+        M ^ 3 + M ^ 2 * (q.rows.length + q.dim + 1) +
+        M * (q.rows.length + 1) ^ 2 +
+        M * (q.rows.length + 1) * (q.dim + q.juntaSize + Dense.maxRowWidth q.rows + 1) ^ D)
       (fun q =>
-        let M := (q.1 + 1) ^ mosF2Degree q.2.1
-        (encBranchIn q).length +
-        M ^ 2 + M * (q.2.2.length + 1) +
-        M * (q.1 + q.2.1 + Dense.maxRowWidth q.2.2 + 1) ^ D) := by
+        let M := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        (encMOSBranchInput q).length +
+        M ^ 2 + M * (q.rows.length + 1) +
+        M * (q.dim + q.juntaSize + Dense.maxRowWidth q.rows + 1) ^ D) := by
   obtain ⟨dMask, hMask⟩ := computableInO_exactMasks_mosF2
   obtain ⟨dSys, hSys⟩ := computableInO_f2MonomialSystem
-  have hn := ComputableInOWithOutput.fst encUnary (encProd encUnary Dense.encSystem)
-  have hkr := ComputableInOWithOutput.snd encUnary (encProd encUnary Dense.encSystem)
-  have hk := (ComputableInOWithOutput.fst encUnary Dense.encSystem).comp_linear hkr
-  have hrows := (ComputableInOWithOutput.snd encUnary Dense.encSystem).comp_linear hkr
-  have hmasks := hMask.comp (hn.prod hk)
-  have hsys := hSys.comp (hmasks.prod hrows)
+  have hmasks := hMask.comp (encMOSBranchInput_dim_inO.prod encMOSBranchInput_juntaSize_inO)
+  have hsys := hSys.comp (hmasks.prod encMOSBranchInput_rows_inO)
   have hwidth := (ComputableInOWithOutput.listLengthUnary encBits).comp_linear hmasks
   have hsolve := Dense.computableInO_solve.comp
-    ((hwidth.prod hsys).of_enc_eq (g := fun q : ℕ × ℕ × Dense.System =>
-      Dense.Input.mk (exactMasks q.1 (mosF2Degree q.2.1)).length
-        (f2MonomialSystem (exactMasks q.1 (mosF2Degree q.2.1)) q.2.2))
+    ((hwidth.prod hsys).of_enc_eq (g := fun q : MOSBranchInput =>
+      Dense.Input.mk (exactMasks q.dim (mosF2Degree q.juntaSize)).length
+        (f2MonomialSystem (exactMasks q.dim (mosF2Degree q.juntaSize)) q.rows))
       (encOut := Dense.encInput) fun _ => rfl)
   let D := max dMask dSys + 2
   refine ⟨D, (hsolve.of_enc_eq fun _ => rfl).mono 100 (fun q => ?_) (fun q => ?_)⟩
   all_goals
     rcases q with ⟨n, k, rows⟩
-    dsimp only [Function.comp_apply, encBranchIn]
-    set E := (encProd encUnary (encProd encUnary Dense.encSystem) (n, k, rows)).length
+    dsimp only [Function.comp_apply]
+    set E := (encMOSBranchInput ⟨n, k, rows⟩).length
     set M := (n + 1) ^ mosF2Degree k
     set m := rows.length
     set W := n + k + Dense.maxRowWidth rows + 1
     set masks := exactMasks n (mosF2Degree k)
     set sys := f2MonomialSystem masks rows
-    have hM_pos : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hW_pos : 1 ≤ W := by dsimp only [W]; omega
+    obtain ⟨hmEnc, hMaskP, hSysP, hsolveT, hsolveS, hSysT_bnd⟩ :=
+      mosF2Solve_core_bounds (by omega : dMask ≤ D) (by omega : dSys ≤ D) (by omega : 2 ≤ D)
+        ⟨n, k, rows⟩
+    dsimp only at hmEnc hMaskP hSysP hsolveT hsolveS hSysT_bnd
     have hmlen : masks.length ≤ M := length_exactMasks_le _ _
-    have hmaxM : listMax List.length masks ≤ n :=
-      listMax_le fun w hw => (length_of_mem_exactMasks' hw).le
-    have hmEnc : (encList encBits masks).length ≤ 3 * (M * (n + 1)) := by
-      have h1 : (encList encBits masks).length ≤ M * (2 * n + 1) :=
-        length_encList_le_mul encBits hmlen fun w hw => (length_of_mem_exactMasks' hw).le
-      calc _ ≤ M * (2 * n + 1) := h1
-        _ ≤ M * (3 * (n + 1)) := Nat.mul_le_mul_left M (by omega)
-        _ = 3 * (M * (n + 1)) := by ring
-    have hsysLen : sys.length = m := by simp [sys, f2MonomialSystem, m]
-    have hsysW : Dense.maxRowWidth sys ≤ M :=
-      maxRowWidth_le_of_forall fun r hr => by
-        obtain ⟨r₀, _, rfl⟩ := List.mem_map.mp hr
-        simpa using hmlen
     have hrowsL : (Dense.encSystem rows).length ≤ E :=
-      (length_snd_le_encProd encUnary Dense.encSystem k rows).trans
-        (length_snd_le_encProd encUnary (encProd encUnary Dense.encSystem) n (k, rows))
-    have hMaskP : M * (n + k + 1) ^ dMask ≤ M * W ^ D :=
-      Nat.mul_le_mul_left M
-        ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dMask).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dMask ≤ D)))
-    have hSysP : (masks.length + 1) *
-        (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤
-        2 * (M * W ^ D) := by
-      have h1 : (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤ W ^ D :=
-        (Nat.pow_le_pow_left (by dsimp only [W]; omega) dSys).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dSys ≤ D))
-      calc _ ≤ (2 * M) * W ^ D := Nat.mul_le_mul (by omega) h1
-        _ = 2 * (M * W ^ D) := by ring
-    have hsolveT : (masks.length + 1) * (sys.length + masks.length + 1) *
-        (masks.length + Dense.maxRowWidth sys + 1) ≤ 12 * M ^ 3 + 12 * (M ^ 2 * (m + n + 1)) := by
-      have h1 : masks.length + 1 ≤ 2 * M := by omega
-      have h2 : sys.length + masks.length + 1 ≤ (m + n + 1) + M := by rw [hsysLen]; omega
-      have h3 : masks.length + Dense.maxRowWidth sys + 1 ≤ 3 * M := by omega
-      calc _ ≤ (2 * M) * ((m + n + 1) + M) * (3 * M) :=
-            Nat.mul_le_mul (Nat.mul_le_mul h1 h2) h3
-        _ = 6 * M ^ 3 + 6 * (M ^ 2 * (m + n + 1)) := by ring
-        _ ≤ 12 * M ^ 3 + 12 * (M ^ 2 * (m + n + 1)) := by omega
-    have hsolveS : (sys.length + masks.length + 1) * (Dense.maxRowWidth sys + 1) + masks.length ≤
-        4 * M ^ 2 + 4 * (M * (m + 1)) := by
-      have h1 : sys.length + masks.length + 1 ≤ (m + 1) + M := by rw [hsysLen]; omega
-      have h2 : Dense.maxRowWidth sys + 1 ≤ 2 * M := by omega
-      calc _ ≤ ((m + 1) + M) * (2 * M) + M := Nat.add_le_add (Nat.mul_le_mul h1 h2) hmlen
-        _ = 2 * M ^ 2 + 2 * (M * (m + 1)) + M := by ring
-        _ ≤ 4 * M ^ 2 + 4 * (M * (m + 1)) := by
-            have : M ≤ M ^ 2 := Nat.le_self_pow (by decide) M; omega
+      encMOSBranchInput_rows_length_le ⟨n, k, rows⟩
     have hMs_le : (encProd (encList encBits) Dense.encSystem (masks, rows)).length ≤
         6 * (M * (n + 1)) + E + 1 := by
-      rw [length_encProd]; dsimp only; omega
+      rw [length_encProd]
+      dsimp only [E, M, masks] at hmEnc hrowsL ⊢
+      omega
     have hMn_MW : M * (n + 1) ≤ M * W ^ D :=
-      Nat.mul_le_mul_left M ((by dsimp only [W]; omega : n + 1 ≤ W).trans
-        (Nat.le_self_pow (by omega : D ≠ 0) W))
-    have hMM1 : M * (m + 1) ≤ M * (m + 1) ^ 2 :=
-      Nat.mul_le_mul_left M (Nat.le_self_pow (by decide) (m + 1))
+      Nat.mul_le_mul_left M
+        ((by dsimp only [W]; omega : n + 1 ≤ W).trans (Nat.le_self_pow (by omega : D ≠ 0) W))
     have hE_Em : E ≤ E * (m + 1) := Nat.le_mul_of_pos_right E (Nat.succ_pos _)
     have hMW_m : M * W ^ D ≤ M * (m + 1) * W ^ D :=
       (Nat.le_mul_of_pos_right (M * W ^ D) (Nat.succ_pos m)).trans_eq
         (by rw [Nat.succ_eq_add_one]; ring)
-    have hM_M2 : M ≤ M ^ 2 := Nat.le_self_pow (by decide) M
-    have hM2_M3 : M ^ 2 ≤ M ^ 3 := Nat.pow_le_pow_right hM_pos (by decide)
-    have hSysT_bnd : (m + 1) * ((encList encBits masks).length + (Dense.encSystem rows).length +
-        m * (masks.length + 1) +
-        (masks.length + 1) * (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys) ≤
-        E * (m + 1) + 2 * (M * (m + 1) ^ 2) + 5 * (M * (m + 1) * W ^ D) := by
-      have h1 : (encList encBits masks).length + (Dense.encSystem rows).length +
-          m * (masks.length + 1) +
-          (masks.length + 1) * (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys ≤
-          E + 2 * (M * (m + 1)) + 5 * (M * W ^ D) := by
-        have hmm : m * (masks.length + 1) ≤ 2 * (M * (m + 1)) := by
-          calc m * (masks.length + 1) ≤ (m + 1) * (2 * M) :=
-                Nat.mul_le_mul (Nat.le_succ m) (by omega)
-            _ = 2 * (M * (m + 1)) := by ring
-        omega
-      calc (m + 1) * _ ≤ (m + 1) * (E + 2 * (M * (m + 1)) + 5 * (M * W ^ D)) :=
-            Nat.mul_le_mul_left _ h1
-        _ = E * (m + 1) + 2 * (M * (m + 1) ^ 2) + 5 * (M * (m + 1) * W ^ D) := by ring
     have hSysS_bnd : (m + 1) * (masks.length + 1) ≤ 2 * (M * (m + 1)) := by
+      have hM_pos : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos _)
       calc (m + 1) * (masks.length + 1) ≤ (m + 1) * (2 * M) := Nat.mul_le_mul_left _ (by omega)
         _ = 2 * (M * (m + 1)) := by ring
-  · have hstep1 : E + (E + (E + E + M * (n + k + 1) ^ dMask)) +
-        (E + (E + (E + E + M * (n + k + 1) ^ dMask)) + E +
-          ((encProd (encList encBits) Dense.encSystem (masks, rows)).length +
-            (m + 1) * ((encList encBits masks).length + (Dense.encSystem rows).length +
-              m * (masks.length + 1) +
-              (masks.length + 1) *
-                (Dense.maxRowWidth rows + listMax List.length masks + 1) ^ dSys))) ≤
-        11 * (E * (m + 1)) + 2 * (M * (m + 1) ^ 2) + 13 * (M * (m + 1) * W ^ D) + 1 := by
-      omega
-    have hfin : 11 * (E * (m + 1)) + 2 * (M * (m + 1) ^ 2) + 13 * (M * (m + 1) * W ^ D) + 1 +
-        (masks.length + 1) * (sys.length + masks.length + 1) *
-          (masks.length + Dense.maxRowWidth sys + 1) ≤
-        100 * (E * (m + 1) + M ^ 3 + M ^ 2 * (m + n + 1) + M * (m + 1) ^ 2 +
-          M * (m + 1) * W ^ D + 1) := by
-      omega
-    omega
+    dsimp only [E, M, m, W, masks, sys] at *
+  · omega
   · omega
 
 /-- **Native multi-tape Turing machine complexity of `mosF2Find`** (Branch 2 of Theorem 6.36). -/
 theorem computableInO_mosF2Find :
     ∃ D : ℕ, ComputableInOWithOutput
-      (fun q : ℕ × ℕ × Dense.System => mosF2Find q.1 q.2.1 q.2.2)
-      encBranchIn (encSilentOption encNat)
+      (fun q : MOSBranchInput => mosF2Find q.dim q.juntaSize q.rows)
+      encMOSBranchInput (encSilentOption encNat)
       (fun q =>
-        let M := (q.1 + 1) ^ mosF2Degree q.2.1
-        (encBranchIn q).length * (q.2.2.length + 1) +
-        M ^ 3 + M ^ 2 * (q.2.2.length + q.1 + 1) +
-        M * (q.2.2.length + 1) ^ 2 +
-        M * (q.2.2.length + 1) * (q.1 + q.2.1 + Dense.maxRowWidth q.2.2 + 1) ^ D)
+        let M := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        (encMOSBranchInput q).length * (q.rows.length + 1) +
+        M ^ 3 + M ^ 2 * (q.rows.length + q.dim + 1) +
+        M * (q.rows.length + 1) ^ 2 +
+        M * (q.rows.length + 1) * (q.dim + q.juntaSize + Dense.maxRowWidth q.rows + 1) ^ D)
       (fun q =>
-        let M := (q.1 + 1) ^ mosF2Degree q.2.1
-        (encBranchIn q).length +
-        M ^ 2 + M * (q.2.2.length + 1) +
-        M * (q.1 + q.2.1 + Dense.maxRowWidth q.2.2 + 1) ^ D) := by
+        let M := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        (encMOSBranchInput q).length +
+        M ^ 2 + M * (q.rows.length + 1) +
+        M * (q.dim + q.juntaSize + Dense.maxRowWidth q.rows + 1) ^ D) := by
   obtain ⟨dSolve, hsolve⟩ := computableInO_mosF2Solve
   obtain ⟨dMask, hMask⟩ := computableInO_exactMasks_mosF2
   obtain ⟨dFirst, hFirst⟩ := computableInO_firstRelevantMask
-  let e := encBranchIn
-  have hn := ComputableInOWithOutput.fst encUnary (encProd encUnary Dense.encSystem)
-  have hkr := ComputableInOWithOutput.snd encUnary (encProd encUnary Dense.encSystem)
-  have hk := (ComputableInOWithOutput.fst encUnary Dense.encSystem).comp_linear hkr
-  have hmasks := hMask.comp (hn.prod hk)
+  have hmasks := hMask.comp (encMOSBranchInput_dim_inO.prod encMOSBranchInput_juntaSize_inO)
   have hbody := hFirst.comp
-    ((hmasks.comp (ComputableInOWithOutput.fst e encBits)).prod
-      (ComputableInOWithOutput.snd e encBits))
+    ((hmasks.comp (ComputableInOWithOutput.fst encMOSBranchInput encBits)).prod
+      (ComputableInOWithOutput.snd encMOSBranchInput encBits))
   have hcomb := ComputableInOWithOutput.optionElimWithInput
-    (body := fun (q : ℕ × ℕ × Dense.System) (sol : List Bool) =>
-      firstRelevantMask (exactMasks q.1 (mosF2Degree q.2.1)) sol)
+    (body := fun (q : MOSBranchInput) (sol : List Bool) =>
+      firstRelevantMask (exactMasks q.dim (mosF2Degree q.juntaSize)) sol)
     hsolve
-    (ComputableInOWithOutput.constZero (encIn := e) (encMid := encSilentOption encNat) none)
+    (ComputableInOWithOutput.constZero (encIn := encMOSBranchInput)
+      (encMid := encSilentOption encNat) none)
     hbody
   let D := max (max dSolve dMask) dFirst + 2
   refine ⟨D, (hcomb.of_enc_eq fun q => congrArg (encSilentOption encNat) ?_).mono 40
     (fun q => ?_) (fun q => ?_)⟩
-  · rcases q with ⟨n, k, rows⟩
-    dsimp only [mosF2Find, Function.comp_apply]
-    cases Dense.solve ⟨(exactMasks n (mosF2Degree k)).length,
-        f2MonomialSystem (exactMasks n (mosF2Degree k)) rows⟩ <;> rfl
+  · dsimp only [mosF2Find, Function.comp_apply]
+    cases Dense.solve ⟨(exactMasks q.dim (mosF2Degree q.juntaSize)).length,
+        f2MonomialSystem (exactMasks q.dim (mosF2Degree q.juntaSize)) q.rows⟩ <;> rfl
   all_goals
-    rcases q with ⟨n, k, rows⟩
-    dsimp only [Function.comp_apply, e, encBranchIn]
-    set E := (encProd encUnary (encProd encUnary Dense.encSystem) (n, k, rows)).length
+    dsimp only [Function.comp_apply]
+    set n := q.dim
+    set k := q.juntaSize
+    set rows := q.rows
+    set E := (encMOSBranchInput q).length
     set M := (n + 1) ^ mosF2Degree k
     set m := rows.length
     set W := n + k + Dense.maxRowWidth rows + 1
     set masks := exactMasks n (mosF2Degree k)
     set sys := f2MonomialSystem masks rows
     have hM_pos : 1 ≤ M := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hW_pos : 1 ≤ W := by dsimp only [W]; omega
+    have hW_pos : 1 ≤ W := by
+      dsimp only [W]
+      omega
     have hmlen : masks.length ≤ M := length_exactMasks_le _ _
     have hmaxM : listMax List.length masks ≤ n :=
       listMax_le fun w hw => (length_of_mem_exactMasks' hw).le
     have hmEnc : (encList encBits masks).length ≤ 3 * (M * (n + 1)) := by
-      have h1 : (encList encBits masks).length ≤ M * (2 * n + 1) :=
-        length_encList_le_mul encBits hmlen fun w hw => (length_of_mem_exactMasks' hw).le
+      have h1 := length_encList_le_mul encBits hmlen fun w hw => (length_of_mem_exactMasks' hw).le
       calc _ ≤ M * (2 * n + 1) := h1
         _ ≤ M * (3 * (n + 1)) := Nat.mul_le_mul_left M (by omega)
         _ = 3 * (M * (n + 1)) := by ring
@@ -1291,14 +1359,13 @@ theorem computableInO_mosF2Find :
       Nat.mul_le_mul_left M
         ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dMask).trans
           (Nat.pow_le_pow_right hW_pos (by omega : dMask ≤ D)))
-    have hFirstP : (listMax List.length masks + 1) ^ dFirst ≤ M * W ^ D := by
-      have h1 : (listMax List.length masks + 1) ^ dFirst ≤ W ^ D :=
-        (Nat.pow_le_pow_left (by dsimp only [W]; omega) dFirst).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dFirst ≤ D))
-      exact h1.trans (Nat.le_mul_of_pos_left _ hM_pos)
+    have hFirstP : (listMax List.length masks + 1) ^ dFirst ≤ M * W ^ D :=
+      ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dFirst).trans
+        (Nat.pow_le_pow_right hW_pos (by omega : dFirst ≤ D))).trans
+        (Nat.le_mul_of_pos_left _ hM_pos)
     have hMn_MW : M * (n + 1) ≤ M * W ^ D :=
-      Nat.mul_le_mul_left M ((by dsimp only [W]; omega : n + 1 ≤ W).trans
-        (Nat.le_self_pow (by omega : D ≠ 0) W))
+      Nat.mul_le_mul_left M
+        ((by dsimp only [W]; omega : n + 1 ≤ W).trans (Nat.le_self_pow (by omega : D ≠ 0) W))
     have hE_Em : E ≤ E * (m + 1) := Nat.le_mul_of_pos_right E (Nat.succ_pos _)
     have hMW_m : M * W ^ D ≤ M * (m + 1) * W ^ D :=
       (Nat.le_mul_of_pos_right (M * W ^ D) (Nat.succ_pos m)).trans_eq
@@ -1314,9 +1381,11 @@ theorem computableInO_mosF2Find :
       simp only [Option.elim_some]
       have hsol_len : sol.length = masks.length := ((Dense.solve_eq_some_iff _ _).mp hsol).2.1
       have hsol_le : sol.length ≤ M := hsol_len ▸ hmlen
-      have hQ1 : (encProd (encProd encUnary (encProd encUnary Dense.encSystem)) encBits
-          ((n, k, rows), sol)).length ≤ 2 * E + M + 1 := by
-        rw [length_encProd]; dsimp only [E]; simp only [encBits_apply]; omega
+      have hQ1 : (encProd encMOSBranchInput encBits (q, sol)).length ≤ 2 * E + M + 1 := by
+        rw [length_encProd]
+        dsimp only [E]
+        simp only [encBits_apply]
+        omega
       have hF1 : (masks.length + 1) * ((encList encBits masks).length + sol.length + 1) ≤
           10 * (M ^ 2 * (m + n + 1)) := by
         have h1 : (encList encBits masks).length + sol.length + 1 ≤ 5 * (M * (n + 1)) := by
@@ -1328,139 +1397,204 @@ theorem computableInO_mosF2Find :
               Nat.mul_le_mul_left 10 (Nat.mul_le_mul_left _ (by omega))
       omega
 
-/-! ### Section 5: Combined `mosRelevantFinder` and end-to-end `mosJuntaTreeNodes` -/
+/-! ### Section 5: Combined `mosRelevantFinder` -/
+
+private theorem mosRelevantFinder_combine_time (Em B1t M3 M2m Mm2 MmW A C : ℕ)
+    (hA : A ≤ 40 * Em + 40 * B1t + 40 * M3 + 40 * M2m + 40 * Mm2 +
+      C * MmW + 40 * MmW + 40) :
+    A ≤ (40 * (C + 10)) * (Em + B1t + M3 + M2m + Mm2 + MmW + 1) := by
+  have hring : (40 * (C + 10)) * (Em + B1t + M3 + M2m + Mm2 + MmW + 1) =
+      (40 * C + 400) * Em + (40 * C + 400) * B1t + (40 * C + 400) * M3 +
+        (40 * C + 400) * M2m + (40 * C + 400) * Mm2 + (40 * C + 400) * MmW +
+        (40 * C + 400) := by ring
+  have h1 := Nat.mul_le_mul_right Em (by omega : 40 ≤ 40 * C + 400)
+  have h2 := Nat.mul_le_mul_right B1t (by omega : 40 ≤ 40 * C + 400)
+  have h3 := Nat.mul_le_mul_right M3 (by omega : 40 ≤ 40 * C + 400)
+  have h4 := Nat.mul_le_mul_right M2m (by omega : 40 ≤ 40 * C + 400)
+  have h5 := Nat.mul_le_mul_right Mm2 (by omega : 40 ≤ 40 * C + 400)
+  have h6 := Nat.mul_le_mul_right MmW (by omega : C + 40 ≤ 40 * C + 400)
+  have h7 : (C + 40) * MmW = C * MmW + 40 * MmW := by ring
+  rw [hring]
+  omega
+
+private theorem mosRelevantFinder_combine_space (E B1t M2 Mm1 mW MW A C : ℕ)
+    (hA : A ≤ 40 * E + 40 * B1t + 40 * M2 + 40 * Mm1 + C * mW + 40 * mW + 40 * MW + 40) :
+    A ≤ (40 * (C + 10)) * (E + B1t + M2 + Mm1 + mW + MW + 1) := by
+  have hring : (40 * (C + 10)) * (E + B1t + M2 + Mm1 + mW + MW + 1) =
+      (40 * C + 400) * E + (40 * C + 400) * B1t + (40 * C + 400) * M2 +
+        (40 * C + 400) * Mm1 + (40 * C + 400) * mW + (40 * C + 400) * MW +
+        (40 * C + 400) := by ring
+  have h1 := Nat.mul_le_mul_right E (by omega : 40 ≤ 40 * C + 400)
+  have h2 := Nat.mul_le_mul_right B1t (by omega : 40 ≤ 40 * C + 400)
+  have h3 := Nat.mul_le_mul_right M2 (by omega : 40 ≤ 40 * C + 400)
+  have h4 := Nat.mul_le_mul_right Mm1 (by omega : 40 ≤ 40 * C + 400)
+  have h5 := Nat.mul_le_mul_right mW (by omega : C + 40 ≤ 40 * C + 400)
+  have h6 := Nat.mul_le_mul_right MW (by omega : 40 ≤ 40 * C + 400)
+  have h7 : (C + 40) * mW = C * mW + 40 * mW := by ring
+  rw [hring]
+  omega
+
+private theorem mosRelevantFinder_slice_bounds {dSl dB2 D : ℕ}
+    (hSl : dSl ≤ D) (hB2 : dB2 ≤ D) (hD : 2 ≤ D) (q : FindInput ℕ) :
+    let m₁ := q.param
+    let n := q.dim
+    let k := q.juntaSize
+    let rows := q.rows
+    let E := (encFindInput ℕ encNat q).length
+    let m := rows.length
+    let M₂ := (n + 1) ^ mosF2Degree k
+    let W := n + k + m₁.size + m.size + Dense.maxRowWidth rows + 1
+    (encSliceInput ⟨0, m₁, rows⟩).length ≤ 2 * W + E + 3 ∧
+    (encSliceInput ⟨m₁, m, rows⟩).length ≤ 4 * W + E + 3 ∧
+    (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length ≤ 4 * W + E + 2 ∧
+    (m + 1) * ((0 : ℕ).size + m₁.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
+      (m + 1) * W ^ D ∧
+    (m + 1) * (m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
+      2 ^ D * ((m + 1) * W ^ D) ∧
+    (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length * ((rows.drop m₁).length + 1) ≤
+      E * (m + 1) + 6 * (M₂ * (m + 1) * W ^ D) ∧
+    M₂ * ((rows.drop m₁).length + 1) *
+      (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * (m + 1) * W ^ D ∧
+    M₂ * (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * W ^ D := by
+  intro m₁ n k rows E m M₂ W
+  have hM₂_pos : 1 ≤ M₂ := Nat.one_le_pow _ _ (Nat.succ_pos _)
+  have hW_pos : 1 ≤ W := by
+    dsimp only [W]
+    omega
+  have hrowsL : (Dense.encSystem rows).length ≤ E := encFindInput_rows_length_le ℕ encNat q
+  have hdropL : (Dense.encSystem (rows.drop m₁)).length ≤ E :=
+    (length_encList_drop_le Dense.encRow m₁ rows).trans hrowsL
+  have hdrop_len : (rows.drop m₁).length ≤ m := by simp [m]
+  have hdrop_W : Dense.maxRowWidth (rows.drop m₁) ≤ Dense.maxRowWidth rows :=
+    maxRowWidth_drop_le m₁ rows
+  have hnat (v : ℕ) : (encNat v).length = v.size := by rw [encNat_apply, Nat.size_eq_bits_len]
+  have htake_in : (encSliceInput ⟨0, m₁, rows⟩).length ≤ 2 * W + E + 3 := by
+    have h1 : (encSliceInput ⟨0, m₁, rows⟩).length ≤
+        2 * (encNat 0).length + 2 * (encNat m₁).length + (Dense.encSystem rows).length + 3 := by
+      enc_len [encSliceInput_apply]
+    have h0 : (encNat 0).length = 0 := rfl
+    rw [h0, hnat] at h1
+    dsimp only [W]
+    omega
+  have hdrop_in : (encSliceInput ⟨m₁, m, rows⟩).length ≤ 4 * W + E + 3 := by
+    have h1 : (encSliceInput ⟨m₁, m, rows⟩).length ≤
+        2 * (encNat m₁).length + 2 * (encNat m).length + (Dense.encSystem rows).length + 3 := by
+      enc_len [encSliceInput_apply]
+    rw [hnat, hnat] at h1
+    dsimp only [W]
+    omega
+  have hB2_enc : (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length ≤ 4 * W + E + 2 := by
+    have h1 : (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length ≤
+        2 * (encUnary n).length + 2 * (encUnary k).length +
+          (Dense.encSystem (rows.drop m₁)).length + 2 := by
+      enc_len [encMOSBranchInput_apply]
+    have hn1 : (encUnary n).length = n := by simp [encUnary_apply]
+    have hk1 : (encUnary k).length = k := by simp [encUnary_apply]
+    rw [hn1, hk1] at h1
+    dsimp only [W]
+    omega
+  have hSl1 : (m + 1) * ((0 : ℕ).size + m₁.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
+      (m + 1) * W ^ D :=
+    Nat.mul_le_mul_left _
+      ((Nat.pow_le_pow_left (by simp [W]) dSl).trans (Nat.pow_le_pow_right hW_pos hSl))
+  have hSl2 : (m + 1) * (m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
+      2 ^ D * ((m + 1) * W ^ D) := by
+    have h1 : (m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤ 2 ^ D * W ^ D :=
+      (Nat.pow_le_pow_left (by dsimp only [W]; omega) dSl).trans
+        ((Nat.pow_le_pow_right (by dsimp only [W]; omega) hSl).trans_eq (Nat.mul_pow _ _ _))
+    calc _ ≤ (m + 1) * (2 ^ D * W ^ D) := Nat.mul_le_mul_left _ h1
+      _ = 2 ^ D * ((m + 1) * W ^ D) := by ring
+  have hW_mW : (m + 1) * W ^ D ≤ M₂ * (m + 1) * W ^ D := by
+    have := Nat.le_mul_of_pos_left ((m + 1) * W ^ D) hM₂_pos
+    have hring : M₂ * ((m + 1) * W ^ D) = M₂ * (m + 1) * W ^ D := by ring
+    omega
+  have hB2_enc_mul : (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length * ((rows.drop m₁).length + 1) ≤
+      E * (m + 1) + 6 * (M₂ * (m + 1) * W ^ D) := by
+    have h1 : (encMOSBranchInput ⟨n, k, rows.drop m₁⟩).length * ((rows.drop m₁).length + 1) ≤
+        (4 * W + E + 2) * (m + 1) :=
+      Nat.mul_le_mul hB2_enc (Nat.add_le_add_right hdrop_len 1)
+    have h2 : (4 * W + E + 2) * (m + 1) = E * (m + 1) + 4 * ((m + 1) * W) + 2 * (m + 1) := by ring
+    have h3 : (m + 1) * W ≤ M₂ * (m + 1) * W ^ D :=
+      (Nat.mul_le_mul_left (m + 1) (Nat.le_self_pow (by omega) W)).trans hW_mW
+    have h4 : m + 1 ≤ M₂ * (m + 1) * W ^ D :=
+      (Nat.le_mul_of_pos_right (m + 1) (Nat.one_le_pow _ _ hW_pos)).trans hW_mW
+    omega
+  have hB2_pow : M₂ * ((rows.drop m₁).length + 1) *
+      (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * (m + 1) * W ^ D :=
+    Nat.mul_le_mul (Nat.mul_le_mul_left M₂ (Nat.add_le_add_right hdrop_len 1))
+      ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dB2).trans (Nat.pow_le_pow_right hW_pos hB2))
+  have hB2_powS : M₂ * (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * W ^ D :=
+    Nat.mul_le_mul_left M₂
+      ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dB2).trans (Nat.pow_le_pow_right hW_pos hB2))
+  exact ⟨htake_in, hdrop_in, hB2_enc, hSl1, hSl2, hB2_enc_mul, hB2_pow, hB2_powS⟩
 
 /-- **Native multi-tape Turing machine complexity of `mosRelevantFinder`**
 [O'Donnell, Theorem 6.36, p. 156][ODonnell2014]. -/
 theorem computableInO_mosRelevantFinder :
-    ∃ D : ℕ, ComputableInOWithOutput mosRelevantFinder (encFindInput encNat)
+    ∃ D : ℕ, ComputableInOWithOutput mosRelevantFinder (encFindInput ℕ encNat)
       (encSilentOption encNat)
       (fun q =>
-        let (m₁, n, k, rows) := q
-        let m := rows.length
-        let M₂ := (n + 1) ^ mosF2Degree k
-        let W := n + k + m₁.size + m.size + Dense.maxRowWidth rows + 1
-        (encFindInput encNat q).length * (m + 1) +
-        (n + 1) ^ mosDegree k *
-          ((encBranchIn (n, k, rows.take m₁)).length + (k + 1) * (n + 1) + 1) ^ D +
-        M₂ ^ 3 + M₂ ^ 2 * (m + n + 1) + M₂ * (m + 1) ^ 2 + M₂ * (m + 1) * W ^ D)
+        let m := q.rows.length
+        let M₂ := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        let W := q.dim + q.juntaSize + q.param.size + m.size + Dense.maxRowWidth q.rows + 1
+        (encFindInput ℕ encNat q).length * (m + 1) +
+        (q.dim + 1) ^ mosDegree q.juntaSize *
+          ((encMOSBranchInput ⟨q.dim, q.juntaSize, q.rows.take q.param⟩).length +
+            (q.juntaSize + 1) * (q.dim + 1) + 1) ^ D +
+        M₂ ^ 3 + M₂ ^ 2 * (m + q.dim + 1) + M₂ * (m + 1) ^ 2 + M₂ * (m + 1) * W ^ D)
       (fun q =>
-        let (m₁, n, k, rows) := q
-        let m := rows.length
-        let M₂ := (n + 1) ^ mosF2Degree k
-        let W := n + k + m₁.size + m.size + Dense.maxRowWidth rows + 1
-        (encFindInput encNat q).length +
-        (n + 1) ^ mosDegree k *
-          ((encBranchIn (n, k, rows.take m₁)).length + (k + 1) * (n + 1) + 1) ^ D +
+        let m := q.rows.length
+        let M₂ := (q.dim + 1) ^ mosF2Degree q.juntaSize
+        let W := q.dim + q.juntaSize + q.param.size + m.size + Dense.maxRowWidth q.rows + 1
+        (encFindInput ℕ encNat q).length +
+        (q.dim + 1) ^ mosDegree q.juntaSize *
+          ((encMOSBranchInput ⟨q.dim, q.juntaSize, q.rows.take q.param⟩).length +
+            (q.juntaSize + 1) * (q.dim + 1) + 1) ^ D +
         M₂ ^ 2 + M₂ * (m + 1) + (m + 1) * W ^ D + M₂ * W ^ D) := by
   obtain ⟨dSl, hSl⟩ := computableInO_sliceRows
   obtain ⟨dB1, hB1⟩ := computableInO_mosFourierFind
   obtain ⟨dB2, hB2⟩ := computableInO_mosF2Find
-  let Q := ℕ × ℕ × ℕ × Dense.System
-  let encQ : Q ↪ List Bool := encFindInput encNat
-  have hm₁ := ComputableInOWithOutput.fst encNat
-    (encProd encUnary (encProd encUnary Dense.encSystem))
-  have hrest := ComputableInOWithOutput.snd encNat
-    (encProd encUnary (encProd encUnary Dense.encSystem))
-  have hn := (ComputableInOWithOutput.fst encUnary
-    (encProd encUnary Dense.encSystem)).comp_linear hrest
-  have hkr := (ComputableInOWithOutput.snd encUnary
-    (encProd encUnary Dense.encSystem)).comp_linear hrest
-  have hk := (ComputableInOWithOutput.fst encUnary Dense.encSystem).comp_linear hkr
-  have hrows := (ComputableInOWithOutput.snd encUnary Dense.encSystem).comp_linear hkr
+  let encQ := encFindInput ℕ encNat
+  have hm₁ := encFindInput_param_inO ℕ encNat
+  have hn := encFindInput_dim_inO ℕ encNat
+  have hk := encFindInput_juntaSize_inO ℕ encNat
+  have hrows := encFindInput_rows_inO ℕ encNat
   have hlen_rows := (ComputableInOWithOutput.listLengthBin Dense.encRow).comp_linear hrows
-  -- `rows.take m₁ = (rows.drop 0).take m₁`
-  have htake := hSl.comp
-    (((ComputableInOWithOutput.constZero (encIn := encQ) (0 : ℕ)).prod hm₁).prod hrows)
-  -- `rows.drop m₁ = (rows.drop m₁).take rows.length`
-  have hdrop := hSl.comp ((hm₁.prod hlen_rows).prod hrows)
-  have hbranch1 := hB1.comp (hn.prod (hk.prod htake))
-  have hbranch2 := hB2.comp (hn.prod (hk.prod hdrop))
+  have htake := hSl.comp (encSliceInput_mk_inO
+    (ComputableInOWithOutput.constZero (encIn := encQ) (0 : ℕ)) hm₁ hrows)
+  have hdrop := hSl.comp (encSliceInput_mk_inO hm₁ hlen_rows hrows)
+  have hbranch1 := hB1.comp (encMOSBranchInput_mk_inO hn hk htake)
+  have hbranch2 := hB2.comp (encMOSBranchInput_mk_inO hn hk hdrop)
   have hsome := (ComputableInDegree.optionSome (enc₁ := encNat)
     (enc := encSilentOption encNat)).inO_one.comp_linear (ComputableInOWithOutput.snd encQ encNat)
   have hcomb := ComputableInOWithOutput.optionElimWithInput
-    (body := fun (_ : Q) (j : ℕ) => some j) hbranch1 hbranch2 hsome
+    (body := fun (_ : FindInput ℕ) (j : ℕ) => some j) hbranch1 hbranch2 hsome
   let D := max (max dSl dB1) dB2 + 2
   refine ⟨D, (hcomb.of_enc_eq fun q => congrArg (encSilentOption encNat) ?_).mono
     (40 * (2 ^ D + 10)) (fun q => ?_) (fun q => ?_)⟩
-  · rcases q with ⟨m₁, n, k, rows⟩
-    have hdrop_eq : (rows.drop m₁).take rows.length = rows.drop m₁ :=
+  · have hdrop_eq : (q.rows.drop q.param).take q.rows.length = q.rows.drop q.param :=
       List.take_of_length_le (by simp)
     simp only [mosRelevantFinder, Function.comp_apply, List.drop_zero, hdrop_eq]
-    cases mosFourierFind n k (rows.take m₁) <;> rfl
+    cases mosFourierFind q.dim q.juntaSize (q.rows.take q.param) <;> rfl
   all_goals
     rcases q with ⟨m₁, n, k, rows⟩
     have hdrop_eq : (rows.drop m₁).take rows.length = rows.drop m₁ :=
       List.take_of_length_le (by simp)
     simp only [Function.comp_apply, List.drop_zero, hdrop_eq, encQ]
-    set E := (encFindInput encNat (m₁, n, k, rows)).length
+    set E := (encFindInput ℕ encNat ⟨m₁, n, k, rows⟩).length
     set m := rows.length
     set M₂ := (n + 1) ^ mosF2Degree k
     set W := n + k + m₁.size + m.size + Dense.maxRowWidth rows + 1
-    set B1 := (encBranchIn (n, k, rows.take m₁)).length + (k + 1) * (n + 1) + 1
+    set B1 := (encMOSBranchInput ⟨n, k, rows.take m₁⟩).length + (k + 1) * (n + 1) + 1
+    obtain ⟨htake_in, hdrop_in, hB2_enc, hSl1, hSl2, hB2_enc_mul, hB2_pow, hB2_powS⟩ :=
+      mosRelevantFinder_slice_bounds (by omega : dSl ≤ D) (by omega : dB2 ≤ D) (by omega)
+        ⟨m₁, n, k, rows⟩
+    dsimp only at htake_in hdrop_in hB2_enc hSl1 hSl2 hB2_enc_mul hB2_pow hB2_powS
     have hM₂_pos : 1 ≤ M₂ := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    have hW_pos : 1 ≤ W := by dsimp only [W]; omega
-    have hB1_pos : 1 ≤ B1 := by dsimp only [B1]; omega
-    have hrowsL : (Dense.encSystem rows).length ≤ E :=
-      (length_snd_le_encProd encUnary Dense.encSystem k rows).trans
-        ((length_snd_le_encProd encUnary (encProd encUnary Dense.encSystem) n (k, rows)).trans
-          (length_snd_le_encProd encNat (encProd encUnary (encProd encUnary Dense.encSystem))
-            m₁ (n, k, rows)))
-    have htakeL : (Dense.encSystem (rows.take m₁)).length ≤ E :=
-      (length_encList_take_le Dense.encRow m₁ rows).trans hrowsL
-    have hdropL : (Dense.encSystem (rows.drop m₁)).length ≤ E :=
-      (length_encList_drop_le Dense.encRow m₁ rows).trans hrowsL
-    have hdrop_len : (rows.drop m₁).length ≤ m := by simp [m]
-    have hdrop_W : Dense.maxRowWidth (rows.drop m₁) ≤ Dense.maxRowWidth rows :=
-      maxRowWidth_drop_le m₁ rows
-    have hB2_enc : (encBranchIn (n, k, rows.drop m₁)).length ≤ 4 * W + E + 2 := by
-      have h1 := length_encProd encUnary (encProd encUnary Dense.encSystem) (n, k, rows.drop m₁)
-      have h2 := length_encProd encUnary Dense.encSystem (k, rows.drop m₁)
-      have hn1 : (encUnary n).length = n := by simp [encUnary_apply]
-      have hk1 : (encUnary k).length = k := by simp [encUnary_apply]
-      dsimp only [encBranchIn, W] at h1 h2 ⊢; omega
-    have htake_in : (encProd (encProd encNat encNat) Dense.encSystem ((0, m₁), rows)).length ≤
-        2 * W + E + 3 := by
-      have h1 := length_encProd (encProd encNat encNat) Dense.encSystem ((0, m₁), rows)
-      have h2 := length_encProd encNat encNat (0, m₁)
-      have h0 : (encNat 0).length = 0 := by rfl
-      have hm1s : (encNat m₁).length = m₁.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-      dsimp only [W] at h1 h2 ⊢; omega
-    have hdrop_in : (encProd (encProd encNat encNat) Dense.encSystem ((m₁, m), rows)).length ≤
-        4 * W + E + 3 := by
-      have h1 := length_encProd (encProd encNat encNat) Dense.encSystem ((m₁, m), rows)
-      have h2 := length_encProd encNat encNat (m₁, m)
-      have hm1s : (encNat m₁).length = m₁.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-      have hms : (encNat m).length = m.size := by rw [encNat_apply, Nat.size_eq_bits_len]
-      dsimp only [W] at h1 h2 ⊢; omega
-    have hSl1 : (m + 1) * ((0 : ℕ).size + m₁.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
-        (m + 1) * W ^ D :=
-      Nat.mul_le_mul_left _
-        ((Nat.pow_le_pow_left (by simp [W]) dSl).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dSl ≤ D)))
-    have hSl2 : (m + 1) * (m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤
-        2 ^ D * ((m + 1) * W ^ D) := by
-      have hbase : m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1 ≤ 2 * W := by
-        dsimp only [W]; omega
-      have h1 : (m₁.size + m.size + m.size + Dense.maxRowWidth rows + 1) ^ dSl ≤ 2 ^ D * W ^ D :=
-        (Nat.pow_le_pow_left hbase dSl).trans
-          ((Nat.pow_le_pow_right (by dsimp only [W]; omega) (by omega : dSl ≤ D)).trans_eq
-            (Nat.mul_pow _ _ _))
-      calc _ ≤ (m + 1) * (2 ^ D * W ^ D) := Nat.mul_le_mul_left _ h1
-        _ = 2 ^ D * ((m + 1) * W ^ D) := by ring
     have hB1_pow : (n + 1) ^ mosDegree k * B1 ^ dB1 ≤ (n + 1) ^ mosDegree k * B1 ^ D :=
-      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hB1_pos (by omega : dB1 ≤ D))
-    have hB2_pow : M₂ * ((rows.drop m₁).length + 1) *
-        (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * (m + 1) * W ^ D :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left M₂ (Nat.add_le_add_right hdrop_len 1))
-        ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dB2).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dB2 ≤ D)))
-    have hB2_powS : M₂ * (n + k + Dense.maxRowWidth (rows.drop m₁) + 1) ^ dB2 ≤ M₂ * W ^ D :=
-      Nat.mul_le_mul_left M₂
-        ((Nat.pow_le_pow_left (by dsimp only [W]; omega) dB2).trans
-          (Nat.pow_le_pow_right hW_pos (by omega : dB2 ≤ D)))
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by dsimp only [B1]; omega) (by omega : dB1 ≤ D))
     have hopt_j : ∀ j, mosFourierFind n k (rows.take m₁) = some j →
-        (encProd (encFindInput encNat) encNat ((m₁, n, k, rows), j)).length ≤ 2 * E + W + 1 := by
+        (encProd (encFindInput ℕ encNat) encNat (⟨m₁, n, k, rows⟩, j)).length ≤ 2 * E + W + 1 := by
       intro j hj
       have hjlt : j < n := by
         have hmem : j ∈ mosFourierHits n k (rows.take m₁) := List.mem_of_head? hj
@@ -1469,12 +1603,15 @@ theorem computableInO_mosRelevantFinder :
         · simp only [List.mem_singleton] at hhit
           subst hhit
           have hcont : w.contains true = true := by
-            simp only [mosFourierHit, Bool.and_eq_true] at hc; exact hc.1.1
-          have hwlen := length_of_mem_exactMasks' hw
-          exact hwlen ▸ List.idxOf_lt_length_of_mem (List.contains_iff_mem.mp hcont)
+            simp only [mosFourierHit, Bool.and_eq_true] at hc
+            exact hc.1.1
+          exact length_of_mem_exactMasks' hw ▸
+            List.idxOf_lt_length_of_mem (List.contains_iff_mem.mp hcont)
         · simp at hhit
       have hjL : (encNat j).length ≤ n := (length_encNat_le_self j).trans hjlt.le
-      rw [length_encProd]; dsimp only [E, W]; omega
+      rw [length_encProd]
+      dsimp only [E, W]
+      omega
     have hE_Em : E ≤ E * (m + 1) := Nat.le_mul_of_pos_right E (Nat.succ_pos _)
     have hW_MW : W ≤ M₂ * W ^ D :=
       (Nat.le_self_pow (by omega) W).trans (Nat.le_mul_of_pos_left _ hM₂_pos)
@@ -1482,18 +1619,7 @@ theorem computableInO_mosRelevantFinder :
       have := Nat.le_mul_of_pos_left ((m + 1) * W ^ D) hM₂_pos
       have hring : M₂ * ((m + 1) * W ^ D) = M₂ * (m + 1) * W ^ D := by ring
       omega
-    have hB2_enc_mul : (encBranchIn (n, k, rows.drop m₁)).length * ((rows.drop m₁).length + 1) ≤
-        E * (m + 1) + 4 * (M₂ * (m + 1) * W ^ D) + 2 * (M₂ * (m + 1) * W ^ D) := by
-      have h1 : (encBranchIn (n, k, rows.drop m₁)).length * ((rows.drop m₁).length + 1) ≤
-          (4 * W + E + 2) * (m + 1) :=
-        Nat.mul_le_mul hB2_enc (Nat.add_le_add_right hdrop_len 1)
-      have h2 : (4 * W + E + 2) * (m + 1) =
-          E * (m + 1) + 4 * ((m + 1) * W) + 2 * (m + 1) := by ring
-      have h3 : (m + 1) * W ≤ M₂ * (m + 1) * W ^ D :=
-        (Nat.mul_le_mul_left (m + 1) (Nat.le_self_pow (by omega) W)).trans hW_mW
-      have h4 : m + 1 ≤ M₂ * (m + 1) * W ^ D :=
-        (Nat.le_mul_of_pos_right (m + 1) (Nat.one_le_pow _ _ hW_pos)).trans hW_mW
-      omega
+    have hdrop_len : (rows.drop m₁).length ≤ m := by simp [m]
     have hB2_M2 : M₂ ^ 2 * ((rows.drop m₁).length + n + 1) ≤ M₂ ^ 2 * (m + n + 1) :=
       Nat.mul_le_mul_left _ (by omega)
     have hB2_m2 : M₂ * ((rows.drop m₁).length + 1) ^ 2 ≤ M₂ * (m + 1) ^ 2 :=
@@ -1502,74 +1628,31 @@ theorem computableInO_mosRelevantFinder :
       Nat.mul_le_mul_left M₂ (Nat.add_le_add_right hdrop_len 1)
     have hW_S : W ≤ (m + 1) * W ^ D :=
       (Nat.le_self_pow (by omega) W).trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos m))
-    have h2D_pos : 1 ≤ 2 ^ D := Nat.one_le_two_pow
-  · have hmain (A C : ℕ) (hA' : A ≤ 40 * (E * (m + 1)) + 40 * ((n + 1) ^ mosDegree k * B1 ^ D) +
-        40 * M₂ ^ 3 + 40 * (M₂ ^ 2 * (m + n + 1)) + 40 * (M₂ * (m + 1) ^ 2) +
-        C * (M₂ * (m + 1) * W ^ D) + 40 * (M₂ * (m + 1) * W ^ D) + 40) :
-        A ≤ (40 * (C + 10)) * (E * (m + 1) + (n + 1) ^ mosDegree k * B1 ^ D +
-          M₂ ^ 3 + M₂ ^ 2 * (m + n + 1) + M₂ * (m + 1) ^ 2 + M₂ * (m + 1) * W ^ D + 1) := by
-      have hring : (40 * (C + 10)) * (E * (m + 1) + (n + 1) ^ mosDegree k * B1 ^ D +
-            M₂ ^ 3 + M₂ ^ 2 * (m + n + 1) + M₂ * (m + 1) ^ 2 + M₂ * (m + 1) * W ^ D + 1) =
-          (40 * C + 400) * (E * (m + 1)) + (40 * C + 400) * ((n + 1) ^ mosDegree k * B1 ^ D) +
-            (40 * C + 400) * M₂ ^ 3 + (40 * C + 400) * (M₂ ^ 2 * (m + n + 1)) +
-            (40 * C + 400) * (M₂ * (m + 1) ^ 2) + (40 * C + 400) * (M₂ * (m + 1) * W ^ D) +
-            (40 * C + 400) := by ring
-      have h1 : 40 * (E * (m + 1)) ≤ (40 * C + 400) * (E * (m + 1)) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h2 : 40 * ((n + 1) ^ mosDegree k * B1 ^ D) ≤
-          (40 * C + 400) * ((n + 1) ^ mosDegree k * B1 ^ D) := Nat.mul_le_mul_right _ (by omega)
-      have h3 : 40 * M₂ ^ 3 ≤ (40 * C + 400) * M₂ ^ 3 := Nat.mul_le_mul_right _ (by omega)
-      have h4 : 40 * (M₂ ^ 2 * (m + n + 1)) ≤ (40 * C + 400) * (M₂ ^ 2 * (m + n + 1)) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h5 : 40 * (M₂ * (m + 1) ^ 2) ≤ (40 * C + 400) * (M₂ * (m + 1) ^ 2) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h6 : (C + 40) * (M₂ * (m + 1) * W ^ D) ≤ (40 * C + 400) * (M₂ * (m + 1) * W ^ D) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h7 : (C + 40) * (M₂ * (m + 1) * W ^ D) =
-          C * (M₂ * (m + 1) * W ^ D) + 40 * (M₂ * (m + 1) * W ^ D) := by ring
-      rw [hring]; omega
-    have hSl2' : 2 ^ D * ((m + 1) * W ^ D) ≤ 2 ^ D * (M₂ * (m + 1) * W ^ D) :=
+  · have hSl2' : 2 ^ D * ((m + 1) * W ^ D) ≤ 2 ^ D * (M₂ * (m + 1) * W ^ D) :=
       Nat.mul_le_mul_left _ hW_mW
     cases hj : mosFourierFind n k (rows.take m₁) with
     | none =>
       simp only [Option.elim_none]
-      exact hmain _ (2 ^ D) (by omega)
+      exact mosRelevantFinder_combine_time _ _ _ _ _ _ _ (2 ^ D) (by
+        dsimp only [E, m, M₂, W] at *
+        omega)
     | some j =>
       simp only [Option.elim_some]
       have hjL := hopt_j j hj
-      exact hmain _ (2 ^ D) (by omega)
-  · have hmain (A C : ℕ) (hA' : A ≤ 40 * E + 40 * ((n + 1) ^ mosDegree k * B1 ^ D) +
-        40 * M₂ ^ 2 + 40 * (M₂ * (m + 1)) + C * ((m + 1) * W ^ D) + 40 * ((m + 1) * W ^ D) +
-        40 * (M₂ * W ^ D) + 40) :
-        A ≤ (40 * (C + 10)) * (E + (n + 1) ^ mosDegree k * B1 ^ D +
-          M₂ ^ 2 + M₂ * (m + 1) + (m + 1) * W ^ D + M₂ * W ^ D + 1) := by
-      have hring : (40 * (C + 10)) * (E + (n + 1) ^ mosDegree k * B1 ^ D +
-            M₂ ^ 2 + M₂ * (m + 1) + (m + 1) * W ^ D + M₂ * W ^ D + 1) =
-          (40 * C + 400) * E + (40 * C + 400) * ((n + 1) ^ mosDegree k * B1 ^ D) +
-            (40 * C + 400) * M₂ ^ 2 + (40 * C + 400) * (M₂ * (m + 1)) +
-            (40 * C + 400) * ((m + 1) * W ^ D) + (40 * C + 400) * (M₂ * W ^ D) +
-            (40 * C + 400) := by ring
-      have h1 : 40 * E ≤ (40 * C + 400) * E := Nat.mul_le_mul_right _ (by omega)
-      have h2 : 40 * ((n + 1) ^ mosDegree k * B1 ^ D) ≤
-          (40 * C + 400) * ((n + 1) ^ mosDegree k * B1 ^ D) := Nat.mul_le_mul_right _ (by omega)
-      have h3 : 40 * M₂ ^ 2 ≤ (40 * C + 400) * M₂ ^ 2 := Nat.mul_le_mul_right _ (by omega)
-      have h4 : 40 * (M₂ * (m + 1)) ≤ (40 * C + 400) * (M₂ * (m + 1)) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h5 : (C + 40) * ((m + 1) * W ^ D) ≤ (40 * C + 400) * ((m + 1) * W ^ D) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h6 : 40 * (M₂ * W ^ D) ≤ (40 * C + 400) * (M₂ * W ^ D) :=
-        Nat.mul_le_mul_right _ (by omega)
-      have h7 : (C + 40) * ((m + 1) * W ^ D) =
-          C * ((m + 1) * W ^ D) + 40 * ((m + 1) * W ^ D) := by ring
-      rw [hring]; omega
-    cases hj : mosFourierFind n k (rows.take m₁) with
+      exact mosRelevantFinder_combine_time _ _ _ _ _ _ _ (2 ^ D) (by
+        dsimp only [E, m, M₂, W] at *
+        omega)
+  · cases hj : mosFourierFind n k (rows.take m₁) with
     | none =>
       simp only [Option.elim_none]
-      exact hmain _ (2 ^ D) (by omega)
+      exact mosRelevantFinder_combine_space _ _ _ _ _ _ _ (2 ^ D) (by
+        dsimp only [E, m, M₂, W] at *
+        omega)
     | some j =>
       simp only [Option.elim_some]
       have hjL := hopt_j j hj
-      exact hmain _ (2 ^ D) (by omega)
+      exact mosRelevantFinder_combine_space _ _ _ _ _ _ _ (2 ^ D) (by
+        dsimp only [E, m, M₂, W] at *
+        omega)
 
 end Cslib.MachineLearning.UniformLearning
-
