@@ -43,9 +43,9 @@ base graphs, for example over complete bipartite graphs with two equal sides.
 * [J.-Y. Cai, M. Fürer, N. Immerman, *An optimal lower bound on the number of variables for graph
   identification*][CaiFurerImmerman1992], Section 6, for the construction. The graphs here are a
   variant: each base edge has one pair of vertices, joined to each other and to an apex, where the
-  source has a pair at each end. On the graphs of the source the system `A x = 1` does not detect
-  the twist in general: if every base vertex has odd degree, the vector that is one on the pairs and
-  zero elsewhere is a solution for every twist.
+  source has a pair at each end. On the graphs of the source (without the optional vertices `c_i`)
+  the system `A x = 1` does not detect the twist in general: if every base vertex has odd degree,
+  the vector that is one on the pairs and zero elsewhere is a solution for every twist.
 -/
 
 public section

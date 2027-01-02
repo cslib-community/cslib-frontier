@@ -78,7 +78,7 @@ for any twist.
 * [R. Belmonte, I. Sau, *On the complexity of finding large odd induced subgraphs and odd
   colorings*][BelmonteSau2020], Appendix A.
 * [J.-Y. Cai, M. Fürer, N. Immerman, *An optimal lower bound on the number of variables for graph
-  identification*][CaiFurerImmerman1992], Remark 7.2.
+  identification*][CaiFurerImmerman1992], Corollary 7.1 and Remark 7.2.
 -/
 
 public section
