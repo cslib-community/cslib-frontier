@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.GCircuit.Basic
 public import CslibFrontier.GameTheory.Bimatrix.PPADHardness.WellSupported
+import CslibFrontier.Foundations.Data.List.SumIndicator
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -376,19 +377,15 @@ private lemma list_sum_map_eq_of_mem {α : Type*} {l : List α} {k : α → ℕ}
     (hnodup : (l.map k).Nodup) {f : α → ℚ} {a : α} (ha : a ∈ l)
     (hzero : ∀ b ∈ l, k b ≠ k a → f b = 0) :
     (l.map f).sum = f a := by
-  induction l with
-  | nil => exact nomatch ha
-  | cons c t ih =>
-    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hnodup
-    obtain ⟨hnotmem, hnodup_t⟩ := hnodup
-    rcases List.mem_cons.1 ha with rfl | hat
-    · have ht0 : (t.map f).sum = 0 := List.sum_eq_zero fun y hy => by
-        obtain ⟨b, hb, rfl⟩ := List.mem_map.1 hy
-        exact hzero b (List.mem_cons_of_mem _ hb) fun hkb => hnotmem ⟨b, hb, hkb⟩
-      simp [ht0]
-    · have hkc : k c ≠ k a := fun h => hnotmem ⟨a, hat, h.symm⟩
-      simp [hzero c List.mem_cons_self hkc,
-        ih hnodup_t hat fun b hb => hzero b (List.mem_cons_of_mem c hb)]
+  have hmap : l.map f = (l.map k).map fun n => if n = k a then f a else 0 := by
+    rw [List.map_map]
+    refine List.map_congr_left fun b hb => ?_
+    dsimp only [Function.comp_apply]
+    split_ifs with h
+    · exact congrArg f ((List.nodup_map_iff_inj_on (hnodup.of_map k)).1 hnodup b hb a ha h)
+    · exact hzero b hb h
+  rw [hmap, List.sum_map_ite_eq_of_nodup hnodup (k a) fun _ => f a]
+  simp only [List.mem_map_of_mem ha, ↓reduceIte]
 
 private lemma list_sum_map_eq_single_or_zero {α : Type*} {l : List α} {k : α → ℕ}
     (hnodup : (l.map k).Nodup) {f : α → ℚ} {idx : ℕ}

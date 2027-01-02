@@ -190,21 +190,6 @@ private lemma gateREntryExec_eq (K : ℕ) (g : GCircuitGate) (r : ℕ) (rb : Boo
       encGateKind_lt_matches, encGateKind_or_matches, encGateKind_and_matches]
 
 @[local fun_prop]
-private theorem gcircuitWellFormedB_polytime :
-    ComputableInPolyTime GCircuitCode.wellFormedB encGCircuit encBool := by
-  have _ : ComputableInPolyTime
-      (fun p : GCircuitCode × GCircuitGate => GCircuitCode.wellFormedGateB p.1.numNodes p.2)
-      (encProd encGCircuit encGCircuitGate) encBool := by
-    have _ : ComputableInPolyTime (fun p : GCircuitCode × GCircuitGate => (p.1.numNodes : ℚ))
-        (encProd encGCircuit encGCircuitGate) encRat :=
-      rat_natCast.comp (unary_to_binary.comp (encGCircuit_numNodes_polyTime (fst _ _)))
-    have _ : ComputableInPolyTime (fun p : GCircuitCode × GCircuitGate => p.1.numNodes)
-        (encProd encGCircuit encGCircuitGate) encNat :=
-      unary_to_binary.comp (encGCircuit_numNodes_polyTime (fst _ _))
-    polytime [GCircuitCode.wellFormedGateB]
-  polytime [GCircuitCode.wellFormedB]
-
-@[local fun_prop]
 private theorem gateLEntry_polytime {α : Type} {encIn : α ↪ List Bool}
     {g : α → GCircuitGate} {r c : α → ℕ} {rb cb : α → Bool}
     (hg : ComputableInPolyTime g encIn encGCircuitGate)
@@ -332,22 +317,23 @@ private lemma finPairEquiv_div_mod (K : ℕ) (p : Fin K × Bool) :
   · simp [finPairEquiv]
   · simp [finPairEquiv]; omega
 
-private lemma isWellSupportedNash_reindex {α β : Type*} [Fintype α] [Fintype β]
-    (e : α ≃ β) (G : BimatrixGame β β) {ε : ℝ} {x y : β → ℝ}
+private lemma isWellSupportedNash_reindex {M₁ N₁ M₂ N₂ : Type*}
+    [Fintype M₁] [Fintype N₁] [Fintype M₂] [Fintype N₂]
+    (e₁ : M₁ ≃ M₂) (e₂ : N₁ ≃ N₂) (G : BimatrixGame M₂ N₂) {ε : ℝ} {x : M₂ → ℝ} {y : N₂ → ℝ}
     (hws : G.IsWellSupportedNash ε x y) :
-    (⟨fun i j => G.A (e i) (e j), fun i j => G.B (e i) (e j)⟩ :
-      BimatrixGame α α).IsWellSupportedNash ε (x ∘ e) (y ∘ e) := by
+    (⟨fun i j => G.A (e₁ i) (e₂ j), fun i j => G.B (e₁ i) (e₂ j)⟩ :
+      BimatrixGame M₁ N₁).IsWellSupportedNash ε (x ∘ e₁) (y ∘ e₂) := by
   obtain ⟨hx, hy, hws1, hws2⟩ := isWellSupportedNash_iff.1 hws
-  have hAy (i : α) :
-      ((fun a b => G.A (e a) (e b)) *ᵥ (y ∘ e)) i = (G.A *ᵥ y) (e i) := by
-    simpa [Matrix.mulVec, dotProduct] using Equiv.sum_comp e fun b => G.A (e i) b * y b
-  have hxB (j : α) :
-      ((x ∘ e) ᵥ* (fun a b => G.B (e a) (e b))) j = (x ᵥ* G.B) (e j) := by
-    simpa [Matrix.vecMul, dotProduct] using Equiv.sum_comp e fun a => x a * G.B a (e j)
+  have hAy (i : M₁) :
+      ((fun a b => G.A (e₁ a) (e₂ b)) *ᵥ (y ∘ e₂)) i = (G.A *ᵥ y) (e₁ i) := by
+    simpa [Matrix.mulVec, dotProduct] using Equiv.sum_comp e₂ fun b => G.A (e₁ i) b * y b
+  have hxB (j : N₁) :
+      ((x ∘ e₁) ᵥ* (fun a b => G.B (e₁ a) (e₂ b))) j = (x ᵥ* G.B) (e₂ j) := by
+    simpa [Matrix.vecMul, dotProduct] using Equiv.sum_comp e₁ fun a => x a * G.B a (e₂ j)
   rw [isWellSupportedNash_iff]
-  exact ⟨(isMixedStrategy_comp_equiv e x).2 hx, (isMixedStrategy_comp_equiv e y).2 hy,
-    fun i i' hlt => hws1 (e i) (e i') (by simpa only [hAy] using hlt),
-    fun j j' hlt => hws2 (e j) (e j') (by simpa only [hxB] using hlt)⟩
+  exact ⟨(isMixedStrategy_comp_equiv e₁ x).2 hx, (isMixedStrategy_comp_equiv e₂ y).2 hy,
+    fun i i' hlt => hws1 (e₁ i) (e₁ i') (by simpa only [hAy] using hlt),
+    fun j j' hlt => hws2 (e₂ j) (e₂ j') (by simpa only [hxB] using hlt)⟩
 
 /-- `gcircuitToNormBimatrixCode S` has `2 * S.numNodes` rows on every well-formed circuit `S`. -/
 @[simp, scoped grind =]
@@ -368,49 +354,52 @@ theorem cols_gcircuitToNormBimatrixCode {S : GCircuitCode} (hS : S.WellFormed) :
   | zero => omega
   | succ m => simp [List.range_succ_eq_map]
 
-/-- `gcircuitToNormBimatrixCode S` is positively normalized on every well-formed circuit `S`. -/
-theorem gcircuitToNormBimatrixCode_isPosNormalized {S : GCircuitCode} (hS : S.WellFormed) :
+/-- `gcircuitToNormBimatrixCode S` is positively normalized for every generalized circuit `S`. -/
+theorem gcircuitToNormBimatrixCode_isPosNormalized (S : GCircuitCode) :
     (gcircuitToNormBimatrixCode S).IsPosNormalized := by
-  obtain ⟨hK4, -, -⟩ := (GCircuitCode.wellFormed_iff S).1 hS
-  have hwb := S.wellFormed_iff_wellFormedB.1 hS
-  have hrows := rows_gcircuitToNormBimatrixCode hS
-  have hcols := cols_gcircuitToNormBimatrixCode hS
-  have hBpow : ((2 * S.numNodes : ℕ) : ℚ) * ((2 * S.numNodes : ℕ) : ℚ) *
-      ((2 * S.numNodes : ℕ) : ℚ) = (2 * (S.numNodes : ℚ)) ^ 3 := by
-    push_cast
-    ring
-  have hBpos : (0 : ℚ) < (2 * (S.numNodes : ℚ)) ^ 3 := by positivity
-  have hnorm_mem {q : ℚ} (hq : |q| ≤ (2 * (S.numNodes : ℚ)) ^ 3) :
-      0 ≤ normEntry ((2 * (S.numNodes : ℚ)) ^ 3) q ∧
-        normEntry ((2 * (S.numNodes : ℚ)) ^ 3) q ≤ 1 := by
-    have habs := abs_le.1 hq
-    exact ⟨div_nonneg (by linarith) (by positivity), (div_le_one (by positivity)).2 (by linarith)⟩
-  rw [isPosNormalized_iff]
-  refine ⟨⟨by omega, by omega,
-      by simp [gcircuitToNormBimatrixCode, hwb, gcircuitToBimatrixCode, rows],
-      fun r hr => ?_, fun r hr => ?_⟩, by omega, fun r hr q hq => ?_, fun r hr q hq => ?_⟩
-  · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode,
-      List.mem_map] at hr
-    obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hr
-    simp [hcols]
-  · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode,
-      List.mem_map] at hr
-    obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hr
-    simp [hcols]
-  · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode, hBpow,
-      List.mem_map, List.mem_range] at hr
-    obtain ⟨_, ⟨i, hi, rfl⟩, rfl⟩ := hr
-    simp only [List.mem_map, List.mem_range] at hq
-    obtain ⟨_, ⟨j, hj, rfl⟩, rfl⟩ := hq
-    exact hnorm_mem (abs_gcircuitEntry_le hS
-      (⟨i / 2, by omega⟩, decide (i % 2 = 1)) (⟨j / 2, by omega⟩, decide (j % 2 = 1))).1
-  · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode, hBpow,
-      List.mem_map, List.mem_range] at hr
-    obtain ⟨_, ⟨i, hi, rfl⟩, rfl⟩ := hr
-    simp only [List.mem_map, List.mem_range] at hq
-    obtain ⟨_, ⟨j, hj, rfl⟩, rfl⟩ := hq
-    exact hnorm_mem (abs_gcircuitEntry_le hS
-      (⟨i / 2, by omega⟩, decide (i % 2 = 1)) (⟨j / 2, by omega⟩, decide (j % 2 = 1))).2
+  by_cases hwb : S.wellFormedB = true
+  · have hS : S.WellFormed := S.wellFormed_iff_wellFormedB.2 hwb
+    obtain ⟨hK4, -, -⟩ := (GCircuitCode.wellFormed_iff S).1 hS
+    have hrows := rows_gcircuitToNormBimatrixCode hS
+    have hcols := cols_gcircuitToNormBimatrixCode hS
+    have hBpow : ((2 * S.numNodes : ℕ) : ℚ) * ((2 * S.numNodes : ℕ) : ℚ) *
+        ((2 * S.numNodes : ℕ) : ℚ) = (2 * (S.numNodes : ℚ)) ^ 3 := by
+      push_cast
+      ring
+    have hBpos : (0 : ℚ) < (2 * (S.numNodes : ℚ)) ^ 3 := by positivity
+    have hnorm_mem {q : ℚ} (hq : |q| ≤ (2 * (S.numNodes : ℚ)) ^ 3) :
+        0 ≤ normEntry ((2 * (S.numNodes : ℚ)) ^ 3) q ∧
+          normEntry ((2 * (S.numNodes : ℚ)) ^ 3) q ≤ 1 := by
+      have habs := abs_le.1 hq
+      exact ⟨div_nonneg (by linarith) (by positivity), (div_le_one (by positivity)).2 (by linarith)⟩
+    rw [isPosNormalized_iff]
+    refine ⟨⟨by omega, by omega,
+        by simp [gcircuitToNormBimatrixCode, hwb, gcircuitToBimatrixCode, rows],
+        fun r hr => ?_, fun r hr => ?_⟩, by omega, fun r hr q hq => ?_, fun r hr q hq => ?_⟩
+    · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode,
+        List.mem_map] at hr
+      obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hr
+      simp [hcols]
+    · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode,
+        List.mem_map] at hr
+      obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hr
+      simp [hcols]
+    · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode, hBpow,
+        List.mem_map, List.mem_range] at hr
+      obtain ⟨_, ⟨i, hi, rfl⟩, rfl⟩ := hr
+      simp only [List.mem_map, List.mem_range] at hq
+      obtain ⟨_, ⟨j, hj, rfl⟩, rfl⟩ := hq
+      exact hnorm_mem (abs_gcircuitEntry_le hS
+        (⟨i / 2, by omega⟩, decide (i % 2 = 1)) (⟨j / 2, by omega⟩, decide (j % 2 = 1))).1
+    · simp only [gcircuitToNormBimatrixCode, hwb, ite_true, gcircuitToBimatrixCode, hBpow,
+        List.mem_map, List.mem_range] at hr
+      obtain ⟨_, ⟨i, hi, rfl⟩, rfl⟩ := hr
+      simp only [List.mem_map, List.mem_range] at hq
+      obtain ⟨_, ⟨j, hj, rfl⟩, rfl⟩ := hq
+      exact hnorm_mem (abs_gcircuitEntry_le hS
+        (⟨i / 2, by omega⟩, decide (i % 2 = 1)) (⟨j / 2, by omega⟩, decide (j % 2 = 1))).2
+  · have hwf : S.wellFormedB = false := Bool.eq_false_iff.2 hwb
+    simp [gcircuitToNormBimatrixCode, hwf, isPosNormalized_iff, WellFormed, rows, cols]
 
 /-- Entry formula for the `[0, 1]`-normalized simulation game `gcircuitToNormBimatrixCode S`. -/
 theorem gcircuitToNormBimatrixCode_entry {S : GCircuitCode} (hS : S.WellFormed)
@@ -446,39 +435,26 @@ private lemma wsne_gcircuitGame_of_norm {S : GCircuitCode} (hS : S.WellFormed)
       (fun p => (s.x.getD (finPairEquiv S.numNodes p).val 0 : ℝ))
       (fun q => (s.y.getD (finPairEquiv S.numNodes q).val 0 : ℝ)) := by
   obtain ⟨hK4, -, -⟩ := (GCircuitCode.wellFormed_iff S).1 hS
-  obtain ⟨hx, hy, hws1, hws2⟩ := isWellSupportedNash_iff.1 hws
   have hrows := rows_gcircuitToNormBimatrixCode hS
   have hcols := cols_gcircuitToNormBimatrixCode hS
   set c := gcircuitToNormBimatrixCode S
   set K := S.numNodes
   set B : ℝ := (2 * (K : ℝ)) ^ 3
   have hKpos : (0 : ℝ) < (K : ℝ) := by positivity
-  let e : (Fin K × Bool) ≃ Fin c.rows := (finPairEquiv K).trans (finCongr hrows.symm)
-  let eCol : Fin c.rows ≃ Fin c.cols := finCongr (hrows.trans hcols.symm)
-  have hws_sq : (⟨fun i j => c.toGame.A i (eCol j), fun i j => c.toGame.B i (eCol j)⟩ :
-      BimatrixGame (Fin c.rows) (Fin c.rows)).IsWellSupportedNash
-      (2 / (2 * (K : ℝ)) ^ 6) (strategyVec s.x) (strategyVec s.y ∘ eCol) := by
-    have hAy (i : Fin c.rows) :
-        ((fun a b => c.toGame.A a (eCol b)) *ᵥ (strategyVec s.y ∘ eCol)) i =
-          (c.toGame.A *ᵥ strategyVec s.y) i := by
-      simpa [Matrix.mulVec, dotProduct] using
-        Equiv.sum_comp eCol fun b => c.toGame.A i b * strategyVec s.y b
-    rw [isWellSupportedNash_iff]
-    exact ⟨hx, (isMixedStrategy_comp_equiv eCol (strategyVec s.y)).2 hy,
-      fun i i' hlt => hws1 i i' (by simpa only [hAy] using hlt),
-      fun j j' hlt => hws2 (eCol j) (eCol j') hlt⟩
-  have hre := isWellSupportedNash_reindex e _ hws_sq
-  have hGeq : (⟨fun p q => c.toGame.A (e p) (eCol (e q)),
-      fun p q => c.toGame.B (e p) (eCol (e q))⟩ : BimatrixGame (Fin K × Bool) (Fin K × Bool)) =
+  let eRow : (Fin K × Bool) ≃ Fin c.rows := (finPairEquiv K).trans (finCongr hrows.symm)
+  let eCol : (Fin K × Bool) ≃ Fin c.cols := (finPairEquiv K).trans (finCongr hcols.symm)
+  have hre := isWellSupportedNash_reindex eRow eCol c.toGame hws
+  have hGeq : (⟨fun p q => c.toGame.A (eRow p) (eCol q),
+      fun p q => c.toGame.B (eRow p) (eCol q)⟩ : BimatrixGame (Fin K × Bool) (Fin K × Bool)) =
       ⟨(2 * B)⁻¹ • ((gcircuitGame S).addConst B).A,
        (2 * B)⁻¹ • ((gcircuitGame S).addConst B).B⟩ := by
     congr 1 <;> ext p q <;>
       · have hdp := finPairEquiv_div_mod K p
         have hdq := finPairEquiv_div_mod K q
-        have hE := gcircuitToNormBimatrixCode_entry hS (e p) (eCol (e q))
-        change c.toMatA (e p) (eCol (e q)) = _ ∧ c.toMatB (e p) (eCol (e q)) = _ at hE
+        have hE := gcircuitToNormBimatrixCode_entry hS (eRow p) (eCol q)
+        change c.toMatA (eRow p) (eCol q) = _ ∧ c.toMatB (eRow p) (eCol q) = _ at hE
         simp only [toGame, Matrix.map_apply, hE.1, hE.2]
-        simp only [e, eCol, Equiv.trans_apply, finCongr_apply, Fin.val_cast, hdp.1, hdp.2,
+        simp only [eRow, eCol, Equiv.trans_apply, finCongr_apply, Fin.val_cast, hdp.1, hdp.2,
           hdq.1, hdq.2, normEntry, gcircuitGame, addConst_A_apply, addConst_B_apply,
           Matrix.smul_apply, smul_eq_mul, Rat.cast_div, Rat.cast_add, Rat.cast_mul, Rat.cast_pow,
           Rat.cast_ofNat, Rat.cast_natCast, B]
@@ -500,7 +476,7 @@ private lemma wsne_of_poly13_witness {S : GCircuitCode} (hS : S.WellFormed) {s0 
       (fun p => (s.x.getD (finPairEquiv S.numNodes p).val 0 : ℝ))
       (fun q => (s.y.getD (finPairEquiv S.numNodes q).val 0 : ℝ)) := by
   obtain ⟨hK4, -, -⟩ := (GCircuitCode.wellFormed_iff S).1 hS
-  have hpn := gcircuitToNormBimatrixCode_isPosNormalized hS
+  have hpn := gcircuitToNormBimatrixCode_isPosNormalized S
   have hrows := rows_gcircuitToNormBimatrixCode hS
   have hrat_u := (isRationalPolyApproxNash_iff 13 1 _ _ _).1 hrat
   have hN8 : (8 : ℝ) ≤ 2 * (S.numNodes : ℝ) := by
@@ -537,7 +513,7 @@ theorem extractGCircuitFromPoly13_sound {S : GCircuitCode} {w : List Bool}
     Poly3GCircuit S (extractGCircuitFromPoly13 (S, w)) := by
   by_cases hwb : S.wellFormedB = true
   · have hS : S.WellFormed := S.wellFormed_iff_wellFormedB.2 hwb
-    rw [polyBimatrixNash_of_isPosNormalized (gcircuitToNormBimatrixCode_isPosNormalized hS)] at hw
+    rw [polyBimatrixNash_of_isPosNormalized (gcircuitToNormBimatrixCode_isPosNormalized S)] at hw
     obtain ⟨-, s0, rfl, hrat⟩ := hw
     have hws_game := wsne_of_poly13_witness hS hrat
     set eps : ℚ := 2 / ((2 * (S.numNodes : ℚ)) * (2 * (S.numNodes : ℚ)) *
@@ -607,7 +583,7 @@ theorem exists_isApproxSolution_pow {S : GCircuitCode} (hS : S.WellFormed) {c : 
   set S' := S.padNodes m
   have hS' : S'.WellFormed := hS.padNodes hm1
   obtain ⟨w, hw⟩ := PolyBimatrixNash_isTotalSearch 13 1 (gcircuitToNormBimatrixCode S')
-  rw [polyBimatrixNash_of_isPosNormalized (gcircuitToNormBimatrixCode_isPosNormalized hS')] at hw
+  rw [polyBimatrixNash_of_isPosNormalized (gcircuitToNormBimatrixCode_isPosNormalized S')] at hw
   obtain ⟨-, s0, -, hrat⟩ := hw
   have hws_game := wsne_of_poly13_witness hS' hrat
   set eps : ℚ := 2 / ((2 * (S'.numNodes : ℚ)) * (2 * (S'.numNodes : ℚ)) *
@@ -665,15 +641,17 @@ private example :
     (gcircuitToNormBimatrixCode sampleRedCircuit).IsPosNormalized ∧
       (gcircuitToNormBimatrixCode sampleRedCircuit).rows = 8 ∧
       (gcircuitToNormBimatrixCode sampleRedCircuit).cols = 8 ∧
+      (gcircuitToNormBimatrixCode ⟨0, []⟩).IsPosNormalized ∧
       (gcircuitToNormBimatrixCode ⟨0, []⟩).rows = 1 := by
   have hwf : sampleRedCircuit.WellFormed := by
     rw [GCircuitCode.wellFormed_iff]
     refine ⟨by decide, by decide, fun g hg => ?_⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
     rcases hg with rfl | rfl <;> rw [GCircuitGate.wellFormed_iff] <;> norm_num [sampleRedCircuit]
-  exact ⟨gcircuitToNormBimatrixCode_isPosNormalized hwf,
+  exact ⟨gcircuitToNormBimatrixCode_isPosNormalized sampleRedCircuit,
     rows_gcircuitToNormBimatrixCode hwf,
     cols_gcircuitToNormBimatrixCode hwf,
+    gcircuitToNormBimatrixCode_isPosNormalized ⟨0, []⟩,
     by decide⟩
 
 end Witnesses
