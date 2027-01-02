@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Placed
 import CslibFrontier.Foundations.Data.Polynomial.InterpolationCoeff
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.BorderCover
+import Mathlib.FieldTheory.Finite.Extension
 
 /-!
 # Coefficient extraction and degeneration for copying a common label
@@ -21,6 +22,8 @@ retain the copied label and the independent residual diagonal.
 ## Main results
 
 * `sumWeightSlice_le_mul_push` selects one weight sum by a diagonal restriction.
+* `sumWeightSlice_le_mul_push_of_field` selects one weight sum over any field, using
+  finite-extension descent when the field is finite.
 * `PricedSpace.price_zeroFace_le` specializes to the zero weights on the support.
 * `PricedSpace.price_zeroFace_le_of_legs` lets several marked legs share a party.
 
@@ -55,6 +58,88 @@ private theorem sumWeightIndicator_le_unit [Nonempty J] (t : PartyTensor K J)
   refine (if_congr eq_comm rfl rfl).trans (h.trans (sum_congr rfl fun a _ => ?_))
   rw [prod_mul_distrib, Fintype.prod_ite_eq', ← Finset.prod_pow_eq_pow_sum]
 
+/-- Descending a rank-`N` decomposition over a finite-dimensional `K`-algebra `L` with a
+`K`-basis of size `d` and a `K`-linear retraction produces a decomposition over `K` of size
+`N * d ^ Fintype.card J`. -/
+private theorem le_unit_mul_pow_of_algebra [Nonempty J] {L : Type*} [CommSemiring L] [Algebra K L]
+    {d N : ℕ} (b : Module.Basis (Fin d) K L) (φ : L →ₗ[K] K)
+    (hφ : ∀ c : K, φ (algebraMap K L c) = c) {t : PartyTensor K J}
+    (v : Fin N → ∀ j, t.Index j → L)
+    (hv : ∀ x, algebraMap K L (t.entry x) = ∑ a, ∏ j, v a j (x j)) :
+    t ≤ unit K J (N * d ^ Fintype.card J) := by
+  let j₀ := Classical.choice ‹Nonempty J›
+  let e : Fin N × (J → Fin d) ≃ Fin (N * d ^ Fintype.card J) :=
+    Fintype.equivFinOfCardEq (by simp [Fintype.card_prod, Fintype.card_pi])
+  let u (s : Fin (N * d ^ Fintype.card J)) (j : J) (a : t.Index j) : K :=
+    (if j = j₀ then φ (∏ l, b ((e.symm s).2 l)) else 1) *
+      b.repr (v (e.symm s).1 j a) ((e.symm s).2 j)
+  refine le_unit_iff.mpr ⟨u, fun x => ?_⟩
+  rw [← hφ (t.entry x), hv x, map_sum, ← e.sum_comp, Fintype.sum_prod_type]
+  refine sum_congr rfl fun a _ => ?_
+  have hrepr : ∀ j : J, v a j (x j) = ∑ k : Fin d, b.repr (v a j (x j)) k • b k :=
+    fun j => (b.sum_repr (v a j (x j))).symm
+  have hprod : ∏ j, v a j (x j) =
+      ∑ f : J → Fin d, (∏ j, b.repr (v a j (x j)) (f j)) • ∏ j, b (f j) := by
+    rw [prod_congr rfl fun j _ => hrepr j, Fintype.prod_sum]
+    refine sum_congr rfl fun f _ => ?_
+    simp only [Algebra.smul_def, map_prod, prod_mul_distrib]
+  rw [hprod, map_sum]
+  refine sum_congr rfl fun f _ => ?_
+  rw [map_smul, smul_eq_mul, mul_comm]
+  simp only [u, e.symm_apply_apply]
+  rw [prod_mul_distrib, Fintype.prod_ite_eq']
+
+/-- A bounded equation on the sum of local nonnegative integers is a restriction of a diagonal
+over any field `K`. Over a finite field, interpolating over an extension of degree
+`Nat.log 2 N + 1` and descending to `K` scales the diagonal size by
+`(Nat.log 2 N + 1) ^ Fintype.card J`. -/
+private theorem sumWeightIndicator_le_unit_of_field [Nonempty J] (t : PartyTensor K J)
+    (w : ∀ j, t.Index j → ℕ) {N : ℕ} (m : ℕ)
+    (hN : ∀ x : ∀ j, t.Index j, ∑ j, w j (x j) < N) :
+    t.withEntry (fun x => if ∑ j, w j (x j) = m then 1 else 0) ≤
+      unit K J (N * (Nat.log 2 N + 1) ^ Fintype.card J) := by
+  cases finite_or_infinite K with
+  | inr =>
+    exact (sumWeightIndicator_le_unit t w (Fin.valEmbedding.trans (Infinite.natEmbedding K)) m
+      hN).trans (unit_le_unit (Nat.le_mul_of_pos_right N (Nat.pow_pos (Nat.succ_pos _))))
+  | inl =>
+    let d := Nat.log 2 N + 1
+    obtain ⟨p, _⟩ := CharP.exists K
+    have : Fact p.Prime := ⟨CharP.char_is_prime K p⟩
+    have : NeZero d := ⟨Nat.succ_ne_zero _⟩
+    let L := FiniteField.Extension K p d
+    let _ : Fintype L := Fintype.ofFinite L
+    have hcard : Fintype.card (Fin N) ≤ Fintype.card L := by
+      rw [Fintype.card_fin, Fintype.card_eq_nat_card, FiniteField.natCard_extension]
+      calc N ≤ 2 ^ d := (Nat.lt_pow_succ_log_self one_lt_two N).le
+        _ ≤ Nat.card K ^ d := Nat.pow_le_pow_left Finite.one_lt_card d
+    obtain ⟨u⟩ := Function.Embedding.nonempty_of_card_le hcard
+    let tL : PartyTensor L J := { Index := t.Index, entry := fun _ => 1 }
+    obtain ⟨v, hv⟩ := le_unit_iff.mp (sumWeightIndicator_le_unit tL w u m hN)
+    let b : Module.Basis (Fin d) K L :=
+      Module.finBasisOfFinrankEq K L (FiniteField.finrank_extension K p d)
+    obtain ⟨φ, hφ_comp⟩ := (Algebra.linearMap K L).exists_leftInverse_of_injective
+      (LinearMap.ker_eq_bot.mpr (algebraMap K L).injective)
+    refine le_unit_mul_pow_of_algebra b φ (fun c => LinearMap.congr_fun hφ_comp c) v fun x => ?_
+    simpa only [withEntry_entry, apply_ite (algebraMap K L), map_one, map_zero] using hv x
+
+private theorem sumWeightSlice_le_of_indicator (t : PartyTensor K I) (π : J → I)
+    (w : ∀ j, t.Index (π j) → ℕ) (m r : ℕ)
+    (hind : ({ Index := fun j => t.Index (π j), entry := fun _ => (1 : K) } :
+        PartyTensor K J).withEntry (fun x => if ∑ j, w j (x j) = m then 1 else 0) ≤
+      unit K J r) :
+    t.withEntry (fun x => if ∑ j, w j (x (π j)) = m then t.entry x else 0) ≤
+      t * push π (unit K J r) := by
+  let a : PartyTensor K J := { Index := fun j => t.Index (π j), entry := fun _ => 1 }
+  let b := a.withEntry (fun x => if ∑ j, w j (x j) = m then 1 else 0)
+  refine le_trans (b := t * push π b) ?_ (mul_le_mul' le_rfl (push_le_push π hind))
+  apply le_of_entry_eq (s := t.withEntry fun x => if ∑ j, w j (x (π j)) = m then t.entry x else 0)
+    (t := t * push π b) (fun i x => (x, fun j => cast (congrArg t.Index j.property.symm) x))
+  intro x
+  change (if ∑ j, w j (x (π j)) = m then _ else 0) =
+    t.entry x * (if ∑ j, w j (x (π j)) = m then 1 else 0)
+  split <;> simp
+
 /-- Filtering an array on an arbitrary family of legs costs a diagonal on exactly those legs.
 Several marked legs may share a site. Only `N` distinct field elements are needed. -/
 theorem sumWeightSlice_le_mul_push [Nonempty J] (t : PartyTensor K I) (π : J → I)
@@ -63,15 +148,19 @@ theorem sumWeightSlice_le_mul_push [Nonempty J] (t : PartyTensor K I) (π : J �
     t.withEntry (fun x => if ∑ j, w j (x (π j)) = m then t.entry x else 0) ≤
       t * push π (unit K J N) := by
   let a : PartyTensor K J := { Index := fun j => t.Index (π j), entry := fun _ => 1 }
-  let b := a.withEntry (fun x => if ∑ j, w j (x j) = m then 1 else 0)
-  refine le_trans (b := t * push π b) ?_
-    (mul_le_mul' le_rfl (push_le_push π (sumWeightIndicator_le_unit a w u m hN)))
-  apply le_of_entry_eq (s := t.withEntry fun x => if ∑ j, w j (x (π j)) = m then t.entry x else 0)
-    (t := t * push π b) (fun i x => (x, fun j => cast (congrArg t.Index j.property.symm) x))
-  intro x
-  change (if ∑ j, w j (x (π j)) = m then _ else 0) =
-    t.entry x * (if ∑ j, w j (x (π j)) = m then 1 else 0)
-  split <;> simp
+  exact sumWeightSlice_le_of_indicator t π w m N (sumWeightIndicator_le_unit a w u m hN)
+
+/-- Filtering an array on an arbitrary nonempty family of legs costs a diagonal on exactly those
+legs over any field `K`, without assuming `K` is infinite. When `K` is finite, interpolating over
+a degree-`Nat.log 2 N + 1` extension and descending to `K` yields diagonal size
+`N * (Nat.log 2 N + 1) ^ Fintype.card J`. -/
+theorem sumWeightSlice_le_mul_push_of_field [Nonempty J] (t : PartyTensor K I) (π : J → I)
+    (w : ∀ j, t.Index (π j) → ℕ) {N : ℕ} (m : ℕ)
+    (hN : ∀ x : ∀ j, t.Index (π j), ∑ j, w j (x j) < N) :
+    t.withEntry (fun x => if ∑ j, w j (x (π j)) = m then t.entry x else 0) ≤
+      t * push π (unit K J (N * (Nat.log 2 N + 1) ^ Fintype.card J)) := by
+  let a : PartyTensor K J := { Index := fun j => t.Index (π j), entry := fun _ => 1 }
+  exact sumWeightSlice_le_of_indicator t π w m _ (sumWeightIndicator_le_unit_of_field a w m hN)
 
 variable {Y : Type*} [PseudoMetricSpace Y]
 

@@ -7,14 +7,22 @@ Authors: Vincent Liew
 module
 -- upstream: local-only (test driver)
 
+import CslibFrontier.Foundations.Geometry.SegmentWidth
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.Copying
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.DiagonalCopying
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.LabelCopying
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.OfWirePrice
+import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.RelativePatch
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.SpectralDiagonal
 import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Price.ValuedSync
+import Mathlib.Algebra.Field.ZMod -- shake: keep (supplies the `Field (ZMod 2)` instance)
 
 /-! Tests for a non-vacuous two-point `Cslib.PartyTensor.SpectralSpace` over `ℚ` obtained from
 `PricedSpace.twoSite_hasExactWirePrices` and `SpectralSpace.nonempty_iff_isPrice`, exercising
 positive rate `δ({0, 1}) = 1`, non-vacuous `point_unit`, nontrivial `price_push`, the single-site
-zero-rate cover bound, empty placements, and the unconditional lemmas of `SpectralDiagonal`. -/
+zero-rate cover bound, empty placements, the unconditional lemmas of `SpectralDiagonal`, and
+`ZMod 2` witnesses for all-field weight-sum slicing, diagonal submodularity (including a
+disjoint-set counterexample), matched-label copying, and `diagonalAxioms_of_patch`. -/
 
 set_option linter.privateModule false
 
@@ -198,5 +206,109 @@ example :
     rfl
   · simpa using hval (HahnSeries.single (3 / 2 : ℚ) 1) (3 / 2) (hahnAddVal_single_one _)
   · simpa using hval (HahnSeries.single (-1 : ℚ) 1) (-1) (hahnAddVal_single_one _)
+
+/-- All-field weight-sum slicing over `ZMod 2` with `N = 5 > 2 = |ZMod 2|`, genuinely exercising
+finite-extension descent (`Nat.log 2 5 + 1 = 3`). -/
+example :
+    let t : PartyTensor (ZMod 2) (Fin 2) := { Index := fun _ => Fin 3, entry := fun _ => 1 }
+    let w : ∀ j : Fin 2, t.Index j → ℕ := fun _ a => a.val
+    t.withEntry (fun x => if ∑ j : Fin 2, w j (x j) = 2 then t.entry x else 0) ≤
+      t * push id (unit (ZMod 2) (Fin 2) (5 * (Nat.log 2 5 + 1) ^ 2)) := by
+  intro t w
+  have h := sumWeightSlice_le_mul_push_of_field t id w (N := 5) 2 fun x => by
+    have h0 := (x 0).isLt
+    have h1 := (x 1).isLt
+    simp only [Fin.sum_univ_two, w]
+    omega
+  simpa only [Fintype.card_fin, id_eq] using h
+
+/-- Concrete overlapping-set witnesses of `delta_submod`, `delta_insert_le`, and `delta_union_le`
+over `ZMod 2` via the cut point `matrixRank (ZMod 2)` pulled back along `![0, 0, 1]`, plus the
+disjoint boundary witness `δ({0, 2}) + δ(∅) > δ({0}) + δ({2})`. -/
+example :
+    let F : SpectralPoint (ZMod 2) (Fin 3) := (SpectralPoint.matrixRank (ZMod 2)).pull ![0, 0, 1]
+    letI := F.wirePseudoMetricSpace
+    ∃ S : SpectralSpace (ZMod 2) (Fin 3),
+      S.delta ({0, 1} ∪ {1, 2}) + S.delta ({0, 1} ∩ {1, 2}) ≤
+        S.delta {0, 1} + S.delta {1, 2} ∧
+      S.delta (insert 2 {0, 1}) - S.delta {0, 1} ≤ S.delta (insert 2 {1}) - S.delta {1} ∧
+      S.delta ({0, 1} ∪ {2}) - S.delta {0, 1} ≤ S.delta ({1} ∪ {2}) - S.delta {1} ∧
+      S.delta {0} + S.delta {2} < S.delta ({0} ∪ {2}) + S.delta ({0} ∩ {2}) := by
+  intro F
+  let := F.wirePseudoMetricSpace
+  obtain ⟨S, -⟩ := SpectralSpace.exists_of_wireExponent F
+  refine ⟨S,
+    S.delta_submod (A := {0, 1}) (B := {1, 2}) ⟨1, by decide⟩,
+    S.delta_insert_le (R := {1}) (A := {0, 1}) (Finset.singleton_nonempty 1) (by decide) 2,
+    S.delta_union_le (R := {1}) (A := {0, 1}) (Finset.singleton_nonempty 1) (by decide) {2},
+    ?_⟩
+  have hdisj : ({0} : Finset (Fin 3)) ∩ {2} = ∅ := by decide
+  have hunion : ({0} : Finset (Fin 3)) ∪ {2} = {0, 2} := by decide
+  rw [hdisj, hunion, S.delta_singleton, S.delta_singleton, S.delta_empty, S.delta_pair, add_zero,
+    add_zero]
+  change (0 : ℝ) < F.wireExponent 0 2
+  have hcomp : ((![0, 0, 1] : Fin 3 → Fin 2) ∘ (![0, 2] : Fin 2 → Fin 3)) = ![0, 1] :=
+    funext (Fin.forall_fin_two.mpr ⟨rfl, rfl⟩)
+  have h01 : F.wireExponent 0 2 = (SpectralPoint.matrixRank (ZMod 2)).wireExponent 0 1 := by
+    simp only [SpectralPoint.wireExponent, F, SpectralPoint.pull_apply, wire]
+    congr 1
+    exact ((SpectralPoint.matrixRank (ZMod 2)).congr (antisymmRel_push_push ..)).trans
+      (by rw [hcomp])
+  rw [h01, SpectralPoint.matrixRank_wireExponent]
+  norm_num
+
+/-- Matched-label copying over `ZMod 2` with alphabet size `q = 3 > |ZMod 2|`. -/
+example :
+    let F : SpectralPoint (ZMod 2) (Fin 3) := (SpectralPoint.matrixRank (ZMod 2)).pull ![0, 0, 1]
+    letI := F.wirePseudoMetricSpace
+    let t : PartyTensor (ZMod 2) (Fin 3) :=
+      { Index := fun _ => Fin 3, entry := fun x => if x 0 = x 1 then 1 else 0 }
+    ∃ S : SpectralSpace (ZMod 2) (Fin 3),
+      S.toPricedSpace.price id (appendLabel t 2 3 fun x => x 0) ≤
+        S.toPricedSpace.price id t + (S.delta {0, 1, 2} - dist (0 : Fin 3) 1) * Real.log 3 := by
+  intro F
+  let := F.wirePseudoMetricSpace
+  intro t
+  obtain ⟨S, -⟩ := SpectralSpace.exists_of_wireExponent F
+  exact ⟨S, S.price_appendLabel_delta_le t ⟨fun _ => 0, by simp [t]⟩ id 0 1 2 id id
+    fun x hx => by simpa [t] using hx⟩
+
+/-- `diagonalAxioms_of_patch` and `delta_eq_meanWidth_of_affineConvexPrice` over `ZMod 2` on the
+one-point spectral space (where every isometric Euclidean patch is at most a singleton). -/
+example :
+    let F : SpectralPoint (ZMod 2) PUnit := SpectralPoint.support (ZMod 2) PUnit
+    letI := F.wirePseudoMetricSpace
+    ∃ S : SpectralSpace (ZMod 2) PUnit,
+      Nonempty (Cslib.DiagonalRate.Axioms S.delta) ∧
+      S.delta (({0} : Finset (EuclideanSpace ℝ (Fin 1))).image fun _ => PUnit.unit) =
+        Cslib.DiagonalRate.meanWidth ({0} : Finset (EuclideanSpace ℝ (Fin 1))) := by
+  intro F
+  let := F.wirePseudoMetricSpace
+  obtain ⟨S, -⟩ := SpectralSpace.exists_of_wireExponent F
+  have hzero (A : Finset PUnit) : S.delta A = 0 := by
+    rcases A.eq_empty_or_nonempty with rfl | ⟨x, hx⟩
+    · exact S.delta_empty
+    · have : A = {PUnit.unit} := by
+        ext y
+        simp [Subsingleton.elim y x, hx]
+      rw [this, S.delta_singleton]
+  have hax : Cslib.DiagonalRate.Axioms S.delta := by
+    refine S.diagonalAxioms_of_patch fun k C _ e he V hV hVC => ?_
+    obtain ⟨v, hv⟩ := hV
+    have hVeq : V = {v} := by
+      ext w
+      refine ⟨fun hw => ?_, fun hw => Finset.mem_singleton.mp hw ▸ hv⟩
+      have hd : dist w v = 0 := by
+        rw [← he w (hVC hw) v (hVC hv), Subsingleton.elim (e w) (e v), dist_self]
+      exact Finset.mem_singleton.mpr (dist_eq_zero.mp hd)
+    rw [hVeq, Finset.image_singleton, S.delta_singleton, Cslib.DiagonalRate.meanWidth_singleton]
+  have hconv : S.HasAffineConvexPriceOn
+      (fun _ : EuclideanSpace ℝ (Fin 1) => PUnit.unit) {0} := by
+    intro I _ _ z w _ _ T _ _ r _
+    simp only [SpectralSpace.toPricedSpace, PricedSpace.price, hzero, zero_mul, mul_zero,
+      add_zero, le_rfl]
+  refine ⟨S, ⟨hax⟩, S.delta_eq_meanWidth_of_affineConvexPrice (convex_singleton 0) _
+    (fun x hx y hy => by rw [Set.mem_singleton_iff.mp hx, Set.mem_singleton_iff.mp hy, dist_self,
+      dist_self]) hconv (by simp only [Finset.coe_singleton, Set.Subset.rfl])⟩
 
 end CslibFrontierTests.SpectralSpace

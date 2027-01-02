@@ -77,7 +77,7 @@ theorem price_div_log_two {K X : Type*} [Field K] [PseudoMetricSpace X] [Decidab
   rw [Real.logb, mul_div_assoc]
 
 /-- Half-perimeter formula for the 3-point image of `![x, a, b]` in `Plane`. -/
-theorem delta_image_fin3 {K : Type*} [Field K] [Infinite K]
+theorem delta_image_fin3 {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     (x a b : Plane) :
@@ -472,7 +472,7 @@ section SparseDictionary
 
 /-- Transporting leg `0` of a factored list `A * U` with column support `s` through `hub` bounds
 its planar spectral price by the `hub` semiperimeter plus the transport distance `x → hub`. -/
-private theorem listPrice_factor_le {K : Type*} [Field K] [Infinite K]
+private theorem listPrice_factor_le {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R C D : Type} [Fintype R] [Fintype C] [Fintype D] [DecidableEq R] [DecidableEq C]
@@ -501,7 +501,7 @@ private theorem listPrice_factor_le {K : Type*} [Field K] [Infinite K]
   linarith
 
 /-- Rank-and-columns price bound for any nonzero matrix `W`. -/
-theorem listPrice_rank_le {K : Type*} [Field K] [Infinite K]
+theorem listPrice_rank_le {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R C : Type} [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
@@ -517,7 +517,7 @@ theorem listPrice_rank_le {K : Type*} [Field K] [Infinite K]
 
 /-- A rank-1 matrix supported on `s` columns has triangle list value at most
 `|s| ^ (dist a b / δ)`. -/
-theorem listValue_single_le {K : Type*} [Field K] [Infinite K]
+theorem listValue_single_le {K : Type*} [Field K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R C : Type} [Fintype R] [Fintype C] [DecidableEq R] [DecidableEq C]
@@ -591,7 +591,7 @@ private theorem sum_rpow_le_card_mul_mean {R : Type} [Fintype R] [Nonempty R]
 
 /-- **Sparse dictionary bound:** for any row quotient `Q` and sparse dictionary `U`, the triangle
 list value of `Q * U` is bounded purely by the average row support of `U`. -/
-theorem listValue_dictionary_le {K : Type*} [Field K] [Infinite K] [DecidableEq K]
+theorem listValue_dictionary_le {K : Type*} [Field K] [DecidableEq K]
     (S : SpectralSpace K Plane)
     (hhom : S.HasHomogeneousPrice planeSiteCone) (hconv : S.HasConvexPrice planeSiteCone)
     {R C D : Type} [Fintype R] [Fintype C] [Fintype D] [Nonempty R]

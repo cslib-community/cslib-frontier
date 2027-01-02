@@ -55,7 +55,7 @@ variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y] (S : Spec
 
 /-- A spectral diagonal price that is subadditive for Minkowski sums on an
 isometrically embedded Euclidean space agrees there with Gaussian mean width. -/
-theorem delta_eq_meanWidth_of_subadditive [Infinite K] {k : ℕ}
+theorem delta_eq_meanWidth_of_subadditive {k : ℕ}
     (e : EuclideanSpace ℝ (Fin k) → Y) (he : Isometry e)
     (hadd : ∀ {A B : Finset (EuclideanSpace ℝ (Fin k))}, A.Nonempty → B.Nonempty →
       S.delta ((A + B).image e) ≤ S.delta (A.image e) + S.delta (B.image e))
@@ -151,7 +151,7 @@ private theorem exists_tangent_flat [DecidableEq E] {C : Set E} (hC : C ∈ 𝓝
 
 /-- At an interior point of an isometric Euclidean chart with jointly convex prices, every
 finite set of directions has Gaussian mean width as its tangent rate. -/
-theorem tendsto_delta_div_eq_meanWidth_of_interior [Infinite K] {k : ℕ}
+theorem tendsto_delta_div_eq_meanWidth_of_interior {k : ℕ}
     {C : Set (EuclideanSpace ℝ (Fin k))} (hC : C ∈ 𝓝 0) (e : EuclideanSpace ℝ (Fin k) → Y)
     (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) (hc : S.HasAffineConvexPriceOn e C)
     (A : Finset (EuclideanSpace ℝ (Fin k))) :

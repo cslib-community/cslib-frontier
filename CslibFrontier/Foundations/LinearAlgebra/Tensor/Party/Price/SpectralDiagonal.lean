@@ -19,12 +19,11 @@ import Mathlib.Analysis.Complex.ExponentialBounds
 # The diagonal price of the lifted star placements
 
 This conditional step toward [OpenAI2026HamiltonianPermanent, Lemma 2.2] assumes
-`DiagonalRate.Axioms S.delta`. Monotonicity (`Cslib.PartyTensor.SpectralSpace.delta_mono`) holds
-in every spectral space. Over an infinite field, so does submodularity
-(`Cslib.PartyTensor.SpectralSpace.delta_submod_of_infinite`), and
-`Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch` reduces the assumption to the Euclidean
-patch law. The patch law, submodularity over a finite field and the sharper Gaussian constant
-remain open under #8623.
+`DiagonalRate.Axioms S.delta`. Monotonicity (`Cslib.PartyTensor.SpectralSpace.delta_mono`) and
+submodularity on intersecting sets (`Cslib.PartyTensor.SpectralSpace.delta_submod`) hold in every
+spectral space over every field, and `Cslib.PartyTensor.SpectralSpace.diagonalAxioms_of_patch`
+reduces the assumption to the Euclidean patch law. The unconditional patch law and the sharper
+Gaussian constant remain open under #8623.
 
 On the actual finite row placement, the rate of the spectral price system is the
 diagonal rate of the occupied sites. The product ball estimate on a complete CAT(0)
@@ -81,8 +80,8 @@ variable [DecidableEq (WithLp 2 (Y × SpareHilbert))]
 
 /-- Assuming the lifted spectral rate satisfies the diagonal rate axioms, a nonempty
 unit star has scale at most five times the square root of the logarithm of the label
-count. This conditional step assumes the axioms; of these, the patch law (and submodularity over a
-finite field) remains open under #8623. -/
+count. This conditional step assumes the axioms; of these, the unconditional patch law remains
+open under #8623. -/
 theorem rate_zeroLift_le_of_axioms [CompleteCAT0Space Y]
     (S : SpectralSpace K (WithLp 2 (Y × SpareHilbert)))
     (hδ : DiagonalRate.Axioms S.delta)

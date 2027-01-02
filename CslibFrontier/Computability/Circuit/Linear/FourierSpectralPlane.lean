@@ -31,8 +31,7 @@ derives the Euclidean geometric laws needed for batched Fourier lower bounds dir
    positively `1`-homogeneous, jointly convex, sublinear (`price_add_le_of_homogeneous_convex`),
    and translation-invariant (`price_add_const_of_homogeneous_convex`).
 2. **Exact triangle half-perimeter law:**
-   Apply `SpectralSpace.delta_image_add_triple` to the singleton origin over an infinite
-   field. The increment gives
+   Apply `SpectralSpace.delta_image_add_triple` to the singleton origin. The increment gives
    `S.delta {a, b, c} = (dist a b + dist b c + dist c a) / 2`
    (`delta_triangle_eq_half_perimeter`).
 3. **Zero-cost midpoint copying:**
@@ -186,8 +185,8 @@ private theorem image_fin3 {X : Type*} [DecidableEq X] (a b c : X) :
   simp
 
 /-- **Exact triangle half-perimeter law:** on any homogeneous, jointly convex Euclidean spectral
-space over an infinite field, `S.delta {a, b, c} = (dist a b + dist b c + dist c a) / 2`. -/
-theorem delta_triangle_eq_half_perimeter [Infinite K]
+space, `S.delta {a, b, c} = (dist a b + dist b c + dist c a) / 2`. -/
+theorem delta_triangle_eq_half_perimeter
     (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
     (a b c : EuclideanSpace ℝ (Fin k)) :
@@ -198,10 +197,10 @@ theorem delta_triangle_eq_half_perimeter [Infinite K]
     S.delta_image_add_triple id (fun {F G} _ _ => by simpa only [image_id] using hadd F G)
       isometry_id (singleton_nonempty 0) a b c
 
-/-- On a homogeneous, jointly convex Euclidean spectral space over an infinite field, a `q`-valued
+/-- On a homogeneous, jointly convex Euclidean spectral space, a `q`-valued
 3-site diagonal at `![a, b, c]` has exact price
 `((dist a b + dist b c + dist c a) / 2) * Real.log q`. -/
-theorem price_unit_triangle [Infinite K]
+theorem price_unit_triangle
     (hhom : S.HasHomogeneousPrice (euclideanSiteCone k))
     (hconv : S.HasConvexPrice (euclideanSiteCone k))
     (a b c : EuclideanSpace ℝ (Fin k)) {q : ℕ} (hq : 1 ≤ q) :
@@ -213,7 +212,7 @@ theorem price_unit_triangle [Infinite K]
 
 /-- Copying a matched label to the origin from two opposite Euclidean points has zero extra
 price. -/
-theorem price_appendLabel_midpoint_le [Infinite K]
+theorem price_appendLabel_midpoint_le
     {I : Type} [Fintype I] [DecidableEq I]
     (t : PartyTensor K I) (hne : ∃ y, t.entry y ≠ 0) (z : I → EuclideanSpace ℝ (Fin k))
     (a b c : I) {q : ℕ} (hA : t.Index a → Fin q) (hB : t.Index b → Fin q)

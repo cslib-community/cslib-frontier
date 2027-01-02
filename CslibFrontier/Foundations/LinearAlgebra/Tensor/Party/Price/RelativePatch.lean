@@ -43,10 +43,9 @@ namespace Cslib.PartyTensor.SpectralSpace
 
 open Cslib.DiagonalRate
 
-variable {K Y : Type*} [Field K] [Infinite K] [PseudoMetricSpace Y] [DecidableEq Y]
+variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y]
   (S : SpectralSpace K Y) {k : ℕ}
 
-omit [Infinite K] in
 /-- Joint convexity of the prices pulls back through affine changes of coordinates. -/
 private theorem HasAffineConvexPriceOn.comp_affine {E F : Type*}
     [NormedAddCommGroup E] [NormedSpace ℝ E]

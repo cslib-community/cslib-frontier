@@ -41,7 +41,7 @@ variable {K Y : Type*} [Field K] [PseudoMetricSpace Y] [DecidableEq Y] (S : Spec
 
 /-- Adding a point on a metric segment between two members of a finite set leaves its
 diagonal price unchanged. -/
-theorem delta_insert_eq_of_between [Infinite K] {V : Finset Y} {a b : Y} (ha : a ∈ V) (hb : b ∈ V)
+theorem delta_insert_eq_of_between {V : Finset Y} {a b : Y} (ha : a ∈ V) (hb : b ∈ V)
     (c : Y) (hc : dist a c + dist c b = dist a b) : S.delta (insert c V) = S.delta V := by
   have hpair : ({a, b} : Finset Y) ⊆ V := insert_subset ha (singleton_subset_iff.mpr hb)
   have hinc := S.delta_insert_le (R := {a, b}) (insert_nonempty ..) hpair c
@@ -53,7 +53,7 @@ theorem delta_insert_eq_of_between [Infinite K] {V : Finset Y} {a b : Y} (ha : a
   exact le_antisymm (by linarith) (S.delta_mono (subset_insert ..))
 
 /-- Convex-hull invariance of the diagonal rate on every isometric convex patch. -/
-theorem delta_insert_eq_of_mem_convexHull [Infinite K] {E : Type*} [NormedAddCommGroup E]
+theorem delta_insert_eq_of_mem_convexHull {E : Type*} [NormedAddCommGroup E]
     [NormedSpace ℝ E] {C : Set E} (hC : Convex ℝ C) (e : E → Y)
     (he : ∀ x ∈ C, ∀ y ∈ C, dist (e x) (e y) = dist x y) {V : Finset E}
     (hVC : ↑V ⊆ C) {x : E} (hx : x ∈ convexHull ℝ (V : Set E)) :
@@ -83,7 +83,7 @@ theorem delta_insert_eq_of_mem_convexHull [Infinite K] {E : Type*} [NormedAddCom
   have hWF : W ⊆ F := (subset_insert (e b) W).trans (subset_insert ..)
   exact (S.delta_mono (insert_subset_insert _ hWF)).trans (hfree.le.trans hF)
 
-variable [Infinite K] {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
 /-- On the hull of a finite configuration, an isometry preserves its diagonal price
 when any finite set of points from that hull is adjoined. -/
