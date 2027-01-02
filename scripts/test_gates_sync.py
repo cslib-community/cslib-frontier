@@ -135,6 +135,15 @@ class SweepTests(unittest.TestCase):
         self.sweep(node(), reread=(node(labels=("hold",)),), token="app")
         self.assertEqual(self.enqueued, [])
 
+    def test_a_rejection_made_during_the_sweep_is_kept(self):
+        earlier = [status(REVIEW, "success", hours=1)]
+        rejected = status(REVIEW, "failure", hours=2)
+        for reread in (node(stamps=[rejected], earlier=earlier),
+                       node(stamps=[], earlier=[rejected])):
+            self.sweep(node(stamps=[], earlier=earlier), reread=(reread,), same=True, token="app")
+            self.assertNotIn("success", [state for _, state, _ in self.posted()])
+            self.assertEqual(self.enqueued, [])
+
     def test_a_review_on_top_of_another_pull_request_does_not_cover_the_change_to_main(self):
         earlier = [status(REVIEW, "success", hours=1)]
         self.sweep(node(stamps=[], earlier=earlier, baseRefName="feat/lower"), same=True)
@@ -147,9 +156,8 @@ class SweepTests(unittest.TestCase):
 
     def test_a_pull_request_that_left_the_queue_returns_after_a_mechanical_update(self):
         removal = {"createdAt": stamp(2), "reason": "merge_conflict"}
-        carried = node(stamps=[status(REVIEW, "success", hours=3)], interruption=removal)
         self.sweep(node(stamps=[], earlier=[status(REVIEW, "success")], interruption=removal),
-                   reread=(carried,), same=True, token="app")
+                   same=True, token="app")
         self.assertEqual(len(self.enqueued), 1)
 
     def test_the_scan_report_is_posted_once_on_the_scanned_commit(self):

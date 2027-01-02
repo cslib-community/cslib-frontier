@@ -517,7 +517,7 @@ def fetch_ci_status(repo: str, head_sha: str, *, runner: Callable = subprocess.r
     if not head_sha:
         return {"state": "unknown", "failed": []}
     try:
-        pages = _gh_paginated_list(f"repos/{repo}/commits/{head_sha}/check-runs?per_page=100", runner=runner)
+        pages = _gh_paginated_list(f"repos/{repo}/commits/{head_sha}/check-runs?filter=all&per_page=100", runner=runner)
     except RuntimeError as exc:
         return {"state": "unknown", "error": str(exc), "failed": []}
     checks = gates.check_results([{

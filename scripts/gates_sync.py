@@ -137,15 +137,22 @@ def main() -> int:
         try:
             if pr.head in scans and (gates.SCAN_CHECK, gates.ACTIONS_APP) not in pr.checks:
                 post_scan(gh, pr.head, scans[pr.head])
+            decisions = newer_decisions(pr)
+            if decisions or not gates.next_steps(gh, pr, freezes):
+                # Compare first, then read again: the sweep may have run for minutes since it read
+                # this pull request, and a decision made meanwhile counts.
+                if pr.base == "main":
+                    for sha, _ in decisions.values():
+                        same_change(sha, pr.head)
+                swept, (pr, freezes) = pr.head, gates.fetch(gh, pr.number)
+                if pr.head != swept or pr.queue_position is not None:
+                    continue
             sync_gates(gh, pr)
             if gates.next_steps(gh, pr, freezes):
                 continue
             if queue is None:
                 print(f"#{pr.number} at {pr.head} is ready for a coordinator to enqueue.")
-                continue
-            # The sweep may have run for minutes since it read this pull request.
-            swept, (pr, freezes) = pr.head, gates.fetch(gh, pr.number)
-            if pr.head == swept and pr.queue_position is None and not gates.next_steps(gh, pr, freezes):
+            else:
                 position = gates.enqueue(queue, pr)
                 print(f"#{pr.number} at {pr.head} entered the merge queue at position {position}.")
         except (gr.GitHubError, subprocess.SubprocessError) as error:
