@@ -16,6 +16,7 @@ import CslibFrontier.Logics.Propositional.Resolution.OrderingPrinciple
 import CslibFrontier.Logics.Propositional.Resolution.OrderingPrincipleWidth
 import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.Space
+import CslibFrontier.Logics.Propositional.Resolution.TimeSpaceTradeoff
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 
@@ -483,6 +484,125 @@ above are explanatory, while the examples and linked theorems are Lean-checked.
 [pc-tree-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/ProofComplexity/TreeLikeSpace.lean
 [pc-ordering-upper]: https://www.cslib.io/cslib-frontier/viz/results.html#r=stalmarck-ordering-principle-resolution-upper-bound
 [pc-ordering-sep]: https://www.cslib.io/cslib-frontier/viz/results.html#r=bonet-galesi-ordering-principle-resolution-separation
+
+# Resolution Time-Space Tradeoffs: Can Saving Space Force a Longer Proof?
+%%%
+tag := "pc-time-space"
+%%%
+
+Yes, even without requiring a tree-like proof. A formula can have a short general resolution
+refutation and also have a refutation using little clause space, but no refutation that
+achieves both bounds at once. The lower bound is on the _same formula_ in the general
+configuration-style model, not on a more restricted proof system.
+
+Recall the seven-node chain in the preceding section. Erasing a premise after using it
+reduces storage, but if we need that clause again, we must download or derive it again.
+{name}`Cslib.Logic.PL.CNF.RefutableInSpaceAndTime` requires a single sequence of
+configuration moves with at most `s` clauses present at any point and at most `L` moves in
+total. Downloads, inferences and erasures all count as moves. A proof with `q` lines can
+also be replayed as a configuration refutation in at most `q` moves and at most `q` clauses:
+the construction in {name}`Cslib.Logic.PL.CNF.RefutableInSize.refutableInSpace` performs
+one download or inference per line and never erases. This move-count observation follows
+from that construction; the linked theorem itself states the space bound.
+
+## A concrete tradeoff on one formula
+
+Frontier's {name}`Cslib.Logic.PL.CNF.PebblingSpace.unconditional_resolution_time_space_tradeoff`
+constructs a family of bounded-width CNFs from layered expander graphs. For layer parameter
+`k = 17` and layer width `m = 1048576`, there exists a formula with at most 754,974,720
+variable slots and at most six distinct literals per input clause with these guarantees:
+
+* A refutation of at most 9,814,671,365 proof lines, every line of width at most six.
+* A refutation storing at most 220 clauses at once, with no stated move budget.
+* Every refutation storing at most 653 clauses at once requires at least
+  17,179,869,183 configuration moves.
+
+Thus the time lower bound is larger than the move count of the unrestricted no-erasure
+replay. Low-space refutations really exist; their length lower bound is not vacuous.
+The space bounds are budgets, not exact minima, and the theorem does not give a bit-space
+or wall-clock running-time guarantee for a SAT solver.
+
+```
+import CslibFrontier.Logics.Propositional.Resolution.TimeSpaceTradeoff
+
+open Cslib.Logic.PL Cslib.Logic.PL.CNF
+open Cslib.Logic.PL.CNF.PebblingSpace Cslib.Pebbling
+```
+
+The following specialization adapts the maintained [tradeoff test][pc-tradeoff-tests]. A
+single existential wiring `f` occurs before all three guarantees, so we are comparing
+refutations of the very same CNF.
+
+```lean
+open Cslib.Logic.PL.CNF Cslib.Logic.PL.CNF.PebblingSpace Cslib.Pebbling in
+example :
+    ∃ f : Fin 1048576 → Fin 20 → Fin 1048576,
+      let G := layeredExpanderDAG 17 1048576 (by decide) f
+      let t := layeredExpanderDAGSink 17 1048576 (by decide)
+      let φ := xorPebbling G t
+      Fintype.card (LayeredVertex 17 1048576 20 × Bool) ≤ 754974720 ∧
+      (∀ c ∈ φ, c.width ≤ 6) ∧
+      (∃ ls, φ.IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 9814671365 ∧
+        ∀ c ∈ ls, c.width ≤ 6) ∧
+      φ.RefutableInSpace 220 ∧
+      ∀ L, φ.RefutableInSpaceAndTime 653 L → 17179869183 ≤ L := by
+  obtain ⟨f, hN, hw, href, hsp, hlb⟩ :=
+    unconditional_resolution_time_space_tradeoff 17 1048576 (by decide)
+  obtain ⟨ls, hproof, hnil, hlen, hwidth⟩ := href
+  refine ⟨f, ?_, hw, ⟨ls, hproof, hnil, ?_, hwidth⟩, ?_, ?_⟩
+  · omega
+  · omega
+  · simpa only [show 10 * 17 + 2 * Nat.clog 2 1048576 + 10 =
+      220 by decide] using hsp
+  · intro L hst
+    have := hlb 653 L hst (by decide)
+    omega
+```
+
+## Why does the cutoff matter?
+
+In {name}`Cslib.Logic.PL.CNF.PebblingSpace.xorPebbling`, the value at each graph vertex
+is the exclusive-or of two Boolean variables. Source values are true; a vertex must be true
+if all its predecessors are true; the sink is required to be false. The graph is finite and
+acyclic, so the requirements contradict one another. Evaluating a vertex from its
+predecessors is analogous to placing a pebble on it.
+
+The proof uses the checked
+{name}`Cslib.Logic.PL.CNF.PebblingSpace.chunkedBWPebbling_of_refutableInSpaceAndTime_xorPebbling`
+simulation. For a graph of in-degree at most two, a refutation of length at most `L` with
+clause space `s` gives a visiting black-white pebbling with at most `2 * s + 4` pebbles,
+partitioned into at most `L + 1` chunks, each touching at most `2 * s + 3` vertices.
+The layered expansion bound
+{name}`Cslib.Logic.PL.CNF.PebblingSpace.le_length_of_chunkedBWPebbling_layeredExpanderDAG`
+forces at least `4 ^ k` chunks for the qualifying expander wiring when
+`8 * (2 * s + 4) ≤ m / 100` (natural-number division). The parametric theorem proves
+existence of such a wiring; it does not assert expansion for an arbitrary graph.
+This yields `4 ^ k ≤ L + 1`, including the extra one from the simulation.
+
+Change the space cap while keeping the formula parameters fixed. At 653 the premise holds;
+at 654 it fails. The latter is not evidence that a short refutation exists at 654—it means
+that this particular lower-bound theorem no longer applies.
+
+```lean
+example :
+    (8 * (2 * 653 + 4) : ℕ) ≤ 1048576 / 100 ∧
+    ¬ (8 * (2 * 654 + 4) : ℕ) ≤ 1048576 / 100 := by
+  decide
+```
+
+The formal [tradeoff development][pc-tradeoff-source] credits Ben-Sasson and Nordström,
+_Understanding Space in Proof Complexity: Separations and Trade-offs via Substitutions_
+(ICS 2011), and Nordström, _Pebble Games, Proof Complexity, and Time-Space Trade-offs_
+(LMCS 2013). Its statements give Frontier's specific parameters and clause/configuration
+conventions; this section does not claim correspondence to a numbered source theorem.
+The expander wiring is existential, not an explicit efficient construction; the module
+covers the sublinear clause-space regime, not the later superlinear-space tradeoff.
+The first example specializes a maintained Lean theorem; the second checks the cutoff
+arithmetic. The no-erasure replay and pebbling explanation are explanatory derivations in
+the stated models.
+
+[pc-tradeoff-tests]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontierTests/Logics/Propositional/Resolution/Regular.lean
+[pc-tradeoff-source]: https://github.com/cslib-community/cslib-frontier/blob/main/CslibFrontier/Logics/Propositional/Resolution/TimeSpaceTradeoff.lean
 
 # Why It Matters and Where to Go Next
 %%%
