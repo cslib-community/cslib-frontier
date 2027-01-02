@@ -38,6 +38,8 @@ protocol challengers) while remaining inside the free-monadic `ProbOracleComp` l
 * `Cslib.ProbOracleComp.isQueryBounded_logHandler`: `logHandler` makes one query per call.
 * `Cslib.ProbOracleComp.run_simulateState_log`: running `simulateState logHandler` from an empty
   log agrees with `ProbOracleComp.runLog`.
+* `Cslib.ProbOracleComp.prob_simulateState_log_nil_of_zero`: a `0`-query program run with
+  `logHandler` from `[]` leaves `[]` logged.
 * `Cslib.ProbOracleComp.map_fst_eval_run_simulateState_log`: dropping the log marginal of
   `simulateState logHandler` evaluates the original program.
 * `Cslib.ProbOracleComp.QueriesSatisfy.simulateState`,
@@ -313,6 +315,28 @@ theorem run_simulateState_log {Q R α : Type}
   change (query q >>= fun r => pure (r, s ++ [(q, r)])).run O =
     (fun r => (r, s ++ [(q, r)])) <$> O q
   simp [bind_pure_comp]
+
+/-- A `0`-query computation run with `logHandler` from `[]` always leaves `[]` logged, so any
+continuation returning `true` with probability `0` on `[]` yields acceptance probability `0`. -/
+theorem prob_simulateState_log_nil_of_zero {Q R α : Type}
+    {p : ProbOracleComp (fun _ : Q => R) α}
+    (hp : p.IsQueryBounded 0) (O : Q → ProbComp R)
+    (next : α → List (Q × R) → ProbOracleComp (fun _ : Q => R) Bool)
+    (hnext : ∀ v, (ProbComp.eval ((next v []).run O) true).toReal = 0) :
+    (ProbComp.eval (((simulateState logHandler p).run [] >>= fun (v, l) => next v l).run O)
+      true).toReal = 0 := by
+  rw [run_bind, run_simulateState_log, ProbComp.eval_bind, PMF.bind_apply,
+    ENNReal.toReal_eq_zero_iff]
+  left
+  refine tsum_eq_zero_iff.mpr fun ⟨v, l⟩ => ?_
+  by_cases hz : (v, l) ∈ (ProbComp.eval (p.runLog O)).support
+  · have hnil : l = [] :=
+      List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (hp.length_runLog_le O (v, l) hz))
+    have h0 := hnext v
+    rw [ENNReal.toReal_eq_zero_iff] at h0
+    have hn : ProbComp.eval ((next v []).run O) true = 0 := h0.resolve_right (PMF.apply_ne_top _ _)
+    rw [hnil, hn, mul_zero]
+  · simp [(PMF.apply_eq_zero_iff _ _).mpr hz]
 
 /-- Dropping the log marginal of a `logHandler`-substituted program against a memoryless oracle
 evaluates the original program. -/
