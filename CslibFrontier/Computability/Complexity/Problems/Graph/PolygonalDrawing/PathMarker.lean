@@ -126,7 +126,7 @@ theorem HasRegularContacts.exists_even_path_marker {G H : Graph} {D : PolygonalD
       exact ⟨rfl, fun b => RotationSystem.vertex_mem hdecl (i, b)⟩
     have hne : q.start ≠ q.finish := fun h =>
       Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
-    refine hD.of_replaced_route_preserving_contacts (A := A) (e := 0) retained rfl
+    refine hD.of_replaced_route_preserving_contacts (A := A) (e := 0) retained (fun _ _ => rfl)
       (fun f => (hret f).1) (fun f b _ => (hret f).2 b) hV hsimple hne hcontacts
       (fun w hw => .inl ⟨w, hV w hw, rfl⟩) (fun f => hobs (succ.symm f)) ?_ label ?_ hends
     · intro w hw hp

@@ -77,7 +77,7 @@ private theorem HasRegularContacts.exists_replace_simple_route {G : Graph}
     have hne : q.start ≠ q.finish := fun h =>
       Fin.succ_ne_zero (Fin.last q.bends) (hq.points_injective h).symm
     refine hD.of_replaced_route_preserving_contacts (A := E) (e := e) (K := K)
-      (Function.Embedding.subtype _) rfl (fun f => hold f.val f.property)
+      (Function.Embedding.subtype _) (fun _ _ => rfl) (fun f => hold f.val f.property)
       (fun _ _ h => h) (fun _ h => h) (he ▸ hsimple) (he ▸ hne)
       (he ▸ hcontacts) (fun w hw => .inl ⟨w, hw, rfl⟩)
       (fun f => hprotected f.val f.property) ?_ (fun i => ⟨e, i⟩)

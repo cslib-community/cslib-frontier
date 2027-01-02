@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Erik Demaine, OpenAI. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Erik Demaine, OpenAI, Dave Golland
+Authors: Erik Demaine, OpenAI, Dave Golland, Renfei Zhou
 -/
 
 module
@@ -28,11 +28,13 @@ open Polygonal Set
 replacement with distinct ends. The protected set covers the retained routes and target
 vertices. The source segments belong to omitted edges, and any target vertex on the
 source route must be an endpoint of the replacement edge. Segment labels need not be
-injective: simplicity gives at most one replacement segment interior through a point. -/
+injective: simplicity gives at most one replacement segment interior through a point.
+The helper uses the contact data in `PreservesContactsOn`; callers also use the same
+certificate's parity field to preserve crossing parity. -/
 theorem HasRegularContacts.of_replaced_route_preserving_contacts {G H : Graph}
     {D : PolygonalDrawing G} {A : PolygonalDrawing H} (hD : D.HasRegularContacts)
     {e : Fin H.edges.length} (kept : {f : Fin H.edges.length // f ≠ e} ↪ Fin G.edges.length)
-    (hvertex : A.vertex = D.vertex)
+    (hvertex : ∀ w ∈ H.vertices, A.vertex w = D.vertex w)
     (hroute : ∀ f, A.route f.val = D.route (kept f))
     (hdecl : ∀ f b, Dart.vertex (G := G) (kept f, b) ∈ G.vertices →
       Dart.vertex (G := H) (f.val, b) ∈ H.vertices)
@@ -74,7 +76,7 @@ theorem HasRegularContacts.of_replaced_route_preserving_contacts {G H : Graph}
     have hm := hdecl ⟨f, hf⟩ b (hname.symm ▸ hw)
     have he' : r.eval i t = D.vertex (Dart.vertex (G := H) (f, b)) := by
       rw [r.at_eq_endpoint i ht b hb, show r = A.route f from (hroute ⟨f, hf⟩).symm,
-        A.endpoint_eq, hvertex]
+        A.endpoint_eq, hvertex _ hm]
     obtain ⟨c, hc, hname'⟩ := hD.vertex_contacts _ i t ht _ (hV _ hm) he'
     have htag : c = b := by
       have hh := hc.symm.trans hb
@@ -179,10 +181,11 @@ theorem HasRegularContacts.of_replaced_route_preserving_contacts {G H : Graph}
       obtain ⟨w, hw, hwEq⟩ := hD.shared_ends_are_vertices a b hab
         (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hu, hu'⟩)
         (by rw [← Icc_sdiff_Ioo_same zero_le_one]; exact ⟨hv, hv'⟩) hOld
-      refine ⟨w, ?_, (congrFun hvertex w).trans (hwEq.trans ha)⟩
-      by_cases hi : i.edge = e
-      · exact (hretained (hij.symm.trans_eq hi) b hsb hv hw (hOld.symm.trans hwEq.symm)).1
-      · exact (hretained hi a hsa hu hw hwEq.symm).1
+      have hw' : w ∈ H.vertices := by
+        by_cases hi : i.edge = e
+        · exact (hretained (hij.symm.trans_eq hi) b hsb hv hw (hOld.symm.trans hwEq.symm)).1
+        · exact (hretained hi a hsa hu hw hwEq.symm).1
+      exact ⟨w, hw', (hvertex w hw').trans (hwEq.trans ha)⟩
   · intro f
     by_cases hf : f = e
     · subst f
@@ -197,16 +200,16 @@ theorem HasRegularContacts.of_replaced_route_preserving_contacts {G H : Graph}
     by_cases hf : f = e
     · subst f
       intro i t ht w hw he
-      rw [hvertex] at he
+      rw [hvertex w hw] at he
       have hm : D.vertex w ∈ (A.route e).support ∩ K :=
         ⟨he ▸ (A.route e).at_mem_support i ht, hKvertex w hw⟩
       rw [hcontacts.support_eq] at hm
       obtain ⟨b, hb⟩ := hsource_vertex w hw hm.1
       refine ⟨b, hsimple.atEnd_of_eval_eq_endpoint hne i ht b ?_, hb⟩
-      rwa [A.endpoint_eq, hvertex, hb]
-    · rw [hroute ⟨f, hf⟩, hvertex]
+      rwa [A.endpoint_eq, hb, hvertex w hw]
+    · rw [hroute ⟨f, hf⟩]
       intro i t ht w hw he
-      exact (hretained hf _ (hsourceKept f hf i) ht (hV w hw) he).2
+      exact (hretained hf _ (hsourceKept f hf i) ht (hV w hw) (he.trans (hvertex w hw))).2
   · intro f
     by_cases hf : f = e
     · subst f
