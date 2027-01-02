@@ -30,8 +30,8 @@ Sharp `(p, 2)` and `(2, q)` hypercontractivity for arbitrary finite probability 
 with minimum atom mass `α ≤ P.minAtom`, stated in terms of the shared finite-distribution `L^p`
 mean `Cslib.Probability.finLpMean` (`FinDistLpMean.lean`), following [Bonami1970], [Beckner1975],
 [LatalaOleszkiewicz1994], [ODonnell2014] (Chapter 10: Theorem 10.18, Corollary 10.20, and
-Exercises 10.18-10.21), Wolff (2007, *Hypercontractivity of simple random variables*, Studia
-Math. 180(3):219-236), and [Mossel2010] (Section 3, Theorem 3.17 and Proposition 3.18). The
+Exercises 10.18-10.21), [Wolff2007] (Section 3: Theorem 3.1 and Corollary 3.1), and [Mossel2010]
+(Section 3, Theorem 3.17 and Proposition 3.18). The
 limiting endpoint `q = ∞` and sharpness optimality are omitted.
 
 ## Main definitions
@@ -57,9 +57,10 @@ limiting endpoint `q = ∞` and sharpness optimality are omitted.
   reduction showing the `(p, 2)` minimizer on any finite probability space is nonnegative and takes
   at most two values.
 * `Cslib.Probability.ProductSpace.finLpMean_two_noiseOp_one_le`: Wolff's `(p, 2)` theorem for
-  `1 < p ≤ 2`.
+  `1 < p ≤ 2` ([Wolff2007, Corollary 3.1]; [Mossel2010, Theorem 3.17];
+  [ODonnell2014, Theorem 10.18]).
 * `Cslib.Probability.ProductSpace.finLpMean_noiseOp_one_le`: Wolff's `(2, q)` hypercontractivity
-  theorem for `2 ≤ q` ([Mossel2010, Theorem 3.17];
+  theorem for `2 ≤ q` ([Wolff2007, Corollary 3.1]; [Mossel2010, Theorem 3.17];
   [ODonnell2014, Theorem 10.18, Corollary 10.20]).
 
 ## References
@@ -70,7 +71,8 @@ limiting endpoint `q = ∞` and sharpness optimality are omitted.
   inequality*][LatalaOleszkiewicz1994]
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], Chapter 10 (Theorem 10.18,
   Corollary 10.20, Exercises 10.18-10.21)
-* P. Wolff, *Hypercontractivity of simple random variables*, Studia Math. 180(3):219-236 (2007)
+* [P. Wolff, *Hypercontractivity of simple random variables*][Wolff2007], Section 3
+  (Theorem 3.1, Corollary 3.1)
 * [E. Mossel, *Gaussian Bounds for Noise Correlation of Functions*][Mossel2010], Section 3
   (Theorem 3.17, Proposition 3.18)
 -/
@@ -85,7 +87,8 @@ namespace Cslib.Probability.ProductSpace
 /-! ### 1. Wolff's sharp hypercontractivity constant -/
 
 /-- The sharp Wolff/Oleszkiewicz `(2, q)`-hypercontractivity constant `η(q, α)` for `q ≥ 2` and
-`0 < α` (Wolff 2007; [Mossel2010, Theorem 3.17]; [ODonnell2014, Theorem 10.18]). For `1 / 2 ≤ α`
+`0 < α` ([Wolff2007, Section 2 & Corollary 3.1]; [Mossel2010, Theorem 3.17];
+[ODonnell2014, Theorem 10.18]). For `1 / 2 ≤ α`
 (including symmetric two-point spaces at `α = 1 / 2` and one-point spaces at `α = 1`), it equals
 the Gaussian constant `(√(q - 1))⁻¹`. -/
 @[expose] noncomputable def wolffEta (q α : ℝ) : ℝ :=
@@ -144,33 +147,13 @@ private theorem sinh_div_le_sinh_div {x y : ℝ} (hx : 0 < x) (hxy : x ≤ y) :
 /-- For `0 < x ≤ y`, `x * cosh x / sinh x ≤ y * cosh y / sinh y`. -/
 private theorem mul_cosh_div_sinh_mono {x y : ℝ} (hx : 0 < x) (hxy : x ≤ y) :
     x * Real.cosh x / Real.sinh x ≤ y * Real.cosh y / Real.sinh y := by
-  have hmono : MonotoneOn (fun t : ℝ => t * Real.cosh t / Real.sinh t) (Set.Ioi 0) :=
-    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Ioi 0)
-      ((continuousOn_id.mul Real.continuous_cosh.continuousOn).div
-        Real.continuous_sinh.continuousOn fun _ ht => (Real.sinh_pos_iff.mpr ht).ne')
-      (fun t ht => by
-        rw [interior_Ioi] at ht
-        have hd : HasDerivAt (fun u => u * Real.cosh u / Real.sinh u)
-            ((Real.sinh t * Real.cosh t - t) / Real.sinh t ^ 2) t := by
-          convert ((hasDerivAt_id t).mul (Real.hasDerivAt_cosh t)).div
-            (Real.hasDerivAt_sinh t) (Real.sinh_pos_iff.mpr ht).ne' using 1
-          · rfl
-          · simp only [id_eq, Pi.mul_apply]
-            have hcs := Real.cosh_sq_sub_sinh_sq t
-            have hnum : (1 * Real.cosh t + t * Real.sinh t) * Real.sinh t -
-                t * Real.cosh t * Real.cosh t = Real.sinh t * Real.cosh t - t := by
-              calc (1 * Real.cosh t + t * Real.sinh t) * Real.sinh t -
-                    t * Real.cosh t * Real.cosh t
-                  = Real.sinh t * Real.cosh t - t * (Real.cosh t ^ 2 - Real.sinh t ^ 2) := by ring
-                _ = Real.sinh t * Real.cosh t - t := by rw [hcs, mul_one]
-            rw [hnum]
-        exact hd.hasDerivWithinAt)
-      (fun t ht => by
-        rw [interior_Ioi] at ht
-        have h2 := Real.self_le_sinh_iff.mpr (by linarith [Set.mem_Ioi.mp ht] : 0 ≤ 2 * t)
-        rw [Real.sinh_two_mul] at h2
-        exact div_nonneg (by linarith) (sq_nonneg _))
-  exact hmono hx (hx.trans_le hxy) hxy
+  have hy : 0 < y := hx.trans_le hxy
+  have heq (t : ℝ) : t * Real.cosh t / Real.sinh t = (Real.tanh t / t)⁻¹ := by
+    rw [Real.tanh_eq_sinh_div_cosh, inv_div, div_div_eq_mul_div]
+  rw [heq x, heq y]
+  exact inv_anti₀ (div_pos (Real.tanh_eq_sinh_div_cosh y ▸
+      div_pos (Real.sinh_pos_iff.mpr hy) (Real.cosh_pos y)) hy)
+    (Cslib.ForMathlib.Real.strictAntiOn_tanh_div_self.antitoneOn hx hy hxy)
 
 /-- Sinh ratio representation of `wolffEta q α ^ 2` for `2 ≤ q` and `0 < α < 1 / 2`. -/
 private theorem wolffEta_sq_eq_sinh_div {q α : ℝ} (hq : 2 ≤ q) (hα0 : 0 < α) (hα : α < 1 / 2) :
@@ -457,7 +440,7 @@ private theorem twoPoint_latala_oleszkiewicz_unit {p lam y : ℝ} (hp1 : 1 < p) 
     have hd : HasDerivAt φ φ' (t₀ ^ 2) := by
       simpa only [φ', Real.sqrt_sq ht₀0.le] using
         hasDerivAt_one_add_sqrt_rpow (p := p) (by linarith) (sq_pos_of_pos ht₀0) (by nlinarith)
-    have hconv := convexOn_one_add_sqrt_rpow hp1 hp2
+    have hconv := convexOn_one_add_sqrt_rpow hp1.le hp2.le
     rcases lt_trichotomy (t₀ ^ 2) (y ^ 2) with hlt | heq | hgt
     · linarith [(le_div_iff₀ (sub_pos.mpr hlt)).mp (slope_def_field φ (t₀ ^ 2) (y ^ 2) ▸
         hconv.le_slope_of_hasDerivAt ⟨sq_nonneg _, by nlinarith⟩
@@ -561,7 +544,7 @@ private theorem twoPoint_latala_oleszkiewicz_of_lt_half {p lam : ℝ} (hp1 : 1 <
       show 2 / p * (p / 2) = 1 by field_simp [(show p ≠ 0 by linarith)], Real.rpow_one] at hstep
 
 /-- **Two-point Latała-Oleszkiewicz `(p, 2)` inequality** for `1 < p < 2` and `0 < lam ≤ 1 / 2`
-(Wolff 2007; [ODonnell2014, Exercise 10.20]). -/
+([Wolff2007, Section 2]; [ODonnell2014, Exercise 10.20]). -/
 theorem twoPoint_latala_oleszkiewicz {p lam : ℝ} (hp1 : 1 < p) (hp2 : p < 2)
     (hlam0 : 0 < lam) (hlam : lam ≤ 1 / 2) (x₀ x₁ : ℝ) :
     let r := wolffEta (p / (p - 1)) lam ^ 2
@@ -764,7 +747,8 @@ private theorem hasDerivAt_latala_quad_update {Ω : Type*} [Fintype Ω] [Decidab
   ring
 
 /-- Any nonnegative global minimizer of the `(p, 2)` hypercontractivity quotient (`1 < p < 2`) on
-a finite probability space takes at most two values (Wolff 2007; [ODonnell2014, Exercise 10.19]). -/
+a finite probability space takes at most two values ([Wolff2007, Theorem 3.1];
+[ODonnell2014, Exercise 10.19]). -/
 theorem latala_minimizer_card_image_le_two {Ω : Type*} [Fintype Ω]
     (P : FiniteProbSpace Ω) {p r : ℝ} (hp1 : 1 < p) (hp2 : p < 2)
     {f₁ : Ω → ℝ} (hf₁_nn : ∀ ω, 0 ≤ f₁ ω)
@@ -896,9 +880,10 @@ private theorem expect_noiseOp_one_sq {Ω : Type*} [Fintype Ω] (D : FinDist ℝ
   rw [he, D.expect_add, D.expect_add, D.expect_const, D.expect_const_mul, D.expect_const_mul]
   ring
 
-/-- **Wolff's `(p, 2)`-hypercontractivity theorem** on a single `FiniteProbSpace Ω` (Wolff 2007;
-[Mossel2010, Theorem 3.17]): for `1 < p ≤ 2`, `0 < α`, `α ≤ P.minAtom`, and
-`|η| ≤ wolffEta (p / (p - 1)) α`, `‖(1 - η) E[f] + η f‖_2 ≤ ‖f‖_p`. -/
+/-- **Wolff's `(p, 2)`-hypercontractivity theorem** on a single `FiniteProbSpace Ω`
+([Wolff2007, Corollary 3.1]; [Mossel2010, Theorem 3.17]; [ODonnell2014, Theorem 10.18]): for
+`1 < p ≤ 2`, `0 < α`, `α ≤ P.minAtom`, and `|η| ≤ wolffEta (p / (p - 1)) α`,
+`‖(1 - η) E[f] + η f‖_2 ≤ ‖f‖_p`. -/
 theorem finLpMean_two_noiseOp_one_le {Ω : Type*} [Fintype Ω] (P : FiniteProbSpace Ω)
     {p α η : ℝ} (hp1 : 1 < p) (hp2 : p ≤ 2) (hα0 : 0 < α)
     (hmin : α ≤ P.minAtom) (hη : |η| ≤ wolffEta (p / (p - 1)) α) (f : Ω → ℝ) :
@@ -1014,9 +999,9 @@ private theorem finLpMean_noiseOp_one_le_of_two_lt {Ω : Type*} [Fintype Ω] (P 
     exact le_of_mul_le_mul_left hchain (Real.rpow_pos_of_pos hTf_pos _)
 
 /-- **Wolff's `(2, q, η)`-hypercontractivity theorem** on a single `FiniteProbSpace Ω`
-(Wolff 2007; [Mossel2010, Theorem 3.17]; [ODonnell2014, Theorem 10.18, Corollary 10.20]): for
-`2 ≤ q`, `0 < α`, `α ≤ P.minAtom`, and `|η| ≤ wolffEta q α`,
-`‖(1 - η) E[f] + η f‖_q ≤ ‖f‖_2`. -/
+([Wolff2007, Corollary 3.1]; [Mossel2010, Theorem 3.17];
+[ODonnell2014, Theorem 10.18, Corollary 10.20]): for `2 ≤ q`, `0 < α`, `α ≤ P.minAtom`, and
+`|η| ≤ wolffEta q α`, `‖(1 - η) E[f] + η f‖_q ≤ ‖f‖_2`. -/
 theorem finLpMean_noiseOp_one_le {Ω : Type*} [Fintype Ω] (P : FiniteProbSpace Ω)
     {q α η : ℝ} (hq : 2 ≤ q) (hα0 : 0 < α) (hmin : α ≤ P.minAtom)
     (hη : |η| ≤ wolffEta q α) (f : Ω → ℝ) :

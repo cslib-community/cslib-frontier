@@ -33,11 +33,11 @@ Two-point inequalities compare `(1 + t) ^ p + (1 - t) ^ p` with powers of `1 ± 
 * `Real.abs_add_rpow_add_abs_sub_rpow`: for `|b| ≤ |a|`,
   `|a + b| ^ p + |a - b| ^ p = (|a| + |b|) ^ p + (|a| - |b|) ^ p`.
 * `Cslib.ForMathlib.Real.monotoneOn_one_add_rpow_sub_div`: monotonicity of
-  `t ↦ ((1 + t) ^ (p - 1) - (1 - t) ^ (p - 1)) / t` on `(0, 1)` for `1 < p < 2`.
+  `t ↦ ((1 + t) ^ (p - 1) - (1 - t) ^ (p - 1)) / t` on `(0, 1)` for `1 ≤ p ≤ 2`.
 * `Cslib.ForMathlib.Real.hasDerivAt_one_add_sqrt_rpow`: derivative of
-  `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `(0, 1)` for `0 < p`.
+  `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `(0, 1)` for `p ≠ 0`.
 * `Cslib.ForMathlib.Real.convexOn_one_add_sqrt_rpow`: convexity of
-  `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `[0, 1]` for `1 < p < 2`.
+  `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `[0, 1]` for `1 ≤ p ≤ 2`.
 -/
 
 public section
@@ -81,8 +81,8 @@ namespace Cslib.ForMathlib.Real
 
 open _root_.Real
 
-/-- For `1 < p < 2`, `t ↦ ((1 + t) ^ (p - 1) - (1 - t) ^ (p - 1)) / t` is monotone on `(0, 1)`. -/
-theorem monotoneOn_one_add_rpow_sub_div {p : ℝ} (hp1 : 1 < p) (hp2 : p < 2) :
+/-- For `1 ≤ p ≤ 2`, `t ↦ ((1 + t) ^ (p - 1) - (1 - t) ^ (p - 1)) / t` is monotone on `(0, 1)`. -/
+theorem monotoneOn_one_add_rpow_sub_div {p : ℝ} (hp1 : 1 ≤ p) (hp2 : p ≤ 2) :
     MonotoneOn (fun t : ℝ => ((1 + t) ^ (p - 1) - (1 - t) ^ (p - 1)) / t) (Set.Ioo 0 1) := by
   have hcp (r : ℝ) : ContinuousOn (fun x : ℝ => (1 + x) ^ r) (Set.Ico 0 1) :=
     (continuousOn_const.add continuousOn_id).rpow_const fun x hx =>
@@ -137,8 +137,8 @@ theorem monotoneOn_one_add_rpow_sub_div {p : ℝ} (hp1 : 1 < p) (hp2 : p < 2) :
     simp only [zero_mul, add_zero, sub_zero, one_rpow, sub_self] at h0
     exact div_nonneg h0 (sq_nonneg t)
 
-/-- Derivative of `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `(0, 1)` for `p > 0`. -/
-theorem hasDerivAt_one_add_sqrt_rpow {p s : ℝ} (hp : 0 < p) (hs0 : 0 < s) (hs1 : s < 1) :
+/-- Derivative of `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` on `(0, 1)` for `p ≠ 0`. -/
+theorem hasDerivAt_one_add_sqrt_rpow {p s : ℝ} (hp : p ≠ 0) (hs0 : 0 < s) (hs1 : s < 1) :
     HasDerivAt (fun u : ℝ => ((1 + √u) ^ p + (1 - √u) ^ p) ^ (2 / p))
       (((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p - 1) *
         (((1 + √s) ^ (p - 1) - (1 - √s) ^ (p - 1)) / √s)) s := by
@@ -153,11 +153,10 @@ theorem hasDerivAt_one_add_sqrt_rpow {p s : ℝ} (hp : 0 < p) (hs0 : 0 < s) (hs1
     · rfl
     · ring
   convert hdg.rpow_const (p := 2 / p) (Or.inl hg_pos.ne') using 1
-  have hpne : p ≠ 0 := hp.ne'
-  field_simp [hpne, hsq0.ne']
+  field_simp [hp, hsq0.ne']
 
-/-- For `1 < p < 2`, `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` is convex on `[0, 1]`. -/
-theorem convexOn_one_add_sqrt_rpow {p : ℝ} (hp1 : 1 < p) (hp2 : p < 2) :
+/-- For `1 ≤ p ≤ 2`, `s ↦ ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)` is convex on `[0, 1]`. -/
+theorem convexOn_one_add_sqrt_rpow {p : ℝ} (hp1 : 1 ≤ p) (hp2 : p ≤ 2) :
     ConvexOn ℝ (Set.Icc 0 1) (fun s : ℝ => ((1 + √s) ^ p + (1 - √s) ^ p) ^ (2 / p)) := by
   have hp0 : 0 < p := by linarith
   have hsq {s : ℝ} (hs : s ∈ Set.Ioo (0 : ℝ) 1) : √s ∈ Set.Ioo (0 : ℝ) 1 :=
@@ -188,11 +187,12 @@ theorem convexOn_one_add_sqrt_rpow {p : ℝ} (hp1 : 1 < p) (hp2 : p < 2) :
     ((continuous_rpow_const (div_nonneg zero_le_two hp0.le)).comp hcg).continuousOn
     (fun s hs => by
       rw [interior_Icc] at hs
-      exact (hasDerivAt_one_add_sqrt_rpow hp0 hs.1 hs.2).differentiableAt.differentiableWithinAt)
+      exact (hasDerivAt_one_add_sqrt_rpow hp0.ne' hs.1 hs.2).differentiableAt
+        |>.differentiableWithinAt)
     (fun s₁ hs₁ s₂ hs₂ h12 => ?_)
   rw [interior_Icc] at hs₁ hs₂
-  rw [(hasDerivAt_one_add_sqrt_rpow hp0 hs₁.1 hs₁.2).deriv,
-    (hasDerivAt_one_add_sqrt_rpow hp0 hs₂.1 hs₂.2).deriv]
+  rw [(hasDerivAt_one_add_sqrt_rpow hp0.ne' hs₁.1 hs₁.2).deriv,
+    (hasDerivAt_one_add_sqrt_rpow hp0.ne' hs₂.1 hs₂.2).deriv]
   have h2p : 0 ≤ 2 / p - 1 := by
     rw [sub_nonneg, one_le_div hp0]
     linarith
