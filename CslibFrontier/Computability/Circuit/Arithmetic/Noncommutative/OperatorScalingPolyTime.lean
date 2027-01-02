@@ -61,11 +61,14 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
    approximation to `maxRank` via Fortin-Reutenauer / GGOW Theorem 1.20.
 4. **Noncommutative Edmonds' problem (`NoncommSDIT ∈ P`)**: decides full noncommutative rank on
    `SymbolicLinearMatrix` under `encSymbolicLinearMatrix` (contrasting with commutative `SDIT`).
-5. **Formula-matrix full matrix-rank in `P` (Appendix A.2, Theorem A.4)**: composes
-   `HigmanPolyTime.higmanLinearize` with `algGPrimeTable` to decide whether a square integer
-   division-free noncommutative formula matrix admits an invertible matrix evaluation over `ℚ`,
-   together with the one-direction corollary that vanishing `Formula.noncommPolynomial` forces
-   singularity.
+5. **Finite matrix-evaluation full-rank decision for integer formula matrices in `P` (inspired by
+   Appendix A.2)**: composes `HigmanPolyTime.higmanLinearize` with `algGPrimeTable` to decide
+   whether a square integer division-free noncommutative formula matrix admits an invertible finite
+   matrix evaluation over `ℚ`, together with the one-direction corollary that vanishing
+   `Formula.noncommPolynomial` forces singularity. Unlike GGOW Theorem A.4
+   ([GargGurvitsOliveiraWigderson2020, pp. 60-61], motivating background), which computes
+   free-skew-field rank of rational formula matrices, this is a finite-evaluation decision result
+   restricted to integer division-free formulas (without the free-skew-field rank correspondence).
 
 ## Main definitions
 
@@ -78,7 +81,8 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
 * `symbolicCoeffMatrix`, `NoncommSDIT`: variable coefficient matrices and noncommutative Edmonds'
   problem on `SymbolicLinearMatrix`.
 * `SquareIntFormulaMatrix`, `encSquareIntFormulaMatrix`, `NoncommFormulaMatrixFullRank`:
-  square integer division-free formula matrices and their full matrix-evaluation rank language.
+  square integer division-free formula matrices and their finite matrix-evaluation full-rank
+  language.
 
 ## Main results
 
@@ -96,15 +100,18 @@ decision and search problems of [GargGurvitsOliveiraWigderson2020]:
 * `algGPrimeTable_higmanLinearize_eq_true_iff`, `noncommFormulaMatrixFullRank_mem_P`,
   `evalZ_eq_zero_of_noncommPolynomial_eq_zero`,
   `not_mem_noncommFormulaMatrixFullRank_of_row_noncommPolynomial_eq_zero`,
-  `not_mem_noncommFormulaMatrixFullRank_single_of_noncommPolynomial_eq_zero`: GGOW Appendix A.2
-  Theorem A.4 ([GargGurvitsOliveiraWigderson2020, pp. 60-61], square full-rank case) and
-  vanishing-polynomial corollary.
+  `not_mem_noncommFormulaMatrixFullRank_single_of_noncommPolynomial_eq_zero`: finite
+  matrix-evaluation full-rank decision in `P` for square integer division-free formula matrices
+  (inspired by [GargGurvitsOliveiraWigderson2020, App. A.2, pp. 60-61], with Theorem A.4 as
+  motivating background rather than free-skew-field rank of rational formulas) and
+  vanishing-polynomial corollaries.
 
 ## References
 
 * [A. Garg, L. Gurvits, R. Oliveira, and A. Wigderson, *Operator scaling: theory and
   applications*][GargGurvitsOliveiraWigderson2020], Found. Comput. Math. 20(2):223-290, 2020
-  (arXiv:1511.03730v4, Thms. 1.1, 1.18, 1.20, Cor. 1.21, Sec. 4.2 Alg. 2, App. A.1-A.3).
+  (arXiv:1511.03730v4, Thms. 1.1, 1.18, 1.20, Cor. 1.21, Sec. 4.2 Alg. 2, App. A.1 & A.3;
+  App. A.2 as motivating background).
 * [M. Fortin and C. Reutenauer, *Commutative/noncommutative rank of linear matrices and subspaces
   of matrices of low rank*][FortinReutenauer2004], Sem. Lothar. Combin. 52:B52f, 2004.
 * [J. Edmonds, *Systems of distinct representatives and linear algebra*][Edmonds1967],
@@ -1177,7 +1184,7 @@ theorem noncommSDIT_mem_P : NoncommSDIT ∈ Complexity.P encSymbolicLinearMatrix
 
 end NoncommSDITSection
 
-/-! ### GGOW Appendix A.2 Theorem A.4: Formula-matrix full matrix-rank in `P` -/
+/-! ### Finite-evaluation full rank of integer formula matrices (cf. GGOW App. A.2) -/
 
 section FormulaMatrixFullRank
 
@@ -1213,10 +1220,13 @@ theorem encSquareIntFormulaMatrix_apply (M : SquareIntFormulaMatrix) :
     encSquareIntFormulaMatrix M = encIntFormulaMatrix (IntFormulaMatrix.ofMatrix M.entries) := by
   rfl
 
-/-- **Full matrix-evaluation rank language for square integer formula matrices**
-([GargGurvitsOliveiraWigderson2020, Appendix A.2, Theorem A.4, pp. 60-61], square full-rank case):
-`M` is accepted iff `evalFormulaMatrix M.entries X` is invertible over `ℚ` for some blow-up size
-`d > 0` and matrix tuple `X : Fin M.numVars → M_d(ℚ)`. -/
+/-- **Finite matrix-evaluation full-rank language for square integer division-free formula
+matrices** (inspired by [GargGurvitsOliveiraWigderson2020, Appendix A.2, pp. 60-61], with
+Theorem A.4 as motivating background): `M` is accepted iff `evalFormulaMatrix M.entries X` is
+invertible over `ℚ` for some finite blow-up size `d > 0` and matrix tuple
+`X : Fin M.numVars → M_d(ℚ)`. Unlike GGOW Theorem A.4 (free-skew-field rank of rational formula
+matrices), this predicate tests finite rational matrix evaluations of integer division-free
+formulas and does not assert a free-skew-field rank correspondence. -/
 def NoncommFormulaMatrixFullRank : Set SquareIntFormulaMatrix :=
   {M | ∃ d : ℕ, 0 < d ∧
     ∃ X : Fin M.numVars → Matrix (Fin d) (Fin d) ℚ,
@@ -1232,8 +1242,10 @@ theorem mem_noncommFormulaMatrixFullRank_iff (M : SquareIntFormulaMatrix) :
   Iff.rfl
 
 /-- **Unconditional correctness of `algGPrimeTable ∘ higmanLinearize`** on every square integer
-formula matrix ([GargGurvitsOliveiraWigderson2020, Appendix A.2, Theorem A.4, pp. 60-61],
-square full-rank case). -/
+division-free formula matrix: relates the linear-matrix full-rank algorithm to finite rational
+matrix-evaluation invertibility `NoncommFormulaMatrixFullRank` via the finite-evaluation Higman
+bridge (inspired by [GargGurvitsOliveiraWigderson2020, Appendix A.2, pp. 60-61]; does not assert
+GGOW Theorem A.4's free-skew-field rank correspondence for rational formula matrices). -/
 theorem algGPrimeTable_higmanLinearize_eq_true_iff (M : SquareIntFormulaMatrix) :
     algGPrimeTable (higmanLinearize (IntFormulaMatrix.ofMatrix M.entries)) = true ↔
       M ∈ NoncommFormulaMatrixFullRank := by
@@ -1258,9 +1270,12 @@ theorem algGPrimeTable_higmanLinearize_eq_true_iff (M : SquareIntFormulaMatrix) 
         Fintype.card_fin, Fintype.card_fin, Nat.mul_comm]
     exact hrk ▸ rank_blowUp_le_blowUpRank (T.toMatrices ℚ) B
 
-/-- **GGOW Appendix A.2 Theorem A.4 (square full-rank case)**
-([GargGurvitsOliveiraWigderson2020, pp. 60-61]): deciding matrix-evaluation nonsingularity of
-square integer division-free noncommutative formula matrices belongs to `P`. -/
+/-- **Finite-evaluation full-rank decision for square integer division-free formula matrices is
+in `P`** (inspired by [GargGurvitsOliveiraWigderson2020, Appendix A.2, pp. 60-61], with
+Theorem A.4 as motivating background): deciding whether a square integer division-free
+noncommutative formula matrix admits an invertible finite rational matrix evaluation belongs to
+`P`. Unlike GGOW Theorem A.4, this does not compute free-skew-field rank or admit rational
+coefficients or division gates. -/
 theorem noncommFormulaMatrixFullRank_mem_P :
     NoncommFormulaMatrixFullRank ∈ Complexity.P encSquareIntFormulaMatrix :=
   ⟨fun M => algGPrimeTable (higmanLinearize (IntFormulaMatrix.ofMatrix M.entries)),
