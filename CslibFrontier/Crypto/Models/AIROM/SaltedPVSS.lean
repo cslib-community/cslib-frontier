@@ -34,7 +34,7 @@ Verifiable Secret Sharing (PVSS) formalization over a prime-order `ZMod q`-modul
   against malicious dealers (`bfrom_saltedPvssDealSound_le`, `airom_saltedPvssDealSound_le`,
   `negligible_airom_saltedPvssDealSound`) and malicious decryptors (`bfrom_saltedPvssDecSound_le`,
   `airom_saltedPvssDecSound_le`, `negligible_airom_saltedPvssDecSound`).
-* `CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1Reduction`: concrete `(P, T)`-`BF-ROM`
+* `CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1Reduction`: concrete `P`-`BF-ROM`
   IND1-secrecy reduction to the trapdoor-free DDH target games (`bfrom_saltedPvssInd1_le`).
 * `CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Ind1`: concrete `(S, T)`-`AI-ROM` and junk-free
   `S = 0` pure-ROM IND1-secrecy reduction steps, single balanced budget

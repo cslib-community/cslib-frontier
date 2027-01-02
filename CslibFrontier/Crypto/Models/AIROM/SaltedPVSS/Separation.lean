@@ -8,13 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Games
+import CslibFrontier.Crypto.Models.AIROM.FixedPoint
 import CslibFrontier.Crypto.Models.AIROM.SaltedPVSS.Soundness
 import CslibFrontier.Foundations.Data.BitString.FiniteEncoding
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -59,113 +58,6 @@ open scoped Probability
 /-! ### Fixed-Point Counting Helper for Uniform Random Oracles -/
 
 section FixedPointCount
-
-private theorem card_avoid_emb_eq {D R : Type} [Fintype D] [DecidableEq D]
-    [Fintype R] [DecidableEq R] (emb : R → D) (hemb : Function.Injective emb) :
-    (Finset.univ.filter fun H : D → R => ∀ r : R, H (emb r) ≠ r).card =
-      (Fintype.card R - 1) ^ Fintype.card R *
-        (Fintype.card R) ^ (Fintype.card D - Fintype.card R) := by
-  let S : Finset (D → R) := Finset.univ.filter fun H => ∀ r : R, H (emb r) ≠ r
-  let eqv : {H : D → R // ∀ r : R, H (emb r) ≠ r} ≃
-      (∀ d : D, {y : R // ∀ r : R, emb r = d → y ≠ r}) :=
-    { toFun := fun H d => ⟨H.val d, fun r hr => hr ▸ H.property r⟩
-      invFun := fun f => ⟨fun d => (f d).val, fun r => (f (emb r)).property r rfl⟩
-      left_inv := fun _ => rfl
-      right_inv := fun _ => rfl }
-  have hfiber (d : D) :
-      Fintype.card {y : R // ∀ r : R, emb r = d → y ≠ r} =
-        if d ∈ Finset.univ.image emb then Fintype.card R - 1 else Fintype.card R := by
-    by_cases hd : d ∈ Finset.univ.image emb
-    · simp only [hd, ↓reduceIte]
-      obtain ⟨r₀, _, rfl⟩ := Finset.mem_image.mp hd
-      have heq : {y : R // ∀ r : R, emb r = emb r₀ → y ≠ r} ≃ {y : R // y ≠ r₀} :=
-        Equiv.subtypeEquivRight fun y => ⟨fun h => h r₀ rfl, fun h r hr => hemb hr ▸ h⟩
-      rw [Fintype.card_congr heq, Fintype.card_subtype_compl, Fintype.card_subtype_eq r₀]
-    · simp only [hd, ↓reduceIte]
-      have heq : {y : R // ∀ r : R, emb r = d → y ≠ r} ≃ R :=
-        { toFun := Subtype.val
-          invFun := fun y =>
-            ⟨y, fun r hr => absurd (Finset.mem_image.mpr ⟨r, Finset.mem_univ r, hr⟩) hd⟩
-          left_inv := fun _ => rfl
-          right_inv := fun _ => rfl }
-      exact Fintype.card_congr heq
-  rw [show S.card = Fintype.card {H : D → R // ∀ r : R, H (emb r) ≠ r} from
-      (Fintype.card_subtype _).symm,
-    Fintype.card_congr eqv, Fintype.card_pi]
-  simp_rw [hfiber, Finset.prod_ite, Finset.prod_const]
-  have himg : (Finset.univ.filter fun d : D => d ∈ Finset.univ.image emb).card =
-      Fintype.card R := by
-    rw [show (Finset.univ.filter fun d : D => d ∈ Finset.univ.image emb) = Finset.univ.image emb by
-      ext d
-      simp, Finset.card_image_of_injective _ hemb, Finset.card_univ]
-  have hcompl : (Finset.univ.filter fun d : D => d ∉ Finset.univ.image emb).card =
-      Fintype.card D - Fintype.card R := by
-    have hadd := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset D))
-      (fun d => d ∈ Finset.univ.image emb)
-    rw [himg, Finset.card_univ] at hadd
-    omega
-  rw [himg, hcompl]
-
-private theorem prob_uniformOracle_exists_fixedPoint_eq {D R : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R]
-    (emb : R → D) (hemb : Function.Injective emb) :
-    Pr[uniformOracle D R, {H | ∃ r : R, H (emb r) = r}] =
-      1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card R := by
-  classical
-  have hR_pos : (0 : ℝ) < Fintype.card R := by exact_mod_cast Fintype.card_pos (α := R)
-  have hRD : Fintype.card R ≤ Fintype.card D := Fintype.card_le_of_injective emb hemb
-  let S : Finset (D → R) := Finset.univ.filter fun H => ∀ r : R, H (emb r) ≠ r
-  have hsum : Pr[uniformOracle D R, {H | ∃ r : R, H (emb r) = r}] +
-      Pr[uniformOracle D R, {H | ∀ r : R, H (emb r) ≠ r}] = 1 := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal, Probability.PMF.toOuterMeasure_apply_toReal,
-      ← Finset.sum_add_distrib]
-    trans ∑ H : D → R, (uniformOracle D R H).toReal
-    · refine Finset.sum_congr rfl fun H _ => ?_
-      by_cases hex : ∃ r : R, H (emb r) = r
-      · have hnot : ¬ ∀ r : R, H (emb r) ≠ r := by
-          push Not
-          exact hex
-        simp [hex, hnot]
-      · have hall : ∀ r : R, H (emb r) ≠ r := by
-          push Not at hex
-          exact hex
-        simp [hall]
-    · exact Probability.PMF.sum_toReal (uniformOracle D R)
-  have hcomp : Pr[uniformOracle D R, {H | ∀ r : R, H (emb r) ≠ r}] =
-      (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card R := by
-    rw [Probability.PMF.toOuterMeasure_apply_toReal]
-    trans (S.card : ℝ) / (Fintype.card R : ℝ) ^ Fintype.card D
-    · simp only [uniformOracle, Probability.PMF.uniformOfFintype_apply_toReal, Fintype.card_fun,
-        Nat.cast_pow, div_eq_mul_inv, Set.mem_ofPred_eq, ← Finset.sum_filter, Finset.sum_const,
-        nsmul_eq_mul]
-      congr 2
-    · rw [card_avoid_emb_eq emb hemb, Nat.cast_mul, Nat.cast_pow, Nat.cast_pow,
-        Nat.cast_sub (Fintype.card_pos (α := R)), Nat.cast_one]
-      have hpow : (Fintype.card R : ℝ) ^ Fintype.card D =
-          (Fintype.card R : ℝ) ^ Fintype.card R *
-            (Fintype.card R : ℝ) ^ (Fintype.card D - Fintype.card R) := by
-        rw [← pow_add, Nat.add_sub_of_le hRD]
-      rw [hpow, mul_div_mul_right _ _ (by positivity), ← div_pow, sub_div, div_self hR_pos.ne']
-  linarith
-
-private theorem succProbability_airom_of_fixedPoint_ge {D R γ α : Type}
-    [Fintype D] [DecidableEq D] [Fintype R] [Nonempty R] {S : ℕ}
-    (exp : (γ → ProbOracleComp (fun _ : D => R) α) → ProbOracleComp (fun _ : D => R) Bool)
-    (A : AIROMAdversary D R S γ α) (emb : R → D) (hemb : Function.Injective emb)
-    (hwin : ∀ H : D → R, (∃ r : R, H (emb r) = r) →
-      ProbComp.eval ((exp (A.online (A.preprocess H))).run fun x => pure (H x)) = PMF.pure true) :
-    1 - (1 - 1 / (Fintype.card R : ℝ)) ^ Fintype.card R ≤
-      (Game.succProbability (airomGame exp A) : ℝ) := by
-  classical
-  rw [← prob_uniformOracle_exists_fixedPoint_eq emb hemb,
-    Probability.PMF.toOuterMeasure_apply_toReal, Game.coe_succProbability, airomGame,
-    Probability.PMF.bind_apply_toReal]
-  refine Finset.sum_le_sum fun H _ => ?_
-  by_cases hex : ∃ r : R, H (emb r) = r
-  · rw [Set.mem_ofPred_eq, ite_eq_left hex, hwin H hex]
-    simp
-  · rw [Set.mem_ofPred_eq, ite_eq_right hex]
-    positivity
 
 private theorem succProbability_unsalted_zmod_ge {q S : ℕ} [Fact q.Prime] {D α : Type}
     [Fintype D] [DecidableEq D] (hS : Fintype.card (ZMod q) ≤ 2 ^ S)
@@ -255,7 +147,8 @@ public theorem succProbability_unsaltedDealSoundAdversary_ge (setup : PVSS.Setup
     intro c₁ c₂ h
     simp only [emb, dealOracleInput, Prod.mk.injEq, Sum.inl.injEq,
       SaltedPVSSDealInput.mk.injEq] at h
-    have hi := Prod.mk.inj (congrFun h.2.2.2.2 i₀)
+    obtain ⟨-, -, -, -, hproof⟩ := h
+    have hi := Prod.mk.inj (congrFun hproof i₀)
     have hsmul : c₁ • setup.g = c₂ • setup.g := by
       simpa [badDealCommit, invalidDealing] using congrArg Neg.neg hi.2
     exact smul_left_injective (ZMod q) hg hsmul
@@ -325,8 +218,9 @@ public theorem succProbability_unsaltedDecSoundAdversary_ge (setup : PVSS.Setup 
     intro c₁ c₂ h
     simp only [emb, decOracleInput, Prod.mk.injEq, Sum.inr.injEq,
       SaltedPVSSDecInput.mk.injEq] at h
+    obtain ⟨-, -, -, -, hproof⟩ := h
     have hsmul : c₁ • pk = c₂ • pk := by
-      simpa [badDecCommit] using congrArg Neg.neg (Prod.mk.inj h.2.2.2.2).1
+      simpa [badDecCommit] using congrArg Neg.neg (Prod.mk.inj hproof).1
     exact smul_left_injective (ZMod q) hpk hsmul
   have hne : (β + 1) • setup.h ≠ β • setup.h := by
     intro heq
@@ -450,32 +344,6 @@ public noncomputable def pvssInd1DlogAdversary [DecidableEq G]
     (pvssInd1DlogAdversary (Salt := Salt) shamir I g S).IsQueryBounded 0 :=
   AIROMAdversary.isQueryBounded_of_forall fun _ _ => .pure _ 0
 
-private theorem interpCoeffCommitOfShares_zero [DecidableEq Party]
-    (shamir : Shamir.Params (ZMod q) Party) (g : G) (J : Finset Party) (A : G)
-    (σJ : J → ZMod q) :
-    Shamir.Feldman.interpCoeffCommitOfShares shamir g J A σJ 0 = A := by
-  have hnone : none ∈ Finset.insertNone J := Finset.mem_insertNone.mpr (by simp)
-  have h0_none : (Lagrange.basis (Finset.insertNone J) shamir.pointOrZero none).coeff 0 = 1 := by
-    rw [Polynomial.coeff_zero_eq_eval_zero, ← shamir.pointOrZero_none]
-    exact Lagrange.eval_basis_self shamir.pointOrZero_injective.injOn hnone
-  have h0_some (l : Party) :
-      (Lagrange.basis (Finset.insertNone J) shamir.pointOrZero (some l)).coeff 0 = 0 := by
-    rw [Polynomial.coeff_zero_eq_eval_zero]
-    simpa only [shamir.pointOrZero_none] using
-      Lagrange.eval_basis_of_ne (v := shamir.pointOrZero) (Option.some_ne_none l) hnone
-  simp only [Shamir.Feldman.interpCoeffCommitOfShares, Shamir.Feldman.interpCoeffCommit,
-    Fin.val_zero, h0_none, one_smul]
-  have hsum : ∑ l ∈ J,
-      (Lagrange.basis (Finset.insertNone J) shamir.pointOrZero (some l)).coeff 0 •
-        (if hl : l ∈ J then σJ ⟨l, hl⟩ • g else 0) = 0 :=
-    Finset.sum_eq_zero fun l _ => by rw [h0_some l, zero_smul]
-  rw [hsum, add_zero]
-
-private theorem pmf_bind_true_of_const {α : Type} (μ : PMF α) (f : α → PMF Bool) {c : ENNReal}
-    (h : ∀ a, f a true = c) : (μ.bind f) true = c := by
-  rw [PMF.bind_apply]
-  simp_rw [h, ENNReal.tsum_mul_right, μ.tsum_coe, one_mul]
-
 section DlogBounds
 
 variable [Fintype Salt] [Nonempty Salt] [DecidableEq Salt]
@@ -509,11 +377,9 @@ public theorem succProbability_pvssInd1Rand_dlog_eq (shamir : Shamir.Params (ZMo
         u • ((x : ZMod q) • g) = (x : ZMod q) • (s • g) ↔ u = s := by
       simp only [smul_smul, (smul_left_injective (ZMod q) hg).eq_iff, mul_comm u (x : ZMod q),
         mul_right_inj' x.ne_zero]
-    simp_rw [hiff]
-    rw [PMF.bind_apply, tsum_eq_single s]
-    · simp [PMF.uniformOfFintype_apply, ZMod.card]
-    · intro u hu
-      simp [hu]
+    simp_rw [hiff, @eq_comm (ZMod q) _ s]
+    simpa only [ZMod.card] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := ZMod q) s
   rw [Game.coe_succProbability, saltedPvssInd1RandGame, airomGame]
   have heq : (uniformOracle (SaltedPVSSDomain Salt Party G shamir.threshold) (ZMod q)).bind
       (fun H => ProbComp.eval ((saltedPvssInd1RandExp shamir I g
@@ -523,13 +389,13 @@ public theorem succProbability_pvssInd1Rand_dlog_eq (shamir : Shamir.Params (ZMo
     simp only [saltedPvssInd1RandExp, pvssInd1DlogAdversary, pvssInd1DlogOnline, run_bind,
       run_sample, run_query, run_pure, pure_bind, ProbComp.eval_bind, ProbComp.eval_uniform,
       ProbComp.eval_pure, PVSS.deal, PVSS.dealCommit, PVSS.polyVec, Fin.cases_zero]
-    exact pmf_bind_true_of_const _ _ fun _ =>
-      pmf_bind_true_of_const _ _ fun _ =>
-      pmf_bind_true_of_const _ _ fun x =>
-      pmf_bind_true_of_const _ _ fun _ =>
-      pmf_bind_true_of_const _ _ fun s =>
-      pmf_bind_true_of_const _ _ fun _ =>
-      pmf_bind_true_of_const _ _ fun _ => hinner x s
+    exact Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun x =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun s =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ => hinner x s
   rw [heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
 
 /-- Exact IND1 distinguishing advantage `1 - 1 / q` of `pvssInd1DlogAdversary`. -/
@@ -555,7 +421,8 @@ public theorem succProbability_pvssDDHReal_dlog_eq_one {P : ℕ}
       saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
         ((x : ZMod q) • g) (s • g) (((x : ZMod q) * s) • g) = PMF.pure true := by
     simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
-      interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul, decide_true, PMF.bind_const]
+      Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul, decide_true,
+      PMF.bind_const]
   have hgame : saltedPvssDDHRealGame shamir I J g O (pvssInd1DlogOnline shamir I g) =
       PMF.pure true := by
     simp only [saltedPvssDDHRealGame, hbody, PMF.bind_const]
@@ -572,23 +439,22 @@ public theorem succProbability_pvssDDHRand_dlog_eq {P : ℕ}
       saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
         ((x : ZMod q) • g) (s • g) (u • g) = PMF.pure (decide (u = (x : ZMod q) * s)) := by
     simp only [saltedPvssDDHBody, pvssInd1DlogOnline, run_pure, ProbComp.eval_pure,
-      interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul,
+      Shamir.Feldman.interpCoeffCommitOfShares_zero, invSmul_smul hg, smul_smul,
       (smul_left_injective (ZMod q) hg).eq_iff, PMF.bind_const]
   have hinner (x : (ZMod q)ˣ) (s : ZMod q) :
       ((PMF.uniformOfFintype (ZMod q)).bind fun u =>
         PMF.pure (decide (u = (x : ZMod q) * s))) true = (q : ENNReal)⁻¹ := by
-    rw [PMF.bind_apply, tsum_eq_single ((x : ZMod q) * s)]
-    · simp [PMF.uniformOfFintype_apply, ZMod.card]
-    · intro u hu
-      simp [hu]
+    simp_rw [@eq_comm (ZMod q) _ ((x : ZMod q) * s)]
+    simpa only [ZMod.card] using
+      Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true (α := ZMod q) ((x : ZMod q) * s)
   rw [Game.coe_succProbability, saltedPvssDDHRandGame]
   have heq : ((PMF.uniformOfFintype (ZMod q)ˣ).bind fun x =>
       (PMF.uniformOfFintype (ZMod q)).bind fun s =>
         (PMF.uniformOfFintype (ZMod q)).bind fun u =>
           saltedPvssDDHBody shamir I J g O (pvssInd1DlogOnline shamir I g)
             ((x : ZMod q) • g) (s • g) (u • g)) true = (q : ENNReal)⁻¹ :=
-    pmf_bind_true_of_const _ _ fun x =>
-      pmf_bind_true_of_const _ _ fun s => by
+    Probability.PMF.bind_apply_of_forall _ fun x =>
+      Probability.PMF.bind_apply_of_forall _ fun s => by
         simp_rw [hbody]
         exact hinner x s
   rw [heq, ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]

@@ -91,11 +91,12 @@ register_result "airom-salted-pvss-ind1-bfrom" where
     Cslib.Crypto.AIROM.SaltedPVSS.bfrom_saltedPvssInd1_le
   ]
   review := .recorded
-  scope := "Concrete (P, T)-BF-ROM IND1-secrecy reduction step (not a standalone computational \
+  scope := "Concrete P-BF-ROM IND1-secrecy reduction step (not a standalone computational \
     DDH security theorem; see #25914 for the open computational-efficiency gap). For any static \
-    corrupt coalition I subseteq J with J.card = shamir.threshold (< t) and nonzero generator \
-    g != 0, proves advantage <= 2 * P / (|Salt| * q ^ |Party|) + Adv(saltedPvssDDHRealGame, \
-    saltedPvssDDHRandGame) via single-point oracle programming and exact zero-loss Shamir/Feldman \
+    corrupt coalition I subseteq J with J.card = shamir.threshold (= t < t + 1) and nonzero \
+    generator g != 0, proves advantage <= 2 * P / (|Salt| * q ^ |Party|) + \
+    Adv(saltedPvssDDHRealGame, saltedPvssDDHRandGame) for an arbitrary online distinguisher B \
+    (no query bound T) via single-point oracle programming and exact zero-loss Shamir/Feldman \
     DDH embedding."
 
 register_result "airom-salted-pvss-ind1" where
@@ -114,9 +115,10 @@ register_result "airom-salted-pvss-ind1" where
     theorems; see #25914 for the open computational-efficiency gap). Lifts bfrom_saltedPvssInd1_le \
     to (S, T)-AI-ROM (including junk-free S = 0 pure-ROM zero-loss corollary and single balanced \
     budget P* = saltedPvssInd1BalancedBudget) and gives a sharp Filter.Eventually Negligible lift \
-    at P*(n). Each AI-ROM theorem assumes hDdh / hDdhBound directly on the proof-built DDH target \
-    games against a computationally unbounded AIROMAdversary without an adversary efficiency class \
-    or reduction efficiency certificate."
+    at P*(n) under Negligible (S n / (|Salt n| * (q n) ^ |Party n|)) and \
+    Negligible (1 / (|Salt n| * (q n) ^ |Party n|)). Each AI-ROM theorem assumes hDdh / hDdhBound \
+    directly on the proof-built DDH target games against a computationally unbounded \
+    AIROMAdversary without an adversary efficiency class or reduction efficiency certificate."
 
 register_result "airom-salted-pvss-separation" where
   title := "Unsalted-vs-salted soundness separation and Dlog IND1 witnesses for salted PVSS"
